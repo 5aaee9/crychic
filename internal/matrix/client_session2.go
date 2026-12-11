@@ -69,6 +69,7 @@ func (s *Service) Logout(ctx context.Context) error {
 	s.flushRecentEmojiOnExit()
 	s.discardPendingRecentEmoji()
 	s.stopToDevicePoll()
+	s.stopScheduledCheck()
 	if cli := s.client; cli != nil {
 		s.publishOffline(ctx)
 		cli.Stop()
