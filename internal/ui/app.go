@@ -149,7 +149,9 @@ type App struct {
 	deleteOwnDevicesFn        func(ctx context.Context, deviceIDs []id.DeviceID, auth *matrix.UIAuth) error
 
 	// botCommandsFn replaces matrix.Service.BotCommands in tests.
-	botCommandsFn func(id.RoomID) []matrix.BotCommand
+	botCommandsFn    func(id.RoomID) []matrix.BotCommand
+	account          accountState
+	changePasswordFn func(ctx context.Context, newPassword string, logoutDevices bool, auth *matrix.UIAuth) error
 
 	// Optional hook used in tests to supply MSC2545 custom emoji packs without a live DB.
 	customEmojiPacksFn func(id.RoomID) []state.CustomEmojiPack
@@ -638,6 +640,8 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.ignoreTarget = core.NewSignal[id.UserID](cx, "")
 	a.unignoringUser = core.NewSignal[id.UserID](cx, "")
 	a.ownDevices = newOwnDevicesState(cx)
+	a.account = newAccountState(cx)
+	a.changePasswordOpen = core.NewSignal(cx, false)
 	a.dismissedPin = make(map[id.RoomID]id.EventID)
 	a.dismissedPinRev = core.NewSignal[uint64](cx, 0)
 
@@ -788,6 +792,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					a.messageExportOverlay(cx),
 					a.toastOverlay(cx),
 					a.diagnosticBanner(cx),
+					a.changePasswordDialog(cx),
 				},
 			},
 		},
