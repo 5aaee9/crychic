@@ -146,7 +146,7 @@ type App struct {
 	// startDeviceVerificationFn replaces matrix.Service.StartSelfVerification in tests.
 	startDeviceVerificationFn func(ctx context.Context) error
 	accountManagementFn       func(ctx context.Context) (*matrix.AccountManagement, error)
-	deleteOwnDevicesFn        func(ctx context.Context, deviceIDs []id.DeviceID, auth *matrix.DeviceAuth) error
+	deleteOwnDevicesFn        func(ctx context.Context, deviceIDs []id.DeviceID, auth *matrix.UIAuth) error
 
 	// botCommandsFn replaces matrix.Service.BotCommands in tests.
 	botCommandsFn func(id.RoomID) []matrix.BotCommand
