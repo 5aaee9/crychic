@@ -222,16 +222,24 @@ func (a *App) adwMessageContextMenu(
 		}
 	})
 
-	normalItems := make([]core.Node, 0, 2+len(items))
+	normalItems := make([]core.Node, 0, 1+len(items))
 	normalItems = append(normalItems,
 		// Built when the popup mounts, not per message row: the bar's memo,
 		// media tracking, and ten tiles were most of a row's allocations.
-		core.Func(func(barCx *core.Scope) core.Node {
-			return a.messageReactionMenuBar(barCx, msgAt, reactWith, func() {
-				showPicker.Set(true)
-			})
-		}),
-		a.adwContextMenuSeparator(),
+		core.Show{
+			When: func() bool {
+				m := msgAt()
+				return m == nil || m.SendError == ""
+			},
+			Then: func(barCx *core.Scope) core.Node {
+				return core.Group{
+					a.messageReactionMenuBar(barCx, msgAt, reactWith, func() {
+						showPicker.Set(true)
+					}),
+					a.adwContextMenuSeparator(),
+				}
+			},
+		},
 	)
 	normalItems = append(normalItems, items...)
 
@@ -274,7 +282,8 @@ func (a *App) adwMessageContextMenu(
 				}
 			}
 			return core.Style{
-				MinWidth:     core.Pt(184),
+				MinWidth:     core.Pt(208),
+				MaxWidth:     core.Pt(280),
 				Padding:      core.All(5),
 				CornerRadius: 10,
 				Background:   p.PopoverBG,
@@ -360,6 +369,175 @@ func (a *App) adwMessageContextMenu(
 			},
 		},
 	}
+}
+
+func (a *App) renderMessageMenuAction(cx *core.Scope, action messageMenuAction) core.Node {
+	label := func() string {
+		if action.Label == nil {
+			return ""
+		}
+		return action.Label(cx)
+	}
+	onSelect := func() {
+		if action.OnSelect != nil {
+			action.OnSelect(cx)
+		}
+	}
+	if action.Destructive {
+		return a.adwContextMenuDestructiveItemFunc(action.Icon, label, onSelect)
+	}
+	return a.adwContextMenuItemFunc(action.Icon, label, onSelect)
+}
+
+func (a *App) renderMessageMenuEntry(cx *core.Scope, entry messageMenuEntry) core.Node {
+	switch entry.Kind {
+	case messageMenuSplit:
+		primary, secondary := entry.Primary, entry.Secondary
+		return core.Group{
+			core.Show{
+				When: func() bool { return actionVisible(primary) && actionVisible(secondary) },
+				Then: func(rowCx *core.Scope) core.Node {
+					return a.adwContextMenuSplitRow(
+						rowCx,
+						primary.Icon,
+						func() string { return primary.Label(rowCx) },
+						primary.Destructive,
+						func() {
+							if primary.OnSelect != nil {
+								primary.OnSelect(rowCx)
+							}
+						},
+						secondary.Icon,
+						func() string { return secondary.Label(rowCx) },
+						secondary.Destructive,
+						func() {
+							if secondary.OnSelect != nil {
+								secondary.OnSelect(rowCx)
+							}
+						},
+					)
+				},
+			},
+			core.Show{
+				When: func() bool { return actionVisible(primary) && !actionVisible(secondary) },
+				Then: func(rowCx *core.Scope) core.Node { return a.renderMessageMenuAction(rowCx, primary) },
+			},
+			core.Show{
+				When: func() bool { return !actionVisible(primary) && actionVisible(secondary) },
+				Then: func(rowCx *core.Scope) core.Node { return a.renderMessageMenuAction(rowCx, secondary) },
+			},
+		}
+	case messageMenuSubmenu:
+		items := entry.Items
+		visibleCount := func() int {
+			n := 0
+			for _, item := range items {
+				if actionVisible(item) {
+					n++
+				}
+			}
+			return n
+		}
+		itemNodes := func() []core.Node {
+			nodes := make([]core.Node, 0, len(items))
+			for _, item := range items {
+				act := item
+				nodes = append(nodes, core.Show{
+					When: func() bool { return actionVisible(act) },
+					Then: func(itemCx *core.Scope) core.Node { return a.renderMessageMenuAction(itemCx, act) },
+				})
+			}
+			return nodes
+		}
+		return core.Group{
+			core.Show{
+				When: func() bool { return visibleCount() == 1 },
+				Then: func(*core.Scope) core.Node { return core.Group(itemNodes()) },
+			},
+			core.Show{
+				When: func() bool { return visibleCount() >= 2 },
+				Then: func(subCx *core.Scope) core.Node {
+					return a.adwContextMenuSubmenuFunc(
+						subCx,
+						entry.Key,
+						entry.Icon,
+						func() string { return entry.Label(subCx) },
+						itemNodes()...,
+					)
+				},
+			},
+		}
+	default:
+		action := entry.Action
+		return core.Show{
+			When: func() bool { return actionVisible(action) },
+			Then: func(itemCx *core.Scope) core.Node { return a.renderMessageMenuAction(itemCx, action) },
+		}
+	}
+}
+
+func (a *App) renderMessageMenuSections(cx *core.Scope, sections []messageMenuSection) core.Node {
+	var nodes []core.Node
+	for i := range sections {
+		idx := i
+		if idx > 0 {
+			nodes = append(nodes, core.Show{
+				When: func() bool {
+					if !sectionVisible(sections[idx]) {
+						return false
+					}
+					for prev := range idx {
+						if sectionVisible(sections[prev]) {
+							return true
+						}
+					}
+					return false
+				},
+				Then: func(*core.Scope) core.Node { return a.adwContextMenuSeparator() },
+			})
+		}
+		for _, entry := range sections[idx].Entries {
+			nodes = append(nodes, a.renderMessageMenuEntry(cx, entry))
+		}
+	}
+	return core.Group(nodes)
+}
+
+func (a *App) adwUnifiedMessageContextMenu(
+	cx *core.Scope,
+	style core.Style,
+	onOpenChange func(bool, base.Reason),
+	trigger core.Node,
+	target messageMenuTarget,
+) core.Node {
+	reactWith := func(key string) { a.toggleMessageReaction(cx, target.Message(), key) }
+	return a.adwMessageContextMenu(
+		cx,
+		style,
+		onOpenChange,
+		trigger,
+		target.Message,
+		reactWith,
+		core.Func(func(menuCx *core.Scope) core.Node {
+			return a.renderMessageMenuSections(menuCx, a.buildMessageMenuSections(target))
+		}),
+	)
+}
+
+func (a *App) adwAttachmentPaneContextMenu(
+	style core.Style,
+	onOpenChange func(bool, base.Reason),
+	trigger core.Node,
+	target messageMenuTarget,
+) core.Node {
+	return a.adwContextMenu(
+		style,
+		onOpenChange,
+		trigger,
+		core.Func(func(menuCx *core.Scope) core.Node {
+			return a.renderMessageMenuSections(menuCx, a.buildMessageMenuSections(target))
+		}),
+	)
 }
 
 type saveEmojiTarget struct {

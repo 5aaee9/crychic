@@ -982,47 +982,11 @@ func (a *App) adwContextMenuCheckedItemFunc(role core.Role, icon func() *core.SV
 
 // adwContextMenuDestructiveItemFunc renders a destructive popover menu item with a reactive label.
 func (a *App) adwContextMenuDestructiveItemFunc(icon func() *core.SVG, textFunc func() string, onSelect func()) core.Node {
-	var children []core.Node
-	if icon != nil {
-		children = append(children, core.Icon{
-			SVG: icon(),
-			StyleFunc: func() core.Style {
-				return core.Style{
-					FontSize: 14,
-					Color:    a.palette().Red,
-				}
-			},
-		})
-	}
-	children = append(children, core.Text{
-		ContentFunc: textFunc,
-		MaxLines:    1,
-		StyleFunc: func() core.Style {
-			return core.Style{
-				FlexGrow:   1,
-				FlexShrink: core.Shrink(1),
-				FontSize:   13.5,
-				Color:      a.palette().Red,
-			}
-		},
-	})
 	return base.MenuItem{
 		LabelFunc: textFunc,
 		OnSelect:  onSelect,
-		StyleFunc: func() core.Style {
-			p := a.palette()
-			return core.Style{
-				Direction:    core.Row,
-				AlignItems:   core.AlignCenter,
-				MinHeight:    core.Pt(32),
-				Padding:      edgesXY(10, 4),
-				Gap:          9,
-				CornerRadius: 7,
-				Hover:        &core.Style{Background: p.HoverBG},
-				Active:       &core.Style{Background: p.ActiveBG},
-			}
-		},
-		Children: children,
+		StyleFunc: a.adwContextMenuItemStyle,
+		Children:  a.adwContextMenuStyledChildren(icon, textFunc, true),
 	}
 }
 
@@ -1040,31 +1004,48 @@ func (a *App) adwContextMenuItemStyle() core.Style {
 	}
 }
 
-func (a *App) adwContextMenuItemChildren(icon func() *core.SVG, textFunc func() string) []core.Node {
+func (a *App) adwContextMenuStyledChildren(icon func() *core.SVG, textFunc func() string, destructive bool) []core.Node {
 	var children []core.Node
 	if icon != nil {
 		children = append(children, core.Icon{
-			SVG: icon(),
+			SVGFunc: icon,
 			StyleFunc: func() core.Style {
+				p := a.palette()
+				c := p.Subtext1
+				if destructive {
+					c = p.Red
+				}
 				return core.Style{
-					FontSize: 14,
-					Color:    a.palette().Subtext1,
+					FontSize:   14,
+					Color:      c,
+					FlexShrink: core.NoShrink,
 				}
 			},
 		})
 	}
 	return append(children, core.Text{
-		ContentFunc: textFunc,
-		MaxLines:    1,
+		ContentFunc:   textFunc,
+		MaxLines:      1,
+		EllipsizeMode: core.EllipsizeTail,
 		StyleFunc: func() core.Style {
+			p := a.palette()
+			c := p.Text
+			if destructive {
+				c = p.Red
+			}
 			return core.Style{
 				FlexGrow:   1,
 				FlexShrink: core.Shrink(1),
+				MinWidth:   core.Pt(0),
 				FontSize:   13.5,
-				Color:      a.palette().Text,
+				Color:      c,
 			}
 		},
 	})
+}
+
+func (a *App) adwContextMenuItemChildren(icon func() *core.SVG, textFunc func() string) []core.Node {
+	return a.adwContextMenuStyledChildren(icon, textFunc, false)
 }
 
 // adwContextMenuItemFunc renders a Libadwaita popover menu item with a reactive label.
@@ -1074,6 +1055,139 @@ func (a *App) adwContextMenuItemFunc(icon func() *core.SVG, textFunc func() stri
 		OnSelect:  onSelect,
 		StyleFunc: a.adwContextMenuItemStyle,
 		Children:  a.adwContextMenuItemChildren(icon, textFunc),
+	}
+}
+
+// adwContextMenuSubmenuFunc renders a Libadwaita cascading submenu trigger item
+// with a trailing chevron and a matching sheet Back row for touch presentations.
+func (a *App) adwContextMenuSubmenuFunc(
+	cx *core.Scope,
+	key string,
+	icon func() *core.SVG,
+	textFunc func() string,
+	items ...core.Node,
+) core.Node {
+	triggerChildren := append(a.adwContextMenuItemChildren(icon, textFunc), core.Icon{
+		SVG: lucide.ChevronRight(),
+		StyleFunc: func() core.Style {
+			return core.Style{
+				FontSize:   14,
+				Color:      a.palette().Subtext1,
+				FlexShrink: core.NoShrink,
+			}
+		},
+	})
+	backRow := core.View{
+		StyleFunc: a.adwContextMenuItemStyle,
+		Children: []core.Node{
+			core.Icon{
+				SVG: lucide.ChevronLeft(),
+				StyleFunc: func() core.Style {
+					return core.Style{FontSize: 14, Color: a.palette().Subtext1, FlexShrink: core.NoShrink}
+				},
+			},
+			core.Text{
+				ContentFunc: func() string { return locales.CommonBack(cx) },
+				MaxLines:    1,
+				StyleFunc: func() core.Style {
+					return core.Style{
+						FlexGrow:   1,
+						FlexShrink: core.Shrink(1),
+						MinWidth:   core.Pt(0),
+						FontSize:   13.5,
+						FontWeight: core.FontWeightMedium,
+						Color:      a.palette().Text,
+					}
+				},
+			},
+		},
+	}
+	return base.Submenu{
+		Key:            key,
+		LabelFunc:      textFunc,
+		StyleFunc:      a.adwContextMenuItemStyle,
+		PopupStyleFunc: a.adwMenuPopupStyle,
+		Trigger:        core.Group(triggerChildren),
+		BackStyle:      core.Style{Width: core.Pct(100)},
+		Back:           backRow,
+		Children:       items,
+	}
+}
+
+// adwContextMenuSplitRow places a primary menu item beside a compact secondary
+// icon action separated by a subtle vertical hairline.
+func (a *App) adwContextMenuSplitRow(
+	cx *core.Scope,
+	primaryIcon func() *core.SVG,
+	primaryText func() string,
+	primaryDestructive bool,
+	onPrimary func(),
+	secondaryIcon func() *core.SVG,
+	secondaryText func() string,
+	secondaryDestructive bool,
+	onSecondary func(),
+) core.Node {
+	primary := base.MenuItem{
+		LabelFunc: primaryText,
+		OnSelect:  onPrimary,
+		StyleFunc: func() core.Style {
+			st := a.adwContextMenuItemStyle()
+			st.FlexGrow = 1
+			st.FlexShrink = core.Shrink(1)
+			st.MinWidth = core.Pt(0)
+			return st
+		},
+		Children: a.adwContextMenuStyledChildren(primaryIcon, primaryText, primaryDestructive),
+	}
+	divider := core.View{
+		NoFocus: true,
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Width:      core.Pt(1),
+				Height:     core.Pt(16),
+				Background: a.palette().Hairline,
+				FlexShrink: core.NoShrink,
+			}
+		},
+	}
+	secondary := base.MenuItem{
+		LabelFunc: secondaryText,
+		Tooltip:   a.tooltipFunc(secondaryText),
+		OnSelect:  onSecondary,
+		StyleFunc: func() core.Style {
+			p := a.palette()
+			return core.Style{
+				Width:          core.Pt(32),
+				Height:         core.Pt(32),
+				CornerRadius:   7,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				FlexShrink:     core.NoShrink,
+				Hover:          &core.Style{Background: p.HoverBG},
+				Active:         &core.Style{Background: p.ActiveBG},
+			}
+		},
+		Children: []core.Node{
+			core.Icon{
+				SVGFunc: secondaryIcon,
+				StyleFunc: func() core.Style {
+					p := a.palette()
+					c := p.Subtext1
+					if secondaryDestructive {
+						c = p.Red
+					}
+					return core.Style{FontSize: 14, Color: c, FlexShrink: core.NoShrink}
+				},
+			},
+		},
+	}
+	return core.View{
+		Style: core.Style{
+			Direction:  core.Row,
+			AlignItems: core.AlignCenter,
+			Gap:        2,
+		},
+		Children: []core.Node{primary, divider, secondary},
 	}
 }
 
