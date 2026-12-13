@@ -18,6 +18,8 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
 
   infoPlist = pkgsBuildBuild.replaceVars ../assets/contrib/macos/Info.plist.in {
     inherit (finalAttrs.passthru.unwrapped) appID version;
+    inherit (finalAttrs.passthru) developmentRegion;
+    localizations = finalAttrs.passthru.localizationsPlist;
   };
 
   buildCommand = ''
@@ -36,5 +38,25 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
     rcodesign sign $app
   '';
 
-  passthru.unwrapped = crychic-unwrapped;
+  passthru = {
+    unwrapped = crychic-unwrapped;
+    developmentRegion = "en";
+    localizations = [
+      finalAttrs.passthru.developmentRegion
+    ]
+    ++ lib.sort builtins.lessThan (
+      lib.filter (lang: lang != finalAttrs.passthru.developmentRegion) (
+        map (lib.removeSuffix ".yaml") (
+          lib.attrNames (
+            lib.filterAttrs (name: type: type == "regular" && lib.hasSuffix ".yaml" name) (
+              builtins.readDir ../internal/locales
+            )
+          )
+        )
+      )
+    );
+    localizationsPlist = lib.concatMapStringsSep "\n\t\t" (
+      lang: "<string>${lib.escapeXML lang}</string>"
+    ) finalAttrs.passthru.localizations;
+  };
 })
