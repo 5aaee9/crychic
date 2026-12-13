@@ -63,8 +63,10 @@ func main() {
 	log := zerolog.New(zerolog.MultiLevelWriter(zerolog.ConsoleWriter{Out: os.Stderr}, logFile)).
 		With().
 		Timestamp().
-		Logger().
-		Level(level)
+		Logger()
+	// The global level, not a per-logger one, so copies already handed to
+	// subsystems follow runtime changes.
+	zerolog.SetGlobalLevel(level)
 	// Fall back to log when callers pass a context without a logger, so
 	// hicli and mautrix zerolog.Ctx(ctx) diagnostics are not dropped.
 	zerolog.DefaultContextLogger = &log
