@@ -1082,6 +1082,16 @@ modNoBannedUsers: No banned users in this room.
 modUnban: Unban
 modUnbanning: Unbanning...
 modUnbanFailed: "Could not unban: {err}"
+modKnockRequestsTitle: Requests to Join
+modNoKnockRequests: No one is asking to join this room.
+modApproveKnock: Approve
+modApprovingKnock: Approving...
+modDenyKnock: Deny
+modDenyingKnock: Denying...
+modKnockApproved: "Approved {user}'s request to join"
+modKnockDenied: "Denied {user}'s request to join"
+modApproveKnockFailed: "Could not approve: {err}"
+modDenyKnockFailed: "Could not deny: {err}"
 
 # Room & space settings
 roomSettingsTitle: Settings
@@ -1149,6 +1159,9 @@ membersCount:
 membersSearchPlaceholder: Search members
 membersInviteUser: Invite user
 membersBannedCount: "{count} banned"
+membersKnockCount:
+  message: "{count, plural, one {# request to join} other {# requests to join}}"
+  description: Link in the member list footer that opens the pending requests to join.
 
 # Room, space & user details
 detailsTitle: Details
@@ -1282,6 +1295,10 @@ chatMessageUnpinned: Message unpinned
 chatMessagePinned: Message pinned
 chatJumpToPinned: Jump to pinned message
 chatJumpToServerNotice: Jump to notice
+chatKnockRequests:
+  message: "{count, plural, one {# person is asking to join} other {# people are asking to join}}"
+  description: Banner above the timeline for moderators of a room with pending requests to join.
+chatReviewKnockRequests: Review
 chatPinnedTitle: Pinned message
 chatPinnedTitleOf: "Pinned message · {index} of {total}"
 chatAllPinned: All pinned messages

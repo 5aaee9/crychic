@@ -998,6 +998,16 @@ modNoBannedUsers: 此房间暂无已封禁用户。
 modUnban: 解除封禁
 modUnbanning: 正在解除封禁…
 modUnbanFailed: "无法解除封禁：{err}"
+modKnockRequestsTitle: 加入请求
+modNoKnockRequests: 暂无加入此房间的请求。
+modApproveKnock: 批准
+modApprovingKnock: 正在批准…
+modDenyKnock: 拒绝
+modDenyingKnock: 正在拒绝…
+modKnockApproved: "已批准 {user} 的加入请求"
+modKnockDenied: "已拒绝 {user} 的加入请求"
+modApproveKnockFailed: "无法批准：{err}"
+modDenyKnockFailed: "无法拒绝：{err}"
 
 # Room & space settings
 roomSettingsTitle: 设置
@@ -1065,6 +1075,7 @@ membersCount:
 membersSearchPlaceholder: 搜索成员
 membersInviteUser: 邀请用户
 membersBannedCount: "{count} 人已封禁"
+membersKnockCount: "{count, plural, other {# 个加入请求}}"
 
 # Room, space & user details
 detailsTitle: 详情
@@ -1198,6 +1209,8 @@ chatMessageUnpinned: 已取消置顶消息
 chatMessagePinned: 已置顶消息
 chatJumpToPinned: 跳转到置顶消息
 chatJumpToServerNotice: 跳转到通知
+chatKnockRequests: "{count, plural, other {# 人请求加入}}"
+chatReviewKnockRequests: 查看
 chatPinnedTitle: 置顶消息
 chatPinnedTitleOf: "置顶消息 · 第 {index} / {total} 条"
 chatAllPinned: 所有置顶消息

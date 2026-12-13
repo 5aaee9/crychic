@@ -129,6 +129,7 @@ type App struct {
 	reactionDetailsFn      func(roomID id.RoomID, eventID id.EventID, key string) matrix.ReactionDetails
 	setRoomNotifyLevelFn   func(ctx context.Context, roomID id.RoomID, level state.RoomNotifyLevel) error
 	roomSettingsHooks      *roomSettingsTestHooks
+	knockHooks             *knockTestHooks
 	acceptInviteFn         func(ctx context.Context, roomID id.RoomID) error
 	rejectInviteFn         func(ctx context.Context, roomID id.RoomID) error
 	rejectInviteAndBlockFn func(ctx context.Context, roomID id.RoomID) error
@@ -722,6 +723,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.inviteRoomTarget = core.NewSignal[id.RoomID](cx, "")
 	a.modActionTarget = core.NewSignal[*moderationTarget](cx, nil)
 	a.bannedRoomTarget = core.NewSignal[id.RoomID](cx, "")
+	a.knockRoomTarget = core.NewSignal[id.RoomID](cx, "")
 	a.reportTarget = core.NewSignal[*reportTarget](cx, nil)
 	a.roomKeysAction = core.NewSignal[*roomKeysAction](cx, nil)
 	a.recoveryAction = core.NewSignal(cx, recoveryActionNone)
@@ -872,6 +874,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					a.ignoreUserConfirmDialog(cx),
 					a.linkConfirmDialog(cx),
 					a.bannedMembersDialog(cx),
+					a.knockRequestsDialog(cx),
 					a.reportDialog(cx),
 					a.deleteMessageDialog(cx),
 					a.forwardDialog(cx),

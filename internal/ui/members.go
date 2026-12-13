@@ -398,7 +398,35 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 			core.Text{
 				ContentFunc: memberCountLabel,
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 12, Color: a.palette().Overlay1}
+					return core.Style{FlexGrow: 1, FontSize: 12, Color: a.palette().Overlay1}
+				},
+			},
+			core.Show{
+				When: func() bool { return a.roomKnockRequestCount(a.selectedRoom.Get()) > 0 },
+				Then: func(cx *core.Scope) core.Node {
+					return core.View{
+						TestID:  "members-knock-requests",
+						Role:    core.RoleButton,
+						OnPress: func(core.PressEvent) { a.openKnockRequestsDialog(a.selectedRoom.Get()) },
+						StyleFunc: func() core.Style {
+							return core.Style{
+								Padding:      edgesXY(8, 3),
+								CornerRadius: 6,
+								Cursor:       core.CursorPointer,
+								Hover:        &core.Style{Background: a.palette().HoverBG},
+							}
+						},
+						Children: []core.Node{
+							core.Text{
+								ContentFunc: func() string {
+									return locales.MembersKnockCount(cx, a.roomKnockRequestCount(a.selectedRoom.Get()))
+								},
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: a.palette().Subtext0}
+								},
+							},
+						},
+					}
 				},
 			},
 			core.Show{

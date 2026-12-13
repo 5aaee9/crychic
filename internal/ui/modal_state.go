@@ -51,6 +51,7 @@ type modalState struct {
 	inviteRoomTarget  *core.Signal[id.RoomID]
 	modActionTarget   *core.Signal[*moderationTarget]
 	bannedRoomTarget  *core.Signal[id.RoomID]
+	knockRoomTarget   *core.Signal[id.RoomID]
 	reportTarget      *core.Signal[*reportTarget]
 	roomKeysAction    *core.Signal[*roomKeysAction]
 	recoveryAction    *core.Signal[recoveryAction]

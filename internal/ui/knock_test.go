@@ -4,9 +4,12 @@
 package ui
 
 import (
+	"context"
 	"slices"
+	"sync"
 	"testing"
 
+	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -80,4 +83,104 @@ func TestUnjoinedDetailsOffersRequestToJoin(t *testing.T) {
 			}
 		})
 	}
+}
+
+func newKnockModeratorTestApp(t *testing.T, caps matrix.RoomModerationCaps) (*App, *nsgotest.App, func() []string) {
+	t.Helper()
+	a, app := newMutualRoomsUITestApp(t, "en-US")
+	var mu sync.Mutex
+	pending := []matrix.KnockRequest{
+		{UserID: "@alice:example.org", DisplayName: "Alice", Abbr: "A", Reason: "We met at the meetup"},
+		{UserID: "@bob:example.org", DisplayName: "Bob", Abbr: "B"},
+	}
+	var calls []string
+	remove := func(uid id.UserID) {
+		pending = slices.DeleteFunc(pending, func(r matrix.KnockRequest) bool { return r.UserID == uid })
+	}
+	a.knockHooks = &knockTestHooks{
+		requests: func(roomID id.RoomID) []matrix.KnockRequest {
+			if roomID != "!r1:example.org" {
+				return nil
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			return slices.Clone(pending)
+		},
+		caps: func(id.RoomID) matrix.RoomModerationCaps { return caps },
+		approve: func(_ context.Context, roomID id.RoomID, userID id.UserID) error {
+			mu.Lock()
+			defer mu.Unlock()
+			calls = append(calls, "approve "+string(roomID)+" "+string(userID))
+			remove(userID)
+			return nil
+		},
+		deny: func(_ context.Context, roomID id.RoomID, userID id.UserID) error {
+			mu.Lock()
+			defer mu.Unlock()
+			calls = append(calls, "deny "+string(roomID)+" "+string(userID))
+			remove(userID)
+			return nil
+		},
+	}
+	a.NotifyStateChanged()
+	app.Advance(0)
+	return a, app, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(calls)
+	}
+}
+
+func TestKnockRequestsBannerOpensRequests(t *testing.T) {
+	a, app, calls := newKnockModeratorTestApp(t, matrix.RoomModerationCaps{OwnPowerLevel: 100, CanInvite: true, CanKick: true})
+	requireTexts(t, app, "2 people are asking to join")
+	a.openRightPane("members")
+	app.Advance(0)
+	requireTexts(t, app, "2 requests to join")
+
+	app.Press("id:knock-requests-banner")
+	app.Advance(0)
+	if got := a.knockRoomTarget.Get(); got != "!r1:example.org" {
+		t.Fatalf("dialog room = %q", got)
+	}
+	requireTexts(t, app, "Requests to Join", "Alice", "@alice:example.org  |  We met at the meetup", "Bob", "@bob:example.org")
+
+	app.Press("id:knock-request-alice >> text:Approve")
+	app.Advance(0)
+	waitForCondition(t, app, "approve", func() bool { return len(calls()) == 1 })
+	a.NotifyStateChanged()
+	app.Advance(0)
+	app.Press("id:knock-request-bob >> text:Deny")
+	app.Advance(0)
+	waitForCondition(t, app, "deny", func() bool { return len(calls()) == 2 })
+	want := []string{"approve !r1:example.org @alice:example.org", "deny !r1:example.org @bob:example.org"}
+	if got := calls(); !slices.Equal(got, want) {
+		t.Fatalf("calls = %v", got)
+	}
+	a.NotifyStateChanged()
+	app.Advance(0)
+	requireTexts(t, app, "No one is asking to join this room.")
+	if slices.Contains(app.Texts(), "1 person is asking to join") {
+		t.Fatal("banner still shown after every request was answered")
+	}
+}
+
+func TestKnockRequestsFollowPowerLevel(t *testing.T) {
+	t.Run("no moderation rights", func(t *testing.T) {
+		_, app, _ := newKnockModeratorTestApp(t, matrix.RoomModerationCaps{})
+		if n := len(app.Query("id:knock-requests-banner")); n != 0 {
+			t.Fatalf("banners = %d, want 0", n)
+		}
+	})
+	t.Run("invite only", func(t *testing.T) {
+		a, app, _ := newKnockModeratorTestApp(t, matrix.RoomModerationCaps{OwnPowerLevel: 0, CanInvite: true})
+		a.openKnockRequestsDialog("!r1:example.org")
+		app.Advance(0)
+		if n := len(app.Query("id:knock-request-alice >> text:Approve")); n != 1 {
+			t.Fatalf("approve buttons = %d, want 1", n)
+		}
+		if n := len(app.Query("id:knock-request-alice >> text:Deny")); n != 0 {
+			t.Fatalf("deny buttons = %d, want 0", n)
+		}
+	})
 }

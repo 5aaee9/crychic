@@ -187,6 +187,7 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 		Children: []core.Node{
 			a.chatHeaderBar(cx, currentRoom),
 			a.serverNoticeBanner(cx),
+			a.knockRequestsBanner(cx),
 			a.pinnedMessageBar(cx),
 			a.chatTimeline(cx, newMessagesCount, newMsgSenders),
 			a.chatTypingStrip(typingText),
