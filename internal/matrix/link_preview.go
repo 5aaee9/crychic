@@ -248,7 +248,7 @@ func parseBundledLinkPreview(raw []byte) *state.LinkPreview {
 	}
 	for i := range bundled {
 		b := &bundled[i]
-		if !isWebURL(b.MatchedURL) {
+		if !IsWebURL(b.MatchedURL) {
 			continue
 		}
 		if p := LinkPreviewState(b); p != nil {
@@ -275,7 +275,8 @@ func previewCandidateURL(msgType, body string) string {
 	return ""
 }
 
-func isWebURL(raw string) bool {
+// IsWebURL reports whether raw is an absolute http(s) URL.
+func IsWebURL(raw string) bool {
 	u, err := url.Parse(raw)
 	return err == nil && u.Host != "" && (u.Scheme == "https" || u.Scheme == "http")
 }

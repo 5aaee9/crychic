@@ -188,7 +188,12 @@ func (a *App) buildMessageMenuSections(target messageMenuTarget) []messageMenuSe
 	}
 	target.Kind = resolveMessageMenuKind(target.Kind, msg)
 	if target.Kind == messageMenuAttachmentPane {
-		entries := a.mediaMenuEntries(target)
+		var entries []messageMenuEntry
+		if target.HoveredLink != nil {
+			entries = []messageMenuEntry{a.linkMenuEntry(target.HoveredLink)}
+		} else {
+			entries = a.mediaMenuEntries(target)
+		}
 		if target.OnJumpToMessage != nil {
 			entries = append(entries, menuItemEntry(a.jumpMenuAction(target)))
 		}

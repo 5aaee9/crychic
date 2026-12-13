@@ -889,11 +889,15 @@ errScheduleTimePassed: 请选择将来的时间
 attachTitle: 附件
 attachTabMedia: 媒体
 attachTabFiles: 文件
+attachTabLinks: 链接
 attachTabCount: "{label}（{count}）"
 attachNoMediaTitle: 暂无媒体
 attachNoMediaDesc: 此房间中分享的图片和视频会显示在这里。
 attachNoFilesTitle: 暂无文件
 attachNoFilesDesc: 此房间中分享的文件会显示在这里。
+attachNoLinksTitle: 暂无链接
+attachNoLinksDesc: 此房间中分享的链接会显示在这里。
+attachLinkMeta: "{sender} · {time}"
 attachViewImageLabel: 查看图片
 attachViewImage: 查看图片
 attachPlayVideoLabel: 播放视频

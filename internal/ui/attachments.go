@@ -4,11 +4,15 @@
 package ui
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/base"
+	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
@@ -21,6 +25,63 @@ import (
 )
 
 const mediaGridColumns = 3
+
+type attachTab uint8
+
+const (
+	attachTabMedia attachTab = iota
+	attachTabFiles
+	attachTabLinks
+)
+
+// linkAttachment is the index-th web link of parent's text.
+type linkAttachment struct {
+	parent *state.Message
+	index  int
+	url    string
+}
+
+func (item linkAttachment) key() string {
+	return strconv.Itoa(item.index) + ":" + cmp.Or(string(item.parent.EventID), item.parent.TransactionID)
+}
+
+// messageLinks returns the web links m's text shows, in order and each
+// once, read through the same link rewriting its row renders with, so
+// Matrix permalinks stay pills and are left out.
+func messageLinks(m *state.Message) []string {
+	if m == nil || m.IsRedacted || m.DecryptionError != "" || m.UnsupportedType != "" {
+		return nil
+	}
+	switch event.MessageType(m.MsgType) {
+	case event.MsgText, event.MsgNotice, event.MsgEmote:
+	default:
+		return nil
+	}
+	var doc textview.Document
+	if isFormattedMessage(m) {
+		if !strings.Contains(m.FormattedBody, "http") {
+			return nil
+		}
+		doc = textview.ParseHTML(m.FormattedBody)
+	} else {
+		if !strings.Contains(m.Body, "http") {
+			return nil
+		}
+		doc = plainTextLinksDocument(m.Body)
+	}
+	var urls []string
+	mapDocumentInlines(rewriteDocumentLinks(doc), func(inlines []textview.Inline) []textview.Inline {
+		return mapInlineTree(inlines, func(in textview.Inline, _ func([]textview.Inline) []textview.Inline) []textview.Inline {
+			if c, ok := in.(textview.Custom); ok && c.Name == "link" {
+				if u := c.Attributes["url"]; matrix.IsWebURL(u) && !slices.Contains(urls, u) {
+					urls = append(urls, u)
+				}
+			}
+			return []textview.Inline{in}
+		})
+	})
+	return urls
+}
 
 type mediaGridRow struct {
 	key     string
@@ -45,16 +106,17 @@ func (a *App) attachmentsDialog(cx *core.Scope) core.Node {
 	})
 }
 
-// attachmentsPaneBody builds the shared Images/Files content used in both the
+// attachmentsPaneBody builds the shared Media/Files/Links content used in both the
 // right sidebar and the narrow-window popup.
 func (a *App) attachmentsPaneBody(cx *core.Scope, tileHeight func() core.Points) []core.Node {
-	activeTab := core.NewSignal(cx, "media") // "media" or "files"
+	activeTab := core.NewSignal(cx, attachTabMedia)
 
 	type attachSnap struct {
 		roomID id.RoomID
 		rev    uint64
 		media  []attachment
 		files  []attachment
+		links  []linkAttachment
 	}
 
 	snapMemo := core.NewMemoFunc(cx, func() attachSnap {
@@ -88,6 +150,9 @@ func (a *App) attachmentsPaneBody(cx *core.Scope, tileHeight func() core.Points)
 				} else if isAttachmentMessage(m) {
 					out.files = append(out.files, attachment{parent: m})
 				}
+				for index, u := range messageLinks(m) {
+					out.links = append(out.links, linkAttachment{m, index, u})
+				}
 			}
 		})
 		return out
@@ -110,12 +175,16 @@ func (a *App) attachmentsPaneBody(cx *core.Scope, tileHeight func() core.Points)
 		return snapMemo.Get().files
 	}
 
-	tabButton := func(tabID string, label func() string, countFn func() int) core.Node {
+	linkList := func() []linkAttachment {
+		return snapMemo.Get().links
+	}
+
+	tabButton := func(tab attachTab, label func() string, countFn func() int) core.Node {
 		return core.View{
-			OnPress: func(core.PressEvent) { activeTab.Set(tabID) },
+			OnPress: func(core.PressEvent) { activeTab.Set(tab) },
 			StyleFunc: func() core.Style {
 				p := a.palette()
-				selected := activeTab.Get() == tabID
+				selected := activeTab.Get() == tab
 				bg := core.Transparent
 				if selected {
 					bg = p.ActiveBG
@@ -142,7 +211,7 @@ func (a *App) attachmentsPaneBody(cx *core.Scope, tileHeight func() core.Points)
 					StyleFunc: func() core.Style {
 						p := a.palette()
 						c := p.Subtext0
-						if activeTab.Get() == tabID {
+						if activeTab.Get() == tab {
 							c = p.Text
 						}
 						return core.Style{
@@ -156,8 +225,38 @@ func (a *App) attachmentsPaneBody(cx *core.Scope, tileHeight func() core.Points)
 		}
 	}
 
+	// tabPanel shows tab's scrolling list while it has items and its empty
+	// state otherwise.
+	tabPanel := func(tab attachTab, countFn func() int, list func(cx *core.Scope) core.Node, emptyIcon func() *core.SVG, emptyTitle, emptyDesc func(*core.Scope) string) core.Node {
+		return core.Show{
+			When: func() bool { return activeTab.Get() == tab },
+			Then: func(cx *core.Scope) core.Node {
+				return core.Show{
+					When: func() bool { return countFn() > 0 },
+					Then: func(cx *core.Scope) core.Node {
+						return core.Scroll{
+							Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+							Children: []core.Node{list(cx)},
+						}
+					},
+					Else: func(cx *core.Scope) core.Node {
+						return core.View{
+							Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+							Children: []core.Node{
+								a.adwStatusPageFunc(cx, emptyIcon, func() string { return emptyTitle(cx) }, func() string { return emptyDesc(cx) }),
+							},
+						}
+					},
+				}
+			},
+		}
+	}
+
+	mediaCount := func() int { return len(snapMemo.Get().media) }
+	fileCount := func() int { return len(snapMemo.Get().files) }
+	linkCount := func() int { return len(snapMemo.Get().links) }
+
 	return []core.Node{
-		// Segmented Images / Files switcher
 		core.View{
 			StyleFunc: func() core.Style {
 				return core.Style{
@@ -170,70 +269,39 @@ func (a *App) attachmentsPaneBody(cx *core.Scope, tileHeight func() core.Points)
 				}
 			},
 			Children: []core.Node{
-				tabButton("media", func() string { return locales.AttachTabMedia(cx) }, func() int { return len(snapMemo.Get().media) }),
-				tabButton("files", func() string { return locales.AttachTabFiles(cx) }, func() int { return len(snapMemo.Get().files) }),
+				tabButton(attachTabMedia, func() string { return locales.AttachTabMedia(cx) }, mediaCount),
+				tabButton(attachTabFiles, func() string { return locales.AttachTabFiles(cx) }, fileCount),
+				tabButton(attachTabLinks, func() string { return locales.AttachTabLinks(cx) }, linkCount),
 			},
 		},
-		// Content area
-		core.Show{
-			When: func() bool { return activeTab.Get() == "media" },
-			Then: func(cx *core.Scope) core.Node {
-				return core.Show{
-					When: func() bool { return len(snapMemo.Get().media) > 0 },
-					Then: func(cx *core.Scope) core.Node {
-						return core.Scroll{
-							Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
-							Children: []core.Node{
-								core.View{
-									Style: core.Style{Padding: core.All(12), Gap: 6},
-									Children: []core.Node{
-										core.Each(mediaRows, func(r mediaGridRow) string { return r.key }, func(cx *core.Scope, rowAt func() mediaGridRow, _ func() int) core.Node {
-											return a.attachmentImageRow(cx, rowAt, 6, tileHeight, false, false)
-										}),
-									},
-								},
-							},
-						}
-					},
-					Else: func(cx *core.Scope) core.Node {
-						return core.View{
-							Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
-							Children: []core.Node{
-								a.adwStatusPageFunc(cx, lucide.Image, func() string { return locales.AttachNoMediaTitle(cx) }, func() string { return locales.AttachNoMediaDesc(cx) }),
-							},
-						}
-					},
-				}
-			},
-			Else: func(cx *core.Scope) core.Node {
-				return core.Show{
-					When: func() bool { return len(snapMemo.Get().files) > 0 },
-					Then: func(cx *core.Scope) core.Node {
-						return core.Scroll{
-							Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
-							Children: []core.Node{
-								core.View{
-									Style: core.Style{Padding: core.All(8), Gap: 2},
-									Children: []core.Node{
-										core.Each(fileList, attachment.key, func(cx *core.Scope, itemAt func() attachment, _ func() int) core.Node {
-											return a.attachmentFileRow(cx, itemAt, false, false)
-										}),
-									},
-								},
-							},
-						}
-					},
-					Else: func(cx *core.Scope) core.Node {
-						return core.View{
-							Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
-							Children: []core.Node{
-								a.adwStatusPageFunc(cx, lucide.FileText, func() string { return locales.AttachNoFilesTitle(cx) }, func() string { return locales.AttachNoFilesDesc(cx) }),
-							},
-						}
-					},
-				}
-			},
-		},
+		tabPanel(attachTabMedia, mediaCount, func(cx *core.Scope) core.Node {
+			return core.View{
+				Style: core.Style{Padding: core.All(12), Gap: 6},
+				Children: []core.Node{
+					core.Each(mediaRows, func(r mediaGridRow) string { return r.key }, func(cx *core.Scope, rowAt func() mediaGridRow, _ func() int) core.Node {
+						return a.attachmentImageRow(cx, rowAt, 6, tileHeight, false, false)
+					}),
+				},
+			}
+		}, lucide.Image, locales.AttachNoMediaTitle, locales.AttachNoMediaDesc),
+		tabPanel(attachTabFiles, fileCount, func(cx *core.Scope) core.Node {
+			return core.View{
+				Style: core.Style{Padding: core.All(8), Gap: 2},
+				Children: []core.Node{
+					core.Each(fileList, attachment.key, func(cx *core.Scope, itemAt func() attachment, _ func() int) core.Node {
+						return a.attachmentFileRow(cx, itemAt, false, false)
+					}),
+				},
+			}
+		}, lucide.FileText, locales.AttachNoFilesTitle, locales.AttachNoFilesDesc),
+		tabPanel(attachTabLinks, linkCount, func(cx *core.Scope) core.Node {
+			return core.View{
+				Style: core.Style{Padding: core.All(8), Gap: 2},
+				Children: []core.Node{
+					core.Each(linkList, linkAttachment.key, a.attachmentLinkRow),
+				},
+			}
+		}, lucide.Link, locales.AttachNoLinksTitle, locales.AttachNoLinksDesc),
 	}
 }
 
@@ -347,18 +415,11 @@ func (a *App) attachmentImageTile(cx *core.Scope, itemAt func() attachment, tile
 				})
 			}
 			return a.adwAttachmentPaneContextMenu(style, nil, tile, messageMenuTarget{
-				Kind:         messageMenuAttachmentPane,
-				Message:      parentAt,
-				Media:        msgAt,
-				OpenLightbox: openLightbox,
-				OnJumpToMessage: func(*core.Scope) {
-					if p := parentAt(); p != nil && p.EventID != "" {
-						if a.rightPopup != nil && a.rightPopup.Get() != "" {
-							a.rightPopup.Set("")
-						}
-						a.jumpToMessageFrom(p.RoomID, p.EventID, "")
-					}
-				},
+				Kind:            messageMenuAttachmentPane,
+				Message:         parentAt,
+				Media:           msgAt,
+				OpenLightbox:    openLightbox,
+				OnJumpToMessage: a.attachmentPaneJump(parentAt),
 			})
 		},
 	}
@@ -572,16 +633,112 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMess
 		})
 	}
 	return a.adwAttachmentPaneContextMenu(core.Style{}, nil, row, messageMenuTarget{
-		Kind:    messageMenuAttachmentPane,
-		Message: parentAt,
-		Media:   msgAt,
-		OnJumpToMessage: func(*core.Scope) {
-			if p := parentAt(); p != nil && p.EventID != "" {
-				if a.rightPopup != nil && a.rightPopup.Get() != "" {
-					a.rightPopup.Set("")
-				}
-				a.jumpToMessageFrom(p.RoomID, p.EventID, "")
+		Kind:            messageMenuAttachmentPane,
+		Message:         parentAt,
+		Media:           msgAt,
+		OnJumpToMessage: a.attachmentPaneJump(parentAt),
+	})
+}
+
+// attachmentPaneJump closes the narrow-window popup and jumps to the
+// message an attachment pane row came from.
+func (a *App) attachmentPaneJump(parentAt func() *state.Message) func(*core.Scope) {
+	return func(*core.Scope) {
+		if p := parentAt(); p != nil && p.EventID != "" {
+			if a.rightPopup != nil && a.rightPopup.Get() != "" {
+				a.rightPopup.Set("")
+			}
+			a.jumpToMessageFrom(p.RoomID, p.EventID, "")
+		}
+	}
+}
+
+// attachmentLinkRow shows a shared link by its page title, or its site
+// when the message bundled no preview for it, above the full address and
+// who sent it when.
+func (a *App) attachmentLinkRow(cx *core.Scope, itemAt func() linkAttachment, _ func() int) core.Node {
+	urlAt := func() string { return itemAt().url }
+	parentAt := func() *state.Message { return itemAt().parent }
+	title := func() string {
+		item := itemAt()
+		if lp := item.parent.LinkPreview; lp != nil && lp.URL == item.url && lp.Title != "" {
+			return lp.Title
+		}
+		return linkDestination(item.url)
+	}
+	meta := func() string {
+		m := parentAt()
+		return locales.AttachLinkMeta(cx, m.SenderName, formatSidebarTimestamp(locales.For(cx), m.Timestamp))
+	}
+	row := core.View{
+		LabelFunc: func() string { return formatLinkMenuOpenLabel(locales.For(cx), urlAt()) },
+		Tooltip:   a.tooltipFunc(func() string { return formatLinkHoverTooltip(locales.For(cx), urlAt()) }),
+		OnPress:   func(core.PressEvent) { cx.OpenURL(urlAt(), nil) },
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Direction:    core.Row,
+				AlignItems:   core.AlignCenter,
+				Gap:          12,
+				Padding:      edgesXY(10, 9),
+				CornerRadius: 10,
+				Background:   core.Transparent,
+				Hover:        &core.Style{Background: a.palette().HoverBG},
 			}
 		},
+		Children: []core.Node{
+			core.View{
+				StyleFunc: func() core.Style {
+					return core.Style{
+						Width:          core.Pt(36),
+						Height:         core.Pt(36),
+						FlexShrink:     core.NoShrink,
+						CornerRadius:   8,
+						Background:     a.palette().HoverBG,
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+					}
+				},
+				Children: []core.Node{
+					core.Icon{
+						SVG: lucide.Link(),
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: 17, Color: a.palette().Subtext1}
+						},
+					},
+				},
+			},
+			core.View{
+				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 2},
+				Children: []core.Node{
+					core.Text{
+						ContentFunc: title,
+						MaxLines:    1,
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: 13.5, FontWeight: core.FontWeightSemibold, Color: a.palette().Text}
+						},
+					},
+					core.Text{
+						ContentFunc: urlAt,
+						MaxLines:    1,
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: 11.5, Color: a.palette().Subtext1}
+						},
+					},
+					core.Text{
+						ContentFunc: meta,
+						MaxLines:    1,
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: 11.5, Color: a.palette().Subtext0}
+						},
+					},
+				},
+			},
+		},
+	}
+	return a.adwAttachmentPaneContextMenu(core.Style{}, nil, row, messageMenuTarget{
+		Kind:            messageMenuAttachmentPane,
+		Message:         parentAt,
+		HoveredLink:     urlAt,
+		OnJumpToMessage: a.attachmentPaneJump(parentAt),
 	})
 }

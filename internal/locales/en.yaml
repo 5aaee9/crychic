@@ -973,11 +973,15 @@ errScheduleTimePassed: Pick a time in the future
 attachTitle: Attachments
 attachTabMedia: Media
 attachTabFiles: Files
+attachTabLinks: Links
 attachTabCount: "{label} ({count})"
 attachNoMediaTitle: No Media
 attachNoMediaDesc: Pictures and videos shared in this room will appear here.
 attachNoFilesTitle: No Files
 attachNoFilesDesc: Files shared in this room will appear here.
+attachNoLinksTitle: No Links
+attachNoLinksDesc: Links shared in this room will appear here.
+attachLinkMeta: "{sender} · {time}"
 attachViewImageLabel: View image
 attachViewImage: View Image
 attachPlayVideoLabel: Play video
