@@ -194,6 +194,7 @@ roomMarkUnread: 标为未读
 roomOpen: 打开房间
 roomDetails: 房间详情
 roomJoin: 加入房间
+spaceJoin: 加入空间
 roomLeave: 离开房间
 roomCopyAddress: 复制地址
 roomCopiedAddress: 已复制地址
@@ -1512,6 +1513,7 @@ modalShortcodeLabel: 短代码
 modalSave: 保存
 modalLeftTarget: "已退出 {name}"
 modalLeaveRoomTitle: 退出房间？
+modalLeaveSpaceTitle: 退出空间？
 modalLeaveRoomConfirm: "确定要退出 {name} 吗？"
 modalPinnedTitle: 置顶消息
 modalNoPinned: 此房间暂无置顶消息。

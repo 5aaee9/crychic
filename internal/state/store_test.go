@@ -564,8 +564,11 @@ func TestRoomGroupsForSpace(t *testing.T) {
 	if got := ids(g.Rooms); !slices.Equal(got, []id.RoomID{lobby}) {
 		t.Fatalf("direct rooms = %v, want [%s]", got, lobby)
 	}
-	if len(g.SubSpaces) != 2 || g.SubSpaces[0].Space.ID != alpha || g.SubSpaces[1].Space.ID != beta {
-		t.Fatalf("sub-space groups = %+v, want Alpha then Beta with the empty space left out", g.SubSpaces)
+	if len(g.SubSpaces) != 3 || g.SubSpaces[0].Space.ID != alpha || g.SubSpaces[1].Space.ID != beta || g.SubSpaces[2].Space.ID != emptySp {
+		t.Fatalf("sub-space groups = %+v, want Alpha, Beta, then the empty space", g.SubSpaces)
+	}
+	if g := st.RoomGroupsForSpace(parent, state.RoomFilter{UnreadOnly: true}, state.RoomOrderActivity); len(g.SubSpaces) != 0 {
+		t.Fatalf("unread-only sub-space groups = %+v, want none", g.SubSpaces)
 	}
 	if got := ids(g.SubSpaces[0].Rooms); !slices.Equal(got, []id.RoomID{deep, shared}) {
 		t.Fatalf("Alpha rooms = %v, want nested rooms flattened in", got)

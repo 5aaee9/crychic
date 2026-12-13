@@ -378,7 +378,8 @@ type RoomGroups struct {
 	// Rooms holds the rooms that are neither favourite nor low priority. In a
 	// Matrix space it holds only the rooms the space lists directly.
 	Rooms []*Room
-	// SubSpaces holds the selected space's non-empty first-level sub-spaces.
+	// SubSpaces holds the selected space's first-level sub-spaces. A filter
+	// that narrows to activity leaves out those without a kept room.
 	SubSpaces []SubSpaceGroup
 	// UnjoinedRooms holds rooms from the selected space's hierarchy that the
 	// user has neither joined nor been invited to.
@@ -455,7 +456,8 @@ func (s *Store) RoomGroupsForSpace(spaceID id.RoomID, filter RoomFilter, order R
 				group.Rooms = append(group.Rooms, r)
 			}
 		}
-		if len(group.Rooms) > 0 {
+		// An empty sub-space keeps its header so it can be opened and left.
+		if len(group.Rooms) > 0 || !filter.narrowsToActivity() {
 			g.SubSpaces = append(g.SubSpaces, group)
 		}
 	}

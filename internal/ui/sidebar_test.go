@@ -21,15 +21,17 @@ func TestSidebarGroupsRoomsBySubSpace(t *testing.T) {
 		parent = id.RoomID("!parent:example.org")
 		guild  = id.RoomID("!guild:example.org")
 		inner  = id.RoomID("!inner:example.org")
+		empty  = id.RoomID("!empty:example.org")
 	)
 	a, _, app := newInviteTestApp(t, 1200, 720, func(s *state.Store) {
 		s.Rooms[parent] = &state.Room{ID: parent, Name: "Parent Space", IsSpace: true}
+		s.Rooms[empty] = &state.Room{ID: empty, Name: "Empty Wing", IsSpace: true}
 		s.Rooms[guild] = &state.Room{ID: guild, Name: "Guild Hall", IsSpace: true}
 		s.Rooms[inner] = &state.Room{ID: inner, Name: "Inner Circle", IsSpace: true}
 		s.Rooms["!lobby:example.org"] = &state.Room{ID: "!lobby:example.org", Name: "Lobby Chat"}
 		s.Rooms["!quest:example.org"] = &state.Room{ID: "!quest:example.org", Name: "Quest Board"}
 		s.Rooms["!vault:example.org"] = &state.Room{ID: "!vault:example.org", Name: "Vault Chat"}
-		s.SpaceEdges[parent] = []id.RoomID{"!lobby:example.org", guild}
+		s.SpaceEdges[parent] = []id.RoomID{"!lobby:example.org", guild, empty}
 		s.SpaceEdges[guild] = []id.RoomID{"!quest:example.org", inner}
 		s.SpaceEdges[inner] = []id.RoomID{"!vault:example.org"}
 	})
@@ -60,6 +62,18 @@ func TestSidebarGroupsRoomsBySubSpace(t *testing.T) {
 	if got := a.prefsStore.Get().CollapsedSubSpaces; len(app.Query("text:Quest Board")) != 1 || len(got) != 0 {
 		t.Fatalf("expected the group expanded again, prefs = %v", got)
 	}
+
+	// An empty sub-space keeps its header, which leaves it from the menu.
+	app.Find("text:Empty Wing")
+	app.RightClick("text:Empty Wing")
+	app.Advance(0)
+	app.Find("label:Space Details")
+	app.Press("label:Leave Space")
+	app.Advance(0)
+	if got := a.leaveRoomTarget.Get(); got != empty {
+		t.Fatalf("leaveRoomTarget = %q, want %q", got, empty)
+	}
+	app.Find("role:dialog >> text:Leave Space?")
 }
 
 func TestSidebarUnjoinedSpaceRooms(t *testing.T) {
@@ -82,6 +96,7 @@ func TestSidebarUnjoinedSpaceRooms(t *testing.T) {
 				Topic:          "Random chat",
 				Via:            []string{"example.org"},
 			},
+			{ID: "!guild:example.org", Name: "Guild Hall", Abbr: "GH", IsSpace: true, Via: []string{"example.org"}},
 		}
 	})
 	a.selectSpace(spaceID)
@@ -136,6 +151,21 @@ func TestSidebarUnjoinedSpaceRooms(t *testing.T) {
 		t.Fatal("unjoined details card should not show Leave Room")
 	}
 	app.Find("role:dialog >> text:Join")
+	app.Key("escape")
+	app.Advance(0)
+
+	// An unjoined sub-space is listed too and opens as a space.
+	app.RightClick("text:Guild Hall")
+	app.Advance(0)
+	app.Find("label:Join Space")
+	app.Find("label:Copy Space ID")
+	app.Key("escape")
+	app.Advance(0)
+	app.Press("text:Guild Hall")
+	app.Advance(0)
+	if d := a.detailsData.Get(); d == nil || !d.Unjoined || !d.IsSpace || d.ID != "!guild:example.org" {
+		t.Fatalf("expected unjoined space details, got %+v", d)
+	}
 }
 
 func TestSelectSpaceKeepsOpenRoom(t *testing.T) {

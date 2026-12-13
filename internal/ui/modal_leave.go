@@ -16,6 +16,13 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 	busy := core.NewSignal(cx, false)
 	errText := core.NewSignal(cx, "")
 
+	isSpace := func() bool {
+		rid := a.leaveRoomTarget.Get()
+		var space bool
+		a.store.WithRLock(func(st *state.Store) { space = st.Rooms[rid] != nil && st.Rooms[rid].IsSpace })
+		return space
+	}
+
 	roomName := func() string {
 		rid := a.leaveRoomTarget.Get()
 		if rid == "" || a.store == nil {
@@ -77,8 +84,13 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 				closeDialog()
 			}
 		},
-		TitleFunc: func() string { return locales.ModalLeaveRoomTitle(cx) },
-		Width:     380,
+		TitleFunc: func() string {
+			if isSpace() {
+				return locales.ModalLeaveSpaceTitle(cx)
+			}
+			return locales.ModalLeaveRoomTitle(cx)
+		},
+		Width: 380,
 		Body: []core.Node{
 			core.View{
 				Style: core.Style{Padding: core.All(16), Gap: 10},
@@ -115,6 +127,9 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 			a.adwCompactButton(cx, func() string {
 				if busy.Get() {
 					return locales.DetailsLeaving(cx)
+				}
+				if isSpace() {
+					return locales.DetailsLeaveSpace(cx)
 				}
 				return locales.RoomLeave(cx)
 			}, adwButtonDestructive, confirm),

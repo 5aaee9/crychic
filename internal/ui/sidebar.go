@@ -248,7 +248,7 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 										return core.View{
 											Style: core.Style{Gap: 2},
 											Children: []core.Node{
-												a.sectionHeader(cx, func() string { return item().space.Name }, collapsed, func(c bool) { a.setSubSpaceCollapsed(item().space.ID, c) }),
+												a.subSpaceHeader(cx, func() state.Room { return item().space }, collapsed),
 												core.Show{
 													When: func() bool { return !collapsed() },
 													Then: func(cx *core.Scope) core.Node {
@@ -623,9 +623,36 @@ func sidebarRoomList(rooms []*state.Room) []state.Room {
 	return out
 }
 
+// subSpaceHeader folds a sub-space group, and its context menu opens or
+// leaves the sub-space.
+func (a *App) subSpaceHeader(cx *core.Scope, space func() state.Room, collapsed func() bool) core.Node {
+	return a.adwContextMenu(
+		core.Style{},
+		nil,
+		a.sectionHeader(cx, func() string { return space().Name }, collapsed, func(c bool) { a.setSubSpaceCollapsed(space().ID, c) }),
+		a.adwContextMenuItemFunc(lucide.Info, func() string { return locales.SpaceDetails(cx) }, func() {
+			a.openDetails(cx, space().ID)
+		}),
+		a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.SpaceCopyID(cx) }, func() {
+			cx.SetClipboard(string(space().ID))
+			a.showToast(locales.SpaceCopiedID(cx))
+		}),
+		a.adwContextMenuSeparator(),
+		a.adwContextMenuDestructiveItemFunc(lucide.LogOut, func() string { return locales.DetailsLeaveSpace(cx) }, func() {
+			a.leaveRoomTarget.Set(space().ID)
+		}),
+	)
+}
+
 func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) core.Node {
 	openJoin := func() {
 		a.openUnjoinedRoomDetails(cx, item())
+	}
+	// Rows are keyed by room ID, so the room stays a space or not.
+	isSpace := core.Untracked(cx, func() bool { return item().IsSpace })
+	avatarRadius := core.Points(999)
+	if isSpace {
+		avatarRadius = 6
 	}
 
 	row := core.View{
@@ -657,7 +684,7 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) 
 				func() id.ContentURIString { return item().AvatarMXC },
 				func() string { return item().Abbr },
 				func() int { return item().ColorIndex },
-				22, 999, 10,
+				22, avatarRadius, 10,
 			),
 			core.Text{
 				ContentFunc: func() string { return item().Name },
@@ -680,7 +707,12 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) 
 		core.Style{},
 		nil,
 		row,
-		a.adwContextMenuItemFunc(lucide.Plus, func() string { return locales.RoomJoin(cx) }, openJoin),
+		a.adwContextMenuItemFunc(lucide.Plus, func() string {
+			if isSpace {
+				return locales.SpaceJoin(cx)
+			}
+			return locales.RoomJoin(cx)
+		}, openJoin),
 		a.adwContextMenuSeparator(),
 		core.Show{
 			When: func() bool { return item().CanonicalAlias != "" },
@@ -693,10 +725,19 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) 
 				})
 			},
 		},
-		a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.RoomCopyID(cx) }, func() {
+		a.adwContextMenuItemFunc(lucide.Copy, func() string {
+			if isSpace {
+				return locales.SpaceCopyID(cx)
+			}
+			return locales.RoomCopyID(cx)
+		}, func() {
 			if rid := item().ID; rid != "" {
 				cx.SetClipboard(string(rid))
-				a.showToast(locales.RoomCopiedID(cx))
+				if isSpace {
+					a.showToast(locales.SpaceCopiedID(cx))
+				} else {
+					a.showToast(locales.RoomCopiedID(cx))
+				}
 			}
 		}),
 	)

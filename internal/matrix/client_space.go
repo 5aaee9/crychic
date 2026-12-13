@@ -90,7 +90,7 @@ func (s *Service) EnsureSpaceHierarchy(spaceID id.RoomID) {
 		out := make([]state.SpaceChildRoom, 0, len(resp.Rooms))
 		seen := make(map[id.RoomID]struct{}, len(resp.Rooms))
 		for _, ch := range resp.Rooms {
-			if ch == nil || ch.RoomID == "" || ch.RoomID == spaceID || ch.RoomType == event.RoomTypeSpace {
+			if ch == nil || ch.RoomID == "" || ch.RoomID == spaceID {
 				continue
 			}
 			if _, dup := seen[ch.RoomID]; dup {
@@ -117,6 +117,7 @@ func (s *Service) EnsureSpaceHierarchy(spaceID id.RoomID) {
 				Topic:            strings.TrimSpace(ch.Topic),
 				AvatarMXC:        ch.AvatarURL,
 				NumJoinedMembers: ch.NumJoinedMembers,
+				IsSpace:          ch.RoomType == event.RoomTypeSpace,
 				JoinRule:         ch.JoinRule,
 				Encryption:       ch.Encryption,
 				RoomVersion:      string(ch.RoomVersion),

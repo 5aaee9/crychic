@@ -256,6 +256,7 @@ roomMarkUnread: Mark as Unread
 roomOpen: Open Room
 roomDetails: Room Details
 roomJoin: Join Room
+spaceJoin: Join Space
 roomLeave: Leave Room
 roomCopyAddress: Copy Address
 roomCopiedAddress: Copied address
@@ -1616,6 +1617,7 @@ modalShortcodeLabel: Shortcode
 modalSave: Save
 modalLeftTarget: "Left {name}"
 modalLeaveRoomTitle: Leave Room?
+modalLeaveSpaceTitle: Leave Space?
 modalLeaveRoomConfirm: "Are you sure you want to leave {name}?"
 modalPinnedTitle: Pinned Messages
 modalNoPinned: No pinned messages in this room.
