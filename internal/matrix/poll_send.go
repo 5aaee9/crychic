@@ -6,9 +6,11 @@ package matrix
 import (
 	"context"
 	"slices"
+	"strconv"
 	"strings"
 
 	"go.mau.fi/gomuks/pkg/hicli/database"
+	"go.mau.fi/util/random"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -121,4 +123,91 @@ func pollEndFallback(poll *state.Poll) string {
 	default:
 		return "The poll has ended. Top answers: " + strings.Join(top, ", ")
 	}
+}
+
+// PollDraft is a poll the user is about to send.
+type PollDraft struct {
+	Question string
+	Answers  []string
+	// MaxSelections is how many answers one voter may pick, at least 1.
+	MaxSelections int
+	// Disclosed shows the results while the poll is open.
+	Disclosed bool
+}
+
+// MinPollAnswers is the fewest answers a poll can be sent with.
+const MinPollAnswers = 2
+
+// MaxPollAnswers is the most answers a poll can be sent with; clients drop
+// any after the 20th.
+const MaxPollAnswers = maxPollAnswers
+
+// Clean trims the draft and drops empty answers, then reports whether it can
+// be sent: it needs a question and 2 to 20 answers.
+func (d PollDraft) Clean() (PollDraft, bool) {
+	out := PollDraft{Question: strings.TrimSpace(d.Question), MaxSelections: d.MaxSelections, Disclosed: d.Disclosed}
+	for _, answer := range d.Answers {
+		if answer = strings.TrimSpace(answer); answer != "" {
+			out.Answers = append(out.Answers, answer)
+		}
+	}
+	out.MaxSelections = max(1, min(out.MaxSelections, len(out.Answers)))
+	ok := out.Question != "" && len(out.Answers) >= MinPollAnswers && len(out.Answers) <= MaxPollAnswers
+	return out, ok
+}
+
+func pollTextContent(text string) []map[string]string {
+	return []map[string]string{{"body": text}}
+}
+
+// pollStartContent is the unstable MSC3381 content of draft, which is what
+// room versions without extensible events understand. The fallback text lists
+// the answers for clients that cannot show polls.
+func pollStartContent(draft PollDraft) map[string]any {
+	answers := make([]map[string]any, 0, len(draft.Answers))
+	fallback := []string{draft.Question}
+	for i, answer := range draft.Answers {
+		answers = append(answers, map[string]any{
+			"id":                      random.String(16),
+			"org.matrix.msc1767.text": answer,
+		})
+		fallback = append(fallback, strconv.Itoa(i+1)+". "+answer)
+	}
+	kind := "org.matrix.msc3381.poll.undisclosed"
+	if draft.Disclosed {
+		kind = "org.matrix.msc3381.poll.disclosed"
+	}
+	return map[string]any{
+		event.EventUnstablePollStart.Type: map[string]any{
+			"kind":           kind,
+			"max_selections": draft.MaxSelections,
+			"question": map[string]any{
+				"org.matrix.msc1767.text": draft.Question,
+				"body":                    draft.Question,
+				"msgtype":                 string(event.MsgText),
+			},
+			"answers": answers,
+		},
+		"org.matrix.msc1767.text": strings.Join(fallback, "\n"),
+	}
+}
+
+// SendPoll sends draft as a new poll in roomID, in reply to or inside the
+// thread of rel.
+func (s *Service) SendPoll(ctx context.Context, roomID id.RoomID, draft PollDraft, rel Relation) error {
+	if s == nil || s.client == nil {
+		return ErrClientUnavailable
+	}
+	draft, ok := draft.Clean()
+	if !ok {
+		return ErrInvalidPoll
+	}
+	content := pollStartContent(draft)
+	if relatesTo, mentions := s.relatesTo(roomID, rel); relatesTo != nil {
+		content["m.relates_to"] = relatesTo
+		if mentions != nil && s.client.Account != nil && rel.ReplyTo.Sender != s.client.Account.UserID {
+			content["m.mentions"] = mentions
+		}
+	}
+	return s.sendEventWithEcho(ctx, roomID, event.EventUnstablePollStart, content)
 }

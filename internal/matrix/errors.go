@@ -82,6 +82,8 @@ var (
 	// ErrCannotEndPoll means only the poll's sender or a user who can
 	// delete others' messages may end it.
 	ErrCannotEndPoll = errors.New("you cannot end this poll")
+	// ErrInvalidPoll means a poll needs a question and 2 to 20 answers.
+	ErrInvalidPoll = errors.New("a poll needs a question and at least two answers")
 )
 
 // isEndpointUnsupported reports whether err means the homeserver does not

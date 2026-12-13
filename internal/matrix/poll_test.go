@@ -432,3 +432,73 @@ func TestPollEndFallback(t *testing.T) {
 		t.Fatalf("fallback without votes = %q", got)
 	}
 }
+
+func TestPollDraftClean(t *testing.T) {
+	d, ok := PollDraft{Question: " Lunch? ", Answers: []string{" Sushi ", "", "  ", "Pizza"}, MaxSelections: 5}.Clean()
+	if !ok || d.Question != "Lunch?" || !slices.Equal(d.Answers, []string{"Sushi", "Pizza"}) || d.MaxSelections != 2 {
+		t.Fatalf("Clean() = %+v, %v", d, ok)
+	}
+	if d, _ := (PollDraft{Question: "Q", Answers: []string{"a", "b"}}).Clean(); d.MaxSelections != 1 {
+		t.Fatalf("MaxSelections = %d, want 1", d.MaxSelections)
+	}
+	for _, bad := range []PollDraft{
+		{Question: " ", Answers: []string{"a", "b"}},
+		{Question: "Q", Answers: []string{"a", " "}},
+		{Question: "Q", Answers: make([]string, 21)},
+	} {
+		if bad.Question == "Q" && len(bad.Answers) == 21 {
+			for i := range bad.Answers {
+				bad.Answers[i] = fmt.Sprint(i)
+			}
+		}
+		if _, ok := bad.Clean(); ok {
+			t.Fatalf("Clean(%+v) ok, want refused", bad)
+		}
+	}
+}
+
+func TestSendPoll(t *testing.T) {
+	sends := make(chan [2]string, 2)
+	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(r.URL.Path, "/send/") {
+			body, _ := io.ReadAll(r.Body)
+			parts := strings.Split(r.URL.Path, "/")
+			sends <- [2]string{parts[len(parts)-2], string(body)}
+			_, _ = io.WriteString(w, `{"event_id":"$newpoll"}`)
+			return
+		}
+		_, _ = io.WriteString(w, "{}")
+	}))
+	ctx := context.Background()
+	rid := id.RoomID("!poll:example.org")
+	if err := svc.client.DB.Room.CreateRow(ctx, rid); err != nil {
+		t.Fatal(err)
+	}
+	svc.store.WithLock(func(st *state.Store) { st.Account.UserID = inviteSelf; st.Rooms[rid] = &state.Room{ID: rid} })
+
+	if err := svc.SendPoll(ctx, rid, PollDraft{Question: "Q", Answers: []string{"only"}}, Relation{}); !errors.Is(err, ErrInvalidPoll) {
+		t.Fatalf("SendPoll(one answer) = %v, want ErrInvalidPoll", err)
+	}
+	draft := PollDraft{Question: "Lunch?", Answers: []string{"Sushi", " ", "Pizza"}, MaxSelections: 2, Disclosed: true}
+	if err := svc.SendPoll(ctx, rid, draft, Relation{Thread: "$root"}); err != nil {
+		t.Fatal(err)
+	}
+	var typ, raw string
+	select {
+	case s := <-sends:
+		typ, raw = s[0], s[1]
+	case <-time.After(3 * time.Second):
+		t.Fatal("nothing sent")
+	}
+	body := gjson.Parse(raw)
+	if typ != event.EventUnstablePollStart.Type || body.Get(`m\.relates_to.rel_type`).Str != "m.thread" ||
+		body.Get(`org\.matrix\.msc1767\.text`).Str != "Lunch?\n1. Sushi\n2. Pizza" {
+		t.Fatalf("poll sent as %s %s", typ, raw)
+	}
+	poll := parsePollStart(typ, []byte(raw))
+	if poll == nil || poll.Question != "Lunch?" || len(poll.Answers) != 2 || poll.Answers[1].Text != "Pizza" ||
+		poll.MaxSelections != 2 || !poll.Disclosed || poll.Stable || poll.Answers[0].ID == poll.Answers[1].ID {
+		t.Fatalf("sent poll reads back as %+v", poll)
+	}
+}
