@@ -412,6 +412,7 @@ func (a *App) startUpload(cx *core.Scope, uploadID int) {
 
 func (a *App) removeUpload(cx *core.Scope, uploadID int) {
 	var tempPath string
+	var target composerTarget
 	a.ulMu.Lock()
 	for i, u := range a.uploads {
 		if u.ID == uploadID {
@@ -421,13 +422,17 @@ func (a *App) removeUpload(cx *core.Scope, uploadID int) {
 			if u.Temporary && u.Path != "" {
 				tempPath = u.Path
 			}
-			a.uploads = append(a.uploads[:i], a.uploads[i+1:]...)
+			target = u.target()
+			a.uploads = slices.Delete(a.uploads, i, i+1)
 			break
 		}
 	}
 	a.ulMu.Unlock()
 	if tempPath != "" {
 		_ = os.Remove(tempPath)
+	}
+	if a.galleryModes[target] == gallerySelected && len(a.roomUploadIDs(target)) < 2 {
+		delete(a.galleryModes, target)
 	}
 	a.bumpUploadRev(cx)
 }
@@ -569,33 +574,44 @@ func (a *App) roomUploadReadiness(target composerTarget) (total, active, failed 
 	return total, active, failed
 }
 
-// takeRoomReadyUploads removes and returns all completed uploads for target.
-func (a *App) takeRoomReadyUploads(cx *core.Scope, target composerTarget) []*matrix.UploadedMedia {
+func (a *App) readyUploads(target composerTarget) []*matrix.UploadedMedia {
+	a.ulMu.RLock()
+	defer a.ulMu.RUnlock()
 	var ready []*matrix.UploadedMedia
-	var tempPaths []string
-
-	a.ulMu.Lock()
-	kept := a.uploads[:0]
-	for _, u := range a.uploads {
-		if u.target() == target && u.Status == uploadDone && u.Uploaded != nil {
-			ready = append(ready, u.Uploaded)
-			if u.Temporary && u.Path != "" {
-				tempPaths = append(tempPaths, u.Path)
-			}
-			continue
+	for _, upload := range a.uploads {
+		if upload.target() == target && upload.Status == uploadDone && upload.Uploaded != nil {
+			ready = append(ready, upload.Uploaded)
 		}
-		kept = append(kept, u)
-	}
-	a.uploads = kept
-	a.ulMu.Unlock()
-
-	for _, p := range tempPaths {
-		_ = os.Remove(p)
-	}
-	if len(ready) > 0 {
-		a.bumpUploadRev(cx)
 	}
 	return ready
+}
+
+// Only consume the exact uploads sent. A user can add a file or edit an
+// image while a gallery is being prepared, even reusing the same upload ID.
+func (a *App) consumeUploads(target composerTarget, uploads []*matrix.UploadedMedia) {
+	if len(uploads) == 0 {
+		return
+	}
+	sent := make(map[*matrix.UploadedMedia]bool, len(uploads))
+	for _, media := range uploads {
+		sent[media] = true
+	}
+	var tempPaths []string
+	a.ulMu.Lock()
+	a.uploads = slices.DeleteFunc(a.uploads, func(upload *pendingUpload) bool {
+		if upload.target() != target || !sent[upload.Uploaded] {
+			return false
+		}
+		if upload.Temporary && upload.Path != "" {
+			tempPaths = append(tempPaths, upload.Path)
+		}
+		return true
+	})
+	a.ulMu.Unlock()
+	for _, path := range tempPaths {
+		_ = os.Remove(path)
+	}
+	a.ulRev.Update(func(rev uint64) uint64 { return rev + 1 })
 }
 
 // composerUploadsTray renders the upward-expanding upload area inside the
@@ -633,6 +649,22 @@ func (a *App) composerUploadsTray(cx *core.Scope, cs *composerState) core.Node {
 									}),
 								},
 							},
+						},
+					},
+					core.Show{
+						When: func() bool { return len(idsMemo.Get()) >= 2 && cs.editing.Get() == nil },
+						Then: func(cx *core.Scope) core.Node {
+							mode := func() galleryMode { return a.galleryMode(a.composerTargetOf(cs)) }
+							return a.adwSwitchRowFunc(cx, func() string { return locales.ChatSendAsGallery(cx) }, nil,
+								func() bool { return mode() != galleryOff }, func() bool { return mode() == gallerySending },
+								func(on bool) {
+									target := a.composerTargetOf(cs)
+									if on {
+										a.setGalleryMode(target, gallerySelected)
+									} else {
+										a.setGalleryMode(target, galleryOff)
+									}
+								})
 						},
 					},
 					// Subtle hairline separator between uploads tray and text input

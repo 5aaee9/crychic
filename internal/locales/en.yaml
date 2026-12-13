@@ -948,6 +948,8 @@ errCannotLeaveServerNoticeRoom: Your homeserver does not allow leaving the serve
 errJumpDateNoMessages: No messages around this date
 errJumpDateUnsupported: Your homeserver does not support jumping to a date
 errCannotForward: This message cannot be forwarded
+errGalleryTooLarge: Gallery too large. Remove some attachments or shorten the caption.
+errInvalidGallery: Please add the gallery attachments again.
 errForwardTooLarge: This message is too large to forward
 errDelayedEventsUnsupported: Your homeserver does not support sending messages later
 errDelayTooLarge: Your homeserver does not allow scheduling that far ahead
@@ -1260,6 +1262,7 @@ chatTypingOne: "{user} is typing..."
 chatTypingTwo: "{user1} and {user2} are typing..."
 chatTypingMany: Several people are typing...
 chatEditFailed: "Failed to edit message: {err}"
+chatSendAsGallery: Send as gallery
 chatUploadFailedFirst: Remove or retry failed uploads first
 chatUploadWait: Wait for upload to finish
 chatSendFailed: "Failed to send: {err}"

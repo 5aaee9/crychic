@@ -62,6 +62,30 @@ func (s *Service) buildTextMessage(ctx context.Context, roomID id.RoomID, text s
 	return BuildTextContentFull(text, formatted, packs, members), relatesTo, mentions
 }
 
+// Finish prebuilt messages like hicli.SendMessage, excluding the sender
+// from reply mentions. Scheduled messages and galleries cannot be edits.
+func composeMessageContent(base *event.MessageEventContent, relatesTo *event.RelatesTo, mentions *event.Mentions, previews []*event.BeeperLinkPreview, self id.UserID) *event.MessageEventContent {
+	content := *base
+	if content.Mentions == nil {
+		content.Mentions = &event.Mentions{}
+	} else {
+		copied := *content.Mentions
+		copied.UserIDs = append([]id.UserID(nil), copied.UserIDs...)
+		content.Mentions = &copied
+	}
+	if mentions != nil {
+		content.Mentions.Room = content.Mentions.Room || mentions.Room
+		for _, userID := range mentions.UserIDs {
+			if userID != self {
+				content.Mentions.Add(userID)
+			}
+		}
+	}
+	content.BeeperLinkPreviews = previews
+	content.RelatesTo = relatesTo
+	return &content
+}
+
 // SendSticker sends a Matrix m.sticker event to roomID, optionally replying to
 // rel (mentioning the replied-to sender) and attaching MSC4459 image source pack metadata when known.
 func (s *Service) SendSticker(ctx context.Context, roomID id.RoomID, sticker state.CustomEmoji, sourcePack *ImageSourcePackRef, rel Relation) error {
@@ -83,12 +107,16 @@ func (s *Service) SendSticker(ctx context.Context, roomID id.RoomID, sticker sta
 		payload["m.image_source_packs"] = packMap
 		payload["com.beeper.msc4459.image_source_packs"] = packMap
 	}
-	ev, err := s.client.Send(ctx, roomID, event.EventSticker, payload, false, false)
+	return s.sendEventWithEcho(ctx, roomID, event.EventSticker, payload)
+}
+
+func (s *Service) sendEventWithEcho(ctx context.Context, to id.RoomID, evtType event.Type, content any) error {
+	ev, err := s.client.Send(ctx, to, evtType, content, false, false)
 	if err != nil {
 		return err
 	}
 	if ev != nil {
-		s.ingestSingleEvent(roomID, ev)
+		s.ingestSingleEvent(to, ev)
 		s.notify()
 	}
 	return nil

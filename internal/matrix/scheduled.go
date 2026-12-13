@@ -119,32 +119,6 @@ func (s *Service) loadScheduledMessages(ctx context.Context) {
 	s.armScheduledCheck(0)
 }
 
-// composeScheduledContent finishes a message for a delayed send the way
-// hicli finishes one it sends now: the relation goes on it, the mentions are
-// merged in without the own user, and link previews are bundled. Edits are
-// never scheduled, so a replace relation is not expected here.
-func composeScheduledContent(base *event.MessageEventContent, relatesTo *event.RelatesTo, mentions *event.Mentions, previews []*event.BeeperLinkPreview, self id.UserID) *event.MessageEventContent {
-	content := *base
-	if content.Mentions == nil {
-		content.Mentions = &event.Mentions{}
-	} else {
-		copied := *content.Mentions
-		copied.UserIDs = append([]id.UserID(nil), copied.UserIDs...)
-		content.Mentions = &copied
-	}
-	if mentions != nil {
-		content.Mentions.Room = content.Mentions.Room || mentions.Room
-		for _, userID := range mentions.UserIDs {
-			if userID != self {
-				content.Mentions.Add(userID)
-			}
-		}
-	}
-	content.BeeperLinkPreviews = previews
-	content.RelatesTo = relatesTo
-	return &content
-}
-
 // ScheduleText asks the homeserver to send a text message into roomID at
 // sendAt, built exactly as SendText would build it now. In an encrypted
 // room the message is encrypted now, so only those who could read a message
@@ -168,7 +142,7 @@ func (s *Service) ScheduleText(ctx context.Context, roomID id.RoomID, text strin
 	if base == nil {
 		return nil
 	}
-	content := composeScheduledContent(base, relatesTo, mentions, previews, s.client.Account.UserID)
+	content := composeMessageContent(base, relatesTo, mentions, previews, s.client.Account.UserID)
 	evtType, payload, err := s.encryptForRoom(ctx, roomID, event.EventMessage, content)
 	if err != nil {
 		return err

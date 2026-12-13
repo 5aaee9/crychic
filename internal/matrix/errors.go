@@ -44,6 +44,8 @@ var (
 	ErrCannotForward = errors.New("this message cannot be forwarded")
 	// ErrForwardTooLarge means a forward would exceed the event size limit.
 	ErrForwardTooLarge = errors.New("the forwarded message is too large to send")
+	ErrGalleryTooLarge = errors.New("the gallery is too large to send")
+	ErrInvalidGallery  = errors.New("the gallery contains invalid attachments")
 	// ErrRecoverySecretsMissing means this device lacks a secret that the
 	// recovery key must store, such as the master cross-signing key.
 	ErrRecoverySecretsMissing = errors.New("this device does not have all encryption keys")

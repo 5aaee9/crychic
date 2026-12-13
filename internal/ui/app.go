@@ -128,6 +128,7 @@ type App struct {
 	mediaPreviewHook       mediaPreviewPolicy
 	mutualRoomsFn          func(ctx context.Context, userID id.UserID) (*matrix.MutualRoomsResult, error)
 	jumpToDateFn           func(ctx context.Context, roomID id.RoomID, day time.Time) (id.EventID, error)
+	composerSendHook       composerSender
 	scheduleTextFn         func(ctx context.Context, roomID id.RoomID, text string, rel matrix.Relation, previews []*event.BeeperLinkPreview, at time.Time) error
 	scheduledActionFn      func(ctx context.Context, action scheduledAction, roomID id.RoomID, delayID id.DelayID) error
 	serverCapsFn           func() matrix.ServerCapabilities
@@ -616,6 +617,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	}
 	a.dlRev = core.NewSignal(cx, uint64(0))
 	a.ulRev = core.NewSignal(cx, uint64(0))
+	a.galleryModes = make(map[composerTarget]galleryMode)
 
 	a.createRoomOpen = core.NewSignal(cx, false)
 	a.globalSearchOpen = core.NewSignal(cx, false)

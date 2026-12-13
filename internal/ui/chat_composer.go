@@ -11,6 +11,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 )
 
@@ -542,30 +543,25 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 									},
 									Children: []core.Node{
 										core.Show{
-											When: func() bool { return cs.editing.Get() != nil },
+											When: func() bool { return a.galleryMode(a.composerTargetOf(cs)) == gallerySending },
 											Then: func(*core.Scope) core.Node {
-												return core.Icon{
-													SVG: lucide.Check(),
-													StyleFunc: func() core.Style {
-														p := a.palette()
-														c := p.Overlay0
-														if canSend() {
-															c = p.AccentFG
-														}
-														return core.Style{FontSize: 15, Color: c}
-													},
-												}
+												return nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return a.palette().Subtext1 }}
 											},
 											Else: func(*core.Scope) core.Node {
 												return core.Icon{
-													SVG: lucide.SendHorizontal(),
+													SVGFunc: func() *core.SVG {
+														if cs.editing.Get() != nil {
+															return lucide.Check()
+														}
+														return lucide.SendHorizontal()
+													},
 													StyleFunc: func() core.Style {
 														p := a.palette()
-														c := p.Overlay0
+														color := p.Overlay0
 														if canSend() {
-															c = p.AccentFG
+															color = p.AccentFG
 														}
-														return core.Style{FontSize: 15, Color: c}
+														return core.Style{FontSize: 15, Color: color}
 													},
 												}
 											},

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
@@ -15,16 +16,22 @@ import (
 	"crychic/internal/uiprof"
 )
 
+type composerSender interface {
+	SendText(context.Context, id.RoomID, string, matrix.Relation, bool, []*event.BeeperLinkPreview) error
+	SendMedia(context.Context, id.RoomID, *matrix.UploadedMedia, string, matrix.Relation) error
+	SendGallery(context.Context, id.RoomID, matrix.Gallery) error
+}
+
 // composerCanSend reports whether cs holds something to send to the selected room.
 func (a *App) composerCanSend(cs *composerState) bool {
-	rid := a.selectedRoom.Get()
-	if rid == "" {
+	target := a.composerTargetOf(cs)
+	if target.Room == "" || a.galleryMode(target) == gallerySending {
 		return false
 	}
 	if cs.editing.Get() != nil {
 		return strings.TrimSpace(cs.text.Get()) != ""
 	}
-	total, active, failed := a.roomUploadReadiness(composerTarget{Room: rid, Thread: cs.threadRoot()})
+	total, active, failed := a.roomUploadReadiness(target)
 	if active > 0 || failed > 0 {
 		return false
 	}
@@ -34,13 +41,15 @@ func (a *App) composerCanSend(cs *composerState) bool {
 // sendComposer sends cs's draft to the selected room, or applies its edit;
 // onSent runs once a new message is on its way.
 func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, onSent func(id.RoomID)) {
-	rid := a.selectedRoom.Get()
+	target := a.composerTargetOf(cs)
+	rid := target.Room
 	text := strings.TrimSpace(cs.text.Get())
-	if rid == "" || a.matrix == nil {
+	mode := a.galleryMode(target)
+	if rid == "" || mode == gallerySending {
 		return
 	}
 	if edit := cs.editing.Get(); edit != nil {
-		if text == "" {
+		if text == "" || a.matrix == nil {
 			return
 		}
 		previews := cs.takeLinkPreviews(text)
@@ -62,7 +71,14 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 		}()
 		return
 	}
-	total, active, failed := a.roomUploadReadiness(composerTarget{Room: rid, Thread: cs.threadRoot()})
+	sender := a.composerSendHook
+	if sender == nil {
+		if a.matrix == nil {
+			return
+		}
+		sender = a.matrix
+	}
+	total, active, failed := a.roomUploadReadiness(target)
 	if failed > 0 {
 		a.showToast(locales.ChatUploadFailedFirst(cx))
 		return
@@ -75,15 +91,24 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 		return
 	}
 	rel := cs.relation(cs.replyTo.Get())
-	uploads := a.takeRoomReadyUploads(cx, composerTarget{Room: rid, Thread: cs.threadRoot()})
+	uploads := a.readyUploads(target)
+	if len(uploads) != total {
+		a.showToast(locales.ChatUploadFailedFirst(cx))
+		return
+	}
+	if mode == gallerySelected && total >= 2 {
+		gallery := matrix.Gallery{
+			Items: uploads, Caption: text, Formatted: formatted,
+			Relation: rel, Previews: cs.linkPreviews(text),
+		}
+		a.sendComposerGallery(cx, cs, target, sender, gallery, onSent)
+		return
+	}
+	a.consumeUploads(target, uploads)
 	previews := cs.takeLinkPreviews(text)
 	cs.text.Set("")
 	cs.replyTo.Set(nil)
-	a.prof.Record(uiprof.ActorUser, "user.send_message", string(rid), map[string]any{
-		"has_text":     text != "",
-		"upload_count": len(uploads),
-		"formatted":    formatted,
-	})
+	a.recordComposerSend(rid, text, len(uploads), formatted)
 	onSent(rid)
 	go func() {
 		ctx := context.Background()
@@ -108,14 +133,14 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 				}
 				return
 			}
-			if err := a.matrix.SendText(ctx, rid, text, rel, formatted, previews); err != nil {
+			if err := sender.SendText(ctx, rid, text, rel, formatted, previews); err != nil {
 				errCopy := err
 				cx.Post(func() { a.showToast(locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
 			} else {
 				a.recordEmojiUse(emojisInText(text)...)
 			}
 		case 1:
-			if err := a.matrix.SendMedia(ctx, rid, uploads[0], text, rel); err != nil {
+			if err := sender.SendMedia(ctx, rid, uploads[0], text, rel); err != nil {
 				errCopy := err
 				cx.Post(func() { a.showToast(locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
 			} else {
@@ -123,18 +148,18 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 			}
 		default:
 			for i, u := range uploads {
-				r := cs.relation(nil)
+				r := matrix.Relation{Thread: target.Thread}
 				if i == 0 {
 					r = rel
 				}
-				if err := a.matrix.SendMedia(ctx, rid, u, "", r); err != nil {
+				if err := sender.SendMedia(ctx, rid, u, "", r); err != nil {
 					errCopy := err
 					cx.Post(func() { a.showToast(locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
 					return
 				}
 			}
 			if text != "" {
-				if err := a.matrix.SendText(ctx, rid, text, cs.relation(nil), formatted, previews); err != nil {
+				if err := sender.SendText(ctx, rid, text, matrix.Relation{Thread: target.Thread}, formatted, previews); err != nil {
 					errCopy := err
 					cx.Post(func() { a.showToast(locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
 				} else {
@@ -143,4 +168,12 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 			}
 		}
 	}()
+}
+
+func (a *App) recordComposerSend(rid id.RoomID, text string, count int, formatted bool) {
+	a.prof.Record(uiprof.ActorUser, "user.send_message", string(rid), map[string]any{
+		"has_text":     text != "",
+		"upload_count": count,
+		"formatted":    formatted,
+	})
 }

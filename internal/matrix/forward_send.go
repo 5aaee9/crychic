@@ -242,7 +242,7 @@ func (s *Service) ForwardMessage(ctx context.Context, to, from id.RoomID, eventI
 	if err != nil {
 		return err
 	}
-	return s.sendForward(ctx, to, fwd)
+	return s.sendEventWithEcho(ctx, to, fwd.evtType, fwd.content)
 }
 
 // ForwardMessages forwards the messages events in room from to room to, in
@@ -258,7 +258,7 @@ func (s *Service) ForwardMessages(ctx context.Context, to, from id.RoomID, event
 		fwds = append(fwds, fwd)
 	}
 	for _, fwd := range fwds {
-		if err := s.sendForward(ctx, to, fwd); err != nil {
+		if err := s.sendEventWithEcho(ctx, to, fwd.evtType, fwd.content); err != nil {
 			return err
 		}
 	}
@@ -301,19 +301,6 @@ func (s *Service) prepareForward(ctx context.Context, to, from id.RoomID, eventI
 		return preparedForward{}, err
 	}
 	return preparedForward{evtType: evtType, content: built.Top}, nil
-}
-
-// sendForward sends fwd to room to and shows its local echo.
-func (s *Service) sendForward(ctx context.Context, to id.RoomID, fwd preparedForward) error {
-	ev, err := s.client.Send(ctx, to, fwd.evtType, fwd.content, false, false)
-	if err != nil {
-		return err
-	}
-	if ev != nil {
-		s.ingestSingleEvent(to, ev)
-		s.notify()
-	}
-	return nil
 }
 
 // loadForwardSource reads what a forward of the message eventID in roomID

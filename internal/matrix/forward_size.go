@@ -34,17 +34,21 @@ func checkForwardSize(encrypted bool, roomID id.RoomID, evtType event.Type, cont
 	if err != nil {
 		return err
 	}
-	size := len(raw)
+	if !eventFits(encrypted, roomID, evtType, len(raw)) {
+		return ErrForwardTooLarge
+	}
+	return nil
+}
+
+// eventFits includes the encryption envelope and the fields added by the server.
+func eventFits(encrypted bool, roomID id.RoomID, evtType event.Type, size int) bool {
 	if encrypted {
 		size = megolmContentSize(len(`{"room_id":"","type":"","content":}`)+len(roomID)+len(evtType.Type)+size) + megolmEnvelope
 		evtType = event.EventEncrypted
 	}
 	size += len(`{"type":"","room_id":"","sender":"","origin_server_ts":9999999999999,"content":}`) +
 		len(evtType.Type) + len(roomID) + maxUserIDLength
-	if size > maxPDUSize-pduOverhead {
-		return ErrForwardTooLarge
-	}
-	return nil
+	return size <= maxPDUSize-pduOverhead
 }
 
 // megolmContentSize is the length of the base64 ciphertext Megolm makes of

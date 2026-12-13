@@ -48,11 +48,17 @@ func parseMedia(content gjson.Result) state.MediaItem {
 	return item
 }
 
+func galleryItemType(kind event.MessageType) bool {
+	switch kind {
+	case event.MsgImage, event.MsgVideo, event.MsgAudio, event.MsgFile:
+		return true
+	}
+	return false
+}
+
 func parseGalleryItem(content gjson.Result) (state.MediaItem, bool) {
 	itemType := event.MessageType(content.Get("itemtype").Str)
-	switch itemType {
-	case event.MsgImage, event.MsgVideo, event.MsgAudio, event.MsgFile:
-	default:
+	if !galleryItemType(itemType) {
 		return state.MediaItem{}, false
 	}
 	body := content.Get("body")

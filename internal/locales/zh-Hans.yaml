@@ -864,6 +864,8 @@ errCannotLeaveServerNoticeRoom: 你的主服务器不允许退出服务器通知
 errJumpDateNoMessages: 此日期前后没有消息
 errJumpDateUnsupported: 你的主服务器不支持跳转到日期
 errCannotForward: 无法转发这条消息
+errGalleryTooLarge: 图库太大，请减少附件或缩短说明
+errInvalidGallery: 请重新添加图库附件
 errForwardTooLarge: 这条消息太大，无法转发
 errDelayedEventsUnsupported: 你的服务器不支持稍后发送消息
 errDelayTooLarge: 你的服务器不允许定时到这么远的时间
@@ -1176,6 +1178,7 @@ chatTypingOne: "{user} 正在输入…"
 chatTypingTwo: "{user1} 和 {user2} 正在输入…"
 chatTypingMany: 多人正在输入…
 chatEditFailed: "无法编辑消息：{err}"
+chatSendAsGallery: 作为图库发送
 chatUploadFailedFirst: 请先移除或重试失败的上传
 chatUploadWait: 请等待上传完成
 chatSendFailed: "发送失败：{err}"

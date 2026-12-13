@@ -111,7 +111,7 @@ func TestScheduledDBNilIsNoop(t *testing.T) {
 	}
 }
 
-func TestComposeScheduledContent(t *testing.T) {
+func TestComposeMessageContent(t *testing.T) {
 	base := &event.MessageEventContent{
 		MsgType:  event.MsgText,
 		Body:     "hi @alice",
@@ -119,7 +119,7 @@ func TestComposeScheduledContent(t *testing.T) {
 	}
 	rel := &event.RelatesTo{InReplyTo: &event.InReplyTo{EventID: "$reply"}}
 	previews := []*event.BeeperLinkPreview{{MatchedURL: "https://example.org"}}
-	got := composeScheduledContent(base, rel, &event.Mentions{UserIDs: []id.UserID{"@bob:x", "@me:x"}}, previews, "@me:x")
+	got := composeMessageContent(base, rel, &event.Mentions{UserIDs: []id.UserID{"@bob:x", "@me:x"}}, previews, "@me:x")
 
 	if got.RelatesTo != rel {
 		t.Error("relation not set")
@@ -137,7 +137,7 @@ func TestComposeScheduledContent(t *testing.T) {
 	if len(base.Mentions.UserIDs) != 1 || base.RelatesTo != nil {
 		t.Error("base content was changed")
 	}
-	if empty := composeScheduledContent(&event.MessageEventContent{Body: "x"}, nil, nil, nil, "@me:x"); empty.Mentions == nil {
+	if empty := composeMessageContent(&event.MessageEventContent{Body: "x"}, nil, nil, nil, "@me:x"); empty.Mentions == nil {
 		t.Error("mentions should always be set, as hicli does")
 	}
 }
