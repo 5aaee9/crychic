@@ -260,6 +260,7 @@ const (
 	PreviewLoadingPinned
 	PreviewLocation
 	PreviewGallery
+	PreviewUnsupported
 )
 
 // MessagePreview holds the structured summary of a message for sidebar room
@@ -301,6 +302,7 @@ type ReplyRef struct {
 	MsgType         string
 	IsSticker       bool
 	IsRedacted      bool
+	UnsupportedType string
 	ColorIndex      int
 	Resolved        bool
 }
@@ -448,6 +450,7 @@ type Message struct {
 	RedactedBySender id.UserID
 	RedactedByName   string
 	RedactedReason   string
+	UnsupportedType  string
 	IsPending        bool
 	SendError        string
 	DecryptionError  string
@@ -492,15 +495,16 @@ func (msg *Message) SetMedia(media MediaItem) {
 }
 
 // AcceptsEdits reports whether m.replace edits apply to m. MSC4553 forwards
-// cannot be edited.
+// and unsupported placeholder events cannot be edited.
 func (m *Message) AcceptsEdits() bool {
-	return !m.IsRedacted && m.Forward == nil
+	return !m.IsRedacted && m.Forward == nil && m.UnsupportedType == ""
 }
 
 // MarkRedacted applies a redaction by sender (shown as senderName) to m,
 // dropping what the redaction removed from the event.
 func (m *Message) MarkRedacted(sender id.UserID, senderName, reason string) {
 	m.IsRedacted = true
+	m.UnsupportedType = ""
 	m.IsStatus = false
 	m.StatusKind = StatusNone
 	m.StatusTarget = ""

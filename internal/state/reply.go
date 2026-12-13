@@ -41,6 +41,10 @@ func ReplyRefFromMessage(target *Message) *ReplyRef {
 	if target.Location != nil {
 		snippet = target.Location.Description
 	}
+	unsupportedType := target.UnsupportedType
+	if target.IsRedacted {
+		unsupportedType = ""
+	}
 	return &ReplyRef{
 		EventID:         target.EventID,
 		Sender:          target.Sender,
@@ -51,6 +55,7 @@ func ReplyRefFromMessage(target *Message) *ReplyRef {
 		MsgType:         target.MsgType,
 		IsSticker:       target.IsSticker,
 		IsRedacted:      target.IsRedacted,
+		UnsupportedType: unsupportedType,
 		ColorIndex:      target.SenderColorIdx,
 		Resolved:        true,
 	}

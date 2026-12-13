@@ -760,3 +760,31 @@ func TestUpsertKeepsSentMessageOverLateLocalEcho(t *testing.T) {
 		t.Fatalf("timeline = %+v, want the failed echo", tl)
 	}
 }
+
+func TestUnsupportedMessageState(t *testing.T) {
+	m := &state.Message{
+		EventID:         "$poll1",
+		RoomID:          "!r:example.org",
+		Sender:          "@alice:example.org",
+		UnsupportedType: "m.poll.start",
+	}
+	if m.AcceptsEdits() {
+		t.Fatal("unsupported placeholder must not accept edits")
+	}
+	ref := state.ReplyRefFromMessage(m)
+	if ref.UnsupportedType != "m.poll.start" || !ref.Resolved {
+		t.Fatalf("ReplyRefFromMessage = %+v, want UnsupportedType=m.poll.start", ref)
+	}
+	p := state.MessagePreview{Kind: state.PreviewUnsupported, Text: "m.poll.start"}
+	if !p.HasContent() {
+		t.Fatal("PreviewUnsupported must report HasContent() = true")
+	}
+	m.MarkRedacted("@alice:example.org", "Alice", "")
+	if !m.IsRedacted || m.UnsupportedType != "" {
+		t.Fatalf("MarkRedacted left UnsupportedType=%q", m.UnsupportedType)
+	}
+	redRef := state.ReplyRefFromMessage(m)
+	if !redRef.IsRedacted || redRef.UnsupportedType != "" {
+		t.Fatalf("redacted ReplyRefFromMessage = %+v, want empty UnsupportedType", redRef)
+	}
+}
