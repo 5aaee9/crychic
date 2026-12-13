@@ -16,8 +16,7 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
-// BotCommand is a command a bot in the room describes with an MSC4391
-// command description state event.
+// BotCommand describes a local command or a room bot command using MSC4391.
 type BotCommand struct {
 	Bot     id.UserID
 	eventID id.EventID
@@ -227,7 +226,12 @@ func resolveBotCommand(cmds []BotCommand, input string, explicitOnly bool) (*eve
 	if err != nil {
 		return nil, &BotCommandError{Kind: BotCmdErrArgs, Command: cmd, Err: err}
 	}
-	args, err := cmd.ParseArguments(normalized)
+	var args []byte
+	if cmd.IsBuiltin() {
+		args, err = parseGomuksArguments(cmd, normalized)
+	} else {
+		args, err = cmd.ParseArguments(normalized)
+	}
 	if err != nil {
 		return nil, &BotCommandError{Kind: BotCmdErrArgs, Command: cmd, Err: err}
 	}

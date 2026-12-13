@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 
+	"go.mau.fi/gomuks/pkg/hicli/cmdspec"
+	"go.mau.fi/gomuks/pkg/hicli/database"
 	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/format"
@@ -92,12 +94,14 @@ const (
 
 // CommandResult describes the outcome of executing a slash command.
 type CommandResult struct {
-	Handled        bool
-	FeedbackKind   CommandFeedbackKind
-	FeedbackTarget string
+	Handled         bool
+	FeedbackKind    CommandFeedbackKind
+	FeedbackTarget  string
 	FeedbackValue  string
-	JoinedRoom     id.RoomID
-	LeftRoom       bool
+	JoinedRoom      id.RoomID
+	LeftRoom        bool
+	OpenUpgradeRoom bool
+	LocalNotice     string
 }
 
 // BuildHTMLContent builds a text message whose formatted body is html as
@@ -193,23 +197,27 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 	}
 
 	relatesTo, mentions := s.relatesTo(roomID, rel)
-	sendContent := func(ctx context.Context, content *event.MessageEventContent) (CommandResult, error) {
-		evt, err := s.client.SendMessage(ctx, roomID, content, nil, "", relatesTo, mentions, nil)
-		if err != nil {
+	finishSend := func(evt *database.Event, err error) (CommandResult, error) {
+		if err != nil || evt == nil {
 			return CommandResult{}, err
 		}
-		if evt != nil {
-			if pos, ok := s.upsertSingleEvent(roomID, evt); ok {
-				s.SaveReadPositionAsync(roomID, pos)
-			}
-			s.notify()
+		if evt.RowID < 0 && (evt.Sender == cmdspec.FakeGomuksSender || strings.HasPrefix(string(evt.ID), "$gomuks-internal-")) {
+			return CommandResult{LocalNotice: commandNotice(evt)}, nil
 		}
+		if pos, ok := s.upsertSingleEvent(roomID, evt); ok {
+			s.SaveReadPositionAsync(roomID, pos)
+		}
+		s.notify()
 		return CommandResult{}, nil
+	}
+	sendContent := func(ctx context.Context, content *event.MessageEventContent) (CommandResult, error) {
+		return finishSend(s.client.SendMessage(ctx, roomID, content, nil, "", relatesTo, mentions, nil))
 	}
 	sendPrepared := func(content *event.MessageEventContent) (*PreparedCommand, error) {
 		return prepared(func(ctx context.Context) (CommandResult, error) { return sendContent(ctx, content) })
 	}
-	if content, err := resolveBotCommand(s.BotCommands(roomID), text, true); err != nil {
+	bots := s.BotCommands(roomID)
+	if content, err := resolveBotCommand(bots, text, true); err != nil {
 		return nil, err
 	} else if content != nil {
 		return sendPrepared(content)
@@ -258,17 +266,7 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 			return nil, err
 		}
 		return prepared(func(ctx context.Context) (CommandResult, error) {
-			evt, err := s.client.Send(ctx, roomID, event.EventMessage, content, false, false)
-			if err != nil {
-				return CommandResult{}, err
-			}
-			if evt != nil {
-				if pos, ok := s.upsertSingleEvent(roomID, evt); ok {
-					s.SaveReadPositionAsync(roomID, pos)
-				}
-				s.notify()
-			}
-			return CommandResult{}, nil
+			return finishSend(s.client.Send(ctx, roomID, event.EventMessage, content, false, false))
 		})
 	case "shrug":
 		return withSuffix(`¯\_(ツ)_/¯`)
@@ -287,6 +285,16 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 				return CommandResult{}, err
 			}
 			return CommandResult{FeedbackKind: CmdFeedbackJoined, FeedbackTarget: target, JoinedRoom: rid}, nil
+		})
+	case "upgraderoom":
+		if roomID == "" {
+			return nil, ErrNoRoomSelected
+		}
+		if args != "" {
+			return usage()
+		}
+		return prepared(func(context.Context) (CommandResult, error) {
+			return CommandResult{OpenUpgradeRoom: true}, nil
 		})
 	case "leave":
 		if roomID == "" {
@@ -440,7 +448,17 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 	default:
 		// Built-in commands come first: a bot command with a built-in name
 		// only runs when the user names the bot.
-		content, err := matchBotCommand(s.BotCommands(roomID), text)
+		if content, err := matchBotCommand(gomuksCommands, text); err != nil {
+			return nil, err
+		} else if content != nil {
+			if roomID == "" {
+				return nil, ErrNoRoomSelected
+			}
+			return prepared(func(ctx context.Context) (CommandResult, error) {
+				return finishSend(s.sendGomuksCommand(ctx, roomID, content, relatesTo))
+			})
+		}
+		content, err := matchBotCommand(bots, text)
 		if err != nil {
 			return nil, err
 		}
