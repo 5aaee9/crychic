@@ -63,7 +63,14 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 	}
 	translatedBadgeState := func(inBody bool) (visible, showingTranslation bool) {
 		cur, ok := rowReplaceTranslation()
-		if !ok || (isCompact() || emoteReplacesHeader(msgAt())) != inBody {
+		if !ok {
+			return false, false
+		}
+		m := msgAt()
+		if (isCompact() || emoteReplacesHeader(m)) != inBody {
+			return false, false
+		}
+		if cur.Hidden && !a.isRoomTranslationActive(m.RoomID) {
 			return false, false
 		}
 		return true, !cur.Hidden

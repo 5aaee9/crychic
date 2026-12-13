@@ -135,6 +135,9 @@ func TestRoomTranslationPopoverTranslatesRoomAndSkipsOwnMessages(t *testing.T) {
 	if ui.Exists("text:早上好") || ui.Exists("text:你好吗") {
 		t.Fatal("stopping room translation left translations visible")
 	}
+	if ui.Exists("label:Show original") || ui.Exists("label:Show translation") {
+		t.Fatal("stopping room translation left inline translation badges visible")
+	}
 }
 
 func TestRoomTranslationAutoPersistsAndRestores(t *testing.T) {

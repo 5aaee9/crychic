@@ -132,15 +132,45 @@ func TestMessageTranslationSingleMenuToggleAndDraft(t *testing.T) {
 		t.Fatal("translation stayed visible")
 	}
 	ui.Find("text:Hello world")
-	ui.Find("label:Show translation")
+	if ui.Exists("label:Show translation") || ui.Exists("label:Show original") {
+		t.Fatal("inline badge stayed visible after hiding single-message translation with room translation off")
+	}
 
-	// Clicking the dimmed inline badge restores the cached translation with no new request.
+	// Right-click Translate restores the cached translation with no new request.
+	ui.RightClick("text:Hello world")
+	ui.Settle()
+	ui.Press("text:Translate")
+	ui.Settle()
+	ui.Find("text:Bonjour le monde")
+	ui.Find("label:Show original")
+
+	// While room translation is active, toggling to original keeps the dimmed badge for toggling back.
+	app.startRoomTranslation(message.RoomID)
+	ui.Settle()
+	ui.Press("label:Show original")
+	ui.Settle()
+	ui.Find("text:Hello world")
+	ui.Find("label:Show translation")
 	ui.Press("label:Show translation")
 	ui.Settle()
 	ui.Find("text:Bonjour le monde")
 	ui.Find("label:Show original")
 
-	// Clicking the active inline badge toggles back to original; right-click Translate also restores from cache.
+	// Stopping room translation hides the translation and removes the dimmed badge.
+	app.stopRoomTranslation(message.RoomID)
+	ui.Settle()
+	ui.Find("text:Hello world")
+	if ui.Exists("label:Show translation") || ui.Exists("label:Show original") {
+		t.Fatal("inline badge stayed visible after stopping room translation")
+	}
+
+	// Re-enabling room translation restores from cache with no new request.
+	app.startRoomTranslation(message.RoomID)
+	ui.Settle()
+	ui.Find("text:Bonjour le monde")
+	ui.Find("label:Show original")
+
+	// Clicking the active inline badge restores original, and right-click Translate also restores from cache.
 	ui.Press("label:Show original")
 	ui.Settle()
 	ui.Find("text:Hello world")
@@ -500,12 +530,14 @@ func TestMessageTranslationRichTextInPlaceReplacementAndCopy(t *testing.T) {
 		t.Fatalf("clipboard = %q, want %q", got, want)
 	}
 
-	// Clicking inline badge restores original rich text and formatted edit invalidates it.
+	// Clicking inline badge restores original rich text and hides badge while room translation is off.
 	ui.Press("label:Show original")
 	ui.Settle()
 	ui.Find("text:Hello ")
 	ui.Find("text:world")
-	ui.Find("label:Show translation")
+	if ui.Exists("label:Show translation") || ui.Exists("label:Show original") {
+		t.Fatal("inline badge stayed visible after restoring original with room translation off")
+	}
 
 	edited := *message
 	edited.FormattedBody = "<p>Updated <b>world</b></p>"
