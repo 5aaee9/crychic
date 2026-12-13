@@ -251,7 +251,7 @@ func (s *Store) inHomeLocked(r *Room, inAnySpace map[id.RoomID]struct{}) bool {
 
 // isDMsRoom reports whether r is listed under Direct Messages.
 func isDMsRoom(r *Room) bool {
-	return r.DMUserID != "" && !r.IsServerNotice
+	return r.DMUserID != "" && !r.IsServerNotice()
 }
 
 // joinedSpaceLocked reports whether roomID is a space the user has joined.
@@ -436,7 +436,7 @@ func (s *Store) RoomGroupsForSpace(spaceID id.RoomID, filter RoomFilter, order R
 	favourites, rooms := s.roomsForSpaceLocked(selected, filter, order)
 	var g RoomGroups
 	for _, r := range favourites {
-		if r.IsServerNotice {
+		if r.IsServerNotice() {
 			g.ServerNotices = append(g.ServerNotices, r)
 		} else {
 			g.Favourites = append(g.Favourites, r)
@@ -444,9 +444,9 @@ func (s *Store) RoomGroupsForSpace(spaceID id.RoomID, filter RoomFilter, order R
 	}
 	var regular []*Room
 	for _, r := range rooms {
-		if r.IsServerNotice {
+		if r.IsServerNotice() {
 			g.ServerNotices = append(g.ServerNotices, r)
-		} else if r.IsLowPriority {
+		} else if r.IsLowPriority() {
 			g.LowPriority = append(g.LowPriority, r)
 		} else {
 			regular = append(regular, r)
@@ -635,7 +635,7 @@ func (s *Store) roomsForSpaceLocked(spaceID id.RoomID, filter RoomFilter, order 
 			}
 		}
 		cp := *r
-		if cp.IsFavourite {
+		if cp.IsFavourite() {
 			favourites = append(favourites, &cp)
 		} else {
 			rooms = append(rooms, &cp)

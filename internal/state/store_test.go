@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/state"
@@ -22,7 +23,7 @@ func TestRoomsAndTimelineOrdering(t *testing.T) {
 	rid := id.RoomID("!test:matrix.org")
 
 	st.WithLock(func(s *state.Store) {
-		s.Rooms[favID] = &state.Room{ID: favID, Name: "Saved", IsFavourite: true, SortingTimestamp: now}
+		s.Rooms[favID] = &state.Room{ID: favID, Name: "Saved", Tags: event.Tags{event.RoomTagFavourite: {}}, SortingTimestamp: now}
 		s.Rooms[rid] = &state.Room{ID: rid, Name: "General", SortingTimestamp: now}
 		s.UpsertMessageLocked(rid, &state.Message{EventID: "$2", Timestamp: now.Add(2 * time.Second), Body: "second"})
 		s.UpsertMessageLocked(rid, &state.Message{EventID: "$1", Timestamp: now, Body: "first"})
@@ -537,8 +538,8 @@ func TestRoomGroupsForSpace(t *testing.T) {
 		s.Rooms[lobby] = &state.Room{ID: lobby, Name: "Lobby"}
 		s.Rooms[shared] = &state.Room{ID: shared, Name: "Shared"}
 		s.Rooms[deep] = &state.Room{ID: deep, Name: "Deep"}
-		s.Rooms[saved] = &state.Room{ID: saved, Name: "Saved", IsFavourite: true}
-		s.Rooms[quiet] = &state.Room{ID: quiet, Name: "Quiet", IsLowPriority: true}
+		s.Rooms[saved] = &state.Room{ID: saved, Name: "Saved", Tags: event.Tags{event.RoomTagFavourite: {}}}
+		s.Rooms[quiet] = &state.Room{ID: quiet, Name: "Quiet", Tags: event.Tags{event.RoomTagLowPriority: {}}}
 		// Beta lists Parent back, so the cycle must not pull Lobby into Beta.
 		s.SpaceEdges[parent] = []id.RoomID{beta, alpha, emptySp, lobby}
 		s.SpaceEdges[alpha] = []id.RoomID{shared, nested, saved, quiet}
@@ -601,7 +602,7 @@ func TestServerNoticeRoomGrouping(t *testing.T) {
 	st := state.NewStore()
 	st.WithLock(func(s *state.Store) {
 		// Servers invite the user to the notices room, so it may be marked direct.
-		s.Rooms[notices] = &state.Room{ID: notices, Name: "Server Notices", DMUserID: "@notices:example.org", IsServerNotice: true, IsFavourite: true, UnreadMessages: 1}
+		s.Rooms[notices] = &state.Room{ID: notices, Name: "Server Notices", DMUserID: "@notices:example.org", Tags: event.Tags{event.RoomTagServerNotice: {}, event.RoomTagFavourite: {}}, UnreadMessages: 1}
 		s.Rooms[dm] = &state.Room{ID: dm, Name: "Bob", DMUserID: "@bob:example.org"}
 		s.Rooms[lobby] = &state.Room{ID: lobby, Name: "Lobby"}
 		s.RebuildSpacesLocked()

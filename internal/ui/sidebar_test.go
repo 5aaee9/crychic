@@ -9,6 +9,7 @@ import (
 	"slices"
 	"testing"
 
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -404,7 +405,7 @@ func TestHomeTimelineDividerAfterFavourites(t *testing.T) {
 	}
 
 	st.WithLock(func(s *state.Store) {
-		s.Rooms["!fav:example.org"] = &state.Room{ID: "!fav:example.org", Name: "Fav", IsFavourite: true}
+		s.Rooms["!fav:example.org"] = &state.Room{ID: "!fav:example.org", Name: "Fav", Tags: event.Tags{event.RoomTagFavourite: {}}}
 	})
 	a.NotifyStateChanged()
 	app.Advance(0)

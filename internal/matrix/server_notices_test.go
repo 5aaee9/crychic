@@ -59,7 +59,7 @@ func TestServerNoticeTagFollowsSync(t *testing.T) {
 	}
 	isNotice := func() bool {
 		var v bool
-		s.store.WithRLock(func(st *state.Store) { v = st.Rooms[roomID].IsServerNotice })
+		s.store.WithRLock(func(st *state.Store) { v = st.Rooms[roomID].IsServerNotice() })
 		return v
 	}
 

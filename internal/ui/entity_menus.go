@@ -33,7 +33,7 @@ type roomToggle struct {
 }
 
 var roomFavouriteToggle = roomToggle{
-	get:    func(r *state.Room) bool { return r.IsFavourite },
+	get:    func(r *state.Room) bool { return r.IsFavourite() },
 	remote: (*matrix.Service).SetRoomFavourite,
 	onIcon: lucide.Heart, offIcon: lucide.HeartOff,
 	onLabel: locales.RoomFavSet, offLabel: locales.RoomFavUnset,
@@ -42,7 +42,7 @@ var roomFavouriteToggle = roomToggle{
 }
 
 var roomLowPriorityToggle = roomToggle{
-	get:    func(r *state.Room) bool { return r.IsLowPriority },
+	get:    func(r *state.Room) bool { return r.IsLowPriority() },
 	remote: (*matrix.Service).SetRoomLowPriority,
 	onIcon: lucide.ArrowDown, offIcon: lucide.ArrowUp,
 	onLabel: locales.RoomLowPrioSet, offLabel: locales.RoomLowPrioUnset,
@@ -144,7 +144,7 @@ func (a *App) roomDMUser(roomID id.RoomID) id.UserID {
 }
 
 func (a *App) isServerNoticeRoom(roomID id.RoomID) bool {
-	return a.roomFlag(roomID, func(r *state.Room) bool { return r.IsServerNotice })
+	return a.roomFlag(roomID, func(r *state.Room) bool { return r.IsServerNotice() })
 }
 
 // roomNotifyChoice is one room notification level as the menu and the

@@ -191,9 +191,7 @@ func (s *Service) convertRoom(r *database.Room, prev *state.Room) *state.Room {
 	if prev != nil {
 		out.HistoryStart = prev.HistoryStart
 		out.LoadingOlder = prev.LoadingOlder
-		out.IsFavourite = prev.IsFavourite
-		out.IsLowPriority = prev.IsLowPriority
-		out.IsServerNotice = prev.IsServerNotice
+		out.Tags = prev.Tags
 		out.NotifyLevel = prev.NotifyLevel
 		out.Preview = prev.Preview
 		out.MemberCount = prev.MemberCount

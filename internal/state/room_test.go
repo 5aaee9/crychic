@@ -3,21 +3,29 @@
 
 package state
 
-import "testing"
+import (
+	"testing"
+
+	"maunium.net/go/mautrix/event"
+)
 
 func TestRoomFavouriteAndLowPriorityExclude(t *testing.T) {
-	r := &Room{IsLowPriority: true}
-	r.SetFavourite(true)
-	if !r.IsFavourite || r.IsLowPriority {
-		t.Fatalf("SetFavourite(true): fav=%v low=%v", r.IsFavourite, r.IsLowPriority)
+	r := &Room{Tags: event.Tags{event.RoomTagLowPriority: {}, "u.work": {}}}
+	shared := *r
+	r.SetTag(event.RoomTagFavourite, event.TagMetadata{}, true)
+	if !r.IsFavourite() || r.IsLowPriority() || !r.HasTag("u.work") {
+		t.Fatalf("add favourite: %v", r.Tags)
 	}
-	r.SetLowPriority(true)
-	if r.IsFavourite || !r.IsLowPriority {
-		t.Fatalf("SetLowPriority(true): fav=%v low=%v", r.IsFavourite, r.IsLowPriority)
+	if !shared.IsLowPriority() || shared.IsFavourite() {
+		t.Fatalf("SetTag wrote into a shared map: %v", shared.Tags)
 	}
-	r.SetFavourite(false)
-	if !r.IsLowPriority {
-		t.Fatalf("SetFavourite(false) must not clear low priority")
+	r.SetTag(event.RoomTagLowPriority, event.TagMetadata{}, true)
+	if r.IsFavourite() || !r.IsLowPriority() {
+		t.Fatalf("add low priority: %v", r.Tags)
+	}
+	r.SetTag(event.RoomTagFavourite, event.TagMetadata{}, false)
+	if !r.IsLowPriority() {
+		t.Fatal("removing favourite must not clear low priority")
 	}
 }
 

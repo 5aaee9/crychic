@@ -39,7 +39,7 @@ func (a *App) addToSpaceMenuItem(room func() state.Room) core.Node {
 		can := core.NewMemo(cx, func() bool {
 			_ = a.rev.Get()
 			r := room()
-			if r.ID == "" || r.DMUserID != "" || r.IsServerNotice {
+			if r.ID == "" || r.DMUserID != "" || r.IsServerNotice() {
 				return false
 			}
 			var spaces []id.RoomID
@@ -137,7 +137,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 		var rooms []state.Room
 		a.store.WithRLock(func(st *state.Store) {
 			for _, r := range st.Rooms {
-				if r != nil && r.DMUserID == "" && !r.IsServerNotice {
+				if r != nil && r.DMUserID == "" && !r.IsServerNotice() {
 					rooms = append(rooms, *r)
 				}
 			}

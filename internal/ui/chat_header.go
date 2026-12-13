@@ -246,7 +246,7 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 								},
 							},
 							core.Show{
-								When: func() bool { return currentRoom().IsServerNotice },
+								When: func() bool { return currentRoom().IsServerNotice() },
 								Then: func(cx *core.Scope) core.Node {
 									return core.View{
 										Tooltip:  a.tooltipFunc(func() string { return locales.ChatServerNoticesRoom(cx) }),

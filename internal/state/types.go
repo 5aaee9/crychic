@@ -5,6 +5,7 @@ package state
 
 import (
 	"bytes"
+	"maps"
 	"slices"
 	"time"
 
@@ -77,18 +78,18 @@ const (
 
 // Room holds the view state for a Matrix room or DM.
 type Room struct {
-	ID               id.RoomID
-	CanonicalAlias   id.RoomAlias
-	Name             string
-	Abbr             string
-	Topic            string
-	AvatarMXC        id.ContentURIString
-	DMUserID         id.UserID
-	IsSpace          bool
-	IsEncrypted      bool
-	IsFavourite      bool
-	IsLowPriority    bool
-	IsServerNotice   bool
+	ID             id.RoomID
+	CanonicalAlias id.RoomAlias
+	Name           string
+	Abbr           string
+	Topic          string
+	AvatarMXC      id.ContentURIString
+	DMUserID       id.UserID
+	IsSpace        bool
+	IsEncrypted    bool
+	// Tags holds the room's m.tag tags. Replace the map rather than writing
+	// into it, because room copies share it.
+	Tags             event.Tags
 	NotifyLevel      RoomNotifyLevel
 	IsBridged        bool
 	UnreadMessages   int
@@ -117,22 +118,42 @@ func (r *Room) IsUnread() bool {
 	return r.UnreadMessages > 0 || r.UnreadNotifs > 0 || r.MarkedUnread
 }
 
-// SetFavourite sets the favourite tag. Favourite and low priority exclude
-// each other.
-func (r *Room) SetFavourite(on bool) {
-	r.IsFavourite = on
-	if on {
-		r.IsLowPriority = false
-	}
+func (r Room) HasTag(tag event.RoomTag) bool {
+	_, ok := r.Tags[tag]
+	return ok
 }
 
-// SetLowPriority sets the low priority tag. Favourite and low priority
-// exclude each other.
-func (r *Room) SetLowPriority(on bool) {
-	r.IsLowPriority = on
-	if on {
-		r.IsFavourite = false
+func (r Room) IsFavourite() bool    { return r.HasTag(event.RoomTagFavourite) }
+func (r Room) IsLowPriority() bool  { return r.HasTag(event.RoomTagLowPriority) }
+func (r Room) IsServerNotice() bool { return r.HasTag(event.RoomTagServerNotice) }
+
+// ExclusiveTag returns the tag that adding tag removes: favourite and low
+// priority exclude each other.
+func ExclusiveTag(tag event.RoomTag) (event.RoomTag, bool) {
+	switch tag {
+	case event.RoomTagFavourite:
+		return event.RoomTagLowPriority, true
+	case event.RoomTagLowPriority:
+		return event.RoomTagFavourite, true
 	}
+	return "", false
+}
+
+// SetTag adds or removes tag. Adding it removes its exclusive tag.
+func (r *Room) SetTag(tag event.RoomTag, meta event.TagMetadata, on bool) {
+	tags := maps.Clone(r.Tags)
+	if on {
+		if tags == nil {
+			tags = event.Tags{}
+		}
+		tags[tag] = meta
+		if ex, ok := ExclusiveTag(tag); ok {
+			delete(tags, ex)
+		}
+	} else {
+		delete(tags, tag)
+	}
+	r.Tags = tags
 }
 
 // SetMarkedUnread sets the marked unread flag. Clearing it marks the whole

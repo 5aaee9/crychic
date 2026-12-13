@@ -332,34 +332,34 @@ func (s *Service) LeaveRoom(ctx context.Context, roomID id.RoomID) error {
 
 // SetRoomFavourite adds or removes the Matrix m.favourite tag on roomID.
 func (s *Service) SetRoomFavourite(ctx context.Context, roomID id.RoomID, fav bool) error {
-	return s.setExclusiveRoomTag(ctx, roomID, event.RoomTagFavourite, event.RoomTagLowPriority, fav,
-		func(r *state.Room) bool { return r.IsLowPriority }, (*state.Room).SetFavourite)
+	return s.SetRoomTag(ctx, roomID, event.RoomTagFavourite, fav)
 }
 
 // SetRoomLowPriority adds or removes the Matrix m.lowpriority tag on roomID.
 func (s *Service) SetRoomLowPriority(ctx context.Context, roomID id.RoomID, low bool) error {
-	return s.setExclusiveRoomTag(ctx, roomID, event.RoomTagLowPriority, event.RoomTagFavourite, low,
-		func(r *state.Room) bool { return r.IsFavourite }, (*state.Room).SetLowPriority)
+	return s.SetRoomTag(ctx, roomID, event.RoomTagLowPriority, low)
 }
 
-// setExclusiveRoomTag adds or removes tag. Adding it first removes the
-// opposite tag when the room has it; that removal is best effort.
-func (s *Service) setExclusiveRoomTag(ctx context.Context, roomID id.RoomID, tag, opposite event.RoomTag, on bool, hasOpposite func(*state.Room) bool, apply func(*state.Room, bool)) error {
+// SetRoomTag adds or removes tag on roomID. Adding it first removes its
+// exclusive tag when the room has it; that removal is best effort.
+func (s *Service) SetRoomTag(ctx context.Context, roomID id.RoomID, tag event.RoomTag, on bool) error {
 	if s.client == nil || s.client.Client == nil || roomID == "" {
 		return ErrClientUnavailable
 	}
-	var removeOpposite bool
+	exclusive, hasExclusive := state.ExclusiveTag(tag)
+	var removeExclusive bool
 	s.store.WithRLock(func(st *state.Store) {
 		if r := st.Rooms[roomID]; r != nil {
-			removeOpposite = on && hasOpposite(r)
+			removeExclusive = on && hasExclusive && r.HasTag(exclusive)
 		}
 	})
+	meta := event.TagMetadata{Order: "0.5"}
 	var err error
 	if on {
-		if removeOpposite {
-			_ = s.client.Client.RemoveTag(ctx, roomID, opposite)
+		if removeExclusive {
+			_ = s.client.Client.RemoveTag(ctx, roomID, exclusive)
 		}
-		err = s.client.Client.AddTag(ctx, roomID, tag, 0.5)
+		err = s.client.Client.AddTagWithCustomData(ctx, roomID, tag, &meta)
 	} else {
 		err = s.client.Client.RemoveTag(ctx, roomID, tag)
 	}
@@ -368,7 +368,7 @@ func (s *Service) setExclusiveRoomTag(ctx context.Context, roomID id.RoomID, tag
 	}
 	s.store.WithLock(func(st *state.Store) {
 		if r := st.Rooms[roomID]; r != nil {
-			apply(r, on)
+			r.SetTag(tag, meta, on)
 		}
 	})
 	s.notify()

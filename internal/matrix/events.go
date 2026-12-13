@@ -314,14 +314,11 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 				s.backfillTimelineProfilesLocked(st, roomID)
 			}
 
-			// Apply account data (tags -> favourites / lowpriority, marked_unread)
 			if tagData, ok := sr.AccountData[event.AccountDataRoomTags]; ok && tagData != nil {
 				var tags event.TagEventContent
 				if err := json.Unmarshal(tagData.Content, &tags); err == nil {
 					if r, exists := st.Rooms[roomID]; exists {
-						_, r.IsFavourite = tags.Tags[event.RoomTagFavourite]
-						_, r.IsLowPriority = tags.Tags[event.RoomTagLowPriority]
-						_, r.IsServerNotice = tags.Tags[event.RoomTagServerNotice]
+						r.Tags = tags.Tags
 					}
 				}
 			}

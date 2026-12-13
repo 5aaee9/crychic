@@ -10,6 +10,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
@@ -62,7 +63,7 @@ func TestServerNoticeCardOnlyInServerNoticesRoom(t *testing.T) {
 	}
 	st := loggedInStoreForI18nTest()
 	st.WithLock(func(s *state.Store) {
-		s.Rooms[rid] = &state.Room{ID: rid, Name: "Notices", IsServerNotice: true}
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Notices", Tags: event.Tags{event.RoomTagServerNotice: {}}}
 		s.Timelines[rid] = []*state.Message{notice}
 		s.TimelineRev[rid] = 1
 	})
@@ -83,7 +84,7 @@ func TestServerNoticeCardOnlyInServerNoticesRoom(t *testing.T) {
 
 	// Outside the server notices room the notice fields are ignored and the
 	// body reads like any other message.
-	st.WithLock(func(s *state.Store) { s.Rooms[rid].IsServerNotice = false })
+	st.WithLock(func(s *state.Store) { s.Rooms[rid].SetTag(event.RoomTagServerNotice, event.TagMetadata{}, false) })
 	a.rev.Update(func(n uint64) uint64 { return n + 1 })
 	app.Advance(0)
 	if got := len(app.Query("id:server-notice-card")); got != 0 {
@@ -99,7 +100,7 @@ func TestServerNoticeBannerReplacesPinnedBar(t *testing.T) {
 	notice := &state.ServerNotice{Type: state.ServerNoticeUsageLimitReached, LimitType: state.LimitTypeMonthlyActiveUser, AdminContact: "mailto:admin@example.org"}
 	st := loggedInStoreForI18nTest()
 	st.WithLock(func(s *state.Store) {
-		s.Rooms[rid] = &state.Room{ID: rid, Name: "Notices", IsServerNotice: true}
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Notices", Tags: event.Tags{event.RoomTagServerNotice: {}}}
 		s.PinnedMessages[rid] = []state.PinnedMessage{
 			{EventID: "$n1", Body: "Limit reached", ServerNotice: notice, Resolved: true, Preview: state.MessagePreview{Kind: state.PreviewMessage, Text: "Limit reached"}},
 		}
@@ -142,7 +143,7 @@ func TestServerNoticeBannerReplacesPinnedBar(t *testing.T) {
 
 	// Outside the server notices room a pinned notice is an ordinary pin.
 	bump(func(s *state.Store) {
-		s.Rooms[rid].IsServerNotice = false
+		s.Rooms[rid].SetTag(event.RoomTagServerNotice, event.TagMetadata{}, false)
 		s.PinnedMessages[rid] = []state.PinnedMessage{{EventID: "$n1", Body: "Limit reached", ServerNotice: notice, Resolved: true, Preview: state.MessagePreview{Kind: state.PreviewMessage, Text: "Limit reached"}}}
 	})
 	if count("id:server-notice-banner") != 0 || count("id:pinned-message-bar") != 1 {
