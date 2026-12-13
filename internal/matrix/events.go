@@ -909,6 +909,12 @@ func (s *Service) ingestDecryptedEvent(roomID id.RoomID, ev *database.Event) {
 					ft.Rev++
 				}
 			}
+			if tt := st.ThreadTimelines[roomID]; tt != nil {
+				if idx := state.MessageIndexInSlice(tt.Messages, ev.ID); idx >= 0 {
+					tt.Messages = append(tt.Messages[:idx], tt.Messages[idx+1:]...)
+					tt.Rev++
+				}
+			}
 			if idx := st.MessageIndexLocked(roomID, ev.ID); idx >= 0 {
 				tl := st.Timelines[roomID]
 				st.Timelines[roomID] = append(tl[:idx], tl[idx+1:]...)

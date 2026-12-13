@@ -49,7 +49,7 @@ func extractEditNewContent(ev *database.Event) (editContent, bool) {
 	}
 	return editContent{
 		content:       nc,
-		Body:          nc.Get("body").Str,
+		Body:          extractFallbackText(nc),
 		FormattedBody: formattedBody(nc),
 		MsgType:       nc.Get("msgtype").Str,
 		LinkPreview:   parseBundledLinkPreview([]byte(nc.Raw)),
@@ -267,6 +267,9 @@ func BuildMessagePreview(msg *state.Message, selfUser id.UserID, isDM bool) stat
 		p.Kind = state.PreviewRedacted
 	case msg.DecryptionError != "":
 		p.Kind = state.PreviewDecryptionError
+	case msg.UnsupportedType != "":
+		p.Kind = state.PreviewUnsupported
+		p.Text = msg.UnsupportedType
 	case msg.IsSticker:
 		p.Kind = state.PreviewSticker
 	case state.IsGalleryType(msg.MsgType) && strings.TrimSpace(msg.Body) == "":
@@ -521,6 +524,163 @@ func isTimelineCallEventType(evtType string) bool {
 	}
 }
 
+func isCallSignalingEventType(evtType string) bool {
+	switch evtType {
+	case event.CallCandidates.Type, event.CallNegotiate.Type, event.CallSelectAnswer.Type, "m.call.sdp_stream_metadata_changed":
+		return true
+	default:
+		return false
+	}
+}
+
+func isHiddenTimelineEvent(ev *database.Event, evtType string, raw []byte) bool {
+	relType := ev.RelationType
+	if relType == "" {
+		relType = event.RelationType(gjson.GetBytes(raw, "m\\.relates_to.rel_type").Str)
+	}
+	// Edits merge onto their target event, reactions aggregate on it, and
+	// redactions mark it deleted.
+	if relType == event.RelReplace || relType == event.RelAnnotation ||
+		evtType == event.EventReaction.Type || evtType == event.EventRedaction.Type ||
+		isCallSignalingEventType(evtType) {
+		return true
+	}
+	if evtType == event.EventMessage.Type || evtType == event.EventSticker.Type ||
+		evtType == event.EventEncrypted.Type || isTimelineCallEventType(evtType) {
+		return false
+	}
+	// Sub-events referencing another event (poll responses, beacons, in-room
+	// verification steps) must not clutter the timeline.
+	if relType == event.RelReference || strings.HasPrefix(evtType, "m.key.verification.") {
+		return true
+	}
+	switch evtType {
+	case event.EventUnstablePollResponse.Type, "m.poll.response",
+		"m.beacon", "org.matrix.msc3489.beacon":
+		return true
+	}
+	return false
+}
+
+func isKnownMessageType(msgType string) bool {
+	switch event.MessageType(msgType) {
+	case event.MsgText, event.MsgEmote, event.MsgNotice,
+		event.MsgImage, event.MsgVideo, event.MsgAudio, event.MsgFile,
+		event.MsgLocation:
+		return true
+	}
+	return state.IsGalleryType(msgType) || msgType == msgTypeServerNotice
+}
+
+func extractFallbackText(content gjson.Result) string {
+	if s := content.Get("body"); s.Type == gjson.String && s.Str != "" {
+		return s.Str
+	}
+	if s := content.Get("org\\.matrix\\.msc1767\\.text"); s.Type == gjson.String && s.Str != "" {
+		return s.Str
+	}
+	for _, path := range []string{"m\\.text", "org\\.matrix\\.msc1767\\.message"} {
+		v := content.Get(path)
+		if v.Type == gjson.String && v.Str != "" {
+			return v.Str
+		}
+		if v.IsArray() {
+			if text := firstExtensibleText(v); text != "" {
+				return text
+			}
+		}
+	}
+	return ""
+}
+
+func firstExtensibleText(arr gjson.Result) string {
+	var fallback string
+	arr.ForEach(func(_, item gjson.Result) bool {
+		body := item.Get("body")
+		if body.Type != gjson.String || body.Str == "" {
+			return true
+		}
+		mime := item.Get("mimetype").Str
+		if mime == "" || mime == "text/plain" {
+			fallback = body.Str
+			return false
+		}
+		if fallback == "" {
+			fallback = body.Str
+		}
+		return true
+	})
+	return fallback
+}
+
+type parsedEventContent struct {
+	Forward         *state.Forward
+	Forwarded       bool
+	RawBody         string
+	MsgType         string
+	Body            string
+	FormattedBody   string
+	IsSticker       bool
+	Location        *state.Location
+	LinkPreview     *state.LinkPreview
+	ServerNotice    *state.ServerNotice
+	UnsupportedType string
+	mediaSrc        gjson.Result
+}
+
+func parseEventContent(evtType string, raw []byte) parsedEventContent {
+	if evtType == event.EventEncrypted.Type {
+		return parsedEventContent{}
+	}
+	if evtType == event.EventMessage.Type || evtType == event.EventSticker.Type {
+		fw, src, forwarded := messageContent(evtType, raw)
+		content := gjson.ParseBytes(src)
+		msgType := content.Get("msgtype").Str
+		body := content.Get("body").Str
+		if body == "" && !isKnownMessageType(msgType) {
+			body = extractFallbackText(content)
+		}
+		return parsedEventContent{
+			Forward:       fw,
+			Forwarded:     forwarded,
+			RawBody:       gjson.GetBytes(raw, "body").Str,
+			MsgType:       msgType,
+			Body:          body,
+			FormattedBody: formattedBody(content),
+			IsSticker:     evtType == event.EventSticker.Type,
+			Location:      parseLocation(src, msgType, body),
+			LinkPreview:   parseBundledLinkPreview(src),
+			ServerNotice:  parseServerNotice(src, msgType),
+			mediaSrc:      content,
+		}
+	}
+	content := gjson.ParseBytes(raw)
+	body := extractFallbackText(content)
+	out := parsedEventContent{
+		RawBody: body,
+		Body:    body,
+	}
+	if strings.TrimSpace(body) == "" {
+		out.Body = ""
+		out.UnsupportedType = evtType
+	}
+	return out
+}
+
+func unsupportedMessageType(evtType, msgType, body, formattedBody string, hasMedia, hasLocation, hasServerNotice bool) string {
+	switch evtType {
+	case event.EventSticker.Type:
+		if !hasMedia && strings.TrimSpace(body) == "" {
+			return evtType
+		}
+	case event.EventMessage.Type:
+		if !isKnownMessageType(msgType) && strings.TrimSpace(body) == "" && strings.TrimSpace(formattedBody) == "" && !hasMedia && !hasLocation && !hasServerNotice {
+			return cmp.Or(msgType, evtType)
+		}
+	}
+	return ""
+}
+
 func isVideoCallInvite(raw []byte) bool {
 	if sdp := gjson.GetBytes(raw, "offer.sdp").Str; sdp != "" {
 		for _, line := range strings.Split(sdp, "\n") {
@@ -602,15 +762,10 @@ func (s *Service) convertEvent(ev *database.Event) *state.Message {
 		return nil
 	}
 
-	// Only render message-like and VoIP call lifecycle events in the chat timeline.
+	if isHiddenTimelineEvent(ev, evtType, raw) {
+		return nil
+	}
 	isCall := isTimelineCallEventType(evtType)
-	if evtType != event.EventMessage.Type && evtType != event.EventSticker.Type && evtType != event.EventEncrypted.Type && !isCall {
-		return nil
-	}
-	// Edits are merged onto their target event; skip standalone m.replace events.
-	if ev.RelationType == event.RelReplace {
-		return nil
-	}
 
 	sendErr := ev.SendError
 	// hicli sets SendError = "not sent" on new local echoes and leaves it set
@@ -681,27 +836,28 @@ func (s *Service) convertEvent(ev *database.Event) *state.Message {
 
 	// A forward renders the original message's content, so content fields
 	// come from src. Relations stay those of the event itself.
-	fw, src, forwarded := messageContent(evtType, raw)
-	if fw != nil {
-		fw.SenderName = s.forwardSenderName(ev.RoomID, fw)
-		msg.Forward = fw
+	parsed := parseEventContent(evtType, raw)
+	if parsed.Forward != nil {
+		parsed.Forward.SenderName = s.forwardSenderName(ev.RoomID, parsed.Forward)
+		msg.Forward = parsed.Forward
 	}
-	content := gjson.ParseBytes(src)
-	msg.MsgType = content.Get("msgtype").Str
+	msg.MsgType = parsed.MsgType
 	// A forward keeps the original event's type.
-	msg.IsSticker = evtType == event.EventSticker.Type
-	rawBody := gjson.GetBytes(raw, "body").Str
-	msg.Body = content.Get("body").Str
-	msg.FormattedBody = formattedBody(content)
-	applyMessageMedia(msg, content)
-	msg.Location = parseLocation(src, msg.MsgType, msg.Body)
-	msg.LinkPreview = parseBundledLinkPreview(src)
-	msg.ServerNotice = parseServerNotice(src, msg.MsgType)
+	msg.IsSticker = parsed.IsSticker
+	msg.Body = parsed.Body
+	msg.FormattedBody = parsed.FormattedBody
+	if parsed.mediaSrc.Exists() {
+		applyMessageMedia(msg, parsed.mediaSrc)
+	}
+	msg.Location = parsed.Location
+	msg.LinkPreview = parsed.LinkPreview
+	msg.ServerNotice = parsed.ServerNotice
+	msg.UnsupportedType = parsed.UnsupportedType
 
 	// Reply reference + legacy reply fallback stripping. Senders strip the
 	// fallback from forwarded content, so only the event's own body has one.
-	if inReplyTo := ev.GetReplyTo(); inReplyTo != "" && !forwarded {
-		if trimmed := event.TrimReplyFallbackText(rawBody); trimmed != "" {
+	if inReplyTo := ev.GetReplyTo(); inReplyTo != "" && !parsed.Forwarded {
+		if trimmed := event.TrimReplyFallbackText(parsed.RawBody); trimmed != "" {
 			msg.Body = trimmed
 		}
 		if msg.FormattedBody != "" {
@@ -715,7 +871,7 @@ func (s *Service) convertEvent(ev *database.Event) *state.Message {
 		if targetEvt != nil {
 			msg.ReplyTo = s.buildReplyRefFromEvent(targetEvt)
 		} else {
-			fbSender, fbSnippet := parseReplyFallback(rawBody)
+			fbSender, fbSnippet := parseReplyFallback(parsed.RawBody)
 			ref := &state.ReplyRef{
 				EventID:    replyID,
 				Sender:     fbSender,
@@ -742,11 +898,19 @@ func (s *Service) convertEvent(ev *database.Event) *state.Message {
 	// Pre-aggregated reaction counts
 	msg.Reactions = convertEventReactions(ev)
 
+	checkUnsupported := func() {
+		if msg.UnsupportedType == "" && (evtType == event.EventMessage.Type || evtType == event.EventSticker.Type) {
+			hasMedia := msg.MediaMXC != "" || len(msg.Gallery) > 0
+			msg.UnsupportedType = unsupportedMessageType(evtType, msg.MsgType, msg.Body, msg.FormattedBody, hasMedia, msg.Location != nil, msg.ServerNotice != nil)
+		}
+	}
+	checkUnsupported()
 	if ev.LastEditRowID != 0 && msg.AcceptsEdits() {
 		msg.IsEdited = true
 		editEv := s.lastEditOf(ev)
 		if ec, ok := extractEditNewContent(editEv); ok {
 			ec.applyTo(msg)
+			checkUnsupported()
 		}
 		if editEv != nil && !editEv.Timestamp.Time.IsZero() {
 			msg.EditedAt = editEv.Timestamp.Time
@@ -798,37 +962,57 @@ func (s *Service) buildReplyRefFromEvent(ev *database.Event) *state.ReplyRef {
 		evtType = ev.DecryptedType
 		raw = ev.Decrypted
 	}
-	fw, raw, _ := messageContent(evtType, raw)
 	senderName := s.resolveMemberName(ev.RoomID, ev.Sender)
-	msgType := gjson.GetBytes(raw, "msgtype").Str
-	body := gjson.GetBytes(raw, "body").Str
-	loc := parseLocation(raw, msgType, body)
-	// Edits never apply to forwards, as in convertEvent.
-	if ec, ok := extractEditNewContent(s.lastEditOf(ev)); ok && fw == nil {
-		body = ec.Body
-		if ec.MsgType != "" {
-			msgType = ec.MsgType
-		}
-	}
-	isSticker := evtType == event.EventSticker.Type
-	isRedacted := ev.RedactedBy != ""
-	snippet := state.ReplySnippet(body, isRedacted)
-	if loc != nil {
-		snippet = loc.Description
-	}
-	return &state.ReplyRef{
+	ref := &state.ReplyRef{
 		EventID:         ev.ID,
 		Sender:          ev.Sender,
 		SenderName:      senderName,
 		SenderAbbr:      state.AbbrFor(senderName),
 		SenderAvatarMXC: s.resolveMemberAvatar(ev.RoomID, ev.Sender),
-		Snippet:         snippet,
-		MsgType:         msgType,
-		IsSticker:       isSticker,
-		IsRedacted:      isRedacted,
+		IsSticker:       evtType == event.EventSticker.Type,
+		IsRedacted:      ev.RedactedBy != "",
 		ColorIndex:      state.ColorIndexFor(string(ev.Sender)),
 		Resolved:        true,
 	}
+	if ref.IsRedacted || (ev.DecryptionError != "" && len(ev.Decrypted) == 0) || isTimelineCallEventType(evtType) {
+		return ref
+	}
+	parsed := parseEventContent(evtType, raw)
+	msgType := parsed.MsgType
+	body := parsed.Body
+	formatted := parsed.FormattedBody
+	loc := parsed.Location
+	unsupported := parsed.UnsupportedType
+	// Edits never apply to forwards or unsupported placeholders, as in convertEvent.
+	if unsupported == "" && parsed.Forward == nil && (evtType == event.EventMessage.Type || evtType == event.EventSticker.Type) {
+		if ec, ok := extractEditNewContent(s.lastEditOf(ev)); ok {
+			body = ec.Body
+			formatted = ec.FormattedBody
+			if ec.MsgType != "" {
+				msgType = ec.MsgType
+			}
+		}
+	}
+	if unsupported == "" && (evtType == event.EventMessage.Type || evtType == event.EventSticker.Type) {
+		hasMedia := false
+		if parsed.mediaSrc.Exists() {
+			tmp := state.Message{MsgType: msgType}
+			applyMessageMedia(&tmp, parsed.mediaSrc)
+			hasMedia = tmp.MediaMXC != "" || len(tmp.Gallery) > 0
+		}
+		unsupported = unsupportedMessageType(evtType, msgType, body, formatted, hasMedia, loc != nil, parsed.ServerNotice != nil)
+	}
+	snippet := state.ReplySnippet(body, false)
+	if loc != nil {
+		snippet = loc.Description
+	}
+	if unsupported == "" && snippet == "" && evtType != event.EventMessage.Type && evtType != event.EventSticker.Type && evtType != event.EventEncrypted.Type {
+		unsupported = evtType
+	}
+	ref.MsgType = msgType
+	ref.Snippet = snippet
+	ref.UnsupportedType = unsupported
+	return ref
 }
 
 // parseReplyFallback extracts sender and snippet hints from a legacy Matrix

@@ -84,6 +84,33 @@ func TestLatestMainMessageRowID(t *testing.T) {
 	if got, err := latestMainMessageRowID(ctx, sqlDB, "!b:example.org"); err != nil || got != 0 {
 		t.Fatalf("empty room = %d, %v; want 0", got, err)
 	}
+
+	// Unsupported main-timeline events count as latest, while reference/response/reaction events do not.
+	if err := db.Room.CreateRow(ctx, "!c:example.org"); err != nil {
+		t.Fatal(err)
+	}
+	insertEvt := func(evtID id.EventID, typ string, relType event.RelationType, relTo id.EventID, ts int64) database.EventRowID {
+		evt := &database.Event{
+			RoomID: "!c:example.org", ID: evtID, Sender: "@alice:example.org",
+			Type: typ, RelatesTo: relTo, RelationType: relType,
+			Timestamp: jsontime.UM(time.UnixMilli(ts)), Content: json.RawMessage(`{}`), Unsigned: json.RawMessage(`{}`),
+		}
+		rid, err := db.Event.Upsert(ctx, evt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sqlDB.Exec(`INSERT INTO timeline (room_id, event_rowid) VALUES (?, ?)`, "!c:example.org", rid); err != nil {
+			t.Fatal(err)
+		}
+		return rid
+	}
+	poll := insertEvt("$poll", "m.poll.start", "", "", 1000)
+	insertEvt("$resp", "m.poll.response", event.RelReference, "$poll", 2000)
+	insertEvt("$verif", "m.key.verification.done", event.RelReference, "$poll", 3000)
+	insertEvt("$react", "m.reaction", event.RelAnnotation, "$poll", 4000)
+	if got, err := latestMainMessageRowID(ctx, sqlDB, "!c:example.org"); err != nil || got != poll {
+		t.Fatalf("latestMainMessageRowID with unsupported+hidden = %d, %v; want %d", got, err, poll)
+	}
 }
 
 func TestQueryThreadAggregates(t *testing.T) {

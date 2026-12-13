@@ -234,7 +234,14 @@ func latestMainMessageRowID(ctx context.Context, db *sql.DB, roomID id.RoomID) (
 		FROM timeline t JOIN event e ON e.rowid = t.event_rowid
 		WHERE t.room_id = ? AND e.state_key IS NULL
 			AND COALESCE(e.relation_type, '') NOT IN ('m.thread', 'm.replace', 'm.annotation')
-			AND COALESCE(e.decrypted_type, e.type) IN ('m.room.message', 'm.sticker', 'm.room.encrypted')
+			AND (COALESCE(e.decrypted_type, e.type) IN ('m.room.message', 'm.sticker', 'm.room.encrypted') OR COALESCE(e.relation_type, '') <> 'm.reference')
+			AND COALESCE(e.decrypted_type, e.type) NOT IN (
+				'm.room.redaction', 'm.reaction',
+				'm.call.candidates', 'm.call.negotiate', 'm.call.select_answer', 'm.call.sdp_stream_metadata_changed',
+				'm.poll.response', 'org.matrix.msc3381.poll.response',
+				'm.beacon', 'org.matrix.msc3489.beacon'
+			)
+			AND COALESCE(e.decrypted_type, e.type) NOT LIKE 'm.key.verification.%'
 		ORDER BY t.rowid DESC LIMIT 1`, roomID).Scan(&rowID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
