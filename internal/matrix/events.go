@@ -125,6 +125,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 			st.Account.MediaPreview = state.MediaPreviewConfig{}
 			s.keyBackupPrefs = keyBackupPrefs{}
 			st.Account.KeyBackup = state.KeyBackupUnset
+			s.spaceOrders = nil
 		})
 		s.loadReadPositions(context.Background())
 		s.loadRevealedMedia(context.Background())
@@ -195,6 +196,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 				delete(st.Typing, rid)
 				delete(st.ReadPositions, rid)
 				st.DropThreadsLocked(rid)
+				delete(s.spaceOrders, rid)
 			}
 		}
 
@@ -309,6 +311,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 					}
 				}
 			}
+			s.applySpaceOrderLocked(st, roomID, sr.AccountData)
 			if ad, ok := sr.AccountData[accountDataMediaPreviewConfig]; ok {
 				s.mu.Lock()
 				s.setRoomMediaPreviewLocked(roomID, ad)

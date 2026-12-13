@@ -73,6 +73,10 @@ type Service struct {
 	// guarded by the store lock.
 	keyBackupPrefMu sync.Mutex
 	keyBackupPrefs  keyBackupPrefs
+	// spaceOrderMu serializes rail reorders; spaceOrders holds each space's
+	// MSC3230 orders by event type and is guarded by the store lock.
+	spaceOrderMu sync.Mutex
+	spaceOrders  map[id.RoomID]spaceOrderPrefs
 
 	// lastNeverSendUnverified tracks the applied key-sharing preference so
 	// outbound session rotation runs only on change, not on every Save.

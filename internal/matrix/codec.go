@@ -192,6 +192,8 @@ func (s *Service) convertRoom(r *database.Room, prev *state.Room) *state.Room {
 		out.UnreadHighlights = prev.UnreadHighlights
 		out.UnreadMainMessages = prev.UnreadMainMessages
 		out.UnreadLowerBound = prev.UnreadLowerBound
+		out.SpaceOrder = prev.SpaceOrder
+		out.HasSpaceOrder = prev.HasSpaceOrder
 	}
 	if r.CanonicalAlias != nil {
 		out.CanonicalAlias = *r.CanonicalAlias
