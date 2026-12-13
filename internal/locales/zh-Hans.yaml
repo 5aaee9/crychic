@@ -844,6 +844,7 @@ cmdUsageOptMessage: "[消息]"
 cmdUsageRoom: "<房间>"
 cmdUsageUser: "<@用户:服务器>"
 cmdUsageUserReason: "<@用户:服务器> [原因]"
+cmdUsageUserLevel: "<@用户:服务器> [等级]"
 cmdUsageText: "<文本>"
 cmdUsageName: "<名称>"
 cmdDescMe: 发送动作消息
@@ -860,6 +861,10 @@ cmdDescInvite: 邀请用户加入此房间
 cmdDescKick: 将用户移出此房间
 cmdDescBan: 在此房间封禁用户
 cmdDescUnban: 在此房间解除封禁
+cmdDescMute: 在此房间中禁言用户
+cmdDescUnmute: 在此房间中解除用户禁言
+cmdDescOp: 设置用户的权限等级（默认 50）
+cmdDescDeop: 将用户的权限等级恢复为默认
 cmdDescTopic: 设置此房间的主题
 cmdDescRoomName: 设置此房间的名称
 cmdDescNick: 更改全局显示名称
@@ -871,6 +876,10 @@ cmdFeedbackInvited: "已邀请 {target}"
 cmdFeedbackKicked: "已移出 {target}"
 cmdFeedbackBanned: "已封禁 {target}"
 cmdFeedbackUnbanned: "已解除封禁 {target}"
+cmdFeedbackMuted: "已禁言 {target}"
+cmdFeedbackUnmuted: "已解除 {target} 的禁言"
+cmdFeedbackPowerLevelSet: "已将 {target} 的权限等级设为 {level}"
+cmdFeedbackPowerLevelReset: "已将 {target} 的权限等级恢复为默认"
 cmdFeedbackTopicUpdated: 房间主题已更新
 cmdFeedbackRoomNameUpdated: 房间名称已更新
 cmdFeedbackDisplayNameUpdated: 显示名称已更新

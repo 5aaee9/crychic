@@ -843,6 +843,14 @@ func formatSlashCommandMeta(msgs locales.Messages, name string) (usage, desc str
 		return msgs.CmdUsageUserReason(), msgs.CmdDescBan()
 	case "unban":
 		return msgs.CmdUsageUser(), msgs.CmdDescUnban()
+	case "mute":
+		return msgs.CmdUsageUser(), msgs.CmdDescMute()
+	case "unmute":
+		return msgs.CmdUsageUser(), msgs.CmdDescUnmute()
+	case "op":
+		return msgs.CmdUsageUserLevel(), msgs.CmdDescOp()
+	case "deop":
+		return msgs.CmdUsageUser(), msgs.CmdDescDeop()
 	case "topic":
 		return msgs.CmdUsageText(), msgs.CmdDescTopic()
 	case "roomname":
@@ -872,6 +880,14 @@ func formatCommandFeedback(msgs locales.Messages, res matrix.CommandResult) stri
 		return msgs.CmdFeedbackBanned(res.FeedbackTarget)
 	case matrix.CmdFeedbackUnbanned:
 		return msgs.CmdFeedbackUnbanned(res.FeedbackTarget)
+	case matrix.CmdFeedbackMuted:
+		return msgs.CmdFeedbackMuted(res.FeedbackTarget)
+	case matrix.CmdFeedbackUnmuted:
+		return msgs.CmdFeedbackUnmuted(res.FeedbackTarget)
+	case matrix.CmdFeedbackPowerLevelSet:
+		return msgs.CmdFeedbackPowerLevelSet(res.FeedbackTarget, res.FeedbackValue)
+	case matrix.CmdFeedbackPowerLevelReset:
+		return msgs.CmdFeedbackPowerLevelReset(res.FeedbackTarget)
 	case matrix.CmdFeedbackTopicUpdated:
 		return msgs.CmdFeedbackTopicUpdated()
 	case matrix.CmdFeedbackRoomNameUpdated:

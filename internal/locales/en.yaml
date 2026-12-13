@@ -936,6 +936,7 @@ cmdUsageOptMessage: "[message]"
 cmdUsageRoom: "<room>"
 cmdUsageUser: "<@user:server>"
 cmdUsageUserReason: "<@user:server> [reason]"
+cmdUsageUserLevel: "<@user:server> [level]"
 cmdUsageText: "<text>"
 cmdUsageName: "<name>"
 cmdDescMe: Send an action message
@@ -952,6 +953,10 @@ cmdDescInvite: Invite a user to this room
 cmdDescKick: Kick a user from this room
 cmdDescBan: Ban a user from this room
 cmdDescUnban: Unban a user from this room
+cmdDescMute: Mute a user in this room
+cmdDescUnmute: Unmute a user in this room
+cmdDescOp: Set a user's power level (default 50)
+cmdDescDeop: Reset a user's power level to default
 cmdDescTopic: Set this room's topic
 cmdDescRoomName: Set this room's name
 cmdDescNick: Change your global display name
@@ -963,6 +968,10 @@ cmdFeedbackInvited: "Invited {target}"
 cmdFeedbackKicked: "Kicked {target}"
 cmdFeedbackBanned: "Banned {target}"
 cmdFeedbackUnbanned: "Unbanned {target}"
+cmdFeedbackMuted: "Muted {target}"
+cmdFeedbackUnmuted: "Unmuted {target}"
+cmdFeedbackPowerLevelSet: "Set {target}'s power level to {level}"
+cmdFeedbackPowerLevelReset: "Reset {target}'s power level to default"
 cmdFeedbackTopicUpdated: Room topic updated
 cmdFeedbackRoomNameUpdated: Room name updated
 cmdFeedbackDisplayNameUpdated: Display name updated

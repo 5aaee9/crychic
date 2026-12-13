@@ -4,6 +4,7 @@
 package matrix
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -98,5 +99,66 @@ func TestParseRawMessageContent(t *testing.T) {
 		if _, err := ParseRawMessageContent(bad); err == nil {
 			t.Fatalf("expected error for %q", bad)
 		}
+	}
+}
+func TestSlashCommandsPowerLevelsAndMute(t *testing.T) {
+	admin := id.UserID("@admin:example.org")
+	bob := id.UserID("@bob:example.org")
+	initial := `{"users":{"@admin:example.org":100},"users_default":0,"events_default":0,"events":{"m.room.power_levels":100}}`
+	svc, rid, _, _, _, _ := newPowerLevelTestHarness(t, initial, false, nil, admin)
+
+	// Missing arg returns CmdErrUsage.
+	for _, bad := range []string{"/mute", "/unmute", "/op", "/deop", "/op @bob:example.org abc"} {
+		if _, err := svc.PrepareSlashCommand(rid, bad, Relation{}); err == nil {
+			t.Fatalf("expected usage error for %q", bad)
+		}
+	}
+
+	// /mute @bob:example.org -> level -1.
+	res, err := svc.ExecuteSlashCommand(context.Background(), rid, "/mute "+string(bob), Relation{})
+	if err != nil {
+		t.Fatalf("/mute: %v", err)
+	}
+	if !res.Handled || res.FeedbackKind != CmdFeedbackMuted || res.FeedbackTarget != string(bob) {
+		t.Fatalf("/mute result = %+v", res)
+	}
+	if got := svc.GetMemberPowerLevel(context.Background(), rid, bob); got != -1 {
+		t.Fatalf("bob after /mute = %d, want -1", got)
+	}
+
+	// /unmute @bob:example.org -> level 0.
+	res, err = svc.ExecuteSlashCommand(context.Background(), rid, "/unmute "+string(bob), Relation{})
+	if err != nil {
+		t.Fatalf("/unmute: %v", err)
+	}
+	if res.FeedbackKind != CmdFeedbackUnmuted || svc.GetMemberPowerLevel(context.Background(), rid, bob) != 0 {
+		t.Fatalf("/unmute result=%+v level=%d", res, svc.GetMemberPowerLevel(context.Background(), rid, bob))
+	}
+
+	// /op @bob:example.org -> defaults to 50.
+	res, err = svc.ExecuteSlashCommand(context.Background(), rid, "/op "+string(bob), Relation{})
+	if err != nil {
+		t.Fatalf("/op default: %v", err)
+	}
+	if res.FeedbackKind != CmdFeedbackPowerLevelSet || res.FeedbackValue != "50" || svc.GetMemberPowerLevel(context.Background(), rid, bob) != 50 {
+		t.Fatalf("/op default result=%+v level=%d", res, svc.GetMemberPowerLevel(context.Background(), rid, bob))
+	}
+
+	// /op @bob:example.org 75 -> explicit 75.
+	res, err = svc.ExecuteSlashCommand(context.Background(), rid, "/op "+string(bob)+" 75", Relation{})
+	if err != nil {
+		t.Fatalf("/op 75: %v", err)
+	}
+	if res.FeedbackValue != "75" || svc.GetMemberPowerLevel(context.Background(), rid, bob) != 75 {
+		t.Fatalf("/op 75 result=%+v level=%d", res, svc.GetMemberPowerLevel(context.Background(), rid, bob))
+	}
+
+	// /deop @bob:example.org -> resets to users_default (0).
+	res, err = svc.ExecuteSlashCommand(context.Background(), rid, "/deop "+string(bob), Relation{})
+	if err != nil {
+		t.Fatalf("/deop: %v", err)
+	}
+	if res.FeedbackKind != CmdFeedbackPowerLevelReset || svc.GetMemberPowerLevel(context.Background(), rid, bob) != 0 {
+		t.Fatalf("/deop result=%+v level=%d", res, svc.GetMemberPowerLevel(context.Background(), rid, bob))
 	}
 }

@@ -6,6 +6,7 @@ package matrix
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 
 	"maunium.net/go/mautrix"
@@ -39,6 +40,10 @@ var SlashCommands = []SlashCommand{
 	{Name: "kick", TakesArgs: true},
 	{Name: "ban", TakesArgs: true},
 	{Name: "unban", TakesArgs: true},
+	{Name: "mute", TakesArgs: true},
+	{Name: "unmute", TakesArgs: true},
+	{Name: "op", TakesArgs: true},
+	{Name: "deop", TakesArgs: true},
 	{Name: "topic", TakesArgs: true},
 	{Name: "roomname", TakesArgs: true},
 	{Name: "nick", TakesArgs: true},
@@ -74,6 +79,10 @@ const (
 	CmdFeedbackKicked
 	CmdFeedbackBanned
 	CmdFeedbackUnbanned
+	CmdFeedbackMuted
+	CmdFeedbackUnmuted
+	CmdFeedbackPowerLevelSet
+	CmdFeedbackPowerLevelReset
 	CmdFeedbackTopicUpdated
 	CmdFeedbackRoomNameUpdated
 	CmdFeedbackDisplayNameUpdated
@@ -86,6 +95,7 @@ type CommandResult struct {
 	Handled        bool
 	FeedbackKind   CommandFeedbackKind
 	FeedbackTarget string
+	FeedbackValue  string
 	JoinedRoom     id.RoomID
 	LeftRoom       bool
 }
@@ -331,6 +341,62 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 				return CommandResult{}, err
 			}
 			return CommandResult{FeedbackKind: CmdFeedbackUnbanned, FeedbackTarget: target}, nil
+		})
+	case "mute":
+		target, _ := splitFirstArg(args)
+		if target == "" {
+			return usage()
+		}
+		return prepared(func(ctx context.Context) (CommandResult, error) {
+			if err := s.MuteMember(ctx, roomID, id.UserID(target)); err != nil {
+				return CommandResult{}, err
+			}
+			return CommandResult{FeedbackKind: CmdFeedbackMuted, FeedbackTarget: target}, nil
+		})
+	case "unmute":
+		target, _ := splitFirstArg(args)
+		if target == "" {
+			return usage()
+		}
+		return prepared(func(ctx context.Context) (CommandResult, error) {
+			if err := s.UnmuteMember(ctx, roomID, id.UserID(target)); err != nil {
+				return CommandResult{}, err
+			}
+			return CommandResult{FeedbackKind: CmdFeedbackUnmuted, FeedbackTarget: target}, nil
+		})
+	case "op":
+		target, levelStr := splitFirstArg(args)
+		if target == "" {
+			return usage()
+		}
+		level := 50
+		if levelStr != "" {
+			v, err := strconv.Atoi(levelStr)
+			if err != nil {
+				return usage()
+			}
+			level = v
+		}
+		return prepared(func(ctx context.Context) (CommandResult, error) {
+			if err := s.SetMemberPowerLevel(ctx, roomID, id.UserID(target), level); err != nil {
+				return CommandResult{}, err
+			}
+			return CommandResult{
+				FeedbackKind:   CmdFeedbackPowerLevelSet,
+				FeedbackTarget: target,
+				FeedbackValue:  strconv.Itoa(level),
+			}, nil
+		})
+	case "deop":
+		target, _ := splitFirstArg(args)
+		if target == "" {
+			return usage()
+		}
+		return prepared(func(ctx context.Context) (CommandResult, error) {
+			if err := s.ResetMemberPowerLevel(ctx, roomID, id.UserID(target)); err != nil {
+				return CommandResult{}, err
+			}
+			return CommandResult{FeedbackKind: CmdFeedbackPowerLevelReset, FeedbackTarget: target}, nil
 		})
 	case "topic":
 		return prepared(func(ctx context.Context) (CommandResult, error) {
