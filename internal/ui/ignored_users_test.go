@@ -43,7 +43,7 @@ func TestUserDetailsIgnoreConfirmsBeforeIgnoring(t *testing.T) {
 
 	app.Press("text:Ignore >> nth=1")
 	app.Settle()
-	app.Find("text:Ignoring...")
+	app.Find("state:busy")
 
 	release <- errors.New("server failed")
 	waitUntil(t, app, "inline error shown", func() bool {

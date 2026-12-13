@@ -189,7 +189,7 @@ func TestInvitePreviewAndAcceptFlow(t *testing.T) {
 	})
 	app.Find("text:Accept")
 
-	// Second accept stays in Joining... until sync delivers the joined room.
+	// Second accept stays busy until sync delivers the joined room.
 	unblock := make(chan struct{})
 	a.acceptInviteFn = func(_ context.Context, rid id.RoomID) error {
 		<-unblock
@@ -197,11 +197,11 @@ func TestInvitePreviewAndAcceptFlow(t *testing.T) {
 	}
 	app.Press("text:Accept")
 	app.Advance(0)
-	app.Find("text:Joining...")
+	app.Find("state:busy")
 	close(unblock)
 	// Even after JoinRoom returns, stays on invite page until sync replaces the invite.
 	waitUntil(t, app, "joining still shown", func() bool {
-		return len(app.Query("text:Joining...")) == 1
+		return len(app.Query("state:busy")) == 1
 	})
 
 	// Simulate sync: invite removed, joined room added.

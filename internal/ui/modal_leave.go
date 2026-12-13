@@ -124,15 +124,12 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 		},
 		Footer: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-			a.adwCompactButton(cx, func() string {
-				if busy.Get() {
-					return locales.DetailsLeaving(cx)
-				}
+			a.adwCompactButtonBusy(cx, func() string {
 				if isSpace() {
 					return locales.DetailsLeaveSpace(cx)
 				}
 				return locales.RoomLeave(cx)
-			}, adwButtonDestructive, confirm),
+			}, adwButtonDestructive, nil, busy.Get, confirm),
 		},
 	})
 }

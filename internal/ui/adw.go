@@ -76,6 +76,18 @@ const (
 	adwButtonFlat
 )
 
+func (k adwButtonKind) variant() nsui.ButtonVariant {
+	switch k {
+	case adwButtonSuggested:
+		return nsui.ButtonPrimary
+	case adwButtonDestructive:
+		return nsui.ButtonDanger
+	case adwButtonFlat:
+		return nsui.ButtonGhost
+	}
+	return nsui.ButtonSecondary
+}
+
 // adwBoxedList renders a GNOME HIG .boxed-list container with 1px internal hairlines.
 func (a *App) adwBoxedList(cx *core.Scope, rows ...core.Node) core.Node {
 	children := make([]core.Node, 0, len(rows)*2)
@@ -392,122 +404,56 @@ func (a *App) adwMonoActionRowFunc(cx *core.Scope, title func() string, subtitle
 
 // adwPillButton renders a GNOME HIG .pill button sized to its label.
 func (a *App) adwPillButton(cx *core.Scope, label func() string, kind adwButtonKind, onPress func()) core.Node {
-	return core.View{
-		OnPress: func(core.PressEvent) { onPress() },
-		StyleFunc: func() core.Style {
-			p := a.palette()
-			st := core.Style{
-				Height:         core.Pt(38),
-				MinWidth:       core.Pt(140),
-				Padding:        edgesXY(24, 0),
-				CornerRadius:   999,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-			}
-			switch kind {
-			case adwButtonSuggested:
-				st.Background = p.Blue
-				st.Hover = &core.Style{Opacity: core.Alpha(0.9)}
-				st.Active = &core.Style{Opacity: core.Alpha(0.8)}
-			case adwButtonDestructive:
-				st.Background = p.Red.Faded(0.16)
-				st.Hover = &core.Style{Background: p.Red.Faded(0.24)}
-			case adwButtonFlat:
-				st.Background = core.Transparent
-				st.Hover = &core.Style{Background: p.HoverBG}
-			default:
-				st.Background = p.Surface0
-				st.Hover = &core.Style{Background: p.Surface1}
-			}
-			return st
-		},
-		Children: []core.Node{
-			core.Text{
-				ContentFunc: label,
-				StyleFunc: func() core.Style {
-					p := a.palette()
-					c := p.Text
-					switch kind {
-					case adwButtonSuggested:
-						c = p.AccentFG
-					case adwButtonDestructive:
-						c = p.Red
-					case adwButtonFlat:
-						c = p.Subtext1
-					}
-					return core.Style{
-						Color:      c,
-						FontSize:   14,
-						FontWeight: core.FontWeightBold,
-					}
-				},
-			},
-		},
+	return a.adwPillButtonBusy(cx, label, kind, nil, onPress)
+}
+
+// adwPillButtonBusy is adwPillButton showing a spinner in place of a
+// second press while busy returns true.
+func (a *App) adwPillButtonBusy(cx *core.Scope, label func() string, kind adwButtonKind, busy func() bool, onPress func()) core.Node {
+	return nsui.Button{
+		TextFunc:  label,
+		TextStyle: core.Style{FontSize: 14, FontWeight: core.FontWeightBold},
+		Variant:   kind.variant(),
+		Size:      nsui.SizeLarge,
+		Busy:      busy,
+		Style:     core.Style{Height: core.Pt(38), MinWidth: core.Pt(140), CornerRadius: 999},
+		OnPress:   onPress,
 	}
 }
 
 // adwCompactButton renders a standard inline Libadwaita button for action rows & dialog footers.
 func (a *App) adwCompactButton(cx *core.Scope, label func() string, kind adwButtonKind, onPress func()) core.Node {
-	return a.adwCompactButtonDisabled(cx, label, kind, nil, onPress)
+	return a.adwCompactButtonBusy(cx, label, kind, nil, nil, onPress)
 }
 
 func (a *App) adwCompactButtonDisabled(cx *core.Scope, label func() string, kind adwButtonKind, disabled func() bool, onPress func()) core.Node {
-	return a.adwCompactButtonKindFunc(cx, label, func() adwButtonKind { return kind }, disabled, onPress)
+	return a.adwCompactButtonBusy(cx, label, kind, disabled, nil, onPress)
 }
 
-func (a *App) adwCompactButtonKindFunc(cx *core.Scope, label func() string, kind func() adwButtonKind, disabled func() bool, onPress func()) core.Node {
-	return core.View{
-		Disabled: disabled,
-		OnPress:  func(core.PressEvent) { onPress() },
-		StyleFunc: func() core.Style {
-			p := a.palette()
-			st := core.Style{
-				Height:         core.Pt(34),
-				Padding:        edgesXY(16, 0),
-				CornerRadius:   8,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-			}
-			if disabled != nil {
-				st.Disabled = &core.Style{Opacity: core.Alpha(0.5)}
-			}
-			switch kind() {
-			case adwButtonSuggested:
-				st.Background = p.Blue
-				st.Hover = &core.Style{Opacity: core.Alpha(0.9)}
-			case adwButtonDestructive:
-				st.Background = p.Red.Faded(0.16)
-				st.Hover = &core.Style{Background: p.Red.Faded(0.24)}
-			case adwButtonFlat:
-				st.Background = core.Transparent
-				st.Hover = &core.Style{Background: p.HoverBG}
-			default:
-				st.Background = p.HoverBG
-				st.Hover = &core.Style{Background: p.ActiveBG}
-			}
-			return st
+// adwCompactButtonBusy is adwCompactButton showing a spinner in place of a
+// second press while busy returns true.
+func (a *App) adwCompactButtonBusy(cx *core.Scope, label func() string, kind adwButtonKind, disabled, busy func() bool, onPress func()) core.Node {
+	return nsui.Button{
+		TextFunc:  label,
+		TextStyle: core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold},
+		Variant:   kind.variant(),
+		Disabled:  disabled,
+		Busy:      busy,
+		Style:     core.Style{Height: core.Pt(34), CornerRadius: 8},
+		OnPress:   onPress,
+	}
+}
+
+// adwCompactButtonToggle switches between two kinds of adwCompactButtonBusy,
+// as nsui.Button's variant is fixed once built.
+func (a *App) adwCompactButtonToggle(cx *core.Scope, label func() string, on func() bool, onKind, offKind adwButtonKind, disabled, busy func() bool, onPress func()) core.Node {
+	return core.Show{
+		When: on,
+		Then: func(cx *core.Scope) core.Node {
+			return a.adwCompactButtonBusy(cx, label, onKind, disabled, busy, onPress)
 		},
-		Children: []core.Node{
-			core.Text{
-				ContentFunc: label,
-				StyleFunc: func() core.Style {
-					p := a.palette()
-					c := p.Text
-					switch kind() {
-					case adwButtonSuggested:
-						c = p.AccentFG
-					case adwButtonDestructive:
-						c = p.Red
-					case adwButtonFlat:
-						c = p.Subtext1
-					}
-					return core.Style{
-						Color:      c,
-						FontSize:   13,
-						FontWeight: core.FontWeightSemibold,
-					}
-				},
-			},
+		Else: func(cx *core.Scope) core.Node {
+			return a.adwCompactButtonBusy(cx, label, offKind, disabled, busy, onPress)
 		},
 	}
 }
@@ -1526,11 +1472,25 @@ func (a *App) adwRoleShieldBadge(cx *core.Scope, levelFn func() int) core.Node {
 
 // withTestID tags a button built as a core.View for UI tests.
 func withTestID(n core.Node, testID string) core.Node {
-	if v, ok := n.(core.View); ok {
+	switch v := n.(type) {
+	case core.View:
 		v.TestID = testID
+		return v
+	case nsui.Button:
+		v.TestID = testID
+		return v
+	case core.Show:
+		v.Then, v.Else = scopedTestID(v.Then, testID), scopedTestID(v.Else, testID)
 		return v
 	}
 	return n
+}
+
+func scopedTestID(build func(*core.Scope) core.Node, testID string) func(*core.Scope) core.Node {
+	if build == nil {
+		return nil
+	}
+	return func(cx *core.Scope) core.Node { return withTestID(build(cx), testID) }
 }
 
 // adwEntrySaveSuffix is the trailing save button of an entry row. It shows a

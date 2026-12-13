@@ -70,7 +70,7 @@ func (a *App) startupView(cx *core.Scope) core.Node {
 										nsui.Button{
 											TextFunc: func() string { return locales.CommonRetry(cx) },
 											OnPress:  a.startupRetry,
-											Style:    core.Style{Height: core.Pt(34), Padding: edgesXY(16, 0), CornerRadius: 8},
+											Style:    core.Style{Height: core.Pt(34), CornerRadius: 8},
 										},
 									}
 								},

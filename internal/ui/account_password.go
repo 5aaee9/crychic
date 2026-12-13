@@ -151,16 +151,12 @@ func (a *App) changePasswordDialog(cx *core.Scope) core.Node {
 		},
 		Footer: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-			withTestID(a.adwCompactButton(cx, func() string {
-				switch {
-				case busy.Get():
-					return locales.AccountChangingPassword(cx)
-				case uia.usesBrowser():
+			withTestID(a.adwCompactButtonBusy(cx, func() string {
+				if uia.usesBrowser() {
 					return locales.CommonContinue(cx)
-				default:
-					return locales.AccountChangePassword(cx)
 				}
-			}, adwButtonSuggested, confirm), "account-change-password-confirm"),
+				return locales.AccountChangePassword(cx)
+			}, adwButtonSuggested, nil, busy.Get, confirm), "account-change-password-confirm"),
 		},
 	})
 }

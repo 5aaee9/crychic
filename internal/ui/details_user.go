@@ -991,12 +991,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 										cx,
 										func() string { return locales.DetailsIdentityKeyChangedTitle(cx) },
 										func() string { return locales.DetailsIdentityKeyChangedDesc(cx) },
-										a.adwCompactButton(cx, func() string {
-											if resettingTOFU.Get() {
-												return locales.DetailsResetting(cx)
-											}
-											return locales.DetailsTrustNewKey(cx)
-										}, adwButtonDestructive, func() {
+										a.adwCompactButtonBusy(cx, func() string { return locales.DetailsTrustNewKey(cx) }, adwButtonDestructive, nil, resettingTOFU.Get, func() {
 											if resettingTOFU.Get() || a.matrix == nil {
 												return
 											}
@@ -1126,15 +1121,12 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 					return d != nil && !d.IsSelf
 				},
 				Then: func(cx *core.Scope) core.Node {
-					return a.adwCompactButton(cx, func() string {
-						if startingDM.Get() {
-							return locales.DetailsStarting(cx)
-						}
+					return a.adwCompactButtonBusy(cx, func() string {
 						if d := getUser(); d != nil && d.ExistingDM != "" {
 							return locales.DetailsDirectMessage(cx)
 						}
 						return locales.DetailsStartDirectChat(cx)
-					}, adwButtonSuggested, openDM)
+					}, adwButtonSuggested, nil, startingDM.Get, openDM)
 				},
 			},
 		},

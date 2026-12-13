@@ -603,12 +603,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 														core.View{
 															Style: core.Style{AlignItems: core.AlignCenter},
 															Children: []core.Node{
-																a.adwPillButton(cx, func() string {
-																	if busy.Get() {
-																		return locales.LoginLoggingIn(cx)
-																	}
-																	return locales.LoginLogIn(cx)
-																}, btnKind, doPasswordLogin),
+																a.adwPillButtonBusy(cx, func() string { return locales.LoginLogIn(cx) }, btnKind, busy.Get, doPasswordLogin),
 															},
 														},
 													)

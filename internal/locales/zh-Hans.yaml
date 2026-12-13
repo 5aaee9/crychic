@@ -115,16 +115,13 @@ inviteInvitedBy: "{name} 邀请了你"
 inviteRoomSubtitle: 房间邀请
 inviteBackToRooms: 返回房间列表
 inviteAccept: 接受
-inviteJoining: 正在加入…
 inviteDecline: 拒绝
-inviteDeclining: 正在拒绝…
 inviteDeclineAndIgnore: 拒绝并屏蔽
 inviteInvitedByLabel: 邀请人
 inviteInviterLabel: "邀请人 {name}"
 inviteIgnoredToast: "已屏蔽 {name}"
 inviteIgnoreTitle: 拒绝并屏蔽？
 inviteIgnoreBody: "你将不再看到来自 {user} 的消息和邀请。"
-inviteIgnoring: 正在屏蔽…
 sidebarNoMessagesYet: 暂无消息
 roomListSyncing: 正在同步房间
 roomListSyncCount: "{loaded} / {total}"
@@ -225,7 +222,6 @@ userUnignore: 取消屏蔽
 userIgnoreTitle: 屏蔽用户？
 userNameWithID: "{name}（{id}）"
 userIgnoreBody: "你将不再看到来自 {user} 的消息和邀请。"
-userIgnoring: 正在屏蔽…
 userIgnoredToast: "已屏蔽 {name}"
 userUnignoredToast: "已取消屏蔽 {name}"
 userUnignoreFailed: "无法取消屏蔽 {name}：{err}"
@@ -234,7 +230,6 @@ reportRoomDesc: "{room} 将被举报给你的主服务器管理员审核。"
 reportSpaceDesc: "{space} 将被举报给你的主服务器管理员审核。"
 reportUserDesc: "{user} 将被举报给你的主服务器管理员审核。"
 reportButton: 举报
-reportSending: 正在举报…
 reportSent: 已发送举报
 
 loginPresetMatrixOrg: 主要公共 Matrix 主服务器
@@ -257,7 +252,6 @@ loginWithAnotherDevice: 使用其他设备登录
 loginRequestingCode: 正在请求验证码
 loginUsername: 用户名
 loginPassword: 密码
-loginLoggingIn: 登录中…
 loginLogIn: 登录
 loginDeviceCodeDesc: 扫描二维码，或打开链接并输入验证码。
 loginDeviceCodeQRLabel: 登录二维码
@@ -322,7 +316,6 @@ verifyResetEncryptionDesc: 没有其他设备或恢复密钥时使用
 verifyEnterRecoveryTitle: 输入恢复密钥
 verifyEnterRecoveryDesc: 输入恢复密钥或密码短语以解密历史消息。
 verifyRecoveryKeyLabel: 恢复密钥
-verifyVerifying: 验证中…
 verifyAction: 验证
 verifyUseAnotherDevice: 使用其他设备
 verifyUseAnotherDeviceDesc: 与已登录设备扫码或核对表情符号
@@ -465,7 +458,6 @@ accountSignOutOtherDevices: 登出其他设备
 accountPasswordMismatch: 两次输入的密码不一致
 accountPasswordWeak: 密码强度不够
 accountPasswordWeakReason: "密码强度不够：{reason}"
-accountChangingPassword: 正在修改…
 accountPasswordChanged: 密码已修改
 accountManagedByServer: 账号由服务器管理
 accountManagedByServerDesc: 服务器没有提供修改这些设置的地方。
@@ -479,26 +471,22 @@ accountPhoneNumber: 手机号码
 accountPhoneHint: 以 + 和国家代码开头
 accountSendLink: 发送链接
 accountSendCode: 发送验证码
-accountSending: 正在发送…
 accountEmailSent: "请打开发送到 {address} 的链接，然后继续。"
 accountCodeSent: "请输入发送到 {address} 的验证码。"
 accountCode: 验证码
 accountAdd: 添加
-accountAdding: 正在添加…
 accountEmailAdded: 已添加邮箱地址
 accountPhoneAdded: 已添加手机号码
 accountRemoveEmail: 移除邮箱地址
 accountRemovePhone: 移除手机号码
 accountRemoveConfirm: "{address} 将从你的账号中移除。"
 accountRemove: 移除
-accountRemoving: 正在移除…
 accountRemoved: "已移除 {address}"
 accountDeactivateDesc: 永久停用此账号
 accountDeactivateWarning: 你将在所有设备上登出，任何人（包括你自己）都无法再使用这个账号。此操作无法撤销。
 accountDeactivateErase: 抹除我的数据
 accountDeactivateEraseDesc: 请服务器尽可能删除你的消息和个人资料
 accountDeactivateConfirm: 停用
-accountDeactivating: 正在停用…
 accountDeactivated: 账号已停用
 settingsDevicesEmpty: 未找到设备。
 settingsDevicesThisDevice: 当前设备
@@ -520,7 +508,6 @@ deviceSignOutOthers: 登出其他所有设备
 deviceSignOutTitle: 登出设备？
 deviceSignOutConfirmOne: "将登出 {name}。"
 deviceSignOutConfirmMany: "{count, plural, other {将登出 # 台设备。}}"
-deviceSigningOut: 正在登出…
 deviceSignedOut: "{count, plural, other {已登出 # 台设备}}"
 deviceRenameFailed: "无法重命名设备：{err}"
 settingsServerRefresh: 刷新服务器信息
@@ -1042,7 +1029,6 @@ modInviteTitle: 邀请加入房间
 modInviteDesc: 输入要邀请加入此房间的成员 Matrix ID。
 modInviteEmptyErr: 请输入要邀请的用户 ID。
 modInviteButton: 邀请
-modInviting: 正在邀请…
 modBanMemberTitle: 封禁成员
 modKickMemberTitle: 移出成员
 modBanConfirmDesc: "确定要将 {user} 封禁出此房间吗？该成员将被移出，且在解除封禁前无法重新加入。"
@@ -1050,20 +1036,15 @@ modKickConfirmDesc: "确定要将 {user} 移出此房间吗？若获得邀请或
 modReasonLabel: 原因（可选）
 modReasonPlaceholder: 可选原因
 modBan: 封禁
-modBanning: 正在封禁…
 modKick: 移出
-modKicking: 正在移出…
 modBannedUsersTitle: 已封禁用户
 modNoBannedUsers: 此房间暂无已封禁用户。
 modUnban: 解除封禁
-modUnbanning: 正在解除封禁…
 modUnbanFailed: "无法解除封禁：{err}"
 modKnockRequestsTitle: 加入请求
 modNoKnockRequests: 暂无加入此房间的请求。
 modApproveKnock: 批准
-modApprovingKnock: 正在批准…
 modDenyKnock: 拒绝
-modDenyingKnock: 正在拒绝…
 modKnockApproved: "已批准 {user} 的加入请求"
 modKnockDenied: "已拒绝 {user} 的加入请求"
 modApproveKnockFailed: "无法批准：{err}"
@@ -1097,7 +1078,6 @@ roomSettingsPublicDirectory: 公开目录
 roomSettingsDirChecking: 正在检查目录状态…
 roomSettingsDirListed: 已列在主服务器的公开目录中
 roomSettingsDirNotListed: 未列在公开目录中
-roomSettingsUpdating: 正在更新…
 roomSettingsUnpublish: 取消发布
 roomSettingsPublish: 发布
 roomSettingsDirFailed: "无法更新目录可见性：{err}"
@@ -1109,9 +1089,7 @@ roomSettingsRemoveAliasFailed: "无法移除地址：{err}"
 roomSettingsRemovedAlias: "已移除 {alias}"
 roomSettingsAddAliasFailed: "无法添加地址：{err}"
 roomSettingsAddedAlias: "已添加 {alias}"
-roomSettingsAdding: 正在添加…
 roomSettingsAdd: 添加
-roomSettingsUpgrading: 正在升级…
 roomSettingsConfirmUpgrade: "确认升级到 v{version}"
 roomSettingsUpgradeTo: "升级到 v{version}"
 roomSettingsUpgradeFailed: "无法升级房间：{err}"
@@ -1181,7 +1159,6 @@ detailsPackItems:
 detailsPackItemsLoaded: "{items} · 已订阅"
 detailsPackLoad: 订阅
 detailsPackUnload: 退订
-detailsPackUnloading: 正在退订…
 detailsPackUpdateFailed: "无法更新贴纸包：{err}"
 detailsPackLoadedToast: "已订阅 {name}"
 detailsPackUnloadedToast: "已退订 {name}"
@@ -1195,10 +1172,8 @@ detailsCreated: 创建时间
 detailsRoomVersion: 房间版本
 detailsVersionValue: "版本 {version}"
 detailsVersionUnknown: 未知
-detailsLeaving: 正在退出…
 detailsConfirmLeave: 确认退出
 detailsLeaveSpace: 退出空间
-detailsSaving: 正在保存…
 detailsSaveChanges: 保存更改
 detailsStartingDM: 正在发起私聊…
 detailsStartDMFailed: "无法发起私聊：{err}"
@@ -1238,14 +1213,12 @@ detailsCopyMasterKey: 复制主密钥
 detailsCopiedMasterKey: 已复制主密钥
 detailsIdentityKeyChangedTitle: 身份密钥已更改
 detailsIdentityKeyChangedDesc: 若已验证该用户的新密钥，请重置信任状态
-detailsResetting: 正在重置…
 detailsTrustNewKey: 信任新密钥
 detailsResetTrustFailed: "无法重置密钥信任状态：{err}"
 detailsTrustedUpdatedKey: 已信任更新后的身份密钥
 detailsDevicesVerifiedSummary:
   message: "{total, plural, other {已验证 {verified} / # 台设备}}"
 detailsDeviceSub: "{deviceID} · {trust}"
-detailsStarting: 正在发起…
 detailsDirectMessage: 私聊
 detailsStartDirectChat: 发起私聊
 
@@ -1469,17 +1442,14 @@ msgAddedStickerPack: 已订阅贴纸包
 
 # Modals & image editor
 modalJoinedTarget: "已加入 {target}"
-modalJoining: 正在加入…
 modalJoinButton: 加入
 detailsRequestToJoin: 请求加入
-detailsRequestingToJoin: 正在发送请求…
 detailsKnockMessage: 留言
 detailsKnockMessagePlaceholder: 可选
 detailsKnockSent: 已发送请求
 detailsKnockSentToast: "已请求加入 {target}"
 detailsKnockNeeded: "{target} 只接受加入请求"
 detailsWithdrawKnock: 撤回请求
-detailsWithdrawingKnock: 正在撤回…
 detailsKnockWithdrawn: "已撤回加入 {target} 的请求"
 detailsWithdrawKnockFailed: "无法撤回请求：{err}"
 modalSearchTitle: 搜索此房间
@@ -1568,7 +1538,6 @@ modalForwardTitleCount:
 modalForwardSearchPlaceholder: 搜索房间
 modalForwardNoRooms: 没有可以转发到的房间
 modalForwardButton: 转发
-modalForwarding: 正在转发…
 modalForwardedTo: "已转发到 {room}"
 modalMsgPropsTitle: 消息属性
 modalEventID: 事件 ID
@@ -1653,9 +1622,7 @@ roomKeysConfirmPassphrase: 确认口令
 roomKeysPassphraseEmpty: 请输入口令
 roomKeysPassphraseMismatch: 两次输入的口令不一致
 roomKeysExport: 导出
-roomKeysExporting: 正在导出…
 roomKeysImport: 导入
-roomKeysImporting: 正在导入…
 roomKeysImported: "已导入 {imported}/{total} 个房间密钥"
 
 # Room creation
@@ -1699,7 +1666,6 @@ spaceRemoveRoomTitle: 从空间移除？
 spaceRemoveRoomConfirm: "{room} 将不再列在 {space} 中。"
 spaceRemoveRevokeMembers: 空间成员需邀请才能加入
 spaceRemoveRoomAction: 移除
-spaceRemovingRoom: 正在移除…
 spaceMembersStillAdmitted: "已移除 {room}，但 {space} 的成员仍可加入"
 
 # Image packs

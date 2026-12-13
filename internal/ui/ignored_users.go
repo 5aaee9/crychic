@@ -208,12 +208,7 @@ func (a *App) ignoreUserConfirmDialog(cx *core.Scope) core.Node {
 		},
 		Footer: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-			a.adwCompactButton(cx, func() string {
-				if busy.Get() {
-					return locales.UserIgnoring(cx)
-				}
-				return locales.UserIgnore(cx)
-			}, adwButtonDestructive, confirm),
+			a.adwCompactButtonBusy(cx, func() string { return locales.UserIgnore(cx) }, adwButtonDestructive, nil, busy.Get, confirm),
 		},
 	})
 }

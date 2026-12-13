@@ -195,12 +195,7 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 		},
 		Footer: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-			a.adwCompactButton(cx, func() string {
-				if busy.Get() {
-					return locales.DetailsSaving(cx)
-				}
-				return locales.ModalSave(cx)
-			}, adwButtonSuggested, submit),
+			a.adwCompactButtonBusy(cx, func() string { return locales.ModalSave(cx) }, adwButtonSuggested, nil, busy.Get, submit),
 		},
 	})
 }

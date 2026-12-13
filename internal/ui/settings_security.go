@@ -237,18 +237,12 @@ func (a *App) roomKeysDialog(cx *core.Scope) core.Node {
 		},
 		Footer: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-			a.adwCompactButton(cx, func() string {
-				switch {
-				case isImport() && busy.Get():
-					return locales.RoomKeysImporting(cx)
-				case isImport():
+			a.adwCompactButtonBusy(cx, func() string {
+				if isImport() {
 					return locales.RoomKeysImport(cx)
-				case busy.Get():
-					return locales.RoomKeysExporting(cx)
-				default:
-					return locales.RoomKeysExport(cx)
 				}
-			}, adwButtonSuggested, submit),
+				return locales.RoomKeysExport(cx)
+			}, adwButtonSuggested, nil, busy.Get, submit),
 		},
 	})
 }

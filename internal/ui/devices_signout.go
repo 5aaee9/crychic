@@ -100,16 +100,12 @@ func (a *App) deviceSignOutDialog(cx *core.Scope) core.Node {
 		},
 		Footer: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-			withTestID(a.adwCompactButton(cx, func() string {
-				switch {
-				case busy.Get():
-					return locales.DeviceSigningOut(cx)
-				case uia.usesBrowser():
+			withTestID(a.adwCompactButtonBusy(cx, func() string {
+				if uia.usesBrowser() {
 					return locales.CommonContinue(cx)
-				default:
-					return locales.DeviceSignOut(cx)
 				}
-			}, adwButtonDestructive, confirm), "device-sign-out-confirm"),
+				return locales.DeviceSignOut(cx)
+			}, adwButtonDestructive, nil, busy.Get, confirm), "device-sign-out-confirm"),
 		},
 	})
 }

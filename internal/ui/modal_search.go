@@ -240,12 +240,7 @@ func (a *App) searchPaneBody(cx *core.Scope, room func() id.RoomID) []core.Node 
 								},
 							}
 						}),
-						a.adwCompactButton(cx, func() string {
-							if busy.Get() {
-								return "..."
-							}
-							return locales.ModalSearchButton(cx)
-						}, adwButtonSuggested, runSearch),
+						a.adwCompactButtonBusy(cx, func() string { return locales.ModalSearchButton(cx) }, adwButtonSuggested, nil, busy.Get, runSearch),
 					},
 				}
 			},
@@ -265,12 +260,7 @@ func (a *App) searchPaneBody(cx *core.Scope, room func() id.RoomID) []core.Node 
 								return core.Style{FontSize: 12.5, FontWeight: core.FontWeightBold, Color: a.palette().Subtext0}
 							},
 						},
-						a.adwCompactButton(cx, func() string {
-							if busy.Get() {
-								return locales.ModalLoading(cx)
-							}
-							return locales.ModalRefresh(cx)
-						}, adwButtonFlat, loadMentions),
+						a.adwCompactButtonBusy(cx, func() string { return locales.ModalRefresh(cx) }, adwButtonFlat, nil, busy.Get, loadMentions),
 					},
 				}
 			},

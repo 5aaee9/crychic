@@ -538,37 +538,8 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 		},
 	}
 
-	forwardButton := core.View{
-		LabelFunc: func() string { return locales.ModalForwardButton(cx) },
-		Disabled:  func() bool { return selected.Get() == "" || busy.Get() },
-		OnPress:   func(core.PressEvent) { submit() },
-		StyleFunc: func() core.Style {
-			p := a.palette()
-			return core.Style{
-				Height:         core.Pt(34),
-				Padding:        edgesXY(16, 0),
-				CornerRadius:   8,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-				Background:     p.Blue,
-				Hover:          &core.Style{Opacity: core.Alpha(0.9)},
-				Disabled:       &core.Style{Opacity: core.Alpha(0.5), Cursor: core.CursorDefault},
-			}
-		},
-		Children: []core.Node{
-			core.Text{
-				ContentFunc: func() string {
-					if busy.Get() {
-						return locales.ModalForwarding(cx)
-					}
-					return locales.ModalForwardButton(cx)
-				},
-				StyleFunc: func() core.Style {
-					return core.Style{Color: a.palette().AccentFG, FontSize: 13, FontWeight: core.FontWeightSemibold}
-				},
-			},
-		},
-	}
+	forwardButton := a.adwCompactButtonBusy(cx, func() string { return locales.ModalForwardButton(cx) }, adwButtonSuggested,
+		func() bool { return selected.Get() == "" }, busy.Get, submit)
 
 	return a.adwPopup(cx, adwPopupSpec{
 		Open: func() bool { return a.forwardTarget.Get() != nil },

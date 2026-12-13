@@ -371,12 +371,7 @@ func (a *App) verifyDeviceStep(
 							a.adwBoxedList(cx,
 								a.adwEntryRowFunc(cx, func() string { return locales.VerifyRecoveryKeyLabel(cx) }, func() string { return "EsT..." }, recoveryKey, false, submitRecoveryKey),
 							),
-							a.adwPillButton(cx, func() string {
-								if busy.Get() {
-									return locales.VerifyVerifying(cx)
-								}
-								return locales.VerifyAction(cx)
-							}, adwButtonSuggested, submitRecoveryKey),
+							a.adwPillButtonBusy(cx, func() string { return locales.VerifyAction(cx) }, adwButtonSuggested, busy.Get, submitRecoveryKey),
 						)
 					}
 					rows := []core.Node{

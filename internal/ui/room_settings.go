@@ -370,18 +370,12 @@ func (a *App) buildRoomSettingsSections(
 				}
 				return locales.RoomSettingsDirNotListed(cx)
 			},
-			a.adwCompactButton(cx, func() string {
-				if savingDir.Get() {
-					return locales.RoomSettingsUpdating(cx)
-				}
-				if !dirLoaded.Get() {
-					return "..."
-				}
+			a.adwCompactButtonBusy(cx, func() string {
 				if dirPublic.Get() {
 					return locales.RoomSettingsUnpublish(cx)
 				}
 				return locales.RoomSettingsPublish(cx)
-			}, adwButtonRegular, func() {
+			}, adwButtonRegular, nil, func() bool { return savingDir.Get() || !dirLoaded.Get() }, func() {
 				if savingDir.Get() || !dirLoaded.Get() {
 					return
 				}
@@ -501,12 +495,7 @@ func (a *App) buildRoomSettingsSections(
 						}
 					},
 				},
-				a.adwCompactButton(cx, func() string {
-					if aliasBusy.Get() {
-						return locales.RoomSettingsAdding(cx)
-					}
-					return locales.RoomSettingsAdd(cx)
-				}, adwButtonRegular, addAlias),
+				a.adwCompactButtonBusy(cx, func() string { return locales.RoomSettingsAdd(cx) }, adwButtonRegular, nil, aliasBusy.Get, addAlias),
 			},
 		}
 	}
@@ -514,15 +503,12 @@ func (a *App) buildRoomSettingsSections(
 	// 5. Room Version upgrade trailing button (merged into Details -> Room Version row)
 	if caps.CanUpgrade && a.matrix != nil {
 		if targetVersion, ok := a.matrix.ServerCapabilities().RoomUpgradeTarget(d.RoomVersion); ok {
-			res.upgradeButton = a.adwCompactButton(cx, func() string {
-				if upgrading.Get() {
-					return locales.RoomSettingsUpgrading(cx)
-				}
+			res.upgradeButton = a.adwCompactButtonBusy(cx, func() string {
 				if confirmUpgrade.Get() {
 					return locales.RoomSettingsConfirmUpgrade(cx, string(targetVersion))
 				}
 				return locales.RoomSettingsUpgradeTo(cx, string(targetVersion))
-			}, adwButtonRegular, func() {
+			}, adwButtonRegular, nil, upgrading.Get, func() {
 				if upgrading.Get() {
 					return
 				}

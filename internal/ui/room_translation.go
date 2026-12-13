@@ -129,7 +129,7 @@ func (p *roomTranslationPopover) content() core.Node {
 								),
 							),
 							withTestID(
-								a.adwCompactButtonKindFunc(
+								a.adwCompactButtonToggle(
 									bodyCx,
 									func() string {
 										if active() {
@@ -137,13 +137,8 @@ func (p *roomTranslationPopover) content() core.Node {
 										}
 										return locales.TranslationRoomStart(bodyCx)
 									},
-									func() adwButtonKind {
-										if active() {
-											return adwButtonRegular
-										}
-										return adwButtonSuggested
-									},
-									nil,
+									active, adwButtonRegular, adwButtonSuggested,
+									nil, nil,
 									func() {
 										rid := roomID()
 										if active() {

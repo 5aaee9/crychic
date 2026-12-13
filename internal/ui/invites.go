@@ -505,20 +505,10 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 									core.View{
 										Style: core.Style{AlignItems: core.AlignCenter, Gap: 8},
 										Children: []core.Node{
-											a.adwPillButton(cx, func() string {
-												if busy.Get() == inviteAccepting {
-													return locales.InviteJoining(cx)
-												}
-												return locales.InviteAccept(cx)
-											}, adwButtonSuggested, func() {
+											a.adwPillButtonBusy(cx, func() string { return locales.InviteAccept(cx) }, adwButtonSuggested, func() bool { return busy.Get() == inviteAccepting }, func() {
 												run(inviteAccepting, a.acceptInviteFunc())
 											}),
-											a.adwPillButton(cx, func() string {
-												if busy.Get() == inviteDeclining {
-													return locales.InviteDeclining(cx)
-												}
-												return locales.InviteDecline(cx)
-											}, adwButtonFlat, func() {
+											a.adwPillButtonBusy(cx, func() string { return locales.InviteDecline(cx) }, adwButtonFlat, func() bool { return busy.Get() == inviteDeclining }, func() {
 												run(inviteDeclining, a.rejectInviteFunc())
 											}),
 											core.Show{
@@ -689,12 +679,7 @@ func (a *App) blockInviterDialog(cx *core.Scope) core.Node {
 		},
 		Footer: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-			a.adwCompactButton(cx, func() string {
-				if busy.Get() {
-					return locales.InviteIgnoring(cx)
-				}
-				return locales.InviteDeclineAndIgnore(cx)
-			}, adwButtonDestructive, confirm),
+			a.adwCompactButtonBusy(cx, func() string { return locales.InviteDeclineAndIgnore(cx) }, adwButtonDestructive, nil, busy.Get, confirm),
 		},
 	})
 }

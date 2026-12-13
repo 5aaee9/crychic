@@ -295,17 +295,8 @@ func (a *App) createPollDialog(cx *core.Scope) core.Node {
 		},
 		Footer: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-			a.pollCreateButton(cx, ready, confirm),
+			withTestID(a.adwCompactButtonDisabled(cx, func() string { return locales.PollCreateButton(cx) }, adwButtonSuggested,
+				func() bool { return !ready() }, confirm), "create-poll-confirm"),
 		},
 	})
-}
-
-// pollCreateButton is the dialog's Create button, named for tests.
-func (a *App) pollCreateButton(cx *core.Scope, ready func() bool, confirm func()) core.Node {
-	btn := a.adwCompactButtonDisabled(cx, func() string { return locales.PollCreateButton(cx) }, adwButtonSuggested,
-		func() bool { return !ready() }, confirm).(core.View)
-	btn.TestID = "create-poll-confirm"
-	btn.Role = core.RoleButton
-	btn.LabelFunc = func() string { return locales.PollCreateButton(cx) }
-	return btn
 }

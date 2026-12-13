@@ -227,20 +227,10 @@ func (a *App) knockRequestsDialog(cx *core.Scope) core.Node {
 							}
 							buttons := []core.Node{}
 							if caps.CanKickUser(a.memberPowerLevel(rid, req.UserID)) {
-								buttons = append(buttons, a.adwCompactButton(cx, func() string {
-									if answering.Get() == req.UserID {
-										return locales.ModDenyingKnock(cx)
-									}
-									return locales.ModDenyKnock(cx)
-								}, adwButtonRegular, func() { answer(rid, req, false) }))
+								buttons = append(buttons, a.adwCompactButtonBusy(cx, func() string { return locales.ModDenyKnock(cx) }, adwButtonRegular, nil, func() bool { return answering.Get() == req.UserID }, func() { answer(rid, req, false) }))
 							}
 							if caps.CanInvite {
-								buttons = append(buttons, a.adwCompactButton(cx, func() string {
-									if answering.Get() == req.UserID {
-										return locales.ModApprovingKnock(cx)
-									}
-									return locales.ModApproveKnock(cx)
-								}, adwButtonRegular, func() { answer(rid, req, true) }))
+								buttons = append(buttons, a.adwCompactButtonBusy(cx, func() string { return locales.ModApproveKnock(cx) }, adwButtonRegular, nil, func() bool { return answering.Get() == req.UserID }, func() { answer(rid, req, true) }))
 							}
 							rows = append(rows, core.View{
 								TestID: "knock-request-" + req.UserID.Localpart(),

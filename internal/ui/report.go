@@ -195,12 +195,7 @@ func (a *App) reportDialog(cx *core.Scope) core.Node {
 		},
 		Footer: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closePopup),
-			a.adwCompactButton(cx, func() string {
-				if busy.Get() {
-					return locales.ReportSending(cx)
-				}
-				return locales.ReportButton(cx)
-			}, adwButtonDestructive, submit),
+			a.adwCompactButtonBusy(cx, func() string { return locales.ReportButton(cx) }, adwButtonDestructive, nil, busy.Get, submit),
 		},
 	})
 }

@@ -229,18 +229,7 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 			},
 		},
 	}
-	unsubBtn := a.adwCompactButtonDisabled(
-		cx,
-		func() string {
-			if busy.Get() {
-				return locales.DetailsPackUnloading(cx)
-			}
-			return locales.DetailsPackUnload(cx)
-		},
-		adwButtonDestructive,
-		busy.Get,
-		unsubscribe,
-	)
+	unsubBtn := a.adwCompactButtonBusy(cx, func() string { return locales.DetailsPackUnload(cx) }, adwButtonDestructive, nil, busy.Get, unsubscribe)
 	subtitle := func() string {
 		if !pack.Available {
 			return locales.StickerSubscriptionUnavailable(cx, pack.RoomName)
@@ -373,12 +362,7 @@ func (s *settingsState) packPreviewPage(cx *core.Scope) core.Node {
 								}),
 							},
 						},
-						a.adwCompactButtonDisabled(cx, func() string {
-							if busy.Get() {
-								return locales.DetailsPackUnloading(cx)
-							}
-							return locales.DetailsPackUnload(cx)
-						}, adwButtonDestructive, busy.Get, unsubscribe),
+						a.adwCompactButtonBusy(cx, func() string { return locales.DetailsPackUnload(cx) }, adwButtonDestructive, nil, busy.Get, unsubscribe),
 					},
 				},
 			),

@@ -128,16 +128,12 @@ func (a *App) deactivateDialog(cx *core.Scope) core.Node {
 		},
 		Footer: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-			withTestID(a.adwCompactButton(cx, func() string {
-				switch {
-				case busy.Get():
-					return locales.AccountDeactivating(cx)
-				case uia.usesBrowser():
+			withTestID(a.adwCompactButtonBusy(cx, func() string {
+				if uia.usesBrowser() {
 					return locales.CommonContinue(cx)
-				default:
-					return locales.AccountDeactivateConfirm(cx)
 				}
-			}, adwButtonDestructive, confirm), "account-deactivate-confirm"),
+				return locales.AccountDeactivateConfirm(cx)
+			}, adwButtonDestructive, nil, busy.Get, confirm), "account-deactivate-confirm"),
 		},
 	})
 }

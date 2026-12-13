@@ -11,7 +11,6 @@ import (
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
-	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
@@ -136,43 +135,7 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 		},
 		Footer: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closePopup),
-			core.View{
-				OnPress: func(core.PressEvent) { submit() },
-				StyleFunc: func() core.Style {
-					p := a.palette()
-					return core.Style{
-						Height:         core.Pt(34),
-						MinWidth:       core.Pt(88),
-						Padding:        edgesXY(18, 0),
-						CornerRadius:   999,
-						Background:     p.Blue,
-						Direction:      core.Row,
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifyCenter,
-						Gap:            8,
-						Hover:          &core.Style{Opacity: core.Alpha(0.9)},
-					}
-				},
-				Children: []core.Node{
-					core.Show{
-						When: busy.Get,
-						Then: func(cx *core.Scope) core.Node {
-							return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.palette().AccentFG }}
-						},
-					},
-					core.Text{
-						ContentFunc: func() string {
-							if busy.Get() {
-								return locales.ModInviting(cx)
-							}
-							return locales.ModInviteButton(cx)
-						},
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13.5, FontWeight: core.FontWeightBold, Color: a.palette().AccentFG}
-						},
-					},
-				},
-			},
+			a.adwCompactButtonBusy(cx, func() string { return locales.ModInviteButton(cx) }, adwButtonSuggested, nil, busy.Get, submit),
 		},
 	})
 }
@@ -289,19 +252,12 @@ func (a *App) moderationConfirmDialog(cx *core.Scope) core.Node {
 		},
 		Footer: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closePopup),
-			a.adwCompactButton(cx, func() string {
-				t := a.modActionTarget.Get()
-				if t != nil && t.Action == "ban" {
-					if busy.Get() {
-						return locales.ModBanning(cx)
-					}
+			a.adwCompactButtonBusy(cx, func() string {
+				if t := a.modActionTarget.Get(); t != nil && t.Action == "ban" {
 					return locales.ModBan(cx)
 				}
-				if busy.Get() {
-					return locales.ModKicking(cx)
-				}
 				return locales.ModKick(cx)
-			}, adwButtonDestructive, confirm),
+			}, adwButtonDestructive, nil, busy.Get, confirm),
 		},
 	})
 }
@@ -396,12 +352,7 @@ func (a *App) bannedMembersDialog(cx *core.Scope) core.Node {
 											},
 										},
 									},
-									a.adwCompactButton(cx, func() string {
-										if unbanning.Get() == member.UserID {
-											return locales.ModUnbanning(cx)
-										}
-										return locales.ModUnban(cx)
-									}, adwButtonRegular, func() {
+									a.adwCompactButtonBusy(cx, func() string { return locales.ModUnban(cx) }, adwButtonRegular, nil, func() bool { return unbanning.Get() == member.UserID }, func() {
 										if unbanning.Get() != "" || a.matrix == nil {
 											return
 										}

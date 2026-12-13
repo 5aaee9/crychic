@@ -145,12 +145,7 @@ func (a *App) removeSpaceChildDialog(cx *core.Scope) core.Node {
 		},
 		Footer: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-			a.adwCompactButton(cx, func() string {
-				if busy.Get() {
-					return locales.SpaceRemovingRoom(cx)
-				}
-				return locales.SpaceRemoveRoomAction(cx)
-			}, adwButtonDestructive, confirm),
+			a.adwCompactButtonBusy(cx, func() string { return locales.SpaceRemoveRoomAction(cx) }, adwButtonDestructive, nil, busy.Get, confirm),
 		},
 	})
 }

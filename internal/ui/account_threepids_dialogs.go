@@ -207,12 +207,8 @@ func (a *App) addThreePIDDialog(cx *core.Scope) core.Node {
 		},
 		Footer: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-			withTestID(a.adwCompactButton(cx, func() string {
+			withTestID(a.adwCompactButtonBusy(cx, func() string {
 				switch {
-				case busy.Get() && !sent():
-					return locales.AccountSending(cx)
-				case busy.Get():
-					return locales.AccountAdding(cx)
 				case !sent() && phone():
 					return locales.AccountSendCode(cx)
 				case !sent():
@@ -222,7 +218,7 @@ func (a *App) addThreePIDDialog(cx *core.Scope) core.Node {
 				default:
 					return locales.CommonContinue(cx)
 				}
-			}, adwButtonSuggested, confirm), "account-add-threepid-confirm"),
+			}, adwButtonSuggested, nil, busy.Get, confirm), "account-add-threepid-confirm"),
 		},
 	})
 }
@@ -300,12 +296,7 @@ func (a *App) removeThreePIDDialog(cx *core.Scope) core.Node {
 		},
 		Footer: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-			withTestID(a.adwCompactButton(cx, func() string {
-				if busy.Get() {
-					return locales.AccountRemoving(cx)
-				}
-				return locales.AccountRemove(cx)
-			}, adwButtonDestructive, confirm), "account-remove-threepid-confirm"),
+			withTestID(a.adwCompactButtonBusy(cx, func() string { return locales.AccountRemove(cx) }, adwButtonDestructive, nil, busy.Get, confirm), "account-remove-threepid-confirm"),
 		},
 	})
 }

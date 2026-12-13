@@ -1230,17 +1230,12 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 											)
 										}))
 									}
-									controls = append(controls, a.adwCompactButtonKindFunc(cx, func() string {
+									controls = append(controls, a.adwCompactButtonToggle(cx, func() string {
 										if watched.Get() {
 											return locales.DetailsPackUnload(cx)
 										}
 										return locales.DetailsPackLoad(cx)
-									}, func() adwButtonKind {
-										if watched.Get() {
-											return adwButtonDestructive
-										}
-										return adwButtonRegular
-									}, toggling.Get, togglePack))
+									}, watched.Get, adwButtonDestructive, adwButtonRegular, nil, toggling.Get, togglePack))
 									return controls
 								}()},
 								func() {
@@ -1355,10 +1350,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 				},
 				Then: func(cx *core.Scope) core.Node {
 					return core.Group{
-						a.adwCompactButton(cx, func() string {
-							if leaving.Get() {
-								return locales.DetailsLeaving(cx)
-							}
+						a.adwCompactButtonBusy(cx, func() string {
 							if confirmLeave.Get() {
 								return locales.DetailsConfirmLeave(cx)
 							}
@@ -1366,7 +1358,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 								return locales.DetailsLeaveSpace(cx)
 							}
 							return locales.RoomLeave(cx)
-						}, adwButtonDestructive, doLeave),
+						}, adwButtonDestructive, nil, leaving.Get, doLeave),
 						core.Show{
 							When: confirmLeave.Get,
 							Then: func(cx *core.Scope) core.Node {
@@ -1397,28 +1389,17 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 											return core.Style{FontSize: 13, Color: a.palette().Subtext0}
 										},
 									},
-									a.adwCompactButton(cx, func() string {
-										if withdrawing.Get() {
-											return locales.DetailsWithdrawingKnock(cx)
-										}
-										return locales.DetailsWithdrawKnock(cx)
-									}, adwButtonRegular, doWithdrawKnock),
+									a.adwCompactButtonBusy(cx, func() string { return locales.DetailsWithdrawKnock(cx) }, adwButtonRegular, nil, withdrawing.Get, doWithdrawKnock),
 								},
 							}
 						},
 						Else: func(cx *core.Scope) core.Node {
-							return a.adwCompactButton(cx, func() string {
-								knock := knockMode(getDetails())
-								switch {
-								case joining.Get() && knock:
-									return locales.DetailsRequestingToJoin(cx)
-								case joining.Get():
-									return locales.ModalJoining(cx)
-								case knock:
+							return a.adwCompactButtonBusy(cx, func() string {
+								if knockMode(getDetails()) {
 									return locales.DetailsRequestToJoin(cx)
 								}
 								return locales.ModalJoinButton(cx)
-							}, adwButtonSuggested, doJoin)
+							}, adwButtonSuggested, nil, joining.Get, doJoin)
 						},
 					}
 				},

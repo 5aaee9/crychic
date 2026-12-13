@@ -176,16 +176,13 @@ inviteInvitedBy: "Invited by {name}"
 inviteRoomSubtitle: Room invite
 inviteBackToRooms: Back to rooms
 inviteAccept: Accept
-inviteJoining: Joining...
 inviteDecline: Decline
-inviteDeclining: Declining...
 inviteDeclineAndIgnore: Decline and Ignore
 inviteInvitedByLabel: Invited by
 inviteInviterLabel: "Inviter {name}"
 inviteIgnoredToast: "Ignored {name}"
 inviteIgnoreTitle: Decline and Ignore?
 inviteIgnoreBody: "You will no longer see messages or invites from {user}."
-inviteIgnoring: Ignoring...
 sidebarNoMessagesYet: No messages yet
 roomListSyncing: Syncing rooms
 roomListSyncCount: "{loaded} / {total}"
@@ -290,7 +287,6 @@ userUnignore: Unignore
 userIgnoreTitle: Ignore User?
 userNameWithID: "{name} ({id})"
 userIgnoreBody: "You will no longer see messages or invites from {user}."
-userIgnoring: Ignoring...
 userIgnoredToast: "Ignored {name}"
 userUnignoredToast: "Unignored {name}"
 userUnignoreFailed: "Could not unignore {name}: {err}"
@@ -299,7 +295,6 @@ reportRoomDesc: "{room} will be reported to your homeserver administrators for r
 reportSpaceDesc: "{space} will be reported to your homeserver administrators for review."
 reportUserDesc: "{user} will be reported to your homeserver administrators for review."
 reportButton: Report
-reportSending: Reporting...
 reportSent: Report sent
 
 # Login & device-code auth
@@ -323,7 +318,6 @@ loginWithAnotherDevice: Log In with Another Device
 loginRequestingCode: Requesting Code
 loginUsername: Username
 loginPassword: Password
-loginLoggingIn: Logging in...
 loginLogIn: Log In
 loginDeviceCodeDesc: Scan the code, or open the link and enter the code.
 loginDeviceCodeQRLabel: Login code
@@ -389,7 +383,6 @@ verifyResetEncryptionDesc: Use this if you have no other device or recovery key
 verifyEnterRecoveryTitle: Enter Recovery Key
 verifyEnterRecoveryDesc: Enter your recovery key or passphrase to decrypt message history.
 verifyRecoveryKeyLabel: Recovery Key
-verifyVerifying: Verifying...
 verifyAction: Verify
 verifyUseAnotherDevice: Use Another Device
 verifyUseAnotherDeviceDesc: Scan a code or compare emoji with a signed-in device
@@ -537,7 +530,6 @@ accountSignOutOtherDevices: Sign Out Other Devices
 accountPasswordMismatch: Passwords do not match
 accountPasswordWeak: Password is too weak
 accountPasswordWeakReason: "Password is too weak: {reason}"
-accountChangingPassword: Changing...
 accountPasswordChanged: Password changed
 accountManagedByServer: Account Managed by Your Server
 accountManagedByServerDesc: Your server has not shared where to change these settings.
@@ -551,26 +543,22 @@ accountPhoneNumber: Phone Number
 accountPhoneHint: Starts with + and the country code
 accountSendLink: Send Link
 accountSendCode: Send Code
-accountSending: Sending...
 accountEmailSent: "Open the link sent to {address}, then continue."
 accountCodeSent: "Enter the code sent to {address}."
 accountCode: Code
 accountAdd: Add
-accountAdding: Adding...
 accountEmailAdded: Email address added
 accountPhoneAdded: Phone number added
 accountRemoveEmail: Remove Email Address
 accountRemovePhone: Remove Phone Number
 accountRemoveConfirm: "{address} will be removed from your account."
 accountRemove: Remove
-accountRemoving: Removing...
 accountRemoved: "{address} removed"
 accountDeactivateDesc: Permanently close this account
 accountDeactivateWarning: You will be signed out everywhere, and nobody will be able to use this account again, including you. This cannot be undone.
 accountDeactivateErase: Erase My Data
 accountDeactivateEraseDesc: Ask the server to remove your messages and profile as far as it can
 accountDeactivateConfirm: Deactivate
-accountDeactivating: Deactivating...
 accountDeactivated: Account deactivated
 settingsDevicesEmpty: No devices found.
 settingsDevicesThisDevice: This Device
@@ -595,7 +583,6 @@ deviceSignOutTitle: Sign Out Devices?
 deviceSignOutConfirmOne: "{name} will be signed out."
 deviceSignOutConfirmMany:
   message: "{count, plural, one {# device will be signed out.} other {# devices will be signed out.}}"
-deviceSigningOut: Signing out...
 deviceSignedOut:
   message: "{count, plural, one {Signed out # device} other {Signed out # devices}}"
 deviceRenameFailed: "Could not rename device: {err}"
@@ -1128,7 +1115,6 @@ modInviteTitle: Invite to Room
 modInviteDesc: Enter the Matrix ID of the person you want to invite to this room.
 modInviteEmptyErr: Enter a user ID to invite.
 modInviteButton: Invite
-modInviting: Inviting...
 modBanMemberTitle: Ban Member
 modKickMemberTitle: Kick Member
 modBanConfirmDesc: "Ban {user} from this room? They will be removed and prevented from rejoining until unbanned."
@@ -1136,20 +1122,15 @@ modKickConfirmDesc: "Remove {user} from this room? They can rejoin if invited or
 modReasonLabel: Reason (optional)
 modReasonPlaceholder: Optional reason
 modBan: Ban
-modBanning: Banning...
 modKick: Kick
-modKicking: Kicking...
 modBannedUsersTitle: Banned Users
 modNoBannedUsers: No banned users in this room.
 modUnban: Unban
-modUnbanning: Unbanning...
 modUnbanFailed: "Could not unban: {err}"
 modKnockRequestsTitle: Requests to Join
 modNoKnockRequests: No one is asking to join this room.
 modApproveKnock: Approve
-modApprovingKnock: Approving...
 modDenyKnock: Deny
-modDenyingKnock: Denying...
 modKnockApproved: "Approved {user}'s request to join"
 modKnockDenied: "Denied {user}'s request to join"
 modApproveKnockFailed: "Could not approve: {err}"
@@ -1183,7 +1164,6 @@ roomSettingsPublicDirectory: Public Directory
 roomSettingsDirChecking: Checking directory status...
 roomSettingsDirListed: Listed in your homeserver's public directory
 roomSettingsDirNotListed: Not listed in the public directory
-roomSettingsUpdating: Updating...
 roomSettingsUnpublish: Unpublish
 roomSettingsPublish: Publish
 roomSettingsDirFailed: "Could not update directory visibility: {err}"
@@ -1195,9 +1175,7 @@ roomSettingsRemoveAliasFailed: "Could not remove address: {err}"
 roomSettingsRemovedAlias: "Removed {alias}"
 roomSettingsAddAliasFailed: "Could not add address: {err}"
 roomSettingsAddedAlias: "Added {alias}"
-roomSettingsAdding: Adding...
 roomSettingsAdd: Add
-roomSettingsUpgrading: Upgrading...
 roomSettingsConfirmUpgrade: "Confirm v{version}"
 roomSettingsUpgradeTo: "Upgrade to v{version}"
 roomSettingsUpgradeFailed: "Could not upgrade room: {err}"
@@ -1269,7 +1247,6 @@ detailsPackItems:
 detailsPackItemsLoaded: "{items} · Subscribed"
 detailsPackLoad: Subscribe
 detailsPackUnload: Unsubscribe
-detailsPackUnloading: Unsubscribing…
 detailsPackUpdateFailed: "Could not update pack: {err}"
 detailsPackLoadedToast: "Subscribed to {name}"
 detailsPackUnloadedToast: "Unsubscribed from {name}"
@@ -1283,10 +1260,8 @@ detailsCreated: Created
 detailsRoomVersion: Room Version
 detailsVersionValue: "Version {version}"
 detailsVersionUnknown: Unknown
-detailsLeaving: Leaving...
 detailsConfirmLeave: Confirm Leave
 detailsLeaveSpace: Leave Space
-detailsSaving: Saving...
 detailsSaveChanges: Save Changes
 detailsStartingDM: Starting direct chat...
 detailsStartDMFailed: "Could not start chat: {err}"
@@ -1326,14 +1301,12 @@ detailsCopyMasterKey: Copy master key
 detailsCopiedMasterKey: Copied master key
 detailsIdentityKeyChangedTitle: Identity Key Changed
 detailsIdentityKeyChangedDesc: Reset trust if you verified this user's new key
-detailsResetting: Resetting...
 detailsTrustNewKey: Trust New Key
 detailsResetTrustFailed: "Could not reset key trust: {err}"
 detailsTrustedUpdatedKey: Trusted updated identity key
 detailsDevicesVerifiedSummary:
   message: "{total, plural, one {{verified} of # device verified} other {{verified} of # devices verified}}"
 detailsDeviceSub: "{deviceID} · {trust}"
-detailsStarting: Starting...
 detailsDirectMessage: Direct Message
 detailsStartDirectChat: Start Direct Chat
 
@@ -1585,17 +1558,14 @@ msgAddedStickerPack: Subscribed to sticker pack
 
 # Modals & image editor
 modalJoinedTarget: "Joined {target}"
-modalJoining: Joining...
 modalJoinButton: Join
 detailsRequestToJoin: Request to Join
-detailsRequestingToJoin: Sending Request...
 detailsKnockMessage: Message
 detailsKnockMessagePlaceholder: Optional
 detailsKnockSent: Request sent
 detailsKnockSentToast: "Asked to join {target}"
 detailsKnockNeeded: "{target} only accepts requests to join"
 detailsWithdrawKnock: Withdraw Request
-detailsWithdrawingKnock: Withdrawing...
 detailsKnockWithdrawn: "Withdrew the request to join {target}"
 detailsWithdrawKnockFailed: "Could not withdraw the request: {err}"
 modalSearchTitle: Search This Room
@@ -1684,7 +1654,6 @@ modalForwardTitleCount:
 modalForwardSearchPlaceholder: Search rooms
 modalForwardNoRooms: No rooms to forward to
 modalForwardButton: Forward
-modalForwarding: Forwarding...
 modalForwardedTo: "Forwarded to {room}"
 modalMsgPropsTitle: Message Properties
 modalEventID: Event ID
@@ -1771,9 +1740,7 @@ roomKeysConfirmPassphrase: Confirm Passphrase
 roomKeysPassphraseEmpty: Enter a passphrase
 roomKeysPassphraseMismatch: Passphrases do not match
 roomKeysExport: Export
-roomKeysExporting: Exporting…
 roomKeysImport: Import
-roomKeysImporting: Importing…
 roomKeysImported:
   message: "{imported} of {total, plural, one {# room key} other {# room keys}} imported"
   description: Toast after importing a key file; imported counts keys accepted out of total in the file.
@@ -1833,7 +1800,6 @@ spaceRemoveRoomTitle: Remove from Space?
 spaceRemoveRoomConfirm: "{room} will no longer be listed in {space}."
 spaceRemoveRevokeMembers: Require Invites for Space Members
 spaceRemoveRoomAction: Remove
-spaceRemovingRoom: Removing...
 spaceMembersStillAdmitted:
   message: "Removed {room}, but members of {space} can still join it"
   description: Toast when the room named {room} was removed from the space named {space} but its join rule could not be changed to require an invite.
