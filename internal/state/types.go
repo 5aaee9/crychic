@@ -466,6 +466,10 @@ type Message struct {
 	StatusValue          string
 	StatusPrevValue      string
 	StatusReason         string
+	// ServerACLChange and PowerLevelChange hold the structured change of the
+	// matching state events; nil for every other status.
+	ServerACLChange  *ServerACLChange
+	PowerLevelChange *PowerLevelChange
 }
 
 // Forward is what an MSC4553 forward says about the original message. Each
@@ -514,6 +518,8 @@ func (m *Message) MarkRedacted(sender id.UserID, senderName, reason string) {
 	m.StatusValue = ""
 	m.StatusPrevValue = ""
 	m.StatusReason = ""
+	m.ServerACLChange = nil
+	m.PowerLevelChange = nil
 	m.IsEdited = false
 	m.RedactedBySender = sender
 	m.RedactedByName = senderName

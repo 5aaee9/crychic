@@ -742,6 +742,48 @@ statusServerACLUpdated: "{actor} updated server access rules"
 statusSpaceChildAdded: "{actor} added a room to this space"
 statusSpaceChildRemoved: "{actor} removed a room from this space"
 statusGenericUpdated: "{actor} updated {value}"
+statusServerACLBlocked: "{actor} blocked {count, plural, one {# server} other {# servers}}"
+statusServerACLUnblocked: "{actor} unblocked {count, plural, one {# server} other {# servers}}"
+statusServerACLBlockedUnblocked: "{actor} blocked {blocked, plural, one {# server} other {# servers}} and unblocked {unblocked, plural, one {# server} other {# servers}}"
+statusPowerLevelUserChanged: "{actor} changed the role of {target} from {old} to {new}"
+statusPowerLevelUsersChanged: "{actor} changed the roles of {count, plural, one {# member} other {# members}}"
+statusPowerLevelRulesChanged: "{actor} changed {count, plural, one {# room permission} other {# room permissions}}"
+statusPowerLevelUsersRulesChanged: "{actor} changed the roles of {users, plural, one {# member} other {# members}} and {rules, plural, one {# room permission} other {# room permissions}}"
+stateChangeShow: Show Changes
+stateChangeServerACLTitle: Server Access Rules
+stateChangePowerLevelsTitle: Room Permissions
+stateChangeNoChanges: No changes
+stateChangeFromTo: "{old} → {new}"
+stateChangeDenyAdded: Newly Blocked
+stateChangeDenyRemoved: Unblocked
+stateChangeAllowAdded: Newly Allowed
+stateChangeAllowRemoved: No Longer Allowed
+stateChangeDenied: Blocked Servers
+stateChangeAllowed: Allowed Servers
+stateChangeIPLiterals: Servers Addressed by IP
+stateChangeIPAllowed: Allowed
+stateChangeIPBlocked: Blocked
+stateChangeMembers: Members
+stateChangePermissions: Permissions
+plUsersDefault: Default role
+plEventsDefault: Send messages
+plStateDefault: Change room settings
+plInvite: Invite members
+plKick: Remove members
+plBan: Ban members
+plRedact: Delete messages from others
+plNotificationsRoom: Notify the whole room
+plEventRoomName: Change room name
+plEventTopic: Change topic
+plEventAvatar: Change room avatar
+plEventCanonicalAlias: Change main address
+plEventPowerLevels: Change permissions
+plEventHistoryVisibility: Change history visibility
+plEventJoinRules: Change who can join
+plEventEncryption: Enable encryption
+plEventServerACL: Change server access rules
+plEventTombstone: Upgrade the room
+plEventPinnedEvents: Pin messages
 statusCallVoiceInvite: "{actor} started a voice call"
 statusCallVideoInvite: "{actor} started a video call"
 statusCallAnswered: "{actor} answered the call"

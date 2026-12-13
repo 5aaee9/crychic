@@ -149,7 +149,7 @@ func formatStatusWithTokens(msgs locales.Messages, m *state.Message, actor, targ
 	case state.StatusCanonicalAliasRemoved:
 		return msgs.StatusCanonicalAliasRemoved(actor)
 	case state.StatusPowerLevelsUpdated:
-		return msgs.StatusPowerLevelsUpdated(actor)
+		return formatPowerLevelStatus(msgs, m.PowerLevelChange, actor, target)
 	case state.StatusPinnedEventsUpdated:
 		return msgs.StatusPinnedEventsUpdated(actor)
 	case state.StatusRoomUpgraded:
@@ -158,7 +158,7 @@ func formatStatusWithTokens(msgs locales.Messages, m *state.Message, actor, targ
 		}
 		return msgs.StatusRoomUpgraded(actor)
 	case state.StatusServerACLUpdated:
-		return msgs.StatusServerACLUpdated(actor)
+		return formatServerACLStatus(msgs, m.ServerACLChange, actor)
 	case state.StatusSpaceChildAdded:
 		return msgs.StatusSpaceChildAdded(actor)
 	case state.StatusSpaceChildRemoved:
@@ -186,6 +186,88 @@ func formatStatusWithTokens(msgs locales.Messages, m *state.Message, actor, targ
 	default:
 		return m.Body
 	}
+}
+
+func formatServerACLStatus(msgs locales.Messages, c *state.ServerACLChange, actor string) string {
+	if c == nil || !c.OnlyDenyChanged() {
+		return msgs.StatusServerACLUpdated(actor)
+	}
+	blocked, unblocked := len(c.DenyAdded), len(c.DenyRemoved)
+	switch {
+	case unblocked == 0:
+		return msgs.StatusServerACLBlocked(actor, blocked)
+	case blocked == 0:
+		return msgs.StatusServerACLUnblocked(actor, unblocked)
+	default:
+		return msgs.StatusServerACLBlockedUnblocked(actor, blocked, unblocked)
+	}
+}
+
+func formatPowerLevelStatus(msgs locales.Messages, c *state.PowerLevelChange, actor, target string) string {
+	if c == nil || !c.HasPrev {
+		return msgs.StatusPowerLevelsUpdated(actor)
+	}
+	users, rules := len(c.Users), len(c.Rules)
+	switch {
+	case users == 1 && rules == 0:
+		u := c.Users[0]
+		return msgs.StatusPowerLevelUserChanged(actor, target, formatPowerLevelRole(msgs, u.Old), formatPowerLevelRole(msgs, u.New))
+	case users > 0 && rules == 0:
+		return msgs.StatusPowerLevelUsersChanged(actor, users)
+	case users == 0 && rules > 0:
+		return msgs.StatusPowerLevelRulesChanged(actor, rules)
+	case users > 0:
+		return msgs.StatusPowerLevelUsersRulesChanged(actor, users, rules)
+	default:
+		return msgs.StatusPowerLevelsUpdated(actor)
+	}
+}
+
+// formatPowerLevelRule names what a required power level permits.
+func formatPowerLevelRule(msgs locales.Messages, r state.PowerLevelRuleChange) string {
+	switch r.Key {
+	case "users_default":
+		return msgs.PlUsersDefault()
+	case "events_default":
+		return msgs.PlEventsDefault()
+	case "state_default":
+		return msgs.PlStateDefault()
+	case "invite":
+		return msgs.PlInvite()
+	case "kick":
+		return msgs.PlKick()
+	case "ban":
+		return msgs.PlBan()
+	case "redact":
+		return msgs.PlRedact()
+	case "notifications.room":
+		return msgs.PlNotificationsRoom()
+	}
+	switch r.EventType {
+	case event.StateRoomName.Type:
+		return msgs.PlEventRoomName()
+	case event.StateTopic.Type:
+		return msgs.PlEventTopic()
+	case event.StateRoomAvatar.Type:
+		return msgs.PlEventAvatar()
+	case event.StateCanonicalAlias.Type:
+		return msgs.PlEventCanonicalAlias()
+	case event.StatePowerLevels.Type:
+		return msgs.PlEventPowerLevels()
+	case event.StateHistoryVisibility.Type:
+		return msgs.PlEventHistoryVisibility()
+	case event.StateJoinRules.Type:
+		return msgs.PlEventJoinRules()
+	case event.StateEncryption.Type:
+		return msgs.PlEventEncryption()
+	case event.StateServerACL.Type:
+		return msgs.PlEventServerACL()
+	case event.StateTombstone.Type:
+		return msgs.PlEventTombstone()
+	case event.StatePinnedEvents.Type:
+		return msgs.PlEventPinnedEvents()
+	}
+	return r.EventType
 }
 
 func formatStatusPlainText(msgs locales.Messages, m *state.Message) string {

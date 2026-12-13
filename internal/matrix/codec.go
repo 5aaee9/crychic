@@ -352,6 +352,8 @@ func (s *Service) convertStateEvent(ev *database.Event) *state.Message {
 	var value string
 	var prevValue string
 	var reason string
+	var aclChange *state.ServerACLChange
+	var plChange *state.PowerLevelChange
 
 	switch ev.Type {
 	case event.StateMember.Type:
@@ -484,6 +486,11 @@ func (s *Service) convertStateEvent(ev *database.Event) *state.Message {
 		}
 	case event.StatePowerLevels.Type:
 		kind = state.StatusPowerLevelsUpdated
+		plChange = s.powerLevelChange(ev.RoomID, raw, prevContent(ev.Unsigned))
+		if plChange.HasPrev && len(plChange.Users) == 1 && len(plChange.Rules) == 0 {
+			target = plChange.Users[0].UserID
+			targetName = plChange.Users[0].Name
+		}
 	case event.StatePinnedEvents.Type:
 		kind = state.StatusPinnedEventsUpdated
 	case event.StateTombstone.Type:
@@ -491,6 +498,7 @@ func (s *Service) convertStateEvent(ev *database.Event) *state.Message {
 		value = strings.TrimSpace(gjson.GetBytes(raw, "body").Str)
 	case event.StateServerACL.Type:
 		kind = state.StatusServerACLUpdated
+		aclChange = serverACLChange(raw, prevContent(ev.Unsigned))
 	case event.StateSpaceChild.Type:
 		if gjson.GetBytes(raw, "via").IsArray() && len(gjson.GetBytes(raw, "via").Array()) > 0 {
 			kind = state.StatusSpaceChildAdded
@@ -523,6 +531,8 @@ func (s *Service) convertStateEvent(ev *database.Event) *state.Message {
 		StatusValue:      value,
 		StatusPrevValue:  prevValue,
 		StatusReason:     reason,
+		ServerACLChange:  aclChange,
+		PowerLevelChange: plChange,
 	}
 }
 

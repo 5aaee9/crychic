@@ -157,6 +157,21 @@ func (a *App) statusLineNode(cx *core.Scope, m *state.Message, roomIDFn func() i
 		},
 		Children: rowChildren,
 	}
+	if hasStateChangeDetails(m) {
+		target := m
+		rowNode.Role = core.RoleButton
+		rowNode.LabelFunc = func() string { return locales.StateChangeShow(cx) }
+		rowNode.OnPress = func(core.PressEvent) { a.stateChangeTarget.Set(target) }
+		base := rowNode.Style
+		rowNode.Style = core.Style{}
+		rowNode.StyleFunc = func() core.Style {
+			st := base
+			st.Cursor = core.CursorPointer
+			st.CornerRadius = 8
+			st.Hover = &core.Style{Background: a.palette().HoverBG}
+			return st
+		}
+	}
 
 	if m.EventID == "" {
 		return rowNode

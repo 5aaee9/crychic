@@ -716,6 +716,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.scheduledListTarget = core.NewSignal[*scheduledListRequest](cx, nil)
 	a.blockInviteRoom = core.NewSignal[id.RoomID](cx, "")
 	a.msgPropsData = core.NewSignal[*matrix.MessageSource](cx, nil)
+	a.stateChangeTarget = core.NewSignal[*state.Message](cx, nil)
 	a.sourceDoc = core.NewSignal[*sourceDoc](cx, nil)
 	a.licenseOpen = core.NewSignal(cx, false)
 	a.serverDetailsName = core.NewSignal(cx, "")
@@ -895,6 +896,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					a.deleteMessageDialog(cx),
 					a.forwardDialog(cx),
 					a.messagePropertiesDialog(cx),
+					a.stateChangeDialog(cx),
 					a.sourceDialog(cx),
 					a.licenseDialog(cx),
 					a.saveCustomEmojiDialog(cx),

@@ -658,6 +658,48 @@ statusServerACLUpdated: "{actor} 更新了服务器访问规则"
 statusSpaceChildAdded: "{actor} 向此空间添加了房间"
 statusSpaceChildRemoved: "{actor} 从此空间移除了房间"
 statusGenericUpdated: "{actor} 更新了 {value}"
+statusServerACLBlocked: "{actor} 封禁了 {count} 个服务器"
+statusServerACLUnblocked: "{actor} 解封了 {count} 个服务器"
+statusServerACLBlockedUnblocked: "{actor} 封禁了 {blocked} 个服务器，解封了 {unblocked} 个服务器"
+statusPowerLevelUserChanged: "{actor} 将 {target} 的角色从 {old} 改为 {new}"
+statusPowerLevelUsersChanged: "{actor} 更改了 {count} 位成员的角色"
+statusPowerLevelRulesChanged: "{actor} 更改了 {count} 项房间权限"
+statusPowerLevelUsersRulesChanged: "{actor} 更改了 {users} 位成员的角色和 {rules} 项房间权限"
+stateChangeShow: 查看变更
+stateChangeServerACLTitle: 服务器访问规则
+stateChangePowerLevelsTitle: 房间权限
+stateChangeNoChanges: 没有变化
+stateChangeFromTo: "{old} → {new}"
+stateChangeDenyAdded: 新封禁
+stateChangeDenyRemoved: 已解封
+stateChangeAllowAdded: 新允许
+stateChangeAllowRemoved: 不再允许
+stateChangeDenied: 封禁的服务器
+stateChangeAllowed: 允许的服务器
+stateChangeIPLiterals: 以 IP 地址访问的服务器
+stateChangeIPAllowed: 允许
+stateChangeIPBlocked: 封禁
+stateChangeMembers: 成员
+stateChangePermissions: 权限
+plUsersDefault: 默认角色
+plEventsDefault: 发送消息
+plStateDefault: 更改房间设置
+plInvite: 邀请成员
+plKick: 移除成员
+plBan: 封禁成员
+plRedact: 删除他人消息
+plNotificationsRoom: 通知整个房间
+plEventRoomName: 更改房间名称
+plEventTopic: 更改主题
+plEventAvatar: 更改房间头像
+plEventCanonicalAlias: 更改主地址
+plEventPowerLevels: 更改权限
+plEventHistoryVisibility: 更改历史可见性
+plEventJoinRules: 更改加入方式
+plEventEncryption: 启用加密
+plEventServerACL: 更改服务器访问规则
+plEventTombstone: 升级房间
+plEventPinnedEvents: 置顶消息
 statusCallVoiceInvite: "{actor} 发起了语音通话"
 statusCallVideoInvite: "{actor} 发起了视频通话"
 statusCallAnswered: "{actor} 接听了通话"

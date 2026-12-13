@@ -37,8 +37,10 @@ type modalState struct {
 	scheduledListTarget *core.Signal[*scheduledListRequest]
 	blockInviteRoom     *core.Signal[id.RoomID]
 	msgPropsData        *core.Signal[*matrix.MessageSource]
-	sourceDoc           *core.Signal[*sourceDoc]
-	licenseOpen         *core.Signal[bool]
+	// stateChangeTarget is the status whose state change list is open.
+	stateChangeTarget *core.Signal[*state.Message]
+	sourceDoc         *core.Signal[*sourceDoc]
+	licenseOpen       *core.Signal[bool]
 	// serverDetailsName is the remote server whose details are open.
 	serverDetailsName *core.Signal[string]
 	roomSourceTarget  *core.Signal[*roomSourceTarget]
