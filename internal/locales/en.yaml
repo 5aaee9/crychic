@@ -181,6 +181,8 @@ inviteIgnoreTitle: Decline and Ignore?
 inviteIgnoreBody: "You will no longer see messages or invites from {user}."
 inviteIgnoring: Ignoring...
 sidebarNoMessagesYet: No messages yet
+roomListSyncing: Syncing rooms
+roomListSyncCount: "{loaded} / {total}"
 sidebarUnreadOnly: Unread rooms only
 sidebarMentionsOnly: Mentions only
 sidebarHideMuted: Hide muted rooms

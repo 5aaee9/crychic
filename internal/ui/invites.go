@@ -155,6 +155,9 @@ func (a *App) mainPane(cx *core.Scope) core.Node {
 										Background: a.palette().ViewBG,
 									}
 								},
+								Children: []core.Node{
+									core.Show{When: a.roomListLoading, Then: a.roomListSyncPage},
+								},
 							}
 						},
 					},

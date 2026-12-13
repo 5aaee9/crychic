@@ -56,6 +56,20 @@ func (s *Service) SetActiveRoom(roomID id.RoomID) {
 	}
 }
 
+// RoomListProgress reports how many rooms sliding sync has loaded while it is
+// still loading the room list; loading is false once it is done or unused.
+// total is zero until the server reports the room count.
+func (s *Service) RoomListProgress() (loaded, total int, loading bool) {
+	if s == nil || s.client == nil {
+		return 0, 0, false
+	}
+	p := s.client.SlidingProgress()
+	if p == nil || p.Done {
+		return 0, 0, false
+	}
+	return p.Covered, p.Total, true
+}
+
 // ActiveRoom returns the room currently pinned as active.
 func (s *Service) ActiveRoom() id.RoomID {
 	if s == nil {

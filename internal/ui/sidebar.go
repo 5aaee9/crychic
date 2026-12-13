@@ -103,19 +103,43 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 						Padding:        core.Edges{Left: 14, Right: 8},
 						Borders:        core.Edges{Bottom: 1},
 						BorderColor:    p.Hairline,
+						Position:       core.Relative,
 					}
 				},
 				Children: []core.Node{
-					core.Text{
-						ContentFunc: spaceName,
-						MaxLines:    1,
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FlexGrow:   1,
-								FontSize:   14.5,
-								FontWeight: core.FontWeightBold,
-								Color:      a.palette().Text,
-							}
+					core.View{
+						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Column},
+						Children: []core.Node{
+							core.Text{
+								ContentFunc: spaceName,
+								MaxLines:    1,
+								StyleFunc: func() core.Style {
+									return core.Style{
+										FontSize:   14.5,
+										FontWeight: core.FontWeightBold,
+										Color:      a.palette().Text,
+									}
+								},
+							},
+							// The compact layout hides the chat pane that shows
+							// room list loading, so the header reports it.
+							core.Show{
+								When: func() bool { return a.isCompact() && a.roomListLoading() },
+								Then: func(cx *core.Scope) core.Node {
+									return core.Text{
+										ContentFunc: func() string {
+											if count := a.roomListProgressCount(cx); count != "" {
+												return locales.RoomListSyncing(cx) + " " + count
+											}
+											return locales.RoomListSyncing(cx)
+										},
+										MaxLines: 1,
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: 11.5, Color: a.palette().Subtext1}
+										},
+									}
+								},
+							},
 						},
 					},
 					core.View{
@@ -138,6 +162,7 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 							},
 						},
 					},
+					a.roomListSyncLine(cx),
 				},
 			},
 
