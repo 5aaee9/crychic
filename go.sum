@@ -22,8 +22,8 @@ github.com/clipperhouse/uax29/v2 v2.7.0 h1:+gs4oBZ2gPfVrKPthwbMzWZDaAFPGYK72F0NJ
 github.com/clipperhouse/uax29/v2 v2.7.0/go.mod h1:EFJ2TJMRUaplDxHKj1qAEhCtQPW2tJSwu5BF98AuoVM=
 github.com/crychic-dev/gomuks v0.0.0-20261212050533-c79c9587d30f h1:iTXYO7CUyk8PfyZ8yeKpiB/NdIpX65f2TzMDMGW9R1c=
 github.com/crychic-dev/gomuks v0.0.0-20261212050533-c79c9587d30f/go.mod h1:+gP2RMNilclcxMpqlksxpores/fcWbpN2ljVNPW2pD0=
-github.com/crychic-dev/nsgo v0.0.0-20261213060826-f9c76ab8b9cd h1:dl3jJSKJKbTd73BsmejdaLU1vsC1J43MhDdXHS4tXp4=
-github.com/crychic-dev/nsgo v0.0.0-20261213060826-f9c76ab8b9cd/go.mod h1:nRL6nY1efAdxqXrF4zgMnGsyPgLIdwUhAAy7DjlOByo=
+github.com/crychic-dev/nsgo v0.0.0-20261213074108-777551ea07a4 h1:J56Thd8g3g11Yk5SWvtS4PEI3A+1r1x7Mi5xyVyBxC8=
+github.com/crychic-dev/nsgo v0.0.0-20261213074108-777551ea07a4/go.mod h1:nRL6nY1efAdxqXrF4zgMnGsyPgLIdwUhAAy7DjlOByo=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.1 h1:vj9j/u1bqnvCEfJOwUhtlOARqs3+rkHYY13jYWTU97c=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
