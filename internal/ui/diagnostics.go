@@ -51,6 +51,7 @@ func (a *App) exportDiagnostics(cx *core.Scope, done func(ok bool)) {
 	locale := cx.Env().Locale()
 	crashes := append([]applog.Crash(nil), a.startupCrashes...)
 	capturedEnv := a.collectEnvironment(cx)
+	redact := a.redactReports()
 
 	go func() {
 		logs, err := applog.Segments(logsDir)
@@ -76,7 +77,7 @@ func (a *App) exportDiagnostics(cx *core.Scope, done func(ok bool)) {
 				Logs:     logs,
 				Profiles: profiles,
 				Traces:   traces,
-				Redact:   true,
+				Redact:   redact,
 			}
 			err = diag.WriteZip(&buf)
 		}

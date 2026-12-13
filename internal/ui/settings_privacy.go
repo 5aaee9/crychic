@@ -115,6 +115,16 @@ func (s *settingsState) privacyPage(pageCx *core.Scope) core.Node {
 				),
 			),
 			s.app.ignoredUsersGroup(pageCx),
+			s.app.adwPreferencesGroupFunc(pageCx, func() string { return locales.SettingsPrivacyGroupReports(pageCx) }, nil,
+				s.app.adwSwitchRowFunc(
+					pageCx,
+					func() string { return locales.SettingsPrivacyRedactReports(pageCx) },
+					func() string { return locales.SettingsPrivacyRedactReportsDesc(pageCx) },
+					s.app.redactReports,
+					nil,
+					s.app.setRedactReports,
+				),
+			),
 		},
 	}
 }

@@ -63,6 +63,7 @@ type App struct {
 	autoAwayMinutes            *core.Signal[int]
 	privateReadReceipts        *core.Signal[bool]
 	disableTypingNotifications *core.Signal[bool]
+	keepIdentifiersInReports   *core.Signal[bool]
 	disableURLPreviews         *core.Signal[bool]
 	urlPreviewsInEncrypted     *core.Signal[bool]
 	neverSendUnverified        *core.Signal[bool]
@@ -546,6 +547,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.autoAwayMinutes = core.NewSignal(cx, prefs.AutoAwayMinutes)
 	a.privateReadReceipts = core.NewSignal(cx, prefs.PrivateReadReceipts)
 	a.disableTypingNotifications = core.NewSignal(cx, prefs.DisableTypingNotifications)
+	a.keepIdentifiersInReports = core.NewSignal(cx, prefs.KeepIdentifiersInReports)
 	a.disableURLPreviews = core.NewSignal(cx, prefs.DisableURLPreviews)
 	a.urlPreviewsInEncrypted = core.NewSignal(cx, prefs.URLPreviewsInEncrypted)
 	a.neverSendUnverified = core.NewSignal(cx, prefs.NeverSendToUnverifiedDevices)

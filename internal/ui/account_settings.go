@@ -70,6 +70,22 @@ func (a *App) setSendTypingNotifications(on bool) {
 	})
 }
 
+func (a *App) setRedactReports(on bool) {
+	if a.keepIdentifiersInReports == nil {
+		return
+	}
+	a.keepIdentifiersInReports.Set(!on)
+	a.prefsStore.Save(func(p *config.Preferences) {
+		p.KeepIdentifiersInReports = !on
+	})
+}
+
+// redactReports reports whether exported diagnostics and crash reports
+// replace identifiers.
+func (a *App) redactReports() bool {
+	return a.keepIdentifiersInReports == nil || !a.keepIdentifiersInReports.Get()
+}
+
 func (a *App) setNeverSendToUnverified(on bool) {
 	if a.neverSendUnverified == nil {
 		return

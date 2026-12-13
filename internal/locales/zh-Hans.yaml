@@ -380,6 +380,9 @@ settingsPrivacyBlockInvitesDesc: 自动拒绝来自所有用户的房间邀请�
 settingsPrivacyBlockInvitesFailed: "无法更新邀请设置：{err}"
 settingsPrivacyGroupIgnored: 已屏蔽的用户
 settingsPrivacyNoIgnored: 没有已屏蔽的用户
+settingsPrivacyGroupReports: 报告
+settingsPrivacyRedactReports: 匿名化导出的报告
+settingsPrivacyRedactReportsDesc: 导出诊断信息和崩溃报告时，替换其中的用户、房间、服务器名称和主目录
 settingsPrivacyGroupMedia: 媒体
 settingsPrivacyGroupLinks: 链接
 settingsPrivacyGroupEncryption: 加密

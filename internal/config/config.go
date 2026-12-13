@@ -232,6 +232,9 @@ type Preferences struct {
 	// NeverSendToUnverifiedDevices withholds room keys from devices their
 	// owner has not cross-signed (MSC4153).
 	NeverSendToUnverifiedDevices bool `json:"never_send_to_unverified_devices,omitempty"`
+	// KeepIdentifiersInReports exports diagnostics and crash reports without
+	// replacing identifiers and the home directory.
+	KeepIdentifiersInReports bool `json:"keep_identifiers_in_reports,omitempty"`
 }
 
 // Clone returns a deep copy of p safe to pass to background goroutines.

@@ -448,6 +448,9 @@ settingsPrivacyBlockInvitesDesc: Automatically reject incoming room invites from
 settingsPrivacyBlockInvitesFailed: "Could not update invite setting: {err}"
 settingsPrivacyGroupIgnored: Ignored Users
 settingsPrivacyNoIgnored: No ignored users
+settingsPrivacyGroupReports: Reports
+settingsPrivacyRedactReports: Anonymize Exported Reports
+settingsPrivacyRedactReportsDesc: Replace user, room and server names and your home folder in exported diagnostics and crash reports
 settingsPrivacyGroupMedia: Media
 settingsPrivacyGroupLinks: Links
 settingsPrivacyGroupEncryption: Encryption

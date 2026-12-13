@@ -71,7 +71,7 @@ func TestPrivacyPreferencesDefaultsAndRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	loaded := LoadPreferences(dir)
-	if loaded.PrivateReadReceipts || loaded.DisableTypingNotifications {
+	if loaded.PrivateReadReceipts || loaded.DisableTypingNotifications || loaded.KeepIdentifiersInReports {
 		t.Fatalf("legacy load privacy = (%v, %v), want (false, false)", loaded.PrivateReadReceipts, loaded.DisableTypingNotifications)
 	}
 
@@ -97,7 +97,7 @@ func TestPrivacyPreferencesDefaultsAndRoundTrip(t *testing.T) {
 		t.Fatalf("SavePreferences reset: %v", err)
 	}
 	loaded = LoadPreferences(dir)
-	if loaded.PrivateReadReceipts || loaded.DisableTypingNotifications {
+	if loaded.PrivateReadReceipts || loaded.DisableTypingNotifications || loaded.KeepIdentifiersInReports {
 		t.Fatalf("reset round-trip privacy = (%v, %v), want (false, false)", loaded.PrivateReadReceipts, loaded.DisableTypingNotifications)
 	}
 }

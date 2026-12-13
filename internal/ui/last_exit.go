@@ -30,11 +30,11 @@ func (a *App) saveExitReport(cx *core.Scope) {
 		return
 	}
 	a.exitReportSaving = true
+	exported := *report
+	exported.Redact = a.redactReports()
 	go func() {
 		var buf bytes.Buffer
-		redacted := *report
-		redacted.Redact = true
-		err := redacted.WriteZip(&buf)
+		err := exported.WriteZip(&buf)
 		cx.Post(func() {
 			if err != nil {
 				a.exitReportSaving = false
