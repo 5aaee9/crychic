@@ -73,7 +73,8 @@ appResizeRightSidebar: 调整右侧栏宽度
 
 spaceHome: 主页
 spaceDMs: 私聊
-spaceJoinTooltip: 加入房间或空间
+spaceRailAdd: 添加空间
+spaceRailJoin: 加入房间或空间
 spaceDetails: 空间详情
 spaceDetailsTooltip: 空间详情
 spaceOpen: 打开空间
@@ -1581,6 +1582,12 @@ createRoomUncertain: 创建结果尚未确认。请先检查房间列表，再�
 createRoomWaiting: 房间已创建，正在等待同步…
 createRoomCreated: 房间已创建。
 createRoomOpen: 打开房间
+createSpaceTitle: 新建空间
+createSpaceSubmit: 创建空间
+createSpaceNameRequired: 请输入空间名称。
+createSpaceWaiting: 空间已创建，正在等待同步…
+createSpaceCreated: 空间已创建。
+createSpaceOpen: 打开空间
 
 # Image packs
 imagePackManage: 管理贴纸与表情

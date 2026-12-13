@@ -18,6 +18,21 @@ import (
 	"crychic/internal/state"
 )
 
+// createRoomTarget says what the create dialog makes.
+type createRoomTarget struct {
+	Space bool
+}
+
+// openCreateRoom opens the create dialog for target. While an earlier
+// creation is running or waiting to be opened, the dialog shows that one
+// instead, so its outcome is not lost.
+func (a *App) openCreateRoom(target createRoomTarget) {
+	if !a.createRoomPending.GetUntracked() && a.createRoomTarget.GetUntracked() != target {
+		a.createRoomTarget.Set(target)
+	}
+	a.createRoomOpen.Set(true)
+}
+
 func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 	name := core.NewSignal(cx, "")
 	topic := core.NewSignal(cx, "")
@@ -26,6 +41,34 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 	busy := core.NewSignal(cx, false)
 	errText := core.NewSignal(cx, "")
 	createdRoom := core.NewSignal[id.RoomID](cx, "")
+	isSpace := func() bool { return a.createRoomTarget.Get().Space }
+	resetDraft := func() {
+		createdRoom.Set("")
+		name.Set("")
+		topic.Set("")
+		public.Set(false)
+		encrypted.Set(true)
+		errText.Set("")
+	}
+	cx.Effect(func() {
+		_ = a.createRoomTarget.Get()
+		cx.Untrack(resetDraft)
+	})
+	cx.Effect(func() {
+		pending := busy.Get() || createdRoom.Get() != ""
+		cx.Untrack(func() { a.createRoomPending.Set(pending) })
+	})
+	text := func(room, space func(*core.Scope) string) func() string {
+		return func() string {
+			if isSpace() {
+				return space(cx)
+			}
+			return room(cx)
+		}
+	}
+	titleText := text(locales.CreateRoomTitle, locales.CreateSpaceTitle)
+	submitText := text(locales.CreateRoomSubmit, locales.CreateSpaceSubmit)
+	openText := text(locales.CreateRoomOpen, locales.CreateSpaceOpen)
 	ready := func() bool {
 		_ = a.rev.Get()
 		roomID := createdRoom.Get()
@@ -43,18 +86,18 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 		if roomID := createdRoom.Get(); roomID != "" {
 			if ready() {
 				closeDialog()
-				a.navigateSpace(state.SpaceIDHome)
-				a.navigateRoom(roomID)
-				createdRoom.Set("")
-				name.Set("")
-				topic.Set("")
-				public.Set(false)
-				encrypted.Set(true)
+				if isSpace() {
+					a.navigateSpace(roomID)
+				} else {
+					a.navigateSpace(state.SpaceIDHome)
+					a.navigateRoom(roomID)
+				}
+				resetDraft()
 			}
 			return
 		}
 		if strings.TrimSpace(name.Get()) == "" {
-			errText.Set(locales.CreateRoomNameRequired(cx))
+			errText.Set(text(locales.CreateRoomNameRequired, locales.CreateSpaceNameRequired)())
 			return
 		}
 		create := a.createRoomHook
@@ -66,6 +109,10 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 			return
 		}
 		options := matrix.CreateRoomOptions{Name: name.Get(), Topic: topic.Get(), Public: public.Get(), Encrypted: encrypted.Get()}
+		if isSpace() {
+			options.Encrypted = false
+			options.Space = true
+		}
 		busy.Set(true)
 		errText.Set("")
 		go func() {
@@ -91,7 +138,7 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 	return a.adwPopup(cx, adwPopupSpec{
 		Open:         a.createRoomOpen.Get,
 		OnOpenChange: func(open bool, _ base.Reason) { a.createRoomOpen.Set(open) },
-		TitleFunc:    func() string { return locales.CreateRoomTitle(cx) },
+		TitleFunc:    titleText,
 		Width:        420,
 		Body: []core.Node{
 			core.Scroll{
@@ -107,16 +154,21 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 										a.adwEntryRowFunc(cx, func() string { return locales.RoomSettingsNameLabel(cx) }, nil, name, false, submit),
 										a.adwEntryRowFunc(cx, func() string { return locales.RoomSettingsTopicLabel(cx) }, nil, topic, false, submit),
 										a.adwSwitchRowFunc(cx, func() string { return locales.CreateRoomPublic(cx) }, nil, public.Get, busy.Get, public.Set),
-										a.adwSwitchRowFunc(cx, func() string { return locales.CreateRoomEncrypted(cx) }, nil, encrypted.Get, busy.Get, encrypted.Set),
+										core.Show{
+											When: func() bool { return !isSpace() },
+											Then: func(cx *core.Scope) core.Node {
+												return a.adwSwitchRowFunc(cx, func() string { return locales.CreateRoomEncrypted(cx) }, nil, encrypted.Get, busy.Get, encrypted.Set)
+											},
+										},
 									)
 								},
 								Else: func(*core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: func() string {
 											if ready() {
-												return locales.CreateRoomCreated(cx)
+												return text(locales.CreateRoomCreated, locales.CreateSpaceCreated)()
 											}
-											return locales.CreateRoomWaiting(cx)
+											return text(locales.CreateRoomWaiting, locales.CreateSpaceWaiting)()
 										},
 										StyleFunc: func() core.Style { return core.Style{FontSize: 14, Color: a.palette().Text} },
 									}
@@ -142,9 +194,9 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 				TestID: "create-room-submit",
 				LabelFunc: func() string {
 					if createdRoom.Get() != "" {
-						return locales.CreateRoomOpen(cx)
+						return openText()
 					}
-					return locales.CreateRoomSubmit(cx)
+					return submitText()
 				},
 				Disabled: func() bool { return busy.Get() || (createdRoom.Get() != "" && !ready()) },
 				OnPress:  func(core.PressEvent) { submit() },
@@ -170,9 +222,9 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 					core.Text{
 						ContentFunc: func() string {
 							if createdRoom.Get() != "" {
-								return locales.CreateRoomOpen(cx)
+								return openText()
 							}
-							return locales.CreateRoomSubmit(cx)
+							return submitText()
 						},
 						StyleFunc: func() core.Style {
 							return core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, Color: a.palette().AccentFG}

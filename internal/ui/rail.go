@@ -98,36 +98,45 @@ func (a *App) spaceRail(cx *core.Scope) core.Node {
 						When: func() bool { return len(matrixSpacesFn()) > 0 },
 						Then: drag.list,
 					},
-					// Add / Join space button
-					core.View{
-						LabelFunc: func() string { return locales.SpaceJoinTooltip(cx) },
-						Tooltip:   a.tooltipFunc(func() string { return locales.SpaceJoinTooltip(cx) }),
-						OnPress:   func(core.PressEvent) { a.openGlobalSearch() },
-						StyleFunc: func() core.Style {
-							p := a.palette()
-							return core.Style{
-								Width:          core.Pt(40),
-								Height:         core.Pt(40),
-								CornerRadius:   10,
-								Background:     core.Transparent,
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifyCenter,
-								Hover:          &core.Style{Background: p.HoverBG},
-							}
-						},
-						Children: []core.Node{
-							core.Icon{
-								SVG: lucide.Plus(),
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 18, Color: a.palette().Subtext0}
-								},
-							},
-						},
-					},
+					a.spaceRailAddMenu(cx),
 				},
 			},
 		},
 	}}}
+}
+
+// spaceRailAddMenu offers to create a space or to find one to join.
+func (a *App) spaceRailAddMenu(cx *core.Scope) core.Node {
+	label := func() string { return locales.SpaceRailAdd(cx) }
+	return a.adwDropdownMenu(core.Style{}, core.AlignStart, label, "space-rail-add",
+		core.View{
+			Tooltip: a.tooltipFunc(label),
+			StyleFunc: func() core.Style {
+				p := a.palette()
+				return core.Style{
+					Width:          core.Pt(40),
+					Height:         core.Pt(40),
+					CornerRadius:   10,
+					Background:     core.Transparent,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+					Hover:          &core.Style{Background: p.HoverBG},
+				}
+			},
+			Children: []core.Node{
+				core.Icon{
+					SVG: lucide.Plus(),
+					StyleFunc: func() core.Style {
+						return core.Style{FontSize: 18, Color: a.palette().Subtext0}
+					},
+				},
+			},
+		},
+		a.adwContextMenuItemFunc(lucide.FolderPlus, func() string { return locales.CreateSpaceTitle(cx) }, func() {
+			a.openCreateRoom(createRoomTarget{Space: true})
+		}),
+		a.adwContextMenuItemFunc(lucide.Compass, func() string { return locales.SpaceRailJoin(cx) }, a.openGlobalSearch),
+	)
 }
 
 func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node {

@@ -132,7 +132,8 @@ appResizeRightSidebar: Resize right sidebar
 # Spaces, rail & sidebar
 spaceHome: Outer Space
 spaceDMs: Direct Messages
-spaceJoinTooltip: Join room or space
+spaceRailAdd: Add space
+spaceRailJoin: Join Room or Space
 spaceDetails: Space Details
 spaceDetailsTooltip: Space details
 spaceOpen: Open Space
@@ -1689,6 +1690,12 @@ createRoomUncertain: The creation result is unknown. Check your room list before
 createRoomWaiting: Room created. Waiting for it to sync…
 createRoomCreated: Room created.
 createRoomOpen: Open Room
+createSpaceTitle: New Space
+createSpaceSubmit: Create Space
+createSpaceNameRequired: Enter a space name.
+createSpaceWaiting: Space created. Waiting for it to sync…
+createSpaceCreated: Space created.
+createSpaceOpen: Open Space
 
 # Image packs
 imagePackManage: Manage Stickers & Emoji

@@ -13,7 +13,10 @@ import (
 
 // modalState holds the open state and targets of App dialogs.
 type modalState struct {
-	createRoomOpen    *core.Signal[bool]
+	createRoomOpen   *core.Signal[bool]
+	createRoomTarget *core.Signal[createRoomTarget]
+	// createRoomPending is true while a creation runs or waits to be opened.
+	createRoomPending *core.Signal[bool]
 	globalSearchOpen  *core.Signal[bool]
 	globalSearchScope *core.Signal[globalSearchScope]
 	settingsOpen      *core.Signal[bool]

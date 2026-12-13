@@ -689,6 +689,8 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.galleryModes = make(map[composerTarget]galleryMode)
 
 	a.createRoomOpen = core.NewSignal(cx, false)
+	a.createRoomTarget = core.NewSignal(cx, createRoomTarget{})
+	a.createRoomPending = core.NewSignal(cx, false)
 	a.globalSearchOpen = core.NewSignal(cx, false)
 	a.globalSearchScope = core.NewSignal(cx, globalSearchScopeRooms)
 	a.settingsOpen = core.NewSignal(cx, false)

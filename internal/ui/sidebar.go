@@ -146,7 +146,7 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 						Style: core.Style{Direction: core.Row, Gap: 2},
 						Children: []core.Node{
 							a.adwIconButtonFunc(cx, lucide.Plus, func() string { return locales.CreateRoomTitle(cx) }, nil, func() {
-								a.createRoomOpen.Set(true)
+								a.openCreateRoom(createRoomTarget{})
 							}),
 							a.sidebarViewMenu(cx),
 							core.Show{
