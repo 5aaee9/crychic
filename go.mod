@@ -12,7 +12,9 @@ require (
 	go.mau.fi/gomuks v0.2611.1
 	go.mau.fi/util v0.11.2-0.20261205133311-5cfd6c81412a
 	golang.org/x/image v0.48.0
+	golang.org/x/net v0.63.0
 	golang.org/x/sync v0.25.0
+	golang.org/x/text v0.44.0
 	maunium.net/go/mautrix v0.33.1-0.20261205133411-249f13e18955
 	mvdan.cc/xurls/v2 v2.7.0
 )
@@ -50,17 +52,15 @@ require (
 	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/exp v0.0.0-20261204235906-32bfc6760be1 // indirect
 	golang.org/x/mod v0.43.0 // indirect
-	golang.org/x/net v0.63.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/term v0.48.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
 	golang.org/x/time v0.16.0 // indirect
 	golang.org/x/xerrors v0.0.0-20240903120638-7835f813f4da // indirect
 	rsc.io/qr v0.2.0 // indirect
 )
 
-replace github.com/nsgo-dev/nsgo => github.com/crychic-dev/nsgo v0.0.0-20261213091025-0e7dae6f05af
+replace github.com/nsgo-dev/nsgo => github.com/crychic-dev/nsgo v0.0.0-20261213153521-a6f08d7c067f
 
 replace go.mau.fi/gomuks => github.com/crychic-dev/gomuks v0.0.0-20261213082711-82bb1e9def79
 
