@@ -369,6 +369,25 @@ type ReadPosition struct {
 	ScrollAnchorOffset float32    // sub-row pixel offset past top of ScrollAnchorID
 }
 
+// MediaItem is one attachment. Gallery items share the enclosing message's
+// identity, relations and preview permissions.
+type MediaItem struct {
+	Type          event.MessageType
+	Body          string
+	FormattedBody string
+	Filename      string
+	MXC           id.ContentURIString
+	File          *event.EncryptedFileInfo
+	MIME          string
+	Width, Height int
+	Size          int64
+	Animated      *bool
+	Duration      time.Duration
+	ThumbMXC      id.ContentURIString
+	ThumbFile     *event.EncryptedFileInfo
+	ThumbMIME     string
+}
+
 // Message represents a single timeline item in a room.
 type Message struct {
 	EventID         id.EventID
@@ -385,6 +404,7 @@ type Message struct {
 	Body            string
 	FormattedBody   string
 	MsgType         string
+	Gallery         []MediaItem
 	MediaMXC        id.ContentURIString
 	MediaMime       string
 	MediaFilename   string
@@ -470,6 +490,7 @@ func (m *Message) MarkRedacted(sender id.UserID, senderName, reason string) {
 	m.RedactedReason = reason
 	m.Body = ""
 	m.FormattedBody = ""
+	m.Gallery = nil
 	m.MediaMXC = ""
 	m.MediaFile = nil
 	m.MediaThumbMXC = ""

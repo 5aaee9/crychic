@@ -32,6 +32,7 @@ type editContent struct {
 	FormattedBody string
 	MsgType       string
 	LinkPreview   *state.LinkPreview
+	content       gjson.Result
 }
 
 func extractEditNewContent(ev *database.Event) (editContent, bool) {
@@ -46,15 +47,13 @@ func extractEditNewContent(ev *database.Event) (editContent, bool) {
 	if !nc.Exists() || !nc.IsObject() {
 		return editContent{}, false
 	}
-	ec := editContent{
-		Body:        nc.Get("body").Str,
-		MsgType:     nc.Get("msgtype").Str,
-		LinkPreview: parseBundledLinkPreview([]byte(nc.Raw)),
-	}
-	if nc.Get("format").Str == string(event.FormatHTML) {
-		ec.FormattedBody = nc.Get("formatted_body").Str
-	}
-	return ec, true
+	return editContent{
+		content:       nc,
+		Body:          nc.Get("body").Str,
+		FormattedBody: formattedBody(nc),
+		MsgType:       nc.Get("msgtype").Str,
+		LinkPreview:   parseBundledLinkPreview([]byte(nc.Raw)),
+	}, true
 }
 
 // applyTo replaces msg's content with the edit's, including its link
@@ -62,8 +61,12 @@ func extractEditNewContent(ev *database.Event) (editContent, bool) {
 func (ec editContent) applyTo(msg *state.Message) {
 	msg.Body = ec.Body
 	msg.FormattedBody = ec.FormattedBody
+	wasGallery := isGalleryType(msg.MsgType)
 	if ec.MsgType != "" {
 		msg.MsgType = ec.MsgType
+	}
+	if wasGallery || isGalleryType(msg.MsgType) {
+		applyMessageMedia(msg, ec.content)
 	}
 	msg.LinkPreview = ec.LinkPreview
 	msg.PreviewURL = ""
@@ -679,42 +682,16 @@ func (s *Service) convertEvent(ev *database.Event) *state.Message {
 		fw.SenderName = s.forwardSenderName(ev.RoomID, fw)
 		msg.Forward = fw
 	}
-	msg.MsgType = gjson.GetBytes(src, "msgtype").Str
+	content := gjson.ParseBytes(src)
+	msg.MsgType = content.Get("msgtype").Str
 	// A forward keeps the original event's type.
 	msg.IsSticker = evtType == event.EventSticker.Type
 	rawBody := gjson.GetBytes(raw, "body").Str
-	body := gjson.GetBytes(src, "body").Str
-	msg.Body = body
-	if gjson.GetBytes(src, "format").Str == string(event.FormatHTML) {
-		msg.FormattedBody = gjson.GetBytes(src, "formatted_body").Str
-	}
-	msg.MediaFilename = gjson.GetBytes(src, "filename").Str
-	if urlStr := gjson.GetBytes(src, "url").Str; urlStr != "" {
-		msg.MediaMXC = id.ContentURIString(urlStr)
-	}
-	if encFile := parseEncryptedFile(gjson.GetBytes(src, "file")); encFile != nil {
-		msg.MediaFile = encFile
-		if msg.MediaMXC == "" {
-			msg.MediaMXC = encFile.URL
-		}
-	}
-	msg.MediaMime = gjson.GetBytes(src, "info.mimetype").Str
-	msg.MediaWidth = int(gjson.GetBytes(src, "info.w").Int())
-	msg.MediaHeight = int(gjson.GetBytes(src, "info.h").Int())
-	msg.MediaSize = gjson.GetBytes(src, "info.size").Int()
-	if res := gjson.GetBytes(src, "info.is_animated"); res.IsBool() {
-		animated := res.Bool()
-		msg.MediaAnimated = &animated
-	}
-	msg.Location = parseLocation(src, msg.MsgType, body)
+	msg.Body = content.Get("body").Str
+	msg.FormattedBody = formattedBody(content)
+	applyMessageMedia(msg, content)
+	msg.Location = parseLocation(src, msg.MsgType, msg.Body)
 	msg.LinkPreview = parseBundledLinkPreview(src)
-	msg.MediaDuration = time.Duration(gjson.GetBytes(src, "info.duration").Int()) * time.Millisecond
-	msg.MediaThumbMXC = id.ContentURIString(gjson.GetBytes(src, "info.thumbnail_url").Str)
-	if thumb := parseEncryptedFile(gjson.GetBytes(src, "info.thumbnail_file")); thumb != nil {
-		msg.MediaThumbFile = thumb
-		msg.MediaThumbMXC = thumb.URL
-	}
-	msg.MediaThumbMime = gjson.GetBytes(src, "info.thumbnail_info.mimetype").Str
 	msg.ServerNotice = parseServerNotice(src, msg.MsgType)
 
 	// Reply reference + legacy reply fallback stripping. Senders strip the

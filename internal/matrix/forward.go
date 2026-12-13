@@ -161,6 +161,9 @@ func validForwardContent(evtType string, content gjson.Result) bool {
 		if msgType.Type != gjson.String || msgType.Str == "" {
 			return false
 		}
+		if isGalleryType(msgType.Str) {
+			return validForwardGallery(content.Get("itemtypes"))
+		}
 		switch event.MessageType(msgType.Str) {
 		case event.MsgImage, event.MsgVideo, event.MsgAudio, event.MsgFile:
 			return hasMedia
