@@ -844,6 +844,31 @@ func (s *Store) SetThreadUnreadLocked(roomID id.RoomID, counts map[id.EventID]Un
 	s.ThreadsRev[roomID]++
 }
 
+// ReadMainTimelineLocked clears roomID's marked unread flag and the unread
+// counts of its main timeline, keeping its threads' counts, and reports
+// whether anything changed.
+func (s *Store) ReadMainTimelineLocked(roomID id.RoomID) bool {
+	r := s.Rooms[roomID]
+	if r == nil {
+		return false
+	}
+	var threads UnreadCounts
+	for _, c := range s.ThreadUnread[roomID] {
+		threads = threads.Add(c)
+	}
+	if !r.MarkedUnread && r.UnreadMainMessages == 0 && !r.UnreadLowerBound &&
+		(UnreadCounts{r.UnreadMessages, r.UnreadNotifs, r.UnreadHighlights}) == threads {
+		return false
+	}
+	r.MarkedUnread = false
+	r.UnreadMessages = threads.Messages
+	r.UnreadNotifs = threads.Notifications
+	r.UnreadHighlights = threads.Highlights
+	r.UnreadMainMessages = 0
+	r.UnreadLowerBound = false
+	return true
+}
+
 // DropThreadsLocked forgets every thread summary of roomID.
 func (s *Store) DropThreadsLocked(roomID id.RoomID) {
 	if _, ok := s.Threads[roomID]; !ok {

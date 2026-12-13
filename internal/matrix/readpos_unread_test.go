@@ -34,6 +34,24 @@ func TestAdvanceReadPositionAtBottomClearsHighlights(t *testing.T) {
 	}
 }
 
+func TestMarkRoomEnteredReadKeepsThreadUnread(t *testing.T) {
+	rid := id.RoomID("!r:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Rooms[rid] = &state.Room{ID: rid, UnreadMessages: 5, UnreadNotifs: 1, UnreadMainMessages: 2, MarkedUnread: true}
+		s.Timelines[rid] = []*state.Message{{EventID: "$e", RoomID: rid}}
+		s.ReadPositions[rid] = state.ReadPosition{EventID: "$e"}
+		s.SetThreadUnreadLocked(rid, map[id.EventID]state.UnreadCounts{"$root": {Messages: 3}})
+	})
+	svc := &Service{store: st}
+	svc.MarkRoomEnteredRead(context.Background(), rid)
+	var r state.Room
+	st.WithRLock(func(s *state.Store) { r = *s.Rooms[rid] })
+	if r.UnreadMessages != 3 || r.UnreadNotifs != 0 || r.UnreadMainMessages != 0 || r.MarkedUnread {
+		t.Fatalf("entering the room left %+v, want only the thread's 3 unread", r)
+	}
+}
+
 func TestSyncFullyReadMarkerAdvancesReadPosition(t *testing.T) {
 	rid := id.RoomID("!r:example.org")
 	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)

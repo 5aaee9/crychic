@@ -294,8 +294,8 @@ func (s *Service) SetScrollAnchor(roomID id.RoomID, anchorID id.EventID, offset 
 	return true
 }
 
-// AdvanceReadPosition advances roomID's read position up to msg, clears room
-// unread counters and anchor when atBottom, queues SQLite persistence, and
+// AdvanceReadPosition advances roomID's read position up to msg, clears the
+// main timeline's unread counters and anchor when atBottom, queues SQLite persistence, and
 // sends a Matrix read receipt when caught up.
 func (s *Service) AdvanceReadPosition(ctx context.Context, roomID id.RoomID, msg *state.Message, atBottom bool) bool {
 	if s == nil || s.store == nil || roomID == "" || msg == nil || msg.EventID == "" || msg.IsPending {
@@ -307,8 +307,7 @@ func (s *Service) AdvanceReadPosition(ctx context.Context, roomID id.RoomID, msg
 		advanced = st.AdvanceReadPositionLocked(roomID, msg)
 		if atBottom {
 			anchorCleared = st.SetScrollAnchorLocked(roomID, "", 0)
-			if r, ok := st.Rooms[roomID]; ok && r.IsUnread() {
-				r.SetMarkedUnread(false)
+			if st.ReadMainTimelineLocked(roomID) {
 				clearedUnread = true
 				st.RebuildSpacesLocked()
 			}
@@ -328,7 +327,7 @@ func (s *Service) AdvanceReadPosition(ctx context.Context, roomID id.RoomID, msg
 	return false
 }
 
-// MarkRoomEnteredRead clears unread badges when entering a room that is
+// MarkRoomEnteredRead clears the main timeline's unread counts when entering a room that is
 // already caught up without a saved scroll anchor and dispatches a read receipt.
 func (s *Service) MarkRoomEnteredRead(ctx context.Context, roomID id.RoomID) {
 	if s == nil || s.store == nil || roomID == "" {
@@ -340,10 +339,7 @@ func (s *Service) MarkRoomEnteredRead(ctx context.Context, roomID id.RoomID) {
 		hasScrollAnchor := st.ReadPositions[roomID].ScrollAnchorID != ""
 		unreadAfterRead, _ := st.UnreadCountAfterReadLocked(roomID)
 		if unreadAfterRead == 0 && !hasScrollAnchor {
-			if r, ok := st.Rooms[roomID]; ok {
-				r.SetMarkedUnread(false)
-				cleared = true
-			}
+			cleared = st.ReadMainTimelineLocked(roomID)
 			if tl := st.Timelines[roomID]; len(tl) > 0 {
 				latestEvtID = tl[len(tl)-1].EventID
 			}
