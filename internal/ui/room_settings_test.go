@@ -88,6 +88,14 @@ func TestRoomDetailsNameAndTopicSaveInPlaceWithoutFooterButton(t *testing.T) {
 		t.Fatalf("expected inline save buttons hidden before edits")
 	}
 
+	// Name and Topic are edited on their own page, behind the header's Edit button.
+	app.Find("role:dialog Details >> text:Old Topic")
+	if app.Exists("role:dialog Details >> role:textbox") {
+		t.Fatal("expected no edit fields on the main details page")
+	}
+	app.Press("role:dialog Details >> label:Edit Room")
+	app.Settle()
+
 	// Edit both Name and Topic drafts (Type appends to existing input value).
 	app.Type("role:dialog Details >> role:textbox >> nth=0", " 2")
 	app.Type("role:dialog Details >> role:textbox >> nth=1", " 2")
@@ -104,9 +112,6 @@ func TestRoomDetailsNameAndTopicSaveInPlaceWithoutFooterButton(t *testing.T) {
 		defer mu.Unlock()
 		return len(savedNames) == 1 && len(app.Query("id:room-settings-save-name")) == 0
 	})
-	if got := app.Query("role:dialog Details >> text:Old Name 2"); len(got) == 0 {
-		t.Fatalf("expected dialog hero title updated in place to Old Name 2")
-	}
 	if len(app.Query("id:room-settings-save-topic")) != 1 {
 		t.Fatalf("saving Name unexpectedly cleared Topic inline save button / draft")
 	}
@@ -122,8 +127,17 @@ func TestRoomDetailsNameAndTopicSaveInPlaceWithoutFooterButton(t *testing.T) {
 		return len(savedTopics) == 1 && len(app.Query("id:room-settings-save-topic")) == 0
 	})
 	mu.Lock()
-	defer mu.Unlock()
 	if savedNames[0] != "Old Name 2" || savedTopics[0] != "Old Topic 2" {
 		t.Fatalf("saved = (%v, %v), want ([Old Name 2], [Old Topic 2])", savedNames, savedTopics)
 	}
+	mu.Unlock()
+
+	// The header shows the saved name and topic.
+	app.Press("role:dialog Details >> label:Back")
+	app.Settle()
+	// The collapsed header repeats the name, hidden until scrolled.
+	if len(app.Query("role:dialog Details >> text:Old Name 2")) == 0 {
+		t.Fatal("expected the header to show the saved name")
+	}
+	app.Find("role:dialog Details >> text:Old Topic 2")
 }

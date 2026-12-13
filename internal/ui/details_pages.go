@@ -15,14 +15,20 @@ type detailsPage string
 
 const (
 	detailsPageMain      detailsPage = ""
+	detailsPageEdit      detailsPage = "edit"
 	detailsPageAddresses detailsPage = "addresses"
 	detailsPageAccess    detailsPage = "access"
 	detailsPageStickers  detailsPage = "stickers"
 	detailsPageAdvanced  detailsPage = "advanced"
 )
 
-func (p detailsPage) title(cx *core.Scope) string {
+func (p detailsPage) title(cx *core.Scope, isSpace bool) string {
 	switch p {
+	case detailsPageEdit:
+		if isSpace {
+			return locales.DetailsEditSpace(cx)
+		}
+		return locales.DetailsEditRoom(cx)
 	case detailsPageAddresses:
 		return locales.DetailsAddresses(cx)
 	case detailsPageAccess:
@@ -46,7 +52,7 @@ func detailsPageContent(sections []core.Node, top core.Points) core.Node {
 // detailsSubpage renders a details subpage: a header bar with a back button
 // and the page title above its scrolling groups. The dialog's close button
 // floats over the right end of the header.
-func (a *App) detailsSubpage(cx *core.Scope, page detailsPage, sections []core.Node) core.Node {
+func (a *App) detailsSubpage(cx *core.Scope, page detailsPage, isSpace bool, sections []core.Node) core.Node {
 	return core.View{
 		Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 		Children: []core.Node{
@@ -68,7 +74,7 @@ func (a *App) detailsSubpage(cx *core.Scope, page detailsPage, sections []core.N
 						a.detailsPage.Set(detailsPageMain)
 					}),
 					core.Text{
-						ContentFunc: func() string { return page.title(cx) },
+						ContentFunc: func() string { return page.title(cx, isSpace) },
 						MaxLines:    1,
 						StyleFunc: func() core.Style {
 							return core.Style{
@@ -92,7 +98,7 @@ func (a *App) detailsSubpage(cx *core.Scope, page detailsPage, sections []core.N
 
 // detailsNavRow is a main page row that opens a subpage.
 func (a *App) detailsNavRow(cx *core.Scope, page detailsPage, subtitle func() string) core.Node {
-	return a.adwActionRowFunc(cx, func() string { return page.title(cx) }, subtitle, a.adwChevronIcon(), func() {
+	return a.adwActionRowFunc(cx, func() string { return page.title(cx, false) }, subtitle, a.adwChevronIcon(), func() {
 		a.detailsPage.Set(page)
 	})
 }

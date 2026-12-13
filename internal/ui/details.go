@@ -284,6 +284,20 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 		return name, abbr, avatarMXC
 	}
 
+	// liveTopic follows topic changes, including the user's own edits.
+	liveTopic := func(d *matrix.RoomDetails) string {
+		topic := d.Topic
+		if !d.Unjoined && d.ID != "" && a.store != nil {
+			_ = a.rev.Get()
+			a.store.WithRLock(func(st *state.Store) {
+				if r := st.Rooms[d.ID]; r != nil && r.Topic != "" {
+					topic = r.Topic
+				}
+			})
+		}
+		return strings.TrimSpace(topic)
+	}
+
 	cx.Effect(func() {
 		_ = a.detailsRoom.Get()
 		scrollProgress.Set(0)
@@ -759,15 +773,32 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					})
 				}
 
-				sections = append(sections, a.adwProfileHero(avatarNode, heroMeta, 40, scrollProgress.Get))
-
-				// The topic reads as part of the header while it is not edited
-				// below.
-				if !rs.caps.CanEditTopic {
-					if topic := strings.TrimSpace(d.Topic); topic != "" {
-						sections = append(sections, a.detailsTopic(cx, topic))
-					}
+				if len(rs.editRows) == 0 {
+					sections = append(sections, a.adwProfileHero(avatarNode, heroMeta, 40, scrollProgress.Get))
+				} else {
+					pages[detailsPageEdit] = []core.Node{a.adwPreferencesGroupFunc(cx, nil, nil, rs.editRows...)}
+					isSpace := d.IsSpace
+					sections = append(sections, core.View{
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Padding: core.Edges{Right: 40}},
+						Children: []core.Node{
+							core.View{
+								Style:    core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(0)},
+								Children: []core.Node{a.adwProfileHero(avatarNode, heroMeta, 0, scrollProgress.Get)},
+							},
+							a.adwIconButtonFunc(cx, lucide.Pencil, func() string { return detailsPageEdit.title(cx, isSpace) }, nil, func() {
+								a.detailsPage.Set(detailsPageEdit)
+							}),
+						},
+					})
 				}
+
+				topic := core.NewMemo(cx, func() string { return liveTopic(d) })
+				sections = append(sections, core.Dynamic(func(cx *core.Scope) core.Node {
+					if t := topic.Get(); t != "" {
+						return a.detailsTopic(cx, t)
+					}
+					return nil
+				}))
 
 				// 2. Tombstone banner (if this room/space was upgraded)
 				if d.TombstoneReplacement != "" || d.TombstoneBody != "" {
@@ -818,9 +849,6 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 							knockReason, false, doKnock),
 					))
 				}
-
-				// 3. Settings first when the user can edit avatar/name/topic
-				sections = append(sections, rs.general...)
 
 				if !d.IsSpace && !d.Unjoined {
 					sections = append(sections, a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsTabNotifications(cx) }, nil, a.adwRoomNotifyRows(cx, d.ID)...))
@@ -1297,7 +1325,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 				return core.Dynamic(func(cx *core.Scope) core.Node {
 					page := a.detailsPage.Get()
 					if content, ok := pages[page]; ok {
-						return a.detailsSubpage(cx, page, content)
+						return a.detailsSubpage(cx, page, d.IsSpace, content)
 					}
 					return core.Scroll{
 						Ref:   &scrollRef,

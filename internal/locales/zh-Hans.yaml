@@ -1019,7 +1019,6 @@ modApproveKnockFailed: "无法批准：{err}"
 modDenyKnockFailed: "无法拒绝：{err}"
 
 # Room & space settings
-roomSettingsTitle: 设置
 roomSettingsSaveFailed: "无法保存设置：{err}"
 roomSettingsSaved: 设置已保存
 roomSettingsChooseRoomAvatar: 选择房间头像
@@ -1089,6 +1088,8 @@ membersKnockCount: "{count, plural, other {# 个加入请求}}"
 # Room, space & user details
 detailsTitle: 详情
 detailsAdvanced: 高级
+detailsEditRoom: 编辑房间
+detailsEditSpace: 编辑空间
 detailsUnavailable: 暂无详情。
 detailsLeaveFailed: "无法退出：{err}"
 detailsLeftSpace: "已退出空间 {name}"

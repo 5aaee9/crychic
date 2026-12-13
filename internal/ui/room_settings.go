@@ -18,10 +18,10 @@ import (
 )
 
 // roomSettingsSections holds power-level gated interactive settings widgets
-// merged directly into the single-page Room/Space Details dialog.
+// placed on the Room/Space Details pages.
 type roomSettingsSections struct {
 	caps            matrix.RoomSettingsCaps
-	general         []core.Node
+	editRows        []core.Node
 	joinRuleRow     core.Node
 	directoryRow    core.Node
 	aliasAddRow     core.Node
@@ -225,10 +225,9 @@ func (a *App) buildRoomSettingsSections(
 		}()
 	}
 
-	// 1. General settings (Avatar icon actions, Name, Topic) — each row saves in place
-	var generalRows []core.Node
+	// 1. Avatar, name, and topic; each row saves in place.
 	if caps.CanEditAvatar {
-		generalRows = append(generalRows, a.adwActionRowFunc(
+		res.editRows = append(res.editRows, a.adwActionRowFunc(
 			cx,
 			func() string { return locales.SettingsAvatar(cx) },
 			func() string { return locales.RoomSettingsAvatarSubtitle(cx) },
@@ -266,7 +265,7 @@ func (a *App) buildRoomSettingsSections(
 		))
 	}
 	if caps.CanEditName {
-		generalRows = append(generalRows, a.adwEntryRowWithSuffixFunc(
+		res.editRows = append(res.editRows, a.adwEntryRowWithSuffixFunc(
 			cx,
 			func() string { return locales.RoomSettingsNameLabel(cx) },
 			func() string {
@@ -280,7 +279,7 @@ func (a *App) buildRoomSettingsSections(
 		))
 	}
 	if caps.CanEditTopic {
-		generalRows = append(generalRows, a.adwEntryRowWithSuffixFunc(
+		res.editRows = append(res.editRows, a.adwEntryRowWithSuffixFunc(
 			cx,
 			func() string { return locales.RoomSettingsTopicLabel(cx) },
 			func() string {
@@ -293,10 +292,6 @@ func (a *App) buildRoomSettingsSections(
 			a.adwEntrySaveSuffix("room-settings-save-topic", hasTopicChanges, savingTopic.Get, saveTopic),
 		))
 	}
-	if len(generalRows) > 0 {
-		res.general = append(res.general, a.adwPreferencesGroupFunc(cx, func() string { return locales.RoomSettingsTitle(cx) }, nil, generalRows...))
-	}
-
 	// 2. Editable Who Can Join segmented exclusive toggle group (replaces read-only Who Can Join)
 	if caps.CanEditJoinRule {
 		type ruleChoice struct {

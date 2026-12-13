@@ -1103,7 +1103,6 @@ modApproveKnockFailed: "Could not approve: {err}"
 modDenyKnockFailed: "Could not deny: {err}"
 
 # Room & space settings
-roomSettingsTitle: Settings
 roomSettingsSaveFailed: "Could not save settings: {err}"
 roomSettingsSaved: Settings saved
 roomSettingsChooseRoomAvatar: Choose room avatar
@@ -1175,6 +1174,8 @@ membersKnockCount:
 # Room, space & user details
 detailsTitle: Details
 detailsAdvanced: Advanced
+detailsEditRoom: Edit Room
+detailsEditSpace: Edit Space
 detailsUnavailable: No details available.
 detailsLeaveFailed: "Could not leave: {err}"
 detailsLeftSpace: "Left space {name}"
