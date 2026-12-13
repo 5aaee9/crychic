@@ -20,6 +20,8 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/netproxy"
+	"crychic/internal/secretstore"
 	"crychic/internal/state"
 	"crychic/internal/uiprof"
 )
@@ -53,6 +55,11 @@ type App struct {
 	colorScheme                *core.Signal[config.ColorSchemeID]
 	accentColor                *core.Signal[config.AccentChoice]
 	language                   *core.Signal[string]
+	proxyPrefs                 *core.Signal[config.ProxyPrefs]
+	proxyRouteRev              *core.Signal[uint64]
+	proxyRouter                *netproxy.Router
+	proxySecrets               secretstore.Store
+	testProxyConnFn            func(ctx context.Context, prefs config.ProxyPrefs, password, targetURL string) netproxy.TestResult
 	mediaCacheMB               *core.Signal[int]
 	memoryCacheMB              *core.Signal[int]
 	memoryCacheItems           *core.Signal[int]
@@ -603,6 +610,8 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	}
 
 	a.language = core.NewSignal(cx, prefs.Language)
+	a.proxyPrefs = core.NewSignalFunc(cx, prefs.Proxy.Clone(), config.ProxyPrefs.Equal)
+	a.proxyRouteRev = core.NewSignal(cx, uint64(0))
 	a.initTranslation(cx, prefs.Translation)
 	a.mediaCacheMB = core.NewSignal(cx, prefs.MediaCacheMB)
 	a.memoryCacheMB = core.NewSignal(cx, prefs.MemoryCacheMB)
@@ -677,6 +686,8 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.globalSearchScope = core.NewSignal(cx, globalSearchScopeRooms)
 	a.settingsOpen = core.NewSignal(cx, false)
 	a.settingsTab = core.NewSignal(cx, "profile")
+	a.loginProxyOpen = core.NewSignal(cx, false)
+	a.loginProxyTarget = core.NewSignal(cx, "")
 	a.downloadsOpen = core.NewSignal(cx, false)
 	a.deleteTarget = core.NewSignal[*state.Message](cx, nil)
 	a.forwardTarget = core.NewSignal[*forwardRequest](cx, nil)
@@ -834,6 +845,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					a.globalSearchDialog(cx),
 					a.createRoomDialog(cx),
 					a.settingsDialog(cx),
+					a.loginProxyDialog(cx),
 					a.roomKeysDialog(cx),
 					a.deviceDetailsDialog(cx),
 					a.deviceSignOutDialog(cx),

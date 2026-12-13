@@ -330,6 +330,7 @@ settingsTabGeneral: 通用
 settingsTabStickers: 贴纸与表情
 settingsTabNotifications: 通知
 settingsTabPrivacy: 隐私与安全
+settingsTabNetwork: 网络
 settingsTabStorage: 存储
 settingsTabDevices: 设备
 settingsTabServer: 服务器
@@ -1667,3 +1668,40 @@ translationRoomStart: "翻译此房间"
 translationRoomStop: "停止翻译"
 translationDisabledHint: "消息翻译尚未启用。"
 translationOpenSettings: "打开设置"
+
+loginProxyAction: 代理设置
+networkProxyGroup: 代理
+networkProxyMode: 代理模式
+networkProxyModeSystem: 跟随系统
+networkProxyModeManual: 手动
+networkProxyModeOff: 关闭
+networkProxyDetected: 系统代理
+networkProxyRefresh: 刷新系统代理
+networkProxyDirect: 直连
+networkProxyNoneDetected: 未检测到系统代理（直连）
+networkProxyBypassed: 已绕过（直连）
+networkProxySourceEnv: 环境变量
+networkProxySourceSystem: 系统
+networkProxySummaryWithSource: "{endpoint}（{source}）"
+networkProxyPACUnsupported: 暂不支持自动代理脚本（PAC），当前使用直连。
+networkProxyScheme: 协议
+networkProxyHost: 主机
+networkProxyPort: 端口
+networkProxyUsername: 用户名
+networkProxyPassword: 密码
+networkProxyPasswordSaved: 已保存（留空则保持不变）
+networkProxyClearPassword: 清除已保存密码
+networkProxyBypass: 绕过列表
+networkProxyBypassPlaceholder: localhost, 127.0.0.1, ::1
+networkProxyTest: 测试连接
+networkProxyTesting: 测试中…
+networkProxyApply: 应用
+networkProxyApplied: 代理设置已应用
+networkProxyConnected: "连接成功 · {latency}"
+networkProxyErrInvalid: 请检查代理主机、端口和绕过列表
+networkProxyErrAuth: 代理认证失败
+networkProxyErrConnect: 无法连接到代理服务器
+networkProxyErrTimeout: 连接超时
+networkProxyErrTLS: TLS 握手失败
+networkProxyErrUnreachable: 目标服务器不可达
+networkProxyErrCredential: 无法将代理密码保存到安全存储

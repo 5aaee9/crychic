@@ -290,9 +290,24 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 							},
 						},
 					},
-					a.adwIconButtonFunc(cx, lucide.SunMoon, func() string { return locales.ThemeSwitchAction(cx) }, nil, func() {
-						a.toggleTheme(cx)
-					}),
+					core.View{
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4},
+						Children: []core.Node{
+							withTestID(
+								a.adwIconButtonFunc(cx, lucide.Globe, func() string { return locales.LoginProxyAction(cx) }, nil, func() {
+									target := customServer.GetUntracked()
+									if info := loginInfo.GetUntracked(); info != nil && info.HomeserverURL != "" {
+										target = info.HomeserverURL
+									}
+									a.openLoginProxy(target)
+								}),
+								"login-proxy-button",
+							),
+							a.adwIconButtonFunc(cx, lucide.SunMoon, func() string { return locales.ThemeSwitchAction(cx) }, nil, func() {
+								a.toggleTheme(cx)
+							}),
+						},
+					},
 				},
 			},
 

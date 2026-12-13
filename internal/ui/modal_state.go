@@ -18,6 +18,8 @@ type modalState struct {
 	globalSearchScope *core.Signal[globalSearchScope]
 	settingsOpen      *core.Signal[bool]
 	settingsTab       *core.Signal[string]
+	loginProxyOpen    *core.Signal[bool]
+	loginProxyTarget  *core.Signal[string]
 	downloadsOpen     *core.Signal[bool]
 	// changePasswordOpen is true while the password dialog is open.
 	changePasswordOpen *core.Signal[bool]

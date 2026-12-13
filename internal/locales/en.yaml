@@ -396,6 +396,7 @@ settingsTabGeneral: General
 settingsTabStickers: Stickers & Emoji
 settingsTabNotifications: Notifications
 settingsTabPrivacy: Privacy & Security
+settingsTabNetwork: Network
 settingsTabStorage: Storage
 settingsTabDevices: Devices
 settingsTabServer: Server
@@ -1771,3 +1772,41 @@ translationRoomStart: "Translate this room"
 translationRoomStop: "Stop translating"
 translationDisabledHint: "Message translation is turned off."
 translationOpenSettings: "Open settings"
+
+# Network & Proxy
+loginProxyAction: Proxy settings
+networkProxyGroup: Proxy
+networkProxyMode: Proxy mode
+networkProxyModeSystem: Follow system
+networkProxyModeManual: Manual
+networkProxyModeOff: Off
+networkProxyDetected: System proxy
+networkProxyRefresh: Refresh system proxy
+networkProxyDirect: Direct connection
+networkProxyNoneDetected: No system proxy detected (direct)
+networkProxyBypassed: Bypassed (direct)
+networkProxySourceEnv: Environment
+networkProxySourceSystem: System
+networkProxySummaryWithSource: "{endpoint} ({source})"
+networkProxyPACUnsupported: Automatic proxy script (PAC) is not supported; connecting directly.
+networkProxyScheme: Type
+networkProxyHost: Host
+networkProxyPort: Port
+networkProxyUsername: Username
+networkProxyPassword: Password
+networkProxyPasswordSaved: Saved (leave empty to keep)
+networkProxyClearPassword: Clear saved password
+networkProxyBypass: Bypass
+networkProxyBypassPlaceholder: localhost, 127.0.0.1, ::1
+networkProxyTest: Test connection
+networkProxyTesting: Testing…
+networkProxyApply: Apply
+networkProxyApplied: Proxy settings applied
+networkProxyConnected: "Connected · {latency}"
+networkProxyErrInvalid: Check the proxy host, port, and bypass entries
+networkProxyErrAuth: Proxy authentication failed
+networkProxyErrConnect: Could not connect to proxy
+networkProxyErrTimeout: Connection timed out
+networkProxyErrTLS: TLS handshake failed
+networkProxyErrUnreachable: Target server unreachable
+networkProxyErrCredential: Could not save proxy password in secure storage

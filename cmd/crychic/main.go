@@ -200,6 +200,8 @@ func main() {
 			app.SetExitReport(report)
 		}
 
+		app.SetProxyRouter(proxyRouter)
+		app.SetProxySecrets(secrets)
 		app.SetTranslationSecrets(secrets)
 		app.SetTranslationCache(cacheStore)
 		startupCtx, cancelStartup := context.WithCancel(context.Background())

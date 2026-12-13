@@ -156,6 +156,7 @@ var settingsSections = []settingsSection{
 	{key: "stickers", label: locales.SettingsTabStickers, icon: lucide.Sticker},
 	{key: "notifications", label: locales.SettingsTabNotifications, icon: lucide.Bell, page: func(s *settingsState, cx *core.Scope) core.Node { return s.notificationsPage(cx) }},
 	{key: "privacy", label: locales.SettingsTabPrivacy, icon: lucide.Shield, page: func(s *settingsState, cx *core.Scope) core.Node { return s.privacyPage(cx) }},
+	{key: "network", label: locales.SettingsTabNetwork, icon: lucide.Globe, page: func(s *settingsState, cx *core.Scope) core.Node { return s.networkPage(cx) }},
 	{key: "storage", label: locales.SettingsTabStorage, icon: lucide.HardDrive, page: func(s *settingsState, cx *core.Scope) core.Node { return s.storagePage(cx) }},
 	{key: "development", label: locales.SettingsTabDevelopment, icon: lucide.Code, page: func(s *settingsState, cx *core.Scope) core.Node { return s.developmentPage(cx) }, developer: true},
 	{key: "about", label: locales.SettingsTabAbout, icon: lucide.Info, page: func(s *settingsState, cx *core.Scope) core.Node { return s.aboutPage(cx) }},
