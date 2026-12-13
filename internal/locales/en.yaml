@@ -1727,6 +1727,10 @@ spaceAddToSpaceFailed:
   message: "Could not add to {space}: {error}"
   description: Toast when a room could not be added to the space named {space}.
 roomAddToSpace: Add to Space…
+spaceLinkAdmitMembers: Let Space Members Join
+spaceMembersNotAdmitted:
+  message: "Added {room}, but members of {space} still need an invite"
+  description: Toast when the room named {room} was added to the space named {space} but its join rule could not be changed to admit the space's members.
 spaceRemoveRoom:
   message: "Remove from {space}"
   description: Menu item that removes a room from the space named {space}.

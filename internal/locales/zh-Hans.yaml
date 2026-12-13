@@ -1611,6 +1611,8 @@ spaceAddToSpaceTitle: 添加到空间
 spaceAddToSpaceEmpty: 没有可添加到的空间
 spaceAddToSpaceFailed: "无法添加到 {space}：{error}"
 roomAddToSpace: 添加到空间…
+spaceLinkAdmitMembers: 允许空间成员加入
+spaceMembersNotAdmitted: "已添加 {room}，但 {space} 的成员仍需邀请才能加入"
 spaceRemoveRoom: "从 {space} 移除"
 spaceRemovedRoom: "已将 {room} 从 {space} 移除"
 spaceRemoveRoomFailed: "无法移除 {room}：{error}"

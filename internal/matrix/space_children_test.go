@@ -178,7 +178,7 @@ func TestAddSpaceChild(t *testing.T) {
 	if !svc.CanEditSpaceChildren(context.Background(), testSpace) {
 		t.Fatal("CanEditSpaceChildren = false")
 	}
-	if err := svc.AddSpaceChild(context.Background(), testSpace, testChild); err != nil {
+	if err := svc.AddSpaceChild(context.Background(), testSpace, testChild, false); err != nil {
 		t.Fatal(err)
 	}
 	wantPath := "/_matrix/client/v3/rooms/%21space:example.org/state/m.space.child/%21child:example.org"
@@ -194,7 +194,7 @@ func TestAddSpaceChild(t *testing.T) {
 		{"unjoined child", testSpace, "!other:example.org", ErrInvalidSpaceChild},
 		{"not a space", testChild, testSpace, ErrSpaceChildForbidden},
 	} {
-		if err := svc.AddSpaceChild(context.Background(), test.space, test.child); !errors.Is(err, test.want) {
+		if err := svc.AddSpaceChild(context.Background(), test.space, test.child, false); !errors.Is(err, test.want) {
 			t.Errorf("%s: error = %v, want %v", test.name, err, test.want)
 		}
 	}
@@ -202,7 +202,7 @@ func TestAddSpaceChild(t *testing.T) {
 	if low.CanEditSpaceChildren(context.Background(), testSpace) {
 		t.Fatal("CanEditSpaceChildren below the required level")
 	}
-	if err := low.AddSpaceChild(context.Background(), testSpace, testChild); !errors.Is(err, ErrSpaceChildForbidden) {
+	if err := low.AddSpaceChild(context.Background(), testSpace, testChild, false); !errors.Is(err, ErrSpaceChildForbidden) {
 		t.Fatalf("error = %v", err)
 	}
 	if len(hs.stateEvents) != 1 {
@@ -210,18 +210,72 @@ func TestAddSpaceChild(t *testing.T) {
 	}
 }
 
-// setChildParent records in testChild's state that it names space as a parent.
-func setChildParent(t *testing.T, svc *Service, space id.RoomID) {
+// setChildState records a state event in testChild's current state.
+func setChildState(t *testing.T, svc *Service, typ event.Type, key, content string) {
 	t.Helper()
 	ctx := context.Background()
 	_ = svc.client.DB.Room.Exec(ctx, "INSERT OR IGNORE INTO room (room_id) VALUES ($1)", testChild)
-	key := string(space)
-	row, err := svc.client.DB.Event.Upsert(ctx, &database.Event{RoomID: testChild, ID: id.EventID("$parent" + key), Sender: inviteSelf, Type: event.StateSpaceParent.Type, StateKey: &key, Timestamp: jsontime.UnixMilliNow(), Content: json.RawMessage(`{"via":["example.org"]}`), Unsigned: json.RawMessage("{}")})
+	row, err := svc.client.DB.Event.Upsert(ctx, &database.Event{RoomID: testChild, ID: id.EventID("$" + typ.Type + key), Sender: inviteSelf, Type: typ.Type, StateKey: &key, Timestamp: jsontime.UnixMilliNow(), Content: json.RawMessage(content), Unsigned: json.RawMessage("{}")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.client.DB.CurrentState.Set(ctx, testChild, event.StateSpaceParent, key, row, ""); err != nil {
+	if err := svc.client.DB.CurrentState.Set(ctx, testChild, typ, key, row, ""); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// setChildParent records in testChild's state that it names space as a parent.
+func setChildParent(t *testing.T, svc *Service, space id.RoomID) {
+	t.Helper()
+	setChildState(t, svc, event.StateSpaceParent, string(space), `{"via":["example.org"]}`)
+}
+
+func TestAddSpaceChildAdmitsMembers(t *testing.T) {
+	const otherAllow = `{"room_id":"!other:example.org","type":"m.room_membership"}`
+	const spaceAllow = `{"room_id":"!space:example.org","type":"m.room_membership"}`
+	for _, test := range []struct {
+		name, version, joinRules string
+		level                    int
+		want                     string
+		err                      bool
+	}{
+		{name: "invite", version: "10", joinRules: `{"join_rule":"invite"}`, level: 100, want: `{"allow":[` + spaceAllow + `],"join_rule":"restricted"}`},
+		{name: "no join rules", version: "10", level: 100, want: `{"allow":[` + spaceAllow + `],"join_rule":"restricted"}`},
+		{name: "knock", version: "10", joinRules: `{"join_rule":"knock"}`, level: 100, want: `{"allow":[` + spaceAllow + `],"join_rule":"knock_restricted"}`},
+		{name: "restricted elsewhere", version: "10", joinRules: `{"join_rule":"restricted","allow":[` + otherAllow + `]}`, level: 100, want: `{"allow":[` + otherAllow + "," + spaceAllow + `],"join_rule":"restricted"}`},
+		{name: "already admitted", version: "10", joinRules: `{"join_rule":"restricted","allow":[` + spaceAllow + `]}`, level: 100},
+		{name: "public", version: "10", joinRules: `{"join_rule":"public"}`, level: 100},
+		{name: "old version", version: "7", joinRules: `{"join_rule":"invite"}`, level: 100, err: true},
+		{name: "knock before knock_restricted", version: "8", joinRules: `{"join_rule":"knock"}`, level: 100, err: true},
+		{name: "no power", version: "10", joinRules: `{"join_rule":"invite"}`, level: 0, err: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			hs := &spaceTestServer{}
+			svc := newSpaceTestService(t, hs, 50)
+			setChildState(t, svc, event.StateCreate, "", `{"room_version":"`+test.version+`"}`)
+			if test.joinRules != "" {
+				setChildState(t, svc, event.StateJoinRules, "", test.joinRules)
+			}
+			svc.mu.Lock()
+			svc.powerLevels[testChild] = &event.PowerLevelsEventContent{Users: map[id.UserID]int{inviteSelf: test.level}}
+			svc.mu.Unlock()
+
+			err := svc.AddSpaceChild(context.Background(), testSpace, testChild, true)
+			if test.err != errors.Is(err, ErrSpaceMembersNotAdmitted) || (!test.err && err != nil) {
+				t.Fatalf("error = %v", err)
+			}
+			// The recorded body is a map, so its keys come out sorted.
+			var got string
+			for i, path := range hs.stateEvents {
+				if strings.Contains(path, "/state/m.room.join_rules/") {
+					raw, _ := json.Marshal(hs.stateBodies[i])
+					got = string(raw)
+				}
+			}
+			if got != test.want {
+				t.Fatalf("join rules = %s, want %s", got, test.want)
+			}
+		})
 	}
 }
 
@@ -232,7 +286,7 @@ func TestAddSpaceChildSetsParent(t *testing.T) {
 	svc.mu.Lock()
 	svc.powerLevels[testChild] = &event.PowerLevelsEventContent{Users: map[id.UserID]int{inviteSelf: 100}}
 	svc.mu.Unlock()
-	if err := svc.AddSpaceChild(ctx, testSpace, testChild); err != nil {
+	if err := svc.AddSpaceChild(ctx, testSpace, testChild, false); err != nil {
 		t.Fatal(err)
 	}
 	wantParent := "/_matrix/client/v3/rooms/%21child:example.org/state/m.space.parent/%21space:example.org"
@@ -243,7 +297,7 @@ func TestAddSpaceChildSetsParent(t *testing.T) {
 	// A room that names another parent keeps that one canonical.
 	setChildParent(t, svc, "!other:example.org")
 	hs.stateEvents, hs.stateBodies = nil, nil
-	if err := svc.AddSpaceChild(ctx, testSpace, testChild); err != nil {
+	if err := svc.AddSpaceChild(ctx, testSpace, testChild, false); err != nil {
 		t.Fatal(err)
 	}
 	if len(hs.stateEvents) != 2 || hs.stateBodies[1]["canonical"] != nil {
@@ -253,7 +307,7 @@ func TestAddSpaceChildSetsParent(t *testing.T) {
 	// A room that already names the space is left alone.
 	setChildParent(t, svc, testSpace)
 	hs.stateEvents, hs.stateBodies = nil, nil
-	if err := svc.AddSpaceChild(ctx, testSpace, testChild); err != nil || len(hs.stateEvents) != 1 {
+	if err := svc.AddSpaceChild(ctx, testSpace, testChild, false); err != nil || len(hs.stateEvents) != 1 {
 		t.Fatalf("error = %v, state events = %v", err, hs.stateEvents)
 	}
 }

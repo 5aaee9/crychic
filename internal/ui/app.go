@@ -36,7 +36,7 @@ type App struct {
 	createRoomHook func(context.Context, matrix.CreateRoomOptions) (id.RoomID, error)
 	// canEditSpaceChildrenHook replaces the space permission check in tests.
 	canEditSpaceChildrenHook func(id.RoomID) bool
-	addSpaceChildHook        func(ctx context.Context, spaceID, childID id.RoomID) error
+	addSpaceChildHook        func(ctx context.Context, spaceID, childID id.RoomID, admitMembers bool) error
 	removeSpaceChildHook     func(ctx context.Context, spaceID, childID id.RoomID) error
 	prof                     *uiprof.Recorder
 

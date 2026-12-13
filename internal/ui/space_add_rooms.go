@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -19,15 +20,16 @@ import (
 	"crychic/internal/state"
 )
 
-// addSpaceChild lists the joined room childID in spaceID.
-func (a *App) addSpaceChild(ctx context.Context, spaceID, childID id.RoomID) error {
+// addSpaceChild lists the joined room childID in spaceID. With admitMembers,
+// members of the space may then join the room without an invite.
+func (a *App) addSpaceChild(ctx context.Context, spaceID, childID id.RoomID, admitMembers bool) error {
 	if a.addSpaceChildHook != nil {
-		return a.addSpaceChildHook(ctx, spaceID, childID)
+		return a.addSpaceChildHook(ctx, spaceID, childID, admitMembers)
 	}
 	if a.matrix == nil {
 		return matrix.ErrClientUnavailable
 	}
-	return a.matrix.AddSpaceChild(ctx, spaceID, childID)
+	return a.matrix.AddSpaceChild(ctx, spaceID, childID, admitMembers)
 }
 
 // addToSpaceMenuItem opens the dialog that adds a room to spaces. It is built
@@ -96,13 +98,24 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 		return core.NewSignalFunc(cx, map[id.RoomID]bool{}, func(x, y map[id.RoomID]bool) bool { return false })
 	}
 	listed, added, pending := newSet(), newSet(), newSet()
+	admitMembers := core.NewSignal(cx, false)
 	var gen uint64
+	nameOf := func(rid id.RoomID) string {
+		name := string(rid)
+		a.store.WithRLock(func(st *state.Store) {
+			if r := st.Rooms[rid]; r != nil && r.Name != "" {
+				name = r.Name
+			}
+		})
+		return name
+	}
 
 	cx.Effect(func() {
 		target := a.spaceLinkTarget.Get()
 		cx.Untrack(func() {
 			gen++
 			query.Set("")
+			admitMembers.Set(false)
 			added.Set(map[id.RoomID]bool{})
 			pending.Set(map[id.RoomID]bool{})
 			current := map[id.RoomID]bool{}
@@ -175,15 +188,21 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 		setIn(pending, room.ID, true)
 		myGen := gen
 		spaceID, childID := target.link(room.ID)
+		admit := admitMembers.GetUntracked()
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			err := a.addSpaceChild(ctx, spaceID, childID)
+			err := a.addSpaceChild(ctx, spaceID, childID, admit)
 			cx.Post(func() {
 				if gen != myGen {
 					return
 				}
 				setIn(pending, room.ID, false)
+				if errors.Is(err, matrix.ErrSpaceMembersNotAdmitted) {
+					setIn(added, room.ID, true)
+					a.showToast(locales.SpaceMembersNotAdmitted(cx, nameOf(childID), nameOf(spaceID)))
+					return
+				}
 				if err != nil {
 					msg := formatMatrixError(locales.For(cx), err)
 					if target.Space != "" {
@@ -368,7 +387,13 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 			core.View{
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 				Children: []core.Node{
-					core.View{Style: core.Style{Padding: core.Edges{Left: 16, Top: 12, Right: 16, Bottom: 6}}, Children: []core.Node{searchBox}},
+					core.View{
+						Style: core.Style{Padding: core.Edges{Left: 16, Top: 12, Right: 16, Bottom: 6}, Gap: 10},
+						Children: []core.Node{
+							a.adwBoxedList(cx, a.adwSwitchRowFunc(cx, func() string { return locales.SpaceLinkAdmitMembers(cx) }, nil, admitMembers.Get, nil, admitMembers.Set)),
+							searchBox,
+						},
+					},
 					listArea,
 				},
 			},

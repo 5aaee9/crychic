@@ -12,6 +12,7 @@ import (
 
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
 
@@ -30,7 +31,7 @@ func TestAddExistingRoomsToSpace(t *testing.T) {
 	var mu sync.Mutex
 	var calls []id.RoomID
 	release := make(chan struct{})
-	app.addSpaceChildHook = func(_ context.Context, spaceID, childID id.RoomID) error {
+	app.addSpaceChildHook = func(_ context.Context, spaceID, childID id.RoomID, _ bool) error {
 		mu.Lock()
 		calls = append(calls, childID)
 		mu.Unlock()
@@ -124,9 +125,12 @@ func TestAddRoomToSpaces(t *testing.T) {
 	})
 	app.canEditSpaceChildrenHook = func(spaceID id.RoomID) bool { return spaceID != locked }
 	added := make(chan [2]id.RoomID, 1)
-	app.addSpaceChildHook = func(_ context.Context, spaceID, childID id.RoomID) error {
+	app.addSpaceChildHook = func(_ context.Context, spaceID, childID id.RoomID, admitMembers bool) error {
 		added <- [2]id.RoomID{spaceID, childID}
-		return nil
+		if !admitMembers {
+			t.Error("space members not admitted after turning it on")
+		}
+		return errors.Join(matrix.ErrSpaceMembersNotAdmitted, errors.New("old room"))
 	}
 	driver.Settle()
 
@@ -152,9 +156,15 @@ func TestAddRoomToSpaces(t *testing.T) {
 			t.Errorf("%s listed %d times, want %d", name, got, want)
 		}
 	}
+	driver.Press("label:Let Space Members Join")
+	driver.Settle()
 	driver.Press(list + " >> label:Team >> id:space-add-room >> text:Add")
 	if got := <-added; got != [2]id.RoomID{testSpaceID, room} {
 		t.Fatalf("added %v", got)
 	}
+	// The room is in the space even though its members still need an invite.
 	waitUntil(t, driver, "added", func() bool { return len(driver.Query(list+" >> label:Team >> text:Added")) == 1 })
+	waitUntil(t, driver, "toast", func() bool {
+		return len(driver.Query("text:Added Lobby, but members of Team still need an invite")) == 1
+	})
 }
