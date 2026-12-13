@@ -1696,6 +1696,16 @@ createSpaceNameRequired: Enter a space name.
 createSpaceWaiting: Space created. Waiting for it to sync…
 createSpaceCreated: Space created.
 createSpaceOpen: Open Space
+createSubspaceTitle: New Subspace
+createRoomParent: Space
+createRoomSpaceMembers:
+  message: "Members of {space} can join"
+  description: Subtitle of Anyone Can Join when creating a room or subspace in the space named {space}.
+createRoomNotAddedToSpace:
+  message: "Created, but could not add it to {space}: {error}"
+  description: Shown when a new room or subspace was created but could not be listed in the space named {space}.
+sidebarAddToSpace: Add to space
+errSpaceChildForbidden: You are not allowed to add rooms to this space.
 
 # Image packs
 imagePackManage: Manage Stickers & Emoji

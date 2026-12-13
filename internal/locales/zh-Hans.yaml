@@ -1588,6 +1588,12 @@ createSpaceNameRequired: 请输入空间名称。
 createSpaceWaiting: 空间已创建，正在等待同步…
 createSpaceCreated: 空间已创建。
 createSpaceOpen: 打开空间
+createSubspaceTitle: 新建子空间
+createRoomParent: 空间
+createRoomSpaceMembers: "{space} 的成员可以加入"
+createRoomNotAddedToSpace: "已创建，但无法添加到 {space}：{error}"
+sidebarAddToSpace: 添加到空间
+errSpaceChildForbidden: 你无权向此空间添加房间。
 
 # Image packs
 imagePackManage: 管理贴纸与表情

@@ -855,6 +855,8 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.CreateRoomNameRequired()
 	case errors.Is(err, matrix.ErrRoomCreationUncertain):
 		return msgs.CreateRoomUncertain()
+	case errors.Is(err, matrix.ErrSpaceChildForbidden):
+		return msgs.ErrSpaceChildForbidden()
 	case errors.Is(err, matrix.ErrImagePackMissing):
 		return msgs.ImagePackMissing()
 	case errors.Is(err, matrix.ErrImagePackShortcodeTaken):

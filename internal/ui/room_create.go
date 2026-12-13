@@ -5,11 +5,13 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 
@@ -18,9 +20,10 @@ import (
 	"crychic/internal/state"
 )
 
-// createRoomTarget says what the create dialog makes.
+// createRoomTarget says what the create dialog makes, and the space it goes in.
 type createRoomTarget struct {
-	Space bool
+	Space  bool
+	Parent id.RoomID
 }
 
 // openCreateRoom opens the create dialog for target. While an earlier
@@ -33,6 +36,48 @@ func (a *App) openCreateRoom(target createRoomTarget) {
 	a.createRoomOpen.Set(true)
 }
 
+// canAddSpaceChild reports whether rooms can be added to the joined space spaceID.
+func (a *App) canAddSpaceChild(spaceID id.RoomID) bool {
+	if a.canAddSpaceChildHook != nil {
+		return a.canAddSpaceChildHook(spaceID)
+	}
+	return a.matrix != nil && a.matrix.CanAddSpaceChild(context.Background(), spaceID)
+}
+
+// sidebarAddButton creates a room. In a space the user may add rooms to, it
+// opens a menu that creates rooms and subspaces in that space.
+func (a *App) sidebarAddButton(cx *core.Scope) core.Node {
+	space := core.NewMemo(cx, func() id.RoomID {
+		_ = a.rev.Get()
+		sid := a.selectedSpace.Get()
+		if sid == "" || sid == state.SpaceIDHome || sid == state.SpaceIDDMs || !a.canAddSpaceChild(sid) {
+			return ""
+		}
+		return sid
+	})
+	return core.Show{
+		When: func() bool { return space.Get() != "" },
+		Then: func(cx *core.Scope) core.Node {
+			label := func() string { return locales.SidebarAddToSpace(cx) }
+			in := func(target createRoomTarget) func() {
+				return func() {
+					target.Parent = core.Untracked(cx, space.Get)
+					a.openCreateRoom(target)
+				}
+			}
+			return a.adwDropdownMenu(core.Style{}, core.AlignEnd, label, "sidebar-add", a.sidebarMenuTrigger(lucide.Plus, label),
+				a.adwContextMenuItemFunc(lucide.MessageSquarePlus, func() string { return locales.CreateRoomTitle(cx) }, in(createRoomTarget{})),
+				a.adwContextMenuItemFunc(lucide.FolderPlus, func() string { return locales.CreateSubspaceTitle(cx) }, in(createRoomTarget{Space: true})),
+			)
+		},
+		Else: func(cx *core.Scope) core.Node {
+			return a.adwIconButtonFunc(cx, lucide.Plus, func() string { return locales.CreateRoomTitle(cx) }, nil, func() {
+				a.openCreateRoom(createRoomTarget{})
+			})
+		},
+	}
+}
+
 func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 	name := core.NewSignal(cx, "")
 	topic := core.NewSignal(cx, "")
@@ -41,9 +86,24 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 	busy := core.NewSignal(cx, false)
 	errText := core.NewSignal(cx, "")
 	createdRoom := core.NewSignal[id.RoomID](cx, "")
+	// notInSpace is set when the room was created but not added to its space.
+	notInSpace := core.NewSignal(cx, false)
 	isSpace := func() bool { return a.createRoomTarget.Get().Space }
+	parent := func() id.RoomID { return a.createRoomTarget.Get().Parent }
+	parentName := func() string {
+		_ = a.rev.Get()
+		pid := parent()
+		name := string(pid)
+		a.store.WithRLock(func(store *state.Store) {
+			if r := store.Rooms[pid]; r != nil && r.Name != "" {
+				name = r.Name
+			}
+		})
+		return name
+	}
 	resetDraft := func() {
 		createdRoom.Set("")
+		notInSpace.Set(false)
 		name.Set("")
 		topic.Set("")
 		public.Set(false)
@@ -86,10 +146,18 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 		if roomID := createdRoom.Get(); roomID != "" {
 			if ready() {
 				closeDialog()
-				if isSpace() {
+				selected := a.selectedSpace.Get()
+				inMatrixSpace := selected != "" && selected != state.SpaceIDHome && selected != state.SpaceIDDMs
+				switch {
+				case isSpace() && parent() != "":
+					// A subspace is not on the rail, so its details show it.
+					a.openDetails(cx, roomID)
+				case isSpace():
 					a.navigateSpace(roomID)
-				} else {
-					a.navigateSpace(state.SpaceIDHome)
+				default:
+					if parent() == "" || notInSpace.Get() || !inMatrixSpace {
+						a.navigateSpace(state.SpaceIDHome)
+					}
 					a.navigateRoom(roomID)
 				}
 				resetDraft()
@@ -108,7 +176,7 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 			errText.Set(locales.ErrClientUnavailable(cx))
 			return
 		}
-		options := matrix.CreateRoomOptions{Name: name.Get(), Topic: topic.Get(), Public: public.Get(), Encrypted: encrypted.Get()}
+		options := matrix.CreateRoomOptions{Name: name.Get(), Topic: topic.Get(), Public: public.Get(), Encrypted: encrypted.Get(), Parent: parent()}
 		if isSpace() {
 			options.Encrypted = false
 			options.Space = true
@@ -121,6 +189,12 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 			roomID, err := create(ctx, options)
 			cx.Post(func() {
 				busy.Set(false)
+				if roomID != "" && errors.Is(err, matrix.ErrAddToSpaceFailed) {
+					notInSpace.Set(true)
+					errText.Set(locales.CreateRoomNotAddedToSpace(cx, parentName(), formatMatrixError(locales.For(cx), addToSpaceCause(err))))
+					createdRoom.Set(roomID)
+					return
+				}
 				if err != nil {
 					errText.Set(formatMatrixError(locales.For(cx), err))
 					return
@@ -151,9 +225,26 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 								When: func() bool { return createdRoom.Get() == "" },
 								Then: func(cx *core.Scope) core.Node {
 									return a.adwBoxedList(cx,
+										core.Show{
+											When: func() bool { return parent() != "" },
+											Then: func(cx *core.Scope) core.Node {
+												return a.adwActionRowFunc(cx, func() string { return locales.CreateRoomParent(cx) }, nil, core.Text{
+													ContentFunc: parentName,
+													MaxLines:    1,
+													StyleFunc: func() core.Style {
+														return core.Style{FontSize: 13.5, Color: a.palette().Subtext1, FlexShrink: core.Shrink(1)}
+													},
+												}, nil)
+											},
+										},
 										a.adwEntryRowFunc(cx, func() string { return locales.RoomSettingsNameLabel(cx) }, nil, name, false, submit),
 										a.adwEntryRowFunc(cx, func() string { return locales.RoomSettingsTopicLabel(cx) }, nil, topic, false, submit),
-										a.adwSwitchRowFunc(cx, func() string { return locales.CreateRoomPublic(cx) }, nil, public.Get, busy.Get, public.Set),
+										a.adwSwitchRowFunc(cx, func() string { return locales.CreateRoomPublic(cx) }, func() string {
+											if parent() == "" {
+												return ""
+											}
+											return locales.CreateRoomSpaceMembers(cx, parentName())
+										}, public.Get, busy.Get, public.Set),
 										core.Show{
 											When: func() bool { return !isSpace() },
 											Then: func(cx *core.Scope) core.Node {
@@ -234,4 +325,22 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 			},
 		},
 	})
+}
+
+// addToSpaceCause returns what stopped a created room from joining its space.
+func addToSpaceCause(err error) error {
+	joined, ok := err.(interface{ Unwrap() []error })
+	if !ok {
+		return err
+	}
+	var rest []error
+	for _, e := range joined.Unwrap() {
+		if !errors.Is(e, matrix.ErrAddToSpaceFailed) {
+			rest = append(rest, e)
+		}
+	}
+	if len(rest) == 0 {
+		return err
+	}
+	return errors.Join(rest...)
 }
