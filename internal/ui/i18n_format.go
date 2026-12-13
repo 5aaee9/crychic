@@ -835,6 +835,8 @@ func formatSlashCommandMeta(msgs locales.Messages, name string) (usage, desc str
 		return msgs.CmdUsageRoom(), msgs.CmdDescJoin()
 	case "leave":
 		return "", msgs.CmdDescLeave()
+	case "forget":
+		return msgs.CmdUsageOptRoom(), msgs.CmdDescForget()
 	case "invite":
 		return msgs.CmdUsageUser(), msgs.CmdDescInvite()
 	case "kick":
@@ -901,6 +903,8 @@ func formatCommandFeedback(msgs locales.Messages, res matrix.CommandResult) stri
 		return msgs.CmdFeedbackJoined(res.FeedbackTarget)
 	case matrix.CmdFeedbackLeft:
 		return msgs.CmdFeedbackLeft()
+	case matrix.CmdFeedbackForgotten:
+		return msgs.CmdFeedbackForgotten(res.FeedbackTarget)
 	case matrix.CmdFeedbackInvited:
 		return msgs.CmdFeedbackInvited(res.FeedbackTarget)
 	case matrix.CmdFeedbackKicked:
@@ -1064,6 +1068,8 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.ErrIgnoreSelf()
 	case errors.Is(err, matrix.ErrCannotLeaveServerNoticeRoom):
 		return msgs.ErrCannotLeaveServerNoticeRoom()
+	case errors.Is(err, matrix.ErrRoomNotLeft):
+		return msgs.ErrRoomNotLeft()
 	case errors.Is(err, matrix.ErrJumpDateNoMessages):
 		return msgs.ErrJumpDateNoMessages()
 	case errors.Is(err, matrix.ErrJumpDateUnsupported):

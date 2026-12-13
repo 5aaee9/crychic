@@ -244,9 +244,8 @@ func (a *App) detailsTopic(cx *core.Scope, topic string) core.Node {
 }
 
 func (a *App) detailsDialog(cx *core.Scope) core.Node {
-	confirmLeave := core.NewSignal(cx, false)
-	leaving := core.NewSignal(cx, false)
 	joining := core.NewSignal(cx, false)
+	rejoining := core.NewSignal(cx, false)
 	// knockOnly is set once joining a knock_restricted room was refused, so
 	// the user can ask to join instead.
 	knockOnly := core.NewSignal(cx, false)
@@ -271,7 +270,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 			_ = a.rev.Get()
 		}
 		a.store.WithRLock(func(st *state.Store) {
-			if r := st.Rooms[d.ID]; r != nil {
+			if r := st.TimelineRoomLocked(d.ID); r != nil {
 				if r.Name != "" {
 					name = r.Name
 				}
@@ -290,7 +289,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 		if !d.Unjoined && d.ID != "" && a.store != nil {
 			_ = a.rev.Get()
 			a.store.WithRLock(func(st *state.Store) {
-				if r := st.Rooms[d.ID]; r != nil && r.Topic != "" {
+				if r := st.TimelineRoomLocked(d.ID); r != nil && r.Topic != "" {
 					topic = r.Topic
 				}
 			})
@@ -301,8 +300,8 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 	cx.Effect(func() {
 		_ = a.detailsRoom.Get()
 		scrollProgress.Set(0)
-		confirmLeave.Set(false)
 		joining.Set(false)
+		rejoining.Set(false)
 		knockOnly.Set(false)
 		knockReason.Set("")
 		withdrawing.Set(false)
@@ -343,9 +342,8 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 	}
 
 	closePopup := func() {
-		confirmLeave.Set(false)
-		leaving.Set(false)
 		joining.Set(false)
+		rejoining.Set(false)
 		withdrawing.Set(false)
 		scrollProgress.Set(0)
 		a.detailsPage.Set(detailsPageMain)
@@ -464,36 +462,31 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 		}()
 	}
 
-	doLeave := func() {
+	openLeave := func() {
 		d := getDetails()
-		if d == nil || a.matrix == nil || leaving.Get() {
+		if d == nil || d.ID == "" {
 			return
 		}
-		if !confirmLeave.Get() {
-			confirmLeave.Set(true)
-			return
-		}
-		leaving.Set(true)
 		rid := d.ID
-		isSpace := d.IsSpace
-		name := d.Name
-		go func() {
-			err := a.matrix.LeaveRoom(context.Background(), rid)
-			cx.Post(func() {
-				leaving.Set(false)
-				confirmLeave.Set(false)
-				if err != nil {
-					a.showToast(locales.DetailsLeaveFailed(cx, formatMatrixError(locales.For(cx), err)))
-					return
-				}
-				a.detailsRoom.Set("")
-				if isSpace {
-					a.showToast(locales.DetailsLeftSpace(cx, name))
-				} else {
-					a.showToast(locales.DetailsLeftRoom(cx, name))
-				}
-			})
-		}()
+		closePopup()
+		a.leaveRoomTarget.Set(rid)
+	}
+	openForget := func() {
+		d := getDetails()
+		if d == nil || d.ID == "" {
+			return
+		}
+		rid := d.ID
+		closePopup()
+		a.forgetRoomTarget.Set(rid)
+	}
+	doRejoin := func() {
+		d := getDetails()
+		if d == nil || d.ID == "" {
+			return
+		}
+		name, _, _ := liveIdentity(d)
+		a.rejoinLeftRoom(cx, d.ID, name, d.IsSpace, rejoining, closePopup)
 	}
 
 	return a.adwPopup(cx, adwPopupSpec{
@@ -654,8 +647,9 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 				}
 				privateChat := d.DMUserID != "" && memberCount <= 2
 
+				isLeft := !d.Unjoined && a.isLeftRoom(d.ID)
 				var rs roomSettingsSections
-				if !d.Unjoined {
+				if !d.Unjoined && !isLeft {
 					rs = a.buildRoomSettingsSections(cx, d, privateChat, refreshDetails)
 				}
 
@@ -852,7 +846,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					))
 				}
 
-				if !d.IsSpace && !d.Unjoined {
+				if !d.IsSpace && !d.Unjoined && !isLeft {
 					sections = append(sections, a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsTabNotifications(cx) }, nil, a.adwRoomNotifyRows(cx, d.ID)...))
 					sections = append(sections, a.adwPreferencesGroupFunc(cx, nil, nil, a.roomMediaPreviewRow(cx, d.ID)))
 				}
@@ -1032,7 +1026,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 				}
 				// Rarely changed settings each get a subpage behind one list.
 				var navRows []core.Node
-				if d.ID != "" && !d.Unjoined {
+				if d.ID != "" && !d.Unjoined && !isLeft {
 					roomID := d.ID
 					pages[detailsPageTags] = a.roomTagsPage(cx, roomID)
 					navRows = append(navRows, a.detailsNavRow(cx, detailsPageTags, func() string { return roomTagNames(a.roomUserTags(roomID)) }))
@@ -1097,7 +1091,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					navRows = append(navRows, a.detailsNavRow(cx, detailsPagePermissions, subtitle))
 				}
 
-				if a.matrix != nil && !d.Unjoined {
+				if a.matrix != nil && !d.Unjoined && !isLeft {
 					service := a.matrix
 					packList := core.NewMemoFunc(cx, func() []matrix.RoomEmotePackStatus {
 						_ = a.rev.Get()
@@ -1317,7 +1311,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 				if len(navRows) > 0 {
 					sections = append(sections, a.adwPreferencesGroupFunc(cx, nil, nil, navRows...))
 				}
-				if d.ID != "" {
+				if d.ID != "" && !isLeft {
 					roomID := d.ID
 					isSpace := d.IsSpace
 					sections = append(sections, a.adwPreferencesGroupFunc(cx, nil, nil, a.adwActionRowFunc(
@@ -1362,31 +1356,45 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 			core.Show{
 				When: func() bool {
 					d := getDetails()
-					return d != nil && !d.Unjoined
+					return d != nil && !d.Unjoined && !a.isLeftRoom(d.ID)
 				},
 				Then: func(cx *core.Scope) core.Node {
-					return core.Group{
-						a.adwCompactButtonBusy(cx, func() string {
-							if confirmLeave.Get() {
-								return locales.DetailsConfirmLeave(cx)
-							}
-							if d := getDetails(); d != nil && d.IsSpace {
-								return locales.DetailsLeaveSpace(cx)
-							}
-							return locales.RoomLeave(cx)
-						}, adwButtonDestructive, nil, leaving.Get, doLeave),
-						core.Show{
-							When: confirmLeave.Get,
-							Then: func(cx *core.Scope) core.Node {
-								return a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, func() {
-									confirmLeave.Set(false)
-								})
-							},
-						},
-					}
+					return a.adwCompactButton(cx, func() string {
+						if d := getDetails(); d != nil && d.IsSpace {
+							return locales.DetailsLeaveSpace(cx)
+						}
+						return locales.RoomLeave(cx)
+					}, adwButtonDestructive, openLeave)
+				},
+			},
+			core.Show{
+				When: func() bool {
+					d := getDetails()
+					return d != nil && !d.Unjoined && a.isLeftRoom(d.ID)
+				},
+				Then: func(cx *core.Scope) core.Node {
+					return a.adwCompactButton(cx, func() string {
+						if d := getDetails(); d != nil && d.IsSpace {
+							return locales.SpaceForget(cx)
+						}
+						return locales.RoomForget(cx)
+					}, adwButtonDestructive, openForget)
 				},
 			},
 			core.View{Style: core.Style{FlexGrow: 1}},
+			core.Show{
+				When: func() bool {
+					d := getDetails()
+					if d == nil || d.Unjoined {
+						return false
+					}
+					lr, ok := a.leftRoomCopy(d.ID)
+					return ok && lr.Membership != event.MembershipBan
+				},
+				Then: func(cx *core.Scope) core.Node {
+					return a.adwCompactButtonBusy(cx, func() string { return locales.RoomRejoin(cx) }, adwButtonRegular, nil, rejoining.Get, doRejoin)
+				},
+			},
 			core.Show{
 				When: func() bool {
 					d := getDetails()

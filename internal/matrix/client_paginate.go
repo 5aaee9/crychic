@@ -57,8 +57,11 @@ func (s *Service) EnsureRoomLoaded(ctx context.Context, roomID id.RoomID) {
 	if len(evicted) > 0 {
 		s.evictInactiveRooms(evicted)
 	}
+	left := s.store.IsLeftRoom(roomID)
 	if already {
-		go s.fetchRoomPresence(context.Background(), roomID)
+		if !left {
+			go s.fetchRoomPresence(context.Background(), roomID)
+		}
 		return
 	}
 
@@ -67,6 +70,14 @@ func (s *Service) EnsureRoomLoaded(ctx context.Context, roomID id.RoomID) {
 	if evts, err := s.client.GetRoomState(ctx, roomID, true, false, false); err == nil && len(evts) > 0 {
 		s.ingestRoomState(roomID, evts)
 		s.notify()
+	}
+	if left {
+		if err := s.PaginateOlder(ctx, roomID); err != nil {
+			s.mu.Lock()
+			delete(s.loadedRooms, roomID)
+			s.mu.Unlock()
+		}
+		return
 	}
 	s.LoadRoomPinnedMessages(ctx, roomID)
 
@@ -157,7 +168,7 @@ func (s *Service) PaginateOlder(ctx context.Context, roomID id.RoomID) error {
 	var earliest database.TimelineRowID
 	var hasMin bool
 	s.store.WithRLock(func(st *state.Store) {
-		if r, ok := st.Rooms[roomID]; ok {
+		if r := st.TimelineRoomLocked(roomID); r != nil {
 			reached = r.HistoryStart == state.HistoryReached
 		}
 		earliest, hasMin = earliestTimelineRowID(st.Timelines[roomID])
@@ -167,7 +178,7 @@ func (s *Service) PaginateOlder(ctx context.Context, roomID id.RoomID) error {
 	}
 
 	s.store.WithLock(func(st *state.Store) {
-		if r, ok := st.Rooms[roomID]; ok {
+		if r := st.TimelineRoomLocked(roomID); r != nil {
 			r.LoadingOlder = true
 		}
 	})
@@ -175,7 +186,7 @@ func (s *Service) PaginateOlder(ctx context.Context, roomID id.RoomID) error {
 
 	defer func() {
 		s.store.WithLock(func(st *state.Store) {
-			if r, ok := st.Rooms[roomID]; ok {
+			if r := st.TimelineRoomLocked(roomID); r != nil {
 				r.LoadingOlder = false
 			}
 		})
@@ -226,7 +237,7 @@ func (s *Service) LoadMessageContext(ctx context.Context, roomID id.RoomID, targ
 	var cursor database.TimelineRowID
 	var hasMin bool
 	s.store.WithRLock(func(st *state.Store) {
-		if r, ok := st.Rooms[roomID]; ok {
+		if r := st.TimelineRoomLocked(roomID); r != nil {
 			reached = r.HistoryStart == state.HistoryReached
 		}
 		cursor, hasMin = earliestTimelineRowID(st.Timelines[roomID])

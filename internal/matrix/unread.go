@@ -289,6 +289,9 @@ func (s *Service) sendReceipt(ctx context.Context, roomID id.RoomID, eventID id.
 	if s == nil || roomID == "" || eventID == "" || s.client == nil || !s.client.IsLoggedIn() {
 		return
 	}
+	if s.store != nil && s.store.IsLeftRoom(roomID) {
+		return
+	}
 	key := receiptKey{roomID, threadID, s.readReceiptType()}
 	s.mu.Lock()
 	if s.sentReceipts[key] == eventID {

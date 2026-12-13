@@ -108,7 +108,18 @@ sidebarRooms: 房间
 sidebarNotJoined: 未加入
 sidebarNotJoinedEmpty: 没有其他房间
 sidebarLowPriority: 低优先级
+sidebarLeftRooms: 已退出房间
 sidebarInvites: 邀请
+leftRowStatusLeft: 已退出
+leftRowStatusKicked: 已移出
+leftRowStatusBanned: 已封禁
+leftBannerLeftRoom: 你已退出此房间
+leftBannerLeftSpace: 你已退出此空间
+leftBannerKickedBy: "你已被 {user} 移出"
+leftBannerKicked: 你已被移出此房间
+leftBannerBannedBy: "你已被 {user} 封禁"
+leftBannerBanned: 你已被此房间封禁
+leftBannerReason: "原因：{reason}"
 inviteRowLabel: "{name} 的邀请"
 inviteDirectSubtitle: 邀请你私聊
 inviteInvitedBy: "{name} 邀请了你"
@@ -554,8 +565,11 @@ settingsServerChangePassword: 修改密码
 settingsServerChangeDisplayName: 修改显示名称
 settingsServerChangeAvatar: 修改头像
 settingsServerChangeThreePID: 修改邮箱和手机号
+settingsServerAutoForgetOnLeave: 退出时自动忘记房间
 settingsServerAllowed: 允许
 settingsServerNotAllowed: 不允许
+settingsServerEnabled: 已启用
+settingsServerDisabled: 未启用
 settingsServerGroupAuth: 登录
 settingsServerLoginMethods: 登录方式
 settingsServerLoginOAuth: OAuth 2.0
@@ -855,6 +869,7 @@ cmdUsageHTML: "<html>"
 cmdUsageJSON: "<json>"
 cmdUsageOptMessage: "[消息]"
 cmdUsageRoom: "<房间>"
+cmdUsageOptRoom: "[!房间:服务器]"
 cmdUsageUser: "<@用户:服务器>"
 cmdUsageUserReason: "<@用户:服务器> [原因]"
 cmdUsageUserLevel: "<@用户:服务器> [等级]"
@@ -870,6 +885,7 @@ cmdDescTableflip: "发送以 (╯°□°)╯︵ ┻━┻ 结尾的消息"
 cmdDescUnflip: "发送以 ┬─┬ノ( º _ ºノ) 结尾的消息"
 cmdDescJoin: "通过 #地址:服务器 或 !房间ID 加入房间"
 cmdDescLeave: 离开当前房间
+cmdDescForget: 忘记已退出的房间
 cmdDescInvite: 邀请用户加入此房间
 cmdDescKick: 将用户移出此房间
 cmdDescBan: 在此房间封禁用户
@@ -896,6 +912,7 @@ cmdDescRedact: 按事件 ID 或链接撤回消息
 cmdDescUnencryptedRaw: 向此房间发送未加密的原始事件
 cmdFeedbackJoined: "已加入 {target}"
 cmdFeedbackLeft: 已离开房间
+cmdFeedbackForgotten: "已忘记 {target}"
 cmdFeedbackInvited: "已邀请 {target}"
 cmdFeedbackKicked: "已移出 {target}"
 cmdFeedbackBanned: "已封禁 {target}"
@@ -958,6 +975,7 @@ errPollSending: 请等待投票发送完成
 errPollEnded: 此投票已结束
 errCannotEndPoll: 你无权结束此投票
 errInvalidPoll: 投票需要一个问题和至少两个选项
+errRoomNotLeft: 请先退出房间再忘记
 errCannotLeaveServerNoticeRoom: 你的主服务器不允许退出服务器通知房间
 errJumpDateNoMessages: 此日期前后没有消息
 errJumpDateUnsupported: 你的主服务器不支持跳转到日期
@@ -1665,9 +1683,24 @@ modalSaveEmojiDesc: 选择一个短代码，以便在任意房间使用此自定
 modalShortcodeLabel: 短代码
 modalSave: 保存
 modalLeftTarget: "已退出 {name}"
+modalLeftAndForgotTarget: "已退出并忘记 {name}"
 modalLeaveRoomTitle: 退出房间？
 modalLeaveSpaceTitle: 退出空间？
 modalLeaveRoomConfirm: "确定要退出 {name} 吗？"
+modalLeaveAlsoForgetRoom: 同时忘记房间
+modalLeaveAlsoForgetSpace: 同时忘记空间
+modalLeaveAlsoForgetDesc: 从账户中永久移除历史记录。
+modalLeaveAutoForgetRoom: 当前服务器会在退出时自动忘记房间，历史记录无法恢复。
+modalLeaveAutoForgetSpace: 当前服务器会在退出时自动忘记空间，历史记录无法恢复。
+roomForget: 忘记房间
+spaceForget: 忘记空间
+roomRejoin: 重新加入
+roomRejoined: "已重新加入 {name}"
+roomRejoinFailed: "无法重新加入：{err}"
+modalForgetRoomTitle: 忘记房间？
+modalForgetSpaceTitle: 忘记空间？
+modalForgetRoomConfirm: "确定要永久忘记 {name} 吗？之后将无法再查看其历史记录。"
+modalForgotTarget: "已忘记 {name}"
 modalPinnedTitle: 置顶消息
 modalNoPinned: 此房间暂无置顶消息。
 modalUnpinMessage: 取消置顶消息

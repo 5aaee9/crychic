@@ -20,6 +20,15 @@ func parseCapsJSON(t *testing.T, raw string) *mautrix.RespCapabilities {
 	return &caps
 }
 
+func TestForgetForcedUponLeave(t *testing.T) {
+	for raw, want := range map[string]bool{`{}`: false, `{"m.forget_forced_upon_leave":{}}`: false, `{"m.forget_forced_upon_leave":{"enabled":false}}`: false, `{"m.forget_forced_upon_leave":{"enabled":true}}`: true} {
+		caps := parseCapsJSON(t, `{"capabilities":`+raw+"}")
+		if got := serverCapabilityInfoFrom(caps, nil, nil).ForgetForcedUponLeave; got != want {
+			t.Errorf("%s: got %v", raw, got)
+		}
+	}
+}
+
 func TestParseServerCapabilitiesProfile(t *testing.T) {
 	v115 := &mautrix.RespVersions{Versions: []mautrix.SpecVersion{mautrix.SpecV115}}
 	v116 := &mautrix.RespVersions{Versions: []mautrix.SpecVersion{mautrix.SpecV116}}

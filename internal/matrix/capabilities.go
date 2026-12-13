@@ -19,11 +19,12 @@ const serverCapabilitiesTimeout = 30 * time.Second
 // ServerCapabilities summarizes what the homeserver lets this account do,
 // from /capabilities and the media /config endpoint.
 type ServerCapabilities struct {
-	Loaded            bool
-	CanSetDisplayName bool
-	CanSetAvatar      bool
-	CanSetTimeZone    bool
-	CanSetBio         bool
+	ForgetForcedUponLeave bool
+	Loaded                bool
+	CanSetDisplayName     bool
+	CanSetAvatar          bool
+	CanSetTimeZone        bool
+	CanSetBio             bool
 	// CanChangePassword is m.change_password, which defaults to true.
 	CanChangePassword bool
 	// CanChangeThreePIDs is m.3pid_changes, which defaults to true.
@@ -114,6 +115,9 @@ func parseServerCapabilities(caps *mautrix.RespCapabilities, media *mautrix.Resp
 			versions.Supports(mautrix.FeatureUnstableProfileFields)
 		out.CanSetBio = out.CanSetTimeZone
 	}
+	if raw, ok := c.Custom["m.forget_forced_upon_leave"].(map[string]any); ok {
+		out.ForgetForcedUponLeave, _ = raw["enabled"].(bool)
+	}
 	rawPreview := c.Custom["m.preview_url"]
 	if rawPreview == nil {
 		rawPreview = c.Custom["io.element.msc4452.preview_url"]
@@ -166,6 +170,15 @@ func (s *Service) fetchServerCapabilities(ctx context.Context) {
 		s.log.Warn().Err(err).Msg("Failed to fetch server capabilities")
 		return
 	}
+	// Apply the retention policy before waiting for unrelated media and version requests.
+	forced := parseServerCapabilities(caps, nil, nil).ForgetForcedUponLeave
+	s.client.ForgetForcedUponLeave.Store(forced)
+	if forced {
+		s.mu.Lock()
+		s.serverCaps.ForgetForcedUponLeave = true
+		s.mu.Unlock()
+		s.purgeArchivedRooms(ctx)
+	}
 	if s.client.Client.SpecVersions == nil {
 		if err := s.client.CheckServerVersions(ctx); err != nil {
 			s.log.Warn().Err(err).Msg("Failed to fetch server versions")
@@ -186,6 +199,9 @@ func (s *Service) fetchServerCapabilities(ctx context.Context) {
 func (s *Service) resetServerCapabilities() {
 	s.mu.Lock()
 	s.serverCaps = defaultServerCapabilities()
+	if s.client != nil {
+		s.client.ForgetForcedUponLeave.Store(false)
+	}
 	s.mu.Unlock()
 	s.media.setUploadSizeLimit(0)
 }

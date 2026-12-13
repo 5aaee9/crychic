@@ -91,7 +91,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 		rid := a.selectedRoom.Get()
 		var count int
 		a.store.WithRLock(func(st *state.Store) {
-			if r, ok := st.Rooms[rid]; ok && r.MemberCount > 0 {
+			if r := st.TimelineRoomLocked(rid); r != nil && r.MemberCount > 0 {
 				count = r.MemberCount
 			} else {
 				count = len(st.Members[rid])
@@ -347,7 +347,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 													rid := a.selectedRoom.Get()
 													var isDM bool
 													a.store.WithRLock(func(st *state.Store) {
-														if r := st.Rooms[rid]; r != nil {
+														if r := st.TimelineRoomLocked(rid); r != nil {
 															isDM = r.DMUserID != ""
 														}
 													})

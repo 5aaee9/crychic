@@ -100,7 +100,7 @@ func (s *Service) GetRoomDetails(ctx context.Context, roomID id.RoomID) *RoomDet
 	hasStoreRoom := false
 	s.store.WithRLock(func(st *state.Store) {
 		ownUser = st.Account.UserID
-		if r, ok := st.Rooms[roomID]; ok {
+		if r := st.TimelineRoomLocked(roomID); r != nil {
 			hasStoreRoom = true
 			d.IsSpace = r.IsSpace
 			d.Name = r.Name
@@ -328,7 +328,13 @@ func (s *Service) LeaveRoom(ctx context.Context, roomID id.RoomID) error {
 		return ErrClientUnavailable
 	}
 	_, err := s.client.API.LeaveRoom(ctx, &jsoncmd.LeaveRoomParams{RoomID: roomID})
-	return classifyLeaveError(err)
+	if err != nil {
+		return classifyLeaveError(err)
+	}
+	if s.ServerCapabilities().ForgetForcedUponLeave {
+		return s.client.PurgeLeftRoom(ctx, roomID)
+	}
+	return s.client.ArchiveLeftRoom(ctx, roomID)
 }
 
 // SetRoomFavourite adds or removes the Matrix m.favourite tag on roomID.

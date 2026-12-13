@@ -49,6 +49,22 @@ func (manager *Manager) Invalidate(message MessageRef) {
 	}
 }
 
+// InvalidateRoom stops translations and drops in-memory results when a room is forgotten.
+func (manager *Manager) InvalidateRoom(roomID string) {
+	manager.mutex.Lock()
+	defer manager.mutex.Unlock()
+	for message, task := range manager.tasks {
+		if message.RoomID == roomID {
+			manager.cancelTask(message, task)
+		}
+	}
+	for key := range manager.cache {
+		if key.RoomID == roomID {
+			delete(manager.cache, key)
+		}
+	}
+}
+
 // Close releases pending work and cached text when its owner exits or reconfigures.
 func (manager *Manager) Close() {
 	manager.mutex.Lock()

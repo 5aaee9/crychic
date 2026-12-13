@@ -242,7 +242,26 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 		}
 	}
 	activeRoom := s.ActiveRoom()
+	var forgotten []id.RoomID
+	var scheduled []state.ScheduledMessage
 	s.store.WithLock(func(st *state.Store) {
+		archived := make(map[id.RoomID]bool, len(syncEvt.ArchivedRooms))
+		for _, r := range syncEvt.ArchivedRooms {
+			archived[r.ID] = true
+			info := r.Leave
+			left := &state.LeftRoom{
+				Room:       *s.convertRoom(r, nil),
+				Membership: info.Membership,
+				Sender:     info.Sender,
+				Reason:     info.Reason,
+			}
+			if info.Timestamp > 0 {
+				left.LeftAt = time.UnixMilli(info.Timestamp)
+			}
+			st.LeftRooms[r.ID] = left
+			scheduled = append(scheduled, st.Scheduled[r.ID]...)
+			delete(st.Scheduled, r.ID)
+		}
 		// 1. Update space edges
 		for spaceID, edges := range syncEvt.SpaceEdges {
 			children := make([]id.RoomID, 0, len(edges))
@@ -287,7 +306,14 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 				delete(st.Members, rid)
 				delete(st.MembersRev, rid)
 				delete(st.Typing, rid)
-				delete(st.ReadPositions, rid)
+				delete(st.ReadReceipts, rid)
+				if !archived[rid] {
+					delete(st.LeftRooms, rid)
+					delete(st.ReadPositions, rid)
+					forgotten = append(forgotten, rid)
+					scheduled = append(scheduled, st.Scheduled[rid]...)
+					delete(st.Scheduled, rid)
+				}
 				st.DropThreadsLocked(rid)
 				delete(s.spaceOrders, rid)
 			}
@@ -299,6 +325,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 				continue
 			}
 			if sr.Meta != nil {
+				delete(st.LeftRooms, roomID)
 				st.Rooms[roomID] = s.convertRoom(sr.Meta, st.Rooms[roomID])
 			}
 			decoder := decoders[roomID]
@@ -547,6 +574,20 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 		st.RebuildSpacesLocked()
 	})
 
+	if len(syncEvt.LeftRooms) > 0 {
+		s.typingMu.Lock()
+		if slices.Contains(syncEvt.LeftRooms, s.typingRoom) {
+			s.typingRoom = ""
+			s.typingUntil = time.Time{}
+		}
+		s.typingMu.Unlock()
+	}
+	for _, rid := range forgotten {
+		s.forgetRoomData(rid)
+	}
+	for _, msg := range scheduled {
+		s.cancelLeftScheduled(msg)
+	}
 	if len(readMarkers) > 0 {
 		s.adoptReadMarkers(readMarkers)
 	}
@@ -826,7 +867,7 @@ func (s *Service) ingestPagination(roomID id.RoomID, resp *jsoncmd.PaginationRes
 		}
 		missingReplies = s.resolveTimelineRepliesLocked(st, roomID)
 		historyChanged := false
-		if r, ok := st.Rooms[roomID]; ok {
+		if r := st.TimelineRoomLocked(roomID); r != nil {
 			next := state.HistoryReached
 			if resp.HasMore {
 				next = state.HistoryMore

@@ -79,6 +79,14 @@ func (s *Store) DeleteMessageTranslations(roomID, eventID string) {
 	)
 }
 
+func (s *Store) DeleteRoomTranslations(roomID string) error {
+	if s == nil || s.db == nil || s.closed.Load() {
+		return nil
+	}
+	_, err := s.db.ExecContext(context.Background(), `DELETE FROM translation_cache WHERE room_id = ?`, roomID)
+	return err
+}
+
 // ClearTranslations deletes every persisted translation entry.
 func (s *Store) ClearTranslations() {
 	if s == nil || s.db == nil || s.closed.Load() {

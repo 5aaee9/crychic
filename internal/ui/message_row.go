@@ -489,7 +489,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		_ = a.rev.Get()
 		var pl int
 		a.store.WithRLock(func(st *state.Store) {
-			if r := st.Rooms[m.RoomID]; r == nil || r.DMUserID != "" {
+			if r := st.TimelineRoomLocked(m.RoomID); r == nil || r.DMUserID != "" {
 				return
 			}
 			for _, mem := range st.Members[m.RoomID] {

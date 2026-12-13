@@ -333,7 +333,7 @@ func (a *App) makeDownloadItem(roomID id.RoomID, name, mime string) downloadItem
 	var roomAvatar id.ContentURIString
 	var roomColor int
 	a.store.WithRLock(func(st *state.Store) {
-		if r, ok := st.Rooms[roomID]; ok {
+		if r := st.TimelineRoomLocked(roomID); r != nil {
 			roomName = r.Name
 			roomAbbr = r.Abbr
 			roomAvatar = r.AvatarMXC

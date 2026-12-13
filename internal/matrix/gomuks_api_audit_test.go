@@ -19,6 +19,7 @@ func TestGomuksAPIAudit(t *testing.T) {
 		skipped = "skipped"
 	)
 	audit := map[string]struct{ status, note string }{
+		"ArchiveLeftRoom":                {used, "details.go"},
 		"CalculateRoomID":                {skipped, "Room creation uses the server-assigned ID"},
 		"CancelSend":                     {used, "client_send.go"},
 		"CheckServerVersions":            {used, "capabilities.go"},
@@ -30,6 +31,7 @@ func TestGomuksAPIAudit(t *testing.T) {
 		"Encrypt":                        {used, "scheduled.go"},
 		"EnsureGroupSessionShared":       {skipped, "hicli manages session sharing on send"},
 		"FetchKeysForOutdatedUsers":      {skipped, "Key refresh belongs to hicli's background queue"},
+		"ForgetRoom":                     {used, "left.go"},
 		"GenerateRecoveryKey":            {skipped, "encryption_reset.go owns recovery key creation and confirmation"},
 		"GetCapabilities":                {skipped, "capabilities.go combines mautrix capabilities and versions"},
 		"GetCatchupSync":                 {skipped, "In-process events need no reconnect catch-up payload"},
@@ -89,6 +91,7 @@ func TestGomuksAPIAudit(t *testing.T) {
 		"PauseSync":                      {skipped, "Sync runs for the session lifetime"},
 		"ProcessCommand":                 {skipped, "commands.go routes local commands via HiClient.SendMessage"},
 		"PublishRoom":                    {used, "room_settings.go"},
+		"PurgeLeftRoom":                  {used, "left.go and details.go"},
 		"RTCLivekitDelegateDelayedLeave": {skipped, "No LiveKit calls"},
 		"RTCLivekitGetToken":             {skipped, "No LiveKit calls"},
 		"RedactEvent":                    {skipped, "client_send.go uses mautrix redaction directly"},

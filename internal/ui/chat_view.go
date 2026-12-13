@@ -996,7 +996,7 @@ func readRoomSourceLocked(st *state.Store, rid id.RoomID) (chatTimelineSource, c
 		return src, stamp
 	}
 	src.Rev = st.TimelineRev[rid]
-	if r := st.Rooms[rid]; r != nil {
+	if r := st.TimelineRoomLocked(rid); r != nil {
 		src.HasMoreOlder = r.LoadingOlder || r.HistoryStart != state.HistoryReached
 	}
 	stamp := stampFromSource(src)

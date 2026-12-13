@@ -166,13 +166,17 @@ func (a *App) interactionMenuEntries(target messageMenuTarget) []messageMenuEntr
 	}
 	reply := messageMenuAction{
 		ID: "reply", Icon: lucide.Reply, Label: locales.MsgReply,
+		When: func() bool {
+			m := msgAt()
+			return m == nil || !a.isLeftRoom(m.RoomID)
+		},
 		OnSelect: func(*core.Scope) { m := msgAt(); a.startReplyToMessage(composer(m), m) },
 	}
 	thread := messageMenuAction{
 		ID: "reply-in-thread", Icon: lucide.MessageSquareText, Label: locales.MsgReplyInThread,
 		When: func() bool {
 			m := msgAt()
-			return !snippet && !target.InThread && isRealPersistableEvent(m) && m.ThreadRoot == "" && !m.IsRedacted
+			return !snippet && !target.InThread && isRealPersistableEvent(m) && m.ThreadRoot == "" && !m.IsRedacted && !a.isLeftRoom(m.RoomID)
 		},
 		OnSelect: func(*core.Scope) {
 			if m := msgAt(); m != nil {
@@ -235,7 +239,7 @@ func (a *App) moreMenuEntry(target messageMenuTarget) messageMenuEntry {
 			},
 			When: func() bool {
 				m := msgAt()
-				return target.Kind != messageMenuReplySnippet && m != nil && !m.IsRedacted && !m.IsPending && m.EventID != "" && a.canPinInRoom(m.RoomID)
+				return target.Kind != messageMenuReplySnippet && m != nil && !m.IsRedacted && !m.IsPending && m.EventID != "" && !a.isLeftRoom(m.RoomID) && a.canPinInRoom(m.RoomID)
 			},
 			OnSelect: func(cx *core.Scope) {
 				if m := msgAt(); m != nil {
@@ -250,7 +254,7 @@ func (a *App) moreMenuEntry(target messageMenuTarget) messageMenuEntry {
 		},
 		messageMenuAction{
 			ID: "report", Icon: lucide.Flag, Label: locales.ReportMessage,
-			When:     func() bool { return a.canReportMessage(msgAt()) },
+			When:     func() bool { m := msgAt(); return (m == nil || !a.isLeftRoom(m.RoomID)) && a.canReportMessage(m) },
 			OnSelect: func(*core.Scope) { a.openReportMessage(msgAt()) },
 		})
 }

@@ -163,7 +163,7 @@ func (s *Service) ScheduleText(ctx context.Context, roomID id.RoomID, text strin
 // encryptForRoom returns the event type and content to send content of
 // evtType into roomID with: encrypted when the room is.
 func (s *Service) encryptForRoom(ctx context.Context, roomID id.RoomID, evtType event.Type, content any) (event.Type, any, error) {
-	room, err := s.client.DB.Room.Get(ctx, roomID)
+	room, err := s.client.DB.Room.GetJoined(ctx, roomID)
 	if err != nil {
 		return evtType, nil, fmt.Errorf("failed to get room metadata: %w", err)
 	} else if room == nil {

@@ -113,7 +113,8 @@ type ServerRoomVersion struct {
 
 // ServerCapabilityInfo is what /capabilities and the media config allow this account.
 type ServerCapabilityInfo struct {
-	DefaultRoomVersion string
+	ForgetForcedUponLeave bool
+	DefaultRoomVersion    string
 	// RoomVersions is sorted with numbered versions first, in numeric order.
 	RoomVersions    []ServerRoomVersion
 	ChangePassword  bool
@@ -402,11 +403,12 @@ func serverCapabilityInfoFrom(caps *mautrix.RespCapabilities, media *mautrix.Res
 		c = *caps.Capabilities
 	}
 	out := &ServerCapabilityInfo{
-		ChangePassword:  c.ChangePassword.IsEnabled(),
-		SetDisplayName:  parsed.CanSetDisplayName,
-		SetAvatar:       parsed.CanSetAvatar,
-		ThreePIDChanges: c.ThreePIDChanges.IsEnabled(),
-		UploadSizeLimit: parsed.UploadSizeLimit,
+		ForgetForcedUponLeave: parsed.ForgetForcedUponLeave,
+		ChangePassword:        c.ChangePassword.IsEnabled(),
+		SetDisplayName:        parsed.CanSetDisplayName,
+		SetAvatar:             parsed.CanSetAvatar,
+		ThreePIDChanges:       c.ThreePIDChanges.IsEnabled(),
+		UploadSizeLimit:       parsed.UploadSizeLimit,
 	}
 	if rv := c.RoomVersions; rv != nil {
 		out.DefaultRoomVersion = rv.Default

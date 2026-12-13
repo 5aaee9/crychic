@@ -169,7 +169,18 @@ sidebarRooms: Rooms
 sidebarNotJoined: Not Joined
 sidebarNotJoinedEmpty: No other rooms
 sidebarLowPriority: Low Priority
+sidebarLeftRooms: Left Rooms
 sidebarInvites: Invites
+leftRowStatusLeft: Left
+leftRowStatusKicked: Removed
+leftRowStatusBanned: Banned
+leftBannerLeftRoom: You left this room
+leftBannerLeftSpace: You left this space
+leftBannerKickedBy: "You were removed by {user}"
+leftBannerKicked: You were removed from this room
+leftBannerBannedBy: "You were banned by {user}"
+leftBannerBanned: You were banned from this room
+leftBannerReason: "Reason: {reason}"
 inviteRowLabel: "Invite to {name}"
 inviteDirectSubtitle: Invited you to chat
 inviteInvitedBy: "Invited by {name}"
@@ -638,8 +649,11 @@ settingsServerChangePassword: Change Password
 settingsServerChangeDisplayName: Change Display Name
 settingsServerChangeAvatar: Change Avatar
 settingsServerChangeThreePID: Change Email and Phone
+settingsServerAutoForgetOnLeave: Forget Rooms on Leave
 settingsServerAllowed: Allowed
 settingsServerNotAllowed: Not allowed
+settingsServerEnabled: Enabled
+settingsServerDisabled: Disabled
 settingsServerGroupAuth: Sign-in
 settingsServerLoginMethods: Sign-in Methods
 settingsServerLoginOAuth: OAuth 2.0
@@ -947,6 +961,7 @@ cmdUsageHTML: "<html>"
 cmdUsageJSON: "<json>"
 cmdUsageOptMessage: "[message]"
 cmdUsageRoom: "<room>"
+cmdUsageOptRoom: "[!room:server]"
 cmdUsageUser: "<@user:server>"
 cmdUsageUserReason: "<@user:server> [reason]"
 cmdUsageUserLevel: "<@user:server> [level]"
@@ -962,6 +977,7 @@ cmdDescTableflip: "Send a message ending with (╯°□°)╯︵ ┻━┻"
 cmdDescUnflip: "Send a message ending with ┬─┬ノ( º _ ºノ)"
 cmdDescJoin: "Join a room by #alias:server or !room_id"
 cmdDescLeave: Leave the current room
+cmdDescForget: Forget a left room
 cmdDescInvite: Invite a user to this room
 cmdDescKick: Kick a user from this room
 cmdDescBan: Ban a user from this room
@@ -988,6 +1004,7 @@ cmdDescRedact: Redact an event by ID or link
 cmdDescUnencryptedRaw: Send an unencrypted raw event to this room
 cmdFeedbackJoined: "Joined {target}"
 cmdFeedbackLeft: Left room
+cmdFeedbackForgotten: "Forgot {target}"
 cmdFeedbackInvited: "Invited {target}"
 cmdFeedbackKicked: "Kicked {target}"
 cmdFeedbackBanned: "Banned {target}"
@@ -1051,6 +1068,7 @@ errPollEnded: This poll has ended
 errCannotEndPoll: You are not allowed to end this poll
 errInvalidPoll: A poll needs a question and at least two answers
 errCannotLeaveServerNoticeRoom: Your homeserver does not allow leaving the server notices room
+errRoomNotLeft: Leave the room before forgetting it
 errJumpDateNoMessages: No messages around this date
 errJumpDateUnsupported: Your homeserver does not support jumping to a date
 errCannotForward: This message cannot be forwarded
@@ -1787,9 +1805,24 @@ modalSaveEmojiDesc: Choose a shortcode to use this custom emoji in any room.
 modalShortcodeLabel: Shortcode
 modalSave: Save
 modalLeftTarget: "Left {name}"
+modalLeftAndForgotTarget: "Left and forgot {name}"
 modalLeaveRoomTitle: Leave Room?
 modalLeaveSpaceTitle: Leave Space?
 modalLeaveRoomConfirm: "Are you sure you want to leave {name}?"
+modalLeaveAlsoForgetRoom: Also forget room
+modalLeaveAlsoForgetSpace: Also forget space
+modalLeaveAlsoForgetDesc: Permanently remove history from your account.
+modalLeaveAutoForgetRoom: This server forgets rooms automatically when you leave. History cannot be recovered.
+modalLeaveAutoForgetSpace: This server forgets spaces automatically when you leave. History cannot be recovered.
+roomForget: Forget Room
+spaceForget: Forget Space
+roomRejoin: Rejoin
+roomRejoined: "Rejoined {name}"
+roomRejoinFailed: "Could not rejoin: {err}"
+modalForgetRoomTitle: Forget Room?
+modalForgetSpaceTitle: Forget Space?
+modalForgetRoomConfirm: "Permanently forget {name}? You will no longer be able to read its history."
+modalForgotTarget: "Forgot {name}"
 modalPinnedTitle: Pinned Messages
 modalNoPinned: No pinned messages in this room.
 modalUnpinMessage: Unpin message

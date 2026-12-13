@@ -49,7 +49,7 @@ func (s *Service) SetActiveRoom(roomID id.RoomID) {
 	s.mu.Unlock()
 	if cli != nil {
 		var subscriptions []id.RoomID
-		if roomID != "" {
+		if roomID != "" && (s.store == nil || !s.store.IsLeftRoom(roomID)) {
 			subscriptions = []id.RoomID{roomID}
 		}
 		cli.SetSlidingSubscriptions(subscriptions)

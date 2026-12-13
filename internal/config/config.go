@@ -219,6 +219,7 @@ type Preferences struct {
 	// RoomsCollapsed, LowPriorityCollapsed and NotJoinedExpanded keep room sidebar sections folded or unfolded.
 	RoomsCollapsed       bool `json:"rooms_collapsed,omitempty"`
 	LowPriorityCollapsed bool `json:"low_priority_collapsed,omitempty"`
+	LeftRoomsExpanded    bool `json:"left_rooms_expanded,omitempty"`
 	NotJoinedExpanded    bool `json:"not_joined_expanded,omitempty"`
 	// CollapsedSubSpaces lists the sub-spaces whose room sidebar group is collapsed.
 	CollapsedSubSpaces []string `json:"collapsed_sub_spaces,omitempty"`

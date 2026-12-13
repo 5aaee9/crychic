@@ -10,16 +10,33 @@ import (
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
+	"maunium.net/go/mautrix/id"
 )
 
 func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 	busy := core.NewSignal(cx, false)
 	errText := core.NewSignal(cx, "")
+	alsoForget := core.NewSignal(cx, false)
+
+	cx.Effect(func() {
+		_ = a.leaveRoomTarget.Get()
+		alsoForget.Set(false)
+		errText.Set("")
+	})
+
+	autoForget := func() bool {
+		if a.rev != nil {
+			_ = a.rev.Get()
+		}
+		return a.serverCapabilities().ForgetForcedUponLeave
+	}
 
 	isSpace := func() bool {
 		rid := a.leaveRoomTarget.Get()
 		var space bool
-		a.store.WithRLock(func(st *state.Store) { space = st.Rooms[rid] != nil && st.Rooms[rid].IsSpace })
+		if a.store != nil {
+			a.store.WithRLock(func(st *state.Store) { space = st.Rooms[rid] != nil && st.Rooms[rid].IsSpace })
+		}
 		return space
 	}
 
@@ -46,6 +63,7 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 		}
 		a.leaveRoomTarget.Set("")
 		errText.Set("")
+		alsoForget.Set(false)
 	}
 
 	confirm := func() {
@@ -57,14 +75,26 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 			return
 		}
 		name := roomName()
-		if a.matrix == nil {
+		forced := autoForget()
+		forget := !forced && alsoForget.Get()
+		var run func(context.Context, id.RoomID) error
+		switch {
+		case forget && a.leaveAndForgetRoomFn != nil:
+			run = a.leaveAndForgetRoomFn
+		case !forget && a.leaveRoomFn != nil:
+			run = a.leaveRoomFn
+		case a.matrix != nil && forget:
+			run = a.matrix.LeaveAndForgetRoom
+		case a.matrix != nil:
+			run = a.matrix.LeaveRoom
+		default:
 			a.leaveRoomTarget.Set("")
 			return
 		}
 		busy.Set(true)
 		errText.Set("")
 		go func() {
-			err := a.matrix.LeaveRoom(context.Background(), rid)
+			err := run(context.Background(), rid)
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
@@ -72,7 +102,12 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 					return
 				}
 				a.leaveRoomTarget.Set("")
-				a.showToast(locales.ModalLeftTarget(cx, name))
+				if forget || forced {
+					a.cleanupForgottenRoomUI(rid)
+					a.showToast(locales.ModalLeftAndForgotTarget(cx, name))
+				} else {
+					a.showToast(locales.ModalLeftTarget(cx, name))
+				}
 			})
 		}()
 	}
@@ -93,7 +128,7 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 		Width: 380,
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.All(16), Gap: 10},
+				Style: core.Style{Padding: core.All(16), Gap: 12},
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string {
@@ -101,6 +136,37 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 						},
 						StyleFunc: func() core.Style {
 							return core.Style{FontSize: 13.5, Color: a.palette().Text}
+						},
+					},
+					core.Show{
+						When: autoForget,
+						Then: func(cx *core.Scope) core.Node {
+							return core.Text{
+								ContentFunc: func() string {
+									if isSpace() {
+										return locales.ModalLeaveAutoForgetSpace(cx)
+									}
+									return locales.ModalLeaveAutoForgetRoom(cx)
+								},
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: 12.5, Color: a.palette().Subtext0}
+								},
+							}
+						},
+						Else: func(cx *core.Scope) core.Node {
+							return a.adwBoxedList(cx, a.adwSwitchRowFunc(
+								cx,
+								func() string {
+									if isSpace() {
+										return locales.ModalLeaveAlsoForgetSpace(cx)
+									}
+									return locales.ModalLeaveAlsoForgetRoom(cx)
+								},
+								func() string { return locales.ModalLeaveAlsoForgetDesc(cx) },
+								alsoForget.Get,
+								busy.Get,
+								alsoForget.Set,
+							))
 						},
 					},
 					core.View{
@@ -132,4 +198,176 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 			}, adwButtonDestructive, nil, busy.Get, confirm),
 		},
 	})
+}
+
+func (a *App) forgetRoomDialog(cx *core.Scope) core.Node {
+	busy := core.NewSignal(cx, false)
+	errText := core.NewSignal(cx, "")
+
+	cx.Effect(func() {
+		_ = a.forgetRoomTarget.Get()
+		errText.Set("")
+	})
+
+	isSpace := func() bool {
+		rid := a.forgetRoomTarget.Get()
+		lr, ok := a.leftRoomCopy(rid)
+		return ok && lr.IsSpace
+	}
+
+	roomName := func() string {
+		rid := a.forgetRoomTarget.Get()
+		if rid == "" {
+			return ""
+		}
+		if lr, ok := a.leftRoomCopy(rid); ok && lr.Name != "" {
+			return lr.Name
+		}
+		return string(rid)
+	}
+
+	closeDialog := func() {
+		if busy.Get() {
+			return
+		}
+		a.forgetRoomTarget.Set("")
+		errText.Set("")
+	}
+
+	confirm := func() {
+		if busy.Get() {
+			return
+		}
+		rid := a.forgetRoomTarget.Get()
+		if rid == "" {
+			return
+		}
+		name := roomName()
+		var run func(context.Context, id.RoomID) error
+		switch {
+		case a.forgetRoomFn != nil:
+			run = a.forgetRoomFn
+		case a.matrix != nil:
+			run = a.matrix.ForgetRoom
+		default:
+			a.forgetRoomTarget.Set("")
+			return
+		}
+		busy.Set(true)
+		errText.Set("")
+		go func() {
+			err := run(context.Background(), rid)
+			cx.Post(func() {
+				busy.Set(false)
+				if err != nil {
+					errText.Set(formatMatrixError(locales.For(cx), err))
+					return
+				}
+				a.cleanupForgottenRoomUI(rid)
+				a.showToast(locales.ModalForgotTarget(cx, name))
+			})
+		}()
+	}
+
+	return a.adwPopup(cx, adwPopupSpec{
+		Open: func() bool { return a.forgetRoomTarget.Get() != "" },
+		OnOpenChange: func(open bool, _ base.Reason) {
+			if !open {
+				closeDialog()
+			}
+		},
+		TitleFunc: func() string {
+			if isSpace() {
+				return locales.ModalForgetSpaceTitle(cx)
+			}
+			return locales.ModalForgetRoomTitle(cx)
+		},
+		Width: 380,
+		Body: []core.Node{
+			core.View{
+				Style: core.Style{Padding: core.All(16), Gap: 10},
+				Children: []core.Node{
+					core.Text{
+						ContentFunc: func() string {
+							return locales.ModalForgetRoomConfirm(cx, roomName())
+						},
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: 13.5, Color: a.palette().Text}
+						},
+					},
+					core.View{
+						Style: core.Style{MinHeight: core.Pt(18)},
+						Children: []core.Node{
+							core.Show{
+								When: func() bool { return errText.Get() != "" },
+								Then: func(*core.Scope) core.Node {
+									return core.Text{
+										ContentFunc: errText.Get,
+										StyleFunc: func() core.Style {
+											return core.Style{Color: a.palette().Red, FontSize: 12.5}
+										},
+									}
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+		Footer: []core.Node{
+			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
+			a.adwCompactButtonBusy(cx, func() string {
+				if isSpace() {
+					return locales.SpaceForget(cx)
+				}
+				return locales.RoomForget(cx)
+			}, adwButtonDestructive, nil, busy.Get, confirm),
+		},
+	})
+}
+
+// rejoinLeftRoom joins a previously left room or space and navigates into it.
+func (a *App) rejoinLeftRoom(cx *core.Scope, rid id.RoomID, name string, isSpace bool, busy *core.Signal[bool], onSuccess func()) {
+	if rid == "" || (busy != nil && busy.Get()) {
+		return
+	}
+	var run func(context.Context, string, []string) (id.RoomID, error)
+	switch {
+	case a.joinRoomFn != nil:
+		run = a.joinRoomFn
+	case a.matrix != nil:
+		run = a.matrix.JoinRoom
+	default:
+		return
+	}
+	if name == "" {
+		name = string(rid)
+	}
+	if busy != nil {
+		busy.Set(true)
+	}
+	go func() {
+		joinedID, err := run(context.Background(), string(rid), nil)
+		cx.Post(func() {
+			if busy != nil {
+				busy.Set(false)
+			}
+			if err != nil {
+				a.showToast(locales.RoomRejoinFailed(cx, formatMatrixError(locales.For(cx), err)))
+				return
+			}
+			if onSuccess != nil {
+				onSuccess()
+			}
+			if joinedID == "" {
+				joinedID = rid
+			}
+			if isSpace {
+				a.navigateSpace(joinedID)
+			} else {
+				a.navigateRoom(joinedID)
+			}
+			a.showToast(locales.RoomRejoined(cx, name))
+		})
+	}()
 }

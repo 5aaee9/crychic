@@ -84,6 +84,14 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 	unjoinedFn := func() []state.SpaceChildRoom { return groups.Get().unjoined }
 	hierarchyLoadedFn := func() bool { return groups.Get().hierarchyLoaded }
 	lowPrioFn := func() []state.Room { return groups.Get().lowPriority }
+	leftRooms := core.NewMemoFunc(cx, func() []state.LeftRoom {
+		_ = a.rev.Get()
+		if a.store == nil || a.selectedSpace.Get() != state.SpaceIDHome {
+			return nil
+		}
+		return a.store.LeftRoomList()
+	}, nil)
+	leftRoomsFn := leftRooms.Get
 
 	return core.View{
 		StyleFunc: func() core.Style {
@@ -360,6 +368,28 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 														Then: func(cx *core.Scope) core.Node {
 															return core.Each(lowPrioFn, func(r state.Room) id.RoomID { return r.ID }, func(cx *core.Scope, item func() state.Room, _ func() int) core.Node {
 																return a.roomRow(cx, item)
+															})
+														},
+													},
+												},
+											}
+										},
+									},
+
+									// Left Rooms archive section (Home only)
+									core.Show{
+										When: func() bool { return len(leftRoomsFn()) > 0 },
+										Then: func(cx *core.Scope) core.Node {
+											return core.View{
+												TestID: "sidebar-left-rooms",
+												Style:  core.Style{Gap: 2},
+												Children: []core.Node{
+													a.sectionHeader(cx, func() string { return locales.SidebarLeftRooms(cx) }, a.leftRoomsCollapsed.Get, a.setLeftRoomsCollapsed),
+													core.Show{
+														When: func() bool { return !a.leftRoomsCollapsed.Get() },
+														Then: func(cx *core.Scope) core.Node {
+															return core.Each(leftRoomsFn, func(r state.LeftRoom) id.RoomID { return r.ID }, func(cx *core.Scope, item func() state.LeftRoom, _ func() int) core.Node {
+																return a.leftRoomRow(cx, item)
 															})
 														},
 													},

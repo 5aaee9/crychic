@@ -99,6 +99,7 @@ func TestServerSettingsShowsDetails(t *testing.T) {
 	if got := len(app.Query("text:Not allowed")); got != 3 {
 		t.Fatalf("Not allowed rows = %d, want 3", got)
 	}
+	requireTexts(t, app, "Forget Rooms on Leave", "Disabled")
 
 	featureList := "org.matrix.msc3916\norg.matrix.msc4133"
 	if slices.Contains(app.Texts(), featureList) {
@@ -138,9 +139,9 @@ func TestServerSettingsUnknownParts(t *testing.T) {
 
 	// Federation address, software, identity server, spec versions,
 	// features, default room version, stable room versions, upload limit,
-	// four permissions, sign-in methods and contacts.
-	if got := len(app.Query("text:Unknown")); got != 14 {
-		t.Fatalf("Unknown values = %d, want 14; texts %v", got, app.Texts())
+	// four permissions, forget-on-leave, sign-in methods and contacts.
+	if got := len(app.Query("text:Unknown")); got != 15 {
+		t.Fatalf("Unknown values = %d, want 15; texts %v", got, app.Texts())
 	}
 	if got := len(app.Query("text:Manage Account")); got != 0 {
 		t.Fatalf("Manage Account rows = %d, want 0", got)

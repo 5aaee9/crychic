@@ -38,6 +38,7 @@ var SlashCommands = []SlashCommand{
 	{Name: "unflip", TakesArgs: true},
 	{Name: "join", TakesArgs: true},
 	{Name: "leave", TakesArgs: false},
+	{Name: "forget", TakesArgs: true},
 	{Name: "invite", TakesArgs: true},
 	{Name: "kick", TakesArgs: true},
 	{Name: "ban", TakesArgs: true},
@@ -78,6 +79,7 @@ const (
 	CmdFeedbackNone CommandFeedbackKind = iota
 	CmdFeedbackJoined
 	CmdFeedbackLeft
+	CmdFeedbackForgotten
 	CmdFeedbackInvited
 	CmdFeedbackKicked
 	CmdFeedbackBanned
@@ -286,6 +288,23 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 				return CommandResult{}, err
 			}
 			return CommandResult{FeedbackKind: CmdFeedbackJoined, FeedbackTarget: target, JoinedRoom: rid}, nil
+		})
+	case "forget":
+		target := roomID
+		if args != "" {
+			if !strings.HasPrefix(args, "!") || strings.ContainsAny(args, " \t") {
+				return usage()
+			}
+			target = id.RoomID(args)
+		}
+		if target == "" {
+			return nil, ErrNoRoomSelected
+		}
+		return prepared(func(ctx context.Context) (CommandResult, error) {
+			if err := s.ForgetRoom(ctx, target); err != nil {
+				return CommandResult{}, err
+			}
+			return CommandResult{FeedbackKind: CmdFeedbackForgotten, FeedbackTarget: string(target), LeftRoom: target == roomID}, nil
 		})
 	case "upgraderoom":
 		if roomID == "" {

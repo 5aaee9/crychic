@@ -98,6 +98,12 @@ func (service *Service) ClearCache() {
 	}
 }
 
+func (service *Service) InvalidateRoom(roomID string) {
+	for _, manager := range service.managers {
+		manager.InvalidateRoom(roomID)
+	}
+}
+
 func (service *Service) Close() {
 	for _, manager := range service.managers {
 		manager.Close()

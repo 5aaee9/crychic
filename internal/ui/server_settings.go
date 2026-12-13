@@ -285,6 +285,17 @@ func (a *App) serverCapabilitiesGroup(cx *core.Scope, info *matrix.ServerInfo) c
 			return locales.SettingsServerNotAllowed(cx)
 		}
 	}
+	enabled := func(get func(*matrix.ServerCapabilityInfo) bool) func() string {
+		if caps == nil {
+			return unknown
+		}
+		return func() string {
+			if get(caps) {
+				return locales.SettingsServerEnabled(cx)
+			}
+			return locales.SettingsServerDisabled(cx)
+		}
+	}
 	defaultVersion, uploadLimit := unknown, unknown
 	stableVersions, unstableVersions := unknown, func() string { return "" }
 	if caps != nil {
@@ -325,6 +336,7 @@ func (a *App) serverCapabilitiesGroup(cx *core.Scope, info *matrix.ServerInfo) c
 		a.serverValueRow(cx, func() string { return locales.SettingsServerChangeDisplayName(cx) }, allowed(func(c *matrix.ServerCapabilityInfo) bool { return c.SetDisplayName })),
 		a.serverValueRow(cx, func() string { return locales.SettingsServerChangeAvatar(cx) }, allowed(func(c *matrix.ServerCapabilityInfo) bool { return c.SetAvatar })),
 		a.serverValueRow(cx, func() string { return locales.SettingsServerChangeThreePID(cx) }, allowed(func(c *matrix.ServerCapabilityInfo) bool { return c.ThreePIDChanges })),
+		a.serverValueRow(cx, func() string { return locales.SettingsServerAutoForgetOnLeave(cx) }, enabled(func(c *matrix.ServerCapabilityInfo) bool { return c.ForgetForcedUponLeave })),
 	)
 }
 

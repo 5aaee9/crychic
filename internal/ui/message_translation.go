@@ -307,6 +307,36 @@ func (a *App) setRoomAutoTranslate(roomID id.RoomID, on bool) {
 	a.saveRoomTranslationPrefs(roomID, cfg)
 }
 
+// invalidateRoomTranslations drops all in-memory translations, cancels
+// running jobs, and clears the provider manager cache for a forgotten room.
+func (a *App) invalidateRoomTranslations(roomID id.RoomID) {
+	if roomID == "" {
+		return
+	}
+	if a.roomTranslateSession != nil {
+		if cur := a.roomTranslateSession.GetUntracked(); cur[roomID] {
+			next := maps.Clone(cur)
+			delete(next, roomID)
+			a.roomTranslateSession.Set(next)
+		}
+	}
+	rid := string(roomID)
+	for ref, cancel := range a.translationCancels {
+		if ref.RoomID == rid {
+			cancel()
+			delete(a.translationCancels, ref)
+		}
+	}
+	for ref := range a.translations {
+		if ref.RoomID == rid {
+			delete(a.translations, ref)
+		}
+	}
+	if inv, ok := a.translator.(interface{ InvalidateRoom(string) }); ok {
+		inv.InvalidateRoom(rid)
+	}
+}
+
 func (a *App) stopRoomTranslation(roomID id.RoomID) {
 	if roomID == "" {
 		return

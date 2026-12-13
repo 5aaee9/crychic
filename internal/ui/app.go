@@ -106,6 +106,7 @@ type App struct {
 	roomCollapsed              *core.Signal[bool]
 	unjoinedCollapsed          *core.Signal[bool]
 	lowPrioCollapsed           *core.Signal[bool]
+	leftRoomsCollapsed         *core.Signal[bool]
 	inviteCollapsed            *core.Signal[bool]
 	// collapsedSubSpaces mirrors prefs.CollapsedSubSpaces.
 	collapsedSubSpaces *core.Signal[[]string]
@@ -171,6 +172,10 @@ type App struct {
 	scheduleTextFn         func(ctx context.Context, roomID id.RoomID, text string, rel matrix.Relation, previews []*event.BeeperLinkPreview, at time.Time) error
 	scheduledActionFn      func(ctx context.Context, action scheduledAction, roomID id.RoomID, delayID id.DelayID) error
 	serverCapsFn           func() matrix.ServerCapabilities
+	leaveRoomFn            func(ctx context.Context, roomID id.RoomID) error
+	leaveAndForgetRoomFn   func(ctx context.Context, roomID id.RoomID) error
+	forgetRoomFn           func(ctx context.Context, roomID id.RoomID) error
+	joinRoomFn             func(ctx context.Context, target string, via []string) (id.RoomID, error)
 	fetchServerInfoFn      func(ctx context.Context, serverName string) (matrix.ServerInfo, error)
 	getRoomSourceFn        func(ctx context.Context, roomID id.RoomID) (*matrix.RoomSource, error)
 	getUserTimeZoneFn      func(ctx context.Context, userID id.UserID) (string, error)
@@ -448,7 +453,7 @@ func (a *App) windowTitle() string {
 			title = appTitle + " - " + inv.Name
 			return
 		}
-		if r, ok := st.Rooms[roomID]; ok && r.Name != "" {
+		if r := st.TimelineRoomLocked(roomID); r != nil && r.Name != "" {
 			title = appTitle + " - " + r.Name
 		}
 	})
@@ -605,6 +610,137 @@ func (a *App) setNotJoinedCollapsed(c bool) {
 	a.prefsStore.Save(func(p *config.Preferences) { p.NotJoinedExpanded = !c })
 }
 
+func (a *App) setLeftRoomsCollapsed(c bool) {
+	a.leftRoomsCollapsed.Set(c)
+	a.prefsStore.Save(func(p *config.Preferences) { p.LeftRoomsExpanded = !c })
+}
+
+func (a *App) isLeftRoom(roomID id.RoomID) bool {
+	if roomID == "" || a.store == nil {
+		return false
+	}
+	return a.store.IsLeftRoom(roomID)
+}
+
+func (a *App) isSelectedRoomLeft() bool {
+	if a.rev != nil {
+		_ = a.rev.Get()
+	}
+	if a.selectedRoom == nil {
+		return false
+	}
+	return a.isLeftRoom(a.selectedRoom.Get())
+}
+
+func (a *App) leftRoomCopy(roomID id.RoomID) (state.LeftRoom, bool) {
+	if roomID == "" || a.store == nil {
+		return state.LeftRoom{}, false
+	}
+	var out state.LeftRoom
+	var ok bool
+	a.store.WithRLock(func(st *state.Store) {
+		if lr := st.LeftRooms[roomID]; lr != nil {
+			out = *lr
+			ok = true
+		}
+	})
+	return out, ok
+}
+
+// cleanupForgottenRoomUI clears UI state for a room that was forgotten or purged.
+func (a *App) cleanupForgottenRoomUI(rid id.RoomID) {
+	if rid == "" {
+		return
+	}
+	if a.selectedRoom != nil && a.selectedRoom.GetUntracked() == rid {
+		a.deselectRoom()
+		if a.mobilePane != nil && a.isCompact() {
+			a.mobilePane.Set("rooms")
+		}
+	}
+	delete(a.drafts, rid)
+	for target := range a.threadDrafts {
+		if target.Room == rid {
+			delete(a.threadDrafts, target)
+		}
+	}
+	for target := range a.galleryModes {
+		if target.Room == rid {
+			delete(a.galleryModes, target)
+		}
+	}
+	a.dismissedPinMu.Lock()
+	delete(a.dismissedPin, rid)
+	a.dismissedPinMu.Unlock()
+	a.invalidateRoomTranslations(rid)
+	if a.detailsRoom != nil && a.detailsRoom.GetUntracked() == rid {
+		a.detailsRoom.Set("")
+	}
+	if a.leaveRoomTarget != nil && a.leaveRoomTarget.GetUntracked() == rid {
+		a.leaveRoomTarget.Set("")
+	}
+	if a.forgetRoomTarget != nil && a.forgetRoomTarget.GetUntracked() == rid {
+		a.forgetRoomTarget.Set("")
+	}
+}
+
+// syncUIOnStateChange reconciles open room/dialogs after store updates,
+// handling rooms that were forgotten on another device or became read-only.
+func (a *App) syncUIOnStateChange() {
+	if a.store == nil {
+		return
+	}
+	if a.selectedRoom != nil {
+		if rid := a.selectedRoom.GetUntracked(); rid != "" {
+			var joined, left bool
+			a.store.WithRLock(func(st *state.Store) {
+				joined = st.Rooms[rid] != nil
+				left = st.LeftRooms[rid] != nil
+			})
+			switch {
+			case !joined && !left:
+				a.cleanupForgottenRoomUI(rid)
+			case left:
+				if a.threadRoot != nil && a.threadRoot.GetUntracked() != "" {
+					a.closeThread()
+				}
+				if a.composer != nil {
+					if a.composer.text.GetUntracked() != "" {
+						a.composer.clearDraftTranslation()
+						a.composer.text.Set("")
+					}
+					if a.composer.replyTo.GetUntracked() != nil {
+						a.composer.replyTo.Set(nil)
+					}
+					if a.composer.editing.GetUntracked() != nil {
+						a.composer.editing.Set(nil)
+					}
+				}
+				delete(a.drafts, rid)
+				if a.rightPane != nil {
+					if p := a.rightPane.GetUntracked(); p == emojiRightPane || p == "thread" || p == "threads" {
+						a.rightPane.Set("")
+					}
+				}
+			}
+		}
+	}
+	if a.detailsRoom != nil {
+		if rid := a.detailsRoom.GetUntracked(); rid != "" {
+			d := a.detailsData.GetUntracked()
+			if d != nil && !d.Unjoined {
+				var exists bool
+				a.store.WithRLock(func(st *state.Store) {
+					exists = st.Rooms[rid] != nil || st.LeftRooms[rid] != nil
+				})
+				if !exists {
+					a.detailsRoom.Set("")
+				}
+			}
+		}
+	}
+}
+
 // deselectRoom leaves the open room, keeping its draft, so the main pane is blank.
 func (a *App) deselectRoom() {
 	prev := a.selectedRoom.Get()
@@ -613,7 +749,9 @@ func (a *App) deselectRoom() {
 	}
 	a.prof.Record(uiprof.ActorUser, "user.deselect_room", string(prev), nil)
 	a.closeThread()
-	a.drafts[prev] = a.composer.text.Get()
+	if !a.isLeftRoom(prev) {
+		a.drafts[prev] = a.composer.text.Get()
+	}
 	a.chatView.SnapshotAndLeaveRoom(prev, "")
 	a.selectedRoom.Set("")
 	a.composer.clearDraftTranslation()
@@ -647,15 +785,23 @@ func (a *App) selectRoom(roomID id.RoomID) {
 		return
 	}
 	a.closeThread()
-	if prev != "" {
+	if prev != "" && !a.isLeftRoom(prev) {
 		a.drafts[prev] = a.composer.text.Get()
 	}
 	a.chatView.SnapshotAndLeaveRoom(prev, roomID)
 
-	nextDraft := a.drafts[roomID]
-	if a.matrix == nil {
-		if svc := a.localMatrix(); svc != nil {
-			svc.MarkRoomEnteredRead(context.Background(), roomID)
+	left := a.isLeftRoom(roomID)
+	nextDraft := ""
+	if !left {
+		nextDraft = a.drafts[roomID]
+		if a.matrix == nil {
+			if svc := a.localMatrix(); svc != nil {
+				svc.MarkRoomEnteredRead(context.Background(), roomID)
+			}
+		}
+	} else if a.rightPane != nil {
+		if p := a.rightPane.GetUntracked(); p == emojiRightPane || p == "thread" || p == "threads" {
+			a.rightPane.Set("")
 		}
 	}
 
@@ -674,7 +820,9 @@ func (a *App) selectRoom(roomID id.RoomID) {
 
 	if a.matrix != nil {
 		a.matrix.SetActiveRoom(roomID)
-		a.matrix.MarkRoomEnteredRead(context.Background(), roomID)
+		if !left {
+			a.matrix.MarkRoomEnteredRead(context.Background(), roomID)
+		}
 		go a.matrix.EnsureRoomLoaded(context.Background(), roomID)
 	}
 }
@@ -761,6 +909,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.roomCollapsed = core.NewSignal(cx, prefs.RoomsCollapsed)
 	a.unjoinedCollapsed = core.NewSignal(cx, !prefs.NotJoinedExpanded)
 	a.lowPrioCollapsed = core.NewSignal(cx, prefs.LowPriorityCollapsed)
+	a.leftRoomsCollapsed = core.NewSignal(cx, !prefs.LeftRoomsExpanded)
 	a.inviteCollapsed = core.NewSignal(cx, false)
 	a.collapsedSubSpaces = core.NewSignalFunc(cx, slices.Clone(prefs.CollapsedSubSpaces), slices.Equal[[]string])
 	a.collapsedTags = core.NewSignalFunc(cx, slices.Clone(prefs.CollapsedTags), slices.Equal[[]string])
@@ -813,6 +962,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.endPollTarget = core.NewSignal[*state.Message](cx, nil)
 	a.forwardTarget = core.NewSignal[*forwardRequest](cx, nil)
 	a.leaveRoomTarget = core.NewSignal[id.RoomID](cx, "")
+	a.forgetRoomTarget = core.NewSignal[id.RoomID](cx, "")
 	a.removeSpaceChildTarget = core.NewSignal(cx, spaceChildRemoval{})
 	a.sendLaterTarget = core.NewSignal[*sendLaterRequest](cx, nil)
 	a.createPollTarget = core.NewSignal[*createPollRequest](cx, nil)
@@ -989,6 +1139,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					a.roomSourceDialog(cx),
 					a.pinnedMessagesDialog(cx),
 					a.leaveRoomDialog(cx),
+					a.forgetRoomDialog(cx),
 					a.removeSpaceChildDialog(cx),
 					a.blockInviterDialog(cx),
 					a.inviteUserDialog(cx),

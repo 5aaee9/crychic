@@ -230,6 +230,9 @@ func (a *App) adwMessageContextMenu(
 		core.Show{
 			When: func() bool {
 				m := msgAt()
+				if m != nil && a.isLeftRoom(m.RoomID) {
+					return false
+				}
 				return m == nil || m.SendError == ""
 			},
 			Then: func(barCx *core.Scope) core.Node {

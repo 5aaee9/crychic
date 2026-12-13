@@ -35,9 +35,10 @@ type modalState struct {
 	deactivateOpen *core.Signal[bool]
 	deleteTarget   *core.Signal[*state.Message]
 	// endPollTarget is the poll whose end is being confirmed.
-	endPollTarget   *core.Signal[*state.Message]
-	forwardTarget   *core.Signal[*forwardRequest]
-	leaveRoomTarget *core.Signal[id.RoomID]
+	endPollTarget    *core.Signal[*state.Message]
+	forwardTarget    *core.Signal[*forwardRequest]
+	leaveRoomTarget  *core.Signal[id.RoomID]
+	forgetRoomTarget *core.Signal[id.RoomID]
 	// removeSpaceChildTarget is the room the Remove from Space dialog asks about.
 	removeSpaceChildTarget *core.Signal[spaceChildRemoval]
 	sendLaterTarget        *core.Signal[*sendLaterRequest]

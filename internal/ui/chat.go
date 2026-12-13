@@ -76,7 +76,7 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 		rid := a.selectedRoom.Get()
 		var out state.Room
 		a.store.WithRLock(func(st *state.Store) {
-			if r, ok := st.Rooms[rid]; ok {
+			if r := st.TimelineRoomLocked(rid); r != nil {
 				out = *r
 			}
 		})
@@ -190,15 +190,22 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 			a.knockRequestsBanner(cx),
 			a.pinnedMessageBar(cx),
 			a.chatTimeline(cx, newMessagesCount, newMsgSenders),
-			a.chatTypingStrip(typingText),
+			core.Show{
+				When: func() bool { return !a.isSelectedRoomLeft() },
+				Then: func(*core.Scope) core.Node { return a.chatTypingStrip(typingText) },
+			},
 			core.Show{
 				When: a.hasSelectedMessages,
 				Then: a.messageSelectionBar,
 			},
+			core.Show{
+				When: func() bool { return !a.hasSelectedMessages() && a.isSelectedRoomLeft() },
+				Then: a.leftRoomBanner,
+			},
 			core.View{
 				StyleFunc: func() core.Style {
 					st := core.Style{FlexShrink: core.NoShrink}
-					if a.hasSelectedMessages() {
+					if a.hasSelectedMessages() || a.isSelectedRoomLeft() {
 						st.Display = core.DisplayNone
 					}
 					return st

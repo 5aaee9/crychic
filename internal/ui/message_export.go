@@ -217,7 +217,7 @@ func (a *App) startExportSelectedMessagesImage(cx *core.Scope) {
 	)
 	a.store.WithRLock(func(st *state.Store) {
 		tl = append([]*state.Message(nil), st.Timelines[rid]...)
-		if r := st.Rooms[rid]; r != nil {
+		if r := st.TimelineRoomLocked(rid); r != nil {
 			roomName = r.Name
 			roomAbbr = r.Abbr
 			roomMXC = r.AvatarMXC

@@ -38,6 +38,9 @@ func (a *App) selfUserID() id.UserID {
 }
 
 func (a *App) canEditMessage(m *state.Message) bool {
+	if m != nil && a.isLeftRoom(m.RoomID) {
+		return false
+	}
 	return messageEditableBy(m, a.selfUserID())
 }
 
@@ -76,7 +79,7 @@ func (a *App) lastEditableMessage(roomID id.RoomID, thread id.EventID) *state.Me
 }
 
 func (a *App) canDeleteMessage(m *state.Message) bool {
-	if m == nil || m.IsRedacted || m.IsPending || m.EventID == "" {
+	if m == nil || m.IsRedacted || m.IsPending || m.EventID == "" || a.isLeftRoom(m.RoomID) {
 		return false
 	}
 	uid := a.selfUserID()
@@ -206,7 +209,7 @@ func (a *App) withPendingReactions(evt id.EventID, reactions []state.Reaction) [
 }
 
 func (a *App) toggleMessageReaction(cx *core.Scope, m *state.Message, key string) {
-	if m == nil || key == "" {
+	if m == nil || key == "" || a.isLeftRoom(m.RoomID) {
 		return
 	}
 	if !messageHasOwnReaction(m, key) {

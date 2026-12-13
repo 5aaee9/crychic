@@ -180,6 +180,9 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 }
 
 func (a *App) applyCommandResult(cx *core.Scope, rid id.RoomID, res matrix.CommandResult) {
+	if res.FeedbackKind == matrix.CmdFeedbackForgotten && res.FeedbackTarget != "" {
+		a.cleanupForgottenRoomUI(id.RoomID(res.FeedbackTarget))
+	}
 	if res.FeedbackKind != matrix.CmdFeedbackNone {
 		a.showToast(formatCommandFeedback(locales.For(cx), res))
 	} else if res.LocalNotice != "" {

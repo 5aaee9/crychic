@@ -62,7 +62,7 @@ func (a *App) roomKnockRequests(roomID id.RoomID) []matrix.KnockRequest {
 // user can answer, cheaply enough to run on every state change.
 func (a *App) roomKnockRequestCount(roomID id.RoomID) int {
 	_ = a.rev.Get()
-	if roomID == "" {
+	if roomID == "" || a.isLeftRoom(roomID) {
 		return 0
 	}
 	caps := a.knockModerationCaps(roomID)

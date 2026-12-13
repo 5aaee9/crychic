@@ -36,6 +36,7 @@ type Store struct {
 	SpaceChildOrders map[id.RoomID]map[id.RoomID]string
 	SpaceHierarchy   map[id.RoomID][]SpaceChildRoom
 	Rooms            map[id.RoomID]*Room
+	LeftRooms        map[id.RoomID]*LeftRoom
 	Invites          map[id.RoomID]Invite
 	Timelines        map[id.RoomID][]*Message
 	TimelineRev      map[id.RoomID]uint64
@@ -82,6 +83,7 @@ func NewStore() *Store {
 		SpaceChildOrders: make(map[id.RoomID]map[id.RoomID]string),
 		SpaceHierarchy:   make(map[id.RoomID][]SpaceChildRoom),
 		Rooms:            make(map[id.RoomID]*Room),
+		LeftRooms:        make(map[id.RoomID]*LeftRoom),
 		Invites:          make(map[id.RoomID]Invite),
 		Timelines:        make(map[id.RoomID][]*Message),
 		TimelineRev:      make(map[id.RoomID]uint64),
@@ -145,6 +147,7 @@ func (s *Store) Clear() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.Rooms = make(map[id.RoomID]*Room)
+	s.LeftRooms = make(map[id.RoomID]*LeftRoom)
 	s.Invites = make(map[id.RoomID]Invite)
 	s.Timelines = make(map[id.RoomID][]*Message)
 	s.TimelineRev = make(map[id.RoomID]uint64)
@@ -520,7 +523,7 @@ func (s *Store) RoomGroupsForSpace(spaceID id.RoomID, filter RoomFilter, order R
 		list, loaded := s.SpaceHierarchy[selected]
 		g.HierarchyLoaded = loaded
 		for _, ch := range list {
-			if _, joined := s.Rooms[ch.ID]; joined {
+			if _, joined := s.Rooms[ch.ID]; joined || s.LeftRooms[ch.ID] != nil {
 				continue
 			}
 			if _, invited := s.Invites[ch.ID]; invited {

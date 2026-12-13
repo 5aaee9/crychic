@@ -154,6 +154,8 @@ func searchEventRowIDs(ctx context.Context, db *sql.DB, query string, roomID id.
 	if roomID != "" {
 		q += ` AND room_id = ?`
 		args = append(args, roomID)
+	} else {
+		q += ` AND room_id NOT IN (SELECT room_id FROM left_room)`
 	}
 	q += ` ORDER BY timestamp DESC LIMIT ?`
 	args = append(args, limit)

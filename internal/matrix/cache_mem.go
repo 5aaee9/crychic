@@ -29,7 +29,7 @@ func trimTimelineHeadLocked(st *state.Store, roomID id.RoomID, limit int) {
 	copy(trimmed, tl[len(tl)-limit:])
 	st.Timelines[roomID] = trimmed
 	st.TimelineRev[roomID]++
-	if r := st.Rooms[roomID]; r != nil {
+	if r := st.TimelineRoomLocked(roomID); r != nil {
 		r.HistoryStart = state.HistoryMore
 	}
 }
@@ -91,6 +91,16 @@ func (c *eventLRU) GetByID(eventID id.EventID) *database.Event {
 		return nil
 	}
 	return ev
+}
+
+func (c *eventLRU) removeRoom(rid id.RoomID) {
+	for rowID, el := range c.cache.items {
+		ev := c.cache.entryOf(el).value
+		if ev.RoomID == rid {
+			delete(c.byEventID, ev.ID)
+			c.cache.remove(rowID)
+		}
+	}
 }
 
 func (c *eventLRU) Clear() {

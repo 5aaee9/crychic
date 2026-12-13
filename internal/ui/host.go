@@ -83,6 +83,7 @@ func (a *App) NotifyStateChanged() {
 		if a.previewURLEnabled != nil {
 			a.previewURLEnabled.Set(a.serverCapabilities().PreviewURLEnabled)
 		}
+		a.syncUIOnStateChange()
 		a.rev.Update(func(n uint64) uint64 { return n + 1 })
 	})
 }

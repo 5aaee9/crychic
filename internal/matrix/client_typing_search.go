@@ -17,6 +17,9 @@ func (s *Service) SetTyping(ctx context.Context, roomID id.RoomID, typing bool) 
 	if s == nil || roomID == "" || s.client == nil || !s.client.IsLoggedIn() {
 		return
 	}
+	if s.store != nil && s.store.IsLeftRoom(roomID) {
+		return
+	}
 	if s.prefs.Get().DisableTypingNotifications {
 		return
 	}
