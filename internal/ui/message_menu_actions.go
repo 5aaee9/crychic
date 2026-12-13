@@ -1,0 +1,441 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package ui
+
+import (
+	"cmp"
+	"context"
+	"strings"
+
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/locales"
+	"crychic/internal/matrix"
+	"crychic/internal/state"
+)
+
+func (a *App) failedMenuEntries(msgAt func() *state.Message) []messageMenuEntry {
+	return []messageMenuEntry{
+		menuItemEntry(messageMenuAction{
+			ID: "retry-send", Icon: lucide.RotateCw, Label: locales.MsgRetrySend,
+			When:     func() bool { m := msgAt(); return m != nil && m.SendError != "" && m.TransactionID != "" },
+			OnSelect: func(cx *core.Scope) { a.retryFailedMessage(cx, msgAt()) },
+		}),
+		menuItemEntry(messageMenuAction{
+			ID: "cancel-send", Icon: lucide.X, Label: locales.MsgCancelSend, Destructive: true,
+			When:     func() bool { m := msgAt(); return m != nil && m.SendError != "" },
+			OnSelect: func(cx *core.Scope) { a.cancelFailedMessage(cx, msgAt()) },
+		}),
+	}
+}
+
+func (a *App) retryFailedMessage(cx *core.Scope, m *state.Message) {
+	if m == nil || m.SendError == "" || m.TransactionID == "" || a.matrix == nil {
+		return
+	}
+	roomID, txnID := m.RoomID, m.TransactionID
+	go func() {
+		if err := a.matrix.ResendMessage(context.Background(), roomID, txnID); err != nil {
+			errCopy := err
+			cx.Post(func() { a.showToast(locales.MsgRetryFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
+		}
+	}()
+}
+
+func (a *App) cancelFailedMessage(cx *core.Scope, m *state.Message) {
+	if m == nil || m.SendError == "" {
+		return
+	}
+	roomID, evtID, txnID := m.RoomID, m.EventID, m.TransactionID
+	if a.matrix != nil {
+		go func() {
+			if err := a.matrix.CancelFailedMessage(context.Background(), roomID, evtID, txnID); err != nil {
+				errCopy := err
+				cx.Post(func() { a.showToast(locales.MsgCancelFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
+			}
+		}()
+		return
+	}
+	if svc := a.localMatrix(); svc != nil {
+		_ = svc.CancelFailedMessage(context.Background(), roomID, evtID, txnID)
+	}
+	a.NotifyStateChanged()
+}
+
+func (a *App) linkMenuEntry(link func() string) messageMenuEntry {
+	return menuSplitEntry(messageMenuAction{
+		ID: "open-link", Icon: lucide.ExternalLink,
+		Label: func(cx *core.Scope) string { return formatLinkMenuOpenLabel(locales.For(cx), link()) },
+		When:  func() bool { return isSafeExternalURL(link()) },
+		OnSelect: func(cx *core.Scope) {
+			if url := link(); isSafeExternalURL(url) {
+				cx.OpenURL(url, nil)
+			}
+		},
+	}, messageMenuAction{
+		ID: "copy-link", Icon: lucide.Copy, Label: locales.MsgCopyLink,
+		When: func() bool { return link() != "" },
+		OnSelect: func(cx *core.Scope) {
+			if url := link(); url != "" {
+				cx.SetClipboard(url)
+				a.showToast(locales.MsgCopiedLink(cx))
+			}
+		},
+	})
+}
+
+func (a *App) jumpMenuAction(target messageMenuTarget) messageMenuAction {
+	return messageMenuAction{
+		ID: "jump", Icon: lucide.ArrowUpRight, Label: locales.MsgJumpToMessage,
+		When: func() bool { m := target.Message(); return m != nil && m.EventID != "" },
+		OnSelect: func(cx *core.Scope) {
+			if target.OnJumpToMessage != nil {
+				target.OnJumpToMessage(cx)
+				return
+			}
+			m := target.Message()
+			if m == nil || m.EventID == "" {
+				return
+			}
+			var from id.EventID
+			if target.ReplyFromEventID != nil {
+				from = target.ReplyFromEventID()
+			}
+			a.jumpToMessageFrom(m.RoomID, m.EventID, from)
+		},
+	}
+}
+
+func (a *App) interactionMenuEntries(target messageMenuTarget) []messageMenuEntry {
+	msgAt := target.Message
+	snippet := target.Kind == messageMenuReplySnippet
+	composer := func(m *state.Message) *composerState {
+		if snippet {
+			return a.composerForMessage(m)
+		}
+		if target.InThread {
+			return a.threadComposer
+		}
+		return a.composer
+	}
+	var entries []messageMenuEntry
+	if snippet {
+		entries = append(entries, menuItemEntry(a.jumpMenuAction(target)))
+	}
+	reply := messageMenuAction{
+		ID: "reply", Icon: lucide.Reply, Label: locales.MsgReply,
+		OnSelect: func(*core.Scope) { m := msgAt(); a.startReplyToMessage(composer(m), m) },
+	}
+	thread := messageMenuAction{
+		ID: "reply-in-thread", Icon: lucide.MessageSquareText, Label: locales.MsgReplyInThread,
+		When: func() bool {
+			m := msgAt()
+			return !snippet && !target.InThread && isRealPersistableEvent(m) && m.ThreadRoot == "" && !m.IsRedacted
+		},
+		OnSelect: func(*core.Scope) {
+			if m := msgAt(); m != nil {
+				a.openThread(m.RoomID, m.EventID)
+			}
+		},
+	}
+	forward := messageMenuAction{
+		ID: "forward", Icon: lucide.Forward, Label: locales.MsgForward,
+		When:     func() bool { return !snippet && canForwardMessage(msgAt()) },
+		OnSelect: func(*core.Scope) { a.openForward(msgAt()) },
+	}
+	selectMessage := messageMenuAction{
+		ID: "select", Icon: lucide.CircleCheck, Label: locales.MsgSelect,
+		When: func() bool { m := msgAt(); return !snippet && !target.InThread && m != nil && m.EventID != "" },
+		OnSelect: func(cx *core.Scope) {
+			if m := msgAt(); m != nil && m.EventID != "" {
+				a.startMessageSelection(cx, m.EventID)
+			}
+		},
+	}
+	edit := messageMenuAction{
+		ID: "edit", Icon: lucide.Pencil, Label: locales.MsgEdit,
+		When: func() bool {
+			return (!snippet || target.ReplyTargetFull != nil && target.ReplyTargetFull()) && a.canEditMessage(msgAt())
+		},
+		OnSelect: func(*core.Scope) { m := msgAt(); a.startEditMessage(composer(m), m) },
+	}
+	return append(entries, menuSplitEntry(reply, thread), menuSplitEntry(forward, selectMessage), menuItemEntry(edit))
+}
+
+func (a *App) moreMenuEntry(target messageMenuTarget) messageMenuEntry {
+	msgAt := target.Message
+	pinned := func() bool { m := msgAt(); return m != nil && a.isMessagePinned(m.RoomID, m.EventID) }
+	return menuSubmenuEntry("more", lucide.Ellipsis, locales.MsgMenuMore,
+		messageMenuAction{
+			ID: "copy-message-link", Icon: lucide.Link, Label: locales.MsgCopyMessageLink,
+			When: func() bool { m := msgAt(); return m != nil && matrix.FormatMessageLink(m.RoomID, m.EventID) != "" },
+			OnSelect: func(cx *core.Scope) {
+				if m := msgAt(); m != nil {
+					if link := matrix.FormatMessageLink(m.RoomID, m.EventID); link != "" {
+						cx.SetClipboard(link)
+						a.showToast(locales.MsgCopiedMessageLink(cx))
+					}
+				}
+			},
+		},
+		messageMenuAction{
+			ID: "pin", Icon: func() *core.SVG {
+				if pinned() {
+					return lucide.PinOff()
+				}
+				return lucide.Pin()
+			},
+			Label: func(cx *core.Scope) string {
+				if pinned() {
+					return locales.MsgUnpin(cx)
+				}
+				return locales.MsgPin(cx)
+			},
+			When: func() bool {
+				m := msgAt()
+				return target.Kind != messageMenuReplySnippet && m != nil && !m.IsRedacted && !m.IsPending && m.EventID != "" && a.canPinInRoom(m.RoomID)
+			},
+			OnSelect: func(cx *core.Scope) {
+				if m := msgAt(); m != nil {
+					a.togglePinMessage(cx, m.RoomID, m.EventID)
+				}
+			},
+		},
+		messageMenuAction{
+			ID: "properties", Icon: lucide.Info, Label: locales.MsgProperties,
+			When:     func() bool { m := msgAt(); return a.canShowMessageProperties() && m != nil && m.EventID != "" },
+			OnSelect: func(*core.Scope) { a.openMessageProperties(msgAt()) },
+		},
+		messageMenuAction{
+			ID: "report", Icon: lucide.Flag, Label: locales.ReportMessage,
+			When:     func() bool { return a.canReportMessage(msgAt()) },
+			OnSelect: func(*core.Scope) { a.openReportMessage(msgAt()) },
+		})
+}
+
+func (a *App) copyTextMenuAction(target messageMenuTarget) messageMenuAction {
+	snippet := target.Kind == messageMenuReplySnippet
+	return messageMenuAction{
+		ID: "copy-text", Icon: lucide.Copy, Label: locales.MsgCopyText,
+		When: func() bool {
+			m := target.Message()
+			return m != nil && m.Body != "" && (snippet || showMessageBodyText(m))
+		},
+		OnSelect: func(cx *core.Scope) {
+			if !snippet && target.SelectedText != nil {
+				if selection := target.SelectedText(); selection != "" {
+					cx.SetClipboard(selection)
+					a.showToast(locales.MsgCopied(cx))
+					return
+				}
+			}
+			if !snippet && target.ActiveReplacement != nil {
+				if replacement, ok := target.ActiveReplacement(); ok {
+					cx.SetClipboard(translatedPlainText(replacement.Text, replacement.Format))
+					a.showToast(locales.MsgCopiedMessage(cx))
+					return
+				}
+			}
+			if m := target.Message(); m != nil && m.Body != "" {
+				cx.SetClipboard(m.Body)
+				a.showToast(locales.MsgCopiedMessage(cx))
+			}
+		},
+	}
+}
+
+func (a *App) locationMenuEntry(msgAt func() *state.Message) messageMenuEntry {
+	valid := func() bool { return isLocationMessage(msgAt()) }
+	return menuSplitEntry(messageMenuAction{
+		ID: "open-map", Icon: lucide.ExternalLink, Label: locales.MsgLocationOpenMap, When: valid,
+		OnSelect: func(cx *core.Scope) {
+			if m := msgAt(); isLocationMessage(m) {
+				cx.OpenURL(locationMapURL(m.Location), nil)
+			}
+		},
+	}, messageMenuAction{
+		ID: "copy-coordinates", Icon: lucide.Copy, Label: locales.MsgLocationCopyCoordinates, When: valid,
+		OnSelect: func(cx *core.Scope) {
+			if m := msgAt(); isLocationMessage(m) {
+				if coords := formatCoordinates(m.Location); coords != "" {
+					cx.SetClipboard(coords)
+					a.showToast(locales.MsgLocationCopiedCoordinates(cx))
+				}
+			}
+		},
+	})
+}
+
+func (a *App) mediaMenuEntries(target messageMenuTarget) []messageMenuEntry {
+	mediaAt := target.Media
+	if mediaAt == nil {
+		mediaAt = target.Message
+	}
+	pane := target.Kind == messageMenuAttachmentPane
+	file := target.Kind == messageMenuFile || pane && isAttachmentMessage(mediaAt())
+	sticker := target.Kind == messageMenuSticker
+	download, saveAs, open := a.attachmentMenuActions(mediaAt)
+	filename := func() string {
+		if m := mediaAt(); m != nil {
+			return cmp.Or(m.MediaFilename, m.Body)
+		}
+		return ""
+	}
+	copyName := messageMenuAction{
+		ID: "copy-filename", Icon: lucide.Copy, Label: locales.AttachCopyFileName,
+		When: func() bool { return filename() != "" },
+		OnSelect: func(cx *core.Scope) {
+			if name := filename(); name != "" {
+				cx.SetClipboard(name)
+				a.showToast(locales.AttachCopiedFileName(cx))
+			}
+		},
+	}
+	if file {
+		entries := []messageMenuEntry{
+			menuSplitEntry(download, copyName),
+			menuSubmenuEntry("attachment", lucide.Paperclip, locales.MsgAttachmentTitle, saveAs, open),
+		}
+		if !pane {
+			entries = append(entries, menuItemEntry(a.captionMenuAction(target)))
+		}
+		return entries
+	}
+	copyImage := messageMenuAction{
+		ID: "copy-image", Icon: lucide.Copy, Label: locales.AttachCopyImage,
+		When:     func() bool { return isImageMessage(mediaAt()) },
+		OnSelect: func(cx *core.Scope) { a.copyImageFromMessage(cx, mediaAt()) },
+	}
+	view := messageMenuAction{
+		ID: "view-media", Icon: func() *core.SVG {
+			if isVideoMessage(mediaAt()) {
+				return lucide.Play()
+			}
+			return lucide.Maximize2()
+		},
+		Label: func(cx *core.Scope) string {
+			switch {
+			case sticker:
+				return locales.MsgViewSticker(cx)
+			case isVideoMessage(mediaAt()):
+				return locales.AttachPlayVideo(cx)
+			default:
+				return locales.AttachViewImage(cx)
+			}
+		},
+		When: func() bool { m := mediaAt(); return isVideoMessage(m) || isImageMessage(m) },
+		OnSelect: func(*core.Scope) {
+			if target.OpenLightbox != nil {
+				target.OpenLightbox()
+				return
+			}
+			if m := mediaAt(); isVideoMessage(m) || isImageMessage(m) {
+				a.lightbox.Set(lightboxTargetFromMessage(m))
+			}
+		},
+	}
+	entries := []messageMenuEntry{menuSplitEntry(copyImage, download)}
+	items := []messageMenuAction{view, saveAs, open}
+	if sticker {
+		entries = append(entries, a.stickerPackMenuEntry(mediaAt, target.StickerDetails))
+	} else {
+		items = append(items, copyName)
+		if !pane {
+			items = append(items, a.captionMenuAction(target))
+		}
+	}
+	return append(entries, menuSubmenuEntry("media", lucide.Image, locales.AttachTabMedia, items...))
+}
+
+func (a *App) captionMenuAction(target messageMenuTarget) messageMenuAction {
+	// A gallery item's caption is independent of its parent event's translation.
+	if target.Media != nil {
+		target = messageMenuTarget{Message: target.Media}
+	}
+	return a.copyTextMenuAction(target)
+}
+
+func (a *App) stickerPackMenuEntry(msgAt func() *state.Message, details func() matrix.ReactionDetails) messageMenuEntry {
+	if details == nil {
+		details = func() matrix.ReactionDetails { return matrix.ReactionDetails{} }
+	}
+	hasPack := func() bool {
+		m := msgAt()
+		pack := details().SourcePack
+		return m != nil && m.IsSticker && pack != nil && pack.RoomID != ""
+	}
+	return menuSubmenuEntry("sticker-pack", lucide.Layers, locales.MsgMenuStickerPack,
+		messageMenuAction{
+			ID: "save-sticker", Icon: lucide.Plus, Label: locales.ReactionSavePersonalPack,
+			When: func() bool { m := msgAt(); return m != nil && m.IsSticker && m.MediaMXC != "" && !details().InPersonal },
+			OnSelect: func(*core.Scope) {
+				m := msgAt()
+				if m == nil || m.MediaMXC == "" {
+					return
+				}
+				suggested := ""
+				if d := details(); d.SourcePack != nil && d.SourcePack.Shortcode != "" {
+					suggested = d.SourcePack.Shortcode
+				} else if b := strings.TrimSpace(m.Body); b != "" && !strings.Contains(b, "://") {
+					suggested = matrix.SanitizeEmojiShortcode(b)
+				}
+				a.saveEmojiTarget.Set(&saveEmojiTarget{
+					MXC:                m.MediaMXC,
+					SuggestedShortcode: suggested,
+					Body:               m.Body,
+					Animated:           m.MediaAnimated,
+					IsSticker:          true,
+					MIME:               m.MediaMime,
+					Width:              m.MediaWidth,
+					Height:             m.MediaHeight,
+					Size:               m.MediaSize,
+				})
+			},
+		},
+		messageMenuAction{
+			ID: "subscribe-pack", Icon: lucide.Layers, Label: locales.ReactionAddPack,
+			When: func() bool { return hasPack() && !details().Subscribed },
+			OnSelect: func(cx *core.Scope) {
+				d := details()
+				if d.SourcePack == nil || d.SourcePack.RoomID == "" || a.matrix == nil {
+					return
+				}
+				ref := *d.SourcePack
+				a.showToast(locales.MsgAddingStickerPack(cx))
+				go func() {
+					err := a.matrix.SubscribeToRoomPack(context.Background(), ref)
+					cx.Post(func() {
+						if err != nil {
+							a.showToast(locales.ReactionAddPackFailed(cx, formatMatrixError(locales.For(cx), err)))
+							return
+						}
+						a.showToast(locales.MsgAddedStickerPack(cx))
+					})
+				}()
+			},
+		},
+		messageMenuAction{
+			ID: "open-pack-room", Icon: lucide.ArrowUpRight, Label: locales.ReactionOpenPackRoom, When: hasPack,
+			OnSelect: func(cx *core.Scope) {
+				d := details()
+				if d.SourcePack == nil || d.SourcePack.RoomID == "" {
+					return
+				}
+				rid := d.SourcePack.RoomID
+				var joined bool
+				if a.store != nil {
+					a.store.WithRLock(func(st *state.Store) {
+						_, joined = st.Rooms[rid]
+					})
+				}
+				if joined {
+					a.navigateRoom(rid)
+				} else {
+					a.openUnjoinedDetails(cx, string(rid), d.SourcePack.Via)
+				}
+			},
+		})
+}

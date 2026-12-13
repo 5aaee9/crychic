@@ -1302,6 +1302,8 @@ msgCopyLink: 复制链接
 msgCopiedLink: 已复制链接
 msgReactionUpdateFailed: "无法更新回应：{err}"
 msgJumpToMessage: 跳转到消息
+msgMenuMore: 更多
+msgMenuStickerPack: 贴纸包
 msgReply: 回复
 msgEdit: 编辑
 msgCopyText: 复制文本

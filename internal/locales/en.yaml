@@ -1400,6 +1400,8 @@ msgCopyLink: Copy Link
 msgCopiedLink: Copied link
 msgReactionUpdateFailed: "Failed to update reaction: {err}"
 msgJumpToMessage: Jump to Message
+msgMenuMore: More
+msgMenuStickerPack: Sticker Pack
 msgReply: Reply
 msgEdit: Edit
 msgCopyText: Copy Text

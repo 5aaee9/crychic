@@ -283,40 +283,48 @@ func (a *App) saveAttachmentAs(cx *core.Scope, m *state.Message) {
 	})
 }
 
-// attachmentMenuItems are the save and open actions for the attachment msgAt
-// names.
+func (a *App) attachmentMenuActions(msgAt func() *state.Message) (download, saveAs, open messageMenuAction) {
+	available := func() bool { m := msgAt(); return m != nil && !m.IsRedacted && m.MediaMXC != "" }
+	saved := func() bool { _, ok := a.savedAttachment(msgAt()); return ok }
+	download = messageMenuAction{
+		ID: "download", When: available,
+		Icon: func() *core.SVG {
+			if saved() {
+				return lucide.FolderOpen()
+			}
+			return lucide.Download()
+		},
+		Label: func(cx *core.Scope) string {
+			if saved() {
+				return locales.DlShowInFolder(cx)
+			}
+			return locales.AttachDownload(cx)
+		},
+		OnSelect: func(cx *core.Scope) { a.downloadOrRevealAttachment(cx, msgAt()) },
+	}
+	saveAs = messageMenuAction{
+		ID: "save-as", Icon: lucide.Save, Label: locales.AttachSaveAs, When: available,
+		OnSelect: func(cx *core.Scope) { a.saveAttachmentAs(cx, msgAt()) },
+	}
+	open = messageMenuAction{
+		ID: "open-in-app", Icon: lucide.ExternalLink, Label: locales.AttachOpenInApp,
+		When:     func() bool { dl, ok := a.savedAttachment(msgAt()); return ok && dl.Openable },
+		OnSelect: func(cx *core.Scope) { a.openAttachment(cx, msgAt()) },
+	}
+	return download, saveAs, open
+}
+
 func (a *App) attachmentMenuItems(cx *core.Scope, msgAt func() *state.Message) core.Node {
-	saveAs := func(cx *core.Scope) core.Node {
-		return a.adwContextMenuItemFunc(lucide.Save, func() string { return locales.AttachSaveAs(cx) }, func() {
-			a.saveAttachmentAs(cx, msgAt())
-		})
+	download, saveAs, open := a.attachmentMenuActions(msgAt)
+	item := func(cx *core.Scope, action messageMenuAction) core.Node {
+		return a.adwContextMenuItemFunc(action.Icon, func() string { return action.Label(cx) }, func() { action.OnSelect(cx) })
 	}
 	return core.Show{
 		When: func() bool { _, ok := a.savedAttachment(msgAt()); return ok },
 		Then: func(cx *core.Scope) core.Node {
-			return core.Group{
-				a.adwContextMenuItemFunc(lucide.FolderOpen, func() string { return locales.DlShowInFolder(cx) }, func() {
-					a.downloadOrRevealAttachment(cx, msgAt())
-				}),
-				core.Show{
-					When: func() bool { dl, _ := a.savedAttachment(msgAt()); return dl.Openable },
-					Then: func(cx *core.Scope) core.Node {
-						return a.adwContextMenuItemFunc(lucide.ExternalLink, func() string { return locales.AttachOpenInApp(cx) }, func() {
-							a.openAttachment(cx, msgAt())
-						})
-					},
-				},
-				saveAs(cx),
-			}
+			return core.Group{item(cx, download), core.Show{When: open.When, Then: func(cx *core.Scope) core.Node { return item(cx, open) }}, item(cx, saveAs)}
 		},
-		Else: func(cx *core.Scope) core.Node {
-			return core.Group{
-				a.adwContextMenuItemFunc(lucide.Download, func() string { return locales.AttachDownload(cx) }, func() {
-					a.downloadOrRevealAttachment(cx, msgAt())
-				}),
-				saveAs(cx),
-			}
-		},
+		Else: func(cx *core.Scope) core.Node { return core.Group{item(cx, download), item(cx, saveAs)} },
 	}
 }
 

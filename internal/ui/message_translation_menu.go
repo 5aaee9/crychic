@@ -12,31 +12,34 @@ import (
 	"crychic/internal/state"
 )
 
-func (a *App) messageTranslationMenu(cx *core.Scope, msgAt func() *state.Message) core.Node {
-	return core.Show{When: func() bool { return translatableMessage(msgAt()) }, Then: func(menuCx *core.Scope) core.Node {
-		isVisible := func() bool {
-			if !a.translationPrefs.Get().Enabled {
-				return false
-			}
-			message := msgAt()
-			current := a.translationFor(message).Get()
-			return !current.Hidden && translationMatches(current, message, a.translationLanguages(menuCx, message))
+func (a *App) messageTranslationAction(msgAt func() *state.Message) messageMenuAction {
+	isVisible := func(menuCx *core.Scope) bool {
+		if !a.translationPrefs.Get().Enabled {
+			return false
 		}
-		return a.adwContextMenuItemFunc(lucide.Languages, func() string {
-			if isVisible() {
+		message := msgAt()
+		current := a.translationFor(message).Get()
+		return !current.Hidden && translationMatches(current, message, a.translationLanguages(menuCx, message))
+	}
+	return messageMenuAction{
+		ID: "translate", Icon: lucide.Languages,
+		When: func() bool { return translatableMessage(msgAt()) },
+		Label: func(menuCx *core.Scope) string {
+			if isVisible(menuCx) {
 				if a.translationDisplayMode() == config.TranslationDisplayReplace && showMessageBodyText(msgAt()) {
 					return locales.TranslationShowOriginal(menuCx)
 				}
 				return locales.TranslationHide(menuCx)
 			}
 			return locales.TranslationTranslate(menuCx)
-		}, func() {
+		},
+		OnSelect: func(menuCx *core.Scope) {
 			if !a.translationPrefs.Get().Enabled {
 				a.openSettingsTab("translation")
 				return
 			}
 			message := msgAt()
-			if isVisible() {
+			if isVisible(menuCx) {
 				a.hideMessageTranslation(message)
 				return
 			}
@@ -48,6 +51,13 @@ func (a *App) messageTranslationMenu(cx *core.Scope, msgAt func() *state.Message
 				return
 			}
 			a.translateMessage(menuCx, message, false)
-		})
+		},
+	}
+}
+
+func (a *App) messageTranslationMenu(cx *core.Scope, msgAt func() *state.Message) core.Node {
+	action := a.messageTranslationAction(msgAt)
+	return core.Show{When: action.When, Then: func(menuCx *core.Scope) core.Node {
+		return a.adwContextMenuItemFunc(action.Icon, func() string { return action.Label(menuCx) }, func() { action.OnSelect(menuCx) })
 	}}
 }
