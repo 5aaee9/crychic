@@ -8,13 +8,17 @@ import (
 	"crychic/internal/state"
 	"slices"
 	"strings"
+	"time"
 
 	"go.mau.fi/gomuks/pkg/hicli/database"
 	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
 	"maunium.net/go/mautrix/id"
 )
 
-const serverSearchPageSize = 50
+const (
+	serverSearchPageSize = 50
+	recentMentionsLimit  = 50
+)
 
 // SearchLocal runs a fast local search across synced messages.
 func (s *Service) SearchLocal(ctx context.Context, query string, roomID id.RoomID) ([]state.SearchHit, error) {
@@ -78,73 +82,17 @@ func (s *Service) SearchServer(ctx context.Context, query string, roomID id.Room
 	return page, nil
 }
 
-// GetRecentMentions returns recent synced messages mentioning the current user.
+// GetRecentMentions returns the newest stored messages that highlighted the
+// user under their push rules.
 func (s *Service) GetRecentMentions(ctx context.Context) ([]state.SearchHit, error) {
 	if s.client == nil {
 		return nil, nil
 	}
-	var selfID id.UserID
-	var displayName string
-	s.store.WithRLock(func(st *state.Store) {
-		selfID = st.Account.UserID
-		displayName = strings.TrimSpace(st.Account.DisplayName)
-	})
-	if selfID == "" {
-		return nil, nil
+	resp, err := s.client.GetMentions(ctx, time.Now(), database.UnreadTypeHighlight, recentMentionsLimit, "")
+	if err != nil {
+		return nil, err
 	}
-	localpart, _, _ := selfID.Parse()
-	terms := []string{string(selfID)}
-	if localpart != "" && localpart != string(selfID) {
-		terms = append(terms, localpart)
-	}
-	if displayName != "" && !strings.EqualFold(displayName, localpart) && !strings.EqualFold(displayName, string(selfID)) {
-		terms = append(terms, displayName)
-	}
-
-	seen := make(map[id.EventID]bool)
-	var hits []state.SearchHit
-	for _, term := range terms {
-		evts, err := s.searchEvents(ctx, term, "", 40)
-		if err != nil {
-			continue
-		}
-		for _, evt := range evts {
-			if evt == nil || evt.Sender == selfID || seen[evt.ID] {
-				continue
-			}
-			msg := s.convertEvent(evt)
-			if msg == nil {
-				continue
-			}
-			seen[evt.ID] = true
-			rname := string(evt.RoomID)
-			s.store.WithRLock(func(st *state.Store) {
-				if r, ok := st.Rooms[evt.RoomID]; ok && r.Name != "" {
-					rname = r.Name
-				}
-			})
-			hits = append(hits, state.SearchHit{
-				RoomID:     evt.RoomID,
-				RoomName:   rname,
-				EventID:    evt.ID,
-				SenderName: msg.SenderName,
-				Body:       msg.Body,
-				Timestamp:  msg.Timestamp,
-			})
-		}
-	}
-	// Sort newest first.
-	for i := 0; i < len(hits); i++ {
-		for j := i + 1; j < len(hits); j++ {
-			if hits[j].Timestamp.After(hits[i].Timestamp) {
-				hits[i], hits[j] = hits[j], hits[i]
-			}
-		}
-	}
-	if len(hits) > 50 {
-		hits = hits[:50]
-	}
-	return hits, nil
+	return s.eventsToSearchHits(resp.Events), nil
 }
 
 func (s *Service) eventsToSearchHits(evts []*database.Event) []state.SearchHit {
