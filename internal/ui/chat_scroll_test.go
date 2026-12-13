@@ -908,11 +908,20 @@ func TestFormattedMessageAndPlainLinksRender(t *testing.T) {
 	app.Key("escape")
 	app.Advance(0)
 
-	// A press on the link opens it.
+	// The link shows google.com but opens evil.test: the message says so,
+	// and a press asks before opening it.
+	app.Find("id:message-cautions")
 	app.Press(`text:"google.com"`)
 	app.Advance(0)
+	if len(app.OpenedURLs) != 1 {
+		t.Fatalf("expected pressing a disguised link to ask first, got %v", app.OpenedURLs)
+	}
+	app.Find("text:This link shows google.com, but opens a different address:")
+	app.Find("text:https://evil.test/login")
+	app.Press("text:Open evil.test")
+	app.Advance(0)
 	if len(app.OpenedURLs) != 2 || app.OpenedURLs[1] != "https://evil.test/login" {
-		t.Fatalf("expected pressing the link to open it, got %v", app.OpenedURLs)
+		t.Fatalf("expected confirming to open the link, got %v", app.OpenedURLs)
 	}
 
 	// Plain text with bare URL keeps raw *raw* untouched and renders clickable bare URL with context menu.

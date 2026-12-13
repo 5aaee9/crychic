@@ -167,6 +167,9 @@ func estimateChatRowHeight(r chatRow, width core.Points) core.Points {
 			h += 34
 		}
 	}
+	if showMessageBodyText(m) {
+		h += cautionsHeight(m)
+	}
 	if showMessageBodyText(m) && (m.Body != "" || m.DecryptionError != "" || m.UnsupportedType != "") {
 		charsPerLine := max(20, int(max(core.Points(180), width-96)/7.5))
 		// Count each paragraph's wrapped lines in place: this runs for every

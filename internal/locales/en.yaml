@@ -1382,6 +1382,11 @@ msgLocationOpenMapLabel: "Open {location} in map"
 msgLocationCopyCoordinates: Copy Coordinates
 msgLocationCopiedCoordinates: Copied coordinates
 msgOpenHostURL: "Open {host}\n{url}"
+msgCautionDisguisedLink: A link's text shows a different address than it opens
+msgCautionFakeMention: A mention's text names a different user or room than it links to
+msgCautionExternalImage: An image from an outside site was blocked
+linkConfirmTitle: Open Link?
+linkConfirmBody: "This link shows {shown}, but opens a different address:"
 msgMentionLabel: "Mention {name}"
 msgEmote: "* {actor} {action}"
 msgForwardGenericActor: Sender

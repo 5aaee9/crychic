@@ -709,6 +709,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.roomKeysAction = core.NewSignal[*roomKeysAction](cx, nil)
 	a.recoveryAction = core.NewSignal(cx, recoveryActionNone)
 	a.ignoreTarget = core.NewSignal[id.UserID](cx, "")
+	a.linkConfirmTarget = core.NewSignal(cx, linkConfirm{})
 	a.unignoringUser = core.NewSignal[id.UserID](cx, "")
 	a.ownDevices = newOwnDevicesState(cx)
 	a.account = newAccountState(cx)
@@ -851,6 +852,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					a.inviteUserDialog(cx),
 					a.moderationConfirmDialog(cx),
 					a.ignoreUserConfirmDialog(cx),
+					a.linkConfirmDialog(cx),
 					a.bannedMembersDialog(cx),
 					a.reportDialog(cx),
 					a.deleteMessageDialog(cx),

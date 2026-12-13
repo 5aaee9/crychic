@@ -39,7 +39,7 @@ func readableInlineColors(inlines []textview.Inline, bg, fg core.Color) []textvi
 				spanFG = v.Color
 			}
 			if v.Color != 0 || v.Background != 0 {
-				c := readableColor(spanFG, spanBG)
+				c := readableColor(spanFG, spanBG, minTextContrast)
 				if v.Color != 0 || c != spanFG {
 					v.Color = c
 				}
@@ -56,11 +56,10 @@ func readableInlineColors(inlines []textview.Inline, bg, fg core.Color) []textvi
 }
 
 // readableColor returns fg, or fg moved toward white or black, whichever
-// contrasts more with bg, just far enough to contrast minTextContrast
-// with it.
-func readableColor(fg, bg core.Color) core.Color {
+// contrasts more with bg, just far enough to contrast least with it.
+func readableColor(fg, bg core.Color, least float64) core.Color {
 	fg = fg.Over(bg)
-	if contrastRatio(fg, bg) >= minTextContrast {
+	if contrastRatio(fg, bg) >= least {
 		return fg
 	}
 	toward := core.RGB(0xffffff)
@@ -72,7 +71,7 @@ func readableColor(fg, bg core.Color) core.Color {
 	lo, hi := float32(0), float32(1)
 	for range 8 {
 		mid := (lo + hi) / 2
-		if contrastRatio(nsui.Mix(fg, toward, mid), bg) >= minTextContrast {
+		if contrastRatio(nsui.Mix(fg, toward, mid), bg) >= least {
 			hi = mid
 		} else {
 			lo = mid

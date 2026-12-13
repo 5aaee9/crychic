@@ -249,7 +249,7 @@ func newChatView(host chatHost) *chatView {
 	if host != nil {
 		layout.peekLinkPreview = func(m *state.Message) bool {
 			svc := host.chatMatrix()
-			return svc != nil && svc.PeekURLPreview(m) != nil
+			return svc != nil && !hidesLinkPreview(m) && svc.PeekURLPreview(m) != nil
 		}
 	}
 	return &chatView{

@@ -2035,6 +2035,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							attachmentNode,
 							locationNode,
 							serverNoticeNode,
+							a.messageCautionsNode(cx, msgAt),
 							// Body + Read Receipts
 							core.View{
 								Style: core.Style{

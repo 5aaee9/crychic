@@ -1172,7 +1172,7 @@ func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *st
 		Tooltip: a.tooltipFunc(func() string { return formatLinkHoverTooltip(locales.For(cx), rawURL) }),
 	}
 	if isSafeExternalURL(rawURL) {
-		span.OnPress = func(core.PressEvent) { cx.OpenURL(rawURL, nil) }
+		span.OnPress = func(core.PressEvent) { a.openMessageLink(cx, label, rawURL) }
 	}
 	if hoveredLink != nil {
 		span.OnMouseEnter = func(core.MouseEvent) { hoveredLink.Set(rawURL) }

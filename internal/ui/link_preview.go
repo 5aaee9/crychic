@@ -29,10 +29,17 @@ const (
 // linkPreviewOf returns the preview the sender bundled with m. It is known
 // before m is laid out, unlike one fetched from the homeserver.
 func linkPreviewOf(m *state.Message) *state.LinkPreview {
-	if m == nil || m.IsRedacted {
+	if m == nil || m.IsRedacted || hidesLinkPreview(m) {
 		return nil
 	}
 	return m.LinkPreview
+}
+
+// hidesLinkPreview reports whether m shows no link preview: a card for the
+// site a disguised link names, or for the one it opens, would lend the
+// disguise a look of trust.
+func hidesLinkPreview(m *state.Message) bool {
+	return messageCautions(m)&matrix.CautionDisguisedLink != 0
 }
 
 func linkPreviewHost(p *state.LinkPreview) string {
@@ -50,7 +57,7 @@ type urlPreviewKey struct {
 // urlPreviewKey names the homeserver preview to fetch for m, if any.
 func (a *App) urlPreviewKey(m *state.Message) (urlPreviewKey, bool) {
 	_ = a.rev.Get()
-	if m == nil || m.IsRedacted || m.LinkPreview != nil || m.PreviewURL == "" || a.matrix == nil {
+	if m == nil || m.IsRedacted || m.LinkPreview != nil || m.PreviewURL == "" || a.matrix == nil || hidesLinkPreview(m) {
 		return urlPreviewKey{}, false
 	}
 	if !a.matrix.URLPreviewsAllowed(m.RoomID) {

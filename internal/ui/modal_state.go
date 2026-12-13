@@ -54,4 +54,5 @@ type modalState struct {
 	recoveryAction    *core.Signal[recoveryAction]
 	ignoreTarget      *core.Signal[id.UserID]
 	unignoringUser    *core.Signal[id.UserID]
+	linkConfirmTarget *core.Signal[linkConfirm]
 }
