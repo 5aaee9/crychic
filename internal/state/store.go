@@ -715,6 +715,11 @@ func upsertSorted(list []*Message, msg *Message, cmpFn func(a, b *Message) int) 
 	for i, existing := range list {
 		if (msg.EventID != "" && existing.EventID == msg.EventID) ||
 			(msg.TransactionID != "" && existing.TransactionID == msg.TransactionID) {
+			// A send returns its local echo while the send completes in the
+			// background, so the echo can arrive after the sent event.
+			if msg.IsPending && msg.SendError == "" && !existing.IsPending {
+				return list
+			}
 			// Preserve already-resolved sender profile if incoming event doesn't have one yet.
 			if (msg.SenderName == "" || msg.SenderName == string(msg.Sender)) &&
 				existing.SenderName != "" && existing.SenderName != string(existing.Sender) {

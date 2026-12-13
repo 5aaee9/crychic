@@ -737,3 +737,26 @@ func TestRoomGroupsFilter(t *testing.T) {
 		}
 	}
 }
+
+// The local echo a send returns can land after the sent event replaced it.
+func TestUpsertKeepsSentMessageOverLateLocalEcho(t *testing.T) {
+	st := state.NewStore()
+	room := id.RoomID("!r:example.org")
+	echo := func() *state.Message {
+		return &state.Message{EventID: "~hicli-1", TransactionID: "hicli-1", RoomID: room, Body: "hi", IsPending: true}
+	}
+	st.UpsertMessageLocked(room, echo())
+	st.UpsertMessageLocked(room, &state.Message{EventID: "$sent", TransactionID: "hicli-1", RoomID: room, Body: "hi"})
+	st.UpsertMessageLocked(room, echo())
+	tl := st.Timelines[room]
+	if len(tl) != 1 || tl[0].IsPending || tl[0].EventID != "$sent" {
+		t.Fatalf("timeline = %+v, want the sent message only", tl)
+	}
+	// A failed retry still shows.
+	failed := echo()
+	failed.SendError = "boom"
+	st.UpsertMessageLocked(room, failed)
+	if tl := st.Timelines[room]; len(tl) != 1 || tl[0].SendError != "boom" {
+		t.Fatalf("timeline = %+v, want the failed echo", tl)
+	}
+}
