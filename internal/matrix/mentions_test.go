@@ -77,6 +77,30 @@ func TestBuildTextContentWithMentions(t *testing.T) {
 	}
 }
 
+func TestBuildTextContentRoomMention(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		want bool
+	}{
+		{"@room", true},
+		{"hi @room.", true},
+		{"(@room) look", true},
+		{"`@room`", false},
+		{"@room:example.org", false},
+		{"foo@room", false},
+		{"@roommate", false},
+	} {
+		c := BuildTextContentFull(tc.text, true, nil, nil)
+		got := c.Mentions != nil && c.Mentions.Room
+		if got != tc.want {
+			t.Errorf("%q: Mentions.Room = %v, want %v", tc.text, got, tc.want)
+		}
+		if c.Body != tc.text {
+			t.Errorf("%q: body = %q", tc.text, c.Body)
+		}
+	}
+}
+
 func TestSplitBareMatrixRefsURIs(t *testing.T) {
 	segs := SplitBareMatrixRefs("See matrix:r/nixos-zhcn:nichi.co, (matrix:u/alice:example.org) and matrix:roomid/abc:example.org?via=example.org. Jump matrix:roomid/abc:example.org/e/evt. Not matrix:roomid/abc:example.org/x/evt or xmatrix:r/x:y")
 	var got []string

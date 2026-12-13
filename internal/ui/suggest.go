@@ -75,9 +75,20 @@ func builtinSlashSuggestItems(cx *core.Scope, q string) (prefix, other []compose
 	return prefix, other
 }
 
-func (a *App) mentionSuggestItems(roomID id.RoomID, query string) []composerSuggestItem {
+func (a *App) mentionSuggestItems(cx *core.Scope, roomID id.RoomID, query string) []composerSuggestItem {
 	if roomID == "" {
 		return nil
+	}
+	q := strings.ToLower(strings.TrimSpace(query))
+	var out []composerSuggestItem
+	if strings.HasPrefix("room", q) && a.roomModerationCaps(roomID).CanNotifyRoom {
+		out = append(out, composerSuggestItem{
+			ID:          "room-mention",
+			Label:       "@room",
+			Description: locales.MentionRoomDescription(cx),
+			Insert:      "@room ",
+			Icon:        lucide.Users,
+		})
 	}
 	var members []state.Member
 	a.store.WithRLock(func(st *state.Store) {
@@ -110,10 +121,6 @@ func (a *App) mentionSuggestItems(roomID id.RoomID, query string) []composerSugg
 			})
 		}
 	})
-	if len(members) == 0 {
-		return nil
-	}
-
 	slices.SortFunc(members, func(a, b state.Member) int {
 		if c := strings.Compare(strings.ToLower(a.DisplayName), strings.ToLower(b.DisplayName)); c != 0 {
 			return c
@@ -121,7 +128,6 @@ func (a *App) mentionSuggestItems(roomID id.RoomID, query string) []composerSugg
 		return cmp.Compare(a.UserID, b.UserID)
 	})
 
-	q := strings.ToLower(strings.TrimSpace(query))
 	var prefix, other []state.Member
 	for _, m := range members {
 		name := strings.ToLower(m.DisplayName)
@@ -142,7 +148,6 @@ func (a *App) mentionSuggestItems(roomID id.RoomID, query string) []composerSugg
 	if len(matched) > maxMentionResults {
 		matched = matched[:maxMentionResults]
 	}
-	out := make([]composerSuggestItem, 0, len(matched))
 	for _, m := range matched {
 		name := m.DisplayName
 		if name == "" {

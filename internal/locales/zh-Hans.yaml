@@ -208,6 +208,7 @@ roomClickToJoin: "{target}\n点击加入"
 userDetails: 用户详情
 userDirectChat: 私聊
 userMention: 提及
+mentionRoomDescription: 通知此房间所有人
 userCopyID: 复制用户 ID
 userCopiedID: 已复制用户 ID
 userKickFromRoom: 移出房间

@@ -71,6 +71,34 @@ func TestRoomV12CreatorHasFullSettingsAndModerationCaps(t *testing.T) {
 	}
 }
 
+func TestModerationCapsCanNotifyRoom(t *testing.T) {
+	rid := id.RoomID("!notify:example.org")
+	self := id.UserID("@me:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) { s.Account.UserID = self })
+	for _, tc := range []struct {
+		name  string
+		level int
+		room  *int
+		want  bool
+	}{
+		{"default below", 49, nil, false},
+		{"default reached", 50, nil, true},
+		{"custom below", 10, ptr.Ptr(20), false},
+		{"custom reached", 0, ptr.Ptr(0), true},
+	} {
+		svc := &Service{store: st, powerLevels: map[id.RoomID]*event.PowerLevelsEventContent{
+			rid: {
+				Users:         map[id.UserID]int{self: tc.level},
+				Notifications: &event.NotificationPowerLevels{RoomPtr: tc.room},
+			},
+		}}
+		if got := svc.GetRoomModerationCaps(context.Background(), rid).CanNotifyRoom; got != tc.want {
+			t.Errorf("%s: CanNotifyRoom = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestSyncMemberJoinUpdatesMemberListCache(t *testing.T) {
 	rid := id.RoomID("!join-sync:example.org")
 	st := state.NewStore()

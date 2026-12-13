@@ -37,9 +37,10 @@ func BuildTextContentFull(text string, formatted bool, packs []state.CustomEmoji
 		replacements = append(replacements, emoteReps...)
 	}
 	var mentioned []id.UserID
+	var roomMention bool
 	if strings.Contains(mdInput, "@") {
 		var mentionReps []emotePlaceholder
-		mdInput, mentionReps, mentioned = protectUserMentionsForMarkdown(mdInput, members)
+		mdInput, mentionReps, mentioned, roomMention = protectUserMentionsForMarkdown(mdInput, members)
 		replacements = append(replacements, mentionReps...)
 	}
 	if strings.Contains(mdInput, "#") && strings.Contains(mdInput, ":") {
@@ -61,11 +62,12 @@ func BuildTextContentFull(text string, formatted bool, packs []state.CustomEmoji
 			rendered.FormattedBody = restoreCustomEmotePlaceholders(escaped, replacements)
 		}
 	}
-	if len(mentioned) > 0 {
+	if len(mentioned) > 0 || roomMention {
 		if rendered.Mentions == nil {
 			rendered.Mentions = &event.Mentions{}
 		}
 		rendered.Mentions.UserIDs = append(rendered.Mentions.UserIDs, mentioned...)
+		rendered.Mentions.Room = roomMention
 	}
 	return &rendered
 }

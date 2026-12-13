@@ -689,7 +689,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 				case "/":
 					return a.slashSuggestItems(cx, a.selectedRoom.Get(), query)
 				case "@":
-					return a.mentionSuggestItems(a.selectedRoom.Get(), query)
+					return a.mentionSuggestItems(cx, a.selectedRoom.Get(), query)
 				case "#":
 					return a.roomSuggestItems(cx, query)
 				default:

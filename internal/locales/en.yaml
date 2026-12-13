@@ -270,6 +270,9 @@ roomClickToJoin: "{target}\nClick to join"
 userDetails: User Details
 userDirectChat: Direct Chat
 userMention: Mention
+mentionRoomDescription:
+  message: Notify everyone in this room
+  description: Description of the @room entry in the composer mention suggestions.
 userCopyID: Copy User ID
 userCopiedID: Copied user ID
 userKickFromRoom: Kick from Room

@@ -28,6 +28,7 @@ type RoomModerationCaps struct {
 	CanKick               bool
 	CanBan                bool
 	CanChangePowerLevels  bool
+	CanNotifyRoom         bool
 }
 
 // CanKickUser reports whether the current user can kick a member at targetLevel.
@@ -167,6 +168,7 @@ func (s *Service) GetRoomModerationCaps(ctx context.Context, roomID id.RoomID) R
 		CanKick:               own >= kickLvl,
 		CanBan:                own >= banLvl,
 		CanChangePowerLevels:  own >= plLvl,
+		CanNotifyRoom:         own >= pl.Notifications.Room(),
 	}
 }
 
