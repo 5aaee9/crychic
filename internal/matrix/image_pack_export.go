@@ -250,6 +250,8 @@ func imagePackMediaExtension(data []byte, contentType string) string {
 		return ".jpg"
 	case "image/webp":
 		return ".webp"
+	case "image/bmp":
+		return ".bmp"
 	case "image/svg+xml":
 		return ".svg"
 	}

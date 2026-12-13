@@ -27,6 +27,8 @@ import (
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/cache"
 )
 
 func makeTestGIF(t *testing.T, frames int) []byte {
@@ -229,7 +231,7 @@ func TestFetchMissingMediaDownloadsOnceThenBacksOff(t *testing.T) {
 	if n := requests.Load(); n != 2 {
 		t.Fatalf("requests = %d, want thumbnail and download", n)
 	}
-	if _, err := mm.Fetch(ctx, gone); !errors.Is(err, errMediaBackoff) {
+	if _, err := mm.Fetch(ctx, gone); !errors.Is(err, ErrMediaBackoff) {
 		t.Fatalf("second Fetch err = %v, want backoff", err)
 	}
 	if n := requests.Load(); n != 2 {
@@ -442,5 +444,120 @@ func TestUploadThumbnailPlainAndEncrypted(t *testing.T) {
 	}
 	if len(types) != 2 || types[0] != "image/jpeg" || types[1] != "application/octet-stream" {
 		t.Errorf("uploaded content types %v", types)
+	}
+}
+
+// encodeTestBMP32 writes a Windows 3.x (40-byte BITMAPINFOHEADER) 32-bit BGRA BMP
+// with bits offset 54 and zeroed alpha bytes, matching Windows clipboard DIB captures.
+func encodeTestBMP32(w, h int, c color.RGBA) []byte {
+	pixelBytes := w * h * 4
+	buf := make([]byte, 54+pixelBytes)
+	buf[0], buf[1] = 'B', 'M'
+	binary.LittleEndian.PutUint32(buf[2:6], uint32(len(buf)))
+	binary.LittleEndian.PutUint32(buf[10:14], 54)
+	binary.LittleEndian.PutUint32(buf[14:18], 40)
+	binary.LittleEndian.PutUint32(buf[18:22], uint32(w))
+	binary.LittleEndian.PutUint32(buf[22:26], uint32(h))
+	binary.LittleEndian.PutUint16(buf[26:28], 1)
+	binary.LittleEndian.PutUint16(buf[28:30], 32)
+	binary.LittleEndian.PutUint32(buf[34:38], uint32(pixelBytes))
+	for off := 54; off < len(buf); off += 4 {
+		buf[off+0] = c.B
+		buf[off+1] = c.G
+		buf[off+2] = c.R
+		buf[off+3] = 0x00
+	}
+	return buf
+}
+
+func TestDecodeBMP32AndLightboxFetch(t *testing.T) {
+	raw := encodeTestBMP32(1000, 500, color.RGBA{0x12, 0x34, 0x56, 0xff})
+	got, err := decodeAndScaleToRGBA(raw, 400)
+	if err != nil {
+		t.Fatalf("decodeAndScaleToRGBA(bmp32): %v", err)
+	}
+	if got.Rect.Dx() != 400 || got.Rect.Dy() != 200 {
+		t.Fatalf("scaled BMP = %v, want 400x200", got.Rect)
+	}
+	if px := got.RGBAAt(200, 100); px != (color.RGBA{0x12, 0x34, 0x56, 0xff}) {
+		t.Fatalf("pixel = %v, want opaque {18 52 86 255}", px)
+	}
+	if thumb := makeThumbnail(raw); thumb == nil || thumb.width != 800 || thumb.height != 400 {
+		t.Fatalf("makeThumbnail(bmp32) = %+v, want 800x400 thumbnail", thumb)
+	}
+
+	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/bmp")
+		_, _ = w.Write(raw)
+	})
+	mi, err := mm.Fetch(context.Background(), MediaRef{
+		MXC:  "mxc://example.org/pasted.bmp",
+		MIME: "image/bmp",
+		Use:  MediaPreview,
+		Size: 500,
+	})
+	if err != nil || mi == nil || mi.RGBA == nil {
+		t.Fatalf("Fetch(MediaPreview BMP) = %+v, %v; want decoded RGBA", mi, err)
+	}
+	if mi.RGBA.Rect.Dx() != 500 || mi.RGBA.Rect.Dy() != 250 {
+		t.Fatalf("Fetch(MediaPreview BMP) size = %v, want 500x250", mi.RGBA.Rect)
+	}
+}
+
+func TestDecodeFailurePreservesErrorAndAvoidsBackoffMasking(t *testing.T) {
+	var hits atomic.Int32
+	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Content-Type", "application/octet-stream")
+		_, _ = w.Write([]byte("not an image format"))
+	})
+	ref := MediaRef{MXC: "mxc://example.org/unknown", Use: MediaOriginal}
+
+	_, err1 := mm.Fetch(context.Background(), ref)
+	if !errors.Is(err1, image.ErrFormat) {
+		t.Fatalf("first Fetch err = %v, want image.ErrFormat", err1)
+	}
+	_, err2 := mm.Fetch(context.Background(), ref)
+	if !errors.Is(err2, image.ErrFormat) || errors.Is(err2, ErrMediaBackoff) {
+		t.Fatalf("second Fetch err = %v, want image.ErrFormat without ErrMediaBackoff", err2)
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("server hits = %d, want 1 (negative cache should avoid re-downloading)", hits.Load())
+	}
+
+	// When undecodable bytes are already in the disk cache (e.g. stored by MediaInline),
+	// a pixel fetch returns the decode error directly without re-downloading.
+	store, err := cache.Open(filepath.Join(t.TempDir(), "cache.db"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	var cachedHits atomic.Int32
+	mmCached := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
+		cachedHits.Add(1)
+		w.WriteHeader(http.StatusInternalServerError)
+	})
+	mmCached.cache = store
+	mxc := id.ContentURIString("mxc://example.org/cached-unknown")
+	if err := store.PutMedia(context.Background(), mediaOrigDiskKey(mxc, false), "image/avif", []byte("not an image format")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mmCached.Fetch(context.Background(), MediaRef{MXC: mxc, Use: MediaOriginal}); !errors.Is(err, image.ErrFormat) {
+		t.Fatalf("cached Fetch err = %v, want image.ErrFormat", err)
+	}
+	if cachedHits.Load() != 0 {
+		t.Fatalf("cached server hits = %d, want 0", cachedHits.Load())
+	}
+
+	// HTTP fetch failures still surface ErrMediaBackoff during backoff.
+	mm404 := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	})
+	ref404 := MediaRef{MXC: "mxc://example.org/missing", Use: MediaOriginal}
+	if _, err := mm404.Fetch(context.Background(), ref404); err == nil {
+		t.Fatal("first 404 Fetch succeeded, want error")
+	}
+	if _, err := mm404.Fetch(context.Background(), ref404); !errors.Is(err, ErrMediaBackoff) {
+		t.Fatalf("second 404 Fetch err = %v, want ErrMediaBackoff", err)
 	}
 }

@@ -88,7 +88,6 @@ func isAnimatedImage(data []byte) bool {
 
 var (
 	errNoMedia      = errors.New("missing media URI")
-	errMediaBackoff = errors.New("media fetch in backoff")
 	errNoMediaCache = errors.New("media cache unavailable")
 )
 

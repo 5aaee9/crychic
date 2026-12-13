@@ -5,6 +5,7 @@ package ui
 
 import (
 	"errors"
+	"image"
 	"strconv"
 	"strings"
 	"time"
@@ -888,6 +889,10 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.ErrMediaTooLarge()
 	case errors.Is(err, matrix.ErrImageTooLarge):
 		return msgs.ErrImageTooLarge()
+	case errors.Is(err, matrix.ErrMediaBackoff):
+		return msgs.ErrMediaBackoff()
+	case errors.Is(err, image.ErrFormat):
+		return msgs.ErrImageFormat()
 	case errors.Is(err, matrix.ErrNotifyKeywordSlash):
 		return msgs.SettingsNotifKeywordSlash()
 	case errors.Is(err, matrix.ErrReportUnsupported):

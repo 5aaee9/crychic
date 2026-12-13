@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	_ "golang.org/x/image/bmp"
 	_ "golang.org/x/image/webp"
 	"golang.org/x/sync/singleflight"
 
@@ -68,6 +69,7 @@ func (mi *MediaImage) memBytes() int64 {
 
 type failedFetch struct {
 	retryAfter time.Time
+	err        error
 }
 
 // MediaManager fetches and caches MXC avatars and inline images in a strictly

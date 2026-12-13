@@ -847,6 +847,8 @@ errNotLoggedIn: 尚未登录
 errUploadTooLarge: "文件过大（{size}），上限为 {limit}"
 errMediaTooLarge: 超过媒体缓存上限
 errImageTooLarge: 像素过多，无法显示
+errMediaBackoff: 媒体暂时无法加载，请稍后重试
+errImageFormat: 不支持的图片格式
 errVerifyInProgress: 已有验证正在进行中
 errVerifyNoRequest: 没有可接受的验证请求
 errVerifyNothingConfirm: 没有可确认的内容

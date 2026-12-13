@@ -198,7 +198,18 @@ func areaScale(src *image.RGBA, dw, dh int) *image.RGBA {
 	return dst
 }
 
+func (f failedFetch) error() error {
+	if f.err != nil {
+		return f.err
+	}
+	return ErrMediaBackoff
+}
+
 func (m *MediaManager) markFailed(key string, backoff time.Duration) {
+	m.markFailedWithErr(key, backoff, nil)
+}
+
+func (m *MediaManager) markFailedWithErr(key string, backoff time.Duration, err error) {
 	if backoff <= 0 {
 		backoff = transientBackoff
 	}
@@ -215,6 +226,6 @@ func (m *MediaManager) markFailed(key string, backoff time.Duration) {
 			clear(m.failed)
 		}
 	}
-	m.failed[key] = failedFetch{retryAfter: now.Add(backoff)}
+	m.failed[key] = failedFetch{retryAfter: now.Add(backoff), err: err}
 	m.mu.Unlock()
 }

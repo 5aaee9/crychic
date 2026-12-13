@@ -32,6 +32,7 @@ var (
 	ErrTimeZoneUnsupported    = errors.New("this homeserver does not support profile time zones")
 	ErrMediaTooLarge          = errors.New("file is larger than the media cache allows")
 	ErrImageTooLarge          = errors.New("picture has too many pixels to show")
+	ErrMediaBackoff           = errors.New("media fetch in backoff")
 	ErrIgnoreSelf             = errors.New("you cannot ignore yourself")
 	ErrDirectoryTimeout       = errors.New("the room directory did not respond")
 	// ErrCannotLeaveServerNoticeRoom maps M_CANNOT_LEAVE_SERVER_NOTICE_ROOM.

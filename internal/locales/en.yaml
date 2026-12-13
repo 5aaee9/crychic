@@ -931,6 +931,8 @@ errNotLoggedIn: Not logged in
 errUploadTooLarge: "File is {size}, over the {limit} upload limit"
 errMediaTooLarge: Larger than the media cache limit
 errImageTooLarge: Too many pixels to show
+errMediaBackoff: Media temporarily unavailable. Try again shortly.
+errImageFormat: Unsupported image format
 errVerifyInProgress: A verification is already in progress
 errVerifyNoRequest: No verification request to accept
 errVerifyNothingConfirm: Nothing to confirm

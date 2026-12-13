@@ -133,6 +133,8 @@ func extForMIME(mimeType string) string {
 		return ".gif"
 	case "image/webp":
 		return ".webp"
+	case "image/bmp":
+		return ".bmp"
 	case "application/pdf":
 		return ".pdf"
 	case "text/plain":

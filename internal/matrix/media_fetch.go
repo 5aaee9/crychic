@@ -6,6 +6,7 @@ package matrix
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"image"
 	"net/http"
@@ -44,7 +45,7 @@ func (m *MediaManager) fetch(ctx context.Context, req mediaRequest) (*MediaImage
 	if fail, ok := m.failed[req.memKey]; ok {
 		if time.Now().Before(fail.retryAfter) {
 			m.mu.Unlock()
-			return nil, errMediaBackoff
+			return nil, fail.error()
 		}
 		delete(m.failed, req.memKey)
 	}
@@ -61,7 +62,7 @@ func (m *MediaManager) fetch(ctx context.Context, req mediaRequest) (*MediaImage
 		if fail, ok := m.failed[req.memKey]; ok {
 			if time.Now().Before(fail.retryAfter) {
 				m.mu.Unlock()
-				return nil, errMediaBackoff
+				return nil, fail.error()
 			}
 			delete(m.failed, req.memKey)
 		}
@@ -88,8 +89,12 @@ func (m *MediaManager) fetch(ctx context.Context, req mediaRequest) (*MediaImage
 func (m *MediaManager) load(ctx context.Context, req mediaRequest) (*MediaImage, error) {
 	if m.cache != nil {
 		if data, _, ok, err := m.cache.GetMedia(ctx, req.diskKey); err == nil && ok && len(data) > 0 {
-			if mi, err := m.decodeBounded(ctx, data, req); err == nil {
+			mi, err := m.decodeBounded(ctx, data, req)
+			if err == nil {
 				return mi, nil
+			}
+			if ctx.Err() != nil || errors.Is(err, ErrImageTooLarge) || errors.Is(err, image.ErrFormat) {
+				return nil, err
 			}
 		}
 	}
@@ -125,7 +130,7 @@ func (m *MediaManager) load(ctx context.Context, req mediaRequest) (*MediaImage,
 	mi, err := m.decodeBounded(ctx, res.data, req)
 	if err != nil {
 		if ctx.Err() == nil {
-			m.markFailed(req.memKey, permanentBackoff)
+			m.markFailedWithErr(req.memKey, permanentBackoff, err)
 		}
 		return nil, err
 	}

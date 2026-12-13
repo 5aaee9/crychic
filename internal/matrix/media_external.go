@@ -94,7 +94,7 @@ func (m *MediaManager) FetchExternal(ctx context.Context, rawURL string) (*Media
 	if fail, ok := m.failed[key]; ok {
 		if time.Now().Before(fail.retryAfter) {
 			m.mu.Unlock()
-			return nil, errMediaBackoff
+			return nil, fail.error()
 		}
 		delete(m.failed, key)
 	}
@@ -109,7 +109,7 @@ func (m *MediaManager) FetchExternal(ctx context.Context, rawURL string) (*Media
 		if fail, ok := m.failed[key]; ok {
 			if time.Now().Before(fail.retryAfter) {
 				m.mu.Unlock()
-				return nil, errMediaBackoff
+				return nil, fail.error()
 			}
 			delete(m.failed, key)
 		}
