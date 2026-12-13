@@ -31,9 +31,11 @@ type roomSettingsSections struct {
 }
 
 type roomSettingsTestHooks struct {
-	caps         func(id.RoomID) matrix.RoomSettingsCaps
-	setRoomName  func(ctx context.Context, roomID id.RoomID, name string) error
-	setRoomTopic func(ctx context.Context, roomID id.RoomID, topic string) error
+	caps              func(id.RoomID) matrix.RoomSettingsCaps
+	setRoomName       func(ctx context.Context, roomID id.RoomID, name string) error
+	setRoomTopic      func(ctx context.Context, roomID id.RoomID, topic string) error
+	getPowerLevels    func(id.RoomID) matrix.RoomPowerLevelsSnapshot
+	updatePowerLevels func(ctx context.Context, roomID id.RoomID, patch matrix.RoomPowerLevelsPatch) error
 }
 
 func (a *App) buildRoomSettingsSections(

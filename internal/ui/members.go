@@ -356,6 +356,20 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 													}
 													return it.member.PowerLevel
 												}),
+												a.adwMutedBadge(cx, func() bool {
+													it, ok := itemAt()
+													if !ok || it.isHeader || !it.member.IsMuted {
+														return false
+													}
+													rid := a.selectedRoom.Get()
+													var isDM bool
+													a.store.WithRLock(func(st *state.Store) {
+														if r := st.Rooms[rid]; r != nil {
+															isDM = r.DMUserID != ""
+														}
+													})
+													return !isDM
+												}),
 											},
 										},
 										core.Show{

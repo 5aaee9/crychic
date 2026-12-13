@@ -6,6 +6,7 @@ package ui
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/base"
@@ -24,6 +25,15 @@ type moderationTarget struct {
 	Action      string // "kick" or "ban"
 }
 
+type powerLevelEditTarget struct {
+	RoomID       id.RoomID
+	UserID       id.UserID
+	DisplayName  string
+	CurrentLevel int
+	InitialLevel int
+	IsSelf       bool
+}
+
 func (a *App) roomModerationCaps(roomID id.RoomID) matrix.RoomModerationCaps {
 	if a.matrix == nil || roomID == "" {
 		return matrix.RoomModerationCaps{}
@@ -38,6 +48,81 @@ func (a *App) memberPowerLevel(roomID id.RoomID, userID id.UserID) int {
 	}
 	_ = a.rev.Get()
 	return a.matrix.GetMemberPowerLevel(context.Background(), roomID, userID)
+}
+
+func (a *App) memberIsMuted(roomID id.RoomID, userID id.UserID) bool {
+	if a.matrix == nil || roomID == "" || userID == "" {
+		return false
+	}
+	_ = a.rev.Get()
+	return a.matrix.IsMemberMuted(context.Background(), roomID, userID)
+}
+
+func (a *App) memberIsCreator(roomID id.RoomID, userID id.UserID) bool {
+	if a.matrix == nil || roomID == "" || userID == "" {
+		return false
+	}
+	_ = a.rev.Get()
+	return a.matrix.IsRoomCreator(context.Background(), roomID, userID)
+}
+
+func (a *App) openPowerLevelDialog(roomID id.RoomID, userID id.UserID, displayName string, currentLevel, initialLevel int, isSelf bool) {
+	if roomID == "" || userID == "" || a.powerLevelTarget == nil {
+		return
+	}
+	if displayName == "" {
+		displayName = string(userID)
+	}
+	a.powerLevelTarget.Set(&powerLevelEditTarget{
+		RoomID:       roomID,
+		UserID:       userID,
+		DisplayName:  displayName,
+		CurrentLevel: currentLevel,
+		InitialLevel: initialLevel,
+		IsSelf:       isSelf,
+	})
+}
+
+func (a *App) muteOrUnmuteMember(cx *core.Scope, roomID id.RoomID, userID id.UserID, displayName string, mute bool, onDone func()) {
+	if a.matrix == nil || roomID == "" || userID == "" {
+		if onDone != nil {
+			onDone()
+		}
+		return
+	}
+	if displayName == "" {
+		displayName = string(userID)
+	}
+	go func() {
+		var err error
+		if mute {
+			err = a.matrix.MuteMember(context.Background(), roomID, userID)
+		} else {
+			err = a.matrix.UnmuteMember(context.Background(), roomID, userID)
+		}
+		cx.Post(func() {
+			if onDone != nil {
+				onDone()
+			}
+			if err != nil {
+				formatted := formatMatrixError(locales.For(cx), err)
+				if mute {
+					a.showToast(locales.DetailsMuteFailed(cx, formatted))
+				} else {
+					a.showToast(locales.DetailsUnmuteFailed(cx, formatted))
+				}
+				return
+			}
+			if mute {
+				a.showToast(locales.DetailsMutedToast(cx, displayName))
+			} else {
+				a.showToast(locales.DetailsUnmutedToast(cx, displayName))
+			}
+			if a.userDetailsID != nil && a.userDetailsID.Get() == userID && a.userDetailsData != nil {
+				a.userDetailsData.Set(a.matrix.GetUserDetails(context.Background(), userID, roomID))
+			}
+		})
+	}()
 }
 
 func (a *App) openInviteDialog(roomID id.RoomID) {
@@ -258,6 +343,207 @@ func (a *App) moderationConfirmDialog(cx *core.Scope) core.Node {
 				}
 				return locales.ModKick(cx)
 			}, adwButtonDestructive, nil, busy.Get, confirm),
+		},
+	})
+}
+
+func (a *App) powerLevelDialog(cx *core.Scope) core.Node {
+	levelInput := core.NewSignal(cx, "")
+	busy := core.NewSignal(cx, false)
+	errMsg := core.NewSignal(cx, "")
+	var lastTarget *powerLevelEditTarget
+
+	cx.Effect(func() {
+		t := a.powerLevelTarget.Get()
+		if t != nil && t != lastTarget {
+			lastTarget = t
+			levelInput.Set(strconv.Itoa(t.InitialLevel))
+			busy.Set(false)
+			errMsg.Set("")
+		} else if t == nil {
+			lastTarget = nil
+		}
+	})
+
+	closePopup := func() {
+		levelInput.Set("")
+		busy.Set(false)
+		errMsg.Set("")
+		a.powerLevelTarget.Set(nil)
+	}
+
+	parseLevel := func() (int, bool) {
+		v, err := strconv.Atoi(strings.TrimSpace(levelInput.Get()))
+		return v, err == nil
+	}
+
+	submit := func() {
+		t := a.powerLevelTarget.Get()
+		if t == nil || busy.Get() || a.matrix == nil {
+			return
+		}
+		lvl, ok := parseLevel()
+		if !ok {
+			errMsg.Set(locales.ModPowerLevelInvalidInt(cx))
+			return
+		}
+		busy.Set(true)
+		errMsg.Set("")
+		go func() {
+			err := a.matrix.SetMemberPowerLevel(context.Background(), t.RoomID, t.UserID, lvl)
+			cx.Post(func() {
+				busy.Set(false)
+				if err != nil {
+					errMsg.Set(formatMatrixError(locales.For(cx), err))
+					return
+				}
+				closePopup()
+				a.showToast(locales.DetailsPowerLevelUpdated(cx, t.DisplayName, strconv.Itoa(lvl)))
+				if a.userDetailsID != nil && a.userDetailsID.Get() == t.UserID && a.userDetailsData != nil {
+					a.userDetailsData.Set(a.matrix.GetUserDetails(context.Background(), t.UserID, t.RoomID))
+				}
+			})
+		}()
+	}
+
+	targetPill := a.adwUserPill(cx, adwUserPillOptions{
+		UserID: func() id.UserID {
+			if t := a.powerLevelTarget.Get(); t != nil {
+				return t.UserID
+			}
+			return ""
+		},
+		RoomID: func() id.RoomID {
+			if t := a.powerLevelTarget.Get(); t != nil {
+				return t.RoomID
+			}
+			return ""
+		},
+		FallbackName: func() string {
+			if t := a.powerLevelTarget.Get(); t != nil {
+				return t.DisplayName
+			}
+			return ""
+		},
+		TestID: "powerlevel-user-pill",
+	})
+
+	return a.adwPopup(cx, adwPopupSpec{
+		Open: func() bool { return a.powerLevelTarget.Get() != nil },
+		OnOpenChange: func(open bool, _ base.Reason) {
+			if !open {
+				closePopup()
+			}
+		},
+		TitleFunc: func() string { return locales.ModPowerLevelTitle(cx) },
+		Width:     420,
+		Body: []core.Node{
+			core.View{
+				Style: core.Style{Padding: core.Edges{Left: 20, Right: 20, Top: 16, Bottom: 8}, Gap: 12},
+				Children: []core.Node{
+					core.Text{
+						SpansFunc: func() []core.Span {
+							t := a.powerLevelTarget.Get()
+							if t == nil {
+								return nil
+							}
+							msgs := locales.For(cx)
+							return userWithIDSpans(msgs, msgs.ModPowerLevelDesc, t.UserID, t.DisplayName, targetPill)
+						},
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.palette().Subtext1}
+						},
+					},
+					core.Dynamic(func(cx *core.Scope) core.Node {
+						t := a.powerLevelTarget.Get()
+						if t == nil {
+							return nil
+						}
+						caps := a.roomModerationCaps(t.RoomID)
+						type preset struct {
+							label func(*core.Scope) string
+							level int
+						}
+						var presets []preset
+						if !t.IsSelf {
+							presets = append(presets, preset{label: locales.RoleMuted, level: caps.SendThreshold - 1})
+						}
+						presets = append(presets,
+							preset{label: locales.DetailsRoleMember, level: 0},
+							preset{label: locales.DetailsRoleModerator, level: 50},
+							preset{label: locales.DetailsRoleAdmin, level: 100},
+						)
+						opts := make([]adwToggleOption, 0, len(presets))
+						for _, pr := range presets {
+							p := pr
+							if !caps.OwnIsCreator && p.level > caps.OwnPowerLevel {
+								continue
+							}
+							opts = append(opts, adwToggleOption{
+								LabelFunc: func() string { return p.label(cx) },
+								Active: func() bool {
+									v, ok := parseLevel()
+									return ok && v == p.level
+								},
+								OnPress: func() {
+									levelInput.Set(strconv.Itoa(p.level))
+									errMsg.Set("")
+								},
+							})
+						}
+						if len(opts) == 0 {
+							return nil
+						}
+						return a.adwToggleGroup(cx, opts...)
+					}),
+					a.adwBoxedList(cx,
+						a.adwEntryRowFunc(cx, func() string { return locales.DetailsPowerLevelLabel(cx) }, func() string { return locales.DetailsPowerLevelPlaceholder(cx) }, levelInput, false, submit),
+					),
+					core.View{
+						Style: core.Style{MinHeight: core.Pt(36), JustifyContent: core.JustifyCenter},
+						Children: []core.Node{
+							core.Text{
+								ContentFunc: func() string {
+									if msg := errMsg.Get(); msg != "" {
+										return msg
+									}
+									t := a.powerLevelTarget.Get()
+									if t == nil {
+										return ""
+									}
+									v, ok := parseLevel()
+									if !ok {
+										return ""
+									}
+									caps := a.roomModerationCaps(t.RoomID)
+									if caps.OwnIsCreator {
+										return ""
+									}
+									if t.IsSelf && v < t.CurrentLevel {
+										return locales.ModPowerLevelSelfWarn(cx)
+									}
+									if !t.IsSelf && v == caps.OwnPowerLevel {
+										return locales.ModPowerLevelPeerWarn(cx, strconv.Itoa(caps.OwnPowerLevel))
+									}
+									return ""
+								},
+								StyleFunc: func() core.Style {
+									p := a.palette()
+									c := p.Yellow
+									if errMsg.Get() != "" {
+										c = p.Red
+									}
+									return core.Style{FontSize: 12.5, LineHeight: 18, Color: c}
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+		Footer: []core.Node{
+			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closePopup),
+			a.adwCompactButtonBusy(cx, func() string { return locales.ModPowerLevelApply(cx) }, adwButtonSuggested, nil, busy.Get, submit),
 		},
 	})
 }

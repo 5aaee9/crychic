@@ -518,8 +518,8 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 							),
 						}
 						if d.HasRoomRole {
-							pl := d.PowerLevel
-							rows = append(rows, a.adwActionRowFunc(cx, func() string { return locales.DetailsRoleInRoom(cx) }, func() string { return formatPowerLevelRole(locales.For(cx), pl) }, nil, nil))
+							pl, isCreator, isMuted := d.PowerLevel, d.IsCreator, d.IsMuted
+							rows = append(rows, a.adwActionRowFunc(cx, func() string { return locales.DetailsRoleInRoom(cx) }, func() string { return formatUserRoomRole(locales.For(cx), pl, isCreator, isMuted) }, nil, nil))
 						}
 						tzRow := core.Show{
 							When: func() bool {
@@ -795,7 +795,38 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 						if d.RoomID != "" && !d.IsSelf && a.matrix != nil {
 							caps := a.roomModerationCaps(d.RoomID)
 							var modRows []core.Node
-							if caps.CanChangeUserLevel(d.PowerLevel) {
+							if !d.IsCreator && caps.CanChangeUserLevel(d.PowerLevel) {
+								roleBusy := core.NewSignal(cx, false)
+								muteBusy := core.NewSignal(cx, false)
+
+								applyLevel := func(newLevel int, roleLabel string) {
+									if roleBusy.Get() || a.matrix == nil || newLevel == d.PowerLevel {
+										return
+									}
+									if !caps.OwnIsCreator && newLevel == caps.OwnPowerLevel {
+										a.openPowerLevelDialog(d.RoomID, d.UserID, d.DisplayName, d.PowerLevel, newLevel, false)
+										return
+									}
+									roleBusy.Set(true)
+									rid, uid, name := d.RoomID, d.UserID, d.DisplayName
+									go func() {
+										err := a.matrix.SetMemberPowerLevel(context.Background(), rid, uid, newLevel)
+										cx.Post(func() {
+											roleBusy.Set(false)
+											if err != nil {
+												a.showToast(locales.DetailsRoleUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
+												return
+											}
+											if roleLabel != "" {
+												a.showToast(locales.DetailsRoleUpdated(cx, name, roleLabel))
+											} else {
+												a.showToast(locales.DetailsPowerLevelUpdated(cx, name, strconv.Itoa(newLevel)))
+											}
+											a.userDetailsData.Set(a.matrix.GetUserDetails(context.Background(), uid, rid))
+										})
+									}()
+								}
+
 								type roleChoice struct {
 									label func(*core.Scope) string
 									level int
@@ -805,87 +836,83 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									{label: locales.DetailsRoleModerator, level: 50},
 									{label: locales.DetailsRoleAdmin, level: 100},
 								}
-								roleBtns := make([]core.Node, 0, len(choices))
+								opts := make([]adwToggleOption, 0, len(choices))
 								for _, ch := range choices {
 									choice := ch
-									if choice.level > caps.OwnPowerLevel {
+									if !caps.OwnIsCreator && choice.level > caps.OwnPowerLevel {
 										continue
 									}
-									active := (choice.level == 0 && d.PowerLevel < 50) ||
-										(choice.level == 50 && d.PowerLevel >= 50 && d.PowerLevel < 100) ||
-										(choice.level == 100 && d.PowerLevel >= 100)
-									roleBtns = append(roleBtns, core.View{
-										OnPress: func(core.PressEvent) {
-											if active || a.matrix == nil {
-												return
-											}
-											rid, uid := d.RoomID, d.UserID
-											go func() {
-												err := a.matrix.SetMemberPowerLevel(context.Background(), rid, uid, choice.level)
-												cx.Post(func() {
-													if err != nil {
-														a.showToast(locales.DetailsRoleUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
-														return
-													}
-													a.showToast(locales.DetailsRoleUpdated(cx, d.DisplayName, choice.label(cx)))
-													a.userDetailsData.Set(a.matrix.GetUserDetails(context.Background(), uid, rid))
-												})
-											}()
-										},
-										StyleFunc: func() core.Style {
-											p := a.palette()
-											bg := p.HoverBG
-											fg := p.Subtext1
-											if active {
-												bg = p.ActiveBG
-												fg = p.Text
-											}
-											return core.Style{
-												Padding:      edgesXY(10, 5),
-												CornerRadius: 6,
-												Background:   bg,
-												Hover:        &core.Style{Background: p.ActiveBG},
-												Color:        fg,
-											}
-										},
+									opts = append(opts, adwToggleOption{
+										LabelFunc: func() string { return choice.label(cx) },
+										Active:    func() bool { return d.PowerLevel == choice.level },
+										OnPress:   func() { applyLevel(choice.level, choice.label(cx)) },
+									})
+								}
+								modRows = append(modRows, a.adwActionRowFunc(
+									cx,
+									func() string { return locales.DetailsRoleLabel(cx) },
+									nil,
+									a.adwInlineToggleGroup(cx, func() string { return locales.DetailsRoleLabel(cx) }, opts...),
+									nil,
+								))
+
+								curLvl := d.PowerLevel
+								modRows = append(modRows, a.adwActionRowFunc(
+									cx,
+									func() string { return locales.DetailsPowerLevelLabel(cx) },
+									func() string { return strconv.Itoa(curLvl) },
+									a.adwChevronIcon(),
+									func() {
+										a.openPowerLevelDialog(d.RoomID, d.UserID, d.DisplayName, d.PowerLevel, d.PowerLevel, false)
+									},
+								))
+
+								muted := d.IsMuted
+								modRows = append(modRows, a.adwActionRowFunc(
+									cx,
+									func() string {
+										if muted {
+											return locales.UserUnmuteInRoom(cx)
+										}
+										return locales.UserMuteInRoom(cx)
+									},
+									func() string {
+										if muted {
+											return locales.DetailsUnmuteDesc(cx)
+										}
+										return locales.DetailsMuteDesc(cx)
+									},
+									core.View{
+										Style: core.Style{Width: core.Pt(24), Height: core.Pt(24), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 										Children: []core.Node{
-											core.Text{
-												ContentFunc: func() string { return choice.label(cx) },
-												StyleFunc: func() core.Style {
-													p := a.palette()
-													c := p.Subtext1
-													w := core.FontWeightMedium
-													if active {
-														c = p.Text
-														w = core.FontWeightBold
+											core.Show{
+												When: muteBusy.Get,
+												Then: func(cx *core.Scope) core.Node {
+													return nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return a.palette().Blue }}
+												},
+												Else: func(cx *core.Scope) core.Node {
+													svg := lucide.MessageSquareOff()
+													if muted {
+														svg = lucide.MessageSquare()
 													}
-													return core.Style{FontSize: 12, FontWeight: w, Color: c}
+													return core.Icon{
+														SVG: svg,
+														StyleFunc: func() core.Style {
+															return core.Style{FontSize: 16, Color: a.palette().Subtext0}
+														},
+													}
 												},
 											},
 										},
-									})
-								}
-								modRows = append(modRows, core.View{
-									Style: core.Style{
-										Direction:      core.Row,
-										AlignItems:     core.AlignCenter,
-										JustifyContent: core.JustifySpaceBetween,
-										Gap:            8,
-										Padding:        edgesXY(14, 10),
 									},
-									Children: []core.Node{
-										core.Text{
-											ContentFunc: func() string { return locales.DetailsRoleLabel(cx) },
-											StyleFunc: func() core.Style {
-												return core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.palette().Text}
-											},
-										},
-										core.View{
-											Style:    core.Style{Direction: core.Row, Gap: 4},
-											Children: roleBtns,
-										},
+									func() {
+										if muteBusy.Get() {
+											return
+										}
+										muteBusy.Set(true)
+										a.muteOrUnmuteMember(cx, d.RoomID, d.UserID, d.DisplayName, !muted, func() { muteBusy.Set(false) })
 									},
-								})
+								))
 							}
 							if caps.CanKickUser(d.PowerLevel) {
 								modRows = append(modRows, a.adwActionRowFunc(

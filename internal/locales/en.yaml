@@ -274,6 +274,9 @@ mentionRoomDescription:
   description: Description of the @room entry in the composer mention suggestions.
 userCopyID: Copy User ID
 userCopiedID: Copied user ID
+userMuteInRoom: Mute in Room
+userUnmuteInRoom: Unmute in Room
+userChangePowerLevel: Change Power Level...
 userKickFromRoom: Kick from Room
 userBanFromRoom: Ban from Room
 
@@ -829,6 +832,9 @@ previewEmote: "* {who} {body}"
 memberRoleAdmins: Admins
 memberRoleModerators: Moderators
 memberRoleMembers: Members
+roleCreator: Creator
+roleMuted: Muted
+roleMutedLevel: "Muted ({level})"
 roleAdminLevel: "Admin ({level})"
 roleModeratorLevel: "Moderator ({level})"
 roleMemberLevel: "Member ({level})"
@@ -970,6 +976,8 @@ errBotCmdAmbiguous: "Several bots offer /{cmd}. Name one, as in /{cmd}{bot}"
 errCmdRawMsgJSON: "/rawmsg expects a JSON object"
 errCmdRawMsgJSONDetail: "/rawmsg expects a JSON object: {err}"
 errClientUnavailable: Client unavailable
+errCannotModifyCreator: Room creator permissions cannot be changed
+errInvalidUserID: Enter a valid Matrix user ID
 errDirectoryTimeout: The server's room directory did not respond
 errNoRoomSelected: No room selected
 errCryptoStoreUnavailable: Encryption store unavailable
@@ -1133,6 +1141,12 @@ modReasonLabel: Reason (optional)
 modReasonPlaceholder: Optional reason
 modBan: Ban
 modKick: Kick
+modPowerLevelTitle: Change Power Level
+modPowerLevelDesc: "Set the room power level for {user}."
+modPowerLevelPeerWarn: "Setting this member to your own power level ({level}) cannot be undone by you later."
+modPowerLevelSelfWarn: "Lowering your own power level cannot be undone unless another admin restores it."
+modPowerLevelInvalidInt: Enter a valid integer power level.
+modPowerLevelApply: Apply
 modBannedUsersTitle: Banned Users
 modNoBannedUsers: No banned users in this room.
 modUnban: Unban
@@ -1252,6 +1266,34 @@ detailsFederation: Federation
 detailsFederationEnabled: Enabled
 detailsFederationDisabled: Disabled (local server only)
 detailsAccessPrivacy: Access & Privacy
+detailsPermissions: Permissions
+permGroupActions: Actions
+permGroupDefaults: Defaults
+permGroupEvents: Per-Event Levels
+permGroupUsers: User Overrides
+permEventMessage: Send regular messages
+permEventEncrypted: Send encrypted messages
+permEventReaction: Send reactions
+permEventSticker: Send stickers
+permAddEvent: Add event override
+permEventTypePlaceholder: Event type (e.g. m.room.message)
+permPickCommonEvent: Common events
+permAddUser: Add user override
+permUserIDPlaceholder: Matrix ID (e.g. @user:example.org)
+permPickMember: Room members
+permAdd: Add
+permRemove: Remove override
+permPresets: Choose preset
+permDiscard: Discard
+permSave: Save
+permSaved: Permissions saved
+permNoEventOverrides: No per-event overrides
+permNoUserOverrides: No user overrides
+permSelfDemoteWarn: "Warning: lowering your own power level may remove your ability to edit permissions."
+permInvalidNumber: "Invalid power level for {field}"
+permDuplicateEvent: Event type is already listed
+permDuplicateUser: User is already listed
+permCannotAddCreator: Room creators already have full permissions
 detailsPackItems:
   message: "{count, plural, one {# item} other {# items}}"
 detailsPackItemsLoaded: "{items} · Subscribed"
@@ -1298,6 +1340,15 @@ detailsRoleAdmin: Admin
 detailsRoleLabel: Role
 detailsRoleUpdateFailed: "Could not update role: {err}"
 detailsRoleUpdated: "Set {name} to {role}"
+detailsPowerLevelLabel: Power Level
+detailsPowerLevelPlaceholder: Integer (e.g. 0, 50, -1)
+detailsPowerLevelUpdated: "Set {name}'s power level to {level}"
+detailsMuteDesc: Prevent sending messages without removing from the room
+detailsUnmuteDesc: Allow sending messages in this room again
+detailsMutedToast: "Muted {name}"
+detailsUnmutedToast: "Unmuted {name}"
+detailsMuteFailed: "Could not mute: {err}"
+detailsUnmuteFailed: "Could not unmute: {err}"
 detailsKickDesc: Remove this member from the room
 detailsBanDesc: Remove and prevent from rejoining
 detailsModeration: Moderation

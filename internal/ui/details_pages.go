@@ -14,13 +14,14 @@ import (
 type detailsPage string
 
 const (
-	detailsPageMain      detailsPage = ""
-	detailsPageEdit      detailsPage = "edit"
-	detailsPageTags      detailsPage = "tags"
-	detailsPageAddresses detailsPage = "addresses"
-	detailsPageAccess    detailsPage = "access"
-	detailsPageStickers  detailsPage = "stickers"
-	detailsPageAdvanced  detailsPage = "advanced"
+	detailsPageMain        detailsPage = ""
+	detailsPageEdit        detailsPage = "edit"
+	detailsPageTags        detailsPage = "tags"
+	detailsPageAddresses   detailsPage = "addresses"
+	detailsPageAccess      detailsPage = "access"
+	detailsPagePermissions detailsPage = "permissions"
+	detailsPageStickers    detailsPage = "stickers"
+	detailsPageAdvanced    detailsPage = "advanced"
 )
 
 func (p detailsPage) title(cx *core.Scope, isSpace bool) string {
@@ -36,6 +37,8 @@ func (p detailsPage) title(cx *core.Scope, isSpace bool) string {
 		return locales.DetailsAddresses(cx)
 	case detailsPageAccess:
 		return locales.DetailsAccessPrivacy(cx)
+	case detailsPagePermissions:
+		return locales.DetailsPermissions(cx)
 	case detailsPageStickers:
 		return locales.DetailsCustomEmojiPacks(cx)
 	case detailsPageAdvanced:
@@ -56,46 +59,54 @@ func detailsPageContent(sections []core.Node, top core.Points) core.Node {
 // and the page title above its scrolling groups. The dialog's close button
 // floats over the right end of the header.
 func (a *App) detailsSubpage(cx *core.Scope, page detailsPage, isSpace bool, sections []core.Node) core.Node {
-	return core.View{
-		Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
-		Children: []core.Node{
-			core.View{
-				StyleFunc: func() core.Style {
-					return core.Style{
-						Height:      core.Pt(48),
-						FlexShrink:  core.NoShrink,
-						Direction:   core.Row,
-						AlignItems:  core.AlignCenter,
-						Gap:         6,
-						Padding:     core.Edges{Left: 8, Right: 52},
-						Borders:     core.Edges{Bottom: 1},
-						BorderColor: a.palette().Hairline,
-					}
-				},
-				Children: []core.Node{
-					a.adwIconButtonFunc(cx, lucide.ChevronLeft, func() string { return locales.CommonBack(cx) }, nil, func() {
-						a.detailsPage.Set(detailsPageMain)
-					}),
-					core.Text{
-						ContentFunc: func() string { return page.title(cx, isSpace) },
-						MaxLines:    1,
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FlexGrow:   1,
-								MinWidth:   core.Pt(0),
-								FontSize:   14.5,
-								FontWeight: core.FontWeightBold,
-								Color:      a.palette().Text,
-							}
-						},
+	return a.detailsSubpageWithFooter(cx, page, isSpace, sections, nil)
+}
+
+func (a *App) detailsSubpageWithFooter(cx *core.Scope, page detailsPage, isSpace bool, sections []core.Node, footer core.Node) core.Node {
+	children := []core.Node{
+		core.View{
+			StyleFunc: func() core.Style {
+				return core.Style{
+					Height:      core.Pt(48),
+					FlexShrink:  core.NoShrink,
+					Direction:   core.Row,
+					AlignItems:  core.AlignCenter,
+					Gap:         6,
+					Padding:     core.Edges{Left: 8, Right: 52},
+					Borders:     core.Edges{Bottom: 1},
+					BorderColor: a.palette().Hairline,
+				}
+			},
+			Children: []core.Node{
+				a.adwIconButtonFunc(cx, lucide.ChevronLeft, func() string { return locales.CommonBack(cx) }, nil, func() {
+					a.detailsPage.Set(detailsPageMain)
+				}),
+				core.Text{
+					ContentFunc: func() string { return page.title(cx, isSpace) },
+					MaxLines:    1,
+					StyleFunc: func() core.Style {
+						return core.Style{
+							FlexGrow:   1,
+							MinWidth:   core.Pt(0),
+							FontSize:   14.5,
+							FontWeight: core.FontWeightBold,
+							Color:      a.palette().Text,
+						}
 					},
 				},
 			},
-			core.Scroll{
-				Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
-				Children: []core.Node{detailsPageContent(sections, 16)},
-			},
 		},
+		core.Scroll{
+			Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+			Children: []core.Node{detailsPageContent(sections, 16)},
+		},
+	}
+	if footer != nil {
+		children = append(children, footer)
+	}
+	return core.View{
+		Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+		Children: children,
 	}
 }
 

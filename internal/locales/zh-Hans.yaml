@@ -210,6 +210,9 @@ userMention: 提及
 mentionRoomDescription: 通知此房间所有人
 userCopyID: 复制用户 ID
 userCopiedID: 已复制用户 ID
+userMuteInRoom: 在房间中禁言
+userUnmuteInRoom: 解除禁言
+userChangePowerLevel: 更改权限等级…
 userKickFromRoom: 移出房间
 userBanFromRoom: 封禁成员
 
@@ -737,6 +740,9 @@ previewEmote: "* {who} {body}"
 memberRoleAdmins: 管理员
 memberRoleModerators: 版主
 memberRoleMembers: 成员
+roleCreator: 创建者
+roleMuted: 已禁言
+roleMutedLevel: "已禁言（{level}）"
 roleAdminLevel: "管理员（{level}）"
 roleModeratorLevel: "版主（{level}）"
 roleMemberLevel: "成员（{level}）"
@@ -878,6 +884,8 @@ errBotCmdAmbiguous: "多个机器人提供 /{cmd}，请指明其中一个，例�
 errCmdRawMsgJSON: "/rawmsg 需要一个 JSON 对象"
 errCmdRawMsgJSONDetail: "/rawmsg 需要一个 JSON 对象：{err}"
 errClientUnavailable: 客户端不可用
+errCannotModifyCreator: 无法修改房间创建者的权限
+errInvalidUserID: 请输入有效的 Matrix 用户 ID
 errDirectoryTimeout: 该服务器的房间目录没有响应
 errNoRoomSelected: 未选择房间
 errCryptoStoreUnavailable: 加密存储不可用
@@ -1041,6 +1049,12 @@ modReasonLabel: 原因（可选）
 modReasonPlaceholder: 可选原因
 modBan: 封禁
 modKick: 移出
+modPowerLevelTitle: 更改权限等级
+modPowerLevelDesc: "设置 {user} 在此房间的权限等级。"
+modPowerLevelPeerWarn: "将该成员设为与你相同的权限等级（{level}）后，你将无法再修改其权限。"
+modPowerLevelSelfWarn: "降低自己的权限等级后将无法自行恢复，需由其他管理员调整。"
+modPowerLevelInvalidInt: 请输入有效的整数权限等级。
+modPowerLevelApply: 应用
 modBannedUsersTitle: 已封禁用户
 modNoBannedUsers: 此房间暂无已封禁用户。
 modUnban: 解除封禁
@@ -1158,6 +1172,34 @@ detailsFederation: 联邦
 detailsFederationEnabled: 已启用
 detailsFederationDisabled: 已禁用（仅本地服务器）
 detailsAccessPrivacy: 访问与隐私
+detailsPermissions: 权限
+permGroupActions: 操作权限
+permGroupDefaults: 默认权限
+permGroupEvents: 按事件类型
+permGroupUsers: 成员覆盖
+permEventMessage: 发送普通消息
+permEventEncrypted: 发送加密消息
+permEventReaction: 发送回应
+permEventSticker: 发送贴纸
+permAddEvent: 添加事件覆盖
+permEventTypePlaceholder: 事件类型（如 m.room.message）
+permPickCommonEvent: 常见事件
+permAddUser: 添加成员覆盖
+permUserIDPlaceholder: Matrix ID（如 @user:example.org）
+permPickMember: 房间成员
+permAdd: 添加
+permRemove: 移除覆盖
+permPresets: 选择预设
+permDiscard: 放弃更改
+permSave: 保存
+permSaved: 权限已保存
+permNoEventOverrides: 暂无事件类型覆盖
+permNoUserOverrides: 暂无成员覆盖
+permSelfDemoteWarn: 警告：降低自己的权限等级后，你可能无法再编辑权限。
+permInvalidNumber: "{field} 的权限等级无效"
+permDuplicateEvent: 该事件类型已在列表中
+permDuplicateUser: 该用户已在列表中
+permCannotAddCreator: 房间创建者已拥有最高权限
 detailsPackItems:
   message: "{count, plural, other {# 项}}"
 detailsPackItemsLoaded: "{items} · 已订阅"
@@ -1204,6 +1246,15 @@ detailsRoleAdmin: 管理员
 detailsRoleLabel: 角色
 detailsRoleUpdateFailed: "无法更新角色：{err}"
 detailsRoleUpdated: "已将 {name} 设为{role}"
+detailsPowerLevelLabel: 权限等级
+detailsPowerLevelPlaceholder: 整数（如 0、50、-1）
+detailsPowerLevelUpdated: "已将 {name} 的权限等级设为 {level}"
+detailsMuteDesc: 禁止发言但不移出房间
+detailsUnmuteDesc: 恢复在此房间发言的权限
+detailsMutedToast: "已禁言 {name}"
+detailsUnmutedToast: "已解除 {name} 的禁言"
+detailsMuteFailed: "无法禁言：{err}"
+detailsUnmuteFailed: "无法解除禁言：{err}"
 detailsKickDesc: 将此成员移出房间
 detailsBanDesc: 移出并禁止其重新加入
 detailsModeration: 管理

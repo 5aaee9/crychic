@@ -291,19 +291,20 @@ func (a *App) adwIconButtonFunc(cx *core.Scope, svg func() *core.SVG, tip func()
 }
 
 type adwPopupSpec struct {
-	Open         func() bool
-	OnOpenChange func(open bool, reason base.Reason)
-	Title        string
-	TitleFunc    func() string
-	Label        string
-	LabelFunc    func() string
-	Width        core.Points
-	Height       core.Points
-	Immersive    bool
-	HeaderExtra  []core.Node
-	Overlay      []core.Node
-	Body         []core.Node
-	Footer       []core.Node
+	Open          func() bool
+	OnOpenChange  func(open bool, reason base.Reason)
+	Title         string
+	TitleFunc     func() string
+	Label         string
+	LabelFunc     func() string
+	Width         core.Points
+	Height        core.Points
+	Immersive     bool
+	HeaderExtra   []core.Node
+	Overlay       []core.Node
+	Body          []core.Node
+	Footer        []core.Node
+	FooterVisible func() bool
 }
 
 // adwPopup renders a unified modal popup following the Downloads dialog chrome:
@@ -396,7 +397,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 		children = append(children, spec.Body...)
 	}
 	if len(spec.Footer) > 0 {
-		children = append(children, core.View{
+		footerBar := core.View{
 			StyleFunc: func() core.Style {
 				return core.Style{
 					FlexShrink:     core.NoShrink,
@@ -410,7 +411,15 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 				}
 			},
 			Children: spec.Footer,
-		})
+		}
+		if spec.FooterVisible != nil {
+			children = append(children, core.Show{
+				When: spec.FooterVisible,
+				Then: func(*core.Scope) core.Node { return footerBar },
+			})
+		} else {
+			children = append(children, footerBar)
+		}
 	}
 
 	return base.Dialog{

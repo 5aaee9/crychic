@@ -6,6 +6,7 @@ package ui
 import (
 	"errors"
 	"image"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -582,6 +583,9 @@ func formatMemberRoleHeader(msgs locales.Messages, tier int) string {
 }
 
 func formatPowerLevelRole(msgs locales.Messages, level int) string {
+	if level == math.MaxInt {
+		return msgs.RoleCreator()
+	}
 	s := strconv.Itoa(level)
 	switch {
 	case level >= 100:
@@ -591,6 +595,16 @@ func formatPowerLevelRole(msgs locales.Messages, level int) string {
 	default:
 		return msgs.RoleMemberLevel(s)
 	}
+}
+
+func formatUserRoomRole(msgs locales.Messages, level int, isCreator, isMuted bool) string {
+	if isCreator || level == math.MaxInt {
+		return msgs.RoleCreator()
+	}
+	if isMuted {
+		return msgs.RoleMutedLevel(strconv.Itoa(level))
+	}
+	return formatPowerLevelRole(msgs, level)
 }
 
 func formatJoinRuleLabel(msgs locales.Messages, r event.JoinRule) string {
@@ -953,6 +967,10 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.ImagePackTooLarge()
 	case errors.Is(err, matrix.ErrClientUnavailable):
 		return msgs.ErrClientUnavailable()
+	case errors.Is(err, matrix.ErrCannotModifyCreator):
+		return msgs.ErrCannotModifyCreator()
+	case errors.Is(err, matrix.ErrInvalidUserID):
+		return msgs.ErrInvalidUserID()
 	case errors.Is(err, matrix.ErrDirectoryTimeout):
 		return msgs.ErrDirectoryTimeout()
 	case errors.Is(err, matrix.ErrNoRoomSelected):

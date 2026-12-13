@@ -780,6 +780,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.pinnedOpen = core.NewSignal(cx, false)
 	a.inviteRoomTarget = core.NewSignal[id.RoomID](cx, "")
 	a.modActionTarget = core.NewSignal[*moderationTarget](cx, nil)
+	a.powerLevelTarget = core.NewSignal[*powerLevelEditTarget](cx, nil)
 	a.bannedRoomTarget = core.NewSignal[id.RoomID](cx, "")
 	a.knockRoomTarget = core.NewSignal[id.RoomID](cx, "")
 	a.reportTarget = core.NewSignal[*reportTarget](cx, nil)
@@ -932,6 +933,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					a.blockInviterDialog(cx),
 					a.inviteUserDialog(cx),
 					a.moderationConfirmDialog(cx),
+					a.powerLevelDialog(cx),
 					a.ignoreUserConfirmDialog(cx),
 					a.linkConfirmDialog(cx),
 					a.bannedMembersDialog(cx),

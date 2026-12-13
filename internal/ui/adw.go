@@ -1470,6 +1470,39 @@ func (a *App) adwRoleShieldBadge(cx *core.Scope, levelFn func() int) core.Node {
 	}
 }
 
+// adwMutedBadge renders a compact monochrome muted-message icon for members
+// below the room's message send threshold.
+func (a *App) adwMutedBadge(cx *core.Scope, mutedFn func() bool) core.Node {
+	mutedLabel := func() string { return locales.RoleMuted(cx) }
+	return core.Show{
+		When: mutedFn,
+		Then: func(cx *core.Scope) core.Node {
+			return core.View{
+				LabelFunc: mutedLabel,
+				Tooltip:   a.tooltipFunc(mutedLabel),
+				Style: core.Style{
+					AlignSelf:      core.AlignCenter,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+					FlexShrink:     core.NoShrink,
+				},
+				Children: []core.Node{
+					core.Icon{
+						SVG: lucide.MessageSquareOff(),
+						StyleFunc: func() core.Style {
+							return core.Style{
+								FontSize:   12,
+								Color:      a.palette().Overlay1,
+								FlexShrink: core.NoShrink,
+							}
+						},
+					},
+				},
+			}
+		},
+	}
+}
+
 // withTestID tags a button built as a core.View for UI tests.
 func withTestID(n core.Node, testID string) core.Node {
 	switch v := n.(type) {

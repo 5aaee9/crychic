@@ -1087,6 +1087,15 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					}
 					navRows = append(navRows, a.detailsNavRow(cx, detailsPageAccess, subtitle))
 				}
+				hasPermissionsPage := d.ID != "" && !d.Unjoined && (a.matrix != nil || (a.roomSettingsHooks != nil && a.roomSettingsHooks.getPowerLevels != nil))
+				if hasPermissionsPage {
+					var subtitle func() string
+					if d.HasYourRole {
+						pl := d.YourPowerLevel
+						subtitle = func() string { return formatPowerLevelRole(locales.For(cx), pl) }
+					}
+					navRows = append(navRows, a.detailsNavRow(cx, detailsPagePermissions, subtitle))
+				}
 
 				if a.matrix != nil && !d.Unjoined {
 					service := a.matrix
@@ -1327,6 +1336,9 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 
 				return core.Dynamic(func(cx *core.Scope) core.Node {
 					page := a.detailsPage.Get()
+					if page == detailsPagePermissions && hasPermissionsPage {
+						return a.roomPermissionsSubpage(cx, d.ID, d.IsSpace)
+					}
 					if content, ok := pages[page]; ok {
 						return a.detailsSubpage(cx, page, d.IsSpace, content)
 					}
@@ -1345,6 +1357,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 				})
 			}),
 		},
+		FooterVisible: func() bool { return a.detailsPage.Get() == detailsPageMain },
 		Footer: []core.Node{
 			core.Show{
 				When: func() bool {
