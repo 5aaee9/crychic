@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -42,6 +43,28 @@ func TestSwitchingSettingsTabsSkipsProfileRefetch(t *testing.T) {
 
 	if n := fetches.Load(); n != 1 {
 		t.Fatalf("time zone fetched %d times, want once on open", n)
+	}
+}
+
+func TestProfileOpensFromIdentityHeaderOnly(t *testing.T) {
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.UserID = "@me:example.org"
+		s.Account.DisplayName = "Me"
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+	a.openSettingsTab("appearance")
+	app.Settle()
+
+	if slices.Contains(app.Texts(), "Profile") {
+		t.Fatalf("settings list still has a Profile row: %v", app.Texts())
+	}
+	app.Press("text:Me")
+	app.Settle()
+	if got := a.settingsTab.Get(); got != "profile" {
+		t.Fatalf("settings tab = %q after pressing the identity header, want profile", got)
 	}
 }
 

@@ -145,10 +145,12 @@ type settingsSection struct {
 	page  func(*settingsState, *core.Scope) core.Node
 	// developer sections are listed only in developer mode.
 	developer bool
+	// header sections open from the identity header instead of a list row.
+	header bool
 }
 
 var settingsSections = []settingsSection{
-	{key: "profile", label: locales.SettingsTabProfile, icon: lucide.User, page: func(s *settingsState, cx *core.Scope) core.Node { return s.profilePage(cx) }},
+	{key: "profile", label: locales.SettingsTabProfile, icon: lucide.User, page: func(s *settingsState, cx *core.Scope) core.Node { return s.profilePage(cx) }, header: true},
 	{key: "account", label: locales.SettingsTabAccount, icon: lucide.UserCog, page: func(s *settingsState, cx *core.Scope) core.Node { return s.accountPage(cx) }},
 	{key: "appearance", label: locales.SettingsTabAppearance, icon: lucide.Palette, page: func(s *settingsState, cx *core.Scope) core.Node { return s.appearancePage(cx) }},
 	{key: "stickers", label: locales.SettingsTabStickers, icon: lucide.Sticker},
@@ -599,6 +601,9 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 
 	navNodes := make([]core.Node, 0, len(settingsSections))
 	for _, it := range settingsSections {
+		if it.header {
+			continue
+		}
 		item := it
 		var nav core.Node = core.View{
 			OnPress: func(core.PressEvent) { s.selectSection(item.key) },
@@ -722,14 +727,19 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 					if compact {
 						padRight = 44 // clear floating close button in single-column mode
 					}
-					return core.Style{
+					st := core.Style{
 						Direction:    core.Row,
 						AlignItems:   core.AlignCenter,
 						Gap:          10,
 						Padding:      core.Edges{Left: 8, Top: 6, Right: padRight, Bottom: 6},
 						CornerRadius: 10,
-						Hover:        &core.Style{Background: p.HoverBG},
 					}
+					if !compact && s.activeSection() == "profile" {
+						st.Background = p.ActiveBG
+					} else {
+						st.Hover = &core.Style{Background: p.HoverBG}
+					}
+					return st
 				},
 				Children: []core.Node{
 					s.app.adwAvatar(
