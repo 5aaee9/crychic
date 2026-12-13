@@ -94,11 +94,9 @@ type Room struct {
 	UnreadHighlights int
 	// UnreadMainMessages is the part of UnreadMessages in the main timeline.
 	UnreadMainMessages int
-	// UnreadPending means unread messages exist but their count is still
-	// being fetched, because the user's read position is not stored locally.
-	UnreadPending bool
-	// UnreadCapped means the counts stopped at the fetch limit; there may be more.
-	UnreadCapped     bool
+	// UnreadLowerBound means the read position is older than the stored
+	// history, so the counts only cover stored events and there may be more.
+	UnreadLowerBound bool
 	MarkedUnread     bool
 	SortingTimestamp time.Time
 	Preview          MessagePreview
@@ -111,7 +109,7 @@ type Room struct {
 // IsUnread reports whether the room shows as unread: it has unread messages
 // or notifications, or the user marked it unread.
 func (r *Room) IsUnread() bool {
-	return r.UnreadMessages > 0 || r.UnreadNotifs > 0 || r.UnreadPending || r.MarkedUnread
+	return r.UnreadMessages > 0 || r.UnreadNotifs > 0 || r.MarkedUnread
 }
 
 // SetFavourite sets the favourite tag. Favourite and low priority exclude
@@ -141,8 +139,7 @@ func (r *Room) SetMarkedUnread(on bool) {
 		r.UnreadNotifs = 0
 		r.UnreadHighlights = 0
 		r.UnreadMainMessages = 0
-		r.UnreadPending = false
-		r.UnreadCapped = false
+		r.UnreadLowerBound = false
 	}
 }
 

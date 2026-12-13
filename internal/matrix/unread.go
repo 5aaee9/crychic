@@ -149,8 +149,8 @@ const historySearchLimit = 100
 
 // refreshUnreadCounts recomputes the unread counts of rooms from the local
 // database: each room's badge counts its main timeline and all its threads.
-// A room whose read position is older than its stored timeline shows a
-// pending marker while older events are fetched to count from. Rooms without
+// A room whose read position is older than its stored timeline counts its
+// stored unread events as a lower bound while older events are fetched. Rooms without
 // a stored message to preview fetch older events the same way.
 func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 	if s.sqlDB == nil || len(rooms) == 0 {
@@ -167,12 +167,11 @@ func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 	})
 	previewRows := make(map[database.EventRowID]id.RoomID)
 	type result struct {
-		room    id.RoomID
-		total   state.UnreadCounts
-		main    int
-		threads map[id.EventID]state.UnreadCounts
-		pending bool
-		capped  bool
+		room       id.RoomID
+		total      state.UnreadCounts
+		main       int
+		threads    map[id.EventID]state.UnreadCounts
+		lowerBound bool
 	}
 	results := make([]result, 0, len(rooms))
 	for _, roomID := range rooms {
@@ -195,20 +194,12 @@ func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 				}
 			}
 			if err == nil && len(byThread) == 0 && gap.unknownUnread() {
+				// Every stored unread event follows the read position, so they
+				// count as a lower bound while older history is missing.
+				res.total, res.main = gap.stored, gap.stored.Messages
+				res.lowerBound = gap.moreBefore
 				if gap.moreBefore && !searched && gap.stored.Messages < historySearchLimit {
-					res.pending = true
 					s.queueHistorySearch(roomID)
-				} else {
-					res.capped = gap.moreBefore
-					res.total = gap.stored
-					if res.capped {
-						res.total = state.UnreadCounts{
-							Messages:      min(res.total.Messages, historySearchLimit),
-							Notifications: min(res.total.Notifications, historySearchLimit),
-							Highlights:    min(res.total.Highlights, historySearchLimit),
-						}
-					}
-					res.main = res.total.Messages
 				}
 			}
 		}
@@ -229,8 +220,7 @@ func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 				r.UnreadNotifs = res.total.Notifications
 				r.UnreadHighlights = res.total.Highlights
 				r.UnreadMainMessages = res.main
-				r.UnreadPending = res.pending
-				r.UnreadCapped = res.capped
+				r.UnreadLowerBound = res.lowerBound
 			}
 			st.SetThreadUnreadLocked(res.room, res.threads)
 		}

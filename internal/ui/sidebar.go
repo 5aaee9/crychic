@@ -903,7 +903,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 													if unread == 0 {
 														unread = r.UnreadMessages
 													}
-													if r.UnreadCapped {
+													if r.UnreadLowerBound {
 														return fmt.Sprintf("%d+", unread)
 													}
 													return fmt.Sprintf("%d", unread)
@@ -926,10 +926,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 								},
 								Else: func(*core.Scope) core.Node {
 									return core.Show{
-										When: func() bool {
-											r := item()
-											return r.MarkedUnread || r.UnreadPending
-										},
+										When: func() bool { return item().MarkedUnread },
 										Then: func(*core.Scope) core.Node {
 											return core.View{
 												StyleFunc: func() core.Style {
