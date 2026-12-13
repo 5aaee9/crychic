@@ -241,11 +241,18 @@ func TestLocalizedRedactionAndDecryptionAndPreviews(t *testing.T) {
 	// Redaction variants
 	ownDel := &state.Message{Sender: "@a:ex", SenderName: "Alice", IsRedacted: true, RedactedBySender: "@a:ex", RedactedByName: "Alice"}
 	modDel := &state.Message{Sender: "@a:ex", SenderName: "Alice", IsRedacted: true, RedactedBySender: "@b:ex", RedactedByName: "Bob", RedactedReason: "off-topic"}
-	if got := formatRedactedMessage(en, ownDel); got != "Alice deleted a message" {
+	if got := formatRedactedMessage(en, ownDel); got != "Message deleted" {
 		t.Fatalf("en ownDel = %q", got)
 	}
-	if got := formatRedactedMessage(zh, ownDel); got != "Alice 删除了一条消息" {
+	if got := formatRedactedMessage(zh, ownDel); got != "消息已删除" {
 		t.Fatalf("zh ownDel = %q", got)
+	}
+	unknownDel := &state.Message{Sender: "@a:ex", SenderName: "Alice", IsRedacted: true}
+	if got := formatRedactedMessage(en, unknownDel); got != "Message deleted" {
+		t.Fatalf("en unknownDel = %q", got)
+	}
+	if got := formatRedactedMessage(zh, unknownDel); got != "消息已删除" {
+		t.Fatalf("zh unknownDel = %q", got)
 	}
 	if got := formatRedactedMessage(en, modDel); got != "Bob deleted Alice's message (off-topic)" {
 		t.Fatalf("en modDel = %q", got)

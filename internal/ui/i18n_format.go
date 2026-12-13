@@ -296,33 +296,21 @@ func buildRedactedSpans(msgs locales.Messages, m *state.Message, redactorPill, s
 	)
 }
 
-// formatRedactedWithNames picks the deleted-message wording from m and fills
-// it with redactor and sender, which stand for m's redactor and sender.
+// formatRedactedWithNames names the deleter only when a different, known member
+// deleted a message from a known sender. Self-deletions and unknown deleters
+// use the generic wording, so the UI never claims a deleter it cannot verify.
 func formatRedactedWithNames(msgs locales.Messages, m *state.Message, redactor, sender string) string {
 	reason := strings.TrimSpace(m.RedactedReason)
-	switch {
-	case m.RedactedBySender != "" && m.RedactedByName != "":
-		if m.Sender == "" || m.RedactedBySender == m.Sender || m.SenderName == "" {
-			if reason != "" {
-				return msgs.MsgDeletedSelfReason(redactor, reason)
-			}
-			return msgs.MsgDeletedSelf(redactor)
-		}
+	if m.RedactedBySender != "" && m.RedactedByName != "" && m.Sender != "" && m.SenderName != "" && m.RedactedBySender != m.Sender {
 		if reason != "" {
 			return msgs.MsgDeletedOtherReason(redactor, sender, reason)
 		}
 		return msgs.MsgDeletedOther(redactor, sender)
-	case m.SenderName != "":
-		if reason != "" {
-			return msgs.MsgDeletedSelfReason(sender, reason)
-		}
-		return msgs.MsgDeletedSelf(sender)
-	default:
-		if reason != "" {
-			return msgs.MsgDeletedGenericReason(reason)
-		}
-		return msgs.MsgDeletedGeneric()
 	}
+	if reason != "" {
+		return msgs.MsgDeletedGenericReason(reason)
+	}
+	return msgs.MsgDeletedGeneric()
 }
 
 func formatMessageBodyText(msgs locales.Messages, m *state.Message) string {

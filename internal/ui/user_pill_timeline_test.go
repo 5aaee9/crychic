@@ -41,6 +41,24 @@ func newUserPillTimelineApp(t *testing.T, msgs ...*state.Message) (*App, *nsgote
 	return a, app
 }
 
+func TestTimelineSelfDeletedMessageHasNoPill(t *testing.T) {
+	t0 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	_, app := newUserPillTimelineApp(t,
+		&state.Message{
+			EventID: "$self", Sender: "@alice:example.org", SenderName: "Alice", Timestamp: t0,
+			IsRedacted: true, RedactedBySender: "@alice:example.org", RedactedByName: "Alice",
+		},
+	)
+
+	texts := app.Texts()
+	if !slices.Contains(texts, "Message deleted") {
+		t.Fatalf("%q missing from %q", "Message deleted", texts)
+	}
+	if slices.Contains(texts, "\uFFFC deleted a message") {
+		t.Fatalf("self-deletion still names the sender as a pill: %q", texts)
+	}
+}
+
 func TestTimelineNamesUsersWithPills(t *testing.T) {
 	t0 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	a, app := newUserPillTimelineApp(t,
