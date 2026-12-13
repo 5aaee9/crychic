@@ -1,0 +1,157 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package matrix
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"go.mau.fi/gomuks/pkg/hicli"
+)
+
+func TestGomuksAPIAudit(t *testing.T) {
+	// JSONAPI embeds *HiClient. Count promoted methods called directly on
+	// HiClient as used, but distinguish JSON wrappers that shadow them.
+	const (
+		used    = "used"
+		skipped = "skipped"
+	)
+	audit := map[string]struct{ status, note string }{
+		"CalculateRoomID":                {skipped, "Room creation uses the server-assigned ID"},
+		"CancelSend":                     {used, "client_send.go"},
+		"CheckServerVersions":            {used, "capabilities.go"},
+		"ConvertToDM":                    {skipped, "Direct chat mapping comes from account data"},
+		"CreateAlias":                    {used, "room_settings.go"},
+		"CreateRoom":                     {used, "room_create.go and details.go"},
+		"DeleteAlias":                    {used, "room_settings.go"},
+		"DiscoverHomeserver":             {skipped, "client_session2.go uses mautrix discovery before login"},
+		"Encrypt":                        {used, "scheduled.go"},
+		"EnsureGroupSessionShared":       {skipped, "hicli manages session sharing on send"},
+		"FetchKeysForOutdatedUsers":      {skipped, "Key refresh belongs to hicli's background queue"},
+		"GenerateRecoveryKey":            {skipped, "encryption_reset.go owns recovery key creation and confirmation"},
+		"GetCapabilities":                {skipped, "capabilities.go combines mautrix capabilities and versions"},
+		"GetCatchupSync":                 {skipped, "In-process events need no reconnect catch-up payload"},
+		"GetCommandDefinitions":          {skipped, "bot_commands.go reads room bot definitions from state"},
+		"GetDMUserID":                    {skipped, "DM targets come from synced room metadata"},
+		"GetEvent":                       {skipped, "events.go uses HiClient.GetEvent directly"},
+		"GetEventByRowID":                {skipped, "Local row lookups use the event database"},
+		"GetEventContext":                {skipped, "focused.go uses HiClient.GetEventContext directly"},
+		"GetInitialSync":                 {used, "client_session.go"},
+		"GetLocalAliases":                {skipped, "Room alias settings use canonical alias state"},
+		"GetLoginFlows":                  {used, "auth.go"},
+		"GetMediaConfig":                 {skipped, "capabilities.go queries mautrix for upload limits"},
+		"GetMentions":                    {skipped, "client_search.go calls HiClient.GetMentions directly"},
+		"GetMutualRooms":                 {skipped, "mutual_rooms.go calls HiClient.GetMutualRooms with a page budget"},
+		"GetOwnDevices":                  {used, "account.go"},
+		"GetProfile":                     {used, "directory.go and timezone.go"},
+		"GetProfileEncryptionInfo":       {used, "account.go"},
+		"GetRTCTransports":               {skipped, "No RTC call transport"},
+		"GetReceipts":                    {skipped, "Receipt state comes from sync and local storage"},
+		"GetRelatedEvents":               {skipped, "poll.go and thread_view.go query relations locally"},
+		"GetRoomDirectory":               {skipped, "directory.go supports null room type filters"},
+		"GetRoomState":                   {skipped, "client_paginate.go calls HiClient.GetRoomState directly"},
+		"GetRoomSummary":                 {skipped, "client_space.go passes via servers to mautrix"},
+		"GetRoomVisibility":              {used, "room_settings.go"},
+		"GetSpaceHierarchy":              {skipped, "client_space.go pages through mautrix.Hierarchy"},
+		"GetSpecificRoomState":           {skipped, "State lookups use CurrentState or mautrix.StateEvent"},
+		"GetState":                       {skipped, "auth.go calls HiClient.State directly"},
+		"GetStickyEvents":                {skipped, "Sticky event updates arrive via sync"},
+		"GetThreads":                     {used, "thread_list.go"},
+		"GetTurnServers":                 {skipped, "No WebRTC calls"},
+		"GetUnredactedEvent":             {skipped, "Timeline respects redactions"},
+		"GetVersions":                    {skipped, "capabilities.go uses cached server versions"},
+		"IsLoggedIn":                     {used, "client_session.go"},
+		"IsSyncing":                      {used, "netstatus.go"},
+		"JoinRoom":                       {used, "invites.go"},
+		"KnockRoom":                      {skipped, "knock.go passes join parameters directly to mautrix"},
+		"LeaveRoom":                      {used, "details.go"},
+		"ListenToDevice":                 {skipped, "No separate JSON to-device subscriber"},
+		"Load":                           {used, "client_session.go"},
+		"LoadPushRules":                  {used, "account_notify.go"},
+		"Login":                          {skipped, "client_session2.go uses HiClient.LoginPassword"},
+		"LoginAndVerify":                 {skipped, "Login and verification are separate steps"},
+		"LoginCustom":                    {used, "auth.go"},
+		"LoginPassword":                  {used, "client_session2.go"},
+		"Logout":                         {skipped, "client_session2.go handles token revocation and local cleanup"},
+		"MarkRead":                       {skipped, "unread.go calls HiClient.MarkRead directly"},
+		"MuteRoom":                       {skipped, "Room notification levels are managed via push rules"},
+		"OAuthExchangeToken":             {used, "auth.go"},
+		"OAuthGenerateDeviceCode":        {used, "auth_devicecode.go"},
+		"OAuthGetAuthorizationURL":       {used, "auth.go"},
+		"OAuthPollDeviceCode":            {used, "auth_devicecode.go"},
+		"OAuthRegisterClient":            {used, "auth.go and auth_devicecode.go"},
+		"OAuthSimpleDeviceCode":          {skipped, "auth_devicecode.go separates code generation and polling"},
+		"Paginate":                       {skipped, "client_paginate.go uses HiClient.Paginate directly"},
+		"PaginateManual":                 {skipped, "focused.go calls HiClient.PaginateManual directly"},
+		"PaginateServer":                 {used, "history_search.go"},
+		"PauseSync":                      {skipped, "Sync runs for the session lifetime"},
+		"ProcessCommand":                 {skipped, "Message dispatch belongs to HiClient.SendMessage"},
+		"PublishRoom":                    {used, "room_settings.go"},
+		"RTCLivekitDelegateDelayedLeave": {skipped, "No LiveKit calls"},
+		"RTCLivekitGetToken":             {skipped, "No LiveKit calls"},
+		"RedactEvent":                    {skipped, "client_send.go uses mautrix redaction directly"},
+		"RegisterHomeserverPush":         {skipped, "Desktop notifications use the running sync session"},
+		"RegisterPush":                   {skipped, "No external push gateway"},
+		"ReportEvent":                    {skipped, "report.go handles server reporting directly"},
+		"ReprocessExistingEvent":         {skipped, "hicli owns event processing and decryption retries"},
+		"RequestOpenIDToken":             {skipped, "No third-party OpenID integration"},
+		"RequestQueuedSessions":          {skipped, "hicli drains session requests in the background"},
+		"RerequestSession":               {skipped, "Only automatic session requests are available"},
+		"Resend":                         {used, "client_send.go"},
+		"ResendEvent":                    {skipped, "client_send.go uses HiClient.Resend by transaction ID"},
+		"ResetEncryption":                {skipped, "encryption_reset.go orchestrates recovery and reset"},
+		"ResetMasterKeyTOFU":             {used, "account.go"},
+		"ResetNetworkConnections":        {used, "netstatus.go"},
+		"ResolveAlias":                   {skipped, "The join endpoint accepts aliases directly"},
+		"RestoreKeyBackup":               {skipped, "Missing keys are fetched on demand by hicli"},
+		"ResumeSync":                     {skipped, "No explicit sync pause"},
+		"RunRequestQueue":                {skipped, "HiClient starts its own request worker"},
+		"SearchLocal":                    {skipped, "Local search uses Crychic's own queries"},
+		"SearchServer":                   {used, "client_search.go"},
+		"Send":                           {used, "client_send.go"},
+		"SendEvent":                      {skipped, "client_send.go calls HiClient.Send directly"},
+		"SendMessage":                    {skipped, "client_send.go passes typed message content to HiClient.SendMessage"},
+		"SendStickyEvent":                {used, "sticky_send.go"},
+		"SendToDevice":                   {skipped, "Verification and crypto own to-device messages"},
+		"SetAccountData":                 {skipped, "account_data.go sends typed data via mautrix"},
+		"SetKeyBackupUploadEnabled":      {used, "key_backup_pref.go"},
+		"SetMembership":                  {used, "moderation.go"},
+		"SetProfileField":                {used, "account.go (m.tz)"},
+		"SetSlidingSubscriptions":        {used, "runtime.go"},
+		"SetState":                       {skipped, "commands.go passes typed state to HiClient.SetState"},
+		"SetTyping":                      {skipped, "client_typing_search.go calls HiClient.SetTyping directly"},
+		"ShouldSendInitPayload":          {skipped, "client_session.go loads initial sync explicitly"},
+		"SlidingProgress":                {used, "runtime.go"},
+		"Start":                          {used, "client_session2.go"},
+		"State":                          {used, "auth.go"},
+		"Stop":                           {used, "client_session.go"},
+		"SubmitJSONCommand":              {skipped, "In-process calls need no JSON transport"},
+		"Sync":                           {used, "netstatus.go"},
+		"SyncToDeviceQueue":              {skipped, "To-device delivery is managed by hicli sync"},
+		"TrackUserDevices":               {skipped, "account.go reads cached encryption information without starting device tracking"},
+		"UpdateDelayedEvent":             {skipped, "scheduled.go selects the server's delayed events API"},
+		"UpdatePushRule":                 {skipped, "Notification settings write push rules directly"},
+		"UpgradeRoom":                    {used, "room_settings.go"},
+		"Verify":                         {skipped, "client_session2.go uses HiClient.Verify directly"},
+		"WaitForEventDecryption":         {skipped, "Timeline updates asynchronously on EventsDecrypted"},
+		"WakeupRequestQueue":             {skipped, "Queue owners wake their own worker"},
+	}
+
+	api := reflect.TypeOf((*hicli.JSONAPI)(nil))
+	for i := range api.NumMethod() {
+		name := api.Method(i).Name
+		if _, ok := audit[name]; !ok {
+			t.Errorf("unaudited hicli.JSONAPI method: %s", name)
+		}
+	}
+	for name, entry := range audit {
+		if _, ok := api.MethodByName(name); !ok {
+			t.Errorf("stale hicli.JSONAPI audit entry: %s", name)
+		}
+		if (entry.status != used && entry.status != skipped) || strings.TrimSpace(entry.note) == "" {
+			t.Errorf("%s needs a usage location or reason for skipping", name)
+		}
+	}
+}

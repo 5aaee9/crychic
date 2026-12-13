@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"maunium.net/go/mautrix"
+	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/format"
 	"maunium.net/go/mautrix/id"
@@ -298,49 +298,30 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 			}
 			return CommandResult{FeedbackKind: CmdFeedbackLeft, LeftRoom: true}, nil
 		})
-	case "invite":
-		target, _ := splitFirstArg(args)
-		if target == "" {
-			return usage()
-		}
-		return prepared(func(ctx context.Context) (CommandResult, error) {
-			if _, err := s.client.Client.InviteUser(ctx, roomID, &mautrix.ReqInviteUser{UserID: id.UserID(target)}); err != nil {
-				return CommandResult{}, classifyInviteError(err)
-			}
-			return CommandResult{FeedbackKind: CmdFeedbackInvited, FeedbackTarget: target}, nil
-		})
-	case "kick":
+	case "invite", "kick", "ban", "unban":
 		target, reason := splitFirstArg(args)
 		if target == "" {
 			return usage()
 		}
-		return prepared(func(ctx context.Context) (CommandResult, error) {
-			if _, err := s.client.Client.KickUser(ctx, roomID, &mautrix.ReqKickUser{UserID: id.UserID(target), Reason: reason}); err != nil {
-				return CommandResult{}, err
-			}
-			return CommandResult{FeedbackKind: CmdFeedbackKicked, FeedbackTarget: target}, nil
-		})
-	case "ban":
-		target, reason := splitFirstArg(args)
-		if target == "" {
-			return usage()
+		var feedback CommandFeedbackKind
+		switch name {
+		case "invite":
+			feedback, reason = CmdFeedbackInvited, ""
+		case "kick":
+			feedback = CmdFeedbackKicked
+		case "ban":
+			feedback = CmdFeedbackBanned
+		case "unban":
+			feedback, reason = CmdFeedbackUnbanned, ""
 		}
 		return prepared(func(ctx context.Context) (CommandResult, error) {
-			if _, err := s.client.Client.BanUser(ctx, roomID, &mautrix.ReqBanUser{UserID: id.UserID(target), Reason: reason}); err != nil {
+			err := s.setMembership(ctx, jsoncmd.SetMembershipParams{
+				Action: name, RoomID: roomID, UserID: id.UserID(target), Reason: reason,
+			})
+			if err != nil {
 				return CommandResult{}, err
 			}
-			return CommandResult{FeedbackKind: CmdFeedbackBanned, FeedbackTarget: target}, nil
-		})
-	case "unban":
-		target, _ := splitFirstArg(args)
-		if target == "" {
-			return usage()
-		}
-		return prepared(func(ctx context.Context) (CommandResult, error) {
-			if _, err := s.client.Client.UnbanUser(ctx, roomID, &mautrix.ReqUnbanUser{UserID: id.UserID(target)}); err != nil {
-				return CommandResult{}, err
-			}
-			return CommandResult{FeedbackKind: CmdFeedbackUnbanned, FeedbackTarget: target}, nil
+			return CommandResult{FeedbackKind: feedback, FeedbackTarget: target}, nil
 		})
 	case "mute":
 		target, _ := splitFirstArg(args)

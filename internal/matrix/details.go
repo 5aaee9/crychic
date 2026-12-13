@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -323,10 +324,10 @@ func (s *Service) GetRoomDetails(ctx context.Context, roomID id.RoomID) *RoomDet
 
 // LeaveRoom leaves a Matrix room or space.
 func (s *Service) LeaveRoom(ctx context.Context, roomID id.RoomID) error {
-	if s.client == nil || s.client.Client == nil || roomID == "" {
+	if s.client == nil || s.client.API == nil || s.client.Client == nil || roomID == "" {
 		return ErrClientUnavailable
 	}
-	_, err := s.client.Client.LeaveRoom(ctx, roomID)
+	_, err := s.client.API.LeaveRoom(ctx, &jsoncmd.LeaveRoomParams{RoomID: roomID})
 	return classifyLeaveError(err)
 }
 

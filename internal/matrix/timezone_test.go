@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"go.mau.fi/gomuks/pkg/hicli"
+	"go.mau.fi/gomuks/pkg/hicli/database"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 
@@ -158,6 +159,12 @@ func TestDetectSystemTimeZone(t *testing.T) {
 	}
 }
 
+func profileTestClient(cli *mautrix.Client) *hicli.HiClient {
+	hi := &hicli.HiClient{Client: cli, Account: &database.Account{UserID: cli.UserID}}
+	hi.API = &hicli.JSONAPI{HiClient: hi}
+	return hi
+}
+
 func tzTestService(t *testing.T, handler http.HandlerFunc, versions *mautrix.RespVersions) (*Service, *state.Store) {
 	t.Helper()
 	srv := httptest.NewServer(handler)
@@ -173,7 +180,7 @@ func tzTestService(t *testing.T, handler http.HandlerFunc, versions *mautrix.Res
 		s.Account.LoggedIn = true
 	})
 	svc := &Service{
-		client:       &hicli.HiClient{Client: cli},
+		client:       profileTestClient(cli),
 		store:        st,
 		userProfiles: newTTLCache[id.UserID, string](userProfileCacheMax, userProfileCacheTTL),
 	}

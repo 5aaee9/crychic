@@ -67,11 +67,8 @@ func (s *Service) AcceptInvite(ctx context.Context, roomID id.RoomID) error {
 // RejectInvite declines an invite. hicli's LeaveRoom also deletes the stored
 // invite, which the server may never echo back as a left room.
 func (s *Service) RejectInvite(ctx context.Context, roomID id.RoomID) error {
-	if s.client == nil || s.client.API == nil || roomID == "" {
-		return ErrClientUnavailable
-	}
-	_, err := s.client.API.LeaveRoom(ctx, &jsoncmd.LeaveRoomParams{RoomID: roomID})
-	if err = classifyLeaveError(err); errors.Is(err, ErrCannotLeaveServerNoticeRoom) {
+	err := s.LeaveRoom(ctx, roomID)
+	if errors.Is(err, ErrCannotLeaveServerNoticeRoom) {
 		return err
 	}
 	if err != nil && !inviteAlreadyGone(err) {

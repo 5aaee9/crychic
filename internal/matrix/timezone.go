@@ -13,6 +13,7 @@ import (
 	"time"
 	_ "time/tzdata"
 
+	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 
@@ -216,14 +217,14 @@ func (s *Service) GetUserTimeZone(ctx context.Context, userID id.UserID) (string
 }
 
 func (s *Service) fetchUserTimeZone(ctx context.Context, userID id.UserID) (string, error) {
-	if s == nil || s.client == nil || s.client.Client == nil || userID == "" {
+	if s == nil || s.client == nil || s.client.API == nil || s.client.Client == nil || s.client.Account == nil || userID == "" {
 		return "", ErrClientUnavailable
 	}
-	resp, err := s.client.Client.GetProfile(ctx, userID)
+	resp, err := s.client.API.GetProfile(ctx, &jsoncmd.GetProfileParams{UserID: userID})
 	if err != nil {
 		return "", err
 	}
-	tz := extractTimeZoneFromProfile(resp)
+	tz := extractTimeZoneFromProfile(resp.Profile)
 	s.storeCachedUserTimeZone(userID, tz)
 	if s.store != nil && userID == s.ownUserID() {
 		changed := false

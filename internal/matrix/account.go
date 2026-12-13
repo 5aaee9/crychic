@@ -5,6 +5,7 @@ package matrix
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
@@ -124,24 +125,22 @@ func (s *Service) GetOwnTimeZone(ctx context.Context) (string, error) {
 // (MSC4175 / Matrix v1.16). Passing an empty or whitespace-only string removes
 // the field via DELETE /profile/{userId}/m.tz.
 func (s *Service) SetOwnTimeZone(ctx context.Context, tz string) error {
-	if s == nil || s.client == nil || s.client.Client == nil {
+	if s == nil || s.client == nil || s.client.API == nil || s.client.Client == nil {
 		return ErrClientUnavailable
 	}
 	if s.client.Client.UserID == "" {
 		return ErrNotLoggedIn
 	}
 	trimmed := strings.TrimSpace(tz)
-	if trimmed == "" {
-		if err := s.client.Client.DeleteProfileField(ctx, profileFieldTimeZone); err != nil {
-			return classifyTimeZoneError(err)
-		}
-	} else {
+	params := &jsoncmd.SetProfileFieldParams{Field: profileFieldTimeZone}
+	if trimmed != "" {
 		if _, ok := ParseTimeZone(trimmed); !ok {
 			return ErrInvalidTimeZone
 		}
-		if err := s.client.Client.SetProfileField(ctx, profileFieldTimeZone, trimmed); err != nil {
-			return classifyTimeZoneError(err)
-		}
+		params.Value, _ = json.Marshal(trimmed)
+	}
+	if err := s.client.API.SetProfileField(ctx, params); err != nil {
+		return classifyTimeZoneError(err)
 	}
 	if uid := s.ownUserID(); uid != "" {
 		s.storeCachedUserTimeZone(uid, trimmed)

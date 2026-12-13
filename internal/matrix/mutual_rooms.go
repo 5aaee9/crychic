@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 
+	"go.mau.fi/gomuks/pkg/hicli"
 	"go.mau.fi/gomuks/pkg/hicli/database"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
@@ -68,9 +69,16 @@ func (s *Service) GetMutualRooms(ctx context.Context, userID id.UserID) (*Mutual
 	for page := 0; page < maxMutualRoomsPages; page++ {
 		var resp *mautrix.RespMutualRooms
 		var err error
-		if nextBatch == "" {
+		// Fetch the first page without from, and check the first continuation
+		// for an immediately repeated token. hicli hides intermediate tokens
+		// and page counts, so budget its full batch even if it stops early.
+		switch {
+		case page == 0:
 			resp, err = cli.GetMutualRooms(ctx, userID)
-		} else {
+		case page > 1 && maxMutualRoomsPages-page >= hicli.MutualRoomsBatchLimit:
+			resp, err = s.client.GetMutualRooms(ctx, userID, nextBatch)
+			page += hicli.MutualRoomsBatchLimit - 1
+		default:
 			resp, err = cli.GetMutualRooms(ctx, userID, mautrix.ReqMutualRooms{From: nextBatch})
 		}
 		if err != nil {

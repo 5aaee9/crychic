@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"maunium.net/go/mautrix"
+	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -198,43 +198,34 @@ func (s *Service) InviteUser(ctx context.Context, roomID id.RoomID, userID id.Us
 	if !strings.HasPrefix(string(uid), "@") || !strings.Contains(string(uid), ":") {
 		return fmt.Errorf("enter a full Matrix ID (e.g. @user:example.org)")
 	}
-	_, err := s.client.Client.InviteUser(ctx, roomID, &mautrix.ReqInviteUser{UserID: uid})
-	return classifyInviteError(err)
+	return s.setMembership(ctx, jsoncmd.SetMembershipParams{Action: "invite", RoomID: roomID, UserID: uid})
+}
+
+func (s *Service) setMembership(ctx context.Context, params jsoncmd.SetMembershipParams) error {
+	if s.client == nil || s.client.API == nil || s.client.Client == nil || params.RoomID == "" || params.UserID == "" {
+		return ErrClientUnavailable
+	}
+	params.Reason = strings.TrimSpace(params.Reason)
+	err := s.client.API.SetMembership(ctx, &params)
+	if params.Action == "invite" {
+		return classifyInviteError(err)
+	}
+	return err
 }
 
 // KickUser removes userID from roomID with an optional reason.
 func (s *Service) KickUser(ctx context.Context, roomID id.RoomID, userID id.UserID, reason string) error {
-	if s.client == nil || s.client.Client == nil || roomID == "" || userID == "" {
-		return ErrClientUnavailable
-	}
-	_, err := s.client.Client.KickUser(ctx, roomID, &mautrix.ReqKickUser{
-		UserID: userID,
-		Reason: strings.TrimSpace(reason),
-	})
-	return err
+	return s.setMembership(ctx, jsoncmd.SetMembershipParams{Action: "kick", RoomID: roomID, UserID: userID, Reason: reason})
 }
 
 // BanUser bans userID from roomID with an optional reason.
 func (s *Service) BanUser(ctx context.Context, roomID id.RoomID, userID id.UserID, reason string) error {
-	if s.client == nil || s.client.Client == nil || roomID == "" || userID == "" {
-		return ErrClientUnavailable
-	}
-	_, err := s.client.Client.BanUser(ctx, roomID, &mautrix.ReqBanUser{
-		UserID: userID,
-		Reason: strings.TrimSpace(reason),
-	})
-	return err
+	return s.setMembership(ctx, jsoncmd.SetMembershipParams{Action: "ban", RoomID: roomID, UserID: userID, Reason: reason})
 }
 
 // UnbanUser unbans userID from roomID.
 func (s *Service) UnbanUser(ctx context.Context, roomID id.RoomID, userID id.UserID) error {
-	if s.client == nil || s.client.Client == nil || roomID == "" || userID == "" {
-		return ErrClientUnavailable
-	}
-	_, err := s.client.Client.UnbanUser(ctx, roomID, &mautrix.ReqUnbanUser{
-		UserID: userID,
-	})
-	return err
+	return s.setMembership(ctx, jsoncmd.SetMembershipParams{Action: "unban", RoomID: roomID, UserID: userID})
 }
 
 // GetBannedMembers returns all users currently banned in roomID from local state.

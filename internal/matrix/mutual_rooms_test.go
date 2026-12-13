@@ -14,7 +14,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"go.mau.fi/gomuks/pkg/hicli"
 	"go.mau.fi/gomuks/pkg/hicli/database"
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix"
@@ -44,7 +43,7 @@ func newMutualRoomsTestService(t *testing.T, handler http.HandlerFunc, spec *mau
 	})
 	return &Service{
 		store:  st,
-		client: &hicli.HiClient{Client: cli},
+		client: profileTestClient(cli),
 	}
 }
 
