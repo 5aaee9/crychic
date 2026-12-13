@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/base"
@@ -29,12 +30,67 @@ func (a *App) addSpaceChild(ctx context.Context, spaceID, childID id.RoomID) err
 	return a.matrix.AddSpaceChild(ctx, spaceID, childID)
 }
 
-// addSpaceRoomsDialog lists the user's joined rooms that the space does not
-// list yet, each with a button that adds it.
-func (a *App) addSpaceRoomsDialog(cx *core.Scope) core.Node {
+// addToSpaceMenuItem opens the dialog that adds a room to spaces. It is built
+// when the menu opens and shows only when the user may add the room to a space.
+func (a *App) addToSpaceMenuItem(room func() state.Room) core.Node {
+	return core.Func(func(cx *core.Scope) core.Node {
+		can := core.NewMemo(cx, func() bool {
+			_ = a.rev.Get()
+			r := room()
+			if r.ID == "" || r.DMUserID != "" || r.IsServerNotice {
+				return false
+			}
+			var spaces []id.RoomID
+			a.store.WithRLock(func(st *state.Store) {
+				for sid, sr := range st.Rooms {
+					if sr != nil && sr.IsSpace && sid != r.ID {
+						spaces = append(spaces, sid)
+					}
+				}
+			})
+			return slices.ContainsFunc(spaces, a.canEditSpaceChildren)
+		})
+		return core.Show{
+			When: can.Get,
+			Then: func(cx *core.Scope) core.Node {
+				return a.adwContextMenuItemFunc(lucide.FolderPlus, func() string { return locales.RoomAddToSpace(cx) }, func() {
+					a.spaceLinkTarget.Set(spaceLinkTarget{Room: core.Untracked(cx, room).ID})
+				})
+			},
+		}
+	})
+}
+
+// spaceLinkTarget opens the dialog that adds rooms to spaces. With Space set
+// it lists the rooms to add to that space; with Room set it lists the spaces
+// to add that room to.
+type spaceLinkTarget struct {
+	Space id.RoomID
+	Room  id.RoomID
+}
+
+func (t spaceLinkTarget) open() bool { return t != spaceLinkTarget{} }
+
+// link returns the space and the room that adding candidate pairs.
+func (t spaceLinkTarget) link(candidate id.RoomID) (spaceID, childID id.RoomID) {
+	if t.Space != "" {
+		return t.Space, candidate
+	}
+	return candidate, t.Room
+}
+
+// linkedLocked reports whether the store lists the link candidate makes.
+func (t spaceLinkTarget) linkedLocked(st *state.Store, candidate id.RoomID) bool {
+	spaceID, childID := t.link(candidate)
+	return slices.Contains(st.SpaceEdges[spaceID], childID)
+}
+
+// spaceLinkDialog lists the candidates of a spaceLinkTarget that are not
+// linked yet, each with a button that adds the link.
+func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 	query := core.NewSignal(cx, "")
-	// listed holds the space's rooms when the dialog opened. Rooms added
-	// while it is open stay in the list, marked as added.
+	// listed holds the candidates already linked when the dialog opened.
+	// Those added while it is open stay in the list, marked as added.
 	// Each update stores a new map, so every update notifies.
 	newSet := func() *core.Signal[map[id.RoomID]bool] {
 		return core.NewSignalFunc(cx, map[id.RoomID]bool{}, func(x, y map[id.RoomID]bool) bool { return false })
@@ -43,7 +99,7 @@ func (a *App) addSpaceRoomsDialog(cx *core.Scope) core.Node {
 	var gen uint64
 
 	cx.Effect(func() {
-		spaceID := a.addSpaceRoomsTarget.Get()
+		target := a.spaceLinkTarget.Get()
 		cx.Untrack(func() {
 			gen++
 			query.Set("")
@@ -51,8 +107,10 @@ func (a *App) addSpaceRoomsDialog(cx *core.Scope) core.Node {
 			pending.Set(map[id.RoomID]bool{})
 			current := map[id.RoomID]bool{}
 			a.store.WithRLock(func(st *state.Store) {
-				for _, cid := range st.SpaceEdges[spaceID] {
-					current[cid] = true
+				for rid := range st.Rooms {
+					if target.linkedLocked(st, rid) {
+						current[rid] = true
+					}
 				}
 			})
 			listed.Set(current)
@@ -61,7 +119,7 @@ func (a *App) addSpaceRoomsDialog(cx *core.Scope) core.Node {
 
 	roomsMemo := core.NewMemoFunc(cx, func() []state.Room {
 		_ = a.rev.Get()
-		spaceID := a.addSpaceRoomsTarget.Get()
+		target := a.spaceLinkTarget.Get()
 		skip := listed.Get()
 		var rooms []state.Room
 		a.store.WithRLock(func(st *state.Store) {
@@ -71,7 +129,14 @@ func (a *App) addSpaceRoomsDialog(cx *core.Scope) core.Node {
 				}
 			}
 		})
-		return roomsMatching(rooms, query.Get(), func(rid id.RoomID) bool { return rid != spaceID && !skip[rid] })
+		if target.Space != "" {
+			return roomsMatching(rooms, query.Get(), func(rid id.RoomID) bool { return rid != target.Space && !skip[rid] })
+		}
+		// The permission check reads the store, so it runs outside the lock.
+		rooms = slices.DeleteFunc(rooms, func(r state.Room) bool {
+			return !r.IsSpace || r.ID == target.Room || skip[r.ID] || !a.canEditSpaceChildren(r.ID)
+		})
+		return matchRooms(rooms, query.Get())
 	}, nil)
 	roomAt := func(i int) (state.Room, bool) {
 		rooms := roomsMemo.Get()
@@ -85,17 +150,10 @@ func (a *App) addSpaceRoomsDialog(cx *core.Scope) core.Node {
 			return true
 		}
 		_ = a.rev.Get()
-		spaceID := a.addSpaceRoomsTarget.Get()
-		var inSpace bool
-		a.store.WithRLock(func(st *state.Store) {
-			for _, cid := range st.SpaceEdges[spaceID] {
-				if cid == rid {
-					inSpace = true
-					break
-				}
-			}
-		})
-		return inSpace
+		target := a.spaceLinkTarget.Get()
+		var linked bool
+		a.store.WithRLock(func(st *state.Store) { linked = target.linkedLocked(st, rid) })
+		return linked
 	}
 	setIn := func(sig *core.Signal[map[id.RoomID]bool], rid id.RoomID, on bool) {
 		next := make(map[id.RoomID]bool, len(sig.GetUntracked())+1)
@@ -110,23 +168,29 @@ func (a *App) addSpaceRoomsDialog(cx *core.Scope) core.Node {
 		sig.Set(next)
 	}
 	add := func(room state.Room) {
-		spaceID := a.addSpaceRoomsTarget.GetUntracked()
-		if spaceID == "" || pending.GetUntracked()[room.ID] || core.Untracked(cx, func() bool { return isAdded(room.ID) }) {
+		target := a.spaceLinkTarget.GetUntracked()
+		if !target.open() || pending.GetUntracked()[room.ID] || core.Untracked(cx, func() bool { return isAdded(room.ID) }) {
 			return
 		}
 		setIn(pending, room.ID, true)
 		myGen := gen
+		spaceID, childID := target.link(room.ID)
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			err := a.addSpaceChild(ctx, spaceID, room.ID)
+			err := a.addSpaceChild(ctx, spaceID, childID)
 			cx.Post(func() {
 				if gen != myGen {
 					return
 				}
 				setIn(pending, room.ID, false)
 				if err != nil {
-					a.showToast(locales.SpaceAddRoomFailed(cx, room.Name, formatMatrixError(locales.For(cx), err)))
+					msg := formatMatrixError(locales.For(cx), err)
+					if target.Space != "" {
+						a.showToast(locales.SpaceAddRoomFailed(cx, room.Name, msg))
+					} else {
+						a.showToast(locales.SpaceAddToSpaceFailed(cx, room.Name, msg))
+					}
 					return
 				}
 				setIn(added, room.ID, true)
@@ -193,6 +257,11 @@ func (a *App) addSpaceRoomsDialog(cx *core.Scope) core.Node {
 			}
 			done := func() bool { return isAdded(item().ID) }
 			busy := func() bool { return pending.Get()[item().ID] }
+			// Rows are keyed by room ID, so the room stays a space or not.
+			avatarRadius := core.Points(999)
+			if core.Untracked(cx, func() bool { return item().IsSpace }) {
+				avatarRadius = 8
+			}
 			return core.View{
 				LabelFunc: func() string { return item().Name },
 				Style: core.Style{
@@ -207,7 +276,7 @@ func (a *App) addSpaceRoomsDialog(cx *core.Scope) core.Node {
 						func() id.ContentURIString { return item().AvatarMXC },
 						func() string { return item().Abbr },
 						func() int { return item().ColorIndex },
-						32, 999, 13),
+						32, avatarRadius, 13),
 					core.Text{
 						ContentFunc:   func() string { return item().Name },
 						MaxLines:      1,
@@ -265,8 +334,13 @@ func (a *App) addSpaceRoomsDialog(cx *core.Scope) core.Node {
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 				Children: []core.Node{
 					core.Text{
-						ContentFunc: func() string { return locales.SpaceAddRoomsEmpty(cx) },
-						StyleFunc:   func() core.Style { return core.Style{FontSize: 13, Color: a.palette().Overlay1} },
+						ContentFunc: func() string {
+							if a.spaceLinkTarget.Get().Space != "" {
+								return locales.SpaceAddRoomsEmpty(cx)
+							}
+							return locales.SpaceAddToSpaceEmpty(cx)
+						},
+						StyleFunc: func() core.Style { return core.Style{FontSize: 13, Color: a.palette().Overlay1} },
 					},
 				},
 			}
@@ -274,17 +348,22 @@ func (a *App) addSpaceRoomsDialog(cx *core.Scope) core.Node {
 		Else: func(cx *core.Scope) core.Node { return list },
 	}
 
-	closeDialog := func() { a.addSpaceRoomsTarget.Set("") }
+	closeDialog := func() { a.spaceLinkTarget.Set(spaceLinkTarget{}) }
 	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.addSpaceRoomsTarget.Get() != "" },
+		Open: func() bool { return a.spaceLinkTarget.Get().open() },
 		OnOpenChange: func(open bool, _ base.Reason) {
 			if !open {
 				closeDialog()
 			}
 		},
-		TitleFunc: func() string { return locales.SpaceAddRoomsTitle(cx) },
-		Width:     420,
-		Height:    520,
+		TitleFunc: func() string {
+			if a.spaceLinkTarget.Get().Space != "" {
+				return locales.SpaceAddRoomsTitle(cx)
+			}
+			return locales.SpaceAddToSpaceTitle(cx)
+		},
+		Width:  420,
+		Height: 520,
 		Body: []core.Node{
 			core.View{
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},

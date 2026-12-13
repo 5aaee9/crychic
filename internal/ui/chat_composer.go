@@ -70,7 +70,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 		if !cs.isMain() || a.threadPageOpen() || composerFocused.Get() || a.selectedRoom.Get() == "" {
 			return
 		}
-		if a.imagePackPreview.Get() != nil || a.imagePackAction.Get() != nil || a.imagePackImport.Get() != nil || a.createRoomOpen.Get() || a.addSpaceRoomsTarget.Get() != "" || a.globalSearchOpen.Get() || a.settingsOpen.Get() || a.deleteTarget.Get() != nil || a.forwardTarget.Get() != nil || a.saveEmojiTarget.Get() != nil || a.leaveRoomTarget.Get() != "" {
+		if a.imagePackPreview.Get() != nil || a.imagePackAction.Get() != nil || a.imagePackImport.Get() != nil || a.createRoomOpen.Get() || a.spaceLinkTarget.Get().open() || a.globalSearchOpen.Get() || a.settingsOpen.Get() || a.deleteTarget.Get() != nil || a.forwardTarget.Get() != nil || a.saveEmojiTarget.Get() != nil || a.leaveRoomTarget.Get() != "" {
 			return
 		}
 		a.pasteClipboardMediaIfPresent(cx, cs)

@@ -17,15 +17,15 @@ type modalState struct {
 	createRoomTarget *core.Signal[createRoomTarget]
 	// createRoomPending is true while a creation runs or waits to be opened.
 	createRoomPending *core.Signal[bool]
-	// addSpaceRoomsTarget is the space whose Add Existing Rooms dialog is open.
-	addSpaceRoomsTarget *core.Signal[id.RoomID]
-	globalSearchOpen    *core.Signal[bool]
-	globalSearchScope   *core.Signal[globalSearchScope]
-	settingsOpen        *core.Signal[bool]
-	settingsTab         *core.Signal[string]
-	loginProxyOpen      *core.Signal[bool]
-	loginProxyTarget    *core.Signal[string]
-	downloadsOpen       *core.Signal[bool]
+	// spaceLinkTarget is what the open dialog adds to spaces.
+	spaceLinkTarget   *core.Signal[spaceLinkTarget]
+	globalSearchOpen  *core.Signal[bool]
+	globalSearchScope *core.Signal[globalSearchScope]
+	settingsOpen      *core.Signal[bool]
+	settingsTab       *core.Signal[string]
+	loginProxyOpen    *core.Signal[bool]
+	loginProxyTarget  *core.Signal[string]
+	downloadsOpen     *core.Signal[bool]
 	// changePasswordOpen is true while the password dialog is open.
 	changePasswordOpen *core.Signal[bool]
 	// deactivateOpen is true while the account deactivation dialog is open.

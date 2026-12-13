@@ -1721,6 +1721,12 @@ spaceAddRoomsEmpty: No rooms to add
 spaceAddRoomFailed:
   message: "Could not add {room}: {error}"
   description: Toast when the room named {room} could not be added to a space.
+spaceAddToSpaceTitle: Add to Space
+spaceAddToSpaceEmpty: No spaces to add it to
+spaceAddToSpaceFailed:
+  message: "Could not add to {space}: {error}"
+  description: Toast when a room could not be added to the space named {space}.
+roomAddToSpace: Add to Space…
 spaceRemoveRoom:
   message: "Remove from {space}"
   description: Menu item that removes a room from the space named {space}.

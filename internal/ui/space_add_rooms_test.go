@@ -103,7 +103,58 @@ func TestAddExistingRoomsToSpace(t *testing.T) {
 	}
 	driver.Press("role:dialog Add Existing Rooms >> text:Close")
 	driver.Settle()
-	if app.addSpaceRoomsTarget.Get() != "" {
+	if app.spaceLinkTarget.Get().open() {
 		t.Fatal("dialog still open")
 	}
+}
+
+func TestAddRoomToSpaces(t *testing.T) {
+	const (
+		room   = id.RoomID("!room:example.org")
+		listed = id.RoomID("!listed:example.org")
+		locked = id.RoomID("!locked:example.org")
+	)
+	app, _, driver := newInviteTestApp(t, 1100, 740, func(store *state.Store) {
+		store.Rooms[room] = &state.Room{ID: room, Name: "Lobby"}
+		store.Rooms[testSpaceID] = &state.Room{ID: testSpaceID, Name: "Team", IsSpace: true}
+		store.Rooms[listed] = &state.Room{ID: listed, Name: "Listing Space", IsSpace: true}
+		store.Rooms[locked] = &state.Room{ID: locked, Name: "Locked Space", IsSpace: true}
+		store.Rooms["!dm:example.org"] = &state.Room{ID: "!dm:example.org", Name: "Friend", DMUserID: "@friend:example.org"}
+		store.SpaceEdges[listed] = []id.RoomID{room}
+	})
+	app.canEditSpaceChildrenHook = func(spaceID id.RoomID) bool { return spaceID != locked }
+	added := make(chan [2]id.RoomID, 1)
+	app.addSpaceChildHook = func(_ context.Context, spaceID, childID id.RoomID) error {
+		added <- [2]id.RoomID{spaceID, childID}
+		return nil
+	}
+	driver.Settle()
+
+	driver.RightClick("text:Friend")
+	driver.Settle()
+	driver.Find("label:Room Details")
+	if driver.Exists("label:Add to Space…") {
+		t.Fatal("direct chats offer Add to Space")
+	}
+	driver.Key("escape")
+	driver.Settle()
+
+	driver.RightClick("text:Lobby")
+	driver.Settle()
+	driver.Press("label:Add to Space…")
+	driver.Settle()
+	list := "id:space-add-rooms-list"
+	if len(driver.Query("role:dialog Add to Space")) == 0 {
+		t.Fatal("Add to Space dialog not open")
+	}
+	for name, want := range map[string]int{"Team": 1, "Listing Space": 0, "Locked Space": 0, "Lobby": 0} {
+		if got := len(driver.Query(list + " >> text:" + name)); got != want {
+			t.Errorf("%s listed %d times, want %d", name, got, want)
+		}
+	}
+	driver.Press(list + " >> label:Team >> id:space-add-room >> text:Add")
+	if got := <-added; got != [2]id.RoomID{testSpaceID, room} {
+		t.Fatalf("added %v", got)
+	}
+	waitUntil(t, driver, "added", func() bool { return len(driver.Query(list+" >> label:Team >> text:Added")) == 1 })
 }

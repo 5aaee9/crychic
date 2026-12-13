@@ -700,7 +700,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.createRoomOpen = core.NewSignal(cx, false)
 	a.createRoomTarget = core.NewSignal(cx, createRoomTarget{})
 	a.createRoomPending = core.NewSignal(cx, false)
-	a.addSpaceRoomsTarget = core.NewSignal[id.RoomID](cx, "")
+	a.spaceLinkTarget = core.NewSignal(cx, spaceLinkTarget{})
 	a.globalSearchOpen = core.NewSignal(cx, false)
 	a.globalSearchScope = core.NewSignal(cx, globalSearchScopeRooms)
 	a.settingsOpen = core.NewSignal(cx, false)
@@ -865,7 +865,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					a.searchDialog(cx),
 					a.globalSearchDialog(cx),
 					a.createRoomDialog(cx),
-					a.addSpaceRoomsDialog(cx),
+					a.spaceLinkDialog(cx),
 					a.settingsDialog(cx),
 					a.loginProxyDialog(cx),
 					a.roomKeysDialog(cx),

@@ -210,21 +210,59 @@ func TestAddSpaceChild(t *testing.T) {
 	}
 }
 
-func TestRemoveSpaceChild(t *testing.T) {
+// setChildParent records in testChild's state that it names space as a parent.
+func setChildParent(t *testing.T, svc *Service, space id.RoomID) {
+	t.Helper()
 	ctx := context.Background()
-	hs := &spaceTestServer{}
-	svc := newSpaceTestService(t, hs, 50)
-	if err := svc.client.DB.Room.Exec(ctx, "INSERT INTO room (room_id) VALUES ($1)", testChild); err != nil {
-		t.Fatal(err)
-	}
-	key := string(testSpace)
-	row, err := svc.client.DB.Event.Upsert(ctx, &database.Event{RoomID: testChild, ID: "$parent", Sender: inviteSelf, Type: event.StateSpaceParent.Type, StateKey: &key, Timestamp: jsontime.UnixMilliNow(), Content: json.RawMessage(`{"via":["example.org"]}`), Unsigned: json.RawMessage("{}")})
+	_ = svc.client.DB.Room.Exec(ctx, "INSERT OR IGNORE INTO room (room_id) VALUES ($1)", testChild)
+	key := string(space)
+	row, err := svc.client.DB.Event.Upsert(ctx, &database.Event{RoomID: testChild, ID: id.EventID("$parent" + key), Sender: inviteSelf, Type: event.StateSpaceParent.Type, StateKey: &key, Timestamp: jsontime.UnixMilliNow(), Content: json.RawMessage(`{"via":["example.org"]}`), Unsigned: json.RawMessage("{}")})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := svc.client.DB.CurrentState.Set(ctx, testChild, event.StateSpaceParent, key, row, ""); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func TestAddSpaceChildSetsParent(t *testing.T) {
+	ctx := context.Background()
+	hs := &spaceTestServer{}
+	svc := newSpaceTestService(t, hs, 50)
+	svc.mu.Lock()
+	svc.powerLevels[testChild] = &event.PowerLevelsEventContent{Users: map[id.UserID]int{inviteSelf: 100}}
+	svc.mu.Unlock()
+	if err := svc.AddSpaceChild(ctx, testSpace, testChild); err != nil {
+		t.Fatal(err)
+	}
+	wantParent := "/_matrix/client/v3/rooms/%21child:example.org/state/m.space.parent/%21space:example.org"
+	if len(hs.stateEvents) != 2 || hs.stateEvents[1] != wantParent || string(hs.stateBodies[1]["canonical"]) != "true" || string(hs.stateBodies[1]["via"]) != `["example.org"]` {
+		t.Fatalf("state events = %v %v", hs.stateEvents, hs.stateBodies)
+	}
+
+	// A room that names another parent keeps that one canonical.
+	setChildParent(t, svc, "!other:example.org")
+	hs.stateEvents, hs.stateBodies = nil, nil
+	if err := svc.AddSpaceChild(ctx, testSpace, testChild); err != nil {
+		t.Fatal(err)
+	}
+	if len(hs.stateEvents) != 2 || hs.stateBodies[1]["canonical"] != nil {
+		t.Fatalf("state events = %v %v", hs.stateEvents, hs.stateBodies)
+	}
+
+	// A room that already names the space is left alone.
+	setChildParent(t, svc, testSpace)
+	hs.stateEvents, hs.stateBodies = nil, nil
+	if err := svc.AddSpaceChild(ctx, testSpace, testChild); err != nil || len(hs.stateEvents) != 1 {
+		t.Fatalf("error = %v, state events = %v", err, hs.stateEvents)
+	}
+}
+
+func TestRemoveSpaceChild(t *testing.T) {
+	ctx := context.Background()
+	hs := &spaceTestServer{}
+	svc := newSpaceTestService(t, hs, 50)
+	setChildParent(t, svc, testSpace)
 	svc.mu.Lock()
 	svc.powerLevels[testChild] = &event.PowerLevelsEventContent{Users: map[id.UserID]int{inviteSelf: 100}}
 	svc.mu.Unlock()

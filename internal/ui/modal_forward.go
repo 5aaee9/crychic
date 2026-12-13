@@ -107,6 +107,12 @@ func roomsMatching(rooms []state.Room, query string, keep func(id.RoomID) bool) 
 			out = append(out, r)
 		}
 	}
+	return matchRooms(out, query)
+}
+
+// matchRooms orders and narrows rooms for query the way roomsMatching does,
+// whether they are spaces or not. It reorders rooms in place.
+func matchRooms(out []state.Room, query string) []state.Room {
 	slices.SortFunc(out, func(x, y state.Room) int {
 		if c := y.SortingTimestamp.Compare(x.SortingTimestamp); c != 0 {
 			return c

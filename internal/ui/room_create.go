@@ -71,7 +71,7 @@ func (a *App) sidebarAddButton(cx *core.Scope) core.Node {
 				a.adwContextMenuItemFunc(lucide.FolderPlus, func() string { return locales.CreateSubspaceTitle(cx) }, in(createRoomTarget{Space: true})),
 				a.adwContextMenuSeparator(),
 				a.adwContextMenuItemFunc(lucide.ListPlus, func() string { return locales.SpaceAddRoomsTitle(cx) }, func() {
-					a.addSpaceRoomsTarget.Set(core.Untracked(cx, space.Get))
+					a.spaceLinkTarget.Set(spaceLinkTarget{Space: core.Untracked(cx, space.Get)})
 				}),
 			)
 		},

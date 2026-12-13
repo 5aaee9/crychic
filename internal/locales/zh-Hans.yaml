@@ -1607,6 +1607,10 @@ spaceAddRoomsAdd: 添加
 spaceAddRoomsAdded: 已添加
 spaceAddRoomsEmpty: 没有可添加的房间
 spaceAddRoomFailed: "无法添加 {room}：{error}"
+spaceAddToSpaceTitle: 添加到空间
+spaceAddToSpaceEmpty: 没有可添加到的空间
+spaceAddToSpaceFailed: "无法添加到 {space}：{error}"
+roomAddToSpace: 添加到空间…
 spaceRemoveRoom: "从 {space} 移除"
 spaceRemovedRoom: "已将 {room} 从 {space} 移除"
 spaceRemoveRoomFailed: "无法移除 {room}：{error}"
