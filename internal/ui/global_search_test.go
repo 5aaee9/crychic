@@ -277,8 +277,22 @@ func TestGlobalSearchPalette(t *testing.T) {
 		t.Fatalf("selected room = %q, want There", got)
 	}
 
-	// A mode chip rewrites the query's prefix and keeps its text.
+	// Commands run from the palette and close it.
 	app.Key("mod+k")
+	app.Advance(0)
+	app.Type("id:global-search-input", "> new sp")
+	app.Advance(0)
+	requireTexts(t, app, "New Space")
+	app.Key("enter")
+	app.Advance(0)
+	if a.globalSearchOpen.Get() || !a.createRoomOpen.Get() || !a.createRoomTarget.Get().Space {
+		t.Fatal("the New Space command must close the palette and open the create dialog for a space")
+	}
+	a.createRoomOpen.Set(false)
+	app.Advance(0)
+
+	// A mode chip rewrites the query's prefix and keeps its text.
+	a.openGlobalSearch()
 	app.Advance(0)
 	app.Type("id:global-search-input", "bob")
 	app.Advance(0)
@@ -293,5 +307,30 @@ func TestGlobalSearchPalette(t *testing.T) {
 	app.Advance(0)
 	if a.globalSearchOpen.Get() {
 		t.Fatal("Escape on an empty query must close the palette")
+	}
+}
+
+func TestMatchPaletteActions(t *testing.T) {
+	acts := []paletteAction{
+		{id: "theme", label: "切换浅色/深色外观", keywords: []string{"Switch Appearance"}},
+		{id: "room", label: "新建房间", keywords: []string{"New Room"}},
+		{id: "space", label: "新建空间", keywords: []string{"New Space"}},
+	}
+	ids := func(acts []paletteAction) []string {
+		var out []string
+		for _, a := range acts {
+			out = append(out, a.id)
+		}
+		return out
+	}
+	for q, want := range map[string][]string{
+		"":           {"theme", "room", "space"},
+		"新建":         {"room", "space"},
+		"appearance": {"theme"},
+		"new sp":     {"space"},
+	} {
+		if got := ids(matchPaletteActions(acts, q)); !slices.Equal(got, want) {
+			t.Errorf("match %q = %v, want %v", q, got, want)
+		}
 	}
 }

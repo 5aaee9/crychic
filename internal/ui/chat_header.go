@@ -130,20 +130,22 @@ func (act headerAction) icon() *core.SVG {
 	}
 }
 
-func (act headerAction) label(cx *core.Scope) string {
+func (act headerAction) label(cx *core.Scope) string { return act.labelIn(locales.For(cx)) }
+
+func (act headerAction) labelIn(msgs locales.Messages) string {
 	switch act {
 	case headerJumpDate:
-		return locales.ChatJumpToDate(cx)
+		return msgs.ChatJumpToDate()
 	case headerSearch:
-		return locales.ChatSearchMessages(cx)
+		return msgs.ChatSearchMessages()
 	case headerThreads:
-		return locales.ThreadsTitle(cx)
+		return msgs.ThreadsTitle()
 	case headerMembers:
-		return locales.MembersTitle(cx)
+		return msgs.MembersTitle()
 	case headerTranslate:
-		return locales.TranslationRoomAction(cx)
+		return msgs.TranslationRoomAction()
 	default:
-		return locales.AttachTitle(cx)
+		return msgs.AttachTitle()
 	}
 }
 

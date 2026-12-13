@@ -171,6 +171,9 @@ type paletteAction struct {
 	keywords    []string
 	shortcut    string
 	icon        func() *core.SVG
+	// checked is the state of an action that switches something, nil for
+	// any other.
+	checked *bool
 	// keepOpen leaves the palette open, as for an action that changes its
 	// query.
 	keepOpen bool

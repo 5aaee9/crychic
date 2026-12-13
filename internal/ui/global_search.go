@@ -452,6 +452,9 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 			in.hitsNext = messages.next.Get() != ""
 			in.messages = paletteStatus{loading: messages.loading.Get(), err: messages.errText.Get()}
 		}
+		if p.mode == paletteCommands || (p.mode == paletteAll && p.text != "") {
+			in.commands = matchPaletteActions(a.paletteCommands(cx), p.text)
+		}
 		if p.mode == paletteAll && p.text != "" {
 			in.find = findActions(p.text)
 		}
@@ -803,6 +806,10 @@ func (a *App) paletteItem(cx *core.Scope, r paletteRow, joining func() string) b
 		if r.action.icon != nil {
 			item.Icon = r.action.icon()
 		}
+		if c := r.action.checked; c != nil {
+			item.Checked = *c
+			item.Trailing = a.paletteCheck(*c)
+		}
 	case paletteMoreRow:
 		item.Label = locales.GlobalSearchShowMore(cx)
 		item.Icon = lucide.ChevronDown()
@@ -855,6 +862,27 @@ func (a *App) paletteStatusContent(cx *core.Scope, r paletteRow) core.Node {
 	return core.View{
 		Style:    core.Style{FlexGrow: 1, Height: core.Pt(44), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 		Children: []core.Node{content},
+	}
+}
+
+// paletteCheck is the end of a row that switches something, marked while it
+// is on.
+func (a *App) paletteCheck(on bool) core.Node {
+	return core.View{
+		Style: core.Style{Width: core.Pt(18), Height: core.Pt(18), FlexShrink: core.NoShrink, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+		Children: []core.Node{
+			core.Show{
+				When: func() bool { return on },
+				Then: func(*core.Scope) core.Node {
+					return core.Icon{
+						SVG: lucide.Check(),
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: 15, Color: a.palette().Text}
+						},
+					}
+				},
+			},
+		},
 	}
 }
 
