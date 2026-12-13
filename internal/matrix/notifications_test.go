@@ -11,6 +11,7 @@ import (
 	"go.mau.fi/gomuks/pkg/hicli/database"
 	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
 	"go.mau.fi/util/ptr"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 	"maunium.net/go/mautrix/pushrules"
 
@@ -285,5 +286,47 @@ func TestDispatchNotificationsRespectsPrefsStoreOverrides(t *testing.T) {
 	got := rec.next(t)
 	if got.RoomID != "!mentions:example.org" || !got.Sound {
 		t.Fatalf("got notification %+v, want !mentions:example.org with sound", got)
+	}
+}
+
+func TestDispatchNotificationsNotifiesFollowedThreadsOnly(t *testing.T) {
+	q, rec := testQueue(time.Hour)
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.SetThreadUnreadLocked(testRoom,
+			map[id.EventID]state.UnreadCounts{"$mine": {Messages: 1}, "$other": {Messages: 1}},
+			map[id.EventID]bool{"$mine": true})
+	})
+	svc := &Service{
+		prefs:         config.NewPrefsStore("", config.DefaultPreferences()),
+		store:         st,
+		notifications: q,
+		roomLRU:       newRoomLRU(4),
+		eventCache:    newEventLRU(4),
+	}
+	reply := func(evtID, root id.EventID) *database.Event {
+		return &database.Event{
+			ID: evtID, Type: "m.room.message", Sender: "@alice:example.org",
+			RelationType: event.RelThread, RelatesTo: root,
+			Content: []byte(`{"msgtype":"m.text","body":"hi"}`),
+		}
+	}
+	dispatch := func(sns ...*jsoncmd.SyncNotification) {
+		svc.dispatchNotifications(&jsoncmd.SyncComplete{
+			Rooms: map[id.RoomID]*jsoncmd.SyncRoom{testRoom: {Notifications: sns}},
+		}, nil, nil)
+	}
+
+	dispatch(&jsoncmd.SyncNotification{Event: reply("$r1", "$other")})
+	rec.none(t, 20*time.Millisecond)
+
+	dispatch(&jsoncmd.SyncNotification{Event: reply("$r2", "$mine")})
+	if got := rec.next(t); got.ThreadRoot != "$mine" {
+		t.Fatalf("got %+v, want a notification for thread $mine", got)
+	}
+
+	dispatch(&jsoncmd.SyncNotification{Event: reply("$r3", "$other"), Highlight: true})
+	if got := rec.next(t); got.ThreadRoot != "$other" {
+		t.Fatalf("got %+v, want a mention in thread $other", got)
 	}
 }

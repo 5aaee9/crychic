@@ -27,6 +27,7 @@ func (a *App) openThread(roomID id.RoomID, root id.EventID) {
 	if a.selectedRoom.GetUntracked() != roomID {
 		a.navigateRoom(roomID)
 	}
+	a.closeThreadNotification(roomID, root)
 	if a.threadRoot.GetUntracked() == root {
 		a.rightPane.Set("thread")
 		return

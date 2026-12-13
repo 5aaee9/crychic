@@ -20,20 +20,22 @@ import (
 // still encrypted waits for its keys before it shows without its text.
 const notificationDecryptWait = 5 * time.Second
 
-// Notification is the newest message in a room that the account's push rules
+// Notification is the newest message in a room or thread that the account's push rules
 // ask this device to announce. Text is empty when the message has nothing to
 // preview; Encrypted tells that it could not be decrypted in time.
 type Notification struct {
-	RoomID    id.RoomID
-	RoomName  string
-	IsDM      bool
-	IsSpace   bool
-	IsInvite  bool
-	Sender    string
-	Text      string
-	Preview   state.MessagePreview
-	Encrypted bool
-	Sound     bool
+	RoomID id.RoomID
+	// ThreadRoot is the thread the message is in, "" for the main timeline.
+	ThreadRoot id.EventID
+	RoomName   string
+	IsDM       bool
+	IsSpace    bool
+	IsInvite   bool
+	Sender     string
+	Text       string
+	Preview    state.MessagePreview
+	Encrypted  bool
+	Sound      bool
 }
 
 // NotificationHandler receives one-way notification events from sync on
@@ -49,8 +51,9 @@ func (s *Service) SetNotificationHandler(h NotificationHandler) {
 }
 
 // dispatchNotifications announces the newest notification this device
-// accepts in each room of evt, playing a sound if any accepted one asks for
-// it, and dismisses those of rooms that were read.
+// accepts in each room and thread of evt, playing a sound if any accepted one
+// in it asks for it, and dismisses those of rooms that were read. Threads
+// notify only when the user follows them.
 func (s *Service) dispatchNotifications(evt *jsoncmd.SyncComplete, addedInvites []state.Invite, removedInvites []id.RoomID) {
 	handler := s.notifications.handler
 	if handler == nil {
@@ -86,26 +89,51 @@ func (s *Service) dispatchNotifications(evt *jsoncmd.SyncComplete, addedInvites 
 			s.notifications.dismiss(roomID)
 			continue
 		}
-		var newest *jsoncmd.SyncNotification
-		sound := false
+		type pick struct {
+			newest *jsoncmd.SyncNotification
+			sound  bool
+		}
+		var order []id.EventID
+		picks := make(map[id.EventID]*pick)
 		for _, sn := range sr.Notifications {
 			if sn == nil || sn.Event == nil || !s.prefs.AcceptsNotification(string(roomID), sn.Highlight) {
 				continue
 			}
-			newest = sn
-			sound = sound || sn.Sound
+			root := threadRootOf(sn.Event)
+			if root != "" && !sn.Highlight && !s.followsThread(roomID, root) {
+				continue
+			}
+			p := picks[root]
+			if p == nil {
+				p = &pick{}
+				picks[root] = p
+				order = append(order, root)
+			}
+			p.newest = sn
+			p.sound = p.sound || sn.Sound
 		}
-		if newest == nil {
-			continue
-		}
-		n := s.buildNotification(roomID, newest.Event)
-		n.Sound = sound
-		if n.Encrypted {
-			s.notifications.hold(newest.RowID, n)
-		} else {
-			s.notifications.show(n)
+		for _, root := range order {
+			p := picks[root]
+			n := s.buildNotification(roomID, p.newest.Event)
+			n.ThreadRoot = root
+			n.Sound = p.sound
+			if n.Encrypted {
+				s.notifications.hold(p.newest.RowID, n)
+			} else {
+				s.notifications.show(n)
+			}
 		}
 	}
+}
+
+// followsThread reports whether the user follows roomID's thread at root.
+// Sync refreshes the followed threads before notifications go out.
+func (s *Service) followsThread(roomID id.RoomID, root id.EventID) bool {
+	var followed bool
+	s.store.WithRLock(func(st *state.Store) {
+		followed = st.FollowedThreads[roomID][root]
+	})
+	return followed
 }
 
 // releaseDecryptedNotifications shows held notifications whose messages were
@@ -122,6 +150,7 @@ func (s *Service) releaseDecryptedNotifications(roomID id.RoomID, evts []*databa
 				return false
 			}
 			built.Sound = n.Sound
+			built.ThreadRoot = n.ThreadRoot
 			*n = built
 			return true
 		})
@@ -183,25 +212,36 @@ type pendingNotification struct {
 	timer *time.Timer
 }
 
+// notificationTarget is where a notification leads: a room's main timeline,
+// or one of its threads.
+type notificationTarget struct {
+	room   id.RoomID
+	thread id.EventID
+}
+
+func (n Notification) target() notificationTarget {
+	return notificationTarget{n.RoomID, n.ThreadRoot}
+}
+
 // notificationQueue holds back notifications for messages that are still
-// encrypted. It keeps at most one per room, and any newer notification or a
-// dismissal of the room drops it, so a late decryption never brings back an
-// older message.
+// encrypted. It keeps at most one per room or thread, and any newer
+// notification there or a dismissal of the room drops it, so a late
+// decryption never brings back an older message.
 type notificationQueue struct {
 	handler NotificationHandler
 	wait    time.Duration
 
 	mu      sync.Mutex
-	pending map[id.RoomID]*pendingNotification
+	pending map[notificationTarget]*pendingNotification
 }
 
 func newNotificationQueue() *notificationQueue {
-	return &notificationQueue{wait: notificationDecryptWait, pending: make(map[id.RoomID]*pendingNotification)}
+	return &notificationQueue{wait: notificationDecryptWait, pending: make(map[notificationTarget]*pendingNotification)}
 }
 
 func (q *notificationQueue) show(n Notification) {
 	q.mu.Lock()
-	q.dropLocked(n.RoomID)
+	q.dropLocked(n.target())
 	q.mu.Unlock()
 	if q.handler != nil {
 		q.handler.OnNotification(n)
@@ -211,24 +251,29 @@ func (q *notificationQueue) show(n Notification) {
 func (q *notificationQueue) hold(rowID database.EventRowID, n Notification) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
-	q.dropLocked(n.RoomID)
+	q.dropLocked(n.target())
 	p := &pendingNotification{rowID: rowID, n: n}
 	p.timer = time.AfterFunc(q.wait, func() { q.release(n.RoomID, rowID, nil) })
-	q.pending[n.RoomID] = p
+	q.pending[n.target()] = p
 }
 
 // release shows the notification held for rowID in roomID, if it is still
 // held, after update edits it; update returning false drops it instead.
 func (q *notificationQueue) release(roomID id.RoomID, rowID database.EventRowID, update func(*Notification) bool) {
 	q.mu.Lock()
-	p := q.pending[roomID]
-	if p == nil || p.rowID != rowID {
-		q.mu.Unlock()
+	var p *pendingNotification
+	for t, held := range q.pending {
+		if t.room == roomID && held.rowID == rowID {
+			p = held
+			delete(q.pending, t)
+			break
+		}
+	}
+	q.mu.Unlock()
+	if p == nil {
 		return
 	}
-	delete(q.pending, roomID)
 	p.timer.Stop()
-	q.mu.Unlock()
 	n := p.n
 	if update != nil && !update(&n) {
 		return
@@ -238,18 +283,23 @@ func (q *notificationQueue) release(roomID id.RoomID, rowID database.EventRowID,
 	}
 }
 
+// dismiss drops the notifications of roomID and its threads.
 func (q *notificationQueue) dismiss(roomID id.RoomID) {
 	q.mu.Lock()
-	q.dropLocked(roomID)
+	for t := range q.pending {
+		if t.room == roomID {
+			q.dropLocked(t)
+		}
+	}
 	q.mu.Unlock()
 	if q.handler != nil {
 		q.handler.OnNotificationsDismissed(roomID)
 	}
 }
 
-func (q *notificationQueue) dropLocked(roomID id.RoomID) {
-	if p := q.pending[roomID]; p != nil {
+func (q *notificationQueue) dropLocked(t notificationTarget) {
+	if p := q.pending[t]; p != nil {
 		p.timer.Stop()
-		delete(q.pending, roomID)
+		delete(q.pending, t)
 	}
 }

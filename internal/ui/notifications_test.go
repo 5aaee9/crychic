@@ -19,11 +19,14 @@ import (
 )
 
 func TestRoomOfNotification(t *testing.T) {
-	if rid, ok := roomOfNotification(roomNotificationID("!a:example.org")); !ok || rid != "!a:example.org" {
-		t.Fatalf("roomOfNotification = %q, %v", rid, ok)
+	if rid, root, ok := roomOfNotification(roomNotificationID("!a:example.org")); !ok || rid != "!a:example.org" || root != "" {
+		t.Fatalf("roomOfNotification = %q, %q, %v", rid, root, ok)
 	}
-	for _, other := range []string{"", "room:", "other:!a:example.org"} {
-		if _, ok := roomOfNotification(other); ok {
+	if rid, root, ok := roomOfNotification(threadNotificationID("!a:example.org", "$root")); !ok || rid != "!a:example.org" || root != "$root" {
+		t.Fatalf("roomOfNotification(thread) = %q, %q, %v", rid, root, ok)
+	}
+	for _, other := range []string{"", "room:", "thread:!a:example.org", "other:!a:example.org"} {
+		if _, _, ok := roomOfNotification(other); ok {
 			t.Errorf("roomOfNotification(%q) accepted", other)
 		}
 	}

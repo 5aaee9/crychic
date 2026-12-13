@@ -27,9 +27,30 @@ func roomNotificationID(roomID id.RoomID) string {
 	return roomNotificationPrefix + string(roomID)
 }
 
-func roomOfNotification(notificationID string) (id.RoomID, bool) {
+// threadNotificationPrefix starts the ID of a thread's notification, which
+// is separate from its room's so that each opens where its message is.
+const threadNotificationPrefix = "thread:"
+
+func threadNotificationID(roomID id.RoomID, root id.EventID) string {
+	return threadNotificationPrefix + string(roomID) + " " + string(root)
+}
+
+func notificationIDOf(n matrix.Notification) string {
+	if n.ThreadRoot != "" {
+		return threadNotificationID(n.RoomID, n.ThreadRoot)
+	}
+	return roomNotificationID(n.RoomID)
+}
+
+// roomOfNotification returns the room and, for a thread's notification, the
+// thread root that notificationID leads to.
+func roomOfNotification(notificationID string) (id.RoomID, id.EventID, bool) {
+	if rest, ok := strings.CutPrefix(notificationID, threadNotificationPrefix); ok {
+		rid, root, ok := strings.Cut(rest, " ")
+		return id.RoomID(rid), id.EventID(root), ok && rid != "" && root != ""
+	}
 	rid, ok := strings.CutPrefix(notificationID, roomNotificationPrefix)
-	return id.RoomID(rid), ok && rid != ""
+	return id.RoomID(rid), "", ok && rid != ""
 }
 
 const notificationActionMarkRead = "mark-read"
@@ -45,12 +66,23 @@ func (a *App) OnNotification(n matrix.Notification) {
 			if a.isInviteFocused(cx, n.RoomID) {
 				return
 			}
+		} else if n.ThreadRoot != "" {
+			if a.isThreadFocused(cx, n.RoomID, n.ThreadRoot) {
+				return
+			}
 		} else if (a.selectedInvite == nil || a.selectedInvite.Get() == "") && a.chatView.isChatFocused(cx, n.RoomID) {
 			return
 		}
 		title, body := notificationText(locales.For(cx), n, prefs.ShowContent)
+		notifID := notificationIDOf(n)
+		if n.ThreadRoot != "" {
+			if a.threadNotifications[n.RoomID] == nil {
+				a.threadNotifications[n.RoomID] = make(map[id.EventID]bool)
+			}
+			a.threadNotifications[n.RoomID][n.ThreadRoot] = true
+		}
 		_ = cx.ShowNotification(core.Notification{
-			ID:     roomNotificationID(n.RoomID),
+			ID:     notifID,
 			Title:  title,
 			Body:   body,
 			Silent: !n.Sound || !prefs.Sound,
@@ -77,9 +109,39 @@ func (a *App) isInviteFocused(cx *core.Scope, roomID id.RoomID) bool {
 	return true
 }
 
+// isThreadFocused reports whether the thread at root in roomID is on screen
+// in the active window.
+func (a *App) isThreadFocused(cx *core.Scope, roomID id.RoomID, root id.EventID) bool {
+	if a.threadRoot.Get() != root || (a.isWide() && a.rightPane.Get() != "thread") {
+		return false
+	}
+	return (a.selectedInvite == nil || a.selectedInvite.Get() == "") && a.chatView.isChatFocused(cx, roomID)
+}
+
 // OnNotificationsDismissed implements matrix.NotificationHandler.
 func (a *App) OnNotificationsDismissed(roomID id.RoomID) {
-	a.postToRoot(func(cx *core.Scope) { cx.CloseNotification(roomNotificationID(roomID)) })
+	a.postToRoot(func(cx *core.Scope) {
+		cx.CloseNotification(roomNotificationID(roomID))
+		for root := range a.threadNotifications[roomID] {
+			cx.CloseNotification(threadNotificationID(roomID, root))
+		}
+		delete(a.threadNotifications, roomID)
+	})
+}
+
+// closeThreadNotification closes the notification of roomID's thread at
+// root. It runs on the UI thread.
+func (a *App) closeThreadNotification(roomID id.RoomID, root id.EventID) {
+	if !a.threadNotifications[roomID][root] {
+		return
+	}
+	delete(a.threadNotifications[roomID], root)
+	a.scopeMu.RLock()
+	cx := a.rootCx
+	a.scopeMu.RUnlock()
+	if cx != nil {
+		cx.CloseNotification(threadNotificationID(roomID, root))
+	}
 }
 
 func (a *App) closeRoomNotification(roomID id.RoomID) {
@@ -191,7 +253,11 @@ func (a *App) handleNotificationPresses(cx *core.Scope) {
 		if w := desktop.MainWindow(cx); w != nil {
 			w.Focus()
 		}
-		if roomID, ok := roomOfNotification(notificationID); ok {
+		if roomID, root, ok := roomOfNotification(notificationID); ok {
+			if root != "" {
+				a.openThread(roomID, root)
+				return
+			}
 			var inv state.Invite
 			var isInvite bool
 			a.store.WithRLock(func(st *state.Store) {
@@ -211,8 +277,12 @@ func (a *App) handleNotificationPresses(cx *core.Scope) {
 		}
 	})
 	cx.OnNotificationAction(func(r core.NotificationResponse) {
-		rid, ok := roomOfNotification(r.NotificationID)
+		rid, root, ok := roomOfNotification(r.NotificationID)
 		if !ok || r.ActionID != notificationActionMarkRead || a.matrix == nil {
+			return
+		}
+		if root != "" {
+			go a.matrix.MarkThreadFullyRead(context.Background(), rid, root)
 			return
 		}
 		go func() {

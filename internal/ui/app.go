@@ -96,12 +96,15 @@ type App struct {
 	// collapsedSubSpaces mirrors prefs.CollapsedSubSpaces.
 	collapsedSubSpaces *core.Signal[[]string]
 	// headerActions mirrors prefs.RoomHeaderActions.
-	headerActions       *core.Signal[[]headerAction]
-	memberQuery         *core.Signal[string]
-	composer            *composerState
-	threadComposer      *composerState
-	threadRoot          *core.Signal[id.EventID] // open thread of the selected room
-	threadDrafts        map[composerTarget]string
+	headerActions  *core.Signal[[]headerAction]
+	memberQuery    *core.Signal[string]
+	composer       *composerState
+	threadComposer *composerState
+	threadRoot     *core.Signal[id.EventID] // open thread of the selected room
+	threadDrafts   map[composerTarget]string
+	// threadNotifications holds the threads with a shown notification, per
+	// room. UI thread only.
+	threadNotifications map[id.RoomID]map[id.EventID]bool
 	selectedMsgs        *core.Signal[map[id.EventID]bool]
 	selectionActive     *core.Signal[bool]
 	selectAnchor        id.EventID
@@ -660,6 +663,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.threadComposer = newComposerState(cx)
 	a.threadComposer.thread = a.threadRoot.Get
 	a.threadDrafts = make(map[composerTarget]string)
+	a.threadNotifications = make(map[id.RoomID]map[id.EventID]bool)
 	a.highlightedEvent = core.NewSignal[id.EventID](cx, "")
 	a.selectedMsgs = core.NewSignalFunc(cx, map[id.EventID]bool(nil), nil)
 	a.selectionActive = core.NewSignal(cx, false)
