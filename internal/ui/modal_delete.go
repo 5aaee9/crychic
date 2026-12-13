@@ -21,26 +21,32 @@ const (
 
 func (a *App) deleteMessageDialog(cx *core.Scope) core.Node {
 	reason := core.NewSignal(cx, "")
+	busy := core.NewSignal(cx, false)
+	errMsg := core.NewSignal(cx, "")
 	closeDialog := func() {
 		reason.Set("")
+		errMsg.Set("")
 		a.deleteTarget.Set(nil)
 	}
 	confirmDelete := func() {
 		m := a.deleteTarget.Get()
-		if m == nil {
+		if m == nil || busy.Get() || a.matrix == nil {
 			return
 		}
 		r := strings.TrimSpace(reason.Get())
 		roomID, evtID := m.RoomID, m.EventID
-		closeDialog()
-		if a.matrix == nil {
-			return
-		}
+		busy.Set(true)
+		errMsg.Set("")
 		go func() {
-			if err := a.matrix.RedactMessage(context.Background(), roomID, evtID, r); err != nil {
-				errCopy := err
-				cx.Post(func() { a.showToast(locales.ModalDeleteFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
-			}
+			err := a.matrix.RedactMessage(context.Background(), roomID, evtID, r)
+			cx.Post(func() {
+				busy.Set(false)
+				if err != nil {
+					errMsg.Set(locales.ModalDeleteFailed(cx, formatMatrixError(locales.For(cx), err)))
+					return
+				}
+				closeDialog()
+			})
 		}()
 	}
 
@@ -145,12 +151,13 @@ func (a *App) deleteMessageDialog(cx *core.Scope) core.Node {
 					a.adwBoxedList(cx,
 						a.adwEntryRowFunc(cx, func() string { return locales.ModReasonLabel(cx) }, func() string { return locales.ModalDeleteReasonPlaceholder(cx) }, reason, false, confirmDelete),
 					),
+					a.inlineError(errMsg),
 				},
 			},
 		},
 		Footer: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
-			a.adwCompactButton(cx, func() string { return locales.MsgDelete(cx) }, adwButtonDestructive, confirmDelete),
+			a.adwCompactButtonBusy(cx, func() string { return locales.MsgDelete(cx) }, adwButtonDestructive, nil, busy.Get, confirmDelete),
 		},
 	})
 }

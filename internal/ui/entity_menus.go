@@ -85,9 +85,15 @@ func (a *App) toggleRoom(cx *core.Scope, roomID id.RoomID, t roomToggle) {
 	if a.matrix == nil {
 		return
 	}
+	a.roomOpsPending[roomID]++
+	a.roomPendingRev.Update(func(n uint64) uint64 { return n + 1 })
 	go func() {
 		err := t.remote(a.matrix, context.Background(), roomID, next)
 		cx.Post(func() {
+			if a.roomOpsPending[roomID]--; a.roomOpsPending[roomID] <= 0 {
+				delete(a.roomOpsPending, roomID)
+			}
+			a.roomPendingRev.Update(func(n uint64) uint64 { return n + 1 })
 			switch {
 			case err != nil:
 				a.showToast(t.failed(cx, formatMatrixError(locales.For(cx), err)))
@@ -169,13 +175,21 @@ type pendingRoomNotify struct {
 }
 
 func (a *App) pendingRoomNotifyLevel(roomID id.RoomID) (state.RoomNotifyLevel, bool) {
-	if a.roomNotifyRev != nil {
-		_ = a.roomNotifyRev.Get()
+	if a.roomPendingRev != nil {
+		_ = a.roomPendingRev.Get()
 	}
 	if p, ok := a.roomNotifyPending[roomID]; ok && p.inflight > 0 {
 		return p.level, true
 	}
 	return state.RoomNotifyDefault, false
+}
+
+// roomUpdating reports whether a room setting change is still in flight.
+func (a *App) roomUpdating(roomID id.RoomID) bool {
+	if _, ok := a.pendingRoomNotifyLevel(roomID); ok {
+		return true
+	}
+	return a.roomOpsPending[roomID] > 0
 }
 
 func (a *App) roomNotifyLevel(roomID id.RoomID) state.RoomNotifyLevel {
@@ -215,8 +229,8 @@ func (a *App) setRoomNotifyLevel(cx *core.Scope, roomID id.RoomID, choice roomNo
 	p.level = choice.level
 	p.inflight++
 	a.roomNotifyPending[roomID] = p
-	if a.roomNotifyRev != nil {
-		a.roomNotifyRev.Update(func(n uint64) uint64 { return n + 1 })
+	if a.roomPendingRev != nil {
+		a.roomPendingRev.Update(func(n uint64) uint64 { return n + 1 })
 	}
 	go func() {
 		err := applyFn(context.Background(), roomID, choice.level)
@@ -228,8 +242,8 @@ func (a *App) setRoomNotifyLevel(cx *core.Scope, roomID id.RoomID, choice roomNo
 				} else {
 					a.roomNotifyPending[roomID] = cur
 				}
-				if a.roomNotifyRev != nil {
-					a.roomNotifyRev.Update(func(n uint64) uint64 { return n + 1 })
+				if a.roomPendingRev != nil {
+					a.roomPendingRev.Update(func(n uint64) uint64 { return n + 1 })
 				}
 			}
 			if err != nil {
@@ -1285,9 +1299,10 @@ func (a *App) togglePinMessage(cx *core.Scope, roomID id.RoomID, eventID id.Even
 		return
 	}
 	pinned := a.isMessagePinned(roomID, eventID)
-	if a.matrix == nil {
+	if a.matrix == nil || a.messageOpRunning(pinOp(eventID)) {
 		return
 	}
+	end := a.beginMessageOp(pinOp(eventID))
 	go func() {
 		var err error
 		if pinned {
@@ -1296,6 +1311,7 @@ func (a *App) togglePinMessage(cx *core.Scope, roomID id.RoomID, eventID id.Even
 			err = a.matrix.PinMessage(context.Background(), roomID, eventID)
 		}
 		cx.Post(func() {
+			end()
 			if err != nil {
 				a.showToast(locales.ChatPinUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
 				return

@@ -853,23 +853,17 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 					core.View{
 						Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0)},
 						Children: []core.Node{
-							s.app.adwCompactButton(s.cx, func() string {
+							s.app.adwCompactButtonBusy(s.cx, func() string {
 								if s.confirmLogout.Get() {
 									return locales.SettingsConfirmLogOut(s.cx)
 								}
 								return locales.CommonLogOut(s.cx)
-							}, adwButtonDestructive, func() {
+							}, adwButtonDestructive, nil, s.app.loggingOut.Get, func() {
 								if !s.confirmLogout.Get() {
 									s.confirmLogout.Set(true)
 									return
 								}
-								s.closePopup()
-								if s.app.matrix != nil {
-									go func() {
-										_ = s.app.matrix.Logout(context.Background())
-										s.cx.Post(func() { s.app.showToast(locales.CommonLoggedOut(s.cx)) })
-									}()
-								}
+								s.app.logOut(s.cx, s.closePopup)
 							}),
 						},
 					},
@@ -1130,6 +1124,24 @@ func (s *settingsState) sectionTitle(cx *core.Scope, sec string) string {
 		}
 	}
 	return locales.SettingsTabProfile(cx)
+}
+
+// logOut logs out once at a time, then runs done and shows a toast.
+func (a *App) logOut(cx *core.Scope, done func()) {
+	if a.matrix == nil || a.loggingOut.Get() {
+		return
+	}
+	a.loggingOut.Set(true)
+	go func() {
+		_ = a.matrix.Logout(context.Background())
+		cx.Post(func() {
+			a.loggingOut.Set(false)
+			if done != nil {
+				done()
+			}
+			a.showToast(locales.CommonLoggedOut(cx))
+		})
+	}()
 }
 
 func (s *settingsState) closePopup() {

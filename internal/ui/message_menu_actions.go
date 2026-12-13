@@ -37,11 +37,19 @@ func (a *App) retryFailedMessage(cx *core.Scope, m *state.Message) {
 		return
 	}
 	roomID, txnID := m.RoomID, m.TransactionID
+	op := resendOp(m.EventID)
+	if a.messageOpRunning(op) {
+		return
+	}
+	end := a.beginMessageOp(op)
 	go func() {
-		if err := a.matrix.ResendMessage(context.Background(), roomID, txnID); err != nil {
-			errCopy := err
-			cx.Post(func() { a.showToast(locales.MsgRetryFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
-		}
+		err := a.matrix.ResendMessage(context.Background(), roomID, txnID)
+		cx.Post(func() {
+			end()
+			if err != nil {
+				a.showToast(locales.MsgRetryFailed(cx, formatMatrixError(locales.For(cx), err)))
+			}
+		})
 	}()
 }
 

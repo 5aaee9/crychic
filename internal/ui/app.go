@@ -48,6 +48,8 @@ type App struct {
 	startupState *core.Signal[string]
 	startupMode  string
 	startupRetry func()
+	// loggingOut is true while a logout runs.
+	loggingOut *core.Signal[bool]
 
 	initialRoom id.RoomID
 	drafts      map[id.RoomID]string
@@ -118,6 +120,8 @@ type App struct {
 	threadNotifications map[id.RoomID]map[id.EventID]bool
 	selectedMsgs        *core.Signal[map[id.EventID]bool]
 	selectionActive     *core.Signal[bool]
+	// batchDelete counts the redactions of a running multi-message delete.
+	batchDelete         *core.Signal[batchDeleteProgress]
 	selectAnchor        id.EventID
 	selectDownAnchor    id.EventID
 	selectPendingAnchor id.EventID
@@ -134,7 +138,14 @@ type App struct {
 	dismissedPinRev *core.Signal[uint64]
 
 	roomNotifyPending map[id.RoomID]pendingRoomNotify
-	roomNotifyRev     *core.Signal[uint64]
+	// roomOpsPending counts in-flight favourite, low priority and unread
+	// changes per room; roomPendingRev bumps when it or roomNotifyPending changes.
+	roomOpsPending map[id.RoomID]int
+	roomPendingRev *core.Signal[uint64]
+	// messageOps counts in-flight pins, reaction toggles and resends;
+	// messageOpsRev bumps when it changes.
+	messageOps    map[messageOp]int
+	messageOpsRev *core.Signal[uint64]
 
 	// Optional hooks used in UI tests when a.matrix is nil.
 	reactionDetailsFn      func(roomID id.RoomID, eventID id.EventID, key string) matrix.ReactionDetails
@@ -268,6 +279,8 @@ func NewApp(dirs config.Dirs, prefsStore *config.PrefsStore, store *state.Store)
 		store:             store,
 		drafts:            make(map[id.RoomID]string),
 		roomNotifyPending: make(map[id.RoomID]pendingRoomNotify),
+		roomOpsPending:    make(map[id.RoomID]int),
+		messageOps:        make(map[messageOp]int),
 		startupMode:       "ready",
 	}
 	a.onSelectSpace = a.selectSpace
@@ -652,7 +665,8 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.memoryCacheItems = core.NewSignal(cx, prefs.MemoryCacheItems)
 	a.notifyPrefs = core.NewSignalFunc(cx, prefs.Notifications, nil)
 	a.notifyPermission = core.NewSignal(cx, core.NotificationsNotAsked)
-	a.roomNotifyRev = core.NewSignal(cx, uint64(0))
+	a.roomPendingRev = core.NewSignal(cx, uint64(0))
+	a.messageOpsRev = core.NewSignal(cx, uint64(0))
 	a.recentReactions = core.NewSignalFunc(cx, prefs.RecentReactions, nil)
 	a.developerMode = core.NewSignal(cx, prefs.DeveloperMode)
 	a.showMessageProperties = core.NewSignal(cx, prefs.ShowMessageProperties)
@@ -699,6 +713,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.highlightedEvent = core.NewSignal[id.EventID](cx, "")
 	a.selectedMsgs = core.NewSignalFunc(cx, map[id.EventID]bool(nil), nil)
 	a.selectionActive = core.NewSignal(cx, false)
+	a.batchDelete = core.NewSignal(cx, batchDeleteProgress{})
 	cx.Effect(func() {
 		_ = a.selectedRoom.Get()
 		cx.Untrack(a.clearMessageSelection)
@@ -706,6 +721,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.toastText = core.NewSignal(cx, "")
 	a.exitReport = core.NewSignal(cx, a.exitReportAtStart)
 	a.diagnosticsExporting = core.NewSignal(cx, false)
+	a.loggingOut = core.NewSignal(cx, false)
 	initialDiagnostic := diagnosticOff
 	if !a.diagnosticSince.IsZero() {
 		initialDiagnostic = diagnosticOn

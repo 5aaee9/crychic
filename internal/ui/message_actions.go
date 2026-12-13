@@ -7,6 +7,8 @@ import (
 	"context"
 	"crychic/internal/locales"
 	"crychic/internal/state"
+	"slices"
+	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix/id"
@@ -151,6 +153,57 @@ func (a *App) startDeleteMessage(m *state.Message) {
 	a.deleteTarget.Set(&cp)
 }
 
+// messageOp names one in-flight change to a message: a pin, a resend, or a
+// reaction toggle keyed by its reaction key.
+type messageOp struct {
+	event id.EventID
+	kind  string
+}
+
+func pinOp(evt id.EventID) messageOp                  { return messageOp{evt, "pin"} }
+func editOp(evt id.EventID) messageOp                 { return messageOp{evt, "edit"} }
+func resendOp(evt id.EventID) messageOp               { return messageOp{evt, "resend"} }
+func reactionOp(evt id.EventID, key string) messageOp { return messageOp{evt, "reaction:" + key} }
+
+// beginMessageOp marks op running until the returned func runs, both on the UI thread.
+func (a *App) beginMessageOp(op messageOp) func() {
+	a.messageOps[op]++
+	a.messageOpsRev.Update(func(n uint64) uint64 { return n + 1 })
+	return func() {
+		if a.messageOps[op]--; a.messageOps[op] <= 0 {
+			delete(a.messageOps, op)
+		}
+		a.messageOpsRev.Update(func(n uint64) uint64 { return n + 1 })
+	}
+}
+
+func (a *App) messageOpRunning(op messageOp) bool {
+	_ = a.messageOpsRev.Get()
+	return a.messageOps[op] > 0
+}
+
+// withPendingReactions appends a placeholder for each reaction being added
+// to evt that the server has not echoed yet, so its chip can spin.
+func (a *App) withPendingReactions(evt id.EventID, reactions []state.Reaction) []state.Reaction {
+	_ = a.messageOpsRev.Get()
+	var pending []string
+	for op := range a.messageOps {
+		key, ok := strings.CutPrefix(op.kind, "reaction:")
+		if op.event == evt && ok && !slices.ContainsFunc(reactions, func(r state.Reaction) bool { return r.Key == key }) {
+			pending = append(pending, key)
+		}
+	}
+	if len(pending) == 0 {
+		return reactions
+	}
+	slices.Sort(pending)
+	out := slices.Clone(reactions)
+	for _, key := range pending {
+		out = append(out, state.Reaction{Key: key, Reacted: true})
+	}
+	return out
+}
+
 func (a *App) toggleMessageReaction(cx *core.Scope, m *state.Message, key string) {
 	if m == nil || key == "" {
 		return
@@ -161,13 +214,15 @@ func (a *App) toggleMessageReaction(cx *core.Scope, m *state.Message, key string
 	}
 	if a.matrix != nil {
 		roomID, evtID := m.RoomID, m.EventID
+		end := a.beginMessageOp(reactionOp(evtID, key))
 		go func() {
-			if err := a.matrix.ToggleReaction(context.Background(), roomID, evtID, key); err != nil {
-				errCopy := err
-				cx.Post(func() {
-					a.showToast(locales.MsgReactionUpdateFailed(cx, formatMatrixError(locales.For(cx), errCopy)))
-				})
-			}
+			err := a.matrix.ToggleReaction(context.Background(), roomID, evtID, key)
+			cx.Post(func() {
+				end()
+				if err != nil {
+					a.showToast(locales.MsgReactionUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
+				}
+			})
 		}()
 	}
 }

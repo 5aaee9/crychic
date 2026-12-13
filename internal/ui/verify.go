@@ -292,12 +292,7 @@ func (a *App) verifyDeviceStep(
 			})
 		}()
 	}
-	logOut := func() {
-		if a.matrix == nil {
-			return
-		}
-		go func() { _ = a.matrix.Logout(context.Background()) }()
-	}
+	logOut := func() { a.logOut(cx, nil) }
 	chevron := func(spinning func() bool) core.Node {
 		return core.View{
 			Style: core.Style{Width: core.Pt(24), Height: core.Pt(24), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
@@ -396,7 +391,7 @@ func (a *App) verifyDeviceStep(
 					return a.verificationStep(cx, func() string { return locales.VerifyThisDeviceTitle(cx) }, 24,
 						func() string { return locales.VerifyThisDeviceDesc(cx) },
 						a.adwBoxedList(cx, rows...),
-						a.adwCompactButton(cx, func() string { return locales.CommonLogOut(cx) }, adwButtonFlat, logOut),
+						a.adwCompactButtonBusy(cx, func() string { return locales.CommonLogOut(cx) }, adwButtonFlat, nil, a.loggingOut.Get, logOut),
 					)
 				})
 			})

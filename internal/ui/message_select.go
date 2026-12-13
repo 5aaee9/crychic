@@ -12,6 +12,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
@@ -386,9 +387,13 @@ func (a *App) canDeleteSelectedMessages() bool {
 	return true
 }
 
+type batchDeleteProgress struct{ done, total int }
+
+func (p batchDeleteProgress) running() bool { return p.total > 0 }
+
 func (a *App) deleteSelectedMessages(cx *core.Scope) {
 	msgs := a.selectedMessagesChronological(a.selectedRoom.GetUntracked())
-	if len(msgs) == 0 {
+	if len(msgs) == 0 || a.batchDelete.GetUntracked().running() {
 		return
 	}
 	for _, m := range msgs {
@@ -396,27 +401,32 @@ func (a *App) deleteSelectedMessages(cx *core.Scope) {
 			return
 		}
 	}
-	a.clearMessageSelection()
 	if len(msgs) == 1 {
+		a.clearMessageSelection()
 		a.startDeleteMessage(msgs[0])
 		return
 	}
 	if a.matrix == nil {
 		return
 	}
+	total := len(msgs)
+	a.batchDelete.Set(batchDeleteProgress{total: total})
 	go func() {
 		var firstErr error
-		for _, m := range msgs {
+		for i, m := range msgs {
 			if err := a.matrix.RedactMessage(context.Background(), m.RoomID, m.EventID, ""); err != nil && firstErr == nil {
 				firstErr = err
 			}
+			done := i + 1
+			cx.Post(func() { a.batchDelete.Set(batchDeleteProgress{done: done, total: total}) })
 		}
-		if firstErr != nil {
-			errCopy := firstErr
-			cx.Post(func() {
-				a.showToast(locales.ModalDeleteFailed(cx, formatMatrixError(locales.For(cx), errCopy)))
-			})
-		}
+		cx.Post(func() {
+			a.batchDelete.Set(batchDeleteProgress{})
+			a.clearMessageSelection()
+			if firstErr != nil {
+				a.showToast(locales.ModalDeleteFailed(cx, formatMatrixError(locales.For(cx), firstErr)))
+			}
+		})
 	}()
 }
 
@@ -634,9 +644,31 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 							core.Show{
 								When: a.canDeleteSelectedMessages,
 								Then: func(delCx *core.Scope) core.Node {
-									return barIconButton(lucide.Trash, func() string { return locales.MsgDelete(delCx) }, func() {
-										a.deleteSelectedMessages(delCx)
-									})
+									return core.Show{
+										When: func() bool { return a.batchDelete.Get().running() },
+										Then: func(*core.Scope) core.Node {
+											return core.View{
+												TestID: "message-selection-delete-progress",
+												Style:  core.Style{Width: core.Pt(32), Height: core.Pt(32), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+												Children: []core.Node{
+													nsui.ProgressRing{
+														Value: func() float32 {
+															p := a.batchDelete.Get()
+															return float32(p.done) * 100 / float32(p.total)
+														},
+														Size:      18,
+														LineWidth: 2.2,
+														Tint:      func() core.Color { return a.palette().AccentFG },
+													},
+												},
+											}
+										},
+										Else: func(*core.Scope) core.Node {
+											return barIconButton(lucide.Trash, func() string { return locales.MsgDelete(delCx) }, func() {
+												a.deleteSelectedMessages(delCx)
+											})
+										},
+									}
 								},
 							},
 							barActionButton(lucide.Image, func() string { return locales.MsgSelectExportImage(cx) }, func() {

@@ -12,6 +12,7 @@ import (
 )
 
 func (s *settingsState) storagePage(cx *core.Scope) core.Node {
+	clearing := core.NewSignal(cx, false)
 	cachePresets := []int{256, 512, 1024, 2048, 4096}
 	cacheOpts := make([]adwToggleOption, 0, len(cachePresets))
 	for _, preset := range cachePresets {
@@ -58,14 +59,19 @@ func (s *settingsState) storagePage(cx *core.Scope) core.Node {
 					cx,
 					func() string { return locales.SettingsStorageCachedMedia(cx) },
 					s.cacheInfoText,
-					s.app.adwCompactButton(cx, func() string { return locales.CommonClear(cx) }, adwButtonDestructive, func() {
-						if s.app.matrix != nil {
-							go func() {
-								_ = s.app.matrix.ClearMediaCache(context.Background())
-								s.refreshStats()
-								s.cx.Post(func() { s.app.showToast(locales.SettingsStorageCacheCleared(cx)) })
-							}()
+					s.app.adwCompactButtonBusy(cx, func() string { return locales.CommonClear(cx) }, adwButtonDestructive, nil, clearing.Get, func() {
+						if s.app.matrix == nil {
+							return
 						}
+						clearing.Set(true)
+						go func() {
+							_ = s.app.matrix.ClearMediaCache(context.Background())
+							s.refreshStats()
+							s.cx.Post(func() {
+								clearing.Set(false)
+								s.app.showToast(locales.SettingsStorageCacheCleared(cx))
+							})
+						}()
 					}),
 					nil,
 				),

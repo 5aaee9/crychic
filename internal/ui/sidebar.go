@@ -4,7 +4,6 @@
 package ui
 
 import (
-	"context"
 	"fmt"
 	"slices"
 
@@ -960,90 +959,98 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 								StyleFunc: func() core.Style { return textStyle(12.5, 19) },
 							},
 							core.Show{
-								When: func() bool {
-									r := item()
-									return r.UnreadNotifs > 0 || r.UnreadMessages > 0
-								},
+								When: func() bool { return a.roomUpdating(item().ID) },
 								Then: func(*core.Scope) core.Node {
-									return core.View{
-										StyleFunc: func() core.Style {
-											p := a.palette()
-											r := item()
-											bg := p.Surface1
-											switch a.unreadBadge(r) {
-											case unreadBadgeHighlight:
-												bg = p.Red
-											case unreadBadgeNotify:
-												bg = p.Blue
-											}
-											return core.Style{
-												MinWidth:       core.Pt(19),
-												Height:         core.Pt(18),
-												Padding:        edgesXY(6, 0),
-												CornerRadius:   999,
-												Background:     bg,
-												AlignItems:     core.AlignCenter,
-												JustifyContent: core.JustifyCenter,
-												FlexShrink:     core.NoShrink,
-											}
-										},
-										Children: []core.Node{
-											core.Text{
-												ContentFunc: func() string {
-													r := item()
-													unread := r.UnreadNotifs
-													if unread == 0 {
-														unread = r.UnreadMessages
-													}
-													if r.UnreadLowerBound {
-														return fmt.Sprintf("%d+", unread)
-													}
-													return fmt.Sprintf("%d", unread)
-												},
-												StyleFunc: func() core.Style {
-													p := a.palette()
-													fg := p.AccentFG
-													if a.unreadBadge(item()) == unreadBadgeQuiet {
-														fg = p.Subtext1
-													}
-													return core.Style{
-														Color:      fg,
-														FontSize:   11,
-														FontWeight: core.FontWeightBold,
-													}
-												},
-											},
-										},
-									}
+									return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.palette().Subtext0 }}
 								},
 								Else: func(*core.Scope) core.Node {
 									return core.Show{
-										When: func() bool { return item().MarkedUnread },
+										When: func() bool {
+											r := item()
+											return r.UnreadNotifs > 0 || r.UnreadMessages > 0
+										},
 										Then: func(*core.Scope) core.Node {
 											return core.View{
 												StyleFunc: func() core.Style {
-													return core.Style{
-														Width:        core.Pt(8),
-														Height:       core.Pt(8),
-														CornerRadius: 999,
-														Background:   a.palette().Blue,
-														FlexShrink:   core.NoShrink,
+													p := a.palette()
+													r := item()
+													bg := p.Surface1
+													switch a.unreadBadge(r) {
+													case unreadBadgeHighlight:
+														bg = p.Red
+													case unreadBadgeNotify:
+														bg = p.Blue
 													}
+													return core.Style{
+														MinWidth:       core.Pt(19),
+														Height:         core.Pt(18),
+														Padding:        edgesXY(6, 0),
+														CornerRadius:   999,
+														Background:     bg,
+														AlignItems:     core.AlignCenter,
+														JustifyContent: core.JustifyCenter,
+														FlexShrink:     core.NoShrink,
+													}
+												},
+												Children: []core.Node{
+													core.Text{
+														ContentFunc: func() string {
+															r := item()
+															unread := r.UnreadNotifs
+															if unread == 0 {
+																unread = r.UnreadMessages
+															}
+															if r.UnreadLowerBound {
+																return fmt.Sprintf("%d+", unread)
+															}
+															return fmt.Sprintf("%d", unread)
+														},
+														StyleFunc: func() core.Style {
+															p := a.palette()
+															fg := p.AccentFG
+															if a.unreadBadge(item()) == unreadBadgeQuiet {
+																fg = p.Subtext1
+															}
+															return core.Style{
+																Color:      fg,
+																FontSize:   11,
+																FontWeight: core.FontWeightBold,
+															}
+														},
+													},
 												},
 											}
 										},
 										Else: func(*core.Scope) core.Node {
 											return core.Show{
-												When: func() bool { it := item(); return a.displayNotifyLevel(it.ID, it.NotifyLevel) == state.RoomNotifyMute },
+												When: func() bool { return item().MarkedUnread },
 												Then: func(*core.Scope) core.Node {
-													return core.Icon{
-														SVG: lucide.BellOff(),
+													return core.View{
 														StyleFunc: func() core.Style {
 															return core.Style{
-																FontSize:   12.5,
-																Color:      a.palette().Overlay1,
-																Opacity:    core.Alpha(0.6),
-																FlexShrink: core.NoShrink,
+																Width:        core.Pt(8),
+																Height:       core.Pt(8),
+																CornerRadius: 999,
+																Background:   a.palette().Blue,
+																FlexShrink:   core.NoShrink,
+															}
+														},
+													}
+												},
+												Else: func(*core.Scope) core.Node {
+													return core.Show{
+														When: func() bool { it := item(); return a.displayNotifyLevel(it.ID, it.NotifyLevel) == state.RoomNotifyMute },
+														Then: func(*core.Scope) core.Node {
+															return core.Icon{
+																SVG: lucide.BellOff(),
+																StyleFunc: func() core.Style {
+																	return core.Style{
+																		FontSize:   12.5,
+																		Color:      a.palette().Overlay1,
+																		Opacity:    core.Alpha(0.6),
+																		FlexShrink: core.NoShrink,
+																	}
+																},
 															}
 														},
 													}
@@ -1164,6 +1171,22 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 						func() int { return state.ColorIndexFor(userID()) },
 						34, 999, 13.5,
 					),
+					core.Show{
+						When: a.loggingOut.Get,
+						Then: func(cx *core.Scope) core.Node {
+							return core.View{
+								TestID: "sidebar-logging-out",
+								StyleFunc: func() core.Style {
+									return core.Style{
+										Position: core.Absolute, Left: core.Pt(0), Top: core.Pt(0), Width: core.Pt(34), Height: core.Pt(34),
+										CornerRadius: 999, Background: a.palette().RailBG.Faded(0.7),
+										AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+									}
+								},
+								Children: []core.Node{nsui.Spinner{Size: 18, LineWidth: 2, Tint: func() core.Color { return a.palette().Text }}},
+							}
+						},
+					},
 					// The presence others see; none while it is unknown.
 					core.Show{
 						When: func() bool { return a.userPresence(id.UserID(userID())) != state.PresenceUnknown },
@@ -1259,12 +1282,7 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 				}),
 				a.adwContextMenuSeparator(),
 				a.adwContextMenuDestructiveItemFunc(lucide.LogOut, func() string { return locales.CommonLogOut(cx) }, func() {
-					if a.matrix != nil {
-						go func() {
-							_ = a.matrix.Logout(context.Background())
-							cx.Post(func() { a.showToast(locales.CommonLoggedOut(cx)) })
-						}()
-					}
+					a.logOut(cx, nil)
 				}),
 			),
 			// Action buttons: Downloads manager, Settings

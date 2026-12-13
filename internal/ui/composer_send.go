@@ -64,11 +64,15 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 		if editRoom == "" {
 			editRoom = rid
 		}
+		end := a.beginMessageOp(editOp(targetID))
 		go func() {
-			if err := a.matrix.EditMessage(context.Background(), editRoom, targetID, text, formatted, previews); err != nil {
-				errCopy := err
-				cx.Post(func() { a.showToast(locales.ChatEditFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
-			}
+			err := a.matrix.EditMessage(context.Background(), editRoom, targetID, text, formatted, previews)
+			cx.Post(func() {
+				end()
+				if err != nil {
+					a.showToast(locales.ChatEditFailed(cx, formatMatrixError(locales.For(cx), err)))
+				}
+			})
 		}()
 		return
 	}

@@ -124,6 +124,14 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 	retrySendAction := func() { a.retryFailedMessage(cx, msgAt()) }
 	cancelSendAction := func() { a.cancelFailedMessage(cx, msgAt()) }
 
+	updatingAt := func() bool {
+		m := msgAt()
+		return m != nil && (a.messageOpRunning(pinOp(m.EventID)) || a.messageOpRunning(editOp(m.EventID)))
+	}
+	updatingBadge := func(*core.Scope) core.Node {
+		return nsui.Spinner{Size: 11, LineWidth: 1.5, Tint: func() core.Color { return a.palette().Overlay1 }}
+	}
+
 	sendingBadge := func(showLabel bool) core.Node {
 		children := []core.Node{
 			nsui.Spinner{
@@ -166,7 +174,28 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			return m != nil && m.SendError != "" && !m.IsRedacted
 		},
 		Then: func(errCx *core.Scope) core.Node {
-			actionChip := func(icon func() *core.SVG, label func() string, destructive bool, onPress func()) core.Node {
+			actionChip := func(icon func() *core.SVG, label func() string, destructive bool, busy func() bool, onPress func()) core.Node {
+				glyph := core.Icon{
+					SVG: icon(),
+					StyleFunc: func() core.Style {
+						p := a.palette()
+						c := p.Text
+						if destructive {
+							c = p.Red
+						}
+						return core.Style{FontSize: 11.5, Color: c, FlexShrink: core.NoShrink}
+					},
+				}
+				var lead core.Node = glyph
+				if busy != nil {
+					lead = core.Show{
+						When: busy,
+						Then: func(*core.Scope) core.Node {
+							return nsui.Spinner{Size: 11.5, LineWidth: 1.5, Tint: func() core.Color { return a.palette().Text }}
+						},
+						Else: func(*core.Scope) core.Node { return glyph },
+					}
+				}
 				return core.View{
 					LabelFunc: label,
 					Role:      core.RoleButton,
@@ -185,17 +214,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						}
 					},
 					Children: []core.Node{
-						core.Icon{
-							SVG: icon(),
-							StyleFunc: func() core.Style {
-								p := a.palette()
-								c := p.Text
-								if destructive {
-									c = p.Red
-								}
-								return core.Style{FontSize: 11.5, Color: c, FlexShrink: core.NoShrink}
-							},
-						},
+						lead,
 						core.Text{
 							ContentFunc: label,
 							MaxLines:    1,
@@ -253,8 +272,11 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							},
 						},
 					},
-					actionChip(lucide.RotateCw, func() string { return locales.MsgRetry(errCx) }, false, retrySendAction),
-					actionChip(lucide.X, func() string { return locales.CommonCancel(errCx) }, true, cancelSendAction),
+					actionChip(lucide.RotateCw, func() string { return locales.MsgRetry(errCx) }, false, func() bool {
+						m := msgAt()
+						return m != nil && a.messageOpRunning(resendOp(m.EventID))
+					}, retrySendAction),
+					actionChip(lucide.X, func() string { return locales.CommonCancel(errCx) }, true, nil, cancelSendAction),
 				},
 			}
 		},
@@ -419,10 +441,10 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 
 	reactionsFn := func() []state.Reaction {
 		m := msgAt()
-		if m == nil || len(m.Reactions) == 0 {
+		if m == nil {
 			return nil
 		}
-		return m.Reactions
+		return a.withPendingReactions(m.EventID, m.Reactions)
 	}
 
 	forwardNode := a.forwardAttribution(msgAt)
@@ -660,10 +682,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		reactionPillMaxWidth  = core.Points(180)
 	)
 	reactionsRow := core.Show{
-		When: func() bool {
-			m := msgAt()
-			return m != nil && len(m.Reactions) > 0
-		},
+		When: func() bool { return len(reactionsFn()) > 0 },
 		Then: func(cx *core.Scope) core.Node {
 			return core.View{
 				Style: core.Style{
@@ -684,6 +703,26 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							}
 							return matrix.MediaRef{MXC: id.ContentURIString(r.Key), Use: matrix.MediaEmoji, Size: customReactionMaxEdge}
 						}, nil)
+
+						reactionCount := core.Text{
+							ContentFunc: func() string {
+								return strconv.Itoa(item().Count)
+							},
+							MaxLines: 1,
+							StyleFunc: func() core.Style {
+								p := a.palette()
+								c := p.Subtext1
+								if item().Reacted {
+									c = p.Text
+								}
+								return core.Style{
+									FlexShrink: core.NoShrink,
+									FontSize:   12,
+									FontWeight: core.FontWeightSemibold,
+									Color:      c,
+								}
+							},
+						}
 
 						pill := core.View{
 							LabelFunc: func() string {
@@ -784,24 +823,15 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 										}
 									},
 								},
-								core.Text{
-									ContentFunc: func() string {
-										return strconv.Itoa(item().Count)
+								core.Show{
+									When: func() bool {
+										m := msgAt()
+										return m != nil && a.messageOpRunning(reactionOp(m.EventID, item().Key))
 									},
-									MaxLines: 1,
-									StyleFunc: func() core.Style {
-										p := a.palette()
-										c := p.Subtext1
-										if item().Reacted {
-											c = p.Text
-										}
-										return core.Style{
-											FlexShrink: core.NoShrink,
-											FontSize:   12,
-											FontWeight: core.FontWeightSemibold,
-											Color:      c,
-										}
+									Then: func(*core.Scope) core.Node {
+										return nsui.Spinner{Size: 10, LineWidth: 1.5, Tint: func() core.Color { return a.palette().Subtext1 }}
 									},
+									Else: func(*core.Scope) core.Node { return reactionCount },
 								},
 							},
 						}
@@ -1653,6 +1683,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																return sendingBadge(true)
 															},
 														},
+														core.Show{When: updatingAt, Then: updatingBadge},
 														core.Show{
 															When: func() bool {
 																m := msgAt()
@@ -1905,6 +1936,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 														return sendingBadge(false)
 													},
 												},
+												core.Show{When: func() bool { return updatingAt() && isCompact() }, Then: updatingBadge},
 												core.Show{
 													When: func() bool {
 														m := msgAt()
