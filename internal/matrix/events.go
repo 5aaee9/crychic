@@ -761,7 +761,8 @@ func (s *Service) buildMembersLocked(roomID id.RoomID) []state.Member {
 	metaMap := s.memberNames[roomID]
 	members := make([]state.Member, 0, len(metaMap))
 	for uid, meta := range metaMap {
-		if meta.Membership == "leave" || meta.Membership == "ban" {
+		// A knocking user asks to join and is not a member yet.
+		if meta.Membership == "leave" || meta.Membership == "ban" || meta.Membership == "knock" {
 			continue
 		}
 		name := meta.DisplayName

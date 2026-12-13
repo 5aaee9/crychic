@@ -186,5 +186,6 @@ func (s *Service) GetRoomSummary(ctx context.Context, roomIDOrAlias string, via 
 		RoomVersion:      string(ver),
 		ColorIndex:       state.ColorIndexFor(colorKey),
 		Via:              via,
+		Membership:       resp.Membership,
 	}, nil
 }

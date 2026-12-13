@@ -61,6 +61,8 @@ type SpaceChildRoom struct {
 	RoomVersion      string
 	ColorIndex       int
 	Via              []string
+	// Membership is the user's own membership, when the room summary gives it.
+	Membership event.Membership
 }
 
 // RoomNotifyLevel is a room's notification setting, kept in the account's push rules.
