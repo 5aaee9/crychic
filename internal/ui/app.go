@@ -141,6 +141,7 @@ type App struct {
 	nowFn                  func() time.Time
 	forwardSendableFn      func(ctx context.Context, roomID id.RoomID, evtTypes []string) bool
 	forwardMessagesFn      func(ctx context.Context, to, from id.RoomID, events []id.EventID) error
+	reorderTopLevelSpaceFn func(ctx context.Context, spaceID id.RoomID, toIndex int) error
 
 	chatView *chatView
 
@@ -412,6 +413,56 @@ func (a *App) selectSpace(spaceID id.RoomID) {
 	if a.isCompact() {
 		a.mobilePane.Set("list")
 	}
+}
+
+// spaceReorderTimeout bounds one rail reorder, which may write several
+// spaces' orders.
+const spaceReorderTimeout = 30 * time.Second
+
+// reorderTopLevelSpace moves a top-level space to toIndex among the rail's
+// Matrix spaces.
+func (a *App) reorderTopLevelSpace(spaceID id.RoomID, toIndex int) {
+	a.reorderTopLevelSpaceThen(spaceID, toIndex, nil)
+}
+
+// reorderTopLevelSpaceThen runs done on the UI thread once the move settles,
+// so a drag can hold its order until the store has caught up.
+func (a *App) reorderTopLevelSpaceThen(spaceID id.RoomID, toIndex int, done func()) {
+	failed := func(err error) {
+		a.postToRoot(func(rootCx *core.Scope) {
+			a.showToast(locales.SpaceReorderFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))
+		})
+	}
+	if fn := a.reorderTopLevelSpaceFn; fn != nil {
+		err := fn(context.Background(), spaceID, toIndex)
+		if done != nil {
+			done()
+		}
+		if err != nil {
+			failed(err)
+		}
+		return
+	}
+	if a.matrix == nil {
+		if done != nil {
+			done()
+		}
+		return
+	}
+	m := a.matrix
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), spaceReorderTimeout)
+		defer cancel()
+		err := m.ReorderTopLevelSpace(ctx, spaceID, toIndex)
+		a.postToRoot(func(*core.Scope) {
+			if done != nil {
+				done()
+			}
+		})
+		if err != nil {
+			failed(err)
+		}
+	}()
 }
 
 // setSubSpaceCollapsed collapses or expands a sub-space group in the room

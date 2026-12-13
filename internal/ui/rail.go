@@ -4,6 +4,10 @@
 package ui
 
 import (
+	"cmp"
+	"slices"
+
+	"github.com/nsgo-dev/nsgo/base/dragdrop"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/id"
@@ -33,15 +37,24 @@ func (a *App) spaceRail(cx *core.Scope) core.Node {
 		}
 		return sp
 	}
-	matrixSpacesFn := func() []state.Space {
-		sp := spacesFn()
-		if len(sp) > 2 {
-			return sp[2:]
-		}
-		return nil
+	drag := &spaceRailDrag{
+		a:  a,
+		cx: cx,
+		spaces: func() []state.Space {
+			sp := spacesFn()
+			if len(sp) > 2 {
+				return sp[2:]
+			}
+			return nil
+		},
+		order: core.NewSignalFunc(cx, nil, func(x, y []id.RoomID) bool {
+			return (x == nil) == (y == nil) && slices.Equal(x, y)
+		}),
+		dragging: core.NewSignal[id.RoomID](cx, ""),
 	}
+	matrixSpacesFn := drag.shown
 
-	return core.Scroll{
+	return dragdrop.Area{Children: []core.Node{core.Scroll{
 		StyleFunc: func() core.Style {
 			p := a.palette()
 			return core.Style{
@@ -81,9 +94,10 @@ func (a *App) spaceRail(cx *core.Scope) core.Node {
 					core.Each(spaceInvitesFn, func(inv state.Invite) id.RoomID { return inv.RoomID }, func(cx *core.Scope, item func() state.Invite, _ func() int) core.Node {
 						return a.spaceInviteRailButton(cx, item)
 					}),
-					core.Each(matrixSpacesFn, func(sp state.Space) id.RoomID { return sp.ID }, func(cx *core.Scope, item func() state.Space, _ func() int) core.Node {
-						return a.spaceRailButton(cx, item)
-					}),
+					core.Show{
+						When: func() bool { return len(matrixSpacesFn()) > 0 },
+						Then: drag.list,
+					},
 					// Add / Join space button
 					core.View{
 						LabelFunc: func() string { return locales.SpaceJoinTooltip(cx) },
@@ -113,7 +127,7 @@ func (a *App) spaceRail(cx *core.Scope) core.Node {
 				},
 			},
 		},
-	}
+	}}}
 }
 
 func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node {
@@ -252,28 +266,257 @@ func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node
 			},
 		},
 	}
-	if kind != state.SpaceMatrix {
-		return btn
+	return btn
+}
+
+// spaceRailDrag reorders the rail's Matrix spaces by drag or menu. order is
+// the order the rail shows while a drag runs or a move is being saved, and
+// nil otherwise.
+type spaceRailDrag struct {
+	a        *App
+	cx       *core.Scope
+	spaces   func() []state.Space
+	order    *core.Signal[[]id.RoomID]
+	dragging *core.Signal[id.RoomID]
+	// before is order as the drag started, which a cancel puts back.
+	before []id.RoomID
+	from   int
+	saving int
+}
+
+// railSpaceData is a dragged space, typed so no other target takes it.
+type railSpaceData id.RoomID
+
+func (r *spaceRailDrag) shown() []state.Space {
+	sp := r.spaces()
+	order := r.order.Get()
+	if order == nil {
+		return sp
 	}
-	return a.adwContextMenu(
+	rank := make(map[id.RoomID]int, len(order))
+	for i, sid := range order {
+		rank[sid] = i
+	}
+	// Spaces joined mid-drag go last; ones that left drop out.
+	out := slices.Clone(sp)
+	slices.SortStableFunc(out, func(x, y state.Space) int {
+		rx, okx := rank[x.ID]
+		ry, oky := rank[y.ID]
+		switch {
+		case okx && oky:
+			return cmp.Compare(rx, ry)
+		case okx:
+			return -1
+		case oky:
+			return 1
+		}
+		return 0
+	})
+	return out
+}
+
+func (r *spaceRailDrag) shownIDs() []id.RoomID {
+	var ids []id.RoomID
+	for _, sp := range core.Untracked(r.cx, r.shown) {
+		ids = append(ids, sp.ID)
+	}
+	return ids
+}
+
+func (r *spaceRailDrag) start(sid id.RoomID) {
+	r.before = r.order.GetUntracked()
+	ids := r.shownIDs()
+	r.from = slices.Index(ids, sid)
+	r.order.Set(ids)
+	r.dragging.Set(sid)
+}
+
+// enter puts the dragged space in to's place, so the rail shows where a
+// drop lands.
+func (r *spaceRailDrag) enter(to id.RoomID) {
+	sid := r.dragging.GetUntracked()
+	if sid == "" || sid == to {
+		return
+	}
+	order := slices.Clone(r.order.GetUntracked())
+	from, at := slices.Index(order, sid), slices.Index(order, to)
+	if from < 0 || at < 0 {
+		return
+	}
+	order = slices.Insert(slices.Delete(order, from, from+1), at, sid)
+	r.order.Set(order)
+}
+
+func (r *spaceRailDrag) drop() {
+	sid := r.dragging.GetUntracked()
+	if sid == "" {
+		return
+	}
+	to := slices.Index(r.order.GetUntracked(), sid)
+	r.dragging.Set("")
+	if to < 0 || to == r.from {
+		r.restore()
+		return
+	}
+	r.save(sid, to)
+}
+
+// end follows every drag; after a drop there is nothing left to undo.
+func (r *spaceRailDrag) end() {
+	if r.dragging.GetUntracked() == "" {
+		return
+	}
+	r.dragging.Set("")
+	r.restore()
+}
+
+func (r *spaceRailDrag) restore() {
+	r.order.Set(r.before)
+	r.before = nil
+	r.settle()
+}
+
+// move is the menu's reorder, shown at once like a drop.
+func (r *spaceRailDrag) move(sid id.RoomID, by int) {
+	order := r.shownIDs()
+	from := slices.Index(order, sid)
+	to := from + by
+	if from < 0 || to < 0 || to >= len(order) {
+		return
+	}
+	order = slices.Insert(slices.Delete(order, from, from+1), to, sid)
+	r.order.Set(order)
+	r.save(sid, to)
+}
+
+// save keeps the shown order until the move settles, so the rail does not
+// flash back before the store has the new orders.
+func (r *spaceRailDrag) save(sid id.RoomID, to int) {
+	r.saving++
+	r.a.reorderTopLevelSpaceThen(sid, to, func() {
+		r.saving--
+		r.settle()
+	})
+}
+
+func (r *spaceRailDrag) settle() {
+	if r.saving == 0 && r.dragging.GetUntracked() == "" {
+		r.order.Set(nil)
+	}
+}
+
+func (r *spaceRailDrag) accept(data any) bool {
+	_, ok := data.(railSpaceData)
+	return ok
+}
+
+// list is the rail's Matrix spaces. Its own target takes drops that land in
+// the gaps between them.
+func (r *spaceRailDrag) list(cx *core.Scope) core.Node {
+	return dragdrop.Target{
+		View: core.View{
+			Style: core.Style{Gap: 8, AlignItems: core.AlignCenter},
+			Children: []core.Node{
+				core.Each(r.shown, func(sp state.Space) id.RoomID { return sp.ID }, func(cx *core.Scope, item func() state.Space, index func() int) core.Node {
+					return r.button(cx, item, index)
+				}),
+			},
+		},
+		Accept: r.accept,
+		OnDrop: func(dragdrop.Event) { r.drop() },
+	}
+}
+
+func (r *spaceRailDrag) button(cx *core.Scope, item func() state.Space, index func() int) core.Node {
+	a := r.a
+	sid := core.Untracked(cx, func() id.RoomID { return item().ID })
+	content := a.adwContextMenu(
 		core.Style{},
 		nil,
-		btn,
+		a.spaceRailButton(cx, item),
 		a.adwContextMenuItemFunc(lucide.Info, func() string { return locales.SpaceDetails(cx) }, func() {
-			if sid := item().ID; sid != "" {
-				a.openDetails(cx, sid)
-			}
+			a.openDetails(cx, sid)
 		}),
 		a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.SpaceCopyID(cx) }, func() {
-			if sid := item().ID; sid != "" {
-				cx.SetClipboard(string(sid))
-				a.showToast(locales.SpaceCopiedID(cx))
-			}
+			cx.SetClipboard(string(sid))
+			a.showToast(locales.SpaceCopiedID(cx))
 		}),
 		a.adwContextMenuItemFunc(lucide.Flag, func() string { return locales.ReportSpace(cx) }, func() {
-			a.openReportRoom(item().ID, true)
+			a.openReportRoom(sid, true)
 		}),
+		core.Show{
+			When: func() bool { return len(r.shown()) > 1 },
+			Then: func(cx *core.Scope) core.Node {
+				return core.Group{
+					a.adwContextMenuSeparator(),
+					core.Show{
+						When: func() bool { return index() > 0 },
+						Then: func(cx *core.Scope) core.Node {
+							return a.adwContextMenuItemFunc(lucide.ArrowUp, func() string { return locales.SpaceMoveUp(cx) }, func() { r.move(sid, -1) })
+						},
+					},
+					core.Show{
+						When: func() bool { return index() < len(r.shown())-1 },
+						Then: func(cx *core.Scope) core.Node {
+							return a.adwContextMenuItemFunc(lucide.ArrowDown, func() string { return locales.SpaceMoveDown(cx) }, func() { r.move(sid, 1) })
+						},
+					},
+				}
+			},
+		},
 	)
+	return dragdrop.Target{
+		View: core.View{Children: []core.Node{
+			dragdrop.Source{
+				View: core.View{
+					StyleFunc: func() core.Style {
+						if r.dragging.Get() == sid {
+							return core.Style{Opacity: core.Alpha(0.35)}
+						}
+						return core.Style{}
+					},
+					// While a drag runs, the spaces it passes over show no hover.
+					Children: []core.Node{core.View{
+						StyleFunc: func() core.Style {
+							if r.dragging.Get() != "" {
+								return core.Style{PointerEvents: core.PointerEventsNone}
+							}
+							return core.Style{}
+						},
+						Children: []core.Node{content},
+					}},
+				},
+				Data:    func() any { return railSpaceData(sid) },
+				Preview: func(any) core.Node { return a.spaceRailDragPreview(item) },
+				OnStart: func(any) { r.start(sid) },
+				OnEnd:   func(dragdrop.Result) { r.end() },
+			},
+		}},
+		Accept:  r.accept,
+		OnEnter: func(dragdrop.Event) { r.enter(sid) },
+		OnDrop:  func(dragdrop.Event) { r.drop() },
+	}
+}
+
+// spaceRailDragPreview is the space's avatar following the pointer in a drag.
+func (a *App) spaceRailDragPreview(item func() state.Space) core.Node {
+	return core.View{
+		TestID: "space-rail-drag-preview",
+		Style: core.Style{
+			Width:        core.Pt(40),
+			Height:       core.Pt(40),
+			CornerRadius: 10,
+		},
+		Children: []core.Node{core.Dynamic(func(cx *core.Scope) core.Node {
+			return a.adwAvatar(
+				cx,
+				func() id.ContentURIString { return item().AvatarMXC },
+				func() string { return item().Abbr },
+				func() int { return item().ColorIndex },
+				40, 10, 14,
+			)
+		})},
+	}
 }
 
 func (a *App) spaceInviteRailButton(cx *core.Scope, item func() state.Invite) core.Node {

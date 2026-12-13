@@ -79,6 +79,9 @@ spaceDetailsTooltip: 空间详情
 spaceOpen: 打开空间
 spaceCopyID: 复制空间 ID
 spaceCopiedID: 已复制空间 ID
+spaceMoveUp: 上移
+spaceMoveDown: 下移
+spaceReorderFailed: "无法移动空间：{err}"
 spaceLabel: "空间 {name}"
 spaceInviteLabel: "空间邀请：{name}"
 spaceInviteTooltip: "{name}（邀请）"

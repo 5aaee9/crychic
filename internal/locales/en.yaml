@@ -138,6 +138,9 @@ spaceDetailsTooltip: Space details
 spaceOpen: Open Space
 spaceCopyID: Copy Space ID
 spaceCopiedID: Copied space ID
+spaceMoveUp: Move Up
+spaceMoveDown: Move Down
+spaceReorderFailed: "Could not move space: {err}"
 spaceLabel: "Space {name}"
 spaceInviteLabel: "Space invite: {name}"
 spaceInviteTooltip: "{name} (Invite)"
