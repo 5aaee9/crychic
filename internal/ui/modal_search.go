@@ -30,21 +30,13 @@ func (a *App) searchDialog(cx *core.Scope) core.Node {
 	})
 }
 
-// searchPaneBody renders message search: of the room room returns in the
-// right sidebar (wide windows) and the search popup (narrow windows), or of
-// every room, listing recent mentions until a query is typed, when room is
-// nil.
+// searchPaneBody renders the search of the messages of the room room
+// returns, in the right sidebar (wide windows) and the search popup (narrow
+// windows).
 func (a *App) searchPaneBody(cx *core.Scope, room func() id.RoomID) []core.Node {
 	query := core.NewSignal(cx, "")
 	onServer := core.NewSignal(cx, false)
-	roomID := func() id.RoomID {
-		if room == nil {
-			return ""
-		}
-		return room()
-	}
-	search := a.newMessageSearch(cx, roomID, query.Get, onServer.Get, room == nil)
-	typed := func() bool { return strings.TrimSpace(query.Get()) != "" }
+	search := a.newMessageSearch(cx, room, query.Get, onServer.Get, nil)
 
 	statusText := func(text func() string, failed bool) core.Node {
 		return core.View{
@@ -96,17 +88,6 @@ func (a *App) searchPaneBody(cx *core.Scope, room func() id.RoomID) []core.Node 
 				core.View{
 					Style: core.Style{Padding: edgesXY(8, 4), Gap: 2},
 					Children: []core.Node{
-						core.Show{
-							When: func() bool { return room == nil && !typed() && len(search.hits.Get()) > 0 },
-							Then: func(cx *core.Scope) core.Node {
-								return core.Text{
-									ContentFunc: func() string { return locales.ModalRecentMentions(cx) },
-									StyleFunc: func() core.Style {
-										return core.Style{Padding: core.Edges{Left: 8, Top: 6, Right: 8, Bottom: 4}, FontSize: 12, FontWeight: core.FontWeightBold, Color: a.palette().Subtext0}
-									},
-								}
-							},
-						},
 						core.Each(search.hits.Get, func(h state.SearchHit) string { return string(h.EventID) }, func(cx *core.Scope, item func() state.SearchHit, _ func() int) core.Node {
 							return core.View{
 								LabelFunc: func() string { return item().SenderName + ": " + item().Body },
@@ -114,9 +95,6 @@ func (a *App) searchPaneBody(cx *core.Scope, room func() id.RoomID) []core.Node 
 									a.openSearchHit(item())
 									if a.rightPopup.GetUntracked() == "search" {
 										a.rightPopup.Set("")
-									}
-									if a.globalSearchOpen != nil {
-										a.globalSearchOpen.Set(false)
 									}
 								},
 								StyleFunc: func() core.Style {
@@ -127,7 +105,7 @@ func (a *App) searchPaneBody(cx *core.Scope, room func() id.RoomID) []core.Node 
 										Hover:        &core.Style{Background: a.palette().HoverBG},
 									}
 								},
-								Children: []core.Node{a.searchHitRow(cx, item, room == nil)},
+								Children: []core.Node{a.searchHitRow(cx, item, false)},
 							}
 						}),
 						core.Show{
@@ -147,15 +125,10 @@ func (a *App) searchPaneBody(cx *core.Scope, room func() id.RoomID) []core.Node 
 						},
 						core.Show{
 							When: func() bool {
-								return !search.loading.Get() && search.errText.Get() == "" && len(search.hits.Get()) == 0 && (typed() || room == nil)
+								return !search.loading.Get() && search.errText.Get() == "" && len(search.hits.Get()) == 0 && strings.TrimSpace(query.Get()) != ""
 							},
 							Then: func(cx *core.Scope) core.Node {
-								return statusText(func() string {
-									if typed() {
-										return locales.ModalNoMatchingMessages(cx)
-									}
-									return locales.ModalNoMentions(cx)
-								}, false)
+								return statusText(func() string { return locales.ModalNoMatchingMessages(cx) }, false)
 							},
 						},
 					},

@@ -23,215 +23,7 @@ import (
 	"crychic/internal/state"
 )
 
-const (
-	// globalSearchJoinedLimit caps the joined rooms listed above the public
-	// rooms, so the directory stays in view.
-	globalSearchJoinedLimit = 8
-	globalSearchDebounce    = 300 * time.Millisecond
-)
-
-type globalSearchRowKind int
-
-const (
-	globalSearchHeader globalSearchRowKind = iota
-	globalSearchJoined
-	globalSearchPublic
-	// globalSearchAddress joins the room address or ID typed in the search.
-	globalSearchAddress
-	globalSearchUser
-	// globalSearchStatus closes the directory results while they load, fail
-	// or match nothing.
-	globalSearchStatus
-)
-
-type globalSearchScope int
-
-const (
-	globalSearchScopeRooms globalSearchScope = iota
-	globalSearchScopePeople
-	globalSearchScopeMessages
-)
-
-type globalSearchSection int
-
-const (
-	globalSearchSectionJoined globalSearchSection = iota
-	globalSearchSectionPublic
-)
-
-type globalSearchRow struct {
-	kind    globalSearchRowKind
-	section globalSearchSection
-	room    state.Room
-	public  matrix.DirectoryRoom
-	user    matrix.DirectoryUser
-	address string
-}
-
-func (r globalSearchRow) key() string {
-	switch r.kind {
-	case globalSearchHeader:
-		if r.section == globalSearchSectionJoined {
-			return "header-joined"
-		}
-		return "header-public"
-	case globalSearchJoined:
-		return "joined:" + string(r.room.ID)
-	case globalSearchPublic:
-		return "public:" + string(r.public.RoomID)
-	case globalSearchUser:
-		return "user:" + string(r.user.UserID)
-	case globalSearchAddress:
-		return "address:" + r.address
-	}
-	return "status"
-}
-
-func (r globalSearchRow) selectable() bool {
-	return r.kind != globalSearchHeader && r.kind != globalSearchStatus
-}
-
-func (r globalSearchRow) title() string {
-	switch r.kind {
-	case globalSearchJoined:
-		return r.room.Name
-	case globalSearchPublic:
-		return publicRoomName(r.public)
-	case globalSearchUser:
-		if r.user.DisplayName != "" {
-			return r.user.DisplayName
-		}
-		return string(r.user.UserID)
-	case globalSearchAddress:
-		return r.address
-	}
-	return ""
-}
-
-func (r globalSearchRow) avatarMXC() id.ContentURIString {
-	switch r.kind {
-	case globalSearchJoined:
-		return r.room.AvatarMXC
-	case globalSearchPublic:
-		return r.public.AvatarMXC
-	}
-	return r.user.AvatarMXC
-}
-
-func (r globalSearchRow) abbr() string {
-	if r.kind == globalSearchJoined && r.room.Abbr != "" {
-		return r.room.Abbr
-	}
-	return state.AbbrFor(r.title())
-}
-
-func (r globalSearchRow) colorIndex() int {
-	switch r.kind {
-	case globalSearchJoined:
-		return r.room.ColorIndex
-	case globalSearchPublic:
-		return state.ColorIndexFor(string(r.public.RoomID))
-	case globalSearchAddress:
-		return state.ColorIndexFor(r.address)
-	}
-	return state.ColorIndexFor(string(r.user.UserID))
-}
-
-// joinedRoomsMatching lists the joined rooms query matches, none without a
-// query: the sidebar already lists them, and the directory is what an empty
-// search browses.
-func joinedRoomsMatching(rooms []state.Room, query string) []state.Room {
-	if strings.TrimSpace(query) == "" {
-		return nil
-	}
-	joined := roomsMatching(rooms, query, func(id.RoomID) bool { return true })
-	if len(joined) > globalSearchJoinedLimit {
-		joined = joined[:globalSearchJoinedLimit]
-	}
-	return joined
-}
-
-// roomAddress returns query as a room address (#alias:server) or room ID
-// (!id), or "" when it is neither.
-func roomAddress(query string) string {
-	q := strings.TrimSpace(query)
-	switch {
-	case strings.HasPrefix(q, "#") && strings.Contains(q, ":") && !strings.ContainsAny(q, " 	"):
-		return q
-	case strings.HasPrefix(q, "!") && len(q) > 1 && !strings.ContainsAny(q, " 	"):
-		return q
-	}
-	return ""
-}
-
-// globalSearchRows lists the typed address unless a joined room has it, the
-// joined rooms, then the public rooms not already listed among them, then a
-// status row when status is set or no public room is left.
-func globalSearchRows(address string, joined []state.Room, public []matrix.DirectoryRoom, status bool) []globalSearchRow {
-	var rows []globalSearchRow
-	listed := make(map[id.RoomID]bool, len(joined))
-	if address != "" && !slices.ContainsFunc(joined, func(r state.Room) bool {
-		return string(r.ID) == address || strings.EqualFold(string(r.CanonicalAlias), address)
-	}) {
-		rows = append(rows, globalSearchRow{kind: globalSearchAddress, address: address})
-	}
-	if len(joined) > 0 {
-		rows = append(rows, globalSearchRow{kind: globalSearchHeader, section: globalSearchSectionJoined})
-		for _, r := range joined {
-			listed[r.ID] = true
-			rows = append(rows, globalSearchRow{kind: globalSearchJoined, room: r})
-		}
-	}
-	rows = append(rows, globalSearchRow{kind: globalSearchHeader, section: globalSearchSectionPublic})
-	n := 0
-	for _, d := range public {
-		if listed[d.RoomID] {
-			continue
-		}
-		listed[d.RoomID] = true
-		rows = append(rows, globalSearchRow{kind: globalSearchPublic, public: d})
-		n++
-	}
-	if status || n == 0 {
-		rows = append(rows, globalSearchRow{kind: globalSearchStatus})
-	}
-	return rows
-}
-
-// globalSearchPeopleRows lists the user typed as a full user ID, then the
-// local members matching query, then the directory's users not already
-// listed, then a status row when status is set or a query found no one.
-func globalSearchPeopleRows(query string, local []matrix.DirectoryUser, found []matrix.DirectoryUser, status bool) []globalSearchRow {
-	var rows []globalSearchRow
-	listed := make(map[id.UserID]bool)
-	add := func(u matrix.DirectoryUser) {
-		if u.UserID == "" || listed[u.UserID] {
-			return
-		}
-		listed[u.UserID] = true
-		rows = append(rows, globalSearchRow{kind: globalSearchUser, user: u})
-	}
-	q := strings.TrimSpace(query)
-	typed := id.UserID(q)
-	if _, _, err := typed.ParseAndValidateRelaxed(); err == nil && strings.HasPrefix(q, "@") {
-		all := slices.Concat(local, found)
-		u := matrix.DirectoryUser{UserID: typed}
-		if i := slices.IndexFunc(all, func(u matrix.DirectoryUser) bool { return u.UserID == typed }); i >= 0 {
-			u = all[i]
-		}
-		add(u)
-	}
-	for _, u := range local {
-		add(u)
-	}
-	for _, u := range found {
-		add(u)
-	}
-	if status || (q != "" && len(rows) == 0) {
-		rows = append(rows, globalSearchRow{kind: globalSearchStatus})
-	}
-	return rows
-}
+const globalSearchDebounce = 300 * time.Millisecond
 
 // localPeopleMatching lists the members of joined rooms other than self whose
 // name or user ID contains query, those starting with it first.
@@ -292,23 +84,95 @@ type globalSearchPage struct {
 	next  string
 }
 
-func (a *App) openGlobalSearch() { a.openGlobalSearchIn(globalSearchScopeRooms) }
+// paletteFetch runs one kind of remote search of the palette, which a newer
+// one replaces.
+type paletteFetch struct {
+	cx     *core.Scope
+	gen    uint64
+	stop   func() bool
+	cancel context.CancelFunc
+}
 
-func (a *App) openGlobalSearchIn(scope globalSearchScope) {
+// start drops the search under way and runs run after delay, or none when
+// run is nil. run gets a context the next start cancels, and post, which
+// calls its function on the UI thread unless a newer start came since.
+func (f *paletteFetch) start(delay time.Duration, run func(ctx context.Context, post func(func()))) {
+	if f.stop != nil {
+		f.stop()
+		f.stop = nil
+	}
+	if f.cancel != nil {
+		f.cancel()
+		f.cancel = nil
+	}
+	f.gen++
+	if run == nil {
+		return
+	}
+	mine := f.gen
+	ctx, cancel := context.WithCancel(context.Background())
+	f.cancel = cancel
+	post := func(fn func()) {
+		f.cx.Post(func() {
+			if f.gen == mine {
+				fn()
+			}
+		})
+	}
+	f.stop = f.cx.AfterFunc(delay, func() {
+		f.stop = nil
+		go run(ctx, post)
+	})
+}
+
+// paletteParsed is a palette query taken apart.
+type paletteParsed struct {
+	mode      paletteMode
+	text      string
+	target    paletteTarget
+	hasTarget bool
+}
+
+func (p paletteParsed) same(q paletteParsed) bool {
+	return p.mode == q.mode && p.text == q.text && p.hasTarget == q.hasTarget && p.target.key() == q.target.key()
+}
+
+// palettePreview describes the target of the query keyed key.
+type palettePreview struct {
+	key  string
+	room *state.SpaceChildRoom
+	user *matrix.DirectoryUser
+}
+
+func (a *App) openGlobalSearch() { a.openGlobalSearchIn(paletteAll) }
+
+// openGlobalSearchIn opens the search palette searching in mode.
+func (a *App) openGlobalSearchIn(mode paletteMode) {
 	if a.globalSearchOpen == nil {
 		return
 	}
-	a.globalSearchScope.Set(scope)
+	a.globalSearchQuery.Set(paletteQuery(mode, ""))
 	a.globalSearchOpen.Set(true)
 }
 
 func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 	open := a.globalSearchOpen
-	scope := a.globalSearchScope
+	query := a.globalSearchQuery
+	parsed := core.NewMemoFunc(cx, func() paletteParsed {
+		q := query.Get()
+		mode, text := parsePaletteQuery(q)
+		p := paletteParsed{mode: mode, text: text}
+		p.target, p.hasTarget = parsePaletteTarget(q)
+		return p
+	}, paletteParsed.same)
+	mode := func() paletteMode { return parsed.Get().mode }
+
 	// server is the other server whose directory is searched, "" for the
 	// user's own.
 	server := core.NewSignal(cx, a.prefsStore.Get().LastDirectoryServer)
 	serverDraft := core.NewSignal(cx, "")
+	addingServer := core.NewSignal(cx, false)
+	kind := core.NewSignal(cx, matrix.DirectoryAnyKind)
 	network := core.NewSignal(cx, matrix.DirectoryNetworkFilter{})
 	// networks are those bridged into the user's homeserver, loaded once
 	// per opening.
@@ -318,38 +182,30 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		p := a.prefsStore.Save(func(p *config.Preferences) { p.DirectoryServers = edit(p.DirectoryServers) })
 		savedServers.Set(p.DirectoryServers)
 	}
-	query := core.NewSignal(cx, "")
+	onServer := core.NewSignal(cx, false)
+
+	page := core.NewSignal[*globalSearchPage](cx, nil)
+	directory := core.NewSignal(cx, paletteStatus{})
 	// people is nil until the user directory answers the current query.
 	people := core.NewSignal[*[]matrix.DirectoryUser](cx, nil)
-	selected := core.NewSignal(cx, "")
-	page := core.NewSignal[*globalSearchPage](cx, nil)
-	loading := core.NewSignal(cx, false)
-	errText := core.NewSignal(cx, "")
-	// joining is the key of the row being joined.
+	peopleStatus := core.NewSignal(cx, paletteStatus{})
+	preview := core.NewSignalFunc(cx, palettePreview{}, nil)
+	// joining is the ID of the row being joined.
 	joining := core.NewSignal(cx, "")
-	listRef := new(core.Ref)
-	var gen uint64
-	var stopTimer func() bool
-	// pendingFetch is the search stopTimer will start, which Enter starts
-	// at once.
-	var pendingFetch func()
-	// cancelFetch abandons the request of a search a newer one replaced.
-	var cancelFetch context.CancelFunc
-	newFetchContext := func() context.Context {
-		if cancelFetch != nil {
-			cancelFetch()
+	dirFetch := &paletteFetch{cx: cx}
+	peopleFetch := &paletteFetch{cx: cx}
+	targetFetch := &paletteFetch{cx: cx}
+	cx.Cleanup(func() {
+		dirFetch.start(0, nil)
+		peopleFetch.start(0, nil)
+		targetFetch.start(0, nil)
+	})
+	messages := a.newMessageSearch(cx, func() id.RoomID { return "" }, func() string {
+		if open.Get() && mode() == paletteMessages {
+			return parsed.Get().text
 		}
-		ctx, cancel := context.WithCancel(context.Background())
-		cancelFetch = cancel
-		return ctx
-	}
-	schedule := func(f func()) {
-		pendingFetch = f
-		stopTimer = cx.AfterFunc(globalSearchDebounce, func() {
-			pendingFetch = nil
-			f()
-		})
-	}
+		return ""
+	}, onServer.Get, func() bool { return open.Get() && mode() == paletteMessages })
 
 	cx.OnKeyWith("mod+k", core.KeyOptions{When: core.KeyAlways}, func() {
 		var ready bool
@@ -359,27 +215,6 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		}
 	})
 
-	fetchPeople := func(q string, myGen uint64) {
-		if a.matrix == nil || q == "" {
-			loading.Set(false)
-			return
-		}
-		ctx := newFetchContext()
-		go func() {
-			res, err := a.matrix.SearchUserDirectory(ctx, q)
-			cx.Post(func() {
-				if gen != myGen {
-					return
-				}
-				loading.Set(false)
-				if err != nil {
-					errText.Set(locales.GlobalSearchPeopleFailed(cx, formatMatrixError(locales.For(cx), err)))
-					return
-				}
-				people.Set(&res.Users)
-			})
-		}()
-	}
 	// The server picked last is where the next opening starts.
 	cx.Effect(func() {
 		srv := server.Get()
@@ -412,25 +247,17 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 			}()
 		})
 	})
-	fetchRooms := func(q, server string, network matrix.DirectoryNetworkFilter, since string, myGen uint64) {
-		if a.matrix == nil {
-			loading.Set(false)
-			return
-		}
-		loading.Set(true)
-		errText.Set("")
-		ctx := newFetchContext()
-		go func() {
-			res, err := a.matrix.SearchRoomDirectory(ctx, q, server, network, since)
-			cx.Post(func() {
-				if gen != myGen {
-					return
-				}
-				loading.Set(false)
+
+	loadDirectory := func(q, srv string, net matrix.DirectoryNetworkFilter, k matrix.DirectoryKind, since string, delay time.Duration) {
+		directory.Set(paletteStatus{loading: true})
+		dirFetch.start(delay, func(ctx context.Context, post func(func())) {
+			res, err := a.matrix.SearchRoomDirectory(ctx, q, srv, net, k, since)
+			post(func() {
 				if err != nil {
-					errText.Set(locales.GlobalSearchPublicFailed(cx, formatMatrixError(locales.For(cx), err)))
+					directory.Set(paletteStatus{err: locales.GlobalSearchPublicFailed(cx, formatMatrixError(locales.For(cx), err))})
 					return
 				}
+				directory.Set(paletteStatus{})
 				next := &globalSearchPage{next: res.NextBatch}
 				if prev := page.GetUntracked(); since != "" && prev != nil {
 					next.rooms = slices.Clone(prev.rooms)
@@ -438,118 +265,107 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 				next.rooms = append(next.rooms, res.Rooms...)
 				page.Set(next)
 			})
-		}()
+		})
 	}
-
-	// Typing keeps the public rooms of the last query until those of the new
+	// Typing keeps the results of the last query until those of the new
 	// one arrive, so the list does not empty and refill on every key.
 	cx.Effect(func() {
+		p := parsed.Get()
 		isOpen := open.Get()
-		sc := scope.Get()
-		srv := server.Get()
-		net := network.Get()
-		q := strings.TrimSpace(query.Get())
+		srv, net, k := server.Get(), network.Get(), kind.Get()
 		cx.Untrack(func() {
-			if stopTimer != nil {
-				stopTimer()
-				stopTimer, pendingFetch = nil, nil
+			if !isOpen || p.mode != paletteRooms || a.matrix == nil {
+				dirFetch.start(0, nil)
+				directory.Set(paletteStatus{})
+				if !isOpen {
+					page.Set(nil)
+				}
+				return
 			}
-			gen++
-			errText.Set("")
-			if !isOpen {
-				page.Set(nil)
+			loadDirectory(p.text, srv, net, k, "", globalSearchDebounce)
+		})
+	})
+	cx.Effect(func() {
+		p := parsed.Get()
+		isOpen := open.Get()
+		cx.Untrack(func() {
+			if !isOpen || p.mode != palettePeople || p.text == "" || a.matrix == nil {
+				peopleFetch.start(0, nil)
+				peopleStatus.Set(paletteStatus{})
 				people.Set(nil)
-				loading.Set(false)
 				return
 			}
-			myGen := gen
-			if sc == globalSearchScopeMessages {
-				loading.Set(false)
+			peopleStatus.Set(paletteStatus{loading: true})
+			peopleFetch.start(globalSearchDebounce, func(ctx context.Context, post func(func())) {
+				res, err := a.matrix.SearchUserDirectory(ctx, p.text)
+				post(func() {
+					if err != nil {
+						peopleStatus.Set(paletteStatus{err: locales.GlobalSearchPeopleFailed(cx, formatMatrixError(locales.For(cx), err))})
+						return
+					}
+					peopleStatus.Set(paletteStatus{})
+					people.Set(&res.Users)
+				})
+			})
+		})
+	})
+	// A room or user named in full is described before it is opened, so a
+	// mistyped address shows as unknown instead of failing to join.
+	cx.Effect(func() {
+		p := parsed.Get()
+		isOpen := open.Get()
+		cx.Untrack(func() {
+			targetFetch.start(0, nil)
+			if !isOpen || !p.hasTarget || a.matrix == nil {
 				return
 			}
-			if sc == globalSearchScopePeople {
-				if q == "" {
-					people.Set(nil)
-					loading.Set(false)
+			t := p.target
+			key := t.key()
+			if preview.GetUntracked().key == key {
+				return
+			}
+			preview.Set(palettePreview{})
+			targetFetch.start(globalSearchDebounce, func(ctx context.Context, post func(func())) {
+				if t.user != "" {
+					u, err := a.matrix.LookupUser(ctx, t.user)
+					if err == nil {
+						post(func() { preview.Set(palettePreview{key: key, user: &u}) })
+					}
 					return
 				}
-				loading.Set(true)
-				schedule(func() { fetchPeople(q, myGen) })
-				return
-			}
-			loading.Set(true)
-			schedule(func() { fetchRooms(q, srv, net, "", myGen) })
-		})
-	})
-	cx.Cleanup(func() {
-		if stopTimer != nil {
-			stopTimer()
-		}
-		if cancelFetch != nil {
-			cancelFetch()
-		}
-	})
-
-	rowsMemo := core.NewMemoFunc(cx, func() []globalSearchRow {
-		_ = a.rev.Get()
-		if !open.Get() {
-			return nil
-		}
-		status := loading.Get() || errText.Get() != ""
-		if scope.Get() == globalSearchScopePeople {
-			var local []matrix.DirectoryUser
-			a.store.WithRLock(func(st *state.Store) {
-				local = localPeopleMatching(st, query.Get(), globalSearchJoinedLimit)
-			})
-			var found []matrix.DirectoryUser
-			if p := people.Get(); p != nil {
-				found = *p
-			}
-			return globalSearchPeopleRows(query.Get(), local, found, status)
-		}
-		var rooms []state.Room
-		a.store.WithRLock(func(st *state.Store) {
-			for _, r := range st.Rooms {
-				if r != nil {
-					rooms = append(rooms, *r)
+				room, err := a.matrix.GetRoomSummary(ctx, t.room, t.via)
+				if err == nil {
+					post(func() { preview.Set(palettePreview{key: key, room: room}) })
 				}
-			}
+			})
 		})
-		joined := joinedRoomsMatching(rooms, query.Get())
-		var public []matrix.DirectoryRoom
-		if p := page.Get(); p != nil {
-			public = p.rooms
-		}
-		return globalSearchRows(roomAddress(query.Get()), joined, public, status)
-	}, nil)
-	rowAt := func(i int) (globalSearchRow, bool) {
-		rows := rowsMemo.Get()
-		if i < 0 || i >= len(rows) {
-			return globalSearchRow{}, false
-		}
-		return rows[i], true
-	}
+	})
 
+	commandRef := new(base.CommandRef)
 	closeDialog := func() {
 		open.Set(false)
+		query.Set("")
 		serverDraft.Set("")
+		addingServer.Set(false)
 		network.Set(matrix.DirectoryNetworkFilter{})
 		networks.Set(nil)
-		query.Set("")
-		selected.Set("")
+		preview.Set(palettePreview{})
 		joining.Set("")
 	}
+	directoryVia := func() []string {
+		if srv := server.GetUntracked(); srv != "" {
+			return []string{srv}
+		}
+		return nil
+	}
 	// join joins target through the server whose directory is searched,
-	// showing progress on the row keyed key.
-	join := func(key, target, name string, isSpace bool) {
+	// showing progress on the row rowID.
+	join := func(rowID, target, name string, isSpace bool) {
 		if joining.GetUntracked() != "" || a.matrix == nil {
 			return
 		}
-		joining.Set(key)
-		var via []string
-		if srv := server.GetUntracked(); srv != "" {
-			via = []string{srv}
-		}
+		joining.Set(rowID)
+		via := directoryVia()
 		go func() {
 			rid, err := a.matrix.JoinRoom(context.Background(), target, via)
 			// A room that takes requests to join refuses the join itself:
@@ -562,7 +378,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 				knock = sumErr == nil && summary != nil && matrix.JoinRuleAllowsKnock(summary.JoinRule)
 			}
 			cx.Post(func() {
-				if joining.GetUntracked() != key {
+				if joining.GetUntracked() != rowID {
 					return
 				}
 				joining.Set("")
@@ -585,15 +401,88 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 			})
 		}()
 	}
-	activate := func(r globalSearchRow) {
+	narrowTo := func(m paletteMode) func() {
+		return func() {
+			query.Set(paletteQuery(m, parsed.GetUntracked().text))
+			commandRef.Focus()
+		}
+	}
+	findActions := func(text string) []paletteAction {
+		return []paletteAction{
+			{id: "find-public", label: locales.GlobalSearchFindPublic(cx, text), icon: lucide.Compass, keepOpen: true, run: narrowTo(paletteRooms)},
+			{id: "find-people", label: locales.GlobalSearchFindPeople(cx, text), icon: lucide.Users, keepOpen: true, run: narrowTo(palettePeople)},
+			{id: "find-messages", label: locales.GlobalSearchFindMessages(cx, text), icon: lucide.MessageSquare, keepOpen: true, run: narrowTo(paletteMessages)},
+		}
+	}
+
+	// rowsByID are the rows behind the palette's items.
+	rowsByID := map[string]paletteRow{}
+	items := core.NewMemoFunc(cx, func() []base.CommandItem {
+		_ = a.rev.Get()
+		if !open.Get() {
+			return nil
+		}
+		p := parsed.Get()
+		in := paletteInput{mode: p.mode, text: p.text, directory: directory.Get(), people: peopleStatus.Get()}
+		if p.hasTarget {
+			t := p.target
+			in.target = &t
+			if pv := preview.Get(); pv.key == t.key() {
+				in.preview, in.targetUser = pv.room, pv.user
+			}
+		}
+		a.store.WithRLock(func(st *state.Store) {
+			for _, r := range st.Rooms {
+				if r != nil {
+					in.rooms = append(in.rooms, *r)
+				}
+			}
+			if p.mode == paletteAll || p.mode == palettePeople {
+				in.local = localPeopleMatching(st, p.text, paletteJoinedLimit)
+			}
+		})
+		if f := people.Get(); f != nil {
+			in.found = *f
+		}
+		if pg := page.Get(); pg != nil {
+			in.public, in.publicNext = pg.rooms, pg.next != ""
+		}
+		if p.mode == paletteMessages {
+			in.hits = messages.hits.Get()
+			in.hitsNext = messages.next.Get() != ""
+			in.messages = paletteStatus{loading: messages.loading.Get(), err: messages.errText.Get()}
+		}
+		if p.mode == paletteAll && p.text != "" {
+			in.find = findActions(p.text)
+		}
+		rows := paletteRows(in)
+		byID := make(map[string]paletteRow, len(rows))
+		out := make([]base.CommandItem, 0, len(rows))
+		for _, r := range rows {
+			byID[r.id()] = r
+			out = append(out, a.paletteItem(cx, r, joining.Get))
+		}
+		rowsByID = byID
+		return out
+	}, nil)
+
+	onSelect := func(itemID string) {
+		r, ok := rowsByID[itemID]
+		if !ok {
+			return
+		}
 		switch r.kind {
-		case globalSearchUser:
+		case paletteRoomRow:
 			closeDialog()
-			a.openUserDetails(cx, r.user.UserID, "")
-		case globalSearchJoined:
-			closeDialog()
-			a.navigateRoom(r.room.ID)
-		case globalSearchPublic:
+			if r.room.IsSpace {
+				a.navigateSpace(r.room.ID)
+			} else {
+				a.navigateRoom(r.room.ID)
+			}
+			if r.target.event != "" {
+				a.jumpToMessage(r.room.ID, r.target.event)
+			}
+		case palettePublicRow:
 			d := r.public
 			if d.Joined {
 				closeDialog()
@@ -609,155 +498,149 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 				target = string(d.Alias)
 			}
 			if matrix.JoinRuleAllowsKnock(d.JoinRule) {
-				var via []string
-				if srv := server.GetUntracked(); srv != "" {
-					via = []string{srv}
-				}
+				via := directoryVia()
 				closeDialog()
 				a.openUnjoinedDetails(cx, target, via)
 				return
 			}
-			join(r.key(), target, publicRoomName(d), d.IsSpace)
-		case globalSearchAddress:
-			join(r.key(), r.address, r.address, false)
-		}
-	}
-	selectedIndex := func() int {
-		sel := selected.Get()
-		return slices.IndexFunc(rowsMemo.Get(), func(r globalSearchRow) bool { return r.key() == sel })
-	}
-	step := func(delta int) {
-		rows := rowsMemo.GetUntracked()
-		i := core.Untracked(cx, selectedIndex)
-		if i < 0 && delta < 0 {
-			i = len(rows)
-		}
-		for j := i + delta; j >= 0 && j < len(rows); j += delta {
-			if rows[j].selectable() {
-				selected.Set(rows[j].key())
-				listRef.ScrollToIndex(j, false)
+			join(itemID, target, publicRoomName(d), d.IsSpace)
+		case paletteTargetRow:
+			via := r.target.via
+			if len(via) == 0 && mode() == paletteRooms {
+				via = directoryVia()
+			}
+			closeDialog()
+			a.openUnjoinedDetails(cx, r.target.room, via)
+		case paletteUserRow:
+			closeDialog()
+			a.openUserDetails(cx, r.user.UserID, "")
+		case paletteHitRow:
+			closeDialog()
+			a.openSearchHit(r.hit)
+		case paletteActionRow:
+			if !r.action.keepOpen {
+				closeDialog()
+			}
+			r.action.run()
+		case paletteMoreRow:
+			if r.section == paletteSectionPublic {
+				if pg := page.GetUntracked(); pg != nil && pg.next != "" {
+					p := parsed.GetUntracked()
+					loadDirectory(p.text, server.GetUntracked(), network.GetUntracked(), kind.GetUntracked(), pg.next, 0)
+				}
 				return
 			}
+			messages.more()
 		}
-	}
-	// Enter opens the row picked with the arrow keys, or else searches at
-	// once instead of after the pause in typing.
-	submit := func() {
-		if i := core.Untracked(cx, selectedIndex); i >= 0 {
-			activate(rowsMemo.GetUntracked()[i])
-			return
-		}
-		if f := pendingFetch; f != nil && stopTimer != nil && stopTimer() {
-			stopTimer, pendingFetch = nil, nil
-			f()
-		}
-	}
-	loadMore := func() {
-		p := page.GetUntracked()
-		if scope.GetUntracked() != globalSearchScopeRooms || p == nil || p.next == "" || loading.GetUntracked() || errText.GetUntracked() != "" {
-			return
-		}
-		fetchRooms(strings.TrimSpace(query.GetUntracked()), server.GetUntracked(), network.GetUntracked(), p.next, gen)
 	}
 
-	// The selection stays only while its row is listed.
-	cx.Effect(func() {
-		if selected.Get() != "" && selectedIndex() < 0 {
-			cx.Untrack(func() { selected.Set("") })
-		}
-	})
-
-	searchRef := new(core.Ref)
-	searchBox := core.View{
-		NoFocus: true,
-		OnPress: func(core.PressEvent) { searchRef.Focus() },
-		StyleFunc: func() core.Style {
-			p := a.palette()
+	command := base.Command{
+		Items:           items.Get,
+		NoFilter:        true,
+		Query:           func() *string { q := query.Get(); return &q },
+		OnQueryChange:   func(q string) { query.Set(q) },
+		PlaceholderFunc: func() string { return locales.GlobalSearchPlaceholder(cx) },
+		SearchLabelFunc: func() string { return locales.GlobalSearchTitle(cx) },
+		AutoFocus:       true,
+		NoSeparator:     true,
+		Ref:             commandRef,
+		OnSelect:        onSelect,
+		OnCancel:        closeDialog,
+		TestID:          "global-search",
+		Style:           core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0), Direction: core.Column},
+		SearchBarStyleFunc: func() core.Style {
 			return core.Style{
-				Height:       core.Pt(34),
+				FlexShrink:  core.NoShrink,
+				Height:      core.Pt(52),
+				Direction:   core.Row,
+				AlignItems:  core.AlignCenter,
+				Gap:         10,
+				Padding:     core.Edges{Left: 18, Right: 52},
+				Borders:     core.Edges{Bottom: 1},
+				BorderColor: a.palette().Hairline,
+			}
+		},
+		SearchPrefix: core.Icon{
+			SVG: lucide.Search(),
+			StyleFunc: func() core.Style {
+				return core.Style{FontSize: 16, Color: a.palette().Subtext0, FlexShrink: core.NoShrink}
+			},
+		},
+		SearchField: func(in core.Input) core.Node {
+			in.TestID = "global-search-input"
+			in.StyleFunc = func() core.Style {
+				p := a.palette()
+				return core.Style{
+					FlexGrow:         1,
+					FlexShrink:       core.Shrink(1),
+					MinWidth:         core.Pt(0),
+					Padding:          core.All(0),
+					BorderWidth:      0,
+					Background:       core.Transparent,
+					FontSize:         15,
+					Color:            p.Text,
+					PlaceholderColor: p.Subtext0,
+					CaretColor:       p.Blue,
+					SelectionColor:   p.SelectionBG,
+				}
+			}
+			return in
+		},
+		ListStyle: core.Style{FlexGrow: 1, Padding: core.Edges{Left: 8, Top: 4, Right: 8, Bottom: 8}},
+		ItemStyleFunc: func() core.Style {
+			return core.Style{
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
-				Gap:          7,
-				Padding:      edgesXY(10, 0),
+				Padding:      edgesXY(8, 6),
 				CornerRadius: 8,
-				Background:   p.EntryBG,
-				BorderWidth:  1,
-				BorderColor:  p.Hairline,
+				Cursor:       core.CursorPointer,
+				Focus:        &core.Style{Background: a.palette().ActiveBG},
+				Disabled:     &core.Style{Cursor: core.CursorDefault},
 			}
 		},
-		Children: []core.Node{
-			core.Icon{
-				SVG: lucide.Search(),
+		GroupStyle: core.Style{Padding: core.Edges{Left: 8, Top: 10, Right: 8, Bottom: 4}},
+		RenderGroup: func(g base.CommandGroup) core.Node {
+			return core.Text{
+				Content:  g.Heading,
+				MaxLines: 1,
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 14, Color: a.palette().Overlay0}
+					return core.Style{FontSize: 12, FontWeight: core.FontWeightBold, Color: a.palette().Subtext0}
 				},
-			},
-			core.Input{
-				Ref:       searchRef,
-				AutoFocus: true,
-				TestID:    "global-search-input",
-				Value:     query.Get,
-				PlaceholderFunc: func() string {
-					if scope.Get() == globalSearchScopePeople {
-						return locales.GlobalSearchPeoplePlaceholder(cx)
-					}
-					return locales.GlobalSearchPlaceholder(cx)
-				},
-				OnChange: func(s string) { query.Set(s) },
-				StyleFunc: func() core.Style {
-					return core.Style{FlexGrow: 1, FontSize: 13.5, Color: a.palette().Text}
-				},
-			},
-		},
-	}
-
-	keys := core.Show{
-		When: open.Get,
-		Then: func(cx *core.Scope) core.Node {
-			// Bound to the search field, so Enter in the server field
-			// picks that server instead.
-			cx.OnKeyWith("down", core.KeyOptions{When: core.KeyAlways, FocusWithin: searchRef, Repeat: true}, func() { step(1) })
-			cx.OnKeyWith("up", core.KeyOptions{When: core.KeyAlways, FocusWithin: searchRef, Repeat: true}, func() { step(-1) })
-			cx.OnKeyWith("enter", core.KeyOptions{When: core.KeyAlways, FocusWithin: searchRef}, submit)
-			return core.View{}
-		},
-	}
-
-	list := core.List{
-		Ref:           listRef,
-		TestID:        "global-search-list",
-		Style:         core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: core.Edges{Left: 10, Right: 10, Bottom: 10}},
-		EstimatedSize: 44,
-		Count:         func() int { return len(rowsMemo.Get()) },
-		Key: func(i int) any {
-			if r, ok := rowAt(i); ok {
-				return r.key()
 			}
-			return i
 		},
-		RowType: func(i int) any {
-			r, _ := rowAt(i)
-			return r.kind
-		},
-		OnLoadMore: loadMore,
-		Row: func(cx *core.Scope, row core.ListRow) core.Node {
-			item := func() globalSearchRow {
-				r, _ := rowAt(row.Index())
-				return r
-			}
-			switch row.Type() {
-			case globalSearchHeader:
-				return a.globalSearchHeaderRow(cx, item)
-			case globalSearchStatus:
-				return a.globalSearchStatusRow(cx, loading.Get, errText.Get, func() string {
-					if scope.Get() == globalSearchScopePeople {
-						return locales.GlobalSearchNoPeople(cx)
-					}
-					return locales.GlobalSearchNoPublic(cx)
+		RenderItem: func(e base.CommandEntry) core.Node {
+			r := rowsByID[e.ID]
+			switch r.kind {
+			case paletteStatusRow:
+				return a.paletteStatusContent(cx, r)
+			case paletteHitRow:
+				hit := r.hit
+				return core.Func(func(cx *core.Scope) core.Node {
+					return a.searchHitRow(cx, func() state.SearchHit { return hit }, true)
 				})
 			}
-			return a.globalSearchEntryRow(cx, item, selected.Get, joining.Get, activate)
+			return a.paletteRowContent(e)
 		},
+		Empty: core.View{
+			Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Padding: core.All(24)},
+			Children: []core.Node{
+				core.Text{
+					ContentFunc: func() string { return locales.GlobalSearchNoResults(cx) },
+					StyleFunc: func() core.Style {
+						return core.Style{FontSize: 13, Color: a.palette().Subtext0}
+					},
+				},
+			},
+		},
+	}
+
+	modeOptions := make([]adwToggleOption, 0, len(paletteModes))
+	for _, m := range paletteModes {
+		modeOptions = append(modeOptions, adwToggleOption{
+			LabelFunc: func() string { return paletteModeLabel(cx, m) },
+			Active:    func() bool { return mode() == m },
+			OnPress:   narrowTo(m),
+		})
 	}
 
 	return a.adwPopup(cx, adwPopupSpec{
@@ -767,64 +650,329 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 				closeDialog()
 			}
 		},
-		TitleFunc: func() string { return locales.GlobalSearchTitle(cx) },
-		Width:     520,
-		Height:    560,
-		Body: []core.Node{
-			core.View{
-				Style: core.Style{FlexShrink: core.NoShrink, Gap: 8, Padding: core.Edges{Left: 16, Top: 12, Right: 16, Bottom: 8}},
-				Children: []core.Node{
-					core.View{
-						Style: core.Style{Direction: core.Row, Gap: 4},
-						Children: []core.Node{
-							a.globalSearchScopeTab(cx, scope, globalSearchScopeRooms, func() string { return locales.GlobalSearchScopeRooms(cx) }),
-							a.globalSearchScopeTab(cx, scope, globalSearchScopePeople, func() string { return locales.GlobalSearchScopePeople(cx) }),
-							a.globalSearchScopeTab(cx, scope, globalSearchScopeMessages, func() string { return locales.GlobalSearchScopeMessages(cx) }),
-						},
-					},
-					core.Show{
-						When: func() bool { return scope.Get() != globalSearchScopeMessages },
-						Then: func(cx *core.Scope) core.Node { return searchBox },
-					},
-					core.Show{
-						When: func() bool { return scope.Get() == globalSearchScopeRooms },
-						Then: func(cx *core.Scope) core.Node {
-							return a.globalSearchServerBar(cx, server, serverDraft, savedServers.Get, saveServers, network, networks.Get)
-						},
-					},
-					keys,
-				},
+		LabelFunc: func() string { return locales.GlobalSearchTitle(cx) },
+		Width:     600,
+		Height:    520,
+		Immersive: true,
+		Body: []core.Node{command, core.View{
+			// The bar wraps instead of clipping where the window is narrow.
+			StyleFunc: func() core.Style {
+				return core.Style{
+					FlexShrink:     core.NoShrink,
+					Direction:      core.Row,
+					Wrap:           core.Wrap,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifySpaceBetween,
+					Gap:            8,
+					Padding:        edgesXY(12, 8),
+					Borders:        core.Edges{Top: 1},
+					BorderColor:    a.palette().Hairline,
+				}
 			},
-			core.Show{
-				When: func() bool { return scope.Get() == globalSearchScopeMessages },
-				Then: func(cx *core.Scope) core.Node {
-					return core.View{
-						Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
-						Children: a.searchPaneBody(cx, nil),
-					}
+			Children: []core.Node{
+				a.adwInlineToggleGroup(cx, func() string { return locales.GlobalSearchTitle(cx) }, modeOptions...),
+				core.Show{
+					When: func() bool { return mode() == paletteRooms },
+					Then: func(cx *core.Scope) core.Node {
+						return a.paletteDirectoryControls(cx, server, serverDraft, addingServer, savedServers.Get, saveServers, kind, network, networks.Get)
+					},
 				},
-				Else: func(cx *core.Scope) core.Node { return list },
-			},
-		},
+				core.Show{
+					When: func() bool { return mode() == paletteMessages },
+					Then: func(cx *core.Scope) core.Node {
+						label := func() string {
+							if onServer.Get() {
+								return locales.ModalSearchTabServer(cx)
+							}
+							return locales.ModalSearchTabLocal(cx)
+						}
+						return a.adwDropdownMenu(core.Style{}, core.AlignEnd, func() string { return locales.GlobalSearchMessageSource(cx) }, "global-search-source", a.paletteMenuTrigger(label),
+							a.adwContextMenuRadioItemFunc(nil, func() string { return locales.ModalSearchTabLocal(cx) }, func() bool { return !onServer.Get() }, func() { onServer.Set(false) }),
+							a.adwContextMenuRadioItemFunc(nil, func() string { return locales.ModalSearchTabServer(cx) }, onServer.Get, func() { onServer.Set(true) }),
+						)
+					},
+				},
+			}}},
 	})
 }
 
-func (a *App) globalSearchHeaderRow(cx *core.Scope, item func() globalSearchRow) core.Node {
-	return core.Text{
-		ContentFunc: func() string {
-			if item().section == globalSearchSectionJoined {
-				return locales.GlobalSearchJoined(cx)
+func paletteModeLabel(cx *core.Scope, m paletteMode) string {
+	switch m {
+	case paletteRooms:
+		return locales.GlobalSearchScopeRooms(cx)
+	case palettePeople:
+		return locales.GlobalSearchScopePeople(cx)
+	case paletteCommands:
+		return locales.GlobalSearchScopeCommands(cx)
+	case paletteMessages:
+		return locales.GlobalSearchScopeMessages(cx)
+	}
+	return locales.GlobalSearchModeAll(cx)
+}
+
+func paletteHeading(cx *core.Scope, s paletteSection) string {
+	switch s {
+	case paletteSectionRecent:
+		return locales.GlobalSearchRecent(cx)
+	case paletteSectionRooms:
+		return locales.GlobalSearchScopeRooms(cx)
+	case paletteSectionSpaces:
+		return locales.GlobalSearchSpaces(cx)
+	case paletteSectionJoined:
+		return locales.GlobalSearchJoined(cx)
+	case paletteSectionPublic:
+		return locales.GlobalSearchPublic(cx)
+	case paletteSectionPeople:
+		return locales.GlobalSearchScopePeople(cx)
+	case paletteSectionMentions:
+		return locales.ModalRecentMentions(cx)
+	case paletteSectionMessages:
+		return locales.GlobalSearchScopeMessages(cx)
+	case paletteSectionCommands:
+		return locales.GlobalSearchScopeCommands(cx)
+	case paletteSectionSettings:
+		return locales.GlobalSearchSettings(cx)
+	case paletteSectionFind:
+		return locales.GlobalSearchTitle(cx)
+	}
+	return ""
+}
+
+// paletteItem is the palette's item for r. joining is the ID of the row
+// being joined.
+func (a *App) paletteItem(cx *core.Scope, r paletteRow, joining func() string) base.CommandItem {
+	item := base.CommandItem{ID: r.id(), Group: paletteHeading(cx, r.section)}
+	avatar := func(mxc id.ContentURIString, abbr string, color int, square bool) core.Node {
+		radius := core.Points(999)
+		if square {
+			radius = 8
+		}
+		return core.Func(func(cx *core.Scope) core.Node {
+			return a.adwAvatar(cx, func() id.ContentURIString { return mxc }, func() string { return abbr }, func() int { return color }, 32, radius, 13)
+		})
+	}
+	join := func(parts ...string) string {
+		return strings.Join(slices.DeleteFunc(parts, func(s string) bool { return s == "" }), " · ")
+	}
+	switch r.kind {
+	case paletteRoomRow:
+		item.Label = r.room.Name
+		item.Description = forwardRoomSubtitle(r.room)
+		if r.room.IsSpace {
+			item.Description = join(locales.GlobalSearchSpace(cx), string(r.room.CanonicalAlias))
+		}
+		item.Leading = avatar(r.room.AvatarMXC, r.room.Abbr, r.room.ColorIndex, r.room.IsSpace)
+	case palettePublicRow:
+		d := r.public
+		item.Label = publicRoomName(d)
+		space := ""
+		if d.IsSpace {
+			space = locales.GlobalSearchSpace(cx)
+		}
+		item.Description = join(space, string(d.Alias), locales.MembersCount(cx, d.Members))
+		item.Leading = avatar(d.AvatarMXC, state.AbbrFor(item.Label), state.ColorIndexFor(string(d.RoomID)), d.IsSpace)
+		rowID := item.ID
+		item.Trailing = a.paletteJoinSlot(func() bool { return joining() == rowID })
+	case paletteTargetRow:
+		item.Label = r.target.room
+		item.Description = locales.GlobalSearchRoomAddress(cx)
+		item.Leading = avatar("", state.AbbrFor(r.target.room), state.ColorIndexFor(r.target.room), false)
+		if p := r.preview; p != nil {
+			item.Label = p.Name
+			space := ""
+			if p.IsSpace {
+				space = locales.GlobalSearchSpace(cx)
 			}
-			return locales.GlobalSearchPublic(cx)
+			item.Description = join(space, r.target.room, locales.MembersCount(cx, p.NumJoinedMembers))
+			item.Leading = avatar(p.AvatarMXC, p.Abbr, p.ColorIndex, p.IsSpace)
+		}
+	case paletteUserRow:
+		u := r.user
+		item.Label = string(u.UserID)
+		if u.DisplayName != "" {
+			item.Label, item.Description = u.DisplayName, string(u.UserID)
+		}
+		item.Leading = avatar(u.AvatarMXC, state.AbbrFor(item.Label), state.ColorIndexFor(string(u.UserID)), false)
+	case paletteHitRow:
+		item.Label = r.hit.SenderName + ": " + r.hit.Body
+	case paletteActionRow:
+		item.Label = r.action.label
+		item.Description = r.action.description
+		item.Keywords = r.action.keywords
+		item.Shortcut = r.action.shortcut
+		if r.action.icon != nil {
+			item.Icon = r.action.icon()
+		}
+	case paletteMoreRow:
+		item.Label = locales.GlobalSearchShowMore(cx)
+		item.Icon = lucide.ChevronDown()
+	case paletteStatusRow:
+		item.Label = paletteStatusText(cx, r)
+		item.Disabled = true
+	}
+	return item
+}
+
+// paletteStatusText says how the section of the status row r stands.
+func paletteStatusText(cx *core.Scope, r paletteRow) string {
+	switch {
+	case r.status.err != "":
+		return r.status.err
+	case r.status.loading:
+		return locales.ModalLoading(cx)
+	}
+	switch r.section {
+	case paletteSectionPublic:
+		return locales.GlobalSearchNoPublic(cx)
+	case paletteSectionPeople:
+		return locales.GlobalSearchNoPeople(cx)
+	case paletteSectionMentions:
+		return locales.ModalNoMentions(cx)
+	}
+	return locales.ModalNoMatchingMessages(cx)
+}
+
+func (a *App) paletteStatusContent(cx *core.Scope, r paletteRow) core.Node {
+	var content core.Node
+	if r.status.loading {
+		content = nsui.Spinner{Size: 18, LineWidth: 2, Tint: func() core.Color { return a.palette().Subtext0 }}
+	} else {
+		failed := r.status.err != ""
+		text := paletteStatusText(cx, r)
+		content = core.Text{
+			Content:  text,
+			MaxLines: 2,
+			StyleFunc: func() core.Style {
+				c := a.palette().Subtext0
+				if failed {
+					c = a.palette().Red
+				}
+				return core.Style{FontSize: 13, Color: c, TextAlign: core.TextAlignCenter}
+			},
+		}
+	}
+	// The row keeps one height whether it loads or says why there is nothing.
+	return core.View{
+		Style:    core.Style{FlexGrow: 1, Height: core.Pt(44), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+		Children: []core.Node{content},
+	}
+}
+
+// paletteJoinSlot is the end of a row that can be joined, which keeps its
+// width so a join in progress moves nothing.
+func (a *App) paletteJoinSlot(joining func() bool) core.Node {
+	return core.View{
+		Style: core.Style{Width: core.Pt(18), Height: core.Pt(18), FlexShrink: core.NoShrink, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+		Children: []core.Node{
+			core.Show{
+				When: joining,
+				Then: func(*core.Scope) core.Node {
+					return nsui.ProgressRing{
+						Indeterminate: func() bool { return true },
+						Size:          16,
+						LineWidth:     1.8,
+						Tint:          func() core.Color { return a.palette().Overlay1 },
+					}
+				},
+			},
 		},
-		MaxLines: 1,
+	}
+}
+
+// paletteRowContent draws a palette row: its avatar or icon, its label over
+// its description, then its end and its shortcut.
+func (a *App) paletteRowContent(e base.CommandEntry) core.Node {
+	var lead core.Node
+	switch {
+	case e.Leading != nil:
+		lead = e.Leading
+	case e.Icon != nil:
+		icon := e.Icon
+		lead = core.Icon{
+			SVG: icon,
+			StyleFunc: func() core.Style {
+				return core.Style{FontSize: 16, Color: a.palette().Subtext1}
+			},
+		}
+	}
+	text := []core.Node{
+		core.Text{
+			Content:       e.Label,
+			MaxLines:      1,
+			EllipsizeMode: core.EllipsizeTail,
+			StyleFunc: func() core.Style {
+				return core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.palette().Text}
+			},
+		},
+	}
+	if e.Description != "" {
+		text = append(text, core.Text{
+			Content:       e.Description,
+			MaxLines:      1,
+			EllipsizeMode: core.EllipsizeTail,
+			StyleFunc: func() core.Style {
+				return core.Style{FontSize: 12, Color: a.palette().Subtext0}
+			},
+		})
+	}
+	children := []core.Node{
+		core.View{
+			Style:    core.Style{Width: core.Pt(32), Height: core.Pt(32), FlexShrink: core.NoShrink, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+			Children: []core.Node{lead},
+		},
+		core.View{
+			Style:    core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1},
+			Children: text,
+		},
+	}
+	if e.Trailing != nil {
+		children = append(children, e.Trailing)
+	}
+	if e.ShortcutLabel != "" {
+		children = append(children, core.Text{
+			Content:  e.ShortcutLabel,
+			MaxLines: 1,
+			StyleFunc: func() core.Style {
+				return core.Style{FlexShrink: core.NoShrink, FontSize: 12, Color: a.palette().Subtext0}
+			},
+		})
+	}
+	return core.View{
+		Style:    core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10},
+		Children: children,
+	}
+}
+
+// paletteMenuTrigger is the button of a menu in the palette's bar: what is
+// picked and a chevron.
+func (a *App) paletteMenuTrigger(label func() string) core.Node {
+	return core.View{
 		StyleFunc: func() core.Style {
 			return core.Style{
-				Padding:    core.Edges{Left: 8, Top: 10, Right: 8, Bottom: 4},
-				FontSize:   12,
-				FontWeight: core.FontWeightBold,
-				Color:      a.palette().Subtext0,
+				Height:       core.Pt(28),
+				Padding:      core.Edges{Left: 10, Right: 6},
+				CornerRadius: 6,
+				Direction:    core.Row,
+				AlignItems:   core.AlignCenter,
+				Gap:          4,
+				Cursor:       core.CursorPointer,
+				Hover:        &core.Style{Background: a.palette().HoverBG},
 			}
+		},
+		Children: []core.Node{
+			core.Text{
+				ContentFunc: label,
+				MaxLines:    1,
+				StyleFunc: func() core.Style {
+					return core.Style{FontSize: 13, Color: a.palette().Text}
+				},
+			},
+			core.Icon{
+				SVG: lucide.ChevronDown(),
+				StyleFunc: func() core.Style {
+					return core.Style{FontSize: 13, Color: a.palette().Subtext0}
+				},
+			},
 		},
 	}
 }
@@ -857,94 +1005,30 @@ func (a *App) ownServerName() string {
 	return srv
 }
 
-// globalSearchServerBar picks whose room directory is searched: the user's
-// own server, a recent one, or one typed in.
-func (a *App) globalSearchServerBar(
+// paletteDirectoryControls pick what the room directory lists: the kind of
+// rooms and their network, and whose directory it is, the user's own
+// server's, a saved one's or one typed in.
+func (a *App) paletteDirectoryControls(
 	cx *core.Scope,
 	server, draft *core.Signal[string],
+	adding *core.Signal[bool],
 	saved func() []string,
 	save func(func([]string) []string),
+	kind *core.Signal[matrix.DirectoryKind],
 	network *core.Signal[matrix.DirectoryNetworkFilter],
 	networks func() []matrix.DirectoryNetwork,
 ) core.Node {
 	own := a.ownServerName()
-	chip := func(name string, removable bool) core.Node {
-		value := name
-		if strings.EqualFold(name, own) {
-			value = ""
-		}
-		children := []core.Node{
-			core.Text{
-				Content:  name,
-				MaxLines: 1,
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 12.5, Color: a.palette().Text}
-				},
-			},
-		}
-		if removable {
-			children = append(children, core.View{
-				LabelFunc: func() string { return locales.GlobalSearchRemoveServer(cx, name) },
-				OnPress: func(core.PressEvent) {
-					save(func(list []string) []string { return removeServerName(list, name) })
-					if server.GetUntracked() == name {
-						server.Set("")
-					}
-				},
-				StyleFunc: func() core.Style {
-					p := a.palette()
-					return core.Style{
-						Width:          core.Pt(18),
-						Height:         core.Pt(18),
-						CornerRadius:   9,
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifyCenter,
-						Cursor:         core.CursorPointer,
-						Hover:          &core.Style{Background: p.HoverBG},
-					}
-				},
-				Children: []core.Node{
-					core.Icon{
-						SVG: lucide.X(),
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 12, Color: a.palette().Subtext0}
-						},
-					},
-				},
-			})
-		}
-		padding := edgesXY(10, 0)
-		if removable {
-			padding = core.Edges{Left: 10, Right: 4}
-		}
-		return core.View{
-			Label:    name,
-			Selected: func() bool { return server.Get() == value },
-			OnPress:  func(core.PressEvent) { server.Set(value) },
-			StyleFunc: func() core.Style {
-				p := a.palette()
-				return core.Style{
-					Height:         core.Pt(26),
-					Padding:        padding,
-					CornerRadius:   13,
-					Direction:      core.Row,
-					Gap:            4,
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifyCenter,
-					Cursor:         core.CursorPointer,
-					Hover:          &core.Style{Background: p.HoverBG},
-					Selected:       &core.Style{Background: p.ActiveBG, Hover: &core.Style{Background: p.ActiveBG}},
-				}
-			},
-			Children: children,
-		}
+	others := func() []string {
+		return slices.DeleteFunc(slices.Clone(saved()), func(s string) bool { return strings.EqualFold(s, own) })
 	}
 	submit := func(s string) {
 		name := normalizeServerName(s)
+		draft.Set("")
+		adding.Set(false)
 		if name == "" {
 			return
 		}
-		draft.Set("")
 		if strings.EqualFold(name, own) {
 			server.Set("")
 			return
@@ -952,72 +1036,152 @@ func (a *App) globalSearchServerBar(
 		save(func(list []string) []string { return addServerName(list, name) })
 		server.Set(name)
 	}
-	draftRef := new(core.Ref)
-	return core.View{
-		Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 4},
-		Children: []core.Node{
-			core.Icon{
-				SVG: lucide.Server(),
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 14, Color: a.palette().Subtext0, Margin: core.Edges{Right: 4}}
-				},
+	serverLabel := func() string {
+		if s := server.Get(); s != "" {
+			return s
+		}
+		return own
+	}
+	serverMenu := a.adwDropdownMenu(core.Style{}, core.AlignEnd, func() string { return locales.GlobalSearchServer(cx) }, "global-search-server-menu", a.paletteMenuTrigger(serverLabel),
+		a.adwContextMenuRadioItemFunc(nil, func() string { return own }, func() bool { return server.Get() == "" }, func() { server.Set("") }),
+		core.Each(others, func(s string) string { return s }, func(cx *core.Scope, item func() string, _ func() int) core.Node {
+			return a.adwContextMenuRadioItemFunc(nil, item, func() bool { return server.Get() == item() }, func() { server.Set(item()) })
+		}),
+		a.adwContextMenuSeparator(),
+		a.adwContextMenuItemFunc(lucide.Plus, func() string { return locales.GlobalSearchAddServer(cx) }, func() { adding.Set(true) }),
+		core.Show{
+			When: func() bool { return server.Get() != "" },
+			Then: func(cx *core.Scope) core.Node {
+				return a.adwContextMenuDestructiveItemFunc(lucide.X, func() string { return locales.GlobalSearchRemoveServer(cx, server.Get()) }, func() {
+					name := server.GetUntracked()
+					save(func(list []string) []string { return removeServerName(list, name) })
+					server.Set("")
+				})
 			},
-			chip(own, false),
-			core.Each(func() []string {
-				var out []string
-				for _, s := range saved() {
-					if !strings.EqualFold(s, own) {
-						out = append(out, s)
-					}
+		},
+	)
+	kindLabel := func(k matrix.DirectoryKind) string {
+		switch k {
+		case matrix.DirectoryRoomsOnly:
+			return locales.GlobalSearchScopeRooms(cx)
+		case matrix.DirectorySpacesOnly:
+			return locales.GlobalSearchSpaces(cx)
+		}
+		return locales.GlobalSearchKindAll(cx)
+	}
+	networkLabel := func() string {
+		n := network.Get()
+		switch {
+		case n.All:
+			return locales.GlobalSearchNetworkAll(cx)
+		case n.InstanceID != "":
+			for _, d := range networks() {
+				if d.InstanceID == n.InstanceID {
+					return d.Desc
 				}
-				return out
-			}, func(s string) string { return s }, func(cx *core.Scope, item func() string, _ func() int) core.Node {
-				return chip(item(), true)
-			}),
-			core.View{
-				NoFocus: true,
-				OnPress: func(core.PressEvent) { draftRef.Focus() },
-				StyleFunc: func() core.Style {
-					p := a.palette()
-					return core.Style{
-						Width:        core.Pt(150),
-						Height:       core.Pt(26),
-						Padding:      edgesXY(8, 0),
-						CornerRadius: 13,
-						Direction:    core.Row,
-						AlignItems:   core.AlignCenter,
-						Background:   p.EntryBG,
-						BorderWidth:  1,
-						BorderColor:  p.Hairline,
-					}
-				},
+			}
+		}
+		return ""
+	}
+	filterLabel := func() string {
+		if n := networkLabel(); n != "" {
+			return kindLabel(kind.Get()) + " · " + n
+		}
+		return kindLabel(kind.Get())
+	}
+	kindItem := func(k matrix.DirectoryKind) core.Node {
+		return a.adwContextMenuRadioItemFunc(nil, func() string { return kindLabel(k) }, func() bool { return kind.Get() == k }, func() { kind.Set(k) })
+	}
+	// Another server's directory can list every network, but only the
+	// user's own names its bridged networks.
+	ownNetworks := func() []matrix.DirectoryNetwork {
+		if server.Get() != "" {
+			return nil
+		}
+		return networks()
+	}
+	filterMenu := a.adwDropdownMenu(core.Style{}, core.AlignEnd, func() string { return locales.GlobalSearchFilter(cx) }, "global-search-filter", a.paletteMenuTrigger(filterLabel),
+		kindItem(matrix.DirectoryAnyKind),
+		kindItem(matrix.DirectoryRoomsOnly),
+		kindItem(matrix.DirectorySpacesOnly),
+		core.Show{
+			When: func() bool { return server.Get() != "" || len(networks()) > 0 },
+			Then: func(cx *core.Scope) core.Node {
+				return core.View{Children: []core.Node{
+					a.adwContextMenuSeparator(),
+					a.adwContextMenuHeading(func() string { return locales.GlobalSearchNetwork(cx) }),
+					a.adwContextMenuRadioItemFunc(nil, func() string { return locales.GlobalSearchNetworkMatrix(cx) },
+						func() bool { return network.Get() == matrix.DirectoryNetworkFilter{} }, func() { network.Set(matrix.DirectoryNetworkFilter{}) }),
+					a.adwContextMenuRadioItemFunc(nil, func() string { return locales.GlobalSearchNetworkAll(cx) },
+						func() bool { return network.Get() == matrix.DirectoryNetworkFilter{All: true} }, func() { network.Set(matrix.DirectoryNetworkFilter{All: true}) }),
+					core.Each(func() []networkMenuEntry { return networkMenuEntries(ownNetworks()) }, networkMenuEntry.key,
+						func(cx *core.Scope, item func() networkMenuEntry, _ func() int) core.Node {
+							if e := item(); e.heading != "" {
+								return core.View{Children: []core.Node{
+									a.adwContextMenuSeparator(),
+									a.adwContextMenuHeading(func() string { return item().heading }),
+								}}
+							}
+							return a.adwContextMenuRadioItemFunc(nil, func() string { return item().network.Desc },
+								func() bool { return network.Get().InstanceID == item().network.InstanceID },
+								func() { network.Set(matrix.DirectoryNetworkFilter{InstanceID: item().network.InstanceID}) })
+						}),
+				}}
+			},
+		},
+	)
+	draftRef := new(core.Ref)
+	return core.Show{
+		When: adding.Get,
+		Then: func(cx *core.Scope) core.Node {
+			return core.View{
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4},
 				Children: []core.Node{
-					core.Input{
-						Ref:             draftRef,
-						TestID:          "global-search-server",
-						Value:           draft.Get,
-						PlaceholderFunc: func() string { return locales.GlobalSearchOtherServer(cx) },
-						OnChange:        func(s string) { draft.Set(s) },
-						OnSubmit:        submit,
+					core.View{
+						NoFocus: true,
+						OnPress: func(core.PressEvent) { draftRef.Focus() },
 						StyleFunc: func() core.Style {
-							return core.Style{FlexGrow: 1, FontSize: 12.5, Color: a.palette().Text}
+							p := a.palette()
+							return core.Style{
+								Width:        core.Pt(180),
+								Height:       core.Pt(28),
+								Padding:      edgesXY(8, 0),
+								CornerRadius: 6,
+								Direction:    core.Row,
+								AlignItems:   core.AlignCenter,
+								Background:   p.EntryBG,
+								BorderWidth:  1,
+								BorderColor:  p.Hairline,
+								FocusWithin:  &core.Style{BorderColor: p.Blue},
+							}
+						},
+						Children: []core.Node{
+							core.Input{
+								Ref:             draftRef,
+								AutoFocus:       true,
+								TestID:          "global-search-server",
+								Value:           draft.Get,
+								PlaceholderFunc: func() string { return locales.GlobalSearchOtherServer(cx) },
+								OnChange:        func(s string) { draft.Set(s) },
+								OnSubmit:        submit,
+								StyleFunc: func() core.Style {
+									return core.Style{FlexGrow: 1, FontSize: 13, Color: a.palette().Text}
+								},
+							},
 						},
 					},
+					a.adwIconButtonFunc(cx, func() *core.SVG { return lucide.X() }, func() string { return locales.CommonCancel(cx) }, nil, func() {
+						draft.Set("")
+						adding.Set(false)
+					}),
 				},
-			},
-			core.Show{
-				// Another server's directory can list every network, but
-				// only the user's own names its bridged networks.
-				When: func() bool { return server.Get() != "" || len(networks()) > 0 },
-				Then: func(cx *core.Scope) core.Node {
-					return a.globalSearchNetworkMenu(cx, network, func() []matrix.DirectoryNetwork {
-						if server.Get() != "" {
-							return nil
-						}
-						return networks()
-					})
-				},
-			},
+			}
+		},
+		Else: func(cx *core.Scope) core.Node {
+			return core.View{
+				Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4},
+				Children: []core.Node{filterMenu, serverMenu},
+			}
 		},
 	}
 }
@@ -1047,242 +1211,4 @@ func (e networkMenuEntry) key() string {
 		return "heading:" + e.heading
 	}
 	return "network:" + e.network.InstanceID
-}
-
-// globalSearchNetworkMenu picks the networks whose rooms the directory
-// lists: Matrix rooms, every network, or one of networks.
-func (a *App) globalSearchNetworkMenu(cx *core.Scope, network *core.Signal[matrix.DirectoryNetworkFilter], networks func() []matrix.DirectoryNetwork) core.Node {
-	label := func() string {
-		n := network.Get()
-		switch {
-		case n.All:
-			return locales.GlobalSearchNetworkAll(cx)
-		case n.InstanceID != "":
-			for _, d := range networks() {
-				if d.InstanceID == n.InstanceID {
-					return d.Desc
-				}
-			}
-		}
-		return locales.GlobalSearchNetworkMatrix(cx)
-	}
-	pick := func(f matrix.DirectoryNetworkFilter) func() { return func() { network.Set(f) } }
-	trigger := core.View{
-		StyleFunc: func() core.Style {
-			p := a.palette()
-			return core.Style{
-				Height:       core.Pt(26),
-				Padding:      core.Edges{Left: 10, Right: 6},
-				CornerRadius: 13,
-				Direction:    core.Row,
-				AlignItems:   core.AlignCenter,
-				Gap:          4,
-				Hover:        &core.Style{Background: p.HoverBG},
-			}
-		},
-		Children: []core.Node{
-			core.Text{
-				ContentFunc: label,
-				MaxLines:    1,
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 12.5, Color: a.palette().Text}
-				},
-			},
-			core.Icon{
-				SVG: lucide.ChevronDown(),
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 13, Color: a.palette().Subtext0}
-				},
-			},
-		},
-	}
-	return a.adwDropdownMenu(core.Style{}, core.AlignStart, func() string { return locales.GlobalSearchNetwork(cx) }, "global-search-network", trigger,
-		a.adwContextMenuRadioItemFunc(nil, func() string { return locales.GlobalSearchNetworkMatrix(cx) },
-			func() bool { return network.Get() == matrix.DirectoryNetworkFilter{} }, pick(matrix.DirectoryNetworkFilter{})),
-		a.adwContextMenuRadioItemFunc(nil, func() string { return locales.GlobalSearchNetworkAll(cx) },
-			func() bool { return network.Get() == matrix.DirectoryNetworkFilter{All: true} }, pick(matrix.DirectoryNetworkFilter{All: true})),
-		core.Each(func() []networkMenuEntry { return networkMenuEntries(networks()) }, networkMenuEntry.key,
-			func(cx *core.Scope, item func() networkMenuEntry, _ func() int) core.Node {
-				if e := item(); e.heading != "" {
-					return core.View{Children: []core.Node{
-						a.adwContextMenuSeparator(),
-						a.adwContextMenuHeading(func() string { return item().heading }),
-					}}
-				}
-				return a.adwContextMenuRadioItemFunc(nil, func() string { return item().network.Desc },
-					func() bool { return network.Get().InstanceID == item().network.InstanceID },
-					func() { network.Set(matrix.DirectoryNetworkFilter{InstanceID: item().network.InstanceID}) })
-			}),
-	)
-}
-
-func (a *App) globalSearchScopeTab(cx *core.Scope, scope *core.Signal[globalSearchScope], value globalSearchScope, label func() string) core.Node {
-	return core.View{
-		LabelFunc: label,
-		Selected:  func() bool { return scope.Get() == value },
-		OnPress:   func(core.PressEvent) { scope.Set(value) },
-		StyleFunc: func() core.Style {
-			p := a.palette()
-			return core.Style{
-				FlexGrow:       1,
-				Height:         core.Pt(28),
-				CornerRadius:   7,
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
-				Cursor:         core.CursorPointer,
-				Hover:          &core.Style{Background: p.HoverBG},
-				Selected:       &core.Style{Background: p.ActiveBG, Hover: &core.Style{Background: p.ActiveBG}},
-			}
-		},
-		Children: []core.Node{
-			core.Text{
-				ContentFunc: label,
-				StyleFunc: func() core.Style {
-					p := a.palette()
-					if scope.Get() == value {
-						return core.Style{FontSize: 12.5, FontWeight: core.FontWeightBold, Color: p.Text}
-					}
-					return core.Style{FontSize: 12.5, FontWeight: core.FontWeightMedium, Color: p.Subtext0}
-				},
-			},
-		},
-	}
-}
-
-func (a *App) globalSearchStatusRow(cx *core.Scope, loading func() bool, errText func() string, empty func() string) core.Node {
-	return core.View{
-		Style: core.Style{Height: core.Pt(56), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Padding: edgesXY(8, 0)},
-		Children: []core.Node{
-			core.Show{
-				When: loading,
-				Then: func(cx *core.Scope) core.Node {
-					return nsui.ProgressRing{
-						Indeterminate: func() bool { return true },
-						Size:          20,
-						LineWidth:     2,
-						Tint:          func() core.Color { return a.palette().Overlay1 },
-					}
-				},
-				Else: func(cx *core.Scope) core.Node {
-					return core.Text{
-						ContentFunc: func() string {
-							if e := errText(); e != "" {
-								return e
-							}
-							return empty()
-						},
-						MaxLines: 2,
-						StyleFunc: func() core.Style {
-							c := a.palette().Overlay1
-							if errText() != "" {
-								c = a.palette().Red
-							}
-							return core.Style{FontSize: 13, Color: c}
-						},
-					}
-				},
-			},
-		},
-	}
-}
-
-func (a *App) globalSearchEntryRow(
-	cx *core.Scope,
-	item func() globalSearchRow,
-	selected func() string,
-	joining func() string,
-	activate func(globalSearchRow),
-) core.Node {
-	name := func() string { return item().title() }
-	subtitle := func() string {
-		r := item()
-		switch r.kind {
-		case globalSearchJoined:
-			return forwardRoomSubtitle(r.room)
-		case globalSearchUser:
-			if r.user.DisplayName == "" {
-				return ""
-			}
-			return string(r.user.UserID)
-		case globalSearchAddress:
-			return locales.GlobalSearchJoinAddress(cx)
-		}
-		members := locales.MembersCount(cx, r.public.Members)
-		if r.public.Alias != "" {
-			return string(r.public.Alias) + " · " + members
-		}
-		return members
-	}
-	avatarMXC := func() id.ContentURIString { return item().avatarMXC() }
-	abbr := func() string { return item().abbr() }
-	color := func() int { return item().colorIndex() }
-	isJoining := func() bool {
-		r := item()
-		return r.key() == joining()
-	}
-	return core.View{
-		LabelFunc: name,
-		Selected:  func() bool { return item().key() == selected() },
-		OnPress:   func(core.PressEvent) { activate(item()) },
-		StyleFunc: func() core.Style {
-			p := a.palette()
-			return core.Style{
-				Direction:    core.Row,
-				AlignItems:   core.AlignCenter,
-				Gap:          10,
-				Padding:      edgesXY(8, 6),
-				CornerRadius: 8,
-				Cursor:       core.CursorPointer,
-				Hover:        &core.Style{Background: p.HoverBG},
-				Selected:     &core.Style{Background: p.ActiveBG, Hover: &core.Style{Background: p.ActiveBG}},
-			}
-		},
-		Children: []core.Node{
-			a.adwAvatar(cx, avatarMXC, abbr, color, 32, 999, 13),
-			core.View{
-				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1},
-				Children: []core.Node{
-					core.Text{
-						ContentFunc:   name,
-						MaxLines:      1,
-						EllipsizeMode: core.EllipsizeTail,
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.palette().Text}
-						},
-					},
-					core.Show{
-						When: func() bool { return subtitle() != "" },
-						Then: func(cx *core.Scope) core.Node {
-							return core.Text{
-								ContentFunc:   subtitle,
-								MaxLines:      1,
-								EllipsizeMode: core.EllipsizeTail,
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 12, Color: a.palette().Overlay1}
-								},
-							}
-						},
-					},
-				},
-			},
-			// The trailing slot keeps its width, so a join in progress
-			// moves nothing.
-			core.View{
-				Style: core.Style{Width: core.Pt(18), Height: core.Pt(18), FlexShrink: core.NoShrink, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
-				Children: []core.Node{
-					core.Show{
-						When: isJoining,
-						Then: func(cx *core.Scope) core.Node {
-							return nsui.ProgressRing{
-								Indeterminate: func() bool { return true },
-								Size:          16,
-								LineWidth:     1.8,
-								Tint:          func() core.Color { return a.palette().Overlay1 },
-							}
-						},
-					},
-				},
-			},
-		},
-	}
 }

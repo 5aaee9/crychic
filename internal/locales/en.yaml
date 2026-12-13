@@ -1629,9 +1629,8 @@ modalEndPollDesc: Everyone will see the final results, and no one can vote after
 modalDeleteReasonPlaceholder: Why is this message being deleted?
 modalForwardTitle: Forward Message
 globalSearchTitle: Search
-globalSearchPlaceholder: Search rooms or enter an address
+globalSearchPlaceholder: Search rooms, people, commands and settings
 globalSearchJoined: Joined
-globalSearchJoinAddress: Join by address
 globalSearchOtherServer: Other server
 globalSearchRemoveServer: "Remove {server}"
 globalSearchNetwork: Network
@@ -1640,13 +1639,29 @@ globalSearchNetworkAll: All networks
 globalSearchScopeRooms: Rooms
 globalSearchScopePeople: People
 globalSearchScopeMessages: Messages
-globalSearchPeoplePlaceholder: Search people or enter a user ID
 globalSearchNoPeople: No people found
 globalSearchPeopleFailed: "Couldn't search people: {err}"
 globalSearchPublic: Public rooms
 globalSearchNoPublic: No public rooms found
 globalSearchPublicFailed: "Couldn't load public rooms: {err}"
 globalSearchJoinFailed: "Couldn't join {room}: {err}"
+globalSearchModeAll: All
+globalSearchScopeCommands: Commands
+globalSearchRecent: Recent
+globalSearchSpaces: Spaces
+globalSearchSpace: Space
+globalSearchSettings: Settings
+globalSearchRoomAddress: Room address
+globalSearchFindPublic: "Find “{query}” in public rooms"
+globalSearchFindPeople: "Find “{query}” in the user directory"
+globalSearchFindMessages: "Find “{query}” in messages"
+globalSearchShowMore: Show more
+globalSearchNoResults: No results
+globalSearchKindAll: Rooms and spaces
+globalSearchFilter: Filter
+globalSearchServer: Server
+globalSearchAddServer: Add server…
+globalSearchMessageSource: Search in
 modalForwardTitleCount:
   message: "{count, plural, one {Forward # Message} other {Forward # Messages}}"
 modalForwardSearchPlaceholder: Search rooms

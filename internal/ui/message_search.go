@@ -24,8 +24,8 @@ const (
 // room returns "", as its query changes: the stored ones after a short pause
 // in typing, the server's after a longer one. The hits of the last query stay
 // until those of the next one arrive, so the list does not empty and refill
-// on every key. An empty query lists the recent mentions when mentions is
-// set, and nothing otherwise.
+// on every key. An empty query lists the recent mentions while mentions
+// reports true, and nothing otherwise.
 type messageSearch struct {
 	hits    *core.Signal[[]state.SearchHit]
 	loading *core.Signal[bool]
@@ -38,7 +38,7 @@ type messageSearch struct {
 	stop    func() bool
 }
 
-func (a *App) newMessageSearch(cx *core.Scope, room func() id.RoomID, query func() string, server func() bool, mentions bool) *messageSearch {
+func (a *App) newMessageSearch(cx *core.Scope, room func() id.RoomID, query func() string, server func() bool, mentions func() bool) *messageSearch {
 	m := &messageSearch{
 		hits:    core.NewSignalFunc[[]state.SearchHit](cx, nil, nil),
 		loading: core.NewSignal(cx, false),
@@ -103,6 +103,7 @@ func (a *App) newMessageSearch(cx *core.Scope, room func() id.RoomID, query func
 		q := strings.TrimSpace(query())
 		rid := room()
 		onServer := server()
+		showMentions := q == "" && mentions != nil && mentions()
 		cx.Untrack(func() {
 			if m.stop != nil {
 				m.stop()
@@ -111,7 +112,7 @@ func (a *App) newMessageSearch(cx *core.Scope, room func() id.RoomID, query func
 			gen++
 			myGen := gen
 			m.next.Set("")
-			if q == "" && (!mentions || rid != "") {
+			if q == "" && !showMentions {
 				m.hits.Set(nil)
 				m.errText.Set("")
 				m.loading.Set(false)

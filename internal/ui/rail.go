@@ -135,7 +135,7 @@ func (a *App) spaceRailAddMenu(cx *core.Scope) core.Node {
 		a.adwContextMenuItemFunc(lucide.FolderPlus, func() string { return locales.CreateSpaceTitle(cx) }, func() {
 			a.openCreateRoom(createRoomTarget{Space: true})
 		}),
-		a.adwContextMenuItemFunc(lucide.Compass, func() string { return locales.SpaceRailJoin(cx) }, a.openGlobalSearch),
+		a.adwContextMenuItemFunc(lucide.Compass, func() string { return locales.SpaceRailJoin(cx) }, func() { a.openGlobalSearchIn(paletteRooms) }),
 	)
 }
 

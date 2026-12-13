@@ -20,7 +20,7 @@ type modalState struct {
 	// spaceLinkTarget is what the open dialog adds to spaces.
 	spaceLinkTarget   *core.Signal[spaceLinkTarget]
 	globalSearchOpen  *core.Signal[bool]
-	globalSearchScope *core.Signal[globalSearchScope]
+	globalSearchQuery *core.Signal[string]
 	settingsOpen      *core.Signal[bool]
 	settingsTab       *core.Signal[string]
 	loginProxyOpen    *core.Signal[bool]

@@ -712,13 +712,15 @@ func TestStage4ModalsAndPanesLocalized(t *testing.T) {
 	requireText("本地")
 	requireText("服务器")
 
-	// Global search dialog, message scope.
-	a.openGlobalSearchIn(globalSearchScopeMessages)
+	// Global search palette, message mode.
+	a.openGlobalSearchIn(paletteMessages)
 	app.Advance(0)
-	requireText("搜索")
+	requireText("全部")
 	requireText("房间")
 	requireText("用户")
+	requireText("命令")
 	requireText("消息")
+	requireText("最近提及")
 	requireText("未找到最近提及。")
 	a.globalSearchOpen.Set(false)
 	app.Advance(0)
@@ -731,10 +733,11 @@ func TestStage4ModalsAndPanesLocalized(t *testing.T) {
 	a.downloadsOpen.Set(false)
 	app.Advance(0)
 
-	// Global search dialog, room scope.
-	a.openGlobalSearch()
+	// Global search palette, room mode.
+	a.openGlobalSearchIn(paletteRooms)
 	app.Advance(0)
 	requireText("公开房间")
+	requireText("房间和空间")
 	a.globalSearchOpen.Set(false)
 	app.Advance(0)
 
@@ -925,9 +928,9 @@ func TestStage5PseudoLocaleAndNarrowLayout(t *testing.T) {
 	app.Advance(0)
 
 	// Global search dialog under en-XA.
-	a.openGlobalSearch()
+	a.openGlobalSearchIn(paletteRooms)
 	app.Advance(0)
-	requireText(pseudo.GlobalSearchTitle())
+	requireText(pseudo.GlobalSearchModeAll())
 	requireText(pseudo.GlobalSearchPublic())
 	a.globalSearchOpen.Set(false)
 	app.Advance(0)
