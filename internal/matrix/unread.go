@@ -144,8 +144,8 @@ func queryUnreadGap(ctx context.Context, db *sql.DB, roomID id.RoomID, self id.U
 }
 
 // historySearchLimit bounds how many older events are fetched per room to find
-// the read position; beyond it the badge shows the limit with a plus.
-const historySearchLimit = 100
+// the read position; beyond it the badge keeps the stored count as a lower bound.
+const historySearchLimit = 1000
 
 // refreshUnreadCounts recomputes the unread counts of rooms from the local
 // database: each room's badge counts its main timeline and all its threads.
