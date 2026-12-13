@@ -1026,8 +1026,21 @@ func (a *App) adwContextMenuDestructiveItemFunc(icon func() *core.SVG, textFunc 
 	}
 }
 
-// adwContextMenuItemFunc renders a Libadwaita popover menu item with a reactive label.
-func (a *App) adwContextMenuItemFunc(icon func() *core.SVG, textFunc func() string, onSelect func()) core.Node {
+func (a *App) adwContextMenuItemStyle() core.Style {
+	p := a.palette()
+	return core.Style{
+		Direction:    core.Row,
+		AlignItems:   core.AlignCenter,
+		MinHeight:    core.Pt(32),
+		Padding:      edgesXY(10, 4),
+		Gap:          9,
+		CornerRadius: 7,
+		Hover:        &core.Style{Background: p.HoverBG},
+		Active:       &core.Style{Background: p.ActiveBG},
+	}
+}
+
+func (a *App) adwContextMenuItemChildren(icon func() *core.SVG, textFunc func() string) []core.Node {
 	var children []core.Node
 	if icon != nil {
 		children = append(children, core.Icon{
@@ -1040,7 +1053,7 @@ func (a *App) adwContextMenuItemFunc(icon func() *core.SVG, textFunc func() stri
 			},
 		})
 	}
-	children = append(children, core.Text{
+	return append(children, core.Text{
 		ContentFunc: textFunc,
 		MaxLines:    1,
 		StyleFunc: func() core.Style {
@@ -1052,23 +1065,36 @@ func (a *App) adwContextMenuItemFunc(icon func() *core.SVG, textFunc func() stri
 			}
 		},
 	})
+}
+
+// adwContextMenuItemFunc renders a Libadwaita popover menu item with a reactive label.
+func (a *App) adwContextMenuItemFunc(icon func() *core.SVG, textFunc func() string, onSelect func()) core.Node {
 	return base.MenuItem{
 		LabelFunc: textFunc,
 		OnSelect:  onSelect,
-		StyleFunc: func() core.Style {
-			p := a.palette()
-			return core.Style{
-				Direction:    core.Row,
-				AlignItems:   core.AlignCenter,
-				MinHeight:    core.Pt(32),
-				Padding:      edgesXY(10, 4),
-				Gap:          9,
-				CornerRadius: 7,
-				Hover:        &core.Style{Background: p.HoverBG},
-				Active:       &core.Style{Background: p.ActiveBG},
+		StyleFunc: a.adwContextMenuItemStyle,
+		Children:  a.adwContextMenuItemChildren(icon, textFunc),
+	}
+}
+
+// adwAnchoredMenuItemFunc renders a menu item inside an anchored overlay menu
+// that closes the given open signal before running onSelect.
+func (a *App) adwAnchoredMenuItemFunc(open *core.Signal[bool], icon func() *core.SVG, textFunc func() string, onSelect func()) core.Node {
+	return core.View{
+		Role:      core.RoleMenuItem,
+		LabelFunc: textFunc,
+		OnPress: func(core.PressEvent) {
+			open.Set(false)
+			if onSelect != nil {
+				onSelect()
 			}
 		},
-		Children: children,
+		StyleFunc: func() core.Style {
+			st := a.adwContextMenuItemStyle()
+			st.Cursor = core.CursorPointer
+			return st
+		},
+		Children: a.adwContextMenuItemChildren(icon, textFunc),
 	}
 }
 

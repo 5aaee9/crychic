@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -1321,6 +1322,81 @@ func TestReactionPillRightClickMenuAndUserProfile(t *testing.T) {
 	target := a.saveEmojiTarget.Get()
 	if target == nil || target.MXC != id.ContentURIString(mxcKey) || target.SuggestedShortcode != "blobcat" {
 		t.Fatalf("expected Save to Personal Pack target for blobcat, got %+v", target)
+	}
+}
+
+func TestReactionPillMenuFollowsScrollAndClosesOutOfSight(t *testing.T) {
+	t0 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	var msgs []*state.Message
+	for i := range 60 {
+		msgs = append(msgs, &state.Message{
+			EventID: id.EventID(fmt.Sprintf("$m%d", i)), Sender: "@alice:example.org", SenderName: "Alice",
+			Body: fmt.Sprintf("message %d", i), MsgType: "m.text", Timestamp: t0.Add(time.Duration(i) * time.Minute),
+		})
+	}
+	last := msgs[len(msgs)-1]
+	last.Reactions = []state.Reaction{{Key: "👍", Count: 1, Reacted: false}}
+	a, app := newUserPillTimelineApp(t, msgs...)
+	a.reactionDetailsFn = func(roomID id.RoomID, eventID id.EventID, key string) matrix.ReactionDetails {
+		return matrix.ReactionDetails{
+			Key: key,
+			Senders: []matrix.ReactionSender{
+				{UserID: "@alice:example.org", DisplayName: "Alice", Abbr: "A", ColorIndex: 1},
+			},
+		}
+	}
+
+	app.RightClick("label:Reaction 👍 1")
+	app.Advance(0)
+	headers := app.Query("text:Reacted by · 1")
+	if len(headers) != 1 {
+		t.Fatalf("expected reaction menu header, got %d", len(headers))
+	}
+	pills := app.Query("label:Reaction 👍 1")
+	if len(pills) != 1 {
+		t.Fatalf("expected reaction pill, got %d", len(pills))
+	}
+	windowY := func(v *nsgotest.View) core.Points {
+		var y core.Points
+		for cur := v; cur != nil; cur = cur.Parent {
+			y += core.Points(cur.Frame.Origin.Y)
+			if cur.Parent != nil {
+				y -= core.Points(cur.Parent.Offset.Y)
+			}
+		}
+		return y
+	}
+	initialPillY := windowY(pills[0])
+	initialHeaderY := windowY(headers[0])
+
+	// Small scroll keeps the pill in sight and moves the menu along with it.
+	app.Scroll("id:chat-timeline-scroll", -20)
+	app.Advance(0)
+	headersAfter := app.Query("text:Reacted by · 1")
+	if len(headersAfter) != 1 {
+		t.Fatal("reaction menu closed on a small scroll that kept the pill in sight")
+	}
+	pillsAfter := app.Query("label:Reaction 👍 1")
+	if len(pillsAfter) != 1 {
+		t.Fatalf("expected reaction pill after small scroll, got %d", len(pillsAfter))
+	}
+	pillDeltaY := windowY(pillsAfter[0]) - initialPillY
+	headerDeltaY := windowY(headersAfter[0]) - initialHeaderY
+	if pillDeltaY == 0 {
+		t.Fatal("expected reaction pill to move on scroll")
+	}
+	if headerDeltaY != pillDeltaY {
+		t.Fatalf("expected reaction menu to move with pill (pill delta %v, menu delta %v)", pillDeltaY, headerDeltaY)
+	}
+
+	// Scrolling the pill out of sight closes the menu before the row is recycled.
+	app.Scroll("id:chat-timeline-scroll", -60)
+	app.Advance(0)
+	if len(app.Query("label:Reaction 👍 1")) != 1 {
+		t.Fatal("reaction pill unmounted; the test no longer covers an out-of-sight anchor")
+	}
+	if len(app.Query("text:Reacted by · 1")) != 0 {
+		t.Fatal("reaction menu stayed open after the pill scrolled out of sight")
 	}
 }
 

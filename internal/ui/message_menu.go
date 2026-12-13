@@ -385,14 +385,22 @@ func (a *App) getReactionDetails(roomID id.RoomID, eventID id.EventID, key strin
 }
 
 // adwReactionPillContextMenu wraps a single reaction pill with a right-click
-// menu showing a bounded scrollable list of users who reacted (clickable to
-// open User Details) plus reaction and MSC2545/MSC4459 pack actions.
+// anchored menu showing a bounded scrollable list of users who reacted
+// (clickable to open User Details) plus reaction and MSC2545/MSC4459 pack
+// actions. Anchoring to the pill keeps the menu moving with timeline scrolls
+// and closes it once the pill scrolls out of sight.
 func (a *App) adwReactionPillContextMenu(
 	cx *core.Scope,
 	trigger core.Node,
 	msgAt func() *state.Message,
 	reactionAt func() state.Reaction,
 ) core.Node {
+	const (
+		reactionMenuHold        = 400 * time.Millisecond
+		reactionMenuSlopSquared = 10 * 10
+	)
+	anchor := new(core.Ref)
+	open := core.NewSignal(cx, false)
 	detailsSig := core.NewSignal[*matrix.ReactionDetails](cx, nil)
 	getDetails := func() matrix.ReactionDetails {
 		if d := detailsSig.Get(); d != nil {
@@ -412,18 +420,21 @@ func (a *App) adwReactionPillContextMenu(
 		detailsSig.Set(&d)
 	}
 
-	return a.adwContextMenu(
-		core.Style{
-			MinWidth:   core.Pt(0),
-			MaxWidth:   core.Pct(100),
-			FlexShrink: core.Shrink(1),
-		},
-		func(open bool, _ base.Reason) {
-			if open {
-				refreshDetails()
-			}
-		},
-		trigger,
+	openMenu := func() {
+		refreshDetails()
+		open.Set(true)
+	}
+
+	var stopHold func() bool
+	var holdAt core.Point
+	endHold := func() {
+		if stopHold != nil {
+			stopHold()
+			stopHold = nil
+		}
+	}
+
+	items := []core.Node{
 		// Bounded scrollable "Reacted by" list
 		core.Show{
 			When: func() bool { return len(getDetails().Senders) > 0 },
@@ -454,9 +465,11 @@ func (a *App) adwReactionPillContextMenu(
 								func() []matrix.ReactionSender { return getDetails().Senders },
 								func(s matrix.ReactionSender) id.UserID { return s.UserID },
 								func(cx *core.Scope, itemFn func() matrix.ReactionSender, _ func() int) core.Node {
-									return base.MenuItem{
+									return core.View{
+										Role:      core.RoleMenuItem,
 										LabelFunc: func() string { return itemFn().DisplayName },
-										OnSelect: func() {
+										OnPress: func(core.PressEvent) {
+											open.Set(false)
 											s := itemFn()
 											if s.UserID == "" {
 												return
@@ -476,6 +489,7 @@ func (a *App) adwReactionPillContextMenu(
 												Padding:      edgesXY(8, 3),
 												Gap:          8,
 												CornerRadius: 7,
+												Cursor:       core.CursorPointer,
 												Hover:        &core.Style{Background: p.HoverBG},
 												Active:       &core.Style{Background: p.ActiveBG},
 											}
@@ -519,7 +533,8 @@ func (a *App) adwReactionPillContextMenu(
 			},
 		},
 		// Toggle own reaction
-		a.adwContextMenuItemFunc(
+		a.adwAnchoredMenuItemFunc(
+			open,
 			lucide.FaceSlightlySmiling,
 			func() string {
 				if reactionAt().Reacted {
@@ -538,7 +553,7 @@ func (a *App) adwReactionPillContextMenu(
 				return isMXCReactionKey(r.Key) && !getDetails().InPersonal
 			},
 			Then: func(*core.Scope) core.Node {
-				return a.adwContextMenuItemFunc(lucide.Plus, func() string { return locales.ReactionSavePersonalPack(cx) }, func() {
+				return a.adwAnchoredMenuItemFunc(open, lucide.Plus, func() string { return locales.ReactionSavePersonalPack(cx) }, func() {
 					r := reactionAt()
 					if !isMXCReactionKey(r.Key) {
 						return
@@ -561,7 +576,7 @@ func (a *App) adwReactionPillContextMenu(
 				return isMXCReactionKey(r.Key) && d.SourcePack != nil && d.SourcePack.RoomID != "" && !d.Subscribed
 			},
 			Then: func(*core.Scope) core.Node {
-				return a.adwContextMenuItemFunc(lucide.Layers, func() string { return locales.ReactionAddPack(cx) }, func() {
+				return a.adwAnchoredMenuItemFunc(open, lucide.Layers, func() string { return locales.ReactionAddPack(cx) }, func() {
 					d := getDetails()
 					if d.SourcePack == nil || d.SourcePack.RoomID == "" || a.matrix == nil {
 						return
@@ -588,7 +603,7 @@ func (a *App) adwReactionPillContextMenu(
 				return isMXCReactionKey(r.Key) && d.SourcePack != nil && d.SourcePack.RoomID != ""
 			},
 			Then: func(*core.Scope) core.Node {
-				return a.adwContextMenuItemFunc(lucide.ArrowUpRight, func() string { return locales.ReactionOpenPackRoom(cx) }, func() {
+				return a.adwAnchoredMenuItemFunc(open, lucide.ArrowUpRight, func() string { return locales.ReactionOpenPackRoom(cx) }, func() {
 					d := getDetails()
 					if d.SourcePack == nil || d.SourcePack.RoomID == "" {
 						return
@@ -609,7 +624,8 @@ func (a *App) adwReactionPillContextMenu(
 			},
 		},
 		a.adwContextMenuSeparator(),
-		a.adwContextMenuItemFunc(
+		a.adwAnchoredMenuItemFunc(
+			open,
 			lucide.Copy,
 			func() string {
 				if isMXCReactionKey(reactionAt().Key) {
@@ -628,5 +644,80 @@ func (a *App) adwReactionPillContextMenu(
 				}
 			},
 		),
-	)
+	}
+
+	return core.Group{
+		core.View{
+			Ref: anchor,
+			Style: core.Style{
+				MinWidth:   core.Pt(0),
+				MaxWidth:   core.Pct(100),
+				FlexShrink: core.Shrink(1),
+			},
+			OnContextMenu: func(core.ContextMenuEvent) { openMenu() },
+			OnTouch: func(e core.TouchEvent) {
+				if cx.Env().Desktop() || len(e.Touches) == 0 {
+					return
+				}
+				at := e.Touches[0].PagePosition
+				switch e.Phase {
+				case core.TouchStart:
+					endHold()
+					if len(e.Touches) != 1 {
+						return
+					}
+					holdAt = at
+					stopHold = cx.AfterFunc(reactionMenuHold, func() {
+						stopHold = nil
+						openMenu()
+					})
+				case core.TouchMove:
+					if dx, dy := at.X-holdAt.X, at.Y-holdAt.Y; dx*dx+dy*dy > reactionMenuSlopSquared {
+						endHold()
+					}
+				default:
+					endHold()
+				}
+			},
+			Children: []core.Node{trigger},
+		},
+		core.Show{
+			When: open.Get,
+			Then: func(popCx *core.Scope) core.Node {
+				popup := core.Overlay{
+					Anchor:        anchor,
+					AnchorContent: true,
+					Placement:     core.PlaceTop,
+					Align:         core.AlignStart,
+					Offset:        4,
+					Margin:        8,
+					HoldToRoom:    true,
+					Role:          core.RoleMenu,
+					OnPosition: func(p core.OverlayPosition) {
+						if p.AnchorHidden {
+							open.Set(false)
+						}
+					},
+					OnPressOutside: func(core.Point) { open.Set(false) },
+					OnCancel:       func() { open.Set(false) },
+					StyleFunc:      a.adwMenuPopupStyle,
+					Children:       items,
+				}
+				if core.Untracked(popCx, popCx.Env().Desktop) {
+					return popup
+				}
+				backdrop := core.Overlay{
+					Style: core.Style{Position: core.Absolute, Top: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0), Left: core.Pt(0)},
+					Children: []core.Node{
+						core.View{
+							Style:   core.Style{Width: core.Pct(100), Height: core.Pct(100)},
+							NoFocus: true,
+							OnPress: func(core.PressEvent) { open.Set(false) },
+						},
+					},
+				}
+				return core.Group{backdrop, popup}
+			},
+		},
+	}
 }
