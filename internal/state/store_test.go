@@ -580,6 +580,16 @@ func TestRoomGroupsForSpace(t *testing.T) {
 	if g := st.RoomGroupsForSpace(state.SpaceIDHome, state.RoomFilter{}, state.RoomOrderActivity); len(g.SubSpaces) != 0 {
 		t.Fatalf("Home should have no sub-space groups, got %+v", g.SubSpaces)
 	}
+
+	if got := st.DirectParentsWithin(parent, shared); !slices.Equal(got, []id.RoomID{beta, alpha}) {
+		t.Fatalf("parents of Shared = %v, want Beta then Alpha", got)
+	}
+	if got := st.DirectParentsWithin(parent, deep); !slices.Equal(got, []id.RoomID{nested}) {
+		t.Fatalf("parents of Deep = %v, want [%s]", got, nested)
+	}
+	if got := st.DirectParentsWithin(alpha, lobby); len(got) != 0 {
+		t.Fatalf("parents of Lobby within Alpha = %v, want none", got)
+	}
 }
 
 func TestServerNoticeRoomGrouping(t *testing.T) {

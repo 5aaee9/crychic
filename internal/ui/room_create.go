@@ -36,12 +36,12 @@ func (a *App) openCreateRoom(target createRoomTarget) {
 	a.createRoomOpen.Set(true)
 }
 
-// canAddSpaceChild reports whether rooms can be added to the joined space spaceID.
-func (a *App) canAddSpaceChild(spaceID id.RoomID) bool {
-	if a.canAddSpaceChildHook != nil {
-		return a.canAddSpaceChildHook(spaceID)
+// canEditSpaceChildren reports whether rooms can be added to the joined space spaceID.
+func (a *App) canEditSpaceChildren(spaceID id.RoomID) bool {
+	if a.canEditSpaceChildrenHook != nil {
+		return a.canEditSpaceChildrenHook(spaceID)
 	}
-	return a.matrix != nil && a.matrix.CanAddSpaceChild(context.Background(), spaceID)
+	return a.matrix != nil && a.matrix.CanEditSpaceChildren(context.Background(), spaceID)
 }
 
 // sidebarAddButton creates a room. In a space the user may add rooms to, it
@@ -51,7 +51,7 @@ func (a *App) sidebarAddButton(cx *core.Scope) core.Node {
 	space := core.NewMemo(cx, func() id.RoomID {
 		_ = a.rev.Get()
 		sid := a.selectedSpace.Get()
-		if sid == "" || sid == state.SpaceIDHome || sid == state.SpaceIDDMs || !a.canAddSpaceChild(sid) {
+		if sid == "" || sid == state.SpaceIDHome || sid == state.SpaceIDDMs || !a.canEditSpaceChildren(sid) {
 			return ""
 		}
 		return sid

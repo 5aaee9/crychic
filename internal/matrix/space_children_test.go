@@ -9,10 +9,13 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
+	"go.mau.fi/gomuks/pkg/hicli/database"
+	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -172,8 +175,8 @@ func TestCreateRoomInSpaceRefusals(t *testing.T) {
 func TestAddSpaceChild(t *testing.T) {
 	hs := &spaceTestServer{}
 	svc := newSpaceTestService(t, hs, 50)
-	if !svc.CanAddSpaceChild(context.Background(), testSpace) {
-		t.Fatal("CanAddSpaceChild = false")
+	if !svc.CanEditSpaceChildren(context.Background(), testSpace) {
+		t.Fatal("CanEditSpaceChildren = false")
 	}
 	if err := svc.AddSpaceChild(context.Background(), testSpace, testChild); err != nil {
 		t.Fatal(err)
@@ -196,13 +199,58 @@ func TestAddSpaceChild(t *testing.T) {
 		}
 	}
 	low := newSpaceTestService(t, &spaceTestServer{}, 49)
-	if low.CanAddSpaceChild(context.Background(), testSpace) {
-		t.Fatal("CanAddSpaceChild below the required level")
+	if low.CanEditSpaceChildren(context.Background(), testSpace) {
+		t.Fatal("CanEditSpaceChildren below the required level")
 	}
 	if err := low.AddSpaceChild(context.Background(), testSpace, testChild); !errors.Is(err, ErrSpaceChildForbidden) {
 		t.Fatalf("error = %v", err)
 	}
 	if len(hs.stateEvents) != 1 {
 		t.Fatalf("refused adds sent events: %v", hs.stateEvents)
+	}
+}
+
+func TestRemoveSpaceChild(t *testing.T) {
+	ctx := context.Background()
+	hs := &spaceTestServer{}
+	svc := newSpaceTestService(t, hs, 50)
+	if err := svc.client.DB.Room.Exec(ctx, "INSERT INTO room (room_id) VALUES ($1)", testChild); err != nil {
+		t.Fatal(err)
+	}
+	key := string(testSpace)
+	row, err := svc.client.DB.Event.Upsert(ctx, &database.Event{RoomID: testChild, ID: "$parent", Sender: inviteSelf, Type: event.StateSpaceParent.Type, StateKey: &key, Timestamp: jsontime.UnixMilliNow(), Content: json.RawMessage(`{"via":["example.org"]}`), Unsigned: json.RawMessage("{}")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.client.DB.CurrentState.Set(ctx, testChild, event.StateSpaceParent, key, row, ""); err != nil {
+		t.Fatal(err)
+	}
+	svc.mu.Lock()
+	svc.powerLevels[testChild] = &event.PowerLevelsEventContent{Users: map[id.UserID]int{inviteSelf: 100}}
+	svc.mu.Unlock()
+
+	if err := svc.RemoveSpaceChild(ctx, testSpace, testChild); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"/_matrix/client/v3/rooms/%21space:example.org/state/m.space.child/%21child:example.org",
+		"/_matrix/client/v3/rooms/%21child:example.org/state/m.space.parent/%21space:example.org",
+	}
+	if !slices.Equal(hs.stateEvents, want) || len(hs.stateBodies[0]) != 0 || len(hs.stateBodies[1]) != 0 {
+		t.Fatalf("state events = %v %v, want empty contents at %v", hs.stateEvents, hs.stateBodies, want)
+	}
+
+	// Without the power level in the room, only the space's listing goes.
+	svc.mu.Lock()
+	svc.powerLevels[testChild] = &event.PowerLevelsEventContent{Users: map[id.UserID]int{inviteSelf: 0}}
+	svc.mu.Unlock()
+	hs.stateEvents, hs.stateBodies = nil, nil
+	if err := svc.RemoveSpaceChild(ctx, testSpace, testChild); err != nil || len(hs.stateEvents) != 1 {
+		t.Fatalf("error = %v, state events = %v", err, hs.stateEvents)
+	}
+
+	low := newSpaceTestService(t, &spaceTestServer{}, 49)
+	if err := low.RemoveSpaceChild(ctx, testSpace, testChild); !errors.Is(err, ErrSpaceChildForbidden) {
+		t.Fatalf("error = %v", err)
 	}
 }

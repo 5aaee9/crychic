@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"context"
 	"slices"
 	"testing"
 
@@ -74,6 +75,55 @@ func TestSidebarGroupsRoomsBySubSpace(t *testing.T) {
 		t.Fatalf("leaveRoomTarget = %q, want %q", got, empty)
 	}
 	app.Find("role:dialog >> text:Leave Space?")
+}
+
+func TestSidebarRemoveRoomFromSpace(t *testing.T) {
+	const (
+		parent = id.RoomID("!parent:example.org")
+		guild  = id.RoomID("!guild:example.org")
+		lobby  = id.RoomID("!lobby:example.org")
+		quest  = id.RoomID("!quest:example.org")
+	)
+	a, _, app := newInviteTestApp(t, 1200, 720, func(s *state.Store) {
+		s.Rooms[parent] = &state.Room{ID: parent, Name: "Parent Space", IsSpace: true}
+		s.Rooms[guild] = &state.Room{ID: guild, Name: "Guild Hall", IsSpace: true}
+		s.Rooms[lobby] = &state.Room{ID: lobby, Name: "Lobby Chat"}
+		s.Rooms[quest] = &state.Room{ID: quest, Name: "Quest Board"}
+		s.SpaceEdges[parent] = []id.RoomID{lobby, guild}
+		s.SpaceEdges[guild] = []id.RoomID{quest}
+	})
+	a.canEditSpaceChildrenHook = func(spaceID id.RoomID) bool { return spaceID == parent }
+	removed := make(chan [2]id.RoomID, 1)
+	a.removeSpaceChildHook = func(_ context.Context, spaceID, childID id.RoomID) error {
+		removed <- [2]id.RoomID{spaceID, childID}
+		return nil
+	}
+	a.selectSpace(parent)
+	app.Advance(0)
+
+	// Guild Hall's rooms are not the user's to remove.
+	app.RightClick("text:Quest Board")
+	app.Advance(0)
+	app.Find("label:Room Details")
+	if app.Exists("label:Remove from Guild Hall") || app.Exists("label:Remove from Parent Space") {
+		t.Fatal("expected no remove item without permission in the listing space")
+	}
+	app.Key("escape")
+	app.Advance(0)
+
+	app.RightClick("text:Lobby Chat")
+	app.Advance(0)
+	app.Press("label:Remove from Parent Space")
+	if got := <-removed; got != [2]id.RoomID{parent, lobby} {
+		t.Fatalf("removed %v", got)
+	}
+
+	app.RightClick("text:Guild Hall")
+	app.Advance(0)
+	app.Press("label:Remove from Parent Space")
+	if got := <-removed; got != [2]id.RoomID{parent, guild} {
+		t.Fatalf("removed %v", got)
+	}
 }
 
 func TestSidebarUnjoinedSpaceRooms(t *testing.T) {

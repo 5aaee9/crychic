@@ -395,6 +395,30 @@ type SubSpaceGroup struct {
 	Rooms []*Room
 }
 
+// DirectParentsWithin returns spaceID and its joined sub-spaces, however deeply
+// nested, that list roomID directly, nearest first.
+func (s *Store) DirectParentsWithin(spaceID, roomID id.RoomID) []id.RoomID {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var parents []id.RoomID
+	visited := map[id.RoomID]struct{}{spaceID: {}}
+	queue := []id.RoomID{spaceID}
+	for len(queue) > 0 {
+		cur := queue[0]
+		queue = queue[1:]
+		for _, cid := range s.SpaceEdges[cur] {
+			if cid == roomID {
+				parents = append(parents, cur)
+			}
+			if _, seen := visited[cid]; !seen && s.joinedSpaceLocked(cid) {
+				visited[cid] = struct{}{}
+				queue = append(queue, cid)
+			}
+		}
+	}
+	return parents
+}
+
 // RoomGroupsForSpace returns the rooms under spaceID grouped for the room
 // sidebar. A room listed in several groups appears in each.
 func (s *Store) RoomGroupsForSpace(spaceID id.RoomID, filter RoomFilter, order RoomOrder) RoomGroups {

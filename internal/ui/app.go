@@ -34,10 +34,11 @@ type App struct {
 	store          *state.Store
 	matrix         *matrix.Service
 	createRoomHook func(context.Context, matrix.CreateRoomOptions) (id.RoomID, error)
-	// canAddSpaceChildHook replaces the space permission check in tests.
-	canAddSpaceChildHook func(id.RoomID) bool
-	addSpaceChildHook    func(ctx context.Context, spaceID, childID id.RoomID) error
-	prof                 *uiprof.Recorder
+	// canEditSpaceChildrenHook replaces the space permission check in tests.
+	canEditSpaceChildrenHook func(id.RoomID) bool
+	addSpaceChildHook        func(ctx context.Context, spaceID, childID id.RoomID) error
+	removeSpaceChildHook     func(ctx context.Context, spaceID, childID id.RoomID) error
+	prof                     *uiprof.Recorder
 
 	scopeMu sync.RWMutex
 	rootCx  *core.Scope

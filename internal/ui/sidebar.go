@@ -641,6 +641,7 @@ func (a *App) subSpaceHeader(cx *core.Scope, space func() state.Room, collapsed 
 		a.adwContextMenuDestructiveItemFunc(lucide.LogOut, func() string { return locales.DetailsLeaveSpace(cx) }, func() {
 			a.leaveRoomTarget.Set(space().ID)
 		}),
+		a.removeFromSpaceMenuItems(func() id.RoomID { return space().ID }, func() string { return space().Name }),
 	)
 }
 
@@ -740,6 +741,7 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) 
 				}
 			}
 		}),
+		a.removeFromSpaceMenuItems(func() id.RoomID { return item().ID }, func() string { return item().Name }),
 	)
 }
 
@@ -1074,6 +1076,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 				a.leaveRoomTarget.Set(rid)
 			}
 		}),
+		a.removeFromSpaceMenuItems(func() id.RoomID { return item().ID }, func() string { return item().Name }),
 	)
 }
 

@@ -1712,7 +1712,7 @@ createRoomNotAddedToSpace:
   message: "Created, but could not add it to {space}: {error}"
   description: Shown when a new room or subspace was created but could not be listed in the space named {space}.
 sidebarAddToSpace: Add to space
-errSpaceChildForbidden: You are not allowed to add rooms to this space.
+errSpaceChildForbidden: You are not allowed to change the rooms in this space.
 errInvalidSpaceChild: This room cannot be added to the space.
 spaceAddRoomsTitle: Add Existing Rooms
 spaceAddRoomsAdd: Add
@@ -1721,6 +1721,13 @@ spaceAddRoomsEmpty: No rooms to add
 spaceAddRoomFailed:
   message: "Could not add {room}: {error}"
   description: Toast when the room named {room} could not be added to a space.
+spaceRemoveRoom:
+  message: "Remove from {space}"
+  description: Menu item that removes a room from the space named {space}.
+spaceRemovedRoom: "Removed {room} from {space}"
+spaceRemoveRoomFailed:
+  message: "Could not remove {room}: {error}"
+  description: Toast when the room named {room} could not be removed from a space.
 
 # Image packs
 imagePackManage: Manage Stickers & Emoji

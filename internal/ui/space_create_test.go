@@ -93,7 +93,7 @@ func newSpaceCreateTestApp(t *testing.T, canAdd bool) (*App, *state.Store, *nsgo
 		store.Rooms["!old:example.org"] = &state.Room{ID: "!old:example.org", Name: "Existing"}
 		store.Rooms[testSpaceID] = &state.Room{ID: testSpaceID, Name: "Team", IsSpace: true}
 	})
-	app.canAddSpaceChildHook = func(spaceID id.RoomID) bool { return canAdd && spaceID == testSpaceID }
+	app.canEditSpaceChildrenHook = func(spaceID id.RoomID) bool { return canAdd && spaceID == testSpaceID }
 	app.postToRoot(func(*core.Scope) { app.selectSpace(testSpaceID) })
 	driver.Settle()
 	return app, store, driver

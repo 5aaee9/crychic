@@ -26,7 +26,7 @@ func TestAddExistingRoomsToSpace(t *testing.T) {
 		store.Rooms["!other:example.org"] = &state.Room{ID: "!other:example.org", Name: "Other Space", IsSpace: true}
 		store.SpaceEdges[testSpaceID] = []id.RoomID{"!in:example.org"}
 	})
-	app.canAddSpaceChildHook = func(spaceID id.RoomID) bool { return spaceID == testSpaceID }
+	app.canEditSpaceChildrenHook = func(spaceID id.RoomID) bool { return spaceID == testSpaceID }
 	var mu sync.Mutex
 	var calls []id.RoomID
 	release := make(chan struct{})

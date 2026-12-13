@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -14,15 +15,15 @@ import (
 )
 
 var (
-	// ErrSpaceChildForbidden means the user may not list rooms in the space.
-	ErrSpaceChildForbidden = errors.New("not allowed to add rooms to this space")
+	// ErrSpaceChildForbidden means the user may not change the space's rooms.
+	ErrSpaceChildForbidden = errors.New("not allowed to change the rooms of this space")
 	// ErrInvalidSpaceChild means the room cannot be listed in the space.
 	ErrInvalidSpaceChild = errors.New("room cannot be added to this space")
 )
 
-// CanAddSpaceChild reports whether the user has joined spaceID and has the
-// power level to list rooms in it.
-func (s *Service) CanAddSpaceChild(ctx context.Context, spaceID id.RoomID) bool {
+// CanEditSpaceChildren reports whether the user has joined spaceID and has the
+// power level to add rooms to it or remove them.
+func (s *Service) CanEditSpaceChildren(ctx context.Context, spaceID id.RoomID) bool {
 	if s == nil || s.store == nil || spaceID == "" {
 		return false
 	}
@@ -31,12 +32,13 @@ func (s *Service) CanAddSpaceChild(ctx context.Context, spaceID id.RoomID) bool 
 		r := st.Rooms[spaceID]
 		isSpace = r != nil && r.IsSpace
 	})
-	if !isSpace {
-		return false
-	}
+	return isSpace && s.canSendState(ctx, spaceID, event.StateSpaceChild)
+}
+
+func (s *Service) canSendState(ctx context.Context, roomID id.RoomID, typ event.Type) bool {
 	self := s.selfUserID()
-	pl := s.roomPowerLevels(ctx, spaceID)
-	return self != "" && pl != nil && pl.GetUserLevel(self) >= pl.GetEventLevel(event.StateSpaceChild)
+	pl := s.roomPowerLevels(ctx, roomID)
+	return self != "" && pl != nil && pl.GetUserLevel(self) >= pl.GetEventLevel(typ)
 }
 
 // AddSpaceChild lists the joined room childID in spaceID. The space's room
@@ -50,7 +52,7 @@ func (s *Service) AddSpaceChild(ctx context.Context, spaceID, childID id.RoomID)
 	if childID == "" || childID == spaceID || !joined {
 		return ErrInvalidSpaceChild
 	}
-	if !s.CanAddSpaceChild(ctx, spaceID) {
+	if !s.CanEditSpaceChildren(ctx, spaceID) {
 		return ErrSpaceChildForbidden
 	}
 	return s.sendSpaceChild(ctx, spaceID, childID, s.spaceVia())
@@ -62,6 +64,40 @@ func (s *Service) sendSpaceChild(ctx context.Context, spaceID, childID id.RoomID
 	}
 	_, err := s.client.Client.SendStateEvent(ctx, spaceID, event.StateSpaceChild, string(childID), &event.SpaceChildEventContent{Via: via})
 	return err
+}
+
+// RemoveSpaceChild unlists childID from spaceID. Where the user may, it also
+// drops the room's own link to the space. Failing that is only logged: the
+// space no longer lists the room either way.
+func (s *Service) RemoveSpaceChild(ctx context.Context, spaceID, childID id.RoomID) error {
+	if s == nil || s.client == nil || s.client.Client == nil {
+		return ErrClientUnavailable
+	}
+	if childID == "" || childID == spaceID {
+		return ErrInvalidSpaceChild
+	}
+	if !s.CanEditSpaceChildren(ctx, spaceID) {
+		return ErrSpaceChildForbidden
+	}
+	if _, err := s.client.Client.SendStateEvent(ctx, spaceID, event.StateSpaceChild, string(childID), struct{}{}); err != nil {
+		return err
+	}
+	if !s.hasSpaceParent(ctx, childID, spaceID) || !s.canSendState(ctx, childID, event.StateSpaceParent) {
+		return nil
+	}
+	if _, err := s.client.Client.SendStateEvent(ctx, childID, event.StateSpaceParent, string(spaceID), struct{}{}); err != nil {
+		s.log.Warn().Err(err).Stringer("room_id", childID).Stringer("space_id", spaceID).Msg("Failed to remove the room's space parent")
+	}
+	return nil
+}
+
+// hasSpaceParent reports whether the joined room roomID names spaceID as a parent.
+func (s *Service) hasSpaceParent(ctx context.Context, roomID, spaceID id.RoomID) bool {
+	if s.client.DB == nil {
+		return false
+	}
+	evt, err := s.client.DB.CurrentState.Get(ctx, roomID, event.StateSpaceParent, string(spaceID))
+	return err == nil && evt != nil && gjson.GetBytes(evt.Content, "via").IsArray()
 }
 
 // spaceVia names the user's own homeserver, which is in every room the user

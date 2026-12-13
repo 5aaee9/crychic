@@ -46,7 +46,7 @@ func (s *Service) CreateRoom(ctx context.Context, options CreateRoomOptions) (id
 	var via []string
 	if options.Parent != "" {
 		// Checked first so a refused link does not leave a stray room.
-		if !s.CanAddSpaceChild(ctx, options.Parent) {
+		if !s.CanEditSpaceChildren(ctx, options.Parent) {
 			return "", ErrSpaceChildForbidden
 		}
 		via = s.spaceVia()
