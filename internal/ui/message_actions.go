@@ -163,6 +163,7 @@ type messageOp struct {
 func pinOp(evt id.EventID) messageOp                  { return messageOp{evt, "pin"} }
 func editOp(evt id.EventID) messageOp                 { return messageOp{evt, "edit"} }
 func resendOp(evt id.EventID) messageOp               { return messageOp{evt, "resend"} }
+func rerequestKeyOp(evt id.EventID) messageOp         { return messageOp{evt, "rerequest-key"} }
 func reactionOp(evt id.EventID, key string) messageOp { return messageOp{evt, "reaction:" + key} }
 
 // beginMessageOp marks op running until the returned func runs, both on the UI thread.

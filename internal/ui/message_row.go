@@ -129,6 +129,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 
 	retrySendAction := func() { a.retryFailedMessage(cx, msgAt()) }
 	cancelSendAction := func() { a.cancelSending(cx, msgAt()) }
+	rerequestKeyAction := func() { a.rerequestMessageKey(cx, msgAt()) }
 
 	updatingAt := func() bool {
 		m := msgAt()
@@ -290,6 +291,68 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						return m != nil && a.messageOpRunning(resendOp(m.EventID))
 					}, retrySendAction),
 					actionChip(lucide.X, func() string { return locales.CommonCancel(errCx) }, true, nil, cancelSendAction),
+				},
+			}
+		},
+	}
+
+	decryptRetryBar := core.Show{
+		When: func() bool {
+			return canRerequestKey(msgAt())
+		},
+		Then: func(decCx *core.Scope) core.Node {
+			return core.View{
+				Style: core.Style{
+					Direction:  core.Row,
+					AlignItems: core.AlignCenter,
+					Margin:     core.Edges{Top: 4},
+				},
+				Children: []core.Node{
+					core.View{
+						TestID:    "message-rerequest-key",
+						LabelFunc: func() string { return locales.MsgRerequestKey(decCx) },
+						Role:      core.RoleButton,
+						OnPress:   func(core.PressEvent) { rerequestKeyAction() },
+						StyleFunc: func() core.Style {
+							p := a.palette()
+							return core.Style{
+								Direction:    core.Row,
+								AlignItems:   core.AlignCenter,
+								Gap:          4,
+								Padding:      edgesXY(8, 3),
+								CornerRadius: 6,
+								Background:   p.Surface0,
+								Cursor:       core.CursorPointer,
+								Hover:        &core.Style{Background: p.Surface1},
+							}
+						},
+						Children: []core.Node{
+							core.Show{
+								When: func() bool {
+									m := msgAt()
+									return m != nil && a.messageOpRunning(rerequestKeyOp(m.EventID))
+								},
+								Then: func(*core.Scope) core.Node {
+									return nsui.Spinner{Size: 11.5, LineWidth: 1.5, Tint: func() core.Color { return a.palette().Text }}
+								},
+								Else: func(*core.Scope) core.Node {
+									return core.Icon{
+										SVG: lucide.RotateCw(),
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: a.chatTextPt(11.5), Color: a.palette().Text, FlexShrink: core.NoShrink}
+										},
+									}
+								},
+							},
+							core.Text{
+								ContentFunc: func() string { return locales.MsgRerequestKey(decCx) },
+								MaxLines:    1,
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: a.chatTextPt(11.5), FontWeight: core.FontWeightMedium, Color: a.palette().Text}
+								},
+							},
+						},
+					},
 				},
 			}
 		},
@@ -1980,6 +2043,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							a.linkPreviewCard(cx, msgAt),
 							a.messageTranslationStatusRow(cx, msgAt, transValue),
 							sendErrorBar,
+							decryptRetryBar,
 							reactionsRow,
 							a.threadSummaryRow(cx, threadAt, threadUnreadAt, msgAt),
 						},

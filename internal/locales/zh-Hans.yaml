@@ -718,6 +718,9 @@ msgDeletedGeneric: 消息已删除
 msgDeletedGenericReason: "消息已删除（{reason}）"
 msgUnableToDecrypt: 无法解密
 msgUnableToDecryptDetail: "无法解密消息（{err}）"
+msgRerequestKey: 重新请求密钥
+msgKeyRerequested: 已重新请求密钥
+msgRerequestKeyFailed: "无法请求密钥：{err}"
 msgUnsupported: 不支持的消息
 msgUnsupportedType: "不支持的消息（{type}）"
 

@@ -215,6 +215,9 @@ func (l *chatLayout) estimateChatRowHeight(r chatRow) core.Points {
 		}
 		h += core.Points(max(1, lines)) * pt(21)
 	}
+	if canRerequestKey(m) {
+		h += 28
+	}
 	if linkPreviewOf(m) != nil {
 		h += previewRowHeight(l.textScale)
 	}

@@ -181,6 +181,7 @@ type App struct {
 	forwardSendableFn      func(ctx context.Context, roomID id.RoomID, evtTypes []string) bool
 	forwardMessagesFn      func(ctx context.Context, to, from id.RoomID, events []id.EventID) error
 	reorderTopLevelSpaceFn func(ctx context.Context, spaceID id.RoomID, toIndex int) error
+	rerequestSessionFn     func(ctx context.Context, roomID id.RoomID, sessionID id.SessionID, sender id.UserID) error
 
 	chatView *chatView
 
@@ -271,6 +272,16 @@ func (a *App) setOwnTimeZone(ctx context.Context, tz string) error {
 		return matrix.ErrClientUnavailable
 	}
 	return a.matrix.SetOwnTimeZone(ctx, tz)
+}
+
+func (a *App) rerequestSession(ctx context.Context, roomID id.RoomID, sessionID id.SessionID, sender id.UserID) error {
+	if a.rerequestSessionFn != nil {
+		return a.rerequestSessionFn(ctx, roomID, sessionID, sender)
+	}
+	if a.matrix == nil {
+		return matrix.ErrClientUnavailable
+	}
+	return a.matrix.RerequestSession(ctx, roomID, sessionID, sender)
 }
 
 // NewApp constructs the UI controller. prefsStore is the single owner of

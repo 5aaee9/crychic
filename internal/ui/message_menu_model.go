@@ -210,6 +210,9 @@ func (a *App) buildMessageMenuSections(target messageMenuTarget) []messageMenuSe
 	if target.HoveredLink != nil {
 		sections = append(sections, messageMenuSection{ID: "link", Entries: []messageMenuEntry{a.linkMenuEntry(target.HoveredLink)}})
 	}
+	if !snippet && canRerequestKey(msg) {
+		sections = append(sections, messageMenuSection{ID: "decrypt", Entries: []messageMenuEntry{a.rerequestKeyMenuEntry(target.Message)}})
+	}
 	sections = append(sections, messageMenuSection{ID: "interact", Entries: a.interactionMenuEntries(target)})
 	var content []messageMenuEntry
 	switch target.Kind {

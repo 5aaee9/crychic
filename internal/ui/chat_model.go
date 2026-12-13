@@ -655,6 +655,7 @@ func messageSnapshotsEqual(a, b *state.Message) bool {
 		a.SendError != b.SendError ||
 		a.SendAborted != b.SendAborted ||
 		a.DecryptionError != b.DecryptionError ||
+		a.MegolmSessionID != b.MegolmSessionID ||
 		a.IsStatus != b.IsStatus ||
 		a.StatusKind != b.StatusKind ||
 		a.StatusTarget != b.StatusTarget ||

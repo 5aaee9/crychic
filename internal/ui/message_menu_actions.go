@@ -53,6 +53,41 @@ func (a *App) retryFailedMessage(cx *core.Scope, m *state.Message) {
 	}()
 }
 
+func canRerequestKey(m *state.Message) bool {
+	return m != nil && !m.IsRedacted && m.DecryptionError != "" && m.MegolmSessionID != "" && m.RoomID != "" && m.Sender != ""
+}
+
+func (a *App) rerequestKeyMenuEntry(msgAt func() *state.Message) messageMenuEntry {
+	return menuItemEntry(messageMenuAction{
+		ID: "rerequest-key", Icon: lucide.RotateCw, Label: locales.MsgRerequestKey,
+		When:     func() bool { return canRerequestKey(msgAt()) },
+		OnSelect: func(cx *core.Scope) { a.rerequestMessageKey(cx, msgAt()) },
+	})
+}
+
+func (a *App) rerequestMessageKey(cx *core.Scope, m *state.Message) {
+	if !canRerequestKey(m) || (a.matrix == nil && a.rerequestSessionFn == nil) {
+		return
+	}
+	roomID, sessionID, sender := m.RoomID, m.MegolmSessionID, m.Sender
+	op := rerequestKeyOp(m.EventID)
+	if a.messageOpRunning(op) {
+		return
+	}
+	end := a.beginMessageOp(op)
+	go func() {
+		err := a.rerequestSession(context.Background(), roomID, sessionID, sender)
+		cx.Post(func() {
+			end()
+			if err != nil {
+				a.showToast(locales.MsgRerequestKeyFailed(cx, formatMatrixError(locales.For(cx), err)))
+				return
+			}
+			a.showToast(locales.MsgKeyRerequested(cx))
+		})
+	}()
+}
+
 func canCancelSending(m *state.Message) bool {
 	return m != nil && m.IsPending && m.TransactionID != ""
 }
