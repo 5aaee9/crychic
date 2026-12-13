@@ -210,16 +210,16 @@ func TestAddSpaceChild(t *testing.T) {
 	}
 }
 
-// setChildState records a state event in testChild's current state.
-func setChildState(t *testing.T, svc *Service, typ event.Type, key, content string) {
+// setRoomState records a state event in roomID's current state.
+func setRoomState(t *testing.T, svc *Service, roomID id.RoomID, typ event.Type, key, content string) {
 	t.Helper()
 	ctx := context.Background()
-	_ = svc.client.DB.Room.Exec(ctx, "INSERT OR IGNORE INTO room (room_id) VALUES ($1)", testChild)
-	row, err := svc.client.DB.Event.Upsert(ctx, &database.Event{RoomID: testChild, ID: id.EventID("$" + typ.Type + key), Sender: inviteSelf, Type: typ.Type, StateKey: &key, Timestamp: jsontime.UnixMilliNow(), Content: json.RawMessage(content), Unsigned: json.RawMessage("{}")})
+	_ = svc.client.DB.Room.Exec(ctx, "INSERT OR IGNORE INTO room (room_id) VALUES ($1)", roomID)
+	row, err := svc.client.DB.Event.Upsert(ctx, &database.Event{RoomID: roomID, ID: id.EventID("$" + string(roomID) + typ.Type + key), Sender: inviteSelf, Type: typ.Type, StateKey: &key, Timestamp: jsontime.UnixMilliNow(), Content: json.RawMessage(content), Unsigned: json.RawMessage("{}")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.client.DB.CurrentState.Set(ctx, testChild, typ, key, row, ""); err != nil {
+	if err := svc.client.DB.CurrentState.Set(ctx, roomID, typ, key, row, ""); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -227,7 +227,7 @@ func setChildState(t *testing.T, svc *Service, typ event.Type, key, content stri
 // setChildParent records in testChild's state that it names space as a parent.
 func setChildParent(t *testing.T, svc *Service, space id.RoomID) {
 	t.Helper()
-	setChildState(t, svc, event.StateSpaceParent, string(space), `{"via":["example.org"]}`)
+	setRoomState(t, svc, testChild, event.StateSpaceParent, string(space), `{"via":["example.org"]}`)
 }
 
 func TestAddSpaceChildAdmitsMembers(t *testing.T) {
@@ -252,9 +252,9 @@ func TestAddSpaceChildAdmitsMembers(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			hs := &spaceTestServer{}
 			svc := newSpaceTestService(t, hs, 50)
-			setChildState(t, svc, event.StateCreate, "", `{"room_version":"`+test.version+`"}`)
+			setRoomState(t, svc, testChild, event.StateCreate, "", `{"room_version":"`+test.version+`"}`)
 			if test.joinRules != "" {
-				setChildState(t, svc, event.StateJoinRules, "", test.joinRules)
+				setRoomState(t, svc, testChild, event.StateJoinRules, "", test.joinRules)
 			}
 			svc.mu.Lock()
 			svc.powerLevels[testChild] = &event.PowerLevelsEventContent{Users: map[id.UserID]int{inviteSelf: test.level}}
@@ -344,5 +344,55 @@ func TestRemoveSpaceChild(t *testing.T) {
 	low := newSpaceTestService(t, &spaceTestServer{}, 49)
 	if err := low.RemoveSpaceChild(ctx, testSpace, testChild); !errors.Is(err, ErrSpaceChildForbidden) {
 		t.Fatalf("error = %v", err)
+	}
+}
+
+func TestMoveSpaceChild(t *testing.T) {
+	ctx := context.Background()
+	hs := &spaceTestServer{}
+	svc := newSpaceTestService(t, hs, 50)
+	a, b, c := id.RoomID("!a:example.org"), id.RoomID("!b:example.org"), id.RoomID("!c:example.org")
+	svc.store.WithLock(func(st *state.Store) {
+		for _, rid := range []id.RoomID{a, b, c} {
+			st.Rooms[rid] = &state.Room{ID: rid}
+		}
+		st.SpaceEdges[testSpace] = []id.RoomID{a, b, c}
+	})
+	for _, rid := range []id.RoomID{a, b, c} {
+		setRoomState(t, svc, testSpace, event.StateSpaceChild, string(rid), `{"via":["example.org"],"suggested":true}`)
+	}
+	siblings := func() []id.RoomID {
+		items, _ := svc.store.SpaceChildSiblings(testSpace, a)
+		var out []id.RoomID
+		for _, it := range items {
+			out = append(out, it.RoomID)
+		}
+		return out
+	}
+
+	if err := svc.MoveSpaceChild(ctx, testSpace, c, -1); err != nil {
+		t.Fatal(err)
+	}
+	if got := siblings(); !slices.Equal(got, []id.RoomID{a, c, b}) {
+		t.Fatalf("order = %v, want a c b", got)
+	}
+	if len(hs.stateEvents) == 0 {
+		t.Fatal("no child events written")
+	}
+	for i, body := range hs.stateBodies {
+		if string(body["via"]) != `["example.org"]` || string(body["suggested"]) != "true" || body["order"] == nil {
+			t.Fatalf("event %s = %v, want via and suggested kept with an order", hs.stateEvents[i], body)
+		}
+	}
+
+	hs.failState = true
+	if err := svc.MoveSpaceChild(ctx, testSpace, b, -2); err == nil {
+		t.Fatal("expected the refused write to fail")
+	}
+	if got := siblings(); !slices.Equal(got, []id.RoomID{a, c, b}) {
+		t.Fatalf("order after a refused move = %v, want a c b", got)
+	}
+	if err := svc.MoveSpaceChild(ctx, testSpace, a, -1); !errors.Is(err, ErrInvalidSpaceChild) {
+		t.Fatalf("moving the first room up: error = %v", err)
 	}
 }

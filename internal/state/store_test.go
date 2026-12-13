@@ -801,3 +801,66 @@ func TestUnsupportedMessageState(t *testing.T) {
 		t.Fatalf("redacted ReplyRefFromMessage = %+v, want empty UnsupportedType", redRef)
 	}
 }
+
+func TestRoomGroupsInSpaceOrder(t *testing.T) {
+	const (
+		space   = id.RoomID("!space:example.org")
+		subA    = id.RoomID("!suba:example.org")
+		subB    = id.RoomID("!subb:example.org")
+		first   = id.RoomID("!first:example.org")
+		second  = id.RoomID("!second:example.org")
+		loose   = id.RoomID("!loose:example.org")
+		inSubA1 = id.RoomID("!insuba1:example.org")
+		inSubA2 = id.RoomID("!insuba2:example.org")
+	)
+	now := time.Now()
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Rooms[space] = &state.Room{ID: space, Name: "Space", IsSpace: true}
+		s.Rooms[subA] = &state.Room{ID: subA, Name: "Alpha", IsSpace: true}
+		s.Rooms[subB] = &state.Room{ID: subB, Name: "Beta", IsSpace: true}
+		// Activity order is loose, second, first; the space's order differs.
+		s.Rooms[first] = &state.Room{ID: first, Name: "First", SortingTimestamp: now.Add(-2 * time.Minute)}
+		s.Rooms[second] = &state.Room{ID: second, Name: "Second", SortingTimestamp: now.Add(-time.Minute)}
+		s.Rooms[loose] = &state.Room{ID: loose, Name: "Loose", SortingTimestamp: now}
+		s.Rooms[inSubA1] = &state.Room{ID: inSubA1, Name: "A1", SortingTimestamp: now}
+		s.Rooms[inSubA2] = &state.Room{ID: inSubA2, Name: "A2", SortingTimestamp: now.Add(-time.Minute)}
+		s.SpaceEdges[space] = []id.RoomID{loose, second, first, subA, subB}
+		s.SpaceChildOrders[space] = map[id.RoomID]string{first: "a", second: "b", subB: "a", subA: "b"}
+		s.SpaceEdges[subA] = []id.RoomID{inSubA1, inSubA2}
+		s.SpaceChildOrders[subA] = map[id.RoomID]string{inSubA2: "a"}
+	})
+	ids := func(rooms []*state.Room) []id.RoomID {
+		var out []id.RoomID
+		for _, r := range rooms {
+			out = append(out, r.ID)
+		}
+		return out
+	}
+
+	g := st.RoomGroupsForSpace(space, state.RoomFilter{}, state.RoomOrderSpace)
+	if got := ids(g.Rooms); !slices.Equal(got, []id.RoomID{first, second, loose}) {
+		t.Fatalf("rooms = %v, want ordered rooms first, then the unordered one", got)
+	}
+	if len(g.SubSpaces) != 2 || g.SubSpaces[0].Space.ID != subB || g.SubSpaces[1].Space.ID != subA {
+		t.Fatalf("sub-spaces = %+v, want Beta then Alpha", g.SubSpaces)
+	}
+	if got := ids(g.SubSpaces[1].Rooms); !slices.Equal(got, []id.RoomID{inSubA2, inSubA1}) {
+		t.Fatalf("Alpha rooms = %v, want A2 then A1", got)
+	}
+	if got := ids(st.RoomGroupsForSpace(space, state.RoomFilter{}, state.RoomOrderActivity).Rooms); !slices.Equal(got, []id.RoomID{loose, second, first}) {
+		t.Fatalf("activity order = %v", got)
+	}
+
+	items, index := st.SpaceChildSiblings(space, second)
+	var siblings []id.RoomID
+	for _, it := range items {
+		siblings = append(siblings, it.RoomID)
+	}
+	if index != 1 || !slices.Equal(siblings, []id.RoomID{first, second, loose}) {
+		t.Fatalf("siblings of Second = %v at %d", siblings, index)
+	}
+	if items, index := st.SpaceChildSiblings(space, subA); index != 1 || len(items) != 2 {
+		t.Fatalf("siblings of Alpha = %+v at %d, want the two sub-spaces", items, index)
+	}
+}

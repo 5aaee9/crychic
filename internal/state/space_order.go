@@ -34,8 +34,9 @@ func IsValidSpaceOrder(order string) bool {
 	return true
 }
 
-// compareSpaceOrder orders top-level spaces the MSC3230 way: spaces with an
-// order first, by order, then the rest; ties fall back to the room ID.
+// compareSpaceOrder orders top-level spaces the MSC3230 way, and a space's
+// children the same way: those with an order first, by order, then the rest;
+// ties fall back to the room ID.
 func compareSpaceOrder(aOrder string, aHas bool, aID id.RoomID, bOrder string, bHas bool, bID id.RoomID) int {
 	switch {
 	case aHas && !bHas:
@@ -50,7 +51,8 @@ func compareSpaceOrder(aOrder string, aHas bool, aID id.RoomID, bOrder string, b
 	return cmp.Compare(aID, bID)
 }
 
-// SpaceOrderItem is one top-level space as the rail shows it.
+// SpaceOrderItem is one top-level space, or one child of a space, with the
+// order that places it.
 type SpaceOrderItem struct {
 	RoomID   id.RoomID
 	Order    string
@@ -59,14 +61,14 @@ type SpaceOrderItem struct {
 
 func (it SpaceOrderItem) ordered() bool { return it.HasOrder && IsValidSpaceOrder(it.Order) }
 
-// SpaceOrderUpdate is an order to write to one space.
+// SpaceOrderUpdate is an order to write for one space or space child.
 type SpaceOrderUpdate struct {
 	RoomID id.RoomID
 	Order  string
 }
 
 // PlanSpaceOrderMove returns the fewest order writes that move items[fromIdx]
-// to toIdx, given items in their current rail order. Applying the updates and
+// to toIdx, given items in their current order. Applying the updates and
 // sorting with compareSpaceOrder yields exactly the moved sequence.
 func PlanSpaceOrderMove(items []SpaceOrderItem, fromIdx, toIdx int) []SpaceOrderUpdate {
 	n := len(items)

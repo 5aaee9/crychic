@@ -90,6 +90,9 @@ const (
 	RoomSortActivity    RoomSort = ""
 	RoomSortUnreadFirst RoomSort = "unread_first"
 	RoomSortName        RoomSort = "name"
+	// RoomSortSpace follows the selected Matrix space's order; elsewhere it
+	// sorts by activity.
+	RoomSortSpace RoomSort = "space"
 )
 
 // RoomKind limits Home to direct chats or group rooms.

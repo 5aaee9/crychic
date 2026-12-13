@@ -92,6 +92,7 @@ sidebarSort: 排序
 sidebarShow: 显示
 sidebarConversations: 会话
 sidebarChipSortName: 按名称
+sidebarChipSortSpace: 空间顺序
 sidebarChipUnread: 未读
 sidebarChipMentions: 提及我
 sidebarChipHideMuted: 隐藏静音
@@ -100,6 +101,7 @@ sidebarClearChip: 清除{name}
 sidebarSortActivity: 按最近活跃排序
 sidebarSortUnreadFirst: 未读优先
 sidebarSortName: 按名称排序
+sidebarSortSpace: 按空间顺序
 sidebarShowSpaceRooms: 显示空间内的房间
 sidebarSearch: 搜索
 sidebarRooms: 房间
@@ -1614,6 +1616,7 @@ roomAddToSpace: 添加到空间…
 spaceLinkAdmitMembers: 允许空间成员加入
 spaceMembersNotAdmitted: "已添加 {room}，但 {space} 的成员仍需邀请才能加入"
 spaceRemoveRoom: "从 {space} 移除"
+spaceMoveRoomFailed: "无法移动 {room}：{error}"
 spaceRemovedRoom: "已将 {room} 从 {space} 移除"
 spaceRemoveRoomFailed: "无法移除 {room}：{error}"
 

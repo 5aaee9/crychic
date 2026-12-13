@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 
 	"github.com/tidwall/gjson"
@@ -183,6 +184,85 @@ func (s *Service) RemoveSpaceChild(ctx context.Context, spaceID, childID id.Room
 		s.log.Warn().Err(err).Stringer("room_id", childID).Stringer("space_id", spaceID).Msg("Failed to remove the room's space parent")
 	}
 	return nil
+}
+
+// MoveSpaceChild moves childID by delta places among the children of spaceID
+// the room sidebar lists with it (see state.Store.SpaceChildSiblings),
+// writing the fewest child orders that achieve it. The sidebar updates at
+// once; a failed write puts back every order the server did not accept.
+func (s *Service) MoveSpaceChild(ctx context.Context, spaceID, childID id.RoomID, delta int) error {
+	if s.client == nil || s.client.Client == nil {
+		return ErrClientUnavailable
+	}
+	if !s.CanEditSpaceChildren(ctx, spaceID) {
+		return ErrSpaceChildForbidden
+	}
+	s.spaceOrderMu.Lock()
+	defer s.spaceOrderMu.Unlock()
+
+	items, from := s.store.SpaceChildSiblings(spaceID, childID)
+	to := from + delta
+	if from < 0 || to < 0 || to >= len(items) {
+		return ErrInvalidSpaceChild
+	}
+	updates := state.PlanSpaceOrderMove(items, from, to)
+	if len(updates) == 0 {
+		return nil
+	}
+	prev := make(map[id.RoomID]string, len(updates))
+	s.store.WithLock(func(st *state.Store) {
+		orders := st.SpaceChildOrders[spaceID]
+		if orders == nil {
+			orders = make(map[id.RoomID]string)
+			st.SpaceChildOrders[spaceID] = orders
+		}
+		for _, u := range updates {
+			prev[u.RoomID] = orders[u.RoomID]
+			orders[u.RoomID] = u.Order
+		}
+	})
+	s.notify()
+
+	for i, u := range updates {
+		if err := s.setSpaceChildOrder(ctx, spaceID, u.RoomID, u.Order); err != nil {
+			s.undoSpaceChildOrders(spaceID, updates[i:], prev)
+			return fmt.Errorf("set order of %s: %w", u.RoomID, err)
+		}
+	}
+	return nil
+}
+
+// setSpaceChildOrder sets the order of childID in spaceID, keeping every other
+// field of the child event.
+func (s *Service) setSpaceChildOrder(ctx context.Context, spaceID, childID id.RoomID, order string) error {
+	evt, err := s.client.DB.CurrentState.Get(ctx, spaceID, event.StateSpaceChild, string(childID))
+	if err != nil {
+		return err
+	}
+	if evt == nil || !gjson.GetBytes(evt.Content, "via").IsArray() {
+		return ErrInvalidSpaceChild
+	}
+	_, err = s.client.Client.SendStateEvent(ctx, spaceID, event.StateSpaceChild, string(childID), buildSpaceOrder(evt.Content, order))
+	return err
+}
+
+// undoSpaceChildOrders restores the child orders the server did not accept,
+// unless a sync has replaced them since.
+func (s *Service) undoSpaceChildOrders(spaceID id.RoomID, undo []state.SpaceOrderUpdate, prev map[id.RoomID]string) {
+	s.store.WithLock(func(st *state.Store) {
+		orders := st.SpaceChildOrders[spaceID]
+		for _, u := range undo {
+			if orders[u.RoomID] != u.Order {
+				continue
+			}
+			if p := prev[u.RoomID]; p != "" {
+				orders[u.RoomID] = p
+			} else {
+				delete(orders, u.RoomID)
+			}
+		}
+	})
+	s.notify()
 }
 
 // hasSpaceParent reports whether the joined room roomID names spaceID as a parent.

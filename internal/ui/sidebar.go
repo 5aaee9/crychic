@@ -411,6 +411,7 @@ func (a *App) sidebarViewMenu(cx *core.Scope) core.Node {
 		a.roomSortItem(cx, config.RoomSortActivity, func() string { return locales.SidebarSortActivity(cx) }),
 		a.roomSortItem(cx, config.RoomSortUnreadFirst, func() string { return locales.SidebarSortUnreadFirst(cx) }),
 		a.roomSortItem(cx, config.RoomSortName, func() string { return locales.SidebarSortName(cx) }),
+		a.roomSortItem(cx, config.RoomSortSpace, func() string { return locales.SidebarSortSpace(cx) }),
 		a.adwContextMenuSeparator(),
 		a.adwContextMenuHeading(func() string { return locales.SidebarShow(cx) }),
 		check(func() string { return locales.SidebarUnreadOnly(cx) },
@@ -464,6 +465,8 @@ func (a *App) sidebarViewChips(cx *core.Scope) []sidebarViewChip {
 		out = append(out, sidebarViewChip{"sort", locales.SidebarSortUnreadFirst, resetSort})
 	case config.RoomSortName:
 		out = append(out, sidebarViewChip{"sort", locales.SidebarChipSortName, resetSort})
+	case config.RoomSortSpace:
+		out = append(out, sidebarViewChip{"sort", locales.SidebarChipSortSpace, resetSort})
 	}
 	f := a.roomFilter.Get()
 	filter := func(key string, on bool, label func(*core.Scope) string, clear func(*config.RoomFilter)) {
@@ -610,6 +613,8 @@ func roomOrder(sort config.RoomSort) state.RoomOrder {
 		return state.RoomOrderUnreadFirst
 	case config.RoomSortName:
 		return state.RoomOrderName
+	case config.RoomSortSpace:
+		return state.RoomOrderSpace
 	}
 	return state.RoomOrderActivity
 }
@@ -641,7 +646,7 @@ func (a *App) subSpaceHeader(cx *core.Scope, space func() state.Room, collapsed 
 		a.adwContextMenuDestructiveItemFunc(lucide.LogOut, func() string { return locales.DetailsLeaveSpace(cx) }, func() {
 			a.leaveRoomTarget.Set(space().ID)
 		}),
-		a.removeFromSpaceMenuItems(func() id.RoomID { return space().ID }, func() string { return space().Name }),
+		a.spaceChildMenuItems(func() id.RoomID { return space().ID }, func() string { return space().Name }),
 	)
 }
 
@@ -741,7 +746,7 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) 
 				}
 			}
 		}),
-		a.removeFromSpaceMenuItems(func() id.RoomID { return item().ID }, func() string { return item().Name }),
+		a.spaceChildMenuItems(func() id.RoomID { return item().ID }, func() string { return item().Name }),
 	)
 }
 
@@ -1077,7 +1082,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 				a.leaveRoomTarget.Set(rid)
 			}
 		}),
-		a.removeFromSpaceMenuItems(func() id.RoomID { return item().ID }, func() string { return item().Name }),
+		a.spaceChildMenuItems(func() id.RoomID { return item().ID }, func() string { return item().Name }),
 	)
 }
 

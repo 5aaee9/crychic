@@ -473,3 +473,51 @@ func TestViewChipsShowAndClearFilters(t *testing.T) {
 	}
 	app.Find("id:sidebar-chip-unread")
 }
+
+func TestSidebarMoveRoomInSpace(t *testing.T) {
+	const (
+		parent = id.RoomID("!parent:example.org")
+		first  = id.RoomID("!first:example.org")
+		second = id.RoomID("!second:example.org")
+	)
+	a, _, app := newInviteTestApp(t, 1200, 720, func(s *state.Store) {
+		s.Rooms[parent] = &state.Room{ID: parent, Name: "Parent Space", IsSpace: true}
+		s.Rooms[first] = &state.Room{ID: first, Name: "First Room"}
+		s.Rooms[second] = &state.Room{ID: second, Name: "Second Room"}
+		s.SpaceEdges[parent] = []id.RoomID{first, second}
+		s.SpaceChildOrders[parent] = map[id.RoomID]string{first: "a", second: "b"}
+	})
+	a.canEditSpaceChildrenHook = func(spaceID id.RoomID) bool { return spaceID == parent }
+	moved := make(chan int, 1)
+	a.moveSpaceChildHook = func(_ context.Context, spaceID, childID id.RoomID, delta int) error {
+		if spaceID != parent || childID != first {
+			t.Errorf("moved %s in %s", childID, spaceID)
+		}
+		moved <- delta
+		return nil
+	}
+	a.selectSpace(parent)
+	app.Advance(0)
+
+	// Moving follows only the space's order.
+	app.RightClick("text:First Room")
+	app.Advance(0)
+	app.Find("label:Remove from Parent Space")
+	if app.Exists("label:Move Down") {
+		t.Fatal("Move Down offered while sorting by activity")
+	}
+	app.Key("escape")
+	app.Advance(0)
+
+	a.setRoomSort(config.RoomSortSpace)
+	app.Advance(0)
+	app.RightClick("text:First Room")
+	app.Advance(0)
+	if app.Exists("label:Move Up") {
+		t.Fatal("Move Up offered for the first room")
+	}
+	app.Press("label:Move Down")
+	if got := <-moved; got != 1 {
+		t.Fatalf("delta = %d, want 1", got)
+	}
+}

@@ -159,12 +159,17 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 		// 1. Update space edges
 		for spaceID, edges := range syncEvt.SpaceEdges {
 			children := make([]id.RoomID, 0, len(edges))
+			orders := make(map[id.RoomID]string)
 			for _, edge := range edges {
 				if edge != nil && edge.ChildID != "" {
 					children = append(children, edge.ChildID)
+					if state.IsValidSpaceOrder(edge.Order) {
+						orders[edge.ChildID] = edge.Order
+					}
 				}
 			}
 			st.SpaceEdges[spaceID] = children
+			st.SpaceChildOrders[spaceID] = orders
 		}
 
 		// 2. Remove left rooms from state and in-memory caches
@@ -186,6 +191,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 			for _, rid := range syncEvt.LeftRooms {
 				delete(st.Rooms, rid)
 				delete(st.SpaceEdges, rid)
+				delete(st.SpaceChildOrders, rid)
 				delete(st.SpaceHierarchy, rid)
 				delete(st.Timelines, rid)
 				delete(st.TimelineRev, rid)

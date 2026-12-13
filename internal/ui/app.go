@@ -38,6 +38,7 @@ type App struct {
 	canEditSpaceChildrenHook func(id.RoomID) bool
 	addSpaceChildHook        func(ctx context.Context, spaceID, childID id.RoomID, admitMembers bool) error
 	removeSpaceChildHook     func(ctx context.Context, spaceID, childID id.RoomID) error
+	moveSpaceChildHook       func(ctx context.Context, spaceID, childID id.RoomID, delta int) error
 	prof                     *uiprof.Recorder
 
 	scopeMu sync.RWMutex

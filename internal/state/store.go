@@ -29,8 +29,10 @@ type Store struct {
 	Account      AccountState
 	Verification Verification
 
-	Spaces           []Space
-	SpaceEdges       map[id.RoomID][]id.RoomID
+	Spaces     []Space
+	SpaceEdges map[id.RoomID][]id.RoomID
+	// SpaceChildOrders holds, per space, the valid orders its children set.
+	SpaceChildOrders map[id.RoomID]map[id.RoomID]string
 	SpaceHierarchy   map[id.RoomID][]SpaceChildRoom
 	Rooms            map[id.RoomID]*Room
 	Invites          map[id.RoomID]Invite
@@ -76,6 +78,7 @@ type Store struct {
 func NewStore() *Store {
 	s := &Store{
 		SpaceEdges:       make(map[id.RoomID][]id.RoomID),
+		SpaceChildOrders: make(map[id.RoomID]map[id.RoomID]string),
 		SpaceHierarchy:   make(map[id.RoomID][]SpaceChildRoom),
 		Rooms:            make(map[id.RoomID]*Room),
 		Invites:          make(map[id.RoomID]Invite),
@@ -152,6 +155,7 @@ func (s *Store) Clear() {
 	s.Presence = make(map[id.UserID]PresenceState)
 	s.StatusMessages = make(map[id.UserID]string)
 	s.SpaceEdges = make(map[id.RoomID][]id.RoomID)
+	s.SpaceChildOrders = make(map[id.RoomID]map[id.RoomID]string)
 	s.SpaceHierarchy = make(map[id.RoomID][]SpaceChildRoom)
 	s.ReadPositions = make(map[id.RoomID]ReadPosition)
 	s.ReadReceipts = make(map[id.RoomID]map[id.UserID]Receipt)
@@ -466,6 +470,21 @@ func (s *Store) RoomGroupsForSpace(spaceID id.RoomID, filter RoomFilter, order R
 		}
 	}
 	sortSpacesByName(subSpaces)
+	// The space's order applies on top of activity order, so rooms it does
+	// not reach stay in activity order after the rest.
+	var ranks map[id.RoomID]int
+	rank := func(rid id.RoomID) int {
+		if r, ok := ranks[rid]; ok {
+			return r
+		}
+		return len(ranks)
+	}
+	if order == RoomOrderSpace {
+		ranks = s.spaceChildRanksLocked(selected)
+		for _, rooms := range [][]*Room{subSpaces, g.Favourites, g.LowPriority, regular} {
+			slices.SortStableFunc(rooms, func(a, b *Room) int { return cmp.Compare(rank(a.ID), rank(b.ID)) })
+		}
+	}
 
 	for _, r := range regular {
 		if _, ok := direct[r.ID]; ok {
@@ -497,10 +516,13 @@ func (s *Store) RoomGroupsForSpace(spaceID id.RoomID, filter RoomFilter, order R
 			}
 			g.UnjoinedRooms = append(g.UnjoinedRooms, ch)
 		}
-		if order == RoomOrderName {
+		switch order {
+		case RoomOrderName:
 			slices.SortFunc(g.UnjoinedRooms, func(a, b SpaceChildRoom) int {
 				return cmp.Or(cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), cmp.Compare(a.ID, b.ID))
 			})
+		case RoomOrderSpace:
+			slices.SortStableFunc(g.UnjoinedRooms, func(a, b SpaceChildRoom) int { return cmp.Compare(rank(a.ID), rank(b.ID)) })
 		}
 	}
 	return g
@@ -635,6 +657,9 @@ const (
 	RoomOrderUnreadFirst
 	// RoomOrderName sorts by name, ignoring case.
 	RoomOrderName
+	// RoomOrderSpace follows the selected Matrix space's order of its rooms
+	// and sub-spaces. Elsewhere it puts the latest activity first.
+	RoomOrderSpace
 )
 
 func (o RoomOrder) compare(a, b *Room) int {

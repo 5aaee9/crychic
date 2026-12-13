@@ -151,6 +151,7 @@ sidebarSort: Sort
 sidebarShow: Show
 sidebarConversations: Conversations
 sidebarChipSortName: By name
+sidebarChipSortSpace: Space order
 sidebarChipUnread: Unread
 sidebarChipMentions: Mentions
 sidebarChipHideMuted: No muted
@@ -161,6 +162,7 @@ sidebarClearChip:
 sidebarSortActivity: Sort by activity
 sidebarSortUnreadFirst: Unread first
 sidebarSortName: Sort by name
+sidebarSortSpace: Space order
 sidebarShowSpaceRooms: Show rooms from spaces
 sidebarSearch: Search
 sidebarRooms: Rooms
@@ -1734,6 +1736,9 @@ spaceMembersNotAdmitted:
 spaceRemoveRoom:
   message: "Remove from {space}"
   description: Menu item that removes a room from the space named {space}.
+spaceMoveRoomFailed:
+  message: "Could not move {room}: {error}"
+  description: Toast when the room named {room} could not be moved within its space.
 spaceRemovedRoom: "Removed {room} from {space}"
 spaceRemoveRoomFailed:
   message: "Could not remove {room}: {error}"
