@@ -87,7 +87,7 @@ type Service struct {
 	readSaveMu        sync.Mutex
 	pendingReadPos    map[id.RoomID]state.ReadPosition
 	readSaveDebouncer *debouncer
-	readSaveWG        sync.WaitGroup
+	readSaveDone      <-chan struct{}
 	readSaveDebounce  time.Duration
 
 	// scheduledTimer wakes checkScheduled when the next scheduled message

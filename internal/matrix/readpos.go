@@ -142,15 +142,15 @@ func (s *Service) QueueReadPosition(roomID id.RoomID, pos state.ReadPosition, im
 	}
 	s.pendingReadPos[roomID] = pos
 	if immediate {
-		batch := s.drainReadPositionsLocked()
+		flush := s.drainReadPositionsLocked()
 		s.readSaveMu.Unlock()
-		s.flushReadPositionsAsync(batch)
+		go flush()
 		return
 	}
 	s.readSaveDebouncer.schedule(s.readPosDelayLocked(), func() any {
 		return s.drainReadPositionsLocked()
 	}, func(batch any) {
-		s.flushReadPositionsAsync(batch.(map[id.RoomID]state.ReadPosition))
+		batch.(func())()
 	})
 	s.readSaveMu.Unlock()
 }
@@ -161,9 +161,9 @@ func (s *Service) FlushReadPositionsAsync() {
 		return
 	}
 	s.readSaveMu.Lock()
-	batch := s.drainReadPositionsLocked()
+	flush := s.drainReadPositionsLocked()
 	s.readSaveMu.Unlock()
-	s.flushReadPositionsAsync(batch)
+	go flush()
 }
 
 // FlushReadPositions synchronously persists all queued read positions to SQLite.
@@ -172,10 +172,9 @@ func (s *Service) FlushReadPositions() {
 		return
 	}
 	s.readSaveMu.Lock()
-	batch := s.drainReadPositionsLocked()
+	flush := s.drainReadPositionsLocked()
 	s.readSaveMu.Unlock()
-	s.readSaveWG.Wait()
-	s.writeReadPositionBatch(batch)
+	flush()
 }
 
 func (s *Service) discardPendingReadPositions() {
@@ -183,9 +182,10 @@ func (s *Service) discardPendingReadPositions() {
 		return
 	}
 	s.readSaveMu.Lock()
-	_ = s.drainReadPositionsLocked()
+	s.pendingReadPos = nil
+	flush := s.drainReadPositionsLocked()
 	s.readSaveMu.Unlock()
-	s.readSaveWG.Wait()
+	flush()
 }
 
 // readPosDelayLocked resolves the debounce delay. readSaveMu must be held.
@@ -196,22 +196,25 @@ func (s *Service) readPosDelayLocked() time.Duration {
 	return s.readSaveDebounce
 }
 
-func (s *Service) drainReadPositionsLocked() map[id.RoomID]state.ReadPosition {
+// Reserve the batch's place before unlocking, even if its writer starts late.
+func (s *Service) drainReadPositionsLocked() func() {
 	s.readSaveDebouncer.cancel()
-	batch := s.pendingReadPos
+	batch, prev := s.pendingReadPos, s.readSaveDone
 	s.pendingReadPos = nil
-	return batch
-}
-
-func (s *Service) flushReadPositionsAsync(batch map[id.RoomID]state.ReadPosition) {
-	if len(batch) == 0 {
-		return
+	var done chan struct{}
+	if len(batch) > 0 {
+		done = make(chan struct{})
+		s.readSaveDone = done
 	}
-	s.readSaveWG.Add(1)
-	go func() {
-		defer s.readSaveWG.Done()
-		s.writeReadPositionBatch(batch)
-	}()
+	return func() {
+		if prev != nil {
+			<-prev
+		}
+		if done != nil {
+			defer close(done)
+			s.writeReadPositionBatch(batch)
+		}
+	}
 }
 
 func (s *Service) writeReadPositionBatch(batch map[id.RoomID]state.ReadPosition) {
