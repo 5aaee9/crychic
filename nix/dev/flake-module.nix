@@ -70,11 +70,13 @@
               nativeBuildInputs = [ pkgs.pacman ];
             }
             ''
-              test -s ${config.packages.crychic-pkgbuild}/PKGBUILD
-              test -s ${config.packages.crychic-pkgbuild}/.SRCINFO
-              cp ${config.packages.crychic-pkgbuild}/PKGBUILD PKGBUILD
-              makepkg --config ${pkgs.pacman}/etc/makepkg.conf \
-                -p PKGBUILD --printsrcinfo | diff -u ${config.packages.crychic-pkgbuild}/.SRCINFO -
+              for dir in ${config.packages.crychic-pkgbuild} ${config.packages.crychic-source-pkgbuild} ${config.packages.crychic-git-pkgbuild}; do
+                test -s "$dir/PKGBUILD"
+                test -s "$dir/.SRCINFO"
+                install -m644 "$dir/PKGBUILD" PKGBUILD
+                makepkg --config ${pkgs.pacman}/etc/makepkg.conf \
+                  -p PKGBUILD --printsrcinfo | diff -u "$dir/.SRCINFO" -
+              done
               touch $out
             '';
       };

@@ -1,0 +1,84 @@
+# Maintainer: @maintainer@
+
+@pkgverHeader@
+pkgrel=1
+pkgdesc='@description@'
+arch=('x86_64' 'aarch64')
+url='https://github.com/crychic-dev/crychic'
+license=('AGPL-3.0-or-later')
+depends=(
+@depends@
+)
+optdepends=(
+@optdepends@
+)
+makedepends=(
+  'git'
+  'go'
+)
+@providesConflicts@
+options=('!strip' '!debug')
+source=("@source@")
+sha256sums=('SKIP')
+
+@pkgverFunc@
+prepare() {
+  cd crychic
+  export GOENV=off
+  export GOFLAGS='-mod=readonly -modcacherw'
+  go mod download
+}
+
+build() {
+  cd crychic
+  export GOENV=off
+  export CGO_ENABLED=0
+  export GOFLAGS='-trimpath -mod=readonly -modcacherw'
+
+  local _appver
+  _appver=$(tr -d '[:space:]' < VERSION)
+
+  mkdir -p build
+  go generate ./internal/locales
+  go build -tags 'goolm sqlite_fts5' \
+    -ldflags "-s -w \
+      -X github.com/nsgo-dev/nsgo/core.appName=Crychic \
+      -X github.com/nsgo-dev/nsgo/core.appID=@appID@ \
+      -X github.com/nsgo-dev/nsgo/core.appVersion=$_appver \
+      -X github.com/nsgo-dev/nsgo/core.appBuild=$_appver \
+      -X github.com/nsgo-dev/nsgo/core.appRelease=1 \
+      -X github.com/nsgo-dev/nsgo/internal/backend.singleInstance=strict" \
+    -o build/crychic ./cmd/crychic
+
+  sed -e "s|[@]appID[@]|@appID@|g" \
+      -e "s|[@]description[@]|$pkgdesc|g" \
+    assets/contrib/linux/@appID@.desktop.in > build/@appID@.desktop
+  sed -e "s|[@]metainfoID[@]|@metainfoID@|g" \
+      -e "s|[@]appID[@]|@appID@|g" \
+      -e "s|[@]description[@]|$pkgdesc|g" \
+    assets/contrib/linux/@metainfoID@.metainfo.xml.in > build/@metainfoID@.metainfo.xml
+}
+
+check() {
+  cd crychic
+  export GOENV=off
+  export CGO_ENABLED=0
+  export GOFLAGS='-trimpath -mod=readonly -modcacherw'
+  go test -tags 'goolm,sqlite_fts5' ./...
+}
+
+package() {
+  cd crychic
+
+  install -Dm755 build/crychic "$pkgdir/usr/bin/crychic"
+  install -Dm644 build/@appID@.desktop \
+    "$pkgdir/usr/share/applications/@appID@.desktop"
+  install -Dm644 build/@metainfoID@.metainfo.xml \
+    "$pkgdir/usr/share/metainfo/@metainfoID@.metainfo.xml"
+  install -Dm644 assets/logo/linux/hicolor/scalable/apps/crychic.svg \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/@appID@.svg"
+  install -Dm644 assets/logo/linux/hicolor/symbolic/apps/crychic-symbolic.svg \
+    "$pkgdir/usr/share/icons/hicolor/symbolic/apps/@appID@-symbolic.svg"
+  install -Dm644 LICENSE \
+    "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

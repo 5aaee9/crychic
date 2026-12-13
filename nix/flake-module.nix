@@ -41,6 +41,14 @@
           tarballX86_64 = distribution.x86_64-linux.tarball;
           tarballAarch64 = distribution.aarch64-linux.tarball;
         };
+        crychic-source-pkgbuild = pkgs.callPackage ./arch-pkgbuild.nix {
+          inherit (config.packages) crychic-unwrapped;
+          variant = "source";
+        };
+        crychic-git-pkgbuild = pkgs.callPackage ./arch-pkgbuild.nix {
+          inherit (config.packages) crychic-unwrapped;
+          variant = "git";
+        };
         default = config.packages.crychic;
         dist = pkgs.linkFarm "crychic-${config.packages.crychic-unwrapped.version}-dist" (
           lib.concatMap (unwrapped: unwrapped.releases) (lib.attrValues distribution)
