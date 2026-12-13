@@ -148,6 +148,9 @@ type App struct {
 	mutualRoomsFn          func(ctx context.Context, userID id.UserID) (*matrix.MutualRoomsResult, error)
 	jumpToDateFn           func(ctx context.Context, roomID id.RoomID, day time.Time) (id.EventID, error)
 	composerSendHook       composerSender
+	// sendPollFn and canCreatePollFn stand in for the homeserver in tests.
+	sendPollFn             func(ctx context.Context, roomID id.RoomID, draft matrix.PollDraft, rel matrix.Relation) error
+	canCreatePollFn        func(roomID id.RoomID) bool
 	scheduleTextFn         func(ctx context.Context, roomID id.RoomID, text string, rel matrix.Relation, previews []*event.BeeperLinkPreview, at time.Time) error
 	scheduledActionFn      func(ctx context.Context, action scheduledAction, roomID id.RoomID, delayID id.DelayID) error
 	serverCapsFn           func() matrix.ServerCapabilities
@@ -714,6 +717,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.forwardTarget = core.NewSignal[*forwardRequest](cx, nil)
 	a.leaveRoomTarget = core.NewSignal[id.RoomID](cx, "")
 	a.sendLaterTarget = core.NewSignal[*sendLaterRequest](cx, nil)
+	a.createPollTarget = core.NewSignal[*createPollRequest](cx, nil)
 	a.scheduledListTarget = core.NewSignal[*scheduledListRequest](cx, nil)
 	a.blockInviteRoom = core.NewSignal[id.RoomID](cx, "")
 	a.msgPropsData = core.NewSignal[*matrix.MessageSource](cx, nil)
@@ -915,6 +919,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					a.deactivateDialog(cx),
 					a.recoveryDialog(cx),
 					a.sendLaterDialog(cx),
+					a.createPollDialog(cx),
 					a.scheduledListDialog(cx),
 				},
 			},

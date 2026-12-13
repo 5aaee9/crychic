@@ -1001,6 +1001,7 @@ func (a *App) adwContextMenuItemStyle() core.Style {
 		CornerRadius: 7,
 		Hover:        &core.Style{Background: p.HoverBG},
 		Active:       &core.Style{Background: p.ActiveBG},
+		Disabled:     &core.Style{Opacity: core.Alpha(0.5)},
 	}
 }
 
@@ -1050,8 +1051,15 @@ func (a *App) adwContextMenuItemChildren(icon func() *core.SVG, textFunc func() 
 
 // adwContextMenuItemFunc renders a Libadwaita popover menu item with a reactive label.
 func (a *App) adwContextMenuItemFunc(icon func() *core.SVG, textFunc func() string, onSelect func()) core.Node {
+	return a.adwContextMenuItemDisabledFunc(icon, textFunc, nil, onSelect)
+}
+
+// adwContextMenuItemDisabledFunc renders a Libadwaita popover menu item that
+// may be disabled while staying visible.
+func (a *App) adwContextMenuItemDisabledFunc(icon func() *core.SVG, textFunc func() string, disabled func() bool, onSelect func()) core.Node {
 	return base.MenuItem{
 		LabelFunc: textFunc,
+		Disabled:  disabled,
 		OnSelect:  onSelect,
 		StyleFunc: a.adwContextMenuItemStyle,
 		Children:  a.adwContextMenuItemChildren(icon, textFunc),

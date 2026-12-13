@@ -157,7 +157,7 @@ func TestComposerEmojiButtonInsertsEmoji(t *testing.T) {
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	app.Advance(0)
 
-	uploadBtn := app.Find("label:Upload")
+	uploadBtn := app.Find("id:composer-add")
 	emojiBtn := app.Find("id:composer-emoji-hover")
 	if emojiBtn.Frame.Origin.X <= uploadBtn.Frame.Origin.X {
 		t.Fatalf("expected emoji button (%v) to sit to the right of upload button (%v)", emojiBtn.Frame.Origin.X, uploadBtn.Frame.Origin.X)

@@ -64,7 +64,7 @@ func TestComposerLayout(t *testing.T) {
 	a.bumpUploadRev(nil)
 	app.Advance(0)
 
-	uploadBtn := app.Find("label:Upload")
+	uploadBtn := app.Find("id:composer-add")
 	sendBtn := app.Find("label:Send message")
 	chipText := app.Find("text:photo.png")
 

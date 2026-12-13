@@ -1008,6 +1008,7 @@ errPollNotFound: This poll is no longer available
 errPollSending: Wait until the poll has been sent
 errPollEnded: This poll has ended
 errCannotEndPoll: You are not allowed to end this poll
+errInvalidPoll: A poll needs a question and at least two answers
 errCannotLeaveServerNoticeRoom: Your homeserver does not allow leaving the server notices room
 errJumpDateNoMessages: No messages around this date
 errJumpDateUnsupported: Your homeserver does not support jumping to a date
@@ -1393,7 +1394,7 @@ chatJumpToEdited: Jump to edited message
 chatEditingMessage: "Editing message: {body}"
 chatCancelEdit: Cancel edit
 chatCancelEditTooltip: Cancel edit (Esc)
-chatAttachTooltip: Attach file or image
+chatAttachTooltip: Add
 chatMessagePlaceholder: "Message {room}"
 chatWriteMessage: Write a message
 chatEmojisStickers: Emojis & stickers
@@ -1474,6 +1475,17 @@ msgPollFinalResults:
 msgPollEnd: End Poll
 msgPollVoteFailed: "Failed to vote: {err}"
 msgPollEndFailed: "Failed to end the poll: {err}"
+pollCreate: Create Poll
+pollCreateButton: Create
+pollQuestion: Question
+pollAnswers: Answers
+pollAnswerNumber: "Answer {number}"
+pollRemoveAnswer: "Remove Answer {number}"
+pollAddAnswer: Add Answer
+pollShowResults: Show Results While Open
+pollShowResultsDesc: Otherwise votes stay hidden until the poll ends
+pollSeveralAnswers: Allow Several Answers
+pollCreateFailed: "Failed to create the poll: {err}"
 msgServerNoticeMonthlyActiveUserLimit: This server has reached its monthly active user limit
 msgServerNoticeUsageLimit: This server has reached a usage limit
 msgServerNoticeContactAdmin: Contact Server Administrator

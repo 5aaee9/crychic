@@ -1045,6 +1045,8 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.ErrPollEnded()
 	case errors.Is(err, matrix.ErrCannotEndPoll):
 		return msgs.ErrCannotEndPoll()
+	case errors.Is(err, matrix.ErrInvalidPoll):
+		return msgs.ErrInvalidPoll()
 	default:
 		return err.Error()
 	}

@@ -518,11 +518,9 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 							Gap:        4,
 						},
 						Children: []core.Node{
-							// Attach file or image (.flat circular)
-							core.View{
-								LabelFunc: func() string { return locales.UploadPickerButton(cx) },
-								Tooltip:   a.tooltipFunc(func() string { return locales.ChatAttachTooltip(cx) }),
-								OnPress:   func(core.PressEvent) { a.pickAndUploadFiles(cx, cs) },
+							// Add menu (.flat circular) for uploading files or creating a poll.
+							a.attachMenu(cx, cs, core.View{
+								Tooltip: a.tooltipFunc(func() string { return locales.ChatAttachTooltip(cx) }),
 								StyleFunc: func() core.Style {
 									p := a.palette()
 									return core.Style{
@@ -538,13 +536,13 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 								},
 								Children: []core.Node{
 									core.Icon{
-										SVG: lucide.Paperclip(),
+										SVG: lucide.Plus(),
 										StyleFunc: func() core.Style {
 											return core.Style{FontSize: 16, Color: a.palette().Subtext1}
 										},
 									},
 								},
-							},
+							}),
 							// Multiline message input
 							core.Input{
 								Ref:            composerInputRef,

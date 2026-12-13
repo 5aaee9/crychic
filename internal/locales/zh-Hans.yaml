@@ -922,6 +922,7 @@ errPollNotFound: 此投票已不可用
 errPollSending: 请等待投票发送完成
 errPollEnded: 此投票已结束
 errCannotEndPoll: 你无权结束此投票
+errInvalidPoll: 投票需要一个问题和至少两个选项
 errCannotLeaveServerNoticeRoom: 你的主服务器不允许退出服务器通知房间
 errJumpDateNoMessages: 此日期前后没有消息
 errJumpDateUnsupported: 你的主服务器不支持跳转到日期
@@ -1303,7 +1304,7 @@ chatJumpToEdited: 跳转到正在编辑的消息
 chatEditingMessage: "正在编辑消息：{body}"
 chatCancelEdit: 取消编辑
 chatCancelEditTooltip: 取消编辑（Esc）
-chatAttachTooltip: 附加文件或图片
+chatAttachTooltip: 添加
 chatMessagePlaceholder: "发消息给 {room}"
 chatWriteMessage: 输入消息
 chatEmojisStickers: 表情与贴纸
@@ -1360,6 +1361,17 @@ msgPollFinalResults: "最终结果 · {count} 人已投票"
 msgPollEnd: 结束投票
 msgPollVoteFailed: "投票失败：{err}"
 msgPollEndFailed: "无法结束投票：{err}"
+pollCreate: 创建投票
+pollCreateButton: 创建
+pollQuestion: 问题
+pollAnswers: 选项
+pollAnswerNumber: "选项 {number}"
+pollRemoveAnswer: "移除选项 {number}"
+pollAddAnswer: 添加选项
+pollShowResults: 投票期间显示结果
+pollShowResultsDesc: 关闭后，结果在投票结束前不可见
+pollSeveralAnswers: 允许多选
+pollCreateFailed: "无法创建投票：{err}"
 msgServerNoticeMonthlyActiveUserLimit: 此服务器已达到每月活跃用户上限
 msgServerNoticeUsageLimit: 此服务器已达到使用上限
 msgServerNoticeContactAdmin: 联系服务器管理员
