@@ -446,6 +446,12 @@ settingsClearTimeZone: Clear time zone
 settingsTimeZoneUpdated: Time zone updated
 settingsTimeZoneCleared: Time zone cleared
 settingsTimeZonePreview: "{time} · {offset}"
+settingsBio: Bio
+settingsBioPlaceholder: Write a short bio
+settingsSaveBio: Save bio
+settingsClearBio: Clear bio
+settingsBioUpdated: Bio updated
+settingsBioCleared: Bio cleared
 settingsStatusMessage: Status
 settingsStatusPlaceholder: What are you up to?
 settingsSetStatus: Set status
@@ -1017,6 +1023,7 @@ errInviteBlocked: This user has blocked room invites
 errNotifyRulesNotLoaded: Notification settings have not loaded yet
 errInvalidTimeZone: Invalid time zone
 errTimeZoneUnsupported: Your homeserver does not support profile time zones
+errBioUnsupported: Your homeserver does not support profile bios
 errIgnoreSelf: You cannot ignore yourself
 errNoRoomKeys: There are no room keys to export
 errKeyFileInvalid: This is not a valid key file

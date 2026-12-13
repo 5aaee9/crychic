@@ -372,6 +372,12 @@ settingsClearTimeZone: 清除时区
 settingsTimeZoneUpdated: 时区已更新
 settingsTimeZoneCleared: 时区已清除
 settingsTimeZonePreview: "{time} · {offset}"
+settingsBio: 个人简介
+settingsBioPlaceholder: 写一段个人简介
+settingsSaveBio: 保存个人简介
+settingsClearBio: 清除个人简介
+settingsBioUpdated: 个人简介已更新
+settingsBioCleared: 个人简介已清除
 settingsStatusMessage: 状态
 settingsStatusPlaceholder: 你在做什么？
 settingsSetStatus: 设置状态
@@ -925,6 +931,7 @@ errReportUnsupported: 你的主服务器不支持此类举报
 errInviteBlocked: 该用户已屏蔽房间邀请
 errInvalidTimeZone: 无效的时区
 errTimeZoneUnsupported: 你的主服务器不支持个人资料时区
+errBioUnsupported: 你的主服务器不支持个人简介
 errIgnoreSelf: 你不能屏蔽自己
 errNoRoomKeys: 没有可导出的房间密钥
 errKeyFileInvalid: 这不是有效的密钥文件

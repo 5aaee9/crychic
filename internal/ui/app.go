@@ -176,6 +176,9 @@ type App struct {
 	getUserTimeZoneFn      func(ctx context.Context, userID id.UserID) (string, error)
 	getOwnTimeZoneFn       func(ctx context.Context) (string, error)
 	setOwnTimeZoneFn       func(ctx context.Context, tz string) error
+	getUserBioFn           func(ctx context.Context, userID id.UserID) (matrix.UserBio, error)
+	getOwnBioFn            func(ctx context.Context) (matrix.UserBio, error)
+	setOwnBioFn            func(ctx context.Context, bio string) error
 	detectSystemTimeZoneFn func() string
 	nowFn                  func() time.Time
 	forwardSendableFn      func(ctx context.Context, roomID id.RoomID, evtTypes []string) bool
@@ -273,6 +276,36 @@ func (a *App) setOwnTimeZone(ctx context.Context, tz string) error {
 		return matrix.ErrClientUnavailable
 	}
 	return a.matrix.SetOwnTimeZone(ctx, tz)
+}
+
+func (a *App) getUserBio(ctx context.Context, userID id.UserID) (matrix.UserBio, error) {
+	if a.getUserBioFn != nil {
+		return a.getUserBioFn(ctx, userID)
+	}
+	if a.matrix == nil {
+		return matrix.UserBio{}, matrix.ErrClientUnavailable
+	}
+	return a.matrix.GetUserBio(ctx, userID)
+}
+
+func (a *App) getOwnBio(ctx context.Context) (matrix.UserBio, error) {
+	if a.getOwnBioFn != nil {
+		return a.getOwnBioFn(ctx)
+	}
+	if a.matrix == nil {
+		return matrix.UserBio{}, matrix.ErrClientUnavailable
+	}
+	return a.matrix.GetOwnBio(ctx)
+}
+
+func (a *App) setOwnBio(ctx context.Context, bio string) error {
+	if a.setOwnBioFn != nil {
+		return a.setOwnBioFn(ctx, bio)
+	}
+	if a.matrix == nil {
+		return matrix.ErrClientUnavailable
+	}
+	return a.matrix.SetOwnBio(ctx, bio)
 }
 
 func (a *App) rerequestSession(ctx context.Context, roomID id.RoomID, sessionID id.SessionID, sender id.UserID) error {

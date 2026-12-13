@@ -98,6 +98,7 @@ var settingsEntries = []settingsEntry{
 	{tab: "profile", label: locales.Messages.SettingsMatrixID, anchor: locales.Messages.SettingsMatrixID},
 	{tab: "profile", label: locales.Messages.SettingsGroupPresence, anchor: locales.Messages.SettingsGroupPresence},
 	{tab: "profile", label: locales.Messages.SettingsPresenceMode, anchor: locales.Messages.SettingsPresenceMode},
+	{tab: "profile", label: locales.Messages.SettingsBio, anchor: locales.Messages.SettingsGroupPresence},
 	{tab: "profile", label: locales.Messages.SettingsTimeZone, anchor: locales.Messages.SettingsGroupPresence},
 	{tab: "profile", label: locales.Messages.SettingsAutoAway, anchor: locales.Messages.SettingsGroupPresence},
 

@@ -224,8 +224,143 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 			// Avatar, Time Zone & Identity rows
 			core.Func(func(cx *core.Scope) core.Node {
 				canSetAvatar := core.NewMemo(cx, func() bool { return s.serverCaps().CanSetAvatar })
+				canSetBio := core.NewMemo(cx, func() bool { return s.serverCaps().CanSetBio })
+				hasReadOnlyBio := core.NewMemo(cx, func() bool { return !canSetBio.Get() && strings.TrimSpace(s.ownBio()) != "" })
 				canSetTZ := core.NewMemo(cx, func() bool { return s.serverCaps().CanSetTimeZone })
 				hasReadOnlyTZ := core.NewMemo(cx, func() bool { return !canSetTZ.Get() && s.ownTimeZone() != "" })
+				bioRow := func(cx *core.Scope) core.Node {
+					inputRef := new(core.Ref)
+					return core.View{
+						NoFocus: true,
+						OnPress: func(core.PressEvent) { inputRef.Focus() },
+						StyleFunc: func() core.Style {
+							return core.Style{
+								Padding: core.Edges{Left: 14, Right: 10, Top: 8, Bottom: 8},
+								Gap:     4,
+								Hover:   &core.Style{Background: s.app.palette().HoverBG},
+							}
+						},
+						Children: []core.Node{
+							core.View{
+								Style: core.Style{
+									Direction:      core.Row,
+									AlignItems:     core.AlignCenter,
+									JustifyContent: core.JustifySpaceBetween,
+									Gap:            8,
+								},
+								Children: []core.Node{
+									core.Text{
+										ContentFunc: func() string { return locales.SettingsBio(cx) },
+										MaxLines:    1,
+										StyleFunc: func() core.Style {
+											return core.Style{
+												FontSize:   11.5,
+												FontWeight: core.FontWeightMedium,
+												Color:      s.app.palette().Subtext0,
+												FlexShrink: core.NoShrink,
+											}
+										},
+									},
+									core.Show{
+										When: func() bool { return s.bioErr.Get() != "" },
+										Then: func(cx *core.Scope) core.Node {
+											return core.View{
+												Tooltip: s.app.tooltipFunc(s.bioErr.Get),
+												Style:   core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
+												Children: []core.Node{
+													core.Text{
+														TestID:      "settings-bio-error",
+														ContentFunc: s.bioErr.Get,
+														MaxLines:    1,
+														StyleFunc: func() core.Style {
+															return core.Style{
+																FontSize:   11.5,
+																FontWeight: core.FontWeightMedium,
+																Color:      s.app.palette().Red,
+															}
+														},
+													},
+												},
+											}
+										},
+									},
+								},
+							},
+							core.View{
+								Style: core.Style{
+									Direction:  core.Row,
+									AlignItems: core.AlignCenter,
+									Gap:        8,
+								},
+								Children: []core.Node{
+									core.Input{
+										Ref:             inputRef,
+										TestID:          "settings-bio-input",
+										Value:           s.bioInput.Get,
+										Multiline:       true,
+										SubmitBehavior:  core.SubmitBehaviorNewline,
+										PlaceholderFunc: func() string { return locales.SettingsBioPlaceholder(cx) },
+										OnChange: func(v string) {
+											s.bioDirty = true
+											s.bioErr.Set("")
+											s.bioInput.Set(v)
+										},
+										StyleFunc: func() core.Style {
+											return core.Style{
+												FlexGrow:   1,
+												FlexShrink: core.Shrink(1),
+												FlexBasis:  core.Pt(0),
+												MinWidth:   core.Pt(0),
+												MinHeight:  core.Pt(42),
+												MaxHeight:  core.Pt(112),
+												FontSize:   13.5,
+												LineHeight: 19,
+												Color:      s.app.palette().Text,
+											}
+										},
+									},
+									core.Show{
+										When: s.savingBio.Get,
+										Then: func(cx *core.Scope) core.Node {
+											return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return s.app.palette().Blue }})
+										},
+										Else: func(cx *core.Scope) core.Node {
+											return core.View{
+												Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2, FlexShrink: core.NoShrink},
+												Children: []core.Node{
+													core.Show{
+														When: func() bool { return strings.TrimSpace(s.bioInput.Get()) != strings.TrimSpace(s.ownBio()) },
+														Then: func(cx *core.Scope) core.Node {
+															return s.app.adwIconButtonFunc(
+																cx,
+																lucide.Check,
+																func() string { return locales.SettingsSaveBio(cx) },
+																nil,
+																func() { s.saveBio(s.bioInput.Get()) },
+															)
+														},
+													},
+													core.Show{
+														When: func() bool { return strings.TrimSpace(s.ownBio()) != "" },
+														Then: func(cx *core.Scope) core.Node {
+															return s.app.adwIconButtonFunc(
+																cx,
+																lucide.X,
+																func() string { return locales.SettingsClearBio(cx) },
+																nil,
+																func() { s.saveBio("") },
+															)
+														},
+													},
+												},
+											}
+										},
+									},
+								},
+							},
+						},
+					}
+				}
 				timeZoneRow := func(cx *core.Scope) core.Node {
 					inputRef := new(core.Ref)
 					sysTZ := s.app.detectSystemTimeZone()
@@ -438,6 +573,17 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 									},
 								},
 							},
+							nil,
+						))
+					}
+					if canSetBio.Get() {
+						rows = append(rows, bioRow(cx))
+					} else if hasReadOnlyBio.Get() {
+						rows = append(rows, s.app.adwActionRowFunc(
+							cx,
+							func() string { return locales.SettingsBio(cx) },
+							s.ownBio,
+							nil,
 							nil,
 						))
 					}

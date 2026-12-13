@@ -198,6 +198,10 @@ type settingsState struct {
 	savingTimeZone       *core.Signal[bool]
 	timeZoneErr          *core.Signal[string]
 	timeZoneDirty        bool
+	bioInput             *core.Signal[string]
+	savingBio            *core.Signal[bool]
+	bioErr               *core.Signal[string]
+	bioDirty             bool
 	uploadingAvatar      *core.Signal[bool]
 	savingBlockInvites   *core.Signal[bool]
 	pendingBlockInvites  *core.Signal[*bool]
@@ -225,6 +229,9 @@ func newSettingsState(cx *core.Scope, a *App) *settingsState {
 		timeZoneInput:        core.NewSignal(cx, ""),
 		savingTimeZone:       core.NewSignal(cx, false),
 		timeZoneErr:          core.NewSignal(cx, ""),
+		bioInput:             core.NewSignal(cx, ""),
+		savingBio:            core.NewSignal(cx, false),
+		bioErr:               core.NewSignal(cx, ""),
 		uploadingAvatar:      core.NewSignal(cx, false),
 		savingBlockInvites:   core.NewSignal(cx, false),
 		pendingBlockInvites:  core.NewSignal[*bool](cx, nil),
@@ -360,20 +367,28 @@ func (s *settingsState) ownTimeZone() string {
 	return tz
 }
 
+func (s *settingsState) ownBio() string {
+	return s.accountSnapshot().Bio
+}
+
 func (s *settingsState) syncProfileInputs() {
-	var name, status, tz string
+	var name, status, tz, bio string
 	s.app.store.WithRLock(func(st *state.Store) {
 		name = st.Account.DisplayName
 		status = st.StatusMessages[st.Account.UserID]
 		if _, ok := matrix.ParseTimeZone(st.Account.TimeZone); ok {
 			tz = st.Account.TimeZone
 		}
+		bio = st.Account.Bio
 	})
 	s.displayNameInput.Set(name)
 	s.statusInput.Set(status)
 	s.timeZoneInput.Set(tz)
 	s.timeZoneErr.Set("")
 	s.timeZoneDirty = false
+	s.bioInput.Set(bio)
+	s.bioErr.Set("")
+	s.bioDirty = false
 }
 
 func (s *settingsState) refreshOwnTimeZone() {
@@ -390,6 +405,25 @@ func (s *settingsState) refreshOwnTimeZone() {
 				tz = ""
 			}
 			s.timeZoneInput.Set(tz)
+		})
+	}()
+}
+
+func (s *settingsState) refreshOwnBio() {
+	if s.app.matrix == nil && s.app.getOwnBioFn == nil {
+		return
+	}
+	go func() {
+		bio, err := s.app.getOwnBio(context.Background())
+		s.cx.Post(func() {
+			if err != nil || !s.app.settingsOpen.GetUntracked() || s.bioDirty || s.savingBio.GetUntracked() {
+				return
+			}
+			src := bio.EditSource
+			if src == "" {
+				src = bio.PlainText
+			}
+			s.bioInput.Set(src)
 		})
 	}()
 }
@@ -507,6 +541,38 @@ func (s *settingsState) saveTimeZone(raw string) {
 	}()
 }
 
+func (s *settingsState) saveBio(raw string) {
+	if s.savingBio.Get() || (s.app.matrix == nil && s.app.setOwnBioFn == nil) {
+		return
+	}
+	next := strings.TrimSpace(raw)
+	s.bioErr.Set("")
+	if next == strings.TrimSpace(s.ownBio()) {
+		s.bioInput.Set(next)
+		s.bioDirty = false
+		return
+	}
+	s.savingBio.Set(true)
+	go func() {
+		err := s.app.setOwnBio(context.Background(), next)
+		s.cx.Post(func() {
+			s.savingBio.Set(false)
+			if err != nil {
+				s.bioErr.Set(formatMatrixError(locales.For(s.cx), err))
+				return
+			}
+			s.bioInput.Set(next)
+			s.bioErr.Set("")
+			s.bioDirty = false
+			if next == "" {
+				s.app.showToast(locales.SettingsBioCleared(s.cx))
+			} else {
+				s.app.showToast(locales.SettingsBioUpdated(s.cx))
+			}
+		})
+	}()
+}
+
 func (s *settingsState) useSystemTimeZone() {
 	sysTZ := s.app.detectSystemTimeZone()
 	if sysTZ == "" {
@@ -591,6 +657,7 @@ func (s *settingsState) installEffects() {
 			s.compactShowPage.Set(false)
 			s.syncProfileInputs()
 			s.refreshOwnTimeZone()
+			s.refreshOwnBio()
 			s.refreshStats()
 		})
 	})

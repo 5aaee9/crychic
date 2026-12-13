@@ -14,11 +14,39 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/base"
+	"github.com/nsgo-dev/nsgo/base/textview"
+	"github.com/nsgo-dev/nsgo/base/textview/highlight"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 )
+
+// detailsBio renders a user's biography using the same rich-text pipeline as
+// messages and room topics.
+func (a *App) detailsBio(cx *core.Scope, bio matrix.UserBio) core.Node {
+	p := a.palette()
+	var doc textview.Document
+	if strings.TrimSpace(bio.HTML) != "" {
+		doc = readableDocumentColors(rewriteDocumentLinks(textview.ParseHTML(bio.HTML)), p.ViewBG, p.Text)
+	} else {
+		doc = rewriteDocumentLinks(textview.ParseWith(bio.PlainText, textview.Options{NoHTML: true}))
+	}
+	hoveredLink := core.NewSignal(cx, "")
+	return a.adwLinkContextMenu(cx, textview.TextView{
+		Document: doc,
+		CustomSpan: func(c textview.Custom) core.Span {
+			return a.linkCustomSpan(cx, c, nil, hoveredLink)
+		},
+		Selectable:        true,
+		OpenLinks:         true,
+		Highlighter:       highlight.New(cx),
+		CodeBlockMaxLines: messageCodeBlockMaxLines,
+		StyleOf: func(part textview.Part) core.Style {
+			return a.messageTextViewStyle(part, nil, 1)
+		},
+	}, hoveredLink)
+}
 
 // isSelfUser reports whether uid matches the currently signed-in account.
 func (a *App) isSelfUser(uid id.UserID) bool {
@@ -105,6 +133,8 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 	mutualExpanded := core.NewSignal(cx, false)
 	userTZ := core.NewSignal(cx, "")
 	tzUser := core.NewSignal[id.UserID](cx, "")
+	userBio := core.NewSignal(cx, matrix.UserBio{})
+	bioUser := core.NewSignal[id.UserID](cx, "")
 	clockNow := core.NewSignal(cx, a.now())
 	resettingTOFU := core.NewSignal(cx, false)
 	devicesExpanded := core.NewSignal(cx, false)
@@ -173,6 +203,8 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 			encLoading.Set(false)
 			userTZ.Set("")
 			tzUser.Set("")
+			userBio.Set(matrix.UserBio{})
+			bioUser.Set("")
 			return
 		}
 		if tzUser.GetUntracked() != uid {
@@ -197,6 +229,29 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 							} else {
 								userTZ.Set("")
 							}
+						}
+					})
+				}()
+			}
+		}
+		if bioUser.GetUntracked() != uid {
+			bioUser.Set(uid)
+			var initialBio matrix.UserBio
+			if isSelfUser(uid) && a.store != nil {
+				a.store.WithRLock(func(st *state.Store) {
+					initialBio = matrix.UserBio{HTML: st.Account.BioHTML, PlainText: st.Account.Bio, EditSource: st.Account.Bio}
+				})
+			}
+			userBio.Set(initialBio)
+			if a.matrix != nil || a.getUserBioFn != nil {
+				go func() {
+					bio, err := a.getUserBio(context.Background(), uid)
+					cx.Post(func() {
+						if a.userDetailsID.GetUntracked() != uid {
+							return
+						}
+						if err == nil {
+							userBio.Set(bio)
 						}
 					})
 				}()
@@ -305,6 +360,8 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 		mutualExpanded.Set(false)
 		userTZ.Set("")
 		tzUser.Set("")
+		userBio.Set(matrix.UserBio{})
+		bioUser.Set("")
 		scrollProgress.Set(0)
 		a.userDetailsID.Set("")
 	}
@@ -567,8 +624,43 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 								}
 							},
 						}
+						bioRow := core.Show{
+							When: func() bool {
+								b := userBio.Get()
+								return strings.TrimSpace(b.HTML) != "" || strings.TrimSpace(b.PlainText) != ""
+							},
+							Then: func(cx *core.Scope) core.Node {
+								return core.Group{
+									core.View{
+										StyleFunc: func() core.Style {
+											return core.Style{Height: core.Pt(1), Background: a.palette().Hairline}
+										},
+									},
+									core.View{
+										TestID: "user-details-bio",
+										Style:  core.Style{Padding: edgesXY(14, 10), Gap: 4},
+										Children: []core.Node{
+											core.Text{
+												ContentFunc: func() string { return locales.SettingsBio(cx) },
+												MaxLines:    1,
+												StyleFunc: func() core.Style {
+													return core.Style{
+														FontSize:   11.5,
+														FontWeight: core.FontWeightMedium,
+														Color:      a.palette().Subtext0,
+													}
+												},
+											},
+											core.Dynamic(func(cx *core.Scope) core.Node {
+												return a.detailsBio(cx, userBio.Get())
+											}),
+										},
+									},
+								}
+							},
+						}
 						rows[len(rows)-1] = core.View{
-							Children: []core.Node{rows[len(rows)-1], tzRow},
+							Children: []core.Node{rows[len(rows)-1], bioRow, tzRow},
 						}
 
 						groups := []core.Node{
