@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/base"
+	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -160,6 +161,25 @@ func TestSendLaterSchedulesDraft(t *testing.T) {
 	waitUntil(t, app, "dialog closed", func() bool { return a.sendLaterTarget.Get() == nil })
 	if a.composer.text.Get() != "" || a.composer.replyTo.Get() != nil {
 		t.Fatalf("draft = %q reply %v after scheduling, want both cleared", a.composer.text.Get(), a.composer.replyTo.Get())
+	}
+}
+
+func TestSendLaterCentersCalendar(t *testing.T) {
+	a, app := newMutualRoomsUITestApp(t, "en-US")
+	a.serverCapsFn = func() matrix.ServerCapabilities {
+		return matrix.ServerCapabilities{Loaded: true, DelayedEvents: matrix.DelayedEventsSupport{API: matrix.DelayedEventsStable}}
+	}
+	app.Clock.SetWallTime(jumpDateWallTime)
+	a.composer.text.Set("later")
+	app.Advance(0)
+	a.openSendLater(a.composer)
+	app.Settle()
+
+	body := app.Find("id:send-later").Bounds()
+	cal := app.Find("id:send-later-calendar").Bounds()
+	center := func(b core.Bounds) float64 { return float64(b.Origin.X) + float64(b.Size.Width)/2 }
+	if d := center(cal) - center(body); d < -1 || d > 1 {
+		t.Fatalf("calendar is %.1fpt off the dialog's center", d)
 	}
 }
 

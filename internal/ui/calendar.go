@@ -162,6 +162,6 @@ func (a *App) adwCalendar(
 		OnChange:       onChange,
 		TestID:         testID,
 		CalendarConfig: cfg,
-		Style:          core.Style{AlignSelf: core.AlignStart, Width: core.Pt(adwCalendarWidth)},
+		Style:          core.Style{Width: core.Pt(adwCalendarWidth)},
 	}
 }
