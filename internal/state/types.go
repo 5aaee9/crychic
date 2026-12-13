@@ -493,6 +493,7 @@ type Message struct {
 	// homeserver may still have received it.
 	SendAborted     bool
 	DecryptionError string
+	MegolmSessionID id.SessionID
 	// SenderDeviceInsecure marks messages from a device its owner has not
 	// cross-signed (MSC4153).
 	SenderDeviceInsecure bool

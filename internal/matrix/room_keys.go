@@ -11,8 +11,27 @@ import (
 	"errors"
 	"fmt"
 
+	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
 	"maunium.net/go/mautrix/crypto"
+	"maunium.net/go/mautrix/id"
 )
+
+// RerequestSession queues a fresh backup lookup and key request. Success
+// means queued, not decrypted; EventsDecrypted delivers recovered messages.
+func (s *Service) RerequestSession(ctx context.Context, roomID id.RoomID, sessionID id.SessionID, sender id.UserID) error {
+	if s.client == nil || s.client.API == nil || s.client.DB == nil {
+		return ErrClientUnavailable
+	}
+	if roomID == "" {
+		return ErrNoRoomSelected
+	}
+	if sessionID == "" || sender == "" {
+		return errors.New("missing session ID or sender")
+	}
+	return s.client.API.RerequestSession(ctx, &jsoncmd.RerequestSessionParams{
+		RoomID: roomID, SessionID: sessionID, Sender: sender,
+	})
+}
 
 // Key export file layout from the Matrix spec "Key exports" section.
 const (

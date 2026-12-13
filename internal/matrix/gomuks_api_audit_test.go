@@ -98,7 +98,7 @@ func TestGomuksAPIAudit(t *testing.T) {
 		"ReprocessExistingEvent":         {skipped, "hicli owns event processing and decryption retries"},
 		"RequestOpenIDToken":             {skipped, "No third-party OpenID integration"},
 		"RequestQueuedSessions":          {skipped, "hicli drains session requests in the background"},
-		"RerequestSession":               {skipped, "Only automatic session requests are available"},
+		"RerequestSession":               {used, "room_keys.go"},
 		"Resend":                         {used, "client_send.go"},
 		"ResendEvent":                    {skipped, "client_send.go uses HiClient.Resend by transaction ID"},
 		"ResetEncryption":                {skipped, "encryption_reset.go orchestrates recovery and reset"},

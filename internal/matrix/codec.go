@@ -833,6 +833,7 @@ func (s eventDecoder) convertEvent(ev *database.Event) *state.Message {
 		SendError:       sendErr,
 		SendAborted:     sendErr == hicli.SendErrorAborted,
 		DecryptionError: ev.DecryptionError,
+		MegolmSessionID: ev.MegolmSessionID,
 		ThreadRoot:      threadRootOf(ev),
 	}
 
