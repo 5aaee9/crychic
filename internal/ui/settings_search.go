@@ -106,6 +106,7 @@ var settingsEntries = []settingsEntry{
 	{tab: "general", label: locales.Messages.AppearanceColorScheme, anchor: locales.Messages.AppearanceColorScheme},
 	{tab: "general", label: locales.Messages.AppearanceAccent, anchor: locales.Messages.AppearanceAccent},
 	{tab: "general", label: locales.Messages.Language, anchor: locales.Messages.Language},
+	{tab: "general", label: locales.Messages.SettingsSendKey, anchor: locales.Messages.SettingsSendKey},
 	{tab: "translation", label: locales.Messages.TranslationTitle},
 	{tab: "translation", label: locales.Messages.TranslationEnable, anchor: locales.Messages.TranslationEnable},
 	// The rows below the switch show only while translation is on.

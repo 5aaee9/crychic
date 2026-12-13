@@ -268,7 +268,7 @@ func (a *App) composerSuggestPopup(
 	cx *core.Scope,
 	suggest *core.Suggest,
 	itemsFn func(trigger, query string) []composerSuggestItem,
-) core.Node {
+) (core.Node, func() bool) {
 	itemsMemo := core.NewMemoFunc(cx, func() []composerSuggestItem {
 		if !suggest.Open() || itemsFn == nil {
 			return nil
@@ -539,5 +539,5 @@ func (a *App) composerSuggestPopup(
 		},
 	}
 
-	return core.Group{keys, popup}
+	return core.Group{keys, popup}, shown
 }

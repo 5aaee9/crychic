@@ -101,3 +101,27 @@ func TestPrivacyPreferencesDefaultsAndRoundTrip(t *testing.T) {
 		t.Fatalf("reset round-trip privacy = (%v, %v), want (false, false)", loaded.PrivateReadReceipts, loaded.DisableTypingNotifications)
 	}
 }
+
+func TestSendKeyPreferenceLoad(t *testing.T) {
+	dir := t.TempDir()
+	if got := LoadPreferences(dir).SendKey; got != SendKeyEnter {
+		t.Fatalf("default SendKey = %q, want %q", got, SendKeyEnter)
+	}
+
+	prefs := DefaultPreferences()
+	prefs.SendKey = SendKeyShiftEnter
+	if err := SavePreferences(dir, prefs); err != nil {
+		t.Fatalf("SavePreferences: %v", err)
+	}
+	if got := LoadPreferences(dir).SendKey; got != SendKeyShiftEnter {
+		t.Fatalf("loaded SendKey = %q, want %q", got, SendKeyShiftEnter)
+	}
+
+	raw := []byte(`{"send_key":"invalid"}`)
+	if err := os.WriteFile(filepath.Join(dir, "preferences.json"), raw, 0o600); err != nil {
+		t.Fatalf("write raw prefs: %v", err)
+	}
+	if got := LoadPreferences(dir).SendKey; got != SendKeyEnter {
+		t.Fatalf("invalid SendKey = %q, want %q", got, SendKeyEnter)
+	}
+}

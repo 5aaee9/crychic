@@ -396,6 +396,16 @@ verifyDialogTitle: Device Verification
 settingsTabProfile: Profile
 settingsTabAccount: Account
 settingsTabGeneral: General
+settingsGroupChat: Chat
+settingsSendKey:
+  message: Send with
+  description: Row title in General settings choosing which key sends a message.
+settingsSendKeyEnter:
+  message: Enter
+  description: Option to send messages with the Enter key.
+settingsSendKeyShiftEnter:
+  message: Shift+Enter
+  description: Option to send messages with the Shift+Enter shortcut.
 settingsTabStickers: Stickers & Emoji
 settingsTabNotifications: Notifications
 settingsTabPrivacy: Privacy & Security
@@ -1380,6 +1390,7 @@ chatEmojisStickers: Emojis & stickers
 chatSaveEdit: Save edit
 chatSendMessage: Send message
 chatSendTooltip: Send message (Ctrl+Enter without format)
+chatSendTooltipShiftEnter: Send message (Shift+Enter, Ctrl+Enter without format)
 chatOrigMsgNotLoaded: Original message not loaded
 chatOrigMsgNotFound: Original message not found in history
 

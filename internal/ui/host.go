@@ -209,6 +209,27 @@ func (a *App) setLanguage(cx *core.Scope, lang string) {
 	})
 }
 
+func (a *App) sendKeyMode() config.SendKeyMode {
+	if a.sendKey == nil {
+		return config.SendKeyEnter
+	}
+	return a.sendKey.Get()
+}
+
+func (a *App) setSendKey(mode config.SendKeyMode) {
+	if mode != config.SendKeyShiftEnter {
+		mode = config.SendKeyEnter
+	}
+	if a.sendKey != nil {
+		a.sendKey.Set(mode)
+	}
+	if a.prefsStore != nil {
+		a.prefsStore.Save(func(p *config.Preferences) {
+			p.SendKey = mode
+		})
+	}
+}
+
 func (a *App) toggleRightPane(pane string) {
 	if pane != "thread" {
 		a.closeThread()

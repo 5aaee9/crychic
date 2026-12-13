@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/state"
 	"strings"
@@ -50,6 +51,18 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 			{Text: "@"},
 			{Text: "#"},
 		},
+	})
+	suggestPopup, suggestShown := a.composerSuggestPopup(cx, suggest, func(trigger, query string) []composerSuggestItem {
+		switch trigger {
+		case "/":
+			return a.slashSuggestItems(cx, a.selectedRoom.Get(), query)
+		case "@":
+			return a.mentionSuggestItems(cx, a.selectedRoom.Get(), query)
+		case "#":
+			return a.roomSuggestItems(cx, query)
+		default:
+			return nil
+		}
 	})
 	cx.OnKeyWith("ctrl+enter", core.KeyOptions{When: core.KeyAlways}, func() {
 		if composerFocused.Get() {
@@ -544,67 +557,75 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 								},
 							}),
 							// Multiline message input
-							core.Input{
-								Ref:            composerInputRef,
-								Value:          cs.text.Get,
-								Suggest:        suggest,
-								Multiline:      true,
-								SubmitBehavior: core.SubmitBehaviorSubmit,
-								ReturnKeyType:  core.ReturnKeySend,
-								PlaceholderFunc: func() string {
-									if !cs.isMain() {
-										return locales.ThreadReplyPlaceholder(cx)
-									}
-									if r := currentRoom(); r.Name != "" {
-										return locales.ChatMessagePlaceholder(cx, r.Name)
-									}
-									return locales.ChatWriteMessage(cx)
-								},
-								OnChange: func(s string) {
-									a.noteInput()
-									if s == "" {
-										cs.clearDraftTranslation()
-										composerHeight.Set(composerMinH)
-									} else if cs.translating.GetUntracked() {
-										cs.cancelDraftTranslation()
-									}
-									cs.text.Set(s)
-									if a.matrix != nil && a.selectedRoom.Get() != "" {
-										a.matrix.SetTyping(context.Background(), a.selectedRoom.Get(), len(s) > 0)
-									}
-								},
-								OnContentSizeChange: func(sz core.Size) {
-									if cs.text.Get() == "" {
-										composerHeight.Set(composerMinH)
-										return
-									}
-									composerHeight.Set(composerHeightForContent(sz.Height))
-								},
-								OnFocus:             func() { composerFocused.Set(true) },
-								OnBlur:              func() { composerFocused.Set(false) },
-								OnCompositionChange: func(c core.Composition) { composing.Set(c.Composing) },
-								OnPaste:             func(pe core.PasteEvent) { a.handleComposerPaste(cx, cs, pe) },
-								OnSubmit:            func(string) { sendCurrent(true) },
-								StyleFunc: func() core.Style {
-									p := a.palette()
-									h := composerMinH
-									if cs.text.Get() != "" {
-										h = composerHeight.Get()
-									}
-									return core.Style{
-										FlexGrow:          1,
-										FlexShrink:        core.Shrink(1),
-										MinWidth:          core.Pt(0),
-										Height:            core.Pt(h),
-										Padding:           core.Edges{Left: 4, Top: 6, Right: 4, Bottom: 6},
-										FontSize:          14,
-										LineHeight:        composerLineH,
-										TextAlignVertical: core.TextAlignVerticalTop,
-										Color:             p.Text,
-										SelectionColor:    p.SelectionBG,
-									}
-								},
-							},
+							core.Dynamic(func(_ *core.Scope) core.Node {
+								submitBehavior := core.SubmitBehaviorSubmit
+								returnKey := core.ReturnKeySend
+								if a.sendKeyMode() == config.SendKeyShiftEnter {
+									submitBehavior = core.SubmitBehaviorNewline
+									returnKey = core.ReturnKeyDefault
+								}
+								return core.Input{
+									Ref:            composerInputRef,
+									Value:          cs.text.Get,
+									Suggest:        suggest,
+									Multiline:      true,
+									SubmitBehavior: submitBehavior,
+									ReturnKeyType:  returnKey,
+									PlaceholderFunc: func() string {
+										if !cs.isMain() {
+											return locales.ThreadReplyPlaceholder(cx)
+										}
+										if r := currentRoom(); r.Name != "" {
+											return locales.ChatMessagePlaceholder(cx, r.Name)
+										}
+										return locales.ChatWriteMessage(cx)
+									},
+									OnChange: func(s string) {
+										a.noteInput()
+										if s == "" {
+											cs.clearDraftTranslation()
+											composerHeight.Set(composerMinH)
+										} else if cs.translating.GetUntracked() {
+											cs.cancelDraftTranslation()
+										}
+										cs.text.Set(s)
+										if a.matrix != nil && a.selectedRoom.Get() != "" {
+											a.matrix.SetTyping(context.Background(), a.selectedRoom.Get(), len(s) > 0)
+										}
+									},
+									OnContentSizeChange: func(sz core.Size) {
+										if cs.text.Get() == "" {
+											composerHeight.Set(composerMinH)
+											return
+										}
+										composerHeight.Set(composerHeightForContent(sz.Height))
+									},
+									OnFocus:             func() { composerFocused.Set(true) },
+									OnBlur:              func() { composerFocused.Set(false) },
+									OnCompositionChange: func(c core.Composition) { composing.Set(c.Composing) },
+									OnPaste:             func(pe core.PasteEvent) { a.handleComposerPaste(cx, cs, pe) },
+									OnSubmit:            func(string) { sendCurrent(true) },
+									StyleFunc: func() core.Style {
+										p := a.palette()
+										h := composerMinH
+										if cs.text.Get() != "" {
+											h = composerHeight.Get()
+										}
+										return core.Style{
+											FlexGrow:          1,
+											FlexShrink:        core.Shrink(1),
+											MinWidth:          core.Pt(0),
+											Height:            core.Pt(h),
+											Padding:           core.Edges{Left: 4, Top: 6, Right: 4, Bottom: 6},
+											FontSize:          14,
+											LineHeight:        composerLineH,
+											TextAlignVertical: core.TextAlignVerticalTop,
+											Color:             p.Text,
+											SelectionColor:    p.SelectionBG,
+										}
+									},
+								}
+							}),
 							// Draft translation button (.flat circular, left-click translates, right-click picks language)
 							a.composerTranslateButton(cx, cs, translateMenuOpen),
 							// Emojis & stickers picker (.flat circular, right-anchored)
@@ -619,7 +640,12 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 										}
 										return locales.ChatSendMessage(cx)
 									},
-									Tooltip: a.tooltipFunc(func() string { return locales.ChatSendTooltip(cx) }),
+									Tooltip: a.tooltipFunc(func() string {
+										if a.sendKeyMode() == config.SendKeyShiftEnter {
+											return locales.ChatSendTooltipShiftEnter(cx)
+										}
+										return locales.ChatSendTooltip(cx)
+									}),
 									OnPress: func(core.PressEvent) { sendCurrent(true) },
 									StyleFunc: func() core.Style {
 										p := a.palette()
@@ -672,6 +698,15 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 					},
 				},
 			},
+			// Shift+Enter sends when configured so Enter stays available for newlines.
+			core.Show{When: func() bool {
+				return a.sendKeyMode() == config.SendKeyShiftEnter && composerFocused.Get() && !composing.Get() && !suggestShown()
+			}, Then: func(cx *core.Scope) core.Node {
+				cx.OnKeyWith("shift+enter", core.KeyOptions{When: core.KeyAlways, FocusWithin: composerInputRef}, func() {
+					sendCurrent(true)
+				})
+				return nil
+			}},
 			// Up in an empty composer edits the newest own message. Bound only
 			// while empty so it never steals caret movement from typed text.
 			core.Show{When: func() bool {
@@ -682,18 +717,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 				})
 				return nil
 			}},
-			a.composerSuggestPopup(cx, suggest, func(trigger, query string) []composerSuggestItem {
-				switch trigger {
-				case "/":
-					return a.slashSuggestItems(cx, a.selectedRoom.Get(), query)
-				case "@":
-					return a.mentionSuggestItems(cx, a.selectedRoom.Get(), query)
-				case "#":
-					return a.roomSuggestItems(cx, query)
-				default:
-					return nil
-				}
-			}),
+			suggestPopup,
 		},
 	}
 }

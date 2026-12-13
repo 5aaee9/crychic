@@ -328,6 +328,10 @@ verifyDialogTitle: 设备验证
 settingsTabProfile: 个人资料
 settingsTabAccount: 账号
 settingsTabGeneral: 通用
+settingsGroupChat: 聊天
+settingsSendKey: 发送快捷键
+settingsSendKeyEnter: Enter
+settingsSendKeyShiftEnter: Shift+Enter
 settingsTabStickers: 贴纸与表情
 settingsTabNotifications: 通知
 settingsTabPrivacy: 隐私与安全
@@ -1290,6 +1294,7 @@ chatEmojisStickers: 表情与贴纸
 chatSaveEdit: 保存编辑
 chatSendMessage: 发送消息
 chatSendTooltip: 发送消息（Ctrl+Enter 纯文本发送）
+chatSendTooltipShiftEnter: 发送消息（Shift+Enter 发送，Ctrl+Enter 纯文本发送）
 chatOrigMsgNotLoaded: 原始消息尚未加载
 chatOrigMsgNotFound: 在历史记录中未找到原始消息
 

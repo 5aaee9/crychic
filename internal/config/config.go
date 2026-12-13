@@ -24,6 +24,16 @@ const (
 	ThemeLatte ThemeMode = "latte"
 )
 
+// SendKeyMode chooses which key sends a message in the composer.
+type SendKeyMode string
+
+const (
+	// SendKeyEnter sends on Enter and inserts a newline on Shift+Enter.
+	SendKeyEnter SendKeyMode = ""
+	// SendKeyShiftEnter sends on Shift+Enter and inserts a newline on Enter.
+	SendKeyShiftEnter SendKeyMode = "shift_enter"
+)
+
 // AppearanceMode chooses light, dark, or following the operating system.
 type AppearanceMode string
 
@@ -180,6 +190,8 @@ type Preferences struct {
 	Accent      AccentChoice   `json:"accent,omitempty"`
 	// Language is a BCP 47 tag (e.g. "en", "zh-Hans"), or "" to follow the OS.
 	Language string `json:"language,omitempty"`
+	// SendKey chooses whether Enter or Shift+Enter sends a composer message.
+	SendKey SendKeyMode `json:"send_key,omitempty"`
 	// LogLevel is a zerolog level name, or "" for info.
 	LogLevel          string `json:"log_level,omitempty"`
 	MediaCacheMB      int    `json:"media_cache_mb,omitempty"`
@@ -345,6 +357,11 @@ func LoadPreferences(dir string) Preferences {
 		prefs.Accent = AccentDefault
 	}
 	prefs.Language = strings.TrimSpace(prefs.Language)
+	switch prefs.SendKey {
+	case SendKeyEnter, SendKeyShiftEnter:
+	default:
+		prefs.SendKey = SendKeyEnter
+	}
 	prefs.Translation.normalizeLoaded()
 	prefs.Proxy.normalizeLoaded()
 	if prefs.MediaCacheMB < 128 || prefs.MediaCacheMB > 8192 {

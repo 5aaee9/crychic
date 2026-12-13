@@ -361,6 +361,23 @@ func (s *settingsState) appearancePage(cx *core.Scope) core.Node {
 					"settings-translation-row",
 				),
 			),
+			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsGroupChat(cx) }, nil,
+				withTestID(
+					s.app.adwInlineToggleRow(cx, func() string { return locales.SettingsSendKey(cx) }, []adwToggleOption{
+						{
+							LabelFunc: func() string { return locales.SettingsSendKeyEnter(cx) },
+							Active:    func() bool { return s.app.sendKeyMode() == config.SendKeyEnter },
+							OnPress:   func() { s.app.setSendKey(config.SendKeyEnter) },
+						},
+						{
+							LabelFunc: func() string { return locales.SettingsSendKeyShiftEnter(cx) },
+							Active:    func() bool { return s.app.sendKeyMode() == config.SendKeyShiftEnter },
+							OnPress:   func() { s.app.setSendKey(config.SendKeyShiftEnter) },
+						},
+					}),
+					"settings-send-key",
+				),
+			),
 		},
 	}
 }
