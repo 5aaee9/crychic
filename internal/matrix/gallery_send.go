@@ -22,7 +22,7 @@ type Gallery struct {
 }
 
 func (s *Service) SendGallery(ctx context.Context, roomID id.RoomID, gallery Gallery) error {
-	if s == nil || s.client == nil || s.client.Account == nil {
+	if s.client == nil || s.client.Account == nil {
 		return ErrClientUnavailable
 	}
 	if roomID == "" {
