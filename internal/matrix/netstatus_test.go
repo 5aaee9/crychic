@@ -17,6 +17,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"crychic/internal/config"
+	"crychic/internal/netproxy"
 	"crychic/internal/state"
 )
 
@@ -30,6 +31,10 @@ func TestClassifySyncError(t *testing.T) {
 		{`Get "https://example.org/_matrix/client/v3/sync": dial tcp 192.0.2.1:443: connect: connection refused`, ConnOffline, ProblemNoNetwork},
 		{`Get "https://example.org/_matrix/client/v3/sync": net/http: timeout awaiting response headers`, ConnOffline, ProblemTimeout},
 		{`Get "https://example.org/_matrix/client/v3/sync": tls: failed to verify certificate: x509: certificate signed by unknown authority`, ConnServerError, ProblemCertificate},
+		{"HTTP 407", ConnOffline, ProblemProxy},
+		{"proxyconnect tcp: i/o timeout", ConnOffline, ProblemProxy},
+		{"socks connect tcp: connection refused", ConnOffline, ProblemProxy},
+		{"SOCKS5: username/password authentication failed", ConnOffline, ProblemProxy},
 		{`M_LIMIT_EXCEEDED (HTTP 429): Too Many Requests`, ConnServerError, ProblemRateLimited},
 		{`failed to GET /_matrix/client/v3/sync (HTTP 502): Bad Gateway`, ConnServerError, ProblemServerDown},
 		{`M_UNKNOWN_TOKEN (HTTP 401): Invalid access token`, ConnAccountError, ProblemSessionEnded},
@@ -222,6 +227,9 @@ func TestProbeInternet(t *testing.T) {
 	}
 
 	m.internet.Store(uint32(internetUp))
+	if s, p := m.locate(ConnOffline, ProblemProxy); s != ConnOffline || p != ProblemProxy {
+		t.Errorf("proxy failure: %v, %v", s, p)
+	}
 	if s, p := m.locate(ConnOffline, ProblemTimeout); s != ConnServerError || p != ProblemTimeout {
 		t.Errorf("internet up: %v, %v", s, p)
 	}
@@ -236,6 +244,62 @@ func TestRetryDelay(t *testing.T) {
 		for range 20 {
 			if got := retryDelay(n); got < want*8/10 || got > want*12/10 {
 				t.Fatalf("retryDelay(%d) = %v, want %v ± 20%%", n, got, want)
+			}
+		}
+	}
+}
+
+func testProxyRouter() *netproxy.Router {
+	return netproxy.NewRouter(netproxy.WithGetenv(func(string) string { return "" }), netproxy.WithSystemDetector(func(context.Context) netproxy.SystemProxy { return netproxy.SystemProxy{} }))
+}
+
+func proxyPrefsFor(srv *httptest.Server) config.ProxyPrefs {
+	addr := srv.Listener.Addr().(*net.TCPAddr)
+	return config.ProxyPrefs{Mode: config.ProxyModeManual, Scheme: config.ProxySchemeHTTP, Host: addr.IP.String(), Port: addr.Port}
+}
+
+func TestApplyNetworkProxyHotSwitchesClient(t *testing.T) {
+	s, err := NewService(config.Dirs{Data: t.TempDir()}, zerolog.Nop(), state.NewStore(), nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Stop)
+	router := testProxyRouter()
+	s.SetProxyRouter(router)
+	server := func(name string) *httptest.Server {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-Route", name)
+			w.WriteHeader(http.StatusNoContent)
+		}))
+		t.Cleanup(srv.Close)
+		return srv
+	}
+	direct := server("direct")
+	for _, route := range []string{"A", "B", "direct"} {
+		target := "http://example.invalid/"
+		prefs := config.ProxyPrefs{Mode: config.ProxyModeOff}
+		if route == "direct" {
+			target = direct.URL
+		} else {
+			prefs = proxyPrefsFor(server(route))
+		}
+		s.net.internet.Store(uint32(internetUp))
+		router.Apply(prefs, "")
+		s.ApplyNetworkProxy()
+		if internetState(s.net.internet.Load()) != internetUnknown {
+			t.Fatal("stale connectivity result")
+		}
+		for _, client := range append(s.media.clients(), s.client.Client.Client, s.net.probeClient) {
+			if route == "direct" && client == s.media.publicClient {
+				continue
+			}
+			resp, err := client.Get(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			resp.Body.Close()
+			if got := resp.Header.Get("X-Route"); got != route {
+				t.Fatalf("route %q, want %q", got, route)
 			}
 		}
 	}

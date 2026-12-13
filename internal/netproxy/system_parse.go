@@ -45,6 +45,14 @@ func parseGNOME(raw string) SystemProxy {
 	return c
 }
 
+func socksURL(raw string) string {
+	raw = strings.TrimPrefix(raw, "socks://")
+	if raw != "" && !strings.Contains(raw, "://") {
+		return "socks5://" + raw
+	}
+	return raw
+}
+
 func parseKDE(raw string) SystemProxy {
 	v := map[string]string{}
 	active := false
@@ -65,7 +73,7 @@ func parseKDE(raw string) SystemProxy {
 		return SystemProxy{}
 	}
 	get := func(key string) string { return strings.Replace(v[key], " ", ":", 1) }
-	return SystemProxy{HTTP: get("httpProxy"), HTTPS: get("httpsProxy"), All: get("socksProxy"), Bypass: config.ParseBypassList(v["NoProxyFor"])}
+	return SystemProxy{HTTP: get("httpProxy"), HTTPS: get("httpsProxy"), All: socksURL(get("socksProxy")), Bypass: config.ParseBypassList(v["NoProxyFor"])}
 }
 
 func parseScutil(raw string) SystemProxy {
@@ -117,10 +125,7 @@ func parseWindows(enabled bool, server, override, pac string) SystemProxy {
 		case "https":
 			c.HTTPS = val
 		case "socks":
-			c.All = strings.TrimPrefix(val, "socks://")
-			if !strings.Contains(c.All, "://") {
-				c.All = "socks5://" + c.All
-			}
+			c.All = socksURL(val)
 		}
 	}
 	return c

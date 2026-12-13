@@ -124,6 +124,9 @@ func proxyURL(raw string) *url.URL {
 	if err != nil || u.Hostname() == "" {
 		return nil
 	}
+	if u.Scheme == "socks" {
+		u.Scheme = "socks5"
+	}
 	return u
 }
 

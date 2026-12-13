@@ -19,6 +19,7 @@ import (
 	"go.mau.fi/util/exsync"
 	"maunium.net/go/mautrix"
 
+	"crychic/internal/netproxy"
 	"crychic/internal/state"
 )
 
@@ -56,6 +57,7 @@ const (
 	ProblemUnknown
 	// ProblemCaptivePortal: the network wants the user to sign in first.
 	ProblemCaptivePortal
+	ProblemProxy
 )
 
 // classifySyncError maps a sync error to the state and cause the user cares
@@ -79,6 +81,8 @@ func classifySyncError(text string) (ConnState, ConnProblem) {
 		return ConnAccountError, ProblemAccountSuspended
 	case has("M_LIMIT_EXCEEDED", "HTTP 429"):
 		return ConnServerError, ProblemRateLimited
+	case netproxy.IsProxyErrorText(text):
+		return ConnOffline, ProblemProxy
 	case has("x509:", "tls: failed to verify", "certificate"):
 		return ConnServerError, ProblemCertificate
 	case has("Client.Timeout", "timeout awaiting", "i/o timeout", "deadline exceeded", "TLS handshake timeout"):
@@ -572,6 +576,7 @@ func (s *Service) startNetMeter() {
 		s.net.stop()
 	}
 	m := newNetMeter()
+	bindClientProxy(m.probeClient, s.proxyRouter().Proxy)
 	s.net = m
 	cli := s.client.Client
 	m.meterClient(cli.Client)
@@ -700,7 +705,7 @@ func probeInternet(ctx context.Context, c *http.Client, url string) internetStat
 // locate narrows down a failure to reach the server with the last
 // connectivity check: with the internet up, it is the server's problem.
 func (m *netMeter) locate(state ConnState, problem ConnProblem) (ConnState, ConnProblem) {
-	if m == nil || state != ConnOffline {
+	if m == nil || state != ConnOffline || problem == ProblemProxy {
 		return state, problem
 	}
 	switch internetState(m.internet.Load()) {
@@ -790,7 +795,12 @@ func (s *Service) SetNetworkOnline(online bool) {
 	if s == nil || s.net == nil {
 		return
 	}
-	if s.net.systemOffline.Swap(!online) == !online {
+	changed := online && s.proxyRouter().RefreshSystem(context.Background())
+	if s.net.systemOffline.Swap(!online) == !online && !changed {
+		return
+	}
+	if changed {
+		s.ApplyNetworkProxy()
 		return
 	}
 	s.notify()

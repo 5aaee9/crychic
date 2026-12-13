@@ -14,6 +14,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"crychic/internal/cache"
+	"crychic/internal/netproxy"
 )
 
 const (
@@ -108,9 +109,11 @@ type MediaManager struct {
 
 // NewMediaManager creates a MediaManager with bounded L1/L2 caches.
 func NewMediaManager(client mediaSession, cacheStore *cache.Store) *MediaManager {
-	pub := newPublicHTTPClient(http.ProxyFromEnvironment)
-	pub.Timeout = 10 * time.Second
-	return &MediaManager{
+	return newMediaManager(client, cacheStore, netproxy.Default())
+}
+
+func newMediaManager(client mediaSession, cacheStore *cache.Store, r *netproxy.Router) *MediaManager {
+	m := &MediaManager{
 		client: client,
 		cache:  cacheStore,
 		httpClient: &http.Client{
@@ -120,7 +123,6 @@ func NewMediaManager(client mediaSession, cacheStore *cache.Store) *MediaManager
 			Timeout: 20 * time.Second,
 		},
 		fileClient:     newFileClient(),
-		publicClient:   pub,
 		sem:            make(chan struct{}, maxConcurrentFetches),
 		decodeSem:      make(chan struct{}, 4),
 		largeDecodeSem: make(chan struct{}, 1),
@@ -128,4 +130,18 @@ func NewMediaManager(client mediaSession, cacheStore *cache.Store) *MediaManager
 		failed:         make(map[string]failedFetch),
 		extAttempts:    make(map[string]int),
 	}
+	m.bindProxy(r)
+	return m
+}
+
+func (m *MediaManager) bindProxy(r *netproxy.Router) {
+	for _, c := range []*http.Client{m.httpClient, m.imageClient, m.fileClient} {
+		bindClientProxy(c, r.Proxy)
+	}
+	m.publicClient = newPublicHTTPClient(r)
+	m.publicClient.Timeout = 10 * time.Second
+}
+
+func (m *MediaManager) clients() []*http.Client {
+	return []*http.Client{m.httpClient, m.imageClient, m.fileClient, m.publicClient}
 }

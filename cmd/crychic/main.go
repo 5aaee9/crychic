@@ -30,6 +30,7 @@ import (
 	"crychic/internal/cache"
 	"crychic/internal/config"
 	"crychic/internal/matrix"
+	"crychic/internal/netproxy"
 	"crychic/internal/profiling"
 	"crychic/internal/state"
 	"crychic/internal/ui"
@@ -175,6 +176,20 @@ func main() {
 			log.Warn().Err(err).Msg("Failed to save preferences")
 		})
 
+		secrets := cx.Secrets()
+		secrets.Service = "crychic.moe"
+		proxyRouter := netproxy.NewRouter()
+		var proxyPassword string
+		if prefs.Proxy.Mode == config.ProxyModeManual && prefs.Proxy.CredentialID != "" {
+			if password, _, err := secrets.Get(prefs.Proxy.CredentialID); err != nil {
+				log.Warn().Err(err).Msg("Failed to read proxy password")
+			} else {
+				proxyPassword = password
+			}
+		}
+		proxyRouter.Apply(prefs.Proxy, proxyPassword)
+		netproxy.InstallDefault(proxyRouter)
+
 		store := state.NewStore()
 		app = ui.NewApp(dirs, prefsStore, store)
 		app.SetProfiler(prof)
@@ -185,8 +200,6 @@ func main() {
 			app.SetExitReport(report)
 		}
 
-		secrets := cx.Secrets()
-		secrets.Service = "crychic.moe"
 		app.SetTranslationSecrets(secrets)
 		app.SetTranslationCache(cacheStore)
 		startupCtx, cancelStartup := context.WithCancel(context.Background())

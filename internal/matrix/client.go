@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"net/http"
 	"os"
 	"path/filepath"
 	"sync"
@@ -28,12 +27,14 @@ import (
 
 	"crychic/internal/cache"
 	"crychic/internal/config"
+	"crychic/internal/netproxy"
 	"crychic/internal/secretstore"
 	"crychic/internal/state"
 )
 
 // Service manages Matrix synchronization, encryption, and actions for the UI state.
 type Service struct {
+	proxy   *netproxy.Router
 	dirs    config.Dirs
 	prefs   *config.PrefsStore
 	log     zerolog.Logger
@@ -248,6 +249,7 @@ func (s *Service) openClient(ctx context.Context, secrets secretstore.Store) err
 		pickleKey,
 		s.handleEvent,
 	)
+	bindClientProxy(s.client.Client.Client, s.proxyRouter().Proxy)
 	s.client.InitialDeviceDisplayName = "Crychic Desktop"
 	cursors := s.slidingCursors()
 	// Cursors from a lost database would resume a connection whose rooms are not stored locally.
@@ -285,8 +287,8 @@ func (s *Service) openClient(ctx context.Context, secrets secretstore.Store) err
 		s.sqlDB = nil
 		return err
 	}
-	s.media = NewMediaManager(&hicliSession{svc: s}, s.cache)
-	for _, c := range []*http.Client{s.media.httpClient, s.media.imageClient, s.media.fileClient, s.media.publicClient} {
+	s.media = newMediaManager(&hicliSession{svc: s}, s.cache, s.proxyRouter())
+	for _, c := range s.media.clients() {
 		s.net.meterClient(c)
 	}
 	if err := s.ensureReadPositionTable(ctx); err != nil {

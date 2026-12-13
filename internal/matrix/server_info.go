@@ -23,6 +23,8 @@ import (
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/federation"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/netproxy"
 )
 
 const serverInfoPartTimeout = 10 * time.Second
@@ -163,20 +165,22 @@ func wellKnownURL(serverName, name string) string {
 
 // ownServerInfoEndpoints may reach private addresses, where the user's own
 // homeserver often lives.
-func ownServerInfoEndpoints() serverInfoEndpoints {
-	return federationServerInfoEndpoints(http.DefaultClient, func(net.IP) bool { return true })
+func ownServerInfoEndpoints(r *netproxy.Router) serverInfoEndpoints {
+	return federationServerInfoEndpoints(r, http.DefaultClient, func(net.IP) bool { return true })
 }
 
 // remoteServerInfoEndpoints reach only public addresses, so a server name
 // someone else chose cannot steer requests into the local network.
-func remoteServerInfoEndpoints() serverInfoEndpoints {
-	return federationServerInfoEndpoints(newPublicHTTPClient(http.ProxyFromEnvironment), federation.DefaultAllowIP)
+func remoteServerInfoEndpoints(r *netproxy.Router) serverInfoEndpoints {
+	return federationServerInfoEndpoints(r, newPublicHTTPClient(r), federation.DefaultAllowIP)
 }
 
-func federationServerInfoEndpoints(httpClient *http.Client, allowIP func(net.IP) bool) serverInfoEndpoints {
+func federationServerInfoEndpoints(r *netproxy.Router, httpClient *http.Client, allowIP func(net.IP) bool) serverInfoEndpoints {
 	newClient := func() *federation.Client {
 		cli := federation.NewClient("", nil, nil, exhttp.SensibleClientSettings)
 		cli.AllowIP = allowIP
+		bindClientProxy(cli.HTTP, r.Proxy)
+		bindClientProxy(cli.ExtHTTP, r.Proxy)
 		return cli
 	}
 	return serverInfoEndpoints{
@@ -210,7 +214,7 @@ func getClientJSON(ctx context.Context, cli *mautrix.Client, p pendingEndpoint, 
 // FetchServerInfo queries the account's homeserver. Each part is fetched
 // independently, so a failing endpoint only leaves its own part unknown.
 func (s *Service) FetchServerInfo(ctx context.Context) (ServerInfo, error) {
-	return s.fetchServerInfo(ctx, ownServerInfoEndpoints())
+	return s.fetchServerInfo(ctx, ownServerInfoEndpoints(s.proxyRouter()))
 }
 
 func (s *Service) fetchServerInfo(ctx context.Context, ep serverInfoEndpoints) (ServerInfo, error) {
@@ -224,7 +228,7 @@ func (s *Service) fetchServerInfo(ctx context.Context, ep serverInfoEndpoints) (
 // FetchRemoteServerInfo queries another homeserver, directly from this
 // device, through the requests that need no account there.
 func (s *Service) FetchRemoteServerInfo(ctx context.Context, serverName string) (ServerInfo, error) {
-	ep := remoteServerInfoEndpoints()
+	ep := remoteServerInfoEndpoints(s.proxyRouter())
 	defer ep.httpClient.CloseIdleConnections()
 	return s.fetchRemoteServerInfo(ctx, ep, serverName)
 }

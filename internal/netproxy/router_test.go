@@ -66,6 +66,17 @@ func TestHotSwap(t *testing.T) {
 	}
 }
 
+func TestSOCKSScheme(t *testing.T) {
+	for _, raw := range []string{"socks://x:1080", "x 1080", "x:1080"} {
+		if got := parseKDE("[Proxy Settings]\nProxyType=1\nsocksProxy=" + raw).All; got != "socks5://x:1080" {
+			t.Errorf("%q: %q", raw, got)
+		}
+	}
+	if got := proxyURL("socks://x:1080"); got.Scheme != "socks5" {
+		t.Fatal(got)
+	}
+}
+
 func TestSystemParsers(t *testing.T) {
 	for name, tc := range map[string]struct{ got, want SystemProxy }{
 		"gnome":   {parseGNOME("org.gnome.system.proxy mode 'manual'\norg.gnome.system.proxy.http host 'x'\norg.gnome.system.proxy.http port 80\norg.gnome.system.proxy ignore-hosts ['a', 'b']"), SystemProxy{HTTP: "http://x:80", Bypass: []string{"a", "b"}}},

@@ -22,6 +22,8 @@ import (
 	"go.mau.fi/gomuks/pkg/hicli"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/federation"
+
+	"crychic/internal/config"
 )
 
 // newServerInfoTestService serves routes for the client, well-known and
@@ -296,19 +298,39 @@ func TestPublicHTTPClientRejectsLocalAddresses(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	noProxy := newPublicHTTPClient(func(*http.Request) (*url.URL, error) { return nil, nil })
+	router := testProxyRouter()
+	router.Apply(config.ProxyPrefs{Mode: config.ProxyModeOff}, "")
+	noProxy := newPublicHTTPClient(router)
 	if _, err := noProxy.Get(srv.URL); !errors.Is(err, federation.ErrIPFiltered) {
 		t.Fatalf("direct request to %s: err = %v, want ErrIPFiltered", srv.URL, err)
 	}
 
 	// The user's own proxy may live on a local address.
-	proxyURL, _ := url.Parse(srv.URL)
-	viaProxy := newPublicHTTPClient(http.ProxyURL(proxyURL))
+	router.Apply(proxyPrefsFor(srv), "")
+	viaProxy := newPublicHTTPClient(router)
 	resp, err := viaProxy.Get("http://example.invalid/")
 	if err != nil {
 		t.Fatalf("request through a local proxy: %v", err)
 	}
 	_ = resp.Body.Close()
+}
+
+func TestPublicHTTPClientRevokesOldProxyOnSwitch(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	defer srv.Close()
+	router := testProxyRouter()
+	router.Apply(proxyPrefsFor(srv), "")
+	client := newPublicHTTPClient(router)
+	defer client.CloseIdleConnections()
+	resp, err := client.Get("http://example.invalid/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	router.Apply(config.ProxyPrefs{Mode: config.ProxyModeOff}, "")
+	if _, err := client.Get(srv.URL); !errors.Is(err, federation.ErrIPFiltered) {
+		t.Fatalf("old proxy: %v, want ErrIPFiltered", err)
+	}
 }
 
 func TestFetchServerInfoWithoutClient(t *testing.T) {
