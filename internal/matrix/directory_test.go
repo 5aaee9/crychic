@@ -37,7 +37,7 @@ func TestSearchRoomDirectory(t *testing.T) {
 		s.Rooms["!a:example.org"] = &state.Room{ID: "!a:example.org"}
 	})
 
-	page, err := svc.SearchRoomDirectory(context.Background(), " alpha ", "https://matrix.org/", DirectoryNetworkFilter{All: true, InstanceID: "irc"}, "s0")
+	page, err := svc.SearchRoomDirectory(context.Background(), " alpha ", "https://matrix.org/", DirectoryNetworkFilter{All: true, InstanceID: "irc"}, DirectoryAnyKind, "s0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestSearchRoomDirectoryOwnServerAndRepeatedToken(t *testing.T) {
 		_, _ = io.WriteString(w, `{"chunk":[],"next_batch":"same","total_room_count_estimate":0}`)
 	}, nil, nil)
 
-	page, err := svc.SearchRoomDirectory(context.Background(), "", "Example.org", DirectoryNetworkFilter{All: true}, "same")
+	page, err := svc.SearchRoomDirectory(context.Background(), "", "Example.org", DirectoryNetworkFilter{All: true}, DirectoryAnyKind, "same")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,12 +95,44 @@ func TestLookupUser(t *testing.T) {
 	}
 }
 
+func TestSearchRoomDirectoryKind(t *testing.T) {
+	for _, tc := range []struct {
+		kind DirectoryKind
+		want string
+	}{
+		{DirectoryRoomsOnly, `[null]`},
+		{DirectorySpacesOnly, `["m.space"]`},
+	} {
+		var gotServer string
+		var gotBody map[string]json.RawMessage
+		svc := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodPost {
+				t.Errorf("method = %s, want POST for a filter", r.Method)
+			}
+			gotServer = r.URL.Query().Get("server")
+			_ = json.NewDecoder(r.Body).Decode(&gotBody)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"chunk":[]}`)
+		}, nil, nil)
+		if _, err := svc.SearchRoomDirectory(context.Background(), "", "other.org", DirectoryNetworkFilter{}, tc.kind, ""); err != nil {
+			t.Fatal(err)
+		}
+		var filter struct {
+			RoomTypes json.RawMessage `json:"room_types"`
+		}
+		_ = json.Unmarshal(gotBody["filter"], &filter)
+		if string(filter.RoomTypes) != tc.want || gotServer != "other.org" || gotBody["server"] != nil || string(gotBody["limit"]) != "30" {
+			t.Errorf("kind %d: server = %q, body = %s", tc.kind, gotServer, gotBody)
+		}
+	}
+}
+
 func TestSearchRoomDirectoryPassesServerErrors(t *testing.T) {
 	svc := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = io.WriteString(w, `{"errcode":"M_FORBIDDEN","error":"Directory is private"}`)
 	}, nil, nil)
-	_, err := svc.SearchRoomDirectory(context.Background(), "x", "other.org", DirectoryNetworkFilter{}, "")
+	_, err := svc.SearchRoomDirectory(context.Background(), "x", "other.org", DirectoryNetworkFilter{}, DirectoryAnyKind, "")
 	if !errors.Is(err, mautrix.MForbidden) {
 		t.Fatalf("err = %v, want M_FORBIDDEN", err)
 	}
@@ -117,7 +149,7 @@ func TestSearchRoomDirectoryTimeout(t *testing.T) {
 	}, nil, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
-	if _, err := svc.SearchRoomDirectory(ctx, "", "slow.example", DirectoryNetworkFilter{}, ""); !errors.Is(err, ErrDirectoryTimeout) {
+	if _, err := svc.SearchRoomDirectory(ctx, "", "slow.example", DirectoryNetworkFilter{}, DirectoryAnyKind, ""); !errors.Is(err, ErrDirectoryTimeout) {
 		t.Fatalf("err = %v, want ErrDirectoryTimeout", err)
 	}
 }

@@ -6,6 +6,7 @@ package matrix
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"time"
 
@@ -47,29 +48,75 @@ type DirectoryPage struct {
 	Total     int
 }
 
+// DirectoryKind picks whether a room directory search lists rooms, spaces or
+// both.
+type DirectoryKind int
+
+const (
+	DirectoryAnyKind DirectoryKind = iota
+	DirectoryRoomsOnly
+	DirectorySpacesOnly
+)
+
+// roomTypes is the spec's filter.room_types for k, where null stands for
+// rooms of no type.
+func (k DirectoryKind) roomTypes() []*event.RoomType {
+	switch k {
+	case DirectoryRoomsOnly:
+		return []*event.RoomType{nil}
+	case DirectorySpacesOnly:
+		space := event.RoomTypeSpace
+		return []*event.RoomType{&space}
+	}
+	return nil
+}
+
+// publicRoomsFilter is mautrix.PublicRoomsFilter with room types that may be
+// null, which mautrix's cannot send.
+type publicRoomsFilter struct {
+	GenericSearchTerm string            `json:"generic_search_term,omitempty"`
+	RoomTypes         []*event.RoomType `json:"room_types,omitempty"`
+}
+
+type publicRoomsRequest struct {
+	mautrix.ReqPublicRooms
+	Filter *publicRoomsFilter `json:"filter,omitempty"`
+}
+
 // SearchRoomDirectory searches the public room directory of server, or of the
-// user's homeserver when server is empty, for rooms of the networks network
-// picks, continuing from since.
-func (s *Service) SearchRoomDirectory(ctx context.Context, query, server string, network DirectoryNetworkFilter, since string) (*DirectoryPage, error) {
+// user's homeserver when server is empty, for rooms of kind and of the
+// networks network picks, continuing from since.
+func (s *Service) SearchRoomDirectory(ctx context.Context, query, server string, network DirectoryNetworkFilter, kind DirectoryKind, since string) (*DirectoryPage, error) {
 	if s.client == nil || s.client.Client == nil {
 		return nil, ErrClientUnavailable
 	}
-	req := &mautrix.ReqPublicRooms{
-		Limit:  roomDirectoryPageSize,
-		Since:  since,
-		Server: s.directoryServer(server),
+	req := mautrix.ReqPublicRooms{
+		Limit: roomDirectoryPageSize,
+		Since: since,
 	}
 	if network.InstanceID != "" {
 		req.ThirdPartyInstanceID = network.InstanceID
 	} else {
 		req.IncludeAllNetworks = network.All
 	}
-	if q := strings.TrimSpace(query); q != "" {
-		req.Filter = &mautrix.PublicRoomsFilter{GenericSearchTerm: q}
-	}
 	ctx, cancel := context.WithTimeout(ctx, roomDirectoryTimeout)
 	defer cancel()
-	resp, err := s.client.Client.PublicRooms(ctx, req)
+	cli := s.client.Client
+	srv := s.directoryServer(server)
+	var resp *mautrix.RespPublicRooms
+	var err error
+	if q, types := strings.TrimSpace(query), kind.roomTypes(); q != "" || types != nil {
+		// Only the POST form takes a filter, with the server in the query.
+		var params map[string]string
+		if srv != "" {
+			params = map[string]string{"server": srv}
+		}
+		body := publicRoomsRequest{ReqPublicRooms: req, Filter: &publicRoomsFilter{GenericSearchTerm: q, RoomTypes: types}}
+		_, err = cli.MakeRequest(ctx, http.MethodPost, cli.BuildURLWithQuery(mautrix.ClientURLPath{"v3", "publicRooms"}, params), body, &resp)
+	} else {
+		req.Server = srv
+		resp, err = cli.PublicRooms(ctx, &req)
+	}
 	if errors.Is(err, context.DeadlineExceeded) {
 		return nil, ErrDirectoryTimeout
 	}

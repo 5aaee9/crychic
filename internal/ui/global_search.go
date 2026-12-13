@@ -249,6 +249,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 	})
 
 	loadDirectory := func(q, srv string, net matrix.DirectoryNetworkFilter, k matrix.DirectoryKind, since string, delay time.Duration) {
+
 		directory.Set(paletteStatus{loading: true})
 		dirFetch.start(delay, func(ctx context.Context, post func(func())) {
 			res, err := a.matrix.SearchRoomDirectory(ctx, q, srv, net, k, since)
