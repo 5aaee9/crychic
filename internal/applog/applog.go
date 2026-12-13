@@ -7,6 +7,7 @@ package applog
 
 import (
 	"archive/zip"
+	"bufio"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -211,6 +212,8 @@ type ExitReport struct {
 	Crashes []Crash
 	// Logs are the launch's log segments.
 	Logs []string
+	// Redact replaces identifiers in the archived text; see redactor.
+	Redact bool
 }
 
 // WriteZip writes the report as a zip archive: each crash trace as
@@ -218,7 +221,7 @@ type ExitReport struct {
 // pruned since.
 func (r ExitReport) WriteZip(w io.Writer) error {
 	zw := zip.NewWriter(w)
-	if err := writeReportEntries(zw, r.Crashes, r.Logs); err != nil {
+	if err := writeReportEntries(zw, exportRedactor(r.Redact), r.Crashes, r.Logs); err != nil {
 		return err
 	}
 	return zw.Close()
@@ -242,6 +245,9 @@ type Diagnostics struct {
 	Logs     []string
 	Profiles []string
 	Traces   []string
+	// Redact replaces identifiers in the logs, crash traces and UI traces;
+	// profiles hold no text from the session.
+	Redact bool
 }
 
 // WriteZip writes the diagnostics snapshot as a zip archive: info.json,
@@ -249,6 +255,7 @@ type Diagnostics struct {
 // profile files under profiles/, and UI trace files under traces/.
 func (d Diagnostics) WriteZip(w io.Writer) error {
 	zw := zip.NewWriter(w)
+	red := exportRedactor(d.Redact)
 	raw, err := json.MarshalIndent(d.Info, "", "  ")
 	if err != nil {
 		return err
@@ -260,41 +267,58 @@ func (d Diagnostics) WriteZip(w io.Writer) error {
 	if _, err := f.Write(append(raw, '\n')); err != nil {
 		return err
 	}
-	if err := writeReportEntries(zw, d.Crashes, d.Logs); err != nil {
+	if err := writeReportEntries(zw, red, d.Crashes, d.Logs); err != nil {
 		return err
 	}
 	for _, path := range d.Profiles {
-		if err := addFile(zw, "profiles/"+filepath.Base(path), path); err != nil {
+		if err := addFile(zw, nil, "profiles/"+filepath.Base(path), path); err != nil {
 			return err
 		}
 	}
 	for _, path := range d.Traces {
-		if err := addFile(zw, "traces/"+filepath.Base(path), path); err != nil {
+		if err := addFile(zw, red, "traces/"+filepath.Base(path), path); err != nil {
 			return err
 		}
 	}
 	return zw.Close()
 }
 
-func writeReportEntries(zw *zip.Writer, crashes []Crash, logs []string) error {
+// exportRedactor returns a redactor for one archive, or nil when redact is
+// false.
+func exportRedactor(redact bool) *redactor {
+	if !redact {
+		return nil
+	}
+	// Without a home directory there is no home to shorten.
+	home, _ := os.UserHomeDir()
+	return newRedactor(home)
+}
+
+func writeReportEntries(zw *zip.Writer, red *redactor, crashes []Crash, logs []string) error {
 	for i, c := range crashes {
 		f, err := zw.Create(fmt.Sprintf("crash-%s-%d.txt", c.Time.UTC().Format("20060102T150405Z"), i))
 		if err != nil {
 			return err
 		}
-		if _, err := f.Write(c.Text); err != nil {
+		text := c.Text
+		if red != nil {
+			text = []byte(red.text(string(text)))
+		}
+		if _, err := f.Write(text); err != nil {
 			return err
 		}
 	}
 	for _, path := range logs {
-		if err := addFile(zw, "logs/"+filepath.Base(path), path); err != nil {
+		if err := addFile(zw, red, "logs/"+filepath.Base(path), path); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func addFile(zw *zip.Writer, name, path string) error {
+// addFile copies path into the archive as name, line by line through red
+// when it is not nil.
+func addFile(zw *zip.Writer, red *redactor, name, path string) error {
 	src, err := os.Open(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -307,8 +331,23 @@ func addFile(zw *zip.Writer, name, path string) error {
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(dst, src)
-	return err
+	if red == nil {
+		_, err = io.Copy(dst, src)
+		return err
+	}
+	br := bufio.NewReader(src)
+	for {
+		line, readErr := br.ReadString('\n')
+		if _, err := io.WriteString(dst, red.text(line)); err != nil {
+			return err
+		}
+		if readErr == io.EOF {
+			return nil
+		}
+		if readErr != nil {
+			return readErr
+		}
+	}
 }
 
 // RouteStdlib sends the standard library logger to l. nsgo reports

@@ -380,3 +380,48 @@ func TestRouteStdlib(t *testing.T) {
 		t.Fatalf("entry = %v", entry)
 	}
 }
+
+func TestWriteZipRedacts(t *testing.T) {
+	t.Setenv("HOME", "/home/bob")
+	t.Setenv("USERPROFILE", "/home/bob")
+	dir := t.TempDir()
+	seg := filepath.Join(dir, "crychic-20261209T100000.000Z-000000.log")
+	logText := "{\"room_id\":\"!abc:example.org\",\"path\":\"/home/bob/x\"}\n{\"sender\":\"@alice:example.org\"}"
+	if err := os.WriteFile(seg, []byte(logText), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	trace := filepath.Join(dir, "trace-1.jsonl")
+	if err := os.WriteFile(trace, []byte("{\"room\":\"!abc:example.org\"}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	crashes := []Crash{{Time: launch, Text: []byte("panic: @alice:example.org")}}
+	for name, write := range map[string]func(io.Writer) error{
+		"exit report": ExitReport{Crashes: crashes, Logs: []string{seg}, Redact: true}.WriteZip,
+		"diagnostics": Diagnostics{Crashes: crashes, Logs: []string{seg}, Traces: []string{trace}, Redact: true}.WriteZip,
+	} {
+		var buf bytes.Buffer
+		if err := write(&buf); err != nil {
+			t.Fatalf("%s: WriteZip: %v", name, err)
+		}
+		zr, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range zr.File {
+			rc, err := f.Open()
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, _ := io.ReadAll(rc)
+			rc.Close()
+			for _, leak := range []string{"example.org", "alice", "/home/bob"} {
+				if strings.Contains(string(b), leak) {
+					t.Errorf("%s: %s leaks %q: %s", name, f.Name, leak, b)
+				}
+			}
+			if f.Name == "logs/"+filepath.Base(seg) && strings.Count(string(b), "\n") != 1 {
+				t.Errorf("%s: %s lines changed: %q", name, f.Name, b)
+			}
+		}
+	}
+}
