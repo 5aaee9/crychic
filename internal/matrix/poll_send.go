@@ -1,0 +1,124 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package matrix
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"go.mau.fi/gomuks/pkg/hicli/database"
+	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/state"
+)
+
+// openPoll returns the poll pollID of roomID that can still take votes.
+func (s *Service) openPoll(ctx context.Context, roomID id.RoomID, pollID id.EventID) (*database.Event, *state.Poll, error) {
+	if s == nil || s.client == nil {
+		return nil, nil, ErrClientUnavailable
+	}
+	if strings.HasPrefix(string(pollID), "~") {
+		return nil, nil, ErrPollSending
+	}
+	start, poll := s.loadPoll(ctx, roomID, pollID)
+	if poll == nil {
+		return nil, nil, ErrPollNotFound
+	}
+	if poll.Ended {
+		return nil, nil, ErrPollEnded
+	}
+	return start, poll, nil
+}
+
+func pollReference(pollID id.EventID) map[string]any {
+	return map[string]any{"rel_type": string(event.RelReference), "event_id": string(pollID)}
+}
+
+// VotePoll sends the logged-in user's vote in the poll pollID of roomID,
+// picking answers by ID; picking none takes the vote back. Unknown answers
+// are dropped and the rest cut to the poll's selection limit.
+func (s *Service) VotePoll(ctx context.Context, roomID id.RoomID, pollID id.EventID, answers []string) error {
+	_, poll, err := s.openPoll(ctx, roomID, pollID)
+	if err != nil {
+		return err
+	}
+	picked := make([]string, 0, len(answers))
+	for _, answerID := range answers {
+		known := slices.ContainsFunc(poll.Answers, func(a state.PollAnswer) bool { return a.ID == answerID })
+		if known && !slices.Contains(picked, answerID) && len(picked) < poll.MaxSelections {
+			picked = append(picked, answerID)
+		}
+	}
+	content := map[string]any{"m.relates_to": pollReference(pollID)}
+	evtType := event.EventUnstablePollResponse
+	if poll.Stable {
+		evtType = event.Type{Type: evtPollResponse, Class: event.MessageEventType}
+		content["m.selections"] = picked
+	} else {
+		content[event.EventUnstablePollResponse.Type] = map[string]any{"answers": picked}
+	}
+	if _, err := s.client.Send(ctx, roomID, evtType, content, false, false); err != nil {
+		return err
+	}
+	s.refreshPolls(ctx, roomID, []id.EventID{pollID})
+	s.notify()
+	return nil
+}
+
+// EndPoll closes the poll pollID of roomID, so no later votes count and
+// everyone sees the results. Only its sender or a user who can delete
+// others' messages may end a poll.
+func (s *Service) EndPoll(ctx context.Context, roomID id.RoomID, pollID id.EventID) error {
+	start, poll, err := s.openPoll(ctx, roomID, pollID)
+	if err != nil {
+		return err
+	}
+	if !s.CanRedactMessage(ctx, roomID, start.Sender) {
+		return ErrCannotEndPoll
+	}
+	text := pollEndFallback(poll)
+	content := map[string]any{"m.relates_to": pollReference(pollID)}
+	evtType := event.EventUnstablePollEnd
+	if poll.Stable {
+		evtType = event.Type{Type: evtPollEnd, Class: event.MessageEventType}
+		results := make(map[string]int, len(poll.Answers))
+		for _, a := range poll.Answers {
+			results[a.ID] = a.Votes
+		}
+		content["m.text"] = []map[string]string{{"body": text}}
+		content["m.poll.results"] = results
+	} else {
+		content[event.EventUnstablePollEnd.Type] = map[string]any{}
+		content["org.matrix.msc1767.text"] = text
+	}
+	if _, err := s.client.Send(ctx, roomID, evtType, content, false, false); err != nil {
+		return err
+	}
+	s.refreshPolls(ctx, roomID, []id.EventID{pollID})
+	s.notify()
+	return nil
+}
+
+// pollEndFallback is the text a poll end carries for clients without polls.
+// It is protocol text, so it is not localized.
+func pollEndFallback(poll *state.Poll) string {
+	ended := *poll
+	ended.Ended = true
+	var top []string
+	for _, a := range ended.Answers {
+		if ended.Winning(a.ID) {
+			top = append(top, a.Text)
+		}
+	}
+	switch len(top) {
+	case 0:
+		return "The poll has ended. No votes were cast."
+	case 1:
+		return "The poll has ended. Top answer: " + top[0]
+	default:
+		return "The poll has ended. Top answers: " + strings.Join(top, ", ")
+	}
+}

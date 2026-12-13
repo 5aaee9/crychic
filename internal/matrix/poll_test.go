@@ -5,12 +5,16 @@ package matrix
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/tidwall/gjson"
 	"go.mau.fi/gomuks/pkg/hicli/database"
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix/event"
@@ -319,5 +323,112 @@ func TestPollTargetOf(t *testing.T) {
 	}
 	if got := pollTargetOf(&database.Event{Type: event.EventReaction.Type, RelatesTo: "$p"}); got != "" {
 		t.Fatalf("pollTargetOf(reaction) = %q, want empty", got)
+	}
+}
+
+func TestVoteAndEndPoll(t *testing.T) {
+	sends := make(chan [2]string, 8)
+	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(r.URL.Path, "/send/") {
+			body, _ := io.ReadAll(r.Body)
+			parts := strings.Split(r.URL.Path, "/")
+			sends <- [2]string{parts[len(parts)-2], string(body)}
+			_, _ = io.WriteString(w, `{"event_id":"$sent`+parts[len(parts)-1]+`"}`)
+			return
+		}
+		_, _ = io.WriteString(w, "{}")
+	}))
+	ctx := context.Background()
+	rid := id.RoomID("!poll:example.org")
+	if err := svc.client.DB.Room.CreateRow(ctx, rid); err != nil {
+		t.Fatal(err)
+	}
+	svc.store.WithLock(func(st *state.Store) { st.Account.UserID = inviteSelf; st.Rooms[rid] = &state.Room{ID: rid} })
+	storePoll := func(evtID id.EventID, sender id.UserID, evtType, content string) *state.Message {
+		t.Helper()
+		ev := &database.Event{ID: evtID, RoomID: rid, Sender: sender, Type: evtType, Content: []byte(content), Unsigned: []byte(`{}`), Timestamp: jsontime.UM(time.UnixMilli(1))}
+		var err error
+		if ev.RowID, err = svc.client.DB.Event.Upsert(ctx, ev); err != nil {
+			t.Fatal(err)
+		}
+		msg := svc.convertEvent(ev)
+		svc.store.WithLock(func(st *state.Store) { st.Timelines[rid] = append(st.Timelines[rid], msg) })
+		return msg
+	}
+	sent := func() (string, gjson.Result) {
+		t.Helper()
+		select {
+		case s := <-sends:
+			return s[0], gjson.Parse(s[1])
+		case <-time.After(3 * time.Second):
+			t.Fatal("nothing sent")
+			return "", gjson.Result{}
+		}
+	}
+	pollOf := func(evtID id.EventID) *state.Poll {
+		var p *state.Poll
+		svc.store.WithRLock(func(st *state.Store) {
+			if i := st.MessageIndexLocked(rid, evtID); i >= 0 {
+				p = st.Timelines[rid][i].Poll
+			}
+		})
+		return p
+	}
+
+	storePoll("$theirs", "@alice:example.org", event.EventUnstablePollStart.Type, unstablePollContent)
+	if err := svc.VotePoll(ctx, rid, "$theirs", []string{"bogus", "sushi", "pizza"}); err != nil {
+		t.Fatal(err)
+	}
+	if typ, body := sent(); typ != event.EventUnstablePollResponse.Type ||
+		body.Get(`m\.relates_to.event_id`).Str != "$theirs" || body.Get(`org\.matrix\.msc3381\.poll\.response.answers`).Raw != `["sushi"]` {
+		t.Fatalf("vote sent as %s %s", typ, body.Raw)
+	}
+	if p := pollOf("$theirs"); p == nil || !p.Voted("sushi") || p.Voters != 1 {
+		t.Fatalf("poll after voting = %+v, want own vote for sushi", p)
+	}
+	if err := svc.VotePoll(ctx, rid, "$theirs", nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, body := sent(); body.Get(`org\.matrix\.msc3381\.poll\.response.answers`).Raw != `[]` {
+		t.Fatalf("cleared vote sent as %s", body.Raw)
+	}
+	if err := svc.EndPoll(ctx, rid, "$theirs"); !errors.Is(err, ErrCannotEndPoll) {
+		t.Fatalf("EndPoll(someone else's poll) = %v, want ErrCannotEndPoll", err)
+	}
+	if err := svc.VotePoll(ctx, rid, "$nothing", []string{"a"}); !errors.Is(err, ErrPollNotFound) {
+		t.Fatalf("VotePoll(no poll) = %v, want ErrPollNotFound", err)
+	}
+
+	storePoll("$mine", inviteSelf, evtPollStart, `{"m.poll":{"kind":"m.disclosed","max_selections":2,"question":{"m.text":[{"body":"Q"}]},"answers":[{"m.id":"a","m.text":[{"body":"A"}]},{"m.id":"b","m.text":[{"body":"B"}]}]}}`)
+	if err := svc.VotePoll(ctx, rid, "$mine", []string{"b", "a"}); err != nil {
+		t.Fatal(err)
+	}
+	if typ, body := sent(); typ != evtPollResponse || body.Get(`m\.selections`).Raw != `["b","a"]` {
+		t.Fatalf("stable vote sent as %s %s", typ, body.Raw)
+	}
+	if err := svc.EndPoll(ctx, rid, "$mine"); err != nil {
+		t.Fatal(err)
+	}
+	typ, body := sent()
+	if typ != evtPollEnd || body.Get(`m\.relates_to.rel_type`).Str != "m.reference" ||
+		body.Get(`m\.text.0.body`).Str != "The poll has ended. Top answers: A, B" || body.Get(`m\.poll\.results.a`).Int() != 1 {
+		t.Fatalf("end sent as %s %s", typ, body.Raw)
+	}
+	if p := pollOf("$mine"); p == nil || !p.Ended {
+		t.Fatalf("poll after ending = %+v, want ended", p)
+	}
+	if err := svc.VotePoll(ctx, rid, "$mine", []string{"a"}); !errors.Is(err, ErrPollEnded) {
+		t.Fatalf("VotePoll(ended) = %v, want ErrPollEnded", err)
+	}
+}
+
+func TestPollEndFallback(t *testing.T) {
+	p := &state.Poll{Answers: []state.PollAnswer{{ID: "a", Text: "A", Votes: 1}, {ID: "b", Text: "B"}}, Voters: 1}
+	if got := pollEndFallback(p); got != "The poll has ended. Top answer: A" {
+		t.Fatalf("fallback = %q", got)
+	}
+	if got := pollEndFallback(&state.Poll{Answers: p.Answers[1:]}); got != "The poll has ended. No votes were cast." {
+		t.Fatalf("fallback without votes = %q", got)
 	}
 }

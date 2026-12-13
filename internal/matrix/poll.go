@@ -279,20 +279,7 @@ func (s *Service) refreshPolls(ctx context.Context, roomID id.RoomID, pollIDs []
 	}
 	polls := make(map[id.EventID]*state.Poll, len(pollIDs))
 	for _, pollID := range pollIDs {
-		s.mu.Lock()
-		ev := s.eventCache.GetByID(pollID)
-		s.mu.Unlock()
-		if ev == nil {
-			ev, _ = s.client.DB.Event.GetByID(ctx, roomID, pollID)
-		}
-		if ev == nil || ev.RedactedBy != "" {
-			continue
-		}
-		raw := ev.Content
-		if len(ev.Decrypted) > 0 {
-			raw = ev.Decrypted
-		}
-		if poll := s.pollWithVotes(ctx, ev, parsePollStart(ev.GetType().Type, raw)); poll != nil {
+		if _, poll := s.loadPoll(ctx, roomID, pollID); poll != nil {
 			polls[pollID] = poll
 		}
 	}
@@ -311,6 +298,25 @@ func (s *Service) refreshPolls(ctx context.Context, roomID id.RoomID, pollIDs []
 			return changed
 		})
 	})
+}
+
+// loadPoll returns the poll start event pollID of roomID and its poll with
+// the votes counted, or a nil poll when pollID is no poll or was redacted.
+func (s *Service) loadPoll(ctx context.Context, roomID id.RoomID, pollID id.EventID) (*database.Event, *state.Poll) {
+	s.mu.Lock()
+	ev := s.eventCache.GetByID(pollID)
+	s.mu.Unlock()
+	if ev == nil && s.client != nil && s.client.DB != nil {
+		ev, _ = s.client.DB.Event.GetByID(ctx, roomID, pollID)
+	}
+	if ev == nil || ev.RedactedBy != "" {
+		return ev, nil
+	}
+	raw := ev.Content
+	if len(ev.Decrypted) > 0 {
+		raw = ev.Decrypted
+	}
+	return ev, s.pollWithVotes(ctx, ev, parsePollStart(ev.GetType().Type, raw))
 }
 
 func pollsEqual(a, b *state.Poll) bool {
