@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"go.mau.fi/gomuks/pkg/hicli"
 	"go.mau.fi/gomuks/pkg/hicli/database"
 	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
 
@@ -101,7 +103,12 @@ func (s *Service) handleEvent(raw any) {
 		s.notify()
 
 	case *jsoncmd.SendComplete:
-		if evt.Event != nil {
+		if evt.Event != nil && errors.Is(evt.Error, hicli.ErrSendCanceled) {
+			s.store.WithLock(func(st *state.Store) {
+				st.RemoveLocalEchoLocked(evt.Event.RoomID, evt.Event.TransactionID)
+			})
+			s.notify()
+		} else if evt.Event != nil {
 			evCopy := *evt.Event
 			if evt.Error != nil && (evCopy.SendError == "" || evCopy.SendError == "not sent") {
 				evCopy.SendError = evt.Error.Error()

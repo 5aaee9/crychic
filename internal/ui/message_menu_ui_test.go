@@ -52,6 +52,7 @@ func TestMessageContextMenuSplitRowsAndAdaptiveSubmenu(t *testing.T) {
 			SenderName:    "Me",
 			MsgType:       string(event.MsgText),
 			Body:          "Failed text",
+			IsPending:     true,
 			SendError:     "network error",
 			Timestamp:     t0.Add(2 * time.Minute),
 		})

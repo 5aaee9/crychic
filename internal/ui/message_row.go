@@ -122,7 +122,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 	threadUnreadAt := func() state.UnreadCounts { return slot.sig.Get().ThreadUnread }
 
 	retrySendAction := func() { a.retryFailedMessage(cx, msgAt()) }
-	cancelSendAction := func() { a.cancelFailedMessage(cx, msgAt()) }
+	cancelSendAction := func() { a.cancelSending(cx, msgAt()) }
 
 	updatingAt := func() bool {
 		m := msgAt()
@@ -240,7 +240,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				Children: []core.Node{
 					core.View{
 						Tooltip: a.tooltipFunc(func() string {
-							if m := msgAt(); m != nil && m.SendError != "" {
+							if m := msgAt(); m != nil && m.SendAborted {
+								return locales.MsgSendAbortedHint(errCx)
+							} else if m != nil && m.SendError != "" {
 								return m.SendError
 							}
 							return locales.MsgFailedToSend(errCx)
@@ -260,8 +262,13 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								},
 							},
 							core.Text{
-								ContentFunc: func() string { return locales.MsgFailedToSend(errCx) },
-								MaxLines:    1,
+								ContentFunc: func() string {
+									if m := msgAt(); m != nil && m.SendAborted {
+										return locales.MsgSendAborted(errCx)
+									}
+									return locales.MsgFailedToSend(errCx)
+								},
+								MaxLines: 1,
 								StyleFunc: func() core.Style {
 									return core.Style{
 										FontSize:   12,

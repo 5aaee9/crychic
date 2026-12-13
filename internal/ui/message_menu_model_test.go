@@ -105,15 +105,15 @@ func TestMessageMenuEventBranches(t *testing.T) {
 	check("link:open-link|copy-link / " + own)
 	link = "javascript:void(0)"
 	check("link:copy-link / " + own)
-	msg.SendError = "failed"
+	msg.IsPending = true
 	msg.TransactionID = "txn"
-	check("failed:retry-send cancel-send / content:copy-text")
+	check("unsent:cancel-send / content:copy-text")
+	msg.SendError = "failed"
+	check("unsent:retry-send cancel-send / content:copy-text")
 	if !requireMenuAction(t, a.buildMessageMenuSections(target), "cancel-send").Destructive {
 		t.Error("cancel must be destructive")
 	}
-	msg.TransactionID = ""
-	check("failed:cancel-send / content:copy-text")
-	msg.SendError = ""
+	msg.IsPending, msg.TransactionID, msg.SendError = false, "", ""
 	link = ""
 	target.InThread = true
 	check("interact:reply forward edit / content:copy-text translate more(copy-message-link,pin) / danger:delete")

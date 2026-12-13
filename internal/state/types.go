@@ -489,7 +489,10 @@ type Message struct {
 	UnsupportedType  string
 	IsPending        bool
 	SendError        string
-	DecryptionError  string
+	// SendAborted marks a failed send whose request the user aborted, so the
+	// homeserver may still have received it.
+	SendAborted     bool
+	DecryptionError string
 	// SenderDeviceInsecure marks messages from a device its owner has not
 	// cross-signed (MSC4153).
 	SenderDeviceInsecure bool

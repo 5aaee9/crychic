@@ -200,9 +200,9 @@ func (a *App) buildMessageMenuSections(target messageMenuTarget) []messageMenuSe
 		return []messageMenuSection{{ID: "content", Entries: entries}}
 	}
 	snippet := target.Kind == messageMenuReplySnippet
-	if !snippet && msg.SendError != "" {
+	if !snippet && (msg.SendError != "" || canCancelSending(msg)) {
 		return []messageMenuSection{
-			{ID: "failed", Entries: a.failedMenuEntries(target.Message)},
+			{ID: "unsent", Entries: a.unsentMenuEntries(target.Message)},
 			{ID: "content", Entries: []messageMenuEntry{menuItemEntry(a.copyTextMenuAction(target))}},
 		}
 	}

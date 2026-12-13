@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tidwall/gjson"
+	"go.mau.fi/gomuks/pkg/hicli"
 	"go.mau.fi/gomuks/pkg/hicli/database"
 	"go.mau.fi/util/ptr"
 	"maunium.net/go/mautrix/event"
@@ -816,6 +817,7 @@ func (s *Service) convertEvent(ev *database.Event) *state.Message {
 		IsRedacted:      ev.RedactedBy != "",
 		IsPending:       strings.HasPrefix(string(ev.ID), "~"),
 		SendError:       sendErr,
+		SendAborted:     sendErr == hicli.SendErrorAborted,
 		DecryptionError: ev.DecryptionError,
 		ThreadRoot:      threadRootOf(ev),
 	}

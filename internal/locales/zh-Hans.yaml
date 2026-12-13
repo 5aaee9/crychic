@@ -1409,6 +1409,8 @@ msgCancelSend: 取消发送
 msgSending: 正在发送
 msgSendingEllipsis: 正在发送…
 msgFailedToSend: 发送失败
+msgSendAborted: 已取消发送
+msgSendAbortedHint: 消息可能仍会送达
 msgRetry: 重试
 msgPin: 置顶
 msgUnpin: 取消置顶

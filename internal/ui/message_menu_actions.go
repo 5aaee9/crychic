@@ -17,7 +17,7 @@ import (
 	"crychic/internal/state"
 )
 
-func (a *App) failedMenuEntries(msgAt func() *state.Message) []messageMenuEntry {
+func (a *App) unsentMenuEntries(msgAt func() *state.Message) []messageMenuEntry {
 	return []messageMenuEntry{
 		menuItemEntry(messageMenuAction{
 			ID: "retry-send", Icon: lucide.RotateCw, Label: locales.MsgRetrySend,
@@ -26,8 +26,8 @@ func (a *App) failedMenuEntries(msgAt func() *state.Message) []messageMenuEntry 
 		}),
 		menuItemEntry(messageMenuAction{
 			ID: "cancel-send", Icon: lucide.X, Label: locales.MsgCancelSend, Destructive: true,
-			When:     func() bool { m := msgAt(); return m != nil && m.SendError != "" },
-			OnSelect: func(cx *core.Scope) { a.cancelFailedMessage(cx, msgAt()) },
+			When:     func() bool { return canCancelSending(msgAt()) },
+			OnSelect: func(cx *core.Scope) { a.cancelSending(cx, msgAt()) },
 		}),
 	}
 }
@@ -53,24 +53,20 @@ func (a *App) retryFailedMessage(cx *core.Scope, m *state.Message) {
 	}()
 }
 
-func (a *App) cancelFailedMessage(cx *core.Scope, m *state.Message) {
-	if m == nil || m.SendError == "" {
+func canCancelSending(m *state.Message) bool {
+	return m != nil && m.IsPending && m.TransactionID != ""
+}
+
+func (a *App) cancelSending(cx *core.Scope, m *state.Message) {
+	if !canCancelSending(m) || a.matrix == nil {
 		return
 	}
-	roomID, evtID, txnID := m.RoomID, m.EventID, m.TransactionID
-	if a.matrix != nil {
-		go func() {
-			if err := a.matrix.CancelFailedMessage(context.Background(), roomID, evtID, txnID); err != nil {
-				errCopy := err
-				cx.Post(func() { a.showToast(locales.MsgCancelFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
-			}
-		}()
-		return
-	}
-	if svc := a.localMatrix(); svc != nil {
-		_ = svc.CancelFailedMessage(context.Background(), roomID, evtID, txnID)
-	}
-	a.NotifyStateChanged()
+	txnID := m.TransactionID
+	go func() {
+		if err := a.matrix.CancelSending(context.Background(), txnID); err != nil {
+			cx.Post(func() { a.showToast(locales.MsgCancelFailed(cx, formatMatrixError(locales.For(cx), err))) })
+		}
+	}()
 }
 
 func (a *App) linkMenuEntry(link func() string) messageMenuEntry {

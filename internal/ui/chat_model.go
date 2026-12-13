@@ -653,6 +653,7 @@ func messageSnapshotsEqual(a, b *state.Message) bool {
 		a.Poll != b.Poll ||
 		a.IsPending != b.IsPending ||
 		a.SendError != b.SendError ||
+		a.SendAborted != b.SendAborted ||
 		a.DecryptionError != b.DecryptionError ||
 		a.IsStatus != b.IsStatus ||
 		a.StatusKind != b.StatusKind ||

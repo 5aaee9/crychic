@@ -777,6 +777,20 @@ func (s *Store) UpsertMessageLocked(roomID id.RoomID, msg *Message) {
 	s.TimelineRev[roomID]++
 }
 
+// RemoveLocalEchoLocked removes the unsent local echo with txnID from the
+// room's main and thread timelines.
+func (s *Store) RemoveLocalEchoLocked(roomID id.RoomID, txnID string) {
+	isEcho := func(m *Message) bool { return m != nil && m.IsPending && m.TransactionID == txnID }
+	if tl := s.Timelines[roomID]; slices.ContainsFunc(tl, isEcho) {
+		s.Timelines[roomID] = slices.DeleteFunc(slices.Clone(tl), isEcho)
+		s.TimelineRev[roomID]++
+	}
+	if tt := s.ThreadTimelines[roomID]; tt != nil && slices.ContainsFunc(tt.Messages, isEcho) {
+		tt.Messages = slices.DeleteFunc(slices.Clone(tt.Messages), isEcho)
+		tt.Rev++
+	}
+}
+
 // upsertSorted replaces the message in list with msg's event or transaction
 // ID, preserving already-resolved fields, or inserts msg in cmp order.
 func upsertSorted(list []*Message, msg *Message, cmpFn func(a, b *Message) int) []*Message {

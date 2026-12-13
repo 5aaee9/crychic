@@ -1523,6 +1523,8 @@ msgCancelSend: Cancel Send
 msgSending: Sending
 msgSendingEllipsis: Sending...
 msgFailedToSend: Failed to send
+msgSendAborted: Sending canceled
+msgSendAbortedHint: The message may still be delivered
 msgRetry: Retry
 msgPin: Pin
 msgUnpin: Unpin

@@ -445,6 +445,7 @@ func (s *Service) ResendMessage(ctx context.Context, roomID id.RoomID, txnID str
 		for _, msg := range st.Timelines[roomID] {
 			if msg != nil && msg.TransactionID == txnID {
 				msg.SendError = ""
+				msg.SendAborted = false
 				msg.IsPending = true
 				st.TimelineRev[roomID]++
 				break
@@ -470,35 +471,12 @@ func (s *Service) ResendMessage(ctx context.Context, roomID id.RoomID, txnID str
 	return nil
 }
 
-// CancelFailedMessage discards a failed unsent local event from both hicli's
-// database and the in-memory timeline.
-func (s *Service) CancelFailedMessage(ctx context.Context, roomID id.RoomID, eventID id.EventID, txnID string) error {
-	if roomID == "" || (eventID == "" && txnID == "") {
-		return nil
+// CancelSending cancels a sending or failed message. The SendComplete it
+// causes removes the message, or marks it aborted when its request had
+// already started.
+func (s *Service) CancelSending(ctx context.Context, txnID string) error {
+	if s.client == nil {
+		return errors.New("not connected")
 	}
-	if s.client != nil && s.client.DB != nil && txnID != "" {
-		_, _ = s.client.DB.Exec(ctx, `DELETE FROM timeline WHERE event_rowid IN (SELECT rowid FROM event WHERE room_id = $1 AND transaction_id = $2 AND event_id LIKE '~%')`, roomID, txnID)
-		_, _ = s.client.DB.Exec(ctx, `DELETE FROM event WHERE room_id = $1 AND transaction_id = $2 AND event_id LIKE '~%'`, roomID, txnID)
-	}
-	s.store.WithLock(func(st *state.Store) {
-		tl := st.Timelines[roomID]
-		if len(tl) == 0 {
-			return
-		}
-		out := tl[:0]
-		removed := false
-		for _, msg := range tl {
-			if msg != nil && ((txnID != "" && msg.TransactionID == txnID) || (eventID != "" && msg.EventID == eventID)) {
-				removed = true
-				continue
-			}
-			out = append(out, msg)
-		}
-		if removed {
-			st.Timelines[roomID] = out
-			st.TimelineRev[roomID]++
-		}
-	})
-	s.notify()
-	return nil
+	return s.client.CancelSend(ctx, txnID)
 }
