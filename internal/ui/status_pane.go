@@ -429,7 +429,9 @@ func (a *App) connStateIcon(cx *core.Scope, conn func() matrix.ConnState, bright
 	return core.Show{
 		When: func() bool {
 			s := conn()
-			return s == matrix.ConnInitializing || s == matrix.ConnConnecting
+			// The room list loading spins here as it does in the chat pane.
+			return s == matrix.ConnInitializing || s == matrix.ConnConnecting ||
+				(s == matrix.ConnCatchingUp && a.roomListLoading())
 		},
 		Then: func(cx *core.Scope) core.Node {
 			return nsui.Spinner{Size: 15, LineWidth: 1.8, Tint: func() core.Color { return a.palette().Subtext1 }}

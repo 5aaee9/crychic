@@ -399,6 +399,11 @@ func (s *Service) connState(acc state.AccountState) (ConnState, ConnProblem) {
 	case s.net != nil && s.net.catchingUp.Load():
 		return ConnCatchingUp, ProblemNone
 	case acc.SyncStatus == "ok":
+		// Sliding sync answers in batches; the account is not caught up
+		// until the whole room list has arrived.
+		if _, _, loading := s.RoomListProgress(); loading {
+			return ConnCatchingUp, ProblemNone
+		}
 		return ConnOnline, ProblemNone
 	case s.client != nil && s.client.Account != nil && s.client.Account.NextBatch == "" && acc.Verified:
 		// The first sync downloads the whole account before it answers.
