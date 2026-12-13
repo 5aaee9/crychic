@@ -12,6 +12,10 @@
       inputs.nixpkgs.follows = "";
       inputs.flake-compat.follows = "";
     };
+    flake-compat = {
+      url = "github:NixOS/flake-compat";
+      flake = false;
+    };
   };
 
   outputs = _: { };
