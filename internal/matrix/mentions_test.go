@@ -129,3 +129,21 @@ func TestSplitBareRoomAliasesAndMarkdown(t *testing.T) {
 		t.Fatalf("code span room alias must not be linkified: %q", c.FormattedBody)
 	}
 }
+
+func TestSplitBareUserIDs(t *testing.T) {
+	segs := SplitBareMatrixRefs("ask @alice_b:example.org, (@bob:example.org:8448). Not mail@x:y or a@")
+	var users []string
+	var text strings.Builder
+	for _, s := range segs {
+		text.WriteString(s.Text)
+		if s.User != "" {
+			users = append(users, string(s.User))
+		}
+	}
+	if want := []string{"@alice_b:example.org", "@bob:example.org:8448"}; strings.Join(users, " ") != strings.Join(want, " ") {
+		t.Fatalf("users = %q, want %q", users, want)
+	}
+	if text.String() != "ask @alice_b:example.org, (@bob:example.org:8448). Not mail@x:y or a@" {
+		t.Fatalf("segments lost text: %q", text.String())
+	}
+}

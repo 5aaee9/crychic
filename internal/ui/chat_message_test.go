@@ -1440,3 +1440,27 @@ func TestComposerPasteAndFileDropEnqueueUploads(t *testing.T) {
 	}
 	_ = os.Remove(a.uploads[1].Path)
 }
+
+// A bare user ID in a plain body, as in a caption from a client that sends
+// no HTML, shows as a mention pill.
+func TestBareUserIDsRenderAsPills(t *testing.T) {
+	t0 := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	rid := id.RoomID("!current:foo.bar")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn, s.Account.Verified, s.Account.UserID = true, true, "@me:foo.bar"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Lobby"}
+		s.UpsertMessageLocked(rid, &state.Message{EventID: "$text", RoomID: rid, Sender: "@alice:foo.bar", SenderName: "Alice",
+			Body: "ask @bob:foo.bar", Timestamp: t0})
+		m := &state.Message{EventID: "$img", RoomID: rid, Sender: "@alice:foo.bar", SenderName: "Alice",
+			MsgType: "m.image", Body: "@carol:foo.bar look", Timestamp: t0.Add(time.Minute)}
+		m.SetMedia(state.MediaItem{MXC: "mxc://foo.bar/a", Filename: "a.jpg", MIME: "image/jpeg", Width: 100, Height: 100})
+		s.UpsertMessageLocked(rid, m)
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 900))
+	app.Advance(0)
+	app.Find("label:Mention @bob:foo.bar")
+	app.Find("label:Mention @carol:foo.bar")
+}

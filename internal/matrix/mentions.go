@@ -149,10 +149,10 @@ func trimRoomAliasTrailing(raw string) string {
 }
 
 // SplitBareMatrixRefs splits plain text into alternating text chunks and bare
-// Matrix references (#alias:server and matrix: URIs). Invalid matrix: URIs
-// stay plain text.
+// Matrix references (@user:server, #alias:server and matrix: URIs). Invalid
+// matrix: URIs stay plain text.
 func SplitBareMatrixRefs(text string) []MatrixTextSegment {
-	if !strings.Contains(text, ":") || (!strings.Contains(text, "#") && !strings.Contains(text, matrixURIScheme)) {
+	if !strings.Contains(text, ":") || (!strings.Contains(text, "#") && !strings.Contains(text, "@") && !strings.Contains(text, matrixURIScheme)) {
 		return []MatrixTextSegment{{Text: text}}
 	}
 	var out []MatrixTextSegment
@@ -184,6 +184,13 @@ func SplitBareMatrixRefs(text string) []MatrixTextSegment {
 // bareMatrixRefAt matches a bare Matrix reference at the start of s.
 func bareMatrixRefAt(s string) (MatrixTextSegment, bool) {
 	switch {
+	case s[0] == '@':
+		if loc := mxUserIDRe.FindStringIndex(s); loc != nil && loc[0] == 0 {
+			raw := trimRoomAliasTrailing(s[:loc[1]])
+			if strings.Contains(raw, ":") && len(raw) > 3 && mxUserIDRe.FindString(raw) == raw {
+				return MatrixTextSegment{Text: raw, MatrixLink: MatrixLink{User: id.UserID(raw)}}, true
+			}
+		}
 	case s[0] == '#':
 		if loc := mxRoomAliasRe.FindStringIndex(s); loc != nil && loc[0] == 0 {
 			raw := trimRoomAliasTrailing(s[:loc[1]])
