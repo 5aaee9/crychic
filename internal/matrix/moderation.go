@@ -220,7 +220,16 @@ func (s *Service) KickUser(ctx context.Context, roomID id.RoomID, userID id.User
 
 // BanUser bans userID from roomID with an optional reason.
 func (s *Service) BanUser(ctx context.Context, roomID id.RoomID, userID id.UserID, reason string) error {
-	return s.setMembership(ctx, jsoncmd.SetMembershipParams{Action: "ban", RoomID: roomID, UserID: userID, Reason: reason})
+	return s.BanUserWithOptions(ctx, roomID, userID, reason, false)
+}
+
+// BanUserWithOptions can suggest hiding the user's messages (MSC4293).
+// This flag does not issue redactions or guarantee that clients hide them.
+func (s *Service) BanUserWithOptions(ctx context.Context, roomID id.RoomID, userID id.UserID, reason string, redactEvents bool) error {
+	return s.setMembership(ctx, jsoncmd.SetMembershipParams{
+		Action: "ban", RoomID: roomID, UserID: userID, Reason: reason,
+		MSC4293RedactEvents: redactEvents,
+	})
 }
 
 // UnbanUser unbans userID from roomID.
