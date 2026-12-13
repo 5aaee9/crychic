@@ -56,11 +56,22 @@ func extractEditNewContent(ev *database.Event) (editContent, bool) {
 	}, true
 }
 
+func trimMessageReplyFallback(msg *state.Message) {
+	msg.Body = event.TrimReplyFallbackText(msg.Body)
+	if msg.FormattedBody != "" {
+		msg.FormattedBody = strings.TrimSpace(event.TrimReplyFallbackHTML(msg.FormattedBody))
+	}
+}
+
 // applyTo replaces msg's content with the edit's, including its link
 // preview: an edit can add, change or drop the link.
 func (ec editContent) applyTo(msg *state.Message) {
 	msg.Body = ec.Body
 	msg.FormattedBody = ec.FormattedBody
+	// The reply relation belongs to the original event, not m.new_content.
+	if msg.ReplyTo != nil {
+		trimMessageReplyFallback(msg)
+	}
 	wasGallery := state.IsGalleryType(msg.MsgType)
 	if ec.MsgType != "" {
 		msg.MsgType = ec.MsgType
@@ -857,12 +868,7 @@ func (s *Service) convertEvent(ev *database.Event) *state.Message {
 	// Reply reference + legacy reply fallback stripping. Senders strip the
 	// fallback from forwarded content, so only the event's own body has one.
 	if inReplyTo := ev.GetReplyTo(); inReplyTo != "" && !parsed.Forwarded {
-		if trimmed := event.TrimReplyFallbackText(parsed.RawBody); trimmed != "" {
-			msg.Body = trimmed
-		}
-		if msg.FormattedBody != "" {
-			msg.FormattedBody = strings.TrimSpace(event.TrimReplyFallbackHTML(msg.FormattedBody))
-		}
+		trimMessageReplyFallback(msg)
 	}
 	if replyID := replyTargetOf(ev); replyID != "" {
 		s.mu.Lock()

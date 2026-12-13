@@ -1,0 +1,83 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package matrix
+
+import (
+	"testing"
+
+	"go.mau.fi/gomuks/pkg/hicli/database"
+	"maunium.net/go/mautrix/event"
+
+	"crychic/internal/state"
+	"crychic/internal/translation"
+)
+
+func TestTranslationRequestFromEvent(t *testing.T) {
+	service := &Service{eventCache: newEventLRU(8)}
+	languages := translation.LanguagePair{Source: "en", Target: "zh-Hant"}
+	for _, sample := range []struct {
+		name, content string
+		format        translation.TextFormat
+		want          string
+	}{
+		{"ordinary quote", `{"msgtype":"m.text","body":"> <@a:x.org> quoted\n\nanswer"}`, translation.TextPlain, "> <@a:x.org> quoted\n\nanswer"},
+		{"unknown format", `{"msgtype":"m.text","body":"plain","format":"custom","formatted_body":"unknown"}`, translation.TextPlain, "plain"},
+		{"blank HTML", `{"msgtype":"m.text","body":"plain","format":"org.matrix.custom.html","formatted_body":"  "}`, translation.TextPlain, "plain"},
+		{"reply with quote", `{"msgtype":"m.text","body":"> <@a:x.org> original\n\n> <@b:x.org> quoted\n\nanswer","m.relates_to":{"m.in_reply_to":{"event_id":"$parent"}}}`, translation.TextPlain, "> <@b:x.org> quoted\n\nanswer"},
+		{"HTML reply", `{"msgtype":"m.text","body":"answer","format":"org.matrix.custom.html","formatted_body":"<mx-reply>original</mx-reply><b>answer</b>","m.relates_to":{"m.in_reply_to":{"event_id":"$parent"}}}`, translation.TextHTML, "<b>answer</b>"},
+		{"quote only", `{"msgtype":"m.text","body":"> <@a:x.org> original\n\n","m.relates_to":{"m.in_reply_to":{"event_id":"$parent"}}}`, "", ""},
+	} {
+		t.Run(sample.name, func(t *testing.T) {
+			message := service.convertEvent(&database.Event{RoomID: "!room:x.org", ID: "$message", Type: event.EventMessage.Type, Content: []byte(sample.content)})
+			ref, request, ok := BuildTranslationRequest(message, languages)
+			if sample.want == "" {
+				if ok {
+					t.Fatalf("unexpected translation: %+v", request)
+				}
+				return
+			}
+			if !ok || ref.RoomID != "!room:x.org" || ref.EventID != "$message" || request.Languages != languages ||
+				request.Format != sample.format || len(request.Segments) != 1 || request.Segments[0].Text != sample.want {
+				t.Fatalf("got %+v, %+v, %v", ref, request, ok)
+			}
+		})
+	}
+}
+
+func TestTranslationRequestEditedReply(t *testing.T) {
+	service := &Service{eventCache: newEventLRU(8)}
+	original := &database.Event{
+		RoomID: "!room:x.org", ID: "$message", Type: event.EventMessage.Type,
+		Content: []byte(`{"msgtype":"m.text","body":"same","format":"org.matrix.custom.html","formatted_body":"<b>same</b>","m.relates_to":{"m.in_reply_to":{"event_id":"$parent"}}}`),
+	}
+	languages := translation.LanguagePair{Target: "ja"}
+	ref, before, ok := BuildTranslationRequest(service.convertEvent(original), languages)
+	if !ok || before.Segments[0].Text != "<b>same</b>" {
+		t.Fatalf("before edit: %+v", before)
+	}
+	original.LastEditRowID = 2
+	service.eventCache.Put(2, &database.Event{
+		RowID: 2, ID: "$edit",
+		Decrypted: []byte(`{"m.new_content":{"msgtype":"m.text","body":"same","format":"org.matrix.custom.html","formatted_body":"<mx-reply>original</mx-reply><i>same</i>"}}`),
+	})
+	message := service.convertEvent(original)
+	editedRef, after, ok := BuildTranslationRequest(message, languages)
+	if !ok || ref != editedRef || after.Segments[0].Text != "<i>same</i>" {
+		t.Fatalf("edit: %+v -> %+v", before, after)
+	}
+	editContent{Body: "> <@a:x.org> original\n\nnew"}.applyTo(message)
+	_, plain, ok := BuildTranslationRequest(message, languages)
+	if !ok || plain.Format != translation.TextPlain || plain.Segments[0].Text != "new" {
+		t.Fatalf("plain edit: %+v", plain)
+	}
+}
+
+func TestTranslationSkipsUnavailableMessages(t *testing.T) {
+	for _, message := range []state.Message{{IsRedacted: true}, {IsPending: true}, {DecryptionError: "unavailable"}} {
+		message.RoomID, message.EventID, message.Body = "!room:x.org", "$message", "text"
+		if _, _, ok := BuildTranslationRequest(&message, translation.LanguagePair{Target: "ja"}); ok {
+			t.Errorf("accepted unavailable message: %+v", message)
+		}
+	}
+}
