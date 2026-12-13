@@ -6,7 +6,6 @@ package ui
 import (
 	"fmt"
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,7 +17,6 @@ import (
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
-	"mvdan.cc/xurls/v2"
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
@@ -671,18 +669,6 @@ func inlineImageBoxSize(w, h int, isSticker bool) (core.Points, core.Points) {
 	return core.Points(outW), core.Points(outH)
 }
 
-// plainURLRe matches http(s) URLs in plain text. xurls handles trailing
-// sentence punctuation and unbalanced brackets, which the previous
-// hand-written regex plus trimming loop got wrong for cases like
-// "(see https://example.org/a_(b))".
-var plainURLRe = func() *regexp.Regexp {
-	re, err := xurls.StrictMatchingScheme(`https?`)
-	if err != nil {
-		panic(err)
-	}
-	return re
-}()
-
 func isFormattedMessage(m *state.Message) bool {
 	return m != nil && !m.IsRedacted && m.DecryptionError == "" && m.UnsupportedType == "" && m.FormattedBody != ""
 }
@@ -841,7 +827,7 @@ func plainTextLinksDocument(body string) textview.Document {
 
 // appendURLLinks appends s to out with its bare http(s) URLs as links.
 func appendURLLinks(out []textview.Inline, s string) []textview.Inline {
-	matches := plainURLRe.FindAllStringIndex(s, -1)
+	matches := matrix.PlainURLRe.FindAllStringIndex(s, -1)
 	if len(matches) == 0 {
 		return append(out, textview.Text{Text: s})
 	}
