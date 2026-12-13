@@ -10,6 +10,7 @@ import (
 	"image"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 
 	"maunium.net/go/mautrix/id"
@@ -28,6 +29,39 @@ func (m *MediaManager) Peek(ref MediaRef) *MediaImage {
 // homeserver. Concurrent callers for the same picture share one fetch.
 func (m *MediaManager) Fetch(ctx context.Context, ref MediaRef) (*MediaImage, error) {
 	return m.fetch(ctx, ref.request())
+}
+
+// FetchWithProgress is Fetch reporting the bytes downloaded so far to
+// onProgress, also when it joins another caller's fetch. total is 0 when
+// the server does not say.
+func (m *MediaManager) FetchWithProgress(ctx context.Context, ref MediaRef, onProgress func(done, total int64)) (*MediaImage, error) {
+	req := ref.request()
+	if m != nil && onProgress != nil && req.mxc != "" {
+		w := &progressWatcher{fn: onProgress}
+		m.mu.Lock()
+		m.watchers[req.memKey] = append(m.watchers[req.memKey], w)
+		m.mu.Unlock()
+		defer func() {
+			m.mu.Lock()
+			if rest := slices.DeleteFunc(m.watchers[req.memKey], func(o *progressWatcher) bool { return o == w }); len(rest) > 0 {
+				m.watchers[req.memKey] = rest
+			} else {
+				delete(m.watchers, req.memKey)
+			}
+			m.mu.Unlock()
+		}()
+	}
+	return m.fetch(ctx, req)
+}
+
+// reportProgress tells key's watchers how far its download is.
+func (m *MediaManager) reportProgress(key string, done, total int64) {
+	m.mu.Lock()
+	watchers := slices.Clone(m.watchers[key])
+	m.mu.Unlock()
+	for _, w := range watchers {
+		w.fn(done, total)
+	}
 }
 
 // fetch resolves req, sharing one in-flight fetch among concurrent callers
@@ -210,22 +244,23 @@ func (m *MediaManager) download(ctx context.Context, baseURL, token string, pars
 		client = m.httpClient
 	}
 	dlURL := mediaEndpoint(baseURL, "download", parsed)
+	progress := func(done, total int64) { m.reportProgress(req.memKey, done, total) }
 	if req.source == sourceOriginal {
-		return m.fetchMediaURL(ctx, client, dlURL, token, req.maxBytes, 0, nil)
+		return m.fetchMediaURL(ctx, client, dlURL, token, req.maxBytes, 0, progress)
 	}
 	method := "scale"
 	if req.source == sourceThumbnailCrop {
 		method = "crop"
 	}
 	thumbURL := fmt.Sprintf("%s?width=%d&height=%d&method=%s", mediaEndpoint(baseURL, "thumbnail", parsed), req.maxEdge, req.maxEdge, method)
-	res := m.fetchMediaURL(ctx, client, thumbURL, token, req.maxBytes, 0, nil)
+	res := m.fetchMediaURL(ctx, client, thumbURL, token, req.maxBytes, 0, progress)
 	if len(res.data) > 0 {
 		return res
 	}
 	if !downloadAfterThumbnail(res.status) {
 		return res
 	}
-	return m.fetchMediaURL(ctx, client, dlURL, token, req.maxBytes, 0, nil)
+	return m.fetchMediaURL(ctx, client, dlURL, token, req.maxBytes, 0, progress)
 }
 
 // downloadAfterThumbnail reports whether a failed thumbnail request leaves

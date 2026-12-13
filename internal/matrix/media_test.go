@@ -23,6 +23,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
@@ -290,6 +291,55 @@ func TestFetchAnimatedInlineImageSharesOneOriginalDownload(t *testing.T) {
 	}
 	if mm.Peek(anim) == nil {
 		t.Fatal("Fetch did not keep the result in L1")
+	}
+}
+
+func TestFetchWithProgressReportsToEverySharedCaller(t *testing.T) {
+	raw := encodeTestPNG(t, 64, 64)
+	release := make(chan struct{})
+	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
+		<-release
+		_, _ = w.Write(raw)
+	})
+	ref := MediaRef{MXC: "mxc://example.org/p", Use: MediaOriginal}
+	const callers = 2
+	var last [callers]atomic.Int64
+	done := make(chan error, callers)
+	for i := range callers {
+		go func() {
+			_, err := mm.FetchWithProgress(context.Background(), ref, func(n, total int64) {
+				if total == int64(len(raw)) {
+					last[i].Store(n)
+				}
+			})
+			done <- err
+		}()
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; {
+		mm.mu.Lock()
+		n := len(mm.watchers[ref.request().memKey])
+		mm.mu.Unlock()
+		if n == callers {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("watchers = %d, want %d", n, callers)
+		}
+		time.Sleep(time.Millisecond)
+	}
+	close(release)
+	for range callers {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range callers {
+		if got := last[i].Load(); got != int64(len(raw)) {
+			t.Fatalf("caller %d last progress = %d, want %d", i, got, len(raw))
+		}
+	}
+	if len(mm.watchers) != 0 {
+		t.Fatalf("watchers left after fetch: %v", mm.watchers)
 	}
 }
 

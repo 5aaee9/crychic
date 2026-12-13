@@ -110,7 +110,12 @@ type MediaManager struct {
 	rangeSupport sync.Map
 	failed       map[string]failedFetch
 	extAttempts  map[string]int
+	// watchers hears the download progress of each in-flight key.
+	watchers map[string][]*progressWatcher
 }
+
+// progressWatcher is one caller waiting on a shared fetch.
+type progressWatcher struct{ fn func(done, total int64) }
 
 // NewMediaManager creates a MediaManager with bounded L1/L2 caches.
 func NewMediaManager(client mediaSession, cacheStore *cache.Store) *MediaManager {
@@ -134,6 +139,7 @@ func newMediaManager(client mediaSession, cacheStore *cache.Store, r *netproxy.R
 		mem:            newMemPool(maxMemoryItems, maxMemoryBytes),
 		failed:         make(map[string]failedFetch),
 		extAttempts:    make(map[string]int),
+		watchers:       make(map[string][]*progressWatcher),
 	}
 	m.bindProxy(r)
 	return m

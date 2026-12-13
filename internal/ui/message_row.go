@@ -922,11 +922,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 									return m != nil && !m.IsSticker
 								},
 								Loading: func(*core.Scope) core.Node {
-									return nsui.Spinner{
-										Size:      20,
-										LineWidth: 2,
-										Tint:      func() core.Color { return a.palette().Overlay1 },
-									}
+									return picture.LoadingRing(20, 2, func() core.Color { return a.palette().Overlay1 })
 								},
 								Placeholder: a.mediaPlaceholder(msgAt),
 							})
@@ -1151,11 +1147,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 										Fit:   core.Contain,
 										Style: fillBox,
 										Loading: func(*core.Scope) core.Node {
-											return nsui.Spinner{
-												Size:      20,
-												LineWidth: 2,
-												Tint:      func() core.Color { return a.palette().Overlay1 },
-											}
+											return picture.LoadingRing(20, 2, func() core.Color { return a.palette().Overlay1 })
 										},
 										Placeholder: func(*core.Scope) core.Node {
 											return core.Icon{

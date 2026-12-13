@@ -384,11 +384,7 @@ func (a *App) attachmentImageTile(cx *core.Scope, itemAt func() attachment, tile
 						Backdrop:    func() bool { return true },
 						Placeholder: a.mediaPlaceholder(msgAt),
 						Loading: func(*core.Scope) core.Node {
-							return nsui.Spinner{
-								Size:      18,
-								LineWidth: 2,
-								Tint:      func() core.Color { return a.palette().Overlay1 },
-							}
+							return picture.LoadingRing(18, 2, func() core.Color { return a.palette().Overlay1 })
 						},
 					}),
 					core.Show{

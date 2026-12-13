@@ -144,22 +144,29 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		}
 		return matrix.MediaRef{MXC: t.MXC, File: t.EncFile, MIME: t.MIME, Use: use, Size: size}, true
 	}
-	fetchPixels := func(ctx context.Context, ref matrix.MediaRef, _ core.ResourceInfo) (lightboxPixels, error) {
-		mi, err := a.matrix.Media().Fetch(ctx, ref)
-		if err != nil || mi == nil {
-			return lightboxPixels{}, err
+	previewProgress := core.NewSignal(cx, mediaProgress{})
+	origProgress := core.NewSignal(cx, mediaProgress{})
+	fetchPixels := func(progress *core.Signal[mediaProgress]) func(context.Context, matrix.MediaRef, core.ResourceInfo) (lightboxPixels, error) {
+		return func(ctx context.Context, ref matrix.MediaRef, _ core.ResourceInfo) (lightboxPixels, error) {
+			cx.Post(func() { progress.Set(mediaProgress{}) })
+			mi, err := a.matrix.Media().FetchWithProgress(ctx, ref, func(done, total int64) {
+				cx.Post(func() { progress.Set(mediaProgress{done, total}) })
+			})
+			if err != nil || mi == nil {
+				return lightboxPixels{}, err
+			}
+			return a.lightboxPicture(string(ref.MXC), mi), nil
 		}
-		return a.lightboxPicture(string(ref.MXC), mi), nil
 	}
 	previewRes := core.NewResource(cx, func() (matrix.MediaRef, bool) {
 		return lightboxRef(matrix.MediaPreview, lightboxMaxEdge)
-	}, fetchPixels)
+	}, fetchPixels(previewProgress))
 	origRes := core.NewResource(cx, func() (matrix.MediaRef, bool) {
 		if !showOriginal.Get() {
 			return matrix.MediaRef{}, false
 		}
 		return lightboxRef(matrix.MediaOriginal, 0)
-	}, fetchPixels)
+	}, fetchPixels(origProgress))
 	// A resource keeps its last value after its source goes away, and these
 	// pixels are kept nowhere else: drop them once the lightbox closes.
 	cx.Effect(func() {
@@ -785,11 +792,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 							core.Show{
 								When: func() bool { return showOriginal.Get() && origRes.Loading() },
 								Then: func(cx *core.Scope) core.Node {
-									return nsui.Spinner{
-										Size:      13,
-										LineWidth: 1.8,
-										Tint:      func() core.Color { return a.palette().Blue },
-									}
+									return a.mediaProgressRing(origProgress.Get, 13, 1.8, func() core.Color { return a.palette().Blue })
 								},
 							},
 							core.Text{
@@ -1434,11 +1437,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 																		})
 																	},
 																	Else: func(*core.Scope) core.Node {
-																		return nsui.Spinner{
-																			Size:      28,
-																			LineWidth: 2.5,
-																			Tint:      func() core.Color { return a.palette().Blue },
-																		}
+																		return a.mediaProgressRing(previewProgress.Get, 28, 2.5, func() core.Color { return a.palette().Blue })
 																	},
 																}
 															},

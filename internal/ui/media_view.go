@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
+	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -65,13 +66,17 @@ type mediaHandle struct {
 	ref      func() matrix.MediaRef
 	fallback func() matrix.MediaRef
 	res      *core.Resource[fetchedMedia]
+	// progress is the running fetch's bytes so far, of total when known.
+	progress *core.Signal[mediaProgress]
 }
+
+type mediaProgress struct{ done, total int64 }
 
 // trackMedia tracks the picture ref names. fallback, when set, names an
 // already-cached picture good enough to show instead, so ref is not fetched
 // while it is cached.
 func (a *App) trackMedia(cx *core.Scope, ref, fallback func() matrix.MediaRef) *mediaHandle {
-	h := &mediaHandle{a: a, ref: ref, fallback: fallback}
+	h := &mediaHandle{a: a, ref: ref, fallback: fallback, progress: core.NewSignal(cx, mediaProgress{})}
 	h.res = core.NewResource(
 		cx,
 		func() (matrix.MediaRef, bool) {
@@ -82,7 +87,10 @@ func (a *App) trackMedia(cx *core.Scope, ref, fallback func() matrix.MediaRef) *
 			return r, true
 		},
 		func(ctx context.Context, r matrix.MediaRef, _ core.ResourceInfo) (fetchedMedia, error) {
-			mi, err := a.matrix.Media().Fetch(ctx, r)
+			cx.Post(func() { h.progress.Set(mediaProgress{}) })
+			mi, err := a.matrix.Media().FetchWithProgress(ctx, r, func(done, total int64) {
+				cx.Post(func() { h.progress.Set(mediaProgress{done, total}) })
+			})
 			if err == nil && mi != nil && mi.SVG != nil {
 				a.vectors.parse(mi)
 			}
@@ -119,6 +127,27 @@ func (h *mediaHandle) Current() *matrix.MediaImage {
 
 // Loading reports whether the picture is being fetched.
 func (h *mediaHandle) Loading() bool { return h.res.Loading() }
+
+// LoadingRing shows the fetch's progress, spinning until its size is known.
+func (h *mediaHandle) LoadingRing(size, lineWidth core.Points, tint func() core.Color) core.Node {
+	return h.a.mediaProgressRing(h.progress.Get, size, lineWidth, tint)
+}
+
+func (a *App) mediaProgressRing(progress func() mediaProgress, size, lineWidth core.Points, tint func() core.Color) core.Node {
+	return nsui.ProgressRing{
+		Value: func() float32 {
+			p := progress()
+			if p.total <= 0 {
+				return 0
+			}
+			return min(100, float32(p.done)*100/float32(p.total))
+		},
+		Indeterminate: func() bool { return progress().total <= 0 },
+		Size:          size,
+		LineWidth:     lineWidth,
+		Tint:          tint,
+	}
+}
 
 // mediaViewSpec says how a picture is drawn.
 type mediaViewSpec struct {
