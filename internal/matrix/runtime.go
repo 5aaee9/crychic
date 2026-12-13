@@ -45,7 +45,15 @@ func (s *Service) SetActiveRoom(roomID id.RoomID) {
 	}
 	s.mu.Lock()
 	s.activeRoom = roomID
+	cli := s.client
 	s.mu.Unlock()
+	if cli != nil {
+		var subscriptions []id.RoomID
+		if roomID != "" {
+			subscriptions = []id.RoomID{roomID}
+		}
+		cli.SetSlidingSubscriptions(subscriptions)
+	}
 }
 
 // ActiveRoom returns the room currently pinned as active.
