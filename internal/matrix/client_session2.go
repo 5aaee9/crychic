@@ -70,6 +70,8 @@ func (s *Service) Logout(ctx context.Context) error {
 	s.discardPendingRecentEmoji()
 	s.stopToDevicePoll()
 	s.stopScheduledCheck()
+	// hicli's Stop closes the database the searches use.
+	s.historySearch.reset()
 	if cli := s.client; cli != nil {
 		s.publishOffline(ctx)
 		cli.Stop()
@@ -92,6 +94,7 @@ func (s *Service) Logout(ctx context.Context) error {
 			s.log.Warn().Err(err).Str("path", p).Msg("Failed to remove matrix database file on logout")
 		}
 	}
+	s.unreadSearch.reset()
 	if err := s.slidingCursors().Clear(); err != nil {
 		s.log.Warn().Err(err).Msg("Failed to remove sliding sync cursors on logout")
 	}

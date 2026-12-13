@@ -6,6 +6,7 @@ package matrix
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -113,5 +114,45 @@ func TestQueryUnreadByThread(t *testing.T) {
 	receipt("$root2", "main")
 	if got := count(); got["main"] != (state.UnreadCounts{}) || got["$root2"].Messages != 1 {
 		t.Errorf("new thread = %+v, want only its reply unread", got)
+	}
+}
+
+func TestQueryUnreadGap(t *testing.T) {
+	ctx := context.Background()
+	sqlDB, db := openSearchDB(t)
+	const (
+		room = id.RoomID("!gap:example.org")
+		self = id.UserID("@me:example.org")
+	)
+	if _, err := sqlDB.Exec(`INSERT INTO room (room_id, prev_batch) VALUES (?, 'older')`, room); err != nil {
+		t.Fatal(err)
+	}
+	for i, ut := range []database.UnreadType{database.UnreadTypeNormal, database.UnreadTypeNormal | database.UnreadTypeHighlight} {
+		rowID, err := db.Event.Upsert(ctx, &database.Event{
+			RoomID: room, ID: id.EventID(fmt.Sprintf("$e%d", i)), Sender: "@alice:example.org", Type: "m.room.message",
+			Timestamp: jsontime.UM(time.Now()), Content: json.RawMessage(`{"msgtype":"m.text","body":"x"}`),
+			Unsigned: json.RawMessage("{}"), UnreadType: ut,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sqlDB.Exec(`INSERT INTO timeline (room_id, event_rowid) VALUES (?, ?)`, room, rowID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The receipt points at an event older than the stored timeline.
+	if _, err := sqlDB.Exec(`INSERT INTO receipt (room_id, user_id, receipt_type, thread_id, event_id, timestamp) VALUES (?, ?, 'm.read', '', '$old', 0)`, room, self); err != nil {
+		t.Fatal(err)
+	}
+	gap, err := queryUnreadGap(ctx, sqlDB, room, self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := unreadGap{hasReceipt: true, moreBefore: true, stored: state.UnreadCounts{Messages: 2, Highlights: 1}}
+	if gap != want {
+		t.Errorf("gap = %+v, want %+v", gap, want)
+	}
+	if byThread, _ := queryUnreadByThread(ctx, sqlDB, room, self); len(byThread) != 0 {
+		t.Errorf("thread counts without a stored read position = %v", byThread)
 	}
 }

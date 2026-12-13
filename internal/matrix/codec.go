@@ -188,6 +188,8 @@ func (s *Service) convertRoom(r *database.Room, prev *state.Room) *state.Room {
 		out.UnreadNotifs = prev.UnreadNotifs
 		out.UnreadHighlights = prev.UnreadHighlights
 		out.UnreadMainMessages = prev.UnreadMainMessages
+		out.UnreadPending = prev.UnreadPending
+		out.UnreadCapped = prev.UnreadCapped
 	}
 	if r.CanonicalAlias != nil {
 		out.CanonicalAlias = *r.CanonicalAlias

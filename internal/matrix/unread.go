@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 
+	"go.mau.fi/gomuks/pkg/hicli/database"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -96,8 +97,54 @@ func queryUnreadByThread(ctx context.Context, db *sql.DB, roomID id.RoomID, self
 	return out, rows.Err()
 }
 
+// unreadGapQuery describes a room whose read position may lie before its
+// stored timeline: whether that position is stored (own_local, the same rows
+// as unreadByThreadQuery's "own"), whether the user has a read receipt at
+// all, whether older history can still be fetched, and the stored unread
+// events, which all follow the read position when it is not stored.
+const unreadGapQuery = `
+	SELECT
+		EXISTS (
+			SELECT 1 FROM receipt rc
+			JOIN event e ON e.room_id = rc.room_id AND e.event_id = rc.event_id
+			JOIN timeline t ON t.event_rowid = e.rowid
+			WHERE rc.room_id = ?1 AND rc.user_id = ?2 AND rc.receipt_type IN ('m.read', 'm.read.private')
+		) OR EXISTS (
+			SELECT 1 FROM timeline t JOIN event e ON e.rowid = t.event_rowid
+			WHERE t.room_id = ?1 AND e.sender = ?2 AND e.state_key IS NULL
+				AND COALESCE(e.relation_type, '') IN ('', 'm.thread')
+		),
+		EXISTS (SELECT 1 FROM receipt WHERE room_id = ?1 AND user_id = ?2 AND receipt_type IN ('m.read', 'm.read.private')),
+		COALESCE((SELECT prev_batch FROM room WHERE room_id = ?1), '') NOT IN ('', ?3),
+		(SELECT COUNT(*) FROM timeline t JOIN event e ON e.rowid = t.event_rowid
+			WHERE t.room_id = ?1 AND e.unread_type > 0 AND e.redacted_by IS NULL AND e.sender <> ?2),
+		(SELECT COUNT(*) FROM timeline t JOIN event e ON e.rowid = t.event_rowid
+			WHERE t.room_id = ?1 AND (e.unread_type & 2) <> 0 AND e.redacted_by IS NULL AND e.sender <> ?2),
+		(SELECT COUNT(*) FROM timeline t JOIN event e ON e.rowid = t.event_rowid
+			WHERE t.room_id = ?1 AND (e.unread_type & 4) <> 0 AND e.redacted_by IS NULL AND e.sender <> ?2)`
+
+type unreadGap struct {
+	ownLocal   bool
+	hasReceipt bool
+	moreBefore bool
+	stored     state.UnreadCounts
+}
+
+func queryUnreadGap(ctx context.Context, db *sql.DB, roomID id.RoomID, self id.UserID) (unreadGap, error) {
+	var g unreadGap
+	err := db.QueryRowContext(ctx, unreadGapQuery, roomID, self, database.PrevBatchPaginationComplete).
+		Scan(&g.ownLocal, &g.hasReceipt, &g.moreBefore, &g.stored.Messages, &g.stored.Notifications, &g.stored.Highlights)
+	return g, err
+}
+
+// unreadSearchLimit bounds how many older events are fetched per room to find
+// the read position; beyond it the badge shows the limit with a plus.
+const unreadSearchLimit = 100
+
 // refreshUnreadCounts recomputes the unread counts of rooms from the local
 // database: each room's badge counts its main timeline and all its threads.
+// A room whose read position is older than its stored timeline shows a
+// pending marker while older events are fetched to count from.
 func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 	if s.sqlDB == nil || len(rooms) == 0 {
 		return
@@ -108,6 +155,8 @@ func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 		total   state.UnreadCounts
 		main    int
 		threads map[id.EventID]state.UnreadCounts
+		pending bool
+		capped  bool
 	}
 	results := make([]result, 0, len(rooms))
 	for _, roomID := range rooms {
@@ -117,6 +166,29 @@ func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 			continue
 		}
 		res := result{room: roomID, threads: make(map[id.EventID]state.UnreadCounts)}
+		if len(byThread) == 0 {
+			gap, err := queryUnreadGap(ctx, s.sqlDB, roomID, self)
+			if err != nil {
+				s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to check unread read position")
+			} else if !gap.ownLocal && gap.hasReceipt && gap.stored.Messages > 0 {
+				searched := s.unreadSearch.searched(roomID)
+				if gap.moreBefore && !searched && gap.stored.Messages < unreadSearchLimit {
+					res.pending = true
+					s.queueUnreadSearch(roomID)
+				} else {
+					res.capped = gap.moreBefore
+					res.total = gap.stored
+					if res.capped {
+						res.total = state.UnreadCounts{
+							Messages:      min(res.total.Messages, unreadSearchLimit),
+							Notifications: min(res.total.Notifications, unreadSearchLimit),
+							Highlights:    min(res.total.Highlights, unreadSearchLimit),
+						}
+					}
+					res.main = res.total.Messages
+				}
+			}
+		}
 		for th, c := range byThread {
 			res.total = res.total.Add(c)
 			if th == string(event.ReadReceiptThreadMain) {
@@ -134,6 +206,8 @@ func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 				r.UnreadNotifs = res.total.Notifications
 				r.UnreadHighlights = res.total.Highlights
 				r.UnreadMainMessages = res.main
+				r.UnreadPending = res.pending
+				r.UnreadCapped = res.capped
 			}
 			st.SetThreadUnreadLocked(res.room, res.threads)
 		}

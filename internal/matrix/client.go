@@ -52,6 +52,8 @@ type Service struct {
 	media    *MediaManager
 	verifier *verifier
 
+	unreadSearch unreadSearch
+
 	onChange        func()
 	onSessionState  func(raw any)
 	onSessionReload func(ctx context.Context)
