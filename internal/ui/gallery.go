@@ -122,7 +122,7 @@ func galleryHeight(items []state.MediaItem) core.Points {
 	return height
 }
 
-func (a *App) inlineGallery(msgAt func() *state.Message) core.Node {
+func (a *App) inlineGallery(msgAt func() *state.Message, inThread bool) core.Node {
 	return core.Show{
 		When: func() bool {
 			m := msgAt()
@@ -149,9 +149,9 @@ func (a *App) inlineGallery(msgAt func() *state.Message) core.Node {
 				Children: []core.Node{
 					core.Each(rows, func(row mediaGridRow) string { return row.key }, func(cx *core.Scope, rowAt func() mediaGridRow, _ func() int) core.Node {
 						if rowAt().columns == 0 {
-							return a.attachmentFileRow(cx, func() attachment { return rowAt().items[0] })
+							return a.attachmentFileRow(cx, func() attachment { return rowAt().items[0] }, true, inThread)
 						}
-						return a.attachmentImageRow(cx, rowAt, galleryGap, func() core.Points { return galleryTileHeight })
+						return a.attachmentImageRow(cx, rowAt, galleryGap, func() core.Points { return galleryTileHeight }, true, inThread)
 					}),
 				},
 			}

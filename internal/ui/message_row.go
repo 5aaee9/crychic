@@ -121,69 +121,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 	threadAt := func() *state.ThreadSummary { return slot.sig.Get().Thread }
 	threadUnreadAt := func() state.UnreadCounts { return slot.sig.Get().ThreadUnread }
 
-	canEditMsg := a.canEditMessage
-	canDeleteMsg := a.canDeleteMessage
-	cs := a.composer
-	if slot.inThread {
-		cs = a.threadComposer
-	}
-	editAction := func() { a.startEditMessage(cs, msgAt()) }
-	deleteAction := func() { a.startDeleteMessage(msgAt()) }
-
-	retrySendAction := func() {
-		m := msgAt()
-		if m == nil || m.SendError == "" || m.TransactionID == "" || a.matrix == nil {
-			return
-		}
-		roomID, txnID := m.RoomID, m.TransactionID
-		go func() {
-			if err := a.matrix.ResendMessage(context.Background(), roomID, txnID); err != nil {
-				errCopy := err
-				cx.Post(func() { a.showToast(locales.MsgRetryFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
-			}
-		}()
-	}
-
-	cancelSendAction := func() {
-		m := msgAt()
-		if m == nil || m.SendError == "" {
-			return
-		}
-		roomID, evtID, txnID := m.RoomID, m.EventID, m.TransactionID
-		if a.matrix != nil {
-			go func() {
-				if err := a.matrix.CancelFailedMessage(context.Background(), roomID, evtID, txnID); err != nil {
-					errCopy := err
-					cx.Post(func() { a.showToast(locales.MsgCancelFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
-				}
-			}()
-			return
-		}
-		if svc := a.localMatrix(); svc != nil {
-			_ = svc.CancelFailedMessage(context.Background(), roomID, evtID, txnID)
-		}
-		a.NotifyStateChanged()
-	}
-
-	retryMenuItem := core.Show{
-		When: func() bool {
-			m := msgAt()
-			return m != nil && m.SendError != "" && m.TransactionID != ""
-		},
-		Then: func(menuCx *core.Scope) core.Node {
-			return a.adwContextMenuItemFunc(lucide.RotateCw, func() string { return locales.MsgRetrySend(menuCx) }, retrySendAction)
-		},
-	}
-
-	cancelFailedMenuItem := core.Show{
-		When: func() bool {
-			m := msgAt()
-			return m != nil && m.SendError != ""
-		},
-		Then: func(menuCx *core.Scope) core.Node {
-			return a.adwContextMenuDestructiveItemFunc(lucide.X, func() string { return locales.MsgCancelSend(menuCx) }, cancelSendAction)
-		},
-	}
+	retrySendAction := func() { a.retryFailedMessage(cx, msgAt()) }
+	cancelSendAction := func() { a.cancelFailedMessage(cx, msgAt()) }
 
 	sendingBadge := func(showLabel bool) core.Node {
 		children := []core.Node{
@@ -321,93 +260,6 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		},
 	}
 
-	editMenuItem := core.Show{
-		When: func() bool { return canEditMsg(msgAt()) },
-		Then: func(menuCx *core.Scope) core.Node {
-			return a.adwContextMenuItemFunc(lucide.Pencil, func() string { return locales.MsgEdit(menuCx) }, editAction)
-		},
-	}
-
-	deleteMenuItem := core.Show{
-		When: func() bool { return canDeleteMsg(msgAt()) },
-		Then: func(menuCx *core.Scope) core.Node {
-			return core.Group{
-				a.adwContextMenuSeparator(),
-				a.adwContextMenuDestructiveItemFunc(lucide.Trash, func() string { return locales.MsgDelete(menuCx) }, deleteAction),
-			}
-		},
-	}
-
-	reportMenuItem := core.Show{
-		When: func() bool { return a.canReportMessage(msgAt()) },
-		Then: func(menuCx *core.Scope) core.Node {
-			return a.adwContextMenuItemFunc(lucide.Flag, func() string { return locales.ReportMessage(menuCx) }, func() {
-				a.openReportMessage(msgAt())
-			})
-		},
-	}
-
-	copyMessageLinkMenuItem := core.Show{
-		When: func() bool {
-			m := msgAt()
-			return m != nil && matrix.FormatMessageLink(m.RoomID, m.EventID) != ""
-		},
-		Then: func(menuCx *core.Scope) core.Node {
-			return a.adwContextMenuItemFunc(lucide.Link, func() string { return locales.MsgCopyMessageLink(menuCx) }, func() {
-				if m := msgAt(); m != nil {
-					if link := matrix.FormatMessageLink(m.RoomID, m.EventID); link != "" {
-						menuCx.SetClipboard(link)
-						a.showToast(locales.MsgCopiedMessageLink(menuCx))
-					}
-				}
-			})
-		},
-	}
-
-	propertiesMenuItem := core.Show{
-		When: func() bool {
-			if !a.canShowMessageProperties() {
-				return false
-			}
-			m := msgAt()
-			return m != nil && m.EventID != ""
-		},
-		Then: func(menuCx *core.Scope) core.Node {
-			return a.adwContextMenuItemFunc(lucide.Info, func() string { return locales.MsgProperties(menuCx) }, func() {
-				a.openMessageProperties(msgAt())
-			})
-		},
-	}
-
-	pinMenuItem := core.Show{
-		When: func() bool {
-			m := msgAt()
-			return m != nil && !m.IsRedacted && !m.IsPending && m.EventID != "" && a.canPinInRoom(m.RoomID)
-		},
-		Then: func(menuCx *core.Scope) core.Node {
-			return core.Show{
-				When: func() bool {
-					m := msgAt()
-					return m != nil && a.isMessagePinned(m.RoomID, m.EventID)
-				},
-				Then: func(*core.Scope) core.Node {
-					return a.adwContextMenuItemFunc(lucide.PinOff, func() string { return locales.MsgUnpin(menuCx) }, func() {
-						if m := msgAt(); m != nil {
-							a.togglePinMessage(menuCx, m.RoomID, m.EventID)
-						}
-					})
-				},
-				Else: func(*core.Scope) core.Node {
-					return a.adwContextMenuItemFunc(lucide.Pin, func() string { return locales.MsgPin(menuCx) }, func() {
-						if m := msgAt(); m != nil {
-							a.togglePinMessage(menuCx, m.RoomID, m.EventID)
-						}
-					})
-				},
-			}
-		},
-	}
-
 	editedTooltip := func() string {
 		if m := msgAt(); m != nil && !m.EditedAt.IsZero() {
 			return locales.MsgEditedAt(cx, locales.TimeShort(cx, m.EditedAt.Local()))
@@ -496,35 +348,29 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		return m != nil && m.SenderDeviceInsecure && !m.IsRedacted && (isCompact() || emoteReplacesHeader(m)) == inBody
 	}
 
-	replyAction := func() { a.startReplyToMessage(cs, msgAt()) }
-	// A thread can start from any main timeline message; thread events and
-	// rows of the thread view already are in one.
-	replyInThreadItem := func() core.Node {
-		return core.Show{
-			When: func() bool {
-				m := msgAt()
-				return !slot.inThread && m != nil && m.ThreadRoot == "" && !m.IsRedacted && isRealPersistableEvent(m)
-			},
-			Then: func(menuCx *core.Scope) core.Node {
-				return a.adwContextMenuItemFunc(lucide.MessageSquareText, func() string { return locales.MsgReplyInThread(menuCx) }, func() {
-					if m := msgAt(); m != nil {
-						a.openThread(m.RoomID, m.EventID)
-					}
-				})
-			},
+	stickerDetailsSig := core.NewSignal[*matrix.ReactionDetails](cx, nil)
+	getStickerDetails := func() matrix.ReactionDetails {
+		if d := stickerDetailsSig.Get(); d != nil {
+			return *d
+		}
+		return matrix.ReactionDetails{}
+	}
+	refreshStickerDetails := func() {
+		m := msgAt()
+		if m == nil || !m.IsSticker || m.MediaMXC == "" {
+			stickerDetailsSig.Set(nil)
+			return
+		}
+		if a.reactionDetailsFn != nil {
+			d := a.reactionDetailsFn(m.RoomID, m.EventID, string(m.MediaMXC))
+			stickerDetailsSig.Set(&d)
+			return
+		}
+		if a.matrix != nil {
+			d := a.matrix.GetStickerEventDetails(context.Background(), m.RoomID, m.EventID, m.MediaMXC)
+			stickerDetailsSig.Set(&d)
 		}
 	}
-	forwardMenuItem := func() core.Node {
-		return core.Show{
-			When: func() bool { return canForwardMessage(msgAt()) },
-			Then: func(menuCx *core.Scope) core.Node {
-				return a.adwContextMenuItemFunc(lucide.Forward, func() string { return locales.MsgForward(menuCx) }, func() {
-					a.openForward(msgAt())
-				})
-			},
-		}
-	}
-	reactWith := func(key string) { a.toggleMessageReaction(cx, msgAt(), key) }
 	senderIDFn := func() id.UserID {
 		if m := msgAt(); m != nil {
 			return m.Sender
@@ -981,246 +827,95 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				return messageMediaRef(m, inlineImageMaxEdge)
 			}, nil)
 
-			stickerDetailsSig := core.NewSignal[*matrix.ReactionDetails](cx, nil)
-			getStickerDetails := func() matrix.ReactionDetails {
-				if d := stickerDetailsSig.Get(); d != nil {
-					return *d
-				}
-				return matrix.ReactionDetails{}
-			}
-			refreshStickerDetails := func() {
-				m := msgAt()
-				if m == nil || !m.IsSticker || m.MediaMXC == "" {
-					stickerDetailsSig.Set(nil)
-					return
-				}
-				if a.reactionDetailsFn != nil {
-					d := a.reactionDetailsFn(m.RoomID, m.EventID, string(m.MediaMXC))
-					stickerDetailsSig.Set(&d)
-					return
-				}
-				if a.matrix != nil {
-					d := a.matrix.GetStickerEventDetails(context.Background(), m.RoomID, m.EventID, m.MediaMXC)
-					stickerDetailsSig.Set(&d)
-				}
-			}
-
-			return a.adwMessageContextMenu(
-				cx,
-				core.Style{AlignSelf: core.AlignStart},
-				func(open bool, _ base.Reason) {
-					if open {
-						refreshStickerDetails()
+			return core.View{
+				LabelFunc: func() string {
+					if !shown() {
+						return locales.MediaShowHidden(cx)
 					}
-				},
-				core.View{
-					LabelFunc: func() string {
-						if !shown() {
-							return locales.MediaShowHidden(cx)
-						}
-						m := msgAt()
-						switch {
-						case m != nil && m.IsSticker:
-							return locales.MsgViewStickerLabel(cx)
-						case isVideoMessage(m):
-							return locales.AttachPlayVideoLabel(cx)
-						}
-						return locales.AttachViewImageLabel(cx)
-					},
-					OnPress: func(core.PressEvent) {
-						m := msgAt()
-						if !isInlineMedia(m) {
-							return
-						}
-						if !a.mediaShown(m) {
-							a.revealMedia(m)
-							return
-						}
-						a.lightbox.Set(lightboxTargetFromMessage(m))
-					},
-					StyleFunc: func() core.Style {
-						p := a.palette()
-						m := msgAt()
-						w, h := core.Points(240), core.Points(160)
-						bg := p.CardBG
-						bw := core.Points(1)
-						if m != nil {
-							w, h = inlineImageBoxSize(m.MediaWidth, m.MediaHeight, m.IsSticker)
-							if m.IsSticker && shown() {
-								bg = core.Transparent
-								bw = 0
-							}
-						}
-						return core.Style{
-							Width:          core.Pt(w),
-							Height:         core.Pt(h),
-							Margin:         core.Edges{Top: 4, Bottom: 2},
-							Position:       core.Relative,
-							CornerRadius:   10,
-							Overflow:       core.Hidden,
-							Background:     bg,
-							BorderWidth:    bw,
-							BorderColor:    p.CardBorder,
-							AlignItems:     core.AlignCenter,
-							JustifyContent: core.JustifyCenter,
-						}
-					},
-					Children: []core.Node{
-						core.Show{
-							When: shown,
-							Then: func(*core.Scope) core.Node {
-								return picture.View(mediaViewSpec{
-									Fit:   core.Contain,
-									Style: fillBox,
-									Backdrop: func() bool {
-										m := msgAt()
-										return m != nil && !m.IsSticker
-									},
-									Loading: func(*core.Scope) core.Node {
-										return nsui.Spinner{
-											Size:      20,
-											LineWidth: 2,
-											Tint:      func() core.Color { return a.palette().Overlay1 },
-										}
-									},
-									Placeholder: a.mediaPlaceholder(msgAt),
-								})
-							},
-							Else: a.hiddenMediaPlaceholder,
-						},
-						core.Show{
-							When: func() bool { return shown() && isVideoMessage(msgAt()) },
-							Then: func(*core.Scope) core.Node {
-								return a.videoBadges(func() time.Duration {
-									if m := msgAt(); m != nil {
-										return m.MediaDuration
-									}
-									return 0
-								}, 44)
-							},
-						},
-					},
-				},
-				msgAt,
-				reactWith,
-				a.adwContextMenuItemFunc(lucide.Reply, func() string { return locales.MsgReply(cx) }, replyAction),
-				replyInThreadItem(),
-				forwardMenuItem(),
-				a.adwContextMenuSeparator(),
-				core.Show{
-					When: func() bool {
-						m := msgAt()
-						return m != nil && m.IsSticker && m.MediaMXC != "" && !getStickerDetails().InPersonal
-					},
-					Then: func(menuCx *core.Scope) core.Node {
-						return a.adwContextMenuItemFunc(lucide.Plus, func() string { return locales.ReactionSavePersonalPack(menuCx) }, func() {
-							m := msgAt()
-							if m == nil || m.MediaMXC == "" {
-								return
-							}
-							suggested := ""
-							if d := getStickerDetails(); d.SourcePack != nil && d.SourcePack.Shortcode != "" {
-								suggested = d.SourcePack.Shortcode
-							} else if b := strings.TrimSpace(m.Body); b != "" && !strings.Contains(b, "://") {
-								suggested = matrix.SanitizeEmojiShortcode(b)
-							}
-							a.saveEmojiTarget.Set(&saveEmojiTarget{
-								MXC:                m.MediaMXC,
-								SuggestedShortcode: suggested,
-								Body:               m.Body,
-								Animated:           m.MediaAnimated,
-								IsSticker:          true,
-								MIME:               m.MediaMime,
-								Width:              m.MediaWidth,
-								Height:             m.MediaHeight,
-								Size:               m.MediaSize,
-							})
-						})
-					},
-				},
-				core.Show{
-					When: func() bool {
-						m := msgAt()
-						d := getStickerDetails()
-						return m != nil && m.IsSticker && d.SourcePack != nil && d.SourcePack.RoomID != "" && !d.Subscribed
-					},
-					Then: func(menuCx *core.Scope) core.Node {
-						return a.adwContextMenuItemFunc(lucide.Layers, func() string { return locales.ReactionAddPack(menuCx) }, func() {
-							d := getStickerDetails()
-							if d.SourcePack == nil || d.SourcePack.RoomID == "" || a.matrix == nil {
-								return
-							}
-							ref := *d.SourcePack
-							a.showToast(locales.MsgAddingStickerPack(cx))
-							go func() {
-								err := a.matrix.SubscribeToRoomPack(context.Background(), ref)
-								cx.Post(func() {
-									if err != nil {
-										a.showToast(locales.ReactionAddPackFailed(cx, formatMatrixError(locales.For(cx), err)))
-										return
-									}
-									a.showToast(locales.MsgAddedStickerPack(cx))
-								})
-							}()
-						})
-					},
-				},
-				core.Show{
-					When: func() bool {
-						m := msgAt()
-						d := getStickerDetails()
-						return m != nil && m.IsSticker && d.SourcePack != nil && d.SourcePack.RoomID != ""
-					},
-					Then: func(menuCx *core.Scope) core.Node {
-						return a.adwContextMenuItemFunc(lucide.ArrowUpRight, func() string { return locales.ReactionOpenPackRoom(menuCx) }, func() {
-							d := getStickerDetails()
-							if d.SourcePack == nil || d.SourcePack.RoomID == "" {
-								return
-							}
-							rid := d.SourcePack.RoomID
-							var joined bool
-							if a.store != nil {
-								a.store.WithRLock(func(st *state.Store) {
-									_, joined = st.Rooms[rid]
-								})
-							}
-							if joined {
-								a.navigateRoom(rid)
-							} else {
-								a.openUnjoinedDetails(cx, string(rid), d.SourcePack.Via)
-							}
-						})
-					},
-				},
-				a.adwContextMenuItemFunc(func() *core.SVG {
-					if isVideoMessage(msgAt()) {
-						return lucide.Play()
-					}
-					return lucide.Maximize2()
-				}, func() string {
 					m := msgAt()
 					switch {
 					case m != nil && m.IsSticker:
-						return locales.MsgViewSticker(cx)
+						return locales.MsgViewStickerLabel(cx)
 					case isVideoMessage(m):
-						return locales.AttachPlayVideo(cx)
+						return locales.AttachPlayVideoLabel(cx)
 					}
-					return locales.AttachViewImage(cx)
-				}, func() {
-					if m := msgAt(); isInlineMedia(m) {
-						a.lightbox.Set(lightboxTargetFromMessage(m))
+					return locales.AttachViewImageLabel(cx)
+				},
+				OnPress: func(core.PressEvent) {
+					m := msgAt()
+					if !isInlineMedia(m) {
+						return
 					}
-				}),
-				a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.AttachCopyImage(cx) }, func() {
-					a.copyImageFromMessage(cx, msgAt())
-				}),
-				a.attachmentMenuItems(cx, msgAt),
-				a.messageTranslationMenu(cx, msgAt),
-				copyMessageLinkMenuItem,
-				propertiesMenuItem,
-				reportMenuItem,
-				deleteMenuItem,
-			)
+					if !a.mediaShown(m) {
+						a.revealMedia(m)
+						return
+					}
+					a.lightbox.Set(lightboxTargetFromMessage(m))
+				},
+				StyleFunc: func() core.Style {
+					p := a.palette()
+					m := msgAt()
+					w, h := core.Points(240), core.Points(160)
+					bg := p.CardBG
+					bw := core.Points(1)
+					if m != nil {
+						w, h = inlineImageBoxSize(m.MediaWidth, m.MediaHeight, m.IsSticker)
+						if m.IsSticker && shown() {
+							bg = core.Transparent
+							bw = 0
+						}
+					}
+					return core.Style{
+						AlignSelf:      core.AlignStart,
+						Width:          core.Pt(w),
+						Height:         core.Pt(h),
+						Margin:         core.Edges{Top: 4, Bottom: 2},
+						Position:       core.Relative,
+						CornerRadius:   10,
+						Overflow:       core.Hidden,
+						Background:     bg,
+						BorderWidth:    bw,
+						BorderColor:    p.CardBorder,
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+					}
+				},
+				Children: []core.Node{
+					core.Show{
+						When: shown,
+						Then: func(*core.Scope) core.Node {
+							return picture.View(mediaViewSpec{
+								Fit:   core.Contain,
+								Style: fillBox,
+								Backdrop: func() bool {
+									m := msgAt()
+									return m != nil && !m.IsSticker
+								},
+								Loading: func(*core.Scope) core.Node {
+									return nsui.Spinner{
+										Size:      20,
+										LineWidth: 2,
+										Tint:      func() core.Color { return a.palette().Overlay1 },
+									}
+								},
+								Placeholder: a.mediaPlaceholder(msgAt),
+							})
+						},
+						Else: a.hiddenMediaPlaceholder,
+					},
+					core.Show{
+						When: func() bool { return shown() && isVideoMessage(msgAt()) },
+						Then: func(*core.Scope) core.Node {
+							return a.videoBadges(func() time.Duration {
+								if m := msgAt(); m != nil {
+									return m.MediaDuration
+								}
+								return 0
+							}, 44)
+						},
+					},
+				},
+			}
 		},
 	}
 
@@ -1448,12 +1143,6 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					}
 				},
 			}
-			coords := func() string {
-				if m := msgAt(); isLocationMessage(m) {
-					return formatCoordinates(m.Location)
-				}
-				return ""
-			}
 			subtitle := func() string {
 				m := msgAt()
 				if !isLocationMessage(m) {
@@ -1581,30 +1270,10 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					},
 				},
 			}
-			return a.adwMessageContextMenu(
-				cx,
-				core.Style{AlignSelf: core.AlignStart},
-				nil,
-				core.View{Children: []core.Node{thumbNode, card}},
-				msgAt,
-				reactWith,
-				a.adwContextMenuItemFunc(lucide.Reply, func() string { return locales.MsgReply(cx) }, replyAction),
-				replyInThreadItem(),
-				forwardMenuItem(),
-				a.adwContextMenuSeparator(),
-				a.adwContextMenuItemFunc(lucide.ExternalLink, func() string { return locales.MsgLocationOpenMap(cx) }, openMap),
-				a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.MsgLocationCopyCoordinates(cx) }, func() {
-					if c := coords(); c != "" {
-						cx.SetClipboard(c)
-						a.showToast(locales.MsgLocationCopiedCoordinates(cx))
-					}
-				}),
-				a.messageTranslationMenu(cx, msgAt),
-				copyMessageLinkMenuItem,
-				propertiesMenuItem,
-				reportMenuItem,
-				deleteMenuItem,
-			)
+			return core.View{
+				Style:    core.Style{AlignSelf: core.AlignStart},
+				Children: []core.Node{thumbNode, card},
+			}
 		},
 	}
 
@@ -1652,6 +1321,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				StyleFunc: func() core.Style {
 					p := a.palette()
 					return core.Style{
+						AlignSelf:    core.AlignStart,
 						MaxWidth:     core.Pt(360),
 						Direction:    core.Row,
 						AlignItems:   core.AlignCenter,
@@ -1774,30 +1444,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					},
 				},
 			}
-			return a.adwMessageContextMenu(
-				cx,
-				core.Style{AlignSelf: core.AlignStart},
-				nil,
-				card,
-				msgAt,
-				reactWith,
-				a.adwContextMenuItemFunc(lucide.Reply, func() string { return locales.MsgReply(cx) }, replyAction),
-				replyInThreadItem(),
-				forwardMenuItem(),
-				a.adwContextMenuSeparator(),
-				a.attachmentMenuItems(cx, msgAt),
-				a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.AttachCopyFileName(cx) }, func() {
-					if m := msgAt(); m != nil && m.Body != "" {
-						cx.SetClipboard(m.Body)
-						a.showToast(locales.AttachCopiedFileName(cx))
-					}
-				}),
-				a.messageTranslationMenu(cx, msgAt),
-				copyMessageLinkMenuItem,
-				propertiesMenuItem,
-				reportMenuItem,
-				deleteMenuItem,
-			)
+			return card
 		},
 	}
 
@@ -2030,7 +1677,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							},
 							forwardNode,
 							// Inline image / sticker or file attachment (when applicable)
-							a.inlineGallery(msgAt),
+							a.inlineGallery(msgAt, slot.inThread),
 							inlineImageNode,
 							attachmentNode,
 							locationNode,
@@ -2348,78 +1995,30 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		},
 	}
 
-	menuItems := append(a.linkMenuItems(menuLink.Get),
-		core.Show{
-			When: func() bool { return menuLink.Get() != "" },
-			Then: func(*core.Scope) core.Node { return a.adwContextMenuSeparator() },
-		},
-		a.adwContextMenuItemFunc(lucide.Reply, func() string { return locales.MsgReply(cx) }, replyAction),
-		replyInThreadItem(),
-		forwardMenuItem(),
-		core.Show{
-			// Selection works on the main timeline's rows only.
-			When: func() bool {
-				m := msgAt()
-				return !slot.inThread && m != nil && m.EventID != ""
-			},
-			Then: func(menuCx *core.Scope) core.Node {
-				return a.adwContextMenuItemFunc(lucide.CircleCheck, func() string { return locales.MsgSelect(menuCx) }, func() {
-					if m := msgAt(); m != nil && m.EventID != "" {
-						a.startMessageSelection(menuCx, m.EventID)
-					}
-				})
-			},
-		},
-		retryMenuItem,
-		cancelFailedMenuItem,
-		editMenuItem,
-		core.Show{
-			When: func() bool {
-				m := msgAt()
-				return m != nil && m.Body != ""
-			},
-			Then: func(menuCx *core.Scope) core.Node {
-				return a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.MsgCopyText(menuCx) }, func() {
-					sel := menuSelection.Get()
-					if sel == "" {
-						sel = selectedText.Get()
-					}
-					if sel != "" {
-						menuCx.SetClipboard(sel)
-						a.showToast(locales.MsgCopied(menuCx))
-						return
-					}
-					if cur, ok := activeReplacement(); ok {
-						menuCx.SetClipboard(translatedPlainText(cur.Text, cur.Format))
-						a.showToast(locales.MsgCopiedMessage(menuCx))
-						return
-					}
-					if m := msgAt(); m != nil && m.Body != "" {
-						menuCx.SetClipboard(m.Body)
-						a.showToast(locales.MsgCopiedMessage(menuCx))
-					}
-				})
-			},
-		},
-		a.messageTranslationMenu(cx, msgAt),
-		copyMessageLinkMenuItem,
-		pinMenuItem,
-		propertiesMenuItem,
-		reportMenuItem,
-		deleteMenuItem,
-	)
-	return a.adwMessageContextMenu(
+	return a.adwUnifiedMessageContextMenu(
 		cx,
 		core.Style{Width: core.Pct(100)},
 		func(open bool, _ base.Reason) {
 			if open {
 				menuSelection.Set(selectedText.Get())
 				menuLink.Set(hoveredLink.Get())
+				refreshStickerDetails()
 			}
 		},
 		rowView,
-		msgAt,
-		reactWith,
-		menuItems...,
+		messageMenuTarget{
+			Kind:     messageMenuAuto,
+			Message:  msgAt,
+			InThread: slot.inThread,
+			SelectedText: func() string {
+				if sel := menuSelection.Get(); sel != "" {
+					return sel
+				}
+				return selectedText.Get()
+			},
+			HoveredLink:       menuLink.Get,
+			ActiveReplacement: activeReplacement,
+			StickerDetails:    getStickerDetails,
+		},
 	)
 }

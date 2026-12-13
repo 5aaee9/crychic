@@ -54,10 +54,3 @@ func (a *App) messageTranslationAction(msgAt func() *state.Message) messageMenuA
 		},
 	}
 }
-
-func (a *App) messageTranslationMenu(cx *core.Scope, msgAt func() *state.Message) core.Node {
-	action := a.messageTranslationAction(msgAt)
-	return core.Show{When: action.When, Then: func(menuCx *core.Scope) core.Node {
-		return a.adwContextMenuItemFunc(action.Icon, func() string { return action.Label(menuCx) }, func() { action.OnSelect(menuCx) })
-	}}
-}
