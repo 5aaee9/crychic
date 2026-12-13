@@ -668,6 +668,8 @@ msgDeletedGeneric: 消息已删除
 msgDeletedGenericReason: "消息已删除（{reason}）"
 msgUnableToDecrypt: 无法解密
 msgUnableToDecryptDetail: "无法解密消息（{err}）"
+msgUnsupported: 不支持的消息
+msgUnsupportedType: "不支持的消息（{type}）"
 
 # Message previews
 previewYou: 你

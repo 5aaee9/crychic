@@ -52,6 +52,13 @@ func (a *App) openMessageProperties(m *state.Message) {
 		if m.IsStatus {
 			evtType = fallbackStatusEventType(m.StatusKind)
 			content = map[string]any{}
+		} else if m.UnsupportedType != "" {
+			if m.MsgType != "" {
+				content = map[string]any{"msgtype": m.MsgType}
+			} else {
+				evtType = m.UnsupportedType
+				content = map[string]any{}
+			}
 		} else if m.FormattedBody != "" {
 			content["formatted_body"] = m.FormattedBody
 		}

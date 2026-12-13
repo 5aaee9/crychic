@@ -31,6 +31,7 @@ func TestCanForwardMessage(t *testing.T) {
 		"redacted":      func(m *state.Message) { m.IsRedacted = true },
 		"undecryptable": func(m *state.Message) { m.DecryptionError = "no session" },
 		"state event":   func(m *state.Message) { m.IsStatus = true },
+		"unsupported":   func(m *state.Message) { m.UnsupportedType = "m.poll.start" },
 	} {
 		m := ok
 		change(&m)

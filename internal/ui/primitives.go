@@ -684,7 +684,7 @@ var plainURLRe = func() *regexp.Regexp {
 }()
 
 func isFormattedMessage(m *state.Message) bool {
-	return m != nil && !m.IsRedacted && m.DecryptionError == "" && m.FormattedBody != ""
+	return m != nil && !m.IsRedacted && m.DecryptionError == "" && m.UnsupportedType == "" && m.FormattedBody != ""
 }
 
 func plainTextHasLink(body string) bool {
@@ -696,7 +696,7 @@ func plainTextHasLink(body string) bool {
 }
 
 func usesRichMessageBody(m *state.Message) bool {
-	if m == nil || m.IsRedacted || m.DecryptionError != "" {
+	if m == nil || m.IsRedacted || m.DecryptionError != "" || m.UnsupportedType != "" {
 		return false
 	}
 	return isEmoteMessage(m) || m.FormattedBody != "" || plainTextHasLink(m.Body)
@@ -714,7 +714,7 @@ func emoteReplacesHeader(m *state.Message) bool {
 }
 
 func noticeFontStyle(m *state.Message) core.FontStyle {
-	if m != nil && !m.IsRedacted && m.DecryptionError == "" && m.MsgType == string(event.MsgNotice) {
+	if m != nil && !m.IsRedacted && m.DecryptionError == "" && m.UnsupportedType == "" && m.MsgType == string(event.MsgNotice) {
 		return core.FontStyleItalic
 	}
 	return core.FontStyleNormal
@@ -1177,7 +1177,7 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message) core.St
 	p := a.palette()
 	textColor := p.Text
 	if m != nil {
-		if m.IsRedacted || m.DecryptionError != "" {
+		if m.IsRedacted || m.DecryptionError != "" || m.UnsupportedType != "" {
 			textColor = p.Overlay1
 		} else if m.IsPending {
 			textColor = p.Subtext0

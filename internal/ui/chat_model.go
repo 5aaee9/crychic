@@ -649,6 +649,7 @@ func messageSnapshotsEqual(a, b *state.Message) bool {
 		a.RedactedBySender != b.RedactedBySender ||
 		a.RedactedByName != b.RedactedByName ||
 		a.RedactedReason != b.RedactedReason ||
+		a.UnsupportedType != b.UnsupportedType ||
 		a.IsPending != b.IsPending ||
 		a.SendError != b.SendError ||
 		a.DecryptionError != b.DecryptionError ||

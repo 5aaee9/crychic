@@ -297,6 +297,28 @@ func TestLocalizedRedactionAndDecryptionAndPreviews(t *testing.T) {
 	if got := formatPinnedSnippet(zh, loadingPin); got != "正在加载置顶消息…" {
 		t.Fatalf("zh loading pin = %q", got)
 	}
+
+	// Unsupported event placeholders
+	unsupMsg := &state.Message{UnsupportedType: "m.poll.start"}
+	if got := formatMessageBodyText(en, unsupMsg); got != "Unsupported message (m.poll.start)" {
+		t.Fatalf("en unsup body = %q", got)
+	}
+	if got := formatMessageBodyText(zh, unsupMsg); got != "不支持的消息（m.poll.start）" {
+		t.Fatalf("zh unsup body = %q", got)
+	}
+	if s, txt := formatMessagePreview(en, state.MessagePreview{Kind: state.PreviewUnsupported, SenderSelf: true, Text: "m.poll.start"}); s != "You" || txt != "Unsupported message (m.poll.start)" {
+		t.Fatalf("en unsup preview = (%q, %q)", s, txt)
+	}
+	if s, txt := formatMessagePreview(zh, state.MessagePreview{Kind: state.PreviewUnsupported}); s != "" || txt != "不支持的消息" {
+		t.Fatalf("zh unsup generic preview = (%q, %q)", s, txt)
+	}
+	if got := formatReplyRefSnippet(zh, &state.ReplyRef{UnsupportedType: "m.poll.start", Resolved: true}); got != "不支持的消息（m.poll.start）" {
+		t.Fatalf("zh unsup reply = %q", got)
+	}
+	unsupPin := state.PinnedMessage{Preview: state.MessagePreview{Kind: state.PreviewUnsupported, Text: "m.poll.start"}}
+	if got := formatPinnedSnippet(zh, unsupPin); got != "不支持的消息（m.poll.start）" {
+		t.Fatalf("zh unsup pin = %q", got)
+	}
 }
 
 func TestLocalizedRolesMetadataAndSASEmojis(t *testing.T) {

@@ -323,6 +323,9 @@ func formatMessageBodyText(msgs locales.Messages, m *state.Message) string {
 	if m.DecryptionError != "" {
 		return msgs.MsgUnableToDecryptDetail(m.DecryptionError)
 	}
+	if m.UnsupportedType != "" {
+		return msgs.MsgUnsupportedType(m.UnsupportedType)
+	}
 	return m.Body
 }
 
@@ -341,6 +344,11 @@ func formatMessagePreview(msgs locales.Messages, p state.MessagePreview) (sender
 		return sender, msgs.MsgDeletedGeneric()
 	case state.PreviewDecryptionError:
 		return sender, msgs.MsgUnableToDecrypt()
+	case state.PreviewUnsupported:
+		if p.Text != "" {
+			return sender, msgs.MsgUnsupportedType(p.Text)
+		}
+		return sender, msgs.MsgUnsupported()
 	case state.PreviewSticker:
 		return sender, msgs.PreviewSticker()
 	case state.PreviewGallery:
@@ -412,6 +420,9 @@ func formatReplyRefSnippet(msgs locales.Messages, ref *state.ReplyRef) string {
 	}
 	if ref.IsRedacted {
 		return msgs.MsgDeletedGeneric()
+	}
+	if ref.UnsupportedType != "" {
+		return msgs.MsgUnsupportedType(ref.UnsupportedType)
 	}
 	if ref.MsgType == string(event.MsgLocation) {
 		return formatLocationPreview(msgs, ref.Snippet)

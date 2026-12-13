@@ -2108,7 +2108,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																			p := a.palette()
 																			c := p.Text
 																			if m := msgAt(); m != nil {
-																				if m.DecryptionError != "" {
+																				if m.DecryptionError != "" || m.UnsupportedType != "" {
 																					c = p.Overlay1
 																				} else if m.IsPending {
 																					c = p.Subtext0

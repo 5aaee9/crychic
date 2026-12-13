@@ -752,6 +752,8 @@ msgDeletedGeneric: Message deleted
 msgDeletedGenericReason: "Message deleted ({reason})"
 msgUnableToDecrypt: Unable to decrypt
 msgUnableToDecryptDetail: "Unable to decrypt message ({err})"
+msgUnsupported: Unsupported message
+msgUnsupportedType: "Unsupported message ({type})"
 
 # Message previews (sidebar, replies, pins, notifications)
 previewYou: You
