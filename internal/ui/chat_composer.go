@@ -278,6 +278,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 												func() (*state.Message, bool) {
 													return a.resolveReplyTargetMessage(a.selectedRoom.Get(), cs.replyTo.Get())
 												},
+												nil,
 											),
 										},
 									},

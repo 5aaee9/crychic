@@ -1294,6 +1294,9 @@ chatNoEarlier: No earlier messages
 chatJumpToNew: Jump to new messages
 chatJumpToLatest: Jump to latest messages
 chatGoToBottom: Go to bottom
+chatJumpBack: Back
+chatJumpBackTooltip: Return to previous position
+chatJumpBackToMessage: "Return to {preview}"
 chatUnreadDivider: Unread messages
 chatUnreadLoadFailed: Couldn't load the first unread message
 chatDropTitle: Drop files to upload

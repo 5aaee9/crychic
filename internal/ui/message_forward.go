@@ -141,7 +141,11 @@ func (a *App) forwardAttribution(msgAt func() *state.Message) core.Node {
 					LabelFunc: func() string { return locales.MsgJumpToMessage(cx) },
 					Tooltip:   a.tooltipFunc(func() string { return locales.MsgJumpToMessage(cx) }),
 					OnPress: func(core.PressEvent) {
-						a.jumpToMessage(fw.RoomID, fw.EventID)
+						var from id.EventID
+						if m.ThreadRoot == "" && fw.RoomID == m.RoomID {
+							from = m.EventID
+						}
+						a.jumpToMessageFrom(fw.RoomID, fw.EventID, from)
 					},
 					StyleFunc: func() core.Style {
 						p := a.palette()

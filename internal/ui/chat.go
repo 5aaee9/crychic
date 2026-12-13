@@ -173,6 +173,9 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 	}
 
 	return core.View{
+		OnMouseDown: func(e core.MouseButtonEvent) {
+			a.handleChatBackMouseButton(e)
+		},
 		StyleFunc: func() core.Style {
 			return core.Style{
 				FlexGrow:   1,
@@ -462,6 +465,7 @@ func (a *App) chatTimeline(
 	highlighter := highlight.New(cx)
 	// Back comes after open menus, popovers and dialogs, which take it first.
 	cx.OnBackPress(a.escapeChat)
+	cx.OnKey("alt+left", func() { a.chatView.JumpBack() })
 	cx.OnKeyWith("pageup", core.KeyOptions{Repeat: true}, func() { a.chatView.PageScroll(cx, -1) })
 	cx.OnKeyWith("pagedown", core.KeyOptions{Repeat: true}, func() { a.chatView.PageScroll(cx, 1) })
 	var timelineH core.Points
@@ -709,165 +713,239 @@ func (a *App) chatMessageGroup(cx *core.Scope, itemFn func() chatGroupItem, high
 	}
 }
 
+func (a *App) handleChatBackMouseButton(e core.MouseButtonEvent) bool {
+	if e.Button != core.MouseButtonBack {
+		return false
+	}
+	a.noteInput()
+	return a.chatView.JumpBack()
+}
+
 func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMessagesCount func() int, newMsgSenders func() []newMsgSender) core.Node {
 	hasUnread := func() bool { return newMessagesCount() > 0 }
+	showBottomPill := func() bool { return isFocused() || hasUnread() || a.chatView.IsAwayFromBottom() }
 	return core.Show{
-		When: func() bool { return isFocused() || hasUnread() || a.chatView.IsAwayFromBottom() },
+		When: func() bool { return a.chatView.CanJumpBack() || showBottomPill() },
 		Then: func(pillCx *core.Scope) core.Node {
 			return core.View{
 				Style: core.Style{
-					Position:      core.Absolute,
-					Left:          core.Pt(0),
-					Right:         core.Pt(0),
-					Bottom:        core.Pt(12),
-					ZIndex:        10,
-					AlignItems:    core.AlignCenter,
-					PointerEvents: core.PointerEventsBoxNone,
+					Position:       core.Absolute,
+					Left:           core.Pt(0),
+					Right:          core.Pt(0),
+					Bottom:         core.Pt(12),
+					ZIndex:         10,
+					Direction:      core.Row,
+					JustifyContent: core.JustifyCenter,
+					AlignItems:     core.AlignCenter,
+					Gap:            8,
+					PointerEvents:  core.PointerEventsBoxNone,
 				},
 				Children: []core.Node{
-					core.View{
-						LabelFunc: func() string {
-							if hasUnread() {
-								return locales.ChatJumpToNew(cx)
+					core.Show{
+						When: a.chatView.CanJumpBack,
+						Then: func(backCx *core.Scope) core.Node {
+							backTooltip := func() string {
+								return formatJumpBackTooltip(locales.For(cx), a.chatView.JumpBackTop())
 							}
-							if isFocused() {
-								return locales.ChatJumpToLatest(cx)
-							}
-							return locales.ChatGoToBottom(cx)
-						},
-						Tooltip: a.tooltipFunc(func() string {
-							if hasUnread() || isFocused() {
-								return locales.ChatJumpToLatest(cx)
-							}
-							return locales.ChatGoToBottom(cx)
-						}),
-						OnPress: func(core.PressEvent) {
-							if rid := a.selectedRoom.Get(); rid != "" {
-								a.prof.Record(uiprof.ActorUser, "user.click_new_messages_pill", string(rid), map[string]any{
-									"unread": newMessagesCount(),
-								})
-								a.chatView.ScrollToBottomAndMarkRead(cx, rid, true)
-							}
-						},
-						StyleFunc: func() core.Style {
-							p := a.palette()
-							bg := p.PopoverBG
-							bw := core.Points(1)
-							bc := p.CardBorder
-							hover := &core.Style{Background: p.Surface0}
-							active := &core.Style{Background: p.Surface1}
-							if hasUnread() {
-								bg = p.Blue
-								bw = 0
-								bc = core.Transparent
-								hover = &core.Style{Opacity: core.Alpha(0.92)}
-								active = &core.Style{Opacity: core.Alpha(0.84)}
-							}
-							return core.Style{
-								Height:         core.Pt(36),
-								Padding:        edgesXY(13, 0),
-								CornerRadius:   999,
-								Background:     bg,
-								BorderWidth:    bw,
-								BorderColor:    bc,
-								Direction:      core.Row,
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifyCenter,
-								Gap:            8,
-								Cursor:         core.CursorPointer,
-								Shadows:        []core.BoxShadow{{Offset: core.Point{Y: 4}, Blur: 14, Color: p.ShadowColor}},
-								Hover:          hover,
-								Active:         active,
-							}
-						},
-						Children: []core.Node{
-							core.Icon{
-								SVG: lucide.ArrowDown(),
+							return core.View{
+								TestID:    "chat-jump-back-pill",
+								LabelFunc: backTooltip,
+								Tooltip:   a.tooltipFunc(backTooltip),
+								OnPress: func(core.PressEvent) {
+									a.chatView.JumpBack()
+								},
 								StyleFunc: func() core.Style {
 									p := a.palette()
-									c := p.Subtext1
-									if hasUnread() {
-										c = p.AccentFG
-									}
 									return core.Style{
-										FontSize: 14,
-										Color:    c,
+										Height:         core.Pt(36),
+										Padding:        edgesXY(13, 0),
+										CornerRadius:   999,
+										Background:     p.PopoverBG,
+										BorderWidth:    1,
+										BorderColor:    p.CardBorder,
+										Direction:      core.Row,
+										AlignItems:     core.AlignCenter,
+										JustifyContent: core.JustifyCenter,
+										Gap:            7,
+										Cursor:         core.CursorPointer,
+										Shadows:        []core.BoxShadow{{Offset: core.Point{Y: 4}, Blur: 14, Color: p.ShadowColor}},
+										Hover:          &core.Style{Background: p.Surface0},
+										Active:         &core.Style{Background: p.Surface1},
 									}
 								},
-							},
-							// Half-overlapped avatars of up to 6 recent active users (only when unread > 0)
-							core.Show{
-								When: func() bool { return hasUnread() && len(newMsgSenders()) > 0 },
-								Then: func(avCx *core.Scope) core.Node {
-									return core.View{
-										Style: core.Style{
-											Direction:  core.Row,
-											AlignItems: core.AlignCenter,
+								Children: []core.Node{
+									core.Icon{
+										SVG: lucide.CornerUpLeft(),
+										StyleFunc: func() core.Style {
+											return core.Style{
+												FontSize: 14,
+												Color:    a.palette().Subtext1,
+											}
 										},
-										Children: []core.Node{
-											core.Each(newMsgSenders, func(s newMsgSender) id.UserID { return s.UserID }, func(itemCx *core.Scope, item func() newMsgSender, idxFn func() int) core.Node {
-												return core.View{
-													StyleFunc: func() core.Style {
-														p := a.palette()
-														idx := idxFn()
-														marginLeft := core.Points(0)
-														if idx > 0 {
-															marginLeft = -10
-														}
-														return core.Style{
-															Position:     core.Relative,
-															ZIndex:       maxNewMsgAvatars - idx,
-															Width:        core.Pt(23),
-															Height:       core.Pt(23),
-															CornerRadius: 999,
-															BorderWidth:  1.5,
-															BorderColor:  p.Blue,
-															Margin:       core.Edges{Left: marginLeft},
-															Overflow:     core.Hidden,
-														}
-													},
-													Children: []core.Node{
-														a.adwAvatar(
-															itemCx,
-															func() id.ContentURIString { return item().AvatarMXC },
-															func() string { return item().Abbr },
-															func() int { return item().ColorIndex },
-															20, 999, 10,
-														),
-													},
-												}
-											}),
+									},
+									core.Text{
+										ContentFunc: func() string { return locales.ChatJumpBack(cx) },
+										MaxLines:    1,
+										StyleFunc: func() core.Style {
+											return core.Style{
+												FontSize:   13,
+												FontWeight: core.FontWeightSemibold,
+												Color:      a.palette().Text,
+											}
 										},
-									}
+									},
 								},
-							},
-							core.Text{
-								ContentFunc: func() string {
+							}
+						},
+					},
+					core.Show{
+						When: showBottomPill,
+						Then: func(bottomCx *core.Scope) core.Node {
+							return core.View{
+								LabelFunc: func() string {
 									if hasUnread() {
-										return formatNewMessagesLabel(locales.For(cx), newMessagesCount())
+										return locales.ChatJumpToNew(cx)
 									}
 									if isFocused() {
 										return locales.ChatJumpToLatest(cx)
 									}
 									return locales.ChatGoToBottom(cx)
 								},
-								MaxLines: 1,
-								StyleFunc: func() core.Style {
-									p := a.palette()
-									if hasUnread() {
-										return core.Style{
-											FontSize:   13,
-											FontWeight: core.FontWeightBold,
-											Color:      p.AccentFG,
-										}
+								Tooltip: a.tooltipFunc(func() string {
+									if hasUnread() || isFocused() {
+										return locales.ChatJumpToLatest(cx)
 									}
-									return core.Style{
-										FontSize:   13,
-										FontWeight: core.FontWeightSemibold,
-										Color:      p.Text,
+									return locales.ChatGoToBottom(cx)
+								}),
+								OnPress: func(core.PressEvent) {
+									if rid := a.selectedRoom.Get(); rid != "" {
+										a.prof.Record(uiprof.ActorUser, "user.click_new_messages_pill", string(rid), map[string]any{
+											"unread": newMessagesCount(),
+										})
+										a.chatView.ScrollToBottomAndMarkRead(cx, rid, true)
 									}
 								},
-							},
+								StyleFunc: func() core.Style {
+									p := a.palette()
+									bg := p.PopoverBG
+									bw := core.Points(1)
+									bc := p.CardBorder
+									hover := &core.Style{Background: p.Surface0}
+									active := &core.Style{Background: p.Surface1}
+									if hasUnread() {
+										bg = p.Blue
+										bw = 0
+										bc = core.Transparent
+										hover = &core.Style{Opacity: core.Alpha(0.92)}
+										active = &core.Style{Opacity: core.Alpha(0.84)}
+									}
+									return core.Style{
+										Height:         core.Pt(36),
+										Padding:        edgesXY(13, 0),
+										CornerRadius:   999,
+										Background:     bg,
+										BorderWidth:    bw,
+										BorderColor:    bc,
+										Direction:      core.Row,
+										AlignItems:     core.AlignCenter,
+										JustifyContent: core.JustifyCenter,
+										Gap:            8,
+										Cursor:         core.CursorPointer,
+										Shadows:        []core.BoxShadow{{Offset: core.Point{Y: 4}, Blur: 14, Color: p.ShadowColor}},
+										Hover:          hover,
+										Active:         active,
+									}
+								},
+								Children: []core.Node{
+									core.Icon{
+										SVG: lucide.ArrowDown(),
+										StyleFunc: func() core.Style {
+											p := a.palette()
+											c := p.Subtext1
+											if hasUnread() {
+												c = p.AccentFG
+											}
+											return core.Style{
+												FontSize: 14,
+												Color:    c,
+											}
+										},
+									},
+									// Half-overlapped avatars of up to 6 recent active users (only when unread > 0)
+									core.Show{
+										When: func() bool { return hasUnread() && len(newMsgSenders()) > 0 },
+										Then: func(avCx *core.Scope) core.Node {
+											return core.View{
+												Style: core.Style{
+													Direction:  core.Row,
+													AlignItems: core.AlignCenter,
+												},
+												Children: []core.Node{
+													core.Each(newMsgSenders, func(s newMsgSender) id.UserID { return s.UserID }, func(itemCx *core.Scope, item func() newMsgSender, idxFn func() int) core.Node {
+														return core.View{
+															StyleFunc: func() core.Style {
+																p := a.palette()
+																idx := idxFn()
+																marginLeft := core.Points(0)
+																if idx > 0 {
+																	marginLeft = -10
+																}
+																return core.Style{
+																	Position:     core.Relative,
+																	ZIndex:       maxNewMsgAvatars - idx,
+																	Width:        core.Pt(23),
+																	Height:       core.Pt(23),
+																	CornerRadius: 999,
+																	BorderWidth:  1.5,
+																	BorderColor:  p.Blue,
+																	Margin:       core.Edges{Left: marginLeft},
+																	Overflow:     core.Hidden,
+																}
+															},
+															Children: []core.Node{
+																a.adwAvatar(
+																	itemCx,
+																	func() id.ContentURIString { return item().AvatarMXC },
+																	func() string { return item().Abbr },
+																	func() int { return item().ColorIndex },
+																	20, 999, 10,
+																),
+															},
+														}
+													}),
+												},
+											}
+										},
+									},
+									core.Text{
+										ContentFunc: func() string {
+											if hasUnread() {
+												return formatNewMessagesLabel(locales.For(cx), newMessagesCount())
+											}
+											if isFocused() {
+												return locales.ChatJumpToLatest(cx)
+											}
+											return locales.ChatGoToBottom(cx)
+										},
+										MaxLines: 1,
+										StyleFunc: func() core.Style {
+											p := a.palette()
+											if hasUnread() {
+												return core.Style{
+													FontSize:   13,
+													FontWeight: core.FontWeightBold,
+													Color:      p.AccentFG,
+												}
+											}
+											return core.Style{
+												FontSize:   13,
+												FontWeight: core.FontWeightSemibold,
+												Color:      p.Text,
+											}
+										},
+									},
+								},
+							}
 						},
 					},
 				},

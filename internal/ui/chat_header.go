@@ -173,7 +173,7 @@ func (a *App) chatHeaderBar(cx *core.Scope, currentRoom func() state.Room) core.
 					core.Show{
 						When: a.isCompact,
 						Then: func(cx *core.Scope) core.Node {
-							return a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.ChatBackToRooms(cx) }, nil, func() { a.escapeChat() })
+							return a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.ChatBackToRooms(cx) }, nil, func() { a.leaveChat() })
 						},
 					},
 					a.chatHeaderTitle(cx, currentRoom, name),

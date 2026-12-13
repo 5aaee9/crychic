@@ -45,14 +45,21 @@ func (a *App) openThread(roomID id.RoomID, root id.EventID) {
 	}
 }
 
-// closeThread closes the selected room's open thread, keeping its draft.
-// escapeChat closes an open thread, else leaves the open room for the room
-// list. It reports whether there was either to leave.
+// escapeChat closes a narrow-screen thread, else returns to the previous jump
+// position, else leaves the open room for the room list.
 func (a *App) escapeChat() bool {
 	if a.threadPageOpen() {
 		a.closeThread()
 		return true
 	}
+	if a.chatView.JumpBack() {
+		return true
+	}
+	return a.leaveChat()
+}
+
+// leaveChat leaves the open room for the room list.
+func (a *App) leaveChat() bool {
 	if a.selectedRoom.Get() == "" {
 		return false
 	}

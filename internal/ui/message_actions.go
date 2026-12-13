@@ -216,6 +216,7 @@ func (a *App) adwReplySnippetContextMenu(
 	style core.Style,
 	trigger core.Node,
 	resolveTarget func() (*state.Message, bool),
+	fromEventID func() id.EventID,
 ) core.Node {
 	targetMsgAt := func() *state.Message {
 		m, _ := resolveTarget()
@@ -238,7 +239,11 @@ func (a *App) adwReplySnippetContextMenu(
 			Then: func(menuCx *core.Scope) core.Node {
 				return a.adwContextMenuItemFunc(lucide.ArrowUpRight, func() string { return locales.MsgJumpToMessage(menuCx) }, func() {
 					if m := targetMsgAt(); m != nil && m.EventID != "" {
-						a.jumpToMessage(m.RoomID, m.EventID)
+						var from id.EventID
+						if fromEventID != nil {
+							from = fromEventID()
+						}
+						a.jumpToMessageFrom(m.RoomID, m.EventID, from)
 					}
 				})
 			},

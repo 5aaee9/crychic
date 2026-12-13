@@ -216,9 +216,12 @@ type chatView struct {
 	lastLoadEndKey   string
 	onLoadMoreAtEnd  func(id.RoomID)
 
+	jumpBack []chatJumpBackEntry
+
 	// Optional hooks used in tests to simulate async history loads without Matrix.
 	loadMessageContextFn func(ctx context.Context, roomID id.RoomID, target id.EventID) bool
 	focusReadMarkerFn    func(ctx context.Context, roomID id.RoomID, marker id.EventID) (id.EventID, bool)
+	focusMessageFn       func(ctx context.Context, roomID id.RoomID, target id.EventID) (id.EventID, bool)
 
 	// Reactive signals owned and mutated exclusively on the UI thread.
 	bindCx            *core.Scope
@@ -231,6 +234,7 @@ type chatView struct {
 	hasEndFooterSig   *core.Signal[bool]
 	focusedSig        *core.Signal[bool]
 	awayFromBottomSig *core.Signal[bool]
+	jumpBackTopSig    *core.Signal[chatJumpBackTop]
 	// dragHeldSig is true while a pointer or finger holds the scroll view.
 	// Store changes wait for its release: growing the content mid-drag would
 	// move the scroll bar thumb away from the pointer that holds it.
@@ -269,6 +273,7 @@ func (v *chatView) BindSignals(cx *core.Scope) {
 	v.hasEndFooterSig = core.NewSignal(cx, false)
 	v.focusedSig = core.NewSignal(cx, false)
 	v.awayFromBottomSig = core.NewSignal(cx, false)
+	v.jumpBackTopSig = core.NewSignal(cx, chatJumpBackTop{})
 	v.dragHeldSig = core.NewSignal(cx, false)
 	v.dayPill = newChatDayPill(cx)
 	v.groupSlots = make(map[string]*chatGroupSlot)
@@ -475,6 +480,7 @@ func (v *chatView) resetRoomStateLocked(nextRoomID id.RoomID) {
 	v.lastSeenTailID = ""
 	v.anchorLoadingGen = 0
 	v.cancelJumpLocked()
+	v.clearJumpBackLocked()
 
 	v.layout.Reset()
 	v.model = nil
@@ -924,6 +930,7 @@ func (v *chatView) ResetForRoom(nextRoomID id.RoomID) {
 	prof := v.prof
 	v.mu.Unlock()
 	prof.OnRoomReset(string(nextRoomID))
+	v.syncJumpBackTop()
 	v.publishWindow()
 }
 
@@ -1953,13 +1960,18 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 				v.pin = chatPinTarget{}
 				v.anim = chatAnimState{}
 				v.cancelJumpLocked()
+				v.pruneJumpBackForViewportLocked()
 			} else if v.restored {
 				reachedBottom = !v.isFollowBottomLocked()
 				v.mode = chatModeFollowBottom
 				v.pin = chatPinTarget{}
 				v.anim = chatAnimState{}
 				v.page = chatPageState{}
+				v.clearJumpBackLocked()
 			}
+		}
+		if focused {
+			v.pruneJumpBackForViewportLocked()
 		}
 		restored = v.restored
 		follow = v.isFollowBottomLocked()
@@ -1985,6 +1997,7 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 	if isEcho {
 		return
 	}
+	v.syncJumpBackTop()
 	if !pillDay.IsZero() {
 		v.dayPill.Show(pillDay)
 	}
@@ -2106,8 +2119,10 @@ func (v *chatView) OnScrollEnd() {
 			atBottom := v.focusedSession == 0 && max(core.Points(0), v.layout.MaxScrollY()-v.scrollY) <= chatAtBottomThreshold
 			if atBottom && v.pin.followOnSettle {
 				v.mode = chatModeFollowBottom
+				v.clearJumpBackLocked()
 			} else {
 				v.mode = chatModeFreeScroll
+				v.pruneJumpBackForViewportLocked()
 			}
 			v.pin = chatPinTarget{}
 			v.anim = chatAnimState{}
@@ -2120,12 +2135,15 @@ func (v *chatView) OnScrollEnd() {
 		atBottom := v.focusedSession == 0 && v.restored && max(core.Points(0), v.layout.MaxScrollY()-v.scrollY) <= chatAtBottomThreshold
 		if atBottom {
 			v.mode = chatModeFollowBottom
+			v.clearJumpBackLocked()
 		} else {
 			v.mode = chatModeFreeScroll
+			v.pruneJumpBackForViewportLocked()
 		}
 	}
 	v.mu.Unlock()
 
+	v.syncJumpBackTop()
 	v.syncAwayFromBottom()
 	v.prof.Record(uiprof.ActorUser, "user.scroll_end", string(rid), nil)
 	if rid != "" {
@@ -2405,6 +2423,7 @@ func (v *chatView) trySeamlessReturnToLive(roomID id.RoomID) bool {
 	}
 	if caughtUp {
 		v.mode = chatModeFollowBottom
+		v.clearJumpBackLocked()
 	} else {
 		v.mode = chatModeFreeScroll
 	}
@@ -2419,6 +2438,7 @@ func (v *chatView) trySeamlessReturnToLive(roomID id.RoomID) bool {
 	} else {
 		v.ScrollToIndexAt(liveTopIdx, 0, -topOff, false, false)
 	}
+	v.syncJumpBackTop()
 	v.syncAwayFromBottom()
 	if v.host.chatRevSignal() != nil {
 		v.host.chatRevSignal().Update(func(n uint64) uint64 { return n + 1 })
@@ -2452,10 +2472,12 @@ func (v *chatView) ScrollToBottomAndMarkRead(cx *core.Scope, roomID id.RoomID, a
 	v.focusedSession = 0
 	v.restored = true
 	v.cancelJumpLocked()
+	v.clearJumpBackLocked()
 	if latest != nil {
 		v.lastSeenTailID = latest.EventID
 	}
 	v.mu.Unlock()
+	v.syncJumpBackTop()
 
 	if exitedFocused {
 		animated = false
@@ -2477,160 +2499,6 @@ func (v *chatView) ScrollToBottomAndMarkRead(cx *core.Scope, roomID id.RoomID, a
 	if latest != nil {
 		v.markRoomReadUpTo(roomID, latest, true)
 	}
-}
-
-// JumpToMessage scrolls to eventID in roomID (loading a detached /context
-// timeline when outside the loaded window) and highlights it briefly.
-func (v *chatView) JumpToMessage(roomID id.RoomID, eventID id.EventID) {
-	if eventID == "" || v.host == nil {
-		return
-	}
-	if roomID == "" && v.host.chatSelectedRoomSignal() != nil {
-		roomID = v.host.chatSelectedRoomSignal().Get()
-	}
-	if roomID == "" {
-		return
-	}
-	if v.host.chatSelectedRoomSignal() != nil && v.host.chatSelectedRoomSignal().Get() != roomID {
-		v.host.navigateRoom(roomID)
-	}
-	if v.host.isCompact() && v.host.chatMobilePaneSignal() != nil {
-		v.host.chatMobilePaneSignal().Set("chat")
-	}
-
-	v.mu.Lock()
-	v.restored = true
-	v.cancelJumpLocked()
-	seq := v.jumpSeq
-	v.mu.Unlock()
-
-	scrollIfPresent := func(target id.EventID, animateSameContext bool) bool {
-		var session uint64
-		var src chatTimelineSource
-		var found bool
-		var switchedFromFocused bool
-
-		var needClearFocused bool
-		v.host.chatStore().WithRLock(func(st *state.Store) {
-			if ft := st.FocusedTimelines[roomID]; ft != nil {
-				if state.MessageIndexInSlice(ft.Messages, target) >= 0 {
-					session = ft.Session
-					src, _ = readRoomSourceLocked(st, roomID)
-					src.Raw = slices.Clone(ft.Messages)
-					found = true
-					return
-				}
-			}
-			live := st.Timelines[roomID]
-			if state.MessageIndexInSlice(live, target) >= 0 {
-				needClearFocused = st.FocusedTimelines[roomID] != nil
-				session = 0
-				src, _ = readRoomSourceLocked(st, roomID)
-				src.Raw = slices.Clone(live)
-				found = true
-			}
-		})
-		if needClearFocused {
-			switchedFromFocused = v.clearFocusedTimeline(roomID)
-			v.host.chatStore().WithRLock(func(st *state.Store) {
-				src, _ = readRoomSourceLocked(st, roomID)
-				src.Raw = slices.Clone(st.Timelines[roomID])
-			})
-		}
-		if !found {
-			return false
-		}
-
-		v.mu.Lock()
-		sameContext := v.roomID == roomID && v.focusedSession == session
-		currentModel := v.model
-		v.mu.Unlock()
-
-		var model *chatTimelineModel
-		if sameContext && currentModel != nil && currentModel.IndexByEventID(target) >= 0 {
-			model = currentModel
-		} else {
-			model = v.buildModel(src)
-		}
-		idx := model.IndexByEventID(target)
-		if idx < 0 {
-			return false
-		}
-		followOnSettle := session == 0 && idx >= model.Len()-1
-
-		v.mu.Lock()
-		v.roomID = roomID
-		v.focusedSession = session
-		v.restored = true
-		if session == 0 && model.LatestReal != nil {
-			v.lastSeenTailID = model.LatestReal.EventID
-		}
-		if model != currentModel {
-			v.lastStamp = stampFromSource(src)
-		}
-		v.mu.Unlock()
-
-		if model != currentModel {
-			v.installModel(model, false)
-		}
-		animated := animateSameContext && sameContext
-		if postCx := v.rootScope(nil); postCx != nil && postCx.Env().ReduceMotion() {
-			animated = false
-		}
-		v.ScrollToIndexAt(idx, 0.4, 0, animated, followOnSettle)
-		v.syncAwayFromBottom()
-		v.host.highlightMessage(target)
-		if switchedFromFocused && v.host.chatRevSignal() != nil {
-			v.host.chatRevSignal().Update(func(n uint64) uint64 { return n + 1 })
-		}
-		return true
-	}
-
-	if scrollIfPresent(eventID, true) {
-		return
-	}
-	postCx := v.rootScope(nil)
-	if v.host.chatMatrix() == nil {
-		msgs := locales.In("")
-		if postCx != nil {
-			msgs = locales.For(postCx)
-		}
-		v.host.showToast(msgs.ChatOrigMsgNotLoaded())
-		return
-	}
-
-	jumpCtx, cancel := context.WithCancel(context.Background())
-	v.mu.Lock()
-	if v.jumpSeq != seq {
-		v.mu.Unlock()
-		cancel()
-		return
-	}
-	v.jumpCancel = cancel
-	v.mu.Unlock()
-
-	go func() {
-		defer cancel()
-		resolvedID, found := v.host.chatMatrix().FocusMessage(jumpCtx, roomID, eventID)
-		if postCx == nil {
-			return
-		}
-		postCx.Post(func() {
-			v.mu.Lock()
-			stillCurrent := v.jumpSeq == seq
-			if stillCurrent {
-				v.jumpCancel = nil
-			}
-			v.mu.Unlock()
-			if !stillCurrent || v.host.chatSelectedRoomSignal() == nil || v.host.chatSelectedRoomSignal().Get() != roomID {
-				return
-			}
-			if found && scrollIfPresent(resolvedID, false) {
-				return
-			}
-			v.host.showToast(locales.ChatOrigMsgNotFound(postCx))
-		})
-	}()
 }
 
 // focusedContinuesReading reports whether the focused history on screen holds
@@ -2764,8 +2632,14 @@ func (v *chatView) Mode() chatScrollMode {
 // jumpToMessage shows eventID: in its thread when it is a thread event, else
 // in the main timeline.
 func (a *App) jumpToMessage(roomID id.RoomID, eventID id.EventID) {
+	a.jumpToMessageFrom(roomID, eventID, "")
+}
+
+// jumpToMessageFrom shows eventID and records fromEventID as the jump-back
+// origin when navigating within the main timeline.
+func (a *App) jumpToMessageFrom(roomID id.RoomID, eventID, fromEventID id.EventID) {
 	if a.matrix == nil || roomID == "" || eventID == "" {
-		a.chatView.JumpToMessage(roomID, eventID)
+		a.chatView.JumpToMessageFrom(roomID, eventID, fromEventID)
 		return
 	}
 	var inOpenThread bool
@@ -2786,7 +2660,7 @@ func (a *App) jumpToMessage(roomID id.RoomID, eventID id.EventID) {
 		root := a.matrix.ThreadRootOf(context.Background(), roomID, eventID)
 		post := func() {
 			if root == "" {
-				a.chatView.JumpToMessage(roomID, eventID)
+				a.chatView.JumpToMessageFrom(roomID, eventID, fromEventID)
 				return
 			}
 			a.openThread(roomID, root)

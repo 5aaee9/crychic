@@ -590,7 +590,11 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							Tooltip:   a.tooltipFunc(func() string { return locales.ChatJumpToMessage(cx) }),
 							OnPress: func(core.PressEvent) {
 								if m := msgAt(); m != nil && m.ReplyTo != nil && m.ReplyTo.EventID != "" {
-									a.jumpToMessage(m.RoomID, m.ReplyTo.EventID)
+									var from id.EventID
+									if !slot.inThread {
+										from = m.EventID
+									}
+									a.jumpToMessageFrom(m.RoomID, m.ReplyTo.EventID, from)
 								}
 							},
 							StyleFunc: func() core.Style {
@@ -630,6 +634,15 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								return a.resolveReplyTargetMessage(m.RoomID, m.ReplyTo)
 							}
 							return nil, false
+						},
+						func() id.EventID {
+							if slot.inThread {
+								return ""
+							}
+							if m := msgAt(); m != nil {
+								return m.EventID
+							}
+							return ""
 						},
 					),
 				},
@@ -1734,6 +1747,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 
 	rowView := core.View{
 		OnMouseDown: func(e core.MouseButtonEvent) {
+			if !slot.inThread && a.handleChatBackMouseButton(e) {
+				return
+			}
 			if m := msgAt(); m != nil && m.EventID != "" {
 				a.handleMessageRowMouseDown(m.RoomID, m.EventID, e)
 			}
