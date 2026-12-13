@@ -56,8 +56,9 @@ func (u *historySearch) searched(roomID id.RoomID) bool {
 	return ok && time.Since(at) < historySearchRetry
 }
 
-// reset stops all searches and waits for them, so the database can be closed.
-func (u *historySearch) reset() {
+// resetHistorySearch stops all searches and waits for them, so the database can be closed.
+func (s *Service) resetHistorySearch() {
+	u := &s.historySearch
 	u.mu.Lock()
 	if u.cancel != nil {
 		u.cancel()
@@ -67,6 +68,8 @@ func (u *historySearch) reset() {
 	u.workers = 0
 	u.closed = true
 	u.mu.Unlock()
+	warn := time.AfterFunc(5*time.Second, func() { s.log.Warn().Msg("Still waiting for history searches to stop") })
+	defer warn.Stop()
 	u.running.Wait()
 }
 

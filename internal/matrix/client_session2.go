@@ -72,7 +72,7 @@ func (s *Service) Logout(ctx context.Context) error {
 	s.stopScheduledCheck()
 	s.stopPresenceLoop()
 	// hicli's Stop closes the database the searches use.
-	s.historySearch.reset()
+	s.resetHistorySearch()
 	if cli := s.client; cli != nil {
 		s.publishOffline(ctx)
 		cli.Stop()
@@ -85,7 +85,7 @@ func (s *Service) Logout(ctx context.Context) error {
 		}
 		cancel()
 	}
-	s.historySearch.reset()
+	s.resetHistorySearch()
 	if s.sqlDB != nil {
 		_ = s.sqlDB.Close()
 		s.sqlDB = nil

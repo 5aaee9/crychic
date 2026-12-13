@@ -400,7 +400,7 @@ func (s *Service) Stop() {
 	s.stopToDevicePoll()
 	s.stopPresenceLoop()
 	// hicli's Stop closes the database the searches use.
-	s.historySearch.reset()
+	s.resetHistorySearch()
 	if s.client != nil {
 		s.publishOffline(context.Background())
 		s.client.Stop()
@@ -408,7 +408,7 @@ func (s *Service) Stop() {
 	if s.net != nil {
 		s.net.stop()
 	}
-	s.historySearch.reset()
+	s.resetHistorySearch()
 	if s.sqlDB != nil {
 		_ = s.sqlDB.Close()
 	}
