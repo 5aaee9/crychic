@@ -17,6 +17,47 @@ import (
 	"crychic/internal/state"
 )
 
+// The default headless font has identical metrics at every weight.
+type tallerBoldFont struct{ core.ApproxTextEngine }
+
+func (e tallerBoldFont) Prepare(text *core.AttributedText) core.PreparedText {
+	t := *text
+	if t.Style.Font.Weight == core.FontWeightBold && t.Style.LineHeight == 0 {
+		t.Style.LineHeight = t.Style.Font.Size * 1.5
+	}
+	return e.ApproxTextEngine.Prepare(&t)
+}
+
+func TestSidebarSelectionKeepsRoomPositions(t *testing.T) {
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms["!chat:example.org"] = &state.Room{
+			ID: "!chat:example.org", Name: "Crychic 内测群",
+			Preview: state.MessagePreview{Kind: state.PreviewText, SenderName: "Alice", Text: "Hello"},
+		}
+		s.Rooms["!lobby:example.org"] = &state.Room{ID: "!lobby:example.org", Name: "Lobby"}
+		s.RebuildSpacesLocked()
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1200, 720), nsgotest.TextEngine(tallerBoldFont{}))
+	const sidebar = "id:room-sidebar-list >> text:"
+	y := func(text string) core.Points { return app.Find(sidebar + text).Bounds().Origin.Y }
+	preview, lobby := y("Hello"), y("Lobby")
+	for _, name := range []string{"Crychic 内测群", "Lobby"} {
+		app.Press(sidebar + name)
+		app.Advance(0)
+		if got := y("Hello"); got != preview {
+			t.Errorf("after selecting %q, preview Y = %v, want %v", name, got, preview)
+		}
+		if got := y("Lobby"); got != lobby {
+			t.Errorf("after selecting %q, Lobby Y = %v, want %v", name, got, lobby)
+		}
+	}
+}
+
 func TestSidebarGroupsRoomsBySubSpace(t *testing.T) {
 	const (
 		parent = id.RoomID("!parent:example.org")

@@ -753,6 +753,18 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) 
 func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 	isSelected := func() bool { return a.selectedRoom.Get() == item().ID }
 
+	// Mixed-script text can measure differently when bold changes where it
+	// truncates. Reserve each line independently of the visible glyphs.
+	textStyle := func(size, height core.Points) core.Style {
+		return core.Style{
+			FlexGrow:   1,
+			FlexShrink: core.Shrink(1),
+			MinWidth:   core.Pt(0),
+			Height:     core.Pt(height * core.Points(cx.Env().FontScale())),
+			FontSize:   size,
+		}
+	}
+
 	row := core.View{
 		OnPress: func(core.PressEvent) { a.selectRoom(item().ID) },
 		StyleFunc: func() core.Style {
@@ -840,21 +852,13 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 								ContentFunc: func() string { return item().Name },
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
-									p := a.palette()
-									r := item()
-									c := p.Text
-									w := core.FontWeightSemibold
-									if isSelected() || r.IsUnread() {
-										w = core.FontWeightBold
+									s := textStyle(14.5, 22)
+									s.Color = a.palette().Text
+									s.FontWeight = core.FontWeightSemibold
+									if r := item(); isSelected() || r.IsUnread() {
+										s.FontWeight = core.FontWeightBold
 									}
-									return core.Style{
-										FlexGrow:   1,
-										FlexShrink: core.Shrink(1),
-										MinWidth:   core.Pt(0),
-										FontSize:   14.5,
-										Color:      c,
-										FontWeight: w,
-									}
+									return s
 								},
 							},
 							core.Show{
@@ -899,10 +903,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 									if previewText == "" {
 										return []core.Span{{
 											Content: msgs.SidebarNoMessagesYet(),
-											Style: core.Style{
-												FontSize: 12.5,
-												Color:    p.Overlay1,
-											},
+											Style:   core.Style{Color: p.Overlay1},
 										}}
 									}
 									if previewSender != "" {
@@ -910,33 +911,22 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 											{
 												Content: msgs.PreviewSenderColon(previewSender),
 												Style: core.Style{
-													FontSize:   12.5,
 													FontWeight: core.FontWeightMedium,
 													Color:      p.Subtext1,
 												},
 											},
 											{
 												Content: previewText,
-												Style: core.Style{
-													FontSize: 12.5,
-													Color:    bodyColor,
-												},
+												Style:   core.Style{Color: bodyColor},
 											},
 										}
 									}
 									return []core.Span{{
 										Content: previewText,
-										Style: core.Style{
-											FontSize: 12.5,
-											Color:    bodyColor,
-										},
+										Style:   core.Style{Color: bodyColor},
 									}}
 								},
-								Style: core.Style{
-									FlexGrow:   1,
-									FlexShrink: core.Shrink(1),
-									MinWidth:   core.Pt(0),
-								},
+								StyleFunc: func() core.Style { return textStyle(12.5, 19) },
 							},
 							core.Show{
 								When: func() bool {
