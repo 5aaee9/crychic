@@ -6,6 +6,7 @@ package ui
 import (
 	"context"
 	"crychic/internal/locales"
+	"crychic/internal/matrix"
 	"crychic/internal/state"
 	"fmt"
 	"strings"
@@ -95,7 +96,11 @@ func (a *App) searchPaneBody(cx *core.Scope, room func() id.RoomID) []core.Node 
 			var res []state.SearchHit
 			var err error
 			if m == "server" {
-				res, err = a.matrix.SearchServer(context.Background(), q, rid)
+				var page *matrix.ServerSearchPage
+				page, err = a.matrix.SearchServer(context.Background(), q, rid, "")
+				if page != nil {
+					res = page.Hits
+				}
 			} else {
 				res, err = a.matrix.SearchLocal(context.Background(), q, rid)
 			}

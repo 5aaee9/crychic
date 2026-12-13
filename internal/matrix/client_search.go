@@ -14,6 +14,8 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
+const serverSearchPageSize = 50
+
 // SearchLocal runs a fast local search across synced messages.
 func (s *Service) SearchLocal(ctx context.Context, query string, roomID id.RoomID) ([]state.SearchHit, error) {
 	evts, err := s.searchEvents(ctx, query, roomID, 50)
@@ -40,11 +42,19 @@ func (s *Service) searchEvents(ctx context.Context, query string, roomID id.Room
 	return evts, nil
 }
 
-// SearchServer runs a server-side search across unencrypted rooms on the homeserver.
-func (s *Service) SearchServer(ctx context.Context, query string, roomID id.RoomID) ([]state.SearchHit, error) {
+// ServerSearchPage is one page of a server-side message search. NextBatch is
+// empty on the last page.
+type ServerSearchPage struct {
+	Hits      []state.SearchHit
+	NextBatch string
+}
+
+// SearchServer searches the messages of unencrypted rooms on the homeserver,
+// newest first, continuing from nextBatch.
+func (s *Service) SearchServer(ctx context.Context, query string, roomID id.RoomID, nextBatch string) (*ServerSearchPage, error) {
 	query = strings.TrimSpace(query)
 	if query == "" || s.client == nil || s.client.API == nil {
-		return nil, nil
+		return &ServerSearchPage{}, nil
 	}
 	var roomIDs []id.RoomID
 	if roomID != "" {
@@ -53,13 +63,19 @@ func (s *Service) SearchServer(ctx context.Context, query string, roomID id.Room
 	resp, err := s.client.API.SearchServer(ctx, &jsoncmd.SearchServerParams{
 		SearchTerm: query,
 		RoomIDs:    roomIDs,
-		Limit:      50,
+		Limit:      serverSearchPageSize,
 		SortByTime: true,
+		NextBatch:  nextBatch,
 	})
 	if err != nil {
 		return nil, err
 	}
-	return s.eventsToSearchHits(resp.Events), nil
+	page := &ServerSearchPage{Hits: s.eventsToSearchHits(resp.Events)}
+	// A server that repeats the token it was given would page forever.
+	if resp.NextBatch != nextBatch {
+		page.NextBatch = resp.NextBatch
+	}
+	return page, nil
 }
 
 // GetRecentMentions returns recent synced messages mentioning the current user.
