@@ -2061,6 +2061,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 													var cachedDocSrc string
 													var cachedDocEmote string
 													var cachedDocActor emoteActor
+													var cachedDocBG, cachedDocText core.Color
 													var cachedDoc textview.Document
 													return textview.TextView{
 														TestID: "message-body",
@@ -2084,11 +2085,13 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																emote = locales.MsgEmote(cx, pillTokenA, emoteActionToken)
 																actor = messageEmoteActor(locales.For(cx), m)
 															}
-															if cachedDocReady && cachedDocFormatted == formatted && cachedDocSrc == src && cachedDocEmote == emote && cachedDocActor == actor {
+															p := a.palette()
+															if cachedDocReady && cachedDocFormatted == formatted && cachedDocSrc == src && cachedDocEmote == emote && cachedDocActor == actor &&
+																cachedDocBG == p.ViewBG && cachedDocText == p.Text {
 																return cachedDoc
 															}
 															if formatted {
-																cachedDoc = rewriteDocumentLinks(textview.ParseHTML(src))
+																cachedDoc = readableDocumentColors(rewriteDocumentLinks(textview.ParseHTML(src)), p.ViewBG, p.Text)
 															} else {
 																cachedDoc = rewriteDocumentLinks(plainTextLinksDocument(src))
 															}
@@ -2100,6 +2103,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 															cachedDocSrc = src
 															cachedDocEmote = emote
 															cachedDocActor = actor
+															cachedDocBG, cachedDocText = p.ViewBG, p.Text
 															return cachedDoc
 														},
 														CustomSpan: func(c textview.Custom) core.Span {
