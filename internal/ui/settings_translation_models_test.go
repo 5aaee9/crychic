@@ -1,0 +1,145 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package ui
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
+
+	"crychic/internal/config"
+	"crychic/internal/secretstore/secretstoretest"
+	"crychic/internal/translation/providers"
+)
+
+func TestTranslationSettingsSingleBackendAndTargetLanguage(t *testing.T) {
+	secrets := &secretstoretest.Memory{}
+	prefs := config.DefaultPreferences()
+	app := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), nil)
+	app.translationSecrets = secrets
+	ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		app.rootCx = cx
+		app.initTranslation(cx, prefs.Translation)
+		st := &settingsState{app: app, cx: cx}
+		return core.Scroll{
+			Style:    core.Style{Width: core.Pt(480), Height: core.Pt(760)},
+			Children: []core.Node{st.translationPage(cx)},
+		}
+	}, nsgotest.Size(500, 800))
+	ui.Settle()
+
+	// Default zero-config backend shows no form save button and no multi-provider wall.
+	if ui.Exists("id:translation-save-service") || ui.Exists("text:Ollama") || ui.Exists("text:LM Studio") {
+		t.Fatal("default zero-config backend showed extra provider forms")
+	}
+
+	// Target language combo row persists BCP 47 tag.
+	ui.Press("id:translation-target-language")
+	ui.Settle()
+	ui.Press("text:Français")
+	ui.Settle()
+	if got := app.prefsStore.Get().Translation.TargetLanguage; got != "fr" {
+		t.Fatalf("target language = %q, want fr", got)
+	}
+
+	// Switching to DeepL exposes only DeepL settings.
+	ui.Press("id:translation-default-provider")
+	ui.Settle()
+	ui.Press("text:DeepL >> nth=0")
+	ui.Settle()
+	if got := app.prefsStore.Get().Translation.DefaultProvider; got != providers.DeepLID {
+		t.Fatalf("default provider = %q, want deepl", got)
+	}
+	ui.Find("id:translation-save-service")
+	if ui.Exists("text:Stream response") || ui.Exists("text:Project ID") {
+		t.Fatal("DeepL view showed fields from other backends")
+	}
+
+	// Switching to Google Cloud and toggling v3 reveals Project ID and Region.
+	ui.Press("id:translation-default-provider")
+	ui.Settle()
+	ui.Press("text:Google Cloud Translation")
+	ui.Settle()
+	if ui.Exists("text:Project ID") {
+		t.Fatal("Google Cloud v2 showed v3-only Project ID field")
+	}
+	ui.Press("text:v3")
+	ui.Settle()
+	ui.Find("text:Project ID")
+	ui.Find("text:Bearer token")
+
+	// Switching back to Microsoft Edge hides configurable form again.
+	ui.Press("id:translation-default-provider")
+	ui.Settle()
+	ui.Press("text:Microsoft Edge Translate")
+	ui.Settle()
+	if ui.Exists("id:translation-save-service") {
+		t.Fatal("zero-config Edge backend kept configurable form open")
+	}
+}
+
+func TestTranslationModelSettingsSelectSaveAndProbe(t *testing.T) {
+	var seenAuth string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenAuth = r.Header.Get("Authorization")
+		if r.URL.Path == "/api/tags" {
+			json.NewEncoder(w).Encode(map[string]any{"models": []map[string]string{{"name": "translator:latest"}}})
+			return
+		}
+		if r.URL.Path != "/api/chat" {
+			t.Errorf("unexpected path %s", r.URL.Path)
+			w.WriteHeader(404)
+			return
+		}
+		json.NewEncoder(w).Encode(map[string]any{"message": map[string]string{"content": `{"translations":["Bonjour"],"source_language":"en"}`}, "done": true, "done_reason": "stop"})
+	}))
+	defer server.Close()
+	secrets := &secretstoretest.Memory{}
+	prefs := config.DefaultPreferences()
+	app := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), nil)
+	app.translationSecrets = secrets
+	initial := config.TranslationProviderPrefs{ID: providers.OllamaID, Kind: providers.OllamaID, Endpoint: server.URL}
+	ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		app.rootCx = cx
+		app.initTranslation(cx, prefs.Translation)
+		st := &settingsState{app: app, cx: cx}
+		return st.translationProviderConfig(cx, initial)
+	}, nsgotest.Size(500, 900))
+	ui.Settle()
+
+	// Typing an unsaved key lets Refresh models authenticate before saving.
+	ui.Type("role:textbox >> nth=1", "synthetic-settings-key")
+	ui.Press("id:translation-refresh-models-ollama")
+	settleTranslation(t, ui, "text:Connected")
+	if seenAuth != "Bearer synthetic-settings-key" {
+		t.Fatalf("draft key auth = %q, want Bearer synthetic-settings-key", seenAuth)
+	}
+
+	ui.Press("id:translation-model-ollama")
+	ui.Settle()
+	ui.Press("text:translator:latest")
+	ui.Settle()
+
+	ui.Press("id:translation-save-service")
+	settleTranslation(t, ui, "text:Access key saved")
+	saved := app.prefsStore.Get().Translation
+	if saved.DefaultProvider != providers.OllamaID || len(saved.Providers) != 1 || saved.Providers[0].Model != "translator:latest" || !saved.Providers[0].Enabled || saved.Providers[0].CredentialID == "" {
+		t.Fatalf("saved translation prefs = %+v", saved)
+	}
+	value, found, err := secrets.Get(saved.Providers[0].CredentialID)
+	if err != nil || !found || value != "synthetic-settings-key" {
+		t.Fatal("settings credential was not saved in isolated secure store")
+	}
+
+	ui.Press("id:translation-test-connection")
+	settleTranslation(t, ui, "text:Connected")
+
+	ui.SetEnvironment(core.Environment{Locale: "zh-Hans"})
+	ui.Settle()
+	ui.Find("text:测试连接")
+}

@@ -1134,6 +1134,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					a.copyImageFromMessage(cx, msgAt())
 				}),
 				a.attachmentMenuItems(cx, msgAt),
+				a.messageTranslationMenu(cx, msgAt),
 				copyMessageLinkMenuItem,
 				propertiesMenuItem,
 				reportMenuItem,
@@ -1517,6 +1518,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						a.showToast(locales.MsgLocationCopiedCoordinates(cx))
 					}
 				}),
+				a.messageTranslationMenu(cx, msgAt),
 				copyMessageLinkMenuItem,
 				propertiesMenuItem,
 				reportMenuItem,
@@ -1709,6 +1711,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						a.showToast(locales.AttachCopiedFileName(cx))
 					}
 				}),
+				a.messageTranslationMenu(cx, msgAt),
 				copyMessageLinkMenuItem,
 				propertiesMenuItem,
 				reportMenuItem,
@@ -2168,6 +2171,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								},
 							},
 							a.linkPreviewCard(cx, msgAt),
+							a.messageTranslationRow(cx, msgAt),
 							sendErrorBar,
 							reactionsRow,
 							a.threadSummaryRow(cx, threadAt, threadUnreadAt, msgAt),
@@ -2278,6 +2282,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				})
 			},
 		},
+		a.messageTranslationMenu(cx, msgAt),
 		copyMessageLinkMenuItem,
 		pinMenuItem,
 		propertiesMenuItem,

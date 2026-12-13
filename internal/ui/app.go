@@ -176,6 +176,7 @@ type App struct {
 	transferState
 	diagState
 	feedbackState
+	translationState
 	mediaState
 }
 
@@ -602,6 +603,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	}
 
 	a.language = core.NewSignal(cx, prefs.Language)
+	a.initTranslation(cx, prefs.Translation)
 	a.mediaCacheMB = core.NewSignal(cx, prefs.MediaCacheMB)
 	a.memoryCacheMB = core.NewSignal(cx, prefs.MemoryCacheMB)
 	a.memoryCacheItems = core.NewSignal(cx, prefs.MemoryCacheItems)
@@ -731,6 +733,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	})
 	a.trackWindowFrame(cx)
 	a.subscribeNotificationPrefs(cx)
+	a.bindTranslationAccount(cx)
 	a.handleNotificationPresses(cx)
 	a.askNotificationPermission(cx)
 	a.syncDeviceNotifications(cx)

@@ -805,6 +805,99 @@ func (a *App) adwDropdownMenu(style core.Style, align core.Align, labelFunc func
 	}
 }
 
+// adwComboRowFunc renders a GNOME HIG AdwComboRow inside a boxed list:
+// a full-width press-triggered dropdown row showing the title on the left and
+// the current selection plus a chevron on the right.
+func (a *App) adwComboRowFunc(
+	cx *core.Scope,
+	title func() string,
+	value func() string,
+	disabled func() bool,
+	testID string,
+	items ...core.Node,
+) core.Node {
+	trigger := core.View{
+		StyleFunc: func() core.Style {
+			p := a.palette()
+			st := core.Style{
+				Direction:      core.Row,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifySpaceBetween,
+				Width:          core.Pct(100),
+				MinHeight:      core.Pt(48),
+				Padding:        edgesXY(14, 10),
+				Gap:            12,
+			}
+			if disabled != nil && disabled() {
+				st.Opacity = core.Alpha(0.5)
+				st.PointerEvents = core.PointerEventsNone
+			} else {
+				st.Cursor = core.CursorPointer
+				st.Hover = &core.Style{Background: p.HoverBG}
+				st.Active = &core.Style{Background: p.ActiveBG}
+			}
+			return st
+		},
+		Children: []core.Node{
+			core.Text{
+				ContentFunc: title,
+				MaxLines:    1,
+				StyleFunc: func() core.Style {
+					return core.Style{
+						FontSize:   14,
+						FontWeight: core.FontWeightMedium,
+						Color:      a.palette().Text,
+						FlexShrink: core.NoShrink,
+					}
+				},
+			},
+			core.View{
+				Style: core.Style{
+					Direction:  core.Row,
+					AlignItems: core.AlignCenter,
+					Gap:        6,
+					FlexShrink: core.Shrink(1),
+					MinWidth:   core.Pt(0),
+				},
+				Children: []core.Node{
+					core.Text{
+						ContentFunc:   value,
+						MaxLines:      1,
+						EllipsizeMode: core.EllipsizeTail,
+						StyleFunc: func() core.Style {
+							return core.Style{
+								FontSize:   13.5,
+								Color:      a.palette().Subtext0,
+								FlexShrink: core.Shrink(1),
+								MinWidth:   core.Pt(0),
+							}
+						},
+					},
+					core.Icon{
+						SVG: lucide.ChevronDown(),
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: 15, Color: a.palette().Subtext1, FlexShrink: core.NoShrink}
+						},
+					},
+				},
+			},
+		},
+	}
+	menu := a.adwDropdownMenu(core.Style{Width: core.Pct(100)}, core.AlignEnd, title, testID, trigger, items...)
+	if disabled != nil {
+		open := core.NewSignal(cx, false)
+		menu.Open = func() bool { return !disabled() && open.Get() }
+		menu.OnOpenChange = func(v bool, _ base.Reason) {
+			if disabled() {
+				open.Set(false)
+				return
+			}
+			open.Set(v)
+		}
+	}
+	return menu
+}
+
 // adwContextMenu renders a Libadwaita-styled right-click popover menu.
 func (a *App) adwContextMenu(style core.Style, onOpenChange func(bool, base.Reason), trigger core.Node, items ...core.Node) base.ContextMenu {
 	return base.ContextMenu{

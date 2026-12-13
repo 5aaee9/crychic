@@ -1,0 +1,341 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package ui
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
+	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/config"
+	"crychic/internal/state"
+	"crychic/internal/translation"
+	"crychic/internal/translation/providers"
+)
+
+type translationCall struct {
+	provider string
+	message  translation.MessageRef
+	request  translation.Request
+}
+
+type testMessageTranslator struct {
+	calls   chan translationCall
+	results chan string
+	failure error
+	closed  atomic.Bool
+}
+
+func (translator *testMessageTranslator) Translate(ctx context.Context, provider string, message translation.MessageRef, request translation.Request, refresh bool) (translation.Result, error) {
+	translator.calls <- translationCall{provider: provider, message: message, request: request}
+	select {
+	case text := <-translator.results:
+		return translation.Result{Languages: request.Languages, Segments: []translation.TranslatedSegment{{Text: text}}}, translator.failure
+	case <-ctx.Done():
+		return translation.Result{}, ctx.Err()
+	}
+}
+func (translator *testMessageTranslator) Close() { translator.closed.Store(true) }
+
+func newTranslationTestApp(t *testing.T) (*App, *nsgotest.App, *testMessageTranslator, *state.Message) {
+	t.Helper()
+	room := id.RoomID("!translation:example.org")
+	message := &state.Message{RoomID: room, EventID: "$translate", Sender: "@alice:example.org", SenderName: "Alice", Body: "Hello world", Timestamp: time.Now()}
+	store := state.NewStore()
+	store.WithLock(func(st *state.Store) {
+		st.Account.LoggedIn = true
+		st.Account.Verified = true
+		st.Account.UserID = "@me:example.org"
+		st.Rooms[room] = &state.Room{ID: room, Name: "Translation room"}
+		st.UpsertMessageLocked(room, message)
+	})
+	prefs := config.DefaultPreferences()
+	prefs.Translation.Enabled = true
+	prefs.Translation.TargetLanguage = "fr"
+	app := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), store)
+	translator := &testMessageTranslator{calls: make(chan translationCall, 8), results: make(chan string, 8)}
+	app.translator = translator
+	app.SetInitialRoom(room)
+	ui := nsgotest.Start(t, app.Root, nsgotest.Size(1000, 700))
+	ui.Settle()
+	return app, ui, translator, message
+}
+
+func settleTranslation(t *testing.T, ui *nsgotest.App, selector string) {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		ui.Settle()
+		if ui.Exists(selector) {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatalf("translation UI did not reach %s", selector)
+}
+
+func TestMessageTranslationSingleMenuToggleAndDraft(t *testing.T) {
+	app, ui, translator, message := newTranslationTestApp(t)
+	app.composer.text.Set("unsent draft")
+	ui.RightClick("text:Hello world")
+	ui.Settle()
+	ui.Find("text:Translate")
+	if ui.Exists("label:Choose translation service") || ui.Exists("text:Copy translation") {
+		t.Fatal("unexpected extra translation menu items")
+	}
+	ui.Press("text:Translate")
+	ui.Settle()
+	select {
+	case call := <-translator.calls:
+		if call.provider != providers.GoogleWebID || call.request.Segments[0].Text != message.Body || call.request.Languages.Target != "fr" {
+			t.Fatalf("request = %+v", call)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("translation request missing")
+	}
+	ui.Find("text:Translating…")
+	translator.results <- "Bonjour le monde"
+	settleTranslation(t, ui, "text:Bonjour le monde")
+	if ui.Exists("text:Google Web Translate") || ui.Exists("label:Copy translation") {
+		t.Fatal("compact translation row showed provider name or copy button")
+	}
+	ui.RightClick("text:Hello world")
+	ui.Settle()
+	ui.Find("text:Hide translation")
+	if ui.Exists("text:Translate again") || ui.Exists("text:Copy translation") || ui.Exists("label:Choose translation service") {
+		t.Fatal("context menu exposed more than one translation item")
+	}
+	ui.Press("text:Hide translation")
+	ui.Settle()
+	if ui.Exists("text:Bonjour le monde") {
+		t.Fatal("translation stayed visible")
+	}
+	ui.RightClick("text:Hello world")
+	ui.Settle()
+	ui.Press("text:Translate")
+	ui.Settle()
+	ui.Find("text:Bonjour le monde")
+	select {
+	case call := <-translator.calls:
+		t.Fatalf("re-showing hidden translation triggered unexpected request: %+v", call)
+	default:
+	}
+	if message.Body != "Hello world" || app.composer.text.Get() != "unsent draft" {
+		t.Fatal("translation changed the original message or draft")
+	}
+}
+
+func TestMessageTranslationEditInvalidatesLateResult(t *testing.T) {
+	app, ui, translator, message := newTranslationTestApp(t)
+	app.translateMessage(app.rootCx, message, false)
+	ui.Settle()
+	<-translator.calls
+	edited := *message
+	edited.Body = "Edited message"
+	app.store.WithLock(func(st *state.Store) { st.UpsertMessageLocked(message.RoomID, &edited) })
+	app.NotifyStateChanged()
+	ui.Settle()
+	translator.results <- "stale translation"
+	ui.Settle()
+	if ui.Exists("text:stale translation") {
+		t.Fatal("edited message showed stale translation")
+	}
+	if current := app.translationFor(message).Get(); current.Body != "" {
+		t.Fatalf("edit kept translation state: %+v", current)
+	}
+}
+
+func TestMessageTranslationFailureRetryAndLanguageSwitch(t *testing.T) {
+	app, ui, translator, message := newTranslationTestApp(t)
+	translator.failure = &translation.Error{Kind: translation.ErrorCredentials, Err: errors.New("private credential failure")}
+	app.translateMessage(app.rootCx, message, false)
+	<-translator.calls
+	translator.results <- ""
+	settleTranslation(t, ui, "text:Configure the translation service")
+	if ui.Exists("text:private credential failure") {
+		t.Fatal("raw credential error reached UI")
+	}
+	translator.failure = nil
+	ui.Press("text:Retry")
+	ui.Settle()
+	<-translator.calls
+	translator.results <- "Bonjour again"
+	settleTranslation(t, ui, "text:Bonjour again")
+	ui.SetEnvironment(core.Environment{Locale: "zh-Hans"})
+	ui.Settle()
+	ui.Find("text:Bonjour again")
+	ui.RightClick("text:Hello world")
+	ui.Settle()
+	ui.Find("text:收起译文")
+}
+
+func TestMessageTranslationWaitsForDragRelease(t *testing.T) {
+	app, ui, translator, message := newTranslationTestApp(t)
+	app.translateMessage(app.rootCx, message, false)
+	<-translator.calls
+	app.chatView.dragHeldSig.Set(true)
+	ui.Settle()
+	translator.results <- "Bonjour after drag"
+	deadline := time.Now().Add(time.Second)
+	for app.translationFor(message).Get().Loading && time.Now().Before(deadline) {
+		ui.Settle()
+		time.Sleep(time.Millisecond)
+	}
+	if app.translationFor(message).Get().Loading {
+		t.Fatal("translation did not finish")
+	}
+	ui.Settle()
+	if ui.Exists("text:Bonjour after drag") {
+		t.Fatal("translation resized a row during active dragging")
+	}
+	app.chatView.dragHeldSig.Set(false)
+	ui.Settle()
+	ui.Find("text:Bonjour after drag")
+}
+
+func TestMessageTranslationFollowsInterfaceLanguage(t *testing.T) {
+	app, ui, translator, message := newTranslationTestApp(t)
+	prefs := app.translationPrefs.Get()
+	prefs.TargetLanguage = ""
+	app.translationPrefs.Set(prefs)
+	ui.SetEnvironment(core.Environment{Locale: "zh-Hans"})
+	ui.Settle()
+	app.translateMessage(app.rootCx, message, false)
+	call := <-translator.calls
+	if call.request.Languages.Target != "zh-Hans" {
+		t.Fatalf("target = %s", call.request.Languages.Target)
+	}
+	translator.results <- "こんにちは"
+	settleTranslation(t, ui, "text:こんにちは")
+	ui.SetEnvironment(core.Environment{Locale: "en"})
+	ui.Settle()
+	if ui.Exists("text:こんにちは") {
+		t.Fatal("old target language stayed visible")
+	}
+}
+
+func TestTranslationSettingsPersistsDefaults(t *testing.T) {
+	app, ui, _, _ := newTranslationTestApp(t)
+	app.openSettingsTab("translation")
+	ui.Settle()
+	ui.Find("text:Enable message translation")
+	ui.Press("id:translation-default-provider")
+	ui.Settle()
+	ui.Press("text:Microsoft Edge Translate")
+	ui.Settle()
+	if app.prefsStore.Get().Translation.DefaultProvider != providers.MicrosoftEdgeID {
+		t.Fatal("default provider not persisted")
+	}
+}
+
+func TestMessageTranslationCompactLayout(t *testing.T) {
+	app, ui, translator, message := newTranslationTestApp(t)
+	ui.Resize(390, 700)
+	app.mobilePane.Set("chat")
+	ui.SetEnvironment(core.Environment{Locale: "zh-Hans"})
+	ui.Settle()
+	app.translateMessage(app.rootCx, message, false)
+	<-translator.calls
+	translator.results <- "窄窗口译文"
+	settleTranslation(t, ui, "text:窄窗口译文")
+	if ui.Exists("text:Google 网页翻译") {
+		t.Fatal("compact layout showed provider name")
+	}
+}
+
+func TestMessageTranslationKeepsReadingAnchor(t *testing.T) {
+	app, ui, translator, message := newTranslationTestApp(t)
+	now := message.Timestamp
+	app.store.WithLock(func(st *state.Store) {
+		for index := 0; index < 80; index++ {
+			st.UpsertMessageLocked(message.RoomID, &state.Message{RoomID: message.RoomID, EventID: id.EventID(fmt.Sprintf("$anchor%d", index)), Sender: message.Sender, SenderName: "Alice", Body: fmt.Sprintf("Reading %d", index), Timestamp: now.Add(time.Duration(index+1) * time.Second)})
+		}
+	})
+	app.NotifyStateChanged()
+	ui.Settle()
+	app.chatView.ScrollToIndexAt(40, 0, 0, false, false)
+	ui.Settle()
+	_, before, offset, ok := app.chatView.TopPosition()
+	if !ok {
+		t.Fatal("reading anchor missing")
+	}
+	var reading *state.Message
+	app.store.WithRLock(func(st *state.Store) {
+		for _, candidate := range st.Timelines[message.RoomID] {
+			if candidate.EventID == before {
+				copy := *candidate
+				reading = &copy
+				break
+			}
+		}
+	})
+	if reading == nil {
+		t.Fatal("reading message missing")
+	}
+	message = reading
+	app.translateMessage(app.rootCx, message, false)
+	<-translator.calls
+	translator.results <- "Translated content at the reading anchor"
+	deadline := time.Now().Add(time.Second)
+	for app.translationFor(message).Get().Loading && time.Now().Before(deadline) {
+		ui.Settle()
+		time.Sleep(time.Millisecond)
+	}
+	ui.Settle()
+	_, after, afterOffset, ok := app.chatView.TopPosition()
+	if !ok || before != after || math.Abs(float64(offset-afterOffset)) > 1 {
+		t.Fatalf("anchor changed from %s %.1f to %s %.1f", before, offset, after, afterOffset)
+	}
+}
+
+func TestMessageTranslationUsesConfiguredService(t *testing.T) {
+	app, ui, _, message := newTranslationTestApp(t)
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		var body struct{ Text string }
+		if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		if body.Text != message.Body || request.URL.Path != "/translate" {
+			t.Error("unexpected translation request")
+		}
+		json.NewEncoder(writer).Encode(map[string]any{"code": 200, "data": "Bonjour from configured service", "source_lang": "EN", "target_lang": "FR"})
+	}))
+	defer server.Close()
+	prefs := app.translationPrefs.Get()
+	prefs.DefaultProvider = "local-test"
+	prefs.Providers = []config.TranslationProviderPrefs{{ID: "local-test", Kind: providers.DeepLXID, Enabled: true, Endpoint: server.URL}}
+	app.translator.Close()
+	app.configureTranslator(prefs)
+	app.translationPrefs.Set(prefs)
+	ui.RightClick("text:Hello world")
+	ui.Settle()
+	ui.Press("text:Translate")
+	settleTranslation(t, ui, "text:Bonjour from configured service")
+}
+
+func TestMessageTranslationClearsOnLogout(t *testing.T) {
+	app, ui, translator, message := newTranslationTestApp(t)
+	app.translateMessage(app.rootCx, message, false)
+	<-translator.calls
+	translator.results <- "Bonjour before logout"
+	settleTranslation(t, ui, "text:Bonjour before logout")
+	app.store.WithLock(func(st *state.Store) { st.Account.LoggedIn = false })
+	app.NotifyStateChanged()
+	ui.Settle()
+	if !translator.closed.Load() || app.translationFor(message).Get().Body != "" {
+		t.Fatal("logout retained translation service or message text")
+	}
+}
+
