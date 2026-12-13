@@ -632,9 +632,31 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					}
 				}
 
+				var memberItems []adwAvatarStackItem
+				if a.store != nil {
+					a.store.WithRLock(func(st *state.Store) {
+						for _, m := range st.Members[d.ID] {
+							memberItems = append(memberItems, adwAvatarStackItem{
+								Key:        string(m.UserID),
+								AvatarMXC:  m.AvatarMXC,
+								Abbr:       m.Abbr,
+								ColorIndex: m.ColorIndex,
+							})
+						}
+					})
+				}
+
+				// A one-to-one DM represents the other person rather than a named
+				// room, so it omits the member stack, member count, and room editing.
+				memberCount := d.JoinedMembers
+				if memberCount == 0 {
+					memberCount = len(memberItems)
+				}
+				privateChat := d.DMUserID != "" && memberCount <= 2
+
 				var rs roomSettingsSections
 				if !d.Unjoined {
-					rs = a.buildRoomSettingsSections(cx, d, refreshDetails)
+					rs = a.buildRoomSettingsSections(cx, d, privateChat, refreshDetails)
 				}
 
 				var sections []core.Node
@@ -679,26 +701,6 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					}
 					a.openRightPane("members")
 				}
-
-				var memberItems []adwAvatarStackItem
-				a.store.WithRLock(func(st *state.Store) {
-					for _, m := range st.Members[d.ID] {
-						memberItems = append(memberItems, adwAvatarStackItem{
-							Key:        string(m.UserID),
-							AvatarMXC:  m.AvatarMXC,
-							Abbr:       m.Abbr,
-							ColorIndex: m.ColorIndex,
-						})
-					}
-				})
-
-				// A one-to-one DM needs no member stack or count: the header
-				// already is the other person.
-				memberCount := d.JoinedMembers
-				if memberCount == 0 {
-					memberCount = len(memberItems)
-				}
-				privateChat := d.DMUserID != "" && memberCount <= 2
 
 				var stats []string
 				if d.IsSpace {

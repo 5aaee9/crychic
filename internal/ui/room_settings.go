@@ -39,6 +39,7 @@ type roomSettingsTestHooks struct {
 func (a *App) buildRoomSettingsSections(
 	cx *core.Scope,
 	d *matrix.RoomDetails,
+	privateChat bool,
 	refreshDetails func(),
 ) roomSettingsSections {
 	if d == nil || (a.matrix == nil && a.roomSettingsHooks == nil) {
@@ -50,6 +51,13 @@ func (a *App) buildRoomSettingsSections(
 		caps = a.roomSettingsHooks.caps(rid)
 	} else if a.matrix != nil {
 		caps = a.matrix.GetRoomSettingsCaps(context.Background(), rid)
+	}
+	if privateChat {
+		// One-to-one DMs derive their identity from the peer's profile;
+		// editing shared room identity would override it for both sides.
+		caps.CanEditAvatar = false
+		caps.CanEditName = false
+		caps.CanEditTopic = false
 	}
 	if !caps.CanEditAny() {
 		return roomSettingsSections{caps: caps}

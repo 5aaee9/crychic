@@ -141,3 +141,84 @@ func TestRoomDetailsNameAndTopicSaveInPlaceWithoutFooterButton(t *testing.T) {
 	}
 	app.Find("role:dialog Details >> text:Old Topic 2")
 }
+
+func TestOneToOneDMHidesRoomEditWhileGroupDMAllowsIt(t *testing.T) {
+	const dmRoom = id.RoomID("!dm:example.org")
+	const groupDMRoom = id.RoomID("!groupdm:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@alice:example.org"
+		s.Account.DisplayName = "Alice"
+		s.Account.SyncStatus = "ok"
+		s.Rooms[dmRoom] = &state.Room{
+			ID:          dmRoom,
+			Name:        "Bob",
+			Abbr:        "B",
+			DMUserID:    "@bob:example.org",
+			MemberCount: 2,
+		}
+		s.Rooms[groupDMRoom] = &state.Room{
+			ID:          groupDMRoom,
+			Name:        "Bob, Carol",
+			Abbr:        "BC",
+			DMUserID:    "@bob:example.org",
+			MemberCount: 3,
+		}
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.roomSettingsHooks = &roomSettingsTestHooks{
+		caps: func(id.RoomID) matrix.RoomSettingsCaps {
+			return matrix.RoomSettingsCaps{
+				CanEditAvatar:   true,
+				CanEditName:     true,
+				CanEditTopic:    true,
+				CanEditJoinRule: true,
+			}
+		},
+	}
+
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700))
+	app.Advance(0)
+
+	// 1-to-1 DM hides the Edit Room entry even when power levels allow editing.
+	a.postToRoot(func(*core.Scope) {
+		a.detailsData.Set(&matrix.RoomDetails{
+			ID:            dmRoom,
+			Name:          "Bob",
+			Abbr:          "B",
+			DMUserID:      "@bob:example.org",
+			JoinedMembers: 2,
+		})
+		a.detailsRoom.Set(dmRoom)
+	})
+	app.Settle()
+
+	if got := app.Query("role:dialog Details >> label:Edit Room"); len(got) != 0 {
+		t.Fatalf("expected 1-to-1 DM to hide Edit Room button, found %d", len(got))
+	}
+	// Non-identity room settings (Access & Privacy) remain accessible.
+	app.Find("role:dialog Details >> text:Access & Privacy")
+
+	// Group DM (> 2 members) keeps the Edit Room entry.
+	a.postToRoot(func(*core.Scope) {
+		a.detailsData.Set(&matrix.RoomDetails{
+			ID:            groupDMRoom,
+			Name:          "Bob, Carol",
+			Abbr:          "BC",
+			DMUserID:      "@bob:example.org",
+			JoinedMembers: 3,
+		})
+		a.detailsRoom.Set(groupDMRoom)
+	})
+	app.Settle()
+
+	app.Find("role:dialog Details >> label:Edit Room")
+	app.Press("role:dialog Details >> label:Edit Room")
+	app.Settle()
+	app.Find("role:dialog Details >> text:Avatar")
+	app.Find("role:dialog Details >> text:Name")
+	app.Find("role:dialog Details >> text:Topic")
+}
