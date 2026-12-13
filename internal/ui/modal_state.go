@@ -29,8 +29,10 @@ type modalState struct {
 	// changePasswordOpen is true while the password dialog is open.
 	changePasswordOpen *core.Signal[bool]
 	// deactivateOpen is true while the account deactivation dialog is open.
-	deactivateOpen      *core.Signal[bool]
-	deleteTarget        *core.Signal[*state.Message]
+	deactivateOpen *core.Signal[bool]
+	deleteTarget   *core.Signal[*state.Message]
+	// endPollTarget is the poll whose end is being confirmed.
+	endPollTarget       *core.Signal[*state.Message]
 	forwardTarget       *core.Signal[*forwardRequest]
 	leaveRoomTarget     *core.Signal[id.RoomID]
 	sendLaterTarget     *core.Signal[*sendLaterRequest]

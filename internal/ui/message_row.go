@@ -1681,6 +1681,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							inlineImageNode,
 							attachmentNode,
 							locationNode,
+							a.pollCard(msgAt),
 							serverNoticeNode,
 							a.messageCautionsNode(cx, msgAt),
 							// Body + Read Receipts

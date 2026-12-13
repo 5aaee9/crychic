@@ -148,6 +148,8 @@ func estimateChatRowHeight(r chatRow, width core.Points) core.Points {
 		h += imgH + 8
 	} else if isAttachmentMessage(m) {
 		h += 64
+	} else if isPollMessage(m) {
+		h += pollCardHeight(m.Poll, width)
 	} else if isLocationMessage(m) {
 		h += 64
 		if m.Location.ThumbMXC != "" {

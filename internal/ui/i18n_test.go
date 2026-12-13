@@ -290,6 +290,9 @@ func TestLocalizedRedactionAndDecryptionAndPreviews(t *testing.T) {
 	if _, txt := formatMessagePreview(en, state.MessagePreview{Kind: state.PreviewLocation, Text: "Office"}); txt != "Location: Office" {
 		t.Fatalf("en location preview = %q", txt)
 	}
+	if _, txt := formatMessagePreview(zh, state.MessagePreview{Kind: state.PreviewPoll, Text: "午饭？"}); txt != "投票：午饭？" {
+		t.Fatalf("zh poll preview = %q", txt)
+	}
 	if got := formatReplyRefSnippet(zh, &state.ReplyRef{MsgType: string(event.MsgLocation), Resolved: true}); got != "位置" {
 		t.Fatalf("zh location reply = %q", got)
 	}

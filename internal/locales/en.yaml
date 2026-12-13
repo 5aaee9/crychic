@@ -818,6 +818,7 @@ previewGallery: Gallery
 previewFile: File
 previewLocation: Location
 previewLocationDescription: "Location: {description}"
+previewPoll: "Poll: {question}"
 previewMessage: Message
 previewLoadingPinned: Loading pinned message...
 previewReply: Reply
@@ -1003,6 +1004,10 @@ errThreePIDUnsupported: Your server does not support adding this
 errThreePIDNotValidated: This address has not been confirmed yet
 errThreePIDCodeInvalid: The code is not correct
 errThreePIDPhoneFormat: Enter the number with its country code, starting with +
+errPollNotFound: This poll is no longer available
+errPollSending: Wait until the poll has been sent
+errPollEnded: This poll has ended
+errCannotEndPoll: You are not allowed to end this poll
 errCannotLeaveServerNoticeRoom: Your homeserver does not allow leaving the server notices room
 errJumpDateNoMessages: No messages around this date
 errJumpDateUnsupported: Your homeserver does not support jumping to a date
@@ -1447,6 +1452,28 @@ msgLocation: Location
 msgLocationOfUser: "{name}'s location"
 msgLocationDescriptionCoordinates: "{description} · {coordinates}"
 msgLocationOpenMap: Open in Map
+msgPoll: Poll
+msgPollEnded: Poll Ended
+msgPollChooseUpTo:
+  message: "{count, plural, one {Choose up to # answer} other {Choose up to # answers}}"
+  description: Hint under a poll's question when voters may pick more than one answer.
+msgPollVotes:
+  message: "{count, plural, one {# vote} other {# votes}}"
+  description: Votes one poll answer got.
+msgPollVoters:
+  message: "{count, plural, one {# person voted} other {# people voted}}"
+  description: How many people voted in a poll, in its footer.
+msgPollVotesWithNote:
+  message: "{votes} · {note}"
+  description: Poll footer joining the vote count and a note on when results show.
+msgPollResultsAtEnd: Results show when the poll ends
+msgPollVoteToSee: Vote to see the results
+msgPollFinalResults:
+  message: "{count, plural, one {Final results · # person voted} other {Final results · # people voted}}"
+  description: Footer of a poll that has ended.
+msgPollEnd: End Poll
+msgPollVoteFailed: "Failed to vote: {err}"
+msgPollEndFailed: "Failed to end the poll: {err}"
 msgServerNoticeMonthlyActiveUserLimit: This server has reached its monthly active user limit
 msgServerNoticeUsageLimit: This server has reached a usage limit
 msgServerNoticeContactAdmin: Contact Server Administrator
@@ -1611,6 +1638,8 @@ modalJumpToMsgChat: Jump to message in chat
 modalDeleteFailed: "Failed to delete message: {err}"
 modalDeleteTitle: Delete Message
 modalDeleteDesc: This message will be permanently deleted for everyone in the room.
+modalEndPollTitle: End Poll?
+modalEndPollDesc: Everyone will see the final results, and no one can vote after that.
 modalDeleteReasonPlaceholder: Why is this message being deleted?
 modalForwardTitle: Forward Message
 globalSearchTitle: Search

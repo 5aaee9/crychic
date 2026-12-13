@@ -469,6 +469,8 @@ func formatMessagePreview(msgs locales.Messages, p state.MessagePreview) (sender
 		return "", p.Text
 	case state.PreviewLocation:
 		return sender, formatLocationPreview(msgs, p.Text)
+	case state.PreviewPoll:
+		return sender, msgs.PreviewPoll(p.Text)
 	case state.PreviewMessage:
 		return sender, msgs.PreviewMessage()
 	case state.PreviewLoadingPinned:
@@ -1035,6 +1037,14 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.ErrThreePIDCodeInvalid()
 	case errors.Is(err, matrix.ErrThreePIDPhoneFormat):
 		return msgs.ErrThreePIDPhoneFormat()
+	case errors.Is(err, matrix.ErrPollNotFound):
+		return msgs.ErrPollNotFound()
+	case errors.Is(err, matrix.ErrPollSending):
+		return msgs.ErrPollSending()
+	case errors.Is(err, matrix.ErrPollEnded):
+		return msgs.ErrPollEnded()
+	case errors.Is(err, matrix.ErrCannotEndPoll):
+		return msgs.ErrCannotEndPoll()
 	default:
 		return err.Error()
 	}

@@ -710,6 +710,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.loginProxyTarget = core.NewSignal(cx, "")
 	a.downloadsOpen = core.NewSignal(cx, false)
 	a.deleteTarget = core.NewSignal[*state.Message](cx, nil)
+	a.endPollTarget = core.NewSignal[*state.Message](cx, nil)
 	a.forwardTarget = core.NewSignal[*forwardRequest](cx, nil)
 	a.leaveRoomTarget = core.NewSignal[id.RoomID](cx, "")
 	a.sendLaterTarget = core.NewSignal[*sendLaterRequest](cx, nil)
@@ -894,6 +895,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					a.knockRequestsDialog(cx),
 					a.reportDialog(cx),
 					a.deleteMessageDialog(cx),
+					a.endPollDialog(cx),
 					a.forwardDialog(cx),
 					a.messagePropertiesDialog(cx),
 					a.stateChangeDialog(cx),

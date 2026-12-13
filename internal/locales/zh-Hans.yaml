@@ -732,6 +732,7 @@ previewGallery: 图库
 previewFile: 文件
 previewLocation: 位置
 previewLocationDescription: "位置：{description}"
+previewPoll: "投票：{question}"
 previewMessage: 消息
 previewLoadingPinned: 正在加载置顶消息…
 previewReply: 回复
@@ -917,6 +918,10 @@ errThreePIDUnsupported: 服务器不支持添加此类地址
 errThreePIDNotValidated: 该地址尚未确认
 errThreePIDCodeInvalid: 验证码不正确
 errThreePIDPhoneFormat: 请输入带国家代码的号码，以 + 开头
+errPollNotFound: 此投票已不可用
+errPollSending: 请等待投票发送完成
+errPollEnded: 此投票已结束
+errCannotEndPoll: 你无权结束此投票
 errCannotLeaveServerNoticeRoom: 你的主服务器不允许退出服务器通知房间
 errJumpDateNoMessages: 此日期前后没有消息
 errJumpDateUnsupported: 你的主服务器不支持跳转到日期
@@ -1343,6 +1348,18 @@ msgLocation: 位置
 msgLocationOfUser: "{name} 的位置"
 msgLocationDescriptionCoordinates: "{description} · {coordinates}"
 msgLocationOpenMap: 在地图中打开
+msgPoll: 投票
+msgPollEnded: 投票已结束
+msgPollChooseUpTo: "最多选择 {count} 项"
+msgPollVotes: "{count} 票"
+msgPollVoters: "{count} 人已投票"
+msgPollVotesWithNote: "{votes} · {note}"
+msgPollResultsAtEnd: 投票结束后显示结果
+msgPollVoteToSee: 投票后可查看结果
+msgPollFinalResults: "最终结果 · {count} 人已投票"
+msgPollEnd: 结束投票
+msgPollVoteFailed: "投票失败：{err}"
+msgPollEndFailed: "无法结束投票：{err}"
 msgServerNoticeMonthlyActiveUserLimit: 此服务器已达到每月活跃用户上限
 msgServerNoticeUsageLimit: 此服务器已达到使用上限
 msgServerNoticeContactAdmin: 联系服务器管理员
@@ -1505,6 +1522,8 @@ modalJumpToMsgChat: 跳转到聊天中的消息
 modalDeleteFailed: "无法删除消息：{err}"
 modalDeleteTitle: 删除消息
 modalDeleteDesc: 此消息将为房间中的所有人永久删除。
+modalEndPollTitle: 结束投票？
+modalEndPollDesc: 所有人都会看到最终结果，之后无法再投票。
 modalDeleteReasonPlaceholder: 为什么删除这条消息？
 modalForwardTitle: 转发消息
 globalSearchTitle: 搜索
