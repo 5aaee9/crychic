@@ -39,6 +39,28 @@ func (a *App) appProxyRouter() *netproxy.Router {
 	return netproxy.Default()
 }
 
+func (a *App) effectiveProxyRoute() netproxy.EffectiveRoute {
+	if a.rev != nil {
+		_ = a.rev.Get()
+	}
+	if a.proxyRouteRev != nil {
+		_ = a.proxyRouteRev.Get()
+	}
+	if a.proxyPrefs != nil {
+		_ = a.proxyPrefs.Get()
+	}
+	if a.matrix != nil {
+		return a.matrix.EffectiveProxyRoute()
+	}
+	var target string
+	if a.store != nil {
+		a.store.WithRLock(func(st *state.Store) {
+			target = st.Account.HomeserverURL
+		})
+	}
+	return a.appProxyRouter().EffectiveRoute(target)
+}
+
 func (a *App) proxySecretStore() secretstore.Store {
 	if a.proxySecrets != nil {
 		return a.proxySecrets

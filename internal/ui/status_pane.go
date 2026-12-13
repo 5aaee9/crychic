@@ -62,6 +62,8 @@ func connProblemText(cx *core.Scope, s matrix.ConnState, p matrix.ConnProblem) s
 	switch p {
 	case matrix.ProblemCaptivePortal:
 		return locales.ConnProblemCaptivePortal(cx)
+	case matrix.ProblemProxy:
+		return locales.ConnProblemProxy(cx)
 	case matrix.ProblemCertificate:
 		return locales.ConnProblemCertificate(cx)
 	case matrix.ProblemRateLimited:
@@ -351,6 +353,32 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() mat
 		},
 	)
 
+	proxyRow := withTestID(
+		a.adwActionRowWithPrefixFunc(cx,
+			core.Icon{
+				SVG: lucide.Globe(),
+				StyleFunc: func() core.Style {
+					c := p().Subtext1
+					if st().Problem == matrix.ProblemProxy {
+						c = p().Red
+					}
+					return core.Style{FontSize: 16, Color: c}
+				},
+			},
+			func() string { return locales.NetworkProxyGroup(cx) },
+			func() string { return formatProxyRouteSummary(cx, a.effectiveProxyRoute()) },
+			adwRowTrailingIcon(core.Icon{
+				SVG:       lucide.ChevronRight(),
+				StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: p().Subtext1} },
+			}),
+			func() {
+				open.Set(false)
+				a.openSettingsTab("network")
+			},
+		),
+		"conn-proxy-row",
+	)
+
 	return core.View{
 		Children: []core.Node{
 			header,
@@ -368,6 +396,8 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() mat
 				},
 			},
 			server,
+			hairline(a),
+			proxyRow,
 		},
 	}
 }

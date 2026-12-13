@@ -209,6 +209,7 @@ connProblemRateLimited: Too many requests
 connProblemAccountLocked: Account locked
 connProblemAccountSuspended: Account suspended
 connProblemCaptivePortal: Sign in to this network
+connProblemProxy: Proxy connection failed
 connRetryIn: "{seconds, plural, one {#s} other {#s}}"
 connCatchingUpRooms: "{count, plural, one {# room} other {# rooms}}"
 connRetryNow: Retry
