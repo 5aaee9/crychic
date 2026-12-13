@@ -17,16 +17,16 @@ func TestDisguisedLinkHidesPreviewAndTakesALine(t *testing.T) {
 	disguised := &state.Message{Body: "see", FormattedBody: `<a href="https://evil.example">bank.com</a>`, LinkPreview: preview}
 	both := &state.Message{Body: "see", FormattedBody: `<a href="https://evil.example">bank.com</a><img src="https://t.example/p.gif">`}
 
-	if linkPreviewOf(honest) != preview || cautionsHeight(honest) != 0 {
+	if linkPreviewOf(honest) != preview || cautionsHeight(honest, 1) != 0 {
 		t.Error("an honest link loses its preview or gains a caution")
 	}
 	if linkPreviewOf(disguised) != nil {
 		t.Error("a disguised link keeps its preview")
 	}
-	if got, want := cautionsHeight(disguised), cautionLineHeight+cautionGap; got != want {
+	if got, want := cautionsHeight(disguised, 1), cautionLineHeight+cautionGap; got != want {
 		t.Errorf("one caution takes %v, want %v", got, want)
 	}
-	if got, want := cautionsHeight(both), 2*cautionLineHeight+cautionGap; got != want {
+	if got, want := cautionsHeight(both, 1), 2*cautionLineHeight+cautionGap; got != want {
 		t.Errorf("two cautions take %v, want %v", got, want)
 	}
 }

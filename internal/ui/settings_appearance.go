@@ -4,8 +4,12 @@
 package ui
 
 import (
+	"fmt"
+	"math"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	nsui "github.com/nsgo-dev/nsgo/ui"
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
@@ -288,6 +292,14 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 					Children: accentSwatches,
 				},
 			),
+			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsChat(cx) }, nil,
+				s.chatScaleRow(cx, "settings-chat-text-scale", func() string { return locales.SettingsChatTextScale(cx) },
+					config.MinChatTextScale, config.MaxChatTextScale, config.ChatTextScaleStep,
+					s.app.chatTextScalePct, s.app.setChatTextScale),
+				s.chatScaleRow(cx, "settings-chat-image-scale", func() string { return locales.SettingsChatImageScale(cx) },
+					config.MinChatImageScale, config.MaxChatImageScale, config.ChatImageScaleStep,
+					s.app.chatImageScalePct, s.app.setChatImageScale),
+			),
 		},
 	}
 }
@@ -388,4 +400,37 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 			),
 		},
 	}
+}
+
+func (s *settingsState) chatScaleRow(cx *core.Scope, id string, title func() string, lo, hi, step int, value func() int, set func(int)) core.Node {
+	a := s.app
+	reset := a.adwIconButtonFunc(cx, lucide.RotateCcw, func() string { return locales.SettingsChatResetScale(cx) }, nil, func() { set(100) })
+	reset.TestID = id + "-reset"
+	reset.Role = core.RoleButton
+	reset.Disabled = func() bool { return value() == 100 }
+	percent := func(v float64) string { return fmt.Sprintf("%d%%", int(math.Round(v))) }
+	return a.settingsAnchor(cx, title, core.View{
+		Style: core.Style{Padding: edgesXY(14, 8)},
+		Children: []core.Node{
+			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
+				core.Text{ContentFunc: title, StyleFunc: func() core.Style {
+					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.palette().Text}
+				}},
+				core.Text{ContentFunc: func() string { return percent(float64(value())) }, StyleFunc: func() core.Style {
+					return core.Style{MinWidth: core.Pt(44), TextAlign: core.TextAlignRight, FontSize: 13.5, FontVariant: core.FontTabularNums, Color: a.palette().Subtext1}
+				}},
+				reset,
+			}},
+			nsui.Slider{
+				TestID:    id,
+				Min:       float64(lo),
+				Max:       float64(hi),
+				Step:      float64(step),
+				LabelFunc: title,
+				ValueText: percent,
+				Value:     func() float64 { return float64(value()) },
+				OnChange:  func(v float64) { set(int(math.Round(v))) },
+			},
+		},
+	}, true)
 }

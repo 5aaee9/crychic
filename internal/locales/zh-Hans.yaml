@@ -336,6 +336,10 @@ settingsSendKey: 发送快捷键
 settingsSendKeyEnter: Enter
 settingsSendKeyShiftEnter: Shift+Enter
 settingsTabInterface: 界面
+settingsChat: 聊天
+settingsChatTextScale: 文字缩放
+settingsChatImageScale: 图片缩放
+settingsChatResetScale: 重置为 100%
 settingsTabStickers: 贴纸与表情
 settingsTabNotifications: 通知
 settingsTabPrivacy: 隐私与安全

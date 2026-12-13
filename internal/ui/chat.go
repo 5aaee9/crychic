@@ -212,6 +212,15 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 }
 
 func (a *App) bindChatAutoFollowEffects(cx *core.Scope) {
+	firstScale := true
+	cx.Effect(func() {
+		text, image := a.chatTextScaleFactor(), a.chatImageScaleFactor()
+		if firstScale {
+			firstScale = false
+			return
+		}
+		a.chatView.OnScaleChanged(text, image)
+	})
 	cx.Effect(func() {
 		a.chatView.SyncFromStore(cx)
 	})
@@ -582,7 +591,7 @@ func (a *App) chatTimeline(
 												},
 												StyleFunc: func() core.Style {
 													return core.Style{
-														FontSize: 12.5,
+														FontSize: a.chatTextPt(12.5),
 														Color:    a.palette().Subtext0,
 													}
 												},
@@ -638,7 +647,7 @@ func (a *App) chatTimeline(
 												ContentFunc: func() string { return locales.ChatLoadingNewer(cx) },
 												StyleFunc: func() core.Style {
 													return core.Style{
-														FontSize: 12.5,
+														FontSize: a.chatTextPt(12.5),
 														Color:    a.palette().Subtext0,
 													}
 												},
@@ -995,14 +1004,24 @@ const (
 // height into whole-line steps so CJK/emoji/Latin fallback font-metric
 // differences never cause single-line height jitter.
 func composerHeightForContent(contentH core.Points) core.Points {
-	if contentH <= composerLineH*1.45 {
-		return composerMinH
+	return composerHeightForContentScaled(contentH, 1)
+}
+
+func composerMetrics(scale float32) (fontSize, lineH, minH, maxH core.Points) {
+	lineH = scalePt(composerLineH, scale)
+	return scalePt(14, scale), lineH, lineH + composerPadV, scalePt(composerMaxH, scale)
+}
+
+func composerHeightForContentScaled(contentH core.Points, scale float32) core.Points {
+	_, lineH, minH, maxH := composerMetrics(scale)
+	if contentH <= lineH*1.45 {
+		return minH
 	}
-	lines := int(math.Round(float64(contentH) / float64(composerLineH)))
+	lines := int(math.Round(float64(contentH) / float64(lineH)))
 	if lines < 2 {
 		lines = 2
 	}
-	return min(composerMaxH, composerPadV+core.Points(lines)*composerLineH)
+	return min(maxH, composerPadV+core.Points(lines)*lineH)
 }
 
 func appendComposerCustomEmoji(existing, shortcode string) string {

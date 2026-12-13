@@ -131,11 +131,15 @@ func (h *mediaHandle) Loading() bool { return h.res.Loading() }
 
 // mediaFailedIcon marks a picture whose fetch failed.
 func (a *App) mediaFailedIcon(size core.Points) func(*core.Scope) core.Node {
+	return a.mediaFailedIconFunc(func() core.Points { return size })
+}
+
+func (a *App) mediaFailedIconFunc(size func() core.Points) func(*core.Scope) core.Node {
 	return func(cx *core.Scope) core.Node {
 		return core.Icon{
 			SVG:       lucide.ImageOff(),
 			LabelFunc: func() string { return locales.ModalImageFailed(cx) },
-			StyleFunc: func() core.Style { return core.Style{FontSize: size, Color: a.palette().Overlay0} },
+			StyleFunc: func() core.Style { return core.Style{FontSize: size(), Color: a.palette().Overlay0} },
 		}
 	}
 }

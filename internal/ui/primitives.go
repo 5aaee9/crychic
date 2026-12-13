@@ -253,7 +253,7 @@ func formatSidebarTimestampAt(msgs locales.Messages, t, now time.Time) string {
 	return msgs.DateYearMonthDay(local)
 }
 
-func (a *App) adwIconButtonFunc(cx *core.Scope, svg func() *core.SVG, tip func() string, active func() bool, onPress func()) core.Node {
+func (a *App) adwIconButtonFunc(cx *core.Scope, svg func() *core.SVG, tip func() string, active func() bool, onPress func()) core.View {
 	return core.View{
 		LabelFunc: tip,
 		Tooltip:   a.tooltipFunc(tip),
@@ -272,6 +272,7 @@ func (a *App) adwIconButtonFunc(cx *core.Scope, svg func() *core.SVG, tip func()
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 				Hover:          &core.Style{Background: p.HoverBG},
+				Disabled:       &core.Style{Opacity: core.Alpha(0.5)},
 			}
 		},
 		Children: []core.Node{
@@ -645,6 +646,15 @@ func showMessageBodyText(m *state.Message) bool {
 	}
 	// For media/attachments, only show caption text if it differs from the raw filename.
 	return m.Body != "" && m.MediaFilename != "" && m.Body != m.MediaFilename
+}
+
+func inlineImageBoxSizeScaled(w, h int, isSticker bool, imageScale float32, maxAvailW core.Points) (core.Points, core.Points) {
+	bw, bh := inlineImageBoxSize(w, h, isSticker)
+	outW, outH := scalePt(bw, imageScale), scalePt(bh, imageScale)
+	if maxAvailW > 0 && outW > maxAvailW {
+		return maxAvailW, outH * (maxAvailW / outW)
+	}
+	return outW, outH
 }
 
 // inlineImageBoxSize computes a deterministic, aspect-ratio-preserving box size
@@ -1276,7 +1286,8 @@ func markdownDisplayInlines(inlines []textview.Inline) []textview.Inline {
 // scrolls.
 const messageCodeBlockMaxLines = 16
 
-func (a *App) messageTextViewStyle(part textview.Part, m *state.Message) core.Style {
+func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale float32) core.Style {
+	pt := func(base core.Points) core.Points { return scalePt(base, scale) }
 	p := a.palette()
 	textColor := p.Text
 	if m != nil {
@@ -1286,8 +1297,8 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message) core.St
 	}
 	codeBase := core.Style{
 		FontFamily:   "monospace",
-		FontSize:     13,
-		LineHeight:   19,
+		FontSize:     pt(13),
+		LineHeight:   pt(19),
 		Background:   p.HoverBG,
 		CornerRadius: 4,
 		Color:        textColor,
@@ -1297,8 +1308,8 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message) core.St
 		return core.Style{
 			FlexGrow:       1,
 			MinWidth:       core.Pt(0),
-			FontSize:       14,
-			LineHeight:     21,
+			FontSize:       pt(14),
+			LineHeight:     pt(21),
 			FontStyle:      noticeFontStyle(m),
 			Color:          textColor,
 			Gap:            6,
@@ -1308,17 +1319,17 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message) core.St
 	case textview.PartHeading:
 		return core.Style{FontWeight: core.FontWeightSemibold, Color: textColor, Margin: core.Edges{Top: 4}}
 	case textview.PartHeading1:
-		return core.Style{FontSize: 19, LineHeight: 25, FontWeight: core.FontWeightBold}
+		return core.Style{FontSize: pt(19), LineHeight: pt(25), FontWeight: core.FontWeightBold}
 	case textview.PartHeading2:
-		return core.Style{FontSize: 17, LineHeight: 23, FontWeight: core.FontWeightBold}
+		return core.Style{FontSize: pt(17), LineHeight: pt(23), FontWeight: core.FontWeightBold}
 	case textview.PartHeading3:
-		return core.Style{FontSize: 15.5, LineHeight: 22, FontWeight: core.FontWeightSemibold}
+		return core.Style{FontSize: pt(15.5), LineHeight: pt(22), FontWeight: core.FontWeightSemibold}
 	case textview.PartHeading4:
-		return core.Style{FontSize: 14.5, LineHeight: 21, FontWeight: core.FontWeightSemibold}
+		return core.Style{FontSize: pt(14.5), LineHeight: pt(21), FontWeight: core.FontWeightSemibold}
 	case textview.PartHeading5:
-		return core.Style{FontSize: 14, LineHeight: 21, FontWeight: core.FontWeightSemibold}
+		return core.Style{FontSize: pt(14), LineHeight: pt(21), FontWeight: core.FontWeightSemibold}
 	case textview.PartHeading6:
-		return core.Style{FontSize: 14, LineHeight: 21, FontWeight: core.FontWeightSemibold, Color: p.Subtext0}
+		return core.Style{FontSize: pt(14), LineHeight: pt(21), FontWeight: core.FontWeightSemibold, Color: p.Subtext0}
 	case textview.PartBlockquote:
 		return core.Style{
 			Gap:          4,
@@ -1346,7 +1357,7 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message) core.St
 		return core.Style{Direction: core.Row, Gap: 4, Padding: core.All(4), Top: core.Pt(0), Right: core.Pt(0)}
 	case textview.PartCodeBlockAction:
 		return core.Style{
-			FontSize:     11.5,
+			FontSize:     pt(11.5),
 			Padding:      edgesXY(8, 2),
 			CornerRadius: 5,
 			Background:   p.HoverBG,
@@ -1356,7 +1367,7 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message) core.St
 	case textview.PartCodeBlockScroll:
 		return core.Style{Padding: edgesXY(12, 10)}
 	case textview.PartCodeBlockCode:
-		return core.Style{FontFamily: "monospace", FontSize: 13, LineHeight: 19, Color: textColor}
+		return core.Style{FontFamily: "monospace", FontSize: pt(13), LineHeight: pt(19), Color: textColor}
 	case textview.PartCode:
 		return codeBase
 	case textview.PartKeyboard:

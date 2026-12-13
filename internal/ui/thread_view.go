@@ -169,12 +169,28 @@ func threadGroupsEqual(a, b []threadGroup) bool {
 func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 	highlighter := highlight.New(cx)
 	scrollRef := new(core.Ref)
+	threadViewportW := core.NewSignal(cx, core.Points(0))
 	groups := core.NewSignalFunc(cx, []threadGroup(nil), threadGroupsEqual)
 	loadingOlder := core.NewSignal(cx, false)
 	hasOlder := core.NewSignal(cx, false)
 	rowSlots := make(map[string]*chatRowSlot)
 	heads := make(map[string]*core.Signal[chatHeadSnapshot])
 	nearBottom := true
+	var dragging, followScale bool
+	firstScale := true
+	cx.Effect(func() {
+		_ = a.chatTextScalePct()
+		_ = a.chatImageScalePct()
+		followScale = !firstScale && nearBottom && !dragging
+		firstScale = false
+	})
+	// AnchorContent preserves a reading position, not the bottom edge of a growing thread.
+	finishScale := func() {
+		if followScale {
+			followScale = false
+			scrollRef.ScrollToEnd(false)
+		}
+	}
 	var lastSession, lastRev uint64
 	var lastRead id.EventID
 	// markRead sends a thread receipt for the newest reply while the user is
@@ -234,7 +250,7 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 				if slot := rowSlots[row.Key]; slot != nil {
 					slot.sig.Set(snap)
 				} else {
-					rowSlots[row.Key] = &chatRowSlot{sig: core.NewSignalFunc(cx, snap, chatRowSnapshotEqual), inThread: true}
+					rowSlots[row.Key] = &chatRowSlot{sig: core.NewSignalFunc(cx, snap, chatRowSnapshotEqual), inThread: true, viewportW: threadViewportW}
 				}
 				if row.Kind == chatRowMessage && row.GroupHead >= 0 && row.GroupHead != i && len(next) > 0 {
 					last := &next[len(next)-1]
@@ -290,11 +306,24 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 		Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Column},
 		Children: []core.Node{
 			core.Scroll{
+				TestID:        "thread-timeline-scroll",
 				Ref:           scrollRef,
 				AnchorContent: true,
-				Style:         core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+				OnLayout: func(b core.Bounds) {
+					threadViewportW.Set(b.Size.Width)
+					finishScale()
+				},
+				OnScrollDragStart: func(core.ScrollEvent) {
+					dragging = true
+					followScale = false
+				},
+				OnScrollDragEnd: func(core.ScrollEvent) { dragging = false },
+				Style:           core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 				OnScroll: func(ev core.ScrollEvent) {
 					nearBottom = ev.ContentSize.Height-ev.Offset.Y-ev.Size.Height < 48
+					if !ev.Stale {
+						followScale = false
+					}
 					markRead(a.selectedRoom.GetUntracked(), a.threadRoot.GetUntracked(), lastMsgs)
 					if ev.Offset.Y < 200 {
 						loadOlder()
@@ -302,7 +331,8 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 				},
 				Children: []core.Node{
 					core.View{
-						Style: core.Style{Width: core.Pct(100), Padding: core.Edges{Top: 8, Bottom: 8}},
+						OnLayout: func(core.Bounds) { finishScale() },
+						Style:    core.Style{Width: core.Pct(100), Padding: core.Edges{Top: 8, Bottom: 8}},
 						Children: []core.Node{
 							core.Show{
 								When: func() bool { return loadingOlder.Get() },

@@ -150,9 +150,10 @@ type chatGroupSlot struct {
 
 // chatRowSlot holds the per-row reactive snapshot signal for one mounted row.
 type chatRowSlot struct {
-	sig    *core.Signal[chatRowSnapshot]
-	active bool
-	mounts int
+	viewportW *core.Signal[core.Points]
+	sig       *core.Signal[chatRowSnapshot]
+	active    bool
+	mounts    int
 	// inThread marks rows of the thread view, whose actions use its composer.
 	inThread bool
 }
@@ -228,6 +229,7 @@ type chatView struct {
 	postFn            func(func())
 	topSpacerSig      *core.Signal[core.Points]
 	totalHSig         *core.Signal[core.Points]
+	viewportWidth     *core.Signal[core.Points]
 	groupsSig         *core.Signal[[]chatGroupItem]
 	emptySig          *core.Signal[bool]
 	hasMoreOlderSig   *core.Signal[bool]
@@ -267,6 +269,7 @@ func (v *chatView) BindSignals(cx *core.Scope) {
 	v.postFn = cx.Post
 	v.topSpacerSig = core.NewSignal(cx, core.Points(0))
 	v.totalHSig = core.NewSignal(cx, core.Points(0))
+	v.viewportWidth = core.NewSignal(cx, v.layout.viewportW)
 	v.groupsSig = core.NewSignalFunc(cx, []chatGroupItem(nil), slices.Equal[[]chatGroupItem])
 	v.emptySig = core.NewSignal(cx, true)
 	v.hasMoreOlderSig = core.NewSignal(cx, false)
@@ -313,6 +316,7 @@ func (v *chatView) BindRowSlot(rowCx *core.Scope, key string) *chatRowSlot {
 		}
 		v.rowSlots[key] = slot
 	}
+	slot.viewportW = v.viewportWidth
 	slot.mounts++
 	rowCx.Cleanup(func() {
 		slot.mounts--
@@ -1643,6 +1647,9 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 	if b.Size.Height <= 0 {
 		return
 	}
+	if v.viewportWidth != nil {
+		v.viewportWidth.Set(b.Size.Width)
+	}
 	var scrollTo *core.Points
 	var scrollToAnim bool
 	var scheduleRetarget bool
@@ -1718,15 +1725,22 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 // OnLanguageChanged drops unmounted row heights after a live locale switch
 // while preserving the current scroll anchor or bottom-follow state.
 func (v *chatView) OnLanguageChanged() {
+	v.reflow(func(l *chatLayout) bool {
+		l.InvalidateUnmountedHeights()
+		return true
+	})
+}
+
+func (v *chatView) OnScaleChanged(textScale, imageScale float32) {
+	v.reflow(func(l *chatLayout) bool { return l.SetScales(textScale, imageScale) })
+}
+
+func (v *chatView) reflow(update func(*chatLayout) bool) {
 	var scrollTo *core.Points
 	var scrollToAnim bool
 	var scheduleRetarget bool
 
 	v.mu.Lock()
-	if v.model.Len() == 0 {
-		v.mu.Unlock()
-		return
-	}
 	keepBottom := v.restored && v.isFollowBottomLocked()
 	var anchorKey string
 	var anchorScreenY core.Points
@@ -1734,7 +1748,10 @@ func (v *chatView) OnLanguageChanged() {
 	if (v.mode != chatModePinned && !keepBottom) || v.mode == chatModeAnimatingJump {
 		anchorKey, anchorScreenY, hasAnchor = v.layout.TopAnchor(v.scrollY)
 	}
-	v.layout.InvalidateUnmountedHeights()
+	if !update(v.layout) || v.model.Len() == 0 {
+		v.mu.Unlock()
+		return
+	}
 	_, scrollTo, scrollToAnim, scheduleRetarget = v.reconcileScrollAfterLayoutLocked(chatLayoutReconcile{
 		hasAnchor:       hasAnchor,
 		anchorKey:       anchorKey,

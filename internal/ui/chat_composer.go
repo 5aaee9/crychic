@@ -21,6 +21,14 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 	composerFocused := core.NewSignal(cx, false)
 	composing := core.NewSignal(cx, false)
 	composerHeight := core.NewSignal(cx, composerMinH)
+
+	// Reuse the last line count until the input reports wrapping at the new scale.
+	var contentAtBase core.Points
+	updateHeight := func() {
+		scale := a.chatTextScaleFactor()
+		composerHeight.Set(composerHeightForContentScaled(scalePt(contentAtBase, scale), scale))
+	}
+	cx.Effect(updateHeight)
 	emojiPickerOpen := core.NewSignal(cx, false)
 	translateMenuOpen := core.NewSignal(cx, false)
 	cx.Cleanup(cs.cancelDraftTranslation)
@@ -96,7 +104,8 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 			cs.editing.Set(nil)
 			cs.clearDraftTranslation()
 			cs.text.Set("")
-			composerHeight.Set(composerMinH)
+			contentAtBase = 0
+			updateHeight()
 			return
 		}
 		if cs.commandWarning.Get() != nil {
@@ -417,7 +426,8 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 											cs.editing.Set(nil)
 											cs.clearDraftTranslation()
 											cs.text.Set("")
-											composerHeight.Set(composerMinH)
+											contentAtBase = 0
+											updateHeight()
 										},
 										StyleFunc: func() core.Style {
 											return core.Style{
@@ -584,7 +594,8 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 										a.noteInput()
 										if s == "" {
 											cs.clearDraftTranslation()
-											composerHeight.Set(composerMinH)
+											contentAtBase = 0
+											updateHeight()
 										} else if cs.translating.GetUntracked() {
 											cs.cancelDraftTranslation()
 										}
@@ -595,10 +606,12 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 									},
 									OnContentSizeChange: func(sz core.Size) {
 										if cs.text.Get() == "" {
-											composerHeight.Set(composerMinH)
+											contentAtBase = 0
+											updateHeight()
 											return
 										}
-										composerHeight.Set(composerHeightForContent(sz.Height))
+										contentAtBase = sz.Height / core.Points(a.chatTextScaleFactor())
+										updateHeight()
 									},
 									OnFocus:             func() { composerFocused.Set(true) },
 									OnBlur:              func() { composerFocused.Set(false) },
@@ -607,7 +620,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 									OnSubmit:            func(string) { sendCurrent(true) },
 									StyleFunc: func() core.Style {
 										p := a.palette()
-										h := composerMinH
+										fontSize, lineH, h, _ := composerMetrics(a.chatTextScaleFactor())
 										if cs.text.Get() != "" {
 											h = composerHeight.Get()
 										}
@@ -617,8 +630,8 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 											MinWidth:          core.Pt(0),
 											Height:            core.Pt(h),
 											Padding:           core.Edges{Left: 4, Top: 6, Right: 4, Bottom: 6},
-											FontSize:          14,
-											LineHeight:        composerLineH,
+											FontSize:          fontSize,
+											LineHeight:        lineH,
 											TextAlignVertical: core.TextAlignVerticalTop,
 											Color:             p.Text,
 											SelectionColor:    p.SelectionBG,

@@ -137,11 +137,11 @@ func (a *App) linkPreviewCard(cx *core.Scope, msgAt func() *state.Message) core.
 					return core.Style{
 						Width:        core.Pct(100),
 						MaxWidth:     core.Pt(360),
-						Height:       core.Pt(linkPreviewCardHeight),
+						Height:       core.Pt(a.chatTextPt(linkPreviewCardHeight)),
 						Direction:    core.Row,
 						AlignItems:   core.AlignCenter,
 						Gap:          10,
-						Padding:      edgesXY(8, 7),
+						Padding:      edgesXY(8, a.chatTextPt(7)),
 						Margin:       core.Edges{Top: linkPreviewMarginTop, Bottom: linkPreviewMarginBelow},
 						CornerRadius: 10,
 						Overflow:     core.Hidden,
@@ -152,7 +152,7 @@ func (a *App) linkPreviewCard(cx *core.Scope, msgAt func() *state.Message) core.
 						Hover:        &core.Style{Background: p.HoverBG},
 					}
 				},
-				Children: a.linkPreviewSummary(previewAt, func() bool { return a.mediaShown(msgAt()) }),
+				Children: a.linkPreviewSummary(previewAt, func() bool { return a.mediaShown(msgAt()) }, a.chatTextPt),
 			}
 		},
 	}
@@ -172,7 +172,7 @@ func linkPreviewTitle(p *state.LinkPreview) string {
 // showImage allows it, beside its title, detail and host lines. The detail
 // is the description, else the site name; the host is the one the link
 // opens, which a preview cannot fake.
-func (a *App) linkPreviewSummary(previewAt func() *state.LinkPreview, showImage func() bool) []core.Node {
+func (a *App) linkPreviewSummary(previewAt func() *state.LinkPreview, showImage func() bool, textPt func(core.Points) core.Points) []core.Node {
 	field := func(get func(*state.LinkPreview) string) func() string {
 		return func() string {
 			if p := previewAt(); p != nil {
@@ -207,8 +207,8 @@ func (a *App) linkPreviewSummary(previewAt func() *state.LinkPreview, showImage 
 				return core.View{
 					StyleFunc: func() core.Style {
 						return core.Style{
-							Width:          core.Pt(linkPreviewThumbSize),
-							Height:         core.Pt(linkPreviewThumbSize),
+							Width:          core.Pt(min(linkPreviewThumbSize, textPt(linkPreviewThumbSize))),
+							Height:         core.Pt(min(linkPreviewThumbSize, textPt(linkPreviewThumbSize))),
 							FlexShrink:     core.NoShrink,
 							CornerRadius:   6,
 							Overflow:       core.Hidden,
@@ -239,18 +239,18 @@ func (a *App) linkPreviewSummary(previewAt func() *state.LinkPreview, showImage 
 			Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 1},
 			Children: []core.Node{
 				text(title, func() core.Style {
-					return core.Style{FontSize: 13.5, FontWeight: core.FontWeightSemibold, Color: a.palette().Text}
+					return core.Style{FontSize: textPt(13.5), FontWeight: core.FontWeightSemibold, Color: a.palette().Text}
 				}),
 				core.Show{
 					When: func() bool { return detail() != "" },
 					Then: func(*core.Scope) core.Node {
 						return text(detail, func() core.Style {
-							return core.Style{FontSize: 12.5, Color: a.palette().Subtext1}
+							return core.Style{FontSize: textPt(12.5), Color: a.palette().Subtext1}
 						})
 					},
 				},
 				text(host, func() core.Style {
-					return core.Style{FontSize: 12, Color: a.palette().Subtext0}
+					return core.Style{FontSize: textPt(12), Color: a.palette().Subtext0}
 				}),
 			},
 		},

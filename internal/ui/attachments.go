@@ -440,6 +440,12 @@ func (a *App) mediaPlaceholder(msgAt func() *state.Message) func(*core.Scope) co
 // attachmentFileRow renders a file/audio/video attachment in the exact inline
 // file row style, without an outer card border.
 func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMessage, inThread bool) core.Node {
+	textScale := func() float32 {
+		if inMessage {
+			return a.chatTextScaleFactor()
+		}
+		return 1
+	}
 	msgAt := core.NewMemo(cx, func() *state.Message { return itemAt().message() }).Get
 	dlState := func() (downloadItem, bool) {
 		m := msgAt()
@@ -480,15 +486,20 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMess
 			a.downloadOrRevealAttachment(cx, msgAt())
 		},
 		StyleFunc: func() core.Style {
-			return core.Style{
-				Direction:    core.Row,
-				AlignItems:   core.AlignCenter,
+			st := core.Style{
+				Direction:  core.Row,
+				AlignItems: core.AlignCenter,
+
 				Gap:          12,
 				Padding:      edgesXY(10, 9),
 				CornerRadius: 10,
 				Background:   core.Transparent,
 				Hover:        &core.Style{Background: a.palette().HoverBG},
 			}
+			if inMessage {
+				st.MinHeight = core.Pt(galleryFileRowHeight(textScale()))
+			}
+			return st
 		},
 		Children: []core.Node{
 			// Leading 36x36 neutral file-type icon
@@ -530,7 +541,7 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMess
 						MaxLines:    1,
 						StyleFunc: func() core.Style {
 							return core.Style{
-								FontSize:   13.5,
+								FontSize:   scalePt(13.5, textScale()),
 								FontWeight: core.FontWeightSemibold,
 								Color:      a.palette().Text,
 							}
@@ -561,7 +572,7 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMess
 							if isDownloading() {
 								c = p.Blue
 							}
-							return core.Style{FontSize: 11.5, Color: c}
+							return core.Style{FontSize: scalePt(11.5, textScale()), Color: c}
 						},
 					},
 				},

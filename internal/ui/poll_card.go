@@ -68,26 +68,26 @@ func nextPollSelection(p *state.Poll, own []string, answerID string) ([]string, 
 
 // pollCardHeight estimates the poll card's height for a row width, so the
 // timeline reserves it before the row is measured.
-func pollCardHeight(p *state.Poll, width core.Points) core.Points {
+func pollCardHeight(p *state.Poll, width core.Points, textScale float32) core.Points {
 	inner := min(pollCardMaxWidth, max(core.Points(180), width-96)) - 2*pollCardPadX
 	lines := func(text string, charWidth float64, extra core.Points, maxLines int) int {
-		perLine := max(10, int(float64(inner-extra)/charWidth))
+		perLine := max(10, int(float64(inner-extra)/(charWidth*float64(textScale))))
 		n := max(1, (utf8.RuneCountInString(text)+perLine-1)/perLine)
 		if maxLines > 0 {
 			n = min(n, maxLines)
 		}
 		return n
 	}
-	h := 4 + 2 + 2*pollCardPadY + pollCaptionHeight + 4
-	h += core.Points(lines(p.Question, 8, 0, 0)) * pollQuestionLine
+	h := 4 + 2 + 2*pollCardPadY + scalePt(pollCaptionHeight, textScale) + 4
+	h += core.Points(lines(p.Question, 8, 0, 0)) * scalePt(pollQuestionLine, textScale)
 	if p.MaxSelections > 1 {
-		h += pollHintHeight
+		h += scalePt(pollHintHeight, textScale)
 	}
 	h += 6
 	for _, answer := range p.Answers {
-		h += core.Points(lines(answer.Text, 7.5, 18+10+16+40, pollAnswerMaxLine))*pollAnswerLine + pollAnswerChrome + pollAnswerGap
+		h += core.Points(lines(answer.Text, 7.5, 18+10+16+40, pollAnswerMaxLine))*scalePt(pollAnswerLine, textScale) + pollAnswerChrome + pollAnswerGap
 	}
-	return h + pollFooterHeight
+	return h + scalePt(pollFooterHeight, textScale)
 }
 
 // pollCard shows the poll of the message at msgAt: its question, answers to
@@ -207,8 +207,8 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 												st := core.Style{
 													FlexGrow:   1,
 													FlexShrink: core.Shrink(1),
-													FontSize:   13.5,
-													LineHeight: pollAnswerLine,
+													FontSize:   a.chatTextPt(13.5),
+													LineHeight: a.chatTextPt(pollAnswerLine),
 													Color:      a.palette().Text,
 												}
 												if poll().Ended && highlighted() {
@@ -224,7 +224,7 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 													ContentFunc: func() string { return locales.MsgPollVotes(cx, item().Votes) },
 													MaxLines:    1,
 													StyleFunc: func() core.Style {
-														return core.Style{FlexShrink: core.NoShrink, FontSize: 12, LineHeight: pollAnswerLine, Color: a.palette().Subtext0}
+														return core.Style{FlexShrink: core.NoShrink, FontSize: a.chatTextPt(12), LineHeight: a.chatTextPt(pollAnswerLine), Color: a.palette().Subtext0}
 													},
 												}
 											},
@@ -296,7 +296,9 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 				},
 				Children: []core.Node{
 					core.View{
-						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Height: core.Pt(pollCaptionHeight)},
+						StyleFunc: func() core.Style {
+							return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Height: core.Pt(a.chatTextPt(pollCaptionHeight))}
+						},
 						Children: []core.Node{
 							core.Icon{
 								SVG: lucide.ChartBar(),
@@ -313,7 +315,7 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 								},
 								MaxLines: 1,
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 12, Color: a.palette().Subtext0}
+									return core.Style{FontSize: a.chatTextPt(12), Color: a.palette().Subtext0}
 								},
 							},
 						},
@@ -323,7 +325,7 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 						ContentFunc: func() string { return poll().Question },
 						Selectable:  core.SelectableOn,
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 14.5, LineHeight: pollQuestionLine, FontWeight: core.FontWeightSemibold, Color: a.palette().Text}
+							return core.Style{FontSize: a.chatTextPt(14.5), LineHeight: a.chatTextPt(pollQuestionLine), FontWeight: core.FontWeightSemibold, Color: a.palette().Text}
 						},
 					},
 					core.Show{
@@ -333,7 +335,7 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 								ContentFunc: func() string { return locales.MsgPollChooseUpTo(cx, poll().MaxSelections) },
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 12, LineHeight: pollHintHeight, Color: a.palette().Subtext0}
+									return core.Style{FontSize: a.chatTextPt(12), LineHeight: a.chatTextPt(pollHintHeight), Color: a.palette().Subtext0}
 								},
 							}
 						},
@@ -356,14 +358,16 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 						},
 					},
 					core.View{
-						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, Height: core.Pt(pollFooterHeight)},
+						StyleFunc: func() core.Style {
+							return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, Height: core.Pt(a.chatTextPt(pollFooterHeight))}
+						},
 						Children: []core.Node{
 							core.Text{
 								TestID:      "poll-footer",
 								ContentFunc: footerText,
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
-									return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FontSize: 12, Color: a.palette().Subtext0}
+									return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FontSize: a.chatTextPt(12), Color: a.palette().Subtext0}
 								},
 							},
 							core.Show{

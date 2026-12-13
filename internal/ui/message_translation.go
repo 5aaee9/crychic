@@ -594,18 +594,20 @@ func (a *App) messageTranslationStatusRow(cx *core.Scope, msgAt func() *state.Me
 							When: func() bool { return value().Loading },
 							Then: func(*core.Scope) core.Node {
 								return core.View{
-									Style: core.Style{
-										Direction:  core.Row,
-										AlignItems: core.AlignCenter,
-										Gap:        6,
-										MinHeight:  core.Pt(20),
+									StyleFunc: func() core.Style {
+										return core.Style{
+											Direction:  core.Row,
+											AlignItems: core.AlignCenter,
+											Gap:        6,
+											MinHeight:  core.Pt(a.chatTextPt(20)),
+										}
 									},
 									Children: []core.Node{
 										nsui.Spinner{Size: 12, LineWidth: 1.75, Tint: func() core.Color { return a.palette().Subtext1 }},
 										core.Text{
 											ContentFunc: func() string { return locales.TranslationLoading(rowCx) },
 											StyleFunc: func() core.Style {
-												return core.Style{FontSize: 13, LineHeight: 20, Color: a.palette().Subtext1}
+												return core.Style{FontSize: a.chatTextPt(13), LineHeight: a.chatTextPt(20), Color: a.palette().Subtext1}
 											},
 										},
 									},
@@ -616,19 +618,21 @@ func (a *App) messageTranslationStatusRow(cx *core.Scope, msgAt func() *state.Me
 							When: func() bool { current := value(); return !current.Loading && current.Err != nil },
 							Then: func(*core.Scope) core.Node {
 								return core.View{
-									Style: core.Style{
-										Direction:  core.Row,
-										Wrap:       core.Wrap,
-										AlignItems: core.AlignCenter,
-										ColumnGap:  8,
-										RowGap:     4,
-										MinHeight:  core.Pt(20),
+									StyleFunc: func() core.Style {
+										return core.Style{
+											Direction:  core.Row,
+											Wrap:       core.Wrap,
+											AlignItems: core.AlignCenter,
+											ColumnGap:  8,
+											RowGap:     4,
+											MinHeight:  core.Pt(a.chatTextPt(20)),
+										}
 									},
 									Children: []core.Node{
 										core.Text{
 											ContentFunc: func() string { return a.translationError(rowCx, value().Err) },
 											StyleFunc: func() core.Style {
-												return core.Style{FontSize: 13, LineHeight: 20, Color: a.palette().Subtext1}
+												return core.Style{FontSize: a.chatTextPt(13), LineHeight: a.chatTextPt(20), Color: a.palette().Subtext1}
 											},
 										},
 										a.adwCompactButton(rowCx, func() string { return locales.MsgRetry(rowCx) }, adwButtonFlat, func() {
@@ -665,11 +669,11 @@ func (a *App) messageTranslationStatusRow(cx *core.Scope, msgAt func() *state.Me
 									StyleFunc: func() core.Style {
 										p := a.palette()
 										return core.Style{
-											FontSize:       13.5,
-											LineHeight:     20,
+											FontSize:       a.chatTextPt(13.5),
+											LineHeight:     a.chatTextPt(20),
 											Color:          p.Subtext0,
 											SelectionColor: p.SelectionBG,
-											MinHeight:      core.Pt(20),
+											MinHeight:      core.Pt(a.chatTextPt(20)),
 										}
 									},
 								}

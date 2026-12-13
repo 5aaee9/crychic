@@ -125,3 +125,23 @@ func TestSendKeyPreferenceLoad(t *testing.T) {
 		t.Fatalf("invalid SendKey = %q, want %q", got, SendKeyEnter)
 	}
 }
+
+func TestChatScalePreferences(t *testing.T) {
+	dir := t.TempDir()
+	p := DefaultPreferences()
+	if p.ChatTextScale != 100 || p.ChatImageScale != 100 {
+		t.Fatal("unexpected chat scale defaults")
+	}
+	for _, tc := range []struct{ text, image, wantText, wantImage int }{
+		{125, 160, 125, 160}, {0, -1, 100, 100}, {-1, 0, 100, 100}, {1, 1, 75, 50}, {999, 999, 150, 200}, {102, 104, 100, 100}, {103, 105, 105, 110},
+	} {
+		p.ChatTextScale, p.ChatImageScale = tc.text, tc.image
+		if err := SavePreferences(dir, p); err != nil {
+			t.Fatal(err)
+		}
+		got := LoadPreferences(dir)
+		if got.ChatTextScale != tc.wantText || got.ChatImageScale != tc.wantImage {
+			t.Errorf("%+v: got %d, %d", tc, got.ChatTextScale, got.ChatImageScale)
+		}
+	}
+}

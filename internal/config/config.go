@@ -183,11 +183,13 @@ type HiddenStickerPack struct {
 
 // Preferences holds user-configurable UI and client settings.
 type Preferences struct {
-	Proxy       ProxyPrefs     `json:"proxy,omitzero"`
-	Theme       ThemeMode      `json:"theme,omitempty"`
-	Appearance  AppearanceMode `json:"appearance,omitempty"`
-	ColorScheme ColorSchemeID  `json:"color_scheme,omitempty"`
-	Accent      AccentChoice   `json:"accent,omitempty"`
+	ChatTextScale  int            `json:"chat_text_scale,omitempty"`
+	ChatImageScale int            `json:"chat_image_scale,omitempty"`
+	Proxy          ProxyPrefs     `json:"proxy,omitzero"`
+	Theme          ThemeMode      `json:"theme,omitempty"`
+	Appearance     AppearanceMode `json:"appearance,omitempty"`
+	ColorScheme    ColorSchemeID  `json:"color_scheme,omitempty"`
+	Accent         AccentChoice   `json:"accent,omitempty"`
 	// Language is a BCP 47 tag (e.g. "en", "zh-Hans"), or "" to follow the OS.
 	Language string `json:"language,omitempty"`
 	// SendKey chooses whether Enter or Shift+Enter sends a composer message.
@@ -284,9 +286,38 @@ func (p Preferences) Clone() Preferences {
 	return p
 }
 
+const (
+	DefaultChatTextScale  = 100
+	MinChatTextScale      = 75
+	MaxChatTextScale      = 150
+	ChatTextScaleStep     = 5
+	DefaultChatImageScale = 100
+	MinChatImageScale     = 50
+	MaxChatImageScale     = 200
+	ChatImageScaleStep    = 10
+)
+
+func normalizeChatScale(v, fallback, lo, hi, step int) int {
+	if v <= 0 {
+		return fallback
+	}
+	v = min(hi, max(lo, v))
+	return lo + (v-lo+step/2)/step*step
+}
+
+func NormalizeChatTextScale(v int) int {
+	return normalizeChatScale(v, DefaultChatTextScale, MinChatTextScale, MaxChatTextScale, ChatTextScaleStep)
+}
+
+func NormalizeChatImageScale(v int) int {
+	return normalizeChatScale(v, DefaultChatImageScale, MinChatImageScale, MaxChatImageScale, ChatImageScaleStep)
+}
+
 // DefaultPreferences returns sensible defaults matching Catppuccin + system appearance.
 func DefaultPreferences() Preferences {
 	return Preferences{
+		ChatTextScale:     DefaultChatTextScale,
+		ChatImageScale:    DefaultChatImageScale,
 		Appearance:        AppearanceSystem,
 		ColorScheme:       SchemeCatppuccin,
 		Accent:            AccentDefault,
@@ -356,6 +387,8 @@ func LoadPreferences(dir string) Preferences {
 	default:
 		prefs.Accent = AccentDefault
 	}
+	prefs.ChatTextScale = NormalizeChatTextScale(prefs.ChatTextScale)
+	prefs.ChatImageScale = NormalizeChatImageScale(prefs.ChatImageScale)
 	prefs.Language = strings.TrimSpace(prefs.Language)
 	switch prefs.SendKey {
 	case SendKeyEnter, SendKeyShiftEnter:

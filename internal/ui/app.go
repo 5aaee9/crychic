@@ -65,6 +65,8 @@ type App struct {
 	accentColor                *core.Signal[config.AccentChoice]
 	language                   *core.Signal[string]
 	sendKey                    *core.Signal[config.SendKeyMode]
+	chatTextScale              *core.Signal[int]
+	chatImageScale             *core.Signal[int]
 	proxyPrefs                 *core.Signal[config.ProxyPrefs]
 	proxyRouteRev              *core.Signal[uint64]
 	proxyRouter                *netproxy.Router
@@ -659,6 +661,9 @@ func (a *App) Root(cx *core.Scope) core.Node {
 
 	a.language = core.NewSignal(cx, prefs.Language)
 	a.sendKey = core.NewSignal(cx, prefs.SendKey)
+	a.chatTextScale = core.NewSignal(cx, prefs.ChatTextScale)
+	a.chatImageScale = core.NewSignal(cx, prefs.ChatImageScale)
+	a.chatView.OnScaleChanged(float32(prefs.ChatTextScale)/100, float32(prefs.ChatImageScale)/100)
 	a.proxyPrefs = core.NewSignalFunc(cx, prefs.Proxy.Clone(), config.ProxyPrefs.Equal)
 	a.proxyRouteRev = core.NewSignal(cx, uint64(0))
 	a.initTranslation(cx, prefs.Translation)

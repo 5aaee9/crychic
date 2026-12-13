@@ -15,6 +15,9 @@ import (
 )
 
 const (
+	messageRowPadRight       = core.Points(20)
+	messageAvatarGap         = core.Points(12)
+	messageContentWidthInset = messageRowPadLeft + messageRowPadRight + messageAvatarSize + messageAvatarGap
 	// chatPadTop is the fixed height of the top-of-history status header
 	// ("Loading earlier messages…" / "No earlier messages") above topSpacer.
 	chatPadTop              = core.Points(44)
@@ -58,12 +61,13 @@ type chatWindow struct {
 // virtual-window hysteresis, and stable group-box key retention. It has no
 // locking or signal side effects; its owning chatView serializes all access.
 type chatLayout struct {
-	model      *chatTimelineModel
-	viewportW  core.Points
-	viewportH  core.Points
-	heights    map[string]core.Points
-	rowCompact map[string]bool
-	rowGroup   map[string]string
+	textScale, imageScale float32
+	model                 *chatTimelineModel
+	viewportW             core.Points
+	viewportH             core.Points
+	heights               map[string]core.Points
+	rowCompact            map[string]bool
+	rowGroup              map[string]string
 
 	rowH   []core.Points
 	bit    []float64 // 1-based Fenwick tree of rowH in float64 to avoid float32 drift
@@ -79,6 +83,8 @@ type chatLayout struct {
 
 func newChatLayout() *chatLayout {
 	return &chatLayout{
+		textScale:  1,
+		imageScale: 1,
 		heights:    make(map[string]core.Points),
 		rowCompact: make(map[string]bool),
 		rowGroup:   make(map[string]string),
@@ -100,23 +106,45 @@ func (l *chatLayout) Reset() {
 	l.winFirst, l.winLast = -1, -1
 }
 
+func (l *chatLayout) SetScales(textScale, imageScale float32) bool {
+	if l.textScale == textScale && l.imageScale == imageScale {
+		return false
+	}
+	l.textScale, l.imageScale = textScale, imageScale
+	l.InvalidateUnmountedHeights()
+	return true
+}
+
+func messageContentWidth(viewport core.Points) core.Points {
+	return max(0, viewport-messageContentWidthInset)
+}
+
+func reactionHeight(textScale float32) core.Points { return max(24, scalePt(18, textScale)+6) }
+
+func previewRowHeight(textScale float32) core.Points {
+	return scalePt(linkPreviewCardHeight, textScale) + linkPreviewMarginTop + linkPreviewMarginBelow
+}
+
 // estimateChatRowHeight estimates the layout height of a compiled row before
 // native layout reports its measured height.
-func estimateChatRowHeight(r chatRow, width core.Points) core.Points {
+func (l *chatLayout) estimateChatRowHeight(r chatRow) core.Points {
+	width := l.viewportW
+	avail := messageContentWidth(width)
+	pt := func(base core.Points) core.Points { return scalePt(base, l.textScale) }
 	switch r.Kind {
 	case chatRowStatusGroup:
-		return 36
+		return pt(36)
 	case chatRowUnreadDivider:
-		return chatUnreadDividerHeight
+		return pt(chatUnreadDividerHeight)
 	case chatRowDayDivider:
-		return chatDayDividerHeight
+		return pt(chatDayDividerHeight)
 	}
-	minH := chatMinEstimatedHeight
-	baseH := core.Points(32)
+	minH := max(chatMinEstimatedHeight, pt(chatMinEstimatedHeight))
+	baseH := pt(32)
 	m := r.Msg
 	switch {
 	case r.Compact:
-		minH = chatMinCompactHeight
+		minH = pt(chatMinCompactHeight)
 		baseH = 4
 	case emoteReplacesHeader(m):
 		baseH = messageRowPadTop + messageRowPadBottom
@@ -125,35 +153,35 @@ func estimateChatRowHeight(r chatRow, width core.Points) core.Points {
 		return minH
 	}
 	if r.Kind == chatRowStatus {
-		charsPerLine := max(20, int(max(core.Points(180), width-64)/7.0))
+		charsPerLine := max(1, int(max(core.Points(180), width-64)/pt(7.0)))
 		estRunes := utf8.RuneCountInString(m.Body)
 		if estRunes == 0 {
 			estRunes = 32 + utf8.RuneCountInString(m.SenderName) + utf8.RuneCountInString(m.StatusTargetName) +
 				utf8.RuneCountInString(m.StatusValue) + utf8.RuneCountInString(m.StatusPrevValue) + utf8.RuneCountInString(m.StatusReason)
 		}
 		lines := max(1, (estRunes+charsPerLine-1)/charsPerLine)
-		return 14 + core.Points(lines)*20
+		return 14 + core.Points(lines)*pt(20)
 	}
 	h := baseH
 	if m.ReplyTo != nil {
-		h += 26
+		h += pt(26)
 	}
 	if m.Forward != nil {
-		h += forwardRowHeight
+		h += pt(forwardRowHeight)
 	}
 	if len(m.Gallery) > 0 {
-		h += galleryHeight(m.Gallery)
+		h += galleryHeight(m.Gallery, galleryLayoutMetrics(l.imageScale, l.textScale, avail))
 	} else if isImageMessage(m) || isVideoMessage(m) {
-		_, imgH := inlineImageBoxSize(m.MediaWidth, m.MediaHeight, m.IsSticker)
+		_, imgH := inlineImageBoxSizeScaled(m.MediaWidth, m.MediaHeight, m.IsSticker, l.imageScale, avail)
 		h += imgH + 8
 	} else if isAttachmentMessage(m) {
-		h += 64
+		h += max(64, pt(64))
 	} else if isPollMessage(m) {
-		h += pollCardHeight(m.Poll, width)
+		h += pollCardHeight(m.Poll, width, l.textScale)
 	} else if isLocationMessage(m) {
-		h += 64
+		h += max(64, pt(64))
 		if m.Location.ThumbMXC != "" {
-			_, thumbH := inlineImageBoxSize(m.Location.ThumbWidth, m.Location.ThumbHeight, false)
+			_, thumbH := inlineImageBoxSizeScaled(m.Location.ThumbWidth, m.Location.ThumbHeight, false, l.imageScale, avail)
 			h += thumbH + 6
 		}
 	}
@@ -163,17 +191,17 @@ func estimateChatRowHeight(r chatRow, width core.Points) core.Points {
 			h += 10
 		}
 		if hasLimit {
-			h += 34
+			h += pt(34)
 		}
 		if hasContact {
-			h += 34
+			h += pt(34)
 		}
 	}
 	if showMessageBodyText(m) {
-		h += cautionsHeight(m)
+		h += cautionsHeight(m, l.textScale)
 	}
 	if showMessageBodyText(m) && (m.Body != "" || m.DecryptionError != "" || m.UnsupportedType != "") {
-		charsPerLine := max(20, int(max(core.Points(180), width-96)/7.5))
+		charsPerLine := max(1, int(max(core.Points(180), width-96)/pt(7.5)))
 		// Count each paragraph's wrapped lines in place: this runs for every
 		// unmeasured row on every timeline update, so it must not allocate.
 		lines := 0
@@ -185,16 +213,16 @@ func estimateChatRowHeight(r chatRow, width core.Points) core.Points {
 			}
 			body = rest
 		}
-		h += core.Points(max(1, lines)) * 21
+		h += core.Points(max(1, lines)) * pt(21)
 	}
 	if linkPreviewOf(m) != nil {
-		h += linkPreviewRowHeight
+		h += previewRowHeight(l.textScale)
 	}
 	if len(m.Reactions) > 0 {
-		h += 30
+		h += reactionHeight(l.textScale) + 6
 	}
 	if r.Thread != nil {
-		h += threadSummaryRowHeight
+		h += pt(threadSummaryRowHeight)
 	}
 	return max(h, minH)
 }
@@ -280,9 +308,9 @@ func (l *chatLayout) rebuildTree() {
 
 		h := l.heights[row.Key]
 		if h <= 0 {
-			h = estimateChatRowHeight(row, l.viewportW)
+			h = l.estimateChatRowHeight(row)
 			if l.peekLinkPreview != nil && row.Kind == chatRowMessage && l.peekLinkPreview(row.Msg) {
-				h += linkPreviewRowHeight
+				h += previewRowHeight(l.textScale)
 			}
 		}
 		l.rowH[i] = h

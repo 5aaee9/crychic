@@ -123,14 +123,14 @@ func TestPollCardReservesItsHeight(t *testing.T) {
 	}
 	measured := cards[0].Bounds().Size.Height
 	width := core.Points(600)
-	estimate := pollCardHeight(poll, width) - 6 // minus the card's margins
+	estimate := pollCardHeight(poll, width, 1) - 6 // minus the card's margins
 	if math.Abs(float64(estimate-core.Points(measured))) > 12 {
 		t.Fatalf("estimated card height %v, measured %v", estimate, measured)
 	}
 	noBody := *msg
 	noBody.Body = ""
 	with := estimateChatRowHeight(chatRow{Kind: chatRowMessage, Msg: msg}, width)
-	if with < pollCardHeight(poll, width) {
+	if with < pollCardHeight(poll, width, 1) {
 		t.Fatalf("row estimate %v leaves out the card", with)
 	}
 	if again := estimateChatRowHeight(chatRow{Kind: chatRowMessage, Msg: &noBody}, width); again != with {

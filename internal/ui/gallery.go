@@ -109,20 +109,38 @@ func galleryRows(items []state.MediaItem) iter.Seq2[int, int] {
 	}
 }
 
-func galleryHeight(items []state.MediaItem) core.Points {
+type galleryMetrics struct{ width, tileH, fileH core.Points }
+
+func galleryLayoutMetrics(imageScale, textScale float32, maxAvailW core.Points) galleryMetrics {
+	const baseWidth = 420
+	w := scalePt(baseWidth, imageScale)
+	if maxAvailW > 0 && w > maxAvailW {
+		w = maxAvailW
+	}
+	return galleryMetrics{width: w, tileH: galleryTileHeight * (w / baseWidth), fileH: galleryFileRowHeight(textScale)}
+}
+
+func galleryFileRowHeight(textScale float32) core.Points {
+	return max(galleryFileHeight, scalePt(galleryFileHeight, textScale))
+}
+
+func galleryHeight(items []state.MediaItem, metrics galleryMetrics) core.Points {
 	var height core.Points
 	for _, columns := range galleryRows(items) {
 		if columns == 0 {
-			height += galleryFileHeight
+			height += metrics.fileH
 		} else {
-			height += galleryTileHeight
+			height += metrics.tileH
 		}
 		height += galleryGap
 	}
 	return height
 }
 
-func (a *App) inlineGallery(msgAt func() *state.Message, inThread bool) core.Node {
+func (a *App) inlineGallery(msgAt func() *state.Message, inThread bool, availableWidth func() core.Points) core.Node {
+	metrics := func() galleryMetrics {
+		return galleryLayoutMetrics(a.chatImageScaleFactor(), a.chatTextScaleFactor(), availableWidth())
+	}
 	return core.Show{
 		When: func() bool {
 			m := msgAt()
@@ -145,13 +163,15 @@ func (a *App) inlineGallery(msgAt func() *state.Message, inThread bool) core.Nod
 				return rows
 			}
 			return core.View{
-				Style: core.Style{Width: core.Pct(100), MaxWidth: core.Pt(420), Gap: galleryGap, Margin: core.Edges{Top: galleryGap}},
+				StyleFunc: func() core.Style {
+					return core.Style{Width: core.Pct(100), MaxWidth: core.Pt(metrics().width), Gap: galleryGap, Margin: core.Edges{Top: galleryGap}}
+				},
 				Children: []core.Node{
 					core.Each(rows, func(row mediaGridRow) string { return row.key }, func(cx *core.Scope, rowAt func() mediaGridRow, _ func() int) core.Node {
 						if rowAt().columns == 0 {
 							return a.attachmentFileRow(cx, func() attachment { return rowAt().items[0] }, true, inThread)
 						}
-						return a.attachmentImageRow(cx, rowAt, galleryGap, func() core.Points { return galleryTileHeight }, true, inThread)
+						return a.attachmentImageRow(cx, rowAt, galleryGap, func() core.Points { return metrics().tileH }, true, inThread)
 					}),
 				},
 			}

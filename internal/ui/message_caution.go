@@ -67,7 +67,7 @@ func cautionTexts(msgs locales.Messages, c matrix.Caution) []string {
 }
 
 // cautionsHeight is the height the cautions of m take above its text.
-func cautionsHeight(m *state.Message) core.Points {
+func cautionsHeight(m *state.Message, textScale float32) core.Points {
 	c := messageCautions(m)
 	n := 0
 	for ; c != 0; c &= c - 1 {
@@ -76,7 +76,7 @@ func cautionsHeight(m *state.Message) core.Points {
 	if n == 0 {
 		return 0
 	}
-	return core.Points(n)*cautionLineHeight + cautionGap
+	return core.Points(n)*scalePt(cautionLineHeight, textScale) + cautionGap
 }
 
 // cautionContrast is the least contrast of caution lines with the view:
@@ -107,7 +107,9 @@ func (a *App) messageCautionsNode(cx *core.Scope, msgAt func() *state.Message) c
 				lines := make([]core.Node, 0, len(texts))
 				for _, text := range texts {
 					lines = append(lines, core.View{
-						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, MinHeight: core.Pt(cautionLineHeight)},
+						StyleFunc: func() core.Style {
+							return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, MinHeight: core.Pt(a.chatTextPt(cautionLineHeight))}
+						},
 						Children: []core.Node{
 							core.Icon{
 								SVG: lucide.TriangleAlert(),
@@ -118,7 +120,7 @@ func (a *App) messageCautionsNode(cx *core.Scope, msgAt func() *state.Message) c
 							core.Text{
 								Content: text,
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 12.5, LineHeight: cautionLineHeight, Color: a.cautionColor(),
+									return core.Style{FontSize: a.chatTextPt(12.5), LineHeight: a.chatTextPt(cautionLineHeight), Color: a.cautionColor(),
 										FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}
 								},
 							},

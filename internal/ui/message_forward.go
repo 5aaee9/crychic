@@ -33,7 +33,7 @@ func (a *App) forwardAttribution(msgAt func() *state.Message) core.Node {
 		return state.Forward{}
 	}
 	textStyle := func() core.Style {
-		return core.Style{FlexShrink: core.NoShrink, FontSize: 12.5, Color: a.palette().Subtext0}
+		return core.Style{FlexShrink: core.NoShrink, FontSize: a.chatTextPt(12.5), Color: a.palette().Subtext0}
 	}
 	text := func(content func() string) core.Node {
 		return core.Text{ContentFunc: content, MaxLines: 1, StyleFunc: textStyle}
@@ -60,16 +60,17 @@ func (a *App) forwardAttribution(msgAt func() *state.Message) core.Node {
 				core.Icon{
 					SVG: lucide.Forward(),
 					StyleFunc: func() core.Style {
-						return core.Style{FlexShrink: core.NoShrink, FontSize: 12.5, Color: a.palette().Subtext0}
+						return core.Style{FlexShrink: core.NoShrink, FontSize: a.chatTextPt(12.5), Color: a.palette().Subtext0}
 					},
 				},
 			}
 			senderPill := core.Node(nil)
 			if fw.Sender != "" {
 				senderPill = a.adwUserPill(cx, adwUserPillOptions{
-					TestID: "forward-sender-pill",
-					UserID: func() id.UserID { return fw.Sender },
-					RoomID: func() id.RoomID { return a.joinedRoomOr(fw.RoomID, m.RoomID) },
+					TextScale: a.chatTextScaleFactor,
+					TestID:    "forward-sender-pill",
+					UserID:    func() id.UserID { return fw.Sender },
+					RoomID:    func() id.RoomID { return a.joinedRoomOr(fw.RoomID, m.RoomID) },
 					FallbackName: func() string {
 						if name := forwardAt().SenderName; name != "" {
 							return name
@@ -85,6 +86,7 @@ func (a *App) forwardAttribution(msgAt func() *state.Message) core.Node {
 			var roomPill core.Node
 			if nameRoom {
 				roomPill = a.adwRoomPill(cx, adwRoomPillOptions{
+					TextScale:     a.chatTextScaleFactor,
 					TestID:        "forward-room-pill",
 					Target:        func() string { return string(fw.RoomID) },
 					FallbackLabel: func() string { return fw.RoomName },
@@ -164,7 +166,7 @@ func (a *App) forwardAttribution(msgAt func() *state.Message) core.Node {
 						core.Icon{
 							SVG: lucide.ArrowUpRight(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 12.5, Color: a.palette().Subtext0}
+								return core.Style{FontSize: a.chatTextPt(12.5), Color: a.palette().Subtext0}
 							},
 						},
 					},

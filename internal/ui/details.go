@@ -238,7 +238,7 @@ func (a *App) detailsTopic(cx *core.Scope, topic string) core.Node {
 		Highlighter:       highlight.New(cx),
 		CodeBlockMaxLines: messageCodeBlockMaxLines,
 		StyleOf: func(part textview.Part) core.Style {
-			return a.messageTextViewStyle(part, nil)
+			return a.messageTextViewStyle(part, nil, 1)
 		},
 	}, hoveredLink)
 }

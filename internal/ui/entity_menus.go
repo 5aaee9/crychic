@@ -551,6 +551,7 @@ func (a *App) adwUserContextMenu(cx *core.Scope, style core.Style, userID func()
 
 // adwUserPillOptions configures an interactive Libadwaita user pill (avatar + name).
 type adwUserPillOptions struct {
+	TextScale     func() float32
 	UserID        func() id.UserID
 	RoomID        func() id.RoomID
 	FallbackName  func() string
@@ -571,6 +572,7 @@ const (
 )
 
 type adwEntityPillOptions struct {
+	TextScale   func() float32
 	TestID      string
 	LabelFunc   func() string
 	Tooltip     func() string
@@ -621,12 +623,16 @@ func (a *App) adwEntityPill(opts adwEntityPillOptions) core.Node {
 				ContentFunc: opts.TextFunc,
 				MaxLines:    1,
 				StyleFunc: func() core.Style {
+					scale := float32(1)
+					if opts.TextScale != nil {
+						scale = opts.TextScale()
+					}
 					return core.Style{
 						FlexShrink: core.Shrink(1),
 						MinWidth:   core.Pt(0),
 						MaxWidth:   core.Pt(entityPillTextMaxWidth),
-						FontSize:   13,
-						LineHeight: 16,
+						FontSize:   scalePt(13, scale),
+						LineHeight: max(16, scalePt(16, scale)),
 						FontWeight: core.FontWeightSemibold,
 						Color:      a.palette().Text,
 					}
@@ -749,7 +755,8 @@ func (a *App) adwUserPill(cx *core.Scope, opts adwUserPillOptions) core.Node {
 	}
 
 	pill := a.adwEntityPill(adwEntityPillOptions{
-		TestID: opts.TestID,
+		TextScale: opts.TextScale,
+		TestID:    opts.TestID,
 		LabelFunc: func() string {
 			_, name, _, _, _ := resolveUser()
 			if opts.LabelFormat != nil {
@@ -794,6 +801,7 @@ func (a *App) adwUserPill(cx *core.Scope, opts adwUserPillOptions) core.Node {
 
 // adwRoomPillOptions configures an interactive Libadwaita room or space pill.
 type adwRoomPillOptions struct {
+	TextScale     func() float32
 	Target        func() string // Matrix room/space alias (#alias:server) or room ID (!id:server)
 	FallbackLabel func() string
 	LabelFormat   func(name string) string
@@ -918,7 +926,8 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 	}
 
 	pill := a.adwEntityPill(adwEntityPillOptions{
-		TestID: opts.TestID,
+		TextScale: opts.TextScale,
+		TestID:    opts.TestID,
 		LabelFunc: func() string {
 			r := resolveRoom()
 			if opts.LabelFormat != nil {
@@ -1141,6 +1150,12 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 // link tells hoveredLink, when set, whether the pointer is on it, for the
 // context menu around the text.
 func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *state.Message, hoveredLink *core.Signal[string]) core.Span {
+	textScale := func() float32 {
+		if msgAt == nil {
+			return 1
+		}
+		return a.chatTextScaleFactor()
+	}
 	roomIDFn := func() id.RoomID {
 		if msgAt != nil {
 			if m := msgAt(); m != nil && m.RoomID != "" {
@@ -1159,6 +1174,7 @@ func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *st
 			Content: fallbackLabel,
 			Style:   core.Style{VerticalAlign: core.VerticalAlignMiddle},
 			Attachment: a.adwUserPill(cx, adwUserPillOptions{
+				TextScale:    textScale,
 				UserID:       func() id.UserID { return uid },
 				RoomID:       roomIDFn,
 				FallbackName: func() string { return fallbackLabel },
@@ -1177,6 +1193,7 @@ func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *st
 			Content: fallbackLabel,
 			Style:   core.Style{VerticalAlign: core.VerticalAlignMiddle},
 			Attachment: a.adwUserPill(cx, adwUserPillOptions{
+				TextScale:    textScale,
 				UserID:       func() id.UserID { return uid },
 				RoomID:       actorRoomFn,
 				FallbackName: func() string { return fallbackLabel },
@@ -1198,6 +1215,7 @@ func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *st
 			Content: fallbackLabel,
 			Style:   core.Style{VerticalAlign: core.VerticalAlignMiddle},
 			Attachment: a.adwRoomPill(cx, adwRoomPillOptions{
+				TextScale:     textScale,
 				Target:        func() string { return target },
 				FallbackLabel: func() string { return fallbackLabel },
 				EventID:       eventID,
@@ -1221,22 +1239,25 @@ func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *st
 		attachment := core.View{
 			Label:   alt,
 			Tooltip: a.tooltip(tip),
-			Style: core.Style{
-				Width:          core.Pt(24),
-				Height:         core.Pt(24),
-				AlignItems:     core.AlignCenter,
-				JustifyContent: core.JustifyCenter,
+			StyleFunc: func() core.Style {
+				size := core.Pt(scalePt(24, textScale()))
+				return core.Style{
+					Width:          size,
+					Height:         size,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+				}
 			},
 			Children: []core.Node{
 				emoji.View(mediaViewSpec{
 					Fit:    core.Contain,
 					Style:  fillBox,
-					Failed: a.mediaFailedIcon(15),
+					Failed: a.mediaFailedIconFunc(func() core.Points { return scalePt(15, textScale()) }),
 					Placeholder: func(*core.Scope) core.Node {
 						return core.Icon{
 							SVG: lucide.Image(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 15, Color: a.palette().Subtext0}
+								return core.Style{FontSize: scalePt(15, textScale()), Color: a.palette().Subtext0}
 							},
 						}
 					},

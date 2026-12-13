@@ -338,3 +338,42 @@ type feedbackState struct {
 	highlightMu      sync.Mutex
 	highlightTimer   *time.Timer
 }
+
+func scalePt(base core.Points, factor float32) core.Points { return base * core.Points(factor) }
+func (a *App) chatTextPt(base core.Points) core.Points     { return scalePt(base, a.chatTextScaleFactor()) }
+
+func (a *App) chatTextScalePct() int {
+	if a.chatTextScale == nil {
+		return config.DefaultChatTextScale
+	}
+	return a.chatTextScale.Get()
+}
+
+func (a *App) chatTextScaleFactor() float32 { return float32(a.chatTextScalePct()) / 100 }
+
+func (a *App) setChatTextScale(pct int) {
+	pct = config.NormalizeChatTextScale(pct)
+	if a.chatTextScale.GetUntracked() == pct {
+		return
+	}
+	a.chatTextScale.Set(pct)
+	a.prefsStore.Save(func(p *config.Preferences) { p.ChatTextScale = pct })
+}
+
+func (a *App) chatImageScalePct() int {
+	if a.chatImageScale == nil {
+		return config.DefaultChatImageScale
+	}
+	return a.chatImageScale.Get()
+}
+
+func (a *App) chatImageScaleFactor() float32 { return float32(a.chatImageScalePct()) / 100 }
+
+func (a *App) setChatImageScale(pct int) {
+	pct = config.NormalizeChatImageScale(pct)
+	if a.chatImageScale.GetUntracked() == pct {
+		return
+	}
+	a.chatImageScale.Set(pct)
+	a.prefsStore.Save(func(p *config.Preferences) { p.ChatImageScale = pct })
+}

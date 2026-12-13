@@ -67,7 +67,7 @@ func (a *App) threadSummaryRow(cx *core.Scope, threadAt func() *state.ThreadSumm
 						StyleFunc: func() core.Style {
 							return core.Style{
 								FlexShrink: core.NoShrink,
-								FontSize:   12.5,
+								FontSize:   a.chatTextPt(12.5),
 								FontWeight: core.FontWeightSemibold,
 								Color:      a.palette().Text,
 							}
@@ -83,7 +83,7 @@ func (a *App) threadSummaryRow(cx *core.Scope, threadAt func() *state.ThreadSumm
 							return core.Style{
 								FlexShrink: core.NoShrink,
 								MaxWidth:   core.Pt(160),
-								FontSize:   12.5,
+								FontSize:   a.chatTextPt(12.5),
 								Color:      a.palette().Subtext1,
 							}
 						},
@@ -98,7 +98,7 @@ func (a *App) threadSummaryRow(cx *core.Scope, threadAt func() *state.ThreadSumm
 							return core.Style{
 								FlexGrow: 1,
 								MinWidth: core.Pt(0),
-								FontSize: 12.5,
+								FontSize: a.chatTextPt(12.5),
 								Color:    a.palette().Subtext0,
 							}
 						},
@@ -115,7 +115,7 @@ func (a *App) threadSummaryRow(cx *core.Scope, threadAt func() *state.ThreadSumm
 						StyleFunc: func() core.Style {
 							return core.Style{
 								FlexShrink: core.NoShrink,
-								FontSize:   11.5,
+								FontSize:   a.chatTextPt(11.5),
 								Color:      a.palette().Subtext0,
 							}
 						},
