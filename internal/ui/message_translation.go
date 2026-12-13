@@ -656,7 +656,7 @@ func (a *App) messageTranslationStatusRow(cx *core.Scope, msgAt func() *state.Me
 										cachedMarkdown = translatedMarkdown(current.Text, current.Format)
 										return cachedMarkdown
 									},
-									Selectable:  core.SelectableOn,
+									Selectable: core.SelectableOn,
 									StyleFunc: func() core.Style {
 										p := a.palette()
 										return core.Style{
