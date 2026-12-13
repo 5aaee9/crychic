@@ -19,12 +19,15 @@ var (
 	ErrRoomCreationUncertain = errors.New("room creation outcome is unknown")
 )
 
-// CreateRoomOptions describes a group room. Public controls joining permission.
+// CreateRoomOptions describes a group room or a space. Public controls joining
+// permission. Encrypted is ignored for a space, which holds no messages.
 type CreateRoomOptions struct {
 	Name      string
 	Topic     string
 	Public    bool
 	Encrypted bool
+	// Space creates a space instead of a room.
+	Space bool
 }
 
 // CreateRoom returns the created room ID. Room metadata arrives through sync.
@@ -41,7 +44,10 @@ func (s *Service) CreateRoom(ctx context.Context, options CreateRoomOptions) (id
 	if options.Public {
 		request.Preset = "public_chat"
 	}
-	if options.Encrypted {
+	if options.Space {
+		request.CreationContent = map[string]any{"type": event.RoomTypeSpace}
+		request.PowerLevelOverride = spacePowerLevels(options.Public)
+	} else if options.Encrypted {
 		stateKey := ""
 		request.InitialState = []*event.Event{{
 			Type:     event.StateEncryption,
@@ -71,4 +77,16 @@ func (s *Service) createRoom(ctx context.Context, request *mautrix.ReqCreateRoom
 		return "", ErrRoomCreationUncertain
 	}
 	return response.RoomID, nil
+}
+
+// spacePowerLevels keeps the space's timeline to its admins, since a space
+// lists rooms and holds no conversation, and lets any member of a public
+// space invite others.
+func spacePowerLevels(public bool) *event.PowerLevelsEventContent {
+	levels := &event.PowerLevelsEventContent{EventsDefault: 100}
+	if public {
+		invite := 0
+		levels.InvitePtr = &invite
+	}
+	return levels
 }

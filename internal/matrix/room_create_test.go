@@ -133,3 +133,41 @@ func TestCreateRoomValidation(t *testing.T) {
 		t.Fatalf("unavailable error=%v", err)
 	}
 }
+
+func TestCreateSpaceRequest(t *testing.T) {
+	for _, public := range []bool{false, true} {
+		t.Run(map[bool]string{false: "private", true: "public"}[public], func(t *testing.T) {
+			var request map[string]json.RawMessage
+			service := newHicliTestService(t, http.HandlerFunc(func(writer http.ResponseWriter, requestHTTP *http.Request) {
+				if err := json.NewDecoder(requestHTTP.Body).Decode(&request); err != nil {
+					t.Error(err)
+				}
+				writer.Header().Set("Content-Type", "application/json")
+				io.WriteString(writer, `{"room_id":"!space:example.org"}`)
+			}))
+			roomID, err := service.CreateRoom(context.Background(), CreateRoomOptions{Name: "Team", Public: public, Encrypted: true, Space: true})
+			if err != nil || roomID != "!space:example.org" {
+				t.Fatalf("CreateRoom = %q, %v", roomID, err)
+			}
+			if string(request["creation_content"]) != `{"type":"m.space"}` {
+				t.Fatalf("creation_content = %s", request["creation_content"])
+			}
+			var levels map[string]json.RawMessage
+			if err := json.Unmarshal(request["power_level_content_override"], &levels); err != nil {
+				t.Fatal(err)
+			}
+			if string(levels["events_default"]) != "100" {
+				t.Fatalf("events_default = %s", levels["events_default"])
+			}
+			if invite, ok := levels["invite"]; ok != public || (public && string(invite) != "0") {
+				t.Fatalf("invite = %s, public=%v", invite, public)
+			}
+			if len(levels) != map[bool]int{false: 1, true: 2}[public] {
+				t.Fatalf("unexpected power level override %v", levels)
+			}
+			if raw := request["initial_state"]; len(raw) != 0 {
+				t.Fatalf("space has initial state %s", raw)
+			}
+		})
+	}
+}
