@@ -41,7 +41,7 @@ func (r *composerRecorder) SendGallery(_ context.Context, room id.RoomID, galler
 	}
 }
 
-func (r *composerRecorder) SendMedia(_ context.Context, room id.RoomID, media *matrix.UploadedMedia, caption string, rel matrix.Relation) error {
+func (r *composerRecorder) SendMedia(_ context.Context, room id.RoomID, media *matrix.UploadedMedia, caption string, _ bool, rel matrix.Relation) error {
 	r.calls <- composerSendCall{room: room, media: media, text: caption, rel: rel}
 	return nil
 }

@@ -189,21 +189,38 @@ func (s *Service) UploadMedia(
 }
 
 // SendMedia sends a previously uploaded media message (with an optional
-// caption and reply target) and ingests the optimistic event.
+// caption and reply target) and ingests the optimistic event. The caption is
+// rendered as SendText renders text, formatted unless formatted is false.
 func (s *Service) SendMedia(
 	ctx context.Context,
 	roomID id.RoomID,
 	media *UploadedMedia,
 	caption string,
+	formatted bool,
 	rel Relation,
 ) error {
 	if media == nil || media.Content == nil || roomID == "" {
 		return nil
 	}
-	relatesTo, mentions := s.relatesTo(roomID, rel)
 	contentCopy := *media.Content
-	caption = strings.TrimSpace(caption)
-	evt, err := s.client.SendMessage(ctx, roomID, &contentCopy, media.Extra, caption, relatesTo, mentions, nil)
+	var relatesTo *event.RelatesTo
+	var mentions *event.Mentions
+	if text, rt, m := s.buildTextMessage(ctx, roomID, caption, rel, formatted); text != nil {
+		// The caption replaces the body, so the filename stays in its own
+		// field (Matrix 1.10 media captions).
+		if contentCopy.FileName == "" {
+			contentCopy.FileName = contentCopy.Body
+		}
+		contentCopy.Body = text.Body
+		contentCopy.Format = text.Format
+		contentCopy.FormattedBody = text.FormattedBody
+		contentCopy.Mentions = text.Mentions
+		relatesTo, mentions = rt, m
+	} else {
+		relatesTo, mentions = s.relatesTo(roomID, rel)
+	}
+	// An empty text makes hicli send the content as built here.
+	evt, err := s.client.SendMessage(ctx, roomID, &contentCopy, media.Extra, "", relatesTo, mentions, nil)
 	if err != nil {
 		return err
 	}

@@ -18,7 +18,7 @@ import (
 
 type composerSender interface {
 	SendText(context.Context, id.RoomID, string, matrix.Relation, bool, []*event.BeeperLinkPreview) error
-	SendMedia(context.Context, id.RoomID, *matrix.UploadedMedia, string, matrix.Relation) error
+	SendMedia(context.Context, id.RoomID, *matrix.UploadedMedia, string, bool, matrix.Relation) error
 	SendGallery(context.Context, id.RoomID, matrix.Gallery) error
 }
 
@@ -140,7 +140,7 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 				a.recordEmojiUse(emojisInText(text)...)
 			}
 		case 1:
-			if err := sender.SendMedia(ctx, rid, uploads[0], text, rel); err != nil {
+			if err := sender.SendMedia(ctx, rid, uploads[0], text, formatted, rel); err != nil {
 				errCopy := err
 				cx.Post(func() { a.showToast(locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
 			} else {
@@ -152,7 +152,7 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 				if i == 0 {
 					r = rel
 				}
-				if err := sender.SendMedia(ctx, rid, u, "", r); err != nil {
+				if err := sender.SendMedia(ctx, rid, u, "", formatted, r); err != nil {
 					errCopy := err
 					cx.Post(func() { a.showToast(locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
 					return
