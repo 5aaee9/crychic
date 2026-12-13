@@ -44,6 +44,8 @@ type downloadItem struct {
 	Total         int64
 	Status        downloadStatus
 	Error         string
+	// Openable is safeToOpen of the saved file.
+	Openable bool
 }
 
 func (d downloadItem) key() string {
@@ -176,10 +178,14 @@ func (a *App) clearFinishedDownloads() {
 	a.bumpDownloads()
 }
 
-// openSavedFile leaves the type to the system, since the sender declared
-// the attachment's MIME and could name a viewer for an unsafe file.
-func (a *App) openSavedFile(cx *core.Scope, path string) {
-	cx.OpenFile(core.SharedFile{Path: path}, func(opened bool, err error) {
+// openDownload hands a saved file another app can only show to that app. It
+// leaves the type to the system, since the sender declared the attachment's
+// MIME and could name a viewer for an unsafe file.
+func (a *App) openDownload(cx *core.Scope, it downloadItem) {
+	if it.Status != downloadDone || it.Path == "" || !it.Openable {
+		return
+	}
+	cx.OpenFile(core.SharedFile{Path: it.Path}, func(opened bool, err error) {
 		if err != nil {
 			a.showToast(locales.DlOpenFailed(cx, formatMatrixError(locales.For(cx), err)))
 		} else if !opened {
@@ -209,7 +215,7 @@ func (a *App) savedAttachment(m *state.Message) (downloadItem, bool) {
 // downloads, so opening is always a separate choice from saving.
 func (a *App) openAttachment(cx *core.Scope, m *state.Message) {
 	if dl, ok := a.savedAttachment(m); ok {
-		a.openSavedFile(cx, dl.Path)
+		a.openDownload(cx, dl)
 	}
 }
 
@@ -257,9 +263,14 @@ func (a *App) attachmentMenuItems(cx *core.Scope, msgAt func() *state.Message) c
 				a.adwContextMenuItemFunc(lucide.FolderOpen, func() string { return locales.DlShowInFolder(cx) }, func() {
 					a.downloadOrRevealAttachment(cx, msgAt())
 				}),
-				a.adwContextMenuItemFunc(lucide.ExternalLink, func() string { return locales.AttachOpenInApp(cx) }, func() {
-					a.openAttachment(cx, msgAt())
-				}),
+				core.Show{
+					When: func() bool { dl, _ := a.savedAttachment(msgAt()); return dl.Openable },
+					Then: func(cx *core.Scope) core.Node {
+						return a.adwContextMenuItemFunc(lucide.ExternalLink, func() string { return locales.AttachOpenInApp(cx) }, func() {
+							a.openAttachment(cx, msgAt())
+						})
+					},
+				},
 			}
 		},
 		Else: func(cx *core.Scope) core.Node {
@@ -320,6 +331,7 @@ func (a *App) runDownload(item downloadItem, save func(dir string, progress func
 				a.upsertDownload(cur)
 			})
 		})
+		openable := err == nil && safeToOpen(saved)
 		a.postToRoot(func(cx *core.Scope) {
 			cur := item
 			if err != nil {
@@ -332,6 +344,7 @@ func (a *App) runDownload(item downloadItem, save func(dir string, progress func
 			cur.Status = downloadDone
 			cur.Path = saved
 			cur.Filename = filepath.Base(saved)
+			cur.Openable = openable
 			if info, err := os.Stat(saved); err == nil {
 				cur.Downloaded, cur.Total = info.Size(), info.Size()
 			}
@@ -564,10 +577,14 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 							return core.View{
 								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2},
 								Children: []core.Node{
-									a.adwIconButtonFunc(cx, lucide.ExternalLink, func() string { return locales.AttachOpenInAppLower(cx) }, nil, func() {
-										it := item()
-										a.openSavedFile(cx, it.Path)
-									}),
+									core.Show{
+										When: func() bool { return item().Openable },
+										Then: func(cx *core.Scope) core.Node {
+											return a.adwIconButtonFunc(cx, lucide.ExternalLink, func() string { return locales.AttachOpenInAppLower(cx) }, nil, func() {
+												a.openDownload(cx, item())
+											})
+										},
+									},
 									a.adwIconButtonFunc(cx, lucide.FolderOpen, func() string { return locales.DlShowInFolderLower(cx) }, nil, func() {
 										it := item()
 										a.revealSavedFile(cx, it.Path)
@@ -589,10 +606,14 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 			When: func() bool { return item().Status == downloadDone && item().Path != "" },
 			Then: func(cx *core.Scope) core.Node {
 				return core.Group{
-					a.adwContextMenuItemFunc(lucide.ExternalLink, func() string { return locales.AttachOpenInApp(cx) }, func() {
-						it := item()
-						a.openSavedFile(cx, it.Path)
-					}),
+					core.Show{
+						When: func() bool { return item().Openable },
+						Then: func(cx *core.Scope) core.Node {
+							return a.adwContextMenuItemFunc(lucide.ExternalLink, func() string { return locales.AttachOpenInApp(cx) }, func() {
+								a.openDownload(cx, item())
+							})
+						},
+					},
 					a.adwContextMenuItemFunc(lucide.FolderOpen, func() string { return locales.DlShowInFolder(cx) }, func() {
 						it := item()
 						a.revealSavedFile(cx, it.Path)

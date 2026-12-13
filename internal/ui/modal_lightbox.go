@@ -489,8 +489,12 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 	// copy, or save one first.
 	openExternally := func() {
 		m := lightboxMsg()
-		if _, ok := a.savedAttachment(m); ok {
-			a.openAttachment(cx, m)
+		if dl, ok := a.savedAttachment(m); ok {
+			if dl.Openable {
+				a.openDownload(cx, dl)
+			} else {
+				a.revealSavedFile(cx, dl.Path)
+			}
 			return
 		}
 		saveOrReveal()
