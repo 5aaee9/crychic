@@ -920,6 +920,11 @@ func (a *App) sidebarResizeHandle(
 }
 
 func (a *App) workspaceView(cx *core.Scope) core.Node {
+	// The workspace leaves on logout; the next account must not open the old room.
+	cx.Cleanup(func() {
+		a.deselectRoom()
+		a.selectedInvite.Set("")
+	})
 	leftShell := func(cx *core.Scope, fullWidth bool) core.Node {
 		return core.View{
 			StyleFunc: func() core.Style {
