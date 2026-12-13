@@ -104,6 +104,9 @@ type Room struct {
 	ColorIndex       int
 	HistoryStart     HistoryStart
 	LoadingOlder     bool
+	// SpaceOrder is the space's valid MSC3230 order when HasSpaceOrder is set.
+	SpaceOrder    string
+	HasSpaceOrder bool
 }
 
 // IsUnread reports whether the room shows as unread: it has unread messages

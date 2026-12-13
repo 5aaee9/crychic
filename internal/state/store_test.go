@@ -428,6 +428,91 @@ func TestSpaceCycleStaysReachable(t *testing.T) {
 	}
 }
 
+func TestTopLevelSpaceOrder(t *testing.T) {
+	const (
+		ordB   = id.RoomID("!z-ordered-b:example.org")
+		ordA1  = id.RoomID("!y-ordered-a:example.org")
+		ordA2  = id.RoomID("!x-ordered-a:example.org")
+		freeB  = id.RoomID("!b-free:example.org")
+		freeA  = id.RoomID("!a-free:example.org")
+		sub1   = id.RoomID("!sub1:example.org")
+		sub2   = id.RoomID("!sub2:example.org")
+		inSub1 = id.RoomID("!in-sub1:example.org")
+		inSub2 = id.RoomID("!in-sub2:example.org")
+	)
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Rooms[ordB] = &state.Room{ID: ordB, Name: "Alpha", IsSpace: true, SpaceOrder: "b", HasSpaceOrder: true}
+		s.Rooms[ordA1] = &state.Room{ID: ordA1, Name: "Beta", IsSpace: true, SpaceOrder: "a", HasSpaceOrder: true}
+		s.Rooms[ordA2] = &state.Room{ID: ordA2, Name: "Gamma", IsSpace: true, SpaceOrder: "a", HasSpaceOrder: true}
+		// Unordered spaces follow by room ID, not by name.
+		s.Rooms[freeB] = &state.Room{ID: freeB, Name: "Aardvark", IsSpace: true}
+		s.Rooms[freeA] = &state.Room{ID: freeA, Name: "Zebra", IsSpace: true}
+		// Sub-spaces keep their name order whatever orders they carry.
+		s.Rooms[sub1] = &state.Room{ID: sub1, Name: "Sub B", IsSpace: true, SpaceOrder: "a", HasSpaceOrder: true}
+		s.Rooms[sub2] = &state.Room{ID: sub2, Name: "Sub A", IsSpace: true, SpaceOrder: "b", HasSpaceOrder: true}
+		s.Rooms[inSub1] = &state.Room{ID: inSub1, Name: "In 1"}
+		s.Rooms[inSub2] = &state.Room{ID: inSub2, Name: "In 2"}
+		s.SpaceEdges[ordB] = []id.RoomID{sub1, sub2}
+		s.SpaceEdges[sub1] = []id.RoomID{inSub1}
+		s.SpaceEdges[sub2] = []id.RoomID{inSub2}
+		s.RebuildSpacesLocked()
+	})
+	rail := func() []id.RoomID {
+		var ids []id.RoomID
+		st.WithRLock(func(s *state.Store) {
+			for _, sp := range s.Spaces {
+				if sp.Kind == state.SpaceMatrix {
+					ids = append(ids, sp.ID)
+				}
+			}
+		})
+		return ids
+	}
+	if got, want := rail(), []id.RoomID{ordA2, ordA1, ordB, freeA, freeB}; !slices.Equal(got, want) {
+		t.Fatalf("rail = %v, want %v", got, want)
+	}
+	st.WithRLock(func(s *state.Store) {
+		if s.Spaces[0].Kind != state.SpaceHome || s.Spaces[1].Kind != state.SpaceDMs {
+			t.Fatalf("Home and DMs should stay first, got %v", s.Spaces[:2])
+		}
+	})
+
+	g := st.RoomGroupsForSpace(ordB, state.RoomFilter{}, state.RoomOrderActivity)
+	if len(g.SubSpaces) != 2 || g.SubSpaces[0].Space.ID != sub2 || g.SubSpaces[1].Space.ID != sub1 {
+		t.Fatalf("sub-spaces = %+v, want Sub A then Sub B", g.SubSpaces)
+	}
+
+	// Clearing an order sends the space back among the unordered ones.
+	st.WithLock(func(s *state.Store) {
+		s.Rooms[ordA2].SpaceOrder, s.Rooms[ordA2].HasSpaceOrder = "", false
+		s.RebuildSpacesLocked()
+	})
+	if got, want := rail(), []id.RoomID{ordA1, ordB, freeA, freeB, ordA2}; !slices.Equal(got, want) {
+		t.Fatalf("rail after clearing = %v, want %v", got, want)
+	}
+}
+
+func TestSpaceCycleRootIgnoresOrder(t *testing.T) {
+	const (
+		a = id.RoomID("!a:example.org")
+		b = id.RoomID("!b:example.org")
+	)
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Rooms[a] = &state.Room{ID: a, Name: "A", IsSpace: true, SpaceOrder: "z", HasSpaceOrder: true}
+		s.Rooms[b] = &state.Room{ID: b, Name: "B", IsSpace: true, SpaceOrder: "a", HasSpaceOrder: true}
+		s.SpaceEdges[a] = []id.RoomID{b}
+		s.SpaceEdges[b] = []id.RoomID{a}
+		s.RebuildSpacesLocked()
+	})
+	st.WithRLock(func(s *state.Store) {
+		if len(s.Spaces) != 3 || s.Spaces[2].ID != a {
+			t.Fatalf("spaces = %v, want the cycle shown once through A", s.Spaces)
+		}
+	})
+}
+
 func TestRoomGroupsForSpace(t *testing.T) {
 	const (
 		parent  = id.RoomID("!parent:example.org")

@@ -266,8 +266,9 @@ func (s *Store) roomsInAnySpaceLocked() map[id.RoomID]struct{} {
 }
 
 // topLevelSpacesLocked returns the joined spaces that no other joined space
-// lists as a child, sorted by name. A space reachable only through a cycle of
-// sub-spaces is also returned, so every joined space stays reachable.
+// lists as a child, in the user's MSC3230 order. A space reachable only
+// through a cycle of sub-spaces is also returned, so every joined space stays
+// reachable.
 func (s *Store) topLevelSpacesLocked() []*Room {
 	var spaces []*Room
 	for _, r := range s.Rooms {
@@ -316,10 +317,16 @@ func (s *Store) topLevelSpacesLocked() []*Room {
 			addRoot(sp)
 		}
 	}
-	return slices.DeleteFunc(spaces, func(sp *Room) bool {
+	// Cycles are broken by name above so the chosen root does not move when
+	// the user reorders the rail.
+	spaces = slices.DeleteFunc(spaces, func(sp *Room) bool {
 		_, ok := roots[sp.ID]
 		return !ok
 	})
+	slices.SortFunc(spaces, func(a, b *Room) int {
+		return compareSpaceOrder(a.SpaceOrder, a.HasSpaceOrder, a.ID, b.SpaceOrder, b.HasSpaceOrder, b.ID)
+	})
+	return spaces
 }
 
 func sortSpacesByName(spaces []*Room) {
