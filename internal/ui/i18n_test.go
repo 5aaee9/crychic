@@ -906,7 +906,7 @@ func TestStage5PseudoLocaleAndNarrowLayout(t *testing.T) {
 	// Settings dialog under en-XA.
 	a.openSettingsTab("appearance")
 	app.Advance(0)
-	requireText(pseudo.SettingsTabAppearance())
+	requireText(pseudo.SettingsTabGeneral())
 	requireText(pseudo.AppearanceMode())
 	requireText(pseudo.AppearanceSystem())
 	requireText(pseudo.AppearanceColorScheme())
@@ -945,7 +945,7 @@ func TestStage5PseudoLocaleAndNarrowLayout(t *testing.T) {
 			na.openSettingsTab("appearance")
 			napp.Advance(0)
 			if len(napp.Query("id:settings-language-select")) == 0 {
-				napp.Press("text:" + locales.In(tc.locale).SettingsTabAppearance())
+				napp.Press("text:" + locales.In(tc.locale).SettingsTabGeneral())
 				napp.Advance(0)
 			}
 			langBtn := napp.Find("id:settings-language-select").WindowFrame()
@@ -1026,7 +1026,7 @@ func TestPseudoLocaleCoversInvitesAndNotificationSettings(t *testing.T) {
 	a.selectedInvite.Set("")
 	app.Advance(0)
 
-	for _, tab := range []string{"profile", "appearance", "stickers", "notifications", "privacy", "storage", "devices", "development", "about"} {
+	for _, tab := range []string{"profile", "general", "translation", "account", "devices", "stickers", "notifications", "privacy", "storage", "development", "about"} {
 		a.openSettingsTab(tab)
 		app.Advance(0)
 		audit("settings " + tab)

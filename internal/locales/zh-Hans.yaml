@@ -326,7 +326,7 @@ verifyDialogTitle: 设备验证
 
 settingsTabProfile: 个人资料
 settingsTabAccount: 账号
-settingsTabAppearance: 外观
+settingsTabGeneral: 通用
 settingsTabStickers: 贴纸与表情
 settingsTabNotifications: 通知
 settingsTabPrivacy: 隐私与安全
@@ -1591,6 +1591,7 @@ stickerPublishing: 正在发布…
 stickerOriginalPreview: "原图：{name}"
 stickerIncomingPreview: "新图：{name}"
 translationTitle: "翻译"
+translationStatusOff: "已关闭"
 translationTranslate: "翻译"
 translationHide: "收起译文"
 translationShowOriginal: "显示原文"

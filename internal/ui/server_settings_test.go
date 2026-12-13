@@ -74,7 +74,9 @@ func TestServerSettingsShowsDetails(t *testing.T) {
 
 	a.openSettingsTab("profile")
 	app.Settle()
-	app.Press("text:Server")
+	app.Press("text:Development")
+	app.Settle()
+	app.Press("id:settings-server-row")
 	waitUntil(t, app, "server details loaded", func() bool { return slices.Contains(app.Texts(), "Synapse 1.120.0") })
 
 	requireTexts(t, app,

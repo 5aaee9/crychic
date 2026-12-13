@@ -5,7 +5,10 @@ package ui
 
 import (
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
+
+	"crychic/internal/locales"
 )
 
 // accountLoading reports whether anything on the Account tab is loading.
@@ -52,6 +55,26 @@ func (s *settingsState) accountPage(cx *core.Scope) core.Node {
 					}
 				},
 			},
+			a.adwPreferencesGroupFunc(cx, nil, nil,
+				withTestID(
+					a.adwActionRowFunc(
+						cx,
+						func() string { return locales.SettingsTabDevices(cx) },
+						func() string {
+							if list := a.ownDevices.list.Get(); list != nil {
+								return locales.SettingsDevicesInactiveCount(cx, len(*list))
+							}
+							return ""
+						},
+						adwRowTrailingIcon(core.Icon{
+							SVG:       lucide.ChevronRight(),
+							StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: a.palette().Subtext1} },
+						}),
+						func() { s.pushSubpage("devices") },
+					),
+					"settings-devices-row",
+				),
+			),
 			a.accountPageGroup(cx),
 			a.passwordGroup(cx),
 			a.threePIDGroups(cx),

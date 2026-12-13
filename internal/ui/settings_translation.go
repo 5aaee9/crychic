@@ -62,6 +62,13 @@ func (a *App) savedTranslationProviderPrefs(id string) config.TranslationProvide
 	return config.TranslationProviderPrefs{ID: id, Kind: id}
 }
 
+func (s *settingsState) translationSummary(cx *core.Scope) string {
+	if s.app.translationPrefs == nil || !s.app.translationPrefs.Get().Enabled {
+		return locales.TranslationStatusOff(cx)
+	}
+	return s.app.translationServiceSummary(cx)
+}
+
 func (a *App) translationServiceSummary(cx *core.Scope) string {
 	id := a.defaultTranslationProvider()
 	name := a.translationProviderName(cx, id)

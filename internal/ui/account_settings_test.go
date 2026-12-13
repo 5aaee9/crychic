@@ -103,8 +103,10 @@ func TestVersionTapsToggleDeveloperMode(t *testing.T) {
 		t.Fatal("developer mode toggled before the fifth tap")
 	}
 	tapVersion(1)
-	app.Find(`role:dialog >> text:"Server"`)
 	app.Find(`role:dialog >> text:"Development"`)
+	if app.Exists(`role:dialog >> text:"Server"`) {
+		t.Fatal("Server should live inside Development instead of as a top-level sidebar tab")
+	}
 	if !a.prefsStore.Get().DeveloperMode {
 		t.Fatal("developer mode was not saved on")
 	}
@@ -122,4 +124,54 @@ func TestVersionTapsToggleDeveloperMode(t *testing.T) {
 	if got := a.toastText.GetUntracked(); got != "You have been evicted from developer mode!" {
 		t.Fatalf("toast = %q", got)
 	}
+}
+
+func TestSettingsConsolidatedSubpageNavigation(t *testing.T) {
+	prefs := config.DefaultPreferences()
+	prefs.DeveloperMode = true
+	prefs.Translation.Enabled = true
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), loggedInStoreForI18nTest())
+	a.getOwnDevicesFn = func(context.Context) ([]matrix.OwnDeviceInfo, error) {
+		return []matrix.OwnDeviceInfo{{DeviceID: "DEV1", DisplayName: "Laptop", IsCurrent: true}}, nil
+	}
+	a.fetchServerInfoFn = func(context.Context, string) (matrix.ServerInfo, error) {
+		return matrix.ServerInfo{ServerName: "example.org", HomeserverURL: "https://matrix.example.org"}, nil
+	}
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700))
+
+	// General -> Translation -> Service -> Back -> Back.
+	a.openSettingsTab("general")
+	app.Settle()
+	app.Press("id:settings-translation-row")
+	app.Settle()
+	app.Find("id:translation-service-row")
+	app.Press("id:translation-service-row")
+	app.Settle()
+	app.Find("id:translation-default-provider")
+	app.Press("label:Back")
+	app.Settle()
+	app.Find("id:translation-service-row")
+	app.Press("label:Back")
+	app.Settle()
+	app.Find("id:settings-translation-row")
+
+	// Account -> Devices -> Back.
+	a.openSettingsTab("account")
+	app.Settle()
+	app.Press("id:settings-devices-row")
+	app.Settle()
+	app.Find("text:Laptop")
+	app.Press("label:Back")
+	app.Settle()
+	app.Find("id:settings-devices-row")
+
+	// Development -> Server -> Back.
+	a.openSettingsTab("development")
+	app.Settle()
+	app.Press("id:settings-server-row")
+	app.Settle()
+	app.Find("text:https://matrix.example.org")
+	app.Press("label:Back")
+	app.Settle()
+	app.Find("id:settings-server-row")
 }

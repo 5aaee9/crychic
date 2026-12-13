@@ -347,6 +347,19 @@ func (s *settingsState) appearancePage(cx *core.Scope) core.Node {
 					langTrigger,
 					langItems...,
 				),
+				withTestID(
+					s.app.adwActionRowFunc(
+						cx,
+						func() string { return locales.TranslationTitle(cx) },
+						func() string { return s.translationSummary(cx) },
+						adwRowTrailingIcon(core.Icon{
+							SVG:       lucide.ChevronRight(),
+							StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: s.app.palette().Subtext1} },
+						}),
+						func() { s.pushSubpage("translation") },
+					),
+					"settings-translation-row",
+				),
 			),
 		},
 	}

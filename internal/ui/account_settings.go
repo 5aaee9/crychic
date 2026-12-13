@@ -121,8 +121,8 @@ func (a *App) setURLPreviewsInEncrypted(on bool) {
 func (a *App) openSettingsTab(tab string) {
 	switch tab {
 	case "", "profile":
-	case "general":
-		tab = "appearance"
+	case "appearance":
+		tab = "general"
 	}
 	if a.settingsTab != nil {
 		a.settingsTab.Set(tab)
@@ -151,15 +151,12 @@ type settingsSection struct {
 
 var settingsSections = []settingsSection{
 	{key: "profile", label: locales.SettingsTabProfile, icon: lucide.User, page: func(s *settingsState, cx *core.Scope) core.Node { return s.profilePage(cx) }, header: true},
+	{key: "general", label: locales.SettingsTabGeneral, icon: lucide.SlidersHorizontal, page: func(s *settingsState, cx *core.Scope) core.Node { return s.appearancePage(cx) }},
 	{key: "account", label: locales.SettingsTabAccount, icon: lucide.UserCog, page: func(s *settingsState, cx *core.Scope) core.Node { return s.accountPage(cx) }},
-	{key: "appearance", label: locales.SettingsTabAppearance, icon: lucide.Palette, page: func(s *settingsState, cx *core.Scope) core.Node { return s.appearancePage(cx) }},
 	{key: "stickers", label: locales.SettingsTabStickers, icon: lucide.Sticker},
 	{key: "notifications", label: locales.SettingsTabNotifications, icon: lucide.Bell, page: func(s *settingsState, cx *core.Scope) core.Node { return s.notificationsPage(cx) }},
-	{key: "translation", label: locales.TranslationTitle, icon: lucide.Languages, page: func(s *settingsState, cx *core.Scope) core.Node { return s.translationPage(cx) }},
 	{key: "privacy", label: locales.SettingsTabPrivacy, icon: lucide.Shield, page: func(s *settingsState, cx *core.Scope) core.Node { return s.privacyPage(cx) }},
 	{key: "storage", label: locales.SettingsTabStorage, icon: lucide.HardDrive, page: func(s *settingsState, cx *core.Scope) core.Node { return s.storagePage(cx) }},
-	{key: "devices", label: locales.SettingsTabDevices, icon: lucide.Laptop, page: func(s *settingsState, cx *core.Scope) core.Node { return s.devicesPage(cx) }},
-	{key: "server", label: locales.SettingsTabServer, icon: lucide.Server, page: func(s *settingsState, cx *core.Scope) core.Node { return s.app.serverInfoPage(cx, s.serverView) }, developer: true},
 	{key: "development", label: locales.SettingsTabDevelopment, icon: lucide.Code, page: func(s *settingsState, cx *core.Scope) core.Node { return s.developmentPage(cx) }, developer: true},
 	{key: "about", label: locales.SettingsTabAbout, icon: lucide.Info, page: func(s *settingsState, cx *core.Scope) core.Node { return s.aboutPage(cx) }},
 }
@@ -282,17 +279,33 @@ func (s *settingsState) serverCaps() matrix.ServerCapabilities {
 	return s.app.serverCapabilities()
 }
 
-func (s *settingsState) activeSection() string {
-	sec := s.app.settingsTab.Get()
-	if sec == "general" {
-		sec = "appearance"
+func (s *settingsState) resolveTarget(tab string) (section, subpage string) {
+	switch tab {
+	case "", "profile":
+		return "profile", ""
+	case "general", "appearance":
+		return "general", ""
+	case "translation":
+		return "general", "translation"
+	case "devices":
+		return "account", "devices"
+	case "server":
+		if s.app.developerMode.Get() {
+			return "development", "server"
+		}
+		return "profile", ""
 	}
 	for _, def := range settingsSections {
-		if def.key == sec && (!def.developer || s.app.developerMode.Get()) {
-			return sec
+		if def.key == tab && (!def.developer || s.app.developerMode.Get()) {
+			return tab, ""
 		}
 	}
-	return "profile"
+	return "profile", ""
+}
+
+func (s *settingsState) activeSection() string {
+	sec, _ := s.resolveTarget(s.app.settingsTab.Get())
+	return sec
 }
 
 func (s *settingsState) refreshStats() {
@@ -556,24 +569,37 @@ func (s *settingsState) installEffects() {
 			s.editingName.Set(false)
 			s.confirmLogout.Set(false)
 			s.compactShowPage.Set(false)
-			s.clearSubpages()
 			s.syncProfileInputs()
 			s.refreshOwnTimeZone()
 			s.refreshStats()
-			if s.activeSection() == "devices" && s.app.ownDevices.list.GetUntracked() == nil {
-				s.refreshDevices()
+		})
+	})
+
+	s.cx.Effect(func() {
+		if !s.app.settingsOpen.Get() {
+			s.cx.Untrack(s.clearSubpages)
+			return
+		}
+		_, sub := s.resolveTarget(s.app.settingsTab.Get())
+		s.cx.Untrack(func() {
+			s.matrixEncryptionOpen.Set(false)
+			s.previewPack.Set(nil)
+			if sub != "" {
+				s.subpages.Set([]string{sub})
+			} else {
+				s.subpages.Set(nil)
 			}
 		})
 	})
 
 	s.cx.Effect(func() {
-		if s.app.settingsOpen.Get() && s.activeSection() == "devices" && s.app.ownDevices.list.GetUntracked() == nil {
+		if s.app.settingsOpen.Get() && s.showDevices() && s.app.ownDevices.list.GetUntracked() == nil {
 			s.refreshDevices()
 		}
 	})
 
 	s.cx.Effect(func() {
-		if s.app.settingsOpen.Get() && s.activeSection() == "account" {
+		if s.app.settingsOpen.Get() && s.activeSection() == "account" && !s.showSettingsSubpage() {
 			s.cx.Untrack(func() {
 				if s.app.accountVia() == nil {
 					s.app.refreshAccount(s.cx)
@@ -583,7 +609,7 @@ func (s *settingsState) installEffects() {
 	})
 
 	s.cx.Effect(func() {
-		if s.app.settingsOpen.Get() && s.activeSection() == "server" {
+		if s.app.settingsOpen.Get() && s.showServer() {
 			s.app.refreshServerInfo(s.cx, s.serverView)
 		}
 	})
@@ -800,11 +826,15 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 				},
 			},
 			// Navigation categories
-			core.View{
-				Style:    core.Style{Direction: core.Column, Gap: 2},
-				Children: navNodes,
+			core.Scroll{
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinHeight: core.Pt(0)},
+				Children: []core.Node{
+					core.View{
+						Style:    core.Style{Direction: core.Column, Gap: 2},
+						Children: navNodes,
+					},
+				},
 			},
-			core.View{Style: core.Style{FlexGrow: 1}},
 			// Bottom-left destructive Log Out (2-step confirmation)
 			core.View{
 				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
@@ -846,9 +876,9 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 	}
 }
 
-func (s *settingsState) refreshControl(cx *core.Scope, section string, loading func() bool, label func(*core.Scope) string, refresh func()) core.Node {
+func (s *settingsState) refreshControl(cx *core.Scope, when func() bool, loading func() bool, label func(*core.Scope) string, refresh func()) core.Node {
 	return core.Show{
-		When: func() bool { return s.activeSection() == section },
+		When: when,
 		Then: func(cx *core.Scope) core.Node {
 			return core.Show{
 				When: loading,
@@ -934,9 +964,9 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 							},
 						},
 					},
-					s.refreshControl(s.cx, "account", s.accountLoading, locales.SettingsAccountRefresh, s.refreshAccountTab),
-					s.refreshControl(s.cx, "devices", s.app.ownDevices.loading.Get, locales.SettingsDevicesRefresh, s.refreshDevices),
-					s.refreshControl(s.cx, "server", s.serverView.loading.Get, locales.SettingsServerRefresh, func() {
+					s.refreshControl(s.cx, func() bool { return s.activeSection() == "account" && !s.showSettingsSubpage() }, s.accountLoading, locales.SettingsAccountRefresh, s.refreshAccountTab),
+					s.refreshControl(s.cx, s.showDevices, s.app.ownDevices.loading.Get, locales.SettingsDevicesRefresh, s.refreshDevices),
+					s.refreshControl(s.cx, s.showServer, s.serverView.loading.Get, locales.SettingsServerRefresh, func() {
 						s.app.refreshServerInfo(s.cx, s.serverView)
 					}),
 				},
@@ -965,7 +995,16 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 				},
 			},
 			core.Show{When: s.showMatrixEncryption, Then: s.matrixEncryptionPage},
+			core.Show{When: s.showTranslation, Then: func(cx *core.Scope) core.Node {
+				return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{s.translationPage(cx)}}
+			}},
 			core.Show{When: s.showTranslationService, Then: s.translationServicePage},
+			core.Show{When: s.showDevices, Then: func(cx *core.Scope) core.Node {
+				return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{s.devicesPage(cx)}}
+			}},
+			core.Show{When: s.showServer, Then: func(cx *core.Scope) core.Node {
+				return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{s.app.serverInfoPage(cx, s.serverView)}}
+			}},
 			core.Show{When: s.showStickersRoot, Then: s.stickersPage},
 			core.Show{When: s.showPackPreview, Then: s.packPreviewPage},
 		},
@@ -980,7 +1019,23 @@ func (s *settingsState) currentSubpage() string {
 	if len(stack) == 0 {
 		return ""
 	}
-	return stack[len(stack)-1]
+	top := stack[len(stack)-1]
+	sec := s.activeSection()
+	switch top {
+	case "translation", "translation-service":
+		if sec == "general" {
+			return top
+		}
+	case "devices":
+		if sec == "account" {
+			return top
+		}
+	case "server":
+		if sec == "development" {
+			return top
+		}
+	}
+	return ""
 }
 
 func (s *settingsState) pushSubpage(key string) {
@@ -1022,14 +1077,32 @@ func (s *settingsState) clearSubpages() {
 	s.previewPack.Set(nil)
 }
 
+func (s *settingsState) showTranslation() bool {
+	return s.activeSection() == "general" && s.currentSubpage() == "translation"
+}
+
 func (s *settingsState) showTranslationService() bool {
-	return s.currentSubpage() == "translation-service"
+	return s.activeSection() == "general" && s.currentSubpage() == "translation-service"
+}
+
+func (s *settingsState) showDevices() bool {
+	return s.activeSection() == "account" && s.currentSubpage() == "devices"
+}
+
+func (s *settingsState) showServer() bool {
+	return s.activeSection() == "development" && s.currentSubpage() == "server"
 }
 
 func (s *settingsState) subpageTitle(cx *core.Scope, key string) string {
 	switch key {
+	case "translation":
+		return locales.TranslationTitle(cx)
 	case "translation-service":
 		return locales.TranslationService(cx)
+	case "devices":
+		return locales.SettingsTabDevices(cx)
+	case "server":
+		return locales.SettingsTabServer(cx)
 	default:
 		return s.sectionTitle(cx, s.activeSection())
 	}
@@ -1061,9 +1134,6 @@ func (s *settingsState) selectSection(key string) {
 	s.clearSubpages()
 	s.app.settingsTab.Set(key)
 	s.compactShowPage.Set(true)
-	if key == "devices" && s.app.ownDevices.list.GetUntracked() == nil {
-		s.refreshDevices()
-	}
 }
 
 func (a *App) settingsDialog(cx *core.Scope) core.Node {
