@@ -919,10 +919,13 @@ func (v Verification) Active() bool {
 
 // SearchHit represents a local FTS or room message search result.
 type SearchHit struct {
-	RoomID     id.RoomID
-	RoomName   string
-	EventID    id.EventID
-	SenderName string
-	Body       string
-	Timestamp  time.Time
+	RoomID          id.RoomID
+	RoomName        string
+	EventID         id.EventID
+	SenderName      string
+	SenderAbbr      string
+	SenderAvatarMXC id.ContentURIString
+	SenderColorIdx  int
+	Body            string
+	Timestamp       time.Time
 }

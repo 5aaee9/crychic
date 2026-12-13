@@ -719,7 +719,7 @@ func TestStage4ModalsAndPanesLocalized(t *testing.T) {
 	requireText("房间")
 	requireText("用户")
 	requireText("消息")
-	requireText("提及")
+	requireText("未找到最近提及。")
 	a.globalSearchOpen.Set(false)
 	app.Advance(0)
 

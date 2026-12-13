@@ -111,12 +111,15 @@ func (s *Service) eventsToSearchHits(evts []*database.Event) []state.SearchHit {
 				rname = r.Name
 			}
 			hits = append(hits, state.SearchHit{
-				RoomID:     evt.RoomID,
-				RoomName:   rname,
-				EventID:    evt.ID,
-				SenderName: msg.SenderName,
-				Body:       msg.Body,
-				Timestamp:  msg.Timestamp,
+				RoomID:          evt.RoomID,
+				RoomName:        rname,
+				EventID:         evt.ID,
+				SenderName:      msg.SenderName,
+				SenderAbbr:      msg.SenderAbbr,
+				SenderAvatarMXC: msg.SenderAvatarMXC,
+				SenderColorIdx:  msg.SenderColorIdx,
+				Body:            msg.Body,
+				Timestamp:       msg.Timestamp,
 			})
 		}
 	})

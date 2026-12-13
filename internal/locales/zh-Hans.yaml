@@ -1455,16 +1455,12 @@ detailsWithdrawKnock: 撤回请求
 detailsKnockWithdrawn: "已撤回加入 {target} 的请求"
 detailsWithdrawKnockFailed: "无法撤回请求：{err}"
 modalSearchTitle: 搜索此房间
-modalMentionsLoadFailed: "无法加载提及：{err}"
 modalSearchFailed: "搜索失败：{err}"
 modalSearchTabLocal: 本地
 modalSearchTabServer: 服务器
-modalSearchTabMentions: 提及
 modalSearchPlaceholder: 搜索消息…
-modalSearchButton: 搜索
 modalRecentMentions: 最近提及
 modalLoading: 正在加载…
-modalRefresh: 刷新
 modalNoMentions: 未找到最近提及。
 modalNoMatchingMessages: 没有匹配的消息。
 modalEditSaveFailed: "无法保存编辑：{err}"

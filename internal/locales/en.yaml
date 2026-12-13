@@ -1571,16 +1571,12 @@ detailsWithdrawKnock: Withdraw Request
 detailsKnockWithdrawn: "Withdrew the request to join {target}"
 detailsWithdrawKnockFailed: "Could not withdraw the request: {err}"
 modalSearchTitle: Search This Room
-modalMentionsLoadFailed: "Could not load mentions: {err}"
 modalSearchFailed: "Search failed: {err}"
 modalSearchTabLocal: Local
 modalSearchTabServer: Server
-modalSearchTabMentions: Mentions
 modalSearchPlaceholder: Search messages...
-modalSearchButton: Search
 modalRecentMentions: Recent Mentions
 modalLoading: Loading...
-modalRefresh: Refresh
 modalNoMentions: No recent mentions found.
 modalNoMatchingMessages: No matching messages.
 modalEditSaveFailed: "Could not save edit: {err}"
