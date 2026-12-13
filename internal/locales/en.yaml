@@ -1474,6 +1474,17 @@ msgAddedStickerPack: Subscribed to sticker pack
 modalJoinedTarget: "Joined {target}"
 modalJoining: Joining...
 modalJoinButton: Join
+detailsRequestToJoin: Request to Join
+detailsRequestingToJoin: Sending Request...
+detailsKnockMessage: Message
+detailsKnockMessagePlaceholder: Optional
+detailsKnockSent: Request sent
+detailsKnockSentToast: "Asked to join {target}"
+detailsKnockNeeded: "{target} only accepts requests to join"
+detailsWithdrawKnock: Withdraw Request
+detailsWithdrawingKnock: Withdrawing...
+detailsKnockWithdrawn: "Withdrew the request to join {target}"
+detailsWithdrawKnockFailed: "Could not withdraw the request: {err}"
 modalSearchTitle: Search This Room
 modalMentionsLoadFailed: "Could not load mentions: {err}"
 modalSearchFailed: "Search failed: {err}"

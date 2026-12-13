@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
+	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
@@ -550,11 +552,25 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		}
 		go func() {
 			rid, err := a.matrix.JoinRoom(context.Background(), target, via)
+			// A room that takes requests to join refuses the join itself:
+			// show its details, where the user can ask to join.
+			knock := false
+			if errors.Is(err, mautrix.MForbidden) {
+				reqCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				summary, sumErr := a.matrix.GetRoomSummary(reqCtx, target, via)
+				cancel()
+				knock = sumErr == nil && summary != nil && matrix.JoinRuleAllowsKnock(summary.JoinRule)
+			}
 			cx.Post(func() {
 				if joining.GetUntracked() != key {
 					return
 				}
 				joining.Set("")
+				if knock {
+					closeDialog()
+					a.openUnjoinedDetails(cx, target, via)
+					return
+				}
 				if err != nil {
 					a.showToast(locales.GlobalSearchJoinFailed(cx, name, formatMatrixError(locales.For(cx), err)))
 					return
@@ -591,6 +607,15 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 			target := string(d.RoomID)
 			if d.Alias != "" {
 				target = string(d.Alias)
+			}
+			if matrix.JoinRuleAllowsKnock(d.JoinRule) {
+				var via []string
+				if srv := server.GetUntracked(); srv != "" {
+					via = []string{srv}
+				}
+				closeDialog()
+				a.openUnjoinedDetails(cx, target, via)
+				return
 			}
 			join(r.key(), target, publicRoomName(d), d.IsSpace)
 		case globalSearchAddress:

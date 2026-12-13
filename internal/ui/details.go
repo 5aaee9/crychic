@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"math"
 	"slices"
 	"strconv"
@@ -17,6 +18,8 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
+	"maunium.net/go/mautrix"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
@@ -70,6 +73,7 @@ func roomDetailsFromSpaceChild(ch state.SpaceChildRoom) *matrix.RoomDetails {
 		Unjoined:       true,
 		JoinTarget:     target,
 		JoinVia:        slices.Clone(ch.Via),
+		Membership:     ch.Membership,
 	}
 }
 
@@ -89,6 +93,54 @@ func (a *App) openUnjoinedRoomDetails(cx *core.Scope, ch state.SpaceChildRoom) {
 	}
 	a.detailsData.Set(d)
 	a.detailsRoom.Set(key)
+	if matrix.JoinRuleAllowsKnock(d.JoinRule) {
+		a.loadUnjoinedMembership(cx, key, d.JoinTarget, d.JoinVia)
+	}
+}
+
+// loadUnjoinedMembership fills in the user's own membership of the unjoined
+// room shown under key, so a pending request to join shows as such. Space
+// hierarchy metadata does not carry it.
+func (a *App) loadUnjoinedMembership(cx *core.Scope, key id.RoomID, target string, via []string) {
+	if a.matrix == nil || cx == nil {
+		return
+	}
+	via = slices.Clone(via)
+	go func() {
+		reqCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		summary, err := a.matrix.GetRoomSummary(reqCtx, target, via)
+		if err != nil || summary == nil || summary.Membership == "" {
+			return
+		}
+		cx.Post(func() {
+			cur := a.detailsData.GetUntracked()
+			if a.detailsRoom.GetUntracked() != key || cur == nil || !cur.Unjoined {
+				return
+			}
+			next := *cur
+			next.Membership = summary.Membership
+			if next.ID == "" {
+				next.ID = summary.ID
+			}
+			a.detailsData.Set(&next)
+		})
+	}()
+}
+
+// setUnjoinedMembership records the user's own membership of the unjoined
+// room shown under key after they knocked on it or withdrew the request.
+func (a *App) setUnjoinedMembership(key, roomID id.RoomID, membership event.Membership) {
+	cur := a.detailsData.GetUntracked()
+	if a.detailsRoom.GetUntracked() != key || cur == nil || !cur.Unjoined {
+		return
+	}
+	next := *cur
+	next.Membership = membership
+	if next.ID == "" {
+		next.ID = roomID
+	}
+	a.detailsData.Set(&next)
 }
 
 // openUnjoinedDetails opens the immersive room details card for an unjoined
@@ -168,6 +220,11 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 	confirmLeave := core.NewSignal(cx, false)
 	leaving := core.NewSignal(cx, false)
 	joining := core.NewSignal(cx, false)
+	// knockOnly is set once joining a knock_restricted room was refused, so
+	// the user can ask to join instead.
+	knockOnly := core.NewSignal(cx, false)
+	knockReason := core.NewSignal(cx, "")
+	withdrawing := core.NewSignal(cx, false)
 	scrollProgress := core.NewSignal[float32](cx, 0)
 	addressesExpanded := core.NewSignal(cx, false)
 	var scrollRef core.Ref
@@ -206,8 +263,24 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 		scrollProgress.Set(0)
 		confirmLeave.Set(false)
 		joining.Set(false)
+		knockOnly.Set(false)
+		knockReason.Set("")
+		withdrawing.Set(false)
 		addressesExpanded.Set(false)
 	})
+
+	// knockPending reports whether the user's request to join d waits for an
+	// answer.
+	knockPending := func(d *matrix.RoomDetails) bool {
+		return d != nil && d.Unjoined && d.Membership == event.MembershipKnock
+	}
+	// knockMode reports whether d takes a request to join instead of a join.
+	knockMode := func(d *matrix.RoomDetails) bool {
+		if d == nil || !d.Unjoined || d.Membership == event.MembershipInvite || knockPending(d) {
+			return false
+		}
+		return d.JoinRule == event.JoinRuleKnock || (d.JoinRule == event.JoinRuleKnockRestricted && knockOnly.Get())
+	}
 
 	refreshDetails := func() {
 		if a.matrix == nil {
@@ -230,8 +303,74 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 		confirmLeave.Set(false)
 		leaving.Set(false)
 		joining.Set(false)
+		withdrawing.Set(false)
 		scrollProgress.Set(0)
 		a.detailsRoom.Set("")
+	}
+
+	joinTarget := func(d *matrix.RoomDetails) string {
+		if d.JoinTarget != "" {
+			return d.JoinTarget
+		}
+		if d.CanonicalAlias != "" {
+			return string(d.CanonicalAlias)
+		}
+		return string(d.ID)
+	}
+
+	doKnock := func() {
+		d := getDetails()
+		if !knockMode(d) || a.matrix == nil || joining.Get() {
+			return
+		}
+		target := joinTarget(d)
+		if target == "" {
+			return
+		}
+		via := slices.Clone(d.JoinVia)
+		key := a.detailsRoom.Get()
+		displayName := d.Name
+		if displayName == "" {
+			displayName = target
+		}
+		reason := knockReason.Get()
+		joining.Set(true)
+		go func() {
+			rid, err := a.matrix.KnockRoom(context.Background(), target, via, reason)
+			cx.Post(func() {
+				joining.Set(false)
+				if err != nil {
+					a.showToast(formatMatrixError(locales.For(cx), err))
+					return
+				}
+				knockReason.Set("")
+				a.setUnjoinedMembership(key, rid, event.MembershipKnock)
+				a.showToast(locales.DetailsKnockSentToast(cx, displayName))
+			})
+		}()
+	}
+
+	doWithdrawKnock := func() {
+		d := getDetails()
+		if !knockPending(d) || d.ID == "" || a.matrix == nil || withdrawing.Get() {
+			return
+		}
+		rid := d.ID
+		key := a.detailsRoom.Get()
+		displayName := d.Name
+		withdrawing.Set(true)
+		go func() {
+			err := a.matrix.WithdrawKnock(context.Background(), rid)
+			cx.Post(func() {
+				withdrawing.Set(false)
+				if err != nil {
+					a.showToast(locales.DetailsWithdrawKnockFailed(cx, formatMatrixError(locales.For(cx), err)))
+					return
+				}
+				a.setUnjoinedMembership(key, rid, event.MembershipLeave)
+				a.showToast(locales.DetailsKnockWithdrawn(cx, displayName))
+			})
+		}()
 	}
 
 	doJoin := func() {
@@ -239,17 +378,15 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 		if d == nil || !d.Unjoined || a.matrix == nil || joining.Get() {
 			return
 		}
-		target := d.JoinTarget
-		if target == "" {
-			if d.CanonicalAlias != "" {
-				target = string(d.CanonicalAlias)
-			} else {
-				target = string(d.ID)
-			}
+		if knockMode(d) {
+			doKnock()
+			return
 		}
+		target := joinTarget(d)
 		if target == "" {
 			return
 		}
+		knockRestricted := d.JoinRule == event.JoinRuleKnockRestricted
 		via := slices.Clone(d.JoinVia)
 		isSpace := d.IsSpace
 		displayName := d.Name
@@ -262,6 +399,13 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 			cx.Post(func() {
 				joining.Set(false)
 				if err != nil {
+					// knock_restricted lets in members of the allowed rooms;
+					// everyone else has to ask.
+					if knockRestricted && errors.Is(err, mautrix.MForbidden) {
+						knockOnly.Set(true)
+						a.showToast(locales.DetailsKnockNeeded(cx, displayName))
+						return
+					}
 					a.showToast(formatMatrixError(locales.For(cx), err))
 					return
 				}
@@ -638,6 +782,16 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 								},
 								Children: tombChildren,
 							})
+						}
+
+						// A request to join can carry a message for the moderators.
+						if knockMode(d) {
+							sections = append(sections, a.adwPreferencesGroupFunc(cx, nil, nil,
+								a.adwEntryRowFunc(cx,
+									func() string { return locales.DetailsKnockMessage(cx) },
+									func() string { return locales.DetailsKnockMessagePlaceholder(cx) },
+									knockReason, false, doKnock),
+							))
 						}
 
 						// 3. Settings first when the user can edit avatar/name/topic
@@ -1240,12 +1394,42 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					return d != nil && d.Unjoined
 				},
 				Then: func(cx *core.Scope) core.Node {
-					return a.adwCompactButton(cx, func() string {
-						if joining.Get() {
-							return locales.ModalJoining(cx)
-						}
-						return locales.ModalJoinButton(cx)
-					}, adwButtonSuggested, doJoin)
+					return core.Show{
+						When: func() bool { return knockPending(getDetails()) },
+						Then: func(cx *core.Scope) core.Node {
+							return core.View{
+								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10},
+								Children: []core.Node{
+									core.Text{
+										ContentFunc: func() string { return locales.DetailsKnockSent(cx) },
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: 13, Color: a.palette().Subtext0}
+										},
+									},
+									a.adwCompactButton(cx, func() string {
+										if withdrawing.Get() {
+											return locales.DetailsWithdrawingKnock(cx)
+										}
+										return locales.DetailsWithdrawKnock(cx)
+									}, adwButtonRegular, doWithdrawKnock),
+								},
+							}
+						},
+						Else: func(cx *core.Scope) core.Node {
+							return a.adwCompactButton(cx, func() string {
+								knock := knockMode(getDetails())
+								switch {
+								case joining.Get() && knock:
+									return locales.DetailsRequestingToJoin(cx)
+								case joining.Get():
+									return locales.ModalJoining(cx)
+								case knock:
+									return locales.DetailsRequestToJoin(cx)
+								}
+								return locales.ModalJoinButton(cx)
+							}, adwButtonSuggested, doJoin)
+						},
+					}
 				},
 			},
 		},

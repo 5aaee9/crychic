@@ -1374,6 +1374,17 @@ msgAddedStickerPack: 已订阅贴纸包
 modalJoinedTarget: "已加入 {target}"
 modalJoining: 正在加入…
 modalJoinButton: 加入
+detailsRequestToJoin: 请求加入
+detailsRequestingToJoin: 正在发送请求…
+detailsKnockMessage: 留言
+detailsKnockMessagePlaceholder: 可选
+detailsKnockSent: 已发送请求
+detailsKnockSentToast: "已请求加入 {target}"
+detailsKnockNeeded: "{target} 只接受加入请求"
+detailsWithdrawKnock: 撤回请求
+detailsWithdrawingKnock: 正在撤回…
+detailsKnockWithdrawn: "已撤回加入 {target} 的请求"
+detailsWithdrawKnockFailed: "无法撤回请求：{err}"
 modalSearchTitle: 搜索此房间
 modalMentionsLoadFailed: "无法加载提及：{err}"
 modalSearchFailed: "搜索失败：{err}"
