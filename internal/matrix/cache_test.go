@@ -241,6 +241,8 @@ func TestSanitizeFilename(t *testing.T) {
 		{`C:\Users\alice\notes.txt`, "notes.txt"},
 		{"   ", "attachment"},
 		{"..", "attachment"},
+		{"invoice\u202efdp.exe", "invoicefdp.exe"},
+		{"a\u200bb\x00.txt", "ab.txt"},
 	}
 	for _, tc := range tests {
 		if got := sanitizeFilename(tc.in); got != tc.want {

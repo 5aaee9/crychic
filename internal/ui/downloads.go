@@ -176,8 +176,10 @@ func (a *App) clearFinishedDownloads() {
 	a.bumpDownloads()
 }
 
-func (a *App) openSavedFile(cx *core.Scope, path, mime string) {
-	cx.OpenFile(core.SharedFile{Path: path, MIME: mime}, func(opened bool, err error) {
+// openSavedFile leaves the type to the system, since the sender declared
+// the attachment's MIME and could name a viewer for an unsafe file.
+func (a *App) openSavedFile(cx *core.Scope, path string) {
+	cx.OpenFile(core.SharedFile{Path: path}, func(opened bool, err error) {
 		if err != nil {
 			a.showToast(locales.DlOpenFailed(cx, formatMatrixError(locales.For(cx), err)))
 		} else if !opened {
@@ -197,7 +199,7 @@ func (a *App) startOrOpenAttachment(cx *core.Scope, m *state.Message) {
 		}
 		if dl.Status == downloadDone && dl.Path != "" {
 			if _, err := os.Stat(dl.Path); err == nil {
-				a.openSavedFile(cx, dl.Path, dl.MIME)
+				a.openSavedFile(cx, dl.Path)
 				return
 			}
 			a.removeDownload(string(mxc))
@@ -514,12 +516,12 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 								Children: []core.Node{
 									a.adwIconButtonFunc(cx, lucide.ExternalLink, func() string { return locales.AttachOpenInAppLower(cx) }, nil, func() {
 										it := item()
-										a.openSavedFile(cx, it.Path, it.MIME)
+										a.openSavedFile(cx, it.Path)
 									}),
 									a.adwIconButtonFunc(cx, lucide.FolderOpen, func() string { return locales.DlShowInFolderLower(cx) }, nil, func() {
 										it := item()
 										if dir := filepath.Dir(it.Path); dir != "" {
-											a.openSavedFile(cx, dir, "")
+											a.openSavedFile(cx, dir)
 										}
 									}),
 								},
@@ -541,12 +543,12 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 				return core.Group{
 					a.adwContextMenuItemFunc(lucide.ExternalLink, func() string { return locales.AttachOpenInApp(cx) }, func() {
 						it := item()
-						a.openSavedFile(cx, it.Path, it.MIME)
+						a.openSavedFile(cx, it.Path)
 					}),
 					a.adwContextMenuItemFunc(lucide.FolderOpen, func() string { return locales.DlShowInFolder(cx) }, func() {
 						it := item()
 						if dir := filepath.Dir(it.Path); dir != "" {
-							a.openSavedFile(cx, dir, "")
+							a.openSavedFile(cx, dir)
 						}
 					}),
 					a.adwContextMenuSeparator(),

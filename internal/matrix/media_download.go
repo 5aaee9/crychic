@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -442,6 +443,14 @@ func (p *progressWriter) finish() {
 }
 
 func sanitizeFilename(name string) string {
+	// Format characters such as U+202E reorder the displayed name, so
+	// "invoice\u202efdp.exe" would show as a PDF.
+	name = strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Cf, r) || unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, name)
 	name = strings.TrimSpace(name)
 	// Strip any path separators or traversal components.
 	name = strings.ReplaceAll(name, "\\", "/")
