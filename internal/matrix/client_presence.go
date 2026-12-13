@@ -7,6 +7,7 @@ import (
 	"context"
 	"crychic/internal/state"
 	"errors"
+	"net/http"
 	"slices"
 	"sync"
 	"time"
@@ -15,6 +16,45 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
+
+const (
+	presenceTTL     = 5 * time.Minute
+	userPresenceTTL = 15 * time.Second
+)
+
+// isPresenceUnsupportedError reports whether err means the homeserver does not
+// expose the presence endpoint at all, as opposed to a per-user 404 M_NOT_FOUND
+// or 403 M_FORBIDDEN.
+func isPresenceUnsupportedError(err error) bool {
+	if errors.Is(err, mautrix.MUnrecognized) {
+		return true
+	}
+	var httpErr mautrix.HTTPError
+	if !errors.As(err, &httpErr) || httpErr.Response == nil {
+		return false
+	}
+	switch httpErr.Response.StatusCode {
+	case http.StatusMethodNotAllowed, http.StatusNotImplemented:
+		return true
+	case http.StatusNotFound:
+		return httpErr.RespError == nil
+	default:
+		return false
+	}
+}
+
+func (s *Service) isPresenceUnsupported() bool {
+	s.mu.Lock()
+	unsupported := s.presenceUnsupported
+	s.mu.Unlock()
+	return unsupported
+}
+
+func (s *Service) markPresenceUnsupported() {
+	s.mu.Lock()
+	s.presenceUnsupported = true
+	s.mu.Unlock()
+}
 
 // presenceSyncer also carries the idle state into the sync loop: mautrix reads
 // Client.SyncPresence on the sync goroutine before every request, so it is only
@@ -158,11 +198,23 @@ func (s *Service) fetchRoomPresence(ctx context.Context, roomID id.RoomID) {
 	s.fetchPresenceForUsers(ctx, users)
 }
 
+// FetchUserPresence refreshes presence for a single user, such as when opening
+// their profile details.
+func (s *Service) FetchUserPresence(ctx context.Context, userID id.UserID) {
+	if userID == "" {
+		return
+	}
+	s.fetchPresenceForUsersWithTTL(ctx, []id.UserID{userID}, userPresenceTTL)
+}
+
 func (s *Service) fetchPresenceForUsers(ctx context.Context, users []id.UserID) {
+	s.fetchPresenceForUsersWithTTL(ctx, users, presenceTTL)
+}
+
+func (s *Service) fetchPresenceForUsersWithTTL(ctx context.Context, users []id.UserID, ttl time.Duration) {
 	if len(users) == 0 || s.client == nil || s.client.Client == nil || !s.client.IsLoggedIn() {
 		return
 	}
-	const presenceTTL = 5 * time.Minute
 	now := time.Now()
 	var todo []id.UserID
 
@@ -175,7 +227,7 @@ func (s *Service) fetchPresenceForUsers(ctx context.Context, users []id.UserID) 
 		if uid == "" || s.presenceInflight[uid] {
 			continue
 		}
-		if ts, ok := s.presenceFetched[uid]; ok && now.Sub(ts) < presenceTTL {
+		if ts, ok := s.presenceFetched[uid]; ok && now.Sub(ts) < ttl {
 			continue
 		}
 		s.presenceInflight[uid] = true
@@ -191,16 +243,18 @@ func (s *Service) fetchPresenceForUsers(ctx context.Context, users []id.UserID) 
 	var wg sync.WaitGroup
 	var resMu sync.Mutex
 	updates := make(map[id.UserID]*mautrix.RespPresence, len(todo))
-	unsupported := false
 
 	for _, uid := range todo {
 		wg.Add(1)
 		go func(u id.UserID) {
 			defer wg.Done()
+			stamp := false
 			defer func() {
 				s.mu.Lock()
 				delete(s.presenceInflight, u)
-				s.presenceFetched[u] = time.Now()
+				if stamp {
+					s.presenceFetched[u] = time.Now()
+				}
 				s.mu.Unlock()
 			}()
 
@@ -211,10 +265,7 @@ func (s *Service) fetchPresenceForUsers(ctx context.Context, users []id.UserID) 
 				return
 			}
 
-			s.mu.Lock()
-			skip := s.presenceUnsupported
-			s.mu.Unlock()
-			if skip {
+			if s.isPresenceUnsupported() {
 				return
 			}
 
@@ -227,23 +278,18 @@ func (s *Service) fetchPresenceForUsers(ctx context.Context, users []id.UserID) 
 			resp, err := cli.Client.GetPresence(reqCtx, u)
 			cancel()
 			if err != nil {
-				var httpErr mautrix.HTTPError
-				if errors.As(err, &httpErr) && httpErr.RespError != nil {
-					if httpErr.RespError.ErrCode == mautrix.MUnrecognized.ErrCode ||
-						(httpErr.Response != nil && (httpErr.Response.StatusCode == 404 || httpErr.Response.StatusCode == 405 || httpErr.Response.StatusCode == 501)) {
-						resMu.Lock()
-						unsupported = true
-						resMu.Unlock()
-						s.mu.Lock()
-						s.presenceUnsupported = true
-						s.mu.Unlock()
-					}
+				switch {
+				case isPresenceUnsupportedError(err):
+					s.markPresenceUnsupported()
+				case errors.Is(err, mautrix.MNotFound), errors.Is(err, mautrix.MForbidden):
+					stamp = true
 				}
 				return
 			}
 			if resp == nil {
 				return
 			}
+			stamp = true
 			resMu.Lock()
 			updates[u] = resp
 			resMu.Unlock()
@@ -251,7 +297,7 @@ func (s *Service) fetchPresenceForUsers(ctx context.Context, users []id.UserID) 
 	}
 	wg.Wait()
 
-	if unsupported || len(updates) == 0 {
+	if len(updates) == 0 {
 		return
 	}
 	changed := false

@@ -757,6 +757,7 @@ func (s *Service) startClient(ctx context.Context) error {
 				m.startErr, m.nextRetry, m.retryWait = "", time.Time{}, 0
 				m.mu.Unlock()
 				s.notify()
+				go s.syncInitialPresence(ctx)
 				go s.fetchServerCapabilities(ctx)
 				return
 			}

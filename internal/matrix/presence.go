@@ -5,10 +5,13 @@ package matrix
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
 
+	"go.mau.fi/gomuks/pkg/slidingsync"
+	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -67,22 +70,63 @@ func (s *Service) SetIdle(idle bool) {
 	s.refreshPresence()
 }
 
+func (s *Service) usesSlidingSync() bool {
+	return s.client != nil &&
+		s.client.Client != nil &&
+		s.client.SlidingCursors != nil &&
+		s.client.Client.SpecVersions != nil &&
+		s.client.Client.SpecVersions.Supports(slidingsync.Feature)
+}
+
+// syncInitialPresence publishes the desired presence when sliding sync is
+// active (Synapse's sliding sync endpoint ignores set_presence) and then
+// fetches initial presence for the user and recent DMs.
+func (s *Service) syncInitialPresence(ctx context.Context) {
+	if s.client == nil || s.client.Client == nil || !s.client.IsLoggedIn() {
+		return
+	}
+	if s.usesSlidingSync() && !s.isPresenceUnsupported() {
+		if desired := s.desiredPresence(); desired != event.PresenceOffline {
+			s.lastPresence.Store(desired)
+			pubCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+			err := s.publishPresence(pubCtx, desired, nil)
+			cancel()
+			if err != nil {
+				if isPresenceUnsupportedError(err) {
+					s.log.Debug().Err(err).Str("presence", string(desired)).Msg("Presence endpoint unsupported")
+					return
+				}
+				s.lastPresence.CompareAndSwap(desired, event.Presence(""))
+				s.log.Warn().Err(err).Str("presence", string(desired)).Msg("Failed to publish initial presence")
+			}
+		}
+	}
+	s.fetchInitialPresence(ctx)
+}
+
 // refreshPresence publishes the desired presence when it changed. The next
 // sync request carries it too, but the explicit update shows it right away
 // instead of after the current long poll ends.
 func (s *Service) refreshPresence() {
-	if s.client == nil || s.client.Client == nil || !s.client.IsLoggedIn() {
+	if s.client == nil || s.client.Client == nil || !s.client.IsLoggedIn() || s.isPresenceUnsupported() {
 		return
 	}
 	next := s.desiredPresence()
-	if prev := s.lastPresence.Swap(next); prev == next {
+	prev := s.lastPresence.Swap(next)
+	if prev == next {
 		return
 	}
+	prevPresence, _ := prev.(event.Presence)
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		if err := s.publishPresence(ctx, "", nil); err != nil {
-			s.log.Debug().Err(err).Str("presence", string(next)).Msg("Failed to publish presence")
+			s.lastPresence.CompareAndSwap(next, prevPresence)
+			if isPresenceUnsupportedError(err) {
+				s.log.Debug().Err(err).Str("presence", string(next)).Msg("Presence endpoint unsupported")
+			} else {
+				s.log.Warn().Err(err).Str("presence", string(next)).Msg("Failed to publish presence")
+			}
 		}
 	}()
 }
@@ -90,7 +134,7 @@ func (s *Service) refreshPresence() {
 // publishOffline tells the homeserver this device went offline, before the
 // client stops on exit or logout. It is best effort.
 func (s *Service) publishOffline(ctx context.Context) {
-	if !s.client.IsLoggedIn() {
+	if !s.client.IsLoggedIn() || s.isPresenceUnsupported() {
 		return
 	}
 	ctx, cancel := context.WithTimeout(ctx, offlinePublishTimeout)
@@ -121,9 +165,18 @@ func (s *Service) publishPresence(ctx context.Context, presence event.Presence, 
 	if statusMsg == nil {
 		cur, err := cli.GetOwnPresence(ctx)
 		if err != nil {
-			return err
+			if errors.Is(err, mautrix.MNotFound) {
+				empty := ""
+				statusMsg = &empty
+			} else {
+				if isPresenceUnsupportedError(err) {
+					s.markPresenceUnsupported()
+				}
+				return err
+			}
+		} else {
+			statusMsg = &cur.StatusMsg
 		}
-		statusMsg = &cur.StatusMsg
 	}
 	if presence == "" {
 		presence = s.desiredPresence()
@@ -131,8 +184,16 @@ func (s *Service) publishPresence(ctx context.Context, presence event.Presence, 
 	req := presenceStatusRequest{Presence: presence, StatusMsg: *statusMsg}
 	u := cli.BuildClientURL("v3", "presence", cli.UserID, "status")
 	if _, err := cli.MakeRequest(ctx, http.MethodPut, u, req, nil); err != nil {
+		if isPresenceUnsupportedError(err) {
+			s.markPresenceUnsupported()
+		}
 		return err
 	}
+	s.mu.Lock()
+	if s.presenceFetched != nil {
+		s.presenceFetched[cli.UserID] = time.Now()
+	}
+	s.mu.Unlock()
 	changed := false
 	s.store.WithLock(func(st *state.Store) {
 		changed = applyPresenceLocked(st, cli.UserID, req.Presence, req.StatusMsg)

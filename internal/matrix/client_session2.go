@@ -38,7 +38,7 @@ func (s *Service) Login(ctx context.Context, homeserver, username, password stri
 	if err := s.client.LoginPassword(ctx, hs, strings.TrimSpace(username), password); err != nil {
 		return err
 	}
-	go s.loadInitialFromDB(context.Background())
+	go s.reloadSession(context.Background())
 	return nil
 }
 
@@ -54,7 +54,7 @@ func (s *Service) Verify(ctx context.Context, recoveryKey string) error {
 		s.syncToDevicePollState()
 		return err
 	}
-	go s.loadInitialFromDB(context.Background())
+	go s.reloadSession(context.Background())
 	return nil
 }
 

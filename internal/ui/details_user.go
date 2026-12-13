@@ -210,6 +210,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 			encUser.Set(uid)
 			encInfo.Set(nil)
 			encLoading.Set(true)
+			go a.matrix.FetchUserPresence(context.Background(), uid)
 			go func() {
 				info, err := a.matrix.GetUserEncryptionInfo(context.Background(), uid)
 				cx.Post(func() {

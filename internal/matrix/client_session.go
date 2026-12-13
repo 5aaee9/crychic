@@ -245,10 +245,12 @@ func (s *Service) Start(ctx context.Context) error {
 	loaded := s.initialLoaded
 	s.mu.Unlock()
 	if s.client.IsLoggedIn() {
-		if !loaded {
-			go s.loadInitialFromDB(ctx)
-		}
-		go s.fetchInitialPresence(ctx)
+		go func() {
+			if !loaded {
+				s.loadInitialFromDB(ctx)
+			}
+			s.syncInitialPresence(ctx)
+		}()
 		go s.fetchServerCapabilities(ctx)
 	}
 	return nil
@@ -342,6 +344,11 @@ func (s *Service) ClearMediaCache(ctx context.Context) error {
 		return nil
 	}
 	return s.cache.ClearMedia(ctx)
+}
+
+func (s *Service) reloadSession(ctx context.Context) {
+	s.loadInitialFromDB(ctx)
+	s.syncInitialPresence(ctx)
 }
 
 func (s *Service) loadInitialFromDB(ctx context.Context) {

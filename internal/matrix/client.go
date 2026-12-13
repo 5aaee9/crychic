@@ -200,7 +200,7 @@ func NewService(dirs config.Dirs, log zerolog.Logger, store *state.Store, cacheS
 	svc.readSaveDebouncer = newDebouncer(&svc.readSaveMu)
 	svc.recentEmojiDebouncer = newDebouncer(&svc.recentEmojiMu)
 	svc.onSessionState = svc.handleEvent
-	svc.onSessionReload = svc.loadInitialFromDB
+	svc.onSessionReload = svc.reloadSession
 	if len(secrets) > 0 {
 		svc.secrets = secrets[0]
 	}
