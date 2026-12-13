@@ -11,6 +11,7 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/cache"
 	"crychic/internal/config"
 	"crychic/internal/state"
 	"crychic/internal/translation"
@@ -339,3 +341,78 @@ func TestMessageTranslationClearsOnLogout(t *testing.T) {
 	}
 }
 
+func TestMessageTranslationPersistentSQLiteCacheAndClearButton(t *testing.T) {
+	var hits atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		hits.Add(1)
+		json.NewEncoder(writer).Encode(map[string]any{"code": 200, "data": "Bonjour persiste", "source_lang": "EN", "target_lang": "FR"})
+	}))
+	defer server.Close()
+
+	dbPath := filepath.Join(t.TempDir(), "cache.db")
+	cache1, err := cache.Open(dbPath, 8*1024*1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	room := id.RoomID("!persist:example.org")
+	message := &state.Message{RoomID: room, EventID: "$persist1", Sender: "@alice:example.org", SenderName: "Alice", Body: "Hello persistent", Timestamp: time.Now()}
+	store := state.NewStore()
+	store.WithLock(func(st *state.Store) {
+		st.Account.LoggedIn = true
+		st.Account.Verified = true
+		st.Account.UserID = "@me:example.org"
+		st.Rooms[room] = &state.Room{ID: room, Name: "Persist"}
+		st.UpsertMessageLocked(room, message)
+	})
+	prefs := config.DefaultPreferences()
+	prefs.Translation.Enabled = true
+	prefs.Translation.TargetLanguage = "fr"
+	prefs.Translation.DefaultProvider = "local-deeplx"
+	prefs.Translation.Providers = []config.TranslationProviderPrefs{{ID: "local-deeplx", Kind: providers.DeepLXID, Enabled: true, Endpoint: server.URL}}
+
+	// Session 1: translates via HTTP and persists to SQLite.
+	app1 := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), store)
+	app1.SetTranslationCache(cache1)
+	app1.SetInitialRoom(room)
+	ui1 := nsgotest.Start(t, app1.Root, nsgotest.Size(1000, 700))
+	ui1.Settle()
+	app1.translateMessage(app1.rootCx, message, false)
+	settleTranslation(t, ui1, "text:Bonjour persiste")
+	if hits.Load() != 1 {
+		t.Fatalf("hits after session 1 = %d, want 1", hits.Load())
+	}
+	if err := cache1.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	// Session 2: reopened SQLite cache serves translation without calling HTTP server.
+	cache2, err := cache.Open(dbPath, 8*1024*1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cache2.Close()
+	app2 := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), store)
+	app2.SetTranslationCache(cache2)
+	app2.SetInitialRoom(room)
+	ui2 := nsgotest.Start(t, app2.Root, nsgotest.Size(1000, 700))
+	ui2.Settle()
+	app2.translateMessage(app2.rootCx, message, false)
+	settleTranslation(t, ui2, "text:Bonjour persiste")
+	if hits.Load() != 1 {
+		t.Fatalf("hits after restart = %d, want 1 (should hit disk cache)", hits.Load())
+	}
+
+	// Clicking Clear in Translation settings clears both UI and SQLite cache.
+	app2.openSettingsTab("translation")
+	ui2.Settle()
+	ui2.Press("id:translation-clear-cache")
+	ui2.Settle()
+	app2.settingsOpen.Set(false)
+	ui2.Settle()
+	app2.translateMessage(app2.rootCx, message, false)
+	settleTranslation(t, ui2, "text:Bonjour persiste")
+	if hits.Load() != 2 {
+		t.Fatalf("hits after clearing cache = %d, want 2", hits.Load())
+	}
+}

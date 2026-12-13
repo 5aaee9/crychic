@@ -81,13 +81,15 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 		},
 	)
 
+	const defaultRetentionSeconds = 7 * 24 * 3600
 	retentionChoices := []struct {
 		seconds int
 		label   func(*core.Scope) string
 	}{
-		{300, locales.TranslationFiveMinutes},
-		{1800, locales.TranslationThirtyMinutes},
 		{3600, locales.TranslationHour},
+		{24 * 3600, locales.TranslationDay},
+		{defaultRetentionSeconds, locales.TranslationWeek},
+		{30 * 24 * 3600, locales.TranslationMonth},
 	}
 	retentionItems := make([]core.Node, 0, len(retentionChoices))
 	for _, choice := range retentionChoices {
@@ -98,7 +100,7 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 			func() bool {
 				value := a.translationPrefs.Get().CacheRetentionSeconds
 				if value == 0 {
-					value = 300
+					value = defaultRetentionSeconds
 				}
 				return value == c.seconds
 			},
@@ -208,6 +210,9 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 					func() bool { return a.translationPrefs.Get().CacheEnabled },
 					nil,
 					func(on bool) {
+						if !on && a.translationCache != nil {
+							a.translationCache.ClearTranslations()
+						}
 						a.saveTranslationPrefs(func(prefs *config.TranslationPrefs) { prefs.CacheEnabled = on })
 					},
 				),
@@ -215,17 +220,35 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 					func() string { return locales.TranslationCacheRetention(cx) },
 					func() string {
 						switch a.translationPrefs.Get().CacheRetentionSeconds {
+						case 300:
+							return locales.TranslationFiveMinutes(cx)
 						case 1800:
 							return locales.TranslationThirtyMinutes(cx)
 						case 3600:
 							return locales.TranslationHour(cx)
+						case 24 * 3600:
+							return locales.TranslationDay(cx)
+						case 30 * 24 * 3600:
+							return locales.TranslationMonth(cx)
 						default:
-							return locales.TranslationFiveMinutes(cx)
+							return locales.TranslationWeek(cx)
 						}
 					},
 					func() bool { return !a.translationPrefs.Get().CacheEnabled },
 					"translation-retention",
 					retentionItems...,
+				),
+				a.adwActionRowFunc(cx,
+					func() string { return locales.TranslationCacheClear(cx) },
+					nil,
+					withTestID(
+						a.adwCompactButton(cx, func() string { return locales.CommonClear(cx) }, adwButtonDestructive, func() {
+							a.clearTranslationCache()
+							a.showToast(locales.TranslationCacheCleared(cx))
+						}),
+						"translation-clear-cache",
+					),
+					nil,
 				),
 			),
 		},

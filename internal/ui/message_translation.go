@@ -30,6 +30,7 @@ type translationState struct {
 	translationPrefs     *core.Signal[config.TranslationPrefs]
 	roomTranslateSession *core.Signal[map[id.RoomID]bool]
 	translationSecrets   secretstore.Store
+	translationCache     translation.CacheStore
 	translator           messageTranslator
 	translationInitErr   error
 	translations         map[translation.MessageRef]*core.Signal[messageTranslation]
@@ -51,6 +52,8 @@ type messageTranslation struct {
 
 func (a *App) SetTranslationSecrets(store secretstore.Store) { a.translationSecrets = store }
 
+func (a *App) SetTranslationCache(store translation.CacheStore) { a.translationCache = store }
+
 func (a *App) initTranslation(cx *core.Scope, prefs config.TranslationPrefs) {
 	a.translationPrefs = core.NewSignalFunc(cx, prefs, nil)
 	a.roomTranslateSession = core.NewSignalFunc(cx, map[id.RoomID]bool{}, nil)
@@ -69,10 +72,22 @@ func (a *App) initTranslation(cx *core.Scope, prefs config.TranslationPrefs) {
 
 func (a *App) configureTranslator(prefs config.TranslationPrefs) {
 	a.translator = nil
-	service, err := providers.NewService(prefs, a.translationSecrets, nil)
+	service, err := providers.NewServiceWithCache(prefs, a.translationSecrets, nil, a.translationCache)
 	a.translationInitErr = err
 	if err == nil {
 		a.translator = service
+	}
+}
+
+func (a *App) clearTranslationCache() {
+	a.cancelTranslations()
+	if clearer, ok := a.translator.(interface{ ClearCache() }); ok {
+		clearer.ClearCache()
+	} else if a.translationCache != nil {
+		a.translationCache.ClearTranslations()
+	}
+	for _, signal := range a.translations {
+		signal.Set(messageTranslation{})
 	}
 }
 
@@ -87,15 +102,12 @@ func (a *App) bindTranslationAccount(cx *core.Scope) {
 			}
 		})
 		if account != "" && account != next {
-			a.cancelTranslations()
+			a.clearTranslationCache()
 			if a.translator != nil {
 				a.translator.Close()
 			}
 			a.configureTranslator(a.translationPrefs.GetUntracked())
 			a.roomTranslateSession.Set(map[id.RoomID]bool{})
-			for _, signal := range a.translations {
-				signal.Set(messageTranslation{})
-			}
 		}
 		account = next
 	})

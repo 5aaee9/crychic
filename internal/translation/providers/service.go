@@ -18,10 +18,15 @@ import (
 type Service struct {
 	managers            map[string]*translation.Manager
 	configurationErrors map[string]error
+	cacheStore          translation.CacheStore
 }
 
 func NewService(prefs config.TranslationPrefs, secrets secretstore.Store, client *http.Client) (*Service, error) {
-	service := &Service{managers: make(map[string]*translation.Manager)}
+	return NewServiceWithCache(prefs, secrets, client, nil)
+}
+
+func NewServiceWithCache(prefs config.TranslationPrefs, secrets secretstore.Store, client *http.Client, cacheStore translation.CacheStore) (*Service, error) {
+	service := &Service{managers: make(map[string]*translation.Manager), cacheStore: cacheStore}
 	settingsByID := make(map[string]config.TranslationProviderPrefs)
 	for _, settings := range prefs.Providers {
 		if !settings.Enabled {
@@ -48,6 +53,7 @@ func NewService(prefs config.TranslationPrefs, secrets secretstore.Store, client
 			return nil, err
 		}
 		manager.SetCache(prefs.CacheEnabled, time.Duration(prefs.CacheRetentionSeconds)*time.Second)
+		manager.SetCacheStore(cacheStore)
 		service.managers[id] = manager
 	}
 	return service, nil
@@ -65,6 +71,15 @@ func (service *Service) Translate(ctx context.Context, providerID string, messag
 		manager.Invalidate(message)
 	}
 	return manager.Translate(ctx, message, request)
+}
+
+func (service *Service) ClearCache() {
+	for _, manager := range service.managers {
+		manager.ClearCache()
+	}
+	if service.cacheStore != nil {
+		service.cacheStore.ClearTranslations()
+	}
 }
 
 func (service *Service) Close() {

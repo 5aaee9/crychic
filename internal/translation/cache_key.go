@@ -6,6 +6,7 @@ package translation
 import (
 	"crypto/sha256"
 	"encoding/binary"
+	"encoding/hex"
 	"io"
 )
 
@@ -23,6 +24,30 @@ type CacheKey struct {
 	PromptVersion string
 }
 
+// StorageKey hashes every component of key into a fixed-length hex identifier
+// suitable for persistent storage without exposing raw message content.
+func (key CacheKey) StorageKey() string {
+	digest := sha256.New()
+	writePart := func(s string) {
+		var size [binary.MaxVarintLen64]byte
+		n := binary.PutUvarint(size[:], uint64(len(s)))
+		digest.Write(size[:n])
+		io.WriteString(digest, s)
+	}
+	writePart(key.RoomID)
+	writePart(key.EventID)
+	digest.Write(key.TextHash[:])
+	digest.Write(key.ContextHash[:])
+	writePart(string(key.Languages.Source))
+	writePart(string(key.Languages.Target))
+	writePart(key.ProviderID)
+	writePart(key.Model)
+	writePart(string(key.Format))
+	writePart(key.PromptVersion)
+	var sum [sha256.Size]byte
+	digest.Sum(sum[:0])
+	return hex.EncodeToString(sum[:])
+}
 
 // HashSegments accounts for both text and segment boundaries.
 func HashSegments(segments []Segment) [sha256.Size]byte {

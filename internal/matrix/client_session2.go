@@ -116,6 +116,9 @@ func (s *Service) Logout(ctx context.Context) error {
 	if err := s.ClearMediaCache(ctx); err != nil {
 		s.log.Warn().Err(err).Msg("Failed to clear media cache on logout")
 	}
+	if s.cache != nil {
+		s.cache.ClearTranslations()
+	}
 
 	if err := s.openClient(ctx, s.secrets); err != nil {
 		s.log.Error().Err(err).Msg("Failed to reinitialize matrix client after logout")

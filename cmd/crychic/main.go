@@ -188,6 +188,7 @@ func main() {
 		secrets := cx.Secrets()
 		secrets.Service = "crychic.moe"
 		app.SetTranslationSecrets(secrets)
+		app.SetTranslationCache(cacheStore)
 		startupCtx, cancelStartup := context.WithCancel(context.Background())
 		stopStartup = cancelStartup
 		cx.Cleanup(cancelStartup)

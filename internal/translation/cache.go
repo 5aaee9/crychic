@@ -6,9 +6,17 @@ package translation
 import "time"
 
 const (
-	cacheRetention        = 5 * time.Minute
+	cacheRetention        = 7 * 24 * time.Hour
 	maxCachedTranslations = 512
 )
+
+// CacheStore persists serialized translation results across restarts.
+type CacheStore interface {
+	GetTranslation(key string, now time.Time) (payload []byte, expires time.Time, ok bool)
+	PutTranslation(key, roomID, eventID string, payload []byte, expires, now time.Time)
+	DeleteMessageTranslations(roomID, eventID string)
+	ClearTranslations()
+}
 
 type cachedResult struct {
 	result  Result
@@ -29,6 +37,10 @@ func (cache resultCache) get(key CacheKey, now time.Time) (Result, bool) {
 }
 
 func (cache resultCache) put(key CacheKey, result Result, now time.Time) {
+	cache.putWithExpiry(key, result, now, now.Add(cacheRetention))
+}
+
+func (cache resultCache) putWithExpiry(key CacheKey, result Result, now, expires time.Time) {
 	for candidate, entry := range cache {
 		if !now.Before(entry.expires) {
 			delete(cache, candidate)
@@ -44,5 +56,5 @@ func (cache resultCache) put(key CacheKey, result Result, now time.Time) {
 		}
 		delete(cache, oldestKey)
 	}
-	cache[key] = cachedResult{result: result, expires: now.Add(cacheRetention)}
+	cache[key] = cachedResult{result: result, expires: expires}
 }

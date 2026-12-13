@@ -41,9 +41,10 @@ type Store struct {
 	maxBytes atomic.Int64
 	maxAge   time.Duration
 
-	closed        atomic.Bool
-	evictingMedia atomic.Bool
-	wg            sync.WaitGroup
+	closed               atomic.Bool
+	evictingMedia        atomic.Bool
+	evictingTranslations atomic.Bool
+	wg                   sync.WaitGroup
 }
 
 // Stats summarizes current disk media cache usage.
@@ -112,6 +113,17 @@ func (s *Store) migrate(ctx context.Context) error {
 			accessed_at INTEGER NOT NULL
 		);
 		CREATE INDEX IF NOT EXISTS idx_media_files_accessed ON media_files(accessed_at);
+		CREATE TABLE IF NOT EXISTS translation_cache (
+			key         TEXT PRIMARY KEY,
+			room_id     TEXT NOT NULL,
+			event_id    TEXT NOT NULL,
+			payload     BLOB NOT NULL,
+			expires_at  INTEGER NOT NULL,
+			accessed_at INTEGER NOT NULL
+		);
+		CREATE INDEX IF NOT EXISTS idx_translation_cache_message ON translation_cache(room_id, event_id);
+		CREATE INDEX IF NOT EXISTS idx_translation_cache_accessed ON translation_cache(accessed_at);
+		CREATE INDEX IF NOT EXISTS idx_translation_cache_expires ON translation_cache(expires_at);
 	`
 	_, err := s.db.ExecContext(ctx, schema)
 	return err

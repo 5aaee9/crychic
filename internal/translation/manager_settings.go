@@ -15,6 +15,22 @@ func (manager *Manager) SetCache(enabled bool, retention time.Duration) {
 	clear(manager.cache)
 }
 
+// SetCacheStore attaches an optional persistent backing store for translations.
+func (manager *Manager) SetCacheStore(store CacheStore) {
+	manager.mutex.Lock()
+	defer manager.mutex.Unlock()
+	manager.store = store
+}
+
+// ClearCache discards both in-memory and persisted translations.
+func (manager *Manager) ClearCache() {
+	manager.mutex.Lock()
+	defer manager.mutex.Unlock()
+	clear(manager.cache)
+	if manager.store != nil {
+		manager.store.ClearTranslations()
+	}
+}
 
 // Invalidate cancels work and removes cached translations for one message.
 func (manager *Manager) Invalidate(message MessageRef) {
@@ -27,6 +43,9 @@ func (manager *Manager) Invalidate(message MessageRef) {
 		if key.RoomID == message.RoomID && key.EventID == message.EventID {
 			delete(manager.cache, key)
 		}
+	}
+	if manager.store != nil {
+		manager.store.DeleteMessageTranslations(message.RoomID, message.EventID)
 	}
 }
 

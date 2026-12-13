@@ -6,6 +6,7 @@ package translation
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"slices"
 	"sync"
@@ -40,6 +41,7 @@ type Manager struct {
 	provider      Provider
 	tasks         map[MessageRef]*translationTask
 	cache         resultCache
+	store         CacheStore
 	cacheDisabled bool
 	retention     time.Duration
 	timeout       time.Duration
@@ -149,9 +151,19 @@ func (manager *Manager) joinTask(ctx context.Context, message MessageRef, reques
 		}
 		manager.cancelTask(message, previous)
 	}
+	now := time.Now()
 	if !manager.cacheDisabled {
-		if result, found := manager.cache.get(key, time.Now()); found {
+		if result, found := manager.cache.get(key, now); found {
 			return nil, cloneResult(result), nil
+		}
+		if manager.store != nil {
+			if payload, expires, ok := manager.store.GetTranslation(key.StorageKey(), now); ok {
+				var persisted Result
+				if json.Unmarshal(payload, &persisted) == nil && persisted.ValidateAgainst(request) == nil {
+					manager.cache.putWithExpiry(key, persisted, now, expires)
+					return nil, cloneResult(persisted), nil
+				}
+			}
 		}
 	}
 
@@ -194,11 +206,17 @@ func (manager *Manager) runTask(message MessageRef, task *translationTask, provi
 	if err == nil {
 		task.result = cloneResult(result)
 		if !manager.cacheDisabled {
-			manager.cache.put(task.key, task.result, time.Now())
-			if manager.retention > 0 {
-				entry := manager.cache[task.key]
-				entry.expires = time.Now().Add(manager.retention)
-				manager.cache[task.key] = entry
+			now := time.Now()
+			retention := manager.retention
+			if retention == 0 {
+				retention = cacheRetention
+			}
+			expires := now.Add(retention)
+			manager.cache.putWithExpiry(task.key, task.result, now, expires)
+			if manager.store != nil {
+				if encoded, encodeErr := json.Marshal(task.result); encodeErr == nil {
+					manager.store.PutTranslation(task.key.StorageKey(), message.RoomID, message.EventID, encoded, expires, now)
+				}
 			}
 		}
 	}
