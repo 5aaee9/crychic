@@ -78,6 +78,26 @@ type SystemSnapshot struct {
 	Displays      []DisplaySnapshot `json:"displays,omitempty"`
 }
 
+// FontSnapshot holds the UI font and the families the generic fonts resolve to.
+type FontSnapshot struct {
+	UI        string `json:"ui,omitempty"`
+	SansSerif string `json:"sans_serif,omitempty"`
+	Serif     string `json:"serif,omitempty"`
+	Monospace string `json:"monospace,omitempty"`
+}
+
+// ImageDecoder describes one image decoder in the order the platform tries them.
+type ImageDecoder struct {
+	Name      string   `json:"name"`
+	Version   string   `json:"version,omitempty"`
+	MIMETypes []string `json:"mime_types,omitempty"`
+	Off       string   `json:"off,omitempty"`
+}
+
+// glycinVersion is set by the Nix package, which pins the libglycin it runs
+// with; libglycin has no runtime version query.
+var glycinVersion string
+
 // UISnapshot holds UI appearance and localization preferences.
 type UISnapshot struct {
 	Appearance  string `json:"appearance,omitempty"`
@@ -95,6 +115,8 @@ type EnvironmentReport struct {
 	Dependencies []ModuleDep    `json:"dependencies,omitempty"`
 	RuntimeLibs  []RuntimeLib   `json:"runtime_libs,omitempty"`
 	System       SystemSnapshot `json:"system"`
+	Fonts        FontSnapshot   `json:"fonts,omitzero"`
+	Images       []ImageDecoder `json:"images,omitempty"`
 	UI           UISnapshot     `json:"ui,omitempty"`
 }
 
@@ -115,12 +137,16 @@ type EnvironmentInput struct {
 	WindowWidth   int
 	WindowHeight  int
 	Displays      []DisplaySnapshot
-	Appearance    string
-	ColorScheme   string
-	Accent        string
-	Dark          *bool
-	Language      string
-	Locale        string
+	Fonts         FontSnapshot
+	// FontLibs are runtime libraries the font stack reports, such as fontconfig.
+	FontLibs    []RuntimeLib
+	Images      []ImageDecoder
+	Appearance  string
+	ColorScheme string
+	Accent      string
+	Dark        *bool
+	Language    string
+	Locale      string
 }
 
 type platformSnapshot struct {
@@ -175,6 +201,18 @@ func CollectEnvironment(in EnvironmentInput) EnvironmentReport {
 		libs = append(libs, RuntimeLib{Name: "SQLite", Version: sv})
 	}
 	libs = append(libs, collectPlatformRuntimeLibs()...)
+	for _, lib := range in.FontLibs {
+		if lib.Version != "" {
+			libs = append(libs, lib)
+		}
+	}
+
+	images := slices.Clone(in.Images)
+	for i := range images {
+		if images[i].Name == "glycin" && images[i].Off == "" && images[i].Version == "" {
+			images[i].Version = glycinVersion
+		}
+	}
 
 	return EnvironmentReport{
 		App: AppBuildInfo{
@@ -210,6 +248,8 @@ func CollectEnvironment(in EnvironmentInput) EnvironmentReport {
 			WindowHeight:  in.WindowHeight,
 			Displays:      slices.Clone(in.Displays),
 		},
+		Fonts:  in.Fonts,
+		Images: images,
 		UI: UISnapshot{
 			Appearance:  strings.TrimSpace(in.Appearance),
 			ColorScheme: strings.TrimSpace(in.ColorScheme),
@@ -316,6 +356,12 @@ func (r EnvironmentReport) FormatText() string {
 	for i, d := range r.System.Displays {
 		fmt.Fprintf(&b, "  - Display %d: %s\n", i+1, formatDisplayLine(d))
 	}
+	if line := formatFontsLine(r.Fonts); line != "" {
+		fmt.Fprintf(&b, "  - Fonts: %s\n", line)
+	}
+	for _, d := range r.Images {
+		fmt.Fprintf(&b, "  - Images: %s\n", formatImageDecoderLine(d))
+	}
 	if line := formatUILine(r.UI); line != "" {
 		fmt.Fprintf(&b, "  - UI: %s\n", line)
 	}
@@ -409,6 +455,35 @@ func formatDisplayLine(d DisplaySnapshot) string {
 		b.WriteString(" [hdr]")
 	}
 	return b.String()
+}
+
+func formatFontsLine(f FontSnapshot) string {
+	var parts []string
+	for _, p := range []struct{ key, family string }{
+		{"ui", f.UI}, {"sans-serif", f.SansSerif}, {"serif", f.Serif}, {"monospace", f.Monospace},
+	} {
+		if p.family != "" {
+			parts = append(parts, p.key+"="+p.family)
+		}
+	}
+	return strings.Join(parts, ", ")
+}
+
+// formatImageDecoderLine writes formats by subtype ("avif", not "image/avif")
+// to keep the clipboard text short; info.json keeps the full MIME types.
+func formatImageDecoderLine(d ImageDecoder) string {
+	head := strings.TrimSpace(d.Name + " " + d.Version)
+	if d.Off != "" {
+		return head + " off (" + d.Off + ")"
+	}
+	formats := make([]string, 0, len(d.MIMETypes))
+	for _, m := range d.MIMETypes {
+		formats = append(formats, strings.TrimPrefix(m, "image/"))
+	}
+	if len(formats) == 0 {
+		return head
+	}
+	return head + " (" + strings.Join(formats, ", ") + ")"
 }
 
 func formatUILine(u UISnapshot) string {

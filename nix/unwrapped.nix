@@ -4,6 +4,7 @@
   buildGoLatestModule,
   pkgsBuildBuild,
   callPackage,
+  libglycin,
   # Release build: no store references, runs outside Nix.
   forDistribution ? false,
   commit ? "",
@@ -58,6 +59,10 @@
       "-X github.com/nsgo-dev/nsgo/internal/backend.singleInstance=strict"
     ]
     ++ lib.optionals (commit != "") [ "-X crychic.buildCommit=${commit}" ]
+    # Release builds run with the system's glycin, whose version this one is not.
+    ++ lib.optionals (!forDistribution && stdenvNoCC.hostPlatform.isLinux) [
+      "-X crychic/internal/applog.glycinVersion=${libglycin.version}"
+    ]
     ++ lib.optionals stdenvNoCC.hostPlatform.isWindows [ "-H=windowsgui" ];
     env = {
       CGO_ENABLED = "0";

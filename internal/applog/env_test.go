@@ -146,6 +146,12 @@ func TestCollectEnvironmentAndFormatText(t *testing.T) {
 		Displays: []DisplaySnapshot{
 			{Width: 2560, Height: 1440, Scale: 1.5, RefreshRate: 144, Main: true, HDR: true},
 		},
+		Fonts:    FontSnapshot{UI: "Cantarell", SansSerif: "Cantarell", Serif: "Noto Serif", Monospace: "Source Code Pro"},
+		FontLibs: []RuntimeLib{{Name: "Fontconfig", Version: "2.15.0"}, {Name: "HarfBuzz", Version: ""}},
+		Images: []ImageDecoder{
+			{Name: "glycin", Off: "NSGO_GLYCIN=0"},
+			{Name: "imagedecode", MIMETypes: []string{"image/png", "image/svg+xml"}},
+		},
 		Appearance:  "dark",
 		ColorScheme: "catppuccin",
 		Accent:      "blue",
@@ -173,6 +179,10 @@ func TestCollectEnvironmentAndFormatText(t *testing.T) {
 		t.Fatalf("placeholder device model leaked: %q", report.System.DeviceModel)
 	}
 
+	if strings.Contains(report.FormatText(), "HarfBuzz") {
+		t.Errorf("runtime libraries without a version must be dropped: %+v", report.RuntimeLibs)
+	}
+
 	txt := report.FormatText()
 	for _, want := range []string{
 		"App: Crychic",
@@ -182,6 +192,10 @@ func TestCollectEnvironmentAndFormatText(t *testing.T) {
 		"display=wayland",
 		"gpu=true, pixel_ratio=1.5, window=1200x800",
 		"Display 1: 2560x1440@1.5x 144Hz [main] [hdr]",
+		"Fontconfig: 2.15.0",
+		"Fonts: ui=Cantarell, sans-serif=Cantarell, serif=Noto Serif, monospace=Source Code Pro",
+		"Images: glycin off (NSGO_GLYCIN=0)",
+		"Images: imagedecode (png, svg+xml)",
 		"UI: appearance=dark, scheme=catppuccin, accent=blue, dark=true, language=zh-Hans, locale=zh-Hans",
 	} {
 		if !strings.Contains(txt, want) {

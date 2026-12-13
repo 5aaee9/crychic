@@ -137,6 +137,12 @@ func (a *App) collectEnvironment(cx *core.Scope) applog.EnvironmentReport {
 	}
 	win := cx.Env().Window()
 
+	native := core.NativeRuntime()
+	images := make([]applog.ImageDecoder, 0, len(native.Images))
+	for _, d := range native.Images {
+		images = append(images, applog.ImageDecoder{Name: d.Name, MIMETypes: d.MIMETypes, Off: d.Off})
+	}
+
 	gpuOK := cx.Env().SupportsGPU()
 	dark := cx.Env().Dark()
 	return applog.CollectEnvironment(applog.EnvironmentInput{
@@ -155,12 +161,23 @@ func (a *App) collectEnvironment(cx *core.Scope) applog.EnvironmentReport {
 		WindowWidth:   int(pointToPx(win.Width, cx.Env().PixelRatio())),
 		WindowHeight:  int(pointToPx(win.Height, cx.Env().PixelRatio())),
 		Displays:      displays,
-		Appearance:    appearance,
-		ColorScheme:   scheme,
-		Accent:        accent,
-		Dark:          &dark,
-		Language:      langPref,
-		Locale:        cx.Env().Locale(),
+		Fonts: applog.FontSnapshot{
+			UI:        native.Fonts.UI,
+			SansSerif: native.Fonts.SansSerif,
+			Serif:     native.Fonts.Serif,
+			Monospace: native.Fonts.Monospace,
+		},
+		FontLibs: []applog.RuntimeLib{
+			{Name: "Fontconfig", Version: native.Fonts.Fontconfig},
+			{Name: "HarfBuzz", Version: native.Fonts.HarfBuzz},
+		},
+		Images:      images,
+		Appearance:  appearance,
+		ColorScheme: scheme,
+		Accent:      accent,
+		Dark:        &dark,
+		Language:    langPref,
+		Locale:      cx.Env().Locale(),
 	})
 }
 
