@@ -30,8 +30,8 @@ type SchemeInfo struct {
 	// flavor is the variant's proper name; flavorLabel a translated one.
 	flavor      string
 	flavorLabel func(*core.Scope) string
-	light       func() core.ColorScheme
-	dark        func() core.ColorScheme
+	light       func() core.ColorMap
+	dark        func() core.ColorMap
 }
 
 // Title names the scheme as it renders for the given polarity: the light
@@ -172,10 +172,10 @@ var AvailableAccents = []AccentInfo{
 	{ID: config.AccentTeal, Swatch: core.RGB(0x2190a4), hue: 192},
 }
 
-func identitySchemeFunc() core.ColorScheme { return core.OKLCHScheme{} }
+func identitySchemeFunc() core.ColorMap { return core.OKLCHScheme{} }
 
-func anchorSchemeFunc(to []core.Color) func() core.ColorScheme {
-	return sync.OnceValue(func() core.ColorScheme {
+func anchorSchemeFunc(to []core.Color) func() core.ColorMap {
+	return sync.OnceValue(func() core.ColorMap {
 		s, err := core.NewAnchorScheme(mochaAnchors, to)
 		if err != nil {
 			panic(err)
@@ -224,7 +224,7 @@ func PaletteForScheme(scheme config.ColorSchemeID, dark bool, accent config.Acce
 	}
 	paletteCacheMu.RUnlock()
 
-	var cs core.ColorScheme
+	var cs core.ColorMap
 	if dark {
 		cs = info.dark()
 	} else {

@@ -84,7 +84,7 @@ var (
 
 // MapPalette passes every color of base through s, keeping ShadowColor as
 // translucent black tuned for the mapped background's brightness.
-func MapPalette(base Palette, s core.ColorScheme) Palette {
+func MapPalette(base Palette, s core.ColorMap) Palette {
 	if s == nil {
 		return base
 	}
