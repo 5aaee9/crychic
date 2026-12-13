@@ -23,6 +23,7 @@ type ServerCapabilities struct {
 	CanSetDisplayName bool
 	CanSetAvatar      bool
 	CanSetTimeZone    bool
+	CanSetBio         bool
 	// CanChangePassword is m.change_password, which defaults to true.
 	CanChangePassword bool
 	// CanChangeThreePIDs is m.3pid_changes, which defaults to true.
@@ -103,6 +104,7 @@ func parseServerCapabilities(caps *mautrix.RespCapabilities, media *mautrix.Resp
 		out.CanSetDisplayName = pf.canSet("displayname")
 		out.CanSetAvatar = pf.canSet("avatar_url")
 		out.CanSetTimeZone = pf.canSet(profileFieldTimeZone)
+		out.CanSetBio = pf.canSet(profileFieldBio)
 	} else {
 		out.CanSetDisplayName = c.SetDisplayname.IsEnabled()
 		out.CanSetAvatar = c.SetAvatarURL.IsEnabled()
@@ -110,6 +112,7 @@ func parseServerCapabilities(caps *mautrix.RespCapabilities, media *mautrix.Resp
 		// supported if /versions advertises v1.16+ or MSC4133.
 		out.CanSetTimeZone = versions.Supports(mautrix.FeatureArbitraryProfileFields) ||
 			versions.Supports(mautrix.FeatureUnstableProfileFields)
+		out.CanSetBio = out.CanSetTimeZone
 	}
 	rawPreview := c.Custom["m.preview_url"]
 	if rawPreview == nil {

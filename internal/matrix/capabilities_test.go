@@ -63,6 +63,22 @@ func TestParseServerCapabilitiesProfile(t *testing.T) {
 	}
 }
 
+func TestBiographyProfileCapability(t *testing.T) {
+	versions := &mautrix.RespVersions{Versions: []mautrix.SpecVersion{mautrix.SpecV116}}
+	for _, tc := range []struct {
+		caps string
+		want bool
+	}{
+		{`{"capabilities":{}}`, true},
+		{`{"capabilities":{"m.profile_fields":{"enabled":true,"allowed":["m.tz"]}}}`, false},
+		{`{"capabilities":{"m.profile_fields":{"enabled":true,"allowed":["gay.fomx.biography"]}}}`, true},
+	} {
+		if got := parseServerCapabilities(parseCapsJSON(t, tc.caps), nil, versions); got.CanSetBio != tc.want {
+			t.Errorf("CanSetBio = %v for %s", got.CanSetBio, tc.caps)
+		}
+	}
+}
+
 func TestParseServerCapabilitiesChangePassword(t *testing.T) {
 	tests := []struct {
 		name string

@@ -182,7 +182,7 @@ func tzTestService(t *testing.T, handler http.HandlerFunc, versions *mautrix.Res
 	svc := &Service{
 		client:       profileTestClient(cli),
 		store:        st,
-		userProfiles: newTTLCache[id.UserID, string](userProfileCacheMax, userProfileCacheTTL),
+		userProfiles: newTTLCache[id.UserID, userProfile](userProfileCacheMax, userProfileCacheTTL),
 	}
 	return svc, st
 }

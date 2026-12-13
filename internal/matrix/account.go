@@ -139,19 +139,7 @@ func (s *Service) SetOwnTimeZone(ctx context.Context, tz string) error {
 		}
 		params.Value, _ = json.Marshal(trimmed)
 	}
-	if err := s.client.API.SetProfileField(ctx, params); err != nil {
-		return classifyTimeZoneError(err)
-	}
-	if uid := s.ownUserID(); uid != "" {
-		s.storeCachedUserTimeZone(uid, trimmed)
-	}
-	if s.store != nil {
-		s.store.WithLock(func(st *state.Store) {
-			st.Account.TimeZone = trimmed
-		})
-	}
-	s.notify()
-	return nil
+	return classifyTimeZoneError(s.setOwnProfileField(ctx, params, userProfile{timeZone: &trimmed}))
 }
 
 // GetOwnDevices lists the current account's devices merged with verification status.

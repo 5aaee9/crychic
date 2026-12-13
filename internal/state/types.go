@@ -805,6 +805,8 @@ type AccountState struct {
 	DisplayName         string
 	AvatarMXC           id.ContentURIString
 	TimeZone            string
+	Bio                 string // Editable source for the account profile.
+	BioHTML             string
 	// RecentEmoji lists recently used emoji, most recent first. It may contain
 	// values this client does not recognise.
 	RecentEmoji []string

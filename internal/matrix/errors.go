@@ -29,6 +29,7 @@ var (
 	ErrReportUnsupported      = errors.New("this homeserver does not support this kind of report")
 	ErrInviteBlocked          = errors.New("this user has blocked room invites")
 	ErrInvalidTimeZone        = errors.New("invalid time zone")
+	ErrBioUnsupported         = errors.New("this homeserver does not support profile biographies")
 	ErrTimeZoneUnsupported    = errors.New("this homeserver does not support profile time zones")
 	ErrMediaTooLarge          = errors.New("file is larger than the media cache allows")
 	ErrImageTooLarge          = errors.New("picture has too many pixels to show")

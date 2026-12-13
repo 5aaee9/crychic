@@ -13,18 +13,11 @@ import (
 	"time"
 	_ "time/tzdata"
 
-	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
-
-	"crychic/internal/state"
 )
 
-const (
-	profileFieldTimeZone = "m.tz"
-	userProfileCacheTTL  = 5 * time.Minute
-	userProfileCacheMax  = 256
-)
+const profileFieldTimeZone = "m.tz"
 
 // ParseTimeZone validates an IANA Time Zone Database identifier (MSC4175 / Matrix v1.16)
 // and returns its *time.Location. Empty values, Go's "Local" pseudo-location,
@@ -180,36 +173,14 @@ func classifyTimeZoneError(err error) error {
 }
 
 func (s *Service) cachedUserTimeZone(userID id.UserID) (string, bool) {
-	if s == nil || userID == "" {
-		return "", false
+	if tz := s.cachedProfile(userID).timeZone; tz != nil {
+		return *tz, true
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.userProfiles == nil {
-		return "", false
-	}
-	return s.userProfiles.get(userID)
+	return "", false
 }
 
-func (s *Service) storeCachedUserTimeZone(userID id.UserID, tz string) {
-	if s == nil || userID == "" {
-		return
-	}
-	s.mu.Lock()
-	if s.userProfiles == nil {
-		s.userProfiles = newTTLCache[id.UserID, string](userProfileCacheMax, userProfileCacheTTL)
-	}
-	s.userProfiles.put(userID, tz, 0)
-	s.mu.Unlock()
-}
-
-// GetUserTimeZone returns userID's validated IANA time zone (m.tz), serving
-// from a short-lived in-memory cache before querying GET /v3/profile/{userId}.
-// Invalid or absent m.tz values return "", nil.
+// GetUserTimeZone returns the user's validated m.tz, or "" if absent or invalid.
 func (s *Service) GetUserTimeZone(ctx context.Context, userID id.UserID) (string, error) {
-	if s == nil || userID == "" {
-		return "", ErrClientUnavailable
-	}
 	if tz, ok := s.cachedUserTimeZone(userID); ok {
 		return tz, nil
 	}
@@ -217,28 +188,11 @@ func (s *Service) GetUserTimeZone(ctx context.Context, userID id.UserID) (string
 }
 
 func (s *Service) fetchUserTimeZone(ctx context.Context, userID id.UserID) (string, error) {
-	if s == nil || s.client == nil || s.client.API == nil || s.client.Client == nil || s.client.Account == nil || userID == "" {
-		return "", ErrClientUnavailable
-	}
-	resp, err := s.client.API.GetProfile(ctx, &jsoncmd.GetProfileParams{UserID: userID})
+	profile, err := s.fetchProfile(ctx, userID)
 	if err != nil {
 		return "", err
 	}
-	tz := extractTimeZoneFromProfile(resp.Profile)
-	s.storeCachedUserTimeZone(userID, tz)
-	if s.store != nil && userID == s.ownUserID() {
-		changed := false
-		s.store.WithLock(func(st *state.Store) {
-			if st.Account.TimeZone != tz {
-				st.Account.TimeZone = tz
-				changed = true
-			}
-		})
-		if changed {
-			s.notify()
-		}
-	}
-	return tz, nil
+	return *profile.timeZone, nil
 }
 
 func (s *Service) ownUserID() id.UserID {

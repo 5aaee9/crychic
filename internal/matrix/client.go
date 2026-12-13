@@ -157,7 +157,9 @@ type Service struct {
 	spaceHierarchyInflight map[id.RoomID]bool
 	serverCaps             ServerCapabilities
 	senderInsecure         senderTrustCache
-	userProfiles           *lruCache[id.UserID, string]
+	userProfiles           *lruCache[id.UserID, userProfile]
+	userProfileGroup       singleflight.Group
+	ownProfileMu           sync.Mutex
 	// linkPreviews holds nil for URLs known to have no preview.
 	linkPreviews     *lruCache[string, *state.LinkPreview]
 	linkPreviewGroup singleflight.Group
@@ -194,7 +196,7 @@ func NewService(dirs config.Dirs, log zerolog.Logger, store *state.Store, cacheS
 		spaceHierarchyInflight: make(map[id.RoomID]bool),
 		serverCaps:             defaultServerCapabilities(),
 		senderInsecure:         make(senderTrustCache),
-		userProfiles:           newTTLCache[id.UserID, string](userProfileCacheMax, userProfileCacheTTL),
+		userProfiles:           newTTLCache[id.UserID, userProfile](userProfileCacheMax, userProfileCacheTTL),
 		linkPreviews:           newTTLCache[string, *state.LinkPreview](linkPreviewCacheMax, linkPreviewCacheTTL),
 	}
 	svc.readSaveDebouncer = newDebouncer(&svc.readSaveMu)

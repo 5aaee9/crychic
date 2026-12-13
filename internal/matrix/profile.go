@@ -1,0 +1,111 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package matrix
+
+import (
+	"context"
+	"time"
+
+	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
+	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/state"
+)
+
+const (
+	userProfileCacheTTL = 5 * time.Minute
+	userProfileCacheMax = 256
+)
+
+// A field is nil only when still unknown, e.g. after writing the other
+// field before the first profile fetch. A GET resolves both, even if empty.
+type userProfile struct {
+	timeZone *string
+	bio      *UserBio
+}
+
+func (s *Service) cachedProfile(userID id.UserID) userProfile {
+	if s == nil || userID == "" {
+		return userProfile{}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.userProfiles == nil {
+		return userProfile{}
+	}
+	profile, _ := s.userProfiles.get(userID)
+	return profile
+}
+
+func (s *Service) fetchProfile(ctx context.Context, userID id.UserID) (userProfile, error) {
+	if s == nil || s.client == nil || s.client.API == nil || s.client.Client == nil || s.client.Account == nil || userID == "" {
+		return userProfile{}, ErrClientUnavailable
+	}
+	value, err, _ := s.userProfileGroup.Do(string(userID), func() (any, error) {
+		// A slow profile refresh must not overwrite a later local edit.
+		if userID == s.ownUserID() {
+			s.ownProfileMu.Lock()
+			defer s.ownProfileMu.Unlock()
+		}
+		resp, err := s.client.API.GetProfile(ctx, &jsoncmd.GetProfileParams{UserID: userID})
+		if err != nil {
+			return nil, err
+		}
+		tz := extractTimeZoneFromProfile(resp.Profile)
+		bio := UserBio{}
+		if resp.Bio != nil {
+			bio = userBio(resp.Bio.HTML, resp.Bio.EditSource)
+		}
+		profile := userProfile{timeZone: &tz, bio: &bio}
+		s.storeProfile(userID, profile)
+		return profile, nil
+	})
+	if err != nil {
+		return userProfile{}, err
+	}
+	return value.(userProfile), nil
+}
+
+func (s *Service) setOwnProfileField(ctx context.Context, params *jsoncmd.SetProfileFieldParams, update userProfile) error {
+	s.ownProfileMu.Lock()
+	defer s.ownProfileMu.Unlock()
+	if err := s.client.API.SetProfileField(ctx, params); err != nil {
+		return err
+	}
+	s.storeProfile(s.ownUserID(), update)
+	return nil
+}
+
+func (s *Service) storeProfile(userID id.UserID, update userProfile) {
+	s.mu.Lock()
+	if s.userProfiles == nil {
+		s.userProfiles = newTTLCache[id.UserID, userProfile](userProfileCacheMax, userProfileCacheTTL)
+	}
+	profile, _ := s.userProfiles.get(userID)
+	if update.timeZone != nil {
+		profile.timeZone = update.timeZone
+	}
+	if update.bio != nil {
+		profile.bio = update.bio
+	}
+	s.userProfiles.put(userID, profile, 0)
+	s.mu.Unlock()
+	if s.store == nil || userID != s.ownUserID() {
+		return
+	}
+	changed := false
+	s.store.WithLock(func(st *state.Store) {
+		if tz := update.timeZone; tz != nil && st.Account.TimeZone != *tz {
+			st.Account.TimeZone = *tz
+			changed = true
+		}
+		if bio := update.bio; bio != nil && (st.Account.Bio != bio.EditSource || st.Account.BioHTML != bio.HTML) {
+			st.Account.Bio, st.Account.BioHTML = bio.EditSource, bio.HTML
+			changed = true
+		}
+	})
+	if changed {
+		s.notify()
+	}
+}

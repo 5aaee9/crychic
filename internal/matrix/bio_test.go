@@ -1,0 +1,118 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package matrix
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strings"
+	"sync/atomic"
+	"testing"
+
+	"maunium.net/go/mautrix"
+	"maunium.net/go/mautrix/event"
+)
+
+func TestBiographySharesProfileWithTimeZone(t *testing.T) {
+	var hits atomic.Int32
+	svc, st := tzTestService(t, func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		switch r.URL.Path {
+		case "/_matrix/client/v3/profile/@alice:example.org":
+			_, _ = io.WriteString(w, `{"m.tz":"UTC","gay.fomx.biography":{"m.text":[
+				{"mimetype":"text/html","body":"<strong>Hi</strong> &amp; bye"},
+				{"mimetype":"text/x-gomuks-input","body":"**Hi** & bye"}]}}`)
+		case "/_matrix/client/v3/profile/@bob:example.org":
+			_, _ = io.WriteString(w, `{"m.tz":"Europe/London","gay.fomx.biography":{"m.text":[
+				{"body":"<hello>\nworld"},{"mimetype":"text/x-gomuks-input","body":"private"}]}}`)
+		default:
+			t.Errorf("unexpected request: %s", r.URL)
+		}
+	}, nil)
+	ctx := t.Context()
+	if tz, err := svc.GetOwnTimeZone(ctx); err != nil || tz != "UTC" {
+		t.Fatalf("own time zone: %s, %v", tz, err)
+	}
+	own, err := svc.GetOwnBio(ctx)
+	if err != nil || own.EditSource != "**Hi** & bye" || own.PlainText != "Hi & bye" || !strings.Contains(own.HTML, "<strong>") {
+		t.Fatalf("own bio: %+v, %v", own, err)
+	}
+	other, err := svc.GetUserBio(ctx, "@bob:example.org")
+	if err != nil || other.EditSource != "" || other.PlainText != "<hello>\nworld" || strings.Contains(other.HTML, "<hello>") {
+		t.Fatalf("plain fallback: %+v, %v", other, err)
+	}
+	if tz, err := svc.GetUserTimeZone(ctx, "@bob:example.org"); err != nil || tz != "Europe/London" {
+		t.Fatalf("cached time zone: %s, %v", tz, err)
+	}
+	if hits.Load() != 2 || st.Account.Bio != own.EditSource || st.Account.BioHTML != own.HTML {
+		t.Fatalf("requests=%d, account bio=%q, HTML=%q", hits.Load(), st.Account.Bio, st.Account.BioHTML)
+	}
+}
+
+func TestSetAndClearOwnBio(t *testing.T) {
+	const path = "/_matrix/client/v3/profile/@alice:example.org/gay.fomx.biography"
+	var methods []string
+	var profile map[string]event.ExtensibleTextContainer
+	svc, st := tzTestService(t, func(w http.ResponseWriter, r *http.Request) {
+		methods = append(methods, r.Method)
+		if r.URL.Path != path {
+			t.Errorf("unexpected field: %s", r.URL.Path)
+		}
+		if r.Method == http.MethodPut {
+			if err := json.NewDecoder(r.Body).Decode(&profile); err != nil {
+				t.Error(err)
+			}
+		}
+		_, _ = io.WriteString(w, "{}")
+	}, nil)
+	changes := 0
+	svc.onChange = func() { changes++ }
+	ctx := t.Context()
+	const source = "**Hello**"
+	if err := svc.SetOwnBio(ctx, source); err != nil {
+		t.Fatal(err)
+	}
+	representations := make(map[string]string)
+	for _, repr := range profile["gay.fomx.biography"].Text {
+		representations[repr.MimeType] = repr.Body
+	}
+	if representations["text/x-gomuks-input"] != source || !strings.Contains(representations["text/html"], "<strong>") || representations["text/plain"] == "" {
+		t.Fatalf("PUT did not send extensible text: %v", representations)
+	}
+	bio, err := svc.GetOwnBio(ctx)
+	if err != nil || bio.EditSource != source || bio.PlainText != "Hello" || st.Account.Bio != source || st.Account.BioHTML != bio.HTML {
+		t.Fatalf("updated bio: %+v, %v", bio, err)
+	}
+	if err = svc.SetOwnBio(ctx, " \n "); err != nil {
+		t.Fatal(err)
+	}
+	bio, err = svc.GetOwnBio(ctx)
+	if err != nil || bio != (UserBio{}) || st.Account.Bio != "" || st.Account.BioHTML != "" {
+		t.Fatalf("cleared bio: %+v, %v", bio, err)
+	}
+	if strings.Join(methods, ",") != "PUT,DELETE" || changes != 2 {
+		t.Fatalf("requests=%v, notifications=%d", methods, changes)
+	}
+}
+
+func TestBioErrors(t *testing.T) {
+	for _, tc := range []struct {
+		code int
+		body string
+		want error
+	}{
+		{http.StatusNotFound, `{"errcode":"M_UNRECOGNIZED"}`, ErrBioUnsupported},
+		{http.StatusForbidden, `{"errcode":"M_FORBIDDEN"}`, mautrix.MForbidden},
+	} {
+		svc, st := tzTestService(t, func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(tc.code)
+			_, _ = io.WriteString(w, tc.body)
+		}, nil)
+		if err := svc.SetOwnBio(t.Context(), "new"); !errors.Is(err, tc.want) || st.Account.Bio != "" {
+			t.Fatalf("SetOwnBio: %v, want %v and unchanged state", err, tc.want)
+		}
+	}
+}
