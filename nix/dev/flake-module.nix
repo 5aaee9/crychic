@@ -26,28 +26,58 @@
         ];
       };
 
-      checks.go = config.packages.crychic-unwrapped.overrideAttrs (finalAttrs: {
-        pname = "crychic-go-check";
-        # Reuse crychic-unwrapped's FOD so Nix does not re-vendor under a new name.
-        inherit (config.packages.crychic-unwrapped) goModules;
-        # Run vet and tests directly instead of compiling cmd/crychic first.
-        dontBuild = true;
-        doCheck = true;
-        checkPhase = ''
-          runHook preCheck
-          export HOME="$TMPDIR"
-          export GOFLAGS="''${GOFLAGS//-trimpath/}"
-          go vet -tags "${pkgs.lib.concatStringsSep "," finalAttrs.tags}" ./...
-          go test -tags "${pkgs.lib.concatStringsSep "," finalAttrs.tags}" ./...
-          runHook postCheck
-        '';
-        installPhase = ''
-          runHook preInstall
-          touch $out
-          runHook postInstall
-        '';
-        dontFixup = true;
-      });
+      checks = {
+        go = config.packages.crychic-unwrapped.overrideAttrs (finalAttrs: {
+          pname = "crychic-go-check";
+          # Reuse crychic-unwrapped's FOD so Nix does not re-vendor under a new name.
+          inherit (config.packages.crychic-unwrapped) goModules;
+          # Run vet and tests directly instead of compiling cmd/crychic first.
+          dontBuild = true;
+          doCheck = true;
+          checkPhase = ''
+            runHook preCheck
+            export HOME="$TMPDIR"
+            export GOFLAGS="''${GOFLAGS//-trimpath/}"
+            go vet -tags "${pkgs.lib.concatStringsSep "," finalAttrs.tags}" ./...
+            go test -tags "${pkgs.lib.concatStringsSep "," finalAttrs.tags}" ./...
+            runHook postCheck
+          '';
+          installPhase = ''
+            runHook preInstall
+            touch $out
+            runHook postInstall
+          '';
+          dontFixup = true;
+        });
+      }
+      // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+        linux-metadata =
+          pkgs.runCommand "crychic-linux-metadata-check"
+            {
+              nativeBuildInputs = [
+                pkgs.desktop-file-utils
+                pkgs.appstream
+              ];
+            }
+            ''
+              desktop-file-validate ${config.packages.crychic-unwrapped.desktopItem}/share/applications/*.desktop
+              appstreamcli validate --no-net ${config.packages.crychic-unwrapped.metainfo}/share/metainfo/*.metainfo.xml
+              touch $out
+            '';
+        arch-pkgbuild =
+          pkgs.runCommand "crychic-arch-pkgbuild-check"
+            {
+              nativeBuildInputs = [ pkgs.pacman ];
+            }
+            ''
+              test -s ${config.packages.crychic-pkgbuild}/PKGBUILD
+              test -s ${config.packages.crychic-pkgbuild}/.SRCINFO
+              cp ${config.packages.crychic-pkgbuild}/PKGBUILD PKGBUILD
+              makepkg --config ${pkgs.pacman}/etc/makepkg.conf \
+                -p PKGBUILD --printsrcinfo | diff -u ${config.packages.crychic-pkgbuild}/.SRCINFO -
+              touch $out
+            '';
+      };
 
       pre-commit.settings.hooks.treefmt = {
         enable = true;

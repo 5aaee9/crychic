@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Crychic
+GenericName=Matrix Client
+GenericName[zh_CN]=Matrix 客户端
+Comment=@description@
+Exec=crychic
+Icon=@appID@
+Terminal=false
+Categories=Network;InstantMessaging;Chat;
+Keywords=Matrix;Chat;IM;Messaging;
+StartupNotify=true
+StartupWMClass=@appID@
+SingleMainWindow=true

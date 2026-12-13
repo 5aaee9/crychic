@@ -1,26 +1,51 @@
+# Maintainer: @maintainer@
+
 pkgname=crychic-bin
-pkgver=@version@
+_pkgver=@upstreamVersion@
+pkgver=@pkgver@
 pkgrel=1
 pkgdesc='@description@'
 arch=('x86_64' 'aarch64')
 url='https://github.com/crychic-dev/crychic'
 license=('AGPL-3.0-or-later')
-depends=('gtk4' 'hicolor-icon-theme')
-optdepends=('icu: select Chinese and Japanese text word by word')
+depends=(
+  'cairo'
+  'fontconfig'
+  'glib2'
+  'gtk4>=4.14'
+  'hicolor-icon-theme'
+  'libepoxy'
+  'libglvnd'
+  'pango'
+)
+optdepends=(
+  'alsa-lib: audio output'
+  'glycin: sandboxed image decoding'
+  'gst-libav: H.264 and AAC video decoding'
+  'gst-plugins-bad: GstPlay video playback backend'
+  'gst-plugins-base: core video playback plugins'
+  'gst-plugins-good: common media demuxers and decoders'
+  'gstreamer: video playback and notification sounds'
+  'icu: select Chinese and Japanese text word by word'
+  'org.freedesktop.secrets: store login credentials in the system keyring'
+  'xdg-desktop-portal: native file chooser and system settings integration'
+)
 provides=('crychic')
 conflicts=('crychic')
 options=('!strip' '!debug')
-source_x86_64=("crychic-$pkgver-linux-x86_64.tar.gz::$url/releases/download/v$pkgver/crychic-$pkgver-linux-x86_64.tar.gz")
-source_aarch64=("crychic-$pkgver-linux-aarch64.tar.gz::$url/releases/download/v$pkgver/crychic-$pkgver-linux-aarch64.tar.gz")
+source_x86_64=("crychic-$_pkgver-linux-x86_64.tar.gz::$url/releases/download/v$_pkgver/crychic-$_pkgver-linux-x86_64.tar.gz")
+source_aarch64=("crychic-$_pkgver-linux-aarch64.tar.gz::$url/releases/download/v$_pkgver/crychic-$_pkgver-linux-aarch64.tar.gz")
 sha256sums_x86_64=('@sha256_x86_64@')
 sha256sums_aarch64=('@sha256_aarch64@')
 
 package() {
-  cd "$srcdir/crychic-$pkgver-linux-$CARCH"
+  cd "$srcdir/crychic-$_pkgver-linux-$CARCH"
 
   install -Dm755 bin/crychic "$pkgdir/usr/bin/crychic"
   install -Dm644 share/applications/@appID@.desktop \
     "$pkgdir/usr/share/applications/@appID@.desktop"
+  install -Dm644 share/metainfo/@metainfoID@.metainfo.xml \
+    "$pkgdir/usr/share/metainfo/@metainfoID@.metainfo.xml"
   install -Dm644 share/icons/hicolor/scalable/apps/@appID@.svg \
     "$pkgdir/usr/share/icons/hicolor/scalable/apps/@appID@.svg"
   install -Dm644 share/icons/hicolor/symbolic/apps/@appID@-symbolic.svg \

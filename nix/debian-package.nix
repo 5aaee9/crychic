@@ -18,6 +18,8 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
     install -Dm755 ${lib.getExe finalAttrs.passthru.unwrapped} $root/usr/bin/crychic
     install -Dm644 -t $root/usr/share/applications \
       ${finalAttrs.passthru.unwrapped.desktopItem}/share/applications/*.desktop
+    install -Dm644 -t $root/usr/share/metainfo \
+      ${finalAttrs.passthru.unwrapped.metainfo}/share/metainfo/*.metainfo.xml
     install -Dm644 ${../assets/logo/linux/hicolor/scalable/apps/crychic.svg} \
       $root/usr/share/icons/hicolor/scalable/apps/${finalAttrs.passthru.unwrapped.appID}.svg
     install -Dm644 ${../assets/logo/linux/hicolor/symbolic/apps/crychic-symbolic.svg} \

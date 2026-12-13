@@ -117,20 +117,31 @@
 
     passthru = {
       appID = "crychic.moe";
+      metainfoID = "moe.crychic.crychic";
 
-      desktopItem = pkgsBuildBuild.makeDesktopItem {
-        name = finalAttrs.passthru.appID;
-        desktopName = "Crychic";
-        comment = finalAttrs.meta.description;
-        exec = "crychic";
-        icon = finalAttrs.passthru.appID;
-        startupWMClass = finalAttrs.passthru.appID;
-        categories = [
-          "Network"
-          "InstantMessaging"
-          "Chat"
-        ];
-      };
+      desktopItem =
+        pkgsBuildBuild.runCommand "${finalAttrs.passthru.appID}.desktop"
+          {
+            file = pkgsBuildBuild.replaceVars ../assets/contrib/linux/crychic.moe.desktop.in {
+              inherit (finalAttrs.passthru) appID;
+              description = finalAttrs.meta.description;
+            };
+          }
+          ''
+            install -Dm644 "$file" "$out/share/applications/${finalAttrs.passthru.appID}.desktop"
+          '';
+
+      metainfo =
+        pkgsBuildBuild.runCommand "${finalAttrs.passthru.metainfoID}.metainfo.xml"
+          {
+            file = pkgsBuildBuild.replaceVars ../assets/contrib/linux/moe.crychic.crychic.metainfo.xml.in {
+              inherit (finalAttrs.passthru) appID metainfoID;
+              description = finalAttrs.meta.description;
+            };
+          }
+          ''
+            install -Dm644 "$file" "$out/share/metainfo/${finalAttrs.passthru.metainfoID}.metainfo.xml"
+          '';
 
       # Icon and version resources for go build to link in.
       windowsResources =

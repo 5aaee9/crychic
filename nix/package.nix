@@ -58,6 +58,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     runHook preInstall
   ''
   + lib.optionalString stdenvNoCC.hostPlatform.isLinux ''
+    install -Dm644 -t $out/share/metainfo \
+      ${finalAttrs.passthru.unwrapped.metainfo}/share/metainfo/*.metainfo.xml
     install -Dm644 assets/logo/linux/hicolor/scalable/apps/crychic.svg \
       $out/share/icons/hicolor/scalable/apps/${finalAttrs.passthru.unwrapped.appID}.svg
     install -Dm644 assets/logo/linux/hicolor/symbolic/apps/crychic-symbolic.svg \
