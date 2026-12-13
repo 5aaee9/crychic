@@ -35,6 +35,7 @@ type App struct {
 	createRoomHook func(context.Context, matrix.CreateRoomOptions) (id.RoomID, error)
 	// canAddSpaceChildHook replaces the space permission check in tests.
 	canAddSpaceChildHook func(id.RoomID) bool
+	addSpaceChildHook    func(ctx context.Context, spaceID, childID id.RoomID) error
 	prof                 *uiprof.Recorder
 
 	scopeMu sync.RWMutex
@@ -693,6 +694,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.createRoomOpen = core.NewSignal(cx, false)
 	a.createRoomTarget = core.NewSignal(cx, createRoomTarget{})
 	a.createRoomPending = core.NewSignal(cx, false)
+	a.addSpaceRoomsTarget = core.NewSignal[id.RoomID](cx, "")
 	a.globalSearchOpen = core.NewSignal(cx, false)
 	a.globalSearchScope = core.NewSignal(cx, globalSearchScopeRooms)
 	a.settingsOpen = core.NewSignal(cx, false)
@@ -856,6 +858,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					a.searchDialog(cx),
 					a.globalSearchDialog(cx),
 					a.createRoomDialog(cx),
+					a.addSpaceRoomsDialog(cx),
 					a.settingsDialog(cx),
 					a.loginProxyDialog(cx),
 					a.roomKeysDialog(cx),

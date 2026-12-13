@@ -1594,6 +1594,12 @@ createRoomSpaceMembers: "{space} 的成员可以加入"
 createRoomNotAddedToSpace: "已创建，但无法添加到 {space}：{error}"
 sidebarAddToSpace: 添加到空间
 errSpaceChildForbidden: 你无权向此空间添加房间。
+errInvalidSpaceChild: 无法将此房间添加到空间。
+spaceAddRoomsTitle: 添加现有房间
+spaceAddRoomsAdd: 添加
+spaceAddRoomsAdded: 已添加
+spaceAddRoomsEmpty: 没有可添加的房间
+spaceAddRoomFailed: "无法添加 {room}：{error}"
 
 # Image packs
 imagePackManage: 管理贴纸与表情

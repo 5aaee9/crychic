@@ -45,7 +45,8 @@ func (a *App) canAddSpaceChild(spaceID id.RoomID) bool {
 }
 
 // sidebarAddButton creates a room. In a space the user may add rooms to, it
-// opens a menu that creates rooms and subspaces in that space.
+// opens a menu that creates rooms and subspaces in that space or adds rooms
+// the user has joined.
 func (a *App) sidebarAddButton(cx *core.Scope) core.Node {
 	space := core.NewMemo(cx, func() id.RoomID {
 		_ = a.rev.Get()
@@ -68,6 +69,10 @@ func (a *App) sidebarAddButton(cx *core.Scope) core.Node {
 			return a.adwDropdownMenu(core.Style{}, core.AlignEnd, label, "sidebar-add", a.sidebarMenuTrigger(lucide.Plus, label),
 				a.adwContextMenuItemFunc(lucide.MessageSquarePlus, func() string { return locales.CreateRoomTitle(cx) }, in(createRoomTarget{})),
 				a.adwContextMenuItemFunc(lucide.FolderPlus, func() string { return locales.CreateSubspaceTitle(cx) }, in(createRoomTarget{Space: true})),
+				a.adwContextMenuSeparator(),
+				a.adwContextMenuItemFunc(lucide.ListPlus, func() string { return locales.SpaceAddRoomsTitle(cx) }, func() {
+					a.addSpaceRoomsTarget.Set(core.Untracked(cx, space.Get))
+				}),
 			)
 		},
 		Else: func(cx *core.Scope) core.Node {
