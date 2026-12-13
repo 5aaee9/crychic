@@ -5,6 +5,7 @@
 # project
 .nsgo/
 /crychic
+/internal/locales/catalog_gen.go
 *.db
 *.db-wal
 *.db-shm

@@ -78,7 +78,16 @@
     };
 
     # Not preBuild, which the go-modules derivation also runs.
-    postConfigure = lib.optionalString stdenvNoCC.hostPlatform.isWindows ''
+    postConfigure = ''
+      (
+        cd cmd/crychic
+        unset GOOS GOARCH GO386 GOAMD64 GOARM GOARM64 GOMIPS GOMIPS64 GOPPC64 GO_LDSO
+        export HOME="$TMPDIR"
+        export GOCACHE="''${GOCACHE:-$TMPDIR/go-cache}"
+        GOFLAGS="-mod=vendor" go tool nsgo i18n
+      )
+    ''
+    + lib.optionalString stdenvNoCC.hostPlatform.isWindows ''
       cp ${finalAttrs.passthru.windowsResources} cmd/crychic/crychic_windows.syso
     '';
 
