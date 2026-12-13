@@ -218,6 +218,7 @@ type Preferences struct {
 	// last, "" for the user's own.
 	LastDirectoryServer string            `json:"last_directory_server,omitempty"`
 	Notifications       NotificationPrefs `json:"notifications"`
+	Translation         TranslationPrefs  `json:"translation"`
 	// DeveloperMode is on by default; tapping Version in About five times toggles it.
 	DeveloperMode              bool         `json:"developer_mode"`
 	ShowMessageProperties      bool         `json:"show_message_properties,omitempty"`
@@ -249,6 +250,10 @@ func (p Preferences) Clone() Preferences {
 	}
 	p.RecentReactions = slices.Clone(p.RecentReactions)
 	p.DirectoryServers = slices.Clone(p.DirectoryServers)
+	p.Translation.Providers = slices.Clone(p.Translation.Providers)
+	for index := range p.Translation.Providers {
+		p.Translation.Providers[index].HeaderCredentials = maps.Clone(p.Translation.Providers[index].HeaderCredentials)
+	}
 	if p.Notifications.Rooms != nil {
 		p.Notifications.Rooms = maps.Clone(p.Notifications.Rooms)
 	}
@@ -273,6 +278,7 @@ func DefaultPreferences() Preferences {
 		Notifications:     NotificationPrefs{Enabled: true, ShowContent: true, Sound: true},
 		AutoAwayMinutes:   5,
 		DeveloperMode:     true,
+		Translation:       TranslationPrefs{CacheEnabled: true},
 	}
 }
 
@@ -327,6 +333,7 @@ func LoadPreferences(dir string) Preferences {
 		prefs.Accent = AccentDefault
 	}
 	prefs.Language = strings.TrimSpace(prefs.Language)
+	prefs.Translation.normalizeLoaded()
 	if prefs.MediaCacheMB < 128 || prefs.MediaCacheMB > 8192 {
 		prefs.MediaCacheMB = 1024
 	}
@@ -364,6 +371,9 @@ func LoadPreferences(dir string) Preferences {
 func SavePreferences(dir string, prefs Preferences) error {
 	if dir == "" {
 		return nil
+	}
+	if err := prefs.Translation.Validate(); err != nil {
+		return err
 	}
 	savePrefsMu.Lock()
 	defer savePrefsMu.Unlock()
