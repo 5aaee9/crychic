@@ -883,6 +883,17 @@ cmdDescRoomName: 设置此房间的名称
 cmdDescNick: 更改全局显示名称
 cmdDescMyRoomNick: 更改在此房间中的显示名称
 cmdDescDiscardSession: 重置此房间的发送加密会话
+cmdDescUpgradeRoom: 打开房间版本升级
+cmdDescAliasAdd: 为此房间添加地址别名
+cmdDescAliasDel: 移除此房间的地址别名
+cmdDescConvertToDM: 将此房间标记为私聊
+cmdDescConvertToRoom: 取消此房间的私聊标记
+cmdDescPoll: 创建新投票
+cmdDescPowerLevel: 修改此房间的权限等级
+cmdDescRaw: 向此房间发送原始时间线事件
+cmdDescRawState: 向此房间发送原始状态事件
+cmdDescRedact: 按事件 ID 或链接撤回消息
+cmdDescUnencryptedRaw: 向此房间发送未加密的原始事件
 cmdFeedbackJoined: "已加入 {target}"
 cmdFeedbackLeft: 已离开房间
 cmdFeedbackInvited: "已邀请 {target}"

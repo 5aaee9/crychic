@@ -975,6 +975,17 @@ cmdDescRoomName: Set this room's name
 cmdDescNick: Change your global display name
 cmdDescMyRoomNick: Change your display name in this room
 cmdDescDiscardSession: Reset outbound encryption session for this room
+cmdDescUpgradeRoom: Open room version upgrade
+cmdDescAliasAdd: Add a room alias to this room
+cmdDescAliasDel: Remove a room alias from this room
+cmdDescConvertToDM: Mark this room as a direct message
+cmdDescConvertToRoom: Unmark this room as a direct message
+cmdDescPoll: Create a new poll
+cmdDescPowerLevel: Change a power level in this room
+cmdDescRaw: Send a raw timeline event to this room
+cmdDescRawState: Send a raw state event to this room
+cmdDescRedact: Redact an event by ID or link
+cmdDescUnencryptedRaw: Send an unencrypted raw event to this room
 cmdFeedbackJoined: "Joined {target}"
 cmdFeedbackLeft: Left room
 cmdFeedbackInvited: "Invited {target}"

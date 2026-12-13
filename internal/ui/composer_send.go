@@ -138,14 +138,8 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 					cx.Post(func() { a.showToast(formatMatrixError(locales.For(cx), errCopy)) })
 					return
 				}
-				if res.FeedbackKind != matrix.CmdFeedbackNone {
-					resCopy := res
-					cx.Post(func() { a.showToast(formatCommandFeedback(locales.For(cx), resCopy)) })
-				}
-				if res.JoinedRoom != "" {
-					joined := res.JoinedRoom
-					cx.Post(func() { a.navigateRoom(joined) })
-				}
+				resCopy := res
+				cx.Post(func() { a.applyCommandResult(cx, rid, resCopy) })
 				return
 			}
 			if err := sender.SendText(ctx, rid, text, rel, formatted, previews); err != nil {
@@ -183,6 +177,20 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 			}
 		}
 	}()
+}
+
+func (a *App) applyCommandResult(cx *core.Scope, rid id.RoomID, res matrix.CommandResult) {
+	if res.FeedbackKind != matrix.CmdFeedbackNone {
+		a.showToast(formatCommandFeedback(locales.For(cx), res))
+	} else if res.LocalNotice != "" {
+		a.showToast(res.LocalNotice)
+	}
+	if res.OpenUpgradeRoom && rid != "" {
+		a.openDetailsPage(cx, rid, detailsPageAdvanced)
+	}
+	if res.JoinedRoom != "" {
+		a.navigateRoom(res.JoinedRoom)
+	}
 }
 
 func (a *App) recordComposerSend(rid id.RoomID, text string, count int, formatted bool) {

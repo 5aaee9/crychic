@@ -149,3 +149,60 @@ func TestBotCommandSuggestions(t *testing.T) {
 		t.Fatalf("deleted commands remain: %d", got)
 	}
 }
+
+func TestLocalGomuksCommandsInAutocompleteAndErrors(t *testing.T) {
+	en := locales.In("en")
+	for _, cmd := range matrix.GomuksCommands() {
+		err := &matrix.BotCommandError{Kind: matrix.BotCmdErrArgs, Command: cmd, Err: errors.New("bad args")}
+		msg := formatMatrixError(en, err)
+		if contains := string(cmd.Bot); contains != "" && msg != "" && len(msg) > 0 {
+			if got := botCommandInsert(cmd, false); got == "/"+cmd.Command+string(cmd.Bot)+" " {
+				t.Fatalf("builtin command %q leaked bot suffix in insert: %q", cmd.Command, got)
+			}
+		}
+		if msg != "" && (msg[len(msg)-1] == ' ' || msg == "Usage: /"+cmd.Command+string(cmd.Bot)) {
+			t.Fatalf("unexpected usage error for %q: %q", cmd.Command, msg)
+		}
+		if cmd.Command == "converttoroom" && msg != "Usage: /converttoroom" {
+			t.Fatalf("converttoroom usage err = %q, want %q", msg, "Usage: /converttoroom")
+		}
+		if cmd.Command == "poll" && msg == "Usage: /poll@gomuks "+botCommandUsage(cmd) {
+			t.Fatalf("poll usage err leaked @gomuks: %q", msg)
+		}
+	}
+
+	// A room bot offering a command that collides with a local command must qualify its bot ID.
+	botPoll := matrix.BotCommand{Bot: "@pollbot:example.org", EventContent: &cmdschema.EventContent{Command: "poll"}}
+	if got := botCommandInsert(botPoll, false); got != "/poll@pollbot:example.org " {
+		t.Fatalf("colliding bot /poll insert = %q, want qualified bot ID", got)
+	}
+	botAliasAdd := matrix.BotCommand{Bot: "@helper:example.org", EventContent: &cmdschema.EventContent{Command: "alias add"}}
+	if got := botCommandInsert(botAliasAdd, false); got != "/alias add@helper:example.org " {
+		t.Fatalf("colliding bot /alias add insert = %q, want qualified bot ID", got)
+	}
+
+	rid := id.RoomID("!localcmd:example.org")
+	st := loggedInStoreForI18nTest()
+	st.WithLock(func(s *state.Store) {
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "CmdRoom"}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+	app.Advance(0)
+
+	app.Type("text:Message CmdRoom", "/alias")
+	app.Advance(0)
+	app.Find("label:/alias add")
+	app.Find("label:/alias del")
+	for _, txt := range app.Texts() {
+		if txt == "@gomuks" {
+			t.Fatalf("autocomplete exposed internal @gomuks sender in %v", app.Texts())
+		}
+	}
+	app.Key("enter")
+	app.Advance(0)
+	if got := a.composer.text.Get(); got != "/alias add " {
+		t.Fatalf("/alias add inserted %q, want %q", got, "/alias add ")
+	}
+}

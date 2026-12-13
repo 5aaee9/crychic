@@ -51,6 +51,7 @@ var SlashCommands = []SlashCommand{
 	{Name: "nick", TakesArgs: true},
 	{Name: "myroomnick", TakesArgs: true},
 	{Name: "discardsession", TakesArgs: false},
+	{Name: "upgraderoom", TakesArgs: false},
 }
 
 // ParseSlashCommand splits a leading-slash message into (name, args, isCommand).

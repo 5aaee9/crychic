@@ -861,8 +861,37 @@ func formatSlashCommandMeta(msgs locales.Messages, name string) (usage, desc str
 		return msgs.CmdUsageName(), msgs.CmdDescMyRoomNick()
 	case "discardsession":
 		return "", msgs.CmdDescDiscardSession()
+	case "upgraderoom":
+		return "", msgs.CmdDescUpgradeRoom()
 	default:
 		return "", ""
+	}
+}
+
+func formatGomuksCommandDesc(msgs locales.Messages, cmd matrix.BotCommand) string {
+	switch cmd.Command {
+	case "alias add":
+		return msgs.CmdDescAliasAdd()
+	case "alias del":
+		return msgs.CmdDescAliasDel()
+	case "converttodm":
+		return msgs.CmdDescConvertToDM()
+	case "converttoroom":
+		return msgs.CmdDescConvertToRoom()
+	case "poll":
+		return msgs.CmdDescPoll()
+	case "powerlevel":
+		return msgs.CmdDescPowerLevel()
+	case "raw":
+		return msgs.CmdDescRaw()
+	case "rawstate":
+		return msgs.CmdDescRawState()
+	case "redact":
+		return msgs.CmdDescRedact()
+	case "unencryptedraw":
+		return msgs.CmdDescUnencryptedRaw()
+	default:
+		return cmd.Description()
 	}
 }
 
@@ -913,11 +942,11 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 	if errors.As(err, &cmdErr) {
 		switch cmdErr.Kind {
 		case matrix.CmdErrUsage:
-			usage, _ := formatSlashCommandMeta(msgs, cmdErr.Cmd)
-			if usage == "" {
+			usage, desc := formatSlashCommandMeta(msgs, cmdErr.Cmd)
+			if usage == "" && desc == "" {
 				usage = msgs.CmdUsageMessage()
 			}
-			return msgs.ErrCmdUsage(cmdErr.Cmd, usage)
+			return strings.TrimSpace(msgs.ErrCmdUsage(cmdErr.Cmd, usage))
 		case matrix.CmdErrUnknown:
 			return msgs.ErrCmdUnknown(cmdErr.Cmd)
 		case matrix.CmdErrRawMsgJSON:
@@ -932,7 +961,11 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		cmd := botErr.Command.Command
 		switch botErr.Kind {
 		case matrix.BotCmdErrArgs, matrix.BotCmdErrAmbiguousAliases:
-			return msgs.ErrCmdUsage(cmd+string(botErr.Command.Bot), botCommandUsage(botErr.Command))
+			target := cmd + string(botErr.Command.Bot)
+			if botErr.Command.IsBuiltin() {
+				target = cmd
+			}
+			return strings.TrimSpace(msgs.ErrCmdUsage(target, botCommandUsage(botErr.Command)))
 		case matrix.BotCmdErrAmbiguous:
 			return msgs.ErrBotCmdAmbiguous(cmd, string(botErr.Command.Bot))
 		}

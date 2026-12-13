@@ -52,15 +52,36 @@ func (a *App) botCommands(roomID id.RoomID) []matrix.BotCommand {
 	return a.matrix.BotCommands(roomID)
 }
 
+// conflictsWithBuiltinCommand reports whether a room bot command would be
+// shadowed by a built-in command unless it names its bot.
+func conflictsWithBuiltinCommand(cmd matrix.BotCommand) bool {
+	first, _, _ := strings.Cut(cmd.Command, " ")
+	if slices.ContainsFunc(matrix.SlashCommands, func(c matrix.SlashCommand) bool {
+		return strings.EqualFold(c.Name, first)
+	}) {
+		return true
+	}
+	for _, local := range matrix.GomuksCommands() {
+		if (!strings.Contains(local.Command, " ") && strings.EqualFold(local.Command, first)) ||
+			strings.EqualFold(local.Command, cmd.Command) ||
+			slices.ContainsFunc(local.Aliases, func(a string) bool { return strings.EqualFold(a, cmd.Command) }) {
+			return true
+		}
+	}
+	return false
+}
+
 // botCommandInsert is the text that runs cmd from the composer. It names
 // the bot when the command shares its first word with a built-in command,
 // which would run instead, or when another bot offers the same command.
 func botCommandInsert(cmd matrix.BotCommand, shared bool) string {
-	first, _, _ := strings.Cut(cmd.Command, " ")
-	builtin := slices.ContainsFunc(matrix.SlashCommands, func(c matrix.SlashCommand) bool {
-		return strings.EqualFold(c.Name, first)
-	})
-	if builtin || shared {
+	if cmd.IsBuiltin() {
+		if len(cmd.Parameters) > 0 {
+			return "/" + cmd.Command + " "
+		}
+		return "/" + cmd.Command
+	}
+	if conflictsWithBuiltinCommand(cmd) || shared {
 		return "/" + cmd.Command + cmd.Bot.String() + " "
 	}
 	return "/" + cmd.Command + " "

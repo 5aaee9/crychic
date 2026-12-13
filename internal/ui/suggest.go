@@ -72,6 +72,29 @@ func builtinSlashSuggestItems(cx *core.Scope, q string) (prefix, other []compose
 			other = append(other, item)
 		}
 	}
+	for _, cmd := range matrix.GomuksCommands() {
+		desc := formatGomuksCommandDesc(msgs, cmd)
+		item := composerSuggestItem{
+			ID:          "cmd:" + cmd.Command,
+			Label:       "/" + cmd.Command,
+			Usage:       botCommandUsage(cmd),
+			Description: desc,
+			Insert:      botCommandInsert(cmd, false),
+			Icon:        lucide.Terminal,
+		}
+		if q == "" {
+			prefix = append(prefix, item)
+			continue
+		}
+		name := strings.ToLower(cmd.Command)
+		switch {
+		case strings.HasPrefix(name, q):
+			prefix = append(prefix, item)
+		case strings.Contains(name, q) || strings.Contains(strings.ToLower(desc), q) ||
+			slices.ContainsFunc(cmd.Aliases, func(alias string) bool { return strings.Contains(strings.ToLower(alias), q) }):
+			other = append(other, item)
+		}
+	}
 	return prefix, other
 }
 

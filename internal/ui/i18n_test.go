@@ -395,6 +395,17 @@ func TestLocalizedSlashCommandsAndErrors(t *testing.T) {
 		}
 	}
 
+	for _, cmd := range matrix.GomuksCommands() {
+		enDesc := formatGomuksCommandDesc(en, cmd)
+		zhDesc := formatGomuksCommandDesc(zh, cmd)
+		if enDesc == "" || zhDesc == "" || zhDesc == enDesc {
+			t.Fatalf("local command /%s missing translation: en=%q zh=%q", cmd.Command, enDesc, zhDesc)
+		}
+	}
+	if got := formatMatrixError(en, &matrix.CommandError{Kind: matrix.CmdErrUsage, Cmd: "upgraderoom"}); got != "Usage: /upgraderoom" {
+		t.Fatalf("en upgraderoom usage err = %q, want %q", got, "Usage: /upgraderoom")
+	}
+
 	// Command feedback and structured errors
 	if got := formatCommandFeedback(zh, matrix.CommandResult{FeedbackKind: matrix.CmdFeedbackKicked, FeedbackTarget: "@bob:ex"}); got != "已移出 @bob:ex" {
 		t.Fatalf("zh kick feedback = %q", got)
