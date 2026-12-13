@@ -155,6 +155,10 @@ func TestMapPaletteAndBuildTheme(t *testing.T) {
 	if theme.Light.Background != nordLight.ViewBG || theme.Light.Accent != nordLight.Blue {
 		t.Errorf("BuildThemeFor light mismatch")
 	}
+	// nsgo's default hover states are blue and grey; a mauve accent must not hover blue.
+	if theme.Dark.AccentHover == core.DefaultTheme().Dark.AccentHover || theme.Dark.SurfaceHover != nordDark.HoverBG {
+		t.Errorf("BuildThemeFor dark hover states kept nsgo defaults")
+	}
 }
 
 func TestBackdropSVGsCache(t *testing.T) {

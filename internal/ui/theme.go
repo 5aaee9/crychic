@@ -210,12 +210,18 @@ func BuildThemeFor(scheme config.ColorSchemeID, accent config.AccentChoice) *cor
 	applyPalette := func(dst *core.Palette, p Palette) {
 		dst.Background = p.ViewBG
 		dst.Surface = p.CardBG
+		dst.SurfaceHover = p.HoverBG
+		dst.SurfacePressed = p.ActiveBG
 		dst.Text = p.Text
 		dst.TextMuted = p.Subtext0
 		dst.Border = p.CardBorder
 		dst.Accent = p.Blue
+		dst.AccentHover = p.AccentFG.Faded(0.08).Over(p.Blue)
+		dst.AccentPressed = p.AccentFG.Faded(0.12).Over(p.Blue)
 		dst.AccentText = p.AccentFG
 		dst.Danger = p.Red
+		dst.Selection = p.SelectionBG
+		dst.Focus = p.FocusRing
 	}
 	applyPalette(&t.Dark, dark)
 	applyPalette(&t.Light, light)
