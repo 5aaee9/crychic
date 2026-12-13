@@ -1106,9 +1106,6 @@ detailsPrimaryBadge: 主地址
 detailsSetPrimaryAddress: 设为主地址
 detailsCopyAddress: 复制地址
 detailsRemoveAddress: 移除地址
-detailsShowMoreAddresses:
-  message: "{count, plural, other {显示另外 # 个地址}}"
-detailsShowFewerAddresses: 收起地址
 detailsRoomID: 房间 ID
 detailsSpaceID: 空间 ID
 detailsCopyID: 复制 ID
@@ -1133,6 +1130,8 @@ detailsPackUpdateFailed: "无法更新贴纸包：{err}"
 detailsPackLoadedToast: "已订阅 {name}"
 detailsPackUnloadedToast: "已退订 {name}"
 detailsCustomEmojiPacks: 贴纸包
+detailsPackCount:
+  message: "{count, plural, other {# 个贴纸包}}"
 detailsYourRole: 你的角色
 detailsCreator: 创建者
 detailsCreatorLabel: "创建者 {name}"

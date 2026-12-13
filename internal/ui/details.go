@@ -253,7 +253,6 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 	knockReason := core.NewSignal(cx, "")
 	withdrawing := core.NewSignal(cx, false)
 	scrollProgress := core.NewSignal[float32](cx, 0)
-	addressesExpanded := core.NewSignal(cx, false)
 	var scrollRef core.Ref
 
 	getDetails := func() *matrix.RoomDetails {
@@ -293,7 +292,6 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 		knockOnly.Set(false)
 		knockReason.Set("")
 		withdrawing.Set(false)
-		addressesExpanded.Set(false)
 	})
 	cx.Effect(func() {
 		_ = a.detailsPage.Get()
@@ -846,154 +844,103 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 				}
 
 				var idRows []core.Node
-				if len(allAddrs) > 0 {
-					const maxVisibleAddrs = 3
-					expanded := addressesExpanded.Get()
-					showCount := len(allAddrs)
-					if !expanded && showCount > maxVisibleAddrs {
-						showCount = maxVisibleAddrs
+				for _, item := range allAddrs {
+					alStr := string(item.alias)
+
+					labelNodes := []core.Node{
+						core.Text{
+							Content:    alStr,
+							Selectable: core.SelectableOn,
+							MaxLines:   1,
+							StyleFunc: func() core.Style {
+								p := a.palette()
+								c := p.Subtext1
+								w := core.FontWeightNormal
+								if item.isPrimary {
+									c = p.Text
+									w = core.FontWeightSemibold
+								}
+								return core.Style{
+									FlexShrink: core.Shrink(1),
+									MinWidth:   core.Pt(0),
+									FontFamily: core.FontMonospace,
+									FontSize:   12.5,
+									FontWeight: w,
+									Color:      c,
+								}
+							},
+						},
 					}
-					for i := range showCount {
-						item := allAddrs[i]
-						alStr := string(item.alias)
-
-						labelNodes := []core.Node{
-							core.Text{
-								Content:    alStr,
-								Selectable: core.SelectableOn,
-								MaxLines:   1,
-								StyleFunc: func() core.Style {
-									p := a.palette()
-									c := p.Subtext1
-									w := core.FontWeightNormal
-									if item.isPrimary {
-										c = p.Text
-										w = core.FontWeightSemibold
-									}
-									return core.Style{
-										FlexShrink: core.Shrink(1),
-										MinWidth:   core.Pt(0),
-										FontFamily: core.FontMonospace,
-										FontSize:   12.5,
-										FontWeight: w,
-										Color:      c,
-									}
-								},
-							},
-						}
-						if item.isPrimary {
-							labelNodes = append(labelNodes, core.View{
-								StyleFunc: func() core.Style {
-									return core.Style{
-										Padding:      edgesXY(6, 1),
-										CornerRadius: 999,
-										Background:   a.palette().ActiveBG,
-										FlexShrink:   core.NoShrink,
-									}
-								},
-								Children: []core.Node{
-									core.Text{
-										ContentFunc: func() string { return locales.DetailsPrimaryBadge(cx) },
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FontSize:   10.5,
-												FontWeight: core.FontWeightSemibold,
-												Color:      a.palette().Subtext1,
-											}
-										},
-									},
-								},
-							})
-						}
-
-						actions := make([]core.Node, 0, 3)
-						if !item.isPrimary && rs.setPrimaryAlias != nil {
-							al := item.alias
-							actions = append(actions, a.adwIconButtonFunc(cx, lucide.Star, func() string { return locales.DetailsSetPrimaryAddress(cx) }, nil, func() {
-								rs.setPrimaryAlias(al)
-							}))
-						}
-						actions = append(actions, a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.DetailsCopyAddress(cx) }, nil, func() {
-							copyValue(locales.RoomCopiedAddress(cx), alStr)
-						}))
-						if rs.removeAlias != nil {
-							al := item.alias
-							actions = append(actions, a.adwIconButtonFunc(cx, lucide.Trash, func() string { return locales.DetailsRemoveAddress(cx) }, nil, func() {
-								rs.removeAlias(al)
-							}))
-						}
-
-						idRows = append(idRows, core.View{
-							Style: core.Style{
-								Direction:      core.Row,
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifySpaceBetween,
-								MinHeight:      core.Pt(46),
-								Padding:        edgesXY(14, 8),
-								Gap:            8,
-							},
-							Children: []core.Node{
-								core.View{
-									Style: core.Style{
-										FlexGrow:   1,
-										FlexShrink: core.Shrink(1),
-										FlexBasis:  core.Pt(0),
-										MinWidth:   core.Pt(0),
-										Direction:  core.Row,
-										AlignItems: core.AlignCenter,
-										Gap:        8,
-									},
-									Children: labelNodes,
-								},
-								core.View{
-									Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2, FlexShrink: core.NoShrink},
-									Children: actions,
-								},
-							},
-						})
-					}
-					if len(allAddrs) > maxVisibleAddrs {
-						moreCount := len(allAddrs) - maxVisibleAddrs
-						chevron := lucide.ChevronDown()
-						if expanded {
-							chevron = lucide.ChevronUp()
-						}
-						toggleTitle := func() string {
-							if expanded {
-								return locales.DetailsShowFewerAddresses(cx)
-							}
-							return locales.DetailsShowMoreAddresses(cx, moreCount)
-						}
-						idRows = append(idRows, core.View{
-							OnPress: func(core.PressEvent) {
-								addressesExpanded.Set(!addressesExpanded.GetUntracked())
-							},
+					if item.isPrimary {
+						labelNodes = append(labelNodes, core.View{
 							StyleFunc: func() core.Style {
 								return core.Style{
-									Direction:      core.Row,
-									AlignItems:     core.AlignCenter,
-									JustifyContent: core.JustifySpaceBetween,
-									Height:         core.Pt(40),
-									Padding:        edgesXY(14, 0),
-									Hover:          &core.Style{Background: a.palette().HoverBG},
+									Padding:      edgesXY(6, 1),
+									CornerRadius: 999,
+									Background:   a.palette().ActiveBG,
+									FlexShrink:   core.NoShrink,
 								}
 							},
 							Children: []core.Node{
 								core.Text{
-									ContentFunc: toggleTitle,
+									ContentFunc: func() string { return locales.DetailsPrimaryBadge(cx) },
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 12.5, FontWeight: core.FontWeightMedium, Color: a.palette().Subtext0}
+										return core.Style{
+											FontSize:   10.5,
+											FontWeight: core.FontWeightSemibold,
+											Color:      a.palette().Subtext1,
+										}
 									},
 								},
-								adwRowTrailingIcon(core.Icon{
-									SVG: chevron,
-									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 15, Color: a.palette().Subtext0}
-									},
-								}),
 							},
 						})
 					}
+
+					actions := make([]core.Node, 0, 3)
+					if !item.isPrimary && rs.setPrimaryAlias != nil {
+						al := item.alias
+						actions = append(actions, a.adwIconButtonFunc(cx, lucide.Star, func() string { return locales.DetailsSetPrimaryAddress(cx) }, nil, func() {
+							rs.setPrimaryAlias(al)
+						}))
+					}
+					actions = append(actions, a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.DetailsCopyAddress(cx) }, nil, func() {
+						copyValue(locales.RoomCopiedAddress(cx), alStr)
+					}))
+					if rs.removeAlias != nil {
+						al := item.alias
+						actions = append(actions, a.adwIconButtonFunc(cx, lucide.Trash, func() string { return locales.DetailsRemoveAddress(cx) }, nil, func() {
+							rs.removeAlias(al)
+						}))
+					}
+
+					idRows = append(idRows, core.View{
+						Style: core.Style{
+							Direction:      core.Row,
+							AlignItems:     core.AlignCenter,
+							JustifyContent: core.JustifySpaceBetween,
+							MinHeight:      core.Pt(46),
+							Padding:        edgesXY(14, 8),
+							Gap:            8,
+						},
+						Children: []core.Node{
+							core.View{
+								Style: core.Style{
+									FlexGrow:   1,
+									FlexShrink: core.Shrink(1),
+									FlexBasis:  core.Pt(0),
+									MinWidth:   core.Pt(0),
+									Direction:  core.Row,
+									AlignItems: core.AlignCenter,
+									Gap:        8,
+								},
+								Children: labelNodes,
+							},
+							core.View{
+								Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2, FlexShrink: core.NoShrink},
+								Children: actions,
+							},
+						},
+					})
 				}
 				if rs.aliasAddRow != nil {
 					idRows = append(idRows, rs.aliasAddRow)
@@ -1053,8 +1000,11 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						))
 					}
 				}
+				// Rarely changed settings each get a subpage behind one list.
+				var navRows []core.Node
 				if len(idRows) > 0 {
-					sections = append(sections, a.adwPreferencesGroupFunc(cx, func() string { return locales.DetailsAddresses(cx) }, nil, idRows...))
+					pages[detailsPageAddresses] = []core.Node{a.adwPreferencesGroupFunc(cx, nil, nil, idRows...)}
+					navRows = append(navRows, a.detailsNavRow(cx, detailsPageAddresses, nil))
 				}
 
 				// 6. Access & Privacy (interactive controls first, deduplicated with read-only fields)
@@ -1095,7 +1045,12 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					}, nil, nil))
 				}
 				if len(accessRows) > 0 {
-					sections = append(sections, a.adwPreferencesGroupFunc(cx, func() string { return locales.DetailsAccessPrivacy(cx) }, nil, accessRows...))
+					pages[detailsPageAccess] = []core.Node{a.adwPreferencesGroupFunc(cx, nil, nil, accessRows...)}
+					var subtitle func() string
+					if d.JoinRule != "" {
+						subtitle = func() string { return formatJoinRuleLabel(locales.For(cx), d.JoinRule) }
+					}
+					navRows = append(navRows, a.detailsNavRow(cx, detailsPageAccess, subtitle))
 				}
 
 				if a.matrix != nil && !d.Unjoined {
@@ -1108,7 +1063,14 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						_ = a.rev.Get()
 						return service.CanImportImagePack(context.Background(), d.ID)
 					})
-					sections = append(sections, core.Dynamic(func(cx *core.Scope) core.Node {
+					if count := len(packList.Get()); count > 0 || canWrite.Get() {
+						var subtitle func() string
+						if count > 0 {
+							subtitle = func() string { return locales.DetailsPackCount(cx, count) }
+						}
+						navRows = append(navRows, a.detailsNavRow(cx, detailsPageStickers, subtitle))
+					}
+					pages[detailsPageStickers] = []core.Node{core.Dynamic(func(cx *core.Scope) core.Node {
 						packs, canImport := packList.Get(), canWrite.Get()
 						if len(packs) == 0 && !canImport {
 							return nil
@@ -1253,8 +1215,8 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 								},
 							))
 						}
-						return a.adwPreferencesGroupFunc(cx, func() string { return locales.DetailsCustomEmojiPacks(cx) }, nil, packRows...)
-					}))
+						return a.adwPreferencesGroupFunc(cx, nil, nil, packRows...)
+					})}
 				}
 
 				// 8. Technical & Membership Details (with inline Room Version upgrade when permitted)
@@ -1310,7 +1272,10 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 				}
 				if len(advanced) > 0 {
 					pages[detailsPageAdvanced] = advanced
-					sections = append(sections, a.adwPreferencesGroupFunc(cx, nil, nil, a.detailsNavRow(cx, detailsPageAdvanced, nil)))
+					navRows = append(navRows, a.detailsNavRow(cx, detailsPageAdvanced, nil))
+				}
+				if len(navRows) > 0 {
+					sections = append(sections, a.adwPreferencesGroupFunc(cx, nil, nil, navRows...))
 				}
 				if d.ID != "" {
 					roomID := d.ID

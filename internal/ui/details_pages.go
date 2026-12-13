@@ -14,12 +14,21 @@ import (
 type detailsPage string
 
 const (
-	detailsPageMain     detailsPage = ""
-	detailsPageAdvanced detailsPage = "advanced"
+	detailsPageMain      detailsPage = ""
+	detailsPageAddresses detailsPage = "addresses"
+	detailsPageAccess    detailsPage = "access"
+	detailsPageStickers  detailsPage = "stickers"
+	detailsPageAdvanced  detailsPage = "advanced"
 )
 
 func (p detailsPage) title(cx *core.Scope) string {
 	switch p {
+	case detailsPageAddresses:
+		return locales.DetailsAddresses(cx)
+	case detailsPageAccess:
+		return locales.DetailsAccessPrivacy(cx)
+	case detailsPageStickers:
+		return locales.DetailsCustomEmojiPacks(cx)
 	case detailsPageAdvanced:
 		return locales.DetailsAdvanced(cx)
 	}

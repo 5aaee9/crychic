@@ -340,7 +340,7 @@ func (s *settingsState) packPreviewPage(cx *core.Scope) core.Node {
 					a.adwExternalLinkIcon(),
 					func() {
 						if p := current(); p != nil && p.RoomID != "" {
-							a.openDetails(cx, p.RoomID)
+							a.openDetailsPage(cx, p.RoomID, detailsPageStickers)
 						}
 					},
 				),

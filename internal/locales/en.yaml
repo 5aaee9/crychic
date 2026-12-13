@@ -1192,9 +1192,6 @@ detailsPrimaryBadge: Primary
 detailsSetPrimaryAddress: Set as primary address
 detailsCopyAddress: Copy address
 detailsRemoveAddress: Remove address
-detailsShowMoreAddresses:
-  message: "{count, plural, one {Show # more address} other {Show # more addresses}}"
-detailsShowFewerAddresses: Show fewer addresses
 detailsRoomID: Room ID
 detailsSpaceID: Space ID
 detailsCopyID: Copy ID
@@ -1219,6 +1216,8 @@ detailsPackUpdateFailed: "Could not update pack: {err}"
 detailsPackLoadedToast: "Subscribed to {name}"
 detailsPackUnloadedToast: "Unsubscribed from {name}"
 detailsCustomEmojiPacks: Sticker Packs
+detailsPackCount:
+  message: "{count, plural, one {# pack} other {# packs}}"
 detailsYourRole: Your Role
 detailsCreator: Creator
 detailsCreatorLabel: "Creator {name}"
