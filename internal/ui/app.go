@@ -743,6 +743,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.globalSearchQuery = core.NewSignal(cx, "")
 	a.settingsOpen = core.NewSignal(cx, false)
 	a.settingsTab = core.NewSignal(cx, "profile")
+	a.settingsReveal = core.NewSignal(cx, "")
 	a.loginProxyOpen = core.NewSignal(cx, false)
 	a.loginProxyTarget = core.NewSignal(cx, "")
 	a.downloadsOpen = core.NewSignal(cx, false)

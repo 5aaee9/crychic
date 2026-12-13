@@ -150,7 +150,7 @@ type cacheStatsSnapshot struct {
 
 type settingsSection struct {
 	key   string
-	label func(*core.Scope) string
+	label func(locales.Messages) string
 	icon  func() *core.SVG
 	page  func(*settingsState, *core.Scope) core.Node
 	// developer sections are listed only in developer mode.
@@ -160,16 +160,16 @@ type settingsSection struct {
 }
 
 var settingsSections = []settingsSection{
-	{key: "profile", label: locales.SettingsTabProfile, icon: lucide.User, page: func(s *settingsState, cx *core.Scope) core.Node { return s.profilePage(cx) }, header: true},
-	{key: "general", label: locales.SettingsTabGeneral, icon: lucide.SlidersHorizontal, page: func(s *settingsState, cx *core.Scope) core.Node { return s.appearancePage(cx) }},
-	{key: "account", label: locales.SettingsTabAccount, icon: lucide.UserCog, page: func(s *settingsState, cx *core.Scope) core.Node { return s.accountPage(cx) }},
-	{key: "stickers", label: locales.SettingsTabStickers, icon: lucide.Sticker},
-	{key: "notifications", label: locales.SettingsTabNotifications, icon: lucide.Bell, page: func(s *settingsState, cx *core.Scope) core.Node { return s.notificationsPage(cx) }},
-	{key: "privacy", label: locales.SettingsTabPrivacy, icon: lucide.Shield, page: func(s *settingsState, cx *core.Scope) core.Node { return s.privacyPage(cx) }},
-	{key: "network", label: locales.SettingsTabNetwork, icon: lucide.Globe, page: func(s *settingsState, cx *core.Scope) core.Node { return s.networkPage(cx) }},
-	{key: "storage", label: locales.SettingsTabStorage, icon: lucide.HardDrive, page: func(s *settingsState, cx *core.Scope) core.Node { return s.storagePage(cx) }},
-	{key: "development", label: locales.SettingsTabDevelopment, icon: lucide.Code, page: func(s *settingsState, cx *core.Scope) core.Node { return s.developmentPage(cx) }, developer: true},
-	{key: "about", label: locales.SettingsTabAbout, icon: lucide.Info, page: func(s *settingsState, cx *core.Scope) core.Node { return s.aboutPage(cx) }},
+	{key: "profile", label: locales.Messages.SettingsTabProfile, icon: lucide.User, page: func(s *settingsState, cx *core.Scope) core.Node { return s.profilePage(cx) }, header: true},
+	{key: "general", label: locales.Messages.SettingsTabGeneral, icon: lucide.SlidersHorizontal, page: func(s *settingsState, cx *core.Scope) core.Node { return s.appearancePage(cx) }},
+	{key: "account", label: locales.Messages.SettingsTabAccount, icon: lucide.UserCog, page: func(s *settingsState, cx *core.Scope) core.Node { return s.accountPage(cx) }},
+	{key: "stickers", label: locales.Messages.SettingsTabStickers, icon: lucide.Sticker},
+	{key: "notifications", label: locales.Messages.SettingsTabNotifications, icon: lucide.Bell, page: func(s *settingsState, cx *core.Scope) core.Node { return s.notificationsPage(cx) }},
+	{key: "privacy", label: locales.Messages.SettingsTabPrivacy, icon: lucide.Shield, page: func(s *settingsState, cx *core.Scope) core.Node { return s.privacyPage(cx) }},
+	{key: "network", label: locales.Messages.SettingsTabNetwork, icon: lucide.Globe, page: func(s *settingsState, cx *core.Scope) core.Node { return s.networkPage(cx) }},
+	{key: "storage", label: locales.Messages.SettingsTabStorage, icon: lucide.HardDrive, page: func(s *settingsState, cx *core.Scope) core.Node { return s.storagePage(cx) }},
+	{key: "development", label: locales.Messages.SettingsTabDevelopment, icon: lucide.Code, page: func(s *settingsState, cx *core.Scope) core.Node { return s.developmentPage(cx) }, developer: true},
+	{key: "about", label: locales.Messages.SettingsTabAbout, icon: lucide.Info, page: func(s *settingsState, cx *core.Scope) core.Node { return s.aboutPage(cx) }},
 }
 
 // settingsState holds the signals and helpers shared by every settings tab.
@@ -204,6 +204,8 @@ type settingsState struct {
 	matrixEncryptionOpen *core.Signal[bool]
 	stickersTab          *core.Signal[string]
 	previewPack          *core.Signal[*matrix.ImagePackSubscription]
+	// flash is the title of the row a search found.
+	flash *core.Signal[string]
 }
 
 func newSettingsState(cx *core.Scope, a *App) *settingsState {
@@ -229,6 +231,7 @@ func newSettingsState(cx *core.Scope, a *App) *settingsState {
 		matrixEncryptionOpen: core.NewSignal(cx, false),
 		stickersTab:          core.NewSignal(cx, "subscribed"),
 		previewPack:          core.NewSignal[*matrix.ImagePackSubscription](cx, nil),
+		flash:                core.NewSignal(cx, ""),
 	}
 	return s
 }
@@ -680,7 +683,7 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 					},
 				},
 				core.Text{
-					ContentFunc: func() string { return item.label(s.cx) },
+					ContentFunc: func() string { return item.label(locales.For(s.cx)) },
 					MaxLines:    1,
 					StyleFunc: func() core.Style {
 						p := s.app.palette()
@@ -899,6 +902,7 @@ func (s *settingsState) refreshControl(cx *core.Scope, when func() bool, loading
 }
 
 func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node {
+	settingsAnchorsKey.Provide(cx, &settingsAnchors{reveal: s.app.settingsReveal, flash: s.flash})
 	return core.View{
 		StyleFunc: func() core.Style {
 			return core.Style{
@@ -1120,7 +1124,7 @@ func (s *settingsState) showSettingsSubpage() bool {
 func (s *settingsState) sectionTitle(cx *core.Scope, sec string) string {
 	for _, def := range settingsSections {
 		if def.key == sec {
-			return def.label(cx)
+			return def.label(locales.For(cx))
 		}
 	}
 	return locales.SettingsTabProfile(cx)

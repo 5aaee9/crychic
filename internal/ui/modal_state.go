@@ -23,9 +23,12 @@ type modalState struct {
 	globalSearchQuery *core.Signal[string]
 	settingsOpen      *core.Signal[bool]
 	settingsTab       *core.Signal[string]
-	loginProxyOpen    *core.Signal[bool]
-	loginProxyTarget  *core.Signal[string]
-	downloadsOpen     *core.Signal[bool]
+	// settingsReveal is the title of the settings row to reveal once its
+	// page shows.
+	settingsReveal   *core.Signal[string]
+	loginProxyOpen   *core.Signal[bool]
+	loginProxyTarget *core.Signal[string]
+	downloadsOpen    *core.Signal[bool]
 	// changePasswordOpen is true while the password dialog is open.
 	changePasswordOpen *core.Signal[bool]
 	// deactivateOpen is true while the account deactivation dialog is open.

@@ -22,7 +22,7 @@ var snappyCurve = core.Curve{X1: 0.16, Y1: 1, X2: 0.3, Y2: 1}
 // adwTitledToggleRow renders a boxed-list row with a title above a
 // full-width toggle group. Use it when titles or option labels are long.
 func (a *App) adwTitledToggleRow(cx *core.Scope, title func() string, opts []adwToggleOption) core.Node {
-	return core.View{
+	return a.settingsAnchor(cx, title, core.View{
 		LabelFunc: title,
 		Style:     core.Style{Padding: edgesXY(14, 12), Gap: 8},
 		Children: []core.Node{
@@ -34,7 +34,7 @@ func (a *App) adwTitledToggleRow(cx *core.Scope, title func() string, opts []adw
 			},
 			a.adwToggleGroup(cx, opts...),
 		},
-	}
+	}, true)
 }
 
 // adwInlineToggleRow renders a boxed-list row with a title and an inline
@@ -42,7 +42,7 @@ func (a *App) adwTitledToggleRow(cx *core.Scope, title func() string, opts []adw
 // line at the usual container width, so sibling rows share one layout; on
 // narrower containers the toggle group wraps under the title.
 func (a *App) adwInlineToggleRow(cx *core.Scope, title func() string, opts []adwToggleOption) core.Node {
-	return core.View{
+	return a.settingsAnchor(cx, title, core.View{
 		LabelFunc: title,
 		Style: core.Style{
 			Direction:      core.Row,
@@ -63,7 +63,7 @@ func (a *App) adwInlineToggleRow(cx *core.Scope, title func() string, opts []adw
 			},
 			a.adwInlineToggleGroup(cx, title, opts...),
 		},
-	}
+	}, true)
 }
 
 // adwButtonKind selects a Libadwaita button style class.
@@ -154,10 +154,10 @@ func (a *App) adwPreferencesGroupFunc(cx *core.Scope, title, description func() 
 		})
 	}
 	children = append(children, a.adwBoxedList(cx, rows...))
-	return core.View{
+	return a.settingsAnchor(cx, title, core.View{
 		Style:    core.Style{Gap: 6},
 		Children: children,
-	}
+	}, false)
 }
 
 // adwEntryRowFunc renders an AdwEntryRow with reactive title and placeholder.
@@ -240,7 +240,7 @@ func (a *App) adwEntryRowWithSuffixFunc(cx *core.Scope, title, placeholder func(
 		children = append(children, suffix)
 	}
 
-	return core.View{
+	return a.settingsAnchor(cx, title, core.View{
 		NoFocus: true,
 		OnPress: func(core.PressEvent) { inputRef.Focus() },
 		StyleFunc: func() core.Style {
@@ -254,7 +254,7 @@ func (a *App) adwEntryRowWithSuffixFunc(cx *core.Scope, title, placeholder func(
 			}
 		},
 		Children: children,
-	}
+	}, true)
 }
 
 // adwActionRow renders a GNOME HIG AdwActionRow inside a boxed list.
@@ -333,7 +333,7 @@ func (a *App) adwActionRowWithPrefixFunc(cx *core.Scope, prefix core.Node, title
 	if onPress != nil {
 		v.OnPress = func(core.PressEvent) { onPress() }
 	}
-	return v
+	return a.settingsAnchor(cx, title, v, true)
 }
 
 // adwMonoActionRow renders an adwActionRow whose subtitle is a monospace,
@@ -399,7 +399,7 @@ func (a *App) adwMonoActionRowFunc(cx *core.Scope, title func() string, subtitle
 	if onPress != nil {
 		v.OnPress = func(core.PressEvent) { onPress() }
 	}
-	return v
+	return a.settingsAnchor(cx, title, v, true)
 }
 
 // adwPillButton renders a GNOME HIG .pill button sized to its label.
@@ -841,7 +841,7 @@ func (a *App) adwComboRowFunc(
 			open.Set(v)
 		}
 	}
-	return menu
+	return a.settingsAnchor(cx, title, menu, true)
 }
 
 // adwContextMenu renders a Libadwaita-styled right-click popover menu.

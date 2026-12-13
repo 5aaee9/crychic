@@ -454,6 +454,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		}
 		if p.mode == paletteCommands || (p.mode == paletteAll && p.text != "") {
 			in.commands = matchPaletteActions(a.paletteCommands(cx), p.text)
+			in.settings = matchPaletteActions(a.paletteSettings(cx), p.text)
 		}
 		if p.mode == paletteAll && p.text != "" {
 			in.find = findActions(p.text)
