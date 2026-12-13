@@ -19,6 +19,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/matrix/mxlink"
 	"crychic/internal/state"
 )
 
@@ -267,7 +268,7 @@ func previewCandidateURL(msgType, body string) string {
 	}
 	for _, loc := range PlainURLRe.FindAllStringIndex(body, -1) {
 		raw := body[loc[0]:loc[1]]
-		if u, err := url.Parse(raw); err == nil && u.Host != "" && !isPermalinkURL(u) {
+		if u, err := url.Parse(raw); err == nil && u.Host != "" && !mxlink.IsPermalinkURL(u) {
 			return raw
 		}
 	}

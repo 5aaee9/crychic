@@ -12,12 +12,13 @@ import (
 
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/mxlink"
 	"crychic/internal/state"
 )
 
 var (
-	mxUserIDRe    = regexp.MustCompile(`@[a-zA-Z0-9._=\-/+]+:[a-zA-Z0-9.-]+(?::[0-9]+)?`)
-	mxRoomAliasRe = regexp.MustCompile(`#[a-zA-Z0-9._=\-/+]+:[a-zA-Z0-9.-]+(?::[0-9]+)?`)
+	mxUserIDRe    = regexp.MustCompile("@" + mxlink.LocalpartAndServer)
+	mxRoomAliasRe = regexp.MustCompile("#" + mxlink.LocalpartAndServer)
 	// Room v12 IDs carry no server part.
 	mxRoomIDRe = regexp.MustCompile(`![a-zA-Z0-9._=\-/+]+(?::[a-zA-Z0-9.-]+(?::[0-9]+)?)?`)
 )
@@ -31,24 +32,8 @@ type MatrixLink struct {
 	Via   []string
 }
 
-// permalinkHosts lists the hosts that serve matrix.to-format permalinks.
-var permalinkHosts = []string{"matrix.to", "link.sable.moe"}
-
-func isPermalinkURL(u *url.URL) bool {
-	if u.Scheme != "https" && u.Scheme != "http" {
-		return false
-	}
-	host := strings.ToLower(u.Hostname())
-	for _, h := range permalinkHosts {
-		if host == h {
-			return true
-		}
-	}
-	return false
-}
-
 // ParseMatrixLink parses a matrix: URI (matrix:u/, matrix:r/, matrix:roomid/,
-// optionally with /e/<event>) or a permalink on one of permalinkHosts.
+// optionally with /e/<event>) or a supported permalink.
 func ParseMatrixLink(raw string) (MatrixLink, bool) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
@@ -73,7 +58,7 @@ func ParseMatrixLink(raw string) (MatrixLink, bool) {
 			}
 			uri.Sigil2, uri.MXID2 = '$', ev
 		}
-	case isPermalinkURL(u):
+	case mxlink.IsPermalinkURL(u):
 		// ProcessMatrixToURL only accepts matrix.to hosts; the format is the same.
 		mt := *u
 		mt.Host = "matrix.to"
