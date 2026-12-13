@@ -1179,8 +1179,6 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message) core.St
 	if m != nil {
 		if m.IsRedacted || m.DecryptionError != "" || m.UnsupportedType != "" {
 			textColor = p.Overlay1
-		} else if m.IsPending {
-			textColor = p.Subtext0
 		}
 	}
 	codeBase := core.Style{
@@ -1202,6 +1200,7 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message) core.St
 			Color:          textColor,
 			Gap:            6,
 			SelectionColor: p.SelectionBG,
+			Opacity:        messageBodyOpacity(m),
 		}
 	case textview.PartHeading:
 		return core.Style{FontWeight: core.FontWeightSemibold, Color: textColor, Margin: core.Edges{Top: 4}}
@@ -1290,4 +1289,18 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message) core.St
 	default:
 		return core.Style{}
 	}
+}
+
+// pendingMessageOpacity dims a message being sent about as far as Subtext0
+// is from Text in both palettes.
+const pendingMessageOpacity = 0.78
+
+// messageBodyOpacity dims the body of a message still being sent. Opacity is
+// the body's own property rather than a color its texts inherit, so links,
+// pills and code dim with it and every part brightens together once sent.
+func messageBodyOpacity(m *state.Message) core.Opacity {
+	if m != nil && m.IsPending {
+		return core.Alpha(pendingMessageOpacity)
+	}
+	return core.Alpha(1)
 }

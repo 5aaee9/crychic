@@ -1464,3 +1464,60 @@ func TestBareUserIDsRenderAsPills(t *testing.T) {
 	app.Find("label:Mention @bob:foo.bar")
 	app.Find("label:Mention @carol:foo.bar")
 }
+
+// A message being sent dims by its body's opacity, not by a text color its
+// paragraphs inherit, so every part of it brightens together once sent.
+func TestPendingMessageDimsByOpacity(t *testing.T) {
+	t0 := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	rid := id.RoomID("!current:foo.bar")
+	me := id.UserID("@me:foo.bar")
+	msgs := func(pending bool) []*state.Message {
+		rich := &state.Message{EventID: "$rich", TransactionID: "t1", RoomID: rid, Sender: me, SenderName: "Me", Timestamp: t0,
+			Body: "# Title\n\nrich paragraph", FormattedBody: "<h1>Title</h1><p>rich paragraph</p><ul><li>list item</li></ul>"}
+		plain := &state.Message{EventID: "$plain", TransactionID: "t2", RoomID: rid, Sender: me, SenderName: "Me", Timestamp: t0.Add(time.Minute),
+			Body: "plain paragraph"}
+		if pending {
+			rich.EventID, rich.IsPending = "~t1", true
+			plain.EventID, plain.IsPending = "~t2", true
+		}
+		return []*state.Message{rich, plain}
+	}
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn, s.Account.Verified, s.Account.UserID = true, true, me
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Lobby"}
+		for _, m := range msgs(true) {
+			s.UpsertMessageLocked(rid, m)
+		}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 900))
+	app.Advance(0)
+	check := func(stage string, opacity float32) {
+		t.Helper()
+		bodies := app.Query("id:message-body")
+		if len(bodies) != 2 {
+			t.Fatalf("%s: %d message bodies, want 2", stage, len(bodies))
+		}
+		for _, b := range bodies {
+			if got := b.Style.Opacity; got != opacity {
+				t.Fatalf("%s: body opacity %v, want %v", stage, got, opacity)
+			}
+		}
+		for _, sel := range []string{"text:rich paragraph", "text:list item", "text:plain paragraph"} {
+			if got := app.Find(sel).TextStyle.Color; got != a.palette().Text {
+				t.Fatalf("%s: %s color %v, want Text", stage, sel, got)
+			}
+		}
+	}
+	check("sending", pendingMessageOpacity)
+	st.WithLock(func(s *state.Store) {
+		for _, m := range msgs(false) {
+			s.UpsertMessageLocked(rid, m)
+		}
+	})
+	a.NotifyStateChanged()
+	app.Advance(0)
+	check("sent", 1)
+}

@@ -1967,6 +1967,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 													var cachedDocActor emoteActor
 													var cachedDoc textview.Document
 													return textview.TextView{
+														TestID: "message-body",
 														DocumentFunc: func() textview.Document {
 															m := msgAt()
 															if m == nil {
@@ -2097,6 +2098,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																},
 																Children: []core.Node{
 																	core.Text{
+																		TestID: "message-body",
 																		ContentFunc: func() string {
 																			if m := msgAt(); m != nil {
 																				return formatMessageBodyText(locales.For(bodyCx), m)
@@ -2110,8 +2112,6 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																			if m := msgAt(); m != nil {
 																				if m.DecryptionError != "" || m.UnsupportedType != "" {
 																					c = p.Overlay1
-																				} else if m.IsPending {
-																					c = p.Subtext0
 																				}
 																			}
 																			return core.Style{
@@ -2121,6 +2121,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																				FontStyle:      noticeFontStyle(msgAt()),
 																				Color:          c,
 																				SelectionColor: p.SelectionBG,
+																				Opacity:        messageBodyOpacity(msgAt()),
 																			}
 																		},
 																	},
