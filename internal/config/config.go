@@ -170,6 +170,7 @@ type HiddenStickerPack struct {
 
 // Preferences holds user-configurable UI and client settings.
 type Preferences struct {
+	Proxy       ProxyPrefs     `json:"proxy,omitzero"`
 	Theme       ThemeMode      `json:"theme,omitempty"`
 	Appearance  AppearanceMode `json:"appearance,omitempty"`
 	ColorScheme ColorSchemeID  `json:"color_scheme,omitempty"`
@@ -240,6 +241,7 @@ type Preferences struct {
 
 // Clone returns a deep copy of p safe to pass to background goroutines.
 func (p Preferences) Clone() Preferences {
+	p.Proxy = p.Proxy.Clone()
 	p.CollapsedSubSpaces = slices.Clone(p.CollapsedSubSpaces)
 	p.HiddenStickerPacks = slices.Clone(p.HiddenStickerPacks)
 	if p.RecentStickers != nil {
@@ -337,6 +339,7 @@ func LoadPreferences(dir string) Preferences {
 	}
 	prefs.Language = strings.TrimSpace(prefs.Language)
 	prefs.Translation.normalizeLoaded()
+	prefs.Proxy.normalizeLoaded()
 	if prefs.MediaCacheMB < 128 || prefs.MediaCacheMB > 8192 {
 		prefs.MediaCacheMB = 1024
 	}
@@ -372,6 +375,9 @@ func LoadPreferences(dir string) Preferences {
 
 // SavePreferences writes preferences atomically to disk.
 func SavePreferences(dir string, prefs Preferences) error {
+	if err := prefs.Proxy.Validate(); err != nil {
+		return err
+	}
 	if dir == "" {
 		return nil
 	}
