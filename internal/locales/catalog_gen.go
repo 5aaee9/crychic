@@ -186,8 +186,6 @@ var Parameters = map[string][]string{
 	"StatusCallBusy":                    {"actor"},
 	"StatusCallFailed":                  {"actor"},
 	"StatusCallRejected":                {"actor"},
-	"MsgDeletedSelf":                    {"actor"},
-	"MsgDeletedSelfReason":              {"actor", "reason"},
 	"MsgDeletedOther":                   {"actor", "sender"},
 	"MsgDeletedOtherReason":             {"actor", "sender", "reason"},
 	"MsgDeletedGenericReason":           {"reason"},
@@ -492,8 +490,6 @@ type Translation struct {
 	StatusCallBusy                    func(actor string) string
 	StatusCallFailed                  func(actor string) string
 	StatusCallRejected                func(actor string) string
-	MsgDeletedSelf                    func(actor string) string
-	MsgDeletedSelfReason              func(actor string, reason string) string
 	MsgDeletedOther                   func(actor string, sender string) string
 	MsgDeletedOtherReason             func(actor string, sender string, reason string) string
 	MsgDeletedGenericReason           func(reason string) string
@@ -3467,12 +3463,6 @@ func Supply(lang string, t Translation) {
 	}
 	if t.StatusCallRejected != nil {
 		s.StatusCallRejected = t.StatusCallRejected
-	}
-	if t.MsgDeletedSelf != nil {
-		s.MsgDeletedSelf = t.MsgDeletedSelf
-	}
-	if t.MsgDeletedSelfReason != nil {
-		s.MsgDeletedSelfReason = t.MsgDeletedSelfReason
 	}
 	if t.MsgDeletedOther != nil {
 		s.MsgDeletedOther = t.MsgDeletedOther
@@ -11244,58 +11234,6 @@ func (msgs Messages) StatusCallRejected(actor string) string {
 			return msgs.arg(actor) + " declined the call"
 		case "zh-Hans":
 			return actor + " 拒绝了通话"
-		}
-	}
-}
-
-// MsgDeletedSelf says "{actor} deleted a message"
-// in the language the app shows under cx.
-func MsgDeletedSelf(cx *core.Scope, actor string) string { return For(cx).MsgDeletedSelf(actor) }
-
-// MsgDeletedSelf is the package's MsgDeletedSelf in the language of msgs.
-func (msgs Messages) MsgDeletedSelf(actor string) string {
-	if i18n.IsPseudo(msgs.lang) {
-		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.MsgDeletedSelf(actor))
-	}
-	s := supplied.Load()
-	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if s != nil {
-			if f := (*s)[lang].MsgDeletedSelf; f != nil {
-				return f(actor)
-			}
-		}
-		switch lang {
-		case "", "en":
-			return msgs.arg(actor) + " deleted a message"
-		case "zh-Hans":
-			return actor + " 删除了一条消息"
-		}
-	}
-}
-
-// MsgDeletedSelfReason says "{actor} deleted a message ({reason})"
-// in the language the app shows under cx.
-func MsgDeletedSelfReason(cx *core.Scope, actor string, reason string) string {
-	return For(cx).MsgDeletedSelfReason(actor, reason)
-}
-
-// MsgDeletedSelfReason is the package's MsgDeletedSelfReason in the language of msgs.
-func (msgs Messages) MsgDeletedSelfReason(actor string, reason string) string {
-	if i18n.IsPseudo(msgs.lang) {
-		return i18n.Pseudo(msgs.lang, Messages{lang: Source, mark: true}.MsgDeletedSelfReason(actor, reason))
-	}
-	s := supplied.Load()
-	for lang := msgs.lang; ; lang = i18n.Parent(lang) {
-		if s != nil {
-			if f := (*s)[lang].MsgDeletedSelfReason; f != nil {
-				return f(actor, reason)
-			}
-		}
-		switch lang {
-		case "", "en":
-			return msgs.arg(actor) + " deleted a message (" + msgs.arg(reason) + ")"
-		case "zh-Hans":
-			return actor + " 删除了一条消息（" + reason + "）"
 		}
 	}
 }

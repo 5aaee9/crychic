@@ -580,8 +580,6 @@ statusCallFailed: "{actor} 结束了通话（通话失败）"
 statusCallRejected: "{actor} 拒绝了通话"
 
 # Message redaction & decryption
-msgDeletedSelf: "{actor} 删除了一条消息"
-msgDeletedSelfReason: "{actor} 删除了一条消息（{reason}）"
 msgDeletedOther: "{actor} 删除了 {sender} 的消息"
 msgDeletedOtherReason: "{actor} 删除了 {sender} 的消息（{reason}）"
 msgDeletedGeneric: 消息已删除

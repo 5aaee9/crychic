@@ -660,8 +660,6 @@ statusCallFailed: "{actor} ended the call (call failed)"
 statusCallRejected: "{actor} declined the call"
 
 # Message redaction & decryption
-msgDeletedSelf: "{actor} deleted a message"
-msgDeletedSelfReason: "{actor} deleted a message ({reason})"
 msgDeletedOther: "{actor} deleted {sender}'s message"
 msgDeletedOtherReason: "{actor} deleted {sender}'s message ({reason})"
 msgDeletedGeneric: Message deleted
