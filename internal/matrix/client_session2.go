@@ -84,6 +84,7 @@ func (s *Service) Logout(ctx context.Context) error {
 		}
 		cancel()
 	}
+	s.historySearch.reset()
 	if s.sqlDB != nil {
 		_ = s.sqlDB.Close()
 		s.sqlDB = nil
@@ -94,7 +95,6 @@ func (s *Service) Logout(ctx context.Context) error {
 			s.log.Warn().Err(err).Str("path", p).Msg("Failed to remove matrix database file on logout")
 		}
 	}
-	s.unreadSearch.reset()
 	if err := s.slidingCursors().Clear(); err != nil {
 		s.log.Warn().Err(err).Msg("Failed to remove sliding sync cursors on logout")
 	}

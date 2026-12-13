@@ -398,6 +398,7 @@ func (s *Service) Stop() {
 	if s.net != nil {
 		s.net.stop()
 	}
+	s.historySearch.reset()
 	if s.sqlDB != nil {
 		_ = s.sqlDB.Close()
 	}

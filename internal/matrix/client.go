@@ -52,7 +52,7 @@ type Service struct {
 	media    *MediaManager
 	verifier *verifier
 
-	unreadSearch unreadSearch
+	historySearch historySearch
 
 	onChange        func()
 	onSessionState  func(raw any)
@@ -236,6 +236,7 @@ func (s *Service) openClient(ctx context.Context, secrets SecretStore) error {
 	rawDB.Log = dbutil.ZeroLogger(s.log.With().Str("component", "db").Logger())
 
 	s.sqlDB = sqlDB
+	s.historySearch.open()
 
 	hicli.DefaultInitialDeviceDisplayName = "Crychic Desktop"
 	s.client = hicli.New(

@@ -130,6 +130,12 @@ type unreadGap struct {
 	stored     state.UnreadCounts
 }
 
+// unknownUnread reports unread events whose count needs the read position,
+// which is older than the stored timeline.
+func (g unreadGap) unknownUnread() bool {
+	return !g.ownLocal && g.hasReceipt && g.stored.Messages > 0
+}
+
 func queryUnreadGap(ctx context.Context, db *sql.DB, roomID id.RoomID, self id.UserID) (unreadGap, error) {
 	var g unreadGap
 	err := db.QueryRowContext(ctx, unreadGapQuery, roomID, self, database.PrevBatchPaginationComplete).
@@ -137,19 +143,29 @@ func queryUnreadGap(ctx context.Context, db *sql.DB, roomID id.RoomID, self id.U
 	return g, err
 }
 
-// unreadSearchLimit bounds how many older events are fetched per room to find
+// historySearchLimit bounds how many older events are fetched per room to find
 // the read position; beyond it the badge shows the limit with a plus.
-const unreadSearchLimit = 100
+const historySearchLimit = 100
 
 // refreshUnreadCounts recomputes the unread counts of rooms from the local
 // database: each room's badge counts its main timeline and all its threads.
 // A room whose read position is older than its stored timeline shows a
-// pending marker while older events are fetched to count from.
+// pending marker while older events are fetched to count from. Rooms without
+// a stored message to preview fetch older events the same way.
 func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 	if s.sqlDB == nil || len(rooms) == 0 {
 		return
 	}
 	self := s.selfUserID()
+	previewMissing := make(map[id.RoomID]bool)
+	s.store.WithRLock(func(st *state.Store) {
+		for _, roomID := range rooms {
+			if r := st.Rooms[roomID]; r != nil && !r.IsSpace && r.Preview.Kind == state.PreviewNone {
+				previewMissing[roomID] = true
+			}
+		}
+	})
+	previewRows := make(map[database.EventRowID]id.RoomID)
 	type result struct {
 		room    id.RoomID
 		total   state.UnreadCounts
@@ -166,23 +182,30 @@ func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 			continue
 		}
 		res := result{room: roomID, threads: make(map[id.EventID]state.UnreadCounts)}
-		if len(byThread) == 0 {
+		if len(byThread) == 0 || previewMissing[roomID] {
 			gap, err := queryUnreadGap(ctx, s.sqlDB, roomID, self)
+			searched := s.historySearch.searched(roomID)
 			if err != nil {
 				s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to check unread read position")
-			} else if !gap.ownLocal && gap.hasReceipt && gap.stored.Messages > 0 {
-				searched := s.unreadSearch.searched(roomID)
-				if gap.moreBefore && !searched && gap.stored.Messages < unreadSearchLimit {
+			} else if previewMissing[roomID] {
+				if rowID, err := latestMainMessageRowID(ctx, s.sqlDB, roomID); err == nil && rowID != 0 {
+					previewRows[rowID] = roomID
+				} else if err == nil && gap.moreBefore && !searched {
+					s.queueHistorySearch(roomID)
+				}
+			}
+			if err == nil && len(byThread) == 0 && gap.unknownUnread() {
+				if gap.moreBefore && !searched && gap.stored.Messages < historySearchLimit {
 					res.pending = true
-					s.queueUnreadSearch(roomID)
+					s.queueHistorySearch(roomID)
 				} else {
 					res.capped = gap.moreBefore
 					res.total = gap.stored
 					if res.capped {
 						res.total = state.UnreadCounts{
-							Messages:      min(res.total.Messages, unreadSearchLimit),
-							Notifications: min(res.total.Notifications, unreadSearchLimit),
-							Highlights:    min(res.total.Highlights, unreadSearchLimit),
+							Messages:      min(res.total.Messages, historySearchLimit),
+							Notifications: min(res.total.Notifications, historySearchLimit),
+							Highlights:    min(res.total.Highlights, historySearchLimit),
 						}
 					}
 					res.main = res.total.Messages
@@ -213,6 +236,7 @@ func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 		}
 		st.RebuildSpacesLocked()
 	})
+	s.resolveMissingRoomPreviews(previewRows)
 }
 
 // threadedReceipts reports whether the server takes receipts with a
