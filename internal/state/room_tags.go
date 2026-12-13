@@ -5,6 +5,7 @@ package state
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 
 	"maunium.net/go/mautrix/event"
@@ -33,6 +34,21 @@ func userTagGroups(rooms []*Room, order RoomOrder) []TagGroup {
 	}
 	slices.SortFunc(groups, func(a, b TagGroup) int { return cmp.Compare(a.Tag, b.Tag) })
 	return groups
+}
+
+// UserTags returns every user-defined tag on a joined room, sorted.
+func (s *Store) UserTags() []event.RoomTag {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	seen := map[event.RoomTag]struct{}{}
+	for _, r := range s.Rooms {
+		for tag := range r.Tags {
+			if tag.IsUserDefined() {
+				seen[tag] = struct{}{}
+			}
+		}
+	}
+	return slices.Sorted(maps.Keys(seen))
 }
 
 // compareTagOrder sorts by the m.tag order, lowest first, with rooms that

@@ -340,6 +340,17 @@ func (s *Service) SetRoomLowPriority(ctx context.Context, roomID id.RoomID, low 
 	return s.SetRoomTag(ctx, roomID, event.RoomTagLowPriority, low)
 }
 
+// maxRoomTagBytes is the Matrix limit on a tag name.
+const maxRoomTagBytes = 255
+
+// UserRoomTag returns the user-defined tag named name. ok is false when name
+// is blank or the tag would exceed the Matrix length limit.
+func UserRoomTag(name string) (tag event.RoomTag, ok bool) {
+	name = strings.TrimSpace(name)
+	tag = event.RoomTag("u." + name)
+	return tag, name != "" && len(tag) <= maxRoomTagBytes
+}
+
 // SetRoomTag adds or removes tag on roomID. Adding it first removes its
 // exclusive tag when the room has it; that removal is best effort.
 func (s *Service) SetRoomTag(ctx context.Context, roomID id.RoomID, tag event.RoomTag, on bool) error {

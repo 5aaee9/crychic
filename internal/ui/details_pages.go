@@ -16,6 +16,7 @@ type detailsPage string
 const (
 	detailsPageMain      detailsPage = ""
 	detailsPageEdit      detailsPage = "edit"
+	detailsPageTags      detailsPage = "tags"
 	detailsPageAddresses detailsPage = "addresses"
 	detailsPageAccess    detailsPage = "access"
 	detailsPageStickers  detailsPage = "stickers"
@@ -29,6 +30,8 @@ func (p detailsPage) title(cx *core.Scope, isSpace bool) string {
 			return locales.DetailsEditSpace(cx)
 		}
 		return locales.DetailsEditRoom(cx)
+	case detailsPageTags:
+		return locales.DetailsTags(cx)
 	case detailsPageAddresses:
 		return locales.DetailsAddresses(cx)
 	case detailsPageAccess:

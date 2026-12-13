@@ -238,6 +238,8 @@ roomLowPrioMoved: Moved to low priority
 roomLowPrioRemoved: Removed from low priority
 roomLowPrioSet: Low Priority
 roomLowPrioUnset: Remove from Low Priority
+roomTagsMenu: Tags…
+roomTagUpdateFailed: "Could not update tags: {err}"
 roomNotifyDefault: Default
 roomNotifyAll: All Messages
 roomNotifyAllShort: All
@@ -1225,6 +1227,10 @@ membersKnockCount:
 # Room, space & user details
 detailsTitle: Details
 detailsAdvanced: Advanced
+detailsTags: Tags
+detailsNewTag: New Tag
+detailsAddTag: Add Tag
+detailsTagTooLong: Tag name is too long
 detailsEditRoom: Edit Room
 detailsEditSpace: Edit Space
 detailsUnavailable: No details available.

@@ -1030,6 +1030,11 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 				}
 				// Rarely changed settings each get a subpage behind one list.
 				var navRows []core.Node
+				if d.ID != "" && !d.Unjoined {
+					roomID := d.ID
+					pages[detailsPageTags] = a.roomTagsPage(cx, roomID)
+					navRows = append(navRows, a.detailsNavRow(cx, detailsPageTags, func() string { return roomTagNames(a.roomUserTags(roomID)) }))
+				}
 				if len(idRows) > 0 {
 					pages[detailsPageAddresses] = []core.Node{a.adwPreferencesGroupFunc(cx, nil, nil, idRows...)}
 					navRows = append(navRows, a.detailsNavRow(cx, detailsPageAddresses, nil))

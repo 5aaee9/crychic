@@ -77,3 +77,31 @@ func TestRoomDetailsSubpages(t *testing.T) {
 	app.Settle()
 	app.Find("role:dialog >> text:Room Version")
 }
+
+func TestRoomDetailsTagsPage(t *testing.T) {
+	const room = id.RoomID("!tags:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[room] = &state.Room{ID: room, Name: "Desk", Tags: event.Tags{"u.work": {}, event.RoomTagFavourite: {}}}
+		s.Rooms["!other:example.org"] = &state.Room{ID: "!other:example.org", Name: "Other", Tags: event.Tags{"u.art": {}}}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700))
+	app.Advance(0)
+	a.postToRoot(func(cx *core.Scope) {
+		a.openDetailsPage(cx, room, detailsPageMain)
+		a.detailsData.Set(&matrix.RoomDetails{ID: room, Name: "Desk", Abbr: "D"})
+	})
+	app.Settle()
+
+	// The nav row summarises the room's own tags.
+	app.Find("role:dialog >> text:work")
+	app.Press("role:dialog >> text:Tags")
+	app.Settle()
+	// Every tag in use is offered, including ones on other rooms.
+	app.Find("role:dialog >> text:art")
+	app.Find("role:dialog >> text:New Tag")
+}
