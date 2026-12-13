@@ -4,6 +4,7 @@
 package matrix
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -78,17 +79,49 @@ func (m *MediaManager) DownloadAttachment(
 	expectedSize int64,
 	onProgress func(downloaded, total int64),
 ) (string, error) {
+	target := func() (string, error) { return attachmentTarget(destDir, filename) }
+	return m.saveAttachment(ctx, mxc, encFile, target, false, expectedSize, onProgress)
+}
+
+// SaveAttachmentAs downloads the attachment as DownloadAttachment does and
+// writes it to path, replacing any file there once the download is whole.
+func (m *MediaManager) SaveAttachmentAs(
+	ctx context.Context,
+	mxc id.ContentURIString,
+	encFile *event.EncryptedFileInfo,
+	path string,
+	expectedSize int64,
+	onProgress func(downloaded, total int64),
+) (string, error) {
+	target := func() (string, error) { return path, nil }
+	return m.saveAttachment(ctx, mxc, encFile, target, true, expectedSize, onProgress)
+}
+
+func (m *MediaManager) saveAttachment(
+	ctx context.Context,
+	mxc id.ContentURIString,
+	encFile *event.EncryptedFileInfo,
+	attachmentPath func() (string, error),
+	replace bool,
+	expectedSize int64,
+	onProgress func(downloaded, total int64),
+) (string, error) {
 	if m == nil || mxc == "" {
 		return "", errors.New("missing attachment media URI")
 	}
 	if m.cache != nil {
 		// A video played earlier is already a file.
 		if src, ok, err := m.cache.MediaFile(ctx, mediaFileKey(mxc)); err == nil && ok {
-			target, err := attachmentTarget(destDir, filename)
+			target, err := attachmentPath()
 			if err != nil {
 				return "", err
 			}
-			n, err := copyFile(src, target)
+			in, err := os.Open(src)
+			if err != nil {
+				return "", fmt.Errorf("save attachment: %w", err)
+			}
+			n, err := writeAttachment(target, in, replace)
+			_ = in.Close()
 			if err != nil {
 				return "", fmt.Errorf("save attachment: %w", err)
 			}
@@ -144,11 +177,11 @@ func (m *MediaManager) DownloadAttachment(
 		}
 	}
 
-	target, err := attachmentTarget(destDir, filename)
+	target, err := attachmentPath()
 	if err != nil {
 		return "", err
 	}
-	if err := os.WriteFile(target, data, 0o600); err != nil {
+	if _, err := writeAttachment(target, bytes.NewReader(data), replace); err != nil {
 		return "", fmt.Errorf("save attachment: %w", err)
 	}
 	return target, nil
@@ -168,26 +201,32 @@ func attachmentTarget(destDir, filename string) (string, error) {
 	if err := os.MkdirAll(destDir, 0o755); err != nil {
 		return "", fmt.Errorf("create downloads directory: %w", err)
 	}
-	return uniqueFilePath(destDir, sanitizeFilename(filename)), nil
+	return uniqueFilePath(destDir, SanitizeFilename(filename)), nil
 }
 
-// copyFile copies src to a new file at dst and returns the bytes copied.
-func copyFile(src, dst string) (int64, error) {
-	in, err := os.Open(src)
+// writeAttachment writes r to a new file at dst and returns the bytes
+// written. With replace it writes a temporary file beside dst and renames it
+// over dst, so a failed write leaves any file there as it was.
+func writeAttachment(dst string, r io.Reader, replace bool) (int64, error) {
+	var out *os.File
+	var err error
+	if replace {
+		out, err = os.CreateTemp(filepath.Dir(dst), "."+filepath.Base(dst)+".*")
+	} else {
+		out, err = os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	}
 	if err != nil {
 		return 0, err
 	}
-	defer func() { _ = in.Close() }()
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return 0, err
-	}
-	n, err := io.Copy(out, in)
+	n, err := io.Copy(out, r)
 	if closeErr := out.Close(); err == nil {
 		err = closeErr
 	}
+	if err == nil && replace {
+		err = os.Rename(out.Name(), dst)
+	}
 	if err != nil {
-		_ = os.Remove(dst)
+		_ = os.Remove(out.Name())
 	}
 	return n, err
 }
@@ -442,7 +481,8 @@ func (p *progressWriter) finish() {
 	}
 }
 
-func sanitizeFilename(name string) string {
+// SanitizeFilename makes a sender-chosen name safe to save under.
+func SanitizeFilename(name string) string {
 	// Format characters such as U+202E reorder the displayed name, so
 	// "invoice\u202efdp.exe" would show as a PDF.
 	name = strings.Map(func(r rune) rune {

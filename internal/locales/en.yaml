@@ -974,6 +974,7 @@ attachPlayVideo: Play Video
 attachOpenInApp: Open in Another App
 attachOpenInAppLower: Open in another app
 attachDownload: Download
+attachSaveAs: Save As…
 attachDownloadLabel: Download attachment
 attachDownloadingLabel: Downloading attachment
 attachDownloading: Downloading...

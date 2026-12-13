@@ -185,3 +185,38 @@ func TestStreamSourceNeedsByteRanges(t *testing.T) {
 		t.Errorf("probes = %d, want one per homeserver", n)
 	}
 }
+
+func TestSaveAttachmentAsReplacesTheChosenFile(t *testing.T) {
+	body := []byte("attachment body")
+	fail := false
+	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
+		if fail {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		_, _ = w.Write(body)
+	})
+	dir := t.TempDir()
+	path := filepath.Join(dir, "report.pdf")
+	if err := os.WriteFile(path, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	saved, err := mm.SaveAttachmentAs(context.Background(), "mxc://example.org/a", nil, path, 0, nil)
+	if err != nil || saved != path {
+		t.Fatalf("SaveAttachmentAs = %q, %v; want %q", saved, err, path)
+	}
+	if got, _ := os.ReadFile(path); !bytes.Equal(got, body) {
+		t.Fatalf("chosen file holds %q, want the attachment", got)
+	}
+
+	fail = true
+	if _, err := mm.SaveAttachmentAs(context.Background(), "mxc://example.org/b", nil, path, 0, nil); err == nil {
+		t.Fatal("a failed download saved")
+	}
+	if got, _ := os.ReadFile(path); !bytes.Equal(got, body) {
+		t.Fatalf("a failed download changed the chosen file to %q", got)
+	}
+	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
+		t.Fatalf("folder holds %d entries, want only the chosen file", len(entries))
+	}
+}

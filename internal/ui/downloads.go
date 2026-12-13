@@ -18,6 +18,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
+	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
 
@@ -253,9 +254,43 @@ func (a *App) downloadOrRevealAttachment(cx *core.Scope, m *state.Message) {
 	})
 }
 
+// saveAttachmentAs asks where to save m, then downloads it there with its
+// progress in Downloads.
+func (a *App) saveAttachmentAs(cx *core.Scope, m *state.Message) {
+	if m == nil || m.MediaMXC == "" || a.matrix == nil {
+		return
+	}
+	if dl, ok := a.downloadForMXC(m.MediaMXC); ok && dl.Status == downloadActive {
+		return
+	}
+	name := matrix.SanitizeFilename(attachmentTitle(locales.For(cx), m))
+	cx.ChooseSaveDestination(core.SaveOptions{Name: name, Start: a.downloadsDir()}, func(path string, err error) {
+		if err != nil {
+			a.showToast(locales.DlFailedDetail(cx, formatMatrixError(locales.For(cx), err)))
+			return
+		}
+		if path == "" {
+			return
+		}
+		mxc, encFile, expected := m.MediaMXC, m.MediaFile, m.MediaSize
+		item := a.makeDownloadItem(m.RoomID, filepath.Base(path), m.MediaMime)
+		item.MXC = mxc
+		item.Total = expected
+		media := a.matrix.Media()
+		a.runDownload(item, func(_ string, progress func(int64, int64)) (string, error) {
+			return media.SaveAttachmentAs(context.Background(), mxc, encFile, path, expected, progress)
+		})
+	})
+}
+
 // attachmentMenuItems are the save and open actions for the attachment msgAt
 // names.
 func (a *App) attachmentMenuItems(cx *core.Scope, msgAt func() *state.Message) core.Node {
+	saveAs := func(cx *core.Scope) core.Node {
+		return a.adwContextMenuItemFunc(lucide.Save, func() string { return locales.AttachSaveAs(cx) }, func() {
+			a.saveAttachmentAs(cx, msgAt())
+		})
+	}
 	return core.Show{
 		When: func() bool { _, ok := a.savedAttachment(msgAt()); return ok },
 		Then: func(cx *core.Scope) core.Node {
@@ -271,12 +306,16 @@ func (a *App) attachmentMenuItems(cx *core.Scope, msgAt func() *state.Message) c
 						})
 					},
 				},
+				saveAs(cx),
 			}
 		},
 		Else: func(cx *core.Scope) core.Node {
-			return a.adwContextMenuItemFunc(lucide.Download, func() string { return locales.AttachDownload(cx) }, func() {
-				a.downloadOrRevealAttachment(cx, msgAt())
-			})
+			return core.Group{
+				a.adwContextMenuItemFunc(lucide.Download, func() string { return locales.AttachDownload(cx) }, func() {
+					a.downloadOrRevealAttachment(cx, msgAt())
+				}),
+				saveAs(cx),
+			}
 		},
 	}
 }

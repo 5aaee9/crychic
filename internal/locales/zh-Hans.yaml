@@ -890,6 +890,7 @@ attachPlayVideo: 播放视频
 attachOpenInApp: 用其他应用打开
 attachOpenInAppLower: 用其他应用打开
 attachDownload: 下载
+attachSaveAs: 另存为…
 attachDownloadLabel: 下载附件
 attachDownloadingLabel: 正在下载附件
 attachDownloading: 正在下载…

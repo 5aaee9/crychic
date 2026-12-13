@@ -245,8 +245,8 @@ func TestSanitizeFilename(t *testing.T) {
 		{"a\u200bb\x00.txt", "ab.txt"},
 	}
 	for _, tc := range tests {
-		if got := sanitizeFilename(tc.in); got != tc.want {
-			t.Fatalf("sanitizeFilename(%q) = %q, want %q", tc.in, got, tc.want)
+		if got := SanitizeFilename(tc.in); got != tc.want {
+			t.Fatalf("SanitizeFilename(%q) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
 }
