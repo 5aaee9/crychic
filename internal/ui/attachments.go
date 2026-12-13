@@ -301,14 +301,6 @@ func (a *App) attachmentImageTile(cx *core.Scope, itemAt func() attachment, tile
 				}
 				a.lightbox.Set(target)
 			}
-			isSaved := func() bool {
-				m := msgAt()
-				if m == nil || m.MediaMXC == "" {
-					return false
-				}
-				dl, ok := a.downloadForMXC(m.MediaMXC)
-				return ok && dl.Status == downloadDone && dl.Path != ""
-			}
 			tile := core.View{
 				LabelFunc: func() string {
 					if isVideoMessage(msgAt()) {
@@ -363,14 +355,7 @@ func (a *App) attachmentImageTile(cx *core.Scope, itemAt func() attachment, tile
 				a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.AttachCopyImage(cx) }, func() {
 					a.copyImageFromMessage(cx, msgAt())
 				}),
-				a.adwContextMenuItemFunc(lucide.Download, func() string {
-					if isSaved() {
-						return locales.AttachOpenInApp(cx)
-					}
-					return locales.AttachDownload(cx)
-				}, func() {
-					a.startOrOpenAttachment(cx, msgAt())
-				}),
+				a.attachmentMenuItems(cx, msgAt),
 				a.copyAttachmentNameItem(cx, msgAt),
 			)
 		},
@@ -426,7 +411,7 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment) core.N
 	row := core.View{
 		LabelFunc: func() string {
 			if isSaved() {
-				return locales.AttachOpenInAppLower(cx)
+				return locales.DlShowInFolderLower(cx)
 			}
 			if isDownloading() {
 				return locales.AttachDownloadingLabel(cx)
@@ -435,7 +420,7 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment) core.N
 		},
 		Tooltip: a.tooltipFunc(func() string {
 			if isSaved() {
-				return locales.AttachOpenInAppLower(cx)
+				return locales.DlShowInFolderLower(cx)
 			}
 			if isDownloading() {
 				return locales.AttachDownloading(cx)
@@ -443,7 +428,7 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment) core.N
 			return locales.AttachDownload(cx)
 		}),
 		OnPress: func(core.PressEvent) {
-			a.startOrOpenAttachment(cx, msgAt())
+			a.downloadOrRevealAttachment(cx, msgAt())
 		},
 		StyleFunc: func() core.Style {
 			return core.Style{
@@ -532,7 +517,7 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment) core.N
 					},
 				},
 			},
-			// Trailing download / live progress ring / open-in-another-app icon
+			// Trailing download / live progress ring / show-in-folder icon
 			core.View{
 				Style: core.Style{
 					Width:          core.Pt(28),
@@ -564,7 +549,7 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment) core.N
 								When: isSaved,
 								Then: func(cx *core.Scope) core.Node {
 									return core.Icon{
-										SVG: lucide.ExternalLink(),
+										SVG: lucide.FolderOpen(),
 										StyleFunc: func() core.Style {
 											return core.Style{FontSize: 15, Color: a.palette().Text}
 										},
@@ -590,14 +575,7 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment) core.N
 		core.Style{},
 		nil,
 		row,
-		a.adwContextMenuItemFunc(lucide.Download, func() string {
-			if isSaved() {
-				return locales.AttachOpenInApp(cx)
-			}
-			return locales.AttachDownload(cx)
-		}, func() {
-			a.startOrOpenAttachment(cx, msgAt())
-		}),
+		a.attachmentMenuItems(cx, msgAt),
 		a.copyAttachmentNameItem(cx, msgAt),
 	)
 }

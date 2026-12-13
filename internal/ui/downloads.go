@@ -188,7 +188,34 @@ func (a *App) openSavedFile(cx *core.Scope, path string) {
 	})
 }
 
-func (a *App) startOrOpenAttachment(cx *core.Scope, m *state.Message) {
+func (a *App) revealSavedFile(cx *core.Scope, path string) {
+	desktop.RevealFile(cx, path, func(err error) {
+		if err != nil {
+			a.showToast(locales.DlOpenFailed(cx, formatMatrixError(locales.For(cx), err)))
+		}
+	})
+}
+
+// savedAttachment is the finished download of m.
+func (a *App) savedAttachment(m *state.Message) (downloadItem, bool) {
+	if m == nil || m.MediaMXC == "" {
+		return downloadItem{}, false
+	}
+	dl, ok := a.downloadForMXC(m.MediaMXC)
+	return dl, ok && dl.Status == downloadDone && dl.Path != ""
+}
+
+// openAttachment hands a saved attachment to another app. It never
+// downloads, so opening is always a separate choice from saving.
+func (a *App) openAttachment(cx *core.Scope, m *state.Message) {
+	if dl, ok := a.savedAttachment(m); ok {
+		a.openSavedFile(cx, dl.Path)
+	}
+}
+
+// downloadOrRevealAttachment saves m into Downloads, or shows the saved copy
+// in the file manager.
+func (a *App) downloadOrRevealAttachment(cx *core.Scope, m *state.Message) {
 	if m == nil || m.MediaMXC == "" || a.matrix == nil {
 		return
 	}
@@ -199,7 +226,7 @@ func (a *App) startOrOpenAttachment(cx *core.Scope, m *state.Message) {
 		}
 		if dl.Status == downloadDone && dl.Path != "" {
 			if _, err := os.Stat(dl.Path); err == nil {
-				a.openSavedFile(cx, dl.Path)
+				a.revealSavedFile(cx, dl.Path)
 				return
 			}
 			a.removeDownload(string(mxc))
@@ -218,6 +245,29 @@ func (a *App) startOrOpenAttachment(cx *core.Scope, m *state.Message) {
 	a.runDownload(item, func(dir string, progress func(int64, int64)) (string, error) {
 		return media.DownloadAttachment(context.Background(), mxc, encFile, name, dir, expected, progress)
 	})
+}
+
+// attachmentMenuItems are the save and open actions for the attachment msgAt
+// names.
+func (a *App) attachmentMenuItems(cx *core.Scope, msgAt func() *state.Message) core.Node {
+	return core.Show{
+		When: func() bool { _, ok := a.savedAttachment(msgAt()); return ok },
+		Then: func(cx *core.Scope) core.Node {
+			return core.Group{
+				a.adwContextMenuItemFunc(lucide.FolderOpen, func() string { return locales.DlShowInFolder(cx) }, func() {
+					a.downloadOrRevealAttachment(cx, msgAt())
+				}),
+				a.adwContextMenuItemFunc(lucide.ExternalLink, func() string { return locales.AttachOpenInApp(cx) }, func() {
+					a.openAttachment(cx, msgAt())
+				}),
+			}
+		},
+		Else: func(cx *core.Scope) core.Node {
+			return a.adwContextMenuItemFunc(lucide.Download, func() string { return locales.AttachDownload(cx) }, func() {
+				a.downloadOrRevealAttachment(cx, msgAt())
+			})
+		},
+	}
 }
 
 func (a *App) makeDownloadItem(roomID id.RoomID, name, mime string) downloadItem {
@@ -520,9 +570,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 									}),
 									a.adwIconButtonFunc(cx, lucide.FolderOpen, func() string { return locales.DlShowInFolderLower(cx) }, nil, func() {
 										it := item()
-										if dir := filepath.Dir(it.Path); dir != "" {
-											a.openSavedFile(cx, dir)
-										}
+										a.revealSavedFile(cx, it.Path)
 									}),
 								},
 							}
@@ -547,9 +595,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 					}),
 					a.adwContextMenuItemFunc(lucide.FolderOpen, func() string { return locales.DlShowInFolder(cx) }, func() {
 						it := item()
-						if dir := filepath.Dir(it.Path); dir != "" {
-							a.openSavedFile(cx, dir)
-						}
+						a.revealSavedFile(cx, it.Path)
 					}),
 					a.adwContextMenuSeparator(),
 				}

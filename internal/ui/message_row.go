@@ -887,15 +887,6 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				return messageMediaRef(m, inlineImageMaxEdge)
 			}, nil)
 
-			isImageSaved := func() bool {
-				m := msgAt()
-				if m == nil || m.MediaMXC == "" {
-					return false
-				}
-				dl, ok := a.downloadForMXC(m.MediaMXC)
-				return ok && dl.Status == downloadDone && dl.Path != ""
-			}
-
 			stickerDetailsSig := core.NewSignal[*matrix.ReactionDetails](cx, nil)
 			getStickerDetails := func() matrix.ReactionDetails {
 				if d := stickerDetailsSig.Get(); d != nil {
@@ -1129,14 +1120,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.AttachCopyImage(cx) }, func() {
 					a.copyImageFromMessage(cx, msgAt())
 				}),
-				a.adwContextMenuItemFunc(lucide.Download, func() string {
-					if isImageSaved() {
-						return locales.AttachOpenInApp(cx)
-					}
-					return locales.AttachDownload(cx)
-				}, func() {
-					a.startOrOpenAttachment(cx, msgAt())
-				}),
+				a.attachmentMenuItems(cx, msgAt),
 				copyMessageLinkMenuItem,
 				propertiesMenuItem,
 				reportMenuItem,
@@ -1493,7 +1477,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						},
 						Children: []core.Node{
 							core.Icon{
-								SVG: lucide.ExternalLink(),
+								SVG: lucide.FolderOpen(),
 								StyleFunc: func() core.Style {
 									return core.Style{FontSize: 15, Color: a.palette().Subtext1}
 								},
@@ -1550,7 +1534,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			card := core.View{
 				LabelFunc: func() string {
 					if isSaved() {
-						return locales.AttachOpenInAppLower(cx)
+						return locales.DlShowInFolderLower(cx)
 					}
 					if isDownloading() {
 						return locales.AttachDownloadingLabel(cx)
@@ -1559,7 +1543,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				},
 				Tooltip: a.tooltipFunc(func() string {
 					if isSaved() {
-						return locales.AttachOpenInAppLower(cx)
+						return locales.DlShowInFolderLower(cx)
 					}
 					if isDownloading() {
 						return locales.AttachDownloading(cx)
@@ -1567,7 +1551,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					return locales.AttachDownload(cx)
 				}),
 				OnPress: func(core.PressEvent) {
-					a.startOrOpenAttachment(cx, msgAt())
+					a.downloadOrRevealAttachment(cx, msgAt())
 				},
 				StyleFunc: func() core.Style {
 					p := a.palette()
@@ -1642,7 +1626,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							},
 						},
 					},
-					// Trailing download icon / live circular progress ring / Open in another app
+					// Trailing download icon / live circular progress ring / show in folder
 					core.View{
 						Style: core.Style{
 							Width:          core.Pt(28),
@@ -1673,7 +1657,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 										When: isSaved,
 										Then: func(cx *core.Scope) core.Node {
 											return core.Icon{
-												SVG: lucide.ExternalLink(),
+												SVG: lucide.FolderOpen(),
 												StyleFunc: func() core.Style {
 													return core.Style{FontSize: 15, Color: a.palette().Text}
 												},
@@ -1705,14 +1689,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				replyInThreadItem(),
 				forwardMenuItem(),
 				a.adwContextMenuSeparator(),
-				a.adwContextMenuItemFunc(lucide.Download, func() string {
-					if isSaved() {
-						return locales.AttachOpenInApp(cx)
-					}
-					return locales.AttachDownload(cx)
-				}, func() {
-					a.startOrOpenAttachment(cx, msgAt())
-				}),
+				a.attachmentMenuItems(cx, msgAt),
 				a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.AttachCopyFileName(cx) }, func() {
 					if m := msgAt(); m != nil && m.Body != "" {
 						cx.SetClipboard(m.Body)

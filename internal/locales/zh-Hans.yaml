@@ -1385,7 +1385,6 @@ modalSavingImage: 正在保存图片
 modalSaveVideo: 保存视频
 modalSavingVideo: 正在保存视频
 modalSaveImage: 保存图片
-modalSavedOpenInApp: 已保存 · 用其他应用打开
 modalColorLabel: "颜色：{name}"
 editorColorRed: 红色
 editorColorYellow: 黄色

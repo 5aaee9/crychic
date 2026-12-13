@@ -435,7 +435,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		)
 	}
 
-	saveOrOpen := func() {
+	saveOrReveal := func() {
 		t := a.lightbox.Get()
 		if t == nil {
 			return
@@ -474,15 +474,26 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			}()
 			return
 		}
-		a.startOrOpenAttachment(cx, &state.Message{
-			RoomID:        t.RoomID,
-			MediaMXC:      t.MXC,
-			MediaFile:     t.EncFile,
-			MediaFilename: name,
-			Body:          name,
-			MediaMime:     t.MIME,
-			MediaSize:     t.Size,
-		})
+		a.downloadOrRevealAttachment(cx, lightboxMessage(t, name))
+	}
+
+	lightboxMsg := func() *state.Message {
+		t := a.lightbox.Get()
+		if t == nil || t.MXC == "" {
+			return nil
+		}
+		return lightboxMessage(t, t.Filename)
+	}
+
+	// openExternally answers a video the player refused: open the saved
+	// copy, or save one first.
+	openExternally := func() {
+		m := lightboxMsg()
+		if _, ok := a.savedAttachment(m); ok {
+			a.openAttachment(cx, m)
+			return
+		}
+		saveOrReveal()
 	}
 
 	clampScale := func(s float32) float32 {
@@ -855,7 +866,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 					}
 				},
 			},
-			// Save / Open in another app button (hidden while editing or previewing a pending upload)
+			// Save / Show in folder button (hidden while editing or previewing a pending upload)
 			core.Show{
 				When: func() bool {
 					t := a.lightbox.Get()
@@ -866,7 +877,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 						LabelFunc: func() string {
 							if dl, ok := dlState(); ok {
 								if dl.Status == downloadDone && dl.Path != "" {
-									return locales.AttachOpenInAppLower(cx)
+									return locales.DlShowInFolderLower(cx)
 								}
 								if dl.Status == downloadActive {
 									if isVideo() {
@@ -883,7 +894,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 						Tooltip: a.tooltipFunc(func() string {
 							if dl, ok := dlState(); ok {
 								if dl.Status == downloadDone && dl.Path != "" {
-									return locales.ModalSavedOpenInApp(cx)
+									return locales.DlShowInFolderLower(cx)
 								}
 								if dl.Status == downloadActive {
 									return locales.AttachDownloading(cx)
@@ -894,7 +905,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 							}
 							return locales.ModalSaveImage(cx)
 						}),
-						OnPress: func(core.PressEvent) { saveOrOpen() },
+						OnPress: func(core.PressEvent) { saveOrReveal() },
 						StyleFunc: func() core.Style {
 							return core.Style{
 								Width:          core.Pt(32),
@@ -1212,7 +1223,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 						core.Show{
 							When: isVideo,
 							Then: func(cx *core.Scope) core.Node {
-								return a.videoStage(cx, onStageLayout, saveOrOpen)
+								return a.videoStage(cx, onStageLayout, openExternally)
 							},
 							Else: func(cx *core.Scope) core.Node {
 								return core.View{
@@ -1559,12 +1570,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 					},
 				},
 				a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.AttachCopyImage(cx) }, copyImage),
-				a.adwContextMenuItemFunc(lucide.Download, func() string {
-					if dl, ok := dlState(); ok && dl.Status == downloadDone && dl.Path != "" {
-						return locales.AttachOpenInApp(cx)
-					}
-					return locales.AttachDownload(cx)
-				}, saveOrOpen),
+				a.attachmentMenuItems(cx, lightboxMsg),
 				core.Show{
 					When: func() bool { return zoomScale.Get() > 1.05 },
 					Then: func(cx *core.Scope) core.Node {
@@ -1772,4 +1778,17 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			},
 		},
 	})
+}
+
+// lightboxMessage is the attachment t shows, saved under name.
+func lightboxMessage(t *lightboxTarget, name string) *state.Message {
+	return &state.Message{
+		RoomID:        t.RoomID,
+		MediaMXC:      t.MXC,
+		MediaFile:     t.EncFile,
+		MediaFilename: name,
+		Body:          name,
+		MediaMime:     t.MIME,
+		MediaSize:     t.Size,
+	}
 }
