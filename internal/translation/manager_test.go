@@ -375,3 +375,35 @@ func TestManagerDoesNotCacheMalformedResult(t *testing.T) {
 	result, err := manager.Translate(t.Context(), testMessage, request)
 	requireTranslation(t, result, err, "bonjour")
 }
+
+func TestManagerTranslateTextBypassesCacheAndCancels(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var calls atomic.Int32
+		provider := &testProvider{id: "provider", translate: func(ctx context.Context, request Request) (Result, error) {
+			if n := calls.Add(1); n == 3 {
+				<-ctx.Done()
+				return Result{}, ctx.Err()
+			}
+			return testResult(request, "bonjour"), nil
+		}}
+		manager := selectedManager(t, provider)
+		for range 2 {
+			result, err := manager.TranslateText(t.Context(), helloRequest())
+			requireTranslation(t, result, err, "bonjour")
+		}
+		if calls.Load() != 2 {
+			t.Fatalf("got %d calls, want 2 uncached draft translations", calls.Load())
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() {
+			_, err := manager.TranslateText(ctx, helloRequest())
+			done <- err
+		}()
+		synctest.Wait()
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Fatalf("canceled draft translation = %v, want context.Canceled", err)
+		}
+	})
+}

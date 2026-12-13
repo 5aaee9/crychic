@@ -48,4 +48,8 @@ func TestServiceIsolatesConfigurationErrors(t *testing.T) {
 	if err != nil || result.Segments[0].Text != "Bonjour" {
 		t.Fatalf("working provider: %+v, %v", result, err)
 	}
+	draft, err := service.TranslateText(t.Context(), "working", basicRequest())
+	if err != nil || draft.Segments[0].Text != "Bonjour" {
+		t.Fatalf("working provider TranslateText: %+v, %v", draft, err)
+	}
 }

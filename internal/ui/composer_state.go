@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"context"
 	"errors"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -30,6 +31,12 @@ type composerState struct {
 	// commandWarning is why the draft did not run as a slash command; nil
 	// once the draft changes.
 	commandWarning *core.Signal[*commandWarning]
+	// Draft translation state for the current composer text.
+	translating         *core.Signal[bool]
+	translationOriginal *core.Signal[string]
+	translationResult   *core.Signal[string]
+	translationCancel   context.CancelFunc
+	translationSeq      uint64
 }
 
 // commandWarning holds a slash command draft that failed local validation.
@@ -51,8 +58,38 @@ func newComposerState(cx *core.Scope) *composerState {
 		replyTo: core.NewSignal[*state.ReplyRef](cx, nil),
 		editing: core.NewSignal[*state.EditRef](cx, nil),
 
-		dismissedPreview: core.NewSignal(cx, ""),
-		commandWarning:   core.NewSignal[*commandWarning](cx, nil),
+		dismissedPreview:    core.NewSignal(cx, ""),
+		commandWarning:      core.NewSignal[*commandWarning](cx, nil),
+		translating:         core.NewSignal(cx, false),
+		translationOriginal: core.NewSignal(cx, ""),
+		translationResult:   core.NewSignal(cx, ""),
+	}
+}
+
+func (cs *composerState) cancelDraftTranslation() {
+	if cs == nil {
+		return
+	}
+	cs.translationSeq++
+	if cs.translationCancel != nil {
+		cs.translationCancel()
+		cs.translationCancel = nil
+	}
+	if cs.translating != nil {
+		cs.translating.Set(false)
+	}
+}
+
+func (cs *composerState) clearDraftTranslation() {
+	if cs == nil {
+		return
+	}
+	cs.cancelDraftTranslation()
+	if cs.translationOriginal != nil {
+		cs.translationOriginal.Set("")
+	}
+	if cs.translationResult != nil {
+		cs.translationResult.Set("")
 	}
 }
 

@@ -21,6 +21,8 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 	composing := core.NewSignal(cx, false)
 	composerHeight := core.NewSignal(cx, composerMinH)
 	emojiPickerOpen := core.NewSignal(cx, false)
+	translateMenuOpen := core.NewSignal(cx, false)
+	cx.Cleanup(cs.cancelDraftTranslation)
 	isFileDragging := func() bool { return a.fileDragOver != nil && a.fileDragOver.Get() }
 	cx.Effect(func() {
 		if cs.replyTo.Get() != nil || cs.editing.Get() != nil {
@@ -54,6 +56,9 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 			sendCurrent(false)
 		}
 	})
+	cx.OnKeyWith("mod+shift+t", core.KeyOptions{When: core.KeyAlways, FocusWithin: composerInputRef}, func() {
+		a.triggerComposerTranslate(cx, cs, translateMenuOpen)
+	})
 	// The composer keeps the focus while the user reads, so Page Up and Page
 	// Down page the timeline from it instead of moving its caret.
 	if cs.isMain() {
@@ -76,6 +81,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 		}
 		if cs.editing.Get() != nil {
 			cs.editing.Set(nil)
+			cs.clearDraftTranslation()
 			cs.text.Set("")
 			composerHeight.Set(composerMinH)
 			return
@@ -396,6 +402,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 										Tooltip:   a.tooltipFunc(func() string { return locales.ChatCancelEditTooltip(cx) }),
 										OnPress: func(core.PressEvent) {
 											cs.editing.Set(nil)
+											cs.clearDraftTranslation()
 											cs.text.Set("")
 											composerHeight.Set(composerMinH)
 										},
@@ -496,11 +503,13 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 					},
 
 					// Expanded upward area for active/pending file & image uploads
+					a.composerTranslationBanner(cx, cs),
+
 					a.composerUploadsTray(cx, cs),
 
 					a.composerLinkPreview(cx, cs),
 
-					// Compact single-row bar: [Attach] [Multiline input] [Emoji] [Send]
+					// Compact single-row bar: [Attach] [Multiline input] [Translate] [Emoji] [Send]
 					core.View{
 						Style: core.Style{
 							Direction:  core.Row,
@@ -555,10 +564,13 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 								},
 								OnChange: func(s string) {
 									a.noteInput()
-									cs.text.Set(s)
 									if s == "" {
+										cs.clearDraftTranslation()
 										composerHeight.Set(composerMinH)
+									} else if cs.translating.GetUntracked() {
+										cs.cancelDraftTranslation()
 									}
+									cs.text.Set(s)
 									if a.matrix != nil && a.selectedRoom.Get() != "" {
 										a.matrix.SetTyping(context.Background(), a.selectedRoom.Get(), len(s) > 0)
 									}
@@ -595,6 +607,8 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 									}
 								},
 							},
+							// Draft translation button (.flat circular, left-click translates, right-click picks language)
+							a.composerTranslateButton(cx, cs, translateMenuOpen),
 							// Emojis & stickers picker (.flat circular, right-anchored)
 							a.composerEmojiButton(cx, cs, emojiPickerOpen),
 							// Circular Send / Save Edit button (.suggested-action when active, calm .flat when empty)

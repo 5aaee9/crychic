@@ -513,6 +513,7 @@ func (a *App) deselectRoom() {
 	a.drafts[prev] = a.composer.text.Get()
 	a.chatView.SnapshotAndLeaveRoom(prev, "")
 	a.selectedRoom.Set("")
+	a.composer.clearDraftTranslation()
 	a.composer.text.Set("")
 	a.composer.replyTo.Set(nil)
 	a.composer.editing.Set(nil)
@@ -556,6 +557,7 @@ func (a *App) selectRoom(roomID id.RoomID) {
 	}
 
 	a.selectedRoom.Set(roomID)
+	a.composer.clearDraftTranslation()
 	a.composer.text.Set(nextDraft)
 	a.composer.replyTo.Set(nil)
 	a.composer.editing.Set(nil)

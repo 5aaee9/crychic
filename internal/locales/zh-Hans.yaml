@@ -1671,6 +1671,14 @@ translationRoomStart: "翻译此房间"
 translationRoomStop: "停止翻译"
 translationDisabledHint: "消息翻译尚未启用。"
 translationOpenSettings: "打开设置"
+translationDraftAction: "翻译草稿"
+translationDraftCancel: "取消翻译"
+translationDraftTo: "翻译为 {language}"
+translationDraftTarget: "发送目标语言"
+translationDraftFollowSource: "跟随房间语言（{language}）"
+translationDraftOriginal: "原文：{text}"
+translationDraftRestore: "恢复原文"
+translationDraftDismiss: "关闭原文提示"
 
 loginProxyAction: 代理设置
 networkProxyGroup: 代理

@@ -25,6 +25,7 @@ import (
 
 type messageTranslator interface {
 	Translate(context.Context, string, translation.MessageRef, translation.Request, bool) (translation.Result, error)
+	TranslateText(context.Context, string, translation.Request) (translation.Result, error)
 	Close()
 }
 
@@ -240,8 +241,9 @@ func (a *App) saveRoomTranslationPrefs(roomID id.RoomID, roomPrefs config.RoomTr
 	}
 	roomPrefs.SourceLanguage = strings.TrimSpace(roomPrefs.SourceLanguage)
 	roomPrefs.TargetLanguage = strings.TrimSpace(roomPrefs.TargetLanguage)
+	roomPrefs.SendTargetLanguage = strings.TrimSpace(roomPrefs.SendTargetLanguage)
 	snapshot := a.prefsStore.Save(func(prefs *config.Preferences) {
-		if roomPrefs.SourceLanguage == "" && roomPrefs.TargetLanguage == "" && !roomPrefs.AutoTranslate {
+		if roomPrefs.SourceLanguage == "" && roomPrefs.TargetLanguage == "" && roomPrefs.SendTargetLanguage == "" && !roomPrefs.AutoTranslate {
 			delete(prefs.Translation.Rooms, string(roomID))
 			if len(prefs.Translation.Rooms) == 0 {
 				prefs.Translation.Rooms = nil

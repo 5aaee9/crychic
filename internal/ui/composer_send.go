@@ -54,6 +54,7 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 		}
 		previews := cs.takeLinkPreviews(text)
 		cs.editing.Set(nil)
+		cs.clearDraftTranslation()
 		cs.text.Set("")
 		if text == strings.TrimSpace(edit.OrigBody) {
 			return
@@ -115,6 +116,7 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 	cs.commandWarning.Set(nil)
 	a.consumeUploads(target, uploads)
 	previews := cs.takeLinkPreviews(text)
+	cs.clearDraftTranslation()
 	cs.text.Set("")
 	cs.replyTo.Set(nil)
 	a.recordComposerSend(rid, text, len(uploads), formatted)

@@ -125,6 +125,7 @@ func (a *App) startEditMessage(cs *composerState, m *state.Message) {
 		return
 	}
 	cs.replyTo.Set(nil)
+	cs.clearDraftTranslation()
 	cs.editing.Set(&state.EditRef{
 		EventID:  m.EventID,
 		RoomID:   m.RoomID,

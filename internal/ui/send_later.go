@@ -213,6 +213,7 @@ func (a *App) sendLaterDialog(cx *core.Scope) core.Node {
 				a.sendLaterTarget.Set(nil)
 				// The draft went out; anything typed meanwhile stays.
 				if a.selectedRoom.Get() == req.room && strings.TrimSpace(cs.text.Get()) == text {
+					cs.clearDraftTranslation()
 					cs.text.Set("")
 					cs.dismissedPreview.Set("")
 					if cs.replyTo.Get() == reply {

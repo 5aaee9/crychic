@@ -50,6 +50,9 @@ func (translator *testMessageTranslator) Translate(ctx context.Context, provider
 		return translation.Result{}, ctx.Err()
 	}
 }
+func (translator *testMessageTranslator) TranslateText(ctx context.Context, provider string, request translation.Request) (translation.Result, error) {
+	return translator.Translate(ctx, provider, translation.MessageRef{}, request, false)
+}
 func (translator *testMessageTranslator) Close() { translator.closed.Store(true) }
 
 func newTranslationTestApp(t *testing.T) (*App, *nsgotest.App, *testMessageTranslator, *state.Message) {

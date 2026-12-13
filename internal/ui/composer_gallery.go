@@ -69,6 +69,7 @@ func (a *App) sendComposerGallery(cx *core.Scope, cs *composerState, target comp
 			if cs.editing.Get() != nil || cs.text.Get() != draft {
 				return
 			}
+			cs.clearDraftTranslation()
 			cs.text.Set("")
 			cs.dismissedPreview.Set("")
 			if cs.replyTo.Get() == gallery.Relation.ReplyTo {

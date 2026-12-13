@@ -123,6 +123,36 @@ func (manager *Manager) Translate(ctx context.Context, message MessageRef, reque
 	}
 }
 
+// TranslateText translates an ad-hoc request without an associated Matrix event
+// or cache entry, sharing the selected provider, timeout, and concurrency slots.
+func (manager *Manager) TranslateText(ctx context.Context, request Request) (Result, error) {
+	if err := request.Validate(); err != nil {
+		return Result{}, err
+	}
+	manager.mutex.Lock()
+	if err := ctx.Err(); err != nil {
+		manager.mutex.Unlock()
+		return Result{}, err
+	}
+	provider := manager.provider
+	timeout := manager.timeout
+	manager.mutex.Unlock()
+	if provider == nil {
+		return Result{}, &Error{Kind: ErrorUnavailable}
+	}
+	if timeout == 0 {
+		timeout = defaultTranslationTimeout
+	}
+	reqCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	request.Segments = slices.Clone(request.Segments)
+	result, err := manager.translate(reqCtx, provider, request)
+	if err != nil {
+		return Result{}, err
+	}
+	return cloneResult(result), nil
+}
+
 func (manager *Manager) joinTask(ctx context.Context, message MessageRef, request Request) (*translationTask, Result, error) {
 	key := CacheKey{
 		RoomID:      message.RoomID,

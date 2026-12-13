@@ -38,6 +38,8 @@ type RoomTranslationPrefs struct {
 	SourceLanguage string `json:"source_language,omitempty"`
 	// TargetLanguage is a BCP 47 tag, or empty to follow the global target language.
 	TargetLanguage string `json:"target_language,omitempty"`
+	// SendTargetLanguage is a BCP 47 tag for outgoing draft translation in this room.
+	SendTargetLanguage string `json:"send_target_language,omitempty"`
 	// AutoTranslate automatically translates visible messages in this room.
 	AutoTranslate bool `json:"auto_translate,omitempty"`
 }
@@ -112,7 +114,8 @@ func (prefs *TranslationPrefs) normalizeLoaded() {
 	for roomID, room := range prefs.Rooms {
 		room.SourceLanguage = strings.TrimSpace(room.SourceLanguage)
 		room.TargetLanguage = strings.TrimSpace(room.TargetLanguage)
-		if roomID == "" || (room.SourceLanguage == "" && room.TargetLanguage == "" && !room.AutoTranslate) {
+		room.SendTargetLanguage = strings.TrimSpace(room.SendTargetLanguage)
+		if roomID == "" || (room.SourceLanguage == "" && room.TargetLanguage == "" && room.SendTargetLanguage == "" && !room.AutoTranslate) {
 			delete(prefs.Rooms, roomID)
 			continue
 		}

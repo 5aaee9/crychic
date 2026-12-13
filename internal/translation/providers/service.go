@@ -59,18 +59,34 @@ func NewServiceWithCache(prefs config.TranslationPrefs, secrets secretstore.Stor
 	return service, nil
 }
 
-func (service *Service) Translate(ctx context.Context, providerID string, message translation.MessageRef, request translation.Request, refresh bool) (translation.Result, error) {
+func (service *Service) managerFor(providerID string) (*translation.Manager, error) {
 	manager := service.managers[providerID]
 	if manager == nil {
 		if err := service.configurationErrors[providerID]; err != nil {
-			return translation.Result{}, err
+			return nil, err
 		}
-		return translation.Result{}, &translation.Error{Kind: translation.ErrorUnavailable, ProviderID: providerID}
+		return nil, &translation.Error{Kind: translation.ErrorUnavailable, ProviderID: providerID}
+	}
+	return manager, nil
+}
+
+func (service *Service) Translate(ctx context.Context, providerID string, message translation.MessageRef, request translation.Request, refresh bool) (translation.Result, error) {
+	manager, err := service.managerFor(providerID)
+	if err != nil {
+		return translation.Result{}, err
 	}
 	if refresh {
 		manager.Invalidate(message)
 	}
 	return manager.Translate(ctx, message, request)
+}
+
+func (service *Service) TranslateText(ctx context.Context, providerID string, request translation.Request) (translation.Result, error) {
+	manager, err := service.managerFor(providerID)
+	if err != nil {
+		return translation.Result{}, err
+	}
+	return manager.TranslateText(ctx, request)
 }
 
 func (service *Service) ClearCache() {

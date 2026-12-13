@@ -1775,6 +1775,14 @@ translationRoomStart: "Translate this room"
 translationRoomStop: "Stop translating"
 translationDisabledHint: "Message translation is turned off."
 translationOpenSettings: "Open settings"
+translationDraftAction: "Translate draft"
+translationDraftCancel: "Cancel translation"
+translationDraftTo: "Translate to {language}"
+translationDraftTarget: "Target language"
+translationDraftFollowSource: "Follow room language ({language})"
+translationDraftOriginal: "Original: {text}"
+translationDraftRestore: "Restore original"
+translationDraftDismiss: "Dismiss translation notice"
 
 # Network & Proxy
 loginProxyAction: Proxy settings
