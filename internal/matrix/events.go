@@ -122,6 +122,73 @@ func (s *Service) handleEvent(raw any) {
 	}
 }
 
+func (s *Service) syncDecoder(sr *jsoncmd.SyncRoom) eventDecoder {
+	rows := make(map[database.EventRowID]*database.Event, len(sr.Events))
+	d := eventDecoder{
+		Service:    s,
+		rows:       rows,
+		byID:       make(map[id.EventID]*database.Event),
+		edits:      make(map[database.EventRowID]*database.Event),
+		redactions: make(map[id.EventID]*database.Event),
+	}
+	byID := d.byID
+	for _, ev := range sr.Events {
+		if ev != nil {
+			rows[ev.RowID] = ev
+			byID[ev.ID] = ev
+		}
+	}
+	addRow := func(row database.EventRowID) {
+		if row == 0 || rows[row] != nil {
+			return
+		}
+		s.mu.Lock()
+		rows[row] = s.eventCache.Get(row)
+		s.mu.Unlock()
+	}
+	for _, tuple := range sr.Timeline {
+		addRow(tuple.Event)
+	}
+	if sr.Meta != nil {
+		addRow(sr.Meta.PreviewEventRowID)
+	}
+	addEdit := func(ev *database.Event) {
+		if ev == nil || ev.LastEditRowID == 0 {
+			return
+		}
+		row := ev.LastEditRowID
+		if _, ok := d.edits[row]; ok {
+			return
+		}
+		edit := rows[row]
+		if edit == nil {
+			edit = s.lastEditOf(ev)
+		}
+		d.edits[row] = edit
+	}
+	for _, ev := range rows {
+		if ev == nil || ev.StateKey != nil {
+			continue
+		}
+		addEdit(ev)
+		if reply := replyTargetOf(ev); reply != "" && byID[reply] == nil {
+			s.mu.Lock()
+			target := s.eventCache.GetByID(reply)
+			s.mu.Unlock()
+			byID[reply] = target
+			addEdit(target)
+		}
+		if red := ev.RedactedBy; red != "" && gjson.GetBytes(ev.Unsigned, "redacted_because.sender").Str == "" {
+			target := byID[red]
+			if target == nil {
+				target = s.redactionOf(ev)
+			}
+			d.redactions[red] = target
+		}
+	}
+	return d
+}
+
 func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites []state.Invite, removedInvites []id.RoomID) {
 	if syncEvt == nil {
 		return nil, nil
@@ -168,6 +235,12 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 		set[evtID] = struct{}{}
 	}
 
+	decoders := make(map[id.RoomID]eventDecoder, len(syncEvt.Rooms))
+	for roomID, sr := range syncEvt.Rooms {
+		if sr != nil {
+			decoders[roomID] = s.syncDecoder(sr)
+		}
+	}
 	activeRoom := s.ActiveRoom()
 	s.store.WithLock(func(st *state.Store) {
 		// 1. Update space edges
@@ -228,15 +301,13 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 			if sr.Meta != nil {
 				st.Rooms[roomID] = s.convertRoom(sr.Meta, st.Rooms[roomID])
 			}
-			// Index events by row ID for state/timeline resolution
-			localEvents := make(map[database.EventRowID]*database.Event, len(sr.Events))
+			decoder := decoders[roomID]
 			memberStateChanged := false
 			s.mu.Lock()
 			for _, ev := range sr.Events {
 				if ev == nil {
 					continue
 				}
-				localEvents[ev.RowID] = ev
 				s.eventCache.Put(ev.RowID, ev)
 				currentState := false
 				if ev.StateKey != nil {
@@ -368,18 +439,13 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 
 			// Ingest timeline events
 			for _, tuple := range sr.Timeline {
-				ev := localEvents[tuple.Event]
-				if ev == nil {
-					s.mu.Lock()
-					ev = s.eventCache.Get(tuple.Event)
-					s.mu.Unlock()
-				}
+				ev := decoder.rows[tuple.Event]
 				if ev == nil {
 					continue
 				}
 				evCopy := *ev
 				evCopy.TimelineRowID = tuple.Timeline
-				if msg := s.convertEvent(&evCopy); msg != nil {
+				if msg := decoder.convertEvent(&evCopy); msg != nil {
 					st.UpsertMessageLocked(roomID, msg)
 				}
 			}
@@ -388,14 +454,9 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 			// message or hicli's PreviewEventRowID.
 			if r := st.Rooms[roomID]; r != nil && !r.IsSpace {
 				if !updateRoomPreviewFromTimelineLocked(st, roomID) && sr.Meta != nil && sr.Meta.PreviewEventRowID != 0 {
-					ev := localEvents[sr.Meta.PreviewEventRowID]
-					if ev == nil {
-						s.mu.Lock()
-						ev = s.eventCache.Get(sr.Meta.PreviewEventRowID)
-						s.mu.Unlock()
-					}
+					ev := decoder.rows[sr.Meta.PreviewEventRowID]
 					if ev != nil && threadRootOf(ev) == "" {
-						if msg := s.convertEvent(ev); msg != nil {
+						if msg := decoder.convertEvent(ev); msg != nil {
 							r.Preview = BuildMessagePreview(msg, st.Account.UserID, r.DMUserID != "")
 						}
 					} else {
@@ -462,7 +523,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 
 			// Backfill sender names & avatars for any timeline messages whose member
 			// state arrived in this sync batch, and resolve reply previews.
-			s.refreshRepliesToBatchLocked(st, roomID, sr.Events)
+			decoder.refreshRepliesToBatchLocked(st, roomID, sr.Events)
 			s.backfillTimelineProfilesLocked(st, roomID)
 			if missing := s.resolveTimelineRepliesLocked(st, roomID); len(missing) > 0 {
 				pendingReplies[roomID] = append(pendingReplies[roomID], missing...)
@@ -745,14 +806,18 @@ func (s *Service) ingestPagination(roomID id.RoomID, resp *jsoncmd.PaginationRes
 	}
 	s.mu.Unlock()
 
+	var messages []*state.Message
+	for _, ev := range resp.Events {
+		if msg := s.convertEvent(ev); msg != nil {
+			messages = append(messages, msg)
+		}
+	}
 	changed := false
 	var missingReplies []id.EventID
 	s.store.WithLock(func(st *state.Store) {
 		beforeRev := st.TimelineRev[roomID]
-		for _, ev := range resp.Events {
-			if msg := s.convertEvent(ev); msg != nil {
-				st.UpsertMessageLocked(roomID, msg)
-			}
+		for _, msg := range messages {
+			st.UpsertMessageLocked(roomID, msg)
 		}
 		if len(resp.Receipts) > 0 {
 			s.applyReceiptsLocked(st, roomID, resp.Receipts)
@@ -1090,9 +1155,13 @@ func (s *Service) resolveSliceRepliesLocked(timeline []*state.Message, changedOu
 		}
 		s.mu.Lock()
 		ev := s.eventCache.GetByID(targetID)
+		var edit *database.Event
+		if ev != nil && ev.LastEditRowID != 0 {
+			edit = s.eventCache.Get(ev.LastEditRowID)
+		}
 		s.mu.Unlock()
-		if ev != nil {
-			m.ReplyTo = s.buildReplyRefFromEvent(ev)
+		if ev != nil && (ev.LastEditRowID == 0 || edit != nil) {
+			m.ReplyTo = s.replyRefWithEdit(ev, edit)
 			changed = true
 			continue
 		}
@@ -1110,7 +1179,7 @@ func (s *Service) resolveSliceRepliesLocked(timeline []*state.Message, changedOu
 // refreshRepliesToBatchLocked rebuilds roomID's reply previews that point at
 // an event in batch. hicli resends a message in the sync that edits or redacts
 // it, so this keeps replies to messages outside the window current.
-func (s *Service) refreshRepliesToBatchLocked(st *state.Store, roomID id.RoomID, batch []*database.Event) {
+func (s eventDecoder) refreshRepliesToBatchLocked(st *state.Store, roomID id.RoomID, batch []*database.Event) {
 	targets := make(map[id.EventID]*database.Event, len(batch))
 	for _, ev := range batch {
 		if ev != nil && ev.StateKey == nil {

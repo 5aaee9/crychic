@@ -55,7 +55,7 @@ func TestSyncRefreshesRepliesToUnloadedTarget(t *testing.T) {
 		memberNames:  make(map[id.RoomID]map[id.UserID]memberMeta),
 		powerLevels:  make(map[id.RoomID]*event.PowerLevelsEventContent),
 		createEvents: make(map[id.RoomID]*event.Event),
-		eventCache:   newEventLRU(64),
+		eventCache:   newEventLRU(1), // The target evicts its edit before previews refresh.
 		loadedRooms:  make(map[id.RoomID]bool),
 		roomLRU:      newRoomLRU(16),
 	}

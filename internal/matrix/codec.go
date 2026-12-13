@@ -771,7 +771,21 @@ func callEventStatusKind(evtType string, raw []byte) state.StatusKind {
 	}
 }
 
+// A sync decoder owns a snapshot of related events. Cache misses during
+// store updates must not fall through to SQLite.
+type eventDecoder struct {
+	byID map[id.EventID]*database.Event
+	rows map[database.EventRowID]*database.Event
+	*Service
+	edits      map[database.EventRowID]*database.Event
+	redactions map[id.EventID]*database.Event
+}
+
 func (s *Service) convertEvent(ev *database.Event) *state.Message {
+	return (eventDecoder{Service: s}).convertEvent(ev)
+}
+
+func (s eventDecoder) convertEvent(ev *database.Event) *state.Message {
 	if ev == nil {
 		return nil
 	}
@@ -826,11 +840,9 @@ func (s *Service) convertEvent(ev *database.Event) *state.Message {
 		redactor := id.UserID(gjson.GetBytes(ev.Unsigned, "redacted_because.sender").Str)
 		reason := gjson.GetBytes(ev.Unsigned, "redacted_because.content.reason").Str
 		if redactor == "" && ev.RedactedBy != "" {
-			s.mu.Lock()
-			redEv := s.eventCache.GetByID(ev.RedactedBy)
-			s.mu.Unlock()
-			if redEv == nil && s.client != nil && s.client.DB != nil {
-				redEv, _ = s.client.DB.Event.GetByID(context.Background(), ev.RoomID, ev.RedactedBy)
+			redEv := s.redactions[ev.RedactedBy]
+			if s.redactions == nil {
+				redEv = s.redactionOf(ev)
 			}
 			if redEv != nil {
 				redactor = redEv.Sender
@@ -889,9 +901,12 @@ func (s *Service) convertEvent(ev *database.Event) *state.Message {
 		trimMessageReplyFallback(msg)
 	}
 	if replyID := replyTargetOf(ev); replyID != "" {
-		s.mu.Lock()
-		targetEvt := s.eventCache.GetByID(replyID)
-		s.mu.Unlock()
+		targetEvt := s.byID[replyID]
+		if s.byID == nil {
+			s.mu.Lock()
+			targetEvt = s.eventCache.GetByID(replyID)
+			s.mu.Unlock()
+		}
 		if targetEvt != nil {
 			msg.ReplyTo = s.buildReplyRefFromEvent(targetEvt)
 		} else {
@@ -976,10 +991,35 @@ func (s *Service) lastEditOf(ev *database.Event) *database.Event {
 	return editEv
 }
 
+func (s *Service) redactionOf(ev *database.Event) *database.Event {
+	s.mu.Lock()
+	redEv := s.eventCache.GetByID(ev.RedactedBy)
+	s.mu.Unlock()
+	if redEv == nil && s.client != nil && s.client.DB != nil {
+		redEv, _ = s.client.DB.Event.GetByID(context.Background(), ev.RoomID, ev.RedactedBy)
+	}
+	return redEv
+}
+
+func (s eventDecoder) lastEditOf(ev *database.Event) *database.Event {
+	if s.edits != nil {
+		return s.edits[ev.LastEditRowID]
+	}
+	return s.Service.lastEditOf(ev)
+}
+
 func (s *Service) buildReplyRefFromEvent(ev *database.Event) *state.ReplyRef {
+	return (eventDecoder{Service: s}).buildReplyRefFromEvent(ev)
+}
+
+func (s eventDecoder) buildReplyRefFromEvent(ev *database.Event) *state.ReplyRef {
 	if ev == nil {
 		return nil
 	}
+	return s.replyRefWithEdit(ev, s.lastEditOf(ev))
+}
+
+func (s *Service) replyRefWithEdit(ev, edit *database.Event) *state.ReplyRef {
 	raw := ev.Content
 	evtType := ev.Type
 	if ev.DecryptedType != "" {
@@ -1009,7 +1049,7 @@ func (s *Service) buildReplyRefFromEvent(ev *database.Event) *state.ReplyRef {
 	unsupported := parsed.UnsupportedType
 	// Edits never apply to forwards or unsupported placeholders, as in convertEvent.
 	if unsupported == "" && parsed.Forward == nil && (evtType == event.EventMessage.Type || evtType == event.EventSticker.Type) {
-		if ec, ok := extractEditNewContent(s.lastEditOf(ev)); ok {
+		if ec, ok := extractEditNewContent(edit); ok {
 			body = ec.Body
 			formatted = ec.FormattedBody
 			if ec.MsgType != "" {
