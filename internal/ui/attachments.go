@@ -382,6 +382,7 @@ func (a *App) attachmentImageTile(cx *core.Scope, itemAt func() attachment, tile
 						Fit:         core.Cover,
 						Style:       fillBox,
 						Backdrop:    func() bool { return true },
+						Failed:      a.mediaFailedIcon(16),
 						Placeholder: a.mediaPlaceholder(msgAt),
 						Loading: func(*core.Scope) core.Node {
 							return picture.LoadingRing(18, 2, func() core.Color { return a.palette().Overlay1 })

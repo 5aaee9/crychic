@@ -1156,6 +1156,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 												Tint:      func() core.Color { return a.palette().Overlay1 },
 											}
 										},
+										Failed: a.mediaFailedIcon(18),
 										Placeholder: func(*core.Scope) core.Node {
 											return core.Icon{
 												SVG: lucide.Sticker(),

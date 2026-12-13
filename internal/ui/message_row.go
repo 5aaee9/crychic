@@ -784,6 +784,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 															Tint:      func() core.Color { return a.palette().Overlay1 },
 														}
 													},
+													Failed: a.mediaFailedIcon(13),
 													Placeholder: func(*core.Scope) core.Node {
 														return core.Icon{
 															SVG: lucide.Image(),
@@ -924,6 +925,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								Loading: func(*core.Scope) core.Node {
 									return picture.LoadingRing(20, 2, func() core.Color { return a.palette().Overlay1 })
 								},
+								Failed:      a.mediaFailedIcon(16),
 								Placeholder: a.mediaPlaceholder(msgAt),
 							})
 						},
@@ -1149,6 +1151,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 										Loading: func(*core.Scope) core.Node {
 											return picture.LoadingRing(20, 2, func() core.Color { return a.palette().Overlay1 })
 										},
+										Failed: a.mediaFailedIcon(22),
 										Placeholder: func(*core.Scope) core.Node {
 											return core.Icon{
 												SVG: lucide.MapPin(),

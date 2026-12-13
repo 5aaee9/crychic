@@ -89,8 +89,9 @@ func (a *App) messageReactionMenuBar(
 							},
 							Children: []core.Node{
 								customImg.View(mediaViewSpec{
-									Fit:   core.Contain,
-									Style: fillBox,
+									Fit:    core.Contain,
+									Style:  fillBox,
+									Failed: a.mediaFailedIcon(13),
 									Placeholder: func(*core.Scope) core.Node {
 										return core.Icon{
 											SVG: lucide.Image(),

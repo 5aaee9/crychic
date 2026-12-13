@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -128,6 +129,17 @@ func (h *mediaHandle) Current() *matrix.MediaImage {
 // Loading reports whether the picture is being fetched.
 func (h *mediaHandle) Loading() bool { return h.res.Loading() }
 
+// mediaFailedIcon marks a picture whose fetch failed.
+func (a *App) mediaFailedIcon(size core.Points) func(*core.Scope) core.Node {
+	return func(cx *core.Scope) core.Node {
+		return core.Icon{
+			SVG:       lucide.ImageOff(),
+			LabelFunc: func() string { return locales.ModalImageFailed(cx) },
+			StyleFunc: func() core.Style { return core.Style{FontSize: size, Color: a.palette().Overlay0} },
+		}
+	}
+}
+
 // LoadingRing shows the fetch's progress, spinning until its size is known.
 func (h *mediaHandle) LoadingRing(size, lineWidth core.Points, tint func() core.Color) core.Node {
 	return h.a.mediaProgressRing(h.progress.Get, size, lineWidth, tint)
@@ -160,16 +172,25 @@ type mediaViewSpec struct {
 	Backdrop func() bool
 	// Loading shows while the picture is fetched; Placeholder shows when
 	// there is no picture and, without Loading, while it is fetched.
+	// Failed, when set, replaces Placeholder once the fetch has failed.
 	Loading     func(*core.Scope) core.Node
 	Placeholder func(*core.Scope) core.Node
+	Failed      func(*core.Scope) core.Node
 }
 
 // View draws the tracked picture as spec says.
 func (h *mediaHandle) View(spec mediaViewSpec) core.Node {
 	empty := spec.Placeholder
-	if spec.Loading != nil {
+	if spec.Failed != nil {
+		placeholder := empty
 		empty = func(*core.Scope) core.Node {
-			return core.Show{When: h.Loading, Then: spec.Loading, Else: spec.Placeholder}
+			return core.Show{When: func() bool { return h.res.Err() != nil && !h.Loading() }, Then: spec.Failed, Else: placeholder}
+		}
+	}
+	if spec.Loading != nil {
+		placeholder := empty
+		empty = func(*core.Scope) core.Node {
+			return core.Show{When: h.Loading, Then: spec.Loading, Else: placeholder}
 		}
 	}
 	return h.a.pictureView(h.Current, spec, empty)

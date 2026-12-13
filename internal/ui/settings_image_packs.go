@@ -150,8 +150,9 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 		},
 		Children: []core.Node{
 			preview.View(mediaViewSpec{
-				Fit:   core.Contain,
-				Style: core.Style{Width: core.Pt(36), Height: core.Pt(36)},
+				Fit:    core.Contain,
+				Style:  core.Style{Width: core.Pt(36), Height: core.Pt(36)},
+				Failed: a.mediaFailedIcon(18),
 				Placeholder: func(*core.Scope) core.Node {
 					return core.Icon{
 						SVG:       lucide.Sticker(),
@@ -706,8 +707,9 @@ func (a *App) imagePackGridTile(
 						},
 						Children: []core.Node{
 							picture.View(mediaViewSpec{
-								Fit:   core.Contain,
-								Style: core.Style{Width: core.Pct(100), Height: core.Pct(100)},
+								Fit:    core.Contain,
+								Style:  core.Style{Width: core.Pct(100), Height: core.Pct(100)},
+								Failed: a.mediaFailedIcon(22),
 								Placeholder: func(*core.Scope) core.Node {
 									return core.Icon{
 										SVG:       lucide.Sticker(),

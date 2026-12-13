@@ -219,8 +219,9 @@ func (a *App) linkPreviewSummary(previewAt func() *state.LinkPreview, showImage 
 					},
 					Children: []core.Node{
 						picture.View(mediaViewSpec{
-							Fit:   core.Cover,
-							Style: fillBox,
+							Fit:    core.Cover,
+							Style:  fillBox,
+							Failed: a.mediaFailedIcon(18),
 							Placeholder: func(*core.Scope) core.Node {
 								return core.Icon{
 									SVG: lucide.Link(),

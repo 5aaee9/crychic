@@ -1146,8 +1146,9 @@ func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *st
 			},
 			Children: []core.Node{
 				emoji.View(mediaViewSpec{
-					Fit:   core.Contain,
-					Style: fillBox,
+					Fit:    core.Contain,
+					Style:  fillBox,
+					Failed: a.mediaFailedIcon(15),
 					Placeholder: func(*core.Scope) core.Node {
 						return core.Icon{
 							SVG: lucide.Image(),

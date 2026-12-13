@@ -304,8 +304,9 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 			},
 			Children: []core.Node{
 				emoji.View(mediaViewSpec{
-					Fit:   core.Contain,
-					Style: core.Style{Width: core.Pct(70), Height: core.Pct(70)},
+					Fit:    core.Contain,
+					Style:  core.Style{Width: core.Pct(70), Height: core.Pct(70)},
+					Failed: a.mediaFailedIcon(16),
 					Placeholder: func(*core.Scope) core.Node {
 						return core.Icon{
 							SVG: lucide.Image(),
@@ -445,8 +446,9 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 										},
 										prefix+"-pack-tab-"+pk,
 										icon.View(mediaViewSpec{
-											Fit:   core.Contain,
-											Style: core.Style{Width: core.Pt(26), Height: core.Pt(26)},
+											Fit:    core.Contain,
+											Style:  core.Style{Width: core.Pt(26), Height: core.Pt(26)},
+											Failed: a.mediaFailedIcon(18),
 											Placeholder: func(*core.Scope) core.Node {
 												return core.Icon{
 													SVG: lucide.Image(),
@@ -777,8 +779,9 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 			},
 			Children: []core.Node{
 				sticker.View(mediaViewSpec{
-					Fit:   core.Contain,
-					Style: core.Style{Width: core.Pct(stickerImagePct), Height: core.Pct(stickerImagePct)},
+					Fit:    core.Contain,
+					Style:  core.Style{Width: core.Pct(stickerImagePct), Height: core.Pct(stickerImagePct)},
+					Failed: a.mediaFailedIcon(22),
 					Placeholder: func(*core.Scope) core.Node {
 						return core.Icon{
 							SVG: lucide.Image(),

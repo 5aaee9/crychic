@@ -144,8 +144,9 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 								},
 								Children: []core.Node{
 									preview.View(mediaViewSpec{
-										Fit:   core.Contain,
-										Style: core.Style{Width: core.Pt(30), Height: core.Pt(30)},
+										Fit:    core.Contain,
+										Style:  core.Style{Width: core.Pt(30), Height: core.Pt(30)},
+										Failed: a.mediaFailedIcon(18),
 										Placeholder: func(*core.Scope) core.Node {
 											return core.Icon{
 												SVG: lucide.Image(),
