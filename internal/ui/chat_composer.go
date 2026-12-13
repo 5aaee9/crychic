@@ -31,6 +31,17 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 			})
 		}
 	})
+	// Editing the draft or switching rooms makes a command warning stale.
+	cx.Effect(func() {
+		text := strings.TrimSpace(cs.text.Get())
+		if w := cs.commandWarning.GetUntracked(); w != nil && w.text != text {
+			cs.commandWarning.Set(nil)
+		}
+	})
+	cx.Effect(func() {
+		_ = a.selectedRoom.Get()
+		cs.commandWarning.Set(nil)
+	})
 	suggest := core.NewSuggest(cx, core.SuggestOptions{
 		Triggers: []core.SuggestTrigger{
 			{Text: "/", AtStart: true, AllowSpaces: true},
@@ -67,6 +78,10 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 			cs.editing.Set(nil)
 			cs.text.Set("")
 			composerHeight.Set(composerMinH)
+			return
+		}
+		if cs.commandWarning.Get() != nil {
+			cs.commandWarning.Set(nil)
 			return
 		}
 		if cs.replyTo.Get() != nil {
@@ -388,6 +403,77 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 											return core.Style{
 												Width:          core.Pt(24),
 												Height:         core.Pt(24),
+												CornerRadius:   999,
+												AlignItems:     core.AlignCenter,
+												JustifyContent: core.JustifyCenter,
+												Cursor:         core.CursorPointer,
+												Hover:          &core.Style{Background: a.palette().HoverBG},
+											}
+										},
+										Children: []core.Node{
+											core.Icon{
+												SVG: lucide.X(),
+												StyleFunc: func() core.Style {
+													return core.Style{FontSize: 13, Color: a.palette().Subtext0}
+												},
+											},
+										},
+									},
+								},
+							}
+						},
+					},
+
+					// Why the draft did not run as a slash command; it stays in the input.
+					core.Show{
+						When: func() bool { return cs.commandWarning.Get() != nil },
+						Then: func(cx *core.Scope) core.Node {
+							return core.View{
+								TestID: "composer-command-warning",
+								StyleFunc: func() core.Style {
+									p := a.palette()
+									return core.Style{
+										Direction:   core.Row,
+										AlignItems:  core.AlignCenter,
+										Gap:         8,
+										Padding:     edgesXY(12, 7),
+										Background:  p.SidebarBG,
+										Borders:     core.Edges{Bottom: 1},
+										BorderColor: p.Hairline,
+									}
+								},
+								Children: []core.Node{
+									core.Icon{
+										SVG: lucide.CircleAlert(),
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: 13, Color: a.palette().Subtext0, FlexShrink: core.NoShrink}
+										},
+									},
+									core.Text{
+										ContentFunc: func() string {
+											if w := cs.commandWarning.Get(); w != nil {
+												return formatMatrixError(locales.For(cx), w.err)
+											}
+											return ""
+										},
+										StyleFunc: func() core.Style {
+											return core.Style{
+												FlexGrow: 1,
+												MinWidth: core.Pt(0),
+												FontSize: 12.5,
+												Color:    a.palette().Text,
+											}
+										},
+									},
+									core.View{
+										LabelFunc: func() string { return locales.ChatDismissWarning(cx) },
+										Tooltip:   a.tooltipFunc(func() string { return locales.ChatDismissWarning(cx) }),
+										OnPress:   func(core.PressEvent) { cs.commandWarning.Set(nil) },
+										StyleFunc: func() core.Style {
+											return core.Style{
+												Width:          core.Pt(24),
+												Height:         core.Pt(24),
+												FlexShrink:     core.NoShrink,
 												CornerRadius:   999,
 												AlignItems:     core.AlignCenter,
 												JustifyContent: core.JustifyCenter,

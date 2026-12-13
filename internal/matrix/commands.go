@@ -133,22 +133,60 @@ func splitFirstArg(args string) (first, rest string) {
 	return args, ""
 }
 
+// PreparedCommand is a slash command whose input passed local validation.
+type PreparedCommand struct {
+	run func(context.Context) (CommandResult, error)
+}
+
+// Run executes the command, which may contact the homeserver.
+func (p *PreparedCommand) Run(ctx context.Context) (CommandResult, error) {
+	return p.run(ctx)
+}
+
 // ExecuteSlashCommand runs a Matrix slash command if text starts with a single "/".
 // Returns Handled=false when text is a regular message (or escaped with "//").
 func (s *Service) ExecuteSlashCommand(ctx context.Context, roomID id.RoomID, text string, rel Relation) (CommandResult, error) {
-	name, args, isCmd := ParseSlashCommand(text)
-	if !isCmd {
+	cmd, err := s.PrepareSlashCommand(roomID, text, rel)
+	if err != nil {
+		return CommandResult{Handled: true}, err
+	}
+	if cmd == nil {
 		return CommandResult{Handled: false}, nil
 	}
-	if s == nil || s.client == nil || s.client.Client == nil {
-		return CommandResult{Handled: true}, ErrClientUnavailable
+	return cmd.Run(ctx)
+}
+
+// PrepareSlashCommand resolves text to a slash command and validates its
+// arguments without contacting the homeserver. It returns nil, nil when text
+// is a regular message (or escaped with "//"), and an error such as a
+// *CommandError or *BotCommandError when the input cannot run as written.
+func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relation) (*PreparedCommand, error) {
+	name, args, isCmd := ParseSlashCommand(text)
+	if !isCmd {
+		return nil, nil
+	}
+	if s == nil {
+		return nil, ErrClientUnavailable
+	}
+	prepared := func(run func(context.Context) (CommandResult, error)) (*PreparedCommand, error) {
+		return &PreparedCommand{run: func(ctx context.Context) (CommandResult, error) {
+			if s.client == nil || s.client.Client == nil {
+				return CommandResult{Handled: true}, ErrClientUnavailable
+			}
+			res, err := run(ctx)
+			res.Handled = true
+			return res, err
+		}}, nil
+	}
+	usage := func() (*PreparedCommand, error) {
+		return nil, &CommandError{Kind: CmdErrUsage, Cmd: name}
 	}
 
 	relatesTo, mentions := s.relatesTo(roomID, rel)
-	sendContent := func(content *event.MessageEventContent) (CommandResult, error) {
+	sendContent := func(ctx context.Context, content *event.MessageEventContent) (CommandResult, error) {
 		evt, err := s.client.SendMessage(ctx, roomID, content, nil, "", relatesTo, mentions, nil)
 		if err != nil {
-			return CommandResult{Handled: true}, err
+			return CommandResult{}, err
 		}
 		if evt != nil {
 			if pos, ok := s.upsertSingleEvent(roomID, evt); ok {
@@ -156,29 +194,40 @@ func (s *Service) ExecuteSlashCommand(ctx context.Context, roomID id.RoomID, tex
 			}
 			s.notify()
 		}
-		return CommandResult{Handled: true}, nil
+		return CommandResult{}, nil
+	}
+	sendPrepared := func(content *event.MessageEventContent) (*PreparedCommand, error) {
+		return prepared(func(ctx context.Context) (CommandResult, error) { return sendContent(ctx, content) })
 	}
 	if content, err := resolveBotCommand(s.BotCommands(roomID), text, true); err != nil {
-		return CommandResult{Handled: true}, err
+		return nil, err
 	} else if content != nil {
-		return sendContent(content)
+		return sendPrepared(content)
 	}
-	sendCustomMsg := func(msgType event.MessageType, body string, formatted bool) (CommandResult, error) {
+	sendCustomMsg := func(msgType event.MessageType, body string, formatted bool) (*PreparedCommand, error) {
 		body = strings.TrimSpace(body)
 		if body == "" {
-			return CommandResult{Handled: true}, &CommandError{Kind: CmdErrUsage, Cmd: name}
+			return usage()
 		}
-		var packs []state.CustomEmojiPack
-		if formatted && strings.Contains(body, ":") {
-			packs = s.GetCustomEmojiPacks(ctx, roomID)
+		return prepared(func(ctx context.Context) (CommandResult, error) {
+			var packs []state.CustomEmojiPack
+			if formatted && strings.Contains(body, ":") {
+				packs = s.GetCustomEmojiPacks(ctx, roomID)
+			}
+			var members []state.Member
+			if formatted && strings.Contains(body, "@") {
+				members = s.roomMembersSnapshot(roomID)
+			}
+			content := BuildTextContentFull(body, formatted, packs, members)
+			content.MsgType = msgType
+			return sendContent(ctx, content)
+		})
+	}
+	withSuffix := func(suffix string) (*PreparedCommand, error) {
+		if args != "" {
+			return sendCustomMsg(event.MsgText, args+" "+suffix, false)
 		}
-		var members []state.Member
-		if formatted && strings.Contains(body, "@") {
-			members = s.roomMembersSnapshot(roomID)
-		}
-		content := BuildTextContentFull(body, formatted, packs, members)
-		content.MsgType = msgType
-		return sendContent(content)
+		return sendCustomMsg(event.MsgText, suffix, false)
 	}
 
 	switch name {
@@ -190,156 +239,168 @@ func (s *Service) ExecuteSlashCommand(ctx context.Context, roomID id.RoomID, tex
 		return sendCustomMsg(event.MsgText, args, false)
 	case "html":
 		if args == "" {
-			return CommandResult{Handled: true}, &CommandError{Kind: CmdErrUsage, Cmd: "html"}
+			return usage()
 		}
-		return sendContent(BuildHTMLContent(args))
+		return sendPrepared(BuildHTMLContent(args))
 	case "rawmsg":
 		content, err := ParseRawMessageContent(args)
 		if err != nil {
-			return CommandResult{Handled: true}, err
+			return nil, err
 		}
-		evt, err := s.client.Send(ctx, roomID, event.EventMessage, content, false, false)
-		if err != nil {
-			return CommandResult{Handled: true}, err
-		}
-		if evt != nil {
-			if pos, ok := s.upsertSingleEvent(roomID, evt); ok {
-				s.SaveReadPositionAsync(roomID, pos)
+		return prepared(func(ctx context.Context) (CommandResult, error) {
+			evt, err := s.client.Send(ctx, roomID, event.EventMessage, content, false, false)
+			if err != nil {
+				return CommandResult{}, err
 			}
-			s.notify()
-		}
-		return CommandResult{Handled: true}, nil
+			if evt != nil {
+				if pos, ok := s.upsertSingleEvent(roomID, evt); ok {
+					s.SaveReadPositionAsync(roomID, pos)
+				}
+				s.notify()
+			}
+			return CommandResult{}, nil
+		})
 	case "shrug":
-		const shrug = `¯\_(ツ)_/¯`
-		if args != "" {
-			return sendCustomMsg(event.MsgText, args+" "+shrug, false)
-		}
-		return sendCustomMsg(event.MsgText, shrug, false)
+		return withSuffix(`¯\_(ツ)_/¯`)
 	case "tableflip":
-		const flip = `(╯°□°)╯︵ ┻━┻`
-		if args != "" {
-			return sendCustomMsg(event.MsgText, args+" "+flip, false)
-		}
-		return sendCustomMsg(event.MsgText, flip, false)
+		return withSuffix(`(╯°□°)╯︵ ┻━┻`)
 	case "unflip":
-		const unflip = `┬─┬ノ( º _ ºノ)`
-		if args != "" {
-			return sendCustomMsg(event.MsgText, args+" "+unflip, false)
-		}
-		return sendCustomMsg(event.MsgText, unflip, false)
+		return withSuffix(`┬─┬ノ( º _ ºノ)`)
 	case "join":
 		target, _ := splitFirstArg(args)
 		if target == "" {
-			return CommandResult{Handled: true}, &CommandError{Kind: CmdErrUsage, Cmd: "join"}
+			return usage()
 		}
-		rid, err := s.JoinRoom(ctx, target, nil)
-		if err != nil {
-			return CommandResult{Handled: true}, err
-		}
-		return CommandResult{Handled: true, FeedbackKind: CmdFeedbackJoined, FeedbackTarget: target, JoinedRoom: rid}, nil
+		return prepared(func(ctx context.Context) (CommandResult, error) {
+			rid, err := s.JoinRoom(ctx, target, nil)
+			if err != nil {
+				return CommandResult{}, err
+			}
+			return CommandResult{FeedbackKind: CmdFeedbackJoined, FeedbackTarget: target, JoinedRoom: rid}, nil
+		})
 	case "leave":
 		if roomID == "" {
-			return CommandResult{Handled: true}, ErrNoRoomSelected
+			return nil, ErrNoRoomSelected
 		}
-		if err := s.LeaveRoom(ctx, roomID); err != nil {
-			return CommandResult{Handled: true}, err
-		}
-		return CommandResult{Handled: true, FeedbackKind: CmdFeedbackLeft, LeftRoom: true}, nil
+		return prepared(func(ctx context.Context) (CommandResult, error) {
+			if err := s.LeaveRoom(ctx, roomID); err != nil {
+				return CommandResult{}, err
+			}
+			return CommandResult{FeedbackKind: CmdFeedbackLeft, LeftRoom: true}, nil
+		})
 	case "invite":
 		target, _ := splitFirstArg(args)
 		if target == "" {
-			return CommandResult{Handled: true}, &CommandError{Kind: CmdErrUsage, Cmd: "invite"}
+			return usage()
 		}
-		if _, err := s.client.Client.InviteUser(ctx, roomID, &mautrix.ReqInviteUser{UserID: id.UserID(target)}); err != nil {
-			return CommandResult{Handled: true}, classifyInviteError(err)
-		}
-		return CommandResult{Handled: true, FeedbackKind: CmdFeedbackInvited, FeedbackTarget: target}, nil
+		return prepared(func(ctx context.Context) (CommandResult, error) {
+			if _, err := s.client.Client.InviteUser(ctx, roomID, &mautrix.ReqInviteUser{UserID: id.UserID(target)}); err != nil {
+				return CommandResult{}, classifyInviteError(err)
+			}
+			return CommandResult{FeedbackKind: CmdFeedbackInvited, FeedbackTarget: target}, nil
+		})
 	case "kick":
 		target, reason := splitFirstArg(args)
 		if target == "" {
-			return CommandResult{Handled: true}, &CommandError{Kind: CmdErrUsage, Cmd: "kick"}
+			return usage()
 		}
-		if _, err := s.client.Client.KickUser(ctx, roomID, &mautrix.ReqKickUser{UserID: id.UserID(target), Reason: reason}); err != nil {
-			return CommandResult{Handled: true}, err
-		}
-		return CommandResult{Handled: true, FeedbackKind: CmdFeedbackKicked, FeedbackTarget: target}, nil
+		return prepared(func(ctx context.Context) (CommandResult, error) {
+			if _, err := s.client.Client.KickUser(ctx, roomID, &mautrix.ReqKickUser{UserID: id.UserID(target), Reason: reason}); err != nil {
+				return CommandResult{}, err
+			}
+			return CommandResult{FeedbackKind: CmdFeedbackKicked, FeedbackTarget: target}, nil
+		})
 	case "ban":
 		target, reason := splitFirstArg(args)
 		if target == "" {
-			return CommandResult{Handled: true}, &CommandError{Kind: CmdErrUsage, Cmd: "ban"}
+			return usage()
 		}
-		if _, err := s.client.Client.BanUser(ctx, roomID, &mautrix.ReqBanUser{UserID: id.UserID(target), Reason: reason}); err != nil {
-			return CommandResult{Handled: true}, err
-		}
-		return CommandResult{Handled: true, FeedbackKind: CmdFeedbackBanned, FeedbackTarget: target}, nil
+		return prepared(func(ctx context.Context) (CommandResult, error) {
+			if _, err := s.client.Client.BanUser(ctx, roomID, &mautrix.ReqBanUser{UserID: id.UserID(target), Reason: reason}); err != nil {
+				return CommandResult{}, err
+			}
+			return CommandResult{FeedbackKind: CmdFeedbackBanned, FeedbackTarget: target}, nil
+		})
 	case "unban":
 		target, _ := splitFirstArg(args)
 		if target == "" {
-			return CommandResult{Handled: true}, &CommandError{Kind: CmdErrUsage, Cmd: "unban"}
+			return usage()
 		}
-		if _, err := s.client.Client.UnbanUser(ctx, roomID, &mautrix.ReqUnbanUser{UserID: id.UserID(target)}); err != nil {
-			return CommandResult{Handled: true}, err
-		}
-		return CommandResult{Handled: true, FeedbackKind: CmdFeedbackUnbanned, FeedbackTarget: target}, nil
+		return prepared(func(ctx context.Context) (CommandResult, error) {
+			if _, err := s.client.Client.UnbanUser(ctx, roomID, &mautrix.ReqUnbanUser{UserID: id.UserID(target)}); err != nil {
+				return CommandResult{}, err
+			}
+			return CommandResult{FeedbackKind: CmdFeedbackUnbanned, FeedbackTarget: target}, nil
+		})
 	case "topic":
-		if _, err := s.client.SetState(ctx, roomID, event.StateTopic, "", &event.TopicEventContent{Topic: args}); err != nil {
-			return CommandResult{Handled: true}, err
-		}
-		return CommandResult{Handled: true, FeedbackKind: CmdFeedbackTopicUpdated}, nil
+		return prepared(func(ctx context.Context) (CommandResult, error) {
+			if _, err := s.client.SetState(ctx, roomID, event.StateTopic, "", &event.TopicEventContent{Topic: args}); err != nil {
+				return CommandResult{}, err
+			}
+			return CommandResult{FeedbackKind: CmdFeedbackTopicUpdated}, nil
+		})
 	case "roomname":
 		if args == "" {
-			return CommandResult{Handled: true}, &CommandError{Kind: CmdErrUsage, Cmd: "roomname"}
+			return usage()
 		}
-		if _, err := s.client.SetState(ctx, roomID, event.StateRoomName, "", &event.RoomNameEventContent{Name: args}); err != nil {
-			return CommandResult{Handled: true}, err
-		}
-		return CommandResult{Handled: true, FeedbackKind: CmdFeedbackRoomNameUpdated}, nil
+		return prepared(func(ctx context.Context) (CommandResult, error) {
+			if _, err := s.client.SetState(ctx, roomID, event.StateRoomName, "", &event.RoomNameEventContent{Name: args}); err != nil {
+				return CommandResult{}, err
+			}
+			return CommandResult{FeedbackKind: CmdFeedbackRoomNameUpdated}, nil
+		})
 	case "nick":
 		if args == "" {
-			return CommandResult{Handled: true}, &CommandError{Kind: CmdErrUsage, Cmd: "nick"}
+			return usage()
 		}
-		if err := s.client.Client.SetDisplayName(ctx, args); err != nil {
-			return CommandResult{Handled: true}, err
-		}
-		return CommandResult{Handled: true, FeedbackKind: CmdFeedbackDisplayNameUpdated}, nil
+		return prepared(func(ctx context.Context) (CommandResult, error) {
+			if err := s.client.Client.SetDisplayName(ctx, args); err != nil {
+				return CommandResult{}, err
+			}
+			return CommandResult{FeedbackKind: CmdFeedbackDisplayNameUpdated}, nil
+		})
 	case "myroomnick":
 		if args == "" {
-			return CommandResult{Handled: true}, &CommandError{Kind: CmdErrUsage, Cmd: "myroomnick"}
+			return usage()
 		}
-		self := s.selfUserID()
-		var member event.MemberEventContent
-		if s.client.ClientStore != nil {
-			if existing, err := s.client.ClientStore.GetMember(ctx, roomID, self); err == nil && existing != nil {
-				member = *existing
+		return prepared(func(ctx context.Context) (CommandResult, error) {
+			self := s.selfUserID()
+			var member event.MemberEventContent
+			if s.client.ClientStore != nil {
+				if existing, err := s.client.ClientStore.GetMember(ctx, roomID, self); err == nil && existing != nil {
+					member = *existing
+				}
 			}
-		}
-		if member.Membership == "" {
-			member.Membership = event.MembershipJoin
-		}
-		member.Displayname = args
-		if _, err := s.client.SetState(ctx, roomID, event.StateMember, string(self), &member); err != nil {
-			return CommandResult{Handled: true}, err
-		}
-		return CommandResult{Handled: true, FeedbackKind: CmdFeedbackRoomDisplayNameUpdated}, nil
+			if member.Membership == "" {
+				member.Membership = event.MembershipJoin
+			}
+			member.Displayname = args
+			if _, err := s.client.SetState(ctx, roomID, event.StateMember, string(self), &member); err != nil {
+				return CommandResult{}, err
+			}
+			return CommandResult{FeedbackKind: CmdFeedbackRoomDisplayNameUpdated}, nil
+		})
 	case "discardsession":
-		if s.client.CryptoStore == nil {
-			return CommandResult{Handled: true}, ErrCryptoStoreUnavailable
-		}
-		if err := s.client.CryptoStore.RemoveOutboundGroupSession(ctx, roomID); err != nil {
-			return CommandResult{Handled: true}, err
-		}
-		return CommandResult{Handled: true, FeedbackKind: CmdFeedbackOutboundSessionReset}, nil
+		return prepared(func(ctx context.Context) (CommandResult, error) {
+			if s.client.CryptoStore == nil {
+				return CommandResult{}, ErrCryptoStoreUnavailable
+			}
+			if err := s.client.CryptoStore.RemoveOutboundGroupSession(ctx, roomID); err != nil {
+				return CommandResult{}, err
+			}
+			return CommandResult{FeedbackKind: CmdFeedbackOutboundSessionReset}, nil
+		})
 	default:
 		// Built-in commands come first: a bot command with a built-in name
 		// only runs when the user names the bot.
 		content, err := matchBotCommand(s.BotCommands(roomID), text)
 		if err != nil {
-			return CommandResult{Handled: true}, err
+			return nil, err
 		}
 		if content == nil {
-			return CommandResult{Handled: true}, &CommandError{Kind: CmdErrUnknown, Cmd: name}
+			return nil, &CommandError{Kind: CmdErrUnknown, Cmd: name}
 		}
 		// The content mentions the bot; sending adds any reply mention.
-		return sendContent(content)
+		return sendPrepared(content)
 	}
 }

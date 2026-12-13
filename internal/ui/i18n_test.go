@@ -399,7 +399,7 @@ func TestLocalizedSlashCommandsAndErrors(t *testing.T) {
 	if got := formatMatrixError(zh, &matrix.CommandError{Kind: matrix.CmdErrUsage, Cmd: "kick"}); got != "用法：/kick <@用户:服务器> [原因]" {
 		t.Fatalf("zh usage err = %q", got)
 	}
-	if got := formatMatrixError(zh, &matrix.CommandError{Kind: matrix.CmdErrUnknown, Cmd: "nope"}); !strings.Contains(got, "未知命令 /nope") {
+	if got := formatMatrixError(zh, &matrix.CommandError{Kind: matrix.CmdErrUnknown, Cmd: "nope"}); !strings.Contains(got, "/nope 不是命令") {
 		t.Fatalf("zh unknown cmd err = %q", got)
 	}
 	if got := formatMatrixError(zh, &matrix.AuthServerError{Kind: matrix.AuthServerNoLoginMethod, Server: "example.org"}); got != "example.org 未提供支持的登录方式" {

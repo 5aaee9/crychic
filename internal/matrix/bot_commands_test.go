@@ -457,3 +457,32 @@ func TestMatchBotCommand(t *testing.T) {
 		}
 	})
 }
+
+func TestPrepareSlashCommandValidatesLocally(t *testing.T) {
+	const bot = id.UserID("@bot:example.org")
+	s := newBotCommandTestService()
+	setTestMembership(s, bot, event.MembershipJoin)
+	cmd := &cmdschema.EventContent{Command: "deploy"}
+	applyTestState(s, event.StateMSC4391BotCommand, bot, cmd.StateKey(bot), botCommandContent(t, cmd))
+	for _, text := range []string{"hello", "//foobar"} {
+		if p, err := s.PrepareSlashCommand(testBotRoom, text, Relation{}); p != nil || err != nil {
+			t.Fatalf("%q treated as a command: %v %v", text, p, err)
+		}
+	}
+	for _, text := range []string{"/me waves", "/ME waves", "/deploy", "/leave"} {
+		if p, err := s.PrepareSlashCommand(testBotRoom, text, Relation{}); p == nil || err != nil {
+			t.Fatalf("%q not prepared: %v", text, err)
+		}
+	}
+	for text, kind := range map[string]CommandErrorKind{
+		"/foobar baz": CmdErrUnknown,
+		"/me":         CmdErrUsage,
+		"/ban":        CmdErrUsage,
+		"/rawmsg {":   CmdErrRawMsgJSON,
+	} {
+		var cmdErr *CommandError
+		if _, err := s.PrepareSlashCommand(testBotRoom, text, Relation{}); !errors.As(err, &cmdErr) || cmdErr.Kind != kind {
+			t.Fatalf("%q: got %v, want kind %d", text, err, kind)
+		}
+	}
+}

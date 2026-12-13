@@ -913,7 +913,7 @@ cmdFeedbackOutboundSessionReset: Outbound encryption session reset
 
 # Common client-side errors
 errCmdUsage: "Usage: /{cmd} {usage}"
-errCmdUnknown: "Unknown command /{cmd} (use // to send a literal slash)"
+errCmdUnknown: "/{cmd} is not a command. Send again to post it as a message."
 errBotCmdAmbiguous: "Several bots offer /{cmd}. Name one, as in /{cmd}{bot}"
 errCmdRawMsgJSON: "/rawmsg expects a JSON object"
 errCmdRawMsgJSONDetail: "/rawmsg expects a JSON object: {err}"
@@ -1311,6 +1311,7 @@ chatReplyingToLabel: "Replying to {name}"
 chatJumpToReplied: Jump to replied message
 chatJumpToMessage: Jump to message
 chatCancelReply: Cancel reply
+chatDismissWarning: Dismiss
 chatJumpToEdited: Jump to edited message
 chatEditingMessage: "Editing message: {body}"
 chatCancelEdit: Cancel edit

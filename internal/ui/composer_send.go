@@ -104,6 +104,15 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 		a.sendComposerGallery(cx, cs, target, sender, gallery, onSent)
 		return
 	}
+	var cmd *matrix.PreparedCommand
+	if total == 0 && !strings.HasPrefix(text, "//") && !cs.commandWarning.Get().sendsAsText(text) {
+		var err error
+		if cmd, err = a.matrix.PrepareSlashCommand(rid, text, rel); err != nil {
+			cs.commandWarning.Set(&commandWarning{text: text, err: err})
+			return
+		}
+	}
+	cs.commandWarning.Set(nil)
 	a.consumeUploads(target, uploads)
 	previews := cs.takeLinkPreviews(text)
 	cs.text.Set("")
@@ -116,8 +125,8 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 		case 0:
 			if strings.HasPrefix(text, "//") {
 				text = text[1:]
-			} else if _, _, isCmd := matrix.ParseSlashCommand(text); isCmd {
-				res, err := a.matrix.ExecuteSlashCommand(ctx, rid, text, rel)
+			} else if cmd != nil {
+				res, err := cmd.Run(ctx)
 				if err != nil {
 					errCopy := err
 					cx.Post(func() { a.showToast(formatMatrixError(locales.For(cx), errCopy)) })

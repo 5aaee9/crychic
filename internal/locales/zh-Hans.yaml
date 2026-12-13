@@ -829,7 +829,7 @@ cmdFeedbackOutboundSessionReset: 已重置发送加密会话
 
 # Common client-side errors
 errCmdUsage: "用法：/{cmd} {usage}"
-errCmdUnknown: "未知命令 /{cmd}（使用 // 发送普通斜杠）"
+errCmdUnknown: "/{cmd} 不是命令。再次发送即可作为消息发出。"
 errBotCmdAmbiguous: "多个机器人提供 /{cmd}，请指明其中一个，例如 /{cmd}{bot}"
 errCmdRawMsgJSON: "/rawmsg 需要一个 JSON 对象"
 errCmdRawMsgJSONDetail: "/rawmsg 需要一个 JSON 对象：{err}"
@@ -1227,6 +1227,7 @@ chatReplyingToLabel: "正在回复 {name}"
 chatJumpToReplied: 跳转到被回复的消息
 chatJumpToMessage: 跳转到消息
 chatCancelReply: 取消回复
+chatDismissWarning: 忽略
 chatJumpToEdited: 跳转到正在编辑的消息
 chatEditingMessage: "正在编辑消息：{body}"
 chatCancelEdit: 取消编辑

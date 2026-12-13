@@ -4,6 +4,8 @@
 package ui
 
 import (
+	"errors"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -25,6 +27,22 @@ type composerState struct {
 	linkPreview func() *event.BeeperLinkPreview
 	// dismissedPreview is the link whose preview the user removed.
 	dismissedPreview *core.Signal[string]
+	// commandWarning is why the draft did not run as a slash command; nil
+	// once the draft changes.
+	commandWarning *core.Signal[*commandWarning]
+}
+
+// commandWarning holds a slash command draft that failed local validation.
+type commandWarning struct {
+	text string
+	err  error
+}
+
+// sendsAsText reports whether sending the same draft again posts it as a
+// message: only text that names no command can mean that.
+func (w *commandWarning) sendsAsText(text string) bool {
+	var cmdErr *matrix.CommandError
+	return w != nil && w.text == text && errors.As(w.err, &cmdErr) && cmdErr.Kind == matrix.CmdErrUnknown
 }
 
 func newComposerState(cx *core.Scope) *composerState {
@@ -34,6 +52,7 @@ func newComposerState(cx *core.Scope) *composerState {
 		editing: core.NewSignal[*state.EditRef](cx, nil),
 
 		dismissedPreview: core.NewSignal(cx, ""),
+		commandWarning:   core.NewSignal[*commandWarning](cx, nil),
 	}
 }
 
