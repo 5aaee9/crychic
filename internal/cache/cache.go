@@ -44,6 +44,7 @@ type Store struct {
 	closed               atomic.Bool
 	evictingMedia        atomic.Bool
 	evictingTranslations atomic.Bool
+	asyncMu              sync.Mutex
 	wg                   sync.WaitGroup
 }
 
@@ -134,7 +135,9 @@ func (s *Store) Close() error {
 	if s == nil || s.db == nil {
 		return nil
 	}
+	s.asyncMu.Lock()
 	s.closed.Store(true)
+	s.asyncMu.Unlock()
 	s.wg.Wait()
 	return s.db.Close()
 }
@@ -475,6 +478,8 @@ func (s *Store) removeStaleFiles() {
 }
 
 func (s *Store) runAsync(fn func()) {
+	s.asyncMu.Lock()
+	defer s.asyncMu.Unlock()
 	if s.closed.Load() {
 		return
 	}
