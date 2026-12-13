@@ -13,6 +13,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
+	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
@@ -32,6 +33,15 @@ func (a *App) setDeveloperMode(on bool) {
 	a.developerMode.Set(on)
 	a.prefsStore.Save(func(p *config.Preferences) {
 		p.DeveloperMode = on
+	})
+}
+
+// setLogLevel applies level at once and saves it for later launches.
+func (a *App) setLogLevel(level zerolog.Level) {
+	zerolog.SetGlobalLevel(level)
+	a.logLevel.Set(level)
+	a.prefsStore.Save(func(p *config.Preferences) {
+		p.LogLevel = level.String()
 	})
 }
 

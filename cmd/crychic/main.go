@@ -51,13 +51,8 @@ func main() {
 		os.Exit(1)
 	}
 
-	level, levelErr := zerolog.ParseLevel(strings.ToLower(strings.TrimSpace(cmp.Or(*logLevelFlag, os.Getenv("CRYCHIC_LOG_LEVEL"), "info"))))
-	if levelErr != nil {
-		level = zerolog.InfoLevel
-	}
-	if diagnostic {
-		level = min(level, zerolog.DebugLevel)
-	}
+	levelOverride := cmp.Or(*logLevelFlag, os.Getenv("CRYCHIC_LOG_LEVEL"))
+	level, levelErr := startLogLevel(levelOverride, diagnostic)
 	zerolog.TimeFieldFormat = "2006-01-02T15:04:05.000Z07:00"
 	logFile := &applog.File{}
 	log := zerolog.New(zerolog.MultiLevelWriter(zerolog.ConsoleWriter{Out: os.Stderr}, logFile)).
@@ -140,6 +135,13 @@ func main() {
 		}
 
 		prefs := config.LoadPreferences(dirs.Config)
+		if levelOverride == "" && prefs.LogLevel != "" {
+			if saved, err := startLogLevel(prefs.LogLevel, diagnostic); err != nil {
+				log.Warn().Err(err).Msg("Ignoring invalid saved log level")
+			} else {
+				zerolog.SetGlobalLevel(saved)
+			}
+		}
 		desktop.SetMainWindowFrame(cx, core.WindowFrame{
 			X:      core.Points(prefs.WindowX),
 			Y:      core.Points(prefs.WindowY),
@@ -317,6 +319,19 @@ func main() {
 // quitOnSignal asks nsgo to quit cleanly on termination signals so preferences,
 // read positions, and the running marker flush before exit. A second signal
 // restores the default handler so a hung shutdown can still be killed.
+// startLogLevel parses name, "" meaning info. Diagnostic mode raises the
+// level to at least debug. An invalid name yields info and the parse error.
+func startLogLevel(name string, diagnostic bool) (zerolog.Level, error) {
+	level, err := zerolog.ParseLevel(strings.ToLower(strings.TrimSpace(cmp.Or(name, "info"))))
+	if err != nil {
+		level = zerolog.InfoLevel
+	}
+	if diagnostic {
+		level = min(level, zerolog.DebugLevel)
+	}
+	return level, err
+}
+
 func quitOnSignal(cx *core.Scope, log zerolog.Logger) func() {
 	ch := make(chan os.Signal, 1)
 	signal.Notify(ch, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)

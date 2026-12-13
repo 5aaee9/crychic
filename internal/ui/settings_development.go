@@ -9,11 +9,23 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
+	"github.com/rs/zerolog"
 
 	"crychic/internal/locales"
 )
 
+var logLevelChoices = []zerolog.Level{zerolog.TraceLevel, zerolog.DebugLevel, zerolog.InfoLevel, zerolog.WarnLevel, zerolog.ErrorLevel}
+
 func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
+	levelItems := make([]core.Node, 0, len(logLevelChoices))
+	for _, level := range logLevelChoices {
+		levelItems = append(levelItems, s.app.adwContextMenuRadioItemFunc(
+			nil,
+			level.String,
+			func() bool { return s.app.logLevel.Get() == level },
+			func() { s.app.setLogLevel(level) },
+		))
+	}
 	return core.View{
 		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
 		Children: []core.Node{
@@ -41,6 +53,13 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 				),
 			),
 			s.app.adwPreferencesGroupFunc(pageCx, func() string { return locales.SettingsAboutGroupDiagnostics(pageCx) }, nil,
+				s.app.adwComboRowFunc(pageCx,
+					func() string { return locales.SettingsDevLogLevel(pageCx) },
+					func() string { return s.app.logLevel.Get().String() },
+					nil,
+					"settings-log-level",
+					levelItems...,
+				),
 				s.app.adwActionRowFunc(
 					pageCx,
 					func() string {

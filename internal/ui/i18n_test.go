@@ -995,6 +995,8 @@ func TestPseudoLocaleCoversInvitesAndNotificationSettings(t *testing.T) {
 		"AGPL-3.0-or-later": true, aboutDiscussionsAlias: true,
 		"Moraxyc": true, "Aleksanaa": true, "nsgo-dev": true, "oneo-me": true, "houko": true, "gomuks": true, "mautrix": true, "TelegramMessenger": true, "Sable": true, "Fractal": true, "Element": true,
 		"M": true, "N": true, "O": true, "H": true, "T": true, "S": true, "F": true, "E": true,
+		// Log level names match the --log-level values and stay untranslated.
+		"trace": true, "debug": true, "info": true, "warn": true, "error": true,
 	}
 	if crychic.Commit != "" {
 		fixture[crychic.Commit] = true

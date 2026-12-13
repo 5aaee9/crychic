@@ -176,7 +176,9 @@ type Preferences struct {
 	ColorScheme ColorSchemeID  `json:"color_scheme,omitempty"`
 	Accent      AccentChoice   `json:"accent,omitempty"`
 	// Language is a BCP 47 tag (e.g. "en", "zh-Hans"), or "" to follow the OS.
-	Language          string `json:"language,omitempty"`
+	Language string `json:"language,omitempty"`
+	// LogLevel is a zerolog level name, or "" for info.
+	LogLevel          string `json:"log_level,omitempty"`
 	MediaCacheMB      int    `json:"media_cache_mb,omitempty"`
 	MemoryCacheMB     int    `json:"memory_cache_mb,omitempty"`
 	MemoryCacheItems  int    `json:"memory_cache_items,omitempty"`

@@ -14,6 +14,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
 	nsui "github.com/nsgo-dev/nsgo/ui"
+	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -70,6 +71,7 @@ type App struct {
 	recentReactions            *core.Signal[[]string]
 	developerMode              *core.Signal[bool]
 	showMessageProperties      *core.Signal[bool]
+	logLevel                   *core.Signal[zerolog.Level]
 	presenceMode               *core.Signal[config.PresenceMode]
 	autoAwayMinutes            *core.Signal[int]
 	privateReadReceipts        *core.Signal[bool]
@@ -630,6 +632,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.recentReactions = core.NewSignalFunc(cx, prefs.RecentReactions, nil)
 	a.developerMode = core.NewSignal(cx, prefs.DeveloperMode)
 	a.showMessageProperties = core.NewSignal(cx, prefs.ShowMessageProperties)
+	a.logLevel = core.NewSignal(cx, zerolog.GlobalLevel())
 	a.presenceMode = core.NewSignal(cx, prefs.PresenceMode)
 	a.autoAwayMinutes = core.NewSignal(cx, prefs.AutoAwayMinutes)
 	a.privateReadReceipts = core.NewSignal(cx, prefs.PrivateReadReceipts)
