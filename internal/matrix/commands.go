@@ -98,7 +98,7 @@ type CommandResult struct {
 	Handled         bool
 	FeedbackKind    CommandFeedbackKind
 	FeedbackTarget  string
-	FeedbackValue  string
+	FeedbackValue   string
 	JoinedRoom      id.RoomID
 	LeftRoom        bool
 	OpenUpgradeRoom bool
