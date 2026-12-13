@@ -6,8 +6,11 @@ package matrix
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
+	"os"
 	"path/filepath"
 	"sync"
 	"sync/atomic"
@@ -21,6 +24,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"go.mau.fi/gomuks/pkg/hicli"
+	"go.mau.fi/gomuks/pkg/slidingsync"
 
 	"crychic/internal/cache"
 	"crychic/internal/config"
@@ -215,6 +219,7 @@ func (s *Service) openClient(ctx context.Context, secrets SecretStore) error {
 		return fmt.Errorf("pickle key: %w", err)
 	}
 	dbPath := filepath.Join(s.dirs.Data, "matrix.db")
+	_, dbStatErr := os.Stat(dbPath)
 	dsn := fmt.Sprintf("file:%s?_pragma=foreign_keys(ON)&_pragma=synchronous(NORMAL)", dbPath)
 	sqlDB, err := sqlite.Open(dsn, searchTextFunction())
 	if err != nil {
@@ -239,6 +244,14 @@ func (s *Service) openClient(ctx context.Context, secrets SecretStore) error {
 		s.handleEvent,
 	)
 	s.client.InitialDeviceDisplayName = "Crychic Desktop"
+	cursors := s.slidingCursors()
+	// Cursors from a lost database would resume a connection whose rooms are not stored locally.
+	if errors.Is(dbStatErr, fs.ErrNotExist) {
+		if err := cursors.Clear(); err != nil {
+			s.log.Warn().Err(err).Msg("Failed to clear stale sliding sync cursors")
+		}
+	}
+	s.client.SlidingCursors = cursors
 	applySendKeysTrust(s.client.Crypto, s.prefs.Get().NeverSendToUnverifiedDevices)
 	s.client.LogoutFunc = s.Logout
 	s.client.Client.UserAgent = userAgent()
@@ -314,4 +327,8 @@ func (s *Service) openClient(ctx context.Context, secrets SecretStore) error {
 	}
 	s.localCredentialProtection.Store(uint32(protection))
 	return nil
+}
+
+func (s *Service) slidingCursors() *slidingsync.FileCursorStore {
+	return &slidingsync.FileCursorStore{Path: filepath.Join(s.dirs.Data, "sliding_sync.json")}
 }
