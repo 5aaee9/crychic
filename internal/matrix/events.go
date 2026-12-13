@@ -72,14 +72,17 @@ func (s *Service) handleEvent(raw any) {
 
 	case *jsoncmd.EventsDecrypted:
 		roots := make(map[id.EventID]struct{})
+		polls := make(map[id.RoomID]map[id.EventID]struct{})
 		for _, dbEvt := range evt.Events {
 			s.ingestDecryptedEvent(evt.RoomID, dbEvt)
 			s.sticky.decrypted(dbEvt)
 			if root := threadRootOf(dbEvt); root != "" {
 				roots[root] = struct{}{}
 			}
+			addPollTarget(polls, evt.RoomID, dbEvt)
 		}
 		s.refreshTouchedThreads(context.Background(), map[id.RoomID]map[id.EventID]struct{}{evt.RoomID: roots})
+		s.refreshPollTargets(context.Background(), polls)
 		s.notify()
 		s.releaseDecryptedNotifications(evt.RoomID, evt.Events)
 
@@ -104,6 +107,9 @@ func (s *Service) handleEvent(raw any) {
 				evCopy.SendError = evt.Error.Error()
 			}
 			s.ingestSingleEvent(evCopy.RoomID, &evCopy)
+			if pollID := pollTargetOf(&evCopy); pollID != "" {
+				s.refreshPolls(context.Background(), evCopy.RoomID, []id.EventID{pollID})
+			}
 			s.notify()
 		}
 	}
@@ -135,6 +141,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 
 	pendingReplies := make(map[id.RoomID][]id.EventID)
 	reactionTargets := make(map[id.RoomID]map[id.EventID]struct{})
+	pollTargets := make(map[id.RoomID]map[id.EventID]struct{})
 	redactionTargets := make(map[id.RoomID]map[id.EventID]redactionInfo)
 	editUpdates := make(map[id.RoomID][]*database.Event)
 	missingPreviewRows := make(map[database.EventRowID]id.RoomID)
@@ -236,6 +243,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 					s.botCommands.redact(roomID, ev.ID)
 				}
 				addTarget(threadRoots, roomID, threadRootOf(ev))
+				addPollTarget(pollTargets, roomID, ev)
 				if currentState {
 					switch ev.Type {
 					case event.StateMember.Type, event.StatePowerLevels.Type, event.StateCreate.Type:
@@ -503,9 +511,15 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 	}
 	s.refreshTouchedThreads(threadCtx, threadRoots)
 
+	for roomID, ids := range redactionTargets {
+		for evtID := range ids {
+			s.addRedactedPollTarget(threadCtx, pollTargets, roomID, evtID)
+		}
+	}
 	if len(reactionTargets) > 0 || len(redactionTargets) > 0 {
 		s.applySyncReactionAndRedactionUpdates(reactionTargets, redactionTargets)
 	}
+	s.refreshPollTargets(threadCtx, pollTargets)
 
 	unreadRooms := make([]id.RoomID, 0, len(syncEvt.Rooms))
 	for roomID := range syncEvt.Rooms {

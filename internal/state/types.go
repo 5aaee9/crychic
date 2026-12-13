@@ -263,6 +263,7 @@ const (
 	PreviewLocation
 	PreviewGallery
 	PreviewUnsupported
+	PreviewPoll
 )
 
 // MessagePreview holds the structured summary of a message for sidebar room
@@ -427,7 +428,10 @@ type Message struct {
 	// MediaAnimated is info.is_animated; nil when the sender left it unset.
 	MediaAnimated *bool
 	Location      *Location
-	LinkPreview   *LinkPreview
+	// Poll is set on an MSC3381 poll. It is replaced, never changed, when
+	// votes arrive.
+	Poll        *Poll
+	LinkPreview *LinkPreview
 	// PreviewURL is the link the homeserver may preview when the sender
 	// bundled no LinkPreview.
 	PreviewURL string
@@ -500,10 +504,10 @@ func (msg *Message) SetMedia(media MediaItem) {
 	msg.MediaThumbMime = media.ThumbMIME
 }
 
-// AcceptsEdits reports whether m.replace edits apply to m. MSC4553 forwards
-// and unsupported placeholder events cannot be edited.
+// AcceptsEdits reports whether m.replace edits apply to m. MSC4553 forwards,
+// polls and unsupported placeholder events cannot be edited.
 func (m *Message) AcceptsEdits() bool {
-	return !m.IsRedacted && m.Forward == nil && m.UnsupportedType == ""
+	return !m.IsRedacted && m.Forward == nil && m.Poll == nil && m.UnsupportedType == ""
 }
 
 // MarkRedacted applies a redaction by sender (shown as senderName) to m,
@@ -526,6 +530,7 @@ func (m *Message) MarkRedacted(sender id.UserID, senderName, reason string) {
 	m.RedactedReason = reason
 	m.Body = ""
 	m.FormattedBody = ""
+	m.Poll = nil
 	m.Gallery = nil
 	m.MediaMXC = ""
 	m.MediaFile = nil
@@ -577,6 +582,53 @@ type Location struct {
 	ThumbMime   string
 	ThumbWidth  int
 	ThumbHeight int
+}
+
+// Poll is an MSC3381 poll with the votes counted so far.
+type Poll struct {
+	Question string
+	Answers  []PollAnswer
+	// MaxSelections is how many answers one vote may pick, at least 1.
+	MaxSelections int
+	// Disclosed polls show results while they are open; undisclosed ones
+	// only once they end.
+	Disclosed bool
+	// Stable marks a poll sent with the m.poll.* event types rather than
+	// the org.matrix.msc3381.* ones; its votes and end use the same.
+	Stable bool
+	Ended  bool
+	// Voters counts the users whose vote picks at least one answer.
+	Voters int
+	// Own holds the answer IDs of the logged-in user's vote.
+	Own []string
+}
+
+// PollAnswer is one answer of a Poll and the votes for it.
+type PollAnswer struct {
+	ID    string
+	Text  string
+	Votes int
+}
+
+// Voted reports whether the logged-in user's vote picks answerID.
+func (p *Poll) Voted(answerID string) bool {
+	return p != nil && slices.Contains(p.Own, answerID)
+}
+
+// Winning reports whether answerID has the most votes of an ended poll
+// with any votes.
+func (p *Poll) Winning(answerID string) bool {
+	if p == nil || !p.Ended || p.Voters == 0 {
+		return false
+	}
+	top, votes := 0, -1
+	for _, a := range p.Answers {
+		top = max(top, a.Votes)
+		if a.ID == answerID {
+			votes = a.Votes
+		}
+	}
+	return votes > 0 && votes == top
 }
 
 // StatusKind classifies a Matrix room state or call event shown inline in the timeline.

@@ -278,6 +278,9 @@ func BuildMessagePreview(msg *state.Message, selfUser id.UserID, isDM bool) stat
 		p.Kind = state.PreviewRedacted
 	case msg.DecryptionError != "":
 		p.Kind = state.PreviewDecryptionError
+	case msg.Poll != nil:
+		p.Kind = state.PreviewPoll
+		p.Text = collapsePreviewSpaces(msg.Poll.Question)
 	case msg.UnsupportedType != "":
 		p.Kind = state.PreviewUnsupported
 		p.Text = msg.UnsupportedType
@@ -643,6 +646,7 @@ type parsedEventContent struct {
 	FormattedBody   string
 	IsSticker       bool
 	Location        *state.Location
+	Poll            *state.Poll
 	LinkPreview     *state.LinkPreview
 	ServerNotice    *state.ServerNotice
 	UnsupportedType string
@@ -674,6 +678,9 @@ func parseEventContent(evtType string, raw []byte) parsedEventContent {
 			ServerNotice:  parseServerNotice(src, msgType),
 			mediaSrc:      content,
 		}
+	}
+	if poll := parsePollStart(evtType, raw); poll != nil {
+		return parsedEventContent{RawBody: poll.Question, Body: poll.Question, Poll: poll}
 	}
 	content := gjson.ParseBytes(raw)
 	body := extractFallbackText(content)
@@ -871,6 +878,7 @@ func (s *Service) convertEvent(ev *database.Event) *state.Message {
 		applyMessageMedia(msg, parsed.mediaSrc)
 	}
 	msg.Location = parsed.Location
+	msg.Poll = s.pollWithVotes(context.Background(), ev, parsed.Poll)
 	msg.LinkPreview = parsed.LinkPreview
 	msg.ServerNotice = parsed.ServerNotice
 	msg.UnsupportedType = parsed.UnsupportedType
