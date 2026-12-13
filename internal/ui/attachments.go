@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"cmp"
 	"fmt"
 	"strconv"
 	"time"
@@ -20,9 +21,12 @@ import (
 	"crychic/internal/state"
 )
 
+const mediaGridColumns = 3
+
 type mediaGridRow struct {
-	key  string
-	msgs [3]*state.Message
+	key     string
+	columns int
+	items   [mediaGridColumns]attachment
 }
 
 // attachmentsDialog presents shared media in a popup dialog when the window is
@@ -50,8 +54,8 @@ func (a *App) attachmentsPaneBody(cx *core.Scope, tileHeight func() core.Points)
 	type attachSnap struct {
 		roomID id.RoomID
 		rev    uint64
-		media  []*state.Message
-		files  []*state.Message
+		media  []attachment
+		files  []attachment
 	}
 
 	snapMemo := core.NewMemoFunc(cx, func() attachSnap {
@@ -70,10 +74,20 @@ func (a *App) attachmentsPaneBody(cx *core.Scope, tileHeight func() core.Points)
 				if m == nil || m.IsRedacted {
 					continue
 				}
-				if isViewerMessage(m) {
-					out.media = append(out.media, m)
+				if len(m.Gallery) > 0 {
+					parent := *m
+					for index, media := range parent.Gallery {
+						item := attachment{&parent, index}
+						if galleryVisual(media) {
+							out.media = append(out.media, item)
+						} else {
+							out.files = append(out.files, item)
+						}
+					}
+				} else if isViewerMessage(m) {
+					out.media = append(out.media, attachment{parent: m})
 				} else if isAttachmentMessage(m) {
-					out.files = append(out.files, m)
+					out.files = append(out.files, attachment{parent: m})
 				}
 			}
 		})
@@ -84,26 +98,16 @@ func (a *App) attachmentsPaneBody(cx *core.Scope, tileHeight func() core.Points)
 
 	mediaRows := func() []mediaGridRow {
 		imgs := snapMemo.Get().media
-		rows := make([]mediaGridRow, 0, (len(imgs)+2)/3)
-		for i := 0; i < len(imgs); i += 3 {
-			var r mediaGridRow
-			r.msgs[0] = imgs[i]
-			r.key = string(imgs[i].EventID)
-			if r.key == "" {
-				r.key = string(imgs[i].MediaMXC)
-			}
-			if i+1 < len(imgs) {
-				r.msgs[1] = imgs[i+1]
-			}
-			if i+2 < len(imgs) {
-				r.msgs[2] = imgs[i+2]
-			}
-			rows = append(rows, r)
+		rows := make([]mediaGridRow, 0, (len(imgs)+mediaGridColumns-1)/mediaGridColumns)
+		for i := 0; i < len(imgs); i += mediaGridColumns {
+			row := mediaGridRow{key: imgs[i].key(), columns: mediaGridColumns}
+			copy(row.items[:], imgs[i:])
+			rows = append(rows, row)
 		}
 		return rows
 	}
 
-	fileList := func() []*state.Message {
+	fileList := func() []attachment {
 		return snapMemo.Get().files
 	}
 
@@ -185,17 +189,7 @@ func (a *App) attachmentsPaneBody(cx *core.Scope, tileHeight func() core.Points)
 									Style: core.Style{Padding: core.All(12), Gap: 6},
 									Children: []core.Node{
 										core.Each(mediaRows, func(r mediaGridRow) string { return r.key }, func(cx *core.Scope, rowAt func() mediaGridRow, _ func() int) core.Node {
-											return core.View{
-												Style: core.Style{
-													Direction: core.Row,
-													Gap:       6,
-												},
-												Children: []core.Node{
-													a.attachmentImageTile(cx, func() *state.Message { return rowAt().msgs[0] }, tileHeight),
-													a.attachmentImageTile(cx, func() *state.Message { return rowAt().msgs[1] }, tileHeight),
-													a.attachmentImageTile(cx, func() *state.Message { return rowAt().msgs[2] }, tileHeight),
-												},
-											}
+											return a.attachmentImageRow(cx, rowAt, 6, tileHeight)
 										}),
 									},
 								},
@@ -222,13 +216,8 @@ func (a *App) attachmentsPaneBody(cx *core.Scope, tileHeight func() core.Points)
 								core.View{
 									Style: core.Style{Padding: core.All(8), Gap: 2},
 									Children: []core.Node{
-										core.Each(fileList, func(m *state.Message) string {
-											if m.EventID != "" {
-												return string(m.EventID)
-											}
-											return string(m.MediaMXC)
-										}, func(cx *core.Scope, msgAt func() *state.Message, _ func() int) core.Node {
-											return a.attachmentFileRow(cx, msgAt)
+										core.Each(fileList, attachment.key, func(cx *core.Scope, itemAt func() attachment, _ func() int) core.Node {
+											return a.attachmentFileRow(cx, itemAt)
 										}),
 									},
 								},
@@ -249,35 +238,68 @@ func (a *App) attachmentsPaneBody(cx *core.Scope, tileHeight func() core.Points)
 	}
 }
 
-func (a *App) attachmentImageTile(cx *core.Scope, msgAt func() *state.Message, tileHeight func() core.Points) core.Node {
-	const tileMaxEdge = 320
-	ref := func(size int) matrix.MediaRef {
-		m := msgAt()
-		switch {
-		case m == nil || !a.mediaShown(m):
-			return matrix.MediaRef{}
-		case isVideoMessage(m):
-			return videoThumbRef(m, size)
-		}
-		return matrix.MediaRef{
-			MXC: m.MediaMXC, File: m.MediaFile, Use: matrix.MediaInline, Size: size,
-			ThumbMXC: m.MediaThumbMXC, ThumbFile: m.MediaThumbFile,
+func (a *App) attachmentImageRow(cx *core.Scope, rowAt func() mediaGridRow, gap core.Points, tileHeight func() core.Points) core.Node {
+	row := core.View{Style: core.Style{Direction: core.Row, Gap: gap}}
+	for column := range rowAt().columns {
+		row.Children = append(row.Children, a.attachmentImageTile(cx, func() attachment { return rowAt().items[column] }, tileHeight))
+	}
+	return row
+}
+
+const attachmentTileMaxEdge = 320
+
+func (a *App) attachmentImageTile(cx *core.Scope, itemAt func() attachment, tileHeight func() core.Points) core.Node {
+	msgAt := core.NewMemo(cx, func() *state.Message { return itemAt().message() }).Get
+	shown := core.NewMemo(cx, func() bool { return a.mediaShown(msgAt()) }).Get
+	style := core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), MinWidth: core.Pt(0)}
+	tileStyle := func() core.Style {
+		return core.Style{
+			Width:          core.Pct(100),
+			Height:         core.Pt(tileHeight()),
+			Position:       core.Relative,
+			CornerRadius:   8,
+			Overflow:       core.Hidden,
+			Background:     a.palette().CardBG,
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+			Hover:          &core.Style{Opacity: core.Alpha(0.88)},
 		}
 	}
-	// The timeline's picture is good enough for a tile, so a cached one is
-	// shown instead of fetching the tile's size.
-	picture := a.trackMedia(cx, func() matrix.MediaRef { return ref(tileMaxEdge) }, func() matrix.MediaRef { return ref(inlineImageMaxEdge) })
-
 	return core.Show{
-		When: func() bool { return msgAt() != nil },
-		Then: func(cx *core.Scope) core.Node {
-			openLightbox := func() {
-				if m := msgAt(); m != nil {
-					if a.rightPopup != nil && a.rightPopup.Get() != "" {
-						a.rightPopup.Set("")
+		When: shown,
+		Else: func(cx *core.Scope) core.Node {
+			// Empty slots keep the last partial row of the attachments pane aligned.
+			return core.View{Style: style, Children: []core.Node{core.Show{
+				When: func() bool { return msgAt() != nil },
+				Then: func(cx *core.Scope) core.Node {
+					return core.View{
+						LabelFunc: func() string { return locales.MediaShowHidden(cx) },
+						OnPress:   func(core.PressEvent) { a.revealMedia(msgAt()) },
+						StyleFunc: tileStyle,
+						Children:  []core.Node{a.hiddenMediaPlaceholder(cx)},
 					}
-					a.lightbox.Set(lightboxTargetFromMessage(m))
+				},
+			}}}
+		},
+		Then: func(cx *core.Scope) core.Node {
+			ref := func(size int) matrix.MediaRef {
+				if !shown() {
+					return matrix.MediaRef{}
 				}
+				return messageMediaRef(msgAt(), size)
+			}
+			// Reuse cached timeline pixels instead of requesting the tile size again.
+			picture := a.trackMedia(cx, func() matrix.MediaRef { return ref(attachmentTileMaxEdge) }, func() matrix.MediaRef { return ref(inlineImageMaxEdge) })
+			openLightbox := func() {
+				if m := msgAt(); !a.mediaShown(m) {
+					a.revealMedia(m)
+					return
+				}
+				target := itemAt().lightboxTarget()
+				if a.rightPopup != nil && a.rightPopup.Get() != "" {
+					a.rightPopup.Set("")
+				}
+				a.lightbox.Set(target)
 			}
 			isSaved := func() bool {
 				m := msgAt()
@@ -287,61 +309,31 @@ func (a *App) attachmentImageTile(cx *core.Scope, msgAt func() *state.Message, t
 				dl, ok := a.downloadForMXC(m.MediaMXC)
 				return ok && dl.Status == downloadDone && dl.Path != ""
 			}
-			shown := func() bool { return a.mediaShown(msgAt()) }
 			tile := core.View{
 				LabelFunc: func() string {
-					switch {
-					case !shown():
-						return locales.MediaShowHidden(cx)
-					case isVideoMessage(msgAt()):
+					if isVideoMessage(msgAt()) {
 						return locales.AttachPlayVideoLabel(cx)
 					}
 					return locales.AttachViewImageLabel(cx)
 				},
-				OnPress: func(core.PressEvent) {
-					if m := msgAt(); !a.mediaShown(m) {
-						a.revealMedia(m)
-						return
-					}
-					openLightbox()
-				},
-				StyleFunc: func() core.Style {
-					return core.Style{
-						Width:          core.Pct(100),
-						Height:         core.Pt(tileHeight()),
-						Position:       core.Relative,
-						CornerRadius:   8,
-						Overflow:       core.Hidden,
-						Background:     a.palette().CardBG,
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifyCenter,
-						Hover:          &core.Style{Opacity: core.Alpha(0.88)},
-					}
-				},
+				OnPress:   func(core.PressEvent) { openLightbox() },
+				StyleFunc: tileStyle,
 				Children: []core.Node{
-					core.Show{
-						When: shown,
-						Then: func(*core.Scope) core.Node {
-							return picture.View(mediaViewSpec{
-								Fit:      core.Cover,
-								Style:    fillBox,
-								Backdrop: func() bool { return true },
-								Placeholder: func(*core.Scope) core.Node {
-									if isVideoMessage(msgAt()) && !picture.Loading() {
-										return core.Group{}
-									}
-									return nsui.Spinner{
-										Size:      18,
-										LineWidth: 2,
-										Tint:      func() core.Color { return a.palette().Overlay1 },
-									}
-								},
-							})
+					picture.View(mediaViewSpec{
+						Fit:         core.Cover,
+						Style:       fillBox,
+						Backdrop:    func() bool { return true },
+						Placeholder: a.mediaPlaceholder(msgAt),
+						Loading: func(*core.Scope) core.Node {
+							return nsui.Spinner{
+								Size:      18,
+								LineWidth: 2,
+								Tint:      func() core.Color { return a.palette().Overlay1 },
+							}
 						},
-						Else: a.hiddenMediaPlaceholder,
-					},
+					}),
 					core.Show{
-						When: func() bool { return shown() && isVideoMessage(msgAt()) },
+						When: func() bool { return isVideoMessage(msgAt()) },
 						Then: func(*core.Scope) core.Node {
 							return a.videoBadges(func() time.Duration {
 								if m := msgAt(); m != nil {
@@ -354,7 +346,7 @@ func (a *App) attachmentImageTile(cx *core.Scope, msgAt func() *state.Message, t
 				},
 			}
 			return a.adwContextMenu(
-				core.Style{FlexGrow: 1, FlexBasis: core.Pt(0)},
+				style,
 				nil,
 				tile,
 				a.adwContextMenuItemFunc(func() *core.SVG {
@@ -379,32 +371,42 @@ func (a *App) attachmentImageTile(cx *core.Scope, msgAt func() *state.Message, t
 				}, func() {
 					a.startOrOpenAttachment(cx, msgAt())
 				}),
-				a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.AttachCopyFileName(cx) }, func() {
-					if m := msgAt(); m != nil && m.Body != "" {
-						cx.SetClipboard(m.Body)
-						a.showToast(locales.AttachCopiedFileName(cx))
-					}
-				}),
+				a.copyAttachmentNameItem(cx, msgAt),
 			)
 		},
-		Else: func(cx *core.Scope) core.Node {
-			// Invisible spacer to keep the last partial row aligned to 3 columns.
-			return core.View{
-				StyleFunc: func() core.Style {
-					return core.Style{
-						FlexGrow:  1,
-						FlexBasis: core.Pt(0),
-						Height:    core.Pt(tileHeight()),
-					}
-				},
+	}
+}
+
+func (a *App) copyAttachmentNameItem(cx *core.Scope, msgAt func() *state.Message) core.Node {
+	return a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.AttachCopyFileName(cx) }, func() {
+		if m := msgAt(); m != nil {
+			if name := cmp.Or(m.MediaFilename, m.Body); name != "" {
+				cx.SetClipboard(name)
+				a.showToast(locales.AttachCopiedFileName(cx))
 			}
-		},
+		}
+	})
+}
+
+func (a *App) mediaPlaceholder(msgAt func() *state.Message) func(*core.Scope) core.Node {
+	return func(*core.Scope) core.Node {
+		if isVideoMessage(msgAt()) {
+			// The play button marks a video without a thumbnail.
+			return core.Group{}
+		}
+		return core.Icon{
+			SVG: lucide.Image(),
+			StyleFunc: func() core.Style {
+				return core.Style{FontSize: 22, Color: a.palette().Overlay0}
+			},
+		}
 	}
 }
 
 // attachmentFileRow renders a file/audio/video attachment in the exact inline
 // file row style, without an outer card border.
-func (a *App) attachmentFileRow(cx *core.Scope, msgAt func() *state.Message) core.Node {
+func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment) core.Node {
+	msgAt := core.NewMemo(cx, func() *state.Message { return itemAt().message() }).Get
 	dlState := func() (downloadItem, bool) {
 		m := msgAt()
 		if m == nil {
@@ -596,11 +598,6 @@ func (a *App) attachmentFileRow(cx *core.Scope, msgAt func() *state.Message) cor
 		}, func() {
 			a.startOrOpenAttachment(cx, msgAt())
 		}),
-		a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.AttachCopyFileName(cx) }, func() {
-			if m := msgAt(); m != nil && m.Body != "" {
-				cx.SetClipboard(m.Body)
-				a.showToast(locales.AttachCopiedFileName(cx))
-			}
-		}),
+		a.copyAttachmentNameItem(cx, msgAt),
 	)
 }

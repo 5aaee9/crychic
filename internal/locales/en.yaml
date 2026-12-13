@@ -757,6 +757,7 @@ previewPhoto: Photo
 previewImage: Image
 previewVideo: Video
 previewAudio: Audio
+previewGallery: Gallery
 previewFile: File
 previewLocation: Location
 previewLocationDescription: "Location: {description}"

@@ -256,6 +256,7 @@ const (
 	PreviewMessage
 	PreviewLoadingPinned
 	PreviewLocation
+	PreviewGallery
 )
 
 // MessagePreview holds the structured summary of a message for sidebar room
@@ -369,6 +370,10 @@ type ReadPosition struct {
 	ScrollAnchorOffset float32    // sub-row pixel offset past top of ScrollAnchorID
 }
 
+func IsGalleryType(msgType string) bool {
+	return msgType == string(event.MsgUnstableGallery) || msgType == "m.gallery"
+}
+
 // MediaItem is one attachment. Gallery items share the enclosing message's
 // identity, relations and preview permissions.
 type MediaItem struct {
@@ -465,6 +470,22 @@ type Forward struct {
 	// SenderName is Sender's display name where a shared room knows it.
 	SenderName string
 	OriginTS   time.Time
+}
+
+// SetMedia replaces the single attachment, including its thumbnail.
+func (msg *Message) SetMedia(media MediaItem) {
+	msg.MediaMXC = media.MXC
+	msg.MediaFile = media.File
+	msg.MediaFilename = media.Filename
+	msg.MediaMime = media.MIME
+	msg.MediaWidth = media.Width
+	msg.MediaHeight = media.Height
+	msg.MediaSize = media.Size
+	msg.MediaAnimated = media.Animated
+	msg.MediaDuration = media.Duration
+	msg.MediaThumbMXC = media.ThumbMXC
+	msg.MediaThumbFile = media.ThumbFile
+	msg.MediaThumbMime = media.ThumbMIME
 }
 
 // AcceptsEdits reports whether m.replace edits apply to m. MSC4553 forwards

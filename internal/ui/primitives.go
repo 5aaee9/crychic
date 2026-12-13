@@ -630,7 +630,7 @@ func showMessageBodyText(m *state.Message) bool {
 	if m == nil {
 		return false
 	}
-	if isLocationMessage(m) {
+	if isLocationMessage(m) || (len(m.Gallery) > 0 && m.Body == "" && m.FormattedBody == "") {
 		return false
 	}
 	if !isImageMessage(m) && !isVideoMessage(m) && !isAttachmentMessage(m) {

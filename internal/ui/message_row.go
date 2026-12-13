@@ -998,18 +998,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 											Tint:      func() core.Color { return a.palette().Overlay1 },
 										}
 									},
-									Placeholder: func(*core.Scope) core.Node {
-										if isVideoMessage(msgAt()) {
-											// The play button marks a video without a thumbnail.
-											return core.Group{}
-										}
-										return core.Icon{
-											SVG: lucide.Image(),
-											StyleFunc: func() core.Style {
-												return core.Style{FontSize: 22, Color: a.palette().Overlay0}
-											},
-										}
-									},
+									Placeholder: a.mediaPlaceholder(msgAt),
 								})
 							},
 							Else: a.hiddenMediaPlaceholder,
@@ -1958,6 +1947,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							},
 							forwardNode,
 							// Inline image / sticker or file attachment (when applicable)
+							a.inlineGallery(msgAt),
 							inlineImageNode,
 							attachmentNode,
 							locationNode,

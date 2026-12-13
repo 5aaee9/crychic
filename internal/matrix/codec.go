@@ -61,11 +61,11 @@ func extractEditNewContent(ev *database.Event) (editContent, bool) {
 func (ec editContent) applyTo(msg *state.Message) {
 	msg.Body = ec.Body
 	msg.FormattedBody = ec.FormattedBody
-	wasGallery := isGalleryType(msg.MsgType)
+	wasGallery := state.IsGalleryType(msg.MsgType)
 	if ec.MsgType != "" {
 		msg.MsgType = ec.MsgType
 	}
-	if wasGallery || isGalleryType(msg.MsgType) {
+	if wasGallery || state.IsGalleryType(msg.MsgType) {
 		applyMessageMedia(msg, ec.content)
 	}
 	msg.LinkPreview = ec.LinkPreview
@@ -267,6 +267,8 @@ func BuildMessagePreview(msg *state.Message, selfUser id.UserID, isDM bool) stat
 		p.Kind = state.PreviewDecryptionError
 	case msg.IsSticker:
 		p.Kind = state.PreviewSticker
+	case state.IsGalleryType(msg.MsgType) && strings.TrimSpace(msg.Body) == "":
+		p.Kind = state.PreviewGallery
 	case msg.MsgType == string(event.MsgImage):
 		p.Kind = state.PreviewImage
 	case msg.MsgType == string(event.MsgVideo):

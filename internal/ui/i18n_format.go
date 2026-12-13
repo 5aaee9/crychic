@@ -343,6 +343,8 @@ func formatMessagePreview(msgs locales.Messages, p state.MessagePreview) (sender
 		return sender, msgs.MsgUnableToDecrypt()
 	case state.PreviewSticker:
 		return sender, msgs.PreviewSticker()
+	case state.PreviewGallery:
+		return sender, msgs.PreviewGallery()
 	case state.PreviewImage:
 		return sender, msgs.PreviewPhoto()
 	case state.PreviewVideo:
@@ -416,6 +418,9 @@ func formatReplyRefSnippet(msgs locales.Messages, ref *state.ReplyRef) string {
 	}
 	if ref.Snippet != "" {
 		return ref.Snippet
+	}
+	if state.IsGalleryType(ref.MsgType) {
+		return msgs.PreviewGallery()
 	}
 	if ref.IsSticker {
 		return msgs.PreviewSticker()

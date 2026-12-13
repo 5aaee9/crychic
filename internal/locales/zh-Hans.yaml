@@ -673,6 +673,7 @@ previewPhoto: 图片
 previewImage: 图片
 previewVideo: 视频
 previewAudio: 音频
+previewGallery: 图库
 previewFile: 文件
 previewLocation: 位置
 previewLocationDescription: "位置：{description}"

@@ -141,7 +141,9 @@ func estimateChatRowHeight(r chatRow, width core.Points) core.Points {
 	if m.Forward != nil {
 		h += forwardRowHeight
 	}
-	if isImageMessage(m) || isVideoMessage(m) {
+	if len(m.Gallery) > 0 {
+		h += galleryHeight(m.Gallery)
+	} else if isImageMessage(m) || isVideoMessage(m) {
 		_, imgH := inlineImageBoxSize(m.MediaWidth, m.MediaHeight, m.IsSticker)
 		h += imgH + 8
 	} else if isAttachmentMessage(m) {

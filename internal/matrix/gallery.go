@@ -13,10 +13,6 @@ import (
 	"crychic/internal/state"
 )
 
-func isGalleryType(msgType string) bool {
-	return msgType == string(event.MsgUnstableGallery) || msgType == "m.gallery"
-}
-
 func formattedBody(content gjson.Result) string {
 	if content.Get("format").Str == string(event.FormatHTML) {
 		return content.Get("formatted_body").Str
@@ -92,7 +88,7 @@ func validForwardGallery(items gjson.Result) bool {
 func applyMessageMedia(msg *state.Message, content gjson.Result) {
 	msg.Gallery = nil
 	var media state.MediaItem
-	if isGalleryType(msg.MsgType) {
+	if state.IsGalleryType(msg.MsgType) {
 		if items := content.Get("itemtypes"); items.IsArray() {
 			items.ForEach(func(_, content gjson.Result) bool {
 				if item, ok := parseGalleryItem(content); ok {
@@ -104,16 +100,5 @@ func applyMessageMedia(msg *state.Message, content gjson.Result) {
 	} else {
 		media = parseMedia(content)
 	}
-	msg.MediaMXC = media.MXC
-	msg.MediaFile = media.File
-	msg.MediaFilename = media.Filename
-	msg.MediaMime = media.MIME
-	msg.MediaWidth = media.Width
-	msg.MediaHeight = media.Height
-	msg.MediaSize = media.Size
-	msg.MediaAnimated = media.Animated
-	msg.MediaDuration = media.Duration
-	msg.MediaThumbMXC = media.ThumbMXC
-	msg.MediaThumbFile = media.ThumbFile
-	msg.MediaThumbMime = media.ThumbMIME
+	msg.SetMedia(media)
 }
