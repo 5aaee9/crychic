@@ -171,6 +171,7 @@ func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 		total      state.UnreadCounts
 		main       int
 		threads    map[id.EventID]state.UnreadCounts
+		followed   map[id.EventID]bool
 		lowerBound bool
 	}
 	results := make([]result, 0, len(rooms))
@@ -204,12 +205,16 @@ func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 			}
 		}
 		for th, c := range byThread {
-			res.total = res.total.Add(c)
 			if th == string(event.ReadReceiptThreadMain) {
+				res.total = res.total.Add(c)
 				res.main = c.Messages
 			} else {
 				res.threads[id.EventID(th)] = c
 			}
+		}
+		res.followed = s.followedThreads(ctx, roomID, res.threads)
+		for root := range res.followed {
+			res.total = res.total.Add(res.threads[root])
 		}
 		results = append(results, res)
 	}
@@ -222,11 +227,46 @@ func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 				r.UnreadMainMessages = res.main
 				r.UnreadLowerBound = res.lowerBound
 			}
-			st.SetThreadUnreadLocked(res.room, res.threads)
+			st.SetThreadUnreadLocked(res.room, res.threads, res.followed)
 		}
 		st.RebuildSpacesLocked()
 	})
 	s.resolveMissingRoomPreviews(previewRows)
+}
+
+// followedThreads returns the threads of unread that the user follows: those
+// they took part in, by the local database or the server's summary, and those
+// that mention them. Only these count towards the room and notify.
+func (s *Service) followedThreads(ctx context.Context, roomID id.RoomID, unread map[id.EventID]state.UnreadCounts) map[id.EventID]bool {
+	if len(unread) == 0 {
+		return nil
+	}
+	followed := make(map[id.EventID]bool)
+	roots := make([]id.EventID, 0, len(unread))
+	for root, c := range unread {
+		if c.Highlights > 0 {
+			followed[root] = true
+		} else {
+			roots = append(roots, root)
+		}
+	}
+	s.store.WithRLock(func(st *state.Store) {
+		for _, root := range roots {
+			if st.Threads[roomID][root].Participated {
+				followed[root] = true
+			}
+		}
+	})
+	aggs, err := queryThreadAggregates(ctx, s.sqlDB, roomID, roots, s.selfUserID(), nil)
+	if err != nil {
+		s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to check thread participation")
+	}
+	for root, agg := range aggs {
+		if agg.participated {
+			followed[root] = true
+		}
+	}
+	return followed
 }
 
 // threadedReceipts reports whether the server takes receipts with a

@@ -61,6 +61,9 @@ type Store struct {
 	ThreadsRev map[id.RoomID]uint64
 	// Per-room unread counts of threads with unread replies, keyed by root.
 	ThreadUnread map[id.RoomID]map[id.EventID]UnreadCounts
+	// FollowedThreads holds the roots of ThreadUnread whose counts the room's
+	// own counts include: threads the user took part in or is mentioned in.
+	FollowedThreads map[id.RoomID]map[id.EventID]bool
 
 	// Per-room messages the homeserver holds to send later, in send order.
 	Scheduled map[id.RoomID][]ScheduledMessage
@@ -91,6 +94,7 @@ func NewStore() *Store {
 		Threads:          make(map[id.RoomID]map[id.EventID]ThreadSummary),
 		ThreadsRev:       make(map[id.RoomID]uint64),
 		ThreadUnread:     make(map[id.RoomID]map[id.EventID]UnreadCounts),
+		FollowedThreads:  make(map[id.RoomID]map[id.EventID]bool),
 		Scheduled:        make(map[id.RoomID][]ScheduledMessage),
 	}
 	s.RebuildSpacesLocked()
@@ -155,6 +159,7 @@ func (s *Store) Clear() {
 	s.Threads = make(map[id.RoomID]map[id.EventID]ThreadSummary)
 	s.ThreadsRev = make(map[id.RoomID]uint64)
 	s.ThreadUnread = make(map[id.RoomID]map[id.EventID]UnreadCounts)
+	s.FollowedThreads = make(map[id.RoomID]map[id.EventID]bool)
 	s.Scheduled = make(map[id.RoomID][]ScheduledMessage)
 	s.RebuildSpacesLocked()
 }
@@ -843,8 +848,14 @@ func (s *Store) SetThreadSummariesLocked(roomID id.RoomID, roots []id.EventID, s
 	return changed
 }
 
-// SetThreadUnreadLocked replaces the unread counts of roomID's threads.
-func (s *Store) SetThreadUnreadLocked(roomID id.RoomID, counts map[id.EventID]UnreadCounts) {
+// SetThreadUnreadLocked replaces the unread counts of roomID's threads and
+// which of them the room's counts include.
+func (s *Store) SetThreadUnreadLocked(roomID id.RoomID, counts map[id.EventID]UnreadCounts, followed map[id.EventID]bool) {
+	if len(followed) == 0 {
+		delete(s.FollowedThreads, roomID)
+	} else {
+		s.FollowedThreads[roomID] = followed
+	}
 	if maps.Equal(s.ThreadUnread[roomID], counts) {
 		return
 	}
@@ -856,6 +867,18 @@ func (s *Store) SetThreadUnreadLocked(roomID id.RoomID, counts map[id.EventID]Un
 	s.ThreadsRev[roomID]++
 }
 
+// FollowedThreadUnreadLocked sums the unread counts of roomID's followed
+// threads, the part of the room's counts outside its main timeline.
+func (s *Store) FollowedThreadUnreadLocked(roomID id.RoomID) UnreadCounts {
+	var sum UnreadCounts
+	for root, c := range s.ThreadUnread[roomID] {
+		if s.FollowedThreads[roomID][root] {
+			sum = sum.Add(c)
+		}
+	}
+	return sum
+}
+
 // ReadMainTimelineLocked clears roomID's marked unread flag and the unread
 // counts of its main timeline, keeping its threads' counts, and reports
 // whether anything changed.
@@ -864,10 +887,7 @@ func (s *Store) ReadMainTimelineLocked(roomID id.RoomID) bool {
 	if r == nil {
 		return false
 	}
-	var threads UnreadCounts
-	for _, c := range s.ThreadUnread[roomID] {
-		threads = threads.Add(c)
-	}
+	threads := s.FollowedThreadUnreadLocked(roomID)
 	if !r.MarkedUnread && r.UnreadMainMessages == 0 && !r.UnreadLowerBound &&
 		(UnreadCounts{r.UnreadMessages, r.UnreadNotifs, r.UnreadHighlights}) == threads {
 		return false

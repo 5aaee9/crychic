@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"testing"
 	"time"
 
@@ -154,5 +155,52 @@ func TestQueryUnreadGap(t *testing.T) {
 	}
 	if byThread, _ := queryUnreadByThread(ctx, sqlDB, room, self); len(byThread) != 0 {
 		t.Errorf("thread counts without a stored read position = %v", byThread)
+	}
+}
+
+func TestFollowedThreads(t *testing.T) {
+	ctx := context.Background()
+	sqlDB, db := openSearchDB(t)
+	const (
+		room = id.RoomID("!f:example.org")
+		self = id.UserID("@me:example.org")
+	)
+	add := func(evtID, root id.EventID, sender id.UserID) {
+		t.Helper()
+		evt := &database.Event{
+			RoomID: room, ID: evtID, Sender: sender, Type: "m.room.message",
+			Timestamp: jsontime.UM(time.Now()), Content: json.RawMessage(`{"msgtype":"m.text","body":"x"}`),
+			Unsigned: json.RawMessage("{}"),
+		}
+		if root != "" {
+			evt.RelatesTo, evt.RelationType = root, event.RelThread
+		}
+		if _, err := db.Event.Upsert(ctx, evt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := sqlDB.Exec(`INSERT INTO room (room_id) VALUES (?)`, room); err != nil {
+		t.Fatal(err)
+	}
+	const alice = id.UserID("@alice:example.org")
+	add("$mine", "", alice)
+	add("$mine.r", "$mine", self)
+	add("$other", "", alice)
+	add("$other.r", "$other", alice)
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.UserID = self
+		s.Threads[room] = map[id.EventID]state.ThreadSummary{"$srv": {Count: 9, Participated: true}}
+	})
+	svc := &Service{store: st, sqlDB: sqlDB}
+	got := svc.followedThreads(ctx, room, map[id.EventID]state.UnreadCounts{
+		"$mine":  {Messages: 1},
+		"$other": {Messages: 1},
+		"$srv":   {Messages: 1},
+		"$hl":    {Messages: 1, Notifications: 1, Highlights: 1},
+	})
+	want := map[id.EventID]bool{"$mine": true, "$srv": true, "$hl": true}
+	if !maps.Equal(got, want) {
+		t.Fatalf("followed = %v, want %v", got, want)
 	}
 }

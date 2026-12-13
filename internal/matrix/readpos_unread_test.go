@@ -41,7 +41,7 @@ func TestMarkRoomEnteredReadKeepsThreadUnread(t *testing.T) {
 		s.Rooms[rid] = &state.Room{ID: rid, UnreadMessages: 5, UnreadNotifs: 1, UnreadMainMessages: 2, MarkedUnread: true}
 		s.Timelines[rid] = []*state.Message{{EventID: "$e", RoomID: rid}}
 		s.ReadPositions[rid] = state.ReadPosition{EventID: "$e"}
-		s.SetThreadUnreadLocked(rid, map[id.EventID]state.UnreadCounts{"$root": {Messages: 3}})
+		s.SetThreadUnreadLocked(rid, map[id.EventID]state.UnreadCounts{"$root": {Messages: 3}}, map[id.EventID]bool{"$root": true})
 	})
 	svc := &Service{store: st}
 	svc.MarkRoomEnteredRead(context.Background(), rid)
