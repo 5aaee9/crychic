@@ -436,6 +436,9 @@ func (t *headerToolbar) slot(cx *core.Scope, act headerAction, inMenu bool) core
 		content = a.adwIconButtonFunc(cx, func() *core.SVG { return act.icon() }, func() string { return act.label(cx) },
 			func() bool { return a.isRightPaneActive(pane) },
 			func() { a.toggleRightPane(pane) })
+		if act == headerThreads {
+			content = a.withThreadsUnreadDot(content)
+		}
 	}
 	content = a.adwContextMenu(core.Style{}, nil, content,
 		a.adwContextMenuItemFunc(lucide.ArrowLeftToLine, func() string { return locales.ChatHeaderMoveToStart(cx) }, func() { t.moveToEdge(act, false) }),
@@ -572,7 +575,12 @@ func (t *headerToolbar) overflow(cx *core.Scope) core.Node {
 			},
 		}},
 	}
-	menu := a.adwDropdownMenu(core.Style{}, core.AlignEnd, label, "chat-header-more", trigger,
+	menu := a.adwDropdownMenu(core.Style{}, core.AlignEnd, label, "chat-header-more", a.withUnreadDot(trigger, func() state.UnreadCounts {
+		if !slices.Contains(t.folded(), headerThreads) {
+			return state.UnreadCounts{}
+		}
+		return a.selectedRoomThreadsUnread()
+	}),
 		core.Each(t.folded, headerActionKey, func(cx *core.Scope, item func() headerAction, _ func() int) core.Node {
 			return t.slot(cx, core.Untracked(cx, item), true)
 		}))

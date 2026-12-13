@@ -1358,6 +1358,9 @@ threadsFilterAll: 全部
 threadsFilterMine: 我参与的
 threadsEmpty: 还没有话题
 threadsEmptyMine: 你还没有参与任何话题
+threadsFilterUnread: 未读
+threadsMarkAllRead: 将所有话题标为已读
+threadsEmptyUnread: 没有未读话题
 threadsLoadFailed: 无法加载话题
 threadsRetry: 重试
 msgViewStickerLabel: 查看贴纸

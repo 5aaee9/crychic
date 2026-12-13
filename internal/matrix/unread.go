@@ -279,6 +279,35 @@ func (s *Service) MarkThreadRead(ctx context.Context, roomID id.RoomID, root, ev
 	s.sendReceipt(ctx, roomID, eventID, string(root))
 }
 
+// MarkThreadsRead sends a thread receipt for the newest reply of each of
+// roomID's unread threads, leaving its main timeline unread.
+func (s *Service) MarkThreadsRead(ctx context.Context, roomID id.RoomID) {
+	if s.sqlDB == nil || !s.threadedReceipts() {
+		return
+	}
+	var roots []id.EventID
+	s.store.WithRLock(func(st *state.Store) {
+		for root := range st.ThreadUnread[roomID] {
+			roots = append(roots, root)
+		}
+	})
+	for _, root := range roots {
+		var evtID string
+		err := s.sqlDB.QueryRowContext(ctx, `SELECT e.event_id
+			FROM timeline t JOIN event e ON e.rowid = t.event_rowid
+			WHERE t.room_id = ? AND e.relation_type = 'm.thread' AND e.relates_to = ?
+				AND e.event_id NOT LIKE '~%'
+			ORDER BY t.rowid DESC LIMIT 1`, roomID, root).Scan(&evtID)
+		if err != nil {
+			if !errors.Is(err, sql.ErrNoRows) {
+				s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to find the newest thread reply")
+			}
+			continue
+		}
+		s.sendReceipt(ctx, roomID, id.EventID(evtID), string(root))
+	}
+}
+
 // markRoomFullyRead sends an unthreaded receipt for the newest event of
 // roomID, which reads its main timeline and every thread.
 func (s *Service) markRoomFullyRead(ctx context.Context, roomID id.RoomID) {

@@ -9,6 +9,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 
@@ -41,9 +42,10 @@ func (a *App) threadsDialog(cx *core.Scope) core.Node {
 }
 
 // threadsPaneBody lists the selected room's threads, newest activity first,
-// with a filter for the threads the user took part in.
+// with filters for unread threads and for the threads the user took part in.
 func (a *App) threadsPaneBody(cx *core.Scope) core.Node {
 	participated := core.NewSignal(cx, false)
+	unreadOnly := core.NewSignal(cx, false)
 	items := core.NewSignalFunc(cx, []matrix.ThreadListItem(nil), func(x, y []matrix.ThreadListItem) bool {
 		return slices.EqualFunc(x, y, func(p, q matrix.ThreadListItem) bool {
 			return p.Root == q.Root && p.Summary == q.Summary
@@ -105,6 +107,39 @@ func (a *App) threadsPaneBody(cx *core.Scope) core.Node {
 		})
 		return c
 	}
+	shown := func() []matrix.ThreadListItem {
+		all := items.Get()
+		if !unreadOnly.Get() {
+			return all
+		}
+		return slices.DeleteFunc(slices.Clone(all), func(it matrix.ThreadListItem) bool {
+			return unreadOf(it.Root.EventID).Messages == 0
+		})
+	}
+	// The server cannot filter by unread, so the unread filter pages on
+	// until every locally unread thread is listed.
+	cx.Effect(func() {
+		if !unreadOnly.Get() || loading.Get() {
+			return
+		}
+		_ = a.rev.Get()
+		listed := make(map[id.EventID]bool)
+		for _, it := range items.Get() {
+			listed[it.Root.EventID] = true
+		}
+		missing := false
+		a.store.WithRLock(func(st *state.Store) {
+			for root, c := range st.ThreadUnread[a.selectedRoom.Get()] {
+				if c.Messages > 0 && !listed[root] {
+					missing = true
+					return
+				}
+			}
+		})
+		if missing {
+			cx.Untrack(loadMore)
+		}
+	})
 
 	statusText := func(text func() string) core.Node {
 		return core.View{
@@ -124,20 +159,37 @@ func (a *App) threadsPaneBody(cx *core.Scope) core.Node {
 		Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Column},
 		Children: []core.Node{
 			core.View{
-				Style: core.Style{Padding: edgesXY(12, 8), FlexShrink: core.NoShrink},
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Padding: edgesXY(12, 8), FlexShrink: core.NoShrink},
 				Children: []core.Node{
-					a.adwToggleGroup(cx,
-						adwToggleOption{
-							LabelFunc: func() string { return locales.ThreadsFilterAll(cx) },
-							Active:    func() bool { return !participated.Get() },
-							OnPress:   func() { participated.Set(false) },
+					core.View{
+						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)},
+						Children: []core.Node{
+							a.adwToggleGroup(cx,
+								adwToggleOption{
+									LabelFunc: func() string { return locales.ThreadsFilterAll(cx) },
+									Active:    func() bool { return !participated.Get() && !unreadOnly.Get() },
+									OnPress:   func() { participated.Set(false); unreadOnly.Set(false) },
+								},
+								adwToggleOption{
+									LabelFunc: func() string { return locales.ThreadsFilterUnread(cx) },
+									Active:    unreadOnly.Get,
+									OnPress:   func() { participated.Set(false); unreadOnly.Set(true) },
+								},
+								adwToggleOption{
+									LabelFunc: func() string { return locales.ThreadsFilterMine(cx) },
+									Active:    participated.Get,
+									OnPress:   func() { participated.Set(true); unreadOnly.Set(false) },
+								},
+							),
 						},
-						adwToggleOption{
-							LabelFunc: func() string { return locales.ThreadsFilterMine(cx) },
-							Active:    participated.Get,
-							OnPress:   func() { participated.Set(true) },
-						},
-					),
+					},
+					a.adwIconButtonFunc(cx, lucide.CheckCheck, func() string { return locales.ThreadsMarkAllRead(cx) }, nil, func() {
+						if a.matrix == nil {
+							return
+						}
+						rid := a.selectedRoom.GetUntracked()
+						go a.matrix.MarkThreadsRead(context.Background(), rid)
+					}),
 				},
 			},
 			core.Scroll{
@@ -151,7 +203,7 @@ func (a *App) threadsPaneBody(cx *core.Scope) core.Node {
 					core.View{
 						Style: core.Style{Padding: edgesXY(8, 4), Gap: 2},
 						Children: []core.Node{
-							core.Each(items.Get, func(it matrix.ThreadListItem) string { return string(it.Root.EventID) },
+							core.Each(shown, func(it matrix.ThreadListItem) string { return string(it.Root.EventID) },
 								func(icx *core.Scope, item func() matrix.ThreadListItem, _ func() int) core.Node {
 									return a.threadListRow(icx, item, func() state.UnreadCounts { return unreadOf(item().Root.EventID) })
 								}),
@@ -181,11 +233,14 @@ func (a *App) threadsPaneBody(cx *core.Scope) core.Node {
 								},
 							},
 							core.Show{
-								When: func() bool { return !loading.Get() && !failed.Get() && len(items.Get()) == 0 },
+								When: func() bool { return !loading.Get() && !failed.Get() && len(shown()) == 0 },
 								Then: func(cx *core.Scope) core.Node {
 									return statusText(func() string {
-										if participated.Get() {
+										switch {
+										case participated.Get():
 											return locales.ThreadsEmptyMine(cx)
+										case unreadOnly.Get():
+											return locales.ThreadsEmptyUnread(cx)
 										}
 										return locales.ThreadsEmpty(cx)
 									})

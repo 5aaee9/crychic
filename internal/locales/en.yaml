@@ -1456,8 +1456,11 @@ msgForward: Forward
 threadsTitle: Threads
 threadsFilterAll: All
 threadsFilterMine: My Threads
+threadsFilterUnread: Unread
+threadsMarkAllRead: Mark All Threads as Read
 threadsEmpty: No threads yet
 threadsEmptyMine: You have not taken part in any thread
+threadsEmptyUnread: No unread threads
 threadsLoadFailed: Threads could not be loaded
 threadsRetry: Retry
 msgViewStickerLabel: View sticker

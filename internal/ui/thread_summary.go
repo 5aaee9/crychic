@@ -151,6 +151,43 @@ func (a *App) threadUnreadDot(unreadAt func() state.UnreadCounts) core.Node {
 	}
 }
 
+// selectedRoomThreadsUnread sums the unread counts of the selected room's
+// threads.
+func (a *App) selectedRoomThreadsUnread() state.UnreadCounts {
+	_ = a.rev.Get()
+	rid := a.selectedRoom.Get()
+	var sum state.UnreadCounts
+	a.store.WithRLock(func(st *state.Store) {
+		for _, c := range st.ThreadUnread[rid] {
+			sum = sum.Add(c)
+		}
+	})
+	return sum
+}
+
+// withThreadsUnreadDot marks button when the selected room has unread
+// threads.
+func (a *App) withThreadsUnreadDot(button core.Node) core.Node {
+	return a.withUnreadDot(button, a.selectedRoomThreadsUnread)
+}
+
+// withUnreadDot overlays a thread unread dot on the top right corner of
+// button, leaving its layout unchanged.
+func (a *App) withUnreadDot(button core.Node, unreadAt func() state.UnreadCounts) core.Node {
+	return core.View{Children: []core.Node{
+		button,
+		core.Show{
+			When: func() bool { return unreadAt().Messages > 0 },
+			Then: func(*core.Scope) core.Node {
+				return core.View{
+					Style:    core.Style{Position: core.Absolute, Top: core.Pt(4), Right: core.Pt(4), PointerEvents: core.PointerEventsNone},
+					Children: []core.Node{a.threadUnreadDot(unreadAt)},
+				}
+			},
+		},
+	}}
+}
+
 func threadReplyCountText(cx *core.Scope, t *state.ThreadSummary) string {
 	if t == nil {
 		return ""
