@@ -1,0 +1,74 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package providers
+
+import (
+	"context"
+	"net/http"
+	"time"
+
+	"crychic/internal/config"
+	"crychic/internal/secretstore"
+	"crychic/internal/translation"
+)
+
+// Service holds immutable configured providers and a task manager for each.
+// Its owner replaces the service when preferences change.
+type Service struct {
+	managers            map[string]*translation.Manager
+	configurationErrors map[string]error
+}
+
+func NewService(prefs config.TranslationPrefs, secrets secretstore.Store, client *http.Client) (*Service, error) {
+	service := &Service{managers: make(map[string]*translation.Manager)}
+	settingsByID := make(map[string]config.TranslationProviderPrefs)
+	for _, settings := range prefs.Providers {
+		if !settings.Enabled {
+			continue
+		}
+		settingsByID[settings.ID] = settings
+	}
+	registry, failures := configuredRegistry(prefs.Providers, secrets, client, nil)
+	service.configurationErrors = failures
+	for id := range registry.providers {
+		settings := settingsByID[id]
+		selection := translation.ProviderSelection{ID: id, Model: settings.Model}
+		manager := translation.NewManager(registry)
+		if isLLMKind(settings.Kind) {
+			selection.PromptVersion = translationPromptVersion
+			seconds := settings.TimeoutSeconds
+			if seconds == 0 {
+				seconds = 120
+			}
+			manager.SetTimeout(time.Duration(seconds) * time.Second)
+		}
+		if err := manager.SelectProvider(selection); err != nil {
+			service.Close()
+			return nil, err
+		}
+		manager.SetCache(prefs.CacheEnabled, time.Duration(prefs.CacheRetentionSeconds)*time.Second)
+		service.managers[id] = manager
+	}
+	return service, nil
+}
+
+func (service *Service) Translate(ctx context.Context, providerID string, message translation.MessageRef, request translation.Request, refresh bool) (translation.Result, error) {
+	manager := service.managers[providerID]
+	if manager == nil {
+		if err := service.configurationErrors[providerID]; err != nil {
+			return translation.Result{}, err
+		}
+		return translation.Result{}, &translation.Error{Kind: translation.ErrorUnavailable, ProviderID: providerID}
+	}
+	if refresh {
+		manager.Invalidate(message)
+	}
+	return manager.Translate(ctx, message, request)
+}
+
+func (service *Service) Close() {
+	for _, manager := range service.managers {
+		manager.Close()
+	}
+}
