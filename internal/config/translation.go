@@ -9,9 +9,20 @@ import (
 	"strings"
 )
 
+// TranslationDisplayMode chooses how translated messages appear in the timeline.
+type TranslationDisplayMode string
+
+const (
+	// TranslationDisplayReplace replaces the message body in place while preserving rich text.
+	TranslationDisplayReplace TranslationDisplayMode = ""
+	// TranslationDisplayBilingual shows the translation below the original message.
+	TranslationDisplayBilingual TranslationDisplayMode = "bilingual"
+)
+
 type TranslationPrefs struct {
-	Enabled         bool   `json:"enabled,omitempty"`
-	DefaultProvider string `json:"default_provider,omitempty"`
+	Enabled         bool                   `json:"enabled,omitempty"`
+	DisplayMode     TranslationDisplayMode `json:"display_mode,omitempty"`
+	DefaultProvider string                 `json:"default_provider,omitempty"`
 	// TargetLanguage is a BCP 47 tag, or empty to follow the interface language.
 	TargetLanguage string                     `json:"target_language,omitempty"`
 	Providers      []TranslationProviderPrefs `json:"providers,omitempty"`
@@ -84,6 +95,11 @@ func validTranslationEndpoint(value string) bool {
 // normalizeLoaded disables providers with invalid endpoints so the rest of the
 // preferences remain usable and an empty endpoint cannot select a default server.
 func (prefs *TranslationPrefs) normalizeLoaded() {
+	switch prefs.DisplayMode {
+	case TranslationDisplayReplace, TranslationDisplayBilingual:
+	default:
+		prefs.DisplayMode = TranslationDisplayReplace
+	}
 	prefs.TargetLanguage = strings.TrimSpace(prefs.TargetLanguage)
 	prefs.CacheRetentionSeconds = max(0, prefs.CacheRetentionSeconds)
 	for index := range prefs.Providers {

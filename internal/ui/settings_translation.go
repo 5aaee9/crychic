@@ -35,6 +35,13 @@ func (a *App) saveTranslationPrefs(change func(*config.TranslationPrefs)) {
 	}
 }
 
+func (a *App) saveTranslationDisplayMode(mode config.TranslationDisplayMode) {
+	snapshot := a.prefsStore.Save(func(prefs *config.Preferences) {
+		prefs.Translation.DisplayMode = mode
+	})
+	a.translationPrefs.Set(snapshot.Translation)
+}
+
 func (a *App) selectTranslationProvider(id string) {
 	a.saveTranslationPrefs(func(prefs *config.TranslationPrefs) {
 		prefs.DefaultProvider = id
@@ -110,6 +117,24 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 		))
 	}
 
+	modeChoices := []struct {
+		mode  config.TranslationDisplayMode
+		label func(*core.Scope) string
+	}{
+		{config.TranslationDisplayReplace, locales.TranslationModeReplace},
+		{config.TranslationDisplayBilingual, locales.TranslationModeBilingual},
+	}
+	modeItems := make([]core.Node, 0, len(modeChoices))
+	for _, choice := range modeChoices {
+		c := choice
+		modeItems = append(modeItems, a.adwContextMenuRadioItemFunc(
+			nil,
+			func() string { return c.label(cx) },
+			func() bool { return a.translationDisplayMode() == c.mode },
+			func() { a.saveTranslationDisplayMode(c.mode) },
+		))
+	}
+
 	return core.View{
 		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
 		Children: []core.Node{
@@ -118,6 +143,18 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 					func() bool { return a.translationPrefs.Get().Enabled },
 					nil,
 					func(on bool) { a.saveTranslationPrefs(func(prefs *config.TranslationPrefs) { prefs.Enabled = on }) },
+				),
+				a.adwComboRowFunc(cx,
+					func() string { return locales.TranslationDisplayMode(cx) },
+					func() string {
+						if a.translationDisplayMode() == config.TranslationDisplayBilingual {
+							return locales.TranslationModeBilingual(cx)
+						}
+						return locales.TranslationModeReplace(cx)
+					},
+					nil,
+					"translation-display-mode",
+					modeItems...,
 				),
 				a.adwComboRowFunc(cx,
 					func() string { return locales.TranslationTarget(cx) },

@@ -7,6 +7,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 
+	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/state"
 )
@@ -19,10 +20,13 @@ func (a *App) messageTranslationMenu(cx *core.Scope, msgAt func() *state.Message
 			}
 			message := msgAt()
 			current := a.translationFor(message).Get()
-			return !current.Hidden && translationMatches(current, message, a.translationLanguages(menuCx, message))
+			return !current.Hidden && translationMatches(current, message, a.translationLanguages(menuCx, message), a.translationDisplayMode())
 		}
 		return a.adwContextMenuItemFunc(lucide.Languages, func() string {
 			if isVisible() {
+				if a.translationDisplayMode() == config.TranslationDisplayReplace && showMessageBodyText(msgAt()) {
+					return locales.TranslationShowOriginal(menuCx)
+				}
 				return locales.TranslationHide(menuCx)
 			}
 			return locales.TranslationTranslate(menuCx)
@@ -38,7 +42,7 @@ func (a *App) messageTranslationMenu(cx *core.Scope, msgAt func() *state.Message
 			}
 			signal := a.translationFor(message)
 			current := signal.GetUntracked()
-			if current.Hidden && current.Text != "" && translationMatches(current, message, a.translationLanguages(menuCx, message)) {
+			if current.Hidden && current.Text != "" && translationMatches(current, message, a.translationLanguages(menuCx, message), a.translationDisplayMode()) {
 				current.Hidden = false
 				signal.Set(current)
 				return

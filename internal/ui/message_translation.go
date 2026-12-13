@@ -9,12 +9,14 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
+	"crychic/internal/matrix"
 	"crychic/internal/secretstore"
 	"crychic/internal/state"
 	"crychic/internal/translation"
@@ -39,15 +41,17 @@ type translationState struct {
 }
 
 type messageTranslation struct {
-	Body     string
-	Source   translation.Language
-	Target   translation.Language
-	Provider string
-	Text     string
-	Err      error
-	Loading  bool
-	Hidden   bool
-	Version  uint64
+	Body          string
+	FormattedBody string
+	Format        translation.TextFormat
+	Source        translation.Language
+	Target        translation.Language
+	Provider      string
+	Text          string
+	Err           error
+	Loading       bool
+	Hidden        bool
+	Version       uint64
 }
 
 func (a *App) SetTranslationSecrets(store secretstore.Store) { a.translationSecrets = store }
@@ -143,16 +147,64 @@ func (a *App) hideMessageTranslation(message *state.Message) {
 	signal.Set(current)
 }
 
+func (a *App) showMessageTranslation(message *state.Message) {
+	if message == nil {
+		return
+	}
+	signal := a.translationFor(message)
+	current := signal.GetUntracked()
+	if current.Hidden && current.Text != "" {
+		current.Hidden = false
+		signal.Set(current)
+	}
+}
+
 func translationMessageRef(message *state.Message) translation.MessageRef {
 	return translation.MessageRef{RoomID: string(message.RoomID), EventID: string(message.EventID)}
 }
 
-func translatableMessage(message *state.Message) bool {
-	return message != nil && !message.IsRedacted && !message.IsPending && message.DecryptionError == "" && strings.TrimSpace(message.Body) != "" && message.EventID != ""
+func (a *App) translationDisplayMode() config.TranslationDisplayMode {
+	if a.translationPrefs != nil && a.translationPrefs.Get().DisplayMode == config.TranslationDisplayBilingual {
+		return config.TranslationDisplayBilingual
+	}
+	return config.TranslationDisplayReplace
 }
 
-func translationMatches(current messageTranslation, message *state.Message, pair translation.LanguagePair) bool {
-	return message != nil && current.Body != "" && current.Body == message.Body && current.Source == pair.Source && current.Target == pair.Target
+func expectedTranslationFormat(mode config.TranslationDisplayMode, message *state.Message) translation.TextFormat {
+	if mode == config.TranslationDisplayReplace && message != nil && strings.TrimSpace(message.FormattedBody) != "" {
+		return translation.TextHTML
+	}
+	return translation.TextPlain
+}
+
+func translationRequestFor(mode config.TranslationDisplayMode, message *state.Message, pair translation.LanguagePair) (translation.MessageRef, translation.Request, bool) {
+	if mode == config.TranslationDisplayReplace {
+		return matrix.BuildTranslationRequest(message, pair)
+	}
+	if message == nil || message.IsRedacted || message.IsPending || message.DecryptionError != "" ||
+		message.RoomID == "" || message.EventID == "" || strings.TrimSpace(message.Body) == "" {
+		return translation.MessageRef{}, translation.Request{}, false
+	}
+	return translationMessageRef(message), translation.Request{
+		Languages: pair,
+		Format:    translation.TextPlain,
+		Segments:  []translation.Segment{{Text: message.Body}},
+	}, true
+}
+
+func translatableMessage(message *state.Message) bool {
+	return message != nil && !message.IsRedacted && !message.IsPending && message.DecryptionError == "" &&
+		message.EventID != "" && (strings.TrimSpace(message.Body) != "" || strings.TrimSpace(message.FormattedBody) != "")
+}
+
+func translationMatches(current messageTranslation, message *state.Message, pair translation.LanguagePair, mode config.TranslationDisplayMode) bool {
+	return message != nil &&
+		(current.Body != "" || current.FormattedBody != "") &&
+		current.Body == message.Body &&
+		current.FormattedBody == message.FormattedBody &&
+		current.Format == expectedTranslationFormat(mode, message) &&
+		current.Source == pair.Source &&
+		current.Target == pair.Target
 }
 
 func (a *App) translationFor(message *state.Message) *core.Signal[messageTranslation] {
@@ -290,7 +342,7 @@ func (a *App) stopRoomTranslation(roomID id.RoomID) {
 			continue
 		}
 		current := signal.GetUntracked()
-		if current.Body == "" {
+		if current.Body == "" && current.FormattedBody == "" {
 			continue
 		}
 		current.Hidden = true
@@ -321,23 +373,36 @@ func (a *App) defaultTranslationProvider() string {
 }
 
 func (a *App) translateMessage(cx *core.Scope, message *state.Message, refresh bool) {
-	if !translatableMessage(message) || !a.translationPrefs.Get().Enabled {
+	if !a.translationPrefs.Get().Enabled {
+		return
+	}
+	mode := a.translationDisplayMode()
+	pair := a.translationLanguages(cx, message)
+	key, request, ok := translationRequestFor(mode, message, pair)
+	if !ok {
 		return
 	}
 	signal := a.translationFor(message)
 	current := signal.GetUntracked()
 	provider := a.defaultTranslationProvider()
-	pair := a.translationLanguages(cx, message)
-	if current.Loading && translationMatches(current, message, pair) && current.Provider == provider && !refresh {
+	if current.Loading && translationMatches(current, message, pair, mode) && current.Provider == provider && !refresh {
 		return
 	}
-	key := translationMessageRef(message)
 	if cancel := a.translationCancels[key]; cancel != nil {
 		cancel()
 	}
 	a.translationSequence++
 	version := a.translationSequence
-	next := messageTranslation{Body: message.Body, Source: pair.Source, Target: pair.Target, Provider: provider, Loading: true, Version: version}
+	next := messageTranslation{
+		Body:          message.Body,
+		FormattedBody: message.FormattedBody,
+		Format:        request.Format,
+		Source:        pair.Source,
+		Target:        pair.Target,
+		Provider:      provider,
+		Loading:       true,
+		Version:       version,
+	}
 	signal.Set(next)
 	if a.translator == nil {
 		next.Loading = false
@@ -348,7 +413,6 @@ func (a *App) translateMessage(cx *core.Scope, message *state.Message, refresh b
 	ctx, cancel := context.WithCancel(context.Background())
 	a.translationCancels[key] = cancel
 	translator := a.translator
-	request := translation.Request{Languages: pair, Format: translation.TextPlain, Segments: []translation.Segment{{Text: message.Body}}}
 	root := a.rootCx
 	go func() {
 		result, err := translator.Translate(ctx, provider, key, request, refresh)
@@ -420,19 +484,25 @@ func (a *App) translationProviderName(cx *core.Scope, id string) string {
 	return id
 }
 
-func (a *App) messageTranslationRow(cx *core.Scope, msgAt func() *state.Message) core.Node {
-	value := func() messageTranslation {
+func translatedPlainText(text string, format translation.TextFormat) string {
+	if format == translation.TextHTML {
+		return textview.ParseHTML(text).PlainText()
+	}
+	return text
+}
+
+func (a *App) bindRowTranslation(cx *core.Scope, msgAt func() *state.Message) func() messageTranslation {
+	sourceValue := func() messageTranslation {
 		message := msgAt()
 		if !translatableMessage(message) || !a.translationPrefs.Get().Enabled {
 			return messageTranslation{Hidden: true}
 		}
 		current := a.translationFor(message).Get()
-		if !translationMatches(current, message, a.translationLanguages(cx, message)) {
+		if !translationMatches(current, message, a.translationLanguages(cx, message), a.translationDisplayMode()) {
 			return messageTranslation{Hidden: true}
 		}
 		return current
 	}
-	sourceValue := value
 	displayed := core.NewSignal(cx, messageTranslation{})
 	cx.Effect(func() {
 		current := sourceValue()
@@ -441,7 +511,6 @@ func (a *App) messageTranslationRow(cx *core.Scope, msgAt func() *state.Message)
 			displayed.Set(current)
 		}
 	})
-	value = displayed.Get
 	var mountedRef translation.MessageRef
 	cx.Effect(func() {
 		message := msgAt()
@@ -451,19 +520,21 @@ func (a *App) messageTranslationRow(cx *core.Scope, msgAt func() *state.Message)
 		mountedRef = translationMessageRef(message)
 		signal := a.translationFor(message)
 		current := signal.Get()
-		if current.Body != "" && (!translatableMessage(message) || !translationMatches(current, message, a.translationLanguages(cx, message))) {
+		if (current.Body != "" || current.FormattedBody != "") &&
+			(!translatableMessage(message) || !translationMatches(current, message, a.translationLanguages(cx, message), a.translationDisplayMode())) {
 			a.cancelMessageTranslation(message)
 			signal.Set(messageTranslation{})
 		}
 	})
 	cx.Effect(func() {
 		message := msgAt()
-		if !translatableMessage(message) || !a.isRoomTranslationActive(message.RoomID) || a.isOwnMessage(message) {
+		mode := a.translationDisplayMode()
+		pair := a.translationLanguages(cx, message)
+		if _, _, ok := translationRequestFor(mode, message, pair); !ok || !a.isRoomTranslationActive(message.RoomID) || a.isOwnMessage(message) {
 			return
 		}
-		pair := a.translationLanguages(cx, message)
 		current := a.translationFor(message).GetUntracked()
-		if translationMatches(current, message, pair) && (current.Hidden || current.Loading || current.Text != "" || current.Err != nil) {
+		if translationMatches(current, message, pair, mode) && (current.Hidden || current.Loading || current.Text != "" || current.Err != nil) {
 			return
 		}
 		a.translateMessage(cx, message, false)
@@ -483,10 +554,25 @@ func (a *App) messageTranslationRow(cx *core.Scope, msgAt func() *state.Message)
 			}
 			current.Loading = false
 			current.Body = ""
+			current.FormattedBody = ""
 			signal.Set(current)
 		}
 	})
-	return core.Show{When: func() bool { current := value(); return !current.Hidden && current.Body != "" }, Then: func(rowCx *core.Scope) core.Node {
+	return displayed.Get
+}
+
+func (a *App) messageTranslationStatusRow(cx *core.Scope, msgAt func() *state.Message, value func() messageTranslation) core.Node {
+	shouldShow := func() bool {
+		current := value()
+		if current.Hidden || (current.Body == "" && current.FormattedBody == "") {
+			return false
+		}
+		if a.translationDisplayMode() == config.TranslationDisplayReplace && showMessageBodyText(msgAt()) {
+			return current.Loading || current.Err != nil
+		}
+		return true
+	}
+	return core.Show{When: shouldShow, Then: func(rowCx *core.Scope) core.Node {
 		return core.View{
 			Style: core.Style{
 				Direction:  core.Row,
@@ -558,7 +644,11 @@ func (a *App) messageTranslationRow(cx *core.Scope, msgAt func() *state.Message)
 							},
 						},
 						core.Show{
-							When: func() bool { current := value(); return !current.Loading && current.Err == nil && current.Text != "" },
+							When: func() bool {
+								current := value()
+								return !current.Loading && current.Err == nil && current.Text != "" &&
+									!(a.translationDisplayMode() == config.TranslationDisplayReplace && showMessageBodyText(msgAt()))
+							},
 							Then: func(*core.Scope) core.Node {
 								return core.Text{
 									ContentFunc: func() string { return value().Text },

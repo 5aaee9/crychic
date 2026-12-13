@@ -5,9 +5,11 @@ package ui
 
 import (
 	"context"
+	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+	"crychic/internal/translation"
 	"fmt"
 	"strconv"
 	"strings"
@@ -37,6 +39,78 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		return a.dayDividerRow(cx, slot.sig.GetUntracked().Day)
 	}
 	isCompact := func() bool { return slot.sig.Get().Compact }
+	transValue := a.bindRowTranslation(cx, msgAt)
+	rowReplaceTranslation := func() (messageTranslation, bool) {
+		if a.translationPrefs == nil || !a.translationPrefs.Get().Enabled || a.translationDisplayMode() != config.TranslationDisplayReplace {
+			return messageTranslation{}, false
+		}
+		m := msgAt()
+		if m == nil || m.IsRedacted || m.DecryptionError != "" || m.IsPending || !showMessageBodyText(m) {
+			return messageTranslation{}, false
+		}
+		cur := transValue()
+		if cur.Loading || cur.Err != nil || cur.Text == "" || !translationMatches(cur, m, a.translationLanguages(cx, m), config.TranslationDisplayReplace) {
+			return messageTranslation{}, false
+		}
+		return cur, true
+	}
+	activeReplacement := func() (messageTranslation, bool) {
+		cur, ok := rowReplaceTranslation()
+		if !ok || cur.Hidden {
+			return messageTranslation{}, false
+		}
+		return cur, true
+	}
+	translatedBadgeState := func(inBody bool) (visible, showingTranslation bool) {
+		cur, ok := rowReplaceTranslation()
+		if !ok || (isCompact() || emoteReplacesHeader(msgAt())) != inBody {
+			return false, false
+		}
+		return true, !cur.Hidden
+	}
+	translatedBadge := func(inBody bool) core.Node {
+		return core.View{
+			Role: core.RoleButton,
+			LabelFunc: func() string {
+				if _, showing := translatedBadgeState(inBody); showing {
+					return locales.TranslationShowOriginal(cx)
+				}
+				return locales.TranslationShowTranslation(cx)
+			},
+			Tooltip: a.tooltipFunc(func() string {
+				if _, showing := translatedBadgeState(inBody); showing {
+					return locales.TranslationShowOriginal(cx)
+				}
+				return locales.TranslationShowTranslation(cx)
+			}),
+			OnPress: func(core.PressEvent) {
+				if _, showing := translatedBadgeState(inBody); showing {
+					a.hideMessageTranslation(msgAt())
+				} else {
+					a.showMessageTranslation(msgAt())
+				}
+			},
+			Style: core.Style{
+				AlignSelf:  core.AlignCenter,
+				FlexShrink: core.NoShrink,
+				Cursor:     core.CursorPointer,
+				Hover:      &core.Style{Opacity: core.Alpha(0.82)},
+			},
+			Children: []core.Node{
+				core.Icon{
+					SVG: lucide.Languages(),
+					StyleFunc: func() core.Style {
+						p := a.palette()
+						c := p.Overlay0
+						if _, showing := translatedBadgeState(inBody); showing {
+							c = p.Subtext1
+						}
+						return core.Style{FontSize: 12, Color: c}
+					},
+				},
+			},
+		}
+	}
 	threadAt := func() *state.ThreadSummary { return slot.sig.Get().Thread }
 	threadUnreadAt := func() state.UnreadCounts { return slot.sig.Get().ThreadUnread }
 
@@ -1934,6 +2008,12 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																return editedBadge()
 															},
 														},
+														core.Show{
+															When: func() bool { vis, _ := translatedBadgeState(false); return vis },
+															Then: func(*core.Scope) core.Node {
+																return translatedBadge(false)
+															},
+														},
 													}
 												},
 											},
@@ -1961,7 +2041,13 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 										When: func() bool { return showMessageBodyText(msgAt()) },
 										Then: func(cx *core.Scope) core.Node {
 											return core.Show{
-												When: func() bool { return usesRichMessageBody(msgAt()) },
+												When: func() bool {
+													m := msgAt()
+													if cur, ok := activeReplacement(); ok {
+														return isEmoteMessage(m) || cur.Format == translation.TextHTML || plainTextHasLink(cur.Text)
+													}
+													return usesRichMessageBody(m)
+												},
 												Then: func(cx *core.Scope) core.Node {
 													var cachedDocReady bool
 													var cachedDocFormatted bool
@@ -1980,6 +2066,10 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 															src := m.Body
 															if formatted {
 																src = m.FormattedBody
+															}
+															if cur, ok := activeReplacement(); ok {
+																formatted = cur.Format == translation.TextHTML
+																src = cur.Text
 															}
 															emote := ""
 															var actor emoteActor
@@ -2103,6 +2193,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																	core.Text{
 																		TestID: "message-body",
 																		ContentFunc: func() string {
+																			if cur, ok := activeReplacement(); ok {
+																				return cur.Text
+																			}
 																			if m := msgAt(); m != nil {
 																				return formatMessageBodyText(locales.For(bodyCx), m)
 																			}
@@ -2164,6 +2257,12 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 														return insecureDeviceBadge()
 													},
 												},
+												core.Show{
+													When: func() bool { vis, _ := translatedBadgeState(true); return vis },
+													Then: func(*core.Scope) core.Node {
+														return translatedBadge(true)
+													},
+												},
 												receiptsRow,
 											}
 										},
@@ -2171,7 +2270,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								},
 							},
 							a.linkPreviewCard(cx, msgAt),
-							a.messageTranslationRow(cx, msgAt),
+							a.messageTranslationStatusRow(cx, msgAt, transValue),
 							sendErrorBar,
 							reactionsRow,
 							a.threadSummaryRow(cx, threadAt, threadUnreadAt, msgAt),
@@ -2273,6 +2372,11 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					if sel != "" {
 						menuCx.SetClipboard(sel)
 						a.showToast(locales.MsgCopied(menuCx))
+						return
+					}
+					if cur, ok := activeReplacement(); ok {
+						menuCx.SetClipboard(translatedPlainText(cur.Text, cur.Format))
+						a.showToast(locales.MsgCopiedMessage(menuCx))
 						return
 					}
 					if m := msgAt(); m != nil && m.Body != "" {

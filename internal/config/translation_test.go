@@ -53,6 +53,7 @@ func TestTranslationPreferencesPersistReferencesAndIsolateSnapshots(t *testing.T
 	defer unsubscribe()
 	want := TranslationPrefs{
 		Enabled:               true,
+		DisplayMode:           TranslationDisplayBilingual,
 		DefaultProvider:       "workstation",
 		TargetLanguage:        "zh-Hant",
 		CacheEnabled:          false,
@@ -125,5 +126,12 @@ func TestLoadPreferencesDisablesProviderWithInvalidEndpoint(t *testing.T) {
 	}
 	if provider := prefs.Providers[0]; provider.ID != "gateway" || provider.Enabled || provider.Endpoint != "" {
 		t.Fatal("invalid endpoint survived loading or remained enabled")
+	}
+
+	if err := os.WriteFile(filepath.Join(dir, "preferences.json"), []byte(`{"translation":{"display_mode":"unknown"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadPreferences(dir).Translation.DisplayMode; got != TranslationDisplayReplace {
+		t.Fatalf("unknown display_mode normalized to %q, want %q", got, TranslationDisplayReplace)
 	}
 }

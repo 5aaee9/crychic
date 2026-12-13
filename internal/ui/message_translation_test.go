@@ -18,6 +18,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/cache"
@@ -108,22 +109,41 @@ func TestMessageTranslationSingleMenuToggleAndDraft(t *testing.T) {
 		t.Fatal("translation request missing")
 	}
 	ui.Find("text:Translating…")
+	ui.Find("text:Hello world")
 	translator.results <- "Bonjour le monde"
 	settleTranslation(t, ui, "text:Bonjour le monde")
-	if ui.Exists("text:Google Web Translate") || ui.Exists("label:Copy translation") {
-		t.Fatal("compact translation row showed provider name or copy button")
+	if ui.Exists("text:Hello world") {
+		t.Fatal("original text stayed visible in replace mode")
 	}
-	ui.RightClick("text:Hello world")
+	if ui.Exists("text:Translating…") || ui.Exists("text:Google Web Translate") || ui.Exists("label:Copy translation") {
+		t.Fatal("unexpected status, provider name, or copy button in replace mode")
+	}
+	ui.Find("label:Show original")
+
+	ui.RightClick("text:Bonjour le monde")
 	ui.Settle()
-	ui.Find("text:Hide translation")
+	ui.Find("text:Show original")
 	if ui.Exists("text:Translate again") || ui.Exists("text:Copy translation") || ui.Exists("label:Choose translation service") {
 		t.Fatal("context menu exposed more than one translation item")
 	}
-	ui.Press("text:Hide translation")
+	ui.Press("text:Show original")
 	ui.Settle()
 	if ui.Exists("text:Bonjour le monde") {
 		t.Fatal("translation stayed visible")
 	}
+	ui.Find("text:Hello world")
+	ui.Find("label:Show translation")
+
+	// Clicking the dimmed inline badge restores the cached translation with no new request.
+	ui.Press("label:Show translation")
+	ui.Settle()
+	ui.Find("text:Bonjour le monde")
+	ui.Find("label:Show original")
+
+	// Clicking the active inline badge toggles back to original; right-click Translate also restores from cache.
+	ui.Press("label:Show original")
+	ui.Settle()
+	ui.Find("text:Hello world")
 	ui.RightClick("text:Hello world")
 	ui.Settle()
 	ui.Press("text:Translate")
@@ -136,6 +156,16 @@ func TestMessageTranslationSingleMenuToggleAndDraft(t *testing.T) {
 	}
 	if message.Body != "Hello world" || app.composer.text.Get() != "unsent draft" {
 		t.Fatal("translation changed the original message or draft")
+	}
+
+	// Disabling translation hides the inline badge and restores the original message.
+	prefs := app.translationPrefs.Get()
+	prefs.Enabled = false
+	app.translationPrefs.Set(prefs)
+	ui.Settle()
+	ui.Find("text:Hello world")
+	if ui.Exists("label:Show original") || ui.Exists("label:Show translation") {
+		t.Fatal("inline translation badge stayed visible while translation disabled")
 	}
 }
 
@@ -178,9 +208,9 @@ func TestMessageTranslationFailureRetryAndLanguageSwitch(t *testing.T) {
 	ui.SetEnvironment(core.Environment{Locale: "zh-Hans"})
 	ui.Settle()
 	ui.Find("text:Bonjour again")
-	ui.RightClick("text:Hello world")
+	ui.RightClick("text:Bonjour again")
 	ui.Settle()
-	ui.Find("text:收起译文")
+	ui.Find("text:显示原文")
 }
 
 func TestMessageTranslationWaitsForDragRelease(t *testing.T) {
@@ -415,4 +445,143 @@ func TestMessageTranslationPersistentSQLiteCacheAndClearButton(t *testing.T) {
 	if hits.Load() != 2 {
 		t.Fatalf("hits after clearing cache = %d, want 2", hits.Load())
 	}
+}
+
+func TestMessageTranslationRichTextInPlaceReplacementAndCopy(t *testing.T) {
+	room := id.RoomID("!rich-trans:example.org")
+	message := &state.Message{
+		RoomID:        room,
+		EventID:       "$rich1",
+		Sender:        "@alice:example.org",
+		SenderName:    "Alice",
+		Body:          "Hello world and fmt.Println() Bob",
+		FormattedBody: `<p>Hello <b>world</b> and <code>fmt.Println()</code> <a href="https://matrix.to/#/@bob:example.org">Bob</a></p>`,
+		Timestamp:     time.Now(),
+	}
+	store := state.NewStore()
+	store.WithLock(func(st *state.Store) {
+		st.Account.LoggedIn = true
+		st.Account.Verified = true
+		st.Account.UserID = "@me:example.org"
+		st.Rooms[room] = &state.Room{ID: room, Name: "Rich Room"}
+		st.Members[room] = []state.Member{{UserID: "@bob:example.org", DisplayName: "Bob"}}
+		st.UpsertMessageLocked(room, message)
+	})
+	prefs := config.DefaultPreferences()
+	prefs.Translation.Enabled = true
+	prefs.Translation.TargetLanguage = "fr"
+	app := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), store)
+	translator := &testMessageTranslator{calls: make(chan translationCall, 8), results: make(chan string, 8)}
+	app.translator = translator
+	app.SetInitialRoom(room)
+	ui := nsgotest.Start(t, app.Root, nsgotest.Size(1000, 700))
+	ui.Settle()
+
+	app.translateMessage(app.rootCx, message, false)
+	call := <-translator.calls
+	if call.request.Format != translation.TextHTML || call.request.Segments[0].Text != message.FormattedBody {
+		t.Fatalf("rich request = %+v, want TextHTML with FormattedBody", call.request)
+	}
+	translator.results <- `<p>Bonjour <b>monde</b> et <code>fmt.Println()</code> <a href="https://matrix.to/#/@bob:example.org">Bob</a></p>`
+	settleTranslation(t, ui, "text:Bonjour ")
+	ui.Find("text:monde")
+	ui.Find("text:fmt.Println()")
+	ui.Find("label:Mention Bob")
+	if ui.Exists("text:<b>") || ui.Exists("text:Hello ") {
+		t.Fatal("raw HTML tags or original text remained visible")
+	}
+
+	// Copy text without selection copies the displayed translated plain text.
+	ui.RightClick("text:monde")
+	ui.Settle()
+	ui.Press("text:Copy Text")
+	ui.Settle()
+	if got, want := ui.Clipboard, "Bonjour monde et fmt.Println() Bob"; got != want {
+		t.Fatalf("clipboard = %q, want %q", got, want)
+	}
+
+	// Clicking inline badge restores original rich text and formatted edit invalidates it.
+	ui.Press("label:Show original")
+	ui.Settle()
+	ui.Find("text:Hello ")
+	ui.Find("text:world")
+	ui.Find("label:Show translation")
+
+	edited := *message
+	edited.FormattedBody = "<p>Updated <b>world</b></p>"
+	app.store.WithLock(func(st *state.Store) { st.UpsertMessageLocked(room, &edited) })
+	app.NotifyStateChanged()
+	ui.Settle()
+	if current := app.translationFor(message).Get(); current.Body != "" || current.FormattedBody != "" {
+		t.Fatalf("FormattedBody edit did not invalidate translation: %+v", current)
+	}
+}
+
+func TestMessageTranslationEmoteInPlaceReplacement(t *testing.T) {
+	room := id.RoomID("!emote-trans:example.org")
+	message := &state.Message{
+		RoomID:        room,
+		EventID:       "$emote1",
+		MsgType:       string(event.MsgEmote),
+		Sender:        "@alice:example.org",
+		SenderName:    "Alice",
+		Body:          "waves happily",
+		FormattedBody: "<em>waves</em> happily",
+		Timestamp:     time.Now(),
+	}
+	store := state.NewStore()
+	store.WithLock(func(st *state.Store) {
+		st.Account.LoggedIn = true
+		st.Account.Verified = true
+		st.Account.UserID = "@me:example.org"
+		st.Rooms[room] = &state.Room{ID: room, Name: "Emote Room"}
+		st.UpsertMessageLocked(room, message)
+	})
+	prefs := config.DefaultPreferences()
+	prefs.Translation.Enabled = true
+	prefs.Translation.TargetLanguage = "fr"
+	app := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), store)
+	translator := &testMessageTranslator{calls: make(chan translationCall, 4), results: make(chan string, 4)}
+	app.translator = translator
+	app.SetInitialRoom(room)
+	ui := nsgotest.Start(t, app.Root, nsgotest.Size(1000, 700))
+	ui.Settle()
+
+	app.translateMessage(app.rootCx, message, false)
+	call := <-translator.calls
+	if call.request.Format != translation.TextHTML {
+		t.Fatalf("emote format = %q, want html", call.request.Format)
+	}
+	translator.results <- "<em>salue</em> joyeusement"
+	settleTranslation(t, ui, "text:salue")
+	ui.Find("text: joyeusement")
+	ui.Find("text:Alice")
+	ui.Find("label:Show original")
+}
+
+func TestMessageTranslationBilingualModeAndSettingsSwitch(t *testing.T) {
+	app, ui, translator, message := newTranslationTestApp(t)
+	app.openSettingsTab("translation")
+	ui.Settle()
+	ui.Press("id:translation-display-mode")
+	ui.Settle()
+	ui.Press("text:Below original")
+	ui.Settle()
+	if got := app.prefsStore.Get().Translation.DisplayMode; got != config.TranslationDisplayBilingual {
+		t.Fatalf("display mode = %q, want %q", got, config.TranslationDisplayBilingual)
+	}
+	if translator.closed.Load() {
+		t.Fatal("switching display mode closed the translator")
+	}
+	app.settingsOpen.Set(false)
+	ui.Settle()
+
+	app.translateMessage(app.rootCx, message, false)
+	<-translator.calls
+	translator.results <- "Bonjour ensemble"
+	settleTranslation(t, ui, "text:Bonjour ensemble")
+	ui.Find("text:Hello world")
+	ui.RightClick("text:Hello world")
+	ui.Settle()
+	ui.Find("text:Hide translation")
 }
