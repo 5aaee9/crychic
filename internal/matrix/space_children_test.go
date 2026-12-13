@@ -1,0 +1,208 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package matrix
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"strings"
+	"sync"
+	"testing"
+
+	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/state"
+)
+
+const (
+	testSpace = id.RoomID("!space:example.org")
+	testChild = id.RoomID("!child:example.org")
+)
+
+// spaceTestServer records createRoom bodies and state events sent to it.
+type spaceTestServer struct {
+	mu          sync.Mutex
+	creates     []map[string]json.RawMessage
+	stateEvents []string
+	stateBodies []map[string]json.RawMessage
+	failState   bool
+}
+
+func (h *spaceTestServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	var body map[string]json.RawMessage
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	switch {
+	case r.Method == http.MethodPost && r.URL.Path == "/_matrix/client/v3/createRoom":
+		h.creates = append(h.creates, body)
+		io.WriteString(w, `{"room_id":"!created:example.org"}`)
+	case r.Method == http.MethodPut && strings.Contains(r.URL.Path, "/state/"):
+		h.stateEvents = append(h.stateEvents, r.URL.EscapedPath())
+		h.stateBodies = append(h.stateBodies, body)
+		if h.failState {
+			w.WriteHeader(http.StatusForbidden)
+			io.WriteString(w, `{"errcode":"M_FORBIDDEN","error":"no"}`)
+			return
+		}
+		io.WriteString(w, `{"event_id":"$state"}`)
+	default:
+		w.WriteHeader(http.StatusNotFound)
+		io.WriteString(w, `{"errcode":"M_UNRECOGNIZED"}`)
+	}
+}
+
+func newSpaceTestService(t *testing.T, hs *spaceTestServer, level int) *Service {
+	t.Helper()
+	svc := newHicliTestService(t, hs)
+	svc.store.WithLock(func(st *state.Store) {
+		st.Account.UserID = inviteSelf
+		st.Rooms[testSpace] = &state.Room{ID: testSpace, IsSpace: true}
+		st.Rooms[testChild] = &state.Room{ID: testChild}
+	})
+	svc.mu.Lock()
+	svc.powerLevels[testSpace] = &event.PowerLevelsEventContent{
+		Users:  map[id.UserID]int{inviteSelf: level},
+		Events: map[string]int{event.StateSpaceChild.Type: 50},
+	}
+	svc.mu.Unlock()
+	return svc
+}
+
+type initialStateEvent struct {
+	Type     string          `json:"type"`
+	StateKey *string         `json:"state_key"`
+	Content  json.RawMessage `json:"content"`
+}
+
+func initialStateOf(t *testing.T, request map[string]json.RawMessage) map[string]initialStateEvent {
+	t.Helper()
+	var events []initialStateEvent
+	if raw := request["initial_state"]; raw != nil {
+		if err := json.Unmarshal(raw, &events); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out := make(map[string]initialStateEvent, len(events))
+	for _, evt := range events {
+		if evt.StateKey == nil {
+			t.Fatalf("%s without state key", evt.Type)
+		}
+		out[evt.Type+"|"+*evt.StateKey] = evt
+	}
+	if len(out) != len(events) {
+		t.Fatalf("duplicate initial state: %+v", events)
+	}
+	return out
+}
+
+func TestCreateRoomInSpace(t *testing.T) {
+	for _, test := range []struct {
+		name          string
+		options       CreateRoomOptions
+		wantJoinRules bool
+	}{
+		{"members", CreateRoomOptions{Name: "General", Encrypted: true, Parent: testSpace}, true},
+		{"public", CreateRoomOptions{Name: "General", Public: true, Parent: testSpace}, false},
+		{"subspace", CreateRoomOptions{Name: "Team", Space: true, Parent: testSpace}, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			hs := &spaceTestServer{}
+			svc := newSpaceTestService(t, hs, 50)
+			roomID, err := svc.CreateRoom(context.Background(), test.options)
+			if err != nil || roomID != "!created:example.org" {
+				t.Fatalf("CreateRoom = %q, %v", roomID, err)
+			}
+			if len(hs.creates) != 1 {
+				t.Fatalf("creates=%d", len(hs.creates))
+			}
+			initial := initialStateOf(t, hs.creates[0])
+			parent, ok := initial["m.space.parent|"+string(testSpace)]
+			if !ok || string(parent.Content) != `{"via":["example.org"],"canonical":true}` {
+				t.Fatalf("parent event = %+v", parent)
+			}
+			joinRules, ok := initial["m.room.join_rules|"]
+			if ok != test.wantJoinRules {
+				t.Fatalf("join rules present=%v, want %v", ok, test.wantJoinRules)
+			}
+			if ok && string(joinRules.Content) != `{"join_rule":"restricted","allow":[{"room_id":"!space:example.org","type":"m.room_membership"}]}` {
+				t.Fatalf("join rules = %s", joinRules.Content)
+			}
+			if _, ok := initial["m.room.encryption|"]; ok != test.options.Encrypted {
+				t.Fatalf("encryption present=%v", ok)
+			}
+			wantPath := "/_matrix/client/v3/rooms/%21space:example.org/state/m.space.child/%21created:example.org"
+			if len(hs.stateEvents) != 1 || hs.stateEvents[0] != wantPath {
+				t.Fatalf("state events = %v", hs.stateEvents)
+			}
+			if string(hs.stateBodies[0]["via"]) != `["example.org"]` || len(hs.stateBodies[0]) != 1 {
+				t.Fatalf("child content = %v", hs.stateBodies[0])
+			}
+		})
+	}
+}
+
+func TestCreateRoomInSpaceRefusals(t *testing.T) {
+	t.Run("no permission", func(t *testing.T) {
+		hs := &spaceTestServer{}
+		svc := newSpaceTestService(t, hs, 0)
+		if _, err := svc.CreateRoom(context.Background(), CreateRoomOptions{Name: "General", Parent: testSpace}); !errors.Is(err, ErrSpaceChildForbidden) {
+			t.Fatalf("error = %v", err)
+		}
+		if len(hs.creates) != 0 {
+			t.Fatal("room created without permission to add it")
+		}
+	})
+	t.Run("link fails", func(t *testing.T) {
+		hs := &spaceTestServer{failState: true}
+		svc := newSpaceTestService(t, hs, 50)
+		roomID, err := svc.CreateRoom(context.Background(), CreateRoomOptions{Name: "General", Parent: testSpace})
+		if roomID != "!created:example.org" || !errors.Is(err, ErrAddToSpaceFailed) || errors.Is(err, ErrRoomCreationUncertain) {
+			t.Fatalf("CreateRoom = %q, %v", roomID, err)
+		}
+	})
+}
+
+func TestAddSpaceChild(t *testing.T) {
+	hs := &spaceTestServer{}
+	svc := newSpaceTestService(t, hs, 50)
+	if !svc.CanAddSpaceChild(context.Background(), testSpace) {
+		t.Fatal("CanAddSpaceChild = false")
+	}
+	if err := svc.AddSpaceChild(context.Background(), testSpace, testChild); err != nil {
+		t.Fatal(err)
+	}
+	wantPath := "/_matrix/client/v3/rooms/%21space:example.org/state/m.space.child/%21child:example.org"
+	if len(hs.stateEvents) != 1 || hs.stateEvents[0] != wantPath || string(hs.stateBodies[0]["via"]) != `["example.org"]` {
+		t.Fatalf("state events = %v %v", hs.stateEvents, hs.stateBodies)
+	}
+	for _, test := range []struct {
+		name         string
+		space, child id.RoomID
+		want         error
+	}{
+		{"itself", testSpace, testSpace, ErrInvalidSpaceChild},
+		{"unjoined child", testSpace, "!other:example.org", ErrInvalidSpaceChild},
+		{"not a space", testChild, testSpace, ErrSpaceChildForbidden},
+	} {
+		if err := svc.AddSpaceChild(context.Background(), test.space, test.child); !errors.Is(err, test.want) {
+			t.Errorf("%s: error = %v, want %v", test.name, err, test.want)
+		}
+	}
+	low := newSpaceTestService(t, &spaceTestServer{}, 49)
+	if low.CanAddSpaceChild(context.Background(), testSpace) {
+		t.Fatal("CanAddSpaceChild below the required level")
+	}
+	if err := low.AddSpaceChild(context.Background(), testSpace, testChild); !errors.Is(err, ErrSpaceChildForbidden) {
+		t.Fatalf("error = %v", err)
+	}
+	if len(hs.stateEvents) != 1 {
+		t.Fatalf("refused adds sent events: %v", hs.stateEvents)
+	}
+}

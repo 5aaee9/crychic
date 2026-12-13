@@ -17,6 +17,9 @@ import (
 var (
 	ErrRoomNameRequired      = errors.New("room name is required")
 	ErrRoomCreationUncertain = errors.New("room creation outcome is unknown")
+	// ErrAddToSpaceFailed means the room was created but could not be
+	// listed in its space.
+	ErrAddToSpaceFailed = errors.New("room was created but not added to the space")
 )
 
 // CreateRoomOptions describes a group room or a space. Public controls joining
@@ -28,12 +31,25 @@ type CreateRoomOptions struct {
 	Encrypted bool
 	// Space creates a space instead of a room.
 	Space bool
+	// Parent lists the new room in this space. A room that is not public can
+	// then be joined by the space's members without an invite.
+	Parent id.RoomID
 }
 
 // CreateRoom returns the created room ID. Room metadata arrives through sync.
+// When the room is created but cannot be added to options.Parent, it returns
+// the room ID with ErrAddToSpaceFailed.
 func (s *Service) CreateRoom(ctx context.Context, options CreateRoomOptions) (id.RoomID, error) {
 	if strings.TrimSpace(options.Name) == "" {
 		return "", ErrRoomNameRequired
+	}
+	var via []string
+	if options.Parent != "" {
+		// Checked first so a refused link does not leave a stray room.
+		if !s.CanAddSpaceChild(ctx, options.Parent) {
+			return "", ErrSpaceChildForbidden
+		}
+		via = s.spaceVia()
 	}
 	request := &mautrix.ReqCreateRoom{
 		Name:       strings.TrimSpace(options.Name),
@@ -48,14 +64,31 @@ func (s *Service) CreateRoom(ctx context.Context, options CreateRoomOptions) (id
 		request.CreationContent = map[string]any{"type": event.RoomTypeSpace}
 		request.PowerLevelOverride = spacePowerLevels(options.Public)
 	} else if options.Encrypted {
-		stateKey := ""
-		request.InitialState = []*event.Event{{
-			Type:     event.StateEncryption,
-			StateKey: &stateKey,
-			Content:  event.Content{Parsed: &event.EncryptionEventContent{Algorithm: id.AlgorithmMegolmV1}},
-		}}
+		request.InitialState = append(request.InitialState, stateEvent(event.StateEncryption, "",
+			&event.EncryptionEventContent{Algorithm: id.AlgorithmMegolmV1}))
 	}
-	return s.createRoom(ctx, request)
+	if options.Parent != "" {
+		request.InitialState = append(request.InitialState, stateEvent(event.StateSpaceParent, string(options.Parent),
+			&event.SpaceParentEventContent{Via: via, Canonical: true}))
+		if !options.Public {
+			request.InitialState = append(request.InitialState, stateEvent(event.StateJoinRules, "",
+				&event.JoinRulesEventContent{JoinRule: event.JoinRuleRestricted, Allow: []event.JoinRuleAllow{
+					{Type: event.JoinRuleAllowRoomMembership, RoomID: options.Parent},
+				}}))
+		}
+	}
+	roomID, err := s.createRoom(ctx, request)
+	if err != nil || options.Parent == "" {
+		return roomID, err
+	}
+	if err := s.sendSpaceChild(ctx, options.Parent, roomID, via); err != nil {
+		return roomID, errors.Join(ErrAddToSpaceFailed, err)
+	}
+	return roomID, nil
+}
+
+func stateEvent(typ event.Type, stateKey string, content any) *event.Event {
+	return &event.Event{Type: typ, StateKey: &stateKey, Content: event.Content{Parsed: content}}
 }
 
 func (s *Service) createRoom(ctx context.Context, request *mautrix.ReqCreateRoom) (id.RoomID, error) {
