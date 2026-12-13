@@ -77,7 +77,7 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
         if git describe --long --tags --abbrev=7 --match 'v*' >/dev/null 2>&1; then
           git describe --long --tags --abbrev=7 --match 'v*' | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g'
         else
-          printf '%s.r%s.g%s' "$(tr -d '[:space:]' < VERSION | tr -+ __)" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+          printf '%s.r%s.g%s' "$(tr -d '[:space:]' < VERSION | tr '+-' '__')" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
         fi
       }
     '';
