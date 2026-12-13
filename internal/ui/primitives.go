@@ -962,15 +962,12 @@ func inlinePlainText(inlines []textview.Inline) string {
 	return b.String()
 }
 
-// rewriteDocumentLinks converts every textview.Link (from both bare URLs and
-// Matrix HTML/Markdown links) into a Custom "link" node, which linkCustomSpan
-// renders as one span with a destination-URL tooltip.
-func rewriteDocumentLinks(doc textview.Document) textview.Document {
-	doc.Blocks = rewriteBlocksLinks(doc.Blocks)
+func mapDocumentInlines(doc textview.Document, mapInlines func([]textview.Inline) []textview.Inline) textview.Document {
+	doc.Blocks = mapBlocksInlines(doc.Blocks, mapInlines)
 	if len(doc.Footnotes) > 0 {
 		out := make([]textview.Footnote, len(doc.Footnotes))
 		for i, fn := range doc.Footnotes {
-			fn.Children = rewriteBlocksLinks(fn.Children)
+			fn.Children = mapBlocksInlines(fn.Children, mapInlines)
 			out[i] = fn
 		}
 		doc.Footnotes = out
@@ -978,7 +975,7 @@ func rewriteDocumentLinks(doc textview.Document) textview.Document {
 	return doc
 }
 
-func rewriteBlocksLinks(blocks []textview.Block) []textview.Block {
+func mapBlocksInlines(blocks []textview.Block, mapInlines func([]textview.Inline) []textview.Inline) []textview.Block {
 	if len(blocks) == 0 {
 		return blocks
 	}
@@ -986,18 +983,18 @@ func rewriteBlocksLinks(blocks []textview.Block) []textview.Block {
 	for i, blk := range blocks {
 		switch b := blk.(type) {
 		case textview.Paragraph:
-			b.Content = rewriteInlinesLinks(b.Content)
+			b.Content = mapInlines(b.Content)
 			out[i] = b
 		case textview.Heading:
-			b.Content = rewriteInlinesLinks(b.Content)
+			b.Content = mapInlines(b.Content)
 			out[i] = b
 		case textview.Blockquote:
-			b.Children = rewriteBlocksLinks(b.Children)
+			b.Children = mapBlocksInlines(b.Children, mapInlines)
 			out[i] = b
 		case textview.List:
 			items := make([]textview.ListItem, len(b.Items))
 			for j, it := range b.Items {
-				it.Children = rewriteBlocksLinks(it.Children)
+				it.Children = mapBlocksInlines(it.Children, mapInlines)
 				items[j] = it
 			}
 			b.Items = items
@@ -1005,7 +1002,7 @@ func rewriteBlocksLinks(blocks []textview.Block) []textview.Block {
 		case textview.Table:
 			head := make([]textview.TableCell, len(b.Head))
 			for j, c := range b.Head {
-				c.Content = rewriteInlinesLinks(c.Content)
+				c.Content = mapInlines(c.Content)
 				head[j] = c
 			}
 			b.Head = head
@@ -1013,7 +1010,7 @@ func rewriteBlocksLinks(blocks []textview.Block) []textview.Block {
 			for rIdx, row := range b.Rows {
 				rOut := make([]textview.TableCell, len(row))
 				for cIdx, c := range row {
-					c.Content = rewriteInlinesLinks(c.Content)
+					c.Content = mapInlines(c.Content)
 					rOut[cIdx] = c
 				}
 				rows[rIdx] = rOut
@@ -1021,18 +1018,86 @@ func rewriteBlocksLinks(blocks []textview.Block) []textview.Block {
 			b.Rows = rows
 			out[i] = b
 		case textview.Details:
-			b.Summary = rewriteInlinesLinks(b.Summary)
-			b.Children = rewriteBlocksLinks(b.Children)
+			b.Summary = mapInlines(b.Summary)
+			b.Children = mapBlocksInlines(b.Children, mapInlines)
 			out[i] = b
 		case textview.Custom:
-			b.Children = rewriteBlocksLinks(b.Children)
-			b.Content = rewriteInlinesLinks(b.Content)
+			b.Children = mapBlocksInlines(b.Children, mapInlines)
+			b.Content = mapInlines(b.Content)
 			out[i] = b
 		default:
 			out[i] = blk
 		}
 	}
 	return out
+}
+
+func mapInlineTree(inlines []textview.Inline, leaf func(textview.Inline, func([]textview.Inline) []textview.Inline) []textview.Inline) []textview.Inline {
+	if len(inlines) == 0 {
+		return inlines
+	}
+	var recurse func([]textview.Inline) []textview.Inline
+	recurse = func(items []textview.Inline) []textview.Inline {
+		if len(items) == 0 {
+			return items
+		}
+		out := make([]textview.Inline, 0, len(items))
+		for _, in := range items {
+			switch v := in.(type) {
+			case textview.Strong:
+				v.Content = recurse(v.Content)
+				out = append(out, v)
+			case textview.Emphasis:
+				v.Content = recurse(v.Content)
+				out = append(out, v)
+			case textview.Strikethrough:
+				v.Content = recurse(v.Content)
+				out = append(out, v)
+			case textview.Underline:
+				v.Content = recurse(v.Content)
+				out = append(out, v)
+			case textview.Mark:
+				v.Content = recurse(v.Content)
+				out = append(out, v)
+			case textview.Superscript:
+				v.Content = recurse(v.Content)
+				out = append(out, v)
+			case textview.Subscript:
+				v.Content = recurse(v.Content)
+				out = append(out, v)
+			case textview.Small:
+				v.Content = recurse(v.Content)
+				out = append(out, v)
+			default:
+				out = append(out, leaf(in, recurse)...)
+			}
+		}
+		return out
+	}
+	return recurse(inlines)
+}
+
+func emoticonAltText(alt, title string) string {
+	if s := strings.TrimSpace(alt); s != "" {
+		return s
+	}
+	if s := strings.TrimSpace(title); s != "" {
+		return s
+	}
+	return ":emoji:"
+}
+
+// rewriteDocumentLinks converts every textview.Link (from both bare URLs and
+// Matrix HTML/Markdown links) into a Custom "link" node, which linkCustomSpan
+// renders as one span with a destination-URL tooltip.
+func rewriteDocumentLinks(doc textview.Document) textview.Document {
+	return mapDocumentInlines(doc, rewriteInlinesLinks)
+}
+
+// markdownDisplayDocument compacts Matrix mentions and custom MXC emoticons to
+// short readable text before serializing a document as raw Markdown.
+func markdownDisplayDocument(doc textview.Document) textview.Document {
+	return mapDocumentInlines(doc, markdownDisplayInlines)
 }
 
 // matrixLinkInline renders a parsed Matrix link as a user or room pill.
@@ -1094,15 +1159,12 @@ func appendBareMatrixRefs(out []textview.Inline, text string) []textview.Inline 
 }
 
 func rewriteInlinesLinks(inlines []textview.Inline) []textview.Inline {
-	if len(inlines) == 0 {
-		return inlines
-	}
-	out := make([]textview.Inline, 0, len(inlines))
-	for _, in := range inlines {
+	return mapInlineTree(inlines, func(in textview.Inline, _ func([]textview.Inline) []textview.Inline) []textview.Inline {
 		switch v := in.(type) {
 		case textview.Text:
 			// HTML bodies keep bare URLs as text, as composers that add
 			// HTML only for mentions or formatting send them.
+			var out []textview.Inline
 			for _, part := range appendURLLinks(nil, v.Text) {
 				switch p := part.(type) {
 				case textview.Link:
@@ -1111,22 +1173,17 @@ func rewriteInlinesLinks(inlines []textview.Inline) []textview.Inline {
 					out = appendBareMatrixRefs(out, p.Text)
 				}
 			}
+			return out
 		case textview.Link:
-			out = append(out, linkInline(v))
+			return []textview.Inline{linkInline(v)}
 		case textview.Image:
 			if isMXCReactionKey(v.Src) {
-				alt := strings.TrimSpace(v.Alt)
-				if alt == "" {
-					alt = strings.TrimSpace(v.Title)
-				}
-				if alt == "" {
-					alt = ":emoji:"
-				}
+				alt := emoticonAltText(v.Alt, v.Title)
 				title := strings.TrimSpace(v.Title)
 				if title == "" {
 					title = alt
 				}
-				out = append(out, textview.Custom{
+				return []textview.Inline{textview.Custom{
 					Name: "mx_emoticon",
 					Text: alt,
 					Attributes: map[string]string{
@@ -1134,39 +1191,35 @@ func rewriteInlinesLinks(inlines []textview.Inline) []textview.Inline {
 						"alt":   alt,
 						"title": title,
 					},
-				})
-			} else {
-				out = append(out, in)
+				}}
 			}
-		case textview.Strong:
-			v.Content = rewriteInlinesLinks(v.Content)
-			out = append(out, v)
-		case textview.Emphasis:
-			v.Content = rewriteInlinesLinks(v.Content)
-			out = append(out, v)
-		case textview.Strikethrough:
-			v.Content = rewriteInlinesLinks(v.Content)
-			out = append(out, v)
-		case textview.Underline:
-			v.Content = rewriteInlinesLinks(v.Content)
-			out = append(out, v)
-		case textview.Mark:
-			v.Content = rewriteInlinesLinks(v.Content)
-			out = append(out, v)
-		case textview.Superscript:
-			v.Content = rewriteInlinesLinks(v.Content)
-			out = append(out, v)
-		case textview.Subscript:
-			v.Content = rewriteInlinesLinks(v.Content)
-			out = append(out, v)
-		case textview.Small:
-			v.Content = rewriteInlinesLinks(v.Content)
-			out = append(out, v)
-		default:
-			out = append(out, in)
 		}
-	}
-	return out
+		return []textview.Inline{in}
+	})
+}
+
+func markdownDisplayInlines(inlines []textview.Inline) []textview.Inline {
+	return mapInlineTree(inlines, func(in textview.Inline, recurse func([]textview.Inline) []textview.Inline) []textview.Inline {
+		switch v := in.(type) {
+		case textview.Link:
+			if link, ok := matrix.ParseMatrixLink(v.URL); ok {
+				if strings.TrimSpace(inlinePlainText(v.Content)) != "" {
+					return recurse(v.Content)
+				}
+				if link.User != "" {
+					return []textview.Inline{textview.Text{Text: string(link.User)}}
+				}
+				return []textview.Inline{textview.Text{Text: link.Room}}
+			}
+			v.Content = recurse(v.Content)
+			return []textview.Inline{v}
+		case textview.Image:
+			if isMXCReactionKey(v.Src) {
+				return []textview.Inline{textview.Text{Text: emoticonAltText(v.Alt, v.Title)}}
+			}
+		}
+		return []textview.Inline{in}
+	})
 }
 
 // messageCodeBlockMaxLines is how many lines of a code block show before it

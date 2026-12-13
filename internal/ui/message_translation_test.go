@@ -585,3 +585,80 @@ func TestMessageTranslationBilingualModeAndSettingsSwitch(t *testing.T) {
 	ui.Settle()
 	ui.Find("text:Hide translation")
 }
+
+func TestMessageTranslationBilingualRawMarkdownAndSharedCache(t *testing.T) {
+	room := id.RoomID("!bilingual-rich:example.org")
+	message := &state.Message{
+		RoomID:        room,
+		EventID:       "$rich-bi-1",
+		Sender:        "@alice:example.org",
+		SenderName:    "Alice",
+		Body:          "Hello world fmt.Println() docs Bob :blobcat:",
+		FormattedBody: `<p>Hello <b>world</b> <code>fmt.Println()</code> <a href="https://example.com">docs</a> <a href="https://matrix.to/#/@bob:example.org">Bob</a> <img data-mx-emoticon src="mxc://example.org/emo1" alt=":blobcat:" title=":blobcat:"></p>`,
+		Timestamp:     time.Now(),
+	}
+	store := state.NewStore()
+	store.WithLock(func(st *state.Store) {
+		st.Account.LoggedIn = true
+		st.Account.Verified = true
+		st.Account.UserID = "@me:example.org"
+		st.Rooms[room] = &state.Room{ID: room, Name: "Bilingual Rich"}
+		st.Members[room] = []state.Member{{UserID: "@bob:example.org", DisplayName: "Bob"}}
+		st.UpsertMessageLocked(room, message)
+	})
+	prefs := config.DefaultPreferences()
+	prefs.Translation.Enabled = true
+	prefs.Translation.DisplayMode = config.TranslationDisplayBilingual
+	prefs.Translation.TargetLanguage = "fr"
+	app := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), store)
+	translator := &testMessageTranslator{calls: make(chan translationCall, 8), results: make(chan string, 8)}
+	app.translator = translator
+	app.SetInitialRoom(room)
+	ui := nsgotest.Start(t, app.Root, nsgotest.Size(1000, 700))
+	ui.Settle()
+
+	app.translateMessage(app.rootCx, message, false)
+	call := <-translator.calls
+	if call.request.Format != translation.TextHTML || call.request.Segments[0].Text != message.FormattedBody {
+		t.Fatalf("bilingual rich request = %+v, want TextHTML with FormattedBody", call.request)
+	}
+	translator.results <- `<p>Bonjour <b>monde</b> <code>fmt.Println()</code> <a href="https://example.com">docs</a> <a href="https://matrix.to/#/@bob:example.org">Bob</a> <img data-mx-emoticon src="mxc://example.org/emo1" alt=":blobcat:" title=":blobcat:"></p>`
+
+	wantMD := "Bonjour **monde** `fmt.Println()` [docs](https://example.com) Bob :blobcat:"
+	settleTranslation(t, ui, "text:"+wantMD)
+	// Original remains rich text with interactive mention pill.
+	ui.Find("text:Hello ")
+	ui.Find("text:world")
+	ui.Find("label:Mention Bob")
+
+	// Switching to replace mode reuses the cached HTML translation without re-requesting.
+	app.saveTranslationDisplayMode(config.TranslationDisplayReplace)
+	ui.Settle()
+	ui.Find("text:Bonjour ")
+	ui.Find("text:monde")
+	ui.Find("label:Show original")
+	if ui.Exists("text:"+wantMD) || ui.Exists("text:Hello ") {
+		t.Fatal("bilingual raw markdown or original stayed visible after switching to replace mode")
+	}
+
+	// Switching back to bilingual mode restores original rich text + raw markdown below.
+	app.saveTranslationDisplayMode(config.TranslationDisplayBilingual)
+	ui.Settle()
+	ui.Find("text:" + wantMD)
+	ui.Find("text:Hello ")
+	ui.Find("label:Mention Bob")
+	select {
+	case extra := <-translator.calls:
+		t.Fatalf("switching display modes triggered unexpected translation request: %+v", extra)
+	default:
+	}
+}
+
+func TestTranslatedMarkdownShortForms(t *testing.T) {
+	htmlSrc := `<p>Hi <a href="https://matrix.to/#/@bob:example.org"></a> in <a href="https://matrix.to/#/#room:example.org">#room</a> <img data-mx-emoticon src="mxc://example.org/e1" title=":wave:"> <img src="https://example.org/pic.png" alt="pic"></p>`
+	got := translatedMarkdown(htmlSrc, translation.TextHTML)
+	want := "Hi @bob:example.org in #room :wave: ![pic](https://example.org/pic.png)"
+	if got != want {
+		t.Fatalf("translatedMarkdown = %q, want %q", got, want)
+	}
+}

@@ -170,26 +170,11 @@ func (a *App) translationDisplayMode() config.TranslationDisplayMode {
 	return config.TranslationDisplayReplace
 }
 
-func expectedTranslationFormat(mode config.TranslationDisplayMode, message *state.Message) translation.TextFormat {
-	if mode == config.TranslationDisplayReplace && message != nil && strings.TrimSpace(message.FormattedBody) != "" {
+func expectedTranslationFormat(message *state.Message) translation.TextFormat {
+	if message != nil && strings.TrimSpace(message.FormattedBody) != "" {
 		return translation.TextHTML
 	}
 	return translation.TextPlain
-}
-
-func translationRequestFor(mode config.TranslationDisplayMode, message *state.Message, pair translation.LanguagePair) (translation.MessageRef, translation.Request, bool) {
-	if mode == config.TranslationDisplayReplace {
-		return matrix.BuildTranslationRequest(message, pair)
-	}
-	if message == nil || message.IsRedacted || message.IsPending || message.DecryptionError != "" ||
-		message.RoomID == "" || message.EventID == "" || strings.TrimSpace(message.Body) == "" {
-		return translation.MessageRef{}, translation.Request{}, false
-	}
-	return translationMessageRef(message), translation.Request{
-		Languages: pair,
-		Format:    translation.TextPlain,
-		Segments:  []translation.Segment{{Text: message.Body}},
-	}, true
 }
 
 func translatableMessage(message *state.Message) bool {
@@ -197,12 +182,12 @@ func translatableMessage(message *state.Message) bool {
 		message.EventID != "" && (strings.TrimSpace(message.Body) != "" || strings.TrimSpace(message.FormattedBody) != "")
 }
 
-func translationMatches(current messageTranslation, message *state.Message, pair translation.LanguagePair, mode config.TranslationDisplayMode) bool {
+func translationMatches(current messageTranslation, message *state.Message, pair translation.LanguagePair) bool {
 	return message != nil &&
 		(current.Body != "" || current.FormattedBody != "") &&
 		current.Body == message.Body &&
 		current.FormattedBody == message.FormattedBody &&
-		current.Format == expectedTranslationFormat(mode, message) &&
+		current.Format == expectedTranslationFormat(message) &&
 		current.Source == pair.Source &&
 		current.Target == pair.Target
 }
@@ -376,16 +361,15 @@ func (a *App) translateMessage(cx *core.Scope, message *state.Message, refresh b
 	if !a.translationPrefs.Get().Enabled {
 		return
 	}
-	mode := a.translationDisplayMode()
 	pair := a.translationLanguages(cx, message)
-	key, request, ok := translationRequestFor(mode, message, pair)
+	key, request, ok := matrix.BuildTranslationRequest(message, pair)
 	if !ok {
 		return
 	}
 	signal := a.translationFor(message)
 	current := signal.GetUntracked()
 	provider := a.defaultTranslationProvider()
-	if current.Loading && translationMatches(current, message, pair, mode) && current.Provider == provider && !refresh {
+	if current.Loading && translationMatches(current, message, pair) && current.Provider == provider && !refresh {
 		return
 	}
 	if cancel := a.translationCancels[key]; cancel != nil {
@@ -491,6 +475,13 @@ func translatedPlainText(text string, format translation.TextFormat) string {
 	return text
 }
 
+func translatedMarkdown(text string, format translation.TextFormat) string {
+	if format == translation.TextHTML {
+		return markdownDisplayDocument(textview.ParseHTML(text)).Markdown()
+	}
+	return text
+}
+
 func (a *App) bindRowTranslation(cx *core.Scope, msgAt func() *state.Message) func() messageTranslation {
 	sourceValue := func() messageTranslation {
 		message := msgAt()
@@ -498,7 +489,7 @@ func (a *App) bindRowTranslation(cx *core.Scope, msgAt func() *state.Message) fu
 			return messageTranslation{Hidden: true}
 		}
 		current := a.translationFor(message).Get()
-		if !translationMatches(current, message, a.translationLanguages(cx, message), a.translationDisplayMode()) {
+		if !translationMatches(current, message, a.translationLanguages(cx, message)) {
 			return messageTranslation{Hidden: true}
 		}
 		return current
@@ -521,20 +512,19 @@ func (a *App) bindRowTranslation(cx *core.Scope, msgAt func() *state.Message) fu
 		signal := a.translationFor(message)
 		current := signal.Get()
 		if (current.Body != "" || current.FormattedBody != "") &&
-			(!translatableMessage(message) || !translationMatches(current, message, a.translationLanguages(cx, message), a.translationDisplayMode())) {
+			(!translatableMessage(message) || !translationMatches(current, message, a.translationLanguages(cx, message))) {
 			a.cancelMessageTranslation(message)
 			signal.Set(messageTranslation{})
 		}
 	})
 	cx.Effect(func() {
 		message := msgAt()
-		mode := a.translationDisplayMode()
 		pair := a.translationLanguages(cx, message)
-		if _, _, ok := translationRequestFor(mode, message, pair); !ok || !a.isRoomTranslationActive(message.RoomID) || a.isOwnMessage(message) {
+		if _, _, ok := matrix.BuildTranslationRequest(message, pair); !ok || !a.isRoomTranslationActive(message.RoomID) || a.isOwnMessage(message) {
 			return
 		}
 		current := a.translationFor(message).GetUntracked()
-		if translationMatches(current, message, pair, mode) && (current.Hidden || current.Loading || current.Text != "" || current.Err != nil) {
+		if translationMatches(current, message, pair) && (current.Hidden || current.Loading || current.Text != "" || current.Err != nil) {
 			return
 		}
 		a.translateMessage(cx, message, false)
@@ -650,8 +640,22 @@ func (a *App) messageTranslationStatusRow(cx *core.Scope, msgAt func() *state.Me
 									!(a.translationDisplayMode() == config.TranslationDisplayReplace && showMessageBodyText(msgAt()))
 							},
 							Then: func(*core.Scope) core.Node {
+								var cachedReady bool
+								var cachedFormat translation.TextFormat
+								var cachedSrc string
+								var cachedMarkdown string
 								return core.Text{
-									ContentFunc: func() string { return value().Text },
+									ContentFunc: func() string {
+										current := value()
+										if cachedReady && cachedFormat == current.Format && cachedSrc == current.Text {
+											return cachedMarkdown
+										}
+										cachedReady = true
+										cachedFormat = current.Format
+										cachedSrc = current.Text
+										cachedMarkdown = translatedMarkdown(current.Text, current.Format)
+										return cachedMarkdown
+									},
 									Selectable:  core.SelectableOn,
 									StyleFunc: func() core.Style {
 										p := a.palette()

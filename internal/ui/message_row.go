@@ -49,7 +49,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			return messageTranslation{}, false
 		}
 		cur := transValue()
-		if cur.Loading || cur.Err != nil || cur.Text == "" || !translationMatches(cur, m, a.translationLanguages(cx, m), config.TranslationDisplayReplace) {
+		if cur.Loading || cur.Err != nil || cur.Text == "" || !translationMatches(cur, m, a.translationLanguages(cx, m)) {
 			return messageTranslation{}, false
 		}
 		return cur, true

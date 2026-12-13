@@ -20,7 +20,7 @@ func (a *App) messageTranslationMenu(cx *core.Scope, msgAt func() *state.Message
 			}
 			message := msgAt()
 			current := a.translationFor(message).Get()
-			return !current.Hidden && translationMatches(current, message, a.translationLanguages(menuCx, message), a.translationDisplayMode())
+			return !current.Hidden && translationMatches(current, message, a.translationLanguages(menuCx, message))
 		}
 		return a.adwContextMenuItemFunc(lucide.Languages, func() string {
 			if isVisible() {
@@ -42,7 +42,7 @@ func (a *App) messageTranslationMenu(cx *core.Scope, msgAt func() *state.Message
 			}
 			signal := a.translationFor(message)
 			current := signal.GetUntracked()
-			if current.Hidden && current.Text != "" && translationMatches(current, message, a.translationLanguages(menuCx, message), a.translationDisplayMode()) {
+			if current.Hidden && current.Text != "" && translationMatches(current, message, a.translationLanguages(menuCx, message)) {
 				current.Hidden = false
 				signal.Set(current)
 				return
