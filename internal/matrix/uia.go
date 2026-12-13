@@ -15,10 +15,11 @@ import (
 )
 
 // UIAuth answers the server's user-interactive authentication. Password is
-// empty after the user completed a stage in the browser, which leaves only
+// empty after the user completed Stage in the browser, which leaves only
 // the session to send.
 type UIAuth struct {
 	Session  string
+	Stage    mautrix.AuthType
 	Password string
 }
 
@@ -29,14 +30,27 @@ type UIARequiredError struct {
 	// PasswordFlow is true when a password alone completes authentication.
 	PasswordFlow bool
 	// NextStage is the first incomplete stage of the first flow, which the
-	// browser fallback completes when PasswordFlow is false.
+	// browser completes when PasswordFlow is false.
 	NextStage mautrix.AuthType
+	// ApprovalURL is the page the server names for NextStage, such as the
+	// account management page that approves a cross-signing reset. It is
+	// empty when the stage uses the client-server API's fallback page.
+	ApprovalURL string
 	// Rejected is true when the server refused the previous attempt, such as
 	// a wrong password.
 	Rejected bool
 }
 
 func (e *UIARequiredError) Error() string { return "authentication required" }
+
+// Answer returns the auth that completes e: the password when the server
+// takes one, otherwise the stage the user completed in the browser.
+func (e *UIARequiredError) Answer(password string) *UIAuth {
+	if e.PasswordFlow {
+		return &UIAuth{Session: e.Session, Stage: mautrix.AuthTypePassword, Password: password}
+	}
+	return &UIAuth{Session: e.Session, Stage: e.NextStage}
+}
 
 // uiaPasswordAuth is the m.login.password stage. mautrix.ReqUIAuthLogin only
 // has the deprecated top-level user field, so the spec's identifier is sent here.
@@ -65,6 +79,9 @@ func (auth *UIAuth) authData(userID id.UserID) any {
 			Identifier:   mautrix.UserIdentifier{Type: mautrix.IdentifierTypeUser, User: string(userID)},
 			Password:     auth.Password,
 		}
+	case auth.Stage == mautrix.AuthTypeOAuth:
+		// Some servers, such as Continuwuity, want the type with the session.
+		return &mautrix.BaseAuthData{Type: mautrix.AuthTypeOAuth, Session: auth.Session}
 	default:
 		return &uiaSessionAuth{Session: auth.Session}
 	}
@@ -106,14 +123,20 @@ func newUIARequiredError(uia *mautrix.RespUserInteractive, retried bool) *UIAReq
 			break
 		}
 	}
+	if params, ok := uia.Params[out.NextStage].(map[string]any); ok {
+		out.ApprovalURL, _ = params["url"].(string)
+	}
 	return out
 }
 
-// UIAFallbackURL returns the browser page that completes one authentication
-// stage for session.
-func (s *Service) UIAFallbackURL(stage mautrix.AuthType, session string) string {
-	if s.client == nil || s.client.Client == nil {
+// UIAPageURL returns the page where the user completes e's next stage.
+func (s *Service) UIAPageURL(e *UIARequiredError) string {
+	if e == nil {
+		return ""
+	} else if e.ApprovalURL != "" {
+		return e.ApprovalURL
+	} else if s.client == nil || s.client.Client == nil {
 		return ""
 	}
-	return s.client.Client.BuildURLWithQuery(mautrix.ClientURLPath{"v3", "auth", stage, "fallback", "web"}, map[string]string{"session": session})
+	return s.client.Client.BuildURLWithQuery(mautrix.ClientURLPath{"v3", "auth", e.NextStage, "fallback", "web"}, map[string]string{"session": e.Session})
 }

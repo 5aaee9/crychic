@@ -46,21 +46,17 @@ func (p uiaPrompt) usesBrowser() bool {
 }
 
 // auth returns what the next attempt answers the server with: nil before it
-// asked, or the session and password after. ok is false while the password
+// asked, or the answer to its stage after. ok is false while the password
 // it asked for is still empty.
 func (p uiaPrompt) auth() (auth *matrix.UIAuth, ok bool) {
 	n := p.need.Get()
-	if n == nil {
+	switch {
+	case n == nil:
 		return nil, true
+	case n.PasswordFlow && p.password.Get() == "":
+		return nil, false
 	}
-	auth = &matrix.UIAuth{Session: n.Session}
-	if n.PasswordFlow {
-		auth.Password = p.password.Get()
-		if auth.Password == "" {
-			return nil, false
-		}
-	}
-	return auth, true
+	return n.Answer(p.password.Get()), true
 }
 
 // handle takes the result of an attempt. It returns true when err asked for
@@ -93,7 +89,7 @@ func (a *App) uiaPromptView(cx *core.Scope, p uiaPrompt, passwordLabel func() st
 		if n == nil || a.matrix == nil {
 			return
 		}
-		cx.OpenURL(a.matrix.UIAFallbackURL(n.NextStage, n.Session), nil)
+		cx.OpenURL(a.matrix.UIAPageURL(n), nil)
 	}
 	return core.Group{
 		core.Show{
