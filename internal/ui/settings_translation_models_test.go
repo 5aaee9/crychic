@@ -20,22 +20,25 @@ import (
 func TestTranslationSettingsSingleBackendAndTargetLanguage(t *testing.T) {
 	secrets := &secretstoretest.Memory{}
 	prefs := config.DefaultPreferences()
-	app := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), nil)
+	app := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), loggedInStoreForI18nTest())
 	app.translationSecrets = secrets
-	ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
-		app.rootCx = cx
-		app.initTranslation(cx, prefs.Translation)
-		st := &settingsState{app: app, cx: cx}
-		return core.Scroll{
-			Style:    core.Style{Width: core.Pt(480), Height: core.Pt(760)},
-			Children: []core.Node{st.translationPage(cx)},
-		}
-	}, nsgotest.Size(500, 800))
+	ui := nsgotest.Start(t, app.Root, nsgotest.Size(1000, 760))
+	app.openSettingsTab("translation")
 	ui.Settle()
 
-	// Default zero-config backend shows no form save button and no multi-provider wall.
-	if ui.Exists("id:translation-save-service") || ui.Exists("text:Ollama") || ui.Exists("text:LM Studio") {
-		t.Fatal("default zero-config backend showed extra provider forms")
+	// While disabled, only the toggle is shown; options and cache controls stay hidden.
+	if ui.Exists("id:translation-display-mode") || ui.Exists("id:translation-target-language") || ui.Exists("id:translation-service-row") || ui.Exists("id:translation-clear-cache") {
+		t.Fatal("disabled translation page exposed extra controls")
+	}
+
+	// Enabling translation reveals display mode, target language, and service subpage row.
+	ui.Press("id:translation-enable-row >> role:switch")
+	ui.Settle()
+	ui.Find("id:translation-display-mode")
+	ui.Find("id:translation-target-language")
+	ui.Find("id:translation-service-row")
+	if ui.Exists("id:translation-default-provider") || ui.Exists("id:translation-save-service") || ui.Exists("id:translation-clear-cache") {
+		t.Fatal("translation root page showed inline provider forms or cache controls")
 	}
 
 	// Target language combo row persists BCP 47 tag.
@@ -45,6 +48,13 @@ func TestTranslationSettingsSingleBackendAndTargetLanguage(t *testing.T) {
 	ui.Settle()
 	if got := app.prefsStore.Get().Translation.TargetLanguage; got != "fr" {
 		t.Fatalf("target language = %q, want fr", got)
+	}
+
+	// Opening Service subpage exposes backend selection and provider-specific form.
+	ui.Press("id:translation-service-row")
+	ui.Settle()
+	if ui.Exists("id:translation-save-service") || ui.Exists("text:Ollama") || ui.Exists("text:LM Studio") {
+		t.Fatal("default zero-config backend showed extra provider forms")
 	}
 
 	// Switching to DeepL exposes only DeepL settings.
@@ -73,7 +83,7 @@ func TestTranslationSettingsSingleBackendAndTargetLanguage(t *testing.T) {
 	ui.Find("text:Project ID")
 	ui.Find("text:Bearer token")
 
-	// Switching back to Microsoft Edge hides configurable form again.
+	// Switching back to Microsoft Edge hides configurable form again, and Back returns with updated summary.
 	ui.Press("id:translation-default-provider")
 	ui.Settle()
 	ui.Press("text:Microsoft Edge Translate")
@@ -81,6 +91,10 @@ func TestTranslationSettingsSingleBackendAndTargetLanguage(t *testing.T) {
 	if ui.Exists("id:translation-save-service") {
 		t.Fatal("zero-config Edge backend kept configurable form open")
 	}
+	ui.Press("label:Back")
+	ui.Settle()
+	ui.Find("id:translation-service-row")
+	ui.Find("text:Microsoft Edge Translate")
 }
 
 func TestTranslationModelSettingsSelectSaveAndProbe(t *testing.T) {

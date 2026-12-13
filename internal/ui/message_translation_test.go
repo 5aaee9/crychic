@@ -293,6 +293,8 @@ func TestTranslationSettingsPersistsDefaults(t *testing.T) {
 	app.openSettingsTab("translation")
 	ui.Settle()
 	ui.Find("text:Enable message translation")
+	ui.Press("id:translation-service-row")
+	ui.Settle()
 	ui.Press("id:translation-default-provider")
 	ui.Settle()
 	ui.Press("text:Microsoft Edge Translate")
@@ -463,8 +465,8 @@ func TestMessageTranslationPersistentSQLiteCacheAndClearButton(t *testing.T) {
 		t.Fatalf("hits after restart = %d, want 1 (should hit disk cache)", hits.Load())
 	}
 
-	// Clicking Clear in Translation settings clears both UI and SQLite cache.
-	app2.openSettingsTab("translation")
+	// Clicking Clear in Storage settings clears both UI and SQLite cache.
+	app2.openSettingsTab("storage")
 	ui2.Settle()
 	ui2.Press("id:translation-clear-cache")
 	ui2.Settle()

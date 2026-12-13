@@ -4,6 +4,8 @@
 package ui
 
 import (
+	"strings"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 
@@ -60,7 +62,128 @@ func (a *App) savedTranslationProviderPrefs(id string) config.TranslationProvide
 	return config.TranslationProviderPrefs{ID: id, Kind: id}
 }
 
+func (a *App) translationServiceSummary(cx *core.Scope) string {
+	id := a.defaultTranslationProvider()
+	name := a.translationProviderName(cx, id)
+	for _, item := range a.translationPrefs.Get().Providers {
+		if item.ID == id {
+			kind := item.Kind
+			if kind == "" {
+				kind = item.ID
+			}
+			if model := strings.TrimSpace(item.Model); isLLMTranslationKind(kind) && model != "" {
+				return name + " · " + model
+			}
+			break
+		}
+	}
+	return name
+}
+
 func (s *settingsState) translationPage(cx *core.Scope) core.Node {
+	a := s.app
+	hairline := func() core.Node {
+		return core.View{
+			StyleFunc: func() core.Style {
+				return core.Style{Height: core.Pt(1), Background: a.palette().Hairline}
+			},
+		}
+	}
+
+	targetItems := a.translationLanguageMenuItems(
+		func() string { return a.translationPrefs.Get().TargetLanguage },
+		func() string { return locales.TranslationFollowLanguage(cx) },
+		func(code string) {
+			a.saveTranslationPrefs(func(prefs *config.TranslationPrefs) { prefs.TargetLanguage = code })
+		},
+	)
+
+	modeChoices := []struct {
+		mode  config.TranslationDisplayMode
+		label func(*core.Scope) string
+	}{
+		{config.TranslationDisplayReplace, locales.TranslationModeReplace},
+		{config.TranslationDisplayBilingual, locales.TranslationModeBilingual},
+	}
+	modeItems := make([]core.Node, 0, len(modeChoices))
+	for _, choice := range modeChoices {
+		c := choice
+		modeItems = append(modeItems, a.adwContextMenuRadioItemFunc(
+			nil,
+			func() string { return c.label(cx) },
+			func() bool { return a.translationDisplayMode() == c.mode },
+			func() { a.saveTranslationDisplayMode(c.mode) },
+		))
+	}
+
+	return core.View{
+		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
+		Children: []core.Node{
+			a.adwPreferencesGroupFunc(cx, func() string { return locales.TranslationTitle(cx) }, func() string { return locales.TranslationPrivacy(cx) },
+				core.View{
+					Children: []core.Node{
+						withTestID(
+							a.adwSwitchRowFunc(cx, func() string { return locales.TranslationEnable(cx) }, nil,
+								func() bool { return a.translationPrefs.Get().Enabled },
+								nil,
+								func(on bool) { a.saveTranslationPrefs(func(prefs *config.TranslationPrefs) { prefs.Enabled = on }) },
+							),
+							"translation-enable-row",
+						),
+						core.Show{
+							When: func() bool { return a.translationPrefs.Get().Enabled },
+							Then: func(optCx *core.Scope) core.Node {
+								return core.Group{
+									hairline(),
+									a.adwComboRowFunc(optCx,
+										func() string { return locales.TranslationDisplayMode(optCx) },
+										func() string {
+											if a.translationDisplayMode() == config.TranslationDisplayBilingual {
+												return locales.TranslationModeBilingual(optCx)
+											}
+											return locales.TranslationModeReplace(optCx)
+										},
+										nil,
+										"translation-display-mode",
+										modeItems...,
+									),
+									hairline(),
+									a.adwComboRowFunc(optCx,
+										func() string { return locales.TranslationTarget(optCx) },
+										func() string {
+											if code := a.translationPrefs.Get().TargetLanguage; code != "" {
+												return translationLanguageLabel(code)
+											}
+											return locales.TranslationFollowLanguage(optCx)
+										},
+										nil,
+										"translation-target-language",
+										targetItems...,
+									),
+									hairline(),
+									withTestID(
+										a.adwActionRowFunc(optCx,
+											func() string { return locales.TranslationService(optCx) },
+											func() string { return a.translationServiceSummary(optCx) },
+											adwRowTrailingIcon(core.Icon{
+												SVG:       lucide.ChevronRight(),
+												StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: a.palette().Subtext1} },
+											}),
+											func() { s.pushSubpage("translation-service") },
+										),
+										"translation-service-row",
+									),
+								}
+							},
+						},
+					},
+				},
+			),
+		},
+	}
+}
+
+func (s *settingsState) translationServicePage(cx *core.Scope) core.Node {
 	a := s.app
 	activeProvider := core.NewMemo(cx, a.defaultTranslationProvider)
 
@@ -80,13 +203,96 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 		}
 	}
 
-	targetItems := a.translationLanguageMenuItems(
-		func() string { return a.translationPrefs.Get().TargetLanguage },
-		func() string { return locales.TranslationFollowLanguage(cx) },
-		func(code string) {
-			a.saveTranslationPrefs(func(prefs *config.TranslationPrefs) { prefs.TargetLanguage = code })
+	return core.Scroll{
+		Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+		Children: []core.Node{
+			core.View{
+				Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
+				Children: []core.Node{
+					a.adwPreferencesGroupFunc(cx, func() string { return locales.TranslationService(cx) }, nil,
+						core.View{
+							Children: []core.Node{
+								a.adwDropdownMenu(
+									core.Style{Width: core.Pct(100)},
+									core.AlignEnd,
+									func() string { return locales.TranslationService(cx) },
+									"translation-default-provider",
+									core.View{
+										StyleFunc: func() core.Style {
+											p := a.palette()
+											return core.Style{
+												Direction:      core.Row,
+												AlignItems:     core.AlignCenter,
+												JustifyContent: core.JustifySpaceBetween,
+												Width:          core.Pct(100),
+												MinHeight:      core.Pt(48),
+												Padding:        edgesXY(14, 10),
+												Gap:            12,
+												Cursor:         core.CursorPointer,
+												Hover:          &core.Style{Background: p.HoverBG},
+												Active:         &core.Style{Background: p.ActiveBG},
+											}
+										},
+										Children: []core.Node{
+											core.Text{
+												ContentFunc: func() string { return a.translationProviderName(cx, activeProvider.Get()) },
+												MaxLines:    1,
+												StyleFunc: func() core.Style {
+													return core.Style{
+														FlexGrow:   1,
+														FlexShrink: core.Shrink(1),
+														FontSize:   14,
+														FontWeight: core.FontWeightMedium,
+														Color:      a.palette().Text,
+													}
+												},
+											},
+											core.Icon{
+												SVG: lucide.ChevronDown(),
+												StyleFunc: func() core.Style {
+													return core.Style{FontSize: 15, Color: a.palette().Subtext1, FlexShrink: core.NoShrink}
+												},
+											},
+										},
+									},
+									providerItems...,
+								),
+								core.Dynamic(func(rowCx *core.Scope) core.Node {
+									id := activeProvider.Get()
+									if isConfigurableTranslationProvider(a.savedTranslationProviderPrefs(id).Kind) {
+										return core.Group{}
+									}
+									return core.Group{
+										core.View{
+											StyleFunc: func() core.Style {
+												return core.Style{Height: core.Pt(1), Background: a.palette().Hairline}
+											},
+										},
+										s.translationZeroConfigTestRow(rowCx, id),
+									}
+								}),
+							},
+						},
+					),
+					core.Dynamic(func(cfgCx *core.Scope) core.Node {
+						id := activeProvider.Get()
+						prefs := a.savedTranslationProviderPrefs(id)
+						if !isConfigurableTranslationProvider(prefs.Kind) {
+							return core.Group{}
+						}
+						return s.translationProviderConfig(cfgCx, prefs)
+					}),
+				},
+			},
 		},
-	)
+	}
+}
+
+func (s *settingsState) translationCacheGroup(cx *core.Scope) core.Node {
+	a := s.app
+	if a.translationPrefs == nil {
+		return core.Group{}
+	}
 
 	const defaultRetentionSeconds = 7 * 24 * 3600
 	retentionChoices := []struct {
@@ -117,177 +323,50 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 		))
 	}
 
-	modeChoices := []struct {
-		mode  config.TranslationDisplayMode
-		label func(*core.Scope) string
-	}{
-		{config.TranslationDisplayReplace, locales.TranslationModeReplace},
-		{config.TranslationDisplayBilingual, locales.TranslationModeBilingual},
-	}
-	modeItems := make([]core.Node, 0, len(modeChoices))
-	for _, choice := range modeChoices {
-		c := choice
-		modeItems = append(modeItems, a.adwContextMenuRadioItemFunc(
+	return a.adwPreferencesGroupFunc(cx, func() string { return locales.TranslationCacheGroup(cx) }, nil,
+		a.adwSwitchRowFunc(cx, func() string { return locales.TranslationCache(cx) }, nil,
+			func() bool { return a.translationPrefs.Get().CacheEnabled },
 			nil,
-			func() string { return c.label(cx) },
-			func() bool { return a.translationDisplayMode() == c.mode },
-			func() { a.saveTranslationDisplayMode(c.mode) },
-		))
-	}
-
-	return core.View{
-		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
-		Children: []core.Node{
-			a.adwPreferencesGroupFunc(cx, func() string { return locales.TranslationTitle(cx) }, func() string { return locales.TranslationPrivacy(cx) },
-				a.adwSwitchRowFunc(cx, func() string { return locales.TranslationEnable(cx) }, nil,
-					func() bool { return a.translationPrefs.Get().Enabled },
-					nil,
-					func(on bool) { a.saveTranslationPrefs(func(prefs *config.TranslationPrefs) { prefs.Enabled = on }) },
-				),
-				a.adwComboRowFunc(cx,
-					func() string { return locales.TranslationDisplayMode(cx) },
-					func() string {
-						if a.translationDisplayMode() == config.TranslationDisplayBilingual {
-							return locales.TranslationModeBilingual(cx)
-						}
-						return locales.TranslationModeReplace(cx)
-					},
-					nil,
-					"translation-display-mode",
-					modeItems...,
-				),
-				a.adwComboRowFunc(cx,
-					func() string { return locales.TranslationTarget(cx) },
-					func() string {
-						if code := a.translationPrefs.Get().TargetLanguage; code != "" {
-							return translationLanguageLabel(code)
-						}
-						return locales.TranslationFollowLanguage(cx)
-					},
-					nil,
-					"translation-target-language",
-					targetItems...,
-				),
-			),
-			a.adwPreferencesGroupFunc(cx, func() string { return locales.TranslationService(cx) }, nil,
-				core.View{
-					Children: []core.Node{
-						a.adwDropdownMenu(
-							core.Style{Width: core.Pct(100)},
-							core.AlignEnd,
-							func() string { return locales.TranslationService(cx) },
-							"translation-default-provider",
-							core.View{
-								StyleFunc: func() core.Style {
-									p := a.palette()
-									return core.Style{
-										Direction:      core.Row,
-										AlignItems:     core.AlignCenter,
-										JustifyContent: core.JustifySpaceBetween,
-										Width:          core.Pct(100),
-										MinHeight:      core.Pt(48),
-										Padding:        edgesXY(14, 10),
-										Gap:            12,
-										Cursor:         core.CursorPointer,
-										Hover:          &core.Style{Background: p.HoverBG},
-										Active:         &core.Style{Background: p.ActiveBG},
-									}
-								},
-								Children: []core.Node{
-									core.Text{
-										ContentFunc: func() string { return a.translationProviderName(cx, activeProvider.Get()) },
-										MaxLines:    1,
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FlexGrow:   1,
-												FlexShrink: core.Shrink(1),
-												FontSize:   14,
-												FontWeight: core.FontWeightMedium,
-												Color:      a.palette().Text,
-											}
-										},
-									},
-									core.Icon{
-										SVG: lucide.ChevronDown(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 15, Color: a.palette().Subtext1, FlexShrink: core.NoShrink}
-										},
-									},
-								},
-							},
-							providerItems...,
-						),
-						core.Dynamic(func(rowCx *core.Scope) core.Node {
-							id := activeProvider.Get()
-							if isConfigurableTranslationProvider(a.savedTranslationProviderPrefs(id).Kind) {
-								return core.Group{}
-							}
-							return core.Group{
-								core.View{
-									StyleFunc: func() core.Style {
-										return core.Style{Height: core.Pt(1), Background: a.palette().Hairline}
-									},
-								},
-								s.translationZeroConfigTestRow(rowCx, id),
-							}
-						}),
-					},
-				},
-			),
-			core.Dynamic(func(cfgCx *core.Scope) core.Node {
-				id := activeProvider.Get()
-				prefs := a.savedTranslationProviderPrefs(id)
-				if !isConfigurableTranslationProvider(prefs.Kind) {
-					return core.Group{}
+			func(on bool) {
+				if !on && a.translationCache != nil {
+					a.translationCache.ClearTranslations()
 				}
-				return s.translationProviderConfig(cfgCx, prefs)
-			}),
-			a.adwPreferencesGroupFunc(cx, func() string { return locales.TranslationCacheGroup(cx) }, nil,
-				a.adwSwitchRowFunc(cx, func() string { return locales.TranslationCache(cx) }, nil,
-					func() bool { return a.translationPrefs.Get().CacheEnabled },
-					nil,
-					func(on bool) {
-						if !on && a.translationCache != nil {
-							a.translationCache.ClearTranslations()
-						}
-						a.saveTranslationPrefs(func(prefs *config.TranslationPrefs) { prefs.CacheEnabled = on })
-					},
-				),
-				a.adwComboRowFunc(cx,
-					func() string { return locales.TranslationCacheRetention(cx) },
-					func() string {
-						switch a.translationPrefs.Get().CacheRetentionSeconds {
-						case 300:
-							return locales.TranslationFiveMinutes(cx)
-						case 1800:
-							return locales.TranslationThirtyMinutes(cx)
-						case 3600:
-							return locales.TranslationHour(cx)
-						case 24 * 3600:
-							return locales.TranslationDay(cx)
-						case 30 * 24 * 3600:
-							return locales.TranslationMonth(cx)
-						default:
-							return locales.TranslationWeek(cx)
-						}
-					},
-					func() bool { return !a.translationPrefs.Get().CacheEnabled },
-					"translation-retention",
-					retentionItems...,
-				),
-				a.adwActionRowFunc(cx,
-					func() string { return locales.TranslationCacheClear(cx) },
-					nil,
-					withTestID(
-						a.adwCompactButton(cx, func() string { return locales.CommonClear(cx) }, adwButtonDestructive, func() {
-							a.clearTranslationCache()
-							a.showToast(locales.TranslationCacheCleared(cx))
-						}),
-						"translation-clear-cache",
-					),
-					nil,
-				),
+				a.saveTranslationPrefs(func(prefs *config.TranslationPrefs) { prefs.CacheEnabled = on })
+			},
+		),
+		a.adwComboRowFunc(cx,
+			func() string { return locales.TranslationCacheRetention(cx) },
+			func() string {
+				switch a.translationPrefs.Get().CacheRetentionSeconds {
+				case 300:
+					return locales.TranslationFiveMinutes(cx)
+				case 1800:
+					return locales.TranslationThirtyMinutes(cx)
+				case 3600:
+					return locales.TranslationHour(cx)
+				case 24 * 3600:
+					return locales.TranslationDay(cx)
+				case 30 * 24 * 3600:
+					return locales.TranslationMonth(cx)
+				default:
+					return locales.TranslationWeek(cx)
+				}
+			},
+			func() bool { return !a.translationPrefs.Get().CacheEnabled },
+			"translation-retention",
+			retentionItems...,
+		),
+		a.adwActionRowFunc(cx,
+			func() string { return locales.TranslationCacheClear(cx) },
+			nil,
+			withTestID(
+				a.adwCompactButton(cx, func() string { return locales.CommonClear(cx) }, adwButtonDestructive, func() {
+					a.clearTranslationCache()
+					a.showToast(locales.TranslationCacheCleared(cx))
+				}),
+				"translation-clear-cache",
 			),
-		},
-	}
+			nil,
+		),
+	)
 }

@@ -70,6 +70,7 @@ func (s *settingsState) storagePage(cx *core.Scope) core.Node {
 					nil,
 				),
 			),
+			s.translationCacheGroup(cx),
 		},
 	}
 }

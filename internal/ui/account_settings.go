@@ -192,6 +192,7 @@ type settingsState struct {
 	serverView           *serverInfoView
 	confirmLogout        *core.Signal[bool]
 	compactShowPage      *core.Signal[bool]
+	subpages             *core.Signal[[]string]
 	matrixEncryptionOpen *core.Signal[bool]
 	stickersTab          *core.Signal[string]
 	previewPack          *core.Signal[*matrix.ImagePackSubscription]
@@ -216,6 +217,7 @@ func newSettingsState(cx *core.Scope, a *App) *settingsState {
 		serverView:           newServerInfoView(cx),
 		confirmLogout:        core.NewSignal(cx, false),
 		compactShowPage:      core.NewSignal(cx, false),
+		subpages:             core.NewSignalFunc(cx, []string(nil), nil),
 		matrixEncryptionOpen: core.NewSignal(cx, false),
 		stickersTab:          core.NewSignal(cx, "subscribed"),
 		previewPack:          core.NewSignal[*matrix.ImagePackSubscription](cx, nil),
@@ -554,8 +556,7 @@ func (s *settingsState) installEffects() {
 			s.editingName.Set(false)
 			s.confirmLogout.Set(false)
 			s.compactShowPage.Set(false)
-			s.matrixEncryptionOpen.Set(false)
-			s.previewPack.Set(nil)
+			s.clearSubpages()
 			s.syncProfileInputs()
 			s.refreshOwnTimeZone()
 			s.refreshStats()
@@ -899,6 +900,8 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 											s.previewPack.Set(nil)
 										} else if s.showMatrixEncryption() {
 											s.matrixEncryptionOpen.Set(false)
+										} else if s.currentSubpage() != "" {
+											s.popSubpage()
 										} else {
 											s.compactShowPage.Set(false)
 										}
@@ -912,6 +915,9 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 									}
 									if s.showMatrixEncryption() {
 										return locales.SettingsSecurityMatrixEncryption(cx)
+									}
+									if sub := s.currentSubpage(); sub != "" {
+										return s.subpageTitle(cx, sub)
 									}
 									return s.sectionTitle(cx, s.activeSection())
 								},
@@ -959,14 +965,78 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 				},
 			},
 			core.Show{When: s.showMatrixEncryption, Then: s.matrixEncryptionPage},
+			core.Show{When: s.showTranslationService, Then: s.translationServicePage},
 			core.Show{When: s.showStickersRoot, Then: s.stickersPage},
 			core.Show{When: s.showPackPreview, Then: s.packPreviewPage},
 		},
 	}
 }
 
+func (s *settingsState) currentSubpage() string {
+	if s.subpages == nil {
+		return ""
+	}
+	stack := s.subpages.Get()
+	if len(stack) == 0 {
+		return ""
+	}
+	return stack[len(stack)-1]
+}
+
+func (s *settingsState) pushSubpage(key string) {
+	if s.subpages == nil || key == "" {
+		return
+	}
+	stack := s.subpages.GetUntracked()
+	if len(stack) > 0 && stack[len(stack)-1] == key {
+		return
+	}
+	next := make([]string, len(stack)+1)
+	copy(next, stack)
+	next[len(stack)] = key
+	s.subpages.Set(next)
+}
+
+func (s *settingsState) popSubpage() {
+	if s.subpages == nil {
+		return
+	}
+	stack := s.subpages.GetUntracked()
+	if len(stack) == 0 {
+		return
+	}
+	if len(stack) == 1 {
+		s.subpages.Set(nil)
+		return
+	}
+	next := make([]string, len(stack)-1)
+	copy(next, stack[:len(stack)-1])
+	s.subpages.Set(next)
+}
+
+func (s *settingsState) clearSubpages() {
+	if s.subpages != nil {
+		s.subpages.Set(nil)
+	}
+	s.matrixEncryptionOpen.Set(false)
+	s.previewPack.Set(nil)
+}
+
+func (s *settingsState) showTranslationService() bool {
+	return s.currentSubpage() == "translation-service"
+}
+
+func (s *settingsState) subpageTitle(cx *core.Scope, key string) string {
+	switch key {
+	case "translation-service":
+		return locales.TranslationService(cx)
+	default:
+		return s.sectionTitle(cx, s.activeSection())
+	}
+}
+
 func (s *settingsState) showSettingsSubpage() bool {
-	return s.showMatrixEncryption() || s.showPackPreview()
+	return s.showMatrixEncryption() || s.showPackPreview() || s.currentSubpage() != ""
 }
 
 func (s *settingsState) sectionTitle(cx *core.Scope, sec string) string {
@@ -988,8 +1058,7 @@ func (s *settingsState) closePopup() {
 }
 
 func (s *settingsState) selectSection(key string) {
-	s.matrixEncryptionOpen.Set(false)
-	s.previewPack.Set(nil)
+	s.clearSubpages()
 	s.app.settingsTab.Set(key)
 	s.compactShowPage.Set(true)
 	if key == "devices" && s.app.ownDevices.list.GetUntracked() == nil {
