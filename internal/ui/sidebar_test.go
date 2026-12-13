@@ -182,7 +182,7 @@ func TestSidebarUnjoinedSpaceRooms(t *testing.T) {
 	app.Key("escape")
 	app.Advance(0)
 
-	// Clicking opens the immersive Room Details card in unjoined mode with About & Join button.
+	// Clicking opens the immersive Room Details card in unjoined mode with the topic and Join button.
 	app.Press("text:Off-Topic")
 	app.Advance(0)
 	d := a.detailsData.Get()
@@ -195,7 +195,6 @@ func TestSidebarUnjoinedSpaceRooms(t *testing.T) {
 	if !slices.Equal(d.JoinVia, []string{"example.org"}) {
 		t.Fatalf("details.JoinVia = %v, want [example.org]", d.JoinVia)
 	}
-	app.Find("role:dialog >> text:About")
 	app.Find("role:dialog >> text:Random chat")
 	if app.Exists("role:dialog >> text:Leave Room") {
 		t.Fatal("unjoined details card should not show Leave Room")

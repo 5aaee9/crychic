@@ -1098,11 +1098,9 @@ detailsCountRooms:
   message: "{count, plural, other {# 个房间}}"
 detailsCountSubSpaces:
   message: "{count, plural, other {# 个子空间}}"
-detailsEncrypted: 已加密
 detailsViewMembers: 查看成员
 detailsRoomUpgraded: 此房间已升级。
 detailsOpenNewRoom: 打开新房间
-detailsAbout: 简介
 detailsPrimaryBadge: 主地址
 detailsSetPrimaryAddress: 设为主地址
 detailsCopyAddress: 复制地址
@@ -1135,8 +1133,6 @@ detailsPackLoadedToast: "已订阅 {name}"
 detailsPackUnloadedToast: "已退订 {name}"
 detailsCustomEmojiPacks: 贴纸包
 detailsYourRole: 你的角色
-detailsMembersJoined: "{joined} 人已加入"
-detailsMembersJoinedInvited: "{joined} 人已加入，{invited} 人已受邀"
 detailsCreator: 创建者
 detailsCreatorLabel: "创建者 {name}"
 detailsCreated: 创建时间

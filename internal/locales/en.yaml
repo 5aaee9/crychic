@@ -1184,11 +1184,9 @@ detailsCountRooms:
   message: "{count, plural, one {# room} other {# rooms}}"
 detailsCountSubSpaces:
   message: "{count, plural, one {# sub-space} other {# sub-spaces}}"
-detailsEncrypted: Encrypted
 detailsViewMembers: View members
 detailsRoomUpgraded: This room has been upgraded.
 detailsOpenNewRoom: Open New Room
-detailsAbout: About
 detailsPrimaryBadge: Primary
 detailsSetPrimaryAddress: Set as primary address
 detailsCopyAddress: Copy address
@@ -1221,8 +1219,6 @@ detailsPackLoadedToast: "Subscribed to {name}"
 detailsPackUnloadedToast: "Unsubscribed from {name}"
 detailsCustomEmojiPacks: Sticker Packs
 detailsYourRole: Your Role
-detailsMembersJoined: "{joined} joined"
-detailsMembersJoinedInvited: "{joined} joined, {invited} invited"
 detailsCreator: Creator
 detailsCreatorLabel: "Creator {name}"
 detailsCreated: Created

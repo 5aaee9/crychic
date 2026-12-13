@@ -8,7 +8,6 @@ import (
 	"errors"
 	"math"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -214,6 +213,26 @@ func clamp01(v float32) float32 {
 		return 1
 	}
 	return v
+}
+
+// detailsTopic renders a room or space topic under the details header, with
+// Markdown and links as in messages.
+func (a *App) detailsTopic(cx *core.Scope, topic string) core.Node {
+	doc := rewriteDocumentLinks(textview.ParseWith(topic, textview.Options{NoHTML: true}))
+	hoveredLink := core.NewSignal(cx, "")
+	return a.adwLinkContextMenu(cx, textview.TextView{
+		Document: doc,
+		CustomSpan: func(c textview.Custom) core.Span {
+			return a.linkCustomSpan(cx, c, nil, hoveredLink)
+		},
+		Selectable:        true,
+		OpenLinks:         true,
+		Highlighter:       highlight.New(cx),
+		CodeBlockMaxLines: messageCodeBlockMaxLines,
+		StyleOf: func(part textview.Part) core.Style {
+			return a.messageTextViewStyle(part, nil)
+		},
+	}, hoveredLink)
 }
 
 func (a *App) detailsDialog(cx *core.Scope) core.Node {
@@ -678,9 +697,6 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						if len(memberItems) == 0 && d.JoinedMembers > 0 && !privateChat {
 							stats = append(stats, locales.MembersCount(cx, d.JoinedMembers))
 						}
-						if !d.IsSpace && d.IsEncrypted {
-							stats = append(stats, locales.DetailsEncrypted(cx))
-						}
 
 						heroMeta := []core.Node{
 							a.adwProfileName(func() string { name, _, _ := liveIdentity(d); return name }),
@@ -744,6 +760,14 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 
 						sections = append(sections, a.adwProfileHero(avatarNode, heroMeta, 40, scrollProgress.Get))
 
+						// The topic reads as part of the header while it is not edited
+						// below.
+						if !rs.caps.CanEditTopic {
+							if topic := strings.TrimSpace(d.Topic); topic != "" {
+								sections = append(sections, a.detailsTopic(cx, topic))
+							}
+						}
+
 						// 2. Tombstone banner (if this room/space was upgraded)
 						if d.TombstoneReplacement != "" || d.TombstoneBody != "" {
 							customMsg := d.TombstoneBody
@@ -797,38 +821,9 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						// 3. Settings first when the user can edit avatar/name/topic
 						sections = append(sections, rs.general...)
 
-						// 4. About / Topic (shown when topic is read-only to avoid duplicating the editable Topic field)
-						if !rs.caps.CanEditTopic {
-							if topic := strings.TrimSpace(d.Topic); topic != "" {
-								doc := rewriteDocumentLinks(textview.ParseWith(topic, textview.Options{NoHTML: true}))
-								highlighter := highlight.New(cx)
-								hoveredLink := core.NewSignal(cx, "")
-								sections = append(sections, a.adwPreferencesGroupFunc(cx, func() string { return locales.DetailsAbout(cx) }, nil,
-									core.View{
-										Style: core.Style{Padding: edgesXY(14, 12)},
-										Children: []core.Node{
-											a.adwLinkContextMenu(cx, textview.TextView{
-												Document: doc,
-												CustomSpan: func(c textview.Custom) core.Span {
-													return a.linkCustomSpan(cx, c, nil, hoveredLink)
-												},
-												Selectable:        true,
-												OpenLinks:         true,
-												Highlighter:       highlighter,
-												CodeBlockMaxLines: messageCodeBlockMaxLines,
-												StyleOf: func(part textview.Part) core.Style {
-													return a.messageTextViewStyle(part, nil)
-												},
-											}, hoveredLink),
-										},
-									},
-								))
-							}
-						}
-
 						if !d.IsSpace && !d.Unjoined {
 							sections = append(sections, a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsTabNotifications(cx) }, nil, a.adwRoomNotifyRows(cx, d.ID)...))
-							sections = append(sections, a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsPrivacyGroupMedia(cx) }, nil, a.roomMediaPreviewRow(cx, d.ID)))
+							sections = append(sections, a.adwPreferencesGroupFunc(cx, nil, nil, a.roomMediaPreviewRow(cx, d.ID)))
 						}
 
 						// 5. Addresses & Identity (expressive unified list: Primary badge + all addresses copyable + Room/Space ID)
@@ -1264,28 +1259,6 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						if d.HasYourRole {
 							pl := d.YourPowerLevel
 							metaRows = append(metaRows, a.adwActionRowFunc(cx, func() string { return locales.DetailsYourRole(cx) }, func() string { return formatPowerLevelRole(locales.For(cx), pl) }, nil, nil))
-						}
-						if d.JoinedMembers > 0 || d.InvitedMembers > 0 {
-							joined := d.JoinedMembers
-							invited := d.InvitedMembers
-							var trailing core.Node
-							var onPress func()
-							if !d.Unjoined {
-								trailing = a.adwIconButtonFunc(cx, lucide.Users, func() string { return locales.DetailsViewMembers(cx) }, nil, openMembers)
-								onPress = openMembers
-							}
-							metaRows = append(metaRows, a.adwActionRowFunc(
-								cx,
-								func() string { return locales.MembersTitle(cx) },
-								func() string {
-									if invited > 0 {
-										return locales.DetailsMembersJoinedInvited(cx, strconv.Itoa(joined), strconv.Itoa(invited))
-									}
-									return locales.DetailsMembersJoined(cx, strconv.Itoa(joined))
-								},
-								trailing,
-								onPress,
-							))
 						}
 						if d.Creator != "" {
 							creatorID := d.Creator
