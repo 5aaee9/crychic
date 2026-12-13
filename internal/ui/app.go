@@ -729,6 +729,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.imagePackAction = core.NewSignal[*imagePackAction](cx, nil)
 	a.imagePackPreview = core.NewSignal[*imagePackPreviewTarget](cx, nil)
 	a.detailsData = core.NewSignal[*matrix.RoomDetails](cx, nil)
+	a.detailsPage = core.NewSignal[detailsPage](cx, detailsPageMain)
 	a.userDetailsID = core.NewSignal[id.UserID](cx, "")
 	a.userDetailsData = core.NewSignal[*matrix.UserDetails](cx, nil)
 	a.saveEmojiTarget = core.NewSignal[*saveEmojiTarget](cx, nil)

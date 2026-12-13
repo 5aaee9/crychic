@@ -1174,6 +1174,7 @@ membersKnockCount:
 
 # Room, space & user details
 detailsTitle: Details
+detailsAdvanced: Advanced
 detailsUnavailable: No details available.
 detailsLeaveFailed: "Could not leave: {err}"
 detailsLeftSpace: "Left space {name}"

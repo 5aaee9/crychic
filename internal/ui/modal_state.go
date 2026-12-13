@@ -45,6 +45,7 @@ type modalState struct {
 	lightbox          *core.Signal[*lightboxTarget]
 	detailsRoom       *core.Signal[id.RoomID]
 	detailsData       *core.Signal[*matrix.RoomDetails]
+	detailsPage       *core.Signal[detailsPage]
 	imagePackImport   *core.Signal[*imagePackImportRequest]
 	imagePackUploads  *core.Signal[map[imagePackUploadKey]*imagePackUpload]
 	imagePackAction   *core.Signal[*imagePackAction]

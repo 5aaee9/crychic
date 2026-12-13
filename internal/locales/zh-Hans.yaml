@@ -1088,6 +1088,7 @@ membersKnockCount: "{count, plural, other {# 个加入请求}}"
 
 # Room, space & user details
 detailsTitle: 详情
+detailsAdvanced: 高级
 detailsUnavailable: 暂无详情。
 detailsLeaveFailed: "无法退出：{err}"
 detailsLeftSpace: "已退出空间 {name}"

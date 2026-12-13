@@ -43,6 +43,8 @@ func TestRoomDetailsListsServersAndState(t *testing.T) {
 			a.detailsRoom.Set(room)
 		})
 		app.Settle()
+		app.Press(`role:dialog >> text:"Advanced"`)
+		app.Settle()
 	}
 
 	openDetails()
@@ -88,6 +90,22 @@ func TestRoomDetailsListsServersAndState(t *testing.T) {
 	if app.Exists(`role:dialog >> text:"Room State"`) {
 		t.Fatal("room source rows shown with developer mode off")
 	}
+
+	// Back returns to the main page, and reopening starts there.
+	app.Press(`role:dialog >> label:Back`)
+	app.Settle()
+	if a.detailsPage.Get() != detailsPageMain || !app.Exists(`role:dialog >> text:"Advanced"`) {
+		t.Fatalf("after Back: page %q", a.detailsPage.Get())
+	}
+	app.Press(`role:dialog >> text:"Advanced"`)
+	app.Settle()
+	a.detailsRoom.Set("")
+	app.Settle()
+	a.postToRoot(func(cx *core.Scope) { a.openDetails(cx, room) })
+	app.Settle()
+	if a.detailsPage.Get() != detailsPageMain {
+		t.Fatalf("reopened details on page %q, want main", a.detailsPage.Get())
+	}
 }
 
 func TestRoomDetailsListsStickyEvents(t *testing.T) {
@@ -110,6 +128,8 @@ func TestRoomDetailsListsStickyEvents(t *testing.T) {
 			a.detailsData.Set(&matrix.RoomDetails{ID: room, Name: "Room", Abbr: "R"})
 			a.detailsRoom.Set(room)
 		})
+		app.Settle()
+		app.Press(`role:dialog >> text:"Advanced"`)
 		app.Settle()
 		app.Press(`role:dialog >> text:"Sticky Events"`)
 	}
