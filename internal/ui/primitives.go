@@ -1091,7 +1091,8 @@ func emoticonAltText(alt, title string) string {
 
 // rewriteDocumentLinks converts every textview.Link (from both bare URLs and
 // Matrix HTML/Markdown links) into a Custom "link" node, which linkCustomSpan
-// renders as one span with a destination-URL tooltip.
+// renders as one span with a destination-URL tooltip, and every image into
+// an emoticon or its text (imageInlines).
 func rewriteDocumentLinks(doc textview.Document) textview.Document {
 	return mapDocumentInlines(doc, rewriteInlinesLinks)
 }
@@ -1144,6 +1145,33 @@ func linkInline(v textview.Link) textview.Inline {
 	}
 }
 
+// imageInlines shows im as an emoticon when its source is an mxc:// URI.
+// The Matrix spec allows no other image sources, and loading one would
+// reveal the reader's address to its host, so those show as their alt
+// text or title instead, or not at all without either.
+func imageInlines(im textview.Image) []textview.Inline {
+	if !isMXCReactionKey(im.Src) {
+		if s := emoticonAltText(im.Alt, im.Title); s != ":emoji:" {
+			return []textview.Inline{textview.Text{Text: s}}
+		}
+		return nil
+	}
+	alt := emoticonAltText(im.Alt, im.Title)
+	title := strings.TrimSpace(im.Title)
+	if title == "" {
+		title = alt
+	}
+	return []textview.Inline{textview.Custom{
+		Name: "mx_emoticon",
+		Text: alt,
+		Attributes: map[string]string{
+			"src":   im.Src,
+			"alt":   alt,
+			"title": title,
+		},
+	}}
+}
+
 // appendBareMatrixRefs appends text to out with its bare Matrix references
 // as pills.
 func appendBareMatrixRefs(out []textview.Inline, text string) []textview.Inline {
@@ -1179,22 +1207,7 @@ func rewriteInlinesLinks(inlines []textview.Inline) []textview.Inline {
 		case textview.Link:
 			return []textview.Inline{linkInline(v)}
 		case textview.Image:
-			if isMXCReactionKey(v.Src) {
-				alt := emoticonAltText(v.Alt, v.Title)
-				title := strings.TrimSpace(v.Title)
-				if title == "" {
-					title = alt
-				}
-				return []textview.Inline{textview.Custom{
-					Name: "mx_emoticon",
-					Text: alt,
-					Attributes: map[string]string{
-						"src":   v.Src,
-						"alt":   alt,
-						"title": title,
-					},
-				}}
-			}
+			return imageInlines(v)
 		}
 		return []textview.Inline{in}
 	})

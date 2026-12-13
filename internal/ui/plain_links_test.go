@@ -89,3 +89,28 @@ func TestSafeExternalURLSchemes(t *testing.T) {
 		}
 	}
 }
+
+func TestHTMLImagesOnlyLoadFromMXC(t *testing.T) {
+	doc := rewriteDocumentLinks(textview.ParseHTML(
+		`<img src="mxc://example.org/a" alt=":a:"> <img src="https://example.org/b.png" alt="B"> ` +
+			`<img src="https://example.org/c.png" title="C"> <img src="https://example.org/d.png">`))
+	p, ok := doc.Blocks[0].(textview.Paragraph)
+	if !ok {
+		t.Fatalf("block = %T, want Paragraph", doc.Blocks[0])
+	}
+	var got []string
+	for _, in := range p.Content {
+		switch v := in.(type) {
+		case textview.Image:
+			t.Fatalf("image %q kept, want none", v.Src)
+		case textview.Custom:
+			got = append(got, v.Name+":"+v.Attributes["src"])
+		case textview.Text:
+			got = append(got, v.Text)
+		}
+	}
+	want := []string{"mx_emoticon:mxc://example.org/a", " ", "B", " ", "C", " "}
+	if !slices.Equal(got, want) {
+		t.Fatalf("content = %q, want %q", got, want)
+	}
+}
