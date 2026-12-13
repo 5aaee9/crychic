@@ -68,20 +68,20 @@ func TestHeaderDragAcrossOverflow(t *testing.T) {
 	}
 
 	headerDrag(app, "label:Search this room", "label:Jump to date")
-	order(headerSearch, headerJumpDate, headerMembers, headerAttachments)
+	order(headerSearch, headerJumpDate, headerTranslate, headerMembers, headerAttachments)
 
 	app.Press("chat-header-more")
 	if !app.Exists("role:menu") {
 		t.Fatal("menu did not open")
 	}
 	headerDrag(app, "label:Members", "label:Jump to date")
-	order(headerSearch, headerMembers, headerJumpDate, headerAttachments)
+	order(headerSearch, headerMembers, headerJumpDate, headerTranslate, headerAttachments)
 	if app.Exists("role:menu") {
 		t.Fatal("menu stayed open after a drop across the overflow edge")
 	}
 
 	headerDrag(app, "label:Search this room", "chat-header-more")
-	order(headerMembers, headerJumpDate, headerSearch, headerAttachments)
+	order(headerMembers, headerJumpDate, headerSearch, headerTranslate, headerAttachments)
 	if app.Exists("role:menu") {
 		t.Fatal("menu the drag opened stayed open")
 	}
@@ -89,7 +89,7 @@ func TestHeaderDragAcrossOverflow(t *testing.T) {
 	// Onto a menu item below the first, an action from the bar goes in
 	// front of it, where the line shows, and the first folded one rises.
 	headerDrag(app, "label:Jump to date", "chat-header-more", "label:Attachments")
-	order(headerMembers, headerSearch, headerJumpDate, headerAttachments)
+	order(headerMembers, headerSearch, headerTranslate, headerJumpDate, headerAttachments)
 }
 
 func withoutThreads(order []headerAction) []headerAction {

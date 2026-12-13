@@ -254,6 +254,9 @@ func (p Preferences) Clone() Preferences {
 	for index := range p.Translation.Providers {
 		p.Translation.Providers[index].HeaderCredentials = maps.Clone(p.Translation.Providers[index].HeaderCredentials)
 	}
+	if p.Translation.Rooms != nil {
+		p.Translation.Rooms = maps.Clone(p.Translation.Rooms)
+	}
 	if p.Notifications.Rooms != nil {
 		p.Notifications.Rooms = maps.Clone(p.Notifications.Rooms)
 	}

@@ -6,10 +6,12 @@ package ui
 import (
 	"context"
 	"errors"
+	"maps"
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
 	nsui "github.com/nsgo-dev/nsgo/ui"
+	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
@@ -25,13 +27,14 @@ type messageTranslator interface {
 }
 
 type translationState struct {
-	translationPrefs    *core.Signal[config.TranslationPrefs]
-	translationSecrets  secretstore.Store
-	translator          messageTranslator
-	translationInitErr  error
-	translations        map[translation.MessageRef]*core.Signal[messageTranslation]
-	translationCancels  map[translation.MessageRef]context.CancelFunc
-	translationSequence uint64
+	translationPrefs     *core.Signal[config.TranslationPrefs]
+	roomTranslateSession *core.Signal[map[id.RoomID]bool]
+	translationSecrets   secretstore.Store
+	translator           messageTranslator
+	translationInitErr   error
+	translations         map[translation.MessageRef]*core.Signal[messageTranslation]
+	translationCancels   map[translation.MessageRef]context.CancelFunc
+	translationSequence  uint64
 }
 
 type messageTranslation struct {
@@ -50,6 +53,7 @@ func (a *App) SetTranslationSecrets(store secretstore.Store) { a.translationSecr
 
 func (a *App) initTranslation(cx *core.Scope, prefs config.TranslationPrefs) {
 	a.translationPrefs = core.NewSignalFunc(cx, prefs, nil)
+	a.roomTranslateSession = core.NewSignalFunc(cx, map[id.RoomID]bool{}, nil)
 	a.translations = make(map[translation.MessageRef]*core.Signal[messageTranslation])
 	a.translationCancels = make(map[translation.MessageRef]context.CancelFunc)
 	if a.translator == nil {
@@ -88,6 +92,7 @@ func (a *App) bindTranslationAccount(cx *core.Scope) {
 				a.translator.Close()
 			}
 			a.configureTranslator(a.translationPrefs.GetUntracked())
+			a.roomTranslateSession.Set(map[id.RoomID]bool{})
 			for _, signal := range a.translations {
 				signal.Set(messageTranslation{})
 			}
@@ -159,8 +164,140 @@ func (a *App) translationTarget(cx *core.Scope) translation.Language {
 	return translation.Language(target)
 }
 
-func (a *App) translationLanguages(cx *core.Scope, _ *state.Message) translation.LanguagePair {
-	return translation.LanguagePair{Target: a.translationTarget(cx)}
+func (a *App) isOwnMessage(message *state.Message) bool {
+	if message == nil || message.Sender == "" || a.store == nil {
+		return false
+	}
+	var own id.UserID
+	a.store.WithRLock(func(st *state.Store) {
+		own = st.Account.UserID
+	})
+	return own != "" && message.Sender == own
+}
+
+func (a *App) roomTranslationPrefs(roomID id.RoomID) config.RoomTranslationPrefs {
+	if roomID == "" || a.translationPrefs == nil {
+		return config.RoomTranslationPrefs{}
+	}
+	return a.translationPrefs.Get().Rooms[string(roomID)]
+}
+
+func (a *App) saveRoomTranslationPrefs(roomID id.RoomID, roomPrefs config.RoomTranslationPrefs) {
+	if roomID == "" {
+		return
+	}
+	roomPrefs.SourceLanguage = strings.TrimSpace(roomPrefs.SourceLanguage)
+	roomPrefs.TargetLanguage = strings.TrimSpace(roomPrefs.TargetLanguage)
+	snapshot := a.prefsStore.Save(func(prefs *config.Preferences) {
+		if roomPrefs.SourceLanguage == "" && roomPrefs.TargetLanguage == "" && !roomPrefs.AutoTranslate {
+			delete(prefs.Translation.Rooms, string(roomID))
+			if len(prefs.Translation.Rooms) == 0 {
+				prefs.Translation.Rooms = nil
+			}
+			return
+		}
+		if prefs.Translation.Rooms == nil {
+			prefs.Translation.Rooms = make(map[string]config.RoomTranslationPrefs)
+		}
+		prefs.Translation.Rooms[string(roomID)] = roomPrefs
+	})
+	a.translationPrefs.Set(snapshot.Translation)
+}
+
+func (a *App) isRoomTranslationActive(roomID id.RoomID) bool {
+	if roomID == "" || a.translationPrefs == nil || !a.translationPrefs.Get().Enabled {
+		return false
+	}
+	if a.roomTranslationPrefs(roomID).AutoTranslate {
+		return true
+	}
+	return a.roomTranslateSession != nil && a.roomTranslateSession.Get()[roomID]
+}
+
+func (a *App) unhideRoomTranslations(roomID id.RoomID) {
+	rid := string(roomID)
+	for ref, signal := range a.translations {
+		if ref.RoomID != rid {
+			continue
+		}
+		current := signal.GetUntracked()
+		if current.Hidden && current.Text != "" {
+			current.Hidden = false
+			signal.Set(current)
+		}
+	}
+}
+
+func (a *App) startRoomTranslation(roomID id.RoomID) {
+	if roomID == "" {
+		return
+	}
+	a.unhideRoomTranslations(roomID)
+	next := maps.Clone(a.roomTranslateSession.GetUntracked())
+	if next == nil {
+		next = map[id.RoomID]bool{}
+	}
+	next[roomID] = true
+	a.roomTranslateSession.Set(next)
+}
+
+func (a *App) setRoomAutoTranslate(roomID id.RoomID, on bool) {
+	if roomID == "" {
+		return
+	}
+	if on {
+		a.unhideRoomTranslations(roomID)
+	}
+	cfg := a.roomTranslationPrefs(roomID)
+	cfg.AutoTranslate = on
+	a.saveRoomTranslationPrefs(roomID, cfg)
+}
+
+func (a *App) stopRoomTranslation(roomID id.RoomID) {
+	if roomID == "" {
+		return
+	}
+	if cur := a.roomTranslateSession.GetUntracked(); cur[roomID] {
+		next := maps.Clone(cur)
+		delete(next, roomID)
+		a.roomTranslateSession.Set(next)
+	}
+	if cfg := a.roomTranslationPrefs(roomID); cfg.AutoTranslate {
+		cfg.AutoTranslate = false
+		a.saveRoomTranslationPrefs(roomID, cfg)
+	}
+	rid := string(roomID)
+	for ref, cancel := range a.translationCancels {
+		if ref.RoomID == rid {
+			cancel()
+			delete(a.translationCancels, ref)
+		}
+	}
+	for ref, signal := range a.translations {
+		if ref.RoomID != rid {
+			continue
+		}
+		current := signal.GetUntracked()
+		if current.Body == "" {
+			continue
+		}
+		current.Hidden = true
+		current.Loading = false
+		signal.Set(current)
+	}
+}
+
+func (a *App) translationLanguages(cx *core.Scope, message *state.Message) translation.LanguagePair {
+	var source, target string
+	if message != nil && message.RoomID != "" {
+		room := a.roomTranslationPrefs(message.RoomID)
+		source = room.SourceLanguage
+		target = room.TargetLanguage
+	}
+	if target == "" {
+		return translation.LanguagePair{Source: translation.Language(source), Target: a.translationTarget(cx)}
+	}
+	return translation.LanguagePair{Source: translation.Language(source), Target: translation.Language(target)}
 }
 
 func (a *App) defaultTranslationProvider() string {
@@ -293,16 +430,48 @@ func (a *App) messageTranslationRow(cx *core.Scope, msgAt func() *state.Message)
 		}
 	})
 	value = displayed.Get
+	var mountedRef translation.MessageRef
 	cx.Effect(func() {
 		message := msgAt()
 		if message == nil {
 			return
 		}
+		mountedRef = translationMessageRef(message)
 		signal := a.translationFor(message)
 		current := signal.Get()
 		if current.Body != "" && (!translatableMessage(message) || !translationMatches(current, message, a.translationLanguages(cx, message))) {
 			a.cancelMessageTranslation(message)
 			signal.Set(messageTranslation{})
+		}
+	})
+	cx.Effect(func() {
+		message := msgAt()
+		if !translatableMessage(message) || !a.isRoomTranslationActive(message.RoomID) || a.isOwnMessage(message) {
+			return
+		}
+		pair := a.translationLanguages(cx, message)
+		current := a.translationFor(message).GetUntracked()
+		if translationMatches(current, message, pair) && (current.Hidden || current.Loading || current.Text != "" || current.Err != nil) {
+			return
+		}
+		a.translateMessage(cx, message, false)
+	})
+	cx.Cleanup(func() {
+		if mountedRef.EventID == "" {
+			return
+		}
+		signal := a.translations[mountedRef]
+		if signal == nil {
+			return
+		}
+		if current := signal.GetUntracked(); current.Loading {
+			if cancel := a.translationCancels[mountedRef]; cancel != nil {
+				cancel()
+				delete(a.translationCancels, mountedRef)
+			}
+			current.Loading = false
+			current.Body = ""
+			signal.Set(current)
 		}
 	})
 	return core.Show{When: func() bool { current := value(); return !current.Hidden && current.Body != "" }, Then: func(rowCx *core.Scope) core.Node {

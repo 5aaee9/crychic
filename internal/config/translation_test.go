@@ -57,6 +57,7 @@ func TestTranslationPreferencesPersistReferencesAndIsolateSnapshots(t *testing.T
 		TargetLanguage:        "zh-Hant",
 		CacheEnabled:          false,
 		CacheRetentionSeconds: 120,
+		Rooms:                 map[string]RoomTranslationPrefs{"!room:example.org": {SourceLanguage: "ja", TargetLanguage: "zh-Hans", AutoTranslate: true}},
 		Providers: []TranslationProviderPrefs{{
 			ID: "workstation", Kind: "openai-compatible", Enabled: true,
 			Endpoint: "https://example.org/v1", Model: "translator", Region: "test-region", CredentialID: credentialID,

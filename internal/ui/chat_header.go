@@ -27,9 +27,10 @@ const (
 	headerThreads     headerAction = "threads"
 	headerMembers     headerAction = "members"
 	headerAttachments headerAction = "attachments"
+	headerTranslate   headerAction = "translate"
 )
 
-var defaultHeaderActions = []headerAction{headerJumpDate, headerSearch, headerThreads, headerMembers, headerAttachments}
+var defaultHeaderActions = []headerAction{headerJumpDate, headerSearch, headerTranslate, headerThreads, headerMembers, headerAttachments}
 
 // Room header geometry shared by its styles and the fold computation.
 const (
@@ -122,6 +123,8 @@ func (act headerAction) icon() *core.SVG {
 		return lucide.MessagesSquare()
 	case headerMembers:
 		return lucide.Users()
+	case headerTranslate:
+		return lucide.Languages()
 	default:
 		return lucide.Paperclip()
 	}
@@ -137,6 +140,8 @@ func (act headerAction) label(cx *core.Scope) string {
 		return locales.ThreadsTitle(cx)
 	case headerMembers:
 		return locales.MembersTitle(cx)
+	case headerTranslate:
+		return locales.TranslationRoomAction(cx)
 	default:
 		return locales.AttachTitle(cx)
 	}
@@ -281,6 +286,7 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 type headerToolbar struct {
 	a         *App
 	jump      *jumpDatePicker
+	translate *roomTranslationPopover
 	available *core.Memo[[]headerAction]
 	shown     *core.Memo[int]
 	menuOpen  *core.Signal[bool]
@@ -297,6 +303,7 @@ func (a *App) chatHeaderActions(cx *core.Scope, barWidth func() core.Points) cor
 	t := &headerToolbar{
 		a:          a,
 		jump:       a.newJumpDatePicker(cx, nil),
+		translate:  a.newRoomTranslationPopover(cx),
 		menuOpen:   core.NewSignal(cx, false),
 		dragging:   core.NewSignal[headerAction](cx, ""),
 		dropBefore: core.NewSignal[headerAction](cx, ""),
@@ -422,6 +429,8 @@ func (t *headerToolbar) slot(cx *core.Scope, act headerAction, inMenu bool) core
 		content = t.menuItem(cx, act)
 	case act == headerJumpDate:
 		content = a.jumpDateButton(cx, t.jump)
+	case act == headerTranslate:
+		content = a.roomTranslationButton(cx, t.translate)
 	default:
 		pane := string(act)
 		content = a.adwIconButtonFunc(cx, func() *core.SVG { return act.icon() }, func() string { return act.label(cx) },
@@ -508,6 +517,11 @@ func (t *headerToolbar) menuItem(cx *core.Scope, act headerAction) core.Node {
 	if act == headerJumpDate {
 		return a.adwContextMenuItemFunc(icon, text, func() { t.jump.SetOpen(true, base.DateValue{}) })
 	}
+	if act == headerTranslate {
+		return a.adwContextMenuCheckedItemFunc(core.RoleMenuItemCheckbox, icon, text,
+			func() bool { return a.isRoomTranslationActive(a.selectedRoom.Get()) },
+			func() { t.translate.SetOpen(true) })
+	}
 	pane := string(act)
 	return a.adwContextMenuCheckedItemFunc(core.RoleMenuItemCheckbox, icon, text,
 		func() bool { return a.isRightPaneActive(pane) },
@@ -521,7 +535,10 @@ func (t *headerToolbar) overflow(cx *core.Scope) core.Node {
 	a := t.a
 	label := func() string { return locales.ChatMoreActions(cx) }
 	active := func() bool {
-		return t.menuOpen.Get() || t.jump.open.Get() || slices.ContainsFunc(t.folded(), func(act headerAction) bool {
+		return t.menuOpen.Get() || t.jump.open.Get() || t.translate.open.Get() || slices.ContainsFunc(t.folded(), func(act headerAction) bool {
+			if act == headerTranslate {
+				return a.isRoomTranslationActive(a.selectedRoom.Get())
+			}
 			return act != headerJumpDate && a.isRightPaneActive(string(act))
 		})
 	}
@@ -567,6 +584,10 @@ func (t *headerToolbar) overflow(cx *core.Scope) core.Node {
 			core.Show{
 				When: func() bool { return slices.Contains(t.folded(), headerJumpDate) },
 				Then: func(cx *core.Scope) core.Node { return a.jumpDateAnchor(cx, t.jump) },
+			},
+			core.Show{
+				When: func() bool { return slices.Contains(t.folded(), headerTranslate) },
+				Then: func(cx *core.Scope) core.Node { return a.roomTranslationAnchor(cx, t.translate) },
 			},
 		}},
 		Accept: func(data any) bool { act, ok := data.(headerAction); return ok && !t.inMenu(act) },

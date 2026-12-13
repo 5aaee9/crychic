@@ -18,6 +18,17 @@ type TranslationPrefs struct {
 	CacheEnabled   bool                       `json:"cache_enabled"`
 	// CacheRetentionSeconds is zero to use the built-in retention period.
 	CacheRetentionSeconds int `json:"cache_retention_seconds,omitempty"`
+	// Rooms holds per-room language overrides and auto-translation preferences keyed by room ID.
+	Rooms map[string]RoomTranslationPrefs `json:"rooms,omitempty"`
+}
+
+type RoomTranslationPrefs struct {
+	// SourceLanguage is a BCP 47 tag, or empty for auto-detection.
+	SourceLanguage string `json:"source_language,omitempty"`
+	// TargetLanguage is a BCP 47 tag, or empty to follow the global target language.
+	TargetLanguage string `json:"target_language,omitempty"`
+	// AutoTranslate automatically translates visible messages in this room.
+	AutoTranslate bool `json:"auto_translate,omitempty"`
 }
 
 type TranslationProviderPrefs struct {
@@ -81,5 +92,17 @@ func (prefs *TranslationPrefs) normalizeLoaded() {
 			provider.Enabled = false
 			provider.Endpoint = ""
 		}
+	}
+	for roomID, room := range prefs.Rooms {
+		room.SourceLanguage = strings.TrimSpace(room.SourceLanguage)
+		room.TargetLanguage = strings.TrimSpace(room.TargetLanguage)
+		if roomID == "" || (room.SourceLanguage == "" && room.TargetLanguage == "" && !room.AutoTranslate) {
+			delete(prefs.Rooms, roomID)
+			continue
+		}
+		prefs.Rooms[roomID] = room
+	}
+	if len(prefs.Rooms) == 0 {
+		prefs.Rooms = nil
 	}
 }
