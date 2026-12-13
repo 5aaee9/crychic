@@ -417,6 +417,33 @@ func TestHomeTimelineDividerAfterFavourites(t *testing.T) {
 	app.Find("text:Fav")
 }
 
+func TestSidebarUserTagSection(t *testing.T) {
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms["!lobby:example.org"] = &state.Room{ID: "!lobby:example.org", Name: "Lobby"}
+		s.Rooms["!desk:example.org"] = &state.Room{ID: "!desk:example.org", Name: "Desk", Tags: event.Tags{"u.work": {}}}
+		s.RebuildSpacesLocked()
+	})
+	prefs := config.NewPrefsStore("", config.DefaultPreferences())
+	a := NewApp(config.Dirs{}, prefs, st)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1200, 720))
+	app.Advance(0)
+	app.Find("text:Desk")
+	app.Find("id:home-timeline-divider")
+
+	app.Press("text:work")
+	app.Advance(0)
+	if app.Exists("text:Desk") {
+		t.Fatal("collapsed tag section still lists its rooms")
+	}
+	if got := prefs.Get().CollapsedTags; !slices.Equal(got, []string{"u.work"}) {
+		t.Fatalf("CollapsedTags = %v", got)
+	}
+}
+
 func TestLeaveOpenRoom(t *testing.T) {
 	const lobby = id.RoomID("!lobby:example.org")
 	newApp := func(w core.Points) (*App, *nsgotest.App) {

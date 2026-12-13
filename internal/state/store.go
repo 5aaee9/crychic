@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
 
@@ -379,8 +380,11 @@ func (s *Store) spaceRoomsLocked(spaceID id.RoomID, skip ...id.RoomID) map[id.Ro
 type RoomGroups struct {
 	ServerNotices []*Room
 	Favourites    []*Room
-	// Rooms holds the rooms that are neither favourite nor low priority. In a
-	// Matrix space it holds only the rooms the space lists directly.
+	// Tags holds one group per user-defined tag, sorted by tag.
+	Tags []TagGroup
+	// Rooms holds the rooms that are not favourite, low priority, or tagged
+	// by the user. In a Matrix space it holds only the rooms the space lists
+	// directly.
 	Rooms []*Room
 	// SubSpaces holds the selected space's first-level sub-spaces. A filter
 	// that narrows to activity leaves out those without a kept room.
@@ -390,6 +394,12 @@ type RoomGroups struct {
 	UnjoinedRooms   []SpaceChildRoom
 	HierarchyLoaded bool
 	LowPriority     []*Room
+}
+
+// TagGroup holds the rooms with one user-defined tag, in the tag's order.
+type TagGroup struct {
+	Tag   event.RoomTag
+	Rooms []*Room
 }
 
 // SubSpaceGroup holds the rooms of a first-level sub-space, including those of
@@ -444,17 +454,19 @@ func (s *Store) RoomGroupsForSpace(spaceID id.RoomID, filter RoomFilter, order R
 	}
 	var regular []*Room
 	for _, r := range rooms {
-		if r.IsServerNotice() {
+		switch {
+		case r.IsServerNotice():
 			g.ServerNotices = append(g.ServerNotices, r)
-		} else if r.IsLowPriority() {
+		case r.IsLowPriority():
 			g.LowPriority = append(g.LowPriority, r)
-		} else {
+		case !r.hasUserTag():
 			regular = append(regular, r)
 		}
 	}
 	if len(g.ServerNotices) > 1 {
 		slices.SortFunc(g.ServerNotices, order.compare)
 	}
+	g.Tags = userTagGroups(slices.Concat(favourites, rooms), order)
 	if selected == SpaceIDHome || selected == SpaceIDDMs {
 		g.Rooms = regular
 		return g

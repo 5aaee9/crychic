@@ -208,9 +208,11 @@ type Preferences struct {
 	NotJoinedExpanded    bool `json:"not_joined_expanded,omitempty"`
 	// CollapsedSubSpaces lists the sub-spaces whose room sidebar group is collapsed.
 	CollapsedSubSpaces []string `json:"collapsed_sub_spaces,omitempty"`
-	LastEmojiCategory  string   `json:"last_emoji_category,omitempty"`
-	LastStickerPack    string   `json:"last_sticker_pack,omitempty"`
-	LastInlinePack     string   `json:"last_inline_pack,omitempty"`
+	// CollapsedTags lists the user-defined room tags whose room sidebar section is collapsed.
+	CollapsedTags     []string `json:"collapsed_tags,omitempty"`
+	LastEmojiCategory string   `json:"last_emoji_category,omitempty"`
+	LastStickerPack   string   `json:"last_sticker_pack,omitempty"`
+	LastInlinePack    string   `json:"last_inline_pack,omitempty"`
 	// LastPickerTab is the emoji picker tab last chosen: "emoji", "sticker" or "inline".
 	LastPickerTab      string              `json:"last_picker_tab,omitempty"`
 	HiddenStickerPacks []HiddenStickerPack `json:"hidden_sticker_packs,omitempty"`

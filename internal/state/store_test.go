@@ -865,3 +865,31 @@ func TestRoomGroupsInSpaceOrder(t *testing.T) {
 		t.Fatalf("siblings of Alpha = %+v at %d, want the two sub-spaces", items, index)
 	}
 }
+
+func TestRoomGroupsUserTags(t *testing.T) {
+	now := time.Now()
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Rooms["!plain:x"] = &state.Room{ID: "!plain:x", Name: "Plain"}
+		s.Rooms["!late:x"] = &state.Room{ID: "!late:x", Name: "Late", SortingTimestamp: now,
+			Tags: event.Tags{"u.work": {}}}
+		s.Rooms["!second:x"] = &state.Room{ID: "!second:x", Name: "Second",
+			Tags: event.Tags{"u.work": {Order: "0.7"}}}
+		s.Rooms["!first:x"] = &state.Room{ID: "!first:x", Name: "First",
+			Tags: event.Tags{"u.work": {Order: "0.2"}, "u.art": {}, event.RoomTagFavourite: {}}}
+	})
+	g := st.RoomGroupsForSpace(state.SpaceIDHome, state.RoomFilter{}, state.RoomOrderActivity)
+	var got []string
+	for _, tg := range g.Tags {
+		for _, r := range tg.Rooms {
+			got = append(got, string(tg.Tag)+" "+r.Name)
+		}
+	}
+	want := []string{"u.art First", "u.work First", "u.work Second", "u.work Late"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("tag groups = %v, want %v", got, want)
+	}
+	if len(g.Favourites) != 1 || len(g.Rooms) != 1 || g.Rooms[0].Name != "Plain" {
+		t.Fatalf("favourites = %v, rooms = %v", g.Favourites, g.Rooms)
+	}
+}

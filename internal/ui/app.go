@@ -104,6 +104,8 @@ type App struct {
 	inviteCollapsed            *core.Signal[bool]
 	// collapsedSubSpaces mirrors prefs.CollapsedSubSpaces.
 	collapsedSubSpaces *core.Signal[[]string]
+	// collapsedTags mirrors prefs.CollapsedTags.
+	collapsedTags *core.Signal[[]string]
 	// headerActions mirrors prefs.RoomHeaderActions.
 	headerActions  *core.Signal[[]headerAction]
 	memberQuery    *core.Signal[string]
@@ -503,6 +505,20 @@ func (a *App) setSubSpaceCollapsed(spaceID id.RoomID, collapsed bool) {
 	})
 }
 
+// setTagCollapsed collapses or expands a user tag section in the room sidebar
+// and remembers the choice across restarts.
+func (a *App) setTagCollapsed(tag event.RoomTag, collapsed bool) {
+	list := slices.DeleteFunc(slices.Clone(a.collapsedTags.Get()), func(s string) bool { return s == string(tag) })
+	if collapsed {
+		list = append(list, string(tag))
+		slices.Sort(list)
+	}
+	a.collapsedTags.Set(list)
+	a.prefsStore.Save(func(p *config.Preferences) {
+		p.CollapsedTags = slices.Clone(list)
+	})
+}
+
 func (a *App) setRoomsCollapsed(c bool) {
 	a.roomCollapsed.Set(c)
 	a.prefsStore.Save(func(p *config.Preferences) { p.RoomsCollapsed = c })
@@ -671,6 +687,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.lowPrioCollapsed = core.NewSignal(cx, prefs.LowPriorityCollapsed)
 	a.inviteCollapsed = core.NewSignal(cx, false)
 	a.collapsedSubSpaces = core.NewSignalFunc(cx, slices.Clone(prefs.CollapsedSubSpaces), slices.Equal[[]string])
+	a.collapsedTags = core.NewSignalFunc(cx, slices.Clone(prefs.CollapsedTags), slices.Equal[[]string])
 	a.headerActions = core.NewSignalFunc(cx, normalizeHeaderActions(prefs.RoomHeaderActions), slices.Equal[[]headerAction])
 	a.memberQuery = core.NewSignal(cx, "")
 	a.composer = newComposerState(cx)

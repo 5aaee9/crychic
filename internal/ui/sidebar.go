@@ -11,6 +11,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
@@ -68,6 +69,9 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 			hierarchyLoaded: g.HierarchyLoaded,
 			lowPriority:     sidebarRoomList(g.LowPriority),
 		}
+		for _, tg := range g.Tags {
+			out.tags = append(out.tags, sidebarTagGroup{tag: tg.Tag, rooms: sidebarRoomList(tg.Rooms)})
+		}
 		for _, sg := range g.SubSpaces {
 			out.subSpaces = append(out.subSpaces, sidebarSubSpace{space: sg.Space, rooms: sidebarRoomList(sg.Rooms)})
 		}
@@ -75,6 +79,7 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 	}, nil)
 	noticesFn := func() []state.Room { return groups.Get().serverNotices }
 	favsFn := func() []state.Room { return groups.Get().favourites }
+	tagsFn := func() []sidebarTagGroup { return groups.Get().tags }
 	roomsFn := func() []state.Room { return groups.Get().rooms }
 	subSpacesFn := func() []sidebarSubSpace { return groups.Get().subSpaces }
 	unjoinedFn := func() []state.SpaceChildRoom { return groups.Get().unjoined }
@@ -192,6 +197,26 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 										return a.roomRow(cx, item)
 									}),
 
+									// One section per user-defined tag
+									core.Each(tagsFn, func(g sidebarTagGroup) event.RoomTag { return g.tag }, func(cx *core.Scope, item func() sidebarTagGroup, _ func() int) core.Node {
+										tag := item().tag
+										collapsed := func() bool { return slices.Contains(a.collapsedTags.Get(), string(tag)) }
+										return core.View{
+											Style: core.Style{Gap: 2},
+											Children: []core.Node{
+												a.sectionHeader(cx, tag.Name, collapsed, func(c bool) { a.setTagCollapsed(tag, c) }),
+												core.Show{
+													When: func() bool { return !collapsed() },
+													Then: func(cx *core.Scope) core.Node {
+														return core.Each(func() []state.Room { return item().rooms }, func(r state.Room) id.RoomID { return r.ID }, func(cx *core.Scope, item func() state.Room, _ func() int) core.Node {
+															return a.roomRow(cx, item)
+														})
+													},
+												},
+											},
+										}
+									}),
+
 									// Rooms section, left out when every room of the space sits in a sub-space group.
 									// Home lists them as one timeline without a header.
 									core.Show{
@@ -214,7 +239,7 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 																return false
 															}
 															_ = a.rev.Get()
-															return len(favsFn()) > 0 || len(noticesFn()) > 0 || len(a.store.InvitesForSpace(state.SpaceIDHome, stateRoomFilter(a.roomFilter.Get()).Kind)) > 0
+															return len(favsFn()) > 0 || len(noticesFn()) > 0 || len(tagsFn()) > 0 || len(a.store.InvitesForSpace(state.SpaceIDHome, stateRoomFilter(a.roomFilter.Get()).Kind)) > 0
 														},
 														Then: func(cx *core.Scope) core.Node {
 															return core.View{
@@ -570,11 +595,17 @@ func (a *App) sidebarMenuTrigger(svg func() *core.SVG, label func() string) core
 type sidebarGroups struct {
 	serverNotices   []state.Room
 	favourites      []state.Room
+	tags            []sidebarTagGroup
 	rooms           []state.Room
 	subSpaces       []sidebarSubSpace
 	unjoined        []state.SpaceChildRoom
 	hierarchyLoaded bool
 	lowPriority     []state.Room
+}
+
+type sidebarTagGroup struct {
+	tag   event.RoomTag
+	rooms []state.Room
 }
 
 type sidebarSubSpace struct {

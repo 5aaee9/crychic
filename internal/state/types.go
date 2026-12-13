@@ -127,6 +127,15 @@ func (r Room) IsFavourite() bool    { return r.HasTag(event.RoomTagFavourite) }
 func (r Room) IsLowPriority() bool  { return r.HasTag(event.RoomTagLowPriority) }
 func (r Room) IsServerNotice() bool { return r.HasTag(event.RoomTagServerNotice) }
 
+func (r Room) hasUserTag() bool {
+	for tag := range r.Tags {
+		if tag.IsUserDefined() {
+			return true
+		}
+	}
+	return false
+}
+
 // ExclusiveTag returns the tag that adding tag removes: favourite and low
 // priority exclude each other.
 func ExclusiveTag(tag event.RoomTag) (event.RoomTag, bool) {
