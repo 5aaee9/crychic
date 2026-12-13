@@ -110,6 +110,12 @@ func (s *Service) startToDevicePoll() {
 	v := s.verifier
 	v.pollMu.Lock()
 	defer v.pollMu.Unlock()
+	for v.pollDone != nil && v.pollCancel == nil {
+		done := v.pollDone
+		v.pollMu.Unlock()
+		<-done
+		v.pollMu.Lock()
+	}
 	if v.pollCancel != nil {
 		return
 	}
@@ -117,8 +123,11 @@ func (s *Service) startToDevicePoll() {
 	done := make(chan struct{})
 	v.pollCancel, v.pollDone = cancel, done
 	go func() {
-		defer close(done)
 		s.runToDevicePoll(ctx)
+		v.pollMu.Lock()
+		v.pollCancel, v.pollDone = nil, nil
+		close(done)
+		v.pollMu.Unlock()
 	}()
 }
 
@@ -127,13 +136,18 @@ func (s *Service) startToDevicePoll() {
 func (s *Service) stopToDevicePoll() {
 	v := s.verifier
 	v.pollMu.Lock()
-	defer v.pollMu.Unlock()
-	if v.pollCancel == nil {
+	cancel, done := v.pollCancel, v.pollDone
+	v.pollCancel = nil
+	v.pollMu.Unlock()
+	if done == nil {
 		return
 	}
-	v.pollCancel()
-	<-v.pollDone
-	v.pollCancel, v.pollDone = nil, nil
+	if cancel != nil {
+		cancel()
+	}
+	warn := time.AfterFunc(5*time.Second, func() { s.log.Warn().Msg("Still waiting for to-device polling to stop") })
+	defer warn.Stop()
+	<-done
 }
 
 // runToDevicePoll long-polls /sync for to-device events only. The since token
