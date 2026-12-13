@@ -5,7 +5,11 @@ package ui
 
 import (
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/state"
 )
@@ -51,5 +55,38 @@ func TestDeleteDialogShowsSenderPill(t *testing.T) {
 	}
 	if w := pills[0].Bounds().Size.Width; w > 100 {
 		t.Fatalf("sender pill stretched to %.1fpt", w)
+	}
+}
+
+// A long message scrolls inside its preview, which shrinks in a short
+// window so the dialog's actions stay on screen.
+func TestDeleteDialogPreviewScrollsAndKeepsActionsReachable(t *testing.T) {
+	long := strings.Repeat("A line of the message to delete, long enough to wrap in the preview.\n", 40)
+	for _, tc := range []struct {
+		name   string
+		resize func(app *nsgotest.App)
+		height core.Points
+	}{
+		{"tall", func(app *nsgotest.App) { app.Resize(420, 800) }, 800},
+		{"short", func(app *nsgotest.App) { app.Resize(420, 360) }, 360},
+		{"tiny", func(app *nsgotest.App) { app.Resize(420, 260) }, 260},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a, app := newReportTestApp(t)
+			tc.resize(app)
+			a.deleteTarget.Set(&state.Message{RoomID: "!r1:example.org", EventID: "$e1", Sender: "@alice:example.org", Body: long})
+			app.Advance(0)
+			preview := app.Find("id:delete-preview").Bounds()
+			if preview.Size.Height > deletePreviewMaxHeight+0.5 {
+				t.Fatalf("preview is %.1fpt tall, want at most %.1fpt", preview.Size.Height, deletePreviewMaxHeight)
+			}
+			buttons := app.Query("text:Delete")
+			if len(buttons) == 0 {
+				t.Fatal("the Delete button is not shown")
+			}
+			if b := buttons[len(buttons)-1].Bounds(); b.Origin.Y+b.Size.Height > tc.height {
+				t.Fatalf("the Delete button ends at %.1fpt, below the %.0fpt window", b.Origin.Y+b.Size.Height, tc.height)
+			}
+		})
 	}
 }

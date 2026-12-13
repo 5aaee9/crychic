@@ -13,6 +13,12 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
+const (
+	deletePreviewLineHeight = core.Points(19)
+	// deletePreviewMaxHeight shows ten lines of the message to delete.
+	deletePreviewMaxHeight = 10 * deletePreviewLineHeight
+)
+
 func (a *App) deleteMessageDialog(cx *core.Scope) core.Node {
 	reason := core.NewSignal(cx, "")
 	closeDialog := func() {
@@ -105,25 +111,33 @@ func (a *App) deleteMessageDialog(cx *core.Scope) core.Node {
 									}),
 								},
 							},
-							core.Text{
-								ContentFunc: func() string {
-									if m := a.deleteTarget.Get(); m != nil {
-										if strings.TrimSpace(m.Body) != "" {
-											return m.Body
-										}
-										if m.MediaFilename != "" {
-											return m.MediaFilename
-										}
-									}
-									return ""
-								},
-								MaxLines: 3,
-								StyleFunc: func() core.Style {
-									return core.Style{
-										FontSize:   13,
-										LineHeight: 19,
-										Color:      a.palette().Subtext0,
-									}
+							// The whole message wraps and scrolls past
+							// deletePreviewMaxHeight; a short window shrinks it
+							// first, so the actions stay reachable.
+							core.Scroll{
+								TestID: "delete-preview",
+								Style:  core.Style{MaxHeight: core.Pt(deletePreviewMaxHeight), MinHeight: core.Pt(deletePreviewLineHeight)},
+								Children: []core.Node{
+									core.Text{
+										ContentFunc: func() string {
+											if m := a.deleteTarget.Get(); m != nil {
+												if strings.TrimSpace(m.Body) != "" {
+													return m.Body
+												}
+												if m.MediaFilename != "" {
+													return m.MediaFilename
+												}
+											}
+											return ""
+										},
+										StyleFunc: func() core.Style {
+											return core.Style{
+												FontSize:   13,
+												LineHeight: deletePreviewLineHeight,
+												Color:      a.palette().Subtext0,
+											}
+										},
+									},
 								},
 							},
 						},
