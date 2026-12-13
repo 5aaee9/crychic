@@ -5,6 +5,9 @@ package matrix
 
 import (
 	"image"
+	_ "image/gif"
+	_ "image/jpeg"
+	_ "image/png"
 	"net/http"
 	"sync"
 	"sync/atomic"

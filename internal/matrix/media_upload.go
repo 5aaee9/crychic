@@ -43,7 +43,7 @@ type UploadedMedia struct {
 // document, anything else decodes to a still bitmap within maxEdge (0 keeps
 // the full size).
 func DecodeMediaBytes(raw []byte, maxEdge int) (*MediaImage, error) {
-	return decodeMedia(raw, maxEdge, false, true)
+	return decodeMedia(context.Background(), raw, maxEdge, false, true)
 }
 
 func DecodeLocalMedia(path string, maxEdge int) (*MediaImage, error) {
@@ -54,11 +54,29 @@ func DecodeLocalMedia(path string, maxEdge int) (*MediaImage, error) {
 	if st.Size() <= 0 || st.Size() > maxImageDownloadBytes {
 		return nil, fmt.Errorf("picture size %d out of range", st.Size())
 	}
-	raw, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
-	return decodeMedia(raw, maxEdge, false, true)
+	var hdr [svgSniffBytes]byte
+	n, _ := f.Read(hdr[:])
+	_ = f.Close()
+	if n > 0 && isSVG(hdr[:n]) {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		doc, err := svgSource(raw)
+		if err != nil {
+			return nil, err
+		}
+		return &MediaImage{SVG: doc}, nil
+	}
+	rgba, err := decodeImageFile(context.Background(), path, maxEdge)
+	if err != nil {
+		return nil, err
+	}
+	return &MediaImage{RGBA: rgba}, nil
 }
 
 type progressReadSeekCloser struct {
@@ -135,7 +153,7 @@ func detectUploadMIME(f *os.File, filename, hint string) string {
 
 // imageDimensions returns the size of the image f holds, in pixels, or 0, 0
 // when it cannot tell.
-func imageDimensions(f *os.File, mimeType string) (int, int) {
+func imageDimensions(ctx context.Context, f *os.File, path, mimeType string) (int, int) {
 	if vectorMIME(mimeType) {
 		raw, err := io.ReadAll(io.LimitReader(f, maxSVGBytes+1))
 		if err != nil {
@@ -146,6 +164,12 @@ func imageDimensions(f *os.File, mimeType string) (int, int) {
 			return 0, 0
 		}
 		return svgIntrinsicSize(doc)
+	}
+	if path != "" {
+		if w, h, err := probeImageFile(ctx, path); err == nil {
+			return w, h
+		}
+		return 0, 0
 	}
 	cfg, _, err := image.DecodeConfig(f)
 	if err != nil {
@@ -185,11 +209,11 @@ func makeThumbnail(raw []byte) *pictureThumbnail {
 	if isSVG(raw) || isAnimatedImage(raw) {
 		return nil
 	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
-	if err != nil || max(cfg.Width, cfg.Height) <= uploadThumbnailEdge {
+	w, h, err := probeImageBytes(context.Background(), raw)
+	if err != nil || max(w, h) <= uploadThumbnailEdge {
 		return nil
 	}
-	rgba, err := decodeAndScaleToRGBA(raw, uploadThumbnailEdge)
+	rgba, err := decodeImageBytes(context.Background(), raw, uploadThumbnailEdge)
 	if err != nil {
 		return nil
 	}
@@ -334,7 +358,7 @@ func (m *MediaManager) UploadMedia(
 	switch {
 	case strings.HasPrefix(mimeType, "image/"):
 		msgType = event.MsgImage
-		info.Width, info.Height = imageDimensions(f, mimeType)
+		info.Width, info.Height = imageDimensions(ctx, f, filePath, mimeType)
 		_, _ = f.Seek(0, io.SeekStart)
 		// Larger images stay without is_animated, which the spec reserves
 		// for when the sender cannot tell.
@@ -433,7 +457,7 @@ func (m *MediaManager) UploadMedia(
 		if m.cache != nil && int64(len(shown)) <= maxAttachmentCacheBytes {
 			_ = m.cache.PutMedia(context.Background(), req.diskKey, shownMIME, shown)
 		}
-		if mi, err := decodeMedia(shown, req.maxEdge, req.animated, req.pixels); err == nil {
+		if mi, err := decodeMedia(context.Background(), shown, req.maxEdge, req.animated, req.pixels); err == nil {
 			m.storeMem(req.memKey, mi)
 		}
 	}

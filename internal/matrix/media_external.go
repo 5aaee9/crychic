@@ -4,13 +4,8 @@
 package matrix
 
 import (
-	"bytes"
 	"context"
 	"fmt"
-	"image"
-	_ "image/gif"
-	_ "image/jpeg"
-	_ "image/png"
 	"io"
 	"net/http"
 	"strings"
@@ -136,7 +131,7 @@ func (m *MediaManager) FetchExternal(ctx context.Context, rawURL string) (*Media
 func (m *MediaManager) loadExternal(ctx context.Context, key, rawURL string) (*MediaImage, error) {
 	if m.cache != nil {
 		if data, _, ok, err := m.cache.GetMedia(ctx, key); err == nil && ok && len(data) > 0 {
-			if mi, err := decodeExternalMedia(data); err == nil {
+			if mi, err := decodeExternalMedia(ctx, data); err == nil {
 				return mi, nil
 			}
 		}
@@ -182,7 +177,7 @@ func (m *MediaManager) loadExternal(ctx context.Context, key, rawURL string) (*M
 		return nil, fmt.Errorf("external media invalid size %d", len(data))
 	}
 
-	mi, err := decodeExternalMedia(data)
+	mi, err := decodeExternalMedia(ctx, data)
 	if err != nil {
 		m.markExternalFailed(key)
 		return nil, err
@@ -201,7 +196,7 @@ func (m *MediaManager) loadExternal(ctx context.Context, key, rawURL string) (*M
 	return mi, nil
 }
 
-func decodeExternalMedia(data []byte) (*MediaImage, error) {
+func decodeExternalMedia(ctx context.Context, data []byte) (*MediaImage, error) {
 	if isSVG(data) {
 		doc, err := svgSource(data)
 		if err != nil {
@@ -209,7 +204,7 @@ func decodeExternalMedia(data []byte) (*MediaImage, error) {
 		}
 		return &MediaImage{SVG: doc}, nil
 	}
-	if _, _, err := image.DecodeConfig(bytes.NewReader(data)); err != nil {
+	if _, _, err := probeImageBytes(ctx, data); err != nil {
 		return nil, fmt.Errorf("decode external image: %w", err)
 	}
 	return &MediaImage{Still: data}, nil

@@ -110,6 +110,7 @@ func TestLocalUploadPreviewAndEditor(t *testing.T) {
 	}
 
 	// Enter Edit mode, rotate right (40x20 -> 20x40), and click Done.
+	app.WaitFor("label:Edit image", 2*time.Second)
 	app.Press("label:Edit image")
 	app.Advance(0)
 	if len(app.Query("id:image-editor-toolbar")) != 1 {

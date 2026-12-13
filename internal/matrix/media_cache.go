@@ -11,9 +11,12 @@ import (
 	"image/draw"
 	"io"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/nsgo-dev/nsgo/core"
 )
 
 type mediaFetchResult struct {
@@ -112,7 +115,92 @@ func parseRetryAfter(v string) (time.Duration, bool) {
 	return 0, false
 }
 
+// probeImageBytes reads upright pixel dimensions via the platform native decoder
+// first, falling back to Go's registered image decoders.
+func probeImageBytes(ctx context.Context, data []byte) (int, int, error) {
+	if w, h, err := core.ProbeImage(ctx, data); err == nil {
+		return w, h, nil
+	} else if ctx.Err() != nil {
+		return 0, 0, ctx.Err()
+	} else if errors.Is(err, core.ErrImageTooLarge) {
+		return 0, 0, ErrImageTooLarge
+	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return 0, 0, err
+	}
+	return cfg.Width, cfg.Height, nil
+}
+
+// probeImageFile reads upright pixel dimensions of a local file via the platform
+// native decoder first, falling back to Go's registered image decoders.
+func probeImageFile(ctx context.Context, path string) (int, int, error) {
+	if w, h, err := core.ProbeImageFile(ctx, path); err == nil {
+		return w, h, nil
+	} else if ctx.Err() != nil {
+		return 0, 0, ctx.Err()
+	} else if errors.Is(err, core.ErrImageTooLarge) {
+		return 0, 0, ErrImageTooLarge
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return 0, 0, err
+	}
+	defer f.Close()
+	cfg, _, err := image.DecodeConfig(f)
+	if err != nil {
+		return 0, 0, err
+	}
+	return cfg.Width, cfg.Height, nil
+}
+
+// decodeImageBytes decodes data to an upright premultiplied RGBA bitmap bounded
+// by maxEdge: platform native decoder first, then Go fallback, then error.
+func decodeImageBytes(ctx context.Context, data []byte, maxEdge int) (*image.RGBA, error) {
+	d, err := core.DecodeImage(ctx, data, core.DecodeImageOptions{
+		MaxEdge:   maxEdge,
+		MaxPixels: maxDecodePixels,
+	})
+	if err == nil && d.Image != nil {
+		return d.Image, nil
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if errors.Is(err, core.ErrImageTooLarge) {
+		return nil, ErrImageTooLarge
+	}
+	return decodeAndScaleToRGBAGo(data, maxEdge)
+}
+
+// decodeImageFile decodes a local file to an upright premultiplied RGBA bitmap
+// bounded by maxEdge: platform native file decoder first, then Go fallback.
+func decodeImageFile(ctx context.Context, path string, maxEdge int) (*image.RGBA, error) {
+	d, err := core.DecodeImageFile(ctx, path, core.DecodeImageOptions{
+		MaxEdge:   maxEdge,
+		MaxPixels: maxDecodePixels,
+	})
+	if err == nil && d.Image != nil {
+		return d.Image, nil
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if errors.Is(err, core.ErrImageTooLarge) {
+		return nil, ErrImageTooLarge
+	}
+	raw, readErr := os.ReadFile(path)
+	if readErr != nil {
+		return nil, readErr
+	}
+	return decodeAndScaleToRGBAGo(raw, maxEdge)
+}
+
 func decodeAndScaleToRGBA(data []byte, maxEdge int) (*image.RGBA, error) {
+	return decodeImageBytes(context.Background(), data, maxEdge)
+}
+
+func decodeAndScaleToRGBAGo(data []byte, maxEdge int) (*image.RGBA, error) {
 	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil {
 		return nil, err

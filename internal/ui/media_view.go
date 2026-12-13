@@ -7,9 +7,6 @@ import (
 	"bytes"
 	"container/list"
 	"context"
-	"image"
-	_ "image/gif"
-	_ "image/jpeg"
 	"image/png"
 	"os"
 	"strings"
@@ -17,7 +14,6 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
-	_ "golang.org/x/image/webp"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -445,12 +441,15 @@ func normalizeClipboardImageBytes(raw []byte, mime string) (data []byte, isSVG b
 		(bytes.HasPrefix(trimmed, []byte("<?xml")) && bytes.Contains(trimmed, []byte("<svg"))) {
 		return raw, true, nil
 	}
-	img, _, decErr := image.Decode(bytes.NewReader(raw))
+	mi, decErr := matrix.DecodeMediaBytes(raw, 0)
 	if decErr != nil {
 		return nil, false, decErr
 	}
+	if mi == nil || mi.RGBA == nil {
+		return nil, false, os.ErrInvalid
+	}
 	var buf bytes.Buffer
-	if encErr := png.Encode(&buf, img); encErr != nil {
+	if encErr := png.Encode(&buf, mi.RGBA); encErr != nil {
 		return nil, false, encErr
 	}
 	return buf.Bytes(), false, nil

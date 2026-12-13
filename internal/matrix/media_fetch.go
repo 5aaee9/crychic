@@ -4,7 +4,6 @@
 package matrix
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -147,9 +146,9 @@ func (m *MediaManager) load(ctx context.Context, req mediaRequest) (*MediaImage,
 // it shows it.
 func (m *MediaManager) decodeBounded(ctx context.Context, data []byte, req mediaRequest) (*MediaImage, error) {
 	if !req.pixels {
-		return decodeMedia(data, req.maxEdge, req.animated, false)
+		return decodeMedia(ctx, data, req.maxEdge, req.animated, false)
 	}
-	if cfg, _, err := image.DecodeConfig(bytes.NewReader(data)); err == nil && int64(cfg.Width)*int64(cfg.Height) >= largeDecodePixels {
+	if w, h, err := probeImageBytes(ctx, data); err == nil && int64(w)*int64(h) >= largeDecodePixels {
 		select {
 		case m.largeDecodeSem <- struct{}{}:
 			defer func() { <-m.largeDecodeSem }()
@@ -163,14 +162,14 @@ func (m *MediaManager) decodeBounded(ctx context.Context, data []byte, req media
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	}
-	return decodeMedia(data, req.maxEdge, req.animated, true)
+	return decodeMedia(ctx, data, req.maxEdge, req.animated, true)
 }
 
 // decodeMedia turns fetched bytes into a MediaImage. An SVG stays a
 // document. With animated set, an animated image stays as bytes for native
 // playback. A still picture stays bytes too, unless pixels is set: then it
 // decodes to a bitmap within maxEdge (0 keeps the full size).
-func decodeMedia(data []byte, maxEdge int, animated, pixels bool) (*MediaImage, error) {
+func decodeMedia(ctx context.Context, data []byte, maxEdge int, animated, pixels bool) (*MediaImage, error) {
 	if isSVG(data) {
 		doc, err := svgSource(data)
 		if err != nil {
@@ -184,7 +183,7 @@ func decodeMedia(data []byte, maxEdge int, animated, pixels bool) (*MediaImage, 
 	if !pixels {
 		return &MediaImage{Still: data}, nil
 	}
-	rgba, err := decodeAndScaleToRGBA(data, maxEdge)
+	rgba, err := decodeImageBytes(ctx, data, maxEdge)
 	if err != nil {
 		return nil, err
 	}

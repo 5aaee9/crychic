@@ -60,7 +60,7 @@ require (
 	rsc.io/qr v0.2.0 // indirect
 )
 
-replace github.com/nsgo-dev/nsgo => github.com/crychic-dev/nsgo v0.0.0-20261213165431-e72241d56d88
+replace github.com/nsgo-dev/nsgo => github.com/crychic-dev/nsgo v0.0.0-20261213175844-5ccd6bd8dcf4
 
 replace go.mau.fi/gomuks => github.com/crychic-dev/gomuks v0.0.0-20261213082711-82bb1e9def79
 

@@ -4,9 +4,7 @@
 package matrix
 
 import (
-	"bytes"
 	"context"
-	"image"
 
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -89,11 +87,11 @@ func (s *Service) rehostPreviewImage(ctx context.Context, src id.ContentURIStrin
 	if err != nil {
 		return rehostedImage{}, err
 	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(raw))
+	w, h, err := probeImageBytes(ctx, raw)
 	if err != nil {
 		return rehostedImage{}, err
 	}
-	img = rehostedImage{mime: mime, w: cfg.Width, h: cfg.Height}
+	img = rehostedImage{mime: mime, w: w, h: h}
 	if t := makeThumbnail(raw); t != nil {
 		raw, img.mime, img.w, img.h = t.data, t.mime, t.width, t.height
 	}
