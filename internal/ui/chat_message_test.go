@@ -602,12 +602,16 @@ func TestCopyMessageLinkAndPropertiesDialog(t *testing.T) {
 
 	app.RightClick("text:Inspect this message")
 	app.Advance(0)
+	app.Hover("label:More")
+	app.Advance(0)
 	if len(app.Query("label:Copy Message Link")) != 1 {
-		t.Fatalf("expected Copy Message Link in context menu")
+		t.Fatalf("expected Copy Message Link in More submenu")
 	}
 	if len(app.Query("label:Properties")) != 0 {
 		t.Fatalf("expected Properties hidden in context menu by default")
 	}
+	app.Key("escape")
+	app.Advance(0)
 	app.Key("escape")
 	app.Advance(0)
 
@@ -622,8 +626,10 @@ func TestCopyMessageLinkAndPropertiesDialog(t *testing.T) {
 
 	app.RightClick("text:Inspect this message")
 	app.Advance(0)
+	app.Hover("label:More")
+	app.Advance(0)
 	if len(app.Query("label:Properties")) != 1 {
-		t.Fatalf("expected Properties in context menu when enabled")
+		t.Fatalf("expected Properties in More submenu when enabled")
 	}
 
 	app.Press("label:Properties")
@@ -647,6 +653,8 @@ func TestCopyMessageLinkAndPropertiesDialog(t *testing.T) {
 	a.setDeveloperMode(false)
 	app.Advance(0)
 	app.RightClick("text:Inspect this message")
+	app.Advance(0)
+	app.Hover("label:More")
 	app.Advance(0)
 	if len(app.Query("label:Properties")) != 0 {
 		t.Fatalf("expected Properties hidden when developer mode is off")
@@ -977,6 +985,8 @@ func TestReplySnippetContextMenuTargetsRepliedMessage(t *testing.T) {
 	a.setShowMessageProperties(true)
 	app.Advance(0)
 	app.RightClick("id:chat-timeline-scroll >> label:Jump to replied message")
+	app.Advance(0)
+	app.Hover("label:More")
 	app.Advance(0)
 	app.Press("label:Properties")
 	app.Advance(0)

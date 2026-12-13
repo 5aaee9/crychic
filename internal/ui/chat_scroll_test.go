@@ -940,7 +940,7 @@ func TestFormattedMessageAndPlainLinksRender(t *testing.T) {
 	if items := app.Query("text:Open https://example.org/docs"); len(items) != 1 {
 		t.Fatalf("expected right-click menu to show destination URL for bare link, got %d", len(items))
 	}
-	if items := app.Query("text:Copy Link"); len(items) != 1 {
+	if items := app.Query("label:Copy Link"); len(items) != 1 {
 		t.Fatalf("expected Copy Link menu item, got %d", len(items))
 	}
 }

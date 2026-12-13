@@ -630,7 +630,10 @@ func TestStage4ChatTimelineAndMenusLocalized(t *testing.T) {
 	app.Advance(0)
 	app.RightClick("text:" + enMsgs.TimeShort(ts))
 	app.Advance(0)
-	requireTexts(t, app, "Reply", "Properties")
+	requireTexts(t, app, "Reply", "More")
+	app.Hover("label:More")
+	app.Advance(0)
+	requireTexts(t, app, "Properties")
 	app.Key("escape")
 	app.Advance(0)
 
@@ -650,7 +653,10 @@ func TestStage4ChatTimelineAndMenusLocalized(t *testing.T) {
 	// Right-click message header timestamp to verify localized context menu.
 	app.RightClick("text:" + zhMsgs.TimeShort(ts))
 	app.Advance(0)
-	requireTexts(t, app, "回复", "属性")
+	requireTexts(t, app, "回复", "更多")
+	app.Hover("label:更多")
+	app.Advance(0)
+	requireTexts(t, app, "属性")
 }
 
 func TestStage4ModalsAndPanesLocalized(t *testing.T) {

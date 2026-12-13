@@ -108,8 +108,15 @@ func TestStickerTimelineRightClickPackActions(t *testing.T) {
 
 	app.RightClick("label:View sticker")
 	app.Advance(0)
-	if len(app.Query("label:Save to Personal Pack")) != 1 || len(app.Query("label:Subscribe to Pack")) != 1 || len(app.Query("label:Open Pack Room")) != 1 || len(app.Query("label:View Sticker")) != 1 {
-		t.Fatalf("expected sticker pack actions in sticker context menu")
+	app.Hover("label:Media")
+	app.Advance(0)
+	if len(app.Query("label:View Sticker")) != 1 {
+		t.Fatalf("expected View Sticker in Media submenu")
+	}
+	app.Hover("label:Sticker Pack")
+	app.Advance(0)
+	if len(app.Query("label:Save to Personal Pack")) != 1 || len(app.Query("label:Subscribe to Pack")) != 1 || len(app.Query("label:Open Pack Room")) != 1 {
+		t.Fatalf("expected sticker pack actions in Sticker Pack submenu")
 	}
 
 	app.Press("label:Save to Personal Pack")
@@ -201,11 +208,13 @@ func TestPinnedMessageBarCycleAndHide(t *testing.T) {
 		t.Fatalf("expected pinned-message-bar to hide after clicking X")
 	}
 
-	// Right-clicking $p2 shows Unpin in context menu for pinned messages.
+	// Right-clicking $p2 shows Unpin inside More submenu for pinned messages.
 	app.RightClick("text:Second important announcement")
 	app.Advance(0)
+	app.Hover("label:More")
+	app.Advance(0)
 	if len(app.Query("label:Unpin")) != 1 {
-		t.Fatalf("expected Unpin in context menu for pinned message $p2")
+		t.Fatalf("expected Unpin in More submenu for pinned message $p2")
 	}
 }
 
