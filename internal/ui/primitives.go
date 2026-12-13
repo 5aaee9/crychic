@@ -866,13 +866,15 @@ func appendURLLinks(out []textview.Inline, s string) []textview.Inline {
 	return out
 }
 
+// isSafeExternalURL reports whether rawURL may be opened outside the app:
+// its scheme is one the Matrix spec allows in message links.
 func isSafeExternalURL(rawURL string) bool {
 	u, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil {
 		return false
 	}
 	switch strings.ToLower(u.Scheme) {
-	case "http", "https", "mailto":
+	case "http", "https", "ftp", "mailto", "magnet":
 		return true
 	default:
 		return false
