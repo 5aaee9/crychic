@@ -162,3 +162,16 @@ func (s *Service) SearchUserDirectory(ctx context.Context, query string) (*UserD
 	}
 	return res, nil
 }
+
+// LookupUser fetches the profile of userID, who may share no room with the
+// user and so be missing from the user directory.
+func (s *Service) LookupUser(ctx context.Context, userID id.UserID) (DirectoryUser, error) {
+	if s.client == nil || s.client.Client == nil {
+		return DirectoryUser{}, ErrClientUnavailable
+	}
+	resp, err := s.client.Client.GetProfile(ctx, userID)
+	if err != nil {
+		return DirectoryUser{}, err
+	}
+	return DirectoryUser{UserID: userID, DisplayName: resp.DisplayName, AvatarMXC: resp.AvatarURL.CUString()}, nil
+}

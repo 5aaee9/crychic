@@ -80,6 +80,21 @@ func TestSearchRoomDirectoryOwnServerAndRepeatedToken(t *testing.T) {
 	}
 }
 
+func TestLookupUser(t *testing.T) {
+	svc := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/_matrix/client/v3/profile/@bob:other.org" {
+			t.Errorf("path = %s", r.URL.Path)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"displayname":"Bob","avatar_url":"mxc://other.org/b"}`)
+	}, nil, nil)
+	u, err := svc.LookupUser(context.Background(), "@bob:other.org")
+	want := DirectoryUser{UserID: "@bob:other.org", DisplayName: "Bob", AvatarMXC: "mxc://other.org/b"}
+	if err != nil || u != want {
+		t.Fatalf("u = %+v, err = %v", u, err)
+	}
+}
+
 func TestSearchRoomDirectoryPassesServerErrors(t *testing.T) {
 	svc := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
