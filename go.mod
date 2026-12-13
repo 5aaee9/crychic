@@ -9,7 +9,7 @@ require (
 	github.com/nsgo-dev/nsgo v0.5.1-nightly.20261207.0.20261207132225-13dd14119ec8
 	github.com/rs/zerolog v1.35.1
 	github.com/tidwall/gjson v1.21.2
-	go.mau.fi/gomuks v0.0.0-20261213204705-e6a6eb0bd8f5
+	go.mau.fi/gomuks v0.0.0-20261213210920-89c56ff8f79c
 	go.mau.fi/util v0.11.2-0.20261205133311-5cfd6c81412a
 	golang.org/x/image v0.48.0
 	golang.org/x/net v0.63.0
@@ -62,6 +62,6 @@ require (
 
 replace github.com/nsgo-dev/nsgo => github.com/crychic-dev/nsgo v0.0.0-20261213175844-5ccd6bd8dcf4
 
-replace go.mau.fi/gomuks => github.com/crychic-dev/gomuks v0.0.0-20261213204705-e6a6eb0bd8f5
+replace go.mau.fi/gomuks => github.com/crychic-dev/gomuks v0.0.0-20261213210920-89c56ff8f79c
 
 tool github.com/nsgo-dev/nsgo/cmd/nsgo
