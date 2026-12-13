@@ -102,11 +102,12 @@ var settingsEntries = []settingsEntry{
 	{tab: "profile", label: locales.Messages.SettingsAutoAway, anchor: locales.Messages.SettingsGroupPresence},
 
 	{tab: "general", label: locales.Messages.SettingsTabGeneral},
-	{tab: "general", label: locales.Messages.AppearanceMode, anchor: locales.Messages.AppearanceMode},
-	{tab: "general", label: locales.Messages.AppearanceColorScheme, anchor: locales.Messages.AppearanceColorScheme},
-	{tab: "general", label: locales.Messages.AppearanceAccent, anchor: locales.Messages.AppearanceAccent},
 	{tab: "general", label: locales.Messages.Language, anchor: locales.Messages.Language},
 	{tab: "general", label: locales.Messages.SettingsSendKey, anchor: locales.Messages.SettingsSendKey},
+	{tab: "interface", label: locales.Messages.SettingsTabInterface},
+	{tab: "interface", label: locales.Messages.AppearanceMode, anchor: locales.Messages.AppearanceMode},
+	{tab: "interface", label: locales.Messages.AppearanceColorScheme, anchor: locales.Messages.AppearanceColorScheme},
+	{tab: "interface", label: locales.Messages.AppearanceAccent, anchor: locales.Messages.AppearanceAccent},
 	{tab: "translation", label: locales.Messages.TranslationTitle},
 	{tab: "translation", label: locales.Messages.TranslationEnable, anchor: locales.Messages.TranslationEnable},
 	// The rows below the switch show only while translation is on.
@@ -141,12 +142,10 @@ var settingsEntries = []settingsEntry{
 	{tab: "privacy", label: locales.Messages.SettingsPrivacyGroupIgnored, anchor: locales.Messages.SettingsPrivacyGroupIgnored},
 	{tab: "privacy", label: locales.Messages.SettingsPrivacyRedactReports, anchor: locales.Messages.SettingsPrivacyRedactReports},
 
-	{tab: "network", label: locales.Messages.SettingsTabNetwork},
-	{tab: "network", label: locales.Messages.NetworkProxyMode, anchor: locales.Messages.NetworkProxyMode},
-
 	{tab: "storage", label: locales.Messages.SettingsTabStorage},
 	{tab: "storage", label: locales.Messages.SettingsStorageCachedMedia, anchor: locales.Messages.SettingsStorageCachedMedia},
 	{tab: "storage", label: locales.Messages.SettingsStorageCacheLimit, anchor: locales.Messages.SettingsStorageGroupCache},
+	{tab: "storage", label: locales.Messages.NetworkProxyMode, anchor: locales.Messages.NetworkProxyMode},
 
 	{tab: "development", label: locales.Messages.SettingsTabDevelopment, developer: true},
 	{tab: "development", label: locales.Messages.SettingsDevLogLevel, anchor: locales.Messages.SettingsDevLogLevel, developer: true},

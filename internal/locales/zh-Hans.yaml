@@ -335,11 +335,11 @@ settingsGroupChat: 聊天
 settingsSendKey: 发送快捷键
 settingsSendKeyEnter: Enter
 settingsSendKeyShiftEnter: Shift+Enter
+settingsTabInterface: 界面
 settingsTabStickers: 贴纸与表情
 settingsTabNotifications: 通知
 settingsTabPrivacy: 隐私与安全
-settingsTabNetwork: 网络
-settingsTabStorage: 存储
+settingsTabStorage: 存储与网络
 settingsTabDevices: 设备
 settingsTabServer: 服务器
 settingsTabDevelopment: 开发

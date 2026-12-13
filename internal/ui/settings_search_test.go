@@ -35,6 +35,9 @@ func TestSettingsEntriesReveal(t *testing.T) {
 	a, app := newSettingsSearchTestApp(t)
 	en := locales.In("en")
 	for _, e := range settingsEntries {
+		if e.tab == "network" || e.tab == "appearance" {
+			t.Errorf("search exposes legacy settings tab %q", e.tab)
+		}
 		a.openSettingsEntry(en, e)
 		app.Advance(0)
 		app.Advance(time.Millisecond)

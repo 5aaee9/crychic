@@ -234,7 +234,7 @@ func TestAppearanceSettingsControls(t *testing.T) {
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1180, 760), nsgotest.Environment(core.Environment{Dark: true}))
 	app.Advance(0)
 
-	a.openSettingsTab("appearance")
+	a.openSettingsTab("interface")
 	app.Advance(0)
 
 	app.Press("text:Light")

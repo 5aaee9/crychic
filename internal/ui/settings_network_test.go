@@ -68,7 +68,7 @@ func TestNetworkSettingsTabAndManualProxyFlow(t *testing.T) {
 	}
 
 	ui := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 760), nsgotest.Environment(core.Environment{Locale: "en-US"}))
-	a.openSettingsTab("network")
+	a.openSettingsTab("storage")
 	settleNetworkUI(t, ui, "text:HTTP · 127.0.0.1:7890 (System)")
 
 	// Refreshing system proxy updates the detected summary live.

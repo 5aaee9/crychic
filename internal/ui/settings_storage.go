@@ -77,6 +77,7 @@ func (s *settingsState) storagePage(cx *core.Scope) core.Node {
 				),
 			),
 			s.translationCacheGroup(cx),
+			s.app.proxySettingsForm(cx, nil, true),
 		},
 	}
 }

@@ -36,7 +36,7 @@ func accentLabel(cx *core.Scope, id config.AccentChoice) string {
 	}
 }
 
-func (s *settingsState) appearancePage(cx *core.Scope) core.Node {
+func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 	schemeDot := func(scID func() config.ColorSchemeID, pick func(Palette) core.Color) core.Node {
 		return core.View{
 			StyleFunc: func() core.Style {
@@ -246,6 +246,53 @@ func (s *settingsState) appearancePage(cx *core.Scope) core.Node {
 		})
 	}
 
+	return core.View{
+		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
+		Children: []core.Node{
+			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.AppearanceMode(cx) }, nil,
+				core.View{
+					Style: core.Style{Padding: edgesXY(14, 12)},
+					Children: []core.Node{
+						s.app.adwToggleGroup(cx,
+							adwToggleOption{
+								LabelFunc: func() string { return locales.AppearanceSystem(cx) },
+								Active:    func() bool { return s.app.appearance.Get() == config.AppearanceSystem },
+								OnPress:   func() { s.app.setAppearance(cx, config.AppearanceSystem) },
+							},
+							adwToggleOption{
+								LabelFunc: func() string { return locales.AppearanceLight(cx) },
+								Active:    func() bool { return s.app.appearance.Get() == config.AppearanceLight },
+								OnPress:   func() { s.app.setAppearance(cx, config.AppearanceLight) },
+							},
+							adwToggleOption{
+								LabelFunc: func() string { return locales.AppearanceDark(cx) },
+								Active:    func() bool { return s.app.appearance.Get() == config.AppearanceDark },
+								OnPress:   func() { s.app.setAppearance(cx, config.AppearanceDark) },
+							},
+						),
+					},
+				},
+			),
+			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.AppearanceColorScheme(cx) }, nil,
+				schemeRows...,
+			),
+			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.AppearanceAccent(cx) }, nil,
+				core.View{
+					Style: core.Style{
+						Direction:  core.Row,
+						Wrap:       core.Wrap,
+						AlignItems: core.AlignCenter,
+						Padding:    edgesXY(14, 12),
+						Gap:        10,
+					},
+					Children: accentSwatches,
+				},
+			),
+		},
+	}
+}
+
+func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 	langItem := func(lang string) core.Node {
 		return s.app.adwContextMenuRadioItemFunc(
 			nil,
@@ -299,45 +346,6 @@ func (s *settingsState) appearancePage(cx *core.Scope) core.Node {
 	return core.View{
 		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
 		Children: []core.Node{
-			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.AppearanceMode(cx) }, nil,
-				core.View{
-					Style: core.Style{Padding: edgesXY(14, 12)},
-					Children: []core.Node{
-						s.app.adwToggleGroup(cx,
-							adwToggleOption{
-								LabelFunc: func() string { return locales.AppearanceSystem(cx) },
-								Active:    func() bool { return s.app.appearance.Get() == config.AppearanceSystem },
-								OnPress:   func() { s.app.setAppearance(cx, config.AppearanceSystem) },
-							},
-							adwToggleOption{
-								LabelFunc: func() string { return locales.AppearanceLight(cx) },
-								Active:    func() bool { return s.app.appearance.Get() == config.AppearanceLight },
-								OnPress:   func() { s.app.setAppearance(cx, config.AppearanceLight) },
-							},
-							adwToggleOption{
-								LabelFunc: func() string { return locales.AppearanceDark(cx) },
-								Active:    func() bool { return s.app.appearance.Get() == config.AppearanceDark },
-								OnPress:   func() { s.app.setAppearance(cx, config.AppearanceDark) },
-							},
-						),
-					},
-				},
-			),
-			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.AppearanceColorScheme(cx) }, nil,
-				schemeRows...,
-			),
-			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.AppearanceAccent(cx) }, nil,
-				core.View{
-					Style: core.Style{
-						Direction:  core.Row,
-						Wrap:       core.Wrap,
-						AlignItems: core.AlignCenter,
-						Padding:    edgesXY(14, 12),
-						Gap:        10,
-					},
-					Children: accentSwatches,
-				},
-			),
 			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.Language(cx) }, nil,
 				s.app.adwDropdownMenu(
 					core.Style{Width: core.Pct(100)},

@@ -190,15 +190,6 @@ func formatProxyTestLatency(d time.Duration) string {
 	return formatLatency(ms)
 }
 
-func (s *settingsState) networkPage(cx *core.Scope) core.Node {
-	return core.View{
-		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
-		Children: []core.Node{
-			s.app.proxySettingsForm(cx, nil, true),
-		},
-	}
-}
-
 func (a *App) loginProxyDialog(cx *core.Scope) core.Node {
 	return a.adwPopup(cx, adwPopupSpec{
 		Open: a.loginProxyOpen.Get,

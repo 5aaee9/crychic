@@ -130,9 +130,13 @@ func (a *App) setURLPreviewsInEncrypted(on bool) {
 
 func (a *App) openSettingsTab(tab string) {
 	switch tab {
-	case "", "profile":
 	case "appearance":
-		tab = "general"
+		tab = "interface"
+	case "network":
+		tab = "storage"
+		if a.settingsReveal != nil && a.settingsReveal.GetUntracked() == "" {
+			a.settingsReveal.Set(locales.NetworkProxyMode(a.rootCx))
+		}
 	}
 	if a.settingsTab != nil {
 		a.settingsTab.Set(tab)
@@ -161,12 +165,12 @@ type settingsSection struct {
 
 var settingsSections = []settingsSection{
 	{key: "profile", label: locales.Messages.SettingsTabProfile, icon: lucide.User, page: func(s *settingsState, cx *core.Scope) core.Node { return s.profilePage(cx) }, header: true},
-	{key: "general", label: locales.Messages.SettingsTabGeneral, icon: lucide.SlidersHorizontal, page: func(s *settingsState, cx *core.Scope) core.Node { return s.appearancePage(cx) }},
+	{key: "general", label: locales.Messages.SettingsTabGeneral, icon: lucide.SlidersHorizontal, page: func(s *settingsState, cx *core.Scope) core.Node { return s.generalPage(cx) }},
+	{key: "interface", label: locales.Messages.SettingsTabInterface, icon: lucide.Palette, page: func(s *settingsState, cx *core.Scope) core.Node { return s.interfacePage(cx) }},
 	{key: "account", label: locales.Messages.SettingsTabAccount, icon: lucide.UserCog, page: func(s *settingsState, cx *core.Scope) core.Node { return s.accountPage(cx) }},
 	{key: "stickers", label: locales.Messages.SettingsTabStickers, icon: lucide.Sticker},
 	{key: "notifications", label: locales.Messages.SettingsTabNotifications, icon: lucide.Bell, page: func(s *settingsState, cx *core.Scope) core.Node { return s.notificationsPage(cx) }},
 	{key: "privacy", label: locales.Messages.SettingsTabPrivacy, icon: lucide.Shield, page: func(s *settingsState, cx *core.Scope) core.Node { return s.privacyPage(cx) }},
-	{key: "network", label: locales.Messages.SettingsTabNetwork, icon: lucide.Globe, page: func(s *settingsState, cx *core.Scope) core.Node { return s.networkPage(cx) }},
 	{key: "storage", label: locales.Messages.SettingsTabStorage, icon: lucide.HardDrive, page: func(s *settingsState, cx *core.Scope) core.Node { return s.storagePage(cx) }},
 	{key: "development", label: locales.Messages.SettingsTabDevelopment, icon: lucide.Code, page: func(s *settingsState, cx *core.Scope) core.Node { return s.developmentPage(cx) }, developer: true},
 	{key: "about", label: locales.Messages.SettingsTabAbout, icon: lucide.Info, page: func(s *settingsState, cx *core.Scope) core.Node { return s.aboutPage(cx) }},
@@ -297,8 +301,10 @@ func (s *settingsState) resolveTarget(tab string) (section, subpage string) {
 	switch tab {
 	case "", "profile":
 		return "profile", ""
-	case "general", "appearance":
-		return "general", ""
+	case "appearance":
+		return "interface", ""
+	case "network":
+		return "storage", ""
 	case "translation":
 		return "general", "translation"
 	case "devices":

@@ -409,11 +409,11 @@ settingsSendKeyEnter:
 settingsSendKeyShiftEnter:
   message: Shift+Enter
   description: Option to send messages with the Shift+Enter shortcut.
+settingsTabInterface: Interface
 settingsTabStickers: Stickers & Emoji
 settingsTabNotifications: Notifications
 settingsTabPrivacy: Privacy & Security
-settingsTabNetwork: Network
-settingsTabStorage: Storage
+settingsTabStorage: Storage & Network
 settingsTabDevices: Devices
 settingsTabServer: Server
 settingsTabDevelopment: Development

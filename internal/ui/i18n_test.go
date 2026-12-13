@@ -48,10 +48,10 @@ func TestLanguageSettingLiveSwitchAndPersist(t *testing.T) {
 	// Sidebar chrome starts in English.
 	requireTexts(t, app, "Outer Space", "Search")
 
-	a.openSettingsTab("appearance")
+	a.openSettingsTab("general")
 	app.Advance(0)
 
-	requireTexts(t, app, "Color Scheme", "Follow system")
+	requireTexts(t, app, "Language", "Follow system")
 
 	// Open the language picker and switch to Simplified Chinese.
 	app.Press("id:settings-language-select")
@@ -60,7 +60,7 @@ func TestLanguageSettingLiveSwitchAndPersist(t *testing.T) {
 	app.Advance(0)
 
 	// Open settings dialog and underlying sidebar both update live without closing.
-	requireTexts(t, app, "配色方案", "简体中文", "主页", "搜索")
+	requireTexts(t, app, "语言", "简体中文", "主页", "搜索")
 
 	a.prefsStore.Flush()
 	if got := config.LoadPreferences(cfgDir).Language; got != "zh-Hans" {
@@ -73,7 +73,7 @@ func TestLanguageSettingLiveSwitchAndPersist(t *testing.T) {
 	app.Press("text:跟随系统")
 	app.Advance(0)
 
-	requireTexts(t, app, "Color Scheme", "Follow system", "Outer Space")
+	requireTexts(t, app, "Language", "Follow system", "Outer Space")
 	a.prefsStore.Flush()
 	if got := config.LoadPreferences(cfgDir).Language; got != "" {
 		t.Fatalf("persisted Language after reset = %q, want empty", got)
@@ -85,10 +85,10 @@ func TestLanguageFollowsSystemEnvironment(t *testing.T) {
 	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680), nsgotest.Environment(core.Environment{Locale: "zh-CN"}))
-	a.openSettingsTab("appearance")
+	a.openSettingsTab("general")
 	app.Advance(0)
 
-	requireTexts(t, app, "配色方案", "跟随系统")
+	requireTexts(t, app, "语言", "跟随系统")
 }
 
 func TestLanguageRestoredFromPreferences(t *testing.T) {
@@ -98,10 +98,10 @@ func TestLanguageRestoredFromPreferences(t *testing.T) {
 	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), st)
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680), nsgotest.Environment(core.Environment{Locale: "en-US"}))
-	a.openSettingsTab("appearance")
+	a.openSettingsTab("general")
 	app.Advance(0)
 
-	requireTexts(t, app, "配色方案", "简体中文")
+	requireTexts(t, app, "语言", "简体中文")
 }
 
 func TestPseudoLocaleSmoke(t *testing.T) {
@@ -109,7 +109,7 @@ func TestPseudoLocaleSmoke(t *testing.T) {
 	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680), nsgotest.Environment(core.Environment{Locale: i18n.PseudoAccents}))
-	a.openSettingsTab("appearance")
+	a.openSettingsTab("general")
 	app.Advance(0)
 
 	want := locales.In(i18n.PseudoAccents).LanguageSystem()
@@ -475,7 +475,7 @@ func TestStage3LiveSwitchStatusRedactedPreviewAndMembers(t *testing.T) {
 	requireTexts(t, app, "You: Photo", "\uFFFC deleted \uFFFC's message", "Unable to decrypt message (unknown session)", "Admins", "￼ kicked ￼")
 
 	// Switch language live to zh-Hans via settings dialog.
-	a.openSettingsTab("appearance")
+	a.openSettingsTab("general")
 	app.Advance(0)
 	app.Press("id:settings-language-select")
 	app.Advance(0)
@@ -639,9 +639,11 @@ func TestStage4ChatTimelineAndMenusLocalized(t *testing.T) {
 	requireTexts(t, app, "Properties")
 	app.Key("escape")
 	app.Advance(0)
+	app.Key("escape")
+	app.Advance(0)
 
 	// Switch language live to zh-Hans via settings dialog.
-	a.openSettingsTab("appearance")
+	a.openSettingsTab("general")
 	app.Advance(0)
 	app.Press("id:settings-language-select")
 	app.Advance(0)
@@ -916,14 +918,17 @@ func TestStage5PseudoLocaleAndNarrowLayout(t *testing.T) {
 	requireText(pseudo.MembersCount(2))
 
 	// Settings dialog under en-XA.
-	a.openSettingsTab("appearance")
+	a.openSettingsTab("general")
 	app.Advance(0)
 	requireText(pseudo.SettingsTabGeneral())
+	requireText(pseudo.Language())
+	a.openSettingsTab("interface")
+	app.Advance(0)
+	requireText(pseudo.SettingsTabInterface())
 	requireText(pseudo.AppearanceMode())
 	requireText(pseudo.AppearanceSystem())
 	requireText(pseudo.AppearanceColorScheme())
 	requireText(pseudo.AppearanceAccent())
-	requireText(pseudo.Language())
 	app.Key("escape")
 	app.Advance(0)
 
@@ -954,7 +959,7 @@ func TestStage5PseudoLocaleAndNarrowLayout(t *testing.T) {
 			if composer.Size.Width <= 0 || composer.Origin.X+composer.Size.Width > tc.w+1 {
 				t.Fatalf("composer overflow at %.0fx%.0f (%s): %+v", tc.w, tc.h, tc.locale, composer)
 			}
-			na.openSettingsTab("appearance")
+			na.openSettingsTab("general")
 			napp.Advance(0)
 			if len(napp.Query("id:settings-language-select")) == 0 {
 				napp.Press("text:" + locales.In(tc.locale).SettingsTabGeneral())
@@ -1040,7 +1045,7 @@ func TestPseudoLocaleCoversInvitesAndNotificationSettings(t *testing.T) {
 	a.selectedInvite.Set("")
 	app.Advance(0)
 
-	for _, tab := range []string{"profile", "general", "translation", "account", "devices", "stickers", "notifications", "privacy", "storage", "development", "about"} {
+	for _, tab := range []string{"profile", "general", "interface", "translation", "account", "devices", "stickers", "notifications", "privacy", "storage", "development", "about"} {
 		a.openSettingsTab(tab)
 		app.Advance(0)
 		audit("settings " + tab)

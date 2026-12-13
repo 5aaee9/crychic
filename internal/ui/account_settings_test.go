@@ -34,7 +34,7 @@ func TestSwitchingSettingsTabsSkipsProfileRefetch(t *testing.T) {
 
 	a.openSettingsTab("profile")
 	app.Advance(0)
-	for _, tab := range []string{"appearance", "privacy", "profile"} {
+	for _, tab := range []string{"appearance", "general", "storage", "privacy", "profile"} {
 		a.openSettingsTab(tab)
 		app.Advance(0)
 	}

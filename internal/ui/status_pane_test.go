@@ -68,8 +68,8 @@ func TestStatusPanelProxyRowAndProblem(t *testing.T) {
 	// Clicking the proxy row closes the status panel and opens Settings -> Network.
 	ui.Press("id:conn-proxy-row")
 	ui.Settle()
-	if got := a.settingsTab.GetUntracked(); got != "network" || !a.settingsOpen.GetUntracked() {
-		t.Fatalf("settings = (open=%v, tab=%q), want (true, network)", a.settingsOpen.GetUntracked(), got)
+	if got := a.settingsTab.GetUntracked(); got != "storage" || !a.settingsOpen.GetUntracked() {
+		t.Fatalf("settings = (open=%v, tab=%q), want (true, storage)", a.settingsOpen.GetUntracked(), got)
 	}
 	ui.Find("id:network-proxy-mode")
 }
