@@ -14,7 +14,9 @@ import (
 // processing. Only Matrix HTML populates FormattedBody during decoding.
 func BuildTranslationRequest(message *state.Message, languages translation.LanguagePair) (translation.MessageRef, translation.Request, bool) {
 	if message == nil || message.IsRedacted || message.IsPending || message.DecryptionError != "" ||
-		message.RoomID == "" || message.EventID == "" {
+		message.RoomID == "" || message.EventID == "" || message.IsSticker ||
+		(message.MediaMXC != "" && message.MediaFilename != "" && message.Body == message.MediaFilename &&
+			strings.TrimSpace(message.FormattedBody) == "") {
 		return translation.MessageRef{}, translation.Request{}, false
 	}
 	body, format := message.Body, translation.TextPlain

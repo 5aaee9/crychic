@@ -688,6 +688,25 @@ func TestMessageTranslationBilingualRawMarkdownAndSharedCache(t *testing.T) {
 	}
 }
 
+func TestTranslatableMessageSkipsStickerAndFilenameOnlyMedia(t *testing.T) {
+	base := state.Message{RoomID: "!room:example.org", EventID: "$message", Body: "hello"}
+	if !translatableMessage(&state.Message{RoomID: base.RoomID, EventID: base.EventID, Body: "hello"}) {
+		t.Fatal("rejected ordinary text message")
+	}
+	for _, message := range []state.Message{
+		{RoomID: base.RoomID, EventID: base.EventID, Body: ":wave:", IsSticker: true},
+		{RoomID: base.RoomID, EventID: base.EventID, Body: "photo.png", MediaMXC: "mxc://example.org/media", MediaFilename: "photo.png"},
+	} {
+		if translatableMessage(&message) {
+			t.Errorf("accepted skipped message: %+v", message)
+		}
+	}
+	captioned := state.Message{RoomID: base.RoomID, EventID: base.EventID, Body: "look at this", MediaMXC: "mxc://example.org/media", MediaFilename: "photo.png"}
+	if !translatableMessage(&captioned) {
+		t.Errorf("rejected captioned media: %+v", captioned)
+	}
+}
+
 func TestTranslatedMarkdownShortForms(t *testing.T) {
 	htmlSrc := `<p>Hi <a href="https://matrix.to/#/@bob:example.org"></a> in <a href="https://matrix.to/#/#room:example.org">#room</a> <img data-mx-emoticon src="mxc://example.org/e1" title=":wave:"> <img src="https://example.org/pic.png" alt="pic"></p>`
 	got := translatedMarkdown(htmlSrc, translation.TextHTML)

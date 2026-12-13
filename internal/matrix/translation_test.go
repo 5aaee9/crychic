@@ -81,3 +81,29 @@ func TestTranslationSkipsUnavailableMessages(t *testing.T) {
 		}
 	}
 }
+
+func TestTranslationSkipsStickerAndFilenameOnlyMedia(t *testing.T) {
+	skipped := []state.Message{
+		// Sticker bodies are shortcodes or filenames, not message text.
+		{IsSticker: true, Body: ":wave:"},
+		{IsSticker: true, Body: "Sticker"},
+		{MediaMXC: "mxc://x.org/media", MediaFilename: "photo.png", Body: "photo.png"},
+	}
+	for i := range skipped {
+		message := skipped[i]
+		message.RoomID, message.EventID = "!room:x.org", "$message"
+		if _, _, ok := BuildTranslationRequest(&message, translation.LanguagePair{Target: "ja"}); ok {
+			t.Errorf("accepted skipped message: %+v", message)
+		}
+	}
+
+	// A media message with a real caption still translates.
+	captioned := state.Message{
+		RoomID: "!room:x.org", EventID: "$message",
+		MediaMXC: "mxc://x.org/media", MediaFilename: "photo.png", Body: "look at this",
+	}
+	if _, request, ok := BuildTranslationRequest(&captioned, translation.LanguagePair{Target: "ja"}); !ok ||
+		len(request.Segments) != 1 || request.Segments[0].Text != "look at this" {
+		t.Fatalf("rejected captioned media: %+v", request)
+	}
+}
