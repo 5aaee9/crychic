@@ -420,6 +420,8 @@ type UserDetails struct {
 	Presence    state.PresenceState
 	HasRoomRole bool
 	PowerLevel  int
+	IsCreator   bool
+	IsMuted     bool
 	ExistingDM  id.RoomID
 	IsSelf      bool
 	TimeZone    string
@@ -462,6 +464,8 @@ func (s *Service) GetUserDetails(ctx context.Context, userID id.UserID, roomID i
 						d.AvatarMXC = m.AvatarMXC
 					}
 					d.PowerLevel = m.PowerLevel
+					d.IsCreator = m.IsCreator
+					d.IsMuted = m.IsMuted
 					d.HasRoomRole = true
 					break
 				}
@@ -538,6 +542,14 @@ func (s *Service) GetUserDetails(ctx context.Context, userID id.UserID, roomID i
 		}
 	}
 
+	if roomID != "" {
+		if pl := s.roomPowerLevels(ctx, roomID); pl != nil {
+			d.PowerLevel = pl.GetUserLevel(userID)
+			d.IsCreator = isRoomCreator(pl, userID)
+			d.IsMuted = isPowerLevelMuted(pl, s.isRoomEncrypted(ctx, roomID), userID)
+			d.HasRoomRole = true
+		}
+	}
 	if tz, ok := s.cachedUserTimeZone(userID); ok {
 		d.TimeZone = tz
 	}

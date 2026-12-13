@@ -20,6 +20,8 @@ import (
 // RoomModerationCaps describes the current user's moderation permissions in a room.
 type RoomModerationCaps struct {
 	OwnPowerLevel         int
+	OwnIsCreator          bool
+	SendThreshold         int
 	InviteLevel           int
 	KickLevel             int
 	BanLevel              int
@@ -154,21 +156,24 @@ func (s *Service) GetRoomModerationCaps(ctx context.Context, roomID id.RoomID) R
 		}
 	}
 	own := pl.GetUserLevel(selfID)
+	ownIsCreator := isRoomCreator(pl, selfID)
 	inviteLvl := pl.Invite()
 	kickLvl := pl.Kick()
 	banLvl := pl.Ban()
 	plLvl := pl.GetEventLevel(event.StatePowerLevels)
 	return RoomModerationCaps{
 		OwnPowerLevel:         own,
+		OwnIsCreator:          ownIsCreator,
+		SendThreshold:         sendMessagePowerLevel(pl, s.isRoomEncrypted(ctx, roomID)),
 		InviteLevel:           inviteLvl,
 		KickLevel:             kickLvl,
 		BanLevel:              banLvl,
 		PowerLevelsEventLevel: plLvl,
-		CanInvite:             own >= inviteLvl,
-		CanKick:               own >= kickLvl,
-		CanBan:                own >= banLvl,
-		CanChangePowerLevels:  own >= plLvl,
-		CanNotifyRoom:         own >= pl.Notifications.Room(),
+		CanInvite:             ownIsCreator || own >= inviteLvl,
+		CanKick:               ownIsCreator || own >= kickLvl,
+		CanBan:                ownIsCreator || own >= banLvl,
+		CanChangePowerLevels:  ownIsCreator || own >= plLvl,
+		CanNotifyRoom:         ownIsCreator || own >= pl.Notifications.Room(),
 	}
 }
 
@@ -230,49 +235,6 @@ func (s *Service) UnbanUser(ctx context.Context, roomID id.RoomID, userID id.Use
 		UserID: userID,
 	})
 	return err
-}
-
-// SetMemberPowerLevel updates userID's power level in roomID's m.room.power_levels state event.
-func (s *Service) SetMemberPowerLevel(ctx context.Context, roomID id.RoomID, userID id.UserID, level int) error {
-	if s.client == nil || s.client.Client == nil || roomID == "" || userID == "" {
-		return ErrClientUnavailable
-	}
-	pl := &event.PowerLevelsEventContent{}
-	if err := s.client.Client.StateEvent(ctx, roomID, event.StatePowerLevels, "", pl); err != nil {
-		// Fall back to local cached power levels if server state fetch fails.
-		if cached := s.roomPowerLevels(ctx, roomID); cached != nil {
-			pl = cached.Clone()
-		} else {
-			return fmt.Errorf("fetch power levels: %w", err)
-		}
-	}
-	pl.CreateEvent = s.roomCreateEvent(ctx, roomID)
-	pl.SetUserLevel(userID, level)
-	if _, err := s.client.Client.SendStateEvent(ctx, roomID, event.StatePowerLevels, "", pl); err != nil {
-		return err
-	}
-
-	plCopy := pl.Clone()
-	s.mu.Lock()
-	if s.powerLevels == nil {
-		s.powerLevels = make(map[id.RoomID]*event.PowerLevelsEventContent)
-	}
-	s.powerLevels[roomID] = plCopy
-	s.mu.Unlock()
-
-	// Optimistically update the member list power level.
-	s.store.WithLock(func(st *state.Store) {
-		members := st.Members[roomID]
-		for i := range members {
-			if members[i].UserID == userID {
-				members[i].PowerLevel = level
-				break
-			}
-		}
-		st.MembersRev[roomID]++
-	})
-	s.notify()
-	return nil
 }
 
 // GetBannedMembers returns all users currently banned in roomID from local state.

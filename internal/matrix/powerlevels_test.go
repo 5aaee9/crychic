@@ -5,11 +5,19 @@ package matrix
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"sync"
 	"testing"
 
+	"go.mau.fi/gomuks/pkg/hicli"
 	"go.mau.fi/gomuks/pkg/hicli/database"
 	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
 	"go.mau.fi/util/ptr"
+	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -149,4 +157,393 @@ func TestSyncMemberJoinUpdatesMemberListCache(t *testing.T) {
 			t.Fatalf("expected room MemberCount=2, got %d", s.Rooms[rid].MemberCount)
 		}
 	})
+}
+func newPowerLevelTestHarness(t *testing.T, initialJSON string, encrypted bool, createEvt *event.Event, self id.UserID) (
+	*Service,
+	id.RoomID,
+	*string,
+	*int,
+	*int,
+	*bool,
+) {
+	t.Helper()
+	rid := id.RoomID("!pl-test:example.org")
+
+	var mu sync.Mutex
+	currentJSON := initialJSON
+	getCount := 0
+	putCount := 0
+	failGetStatus := 0
+	failPutStatus := 0
+	notified := false
+
+	// Store failure controls via closures returned through sentinel JSON values or helper funcs?
+	// Keep harness simple: caller mutates currentJSON directly; errors tested in dedicated helper.
+	_ = failGetStatus
+	_ = failPutStatus
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method {
+		case http.MethodGet:
+			getCount++
+			if currentJSON == "FAIL_500" {
+				w.WriteHeader(http.StatusInternalServerError)
+				_, _ = w.Write([]byte(`{"errcode":"M_UNKNOWN","error":"boom"}`))
+				return
+			}
+			if currentJSON == "NOT_FOUND" {
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(`{"errcode":"M_NOT_FOUND","error":"missing"}`))
+				return
+			}
+			_, _ = w.Write([]byte(currentJSON))
+		case http.MethodPut:
+			putCount++
+			if currentJSON == "FAIL_PUT_403" {
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = w.Write([]byte(`{"errcode":"M_FORBIDDEN","error":"denied"}`))
+				return
+			}
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			currentJSON = string(body)
+			_, _ = w.Write([]byte(`{"event_id":"$ev1"}`))
+		default:
+			w.WriteHeader(http.StatusMethodNotAllowed)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	mc, err := mautrix.NewClient(srv.URL, self, "test-token")
+	if err != nil {
+		t.Fatalf("mautrix.NewClient: %v", err)
+	}
+	mc.Client = srv.Client()
+
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.UserID = self
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "PL Room", IsEncrypted: encrypted}
+	})
+
+	svc := &Service{
+		store:        st,
+		client:       &hicli.HiClient{Client: mc},
+		memberNames:  make(map[id.RoomID]map[id.UserID]memberMeta),
+		powerLevels:  make(map[id.RoomID]*event.PowerLevelsEventContent),
+		createEvents: make(map[id.RoomID]*event.Event),
+		onChange:     func() { notified = true },
+	}
+
+	if createEvt != nil {
+		svc.createEvents[rid] = createEvt
+	}
+	if initialJSON != "" && initialJSON != "FAIL_500" && initialJSON != "NOT_FOUND" && initialJSON != "FAIL_PUT_403" {
+		var pl event.PowerLevelsEventContent
+		if err := json.Unmarshal([]byte(initialJSON), &pl); err == nil {
+			pl.CreateEvent = createEvt
+			svc.powerLevels[rid] = &pl
+		}
+	}
+
+	return svc, rid, &currentJSON, &getCount, &putCount, &notified
+}
+
+func TestPowerLevelsPreservesUnknownKeysAndUpdatesMembers(t *testing.T) {
+	admin := id.UserID("@admin:example.org")
+	bob := id.UserID("@bob:example.org")
+	initial := `{
+		"users": {"@admin:example.org": 100, "@bob:example.org": 0},
+		"users_default": 0,
+		"events_default": 0,
+		"state_default": 50,
+		"invite": 0,
+		"kick": 50,
+		"ban": 50,
+		"redact": 50,
+		"notifications": {"room": 50, "custom_ping": 75},
+		"events": {"m.room.power_levels": 100, "m.room.name": 50},
+		"com.example.custom": {"keep": true}
+	}`
+
+	svc, rid, rawJSON, _, putCount, notified := newPowerLevelTestHarness(t, initial, false, nil, admin)
+	svc.memberNames[rid] = map[id.UserID]memberMeta{
+		admin: {DisplayName: "Admin", Membership: "join"},
+		bob:   {DisplayName: "Bob", Membership: "join"},
+	}
+	svc.store.WithLock(func(s *state.Store) {
+		s.Members[rid] = svc.buildMembersLocked(rid)
+		s.MembersRev[rid] = 1
+	})
+
+	// Mute Bob -> level -1.
+	if err := svc.MuteMember(context.Background(), rid, bob); err != nil {
+		t.Fatalf("MuteMember: %v", err)
+	}
+	if *putCount != 1 || !*notified {
+		t.Fatalf("expected 1 PUT and notify, got puts=%d notified=%v", *putCount, *notified)
+	}
+	if !svc.IsMemberMuted(context.Background(), rid, bob) {
+		t.Fatal("expected bob to be muted")
+	}
+	if got := svc.GetMemberPowerLevel(context.Background(), rid, bob); got != -1 {
+		t.Fatalf("bob power level = %d, want -1", got)
+	}
+
+	// Verify unknown top-level and notification keys survived.
+	var wire map[string]any
+	if err := json.Unmarshal([]byte(*rawJSON), &wire); err != nil {
+		t.Fatalf("unmarshal sent json: %v", err)
+	}
+	if _, ok := wire["com.example.custom"]; !ok {
+		t.Fatalf("unknown top-level key dropped: %s", *rawJSON)
+	}
+	notifs, _ := wire["notifications"].(map[string]any)
+	if notifs["custom_ping"] != float64(75) {
+		t.Fatalf("unknown notifications key dropped: %v", notifs)
+	}
+
+	// Verify member store reflects IsMuted and incremented MembersRev.
+	svc.store.WithRLock(func(s *state.Store) {
+		if s.MembersRev[rid] != 2 {
+			t.Fatalf("MembersRev = %d, want 2", s.MembersRev[rid])
+		}
+		var foundBob *state.Member
+		for i := range s.Members[rid] {
+			if s.Members[rid][i].UserID == bob {
+				foundBob = &s.Members[rid][i]
+			}
+		}
+		if foundBob == nil || !foundBob.IsMuted || foundBob.PowerLevel != -1 {
+			t.Fatalf("unexpected bob member entry: %+v", foundBob)
+		}
+	})
+
+	// Unmute Bob -> users_default (0) >= threshold (0), so explicit override is removed.
+	if err := svc.UnmuteMember(context.Background(), rid, bob); err != nil {
+		t.Fatalf("UnmuteMember: %v", err)
+	}
+	if svc.IsMemberMuted(context.Background(), rid, bob) {
+		t.Fatal("expected bob to be unmuted")
+	}
+	var afterUnmute map[string]any
+	_ = json.Unmarshal([]byte(*rawJSON), &afterUnmute)
+	usersMap, _ := afterUnmute["users"].(map[string]any)
+	if _, stillExplicit := usersMap[string(bob)]; stillExplicit {
+		t.Fatalf("expected bob override removed on unmute when users_default>=threshold, got %v", usersMap)
+	}
+}
+
+func TestMuteUnmuteEncryptedAndReadOnlyRooms(t *testing.T) {
+	admin := id.UserID("@admin:example.org")
+	bob := id.UserID("@bob:example.org")
+
+	// Encrypted room where m.room.encrypted is 50 and m.room.message is 0.
+	initial := `{
+		"users": {"@admin:example.org": 100, "@bob:example.org": 50},
+		"users_default": 0,
+		"events_default": 0,
+		"events": {"m.room.encrypted": 50, "m.room.power_levels": 100}
+	}`
+	svc, rid, _, _, _, _ := newPowerLevelTestHarness(t, initial, true, nil, admin)
+
+	if got := svc.SendMessagePowerLevel(context.Background(), rid); got != 50 {
+		t.Fatalf("SendMessagePowerLevel = %d, want 50", got)
+	}
+	if svc.IsMemberMuted(context.Background(), rid, bob) {
+		t.Fatal("bob at 50 should not be muted")
+	}
+
+	// Mute bob -> min(0, 50) - 1 = -1 so bob cannot send encrypted OR plaintext messages.
+	if err := svc.MuteMember(context.Background(), rid, bob); err != nil {
+		t.Fatalf("MuteMember: %v", err)
+	}
+	if got := svc.GetMemberPowerLevel(context.Background(), rid, bob); got != -1 {
+		t.Fatalf("muted bob level = %d, want -1", got)
+	}
+	if !svc.IsMemberMuted(context.Background(), rid, bob) {
+		t.Fatal("bob should be muted")
+	}
+
+	// Unmute bob -> users_default (0) < threshold (50), so bob is explicitly set to 50.
+	if err := svc.UnmuteMember(context.Background(), rid, bob); err != nil {
+		t.Fatalf("UnmuteMember: %v", err)
+	}
+	if got := svc.GetMemberPowerLevel(context.Background(), rid, bob); got != 50 {
+		t.Fatalf("unmuted bob level = %d, want 50", got)
+	}
+	if svc.IsMemberMuted(context.Background(), rid, bob) {
+		t.Fatal("bob should be unmuted after restore to threshold 50")
+	}
+}
+
+func TestPowerLevelsFailedGetFailsClosed(t *testing.T) {
+	admin := id.UserID("@admin:example.org")
+	bob := id.UserID("@bob:example.org")
+	initial := `{"users":{"@admin:example.org":100},"events":{"m.room.power_levels":100}}`
+	svc, rid, rawJSON, _, putCount, _ := newPowerLevelTestHarness(t, initial, false, nil, admin)
+
+	*rawJSON = "FAIL_500"
+	if err := svc.SetMemberPowerLevel(context.Background(), rid, bob, 25); err == nil {
+		t.Fatal("expected error when GET fails")
+	}
+	if *putCount != 0 {
+		t.Fatalf("expected 0 PUTs when GET fails, got %d", *putCount)
+	}
+	if got := svc.GetMemberPowerLevel(context.Background(), rid, bob); got != 0 {
+		t.Fatalf("bob cached level mutated on GET failure: %d", got)
+	}
+}
+
+func TestPowerLevelsFailedPutLeavesCacheUnchanged(t *testing.T) {
+	admin := id.UserID("@admin:example.org")
+	bob := id.UserID("@bob:example.org")
+	rid := id.RoomID("!putfail:example.org")
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`{"users":{"@admin:example.org":100},"events":{"m.room.power_levels":100}}`))
+			return
+		}
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"errcode":"M_FORBIDDEN","error":"nope"}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	mc, err := mautrix.NewClient(srv.URL, admin, "tok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mc.Client = srv.Client()
+
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.UserID = admin
+		s.Members[rid] = []state.Member{{UserID: bob, PowerLevel: 0}}
+		s.MembersRev[rid] = 1
+	})
+	svc := &Service{
+		store:  st,
+		client: &hicli.HiClient{Client: mc},
+		powerLevels: map[id.RoomID]*event.PowerLevelsEventContent{
+			rid: {Users: map[id.UserID]int{admin: 100}},
+		},
+	}
+
+	if err := svc.SetMemberPowerLevel(context.Background(), rid, bob, 50); err == nil {
+		t.Fatal("expected PUT 403 error")
+	}
+	if got := svc.GetMemberPowerLevel(context.Background(), rid, bob); got != 0 {
+		t.Fatalf("cached power level changed after failed PUT: %d", got)
+	}
+	st.WithRLock(func(s *state.Store) {
+		if s.MembersRev[rid] != 1 {
+			t.Fatalf("MembersRev incremented on failed PUT: %d", s.MembersRev[rid])
+		}
+	})
+}
+
+func TestUpdateRoomPowerLevelsAtomicZeroAndV12Creators(t *testing.T) {
+	creator := id.UserID("@creator:example.org")
+	coCreator := id.UserID("@co:example.org")
+	admin := id.UserID("@admin:example.org")
+	bob := id.UserID("@bob:example.org")
+
+	createEvt := &event.Event{
+		Sender: creator,
+		Type:   event.StateCreate,
+		Content: event.Content{
+			Parsed: &event.CreateEventContent{
+				RoomVersion:        "12",
+				AdditionalCreators: []id.UserID{coCreator},
+			},
+		},
+	}
+
+	initial := `{
+		"users": {"@admin:example.org": 100},
+		"users_default": 0,
+		"events_default": 0,
+		"state_default": 50,
+		"invite": 50,
+		"kick": 50,
+		"ban": 50,
+		"redact": 50,
+		"notifications": {"room": 50, "extra": 25},
+		"events": {"m.room.name": 50},
+		"org.example.keep": 123
+	}`
+	svc, rid, rawJSON, _, putCount, _ := newPowerLevelTestHarness(t, initial, false, createEvt, creator)
+
+	// Cannot mute or modify a v12 creator.
+	if err := svc.MuteMember(context.Background(), rid, coCreator); !errors.Is(err, ErrCannotModifyCreator) {
+		t.Fatalf("MuteMember(coCreator) = %v, want ErrCannotModifyCreator", err)
+	}
+	if err := svc.SetMemberPowerLevel(context.Background(), rid, creator, 0); !errors.Is(err, ErrCannotModifyCreator) {
+		t.Fatalf("SetMemberPowerLevel(creator) = %v, want ErrCannotModifyCreator", err)
+	}
+
+	// Creator can demote a regular PL 100 admin, set pointer-backed scalars explicitly to 0,
+	// add event override, and preserve untouched keys.
+	patch := RoomPowerLevelsPatch{
+		UsersDefault:  0,
+		EventsDefault: 10,
+		StateDefault:  0,
+		Invite:        0,
+		Kick:          0,
+		Ban:           50,
+		Redact:        50,
+		NotifyRoom:    0,
+		Events: map[string]int{
+			"m.room.name":     50,
+			"m.room.reaction": 0,
+		},
+		Users: map[id.UserID]int{
+			admin: 50,
+			bob:   10,
+		},
+	}
+	if err := svc.UpdateRoomPowerLevels(context.Background(), rid, patch); err != nil {
+		t.Fatalf("UpdateRoomPowerLevels: %v", err)
+	}
+	if *putCount != 1 {
+		t.Fatalf("putCount = %d, want 1", *putCount)
+	}
+
+	snap := svc.GetRoomPowerLevels(context.Background(), rid)
+	if snap.StateDefault != 0 || snap.Invite != 0 || snap.Kick != 0 || snap.NotifyRoom != 0 || snap.EventsDefault != 10 {
+		t.Fatalf("snapshot scalars mismatch: %+v", snap)
+	}
+	if snap.Events["m.room.reaction"] != 0 || snap.Users[admin] != 50 || snap.Users[bob] != 10 {
+		t.Fatalf("snapshot maps mismatch: events=%v users=%v", snap.Events, snap.Users)
+	}
+	if !snap.IsCreator(creator) || !snap.IsCreator(coCreator) || snap.IsMuted(creator) {
+		t.Fatalf("creators mismatch: %+v", snap.Creators)
+	}
+	if snap.IsMuted(bob) {
+		t.Fatalf("bob at 10 should not be muted when events_default=10")
+	}
+
+	var wire map[string]any
+	if err := json.Unmarshal([]byte(*rawJSON), &wire); err != nil {
+		t.Fatal(err)
+	}
+	if wire["org.example.keep"] != float64(123) {
+		t.Fatalf("unknown key lost: %s", *rawJSON)
+	}
+	notifs := wire["notifications"].(map[string]any)
+	if notifs["room"] != float64(0) || notifs["extra"] != float64(25) {
+		t.Fatalf("notifications mismatch: %v", notifs)
+	}
+	usersMap := wire["users"].(map[string]any)
+	if _, hasCreator := usersMap[string(creator)]; hasCreator {
+		t.Fatalf("v12 creator must never be serialized in users: %v", usersMap)
+	}
 }

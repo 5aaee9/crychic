@@ -138,6 +138,7 @@ type Service struct {
 	memberNames       map[id.RoomID]map[id.UserID]memberMeta
 	powerLevels       map[id.RoomID]*event.PowerLevelsEventContent
 	createEvents      map[id.RoomID]*event.Event
+	plMutMu           sync.Mutex
 	botCommands       botCommandCache
 	joinRules         map[id.RoomID]event.JoinRule
 	roomJoinRules     map[id.RoomID]event.JoinRule

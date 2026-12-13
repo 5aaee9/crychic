@@ -742,6 +742,8 @@ type Member struct {
 	Abbr        string
 	AvatarMXC   id.ContentURIString
 	PowerLevel  int
+	IsCreator   bool
+	IsMuted     bool
 	ColorIndex  int
 }
 

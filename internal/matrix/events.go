@@ -253,7 +253,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 				addPollTarget(pollTargets, roomID, ev)
 				if currentState {
 					switch ev.Type {
-					case event.StateMember.Type, event.StatePowerLevels.Type, event.StateCreate.Type:
+					case event.StateMember.Type, event.StatePowerLevels.Type, event.StateCreate.Type, event.StateEncryption.Type:
 						memberStateChanged = true
 					}
 				}
@@ -308,7 +308,8 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 			isLoaded := s.loadedRooms[roomID]
 			var updatedMembers []state.Member
 			if memberStateChanged {
-				updatedMembers = s.buildMembersLocked(roomID)
+				enc := st.Rooms[roomID] != nil && st.Rooms[roomID].IsEncrypted
+				updatedMembers = s.buildMembersWithEncryptionLocked(roomID, enc)
 			}
 			s.mu.Unlock()
 
@@ -780,7 +781,20 @@ func (s *Service) ingestPagination(roomID id.RoomID, resp *jsoncmd.PaginationRes
 	return changed
 }
 
+func sortMembers(members []state.Member) {
+	slices.SortFunc(members, func(a, b state.Member) int {
+		if a.PowerLevel != b.PowerLevel {
+			return cmp.Compare(b.PowerLevel, a.PowerLevel)
+		}
+		return cmp.Compare(strings.ToLower(a.DisplayName), strings.ToLower(b.DisplayName))
+	})
+}
+
 func (s *Service) buildMembersLocked(roomID id.RoomID) []state.Member {
+	return s.buildMembersWithEncryptionLocked(roomID, false)
+}
+
+func (s *Service) buildMembersWithEncryptionLocked(roomID id.RoomID, encrypted bool) []state.Member {
 	pl := s.powerLevels[roomID]
 	metaMap := s.memberNames[roomID]
 	members := make([]state.Member, 0, len(metaMap))
@@ -803,19 +817,24 @@ func (s *Service) buildMembersLocked(roomID id.RoomID) []state.Member {
 			Abbr:        state.AbbrFor(name),
 			AvatarMXC:   meta.AvatarMXC,
 			PowerLevel:  level,
+			IsCreator:   isRoomCreator(pl, uid),
+			IsMuted:     isPowerLevelMuted(pl, encrypted, uid),
 			ColorIndex:  state.ColorIndexFor(string(uid)),
 		})
 	}
-	slices.SortFunc(members, func(a, b state.Member) int {
-		if a.PowerLevel != b.PowerLevel {
-			return cmp.Compare(b.PowerLevel, a.PowerLevel)
-		}
-		return cmp.Compare(strings.ToLower(a.DisplayName), strings.ToLower(b.DisplayName))
-	})
+	sortMembers(members)
 	return members
 }
 
 func (s *Service) ingestRoomState(roomID id.RoomID, evts []*database.Event) {
+	var storeEncrypted bool
+	if s.store != nil {
+		s.store.WithRLock(func(st *state.Store) {
+			if r := st.Rooms[roomID]; r != nil {
+				storeEncrypted = r.IsEncrypted
+			}
+		})
+	}
 	s.mu.Lock()
 	for _, ev := range evts {
 		if ev == nil {
@@ -823,7 +842,7 @@ func (s *Service) ingestRoomState(roomID id.RoomID, evts []*database.Event) {
 		}
 		s.cacheStateEventLocked(roomID, ev)
 	}
-	members := s.buildMembersLocked(roomID)
+	members := s.buildMembersWithEncryptionLocked(roomID, storeEncrypted)
 	s.mu.Unlock()
 
 	s.store.WithLock(func(st *state.Store) {

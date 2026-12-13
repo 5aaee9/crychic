@@ -20,19 +20,21 @@ import (
 
 // RoomSettingsCaps reports which room settings the current user can modify.
 type RoomSettingsCaps struct {
-	CanEditName       bool
-	CanEditTopic      bool
-	CanEditAvatar     bool
-	CanEditJoinRule   bool
-	CanEditAliases    bool
-	CanEditVisibility bool
-	CanUpgrade        bool
+	CanEditName        bool
+	CanEditTopic       bool
+	CanEditAvatar      bool
+	CanEditJoinRule    bool
+	CanEditAliases     bool
+	CanEditVisibility  bool
+	CanEditPowerLevels bool
+	CanUpgrade         bool
 }
 
 // CanEditAny reports whether the current user can change any room setting.
 func (c RoomSettingsCaps) CanEditAny() bool {
 	return c.CanEditName || c.CanEditTopic || c.CanEditAvatar ||
-		c.CanEditJoinRule || c.CanEditAliases || c.CanEditVisibility || c.CanUpgrade
+		c.CanEditJoinRule || c.CanEditAliases || c.CanEditVisibility ||
+		c.CanEditPowerLevels || c.CanUpgrade
 }
 
 // GetRoomSettingsCaps computes the current user's room-settings permissions in roomID.
@@ -53,13 +55,14 @@ func (s *Service) GetRoomSettingsCaps(ctx context.Context, roomID id.RoomID) Roo
 		return own >= pl.GetEventLevel(evType)
 	}
 	return RoomSettingsCaps{
-		CanEditName:       canState(event.StateRoomName),
-		CanEditTopic:      canState(event.StateTopic),
-		CanEditAvatar:     canState(event.StateRoomAvatar),
-		CanEditJoinRule:   canState(event.StateJoinRules),
-		CanEditAliases:    canState(event.StateCanonicalAlias),
-		CanEditVisibility: canState(event.StateCanonicalAlias),
-		CanUpgrade:        canState(event.StateTombstone),
+		CanEditName:        canState(event.StateRoomName),
+		CanEditTopic:       canState(event.StateTopic),
+		CanEditAvatar:      canState(event.StateRoomAvatar),
+		CanEditJoinRule:    canState(event.StateJoinRules),
+		CanEditAliases:     canState(event.StateCanonicalAlias),
+		CanEditVisibility:  canState(event.StateCanonicalAlias),
+		CanEditPowerLevels: canState(event.StatePowerLevels),
+		CanUpgrade:         canState(event.StateTombstone),
 	}
 }
 
