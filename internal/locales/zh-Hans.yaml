@@ -1063,6 +1063,8 @@ modBanConfirmDesc: "确定要将 {user} 封禁出此房间吗？该成员将被�
 modKickConfirmDesc: "确定要将 {user} 移出此房间吗？若获得邀请或符合房间规则，该成员仍可重新加入。"
 modReasonLabel: 原因（可选）
 modReasonPlaceholder: 可选原因
+modBanHideMessages: 隐藏近期消息
+modBanHideMessagesDesc: 通知支持的客户端隐藏该用户的消息
 modBan: 封禁
 modKick: 移出
 modPowerLevelTitle: 更改权限等级

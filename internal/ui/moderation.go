@@ -227,11 +227,18 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 
 func (a *App) moderationConfirmDialog(cx *core.Scope) core.Node {
 	reason := core.NewSignal(cx, "")
+	redactEvents := core.NewSignal(cx, false)
 	busy := core.NewSignal(cx, false)
 	errMsg := core.NewSignal(cx, "")
 
+	cx.Effect(func() {
+		_ = a.modActionTarget.Get()
+		redactEvents.Set(false)
+	})
+
 	closePopup := func() {
 		reason.Set("")
+		redactEvents.Set(false)
 		busy.Set(false)
 		errMsg.Set("")
 		a.modActionTarget.Set(nil)
@@ -239,16 +246,24 @@ func (a *App) moderationConfirmDialog(cx *core.Scope) core.Node {
 
 	confirm := func() {
 		target := a.modActionTarget.Get()
-		if target == nil || busy.Get() || a.matrix == nil {
+		if target == nil || busy.Get() {
+			return
+		}
+		if target.Action == "ban" {
+			if a.matrix == nil && a.banUserFn == nil {
+				return
+			}
+		} else if a.matrix == nil {
 			return
 		}
 		busy.Set(true)
 		errMsg.Set("")
 		r := reason.Get()
+		hideMessages := redactEvents.Get()
 		go func() {
 			var err error
 			if target.Action == "ban" {
-				err = a.matrix.BanUser(context.Background(), target.RoomID, target.UserID, r)
+				err = a.banUser(context.Background(), target.RoomID, target.UserID, r, hideMessages)
 			} else {
 				err = a.matrix.KickUser(context.Background(), target.RoomID, target.UserID, r)
 			}
@@ -331,6 +346,24 @@ func (a *App) moderationConfirmDialog(cx *core.Scope) core.Node {
 					a.adwBoxedList(cx,
 						a.adwEntryRowFunc(cx, func() string { return locales.ModReasonLabel(cx) }, func() string { return locales.ModReasonPlaceholder(cx) }, reason, false, confirm),
 					),
+					core.Show{
+						When: func() bool {
+							t := a.modActionTarget.Get()
+							return t != nil && t.Action == "ban"
+						},
+						Then: func(cx *core.Scope) core.Node {
+							return a.adwBoxedList(cx,
+								a.adwSwitchRowFunc(
+									cx,
+									func() string { return locales.ModBanHideMessages(cx) },
+									func() string { return locales.ModBanHideMessagesDesc(cx) },
+									redactEvents.Get,
+									busy.Get,
+									func(on bool) { redactEvents.Set(on) },
+								),
+							)
+						},
+					},
 					a.inlineError(errMsg),
 				},
 			},
