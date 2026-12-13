@@ -35,11 +35,12 @@ type App struct {
 	matrix         *matrix.Service
 	createRoomHook func(context.Context, matrix.CreateRoomOptions) (id.RoomID, error)
 	// canEditSpaceChildrenHook replaces the space permission check in tests.
-	canEditSpaceChildrenHook func(id.RoomID) bool
-	addSpaceChildHook        func(ctx context.Context, spaceID, childID id.RoomID, admitMembers bool) error
-	removeSpaceChildHook     func(ctx context.Context, spaceID, childID id.RoomID) error
-	moveSpaceChildHook       func(ctx context.Context, spaceID, childID id.RoomID, delta int) error
-	prof                     *uiprof.Recorder
+	canEditSpaceChildrenHook  func(id.RoomID) bool
+	addSpaceChildHook         func(ctx context.Context, spaceID, childID id.RoomID, admitMembers bool) error
+	removeSpaceChildHook      func(ctx context.Context, spaceID, childID id.RoomID, revokeMembers bool) error
+	canRevokeSpaceMembersHook func(roomID, spaceID id.RoomID) bool
+	moveSpaceChildHook        func(ctx context.Context, spaceID, childID id.RoomID, delta int) error
+	prof                      *uiprof.Recorder
 
 	scopeMu sync.RWMutex
 	rootCx  *core.Scope
@@ -716,6 +717,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.endPollTarget = core.NewSignal[*state.Message](cx, nil)
 	a.forwardTarget = core.NewSignal[*forwardRequest](cx, nil)
 	a.leaveRoomTarget = core.NewSignal[id.RoomID](cx, "")
+	a.removeSpaceChildTarget = core.NewSignal(cx, spaceChildRemoval{})
 	a.sendLaterTarget = core.NewSignal[*sendLaterRequest](cx, nil)
 	a.createPollTarget = core.NewSignal[*createPollRequest](cx, nil)
 	a.scheduledListTarget = core.NewSignal[*scheduledListRequest](cx, nil)
@@ -890,6 +892,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					a.roomSourceDialog(cx),
 					a.pinnedMessagesDialog(cx),
 					a.leaveRoomDialog(cx),
+					a.removeSpaceChildDialog(cx),
 					a.blockInviterDialog(cx),
 					a.inviteUserDialog(cx),
 					a.moderationConfirmDialog(cx),

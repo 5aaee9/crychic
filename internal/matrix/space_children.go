@@ -26,6 +26,9 @@ var (
 	// ErrSpaceMembersNotAdmitted means the room was listed in the space, but
 	// its members still need an invite to join it.
 	ErrSpaceMembersNotAdmitted = errors.New("room was added but space members cannot join it")
+	// ErrSpaceMembersStillAdmitted means the room was removed from the space,
+	// but the space's members can still join it without an invite.
+	ErrSpaceMembersStillAdmitted = errors.New("room was removed but space members can still join it")
 	// errJoinRuleForbidden means the user may not change who can join the room.
 	errJoinRuleForbidden = errors.New("not allowed to change who can join this room")
 	// errNoRestrictedJoins means the room's version cannot admit members of
@@ -105,15 +108,9 @@ func (s *Service) admitSpaceMembers(ctx context.Context, roomID, spaceID id.Room
 	if !s.canSendState(ctx, roomID, event.StateJoinRules) {
 		return errJoinRuleForbidden
 	}
-	content := event.JoinRulesEventContent{JoinRule: event.JoinRuleInvite}
-	evt, err := s.client.DB.CurrentState.Get(ctx, roomID, event.StateJoinRules, "")
+	content, err := s.currentJoinRules(ctx, roomID)
 	if err != nil {
 		return err
-	}
-	if evt != nil && len(evt.Content) > 0 {
-		if err := json.Unmarshal(evt.Content, &content); err != nil {
-			return err
-		}
 	}
 	version := id.RoomVersion("1")
 	if createEvt := s.roomCreateEvent(ctx, roomID); createEvt != nil && createEvt.Content.AsCreate().RoomVersion != "" {
@@ -131,26 +128,14 @@ func (s *Service) admitSpaceMembers(ctx context.Context, roomID, spaceID id.Room
 		}
 		content.JoinRule, content.Allow = event.JoinRuleKnockRestricted, nil
 	case event.JoinRuleRestricted, event.JoinRuleKnockRestricted:
-		if slices.ContainsFunc(content.Allow, func(allow event.JoinRuleAllow) bool {
-			return allow.Type == event.JoinRuleAllowRoomMembership && allow.RoomID == spaceID
-		}) {
+		if admitsSpace(content, spaceID) {
 			return nil
 		}
 	default:
 		return nil
 	}
 	content.Allow = append(content.Allow, event.JoinRuleAllow{Type: event.JoinRuleAllowRoomMembership, RoomID: spaceID})
-	if _, err := s.client.Client.SendStateEvent(ctx, roomID, event.StateJoinRules, "", &content); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	if s.joinRules == nil {
-		s.joinRules = make(map[id.RoomID]event.JoinRule)
-	}
-	s.joinRules[roomID] = content.JoinRule
-	s.mu.Unlock()
-	s.notify()
-	return nil
+	return s.sendJoinRules(ctx, roomID, content)
 }
 
 func (s *Service) sendSpaceChild(ctx context.Context, spaceID, childID id.RoomID, via []string) error {
@@ -163,8 +148,10 @@ func (s *Service) sendSpaceChild(ctx context.Context, spaceID, childID id.RoomID
 
 // RemoveSpaceChild unlists childID from spaceID. Where the user may, it also
 // drops the room's own link to the space. Failing that is only logged: the
-// space no longer lists the room either way.
-func (s *Service) RemoveSpaceChild(ctx context.Context, spaceID, childID id.RoomID) error {
+// space no longer lists the room either way. With revokeMembers, members of
+// the space then need an invite again; failing that returns
+// ErrSpaceMembersStillAdmitted.
+func (s *Service) RemoveSpaceChild(ctx context.Context, spaceID, childID id.RoomID, revokeMembers bool) error {
 	if s == nil || s.client == nil || s.client.Client == nil {
 		return ErrClientUnavailable
 	}
@@ -177,12 +164,88 @@ func (s *Service) RemoveSpaceChild(ctx context.Context, spaceID, childID id.Room
 	if _, err := s.client.Client.SendStateEvent(ctx, spaceID, event.StateSpaceChild, string(childID), struct{}{}); err != nil {
 		return err
 	}
-	if !s.hasSpaceParent(ctx, childID, spaceID) || !s.canSendState(ctx, childID, event.StateSpaceParent) {
+	if s.hasSpaceParent(ctx, childID, spaceID) && s.canSendState(ctx, childID, event.StateSpaceParent) {
+		if _, err := s.client.Client.SendStateEvent(ctx, childID, event.StateSpaceParent, string(spaceID), struct{}{}); err != nil {
+			s.log.Warn().Err(err).Stringer("room_id", childID).Stringer("space_id", spaceID).Msg("Failed to remove the room's space parent")
+		}
+	}
+	if !revokeMembers {
 		return nil
 	}
-	if _, err := s.client.Client.SendStateEvent(ctx, childID, event.StateSpaceParent, string(spaceID), struct{}{}); err != nil {
-		s.log.Warn().Err(err).Stringer("room_id", childID).Stringer("space_id", spaceID).Msg("Failed to remove the room's space parent")
+	if err := s.revokeSpaceMembers(ctx, childID, spaceID); err != nil {
+		return errors.Join(ErrSpaceMembersStillAdmitted, err)
 	}
+	return nil
+}
+
+// CanRevokeSpaceMembers reports whether roomID lets members of spaceID join
+// without an invite and the user may change that.
+func (s *Service) CanRevokeSpaceMembers(ctx context.Context, roomID, spaceID id.RoomID) bool {
+	if s == nil || s.client == nil || s.client.DB == nil || !s.canSendState(ctx, roomID, event.StateJoinRules) {
+		return false
+	}
+	content, err := s.currentJoinRules(ctx, roomID)
+	return err == nil && admitsSpace(content, spaceID)
+}
+
+// revokeSpaceMembers stops members of spaceID joining roomID without an
+// invite. A room that admits no other room's members falls back to invite
+// only, or to knocking if it allowed that.
+func (s *Service) revokeSpaceMembers(ctx context.Context, roomID, spaceID id.RoomID) error {
+	if !s.canSendState(ctx, roomID, event.StateJoinRules) {
+		return errJoinRuleForbidden
+	}
+	content, err := s.currentJoinRules(ctx, roomID)
+	if err != nil || !admitsSpace(content, spaceID) {
+		return err
+	}
+	content.Allow = slices.DeleteFunc(content.Allow, func(allow event.JoinRuleAllow) bool {
+		return allow.Type == event.JoinRuleAllowRoomMembership && allow.RoomID == spaceID
+	})
+	if len(content.Allow) == 0 {
+		content.Allow = nil
+		if content.JoinRule == event.JoinRuleKnockRestricted {
+			content.JoinRule = event.JoinRuleKnock
+		} else {
+			content.JoinRule = event.JoinRuleInvite
+		}
+	}
+	return s.sendJoinRules(ctx, roomID, content)
+}
+
+// admitsSpace reports whether join rules let members of spaceID join.
+func admitsSpace(content event.JoinRulesEventContent, spaceID id.RoomID) bool {
+	if content.JoinRule != event.JoinRuleRestricted && content.JoinRule != event.JoinRuleKnockRestricted {
+		return false
+	}
+	return slices.ContainsFunc(content.Allow, func(allow event.JoinRuleAllow) bool {
+		return allow.Type == event.JoinRuleAllowRoomMembership && allow.RoomID == spaceID
+	})
+}
+
+// currentJoinRules reads roomID's join rules. A room without them is invite only.
+func (s *Service) currentJoinRules(ctx context.Context, roomID id.RoomID) (event.JoinRulesEventContent, error) {
+	content := event.JoinRulesEventContent{JoinRule: event.JoinRuleInvite}
+	evt, err := s.client.DB.CurrentState.Get(ctx, roomID, event.StateJoinRules, "")
+	if err != nil || evt == nil || len(evt.Content) == 0 {
+		return content, err
+	}
+	err = json.Unmarshal(evt.Content, &content)
+	return content, err
+}
+
+// sendJoinRules sets roomID's join rules and caches the new rule.
+func (s *Service) sendJoinRules(ctx context.Context, roomID id.RoomID, content event.JoinRulesEventContent) error {
+	if _, err := s.client.Client.SendStateEvent(ctx, roomID, event.StateJoinRules, "", &content); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	if s.joinRules == nil {
+		s.joinRules = make(map[id.RoomID]event.JoinRule)
+	}
+	s.joinRules[roomID] = content.JoinRule
+	s.mu.Unlock()
+	s.notify()
 	return nil
 }
 

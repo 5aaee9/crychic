@@ -1689,7 +1689,12 @@ spaceMembersNotAdmitted: "已添加 {room}，但 {space} 的成员仍需邀请�
 spaceRemoveRoom: "从 {space} 移除"
 spaceMoveRoomFailed: "无法移动 {room}：{error}"
 spaceRemovedRoom: "已将 {room} 从 {space} 移除"
-spaceRemoveRoomFailed: "无法移除 {room}：{error}"
+spaceRemoveRoomTitle: 从空间移除？
+spaceRemoveRoomConfirm: "{room} 将不再列在 {space} 中。"
+spaceRemoveRevokeMembers: 空间成员需邀请才能加入
+spaceRemoveRoomAction: 移除
+spaceRemovingRoom: 正在移除…
+spaceMembersStillAdmitted: "已移除 {room}，但 {space} 的成员仍可加入"
 
 # Image packs
 imagePackManage: 管理贴纸与表情

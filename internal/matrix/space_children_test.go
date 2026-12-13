@@ -321,7 +321,7 @@ func TestRemoveSpaceChild(t *testing.T) {
 	svc.powerLevels[testChild] = &event.PowerLevelsEventContent{Users: map[id.UserID]int{inviteSelf: 100}}
 	svc.mu.Unlock()
 
-	if err := svc.RemoveSpaceChild(ctx, testSpace, testChild); err != nil {
+	if err := svc.RemoveSpaceChild(ctx, testSpace, testChild, false); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
@@ -337,12 +337,12 @@ func TestRemoveSpaceChild(t *testing.T) {
 	svc.powerLevels[testChild] = &event.PowerLevelsEventContent{Users: map[id.UserID]int{inviteSelf: 0}}
 	svc.mu.Unlock()
 	hs.stateEvents, hs.stateBodies = nil, nil
-	if err := svc.RemoveSpaceChild(ctx, testSpace, testChild); err != nil || len(hs.stateEvents) != 1 {
+	if err := svc.RemoveSpaceChild(ctx, testSpace, testChild, false); err != nil || len(hs.stateEvents) != 1 {
 		t.Fatalf("error = %v, state events = %v", err, hs.stateEvents)
 	}
 
 	low := newSpaceTestService(t, &spaceTestServer{}, 49)
-	if err := low.RemoveSpaceChild(ctx, testSpace, testChild); !errors.Is(err, ErrSpaceChildForbidden) {
+	if err := low.RemoveSpaceChild(ctx, testSpace, testChild, false); !errors.Is(err, ErrSpaceChildForbidden) {
 		t.Fatalf("error = %v", err)
 	}
 }
@@ -394,5 +394,53 @@ func TestMoveSpaceChild(t *testing.T) {
 	}
 	if err := svc.MoveSpaceChild(ctx, testSpace, a, -1); !errors.Is(err, ErrInvalidSpaceChild) {
 		t.Fatalf("moving the first room up: error = %v", err)
+	}
+}
+
+func TestRemoveSpaceChildRevokesMembers(t *testing.T) {
+	const otherAllow = `{"room_id":"!other:example.org","type":"m.room_membership"}`
+	const spaceAllow = `{"room_id":"!space:example.org","type":"m.room_membership"}`
+	for _, test := range []struct {
+		name, joinRules string
+		level           int
+		canRevoke       bool
+		want            string
+		err             bool
+	}{
+		{name: "restricted", joinRules: `{"join_rule":"restricted","allow":[` + spaceAllow + `]}`, level: 100, canRevoke: true, want: `{"join_rule":"invite"}`},
+		{name: "knock_restricted", joinRules: `{"join_rule":"knock_restricted","allow":[` + spaceAllow + `]}`, level: 100, canRevoke: true, want: `{"join_rule":"knock"}`},
+		{name: "other rooms admitted", joinRules: `{"join_rule":"restricted","allow":[` + otherAllow + "," + spaceAllow + `]}`, level: 100, canRevoke: true, want: `{"allow":[` + otherAllow + `],"join_rule":"restricted"}`},
+		{name: "space not admitted", joinRules: `{"join_rule":"restricted","allow":[` + otherAllow + `]}`, level: 100},
+		{name: "invite", joinRules: `{"join_rule":"invite"}`, level: 100},
+		{name: "no power", joinRules: `{"join_rule":"restricted","allow":[` + spaceAllow + `]}`, level: 0, err: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			ctx := context.Background()
+			hs := &spaceTestServer{}
+			svc := newSpaceTestService(t, hs, 50)
+			setRoomState(t, svc, testChild, event.StateJoinRules, "", test.joinRules)
+			svc.mu.Lock()
+			svc.powerLevels[testChild] = &event.PowerLevelsEventContent{Users: map[id.UserID]int{inviteSelf: test.level}}
+			svc.mu.Unlock()
+			if got := svc.CanRevokeSpaceMembers(ctx, testChild, testSpace); got != test.canRevoke {
+				t.Fatalf("CanRevokeSpaceMembers = %v", got)
+			}
+
+			err := svc.RemoveSpaceChild(ctx, testSpace, testChild, true)
+			if test.err != errors.Is(err, ErrSpaceMembersStillAdmitted) || (!test.err && err != nil) {
+				t.Fatalf("error = %v", err)
+			}
+			// The recorded body is a map, so its keys come out sorted.
+			var got string
+			for i, path := range hs.stateEvents {
+				if strings.Contains(path, "/state/m.room.join_rules/") {
+					raw, _ := json.Marshal(hs.stateBodies[i])
+					got = string(raw)
+				}
+			}
+			if got != test.want {
+				t.Fatalf("join rules = %s, want %s", got, test.want)
+			}
+		})
 	}
 }

@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
+	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
 
@@ -134,9 +136,17 @@ func TestSidebarRemoveRoomFromSpace(t *testing.T) {
 		s.SpaceEdges[guild] = []id.RoomID{quest}
 	})
 	a.canEditSpaceChildrenHook = func(spaceID id.RoomID) bool { return spaceID == parent }
-	removed := make(chan [2]id.RoomID, 1)
-	a.removeSpaceChildHook = func(_ context.Context, spaceID, childID id.RoomID) error {
-		removed <- [2]id.RoomID{spaceID, childID}
+	a.canRevokeSpaceMembersHook = func(roomID, spaceID id.RoomID) bool { return roomID == lobby && spaceID == parent }
+	type removal struct {
+		space, child id.RoomID
+		revoke       bool
+	}
+	removed := make(chan removal, 1)
+	a.removeSpaceChildHook = func(_ context.Context, spaceID, childID id.RoomID, revokeMembers bool) error {
+		removed <- removal{spaceID, childID, revokeMembers}
+		if revokeMembers {
+			return errors.Join(matrix.ErrSpaceMembersStillAdmitted, errors.New("refused"))
+		}
 		return nil
 	}
 	a.selectSpace(parent)
@@ -152,18 +162,35 @@ func TestSidebarRemoveRoomFromSpace(t *testing.T) {
 	app.Key("escape")
 	app.Advance(0)
 
+	// Removing asks first, and offers to require invites where the room
+	// admits the space's members.
 	app.RightClick("text:Lobby Chat")
 	app.Advance(0)
 	app.Press("label:Remove from Parent Space")
-	if got := <-removed; got != [2]id.RoomID{parent, lobby} {
-		t.Fatalf("removed %v", got)
+	app.Advance(0)
+	app.Find("role:dialog >> text:Lobby Chat will no longer be listed in Parent Space.")
+	app.Press("label:Require Invites for Space Members")
+	app.Press(`role:dialog >> text:"Remove"`)
+	if got := <-removed; got != (removal{parent, lobby, true}) {
+		t.Fatalf("removed %+v", got)
+	}
+	waitUntil(t, app, "toast", func() bool {
+		return app.Exists("text:Removed Lobby Chat, but members of Parent Space can still join it")
+	})
+	if a.removeSpaceChildTarget.Get().Room != "" {
+		t.Fatal("dialog still open")
 	}
 
 	app.RightClick("text:Guild Hall")
 	app.Advance(0)
 	app.Press("label:Remove from Parent Space")
-	if got := <-removed; got != [2]id.RoomID{parent, guild} {
-		t.Fatalf("removed %v", got)
+	app.Advance(0)
+	if app.Exists("label:Require Invites for Space Members") {
+		t.Fatal("offered to require invites for a room that admits no space members")
+	}
+	app.Press(`role:dialog >> text:"Remove"`)
+	if got := <-removed; got != (removal{parent, guild, false}) {
+		t.Fatalf("removed %+v", got)
 	}
 }
 

@@ -1823,9 +1823,14 @@ spaceMoveRoomFailed:
   message: "Could not move {room}: {error}"
   description: Toast when the room named {room} could not be moved within its space.
 spaceRemovedRoom: "Removed {room} from {space}"
-spaceRemoveRoomFailed:
-  message: "Could not remove {room}: {error}"
-  description: Toast when the room named {room} could not be removed from a space.
+spaceRemoveRoomTitle: Remove from Space?
+spaceRemoveRoomConfirm: "{room} will no longer be listed in {space}."
+spaceRemoveRevokeMembers: Require Invites for Space Members
+spaceRemoveRoomAction: Remove
+spaceRemovingRoom: Removing...
+spaceMembersStillAdmitted:
+  message: "Removed {room}, but members of {space} can still join it"
+  description: Toast when the room named {room} was removed from the space named {space} but its join rule could not be changed to require an invite.
 
 # Image packs
 imagePackManage: Manage Stickers & Emoji
