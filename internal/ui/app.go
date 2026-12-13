@@ -68,6 +68,7 @@ type App struct {
 	memoryCacheMB              *core.Signal[int]
 	memoryCacheItems           *core.Signal[int]
 	notifyPrefs                *core.Signal[config.NotificationPrefs]
+	notifyPermission           *core.Signal[core.NotificationPermission]
 	recentReactions            *core.Signal[[]string]
 	developerMode              *core.Signal[bool]
 	showMessageProperties      *core.Signal[bool]
@@ -628,6 +629,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.memoryCacheMB = core.NewSignal(cx, prefs.MemoryCacheMB)
 	a.memoryCacheItems = core.NewSignal(cx, prefs.MemoryCacheItems)
 	a.notifyPrefs = core.NewSignalFunc(cx, prefs.Notifications, nil)
+	a.notifyPermission = core.NewSignal(cx, core.NotificationsNotAsked)
 	a.roomNotifyRev = core.NewSignal(cx, uint64(0))
 	a.recentReactions = core.NewSignalFunc(cx, prefs.RecentReactions, nil)
 	a.developerMode = core.NewSignal(cx, prefs.DeveloperMode)
@@ -764,6 +766,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.subscribeNotificationPrefs(cx)
 	a.bindTranslationAccount(cx)
 	a.handleNotificationPresses(cx)
+	a.trackNotificationPermission(cx)
 	a.askNotificationPermission(cx)
 	a.syncDeviceNotifications(cx)
 	a.showBadge(cx)

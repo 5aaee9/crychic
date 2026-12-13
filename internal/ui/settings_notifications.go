@@ -11,25 +11,10 @@ import (
 )
 
 func (s *settingsState) notificationsPage(cx *core.Scope) core.Node {
-	permission := core.NewSignal(cx, core.NotificationsNotAsked)
-	// Check once when opened, and again whenever the window comes back, as
-	// the user may have changed it in the system's settings meanwhile.
-	firstCheck := true
-	cx.Effect(func() {
-		active := cx.Env().Lifecycle() == core.LifecycleActive
-		if !firstCheck && !active {
-			return
-		}
-		firstCheck = false
-		cx.NotificationPermission(func(p core.NotificationPermission) {
-			cx.Post(func() { permission.Set(p) })
-		})
-	})
+	s.app.refreshNotificationPermission(cx)
+	permission := s.app.notifyPermission
 	prefs := s.app.notifyPrefs.Get
-	blocked := func() bool {
-		p := permission.Get()
-		return p == core.NotificationsDenied || p == core.NotificationsUnavailable
-	}
+	blocked := s.app.notificationsBlocked
 	enabled := func() bool { return prefs().Enabled && !blocked() }
 	disabled := func() bool { return !enabled() }
 	update := func(edit func(*config.NotificationPrefs)) {
@@ -76,18 +61,7 @@ func (s *settingsState) notificationsPage(cx *core.Scope) core.Node {
 								},
 							},
 							notificationSwitch(showNotifTitle, enabled, blocked, func(on bool) {
-								if !on {
-									s.app.setNotificationsEnabled(cx, false)
-									return
-								}
-								cx.RequestNotificationPermission(func(p core.NotificationPermission) {
-									cx.Post(func() {
-										permission.Set(p)
-										if p == core.NotificationsGranted {
-											s.app.setNotificationsEnabled(cx, true)
-										}
-									})
-								})
+								s.app.switchNotifications(cx, on)
 							}),
 						},
 					},

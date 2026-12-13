@@ -153,6 +153,51 @@ func (a *App) closeRoomNotification(roomID id.RoomID) {
 	}
 }
 
+// trackNotificationPermission checks the system permission at startup and
+// again whenever the window comes back, as the user may have changed it in
+// the system's settings meanwhile.
+func (a *App) trackNotificationPermission(cx *core.Scope) {
+	firstCheck := true
+	cx.Effect(func() {
+		active := cx.Env().Lifecycle() == core.LifecycleActive
+		if !firstCheck && !active {
+			return
+		}
+		firstCheck = false
+		a.refreshNotificationPermission(cx)
+	})
+}
+
+func (a *App) refreshNotificationPermission(cx *core.Scope) {
+	cx.NotificationPermission(func(p core.NotificationPermission) {
+		cx.Post(func() { a.notifyPermission.Set(p) })
+	})
+}
+
+// notificationsBlocked reports whether the system keeps this app from
+// showing notifications, so turning them on here would do nothing.
+func (a *App) notificationsBlocked() bool {
+	p := a.notifyPermission.Get()
+	return p == core.NotificationsDenied || p == core.NotificationsUnavailable
+}
+
+// switchNotifications turns this device's notifications on or off, asking
+// for the system permission first when turning them on.
+func (a *App) switchNotifications(cx *core.Scope, on bool) {
+	if !on {
+		a.setNotificationsEnabled(cx, false)
+		return
+	}
+	cx.RequestNotificationPermission(func(p core.NotificationPermission) {
+		cx.Post(func() {
+			a.notifyPermission.Set(p)
+			if p == core.NotificationsGranted {
+				a.setNotificationsEnabled(cx, true)
+			}
+		})
+	})
+}
+
 // askNotificationPermission asks for the system permission once this run is
 // logged in and synced, so the prompt comes with the chat behind it, unless
 // the user turned notifications off here or the system already answered.
@@ -173,7 +218,9 @@ func (a *App) askNotificationPermission(cx *core.Scope) {
 		asked = true
 		cx.NotificationPermission(func(p core.NotificationPermission) {
 			if p == core.NotificationsNotAsked {
-				cx.RequestNotificationPermission(nil)
+				cx.RequestNotificationPermission(func(p core.NotificationPermission) {
+					cx.Post(func() { a.notifyPermission.Set(p) })
+				})
 			}
 		})
 	})

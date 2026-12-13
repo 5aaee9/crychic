@@ -30,8 +30,16 @@ func (a *App) InstallTray(cx *core.Scope) {
 			}
 		},
 		Menu: func() []desktop.MenuItem {
+			enabled := a.notifyPrefs.GetUntracked().Enabled
 			return []desktop.MenuItem{
 				{Label: locales.TrayShowApp(cx), OnSelect: mainWindow.Focus},
+				{
+					Label:     locales.SettingsNotifShow(cx),
+					Checkable: true,
+					Checked:   enabled && !a.notificationsBlocked(),
+					Disabled:  a.notificationsBlocked(),
+					OnSelect:  func() { a.switchNotifications(cx, !enabled) },
+				},
 				{Separator: true},
 				{Label: locales.TrayQuit(cx), Role: desktop.MenuQuit},
 			}
