@@ -62,6 +62,6 @@ require (
 
 replace github.com/nsgo-dev/nsgo => github.com/crychic-dev/nsgo v0.0.0-20261213074108-777551ea07a4
 
-replace go.mau.fi/gomuks => github.com/crychic-dev/gomuks v0.0.0-20261212050533-c79c9587d30f
+replace go.mau.fi/gomuks => github.com/crychic-dev/gomuks v0.0.0-20261213081519-a901ecc0814f
 
 tool github.com/nsgo-dev/nsgo/cmd/nsgo
