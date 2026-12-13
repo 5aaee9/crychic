@@ -2105,6 +2105,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 														CustomSpan: func(c textview.Custom) core.Span {
 															return a.linkCustomSpan(cx, c, msgAt, hoveredLink)
 														},
+														SpoilerTooltip: func(reason string) core.Node {
+															return a.tooltipFunc(func() string { return reason })
+														},
 														Selectable: true,
 														OnTextSelection: func(sel core.TextSelection) {
 															selectedText.Set(sel.Text)

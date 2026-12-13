@@ -943,6 +943,10 @@ func inlinePlainText(inlines []textview.Inline) string {
 				walk(v.Content)
 			case textview.Mark:
 				walk(v.Content)
+			case textview.Span:
+				walk(v.Content)
+			case textview.Spoiler:
+				walk(v.Content)
 			case textview.Superscript:
 				walk(v.Content)
 			case textview.Subscript:
@@ -1145,6 +1149,37 @@ func linkInline(v textview.Link) textview.Inline {
 	}
 }
 
+// matrixSpanInline reads the Matrix markup of a <span> or <font>:
+// data-mx-color and data-mx-bg-color color it, and data-mx-spoiler hides
+// it as a spoiler whose reason is the attribute's value.
+func matrixSpanInline(s textview.Span) textview.Inline {
+	s.Content = rewriteInlinesLinks(s.Content)
+	if c, ok := matrixHexColor(s.Attributes["data-mx-color"]); ok {
+		s.Color = c
+	}
+	if c, ok := matrixHexColor(s.Attributes["data-mx-bg-color"]); ok {
+		s.Background = c
+	}
+	reason, spoiler := s.Attributes["data-mx-spoiler"]
+	if !spoiler {
+		return s
+	}
+	return textview.Spoiler{Content: []textview.Inline{s}, Reason: strings.TrimSpace(reason)}
+}
+
+// matrixHexColor parses a color as Matrix writes them: #RRGGBB.
+func matrixHexColor(s string) (core.Color, bool) {
+	hex, ok := strings.CutPrefix(strings.TrimSpace(s), "#")
+	if !ok || len(hex) != 6 {
+		return 0, false
+	}
+	v, err := strconv.ParseUint(hex, 16, 32)
+	if err != nil {
+		return 0, false
+	}
+	return core.RGB(uint32(v)), true
+}
+
 // imageInlines shows im as an emoticon when its source is an mxc:// URI.
 // The Matrix spec allows no other image sources, and loading one would
 // reveal the reader's address to its host, so those show as their alt
@@ -1208,6 +1243,8 @@ func rewriteInlinesLinks(inlines []textview.Inline) []textview.Inline {
 			return []textview.Inline{linkInline(v)}
 		case textview.Image:
 			return imageInlines(v)
+		case textview.Span:
+			return []textview.Inline{matrixSpanInline(v)}
 		}
 		return []textview.Inline{in}
 	})
@@ -1232,6 +1269,9 @@ func markdownDisplayInlines(inlines []textview.Inline) []textview.Inline {
 			if isMXCReactionKey(v.Src) {
 				return []textview.Inline{textview.Text{Text: emoticonAltText(v.Alt, v.Title)}}
 			}
+		case textview.Span:
+			// Markdown has no colors: the span is its content.
+			return recurse(v.Content)
 		}
 		return []textview.Inline{in}
 	})
@@ -1336,6 +1376,8 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message) core.St
 		return core.Style{TextDecoration: core.TextDecorationUnderline}
 	case textview.PartMark:
 		return core.Style{Background: p.SelectionBG}
+	case textview.PartSpoiler:
+		return core.Style{Background: p.Surface1, CornerRadius: 4}
 	case textview.PartLink:
 		return core.Style{
 			Color:          p.Blue,

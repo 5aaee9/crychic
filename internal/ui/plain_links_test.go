@@ -5,9 +5,11 @@ package ui
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/base/textview"
+	"github.com/nsgo-dev/nsgo/core"
 )
 
 func plainTextLinkURLs(body string) []string {
@@ -112,5 +114,35 @@ func TestHTMLImagesOnlyLoadFromMXC(t *testing.T) {
 	want := []string{"mx_emoticon:mxc://example.org/a", " ", "B", " ", "C", " "}
 	if !slices.Equal(got, want) {
 		t.Fatalf("content = %q, want %q", got, want)
+	}
+}
+
+func TestHTMLMatrixColorsAndSpoilers(t *testing.T) {
+	doc := rewriteDocumentLinks(textview.ParseHTML(
+		`<font data-mx-color="#336699" data-mx-bg-color="#FFFFFF">a</font>` +
+			`<span data-mx-color="currentColor">b</span>` +
+			`<span data-mx-spoiler="plot"><b>c</b></span><span data-mx-spoiler>d</span>`))
+	p, ok := doc.Blocks[0].(textview.Paragraph)
+	if !ok || len(p.Content) != 4 {
+		t.Fatalf("blocks = %#v, want one paragraph of four inlines", doc.Blocks)
+	}
+	if s, ok := p.Content[0].(textview.Span); !ok || s.Color != core.RGB(0x336699) || s.Background != core.RGB(0xffffff) {
+		t.Errorf("colored span = %#v, want 336699 on ffffff", p.Content[0])
+	}
+	if s, ok := p.Content[1].(textview.Span); !ok || s.Color != 0 {
+		t.Errorf("span with a non-hex color = %#v, want no color", p.Content[1])
+	}
+	for i, reason := range []string{"plot", ""} {
+		sp, ok := p.Content[2+i].(textview.Spoiler)
+		if !ok || sp.Reason != reason {
+			t.Errorf("spoiler %d = %#v, want reason %q", i, p.Content[2+i], reason)
+		}
+	}
+}
+
+func TestMarkdownDisplayFlattensColoredSpans(t *testing.T) {
+	doc := markdownDisplayDocument(textview.ParseHTML(`<font data-mx-color="#336699">blue <b>bold</b></font>`))
+	if got, want := doc.Markdown(), "blue **bold**"; strings.TrimSpace(got) != want {
+		t.Fatalf("Markdown() = %q, want %q", got, want)
 	}
 }
