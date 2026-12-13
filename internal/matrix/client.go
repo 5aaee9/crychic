@@ -104,8 +104,12 @@ type Service struct {
 	recentEmojiDebouncer *debouncer
 	recentEmojiDebounce  time.Duration
 
-	idle            atomic.Bool
-	presenceWriteMu sync.Mutex
+	idle                 atomic.Bool
+	presenceWriteMu      sync.Mutex
+	presencePollMu       sync.Mutex
+	presencePollCancel   context.CancelFunc
+	presencePollDone     chan struct{}
+	presencePollInterval time.Duration
 	// loggingOut makes Logout single-flight. A second caller returns at once
 	// instead of waiting, because hicli calls Logout via LogoutFunc from inside
 	// the sync that the running Logout is stopping.

@@ -70,6 +70,7 @@ func (s *Service) Logout(ctx context.Context) error {
 	s.discardPendingRecentEmoji()
 	s.stopToDevicePoll()
 	s.stopScheduledCheck()
+	s.stopPresenceLoop()
 	// hicli's Stop closes the database the searches use.
 	s.historySearch.reset()
 	if cli := s.client; cli != nil {

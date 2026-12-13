@@ -78,30 +78,107 @@ func (s *Service) usesSlidingSync() bool {
 		s.client.Client.SpecVersions.Supports(slidingsync.Feature)
 }
 
-// syncInitialPresence publishes the desired presence when sliding sync is
-// active (Synapse's sliding sync endpoint ignores set_presence) and then
-// fetches initial presence for the user and recent DMs.
-func (s *Service) syncInitialPresence(ctx context.Context) {
+func (s *Service) presenceInterval() time.Duration {
+	if s.presencePollInterval > 0 {
+		return s.presencePollInterval
+	}
+	return presencePollInterval
+}
+
+// startPresence fetches initial presence and, under sliding sync, runs a
+// periodic keepalive/refresh loop because Synapse's sliding sync endpoint
+// neither delivers m.presence events nor feeds the 30s sync-online timeout.
+func (s *Service) startPresence(ctx context.Context) {
 	if s.client == nil || s.client.Client == nil || !s.client.IsLoggedIn() {
 		return
 	}
-	if s.usesSlidingSync() && !s.isPresenceUnsupported() {
-		if desired := s.desiredPresence(); desired != event.PresenceOffline {
-			s.lastPresence.Store(desired)
-			pubCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
-			err := s.publishPresence(pubCtx, desired, nil)
-			cancel()
-			if err != nil {
-				if isPresenceUnsupportedError(err) {
-					s.log.Debug().Err(err).Str("presence", string(desired)).Msg("Presence endpoint unsupported")
-					return
-				}
-				s.lastPresence.CompareAndSwap(desired, event.Presence(""))
-				s.log.Warn().Err(err).Str("presence", string(desired)).Msg("Failed to publish initial presence")
-			}
+	if s.usesSlidingSync() {
+		s.pollSlidingPresence(ctx)
+		if ctx.Err() == nil && !s.isPresenceUnsupported() {
+			s.startPresenceLoop()
 		}
 	}
 	s.fetchInitialPresence(ctx)
+}
+
+func (s *Service) pollSlidingPresence(ctx context.Context) {
+	if !s.usesSlidingSync() || s.isPresenceUnsupported() || !s.client.IsLoggedIn() {
+		return
+	}
+	if s.net != nil && s.net.systemOffline.Load() {
+		return
+	}
+	var users []id.UserID
+	if desired := s.desiredPresence(); desired != event.PresenceOffline {
+		pubCtx, cancel := context.WithTimeout(mautrix.WithMaxRetries(ctx, 0), 10*time.Second)
+		err := s.publishPresence(pubCtx, desired, nil)
+		cancel()
+		if err != nil {
+			s.log.Debug().Err(err).Str("presence", string(desired)).Msg("Failed to keep alive presence")
+		} else {
+			s.lastPresence.Store(desired)
+		}
+	} else {
+		s.store.WithRLock(func(st *state.Store) {
+			if st.Account.UserID != "" {
+				users = append(users, st.Account.UserID)
+			}
+		})
+	}
+	if ctx.Err() != nil || s.isPresenceUnsupported() {
+		return
+	}
+	if roomID := s.ActiveRoom(); roomID != "" {
+		s.store.WithRLock(func(st *state.Store) {
+			if r := st.Rooms[roomID]; r != nil && r.DMUserID != "" {
+				users = append(users, r.DMUserID)
+			}
+		})
+	}
+	s.fetchPresenceForUsersWithTTL(ctx, users, s.presenceInterval())
+}
+
+func (s *Service) startPresenceLoop() {
+	if !s.usesSlidingSync() || s.isPresenceUnsupported() || s.client == nil || !s.client.IsLoggedIn() {
+		return
+	}
+	s.presencePollMu.Lock()
+	defer s.presencePollMu.Unlock()
+	if s.presencePollCancel != nil {
+		return
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	s.presencePollCancel, s.presencePollDone = cancel, done
+	interval := s.presenceInterval()
+	go func() {
+		defer close(done)
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+			}
+			if ctx.Err() != nil || !s.usesSlidingSync() || s.isPresenceUnsupported() {
+				return
+			}
+			s.pollSlidingPresence(ctx)
+		}
+	}()
+}
+
+func (s *Service) stopPresenceLoop() {
+	s.presencePollMu.Lock()
+	cancel := s.presencePollCancel
+	done := s.presencePollDone
+	s.presencePollCancel, s.presencePollDone = nil, nil
+	s.presencePollMu.Unlock()
+	if cancel != nil {
+		cancel()
+		<-done
+	}
 }
 
 // refreshPresence publishes the desired presence when it changed. The next

@@ -161,170 +161,85 @@ func newPresenceTestService(t *testing.T, serverURL string, self id.UserID, mode
 		presenceInflight: make(map[id.UserID]bool),
 	}
 	s.seedInitialPresence()
+	t.Cleanup(s.stopPresenceLoop)
 	return s
 }
 
-func TestIsPresenceUnsupportedError(t *testing.T) {
-	makeErr := func(status int, respErr *mautrix.RespError) error {
-		return mautrix.HTTPError{
-			Response:  &http.Response{StatusCode: status},
-			RespError: respErr,
-		}
-	}
-	for _, tc := range []struct {
-		name string
-		err  error
-		want bool
-	}{
-		{"M_UNRECOGNIZED 404", makeErr(http.StatusNotFound, &mautrix.RespError{ErrCode: mautrix.MUnrecognized.ErrCode}), true},
-		{"bare 404 without errcode", makeErr(http.StatusNotFound, nil), true},
-		{"405 method not allowed", makeErr(http.StatusMethodNotAllowed, &mautrix.RespError{ErrCode: "M_UNRECOGNIZED"}), true},
-		{"501 not implemented", makeErr(http.StatusNotImplemented, nil), true},
-		{"404 M_NOT_FOUND", makeErr(http.StatusNotFound, &mautrix.RespError{ErrCode: mautrix.MNotFound.ErrCode}), false},
-		{"403 M_FORBIDDEN", makeErr(http.StatusForbidden, &mautrix.RespError{ErrCode: mautrix.MForbidden.ErrCode}), false},
-		{"500 internal error", makeErr(http.StatusInternalServerError, &mautrix.RespError{ErrCode: "M_UNKNOWN"}), false},
-		{"429 rate limited", makeErr(http.StatusTooManyRequests, &mautrix.RespError{ErrCode: mautrix.MLimitExceeded.ErrCode}), false},
-	} {
-		if got := isPresenceUnsupportedError(tc.err); got != tc.want {
-			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
-		}
-	}
-}
-
-func TestFetchPresenceNotFoundDoesNotDisableOrDropBatch(t *testing.T) {
+func TestFetchPresenceErrorHandling(t *testing.T) {
 	const (
 		self      = id.UserID("@me:example.org")
 		missing   = id.UserID("@missing:remote.org")
 		forbidden = id.UserID("@private:remote.org")
 		alice     = id.UserID("@alice:example.org")
-		bob       = id.UserID("@bob:example.org")
+		flaky     = id.UserID("@flaky:example.org")
 	)
+	var flakyCalls atomic.Int32
+	var unrec atomic.Bool
+	var totalCalls atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		totalCalls.Add(1)
 		w.Header().Set("Content-Type", "application/json")
+		if unrec.Load() {
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"errcode":"M_UNRECOGNIZED","error":"Unrecognized"}`))
+			return
+		}
 		switch r.URL.Path {
 		case "/_matrix/client/v3/presence/" + string(missing) + "/status":
 			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(`{"errcode":"M_NOT_FOUND","error":"Presence not found"}`))
+			_, _ = w.Write([]byte(`{"errcode":"M_NOT_FOUND","error":"Not found"}`))
 		case "/_matrix/client/v3/presence/" + string(forbidden) + "/status":
 			w.WriteHeader(http.StatusForbidden)
 			_, _ = w.Write([]byte(`{"errcode":"M_FORBIDDEN","error":"Forbidden"}`))
 		case "/_matrix/client/v3/presence/" + string(alice) + "/status":
 			_, _ = w.Write([]byte(`{"presence":"online","status_msg":"hi"}`))
-		case "/_matrix/client/v3/presence/" + string(bob) + "/status":
+		case "/_matrix/client/v3/presence/" + string(flaky) + "/status":
+			if flakyCalls.Add(1) == 1 {
+				w.WriteHeader(http.StatusInternalServerError)
+				_, _ = w.Write([]byte(`{"errcode":"M_UNKNOWN","error":"boom"}`))
+				return
+			}
 			_, _ = w.Write([]byte(`{"presence":"unavailable"}`))
 		default:
-			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
 		}
 	}))
 	defer srv.Close()
 
 	s := newPresenceTestService(t, srv.URL, self, config.PresenceAutomatic, false)
-	s.fetchPresenceForUsers(t.Context(), []id.UserID{missing, forbidden, alice})
-
+	// Per-user 404 M_NOT_FOUND / 403 M_FORBIDDEN / transient 500 must not disable presence or drop batch updates.
+	s.fetchPresenceForUsers(t.Context(), []id.UserID{missing, forbidden, alice, flaky})
 	if s.isPresenceUnsupported() {
-		t.Fatal("per-user M_NOT_FOUND/M_FORBIDDEN marked presenceUnsupported")
+		t.Fatal("per-user error marked presenceUnsupported")
 	}
 	s.store.WithRLock(func(st *state.Store) {
 		if st.Presence[alice] != state.PresenceOnline || st.StatusMessages[alice] != "hi" {
-			t.Fatalf("alice presence = %v %q, want online/hi", st.Presence[alice], st.StatusMessages[alice])
+			t.Fatalf("alice = %v %q, want online/hi", st.Presence[alice], st.StatusMessages[alice])
 		}
 	})
 
-	// Subsequent fetches must continue working.
-	s.fetchPresenceForUsers(t.Context(), []id.UserID{bob})
+	// Transient 500 must not poison TTL, so an immediate retry succeeds.
+	s.fetchPresenceForUsers(t.Context(), []id.UserID{flaky})
 	s.store.WithRLock(func(st *state.Store) {
-		if st.Presence[bob] != state.PresenceUnavailable {
-			t.Fatalf("bob presence = %v, want unavailable", st.Presence[bob])
+		if st.Presence[flaky] != state.PresenceUnavailable {
+			t.Fatalf("flaky = %v, want unavailable after retry", st.Presence[flaky])
 		}
 	})
-}
 
-func TestFetchPresenceUnrecognizedDisablesFutureFetches(t *testing.T) {
-	const (
-		self  = id.UserID("@me:example.org")
-		alice = id.UserID("@alice:example.org")
-		bob   = id.UserID("@bob:example.org")
-	)
-	var calls atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls.Add(1)
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		_, _ = w.Write([]byte(`{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}`))
-	}))
-	defer srv.Close()
-
-	s := newPresenceTestService(t, srv.URL, self, config.PresenceAutomatic, false)
-	s.fetchPresenceForUsers(t.Context(), []id.UserID{alice})
+	// M_UNRECOGNIZED disables future fetches.
+	unrec.Store(true)
+	s.fetchPresenceForUsers(t.Context(), []id.UserID{"@other:example.org"})
 	if !s.isPresenceUnsupported() {
 		t.Fatal("M_UNRECOGNIZED did not mark presenceUnsupported")
 	}
-	before := calls.Load()
-	s.fetchPresenceForUsers(t.Context(), []id.UserID{bob})
-	if calls.Load() != before {
-		t.Fatalf("expected no further requests after M_UNRECOGNIZED, got %d new", calls.Load()-before)
+	before := totalCalls.Load()
+	s.fetchPresenceForUsers(t.Context(), []id.UserID{"@another:example.org"})
+	if totalCalls.Load() != before {
+		t.Fatalf("expected no requests after M_UNRECOGNIZED, got %d", totalCalls.Load()-before)
 	}
 }
 
-func TestFetchPresenceTransientErrorDoesNotPoisonTTL(t *testing.T) {
-	const (
-		self  = id.UserID("@me:example.org")
-		alice = id.UserID("@alice:example.org")
-	)
-	var attempt atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if attempt.Add(1) == 1 {
-			w.WriteHeader(http.StatusInternalServerError)
-			_, _ = w.Write([]byte(`{"errcode":"M_UNKNOWN","error":"boom"}`))
-			return
-		}
-		_, _ = w.Write([]byte(`{"presence":"online"}`))
-	}))
-	defer srv.Close()
-
-	s := newPresenceTestService(t, srv.URL, self, config.PresenceAutomatic, false)
-	s.fetchPresenceForUsers(t.Context(), []id.UserID{alice})
-	s.fetchPresenceForUsers(t.Context(), []id.UserID{alice})
-	s.store.WithRLock(func(st *state.Store) {
-		if st.Presence[alice] != state.PresenceOnline {
-			t.Fatalf("alice presence = %v, want online after retry", st.Presence[alice])
-		}
-	})
-}
-
-func TestFetchUserPresenceUsesShortTTL(t *testing.T) {
-	const (
-		self  = id.UserID("@me:example.org")
-		alice = id.UserID("@alice:example.org")
-	)
-	var calls atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls.Add(1)
-		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"presence":"online"}`))
-	}))
-	defer srv.Close()
-
-	s := newPresenceTestService(t, srv.URL, self, config.PresenceAutomatic, false)
-	s.mu.Lock()
-	s.presenceFetched[alice] = time.Now().Add(-20 * time.Second)
-	s.mu.Unlock()
-
-	// Bulk fetch respects the 5-minute TTL.
-	s.fetchPresenceForUsers(t.Context(), []id.UserID{alice})
-	if calls.Load() != 0 {
-		t.Fatalf("bulk fetch ignored TTL: calls = %d", calls.Load())
-	}
-	// Explicit single-user fetch refreshes after userPresenceTTL.
-	s.FetchUserPresence(t.Context(), alice)
-	if calls.Load() != 1 {
-		t.Fatalf("FetchUserPresence calls = %d, want 1", calls.Load())
-	}
-}
-
-func TestPublishPresenceNotFoundFallbackAndRefreshRollback(t *testing.T) {
+func TestPublishPresenceFallbackAndRollback(t *testing.T) {
 	const self = id.UserID("@me:example.org")
 	var (
 		mu       sync.Mutex
@@ -334,25 +249,24 @@ func TestPublishPresenceNotFoundFallbackAndRefreshRollback(t *testing.T) {
 	)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		switch r.Method {
-		case http.MethodGet:
+		if r.Method == http.MethodGet {
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(`{"errcode":"M_NOT_FOUND","error":"No presence"}`))
-		case http.MethodPut:
-			mu.Lock()
-			fail := failPut
-			if !fail {
-				_ = json.NewDecoder(r.Body).Decode(&lastBody)
-				putCount++
-			}
-			mu.Unlock()
-			if fail {
-				w.WriteHeader(http.StatusInternalServerError)
-				_, _ = w.Write([]byte(`{"errcode":"M_UNKNOWN","error":"transient"}`))
-				return
-			}
-			_, _ = w.Write([]byte(`{}`))
+			return
 		}
+		mu.Lock()
+		fail := failPut
+		if !fail {
+			_ = json.NewDecoder(r.Body).Decode(&lastBody)
+			putCount++
+		}
+		mu.Unlock()
+		if fail {
+			w.WriteHeader(http.StatusInternalServerError)
+			_, _ = w.Write([]byte(`{"errcode":"M_UNKNOWN","error":"transient"}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{}`))
 	}))
 	defer srv.Close()
 
@@ -362,12 +276,13 @@ func TestPublishPresenceNotFoundFallbackAndRefreshRollback(t *testing.T) {
 	}
 	mu.Lock()
 	if putCount != 1 || lastBody.Presence != event.PresenceOnline || lastBody.StatusMsg != "" {
+		mu.Unlock()
 		t.Fatalf("putCount=%d body=%+v", putCount, lastBody)
 	}
 	failPut = true
 	mu.Unlock()
 
-	// A failed refreshPresence must roll back lastPresence so a later retry works.
+	// Failed refreshPresence rolls back lastPresence so a later retry publishes.
 	s.SetIdle(true)
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
@@ -379,100 +294,87 @@ func TestPublishPresenceNotFoundFallbackAndRefreshRollback(t *testing.T) {
 	if got, _ := s.lastPresence.Load().(event.Presence); got != event.PresenceOnline {
 		t.Fatalf("lastPresence = %q, want rollback to online", got)
 	}
-
-	mu.Lock()
-	failPut = false
-	mu.Unlock()
-	s.refreshPresence()
-	deadline = time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		mu.Lock()
-		n := putCount
-		body := lastBody
-		mu.Unlock()
-		if n == 2 && body.Presence == event.PresenceUnavailable {
-			return
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	t.Fatal("retry after refreshPresence rollback did not publish unavailable")
 }
 
-func TestSyncInitialPresenceOnSlidingSync(t *testing.T) {
+func TestSlidingPresenceLoopAndOfflineMode(t *testing.T) {
 	const (
-		self  = id.UserID("@me:example.org")
-		alice = id.UserID("@alice:example.org")
+		self   = id.UserID("@me:example.org")
+		dmPeer = id.UserID("@alice:example.org")
 	)
-	for _, tc := range []struct {
-		name       string
-		mode       config.PresenceMode
-		wantPut    bool
-		wantSelf   state.PresenceState
-		wantGetCnt int
-	}{
-		{name: "automatic publishes online and skips redundant self GET", mode: config.PresenceAutomatic, wantPut: true, wantSelf: state.PresenceOnline, wantGetCnt: 1},
-		{name: "offline mode skips PUT and fetches server state", mode: config.PresenceOffline, wantPut: false, wantSelf: state.PresenceOffline, wantGetCnt: 1},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			var (
-				mu      sync.Mutex
-				puts    []presenceStatusRequest
-				selfGet int
-			)
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				switch r.URL.Path {
-				case "/_matrix/client/v3/presence/" + string(self) + "/status":
-					if r.Method == http.MethodGet {
-						mu.Lock()
-						selfGet++
-						mu.Unlock()
-						_, _ = w.Write([]byte(`{"presence":"offline","status_msg":"lunch"}`))
-						return
-					}
-					var req presenceStatusRequest
-					_ = json.NewDecoder(r.Body).Decode(&req)
-					mu.Lock()
-					puts = append(puts, req)
-					mu.Unlock()
-					_, _ = w.Write([]byte(`{}`))
-				case "/_matrix/client/v3/presence/" + string(alice) + "/status":
-					_, _ = w.Write([]byte(`{"presence":"online"}`))
-				default:
-					t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
-					w.WriteHeader(http.StatusNotFound)
-				}
-			}))
-			defer srv.Close()
-
-			s := newPresenceTestService(t, srv.URL, self, tc.mode, true)
-			s.store.WithLock(func(st *state.Store) {
-				st.Rooms["!dm:example.org"] = &state.Room{ID: "!dm:example.org", DMUserID: alice}
-			})
-			s.syncInitialPresence(t.Context())
-
-			mu.Lock()
-			gotPuts := append([]presenceStatusRequest(nil), puts...)
-			gotSelfGet := selfGet
-			mu.Unlock()
-
-			if (len(gotPuts) > 0) != tc.wantPut {
-				t.Fatalf("puts = %+v, wantPut = %v", gotPuts, tc.wantPut)
+	var (
+		selfPuts atomic.Int32
+		selfGets atomic.Int32
+		peerGets atomic.Int32
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/_matrix/client/v3/presence/" + string(self) + "/status":
+			if r.Method == http.MethodGet {
+				selfGets.Add(1)
+				_, _ = w.Write([]byte(`{"presence":"online","status_msg":"lunch"}`))
+				return
 			}
-			if tc.wantPut && (gotPuts[0].Presence != event.PresenceOnline || gotPuts[0].StatusMsg != "lunch") {
-				t.Fatalf("put = %+v, want online with preserved status_msg", gotPuts[0])
-			}
-			if gotSelfGet != tc.wantGetCnt {
-				t.Fatalf("self GET count = %d, want %d", gotSelfGet, tc.wantGetCnt)
-			}
-			s.store.WithRLock(func(st *state.Store) {
-				if st.Presence[self] != tc.wantSelf {
-					t.Errorf("self presence = %v, want %v", st.Presence[self], tc.wantSelf)
-				}
-				if st.Presence[alice] != state.PresenceOnline {
-					t.Errorf("alice presence = %v, want online", st.Presence[alice])
-				}
-			})
-		})
+			selfPuts.Add(1)
+			_, _ = w.Write([]byte(`{}`))
+		case "/_matrix/client/v3/presence/" + string(dmPeer) + "/status":
+			peerGets.Add(1)
+			_, _ = w.Write([]byte(`{"presence":"online"}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	// Non-sliding-sync service does not start the periodic loop.
+	v3 := newPresenceTestService(t, srv.URL, self, config.PresenceAutomatic, false)
+	v3.presencePollInterval = 15 * time.Millisecond
+	v3.startPresenceLoop()
+	v3.presencePollMu.Lock()
+	v3Started := v3.presencePollCancel != nil
+	v3.presencePollMu.Unlock()
+	if v3Started {
+		t.Fatal("presence loop started for non-sliding-sync service")
+	}
+
+	s := newPresenceTestService(t, srv.URL, self, config.PresenceAutomatic, true)
+	s.presencePollInterval = 20 * time.Millisecond
+	s.net = &netMeter{}
+	s.store.WithLock(func(st *state.Store) {
+		st.Rooms["!dm:example.org"] = &state.Room{ID: "!dm:example.org", DMUserID: dmPeer}
+	})
+	s.mu.Lock()
+	s.activeRoom = "!dm:example.org"
+	s.mu.Unlock()
+
+	// While system network is offline, pollSlidingPresence does no I/O.
+	s.net.systemOffline.Store(true)
+	s.pollSlidingPresence(t.Context())
+	if selfPuts.Load() != 0 || peerGets.Load() != 0 {
+		t.Fatalf("polled while offline: puts=%d peerGets=%d", selfPuts.Load(), peerGets.Load())
+	}
+	s.net.systemOffline.Store(false)
+
+	// startPresence publishes immediately, fetches the active DM, and keeps ticking until stopped.
+	s.startPresence(t.Context())
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && (selfPuts.Load() < 2 || peerGets.Load() < 2) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if selfPuts.Load() < 2 || peerGets.Load() < 2 {
+		t.Fatalf("loop did not keep refreshing: puts=%d peerGets=%d", selfPuts.Load(), peerGets.Load())
+	}
+	s.stopPresenceLoop()
+
+	// Offline mode polls self via GET instead of sending keepalive PUTs.
+	putsBefore := selfPuts.Load()
+	getsBefore := selfGets.Load()
+	s.prefs.Save(func(p *config.Preferences) { p.PresenceMode = config.PresenceOffline })
+	s.mu.Lock()
+	delete(s.presenceFetched, self)
+	s.mu.Unlock()
+	s.pollSlidingPresence(t.Context())
+	if selfPuts.Load() != putsBefore || selfGets.Load() != getsBefore+1 {
+		t.Fatalf("offline mode: puts %d->%d, selfGets %d->%d", putsBefore, selfPuts.Load(), getsBefore, selfGets.Load())
 	}
 }

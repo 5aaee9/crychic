@@ -249,7 +249,7 @@ func (s *Service) Start(ctx context.Context) error {
 			if !loaded {
 				s.loadInitialFromDB(ctx)
 			}
-			s.syncInitialPresence(ctx)
+			s.startPresence(ctx)
 		}()
 		go s.fetchServerCapabilities(ctx)
 	}
@@ -348,7 +348,7 @@ func (s *Service) ClearMediaCache(ctx context.Context) error {
 
 func (s *Service) reloadSession(ctx context.Context) {
 	s.loadInitialFromDB(ctx)
-	s.syncInitialPresence(ctx)
+	s.startPresence(ctx)
 }
 
 func (s *Service) loadInitialFromDB(ctx context.Context) {
@@ -396,6 +396,7 @@ func (s *Service) Stop() {
 	s.stopScheduledCheck()
 	s.flushRecentEmojiOnExit()
 	s.stopToDevicePoll()
+	s.stopPresenceLoop()
 	// hicli's Stop closes the database the searches use.
 	s.historySearch.reset()
 	if s.client != nil {

@@ -18,8 +18,8 @@ import (
 )
 
 const (
-	presenceTTL     = 5 * time.Minute
-	userPresenceTTL = 15 * time.Second
+	presenceTTL          = 5 * time.Minute
+	presencePollInterval = 25 * time.Second
 )
 
 // isPresenceUnsupportedError reports whether err means the homeserver does not
@@ -168,6 +168,7 @@ func (s *Service) fetchRoomPresence(ctx context.Context, roomID id.RoomID) {
 		return
 	}
 	const maxPerRoom = 24
+	var dmUser id.UserID
 	seen := make(map[id.UserID]struct{}, maxPerRoom)
 	users := make([]id.UserID, 0, maxPerRoom)
 	add := func(uid id.UserID) {
@@ -182,7 +183,8 @@ func (s *Service) fetchRoomPresence(ctx context.Context, roomID id.RoomID) {
 	}
 	s.store.WithRLock(func(st *state.Store) {
 		if r, ok := st.Rooms[roomID]; ok && r.DMUserID != "" {
-			add(r.DMUserID)
+			dmUser = r.DMUserID
+			add(dmUser)
 		}
 		tl := st.Timelines[roomID]
 		for i := len(tl) - 1; i >= 0 && len(users) < maxPerRoom; i-- {
@@ -195,6 +197,9 @@ func (s *Service) fetchRoomPresence(ctx context.Context, roomID id.RoomID) {
 			add(m.UserID)
 		}
 	})
+	if dmUser != "" && s.usesSlidingSync() {
+		s.fetchPresenceForUsersWithTTL(ctx, []id.UserID{dmUser}, s.presenceInterval())
+	}
 	s.fetchPresenceForUsers(ctx, users)
 }
 
@@ -204,7 +209,7 @@ func (s *Service) FetchUserPresence(ctx context.Context, userID id.UserID) {
 	if userID == "" {
 		return
 	}
-	s.fetchPresenceForUsersWithTTL(ctx, []id.UserID{userID}, userPresenceTTL)
+	s.fetchPresenceForUsersWithTTL(ctx, []id.UserID{userID}, s.presenceInterval())
 }
 
 func (s *Service) fetchPresenceForUsers(ctx context.Context, users []id.UserID) {
@@ -274,7 +279,7 @@ func (s *Service) fetchPresenceForUsersWithTTL(ctx context.Context, users []id.U
 				return
 			}
 
-			reqCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+			reqCtx, cancel := context.WithTimeout(mautrix.WithMaxRetries(ctx, 0), 8*time.Second)
 			resp, err := cli.Client.GetPresence(reqCtx, u)
 			cancel()
 			if err != nil {
