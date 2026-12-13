@@ -28,6 +28,7 @@ import (
 
 	"crychic/internal/cache"
 	"crychic/internal/config"
+	"crychic/internal/secretstore"
 	"crychic/internal/state"
 )
 
@@ -40,7 +41,7 @@ type Service struct {
 	cache   *cache.Store
 	sqlDB   *sql.DB
 	client  *hicli.HiClient
-	secrets SecretStore
+	secrets secretstore.Store
 
 	localCredentialProtection atomic.Uint32
 	homeserverTLS             atomic.Pointer[homeserverTLSObserver]
@@ -162,15 +163,8 @@ type Service struct {
 	rehostedPreviewImages *lruCache[rehostKey, rehostedImage]
 }
 
-// SecretStore keeps small application secrets in the platform's protected store.
-type SecretStore interface {
-	Get(account string) (string, bool, error)
-	Set(account, value string) error
-	Delete(account string) error
-}
-
 // NewService opens the local database and initializes the Matrix client.
-func NewService(dirs config.Dirs, log zerolog.Logger, store *state.Store, cacheStore *cache.Store, onChange func(), secrets ...SecretStore) (*Service, error) {
+func NewService(dirs config.Dirs, log zerolog.Logger, store *state.Store, cacheStore *cache.Store, onChange func(), secrets ...secretstore.Store) (*Service, error) {
 	svc := &Service{
 		dirs:                   dirs,
 		log:                    log,
@@ -221,7 +215,7 @@ func NewLocalService(store *state.Store) *Service {
 	return &Service{store: store}
 }
 
-func (s *Service) openClient(ctx context.Context, secrets SecretStore) error {
+func (s *Service) openClient(ctx context.Context, secrets secretstore.Store) error {
 	s.localCredentialProtection.Store(uint32(LocalCredentialProtectionUnknown))
 	s.homeserverTLS.Store(nil)
 	pickleKey, secure, err := loadOrCreatePickleKey(filepath.Join(s.dirs.Data, "pickle.key"), secrets, s.log)

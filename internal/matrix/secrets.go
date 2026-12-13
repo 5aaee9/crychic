@@ -11,6 +11,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"crychic/internal/secretstore"
 )
 
 type LocalCredentialProtection uint32
@@ -26,19 +28,19 @@ func (s *Service) LocalCredentialProtection() LocalCredentialProtection {
 }
 
 type profileSecrets struct {
-	SecretStore
+	secretstore.Store
 	prefix string
 }
 
 func (s profileSecrets) Get(account string) (string, bool, error) {
-	return s.SecretStore.Get(s.prefix + account)
+	return s.Store.Get(s.prefix + account)
 }
 func (s profileSecrets) Set(account, value string) error {
-	return s.SecretStore.Set(s.prefix+account, value)
+	return s.Store.Set(s.prefix+account, value)
 }
-func (s profileSecrets) Delete(account string) error { return s.SecretStore.Delete(s.prefix + account) }
+func (s profileSecrets) Delete(account string) error { return s.Store.Delete(s.prefix + account) }
 
-func secretsForProfile(dataDir string, store SecretStore) (SecretStore, error) {
+func secretsForProfile(dataDir string, store secretstore.Store) (secretstore.Store, error) {
 	path := filepath.Join(dataDir, "secrets.id")
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -59,7 +61,7 @@ func secretsForProfile(dataDir string, store SecretStore) (SecretStore, error) {
 	if err != nil || len(decoded) != 32 {
 		return nil, errors.New("invalid secure storage ID")
 	}
-	return profileSecrets{SecretStore: store, prefix: value + "/"}, nil
+	return profileSecrets{Store: store, prefix: value + "/"}, nil
 }
 
 // publishNewFile makes complete contents visible without replacing an existing file.

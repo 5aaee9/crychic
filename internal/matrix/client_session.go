@@ -5,8 +5,6 @@ package matrix
 
 import (
 	"context"
-	"crychic/internal/config"
-	"crychic/internal/state"
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
@@ -21,6 +19,10 @@ import (
 	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/config"
+	"crychic/internal/secretstore"
+	"crychic/internal/state"
 )
 
 func readPickleKey(path string) ([]byte, error) {
@@ -44,7 +46,7 @@ const pickleKeySecret = "matrix-pickle-key"
 // holds it. Without secure storage, or when the system has none, the key stays
 // in the file at path. A key file that secure storage refuses stays in use and
 // moves on a later launch.
-func loadOrCreatePickleKey(path string, secrets SecretStore, log zerolog.Logger) ([]byte, bool, error) {
+func loadOrCreatePickleKey(path string, secrets secretstore.Store, log zerolog.Logger) ([]byte, bool, error) {
 	if secrets != nil {
 		var err error
 		secrets, err = secretsForProfile(filepath.Dir(path), secrets)

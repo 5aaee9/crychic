@@ -12,6 +12,9 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/rs/zerolog"
+
+	"crychic/internal/secretstore"
+	"crychic/internal/secretstore/secretstoretest"
 )
 
 type testSecrets struct {
@@ -35,7 +38,7 @@ func (s *testSecrets) Set(name, value string) error {
 }
 func (s *testSecrets) Delete(name string) error { delete(s.values, name); return nil }
 
-func loadKey(t *testing.T, path string, store SecretStore) ([]byte, bool, error) {
+func loadKey(t *testing.T, path string, store secretstore.Store) ([]byte, bool, error) {
 	t.Helper()
 	return loadOrCreatePickleKey(path, store, zerolog.Nop())
 }
@@ -136,7 +139,7 @@ func TestSecurePickleKeyProfileIsolationAndMove(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	store := &testSecrets{}
+	store := &secretstoretest.Memory{}
 	key, _, err := loadKey(t, filepath.Join(first, "pickle.key"), store)
 	if err != nil {
 		t.Fatal(err)

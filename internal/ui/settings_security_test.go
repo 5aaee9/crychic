@@ -13,6 +13,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/matrix"
+	"crychic/internal/secretstore"
 	"crychic/internal/state"
 )
 
@@ -36,7 +37,7 @@ func (store testCredentialStore) Delete(account string) error {
 func TestPrivacySecurityLocalCredentials(t *testing.T) {
 	for _, tt := range []struct {
 		name     string
-		store    matrix.SecretStore
+		store    secretstore.Store
 		status   string
 		statusZH string
 	}{
