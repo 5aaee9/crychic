@@ -264,6 +264,8 @@ type Preferences struct {
 // Clone returns a deep copy of p safe to pass to background goroutines.
 func (p Preferences) Clone() Preferences {
 	p.Proxy = p.Proxy.Clone()
+	p.CollapsedTags = slices.Clone(p.CollapsedTags)
+	p.RoomHeaderActions = slices.Clone(p.RoomHeaderActions)
 	p.CollapsedSubSpaces = slices.Clone(p.CollapsedSubSpaces)
 	p.HiddenStickerPacks = slices.Clone(p.HiddenStickerPacks)
 	if p.RecentStickers != nil {
@@ -420,15 +422,20 @@ func LoadPreferences(dir string) Preferences {
 	if prefs.RightSidebarWidth < 240 || prefs.RightSidebarWidth > 520 {
 		prefs.RightSidebarWidth = 318
 	}
-	switch prefs.PresenceMode {
+	prefs.PresenceMode, prefs.AutoAwayMinutes = normalizePresence(prefs.PresenceMode, prefs.AutoAwayMinutes)
+	return prefs
+}
+
+func normalizePresence(mode PresenceMode, minutes int) (PresenceMode, int) {
+	switch mode {
 	case PresenceAutomatic, PresenceOnline, PresenceAway, PresenceOffline:
 	default:
-		prefs.PresenceMode = PresenceAutomatic
+		mode = PresenceAutomatic
 	}
-	if !slices.Contains(AutoAwayChoices, prefs.AutoAwayMinutes) {
-		prefs.AutoAwayMinutes = defaults.AutoAwayMinutes
+	if !slices.Contains(AutoAwayChoices, minutes) {
+		minutes = 5
 	}
-	return prefs
+	return mode, minutes
 }
 
 // SavePreferences writes preferences atomically to disk.

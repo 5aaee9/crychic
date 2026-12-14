@@ -111,17 +111,22 @@ func (prefs *TranslationPrefs) normalizeLoaded() {
 			provider.Endpoint = ""
 		}
 	}
-	for roomID, room := range prefs.Rooms {
+	prefs.Rooms = normalizeTranslationRooms(prefs.Rooms)
+}
+
+func normalizeTranslationRooms(rooms map[string]RoomTranslationPrefs) map[string]RoomTranslationPrefs {
+	for roomID, room := range rooms {
 		room.SourceLanguage = strings.TrimSpace(room.SourceLanguage)
 		room.TargetLanguage = strings.TrimSpace(room.TargetLanguage)
 		room.SendTargetLanguage = strings.TrimSpace(room.SendTargetLanguage)
 		if roomID == "" || (room.SourceLanguage == "" && room.TargetLanguage == "" && room.SendTargetLanguage == "" && !room.AutoTranslate) {
-			delete(prefs.Rooms, roomID)
+			delete(rooms, roomID)
 			continue
 		}
-		prefs.Rooms[roomID] = room
+		rooms[roomID] = room
 	}
-	if len(prefs.Rooms) == 0 {
-		prefs.Rooms = nil
+	if len(rooms) == 0 {
+		return nil
 	}
+	return rooms
 }
