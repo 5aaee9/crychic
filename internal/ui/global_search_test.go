@@ -502,14 +502,12 @@ func TestResolveMessageScope(t *testing.T) {
 	st.SpaceEdges["!sub:x.org"] = []id.RoomID{"!deep:x.org"}
 	st.LeftRooms["!old:x.org"] = &state.LeftRoom{Room: state.Room{ID: "!old:x.org", Name: "Old General"}}
 
-	var rooms, leftRooms []state.Room
-	for _, r := range st.Rooms {
-		rooms = append(rooms, *r)
+	a := &App{store: st}
+	refs := []searchScopeRef{{kind: messageFilterSpace, roomID: "!work:x.org"}, {roomID: "!gen:x.org"}}
+	combined := a.resolveMessageScope(refs, []messageFilter{{value: "Ops"}})
+	if !combined.equal(messageScope{filtered: true, rooms: []id.RoomID{"!deep:x.org", "!gen:x.org", "!ops:x.org"}}) {
+		t.Fatalf("combined space, room and typed filter: %+v", combined)
 	}
-	for _, lr := range st.LeftRooms {
-		leftRooms = append(leftRooms, lr.Room)
-	}
-
 	cases := []struct {
 		name    string
 		filters []messageFilter
@@ -551,35 +549,9 @@ func TestResolveMessageScope(t *testing.T) {
 		},
 	}
 	for _, tc := range cases {
-		got := resolveMessageScope(tc.filters, rooms, leftRooms, st.SpaceRoomIDs)
+		got := a.resolveMessageScope(nil, tc.filters)
 		if !got.equal(tc.want) {
 			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
-		}
-	}
-}
-
-func TestFormatMessageFilter(t *testing.T) {
-	pool := []state.Room{
-		{ID: "!a:x.org", Name: "General", CanonicalAlias: "#general:x.org"},
-		{ID: "!b:x.org", Name: "Dev"},
-		{ID: "!c:x.org", Name: "My Team"},
-		{ID: "!d:x.org", Name: "Dup"},
-		{ID: "!e:x.org", Name: "dup"},
-		{ID: "!f:x.org"},
-	}
-	cases := []struct {
-		room state.Room
-		want string
-	}{
-		{pool[0], "room:#general:x.org"},
-		{pool[1], "room:Dev"},
-		{pool[2], `room:"My Team"`},
-		{pool[3], "room:!d:x.org"},
-		{pool[5], "room:!f:x.org"},
-	}
-	for _, tc := range cases {
-		if got := formatMessageFilter(messageFilterRoom, tc.room, pool); got != tc.want {
-			t.Errorf("formatMessageFilter(%q) = %q, want %q", tc.room.ID, got, tc.want)
 		}
 	}
 }
@@ -655,14 +627,13 @@ func TestGlobalSearchFilterAutocomplete(t *testing.T) {
 	if !a.globalSearchOpen.Get() {
 		t.Fatal("completing a room filter must keep the palette open")
 	}
-	if got := a.globalSearchQuery.Get(); got != "room:#here:example.org " {
-		t.Fatalf("query after room completion = %q, want %q", got, "room:#here:example.org ")
+	if got := a.globalSearchQuery.Get(); got != "" {
+		t.Fatalf("query after room completion = %q", got)
 	}
+	app.Find("label:Remove Here")
 	requireTexts(t, app, "Recent Mentions")
 
-	// Clear and complete a space with whitespace in its name.
-	a.globalSearchMode.Set(paletteMessages)
-	a.globalSearchQuery.Set("space:ther")
+	app.Type("id:global-search-input", "space:ther")
 	app.Advance(0)
 	requireTexts(t, app, "Thermal Space")
 	app.Key("enter")
@@ -670,8 +641,48 @@ func TestGlobalSearchFilterAutocomplete(t *testing.T) {
 	if !a.globalSearchOpen.Get() {
 		t.Fatal("completing a space filter must keep the palette open")
 	}
-	if got := a.globalSearchQuery.Get(); got != `space:"Thermal Space" ` {
-		t.Fatalf("query after space completion = %q, want %q", got, `? space:"Thermal Space" `)
+	if got := a.globalSearchQuery.Get(); got != "" {
+		t.Fatalf("query after space completion = %q", got)
+	}
+	app.Find("label:Remove Thermal Space")
+	app.Resize(340, 640)
+	app.Advance(0)
+	input := app.Find("id:global-search-input").Frame
+	pill := app.Find("id:global-search-scopes").Frame
+	if input.Size.Width < 96 || input.Origin.X+input.Size.Width > 340 || pill.Size.Width <= 0 {
+		t.Fatalf("scope viewport=%+v input=%+v", pill, input)
+	}
+	app.Resize(1024, 720)
+	app.Advance(0)
+	app.Press("label:Remove Here")
+	app.Advance(0)
+	if !a.globalSearchOpen.Get() || len(a.globalSearchScopes.Get()) != 1 {
+		t.Fatal("removing one scope should keep the other and the palette")
+	}
+	app.KeyPress("id:global-search-input", "Backspace")
+	app.Advance(0)
+	if len(a.globalSearchScopes.Get()) != 0 || a.globalSearchMode.Get() != paletteMessages {
+		t.Fatal("Backspace should only remove the last scope")
+	}
+	app.Type("id:global-search-input", "deploy room:he ")
+	app.Advance(0)
+	if len(a.globalSearchScopes.Get()) != 0 || a.globalSearchQuery.Get() != "deploy room:he " {
+		t.Fatal("ambiguous filter must remain editable")
+	}
+	app.Clear("id:global-search-input")
+	app.Type("id:global-search-input", "deploy room:Here ")
+	app.Advance(0)
+	if a.globalSearchQuery.Get() != "deploy " {
+		t.Fatalf("query=%q", a.globalSearchQuery.Get())
+	}
+	app.Find("label:Remove Here")
+	app.Type("id:global-search-input", `space:"Thermal Space" `)
+	app.Advance(0)
+	app.Find("label:Remove Thermal Space")
+	app.Press("id:global-search-scope-!space:example.org")
+	app.Advance(0)
+	if a.globalSearchOpen.Get() || a.selectedSpace.Get() != "!space:example.org" {
+		t.Fatalf("space press: open=%v space=%v", a.globalSearchOpen.Get(), a.selectedSpace.Get())
 	}
 }
 
@@ -688,12 +699,19 @@ func TestRoomSearchUsesGlobalSearch(t *testing.T) {
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1024, 720))
 	app.Advance(0)
 
+	requireRoomScope := func(want id.RoomID) {
+		t.Helper()
+		field := app.Find("id:global-search-input")
+		refs := a.globalSearchScopes.Get()
+		if a.globalSearchMode.Get() != paletteMessages || field.Text != "" || !slices.Equal(refs, []searchScopeRef{{roomID: want}}) {
+			t.Fatalf("room search: mode=%v input=%q scopes=%v, want %s", a.globalSearchMode.Get(), field.Text, refs, want)
+		}
+		app.Find("id:global-search-scope-" + string(want))
+	}
 	// Mod+F opens global search pre-filtered to the active room and toggles closed.
 	app.Key("mod+f")
 	app.Advance(0)
-	if !a.globalSearchOpen.Get() || a.globalSearchMode.Get() != paletteMessages || a.globalSearchQuery.Get() != "room:#here:example.org " {
-		t.Fatalf("mod+f open: open=%v query=%q", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
-	}
+	requireRoomScope("!here:example.org")
 	app.Key("mod+f")
 	app.Advance(0)
 	if a.globalSearchOpen.Get() || a.globalSearchQuery.Get() != "" {
@@ -705,9 +723,7 @@ func TestRoomSearchUsesGlobalSearch(t *testing.T) {
 	app.Advance(0)
 	app.Key("mod+f")
 	app.Advance(0)
-	if !a.globalSearchOpen.Get() || a.globalSearchMode.Get() != paletteMessages || a.globalSearchQuery.Get() != "room:#here:example.org " {
-		t.Fatalf("mod+f from empty all: open=%v query=%q", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
-	}
+	requireRoomScope("!here:example.org")
 	app.Key("mod+f")
 	app.Advance(0)
 
@@ -723,14 +739,12 @@ func TestRoomSearchUsesGlobalSearch(t *testing.T) {
 	app.Key("mod+f")
 	app.Advance(0)
 
-	// Duplicate room names fall back to room ID when triggered from header button.
+	// Duplicate room names keep an exact scope when triggered from header button.
 	a.selectRoom("!dup1:example.org")
 	app.Advance(0)
 	app.Press("label:Search this room")
 	app.Advance(0)
-	if !a.globalSearchOpen.Get() || a.globalSearchMode.Get() != paletteMessages || a.globalSearchQuery.Get() != "room:!dup1:example.org " {
-		t.Fatalf("header search button: open=%v query=%q", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
-	}
+	requireRoomScope("!dup1:example.org")
 	if a.rightPane.Get() == "search" {
 		t.Fatal("header search button must not open legacy search right pane")
 	}
@@ -744,10 +758,22 @@ func TestRoomSearchUsesGlobalSearch(t *testing.T) {
 	app.Advance(0)
 	app.Key("enter")
 	app.Advance(0)
-	if !a.globalSearchOpen.Get() || a.globalSearchMode.Get() != paletteMessages || a.globalSearchQuery.Get() != "room:!dup1:example.org " {
-		t.Fatalf("command search this room: open=%v query=%q", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
-	}
+	requireRoomScope("!dup1:example.org")
 	app.Key("mod+f")
+	app.Advance(0)
+
+	const unnamed = "!h-ZPMH1wxhZOrFEEUgAxWso8QWjfCnG8BJ2JJKNWA4k"
+	st.WithLock(func(s *state.Store) { s.Rooms[unnamed] = &state.Room{ID: unnamed, Name: unnamed} })
+	a.openRoomMessageSearch(unnamed)
+	app.Advance(0)
+	requireRoomScope(unnamed)
+	app.Find("label:Remove Room")
+	app.Press("role:radio >> text:People")
+	app.Advance(0)
+	if len(a.globalSearchScopes.Get()) != 0 {
+		t.Fatal("switching to People kept a message scope")
+	}
+	app.Key("mod+k")
 	app.Advance(0)
 
 	// Mod+F with no room open falls back to unfiltered message search.
@@ -755,7 +781,7 @@ func TestRoomSearchUsesGlobalSearch(t *testing.T) {
 	app.Advance(0)
 	app.Key("mod+f")
 	app.Advance(0)
-	if !a.globalSearchOpen.Get() || a.globalSearchMode.Get() != paletteMessages || a.globalSearchQuery.Get() != "" {
+	if !a.globalSearchOpen.Get() || a.globalSearchMode.Get() != paletteMessages || a.globalSearchQuery.Get() != "" || len(a.globalSearchScopes.Get()) != 0 {
 		t.Fatalf("mod+f without room: open=%v query=%q", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
 	}
 	app.Key("mod+f")

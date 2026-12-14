@@ -803,6 +803,7 @@ func (a *App) adwUserPill(cx *core.Scope, opts adwUserPillOptions) core.Node {
 
 // adwRoomPillOptions configures an interactive Libadwaita room or space pill.
 type adwRoomPillOptions struct {
+	BeforeOpen    func()
 	TextScale     func() float32
 	OnRemove      func()
 	Target        func() string // Matrix room/space alias (#alias:server) or room ID (!id:server)
@@ -902,6 +903,9 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 
 	openTarget := func(jump bool) {
 		r := resolveRoom()
+		if opts.BeforeOpen != nil {
+			opts.BeforeOpen()
+		}
 		if a.detailsRoom != nil && a.detailsRoom.Get() != "" {
 			a.detailsRoom.Set("")
 		}

@@ -18,12 +18,13 @@ type modalState struct {
 	// createRoomPending is true while a creation runs or waits to be opened.
 	createRoomPending *core.Signal[bool]
 	// spaceLinkTarget is what the open dialog adds to spaces.
-	spaceLinkTarget   *core.Signal[spaceLinkTarget]
-	globalSearchOpen  *core.Signal[bool]
-	globalSearchMode  *core.Signal[paletteMode]
-	globalSearchQuery *core.Signal[string]
-	settingsOpen      *core.Signal[bool]
-	settingsTab       *core.Signal[string]
+	spaceLinkTarget    *core.Signal[spaceLinkTarget]
+	globalSearchOpen   *core.Signal[bool]
+	globalSearchScopes *core.Signal[[]searchScopeRef]
+	globalSearchMode   *core.Signal[paletteMode]
+	globalSearchQuery  *core.Signal[string]
+	settingsOpen       *core.Signal[bool]
+	settingsTab        *core.Signal[string]
 	// settingsReveal is the title of the settings row to reveal once its
 	// page shows.
 	settingsReveal   *core.Signal[string]

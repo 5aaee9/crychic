@@ -19,11 +19,9 @@ const (
 	messageFilterSpace
 )
 
-func (k messageFilterKind) prefix() string {
-	if k == messageFilterSpace {
-		return "space:"
-	}
-	return "room:"
+type searchScopeRef struct {
+	kind   messageFilterKind
+	roomID id.RoomID
 }
 
 type messageFilter struct {
@@ -82,6 +80,13 @@ func matchFilterPrefix(s string) (messageFilterKind, int, bool) {
 // at the end of full (unquoted with no trailing space, or with an unclosed
 // quote) is returned in editing for inline completion.
 func parseMessageQuery(full string) parsedMessageQuery {
+	parsed, _ := scanMessageQuery(full)
+	return parsed
+}
+
+// The second result locates a filter just completed with a trailing space.
+func scanMessageQuery(full string) (parsedMessageQuery, int) {
+	lastFilter := -1
 	var out parsedMessageQuery
 	var terms []string
 	i := 0
@@ -95,29 +100,26 @@ func parseMessageQuery(full string) parsedMessageQuery {
 		tokStart := i
 		if kind, plen, ok := matchFilterPrefix(full[tokStart:]); ok {
 			valStart := tokStart + plen
+			var val string
+			var complete bool
 			if valStart < len(full) && full[valStart] == '"' {
-				val, end, closed := scanQuotedValue(full, valStart)
-				i = end
-				if !closed {
-					out.editing = &editingMessageFilter{kind: kind, value: val, start: tokStart, end: end}
-					break
+				val, i, complete = scanQuotedValue(full, valStart)
+			} else {
+				i = valStart
+				for i < len(full) && full[i] != ' ' && full[i] != '\t' {
+					i++
 				}
-				if val != "" {
-					out.filters = append(out.filters, messageFilter{kind: kind, value: val})
-				}
-				continue
+				val = full[valStart:i]
+				complete = i < len(full)
 			}
-			end := valStart
-			for end < len(full) && full[end] != ' ' && full[end] != '\t' {
-				end++
-			}
-			val := full[valStart:end]
-			i = end
-			if end == len(full) {
-				out.editing = &editingMessageFilter{kind: kind, value: val, start: tokStart, end: end}
+			if !complete {
+				out.editing = &editingMessageFilter{kind: kind, value: val, start: tokStart, end: i}
 				break
 			}
 			if val != "" {
+				if i == len(full)-1 && full[i] == ' ' {
+					lastFilter = tokStart
+				}
 				out.filters = append(out.filters, messageFilter{kind: kind, value: val})
 			}
 			continue
@@ -133,7 +135,7 @@ func parseMessageQuery(full string) parsedMessageQuery {
 		terms = append(terms, full[tokStart:i])
 	}
 	out.text = strings.Join(terms, " ")
-	return out
+	return out, lastFilter
 }
 
 func scanQuotedValue(s string, openQuote int) (val string, end int, closed bool) {
@@ -155,114 +157,76 @@ func scanQuotedValue(s string, openQuote int) (val string, end int, closed bool)
 	return b.String(), i, false
 }
 
-func formatFilterValue(v string) string {
-	if !strings.ContainsAny(v, " \t\"\\") {
-		return v
+func (a *App) completedMessageScope(q string) (searchScopeRef, int, bool) {
+	if !strings.Contains(q, ":") {
+		return searchScopeRef{}, 0, false
 	}
-	var b strings.Builder
-	b.Grow(len(v) + 2)
-	b.WriteByte('"')
-	for i := 0; i < len(v); i++ {
-		if v[i] == '"' || v[i] == '\\' {
-			b.WriteByte('\\')
-		}
-		b.WriteByte(v[i])
+	parsed, start := scanMessageQuery(q)
+	if start < 0 {
+		return searchScopeRef{}, 0, false
 	}
-	b.WriteByte('"')
-	return b.String()
+	filter := parsed.filters[len(parsed.filters)-1]
+	matches := filter.targets(a.messageFilterPools())
+	if len(matches) != 1 {
+		return searchScopeRef{}, 0, false
+	}
+	return searchScopeRef{kind: filter.kind, roomID: matches[0].ID}, start, true
 }
 
-// formatMessageFilter formats a room: or space: filter token for r. It prefers
-// the canonical alias, then a unique display name (quoted when needed), and
-// falls back to the room ID when unnamed or ambiguous.
-func formatMessageFilter(kind messageFilterKind, r state.Room, pool []state.Room) string {
-	if r.CanonicalAlias != "" {
-		return kind.prefix() + string(r.CanonicalAlias)
-	}
-	if r.Name != "" {
-		unique := true
-		for _, other := range pool {
-			if other.ID != r.ID && strings.EqualFold(other.Name, r.Name) {
-				unique = false
-				break
+func (a *App) messageFilterPools() (rooms, spaces []state.Room) {
+	a.store.WithRLock(func(st *state.Store) {
+		for _, r := range st.Rooms {
+			if r == nil {
+				continue
+			}
+			if r.IsSpace {
+				spaces = append(spaces, *r)
+			} else {
+				rooms = append(rooms, *r)
 			}
 		}
-		if unique {
-			return kind.prefix() + formatFilterValue(r.Name)
+		for _, r := range st.LeftRooms {
+			if r != nil && !r.IsSpace {
+				rooms = append(rooms, r.Room)
+			}
 		}
-	}
-	return kind.prefix() + string(r.ID)
+	})
+	return rooms, spaces
 }
 
-func (a *App) formatFilterToken(kind messageFilterKind, r state.Room) string {
-	var pool []state.Room
-	if a.store != nil {
-		a.store.WithRLock(func(st *state.Store) {
-			if kind == messageFilterSpace {
-				for _, rm := range st.Rooms {
-					if rm != nil && rm.IsSpace {
-						pool = append(pool, *rm)
-					}
-				}
-				return
-			}
-			for _, rm := range st.Rooms {
-				if rm != nil && !rm.IsSpace {
-					pool = append(pool, *rm)
-				}
-			}
-			for _, lr := range st.LeftRooms {
-				if lr != nil && !lr.IsSpace {
-					pool = append(pool, lr.Room)
-				}
-			}
-		})
+func (f messageFilter) targets(rooms, spaces []state.Room) []state.Room {
+	if f.kind == messageFilterSpace {
+		return matchFilterTargets(spaces, f.value)
 	}
-	return formatMessageFilter(kind, r, pool)
+	return matchFilterTargets(rooms, f.value)
 }
 
-// resolveMessageScope resolves all room: and space: filters to the union of
-// their matched room IDs. Exact ID, alias, DM user, or name matches win over
-// substring matches so an autocompleted name does not pull in longer names.
-func resolveMessageScope(filters []messageFilter, rooms, leftRooms []state.Room, spaceRooms func(id.RoomID) []id.RoomID) messageScope {
-	if len(filters) == 0 {
+// Selected scopes use exact IDs even if several rooms share a name or alias.
+func (a *App) resolveMessageScope(refs []searchScopeRef, filters []messageFilter) messageScope {
+	if len(refs) == 0 && len(filters) == 0 {
 		return messageScope{}
 	}
-	var roomPool, spacePool []state.Room
-	for _, r := range rooms {
-		if r.IsSpace {
-			spacePool = append(spacePool, r)
+	var ids []id.RoomID
+	add := func(kind messageFilterKind, rid id.RoomID) {
+		if kind == messageFilterSpace {
+			ids = append(ids, a.store.SpaceRoomIDs(rid)...)
 		} else {
-			roomPool = append(roomPool, r)
+			ids = append(ids, rid)
 		}
 	}
-	for _, r := range leftRooms {
-		if !r.IsSpace {
-			roomPool = append(roomPool, r)
-		}
+	for _, ref := range refs {
+		add(ref.kind, ref.roomID)
 	}
-
-	matched := make(map[id.RoomID]struct{})
-	for _, f := range filters {
-		switch f.kind {
-		case messageFilterRoom:
-			for _, r := range matchFilterTargets(roomPool, f.value) {
-				matched[r.ID] = struct{}{}
-			}
-		case messageFilterSpace:
-			for _, sp := range matchFilterTargets(spacePool, f.value) {
-				for _, rid := range spaceRooms(sp.ID) {
-					matched[rid] = struct{}{}
-				}
+	if len(filters) > 0 {
+		rooms, spaces := a.messageFilterPools()
+		for _, f := range filters {
+			for _, r := range f.targets(rooms, spaces) {
+				add(f.kind, r.ID)
 			}
 		}
-	}
-	ids := make([]id.RoomID, 0, len(matched))
-	for rid := range matched {
-		ids = append(ids, rid)
 	}
 	slices.Sort(ids)
-	return messageScope{filtered: true, rooms: ids}
+	return messageScope{filtered: true, rooms: slices.Compact(ids)}
 }
 
 func matchFilterTargets(pool []state.Room, value string) []state.Room {

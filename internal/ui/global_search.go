@@ -156,6 +156,7 @@ func (a *App) openGlobalSearchIn(mode paletteMode) {
 	if a.globalSearchOpen == nil {
 		return
 	}
+	a.globalSearchScopes.Set(nil)
 	a.globalSearchMode.Set(mode)
 	a.globalSearchQuery.Set("")
 	a.globalSearchOpen.Set(true)
@@ -167,35 +168,67 @@ func (a *App) openRoomMessageSearch(roomID id.RoomID) {
 	if a.globalSearchOpen == nil {
 		return
 	}
-	if roomID == "" || a.store == nil {
-		a.openGlobalSearchIn(paletteMessages)
-		return
+	var refs []searchScopeRef
+	if roomID != "" && a.store != nil {
+		a.store.WithRLock(func(st *state.Store) {
+			if r := st.TimelineRoomLocked(roomID); r != nil {
+				kind := messageFilterRoom
+				if r.IsSpace {
+					kind = messageFilterSpace
+				}
+				refs = []searchScopeRef{{kind: kind, roomID: roomID}}
+			}
+		})
 	}
-	var target state.Room
-	var found bool
-	a.store.WithRLock(func(st *state.Store) {
-		if r := st.TimelineRoomLocked(roomID); r != nil {
-			target = *r
-			found = true
-		}
-	})
-	if !found {
-		a.openGlobalSearchIn(paletteMessages)
-		return
-	}
-	kind := messageFilterRoom
-	if target.IsSpace {
-		kind = messageFilterSpace
-	}
-	tok := a.formatFilterToken(kind, target)
+	a.globalSearchScopes.Set(refs)
 	a.globalSearchMode.Set(paletteMessages)
-	a.globalSearchQuery.Set(tok + " ")
+	a.globalSearchQuery.Set("")
 	a.globalSearchOpen.Set(true)
+}
+
+func (a *App) searchScopePills(scroll *core.Ref, remove func(searchScopeRef), closeDialog func()) core.Node {
+	scopes := a.globalSearchScopes
+	key := func(ref searchScopeRef) string { return string(ref.roomID) }
+	pill := func(cx *core.Scope, item func() searchScopeRef, _ func() int) core.Node {
+		ref := item()
+		return a.adwRoomPill(cx, adwRoomPillOptions{
+			Target: func() string { return string(ref.roomID) },
+			LabelFormat: func(name string) string {
+				if name != "" && name != string(ref.roomID) {
+					return name
+				}
+				if ref.kind == messageFilterSpace {
+					return locales.DetailsKindSpace(cx)
+				}
+				return locales.DetailsKindRoom(cx)
+			},
+			TestID:     "global-search-scope-" + string(ref.roomID),
+			BeforeOpen: closeDialog,
+			OnRemove:   func() { remove(ref) },
+		})
+	}
+	return core.Show{
+		When: func() bool { return len(scopes.Get()) > 0 },
+		Then: func(*core.Scope) core.Node {
+			return core.Scroll{
+				Ref:           scroll,
+				TestID:        "global-search-scopes",
+				Horizontal:    true,
+				HideIndicator: true,
+				Style:         core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Height: core.Pt(32)},
+				Children: []core.Node{core.View{
+					Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, Height: core.Pt(32), FlexShrink: core.NoShrink},
+					Children: []core.Node{core.Each(scopes.Get, key, pill)},
+				}},
+			}
+		},
+	}
 }
 
 func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 	open := a.globalSearchOpen
 	query := a.globalSearchQuery
+	scopes := a.globalSearchScopes
 	parsed := core.NewMemoFunc(cx, func() paletteParsed {
 		q := query.Get()
 		mode := a.globalSearchMode.Get()
@@ -248,23 +281,10 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 			return messageScope{}
 		}
 		p := parsed.Get()
-		if !p.searchingMessages() || p.msg.editing != nil || len(p.msg.filters) == 0 {
+		if !p.searchingMessages() || p.msg.editing != nil {
 			return messageScope{}
 		}
-		var rooms, leftRooms []state.Room
-		a.store.WithRLock(func(st *state.Store) {
-			for _, r := range st.Rooms {
-				if r != nil {
-					rooms = append(rooms, *r)
-				}
-			}
-			for _, lr := range st.LeftRooms {
-				if lr != nil && !lr.IsSpace {
-					leftRooms = append(leftRooms, lr.Room)
-				}
-			}
-		})
-		return resolveMessageScope(p.msg.filters, rooms, leftRooms, a.store.SpaceRoomIDs)
+		return a.resolveMessageScope(scopes.Get(), p.msg.filters)
 	}, messageScope.equal)
 	messages := a.newMessageSearch(cx, msgScope.Get, func() string {
 		p := parsed.Get()
@@ -407,6 +427,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 	commandRef := new(base.CommandRef)
 	closeDialog := func() {
 		open.Set(false)
+		scopes.Set(nil)
 		query.Set("")
 		a.globalSearchMode.Set(paletteAll)
 		serverDraft.Set("")
@@ -465,8 +486,27 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 			})
 		}()
 	}
+	scopeScroll := new(core.Ref)
+	addScope := func(ref searchScopeRef) {
+		a.globalSearchMode.Set(paletteMessages)
+		refs := scopes.GetUntracked()
+		if !slices.Contains(refs, ref) {
+			scopes.Set(append(slices.Clone(refs), ref))
+			cx.Post(func() { scopeScroll.ScrollToEnd(false) })
+		}
+	}
+	removeScope := func(ref searchScopeRef) {
+		refs := scopes.GetUntracked()
+		if i := slices.Index(refs, ref); i >= 0 {
+			scopes.Set(slices.Delete(slices.Clone(refs), i, i+1))
+		}
+		commandRef.Focus()
+	}
 	narrowTo := func(m paletteMode) func() {
 		return func() {
+			if m != paletteMessages {
+				scopes.Set(nil)
+			}
 			a.globalSearchMode.Set(m)
 			commandRef.Focus()
 		}
@@ -591,8 +631,8 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 			p := parsed.GetUntracked()
 			if e := p.msg.editing; e != nil {
 				q := query.GetUntracked()
-				tok := a.formatFilterToken(e.kind, r.room)
-				query.Set(q[:e.start] + tok + " " + q[e.end:])
+				addScope(searchScopeRef{kind: e.kind, roomID: r.room.ID})
+				query.Set(q[:e.start] + q[e.end:])
 				commandRef.Focus()
 			}
 		case paletteUserRow:
@@ -627,6 +667,12 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 			if m, body := splitPalettePrefix(q); m != paletteAll {
 				a.globalSearchMode.Set(m)
 				q = body
+			}
+		}
+		if m := a.globalSearchMode.GetUntracked(); (m == paletteAll || m == paletteMessages) && strings.HasSuffix(q, " ") {
+			if ref, start, ok := a.completedMessageScope(q); ok {
+				addScope(ref)
+				q = q[:start]
 			}
 		}
 		query.Set(q)
@@ -678,12 +724,12 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 				BorderColor: a.roles().Hairline,
 			}
 		},
-		SearchPrefix: core.Icon{
+		SearchPrefix: core.Group{core.Icon{
 			SVG: lucide.Search(),
 			StyleFunc: func() core.Style {
 				return core.Style{FontSize: 16, Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
 			},
-		},
+		}, a.searchScopePills(scopeScroll, removeScope, closeDialog)},
 		SearchField: func(in core.Input) core.Node {
 			in.TestID = "global-search-input"
 			composing = false
@@ -697,7 +743,11 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 			}
 			in.OnKeyPress = func(key string) {
 				if key == "Backspace" && !composing && query.GetUntracked() == "" {
-					a.globalSearchMode.Set(paletteAll)
+					if refs := scopes.GetUntracked(); len(refs) > 0 {
+						removeScope(refs[len(refs)-1])
+					} else {
+						a.globalSearchMode.Set(paletteAll)
+					}
 				}
 			}
 			in.StyleFunc = func() core.Style {
@@ -705,7 +755,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 				return core.Style{
 					FlexGrow:         1,
 					FlexShrink:       core.Shrink(1),
-					MinWidth:         core.Pt(0),
+					MinWidth:         core.Pt(96),
 					Padding:          core.All(0),
 					BorderWidth:      0,
 					Background:       core.Transparent,
