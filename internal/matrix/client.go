@@ -21,6 +21,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli"
+	"crychic/internal/hicli/database"
 
 	"crychic/internal/cache"
 	"crychic/internal/config"
@@ -234,7 +235,7 @@ func (s *Service) openClient(ctx context.Context, secrets secretstore.Store) err
 	}
 	dbPath := filepath.Join(s.dirs.Data, "matrix.db")
 	dsn := fmt.Sprintf("file:%s?_pragma=foreign_keys(ON)&_pragma=synchronous(NORMAL)&_pragma=journal_size_limit(67108864)", dbPath)
-	sqlDB, err := sqlite.Open(dsn, searchTextFunction())
+	sqlDB, err := sqlite.Open(dsn, database.SearchTextFunction())
 	if err != nil {
 		return fmt.Errorf("open matrix sqlite db: %w", err)
 	}
@@ -291,28 +292,6 @@ func (s *Service) openClient(ctx context.Context, secrets secretstore.Store) err
 	for _, c := range s.media.clients() {
 		s.net.meterClient(c)
 	}
-	if err := s.ensureReadPositionTable(ctx); err != nil {
-		_ = sqlDB.Close()
-		s.sqlDB = nil
-		return fmt.Errorf("init read positions table: %w", err)
-	}
-	if err := ensureRevealedMediaSchema(ctx, s.sqlDB); err != nil {
-		_ = sqlDB.Close()
-		s.sqlDB = nil
-		return fmt.Errorf("init revealed media table: %w", err)
-	}
-	if err := ensureURLPreviewSchema(ctx, s.sqlDB); err != nil {
-		_ = sqlDB.Close()
-		s.sqlDB = nil
-		return fmt.Errorf("init link preview table: %w", err)
-	}
-	if err := ensureScheduledSchema(ctx, s.sqlDB); err != nil {
-		_ = sqlDB.Close()
-		s.sqlDB = nil
-		return fmt.Errorf("init scheduled messages table: %w", err)
-	}
-	// The search index's triggers sit on gomuks' event table, so they must
-	// exist before the first sync.
 	if err := s.client.DB.Upgrade(ctx); err != nil {
 		_ = sqlDB.Close()
 		s.sqlDB = nil
@@ -326,11 +305,6 @@ func (s *Service) openClient(ctx context.Context, secrets secretstore.Store) err
 			return fmt.Errorf("protect account tokens: %w", err)
 		}
 		protection = LocalCredentialProtectionSystemStorage
-	}
-	if err := ensureSearchIndex(ctx, sqlDB); err != nil {
-		_ = sqlDB.Close()
-		s.sqlDB = nil
-		return fmt.Errorf("init search index: %w", err)
 	}
 	s.localCredentialProtection.Store(uint32(protection))
 	return nil

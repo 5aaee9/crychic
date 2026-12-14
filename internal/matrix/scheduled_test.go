@@ -5,34 +5,18 @@ package matrix
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"crychic/internal/hicli"
-	"github.com/liustack/sqlite"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/state"
 )
-
-func openScheduledTestDB(t *testing.T) *sql.DB {
-	t.Helper()
-	db, err := sqlite.Open("file:" + filepath.Join(t.TempDir(), "matrix.db"))
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	if err := ensureScheduledSchema(context.Background(), db); err != nil {
-		t.Fatalf("ensure schema: %v", err)
-	}
-	return db
-}
 
 // newScheduledTestService returns a service whose homeserver answers with
 // respond and which keeps scheduled messages in a fresh database.
@@ -42,10 +26,11 @@ func newScheduledTestService(t *testing.T, support DelayedEventsSupport, respond
 	caps := defaultServerCapabilities()
 	caps.Loaded = true
 	caps.DelayedEvents = support
+	db, _ := openMatrixTestDB(t, t.TempDir()+"/matrix.db")
 	svc := &Service{
 		store:      state.NewStore(),
 		client:     &hicli.HiClient{Client: cli},
-		sqlDB:      openScheduledTestDB(t),
+		sqlDB:      db,
 		serverCaps: caps,
 	}
 	t.Cleanup(svc.stopScheduledCheck)
@@ -53,7 +38,7 @@ func newScheduledTestService(t *testing.T, support DelayedEventsSupport, respond
 }
 
 func TestScheduledDBRoundTrip(t *testing.T) {
-	db := openScheduledTestDB(t)
+	db, _ := openMatrixTestDB(t, t.TempDir()+"/matrix.db")
 	ctx := context.Background()
 	sendAt := time.UnixMilli(1800000000123)
 	msg := state.ScheduledMessage{
@@ -90,6 +75,7 @@ func TestScheduledDBRoundTrip(t *testing.T) {
 		t.Errorf("send time = %v, want %v", got[0].SendAt, sendAt)
 	}
 	got[0].SendAt = sendAt
+	msg.ReplySender = "" // The reply target is not stored locally.
 	if got[0] != msg {
 		t.Errorf("loaded %+v, want %+v", got[0], msg)
 	}
@@ -97,9 +83,6 @@ func TestScheduledDBRoundTrip(t *testing.T) {
 
 func TestScheduledDBNilIsNoop(t *testing.T) {
 	ctx := context.Background()
-	if err := ensureScheduledSchema(ctx, nil); err != nil {
-		t.Error(err)
-	}
 	if err := saveScheduledDB(ctx, nil, state.ScheduledMessage{DelayID: "a", RoomID: "!r:x"}); err != nil {
 		t.Error(err)
 	}

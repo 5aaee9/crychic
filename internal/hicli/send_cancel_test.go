@@ -45,7 +45,7 @@ func newSendTestServer(t *testing.T) *sendTestServer {
 		started:  make(chan string, 4),
 		release:  make(chan struct{}),
 	}
-	sqlDB, err := sqlite.Open("file:" + filepath.Join(t.TempDir(), "hicli.db") + "?_pragma=foreign_keys(ON)")
+	sqlDB, err := sqlite.Open("file:"+filepath.Join(t.TempDir(), "hicli.db")+"?_pragma=foreign_keys(ON)", database.SearchTextFunction())
 	if err != nil {
 		t.Fatal(err)
 	}

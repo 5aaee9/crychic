@@ -120,37 +120,20 @@ func (s *Service) fetchURLPreview(ctx context.Context, rawURL string) (*state.Li
 	return preview, nil
 }
 
-func ensureURLPreviewSchema(ctx context.Context, db *sql.DB) error {
-	if db == nil {
-		return nil
-	}
-	// preview is NULL for URLs known to have no preview.
-	_, err := db.ExecContext(ctx, `
-		CREATE TABLE IF NOT EXISTS crychic_url_previews (
-			url        TEXT PRIMARY KEY,
-			preview    TEXT,
-			fetched_at INTEGER NOT NULL
-		);
-	`)
-	return err
-}
-
 func saveURLPreviewDB(ctx context.Context, db *sql.DB, rawURL string, p *state.LinkPreview, at time.Time) error {
 	if db == nil {
 		return nil
 	}
-	var data sql.NullString
-	if p != nil {
-		raw, err := json.Marshal(p)
-		if err != nil {
-			return err
-		}
-		data = sql.NullString{String: string(raw), Valid: true}
+	// Homeserver previews use the requested URL and never carry bundled encrypted files.
+	hit := p != nil
+	if !hit {
+		p = &state.LinkPreview{}
 	}
 	_, err := db.ExecContext(ctx,
-		`INSERT INTO crychic_url_previews (url, preview, fetched_at) VALUES (?, ?, ?)
-		 ON CONFLICT(url) DO UPDATE SET preview = excluded.preview, fetched_at = excluded.fetched_at`,
-		rawURL, data, at.UnixMilli(),
+		`INSERT OR REPLACE INTO crychic_url_previews
+		 (url, has_preview, title, description, site_name, image_mxc, image_mime, image_width, image_height, fetched_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		rawURL, hit, p.Title, p.Description, p.SiteName, p.ImageMXC, p.ImageMime, p.ImageWidth, p.ImageHeight, at.UnixMilli(),
 	)
 	return err
 }
@@ -166,8 +149,8 @@ func loadURLPreviewsDB(ctx context.Context, db *sql.DB, now time.Time) ([]string
 		return nil, nil, err
 	}
 	rows, err := db.QueryContext(ctx, `
-		SELECT url, preview FROM (
-			SELECT url, preview, fetched_at FROM crychic_url_previews ORDER BY fetched_at DESC LIMIT ?
+		SELECT url, has_preview, title, description, site_name, image_mxc, image_mime, image_width, image_height FROM (
+			SELECT * FROM crychic_url_previews ORDER BY fetched_at DESC LIMIT ?
 		) ORDER BY fetched_at ASC`, linkPreviewCacheMax)
 	if err != nil {
 		return nil, nil, err
@@ -176,19 +159,15 @@ func loadURLPreviewsDB(ctx context.Context, db *sql.DB, now time.Time) ([]string
 	var urls []string
 	var previews []*state.LinkPreview
 	for rows.Next() {
-		var u string
-		var data sql.NullString
-		if err := rows.Scan(&u, &data); err != nil {
+		var hit bool
+		p := new(state.LinkPreview)
+		if err := rows.Scan(&p.URL, &hit, &p.Title, &p.Description, &p.SiteName, &p.ImageMXC, &p.ImageMime, &p.ImageWidth, &p.ImageHeight); err != nil {
 			return nil, nil, err
 		}
-		var p *state.LinkPreview
-		if data.Valid {
-			p = new(state.LinkPreview)
-			if json.Unmarshal([]byte(data.String), p) != nil {
-				continue
-			}
+		urls = append(urls, p.URL)
+		if !hit {
+			p = nil
 		}
-		urls = append(urls, u)
 		previews = append(previews, p)
 	}
 	return urls, previews, rows.Err()

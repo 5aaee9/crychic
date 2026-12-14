@@ -335,20 +335,6 @@ func (s *Service) SetRoomMediaPreviews(ctx context.Context, roomID id.RoomID, v 
 	return nil
 }
 
-func ensureRevealedMediaSchema(ctx context.Context, db *sql.DB) error {
-	if db == nil {
-		return nil
-	}
-	_, err := db.ExecContext(ctx, `
-		CREATE TABLE IF NOT EXISTS crychic_revealed_media (
-			event_id    TEXT PRIMARY KEY,
-			room_id     TEXT NOT NULL,
-			revealed_at INTEGER NOT NULL
-		);
-	`)
-	return err
-}
-
 func saveRevealedMediaDB(ctx context.Context, db *sql.DB, roomID id.RoomID, eventID id.EventID) error {
 	_, err := db.ExecContext(ctx,
 		`INSERT INTO crychic_revealed_media (event_id, room_id, revealed_at) VALUES (?, ?, ?)

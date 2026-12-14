@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/liustack/sqlite"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 
@@ -72,16 +71,9 @@ func TestIsPreviewMiss(t *testing.T) {
 
 func TestURLPreviewsPersist(t *testing.T) {
 	ctx := context.Background()
-	db, err := sqlite.Open("file:" + t.TempDir() + "/matrix.db")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if err := ensureURLPreviewSchema(ctx, db); err != nil {
-		t.Fatal(err)
-	}
+	db, _ := openMatrixTestDB(t, t.TempDir()+"/matrix.db")
 	now := time.Now()
-	hit := &state.LinkPreview{URL: "https://example.org/hit", Title: "Hit", ImageMXC: "mxc://s/x", ImageWidth: 4}
+	hit := &state.LinkPreview{URL: "https://example.org/hit", Title: "Hit", Description: "body", SiteName: "site", ImageMime: "image/png", ImageHeight: 3, ImageMXC: "mxc://s/x", ImageWidth: 4}
 	for _, row := range []struct {
 		url string
 		p   *state.LinkPreview

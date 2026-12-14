@@ -14,26 +14,6 @@ import (
 	"crychic/internal/state"
 )
 
-func ensureReadPositionSchema(ctx context.Context, db *sql.DB) error {
-	if db == nil {
-		return nil
-	}
-	const schema = `
-		CREATE TABLE IF NOT EXISTS crychic_read_positions (
-			room_id              TEXT PRIMARY KEY,
-			last_read_event      TEXT NOT NULL,
-			last_read_ts         INTEGER NOT NULL,
-			scroll_anchor_event  TEXT NOT NULL DEFAULT '',
-			scroll_anchor_offset REAL NOT NULL DEFAULT 0,
-			updated_at           INTEGER NOT NULL
-		);
-	`
-	if _, err := db.ExecContext(ctx, schema); err != nil {
-		return err
-	}
-	return nil
-}
-
 func saveReadPositionDB(ctx context.Context, db *sql.DB, roomID id.RoomID, pos state.ReadPosition) error {
 	if db == nil || roomID == "" || (pos.EventID == "" && pos.ScrollAnchorID == "") {
 		return nil
@@ -102,10 +82,6 @@ func clearReadPositionsDB(ctx context.Context, db *sql.DB) error {
 	}
 	_, err := db.ExecContext(ctx, `DELETE FROM crychic_read_positions`)
 	return err
-}
-
-func (s *Service) ensureReadPositionTable(ctx context.Context) error {
-	return ensureReadPositionSchema(ctx, s.sqlDB)
 }
 
 func (s *Service) loadReadPositions(ctx context.Context) {

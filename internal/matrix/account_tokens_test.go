@@ -20,9 +20,9 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
-func openTokenTestDB(t *testing.T, path string) (*sql.DB, *database.Database) {
+func openMatrixTestDB(t *testing.T, path string) (*sql.DB, *database.Database) {
 	t.Helper()
-	raw, err := sqlite.Open("file:" + path + "?_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)")
+	raw, err := sqlite.Open("file:"+path+"?_pragma=journal_mode(WAL)&_pragma=foreign_keys(ON)", database.SearchTextFunction())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func openTokenTestDB(t *testing.T, path string) (*sql.DB, *database.Database) {
 func TestEncryptedAccountTokensMigrationRefreshRestart(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "matrix.db")
-	raw, db := openTokenTestDB(t, path)
+	raw, db := openMatrixTestDB(t, path)
 	key := bytes.Repeat([]byte{3}, 32)
 	account := &database.Account{UserID: "@alice:example.org", DeviceID: "DEVICE", HomeserverURL: "https://example.org", AccessToken: "legacy-access-token-unique-marker", RefreshToken: "legacy-refresh-token-unique-marker", ClientID: "client", Expiry: jsontime.UM(time.Now().Add(time.Hour))}
 	if err := db.Account.Put(ctx, account); err != nil {
@@ -54,7 +54,7 @@ func TestEncryptedAccountTokensMigrationRefreshRestart(t *testing.T) {
 	if err := raw.QueryRow("SELECT version, compat FROM version").Scan(&version, &compat); err != nil {
 		t.Fatal(err)
 	}
-	if version != 34 || compat != 10 {
+	if version != 35 || compat != 10 {
 		t.Fatalf("upstream version changed to %d, compat %d", version, compat)
 	}
 	if err := raw.QueryRow("SELECT version FROM hicli_account_token_version").Scan(&version); err != nil || version != 1 {
@@ -99,7 +99,7 @@ func TestEncryptedAccountTokensMigrationRefreshRestart(t *testing.T) {
 	if err := raw.Close(); err != nil {
 		t.Fatal(err)
 	}
-	_, reopened := openTokenTestDB(t, path)
+	_, reopened := openMatrixTestDB(t, path)
 	if _, err := reopened.Account.Get(ctx, account.UserID); err == nil {
 		t.Fatal("read encrypted tokens without a key")
 	}
@@ -121,7 +121,7 @@ func TestEncryptedAccountTokensMigrationRefreshRestart(t *testing.T) {
 func TestEncryptedAccountTokensCleanupRetry(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "matrix.db")
-	raw, db := openTokenTestDB(t, path)
+	raw, db := openMatrixTestDB(t, path)
 	account := &database.Account{UserID: "@alice:example.org", DeviceID: "D", HomeserverURL: "https://example.org", AccessToken: "legacy"}
 	if err := db.Account.Put(ctx, account); err != nil {
 		t.Fatal(err)
@@ -155,7 +155,7 @@ func TestEncryptedAccountTokensCleanupRetry(t *testing.T) {
 
 func TestEncryptedAccountTokensFailedRefresh(t *testing.T) {
 	ctx := context.Background()
-	raw, db := openTokenTestDB(t, filepath.Join(t.TempDir(), "matrix.db"))
+	raw, db := openMatrixTestDB(t, filepath.Join(t.TempDir(), "matrix.db"))
 	key := bytes.Repeat([]byte{5}, 32)
 	if err := db.Account.EncryptTokens(ctx, key); err != nil {
 		t.Fatal(err)

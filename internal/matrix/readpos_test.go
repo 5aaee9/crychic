@@ -9,14 +9,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
-	"github.com/liustack/sqlite"
-	"go.mau.fi/util/dbutil"
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
@@ -27,17 +24,8 @@ import (
 )
 
 func TestReadPositionsDBRoundTrip(t *testing.T) {
-	dbPath := filepath.Join(t.TempDir(), "matrix.db")
-	db, err := sqlite.Open("file:" + dbPath)
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	defer func() { _ = db.Close() }()
-
+	db, _ := openMatrixTestDB(t, t.TempDir()+"/matrix.db")
 	ctx := context.Background()
-	if err := ensureReadPositionSchema(ctx, db); err != nil {
-		t.Fatalf("ensure schema: %v", err)
-	}
 
 	rid1 := id.RoomID("!r1:example.org")
 	rid2 := id.RoomID("!r2:example.org")
@@ -99,17 +87,8 @@ func TestEarliestTimelineRowIDIncludesNegative(t *testing.T) {
 }
 
 func TestServiceQueueAndFlushReadPositions(t *testing.T) {
-	dbPath := filepath.Join(t.TempDir(), "matrix.db")
-	db, err := sqlite.Open("file:" + dbPath)
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	defer func() { _ = db.Close() }()
-
+	db, _ := openMatrixTestDB(t, t.TempDir()+"/matrix.db")
 	ctx := context.Background()
-	if err := ensureReadPositionSchema(ctx, db); err != nil {
-		t.Fatalf("ensure schema: %v", err)
-	}
 
 	svc := &Service{sqlDB: db, readSaveDebounce: time.Hour}
 	r1 := id.RoomID("!r1:example.org")
@@ -140,21 +119,7 @@ func TestMarkReadUsesConfiguredReceiptType(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	dbPath := filepath.Join(t.TempDir(), "matrix.db")
-	sqlDB, err := sqlite.Open("file:" + dbPath)
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	defer func() { _ = sqlDB.Close() }()
-
-	rawDB, err := dbutil.NewWithDB(sqlDB, "sqlite3")
-	if err != nil {
-		t.Fatalf("wrap dbutil: %v", err)
-	}
-	hicliDB := database.New(rawDB)
-	if err := hicliDB.Upgrade(ctx); err != nil {
-		t.Fatalf("upgrade hicli db: %v", err)
-	}
+	_, hicliDB := openMatrixTestDB(t, t.TempDir()+"/matrix.db")
 
 	const roomID = id.RoomID("!priv:example.org")
 	const eventID = id.EventID("$evt1")

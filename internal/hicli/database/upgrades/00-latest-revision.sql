@@ -1,4 +1,4 @@
--- v0 -> v34 (compatible with v10+): Latest revision
+-- v0 -> v35 (compatible with v10+): Latest revision
 CREATE TABLE account (
 	user_id        TEXT    NOT NULL PRIMARY KEY,
 	device_id      TEXT    NOT NULL,
@@ -460,3 +460,81 @@ CREATE TABLE push_registration (
 
 	PRIMARY KEY (device_id)
 ) STRICT;
+
+CREATE TABLE IF NOT EXISTS crychic_read_positions (
+	room_id              TEXT PRIMARY KEY,
+	last_read_event      TEXT NOT NULL,
+	last_read_ts         INTEGER NOT NULL,
+	scroll_anchor_event  TEXT NOT NULL DEFAULT '',
+	scroll_anchor_offset REAL NOT NULL DEFAULT 0,
+	updated_at           INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS crychic_revealed_media (
+	event_id    TEXT PRIMARY KEY,
+	room_id     TEXT NOT NULL,
+	revealed_at INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS crychic_url_previews (
+	url           TEXT PRIMARY KEY,
+	has_preview   INTEGER NOT NULL CHECK (has_preview IN (0, 1)),
+	title         TEXT NOT NULL,
+	description   TEXT NOT NULL,
+	site_name     TEXT NOT NULL,
+	image_mxc     TEXT NOT NULL,
+	image_mime    TEXT NOT NULL,
+	image_width   INTEGER NOT NULL,
+	image_height  INTEGER NOT NULL,
+	fetched_at    INTEGER NOT NULL
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS crychic_scheduled_messages (
+	delay_id     TEXT PRIMARY KEY,
+	room_id      TEXT NOT NULL,
+	text         TEXT NOT NULL,
+	formatted    INTEGER NOT NULL,
+	thread_root  TEXT NOT NULL DEFAULT '',
+	reply_to     TEXT NOT NULL DEFAULT '',
+	send_at      INTEGER NOT NULL,
+	failed       INTEGER NOT NULL DEFAULT 0
+) STRICT;
+
+CREATE VIRTUAL TABLE IF NOT EXISTS crychic_search USING fts5 (
+	body,
+	tokenize='porter unicode61 remove_diacritics 2',
+	content='',
+	contentless_delete=1,
+	detail=full
+);
+
+CREATE TRIGGER IF NOT EXISTS crychic_search_insert
+	AFTER INSERT ON event
+	WHEN COALESCE(NEW.decrypted_type, NEW.type) IN ('m.room.message', 'm.sticker')
+		AND NEW.state_key IS NULL
+		AND crychic_search_text(COALESCE(NEW.decrypted, NEW.content) ->> '$.body') <> ''
+BEGIN
+	INSERT INTO crychic_search(rowid, body)
+	VALUES (NEW.rowid, crychic_search_text(COALESCE(NEW.decrypted, NEW.content) ->> '$.body'));
+END;
+
+CREATE TRIGGER IF NOT EXISTS crychic_search_decrypted
+	AFTER UPDATE ON event
+	WHEN NEW.type = 'm.room.encrypted'
+		AND OLD.decrypted IS NULL
+		AND OLD.decrypted_type IS NULL
+		AND NEW.decrypted_type IN ('m.room.message', 'm.sticker')
+		AND NEW.state_key IS NULL
+		AND crychic_search_text(NEW.decrypted ->> '$.body') <> ''
+BEGIN
+	INSERT INTO crychic_search(rowid, body)
+	VALUES (NEW.rowid, crychic_search_text(NEW.decrypted ->> '$.body'));
+END;
+
+CREATE TRIGGER IF NOT EXISTS crychic_search_delete
+	AFTER DELETE ON event
+	WHEN COALESCE(OLD.decrypted_type, OLD.type) IN ('m.room.message', 'm.sticker')
+		AND OLD.state_key IS NULL
+BEGIN
+	DELETE FROM crychic_search WHERE rowid = OLD.rowid;
+END;

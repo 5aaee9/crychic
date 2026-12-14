@@ -20,44 +20,23 @@ import (
 // delayed events. The homeserver can look one up by delay ID but cannot list
 // them, so this account keeps its own record of what it scheduled.
 
-func ensureScheduledSchema(ctx context.Context, db *sql.DB) error {
-	if db == nil {
-		return nil
-	}
-	_, err := db.ExecContext(ctx, `
-		CREATE TABLE IF NOT EXISTS crychic_scheduled_messages (
-			delay_id     TEXT PRIMARY KEY,
-			room_id      TEXT NOT NULL,
-			text         TEXT NOT NULL,
-			formatted    INTEGER NOT NULL,
-			thread_root  TEXT NOT NULL DEFAULT '',
-			reply_to     TEXT NOT NULL DEFAULT '',
-			reply_sender TEXT NOT NULL DEFAULT '',
-			send_at      INTEGER NOT NULL,
-			failed       INTEGER NOT NULL DEFAULT 0
-		);
-	`)
-	return err
-}
-
 func saveScheduledDB(ctx context.Context, db *sql.DB, msg state.ScheduledMessage) error {
 	if db == nil || msg.DelayID == "" || msg.RoomID == "" {
 		return nil
 	}
 	_, err := db.ExecContext(ctx,
-		`INSERT INTO crychic_scheduled_messages (delay_id, room_id, text, formatted, thread_root, reply_to, reply_sender, send_at, failed)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO crychic_scheduled_messages (delay_id, room_id, text, formatted, thread_root, reply_to, send_at, failed)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(delay_id) DO UPDATE SET
 		   room_id = excluded.room_id,
 		   text = excluded.text,
 		   formatted = excluded.formatted,
 		   thread_root = excluded.thread_root,
 		   reply_to = excluded.reply_to,
-		   reply_sender = excluded.reply_sender,
 		   send_at = excluded.send_at,
 		   failed = excluded.failed`,
 		string(msg.DelayID), string(msg.RoomID), msg.Text, msg.Formatted, string(msg.ThreadRoot),
-		string(msg.ReplyTo), string(msg.ReplySender), msg.SendAt.UnixMilli(), msg.Failed,
+		string(msg.ReplyTo), msg.SendAt.UnixMilli(), msg.Failed,
 	)
 	return err
 }
@@ -75,8 +54,10 @@ func loadScheduledDB(ctx context.Context, db *sql.DB) ([]state.ScheduledMessage,
 		return nil, nil
 	}
 	rows, err := db.QueryContext(ctx,
-		`SELECT delay_id, room_id, text, formatted, thread_root, reply_to, reply_sender, send_at, failed
-		 FROM crychic_scheduled_messages`)
+		`SELECT s.delay_id, s.room_id, s.text, s.formatted, s.thread_root, s.reply_to,
+		        COALESCE(e.sender, ''), s.send_at, s.failed
+		 FROM crychic_scheduled_messages AS s
+		 LEFT JOIN event AS e ON e.event_id = s.reply_to AND e.room_id = s.room_id`)
 	if err != nil {
 		return nil, err
 	}
