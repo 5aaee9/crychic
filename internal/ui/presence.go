@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/nsgo-dev/nsgo/desktop"
 
 	"crychic/internal/config"
+	"crychic/internal/matrix"
 )
 
 // inputActivity is the auto-away fallback where the system idle time is
@@ -40,47 +42,63 @@ func (a *App) setPresencePrefs(mode config.PresenceMode, autoAwayMinutes int) {
 	a.autoAwayMinutes.Set(snap.AutoAwayMinutes)
 }
 
+type idleTarget struct {
+	svc       *matrix.Service
+	threshold time.Duration
+}
+
 // trackIdle reports the user away to matrix after each account's auto-away
 // timeout without input. Where the system idle time is unreadable it falls back
 // to input in the app's window.
 func (a *App) trackIdle(cx *core.Scope) {
-	cx.Effect(func() {
+	// Memoize per-account idle targets so high-frequency accountRev bumps from
+	// sync, messages, or typing do not reset SetIdle(false) or churn watchers.
+	targetsMemo := core.NewMemoFunc(cx, func() []idleTarget {
 		if a.startupState != nil {
 			_ = a.startupState.Get()
 		}
 		if a.accountRev != nil {
 			_ = a.accountRev.Get()
 		}
-		_ = a.presenceMode.Get()
-		_ = a.autoAwayMinutes.Get()
+		mode := a.presenceMode.Get()
+		minutes := a.autoAwayMinutes.Get()
 
-		type idleTarget struct {
-			threshold time.Duration
-			setIdle   func(bool)
-		}
-		var targets []idleTarget
 		if a.accounts != nil {
-			for _, sess := range a.accounts.Sessions() {
+			sessions := a.accounts.Sessions()
+			out := make([]idleTarget, 0, len(sessions))
+			for _, sess := range sessions {
 				if sess == nil || sess.Service == nil {
 					continue
 				}
-				svc := sess.Service
-				svc.SetIdle(false)
 				p := sess.Prefs.Get()
+				var threshold time.Duration
 				if p.PresenceMode == config.PresenceAutomatic && p.AutoAwayMinutes > 0 {
-					targets = append(targets, idleTarget{
-						threshold: time.Duration(p.AutoAwayMinutes) * time.Minute,
-						setIdle:   svc.SetIdle,
-					})
+					threshold = time.Duration(p.AutoAwayMinutes) * time.Minute
 				}
+				out = append(out, idleTarget{svc: sess.Service, threshold: threshold})
 			}
-		} else if a.matrix != nil {
-			a.matrix.SetIdle(false)
-			if minutes := a.autoAwayMinutes.Get(); a.presenceMode.Get() == config.PresenceAutomatic && minutes > 0 {
-				targets = append(targets, idleTarget{
-					threshold: time.Duration(minutes) * time.Minute,
-					setIdle:   a.matrix.SetIdle,
-				})
+			return out
+		}
+		if a.matrix != nil {
+			var threshold time.Duration
+			if mode == config.PresenceAutomatic && minutes > 0 {
+				threshold = time.Duration(minutes) * time.Minute
+			}
+			return []idleTarget{{svc: a.matrix, threshold: threshold}}
+		}
+		return nil
+	}, slices.Equal[[]idleTarget])
+
+	cx.Effect(func() {
+		entries := targetsMemo.Get()
+		var targets []idleTarget
+		for _, e := range entries {
+			if e.svc == nil {
+				continue
+			}
+			e.svc.SetIdle(false)
+			if e.threshold > 0 {
+				targets = append(targets, e)
 			}
 		}
 		if len(targets) == 0 {
@@ -89,7 +107,7 @@ func (a *App) trackIdle(cx *core.Scope) {
 		if desktop.CanReadIdleTime(cx) {
 			var stops []func()
 			for _, t := range targets {
-				stops = append(stops, desktop.WatchIdle(cx, t.threshold, t.setIdle))
+				stops = append(stops, desktop.WatchIdle(cx, t.threshold, t.svc.SetIdle))
 			}
 			cx.Cleanup(func() {
 				for _, stop := range stops {
@@ -114,7 +132,7 @@ func (a *App) trackIdle(cx *core.Scope) {
 			anyIdle := false
 			for _, t := range targets {
 				if since >= t.threshold {
-					t.setIdle(true)
+					t.svc.SetIdle(true)
 					anyIdle = true
 				} else if rem := t.threshold - since; nextWait == 0 || rem < nextWait {
 					nextWait = rem
@@ -128,7 +146,7 @@ func (a *App) trackIdle(cx *core.Scope) {
 		a.activity.wake = func() {
 			a.activity.idle = false
 			for _, t := range targets {
-				t.setIdle(false)
+				t.svc.SetIdle(false)
 			}
 			stop = cx.AfterFunc(minThreshold, check)
 		}
