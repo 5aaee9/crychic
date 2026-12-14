@@ -29,11 +29,15 @@
       checks = {
         go = pkgs.callPackage ./go-check.nix { inherit (config.packages) crychic-unwrapped; } {
           name = "crychic-go-check";
-          nativeBuildInputs = [ pkgs.golangci-lint ];
+          nativeBuildInputs = [
+            pkgs.golangci-lint
+            (pkgs.callPackage ./nilaway.nix { inherit (config.packages) crychic-unwrapped; })
+          ];
           checkCommand = ''
             export GOLANGCI_LINT_CACHE="$TMPDIR/golangci-lint-cache"
             go vet -mod=vendor -tags "$GO_TAGS" ./...
             golangci-lint run --config ${../../.golangci.yml} --modules-download-mode=vendor ./...
+            GOFLAGS="-mod=vendor -tags=$GO_TAGS" nilaway -test=false -exclude-pkgs=crychic/internal/locales ./...
             go test -mod=vendor -tags "$GO_TAGS" ./...
           '';
         };
