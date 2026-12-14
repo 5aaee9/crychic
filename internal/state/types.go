@@ -540,6 +540,11 @@ type Forward struct {
 	OriginTS   time.Time
 }
 
+// IsVideo reports whether m is a video message with its video still there.
+func (m *Message) IsVideo() bool {
+	return m != nil && !m.IsRedacted && m.MediaMXC != "" && m.MsgType == string(event.MsgVideo)
+}
+
 // SetMedia replaces the single attachment, including its thumbnail.
 func (msg *Message) SetMedia(media MediaItem) {
 	msg.MediaMXC = media.MXC

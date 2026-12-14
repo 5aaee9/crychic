@@ -48,7 +48,7 @@ func messageEditableBy(m *state.Message, uid id.UserID) bool {
 	if m == nil || m.IsStatus || !m.AcceptsEdits() || m.IsPending || m.EventID == "" || m.DecryptionError != "" || m.IsSticker {
 		return false
 	}
-	if isImageMessage(m) || isVideoMessage(m) || isAttachmentMessage(m) || isLocationMessage(m) || state.IsGalleryType(m.MsgType) {
+	if isImageMessage(m) || m.IsVideo() || isAttachmentMessage(m) || isLocationMessage(m) || state.IsGalleryType(m.MsgType) {
 		return false
 	}
 	return uid != "" && m.Sender == uid

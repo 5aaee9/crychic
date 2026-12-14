@@ -14,6 +14,8 @@ import (
 
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/state"
 )
 
 func avatarCacheKey(mxc id.ContentURIString, size int) string {
@@ -235,6 +237,22 @@ type MediaRef struct {
 	// ciphertext.
 	ThumbMXC  id.ContentURIString
 	ThumbFile *event.EncryptedFileInfo
+}
+
+// MessageMediaRef names the picture an image, sticker or video message
+// shows: a video shows its thumbnail, and its MXC is empty when it has none.
+func MessageMediaRef(m *state.Message, size int) MediaRef {
+	if m.IsVideo() {
+		return MediaRef{MXC: m.MediaThumbMXC, File: m.MediaThumbFile, MIME: m.MediaThumbMime, Use: MediaInline, Size: size}
+	}
+	use := MediaInline
+	if m.IsSticker {
+		use = MediaEmoji
+	}
+	return MediaRef{
+		MXC: m.MediaMXC, File: m.MediaFile, MIME: m.MediaMime, Animated: m.MediaAnimated, Use: use, Size: size,
+		ThumbMXC: m.MediaThumbMXC, ThumbFile: m.MediaThumbFile,
+	}
 }
 
 func animatableMIME(mimeType string) bool {

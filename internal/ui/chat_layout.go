@@ -171,7 +171,7 @@ func (l *chatLayout) estimateChatRowHeight(r chatRow) core.Points {
 	}
 	if len(m.Gallery) > 0 {
 		h += galleryHeight(m.Gallery, galleryLayoutMetrics(l.imageScale, l.textScale, avail))
-	} else if isImageMessage(m) || isVideoMessage(m) {
+	} else if isImageMessage(m) || m.IsVideo() {
 		_, imgH := inlineImageBoxSizeScaled(m.MediaWidth, m.MediaHeight, m.IsSticker, l.imageScale, avail)
 		h += imgH + 8
 	} else if isAttachmentMessage(m) {

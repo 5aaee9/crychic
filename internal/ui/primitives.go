@@ -69,8 +69,8 @@ func lightboxTargetFromMessage(m *state.Message) *lightboxTarget {
 		Filename:        m.MediaFilename,
 		MIME:            m.MediaMime,
 		IsSticker:       m.IsSticker,
-		IsVideo:         isVideoMessage(m),
-		Thumb:           messageMediaRef(m, inlineImageMaxEdge),
+		IsVideo:         m.IsVideo(),
+		Thumb:           matrix.MessageMediaRef(m, inlineImageMaxEdge),
 		Size:            m.MediaSize,
 		Width:           m.MediaWidth,
 		Height:          m.MediaHeight,
@@ -513,14 +513,10 @@ func isImageMessage(m *state.Message) bool {
 	return m != nil && !m.IsRedacted && m.MediaMXC != "" && (m.MsgType == string(event.MsgImage) || m.IsSticker)
 }
 
-func isVideoMessage(m *state.Message) bool {
-	return m != nil && !m.IsRedacted && m.MediaMXC != "" && m.MsgType == string(event.MsgVideo)
-}
-
 // isViewerMessage reports whether m opens in the media viewer, which steps
 // through a room's pictures and videos.
 func isViewerMessage(m *state.Message) bool {
-	return isVideoMessage(m) || (isImageMessage(m) && !m.IsSticker)
+	return m.IsVideo() || (isImageMessage(m) && !m.IsSticker)
 }
 
 func isMXCReactionKey(key string) bool {
@@ -641,7 +637,7 @@ func showMessageBodyText(m *state.Message) bool {
 	if isLocationMessage(m) || isPollMessage(m) || (len(m.Gallery) > 0 && m.Body == "" && m.FormattedBody == "") {
 		return false
 	}
-	if !isImageMessage(m) && !isVideoMessage(m) && !isAttachmentMessage(m) {
+	if !isImageMessage(m) && !m.IsVideo() && !isAttachmentMessage(m) {
 		return true
 	}
 	// For media/attachments, only show caption text if it differs from the raw filename.

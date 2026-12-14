@@ -353,7 +353,7 @@ func (a *App) attachmentImageTile(cx *core.Scope, itemAt func() attachment, tile
 				if !shown() {
 					return matrix.MediaRef{}
 				}
-				return messageMediaRef(msgAt(), size)
+				return matrix.MessageMediaRef(msgAt(), size)
 			}
 			// Reuse cached timeline pixels instead of requesting the tile size again.
 			picture := a.trackMedia(cx, func() matrix.MediaRef { return ref(attachmentTileMaxEdge) }, func() matrix.MediaRef { return ref(inlineImageMaxEdge) })
@@ -370,7 +370,7 @@ func (a *App) attachmentImageTile(cx *core.Scope, itemAt func() attachment, tile
 			}
 			tile := core.View{
 				LabelFunc: func() string {
-					if isVideoMessage(msgAt()) {
+					if msgAt().IsVideo() {
 						return locales.AttachPlayVideoLabel(cx)
 					}
 					return locales.AttachViewImageLabel(cx)
@@ -389,7 +389,7 @@ func (a *App) attachmentImageTile(cx *core.Scope, itemAt func() attachment, tile
 						},
 					}),
 					core.Show{
-						When: func() bool { return isVideoMessage(msgAt()) },
+						When: func() bool { return msgAt().IsVideo() },
 						Then: func(*core.Scope) core.Node {
 							return a.videoBadges(func() time.Duration {
 								if m := msgAt(); m != nil {
@@ -424,7 +424,7 @@ func (a *App) attachmentImageTile(cx *core.Scope, itemAt func() attachment, tile
 
 func (a *App) mediaPlaceholder(msgAt func() *state.Message) func(*core.Scope) core.Node {
 	return func(*core.Scope) core.Node {
-		if isVideoMessage(msgAt()) {
+		if msgAt().IsVideo() {
 			// The play button marks a video without a thumbnail.
 			return core.Group{}
 		}

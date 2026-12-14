@@ -354,7 +354,7 @@ func (a *App) mediaMenuEntries(target messageMenuTarget) []messageMenuEntry {
 	}
 	view := messageMenuAction{
 		ID: "view-media", Icon: func() *core.SVG {
-			if isVideoMessage(mediaAt()) {
+			if mediaAt().IsVideo() {
 				return lucide.Play()
 			}
 			return lucide.Maximize2()
@@ -363,19 +363,19 @@ func (a *App) mediaMenuEntries(target messageMenuTarget) []messageMenuEntry {
 			switch {
 			case sticker:
 				return locales.MsgViewSticker(cx)
-			case isVideoMessage(mediaAt()):
+			case mediaAt().IsVideo():
 				return locales.AttachPlayVideo(cx)
 			default:
 				return locales.AttachViewImage(cx)
 			}
 		},
-		When: func() bool { m := mediaAt(); return isVideoMessage(m) || isImageMessage(m) },
+		When: func() bool { m := mediaAt(); return m.IsVideo() || isImageMessage(m) },
 		OnSelect: func(*core.Scope) {
 			if target.OpenLightbox != nil {
 				target.OpenLightbox()
 				return
 			}
-			if m := mediaAt(); isVideoMessage(m) || isImageMessage(m) {
+			if m := mediaAt(); m.IsVideo() || isImageMessage(m) {
 				a.lightbox.Set(lightboxTargetFromMessage(m))
 			}
 		},

@@ -153,7 +153,7 @@ func resolveMessageMenuKind(kind messageMenuTargetKind, m *state.Message) messag
 	switch {
 	case m.IsSticker && isImageMessage(m):
 		return messageMenuSticker
-	case isImageMessage(m) || isVideoMessage(m):
+	case isImageMessage(m) || m.IsVideo():
 		return messageMenuMedia
 	case isAttachmentMessage(m):
 		return messageMenuFile

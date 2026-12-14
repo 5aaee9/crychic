@@ -923,7 +923,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 
 	// Inline image, sticker or video thumbnail block (zero layout shift via
 	// precomputed aspect-ratio box)
-	isInlineMedia := func(m *state.Message) bool { return isImageMessage(m) || isVideoMessage(m) }
+	isInlineMedia := func(m *state.Message) bool { return isImageMessage(m) || m.IsVideo() }
 	inlineImageNode := core.Show{
 		When: func() bool { return isInlineMedia(msgAt()) },
 		Then: func(cx *core.Scope) core.Node {
@@ -933,7 +933,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				if !isInlineMedia(m) || !a.mediaShown(m) {
 					return matrix.MediaRef{}
 				}
-				return messageMediaRef(m, inlineImageMaxEdge)
+				return matrix.MessageMediaRef(m, inlineImageMaxEdge)
 			}, nil)
 
 			return core.View{
@@ -945,7 +945,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					switch {
 					case m != nil && m.IsSticker:
 						return locales.MsgViewStickerLabel(cx)
-					case isVideoMessage(m):
+					case m.IsVideo():
 						return locales.AttachPlayVideoLabel(cx)
 					}
 					return locales.AttachViewImageLabel(cx)
@@ -1010,7 +1010,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						Else: a.hiddenMediaPlaceholder,
 					},
 					core.Show{
-						When: func() bool { return shown() && isVideoMessage(msgAt()) },
+						When: func() bool { return shown() && msgAt().IsVideo() },
 						Then: func(*core.Scope) core.Node {
 							return a.videoBadges(func() time.Duration {
 								if m := msgAt(); m != nil {
