@@ -675,6 +675,9 @@ func (a *App) cleanupForgottenRoomUI(rid id.RoomID) {
 	if rid == "" {
 		return
 	}
+	if a.selectedSpace != nil && a.selectedSpace.GetUntracked() == rid {
+		a.selectSpace(state.SpaceIDHome)
+	}
 	if a.selectedRoom != nil && a.selectedRoom.GetUntracked() == rid {
 		a.deselectRoom()
 		if a.mobilePane != nil && a.isCompact() {
@@ -712,6 +715,11 @@ func (a *App) cleanupForgottenRoomUI(rid id.RoomID) {
 func (a *App) syncUIOnStateChange() {
 	if a.store == nil {
 		return
+	}
+	if a.selectedSpace != nil {
+		if sid := a.selectedSpace.GetUntracked(); a.isLeftRoom(sid) {
+			a.selectSpace(state.SpaceIDHome)
+		}
 	}
 	if a.selectedRoom != nil {
 		if rid := a.selectedRoom.GetUntracked(); rid != "" {

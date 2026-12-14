@@ -221,3 +221,24 @@ func TestLeftRoomsSidebarReadOnlyBannerAndForgetFlow(t *testing.T) {
 		return v == bannedID && a.selectedRoom.Get() == ""
 	})
 }
+
+func TestLeavingSelectedSpaceReturnsHome(t *testing.T) {
+	const space = id.RoomID("!space:example.org")
+	a, st, app := newLeftRoomsTestApp(t, func(s *state.Store) {
+		s.Rooms[space] = &state.Room{ID: space, Name: "Guild", IsSpace: true}
+	})
+	a.selectSpace(space)
+	app.Advance(0)
+
+	st.WithLock(func(s *state.Store) {
+		delete(s.Rooms, space)
+		s.LeftRooms[space] = &state.LeftRoom{Room: state.Room{ID: space, Name: "Guild", IsSpace: true}}
+		s.RebuildSpacesLocked()
+	})
+	a.syncUIOnStateChange()
+	app.Advance(0)
+
+	if got := a.selectedSpace.Get(); got != state.SpaceIDHome {
+		t.Fatalf("selectedSpace = %q, want home", got)
+	}
+}
