@@ -4,8 +4,13 @@
 package ui
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -98,29 +103,111 @@ func (s *settingsState) stickersPage(cx *core.Scope) core.Node {
 					}
 				},
 				Else: func(cx *core.Scope) core.Node {
-					return s.app.imagePackItemsView(
-						cx,
-						"personal-sticker-list",
-						func() string { return locales.ImagePackPersonalEmpty(cx) },
-						s.personalStickers,
-						func(item state.CustomEmoji, done func(error)) {
-							service := s.app.matrix
-							if service == nil {
-								done(matrix.ErrClientUnavailable)
-								return
-							}
-							go func() {
-								ctx, cancel := context.WithTimeout(context.Background(), imagePackActionTimeout)
-								defer cancel()
-								err := service.RemovePersonalImage(ctx, item.Shortcode)
-								cx.Post(func() { done(err) })
-							}()
+					return core.View{
+						Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Gap: 10},
+						Children: []core.Node{
+							s.app.adwBoxedList(cx,
+								s.app.adwActionRowFunc(
+									cx,
+									func() string { return locales.PersonalImageAdd(cx) },
+									nil,
+									adwRowTrailingIcon(core.Icon{
+										SVG:       lucide.Plus(),
+										StyleFunc: func() core.Style { return core.Style{FontSize: 16, Color: s.app.palette().Subtext1} },
+									}),
+									s.pickPersonalImage,
+								),
+							),
+							s.app.imagePackItemsView(
+								cx,
+								"personal-sticker-list",
+								func() string { return locales.ImagePackPersonalEmpty(cx) },
+								s.personalStickers,
+								func(item state.CustomEmoji, done func(error)) {
+									service := s.app.matrix
+									if service == nil {
+										done(matrix.ErrClientUnavailable)
+										return
+									}
+									go func() {
+										ctx, cancel := context.WithTimeout(context.Background(), imagePackActionTimeout)
+										defer cancel()
+										err := service.RemovePersonalImage(ctx, item.Shortcode)
+										cx.Post(func() { done(err) })
+									}()
+								},
+							),
 						},
-					)
+					}
 				},
 			},
 		},
 	}
+}
+
+func stagePickedImageFile(file core.File) (string, func(), error) {
+	if file.Path != "" {
+		var cleanup func()
+		if file.Temporary {
+			path := file.Path
+			cleanup = func() { _ = os.Remove(path) }
+		}
+		return file.Path, cleanup, nil
+	}
+	src, err := file.Open()
+	if err != nil {
+		return "", nil, err
+	}
+	defer src.Close()
+	tmp, err := os.CreateTemp("", "crychic-personal-image-*")
+	if err != nil {
+		return "", nil, err
+	}
+	path := tmp.Name()
+	_, copyErr := io.Copy(tmp, src)
+	closeErr := tmp.Close()
+	if err := errors.Join(copyErr, closeErr); err != nil {
+		_ = os.Remove(path)
+		return "", nil, err
+	}
+	return path, func() { _ = os.Remove(path) }, nil
+}
+
+func (s *settingsState) pickPersonalImage() {
+	if s.app.matrix == nil {
+		return
+	}
+	s.cx.PickFiles(core.PickFilesOptions{
+		Multiple: false,
+		Title:    locales.PersonalImagePickTitle(s.cx),
+		Button:   locales.CommonSelect(s.cx),
+	}, func(files []core.File, err error) {
+		if err != nil {
+			s.app.showToast(locales.PersonalImagePickFailed(s.cx, err.Error()))
+			return
+		}
+		if len(files) == 0 {
+			return
+		}
+		f := files[0]
+		localPath, cleanup, stageErr := stagePickedImageFile(f)
+		if stageErr != nil {
+			s.app.showToast(locales.PersonalImagePickFailed(s.cx, stageErr.Error()))
+			return
+		}
+		name := cmp.Or(f.Name, filepath.Base(localPath))
+		baseName := strings.TrimSuffix(name, filepath.Ext(name))
+		s.app.saveEmojiTarget.Set(&saveEmojiTarget{
+			LocalPath:          localPath,
+			LocalCleanup:       cleanup,
+			Filename:           name,
+			MIME:               f.MIME,
+			SuggestedShortcode: matrix.SanitizeEmojiShortcode(baseName),
+			Body:               baseName,
+			IsSticker:          true,
+			SelectableUsage:    true,
+		})
+	})
 }
 
 func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscription, onOpen func()) core.Node {

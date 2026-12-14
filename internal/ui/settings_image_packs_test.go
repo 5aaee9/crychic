@@ -4,7 +4,10 @@
 package ui
 
 import (
+	"encoding/base64"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -104,5 +107,57 @@ func TestSubscribedPackRowClickAndHideIsolation(t *testing.T) {
 	driver.Settle()
 	if opened != 1 {
 		t.Fatalf("pressing pack row did not open pack preview (%d)", opened)
+	}
+}
+
+func TestPersonalCollectionAddImageFromFileAndErrorFormatting(t *testing.T) {
+	gifData, err := base64.StdEncoding.DecodeString("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	imgPath := filepath.Join(t.TempDir(), "🥺")
+	if err := os.WriteFile(imgPath, gifData, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	a, st, driver := newInviteTestApp(t, 1100, 740, nil)
+	a.matrix = matrix.NewLocalService(st)
+	t.Cleanup(func() { a.matrix = nil })
+
+	driver.PickFiles = func(nsgotest.FilePick) []core.File {
+		return []core.File{{Path: imgPath, Name: "🥺", Temporary: true}}
+	}
+
+	a.openSettingsTab("stickers")
+	driver.Settle()
+	driver.Press("text:Personal")
+	driver.Settle()
+	driver.Press("text:Add Image")
+	driver.Settle()
+
+	target := a.saveEmojiTarget.Get()
+	if target == nil || target.LocalPath != imgPath || target.SuggestedShortcode != "🥺" || !target.SelectableUsage || !target.IsSticker {
+		t.Fatalf("unexpected saveEmojiTarget: %+v", target)
+	}
+	driver.Find(`role:dialog "Save to Personal Pack" >> text:"Sticker"`)
+	driver.Find(`role:dialog "Save to Personal Pack" >> text:"Custom Emoji"`)
+	driver.Find(`role:dialog "Save to Personal Pack" >> text:"Both"`)
+	driver.Press(`role:dialog "Save to Personal Pack" >> text:"Both"`)
+	driver.Settle()
+	driver.Press(`role:dialog "Save to Personal Pack" >> text:"Cancel"`)
+	driver.Settle()
+
+	if _, err := os.Stat(imgPath); !os.IsNotExist(err) {
+		t.Fatalf("expected temporary picked file to be cleaned up on dialog close, stat err=%v", err)
+	}
+
+	for _, lang := range []string{"en", "zh-Hans"} {
+		msgs := locales.In(lang)
+		if got := formatMatrixError(msgs, matrix.ErrImagePackShortcodeInvalid); got != msgs.ImagePackShortcodeInvalid() || got == msgs.ImagePackInvalid() {
+			t.Fatalf("%s shortcode error format = %q, want %q", lang, got, msgs.ImagePackShortcodeInvalid())
+		}
+		if got := formatMatrixError(msgs, matrix.ErrImagePackNotImage); got != msgs.ImagePackNotImage() {
+			t.Fatalf("%s not-image error format = %q, want %q", lang, got, msgs.ImagePackNotImage())
+		}
 	}
 }

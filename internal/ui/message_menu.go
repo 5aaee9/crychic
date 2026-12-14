@@ -546,8 +546,12 @@ func (a *App) adwAttachmentPaneContextMenu(
 
 type saveEmojiTarget struct {
 	MXC                id.ContentURIString
+	LocalPath          string
+	LocalCleanup       func()
+	Filename           string
 	SuggestedShortcode string
 	IsSticker          bool
+	SelectableUsage    bool
 	Body               string
 	Animated           *bool
 	MIME               string

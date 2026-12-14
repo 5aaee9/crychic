@@ -14,15 +14,34 @@ import (
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 )
 
+type personalUsageMode uint8
+
+const (
+	personalUsageSticker personalUsageMode = iota
+	personalUsageEmoji
+	personalUsageBoth
+)
+
 func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 	shortcode := core.NewSignal(cx, "")
+	usageMode := core.NewSignal(cx, personalUsageSticker)
 	busy := core.NewSignal(cx, false)
 	errText := core.NewSignal(cx, "")
+	var prevTarget *saveEmojiTarget
 	cx.Effect(func() {
 		t := a.saveEmojiTarget.Get()
 		cx.Untrack(func() {
+			if prevTarget != nil && prevTarget != t && prevTarget.LocalCleanup != nil {
+				prevTarget.LocalCleanup()
+			}
+			prevTarget = t
 			if t != nil {
 				shortcode.Set(t.SuggestedShortcode)
+				if t.IsSticker || t.SelectableUsage {
+					usageMode.Set(personalUsageSticker)
+				} else {
+					usageMode.Set(personalUsageEmoji)
+				}
 				errText.Set("")
 				busy.Set(false)
 			}
@@ -31,11 +50,29 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 
 	preview := a.trackMedia(cx, func() matrix.MediaRef {
 		t := a.saveEmojiTarget.Get()
-		if t == nil {
+		if t == nil || t.LocalPath != "" {
 			return matrix.MediaRef{}
 		}
 		return matrix.MediaRef{MXC: t.MXC, Use: matrix.MediaInline, Size: customEmojiThumbMaxEdge}
 	}, nil)
+
+	localPreview := core.NewResource(
+		cx,
+		func() (string, bool) {
+			t := a.saveEmojiTarget.Get()
+			if t == nil || t.LocalPath == "" {
+				return "", false
+			}
+			return t.LocalPath, true
+		},
+		func(_ context.Context, path string, _ core.ResourceInfo) (*matrix.MediaImage, error) {
+			mi, err := matrix.DecodeLocalMedia(path, customEmojiThumbMaxEdge)
+			if err == nil && mi != nil && mi.SVG != nil {
+				a.vectors.parse(mi)
+			}
+			return mi, err
+		},
+	)
 
 	closeDialog := func() {
 		if busy.Get() {
@@ -50,7 +87,7 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 			return
 		}
 		t := a.saveEmojiTarget.Get()
-		if t == nil || t.MXC == "" {
+		if t == nil || (t.MXC == "" && t.LocalPath == "") {
 			return
 		}
 		sc := matrix.SanitizeEmojiShortcode(shortcode.Get())
@@ -64,10 +101,20 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 		}
 		busy.Set(true)
 		errText.Set("")
+		mode := usageMode.Get()
+		var usages []string
+		switch mode {
+		case personalUsageSticker:
+			usages = []string{matrix.ImagePackUsageSticker}
+		case personalUsageBoth:
+			usages = []string{matrix.ImagePackUsageSticker, matrix.ImagePackUsageEmoticon}
+		default:
+			usages = []string{matrix.ImagePackUsageEmoticon}
+		}
 		mxc := t.MXC
-		isSticker := t.IsSticker
+		localPath, filename, mimeHint, body := t.LocalPath, t.Filename, t.MIME, t.Body
 		var info map[string]any
-		if isSticker {
+		if localPath == "" && mode != personalUsageEmoji {
 			info = make(map[string]any)
 			if t.Animated != nil {
 				info["is_animated"] = *t.Animated
@@ -89,11 +136,12 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			usages := []string{matrix.ImagePackUsageEmoticon}
-			if isSticker {
-				usages = []string{matrix.ImagePackUsageSticker}
+			var err error
+			if localPath != "" {
+				err = service.SavePersonalImageFile(ctx, sc, localPath, filename, mimeHint, usages, body)
+			} else {
+				err = service.SavePersonalImage(ctx, sc, mxc, usages, info, body)
 			}
-			err := service.SavePersonalImage(ctx, sc, mxc, usages, info, t.Body)
 
 			cx.Post(func() {
 				if a.saveEmojiTarget.Get() != t {
@@ -105,14 +153,51 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 					return
 				}
 				a.saveEmojiTarget.Set(nil)
-				if isSticker {
+				switch mode {
+				case personalUsageSticker:
 					a.showToast(locales.ModalSavedStickerPack(cx))
-				} else {
+				case personalUsageBoth:
+					a.showToast(locales.ModalSavedPersonalPack(cx, sc))
+				default:
 					a.showToast(locales.ModalSavedEmojiPack(cx, sc))
 				}
 			})
 		}()
 	}
+
+	placeholder := func(*core.Scope) core.Node {
+		return core.Icon{
+			SVG: lucide.Image(),
+			StyleFunc: func() core.Style {
+				return core.Style{FontSize: 18, Color: a.palette().Subtext1}
+			},
+		}
+	}
+	localPic := a.pictureView(
+		func() *matrix.MediaImage {
+			if mi, ok := localPreview.Get(); ok {
+				return mi
+			}
+			return nil
+		},
+		mediaViewSpec{
+			Fit:   core.Contain,
+			Style: core.Style{Width: core.Pt(30), Height: core.Pt(30)},
+		},
+		func(cx *core.Scope) core.Node {
+			return core.Show{
+				When: func() bool { return localPreview.Err() != nil && !localPreview.Loading() },
+				Then: a.mediaFailedIcon(18),
+				Else: placeholder,
+			}
+		},
+	)
+	remotePic := preview.View(mediaViewSpec{
+		Fit:         core.Contain,
+		Style:       core.Style{Width: core.Pt(30), Height: core.Pt(30)},
+		Failed:      a.mediaFailedIcon(18),
+		Placeholder: placeholder,
+	})
 
 	return a.adwPopup(cx, adwPopupSpec{
 		Open: func() bool { return a.saveEmojiTarget.Get() != nil },
@@ -147,23 +232,20 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 									}
 								},
 								Children: []core.Node{
-									preview.View(mediaViewSpec{
-										Fit:    core.Contain,
-										Style:  core.Style{Width: core.Pt(30), Height: core.Pt(30)},
-										Failed: a.mediaFailedIcon(18),
-										Placeholder: func(*core.Scope) core.Node {
-											return core.Icon{
-												SVG: lucide.Image(),
-												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 18, Color: a.palette().Subtext1}
-												},
-											}
-										},
-									}),
+									core.Show{
+										When: func() bool { t := a.saveEmojiTarget.Get(); return t != nil && t.LocalPath != "" },
+										Then: func(*core.Scope) core.Node { return localPic },
+										Else: func(*core.Scope) core.Node { return remotePic },
+									},
 								},
 							},
 							core.Text{
-								ContentFunc: func() string { return locales.ModalSaveEmojiDesc(cx) },
+								ContentFunc: func() string {
+									if t := a.saveEmojiTarget.Get(); t != nil && t.SelectableUsage {
+										return locales.ModalSavePersonalDesc(cx)
+									}
+									return locales.ModalSaveEmojiDesc(cx)
+								},
 								StyleFunc: func() core.Style {
 									return core.Style{
 										FlexGrow:   1,
@@ -174,6 +256,28 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 									}
 								},
 							},
+						},
+					},
+					core.Show{
+						When: func() bool { t := a.saveEmojiTarget.Get(); return t != nil && t.SelectableUsage },
+						Then: func(cx *core.Scope) core.Node {
+							return a.adwToggleGroup(cx,
+								adwToggleOption{
+									LabelFunc: func() string { return locales.ModalSaveUsageSticker(cx) },
+									Active:    func() bool { return usageMode.Get() == personalUsageSticker },
+									OnPress:   func() { usageMode.Set(personalUsageSticker) },
+								},
+								adwToggleOption{
+									LabelFunc: func() string { return locales.ModalSaveUsageEmoji(cx) },
+									Active:    func() bool { return usageMode.Get() == personalUsageEmoji },
+									OnPress:   func() { usageMode.Set(personalUsageEmoji) },
+								},
+								adwToggleOption{
+									LabelFunc: func() string { return locales.ModalSaveUsageBoth(cx) },
+									Active:    func() bool { return usageMode.Get() == personalUsageBoth },
+									OnPress:   func() { usageMode.Set(personalUsageBoth) },
+								},
+							)
 						},
 					},
 					a.adwBoxedList(cx,
