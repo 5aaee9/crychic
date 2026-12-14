@@ -254,16 +254,21 @@ type Diagnostics struct {
 }
 
 // StorageStats returns the database driver's statistics with each file
-// path cut to its base name, so the export names no local directories.
+// path cut to its directory and base name, such as <account>/matrix.db, so
+// the export tells accounts apart without naming local directories.
 func StorageStats() sqlite.Report {
 	r := sqlite.Stats()
 	for i := range r.Files {
-		r.Files[i].Path = filepath.Base(r.Files[i].Path)
+		r.Files[i].Path = storagePath(r.Files[i].Path)
 	}
 	for i := range r.Consumes {
-		r.Consumes[i].Path = filepath.Base(r.Consumes[i].Path)
+		r.Consumes[i].Path = storagePath(r.Consumes[i].Path)
 	}
 	return r
+}
+
+func storagePath(path string) string {
+	return filepath.Join(filepath.Base(filepath.Dir(path)), filepath.Base(path))
 }
 
 // WriteZip writes the diagnostics snapshot as a zip archive: info.json,

@@ -366,26 +366,32 @@ func TestDiagnosticsWriteZip(t *testing.T) {
 }
 
 func TestStorageStatsExport(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "storage-stats.db")
-	db, err := sqlite.Open("file:" + path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if _, err := db.Exec("CREATE TABLE t (v INTEGER)"); err != nil {
-		t.Fatal(err)
+	root := t.TempDir()
+	for _, account := range []string{"account-a", "account-b"} {
+		if err := os.Mkdir(filepath.Join(root, account), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		db, err := sqlite.Open("file:" + filepath.Join(root, account, "storage-stats.db"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { db.Close() })
+		if _, err := db.Exec("CREATE TABLE t (v INTEGER)"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	stats := StorageStats()
-	i := slices.IndexFunc(stats.Files, func(f sqlite.FileStats) bool { return f.Path == "storage-stats.db" })
-	if i < 0 {
-		t.Fatalf("files = %+v, want storage-stats.db by base name", stats.Files)
+	for _, want := range []string{"account-a/storage-stats.db", "account-b/storage-stats.db"} {
+		if !slices.ContainsFunc(stats.Files, func(f sqlite.FileStats) bool { return f.Path == want }) {
+			t.Fatalf("files = %+v, want %s", stats.Files, want)
+		}
 	}
 
 	var buf bytes.Buffer
 	if err := (Diagnostics{Storage: &stats}).WriteZip(&buf); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(buf.String(), filepath.Dir(path)) {
+	if strings.Contains(buf.String(), root) {
 		t.Fatal("export holds the database directory")
 	}
 	zr, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
