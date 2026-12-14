@@ -760,3 +760,99 @@ func TestChatViewEndToEndStatusGroupAnchorPersistsRealEventIDAcrossRoomSwitch(t 
 		t.Fatalf("restored TopPosition() = (%d, %q, ok=%v), want (0, $s1, true)", idx, evID, ok)
 	}
 }
+
+// TestChatViewPinHoldsTargetWhenRowsGrowAfterMeasuring covers rows that grow
+// after the viewport is measured, like a link preview that loads late: the
+// pinned row stays where the restore put it until the user scrolls.
+func TestChatViewPinHoldsTargetWhenRowsGrowAfterMeasuring(t *testing.T) {
+	t0 := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	rid := id.RoomID("!pin-hold:example.org")
+	raw := make([]*state.Message, 80)
+	for i := range raw {
+		raw[i] = &state.Message{
+			EventID:   id.EventID(fmt.Sprintf("$m%d", i)),
+			RoomID:    rid,
+			Sender:    "@alice:example.org",
+			Timestamp: t0.Add(time.Duration(i) * 5 * time.Minute),
+			Body:      fmt.Sprintf("message %d", i),
+		}
+	}
+	m := buildChatTimelineModel(chatTimelineSource{RoomID: rid, Raw: raw})
+	cv := newChatView(nil)
+	cv.OnLayout(nil, core.Bounds{Size: core.Size{Width: 600, Height: 400}})
+	cv.installModel(m, false)
+	cv.mu.Lock()
+	cv.restored = true
+	cv.mu.Unlock()
+
+	const target = 40
+	cv.ScrollToIndexAt(target, chatUnreadDividerViewPos, 0, false, false)
+	screenY := func() core.Points {
+		cv.mu.Lock()
+		defer cv.mu.Unlock()
+		return cv.layout.OffsetAt(target) - cv.scrollY
+	}
+	measureViewport := func() {
+		cv.mu.Lock()
+		first := cv.layout.IndexAtY(cv.scrollY)
+		last := cv.layout.IndexAtY(cv.scrollY + cv.layout.viewportH)
+		heights := make(map[string]core.Points)
+		for i := first; i <= last; i++ {
+			heights[m.Rows[i].Key] = cv.layout.RowHeight(i)
+		}
+		cv.mu.Unlock()
+		for k, h := range heights {
+			cv.OnRowMeasured(k, 0, h)
+		}
+	}
+	measureViewport()
+	want := screenY()
+
+	// A row between the top of the viewport and the target grows.
+	grown := m.Rows[target-1].Key
+	cv.mu.Lock()
+	h := cv.layout.RowHeight(target - 1)
+	cv.mu.Unlock()
+	cv.OnRowMeasured(grown, 0, h+linkPreviewRowHeight)
+	if got := screenY(); math.Abs(float64(got-want)) > 0.5 {
+		t.Fatalf("target moved from %v to %v after a row above it grew", want, got)
+	}
+	if cv.Mode() != chatModePinned {
+		t.Fatalf("mode = %d, want Pinned until the user scrolls", cv.Mode())
+	}
+
+	// Older history and a new message arrive while the pin holds.
+	older := make([]*state.Message, 10)
+	for i := range older {
+		older[i] = &state.Message{
+			EventID:   id.EventID(fmt.Sprintf("$old%d", i)),
+			RoomID:    rid,
+			Sender:    "@bob:example.org",
+			Timestamp: t0.Add(-time.Duration(10-i) * 5 * time.Minute),
+			Body:      fmt.Sprintf("older %d", i),
+		}
+	}
+	newer := &state.Message{EventID: "$new", RoomID: rid, Sender: "@bob:example.org", Timestamp: t0.Add(time.Duration(len(raw)) * 5 * time.Minute), Body: "new"}
+	m = buildChatTimelineModel(chatTimelineSource{RoomID: rid, Raw: append(append(older, raw...), newer)})
+	cv.installModel(m, false)
+	targetKey := string(raw[target].EventID)
+	cv.mu.Lock()
+	got := cv.layout.OffsetAt(m.IndexByKey(targetKey)) - cv.scrollY
+	cv.mu.Unlock()
+	if math.Abs(float64(got-want)) > 0.5 || cv.Mode() != chatModePinned {
+		t.Fatalf("after splices: target at %v mode=%d, want %v Pinned", got, cv.Mode(), want)
+	}
+
+	_, contentH, vpH := cv.Metrics()
+	cv.mu.Lock()
+	y := cv.scrollY
+	cv.mu.Unlock()
+	cv.OnScroll(nil, core.ScrollEvent{
+		Offset:      core.Point{Y: y - 120},
+		ContentSize: core.Size{Width: 600, Height: contentH},
+		Size:        core.Size{Width: 600, Height: vpH},
+	})
+	if cv.Mode() != chatModeFreeScroll {
+		t.Fatalf("mode after user scroll = %d, want FreeScroll", cv.Mode())
+	}
+}

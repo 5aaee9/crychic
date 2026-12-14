@@ -42,8 +42,9 @@ const (
 	// focusedSession == 0 and !userDragging.
 	chatModeFollowBottom
 	// chatModePinned holds an instant programmatic scroll target across
-	// concurrent timeline splices until visible rows finish measuring or the
-	// user takes over.
+	// timeline splices and row height changes until the user takes over. A
+	// pin that follows the bottom hands over to chatModeFollowBottom once
+	// visible rows finish measuring.
 	chatModePinned
 	// chatModeAnimatingJump tracks a smooth programmatic jump (<= 2 viewports)
 	// without unmounting the current window or flashing the bottom pill.
@@ -579,15 +580,14 @@ func (v *chatView) targetForPinLocked() (core.Points, bool) {
 	return v.layout.ClampY(v.layout.OffsetAt(idx) - core.Points(v.pin.viewPos)*free - v.pin.viewOffset), true
 }
 
+// settlePinLocked hands a pin that follows the bottom over to
+// chatModeFollowBottom. Other pins hold, so rows that change height after
+// measuring, such as a link preview loading, cannot move the target.
 func (v *chatView) settlePinLocked() {
-	if v.mode != chatModePinned {
+	if v.mode != chatModePinned || !v.pin.followOnSettle || v.focusedSession != 0 || v.userDragging {
 		return
 	}
-	if v.pin.followOnSettle && v.focusedSession == 0 && !v.userDragging {
-		v.mode = chatModeFollowBottom
-	} else {
-		v.mode = chatModeFreeScroll
-	}
+	v.mode = chatModeFollowBottom
 	v.pin = chatPinTarget{}
 	v.anim = chatAnimState{}
 }
@@ -653,7 +653,8 @@ func (v *chatView) reconcileScrollAfterLayoutLocked(opts chatLayoutReconcile) (a
 		}
 	case chatModePinned:
 		if target, ok := v.targetForPinLocked(); ok {
-			if !opts.settlePinIfReady || math.Abs(float64(target-v.scrollY)) >= float64(chatHeightEpsilon) {
+			landed := v.hasPlatformScroll && math.Abs(float64(v.lastPlatformY-target)) <= 1
+			if (!opts.settlePinIfReady && !landed) || math.Abs(float64(target-v.scrollY)) >= float64(chatHeightEpsilon) {
 				if y, ok := v.issueScrollToLocked(target, false); ok {
 					scrollTo = &y
 				}

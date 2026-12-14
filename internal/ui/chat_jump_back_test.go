@@ -395,14 +395,19 @@ func TestJumpBackViewportAnchorAndBottomPreservation(t *testing.T) {
 		t.Fatalf("viewport jump-back tooltip = %q, want generic return label", tip)
 	}
 
+	a.chatView.mu.Lock()
+	savedOff := a.chatView.jumpBack[len(a.chatView.jumpBack)-1].TopOffset
+	a.chatView.mu.Unlock()
 	a.highlightedEvent.Set("")
 	if !a.chatView.JumpBack() {
 		t.Fatal("expected viewport JumpBack to succeed")
 	}
 	app.Advance(0)
+	// Rows above $jb45 measure while the view is away, so the saved offset,
+	// not the one first requested, is where the view returns.
 	_, gotEvID, gotOff, ok := a.chatView.TopPosition()
-	if !ok || gotEvID != msgs[45].EventID || math.Abs(float64(gotOff-10)) > 2 {
-		t.Fatalf("restored TopPosition = (%q, %.1f, %v), want (%q, ~10.0, true)", gotEvID, gotOff, ok, msgs[45].EventID)
+	if !ok || gotEvID != msgs[45].EventID || math.Abs(float64(gotOff-savedOff)) > 1 {
+		t.Fatalf("restored TopPosition = (%q, %.1f, %v), want (%q, %.1f, true)", gotEvID, gotOff, ok, msgs[45].EventID, savedOff)
 	}
 	if got := a.highlightedEvent.Get(); got != "" {
 		t.Fatalf("viewport JumpBack should not highlight message, got %q", got)
