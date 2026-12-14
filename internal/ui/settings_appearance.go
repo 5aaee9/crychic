@@ -13,83 +13,9 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
-	"crychic/internal/theme"
 )
 
-func accentLabel(cx *core.Scope, id config.AccentChoice) string {
-	switch id {
-	case config.AccentBlue:
-		return locales.AccentBlue(cx)
-	case config.AccentLavender:
-		return locales.AccentLavender(cx)
-	case config.AccentMauve:
-		return locales.AccentMauve(cx)
-	case config.AccentPink:
-		return locales.AccentPink(cx)
-	case config.AccentRed:
-		return locales.AccentRed(cx)
-	case config.AccentPeach:
-		return locales.AccentPeach(cx)
-	case config.AccentYellow:
-		return locales.AccentYellow(cx)
-	case config.AccentGreen:
-		return locales.AccentGreen(cx)
-	case config.AccentTeal:
-		return locales.AccentTeal(cx)
-	default:
-		return locales.AppearanceAccentDefault(cx)
-	}
-}
-
 func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
-	accentSwatches := make([]core.Node, 0, len(theme.Accents))
-	for _, ac := range theme.Accents {
-		choice := ac
-		labelFn := func() string { return accentLabel(cx, choice.ID) }
-		swatchColor := func() core.Color {
-			l := s.app.look()
-			l.Accent = choice.ID
-			return RolesFor(s.app.variant(s.app.isDark()), l).Accent
-		}
-		accentSwatches = append(accentSwatches, core.View{
-			Role:      core.RoleRadio,
-			Checked:   func() bool { return s.app.accentColor.Get() == choice.ID },
-			LabelFunc: labelFn,
-			Tooltip:   s.app.tooltipFunc(labelFn),
-			OnPress:   func(core.PressEvent) { s.app.setAccentColor(choice.ID) },
-			StyleFunc: func() core.Style {
-				p := s.app.roles()
-				return core.Style{
-					Width:          core.Pt(26),
-					Height:         core.Pt(26),
-					CornerRadius:   999,
-					Background:     swatchColor(),
-					AlignItems:     core.AlignCenter,
-					JustifyContent: core.JustifyCenter,
-					Cursor:         core.CursorPointer,
-					Hover:          &core.Style{Opacity: core.Alpha(0.85)},
-					BorderWidth:    1,
-					BorderColor:    p.Hairline,
-				}
-			},
-			Children: []core.Node{
-				core.Show{
-					When: func() bool { return s.app.accentColor.Get() == choice.ID },
-					Then: func(cx *core.Scope) core.Node {
-						return core.Icon{
-							SVG: lucide.Check(),
-							StyleFunc: func() core.Style {
-								p := s.app.roles()
-								fg := theme.OnColor(swatchColor(), p.Rail, p.Text)
-								return core.Style{FontSize: 13, Color: fg}
-							},
-						}
-					},
-				},
-			},
-		})
-	}
-
 	return core.View{
 		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
 		Children: []core.Node{
@@ -118,18 +44,7 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 				},
 			),
 			s.schemeSection(cx),
-			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.AppearanceAccent(cx) }, nil,
-				core.View{
-					Style: core.Style{
-						Direction:  core.Row,
-						Wrap:       core.Wrap,
-						AlignItems: core.AlignCenter,
-						Padding:    edgesXY(14, 12),
-						Gap:        10,
-					},
-					Children: accentSwatches,
-				},
-			),
+			s.accentSection(cx),
 			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsChat(cx) }, nil,
 				s.chatScaleRow(cx, "settings-chat-text-scale", func() string { return locales.SettingsChatTextScale(cx) },
 					config.MinChatTextScale, config.MaxChatTextScale, config.ChatTextScaleStep,

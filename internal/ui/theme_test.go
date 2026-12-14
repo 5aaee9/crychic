@@ -234,3 +234,22 @@ func TestSystemHighContrastHoldsHardBackgrounds(t *testing.T) {
 		t.Fatal("the contrast levels take input while the system holds them hard")
 	}
 }
+
+func TestAccentSwatchesSkipTheSchemeOwnHue(t *testing.T) {
+	ps := config.NewPrefsStore("", config.DefaultPreferences())
+	a := NewApp(config.Dirs{}, ps, loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1180, 760), nsgotest.Environment(core.Environment{Dark: true}))
+	app.Advance(0)
+	a.openSettingsTab("interface")
+	app.Advance(0)
+
+	// Catppuccin Mocha's own accent is its blue.
+	if len(app.QueryMounted("id:accent-blue")) != 0 {
+		t.Fatal("the Blue swatch repeats Catppuccin's own accent")
+	}
+	a.setScheme(true, "gruvbox-dark")
+	app.Advance(0)
+	if len(app.QueryMounted("id:accent-blue")) == 0 {
+		t.Fatal("the Blue swatch is missing under Gruvbox")
+	}
+}

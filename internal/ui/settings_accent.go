@@ -1,0 +1,120 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package ui
+
+import (
+	"math"
+
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
+
+	"crychic/internal/config"
+	"crychic/internal/locales"
+	"crychic/internal/theme"
+)
+
+func accentLabel(cx *core.Scope, id config.AccentChoice) string {
+	switch id {
+	case config.AccentBlue:
+		return locales.AccentBlue(cx)
+	case config.AccentLavender:
+		return locales.AccentLavender(cx)
+	case config.AccentMauve:
+		return locales.AccentMauve(cx)
+	case config.AccentPink:
+		return locales.AccentPink(cx)
+	case config.AccentRed:
+		return locales.AccentRed(cx)
+	case config.AccentPeach:
+		return locales.AccentPeach(cx)
+	case config.AccentYellow:
+		return locales.AccentYellow(cx)
+	case config.AccentGreen:
+		return locales.AccentGreen(cx)
+	case config.AccentTeal:
+		return locales.AccentTeal(cx)
+	default:
+		return locales.AppearanceAccentDefault(cx)
+	}
+}
+
+// sameHue is how close in OKLCH hue a preset may come to the scheme's own
+// accent before the two swatches read as one.
+const sameHue = 12
+
+// accentSection lists the accent choices as swatches in the shown scheme:
+// its own accent and the presets that differ from it.
+func (s *settingsState) accentSection(cx *core.Scope) core.Node {
+	a := s.app
+	accentOf := func(choice config.AccentChoice) core.Color {
+		l := a.look()
+		l.Accent = choice
+		return RolesFor(a.variant(a.isDark()), l).Accent
+	}
+	swatches := []core.Node{s.accentSwatch(cx, config.AccentDefault, accentOf)}
+	for _, ac := range theme.Accents[1:] {
+		distinct := func() bool {
+			d := math.Abs(theme.Hue(accentOf(ac.ID)) - theme.Hue(accentOf(config.AccentDefault)))
+			return math.Min(d, 360-d) >= sameHue
+		}
+		swatches = append(swatches, core.Show{
+			When: func() bool { return distinct() || a.accentColor.Get() == ac.ID },
+			Then: func(cx *core.Scope) core.Node { return s.accentSwatch(cx, ac.ID, accentOf) },
+		})
+	}
+	return a.adwPreferencesGroupFunc(cx, func() string { return locales.AppearanceAccent(cx) }, nil,
+		core.View{
+			Style: core.Style{
+				Direction:  core.Row,
+				Wrap:       core.Wrap,
+				AlignItems: core.AlignCenter,
+				Padding:    edgesXY(14, 12),
+				Gap:        10,
+			},
+			Children: swatches,
+		},
+	)
+}
+
+func (s *settingsState) accentSwatch(cx *core.Scope, choice config.AccentChoice, accentOf func(config.AccentChoice) core.Color) core.Node {
+	a := s.app
+	label := func() string { return accentLabel(cx, choice) }
+	chosen := func() bool { return a.accentColor.Get() == choice }
+	return core.View{
+		TestID:    "accent-" + string(choice),
+		Role:      core.RoleRadio,
+		Checked:   chosen,
+		LabelFunc: label,
+		Tooltip:   a.tooltipFunc(label),
+		OnPress:   func(core.PressEvent) { a.setAccentColor(choice) },
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Width:          core.Pt(26),
+				Height:         core.Pt(26),
+				CornerRadius:   999,
+				Background:     accentOf(choice),
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				Cursor:         core.CursorPointer,
+				Hover:          &core.Style{Opacity: core.Alpha(0.85)},
+				BorderWidth:    1,
+				BorderColor:    a.roles().Hairline,
+			}
+		},
+		Children: []core.Node{
+			core.Show{
+				When: chosen,
+				Then: func(cx *core.Scope) core.Node {
+					return core.Icon{
+						SVG: lucide.Check(),
+						StyleFunc: func() core.Style {
+							p := a.roles()
+							return core.Style{FontSize: 13, Color: theme.OnColor(accentOf(choice), p.Rail, p.Text)}
+						},
+					}
+				},
+			},
+		},
+	}
+}
