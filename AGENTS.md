@@ -17,7 +17,7 @@
 - **No tinted icon boxes**: never wrap icons, buttons, badges, or file glyphs in accent-tinted or accent-bordered boxes.
   - Default: `.flat` controls (transparent idle, `Hover` hover, `Active` selected, no colored border) with monochrome symbolic icons (`Text` / `TextSecondary`).
   - When a container is required (attachment cards, upload chips, download rows, circular buttons): neutral `Hover` / `Fill`, no border, monochrome icon.
-  - Accent only for: one solid `.suggested-action` per view (`OnAccent`, no border), `ProgressRing`, focus rings, links, selection/unread indicators.
+  - Accent only for: one solid `.suggested-action` per view (`OnAccent`, no border), `ProgressRing`, focus rings, links, selection/unread indicators, and the ring around the avatar of a call member who is speaking.
 - **Colors by role**: read `theme.Roles` from `a.roles()`. Scheme slots (Catppuccin names) stay inside `internal/theme`, and new roles are derived in `theme.Derive`.
 - No em dashes (`—`) in user-facing text.
 - No libraries, frameworks, databases, or implementation details in user-facing text.
