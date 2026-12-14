@@ -434,7 +434,9 @@ func (h *HiClient) CancelSend(ctx context.Context, txnID string) error {
 	} else if dbEvt == nil {
 		return fmt.Errorf("unknown transaction ID")
 	}
+	h.sendEventLock.Lock()
 	h.EventHandler(&jsoncmd.SendComplete{Event: dbEvt, Error: ErrSendCanceled})
+	h.sendEventLock.Unlock()
 	return nil
 }
 
@@ -585,14 +587,19 @@ func (h *HiClient) actuallySend(
 			}
 		}
 		if !synchronous {
+			// Untrack before delivering SendComplete so a CancelSend or Resend
+			// triggered by the event never sees a stale in-flight entry, while
+			// sendEventLock preserves SendComplete ordering against CancelSend.
+			h.sendEventLock.Lock()
+			h.untrackSend(dbEvt.TransactionID)
 			h.EventHandler(&jsoncmd.SendComplete{
 				Event: dbEvt,
 				Error: err,
 			})
+			h.sendEventLock.Unlock()
+		} else {
+			h.untrackSend(dbEvt.TransactionID)
 		}
-		// Untrack only after SendComplete, so a CancelSend that finds no
-		// tracked send can delete the row without racing this report.
-		h.untrackSend(dbEvt.TransactionID)
 		if release != nil {
 			release()
 		}

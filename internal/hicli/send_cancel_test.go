@@ -203,3 +203,77 @@ func TestCancelStartedSendFailsThenDeletes(t *testing.T) {
 		t.Fatal("canceled failed send is still stored")
 	}
 }
+
+func TestCancelDuringSendCompleteDeletesAndOrdersEvents(t *testing.T) {
+	ts := newSendTestServer(t)
+	entered := make(chan struct{}, 1)
+	release := make(chan struct{})
+	var events []*jsoncmd.SendComplete
+	ts.client.EventHandler = func(evt any) {
+		sc, ok := evt.(*jsoncmd.SendComplete)
+		if !ok {
+			return
+		}
+		events = append(events, sc)
+		if len(events) == 1 {
+			entered <- struct{}{}
+			<-release
+		}
+		ts.complete <- sc
+	}
+
+	evt := ts.send(t)
+	ts.waitStarted(t, evt.TransactionID)
+	if err := ts.client.CancelSend(t.Context(), evt.TransactionID); err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first SendComplete never entered EventHandler")
+	}
+
+	// Call CancelSend while the first SendComplete is still inside EventHandler:
+	// it must see the send as no longer in-flight, delete the failed row, and
+	// emit ErrSendCanceled strictly after the first SendComplete returns.
+	cancelErr := make(chan error, 1)
+	go func() {
+		cancelErr <- ts.client.CancelSend(t.Context(), evt.TransactionID)
+	}()
+
+	deadline := time.Now().Add(5 * time.Second)
+	for ts.stored(t, evt.TransactionID) != nil {
+		if time.Now().After(deadline) {
+			close(release)
+			t.Fatal("second CancelSend did not delete failed row while first SendComplete was in EventHandler")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	if len(ts.complete) != 0 {
+		close(release)
+		t.Fatalf("second SendComplete fired before first SendComplete returned (queued=%d)", len(ts.complete))
+	}
+
+	close(release)
+	select {
+	case err := <-cancelErr:
+		if err != nil {
+			t.Fatalf("second CancelSend failed: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("second CancelSend timed out")
+	}
+
+	first := ts.waitComplete(t, evt.TransactionID)
+	second := ts.waitComplete(t, evt.TransactionID)
+	if first.Error == nil || errors.Is(first.Error, ErrSendCanceled) {
+		t.Fatalf("first SendComplete error = %v, want send failure", first.Error)
+	}
+	if !errors.Is(second.Error, ErrSendCanceled) {
+		t.Fatalf("second SendComplete error = %v, want ErrSendCanceled", second.Error)
+	}
+	if ts.stored(t, evt.TransactionID) != nil {
+		t.Fatal("canceled failed send is still stored")
+	}
+}

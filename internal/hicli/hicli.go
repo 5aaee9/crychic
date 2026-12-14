@@ -120,6 +120,7 @@ type HiClient struct {
 	sendLock     map[id.RoomID]chan struct{}
 	sendLockLock sync.Mutex
 
+	sendEventLock   sync.Mutex
 	sendCancelsLock sync.Mutex
 	sendCancels     map[string]context.CancelCauseFunc
 
