@@ -326,15 +326,24 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 			}
 			return CommandResult{FeedbackKind: CmdFeedbackLeft, LeftRoom: true}, nil
 		})
-	case "invite", "kick", "ban", "unban":
+	case "invite":
+		target, _ := splitFirstArg(args)
+		if target == "" {
+			return usage()
+		}
+		return prepared(func(ctx context.Context) (CommandResult, error) {
+			if err := s.InviteTarget(ctx, roomID, target, ""); err != nil {
+				return CommandResult{}, err
+			}
+			return CommandResult{FeedbackKind: CmdFeedbackInvited, FeedbackTarget: target}, nil
+		})
+	case "kick", "ban", "unban":
 		target, reason := splitFirstArg(args)
 		if target == "" {
 			return usage()
 		}
 		var feedback CommandFeedbackKind
 		switch name {
-		case "invite":
-			feedback, reason = CmdFeedbackInvited, ""
 		case "kick":
 			feedback = CmdFeedbackKicked
 		case "ban":

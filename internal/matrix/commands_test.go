@@ -162,3 +162,28 @@ func TestSlashCommandsPowerLevelsAndMute(t *testing.T) {
 		t.Fatalf("/deop result=%+v level=%d", res, svc.GetMemberPowerLevel(context.Background(), rid, bob))
 	}
 }
+
+func TestSlashMembershipTargets(t *testing.T) {
+	for _, tc := range []struct {
+		action, target string
+		body           map[string]string
+	}{
+		{"invite", "@bob:example.org", map[string]string{"user_id": "@bob:example.org"}},
+		{"invite", "bob@Example.org", emailInviteBody()},
+		{"kick", "bob@Example.org", map[string]string{"user_id": "bob@Example.org"}},
+		{"ban", "bob@Example.org", map[string]string{"user_id": "bob@Example.org"}},
+		{"unban", "bob@Example.org", map[string]string{"user_id": "bob@Example.org"}},
+	} {
+		cmd := "/" + tc.action + " " + tc.target
+		t.Run(cmd, func(t *testing.T) {
+			s := membershipTestService(t, tc.action, tc.body, 200, "{}")
+			res, err := s.ExecuteSlashCommand(t.Context(), thirdPartyRoom, cmd, Relation{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.action == "invite" && (res.FeedbackKind != CmdFeedbackInvited || res.FeedbackTarget != tc.target) {
+				t.Errorf("feedback: %+v", res)
+			}
+		})
+	}
+}

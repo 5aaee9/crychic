@@ -4,9 +4,14 @@
 package matrix
 
 import (
+	"encoding/json"
+	"errors"
 	"io"
+	"maps"
 	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -125,5 +130,126 @@ func TestRevokeThirdPartyInvite(t *testing.T) {
 	}
 	if s.PendingThirdPartyInviteCount(thirdPartyRoom) != 0 {
 		t.Fatal("invite not removed")
+	}
+}
+
+func TestNormalizeEmailAddress(t *testing.T) {
+	for raw, want := range map[string]string{
+		"":                      "",
+		"@alice:example.org":    "",
+		"bob":                   "",
+		"bob@":                  "",
+		"bob@localhost":         "",
+		"bob@@example.org":      "",
+		"b ob@example.org":      "",
+		"bob@exa\u2003mple.org": "",
+		"bob@.org":              "",
+		"bob@example.":          "",
+		"bob@example..org":      "",
+		"bob@example.org":       "bob@example.org",
+		" Bob+tag@Example.COM ": "Bob+tag@example.com",
+	} {
+		got, ok := NormalizeEmailAddress(raw)
+		if got != want || ok != (want != "") || LooksLikeEmail(raw) != ok {
+			t.Errorf("%q: got %q, %v; want %q", raw, got, ok, want)
+		}
+	}
+}
+
+func TestInviteByEmailPrerequisites(t *testing.T) {
+	s := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected HS request %s", r.URL)
+		http.NotFound(w, r)
+	}))
+	invite := func(addr string) error { return s.InviteByEmail(t.Context(), thirdPartyRoom, addr, "en") }
+	if err := invite("bad"); !errors.Is(err, ErrInvalidEmail) {
+		t.Fatal(err)
+	}
+	if err := invite("bob@example.org"); !errors.Is(err, ErrIdentityServerNotConfigured) {
+		t.Fatal(err)
+	}
+	s.store.IdentityServer.Mode = state.IdentityServerDisabled
+	if err := invite("bob@example.org"); !errors.Is(err, ErrIdentityServerNotConfigured) {
+		t.Fatal(err)
+	}
+	is := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/_matrix/identity/v2/account":
+			w.WriteHeader(http.StatusForbidden)
+			io.WriteString(w, `{"errcode":"M_TERMS_NOT_SIGNED"}`)
+		case "/_matrix/identity/v2/terms":
+			io.WriteString(w, `{"policies":{"privacy":{"version":"1","en":{"name":"Privacy","url":"https://id/en"}}}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer is.Close()
+	s.identityHTTP = is.Client()
+	s.store.IdentityServer = state.IdentityServerState{Mode: state.IdentityServerConfigured, BaseURL: is.URL}
+	s.identityToken = &identityTokenCache{baseURL: is.URL, userID: s.selfUserID(), token: "identity"}
+	var terms *IdentityTermsRequiredError
+	if err := invite("bob@example.org"); !errors.As(err, &terms) {
+		t.Fatalf("unsigned terms: %v", err)
+	}
+}
+
+func emailInviteBody() map[string]string {
+	return map[string]string{"id_server": "id.example.org", "id_access_token": "identity", "medium": "email", "address": "bob@example.org"}
+}
+
+func membershipTestService(t *testing.T, action string, want map[string]string, status int, response string) *Service {
+	var calls atomic.Int32
+	s := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		if r.Method != "POST" || r.URL.Path != "/_matrix/client/v3/rooms/!room:example.org/"+action || r.Header.Get("Authorization") != "Bearer homeserver" {
+			t.Errorf("unexpected request or authorization: %s %s", r.Method, r.URL)
+		}
+		var body map[string]string
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || !maps.Equal(body, want) {
+			t.Errorf("body = %v, want %v: %v", body, want, err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		io.WriteString(w, response)
+	}))
+	t.Cleanup(func() {
+		if n := calls.Load(); n != 1 {
+			t.Errorf("got %d membership requests, want 1", n)
+		}
+	})
+	s.client.Client.AccessToken = "homeserver"
+	const base = "https://id.example.org"
+	s.store.IdentityServer = state.IdentityServerState{Mode: state.IdentityServerConfigured, BaseURL: base}
+	s.identityToken = &identityTokenCache{baseURL: base, userID: s.selfUserID(), token: "identity", verified: true}
+	return s
+}
+
+func TestInviteByEmail(t *testing.T) {
+	for _, tc := range []struct {
+		status   int
+		response string
+		want     error
+	}{
+		{200, "{}", nil},
+		{403, `{"errcode":"M_INVITE_BLOCKED"}`, ErrInviteBlocked},
+		{400, `{"errcode":"M_THREEPID_MEDIUM_NOT_SUPPORTED"}`, ErrThreePIDUnsupported},
+	} {
+		t.Run(http.StatusText(tc.status), func(t *testing.T) {
+			s := membershipTestService(t, "invite", emailInviteBody(), tc.status, tc.response)
+			if err := s.InviteByEmail(t.Context(), thirdPartyRoom, " bob@Example.org ", "en"); !errors.Is(err, tc.want) {
+				t.Fatalf("got %v, want %v", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestInviteTarget(t *testing.T) {
+	for target, body := range map[string]map[string]string{" @bob:example.org ": {"user_id": "@bob:example.org"}, " bob@Example.org ": emailInviteBody()} {
+		t.Run(target, func(t *testing.T) {
+			s := membershipTestService(t, "invite", body, 200, "{}")
+			if err := s.InviteTarget(t.Context(), thirdPartyRoom, target, ""); err != nil {
+				t.Fatal(err)
+			}
+		})
 	}
 }

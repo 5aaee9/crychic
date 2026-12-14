@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -132,14 +133,7 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 			if strings.HasPrefix(text, "//") {
 				text = text[1:]
 			} else if cmd != nil {
-				res, err := cmd.Run(ctx)
-				if err != nil {
-					errCopy := err
-					cx.Post(func() { a.showToast(formatMatrixError(locales.For(cx), errCopy)) })
-					return
-				}
-				resCopy := res
-				cx.Post(func() { a.applyCommandResult(cx, rid, resCopy) })
+				a.runPreparedCommand(cx, rid, cmd)
 				return
 			}
 			if err := sender.SendText(ctx, rid, text, rel, formatted, previews); err != nil {
@@ -177,6 +171,26 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 			}
 		}
 	}()
+}
+
+func (a *App) runPreparedCommand(cx *core.Scope, rid id.RoomID, cmd *matrix.PreparedCommand) {
+	res, err := cmd.Run(context.Background())
+	if err != nil {
+		errCopy := err
+		cx.Post(func() {
+			var termsErr *matrix.IdentityTermsRequiredError
+			if errors.As(errCopy, &termsErr) {
+				a.openIdentityTerms(termsErr, func() {
+					go a.runPreparedCommand(cx, rid, cmd)
+				})
+				return
+			}
+			a.showToast(formatMatrixError(locales.For(cx), errCopy))
+		})
+		return
+	}
+	resCopy := res
+	cx.Post(func() { a.applyCommandResult(cx, rid, resCopy) })
 }
 
 func (a *App) applyCommandResult(cx *core.Scope, rid id.RoomID, res matrix.CommandResult) {

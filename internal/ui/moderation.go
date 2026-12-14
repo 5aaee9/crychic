@@ -5,12 +5,14 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"maunium.net/go/mautrix/id"
 
@@ -154,6 +156,16 @@ func (a *App) openBannedMembersDialog(roomID id.RoomID) {
 	a.bannedRoomTarget.Set(roomID)
 }
 
+func (a *App) inviteTarget(ctx context.Context, roomID id.RoomID, target, locale string) error {
+	if a.inviteTargetFn != nil {
+		return a.inviteTargetFn(ctx, roomID, target, locale)
+	}
+	if a.matrix == nil {
+		return matrix.ErrClientUnavailable
+	}
+	return a.matrix.InviteTarget(ctx, roomID, target, locale)
+}
+
 func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 	userInput := core.NewSignal(cx, "")
 	busy := core.NewSignal(cx, false)
@@ -166,30 +178,45 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 		a.inviteRoomTarget.Set("")
 	}
 
-	submit := func() {
+	var submit func()
+	submit = func() {
 		rid := a.inviteRoomTarget.Get()
-		uid := strings.TrimSpace(userInput.Get())
-		if rid == "" || busy.Get() || a.matrix == nil {
+		target := strings.TrimSpace(userInput.Get())
+		if rid == "" || busy.Get() || (a.matrix == nil && a.inviteTargetFn == nil) {
 			return
 		}
-		if uid == "" {
+		if target == "" {
 			errMsg.Set(locales.ModInviteEmptyErr(cx))
 			return
 		}
+		locale := i18n.Language(cx)
 		busy.Set(true)
 		errMsg.Set("")
 		go func() {
-			err := a.matrix.InviteUser(context.Background(), rid, id.UserID(uid))
+			err := a.inviteTarget(context.Background(), rid, target, locale)
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
+					var termsErr *matrix.IdentityTermsRequiredError
+					if errors.As(err, &termsErr) {
+						a.openIdentityTerms(termsErr, submit)
+						return
+					}
+					if errors.Is(err, matrix.ErrIdentityServerNotConfigured) {
+						errMsg.Set(locales.ModInviteNeedsIdentityServer(cx))
+						return
+					}
 					errMsg.Set(formatMatrixError(locales.For(cx), err))
 					return
 				}
 				closePopup()
-				a.showToast(locales.CmdFeedbackInvited(cx, uid))
+				a.showToast(locales.CmdFeedbackInvited(cx, target))
 			})
 		}()
+	}
+
+	needsIdentityServer := func() bool {
+		return matrix.LooksLikeEmail(userInput.Get()) && !a.hasIdentityServerConfigured()
 	}
 
 	return a.adwPopup(cx, adwPopupSpec{
@@ -200,7 +227,7 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.ModInviteTitle(cx) },
-		Width:     400,
+		Width:     420,
 		Body: []core.Node{
 			core.View{
 				Style: core.Style{Padding: core.Edges{Left: 20, Right: 20, Top: 16, Bottom: 8}, Gap: 12},
@@ -212,15 +239,52 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 						},
 					},
 					a.adwBoxedList(cx,
-						a.adwEntryRowFunc(cx, func() string { return locales.SettingsMatrixID(cx) }, func() string { return "@alice:example.org" }, userInput, false, submit),
+						withTestID(
+							a.adwEntryRowFunc(cx, func() string { return locales.ModInviteTargetLabel(cx) }, func() string { return "@alice:example.org" }, userInput, false, submit),
+							"invite-target-entry",
+						),
 					),
+					core.Show{
+						When: needsIdentityServer,
+						Then: func(cx *core.Scope) core.Node {
+							return core.View{
+								StyleFunc: func() core.Style {
+									return core.Style{
+										Direction:    core.Row,
+										AlignItems:   core.AlignCenter,
+										Gap:          10,
+										Padding:      edgesXY(12, 8),
+										CornerRadius: 10,
+										Background:   a.palette().Surface0,
+									}
+								},
+								Children: []core.Node{
+									core.Text{
+										ContentFunc: func() string { return locales.ModInviteNeedsIdentityServer(cx) },
+										StyleFunc: func() core.Style {
+											return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 12.5, Color: a.palette().Subtext0}
+										},
+									},
+									withTestID(
+										a.adwCompactButton(cx, func() string { return locales.ModInviteOpenPrivacy(cx) }, adwButtonRegular, func() {
+											a.openIdentityServerSettings(cx)
+										}),
+										"invite-open-privacy",
+									),
+								},
+							}
+						},
+					},
 					a.inlineError(errMsg),
 				},
 			},
 		},
 		Footer: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closePopup),
-			a.adwCompactButtonBusy(cx, func() string { return locales.ModInviteButton(cx) }, adwButtonSuggested, nil, busy.Get, submit),
+			withTestID(
+				a.adwCompactButtonBusy(cx, func() string { return locales.ModInviteButton(cx) }, adwButtonSuggested, nil, busy.Get, submit),
+				"invite-submit",
+			),
 		},
 	})
 }

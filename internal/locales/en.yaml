@@ -981,6 +981,7 @@ cmdUsageOptMessage: "[message]"
 cmdUsageRoom: "<room>"
 cmdUsageOptRoom: "[!room:server]"
 cmdUsageUser: "<@user:server>"
+cmdUsageInvite: "<@user:server | email>"
 cmdUsageUserReason: "<@user:server> [reason]"
 cmdUsageUserLevel: "<@user:server> [level]"
 cmdUsageText: "<text>"
@@ -996,7 +997,7 @@ cmdDescUnflip: "Send a message ending with ┬─┬ノ( º _ ºノ)"
 cmdDescJoin: "Join a room by #alias:server or !room_id"
 cmdDescLeave: Leave the current room
 cmdDescForget: Forget a left room
-cmdDescInvite: Invite a user to this room
+cmdDescInvite: Invite a user by Matrix ID or email to this room
 cmdDescKick: Kick a user from this room
 cmdDescBan: Ban a user from this room
 cmdDescUnban: Unban a user from this room
@@ -1084,6 +1085,7 @@ errIdentityServerNotConfigured: No identity server is configured
 errIdentityServerInvalidURL: Enter a valid identity server address
 errIdentityServerUnavailable: This server is not a compatible identity server
 errIdentityTermsRequired: Accept the identity server terms to continue
+errInvalidEmail: Enter a valid email address
 errPollNotFound: This poll is no longer available
 errPollSending: Wait until the poll has been sent
 errPollEnded: This poll has ended
@@ -1204,8 +1206,11 @@ reactionCopied: Copied reaction
 
 # Moderation
 modInviteTitle: Invite to Room
-modInviteDesc: Enter the Matrix ID of the person you want to invite to this room.
-modInviteEmptyErr: Enter a user ID to invite.
+modInviteDesc: Enter a Matrix ID or email address to invite to this room.
+modInviteTargetLabel: Matrix ID or Email Address
+modInviteEmptyErr: Enter a Matrix ID or email address to invite.
+modInviteNeedsIdentityServer: Connect an identity server in Privacy settings to invite by email.
+modInviteOpenPrivacy: Privacy Settings
 modInviteButton: Invite
 modBanMemberTitle: Ban Member
 modKickMemberTitle: Kick Member

@@ -157,6 +157,7 @@ type App struct {
 	roomSettingsHooks      *roomSettingsTestHooks
 	knockHooks             *knockTestHooks
 	thirdPartyInviteHooks  *thirdPartyInviteTestHooks
+	inviteTargetFn         func(ctx context.Context, roomID id.RoomID, target, locale string) error
 	acceptInviteFn         func(ctx context.Context, roomID id.RoomID) error
 	rejectInviteFn         func(ctx context.Context, roomID id.RoomID) error
 	rejectInviteAndBlockFn func(ctx context.Context, roomID id.RoomID) error
@@ -1129,6 +1130,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					a.globalSearchDialog(cx),
 					a.createRoomDialog(cx),
 					a.spaceLinkDialog(cx),
+					a.inviteUserDialog(cx),
 					a.settingsDialog(cx),
 					a.loginProxyDialog(cx),
 					a.roomKeysDialog(cx),
@@ -1148,7 +1150,6 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					a.forgetRoomDialog(cx),
 					a.removeSpaceChildDialog(cx),
 					a.blockInviterDialog(cx),
-					a.inviteUserDialog(cx),
 					a.moderationConfirmDialog(cx),
 					a.powerLevelDialog(cx),
 					a.ignoreUserConfirmDialog(cx),

@@ -58,6 +58,18 @@ func newIdentityServerState(cx *core.Scope) identityServerState {
 	}
 }
 
+func (a *App) hasIdentityServerConfigured() bool {
+	cfg := a.identityServerConfig()
+	return cfg.Mode == state.IdentityServerConfigured && cfg.BaseURL != ""
+}
+
+func (a *App) openIdentityServerSettings(cx *core.Scope) {
+	if a.settingsReveal != nil {
+		a.settingsReveal.Set(locales.SettingsPrivacyGroupIdentityServer(cx))
+	}
+	a.openSettingsTab("privacy")
+}
+
 func (a *App) identityServerConfig() state.IdentityServerState {
 	_ = a.rev.Get()
 	if a.identityServerAPI != nil {

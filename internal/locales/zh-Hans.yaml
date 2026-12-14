@@ -889,6 +889,7 @@ cmdUsageOptMessage: "[消息]"
 cmdUsageRoom: "<房间>"
 cmdUsageOptRoom: "[!房间:服务器]"
 cmdUsageUser: "<@用户:服务器>"
+cmdUsageInvite: "<@用户:服务器 | 邮箱>"
 cmdUsageUserReason: "<@用户:服务器> [原因]"
 cmdUsageUserLevel: "<@用户:服务器> [等级]"
 cmdUsageText: "<文本>"
@@ -904,7 +905,7 @@ cmdDescUnflip: "发送以 ┬─┬ノ( º _ ºノ) 结尾的消息"
 cmdDescJoin: "通过 #地址:服务器 或 !房间ID 加入房间"
 cmdDescLeave: 离开当前房间
 cmdDescForget: 忘记已退出的房间
-cmdDescInvite: 邀请用户加入此房间
+cmdDescInvite: 通过 Matrix ID 或邮箱邀请用户加入此房间
 cmdDescKick: 将用户移出此房间
 cmdDescBan: 在此房间封禁用户
 cmdDescUnban: 在此房间解除封禁
@@ -992,6 +993,7 @@ errIdentityServerNotConfigured: 尚未配置身份服务器
 errIdentityServerInvalidURL: 请输入有效的身份服务器地址
 errIdentityServerUnavailable: 该服务器不是兼容的身份服务器
 errIdentityTermsRequired: 请先同意身份服务器条款以继续
+errInvalidEmail: 请输入有效的邮箱地址
 errPollNotFound: 此投票已不可用
 errPollSending: 请等待投票发送完成
 errPollEnded: 此投票已结束
@@ -1112,8 +1114,11 @@ reactionCopied: 已复制回应
 
 # Moderation
 modInviteTitle: 邀请加入房间
-modInviteDesc: 输入要邀请加入此房间的成员 Matrix ID。
-modInviteEmptyErr: 请输入要邀请的用户 ID。
+modInviteDesc: 输入要邀请加入此房间的 Matrix ID 或邮箱地址。
+modInviteTargetLabel: Matrix ID 或邮箱地址
+modInviteEmptyErr: 请输入要邀请的 Matrix ID 或邮箱地址。
+modInviteNeedsIdentityServer: 请在隐私设置中连接身份服务器后再通过邮箱邀请。
+modInviteOpenPrivacy: 隐私设置
 modInviteButton: 邀请
 modBanMemberTitle: 封禁成员
 modKickMemberTitle: 移出成员

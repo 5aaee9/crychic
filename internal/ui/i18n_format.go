@@ -848,7 +848,7 @@ func formatSlashCommandMeta(msgs locales.Messages, name string) (usage, desc str
 	case "forget":
 		return msgs.CmdUsageOptRoom(), msgs.CmdDescForget()
 	case "invite":
-		return msgs.CmdUsageUser(), msgs.CmdDescInvite()
+		return msgs.CmdUsageInvite(), msgs.CmdDescInvite()
 	case "kick":
 		return msgs.CmdUsageUserReason(), msgs.CmdDescKick()
 	case "ban":
@@ -1132,6 +1132,8 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.ErrIdentityServerInvalidURL()
 	case errors.Is(err, matrix.ErrIdentityServerUnavailable):
 		return msgs.ErrIdentityServerUnavailable()
+	case errors.Is(err, matrix.ErrInvalidEmail):
+		return msgs.ErrInvalidEmail()
 	case func() bool { var te *matrix.IdentityTermsRequiredError; return errors.As(err, &te) }():
 		return msgs.ErrIdentityTermsRequired()
 	case errors.Is(err, matrix.ErrPollNotFound):

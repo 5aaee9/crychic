@@ -6,10 +6,13 @@ package matrix
 import (
 	"cmp"
 	"context"
+	"errors"
 	"maps"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix/event"
@@ -17,6 +20,57 @@ import (
 
 	"crychic/internal/hicli/database"
 )
+
+var ErrInvalidEmail = errors.New("enter a valid email address")
+
+func NormalizeEmailAddress(raw string) (string, bool) {
+	addr := strings.TrimSpace(raw)
+	local, domain, ok := strings.Cut(addr, "@")
+	if !ok || local == "" || strings.IndexFunc(addr, unicode.IsSpace) >= 0 || strings.Contains(domain, "@") ||
+		!strings.Contains(domain, ".") || strings.HasPrefix(domain, ".") || strings.HasSuffix(domain, ".") || strings.Contains(domain, "..") {
+		return "", false
+	}
+	return local + "@" + strings.ToLower(domain), true
+}
+
+func LooksLikeEmail(raw string) bool {
+	_, ok := NormalizeEmailAddress(raw)
+	return ok
+}
+
+func (s *Service) InviteByEmail(ctx context.Context, roomID id.RoomID, email, locale string) error {
+	if s.client == nil || s.client.Client == nil || roomID == "" {
+		return ErrClientUnavailable
+	}
+	addr, ok := NormalizeEmailAddress(email)
+	if !ok {
+		return ErrInvalidEmail
+	}
+	_, host, token, err := s.ensureReadyIdentityServer(ctx, locale)
+	if err != nil {
+		return err
+	}
+	body := map[string]string{
+		"id_server":       host,
+		"id_access_token": token,
+		"medium":          string(ThreePIDEmail),
+		"address":         addr,
+	}
+	_, err = s.client.Client.MakeRequest(ctx, http.MethodPost, s.client.Client.BuildClientURL("v3", "rooms", roomID, "invite"), body, nil)
+	if err != nil {
+		err = classifyInviteError(err)
+		return threePIDError(err)
+	}
+	return nil
+}
+
+func (s *Service) InviteTarget(ctx context.Context, roomID id.RoomID, target, locale string) error {
+	target = strings.TrimSpace(target)
+	if LooksLikeEmail(target) {
+		return s.InviteByEmail(ctx, roomID, target, locale)
+	}
+	return s.InviteUser(ctx, roomID, id.UserID(target))
+}
 
 // PendingThirdPartyInvite is an active m.room.third_party_invite waiting to be claimed.
 type PendingThirdPartyInvite struct {

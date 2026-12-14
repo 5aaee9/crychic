@@ -192,3 +192,130 @@ func TestPendingThirdPartyInvitesRevokeFailureKeepsRow(t *testing.T) {
 	})
 	requireTexts(t, app, "b...@example.org")
 }
+
+func TestInviteDialogMatrixIDAndEmailRouting(t *testing.T) {
+	api := &fakeIdentityServerAPI{
+		cfg: state.IdentityServerState{
+			Mode:    state.IdentityServerConfigured,
+			BaseURL: "https://vector.im",
+		},
+		requireTerms: false,
+	}
+	a, app := newMutualRoomsUITestApp(t, "en-US")
+	a.identityServerAPI = api
+
+	var mu sync.Mutex
+	var calls []string
+	var nextErr error
+	a.inviteTargetFn = func(_ context.Context, roomID id.RoomID, target, locale string) error {
+		mu.Lock()
+		defer mu.Unlock()
+		calls = append(calls, string(roomID)+"|"+target+"|"+locale)
+		err := nextErr
+		nextErr = nil
+		return err
+	}
+
+	// 1. Matrix ID submission works unchanged.
+	a.openInviteDialog("!r1:example.org")
+	app.Settle()
+	requireTexts(t, app, "Invite to Room", "Matrix ID or Email Address")
+	app.Type("id:invite-target-entry >> role:textbox >> nth=0", "@bob:example.org")
+	app.Settle()
+	app.Press("id:invite-submit")
+	waitUntil(t, app, "matrix id invited", func() bool {
+		return a.inviteRoomTarget.Get() == "" && a.toastText.Get() == "Invited @bob:example.org"
+	})
+
+	// 2. Failed email submission preserves input and shows error.
+	nextErr = errors.New("not allowed")
+	a.openInviteDialog("!r1:example.org")
+	app.Settle()
+	app.Type("id:invite-target-entry >> role:textbox >> nth=0", "bob@example.org")
+	app.Settle()
+	app.Press("id:invite-submit")
+	waitUntil(t, app, "error shown", func() bool {
+		return slices.Contains(app.Texts(), "not allowed")
+	})
+	if a.inviteRoomTarget.Get() != "!r1:example.org" {
+		t.Fatal("invite dialog should stay open on error")
+	}
+
+	// 3. Terms error opens terms dialog and retries invite upon agreement.
+	nextErr = &matrix.IdentityTermsRequiredError{
+		ServerURL: "https://vector.im",
+		Policies:  []matrix.IdentityPolicy{{ID: "privacy", Version: "1", Name: "Privacy Policy", URL: "https://vector.im/privacy"}},
+	}
+	app.Press("id:invite-submit")
+	waitUntil(t, app, "terms prompt opens", func() bool {
+		return slices.Contains(app.Texts(), "Identity Server Terms")
+	})
+	app.Press("id:identity-terms-agree")
+	waitUntil(t, app, "invite retried after terms", func() bool {
+		return a.inviteRoomTarget.Get() == "" && a.toastText.Get() == "Invited bob@example.org"
+	})
+
+	mu.Lock()
+	gotCalls := slices.Clone(calls)
+	mu.Unlock()
+	if len(gotCalls) != 4 {
+		t.Fatalf("calls = %v, want 4", gotCalls)
+	}
+	if gotCalls[0] != "!r1:example.org|@bob:example.org|en" {
+		t.Fatalf("call[0] = %q", gotCalls[0])
+	}
+	if gotCalls[3] != "!r1:example.org|bob@example.org|en" {
+		t.Fatalf("call[3] = %q", gotCalls[3])
+	}
+}
+
+func TestInviteDialogEmailMissingIdentityServerGuidance(t *testing.T) {
+	api := &fakeIdentityServerAPI{
+		cfg: state.IdentityServerState{Mode: state.IdentityServerUnset},
+	}
+	a, app := newMutualRoomsUITestApp(t, "en-US")
+	a.identityServerAPI = api
+
+	a.openInviteDialog("!r1:example.org")
+	app.Settle()
+	app.Type("id:invite-target-entry >> role:textbox >> nth=0", "bob@example.org")
+	app.Settle()
+
+	requireTexts(t, app, "Connect an identity server in Privacy settings to invite by email.", "Privacy Settings")
+
+	// Opening Privacy settings switches to privacy tab without clearing invite dialog or input.
+	app.Press("id:invite-open-privacy")
+	app.Settle()
+	if !a.settingsOpen.Get() || a.settingsTab.Get() != "privacy" {
+		t.Fatalf("settingsOpen=%v tab=%q, want open privacy", a.settingsOpen.Get(), a.settingsTab.Get())
+	}
+	if a.inviteRoomTarget.Get() != "!r1:example.org" {
+		t.Fatal("invite dialog should remain ready underneath settings")
+	}
+
+	// Verify Chinese locale text as well.
+	a.settingsOpen.Set(false)
+	app.SetEnvironment(core.Environment{Locale: "zh-Hans"})
+	app.Settle()
+	requireTexts(t, app, "Matrix ID 或邮箱地址", "请在隐私设置中连接身份服务器后再通过邮箱邀请。", "隐私设置")
+}
+
+func TestFormatInviteErrorsAndSlashUsage(t *testing.T) {
+	en := locales.In("en")
+	zh := locales.In("zh-Hans")
+
+	if got := formatMatrixError(en, matrix.ErrInvalidEmail); got != "Enter a valid email address" {
+		t.Fatalf("en ErrInvalidEmail = %q", got)
+	}
+	if got := formatMatrixError(zh, matrix.ErrInvalidEmail); got != "请输入有效的邮箱地址" {
+		t.Fatalf("zh ErrInvalidEmail = %q", got)
+	}
+	enUsage, enDesc := formatSlashCommandMeta(en, "invite")
+	if enUsage != "<@user:server | email>" || enDesc == "" {
+		t.Fatalf("en invite meta = %q %q", enUsage, enDesc)
+	}
+	zhUsage, zhDesc := formatSlashCommandMeta(zh, "invite")
+	if zhUsage != "<@用户:服务器 | 邮箱>" || zhDesc == "" {
+		t.Fatalf("zh invite meta = %q %q", zhUsage, zhDesc)
+	}
+}
