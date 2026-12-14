@@ -856,3 +856,179 @@ func TestChatViewPinHoldsTargetWhenRowsGrowAfterMeasuring(t *testing.T) {
 		t.Fatalf("mode after user scroll = %d, want FreeScroll", cv.Mode())
 	}
 }
+
+func TestChatViewRoomSwitchPublishesRestoredWindowOnce(t *testing.T) {
+	t0 := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	roomA := id.RoomID("!switch-a:example.org")
+	roomB := id.RoomID("!switch-b:example.org")
+	roomC := id.RoomID("!switch-c-empty:example.org")
+
+	makeMsgs := func(rid id.RoomID, prefix string, n int) []*state.Message {
+		msgs := make([]*state.Message, n)
+		for i := range msgs {
+			msgs[i] = &state.Message{
+				EventID:    id.EventID(fmt.Sprintf("$%s%d", prefix, i)),
+				RoomID:     rid,
+				Sender:     "@alice:example.org",
+				SenderName: "Alice",
+				Timestamp:  t0.Add(time.Duration(i) * 5 * time.Minute),
+				Body:       fmt.Sprintf("%s message %d", prefix, i),
+			}
+		}
+		return msgs
+	}
+
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[roomA] = &state.Room{ID: roomA, Name: "Room A"}
+		s.Rooms[roomB] = &state.Room{ID: roomB, Name: "Room B"}
+		s.Rooms[roomC] = &state.Room{ID: roomC, Name: "Room C"}
+		s.Timelines[roomA] = makeMsgs(roomA, "a", 80)
+		s.Timelines[roomB] = makeMsgs(roomB, "b", 80)
+		s.TimelineRev[roomA] = 1
+		s.TimelineRev[roomB] = 1
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom(roomA)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+	app.Advance(0)
+
+	var published [][]chatGroupItem
+	var stop func()
+	app.Post(func() {
+		cx := a.chatView.bindCx
+		stop = cx.Effect(func() {
+			items := a.chatView.groupsSig.Get()
+			published = append(published, slices.Clone(items))
+		})
+	})
+	app.Advance(0)
+	published = published[:0]
+
+	app.Post(func() {
+		a.selectRoom(roomB)
+	})
+	app.Advance(0)
+	if stop != nil {
+		app.Post(stop)
+	}
+
+	if len(published) == 0 {
+		t.Fatal("expected groupsSig to update on room switch")
+	}
+	for i, batch := range published {
+		if len(batch) == 0 {
+			t.Fatalf("publish #%d emitted an empty window during room switch", i)
+		}
+		for _, g := range batch {
+			if g.Key == "$b0" {
+				t.Fatalf("publish #%d mounted scrollY=0 top row $b0 before restoring bottom", i)
+			}
+		}
+	}
+	last := published[len(published)-1]
+	hasTail := false
+	for _, g := range last {
+		if g.Key == "$b79" {
+			hasTail = true
+			break
+		}
+	}
+	if !hasTail {
+		t.Fatalf("final published groups %v do not include bottom row $b79", last)
+	}
+	if !a.chatView.IsRestored() {
+		t.Fatal("expected Room B to be restored after room switch")
+	}
+
+	// Switching to an empty room must still clear the mounted window and show empty state.
+	app.Post(func() {
+		a.selectRoom(roomC)
+	})
+	app.Advance(0)
+	if !a.chatView.IsEmpty() {
+		t.Fatal("expected empty state after switching to empty room")
+	}
+	if got := a.chatView.groupsSig.GetUntracked(); len(got) != 0 {
+		t.Fatalf("expected no mounted groups in empty room, got %v", got)
+	}
+}
+
+func TestChatViewColdStartRestoresSynchronouslyInFirstCommit(t *testing.T) {
+	t0 := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name         string
+		anchorID     id.EventID
+		wantPresent  string
+		wantNotMount string
+	}{
+		{
+			name:         "bottom",
+			wantPresent:  "text:cold message 79",
+			wantNotMount: "$c0",
+		},
+		{
+			name:         "saved_anchor",
+			anchorID:     "$c50",
+			wantPresent:  "text:cold message 50",
+			wantNotMount: "$c0",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rid := id.RoomID("!cold-" + tc.name + ":example.org")
+			st := state.NewStore()
+			st.WithLock(func(s *state.Store) {
+				s.Account.LoggedIn = true
+				s.Account.Verified = true
+				s.Account.UserID = "@me:example.org"
+				s.Rooms[rid] = &state.Room{ID: rid, Name: "Cold"}
+				msgs := make([]*state.Message, 80)
+				for i := range msgs {
+					msgs[i] = &state.Message{
+						EventID:    id.EventID(fmt.Sprintf("$c%d", i)),
+						RoomID:     rid,
+						Sender:     "@alice:example.org",
+						SenderName: "Alice",
+						Timestamp:  t0.Add(time.Duration(i) * 5 * time.Minute),
+						Body:       fmt.Sprintf("cold message %d", i),
+					}
+				}
+				s.Timelines[rid] = msgs
+				s.TimelineRev[rid] = 1
+				if tc.anchorID != "" {
+					s.ReadPositions[rid] = state.ReadPosition{
+						EventID:        "$c79",
+						ScrollAnchorID: tc.anchorID,
+					}
+				}
+			})
+
+			a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+			a.SetInitialRoom(rid)
+			// Do not call app.Advance: cold-start restore must finish inside the first Commit.
+			app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+
+			if !a.chatView.IsRestored() {
+				t.Fatal("expected cold start to restore synchronously inside first commit")
+			}
+			if scroll := app.Find("id:chat-timeline-scroll"); scroll.Offset.Y <= 0 {
+				t.Fatalf("first-commit scroll offset = %v, want > 0", scroll.Offset.Y)
+			}
+			if target := app.Find(tc.wantPresent); target.Frame.Size.Width <= 0 {
+				t.Fatalf("expected %s to be laid out in first commit, got frame=%+v", tc.wantPresent, target.Frame)
+			}
+			for _, g := range a.chatView.groupsSig.GetUntracked() {
+				if g.Key == tc.wantNotMount {
+					t.Fatalf("cold start mounted top-of-history row %s", tc.wantNotMount)
+				}
+			}
+		})
+	}
+}

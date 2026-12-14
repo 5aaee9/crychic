@@ -859,6 +859,14 @@ func (s *Service) refreshMessageReactions(ctx context.Context, roomID id.RoomID,
 }
 
 func (s *Service) ingestPagination(roomID id.RoomID, resp *jsoncmd.PaginationResponse) bool {
+	return s.ingestRoomPage(roomID, resp, nil)
+}
+
+func (s *Service) ingestRoomPage(roomID id.RoomID, resp *jsoncmd.PaginationResponse, applyState func(*state.Store)) bool {
+	if resp == nil && applyState != nil {
+		s.store.WithLock(applyState)
+		return true
+	}
 	if resp == nil {
 		return false
 	}
@@ -884,6 +892,9 @@ func (s *Service) ingestPagination(roomID id.RoomID, resp *jsoncmd.PaginationRes
 	changed := false
 	var missingReplies []id.EventID
 	s.store.WithLock(func(st *state.Store) {
+		if applyState != nil {
+			applyState(st)
+		}
 		beforeRev := st.TimelineRev[roomID]
 		for _, msg := range messages {
 			st.UpsertMessageLocked(roomID, msg)
@@ -961,6 +972,10 @@ func (s *Service) buildMembersWithEncryptionLocked(roomID id.RoomID, encrypted b
 }
 
 func (s *Service) ingestRoomState(roomID id.RoomID, evts []*database.Event) {
+	s.store.WithLock(s.prepareRoomState(roomID, evts))
+}
+
+func (s *Service) prepareRoomState(roomID id.RoomID, evts []*database.Event) func(*state.Store) {
 	var storeEncrypted bool
 	if s.store != nil {
 		s.store.WithRLock(func(st *state.Store) {
@@ -979,7 +994,7 @@ func (s *Service) ingestRoomState(roomID id.RoomID, evts []*database.Event) {
 	members := s.buildMembersWithEncryptionLocked(roomID, storeEncrypted)
 	s.mu.Unlock()
 
-	s.store.WithLock(func(st *state.Store) {
+	return func(st *state.Store) {
 		st.Members[roomID] = members
 		st.MembersRev[roomID]++
 		if r, ok := st.Rooms[roomID]; ok && len(members) > 0 {
@@ -987,7 +1002,7 @@ func (s *Service) ingestRoomState(roomID id.RoomID, evts []*database.Event) {
 		}
 		// Backfill sender display names and avatars on already-loaded timeline messages.
 		s.backfillTimelineProfilesLocked(st, roomID)
-	})
+	}
 }
 
 func (s *Service) backfillTimelineProfilesLocked(st *state.Store, roomID id.RoomID) {

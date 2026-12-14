@@ -978,6 +978,10 @@ func (v *chatView) OnTopSpacerLayout(laidOutH core.Points) {
 
 // ResetForRoom clears all per-room state and resets the mounted window.
 func (v *chatView) ResetForRoom(nextRoomID id.RoomID) {
+	v.resetForRoom(nextRoomID, true)
+}
+
+func (v *chatView) resetForRoom(nextRoomID id.RoomID, publish bool) {
 	v.mu.Lock()
 	v.resetRoomStateLocked(nextRoomID)
 	v.dividerRoom, v.divider = "", chatUnreadDivider{}
@@ -985,18 +989,22 @@ func (v *chatView) ResetForRoom(nextRoomID id.RoomID) {
 	v.mu.Unlock()
 	prof.OnRoomReset(string(nextRoomID))
 	v.syncJumpBackTop()
-	v.publishWindow()
+	if publish {
+		v.publishWindow()
+	}
 }
 
 // SnapshotAndLeaveRoom saves the leaving room's top-visible anchor, exits any
-// focused timeline, and resets chatView for nextRoomID.
+// focused timeline, and resets chatView for nextRoomID. When switching directly
+// to another room, publishing the empty window is skipped because the room
+// selection immediately installs and publishes the destination timeline.
 func (v *chatView) SnapshotAndLeaveRoom(prevRoomID, nextRoomID id.RoomID) {
 	if prevRoomID != "" {
 		v.snapshotRoomAnchor(prevRoomID, false)
 		v.FlushAsync()
 		v.clearFocusedTimeline(prevRoomID)
 	}
-	v.ResetForRoom(nextRoomID)
+	v.resetForRoom(nextRoomID, nextRoomID == "")
 }
 
 func (v *chatView) snapshotRoomAnchor(roomID id.RoomID, queueOnly bool) {
@@ -1200,17 +1208,20 @@ func (v *chatView) ApplyModel(cx *core.Scope, model *chatTimelineModel) {
 		if markerFocus {
 			model = v.withMarkerDivider(model, target)
 		}
-		v.installModel(model, false)
+		var pin *chatPinTarget
+		var highlightTarget id.EventID
 		switch {
 		case markerFocus:
-			v.scrollToDivider(model, target)
+			pin = dividerPinTarget(model, target)
 		case switched && target != "":
 			if idx := model.IndexByEventID(target); idx >= 0 {
-				v.ScrollToIndexAt(idx, 0.4, 0, false, false)
-				if v.host != nil {
-					v.host.highlightMessage(target)
-				}
+				pin = &chatPinTarget{rowHint: idx, viewPos: 0.4}
+				highlightTarget = target
 			}
+		}
+		v.installModelWith(model, chatInstallOpts{initialPin: pin, setUserMoved: pin != nil})
+		if highlightTarget != "" && v.host != nil {
+			v.host.highlightMessage(highlightTarget)
 		}
 		v.syncAwayFromBottom()
 		return
@@ -1255,16 +1266,18 @@ func (v *chatView) ApplyModel(cx *core.Scope, model *chatTimelineModel) {
 		"msg_count": model.Len(), "restored": restored, "follow_bottom": follow,
 		"viewport_ready": vpReady, "keep_bottom": keepBottom, "tail_id": string(tailID),
 	})
-	v.installModel(model, keepBottom)
 
 	// Phase 1: One-shot room restore.
 	if !restored {
 		if !vpReady {
+			v.installModelWith(model, chatInstallOpts{deferPublish: true})
 			return
 		}
-		v.runOneShotRestore(cx, gen, rid, model)
+		v.installAndRestore(cx, gen, rid, model)
 		return
 	}
+
+	v.installModel(model, keepBottom)
 
 	// Phase 2: Live new message(s) at tail.
 	if tailID == "" || tailID == prevTailID {
@@ -1284,10 +1297,24 @@ func (v *chatView) ApplyModel(cx *core.Scope, model *chatTimelineModel) {
 	}
 }
 
+type chatInstallOpts struct {
+	keepBottom   bool
+	initialPin   *chatPinTarget
+	animated     bool
+	setUserMoved bool
+	// deferPublish installs model and layout without publishing rows or
+	// issuing ScrollTo (cold start waiting for OnLayout's viewport size).
+	deferPublish bool
+}
+
 // installModel installs model into chatLayout, reconciles scroll position and
 // active pin/animation/anchor invariants, publishes the mounted window, and
 // issues any required ScrollTo or pagination load.
 func (v *chatView) installModel(model *chatTimelineModel, keepBottom bool) {
+	v.installModelWith(model, chatInstallOpts{keepBottom: keepBottom})
+}
+
+func (v *chatView) installModelWith(model *chatTimelineModel, opts chatInstallOpts) {
 	var scrollTo *core.Points
 	var scrollToAnim bool
 	var scheduleRetarget bool
@@ -1307,22 +1334,65 @@ func (v *chatView) installModel(model *chatTimelineModel, keepBottom bool) {
 	var anchorKey string
 	var anchorScreenY core.Points
 	hasAnchor := false
-	if sameTimeline && ((v.mode != chatModePinned && !keepBottom) || v.mode == chatModeAnimatingJump) {
+	if opts.initialPin == nil && sameTimeline && ((v.mode != chatModePinned && !opts.keepBottom) || v.mode == chatModeAnimatingJump) {
 		anchorKey, anchorScreenY, hasAnchor = v.layout.TopAnchor(v.scrollY)
 	}
 
 	v.model = model
 	v.layout.SetModel(model, !sameTimeline)
 
+	if opts.deferPublish {
+		cx, emptySig := v.bindCx, v.emptySig
+		empty := model.Len() == 0
+		v.mu.Unlock()
+		if cx != nil && emptySig != nil {
+			cx.Untrack(func() {
+				if emptySig.GetUntracked() != empty {
+					emptySig.Set(empty)
+				}
+			})
+		}
+		return
+	}
+
 	prevTargetTopSpacer := v.targetTopSpacer
 	lastPlatY, hasPlat := v.lastPlatformY, v.hasPlatformScroll
-	anchorShift, scrollTo, scrollToAnim, scheduleRetarget := v.reconcileScrollAfterLayoutLocked(chatLayoutReconcile{
-		hasAnchor:       hasAnchor,
-		anchorKey:       anchorKey,
-		anchorScreenY:   anchorScreenY,
-		keepBottom:      keepBottom,
-		clampIfNoAnchor: true,
-	})
+	var anchorShift core.Points
+	if opts.initialPin != nil && model.Len() > 0 {
+		pin := *opts.initialPin
+		if !pin.end {
+			idx := max(0, min(pin.rowHint, model.Len()-1))
+			pin.rowHint = idx
+			if pin.key == "" {
+				pin.key = model.Rows[idx].Key
+			}
+		}
+		pin.followOnSettle = pin.followOnSettle && v.focusedSession == 0
+		v.mode = chatModePinned
+		v.pin = pin
+		v.anim = chatAnimState{}
+		v.page = chatPageState{}
+		if opts.setUserMoved {
+			v.userMoved = true
+		}
+		if target, valid := v.targetForPinLocked(); valid {
+			scrollToAnim = v.shouldAnimateLocked(target, opts.animated)
+			if y, ok := v.issueScrollToLocked(target, scrollToAnim); ok {
+				scrollTo = &y
+			}
+			if !scrollToAnim && v.layout.ViewportMeasured(v.scrollY) {
+				v.settlePinLocked()
+			}
+		}
+	} else {
+		anchorShift, scrollTo, scrollToAnim, scheduleRetarget = v.reconcileScrollAfterLayoutLocked(chatLayoutReconcile{
+			hasAnchor:       hasAnchor,
+			anchorKey:       anchorKey,
+			anchorScreenY:   anchorScreenY,
+			keepBottom:      opts.keepBottom,
+			clampIfNoAnchor: true,
+		})
+	}
 
 	prof := v.prof
 	totalH := v.layout.TotalHeight()
@@ -1341,7 +1411,7 @@ func (v *chatView) installModel(model *chatTimelineModel, keepBottom bool) {
 		prof.NoteSetMessages(string(rid), model.Len(), float32(win.TopSpacer), float32(win.BottomSpacer), float32(curY))
 		prof.Record(uiprof.ActorUI, "vlist.set_messages", string(rid), map[string]any{
 			"old_count": oldCount, "new_count": model.Len(), "same_room": sameRoom,
-			"keep_bottom": keepBottom, "has_pin": hasPin, "total_h": float32(totalH),
+			"keep_bottom": opts.keepBottom, "has_pin": hasPin, "total_h": float32(totalH),
 			"top_spacer": float32(win.TopSpacer), "prev_top_spacer": float32(prevTargetTopSpacer),
 			"bot_spacer": float32(win.BottomSpacer), "vis_first": win.First, "vis_last": win.Last,
 			"vis_count": visCount, "scroll_y": float32(curY), "will_scroll": scrollTo != nil,
@@ -1365,17 +1435,47 @@ func (v *chatView) installModel(model *chatTimelineModel, keepBottom bool) {
 	}
 }
 
-func (v *chatView) runOneShotRestore(cx *core.Scope, gen uint64, rid id.RoomID, model *chatTimelineModel) {
+type chatRestoreKind uint8
+
+const (
+	restoreNone chatRestoreKind = iota
+	restoreImmediate
+	restoreAsyncAnchor
+	restoreHydrationStub
+	restoreAsyncMarker
+)
+
+type chatRestorePlan struct {
+	kind           chatRestoreKind
+	branch         string
+	extra          map[string]any
+	unread         int
+	pin            chatPinTarget
+	setUserMoved   bool
+	markRead       bool
+	markReadMsg    *state.Message
+	clearFocused   bool
+	anchorTarget   id.EventID
+	markerTarget   id.EventID
+	fallback       *chatRestorePlan
+	deferredReason map[string]any
+}
+
+func (v *chatView) planOneShotRestore(cx *core.Scope, rid id.RoomID, model *chatTimelineModel) chatRestorePlan {
 	if v.host == nil || v.host.chatStore() == nil || model == nil || model.Len() == 0 {
-		return
+		return chatRestorePlan{kind: restoreNone}
 	}
 	var pos state.ReadPosition
 	var hasPos bool
 	var unread int
 	var lastReadEvID id.EventID
+	var latestLive *state.Message
 	v.host.chatStore().WithRLock(func(st *state.Store) {
 		pos, hasPos = st.ReadPositions[rid]
 		unread, lastReadEvID = st.UnreadSummaryLocked(rid)
+		if tl := st.Timelines[rid]; len(tl) > 0 {
+			latestLive = tl[len(tl)-1]
+		}
 	})
 
 	anchorIdx := model.IndexByEventID(pos.ScrollAnchorID)
@@ -1387,41 +1487,203 @@ func (v *chatView) runOneShotRestore(cx *core.Scope, gen uint64, rid id.RoomID, 
 
 	hasContextLoader := v.loadMessageContextFn != nil || v.host.chatMatrix() != nil
 	if pos.ScrollAnchorID != "" && anchorIdx < 0 && hasContextLoader {
-		v.loadAnchorContextAsync(cx, gen, rid, normalizeAnchorEventID(pos.ScrollAnchorID))
-		return
+		return chatRestorePlan{
+			kind:         restoreAsyncAnchor,
+			anchorTarget: normalizeAnchorEventID(pos.ScrollAnchorID),
+		}
 	}
 	if hasPos && model.Len() < chatMinHydrationMsgCount &&
 		((pos.ScrollAnchorID != "" && anchorIdx < 0) || (pos.EventID != "" && savedReadIdx < 0)) {
-		v.prof.Record(uiprof.ActorUI, "scroll.restore_deferred", string(rid), map[string]any{
-			"reason": "hydration_stub", "msg_count": model.Len(),
-			"anchor_id": string(pos.ScrollAnchorID), "read_id": string(pos.EventID),
-		})
-		return
+		return chatRestorePlan{
+			kind: restoreHydrationStub,
+			deferredReason: map[string]any{
+				"reason": "hydration_stub", "msg_count": model.Len(),
+				"anchor_id": string(pos.ScrollAnchorID), "read_id": string(pos.EventID),
+			},
+		}
 	}
-
-	v.restoreOrFocusMarker(cx, gen, rid, pos, hasPos, anchorIdx, unread, lastReadIdx, model)
+	return v.planRestoreOrFocusMarker(cx, rid, pos, hasPos, anchorIdx, unread, lastReadIdx, model, latestLive)
 }
 
-// restoreOrFocusMarker runs the one-shot restore, first loading the history
-// around the unread divider when many messages are unread and the divider
-// lies outside the loaded window.
-func (v *chatView) restoreOrFocusMarker(
-	cx *core.Scope, gen uint64, rid id.RoomID,
-	pos state.ReadPosition, hasPos bool, anchorIdx, unread, lastReadIdx int, model *chatTimelineModel,
-) {
+func (v *chatView) planRestoreOrFocusMarker(
+	cx *core.Scope, rid id.RoomID,
+	pos state.ReadPosition, hasPos bool, anchorIdx, unread, lastReadIdx int, model *chatTimelineModel, latestLive *state.Message,
+) chatRestorePlan {
+	fallback := v.buildImmediateRestorePlan(cx, rid, pos, hasPos, anchorIdx, unread, lastReadIdx, model, latestLive)
 	savedAnchor := pos.ScrollAnchorID != "" && anchorIdx >= 0
-	if !savedAnchor && unread >= chatAutoFollowMaxUnread && model.UnreadDividerRow < 0 && lastReadIdx < 0 {
+	hasMarkerLoader := (v.focusReadMarkerFn != nil || (v.host != nil && v.host.chatMatrix() != nil)) && v.rootScope(cx) != nil
+	if hasMarkerLoader && !savedAnchor && unread >= chatAutoFollowMaxUnread && model.UnreadDividerRow < 0 && lastReadIdx < 0 {
 		marker := pos.EventID
 		v.mu.Lock()
 		if v.dividerRoom == rid {
 			marker = v.divider.AfterID
 		}
 		v.mu.Unlock()
-		if marker != "" && v.focusReadMarkerAsync(cx, gen, rid, marker) {
-			return
+		if marker != "" {
+			return chatRestorePlan{kind: restoreAsyncMarker, markerTarget: marker, fallback: &fallback}
 		}
 	}
-	v.applyOneShotRestore(cx, gen, rid, pos, hasPos, anchorIdx, unread, lastReadIdx, model)
+	return fallback
+}
+
+func (v *chatView) buildImmediateRestorePlan(
+	cx *core.Scope, rid id.RoomID,
+	pos state.ReadPosition, hasPos bool, anchorIdx, unread, lastReadIdx int, model *chatTimelineModel, latestLive *state.Message,
+) chatRestorePlan {
+	latest := model.LatestReal
+	switch {
+	case pos.ScrollAnchorID != "" && anchorIdx >= 0:
+		return chatRestorePlan{
+			kind:         restoreImmediate,
+			branch:       "saved_anchor",
+			unread:       unread,
+			extra:        map[string]any{"anchor_idx": anchorIdx, "anchor_id": string(pos.ScrollAnchorID), "anchor_offset": pos.ScrollAnchorOffset},
+			pin:          chatPinTarget{rowHint: anchorIdx, viewPos: 0, viewOffset: -core.Points(pos.ScrollAnchorOffset)},
+			setUserMoved: true,
+		}
+	case unread >= chatAutoFollowMaxUnread && model.UnreadDividerRow >= 0:
+		return chatRestorePlan{
+			kind:         restoreImmediate,
+			branch:       "unread_divider",
+			unread:       unread,
+			extra:        map[string]any{"divider_idx": model.UnreadDividerRow},
+			pin:          chatPinTarget{rowHint: model.UnreadDividerRow, viewPos: chatUnreadDividerViewPos},
+			setUserMoved: true,
+		}
+	case unread >= chatAutoFollowMaxUnread && lastReadIdx >= 0:
+		return chatRestorePlan{
+			kind:         restoreImmediate,
+			branch:       "unread_marker",
+			unread:       unread,
+			extra:        map[string]any{"last_read_idx": lastReadIdx},
+			pin:          chatPinTarget{rowHint: lastReadIdx, viewPos: 1.0},
+			setUserMoved: true,
+		}
+	case unread > 0 && unread < chatAutoFollowMaxUnread && v.isChatFocused(cx, rid):
+		markMsg := latestLive
+		if markMsg == nil {
+			markMsg = latest
+		}
+		return chatRestorePlan{
+			kind:         restoreImmediate,
+			branch:       "unread_auto_follow",
+			unread:       unread,
+			extra:        map[string]any{},
+			pin:          chatPinTarget{end: true, followOnSettle: true},
+			markRead:     markMsg != nil,
+			markReadMsg:  markMsg,
+			clearFocused: true,
+		}
+	case unread > 0 && unread < chatAutoFollowMaxUnread && lastReadIdx >= 0:
+		return chatRestorePlan{
+			kind:         restoreImmediate,
+			branch:       "unread_unfocused",
+			unread:       unread,
+			extra:        map[string]any{"last_read_idx": lastReadIdx},
+			pin:          chatPinTarget{rowHint: lastReadIdx, viewPos: 1.0},
+			setUserMoved: true,
+		}
+	default:
+		return chatRestorePlan{
+			kind:        restoreImmediate,
+			branch:      "bottom",
+			unread:      unread,
+			extra:       map[string]any{"has_pos": hasPos},
+			pin:         chatPinTarget{end: true, followOnSettle: true},
+			markRead:    !hasPos && latest != nil && v.isChatFocused(cx, rid),
+			markReadMsg: latest,
+		}
+	}
+}
+
+func (v *chatView) commitRestorePlan(cx *core.Scope, gen uint64, rid id.RoomID, model *chatTimelineModel, plan chatRestorePlan, install bool) bool {
+	switch plan.kind {
+	case restoreNone:
+		if install {
+			v.installModel(model, false)
+			return true
+		}
+		return false
+	case restoreAsyncAnchor:
+		if install {
+			v.installModel(model, false)
+		}
+		v.loadAnchorContextAsync(cx, gen, rid, plan.anchorTarget)
+		return install
+	case restoreHydrationStub:
+		if install {
+			v.installModel(model, false)
+		}
+		v.prof.Record(uiprof.ActorUI, "scroll.restore_deferred", string(rid), plan.deferredReason)
+		return install
+	case restoreAsyncMarker:
+		if install {
+			v.installModel(model, false)
+		}
+		if v.focusReadMarkerAsync(cx, gen, rid, plan.markerTarget) {
+			return install
+		}
+		if plan.fallback == nil {
+			return install
+		}
+		plan = *plan.fallback
+		install = false
+	}
+
+	latest := model.LatestReal
+	if plan.clearFocused {
+		v.clearFocusedTimeline(rid)
+	}
+	v.mu.Lock()
+	if v.roomGen != gen || v.restored || v.userDragging || v.markerFocusPending {
+		v.mu.Unlock()
+		return false
+	}
+	v.restored = true
+	v.pendingRestore = false
+	if plan.clearFocused {
+		v.focusedSession = 0
+		v.cancelJumpLocked()
+		v.clearJumpBackLocked()
+	}
+	if plan.markReadMsg != nil && plan.clearFocused {
+		v.lastSeenTailID = plan.markReadMsg.EventID
+	} else if latest != nil {
+		v.lastSeenTailID = latest.EventID
+	}
+	v.mu.Unlock()
+	if plan.clearFocused {
+		v.syncJumpBackTop()
+	}
+
+	plan.extra["branch"], plan.extra["unread"] = plan.branch, plan.unread
+	v.prof.Record(uiprof.ActorUI, "scroll.restore", string(rid), plan.extra)
+
+	if install {
+		v.installModelWith(model, chatInstallOpts{
+			initialPin:   &plan.pin,
+			setUserMoved: plan.setUserMoved,
+		})
+	} else if plan.pin.end {
+		v.ScrollToEnd(false, plan.pin.followOnSettle)
+	} else {
+		v.ScrollToIndexAt(plan.pin.rowHint, plan.pin.viewPos, plan.pin.viewOffset, false, plan.pin.followOnSettle)
+	}
+	if plan.markRead && plan.markReadMsg != nil {
+		v.markRoomReadUpTo(rid, plan.markReadMsg, true)
+	}
+	v.syncAwayFromBottom()
+	return true
+}
+
+func (v *chatView) installAndRestore(cx *core.Scope, gen uint64, rid id.RoomID, model *chatTimelineModel) {
+	plan := v.planOneShotRestore(cx, rid, model)
+	v.commitRestorePlan(cx, gen, rid, model, plan, true)
+}
+
+func (v *chatView) runOneShotRestore(cx *core.Scope, gen uint64, rid id.RoomID, model *chatTimelineModel) bool {
+	plan := v.planOneShotRestore(cx, rid, model)
+	return v.commitRestorePlan(cx, gen, rid, model, plan, false)
 }
 
 // focusReadMarkerAsync loads the history around marker as a focused timeline,
@@ -1482,8 +1744,9 @@ func (v *chatView) focusReadMarkerAsync(cx *core.Scope, gen uint64, rid id.RoomI
 			// The marker resolved inside the live window, so no focused
 			// timeline arrived to consume the pending scroll.
 			model = v.withMarkerDivider(model, resolved)
-			v.installModel(model, false)
-			v.scrollToDivider(model, resolved)
+			pin := dividerPinTarget(model, resolved)
+			v.installModelWith(model, chatInstallOpts{initialPin: pin, setUserMoved: pin != nil})
+			v.syncAwayFromBottom()
 		})
 	}()
 	return true
@@ -1520,17 +1783,17 @@ func (v *chatView) withMarkerDivider(model *chatTimelineModel, resolved id.Event
 	return v.buildModel(model.Source)
 }
 
-// scrollToDivider pins model's unread divider, or resolved when model has
-// none, at the reading position.
-func (v *chatView) scrollToDivider(model *chatTimelineModel, resolved id.EventID) {
+// dividerPinTarget returns the pin targeting model's unread divider, or
+// resolved when model has none, at the reading position.
+func dividerPinTarget(model *chatTimelineModel, resolved id.EventID) *chatPinTarget {
 	idx := model.UnreadDividerRow
 	if idx < 0 {
 		idx = model.IndexByEventID(resolved)
 	}
-	if idx >= 0 {
-		v.ScrollToIndexAt(idx, chatUnreadDividerViewPos, 0, false, false)
+	if idx < 0 {
+		return nil
 	}
-	v.syncAwayFromBottom()
+	return &chatPinTarget{rowHint: idx, viewPos: chatUnreadDividerViewPos}
 }
 
 func (v *chatView) loadAnchorContextAsync(cx *core.Scope, gen uint64, rid id.RoomID, anchorTarget id.EventID) {
@@ -1571,12 +1834,14 @@ func (v *chatView) loadAnchorContextAsync(cx *core.Scope, gen uint64, rid id.Roo
 			var hasPos bool
 			var unread int
 			var lastReadEvID id.EventID
+			var latestLive *state.Message
 			var src chatTimelineSource
 			v.host.chatStore().WithRLock(func(st *state.Store) {
 				pos, hasPos = st.ReadPositions[rid]
 				unread, lastReadEvID = st.UnreadSummaryLocked(rid)
 				src, _ = readRoomSourceLocked(st, rid)
 				if tl := st.Timelines[rid]; len(tl) > 0 {
+					latestLive = tl[len(tl)-1]
 					src.FocusedSession = 0
 					src.HasEndFooter = false
 					src.Raw = slices.Clone(tl)
@@ -1584,17 +1849,6 @@ func (v *chatView) loadAnchorContextAsync(cx *core.Scope, gen uint64, rid id.Roo
 			})
 
 			model := v.buildModel(src)
-			if model.Len() > 0 {
-				v.mu.Lock()
-				if v.roomGen != gen || v.restored || v.userDragging {
-					v.mu.Unlock()
-					return
-				}
-				v.lastStamp = stampFromSource(src)
-				v.mu.Unlock()
-				v.installModel(model, false)
-			}
-
 			anchorIdx := model.IndexByEventID(pos.ScrollAnchorID)
 			lastReadIdx := model.IndexByEventID(lastReadEvID)
 			if lastReadIdx < 0 && pos.EventID != "" {
@@ -1603,7 +1857,20 @@ func (v *chatView) loadAnchorContextAsync(cx *core.Scope, gen uint64, rid id.Roo
 			if !found || anchorIdx < 0 {
 				pos.ScrollAnchorID, pos.ScrollAnchorOffset, anchorIdx = "", 0, -1
 			}
-			v.restoreOrFocusMarker(postCx, gen, rid, pos, hasPos, anchorIdx, unread, lastReadIdx, model)
+			if model.Len() > 0 {
+				v.mu.Lock()
+				if v.roomGen != gen || v.restored || v.userDragging {
+					v.mu.Unlock()
+					return
+				}
+				v.lastStamp = stampFromSource(src)
+				v.mu.Unlock()
+				plan := v.planRestoreOrFocusMarker(postCx, rid, pos, hasPos, anchorIdx, unread, lastReadIdx, model, latestLive)
+				v.commitRestorePlan(postCx, gen, rid, model, plan, true)
+				return
+			}
+			plan := v.planRestoreOrFocusMarker(postCx, rid, pos, hasPos, anchorIdx, unread, lastReadIdx, model, latestLive)
+			v.commitRestorePlan(postCx, gen, rid, model, plan, false)
 		})
 	}()
 }
@@ -1636,54 +1903,6 @@ func (v *chatView) applyUnreadAutoFollow(cx *core.Scope, gen uint64, rid id.Room
 	}
 }
 
-func (v *chatView) applyOneShotRestore(
-	cx *core.Scope, gen uint64, rid id.RoomID,
-	pos state.ReadPosition, hasPos bool, anchorIdx, unread, lastReadIdx int, model *chatTimelineModel,
-) {
-	latest := model.LatestReal
-	v.mu.Lock()
-	if v.roomGen != gen || v.restored || v.userDragging || v.markerFocusPending {
-		v.mu.Unlock()
-		return
-	}
-	v.restored = true
-	v.pendingRestore = false
-	if latest != nil {
-		v.lastSeenTailID = latest.EventID
-	}
-	v.mu.Unlock()
-
-	logRestore := func(branch string, extra map[string]any) {
-		extra["branch"], extra["unread"] = branch, unread
-		v.prof.Record(uiprof.ActorUI, "scroll.restore", string(rid), extra)
-	}
-
-	switch {
-	case pos.ScrollAnchorID != "" && anchorIdx >= 0:
-		logRestore("saved_anchor", map[string]any{"anchor_idx": anchorIdx, "anchor_id": string(pos.ScrollAnchorID), "anchor_offset": pos.ScrollAnchorOffset})
-		v.ScrollToIndexAt(anchorIdx, 0, -core.Points(pos.ScrollAnchorOffset), false, false)
-	case unread >= chatAutoFollowMaxUnread && model.UnreadDividerRow >= 0:
-		logRestore("unread_divider", map[string]any{"divider_idx": model.UnreadDividerRow})
-		v.ScrollToIndexAt(model.UnreadDividerRow, chatUnreadDividerViewPos, 0, false, false)
-	case unread >= chatAutoFollowMaxUnread && lastReadIdx >= 0:
-		logRestore("unread_marker", map[string]any{"last_read_idx": lastReadIdx})
-		v.ScrollToIndexAt(lastReadIdx, 1.0, 0, false, false)
-	case unread > 0 && unread < chatAutoFollowMaxUnread && v.isChatFocused(cx, rid):
-		logRestore("unread_auto_follow", map[string]any{})
-		v.ScrollToBottomAndMarkRead(cx, rid, false)
-	case unread > 0 && unread < chatAutoFollowMaxUnread && lastReadIdx >= 0:
-		logRestore("unread_unfocused", map[string]any{"last_read_idx": lastReadIdx})
-		v.ScrollToIndexAt(lastReadIdx, 1.0, 0, false, false)
-	default:
-		logRestore("bottom", map[string]any{"has_pos": hasPos})
-		v.ScrollToEnd(false, true)
-		if !hasPos && latest != nil && v.isChatFocused(cx, rid) {
-			v.markRoomReadUpTo(rid, latest, true)
-		}
-	}
-	v.syncAwayFromBottom()
-}
-
 // OnFocusRegained applies the < 8 auto-follow vs >= 8 boundary rule when
 // Crychic regains window focus while resting at the bottom.
 func (v *chatView) OnFocusRegained(cx *core.Scope, rid id.RoomID) {
@@ -1712,21 +1931,20 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 	var scheduleRetarget bool
 
 	v.mu.Lock()
-	wasReady := v.viewportReady
 	v.viewportReady = true
-	needRestore := !v.restored && v.pendingRestore && v.model.Len() > 0
+	needRestore := !v.restored && v.pendingRestore && v.focusedSession == 0 && v.model.Len() > 0
 	keepBottom := v.restored && v.isFollowBottomLocked()
-	roomID, prof := v.roomID, v.prof
+	gen, roomID, prof, m := v.roomGen, v.roomID, v.prof, v.model
 
 	var anchorKey string
 	var anchorScreenY core.Points
 	hasAnchor := false
-	if v.model.Len() > 0 && ((v.mode != chatModePinned && !keepBottom) || v.mode == chatModeAnimatingJump) {
+	if !needRestore && v.model.Len() > 0 && ((v.mode != chatModePinned && !keepBottom) || v.mode == chatModeAnimatingJump) {
 		anchorKey, anchorScreenY, hasAnchor = v.layout.TopAnchor(v.scrollY)
 	}
 
 	_, sizeChanged := v.layout.SetViewport(b.Size.Width, b.Size.Height)
-	if sizeChanged && v.model.Len() > 0 {
+	if !needRestore && sizeChanged && v.model.Len() > 0 {
 		_, scrollTo, scrollToAnim, scheduleRetarget = v.reconcileScrollAfterLayoutLocked(chatLayoutReconcile{
 			hasAnchor:         hasAnchor,
 			anchorKey:         anchorKey,
@@ -1738,7 +1956,7 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 	}
 	totalH, hasPost := v.layout.TotalHeight(), v.postFn != nil
 	var loadMore, loadMoreEnd func()
-	if sizeChanged {
+	if !needRestore && sizeChanged {
 		loadMore = v.loadMoreAtTopLocked("OnViewportLayout")
 		loadMoreEnd = v.loadMoreAtEndLocked("OnViewportLayout")
 	}
@@ -1746,6 +1964,25 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 
 	if sizeChanged {
 		prof.NoteViewportLayout(string(roomID), float32(b.Size.Width), float32(b.Size.Height), keepBottom)
+	}
+	if needRestore {
+		if !v.runOneShotRestore(v.rootScope(cx), gen, roomID, m) {
+			v.publishWindow()
+		}
+		v.mu.Lock()
+		loadMore = v.loadMoreAtTopLocked("OnViewportLayout")
+		loadMoreEnd = v.loadMoreAtEndLocked("OnViewportLayout")
+		v.mu.Unlock()
+		if loadMore != nil {
+			loadMore()
+		}
+		if loadMoreEnd != nil {
+			loadMoreEnd()
+		}
+		return
+	}
+
+	if sizeChanged {
 		v.publishWindow()
 	}
 	if scheduleRetarget {
@@ -1762,20 +1999,6 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 	}
 	if loadMoreEnd != nil {
 		loadMoreEnd()
-	}
-
-	if !wasReady && needRestore {
-		if postCx := v.rootScope(cx); postCx != nil {
-			postCx.Post(func() {
-				v.mu.Lock()
-				stillNeed := !v.restored && v.focusedSession == 0 && v.model.Len() > 0
-				gen, rid, m := v.roomGen, v.roomID, v.model
-				v.mu.Unlock()
-				if stillNeed {
-					v.runOneShotRestore(postCx, gen, rid, m)
-				}
-			})
-		}
 	}
 }
 
@@ -2512,14 +2735,18 @@ func (v *chatView) trySeamlessReturnToLive(roomID id.RoomID) bool {
 	}
 	v.mu.Unlock()
 
-	v.installModel(liveModel, false)
 	if caughtUp {
-		v.ScrollToEnd(false, true)
+		v.installModelWith(liveModel, chatInstallOpts{
+			initialPin: &chatPinTarget{end: true, followOnSettle: true},
+		})
 		if liveModel.LatestReal != nil && v.isChatFocused(v.rootScope(nil), roomID) {
 			v.markRoomReadUpTo(roomID, liveModel.LatestReal, true)
 		}
 	} else {
-		v.ScrollToIndexAt(liveTopIdx, 0, -topOff, false, false)
+		v.installModelWith(liveModel, chatInstallOpts{
+			initialPin:   &chatPinTarget{rowHint: liveTopIdx, viewPos: 0, viewOffset: -topOff},
+			setUserMoved: true,
+		})
 	}
 	v.syncJumpBackTop()
 	v.syncAwayFromBottom()
@@ -2563,21 +2790,22 @@ func (v *chatView) ScrollToBottomAndMarkRead(cx *core.Scope, roomID id.RoomID, a
 	v.syncJumpBackTop()
 
 	if exitedFocused {
-		animated = false
 		liveModel := v.buildModel(liveSrc)
 		v.mu.Lock()
 		v.lastStamp = stampFromSource(liveSrc)
 		v.mu.Unlock()
-		v.installModel(liveModel, false)
+		v.installModelWith(liveModel, chatInstallOpts{
+			initialPin: &chatPinTarget{end: true, followOnSettle: true},
+		})
 		if v.host != nil && v.host.chatRevSignal() != nil {
 			v.host.chatRevSignal().Update(func(n uint64) uint64 { return n + 1 })
 		}
+	} else {
+		if postCx := v.rootScope(cx); postCx != nil && postCx.Env().ReduceMotion() {
+			animated = false
+		}
+		v.ScrollToEnd(animated, true)
 	}
-
-	if postCx := v.rootScope(cx); postCx != nil && postCx.Env().ReduceMotion() {
-		animated = false
-	}
-	v.ScrollToEnd(animated, true)
 
 	if latest != nil {
 		v.markRoomReadUpTo(roomID, latest, true)

@@ -390,14 +390,24 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 		}
 		v.mu.Unlock()
 
-		if model != currentModel {
-			v.installModel(model, false)
-		}
 		animated := animateSameContext && sameContext
 		if postCx := v.rootScope(nil); postCx != nil && postCx.Env().ReduceMotion() {
 			animated = false
 		}
-		v.ScrollToIndexAt(idx, req.viewPos, req.viewOffset, animated, followOnSettle)
+		if model != currentModel {
+			v.installModelWith(model, chatInstallOpts{
+				initialPin: &chatPinTarget{
+					rowHint:        idx,
+					viewPos:        req.viewPos,
+					viewOffset:     req.viewOffset,
+					followOnSettle: followOnSettle,
+				},
+				animated:     animated,
+				setUserMoved: true,
+			})
+		} else {
+			v.ScrollToIndexAt(idx, req.viewPos, req.viewOffset, animated, followOnSettle)
+		}
 
 		if req.hasOrigin {
 			v.mu.Lock()

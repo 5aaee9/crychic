@@ -127,13 +127,15 @@ func (s *Service) EnsureRoomLoaded(ctx context.Context, roomID id.RoomID) {
 		return
 	}
 
-	// 1. Read cached room state (members + power levels) synchronously from local matrix.db
-	// so Paginate converts messages with real display names & avatars on the very first pass.
+	var members func(*state.Store)
 	if evts, err := s.client.GetRoomState(ctx, roomID, true, false, false); err == nil && len(evts) > 0 {
-		s.ingestRoomState(roomID, evts)
-		s.notify()
+		members = s.prepareRoomState(roomID, evts)
 	}
 	if left {
+		if members != nil {
+			s.store.WithLock(members)
+			s.notify()
+		}
 		if err := s.PaginateOlder(ctx, roomID); err != nil {
 			s.mu.Lock()
 			delete(s.loadedRooms, roomID)
@@ -141,23 +143,46 @@ func (s *Service) EnsureRoomLoaded(ctx context.Context, roomID id.RoomID) {
 		}
 		return
 	}
-	s.LoadRoomPinnedMessages(ctx, roomID)
-
-	// 2. Paginate timeline (hicli serves from local matrix.db first) and, only if
-	// hicli hasn't fetched this room's full member list yet, fetch members in parallel.
+	// Publish the local snapshot before starting any network fallback.
+	release, err := s.acquireRoomPagination(ctx, roomID, true)
+	if err != nil {
+		s.mu.Lock()
+		delete(s.loadedRooms, roomID)
+		s.mu.Unlock()
+		return
+	}
+	pins, havePins := s.readRoomPins(ctx, roomID)
+	page, err := s.client.PaginateCached(ctx, roomID, 0, 50)
+	s.ingestRoomPage(roomID, page, func(st *state.Store) {
+		if members != nil {
+			members(st)
+		}
+		if havePins {
+			pins.apply(st, roomID)
+		}
+	})
+	release()
+	s.notify()
+	if len(pins.missing) > 0 {
+		go s.resolveMissingPinnedEvents(roomID, pins.missing)
+	}
 	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		resp, err := s.paginatePage(ctx, roomID, 0, 50)
-		if err != nil {
-			s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to paginate room")
-			return
-		}
-		if s.ingestPagination(roomID, resp) {
-			s.notify()
-		}
-	}()
+	if err != nil {
+		s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to load cached timeline")
+	} else if page == nil {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			resp, err := s.paginatePage(ctx, roomID, 0, 50)
+			if err != nil {
+				s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to paginate room")
+				return
+			}
+			if s.ingestPagination(roomID, resp) {
+				s.notify()
+			}
+		}()
+	}
 
 	if dbRoom, err := s.client.DB.Room.Get(ctx, roomID); err != nil || dbRoom == nil || !dbRoom.HasMemberList {
 		wg.Add(1)

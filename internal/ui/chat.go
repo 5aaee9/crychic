@@ -497,6 +497,10 @@ func (a *App) chatTimeline(
 	cx.OnKey("alt+left", func() { a.chatView.JumpBack() })
 	cx.OnKeyWith("pageup", core.KeyOptions{Repeat: true}, func() { a.chatView.PageScroll(cx, -1) })
 	cx.OnKeyWith("pagedown", core.KeyOptions{Repeat: true}, func() { a.chatView.PageScroll(cx, 1) })
+	roomDelay := func(owner *core.Scope, condition func() bool) func() bool {
+		return delayedIndicator(owner, func() bool { a.selectedRoom.Get(); return condition() })
+	}
+	showEmpty := roomDelay(cx, a.chatView.IsEmpty)
 	var timelineH core.Points
 	return core.View{
 		OnLayout: func(b core.Bounds) { timelineH = b.Size.Height },
@@ -555,7 +559,7 @@ func (a *App) chatTimeline(
 				},
 				Children: []core.Node{
 					core.Show{
-						When: a.chatView.IsEmpty,
+						When: showEmpty,
 						Then: func(emptyCx *core.Scope) core.Node {
 							return a.adwStatusPageFunc(emptyCx, lucide.MessageCircle, func() string { return locales.ChatNoMessagesTitle(emptyCx) }, func() string { return locales.ChatNoMessagesDesc(emptyCx) })
 						},
@@ -580,6 +584,7 @@ func (a *App) chatTimeline(
 								When: func() bool { return !a.chatView.IsEmpty() },
 								Then: func(hdrCx *core.Scope) core.Node {
 									hasMore := a.chatView.HasMoreOlder
+									showLoading := roomDelay(hdrCx, hasMore)
 									return core.View{
 										NoScrollAnchor: true,
 										Style: core.Style{
@@ -593,7 +598,7 @@ func (a *App) chatTimeline(
 										},
 										Children: []core.Node{
 											core.Show{
-												When: hasMore,
+												When: showLoading,
 												Then: func(*core.Scope) core.Node {
 													return nsui.Spinner{
 														Size:      14,
@@ -605,6 +610,9 @@ func (a *App) chatTimeline(
 											core.Text{
 												ContentFunc: func() string {
 													if hasMore() {
+														if !showLoading() {
+															return ""
+														}
 														return locales.ChatLoadingEarlier(cx)
 													}
 													return locales.ChatNoEarlier(cx)

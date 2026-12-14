@@ -705,6 +705,7 @@ func TestStage4ModalsAndPanesLocalized(t *testing.T) {
 	}
 
 	// Empty timeline status page + members pane (default wide right pane).
+	app.Advance(indicatorDelay)
 	requireText("暂无消息")
 	requireText("此房间中的消息会显示在这里。")
 	requireText("成员")

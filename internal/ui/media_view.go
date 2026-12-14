@@ -174,6 +174,19 @@ type mediaViewSpec struct {
 	Failed      func(*core.Scope) core.Node
 }
 
+const indicatorDelay = 150 * time.Millisecond
+
+func delayedIndicator(cx *core.Scope, pending func() bool) func() bool {
+	visible := core.NewSignal(cx, false)
+	cx.Effect(func() {
+		visible.Set(false)
+		if pending() {
+			cx.AfterFunc(indicatorDelay, func() { visible.Set(true) })
+		}
+	})
+	return visible.Get
+}
+
 // View draws the tracked picture as spec says.
 func (h *mediaHandle) View(spec mediaViewSpec) core.Node {
 	empty := spec.Placeholder
@@ -185,8 +198,8 @@ func (h *mediaHandle) View(spec mediaViewSpec) core.Node {
 	}
 	if spec.Loading != nil {
 		placeholder := empty
-		empty = func(*core.Scope) core.Node {
-			return core.Show{When: h.Loading, Then: spec.Loading, Else: placeholder}
+		empty = func(cx *core.Scope) core.Node {
+			return core.Show{When: delayedIndicator(cx, h.Loading), Then: spec.Loading, Else: placeholder}
 		}
 	}
 	return h.a.pictureView(h.Current, spec, empty)
@@ -219,12 +232,13 @@ func (a *App) pictureView(current func() *matrix.MediaImage, spec mediaViewSpec,
 							// Until the picture decodes, its box shows a faint
 							// fill in place, as GTK's pictures do while loading.
 							loaded := core.NewSignal(cx, false)
+							showFill := delayedIndicator(cx, func() bool { return !loaded.Get() })
 							return core.Image{
 								SourceFunc: func() core.ImageSource { return mediaImageSource(current()) },
 								ResizeMode: spec.Fit,
 								StyleFunc: func() core.Style {
 									st := spec.Style
-									if !loaded.Get() && st.Background == 0 {
+									if showFill() && st.Background == 0 {
 										st.Background = a.roles().Hover
 									}
 									return st

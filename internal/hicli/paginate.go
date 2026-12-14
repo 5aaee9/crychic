@@ -313,31 +313,34 @@ func (h *HiClient) GetRoomState(ctx context.Context, roomID id.RoomID, includeMe
 }
 
 func (h *HiClient) Paginate(ctx context.Context, roomID id.RoomID, maxTimelineID database.TimelineRowID, limit int, reset bool) (*jsoncmd.PaginationResponse, error) {
-	var evts []*database.Event
-	var err error
 	if reset {
-		err = h.DB.Timeline.Clear(ctx, roomID)
-		if err != nil {
+		if err := h.DB.Timeline.Clear(ctx, roomID); err != nil {
 			return nil, fmt.Errorf("failed to clear timeline: %w", err)
 		}
-	} else {
-		evts, err = h.DB.Timeline.Get(ctx, roomID, limit, maxTimelineID)
-		if err != nil {
-			return nil, err
-		}
+	} else if resp, err := h.PaginateCached(ctx, roomID, maxTimelineID, limit); err != nil || resp != nil {
+		return resp, err
 	}
-	var resp *jsoncmd.PaginationResponse
-	if len(evts) > 0 {
-		for _, evt := range evts {
-			h.ReprocessExistingEvent(ctx, evt)
-		}
-		resp = &jsoncmd.PaginationResponse{Events: evts, HasMore: true}
-	} else {
-		resp, err = h.PaginateServer(ctx, roomID, limit, reset)
-		if err != nil {
-			return nil, err
-		}
+	resp, err := h.PaginateServer(ctx, roomID, limit, reset)
+	if err != nil {
+		return nil, err
 	}
+	return h.completePage(ctx, roomID, resp)
+}
+
+// PaginateCached returns nil on a local miss without waiting for the server.
+func (h *HiClient) PaginateCached(ctx context.Context, roomID id.RoomID, cursor database.TimelineRowID, limit int) (*jsoncmd.PaginationResponse, error) {
+	evts, err := h.DB.Timeline.Get(ctx, roomID, limit, cursor)
+	if err != nil || len(evts) == 0 {
+		return nil, err
+	}
+	for _, evt := range evts {
+		h.ReprocessExistingEvent(ctx, evt)
+	}
+	return h.completePage(ctx, roomID, &jsoncmd.PaginationResponse{Events: evts, HasMore: true})
+}
+
+func (h *HiClient) completePage(ctx context.Context, roomID id.RoomID, resp *jsoncmd.PaginationResponse) (*jsoncmd.PaginationResponse, error) {
+	var err error
 	resp.RelatedEvents, err = h.collectRelatedEvents(ctx, resp.Events)
 	if err != nil {
 		return nil, err

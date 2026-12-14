@@ -852,18 +852,25 @@ func (a *App) selectRoom(roomID id.RoomID) {
 		}
 	}
 
-	a.selectedRoom.Set(roomID)
-	a.composer.clearDraftTranslation()
-	a.composer.text.Set(nextDraft)
-	a.composer.replyTo.Set(nil)
-	a.composer.editing.Set(nil)
-	if a.rightPopup != nil && a.rightPopup.Get() != "" {
-		a.rightPopup.Set("")
+	applySignals := func() {
+		a.selectedRoom.Set(roomID)
+		a.composer.clearDraftTranslation()
+		a.composer.text.Set(nextDraft)
+		a.composer.replyTo.Set(nil)
+		a.composer.editing.Set(nil)
+		if a.rightPopup != nil && a.rightPopup.GetUntracked() != "" {
+			a.rightPopup.Set("")
+		}
+		if a.isCompact() {
+			a.mobilePane.Set("chat")
+		}
+		a.rev.Update(func(n uint64) uint64 { return n + 1 })
 	}
-	if a.isCompact() {
-		a.mobilePane.Set("chat")
+	if cx := a.chatRootScope(); cx != nil {
+		cx.Batch(applySignals)
+	} else {
+		applySignals()
 	}
-	a.rev.Update(func(n uint64) uint64 { return n + 1 })
 
 	if a.matrix != nil {
 		a.matrix.SetActiveRoom(roomID)

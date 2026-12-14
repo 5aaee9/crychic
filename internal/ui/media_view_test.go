@@ -6,6 +6,7 @@ package ui
 import (
 	"image"
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -124,5 +125,29 @@ func TestVectorRasterSizes(t *testing.T) {
 	}
 	if again, _ := r.rasterize(doc, k); again != img {
 		t.Fatal("the same picture and size should reuse its bitmap")
+	}
+}
+
+func TestDelayedIndicatorRestartsOnRoomSwitch(t *testing.T) {
+	var room *core.Signal[string]
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		room = core.NewSignal(cx, "first")
+		visible := delayedIndicator(cx, func() bool { return room.Get() != "" })
+		return core.Show{When: visible, Then: func(*core.Scope) core.Node { return core.Text{Content: "loading"} }}
+	})
+	app.Advance(100 * time.Millisecond)
+	room.Set("second")
+	app.Advance(100 * time.Millisecond)
+	if app.Exists("text:loading") {
+		t.Fatal("previous room timer survived switch")
+	}
+	app.Advance(50 * time.Millisecond)
+	if !app.Exists("text:loading") {
+		t.Fatal("slow load has no indicator")
+	}
+	room.Set("")
+	app.Advance(indicatorDelay)
+	if app.Exists("text:loading") {
+		t.Fatal("indicator survived completion")
 	}
 }

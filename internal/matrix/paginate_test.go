@@ -14,6 +14,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"go.mau.fi/util/jsontime"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/state"
@@ -101,36 +102,8 @@ func (f *unrenderedTailHomeserver) seenFroms() []string {
 // message the way EnsureRoomLoaded does.
 func newUnrenderedTailService(t *testing.T, hs *unrenderedTailHomeserver) *Service {
 	t.Helper()
-	svc := newHicliTestService(t, hs)
+	svc := newCachedRoomService(t, hs)
 	ctx := context.Background()
-	db := svc.client.DB
-	if err := db.Room.CreateRow(ctx, paginateRoom); err != nil {
-		t.Fatalf("create room: %v", err)
-	}
-	if err := db.Room.SetPrevBatch(ctx, paginateRoom, paginateFirstPage); err != nil {
-		t.Fatalf("set prev_batch: %v", err)
-	}
-	rowID, err := db.Event.Upsert(ctx, &database.Event{
-		RoomID:    paginateRoom,
-		ID:        paginateNewest,
-		Sender:    "@bob:example.org",
-		Type:      "m.room.message",
-		Timestamp: jsontime.UM(time.UnixMilli(1700000000000)),
-		Content:   json.RawMessage(`{"msgtype":"m.text","body":"newest"}`),
-		Unsigned:  json.RawMessage(`{}`),
-		Reactions: map[string]int{},
-	})
-	if err != nil {
-		t.Fatalf("store newest event: %v", err)
-	}
-	if _, err := db.Timeline.Append(ctx, paginateRoom, []database.EventRowID{rowID}); err != nil {
-		t.Fatalf("append newest event: %v", err)
-	}
-
-	svc.store.WithLock(func(st *state.Store) {
-		st.Account.UserID = inviteSelf
-		st.Rooms[paginateRoom] = &state.Room{ID: paginateRoom}
-	})
 	resp, err := svc.client.Paginate(ctx, paginateRoom, 0, 50, false)
 	if err != nil {
 		t.Fatalf("initial paginate: %v", err)
@@ -399,4 +372,73 @@ func TestTrimTimelineHeadResetsHistoryStart(t *testing.T) {
 			t.Fatalf("HistoryStart after trim = %v, want HistoryMore", got)
 		}
 	})
+}
+
+func newCachedRoomService(t *testing.T, hs *unrenderedTailHomeserver) *Service {
+	t.Helper()
+	svc := newHicliTestService(t, hs)
+	ctx := context.Background()
+	db := svc.client.DB
+	if err := db.Room.CreateRow(ctx, paginateRoom); err != nil {
+		t.Fatalf("create room: %v", err)
+	}
+	if err := db.Room.SetPrevBatch(ctx, paginateRoom, paginateFirstPage); err != nil {
+		t.Fatalf("set prev_batch: %v", err)
+	}
+	rowID, err := db.Event.Upsert(ctx, &database.Event{
+		RoomID:    paginateRoom,
+		ID:        paginateNewest,
+		Sender:    "@bob:example.org",
+		Type:      "m.room.message",
+		Timestamp: jsontime.UM(time.UnixMilli(1700000000000)),
+		Content:   json.RawMessage(`{"msgtype":"m.text","body":"newest"}`),
+		Unsigned:  json.RawMessage(`{}`),
+		Reactions: map[string]int{},
+	})
+	if err != nil {
+		t.Fatalf("store newest event: %v", err)
+	}
+	if _, err := db.Timeline.Append(ctx, paginateRoom, []database.EventRowID{rowID}); err != nil {
+		t.Fatalf("append newest event: %v", err)
+	}
+
+	svc.store.WithLock(func(st *state.Store) {
+		st.Account.UserID = inviteSelf
+		st.Rooms[paginateRoom] = &state.Room{ID: paginateRoom}
+	})
+	return svc
+}
+func TestRoomEntryPublishesPinsAndCachedTimelineTogether(t *testing.T) {
+	svc := newCachedRoomService(t, &unrenderedTailHomeserver{})
+	ctx := context.Background()
+	db := svc.client.DB
+	r, err := db.Room.Get(ctx, paginateRoom)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.HasMemberList = true
+	if err = db.Room.Update(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	key := ""
+	row, err := db.Event.Upsert(ctx, &database.Event{RoomID: paginateRoom, ID: "$pin", Sender: inviteSelf, Type: event.StatePinnedEvents.Type, StateKey: &key, Timestamp: jsontime.UM(time.Now()), Content: json.RawMessage(`{"pinned":["$newest"]}`), Unsigned: json.RawMessage("{}"), Reactions: map[string]int{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.CurrentState.Set(ctx, paginateRoom, event.StatePinnedEvents, "", row, ""); err != nil {
+		t.Fatal(err)
+	}
+	updates := 0
+	svc.onChange = func() {
+		updates++
+		svc.store.WithRLock(func(st *state.Store) {
+			if len(st.PinnedMessages[paginateRoom]) != 1 || st.MessageIndexLocked(paginateRoom, paginateNewest) < 0 || st.MembersRev[paginateRoom] == 0 {
+				t.Error("partial room snapshot")
+			}
+		})
+	}
+	svc.EnsureRoomLoaded(ctx, paginateRoom)
+	if updates != 1 {
+		t.Fatalf("got %d updates, want one", updates)
+	}
 }

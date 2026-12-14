@@ -87,6 +87,7 @@ func TestGomuksAPIAudit(t *testing.T) {
 		"OAuthRegisterClient":            {used, "auth.go and auth_devicecode.go"},
 		"OAuthSimpleDeviceCode":          {skipped, "auth_devicecode.go separates code generation and polling"},
 		"Paginate":                       {skipped, "client_paginate.go uses HiClient.Paginate directly"},
+		"PaginateCached":                 {used, "client_paginate.go"},
 		"PaginateManual":                 {skipped, "focused.go calls HiClient.PaginateManual directly"},
 		"PaginateServer":                 {used, "history_search.go"},
 		"PauseSync":                      {used, "client_session.go and client_session2.go"},

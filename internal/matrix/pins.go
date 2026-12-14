@@ -40,21 +40,46 @@ func (s *Service) LoadRoomPinnedMessages(ctx context.Context, roomID id.RoomID) 
 	if s == nil || s.client == nil || s.client.DB == nil || roomID == "" {
 		return
 	}
+	pins, ok := s.readRoomPins(ctx, roomID)
+	if ok {
+		s.publishPins(roomID, pins)
+	}
+}
+
+type roomPins struct {
+	messages []state.PinnedMessage
+	missing  []id.EventID
+}
+
+func (p roomPins) apply(st *state.Store, roomID id.RoomID) {
+	if len(p.messages) == 0 {
+		delete(st.PinnedMessages, roomID)
+	} else {
+		st.PinnedMessages[roomID] = p.messages
+	}
+}
+func (s *Service) publishPins(roomID id.RoomID, pins roomPins) {
+	s.store.WithLock(func(st *state.Store) { pins.apply(st, roomID) })
+	s.notify()
+	if len(pins.missing) > 0 {
+		go s.resolveMissingPinnedEvents(roomID, pins.missing)
+	}
+}
+func (s *Service) readRoomPins(ctx context.Context, roomID id.RoomID) (roomPins, bool) {
 	evt, err := s.client.DB.CurrentState.Get(ctx, roomID, event.StatePinnedEvents, "")
-	if err != nil || evt == nil || len(evt.Content) == 0 {
-		s.store.WithLock(func(st *state.Store) {
-			delete(st.PinnedMessages, roomID)
-		})
-		return
+	if err != nil {
+		return roomPins{}, false
+	}
+	if evt == nil || len(evt.Content) == 0 {
+		return roomPins{}, true
 	}
 	var content event.PinnedEventsEventContent
 	if json.Unmarshal(evt.Content, &content) != nil {
-		return
+		return roomPins{}, false
 	}
-	s.applyPinnedEventIDs(ctx, roomID, content.Pinned)
+	return s.preparePins(ctx, roomID, content.Pinned), true
 }
-
-func (s *Service) applyPinnedEventIDs(ctx context.Context, roomID id.RoomID, rawIDs []id.EventID) {
+func (s *Service) preparePins(ctx context.Context, roomID id.RoomID, rawIDs []id.EventID) roomPins {
 	// Deduplicate while reversing so the most recently pinned message is first.
 	ordered := make([]id.EventID, 0, len(rawIDs))
 	seen := make(map[id.EventID]struct{}, len(rawIDs))
@@ -71,13 +96,8 @@ func (s *Service) applyPinnedEventIDs(ctx context.Context, roomID id.RoomID, raw
 	}
 
 	if len(ordered) == 0 {
-		s.store.WithLock(func(st *state.Store) {
-			delete(st.PinnedMessages, roomID)
-		})
-		s.notify()
-		return
+		return roomPins{}
 	}
-
 	// Build initial list from in-memory timelines and local DB.
 	timelineByID := make(map[id.EventID]*state.Message)
 	s.store.WithRLock(func(st *state.Store) {
@@ -112,14 +132,7 @@ func (s *Service) applyPinnedEventIDs(ctx context.Context, roomID id.RoomID, raw
 		missing = append(missing, eid)
 	}
 
-	s.store.WithLock(func(st *state.Store) {
-		st.PinnedMessages[roomID] = pins
-	})
-	s.notify()
-
-	if len(missing) > 0 && s.client != nil {
-		go s.resolveMissingPinnedEvents(roomID, missing)
-	}
+	return roomPins{messages: pins, missing: missing}
 }
 
 func pinnedFromMessage(m *state.Message) state.PinnedMessage {
@@ -204,7 +217,7 @@ func (s *Service) PinMessage(ctx context.Context, roomID id.RoomID, eventID id.E
 	}); err != nil {
 		return err
 	}
-	s.applyPinnedEventIDs(ctx, roomID, next)
+	s.publishPins(roomID, s.preparePins(ctx, roomID, next))
 	return nil
 }
 
@@ -228,6 +241,6 @@ func (s *Service) UnpinMessage(ctx context.Context, roomID id.RoomID, eventID id
 	}); err != nil {
 		return err
 	}
-	s.applyPinnedEventIDs(ctx, roomID, next)
+	s.publishPins(roomID, s.preparePins(ctx, roomID, next))
 	return nil
 }
