@@ -805,7 +805,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					pages[detailsPageEdit] = []core.Node{a.adwPreferencesGroupFunc(cx, nil, nil, rs.editRows...)}
 					isSpace := d.IsSpace
 					cardSpec.Trailing = append(cardSpec.Trailing,
-						a.adwIconButtonFunc(cx, lucide.Pencil, func() string { return detailsPageEdit.title(cx, isSpace) }, nil, func() {
+						a.profileEditButton(cx, func() string { return detailsPageEdit.title(cx, isSpace) }, func() {
 							a.detailsPage.Set(detailsPageEdit)
 						}),
 					)

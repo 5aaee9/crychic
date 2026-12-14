@@ -672,6 +672,41 @@ func detailsBannerCard(d *matrix.RoomDetails, dmBanner func() id.ContentURIStrin
 	return profileCard{Banner: func() id.ContentURIString { return banner }, Seed: seed, Room: true}
 }
 
+// profileEditButton renders the edit icon button in a profile card's action
+// row with a neutral Surface0 background matching sibling action buttons.
+func (a *App) profileEditButton(cx *core.Scope, tip func() string, onPress func()) core.Node {
+	return core.View{
+		TestID:    "profile-edit-button",
+		Role:      core.RoleButton,
+		LabelFunc: tip,
+		Tooltip:   a.tooltipFunc(tip),
+		OnPress:   func(core.PressEvent) { onPress() },
+		StyleFunc: func() core.Style {
+			p := a.palette()
+			return core.Style{
+				Width:          core.Pt(34),
+				Height:         core.Pt(34),
+				CornerRadius:   8,
+				Background:     p.Surface0,
+				FlexShrink:     core.NoShrink,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				Cursor:         core.CursorPointer,
+				Hover:          &core.Style{Background: p.HoverBG.Over(p.Surface0)},
+				Active:         &core.Style{Background: p.ActiveBG.Over(p.Surface0)},
+			}
+		},
+		Children: []core.Node{
+			core.Icon{
+				SVG: lucide.Pencil(),
+				StyleFunc: func() core.Style {
+					return core.Style{FontSize: 15, Color: a.palette().Text}
+				},
+			},
+		},
+	}
+}
+
 // bannerRowControls are the trailing remove and change buttons of a Banner
 // row, with a spinner in place of change while uploading.
 func (a *App) bannerRowControls(cx *core.Scope, has, busy func() bool, pick, clear func()) core.Node {

@@ -452,6 +452,18 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 				}, adwButtonSuggested, nil, startingDM.Get, openDM)
 			},
 		},
+		core.Show{
+			When: func() bool {
+				d := getUser()
+				return d != nil && d.IsSelf
+			},
+			Then: func(cx *core.Scope) core.Node {
+				return a.profileEditButton(cx, func() string { return locales.SidebarEditProfile(cx) }, func() {
+					closePopup()
+					a.openSettingsTab("profile")
+				})
+			},
+		},
 	}
 
 	return a.adwPopup(cx, adwPopupSpec{
