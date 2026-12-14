@@ -24,12 +24,13 @@ import (
 
 // SyncHooks run on the sync goroutine. Configure them before starting sync.
 type SyncHooks struct {
-	DesiredPresence func() event.Presence
-	BeginBatch      func(rooms int, initial bool)
-	EndBatch        func()
-	Committed       func(context.Context)
-	Presence        func([]*event.Event)
-	DevicesChanged  func([]id.UserID)
+	DesiredPresence   func() event.Presence
+	BeginBatch        func(rooms int, initial bool)
+	EndBatch          func()
+	Committed         func(context.Context)
+	Presence          func([]*event.Event)
+	PresencePublished func(event.Presence)
+	DevicesChanged    func([]id.UserID)
 	// Failed owns the retry wait for nonfatal failures when set.
 	Failed func(fatal bool)
 }

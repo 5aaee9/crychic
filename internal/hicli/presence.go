@@ -5,8 +5,11 @@ package hicli
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/rs/zerolog"
@@ -15,8 +18,10 @@ import (
 )
 
 const (
-	slidingPresenceInterval = 25 * time.Second
-	slidingPresenceTimeout  = 10 * time.Second
+	slidingPresenceInterval   = 25 * time.Second
+	slidingPresenceTimeout    = 10 * time.Second
+	presenceRateLimitFallback = 10 * time.Second
+	presenceRateLimitMaxDelay = 5 * time.Minute
 )
 
 // presenceStatusRequest is the PUT /presence/{userId}/status body. Unlike
@@ -46,6 +51,95 @@ func IsPresenceUnsupportedError(err error) bool {
 	default:
 		return false
 	}
+}
+
+// PresenceRateLimitDelay reports whether err is a rate-limit rejection (HTTP
+// 429 / M_LIMIT_EXCEEDED) and returns how long callers should wait before the
+// next presence write.
+func PresenceRateLimitDelay(err error) (time.Duration, bool) {
+	var httpErr mautrix.HTTPError
+	hasHTTP := errors.As(err, &httpErr)
+	if !errors.Is(err, mautrix.MLimitExceeded) &&
+		(!hasHTTP || httpErr.Response == nil || httpErr.Response.StatusCode != http.StatusTooManyRequests) {
+		return 0, false
+	}
+	if hasHTTP && httpErr.RespError != nil {
+		if d, ok := retryAfterMS(httpErr.RespError.ExtraData["retry_after_ms"]); ok {
+			return min(d, presenceRateLimitMaxDelay), true
+		}
+	}
+	if hasHTTP && httpErr.Response != nil {
+		v := strings.TrimSpace(httpErr.Response.Header.Get("Retry-After"))
+		if secs, err := strconv.Atoi(v); err == nil && secs > 0 {
+			return min(time.Duration(secs)*time.Second, presenceRateLimitMaxDelay), true
+		}
+		if t, err := http.ParseTime(v); err == nil {
+			if d := time.Until(t); d > 0 {
+				return min(d, presenceRateLimitMaxDelay), true
+			}
+		}
+	}
+	return presenceRateLimitFallback, true
+}
+
+func retryAfterMS(v any) (time.Duration, bool) {
+	var ms float64
+	switch n := v.(type) {
+	case float64:
+		ms = n
+	case int:
+		ms = float64(n)
+	case int64:
+		ms = float64(n)
+	case json.Number:
+		ms, _ = n.Float64()
+	}
+	if ms > 0 {
+		return time.Duration(ms) * time.Millisecond, true
+	}
+	return 0, false
+}
+
+// PresenceRetryAfter returns the remaining rate-limit cooldown for presence
+// writes, or 0 when no cooldown is active.
+func (h *HiClient) PresenceRetryAfter() time.Duration {
+	if h == nil {
+		return 0
+	}
+	h.presenceStateMu.Lock()
+	until := h.presenceRetryAfter
+	h.presenceStateMu.Unlock()
+	return max(time.Until(until), 0)
+}
+
+func (h *HiClient) recordPresenceError(err error) {
+	if IsPresenceUnsupportedError(err) {
+		h.MarkPresenceUnsupported()
+		return
+	}
+	if delay, ok := PresenceRateLimitDelay(err); ok {
+		until := time.Now().Add(delay)
+		h.presenceStateMu.Lock()
+		if until.After(h.presenceRetryAfter) {
+			h.presenceRetryAfter = until
+		}
+		h.presenceStateMu.Unlock()
+	}
+}
+
+func (h *HiClient) slidingKeepaliveWait(interval time.Duration) time.Duration {
+	h.presenceStateMu.Lock()
+	lastPut, retryAfter := h.presenceLastPut, h.presenceRetryAfter
+	h.presenceStateMu.Unlock()
+
+	var due time.Time
+	if !lastPut.IsZero() {
+		due = lastPut.Add(interval)
+	}
+	if retryAfter.After(due) {
+		due = retryAfter
+	}
+	return max(time.Until(due), 0)
 }
 
 // PresenceUnsupported reports whether the homeserver has indicated it does not
@@ -80,9 +174,7 @@ func (h *HiClient) PublishPresence(ctx context.Context, presence event.Presence,
 				empty := ""
 				statusMsg = &empty
 			} else {
-				if IsPresenceUnsupportedError(err) {
-					h.MarkPresenceUnsupported()
-				}
+				h.recordPresenceError(err)
 				return "", "", err
 			}
 		} else {
@@ -98,10 +190,15 @@ func (h *HiClient) PublishPresence(ctx context.Context, presence event.Presence,
 	req := presenceStatusRequest{Presence: presence, StatusMsg: *statusMsg}
 	u := cli.BuildClientURL("v3", "presence", cli.UserID, "status")
 	if _, err := cli.MakeRequest(ctx, http.MethodPut, u, req, nil); err != nil {
-		if IsPresenceUnsupportedError(err) {
-			h.MarkPresenceUnsupported()
-		}
+		h.recordPresenceError(err)
 		return "", "", err
+	}
+	h.presenceStateMu.Lock()
+	h.presenceLastPut = time.Now()
+	h.presenceRetryAfter = time.Time{}
+	h.presenceStateMu.Unlock()
+	if h.SyncHooks.PresencePublished != nil {
+		h.SyncHooks.PresencePublished(req.Presence)
 	}
 	if h.SyncHooks.Presence != nil {
 		h.SyncHooks.Presence([]*event.Event{{
@@ -133,36 +230,58 @@ func (h *HiClient) startSlidingPresenceKeepalive(ctx context.Context) func() {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		var lastFailed bool
-		runOnce := func() {
+		var (
+			lastFailed      bool
+			rateLimitStreak int
+		)
+		runOnce := func() time.Duration {
+			if wait := h.slidingKeepaliveWait(interval); wait > 0 {
+				return wait
+			}
 			desired, err := h.keepalivePresenceOnce(keepCtx)
 			if err == nil {
 				lastFailed = false
-				return
+				rateLimitStreak = 0
+				if wait := h.slidingKeepaliveWait(interval); wait > 0 {
+					return wait
+				}
+				return interval
 			}
 			if keepCtx.Err() != nil || errors.Is(err, context.Canceled) {
-				return
+				return 0
 			}
+			if retryAfter, limited := PresenceRateLimitDelay(err); limited {
+				rateLimitStreak++
+				zerolog.Ctx(keepCtx).Debug().Err(err).Str("presence", string(desired)).Dur("retry_after", retryAfter).Msg("Presence keepalive rate limited")
+				wait := max(h.PresenceRetryAfter(), retryAfter)
+				if rateLimitStreak > 1 {
+					wait = max(wait, min(interval, (interval/4)<<min(rateLimitStreak-2, 2)))
+				}
+				return wait
+			}
+			rateLimitStreak = 0
 			ev := zerolog.Ctx(keepCtx).Debug()
 			if !lastFailed && !IsPresenceUnsupportedError(err) {
 				ev = zerolog.Ctx(keepCtx).Warn()
 			}
 			lastFailed = true
 			ev.Err(err).Str("presence", string(desired)).Msg("Failed to keep alive presence")
+			return interval
 		}
-		runOnce()
-		ticker := time.NewTicker(interval)
-		defer ticker.Stop()
+
+		timer := time.NewTimer(0)
+		defer timer.Stop()
 		for {
-			if h.PresenceUnsupported() {
-				return
-			}
 			select {
 			case <-keepCtx.Done():
 				return
-			case <-ticker.C:
+			case <-timer.C:
 			}
-			runOnce()
+			wait := runOnce()
+			if h.PresenceUnsupported() || keepCtx.Err() != nil {
+				return
+			}
+			timer.Reset(max(wait, time.Millisecond))
 		}
 	}()
 	return func() {

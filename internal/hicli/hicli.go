@@ -83,6 +83,9 @@ type HiClient struct {
 	slidingFailing          atomic.Bool
 	SlidingPresenceInterval time.Duration
 	presenceWriteMu         sync.Mutex
+	presenceStateMu         sync.Mutex
+	presenceLastPut         time.Time
+	presenceRetryAfter      time.Time
 	presenceUnsupported     atomic.Bool
 
 	firstSyncReceived     bool
@@ -520,7 +523,9 @@ func (h *HiClient) Sync() {
 }
 
 func (h *HiClient) stopSync() {
-	h.Client.StopSync()
+	if h.Client != nil {
+		h.Client.StopSync()
+	}
 	if fn := h.cancelSyncCtx.Swap(nil); fn != nil {
 		(*fn)()
 	}
