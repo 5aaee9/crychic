@@ -282,7 +282,7 @@ func (a *App) adwProfileCard(cx *core.Scope, c profileCard) core.Node {
 				Position:   core.Relative,
 				Height:     core.Pt(bannerH()),
 				Overflow:   core.Hidden,
-				Background: a.palette().Surface0,
+				Background: a.palette().CardBG,
 			}
 			if c.Rounded {
 				st.CornerRadius = 12
@@ -445,7 +445,7 @@ func (a *App) profileLogoWall(seed string) core.Node {
 		StyleFunc: func() core.Style {
 			return core.Style{
 				Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0),
-				Overflow: core.Hidden, Background: a.palette().Surface0, PointerEvents: core.PointerEventsNone,
+				Overflow: core.Hidden, Background: a.palette().CardBG, PointerEvents: core.PointerEventsNone,
 			}
 		},
 		Children: icons,
