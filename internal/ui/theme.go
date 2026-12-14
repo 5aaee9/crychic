@@ -217,8 +217,31 @@ func BuildThemeFor(scheme config.ColorSchemeID, accent config.AccentChoice) *cor
 		dst.AccentPressed = p.AccentFG.Faded(0.12).Over(p.Blue)
 		dst.AccentText = p.AccentFG
 		dst.Danger = p.Red
+		dst.Warning = p.Yellow
+		dst.Success = p.Green
 		dst.Selection = p.SelectionBG
 		dst.Focus = p.FocusRing
+		dst.Scrollbar = p.Overlay1
+		// package ui's components read these by name; left alone they keep
+		// nsgo's neutral grays and blue accent fill under every scheme.
+		for name, c := range map[string]core.Color{
+			"inset":       p.HoverBG.Over(p.CardBG),
+			"raised":      toggleSelectedBG(p),
+			"field":       p.EntryBG,
+			"fieldBorder": p.CardBorder,
+			"line":        p.Hairline,
+			"faint":       p.Overlay1,
+			"accentFill":  p.Blue,
+			"light":       p.Text,
+			"onLight":     p.ViewBG,
+			"track":       p.Surface1,
+			"knob":        core.RGB(0xffffff),
+			"code":        p.Text,
+			"info":        p.Sapphire,
+			"down":        p.Red,
+		} {
+			dst.SetColor(name, c)
+		}
 	}
 	applyPalette(&t.Dark, dark)
 	applyPalette(&t.Light, light)

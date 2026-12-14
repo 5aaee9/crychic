@@ -155,6 +155,16 @@ func TestMapPaletteAndBuildTheme(t *testing.T) {
 	if theme.Dark.AccentHover == core.DefaultTheme().Dark.AccentHover || theme.Dark.SurfaceHover != nordDark.HoverBG {
 		t.Errorf("BuildThemeFor dark hover states kept nsgo defaults")
 	}
+	// nsui.Slider fills its range with accentFill and fields read field.
+	if c, _ := theme.Dark.Color("accentFill"); c != nordDark.Blue {
+		t.Errorf("accentFill = %#08x, want the accent %#08x", uint32(c), uint32(nordDark.Blue))
+	}
+	if c, _ := theme.Light.Color("field"); c != nordLight.EntryBG {
+		t.Errorf("field = %#08x, want EntryBG %#08x", uint32(c), uint32(nordLight.EntryBG))
+	}
+	if theme.Dark.Warning != nordDark.Yellow || theme.Dark.Success != nordDark.Green {
+		t.Errorf("BuildThemeFor kept nsgo's warning and success colors")
+	}
 }
 
 func TestBackdropSVGsCache(t *testing.T) {
