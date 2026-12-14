@@ -263,7 +263,7 @@ func isDMsRoom(r *Room) bool {
 // joinedSpaceLocked reports whether roomID is a space the user has joined.
 func (s *Store) joinedSpaceLocked(roomID id.RoomID) bool {
 	r, ok := s.Rooms[roomID]
-	return ok && r.IsSpace
+	return ok && r != nil && r.IsSpace
 }
 
 // roomsInAnySpaceLocked returns the IDs listed as children of any joined space.
@@ -872,11 +872,16 @@ func compareThreadMessages(a, b *Message) int {
 func (s *Store) OpenThreadLocked(roomID id.RoomID, rootID id.EventID) *ThreadTimeline {
 	s.threadSeq++
 	tt := &ThreadTimeline{Session: s.threadSeq, RootID: rootID, Rev: 1}
-	if idx := s.MessageIndexLocked(roomID, rootID); idx >= 0 {
-		tt.Messages = []*Message{detachedCopy(s.Timelines[roomID][idx])}
-	} else if ft := s.FocusedTimelines[roomID]; ft != nil {
-		if idx := MessageIndexInSlice(ft.Messages, rootID); idx >= 0 {
-			tt.Messages = []*Message{detachedCopy(ft.Messages[idx])}
+	if msgs := s.Timelines[roomID]; len(msgs) > 0 {
+		if idx := MessageIndexInSlice(msgs, rootID); idx >= 0 {
+			tt.Messages = []*Message{detachedCopy(msgs[idx])}
+		}
+	}
+	if len(tt.Messages) == 0 {
+		if ft := s.FocusedTimelines[roomID]; ft != nil && len(ft.Messages) > 0 {
+			if idx := MessageIndexInSlice(ft.Messages, rootID); idx >= 0 {
+				tt.Messages = []*Message{detachedCopy(ft.Messages[idx])}
+			}
 		}
 	}
 	s.ThreadTimelines[roomID] = tt
@@ -994,7 +999,7 @@ func (s *Store) DropThreadsLocked(roomID id.RoomID) {
 
 // MessageIndexInSlice returns the index of eventID in msgs, or -1 if absent.
 func MessageIndexInSlice(msgs []*Message, eventID id.EventID) int {
-	if eventID == "" {
+	if eventID == "" || len(msgs) == 0 {
 		return -1
 	}
 	for i := len(msgs) - 1; i >= 0; i-- {

@@ -144,6 +144,9 @@ search:
 
 func renumberSpaceOrders(seq []SpaceOrderItem) []SpaceOrderUpdate {
 	keys := spreadSpaceOrders("", "", len(seq))
+	if keys == nil || len(keys) < len(seq) {
+		return nil
+	}
 	var updates []SpaceOrderUpdate
 	for i, it := range seq {
 		if !it.ordered() || it.Order != keys[i] {
