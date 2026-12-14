@@ -229,5 +229,8 @@ func moveFile(src, dst string) error {
 
 func isDir(path string) bool {
 	info, err := os.Stat(path)
-	return err == nil && info.IsDir()
+	if err != nil || info == nil {
+		return false
+	}
+	return info.IsDir()
 }

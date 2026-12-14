@@ -90,7 +90,10 @@ func validTranslationEndpoint(value string) bool {
 		return true
 	}
 	endpoint, err := url.Parse(value)
-	return err == nil && endpoint.Hostname() != "" && (endpoint.Scheme == "http" || endpoint.Scheme == "https") &&
+	if err != nil || endpoint == nil {
+		return false
+	}
+	return endpoint.Hostname() != "" && (endpoint.Scheme == "http" || endpoint.Scheme == "https") &&
 		endpoint.User == nil && !endpoint.ForceQuery && endpoint.RawQuery == "" && !strings.Contains(value, "#")
 }
 
