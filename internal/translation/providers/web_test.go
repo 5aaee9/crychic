@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -18,6 +19,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"crychic/internal/config"
+	"crychic/internal/netproxy"
 	"crychic/internal/translation"
 )
 
@@ -379,6 +382,77 @@ func TestWebProviderManagerRetriesRateLimit(t *testing.T) {
 				t.Fatalf("result = %+v, calls = %d", result, calls.Load())
 			}
 		})
+	}
+}
+
+func TestWebProviderProxyRoutingHotSwitchAndRedaction(t *testing.T) {
+	// Proxy transport errors and HTTP 407 preserve proxy classification without leaking secrets.
+	client := &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("proxyconnect tcp: dial tcp 127.0.0.1:7890: secret-token-123")
+	})}
+	provider := NewGoogleWeb(client)
+	_, err := provider.Translate(t.Context(), basicRequest())
+	requireError(t, err, translation.ErrorTemporary)
+	if !netproxy.IsProxyError(err) || strings.Contains(err.Error(), "secret-token-123") {
+		t.Fatalf("proxy transport err = %v", err)
+	}
+
+	authProxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusProxyAuthRequired)
+	}))
+	defer authProxy.Close()
+	p407 := testWebProvider(GoogleWebID, authProxy.Client(), authProxy.URL)
+	_, err = p407.Translate(t.Context(), basicRequest())
+	requireError(t, err, translation.ErrorTemporary)
+	if !netproxy.IsProxyError(err) {
+		t.Fatalf("407 err = %v, want proxy error", err)
+	}
+
+	// Default provider client routes through netproxy.Default() and hot-switches cleanly.
+	prevRouter := netproxy.Default()
+	defaultTP := http.DefaultTransport.(*http.Transport)
+	prevProxy := defaultTP.Proxy
+	router := netproxy.NewRouter(
+		netproxy.WithGetenv(func(string) string { return "" }),
+		netproxy.WithSystemDetector(func(context.Context) netproxy.SystemProxy { return netproxy.SystemProxy{} }),
+	)
+	netproxy.InstallDefault(router)
+	t.Cleanup(func() {
+		netproxy.InstallDefault(prevRouter)
+		defaultTP.Proxy = prevProxy
+		defaultTP.CloseIdleConnections()
+	})
+
+	makeProxy := func(label string) *httptest.Server {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			texts := readTexts(t, GoogleWebID, r)
+			out := make([]string, len(texts))
+			for i, s := range texts {
+				out[i] = label + ":" + s
+			}
+			writeTranslations(t, GoogleWebID, w, r, out)
+		}))
+		t.Cleanup(srv.Close)
+		return srv
+	}
+
+	proxyA := makeProxy("A")
+	proxyB := makeProxy("B")
+	defaultProvider := testWebProvider(GoogleWebID, nil, "http://translate.invalid/translate_a/t")
+
+	for _, step := range []struct {
+		label string
+		srv   *httptest.Server
+	}{{"A", proxyA}, {"B", proxyB}} {
+		addr := step.srv.Listener.Addr().(*net.TCPAddr)
+		router.Apply(config.ProxyPrefs{Mode: config.ProxyModeManual, Scheme: config.ProxySchemeHTTP, Host: addr.IP.String(), Port: addr.Port}, "")
+		res, err := defaultProvider.Translate(t.Context(), basicRequest())
+		if err != nil {
+			t.Fatalf("route %s: %v", step.label, err)
+		}
+		if want := step.label + ":Hello"; res.Segments[0].Text != want {
+			t.Fatalf("route %s text = %q, want %q", step.label, res.Segments[0].Text, want)
+		}
 	}
 }
 

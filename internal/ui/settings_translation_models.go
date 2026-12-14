@@ -16,6 +16,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
+	"crychic/internal/netproxy"
 	"crychic/internal/secretstore"
 	"crychic/internal/translation"
 	"crychic/internal/translation/providers"
@@ -97,6 +98,10 @@ func (s *settingsState) translationZeroConfigTestRow(cx *core.Scope, providerID 
 				}
 				testing.Set(false)
 				if err != nil {
+					if netproxy.IsProxyError(err) {
+						status.Set("proxy")
+						return
+					}
 					status.Set("unavailable")
 					return
 				}
@@ -118,6 +123,8 @@ func (s *settingsState) translationZeroConfigTestRow(cx *core.Scope, providerID 
 							switch status.Get() {
 							case "connected":
 								return locales.TranslationConnected(cx)
+							case "proxy":
+								return locales.ConnProblemProxy(cx)
 							case "unavailable":
 								return locales.TranslationUnavailable(cx)
 							default:
@@ -130,7 +137,7 @@ func (s *settingsState) translationZeroConfigTestRow(cx *core.Scope, providerID 
 							switch status.Get() {
 							case "connected":
 								c = p.Green
-							case "unavailable":
+							case "proxy", "unavailable":
 								c = p.Red
 							}
 							return core.Style{FontSize: 12.5, Color: c}
@@ -369,6 +376,10 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 				testingConn.Set(false)
 				refreshingModels.Set(false)
 				if failure != nil {
+					if netproxy.IsProxyError(failure) {
+						status.Set("proxy")
+						return
+					}
 					var te *translation.Error
 					if errors.As(failure, &te) && te.Kind == translation.ErrorCredentials {
 						status.Set("credential")
@@ -565,6 +576,8 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 			return locales.TranslationServiceInvalid(cx)
 		case "credential":
 			return locales.TranslationCredentials(cx)
+		case "proxy":
+			return locales.ConnProblemProxy(cx)
 		case "unavailable":
 			return locales.TranslationUnavailable(cx)
 		case "empty":
@@ -595,7 +608,7 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 						switch status.Get() {
 						case "connected", "saved":
 							c = p.Green
-						case "invalid", "credential", "unavailable":
+						case "invalid", "credential", "proxy", "unavailable":
 							c = p.Red
 						}
 					}

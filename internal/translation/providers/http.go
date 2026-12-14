@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"time"
 
+	"crychic/internal/netproxy"
 	"crychic/internal/translation"
 )
 
@@ -38,6 +39,9 @@ func (provider *httpProvider) openResponse(request *http.Request) (*http.Respons
 		if errors.Is(err, context.DeadlineExceeded) {
 			return nil, context.DeadlineExceeded
 		}
+		if netproxy.IsProxyError(err) {
+			return nil, &translation.Error{Kind: translation.ErrorTemporary, ProviderID: provider.id, Err: errors.New("proxy connection failed")}
+		}
 		// net/http errors can contain request URLs and server diagnostics.
 		return nil, &translation.Error{Kind: translation.ErrorTemporary, ProviderID: provider.id, Err: errors.New("translation transport failed")}
 	}
@@ -46,6 +50,9 @@ func (provider *httpProvider) openResponse(request *http.Request) (*http.Respons
 	}
 	if response.StatusCode != http.StatusOK {
 		defer response.Body.Close()
+		if response.StatusCode == http.StatusProxyAuthRequired {
+			return nil, &translation.Error{Kind: translation.ErrorTemporary, ProviderID: provider.id, StatusCode: response.StatusCode, Err: errors.New("proxy authentication failed")}
+		}
 		kind := translation.ErrorResponse
 		switch {
 		case response.StatusCode == http.StatusTooManyRequests:

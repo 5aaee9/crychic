@@ -17,6 +17,7 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/netproxy"
 	"crychic/internal/secretstore"
 	"crychic/internal/state"
 	"crychic/internal/translation"
@@ -464,6 +465,9 @@ func (a *App) translateMessage(cx *core.Scope, message *state.Message, refresh b
 }
 
 func (a *App) translationError(cx *core.Scope, err error) string {
+	if netproxy.IsProxyError(err) {
+		return locales.ConnProblemProxy(cx)
+	}
 	var failure *translation.Error
 	if errors.As(err, &failure) {
 		switch failure.Kind {
