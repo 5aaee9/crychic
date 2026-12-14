@@ -446,6 +446,7 @@ settingsPrivacyBlockInvitesFailed: "无法更新邀请设置：{err}"
 settingsPrivacyGroupIdentityServer: 身份服务器
 settingsPrivacyIdentityServerDesc: 使用外部身份服务器通过邮箱查找并邀请联系人。
 settingsPrivacyIdentityAddress: 服务器地址
+settingsPrivacyIdentityConnectTitle: 连接身份服务器
 settingsPrivacyIdentityConnect: 连接
 settingsPrivacyIdentityDisconnect: 断开连接
 settingsPrivacyIdentityConnectedLabel: 已连接服务器
@@ -523,6 +524,18 @@ accountRemovePhone: 移除手机号码
 accountRemoveConfirm: "{address} 将从你的账号中移除。"
 accountRemove: 移除
 accountRemoved: "已移除 {address}"
+accountDiscoveryChecking: 正在检查发现状态…
+accountDiscoveryShared: 已在身份服务器公开
+accountDiscoveryNotShared: 未在身份服务器公开
+accountDiscoveryUnknown: 发现状态未知
+accountDiscoverySwitch: "在身份服务器公开 {address}"
+accountDiscoveryBindTitle: 在身份服务器公开
+accountDiscoveryBindEmailDesc: "向 {address} 发送确认链接，让他人可通过此邮箱找到你的账号。"
+accountDiscoveryBindPhoneDesc: "向 {address} 发送验证码，让他人可通过此手机号找到你的账号。"
+accountDiscoveryShare: 公开
+accountDiscoveryBound: "已公开 {address}"
+accountDiscoveryUnbound: "已取消公开 {address}"
+accountDiscoveryUnbindFailed: "无法取消公开：{err}"
 accountDeactivateDesc: 永久停用此账号
 accountDeactivateWarning: 你将在所有设备上登出，任何人（包括你自己）都无法再使用这个账号。此操作无法撤销。
 accountDeactivateErase: 抹除我的数据
@@ -994,6 +1007,7 @@ errIdentityServerInvalidURL: 请输入有效的身份服务器地址
 errIdentityServerUnavailable: 该服务器不是兼容的身份服务器
 errIdentityTermsRequired: 请先同意身份服务器条款以继续
 errInvalidEmail: 请输入有效的邮箱地址
+errThreePIDUnbindUnsupported: 你的服务器不支持从身份服务器取消公开此地址
 errPollNotFound: 此投票已不可用
 errPollSending: 请等待投票发送完成
 errPollEnded: 此投票已结束
@@ -1119,6 +1133,9 @@ modInviteTargetLabel: Matrix ID 或邮箱地址
 modInviteEmptyErr: 请输入要邀请的 Matrix ID 或邮箱地址。
 modInviteNeedsIdentityServer: 请在隐私设置中连接身份服务器后再通过邮箱邀请。
 modInviteOpenPrivacy: 隐私设置
+modInviteLookup: 查找
+modInviteLookupMatched: 匹配账号
+modInviteLookupNotFound: 未找到关联的 Matrix 账号，将发送邮件邀请。
 modInviteButton: 邀请
 modBanMemberTitle: 封禁成员
 modKickMemberTitle: 移出成员

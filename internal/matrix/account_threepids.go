@@ -234,7 +234,7 @@ func threePIDError(err error) error {
 		return ErrThreePIDDenied
 	case errCodeThreePIDNotSupported:
 		return ErrThreePIDUnsupported
-	case errCodeThreePIDAuthFailed:
+	case errCodeThreePIDAuthFailed, "M_SESSION_NOT_VALIDATED", "M_SESSION_EXPIRED":
 		return ErrThreePIDNotValidated
 	}
 	return err

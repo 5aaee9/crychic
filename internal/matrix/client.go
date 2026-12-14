@@ -47,6 +47,7 @@ type Service struct {
 
 	identityMu           sync.Mutex
 	identityToken        *identityTokenCache
+	identityHash         *identityHashDetailsCache
 	acceptedTerms        map[string]struct{}
 	identityHTTP         *http.Client
 	identityWellKnownURL func(serverName string) string

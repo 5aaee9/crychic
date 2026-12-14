@@ -5,10 +5,12 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/i18n"
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
@@ -297,6 +299,206 @@ func (a *App) removeThreePIDDialog(cx *core.Scope) core.Node {
 		Footer: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
 			withTestID(a.adwCompactButtonBusy(cx, func() string { return locales.AccountRemove(cx) }, adwButtonDestructive, nil, busy.Get, confirm), "account-remove-threepid-confirm"),
+		},
+	})
+}
+
+// bindThreePIDDialog verifies ownership of an account address with the
+// configured identity server and publishes it for discovery.
+func (a *App) bindThreePIDDialog(cx *core.Scope) core.Node {
+	st := a.threePID
+	busy := core.NewSignal(cx, false)
+	errText := core.NewSignal(cx, "")
+	code := core.NewSignal(cx, "")
+	validation := core.NewSignal[*matrix.ThreePIDValidation](cx, nil)
+	codeAccepted := core.NewSignal(cx, false)
+
+	phone := func() bool {
+		p := st.binding.Get()
+		return p != nil && p.Medium == matrix.ThreePIDPhone
+	}
+	display := func() string {
+		if p := st.binding.Get(); p != nil {
+			return threePIDDisplay(*p)
+		}
+		return ""
+	}
+	reset := func() {
+		errText.Set("")
+		code.Set("")
+		validation.Set(nil)
+		codeAccepted.Set(false)
+	}
+	closeDialog := func() {
+		if busy.Get() {
+			return
+		}
+		st.binding.Set(nil)
+		reset()
+	}
+
+	var send func()
+	send = func() {
+		p := st.binding.Get()
+		backend := a.identityDiscoveryBackend()
+		if busy.Get() || p == nil || backend == nil {
+			return
+		}
+		target := *p
+		locale := i18n.Language(cx)
+		busy.Set(true)
+		errText.Set("")
+		go func() {
+			var v *matrix.ThreePIDValidation
+			var err error
+			if target.Medium == matrix.ThreePIDPhone {
+				v, err = backend.RequestIdentityPhoneValidation(context.Background(), threePIDDisplay(target), locale)
+			} else {
+				v, err = backend.RequestIdentityEmailValidation(context.Background(), target.Address, locale)
+			}
+			cx.Post(func() {
+				busy.Set(false)
+				if err != nil {
+					var termsErr *matrix.IdentityTermsRequiredError
+					if errors.As(err, &termsErr) {
+						a.openIdentityTerms(termsErr, send)
+						return
+					}
+					errText.Set(formatMatrixError(locales.For(cx), err))
+					return
+				}
+				validation.Set(v)
+			})
+		}()
+	}
+
+	var bind func()
+	bind = func() {
+		p := st.binding.Get()
+		v := validation.Get()
+		backend := a.identityDiscoveryBackend()
+		if busy.Get() || p == nil || v == nil || backend == nil {
+			return
+		}
+		target := *p
+		isPhone := target.Medium == matrix.ThreePIDPhone
+		needCode := isPhone && !codeAccepted.Get()
+		otp := strings.TrimSpace(code.Get())
+		if needCode && otp == "" {
+			return
+		}
+		locale := i18n.Language(cx)
+		busy.Set(true)
+		errText.Set("")
+		go func() {
+			var err error
+			if needCode {
+				err = backend.SubmitIdentityPhoneCode(context.Background(), v, otp, locale)
+				if err == nil {
+					cx.Post(func() { codeAccepted.Set(true) })
+				}
+			}
+			if err == nil {
+				err = backend.BindThreePID(context.Background(), v, locale)
+			}
+			cx.Post(func() {
+				busy.Set(false)
+				if err != nil {
+					var termsErr *matrix.IdentityTermsRequiredError
+					if errors.As(err, &termsErr) {
+						a.openIdentityTerms(termsErr, bind)
+						return
+					}
+					errText.Set(formatMatrixError(locales.For(cx), err))
+					return
+				}
+				st.binding.Set(nil)
+				reset()
+				a.setThreePIDDiscoveryBound(target, true)
+				a.showToast(locales.AccountDiscoveryBound(cx, threePIDDisplay(target)))
+			})
+		}()
+	}
+
+	confirm := func() {
+		if validation.Get() != nil {
+			bind()
+		} else {
+			send()
+		}
+	}
+	sent := func() bool { return validation.Get() != nil }
+
+	return a.adwPopup(cx, adwPopupSpec{
+		Open: func() bool { return st.binding.Get() != nil },
+		OnOpenChange: func(open bool, _ base.Reason) {
+			if !open {
+				closeDialog()
+			}
+		},
+		TitleFunc: func() string { return locales.AccountDiscoveryBindTitle(cx) },
+		Width:     400,
+		Body: []core.Node{
+			core.View{
+				Style: core.Style{Padding: core.All(16), Gap: 10},
+				Children: []core.Node{
+					core.Show{
+						When: func() bool { return !sent() },
+						Then: func(cx *core.Scope) core.Node {
+							return core.Text{
+								ContentFunc: func() string {
+									if phone() {
+										return locales.AccountDiscoveryBindPhoneDesc(cx, display())
+									}
+									return locales.AccountDiscoveryBindEmailDesc(cx, display())
+								},
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: 13, Color: a.palette().Subtext1}
+								},
+							}
+						},
+					},
+					core.Show{
+						When: sent,
+						Then: func(cx *core.Scope) core.Node {
+							return core.Text{
+								ContentFunc: func() string {
+									if phone() {
+										return locales.AccountCodeSent(cx, display())
+									}
+									return locales.AccountEmailSent(cx, display())
+								},
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: 13, Color: a.palette().Subtext1}
+								},
+							}
+						},
+					},
+					core.Show{
+						When: func() bool { return sent() && phone() && !codeAccepted.Get() },
+						Then: func(cx *core.Scope) core.Node {
+							return a.adwBoxedList(cx,
+								a.adwEntryRowFunc(cx, func() string { return locales.AccountCode(cx) }, nil, code, false, confirm))
+						},
+					},
+					a.inlineError(errText),
+				},
+			},
+		},
+		Footer: []core.Node{
+			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
+			withTestID(a.adwCompactButtonBusy(cx, func() string {
+				switch {
+				case !sent() && phone():
+					return locales.AccountSendCode(cx)
+				case !sent():
+					return locales.AccountSendLink(cx)
+				case phone():
+					return locales.AccountDiscoveryShare(cx)
+				default:
+					return locales.CommonContinue(cx)
+				}
+			}, adwButtonSuggested, nil, busy.Get, confirm), "account-bind-threepid-confirm"),
 		},
 	})
 }

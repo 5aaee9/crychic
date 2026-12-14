@@ -5,10 +5,13 @@ package ui
 
 import (
 	"context"
+	"maps"
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
@@ -48,6 +51,20 @@ type threePIDState struct {
 	adding *core.Signal[matrix.ThreePIDMedium]
 	// removing is the address the remove dialog confirms, or nil.
 	removing *core.Signal[*matrix.ThreePID]
+	// binding is the address whose identity-server share dialog is open, or nil.
+	binding *core.Signal[*matrix.ThreePID]
+	// discovery holds the last confirmed lookup state for (userID, serverURL).
+	discovery        *core.Signal[*threePIDDiscovery]
+	discoveryLoading *core.Signal[bool]
+	discoveryErr     *core.Signal[string]
+	discoveryTried   *core.Signal[string]
+	discoveryBusy    *core.Signal[matrix.ThreePID]
+}
+
+type threePIDDiscovery struct {
+	userID    id.UserID
+	serverURL string
+	bound     map[matrix.ThreePID]bool
 }
 
 type threePIDList struct {
@@ -57,11 +74,17 @@ type threePIDList struct {
 
 func newThreePIDState(cx *core.Scope) threePIDState {
 	return threePIDState{
-		list:     core.NewSignal[*threePIDList](cx, nil),
-		loading:  core.NewSignal(cx, false),
-		err:      core.NewSignal(cx, ""),
-		adding:   core.NewSignal[matrix.ThreePIDMedium](cx, ""),
-		removing: core.NewSignal[*matrix.ThreePID](cx, nil),
+		list:             core.NewSignal[*threePIDList](cx, nil),
+		loading:          core.NewSignal(cx, false),
+		err:              core.NewSignal(cx, ""),
+		adding:           core.NewSignal[matrix.ThreePIDMedium](cx, ""),
+		removing:         core.NewSignal[*matrix.ThreePID](cx, nil),
+		binding:          core.NewSignal[*matrix.ThreePID](cx, nil),
+		discovery:        core.NewSignal[*threePIDDiscovery](cx, nil),
+		discoveryLoading: core.NewSignal(cx, false),
+		discoveryErr:     core.NewSignal(cx, ""),
+		discoveryTried:   core.NewSignal(cx, ""),
+		discoveryBusy:    core.NewSignal(cx, matrix.ThreePID{}),
 	}
 }
 
@@ -99,6 +122,99 @@ func (a *App) refreshThreePIDs(cx *core.Scope) {
 				return
 			}
 			st.list.Set(&threePIDList{userID: userID, items: items})
+			st.discoveryTried.Set("")
+		})
+	}()
+}
+
+func (a *App) threePIDDiscovery() *threePIDDiscovery {
+	_ = a.rev.Get()
+	if !a.hasIdentityServerConfigured() {
+		return nil
+	}
+	d := a.threePID.discovery.Get()
+	if d == nil || d.userID != a.ownUserID() || d.serverURL != a.identityServerConfig().BaseURL {
+		return nil
+	}
+	return d
+}
+
+func (a *App) resetThreePIDDiscovery() {
+	a.threePID.discovery.Set(nil)
+	a.threePID.discoveryErr.Set("")
+	a.threePID.discoveryTried.Set("")
+}
+
+func (a *App) setThreePIDDiscoveryBound(p matrix.ThreePID, bound bool) {
+	uid := a.ownUserID()
+	serverURL := a.identityServerConfig().BaseURL
+	if uid == "" || serverURL == "" {
+		return
+	}
+	cur := a.threePID.discovery.GetUntracked()
+	next := make(map[matrix.ThreePID]bool)
+	if cur != nil && cur.userID == uid && cur.serverURL == serverURL {
+		maps.Copy(next, cur.bound)
+	}
+	next[p] = bound
+	a.threePID.discovery.Set(&threePIDDiscovery{userID: uid, serverURL: serverURL, bound: next})
+}
+
+func (a *App) refreshThreePIDDiscovery(cx *core.Scope) {
+	st := a.threePID
+	backend := a.identityDiscoveryBackend()
+	if st.discoveryLoading.GetUntracked() || backend == nil || !a.hasIdentityServerConfigured() {
+		return
+	}
+	items := a.threePIDs()
+	if len(items) == 0 {
+		return
+	}
+	uid := a.ownUserID()
+	serverURL := a.identityServerConfig().BaseURL
+	key := string(uid) + "|" + serverURL
+	st.discoveryTried.Set(key)
+	st.discoveryLoading.Set(true)
+	st.discoveryErr.Set("")
+	locale := i18n.Language(cx)
+	go func() {
+		mappings, err := backend.LookupThreePIDs(context.Background(), items, locale)
+		cx.Post(func() {
+			st.discoveryLoading.Set(false)
+			if a.ownUserID() != uid || a.identityServerConfig().BaseURL != serverURL {
+				return
+			}
+			if err != nil {
+				st.discovery.Set(nil)
+				st.discoveryErr.Set(formatMatrixError(locales.For(cx), err))
+				return
+			}
+			bound := make(map[matrix.ThreePID]bool, len(items))
+			for _, p := range items {
+				bound[p] = mappings[p] == uid
+			}
+			st.discovery.Set(&threePIDDiscovery{userID: uid, serverURL: serverURL, bound: bound})
+		})
+	}()
+}
+
+func (a *App) unbindThreePID(cx *core.Scope, p matrix.ThreePID) {
+	st := a.threePID
+	backend := a.identityDiscoveryBackend()
+	if backend == nil || st.discoveryBusy.GetUntracked() != (matrix.ThreePID{}) {
+		return
+	}
+	st.discoveryBusy.Set(p)
+	go func() {
+		err := backend.UnbindThreePID(context.Background(), p)
+		cx.Post(func() {
+			st.discoveryBusy.Set(matrix.ThreePID{})
+			if err != nil {
+				a.showToast(locales.AccountDiscoveryUnbindFailed(cx, formatMatrixError(locales.For(cx), err)))
+				return
+			}
+			a.setThreePIDDiscoveryBound(p, false)
+			a.showToast(locales.AccountDiscoveryUnbound(cx, threePIDDisplay(p)))
 		})
 	}()
 }
@@ -124,6 +240,19 @@ func (a *App) threePIDGroups(cx *core.Scope) core.Node {
 	cx.Effect(func() {
 		if a.accountVia().clientServer() && !a.threePIDsLoaded() {
 			cx.Untrack(func() { a.refreshThreePIDs(cx) })
+		}
+	})
+	cx.Effect(func() {
+		if !a.accountVia().clientServer() || !a.threePIDsLoaded() || !a.hasIdentityServerConfigured() {
+			return
+		}
+		items := a.threePIDs()
+		if len(items) == 0 {
+			return
+		}
+		key := string(a.ownUserID()) + "|" + a.identityServerConfig().BaseURL
+		if a.threePID.discoveryTried.Get() != key {
+			cx.Untrack(func() { a.refreshThreePIDDiscovery(cx) })
 		}
 	})
 	return core.View{
@@ -186,5 +315,75 @@ func (a *App) threePIDRow(cx *core.Scope, p matrix.ThreePID, canRemove bool) cor
 			a.threePID.removing.Set(&p)
 		}), "account-remove-"+p.Address)
 	}
-	return a.adwActionRowFunc(cx, func() string { return threePIDDisplay(p) }, nil, remove, nil)
+	if !a.hasIdentityServerConfigured() {
+		return a.adwActionRowFunc(cx, func() string { return threePIDDisplay(p) }, nil, remove, nil)
+	}
+	st := a.threePID
+	subtitle := func() string {
+		if d := a.threePIDDiscovery(); d != nil {
+			if d.bound[p] {
+				return locales.AccountDiscoveryShared(cx)
+			}
+			return locales.AccountDiscoveryNotShared(cx)
+		}
+		if st.discoveryLoading.Get() {
+			return locales.AccountDiscoveryChecking(cx)
+		}
+		return locales.AccountDiscoveryUnknown(cx)
+	}
+	checked := func() bool {
+		if d := a.threePIDDiscovery(); d != nil {
+			return d.bound[p]
+		}
+		return false
+	}
+	disabled := func() bool {
+		return a.threePIDDiscovery() == nil || st.discoveryBusy.Get() != (matrix.ThreePID{})
+	}
+	suffixChildren := []core.Node{
+		core.View{
+			Style: core.Style{
+				Width:          core.Pt(16),
+				Height:         core.Pt(16),
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				FlexShrink:     core.NoShrink,
+			},
+			Children: []core.Node{
+				core.Show{
+					When: func() bool { return st.discoveryBusy.Get() == p },
+					Then: func(cx *core.Scope) core.Node {
+						return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.palette().Blue }}
+					},
+				},
+			},
+		},
+		a.adwSwitch(
+			cx,
+			func() string { return locales.AccountDiscoverySwitch(cx, threePIDDisplay(p)) },
+			checked,
+			disabled,
+			func(next bool) {
+				if next {
+					target := p
+					st.binding.Set(&target)
+					return
+				}
+				a.unbindThreePID(cx, p)
+			},
+		),
+	}
+	if remove != nil {
+		suffixChildren = append(suffixChildren, remove)
+	}
+	suffix := core.View{
+		Style: core.Style{
+			Direction:  core.Row,
+			AlignItems: core.AlignCenter,
+			Gap:        8,
+			FlexShrink: core.NoShrink,
+		},
+		Children: suffixChildren,
+	}
+	return a.adwActionRowFunc(cx, func() string { return threePIDDisplay(p) }, subtitle, suffix, nil)
 }

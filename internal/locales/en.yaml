@@ -522,6 +522,7 @@ settingsPrivacyBlockInvitesFailed: "Could not update invite setting: {err}"
 settingsPrivacyGroupIdentityServer: Identity Server
 settingsPrivacyIdentityServerDesc: Find people and invite them by email using an external identity server.
 settingsPrivacyIdentityAddress: Server Address
+settingsPrivacyIdentityConnectTitle: Connect Identity Server
 settingsPrivacyIdentityConnect: Connect
 settingsPrivacyIdentityDisconnect: Disconnect
 settingsPrivacyIdentityConnectedLabel: Connected Server
@@ -601,6 +602,18 @@ accountRemovePhone: Remove Phone Number
 accountRemoveConfirm: "{address} will be removed from your account."
 accountRemove: Remove
 accountRemoved: "{address} removed"
+accountDiscoveryChecking: Checking discovery status…
+accountDiscoveryShared: Discoverable on identity server
+accountDiscoveryNotShared: Not discoverable on identity server
+accountDiscoveryUnknown: Discovery status unknown
+accountDiscoverySwitch: "Share {address} on identity server"
+accountDiscoveryBindTitle: Share on Identity Server
+accountDiscoveryBindEmailDesc: "Send a confirmation link to {address} so others can find your account by this email."
+accountDiscoveryBindPhoneDesc: "Send a verification code to {address} so others can find your account by this phone number."
+accountDiscoveryShare: Share
+accountDiscoveryBound: "{address} is now discoverable"
+accountDiscoveryUnbound: "{address} is no longer discoverable"
+accountDiscoveryUnbindFailed: "Could not stop sharing: {err}"
 accountDeactivateDesc: Permanently close this account
 accountDeactivateWarning: You will be signed out everywhere, and nobody will be able to use this account again, including you. This cannot be undone.
 accountDeactivateErase: Erase My Data
@@ -1086,6 +1099,7 @@ errIdentityServerInvalidURL: Enter a valid identity server address
 errIdentityServerUnavailable: This server is not a compatible identity server
 errIdentityTermsRequired: Accept the identity server terms to continue
 errInvalidEmail: Enter a valid email address
+errThreePIDUnbindUnsupported: Your server does not support removing this address from the identity server
 errPollNotFound: This poll is no longer available
 errPollSending: Wait until the poll has been sent
 errPollEnded: This poll has ended
@@ -1211,6 +1225,9 @@ modInviteTargetLabel: Matrix ID or Email Address
 modInviteEmptyErr: Enter a Matrix ID or email address to invite.
 modInviteNeedsIdentityServer: Connect an identity server in Privacy settings to invite by email.
 modInviteOpenPrivacy: Privacy Settings
+modInviteLookup: Look Up
+modInviteLookupMatched: Matched account
+modInviteLookupNotFound: No Matrix account found. An email invitation will be sent.
 modInviteButton: Invite
 modBanMemberTitle: Ban Member
 modKickMemberTitle: Kick Member

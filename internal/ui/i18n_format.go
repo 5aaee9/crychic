@@ -1134,6 +1134,8 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.ErrIdentityServerUnavailable()
 	case errors.Is(err, matrix.ErrInvalidEmail):
 		return msgs.ErrInvalidEmail()
+	case errors.Is(err, matrix.ErrThreePIDUnbindUnsupported):
+		return msgs.ErrThreePIDUnbindUnsupported()
 	case func() bool { var te *matrix.IdentityTermsRequiredError; return errors.As(err, &te) }():
 		return msgs.ErrIdentityTermsRequired()
 	case errors.Is(err, matrix.ErrPollNotFound):

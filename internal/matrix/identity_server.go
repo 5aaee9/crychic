@@ -144,6 +144,7 @@ func applyIdentityServerAccountDataLocked(s *Service, st *state.Store, accountDa
 			if base != st.IdentityServer.BaseURL || mode == state.IdentityServerDisabled {
 				s.identityMu.Lock()
 				s.identityToken = nil
+				s.identityHash = nil
 				s.identityMu.Unlock()
 			}
 			st.IdentityServer.Mode, st.IdentityServer.BaseURL = mode, base
@@ -365,6 +366,7 @@ func (s *Service) withIdentityAuth(ctx context.Context, baseURL, locale string, 
 		s.identityMu.Lock()
 		if c := s.identityToken; c != nil && c.baseURL == baseURL && c.token == token {
 			s.identityToken = nil
+			s.identityHash = nil
 		}
 		s.identityMu.Unlock()
 	}
@@ -526,6 +528,7 @@ func (s *Service) DisconnectIdentityServer(ctx context.Context) error {
 	s.identityMu.Lock()
 	old := s.identityToken
 	s.identityToken = nil
+	s.identityHash = nil
 	s.identityMu.Unlock()
 	s.logoutIdentityToken(ctx, old)
 	return s.saveIdentityServer(ctx, nil)
@@ -545,6 +548,7 @@ func (s *Service) clearIdentitySession() *identityTokenCache {
 	defer s.identityMu.Unlock()
 	old := s.identityToken
 	s.identityToken = nil
+	s.identityHash = nil
 	s.acceptedTerms = nil
 	return old
 }

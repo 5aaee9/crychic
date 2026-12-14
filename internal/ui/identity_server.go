@@ -11,6 +11,7 @@ import (
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
+	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
@@ -36,6 +37,28 @@ func (a *App) identityServerBackend() identityServerBackend {
 	return a.matrix
 }
 
+// identityDiscoveryBackend is the Matrix side of 3PID lookup, bind and unbind.
+// *matrix.Service implements it; tests replace it.
+type identityDiscoveryBackend interface {
+	LookupThreePIDs(ctx context.Context, items []matrix.ThreePID, locale string) (map[matrix.ThreePID]id.UserID, error)
+	LookupThreePID(ctx context.Context, medium matrix.ThreePIDMedium, address, locale string) (id.UserID, error)
+	RequestIdentityEmailValidation(ctx context.Context, email, locale string) (*matrix.ThreePIDValidation, error)
+	RequestIdentityPhoneValidation(ctx context.Context, phone, locale string) (*matrix.ThreePIDValidation, error)
+	SubmitIdentityPhoneCode(ctx context.Context, v *matrix.ThreePIDValidation, code, locale string) error
+	BindThreePID(ctx context.Context, v *matrix.ThreePIDValidation, locale string) error
+	UnbindThreePID(ctx context.Context, p matrix.ThreePID) error
+}
+
+func (a *App) identityDiscoveryBackend() identityDiscoveryBackend {
+	if a.identityDiscoveryAPI != nil {
+		return a.identityDiscoveryAPI
+	}
+	if a.matrix == nil {
+		return nil
+	}
+	return a.matrix
+}
+
 type identityTermsPrompt struct {
 	ServerURL  string
 	Policies   []matrix.IdentityPolicy
@@ -43,6 +66,7 @@ type identityTermsPrompt struct {
 }
 
 type identityServerState struct {
+	connectOpen *core.Signal[bool]
 	serverInput *core.Signal[string]
 	busy        *core.Signal[bool]
 	err         *core.Signal[string]
@@ -51,6 +75,7 @@ type identityServerState struct {
 
 func newIdentityServerState(cx *core.Scope) identityServerState {
 	return identityServerState{
+		connectOpen: core.NewSignal(cx, false),
 		serverInput: core.NewSignal(cx, ""),
 		busy:        core.NewSignal(cx, false),
 		err:         core.NewSignal(cx, ""),
@@ -123,6 +148,7 @@ func (a *App) connectIdentityServer(cx *core.Scope, rawURL string) {
 				return
 			}
 			st.serverInput.Set("")
+			st.connectOpen.Set(false)
 			a.NotifyStateChanged()
 			a.showToast(locales.SettingsPrivacyIdentityConnected(cx, connectedURL))
 		})
@@ -153,9 +179,6 @@ func (a *App) disconnectIdentityServer(cx *core.Scope) {
 
 func (a *App) identityServerGroup(cx *core.Scope) core.Node {
 	st := a.identityServer
-	submitInput := func() {
-		a.connectIdentityServer(cx, st.serverInput.GetUntracked())
-	}
 
 	return core.View{
 		Style: core.Style{Gap: 4},
@@ -204,26 +227,17 @@ func (a *App) identityServerGroup(cx *core.Scope) core.Node {
 						))
 					}
 					rows = append(rows, withTestID(
-						a.adwEntryRowWithSuffixFunc(
+						a.adwActionRowFunc(
 							cx,
-							func() string { return locales.SettingsPrivacyIdentityAddress(cx) },
-							func() string { return "vector.im" },
-							st.serverInput,
-							false,
-							submitInput,
-							withTestID(
-								a.adwCompactButtonBusy(
-									cx,
-									func() string { return locales.SettingsPrivacyIdentityConnect(cx) },
-									adwButtonSuggested,
-									func() bool { return strings.TrimSpace(st.serverInput.Get()) == "" },
-									st.busy.Get,
-									submitInput,
-								),
-								"identity-server-connect",
-							),
+							func() string { return locales.SettingsPrivacyIdentityConnectTitle(cx) },
+							nil,
+							a.adwChevronIcon(),
+							func() {
+								st.err.Set("")
+								st.connectOpen.Set(true)
+							},
 						),
-						"identity-server-entry",
+						"identity-server-open-connect",
 					))
 				}
 				return a.adwPreferencesGroupFunc(
@@ -233,9 +247,80 @@ func (a *App) identityServerGroup(cx *core.Scope) core.Node {
 					rows...,
 				)
 			}),
-			a.inlineError(st.err),
+			core.Show{
+				When: func() bool { return !st.connectOpen.Get() && st.err.Get() != "" },
+				Then: func(cx *core.Scope) core.Node { return a.inlineError(st.err) },
+			},
 		},
 	}
+}
+
+func (a *App) identityConnectDialog(cx *core.Scope) core.Node {
+	st := a.identityServer
+
+	closePopup := func() {
+		if st.busy.Get() {
+			return
+		}
+		st.connectOpen.Set(false)
+		st.serverInput.Set("")
+		st.err.Set("")
+	}
+	submit := func() {
+		a.connectIdentityServer(cx, st.serverInput.GetUntracked())
+	}
+
+	return a.adwPopup(cx, adwPopupSpec{
+		Open: st.connectOpen.Get,
+		OnOpenChange: func(open bool, _ base.Reason) {
+			if !open {
+				closePopup()
+			}
+		},
+		TitleFunc: func() string { return locales.SettingsPrivacyIdentityConnectTitle(cx) },
+		Width:     420,
+		Body: []core.Node{
+			core.View{
+				Style: core.Style{Padding: core.Edges{Left: 20, Right: 20, Top: 16, Bottom: 8}, Gap: 12},
+				Children: []core.Node{
+					core.Text{
+						ContentFunc: func() string { return locales.SettingsPrivacyIdentityServerDesc(cx) },
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: 13, Color: a.palette().Subtext0}
+						},
+					},
+					a.adwBoxedList(cx,
+						withTestID(
+							a.adwEntryRowFunc(
+								cx,
+								func() string { return locales.SettingsPrivacyIdentityAddress(cx) },
+								func() string { return "vector.im" },
+								st.serverInput,
+								false,
+								submit,
+							),
+							"identity-server-entry",
+						),
+					),
+					a.inlineError(st.err),
+				},
+			},
+		},
+		Footer: []core.Node{
+			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closePopup),
+			withTestID(
+				a.adwCompactButtonBusy(
+					cx,
+					func() string { return locales.SettingsPrivacyIdentityConnect(cx) },
+					adwButtonSuggested,
+					func() bool { return strings.TrimSpace(st.serverInput.Get()) == "" },
+					st.busy.Get,
+					submit,
+				),
+				"identity-server-connect",
+			),
+		},
+	})
 }
 
 func (a *App) identityTermsDialog(cx *core.Scope) core.Node {

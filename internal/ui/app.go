@@ -214,7 +214,8 @@ type App struct {
 	threePIDAPI    threePIDBackend
 	identityServer identityServerState
 	// identityServerAPI replaces the server for identity server settings in tests.
-	identityServerAPI identityServerBackend
+	identityServerAPI    identityServerBackend
+	identityDiscoveryAPI identityDiscoveryBackend
 	// resetEncryptionFn replaces matrix.Service.ResetEncryption in tests.
 	resetEncryptionFn func(ctx context.Context, r *matrix.EncryptionReset, auth *matrix.UIAuth) error
 	// changeRecoveryKeyFn and canChangeRecoveryKeyFn replace
@@ -1176,6 +1177,8 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					a.changePasswordDialog(cx),
 					a.addThreePIDDialog(cx),
 					a.removeThreePIDDialog(cx),
+					a.bindThreePIDDialog(cx),
+					a.identityConnectDialog(cx),
 					a.identityTermsDialog(cx),
 					a.deactivateDialog(cx),
 					a.recoveryDialog(cx),

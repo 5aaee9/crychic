@@ -166,15 +166,38 @@ func (a *App) inviteTarget(ctx context.Context, roomID id.RoomID, target, locale
 	return a.matrix.InviteTarget(ctx, roomID, target, locale)
 }
 
+type inviteLookupPreview struct {
+	email     string
+	serverURL string
+	userID    id.UserID
+}
+
 func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 	userInput := core.NewSignal(cx, "")
 	busy := core.NewSignal(cx, false)
 	errMsg := core.NewSignal(cx, "")
+	lookupBusy := core.NewSignal(cx, false)
+	lookupPreview := core.NewSignal[*inviteLookupPreview](cx, nil)
+	var lookupSeq uint64
+
+	resetLookup := func() {
+		lookupSeq++
+		lookupBusy.Set(false)
+		lookupPreview.Set(nil)
+	}
+
+	cx.Effect(func() {
+		_ = userInput.Get()
+		_ = a.identityServerConfig().BaseURL
+		_ = a.inviteRoomTarget.Get()
+		cx.Untrack(resetLookup)
+	})
 
 	closePopup := func() {
 		userInput.Set("")
 		busy.Set(false)
 		errMsg.Set("")
+		resetLookup()
 		a.inviteRoomTarget.Set("")
 	}
 
@@ -215,8 +238,46 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 		}()
 	}
 
+	var doLookup func()
+	doLookup = func() {
+		backend := a.identityDiscoveryBackend()
+		addr, ok := matrix.NormalizeEmailAddress(userInput.GetUntracked())
+		serverURL := a.identityServerConfig().BaseURL
+		if !ok || !a.hasIdentityServerConfigured() || backend == nil || lookupBusy.GetUntracked() {
+			return
+		}
+		lookupSeq++
+		seq := lookupSeq
+		locale := i18n.Language(cx)
+		lookupBusy.Set(true)
+		lookupPreview.Set(nil)
+		errMsg.Set("")
+		go func() {
+			uid, err := backend.LookupThreePID(context.Background(), matrix.ThreePIDEmail, addr, locale)
+			cx.Post(func() {
+				if seq != lookupSeq {
+					return
+				}
+				lookupBusy.Set(false)
+				if err != nil {
+					var termsErr *matrix.IdentityTermsRequiredError
+					if errors.As(err, &termsErr) {
+						a.openIdentityTerms(termsErr, doLookup)
+						return
+					}
+					errMsg.Set(formatMatrixError(locales.For(cx), err))
+					return
+				}
+				lookupPreview.Set(&inviteLookupPreview{email: addr, serverURL: serverURL, userID: uid})
+			})
+		}()
+	}
+
 	needsIdentityServer := func() bool {
 		return matrix.LooksLikeEmail(userInput.Get()) && !a.hasIdentityServerConfigured()
+	}
+	canLookupEmail := func() bool {
+		return matrix.LooksLikeEmail(userInput.Get()) && a.hasIdentityServerConfigured() && a.identityDiscoveryBackend() != nil
 	}
 
 	return a.adwPopup(cx, adwPopupSpec{
@@ -240,10 +301,78 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 					},
 					a.adwBoxedList(cx,
 						withTestID(
-							a.adwEntryRowFunc(cx, func() string { return locales.ModInviteTargetLabel(cx) }, func() string { return "@alice:example.org" }, userInput, false, submit),
+							a.adwEntryRowWithSuffixFunc(
+								cx,
+								func() string { return locales.ModInviteTargetLabel(cx) },
+								func() string { return "@alice:example.org" },
+								userInput,
+								false,
+								submit,
+								core.Show{
+									When: canLookupEmail,
+									Then: func(cx *core.Scope) core.Node {
+										return withTestID(
+											a.adwCompactButtonBusy(cx, func() string { return locales.ModInviteLookup(cx) }, adwButtonRegular, busy.Get, lookupBusy.Get, doLookup),
+											"invite-lookup-btn",
+										)
+									},
+								},
+							),
 							"invite-target-entry",
 						),
 					),
+					core.Dynamic(func(cx *core.Scope) core.Node {
+						p := lookupPreview.Get()
+						if p == nil {
+							return core.View{}
+						}
+						if p.userID != "" {
+							matchedID := p.userID
+							rid := a.inviteRoomTarget.Get()
+							return core.View{
+								StyleFunc: func() core.Style {
+									return core.Style{
+										Direction:    core.Row,
+										AlignItems:   core.AlignCenter,
+										Gap:          8,
+										Padding:      edgesXY(12, 8),
+										CornerRadius: 10,
+										Background:   a.palette().Surface0,
+									}
+								},
+								Children: []core.Node{
+									core.Text{
+										ContentFunc: func() string { return locales.ModInviteLookupMatched(cx) },
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: 12.5, Color: a.palette().Subtext0}
+										},
+									},
+									a.adwUserPill(cx, adwUserPillOptions{
+										UserID: func() id.UserID { return matchedID },
+										RoomID: func() id.RoomID { return rid },
+										TestID: "invite-lookup-pill",
+									}),
+								},
+							}
+						}
+						return core.View{
+							StyleFunc: func() core.Style {
+								return core.Style{
+									Padding:      edgesXY(12, 8),
+									CornerRadius: 10,
+									Background:   a.palette().Surface0,
+								}
+							},
+							Children: []core.Node{
+								core.Text{
+									ContentFunc: func() string { return locales.ModInviteLookupNotFound(cx) },
+									StyleFunc: func() core.Style {
+										return core.Style{FontSize: 12.5, Color: a.palette().Subtext0}
+									},
+								},
+							},
+						}
+					}),
 					core.Show{
 						When: needsIdentityServer,
 						Then: func(cx *core.Scope) core.Node {

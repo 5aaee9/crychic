@@ -118,7 +118,7 @@ func TestIdentityServerSettingsConnectTermsAndDisconnect(t *testing.T) {
 	}
 	a, app := newIdentitySettingsTestApp(t, api)
 
-	requireTexts(t, app, "Identity Server", "Suggested by Your Server", "https://vector.im", "Use", "Connect")
+	requireTexts(t, app, "Identity Server", "Suggested by Your Server", "https://vector.im", "Use", "Connect Identity Server")
 
 	// Clicking Use triggers terms prompt without connecting yet.
 	app.Press("id:identity-server-use-suggested")
@@ -134,7 +134,9 @@ func TestIdentityServerSettingsConnectTermsAndDisconnect(t *testing.T) {
 		t.Fatal("server should remain disconnected after canceling terms")
 	}
 
-	// Re-open terms via manual entry and accept.
+	// Re-open terms via manual connect dialog and accept.
+	app.Press("id:identity-server-open-connect")
+	app.Settle()
 	app.Type("id:identity-server-entry >> role:textbox >> nth=0", "vector.im")
 	app.Settle()
 	app.Press("id:identity-server-connect")
@@ -159,7 +161,7 @@ func TestIdentityServerSettingsConnectTermsAndDisconnect(t *testing.T) {
 	app.Settle()
 	app.Press("id:identity-server-disconnect")
 	waitUntil(t, app, "disconnected", func() bool {
-		return api.IdentityServerState().Mode == state.IdentityServerDisabled && slices.Contains(app.Texts(), "Connect")
+		return api.IdentityServerState().Mode == state.IdentityServerDisabled && slices.Contains(app.Texts(), "Connect Identity Server")
 	})
 	if got := a.toastText.Get(); got != "Disconnected from identity server" {
 		t.Fatalf("toast = %q", got)
@@ -172,6 +174,8 @@ func TestIdentityServerSettingsPreservesInputOnLocaleSwitchAndError(t *testing.T
 	}
 	_, app := newIdentitySettingsTestApp(t, api)
 
+	app.Press("id:identity-server-open-connect")
+	app.Settle()
 	app.Type("id:identity-server-entry >> role:textbox >> nth=0", "id.example.org")
 	app.Settle()
 	app.SetEnvironment(core.Environment{Locale: "zh-Hans"})

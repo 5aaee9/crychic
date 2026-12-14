@@ -21,6 +21,7 @@ func (s *settingsState) refreshAccountTab() {
 	s.app.refreshAccount(s.cx)
 	if s.app.threePIDsLoaded() {
 		s.app.refreshThreePIDs(s.cx)
+		s.app.resetThreePIDDiscovery()
 	}
 }
 
