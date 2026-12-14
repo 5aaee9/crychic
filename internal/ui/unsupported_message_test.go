@@ -91,6 +91,10 @@ func TestUnsupportedMessageRenderingAndActions(t *testing.T) {
 	if src := a.msgPropsData.Get(); src == nil || src.EventType != "m.room.message" || !strings.Contains(src.OriginalJSON, `"msgtype": "org.example.card"`) {
 		t.Fatalf("props fallback for unknown msgtype = %+v", src)
 	}
+	a.openMessageProperties(&state.Message{EventID: "$red", RoomID: rid, Sender: alice, MsgType: "m.text", Body: "secret", FormattedBody: "<b>secret</b>", IsRedacted: true})
+	if src := a.msgPropsData.Get(); src == nil || strings.Contains(src.OriginalJSON, "secret") || !strings.Contains(src.OriginalJSON, `"content": {}`) {
+		t.Fatalf("props fallback for redacted message = %+v", src)
+	}
 	a.msgPropsData.Set(nil)
 	a.selectRoom(rid)
 	app.Advance(0)

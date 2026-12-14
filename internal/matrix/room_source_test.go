@@ -84,3 +84,102 @@ func TestMessageSourceShowsStickyDuration(t *testing.T) {
 		t.Fatalf("source = %+v, want no sticky object on a plain event", src)
 	}
 }
+
+func TestMessageSourceRedactedStripsContentAndDecryptedPayload(t *testing.T) {
+	s := &Service{eventCache: newEventLRU(16)}
+	ts := jsontime.UM(time.UnixMilli(1700000000000))
+	redTs := jsontime.UM(time.UnixMilli(1700000005000))
+	stateKey := "@bob:x.org"
+
+	s.eventCache.Put(1, &database.Event{
+		RowID:           1,
+		ID:              "$enc",
+		RoomID:          "!room:x.org",
+		Sender:          "@alice:x.org",
+		Type:            "m.room.encrypted",
+		Timestamp:       ts,
+		Content:         json.RawMessage(`{"algorithm":"m.megolm.v1.aes-sha2","ciphertext":"SECRET_CIPHER","session_id":"sess1"}`),
+		DecryptedType:   "m.room.message",
+		Decrypted:       json.RawMessage(`{"msgtype":"m.text","body":"TOP SECRET"}`),
+		MegolmSessionID: "sess1",
+		StickyDuration:  jsontime.MS(5 * time.Minute),
+		Unsigned:        json.RawMessage(`{"m.relations":{"m.replace":{"event_id":"$edit"}},"redacted_because":{"event_id":"$red1","sender":"@alice:x.org"}}`),
+		RedactedBy:      "$red1",
+	})
+	src := s.GetMessageSource(context.Background(), "!room:x.org", "$enc")
+	if src == nil {
+		t.Fatal("GetMessageSource($enc) = nil")
+	}
+	if src.EventType != "m.room.encrypted" || src.SessionID != "" || src.DecryptedJSON != "" {
+		t.Fatalf("redacted encrypted metadata = %+v, want EventType=m.room.encrypted, empty SessionID and DecryptedJSON", src)
+	}
+	for _, leaked := range []string{"SECRET_CIPHER", "TOP SECRET", "sess1", "msc4354_sticky", "m.relations", "$edit"} {
+		if strings.Contains(src.OriginalJSON, leaked) {
+			t.Fatalf("OriginalJSON leaked %q:\n%s", leaked, src.OriginalJSON)
+		}
+	}
+	if !strings.Contains(src.OriginalJSON, `"content": {}`) || !strings.Contains(src.OriginalJSON, `"redacted_because"`) {
+		t.Fatalf("OriginalJSON missing stripped content or redacted_because:\n%s", src.OriginalJSON)
+	}
+
+	// Live-redacted event whose Unsigned lacks redacted_because resolves it from the redaction event.
+	s.eventCache.Put(2, &database.Event{
+		RowID:     2,
+		ID:        "$plain",
+		RoomID:    "!room:x.org",
+		Sender:    "@alice:x.org",
+		Type:      "m.room.message",
+		Timestamp: ts,
+		Content:   json.RawMessage(`{"msgtype":"m.text","body":"deleted text"}`),
+		Unsigned:  json.RawMessage(`{"prev_content":{"body":"old"}}`),
+	})
+	s.eventCache.Put(3, &database.Event{
+		RowID:     3,
+		ID:        "$red2",
+		RoomID:    "!room:x.org",
+		Sender:    "@mod:x.org",
+		Type:      "m.room.redaction",
+		Timestamp: redTs,
+		Content:   json.RawMessage(`{"redacts":"$plain","reason":"spam"}`),
+	})
+	s.markCachedEventRedacted("$plain", "$red2")
+	src = s.GetMessageSource(context.Background(), "!room:x.org", "$plain")
+	if src == nil {
+		t.Fatal("GetMessageSource($plain) = nil")
+	}
+	for _, leaked := range []string{"deleted text", "prev_content"} {
+		if strings.Contains(src.OriginalJSON, leaked) {
+			t.Fatalf("OriginalJSON leaked %q:\n%s", leaked, src.OriginalJSON)
+		}
+	}
+	if !strings.Contains(src.OriginalJSON, `"content": {}`) || !strings.Contains(src.OriginalJSON, `"event_id": "$red2"`) {
+		t.Fatalf("OriginalJSON missing stripped content or synthesized redacted_because:\n%s", src.OriginalJSON)
+	}
+
+	// Redacted m.room.member keeps only protected keys per Matrix room v11 spec.
+	s.eventCache.Put(4, &database.Event{
+		RowID:      4,
+		ID:         "$mem",
+		RoomID:     "!room:x.org",
+		Sender:     "@bob:x.org",
+		Type:       "m.room.member",
+		StateKey:   &stateKey,
+		Timestamp:  ts,
+		Content:    json.RawMessage(`{"membership":"join","displayname":"Bad Name","avatar_url":"mxc://x.org/a","join_authorised_via_users_server":"@admin:x.org","third_party_invite":{"display_name":"Hidden","signed":{"mxid":"@bob:x.org"}}}`),
+		RedactedBy: "$red3",
+	})
+	src = s.GetMessageSource(context.Background(), "!room:x.org", "$mem")
+	if src == nil {
+		t.Fatal("GetMessageSource($mem) = nil")
+	}
+	for _, leaked := range []string{"Bad Name", "avatar_url", "Hidden"} {
+		if strings.Contains(src.OriginalJSON, leaked) {
+			t.Fatalf("redacted member OriginalJSON leaked %q:\n%s", leaked, src.OriginalJSON)
+		}
+	}
+	for _, kept := range []string{`"membership": "join"`, `"join_authorised_via_users_server": "@admin:x.org"`, `"signed"`} {
+		if !strings.Contains(src.OriginalJSON, kept) {
+			t.Fatalf("redacted member OriginalJSON missing protected key %s:\n%s", kept, src.OriginalJSON)
+		}
+	}
+}

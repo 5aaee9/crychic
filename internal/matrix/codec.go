@@ -22,8 +22,9 @@ import (
 )
 
 type redactionInfo struct {
-	sender id.UserID
-	reason string
+	eventID id.EventID
+	sender  id.UserID
+	reason  string
 }
 
 // editContent is the part of an edit's m.new_content that replaces the

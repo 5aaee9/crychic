@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
@@ -689,9 +690,14 @@ func (s *Service) GetMessageSource(ctx context.Context, roomID id.RoomID, eventI
 		return nil
 	}
 
+	redacted := ev.RedactedBy != ""
 	evType := ev.Type
-	if ev.DecryptedType != "" {
+	if !redacted && ev.DecryptedType != "" {
 		evType = ev.DecryptedType
+	}
+	sessionID := ev.MegolmSessionID
+	if redacted {
+		sessionID = ""
 	}
 	src := &MessageSource{
 		EventID:      ev.ID,
@@ -701,7 +707,7 @@ func (s *Service) GetMessageSource(ctx context.Context, roomID id.RoomID, eventI
 		EventType:    evType,
 		Timestamp:    ev.Timestamp.Time,
 		Encrypted:    ev.Type == event.EventEncrypted.Type,
-		SessionID:    ev.MegolmSessionID,
+		SessionID:    sessionID,
 		MatrixToLink: FormatMessageLink(ev.RoomID, ev.ID),
 	}
 
@@ -712,21 +718,31 @@ func (s *Service) GetMessageSource(ctx context.Context, roomID id.RoomID, eventI
 		"sender":           ev.Sender,
 		"type":             ev.Type,
 		"origin_server_ts": ev.Timestamp.UnixMilli(),
-		"content":          decodeJSONForDisplay(ev.Content),
 	}
 	if ev.StateKey != nil {
 		origEnv["state_key"] = *ev.StateKey
 	}
-	sticky := stickyEnvelope(ev.StickyDuration.Duration)
-	if sticky != nil {
-		origEnv[stickyEnvelopeKey] = sticky
-	}
-	if len(ev.Unsigned) > 2 {
-		origEnv["unsigned"] = decodeJSONForDisplay(ev.Unsigned)
+	if redacted {
+		// Matrix redaction strips non-protected keys, stickiness, and any
+		// decrypted payload, keeping only protected content keys and
+		// unsigned.redacted_because.
+		origEnv["content"] = redactedContentForDisplay(ev.Type, ev.Content)
+		if unsigned := s.redactedUnsignedEnvelope(ev); unsigned != nil {
+			origEnv["unsigned"] = unsigned
+		}
+	} else {
+		origEnv["content"] = decodeJSONForDisplay(ev.Content)
+		sticky := stickyEnvelope(ev.StickyDuration.Duration)
+		if sticky != nil {
+			origEnv[stickyEnvelopeKey] = sticky
+		}
+		if len(ev.Unsigned) > 2 {
+			origEnv["unsigned"] = decodeJSONForDisplay(ev.Unsigned)
+		}
 	}
 	src.OriginalJSON = marshalPrettyJSON(origEnv)
 
-	if len(ev.Decrypted) > 0 {
+	if !redacted && len(ev.Decrypted) > 0 {
 		decEnv := map[string]any{
 			"event_id":         ev.ID,
 			"room_id":          ev.RoomID,
@@ -737,13 +753,91 @@ func (s *Service) GetMessageSource(ctx context.Context, roomID id.RoomID, eventI
 		}
 		// The sticky object sits outside the encrypted payload, so it is
 		// part of the event either way.
-		if sticky != nil {
+		if sticky := stickyEnvelope(ev.StickyDuration.Duration); sticky != nil {
 			decEnv[stickyEnvelopeKey] = sticky
 		}
 		src.DecryptedJSON = marshalPrettyJSON(decEnv)
 	}
 
 	return src
+}
+
+var redactedContentAllowedKeys = map[string][]string{
+	event.StateMember.Type:            {"membership", "join_authorised_via_users_server"},
+	event.StateJoinRules.Type:         {"join_rule", "allow"},
+	event.StatePowerLevels.Type:       {"ban", "events", "events_default", "invite", "kick", "redact", "state_default", "users", "users_default"},
+	event.StateHistoryVisibility.Type: {"history_visibility"},
+	event.EventRedaction.Type:         {"redacts"},
+}
+
+func redactedContentForDisplay(evtType string, raw []byte) any {
+	if evtType == event.StateCreate.Type {
+		if v := decodeJSONForDisplay(raw); v != nil {
+			return v
+		}
+		return map[string]any{}
+	}
+	allowed, ok := redactedContentAllowedKeys[evtType]
+	if !ok {
+		return map[string]any{}
+	}
+	var src map[string]any
+	if err := json.Unmarshal(raw, &src); err != nil || len(src) == 0 {
+		return map[string]any{}
+	}
+	out := make(map[string]any)
+	for _, k := range allowed {
+		if v, exists := src[k]; exists {
+			out[k] = v
+		}
+	}
+	if evtType == event.StateMember.Type {
+		if tpi, ok := src["third_party_invite"].(map[string]any); ok {
+			if signed, exists := tpi["signed"]; exists {
+				out["third_party_invite"] = map[string]any{"signed": signed}
+			}
+		}
+	}
+	return out
+}
+
+func (s *Service) redactedUnsignedEnvelope(ev *database.Event) map[string]any {
+	if len(ev.Unsigned) > 2 {
+		var unsigned map[string]json.RawMessage
+		if err := json.Unmarshal(ev.Unsigned, &unsigned); err == nil {
+			if rb := bytes.TrimSpace(unsigned["redacted_because"]); len(rb) > 0 && string(rb) != "null" {
+				return map[string]any{"redacted_because": decodeJSONForDisplay(rb)}
+			}
+		}
+	}
+	if redEv := s.redactionOf(ev); redEv != nil {
+		return map[string]any{
+			"redacted_because": map[string]any{
+				"event_id":         redEv.ID,
+				"room_id":          redEv.RoomID,
+				"sender":           redEv.Sender,
+				"type":             redEv.Type,
+				"origin_server_ts": redEv.Timestamp.UnixMilli(),
+				"content":          decodeJSONForDisplay(redEv.Content),
+			},
+		}
+	}
+	return nil
+}
+
+func (s *Service) markCachedEventRedacted(eventID, redactionID id.EventID) {
+	if s == nil || s.eventCache == nil || eventID == "" || redactionID == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ev := s.eventCache.GetByID(eventID)
+	if ev == nil || ev.RedactedBy != "" {
+		return
+	}
+	cp := *ev
+	cp.RedactedBy = redactionID
+	s.eventCache.Put(cp.RowID, &cp)
 }
 
 // stickyEnvelopeKey is the MSC4354 unstable name of the sticky object.

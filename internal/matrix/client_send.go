@@ -362,8 +362,12 @@ func (s *Service) RedactMessage(ctx context.Context, roomID id.RoomID, eventID i
 	if reason != "" {
 		extra.Reason = reason
 	}
-	if _, err := s.client.Client.RedactEvent(ctx, roomID, eventID, extra); err != nil {
+	resp, err := s.client.Client.RedactEvent(ctx, roomID, eventID, extra)
+	if err != nil {
 		return err
+	}
+	if resp != nil {
+		s.markCachedEventRedacted(eventID, resp.EventID)
 	}
 	self := s.selfUserID()
 	selfName := ""

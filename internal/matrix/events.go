@@ -394,8 +394,9 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 							redactionTargets[roomID] = make(map[id.EventID]redactionInfo)
 						}
 						redactionTargets[roomID][target] = redactionInfo{
-							sender: ev.Sender,
-							reason: gjson.GetBytes(ev.Content, "reason").Str,
+							eventID: ev.ID,
+							sender:  ev.Sender,
+							reason:  gjson.GetBytes(ev.Content, "reason").Str,
 						}
 					}
 				case event.StatePinnedEvents:
@@ -752,6 +753,8 @@ func (s *Service) applySyncReactionAndRedactionUpdates(
 			s.mu.Unlock()
 			if ev == nil && s.client != nil && s.client.DB != nil {
 				ev, _ = s.client.DB.Event.GetByID(ctx, roomID, redactedID)
+			} else if ev != nil && info.eventID != "" && ev.RedactedBy == "" {
+				s.markCachedEventRedacted(redactedID, info.eventID)
 			}
 			if ev != nil && ev.GetType() == event.EventReaction {
 				target := ev.RelatesTo

@@ -45,22 +45,27 @@ func (a *App) openMessageProperties(m *state.Message) {
 	}
 	if src == nil {
 		evtType := "m.room.message"
-		content := map[string]any{
-			"msgtype": m.MsgType,
-			"body":    m.Body,
-		}
-		if m.IsStatus {
-			evtType = fallbackStatusEventType(m.StatusKind)
+		var content map[string]any
+		if m.IsRedacted {
 			content = map[string]any{}
-		} else if m.UnsupportedType != "" {
-			if m.MsgType != "" {
-				content = map[string]any{"msgtype": m.MsgType}
-			} else {
-				evtType = m.UnsupportedType
-				content = map[string]any{}
+		} else {
+			content = map[string]any{
+				"msgtype": m.MsgType,
+				"body":    m.Body,
 			}
-		} else if m.FormattedBody != "" {
-			content["formatted_body"] = m.FormattedBody
+			if m.IsStatus {
+				evtType = fallbackStatusEventType(m.StatusKind)
+				content = map[string]any{}
+			} else if m.UnsupportedType != "" {
+				if m.MsgType != "" {
+					content = map[string]any{"msgtype": m.MsgType}
+				} else {
+					evtType = m.UnsupportedType
+					content = map[string]any{}
+				}
+			} else if m.FormattedBody != "" {
+				content["formatted_body"] = m.FormattedBody
+			}
 		}
 		fallback := map[string]any{
 			"event_id": m.EventID,
