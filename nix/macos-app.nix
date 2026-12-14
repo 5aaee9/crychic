@@ -32,6 +32,8 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
       rsvg-convert -w $size -h $size ${../assets/logo/darwin/crychic.svg} -o icon-$size.png
     done
     mkdir -p $app/Contents/Resources
+    install -Dm644 ${finalAttrs.passthru.unwrapped}/share/licenses/crychic/THIRD_PARTY_NOTICES.txt \
+      $app/Contents/Resources/THIRD_PARTY_NOTICES.txt
     png2icns $app/Contents/Resources/AppIcon.icns icon-*.png
 
     # Seal Info.plist and the icon too.

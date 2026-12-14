@@ -25,6 +25,10 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
     install -Dm644 ${../assets/logo/linux/hicolor/symbolic/apps/crychic-symbolic.svg} \
       $root/usr/share/icons/hicolor/symbolic/apps/${finalAttrs.passthru.unwrapped.appID}-symbolic.svg
 
+    install -d $root/usr/share/doc/crychic
+    cat ${../LICENSE} ${finalAttrs.passthru.unwrapped}/share/licenses/crychic/THIRD_PARTY_NOTICES.txt \
+      > $root/usr/share/doc/crychic/copyright
+
     mkdir $root/DEBIAN
     (cd $root && find usr -type f -exec md5sum {} + | sort -k 2 > DEBIAN/md5sums)
     # Debian and Go name these architectures alike.

@@ -38,7 +38,7 @@
       ];
     };
 
-    vendorHash = "sha256-sJFfoDl1RxXQZMmyQHVzBtlOdG2Az4cFNNePY0s3e5I=";
+    vendorHash = "sha256-sEeWN5fXaeSgSseUBRnwY/vHxUndRYyNouXbsDpflp8=";
 
     subPackages = [ "cmd/crychic" ];
     # Tests cover internal/... and run once in checks.go instead of per target.
@@ -81,10 +81,11 @@
     postConfigure = ''
       (
         cd cmd/crychic
-        unset GOOS GOARCH GO386 GOAMD64 GOARM GOARM64 GOMIPS GOMIPS64 GOPPC64 GO_LDSO
         export HOME="$TMPDIR"
         export GOCACHE="''${GOCACHE:-$TMPDIR/go-cache}"
-        GOFLAGS="-mod=vendor" go tool nsgo i18n
+        ${lib.getExe finalAttrs.passthru.nsgo} i18n
+        # Notices follow the GOOS and GOARCH being built.
+        ${lib.getExe finalAttrs.passthru.nsgo} licenses -o "$TMPDIR/THIRD_PARTY_NOTICES.txt"
       )
     ''
     + lib.optionalString stdenvNoCC.hostPlatform.isWindows ''
@@ -96,6 +97,10 @@
       [ pkgsBuildBuild.removeReferencesTo ]
       ++ lib.optionals stdenvNoCC.hostPlatform.isDarwin [ pkgsBuildBuild.rcodesign ]
     );
+
+    postInstall = ''
+      install -Dm644 "$TMPDIR/THIRD_PARTY_NOTICES.txt" "$out/share/licenses/crychic/THIRD_PARTY_NOTICES.txt"
+    '';
 
     postFixup = lib.optionalString forDistribution (
       ''
@@ -117,6 +122,23 @@
 
     passthru = {
       appID = "crychic.moe";
+
+      # The pinned nsgo for the build platform. It depends only on the vendored
+      # modules, so every target and source change reuses one build.
+      nsgo = pkgsBuildBuild.stdenvNoCC.mkDerivation {
+        name = "nsgo";
+        nativeBuildInputs = [ pkgsBuildBuild.go_latest ];
+        buildCommand = ''
+          mkdir src && cd src
+          cp ${../go.mod} go.mod
+          cp ${../go.sum} go.sum
+          cp -r ${finalAttrs.goModules} vendor
+          HOME=$TMPDIR GOCACHE=$TMPDIR/go-cache CGO_ENABLED=0 \
+            go build -mod=vendor -trimpath -o $out/bin/nsgo github.com/nsgo-dev/nsgo/cmd/nsgo
+        '';
+        meta.mainProgram = "nsgo";
+      };
+
       metainfoID = "moe.crychic.crychic";
 
       desktopItem =

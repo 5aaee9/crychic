@@ -28,6 +28,8 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
     install -Dm644 ${../assets/logo/linux/hicolor/symbolic/apps/crychic-symbolic.svg} \
       "$root/share/icons/hicolor/symbolic/apps/${finalAttrs.passthru.unwrapped.appID}-symbolic.svg"
     install -Dm644 ${../LICENSE} "$root/share/licenses/crychic/LICENSE"
+    install -Dm644 ${finalAttrs.passthru.unwrapped}/share/licenses/crychic/THIRD_PARTY_NOTICES.txt \
+      "$root/share/licenses/crychic/THIRD_PARTY_NOTICES.txt"
 
     mkdir $out
     TZ=UTC tar --sort=name \

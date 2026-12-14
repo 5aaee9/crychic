@@ -36,4 +36,6 @@ package() {
     "$pkgdir/usr/share/icons/hicolor/symbolic/apps/@appID@-symbolic.svg"
   install -Dm644 share/licenses/crychic/LICENSE \
     "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 share/licenses/crychic/THIRD_PARTY_NOTICES.txt \
+    "$pkgdir/usr/share/licenses/$pkgname/THIRD_PARTY_NOTICES.txt"
 }

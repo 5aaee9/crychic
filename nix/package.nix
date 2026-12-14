@@ -56,6 +56,9 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   installPhase = ''
     runHook preInstall
+    install -Dm644 ${../LICENSE} $out/share/licenses/crychic/LICENSE
+    install -Dm644 ${finalAttrs.passthru.unwrapped}/share/licenses/crychic/THIRD_PARTY_NOTICES.txt \
+      $out/share/licenses/crychic/THIRD_PARTY_NOTICES.txt
   ''
   + lib.optionalString stdenvNoCC.hostPlatform.isLinux ''
     install -Dm644 -t $out/share/metainfo \
