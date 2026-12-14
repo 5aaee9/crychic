@@ -128,7 +128,7 @@ func TestAboutPageRendersLogoVersionAndAcknowledgmentPills(t *testing.T) {
 	app.Press(`role:dialog >> text:"License"`)
 	app.Settle()
 	app.Find("id:about-license-text")
-	a.licenseOpen.Set(false)
+	a.licenseDoc.Set(nil)
 	app.Settle()
 
 	// Scroll to bottom and verify the last line is visible inside the scroll viewport.

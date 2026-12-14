@@ -85,8 +85,10 @@
         export GOCACHE="''${GOCACHE:-$TMPDIR/go-cache}"
         ${lib.getExe finalAttrs.passthru.nsgo} i18n
         # Notices follow the GOOS and GOARCH being built.
-        ${lib.getExe finalAttrs.passthru.nsgo} licenses -o "$TMPDIR/THIRD_PARTY_NOTICES.txt"
+        ${lib.getExe finalAttrs.passthru.nsgo} licenses -o "$TMPDIR/THIRD_PARTY_NOTICES.txt" -overlay "$TMPDIR/notices"
       )
+      # Links the notices into core.ThirdPartyNotices for the About page.
+      export GOFLAGS="$GOFLAGS -overlay=$TMPDIR/notices/overlay.json"
     ''
     + lib.optionalString stdenvNoCC.hostPlatform.isWindows ''
       cp ${finalAttrs.passthru.windowsResources} cmd/crychic/crychic_windows.syso

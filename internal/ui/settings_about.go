@@ -407,8 +407,26 @@ func (s *settingsState) aboutPage(pageCx *core.Scope) core.Node {
 				return core.Style{FontSize: 15, Color: s.app.palette().Subtext1}
 			},
 		}),
-		func() { s.app.licenseOpen.Set(true) },
+		func() { s.app.licenseDoc.Set(&licenseDoc{title: locales.SettingsAboutLicense, text: crychic.License}) },
 	)
+
+	var thirdPartyRow core.Node
+	if notices := core.ThirdPartyNotices(); notices != "" {
+		thirdPartyRow = s.app.adwActionRowFunc(
+			pageCx,
+			func() string { return locales.SettingsAboutThirdPartyLicenses(pageCx) },
+			nil,
+			adwRowTrailingIcon(core.Icon{
+				SVG: lucide.ChevronRight(),
+				StyleFunc: func() core.Style {
+					return core.Style{FontSize: 15, Color: s.app.palette().Subtext1}
+				},
+			}),
+			func() {
+				s.app.licenseDoc.Set(&licenseDoc{title: locales.SettingsAboutThirdPartyLicenses, text: notices})
+			},
+		)
+	}
 
 	discussionsRow := s.app.adwActionRowFunc(
 		pageCx,
@@ -440,6 +458,7 @@ func (s *settingsState) aboutPage(pageCx *core.Scope) core.Node {
 				),
 				commitRow,
 				licenseRow,
+				thirdPartyRow,
 				discussionsRow,
 			),
 			acknowledgments,
@@ -447,19 +466,30 @@ func (s *settingsState) aboutPage(pageCx *core.Scope) core.Node {
 	}
 }
 
-// licenseDialog shows the embedded AGPL-3.0-or-later license text in a popup
-// matching Crychic's other modal dialogs.
+// licenseDoc is a license text the About page opens.
+type licenseDoc struct {
+	title func(*core.Scope) string
+	text  string
+}
+
+// licenseDialog shows the open license text, Crychic's own or the third-party
+// notices the build embedded, in a popup matching Crychic's other modal dialogs.
 func (a *App) licenseDialog(cx *core.Scope) core.Node {
 	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.licenseOpen != nil && a.licenseOpen.Get() },
+		Open: func() bool { return a.licenseDoc.Get() != nil },
 		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open && a.licenseOpen != nil {
-				a.licenseOpen.Set(false)
+			if !open {
+				a.licenseDoc.Set(nil)
 			}
 		},
-		TitleFunc: func() string { return locales.SettingsAboutLicense(cx) },
-		Width:     620,
-		Height:    560,
+		TitleFunc: func() string {
+			if doc := a.licenseDoc.Get(); doc != nil {
+				return doc.title(cx)
+			}
+			return ""
+		},
+		Width:  620,
+		Height: 560,
 		Body: []core.Node{
 			core.Scroll{
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
@@ -469,8 +499,13 @@ func (a *App) licenseDialog(cx *core.Scope) core.Node {
 						Style:      core.Style{Padding: core.Edges{Left: 20, Top: 14, Right: 20, Bottom: 20}},
 						Children: []core.Node{
 							core.Text{
-								TestID:     "about-license-text",
-								Content:    crychic.License,
+								TestID: "about-license-text",
+								ContentFunc: func() string {
+									if doc := a.licenseDoc.Get(); doc != nil {
+										return doc.text
+									}
+									return ""
+								},
 								Selectable: core.SelectableOn,
 								StyleFunc: func() core.Style {
 									return core.Style{
@@ -488,7 +523,7 @@ func (a *App) licenseDialog(cx *core.Scope) core.Node {
 		},
 		Footer: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonClose(cx) }, adwButtonSuggested, func() {
-				a.licenseOpen.Set(false)
+				a.licenseDoc.Set(nil)
 			}),
 		},
 	})

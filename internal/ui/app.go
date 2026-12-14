@@ -971,7 +971,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.msgPropsData = core.NewSignal[*matrix.MessageSource](cx, nil)
 	a.stateChangeTarget = core.NewSignal[*state.Message](cx, nil)
 	a.sourceDoc = core.NewSignal[*sourceDoc](cx, nil)
-	a.licenseOpen = core.NewSignal(cx, false)
+	a.licenseDoc = core.NewSignal[*licenseDoc](cx, nil)
 	a.serverDetailsName = core.NewSignal(cx, "")
 	a.roomSourceTarget = core.NewSignal[*roomSourceTarget](cx, nil)
 	a.lightbox = core.NewSignal[*lightboxTarget](cx, nil)

@@ -688,6 +688,7 @@ settingsServerSupportPage: Support Page
 settingsAboutVersion: Version
 settingsAboutCommit: Commit
 settingsAboutLicense: License
+settingsAboutThirdPartyLicenses: Third-Party Licenses
 settingsAboutDiscussions: Discussions
 settingsAboutAckDevs: "Main developers: {dev1}, {dev2}."
 settingsAboutAckUI: "Crychic is built with {nsgo} as its UI framework. We worked closely with upstream to deliver a great user experience, and we are deeply grateful to maintainers {oneo} and {houko} for promptly reviewing and merging our steady stream of pull requests."
