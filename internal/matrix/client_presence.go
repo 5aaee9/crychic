@@ -41,6 +41,7 @@ func (s *Service) ingestPresence(evts []*event.Event) {
 		return
 	}
 	changed := false
+	var stamped []id.UserID
 	s.store.WithLock(func(st *state.Store) {
 		for _, evt := range evts {
 			if evt == nil || evt.Sender == "" {
@@ -53,11 +54,24 @@ func (s *Service) ingestPresence(evts []*event.Event) {
 			if pc == nil {
 				continue
 			}
+			if _, ok := mapMatrixPresence(pc.Presence); ok {
+				stamped = append(stamped, evt.Sender)
+			}
 			if applyPresenceLocked(st, evt.Sender, pc.Presence, pc.StatusMessage) {
 				changed = true
 			}
 		}
 	})
+	if len(stamped) > 0 {
+		now := time.Now()
+		s.mu.Lock()
+		if s.presenceFetched != nil {
+			for _, uid := range stamped {
+				s.presenceFetched[uid] = now
+			}
+		}
+		s.mu.Unlock()
+	}
 	if changed {
 		s.notify()
 	}
@@ -76,14 +90,21 @@ func mapMatrixPresence(p event.Presence) (state.PresenceState, bool) {
 	}
 }
 
+// slidingKeepaliveOwnsSelfPresence reports whether hicli's sliding-sync
+// keepalive loop owns publishing and updating the user's own presence.
+func (s *Service) slidingKeepaliveOwnsSelfPresence() bool {
+	return s.usesSlidingSync() && s.desiredPresence() != event.PresenceOffline
+}
+
 func (s *Service) fetchInitialPresence(ctx context.Context) {
 	if !s.client.IsLoggedIn() {
 		return
 	}
 	var users []id.UserID
 	selected := s.ActiveRoom()
+	skipSelf := s.slidingKeepaliveOwnsSelfPresence()
 	s.store.WithRLock(func(st *state.Store) {
-		if st.Account.UserID != "" {
+		if st.Account.UserID != "" && !skipSelf {
 			users = append(users, st.Account.UserID)
 		}
 		dmCount := 0
@@ -106,10 +127,12 @@ func (s *Service) fetchRoomPresence(ctx context.Context, roomID id.RoomID) {
 	}
 	const maxPerRoom = 24
 	var dmUser id.UserID
+	var selfID id.UserID
+	skipSelf := s.slidingKeepaliveOwnsSelfPresence()
 	seen := make(map[id.UserID]struct{}, maxPerRoom)
 	users := make([]id.UserID, 0, maxPerRoom)
 	add := func(uid id.UserID) {
-		if uid == "" || len(users) >= maxPerRoom {
+		if uid == "" || uid == selfID || len(users) >= maxPerRoom {
 			return
 		}
 		if _, ok := seen[uid]; ok {
@@ -119,6 +142,9 @@ func (s *Service) fetchRoomPresence(ctx context.Context, roomID id.RoomID) {
 		users = append(users, uid)
 	}
 	s.store.WithRLock(func(st *state.Store) {
+		if skipSelf {
+			selfID = st.Account.UserID
+		}
 		if r, ok := st.Rooms[roomID]; ok && r.DMUserID != "" {
 			dmUser = r.DMUserID
 			add(dmUser)

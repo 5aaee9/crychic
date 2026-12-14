@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -194,12 +195,23 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 		return nil, nil
 	}
 	if syncEvt.ClearState {
+		// ClearState reloads room state without carrying m.presence events under
+		// sliding sync, so preserve known presence across the reset (logout clears
+		// the store separately).
+		var savedPresence map[id.UserID]state.PresenceState
+		var savedStatuses map[id.UserID]string
+		s.store.WithRLock(func(st *state.Store) {
+			savedPresence = maps.Clone(st.Presence)
+			savedStatuses = maps.Clone(st.StatusMessages)
+		})
 		s.clearMemoryCaches()
 		if s.media != nil {
 			s.media.Clear()
 		}
 		s.store.Clear()
 		s.store.WithLock(func(st *state.Store) {
+			maps.Copy(st.Presence, savedPresence)
+			maps.Copy(st.StatusMessages, savedStatuses)
 			st.Account.BlockInvites = false
 			s.clearIdentitySession()
 			s.setRecentEmojiSyncedLocked(st, nil)

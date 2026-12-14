@@ -82,7 +82,9 @@ func TestSlidingPresenceKeepalive(t *testing.T) {
 
 	// Failing sync skips keepalive.
 	hc.slidingFailing.Store(true)
-	hc.keepalivePresenceOnce(t.Context())
+	if _, err := hc.keepalivePresenceOnce(t.Context()); err != nil {
+		t.Fatalf("keepalive while failing returned error: %v", err)
+	}
 	if puts.Load() != 0 {
 		t.Fatalf("keepalive ran while failing: puts=%d", puts.Load())
 	}
@@ -90,7 +92,9 @@ func TestSlidingPresenceKeepalive(t *testing.T) {
 
 	// Offline desired presence skips keepalive.
 	desired.Store(event.PresenceOffline)
-	hc.keepalivePresenceOnce(t.Context())
+	if _, err := hc.keepalivePresenceOnce(t.Context()); err != nil {
+		t.Fatalf("keepalive while offline returned error: %v", err)
+	}
 	if puts.Load() != 0 {
 		t.Fatalf("keepalive ran while offline: puts=%d", puts.Load())
 	}

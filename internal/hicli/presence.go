@@ -133,7 +133,24 @@ func (h *HiClient) startSlidingPresenceKeepalive(ctx context.Context) func() {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		h.keepalivePresenceOnce(keepCtx)
+		var lastFailed bool
+		runOnce := func() {
+			desired, err := h.keepalivePresenceOnce(keepCtx)
+			if err == nil {
+				lastFailed = false
+				return
+			}
+			if keepCtx.Err() != nil || errors.Is(err, context.Canceled) {
+				return
+			}
+			ev := zerolog.Ctx(keepCtx).Debug()
+			if !lastFailed && !IsPresenceUnsupportedError(err) {
+				ev = zerolog.Ctx(keepCtx).Warn()
+			}
+			lastFailed = true
+			ev.Err(err).Str("presence", string(desired)).Msg("Failed to keep alive presence")
+		}
+		runOnce()
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		for {
@@ -145,7 +162,7 @@ func (h *HiClient) startSlidingPresenceKeepalive(ctx context.Context) func() {
 				return
 			case <-ticker.C:
 			}
-			h.keepalivePresenceOnce(keepCtx)
+			runOnce()
 		}
 	}()
 	return func() {
@@ -154,20 +171,19 @@ func (h *HiClient) startSlidingPresenceKeepalive(ctx context.Context) func() {
 	}
 }
 
-func (h *HiClient) keepalivePresenceOnce(ctx context.Context) {
+func (h *HiClient) keepalivePresenceOnce(ctx context.Context) (event.Presence, error) {
 	if ctx.Err() != nil || h.PresenceUnsupported() || h.slidingFailing.Load() || !h.IsLoggedIn() {
-		return
+		return "", nil
 	}
 	desired := h.Client.SyncPresence
 	if h.SyncHooks.DesiredPresence != nil {
 		desired = h.SyncHooks.DesiredPresence()
 	}
 	if desired == "" || desired == event.PresenceOffline {
-		return
+		return desired, nil
 	}
 	pubCtx, cancel := context.WithTimeout(mautrix.WithMaxRetries(ctx, 0), slidingPresenceTimeout)
 	defer cancel()
-	if _, _, err := h.PublishPresence(pubCtx, desired, nil); err != nil {
-		zerolog.Ctx(ctx).Debug().Err(err).Str("presence", string(desired)).Msg("Failed to keep alive presence")
-	}
+	_, _, err := h.PublishPresence(pubCtx, desired, nil)
+	return desired, err
 }

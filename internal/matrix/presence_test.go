@@ -14,6 +14,7 @@ import (
 
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
+	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/hicli/slidingsync"
 	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix"
@@ -331,14 +332,15 @@ func TestSlidingPresenceLoopAndOfflineMode(t *testing.T) {
 	}
 	s.net.systemOffline.Store(false)
 
-	// startPresence fetches the active DM and keeps ticking until stopped (keepalive PUTs are owned by hicli).
+	// startPresence fetches the active DM and keeps ticking until stopped,
+	// skipping GET self so it cannot race with hicli's keepalive PUT.
 	s.startPresence(t.Context())
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) && peerGets.Load() < 2 {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if peerGets.Load() < 2 || selfPuts.Load() != 0 {
-		t.Fatalf("unexpected loop activity: puts=%d peerGets=%d", selfPuts.Load(), peerGets.Load())
+	if peerGets.Load() < 2 || selfPuts.Load() != 0 || selfGets.Load() != 0 {
+		t.Fatalf("unexpected loop activity: puts=%d selfGets=%d peerGets=%d", selfPuts.Load(), selfGets.Load(), peerGets.Load())
 	}
 	s.stopPresenceLoop()
 
@@ -353,4 +355,56 @@ func TestSlidingPresenceLoopAndOfflineMode(t *testing.T) {
 	if selfPuts.Load() != putsBefore || selfGets.Load() != getsBefore+1 {
 		t.Fatalf("offline mode: puts %d->%d, selfGets %d->%d", putsBefore, selfPuts.Load(), getsBefore, selfGets.Load())
 	}
+}
+
+func TestIngestPresenceStampsTTLAndSurvivesClearState(t *testing.T) {
+	const self = id.UserID("@me:example.org")
+	var gets atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gets.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"presence":"offline"}`))
+	}))
+	defer srv.Close()
+
+	s := newPresenceTestService(t, srv.URL, self, config.PresenceAutomatic, false)
+	s.ingestPresence([]*event.Event{{
+		Sender: self,
+		Type:   event.EphemeralEventPresence,
+		Content: event.Content{
+			Parsed: &event.PresenceEventContent{
+				Presence:      event.PresenceOnline,
+				StatusMessage: "working",
+			},
+		},
+	}})
+
+	// Freshly ingested presence satisfies TTL so fetchInitialPresence does not overwrite it.
+	s.fetchInitialPresence(t.Context())
+	if gets.Load() != 0 {
+		t.Fatalf("fetchInitialPresence issued %d GETs after ingestPresence", gets.Load())
+	}
+
+	// ClearState room reload preserves known presence and status messages.
+	svc, err := NewService(config.Dirs{Data: t.TempDir()}, zerolog.Nop(), state.NewStore(), nil, func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Stop()
+	svc.ingestPresence([]*event.Event{{
+		Sender: self,
+		Type:   event.EphemeralEventPresence,
+		Content: event.Content{
+			Parsed: &event.PresenceEventContent{
+				Presence:      event.PresenceOnline,
+				StatusMessage: "working",
+			},
+		},
+	}})
+	svc.applySyncComplete(&jsoncmd.SyncComplete{ClearState: true})
+	svc.store.WithRLock(func(st *state.Store) {
+		if st.Presence[self] != state.PresenceOnline || st.StatusMessages[self] != "working" {
+			t.Fatalf("after ClearState: presence=%v status=%q", st.Presence[self], st.StatusMessages[self])
+		}
+	})
 }
