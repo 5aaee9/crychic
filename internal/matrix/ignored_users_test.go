@@ -25,7 +25,7 @@ import (
 
 const (
 	ignoreRoom     id.RoomID = "!ignore:example.org"
-	ignoreListPath           = "/_matrix/client/v3/user/@me:example.org/account_data/m.ignored_user_list"
+	ignoreListPath string    = "/_matrix/client/v3/user/@me:example.org/account_data/m.ignored_user_list"
 )
 
 func TestBuildIgnoredUserList(t *testing.T) {

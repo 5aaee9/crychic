@@ -13,7 +13,7 @@ import (
 
 func bindClientProxy(c *http.Client, proxy func(*http.Request) (*url.URL, error)) {
 	if c.Transport == nil {
-		c.Transport = http.DefaultTransport.(*http.Transport).Clone()
+		c.Transport = netproxy.CloneDefaultTransport()
 	}
 	if t, ok := c.Transport.(*http.Transport); ok {
 		t.Proxy = proxy

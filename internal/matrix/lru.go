@@ -55,7 +55,8 @@ func newTTLCache[K comparable, V any](maxItems int, ttl time.Duration) *lruCache
 }
 
 func (c *lruCache[K, V]) entryOf(el *list.Element) *lruEntry[K, V] {
-	return el.Value.(*lruEntry[K, V])
+	e, _ := el.Value.(*lruEntry[K, V])
+	return e
 }
 
 func (c *lruCache[K, V]) expired(e *lruEntry[K, V], now time.Time) bool {

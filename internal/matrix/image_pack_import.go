@@ -144,7 +144,7 @@ func (s *Service) PrepareImagePackImport(ctx context.Context, filename string, t
 
 func diffImagePack(preview ImagePackImportPreview, doc, oldImages map[string]any) ImagePackImportPreview {
 	preview.Name = imagePackDisplayName(doc)
-	incoming := doc["images"].(map[string]any)
+	incoming, _ := doc["images"].(map[string]any)
 	for _, code := range slices.Sorted(maps.Keys(incoming)) {
 		if _, exists := oldImages[code]; exists {
 			preview.Replaced = append(preview.Replaced, code)
@@ -398,16 +398,26 @@ func (p *ImagePackImport) publishContent(media map[string]string) (json.RawMessa
 		return nil, err
 	}
 	delete(doc, "$schema")
-	images := doc["images"].(map[string]any)
+	images, ok := doc["images"].(map[string]any)
+	if !ok {
+		return nil, ErrImagePackInvalid
+	}
 	for _, field := range p.fields {
 		var object map[string]any
 		switch field.key {
 		case "avatar_url":
-			object = doc["pack"].(map[string]any)
+			object, ok = doc["pack"].(map[string]any)
 		case "thumbnail_url":
-			object = images[field.shortcode].(map[string]any)["info"].(map[string]any)
+			img, imgOK := images[field.shortcode].(map[string]any)
+			if !imgOK {
+				return nil, ErrImagePackInvalid
+			}
+			object, ok = img["info"].(map[string]any)
 		default:
-			object = images[field.shortcode].(map[string]any)
+			object, ok = images[field.shortcode].(map[string]any)
+		}
+		if !ok {
+			return nil, ErrImagePackInvalid
 		}
 		object[field.key] = media[field.name]
 	}

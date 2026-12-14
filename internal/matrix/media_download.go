@@ -20,6 +20,8 @@ import (
 
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/netproxy"
 )
 
 // FetchOriginalBytes returns the full-resolution decrypted bytes of a Matrix
@@ -134,13 +136,10 @@ func (m *MediaManager) saveAttachment(
 
 	diskKey := "file:" + string(mxc)
 	var data []byte
-	var mimeType string
-	var noStore bool
 
 	if m.cache != nil {
-		if cached, mime, ok, err := m.cache.GetMedia(ctx, diskKey); err == nil && ok && len(cached) > 0 {
+		if cached, _, ok, err := m.cache.GetMedia(ctx, diskKey); err == nil && ok && len(cached) > 0 {
 			data = cached
-			mimeType = mime
 			if onProgress != nil {
 				n := int64(len(data))
 				onProgress(n, n)
@@ -170,10 +169,8 @@ func (m *MediaManager) saveAttachment(
 			}
 		}
 		data = res.data
-		mimeType = res.mimeType
-		noStore = res.noStore
-		if m.cache != nil && !noStore && int64(len(data)) <= maxAttachmentCacheBytes {
-			_ = m.cache.PutMedia(ctx, diskKey, mimeType, data)
+		if m.cache != nil && !res.noStore && int64(len(data)) <= maxAttachmentCacheBytes {
+			_ = m.cache.PutMedia(ctx, diskKey, res.mimeType, data)
 		}
 	}
 
@@ -232,7 +229,7 @@ func writeAttachment(dst string, r io.Reader, replace bool) (int64, error) {
 }
 
 func newFileClient() *http.Client {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport := netproxy.CloneDefaultTransport()
 	transport.ResponseHeaderTimeout = 20 * time.Second
 	return &http.Client{Transport: transport}
 }
@@ -319,7 +316,9 @@ func (m *MediaManager) StreamSource(ctx context.Context, ref FileRef) (string, m
 // homeserver, with download, and asks again after a failed request.
 func (m *MediaManager) servesRanges(ctx context.Context, baseURL, download, token string) bool {
 	if known, ok := m.rangeSupport.Load(baseURL); ok {
-		return known.(bool)
+		if supported, ok := known.(bool); ok {
+			return supported
+		}
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, download, nil)
 	if err != nil {

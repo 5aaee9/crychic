@@ -126,7 +126,9 @@ func (s *Service) QueueReadPosition(roomID id.RoomID, pos state.ReadPosition, im
 	s.readSaveDebouncer.schedule(s.readPosDelayLocked(), func() any {
 		return s.drainReadPositionsLocked()
 	}, func(batch any) {
-		batch.(func())()
+		if fn, ok := batch.(func()); ok {
+			fn()
+		}
 	})
 	s.readSaveMu.Unlock()
 }

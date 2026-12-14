@@ -21,7 +21,7 @@ import (
 // A proxy the user configured is trusted, and it makes the connections
 // itself.
 func newPublicHTTPClient(r *netproxy.Router) *http.Client {
-	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport := netproxy.CloneDefaultTransport()
 	transport.Proxy = r.Proxy
 	direct := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second}
 	public := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second, Control: rejectNonPublicIP}

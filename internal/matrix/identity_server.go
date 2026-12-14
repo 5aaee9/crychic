@@ -513,7 +513,7 @@ func (s *Service) AcceptIdentityTerms(ctx context.Context, baseURL string, urls 
 	var accepted []string
 	err = s.updateAccountData(ctx, accountDataAcceptedTerms.Type, func(existing json.RawMessage) (any, bool, error) {
 		content := buildAcceptedTermsAccountData(existing, urls)
-		accepted = content["accepted"].([]string)
+		accepted, _ = content["accepted"].([]string)
 		return content, true, nil
 	})
 	if err != nil {

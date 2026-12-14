@@ -93,7 +93,8 @@ func (s *Service) URLPreview(ctx context.Context, roomID id.RoomID, rawURL strin
 	if err != nil {
 		return nil, err
 	}
-	return v.(*state.LinkPreview), nil
+	preview, _ := v.(*state.LinkPreview)
+	return preview, nil
 }
 
 func (s *Service) fetchURLPreview(ctx context.Context, rawURL string) (*state.LinkPreview, error) {

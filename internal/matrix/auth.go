@@ -241,7 +241,11 @@ func (s *Service) loginOAuthBrowser(ctx context.Context, info *LoginInfo, copyFn
 	}
 	defer func() { _ = ln.Close() }()
 
-	port := ln.Addr().(*net.TCPAddr).Port
+	tcpAddr, ok := ln.Addr().(*net.TCPAddr)
+	if !ok {
+		return fmt.Errorf("unexpected callback listener address %T", ln.Addr())
+	}
+	port := tcpAddr.Port
 	redirectURI := fmt.Sprintf("http://127.0.0.1:%d/callback", port)
 	// RFC 8252 section 7.3: a loopback redirect URI is registered without a port and the
 	// server accepts any port at authorization time. Some servers reject a registered port.
@@ -369,7 +373,11 @@ func (s *Service) loginSSOBrowser(ctx context.Context, info *LoginInfo, copyFn f
 	}
 	defer func() { _ = ln.Close() }()
 
-	port := ln.Addr().(*net.TCPAddr).Port
+	tcpAddr, ok := ln.Addr().(*net.TCPAddr)
+	if !ok {
+		return fmt.Errorf("unexpected callback listener address %T", ln.Addr())
+	}
+	port := tcpAddr.Port
 	redirectURI := fmt.Sprintf("http://127.0.0.1:%d/callback", port)
 	ssoURL := fmt.Sprintf("%s/_matrix/client/v3/login/sso/redirect?redirectUrl=%s",
 		strings.TrimRight(info.HomeserverURL, "/"),

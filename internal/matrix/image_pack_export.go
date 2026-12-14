@@ -221,7 +221,10 @@ func exportImagePackZIPWithProgress(ctx context.Context, raw json.RawMessage, fe
 		replacePath(pack, "avatar_url")
 	}
 	for _, value := range images {
-		img := value.(map[string]any)
+		img, ok := value.(map[string]any)
+		if !ok {
+			continue
+		}
 		replacePath(img, "url")
 		if info, ok := img["info"].(map[string]any); ok {
 			replacePath(info, "thumbnail_url")

@@ -42,7 +42,11 @@ type verifier struct {
 }
 
 func (s *Service) initVerification(ctx context.Context) error {
-	v := &verifier{router: s.client.Client.Syncer.(mautrix.DispatchableSyncer)}
+	router, ok := s.client.Client.Syncer.(mautrix.DispatchableSyncer)
+	if !ok {
+		return fmt.Errorf("init verification helper: syncer %T is not dispatchable", s.client.Client.Syncer)
+	}
+	v := &verifier{router: router}
 	v.helper = verificationhelper.NewVerificationHelper(s.client.Client, s.client.Crypto, nil, (*verificationCallbacks)(s), true, false, true)
 
 	if err := v.helper.Init(ctx); err != nil {

@@ -310,7 +310,7 @@ func (m *netMeter) meterClient(c *http.Client) {
 	}
 	switch t := c.Transport.(type) {
 	case nil:
-		tp := http.DefaultTransport.(*http.Transport).Clone()
+		tp := netproxy.CloneDefaultTransport()
 		tp.DialContext = m.wrapDial(tp.DialContext)
 		c.Transport = tp
 	case *http.Transport:

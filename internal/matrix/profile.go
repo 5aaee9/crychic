@@ -64,7 +64,8 @@ func (s *Service) fetchProfile(ctx context.Context, userID id.UserID) (userProfi
 	if err != nil {
 		return userProfile{}, err
 	}
-	return value.(userProfile), nil
+	profile, _ := value.(userProfile)
+	return profile, nil
 }
 
 func (s *Service) setOwnProfileField(ctx context.Context, params *jsoncmd.SetProfileFieldParams, update userProfile) error {
