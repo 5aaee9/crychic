@@ -73,7 +73,6 @@ func (s *Service) SetIdle(idle bool) {
 func (s *Service) usesSlidingSync() bool {
 	return s.client != nil &&
 		s.client.Client != nil &&
-		s.client.SlidingCursors != nil &&
 		s.client.Client.SpecVersions != nil &&
 		s.client.Client.SpecVersions.Supports(slidingsync.Feature)
 }

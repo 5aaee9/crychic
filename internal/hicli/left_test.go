@@ -188,15 +188,8 @@ func TestLeftSnapshotAndForgetErrors(t *testing.T) {
 	}
 }
 
-func TestLeftRoomZeroSchemaChangeAndReload(t *testing.T) {
+func TestLeftRoomReload(t *testing.T) {
 	h, ctx, _ := leftClient(t)
-	var ver, compat int
-	if err := h.DB.QueryRow(ctx, "SELECT version, compat FROM version").Scan(&ver, &compat); err != nil {
-		t.Fatal(err)
-	}
-	if ver != 33 || compat != 10 {
-		t.Fatalf("schema version mutated: got v%d/compat=%d, want v33/compat=10", ver, compat)
-	}
 	var left mautrix.SyncLeftRoom
 	if err := json.Unmarshal([]byte(`{"timeline":{"events":[{"type":"m.room.member","state_key":"@test:example.org","event_id":"$kick","origin_server_ts":456,"sender":"@mod:x","content":{"membership":"leave","reason":"cleaned up"}}]}}`), &left); err != nil {
 		t.Fatal(err)

@@ -1,4 +1,4 @@
--- v0 -> v33 (compatible with v10+): Latest revision
+-- v0 -> v34 (compatible with v10+): Latest revision
 CREATE TABLE account (
 	user_id        TEXT    NOT NULL PRIMARY KEY,
 	device_id      TEXT    NOT NULL,
@@ -6,6 +6,8 @@ CREATE TABLE account (
 	homeserver_url TEXT    NOT NULL,
 
 	next_batch     TEXT    NOT NULL,
+	sliding_pos TEXT NOT NULL DEFAULT '',
+	sliding_to_device_since TEXT NOT NULL DEFAULT '',
 
 	client_id      TEXT    NOT NULL DEFAULT '',
 	refresh_token  TEXT    NOT NULL DEFAULT '',

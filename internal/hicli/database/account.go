@@ -18,24 +18,28 @@ import (
 )
 
 const (
-	getAccountQuery = `
+	getAccountsQuery = `
 		SELECT user_id, device_id, access_token, homeserver_url, next_batch,
-		       client_id, refresh_token, expiry, displayname, avatar_url
-		FROM account WHERE user_id = $1
+		       client_id, refresh_token, expiry, displayname, avatar_url, sliding_pos, sliding_to_device_since
+		FROM account
 	`
-	putNextBatchQuery    = `UPDATE account SET next_batch = $2 WHERE user_id = $1`
-	putRefreshTokenQuery = `UPDATE account SET refresh_token = $2, access_token = $3, expiry = $4 WHERE user_id = $1`
-	putProfileQuery      = `UPDATE account SET displayname = $2, avatar_url = $3 WHERE user_id = $1`
-	upsertAccountQuery   = `
+	getAccountQuery        = getAccountsQuery + ` WHERE user_id = $1`
+	putSlidingCursorsQuery = "UPDATE account SET sliding_pos = $2, sliding_to_device_since = $3 WHERE user_id = $1"
+	putNextBatchQuery      = `UPDATE account SET next_batch = $2 WHERE user_id = $1`
+	putRefreshTokenQuery   = `UPDATE account SET refresh_token = $2, access_token = $3, expiry = $4 WHERE user_id = $1`
+	putProfileQuery        = `UPDATE account SET displayname = $2, avatar_url = $3 WHERE user_id = $1`
+	upsertAccountQuery     = `
 		INSERT INTO account (
 			user_id, device_id, access_token, homeserver_url, next_batch,
-			client_id, refresh_token, expiry, displayname, avatar_url
+			client_id, refresh_token, expiry, displayname, avatar_url, sliding_pos, sliding_to_device_since
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) ON CONFLICT (user_id)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) ON CONFLICT (user_id)
 			DO UPDATE SET device_id = excluded.device_id,
 			              access_token = excluded.access_token,
 			              homeserver_url = excluded.homeserver_url,
 			              next_batch = excluded.next_batch,
+			              sliding_pos = excluded.sliding_pos,
+			              sliding_to_device_since = excluded.sliding_to_device_since,
 			              client_id = excluded.client_id,
 			              refresh_token = excluded.refresh_token,
 			              expiry = excluded.expiry,
@@ -89,6 +93,10 @@ func (aq *AccountQuery) PutNextBatch(ctx context.Context, userID id.UserID, next
 	return aq.Exec(ctx, putNextBatchQuery, userID, nextBatch)
 }
 
+func (aq *AccountQuery) PutSlidingCursors(ctx context.Context, userID id.UserID, pos, toDeviceSince string) error {
+	return aq.Exec(ctx, putSlidingCursorsQuery, userID, pos, toDeviceSince)
+}
+
 func (aq *AccountQuery) PutRefreshToken(ctx context.Context, userID id.UserID, refreshToken, accessToken string, expiry time.Time) error {
 	return aq.GetDB().DoTxn(ctx, nil, func(ctx context.Context) error {
 		account, err := aq.Get(ctx, userID)
@@ -134,11 +142,13 @@ func (aq *AccountQuery) Put(ctx context.Context, account *Account) error {
 }
 
 type Account struct {
-	UserID        id.UserID   `json:"user_id,omitempty"`
-	DeviceID      id.DeviceID `json:"device_id,omitempty"`
-	AccessToken   string      `json:"access_token,omitempty"`
-	HomeserverURL string      `json:"homeserver_url,omitempty"`
-	NextBatch     string      `json:"-"`
+	UserID               id.UserID   `json:"user_id,omitempty"`
+	DeviceID             id.DeviceID `json:"device_id,omitempty"`
+	AccessToken          string      `json:"access_token,omitempty"`
+	HomeserverURL        string      `json:"homeserver_url,omitempty"`
+	NextBatch            string      `json:"-"`
+	SlidingPos           string      `json:"-"`
+	SlidingToDeviceSince string      `json:"-"`
 
 	ClientID     string             `json:"client_id,omitempty"`
 	RefreshToken string             `json:"refresh_token,omitempty"`
@@ -151,13 +161,13 @@ type Account struct {
 func (a *Account) Scan(row dbutil.Scannable) (*Account, error) {
 	return dbutil.ValueOrErr(a, row.Scan(
 		&a.UserID, &a.DeviceID, &a.AccessToken, &a.HomeserverURL, &a.NextBatch,
-		&a.ClientID, &a.RefreshToken, &a.Expiry, &a.DisplayName, &a.AvatarURL,
+		&a.ClientID, &a.RefreshToken, &a.Expiry, &a.DisplayName, &a.AvatarURL, &a.SlidingPos, &a.SlidingToDeviceSince,
 	))
 }
 
 func (a *Account) sqlVariables() []any {
 	return []any{
 		a.UserID, a.DeviceID, a.AccessToken, a.HomeserverURL, a.NextBatch,
-		a.ClientID, a.RefreshToken, a.Expiry, a.DisplayName, &a.AvatarURL,
+		a.ClientID, a.RefreshToken, a.Expiry, a.DisplayName, &a.AvatarURL, a.SlidingPos, a.SlidingToDeviceSince,
 	}
 }

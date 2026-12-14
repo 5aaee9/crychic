@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -21,6 +22,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/hicli/slidingsync"
 	"crychic/internal/secretstore"
 	"crychic/internal/state"
 )
@@ -135,6 +137,28 @@ func (s *Service) Media() *MediaManager {
 	return s.media
 }
 
+func (s *Service) migrateSlidingCursors(ctx context.Context) error {
+	path := filepath.Join(s.dirs.Data, "sliding_sync.json")
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if a := s.client.Account; a != nil && a.SlidingPos == "" && a.SlidingToDeviceSince == "" {
+		var cursors slidingsync.Cursors
+		if err := json.Unmarshal(data, &cursors); err != nil {
+			return err
+		}
+		if err := s.client.DB.Account.PutSlidingCursors(ctx, a.UserID, cursors.Pos, cursors.ToDeviceSince); err != nil {
+			return err
+		}
+		a.SlidingPos, a.SlidingToDeviceSince = cursors.Pos, cursors.ToDeviceSince
+	}
+	return os.Remove(path)
+}
+
 // LoadLocal restores the local session before the startup page opens the workspace.
 func (s *Service) LoadLocal(ctx context.Context) error {
 	if err := s.client.DB.Upgrade(ctx); err != nil {
@@ -153,7 +177,7 @@ func (s *Service) LoadLocal(ctx context.Context) error {
 			st.Account.Initialized = true
 			st.Account.LoggedIn = false
 		})
-		return nil
+		return s.migrateSlidingCursors(ctx)
 	}
 
 	if err := s.client.Load(ctx, userID); err != nil {
@@ -170,6 +194,9 @@ func (s *Service) LoadLocal(ctx context.Context) error {
 		}
 	}
 
+	if err := s.migrateSlidingCursors(ctx); err != nil {
+		return fmt.Errorf("migrate sliding sync cursors: %w", err)
+	}
 	// Populate account state immediately from local DB so frame 1 renders the workspace.
 	if acc := s.client.Account; acc != nil {
 		s.storeLocalAccount(acc)

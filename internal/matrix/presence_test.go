@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -145,7 +144,6 @@ func newPresenceTestService(t *testing.T, serverURL string, self id.UserID, mode
 		cli.SpecVersions = &mautrix.RespVersions{
 			UnstableFeatures: map[string]bool{slidingsync.UnstableFeature: true},
 		}
-		hc.SlidingCursors = &slidingsync.FileCursorStore{Path: filepath.Join(t.TempDir(), "sliding_sync.json")}
 	}
 	prefs := config.DefaultPreferences()
 	prefs.PresenceMode = mode

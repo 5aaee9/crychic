@@ -18,6 +18,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/hicli/slidingsync"
 )
 
 type hiSyncer HiClient
@@ -80,6 +81,11 @@ func (h *hiSyncer) ProcessResponse(ctx context.Context, resp *mautrix.RespSync, 
 		} else {
 			break
 		}
+	}
+	if cursors, ok := ctx.Value(slidingCursorsKey{}).(slidingsync.Cursors); ok {
+		c.Account.SlidingPos, c.Account.SlidingToDeviceSince = cursors.Pos, cursors.ToDeviceSince
+	} else {
+		c.Account.NextBatch = resp.NextBatch
 	}
 	c.postProcessSyncResponse(ctx, resp, since)
 	c.syncErrors = 0

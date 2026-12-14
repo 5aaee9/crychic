@@ -97,9 +97,6 @@ func (s *Service) Logout(ctx context.Context) error {
 			s.log.Warn().Err(err).Str("path", p).Msg("Failed to remove matrix database file on logout")
 		}
 	}
-	if err := s.slidingCursors().Clear(); err != nil {
-		s.log.Warn().Err(err).Msg("Failed to remove sliding sync cursors on logout")
-	}
 
 	s.typingMu.Lock()
 	s.typingRoom = ""

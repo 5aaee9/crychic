@@ -34,6 +34,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/hicli/slidingsync"
 )
 
 type syncContext struct {
@@ -344,8 +345,10 @@ func (h *HiClient) processSyncResponse(ctx context.Context, resp *mautrix.RespSy
 			syncCtx.evt.Rooms[roomID] = &jsoncmd.SyncRoom{Meta: existingRoomData}
 		}
 	}
-	h.Account.NextBatch = resp.NextBatch
-	err = h.DB.Account.PutNextBatch(ctx, h.Account.UserID, h.Account.NextBatch)
+	if cursors, ok := ctx.Value(slidingCursorsKey{}).(slidingsync.Cursors); ok {
+		return h.DB.Account.PutSlidingCursors(ctx, h.Account.UserID, cursors.Pos, cursors.ToDeviceSince)
+	}
+	err = h.DB.Account.PutNextBatch(ctx, h.Account.UserID, resp.NextBatch)
 	if err != nil {
 		return fmt.Errorf("failed to save next_batch: %w", err)
 	}

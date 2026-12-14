@@ -76,7 +76,7 @@ func (aq *AccountQuery) EncryptTokens(ctx context.Context, key []byte) error {
 		}
 	}
 	err = db.DoTxn(ctx, nil, func(ctx context.Context) error {
-		accounts, err := aq.QueryMany(ctx, "SELECT user_id, device_id, access_token, homeserver_url, next_batch, client_id, refresh_token, expiry, displayname, avatar_url FROM account")
+		accounts, err := aq.QueryMany(ctx, getAccountsQuery)
 		if err != nil {
 			return err
 		}

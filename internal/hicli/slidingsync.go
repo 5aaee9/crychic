@@ -60,7 +60,7 @@ var slidingLazyWildcardState = func() []slidingsync.StateMatcher {
 }()
 
 func (h *HiClient) useSlidingSync() bool {
-	return h.SlidingCursors != nil && h.Client.SpecVersions.Supports(slidingsync.Feature)
+	return h.Client.SpecVersions.Supports(slidingsync.Feature)
 }
 
 func (h *HiClient) runSync(ctx context.Context) error {
@@ -73,15 +73,13 @@ func (h *HiClient) runSync(ctx context.Context) error {
 // The v3 shape has no membership field for a ban without a member event,
 // and extensions alone do not imply a join.
 type slidingMembershipKey struct{}
+type slidingCursorsKey struct{}
 
 func (h *HiClient) runSlidingSync(ctx context.Context) error {
 	log := zerolog.Ctx(ctx)
 	// Use the configured syncer so wrappers installed by the embedding app still see every response.
 	syncer := h.Client.Syncer
-	cursors, err := h.SlidingCursors.Load()
-	if err != nil {
-		return err
-	}
+	cursors := slidingsync.Cursors{Pos: h.Account.SlidingPos, ToDeviceSince: h.Account.SlidingToDeviceSince}
 	log.Info().Bool("resuming", cursors.Pos != "").Msg("Using sliding sync")
 	if h.slidingConn == nil {
 		h.slidingConn = &slidingsync.Conn{Client: h.Client, LazyWildcardState: slidingLazyWildcardState}
@@ -123,6 +121,10 @@ func (h *HiClient) runSlidingSync(ctx context.Context) error {
 			continue
 		} else if slidingsync.IsUnknownPos(err) {
 			log.Warn().Msg("Sliding sync connection expired, starting a new one")
+			if err := h.DB.Account.PutSlidingCursors(ctx, h.Account.UserID, "", cursors.ToDeviceSince); err != nil {
+				return err
+			}
+			h.Account.SlidingPos = ""
 			cursors.Pos = ""
 			resetWindow()
 			continue
@@ -158,14 +160,13 @@ func (h *HiClient) runSlidingSync(ctx context.Context) error {
 			membership[rid] = room.Membership
 		}
 		syncCtx := context.WithValue(ctx, slidingMembershipKey{}, membership)
-		if err = syncer.ProcessResponse(syncCtx, v3Resp, cursors.Pos); err != nil {
-			return err
-		}
+		since := cursors.Pos
 		cursors.Pos = resp.Pos
 		if resp.Extensions.ToDevice != nil {
 			cursors.ToDeviceSince = resp.Extensions.ToDevice.NextBatch
 		}
-		if err = h.SlidingCursors.Save(cursors); err != nil {
+		syncCtx = context.WithValue(syncCtx, slidingCursorsKey{}, cursors)
+		if err = syncer.ProcessResponse(syncCtx, v3Resp, since); err != nil {
 			return err
 		}
 	}

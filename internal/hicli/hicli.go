@@ -72,8 +72,6 @@ type HiClient struct {
 
 	RemoveFallbacks bool
 
-	// SlidingCursors enables MSC4186 sliding sync when the server supports it; nil keeps /v3/sync.
-	SlidingCursors  slidingsync.CursorStore
 	slidingConn     *slidingsync.Conn
 	slidingProgress atomic.Pointer[SlidingProgress]
 
