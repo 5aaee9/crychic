@@ -8,6 +8,9 @@ import SwiftUI
 #if canImport(Translation)
 import Translation
 #endif
+#if canImport(_Translation_SwiftUI)
+import _Translation_SwiftUI
+#endif
 
 private struct HelperRequest: Decodable, Sendable {
     let id: UInt64
@@ -449,7 +452,9 @@ private final class AppleTranslatorController {
             }
             return ordered
         } onCancel: {
-            session.cancel()
+            if #available(macOS 26.0, *) {
+                session.cancel()
+            }
         }
     }
 
@@ -474,7 +479,9 @@ private final class AppleTranslatorController {
                 let onSession: (TranslationSession) async -> Void = { session in
                     state.session = session
                     if Task.isCancelled {
-                        session.cancel()
+                        if #available(macOS 26.0, *) {
+                            session.cancel()
+                        }
                         self.closeWindow(id: id)
                         state.finish(.failure(CancellationError()))
                         return
@@ -528,7 +535,9 @@ private final class AppleTranslatorController {
             }
         } onCancel: {
             Task { @MainActor [weak self] in
-                state.session?.cancel()
+                if #available(macOS 26.0, *) {
+                    state.session?.cancel()
+                }
                 self?.closeWindow(id: id)
                 state.finish(.failure(CancellationError()))
             }
@@ -675,7 +684,7 @@ private final class AppleTranslatorController {
         if TranslationError.nothingToTranslate ~= error {
             return ("invalid_request", error.localizedDescription)
         }
-        if TranslationError.alreadyCancelled ~= error {
+        if #available(macOS 26.0, *), TranslationError.alreadyCancelled ~= error {
             return ("temporary", error.localizedDescription)
         }
         let nsError = error as NSError
@@ -765,8 +774,12 @@ private final class AppDelegate: NSObject, NSApplicationDelegate {
 }
 
 signal(SIGPIPE, SIG_IGN)
-let app = NSApplication.shared
-app.setActivationPolicy(.prohibited)
-let delegate = AppDelegate()
-app.delegate = delegate
-app.run()
+MainActor.assumeIsolated {
+    let app = NSApplication.shared
+    app.setActivationPolicy(.prohibited)
+    let delegate = AppDelegate()
+    app.delegate = delegate
+    withExtendedLifetime(delegate) {
+        app.run()
+    }
+}

@@ -42,6 +42,7 @@ swiftPackages.stdenv.mkDerivation {
       -framework NaturalLanguage \
       -framework SwiftUI \
       -Xlinker -weak_framework -Xlinker Translation \
+      -Xlinker -weak_framework -Xlinker _Translation_SwiftUI \
       -o crychic-apple-translate \
       native/apple-translate/main.swift
     runHook postBuild
