@@ -1597,6 +1597,7 @@ func processImportantEvent(
 		if !strings.HasPrefix(*evt.StateKey, "!") {
 			return
 		}
+	case event.StateBridge, event.StateHalfShotBridge:
 	default:
 		return
 	}
@@ -1667,6 +1668,8 @@ func processImportantEvent(
 		if ok {
 			updatedRoom.Topic = &content.Topic
 		}
+	case event.StateBridge, event.StateHalfShotBridge:
+		updatedRoom.Bridge, _ = evt.Content.Parsed.(*event.BridgeEventContent)
 	}
 	return
 }

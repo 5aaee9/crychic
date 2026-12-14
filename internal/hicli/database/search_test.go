@@ -63,6 +63,7 @@ func TestClientTablesUpgrade(t *testing.T) {
 	}
 	if _, err := raw.Exec(`
  UPDATE version SET version=34;
+ ALTER TABLE room DROP COLUMN bridge;
  DROP TABLE crychic_read_positions;
  DROP TABLE crychic_revealed_media;
  DROP TABLE crychic_scheduled_messages;

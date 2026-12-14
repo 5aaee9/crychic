@@ -857,7 +857,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 						cx,
 						func() id.UserID {
 							it := item()
-							if it.IsBridged {
+							if it.Bridge.Network != "" {
 								return ""
 							}
 							return it.DMUserID
@@ -869,22 +869,28 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 						func() core.Color { return a.palette().SidebarBG },
 					),
 					core.Show{
-						When: func() bool { return item().IsBridged },
+						When: func() bool { return item().Bridge.AvatarMXC != "" },
 						Then: func(cx *core.Scope) core.Node {
+							network := func() string { return item().Bridge.Network }
 							return core.View{
+								Tooltip: a.tooltipFunc(func() string { return locales.SidebarBridgedFrom(cx, network()) }),
 								StyleFunc: func() core.Style {
-									p := a.palette()
 									return core.Style{
 										Position:     core.Absolute,
-										Right:        core.Pt(-1),
-										Bottom:       core.Pt(-1),
-										Width:        core.Pt(12),
-										Height:       core.Pt(12),
+										Right:        core.Pt(-2),
+										Bottom:       core.Pt(-2),
 										CornerRadius: 999,
-										Background:   p.Sapphire,
 										BorderWidth:  2,
-										BorderColor:  p.SidebarBG,
+										BorderColor:  a.palette().SidebarBG,
 									}
+								},
+								Children: []core.Node{
+									a.adwAvatar(cx,
+										func() id.ContentURIString { return item().Bridge.AvatarMXC },
+										func() string { return state.AbbrFor(network()) },
+										func() int { return item().ColorIndex },
+										16, 999, 8,
+									),
 								},
 							}
 						},

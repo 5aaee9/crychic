@@ -176,6 +176,7 @@ func TestClientSchemaUpgrade(t *testing.T) {
 			}
 			if mode != "fresh" {
 				exec("UPDATE version SET version=34")
+				exec("ALTER TABLE room DROP COLUMN bridge")
 				if err := saveURLPreviewDB(ctx, raw, "example", nil, time.UnixMilli(123)); err != nil {
 					t.Fatal(err)
 				}

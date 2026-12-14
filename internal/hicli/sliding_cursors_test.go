@@ -17,7 +17,7 @@ func TestSlidingCursorUpgrade(t *testing.T) {
 	if err := h.DB.Account.Put(ctx, h.Account); err != nil {
 		t.Fatal(err)
 	}
-	for _, stmt := range []string{"ALTER TABLE account DROP COLUMN sliding_pos", "ALTER TABLE account DROP COLUMN sliding_to_device_since", "UPDATE version SET version=33"} {
+	for _, stmt := range []string{"ALTER TABLE account DROP COLUMN sliding_pos", "ALTER TABLE account DROP COLUMN sliding_to_device_since", "ALTER TABLE room DROP COLUMN bridge", "UPDATE version SET version=33"} {
 		if _, err := h.DB.Exec(ctx, stmt); err != nil {
 			t.Fatal(err)
 		}

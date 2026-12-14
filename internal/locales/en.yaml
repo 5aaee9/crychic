@@ -204,6 +204,9 @@ sidebarKindAll: All chats
 sidebarKindDirect: Direct chats only
 sidebarKindGroup: Group rooms only
 sidebarDownloads: Downloads
+sidebarBridgedFrom:
+  message: "Bridged from {network}"
+  description: Tooltip of the network icon on a room avatar in the sidebar, for a room bridged from another chat network.
 sidebarAccountSettings: Account & Settings
 sidebarEditProfileTooltip: Edit profile & account
 connInitializing: Starting up

@@ -143,6 +143,7 @@ sidebarKindAll: 全部会话
 sidebarKindDirect: 仅私聊
 sidebarKindGroup: 仅群聊
 sidebarDownloads: 下载
+sidebarBridgedFrom: "桥接自 {network}"
 sidebarAccountSettings: 账号与设置
 sidebarEditProfileTooltip: 编辑资料与账号
 connInitializing: 正在启动

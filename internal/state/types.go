@@ -94,6 +94,12 @@ const (
 	RoomNotifyMute
 )
 
+// RoomBridge names the network a room is bridged from.
+type RoomBridge struct {
+	Network   string
+	AvatarMXC id.ContentURIString
+}
+
 // Room holds the view state for a Matrix room or DM.
 type Room struct {
 	ID             id.RoomID
@@ -107,9 +113,10 @@ type Room struct {
 	IsEncrypted    bool
 	// Tags holds the room's m.tag tags. Replace the map rather than writing
 	// into it, because room copies share it.
-	Tags             event.Tags
-	NotifyLevel      RoomNotifyLevel
-	IsBridged        bool
+	Tags        event.Tags
+	NotifyLevel RoomNotifyLevel
+	// Bridge is the network the room is bridged from, zero when it is not.
+	Bridge           RoomBridge
 	UnreadMessages   int
 	UnreadNotifs     int
 	UnreadHighlights int

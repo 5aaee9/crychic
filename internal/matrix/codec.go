@@ -228,7 +228,27 @@ func (s *Service) convertRoom(r *database.Room, prev *state.Room) *state.Room {
 	if r.LazyLoadSummary != nil && r.LazyLoadSummary.JoinedMemberCount != nil {
 		out.MemberCount = *r.LazyLoadSummary.JoinedMemberCount
 	}
+	if r.Bridge != nil {
+		out.Bridge = roomBridge(r.Bridge.Protocol)
+	}
 	return out
+}
+
+// roomBridge names the bridged network by its display name, falling back to
+// its ID, and keeps only a valid mxc:// avatar.
+func roomBridge(p event.BridgeInfoSection) state.RoomBridge {
+	network := strings.TrimSpace(p.DisplayName)
+	if network == "" {
+		network = strings.TrimSpace(p.ID)
+	}
+	if network == "" {
+		return state.RoomBridge{}
+	}
+	b := state.RoomBridge{Network: network}
+	if p.AvatarURL.ParseOrIgnore().IsValid() {
+		b.AvatarMXC = p.AvatarURL
+	}
+	return b
 }
 
 func collapsePreviewSpaces(s string) string {

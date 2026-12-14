@@ -28,7 +28,7 @@ const (
 		SELECT room_id, creation_content, tombstone_content, name, name_quality,
 		       avatar, explicit_avatar, dm_user_id, topic, canonical_alias,
 		       lazy_load_summary, encryption_event, has_member_list, preview_event_rowid, sorting_timestamp,
-		       unread_highlights, unread_notifications, unread_messages, marked_unread, prev_batch
+		       unread_highlights, unread_notifications, unread_messages, marked_unread, prev_batch, bridge
 		FROM room
 	`
 	getRoomsBySortingTimestampQuery = getRoomBaseQuery + `WHERE room_id NOT IN (SELECT room_id FROM left_room) AND sorting_timestamp < $1 AND sorting_timestamp > 0 AND room_type<>'m.space' ORDER BY sorting_timestamp DESC LIMIT $2`
@@ -61,7 +61,8 @@ const (
 			unread_notifications = COALESCE($17, room.unread_notifications),
 			unread_messages = COALESCE($18, room.unread_messages),
 			marked_unread = COALESCE($19, room.marked_unread),
-			prev_batch = COALESCE($20, room.prev_batch)
+			prev_batch = COALESCE($20, room.prev_batch),
+			bridge = COALESCE($21, room.bridge)
 		WHERE room_id = $1
 	`
 	bumpRoomModTimestampQuery = `
@@ -250,6 +251,8 @@ type Room struct {
 	UnreadCounts
 	MarkedUnread *bool `json:"marked_unread,omitempty"`
 
+	Bridge *event.BridgeEventContent `json:"bridge,omitempty"`
+
 	PrevBatch string `json:"-"`
 }
 
@@ -286,7 +289,8 @@ func (r *Room) VisibleMetaIsEqual(other *Room) bool {
 		ptr.Val(r.DMUserID) == ptr.Val(other.DMUserID) &&
 		r.LazyLoadSummary.Equal(other.LazyLoadSummary) &&
 		ptr.Val(r.EncryptionEvent).Algorithm == ptr.Val(other.EncryptionEvent).Algorithm &&
-		r.HasMemberList == other.HasMemberList
+		r.HasMemberList == other.HasMemberList &&
+		ptr.Val(r.Bridge).Protocol == ptr.Val(other.Bridge).Protocol
 }
 
 func (r *Room) CheckChangesAndCopyInto(other *Room) (hasChanges, hasSyncableChanges bool) {
@@ -356,6 +360,10 @@ func (r *Room) CheckChangesAndCopyInto(other *Room) (hasChanges, hasSyncableChan
 		other.MarkedUnread = r.MarkedUnread
 		hasChanges = true
 	}
+	if r.Bridge != nil {
+		other.Bridge = r.Bridge
+		hasChanges = true
+	}
 	hasSyncableChanges = hasChanges
 	if r.PrevBatch != "" && r.PrevBatch != other.PrevBatch {
 		other.PrevBatch = r.PrevBatch
@@ -388,6 +396,7 @@ func (r *Room) Scan(row dbutil.Scannable) (*Room, error) {
 		&r.UnreadMessages,
 		&r.MarkedUnread,
 		&prevBatch,
+		dbutil.JSON{Data: &r.Bridge},
 	)
 	if err != nil {
 		return nil, err
@@ -420,6 +429,7 @@ func (r *Room) sqlVariables() []any {
 		r.UnreadMessages,
 		r.MarkedUnread,
 		dbutil.StrPtr(r.PrevBatch),
+		dbutil.JSONPtr(r.Bridge),
 	}
 }
 
