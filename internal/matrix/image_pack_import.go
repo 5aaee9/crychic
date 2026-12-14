@@ -338,7 +338,7 @@ func readImagePackZIP(ctx context.Context, filename string) (*ImagePackImport, m
 		}
 	}
 	for _, code := range slices.Sorted(maps.Keys(images)) {
-		if !imagePackShortcode.MatchString(code) {
+		if !validImagePackShortcode(code) {
 			return nil, nil, ErrImagePackInvalid
 		}
 		img, ok := images[code].(map[string]any)
@@ -375,11 +375,7 @@ func readImagePackZIP(ctx context.Context, filename string) (*ImagePackImport, m
 		}
 		contentType := SniffMIME(blob)
 		if !strings.HasPrefix(contentType, "image/") {
-			if len(blob) >= 12 && bytes.Equal(blob[4:8], []byte("ftyp")) && (string(blob[8:12]) == "avif" || string(blob[8:12]) == "avis") {
-				contentType = "image/avif"
-			} else {
-				return nil, nil, fmt.Errorf("%w: %s", ErrImagePackInvalid, field.name)
-			}
+			return nil, nil, fmt.Errorf("%w: %s", ErrImagePackInvalid, field.name)
 		}
 		staged.media[field.name] = packImportMedia{blob, contentType}
 	}

@@ -206,6 +206,9 @@ func SniffMIME(sample []byte) string {
 	if isSVG(sample) {
 		return svgMIME
 	}
+	if len(sample) >= 12 && bytes.Equal(sample[4:8], []byte("ftyp")) && (string(sample[8:12]) == "avif" || string(sample[8:12]) == "avis") {
+		return "image/avif"
+	}
 	t := http.DetectContentType(sample)
 	if i := strings.IndexByte(t, ';'); i >= 0 {
 		t = strings.TrimSpace(t[:i])

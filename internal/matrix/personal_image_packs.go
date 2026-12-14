@@ -7,6 +7,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
@@ -28,8 +31,8 @@ func (s *Service) PersonalImages(ctx context.Context) []state.CustomEmoji {
 	return nil
 }
 
-func (s *Service) SavePersonalImage(ctx context.Context, code string, mxc id.ContentURIString, sticker bool, info map[string]any, body string) error {
-	entry, err := newImagePackEntry(code, mxc, sticker, info)
+func (s *Service) SavePersonalImage(ctx context.Context, code string, mxc id.ContentURIString, usages []string, info map[string]any, body string) error {
+	entry, err := newImagePackEntry(code, mxc, usages, info)
 	if err != nil {
 		return err
 	}
@@ -45,6 +48,81 @@ func (s *Service) SavePersonalImage(ctx context.Context, code string, mxc id.Con
 	})
 }
 
+// SavePersonalImageFile validates, uploads unencrypted, and stores a local image
+// in the user's personal image pack.
+func (s *Service) SavePersonalImageFile(ctx context.Context, code, filePath, filename, mimeHint string, usages []string, body string) error {
+	if s == nil || s.client == nil || s.client.Client == nil || s.client.Account == nil || s.media == nil {
+		return ErrClientUnavailable
+	}
+	if !validImagePackShortcode(code) {
+		return ErrImagePackShortcodeInvalid
+	}
+	if filePath == "" {
+		return ErrImagePackNotImage
+	}
+	f, err := os.Open(filePath)
+	if err != nil {
+		return err
+	}
+	st, statErr := f.Stat()
+	if statErr != nil {
+		_ = f.Close()
+		return statErr
+	}
+	if !st.Mode().IsRegular() || st.Size() <= 0 {
+		_ = f.Close()
+		return ErrImagePackNotImage
+	}
+	limit := min(s.media.uploadLimit(), maxImageDownloadBytes)
+	if st.Size() > limit {
+		_ = f.Close()
+		return &UploadTooLargeError{Size: st.Size(), Limit: limit}
+	}
+	var sniff [svgSniffBytes]byte
+	n, _ := f.ReadAt(sniff[:], 0)
+	_ = f.Close()
+	if !strings.HasPrefix(SniffMIME(sniff[:n]), "image/") {
+		return ErrImagePackNotImage
+	}
+	s.personalImagePackMu.Lock()
+	_, _, existing, err := s.loadPersonalImages(ctx)
+	s.personalImagePackMu.Unlock()
+	if err != nil {
+		return err
+	}
+	if _, exists := existing[code]; exists {
+		return ErrImagePackShortcodeTaken
+	}
+	if filename == "" {
+		filename = filepath.Base(filePath)
+	}
+	uploaded, err := s.media.UploadMedia(ctx, filePath, filename, mimeHint, false, nil)
+	if err != nil {
+		return err
+	}
+	var info map[string]any
+	if uploaded.Content != nil && uploaded.Content.Info != nil {
+		fi := uploaded.Content.Info
+		info = make(map[string]any)
+		if fi.MimeType != "" {
+			info["mimetype"] = fi.MimeType
+		}
+		if fi.Width > 0 {
+			info["w"] = fi.Width
+		}
+		if fi.Height > 0 {
+			info["h"] = fi.Height
+		}
+		if fi.Size > 0 {
+			info["size"] = fi.Size
+		}
+		if fi.IsAnimated {
+			info["is_animated"] = true
+		}
+	}
+	return s.SavePersonalImage(ctx, code, uploaded.MXC, usages, info, body)
+}
+
 func (s *Service) RemovePersonalImage(ctx context.Context, code string) error {
 	return s.changePersonalImages(ctx, func(images map[string]any) (bool, error) {
 		if _, exists := images[code]; !exists {
@@ -55,12 +133,7 @@ func (s *Service) RemovePersonalImage(ctx context.Context, code string) error {
 	})
 }
 
-func (s *Service) changePersonalImages(ctx context.Context, change func(map[string]any) (bool, error)) error {
-	if s == nil || s.client == nil || s.client.Client == nil || s.client.Account == nil {
-		return ErrClientUnavailable
-	}
-	s.personalImagePackMu.Lock()
-	defer s.personalImagePackMu.Unlock()
+func (s *Service) loadPersonalImages(ctx context.Context) (event.Type, map[string]any, map[string]any, error) {
 	var raw json.RawMessage
 	typ := accountDataUserEmotes
 	for _, candidate := range []event.Type{accountDataImagePack, accountDataUserEmotes} {
@@ -70,7 +143,7 @@ func (s *Service) changePersonalImages(ctx context.Context, change func(map[stri
 			continue
 		}
 		if err != nil {
-			return err
+			return typ, nil, nil, err
 		}
 		typ = candidate
 		break
@@ -80,7 +153,7 @@ func (s *Service) changePersonalImages(ctx context.Context, change func(map[stri
 		var err error
 		doc, err = decodeImagePackDocument(raw)
 		if err != nil {
-			return err
+			return typ, nil, nil, err
 		}
 	}
 	images := make(map[string]any)
@@ -88,8 +161,21 @@ func (s *Service) changePersonalImages(ctx context.Context, change func(map[stri
 		var ok bool
 		images, ok = value.(map[string]any)
 		if !ok {
-			return ErrImagePackInvalid
+			return typ, nil, nil, ErrImagePackInvalid
 		}
+	}
+	return typ, doc, images, nil
+}
+
+func (s *Service) changePersonalImages(ctx context.Context, change func(map[string]any) (bool, error)) error {
+	if s == nil || s.client == nil || s.client.Client == nil || s.client.Account == nil {
+		return ErrClientUnavailable
+	}
+	s.personalImagePackMu.Lock()
+	defer s.personalImagePackMu.Unlock()
+	typ, doc, images, err := s.loadPersonalImages(ctx)
+	if err != nil {
+		return err
 	}
 	changed, err := change(images)
 	if err != nil || !changed {

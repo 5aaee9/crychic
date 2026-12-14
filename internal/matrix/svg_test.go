@@ -104,6 +104,9 @@ func TestSniffMIMETellsSVGFromXML(t *testing.T) {
 	if got := SniffMIME([]byte("<?xml version=\"1.0\"?><feed/>")); got != "text/xml" {
 		t.Fatalf("SniffMIME(xml) = %q, want text/xml", got)
 	}
+	if got := SniffMIME([]byte("\x00\x00\x00\x1cftypavif\x00\x00\x00\x00")); got != "image/avif" {
+		t.Fatalf("SniffMIME(avif) = %q, want image/avif", got)
+	}
 }
 
 func TestLocalSVGPreviewAndUploadMIME(t *testing.T) {

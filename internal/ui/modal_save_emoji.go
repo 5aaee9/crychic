@@ -89,7 +89,11 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			err := service.SavePersonalImage(ctx, sc, mxc, isSticker, info, t.Body)
+			usages := []string{matrix.ImagePackUsageEmoticon}
+			if isSticker {
+				usages = []string{matrix.ImagePackUsageSticker}
+			}
+			err := service.SavePersonalImage(ctx, sc, mxc, usages, info, t.Body)
 
 			cx.Post(func() {
 				if a.saveEmojiTarget.Get() != t {

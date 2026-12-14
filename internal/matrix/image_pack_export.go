@@ -137,7 +137,7 @@ func exportImagePackZIPWithProgress(ctx context.Context, raw json.RawMessage, fe
 		}
 	}
 	for _, shortcode := range slices.Sorted(maps.Keys(images)) {
-		if !imagePackShortcode.MatchString(shortcode) {
+		if !validImagePackShortcode(shortcode) {
 			return nil, fmt.Errorf("%s: %w", shortcode, ErrImagePackInvalid)
 		}
 		img, ok := images[shortcode].(map[string]any)

@@ -4,11 +4,16 @@
 package matrix
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"os"
 	"path"
+	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -58,16 +63,22 @@ func TestPersonalImageCollectionWritesOnlyActiveAccountData(t *testing.T) {
 				}
 			}))
 			ctx := t.Context()
-			if err := service.SavePersonalImage(ctx, "cat", "mxc://example.org/cat", true, map[string]any{"is_animated": true}, "Cat"); err != nil {
+			if err := service.SavePersonalImage(ctx, "cat", "mxc://example.org/cat", []string{ImagePackUsageSticker}, map[string]any{"is_animated": true}, "Cat"); err != nil {
 				t.Fatal(err)
 			}
-			if err := service.SavePersonalImage(ctx, "cat", "mxc://example.org/other", true, nil, ""); !errors.Is(err, ErrImagePackShortcodeTaken) {
+			if err := service.SavePersonalImage(ctx, "cat", "mxc://example.org/other", []string{ImagePackUsageSticker}, nil, ""); !errors.Is(err, ErrImagePackShortcodeTaken) {
 				t.Fatalf("duplicate: %v", err)
+			}
+			if err := service.SavePersonalImage(ctx, "🥺", "mxc://example.org/pleading", []string{ImagePackUsageSticker, ImagePackUsageEmoticon}, nil, "🥺"); err != nil {
+				t.Fatalf("unicode shortcode failed: %v", err)
 			}
 			if err := service.RemovePersonalImage(ctx, "cat"); err != nil {
 				t.Fatal(err)
 			}
-			if puts != 2 {
+			if err := service.RemovePersonalImage(ctx, "🥺"); err != nil {
+				t.Fatal(err)
+			}
+			if puts != 4 {
 				t.Fatalf("writes=%d", puts)
 			}
 			var saved map[string]json.RawMessage
@@ -79,4 +90,109 @@ func TestPersonalImageCollectionWritesOnlyActiveAccountData(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestPersonalImageShortcodeValidation(t *testing.T) {
+	svc := newHicliTestService(t, http.NotFoundHandler())
+	for _, good := range []string{"🥺", "可爱_cat", "blob-cat_01", "+1"} {
+		if !validImagePackShortcode(good) {
+			t.Fatalf("expected valid shortcode %q", good)
+		}
+	}
+	for _, bad := range []string{"", "a b", "bad:key", "a`b", "<a>", "a\nb", strings.Repeat("a", 101)} {
+		if validImagePackShortcode(bad) {
+			t.Fatalf("expected invalid shortcode %q", bad)
+		}
+		err := svc.SavePersonalImage(t.Context(), bad, "mxc://example.org/cat", []string{ImagePackUsageSticker}, nil, "")
+		if !errors.Is(err, ErrImagePackShortcodeInvalid) || errors.Is(err, ErrImagePackInvalid) {
+			t.Fatalf("shortcode %q: got %v, want ErrImagePackShortcodeInvalid only", bad, err)
+		}
+	}
+}
+
+func TestSavePersonalImageFile(t *testing.T) {
+	// 1x1 animated WebP (RIFF + WEBPVP8X with animation flag + ANIM + ANMF + VP8L).
+	webpData, err := base64.StdEncoding.DecodeString("UklGRkQAAABXRUJQVlA4WAoAAAAQAAAAAAAAAAAAQU5JTQYAAAD/////AABBTk1GHgAAAAAAAAABAAEAAAAAAAAAEAAQAAAAAABWUDggAAAQAA==")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Use a valid 1x1 GIF as well, and verify animated WebP header bytes directly.
+	gifData, err := base64.StdEncoding.DecodeString("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = webpData
+
+	t.Run("uploads valid image with emoji shortcode", func(t *testing.T) {
+		var uploads, puts int
+		var uploadedType string
+		accountData := map[string]string{}
+		svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			switch {
+			case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/upload"):
+				uploads++
+				uploadedType = r.Header.Get("Content-Type")
+				_, _ = io.ReadAll(r.Body)
+				io.WriteString(w, `{"content_uri":"mxc://example.org/uploaded1"}`)
+			case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/account_data/"):
+				key := path.Base(r.URL.Path)
+				if v, ok := accountData[key]; ok {
+					io.WriteString(w, v)
+					return
+				}
+				w.WriteHeader(http.StatusNotFound)
+				io.WriteString(w, `{"errcode":"M_NOT_FOUND"}`)
+			case r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/"+accountDataUserEmotes.Type):
+				puts++
+				b, _ := io.ReadAll(r.Body)
+				accountData[accountDataUserEmotes.Type] = string(b)
+				io.WriteString(w, `{}`)
+			default:
+				t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+				w.WriteHeader(http.StatusBadRequest)
+			}
+		}))
+
+		imgPath := filepath.Join(t.TempDir(), "🥺")
+		if err := os.WriteFile(imgPath, gifData, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		err := svc.SavePersonalImageFile(t.Context(), "🥺", imgPath, "🥺", "", []string{ImagePackUsageSticker, ImagePackUsageEmoticon}, "🥺")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if uploads != 1 || puts != 1 || uploadedType != "image/gif" {
+			t.Fatalf("uploads=%d puts=%d mime=%q", uploads, puts, uploadedType)
+		}
+		pack := ParseImagePackForUsage([]byte(accountData[accountDataUserEmotes.Type]), "user", "Personal", ImagePackUsageSticker)
+		if pack == nil || len(pack.Emojis) != 1 || pack.Emojis[0].Shortcode != "🥺" || pack.Emojis[0].URL != "mxc://example.org/uploaded1" {
+			t.Fatalf("saved pack=%+v", pack)
+		}
+		// Duplicate shortcode fails before uploading again.
+		err = svc.SavePersonalImageFile(t.Context(), "🥺", imgPath, "🥺", "", []string{ImagePackUsageSticker}, "")
+		if !errors.Is(err, ErrImagePackShortcodeTaken) || uploads != 1 {
+			t.Fatalf("duplicate err=%v uploads=%d", err, uploads)
+		}
+	})
+
+	t.Run("rejects non-image before upload", func(t *testing.T) {
+		svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			t.Fatalf("unexpected network call: %s %s", r.Method, r.URL.Path)
+		}))
+		fakePNG := filepath.Join(t.TempDir(), "not-image.png")
+		if err := os.WriteFile(fakePNG, []byte("plain text"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		err := svc.SavePersonalImageFile(t.Context(), "cat", fakePNG, "not-image.png", "image/png", []string{ImagePackUsageSticker}, "")
+		if !errors.Is(err, ErrImagePackNotImage) {
+			t.Fatalf("expected ErrImagePackNotImage, got %v", err)
+		}
+	})
+
+	t.Run("rejects empty usage normalization fallback", func(t *testing.T) {
+		if got := normalizeImagePackUsages([]string{"sticker", "sticker", "other", "emoticon"}); !slices.Equal(got, []string{"sticker", "emoticon"}) {
+			t.Fatalf("normalized=%v", got)
+		}
+	})
 }

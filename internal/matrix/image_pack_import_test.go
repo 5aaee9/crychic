@@ -28,6 +28,7 @@ import (
 
 const packImportRoom id.RoomID = "!room:example.org"
 const importManifest = `{"$schema":"schema/image-pack-v1.schema.json","pack":{"display_name":"New Cats","avatar_url":"media/a.gif"},"images":{"new":{"url":"media/a.gif"},"wave":{"url":"media/b.gif","info":{"thumbnail_url":"media/a.gif","is_animated":true},"x-meta":{"precise":9007199254740993}}}}`
+const unicodeManifest = `{"images":{"🥺":{"url":"media/a.gif"},"可爱":{"url":"media/b.gif"}}}`
 const previousPack = `{"pack":{"display_name":"Old Cats"},"images":{"wave":{"url":"mxc://example.org/old"},"gone":{"url":"mxc://example.org/removed"}}}`
 
 func writePackTestZIP(t *testing.T, manifest string, files map[string]string) string {
@@ -203,6 +204,15 @@ func TestImagePackExportCanBeImported(t *testing.T) {
 	published, err := staged.publishContent(map[string]string{"media/0001.gif": "mxc://example.org/uploaded"})
 	if err != nil || string(published) != `{"images":{"wave":{"info":{"is_animated":true},"url":"mxc://example.org/uploaded"}}}` {
 		t.Fatalf("round trip %s: %v", published, err)
+	}
+
+	unicodeStaged, _, err := readImagePackZIP(t.Context(), writePackTestZIP(t, unicodeManifest, map[string]string{"media/a.gif": "GIF89aA", "media/b.gif": "GIF89aB"}))
+	if err != nil {
+		t.Fatalf("unicode shortcode import: %v", err)
+	}
+	unicodePublished, err := unicodeStaged.publishContent(map[string]string{"media/a.gif": "mxc://example.org/a", "media/b.gif": "mxc://example.org/b"})
+	if err != nil || !strings.Contains(string(unicodePublished), `"🥺"`) || !strings.Contains(string(unicodePublished), `"可爱"`) {
+		t.Fatalf("unicode publish %s: %v", unicodePublished, err)
 	}
 }
 
