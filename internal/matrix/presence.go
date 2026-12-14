@@ -203,7 +203,8 @@ func (s *Service) SetOwnStatusMessage(ctx context.Context, msg string) error {
 // publishPresence sends presence, or the desired presence when it is empty,
 // together with statusMsg, or with the status message the homeserver holds
 // when statusMsg is nil, so presence changes never drop a status set from
-// another client.
+// another client. HiClient.PublishPresence echoes the update back through
+// SyncHooks.Presence (ingestPresence) to update local state and TTL.
 func (s *Service) publishPresence(ctx context.Context, presence event.Presence, statusMsg *string) error {
 	if s.client == nil || s.client.Client == nil || !s.client.IsLoggedIn() {
 		return ErrClientUnavailable
@@ -211,24 +212,8 @@ func (s *Service) publishPresence(ctx context.Context, presence event.Presence, 
 	if presence == "" {
 		presence = s.desiredPresence()
 	}
-	p, msg, err := s.client.PublishPresence(ctx, presence, statusMsg)
-	if err != nil {
-		return err
-	}
-	uid := s.client.Client.UserID
-	s.mu.Lock()
-	if s.presenceFetched != nil {
-		s.presenceFetched[uid] = time.Now()
-	}
-	s.mu.Unlock()
-	changed := false
-	s.store.WithLock(func(st *state.Store) {
-		changed = applyPresenceLocked(st, uid, p, msg)
-	})
-	if changed {
-		s.notify()
-	}
-	return nil
+	_, _, err := s.client.PublishPresence(ctx, presence, statusMsg)
+	return err
 }
 
 // applyPresenceLocked records a user's presence and status message, ignoring

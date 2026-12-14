@@ -134,6 +134,7 @@ func newPresenceTestService(t *testing.T, serverURL string, self id.UserID, mode
 		presenceFetched:  make(map[id.UserID]time.Time),
 		presenceInflight: make(map[id.UserID]bool),
 	}
+	hc.SyncHooks.Presence = s.ingestPresence
 	s.seedInitialPresence()
 	t.Cleanup(s.stopPresenceLoop)
 	return s

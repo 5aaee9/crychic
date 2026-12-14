@@ -89,7 +89,6 @@ type AccountManager struct {
 	sessions         []*AccountSession
 	registry         config.AccountRegistry
 	pending          *AccountSession
-	idle             bool
 	stopped          bool
 	cancel           context.CancelFunc
 	unsub            func()
@@ -334,7 +333,6 @@ func (m *AccountManager) Start(ctx context.Context) {
 	run, cancel := context.WithCancel(ctx)
 	m.cancel = cancel
 	for _, s := range m.sessions {
-		s.Service.SetIdle(m.idle)
 		// Login already starts sync for accounts committed before manager startup.
 		if !s.restored {
 			continue
@@ -589,7 +587,6 @@ func (m *AccountManager) CommitPendingAccount() (*AccountSession, error) {
 	m.pending = nil
 	m.sessions = append(m.sessions, s)
 	m.attach(s)
-	s.Service.SetIdle(m.idle)
 	m.budgetsLocked()
 	m.mu.Unlock()
 	m.activeChanged(prev, s.ID)
@@ -637,15 +634,6 @@ func (m *AccountManager) destroy(ctx context.Context, s *AccountSession) error {
 	s.started.Wait()
 	s.Prefs.Flush()
 	return errors.Join(s.Service.LogoutAndClose(ctx), s.Cache.Close(), config.CleanupAccountDirs(m.baseDirs, s.ID))
-}
-
-func (m *AccountManager) SetIdle(idle bool) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	m.idle = idle
-	for _, s := range m.sessions {
-		s.Service.SetIdle(idle)
-	}
 }
 
 func (m *AccountManager) ApplyNetworkProxy() {
