@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 
+	"crychic/internal/netfault"
 	"crychic/internal/netproxy"
 	"crychic/internal/state"
 )
@@ -15,7 +16,7 @@ func bindClientProxy(c *http.Client, proxy func(*http.Request) (*url.URL, error)
 	if c.Transport == nil {
 		c.Transport = netproxy.CloneDefaultTransport()
 	}
-	if t, ok := c.Transport.(*http.Transport); ok {
+	if t := netfault.BaseTransport(c); t != nil {
 		t.Proxy = proxy
 	}
 }

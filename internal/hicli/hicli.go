@@ -33,6 +33,8 @@ import (
 	"maunium.net/go/mautrix/id"
 	"maunium.net/go/mautrix/pushrules"
 
+	"crychic/internal/netfault"
+
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/hicli/slidingsync"
@@ -550,7 +552,7 @@ func (h *HiClient) ResetNetworkConnections() {
 	}
 	oldClient := h.Client.Client
 	var transportClone *http.Transport
-	if tp, ok := oldClient.Transport.(*http.Transport); ok && tp != nil {
+	if tp := netfault.BaseTransport(oldClient); tp != nil {
 		transportClone = tp.Clone()
 	} else if tp, ok := http.DefaultTransport.(*http.Transport); ok && tp != nil {
 		transportClone = tp.Clone()
@@ -561,6 +563,7 @@ func (h *HiClient) ResetNetworkConnections() {
 		Transport: transportClone,
 		Timeout:   oldClient.Timeout,
 	}
+	netfault.WrapClient(h.Client.Client)
 	oldClient.CloseIdleConnections()
 	if h.firstSyncReceived {
 		transportClone.ResponseHeaderTimeout = h.RequestTimeout

@@ -811,6 +811,18 @@ settingsDevModeOn: You are in developer mode again!
 settingsDevDiagnosticEnter: Restart in Diagnostic Mode
 settingsDevDiagnosticLeave: Restart in Normal Mode
 settingsDevDiagnosticDesc: Restart with detailed logs, performance recording, and a frame rate overlay. Instrumentation adds rendering overhead, so avoid daily use and do not treat its performance as representative.
+settingsDevGroupSimulation: Simulate Faults
+settingsDevSimConnection: Simulate Poor Connection
+settingsDevSimServer: Simulate Poor Server
+settingsDevSimOff: Off
+settingsDevSimConnectionSlow: Slow (3G)
+settingsDevSimConnectionVerySlow: Very slow (2G)
+settingsDevSimConnectionLossy: Lossy
+settingsDevSimServerRateLimited: Rate limited (429)
+settingsDevSimServerFailing: Failing (5xx)
+settingsDevSimServerSilent: Unresponsive
+settingsDevSimServerGarbled: Garbled responses
+settingsSimulationBanner: Simulating network faults
 settingsDevGroupMediaMemory: Media Cache in Memory
 settingsDevMediaMemorySize: Size Limit
 settingsDevMediaMemoryItems: Item Limit

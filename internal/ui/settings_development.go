@@ -12,6 +12,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"crychic/internal/locales"
+	"crychic/internal/netfault"
 )
 
 var logLevelChoices = []zerolog.Level{zerolog.TraceLevel, zerolog.DebugLevel, zerolog.InfoLevel, zerolog.WarnLevel, zerolog.ErrorLevel}
@@ -131,7 +132,174 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 					func() { s.app.openLogsFolder(s.cx) },
 				),
 			),
+			s.simulationGroup(pageCx),
 			s.mediaMemoryGroup(pageCx),
+		},
+	}
+}
+
+var connectionSimChoices = []netfault.Connection{
+	netfault.ConnectionOff,
+	netfault.ConnectionSlow,
+	netfault.ConnectionVerySlow,
+	netfault.ConnectionLossy,
+}
+
+var serverSimChoices = []netfault.Server{
+	netfault.ServerOff,
+	netfault.ServerRateLimited,
+	netfault.ServerFailing,
+	netfault.ServerSilent,
+	netfault.ServerGarbled,
+}
+
+func connectionSimLabel(cx *core.Scope, c netfault.Connection) string {
+	switch c {
+	case netfault.ConnectionSlow:
+		return locales.SettingsDevSimConnectionSlow(cx)
+	case netfault.ConnectionVerySlow:
+		return locales.SettingsDevSimConnectionVerySlow(cx)
+	case netfault.ConnectionLossy:
+		return locales.SettingsDevSimConnectionLossy(cx)
+	}
+	return locales.SettingsDevSimOff(cx)
+}
+
+func serverSimLabel(cx *core.Scope, s netfault.Server) string {
+	switch s {
+	case netfault.ServerRateLimited:
+		return locales.SettingsDevSimServerRateLimited(cx)
+	case netfault.ServerFailing:
+		return locales.SettingsDevSimServerFailing(cx)
+	case netfault.ServerSilent:
+		return locales.SettingsDevSimServerSilent(cx)
+	case netfault.ServerGarbled:
+		return locales.SettingsDevSimServerGarbled(cx)
+	}
+	return locales.SettingsDevSimOff(cx)
+}
+
+// simulationGroup picks the link and homeserver faults to simulate. The
+// choice lasts until the app quits.
+func (s *settingsState) simulationGroup(cx *core.Scope) core.Node {
+	rows := func(choices int, label func(int) string, active func(int) bool, selectChoice func(int)) []core.Node {
+		items := make([]core.Node, 0, choices)
+		for i := range choices {
+			items = append(items, s.app.adwContextMenuRadioItemFunc(
+				nil,
+				func() string { return label(i) },
+				func() bool { return active(i) },
+				func() { selectChoice(i) },
+			))
+		}
+		return items
+	}
+	connItems := rows(len(connectionSimChoices),
+		func(i int) string { return connectionSimLabel(cx, connectionSimChoices[i]) },
+		func(i int) bool { return s.app.netFault.Get().Connection == connectionSimChoices[i] },
+		func(i int) {
+			s.app.setNetFault(netfault.Config{Connection: connectionSimChoices[i], Server: s.app.netFault.Get().Server})
+		},
+	)
+	serverItems := rows(len(serverSimChoices),
+		func(i int) string { return serverSimLabel(cx, serverSimChoices[i]) },
+		func(i int) bool { return s.app.netFault.Get().Server == serverSimChoices[i] },
+		func(i int) {
+			s.app.setNetFault(netfault.Config{Connection: s.app.netFault.Get().Connection, Server: serverSimChoices[i]})
+		},
+	)
+	return s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsDevGroupSimulation(cx) }, nil,
+		s.app.adwComboRowFunc(cx,
+			func() string { return locales.SettingsDevSimConnection(cx) },
+			func() string { return connectionSimLabel(cx, s.app.netFault.Get().Connection) },
+			nil,
+			"settings-sim-connection",
+			connItems...,
+		),
+		s.app.adwComboRowFunc(cx,
+			func() string { return locales.SettingsDevSimServer(cx) },
+			func() string { return serverSimLabel(cx, s.app.netFault.Get().Server) },
+			nil,
+			"settings-sim-server",
+			serverItems...,
+		),
+	)
+}
+
+// setNetFault applies a simulated network fault at once. The choice is not
+// saved and ends with the process.
+func (a *App) setNetFault(c netfault.Config) {
+	if a.netFault == nil || a.netFault.Get() == c {
+		return
+	}
+	netfault.Set(c)
+	a.netFault.Set(c)
+	// Existing connections were dialed before the choice; reconnect them.
+	if a.accounts != nil {
+		go a.accounts.ApplyNetworkProxy()
+	}
+}
+
+// simulationBanner is a top-center pill shown while a network fault is
+// simulated, so the degraded run is not mistaken for a real failure.
+// Pressing it opens Developer settings, where the simulation is turned off.
+func (a *App) simulationBanner(cx *core.Scope) core.Node {
+	return core.Show{
+		When: func() bool { return a.netFault != nil && !a.netFault.Get().Off() },
+		Then: func(cx *core.Scope) core.Node {
+			return core.View{
+				Style: core.Style{
+					Position:       core.Absolute,
+					Top:            core.Pt(0),
+					Left:           core.Pt(0),
+					Right:          core.Pt(0),
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+					PointerEvents:  core.PointerEventsNone,
+				},
+				Children: []core.Node{
+					core.View{
+						OnPress:       func(core.PressEvent) { a.openSettingsTab("development") },
+						PointerEvents: core.PointerEventsOn,
+						StyleFunc: func() core.Style {
+							p := a.roles()
+							top := core.Points(12)
+							if a.diagnosticState != nil && a.diagnosticState.Get() != diagnosticOff {
+								top = 52
+							}
+							return core.Style{
+								Background:   p.Accent,
+								Cursor:       core.CursorPointer,
+								CornerRadius: 999,
+								Padding:      edgesXY(14, 6),
+								Margin:       core.Edges{Top: top},
+								Direction:    core.Row,
+								AlignItems:   core.AlignCenter,
+								Gap:          8,
+								Hover:        &core.Style{Background: p.AccentHover},
+							}
+						},
+						Children: []core.Node{
+							core.Icon{
+								SVG: lucide.Cable(),
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: 13, Color: a.roles().OnAccent}
+								},
+							},
+							core.Text{
+								ContentFunc: func() string { return locales.SettingsSimulationBanner(cx) },
+								StyleFunc: func() core.Style {
+									return core.Style{
+										Color:      a.roles().OnAccent,
+										FontSize:   13,
+										FontWeight: core.FontWeightMedium,
+									}
+								},
+							},
+						},
+					},
+				},
+			}
 		},
 	}
 }

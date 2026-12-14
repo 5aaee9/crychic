@@ -27,6 +27,7 @@ import (
 	"crychic/internal/applog"
 	"crychic/internal/config"
 	"crychic/internal/matrix"
+	"crychic/internal/netfault"
 	"crychic/internal/netproxy"
 	"crychic/internal/profiling"
 	"crychic/internal/state"
@@ -181,6 +182,7 @@ func main() {
 		}
 		proxyRouter.Apply(prefs.Proxy, proxyPassword)
 		netproxy.InstallDefault(proxyRouter)
+		netfault.WrapDefaultTransport()
 
 		store := state.NewStore()
 		app = ui.NewApp(dirs, prefsStore, store)

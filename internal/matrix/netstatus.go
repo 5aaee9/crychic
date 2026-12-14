@@ -19,6 +19,7 @@ import (
 	"go.mau.fi/util/exsync"
 	"maunium.net/go/mautrix"
 
+	"crychic/internal/netfault"
 	"crychic/internal/netproxy"
 	"crychic/internal/state"
 )
@@ -308,13 +309,14 @@ func (m *netMeter) meterClient(c *http.Client) {
 	if m == nil || c == nil {
 		return
 	}
-	switch t := c.Transport.(type) {
-	case nil:
+	if tp := netfault.BaseTransport(c); tp != nil {
+		tp.DialContext = m.wrapDial(tp.DialContext)
+		return
+	}
+	if c.Transport == nil {
 		tp := netproxy.CloneDefaultTransport()
 		tp.DialContext = m.wrapDial(tp.DialContext)
 		c.Transport = tp
-	case *http.Transport:
-		t.DialContext = m.wrapDial(t.DialContext)
 	}
 }
 
@@ -566,7 +568,7 @@ func (s *Service) startNetMeter() {
 	s.net = m
 	cli := s.client.Client
 	m.meterClient(cli.Client)
-	if tp, ok := cli.Client.Transport.(*http.Transport); ok {
+	if tp := netfault.BaseTransport(cli.Client); tp != nil {
 		// Ping idle HTTP/2 connections so a dead one fails in seconds, not
 		// at the next request timeout. Clones keep it.
 		tp.HTTP2 = &http.HTTP2Config{SendPingTimeout: 15 * time.Second, PingTimeout: 10 * time.Second}

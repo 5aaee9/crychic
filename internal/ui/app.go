@@ -20,6 +20,7 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/netfault"
 	"crychic/internal/netproxy"
 	"crychic/internal/secretstore"
 	"crychic/internal/state"
@@ -93,6 +94,7 @@ type App struct {
 	recentReactions                  *core.Signal[[]string]
 	developerMode                    *core.Signal[bool]
 	showMessageProperties            *core.Signal[bool]
+	netFault                         *core.Signal[netfault.Config]
 	logLevel                         *core.Signal[zerolog.Level]
 	presenceMode                     *core.Signal[config.PresenceMode]
 	autoAwayMinutes                  *core.Signal[int]
@@ -914,6 +916,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.recentReactions = core.NewSignalFunc(cx, slices.Clone(accPrefs.RecentReactions), nil)
 	a.developerMode = core.NewSignal(cx, prefs.DeveloperMode)
 	a.showMessageProperties = core.NewSignal(cx, prefs.ShowMessageProperties)
+	a.netFault = core.NewSignal(cx, netfault.Get())
 	a.logLevel = core.NewSignal(cx, zerolog.GlobalLevel())
 	a.presenceMode = core.NewSignal(cx, accPrefs.PresenceMode)
 	a.autoAwayMinutes = core.NewSignal(cx, accPrefs.AutoAwayMinutes)
@@ -1209,6 +1212,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					a.messageExportOverlay(cx),
 					a.toastOverlay(cx),
 					a.diagnosticBanner(cx),
+					a.simulationBanner(cx),
 					a.changePasswordDialog(cx),
 					a.addThreePIDDialog(cx),
 					a.removeThreePIDDialog(cx),

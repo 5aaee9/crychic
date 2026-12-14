@@ -11,7 +11,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -34,6 +33,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/netfault"
 )
 
 type syncContext struct {
@@ -195,7 +195,7 @@ func (h *HiClient) postProcessSyncResponse(ctx context.Context, resp *mautrix.Re
 		if h.RequestTimeout < 1*time.Minute {
 			h.RequestTimeout = 1 * time.Minute
 		}
-		if tp, ok := h.Client.Client.Transport.(*http.Transport); ok {
+		if tp := netfault.BaseTransport(h.Client.Client); tp != nil {
 			tp.ResponseHeaderTimeout = h.RequestTimeout
 		}
 		h.Client.Client.Timeout = 3 * h.RequestTimeout

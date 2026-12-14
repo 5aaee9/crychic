@@ -18,6 +18,7 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"crychic/internal/cache"
+	"crychic/internal/netfault"
 	"crychic/internal/netproxy"
 )
 
@@ -150,6 +151,7 @@ func newMediaManager(client mediaSession, cacheStore *cache.Store, r *netproxy.R
 	}
 	for _, c := range []*http.Client{m.httpClient, m.imageClient, m.fileClient} {
 		bindClientProxy(c, r.Proxy)
+		netfault.WrapClient(c)
 	}
 	m.publicClient = newPublicHTTPClient(r)
 	m.publicClient.Timeout = 10 * time.Second

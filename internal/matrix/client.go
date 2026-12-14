@@ -25,6 +25,7 @@ import (
 
 	"crychic/internal/cache"
 	"crychic/internal/config"
+	"crychic/internal/netfault"
 	"crychic/internal/netproxy"
 	"crychic/internal/secretstore"
 	"crychic/internal/state"
@@ -274,6 +275,9 @@ func (s *Service) openClient(ctx context.Context, secrets secretstore.Store) err
 	s.client.Client.UserAgent = userAgent()
 	s.observeHomeserverTLS(s.client.Client)
 	s.startNetMeter()
+	// Wrap after the meter, so the fault dial stays outermost and survives
+	// the transport clone that ResetNetworkConnections makes.
+	netfault.WrapClient(s.client.Client.Client)
 	s.seedInitialPresence()
 	s.client.SetKeyBackupUploadEnabled(false)
 	s.client.SyncHooks = hicli.SyncHooks{
