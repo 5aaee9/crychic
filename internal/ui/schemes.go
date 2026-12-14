@@ -33,7 +33,7 @@ func PaletteFor(v theme.Variant, c config.Contrast, accent config.AccentChoice) 
 	}
 	paletteCacheMu.RUnlock()
 
-	p := paletteOf(v.RampFor(c), theme.Derive(v, c, accent))
+	p := paletteOf(theme.Derive(v, c, accent))
 
 	paletteCacheMu.Lock()
 	paletteCache[key] = p

@@ -326,7 +326,7 @@ func (a *App) diagnosticBanner(cx *core.Scope) core.Node {
 								Direction:    core.Row,
 								AlignItems:   core.AlignCenter,
 								Gap:          8,
-								Hover:        &core.Style{Background: p.Lavender},
+								Hover:        &core.Style{Background: p.AccentHover},
 							}
 						},
 						Children: []core.Node{

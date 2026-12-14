@@ -233,7 +233,7 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 							SVG: lucide.Check(),
 							StyleFunc: func() core.Style {
 								p := s.app.palette()
-								fg := theme.OnColor(swatchColor(), p.Crust, p.Text)
+								fg := theme.OnColor(swatchColor(), p.RailBG, p.Text)
 								return core.Style{FontSize: 13, Color: fg}
 							},
 						}

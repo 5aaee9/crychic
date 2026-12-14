@@ -74,7 +74,7 @@ func (a *App) adwAvatarForService(
 								ContentFunc: abbr,
 								StyleFunc: func() core.Style {
 									return core.Style{
-										Color:      a.palette().Crust,
+										Color:      a.palette().OnIdentity,
 										FontSize:   fontSize,
 										FontWeight: core.FontWeightBold,
 									}

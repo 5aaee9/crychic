@@ -116,7 +116,7 @@ func hexRGB(c core.Color) string {
 
 func backdropSVGs(p Palette) []*core.SVG {
 	key := backdropCacheKey{
-		accents: [6]core.Color{p.Blue, p.Lavender, p.Teal, p.Mauve, p.Sapphire, p.Sky},
+		accents: p.Backdrop,
 		stroke:  p.Overlay1,
 		light:   !p.ViewBG.Dark(),
 	}

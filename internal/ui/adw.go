@@ -491,7 +491,7 @@ func (a *App) adwCloseButton(cx *core.Scope, onPress func()) core.Node {
 			p := a.palette()
 			bg := p.Surface0
 			if pressed.Get() {
-				bg = p.Maroon
+				bg = p.ActiveBG.Over(p.Red)
 			} else if hovered.Get() {
 				bg = p.Red
 			}

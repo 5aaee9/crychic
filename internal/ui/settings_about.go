@@ -207,7 +207,7 @@ func (a *App) aboutEntityPill(cx *core.Scope, ent aboutEntity) core.Node {
 					Content: abbr,
 					StyleFunc: func() core.Style {
 						return core.Style{
-							Color:      a.palette().Crust,
+							Color:      a.palette().OnIdentity,
 							FontSize:   8,
 							LineHeight: 10,
 							FontWeight: core.FontWeightBold,

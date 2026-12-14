@@ -45,8 +45,10 @@ func TestDeriveReadableInEveryVariant(t *testing.T) {
 	for _, v := range Builtin {
 		for _, c := range []config.Contrast{config.ContrastSoft, config.ContrastStandard, config.ContrastHard} {
 			r := Derive(v, c, config.AccentDefault)
-			if r.View.Dark() != v.Dark {
-				t.Errorf("%s/%s view %#08x has the wrong appearance", v.ID, c, uint32(r.View))
+			for _, s := range []core.Color{r.View, r.Card, r.Popover, r.Field} {
+				if s.Dark() != v.Dark {
+					t.Errorf("%s/%s surface %#08x has the wrong appearance", v.ID, c, uint32(s))
+				}
 			}
 			if x := Contrast(r.Accent, r.OnAccent); x < 3 {
 				t.Errorf("%s/%s OnAccent contrasts %.2f", v.ID, c, x)

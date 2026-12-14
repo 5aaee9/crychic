@@ -456,14 +456,14 @@ func (a *App) copySelectedConversation(cx *core.Scope) {
 	a.clearMessageSelection()
 }
 
-func (p Palette) messageSelectedBG() core.Color {
+func messageSelectedBG(p Palette) core.Color {
 	if !p.ViewBG.Dark() {
 		return p.Blue.Faded(0.11)
 	}
 	return p.Blue.Faded(0.14)
 }
 
-func (p Palette) messageSelectedHoverBG() core.Color {
+func messageSelectedHoverBG(p Palette) core.Color {
 	if !p.ViewBG.Dark() {
 		return p.Blue.Faded(0.16)
 	}

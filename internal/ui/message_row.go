@@ -1599,8 +1599,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			bg := core.Transparent
 			hoverBG := p.HoverBG
 			if isMsgSelected() {
-				bg = p.messageSelectedBG()
-				hoverBG = p.messageSelectedHoverBG()
+				bg = messageSelectedBG(p)
+				hoverBG = messageSelectedHoverBG(p)
 			} else if m := msgAt(); m != nil && m.EventID != "" && a.highlightedEvent != nil && a.highlightedEvent.Get() == m.EventID {
 				bg = p.ActiveBG
 			}

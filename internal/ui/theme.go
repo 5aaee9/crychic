@@ -10,12 +10,9 @@ import (
 	"crychic/internal/theme"
 )
 
-// Palette holds Catppuccin colors mapped to Libadwaita semantic roles.
+// Palette holds the scheme's colors under the names the UI used before
+// theme.Roles; it goes once every reader uses Roles.
 type Palette struct {
-	// Catppuccin base ramp
-	Crust    core.Color
-	Mantle   core.Color
-	Base     core.Color
 	Surface0 core.Color
 	Surface1 core.Color
 	Surface2 core.Color
@@ -25,21 +22,12 @@ type Palette struct {
 	Subtext1 core.Color
 	Text     core.Color
 
-	// Catppuccin accents
-	Blue     core.Color
-	Sapphire core.Color
-	Sky      core.Color
-	Teal     core.Color
-	Green    core.Color
-	Yellow   core.Color
-	Peach    core.Color
-	Maroon   core.Color
-	Red      core.Color
-	Pink     core.Color
-	Mauve    core.Color
-	Lavender core.Color
+	Blue   core.Color
+	Green  core.Color
+	Yellow core.Color
+	Red    core.Color
+	Info   core.Color
 
-	// Libadwaita semantic surfaces
 	RailBG      core.Color
 	SidebarBG   core.Color
 	ViewBG      core.Color
@@ -49,25 +37,22 @@ type Palette struct {
 	HoverBG     core.Color
 	ActiveBG    core.Color
 	AccentFG    core.Color
+	AccentHover core.Color
 	Hairline    core.Color
 	CardBorder  core.Color
 	FocusRing   core.Color
 	SelectionBG core.Color
 	ShadowColor core.Color
+	Raised      core.Color
 
-	// Raised is the selected segment of a toggle group.
-	Raised core.Color
-
-	// Deterministic 10-color user/room palette
-	Users [10]core.Color
+	Users      [10]core.Color
+	OnIdentity core.Color
+	Backdrop   [6]core.Color
 }
 
-// paletteOf lays out ramp and the roles derived from it as a Palette.
-func paletteOf(ramp theme.Ramp, r theme.Roles) Palette {
+// paletteOf lays out roles as a Palette.
+func paletteOf(r theme.Roles) Palette {
 	return Palette{
-		Crust:       ramp[theme.Crust],
-		Mantle:      ramp[theme.Mantle],
-		Base:        ramp[theme.Base],
 		Surface0:    r.Fill,
 		Surface1:    r.FillStrong,
 		Surface2:    r.FillStronger,
@@ -77,17 +62,10 @@ func paletteOf(ramp theme.Ramp, r theme.Roles) Palette {
 		Subtext1:    r.TextSecondary,
 		Text:        r.Text,
 		Blue:        r.Accent,
-		Sapphire:    ramp[theme.Sapphire],
-		Sky:         ramp[theme.Sky],
-		Teal:        ramp[theme.Teal],
 		Green:       r.Success,
 		Yellow:      r.Warning,
-		Peach:       ramp[theme.Peach],
-		Maroon:      ramp[theme.Maroon],
 		Red:         r.Danger,
-		Pink:        ramp[theme.Pink],
-		Mauve:       ramp[theme.Mauve],
-		Lavender:    ramp[theme.Lavender],
+		Info:        r.Info,
 		RailBG:      r.Rail,
 		SidebarBG:   r.Sidebar,
 		ViewBG:      r.View,
@@ -97,6 +75,7 @@ func paletteOf(ramp theme.Ramp, r theme.Roles) Palette {
 		HoverBG:     r.Hover,
 		ActiveBG:    r.Active,
 		AccentFG:    r.OnAccent,
+		AccentHover: r.AccentHover,
 		Hairline:    r.Hairline,
 		CardBorder:  r.Border,
 		FocusRing:   r.Focus,
@@ -104,6 +83,8 @@ func paletteOf(ramp theme.Ramp, r theme.Roles) Palette {
 		ShadowColor: r.Shadow,
 		Raised:      r.Raised,
 		Users:       r.Identity,
+		OnIdentity:  r.OnIdentity,
+		Backdrop:    r.Backdrop,
 	}
 }
 

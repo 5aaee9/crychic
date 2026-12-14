@@ -309,7 +309,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() mat
 			}
 			return out
 		},
-		func() core.Color { return p().Teal },
+		func() core.Color { return p().Info },
 	)
 	totals := core.Text{
 		ContentFunc: func() string {
