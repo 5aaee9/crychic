@@ -588,7 +588,7 @@ func (a *App) buildRoomSettingsSections(
 						FlexShrink: core.NoShrink,
 						FontFamily: core.FontMonospace,
 						FontSize:   13,
-						Color:      a.palette().Overlay1,
+						Color:      a.roles().TextSubtle,
 					}
 				},
 			})
@@ -631,7 +631,7 @@ func (a *App) buildRoomSettingsSections(
 						MinWidth:     core.Pt(0),
 						Padding:      edgesXY(6, 3),
 						CornerRadius: 6,
-						Background:   a.palette().HoverBG,
+						Background:   a.roles().Hover,
 						Overflow:     core.Hidden,
 					}
 				},
@@ -645,7 +645,7 @@ func (a *App) buildRoomSettingsSections(
 								MinWidth:   core.Pt(0),
 								FontFamily: core.FontMonospace,
 								FontSize:   12.5,
-								Color:      a.palette().Subtext0,
+								Color:      a.roles().TextMuted,
 							}
 						},
 					},
