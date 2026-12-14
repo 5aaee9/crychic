@@ -34,6 +34,7 @@ const (
 type unrenderedTailHomeserver struct {
 	// reactionOnly drops the message from the first page.
 	reactionOnly bool
+	beforePage   func()
 
 	mu    sync.Mutex
 	froms []string
@@ -45,6 +46,9 @@ func (f *unrenderedTailHomeserver) ServeHTTP(w http.ResponseWriter, r *http.Requ
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte(`{"errcode":"M_UNRECOGNIZED","error":"unexpected"}`))
 		return
+	}
+	if f.beforePage != nil {
+		f.beforePage()
 	}
 	from := r.URL.Query().Get("from")
 	f.mu.Lock()
@@ -144,6 +148,100 @@ func timelineHas(svc *Service, eventID id.EventID) bool {
 		found = st.MessageIndexLocked(paginateRoom, eventID) >= 0
 	})
 	return found
+}
+
+func waitPaginationQueue(t *testing.T, svc *Service, n int) {
+	t.Helper()
+	for deadline := time.Now().Add(3 * time.Second); time.Now().Before(deadline); {
+		svc.mu.Lock()
+		got := len(svc.paginationQueue[paginateRoom])
+		svc.mu.Unlock()
+		if got == n {
+			return
+		}
+		time.Sleep(time.Millisecond)
+	}
+	t.Fatalf("pagination queue did not reach %d", n)
+}
+
+func TestPaginationSharesHistorySearchPage(t *testing.T) {
+	for _, anchor := range []bool{false, true} {
+		t.Run(map[bool]string{false: "scroll", true: "anchor"}[anchor], func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			resume := make(chan struct{})
+			started := make(chan struct{})
+			hs := &unrenderedTailHomeserver{beforePage: sync.OnceFunc(func() {
+				close(started)
+				select {
+				case <-resume:
+				case <-ctx.Done():
+				}
+			})}
+			svc := newUnrenderedTailService(t, hs)
+			var wg sync.WaitGroup
+			wg.Go(func() { svc.searchHistory(ctx, paginateRoom) })
+			select {
+			case <-started:
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+			wg.Go(func() {
+				if anchor {
+					if !svc.LoadMessageContext(ctx, paginateRoom, paginateMiddle) {
+						t.Error("anchor not loaded")
+					}
+				} else if err := svc.PaginateOlder(ctx, paginateRoom); err != nil {
+					t.Error(err)
+				}
+			})
+			waitPaginationQueue(t, svc, 2)
+			close(resume)
+			wg.Wait()
+			if !timelineHas(svc, paginateMiddle) || len(hs.seenFroms()) != 1 {
+				t.Fatalf("expected cached middle message, requests: %v", hs.seenFroms())
+			}
+		})
+	}
+}
+
+func TestRoomPaginationPriorityAndCancellation(t *testing.T) {
+	svc := newUnrenderedTailService(t, &unrenderedTailHomeserver{})
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	release, err := svc.acquireRoomPagination(ctx, paginateRoom, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	order := make(chan bool, 2)
+	enqueue := func(ctx context.Context, foreground bool) {
+		done, err := svc.acquireRoomPagination(ctx, paginateRoom, foreground)
+		if err == nil {
+			order <- foreground
+			done()
+		}
+	}
+	go enqueue(ctx, false)
+	waitPaginationQueue(t, svc, 2)
+	child, stop := context.WithCancel(ctx)
+	go enqueue(child, true)
+	waitPaginationQueue(t, svc, 3)
+	stop()
+	waitPaginationQueue(t, svc, 2)
+	go enqueue(ctx, true)
+	waitPaginationQueue(t, svc, 3)
+	release()
+	for _, want := range []bool{true, false} {
+		select {
+		case got := <-order:
+			if got != want {
+				t.Fatalf("foreground=%v, want %v", got, want)
+			}
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		}
+	}
+	waitPaginationQueue(t, svc, 0)
 }
 
 // Each history request must continue below every event already fetched, not

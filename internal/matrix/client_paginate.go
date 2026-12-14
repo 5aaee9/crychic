@@ -5,12 +5,72 @@ package matrix
 
 import (
 	"context"
+	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/state"
+	"slices"
 	"sync"
 
 	"crychic/internal/hicli/database"
 	"maunium.net/go/mautrix/id"
 )
+
+type paginationWaiter struct {
+	foreground bool
+	ready      chan struct{}
+}
+
+// The head owns the room until its page is committed. Insert foreground
+// requests before queued searches, never before the current owner.
+func (s *Service) acquireRoomPagination(ctx context.Context, roomID id.RoomID, foreground bool) (func(), error) {
+	w := paginationWaiter{foreground, make(chan struct{})}
+	s.mu.Lock()
+	q := s.paginationQueue[roomID]
+	i := len(q)
+	if foreground {
+		for i > 1 && !q[i-1].foreground {
+			i--
+		}
+	}
+	s.paginationQueue[roomID] = slices.Insert(q, i, w)
+	if i == 0 {
+		close(w.ready)
+	}
+	s.mu.Unlock()
+
+	release := func() {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		q := s.paginationQueue[roomID]
+		i := slices.Index(q, w)
+		q = slices.Delete(q, i, i+1)
+		if len(q) == 0 {
+			delete(s.paginationQueue, roomID)
+			return
+		}
+		s.paginationQueue[roomID] = q
+		if i == 0 {
+			close(q[0].ready)
+		}
+	}
+	select {
+	case <-ctx.Done():
+	case <-w.ready:
+	}
+	if err := ctx.Err(); err != nil {
+		release()
+		return nil, err
+	}
+	return release, nil
+}
+
+func (s *Service) paginatePage(ctx context.Context, roomID id.RoomID, cursor database.TimelineRowID, limit int) (*jsoncmd.PaginationResponse, error) {
+	release, err := s.acquireRoomPagination(ctx, roomID, true)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	return s.client.Paginate(ctx, roomID, cursor, limit, false)
+}
 
 func (s *Service) evictInactiveRooms(roomIDs []id.RoomID) {
 	if len(roomIDs) == 0 {
@@ -89,7 +149,7 @@ func (s *Service) EnsureRoomLoaded(ctx context.Context, roomID id.RoomID) {
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		resp, err := s.client.Paginate(ctx, roomID, 0, 50, false)
+		resp, err := s.paginatePage(ctx, roomID, 0, 50)
 		if err != nil {
 			s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to paginate room")
 			return
@@ -197,7 +257,7 @@ func (s *Service) PaginateOlder(ctx context.Context, roomID id.RoomID) error {
 
 	cursor := earliest
 	for {
-		resp, err := s.client.Paginate(ctx, roomID, cursor, 40, false)
+		resp, err := s.paginatePage(ctx, roomID, cursor, 40)
 		if err != nil {
 			s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("PaginateOlder failed")
 			return err
@@ -250,7 +310,7 @@ func (s *Service) LoadMessageContext(ctx context.Context, roomID id.RoomID, targ
 
 	const maxPages = 12
 	for page := 0; page < maxPages; page++ {
-		resp, err := s.client.Paginate(ctx, roomID, cursor, 50, false)
+		resp, err := s.paginatePage(ctx, roomID, cursor, 50)
 		if err != nil {
 			s.log.Warn().Err(err).Stringer("room_id", roomID).Stringer("target_event_id", targetEventID).Msg("Failed to load message context")
 			return false

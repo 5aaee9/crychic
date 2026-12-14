@@ -169,7 +169,12 @@ func (s *Service) searchHistory(ctx context.Context, roomID id.RoomID) (finished
 	}
 	self := s.selfUserID()
 	for fetched := 0; fetched < historySearchLimit; {
+		release, err := s.acquireRoomPagination(ctx, roomID, false)
+		if err != nil {
+			return false
+		}
 		resp, err := cli.PaginateServer(ctx, roomID, historySearchPage, false)
+		release()
 		if errors.Is(err, hicli.ErrPaginationAlreadyInProgress) {
 			// The open room is being paginated by the user; that fills the timeline too.
 			return true

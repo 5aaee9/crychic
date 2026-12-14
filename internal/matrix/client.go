@@ -137,6 +137,7 @@ type Service struct {
 	activeSpace               id.RoomID
 	activeRoom                id.RoomID
 	loadedRooms               map[id.RoomID]bool
+	paginationQueue           map[id.RoomID][]paginationWaiter
 	paginating                map[id.RoomID]bool
 	focusedPaginating         map[focusedPaginateKey]bool
 	roomLRU                   *roomLRU
@@ -183,6 +184,7 @@ func NewService(dirs config.Dirs, log zerolog.Logger, store *state.Store, cacheS
 		onChange:               onChange,
 		notifications:          newNotificationQueue(),
 		loadedRooms:            make(map[id.RoomID]bool),
+		paginationQueue:        make(map[id.RoomID][]paginationWaiter),
 		paginating:             make(map[id.RoomID]bool),
 		focusedPaginating:      make(map[focusedPaginateKey]bool),
 		roomLRU:                newRoomLRU(maxLoadedRoomsInMemory),
