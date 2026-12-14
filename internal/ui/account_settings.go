@@ -228,6 +228,7 @@ type settingsState struct {
 	matrixEncryptionOpen *core.Signal[bool]
 	stickersTab          *core.Signal[string]
 	previewPack          *core.Signal[*matrix.ImagePackSubscription]
+	selectedLicense      *core.Signal[*licenseEntry]
 	// flash is the title of the row a search found.
 	flash *core.Signal[string]
 }
@@ -258,6 +259,7 @@ func newSettingsState(cx *core.Scope, a *App) *settingsState {
 		matrixEncryptionOpen: core.NewSignal(cx, false),
 		stickersTab:          core.NewSignal(cx, "subscribed"),
 		previewPack:          core.NewSignal[*matrix.ImagePackSubscription](cx, nil),
+		selectedLicense:      core.NewSignal[*licenseEntry](cx, nil),
 		flash:                core.NewSignal(cx, ""),
 	}
 	return s
@@ -706,6 +708,7 @@ func (s *settingsState) installEffects() {
 		s.cx.Untrack(func() {
 			s.matrixEncryptionOpen.Set(false)
 			s.previewPack.Set(nil)
+			s.selectedLicense.Set(nil)
 			if sub != "" {
 				s.subpages.Set([]string{sub})
 			} else {
@@ -1086,6 +1089,23 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 					s.refreshControl(s.cx, s.showServer, s.serverView.loading.Get, locales.SettingsServerRefresh, func() {
 						s.app.refreshServerInfo(s.cx, s.serverView)
 					}),
+					core.Show{
+						When: s.showLicenseDetail,
+						Then: func(cx *core.Scope) core.Node {
+							return s.app.adwIconButtonFunc(
+								cx,
+								lucide.Copy,
+								func() string { return locales.SettingsAboutCopyLicense(cx) },
+								nil,
+								func() {
+									if doc := s.selectedLicense.GetUntracked(); doc != nil && doc.text != "" {
+										cx.SetClipboard(doc.text)
+										s.app.showToast(locales.SettingsAboutCopiedLicense(cx))
+									}
+								},
+							)
+						},
+					},
 				},
 			},
 			core.Scroll{
@@ -1124,6 +1144,10 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 			}},
 			core.Show{When: s.showStickersRoot, Then: s.stickersPage},
 			core.Show{When: s.showPackPreview, Then: s.packPreviewPage},
+			core.Show{When: s.showLicenses, Then: func(cx *core.Scope) core.Node {
+				return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{s.licensesPage(cx)}}
+			}},
+			core.Show{When: s.showLicenseDetail, Then: s.licenseDetailPage},
 		},
 	}
 }
@@ -1145,6 +1169,10 @@ func (s *settingsState) currentSubpage() string {
 		}
 	case "devices", "server":
 		if sec == "account" {
+			return top
+		}
+	case "licenses", "license-detail":
+		if sec == "about" {
 			return top
 		}
 	}
@@ -1173,6 +1201,9 @@ func (s *settingsState) popSubpage() {
 	if len(stack) == 0 {
 		return
 	}
+	if stack[len(stack)-1] == "license-detail" {
+		s.selectedLicense.Set(nil)
+	}
 	if len(stack) == 1 {
 		s.subpages.Set(nil)
 		return
@@ -1188,6 +1219,7 @@ func (s *settingsState) clearSubpages() {
 	}
 	s.matrixEncryptionOpen.Set(false)
 	s.previewPack.Set(nil)
+	s.selectedLicense.Set(nil)
 }
 
 func (s *settingsState) showTranslation() bool {
@@ -1206,6 +1238,14 @@ func (s *settingsState) showServer() bool {
 	return s.activeSection() == "account" && s.currentSubpage() == "server"
 }
 
+func (s *settingsState) showLicenses() bool {
+	return s.activeSection() == "about" && s.currentSubpage() == "licenses"
+}
+
+func (s *settingsState) showLicenseDetail() bool {
+	return s.activeSection() == "about" && s.currentSubpage() == "license-detail" && s.selectedLicense.Get() != nil
+}
+
 func (s *settingsState) subpageTitle(cx *core.Scope, key string) string {
 	switch key {
 	case "translation":
@@ -1216,6 +1256,10 @@ func (s *settingsState) subpageTitle(cx *core.Scope, key string) string {
 		return locales.SettingsTabDevices(cx)
 	case "server":
 		return locales.SettingsTabServer(cx)
+	case "licenses":
+		return locales.SettingsAboutLicense(cx)
+	case "license-detail":
+		return s.licenseEntryTitle(cx, s.selectedLicense.Get())
 	default:
 		return s.sectionTitle(cx, s.activeSection())
 	}

@@ -49,7 +49,6 @@ type modalState struct {
 	// stateChangeTarget is the status whose state change list is open.
 	stateChangeTarget *core.Signal[*state.Message]
 	sourceDoc         *core.Signal[*sourceDoc]
-	licenseDoc        *core.Signal[*licenseDoc]
 	// serverDetailsName is the remote server whose details are open.
 	serverDetailsName        *core.Signal[string]
 	roomSourceTarget         *core.Signal[*roomSourceTarget]
