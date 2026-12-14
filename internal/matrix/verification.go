@@ -30,10 +30,53 @@ const (
 	toDevicePollMaxBackoff = 30 * time.Second
 )
 
+// lockedVerificationStore serializes access to the in-memory transaction store
+// so StartEmojiVerification and event dispatch can inspect transaction state
+// alongside VerificationHelper.
+type lockedVerificationStore struct {
+	mu    sync.Mutex
+	inner verificationhelper.VerificationStore
+}
+
+func newLockedVerificationStore() *lockedVerificationStore {
+	return &lockedVerificationStore{inner: verificationhelper.NewInMemoryVerificationStore()}
+}
+
+func (s *lockedVerificationStore) DeleteVerification(ctx context.Context, txnID id.VerificationTransactionID) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.inner.DeleteVerification(ctx, txnID)
+}
+
+func (s *lockedVerificationStore) GetVerificationTransaction(ctx context.Context, txnID id.VerificationTransactionID) (verificationhelper.VerificationTransaction, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.inner.GetVerificationTransaction(ctx, txnID)
+}
+
+func (s *lockedVerificationStore) SaveVerificationTransaction(ctx context.Context, txn verificationhelper.VerificationTransaction) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.inner.SaveVerificationTransaction(ctx, txn)
+}
+
+func (s *lockedVerificationStore) FindVerificationTransactionForUserDevice(ctx context.Context, userID id.UserID, deviceID id.DeviceID) (verificationhelper.VerificationTransaction, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.inner.FindVerificationTransactionForUserDevice(ctx, userID, deviceID)
+}
+
+func (s *lockedVerificationStore) GetAllVerificationTransactions(ctx context.Context) ([]verificationhelper.VerificationTransaction, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.inner.GetAllVerificationTransactions(ctx)
+}
+
 // verifier owns the interactive verification helper and, while this device is
 // unverified, the to-device poll that feeds it.
 type verifier struct {
 	helper *verificationhelper.VerificationHelper
+	store  *lockedVerificationStore
 	router mautrix.DispatchableSyncer
 
 	pollMu     sync.Mutex
@@ -46,8 +89,9 @@ func (s *Service) initVerification(ctx context.Context) error {
 	if !ok {
 		return fmt.Errorf("init verification helper: syncer %T is not dispatchable", s.client.Client.Syncer)
 	}
-	v := &verifier{router: router}
-	v.helper = verificationhelper.NewVerificationHelper(s.client.Client, s.client.Crypto, nil, (*verificationCallbacks)(s), true, false, true)
+	store := newLockedVerificationStore()
+	v := &verifier{router: router, store: store}
+	v.helper = verificationhelper.NewVerificationHelper(s.client.Client, s.client.Crypto, store, (*verificationCallbacks)(s), true, false, true)
 
 	if err := v.helper.Init(ctx); err != nil {
 		return fmt.Errorf("init verification helper: %w", err)
@@ -63,6 +107,47 @@ func isVerificationEventType(t event.Type) bool {
 	return strings.HasPrefix(t.Type, "m.key.verification.")
 }
 
+func isSASInProgress(st verificationhelper.VerificationState) bool {
+	switch st {
+	case verificationhelper.VerificationStateSASStarted,
+		verificationhelper.VerificationStateSASAccepted,
+		verificationhelper.VerificationStateSASKeysExchanged,
+		verificationhelper.VerificationStateSASMACExchanged:
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *Service) hasSASStarted(ctx context.Context, txnID id.VerificationTransactionID) bool {
+	if s.verifier == nil || s.verifier.store == nil {
+		return false
+	}
+	txn, err := s.verifier.store.GetVerificationTransaction(ctx, txnID)
+	return err == nil && isSASInProgress(txn.VerificationState)
+}
+
+func (s *Service) dispatchVerificationEvent(ctx context.Context, evt *event.Event) {
+	s.verifier.router.Dispatch(ctx, evt)
+	if evt.Type != event.ToDeviceVerificationStart {
+		return
+	}
+	start := evt.Content.AsVerificationStart()
+	if start == nil || start.Method != event.VerificationMethodSAS || start.TransactionID == "" {
+		return
+	}
+	if !s.hasSASStarted(ctx, start.TransactionID) {
+		return
+	}
+	// VerificationHelper accepts incoming SAS starts without a UI callback;
+	// leave the QR screen once the peer has switched the transaction to SAS.
+	s.updateVerification(start.TransactionID, func(v *state.Verification) {
+		if v.Phase == state.VerificationShowQR {
+			v.Phase = state.VerificationWaiting
+		}
+	})
+}
+
 // routeToDevice passes one to-device verification event to the helper.
 func (s *Service) routeToDevice(ctx context.Context, sender id.UserID, evtType event.Type, raw json.RawMessage) {
 	if !isVerificationEventType(evtType) {
@@ -73,7 +158,7 @@ func (s *Service) routeToDevice(ctx context.Context, sender id.UserID, evtType e
 		s.log.Warn().Err(err).Str("event_type", evtType.Type).Msg("Dropping unparseable verification event")
 		return
 	}
-	s.verifier.router.Dispatch(ctx, evt)
+	s.dispatchVerificationEvent(ctx, evt)
 }
 
 func parseToDeviceEvent(sender id.UserID, evtType event.Type, raw json.RawMessage) (*event.Event, error) {
@@ -197,7 +282,7 @@ func (s *Service) processPolledSync(ctx context.Context, resp *mautrix.RespSync)
 				s.routeToDevice(ctx, decrypted.Sender, decrypted.Type, decrypted.Content.VeryRaw)
 			}
 		case isVerificationEventType(evt.Type):
-			s.verifier.router.Dispatch(ctx, evt)
+			s.dispatchVerificationEvent(ctx, evt)
 		default:
 			mach.HandleToDeviceEvent(ctx, evt)
 		}
@@ -260,7 +345,7 @@ func (s *Service) StartEmojiVerification(ctx context.Context) error {
 	if v.Phase != state.VerificationShowQR || !v.EmojiAvailable {
 		return ErrVerifyEmojiUnavailable
 	}
-	if err := s.verifier.helper.StartSAS(ctx, v.TxnID); err != nil {
+	if err := s.verifier.helper.StartSAS(ctx, v.TxnID); err != nil && !s.hasSASStarted(ctx, v.TxnID) {
 		return err
 	}
 	s.updateVerification(v.TxnID, func(v *state.Verification) {
