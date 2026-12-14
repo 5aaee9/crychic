@@ -85,7 +85,10 @@ func PrepareHTML(source string) (HTML, error) {
 
 func matrixLink(href string) bool {
 	u, err := url.Parse(strings.TrimSpace(href))
-	return err == nil && (u.Scheme == "matrix" || mxlink.IsPermalinkURL(u))
+	if err != nil || u == nil {
+		return false
+	}
+	return u.Scheme == "matrix" || mxlink.IsPermalinkURL(u)
 }
 
 var references = regexp.MustCompile("[@#!]" + mxlink.LocalpartAndServer + "|" + xurls.Relaxed().String())

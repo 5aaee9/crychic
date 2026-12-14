@@ -138,6 +138,9 @@ func (provider *httpProvider) translateTexts(ctx context.Context, source, target
 			return nil, provider.responseError("unexpected translation segment count")
 		}
 		for index, segment := range batch {
+			if start+index >= len(owners) {
+				return nil, provider.responseError("unexpected translation segment index")
+			}
 			owner := owners[start+index]
 			output[owner].Text += segment.Text
 			if output[owner].SourceLanguage == "" {

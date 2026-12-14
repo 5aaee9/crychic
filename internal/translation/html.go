@@ -43,8 +43,11 @@ func TranslateHTML(ctx context.Context, providerID string, request Request, tran
 		remaining = translated.Segments
 	}
 	for i, doc := range documents {
-		nodes := remaining[:len(doc.Texts)]
-		remaining = remaining[len(nodes):]
+		var nodes []TranslatedSegment
+		if remaining != nil && len(doc.Texts) > 0 && len(remaining) >= len(doc.Texts) {
+			nodes = remaining[:len(doc.Texts)]
+			remaining = remaining[len(nodes):]
+		}
 		values := make([]string, len(nodes))
 		for j, node := range nodes {
 			values[j] = node.Text

@@ -41,6 +41,9 @@ func (provider *httpProvider) openResponse(request *http.Request) (*http.Respons
 		// net/http errors can contain request URLs and server diagnostics.
 		return nil, &translation.Error{Kind: translation.ErrorTemporary, ProviderID: provider.id, Err: errors.New("translation transport failed")}
 	}
+	if response == nil {
+		return nil, &translation.Error{Kind: translation.ErrorTemporary, ProviderID: provider.id, Err: errors.New("empty translation response")}
+	}
 	if response.StatusCode != http.StatusOK {
 		defer response.Body.Close()
 		kind := translation.ErrorResponse
