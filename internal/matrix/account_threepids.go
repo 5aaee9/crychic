@@ -167,6 +167,9 @@ func submitPhoneCode(ctx context.Context, hc *http.Client, v *ThreePIDValidation
 	if err != nil {
 		return err
 	}
+	if resp == nil {
+		return errors.New("submitting the code failed: empty response")
+	}
 	defer resp.Body.Close()
 	var out struct {
 		Success bool   `json:"success"`

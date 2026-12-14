@@ -189,7 +189,9 @@ func (s *Service) ReorderTopLevelSpace(ctx context.Context, spaceID id.RoomID, t
 			return buildSpaceOrder(existing, u.Order), true, nil
 		})
 		if err != nil {
-			s.undoSpaceOrders(undo[i:])
+			if i < len(undo) {
+				s.undoSpaceOrders(undo[i:])
+			}
 			return fmt.Errorf("set order of %s: %w", u.RoomID, err)
 		}
 	}

@@ -216,7 +216,9 @@ func countPollVotes(poll *state.Poll, pollSender id.UserID, related []*database.
 		}
 		out.Voters++
 		for _, answerID := range picked {
-			out.Answers[known[answerID]].Votes++
+			if idx, ok := known[answerID]; ok && idx < len(out.Answers) {
+				out.Answers[idx].Votes++
+			}
 		}
 		if user == self {
 			out.Own = picked

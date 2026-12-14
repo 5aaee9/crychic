@@ -26,7 +26,7 @@ func (s *Service) openPoll(ctx context.Context, roomID id.RoomID, pollID id.Even
 		return nil, nil, ErrPollSending
 	}
 	start, poll := s.loadPoll(ctx, roomID, pollID)
-	if poll == nil {
+	if start == nil || poll == nil {
 		return nil, nil, ErrPollNotFound
 	}
 	if poll.Ended {

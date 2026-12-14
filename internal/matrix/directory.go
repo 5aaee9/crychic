@@ -124,6 +124,9 @@ func (s *Service) SearchRoomDirectory(ctx context.Context, query, server string,
 	if err != nil {
 		return nil, err
 	}
+	if resp == nil {
+		return &DirectoryPage{}, nil
+	}
 	page := &DirectoryPage{Total: resp.TotalRoomCountEstimate}
 	// A server that repeats the token it was given would page forever.
 	if resp.NextBatch != since {
@@ -196,6 +199,9 @@ func (s *Service) SearchUserDirectory(ctx context.Context, query string) (*UserD
 	resp, err := s.client.Client.SearchUserDirectory(ctx, query, userDirectoryLimit)
 	if err != nil {
 		return nil, err
+	}
+	if resp == nil {
+		return &UserDirectoryResult{}, nil
 	}
 	res := &UserDirectoryResult{Limited: resp.Limited, Users: make([]DirectoryUser, 0, len(resp.Results))}
 	for _, u := range resp.Results {

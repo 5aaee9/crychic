@@ -343,6 +343,9 @@ func (s *Service) UpgradeRoomVersion(ctx context.Context, roomID id.RoomID, newV
 	if err != nil {
 		return "", err
 	}
+	if resp == nil {
+		return "", fmt.Errorf("upgrade room: empty response")
+	}
 	return resp.ReplacementRoom, nil
 }
 

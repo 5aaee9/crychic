@@ -5,6 +5,7 @@ package matrix
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -159,6 +160,10 @@ func (m *MediaManager) loadExternal(ctx context.Context, key, rawURL string) (*M
 	if err != nil {
 		m.markExternalFailed(key)
 		return nil, err
+	}
+	if resp == nil {
+		m.markExternalFailed(key)
+		return nil, errors.New("external media empty response")
 	}
 	defer func() { _ = resp.Body.Close() }()
 

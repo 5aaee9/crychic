@@ -64,7 +64,10 @@ func isAnimatedImage(data []byte) bool {
 	}
 	if len(data) >= 14 && (string(data[0:6]) == "GIF87a" || string(data[0:6]) == "GIF89a") {
 		g, err := gif.DecodeAll(bytes.NewReader(data))
-		return err == nil && len(g.Image) > 1
+		if err != nil || g == nil {
+			return false
+		}
+		return len(g.Image) > 1
 	}
 	if len(data) >= 8 && bytes.Equal(data[:8], []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}) {
 		b := data[8:]

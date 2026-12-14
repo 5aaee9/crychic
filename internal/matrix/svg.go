@@ -49,6 +49,9 @@ func looksLikeSVG(b []byte) bool {
 	b = bytes.TrimPrefix(b[:min(len(b), svgSniffBytes)], []byte("\xef\xbb\xbf"))
 	for {
 		b = bytes.TrimLeft(b, " \t\r\n")
+		if len(b) == 0 {
+			return false
+		}
 		var end int
 		switch {
 		case bytes.HasPrefix(b, []byte("<?")):
@@ -60,7 +63,7 @@ func looksLikeSVG(b []byte) bool {
 		default:
 			return len(b) > 4 && string(b[:4]) == "<svg" && strings.IndexByte(" \t\r\n/>", b[4]) >= 0
 		}
-		if end < 0 {
+		if end < 0 || end > len(b) {
 			return false
 		}
 		b = b[end:]
@@ -78,6 +81,9 @@ func indexAfter(b []byte, sep string) int {
 // doctypeEnd returns where the doctype starting b ends, past an internal
 // subset in brackets.
 func doctypeEnd(b []byte) int {
+	if len(b) == 0 {
+		return -1
+	}
 	gt := bytes.IndexByte(b, '>')
 	if open := bytes.IndexByte(b, '['); open >= 0 && (gt < 0 || open < gt) {
 		closeAt := bytes.IndexByte(b[open:], ']')
@@ -85,6 +91,9 @@ func doctypeEnd(b []byte) int {
 			return -1
 		}
 		rest := open + closeAt
+		if rest >= len(b) {
+			return -1
+		}
 		gt = bytes.IndexByte(b[rest:], '>')
 		if gt < 0 {
 			return -1

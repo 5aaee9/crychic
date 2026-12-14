@@ -459,7 +459,7 @@ func (s *Service) probeLatency(ctx context.Context) {
 	}
 	start := time.Now()
 	resp, err := s.client.Client.Client.Do(req)
-	if err != nil {
+	if err != nil || resp == nil {
 		return
 	}
 	elapsed := time.Since(start)
@@ -677,7 +677,7 @@ func probeInternet(ctx context.Context, c *http.Client, url string) internetStat
 		return internetUnknown
 	}
 	resp, err := c.Do(req)
-	if err != nil {
+	if err != nil || resp == nil {
 		return internetDown
 	}
 	defer resp.Body.Close()

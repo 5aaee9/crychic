@@ -65,7 +65,10 @@ func IdentityServerHost(baseURL string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	u, _ := url.Parse(normalized)
+	u, err := url.Parse(normalized)
+	if err != nil || u == nil {
+		return "", err
+	}
 	return u.Host, nil
 }
 
@@ -274,6 +277,9 @@ func (s *Service) identityJSON(ctx context.Context, method, endpoint, token stri
 	resp, err := s.identityHTTPClient().Do(req)
 	if err != nil {
 		return err
+	}
+	if resp == nil {
+		return ErrIdentityServerUnavailable
 	}
 	defer resp.Body.Close()
 	const limit = 1 << 20

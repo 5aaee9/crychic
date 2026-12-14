@@ -673,11 +673,12 @@ func (s *Service) resolveMissingRoomPreviews(missingPreviewRows map[database.Eve
 	// The room list previews only the main timeline, so a thread event gives
 	// way to the newest main timeline message.
 	for i, ev := range evts {
-		if threadRootOf(ev) == "" {
+		if ev == nil || threadRootOf(ev) == "" {
 			continue
 		}
+		rowID := ev.RowID
 		evts[i] = nil
-		rid, ok := missingPreviewRows[ev.RowID]
+		rid, ok := missingPreviewRows[rowID]
 		if !ok {
 			continue
 		}

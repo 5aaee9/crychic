@@ -338,7 +338,7 @@ func (s *Service) collectServerInfo(ctx context.Context, ep serverInfoEndpoints,
 	}
 	wg.Wait()
 	if versions != nil {
-		if !info.Remote {
+		if !info.Remote && cli != nil {
 			// Keep the client's view current, as mautrix's Versions call does.
 			cli.SpecVersions = versions
 		}
@@ -496,6 +496,11 @@ func getWellKnown(ctx context.Context, ep serverInfoEndpoints, p pendingEndpoint
 	req.Header.Set("Accept", "application/json")
 	resp, err := ep.httpClient.Do(req)
 	if err != nil {
+		p.record(nil, nil, err)
+		return err
+	}
+	if resp == nil {
+		err = errors.New("empty response")
 		p.record(nil, nil, err)
 		return err
 	}

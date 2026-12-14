@@ -6,6 +6,7 @@ package matrix
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 
 	"maunium.net/go/mautrix"
@@ -194,6 +195,9 @@ func createKeyBackup(ctx context.Context, cli *mautrix.Client, master olm.PKSign
 	})
 	if err != nil {
 		return "", fmt.Errorf("create key backup: %w", err)
+	}
+	if resp == nil {
+		return "", errors.New("create key backup: empty response")
 	}
 	return resp.Version, nil
 }

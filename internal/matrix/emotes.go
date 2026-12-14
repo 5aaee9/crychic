@@ -257,7 +257,7 @@ func (s *Service) GetRoomEmotePacks(ctx context.Context, roomID id.RoomID) []Roo
 	var out []RoomEmotePackStatus
 	for _, key := range sortedRoomImagePackKeys(byKey) {
 		evt := byKey[key]
-		if evt.RedactedBy != "" {
+		if evt == nil || evt.RedactedBy != "" {
 			continue
 		}
 		var raw rawImagePack

@@ -293,6 +293,9 @@ func (m *MediaManager) uploadBytesWithProgress(ctx context.Context, data []byte,
 	if err != nil {
 		return "", nil, err
 	}
+	if resp == nil {
+		return "", nil, errors.New("upload media: empty response")
+	}
 	mxc := resp.ContentURI.CUString()
 	if enc == nil {
 		return mxc, nil, nil
@@ -409,6 +412,9 @@ func (m *MediaManager) UploadMedia(
 	}
 	if closeErr != nil {
 		return nil, fmt.Errorf("finalize upload: %w", closeErr)
+	}
+	if resp == nil {
+		return nil, errors.New("upload media: empty response")
 	}
 	if onProgress != nil {
 		onProgress(fileSize, fileSize)

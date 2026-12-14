@@ -56,8 +56,10 @@ func parseGomuksArguments(cmd BotCommand, input string) ([]byte, error) {
 			// An invalid optional ID would silently trigger DM auto-detection.
 			first.Optional = false
 		}
-		def.Parameters = slices.Clone(def.Parameters)
-		def.Parameters[0] = &first
+		if cloned := slices.Clone(def.Parameters); len(cloned) > 0 {
+			cloned[0] = &first
+			def.Parameters = cloned
+		}
 	}
 	args, err := def.ParseArguments(input)
 	if err != nil {

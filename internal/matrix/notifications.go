@@ -125,6 +125,9 @@ func (s *Service) dispatchNotifications(evt *jsoncmd.SyncComplete, addedInvites 
 		}
 		for _, root := range order {
 			p := picks[root]
+			if p == nil || p.newest == nil {
+				continue
+			}
 			n := s.buildNotification(roomID, p.newest.Event)
 			n.ThreadRoot = root
 			n.Sound = p.sound

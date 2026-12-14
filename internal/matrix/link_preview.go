@@ -126,8 +126,9 @@ func saveURLPreviewDB(ctx context.Context, db *sql.DB, rawURL string, p *state.L
 		return nil
 	}
 	// Homeserver previews use the requested URL and never carry bundled encrypted files.
-	hit := p != nil
-	if !hit {
+	hit := true
+	if p == nil {
+		hit = false
 		p = &state.LinkPreview{}
 	}
 	_, err := db.ExecContext(ctx,
@@ -183,7 +184,9 @@ func (s *Service) loadURLPreviews(ctx context.Context) {
 	s.mu.Lock()
 	c := s.linkPreviewCacheLocked()
 	for i, u := range urls {
-		c.put(u, previews[i], 0)
+		if i < len(previews) {
+			c.put(u, previews[i], 0)
+		}
 	}
 	s.mu.Unlock()
 }
@@ -258,7 +261,10 @@ func previewCandidateURL(msgType, body string) string {
 // IsWebURL reports whether raw is an absolute http(s) URL.
 func IsWebURL(raw string) bool {
 	u, err := url.Parse(raw)
-	return err == nil && u.Host != "" && (u.Scheme == "https" || u.Scheme == "http")
+	if err != nil || u == nil {
+		return false
+	}
+	return u.Host != "" && (u.Scheme == "https" || u.Scheme == "http")
 }
 
 // linkPreviewFromEvent keeps a preview only when it has text to show; an

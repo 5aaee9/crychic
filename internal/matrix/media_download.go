@@ -327,7 +327,7 @@ func (m *MediaManager) servesRanges(ctx context.Context, baseURL, download, toke
 	req.Header.Set("Authorization", "Bearer "+token)
 	req.Header.Set("Range", "bytes=0-0")
 	resp, err := m.httpClient.Do(req)
-	if err != nil {
+	if err != nil || resp == nil {
 		return false
 	}
 	_ = resp.Body.Close()
@@ -412,6 +412,9 @@ func (m *MediaManager) downloadToFile(
 	resp, err := m.fileClient.Do(req)
 	if err != nil {
 		return err
+	}
+	if resp == nil {
+		return errors.New("download failed: empty response")
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
