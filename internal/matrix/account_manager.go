@@ -210,7 +210,7 @@ func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
 		p := m.globalPrefs.Get()
 		if p.MediaCacheMB != previous.MediaCacheMB {
 			for _, s := range m.allLocked() {
-				s.Service.SetMediaCacheMaxBytes(int64(p.MediaCacheMB) << 20)
+				s.Service.SetMediaCacheMaxBytes(config.MediaCacheBytes(p.MediaCacheMB))
 			}
 		}
 		if p.KeepSentMedia != previous.KeepSentMedia {
@@ -252,7 +252,7 @@ func (m *AccountManager) openSession(ctx context.Context, accountID string, migr
 	} else if !pending {
 		p = config.LoadAccountPreferences(dirs.Config)
 	}
-	c, err := cache.Open(filepath.Join(dirs.Cache, "cache.db"), int64(global.MediaCacheMB)<<20)
+	c, err := cache.Open(filepath.Join(dirs.Cache, "cache.db"), config.MediaCacheBytes(global.MediaCacheMB))
 	if err != nil {
 		return nil, err
 	}
@@ -544,7 +544,7 @@ func (m *AccountManager) BeginAddAccount(ctx context.Context) (*AccountSession, 
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.pending = s
-	s.Service.SetMediaCacheMaxBytes(int64(m.globalPrefs.Get().MediaCacheMB) << 20)
+	s.Service.SetMediaCacheMaxBytes(config.MediaCacheBytes(m.globalPrefs.Get().MediaCacheMB))
 	m.budgetsLocked()
 	return s, nil
 }

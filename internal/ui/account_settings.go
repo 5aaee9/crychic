@@ -616,6 +616,9 @@ func (s *settingsState) clearAvatar() {
 }
 
 func (s *settingsState) formatCacheLimit(mb int) string {
+	if mb == config.MediaCacheUnlimited {
+		return locales.SettingsStorageNoLimit(s.cx)
+	}
 	if mb >= 1024 && mb%1024 == 0 {
 		return fmt.Sprintf("%d GB", mb/1024)
 	}

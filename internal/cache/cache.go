@@ -22,7 +22,6 @@ import (
 )
 
 const (
-	defaultMaxMediaBytes = 1024 * 1024 * 1024 // 1 GiB default disk cap for MXC media/avatars
 	defaultMaxMediaAge   = 30 * 24 * time.Hour
 	defaultTouchInterval = time.Hour
 	// staleFileAge is how old a file in the files directory without a row
@@ -55,12 +54,10 @@ type Stats struct {
 	MediaBytes int64
 }
 
-// Open initializes or opens the media cache database at path. Media files
+// Open initializes or opens the media cache database at path, holding
+// at most maxBytes of media, or any amount when maxBytes is 0. Media files
 // live in the "media" directory beside it.
 func Open(path string, maxBytes int64) (*Store, error) {
-	if maxBytes <= 0 {
-		maxBytes = defaultMaxMediaBytes
-	}
 	dsn := fmt.Sprintf("file:%s?_pragma=synchronous(NORMAL)&_pragma=temp_store(MEMORY)&_pragma=journal_size_limit(67108864)", path)
 	db, err := sqlite.Open(dsn)
 	if err != nil {
@@ -81,21 +78,27 @@ func Open(path string, maxBytes int64) (*Store, error) {
 	return s, nil
 }
 
-// SetMaxBytes updates the global media cache byte limit and schedules LRU eviction if over budget.
+// SetMaxBytes updates the global media cache byte limit, 0 for none, and schedules LRU eviction if over budget.
 func (s *Store) SetMaxBytes(maxBytes int64) {
-	if s == nil || maxBytes <= 0 {
+	if s == nil {
 		return
 	}
 	s.maxBytes.Store(maxBytes)
 	s.scheduleMediaEviction()
 }
 
-// MaxBytes returns the media cache byte limit.
+// MaxBytes returns the media cache byte limit, 0 when there is none.
 func (s *Store) MaxBytes() int64 {
 	if s == nil {
 		return 0
 	}
 	return s.maxBytes.Load()
+}
+
+// Fits reports whether media of size bytes fits under the byte limit.
+func (s *Store) Fits(size int64) bool {
+	limit := s.maxBytes.Load()
+	return limit == 0 || size <= limit
 }
 
 func (s *Store) migrate(ctx context.Context) error {
@@ -183,7 +186,7 @@ func (s *Store) PutMedia(ctx context.Context, key, mimeType string, data []byte)
 	if s == nil || s.db == nil || len(data) == 0 || s.closed.Load() {
 		return nil
 	}
-	if int64(len(data)) > s.maxBytes.Load() {
+	if !s.Fits(int64(len(data))) {
 		return nil
 	}
 	now := time.Now().UnixMilli()
@@ -232,7 +235,7 @@ func (s *Store) evictMediaIfNeeded() {
 		return
 	}
 	capBytes := s.maxBytes.Load()
-	if st.MediaBytes <= capBytes {
+	if s.Fits(st.MediaBytes) {
 		return
 	}
 	excess := st.MediaBytes - capBytes*8/10
@@ -465,7 +468,7 @@ func (s *Store) PutMediaFile(ctx context.Context, key, ext, tmp string) (string,
 	if err != nil {
 		return "", err
 	}
-	if info.Size() > s.maxBytes.Load() {
+	if !s.Fits(info.Size()) {
 		return "", fmt.Errorf("media file of %d bytes exceeds the cache budget", info.Size())
 	}
 	sum := sha256.Sum256([]byte(key))

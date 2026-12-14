@@ -568,6 +568,9 @@ roomMediaPreviewHide: Hide
 mediaShowHidden: Show media
 settingsStorageGroupCache: Media Cache
 settingsStorageCacheLimit: Cache Limit
+settingsStorageNoLimit:
+  message: No Limit
+  description: The cache limit setting when the media cache may grow without bound.
 settingsStorageCachedMedia: Cached Media
 settingsStorageKeepSentMedia: Keep Sent Media
 settingsStorageCacheCleared: Cache cleared
@@ -577,6 +580,12 @@ settingsStorageOfLimit:
 settingsStorageOfLimitAllAccounts:
   message: "{size} of {limit}, {total} across all accounts"
   description: Media cache size against its limit, then the cache size of every signed-in account together.
+settingsStorageUsed:
+  message: "{size} used"
+  description: Media cache size when the cache has no limit.
+settingsStorageUsedAllAccounts:
+  message: "{size} used, {total} across all accounts"
+  description: Media cache size when the cache has no limit, then the cache size of every signed-in account together.
 settingsStorageUsage:
   message: "{size} · {count, plural, one {# item} other {# items}}"
   description: Size and item count of one kind of cached media or one chat's cached media.

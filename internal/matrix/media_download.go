@@ -361,8 +361,7 @@ func (m *MediaManager) MediaFile(ctx context.Context, ref FileRef, onProgress fu
 	if err != nil || parsed.IsEmpty() {
 		return "", fmt.Errorf("invalid media URI %q", ref.MXC)
 	}
-	limit := m.cache.MaxBytes()
-	if ref.Size > limit {
+	if !m.cache.Fits(ref.Size) {
 		return "", ErrMediaTooLarge
 	}
 	f, err := m.cache.CreateMediaFile()
@@ -376,7 +375,7 @@ func (m *MediaManager) MediaFile(ctx context.Context, ref FileRef, onProgress fu
 			_ = os.Remove(tmp)
 		}
 	}()
-	if err := m.downloadToFile(ctx, mediaEndpoint(baseURL, "download", parsed), token, ref.File, f, limit, ref.Size, onProgress); err != nil {
+	if err := m.downloadToFile(ctx, mediaEndpoint(baseURL, "download", parsed), token, ref.File, f, m.cache.MaxBytes(), ref.Size, onProgress); err != nil {
 		return "", err
 	}
 	if err := f.Close(); err != nil {
@@ -391,7 +390,7 @@ func (m *MediaManager) MediaFile(ctx context.Context, ref FileRef, onProgress fu
 }
 
 // downloadToFile streams dlURL into dst, decrypting it with encFile when set,
-// and fails once the file passes limit bytes.
+// and fails once the file passes limit bytes, unless limit is 0.
 func (m *MediaManager) downloadToFile(
 	ctx context.Context,
 	dlURL, token string,
@@ -420,7 +419,7 @@ func (m *MediaManager) downloadToFile(
 	if total <= 0 {
 		total = expectedSize
 	}
-	if total > limit {
+	if limit > 0 && total > limit {
 		return ErrMediaTooLarge
 	}
 
@@ -433,12 +432,15 @@ func (m *MediaManager) downloadToFile(
 		stream := encFile.DecryptStream(resp.Body)
 		body, decrypted = stream, stream
 	}
+	if limit > 0 {
+		body = io.LimitReader(body, limit+1)
+	}
 	counter := &progressWriter{w: dst, total: max(total, 0), onProgress: onProgress}
-	n, err := io.Copy(counter, io.LimitReader(body, limit+1))
+	n, err := io.Copy(counter, body)
 	if err != nil {
 		return err
 	}
-	if n > limit {
+	if limit > 0 && n > limit {
 		return ErrMediaTooLarge
 	}
 	if decrypted != nil {

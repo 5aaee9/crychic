@@ -405,7 +405,7 @@ func LoadPreferences(dir string) Preferences {
 	}
 	prefs.Translation.normalizeLoaded()
 	prefs.Proxy.normalizeLoaded()
-	if prefs.MediaCacheMB < 128 || prefs.MediaCacheMB > 8192 {
+	if prefs.MediaCacheMB != MediaCacheUnlimited && (prefs.MediaCacheMB < 128 || prefs.MediaCacheMB > 8192) {
 		prefs.MediaCacheMB = 1024
 	}
 	if prefs.MemoryCacheMB < MinMemoryCacheMB || prefs.MemoryCacheMB > MaxMemoryCacheMB {
@@ -471,6 +471,19 @@ func SavePreferences(dir string, prefs Preferences) error {
 		return errors.Join(err)
 	}
 	return nil
+}
+
+// MediaCacheUnlimited is the MediaCacheMB that lifts the disk media cache
+// limit. It is not 0, which omitempty drops from the saved preferences.
+const MediaCacheUnlimited = -1
+
+// MediaCacheBytes is the disk media cache limit of mb in bytes, 0 when
+// unlimited.
+func MediaCacheBytes(mb int) int64 {
+	if mb == MediaCacheUnlimited {
+		return 0
+	}
+	return int64(mb) << 20
 }
 
 // Bounds of the in-memory media cache's preferences.

@@ -27,7 +27,7 @@ func TestStoragePageListsKindsAndChats(t *testing.T) {
 	a.matrix = matrix.NewLocalService(st)
 	t.Cleanup(func() { a.matrix = nil })
 	a.SetInitialRoom("!here:example.org")
-	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 720), nsgotest.Environment(core.Environment{Locale: "en-US"}))
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 720), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux, Idiom: core.IdiomDesktop}))
 	app.Settle()
 
 	a.openSettingsTab("storage")
@@ -36,6 +36,23 @@ func TestStoragePageListsKindsAndChats(t *testing.T) {
 	})
 	requireTexts(t, app, "Cached Media", "Clear All", "Photos", "Videos", "Audio", "Files", "Stickers & Emoji", "Avatars", "Other", "Chats", "No items")
 	app.Find("id:storage-usage-bar")
+
+	// The cache limit slider applies its last stop only once it rests.
+	app.Focus("id:storage-cache-limit-thumb")
+	app.Key("end")
+	app.Settle()
+	requireTexts(t, app, "No Limit")
+	if got := a.mediaCacheMB.GetUntracked(); got != 1024 {
+		t.Fatalf("limit applied mid-drag: %d", got)
+	}
+	app.Advance(mediaCacheLimitSettle)
+	app.Settle()
+	if got := a.mediaCacheMB.GetUntracked(); got != config.MediaCacheUnlimited {
+		t.Fatalf("limit = %d, want unlimited", got)
+	}
+	waitUntil(t, app, "the unlimited cache summary", func() bool {
+		return slices.Contains(app.Texts(), "0 B used")
+	})
 	for _, key := range []string{"kind-photos", "kind-videos", "kind-audio", "kind-files", "kind-stickers", "kind-avatars", "kind-other"} {
 		app.Find("id:storage-clear-" + key)
 	}

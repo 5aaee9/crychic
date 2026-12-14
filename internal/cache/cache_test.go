@@ -61,6 +61,38 @@ func TestMediaCacheRoundTrip(t *testing.T) {
 	}
 }
 
+func TestMediaCacheUnlimitedKeepsEverything(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "cache.db")
+	st, err := cache.Open(path, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st.SetMaxBytes(0)
+	ctx := context.Background()
+	blob := bytes.Repeat([]byte("a"), 45)
+	for _, key := range []string{"k1", "k2", "k3"} {
+		if err := st.PutMedia(ctx, key, "image/png", blob); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Close waits for the eviction each put schedules.
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	st, err = cache.Open(path, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	stats, err := st.Stats(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.MediaCount != 3 {
+		t.Fatalf("kept %d of 3 blobs without a limit", stats.MediaCount)
+	}
+}
+
 func TestMediaCacheLRUEviction(t *testing.T) {
 	dir := t.TempDir()
 	st, err := cache.Open(filepath.Join(dir, "cache.db"), 100)

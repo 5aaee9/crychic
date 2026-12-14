@@ -490,11 +490,14 @@ roomMediaPreviewHide: 隐藏
 mediaShowHidden: 显示媒体
 settingsStorageGroupCache: 媒体缓存
 settingsStorageCacheLimit: 缓存上限
+settingsStorageNoLimit: 无上限
 settingsStorageCachedMedia: 已缓存媒体
 settingsStorageKeepSentMedia: 保留已发送的媒体
 settingsStorageCacheCleared: 缓存已清除
 settingsStorageOfLimit: "已用 {size}，上限 {limit}"
 settingsStorageOfLimitAllAccounts: "已用 {size}，上限 {limit}，全部账号共 {total}"
+settingsStorageUsed: "已用 {size}"
+settingsStorageUsedAllAccounts: "已用 {size}，全部账号共 {total}"
 settingsStorageUsage: "{size} · {count, plural, other {# 项}}"
 settingsStorageNoItems: 无内容
 settingsStorageKindPhotos: 图片

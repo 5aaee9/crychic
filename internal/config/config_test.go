@@ -126,6 +126,22 @@ func TestSendKeyPreferenceLoad(t *testing.T) {
 	}
 }
 
+func TestMediaCachePreferenceLoad(t *testing.T) {
+	dir := t.TempDir()
+	p := DefaultPreferences()
+	for _, tc := range []struct{ mb, want int }{
+		{2048, 2048}, {MediaCacheUnlimited, MediaCacheUnlimited}, {0, 1024}, {-2, 1024}, {99999, 1024},
+	} {
+		p.MediaCacheMB = tc.mb
+		if err := SavePreferences(dir, p); err != nil {
+			t.Fatal(err)
+		}
+		if got := LoadPreferences(dir).MediaCacheMB; got != tc.want {
+			t.Errorf("MediaCacheMB %d loaded as %d, want %d", tc.mb, got, tc.want)
+		}
+	}
+}
+
 func TestChatScalePreferences(t *testing.T) {
 	dir := t.TempDir()
 	p := DefaultPreferences()

@@ -359,7 +359,7 @@ func (m *MediaManager) keepSentFile(ctx context.Context, key, ext string, size i
 // keepMediaFile stores size bytes of plaintext read from r in the media
 // cache under key, a mediaFileKey.
 func (m *MediaManager) keepMediaFile(ctx context.Context, key, ext string, size int64, r io.Reader) {
-	if m.cache == nil || size > m.cache.MaxBytes() {
+	if m.cache == nil || !m.cache.Fits(size) {
 		return
 	}
 	out, err := m.cache.CreateMediaFile()

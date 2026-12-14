@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"math"
 	"slices"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
@@ -176,26 +178,89 @@ func (s *settingsState) storageUsageLine(cx *core.Scope, u matrix.MediaUsage) st
 	return locales.SettingsStorageUsage(cx, storageSize(u.Bytes), u.Count)
 }
 
+// mediaCacheLimits are the stops of the cache limit slider, in MB. Each
+// limit doubles the last, so the slider moves evenly across them.
+var mediaCacheLimits = []int{256, 512, 1024, 2048, 4096, 8192, config.MediaCacheUnlimited}
+
+// mediaCacheLimitSettle is how long the cache limit slider rests before its
+// limit applies, so dragging past a low stop evicts nothing.
+const mediaCacheLimitSettle = 500 * time.Millisecond
+
+// mediaCacheLimitStop is the slider stop for mb, the highest stop not
+// above it when mb is no stop.
+func mediaCacheLimitStop(mb int) int {
+	if mb == config.MediaCacheUnlimited {
+		return len(mediaCacheLimits) - 1
+	}
+	i := 0
+	for i+2 < len(mediaCacheLimits) && mediaCacheLimits[i+1] <= mb {
+		i++
+	}
+	return i
+}
+
+// cacheLimitRow sets the media cache limit with a slider.
+func (s *settingsState) cacheLimitRow(cx *core.Scope) core.Node {
+	a := s.app
+	title := func() string { return locales.SettingsStorageCacheLimit(cx) }
+	pending := a.mediaCacheMB.GetUntracked()
+	shown := core.NewSignal(cx, pending)
+	commit := func() bool {
+		if pending == a.mediaCacheMB.GetUntracked() {
+			return false
+		}
+		a.setMediaCacheMB(pending)
+		return true
+	}
+	// Leaving the page mid-drag still keeps the last stop.
+	cx.Cleanup(func() { commit() })
+	stopTimer := func() bool { return false }
+	label := func(v float64) string { return s.formatCacheLimit(mediaCacheLimits[int(math.Round(v))]) }
+	return a.settingsAnchor(cx, title, core.View{
+		Style: core.Style{Padding: edgesXY(14, 8)},
+		Children: []core.Node{
+			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
+				core.Text{ContentFunc: title, StyleFunc: func() core.Style {
+					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.palette().Text}
+				}},
+				core.Text{
+					ContentFunc: func() string { return s.formatCacheLimit(shown.Get()) },
+					StyleFunc: func() core.Style {
+						return core.Style{TextAlign: core.TextAlignRight, FontSize: 13.5, FontVariant: core.FontTabularNums, Color: a.palette().Subtext1}
+					},
+				},
+			}},
+			nsui.Slider{
+				TestID:    "storage-cache-limit",
+				Min:       0,
+				Max:       float64(len(mediaCacheLimits) - 1),
+				Step:      1,
+				LabelFunc: title,
+				ValueText: label,
+				Value:     func() float64 { return float64(mediaCacheLimitStop(shown.Get())) },
+				OnChange: func(v float64) {
+					mb := mediaCacheLimits[int(math.Round(v))]
+					if mb == pending {
+						return
+					}
+					pending = mb
+					shown.Set(mb)
+					stopTimer()
+					stopTimer = cx.AfterFunc(mediaCacheLimitSettle, func() {
+						if commit() {
+							// A lower limit evicts in the background.
+							s.refreshStats()
+							s.cx.AfterFunc(time.Second, s.refreshStats)
+						}
+					})
+				},
+			},
+		},
+	}, true)
+}
+
 func (s *settingsState) storagePage(cx *core.Scope) core.Node {
 	cx.Untrack(s.refreshStats)
-	cachePresets := []int{256, 512, 1024, 2048, 4096}
-	cacheOpts := make([]adwToggleOption, 0, len(cachePresets))
-	for _, preset := range cachePresets {
-		mb := preset
-		cacheOpts = append(cacheOpts, adwToggleOption{
-			Label:  s.formatCacheLimit(mb),
-			Active: func() bool { return s.app.mediaCacheMB.Get() == mb },
-			OnPress: func() {
-				if s.app.mediaCacheMB.Get() != mb {
-					s.app.setMediaCacheMB(mb)
-					// A lower limit evicts in the background.
-					s.refreshStats()
-					s.cx.AfterFunc(time.Second, s.refreshStats)
-				}
-			},
-		})
-	}
-
 	kindRows := make([]core.Node, 0, len(storageKinds))
 	for _, k := range storageKinds {
 		kindRows = append(kindRows, s.storageKindRow(cx, k))
@@ -206,29 +271,7 @@ func (s *settingsState) storagePage(cx *core.Scope) core.Node {
 		Children: []core.Node{
 			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsStorageGroupCache(cx) }, nil,
 				s.storageOverviewRow(cx),
-				core.View{
-					Style: core.Style{Padding: edgesXY(14, 12), Gap: 8},
-					Children: []core.Node{
-						core.View{
-							Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween},
-							Children: []core.Node{
-								core.Text{
-									ContentFunc: func() string { return locales.SettingsStorageCacheLimit(cx) },
-									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: s.app.palette().Text}
-									},
-								},
-								core.Text{
-									ContentFunc: func() string { return s.formatCacheLimit(s.app.mediaCacheMB.Get()) },
-									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 12, Color: s.app.palette().Subtext0}
-									},
-								},
-							},
-						},
-						s.app.adwToggleGroup(cx, cacheOpts...),
-					},
-				},
+				s.cacheLimitRow(cx),
 				s.app.adwSwitchRowFunc(cx, func() string { return locales.SettingsStorageKeepSentMedia(cx) }, nil,
 					s.app.keepSentMedia.Get, nil, s.app.setKeepSentMedia),
 			),
@@ -268,7 +311,14 @@ func (s *settingsState) storageOverviewRow(cx *core.Scope) core.Node {
 			return s.storageUsageLine(cx, matrix.MediaUsage{})
 		}
 		size := storageSize(usage.usage.Total.Bytes)
-		limit := s.formatCacheLimit(s.app.mediaCacheMB.Get())
+		mb := s.app.mediaCacheMB.Get()
+		if mb == config.MediaCacheUnlimited {
+			if usage.accountCount > 1 {
+				return locales.SettingsStorageUsedAllAccounts(cx, size, storageSize(usage.allAccountsBytes))
+			}
+			return locales.SettingsStorageUsed(cx, size)
+		}
+		limit := s.formatCacheLimit(mb)
 		if usage.accountCount > 1 {
 			return locales.SettingsStorageOfLimitAllAccounts(cx, size, limit, storageSize(usage.allAccountsBytes))
 		}
@@ -328,11 +378,12 @@ func (s *settingsState) storageOverviewRow(cx *core.Scope) core.Node {
 func (s *settingsState) storageUsageBar() core.Node {
 	usage := func() (matrix.MediaCacheUsage, int64) {
 		u := s.storage.usage.Get()
-		scale := int64(s.app.mediaCacheMB.Get()) << 20
+		scale := config.MediaCacheBytes(s.app.mediaCacheMB.Get())
 		if u.status != storageReady {
 			return matrix.MediaCacheUsage{}, scale
 		}
-		// Eviction lags a lowered limit; the bar then fills to the total.
+		// Eviction lags a lowered limit; the bar then fills to the total, as
+		// it always does without a limit.
 		return u.usage, max(scale, u.usage.Total.Bytes)
 	}
 	grow := func(bytes, scale int64) float32 {
