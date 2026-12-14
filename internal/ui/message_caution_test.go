@@ -9,6 +9,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 
 	"crychic/internal/state"
+	"crychic/internal/theme"
 )
 
 func TestDisguisedLinkHidesPreviewAndTakesALine(t *testing.T) {
@@ -35,14 +36,14 @@ func TestCautionYellowReadsInEitherTheme(t *testing.T) {
 	// Catppuccin's yellow and base, which is the view's background.
 	mochaYellow, mochaBase := core.RGB(0xf9e2af), core.RGB(0x1e1e2e)
 	latteYellow, latteBase := core.RGB(0xdf8e1d), core.RGB(0xeff1f5)
-	if got := readableColor(mochaYellow, mochaBase, cautionContrast); got != mochaYellow {
+	if got := theme.Readable(mochaYellow, mochaBase, cautionContrast); got != mochaYellow {
 		t.Errorf("Mocha's yellow changed to %08x", got)
 	}
-	got := readableColor(latteYellow, latteBase, cautionContrast)
-	if r := contrastRatio(got, latteBase); r < cautionContrast {
+	got := theme.Readable(latteYellow, latteBase, cautionContrast)
+	if r := theme.Contrast(got, latteBase); r < cautionContrast {
 		t.Errorf("Latte's caution %08x contrasts %.2f, want at least %v", got, r, cautionContrast)
 	}
-	if relativeLuminance(got) >= relativeLuminance(latteYellow) {
+	if theme.Luminance(got) >= theme.Luminance(latteYellow) {
 		t.Errorf("Latte's caution %08x is not darker than its yellow", got)
 	}
 }

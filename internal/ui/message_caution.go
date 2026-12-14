@@ -15,6 +15,7 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+	"crychic/internal/theme"
 )
 
 // Cautions show as lines of this height above a message's text.
@@ -87,7 +88,7 @@ const cautionContrast = 4.5
 // to read at cautionContrast on the view, as Latte's is too pale.
 func (a *App) cautionColor() core.Color {
 	p := a.palette()
-	return readableColor(p.Yellow, p.ViewBG, cautionContrast)
+	return theme.Readable(p.Yellow, p.ViewBG, cautionContrast)
 }
 
 // messageCautionsNode shows what in the message at msgAt may mislead, a

@@ -4,13 +4,14 @@
 package ui
 
 import (
-	"math"
 	"sync"
 
 	"github.com/nsgo-dev/nsgo/core"
+	nsui "github.com/nsgo-dev/nsgo/ui"
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
+	"crychic/internal/theme"
 )
 
 // SchemeInfo describes a selectable color scheme with light and dark variants.
@@ -230,7 +231,7 @@ func PaletteForScheme(scheme config.ColorSchemeID, dark bool, accent config.Acce
 		cs = info.light()
 	}
 	p := MapPalette(MochaPalette(), cs)
-	p.AccentFG = pickContrastFG(p.Blue, p.Crust, p.Text)
+	p.AccentFG = theme.OnColor(p.Blue, p.Crust, p.Text)
 	p = ApplyAccent(p, accent)
 
 	paletteCacheMu.Lock()
@@ -257,83 +258,13 @@ func ApplyAccent(p Palette, accent config.AccentChoice) Palette {
 	if !found {
 		return p
 	}
-	delta := float32(targetHue - oklchHue(p.Blue))
+	delta := float32(targetHue - theme.Hue(p.Blue))
 	rot := core.OKLCHScheme{Hue: delta}
 	p.Blue = rot.Map(p.Blue)
 	p.FocusRing = rot.Map(p.FocusRing)
 	p.SelectionBG = rot.Map(p.SelectionBG)
-	p.AccentFG = pickContrastFG(p.Blue, p.Crust, p.Text)
+	p.AccentFG = theme.OnColor(p.Blue, p.Crust, p.Text)
 	return p
-}
-
-func pickContrastFG(bg, crust, text core.Color) core.Color {
-	darkPref := crust
-	if !darkPref.Dark() {
-		darkPref = text
-	}
-	if !darkPref.Dark() {
-		darkPref = core.RGB(0x11111b)
-	}
-	lightPref := text
-	if lightPref.Dark() {
-		lightPref = core.RGB(0xffffff)
-	}
-	best := lightPref
-	if contrastRatio(bg, darkPref) > contrastRatio(bg, lightPref) {
-		best = darkPref
-	}
-	if contrastRatio(bg, best) >= 4.5 {
-		return best
-	}
-	black, white := core.RGB(0x11111b), core.RGB(0xffffff)
-	if contrastRatio(bg, black) > contrastRatio(bg, white) {
-		if contrastRatio(bg, black) > contrastRatio(bg, best) {
-			return black
-		}
-	} else if contrastRatio(bg, white) > contrastRatio(bg, best) {
-		return white
-	}
-	return best
-}
-
-func oklchHue(c core.Color) float64 {
-	r, g, b, _ := c.Components()
-	lin := func(v float64) float64 {
-		if v <= 0.04045 {
-			return v / 12.92
-		}
-		return math.Pow((v+0.055)/1.055, 2.4)
-	}
-	lr, lg, lb := lin(r), lin(g), lin(b)
-	l := math.Cbrt(0.4122214708*lr + 0.5363325363*lg + 0.0514459929*lb)
-	m := math.Cbrt(0.2119034982*lr + 0.6806995451*lg + 0.1073969566*lb)
-	s := math.Cbrt(0.0883024619*lr + 0.2817188376*lg + 0.6299787005*lb)
-	a := 1.9779984951*l - 2.4285922050*m + 0.4505937099*s
-	bb := 0.0259040371*l + 0.7827717662*m - 0.8086757660*s
-	deg := math.Mod(math.Atan2(bb, a)*180/math.Pi, 360)
-	if deg < 0 {
-		deg += 360
-	}
-	return deg
-}
-
-func relativeLuminance(c core.Color) float64 {
-	r, g, b, _ := c.Components()
-	lin := func(v float64) float64 {
-		if v <= 0.04045 {
-			return v / 12.92
-		}
-		return math.Pow((v+0.055)/1.055, 2.4)
-	}
-	return 0.2126*lin(r) + 0.7152*lin(g) + 0.0722*lin(b)
-}
-
-func contrastRatio(a, b core.Color) float64 {
-	la, lb := relativeLuminance(a), relativeLuminance(b)
-	if la < lb {
-		la, lb = lb, la
-	}
-	return (la + 0.05) / (lb + 0.05)
 }
 
 // Official 26-slot anchor tables ordered from rosewater to crust (matching mochaAnchors).
@@ -419,30 +350,22 @@ var (
 	}
 )
 
-// mixColor returns the opaque result of painting fg at alpha a over bg.
-func mixColor(bg, fg core.Color, a float64) core.Color {
-	br, bgc, bb, _ := bg.Components()
-	fr, fgc, fb, _ := fg.Components()
-	ch := func(x, y float64) uint32 { return uint32(math.Round((x*(1-a) + y*a) * 255)) }
-	return core.RGB(ch(br, fr)<<16 | ch(bgc, fgc)<<8 | ch(bb, fb))
-}
-
 // toggleSelectedBG returns the raised fill of a toggle group's selected
 // segment, which sits on the translucent ActiveBG track over a card. Light
 // schemes get a near-white lift above the card; dark schemes stack a stronger
 // Text tint over the track, eased off until Text keeps 4.5:1 on it.
 func toggleSelectedBG(p Palette) core.Color {
 	_, _, _, trackAlpha := p.ActiveBG.Components()
-	track := mixColor(p.CardBG, p.Text, trackAlpha)
+	track := nsui.Mix(p.CardBG, p.Text, float32(trackAlpha))
 	if !p.ViewBG.Dark() {
-		return mixColor(p.CardBG, core.RGB(0xffffff), 0.75)
+		return nsui.Mix(p.CardBG, core.RGB(0xffffff), 0.75)
 	}
 	for a := 0.2; a > 0.08; a -= 0.01 {
-		if c := mixColor(track, p.Text, a); contrastRatio(c, p.Text) >= 4.5 {
+		if c := nsui.Mix(track, p.Text, float32(a)); theme.Contrast(c, p.Text) >= theme.MinTextContrast {
 			return c
 		}
 	}
-	return mixColor(track, p.Text, 0.08)
+	return nsui.Mix(track, p.Text, 0.08)
 }
 
 // withTail returns a copy of anchors with its last len(tail) slots (the

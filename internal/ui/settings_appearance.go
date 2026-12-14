@@ -13,6 +13,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
+	"crychic/internal/theme"
 )
 
 func accentLabel(cx *core.Scope, id config.AccentChoice) string {
@@ -240,7 +241,7 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 							SVG: lucide.Check(),
 							StyleFunc: func() core.Style {
 								p := s.app.palette()
-								fg := pickContrastFG(swatchColor(), p.Crust, p.Text)
+								fg := theme.OnColor(swatchColor(), p.Crust, p.Text)
 								return core.Style{FontSize: 13, Color: fg}
 							},
 						}

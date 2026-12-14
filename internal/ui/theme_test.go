@@ -10,6 +10,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
+	"crychic/internal/theme"
 )
 
 func TestLattePaletteMatchesOfficialSlots(t *testing.T) {
@@ -90,11 +91,11 @@ func TestAllSchemesLightDarkAndContrast(t *testing.T) {
 		if !dark.ViewBG.Dark() {
 			t.Errorf("%s dark ViewBG %#08x is not dark", sc.ID, uint32(dark.ViewBG))
 		}
-		if contrastRatio(light.ViewBG, light.Text) < 4.5 {
-			t.Errorf("%s light text contrast %.2f < 4.5", sc.ID, contrastRatio(light.ViewBG, light.Text))
+		if theme.Contrast(light.ViewBG, light.Text) < 4.5 {
+			t.Errorf("%s light text contrast %.2f < 4.5", sc.ID, theme.Contrast(light.ViewBG, light.Text))
 		}
-		if contrastRatio(dark.ViewBG, dark.Text) < 4.5 {
-			t.Errorf("%s dark text contrast %.2f < 4.5", sc.ID, contrastRatio(dark.ViewBG, dark.Text))
+		if theme.Contrast(dark.ViewBG, dark.Text) < 4.5 {
+			t.Errorf("%s dark text contrast %.2f < 4.5", sc.ID, theme.Contrast(dark.ViewBG, dark.Text))
 		}
 		if light.ShadowColor != core.RGBA(0x000000, 0.14) {
 			t.Errorf("%s light ShadowColor = %#08x", sc.ID, uint32(light.ShadowColor))
@@ -120,7 +121,7 @@ func TestAccentChoicesPreserveAlphaAndContrast(t *testing.T) {
 				if ac.ID != config.AccentDefault && got.Blue == base.Blue && ac.ID != config.AccentBlue {
 					t.Errorf("%s dark=%v accent=%q did not shift Blue", sc.ID, dark, ac.ID)
 				}
-				if c := contrastRatio(got.Blue, got.AccentFG); c < 3.0 {
+				if c := theme.Contrast(got.Blue, got.AccentFG); c < 3.0 {
 					t.Errorf("%s dark=%v accent=%q AccentFG contrast %.2f < 3.0 (bg=%#08x fg=%#08x)",
 						sc.ID, dark, ac.ID, c, uint32(got.Blue), uint32(got.AccentFG))
 				}
@@ -142,27 +143,27 @@ func TestMapPaletteAndBuildTheme(t *testing.T) {
 		t.Errorf("HoverBG alpha changed: %#08x vs %#08x", uint32(shifted.HoverBG), uint32(mocha.HoverBG))
 	}
 
-	theme := BuildThemeFor(config.SchemeNord, config.AccentMauve)
+	th := BuildThemeFor(config.SchemeNord, config.AccentMauve)
 	nordDark := PaletteForScheme(config.SchemeNord, true, config.AccentMauve)
 	nordLight := PaletteForScheme(config.SchemeNord, false, config.AccentMauve)
-	if theme.Dark.Background != nordDark.ViewBG || theme.Dark.Accent != nordDark.Blue {
+	if th.Dark.Background != nordDark.ViewBG || th.Dark.Accent != nordDark.Blue {
 		t.Errorf("BuildThemeFor dark mismatch")
 	}
-	if theme.Light.Background != nordLight.ViewBG || theme.Light.Accent != nordLight.Blue {
+	if th.Light.Background != nordLight.ViewBG || th.Light.Accent != nordLight.Blue {
 		t.Errorf("BuildThemeFor light mismatch")
 	}
 	// nsgo's default hover states are blue and grey; a mauve accent must not hover blue.
-	if theme.Dark.AccentHover == core.DefaultTheme().Dark.AccentHover || theme.Dark.SurfaceHover != nordDark.HoverBG {
+	if th.Dark.AccentHover == core.DefaultTheme().Dark.AccentHover || th.Dark.SurfaceHover != nordDark.HoverBG {
 		t.Errorf("BuildThemeFor dark hover states kept nsgo defaults")
 	}
 	// nsui.Slider fills its range with accentFill and fields read field.
-	if c, _ := theme.Dark.Color("accentFill"); c != nordDark.Blue {
+	if c, _ := th.Dark.Color("accentFill"); c != nordDark.Blue {
 		t.Errorf("accentFill = %#08x, want the accent %#08x", uint32(c), uint32(nordDark.Blue))
 	}
-	if c, _ := theme.Light.Color("field"); c != nordLight.EntryBG {
+	if c, _ := th.Light.Color("field"); c != nordLight.EntryBG {
 		t.Errorf("field = %#08x, want EntryBG %#08x", uint32(c), uint32(nordLight.EntryBG))
 	}
-	if theme.Dark.Warning != nordDark.Yellow || theme.Dark.Success != nordDark.Green {
+	if th.Dark.Warning != nordDark.Yellow || th.Dark.Success != nordDark.Green {
 		t.Errorf("BuildThemeFor kept nsgo's warning and success colors")
 	}
 }

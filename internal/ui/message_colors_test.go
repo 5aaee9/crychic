@@ -8,6 +8,8 @@ import (
 
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
+
+	"crychic/internal/theme"
 )
 
 func TestReadableDocumentColors(t *testing.T) {
@@ -33,8 +35,8 @@ func TestReadableDocumentColors(t *testing.T) {
 	}
 	readable := func(name string, fg, on core.Color) {
 		t.Helper()
-		if r := contrastRatio(fg, on); r < minTextContrast {
-			t.Errorf("%s: %08x on %08x contrasts %.2f, want at least %v", name, fg, on, r, minTextContrast)
+		if r := theme.Contrast(fg, on); r < theme.MinTextContrast {
+			t.Errorf("%s: %08x on %08x contrasts %.2f, want at least %v", name, fg, on, r, theme.MinTextContrast)
 		}
 	}
 

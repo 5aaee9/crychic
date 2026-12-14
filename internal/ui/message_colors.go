@@ -6,16 +6,12 @@ package ui
 import (
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
-	nsui "github.com/nsgo-dev/nsgo/ui"
+
+	"crychic/internal/theme"
 )
 
-// minTextContrast is the least contrast, as WCAG measures it, that text a
-// message colors keeps against what is behind it: WCAG's floor for text
-// of a message's size.
-const minTextContrast = 4.5
-
 // readableDocumentColors keeps the text a message colors readable: where a
-// span's text would contrast less than minTextContrast with what is behind
+// span's text would contrast less than theme.MinTextContrast with what is behind
 // it (the span's own background, else an enclosing span's, else the chat's
 // bg), its color moves toward white or black until it does, keeping its
 // hue. A span that sets only a background checks the theme's text color
@@ -39,7 +35,7 @@ func readableInlineColors(inlines []textview.Inline, bg, fg core.Color) []textvi
 				spanFG = v.Color
 			}
 			if v.Color != 0 || v.Background != 0 {
-				c := readableColor(spanFG, spanBG, minTextContrast)
+				c := theme.Readable(spanFG, spanBG, theme.MinTextContrast)
 				if v.Color != 0 || c != spanFG {
 					v.Color = c
 				}
@@ -53,29 +49,4 @@ func readableInlineColors(inlines []textview.Inline, bg, fg core.Color) []textvi
 		}
 		return []textview.Inline{in}
 	})
-}
-
-// readableColor returns fg, or fg moved toward white or black, whichever
-// contrasts more with bg, just far enough to contrast least with it.
-func readableColor(fg, bg core.Color, least float64) core.Color {
-	fg = fg.Over(bg)
-	if contrastRatio(fg, bg) >= least {
-		return fg
-	}
-	toward := core.RGB(0xffffff)
-	if contrastRatio(core.RGB(0x000000), bg) > contrastRatio(toward, bg) {
-		toward = core.RGB(0x000000)
-	}
-	// The least mix that reaches the contrast, found by halving: 8 steps
-	// land within half a percent of it.
-	lo, hi := float32(0), float32(1)
-	for range 8 {
-		mid := (lo + hi) / 2
-		if contrastRatio(nsui.Mix(fg, toward, mid), bg) >= least {
-			hi = mid
-		} else {
-			lo = mid
-		}
-	}
-	return nsui.Mix(fg, toward, hi)
 }
