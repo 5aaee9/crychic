@@ -485,6 +485,12 @@ func (s *Service) convertStateEvent(ev *database.Event) *state.Message {
 		} else {
 			kind = state.StatusAvatarChanged
 		}
+	case stateRoomBanner.Type, stateRoomBannerUnstable.Type:
+		if strings.TrimSpace(gjson.GetBytes(raw, "url").Str) == "" {
+			kind = state.StatusBannerRemoved
+		} else {
+			kind = state.StatusBannerChanged
+		}
 	case event.StateEncryption.Type:
 		kind = state.StatusEncryptionEnabled
 	case event.StateJoinRules.Type:

@@ -96,4 +96,30 @@ func TestConvertStateEventAndPreview(t *testing.T) {
 	if encMsg == nil || !encMsg.IsStatus || encMsg.StatusKind != state.StatusEncryptionEnabled {
 		t.Fatalf("unexpected encryption status: %+v", encMsg)
 	}
+
+	// 6. room banner (both unstable and stable MSC4221 types)
+	for _, typ := range []string{stateRoomBannerUnstable.Type, stateRoomBanner.Type} {
+		setMsg := s.convertEvent(&database.Event{
+			ID:       id.EventID("$ban-set-" + typ),
+			RoomID:   rid,
+			Sender:   "@alice:example.org",
+			Type:     typ,
+			StateKey: ptr.Ptr(""),
+			Content:  []byte(`{"url":"mxc://example.org/banner"}`),
+		})
+		if setMsg == nil || !setMsg.IsStatus || setMsg.StatusKind != state.StatusBannerChanged {
+			t.Fatalf("unexpected banner set status for %s: %+v", typ, setMsg)
+		}
+		rmMsg := s.convertEvent(&database.Event{
+			ID:       id.EventID("$ban-rm-" + typ),
+			RoomID:   rid,
+			Sender:   "@alice:example.org",
+			Type:     typ,
+			StateKey: ptr.Ptr(""),
+			Content:  []byte(`{}`),
+		})
+		if rmMsg == nil || !rmMsg.IsStatus || rmMsg.StatusKind != state.StatusBannerRemoved {
+			t.Fatalf("unexpected banner remove status for %s: %+v", typ, rmMsg)
+		}
+	}
 }

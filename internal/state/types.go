@@ -731,6 +731,8 @@ const (
 	StatusTopicRemoved
 	StatusAvatarChanged
 	StatusAvatarRemoved
+	StatusBannerChanged
+	StatusBannerRemoved
 	StatusEncryptionEnabled
 	StatusJoinRuleUpdated
 	StatusJoinRuleChanged

@@ -133,6 +133,10 @@ func formatStatusWithTokens(msgs locales.Messages, m *state.Message, actor, targ
 		return msgs.StatusAvatarChanged(actor)
 	case state.StatusAvatarRemoved:
 		return msgs.StatusAvatarRemoved(actor)
+	case state.StatusBannerChanged:
+		return msgs.StatusBannerChanged(actor)
+	case state.StatusBannerRemoved:
+		return msgs.StatusBannerRemoved(actor)
 	case state.StatusEncryptionEnabled:
 		return msgs.StatusEncryptionEnabled(actor)
 	case state.StatusJoinRuleUpdated:
