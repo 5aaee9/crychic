@@ -266,8 +266,19 @@ func Default() *Router {
 	return defaultRouter.Load()
 }
 
+// CloneDefaultTransport returns a copy of http.DefaultTransport when it is an
+// *http.Transport, or a fresh transport otherwise.
+func CloneDefaultTransport() *http.Transport {
+	if tp, ok := http.DefaultTransport.(*http.Transport); ok && tp != nil {
+		return tp.Clone()
+	}
+	return &http.Transport{}
+}
+
 // InstallDefault must run before the first use of http.DefaultTransport.
 func InstallDefault(r *Router) {
-	http.DefaultTransport.(*http.Transport).Proxy = r.Proxy
+	if tp, ok := http.DefaultTransport.(*http.Transport); ok && tp != nil {
+		tp.Proxy = r.Proxy
+	}
 	defaultRouter.Store(r)
 }

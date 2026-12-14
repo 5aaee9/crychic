@@ -49,7 +49,7 @@ func TestConnection(ctx context.Context, prefs config.ProxyPrefs, password, targ
 	r := NewRouter(opts...)
 	r.Apply(prefs, password)
 	result := TestResult{Route: r.EffectiveRoute(targetURL)}
-	tp := http.DefaultTransport.(*http.Transport).Clone()
+	tp := CloneDefaultTransport()
 	tp.Proxy = r.Proxy
 	tp.DisableKeepAlives = true
 	// Transport drops the CONNECT status code when it returns a tunnel error.
