@@ -60,11 +60,10 @@ func contrastHard(cx *core.Scope) string   { return locales.AppearanceContrastHa
 func contrastMedium(cx *core.Scope) string { return locales.AppearanceContrastMedium(cx) }
 func contrastSoft(cx *core.Scope) string   { return locales.AppearanceContrastSoft(cx) }
 
-// AccentInfo describes an accent override option and its preview swatch.
+// AccentInfo describes an accent override option.
 type AccentInfo struct {
-	ID     config.AccentChoice
-	Swatch core.Color
-	hue    float64
+	ID  config.AccentChoice
+	hue float64
 }
 
 type paletteKey struct {
@@ -161,15 +160,15 @@ var AvailableSchemes = []SchemeInfo{
 // AvailableAccents lists the accent override options (AccentDefault first).
 var AvailableAccents = []AccentInfo{
 	{ID: config.AccentDefault},
-	{ID: config.AccentBlue, Swatch: core.RGB(0x3584e4), hue: 260},
-	{ID: config.AccentLavender, Swatch: core.RGB(0x7287fd), hue: 278},
-	{ID: config.AccentMauve, Swatch: core.RGB(0x9b59b6), hue: 305},
-	{ID: config.AccentPink, Swatch: core.RGB(0xe6619c), hue: 340},
-	{ID: config.AccentRed, Swatch: core.RGB(0xe04f5f), hue: 18},
-	{ID: config.AccentPeach, Swatch: core.RGB(0xe67e22), hue: 50},
-	{ID: config.AccentYellow, Swatch: core.RGB(0xe5a50a), hue: 86},
-	{ID: config.AccentGreen, Swatch: core.RGB(0x33b277), hue: 145},
-	{ID: config.AccentTeal, Swatch: core.RGB(0x2190a4), hue: 192},
+	{ID: config.AccentBlue, hue: 260},
+	{ID: config.AccentLavender, hue: 278},
+	{ID: config.AccentMauve, hue: 305},
+	{ID: config.AccentPink, hue: 340},
+	{ID: config.AccentRed, hue: 18},
+	{ID: config.AccentPeach, hue: 50},
+	{ID: config.AccentYellow, hue: 86},
+	{ID: config.AccentGreen, hue: 145},
+	{ID: config.AccentTeal, hue: 192},
 }
 
 func identitySchemeFunc() core.ColorMap { return core.OKLCHScheme{} }
@@ -231,11 +230,6 @@ func PaletteForScheme(scheme config.ColorSchemeID, dark bool, accent config.Acce
 		cs = info.light()
 	}
 	p := MapPalette(MochaPalette(), cs)
-	if dark {
-		p.Mode = config.ThemeMocha
-	} else {
-		p.Mode = config.ThemeLatte
-	}
 	p.AccentFG = pickContrastFG(p.Blue, p.Crust, p.Text)
 	p = ApplyAccent(p, accent)
 

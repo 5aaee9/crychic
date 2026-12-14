@@ -11,8 +11,6 @@ import (
 
 // Palette holds Catppuccin colors mapped to Libadwaita semantic roles.
 type Palette struct {
-	Mode config.ThemeMode
-
 	// Catppuccin base ramp
 	Crust    core.Color
 	Mantle   core.Color
@@ -143,7 +141,6 @@ func MochaPalette() Palette {
 	lavender := core.RGB(0xb4befe)
 
 	return Palette{
-		Mode:        config.ThemeMocha,
 		Crust:       crust,
 		Mantle:      mantle,
 		Base:        base,

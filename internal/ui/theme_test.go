@@ -14,10 +14,6 @@ import (
 
 func TestLattePaletteMatchesOfficialSlots(t *testing.T) {
 	latte := PaletteForScheme(config.SchemeCatppuccin, false, config.AccentDefault)
-	if latte.Mode != config.ThemeLatte {
-		t.Fatalf("Mode = %q, want %q", latte.Mode, config.ThemeLatte)
-	}
-
 	checks := []struct {
 		name string
 		got  core.Color
