@@ -16,15 +16,44 @@ import (
 	"maunium.net/go/mautrix/crypto"
 	"maunium.net/go/mautrix/crypto/backup"
 	"maunium.net/go/mautrix/crypto/olm"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/state"
 )
 
 const (
-	secretRequestTimeout    = time.Minute
-	masterSecretGracePeriod = 3 * time.Second
+	secretRequestTimeout      = time.Minute
+	secretRequestInitialDelay = 500 * time.Millisecond
+	masterSecretGracePeriod   = 3 * time.Second
 )
+
+type secretRequestPolicy struct {
+	initialDelay    time.Duration
+	totalTimeout    time.Duration
+	attemptTimeouts []time.Duration
+}
+
+func defaultSecretRequestPolicy() secretRequestPolicy {
+	return secretRequestPolicy{
+		initialDelay: secretRequestInitialDelay,
+		totalTimeout: secretRequestTimeout,
+		attemptTimeouts: []time.Duration{
+			5 * time.Second,
+			10 * time.Second,
+			15 * time.Second,
+			15 * time.Second,
+			15 * time.Second,
+		},
+	}
+}
+
+func (s *Service) effectiveSecretRequestPolicy() secretRequestPolicy {
+	if s.verifier != nil && s.verifier.secretPolicy.totalTimeout > 0 {
+		return s.verifier.secretPolicy
+	}
+	return defaultSecretRequestPolicy()
+}
 
 // publicOnlySigningKey satisfies olm.PKSigning for the master cross-signing key
 // when the verifying device (such as Element X) only shares self-signing,
@@ -286,26 +315,213 @@ func (s *Service) requestSecrets(ctx context.Context, pubkeys *crypto.CrossSigni
 	}, megolmBackup.value, nil
 }
 
+func (s *Service) secretPushSignal(name id.Secret) <-chan struct{} {
+	if s.verifier == nil {
+		return nil
+	}
+	s.verifier.secretPushMu.Lock()
+	defer s.verifier.secretPushMu.Unlock()
+	if s.verifier.secretPushCh == nil {
+		s.verifier.secretPushCh = make(map[id.Secret]chan struct{})
+	}
+	ch := s.verifier.secretPushCh[name]
+	if ch == nil {
+		ch = make(chan struct{})
+		s.verifier.secretPushCh[name] = ch
+	}
+	return ch
+}
+
+func (s *Service) notifySecretPushed(name id.Secret) {
+	if s.verifier == nil {
+		return
+	}
+	s.verifier.secretPushMu.Lock()
+	ch := s.verifier.secretPushCh[name]
+	delete(s.verifier.secretPushCh, name)
+	s.verifier.secretPushMu.Unlock()
+	if ch != nil {
+		close(ch)
+	}
+}
+
+func (s *Service) handleSecretPush(ctx context.Context, _ *crypto.DecryptedOlmEvent, content *event.SecretPushEventContent) {
+	if s.client == nil || s.client.Crypto == nil || content == nil {
+		return
+	}
+	log := s.log.With().Stringer("secret", content.Name).Logger()
+	valid, err := s.secretValidator(ctx, content.Name)
+	if err != nil {
+		log.Warn().Err(err).Msg("Failed to resolve validator for pushed secret")
+		return
+	}
+	if valid == nil {
+		log.Debug().Msg("Ignoring pushed secret with unrecognized name")
+		return
+	}
+	data, err := decodeSecret(content.Secret)
+	if err != nil || !valid(data) {
+		log.Warn().Msg("Ignoring pushed secret that does not match the account's keys")
+		return
+	}
+	if err = s.client.Crypto.CryptoStore.PutSecret(ctx, content.Name, base64.StdEncoding.EncodeToString(data)); err != nil {
+		log.Warn().Err(err).Msg("Failed to store pushed secret")
+		return
+	}
+	log.Info().Msg("Stored pushed secret")
+	s.notifySecretPushed(content.Name)
+}
+
+func (s *Service) secretValidator(ctx context.Context, name id.Secret) (func([]byte) bool, error) {
+	switch name {
+	case id.SecretMegolmBackupV1:
+		return isMegolmBackupKey, nil
+	case id.SecretXSMaster, id.SecretXSSelfSigning, id.SecretXSUserSigning:
+		pubkeys, err := s.client.Crypto.GetOwnCrossSigningPublicKeys(ctx)
+		if err != nil || pubkeys == nil {
+			return nil, err
+		}
+		switch name {
+		case id.SecretXSMaster:
+			return matchesSigningKey(pubkeys.MasterKey), nil
+		case id.SecretXSSelfSigning:
+			return matchesSigningKey(pubkeys.SelfSigningKey), nil
+		case id.SecretXSUserSigning:
+			return matchesSigningKey(pubkeys.UserSigningKey), nil
+		}
+	}
+	return nil, nil
+}
+
+func (s *Service) loadStoredSecret(ctx context.Context, ws *wantedSecret) (bool, error) {
+	secret, err := s.client.Crypto.CryptoStore.GetSecret(ctx, ws.name)
+	if err != nil {
+		return false, fmt.Errorf("read stored secret %s: %w", ws.name, err)
+	}
+	if secret == "" {
+		return false, nil
+	}
+	data, err := decodeSecret(secret)
+	if err != nil || !ws.valid(data) {
+		return false, nil //nolint:nilerr // Ignore a malformed or stale stored secret so we request a fresh copy.
+	}
+	ws.value = data
+	// Normalize padding in case the stored secret came from an unpadded sender.
+	if padded := base64.StdEncoding.EncodeToString(data); secret != padded {
+		if err = s.client.Crypto.CryptoStore.PutSecret(ctx, ws.name, padded); err != nil {
+			return false, fmt.Errorf("store secret %s: %w", ws.name, err)
+		}
+	}
+	return true, nil
+}
+
 func (s *Service) requestSecret(ctx context.Context, ws *wantedSecret) error {
 	log := s.log.With().Stringer("secret", ws.name).Logger()
-	err := s.client.Crypto.GetOrRequestSecret(ctx, ws.name, func(secret string) (bool, error) {
-		data, err := decodeSecret(secret)
-		if err != nil || !ws.valid(data) {
-			log.Warn().Msg("Ignoring secret that does not match the account's keys")
-			return false, nil //nolint:nilerr // Rejecting a bad secret keeps waiting for another device.
+	policy := s.effectiveSecretRequestPolicy()
+	totalCtx, cancelTotal := context.WithTimeout(ctx, policy.totalTimeout)
+	defer cancelTotal()
+
+	pushCh := s.secretPushSignal(ws.name)
+	if ok, err := s.loadStoredSecret(totalCtx, ws); err != nil {
+		return err
+	} else if ok {
+		log.Info().Msg("Loaded stored secret")
+		return nil
+	}
+
+	// Give the verifying peer a moment after m.key.verification.done to publish
+	// our cross-signing signature; peers drop m.secret.request arriving earlier.
+	if policy.initialDelay > 0 {
+		timer := time.NewTimer(policy.initialDelay)
+		select {
+		case <-timer.C:
+		case <-pushCh:
+			timer.Stop()
+		case <-totalCtx.Done():
+			timer.Stop()
+			return fmt.Errorf("request secret %s: %w", ws.name, totalCtx.Err())
 		}
-		ws.value = data
-		return true, nil
-	}, secretRequestTimeout)
-	if err != nil {
+	}
+
+	for attempt := 0; ; attempt++ {
+		pushCh = s.secretPushSignal(ws.name)
+		if ok, err := s.loadStoredSecret(totalCtx, ws); err != nil {
+			return err
+		} else if ok {
+			log.Info().Msg("Received secret")
+			return nil
+		}
+
+		attemptTimeout := policy.attemptTimeout(attempt)
+		if deadline, ok := totalCtx.Deadline(); ok {
+			remaining := time.Until(deadline)
+			if remaining <= 0 {
+				return fmt.Errorf("request secret %s: %w", ws.name, context.DeadlineExceeded)
+			}
+			attemptTimeout = min(attemptTimeout, remaining)
+		}
+
+		attemptCtx, cancelAttempt := context.WithCancel(totalCtx)
+		stopWatch := make(chan struct{})
+		watchDone := make(chan struct{})
+		go func() {
+			defer close(watchDone)
+			select {
+			case <-pushCh:
+				cancelAttempt()
+			case <-stopWatch:
+			}
+		}()
+
+		err := s.client.Crypto.GetOrRequestSecret(attemptCtx, ws.name, func(secret string) (bool, error) {
+			data, err := decodeSecret(secret)
+			if err != nil || !ws.valid(data) {
+				log.Warn().Msg("Ignoring secret that does not match the account's keys")
+				return false, nil //nolint:nilerr // Rejecting a bad secret keeps waiting for another device.
+			}
+			ws.value = data
+			return true, nil
+		}, attemptTimeout)
+		close(stopWatch)
+		<-watchDone
+		cancelAttempt()
+
+		if err == nil {
+			// Other clients may send the secret unpadded; hicli reads it as padded base64.
+			if err = s.client.Crypto.CryptoStore.PutSecret(totalCtx, ws.name, base64.StdEncoding.EncodeToString(ws.value)); err != nil {
+				return fmt.Errorf("store secret %s: %w", ws.name, err)
+			}
+			log.Info().Int("attempt", attempt+1).Msg("Received secret")
+			return nil
+		}
+
+		// A concurrent secret push cancels attemptCtx so we can pick up the stored secret immediately.
+		if ok, loadErr := s.loadStoredSecret(totalCtx, ws); loadErr != nil {
+			return loadErr
+		} else if ok {
+			log.Info().Msg("Received pushed secret")
+			return nil
+		}
+
+		if totalCtx.Err() != nil {
+			return fmt.Errorf("request secret %s: %w", ws.name, totalCtx.Err())
+		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			log.Debug().Int("attempt", attempt+1).Dur("attempt_timeout", attemptTimeout).Msg("Secret request timed out, retrying")
+			continue
+		}
 		return fmt.Errorf("request secret %s: %w", ws.name, err)
 	}
-	// Other clients may send the secret unpadded; hicli reads it as padded base64.
-	if err = s.client.CryptoStore.PutSecret(ctx, ws.name, base64.StdEncoding.EncodeToString(ws.value)); err != nil {
-		return fmt.Errorf("store secret %s: %w", ws.name, err)
+}
+
+func (p secretRequestPolicy) attemptTimeout(attempt int) time.Duration {
+	if len(p.attemptTimeouts) == 0 {
+		return p.totalTimeout
 	}
-	log.Info().Msg("Received secret")
-	return nil
+	if attempt >= len(p.attemptTimeouts) {
+		return p.attemptTimeouts[len(p.attemptTimeouts)-1]
+	}
+	return p.attemptTimeouts[attempt]
 }
 
 // decodeSecret decodes base64 with or without padding.

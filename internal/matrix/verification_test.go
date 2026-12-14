@@ -7,8 +7,11 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -255,5 +258,244 @@ func TestInvalidPeerSASStartDoesNotOverrideCancelled(t *testing.T) {
 
 	if v := s.currentVerification(); v.Phase != state.VerificationCancelled {
 		t.Fatalf("phase = %v, want VerificationCancelled", v.Phase)
+	}
+}
+
+func encryptOlmToDeviceForTest(t *testing.T, target *Service, peerAcc *crypto.OlmAccount, evtType event.Type, content any) *event.Event {
+	t.Helper()
+	mach := target.client.Crypto
+	mach.GetAccount().Internal.GenOneTimeKeys(1)
+	otks, err := mach.GetAccount().Internal.OneTimeKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var otk id.Curve25519
+	for _, k := range otks {
+		otk = k
+		break
+	}
+	if otk == "" {
+		t.Fatal("no one-time key generated")
+	}
+	sess, err := peerAcc.Internal.NewOutboundSession(mach.OwnIdentity().IdentityKey, otk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := json.Marshal(map[string]any{
+		"type":           evtType.Type,
+		"content":        content,
+		"sender":         "@me:example.org",
+		"sender_device":  "PEER",
+		"recipient":      "@me:example.org",
+		"recipient_keys": map[string]any{"ed25519": mach.OwnIdentity().SigningKey},
+		"keys":           map[string]any{"ed25519": peerAcc.SigningKey()},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	msgType, body, err := sess.Encrypt(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	enc := &event.EncryptedEventContent{
+		Algorithm: id.AlgorithmOlmV1,
+		SenderKey: peerAcc.IdentityKey(),
+		OlmCiphertext: event.OlmCiphertexts{
+			mach.OwnIdentity().IdentityKey: {Type: msgType, Body: string(body)},
+		},
+	}
+	return &event.Event{
+		Sender:  "@me:example.org",
+		Type:    event.ToDeviceEncrypted,
+		Content: event.Content{Parsed: enc},
+	}
+}
+
+func setupTrustedPeerAccount(t *testing.T, cstore *crypto.MemoryStore) *crypto.OlmAccount {
+	t.Helper()
+	peerAcc := crypto.NewOlmAccount()
+	if err := cstore.PutDevice(context.Background(), "@me:example.org", &id.Device{
+		UserID:      "@me:example.org",
+		DeviceID:    "PEER",
+		IdentityKey: peerAcc.IdentityKey(),
+		SigningKey:  peerAcc.SigningKey(),
+		Trust:       id.TrustStateVerified,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return peerAcc
+}
+
+func parseSecretRequestBody(t *testing.T, r *http.Request) *event.SecretRequestEventContent {
+	t.Helper()
+	var body struct {
+		Messages map[id.UserID]map[id.DeviceID]event.SecretRequestEventContent `json:"messages"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		t.Fatalf("decode sendToDevice: %v", err)
+	}
+	for _, devs := range body.Messages {
+		for _, c := range devs {
+			return &c
+		}
+	}
+	return nil
+}
+
+func TestRequestSecretRetriesAfterTimeout(t *testing.T) {
+	ssk, err := olm.NewPKSigning()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var attempts atomic.Int32
+	var svc *Service
+	var peerAcc *crypto.OlmAccount
+	svc, cstore := newVerificationTestService(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/sendToDevice/m.secret.request/") {
+			if req := parseSecretRequestBody(t, r); req != nil && req.Action == event.SecretRequestRequest {
+				if attempts.Add(1) == 2 {
+					reqID := req.RequestID
+					go func() {
+						evt := encryptOlmToDeviceForTest(t, svc, peerAcc, event.ToDeviceSecretSend, event.SecretSendEventContent{
+							RequestID: reqID,
+							Secret:    base64.RawStdEncoding.EncodeToString(ssk.Seed()),
+						})
+						svc.client.Crypto.HandleEncryptedEvent(context.Background(), evt)
+					}()
+				}
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte("{}"))
+	})
+	peerAcc = setupTrustedPeerAccount(t, cstore)
+	svc.verifier.secretPolicy = secretRequestPolicy{
+		initialDelay:    5 * time.Millisecond,
+		totalTimeout:    time.Second,
+		attemptTimeouts: []time.Duration{30 * time.Millisecond, 200 * time.Millisecond},
+	}
+
+	ws := &wantedSecret{name: id.SecretXSSelfSigning, valid: matchesSigningKey(ssk.PublicKey())}
+	if err := svc.requestSecret(context.Background(), ws); err != nil {
+		t.Fatalf("requestSecret failed after retry: %v", err)
+	}
+	if got := attempts.Load(); got != 2 {
+		t.Fatalf("attempts = %d, want 2", got)
+	}
+	if stored, err := cstore.GetSecret(context.Background(), id.SecretXSSelfSigning); err != nil || stored != base64.StdEncoding.EncodeToString(ssk.Seed()) {
+		t.Fatalf("stored secret = %q, err = %v", stored, err)
+	}
+}
+
+func TestRequestSecretTimesOutAfterTotalBudget(t *testing.T) {
+	ssk, err := olm.NewPKSigning()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var attempts atomic.Int32
+	svc, _ := newVerificationTestService(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/sendToDevice/m.secret.request/") {
+			if req := parseSecretRequestBody(t, r); req != nil && req.Action == event.SecretRequestRequest {
+				attempts.Add(1)
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte("{}"))
+	})
+	svc.verifier.secretPolicy = secretRequestPolicy{
+		initialDelay:    5 * time.Millisecond,
+		totalTimeout:    90 * time.Millisecond,
+		attemptTimeouts: []time.Duration{25 * time.Millisecond, 25 * time.Millisecond},
+	}
+
+	ws := &wantedSecret{name: id.SecretXSSelfSigning, valid: matchesSigningKey(ssk.PublicKey())}
+	err = svc.requestSecret(context.Background(), ws)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want DeadlineExceeded", err)
+	}
+	if got := attempts.Load(); got < 2 {
+		t.Fatalf("attempts = %d, want >= 2", got)
+	}
+}
+
+func TestRequestSecretAcceptsPushedSecretImmediately(t *testing.T) {
+	ssk, err := olm.NewPKSigning()
+	if err != nil {
+		t.Fatal(err)
+	}
+	requested := make(chan struct{}, 1)
+	svc, cstore := newVerificationTestService(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/sendToDevice/m.secret.request/") {
+			if req := parseSecretRequestBody(t, r); req != nil && req.Action == event.SecretRequestRequest {
+				select {
+				case requested <- struct{}{}:
+				default:
+				}
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte("{}"))
+	})
+	peerAcc := setupTrustedPeerAccount(t, cstore)
+	if err := cstore.PutCrossSigningKey(context.Background(), "@me:example.org", id.XSUsageMaster, ssk.PublicKey()); err != nil {
+		t.Fatal(err)
+	}
+	if err := cstore.PutCrossSigningKey(context.Background(), "@me:example.org", id.XSUsageSelfSigning, ssk.PublicKey()); err != nil {
+		t.Fatal(err)
+	}
+	svc.verifier.secretPolicy = secretRequestPolicy{
+		initialDelay:    5 * time.Millisecond,
+		totalTimeout:    2 * time.Second,
+		attemptTimeouts: []time.Duration{time.Second},
+	}
+
+	go func() {
+		<-requested
+		evt := encryptOlmToDeviceForTest(t, svc, peerAcc, event.ToDeviceSecretPush, event.SecretPushEventContent{
+			Name:   id.SecretXSSelfSigning,
+			Secret: base64.RawStdEncoding.EncodeToString(ssk.Seed()),
+		})
+		svc.client.Crypto.HandleEncryptedEvent(context.Background(), evt)
+	}()
+
+	start := time.Now()
+	ws := &wantedSecret{name: id.SecretXSSelfSigning, valid: matchesSigningKey(ssk.PublicKey())}
+	if err := svc.requestSecret(context.Background(), ws); err != nil {
+		t.Fatalf("requestSecret with push failed: %v", err)
+	}
+	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
+		t.Fatalf("requestSecret took %v, expected immediate wakeup on secret push", elapsed)
+	}
+	if stored, err := cstore.GetSecret(context.Background(), id.SecretXSSelfSigning); err != nil || stored != base64.StdEncoding.EncodeToString(ssk.Seed()) {
+		t.Fatalf("stored secret = %q, err = %v", stored, err)
+	}
+}
+
+func TestHandleSecretPushRejectsMismatchedKey(t *testing.T) {
+	wantKey, err := olm.NewPKSigning()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrongKey, err := olm.NewPKSigning()
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc, cstore := newVerificationTestService(t, nil)
+	peerAcc := setupTrustedPeerAccount(t, cstore)
+	if err := cstore.PutCrossSigningKey(context.Background(), "@me:example.org", id.XSUsageMaster, wantKey.PublicKey()); err != nil {
+		t.Fatal(err)
+	}
+	if err := cstore.PutCrossSigningKey(context.Background(), "@me:example.org", id.XSUsageSelfSigning, wantKey.PublicKey()); err != nil {
+		t.Fatal(err)
+	}
+
+	evt := encryptOlmToDeviceForTest(t, svc, peerAcc, event.ToDeviceSecretPush, event.SecretPushEventContent{
+		Name:   id.SecretXSSelfSigning,
+		Secret: base64.StdEncoding.EncodeToString(wrongKey.Seed()),
+	})
+	svc.client.Crypto.HandleEncryptedEvent(context.Background(), evt)
+
+	if stored, err := cstore.GetSecret(context.Background(), id.SecretXSSelfSigning); err != nil || stored != "" {
+		t.Fatalf("mismatched pushed secret was stored: %q (err=%v)", stored, err)
 	}
 }

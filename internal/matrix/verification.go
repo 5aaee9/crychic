@@ -79,6 +79,10 @@ type verifier struct {
 	store  *lockedVerificationStore
 	router mautrix.DispatchableSyncer
 
+	secretPolicy secretRequestPolicy
+	secretPushMu sync.Mutex
+	secretPushCh map[id.Secret]chan struct{}
+
 	pollMu     sync.Mutex
 	pollCancel context.CancelFunc
 	pollDone   chan struct{}
@@ -90,7 +94,11 @@ func (s *Service) initVerification(ctx context.Context) error {
 		return fmt.Errorf("init verification helper: syncer %T is not dispatchable", s.client.Client.Syncer)
 	}
 	store := newLockedVerificationStore()
-	v := &verifier{router: router, store: store}
+	v := &verifier{
+		router:       router,
+		store:        store,
+		secretPushCh: make(map[id.Secret]chan struct{}),
+	}
 	v.helper = verificationhelper.NewVerificationHelper(s.client.Client, s.client.Crypto, store, (*verificationCallbacks)(s), true, false, true)
 
 	if err := v.helper.Init(ctx); err != nil {
@@ -100,6 +108,7 @@ func (s *Service) initVerification(ctx context.Context) error {
 	// Make hicli include unhandled to-device events in SyncComplete.
 	s.client.ToDeviceInSync.Store(true)
 	s.verifier = v
+	s.client.Crypto.SecretPushReceiver = s.handleSecretPush
 	return nil
 }
 
