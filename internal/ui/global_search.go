@@ -156,7 +156,8 @@ func (a *App) openGlobalSearchIn(mode paletteMode) {
 	if a.globalSearchOpen == nil {
 		return
 	}
-	a.globalSearchQuery.Set(paletteQuery(mode, ""))
+	a.globalSearchMode.Set(mode)
+	a.globalSearchQuery.Set("")
 	a.globalSearchOpen.Set(true)
 }
 
@@ -187,7 +188,8 @@ func (a *App) openRoomMessageSearch(roomID id.RoomID) {
 		kind = messageFilterSpace
 	}
 	tok := a.formatFilterToken(kind, target)
-	a.globalSearchQuery.Set(paletteQuery(paletteMessages, tok+" "))
+	a.globalSearchMode.Set(paletteMessages)
+	a.globalSearchQuery.Set(tok + " ")
 	a.globalSearchOpen.Set(true)
 }
 
@@ -196,12 +198,13 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 	query := a.globalSearchQuery
 	parsed := core.NewMemoFunc(cx, func() paletteParsed {
 		q := query.Get()
-		mode, bodyStart, text := parsePaletteQuerySpan(q)
+		mode := a.globalSearchMode.Get()
+		text := strings.TrimSpace(q)
 		p := paletteParsed{mode: mode, text: text}
 		if mode == paletteMessages || mode == paletteAll {
-			p.msg = parseMessageQuery(q, bodyStart)
+			p.msg = parseMessageQuery(q)
 		}
-		p.target, p.hasTarget = parsePaletteTarget(q)
+		p.target, p.hasTarget = mode.target(text)
 		return p
 	}, paletteParsed.same)
 	mode := func() paletteMode { return parsed.Get().mode }
@@ -405,6 +408,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 	closeDialog := func() {
 		open.Set(false)
 		query.Set("")
+		a.globalSearchMode.Set(paletteAll)
 		serverDraft.Set("")
 		addingServer.Set(false)
 		network.Set(matrix.DirectoryNetworkFilter{})
@@ -463,7 +467,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 	}
 	narrowTo := func(m paletteMode) func() {
 		return func() {
-			query.Set(paletteQuery(m, parsed.GetUntracked().text))
+			a.globalSearchMode.Set(m)
 			commandRef.Focus()
 		}
 	}
@@ -617,11 +621,27 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		}
 	}
 
+	var composing bool
+	editQuery := func(q string) {
+		if a.globalSearchMode.GetUntracked() == paletteAll {
+			if m, body := splitPalettePrefix(q); m != paletteAll {
+				a.globalSearchMode.Set(m)
+				q = body
+			}
+		}
+		query.Set(q)
+	}
 	command := base.Command{
-		Items:         items.Get,
-		NoFilter:      true,
-		Query:         func() *string { q := query.Get(); return &q },
-		OnQueryChange: func(q string) { query.Set(q) },
+		Items:    items.Get,
+		NoFilter: true,
+		Query:    func() *string { q := query.Get(); return &q },
+		OnQueryChange: func(q string) {
+			if composing {
+				query.Set(q)
+			} else {
+				editQuery(q)
+			}
+		},
 		PlaceholderFunc: func() string {
 			p := parsed.Get()
 			if p.searchingMessages() {
@@ -666,6 +686,20 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		},
 		SearchField: func(in core.Input) core.Node {
 			in.TestID = "global-search-input"
+			composing = false
+			onComposition := in.OnCompositionChange
+			in.OnCompositionChange = func(e core.Composition) {
+				composing = e.Composing
+				onComposition(e)
+				if !composing {
+					editQuery(query.GetUntracked())
+				}
+			}
+			in.OnKeyPress = func(key string) {
+				if key == "Backspace" && !composing && query.GetUntracked() == "" {
+					a.globalSearchMode.Set(paletteAll)
+				}
+			}
 			in.StyleFunc = func() core.Style {
 				p := a.roles()
 				return core.Style{

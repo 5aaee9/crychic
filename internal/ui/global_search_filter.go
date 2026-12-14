@@ -77,14 +77,14 @@ func matchFilterPrefix(s string) (messageFilterKind, int, bool) {
 	return 0, 0, false
 }
 
-// parseMessageQuery extracts room: and space: filters from full starting at
-// bodyStart, leaving the remaining search terms in text. An incomplete filter
+// parseMessageQuery extracts room: and space: filters from full,
+// leaving the remaining search terms in text. An incomplete filter
 // at the end of full (unquoted with no trailing space, or with an unclosed
 // quote) is returned in editing for inline completion.
-func parseMessageQuery(full string, bodyStart int) parsedMessageQuery {
+func parseMessageQuery(full string) parsedMessageQuery {
 	var out parsedMessageQuery
 	var terms []string
-	i := bodyStart
+	i := 0
 	for i < len(full) {
 		for i < len(full) && (full[i] == ' ' || full[i] == '\t') {
 			i++

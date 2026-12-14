@@ -26,26 +26,23 @@ func paletteRowIDs(rows []paletteRow) []string {
 	return out
 }
 
-func TestParsePaletteQuery(t *testing.T) {
+func TestSplitPalettePrefix(t *testing.T) {
 	for q, want := range map[string]struct {
 		mode paletteMode
 		text string
 	}{
 		"":             {paletteAll, ""},
-		" lobby ":      {paletteAll, "lobby"},
+		" lobby ":      {paletteAll, " lobby "},
 		"# lobby":      {paletteRooms, "lobby"},
 		"#lobby:x.org": {paletteRooms, "lobby:x.org"},
 		"@ bob":        {palettePeople, "bob"},
 		">theme":       {paletteCommands, "theme"},
 		"? hello":      {paletteMessages, "hello"},
 	} {
-		mode, text := parsePaletteQuery(q)
+		mode, text := splitPalettePrefix(q)
 		if mode != want.mode || text != want.text {
-			t.Errorf("parsePaletteQuery(%q) = %v, %q, want %v, %q", q, mode, text, want.mode, want.text)
+			t.Errorf("splitPalettePrefix(%q) = %v, %q, want %v, %q", q, mode, text, want.mode, want.text)
 		}
-	}
-	if got := paletteQuery(paletteRooms, "x"); got != "# x" {
-		t.Errorf("paletteQuery = %q", got)
 	}
 }
 
@@ -59,9 +56,10 @@ func TestParsePaletteTarget(t *testing.T) {
 		"matrix:r/room:x.org":                          "target:#room:x.org",
 		"https://matrix.to/#/!abc:x.org/$ev?via=x.org": "target:!abc:x.org",
 	} {
-		got, ok := parsePaletteTarget(q)
+		mode, body := splitPalettePrefix(q)
+		got, ok := mode.target(body)
 		if !ok || got.key() != want {
-			t.Errorf("parsePaletteTarget(%q) = %+v, %v, want %s", q, got, ok, want)
+			t.Errorf("target(%q) = %+v, %v, want %s", q, got, ok, want)
 		}
 	}
 	if t2, _ := parsePaletteTarget("https://matrix.to/#/%23room:x.org?via=y.org"); !slices.Equal(t2.via, []string{"y.org"}) {
@@ -262,7 +260,31 @@ func TestGlobalSearchPalette(t *testing.T) {
 	app.Key("mod+k")
 	app.Advance(0)
 	requireTexts(t, app, "Recent", "All", "Rooms", "People", "Commands", "Messages")
+	for prefix, want := range map[string]paletteMode{"?": paletteMessages, "#": paletteRooms, "@": palettePeople, ">": paletteCommands} {
+		app.KeyPress("id:global-search-input", prefix)
+		app.Advance(0)
+		if a.globalSearchMode.Get() != want || a.globalSearchQuery.Get() != "" {
+			t.Fatalf("prefix %q: mode=%v query=%q", prefix, a.globalSearchMode.Get(), a.globalSearchQuery.Get())
+		}
+		if got := app.Find("id:global-search-input").Text; got != "" {
+			t.Fatalf("visible prefix %q", got)
+		}
+		app.KeyPress("id:global-search-input", "Backspace")
+		app.Advance(0)
+		if a.globalSearchMode.Get() != paletteAll {
+			t.Fatal("empty Backspace did not reset mode")
+		}
+	}
 
+	app.Compose("id:global-search-input", "?")
+	app.KeyPress("id:global-search-input", "Backspace")
+	app.Commit("id:global-search-input", "? 你好")
+	app.Advance(0)
+	if got := app.Find("id:global-search-input").Text; got != "你好" || a.globalSearchMode.Get() != paletteMessages {
+		t.Fatalf("IME commit: %q mode=%v", got, a.globalSearchMode.Get())
+	}
+	a.openGlobalSearch()
+	app.Advance(0)
 	app.Type("id:global-search-input", "ther")
 	app.Advance(0)
 	requireTexts(t, app, "There", "Thermal Space", "Spaces", "Find “ther” in public rooms")
@@ -291,15 +313,15 @@ func TestGlobalSearchPalette(t *testing.T) {
 	a.createRoomOpen.Set(false)
 	app.Advance(0)
 
-	// A mode chip rewrites the query's prefix and keeps its text.
+	// Changing mode keeps the text.
 	a.openGlobalSearch()
 	app.Advance(0)
 	app.Type("id:global-search-input", "bob")
 	app.Advance(0)
 	app.Press("role:radio >> text:People")
 	app.Advance(0)
-	if got := a.globalSearchQuery.Get(); got != "@ bob" {
-		t.Fatalf("query = %q, want the people prefix", got)
+	if got := a.globalSearchQuery.Get(); got != "bob" || a.globalSearchMode.Get() != palettePeople {
+		t.Fatalf("query = %q, want bob in People", got)
 	}
 	app.Key("escape")
 	app.Advance(0)
@@ -340,8 +362,8 @@ func TestGlobalSearchShortcutsToggle(t *testing.T) {
 	// mod+shift+p opens directly in commands mode and toggles closed.
 	app.Key("mod+shift+p")
 	app.Advance(0)
-	if !a.globalSearchOpen.Get() || a.globalSearchQuery.Get() != "> " {
-		t.Fatalf("mod+shift+p open: open=%v query=%q, want commands prefix", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
+	if !a.globalSearchOpen.Get() || a.globalSearchMode.Get() != paletteCommands || a.globalSearchQuery.Get() != "" {
+		t.Fatalf("mod+shift+p open: open=%v query=%q, want empty Commands", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
 	}
 	requireTexts(t, app, "New Room", "New Space")
 	app.Key("mod+shift+p")
@@ -358,8 +380,8 @@ func TestGlobalSearchShortcutsToggle(t *testing.T) {
 	app.Advance(0)
 	app.Key("mod+shift+p")
 	app.Advance(0)
-	if !a.globalSearchOpen.Get() || a.globalSearchQuery.Get() != "> new sp" {
-		t.Fatalf("mod+shift+p switch: open=%v query=%q, want '> new sp'", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
+	if !a.globalSearchOpen.Get() || a.globalSearchMode.Get() != paletteCommands || a.globalSearchQuery.Get() != "new sp" {
+		t.Fatalf("mod+shift+p switch: open=%v query=%q, want new sp in Commands", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
 	}
 	requireTexts(t, app, "New Space")
 	app.Key("mod+shift+p")
@@ -413,43 +435,43 @@ func TestParseMessageQuery(t *testing.T) {
 		text    string
 	}{
 		{
-			query: "? hello world",
+			query: "hello world",
 			text:  "hello world",
 		},
 		{
-			query:   "? room:#gen:x.org hello",
+			query:   "room:#gen:x.org hello",
 			filters: []messageFilter{{kind: messageFilterRoom, value: "#gen:x.org"}},
 			text:    "hello",
 		},
 		{
-			query:   `? ROOM:General SPACE:"Dev Team" deploy`,
+			query:   `ROOM:General SPACE:"Dev Team" deploy`,
 			filters: []messageFilter{{kind: messageFilterRoom, value: "General"}, {kind: messageFilterSpace, value: "Dev Team"}},
 			text:    "deploy",
 		},
 		{
-			query:   `? room:"Say \"Hi\"" ok`,
+			query:   `room:"Say \"Hi\"" ok`,
 			filters: []messageFilter{{kind: messageFilterRoom, value: `Say "Hi"`}},
 			text:    "ok",
 		},
 		{
-			query: `? "room:literal" world`,
+			query: `"room:literal" world`,
 			text:  `"room:literal" world`,
 		},
 		{
-			query:   "? room:gen",
-			editing: &editingMessageFilter{kind: messageFilterRoom, value: "gen", start: 2, end: 10},
+			query:   "room:gen",
+			editing: &editingMessageFilter{kind: messageFilterRoom, value: "gen", start: 0, end: 8},
 		},
 		{
-			query:   "? room:gen ",
+			query:   "room:gen ",
 			filters: []messageFilter{{kind: messageFilterRoom, value: "gen"}},
 		},
 		{
-			query:   `? hello room:"My `,
-			editing: &editingMessageFilter{kind: messageFilterRoom, value: "My ", start: 8, end: 17},
+			query:   `hello room:"My `,
+			editing: &editingMessageFilter{kind: messageFilterRoom, value: "My ", start: 6, end: 15},
 			text:    "hello",
 		},
 		{
-			query:   `? room:"My Room"`,
+			query:   `room:"My Room"`,
 			filters: []messageFilter{{kind: messageFilterRoom, value: "My Room"}},
 		},
 		{
@@ -459,8 +481,7 @@ func TestParseMessageQuery(t *testing.T) {
 		},
 	}
 	for _, tc := range cases {
-		_, start, _ := parsePaletteQuerySpan(tc.query)
-		got := parseMessageQuery(tc.query, start)
+		got := parseMessageQuery(tc.query)
 		want := parsedMessageQuery{filters: tc.filters, editing: tc.editing, text: tc.text}
 		if !got.same(want) {
 			t.Errorf("parseMessageQuery(%q) = %+v (editing=%+v), want %+v (editing=%+v)", tc.query, got, got.editing, want, want.editing)
@@ -571,11 +592,11 @@ func TestPaletteRowsMessageFilters(t *testing.T) {
 	leftRooms := []state.Room{
 		{ID: "!old:x.org", Name: "Old General"},
 	}
-	_, start, text := parsePaletteQuerySpan("room:gen")
+	text := "room:gen"
 	rows := paletteRows(paletteInput{
 		mode:      paletteAll,
 		text:      text,
-		msg:       parseMessageQuery("room:gen", start),
+		msg:       parseMessageQuery("room:gen"),
 		rooms:     rooms,
 		leftRooms: leftRooms,
 	})
@@ -586,22 +607,22 @@ func TestPaletteRowsMessageFilters(t *testing.T) {
 		t.Fatalf("left flags = (%v, %v), want (false, true)", rows[0].left, rows[1].left)
 	}
 
-	_, start, text = parsePaletteQuerySpan("? space:lab")
+	text = "space:lab"
 	rows = paletteRows(paletteInput{
 		mode:  paletteMessages,
 		text:  text,
-		msg:   parseMessageQuery("? space:lab", start),
+		msg:   parseMessageQuery("space:lab"),
 		rooms: rooms,
 	})
 	if got, want := paletteRowIDs(rows), []string{"filter:!space:x.org"}; !slices.Equal(got, want) || rows[0].section != paletteSectionSpaces {
 		t.Fatalf("space filter completion = %v, want %v", got, want)
 	}
 
-	_, start, text = parsePaletteQuerySpan("room:gen ")
+	text = "room:gen"
 	rows = paletteRows(paletteInput{
 		mode:  paletteAll,
 		text:  text,
-		msg:   parseMessageQuery("room:gen ", start),
+		msg:   parseMessageQuery("room:gen "),
 		rooms: rooms,
 	})
 	if len(rows) != 1 || rows[0].section != paletteSectionMentions || rows[0].kind != paletteStatusRow {
@@ -640,7 +661,8 @@ func TestGlobalSearchFilterAutocomplete(t *testing.T) {
 	requireTexts(t, app, "Recent Mentions")
 
 	// Clear and complete a space with whitespace in its name.
-	a.globalSearchQuery.Set("? space:ther")
+	a.globalSearchMode.Set(paletteMessages)
+	a.globalSearchQuery.Set("space:ther")
 	app.Advance(0)
 	requireTexts(t, app, "Thermal Space")
 	app.Key("enter")
@@ -648,7 +670,7 @@ func TestGlobalSearchFilterAutocomplete(t *testing.T) {
 	if !a.globalSearchOpen.Get() {
 		t.Fatal("completing a space filter must keep the palette open")
 	}
-	if got := a.globalSearchQuery.Get(); got != `? space:"Thermal Space" ` {
+	if got := a.globalSearchQuery.Get(); got != `space:"Thermal Space" ` {
 		t.Fatalf("query after space completion = %q, want %q", got, `? space:"Thermal Space" `)
 	}
 }
@@ -669,7 +691,7 @@ func TestRoomSearchUsesGlobalSearch(t *testing.T) {
 	// Mod+F opens global search pre-filtered to the active room and toggles closed.
 	app.Key("mod+f")
 	app.Advance(0)
-	if !a.globalSearchOpen.Get() || a.globalSearchQuery.Get() != "? room:#here:example.org " {
+	if !a.globalSearchOpen.Get() || a.globalSearchMode.Get() != paletteMessages || a.globalSearchQuery.Get() != "room:#here:example.org " {
 		t.Fatalf("mod+f open: open=%v query=%q", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
 	}
 	app.Key("mod+f")
@@ -683,7 +705,7 @@ func TestRoomSearchUsesGlobalSearch(t *testing.T) {
 	app.Advance(0)
 	app.Key("mod+f")
 	app.Advance(0)
-	if !a.globalSearchOpen.Get() || a.globalSearchQuery.Get() != "? room:#here:example.org " {
+	if !a.globalSearchOpen.Get() || a.globalSearchMode.Get() != paletteMessages || a.globalSearchQuery.Get() != "room:#here:example.org " {
 		t.Fatalf("mod+f from empty all: open=%v query=%q", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
 	}
 	app.Key("mod+f")
@@ -695,7 +717,7 @@ func TestRoomSearchUsesGlobalSearch(t *testing.T) {
 	app.Advance(0)
 	app.Key("mod+f")
 	app.Advance(0)
-	if !a.globalSearchOpen.Get() || a.globalSearchQuery.Get() != "? deploy" {
+	if !a.globalSearchOpen.Get() || a.globalSearchMode.Get() != paletteMessages || a.globalSearchQuery.Get() != "deploy" {
 		t.Fatalf("mod+f with text: open=%v query=%q", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
 	}
 	app.Key("mod+f")
@@ -706,7 +728,7 @@ func TestRoomSearchUsesGlobalSearch(t *testing.T) {
 	app.Advance(0)
 	app.Press("label:Search this room")
 	app.Advance(0)
-	if !a.globalSearchOpen.Get() || a.globalSearchQuery.Get() != "? room:!dup1:example.org " {
+	if !a.globalSearchOpen.Get() || a.globalSearchMode.Get() != paletteMessages || a.globalSearchQuery.Get() != "room:!dup1:example.org " {
 		t.Fatalf("header search button: open=%v query=%q", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
 	}
 	if a.rightPane.Get() == "search" {
@@ -722,7 +744,7 @@ func TestRoomSearchUsesGlobalSearch(t *testing.T) {
 	app.Advance(0)
 	app.Key("enter")
 	app.Advance(0)
-	if !a.globalSearchOpen.Get() || a.globalSearchQuery.Get() != "? room:!dup1:example.org " {
+	if !a.globalSearchOpen.Get() || a.globalSearchMode.Get() != paletteMessages || a.globalSearchQuery.Get() != "room:!dup1:example.org " {
 		t.Fatalf("command search this room: open=%v query=%q", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
 	}
 	app.Key("mod+f")
@@ -733,7 +755,7 @@ func TestRoomSearchUsesGlobalSearch(t *testing.T) {
 	app.Advance(0)
 	app.Key("mod+f")
 	app.Advance(0)
-	if !a.globalSearchOpen.Get() || a.globalSearchQuery.Get() != "? " {
+	if !a.globalSearchOpen.Get() || a.globalSearchMode.Get() != paletteMessages || a.globalSearchQuery.Get() != "" {
 		t.Fatalf("mod+f without room: open=%v query=%q", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
 	}
 	app.Key("mod+f")

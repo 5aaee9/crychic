@@ -1000,6 +1000,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.createRoomPending = core.NewSignal(cx, false)
 	a.spaceLinkTarget = core.NewSignal(cx, spaceLinkTarget{})
 	a.globalSearchOpen = core.NewSignal(cx, false)
+	a.globalSearchMode = core.NewSignal(cx, paletteAll)
 	a.globalSearchQuery = core.NewSignal(cx, "")
 	a.settingsOpen = core.NewSignal(cx, false)
 	a.settingsTab = core.NewSignal(cx, "profile")

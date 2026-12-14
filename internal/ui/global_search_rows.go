@@ -53,35 +53,14 @@ func (m paletteMode) prefix() string {
 	return ""
 }
 
-// parsePaletteQuerySpan splits query into the mode its prefix picks, the byte
-// offset where the mode body starts in query, and the trimmed body text.
-func parsePaletteQuerySpan(query string) (paletteMode, int, string) {
-	i := 0
-	for i < len(query) && (query[i] == ' ' || query[i] == '\t') {
-		i++
-	}
+func splitPalettePrefix(query string) (paletteMode, string) {
+	trimmed := strings.TrimLeft(query, " \t")
 	for _, m := range paletteModes[1:] {
-		if strings.HasPrefix(query[i:], m.prefix()) {
-			start := i + len(m.prefix())
-			return m, start, strings.TrimSpace(query[start:])
+		if rest, ok := strings.CutPrefix(trimmed, m.prefix()); ok {
+			return m, strings.TrimLeft(rest, " \t")
 		}
 	}
-	return paletteAll, i, strings.TrimSpace(query[i:])
-}
-
-// parsePaletteQuery splits query into the mode its prefix picks and the text
-// searched in it.
-func parsePaletteQuery(query string) (paletteMode, string) {
-	mode, _, text := parsePaletteQuerySpan(query)
-	return mode, text
-}
-
-// paletteQuery is the query searching text in mode.
-func paletteQuery(mode paletteMode, text string) string {
-	if mode == paletteAll {
-		return text
-	}
-	return mode.prefix() + " " + text
+	return paletteAll, query
 }
 
 // paletteTarget is a room or a user a query names in full: by address, by
@@ -91,6 +70,18 @@ type paletteTarget struct {
 	user  id.UserID
 	event id.EventID
 	via   []string
+}
+
+func (m paletteMode) target(text string) (paletteTarget, bool) {
+	if m == paletteMessages || m == paletteCommands {
+		return paletteTarget{}, false
+	}
+	target, ok := parsePaletteTarget(text)
+	// A consumed # or @ may also be the first character of a Matrix address.
+	if !ok && m != paletteAll && !strings.HasPrefix(text, m.prefix()) {
+		return parsePaletteTarget(m.prefix() + text)
+	}
+	return target, ok
 }
 
 func parsePaletteTarget(query string) (paletteTarget, bool) {
