@@ -193,7 +193,15 @@
               -O coff "$rc" $out
           '';
 
-      app = callPackage ./macos-app.nix { crychic-unwrapped = finalAttrs.finalPackage; };
+      appleTranslate =
+        if stdenvNoCC.buildPlatform.isDarwin && stdenvNoCC.hostPlatform.isDarwin then
+          callPackage ./apple-translate.nix { inherit forDistribution; }
+        else
+          null;
+      app = callPackage ./macos-app.nix {
+        crychic-unwrapped = finalAttrs.finalPackage;
+        apple-translate = finalAttrs.passthru.appleTranslate;
+      };
       dmg = callPackage ./macos-dmg.nix { crychic-app = finalAttrs.passthru.app; };
       deb = callPackage ./debian-package.nix { crychic-unwrapped = finalAttrs.finalPackage; };
       tarball = callPackage ./linux-tarball.nix { crychic-unwrapped = finalAttrs.finalPackage; };
