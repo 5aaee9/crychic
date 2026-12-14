@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -20,6 +21,8 @@ import (
 	"maunium.net/go/mautrix/event"
 
 	"crychic/internal/cache"
+	"crychic/internal/config"
+	"crychic/internal/netproxy"
 )
 
 // newCachedMediaManager returns a served MediaManager with a media cache of
@@ -183,6 +186,50 @@ func TestStreamSourceNeedsByteRanges(t *testing.T) {
 	}
 	if n := probes.Load(); n != 1 {
 		t.Errorf("probes = %d, want one per homeserver", n)
+	}
+}
+
+func TestStreamSourceDisabledWhenProxyActiveOrConflicting(t *testing.T) {
+	var probes atomic.Int32
+	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
+		probes.Add(1)
+		w.Header().Set("Content-Range", "bytes 0-0/10")
+		w.WriteHeader(http.StatusPartialContent)
+		_, _ = w.Write([]byte("x"))
+	})
+
+	cases := []struct {
+		name  string
+		sys   netproxy.SystemProxy
+		prefs config.ProxyPrefs
+		allow bool
+	}{
+		{name: "manual proxy", prefs: config.ProxyPrefs{Mode: config.ProxyModeManual, Scheme: config.ProxySchemeHTTP, Host: "127.0.0.1", Port: 7890, Bypass: config.DefaultProxyBypass()}, allow: false},
+		{name: "system proxy active", sys: netproxy.SystemProxy{HTTP: "http://127.0.0.1:7890", HTTPS: "http://127.0.0.1:7890"}, prefs: config.ProxyPrefs{Mode: config.ProxyModeSystem}, allow: false},
+		{name: "system pac", sys: netproxy.SystemProxy{PAC: true, PACURL: "https://proxy.example/wpad.dat"}, prefs: config.ProxyPrefs{Mode: config.ProxyModeSystem}, allow: false},
+		{name: "off with system proxy", sys: netproxy.SystemProxy{HTTP: "http://127.0.0.1:7890"}, prefs: config.ProxyPrefs{Mode: config.ProxyModeOff}, allow: false},
+		{name: "off without system proxy", prefs: config.ProxyPrefs{Mode: config.ProxyModeOff}, allow: true},
+		{name: "system without proxy", prefs: config.ProxyPrefs{Mode: config.ProxyModeSystem}, allow: true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			probes.Store(0)
+			mm.rangeSupport = sync.Map{}
+			router := netproxy.NewRouter(
+				netproxy.WithGetenv(func(string) string { return "" }),
+				netproxy.WithSystemDetector(func(context.Context) netproxy.SystemProxy { return tc.sys }),
+			)
+			router.Apply(tc.prefs, "")
+			mm.proxy = router
+			_, _, ok := mm.StreamSource(t.Context(), FileRef{MXC: "mxc://example.org/v"})
+			if ok != tc.allow {
+				t.Fatalf("StreamSource ok = %v, want %v", ok, tc.allow)
+			}
+			if !tc.allow && probes.Load() != 0 {
+				t.Fatalf("probed range support %d times when streaming was disabled", probes.Load())
+			}
+		})
 	}
 }
 

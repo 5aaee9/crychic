@@ -143,7 +143,7 @@ func newServedMediaManager(t *testing.T, handler http.HandlerFunc) *MediaManager
 	if err != nil {
 		t.Fatal(err)
 	}
-	return NewMediaManager(&fakeMediaSession{cli: cli}, nil)
+	return newMediaManager(&fakeMediaSession{cli: cli}, nil, testProxyRouter())
 }
 
 func TestUploadMediaSerializesIsAnimated(t *testing.T) {

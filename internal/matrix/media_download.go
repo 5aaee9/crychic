@@ -23,6 +23,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/config"
 	"crychic/internal/netproxy"
 )
 
@@ -299,10 +300,29 @@ func (m *MediaManager) StreamSource(ctx context.Context, ref FileRef) (string, m
 		return "", nil, false
 	}
 	download := mediaEndpoint(baseURL, "download", parsed)
+	if !canNativeStream(m.proxy, download) {
+		return "", nil, false
+	}
 	if !m.servesRanges(ctx, baseURL, download, token) {
 		return "", nil, false
 	}
 	return download, map[string]string{"Authorization": "Bearer " + token}, true
+}
+
+// canNativeStream reports whether handing targetURL to the OS video player
+// (GStreamer/AVFoundation/Android) will honor Crychic's proxy configuration.
+// Native players do not read netproxy, so any proxied, manual, PAC, or
+// proxy-off-with-system-proxy route must download through fileClient instead.
+func canNativeStream(r *netproxy.Router, targetURL string) bool {
+	if r == nil {
+		r = netproxy.Default()
+	}
+	route := r.EffectiveRoute(targetURL)
+	if route.Mode == config.ProxyModeManual || !route.Direct || route.Bypassed || route.PAC || route.Source != netproxy.SourceNone {
+		return false
+	}
+	sys := r.EffectiveSystemSummary(targetURL)
+	return sys.Source == netproxy.SourceNone && sys.Direct && !sys.PAC
 }
 
 // servesRanges reports whether the homeserver at baseURL answers byte range

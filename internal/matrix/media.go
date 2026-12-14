@@ -85,6 +85,7 @@ type failedFetch struct {
 type MediaManager struct {
 	client      mediaSession
 	cache       *cache.Store
+	proxy       *netproxy.Router
 	httpClient  *http.Client
 	imageClient *http.Client
 	// fileClient downloads files of any length, bounded by the caller's
@@ -125,9 +126,13 @@ func NewMediaManager(client mediaSession, cacheStore *cache.Store) *MediaManager
 }
 
 func newMediaManager(client mediaSession, cacheStore *cache.Store, r *netproxy.Router) *MediaManager {
+	if r == nil {
+		r = netproxy.Default()
+	}
 	m := &MediaManager{
 		client: client,
 		cache:  cacheStore,
+		proxy:  r,
 		httpClient: &http.Client{
 			Timeout: 6 * time.Second,
 		},
