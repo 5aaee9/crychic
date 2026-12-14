@@ -61,7 +61,8 @@ func TestProfileOpensFromIdentityHeaderOnly(t *testing.T) {
 	if slices.Contains(app.Texts(), "Profile") {
 		t.Fatalf("settings list still has a Profile row: %v", app.Texts())
 	}
-	app.Press("text:Me")
+	// "Medium" on the contrast row matches too; the header comes first.
+	app.Press("text:Me >> nth=0")
 	app.Settle()
 	if got := a.settingsTab.Get(); got != "profile" {
 		t.Fatalf("settings tab = %q after pressing the identity header, want profile", got)

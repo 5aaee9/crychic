@@ -108,6 +108,7 @@ var settingsEntries = []settingsEntry{
 	{tab: "interface", label: locales.Messages.SettingsTabInterface},
 	{tab: "interface", label: locales.Messages.AppearanceMode, anchor: locales.Messages.AppearanceMode},
 	{tab: "interface", label: locales.Messages.AppearanceColorScheme, anchor: locales.Messages.AppearanceColorScheme},
+	{tab: "interface", label: locales.Messages.AppearanceContrast, anchor: locales.Messages.AppearanceContrast},
 	{tab: "interface", label: locales.Messages.AppearanceAccent, anchor: locales.Messages.AppearanceAccent},
 	{tab: "interface", label: locales.Messages.SettingsChatTextScale, anchor: locales.Messages.SettingsChatTextScale},
 	{tab: "interface", label: locales.Messages.SettingsChatImageScale, anchor: locales.Messages.SettingsChatImageScale},

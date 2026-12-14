@@ -42,15 +42,14 @@ func accentLabel(cx *core.Scope, id config.AccentChoice) string {
 }
 
 func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
-	dark := s.app.isDark
-	contrast := func() config.Contrast { return s.app.contrast.Get() }
-
 	accentSwatches := make([]core.Node, 0, len(theme.Accents))
 	for _, ac := range theme.Accents {
 		choice := ac
 		labelFn := func() string { return accentLabel(cx, choice.ID) }
 		swatchColor := func() core.Color {
-			return RolesFor(s.app.variant(dark()), contrast(), choice.ID).Accent
+			l := s.app.look()
+			l.Accent = choice.ID
+			return RolesFor(s.app.variant(s.app.isDark()), l).Accent
 		}
 		accentSwatches = append(accentSwatches, core.View{
 			Role:      core.RoleRadio,

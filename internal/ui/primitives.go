@@ -101,9 +101,23 @@ func (a *App) initThemeSignals(cx *core.Scope, prefs config.Preferences) {
 	a.darkScheme = core.NewSignal(cx, prefs.DarkScheme)
 	a.contrast = core.NewSignal(cx, prefs.Contrast)
 	a.accentColor = core.NewSignal(cx, prefs.Accent)
-	cx.Effect(func() {
-		cx.SetTheme(BuildThemeFor(a.variant(false), a.variant(true), a.contrast.Get(), a.accentColor.Get()))
-	})
+	cx.Effect(func() { cx.SetTheme(BuildThemeFor(a.variant(false), a.variant(true), a.look())) })
+}
+
+// look is what besides the scheme decides the app's colors: the user's
+// contrast and accent, and the system's request for more contrast.
+func (a *App) look() theme.Look {
+	var l theme.Look
+	if a.contrast != nil {
+		l.Contrast, l.Accent = a.contrast.Get(), a.accentColor.Get()
+	}
+	a.scopeMu.RLock()
+	rcx := a.rootCx
+	a.scopeMu.RUnlock()
+	if rcx != nil {
+		l.HighContrast = rcx.Env().IncreaseContrast()
+	}
+	return l
 }
 
 // variant is the color scheme variant chosen for the given appearance.
@@ -137,14 +151,7 @@ func (a *App) isDark() bool {
 }
 
 func (a *App) roles() theme.Roles {
-	contrast, accent := config.ContrastStandard, config.AccentDefault
-	if a.contrast != nil {
-		contrast = a.contrast.Get()
-	}
-	if a.accentColor != nil {
-		accent = a.accentColor.Get()
-	}
-	return RolesFor(a.variant(a.isDark()), contrast, accent)
+	return RolesFor(a.variant(a.isDark()), a.look())
 }
 
 // languageDisplayName names lang in itself, or "Follow system" in the active language for "".

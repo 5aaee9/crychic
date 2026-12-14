@@ -564,7 +564,9 @@ type adwToggleOption struct {
 	Label     string
 	LabelFunc func() string
 	Active    func() bool
-	OnPress   func()
+	// Disabled, when set and true, makes the segment insensitive.
+	Disabled func() bool
+	OnPress  func()
 }
 
 // adwToggleGroup renders a Libadwaita-style exclusive segmented toggle group
@@ -592,8 +594,9 @@ func (a *App) adwToggleGroupNode(label func() string, inline bool, options []adw
 	for _, opt := range options {
 		o := opt
 		segs = append(segs, core.View{
-			Role:    core.RoleRadio,
-			Checked: o.Active,
+			Role:     core.RoleRadio,
+			Checked:  o.Active,
+			Disabled: o.Disabled,
 			OnPress: func(core.PressEvent) {
 				if o.OnPress != nil {
 					o.OnPress()
@@ -618,12 +621,20 @@ func (a *App) adwToggleGroupNode(label func() string, inline bool, options []adw
 					st.FlexShrink = core.Shrink(1)
 					st.FlexBasis = core.Pt(0)
 				}
+				disabled := o.Disabled != nil && o.Disabled()
 				if active {
 					st.Background = p.Raised
 					st.Shadows = []core.BoxShadow{{Offset: core.Point{Y: 1}, Blur: 3, Color: p.Shadow}}
 				} else {
 					st.Background = core.Transparent
-					st.Hover = &core.Style{Background: p.Hover}
+					if !disabled {
+						st.Hover = &core.Style{Background: p.Hover}
+					}
+				}
+				if disabled {
+					// Libadwaita's insensitive opacity.
+					st.Opacity = core.Alpha(0.5)
+					st.Cursor = core.CursorDefault
 				}
 				return st
 			},

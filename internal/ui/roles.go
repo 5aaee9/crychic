@@ -6,14 +6,12 @@ package ui
 import (
 	"sync"
 
-	"crychic/internal/config"
 	"crychic/internal/theme"
 )
 
 type rolesKey struct {
-	variant  string
-	contrast config.Contrast
-	accent   config.AccentChoice
+	variant string
+	look    theme.Look
 }
 
 var (
@@ -21,10 +19,10 @@ var (
 	rolesCache   = make(map[rolesKey]theme.Roles)
 )
 
-// RolesFor returns the cached roles of variant v at contrast c with an
-// accent override; StyleFuncs read them on every rebuild.
-func RolesFor(v theme.Variant, c config.Contrast, accent config.AccentChoice) theme.Roles {
-	key := rolesKey{variant: v.ID, contrast: c, accent: accent}
+// RolesFor returns the cached roles of variant v in look l; StyleFuncs read
+// them on every rebuild.
+func RolesFor(v theme.Variant, l theme.Look) theme.Roles {
+	key := rolesKey{variant: v.ID, look: l}
 
 	rolesCacheMu.RLock()
 	r, ok := rolesCache[key]
@@ -33,7 +31,7 @@ func RolesFor(v theme.Variant, c config.Contrast, accent config.AccentChoice) th
 		return r
 	}
 
-	r = theme.Derive(v, c, accent)
+	r = theme.Derive(v, l)
 	rolesCacheMu.Lock()
 	rolesCache[key] = r
 	rolesCacheMu.Unlock()

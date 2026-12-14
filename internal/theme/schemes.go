@@ -5,6 +5,7 @@ package theme
 
 import (
 	"github.com/nsgo-dev/nsgo/core"
+	nsui "github.com/nsgo-dev/nsgo/ui"
 
 	"crychic/internal/config"
 )
@@ -69,19 +70,47 @@ type Variant struct {
 	Soft, Hard []core.Color
 }
 
-// RampFor is v's ramp at contrast c.
+// Backgrounds a scheme does not define for soft and hard contrast move this
+// share of the way toward its first surface or away from its text, about
+// as far as Gruvbox's official ones moved from its medium.
+const softShift, hardShift = 0.4, 0.3
+
+// RampFor is v's ramp at contrast c: the scheme's own soft or hard
+// backgrounds where it defines them, else its base, mantle and crust moved
+// toward its first surface for soft, as far as its text stays readable, or
+// toward black (dark) or white (light) for hard.
 func (v Variant) RampFor(c config.Contrast) Ramp {
-	switch {
-	case c == config.ContrastSoft && v.Soft != nil:
-		return v.Ramp.withTail(v.Soft...)
-	case c == config.ContrastHard && v.Hard != nil:
-		return v.Ramp.withTail(v.Hard...)
+	switch c {
+	case config.ContrastSoft:
+		if v.Soft != nil {
+			return v.Ramp.withTail(v.Soft...)
+		}
+		// Softer backgrounds near the text, so ease off until it stays readable.
+		for t := float32(softShift); t > 0; t -= 0.05 {
+			if r := v.Ramp.shiftBackgrounds(v.Ramp[Surface0], t); Contrast(r[Text], r[Base]) >= MinTextContrast {
+				return r
+			}
+		}
+		return v.Ramp
+	case config.ContrastHard:
+		if v.Hard != nil {
+			return v.Ramp.withTail(v.Hard...)
+		}
+		away := core.RGB(0xffffff)
+		if v.Dark {
+			away = core.RGB(0x000000)
+		}
+		return v.Ramp.shiftBackgrounds(away, hardShift)
 	}
 	return v.Ramp
 }
 
-// HasContrastLevels reports whether v defines soft and hard backgrounds.
-func (v Variant) HasContrastLevels() bool { return v.Soft != nil && v.Hard != nil }
+func (r Ramp) shiftBackgrounds(to core.Color, t float32) Ramp {
+	for _, s := range []Slot{Base, Mantle, Crust} {
+		r[s] = nsui.Mix(r[s], to, t)
+	}
+	return r
+}
 
 // Lookup returns the variant id names in the given appearance, or the
 // default one there (each family's first variant of an appearance is its

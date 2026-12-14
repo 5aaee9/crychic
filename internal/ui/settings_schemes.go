@@ -31,12 +31,19 @@ func (s *settingsState) schemeSection(cx *core.Scope) core.Node {
 	for _, family := range families {
 		cards = append(cards, s.schemeCard(cx, family, editDark.Get))
 	}
-	edited := func() theme.Variant { return a.variant(editDark.Get()) }
+	// The system's request for more contrast holds the backgrounds hard.
+	forced := func() bool { return a.look().HighContrast }
 	level := func(c config.Contrast, label func(*core.Scope) string) adwToggleOption {
 		return adwToggleOption{
 			LabelFunc: func() string { return label(cx) },
-			Active:    func() bool { return a.contrast.Get() == c },
-			OnPress:   func() { a.setContrast(c) },
+			Active: func() bool {
+				if forced() {
+					return c == config.ContrastHard
+				}
+				return a.contrast.Get() == c
+			},
+			Disabled: forced,
+			OnPress:  func() { a.setContrast(c) },
 		}
 	}
 
@@ -74,16 +81,11 @@ func (s *settingsState) schemeSection(cx *core.Scope) core.Node {
 				},
 				Children: cards,
 			},
-			core.Show{
-				When: func() bool { return edited().HasContrastLevels() },
-				Then: func(cx *core.Scope) core.Node {
-					return a.adwBoxedList(cx, withTestID(a.adwInlineToggleRow(cx, func() string { return locales.AppearanceContrast(cx) }, []adwToggleOption{
-						level(config.ContrastSoft, locales.AppearanceContrastSoft),
-						level(config.ContrastStandard, locales.AppearanceContrastMedium),
-						level(config.ContrastHard, locales.AppearanceContrastHard),
-					}), "settings-contrast"))
-				},
-			},
+			a.adwBoxedList(cx, withTestID(a.adwInlineToggleRow(cx, func() string { return locales.AppearanceContrast(cx) }, []adwToggleOption{
+				level(config.ContrastSoft, locales.AppearanceContrastSoft),
+				level(config.ContrastStandard, locales.AppearanceContrastMedium),
+				level(config.ContrastHard, locales.AppearanceContrastHard),
+			}), "settings-contrast")),
 		},
 	}, false)
 }
@@ -110,7 +112,7 @@ func (s *settingsState) schemeCard(cx *core.Scope, family string, editDark func(
 		}
 		return variant().Name
 	}
-	roles := func() theme.Roles { return RolesFor(variant(), a.contrast.Get(), a.accentColor.Get()) }
+	roles := func() theme.Roles { return RolesFor(variant(), a.look()) }
 	id := "scheme-card-" + strings.ReplaceAll(strings.ToLower(family), " ", "-")
 
 	return core.View{

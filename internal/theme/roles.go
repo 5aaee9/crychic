@@ -77,10 +77,26 @@ func accentColor(own core.Color, choice config.AccentChoice) core.Color {
 	return own
 }
 
-// Derive computes the roles of variant v at contrast c with an accent
-// override.
-func Derive(v Variant, c config.Contrast, accent config.AccentChoice) Roles {
-	ramp := v.RampFor(c)
+// MinUIContrast is WCAG's floor for icons and other non-text marks.
+const MinUIContrast = 3
+
+// Look is what besides the scheme decides its roles.
+type Look struct {
+	Contrast config.Contrast
+	// HighContrast follows the system's request for stronger contrast: hard
+	// backgrounds, and secondary text, glyphs and lines that meet WCAG's
+	// floors on the view and on cards.
+	HighContrast bool
+	Accent       config.AccentChoice
+}
+
+// Derive computes the roles of variant v in look l.
+func Derive(v Variant, l Look) Roles {
+	contrast := l.Contrast
+	if l.HighContrast {
+		contrast = config.ContrastHard
+	}
+	ramp := v.RampFor(contrast)
 	text := ramp[Text]
 	r := Roles{
 		Rail:          ramp[Crust],
@@ -101,7 +117,7 @@ func Derive(v Variant, c config.Contrast, accent config.AccentChoice) Roles {
 		TextMuted:     ramp[Subtext0],
 		TextSubtle:    ramp[Overlay1],
 		TextFaint:     ramp[Overlay0],
-		Accent:        accentColor(ramp[Blue], accent),
+		Accent:        accentColor(ramp[Blue], l.Accent),
 		Danger:        ramp[Red],
 		Warning:       ramp[Yellow],
 		Success:       ramp[Green],
@@ -115,6 +131,17 @@ func Derive(v Variant, c config.Contrast, accent config.AccentChoice) Roles {
 	}
 	if r.View.Dark() {
 		r.Shadow = core.RGBA(0x000000, 0.36)
+	}
+	if l.HighContrast {
+		readable := func(c core.Color, least float64) core.Color {
+			return Readable(Readable(c, r.View, least), r.Card, least)
+		}
+		r.TextSecondary = readable(r.TextSecondary, MinTextContrast)
+		r.TextMuted = readable(r.TextMuted, MinTextContrast)
+		r.TextSubtle = readable(r.TextSubtle, MinUIContrast)
+		r.TextFaint = readable(r.TextFaint, MinUIContrast)
+		r.Hairline = nsui.Alpha(text, 0.16)
+		r.Border = nsui.Alpha(text, 0.22)
 	}
 	r.OnAccent = OnColor(r.Accent, ramp[Crust], text)
 	r.AccentHover = r.OnAccent.Faded(0.08).Over(r.Accent)

@@ -15,14 +15,14 @@ import (
 
 // schemePal is the palette of family's default variant in an appearance.
 func schemeRoles(family string, dark bool, accent config.AccentChoice) theme.Roles {
-	return RolesFor(theme.Members(family, dark)[0], config.ContrastStandard, accent)
+	return RolesFor(theme.Members(family, dark)[0], theme.Look{Accent: accent})
 }
 
 func TestAllSchemesLightDarkAndContrast(t *testing.T) {
 	shadow := map[bool]core.Color{false: core.RGBA(0x000000, 0.14), true: core.RGBA(0x000000, 0.36)}
 	for _, v := range theme.Builtin {
 		for _, c := range []config.Contrast{config.ContrastSoft, config.ContrastStandard, config.ContrastHard} {
-			p := RolesFor(v, c, config.AccentDefault)
+			p := RolesFor(v, theme.Look{Contrast: c})
 			if p.View.Dark() != v.Dark {
 				t.Errorf("%s/%s View %#08x dark=%v", v.ID, c, uint32(p.View), p.View.Dark())
 			}
@@ -38,9 +38,9 @@ func TestAllSchemesLightDarkAndContrast(t *testing.T) {
 
 func TestAccentChoicesPreserveAlphaAndContrast(t *testing.T) {
 	for _, sc := range theme.Builtin {
-		base := RolesFor(sc, config.ContrastStandard, config.AccentDefault)
+		base := RolesFor(sc, theme.Look{})
 		for _, ac := range theme.Accents {
-			got := RolesFor(sc, config.ContrastStandard, ac.ID)
+			got := RolesFor(sc, theme.Look{Accent: ac.ID})
 			if got.Danger != base.Danger || got.Success != base.Success {
 				t.Errorf("%s accent=%q changed Danger/Success", sc.ID, ac.ID)
 			}
@@ -59,7 +59,7 @@ func TestAccentChoicesPreserveAlphaAndContrast(t *testing.T) {
 }
 
 func TestBuildTheme(t *testing.T) {
-	th := BuildThemeFor(theme.Lookup("nord-light", false), theme.Lookup("nord", true), config.ContrastStandard, config.AccentMauve)
+	th := BuildThemeFor(theme.Lookup("nord-light", false), theme.Lookup("nord", true), theme.Look{Accent: config.AccentMauve})
 	nordDark := schemeRoles("Nord", true, config.AccentMauve)
 	nordLight := schemeRoles("Nord", false, config.AccentMauve)
 	if th.Dark.Background != nordDark.View || th.Dark.Accent != nordDark.Accent {
@@ -214,5 +214,23 @@ func TestAppearanceSettingsControls(t *testing.T) {
 	loaded := config.LoadPreferences(dir)
 	if loaded.Appearance != config.AppearanceSystem || loaded.LightScheme != "gruvbox-light" || loaded.DarkScheme != "tokyo-night-storm" || loaded.Accent != config.AccentMauve {
 		t.Fatalf("reloaded prefs mismatch: %+v", loaded)
+	}
+}
+
+func TestSystemHighContrastHoldsHardBackgrounds(t *testing.T) {
+	ps := config.NewPrefsStore("", config.DefaultPreferences())
+	a := NewApp(config.Dirs{}, ps, loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1180, 760), nsgotest.Environment(core.Environment{Dark: true, IncreaseContrast: true}))
+	app.Advance(0)
+
+	want := theme.Derive(theme.Lookup("", true), theme.Look{Contrast: config.ContrastHard, HighContrast: true})
+	if got := a.rootCx.Theme().Dark.Background; got != want.View {
+		t.Fatalf("Dark.Background = %#08x, want the hard %#08x", uint32(got), uint32(want.View))
+	}
+
+	a.openSettingsTab("interface")
+	app.Advance(0)
+	if app.Enabled("id:settings-contrast >> role:radio >> nth=0") {
+		t.Fatal("the contrast levels take input while the system holds them hard")
 	}
 }
