@@ -6,10 +6,12 @@ package config
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -69,6 +71,21 @@ const (
 	// AccentSystem follows the accent color the system reports.
 	AccentSystem AccentChoice = "system"
 )
+
+// CustomAccent is the accent choice of the color rgb, as 0xRRGGBB.
+func CustomAccent(rgb uint32) AccentChoice {
+	return AccentChoice(fmt.Sprintf("#%06x", rgb&0xffffff))
+}
+
+// Custom returns the color a custom accent choice names, as 0xRRGGBB.
+func (a AccentChoice) Custom() (uint32, bool) {
+	s := string(a)
+	if len(s) != 7 || s[0] != '#' {
+		return 0, false
+	}
+	v, err := strconv.ParseUint(s[1:], 16, 32)
+	return uint32(v), err == nil
+}
 
 // PresenceMode chooses the presence this device publishes.
 type PresenceMode string
@@ -383,7 +400,9 @@ func LoadPreferences(dir string) Preferences {
 	switch prefs.Accent {
 	case AccentDefault, AccentBlue, AccentLavender, AccentMauve, AccentPink, AccentRed, AccentPeach, AccentYellow, AccentGreen, AccentTeal, AccentSystem:
 	default:
-		prefs.Accent = AccentDefault
+		if _, ok := prefs.Accent.Custom(); !ok {
+			prefs.Accent = AccentDefault
+		}
 	}
 	prefs.ChatTextScale = NormalizeChatTextScale(prefs.ChatTextScale)
 	prefs.ChatImageScale = NormalizeChatImageScale(prefs.ChatImageScale)

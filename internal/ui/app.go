@@ -23,6 +23,7 @@ import (
 	"crychic/internal/netproxy"
 	"crychic/internal/secretstore"
 	"crychic/internal/state"
+	"crychic/internal/theme"
 	"crychic/internal/uiprof"
 )
 
@@ -73,6 +74,7 @@ type App struct {
 	darkScheme                       *core.Signal[string]
 	contrast                         *core.Signal[config.Contrast]
 	accentColor                      *core.Signal[config.AccentChoice]
+	shownRoles                       *core.Memo[theme.Roles]
 	language                         *core.Signal[string]
 	sendKey                          *core.Signal[config.SendKeyMode]
 	chatTextScale                    *core.Signal[int]

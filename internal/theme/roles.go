@@ -67,17 +67,22 @@ var Accents = []Accent{
 }
 
 // accentColor is the scheme's accent turned to the chosen one. A preset
-// takes only its hue, keeping the scheme's lightness and chroma; a color
-// such as the system's brings its chroma too, keeping only the scheme's
-// lightness, so text on it reads as on the scheme's own.
+// takes only its hue, keeping the scheme's lightness and chroma; a color,
+// the system's or the user's own, brings its chroma too, keeping only the
+// scheme's lightness, so text on it reads as on the scheme's own in both
+// appearances.
 func accentColor(own core.Color, l Look) core.Color {
-	if l.Accent == config.AccentSystem {
-		if l.SystemAccent == 0 || Chroma(own) == 0 {
+	color, follow := l.SystemAccent, l.Accent == config.AccentSystem
+	if rgb, ok := l.Accent.Custom(); ok {
+		color, follow = core.RGB(rgb), true
+	}
+	if follow {
+		if color == 0 || Chroma(own) == 0 {
 			return own
 		}
 		return core.OKLCHScheme{
-			Hue:    float32(Hue(l.SystemAccent) - Hue(own)),
-			Chroma: float32(Chroma(l.SystemAccent)/Chroma(own) - 1),
+			Hue:    float32(Hue(color) - Hue(own)),
+			Chroma: float32(Chroma(color)/Chroma(own) - 1),
 		}.Map(own)
 	}
 	for _, a := range Accents {

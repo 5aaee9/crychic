@@ -185,10 +185,15 @@ func (a *App) setContrast(c config.Contrast) {
 	a.prefsStore.Save(func(p *config.Preferences) { p.Contrast = c })
 }
 
-func (a *App) setAccentColor(accent config.AccentChoice) {
+// previewAccentColor shows accent without saving it, as while a color is dragged.
+func (a *App) previewAccentColor(accent config.AccentChoice) {
 	if a.accentColor != nil {
 		a.accentColor.Set(accent)
 	}
+}
+
+func (a *App) setAccentColor(accent config.AccentChoice) {
+	a.previewAccentColor(accent)
 	a.prefsStore.Save(func(p *config.Preferences) {
 		p.Theme = ""
 		p.Accent = accent

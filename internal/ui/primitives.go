@@ -101,6 +101,7 @@ func (a *App) initThemeSignals(cx *core.Scope, prefs config.Preferences) {
 	a.darkScheme = core.NewSignal(cx, prefs.DarkScheme)
 	a.contrast = core.NewSignal(cx, prefs.Contrast)
 	a.accentColor = core.NewSignal(cx, prefs.Accent)
+	a.shownRoles = core.NewMemo(cx, func() theme.Roles { return theme.Derive(a.variant(a.isDark()), a.look()) })
 	cx.Effect(func() { cx.SetTheme(BuildThemeFor(a.variant(false), a.variant(true), a.look())) })
 }
 
@@ -154,6 +155,9 @@ func (a *App) isDark() bool {
 }
 
 func (a *App) roles() theme.Roles {
+	if a.shownRoles != nil {
+		return a.shownRoles.Get()
+	}
 	return RolesFor(a.variant(a.isDark()), a.look())
 }
 

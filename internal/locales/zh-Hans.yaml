@@ -25,6 +25,7 @@ accentYellow: 黄色
 accentGreen: 绿色
 accentTeal: 青色
 accentSystem: 跟随系统
+accentCustom: 自定义
 
 commonBack: 返回
 commonCancel: 取消

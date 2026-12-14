@@ -14,13 +14,15 @@ type rolesKey struct {
 	look    theme.Look
 }
 
+const maxCachedRoles = 512
+
 var (
 	rolesCacheMu sync.RWMutex
 	rolesCache   = make(map[rolesKey]theme.Roles)
 )
 
-// RolesFor returns the cached roles of variant v in look l; StyleFuncs read
-// them on every rebuild.
+// RolesFor returns the cached roles of variant v in look l, for previews of
+// schemes and accents other than the one shown.
 func RolesFor(v theme.Variant, l theme.Look) theme.Roles {
 	key := rolesKey{variant: v.ID, look: l}
 
@@ -33,6 +35,10 @@ func RolesFor(v theme.Variant, l theme.Look) theme.Roles {
 
 	r = theme.Derive(v, l)
 	rolesCacheMu.Lock()
+	// Dragging a custom accent derives a new look per frame.
+	if len(rolesCache) >= maxCachedRoles {
+		clear(rolesCache)
+	}
 	rolesCache[key] = r
 	rolesCacheMu.Unlock()
 	return r

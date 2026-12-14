@@ -28,6 +28,9 @@ appearanceColorScheme:
 appearanceAccent:
   message: Accent Color
   description: Title of the accent color selection group in Appearance settings.
+accentCustom:
+  message: Custom
+  description: Accent color option that opens a color picker for a color of the user's own.
 accentSystem:
   message: System
   description: Accent color option that follows the operating system's accent color.

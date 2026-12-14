@@ -158,6 +158,26 @@ func TestLoadPreferencesLegacyColorSchemeMigration(t *testing.T) {
 	}
 }
 
+func TestLoadPreferencesCustomAccent(t *testing.T) {
+	for _, tc := range []struct {
+		raw  string
+		want AccentChoice
+	}{
+		{`{"accent":"#e01b24"}`, CustomAccent(0xe01b24)},
+		{`{"accent":"#e01b2"}`, AccentDefault},
+		{`{"accent":"#zzzzzz"}`, AccentDefault},
+		{`{"accent":"system"}`, AccentSystem},
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "preferences.json"), []byte(tc.raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := LoadPreferences(dir).Accent; got != tc.want {
+			t.Errorf("%s: Accent = %q, want %q", tc.raw, got, tc.want)
+		}
+	}
+}
+
 func TestLoadPreferencesDeveloperModeDefaultsOn(t *testing.T) {
 	for _, tc := range []struct {
 		raw  string

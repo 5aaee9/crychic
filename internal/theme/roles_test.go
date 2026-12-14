@@ -98,6 +98,15 @@ func TestHighContrastMeetsWCAG(t *testing.T) {
 	}
 }
 
+func TestCustomAccentTakesItsHue(t *testing.T) {
+	for _, v := range Builtin {
+		r := Derive(v, Look{Accent: config.CustomAccent(0x2ec27e)})
+		if d := math.Abs(Hue(r.Accent) - Hue(core.RGB(0x2ec27e))); math.Min(d, 360-d) > 4 {
+			t.Errorf("%s custom green gave hue %.0f", v.ID, Hue(r.Accent))
+		}
+	}
+}
+
 func TestSystemAccentTakesItsHue(t *testing.T) {
 	mocha := Lookup("catppuccin-mocha", true)
 	own := Derive(mocha, Look{}).Accent

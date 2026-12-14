@@ -287,3 +287,32 @@ func TestSystemAccentFollowsTheSystem(t *testing.T) {
 		t.Fatalf("Dark.Accent = %#08x after the system turned green", uint32(got))
 	}
 }
+
+func TestCustomAccentSwatch(t *testing.T) {
+	ps := config.NewPrefsStore("", config.DefaultPreferences())
+	a := NewApp(config.Dirs{}, ps, loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1180, 760), nsgotest.Environment(core.Environment{Dark: true}))
+	app.Advance(0)
+	a.openSettingsTab("interface")
+	app.Advance(0)
+
+	app.Press("id:accent-custom")
+	app.Advance(0)
+	if len(app.QueryMounted("id:accent-custom-picker")) == 0 {
+		t.Fatal("pressing the Custom swatch opened no color picker")
+	}
+
+	// Dragging shows the color without saving it; letting go saves it.
+	a.previewAccentColor(config.CustomAccent(0xe01b24))
+	app.Advance(0)
+	if ps.Get().Accent != config.AccentDefault {
+		t.Fatalf("a dragged color was saved: %q", ps.Get().Accent)
+	}
+	if got := a.roles().Accent; math.Abs(theme.Hue(got)-theme.Hue(core.RGB(0xe01b24))) > 4 {
+		t.Fatalf("shown accent %#08x does not follow the dragged red", uint32(got))
+	}
+	a.setAccentColor(config.CustomAccent(0xe01b24))
+	if got := ps.Get().Accent; got != "#e01b24" {
+		t.Fatalf("accent = %q after choosing red", got)
+	}
+}
