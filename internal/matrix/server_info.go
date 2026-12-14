@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -164,10 +165,23 @@ func wellKnownURL(serverName, name string) string {
 	return "https://" + serverName + "/.well-known/matrix/" + name
 }
 
+var (
+	errDirectDNSBlocked  = errors.New("direct DNS lookup disabled while proxy is active")
+	errDirectDialBlocked = errors.New("direct connection blocked while proxy is active")
+	disabledDNSResolver  = &net.Resolver{
+		PreferGo: true,
+		Dial: func(context.Context, string, string) (net.Conn, error) {
+			return nil, errDirectDNSBlocked
+		},
+	}
+)
+
+type federationDialAddrKey struct{}
+
 // ownServerInfoEndpoints may reach private addresses, where the user's own
 // homeserver often lives.
 func ownServerInfoEndpoints(r *netproxy.Router) serverInfoEndpoints {
-	return federationServerInfoEndpoints(r, http.DefaultClient, func(net.IP) bool { return true })
+	return federationServerInfoEndpoints(r, newPolicyHTTPClient(r, nil), nil)
 }
 
 // remoteServerInfoEndpoints reach only public addresses, so a server name
@@ -176,12 +190,189 @@ func remoteServerInfoEndpoints(r *netproxy.Router) serverInfoEndpoints {
 	return federationServerInfoEndpoints(r, newPublicHTTPClient(r), federation.DefaultAllowIP)
 }
 
+func proxyActiveForHost(r *netproxy.Router, hostname string) bool {
+	if r == nil || hostname == "" {
+		return false
+	}
+	host := hostname
+	if strings.Contains(host, ":") && !strings.HasPrefix(host, "[") {
+		host = "[" + host + "]"
+	}
+	u, err := r.Proxy(&http.Request{URL: &url.URL{Scheme: "https", Host: host}})
+	return err == nil && u != nil
+}
+
+func resolveFederationServer(ctx context.Context, r *netproxy.Router, extHTTP *http.Client, serverName string) (*federation.ResolvedServerName, error) {
+	hostname, _, ok := federation.ParseServerName(serverName)
+	if !ok {
+		return nil, federation.ErrInvalidServerName
+	}
+	opts := &federation.ResolveServerNameOpts{HTTPClient: extHTTP}
+	// Skip local SRV DNS lookups when this host routes through a proxy so the
+	// server name never leaks to the local DNS resolver.
+	if proxyActiveForHost(r, hostname) {
+		opts.DNSClient = disabledDNSResolver
+	}
+	return federation.ResolveServerName(ctx, serverName, opts)
+}
+
+func newFederationExtHTTPClient(r *netproxy.Router, allowIP func(net.IP) bool) *http.Client {
+	c := newPolicyHTTPClient(r, allowIP)
+	c.Timeout = exhttp.SensibleClientSettings.GlobalTimeout
+	if tp, ok := c.Transport.(*http.Transport); ok {
+		tp.TLSHandshakeTimeout = exhttp.SensibleClientSettings.TLSHandshakeTimeout
+		tp.ResponseHeaderTimeout = exhttp.SensibleClientSettings.ResponseHeaderTimeout
+		tp.IdleConnTimeout = exhttp.SensibleClientSettings.IdleConnTimeout
+	}
+	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if req.URL.Scheme != "https" {
+			return fmt.Errorf("attempted to redirect to non-https URL")
+		}
+		return nil
+	}
+	return c
+}
+
+// federationProxyTransport replaces mautrix's ServerResolvingTransport so
+// federation requests honor netproxy without leaking direct connections or DNS.
+type federationProxyTransport struct {
+	router          *netproxy.Router
+	extHTTP         *http.Client
+	proxyTransport  *http.Transport
+	directTransport *http.Transport
+
+	mu    sync.Mutex
+	cache map[string]*federation.ResolvedServerName
+}
+
+func newFederationProxyTransport(r *netproxy.Router, extHTTP *http.Client, allowIP func(net.IP) bool) *federationProxyTransport {
+	if r == nil {
+		r = netproxy.Default()
+	}
+	directDialer := &net.Dialer{Timeout: exhttp.SensibleClientSettings.DialTimeout, KeepAlive: 30 * time.Second}
+	proxyTP := netproxy.CloneDefaultTransport()
+	proxyTP.Proxy = r.Proxy
+	proxyTP.TLSHandshakeTimeout = exhttp.SensibleClientSettings.TLSHandshakeTimeout
+	proxyTP.ResponseHeaderTimeout = exhttp.SensibleClientSettings.ResponseHeaderTimeout
+	proxyTP.IdleConnTimeout = exhttp.SensibleClientSettings.IdleConnTimeout
+	proxyTP.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if !r.IsActiveProxyDialAddr(addr) {
+			return nil, errDirectDialBlocked
+		}
+		return directDialer.DialContext(ctx, network, addr)
+	}
+
+	directTP := netproxy.CloneDefaultTransport()
+	directTP.Proxy = nil
+	directTP.TLSHandshakeTimeout = exhttp.SensibleClientSettings.TLSHandshakeTimeout
+	directTP.ResponseHeaderTimeout = exhttp.SensibleClientSettings.ResponseHeaderTimeout
+	directTP.IdleConnTimeout = exhttp.SensibleClientSettings.IdleConnTimeout
+	targetDialer := directDialer
+	if allowIP != nil {
+		targetDialer = &net.Dialer{
+			Timeout:   exhttp.SensibleClientSettings.DialTimeout,
+			KeepAlive: 30 * time.Second,
+			Control:   ipFilterControl(allowIP),
+		}
+	}
+	directTP.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		if dialAddr, ok := ctx.Value(federationDialAddrKey{}).(string); ok && dialAddr != "" {
+			addr = dialAddr
+		}
+		return targetDialer.DialContext(ctx, network, addr)
+	}
+
+	return &federationProxyTransport{
+		router:          r,
+		extHTTP:         extHTTP,
+		proxyTransport:  proxyTP,
+		directTransport: directTP,
+		cache:           make(map[string]*federation.ResolvedServerName),
+	}
+}
+
+func (t *federationProxyTransport) resolve(ctx context.Context, serverName string) (*federation.ResolvedServerName, error) {
+	t.mu.Lock()
+	if cached := t.cache[serverName]; cached != nil {
+		t.mu.Unlock()
+		return cached, nil
+	}
+	t.mu.Unlock()
+
+	resolved, err := resolveFederationServer(ctx, t.router, t.extHTTP, serverName)
+	if err != nil {
+		return nil, err
+	}
+	t.mu.Lock()
+	t.cache[serverName] = resolved
+	t.mu.Unlock()
+	return resolved, nil
+}
+
+func (t *federationProxyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.URL.Scheme != "matrix-federation" {
+		return nil, fmt.Errorf("unsupported scheme: %s", req.URL.Scheme)
+	}
+	resolved, err := t.resolve(req.Context(), req.URL.Host)
+	if err != nil {
+		return nil, fmt.Errorf("failed to resolve server name: %w", err)
+	}
+	if len(resolved.IPPort) == 0 {
+		return nil, errors.New("failed to resolve server name: empty target")
+	}
+	dialAddr := resolved.IPPort[0]
+	hostHeader := resolved.HostHeader
+
+	probeReq := req.Clone(req.Context())
+	probeReq.URL = &url.URL{Scheme: "https", Host: dialAddr}
+	proxyURL, err := t.router.Proxy(probeReq)
+	if err != nil {
+		return nil, err
+	}
+	if proxyURL != nil {
+		outReq := req.Clone(req.Context())
+		outReq.URL.Scheme = "https"
+		outReq.URL.Host = dialAddr
+		outReq.Host = hostHeader
+		sni := (&url.URL{Scheme: "https", Host: hostHeader}).Hostname()
+		if sni != "" && !strings.EqualFold(sni, outReq.URL.Hostname()) {
+			tp := t.proxyTransport.Clone()
+			tp.DisableKeepAlives = true
+			if tp.TLSClientConfig == nil {
+				tp.TLSClientConfig = &tls.Config{}
+			} else {
+				tp.TLSClientConfig = tp.TLSClientConfig.Clone()
+			}
+			tp.TLSClientConfig.ServerName = sni
+			defer tp.CloseIdleConnections()
+			return tp.RoundTrip(outReq)
+		}
+		return t.proxyTransport.RoundTrip(outReq)
+	}
+
+	outReq := req.Clone(context.WithValue(req.Context(), federationDialAddrKey{}, dialAddr))
+	outReq.URL.Scheme = "https"
+	outReq.URL.Host = hostHeader
+	outReq.Host = hostHeader
+	return t.directTransport.RoundTrip(outReq)
+}
+
+func (t *federationProxyTransport) CloseIdleConnections() {
+	t.proxyTransport.CloseIdleConnections()
+	t.directTransport.CloseIdleConnections()
+	t.extHTTP.CloseIdleConnections()
+}
+
 func federationServerInfoEndpoints(r *netproxy.Router, httpClient *http.Client, allowIP func(net.IP) bool) serverInfoEndpoints {
+	if r == nil {
+		r = netproxy.Default()
+	}
 	newClient := func() *federation.Client {
 		cli := federation.NewClient("", nil, nil, exhttp.SensibleClientSettings)
 		cli.AllowIP = allowIP
-		bindClientProxy(cli.HTTP, r.Proxy)
-		bindClientProxy(cli.ExtHTTP, r.Proxy)
+		extHTTP := newFederationExtHTTPClient(r, allowIP)
+		cli.ExtHTTP = extHTTP
+		cli.HTTP.Transport = newFederationProxyTransport(r, extHTTP, allowIP)
 		return cli
 	}
 	return serverInfoEndpoints{
@@ -193,9 +384,9 @@ func federationServerInfoEndpoints(r *netproxy.Router, httpClient *http.Client, 
 			return cli.MakeFullRequest(ctx, federation.RequestParams{ServerName: serverName, Method: http.MethodGet, Path: path, ResponseJSON: dst})
 		},
 		resolve: func(ctx context.Context, serverName string) (*federation.ResolvedServerName, error) {
-			cli := newClient()
-			defer cli.ExtHTTP.CloseIdleConnections()
-			return federation.ResolveServerName(ctx, serverName, &federation.ResolveServerNameOpts{HTTPClient: cli.ExtHTTP})
+			extHTTP := newFederationExtHTTPClient(r, allowIP)
+			defer extHTTP.CloseIdleConnections()
+			return resolveFederationServer(ctx, r, extHTTP, serverName)
 		},
 	}
 }
@@ -215,7 +406,9 @@ func getClientJSON(ctx context.Context, cli *mautrix.Client, p pendingEndpoint, 
 // FetchServerInfo queries the account's homeserver. Each part is fetched
 // independently, so a failing endpoint only leaves its own part unknown.
 func (s *Service) FetchServerInfo(ctx context.Context) (ServerInfo, error) {
-	return s.fetchServerInfo(ctx, ownServerInfoEndpoints(netproxy.Default()))
+	ep := ownServerInfoEndpoints(netproxy.Default())
+	defer ep.httpClient.CloseIdleConnections()
+	return s.fetchServerInfo(ctx, ep)
 }
 
 func (s *Service) fetchServerInfo(ctx context.Context, ep serverInfoEndpoints) (ServerInfo, error) {

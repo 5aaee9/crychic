@@ -24,6 +24,7 @@ import (
 	"maunium.net/go/mautrix/federation"
 
 	"crychic/internal/config"
+	"crychic/internal/netproxy"
 )
 
 // newServerInfoTestService serves routes for the client, well-known and
@@ -336,6 +337,57 @@ func TestPublicHTTPClientRevokesOldProxyOnSwitch(t *testing.T) {
 func TestFetchServerInfoWithoutClient(t *testing.T) {
 	if _, err := (&Service{}).FetchServerInfo(context.Background()); !errors.Is(err, ErrClientUnavailable) {
 		t.Fatalf("err = %v, want ErrClientUnavailable", err)
+	}
+}
+
+func TestFederationEndpointsRouteThroughProxyWithoutLeak(t *testing.T) {
+	var mu sync.Mutex
+	var connectTargets []string
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodConnect {
+			mu.Lock()
+			connectTargets = append(connectTargets, r.Host)
+			mu.Unlock()
+		}
+		w.WriteHeader(http.StatusProxyAuthRequired)
+	}))
+	defer proxy.Close()
+
+	router := testProxyRouter()
+	router.Apply(proxyPrefsFor(proxy), "")
+
+	for _, tc := range []struct {
+		name string
+		ep   serverInfoEndpoints
+	}{
+		{"own", ownServerInfoEndpoints(router)},
+		{"remote", remoteServerInfoEndpoints(router)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mu.Lock()
+			connectTargets = nil
+			mu.Unlock()
+
+			resolved, err := tc.ep.resolve(t.Context(), "federation.invalid")
+			if err != nil {
+				t.Fatalf("resolve: %v", err)
+			}
+			if resolved.HostHeader != "federation.invalid" || !slices.Equal(resolved.IPPort, []string{"federation.invalid:8448"}) {
+				t.Fatalf("resolved = %+v", resolved)
+			}
+
+			_, _, err = tc.ep.federationGet(t.Context(), "federation.invalid", federation.URLPath{"v1", "version"}, nil)
+			if !netproxy.IsProxyError(err) {
+				t.Fatalf("federationGet err = %v, want proxy error", err)
+			}
+
+			mu.Lock()
+			got := slices.Clone(connectTargets)
+			mu.Unlock()
+			if !slices.Contains(got, "federation.invalid:443") || !slices.Contains(got, "federation.invalid:8448") {
+				t.Fatalf("CONNECT targets = %v, want both :443 (.well-known) and :8448 (federation)", got)
+			}
+		})
 	}
 }
 
