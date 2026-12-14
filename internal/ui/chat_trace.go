@@ -347,7 +347,8 @@ func (m *chatTraceMonitor) checkBlankViewport() {
 	maxRowY := float32(0)
 	visibleRows := 0
 	for _, b := range m.geom.RowBounds {
-		ry, rh := b[0], b[1]
+		// Rows are relative to the column immediately below the top spacer.
+		ry, rh := m.geom.LaidOutTopSpacerY+m.geom.LaidOutTopSpacerH+b[0], b[1]
 		if rh <= 0 {
 			continue
 		}

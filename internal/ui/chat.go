@@ -642,13 +642,25 @@ func (a *App) chatTimeline(
 									}
 								},
 							},
-							core.Each(
-								func() []chatGroupItem { return a.chatView.groupsSig.Get() },
-								func(g chatGroupItem) string { return g.Key },
-								func(groupCx *core.Scope, itemFn func() chatGroupItem, _ func() int) core.Node {
-									return a.chatMessageGroup(groupCx, itemFn, highlighter)
+							core.View{
+								OnLayout: func(core.Bounds) {
+									a.chatView.OnRowsLayout()
 								},
-							),
+								Style: core.Style{
+									Width:      core.Pct(100),
+									Direction:  core.Column,
+									FlexShrink: core.NoShrink,
+								},
+								Children: []core.Node{
+									core.Each(
+										func() []chatGroupItem { return a.chatView.groupsSig.Get() },
+										func(g chatGroupItem) string { return g.Key },
+										func(groupCx *core.Scope, itemFn func() chatGroupItem, _ func() int) core.Node {
+											return a.chatMessageGroup(groupCx, itemFn, highlighter)
+										},
+									),
+								},
+							},
 							core.Show{
 								When: a.chatView.HasEndFooter,
 								Then: func(ftrCx *core.Scope) core.Node {
@@ -706,7 +718,11 @@ func (a *App) chatMessageGroup(cx *core.Scope, itemFn func() chatGroupItem, high
 	// mounted window, where the avatar pins anyway.
 	avatarTop := core.NewSignal(cx, messageRowPadTop+messageAvatarMarginTop)
 	headFn := func() chatHeadSnapshot { return slot.headSig.Get() }
+	var group core.Ref
 	return core.View{
+		Ref: &group,
+		// Without a layout handler nsgo can pace avatarless groups past the rows flush.
+		OnLayout: func(core.Bounds) {},
 		Style: core.Style{
 			Width:      core.Pct(100),
 			FlexShrink: core.NoShrink,
@@ -729,7 +745,8 @@ func (a *App) chatMessageGroup(cx *core.Scope, itemFn func() chatGroupItem, high
 					}
 					return core.View{
 						OnLayout: func(b core.Bounds) {
-							a.chatView.OnRowMeasured(rowKey, b.Origin.Y, b.Size.Height)
+							frame, _ := group.Frame()
+							a.chatView.onRowLayout(rowKey, frame.Origin.Y+b.Origin.Y, b.Size.Height)
 						},
 						Style: core.Style{
 							Width:      core.Pct(100),

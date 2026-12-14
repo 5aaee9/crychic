@@ -1032,3 +1032,230 @@ func TestChatViewColdStartRestoresSynchronouslyInFirstCommit(t *testing.T) {
 		})
 	}
 }
+
+func TestChatViewFirstCommitLandsOnMeasuredTargetWithoutSecondFrameJump(t *testing.T) {
+	t0 := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	makeRichMsgs := func(rid id.RoomID, prefix string, n int) []*state.Message {
+		msgs := make([]*state.Message, n)
+		for i := range msgs {
+			// Mix short single-line and multi-paragraph / formatted bodies so real
+			// laid-out row heights diverge noticeably from estimateChatRowHeight.
+			body := fmt.Sprintf("%s short %d", prefix, i)
+			if i%2 == 0 {
+				body = fmt.Sprintf("%s **heading %d**\n\n- item alpha with extra wrapping words to diverge from estimate\n- item beta with another line of text\n\nfinal line %d", prefix, i, i)
+			}
+			msgs[i] = &state.Message{
+				EventID:    id.EventID(fmt.Sprintf("$%s%d", prefix, i)),
+				RoomID:     rid,
+				Sender:     "@alice:example.org",
+				SenderName: "Alice",
+				Timestamp:  t0.Add(time.Duration(i) * 5 * time.Minute),
+				Body:       body,
+			}
+		}
+		return msgs
+	}
+
+	roomStart := id.RoomID("!stage2-start:example.org")
+	roomBottom := id.RoomID("!stage2-bottom:example.org")
+	roomAnchor := id.RoomID("!stage2-anchor:example.org")
+	roomUnread := id.RoomID("!stage2-unread:example.org")
+
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		for _, r := range []struct {
+			id   id.RoomID
+			name string
+			pref string
+		}{
+			{roomStart, "Start", "s"},
+			{roomBottom, "Bottom", "b"},
+			{roomAnchor, "Anchor", "a"},
+			{roomUnread, "Unread", "u"},
+		} {
+			s.Rooms[r.id] = &state.Room{ID: r.id, Name: r.name, HistoryStart: state.HistoryReached}
+			s.Timelines[r.id] = makeRichMsgs(r.id, r.pref, 60)
+			s.TimelineRev[r.id] = 1
+		}
+		s.ReadPositions[roomAnchor] = state.ReadPosition{
+			EventID:            "$a59",
+			ScrollAnchorID:     "$a35",
+			ScrollAnchorOffset: 12,
+		}
+		s.ReadPositions[roomUnread] = state.ReadPosition{
+			EventID:   "$u40",
+			Timestamp: t0.Add(40 * 5 * time.Minute),
+		}
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom(roomStart)
+	// Cold start: verify first commit already lands at measured bottom before any Advance.
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+	{
+		scroll := app.Find("id:chat-timeline-scroll")
+		a.chatView.mu.Lock()
+		wantY := a.chatView.layout.MaxScrollY()
+		measured := a.chatView.layout.ViewportMeasured(scroll.Offset.Y)
+		a.chatView.mu.Unlock()
+		if !measured {
+			t.Fatal("cold start: expected viewport rows to be measured in first commit")
+		}
+		if math.Abs(float64(scroll.Offset.Y-wantY)) > 1 {
+			t.Fatalf("cold start first-commit offset = %.2f, want measured bottom %.2f", scroll.Offset.Y, wantY)
+		}
+		firstOffset := scroll.Offset.Y
+		app.Advance(0)
+		if after := app.Find("id:chat-timeline-scroll").Offset.Y; math.Abs(float64(after-firstOffset)) > 1 {
+			t.Fatalf("cold start jumped on second frame: %.2f -> %.2f", firstOffset, after)
+		}
+		a.chatView.mu.Lock()
+		moved := a.chatView.userMoved
+		following := a.chatView.isFollowBottomLocked()
+		a.chatView.mu.Unlock()
+		if !following || moved {
+			t.Fatalf("cold start echo corrupted state: following=%v userMoved=%v", following, moved)
+		}
+	}
+
+	cases := []struct {
+		name           string
+		room           id.RoomID
+		wantFollow     bool
+		wantMode       chatScrollMode
+		wantUserMoved  bool
+		expectedTarget func(*chatView) core.Points
+	}{
+		{
+			name:          "enter_bottom",
+			room:          roomBottom,
+			wantFollow:    true,
+			wantMode:      chatModeFollowBottom,
+			wantUserMoved: false,
+			expectedTarget: func(v *chatView) core.Points {
+				return v.layout.MaxScrollY()
+			},
+		},
+		{
+			name:          "saved_anchor",
+			room:          roomAnchor,
+			wantFollow:    false,
+			wantMode:      chatModePinned,
+			wantUserMoved: true,
+			expectedTarget: func(v *chatView) core.Points {
+				idx := v.model.IndexByEventID("$a35")
+				return v.layout.ClampY(v.layout.OffsetAt(idx) + 12)
+			},
+		},
+		{
+			name:          "unread_divider",
+			room:          roomUnread,
+			wantFollow:    false,
+			wantMode:      chatModePinned,
+			wantUserMoved: true,
+			expectedTarget: func(v *chatView) core.Points {
+				idx := v.model.UnreadDividerRow
+				free := v.layout.viewportH - v.layout.RowHeight(idx)
+				return v.layout.ClampY(v.layout.OffsetAt(idx) - core.Points(chatUnreadDividerViewPos)*free)
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			prevScrolls := len(app.Find("id:chat-timeline-scroll").Scrolls)
+			// Run selectRoom synchronously via Post + single Advance to flush only its commit.
+			a.selectRoom(tc.room)
+			app.Advance(0)
+
+			scroll := app.Find("id:chat-timeline-scroll")
+			a.chatView.mu.Lock()
+			wantY := tc.expectedTarget(a.chatView)
+			measured := a.chatView.layout.ViewportMeasured(scroll.Offset.Y)
+			gotMode := a.chatView.mode
+			gotFollow := a.chatView.isFollowBottomLocked()
+			gotMoved := a.chatView.userMoved
+			a.chatView.mu.Unlock()
+
+			if !measured {
+				t.Fatalf("%s: viewport rows not measured after room switch commit", tc.name)
+			}
+			if math.Abs(float64(scroll.Offset.Y-wantY)) > 1 {
+				t.Fatalf("%s: platform offset = %.2f, want measured target %.2f", tc.name, scroll.Offset.Y, wantY)
+			}
+			issued := scroll.Scrolls[prevScrolls:]
+			// Expect at most initial estimated ScrollTo + coalesced per-round measured corrections (never per-row).
+			if len(issued) == 0 || len(issued) > 3 {
+				t.Fatalf("%s: expected 1..3 coalesced ScrollTo commands, got %d: %+v", tc.name, len(issued), issued)
+			}
+			if gotMode != tc.wantMode || gotFollow != tc.wantFollow || gotMoved != tc.wantUserMoved {
+				t.Fatalf("%s: post-echo state mode=%d follow=%v userMoved=%v, want mode=%d follow=%v userMoved=%v",
+					tc.name, gotMode, gotFollow, gotMoved, tc.wantMode, tc.wantFollow, tc.wantUserMoved)
+			}
+
+			// A subsequent frame must not jump or emit additional ScrollTo commands.
+			offsetAfterFirst := scroll.Offset.Y
+			scrollCountAfterFirst := len(scroll.Scrolls)
+			app.Advance(0)
+			scroll2 := app.Find("id:chat-timeline-scroll")
+			if math.Abs(float64(scroll2.Offset.Y-offsetAfterFirst)) > 1 {
+				t.Fatalf("%s: jumped on second frame: %.2f -> %.2f", tc.name, offsetAfterFirst, scroll2.Offset.Y)
+			}
+			if len(scroll2.Scrolls) != scrollCountAfterFirst {
+				t.Fatalf("%s: second frame issued extra scroll commands: %+v", tc.name, scroll2.Scrolls[scrollCountAfterFirst:])
+			}
+		})
+	}
+}
+
+func TestChatViewBatchedRowLayoutDoesNotOverwriteExpectedYBeforeFlush(t *testing.T) {
+	t0 := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	rid := id.RoomID("!expected-y:example.org")
+	raw := make([]*state.Message, 30)
+	for i := range raw {
+		raw[i] = &state.Message{
+			EventID:   id.EventID(fmt.Sprintf("$e%d", i)),
+			RoomID:    rid,
+			Sender:    "@alice:example.org",
+			Timestamp: t0.Add(time.Duration(i) * 5 * time.Minute),
+			Body:      fmt.Sprintf("msg %d", i),
+		}
+	}
+	m := buildChatTimelineModel(chatTimelineSource{RoomID: rid, Raw: raw})
+	cv := newChatView(nil)
+	cv.OnLayout(nil, core.Bounds{Size: core.Size{Width: 600, Height: 400}})
+	cv.installModelWith(m, chatInstallOpts{initialPin: &chatPinTarget{end: true, followOnSettle: true}})
+
+	cv.mu.Lock()
+	estY := cv.expectedY
+	hasExp := cv.hasExpectedY
+	cv.mu.Unlock()
+	if !hasExp || estY <= 0 {
+		t.Fatalf("initial expectedY = (%v, %v), want (>0, true)", estY, hasExp)
+	}
+
+	// Recording a batched row height change must not overwrite expectedY before flush issues ScrollTo.
+	cv.onRowLayout(m.Rows[len(m.Rows)-1].Key, 0, 140)
+	cv.mu.Lock()
+	midExp := cv.expectedY
+	cv.mu.Unlock()
+	if midExp != estY {
+		t.Fatalf("onRowLayout overwrote expectedY from %.2f to %.2f before ScrollTo was issued", estY, midExp)
+	}
+
+	// A simultaneous viewport resize absorbs the pending row correction.
+	cv.OnLayout(nil, core.Bounds{Size: core.Size{Width: 600, Height: 350}})
+	if cv.rowFlushPending {
+		t.Fatal("viewport did not flush pending rows")
+	}
+	cv.mu.Lock()
+	afterExp := cv.expectedY
+	wantY := cv.layout.MaxScrollY()
+	cv.mu.Unlock()
+	if math.Abs(float64(afterExp-wantY)) > 0.5 {
+		t.Fatalf("after resize expectedY = %.2f, want %.2f", afterExp, wantY)
+	}
+}

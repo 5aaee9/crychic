@@ -205,13 +205,16 @@ type chatView struct {
 	anim    chatAnimState
 	page    chatPageState
 
-	expectedY         core.Points
-	hasExpectedY      bool
-	lastPlatformY     core.Points
-	hasPlatformScroll bool
-	targetTopSpacer   core.Points
-	syncSeq           uint64
-	needsSync         bool
+	expectedY            core.Points
+	hasExpectedY         bool
+	lastPlatformY        core.Points
+	hasPlatformScroll    bool
+	targetTopSpacer      core.Points
+	syncSeq              uint64
+	needsSync            bool
+	rowFlushPending      bool
+	rowFlushWantScroll   bool
+	rowFlushWantRetarget bool
 
 	lastLoadStartKey string
 	onLoadMoreAtTop  func(id.RoomID)
@@ -301,6 +304,9 @@ func (v *chatView) ResetForAccountSwitch() {
 	v.hasPlatformScroll = false
 	v.targetTopSpacer = 0
 	v.needsSync = false
+	v.rowFlushPending = false
+	v.rowFlushWantScroll = false
+	v.rowFlushWantRetarget = false
 	v.lastLoadStartKey = ""
 	v.lastLoadEndKey = ""
 	v.jumpBack = nil
@@ -545,6 +551,7 @@ func (v *chatView) resetRoomStateLocked(nextRoomID id.RoomID) {
 	v.page = chatPageState{}
 	v.scrollY, v.expectedY, v.lastPlatformY, v.targetTopSpacer = 0, 0, 0, 0
 	v.hasExpectedY, v.hasPlatformScroll, v.needsSync = false, false, false
+	v.rowFlushPending, v.rowFlushWantScroll, v.rowFlushWantRetarget = false, false, false
 	v.lastLoadStartKey, v.lastLoadEndKey = "", ""
 	v.syncSeq++
 }
@@ -608,7 +615,6 @@ func (v *chatView) issueScrollToLocked(y core.Points, animated bool) (core.Point
 		return y, true
 	}
 	v.scrollY = y
-	v.setExpectedYLocked(y)
 	if v.mode == chatModeAnimatingJump {
 		v.mode = chatModePinned
 		v.anim = chatAnimState{}
@@ -624,6 +630,7 @@ type chatLayoutReconcile struct {
 	clampIfNoAnchor   bool
 	settlePinIfReady  bool
 	issueAnchorScroll bool
+	deferRetarget     bool
 }
 
 func (v *chatView) reconcileScrollAfterLayoutLocked(opts chatLayoutReconcile) (anchorShift core.Points, scrollTo *core.Points, scrollToAnim, scheduleRetarget bool) {
@@ -642,7 +649,7 @@ func (v *chatView) reconcileScrollAfterLayoutLocked(opts chatLayoutReconcile) (a
 			v.scrollY = v.layout.ClampY(v.scrollY)
 		}
 		if target, ok := v.targetForPinLocked(); ok && math.Abs(float64(target-v.anim.targetY)) > 2 {
-			if v.postFn != nil {
+			if opts.deferRetarget {
 				scheduleRetarget = true
 			} else {
 				scrollToAnim = v.shouldAnimateLocked(target, true)
@@ -956,23 +963,27 @@ func (v *chatView) scheduleSync() {
 	})
 }
 
-func (v *chatView) applyScrollTo(prof *chatTraceMonitor, caller string, roomID id.RoomID, targetY core.Points, animated, sync bool, extra map[string]any) {
+func (v *chatView) applyScrollTo(prof *chatTraceMonitor, caller string, roomID id.RoomID, targetY core.Points, animated, expectEcho bool, extra map[string]any) {
+	v.mu.Lock()
+	if animated {
+		v.hasExpectedY = false
+	} else if expectEcho {
+		v.setExpectedYLocked(targetY)
+	}
+	v.mu.Unlock()
 	prof.NoteScrollTo(caller, string(roomID), float32(targetY), animated, extra)
 	v.ref.ScrollTo(core.Point{Y: targetY}, animated)
-	if sync && !animated {
-		v.scheduleSync()
-	}
 }
 
-// OnTopSpacerLayout re-syncs any pending ScrollTo once native layout commits
-// topSpacer's height.
+// OnTopSpacerLayout re-syncs any explicitly deferred ScrollTo once native
+// layout commits topSpacer's height.
 func (v *chatView) OnTopSpacerLayout(laidOutH core.Points) {
 	v.mu.Lock()
 	matched := math.Abs(float64(laidOutH-v.targetTopSpacer)) <= 2
-	shouldSync := matched && (v.needsSync || (!v.hasPlatformScroll && v.scrollY > 1))
+	shouldSync := matched && v.needsSync
 	v.mu.Unlock()
 	if shouldSync {
-		v.scheduleSync()
+		v.SyncScrollTo()
 	}
 }
 
@@ -1425,7 +1436,7 @@ func (v *chatView) installModelWith(model *chatTimelineModel, opts chatInstallOp
 	if scheduleRetarget {
 		v.scheduleSync()
 	} else if scrollTo != nil {
-		v.applyScrollTo(prof, "SetMessages", rid, *scrollTo, scrollToAnim, !scrollToAnim, map[string]any{"total_h": float32(totalH)})
+		v.applyScrollTo(prof, "SetMessages", rid, *scrollTo, scrollToAnim, true, map[string]any{"total_h": float32(totalH)})
 	}
 	if loadMore != nil {
 		loadMore()
@@ -1954,7 +1965,15 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 			issueAnchorScroll: true,
 		})
 	}
-	totalH, hasPost := v.layout.TotalHeight(), v.postFn != nil
+	if !needRestore && sizeChanged && v.rowFlushPending {
+		v.rowFlushWantScroll = v.rowFlushWantScroll || scrollTo != nil && !scrollToAnim
+		v.rowFlushWantRetarget = v.rowFlushWantRetarget || scheduleRetarget || scrollToAnim
+		v.mu.Unlock()
+		prof.NoteViewportLayout(string(roomID), float32(b.Size.Width), float32(b.Size.Height), keepBottom)
+		v.flushRowMeasurements("OnViewportLayout")
+		return
+	}
+	totalH := v.layout.TotalHeight()
 	var loadMore, loadMoreEnd func()
 	if !needRestore && sizeChanged {
 		loadMore = v.loadMoreAtTopLocked("OnViewportLayout")
@@ -1988,11 +2007,7 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 	if scheduleRetarget {
 		v.scheduleSync()
 	} else if scrollTo != nil {
-		if hasPost {
-			v.scheduleSync()
-		} else {
-			v.applyScrollTo(prof, "OnViewportLayout", roomID, *scrollTo, scrollToAnim, !scrollToAnim, map[string]any{"total_h": float32(totalH)})
-		}
+		v.applyScrollTo(prof, "OnViewportLayout", roomID, *scrollTo, scrollToAnim, true, map[string]any{"total_h": float32(totalH)})
 	}
 	if loadMore != nil {
 		loadMore()
@@ -2055,13 +2070,24 @@ func (v *chatView) reflow(update func(*chatLayout) bool) {
 	if scheduleRetarget {
 		v.scheduleSync()
 	} else if scrollTo != nil {
-		v.applyScrollTo(prof, "vlist.invalidate_heights", roomID, *scrollTo, scrollToAnim, !scrollToAnim, nil)
+		v.applyScrollTo(prof, "vlist.invalidate_heights", roomID, *scrollTo, scrollToAnim, true, nil)
 	}
 }
 
 // OnRowMeasured records a mounted row's laid-out height in O(log N) and
-// reconciles scrollY for active pins, bottom-follow, or above-viewport growth.
+// immediately publishes and reconciles scrollY (used directly by tests).
 func (v *chatView) OnRowMeasured(key string, originY, h core.Points) {
+	v.recordRowLayout(key, originY, h, false)
+}
+
+// onRowLayout records a mounted row's laid-out height during a commit round's
+// OnLayout pass, deferring window publish and ScrollTo until OnRowsLayout runs
+// in post-order at the end of the same round.
+func (v *chatView) onRowLayout(key string, originY, h core.Points) {
+	v.recordRowLayout(key, originY, h, true)
+}
+
+func (v *chatView) recordRowLayout(key string, originY, h core.Points, batched bool) {
 	if key == "" || h <= 0 {
 		return
 	}
@@ -2109,8 +2135,22 @@ func (v *chatView) OnRowMeasured(key string, originY, h core.Points) {
 		anchorScreenY:    anchorScreenY,
 		keepBottom:       keepBottom,
 		settlePinIfReady: true,
+		deferRetarget:    batched,
 	})
-	totalH, hasPost := v.layout.TotalHeight(), v.postFn != nil
+	if batched {
+		v.rowFlushPending = true
+		if scrollTo != nil && !scrollToAnim {
+			v.rowFlushWantScroll = true
+		}
+		if scheduleRetarget || (scrollTo != nil && scrollToAnim) {
+			v.rowFlushWantRetarget = true
+		}
+		v.mu.Unlock()
+		prof.NoteRowLayout(string(roomID), key, idx, float32(originY), float32(h), float32(prevH))
+		return
+	}
+
+	totalH := v.layout.TotalHeight()
 	loadMore := v.loadMoreAtTopLocked("OnRowMeasured")
 	loadMoreEnd := v.loadMoreAtEndLocked("OnRowMeasured")
 	v.mu.Unlock()
@@ -2120,11 +2160,84 @@ func (v *chatView) OnRowMeasured(key string, originY, h core.Points) {
 	if scheduleRetarget {
 		v.scheduleSync()
 	} else if scrollTo != nil {
-		if hasPost {
-			v.scheduleSync()
-		} else {
-			v.applyScrollTo(prof, "OnRowMeasured", roomID, *scrollTo, scrollToAnim, false, map[string]any{"key": key, "idx": idx, "total_h": float32(totalH)})
+		v.applyScrollTo(prof, "OnRowMeasured", roomID, *scrollTo, scrollToAnim, true, map[string]any{"key": key, "idx": idx, "total_h": float32(totalH)})
+	}
+	if loadMore != nil {
+		loadMore()
+	}
+	if loadMoreEnd != nil {
+		loadMoreEnd()
+	}
+}
+
+// OnRowsLayout flushes all row measurements recorded during the current commit
+// round in one publishWindow and at most one ScrollTo, so corrected scroll
+// positions land in the same MountBatch instead of the next frame.
+func (v *chatView) OnRowsLayout() {
+	// The parent frame is final before its callback. Let that callback
+	// reconcile both changes if the viewport also resized.
+	if b, ok := v.ref.Frame(); ok && b.Size.Height > 0 {
+		v.mu.Lock()
+		resized := math.Abs(float64(b.Size.Height-v.layout.viewportH)) >= float64(chatHeightEpsilon)
+		v.mu.Unlock()
+		if resized {
+			return
 		}
+	}
+	v.flushRowMeasurements("OnRowsLayout")
+}
+
+func (v *chatView) flushRowMeasurements(caller string) {
+	v.mu.Lock()
+	if !v.rowFlushPending {
+		v.mu.Unlock()
+		return
+	}
+	wantScroll := v.rowFlushWantScroll
+	wantRetarget := v.rowFlushWantRetarget
+	v.rowFlushPending = false
+	v.rowFlushWantScroll = false
+	v.rowFlushWantRetarget = false
+
+	roomID, prof := v.roomID, v.prof
+	var scrollTo *core.Points
+	var scrollToAnim bool
+	if v.model.Len() > 0 {
+		switch {
+		case v.mode == chatModeAnimatingJump:
+			if target, ok := v.targetForPinLocked(); ok && (wantRetarget || math.Abs(float64(target-v.anim.targetY)) > 2) {
+				scrollToAnim = v.shouldAnimateLocked(target, true)
+				if y, ok := v.issueScrollToLocked(target, scrollToAnim); ok {
+					scrollTo = &y
+				}
+			}
+		case wantScroll:
+			var target core.Points
+			var hasTarget bool
+			switch {
+			case v.mode == chatModePinned:
+				target, hasTarget = v.targetForPinLocked()
+			case v.restored && v.isFollowBottomLocked():
+				target, hasTarget = v.layout.MaxScrollY(), true
+			default:
+				target, hasTarget = v.scrollY, true
+			}
+			if hasTarget {
+				target = v.layout.ClampY(target)
+				if y, ok := v.issueScrollToLocked(target, false); ok {
+					scrollTo = &y
+				}
+			}
+		}
+	}
+	totalH := v.layout.TotalHeight()
+	loadMore := v.loadMoreAtTopLocked(caller)
+	loadMoreEnd := v.loadMoreAtEndLocked(caller)
+	v.mu.Unlock()
+
+	v.publishWindow()
+	if scrollTo != nil {
+		v.applyScrollTo(prof, caller, roomID, *scrollTo, scrollToAnim, true, map[string]any{"total_h": float32(totalH)})
 	}
 	if loadMore != nil {
 		loadMore()
@@ -2171,7 +2284,6 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 	v.lastPlatformY, v.hasPlatformScroll = ev.Offset.Y, true
 
 	var isEcho bool
-	var settleSync bool
 	var settleTo *core.Points
 	switch {
 	case v.hasExpectedY && math.Abs(float64(ev.Offset.Y-v.expectedY)) <= 2:
@@ -2187,9 +2299,7 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 			v.mode = chatModePinned
 			v.anim = chatAnimState{}
 			if target, ok := v.targetForPinLocked(); ok && math.Abs(float64(target-v.scrollY)) >= float64(chatHeightEpsilon) {
-				if v.postFn != nil {
-					settleSync = true
-				} else if stY, hasRef := v.issueScrollToLocked(target, false); hasRef {
+				if stY, hasRef := v.issueScrollToLocked(target, false); hasRef {
 					settleTo = &stY
 				}
 			} else if v.layout.ViewportMeasured(v.scrollY) {
@@ -2202,11 +2312,13 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 			v.pin = chatPinTarget{}
 			v.anim = chatAnimState{}
 			v.hasExpectedY, v.needsSync, v.userMoved = false, false, true
+			v.rowFlushWantScroll, v.rowFlushWantRetarget = false, false
 			v.syncSeq++
 			v.noteUserScroll()
 		}
 	default:
 		v.hasExpectedY, v.needsSync, v.userMoved = false, false, true
+		v.rowFlushWantScroll, v.rowFlushWantRetarget = false, false
 		v.syncSeq++
 		v.noteUserScroll()
 		v.scrollY = v.layout.ClampY(ev.Offset.Y)
@@ -2289,10 +2401,8 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 
 	prof.NotePlatformScroll(string(roomID), float32(ev.Offset.Y), float32(ev.ContentSize.Height), float32(ev.Size.Height), isEcho, false, pinActive, expectedQueued, topEvID, topOff)
 	v.publishWindow()
-	if settleSync {
-		v.scheduleSync()
-	} else if settleTo != nil {
-		v.applyScrollTo(prof, "OnPlatformScroll.settle", roomID, *settleTo, false, false, nil)
+	if settleTo != nil {
+		v.applyScrollTo(prof, "OnPlatformScroll.settle", roomID, *settleTo, false, true, nil)
 	}
 	if loadMore != nil {
 		loadMore()
@@ -2377,7 +2487,9 @@ func (v *chatView) OnDragStart(roomID id.RoomID) {
 	v.pin = chatPinTarget{}
 	v.anim = chatAnimState{}
 	v.page = chatPageState{}
+	v.hasExpectedY = false
 	v.needsSync = false
+	v.rowFlushWantScroll, v.rowFlushWantRetarget = false, false
 	v.syncSeq++
 	v.cancelJumpLocked()
 	if v.roomID == "" && roomID != "" {
@@ -2475,6 +2587,7 @@ func (v *chatView) PageScroll(cx *core.Scope, dir int) {
 	v.userMoved = true
 	v.hasExpectedY = false
 	v.needsSync = false
+	v.rowFlushWantScroll, v.rowFlushWantRetarget = false, false
 	v.syncSeq++
 	v.cancelJumpLocked()
 	if v.model.Len() == 0 || v.layout.viewportH <= 0 {
@@ -2533,6 +2646,7 @@ func (v *chatView) NudgeScroll(deltaY core.Points) bool {
 	v.userMoved = true
 	v.hasExpectedY = false
 	v.needsSync = false
+	v.rowFlushWantScroll, v.rowFlushWantRetarget = false, false
 	v.syncSeq++
 	v.cancelJumpLocked()
 	target := v.layout.ClampY(v.scrollY + deltaY)
@@ -2611,7 +2725,7 @@ func (v *chatView) ScrollToIndexAt(index int, viewPos float32, viewOffset core.P
 		v.syncAwayFromBottom()
 	}
 	if ok {
-		v.applyScrollTo(prof, "ScrollToIndexAt", roomID, targetY, animated, !animated, map[string]any{
+		v.applyScrollTo(prof, "ScrollToIndexAt", roomID, targetY, animated, true, map[string]any{
 			"index": index, "key": pinKey, "view_pos": viewPos, "view_offset": float32(viewOffset), "total_h": float32(totalH),
 		})
 	}
@@ -2643,7 +2757,7 @@ func (v *chatView) ScrollToEnd(animated, followOnSettle bool) {
 		v.syncAwayFromBottom()
 	}
 	if ok {
-		v.applyScrollTo(prof, "ScrollToEnd", roomID, targetY, animated, !animated, map[string]any{"total_h": float32(totalH)})
+		v.applyScrollTo(prof, "ScrollToEnd", roomID, targetY, animated, true, map[string]any{"total_h": float32(totalH)})
 	}
 }
 
@@ -2690,7 +2804,7 @@ func (v *chatView) SyncScrollTo() {
 		v.publishWindow()
 	}
 	if ok {
-		v.applyScrollTo(prof, "SyncScrollTo", roomID, targetY, animated, false, map[string]any{"had_pin": hadPin, "total_h": float32(totalH)})
+		v.applyScrollTo(prof, "SyncScrollTo", roomID, targetY, animated, true, map[string]any{"had_pin": hadPin, "total_h": float32(totalH)})
 	}
 }
 
