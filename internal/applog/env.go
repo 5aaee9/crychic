@@ -102,6 +102,7 @@ var glycinVersion string
 type UISnapshot struct {
 	Appearance  string `json:"appearance,omitempty"`
 	ColorScheme string `json:"color_scheme,omitempty"`
+	Contrast    string `json:"contrast,omitempty"`
 	Accent      string `json:"accent,omitempty"`
 	Dark        *bool  `json:"dark,omitempty"`
 	Language    string `json:"language,omitempty"`
@@ -143,6 +144,7 @@ type EnvironmentInput struct {
 	Images      []ImageDecoder
 	Appearance  string
 	ColorScheme string
+	Contrast    string
 	Accent      string
 	Dark        *bool
 	Language    string
@@ -253,6 +255,7 @@ func CollectEnvironment(in EnvironmentInput) EnvironmentReport {
 		UI: UISnapshot{
 			Appearance:  strings.TrimSpace(in.Appearance),
 			ColorScheme: strings.TrimSpace(in.ColorScheme),
+			Contrast:    strings.TrimSpace(in.Contrast),
 			Accent:      strings.TrimSpace(in.Accent),
 			Dark:        cloneBoolPtr(in.Dark),
 			Language:    strings.TrimSpace(in.Language),
@@ -493,6 +496,9 @@ func formatUILine(u UISnapshot) string {
 	}
 	if u.ColorScheme != "" {
 		parts = append(parts, "scheme="+u.ColorScheme)
+	}
+	if u.Contrast != "" {
+		parts = append(parts, "contrast="+u.Contrast)
 	}
 	if u.Accent != "" {
 		parts = append(parts, "accent="+u.Accent)

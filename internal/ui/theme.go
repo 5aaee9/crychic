@@ -7,6 +7,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 
 	"crychic/internal/config"
+	"crychic/internal/theme"
 )
 
 // Palette holds Catppuccin colors mapped to Libadwaita semantic roles.
@@ -57,28 +58,6 @@ type Palette struct {
 	// Deterministic 10-color user/room palette
 	Users [10]core.Color
 }
-
-// Catppuccin's 26 official slots (rosewater to crust), used as anchor pairs.
-var (
-	mochaAnchors = []core.Color{
-		core.RGB(0xf5e0dc), core.RGB(0xf2cdcd), core.RGB(0xf5c2e7), core.RGB(0xcba6f7),
-		core.RGB(0xf38ba8), core.RGB(0xeba0ac), core.RGB(0xfab387), core.RGB(0xf9e2af),
-		core.RGB(0xa6e3a1), core.RGB(0x94e2d5), core.RGB(0x89dceb), core.RGB(0x74c7ec),
-		core.RGB(0x89b4fa), core.RGB(0xb4befe), core.RGB(0xcdd6f4), core.RGB(0xbac2de),
-		core.RGB(0xa6adc8), core.RGB(0x9399b2), core.RGB(0x7f849c), core.RGB(0x6c7086),
-		core.RGB(0x585b70), core.RGB(0x45475a), core.RGB(0x313244), core.RGB(0x1e1e2e),
-		core.RGB(0x181825), core.RGB(0x11111b),
-	}
-	latteAnchors = []core.Color{
-		core.RGB(0xdc8a78), core.RGB(0xdd7878), core.RGB(0xea76cb), core.RGB(0x8839ef),
-		core.RGB(0xd20f39), core.RGB(0xe64553), core.RGB(0xfe640b), core.RGB(0xdf8e1d),
-		core.RGB(0x40a02b), core.RGB(0x179299), core.RGB(0x04a5e5), core.RGB(0x209fb5),
-		core.RGB(0x1e66f5), core.RGB(0x7287fd), core.RGB(0x4c4f69), core.RGB(0x5c5f77),
-		core.RGB(0x6c6f85), core.RGB(0x7c7f93), core.RGB(0x8c8fa1), core.RGB(0x9ca0b0),
-		core.RGB(0xacb0be), core.RGB(0xbcc0cc), core.RGB(0xccd0da), core.RGB(0xeff1f5),
-		core.RGB(0xe6e9ef), core.RGB(0xdce0e8),
-	}
-)
 
 // MapPalette passes every color of base through s, keeping ShadowColor as
 // translucent black tuned for the mapped background's brightness.
@@ -196,10 +175,11 @@ func edgesXY(x, y core.Points) core.Edges {
 	return core.Edges{Left: x, Right: x, Top: y, Bottom: y}
 }
 
-// BuildThemeFor builds a *core.Theme for the given color scheme and accent override.
-func BuildThemeFor(scheme config.ColorSchemeID, accent config.AccentChoice) *core.Theme {
-	dark := PaletteForScheme(scheme, true, accent)
-	light := PaletteForScheme(scheme, false, accent)
+// BuildThemeFor builds a *core.Theme from the light and dark variants at
+// contrast c with an accent override.
+func BuildThemeFor(light, dark theme.Variant, c config.Contrast, accent config.AccentChoice) *core.Theme {
+	lightP := PaletteFor(light, c, accent)
+	darkP := PaletteFor(dark, c, accent)
 
 	t := core.DefaultTheme()
 	t.Radius = 8
@@ -243,8 +223,8 @@ func BuildThemeFor(scheme config.ColorSchemeID, accent config.AccentChoice) *cor
 			dst.SetColor(name, c)
 		}
 	}
-	applyPalette(&t.Dark, dark)
-	applyPalette(&t.Light, light)
+	applyPalette(&t.Dark, darkP)
+	applyPalette(&t.Light, lightP)
 
 	return t
 }

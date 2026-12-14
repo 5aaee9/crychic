@@ -14,7 +14,7 @@ import (
 )
 
 func TestLattePaletteMatchesOfficialSlots(t *testing.T) {
-	latte := PaletteForScheme(config.SchemeCatppuccin, false, config.AccentDefault)
+	latte := schemePal("Catppuccin", false, config.AccentDefault)
 	checks := []struct {
 		name string
 		got  core.Color
@@ -66,7 +66,7 @@ func TestLattePaletteMatchesOfficialSlots(t *testing.T) {
 }
 
 func TestGraphiteSchemeSlots(t *testing.T) {
-	graphite := PaletteForScheme(config.SchemeGraphite, true, config.AccentDefault)
+	graphite := schemePal("Graphite", true, config.AccentDefault)
 	if graphite.ViewBG != core.RGB(0x141414) || graphite.Blue != core.RGB(0x7cafc4) {
 		t.Errorf("Graphite ViewBG=%#08x Blue=%#08x, want base00 and base0D",
 			uint32(graphite.ViewBG), uint32(graphite.Blue))
@@ -74,57 +74,53 @@ func TestGraphiteSchemeSlots(t *testing.T) {
 	if graphite.Text != core.RGB(0xf2f4f8) {
 		t.Errorf("Graphite Text=%#08x, want base05", uint32(graphite.Text))
 	}
-	light := PaletteForScheme(config.SchemeGraphite, false, config.AccentDefault)
+	light := schemePal("Graphite", false, config.AccentDefault)
 	if light.ViewBG != core.RGB(0xf8f8f8) || light.Text != core.RGB(0x383838) {
 		t.Errorf("Graphite Light ViewBG=%#08x Text=%#08x, want base00 and base05",
 			uint32(light.ViewBG), uint32(light.Text))
 	}
 }
 
+// schemePal is the palette of family's default variant in an appearance.
+func schemePal(family string, dark bool, accent config.AccentChoice) Palette {
+	return PaletteFor(theme.Members(family, dark)[0], config.ContrastStandard, accent)
+}
+
 func TestAllSchemesLightDarkAndContrast(t *testing.T) {
-	for _, sc := range AvailableSchemes {
-		light := PaletteForScheme(sc.ID, false, config.AccentDefault)
-		dark := PaletteForScheme(sc.ID, true, config.AccentDefault)
-		if light.ViewBG.Dark() {
-			t.Errorf("%s light ViewBG %#08x is dark", sc.ID, uint32(light.ViewBG))
-		}
-		if !dark.ViewBG.Dark() {
-			t.Errorf("%s dark ViewBG %#08x is not dark", sc.ID, uint32(dark.ViewBG))
-		}
-		if theme.Contrast(light.ViewBG, light.Text) < 4.5 {
-			t.Errorf("%s light text contrast %.2f < 4.5", sc.ID, theme.Contrast(light.ViewBG, light.Text))
-		}
-		if theme.Contrast(dark.ViewBG, dark.Text) < 4.5 {
-			t.Errorf("%s dark text contrast %.2f < 4.5", sc.ID, theme.Contrast(dark.ViewBG, dark.Text))
-		}
-		if light.ShadowColor != core.RGBA(0x000000, 0.14) {
-			t.Errorf("%s light ShadowColor = %#08x", sc.ID, uint32(light.ShadowColor))
-		}
-		if dark.ShadowColor != core.RGBA(0x000000, 0.36) {
-			t.Errorf("%s dark ShadowColor = %#08x", sc.ID, uint32(dark.ShadowColor))
+	shadow := map[bool]core.Color{false: core.RGBA(0x000000, 0.14), true: core.RGBA(0x000000, 0.36)}
+	for _, v := range theme.Builtin {
+		for _, c := range []config.Contrast{config.ContrastSoft, config.ContrastStandard, config.ContrastHard} {
+			p := PaletteFor(v, c, config.AccentDefault)
+			if p.ViewBG.Dark() != v.Dark {
+				t.Errorf("%s/%s ViewBG %#08x dark=%v", v.ID, c, uint32(p.ViewBG), p.ViewBG.Dark())
+			}
+			if r := theme.Contrast(p.ViewBG, p.Text); r < 4.5 {
+				t.Errorf("%s/%s text contrast %.2f < 4.5", v.ID, c, r)
+			}
+			if p.ShadowColor != shadow[v.Dark] {
+				t.Errorf("%s/%s ShadowColor = %#08x", v.ID, c, uint32(p.ShadowColor))
+			}
 		}
 	}
 }
 
 func TestAccentChoicesPreserveAlphaAndContrast(t *testing.T) {
-	for _, sc := range AvailableSchemes {
-		for _, dark := range []bool{false, true} {
-			base := PaletteForScheme(sc.ID, dark, config.AccentDefault)
-			for _, ac := range AvailableAccents {
-				got := PaletteForScheme(sc.ID, dark, ac.ID)
-				if got.Red != base.Red || got.Green != base.Green {
-					t.Errorf("%s dark=%v accent=%q changed semantic Red/Green", sc.ID, dark, ac.ID)
-				}
-				if got.FocusRing&0xff != base.FocusRing&0xff || got.SelectionBG&0xff != base.SelectionBG&0xff {
-					t.Errorf("%s dark=%v accent=%q changed FocusRing/SelectionBG alpha", sc.ID, dark, ac.ID)
-				}
-				if ac.ID != config.AccentDefault && got.Blue == base.Blue && ac.ID != config.AccentBlue {
-					t.Errorf("%s dark=%v accent=%q did not shift Blue", sc.ID, dark, ac.ID)
-				}
-				if c := theme.Contrast(got.Blue, got.AccentFG); c < 3.0 {
-					t.Errorf("%s dark=%v accent=%q AccentFG contrast %.2f < 3.0 (bg=%#08x fg=%#08x)",
-						sc.ID, dark, ac.ID, c, uint32(got.Blue), uint32(got.AccentFG))
-				}
+	for _, sc := range theme.Builtin {
+		base := PaletteFor(sc, config.ContrastStandard, config.AccentDefault)
+		for _, ac := range AvailableAccents {
+			got := PaletteFor(sc, config.ContrastStandard, ac.ID)
+			if got.Red != base.Red || got.Green != base.Green {
+				t.Errorf("%s accent=%q changed semantic Red/Green", sc.ID, ac.ID)
+			}
+			if got.FocusRing&0xff != base.FocusRing&0xff || got.SelectionBG&0xff != base.SelectionBG&0xff {
+				t.Errorf("%s accent=%q changed FocusRing/SelectionBG alpha", sc.ID, ac.ID)
+			}
+			if ac.ID != config.AccentDefault && got.Blue == base.Blue && ac.ID != config.AccentBlue {
+				t.Errorf("%s accent=%q did not shift Blue", sc.ID, ac.ID)
+			}
+			if c := theme.Contrast(got.Blue, got.AccentFG); c < 3.0 {
+				t.Errorf("%s accent=%q AccentFG contrast %.2f < 3.0 (bg=%#08x fg=%#08x)",
+					sc.ID, ac.ID, c, uint32(got.Blue), uint32(got.AccentFG))
 			}
 		}
 	}
@@ -143,9 +139,9 @@ func TestMapPaletteAndBuildTheme(t *testing.T) {
 		t.Errorf("HoverBG alpha changed: %#08x vs %#08x", uint32(shifted.HoverBG), uint32(mocha.HoverBG))
 	}
 
-	th := BuildThemeFor(config.SchemeNord, config.AccentMauve)
-	nordDark := PaletteForScheme(config.SchemeNord, true, config.AccentMauve)
-	nordLight := PaletteForScheme(config.SchemeNord, false, config.AccentMauve)
+	th := BuildThemeFor(theme.Lookup("nord-light", false), theme.Lookup("nord", true), config.ContrastStandard, config.AccentMauve)
+	nordDark := schemePal("Nord", true, config.AccentMauve)
+	nordLight := schemePal("Nord", false, config.AccentMauve)
 	if th.Dark.Background != nordDark.ViewBG || th.Dark.Accent != nordDark.Blue {
 		t.Errorf("BuildThemeFor dark mismatch")
 	}
@@ -171,7 +167,7 @@ func TestMapPaletteAndBuildTheme(t *testing.T) {
 func TestBackdropSVGsCache(t *testing.T) {
 	m1 := backdropSVGs(MochaPalette())
 	m2 := backdropSVGs(MochaPalette())
-	l1 := backdropSVGs(PaletteForScheme(config.SchemeCatppuccin, false, config.AccentDefault))
+	l1 := backdropSVGs(schemePal("Catppuccin", false, config.AccentDefault))
 	if len(m1) != len(commBackdropSlots) || len(l1) != len(commBackdropSlots) {
 		t.Fatalf("unexpected backdrop count: mocha=%d latte=%d", len(m1), len(l1))
 	}
@@ -186,14 +182,14 @@ func TestBackdropSVGsCache(t *testing.T) {
 func TestAppAppearanceSystemAndSchemeSwitching(t *testing.T) {
 	prefs := config.DefaultPreferences()
 	prefs.Appearance = config.AppearanceSystem
-	prefs.ColorScheme = config.SchemeNord
+	prefs.LightScheme, prefs.DarkScheme = "nord-light", "nord"
 	prefs.Accent = config.AccentGreen
 
 	ps := config.NewPrefsStore("", prefs)
 	a := NewApp(config.Dirs{}, ps, loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 700), nsgotest.Environment(core.Environment{Dark: false}))
 	// The first frame already shows the saved scheme.
-	if got, want := a.rootCx.Theme().Light.Background, PaletteForScheme(config.SchemeNord, false, config.AccentGreen).ViewBG; got != want {
+	if got, want := a.rootCx.Theme().Light.Background, schemePal("Nord", false, config.AccentGreen).ViewBG; got != want {
 		t.Fatalf("first frame Light.Background = %#08x, want %#08x", uint32(got), uint32(want))
 	}
 	app.Advance(0)
@@ -201,7 +197,7 @@ func TestAppAppearanceSystemAndSchemeSwitching(t *testing.T) {
 	if a.isDark() {
 		t.Fatalf("expected light palette when AppearanceSystem and env.Dark=false")
 	}
-	if got, want := a.palette().ViewBG, PaletteForScheme(config.SchemeNord, false, config.AccentGreen).ViewBG; got != want {
+	if got, want := a.palette().ViewBG, schemePal("Nord", false, config.AccentGreen).ViewBG; got != want {
 		t.Fatalf("light ViewBG = %#08x, want %#08x", uint32(got), uint32(want))
 	}
 
@@ -210,7 +206,7 @@ func TestAppAppearanceSystemAndSchemeSwitching(t *testing.T) {
 	if !a.isDark() {
 		t.Fatalf("expected dark palette when AppearanceSystem and env.Dark=true")
 	}
-	if got, want := a.palette().ViewBG, PaletteForScheme(config.SchemeNord, true, config.AccentGreen).ViewBG; got != want {
+	if got, want := a.palette().ViewBG, schemePal("Nord", true, config.AccentGreen).ViewBG; got != want {
 		t.Fatalf("dark ViewBG = %#08x, want %#08x", uint32(got), uint32(want))
 	}
 
@@ -223,17 +219,17 @@ func TestAppAppearanceSystemAndSchemeSwitching(t *testing.T) {
 	if a.isDark() {
 		t.Fatalf("expected toggleTheme from dark to switch to light")
 	}
-	if got := ps.Get(); got.Appearance != config.AppearanceLight || got.ColorScheme != config.SchemeNord || got.Accent != config.AccentGreen {
+	if got := ps.Get(); got.Appearance != config.AppearanceLight || got.DarkScheme != "nord" || got.Accent != config.AccentGreen {
 		t.Fatalf("toggleTheme did not preserve scheme/accent: %+v", got)
 	}
 
-	a.setColorScheme(config.SchemeRosePine)
+	a.setSchemes("rose-pine-dawn", "rose-pine")
 	a.setAccentColor(config.AccentMauve)
 	app.Advance(0)
-	if got := rcx.Theme().Light.Background; got != PaletteForScheme(config.SchemeRosePine, false, config.AccentMauve).ViewBG {
+	if got := rcx.Theme().Light.Background; got != schemePal("Rosé Pine", false, config.AccentMauve).ViewBG {
 		t.Fatalf("cx.Theme() Light.Background = %#08x, want Rosé Pine Dawn", uint32(got))
 	}
-	if got := rcx.Theme().Dark.Accent; got != PaletteForScheme(config.SchemeRosePine, true, config.AccentMauve).Blue {
+	if got := rcx.Theme().Dark.Accent; got != schemePal("Rosé Pine", true, config.AccentMauve).Blue {
 		t.Fatalf("cx.Theme() Dark.Accent = %#08x, want Rosé Pine Mauve", uint32(got))
 	}
 }
@@ -256,8 +252,14 @@ func TestAppearanceSettingsControls(t *testing.T) {
 
 	app.Press("text:Gruvbox")
 	app.Advance(0)
-	if ps.Get().ColorScheme != config.SchemeGruvbox {
-		t.Fatalf("after clicking Gruvbox: scheme=%q", ps.Get().ColorScheme)
+	if ps.Get().DarkScheme != "gruvbox-dark" {
+		t.Fatalf("after clicking Gruvbox: scheme=%q", ps.Get().DarkScheme)
+	}
+
+	app.Press("text:Hard")
+	app.Advance(0)
+	if ps.Get().Contrast != config.ContrastHard {
+		t.Fatalf("after clicking Hard: contrast=%q", ps.Get().Contrast)
 	}
 
 	app.Press("label:Mauve")
@@ -274,7 +276,7 @@ func TestAppearanceSettingsControls(t *testing.T) {
 
 	ps.Flush()
 	loaded := config.LoadPreferences(dir)
-	if loaded.Appearance != config.AppearanceSystem || loaded.ColorScheme != config.SchemeGruvbox || loaded.Accent != config.AccentMauve {
+	if loaded.Appearance != config.AppearanceSystem || loaded.DarkScheme != "gruvbox-dark" || loaded.Accent != config.AccentMauve {
 		t.Fatalf("reloaded prefs mismatch: %+v", loaded)
 	}
 }

@@ -43,27 +43,13 @@ const (
 	AppearanceDark   AppearanceMode = "dark"
 )
 
-// ColorSchemeID identifies a built-in color scheme.
-type ColorSchemeID string
+// Contrast chooses a scheme's soft, standard or hard backgrounds.
+type Contrast string
 
 const (
-	SchemeCatppuccin          ColorSchemeID = "catppuccin"
-	SchemeCatppuccinFrappe    ColorSchemeID = "catppuccin-frappe"
-	SchemeCatppuccinMacchiato ColorSchemeID = "catppuccin-macchiato"
-	SchemeRosePine            ColorSchemeID = "rose-pine"
-	SchemeRosePineMoon        ColorSchemeID = "rose-pine-moon"
-	SchemeTokyoNight          ColorSchemeID = "tokyo-night"
-	SchemeTokyoNightStorm     ColorSchemeID = "tokyo-night-storm"
-	SchemeTokyoNightMoon      ColorSchemeID = "tokyo-night-moon"
-	SchemeDracula             ColorSchemeID = "dracula"
-	SchemeNord                ColorSchemeID = "nord"
-	SchemeGruvbox             ColorSchemeID = "gruvbox"
-	SchemeGruvboxHard         ColorSchemeID = "gruvbox-hard"
-	SchemeGruvboxSoft         ColorSchemeID = "gruvbox-soft"
-	SchemeEverforest          ColorSchemeID = "everforest"
-	SchemeEverforestHard      ColorSchemeID = "everforest-hard"
-	SchemeEverforestSoft      ColorSchemeID = "everforest-soft"
-	SchemeGraphite            ColorSchemeID = "graphite"
+	ContrastStandard Contrast = ""
+	ContrastSoft     Contrast = "soft"
+	ContrastHard     Contrast = "hard"
 )
 
 // AccentChoice selects an accent color override, or "" for the scheme's default.
@@ -188,8 +174,14 @@ type Preferences struct {
 	Proxy          ProxyPrefs     `json:"proxy,omitzero"`
 	Theme          ThemeMode      `json:"theme,omitempty"`
 	Appearance     AppearanceMode `json:"appearance,omitempty"`
-	ColorScheme    ColorSchemeID  `json:"color_scheme,omitempty"`
-	Accent         AccentChoice   `json:"accent,omitempty"`
+	// LightScheme and DarkScheme name the color scheme variant shown in
+	// each appearance, "" for the default.
+	LightScheme string       `json:"light_scheme,omitempty"`
+	DarkScheme  string       `json:"dark_scheme,omitempty"`
+	Contrast    Contrast     `json:"contrast,omitempty"`
+	Accent      AccentChoice `json:"accent,omitempty"`
+	// ColorScheme is kept for migrating legacy preferences.json files.
+	ColorScheme string `json:"color_scheme,omitempty"`
 	// Language is a BCP 47 tag (e.g. "en", "zh-Hans"), or "" to follow the OS.
 	Language string `json:"language,omitempty"`
 	// SendKey chooses whether Enter or Shift+Enter sends a composer message.
@@ -327,7 +319,6 @@ func DefaultPreferences() Preferences {
 		ChatTextScale:     DefaultChatTextScale,
 		ChatImageScale:    DefaultChatImageScale,
 		Appearance:        AppearanceSystem,
-		ColorScheme:       SchemeCatppuccin,
 		Accent:            AccentDefault,
 		MediaCacheMB:      1024, // 1 GB global media cache limit
 		MemoryCacheMB:     128,
@@ -379,16 +370,13 @@ func LoadPreferences(dir string) Preferences {
 	default:
 		prefs.Appearance = AppearanceSystem
 	}
-	switch prefs.ColorScheme {
-	case SchemeCatppuccin, SchemeCatppuccinFrappe, SchemeCatppuccinMacchiato,
-		SchemeRosePine, SchemeRosePineMoon,
-		SchemeTokyoNight, SchemeTokyoNightStorm, SchemeTokyoNightMoon,
-		SchemeDracula, SchemeNord,
-		SchemeGruvbox, SchemeGruvboxHard, SchemeGruvboxSoft,
-		SchemeEverforest, SchemeEverforestHard, SchemeEverforestSoft,
-		SchemeGraphite:
+	if prefs.ColorScheme != "" {
+		migrateColorScheme(&prefs)
+	}
+	switch prefs.Contrast {
+	case ContrastStandard, ContrastSoft, ContrastHard:
 	default:
-		prefs.ColorScheme = SchemeCatppuccin
+		prefs.Contrast = ContrastStandard
 	}
 	switch prefs.Accent {
 	case AccentDefault, AccentBlue, AccentLavender, AccentMauve, AccentPink, AccentRed, AccentPeach, AccentYellow, AccentGreen, AccentTeal:
@@ -493,3 +481,35 @@ const (
 	MinMemoryCacheItems = 256
 	MaxMemoryCacheItems = 16384
 )
+
+// legacySchemes maps the single color scheme older versions saved to the
+// dark and light variants and contrast that showed it.
+var legacySchemes = map[string]struct {
+	dark, light string
+	contrast    Contrast
+}{
+	"catppuccin":           {"catppuccin-mocha", "catppuccin-latte", ContrastStandard},
+	"catppuccin-frappe":    {"catppuccin-frappe", "catppuccin-latte", ContrastStandard},
+	"catppuccin-macchiato": {"catppuccin-macchiato", "catppuccin-latte", ContrastStandard},
+	"rose-pine":            {"rose-pine", "rose-pine-dawn", ContrastStandard},
+	"rose-pine-moon":       {"rose-pine-moon", "rose-pine-dawn", ContrastStandard},
+	"tokyo-night":          {"tokyo-night", "tokyo-night-day", ContrastStandard},
+	"tokyo-night-storm":    {"tokyo-night-storm", "tokyo-night-day", ContrastStandard},
+	"tokyo-night-moon":     {"tokyo-night-moon", "tokyo-night-day", ContrastStandard},
+	"dracula":              {"dracula", "alucard", ContrastStandard},
+	"nord":                 {"nord", "nord-light", ContrastStandard},
+	"gruvbox":              {"gruvbox-dark", "gruvbox-light", ContrastStandard},
+	"gruvbox-hard":         {"gruvbox-dark", "gruvbox-light", ContrastHard},
+	"gruvbox-soft":         {"gruvbox-dark", "gruvbox-light", ContrastSoft},
+	"everforest":           {"everforest-dark", "everforest-light", ContrastStandard},
+	"everforest-hard":      {"everforest-dark", "everforest-light", ContrastHard},
+	"everforest-soft":      {"everforest-dark", "everforest-light", ContrastSoft},
+	"graphite":             {"graphite", "graphite-light", ContrastStandard},
+}
+
+func migrateColorScheme(p *Preferences) {
+	if s, ok := legacySchemes[p.ColorScheme]; ok && p.DarkScheme == "" && p.LightScheme == "" {
+		p.DarkScheme, p.LightScheme, p.Contrast = s.dark, s.light, s.contrast
+	}
+	p.ColorScheme = ""
+}

@@ -42,63 +42,38 @@ func accentLabel(cx *core.Scope, id config.AccentChoice) string {
 }
 
 func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
-	schemeDot := func(scID func() config.ColorSchemeID, pick func(Palette) core.Color) core.Node {
+	dark := s.app.isDark
+	contrast := func() config.Contrast { return s.app.contrast.Get() }
+	accent := func() config.AccentChoice { return s.app.accentColor.Get() }
+	schemeDot := func(v func() theme.Variant, pick func(Palette) core.Color) core.Node {
 		return core.View{
 			StyleFunc: func() core.Style {
-				pal := PaletteForScheme(scID(), s.app.isDark(), s.app.accentColor.Get())
 				return core.Style{
 					Width:        core.Pt(10),
 					Height:       core.Pt(10),
 					CornerRadius: 999,
-					Background:   pick(pal),
+					Background:   pick(PaletteFor(v(), contrast(), accent())),
 				}
 			},
 		}
 	}
 
-	groups := schemeGroups()
-	schemeRows := make([]core.Node, 0, len(groups))
-	// variantRows holds one Variant row per family with several variants;
-	// only the selected family's shows, at the bottom of the list.
-	variantRows := make([]core.Node, 0, len(groups))
-	anyVariant := make([]func() bool, 0, len(groups))
-	for _, g := range groups {
-		members := g
-		// The scheme this row stands for right now: the selected member when
-		// the selection is in this family, otherwise the variant last used
-		// this session, at first the family default.
-		fallback := members[0]
-		for _, m := range members {
-			if m.Default {
-				fallback = m
+	families := theme.Families()
+	schemeRows := make([]core.Node, 0, len(families))
+	// variantRows holds the rows that pick a variant within the selected
+	// family: its dark flavors while dark, its contrast levels if it has them.
+	var variantRows []core.Node
+	var anyVariant []func() bool
+	for _, family := range families {
+		// rowVariant is the variant the row stands for in an appearance: the
+		// chosen one when it is in this family, else the family's default.
+		rowVariant := func(d bool) theme.Variant {
+			if v := s.app.variant(d); v.Family == family {
+				return v
 			}
+			return theme.Members(family, d)[0]
 		}
-		if cur := s.app.colorScheme.GetUntracked(); cur != "" {
-			for _, m := range members {
-				if m.ID == cur {
-					fallback = m
-				}
-			}
-		}
-		rowScheme := func() SchemeInfo {
-			cur := s.app.colorScheme.Get()
-			for _, m := range members {
-				if m.ID == cur {
-					fallback = m
-					return m
-				}
-			}
-			return fallback
-		}
-		selected := func() bool {
-			cur := s.app.colorScheme.Get()
-			for _, m := range members {
-				if m.ID == cur {
-					return true
-				}
-			}
-			return false
-		}
+		selected := func() bool { return s.app.variant(dark()).Family == family }
 		preview := core.View{
 			StyleFunc: func() core.Style {
 				return core.Style{
@@ -111,9 +86,9 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 				}
 			},
 			Children: []core.Node{
-				schemeDot(func() config.ColorSchemeID { return rowScheme().ID }, func(p Palette) core.Color { return p.ViewBG }),
-				schemeDot(func() config.ColorSchemeID { return rowScheme().ID }, func(p Palette) core.Color { return p.CardBG }),
-				schemeDot(func() config.ColorSchemeID { return rowScheme().ID }, func(p Palette) core.Color { return p.Blue }),
+				schemeDot(func() theme.Variant { return rowVariant(dark()) }, func(p Palette) core.Color { return p.ViewBG }),
+				schemeDot(func() theme.Variant { return rowVariant(dark()) }, func(p Palette) core.Color { return p.CardBG }),
+				schemeDot(func() theme.Variant { return rowVariant(dark()) }, func(p Palette) core.Color { return p.Blue }),
 			},
 		}
 		checkSlot := core.View{
@@ -138,38 +113,55 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 				},
 			},
 		}
+		title := func() string {
+			if dark() && len(theme.Members(family, true)) > 1 {
+				return family
+			}
+			return rowVariant(dark()).Name
+		}
 		schemeRows = append(schemeRows, s.app.adwActionRowWithPrefixFunc(
 			cx,
 			preview,
-			func() string { return rowScheme().Title(s.app.isDark()) },
+			title,
 			nil,
 			checkSlot,
-			func() { s.app.setColorScheme(rowScheme().ID) },
+			func() { s.app.setSchemes(rowVariant(false).ID, rowVariant(true).ID) },
 		))
 
-		if len(members) > 1 {
-			// Variants sharing one light theme (Catppuccin's flavors all pair
-			// with Latte) only differ in dark mode, so their row shows only
-			// while dark; contrast levels change both modes.
-			sharedLight := true
-			for _, m := range members {
-				if m.LightLabel == "" || m.LightLabel != members[0].LightLabel {
-					sharedLight = false
-				}
-			}
-			visible := func() bool { return selected() && (!sharedLight || s.app.isDark()) }
-			opts := make([]adwToggleOption, 0, len(members))
-			for _, m := range members {
-				variant := m
+		if flavors := theme.Members(family, true); len(flavors) > 1 {
+			opts := make([]adwToggleOption, 0, len(flavors))
+			for _, v := range flavors {
 				opts = append(opts, adwToggleOption{
-					LabelFunc: func() string { return variant.FlavorLabel(cx) },
-					Active:    func() bool { return s.app.colorScheme.Get() == variant.ID },
-					OnPress:   func() { s.app.setColorScheme(variant.ID) },
+					LabelFunc: func() string { return v.Flavor },
+					Active:    func() bool { return s.app.variant(true).ID == v.ID },
+					OnPress:   func() { s.app.setSchemes(rowVariant(false).ID, v.ID) },
 				})
 			}
+			visible := func() bool { return selected() && dark() }
 			anyVariant = append(anyVariant, visible)
 			variantRows = append(variantRows, core.Show{
 				When: visible,
+				Then: func(cx *core.Scope) core.Node {
+					return s.app.adwInlineToggleRow(cx, func() string { return locales.AppearanceVariant(cx) }, opts)
+				},
+			})
+		}
+		if rowVariant(true).HasContrastLevels() {
+			level := func(c config.Contrast, label func(*core.Scope) string) adwToggleOption {
+				return adwToggleOption{
+					LabelFunc: func() string { return label(cx) },
+					Active:    func() bool { return contrast() == c },
+					OnPress:   func() { s.app.setContrast(c) },
+				}
+			}
+			opts := []adwToggleOption{
+				level(config.ContrastHard, locales.AppearanceContrastHard),
+				level(config.ContrastStandard, locales.AppearanceContrastMedium),
+				level(config.ContrastSoft, locales.AppearanceContrastSoft),
+			}
+			anyVariant = append(anyVariant, selected)
+			variantRows = append(variantRows, core.Show{
+				When: selected,
 				Then: func(cx *core.Scope) core.Node {
 					return s.app.adwInlineToggleRow(cx, func() string { return locales.AppearanceVariant(cx) }, opts)
 				},
@@ -210,7 +202,7 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 		choice := ac
 		labelFn := func() string { return accentLabel(cx, choice.ID) }
 		swatchColor := func() core.Color {
-			return PaletteForScheme(s.app.colorScheme.Get(), s.app.isDark(), choice.ID).Blue
+			return PaletteFor(s.app.variant(dark()), contrast(), choice.ID).Blue
 		}
 		accentSwatches = append(accentSwatches, core.View{
 			Role:      core.RoleRadio,

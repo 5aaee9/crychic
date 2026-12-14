@@ -69,7 +69,9 @@ type App struct {
 
 	// Reactive signals driving fine-grained UI updates
 	appearance                       *core.Signal[config.AppearanceMode]
-	colorScheme                      *core.Signal[config.ColorSchemeID]
+	lightScheme                      *core.Signal[string]
+	darkScheme                       *core.Signal[string]
+	contrast                         *core.Signal[config.Contrast]
 	accentColor                      *core.Signal[config.AccentChoice]
 	language                         *core.Signal[string]
 	sendKey                          *core.Signal[config.SendKeyMode]

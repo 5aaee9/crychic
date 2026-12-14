@@ -159,14 +159,23 @@ func (a *App) setAppearance(cx *core.Scope, mode config.AppearanceMode) {
 	})
 }
 
-func (a *App) setColorScheme(scheme config.ColorSchemeID) {
-	if a.colorScheme != nil {
-		a.colorScheme.Set(scheme)
+// setSchemes chooses the color scheme variants shown in light and dark.
+func (a *App) setSchemes(light, dark string) {
+	if a.lightScheme != nil {
+		a.lightScheme.Set(light)
+		a.darkScheme.Set(dark)
 	}
 	a.prefsStore.Save(func(p *config.Preferences) {
 		p.Theme = ""
-		p.ColorScheme = scheme
+		p.LightScheme, p.DarkScheme = light, dark
 	})
+}
+
+func (a *App) setContrast(c config.Contrast) {
+	if a.contrast != nil {
+		a.contrast.Set(c)
+	}
+	a.prefsStore.Save(func(p *config.Preferences) { p.Contrast = c })
 }
 
 func (a *App) setAccentColor(accent config.AccentChoice) {

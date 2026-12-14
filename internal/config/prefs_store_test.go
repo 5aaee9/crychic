@@ -33,9 +33,9 @@ func TestPrefsStorePersistenceAndSubscriptions(t *testing.T) {
 	dir := t.TempDir()
 	ps := NewPrefsStore(dir, DefaultPreferences())
 
-	var observed []ColorSchemeID
+	var observed []string
 	unsub := ps.Subscribe(func(p Preferences) {
-		observed = append(observed, p.ColorScheme)
+		observed = append(observed, p.DarkScheme)
 	})
 
 	ps.Update(func(p *Preferences) {
@@ -43,7 +43,7 @@ func TestPrefsStorePersistenceAndSubscriptions(t *testing.T) {
 	})
 	ps.Save(func(p *Preferences) {
 		p.Appearance = AppearanceLight
-		p.ColorScheme = SchemeNord
+		p.DarkScheme = "nord"
 		p.Accent = AccentMauve
 		p.Notifications.Rooms = map[string]RoomNotifyOverride{
 			"!muted:example.org":    RoomNotifyOff,
@@ -56,8 +56,8 @@ func TestPrefsStorePersistenceAndSubscriptions(t *testing.T) {
 	})
 	ps.Flush()
 
-	if len(observed) != 2 || observed[1] != SchemeNord {
-		t.Fatalf("observed schemes = %v, want [catppuccin nord]", observed)
+	if len(observed) != 2 || observed[1] != "nord" {
+		t.Fatalf("observed schemes = %v, want [\"\" nord]", observed)
 	}
 	if ps.AcceptsNotification("!muted:example.org", true) {
 		t.Fatal("expected RoomNotifyOff to reject highlights")
@@ -78,7 +78,7 @@ func TestPrefsStorePersistenceAndSubscriptions(t *testing.T) {
 	ps.Flush()
 
 	loaded := LoadPreferences(dir)
-	if loaded.Appearance != AppearanceLight || loaded.ColorScheme != SchemeNord || loaded.Accent != AccentMauve || loaded.Language != "zh-Hans" || loaded.WindowWidth != 1400 || loaded.Notifications.Enabled {
+	if loaded.Appearance != AppearanceLight || loaded.DarkScheme != "nord" || loaded.Accent != AccentMauve || loaded.Language != "zh-Hans" || loaded.WindowWidth != 1400 || loaded.Notifications.Enabled {
 		t.Fatalf("reloaded prefs mismatch: %+v", loaded)
 	}
 }
@@ -132,6 +132,28 @@ func TestLoadPreferencesLegacyThemeMigration(t *testing.T) {
 		got := LoadPreferences(dir)
 		if got.Appearance != tc.want {
 			t.Errorf("%s: Appearance = %q, want %q", tc.raw, got.Appearance, tc.want)
+		}
+	}
+}
+
+func TestLoadPreferencesLegacyColorSchemeMigration(t *testing.T) {
+	for _, tc := range []struct {
+		raw         string
+		dark, light string
+		contrast    Contrast
+	}{
+		{`{"color_scheme":"gruvbox-hard"}`, "gruvbox-dark", "gruvbox-light", ContrastHard},
+		{`{"color_scheme":"catppuccin-frappe"}`, "catppuccin-frappe", "catppuccin-latte", ContrastStandard},
+		{`{"color_scheme":"gone"}`, "", "", ContrastStandard},
+		{`{"color_scheme":"nord","dark_scheme":"dracula"}`, "dracula", "", ContrastStandard},
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "preferences.json"), []byte(tc.raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got := LoadPreferences(dir)
+		if got.DarkScheme != tc.dark || got.LightScheme != tc.light || got.Contrast != tc.contrast || got.ColorScheme != "" {
+			t.Errorf("%s: dark=%q light=%q contrast=%q legacy=%q", tc.raw, got.DarkScheme, got.LightScheme, got.Contrast, got.ColorScheme)
 		}
 	}
 }

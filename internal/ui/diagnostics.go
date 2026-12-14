@@ -116,15 +116,16 @@ func (a *App) exportDiagnostics(cx *core.Scope, done func(ok bool)) {
 func (a *App) collectEnvironment(cx *core.Scope) applog.EnvironmentReport {
 	info := core.App()
 
-	var langPref, appearance, scheme, accent string
+	var langPref, appearance, scheme, contrast, accent string
 	if a.language != nil {
 		langPref = a.language.Get()
 	}
 	if a.appearance != nil {
 		appearance = string(a.appearance.Get())
 	}
-	if a.colorScheme != nil {
-		scheme = string(a.colorScheme.Get())
+	if a.darkScheme != nil {
+		scheme = a.variant(a.isDark()).ID
+		contrast = string(a.contrast.Get())
 	}
 	if a.accentColor != nil {
 		accent = string(a.accentColor.Get())
@@ -180,6 +181,7 @@ func (a *App) collectEnvironment(cx *core.Scope) applog.EnvironmentReport {
 		Images:      images,
 		Appearance:  appearance,
 		ColorScheme: scheme,
+		Contrast:    contrast,
 		Accent:      accent,
 		Dark:        &dark,
 		Language:    langPref,

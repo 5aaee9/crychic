@@ -22,6 +22,7 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+	"crychic/internal/theme"
 )
 
 // lightboxTarget holds the image currently open in the full-size preview dialog.
@@ -96,9 +97,25 @@ func coreAppearance(mode config.AppearanceMode) core.Appearance {
 
 func (a *App) initThemeSignals(cx *core.Scope, prefs config.Preferences) {
 	a.appearance = core.NewSignal(cx, prefs.Appearance)
-	a.colorScheme = core.NewSignal(cx, prefs.ColorScheme)
+	a.lightScheme = core.NewSignal(cx, prefs.LightScheme)
+	a.darkScheme = core.NewSignal(cx, prefs.DarkScheme)
+	a.contrast = core.NewSignal(cx, prefs.Contrast)
 	a.accentColor = core.NewSignal(cx, prefs.Accent)
-	cx.Effect(func() { cx.SetTheme(BuildThemeFor(a.colorScheme.Get(), a.accentColor.Get())) })
+	cx.Effect(func() {
+		cx.SetTheme(BuildThemeFor(a.variant(false), a.variant(true), a.contrast.Get(), a.accentColor.Get()))
+	})
+}
+
+// variant is the color scheme variant chosen for the given appearance.
+func (a *App) variant(dark bool) theme.Variant {
+	switch {
+	case a.darkScheme == nil:
+		return theme.Lookup("", dark)
+	case dark:
+		return theme.Lookup(a.darkScheme.Get(), true)
+	default:
+		return theme.Lookup(a.lightScheme.Get(), false)
+	}
 }
 
 func (a *App) isDark() bool {
@@ -120,15 +137,14 @@ func (a *App) isDark() bool {
 }
 
 func (a *App) palette() Palette {
-	scheme := config.SchemeCatppuccin
-	if a.colorScheme != nil {
-		scheme = a.colorScheme.Get()
+	contrast, accent := config.ContrastStandard, config.AccentDefault
+	if a.contrast != nil {
+		contrast = a.contrast.Get()
 	}
-	accent := config.AccentDefault
 	if a.accentColor != nil {
 		accent = a.accentColor.Get()
 	}
-	return PaletteForScheme(scheme, a.isDark(), accent)
+	return PaletteFor(a.variant(a.isDark()), contrast, accent)
 }
 
 // languageDisplayName names lang in itself, or "Follow system" in the active language for "".
