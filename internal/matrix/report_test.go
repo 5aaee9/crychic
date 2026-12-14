@@ -11,7 +11,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"go.mau.fi/gomuks/pkg/hicli"
+	"crychic/internal/hicli"
 	"maunium.net/go/mautrix"
 )
 

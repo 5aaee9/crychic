@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"go.mau.fi/gomuks/pkg/hicli/database"
+	"crychic/internal/hicli/database"
 	"maunium.net/go/mautrix/event"
 
 	"crychic/internal/state"

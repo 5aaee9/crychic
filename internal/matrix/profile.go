@@ -7,7 +7,7 @@ import (
 	"context"
 	"time"
 
-	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
+	"crychic/internal/hicli/jsoncmd"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/state"

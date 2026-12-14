@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"go.mau.fi/gomuks/pkg/hicli/database"
-	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
+	"crychic/internal/hicli/database"
+	"crychic/internal/hicli/jsoncmd"
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"

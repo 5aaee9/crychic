@@ -22,8 +22,8 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
-	"go.mau.fi/gomuks/pkg/hicli"
-	"go.mau.fi/gomuks/pkg/slidingsync"
+	"crychic/internal/hicli"
+	"crychic/internal/hicli/slidingsync"
 
 	"crychic/internal/cache"
 	"crychic/internal/config"

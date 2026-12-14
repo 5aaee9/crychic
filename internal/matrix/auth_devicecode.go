@@ -13,7 +13,7 @@ import (
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/oauth"
 
-	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
+	"crychic/internal/hicli/jsoncmd"
 )
 
 // RFC 8628 section 3.2 and 3.5: poll every 5 seconds unless the server says

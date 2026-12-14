@@ -12,9 +12,9 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"crychic/internal/hicli/database"
+	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/state"
-	"go.mau.fi/gomuks/pkg/hicli/database"
-	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 )

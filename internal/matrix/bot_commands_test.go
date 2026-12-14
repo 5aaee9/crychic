@@ -5,12 +5,12 @@ package matrix
 
 import (
 	"context"
+	"crychic/internal/hicli"
+	"crychic/internal/hicli/database"
+	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/state"
 	"encoding/json"
 	"errors"
-	"go.mau.fi/gomuks/pkg/hicli"
-	"go.mau.fi/gomuks/pkg/hicli/database"
-	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
 	"io"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"crychic/internal/hicli/database"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"go.mau.fi/gomuks/pkg/hicli/database"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"

@@ -18,8 +18,8 @@ import (
 	"sync"
 	"testing"
 
+	"crychic/internal/hicli"
 	"github.com/rs/zerolog"
-	"go.mau.fi/gomuks/pkg/hicli"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/federation"
 

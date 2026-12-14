@@ -8,7 +8,7 @@ import (
 	"crypto/ed25519"
 	"fmt"
 
-	"go.mau.fi/gomuks/pkg/hicli"
+	"crychic/internal/hicli"
 	"go.mau.fi/util/dbutil"
 	"maunium.net/go/mautrix/id"
 

@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"go.mau.fi/gomuks/pkg/hicli"
+	"crychic/internal/hicli"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/state"

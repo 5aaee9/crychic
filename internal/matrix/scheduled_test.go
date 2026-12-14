@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"crychic/internal/hicli"
 	"github.com/liustack/sqlite"
-	"go.mau.fi/gomuks/pkg/hicli"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 

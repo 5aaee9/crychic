@@ -7,7 +7,7 @@ import (
 	"context"
 	"slices"
 
-	"go.mau.fi/gomuks/pkg/hicli/database"
+	"crychic/internal/hicli/database"
 	"maunium.net/go/mautrix/crypto"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"

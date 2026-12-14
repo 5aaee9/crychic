@@ -9,7 +9,7 @@ import (
 	"errors"
 	"net/http"
 
-	"go.mau.fi/gomuks/pkg/hicli/database"
+	"crychic/internal/hicli/database"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 

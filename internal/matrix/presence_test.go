@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
+	"crychic/internal/hicli"
+	"crychic/internal/hicli/database"
+	"crychic/internal/hicli/slidingsync"
 	"github.com/rs/zerolog"
-	"go.mau.fi/gomuks/pkg/hicli"
-	"go.mau.fi/gomuks/pkg/hicli/database"
-	"go.mau.fi/gomuks/pkg/slidingsync"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"

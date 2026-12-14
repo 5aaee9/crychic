@@ -4,9 +4,9 @@
 package matrix
 
 import (
+	"crychic/internal/hicli/database"
 	"encoding/json"
 	"github.com/tidwall/gjson"
-	"go.mau.fi/gomuks/pkg/hicli/database"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 

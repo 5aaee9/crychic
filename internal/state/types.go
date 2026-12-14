@@ -12,7 +12,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
-	"go.mau.fi/gomuks/pkg/hicli/database"
+	"crychic/internal/hicli/database"
 )
 
 // PresenceState represents a Matrix user's reported presence.

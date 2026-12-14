@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
+	"crychic/internal/hicli/jsoncmd"
 	"maunium.net/go/mautrix/crypto"
 	"maunium.net/go/mautrix/crypto/backup"
 	"maunium.net/go/mautrix/crypto/olm"

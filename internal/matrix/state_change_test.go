@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"go.mau.fi/gomuks/pkg/hicli/database"
+	"crychic/internal/hicli/database"
 	"go.mau.fi/util/ptr"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"

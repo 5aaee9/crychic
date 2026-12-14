@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"go.mau.fi/gomuks/pkg/hicli"
+	"crychic/internal/hicli"
 )
 
 func TestGomuksAPIAudit(t *testing.T) {

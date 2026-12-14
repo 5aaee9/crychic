@@ -16,9 +16,9 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
-	"go.mau.fi/gomuks/pkg/hicli"
-	"go.mau.fi/gomuks/pkg/hicli/database"
-	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
+	"crychic/internal/hicli"
+	"crychic/internal/hicli/database"
+	"crychic/internal/hicli/jsoncmd"
 
 	"crychic/internal/state"
 )

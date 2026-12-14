@@ -9,7 +9,7 @@ import (
 	"net/http"
 	"strings"
 
-	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
+	"crychic/internal/hicli/jsoncmd"
 	"golang.org/x/net/html"
 	"maunium.net/go/mautrix/format"
 	"maunium.net/go/mautrix/id"

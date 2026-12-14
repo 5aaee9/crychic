@@ -1,0 +1,16 @@
+Upstream: https://github.com/gomuks/gomuks
+Upstream base: c6e34f5f84242f649fedf32938e448fd2475f94f
+Fork: https://github.com/crychic-dev/gomuks
+Fork commit: 89c56ff8f79c33291a7243da372de85df1231846
+
+Path mapping:
+  pkg/hicli/**      -> internal/hicli/**
+  pkg/slidingsync/** -> internal/hicli/slidingsync/**
+  pkg/rainbow/**    -> internal/hicli/rainbow/**
+  version/**        -> internal/hicli/version/**
+
+Excluded:
+  pkg/hicli/hitest/**
+  pkg/hicli/dberror_wasm.go
+  pkg/hicli/dberror_cgo.go
+  pkg/sqlite-wasm-js/** (not copied)

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"go.mau.fi/gomuks/pkg/hicli/database"
+	"crychic/internal/hicli/database"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/state"

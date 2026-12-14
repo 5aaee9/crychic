@@ -7,8 +7,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"go.mau.fi/gomuks/pkg/hicli"
-	"go.mau.fi/gomuks/pkg/hicli/database"
+	"crychic/internal/hicli"
+	"crychic/internal/hicli/database"
 	"maunium.net/go/mautrix/event"
 
 	"crychic/internal/config"

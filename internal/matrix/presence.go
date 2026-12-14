@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"go.mau.fi/gomuks/pkg/slidingsync"
+	"crychic/internal/hicli/slidingsync"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"

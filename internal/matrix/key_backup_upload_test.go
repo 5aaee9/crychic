@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"crychic/internal/hicli/database"
 	"github.com/rs/zerolog"
-	"go.mau.fi/gomuks/pkg/hicli/database"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/crypto/backup"
 

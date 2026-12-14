@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
+	"crychic/internal/hicli/database"
 	"github.com/rs/zerolog"
-	"go.mau.fi/gomuks/pkg/hicli/database"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/cache"

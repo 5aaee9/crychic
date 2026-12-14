@@ -20,7 +20,7 @@ import (
 	"maunium.net/go/mautrix/id"
 	"maunium.net/go/mautrix/oauth"
 
-	"go.mau.fi/gomuks/pkg/hicli/jsoncmd"
+	"crychic/internal/hicli/jsoncmd"
 )
 
 // LoginInfo describes the resolved homeserver and its supported authentication methods.

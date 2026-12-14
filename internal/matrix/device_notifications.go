@@ -9,9 +9,9 @@ import (
 	"net/http"
 	"time"
 
+	"crychic/internal/hicli"
+	"crychic/internal/hicli/database"
 	"github.com/rs/zerolog"
-	"go.mau.fi/gomuks/pkg/hicli"
-	"go.mau.fi/gomuks/pkg/hicli/database"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
