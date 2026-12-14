@@ -1014,7 +1014,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									adwRowTrailingIcon(core.Icon{
 										SVG: lucide.UserMinus(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 16, Color: a.palette().Subtext0}
+											return core.Style{FontSize: 16, Color: a.palette().Red}
 										},
 									}),
 									func() { a.openModerationConfirm(d.RoomID, d.UserID, d.DisplayName, "kick") },

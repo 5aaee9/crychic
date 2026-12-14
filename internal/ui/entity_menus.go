@@ -505,7 +505,7 @@ func (a *App) adwUserContextMenu(cx *core.Scope, style core.Style, userID func()
 				return a.roomModerationCaps(rid).CanKickUser(a.memberPowerLevel(rid, uid))
 			},
 			Then: func(cx *core.Scope) core.Node {
-				return a.adwContextMenuItemFunc(lucide.UserMinus, func() string { return locales.UserKickFromRoom(cx) }, func() {
+				return a.adwContextMenuDestructiveItemFunc(lucide.UserMinus, func() string { return locales.UserKickFromRoom(cx) }, func() {
 					if uid := userID(); uid != "" && roomID != nil {
 						rid := roomID()
 						name := string(uid)
