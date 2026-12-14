@@ -45,7 +45,10 @@
       if stdenvNoCC.buildPlatform.isDarwin then
         ''
           runHook preBuild
+          mkdir -p "$TMPDIR/module-cache"
+          export CLANG_MODULE_CACHE_PATH="$TMPDIR/module-cache"
           swiftc -O -swift-version 5 \
+            -module-cache-path "$TMPDIR/module-cache" \
             -sdk "${finalAttrs.passthru.sdk}" \
             -target "${stdenvNoCC.hostPlatform.swift.triple}" \
             -framework AppKit \
@@ -65,7 +68,10 @@
           swift_lib=$(dirname "$(dirname "$(readlink -f "$(command -v swiftc)")")")/lib/swift
           cp -rs "$swift_lib/clang"/* res/clang/
 
+          mkdir -p "$TMPDIR/module-cache"
+          export CLANG_MODULE_CACHE_PATH="$TMPDIR/module-cache"
           swiftc -O -swift-version 5 -c \
+            -module-cache-path "$TMPDIR/module-cache" \
             -sdk "${finalAttrs.passthru.sdk}" \
             -target "${stdenvNoCC.hostPlatform.swift.triple}" \
             -resource-dir "$PWD/res" \
