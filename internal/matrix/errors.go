@@ -34,6 +34,7 @@ var (
 	ErrInvalidTimeZone        = errors.New("invalid time zone")
 	ErrBioUnsupported         = errors.New("this homeserver does not support profile biographies")
 	ErrTimeZoneUnsupported    = errors.New("this homeserver does not support profile time zones")
+	ErrBannerUnsupported      = errors.New("this homeserver does not support profile banners")
 	ErrMediaTooLarge          = errors.New("file is larger than the media cache allows")
 	ErrImageTooLarge          = errors.New("picture has too many pixels to show")
 	ErrMediaBackoff           = errors.New("media fetch in backoff")

@@ -23,12 +23,14 @@ import (
 // RoomDetails holds rich Matrix room or space metadata sourced from hicli's
 // local state database and in-memory store.
 type RoomDetails struct {
-	ID         id.RoomID
-	IsSpace    bool
-	Name       string
-	Abbr       string
-	Topic      string
-	AvatarMXC  id.ContentURIString
+	ID        id.RoomID
+	IsSpace   bool
+	Name      string
+	Abbr      string
+	Topic     string
+	AvatarMXC id.ContentURIString
+	// BannerMXC is the MSC4221 banner of a joined room or space.
+	BannerMXC  id.ContentURIString
 	ColorIndex int
 
 	CanonicalAlias id.RoomAlias
@@ -202,6 +204,14 @@ func (s *Service) GetRoomDetails(ctx context.Context, roomID id.RoomID) *RoomDet
 				continue
 			}
 			switch evt.Type {
+			case stateRoomBanner.Type:
+				if b := roomBannerFromContent(evt.Content); b != "" {
+					d.BannerMXC = b
+				}
+			case stateRoomBannerUnstable.Type:
+				if d.BannerMXC == "" {
+					d.BannerMXC = roomBannerFromContent(evt.Content)
+				}
 			case event.StateCreate.Type:
 				var c event.CreateEventContent
 				if json.Unmarshal(evt.Content, &c) == nil {

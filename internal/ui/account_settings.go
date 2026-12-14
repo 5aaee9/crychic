@@ -211,6 +211,7 @@ type settingsState struct {
 	bioErr               *core.Signal[string]
 	bioDirty             bool
 	uploadingAvatar      *core.Signal[bool]
+	uploadingBanner      *core.Signal[bool]
 	savingBlockInvites   *core.Signal[bool]
 	pendingBlockInvites  *core.Signal[*bool]
 	serverView           *serverInfoView
@@ -242,6 +243,7 @@ func newSettingsState(cx *core.Scope, a *App) *settingsState {
 		savingBio:            core.NewSignal(cx, false),
 		bioErr:               core.NewSignal(cx, ""),
 		uploadingAvatar:      core.NewSignal(cx, false),
+		uploadingBanner:      core.NewSignal(cx, false),
 		savingBlockInvites:   core.NewSignal(cx, false),
 		pendingBlockInvites:  core.NewSignal[*bool](cx, nil),
 		serverView:           newServerInfoView(cx),
@@ -639,6 +641,7 @@ func (s *settingsState) installEffects() {
 			s.syncProfileInputs()
 			s.refreshOwnTimeZone()
 			s.refreshOwnBio()
+			s.refreshOwnBanner()
 			s.resetStorageUsage()
 		})
 	})
@@ -1310,4 +1313,59 @@ func (a *App) settingsDialog(cx *core.Scope) core.Node {
 			}),
 		},
 	})
+}
+
+// refreshOwnBanner fetches the account's profile banner into the store.
+func (s *settingsState) refreshOwnBanner() {
+	if s.app.matrix == nil {
+		return
+	}
+	uid := s.accountSnapshot().UserID
+	go func() { _, _ = s.app.matrix.GetUserBanner(context.Background(), uid) }()
+}
+
+func (s *settingsState) pickBanner() {
+	if s.uploadingBanner.Get() || s.app.matrix == nil || !s.serverCaps().CanSetBanner {
+		return
+	}
+	s.cx.PickFiles(core.PickFilesOptions{
+		Multiple: false,
+		Title:    locales.SettingsChooseBannerTitle(s.cx),
+		Button:   locales.CommonSelect(s.cx),
+	}, func(files []core.File, err error) {
+		if err != nil || len(files) == 0 || files[0].Path == "" {
+			return
+		}
+		f := files[0]
+		s.uploadingBanner.Set(true)
+		go func() {
+			uErr := s.app.matrix.SetOwnBanner(context.Background(), f.Path, f.Name, f.MIME)
+			s.cx.Post(func() {
+				s.uploadingBanner.Set(false)
+				if uErr != nil {
+					s.app.showToast(locales.SettingsUpdateBannerFailed(s.cx, formatMatrixError(locales.For(s.cx), uErr)))
+					return
+				}
+				s.app.showToast(locales.SettingsBannerUpdated(s.cx))
+			})
+		}()
+	})
+}
+
+func (s *settingsState) clearBanner() {
+	if s.uploadingBanner.Get() || s.app.matrix == nil {
+		return
+	}
+	s.uploadingBanner.Set(true)
+	go func() {
+		err := s.app.matrix.ClearOwnBanner(context.Background())
+		s.cx.Post(func() {
+			s.uploadingBanner.Set(false)
+			if err != nil {
+				s.app.showToast(locales.SettingsRemoveBannerFailed(s.cx, formatMatrixError(locales.For(s.cx), err)))
+				return
+			}
+			s.app.showToast(locales.SettingsBannerRemoved(s.cx))
+		})
+	}()
 }

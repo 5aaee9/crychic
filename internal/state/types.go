@@ -839,6 +839,8 @@ type AccountState struct {
 	TimeZone            string
 	Bio                 string // Editable source for the account profile.
 	BioHTML             string
+	// BannerMXC is the account's MSC4427 profile banner.
+	BannerMXC id.ContentURIString
 	// RecentEmoji lists recently used emoji, most recent first. It may contain
 	// values this client does not recognise.
 	RecentEmoji []string

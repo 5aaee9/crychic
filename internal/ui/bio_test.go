@@ -69,7 +69,7 @@ func TestUserDetailsDialogBioDisplay(t *testing.T) {
 		}
 	}
 	app.Find("id:user-details-bio")
-	requireTexts(t, app, "Bio", "Hello Matrix")
+	requireTexts(t, app, "Hello Matrix")
 
 	// Switching to a user with an empty bio hides the bio row.
 	a.userDetailsData.Set(&matrix.UserDetails{

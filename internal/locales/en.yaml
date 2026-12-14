@@ -456,6 +456,15 @@ settingsAvatarRemoved: Profile avatar removed
 settingsGroupAccount: Account
 settingsAvatar: Avatar
 settingsAvatarDesc: Shown in rooms and member lists
+settingsBanner: Banner
+settingsBannerDesc: Shown above your profile
+settingsChangeBanner: Change banner
+settingsRemoveBanner: Remove banner
+settingsChooseBannerTitle: Choose profile banner
+settingsBannerUpdated: Profile banner updated
+settingsUpdateBannerFailed: "Could not update banner: {err}"
+settingsBannerRemoved: Profile banner removed
+settingsRemoveBannerFailed: "Could not remove banner: {err}"
 settingsTimeZone: Time Zone
 settingsUseSystemTimeZoneNamed: "Use system time zone ({tz})"
 settingsSaveTimeZone: Save time zone
@@ -1125,6 +1134,7 @@ errNotifyRulesNotLoaded: Notification settings have not loaded yet
 errInvalidTimeZone: Invalid time zone
 errTimeZoneUnsupported: Your homeserver does not support profile time zones
 errBioUnsupported: Your homeserver does not support profile bios
+errBannerUnsupported: Your homeserver does not support profile banners
 errIgnoreSelf: You cannot ignore yourself
 errNoRoomKeys: There are no room keys to export
 errKeyFileInvalid: This is not a valid key file
@@ -1317,6 +1327,13 @@ roomSettingsAvatarUpdateFailed: "Could not update avatar: {err}"
 roomSettingsAvatarRemoved: Avatar removed
 roomSettingsAvatarRemoveFailed: "Could not remove avatar: {err}"
 roomSettingsAvatarSubtitle: Shown in the list and header
+roomSettingsBannerSubtitle: Shown above the details
+roomSettingsChooseRoomBanner: Choose room banner
+roomSettingsChooseSpaceBanner: Choose space banner
+roomSettingsBannerUpdated: Banner updated
+roomSettingsBannerUpdateFailed: "Could not update banner: {err}"
+roomSettingsBannerRemoved: Banner removed
+roomSettingsBannerRemoveFailed: "Could not remove banner: {err}"
 roomSettingsNameLabel: Name
 roomSettingsRoomNamePlaceholder: Room name
 roomSettingsSpaceNamePlaceholder: Space name

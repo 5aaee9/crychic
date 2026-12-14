@@ -6,7 +6,6 @@ package ui
 import (
 	"context"
 	"errors"
-	"math"
 	"slices"
 	"strings"
 	"time"
@@ -251,7 +250,9 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 	knockOnly := core.NewSignal(cx, false)
 	knockReason := core.NewSignal(cx, "")
 	withdrawing := core.NewSignal(cx, false)
-	scrollProgress := core.NewSignal[float32](cx, 0)
+	ps := newProfileScroll(cx)
+	// dmBanner is the other person's profile banner in a one-to-one DM.
+	dmBanner := core.NewSignal[id.ContentURIString](cx, "")
 	var scrollRef core.Ref
 
 	getDetails := func() *matrix.RoomDetails {
@@ -299,7 +300,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 
 	cx.Effect(func() {
 		_ = a.detailsRoom.Get()
-		scrollProgress.Set(0)
+		ps.reset()
 		joining.Set(false)
 		rejoining.Set(false)
 		knockOnly.Set(false)
@@ -308,7 +309,30 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 	})
 	cx.Effect(func() {
 		_ = a.detailsPage.Get()
-		scrollProgress.Set(0)
+		ps.reset()
+	})
+	// dmUser changes only when the DM partner does, so refreshing the room's
+	// details keeps the banner on screen.
+	dmUser := core.NewMemo(cx, func() id.UserID {
+		if d := a.detailsData.Get(); detailsUsesUserBanner(d) {
+			return d.DMUserID
+		}
+		return ""
+	})
+	cx.Effect(func() {
+		uid := dmUser.Get()
+		dmBanner.Set(a.knownUserBanner(uid))
+		if uid == "" || a.matrix == nil {
+			return
+		}
+		go func() {
+			banner, err := a.getUserBanner(context.Background(), uid)
+			cx.Post(func() {
+				if cur := a.detailsData.GetUntracked(); err == nil && cur != nil && cur.DMUserID == uid {
+					dmBanner.Set(banner)
+				}
+			})
+		}()
 	})
 
 	// knockPending reports whether the user's request to join d waits for an
@@ -345,7 +369,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 		joining.Set(false)
 		rejoining.Set(false)
 		withdrawing.Set(false)
-		scrollProgress.Set(0)
+		ps.reset()
 		a.detailsPage.Set(detailsPageMain)
 		a.detailsRoom.Set("")
 	}
@@ -489,6 +513,84 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 		a.rejoinLeftRoom(cx, d.ID, name, d.IsSpace, rejoining, closePopup)
 	}
 
+	// Actions sit right of the avatar, below the banner.
+	roomActions := []core.Node{
+		core.Show{
+			When: func() bool {
+				d := getDetails()
+				return d != nil && !d.Unjoined && !a.isLeftRoom(d.ID)
+			},
+			Then: func(cx *core.Scope) core.Node {
+				return a.adwCompactButton(cx, func() string {
+					if d := getDetails(); d != nil && d.IsSpace {
+						return locales.DetailsLeaveSpace(cx)
+					}
+					return locales.RoomLeave(cx)
+				}, adwButtonDestructive, openLeave)
+			},
+		},
+		core.Show{
+			When: func() bool {
+				d := getDetails()
+				return d != nil && !d.Unjoined && a.isLeftRoom(d.ID)
+			},
+			Then: func(cx *core.Scope) core.Node {
+				return a.adwCompactButton(cx, func() string {
+					if d := getDetails(); d != nil && d.IsSpace {
+						return locales.SpaceForget(cx)
+					}
+					return locales.RoomForget(cx)
+				}, adwButtonDestructive, openForget)
+			},
+		},
+		core.Show{
+			When: func() bool {
+				d := getDetails()
+				if d == nil || d.Unjoined {
+					return false
+				}
+				lr, ok := a.leftRoomCopy(d.ID)
+				return ok && lr.Membership != event.MembershipBan
+			},
+			Then: func(cx *core.Scope) core.Node {
+				return a.adwCompactButtonBusy(cx, func() string { return locales.RoomRejoin(cx) }, adwButtonRegular, nil, rejoining.Get, doRejoin)
+			},
+		},
+		core.Show{
+			When: func() bool {
+				d := getDetails()
+				return d != nil && d.Unjoined
+			},
+			Then: func(cx *core.Scope) core.Node {
+				return core.Show{
+					When: func() bool { return knockPending(getDetails()) },
+					Then: func(cx *core.Scope) core.Node {
+						return core.View{
+							Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10},
+							Children: []core.Node{
+								core.Text{
+									ContentFunc: func() string { return locales.DetailsKnockSent(cx) },
+									StyleFunc: func() core.Style {
+										return core.Style{FontSize: 13, Color: a.palette().Subtext0}
+									},
+								},
+								a.adwCompactButtonBusy(cx, func() string { return locales.DetailsWithdrawKnock(cx) }, adwButtonRegular, nil, withdrawing.Get, doWithdrawKnock),
+							},
+						}
+					},
+					Else: func(cx *core.Scope) core.Node {
+						return a.adwCompactButtonBusy(cx, func() string {
+							if knockMode(getDetails()) {
+								return locales.DetailsRequestToJoin(cx)
+							}
+							return locales.ModalJoinButton(cx)
+						}, adwButtonSuggested, nil, joining.Get, doJoin)
+					},
+				}
+			},
+		},
+	}
+
 	return a.adwPopup(cx, adwPopupSpec{
 		Open: func() bool { return a.detailsRoom.Get() != "" },
 		OnOpenChange: func(open bool, _ base.Reason) {
@@ -501,112 +603,25 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 		Height:    500,
 		Immersive: true,
 		Overlay: []core.Node{
-			core.View{
-				OnPress: func(core.PressEvent) {
-					if scrollProgress.Get() > 0.1 {
-						scrollRef.ScrollTo(core.Point{Y: 0}, true)
-					}
-				},
-				StyleFunc: func() core.Style {
-					p := a.palette()
-					prog := scrollProgress.Get()
-					pe := core.PointerEventsAuto
-					if prog < 0.05 {
-						pe = core.PointerEventsNone
-					}
-					return core.Style{
-						Position:      core.Absolute,
-						Top:           core.Pt(0),
-						Left:          core.Pt(0),
-						Right:         core.Pt(0),
-						Height:        core.Pt(48),
-						Direction:     core.Row,
-						AlignItems:    core.AlignCenter,
-						Gap:           10,
-						Padding:       core.Edges{Left: 16, Right: 52},
-						Background:    p.SidebarBG,
-						Borders:       core.Edges{Bottom: 1},
-						BorderColor:   p.Hairline,
-						Opacity:       core.Alpha(prog),
-						PointerEvents: pe,
-					}
-				},
-				Children: []core.Node{
-					core.Dynamic(func(cx *core.Scope) core.Node {
-						d := getDetails()
-						if d == nil {
-							return core.View{}
-						}
-						radius := core.Points(999)
-						if d.IsSpace {
-							radius = 7
-						}
-						return core.View{
-							Style: core.Style{
-								FlexGrow:   1,
-								FlexShrink: core.Shrink(1),
-								FlexBasis:  core.Pt(0),
-								MinWidth:   core.Pt(0),
-								Direction:  core.Row,
-								AlignItems: core.AlignCenter,
-								Gap:        10,
-							},
-							Children: []core.Node{
-								core.View{
-									StyleFunc: func() core.Style {
-										prog := scrollProgress.Get()
-										return core.Style{
-											FlexShrink: core.NoShrink,
-											Transform: core.Transform{
-												Scale:      1.22 - 0.22*prog,
-												TranslateY: core.Points((1 - prog) * 10),
-											},
-										}
-									},
-									Children: []core.Node{
-										a.adwAvatar(
-											cx,
-											func() id.ContentURIString { _, _, mxc := liveIdentity(d); return mxc },
-											func() string { _, abbr, _ := liveIdentity(d); return abbr },
-											func() int { return d.ColorIndex },
-											28, radius, 11,
-										),
-									},
-								},
-								core.View{
-									StyleFunc: func() core.Style {
-										prog := scrollProgress.Get()
-										nameProg := clamp01((prog - 0.15) / 0.85)
-										return core.Style{
-											FlexGrow:   1,
-											FlexShrink: core.Shrink(1),
-											FlexBasis:  core.Pt(0),
-											MinWidth:   core.Pt(0),
-											Opacity:    core.Alpha(nameProg),
-											Transform: core.Transform{
-												TranslateY: core.Points((1 - nameProg) * 8),
-											},
-										}
-									},
-									Children: []core.Node{
-										core.Text{
-											ContentFunc: func() string { name, _, _ := liveIdentity(d); return name },
-											MaxLines:    1,
-											StyleFunc: func() core.Style {
-												return core.Style{
-													FontSize:   14,
-													FontWeight: core.FontWeightBold,
-													Color:      a.palette().Text,
-												}
-											},
-										},
-									},
-								},
-							},
-						}
-					}),
-				},
-			},
+			core.Dynamic(func(cx *core.Scope) core.Node {
+				d := getDetails()
+				if d == nil {
+					return nil
+				}
+				return core.Show{
+					When: func() bool { return a.detailsPage.Get() == detailsPageMain },
+					Then: func(cx *core.Scope) core.Node {
+						return a.adwProfileBar(cx, ps.card(detailsBannerCard(d, dmBanner.Get)),
+							a.adwAvatar(cx,
+								func() id.ContentURIString { _, _, mxc := liveIdentity(d); return mxc },
+								func() string { _, abbr, _ := liveIdentity(d); return abbr },
+								func() int { return d.ColorIndex },
+								28, barAvatarRadius(d), 11),
+							func() string { name, _, _ := liveIdentity(d); return name },
+							func() { scrollRef.ScrollTo(core.Point{Y: 0}, true) })
+					},
+				}
+			}),
 		},
 		Body: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
@@ -659,32 +674,31 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 				// 1. Hero header: avatar + name + primary subtitle + compact stats
 				// Spaces keep a rounded square; rooms and DMs are circles. A DM's
 				// presence lives on the status line, not as a dot on the avatar.
-				avatarRadius := core.Points(999)
+				avatarRadius := profileAvatarSize / 2
 				if d.IsSpace {
-					avatarRadius = 15
+					avatarRadius = 18
 				}
 				avatarNode := a.adwAvatar(
 					cx,
 					func() id.ContentURIString { _, _, mxc := liveIdentity(d); return mxc },
 					func() string { _, abbr, _ := liveIdentity(d); return abbr },
 					func() int { return d.ColorIndex },
-					60, avatarRadius, 22,
+					profileAvatarSize, avatarRadius, 28,
 				)
 
 				var primarySub core.Node
 				switch {
 				case d.CanonicalAlias != "":
-					primarySub = a.adwMatrixIDHandle(cx, string(d.CanonicalAlias),
-						func() string { return locales.RoomCopyAddress(cx) },
-						func() string { return locales.RoomCopiedAddress(cx) })
+					primarySub = a.adwMatrixIDHandle(string(d.CanonicalAlias))
 				case d.DMUserID != "":
-					primarySub = a.adwMatrixIDHandle(cx, string(d.DMUserID),
-						func() string { return locales.UserCopyID(cx) },
-						func() string { return locales.UserCopiedID(cx) })
+					primarySub = a.adwMatrixIDHandle(string(d.DMUserID))
 				case d.IsSpace:
 					primarySub = a.adwMetaText(locales.DetailsKindSpace(cx))
 				default:
 					primarySub = a.adwMetaText(locales.DetailsKindRoom(cx))
+				}
+				if dmUser := d.DMUserID; dmUser != "" {
+					primarySub = a.adwProfileAddressLine(primarySub, a.adwProfilePresence(a.userPresenceLabel(cx, dmUser), a.userPresenceDot(dmUser)))
 				}
 
 				roomIDForMembers := d.ID
@@ -709,9 +723,17 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					stats = append(stats, locales.MembersCount(cx, d.JoinedMembers))
 				}
 
+				topic := core.NewMemo(cx, func() string { return liveTopic(d) })
 				heroMeta := []core.Node{
 					a.adwProfileName(func() string { name, _, _ := liveIdentity(d); return name }),
 					primarySub,
+					// The topic reads as the room's bio, above its members.
+					core.Dynamic(func(cx *core.Scope) core.Node {
+						if t := topic.Get(); t != "" {
+							return a.profileAbout(cx, "details-topic", a.detailsTopic(cx, t))
+						}
+						return nil
+					}),
 				}
 				var metaRowChildren []core.Node
 				if len(memberItems) > 0 && !privateChat {
@@ -752,8 +774,6 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					// DMs keep presence, status, members, and facts on one line.
 					dmUser := d.DMUserID
 					heroMeta = append(heroMeta, a.adwProfileStatusLine(
-						a.userPresenceLabel(cx, dmUser),
-						a.userPresenceDot(dmUser),
 						func() string { return a.userStatusMessage(dmUser) },
 						metaRowChildren...,
 					))
@@ -769,32 +789,28 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					})
 				}
 
-				if len(rs.editRows) == 0 {
-					sections = append(sections, a.adwProfileHero(avatarNode, heroMeta, 40, scrollProgress.Get))
-				} else {
+				cardSpec := detailsBannerCard(d, dmBanner.Get)
+				cardSpec.Avatar = avatarNode
+				cardSpec.AvatarRadius = avatarRadius
+				cardSpec.Meta = heroMeta
+				cardSpec.Inset = 16
+				cardSpec.OnBanner = func(has bool) {
+					if has {
+						name, _, _ := liveIdentity(d)
+						a.openBannerViewer(cardSpec.Banner(), name)
+					}
+				}
+				cardSpec.Trailing = slices.Clone(roomActions)
+				if len(rs.editRows) > 0 {
 					pages[detailsPageEdit] = []core.Node{a.adwPreferencesGroupFunc(cx, nil, nil, rs.editRows...)}
 					isSpace := d.IsSpace
-					sections = append(sections, core.View{
-						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Padding: core.Edges{Right: 40}},
-						Children: []core.Node{
-							core.View{
-								Style:    core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(0)},
-								Children: []core.Node{a.adwProfileHero(avatarNode, heroMeta, 0, scrollProgress.Get)},
-							},
-							a.adwIconButtonFunc(cx, lucide.Pencil, func() string { return detailsPageEdit.title(cx, isSpace) }, nil, func() {
-								a.detailsPage.Set(detailsPageEdit)
-							}),
-						},
-					})
+					cardSpec.Trailing = append(cardSpec.Trailing,
+						a.adwIconButtonFunc(cx, lucide.Pencil, func() string { return detailsPageEdit.title(cx, isSpace) }, nil, func() {
+							a.detailsPage.Set(detailsPageEdit)
+						}),
+					)
 				}
-
-				topic := core.NewMemo(cx, func() string { return liveTopic(d) })
-				sections = append(sections, core.Dynamic(func(cx *core.Scope) core.Node {
-					if t := topic.Get(); t != "" {
-						return a.detailsTopic(cx, t)
-					}
-					return nil
-				}))
+				card := a.adwProfileCard(cx, ps.card(cardSpec))
 
 				// 2. Tombstone banner (if this room/space was upgraded)
 				if d.TombstoneReplacement != "" || d.TombstoneBody != "" {
@@ -1337,97 +1353,14 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						return a.detailsSubpage(cx, page, d.IsSpace, content)
 					}
 					return core.Scroll{
-						Ref:   &scrollRef,
-						Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Margin: core.Edges{Top: 14}},
-						OnScroll: func(ev core.ScrollEvent) {
-							next := clamp01(float32(ev.Offset.Y-28) / 48)
-							cur := scrollProgress.GetUntracked()
-							if next != cur && (next == 0 || next == 1 || math.Abs(float64(next-cur)) >= 0.005) {
-								scrollProgress.Set(next)
-							}
-						},
-						Children: []core.Node{detailsPageContent(sections, 2)},
+						Ref:      &scrollRef,
+						Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+						OnScroll: ps.onScroll,
+						Bar:      appScrollbarTheme(cx, profileBarHeight),
+						Children: []core.Node{card, detailsPageContent(sections, 16)},
 					}
 				})
 			}),
-		},
-		FooterVisible: func() bool { return a.detailsPage.Get() == detailsPageMain },
-		Footer: []core.Node{
-			core.Show{
-				When: func() bool {
-					d := getDetails()
-					return d != nil && !d.Unjoined && !a.isLeftRoom(d.ID)
-				},
-				Then: func(cx *core.Scope) core.Node {
-					return a.adwCompactButton(cx, func() string {
-						if d := getDetails(); d != nil && d.IsSpace {
-							return locales.DetailsLeaveSpace(cx)
-						}
-						return locales.RoomLeave(cx)
-					}, adwButtonDestructive, openLeave)
-				},
-			},
-			core.Show{
-				When: func() bool {
-					d := getDetails()
-					return d != nil && !d.Unjoined && a.isLeftRoom(d.ID)
-				},
-				Then: func(cx *core.Scope) core.Node {
-					return a.adwCompactButton(cx, func() string {
-						if d := getDetails(); d != nil && d.IsSpace {
-							return locales.SpaceForget(cx)
-						}
-						return locales.RoomForget(cx)
-					}, adwButtonDestructive, openForget)
-				},
-			},
-			core.View{Style: core.Style{FlexGrow: 1}},
-			core.Show{
-				When: func() bool {
-					d := getDetails()
-					if d == nil || d.Unjoined {
-						return false
-					}
-					lr, ok := a.leftRoomCopy(d.ID)
-					return ok && lr.Membership != event.MembershipBan
-				},
-				Then: func(cx *core.Scope) core.Node {
-					return a.adwCompactButtonBusy(cx, func() string { return locales.RoomRejoin(cx) }, adwButtonRegular, nil, rejoining.Get, doRejoin)
-				},
-			},
-			core.Show{
-				When: func() bool {
-					d := getDetails()
-					return d != nil && d.Unjoined
-				},
-				Then: func(cx *core.Scope) core.Node {
-					return core.Show{
-						When: func() bool { return knockPending(getDetails()) },
-						Then: func(cx *core.Scope) core.Node {
-							return core.View{
-								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10},
-								Children: []core.Node{
-									core.Text{
-										ContentFunc: func() string { return locales.DetailsKnockSent(cx) },
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13, Color: a.palette().Subtext0}
-										},
-									},
-									a.adwCompactButtonBusy(cx, func() string { return locales.DetailsWithdrawKnock(cx) }, adwButtonRegular, nil, withdrawing.Get, doWithdrawKnock),
-								},
-							}
-						},
-						Else: func(cx *core.Scope) core.Node {
-							return a.adwCompactButtonBusy(cx, func() string {
-								if knockMode(getDetails()) {
-									return locales.DetailsRequestToJoin(cx)
-								}
-								return locales.ModalJoinButton(cx)
-							}, adwButtonSuggested, nil, joining.Get, doJoin)
-						},
-					}
-				},
-			},
 		},
 	})
 }

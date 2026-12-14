@@ -13,7 +13,6 @@ import (
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
-	nsui "github.com/nsgo-dev/nsgo/ui"
 	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -884,15 +883,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	if prefs.Language != "" {
 		cx.SetLocale(prefs.Language)
 	}
-	sbTheme := nsui.ScrollbarTheme(cx)
-	sbTheme.Mode = base.ScrollbarHover
-	if sbTheme.Vertical != nil {
-		sbTheme.Vertical.Style.Width = core.Pt(12)
-	}
-	if sbTheme.Horizontal != nil {
-		sbTheme.Horizontal.Style.Height = core.Pt(12)
-	}
-	base.SetScrollbarTheme(cx, sbTheme)
+	base.SetScrollbarTheme(cx, appScrollbarTheme(cx, 0))
 
 	initialSpace, initialRoom := id.RoomID(state.SpaceIDHome), a.initialRoom
 	if a.matrix != nil {

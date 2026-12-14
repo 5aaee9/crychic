@@ -23,6 +23,7 @@ type RoomSettingsCaps struct {
 	CanEditName        bool
 	CanEditTopic       bool
 	CanEditAvatar      bool
+	CanEditBanner      bool
 	CanEditJoinRule    bool
 	CanEditAliases     bool
 	CanEditVisibility  bool
@@ -58,6 +59,7 @@ func (s *Service) GetRoomSettingsCaps(ctx context.Context, roomID id.RoomID) Roo
 		CanEditName:        canState(event.StateRoomName),
 		CanEditTopic:       canState(event.StateTopic),
 		CanEditAvatar:      canState(event.StateRoomAvatar),
+		CanEditBanner:      canState(stateRoomBannerUnstable),
 		CanEditJoinRule:    canState(event.StateJoinRules),
 		CanEditAliases:     canState(event.StateCanonicalAlias),
 		CanEditVisibility:  canState(event.StateCanonicalAlias),

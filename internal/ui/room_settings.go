@@ -76,6 +76,8 @@ func (a *App) buildRoomSettingsSections(
 	savingTopic := core.NewSignal(cx, false)
 	hasAvatar := core.NewSignal(cx, d.AvatarMXC != "")
 	uploadingAvatar := core.NewSignal(cx, false)
+	hasBanner := core.NewSignal(cx, d.BannerMXC != "")
+	uploadingBanner := core.NewSignal(cx, false)
 
 	initialJoinRule := event.JoinRuleInvite
 	if a.matrix != nil {
@@ -235,6 +237,62 @@ func (a *App) buildRoomSettingsSections(
 		}()
 	}
 
+	pickBanner := func() {
+		if uploadingBanner.Get() || a.matrix == nil {
+			return
+		}
+		pickerTitle := locales.RoomSettingsChooseRoomBanner(cx)
+		if isSpace {
+			pickerTitle = locales.RoomSettingsChooseSpaceBanner(cx)
+		}
+		cx.PickFiles(core.PickFilesOptions{
+			Multiple: false,
+			Title:    pickerTitle,
+			Button:   locales.RoomSettingsSelect(cx),
+		}, func(files []core.File, err error) {
+			if err != nil || len(files) == 0 || files[0].Path == "" {
+				return
+			}
+			f := files[0]
+			uploadingBanner.Set(true)
+			go func() {
+				mxc, uErr := a.matrix.SetRoomBanner(context.Background(), rid, f.Path, f.Name, f.MIME)
+				cx.Post(func() {
+					uploadingBanner.Set(false)
+					if uErr != nil {
+						a.showToast(locales.RoomSettingsBannerUpdateFailed(cx, formatMatrixError(locales.For(cx), uErr)))
+						return
+					}
+					hasBanner.Set(true)
+					d.BannerMXC = mxc
+					refreshDetails()
+					a.showToast(locales.RoomSettingsBannerUpdated(cx))
+				})
+			}()
+		})
+	}
+
+	clearBanner := func() {
+		if uploadingBanner.Get() || a.matrix == nil {
+			return
+		}
+		uploadingBanner.Set(true)
+		go func() {
+			err := a.matrix.ClearRoomBanner(context.Background(), rid)
+			cx.Post(func() {
+				uploadingBanner.Set(false)
+				if err != nil {
+					a.showToast(locales.RoomSettingsBannerRemoveFailed(cx, formatMatrixError(locales.For(cx), err)))
+					return
+				}
+				hasBanner.Set(false)
+				d.BannerMXC = ""
+				refreshDetails()
+				a.showToast(locales.RoomSettingsBannerRemoved(cx))
+			})
+		}()
+	}
+
 	// 1. Avatar, name, and topic; each row saves in place.
 	if caps.CanEditAvatar {
 		res.editRows = append(res.editRows, a.adwActionRowFunc(
@@ -271,6 +329,15 @@ func (a *App) buildRoomSettingsSections(
 					},
 				},
 			},
+			nil,
+		))
+	}
+	if caps.CanEditBanner {
+		res.editRows = append(res.editRows, a.adwActionRowFunc(
+			cx,
+			func() string { return locales.SettingsBanner(cx) },
+			func() string { return locales.RoomSettingsBannerSubtitle(cx) },
+			a.bannerRowControls(cx, hasBanner.Get, uploadingBanner.Get, pickBanner, clearBanner),
 			nil,
 		))
 	}

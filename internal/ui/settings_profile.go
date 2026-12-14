@@ -25,9 +25,27 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 	return core.View{
 		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
 		Children: []core.Node{
-			// Profile header: clickable avatar, inline editable name, @user : [server], connection and status.
-			s.app.adwProfileHero(
-				core.View{
+			// Profile card: banner (click to change), clickable avatar, inline
+			// editable name, @user : [server], connection and status.
+			s.app.adwProfileCard(cx, profileCard{
+				Banner:  func() id.ContentURIString { return s.accountSnapshot().BannerMXC },
+				Seed:    uidStr,
+				Rounded: true,
+				Inset:   4,
+				OnBanner: func(bool) {
+					if s.serverCaps().CanSetBanner {
+						s.pickBanner()
+					}
+				},
+				BannerTooltip: func() string {
+					if s.serverCaps().CanSetBanner {
+						return locales.SettingsChangeBanner(cx)
+					}
+					return ""
+				},
+				BannerBusy:   s.uploadingBanner.Get,
+				AvatarRadius: profileAvatarSize / 2,
+				Avatar: core.View{
 					Tooltip: core.Show{
 						When: func() bool { return s.serverCaps().CanSetAvatar },
 						Then: func(cx *core.Scope) core.Node {
@@ -48,7 +66,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 							func() id.ContentURIString { return s.accountSnapshot().AvatarMXC },
 							func() string { return state.AbbrFor(s.accountSnapshot().DisplayName) },
 							func() int { return state.ColorIndexFor(string(s.accountSnapshot().UserID)) },
-							60, 999, 22,
+							profileAvatarSize, 999, 28,
 						),
 						core.Show{
 							When: s.uploadingAvatar.Get,
@@ -58,9 +76,9 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 										Position:       core.Absolute,
 										Top:            core.Pt(0),
 										Left:           core.Pt(0),
-										Width:          core.Pt(60),
-										Height:         core.Pt(60),
-										CornerRadius:   30,
+										Width:          core.Pt(profileAvatarSize),
+										Height:         core.Pt(profileAvatarSize),
+										CornerRadius:   profileAvatarSize / 2,
 										Background:     core.RGBA(0x000000, 0.45),
 										AlignItems:     core.AlignCenter,
 										JustifyContent: core.JustifyCenter,
@@ -73,7 +91,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 						},
 					},
 				},
-				[]core.Node{
+				Meta: []core.Node{
 					core.Show{
 						When: s.editingName.Get,
 						Then: func(cx *core.Scope) core.Node {
@@ -216,14 +234,14 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 							}
 						},
 					},
-					s.app.adwMatrixIDHandle(cx, uidStr, func() string { return locales.SidebarCopyMatrixID(cx) }, func() string { return locales.SidebarCopiedMatrixID(cx) }),
-					s.app.adwProfileStatusLine(s.app.userPresenceLabel(cx, acc.UserID), s.app.userPresenceDot(acc.UserID), s.ownStatus),
+					s.app.adwProfileAddressLine(s.app.adwMatrixIDHandle(uidStr), s.app.adwProfilePresence(s.app.userPresenceLabel(cx, acc.UserID), s.app.userPresenceDot(acc.UserID))),
+					s.app.adwProfileStatusLine(s.ownStatus),
 				},
-				0, nil,
-			),
+			}),
 			// Avatar, Time Zone & Identity rows
 			core.Func(func(cx *core.Scope) core.Node {
 				canSetAvatar := core.NewMemo(cx, func() bool { return s.serverCaps().CanSetAvatar })
+				canSetBanner := core.NewMemo(cx, func() bool { return s.serverCaps().CanSetBanner })
 				canSetBio := core.NewMemo(cx, func() bool { return s.serverCaps().CanSetBio })
 				hasReadOnlyBio := core.NewMemo(cx, func() bool { return !canSetBio.Get() && strings.TrimSpace(s.ownBio()) != "" })
 				canSetTZ := core.NewMemo(cx, func() bool { return s.serverCaps().CanSetTimeZone })
@@ -573,6 +591,15 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 									},
 								},
 							},
+							nil,
+						))
+					}
+					if canSetBanner.Get() {
+						rows = append(rows, s.app.adwActionRowFunc(
+							cx,
+							func() string { return locales.SettingsBanner(cx) },
+							func() string { return locales.SettingsBannerDesc(cx) },
+							s.app.bannerRowControls(cx, func() bool { return s.accountSnapshot().BannerMXC != "" }, s.uploadingBanner.Get, s.pickBanner, s.clearBanner),
 							nil,
 						))
 					}

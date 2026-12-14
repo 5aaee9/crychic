@@ -380,6 +380,15 @@ settingsAvatarRemoved: 头像已移除
 settingsGroupAccount: 账号
 settingsAvatar: 头像
 settingsAvatarDesc: 显示在房间与成员列表中
+settingsBanner: 横幅
+settingsBannerDesc: 显示在你的个人资料顶部
+settingsChangeBanner: 更换横幅
+settingsRemoveBanner: 移除横幅
+settingsChooseBannerTitle: 选择个人资料横幅
+settingsBannerUpdated: 个人资料横幅已更新
+settingsUpdateBannerFailed: "无法更新横幅：{err}"
+settingsBannerRemoved: 个人资料横幅已移除
+settingsRemoveBannerFailed: "无法移除横幅：{err}"
 settingsTimeZone: 时区
 settingsUseSystemTimeZoneNamed: "使用系统时区（{tz}）"
 settingsSaveTimeZone: 保存时区
@@ -1019,6 +1028,7 @@ errInviteBlocked: 该用户已屏蔽房间邀请
 errInvalidTimeZone: 无效的时区
 errTimeZoneUnsupported: 你的主服务器不支持个人资料时区
 errBioUnsupported: 你的主服务器不支持个人简介
+errBannerUnsupported: 你的主服务器不支持个人资料横幅
 errIgnoreSelf: 你不能屏蔽自己
 errNoRoomKeys: 没有可导出的房间密钥
 errKeyFileInvalid: 这不是有效的密钥文件
@@ -1211,6 +1221,13 @@ roomSettingsAvatarUpdateFailed: "无法更新头像：{err}"
 roomSettingsAvatarRemoved: 头像已移除
 roomSettingsAvatarRemoveFailed: "无法移除头像：{err}"
 roomSettingsAvatarSubtitle: 显示在列表和标题栏中
+roomSettingsBannerSubtitle: 显示在详情顶部
+roomSettingsChooseRoomBanner: 选择房间横幅
+roomSettingsChooseSpaceBanner: 选择空间横幅
+roomSettingsBannerUpdated: 横幅已更新
+roomSettingsBannerUpdateFailed: "无法更新横幅：{err}"
+roomSettingsBannerRemoved: 横幅已移除
+roomSettingsBannerRemoveFailed: "无法移除横幅：{err}"
 roomSettingsNameLabel: 名称
 roomSettingsRoomNamePlaceholder: 房间名称
 roomSettingsSpaceNamePlaceholder: 空间名称

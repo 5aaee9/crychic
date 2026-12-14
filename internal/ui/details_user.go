@@ -8,7 +8,6 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
-	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -138,7 +137,9 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 	clockNow := core.NewSignal(cx, a.now())
 	resettingTOFU := core.NewSignal(cx, false)
 	devicesExpanded := core.NewSignal(cx, false)
-	scrollProgress := core.NewSignal[float32](cx, 0)
+	ps := newProfileScroll(cx)
+	userBanner := core.NewSignal[id.ContentURIString](cx, "")
+	bannerUser := core.NewSignal[id.UserID](cx, "")
 	var scrollRef core.Ref
 	var mutualCancel context.CancelFunc
 
@@ -195,7 +196,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 
 	cx.Effect(func() {
 		uid := a.userDetailsID.Get()
-		scrollProgress.Set(0)
+		ps.reset()
 		devicesExpanded.Set(false)
 		if uid == "" {
 			encInfo.Set(nil)
@@ -205,7 +206,27 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 			tzUser.Set("")
 			userBio.Set(matrix.UserBio{})
 			bioUser.Set("")
+			userBanner.Set("")
+			bannerUser.Set("")
 			return
+		}
+		if bannerUser.GetUntracked() != uid {
+			bannerUser.Set(uid)
+			initial := a.knownUserBanner(uid)
+			if isSelfUser(uid) && a.store != nil {
+				a.store.WithRLock(func(st *state.Store) { initial = st.Account.BannerMXC })
+			}
+			userBanner.Set(initial)
+			if a.matrix != nil {
+				go func() {
+					banner, err := a.getUserBanner(context.Background(), uid)
+					cx.Post(func() {
+						if err == nil && a.userDetailsID.GetUntracked() == uid {
+							userBanner.Set(banner)
+						}
+					})
+				}()
+			}
 		}
 		if tzUser.GetUntracked() != uid {
 			tzUser.Set(uid)
@@ -362,7 +383,9 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 		tzUser.Set("")
 		userBio.Set(matrix.UserBio{})
 		bioUser.Set("")
-		scrollProgress.Set(0)
+		userBanner.Set("")
+		bannerUser.Set("")
+		ps.reset()
 		a.userDetailsID.Set("")
 	}
 
@@ -407,6 +430,30 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 		}()
 	}
 
+	// Actions sit right of the avatar, below the banner.
+	userActions := []core.Node{
+		core.Show{
+			When: func() bool { return a.selectedRoom.Get() != "" },
+			Then: func(cx *core.Scope) core.Node {
+				return a.adwCompactButton(cx, func() string { return locales.UserMention(cx) }, adwButtonRegular, mentionUser)
+			},
+		},
+		core.Show{
+			When: func() bool {
+				d := getUser()
+				return d != nil && !d.IsSelf
+			},
+			Then: func(cx *core.Scope) core.Node {
+				return a.adwCompactButtonBusy(cx, func() string {
+					if d := getUser(); d != nil && d.ExistingDM != "" {
+						return locales.DetailsDirectMessage(cx)
+					}
+					return locales.DetailsStartDirectChat(cx)
+				}, adwButtonSuggested, nil, startingDM.Get, openDM)
+			},
+		},
+	}
+
 	return a.adwPopup(cx, adwPopupSpec{
 		Open: func() bool { return a.userDetailsID.Get() != "" },
 		OnOpenChange: func(open bool, _ base.Reason) {
@@ -416,123 +463,26 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 		},
 		LabelFunc: func() string { return locales.UserDetails(cx) },
 		Width:     420,
-		Height:    480,
+		Height:    520,
 		Immersive: true,
 		Overlay: []core.Node{
-			core.View{
-				OnPress: func(core.PressEvent) {
-					if scrollProgress.Get() > 0.1 {
-						scrollRef.ScrollTo(core.Point{Y: 0}, true)
-					}
-				},
-				StyleFunc: func() core.Style {
-					p := a.palette()
-					prog := scrollProgress.Get()
-					pe := core.PointerEventsAuto
-					if prog < 0.05 {
-						pe = core.PointerEventsNone
-					}
-					return core.Style{
-						Position:      core.Absolute,
-						Top:           core.Pt(0),
-						Left:          core.Pt(0),
-						Right:         core.Pt(0),
-						Height:        core.Pt(48),
-						Direction:     core.Row,
-						AlignItems:    core.AlignCenter,
-						Gap:           10,
-						Padding:       core.Edges{Left: 16, Right: 52},
-						Background:    p.SidebarBG,
-						Borders:       core.Edges{Bottom: 1},
-						BorderColor:   p.Hairline,
-						Opacity:       core.Alpha(prog),
-						PointerEvents: pe,
-					}
-				},
-				Children: []core.Node{
-					core.Dynamic(func(cx *core.Scope) core.Node {
-						d := getUser()
-						if d == nil {
-							return core.View{}
-						}
-						return core.View{
-							Style: core.Style{
-								FlexGrow:   1,
-								FlexShrink: core.Shrink(1),
-								FlexBasis:  core.Pt(0),
-								MinWidth:   core.Pt(0),
-								Direction:  core.Row,
-								AlignItems: core.AlignCenter,
-								Gap:        10,
-							},
-							Children: []core.Node{
-								core.View{
-									StyleFunc: func() core.Style {
-										prog := scrollProgress.Get()
-										return core.Style{
-											FlexShrink: core.NoShrink,
-											Transform: core.Transform{
-												Scale:      1.22 - 0.22*prog,
-												TranslateY: core.Points((1 - prog) * 10),
-											},
-										}
-									},
-									Children: []core.Node{
-										a.adwAvatar(
-											cx,
-											func() id.ContentURIString { return d.AvatarMXC },
-											func() string { return d.Abbr },
-											func() int { return d.ColorIndex },
-											28, 999, 11,
-										),
-									},
-								},
-								core.View{
-									StyleFunc: func() core.Style {
-										prog := scrollProgress.Get()
-										nameProg := clamp01((prog - 0.15) / 0.85)
-										return core.Style{
-											FlexGrow:   1,
-											FlexShrink: core.Shrink(1),
-											FlexBasis:  core.Pt(0),
-											MinWidth:   core.Pt(0),
-											Opacity:    core.Alpha(nameProg),
-											Transform: core.Transform{
-												TranslateY: core.Points((1 - nameProg) * 8),
-											},
-										}
-									},
-									Children: []core.Node{
-										core.Text{
-											Content:  d.DisplayName,
-											MaxLines: 1,
-											StyleFunc: func() core.Style {
-												return core.Style{
-													FontSize:   14,
-													FontWeight: core.FontWeightBold,
-													Color:      a.palette().Text,
-												}
-											},
-										},
-									},
-								},
-							},
-						}
-					}),
-				},
-			},
+			core.Dynamic(func(cx *core.Scope) core.Node {
+				d := getUser()
+				if d == nil {
+					return nil
+				}
+				return a.adwProfileBar(cx, ps.card(profileCard{Banner: userBanner.Get, Seed: string(d.UserID)}),
+					a.adwAvatar(cx, func() id.ContentURIString { return d.AvatarMXC }, func() string { return d.Abbr }, func() int { return d.ColorIndex }, 28, 999, 11),
+					func() string { return d.DisplayName },
+					func() { scrollRef.ScrollTo(core.Point{Y: 0}, true) })
+			}),
 		},
 		Body: []core.Node{
 			core.Scroll{
-				Ref:   &scrollRef,
-				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Margin: core.Edges{Top: 14}},
-				OnScroll: func(ev core.ScrollEvent) {
-					next := clamp01(float32(ev.Offset.Y-28) / 48)
-					cur := scrollProgress.GetUntracked()
-					if next != cur && (next == 0 || next == 1 || math.Abs(float64(next-cur)) >= 0.005) {
-						scrollProgress.Set(next)
-					}
-				},
+				Ref:      &scrollRef,
+				Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+				OnScroll: ps.onScroll,
+				Bar:      appScrollbarTheme(cx, profileBarHeight),
 				Children: []core.Node{
 					core.Dynamic(func(cx *core.Scope) core.Node {
 						d := getUser()
@@ -553,10 +503,19 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 						uid := d.UserID
 						heroMeta := []core.Node{
 							a.adwProfileName(func() string { return d.DisplayName }),
-							a.adwMatrixIDHandle(cx, string(uid), func() string { return locales.UserCopyID(cx) }, func() string { return locales.UserCopiedID(cx) }),
+							a.adwProfileAddressLine(a.adwMatrixIDHandle(string(uid)), a.adwProfilePresence(a.userPresenceLabel(cx, uid), a.userPresenceDot(uid))),
+							core.Show{
+								When: func() bool {
+									b := userBio.Get()
+									return strings.TrimSpace(b.HTML) != "" || strings.TrimSpace(b.PlainText) != ""
+								},
+								Then: func(cx *core.Scope) core.Node {
+									return a.profileAbout(cx, "user-details-bio", core.Dynamic(func(cx *core.Scope) core.Node {
+										return a.detailsBio(cx, userBio.Get())
+									}))
+								},
+							},
 							a.adwProfileStatusLine(
-								a.userPresenceLabel(cx, uid),
-								a.userPresenceDot(uid),
 								func() string { return a.userStatusMessage(uid) },
 							),
 						}
@@ -624,56 +583,32 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 								}
 							},
 						}
-						bioRow := core.Show{
-							When: func() bool {
-								b := userBio.Get()
-								return strings.TrimSpace(b.HTML) != "" || strings.TrimSpace(b.PlainText) != ""
-							},
-							Then: func(cx *core.Scope) core.Node {
-								return core.Group{
-									core.View{
-										StyleFunc: func() core.Style {
-											return core.Style{Height: core.Pt(1), Background: a.palette().Hairline}
-										},
-									},
-									core.View{
-										TestID: "user-details-bio",
-										Style:  core.Style{Padding: edgesXY(14, 10), Gap: 4},
-										Children: []core.Node{
-											core.Text{
-												ContentFunc: func() string { return locales.SettingsBio(cx) },
-												MaxLines:    1,
-												StyleFunc: func() core.Style {
-													return core.Style{
-														FontSize:   11.5,
-														FontWeight: core.FontWeightMedium,
-														Color:      a.palette().Subtext0,
-													}
-												},
-											},
-											core.Dynamic(func(cx *core.Scope) core.Node {
-												return a.detailsBio(cx, userBio.Get())
-											}),
-										},
-									},
-								}
-							},
-						}
 						rows[len(rows)-1] = core.View{
-							Children: []core.Node{rows[len(rows)-1], bioRow, tzRow},
+							Children: []core.Node{rows[len(rows)-1], tzRow},
 						}
 
-						groups := []core.Node{
-							a.adwProfileHero(
-								a.adwAvatar(
-									cx,
-									func() id.ContentURIString { return d.AvatarMXC },
-									func() string { return d.Abbr },
-									func() int { return d.ColorIndex },
-									60, 999, 22,
-								),
-								heroMeta, 40, scrollProgress.Get,
+						displayName := d.DisplayName
+						card := a.adwProfileCard(cx, ps.card(profileCard{
+							Banner: userBanner.Get,
+							Seed:   string(uid),
+							Avatar: a.adwAvatar(
+								cx,
+								func() id.ContentURIString { return d.AvatarMXC },
+								func() string { return d.Abbr },
+								func() int { return d.ColorIndex },
+								profileAvatarSize, 999, 28,
 							),
+							AvatarRadius: profileAvatarSize / 2,
+							Meta:         heroMeta,
+							Inset:        16,
+							Trailing:     userActions,
+							OnBanner: func(has bool) {
+								if has {
+									a.openBannerViewer(userBanner.GetUntracked(), displayName)
+								}
+							},
+						}))
+						groups := []core.Node{
 							a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsTabProfile(cx) }, nil, rows...),
 						}
 
@@ -1220,32 +1155,15 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 						}
 
 						return core.View{
-							Style:    core.Style{Padding: core.Edges{Left: 16, Top: 2, Right: 16, Bottom: 16}, Gap: 16},
-							Children: groups,
+							Children: []core.Node{
+								card,
+								core.View{
+									Style:    core.Style{Padding: core.Edges{Left: 16, Top: 16, Right: 16, Bottom: 16}, Gap: 16},
+									Children: groups,
+								},
+							},
 						}
 					}),
-				},
-			},
-		},
-		Footer: []core.Node{
-			core.Show{
-				When: func() bool { return a.selectedRoom.Get() != "" },
-				Then: func(cx *core.Scope) core.Node {
-					return a.adwCompactButton(cx, func() string { return locales.UserMention(cx) }, adwButtonRegular, mentionUser)
-				},
-			},
-			core.Show{
-				When: func() bool {
-					d := getUser()
-					return d != nil && !d.IsSelf
-				},
-				Then: func(cx *core.Scope) core.Node {
-					return a.adwCompactButtonBusy(cx, func() string {
-						if d := getUser(); d != nil && d.ExistingDM != "" {
-							return locales.DetailsDirectMessage(cx)
-						}
-						return locales.DetailsStartDirectChat(cx)
-					}, adwButtonSuggested, nil, startingDM.Get, openDM)
 				},
 			},
 		},

@@ -169,8 +169,11 @@ type Service struct {
 	serverCaps             ServerCapabilities
 	senderInsecure         senderTrustCache
 	userProfiles           *lruCache[id.UserID, userProfile]
-	userProfileGroup       singleflight.Group
-	ownProfileMu           sync.Mutex
+	// knownBanners keeps each user's last fetched banner past the profile
+	// TTL, so a profile shows it at once while it is fetched again.
+	knownBanners     *lruCache[id.UserID, id.ContentURIString]
+	userProfileGroup singleflight.Group
+	ownProfileMu     sync.Mutex
 	// linkPreviews holds nil for URLs known to have no preview.
 	linkPreviews     *lruCache[string, *state.LinkPreview]
 	linkPreviewGroup singleflight.Group

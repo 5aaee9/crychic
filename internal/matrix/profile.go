@@ -23,6 +23,7 @@ const (
 type userProfile struct {
 	timeZone *string
 	bio      *UserBio
+	banner   *id.ContentURIString
 }
 
 func (s *Service) cachedProfile(userID id.UserID) userProfile {
@@ -57,7 +58,8 @@ func (s *Service) fetchProfile(ctx context.Context, userID id.UserID) (userProfi
 		if resp.Bio != nil {
 			bio = userBio(resp.Bio.HTML, resp.Bio.EditSource)
 		}
-		profile := userProfile{timeZone: &tz, bio: &bio}
+		banner := extractBannerFromProfile(resp.Profile)
+		profile := userProfile{timeZone: &tz, bio: &bio, banner: &banner}
 		s.storeProfile(userID, profile)
 		return profile, nil
 	})
@@ -90,6 +92,13 @@ func (s *Service) storeProfile(userID id.UserID, update userProfile) {
 	if update.bio != nil {
 		profile.bio = update.bio
 	}
+	if update.banner != nil {
+		profile.banner = update.banner
+		if s.knownBanners == nil {
+			s.knownBanners = newLRUCache[id.UserID, id.ContentURIString](userProfileCacheMax)
+		}
+		s.knownBanners.put(userID, *update.banner, 0)
+	}
 	s.userProfiles.put(userID, profile, 0)
 	s.mu.Unlock()
 	if s.store == nil || userID != s.ownUserID() {
@@ -103,6 +112,10 @@ func (s *Service) storeProfile(userID id.UserID, update userProfile) {
 		}
 		if bio := update.bio; bio != nil && (st.Account.Bio != bio.EditSource || st.Account.BioHTML != bio.HTML) {
 			st.Account.Bio, st.Account.BioHTML = bio.EditSource, bio.HTML
+			changed = true
+		}
+		if banner := update.banner; banner != nil && st.Account.BannerMXC != *banner {
+			st.Account.BannerMXC = *banner
 			changed = true
 		}
 	})
