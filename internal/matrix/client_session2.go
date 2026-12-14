@@ -85,6 +85,7 @@ func (s *Service) Logout(ctx context.Context) error {
 		}
 		cancel()
 	}
+	s.logoutIdentityServer(ctx)
 	s.resetHistorySearch()
 	if s.sqlDB != nil {
 		_ = s.sqlDB.Close()

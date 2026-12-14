@@ -363,6 +363,7 @@ func (s *Service) loadInitialFromDB(ctx context.Context) {
 		s.applySyncComplete(batch)
 	}
 	s.loadInvitePermissionConfig(ctx)
+	s.loadIdentityServerConfig(ctx)
 	s.loadRecentEmoji(ctx)
 	s.loadMediaPreviewConfig(ctx)
 	s.loadKeyBackupPref(ctx)

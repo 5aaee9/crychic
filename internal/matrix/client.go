@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"os"
 	"path/filepath"
 	"sync"
@@ -43,6 +44,12 @@ type Service struct {
 	sqlDB   *sql.DB
 	client  *hicli.HiClient
 	secrets secretstore.Store
+
+	identityMu           sync.Mutex
+	identityToken        *identityTokenCache
+	acceptedTerms        map[string]struct{}
+	identityHTTP         *http.Client
+	identityWellKnownURL func(serverName string) string
 
 	localCredentialProtection atomic.Uint32
 	homeserverTLS             atomic.Pointer[homeserverTLSObserver]

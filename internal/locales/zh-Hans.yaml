@@ -443,6 +443,19 @@ settingsPrivacyGroupInvites: 邀请
 settingsPrivacyBlockInvites: 屏蔽所有房间邀请
 settingsPrivacyBlockInvitesDesc: 自动拒绝来自所有用户的房间邀请，跨设备同步
 settingsPrivacyBlockInvitesFailed: "无法更新邀请设置：{err}"
+settingsPrivacyGroupIdentityServer: 身份服务器
+settingsPrivacyIdentityServerDesc: 使用外部身份服务器通过邮箱查找并邀请联系人。
+settingsPrivacyIdentityAddress: 服务器地址
+settingsPrivacyIdentityConnect: 连接
+settingsPrivacyIdentityDisconnect: 断开连接
+settingsPrivacyIdentityConnectedLabel: 已连接服务器
+settingsPrivacyIdentitySuggested: 服务器推荐
+settingsPrivacyIdentityUseSuggested: 使用
+settingsPrivacyIdentityConnected: "已连接到 {server}"
+settingsPrivacyIdentityDisconnected: 已断开身份服务器
+identityTermsTitle: 身份服务器条款
+identityTermsDesc: "请阅读并同意 {server} 的服务条款以继续。"
+identityTermsAgree: 同意
 settingsPrivacyGroupIgnored: 已屏蔽的用户
 settingsPrivacyNoIgnored: 没有已屏蔽的用户
 settingsPrivacyGroupReports: 报告
@@ -975,6 +988,10 @@ errThreePIDUnsupported: 服务器不支持添加此类地址
 errThreePIDNotValidated: 该地址尚未确认
 errThreePIDCodeInvalid: 验证码不正确
 errThreePIDPhoneFormat: 请输入带国家代码的号码，以 + 开头
+errIdentityServerNotConfigured: 尚未配置身份服务器
+errIdentityServerInvalidURL: 请输入有效的身份服务器地址
+errIdentityServerUnavailable: 该服务器不是兼容的身份服务器
+errIdentityTermsRequired: 请先同意身份服务器条款以继续
 errPollNotFound: 此投票已不可用
 errPollSending: 请等待投票发送完成
 errPollEnded: 此投票已结束

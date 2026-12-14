@@ -210,7 +210,10 @@ type App struct {
 	deactivateAccountFn func(ctx context.Context, erase bool, auth *matrix.UIAuth) error
 	threePID            threePIDState
 	// threePIDAPI replaces the server for the email and phone groups in tests.
-	threePIDAPI threePIDBackend
+	threePIDAPI    threePIDBackend
+	identityServer identityServerState
+	// identityServerAPI replaces the server for identity server settings in tests.
+	identityServerAPI identityServerBackend
 	// resetEncryptionFn replaces matrix.Service.ResetEncryption in tests.
 	resetEncryptionFn func(ctx context.Context, r *matrix.EncryptionReset, auth *matrix.UIAuth) error
 	// changeRecoveryKeyFn and canChangeRecoveryKeyFn replace
@@ -1004,6 +1007,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.ownDevices = newOwnDevicesState(cx)
 	a.account = newAccountState(cx)
 	a.threePID = newThreePIDState(cx)
+	a.identityServer = newIdentityServerState(cx)
 	a.changePasswordOpen = core.NewSignal(cx, false)
 	a.deactivateOpen = core.NewSignal(cx, false)
 	a.dismissedPin = make(map[id.RoomID]id.EventID)
@@ -1171,6 +1175,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					a.changePasswordDialog(cx),
 					a.addThreePIDDialog(cx),
 					a.removeThreePIDDialog(cx),
+					a.identityTermsDialog(cx),
 					a.deactivateDialog(cx),
 					a.recoveryDialog(cx),
 					a.sendLaterDialog(cx),

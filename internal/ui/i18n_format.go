@@ -1126,6 +1126,14 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.ErrThreePIDCodeInvalid()
 	case errors.Is(err, matrix.ErrThreePIDPhoneFormat):
 		return msgs.ErrThreePIDPhoneFormat()
+	case errors.Is(err, matrix.ErrIdentityServerNotConfigured):
+		return msgs.ErrIdentityServerNotConfigured()
+	case errors.Is(err, matrix.ErrIdentityServerInvalidURL):
+		return msgs.ErrIdentityServerInvalidURL()
+	case errors.Is(err, matrix.ErrIdentityServerUnavailable):
+		return msgs.ErrIdentityServerUnavailable()
+	case func() bool { var te *matrix.IdentityTermsRequiredError; return errors.As(err, &te) }():
+		return msgs.ErrIdentityTermsRequired()
 	case errors.Is(err, matrix.ErrPollNotFound):
 		return msgs.ErrPollNotFound()
 	case errors.Is(err, matrix.ErrPollSending):

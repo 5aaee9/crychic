@@ -138,6 +138,7 @@ var settingsEntries = []settingsEntry{
 	{tab: "privacy", label: locales.Messages.SettingsPrivacyPrivateReadReceipts, anchor: locales.Messages.SettingsPrivacyPrivateReadReceipts},
 	{tab: "privacy", label: locales.Messages.SettingsPrivacyTypingNotifications, anchor: locales.Messages.SettingsPrivacyTypingNotifications},
 	{tab: "privacy", label: locales.Messages.SettingsPrivacyGroupMedia, anchor: locales.Messages.SettingsPrivacyGroupMedia},
+	{tab: "privacy", label: locales.Messages.SettingsPrivacyGroupIdentityServer, anchor: locales.Messages.SettingsPrivacyGroupIdentityServer},
 	{tab: "privacy", label: locales.Messages.SettingsPrivacyNeverSendUnverified, anchor: locales.Messages.SettingsPrivacyNeverSendUnverified},
 	{tab: "privacy", label: locales.Messages.SettingsPrivacyURLPreviews, anchor: locales.Messages.SettingsPrivacyURLPreviews},
 	{tab: "privacy", label: locales.Messages.SettingsPrivacyURLPreviewsEncrypted, anchor: locales.Messages.SettingsPrivacyURLPreviewsEncrypted},

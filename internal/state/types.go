@@ -15,6 +15,24 @@ import (
 	"crychic/internal/hicli/database"
 )
 
+// IdentityServerMode distinguishes unset, explicitly disabled (base_url: null),
+// and explicitly configured identity server account data.
+type IdentityServerMode uint8
+
+const (
+	IdentityServerUnset IdentityServerMode = iota
+	IdentityServerDisabled
+	IdentityServerConfigured
+)
+
+// IdentityServerState holds the user's m.identity_server preference and any
+// homeserver-suggested URL from .well-known/matrix/client.
+type IdentityServerState struct {
+	Mode         IdentityServerMode
+	BaseURL      string
+	SuggestedURL string
+}
+
 // PresenceState represents a Matrix user's reported presence.
 type PresenceState uint8
 

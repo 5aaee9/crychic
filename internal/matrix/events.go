@@ -201,6 +201,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 		s.store.Clear()
 		s.store.WithLock(func(st *state.Store) {
 			st.Account.BlockInvites = false
+			s.clearIdentitySession()
 			s.setRecentEmojiSyncedLocked(st, nil)
 			st.Account.MediaPreview = state.MediaPreviewConfig{}
 			s.keyBackupPrefs = keyBackupPrefs{}
@@ -568,6 +569,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 		}
 
 		applyInvitePermissionConfigLocked(st, syncEvt.AccountData)
+		applyIdentityServerAccountDataLocked(s, st, syncEvt.AccountData)
 		s.applyRecentEmojiLocked(st, syncEvt.AccountData)
 		unignored = applyIgnoredUserListLocked(s, st, syncEvt.AccountData)
 		applyMediaPreviewConfigLocked(st, syncEvt.AccountData)

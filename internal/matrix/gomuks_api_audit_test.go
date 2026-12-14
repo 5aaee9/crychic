@@ -99,7 +99,7 @@ func TestGomuksAPIAudit(t *testing.T) {
 		"RegisterPush":                   {skipped, "No external push gateway"},
 		"ReportEvent":                    {skipped, "report.go handles server reporting directly"},
 		"ReprocessExistingEvent":         {skipped, "hicli owns event processing and decryption retries"},
-		"RequestOpenIDToken":             {skipped, "No third-party OpenID integration"},
+		"RequestOpenIDToken":             {used, "identity_server.go"},
 		"RequestQueuedSessions":          {skipped, "hicli drains session requests in the background"},
 		"RerequestSession":               {used, "room_keys.go"},
 		"Resend":                         {used, "client_send.go"},

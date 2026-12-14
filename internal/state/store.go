@@ -27,8 +27,9 @@ const (
 type Store struct {
 	mu sync.RWMutex
 
-	Account      AccountState
-	Verification Verification
+	Account        AccountState
+	IdentityServer IdentityServerState
+	Verification   Verification
 
 	Spaces     []Space
 	SpaceEdges map[id.RoomID][]id.RoomID
@@ -145,6 +146,7 @@ func (s *Store) WithRLock(fn func(st *Store)) {
 // Clear resets all Matrix data (e.g. on logout or ClearState sync).
 func (s *Store) Clear() {
 	s.mu.Lock()
+	s.IdentityServer = IdentityServerState{}
 	defer s.mu.Unlock()
 	s.Rooms = make(map[id.RoomID]*Room)
 	s.LeftRooms = make(map[id.RoomID]*LeftRoom)
