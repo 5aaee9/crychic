@@ -55,7 +55,7 @@ func (a *App) sendComposerGallery(cx *core.Scope, cs *composerState, target comp
 			a.setGalleryMode(target, galleryOff)
 			a.consumeUploads(target, gallery.Items)
 			a.recordComposerSend(target.Room, gallery.Caption, len(gallery.Items), gallery.Formatted)
-			a.recordEmojiUse(emojisInText(gallery.Caption)...)
+			a.recordSentTextEmoji(target.Room, gallery.Caption, gallery.Formatted)
 			if a.composerTargetOf(cs) != target {
 				if cs.isMain() {
 					if a.drafts[target.Room] == draft {

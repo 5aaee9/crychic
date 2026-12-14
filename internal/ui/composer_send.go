@@ -140,14 +140,14 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 				errCopy := err
 				cx.Post(func() { a.showToast(locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
 			} else {
-				a.recordEmojiUse(emojisInText(text)...)
+				a.recordSentTextEmoji(rid, text, formatted)
 			}
 		case 1:
 			if err := sender.SendMedia(ctx, rid, uploads[0], text, formatted, rel); err != nil {
 				errCopy := err
 				cx.Post(func() { a.showToast(locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
 			} else {
-				a.recordEmojiUse(emojisInText(text)...)
+				a.recordSentTextEmoji(rid, text, formatted)
 			}
 		default:
 			for i, u := range uploads {
@@ -166,7 +166,7 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 					errCopy := err
 					cx.Post(func() { a.showToast(locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
 				} else {
-					a.recordEmojiUse(emojisInText(text)...)
+					a.recordSentTextEmoji(rid, text, formatted)
 				}
 			}
 		}

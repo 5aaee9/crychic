@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/format"
 	"maunium.net/go/mautrix/id"
@@ -19,8 +20,9 @@ import (
 )
 
 // BuildTextContentFull constructs a Matrix m.text message payload, rendering
-// Markdown, expanding MSC2545 :shortcode: custom emojis, and converting
-// @user:server mentions into matrix.to HTML pills + m.mentions.user_ids.
+// Markdown, expanding MSC2545 :shortcode: custom emojis and standard Unicode
+// emoji shortcodes, and converting @user:server mentions into matrix.to HTML
+// pills + m.mentions.user_ids.
 func BuildTextContentFull(text string, formatted bool, packs []state.CustomEmojiPack, members []state.Member) *event.MessageEventContent {
 	if !formatted {
 		return &event.MessageEventContent{
@@ -29,11 +31,12 @@ func BuildTextContentFull(text string, formatted bool, packs []state.CustomEmoji
 		}
 	}
 	emotes := CustomEmojiMap(packs)
+	bodyOut := text
 	mdInput := text
 	var replacements []emotePlaceholder
-	if len(emotes) > 0 && strings.Contains(mdInput, ":") {
+	if strings.Contains(mdInput, ":") {
 		var emoteReps []emotePlaceholder
-		mdInput, emoteReps = protectCustomEmotesForMarkdown(mdInput, emotes)
+		bodyOut, mdInput, emoteReps = expandInlineEmojisForMarkdown(mdInput, emotes)
 		replacements = append(replacements, emoteReps...)
 	}
 	var mentioned []id.UserID
@@ -52,7 +55,7 @@ func BuildTextContentFull(text string, formatted bool, packs []state.CustomEmoji
 	if rendered.MsgType == "" {
 		rendered.MsgType = event.MsgText
 	}
-	rendered.Body = text
+	rendered.Body = bodyOut
 	if len(replacements) > 0 {
 		if rendered.Format == event.FormatHTML && rendered.FormattedBody != "" {
 			rendered.FormattedBody = restoreCustomEmotePlaceholders(rendered.FormattedBody, replacements)
@@ -280,19 +283,37 @@ func formatCustomEmoteImgTag(sc string, em state.CustomEmoji) string {
 	return b.String()
 }
 
-// protectCustomEmotesForMarkdown replaces :shortcode: tokens outside Markdown
-// backtick code spans/fences with alphanumeric placeholders so underscores or
-// punctuation inside shortcodes (e.g. :szm_loser: :szm_winner:) are never
-// mangled into <em> tags by Markdown rendering.
-func protectCustomEmotesForMarkdown(text string, emotes map[string]state.CustomEmoji) (string, []emotePlaceholder) {
-	if len(emotes) == 0 || !strings.Contains(text, ":") {
-		return text, nil
+func isDefaultShortcodeBeforeNeighbor(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == ':' || b == '/'
+}
+
+func isDefaultShortcodeAfterNeighbor(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '/'
+}
+
+// ExpandDefaultEmojiShortcodes translates standard Unicode :shortcode: tokens
+// outside Markdown code spans while leaving shortcodes claimed by packs intact.
+func ExpandDefaultEmojiShortcodes(text string, packs []state.CustomEmojiPack) string {
+	bodyOut, _, _ := expandInlineEmojisForMarkdown(text, CustomEmojiMap(packs))
+	return bodyOut
+}
+
+// expandInlineEmojisForMarkdown expands :shortcode: tokens outside Markdown
+// backtick code spans/fences. Custom MSC2545 emotes take precedence and become
+// alphanumeric placeholders in mdOut (while keeping :shortcode: in bodyOut) so
+// underscores inside shortcodes are never mangled into <em> tags; unmatched
+// standard Unicode shortcodes translate to their Unicode glyph in both outputs.
+func expandInlineEmojisForMarkdown(text string, emotes map[string]state.CustomEmoji) (bodyOut, mdOut string, reps []emotePlaceholder) {
+	if !strings.Contains(text, ":") {
+		return text, text, nil
 	}
-	var b strings.Builder
-	b.Grow(len(text) + 32)
-	var reps []emotePlaceholder
+	var bodyBuf, mdBuf strings.Builder
+	bodyBuf.Grow(len(text))
+	mdBuf.Grow(len(text) + 32)
 	n := len(text)
 	inCodeTicks := 0
+	prevWasEmoji := false
+	changedBody := false
 
 	for i := 0; i < n; {
 		if text[i] == '`' {
@@ -301,12 +322,14 @@ func protectCustomEmotesForMarkdown(text string, emotes map[string]state.CustomE
 				j++
 			}
 			count := j - i
-			b.WriteString(text[i:j])
+			bodyBuf.WriteString(text[i:j])
+			mdBuf.WriteString(text[i:j])
 			if inCodeTicks == 0 {
 				inCodeTicks = count
 			} else if count == inCodeTicks {
 				inCodeTicks = 0
 			}
+			prevWasEmoji = false
 			i = j
 			continue
 		}
@@ -323,19 +346,38 @@ func protectCustomEmotesForMarkdown(text string, emotes map[string]state.CustomE
 						tok += "Z"
 					}
 					reps = append(reps, emotePlaceholder{token: tok, imgHTML: formatCustomEmoteImgTag(sc, em)})
-					b.WriteString(tok)
+					bodyBuf.WriteString(text[i : j+1])
+					mdBuf.WriteString(tok)
+					prevWasEmoji = true
 					i = j + 1
 					continue
 				}
+				prevOK := i == 0 || prevWasEmoji || !isDefaultShortcodeBeforeNeighbor(text[i-1])
+				nextOK := j+1 == n || !isDefaultShortcodeAfterNeighbor(text[j+1])
+				if prevOK && nextOK {
+					if em, ok := base.EmojiByShortcode(sc); ok {
+						bodyBuf.WriteString(em.Emoji)
+						mdBuf.WriteString(em.Emoji)
+						changedBody = true
+						prevWasEmoji = true
+						i = j + 1
+						continue
+					}
+				}
 			}
 		}
-		b.WriteByte(text[i])
+		bodyBuf.WriteByte(text[i])
+		mdBuf.WriteByte(text[i])
+		prevWasEmoji = false
 		i++
 	}
-	if len(reps) == 0 {
-		return text, nil
+	if !changedBody && len(reps) == 0 {
+		return text, text, nil
 	}
-	return b.String(), reps
+	if !changedBody {
+		return text, mdBuf.String(), reps
+	}
+	return bodyBuf.String(), mdBuf.String(), reps
 }
 
 func restoreCustomEmotePlaceholders(htmlStr string, reps []emotePlaceholder) string {

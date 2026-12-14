@@ -254,3 +254,89 @@ func TestParseStickerPack(t *testing.T) {
 		t.Fatalf("expected pack.avatar_url to take precedence, got %+v", ap)
 	}
 }
+func TestBuildTextContentWithDefaultEmojiShortcodes(t *testing.T) {
+	// Plain text with default shortcodes stays plain m.text (no forced HTML).
+	plainCases := []struct {
+		in   string
+		want string
+	}{
+		{":wave:", "👋"},
+		{"hello :wave:!", "hello 👋!"},
+		{"hello :WAVE: :+1: :thumbsup: :thumbs_up: :flag-us:", "hello 👋 👍 👍 👍 🇺🇸"},
+		{":wave_tone3:", "👋🏽"},
+		{":wave::fire:", "👋🔥"},
+		{"你好:wave:世界", "你好👋世界"},
+		{"(:wave:)", "(👋)"},
+		// Non-shortcode CLDR keywords and identifier/URL/time colons stay untouched.
+		{":hello:", ":hello:"},
+		{"foo:id:bar", "foo:id:bar"},
+		{"12:100:00", "12:100:00"},
+		{"std::a:b", "std::a:b"},
+		{"https://example.org/:id:", "https://example.org/:id:"},
+		{"::wave:", "::wave:"},
+		{":wave:bar", ":wave:bar"},
+	}
+	for _, tc := range plainCases {
+		c := BuildTextContentFull(tc.in, true, nil, nil)
+		if c.Body != tc.want {
+			t.Errorf("BuildTextContentFull(%q).Body = %q, want %q", tc.in, c.Body, tc.want)
+		}
+		if c.Format != "" || c.FormattedBody != "" {
+			t.Errorf("BuildTextContentFull(%q) unexpectedly forced HTML: format=%q body=%q", tc.in, c.Format, c.FormattedBody)
+		}
+	}
+
+	// Markdown + default emoji updates both Body and FormattedBody.
+	md := BuildTextContentFull("**hi** :wave:", true, nil, nil)
+	if md.Body != "**hi** 👋" || md.Format != event.FormatHTML || !strings.Contains(md.FormattedBody, "<strong>hi</strong> 👋") {
+		t.Fatalf("unexpected markdown+emoji result: %+v", md)
+	}
+
+	// Inline code and fenced code blocks do not expand default shortcodes.
+	inlineCode := BuildTextContentFull("use `:wave:` and :wave:", true, nil, nil)
+	if inlineCode.Body != "use `:wave:` and 👋" {
+		t.Fatalf("inline code body = %q", inlineCode.Body)
+	}
+	if !strings.Contains(inlineCode.FormattedBody, "<code>:wave:</code> and 👋") {
+		t.Fatalf("inline code formatted = %q", inlineCode.FormattedBody)
+	}
+	fenced := BuildTextContentFull("```\n:wave:\n```\n:wave:", true, nil, nil)
+	if !strings.Contains(fenced.Body, "```\n:wave:\n```\n👋") {
+		t.Fatalf("fenced code body = %q", fenced.Body)
+	}
+	if !strings.Contains(fenced.FormattedBody, "<code>:wave:\n</code>") {
+		t.Fatalf("fenced code formatted = %q", fenced.FormattedBody)
+	}
+
+	// Unformatted send (Ctrl+Enter / /plain) leaves default shortcodes untouched.
+	raw := BuildTextContentFull(":wave:", false, nil, nil)
+	if raw.Body != ":wave:" || raw.Format != "" || raw.FormattedBody != "" {
+		t.Fatalf("unformatted send = %+v", raw)
+	}
+
+	// Custom emoji packs take precedence over default shortcodes, and adjacent mixed emojis both expand.
+	packs := []state.CustomEmojiPack{{
+		ID:   "room:test",
+		Name: "Cats",
+		Emojis: []state.CustomEmoji{
+			{Shortcode: "wave", Body: "Custom Wave", URL: "mxc://example.org/custom_wave"},
+			{Shortcode: "blobcat", Body: "Blob Cat", URL: "mxc://example.org/blobcat"},
+		},
+	}}
+	override := BuildTextContentFull(":wave: :blobcat::fire:", true, packs, nil)
+	if override.Body != ":wave: :blobcat:🔥" {
+		t.Fatalf("override body = %q, want %q", override.Body, ":wave: :blobcat:🔥")
+	}
+	if override.Format != event.FormatHTML ||
+		!strings.Contains(override.FormattedBody, `src="mxc://example.org/custom_wave"`) ||
+		!strings.Contains(override.FormattedBody, `src="mxc://example.org/blobcat"`) ||
+		!strings.HasSuffix(override.FormattedBody, "🔥") {
+		t.Fatalf("override formatted = %q", override.FormattedBody)
+	}
+
+	// Matrix user/room mentions containing colons are not mangled by shortcodes.
+	mention := BuildTextContentFull("@alice:us:8448 #room:us:8448 :wave:", true, nil, nil)
+	if mention.Body != "@alice:us:8448 #room:us:8448 👋" {
+		t.Fatalf("mention body = %q", mention.Body)
+	}
+}

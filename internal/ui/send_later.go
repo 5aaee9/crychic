@@ -220,7 +220,7 @@ func (a *App) sendLaterDialog(cx *core.Scope) core.Node {
 						cs.replyTo.Set(nil)
 					}
 				}
-				a.recordEmojiUse(emojisInText(text)...)
+				a.recordSentTextEmoji(req.room, text, true)
 			})
 		}()
 	}

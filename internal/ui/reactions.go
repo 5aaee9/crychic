@@ -14,6 +14,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
 
@@ -377,6 +378,20 @@ func (a *App) recordEmojiUse(keys ...string) {
 		}
 	}
 	a.matrix.RecordEmojiUse(uses...)
+}
+
+func (a *App) sentTextEmojis(roomID id.RoomID, text string, formatted bool) []string {
+	if formatted && strings.Contains(text, ":") {
+		text = matrix.ExpandDefaultEmojiShortcodes(text, a.customEmojiPacks(roomID))
+	}
+	return emojisInText(text)
+}
+
+func (a *App) recordSentTextEmoji(roomID id.RoomID, text string, formatted bool) {
+	if a.matrix == nil {
+		return
+	}
+	a.recordEmojiUse(a.sentTextEmojis(roomID, text, formatted)...)
 }
 
 // maxEmojiRunes bounds the longest emoji sequence (ZWJ with skin tones).
