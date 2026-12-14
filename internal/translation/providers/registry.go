@@ -11,8 +11,9 @@ import (
 )
 
 const (
-	GoogleWebID     = "google-web"
-	MicrosoftEdgeID = "microsoft-edge"
+	GoogleWebID      = "google-web"
+	MicrosoftEdgeID  = "microsoft-edge"
+	AppleTranslateID = "apple-translate"
 )
 
 type Registry struct {
@@ -20,12 +21,14 @@ type Registry struct {
 	providers map[string]translation.Provider
 }
 
-// NewRegistry registers the built-in web services. A nil client uses the default transport.
+// NewRegistry registers the built-in translation services. A nil client uses the default transport.
 func NewRegistry(client *http.Client) *Registry {
-	return &Registry{providers: map[string]translation.Provider{
+	registry := &Registry{providers: map[string]translation.Provider{
 		GoogleWebID:     NewGoogleWeb(client),
 		MicrosoftEdgeID: NewMicrosoftEdge(client),
 	}}
+	registerPlatformProviders(registry)
+	return registry
 }
 
 func (registry *Registry) Provider(id string) (translation.Provider, bool) {

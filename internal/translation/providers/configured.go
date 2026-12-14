@@ -51,6 +51,9 @@ func NewConfigured(prefs config.TranslationProviderPrefs, secrets secretstore.St
 		}
 	}
 	provider := &httpProvider{id: prefs.ID, prefs: prefs, secrets: secrets, client: providerClient(client), tokens: tokens}
+	if prefs.Kind == AppleTranslateID {
+		return newConfiguredAppleTranslate(prefs.ID)
+	}
 	switch prefs.Kind {
 	case GoogleWebID:
 		provider.endpoint = "https://translate.googleapis.com/translate_a/t"
