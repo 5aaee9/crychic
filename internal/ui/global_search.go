@@ -129,12 +129,17 @@ func (f *paletteFetch) start(delay time.Duration, run func(ctx context.Context, 
 type paletteParsed struct {
 	mode      paletteMode
 	text      string
+	msg       parsedMessageQuery
 	target    paletteTarget
 	hasTarget bool
 }
 
+func (p paletteParsed) searchingMessages() bool {
+	return p.mode == paletteMessages || (p.mode == paletteAll && p.msg.hasFilters())
+}
+
 func (p paletteParsed) same(q paletteParsed) bool {
-	return p.mode == q.mode && p.text == q.text && p.hasTarget == q.hasTarget && p.target.key() == q.target.key()
+	return p.mode == q.mode && p.text == q.text && p.msg.same(q.msg) && p.hasTarget == q.hasTarget && p.target.key() == q.target.key()
 }
 
 // palettePreview describes the target of the query keyed key.
@@ -160,8 +165,11 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 	query := a.globalSearchQuery
 	parsed := core.NewMemoFunc(cx, func() paletteParsed {
 		q := query.Get()
-		mode, text := parsePaletteQuery(q)
+		mode, bodyStart, text := parsePaletteQuerySpan(q)
 		p := paletteParsed{mode: mode, text: text}
+		if mode == paletteMessages || mode == paletteAll {
+			p.msg = parseMessageQuery(q, bodyStart)
+		}
 		p.target, p.hasTarget = parsePaletteTarget(q)
 		return p
 	}, paletteParsed.same)
@@ -200,12 +208,40 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		peopleFetch.start(0, nil)
 		targetFetch.start(0, nil)
 	})
-	messages := a.newMessageSearch(cx, func() id.RoomID { return "" }, func() string {
-		if open.Get() && mode() == paletteMessages {
-			return parsed.Get().text
+	msgScope := core.NewMemoFunc(cx, func() messageScope {
+		_ = a.rev.Get()
+		if !open.Get() {
+			return messageScope{}
+		}
+		p := parsed.Get()
+		if !p.searchingMessages() || p.msg.editing != nil || len(p.msg.filters) == 0 {
+			return messageScope{}
+		}
+		var rooms, leftRooms []state.Room
+		a.store.WithRLock(func(st *state.Store) {
+			for _, r := range st.Rooms {
+				if r != nil {
+					rooms = append(rooms, *r)
+				}
+			}
+			for _, lr := range st.LeftRooms {
+				if lr != nil && !lr.IsSpace {
+					leftRooms = append(leftRooms, lr.Room)
+				}
+			}
+		})
+		return resolveMessageScope(p.msg.filters, rooms, leftRooms, a.store.SpaceRoomIDs)
+	}, messageScope.equal)
+	messages := a.newMessageSearch(cx, msgScope.Get, func() string {
+		p := parsed.Get()
+		if open.Get() && p.searchingMessages() && p.msg.editing == nil {
+			return p.msg.text
 		}
 		return ""
-	}, onServer.Get, func() bool { return open.Get() && mode() == paletteMessages })
+	}, onServer.Get, func() bool {
+		p := parsed.Get()
+		return open.Get() && p.searchingMessages() && p.msg.editing == nil
+	})
 
 	// The server picked last is where the next opening starts.
 	cx.Effect(func() {
@@ -416,7 +452,8 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 			return nil
 		}
 		p := parsed.Get()
-		in := paletteInput{mode: p.mode, text: p.text, directory: directory.Get(), people: peopleStatus.Get()}
+		searchingMsgs := p.searchingMessages()
+		in := paletteInput{mode: p.mode, text: p.text, msg: p.msg, directory: directory.Get(), people: peopleStatus.Get()}
 		if p.hasTarget {
 			t := p.target
 			in.target = &t
@@ -430,7 +467,14 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 					in.rooms = append(in.rooms, *r)
 				}
 			}
-			if p.mode == paletteAll || p.mode == palettePeople {
+			if p.msg.editing != nil && p.msg.editing.kind == messageFilterRoom {
+				for _, lr := range st.LeftRooms {
+					if lr != nil && !lr.IsSpace {
+						in.leftRooms = append(in.leftRooms, lr.Room)
+					}
+				}
+			}
+			if (!searchingMsgs && p.mode == paletteAll) || p.mode == palettePeople {
 				in.local = localPeopleMatching(st, p.text, paletteJoinedLimit)
 			}
 		})
@@ -440,16 +484,16 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		if pg := page.Get(); pg != nil {
 			in.public, in.publicNext = pg.rooms, pg.next != ""
 		}
-		if p.mode == paletteMessages {
+		if searchingMsgs && p.msg.editing == nil {
 			in.hits = messages.hits.Get()
 			in.hitsNext = messages.next.Get() != ""
 			in.messages = paletteStatus{loading: messages.loading.Get(), err: messages.errText.Get()}
 		}
-		if p.mode == paletteCommands || (p.mode == paletteAll && p.text != "") {
+		if p.mode == paletteCommands || (!searchingMsgs && p.mode == paletteAll && p.text != "") {
 			in.commands = matchPaletteActions(a.paletteCommands(cx), p.text)
 			in.settings = matchPaletteActions(a.paletteSettings(cx), p.text)
 		}
-		if p.mode == paletteAll && p.text != "" {
+		if !searchingMsgs && p.mode == paletteAll && p.text != "" {
 			in.find = findActions(p.text)
 		}
 		rows := paletteRows(in)
@@ -508,6 +552,14 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 			}
 			closeDialog()
 			a.openUnjoinedDetails(cx, r.target.room, via)
+		case paletteFilterRow:
+			p := parsed.GetUntracked()
+			if e := p.msg.editing; e != nil {
+				q := query.GetUntracked()
+				tok := a.formatFilterToken(e.kind, r.room)
+				query.Set(q[:e.start] + tok + " " + q[e.end:])
+				commandRef.Focus()
+			}
 		case paletteUserRow:
 			closeDialog()
 			a.openUserDetails(cx, r.user.UserID, "")
@@ -713,7 +765,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 					},
 				},
 				core.Show{
-					When: func() bool { return mode() == paletteMessages },
+					When: func() bool { return parsed.Get().searchingMessages() },
 					Then: func(cx *core.Scope) core.Node {
 						label := func() string {
 							if onServer.Get() {
@@ -790,11 +842,16 @@ func (a *App) paletteItem(cx *core.Scope, r paletteRow, joining func() string) b
 		return strings.Join(slices.DeleteFunc(parts, func(s string) bool { return s == "" }), " · ")
 	}
 	switch r.kind {
-	case paletteRoomRow:
+	case paletteRoomRow, paletteFilterRow:
 		item.Label = r.room.Name
+		if item.Label == "" {
+			item.Label = string(r.room.ID)
+		}
 		item.Description = forwardRoomSubtitle(r.room)
 		if r.room.IsSpace {
 			item.Description = join(locales.GlobalSearchSpace(cx), string(r.room.CanonicalAlias))
+		} else if r.left {
+			item.Description = join(locales.SidebarLeftRooms(cx), item.Description)
 		}
 		item.Leading = avatar(r.room.AvatarMXC, r.room.Abbr, r.room.ColorIndex, r.room.IsSpace)
 	case palettePublicRow:

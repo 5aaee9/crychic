@@ -404,3 +404,251 @@ func TestMatchPaletteActions(t *testing.T) {
 		}
 	}
 }
+
+func TestParseMessageQuery(t *testing.T) {
+	cases := []struct {
+		query   string
+		filters []messageFilter
+		editing *editingMessageFilter
+		text    string
+	}{
+		{
+			query: "? hello world",
+			text:  "hello world",
+		},
+		{
+			query:   "? room:#gen:x.org hello",
+			filters: []messageFilter{{kind: messageFilterRoom, value: "#gen:x.org"}},
+			text:    "hello",
+		},
+		{
+			query:   `? ROOM:General SPACE:"Dev Team" deploy`,
+			filters: []messageFilter{{kind: messageFilterRoom, value: "General"}, {kind: messageFilterSpace, value: "Dev Team"}},
+			text:    "deploy",
+		},
+		{
+			query:   `? room:"Say \"Hi\"" ok`,
+			filters: []messageFilter{{kind: messageFilterRoom, value: `Say "Hi"`}},
+			text:    "ok",
+		},
+		{
+			query: `? "room:literal" world`,
+			text:  `"room:literal" world`,
+		},
+		{
+			query:   "? room:gen",
+			editing: &editingMessageFilter{kind: messageFilterRoom, value: "gen", start: 2, end: 10},
+		},
+		{
+			query:   "? room:gen ",
+			filters: []messageFilter{{kind: messageFilterRoom, value: "gen"}},
+		},
+		{
+			query:   `? hello room:"My `,
+			editing: &editingMessageFilter{kind: messageFilterRoom, value: "My ", start: 8, end: 17},
+			text:    "hello",
+		},
+		{
+			query:   `? room:"My Room"`,
+			filters: []messageFilter{{kind: messageFilterRoom, value: "My Room"}},
+		},
+		{
+			query:   "space:work bug",
+			filters: []messageFilter{{kind: messageFilterSpace, value: "work"}},
+			text:    "bug",
+		},
+	}
+	for _, tc := range cases {
+		_, start, _ := parsePaletteQuerySpan(tc.query)
+		got := parseMessageQuery(tc.query, start)
+		want := parsedMessageQuery{filters: tc.filters, editing: tc.editing, text: tc.text}
+		if !got.same(want) {
+			t.Errorf("parseMessageQuery(%q) = %+v (editing=%+v), want %+v (editing=%+v)", tc.query, got, got.editing, want, want.editing)
+		}
+	}
+}
+
+func TestResolveMessageScope(t *testing.T) {
+	st := state.NewStore()
+	st.Rooms["!gen:x.org"] = &state.Room{ID: "!gen:x.org", Name: "General", CanonicalAlias: "#general:x.org"}
+	st.Rooms["!gen2:x.org"] = &state.Room{ID: "!gen2:x.org", Name: "General Archive"}
+	st.Rooms["!ops:x.org"] = &state.Room{ID: "!ops:x.org", Name: "Ops", DMUserID: "@ops:x.org"}
+	st.Rooms["!deep:x.org"] = &state.Room{ID: "!deep:x.org", Name: "Deep"}
+	st.Rooms["!work:x.org"] = &state.Room{ID: "!work:x.org", Name: "Work Space", IsSpace: true}
+	st.Rooms["!sub:x.org"] = &state.Room{ID: "!sub:x.org", Name: "Sub Space", IsSpace: true}
+	st.Rooms["!empty:x.org"] = &state.Room{ID: "!empty:x.org", Name: "Empty Space", IsSpace: true}
+	st.SpaceEdges["!work:x.org"] = []id.RoomID{"!gen:x.org", "!sub:x.org"}
+	st.SpaceEdges["!sub:x.org"] = []id.RoomID{"!deep:x.org"}
+	st.LeftRooms["!old:x.org"] = &state.LeftRoom{Room: state.Room{ID: "!old:x.org", Name: "Old General"}}
+
+	var rooms, leftRooms []state.Room
+	for _, r := range st.Rooms {
+		rooms = append(rooms, *r)
+	}
+	for _, lr := range st.LeftRooms {
+		leftRooms = append(leftRooms, lr.Room)
+	}
+
+	cases := []struct {
+		name    string
+		filters []messageFilter
+		want    messageScope
+	}{
+		{
+			name: "unfiltered",
+			want: messageScope{},
+		},
+		{
+			name:    "exact name wins over substring",
+			filters: []messageFilter{{kind: messageFilterRoom, value: "General"}},
+			want:    messageScope{filtered: true, rooms: []id.RoomID{"!gen:x.org"}},
+		},
+		{
+			name:    "partial name unions joined and left rooms",
+			filters: []messageFilter{{kind: messageFilterRoom, value: "gen"}},
+			want:    messageScope{filtered: true, rooms: []id.RoomID{"!gen2:x.org", "!gen:x.org", "!old:x.org"}},
+		},
+		{
+			name:    "alias and dm user",
+			filters: []messageFilter{{kind: messageFilterRoom, value: "#general:x.org"}, {kind: messageFilterRoom, value: "@ops:x.org"}},
+			want:    messageScope{filtered: true, rooms: []id.RoomID{"!gen:x.org", "!ops:x.org"}},
+		},
+		{
+			name:    "space expands sub-spaces and unions with room",
+			filters: []messageFilter{{kind: messageFilterSpace, value: "Work Space"}, {kind: messageFilterRoom, value: "!ops:x.org"}},
+			want:    messageScope{filtered: true, rooms: []id.RoomID{"!deep:x.org", "!gen:x.org", "!ops:x.org"}},
+		},
+		{
+			name:    "unmatched filter stays filtered empty",
+			filters: []messageFilter{{kind: messageFilterRoom, value: "nowhere"}},
+			want:    messageScope{filtered: true},
+		},
+		{
+			name:    "empty space stays filtered empty",
+			filters: []messageFilter{{kind: messageFilterSpace, value: "Empty Space"}},
+			want:    messageScope{filtered: true},
+		},
+	}
+	for _, tc := range cases {
+		got := resolveMessageScope(tc.filters, rooms, leftRooms, st.SpaceRoomIDs)
+		if !got.equal(tc.want) {
+			t.Errorf("%s: got %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestFormatMessageFilter(t *testing.T) {
+	pool := []state.Room{
+		{ID: "!a:x.org", Name: "General", CanonicalAlias: "#general:x.org"},
+		{ID: "!b:x.org", Name: "Dev"},
+		{ID: "!c:x.org", Name: "My Team"},
+		{ID: "!d:x.org", Name: "Dup"},
+		{ID: "!e:x.org", Name: "dup"},
+		{ID: "!f:x.org"},
+	}
+	cases := []struct {
+		room state.Room
+		want string
+	}{
+		{pool[0], "room:#general:x.org"},
+		{pool[1], "room:Dev"},
+		{pool[2], `room:"My Team"`},
+		{pool[3], "room:!d:x.org"},
+		{pool[5], "room:!f:x.org"},
+	}
+	for _, tc := range cases {
+		if got := formatMessageFilter(messageFilterRoom, tc.room, pool); got != tc.want {
+			t.Errorf("formatMessageFilter(%q) = %q, want %q", tc.room.ID, got, tc.want)
+		}
+	}
+}
+
+func TestPaletteRowsMessageFilters(t *testing.T) {
+	rooms := []state.Room{
+		{ID: "!gen:x.org", Name: "General"},
+		{ID: "!space:x.org", Name: "Lab Space", IsSpace: true},
+	}
+	leftRooms := []state.Room{
+		{ID: "!old:x.org", Name: "Old General"},
+	}
+	_, start, text := parsePaletteQuerySpan("room:gen")
+	rows := paletteRows(paletteInput{
+		mode:      paletteAll,
+		text:      text,
+		msg:       parseMessageQuery("room:gen", start),
+		rooms:     rooms,
+		leftRooms: leftRooms,
+	})
+	if got, want := paletteRowIDs(rows), []string{"filter:!gen:x.org", "filter:!old:x.org"}; !slices.Equal(got, want) {
+		t.Fatalf("all-mode room filter completion = %v, want %v", got, want)
+	}
+	if !rows[1].left || rows[0].left {
+		t.Fatalf("left flags = (%v, %v), want (false, true)", rows[0].left, rows[1].left)
+	}
+
+	_, start, text = parsePaletteQuerySpan("? space:lab")
+	rows = paletteRows(paletteInput{
+		mode:  paletteMessages,
+		text:  text,
+		msg:   parseMessageQuery("? space:lab", start),
+		rooms: rooms,
+	})
+	if got, want := paletteRowIDs(rows), []string{"filter:!space:x.org"}; !slices.Equal(got, want) || rows[0].section != paletteSectionSpaces {
+		t.Fatalf("space filter completion = %v, want %v", got, want)
+	}
+
+	_, start, text = parsePaletteQuerySpan("room:gen ")
+	rows = paletteRows(paletteInput{
+		mode:  paletteAll,
+		text:  text,
+		msg:   parseMessageQuery("room:gen ", start),
+		rooms: rooms,
+	})
+	if len(rows) != 1 || rows[0].section != paletteSectionMentions || rows[0].kind != paletteStatusRow {
+		t.Fatalf("completed empty-term filter rows = %+v, want mentions status", rows)
+	}
+}
+
+func TestGlobalSearchFilterAutocomplete(t *testing.T) {
+	t0 := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account = state.AccountState{Initialized: true, LoggedIn: true, Verified: true, UserID: "@me:example.org"}
+		s.Rooms["!here:example.org"] = &state.Room{ID: "!here:example.org", Name: "Here", CanonicalAlias: "#here:example.org", SortingTimestamp: t0}
+		s.Rooms["!there:example.org"] = &state.Room{ID: "!there:example.org", Name: "There", SortingTimestamp: t0.Add(time.Hour)}
+		s.Rooms["!space:example.org"] = &state.Room{ID: "!space:example.org", Name: "Thermal Space", IsSpace: true}
+		s.SpaceEdges["!space:example.org"] = []id.RoomID{"!here:example.org"}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom("!here:example.org")
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1024, 720))
+	app.Advance(0)
+
+	app.Key("mod+k")
+	app.Advance(0)
+	app.Type("id:global-search-input", "room:he")
+	app.Advance(0)
+	requireTexts(t, app, "Here", "Local")
+	app.Key("enter")
+	app.Advance(0)
+	if !a.globalSearchOpen.Get() {
+		t.Fatal("completing a room filter must keep the palette open")
+	}
+	if got := a.globalSearchQuery.Get(); got != "room:#here:example.org " {
+		t.Fatalf("query after room completion = %q, want %q", got, "room:#here:example.org ")
+	}
+	requireTexts(t, app, "Recent Mentions")
+
+	// Clear and complete a space with whitespace in its name.
+	a.globalSearchQuery.Set("? space:ther")
+	app.Advance(0)
+	requireTexts(t, app, "Thermal Space")
+	app.Key("enter")
+	app.Advance(0)
+	if !a.globalSearchOpen.Get() {
+		t.Fatal("completing a space filter must keep the palette open")
+	}
+	if got := a.globalSearchQuery.Get(); got != `? space:"Thermal Space" ` {
+		t.Fatalf("query after space completion = %q, want %q", got, `? space:"Thermal Space" `)
+	}
+}

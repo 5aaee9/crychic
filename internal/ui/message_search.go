@@ -20,12 +20,12 @@ const (
 	serverSearchDebounce = 400 * time.Millisecond
 )
 
-// messageSearch searches the messages of one room, or of every room when
-// room returns "", as its query changes: the stored ones after a short pause
-// in typing, the server's after a longer one. The hits of the last query stay
-// until those of the next one arrive, so the list does not empty and refill
-// on every key. An empty query lists the recent mentions while mentions
-// reports true, and nothing otherwise.
+// messageSearch searches messages within the rooms returned by scope (or every
+// joined room when scope is unfiltered) as its query changes: stored messages
+// after a short pause in typing, server messages after a longer one. Hits from
+// the last query stay until those of the next arrive, so the list does not
+// empty and refill on every key. An empty query lists recent mentions while
+// mentions reports true, and nothing otherwise.
 type messageSearch struct {
 	hits    *core.Signal[[]state.SearchHit]
 	loading *core.Signal[bool]
@@ -38,7 +38,7 @@ type messageSearch struct {
 	stop    func() bool
 }
 
-func (a *App) newMessageSearch(cx *core.Scope, room func() id.RoomID, query func() string, server func() bool, mentions func() bool) *messageSearch {
+func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, query func() string, server func() bool, mentions func() bool) *messageSearch {
 	m := &messageSearch{
 		hits:    core.NewSignalFunc[[]state.SearchHit](cx, nil, nil),
 		loading: core.NewSignal(cx, false),
@@ -55,7 +55,7 @@ func (a *App) newMessageSearch(cx *core.Scope, room func() id.RoomID, query func
 			cancel()
 		}
 	})
-	fetch := func(q string, rid id.RoomID, onServer bool, from string, myGen uint64) {
+	fetch := func(q string, roomIDs []id.RoomID, onServer bool, from string, myGen uint64) {
 		if a.matrix == nil {
 			m.loading.Set(false)
 			return
@@ -70,10 +70,6 @@ func (a *App) newMessageSearch(cx *core.Scope, room func() id.RoomID, query func
 			var hits []state.SearchHit
 			var next string
 			var err error
-			var roomIDs []id.RoomID
-			if rid != "" {
-				roomIDs = []id.RoomID{rid}
-			}
 			switch {
 			case q == "":
 				hits, err = a.matrix.GetRecentMentions(ctx, roomIDs)
@@ -105,7 +101,7 @@ func (a *App) newMessageSearch(cx *core.Scope, room func() id.RoomID, query func
 	}
 	cx.Effect(func() {
 		q := strings.TrimSpace(query())
-		rid := room()
+		sc := scope()
 		onServer := server()
 		showMentions := q == "" && mentions != nil && mentions()
 		cx.Untrack(func() {
@@ -116,13 +112,19 @@ func (a *App) newMessageSearch(cx *core.Scope, room func() id.RoomID, query func
 			gen++
 			myGen := gen
 			m.next.Set("")
-			if q == "" && !showMentions {
+			if (q == "" && !showMentions) || (sc.filtered && len(sc.rooms) == 0) {
+				if cancel != nil {
+					cancel()
+					cancel = nil
+				}
+				m.run = nil
 				m.hits.Set(nil)
 				m.errText.Set("")
 				m.loading.Set(false)
 				return
 			}
-			m.run = func(from string) { fetch(q, rid, onServer, from, myGen) }
+			rooms := sc.rooms
+			m.run = func(from string) { fetch(q, rooms, onServer, from, myGen) }
 			if q == "" {
 				m.run("")
 				return

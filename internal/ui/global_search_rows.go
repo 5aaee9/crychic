@@ -53,16 +53,27 @@ func (m paletteMode) prefix() string {
 	return ""
 }
 
+// parsePaletteQuerySpan splits query into the mode its prefix picks, the byte
+// offset where the mode body starts in query, and the trimmed body text.
+func parsePaletteQuerySpan(query string) (paletteMode, int, string) {
+	i := 0
+	for i < len(query) && (query[i] == ' ' || query[i] == '\t') {
+		i++
+	}
+	for _, m := range paletteModes[1:] {
+		if strings.HasPrefix(query[i:], m.prefix()) {
+			start := i + len(m.prefix())
+			return m, start, strings.TrimSpace(query[start:])
+		}
+	}
+	return paletteAll, i, strings.TrimSpace(query[i:])
+}
+
 // parsePaletteQuery splits query into the mode its prefix picks and the text
 // searched in it.
 func parsePaletteQuery(query string) (paletteMode, string) {
-	q := strings.TrimLeft(query, " \t")
-	for _, m := range paletteModes[1:] {
-		if strings.HasPrefix(q, m.prefix()) {
-			return m, strings.TrimSpace(q[len(m.prefix()):])
-		}
-	}
-	return paletteAll, strings.TrimSpace(q)
+	mode, _, text := parsePaletteQuerySpan(query)
+	return mode, text
 }
 
 // paletteQuery is the query searching text in mode.
@@ -153,6 +164,8 @@ const (
 	palettePublicRow
 	// paletteTargetRow is a room named in full that the user has not joined.
 	paletteTargetRow
+	// paletteFilterRow completes an in-progress room: or space: message filter.
+	paletteFilterRow
 	paletteUserRow
 	paletteHitRow
 	paletteActionRow
@@ -190,6 +203,7 @@ type paletteRow struct {
 	kind    paletteRowKind
 	section paletteSection
 	room    state.Room
+	left    bool
 	public  matrix.DirectoryRoom
 	target  paletteTarget
 	// preview is the summary of the target room, nil until it loads.
@@ -208,6 +222,8 @@ func (r paletteRow) id() string {
 		return "public:" + string(r.public.RoomID)
 	case paletteTargetRow:
 		return r.target.key()
+	case paletteFilterRow:
+		return "filter:" + string(r.room.ID)
 	case paletteUserRow:
 		return "user:" + string(r.user.UserID)
 	case paletteHitRow:
@@ -241,6 +257,8 @@ type paletteInput struct {
 	preview    *state.SpaceChildRoom
 	targetUser *matrix.DirectoryUser
 	rooms      []state.Room
+	leftRooms  []state.Room
+	msg        parsedMessageQuery
 	local      []matrix.DirectoryUser
 	found      []matrix.DirectoryUser
 	people     paletteStatus
@@ -310,6 +328,60 @@ func paletteRows(in paletteInput) []paletteRow {
 			}
 			addUser(u)
 		}
+	}
+
+	if in.mode == paletteMessages || (in.mode == paletteAll && in.msg.hasFilters()) {
+		if e := in.msg.editing; e != nil {
+			section := paletteSectionRooms
+			var pool []state.Room
+			var leftSet map[id.RoomID]bool
+			if e.kind == messageFilterSpace {
+				section = paletteSectionSpaces
+				for _, r := range in.rooms {
+					if r.IsSpace {
+						pool = append(pool, r)
+					}
+				}
+			} else {
+				for _, r := range in.rooms {
+					if !r.IsSpace {
+						pool = append(pool, r)
+					}
+				}
+				if len(in.leftRooms) > 0 {
+					leftSet = make(map[id.RoomID]bool, len(in.leftRooms))
+					for _, r := range in.leftRooms {
+						if !r.IsSpace {
+							pool = append(pool, r)
+							leftSet[r.ID] = true
+						}
+					}
+				}
+			}
+			for i, r := range matchRooms(pool, e.value) {
+				if i == paletteJoinedLimit {
+					break
+				}
+				rows = append(rows, paletteRow{kind: paletteFilterRow, section: section, room: r, left: leftSet[r.ID]})
+			}
+			return rows
+		}
+		msgText := in.msg.text
+		if !in.msg.hasFilters() && msgText == "" {
+			msgText = in.text
+		}
+		section := paletteSectionMessages
+		if msgText == "" {
+			section = paletteSectionMentions
+		}
+		for _, h := range in.hits {
+			rows = append(rows, paletteRow{kind: paletteHitRow, section: section, hit: h})
+		}
+		if in.hitsNext && !in.messages.loading && in.messages.err == "" {
+			rows = append(rows, paletteRow{kind: paletteMoreRow, section: section})
+		}
+		status(section, in.messages, len(in.hits) == 0)
+		return rows
 	}
 
 	switch in.mode {
@@ -385,18 +457,6 @@ func paletteRows(in paletteInput) []paletteRow {
 	case paletteCommands:
 		addActions(paletteSectionCommands, in.commands, 0)
 		addActions(paletteSectionSettings, in.settings, 0)
-	case paletteMessages:
-		section := paletteSectionMessages
-		if in.text == "" {
-			section = paletteSectionMentions
-		}
-		for _, h := range in.hits {
-			rows = append(rows, paletteRow{kind: paletteHitRow, section: section, hit: h})
-		}
-		if in.hitsNext && !in.messages.loading && in.messages.err == "" {
-			rows = append(rows, paletteRow{kind: paletteMoreRow, section: section})
-		}
-		status(section, in.messages, len(in.hits) == 0)
 	}
 	return rows
 }

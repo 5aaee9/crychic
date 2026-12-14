@@ -36,7 +36,12 @@ func (a *App) searchDialog(cx *core.Scope) core.Node {
 func (a *App) searchPaneBody(cx *core.Scope, room func() id.RoomID) []core.Node {
 	query := core.NewSignal(cx, "")
 	onServer := core.NewSignal(cx, false)
-	search := a.newMessageSearch(cx, room, query.Get, onServer.Get, nil)
+	search := a.newMessageSearch(cx, func() messageScope {
+		if rid := room(); rid != "" {
+			return messageScope{filtered: true, rooms: []id.RoomID{rid}}
+		}
+		return messageScope{}
+	}, query.Get, onServer.Get, nil)
 
 	statusText := func(text func() string, failed bool) core.Node {
 		return core.View{
