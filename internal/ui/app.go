@@ -1712,13 +1712,13 @@ func (a *App) toastOverlay(root *core.Scope) core.Node {
 	return core.Show{
 		When: func() bool { return a.toastText.Get() != "" || a.exitReport.Get() != nil },
 		Then: func(cx *core.Scope) core.Node {
-			return core.View{
-				PointerEvents: core.PointerEventsNone,
+			return core.Overlay{
+				Topmost:       true,
+				PointerEvents: core.PointerEventsBoxNone,
 				Style: core.Style{
-					Position:       core.Absolute,
 					Bottom:         core.Pt(28),
 					Left:           core.Pt(0),
-					Right:          core.Pt(0),
+					Width:          core.Pct(100),
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
 				},
