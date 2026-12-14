@@ -367,7 +367,11 @@ func (v *vectorDocs) peek(mi *matrix.MediaImage) (*core.SVG, bool) {
 		return nil, false
 	}
 	v.order.MoveToFront(el)
-	return el.Value.(*vectorDoc).svg, true
+	doc, ok := el.Value.(*vectorDoc)
+	if !ok {
+		return nil, false
+	}
+	return doc.svg, true
 }
 
 // ready reports whether mi can be drawn now: a bitmap or animation, or an
@@ -399,7 +403,9 @@ func (v *vectorDocs) parse(mi *matrix.MediaImage) *core.SVG {
 		v.docs[mi] = v.order.PushFront(&vectorDoc{media: mi, svg: doc})
 	}
 	for v.order.Len() > maxVectorDocs {
-		delete(v.docs, v.order.Remove(v.order.Back()).(*vectorDoc).media)
+		if old, ok := v.order.Remove(v.order.Back()).(*vectorDoc); ok {
+			delete(v.docs, old.media)
+		}
 	}
 	return doc
 }

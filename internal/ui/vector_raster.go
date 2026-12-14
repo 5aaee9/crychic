@@ -59,7 +59,11 @@ func (v *vectorRasters) peek(k vectorRasterKey) *image.RGBA {
 		return nil
 	}
 	v.order.MoveToFront(el)
-	return el.Value.(*vectorRasterEntry).img
+	e, ok := el.Value.(*vectorRasterEntry)
+	if !ok {
+		return nil
+	}
+	return e.img
 }
 
 func (v *vectorRasters) put(k vectorRasterKey, img *image.RGBA) {
@@ -74,7 +78,10 @@ func (v *vectorRasters) put(k vectorRasterKey, img *image.RGBA) {
 	v.entries[k] = v.order.PushFront(&vectorRasterEntry{key: k, img: img})
 	v.pixels += img.Rect.Dx() * img.Rect.Dy()
 	for v.pixels > maxVectorRasterPixels && v.order.Len() > 1 {
-		old := v.order.Remove(v.order.Back()).(*vectorRasterEntry)
+		old, ok := v.order.Remove(v.order.Back()).(*vectorRasterEntry)
+		if !ok {
+			break
+		}
 		delete(v.entries, old.key)
 		v.pixels -= old.img.Rect.Dx() * old.img.Rect.Dy()
 	}

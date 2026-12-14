@@ -357,8 +357,10 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 			var failure error
 			if connection {
 				failure = providers.CheckConnection(ctx, provider, translation.LanguagePair{Target: pair})
+			} else if lister, ok := provider.(providers.ModelLister); ok {
+				list, failure = lister.Models(ctx)
 			} else {
-				list, failure = provider.(providers.ModelLister).Models(ctx)
+				failure = errors.New("provider does not support listing models")
 			}
 			cx.Post(func() {
 				if requestVersion != version {

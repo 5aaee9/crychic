@@ -398,7 +398,10 @@ func (t *headerToolbar) target(to headerAction, view core.View) core.Node {
 		View:   view,
 		Accept: func(data any) bool { _, ok := data.(headerAction); return ok },
 		OnEnter: func(e dragdrop.Event) {
-			act := e.Data.(headerAction)
+			act, ok := e.Data.(headerAction)
+			if !ok {
+				return
+			}
 			switch {
 			case act == to:
 			case t.inMenu(act) == t.inMenu(to):
@@ -415,7 +418,9 @@ func (t *headerToolbar) target(to headerAction, view core.View) core.Node {
 		OnDrop: func(e dragdrop.Event) {
 			crossed := t.dropBefore.Get() == to
 			if crossed {
-				t.dropAcross(e.Data.(headerAction), to)
+				if act, ok := e.Data.(headerAction); ok {
+					t.dropAcross(act, to)
+				}
 			}
 			t.endDrag(crossed)
 		},
@@ -610,7 +615,9 @@ func (t *headerToolbar) overflow(cx *core.Scope) core.Node {
 		// Dropped on the button, an action goes first in the menu.
 		OnDrop: func(e dragdrop.Event) {
 			if folded := t.folded(); len(folded) > 0 {
-				t.dropAcross(e.Data.(headerAction), folded[0])
+				if act, ok := e.Data.(headerAction); ok {
+					t.dropAcross(act, folded[0])
+				}
 			}
 			t.endDrag(true)
 		},
