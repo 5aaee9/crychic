@@ -491,6 +491,7 @@ mediaShowHidden: 显示媒体
 settingsStorageGroupCache: 媒体缓存
 settingsStorageCacheLimit: 缓存上限
 settingsStorageCachedMedia: 已缓存媒体
+settingsStorageKeepSentMedia: 保留已发送的媒体
 settingsStorageCacheCleared: 缓存已清除
 settingsStorageCacheSummary: "{count, plural, other {# 项}} · {size} MiB"
 settingsDevicesRefresh: 刷新设备列表

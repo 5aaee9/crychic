@@ -195,10 +195,12 @@ type Preferences struct {
 	// SendKey chooses whether Enter or Shift+Enter sends a composer message.
 	SendKey SendKeyMode `json:"send_key,omitempty"`
 	// LogLevel is a zerolog level name, or "" for info.
-	LogLevel          string `json:"log_level,omitempty"`
-	MediaCacheMB      int    `json:"media_cache_mb,omitempty"`
-	MemoryCacheMB     int    `json:"memory_cache_mb,omitempty"`
-	MemoryCacheItems  int    `json:"memory_cache_items,omitempty"`
+	LogLevel         string `json:"log_level,omitempty"`
+	MediaCacheMB     int    `json:"media_cache_mb,omitempty"`
+	MemoryCacheMB    int    `json:"memory_cache_mb,omitempty"`
+	MemoryCacheItems int    `json:"memory_cache_items,omitempty"`
+	// KeepSentMedia keeps a copy of each sent file in the media cache.
+	KeepSentMedia     bool   `json:"keep_sent_media,omitempty"`
 	ShowMembers       bool   `json:"show_members"`
 	WindowWidth       int    `json:"window_width"`
 	WindowHeight      int    `json:"window_height"`

@@ -569,6 +569,7 @@ mediaShowHidden: Show media
 settingsStorageGroupCache: Media Cache
 settingsStorageCacheLimit: Cache Limit
 settingsStorageCachedMedia: Cached Media
+settingsStorageKeepSentMedia: Keep Sent Media
 settingsStorageCacheCleared: Cache cleared
 settingsStorageCacheSummary:
   message: "{count, plural, one {# item} other {# items}} · {size} MiB"

@@ -213,6 +213,11 @@ func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
 				s.Service.SetMediaCacheMaxBytes(int64(p.MediaCacheMB) << 20)
 			}
 		}
+		if p.KeepSentMedia != previous.KeepSentMedia {
+			for _, s := range m.allLocked() {
+				s.Service.SetKeepSentMedia(p.KeepSentMedia)
+			}
+		}
 		if p.MemoryCacheItems != previous.MemoryCacheItems || p.MemoryCacheMB != previous.MemoryCacheMB {
 			m.budgetsLocked()
 		}
@@ -264,6 +269,7 @@ func (m *AccountManager) openSession(ctx context.Context, accountID string, migr
 	}
 	s.Service = svc
 	svc.SetAccountPrefsStore(s.Prefs)
+	svc.SetKeepSentMedia(global.KeepSentMedia)
 	svc.SetPreferredSpace(id.RoomID(p.LastSpace))
 	if !pending {
 		m.attach(s)

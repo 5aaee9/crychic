@@ -286,7 +286,7 @@ func (m *MediaManager) uploadThumbnail(ctx context.Context, info *event.FileInfo
 	if err != nil {
 		return err
 	}
-	m.keepMediaFile(ctx, mediaFileKey(mxc, file), FileRef{MIME: t.mime}.fileExt(), int64(len(t.data)), bytes.NewReader(t.data))
+	m.keepSentFile(ctx, mediaFileKey(mxc, file), FileRef{MIME: t.mime}.fileExt(), int64(len(t.data)), bytes.NewReader(t.data))
 	if file != nil {
 		info.ThumbnailFile = file
 	} else {
@@ -339,7 +339,21 @@ func (m *MediaManager) keepUploadedFile(filePath string, ref FileRef) {
 		return
 	}
 	defer in.Close()
-	m.keepMediaFile(context.Background(), mediaFileKey(ref.MXC, ref.File), ref.fileExt(), ref.Size, in)
+	m.keepSentFile(context.Background(), mediaFileKey(ref.MXC, ref.File), ref.fileExt(), ref.Size, in)
+}
+
+// SetKeepSentMedia sets whether uploads keep their files in the media cache.
+func (m *MediaManager) SetKeepSentMedia(keep bool) {
+	if m != nil {
+		m.keepSentCopies.Store(keep)
+	}
+}
+
+// keepSentFile is keepMediaFile for a file this client sent.
+func (m *MediaManager) keepSentFile(ctx context.Context, key, ext string, size int64, r io.Reader) {
+	if m.keepSentCopies.Load() {
+		m.keepMediaFile(ctx, key, ext, size, r)
+	}
 }
 
 // keepMediaFile stores size bytes of plaintext read from r in the media

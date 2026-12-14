@@ -105,6 +105,8 @@ type MediaManager struct {
 	group singleflight.Group
 
 	uploadSizeLimit atomic.Int64
+	// keepSentCopies keeps uploaded files in the media cache.
+	keepSentCopies atomic.Bool
 	// rangeSupport holds, per homeserver URL, whether it answers byte
 	// range requests (servesRanges).
 	rangeSupport sync.Map

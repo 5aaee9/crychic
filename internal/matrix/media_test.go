@@ -637,6 +637,17 @@ func TestUploadMediaKeepsSentFile(t *testing.T) {
 	if err := os.WriteFile(path, []byte("hello"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	off, err := mm.UploadMedia(context.Background(), path, "notes.txt", "", false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := mm.CachedMediaFile(context.Background(), FileRef{MXC: off.MXC}); ok {
+		t.Fatal("an upload kept its file with keeping sent media off")
+	}
+	mm.SetKeepSentMedia(true)
+	if err := os.WriteFile(path, []byte("hello"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, encrypt := range []bool{false, true} {
 		up, err := mm.UploadMedia(context.Background(), path, "notes.txt", "", encrypt, nil)
 		if err != nil {
@@ -692,7 +703,9 @@ func TestSentPictureServesEveryUseLocally(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, encrypt := range []bool{false, true} {
-		up, err := NewMediaManager(&fakeMediaSession{cli: cli}, store).UploadMedia(context.Background(), path, "photo.png", "", encrypt, nil)
+		sender := NewMediaManager(&fakeMediaSession{cli: cli}, store)
+		sender.SetKeepSentMedia(true)
+		up, err := sender.UploadMedia(context.Background(), path, "photo.png", "", encrypt, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

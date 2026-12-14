@@ -55,6 +55,8 @@ func (s *settingsState) storagePage(cx *core.Scope) core.Node {
 						s.app.adwToggleGroup(cx, cacheOpts...),
 					},
 				},
+				s.app.adwSwitchRowFunc(cx, func() string { return locales.SettingsStorageKeepSentMedia(cx) }, nil,
+					s.app.keepSentMedia.Get, nil, s.app.setKeepSentMedia),
 				s.app.adwActionRowFunc(
 					cx,
 					func() string { return locales.SettingsStorageCachedMedia(cx) },

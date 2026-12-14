@@ -361,6 +361,13 @@ func (s *Service) SetMediaMemoryLimits(maxItems int, maxBytes int64) {
 	s.Media().SetMemoryLimits(maxItems, maxBytes)
 }
 
+// SetKeepSentMedia sets whether uploads keep their files in the media cache.
+func (s *Service) SetKeepSentMedia(keep bool) {
+	if s != nil {
+		s.Media().SetKeepSentMedia(keep)
+	}
+}
+
 // SetMediaCacheMaxBytes updates the disk media cache byte budget.
 func (s *Service) SetMediaCacheMaxBytes(maxBytes int64) {
 	if s == nil || s.cache == nil {

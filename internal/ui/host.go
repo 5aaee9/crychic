@@ -146,6 +146,14 @@ func (a *App) setMediaCacheMB(next int) {
 	})
 }
 
+func (a *App) setKeepSentMedia(keep bool) {
+	a.keepSentMedia.Set(keep)
+	if a.accounts == nil && a.matrix != nil {
+		a.matrix.SetKeepSentMedia(keep)
+	}
+	a.prefsStore.Save(func(p *config.Preferences) { p.KeepSentMedia = keep })
+}
+
 func (a *App) setAppearance(cx *core.Scope, mode config.AppearanceMode) {
 	if a.appearance != nil {
 		a.appearance.Set(mode)

@@ -81,6 +81,7 @@ type App struct {
 	proxySecrets                     secretstore.Store
 	testProxyConnFn                  func(ctx context.Context, prefs config.ProxyPrefs, password, targetURL string) netproxy.TestResult
 	mediaCacheMB                     *core.Signal[int]
+	keepSentMedia                    *core.Signal[bool]
 	memoryCacheMB                    *core.Signal[int]
 	memoryCacheItems                 *core.Signal[int]
 	notifyPrefs                      *core.Signal[config.NotificationPrefs]
@@ -455,6 +456,7 @@ func (a *App) BindMatrix(svc *matrix.Service) {
 		if a.prefsStore != nil {
 			p := a.prefsStore.Get()
 			svc.SetMediaMemoryLimits(p.MemoryCacheItems, int64(p.MemoryCacheMB)<<20)
+			svc.SetKeepSentMedia(p.KeepSentMedia)
 		}
 		if a.selectedSpace != nil {
 			a.selectedSpace.Set(svc.ActiveSpace())
@@ -907,6 +909,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	accPrefs := a.accountPrefs().Get()
 	a.initTranslation(cx, a.effectiveTranslationPrefs())
 	a.mediaCacheMB = core.NewSignal(cx, prefs.MediaCacheMB)
+	a.keepSentMedia = core.NewSignal(cx, prefs.KeepSentMedia)
 	a.memoryCacheMB = core.NewSignal(cx, prefs.MemoryCacheMB)
 	a.memoryCacheItems = core.NewSignal(cx, prefs.MemoryCacheItems)
 	a.notifyPrefs = core.NewSignalFunc(cx, accPrefs.Notifications, nil)
