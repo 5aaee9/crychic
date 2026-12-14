@@ -238,3 +238,60 @@ func TestMediaFilesShareTheLRUBudget(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestMediaEntriesAndDeleteMedia(t *testing.T) {
+	dir := t.TempDir()
+	st, err := cache.Open(filepath.Join(dir, "cache.db"), 1024*1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	ctx := context.Background()
+
+	if err := st.PutMedia(ctx, "img:720:mxc://a/1", "image/png", []byte("12345")); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.PutMedia(ctx, "avatar:96:mxc://a/2", "image/webp", []byte("123")); err != nil {
+		t.Fatal(err)
+	}
+	path := putTestFile(t, st, "file:mxc://a/3", 300)
+
+	entries, err := st.MediaEntries(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byKey := make(map[string]cache.MediaEntry, len(entries))
+	for _, e := range entries {
+		byKey[e.Key] = e
+	}
+	if len(entries) != 3 {
+		t.Fatalf("entries = %+v, want 3", entries)
+	}
+	if e := byKey["img:720:mxc://a/1"]; e.File || e.MIME != "image/png" || e.Bytes != 5 {
+		t.Fatalf("blob entry = %+v", e)
+	}
+	if e := byKey["file:mxc://a/3"]; !e.File || e.Name != filepath.Base(path) || e.Bytes != 300 {
+		t.Fatalf("file entry = %+v", e)
+	}
+
+	freed, err := st.DeleteMedia(ctx, []string{"img:720:mxc://a/1", "file:mxc://a/3", "missing"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if freed != 305 {
+		t.Fatalf("freed = %d, want 305", freed)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("file after DeleteMedia: %v, want it removed", err)
+	}
+	stats, err := st.Stats(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.MediaCount != 1 || stats.MediaBytes != 3 {
+		t.Fatalf("stats = %+v, want only the avatar left", stats)
+	}
+	if freed, err := st.DeleteMedia(ctx, nil); err != nil || freed != 0 {
+		t.Fatalf("DeleteMedia(nil) = %d, %v", freed, err)
+	}
+}

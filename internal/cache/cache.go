@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -314,6 +315,96 @@ func (s *Store) ClearMedia(ctx context.Context) error {
 	}
 	s.removeFiles(names)
 	return nil
+}
+
+// MediaEntry is one cached media item, without its bytes.
+type MediaEntry struct {
+	Key string
+	// MIME is the blob's MIME type; files keep none.
+	MIME string
+	// File reports whether the item is a file rather than a blob, and
+	// Name is then the file's name, whose extension tells its format.
+	File  bool
+	Name  string
+	Bytes int64
+}
+
+// MediaEntries lists every cached blob and file.
+func (s *Store) MediaEntries(ctx context.Context) ([]MediaEntry, error) {
+	if s == nil || s.db == nil || s.closed.Load() {
+		return nil, nil
+	}
+	// length(data) reads the size from the record header, where size_bytes,
+	// stored after the blob, makes SQLite walk the blob's overflow pages.
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT 0, key, mime_type, '', length(data) FROM media_cache
+		UNION ALL
+		SELECT 1, key, '', name, size_bytes FROM media_files`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var entries []MediaEntry
+	for rows.Next() {
+		var e MediaEntry
+		if err := rows.Scan(&e.File, &e.Key, &e.MIME, &e.Name, &e.Bytes); err != nil {
+			return nil, err
+		}
+		entries = append(entries, e)
+	}
+	return entries, rows.Err()
+}
+
+// DeleteMedia removes the blobs and files cached under keys and returns
+// how many bytes that freed.
+func (s *Store) DeleteMedia(ctx context.Context, keys []string) (int64, error) {
+	if s == nil || s.db == nil || s.closed.Load() || len(keys) == 0 {
+		return 0, nil
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var freed int64
+	var names []string
+	const chunk = 500
+	for part := range slices.Chunk(keys, chunk) {
+		in := strings.TrimSuffix(strings.Repeat("?,", len(part)), ",")
+		args := make([]any, len(part))
+		for i, k := range part {
+			args[i] = k
+		}
+		var blobBytes int64
+		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(SUM(length(data)), 0) FROM media_cache WHERE key IN (`+in+`)`, args...).Scan(&blobBytes); err != nil {
+			return 0, err
+		}
+		freed += blobBytes
+		rows, err := tx.QueryContext(ctx, `SELECT name, size_bytes FROM media_files WHERE key IN (`+in+`)`, args...)
+		if err != nil {
+			return 0, err
+		}
+		for rows.Next() {
+			var name string
+			var size int64
+			if rows.Scan(&name, &size) == nil {
+				names = append(names, name)
+				freed += size
+			}
+		}
+		_ = rows.Close()
+		if _, err := tx.ExecContext(ctx, `DELETE FROM media_cache WHERE key IN (`+in+`)`, args...); err != nil {
+			return 0, err
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM media_files WHERE key IN (`+in+`)`, args...); err != nil {
+			return 0, err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	s.removeFiles(names)
+	return freed, nil
 }
 
 // MediaFile returns the path of the file cached under key, if any.
