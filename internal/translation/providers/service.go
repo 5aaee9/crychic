@@ -5,7 +5,6 @@ package providers
 
 import (
 	"context"
-	"io"
 	"net/http"
 	"time"
 
@@ -18,7 +17,6 @@ import (
 // Its owner replaces the service when preferences change.
 type Service struct {
 	managers            map[string]*translation.Manager
-	closers             []io.Closer
 	configurationErrors map[string]error
 	cacheStore          translation.CacheStore
 }
@@ -38,11 +36,6 @@ func NewServiceWithCache(prefs config.TranslationPrefs, secrets secretstore.Stor
 	}
 	registry, failures := configuredRegistry(prefs.Providers, secrets, client, nil)
 	service.configurationErrors = failures
-	for _, provider := range registry.providers {
-		if closer, ok := provider.(io.Closer); ok {
-			service.closers = append(service.closers, closer)
-		}
-	}
 	for id := range registry.providers {
 		settings := settingsByID[id]
 		selection := translation.ProviderSelection{ID: id, Model: settings.Model}
@@ -114,8 +107,5 @@ func (service *Service) InvalidateRoom(roomID string) {
 func (service *Service) Close() {
 	for _, manager := range service.managers {
 		manager.Close()
-	}
-	for _, closer := range service.closers {
-		_ = closer.Close()
 	}
 }

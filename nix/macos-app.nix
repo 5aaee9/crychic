@@ -2,7 +2,6 @@
   lib,
   pkgsBuildBuild,
   crychic-unwrapped,
-  apple-translate ? null,
 }:
 
 pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
@@ -37,19 +36,12 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
       $app/Contents/Resources/THIRD_PARTY_NOTICES.txt
     png2icns $app/Contents/Resources/AppIcon.icns icon-*.png
 
-  ''
-  + lib.optionalString (finalAttrs.passthru.appleTranslate != null) ''
-    install -Dm755 ${lib.getExe finalAttrs.passthru.appleTranslate} $app/Contents/Helpers/crychic-apple-translate
-    rcodesign sign $app/Contents/Helpers/crychic-apple-translate
-  ''
-  + ''
-    # Seal Info.plist, helpers, and the icon too.
+    # Seal Info.plist and the icon too.
     rcodesign sign $app
   '';
 
   passthru = {
     unwrapped = crychic-unwrapped;
-    appleTranslate = apple-translate;
     developmentRegion = "en";
     localizations = [
       finalAttrs.passthru.developmentRegion

@@ -38,7 +38,7 @@
       ];
     };
 
-    vendorHash = "sha256-gZZ+B0aQogPHEzjQH5a3uA/wYr9d72mSWCgvbik7/KQ=";
+    vendorHash = "sha256-iVfN43zy2vgjooIbmLoRBfFmMb5phMJNmc2b0q9xehs=";
 
     subPackages = [ "cmd/crychic" ];
     # Tests cover internal/... and run once in checks.go instead of per target.
@@ -193,15 +193,7 @@
               -O coff "$rc" $out
           '';
 
-      appleTranslate =
-        if stdenvNoCC.hostPlatform.isDarwin then
-          callPackage ./apple-translate.nix { inherit forDistribution; }
-        else
-          null;
-      app = callPackage ./macos-app.nix {
-        crychic-unwrapped = finalAttrs.finalPackage;
-        apple-translate = finalAttrs.passthru.appleTranslate;
-      };
+      app = callPackage ./macos-app.nix { crychic-unwrapped = finalAttrs.finalPackage; };
       dmg = callPackage ./macos-dmg.nix { crychic-app = finalAttrs.passthru.app; };
       deb = callPackage ./debian-package.nix { crychic-unwrapped = finalAttrs.finalPackage; };
       tarball = callPackage ./linux-tarball.nix { crychic-unwrapped = finalAttrs.finalPackage; };

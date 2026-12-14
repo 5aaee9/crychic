@@ -61,14 +61,10 @@
           ]
         );
       }
-      // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin {
-        crychic-apple-translate = config.packages.crychic-unwrapped.appleTranslate;
-      }
       // lib.mapAttrs' (crossSystem: lib.nameValuePair "crychic-unwrapped-${crossSystem}") distribution
       // lib.concatMapAttrs (
         crossSystem: unwrapped:
         lib.optionalAttrs unwrapped.stdenv.hostPlatform.isDarwin {
-          "crychic-apple-translate-${crossSystem}" = unwrapped.appleTranslate;
           "crychic-app-${crossSystem}" = unwrapped.app;
           "crychic-dmg-${crossSystem}" = unwrapped.dmg;
         }

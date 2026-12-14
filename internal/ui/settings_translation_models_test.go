@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"sync/atomic"
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -161,43 +160,22 @@ func TestTranslationModelSettingsSelectSaveAndProbe(t *testing.T) {
 	ui.Find("text:测试连接")
 }
 
-type fakeAppleUIProvider struct {
-	installed atomic.Bool
-	prepared  atomic.Int32
-	closed    atomic.Int32
-	lastPair  atomic.Pointer[translation.LanguagePair]
-}
+type fakeAppleUIProvider struct{}
 
 func (p *fakeAppleUIProvider) ID() string { return providers.AppleTranslateID }
 
-func (p *fakeAppleUIProvider) Availability(_ context.Context, _ translation.LanguagePair) translation.Availability {
-	if !p.installed.Load() {
-		return translation.Availability{Status: translation.ModelRequired}
+func (p *fakeAppleUIProvider) Availability(_ context.Context, pair translation.LanguagePair) translation.Availability {
+	if pair.Target == "sv" {
+		return translation.Availability{Status: translation.UnsupportedLanguagePair}
 	}
 	return translation.Availability{Status: translation.Available}
 }
 
 func (p *fakeAppleUIProvider) Translate(_ context.Context, req translation.Request) (translation.Result, error) {
-	if !p.installed.Load() {
-		return translation.Result{}, &translation.Error{Kind: translation.ErrorModelRequired, ProviderID: providers.AppleTranslateID}
-	}
 	return translation.Result{
 		Languages: translation.LanguagePair{Source: "en", Target: req.Languages.Target},
 		Segments:  []translation.TranslatedSegment{{Text: "Bonjour", SourceLanguage: "en"}},
 	}, nil
-}
-
-func (p *fakeAppleUIProvider) PrepareLanguage(_ context.Context, pair translation.LanguagePair) error {
-	copyPair := pair
-	p.lastPair.Store(&copyPair)
-	p.prepared.Add(1)
-	p.installed.Store(true)
-	return nil
-}
-
-func (p *fakeAppleUIProvider) Close() error {
-	p.closed.Add(1)
-	return nil
 }
 
 func TestTranslationSettingsAppleTranslate(t *testing.T) {
@@ -228,9 +206,6 @@ func TestTranslationSettingsAppleTranslate(t *testing.T) {
 	ui.Find("text:Messages you translate are sent to the selected service.")
 	ui.Press("id:translation-service-row")
 	ui.Settle()
-	if ui.Exists("id:translation-prepare-language") {
-		t.Fatal("non-Apple zero-config backend showed Download language row")
-	}
 
 	ui.Press("id:translation-default-provider")
 	ui.Settle()
@@ -239,36 +214,17 @@ func TestTranslationSettingsAppleTranslate(t *testing.T) {
 	if got := app.prefsStore.Get().Translation.DefaultProvider; got != providers.AppleTranslateID {
 		t.Fatalf("default provider = %q, want %s", got, providers.AppleTranslateID)
 	}
-	if ui.Exists("id:translation-save-service") {
-		t.Fatal("Apple Translate should be a zero-config backend")
+	if ui.Exists("id:translation-save-service") || ui.Exists("id:translation-prepare-language") {
+		t.Fatal("Apple Translate should be a zero-config backend without extra rows")
 	}
 	ui.Find("id:translation-zero-config-test")
-	ui.Find("id:translation-prepare-language")
 
-	// Before language installation, test reports ModelRequired and closes provider.
-	ui.Press("id:translation-zero-config-test")
-	settleTranslation(t, ui, "text:Download the translation model")
-
-	// Explicit Download language triggers PrepareLanguage and marks Ready.
-	ui.Press("id:translation-prepare-language")
-	settleTranslation(t, ui, "text:Ready")
-	if fake.prepared.Load() != 1 {
-		t.Fatalf("PrepareLanguage calls = %d, want 1", fake.prepared.Load())
-	}
-	if pair := fake.lastPair.Load(); pair == nil || pair.Target != "fr" {
-		t.Fatalf("PrepareLanguage pair = %+v, want target fr", pair)
-	}
-
-	// Subsequent test succeeds with Connected and closes all temporary instances.
 	ui.Press("id:translation-zero-config-test")
 	settleTranslation(t, ui, "text:Connected")
-	if fake.closed.Load() != 3 {
-		t.Fatalf("Close calls = %d, want 3", fake.closed.Load())
-	}
 
-	// Back on Translation root page, privacy subtitle reflects on-device processing.
+	// Back on Translation root page, privacy subtitle reflects on-device / Apple fallback behavior.
 	ui.Press("label:Back")
 	ui.Settle()
-	ui.Find("text:Messages you translate are processed on this device.")
+	ui.Find("text:Messages you translate are processed on this device when language packs are downloaded, or sent to Apple otherwise.")
 	ui.Find("text:Apple Translate")
 }

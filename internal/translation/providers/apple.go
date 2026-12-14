@@ -4,104 +4,70 @@
 package providers
 
 import (
-	"bufio"
 	"context"
-	"encoding/json"
 	"errors"
-	"io"
-	"os"
-	"os/exec"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
-	"time"
 
 	"golang.org/x/text/language"
 
 	"crychic/internal/translation"
 )
 
-const (
-	appleOpAvailability = "availability"
-	appleOpTranslate    = "translate"
-	appleOpPrepare      = "prepare"
-	appleOpCancel       = "cancel"
-
-	defaultAppleIdleTimeout   = 3 * time.Minute
-	appleProcessShutdownGrace = 500 * time.Millisecond
-)
-
-// LanguagePreparer lets callers explicitly trigger on-device language model
-// installation outside ordinary translation requests.
-type LanguagePreparer interface {
-	PrepareLanguage(context.Context, translation.LanguagePair) error
+type appleLocalePair struct {
+	Source string
+	Target string
 }
 
-type appleTranslateConfig struct {
-	helperPath     string
-	helperArgs     []string
-	helperEnv      []string
-	idleTimeout    time.Duration
-	unavailableErr error
+type appleTextResult struct {
+	TargetText   string
+	SourceLocale string
 }
 
-type appleRequest struct {
-	ID     uint64   `json:"id"`
-	Op     string   `json:"op"`
-	Source string   `json:"source,omitempty"`
-	Target string   `json:"target,omitempty"`
-	Texts  []string `json:"texts,omitempty"`
+type appleBackend interface {
+	Available() error
+	SupportedPairs(ctx context.Context) ([]appleLocalePair, error)
+	DetectLanguage(text string) string
+	TranslateString(ctx context.Context, text, sourceLocale, targetLocale string) (appleTextResult, error)
 }
 
-type appleResponse struct {
-	ID             uint64      `json:"id"`
-	Status         string      `json:"status,omitempty"`
-	Texts          []string    `json:"texts,omitempty"`
-	SourceDetected string      `json:"source_detected,omitempty"`
-	Error          *appleError `json:"error,omitempty"`
-}
-
-type appleError struct {
-	Code    string `json:"code"`
-	Message string `json:"message,omitempty"`
+var appleDefaultLocales = map[string]string{
+	"ar": "ar_AE",
+	"de": "de_DE",
+	"en": "en_US",
+	"es": "es_ES",
+	"fr": "fr_FR",
+	"hi": "hi_IN",
+	"id": "id_ID",
+	"it": "it_IT",
+	"ja": "ja_JP",
+	"ko": "ko_KR",
+	"nl": "nl_NL",
+	"pl": "pl_PL",
+	"pt": "pt_BR",
+	"ru": "ru_RU",
+	"th": "th_TH",
+	"tr": "tr_TR",
+	"uk": "uk_UA",
+	"vi": "vi_VN",
 }
 
 type appleProvider struct {
-	id     string
-	cfg    appleTranslateConfig
-	nextID atomic.Uint64
+	id      string
+	backend appleBackend
 
-	mu        sync.Mutex
-	closed    bool
-	proc      *appleProcess
-	inFlight  int
-	idleTimer *time.Timer
+	pairsMu       sync.RWMutex
+	cachedPairs   []appleLocalePair
+	cachedLocales []string
 }
 
-type appleProcess struct {
-	cmd    *exec.Cmd
-	cancel context.CancelFunc
-
-	stdin     io.WriteCloser
-	closeOnce sync.Once
-	writeMu   sync.Mutex
-
-	pendingMu sync.Mutex
-	pending   map[uint64]chan appleResponse
-
-	dead   chan struct{}
-	exited chan struct{}
-}
-
-func newAppleTranslate(id string, cfg appleTranslateConfig) *appleProvider {
+func newAppleTranslate(id string, backend appleBackend) *appleProvider {
 	if id == "" {
 		id = AppleTranslateID
 	}
-	if cfg.idleTimeout == 0 {
-		cfg.idleTimeout = defaultAppleIdleTimeout
-	}
-	return &appleProvider{id: id, cfg: cfg}
+	return &appleProvider{id: id, backend: backend}
 }
 
 func (provider *appleProvider) ID() string { return provider.id }
@@ -110,43 +76,23 @@ func (provider *appleProvider) Availability(ctx context.Context, pair translatio
 	if err := ctx.Err(); err != nil {
 		return translation.Availability{Status: translation.Unavailable, Err: err}
 	}
-	source, target, err := appleLanguagePair(pair, provider.id)
+	if err := provider.backendAvailable(); err != nil {
+		return translation.Availability{Status: translation.Unavailable, Err: err}
+	}
+	pairs, locales, err := provider.supportedPairs(ctx)
+	if err != nil {
+		if ctx.Err() != nil {
+			return translation.Availability{Status: translation.Unavailable, Err: err}
+		}
+		pairs, locales = nil, nil
+	}
+	source, target, err := resolveApplePair(pair, locales, pairs, provider.id)
 	if err != nil {
 		return translation.Availability{Status: translation.UnsupportedLanguagePair, Err: err}
 	}
-	if err := provider.staticUnavailableError(); err != nil {
-		return translation.Availability{Status: translation.Unavailable, Err: err}
-	}
-	response, err := provider.call(ctx, appleRequest{
-		Op:     appleOpAvailability,
-		Source: source,
-		Target: target,
-	})
-	if err != nil {
-		return availabilityFromError(err)
-	}
-	if response.Error != nil {
-		return availabilityFromError(provider.helperError(response.Error))
-	}
-	switch response.Status {
-	case "installed":
-		return translation.Availability{Status: translation.Available}
-	case "supported":
-		return translation.Availability{
-			Status: translation.ModelRequired,
-			Err:    errors.New("Apple Translate language model is not installed"),
-		}
-	case "unsupported":
-		return translation.Availability{
-			Status: translation.UnsupportedLanguagePair,
-			Err:    errors.New("language pair is not supported by Apple Translate"),
-		}
-	default:
-		return translation.Availability{
-			Status: translation.Unavailable,
-			Err:    errors.New("Apple Translate is unavailable"),
-		}
-	}
+	_ = source
+	_ = target
+	return translation.Availability{Status: translation.Available}
 }
 
 func (provider *appleProvider) Translate(ctx context.Context, request translation.Request) (translation.Result, error) {
@@ -166,44 +112,118 @@ func (provider *appleProvider) Translate(ctx context.Context, request translatio
 			Err:        errors.New("provider does not accept surrounding context"),
 		}
 	}
-	source, target, err := appleLanguagePair(request.Languages, provider.id)
-	if err != nil {
-		return translation.Result{}, err
-	}
-	if err := provider.staticUnavailableError(); err != nil {
+	if err := provider.backendAvailable(); err != nil {
 		return translation.Result{}, err
 	}
 
-	texts := make([]string, len(request.Segments))
-	for i, segment := range request.Segments {
-		texts[i] = segment.Text
+	pairs, locales, err := provider.supportedPairs(ctx)
+	if err != nil && ctx.Err() != nil {
+		return translation.Result{}, ctx.Err()
 	}
-	response, err := provider.call(ctx, appleRequest{
-		Op:     appleOpTranslate,
-		Source: source,
-		Target: target,
-		Texts:  texts,
-	})
+	sourceLocale, targetLocale, err := resolveApplePair(request.Languages, locales, pairs, provider.id)
 	if err != nil {
 		return translation.Result{}, err
 	}
-	if response.Error != nil {
-		return translation.Result{}, provider.helperError(response.Error)
+
+	nonEmpty := make([]string, 0, len(request.Segments))
+	for _, segment := range request.Segments {
+		if strings.TrimSpace(segment.Text) != "" {
+			nonEmpty = append(nonEmpty, segment.Text)
+		}
 	}
-	if len(response.Texts) != len(request.Segments) {
-		return translation.Result{}, &translation.Error{
-			Kind:       translation.ErrorResponse,
-			ProviderID: provider.id,
-			Err:        errors.New("unexpected translation segment count"),
+	if len(nonEmpty) == 0 {
+		segments := make([]translation.TranslatedSegment, len(request.Segments))
+		for i, segment := range request.Segments {
+			segments[i] = translation.TranslatedSegment{Text: segment.Text}
+		}
+		return translation.Result{
+			Languages: translation.LanguagePair{Source: request.Languages.Source, Target: request.Languages.Target},
+			Segments:  segments,
+		}, nil
+	}
+
+	// Detect source language over the entire message when auto-detecting so
+	// multi-segment HTML messages share one consistent source locale.
+	if sourceLocale == "" {
+		if detectedRaw := strings.TrimSpace(provider.backend.DetectLanguage(strings.Join(nonEmpty, "\n"))); detectedRaw != "" {
+			resolvedDetected, ok := resolveAppleLocale(translation.Language(detectedRaw), locales)
+			if !ok {
+				return translation.Result{}, &translation.Error{
+					Kind:       translation.ErrorUnsupportedLanguage,
+					ProviderID: provider.id,
+					Err:        errors.New("source language is not supported by Apple Translate"),
+				}
+			}
+			if sameAppleLocaleVariant(resolvedDetected, targetLocale) {
+				detected := appleDetectedLanguage(resolvedDetected)
+				segments := make([]translation.TranslatedSegment, len(request.Segments))
+				for i, segment := range request.Segments {
+					segments[i] = translation.TranslatedSegment{
+						Text:           segment.Text,
+						SourceLanguage: detected,
+					}
+				}
+				return translation.Result{
+					Languages: translation.LanguagePair{
+						Source: translation.CommonSource(segments),
+						Target: request.Languages.Target,
+					},
+					Segments: segments,
+				}, nil
+			}
+			if appleLocaleBase(resolvedDetected) == appleLocaleBase(targetLocale) {
+				// Reject cross-variant pairs such as zh-Hans <-> zh-Hant or en-US <-> en-GB.
+				return translation.Result{}, &translation.Error{
+					Kind:       translation.ErrorUnsupportedLanguage,
+					ProviderID: provider.id,
+					Err:        errors.New("source and target language variant pair is not supported"),
+				}
+			}
+			if len(pairs) > 0 && !containsApplePair(pairs, resolvedDetected, targetLocale) {
+				return translation.Result{}, &translation.Error{
+					Kind:       translation.ErrorUnsupportedLanguage,
+					ProviderID: provider.id,
+					Err:        errors.New("language pair is not supported by Apple Translate"),
+				}
+			}
+			sourceLocale = resolvedDetected
 		}
 	}
 
-	detected := detectedLanguage(response.SourceDetected)
-	segments := make([]translation.TranslatedSegment, len(response.Texts))
-	for i, translated := range response.Texts {
+	segments := make([]translation.TranslatedSegment, len(request.Segments))
+	detectedLocale := sourceLocale
+	for i, segment := range request.Segments {
+		if strings.TrimSpace(segment.Text) == "" {
+			segments[i] = translation.TranslatedSegment{Text: segment.Text}
+			continue
+		}
+		res, err := provider.backend.TranslateString(ctx, segment.Text, sourceLocale, targetLocale)
+		if err != nil {
+			if ctx.Err() != nil {
+				return translation.Result{}, ctx.Err()
+			}
+			return translation.Result{}, provider.wrapBackendError(err)
+		}
+		if res.SourceLocale != "" {
+			if sourceLocale == "" {
+				sourceLocale = res.SourceLocale
+			}
+			if detectedLocale == "" {
+				detectedLocale = res.SourceLocale
+			}
+		}
 		segments[i] = translation.TranslatedSegment{
-			Text:           translated,
-			SourceLanguage: detected,
+			Text:           res.TargetText,
+			SourceLanguage: appleDetectedLanguage(res.SourceLocale),
+		}
+	}
+
+	detected := appleDetectedLanguage(detectedLocale)
+	if detected != "" {
+		for i := range segments {
+			if segments[i].SourceLanguage == "" {
+				segments[i].SourceLanguage = detected
+			}
 		}
 	}
 	return translation.Result{
@@ -215,445 +235,249 @@ func (provider *appleProvider) Translate(ctx context.Context, request translatio
 	}, nil
 }
 
-// PrepareLanguage explicitly asks the macOS helper to request installation of
-// the language models for pair. Ordinary Translate calls never invoke this path.
-func (provider *appleProvider) PrepareLanguage(ctx context.Context, pair translation.LanguagePair) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	source, target, err := appleLanguagePair(pair, provider.id)
-	if err != nil {
-		return err
-	}
-	if err := provider.staticUnavailableError(); err != nil {
-		return err
-	}
-	response, err := provider.call(ctx, appleRequest{
-		Op:     appleOpPrepare,
-		Source: source,
-		Target: target,
-	})
-	if err != nil {
-		return err
-	}
-	if response.Error != nil {
-		return provider.helperError(response.Error)
-	}
-	if response.Status != "installed" {
+func (provider *appleProvider) backendAvailable() error {
+	if provider.backend == nil {
 		return &translation.Error{
-			Kind:       translation.ErrorModelRequired,
+			Kind:       translation.ErrorUnavailable,
 			ProviderID: provider.id,
-			Err:        errors.New("Apple Translate language model is not installed"),
+			Err:        errors.New("Apple Translate is unavailable"),
 		}
+	}
+	if err := provider.backend.Available(); err != nil {
+		return provider.wrapBackendError(err)
 	}
 	return nil
 }
 
-func (provider *appleProvider) Close() error {
-	provider.mu.Lock()
-	if provider.closed {
-		provider.mu.Unlock()
-		return nil
+func (provider *appleProvider) supportedPairs(ctx context.Context) ([]appleLocalePair, []string, error) {
+	provider.pairsMu.RLock()
+	if len(provider.cachedPairs) > 0 {
+		pairs := provider.cachedPairs
+		locales := provider.cachedLocales
+		provider.pairsMu.RUnlock()
+		return pairs, locales, nil
 	}
-	provider.closed = true
-	if provider.idleTimer != nil {
-		provider.idleTimer.Stop()
-		provider.idleTimer = nil
-	}
-	proc := provider.proc
-	provider.proc = nil
-	provider.mu.Unlock()
+	provider.pairsMu.RUnlock()
 
-	if proc != nil {
-		proc.shutdown(appleProcessShutdownGrace)
+	pairs, err := provider.backend.SupportedPairs(ctx)
+	if err != nil || len(pairs) == 0 {
+		return nil, nil, err
 	}
-	return nil
-}
-
-func (provider *appleProvider) staticUnavailableError() error {
-	if provider.cfg.unavailableErr != nil {
-		return &translation.Error{
-			Kind:       translation.ErrorUnavailable,
-			ProviderID: provider.id,
-			Err:        provider.cfg.unavailableErr,
-		}
-	}
-	if provider.cfg.helperPath == "" {
-		return &translation.Error{
-			Kind:       translation.ErrorUnavailable,
-			ProviderID: provider.id,
-			Err:        errors.New("Apple Translate helper is unavailable"),
-		}
-	}
-	return nil
-}
-
-func (provider *appleProvider) ensureProcess() (*appleProcess, error) {
-	provider.mu.Lock()
-	defer provider.mu.Unlock()
-
-	if provider.closed {
-		return nil, &translation.Error{
-			Kind:       translation.ErrorUnavailable,
-			ProviderID: provider.id,
-			Err:        errors.New("translation provider is closed"),
-		}
-	}
-	if err := provider.staticUnavailableError(); err != nil {
-		return nil, err
-	}
-	if provider.idleTimer != nil {
-		provider.idleTimer.Stop()
-		provider.idleTimer = nil
-	}
-	if provider.proc != nil {
-		select {
-		case <-provider.proc.dead:
-			provider.proc = nil
-		default:
-			provider.inFlight++
-			return provider.proc, nil
-		}
-	}
-
-	proc, err := startAppleProcess(provider.cfg)
-	if err != nil {
-		return nil, &translation.Error{
-			Kind:       translation.ErrorUnavailable,
-			ProviderID: provider.id,
-			Err:        err,
-		}
-	}
-	provider.proc = proc
-	provider.inFlight++
-	return proc, nil
-}
-
-func (provider *appleProvider) releaseInFlight(proc *appleProcess) {
-	provider.mu.Lock()
-	defer provider.mu.Unlock()
-
-	if provider.inFlight > 0 {
-		provider.inFlight--
-	}
-	if !provider.closed && provider.inFlight == 0 && provider.proc == proc && provider.cfg.idleTimeout > 0 {
-		if provider.idleTimer != nil {
-			provider.idleTimer.Stop()
-		}
-		provider.idleTimer = time.AfterFunc(provider.cfg.idleTimeout, func() {
-			provider.shutdownIdle(proc)
-		})
-	}
-}
-
-func (provider *appleProvider) shutdownIdle(proc *appleProcess) {
-	provider.mu.Lock()
-	if provider.closed || provider.inFlight > 0 || provider.proc != proc {
-		provider.mu.Unlock()
-		return
-	}
-	provider.proc = nil
-	provider.idleTimer = nil
-	provider.mu.Unlock()
-
-	proc.shutdown(appleProcessShutdownGrace)
-}
-
-func (provider *appleProvider) dropProcess(proc *appleProcess) {
-	provider.mu.Lock()
-	if provider.proc == proc {
-		provider.proc = nil
-		if provider.idleTimer != nil {
-			provider.idleTimer.Stop()
-			provider.idleTimer = nil
-		}
-	}
-	provider.mu.Unlock()
-}
-
-func (provider *appleProvider) call(ctx context.Context, req appleRequest) (appleResponse, error) {
-	if err := ctx.Err(); err != nil {
-		return appleResponse{}, err
-	}
-	proc, err := provider.ensureProcess()
-	if err != nil {
-		return appleResponse{}, err
-	}
-	defer provider.releaseInFlight(proc)
-
-	req.ID = provider.nextID.Add(1)
-	ch := make(chan appleResponse, 1)
-	proc.addPending(req.ID, ch)
-
-	if err := proc.writeRequest(req); err != nil {
-		proc.removePending(req.ID)
-		provider.dropProcess(proc)
-		proc.shutdown(appleProcessShutdownGrace)
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return appleResponse{}, ctxErr
-		}
-		return appleResponse{}, &translation.Error{
-			Kind:       translation.ErrorTemporary,
-			ProviderID: provider.id,
-			Err:        errors.New("write to Apple Translate helper failed"),
-		}
-	}
-
-	select {
-	case response := <-ch:
-		return response, nil
-	case <-ctx.Done():
-		proc.removePending(req.ID)
-		_ = proc.writeRequest(appleRequest{ID: req.ID, Op: appleOpCancel})
-		return appleResponse{}, ctx.Err()
-	case <-proc.dead:
-		proc.removePending(req.ID)
-		provider.dropProcess(proc)
-		select {
-		case response := <-ch:
-			return response, nil
-		default:
-		}
-		if ctxErr := ctx.Err(); ctxErr != nil {
-			return appleResponse{}, ctxErr
-		}
-		return appleResponse{}, &translation.Error{
-			Kind:       translation.ErrorTemporary,
-			ProviderID: provider.id,
-			Err:        errors.New("Apple Translate helper exited unexpectedly"),
-		}
-	}
-}
-
-func (provider *appleProvider) helperError(failure *appleError) error {
-	kind := translation.ErrorResponse
-	switch failure.Code {
-	case "model_required", "user_cancelled":
-		kind = translation.ErrorModelRequired
-	case "unsupported_language":
-		kind = translation.ErrorUnsupportedLanguage
-	case "unavailable":
-		kind = translation.ErrorUnavailable
-	case "invalid_request":
-		kind = translation.ErrorInvalidRequest
-	case "temporary":
-		kind = translation.ErrorTemporary
-	}
-	message := strings.TrimSpace(failure.Message)
-	if message == "" {
-		message = failure.Code
-	}
-	return &translation.Error{
-		Kind:       kind,
-		ProviderID: provider.id,
-		Err:        errors.New(message),
-	}
-}
-
-func availabilityFromError(err error) translation.Availability {
-	var failure *translation.Error
-	if errors.As(err, &failure) {
-		switch failure.Kind {
-		case translation.ErrorModelRequired:
-			return translation.Availability{Status: translation.ModelRequired, Err: err}
-		case translation.ErrorUnsupportedLanguage:
-			return translation.Availability{Status: translation.UnsupportedLanguagePair, Err: err}
-		case translation.ErrorServiceRequired:
-			return translation.Availability{Status: translation.ServiceRequired, Err: err}
-		}
-	}
-	return translation.Availability{Status: translation.Unavailable, Err: err}
-}
-
-func startAppleProcess(cfg appleTranslateConfig) (*appleProcess, error) {
-	procCtx, cancel := context.WithCancel(context.Background())
-	cmd := exec.CommandContext(procCtx, cfg.helperPath, cfg.helperArgs...)
-	cmd.WaitDelay = appleProcessShutdownGrace
-	if len(cfg.helperEnv) > 0 {
-		cmd.Env = append(os.Environ(), cfg.helperEnv...)
-	}
-	cmd.Stderr = io.Discard
-
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		cancel()
-		return nil, err
-	}
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		_ = stdin.Close()
-		cancel()
-		return nil, err
-	}
-	if err := cmd.Start(); err != nil {
-		_ = stdin.Close()
-		cancel()
-		return nil, err
-	}
-
-	proc := &appleProcess{
-		cmd:     cmd,
-		cancel:  cancel,
-		stdin:   stdin,
-		pending: make(map[uint64]chan appleResponse),
-		dead:    make(chan struct{}),
-		exited:  make(chan struct{}),
-	}
-	go proc.readLoop(stdout)
-	return proc, nil
-}
-
-func (proc *appleProcess) readLoop(stdout io.Reader) {
-	defer func() {
-		proc.closeStdin()
-		close(proc.dead)
-		_ = proc.cmd.Wait()
-		proc.cancel()
-		close(proc.exited)
-	}()
-
-	scanner := bufio.NewScanner(stdout)
-	scanner.Buffer(make([]byte, 64*1024), maxResponseBytes)
-	for scanner.Scan() {
-		line := strings.TrimSpace(scanner.Text())
-		if line == "" {
-			continue
-		}
-		var response appleResponse
-		if err := json.Unmarshal([]byte(line), &response); err != nil {
-			// Discard the process on framing corruption so later requests never read stale data.
-			proc.cancel()
-			return
-		}
-		if response.ID == 0 {
-			continue
-		}
-		proc.deliver(response)
-	}
-	if scanner.Err() != nil {
-		proc.cancel()
-	}
-}
-
-func (proc *appleProcess) addPending(id uint64, ch chan appleResponse) {
-	proc.pendingMu.Lock()
-	proc.pending[id] = ch
-	proc.pendingMu.Unlock()
-}
-
-func (proc *appleProcess) removePending(id uint64) {
-	proc.pendingMu.Lock()
-	delete(proc.pending, id)
-	proc.pendingMu.Unlock()
-}
-
-func (proc *appleProcess) deliver(response appleResponse) {
-	proc.pendingMu.Lock()
-	ch := proc.pending[response.ID]
-	delete(proc.pending, response.ID)
-	proc.pendingMu.Unlock()
-	if ch != nil {
-		ch <- response
-	}
-}
-
-func (proc *appleProcess) writeRequest(req appleRequest) error {
-	payload, err := json.Marshal(req)
-	if err != nil {
-		return err
-	}
-	payload = append(payload, '\n')
-	proc.writeMu.Lock()
-	defer proc.writeMu.Unlock()
-	_, err = proc.stdin.Write(payload)
-	return err
-}
-
-func (proc *appleProcess) closeStdin() {
-	proc.closeOnce.Do(func() {
-		proc.writeMu.Lock()
-		_ = proc.stdin.Close()
-		proc.writeMu.Unlock()
-	})
-}
-
-func (proc *appleProcess) shutdown(grace time.Duration) {
-	proc.closeStdin()
-	timer := time.NewTimer(grace)
-	defer timer.Stop()
-	select {
-	case <-proc.exited:
-	case <-timer.C:
-		proc.cancel()
-		<-proc.exited
-	}
-}
-
-func appleLanguage(value translation.Language, providerID string) (string, language.Base, error) {
-	if value == "" {
-		return "", language.Base{}, nil
-	}
-	tag, err := language.Parse(string(value))
-	if err != nil || tag == language.Und {
-		return "", language.Base{}, &translation.Error{
-			Kind:       translation.ErrorUnsupportedLanguage,
-			ProviderID: providerID,
-		}
-	}
-	base, _ := tag.Base()
-	switch base.String() {
-	case "zh":
-		script, _ := tag.Script()
-		if script.String() == "Hant" {
-			return "zh-Hant", base, nil
-		}
-		return "zh-Hans", base, nil
-	case "en":
-		region, confidence := tag.Region()
-		if confidence == language.Exact {
-			switch region.String() {
-			case "GB":
-				return "en-GB", base, nil
-			case "US":
-				return "en-US", base, nil
+	seen := make(map[string]struct{}, len(pairs)*2)
+	locales := make([]string, 0, len(pairs))
+	for _, pair := range pairs {
+		if pair.Source != "" {
+			if _, ok := seen[pair.Source]; !ok {
+				seen[pair.Source] = struct{}{}
+				locales = append(locales, pair.Source)
 			}
 		}
-		return "en", base, nil
-	case "pt":
-		region, confidence := tag.Region()
-		if confidence == language.Exact {
-			return "pt-" + region.String(), base, nil
+		if pair.Target != "" {
+			if _, ok := seen[pair.Target]; !ok {
+				seen[pair.Target] = struct{}{}
+				locales = append(locales, pair.Target)
+			}
 		}
-		return "pt", base, nil
-	default:
-		return base.String(), base, nil
+	}
+	slices.Sort(locales)
+
+	provider.pairsMu.Lock()
+	provider.cachedPairs = pairs
+	provider.cachedLocales = locales
+	provider.pairsMu.Unlock()
+	return pairs, locales, nil
+}
+
+func (provider *appleProvider) wrapBackendError(err error) error {
+	var failure *translation.Error
+	if errors.As(err, &failure) {
+		if failure.ProviderID == "" {
+			cloned := *failure
+			cloned.ProviderID = provider.id
+			return &cloned
+		}
+		return failure
+	}
+	return &translation.Error{
+		Kind:       translation.ErrorUnavailable,
+		ProviderID: provider.id,
+		Err:        err,
 	}
 }
 
-func appleLanguagePair(pair translation.LanguagePair, providerID string) (string, string, error) {
+func resolveApplePair(pair translation.LanguagePair, supportedLocales []string, supportedPairs []appleLocalePair, providerID string) (string, string, error) {
 	if pair.Target == "" {
 		return "", "", &translation.Error{
 			Kind:       translation.ErrorUnsupportedLanguage,
 			ProviderID: providerID,
 		}
 	}
-	source, sourceBase, err := appleLanguage(pair.Source, providerID)
-	if err != nil {
-		return "", "", err
+	target, ok := resolveAppleLocale(pair.Target, supportedLocales)
+	if !ok {
+		return "", "", &translation.Error{
+			Kind:       translation.ErrorUnsupportedLanguage,
+			ProviderID: providerID,
+		}
 	}
-	target, targetBase, err := appleLanguage(pair.Target, providerID)
-	if err != nil {
-		return "", "", err
+	if pair.Source == "" {
+		return "", target, nil
+	}
+	source, ok := resolveAppleLocale(pair.Source, supportedLocales)
+	if !ok {
+		return "", "", &translation.Error{
+			Kind:       translation.ErrorUnsupportedLanguage,
+			ProviderID: providerID,
+		}
 	}
 	// Apple Translation rejects same-language pairs, including zh-Hans <-> zh-Hant and en-US <-> en-GB.
-	if source != "" && sourceBase == targetBase {
+	if appleLocaleBase(source) == appleLocaleBase(target) {
 		return "", "", &translation.Error{
 			Kind:       translation.ErrorUnsupportedLanguage,
 			ProviderID: providerID,
 			Err:        errors.New("source and target languages must differ"),
 		}
 	}
+	if len(supportedPairs) > 0 && !containsApplePair(supportedPairs, source, target) {
+		return "", "", &translation.Error{
+			Kind:       translation.ErrorUnsupportedLanguage,
+			ProviderID: providerID,
+			Err:        errors.New("language pair is not supported by Apple Translate"),
+		}
+	}
 	return source, target, nil
+}
+
+func resolveAppleLocale(value translation.Language, supportedLocales []string) (string, bool) {
+	raw := strings.TrimSpace(string(value))
+	if raw == "" {
+		return "", false
+	}
+	tag, err := language.Parse(strings.ReplaceAll(raw, "_", "-"))
+	if err != nil || tag == language.Und {
+		return "", false
+	}
+	base, _ := tag.Base()
+	baseCode := base.String()
+	if baseCode == "zh" {
+		script, _ := tag.Script()
+		candidate := "zh_CN"
+		if script.String() == "Hant" {
+			candidate = "zh_TW"
+		}
+		if len(supportedLocales) == 0 {
+			return candidate, true
+		}
+		if slices.Contains(supportedLocales, candidate) {
+			return candidate, true
+		}
+		return "", false
+	}
+
+	region, regionConf := tag.Region()
+	if len(supportedLocales) > 0 {
+		if regionConf == language.Exact {
+			exact := baseCode + "_" + region.String()
+			if slices.Contains(supportedLocales, exact) {
+				return exact, true
+			}
+		}
+		if preferred, ok := appleDefaultLocales[baseCode]; ok && slices.Contains(supportedLocales, preferred) {
+			return preferred, true
+		}
+		upper := baseCode + "_" + strings.ToUpper(baseCode)
+		if slices.Contains(supportedLocales, upper) {
+			return upper, true
+		}
+		for _, candidate := range supportedLocales {
+			if appleLocaleBase(candidate) == baseCode {
+				return candidate, true
+			}
+		}
+		return "", false
+	}
+
+	if regionConf == language.Exact {
+		switch baseCode {
+		case "en":
+			if region.String() == "GB" {
+				return "en_GB", true
+			}
+			if region.String() == "US" {
+				return "en_US", true
+			}
+		case "pt":
+			if region.String() == "PT" {
+				return "pt_PT", true
+			}
+			if region.String() == "BR" {
+				return "pt_BR", true
+			}
+		}
+	}
+	if fallback, ok := appleDefaultLocales[baseCode]; ok {
+		return fallback, true
+	}
+	return "", false
+}
+
+func appleLocaleBase(locale string) string {
+	base, _, _ := strings.Cut(strings.ReplaceAll(locale, "-", "_"), "_")
+	return strings.ToLower(base)
+}
+
+func sameAppleLocaleVariant(source, target string) bool {
+	if source == target {
+		return true
+	}
+	// Traditional and Simplified Chinese are distinct scripts and must not match.
+	if appleLocaleBase(source) == "zh" || appleLocaleBase(target) == "zh" {
+		return false
+	}
+	return appleLocaleBase(source) == appleLocaleBase(target)
+}
+
+func containsApplePair(pairs []appleLocalePair, source, target string) bool {
+	for _, pair := range pairs {
+		if pair.Source == source && pair.Target == target {
+			return true
+		}
+	}
+	return false
+}
+
+func appleDetectedLanguage(locale string) translation.Language {
+	if strings.TrimSpace(locale) == "" {
+		return ""
+	}
+	return detectedLanguage(strings.ReplaceAll(locale, "_", "-"))
+}
+
+func classifyAppleNSError(domain string, code int64, message, providerID string) error {
+	message = strings.TrimSpace(message)
+	if message == "" {
+		message = "Apple Translate failed"
+	}
+	kind := translation.ErrorResponse
+	switch domain {
+	case "TranslationErrorDomain":
+		switch code {
+		case 2, 3, 11, 14:
+			kind = translation.ErrorUnsupportedLanguage
+		case 7, 8:
+			kind = translation.ErrorTemporary
+		case 16:
+			kind = translation.ErrorModelRequired
+		}
+	case "CrychicAppleTranslate":
+		kind = translation.ErrorUnsupportedLanguage
+	case "NSURLErrorDomain":
+		kind = translation.ErrorTemporary
+	}
+	return &translation.Error{
+		Kind:       kind,
+		ProviderID: providerID,
+		Err:        errors.New(message),
+	}
 }
 
 func parseMacOSMajor(version string) int {

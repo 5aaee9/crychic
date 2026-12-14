@@ -6,7 +6,6 @@ package ui
 import (
 	"context"
 	"errors"
-	"io"
 	"slices"
 	"strings"
 	"time"
@@ -115,9 +114,6 @@ func (s *settingsState) translationZeroConfigTestRow(cx *core.Scope, providerID 
 		pair := a.translationTarget(cx)
 		go func() {
 			defer stop()
-			if closer, ok := provider.(io.Closer); ok {
-				defer closer.Close()
-			}
 			err := providers.CheckConnection(ctx, provider, translation.LanguagePair{Target: pair})
 			cx.Post(func() {
 				if mine != version {
@@ -173,109 +169,6 @@ func (s *settingsState) translationZeroConfigTestRow(cx *core.Scope, providerID 
 	return withTestID(
 		a.adwActionRowFunc(cx, func() string { return locales.TranslationTestConnection(cx) }, nil, suffix, runTest),
 		"translation-zero-config-test",
-	)
-}
-
-func (s *settingsState) translationApplePrepareRow(cx *core.Scope, providerID string) core.Node {
-	a := s.app
-	preparing := core.NewSignal(cx, false)
-	status := core.NewSignal(cx, "")
-	var cancel context.CancelFunc
-	var version uint64
-	cx.Cleanup(func() {
-		if cancel != nil {
-			cancel()
-		}
-	})
-	runPrepare := func() {
-		if preparing.GetUntracked() {
-			return
-		}
-		version++
-		if cancel != nil {
-			cancel()
-		}
-		provider, err := newZeroConfigTranslationProvider(config.TranslationProviderPrefs{ID: providerID, Kind: providerID})
-		if err != nil {
-			status.Set(translationProbeStatus(err))
-			return
-		}
-		preparer, ok := provider.(providers.LanguagePreparer)
-		if !ok {
-			if closer, ok := provider.(io.Closer); ok {
-				_ = closer.Close()
-			}
-			status.Set("unavailable")
-			return
-		}
-		ctx, stop := context.WithTimeout(context.Background(), 10*time.Minute)
-		cancel = stop
-		mine := version
-		preparing.Set(true)
-		status.Set("")
-		target := a.translationTarget(cx)
-		go func() {
-			defer stop()
-			if closer, ok := provider.(io.Closer); ok {
-				defer closer.Close()
-			}
-			err := preparer.PrepareLanguage(ctx, translation.LanguagePair{Target: target})
-			cx.Post(func() {
-				if mine != version {
-					return
-				}
-				preparing.Set(false)
-				if err == nil {
-					status.Set("ready")
-					return
-				}
-				status.Set(translationProbeStatus(err))
-			})
-		}()
-	}
-	suffix := core.View{
-		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, FlexShrink: core.NoShrink},
-		Children: []core.Node{
-			core.Show{
-				When: preparing.Get,
-				Then: func(*core.Scope) core.Node {
-					return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }}
-				},
-				Else: func(*core.Scope) core.Node {
-					return core.Text{
-						ContentFunc: func() string {
-							switch status.Get() {
-							case "ready":
-								return locales.TranslationReady(cx)
-							case "model":
-								return locales.TranslationModel(cx)
-							case "unsupported":
-								return locales.TranslationLanguageUnsupported(cx)
-							case "unavailable":
-								return locales.TranslationUnavailable(cx)
-							default:
-								return ""
-							}
-						},
-						StyleFunc: func() core.Style {
-							p := a.roles()
-							c := p.TextSecondary
-							switch status.Get() {
-							case "ready":
-								c = p.Success
-							case "model", "unsupported", "unavailable":
-								c = p.Danger
-							}
-							return core.Style{FontSize: 12.5, Color: c}
-						},
-					}
-				},
-			},
-		},
-	}
-	return withTestID(
-		a.adwActionRowFunc(cx, func() string { return locales.TranslationPrepareLanguage(cx) }, nil, suffix, runPrepare),
-		"translation-prepare-language",
 	)
 }
 

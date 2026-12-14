@@ -137,7 +137,7 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 		Children: []core.Node{
 			a.adwPreferencesGroupFunc(cx, func() string { return locales.TranslationTitle(cx) }, func() string {
 				if a.defaultTranslationProvider() == providers.AppleTranslateID {
-					return locales.TranslationPrivacyLocal(cx)
+					return locales.TranslationPrivacyApple(cx)
 				}
 				return locales.TranslationPrivacy(cx)
 			},
@@ -283,21 +283,14 @@ func (s *settingsState) translationServicePage(cx *core.Scope) core.Node {
 									if isConfigurableTranslationProvider(a.savedTranslationProviderPrefs(id).Kind) {
 										return core.Group{}
 									}
-									hairline := func() core.Node {
-										return core.View{
+									return core.Group{
+										core.View{
 											StyleFunc: func() core.Style {
 												return core.Style{Height: core.Pt(1), Background: a.roles().Hairline}
 											},
-										}
-									}
-									rows := core.Group{
-										hairline(),
+										},
 										s.translationZeroConfigTestRow(rowCx, id),
 									}
-									if id == providers.AppleTranslateID {
-										rows = append(rows, hairline(), s.translationApplePrepareRow(rowCx, id))
-									}
-									return rows
 								}),
 							},
 						},
