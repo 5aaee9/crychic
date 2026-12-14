@@ -493,7 +493,24 @@ settingsStorageCacheLimit: 缓存上限
 settingsStorageCachedMedia: 已缓存媒体
 settingsStorageKeepSentMedia: 保留已发送的媒体
 settingsStorageCacheCleared: 缓存已清除
-settingsStorageCacheSummary: "{count, plural, other {# 项}} · {size} MiB"
+settingsStorageOfLimit: "已用 {size}，上限 {limit}"
+settingsStorageOfLimitAllAccounts: "已用 {size}，上限 {limit}，全部账号共 {total}"
+settingsStorageUsage: "{size} · {count, plural, other {# 项}}"
+settingsStorageNoItems: 无内容
+settingsStorageKindPhotos: 图片
+settingsStorageKindVideos: 视频
+settingsStorageKindAudio: 音频
+settingsStorageKindFiles: 文件
+settingsStorageKindStickers: 贴纸和表情
+settingsStorageKindAvatars: 头像
+settingsStorageKindOther: 其他
+settingsStorageChats: 聊天
+settingsStorageChatCount: "{count, plural, other {# 个聊天}}"
+settingsStorageNoChats: 没有来自聊天的缓存媒体
+settingsStorageClearAll: 全部清除
+settingsStorageClearItem: "清除{name}"
+settingsStorageFreed: "已释放 {size}"
+settingsStorageClearFailed: 无法清除缓存媒体
 settingsDevicesRefresh: 刷新设备列表
 settingsAccountRefresh: 刷新账号信息
 accountGroupPassword: 密码
@@ -2045,5 +2062,4 @@ accountSessionExpiredToast: "{user} 会话已失效，已退出登录"
 accountErrDuplicate: 该账号已登录
 accountErrNotFound: 未找到账号
 accountErrPendingNotReady: 账号登录尚未完成
-settingsStorageAllAccountsSummary: "{count} 项 · {size} MiB（全部账号共 {total} MiB）"
 loginAddAccountTitle: 添加账号

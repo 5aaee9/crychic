@@ -160,14 +160,6 @@ func (a *App) openSettingsTab(tab string) {
 	}
 }
 
-type cacheStatsSnapshot struct {
-	status       uint8 // 0=calculating, 1=unavailable, 2=ready
-	count        int
-	bytes        int64
-	totalBytes   int64
-	accountCount int
-}
-
 type settingsSection struct {
 	key   string
 	label func(locales.Messages) string
@@ -204,7 +196,7 @@ type settingsState struct {
 	versionTaps    int
 	lastVersionTap time.Time
 
-	cacheStats           *core.Signal[cacheStatsSnapshot]
+	storage              *storageState
 	editingName          *core.Signal[bool]
 	displayNameInput     *core.Signal[string]
 	savingName           *core.Signal[bool]
@@ -237,7 +229,7 @@ func newSettingsState(cx *core.Scope, a *App) *settingsState {
 	s := &settingsState{
 		app:                  a,
 		cx:                   cx,
-		cacheStats:           core.NewSignal(cx, cacheStatsSnapshot{}),
+		storage:              newStorageState(cx),
 		editingName:          core.NewSignal(cx, false),
 		displayNameInput:     core.NewSignal(cx, ""),
 		savingName:           core.NewSignal(cx, false),
@@ -265,22 +257,6 @@ func newSettingsState(cx *core.Scope, a *App) *settingsState {
 	return s
 }
 
-func (s *settingsState) cacheInfoText() string {
-	st := s.cacheStats.Get()
-	switch st.status {
-	case 1:
-		return locales.CommonUnavailable(s.cx)
-	case 2:
-		sizeMiB := fmt.Sprintf("%.2f", float64(st.bytes)/(1024*1024))
-		if st.accountCount > 1 {
-			totalMiB := fmt.Sprintf("%.2f", float64(st.totalBytes)/(1024*1024))
-			return locales.SettingsStorageAllAccountsSummary(s.cx, st.count, sizeMiB, totalMiB)
-		}
-		return locales.SettingsStorageCacheSummary(s.cx, st.count, sizeMiB)
-	default:
-		return locales.CommonCalculating(s.cx)
-	}
-}
 func (s *settingsState) accountSnapshot() state.AccountState {
 	_ = s.app.rev.Get()
 	var acc state.AccountState
@@ -352,41 +328,6 @@ func (s *settingsState) resolveTarget(tab string) (section, subpage string) {
 func (s *settingsState) activeSection() string {
 	sec, _ := s.resolveTarget(s.app.settingsTab.Get())
 	return sec
-}
-
-func (s *settingsState) refreshStats() {
-	svc := s.app.matrix
-	mgr := s.app.accounts
-	if svc == nil {
-		s.cacheStats.Set(cacheStatsSnapshot{status: 1})
-		return
-	}
-	go func() {
-		ctx := context.Background()
-		st, err := svc.MediaCacheStats(ctx)
-		if err != nil {
-			s.cx.Post(func() { s.cacheStats.Set(cacheStatsSnapshot{status: 1}) })
-			return
-		}
-		snap := cacheStatsSnapshot{
-			status:       2,
-			count:        int(st.MediaCount),
-			bytes:        st.MediaBytes,
-			totalBytes:   st.MediaBytes,
-			accountCount: 1,
-		}
-		if mgr != nil {
-			if n := mgr.AccountCount(); n > 1 {
-				snap.accountCount = n
-				if total, tErr := mgr.TotalMediaCacheStats(ctx); tErr == nil {
-					snap.totalBytes = total.MediaBytes
-				}
-			}
-		}
-		s.cx.Post(func() {
-			s.cacheStats.Set(snap)
-		})
-	}()
 }
 
 func (s *settingsState) ownStatus() string {
@@ -695,7 +636,7 @@ func (s *settingsState) installEffects() {
 			s.syncProfileInputs()
 			s.refreshOwnTimeZone()
 			s.refreshOwnBio()
-			s.refreshStats()
+			s.resetStorageUsage()
 		})
 	})
 
@@ -1148,6 +1089,7 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 				return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{s.licensesPage(cx)}}
 			}},
 			core.Show{When: s.showLicenseDetail, Then: s.licenseDetailPage},
+			core.Show{When: s.showStorageChats, Then: s.storageChatsPage},
 		},
 	}
 }
@@ -1173,6 +1115,10 @@ func (s *settingsState) currentSubpage() string {
 		}
 	case "licenses", "license-detail":
 		if sec == "about" {
+			return top
+		}
+	case "storage-chats":
+		if sec == "storage" {
 			return top
 		}
 	}
@@ -1260,6 +1206,8 @@ func (s *settingsState) subpageTitle(cx *core.Scope, key string) string {
 		return locales.SettingsAboutLicense(cx)
 	case "license-detail":
 		return s.licenseEntryTitle(cx, s.selectedLicense.Get())
+	case "storage-chats":
+		return locales.SettingsStorageChats(cx)
 	default:
 		return s.sectionTitle(cx, s.activeSection())
 	}
@@ -1331,7 +1279,7 @@ func (a *App) settingsDialog(cx *core.Scope) core.Node {
 			}
 			a.settingsOpen.Set(true)
 			s.syncProfileInputs()
-			s.refreshStats()
+			s.resetStorageUsage()
 		},
 		LabelFunc: func() string { return locales.SidebarAccountSettings(cx) },
 		Width:     680,

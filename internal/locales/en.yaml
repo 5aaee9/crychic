@@ -571,9 +571,32 @@ settingsStorageCacheLimit: Cache Limit
 settingsStorageCachedMedia: Cached Media
 settingsStorageKeepSentMedia: Keep Sent Media
 settingsStorageCacheCleared: Cache cleared
-settingsStorageCacheSummary:
-  message: "{count, plural, one {# item} other {# items}} · {size} MiB"
-  description: Cached media item count and total size in MiB.
+settingsStorageOfLimit:
+  message: "{size} of {limit}"
+  description: Media cache size against the cache limit, e.g. "120.5 MB of 1 GB".
+settingsStorageOfLimitAllAccounts:
+  message: "{size} of {limit}, {total} across all accounts"
+  description: Media cache size against its limit, then the cache size of every signed-in account together.
+settingsStorageUsage:
+  message: "{size} · {count, plural, one {# item} other {# items}}"
+  description: Size and item count of one kind of cached media or one chat's cached media.
+settingsStorageNoItems: No items
+settingsStorageKindPhotos: Photos
+settingsStorageKindVideos: Videos
+settingsStorageKindAudio: Audio
+settingsStorageKindFiles: Files
+settingsStorageKindStickers: Stickers & Emoji
+settingsStorageKindAvatars: Avatars
+settingsStorageKindOther: Other
+settingsStorageChats: Chats
+settingsStorageChatCount: "{count, plural, one {# chat} other {# chats}}"
+settingsStorageNoChats: No cached media from chats
+settingsStorageClearAll: Clear All
+settingsStorageClearItem:
+  message: "Clear {name}"
+  description: Tooltip of the button that clears one kind of cached media or one chat's cached media; name is the kind or the chat.
+settingsStorageFreed: "Freed {size}"
+settingsStorageClearFailed: Couldn't clear cached media
 settingsDevicesRefresh: Refresh devices
 settingsAccountRefresh: Refresh account
 accountGroupPassword: Password
@@ -2192,5 +2215,4 @@ accountSessionExpiredToast: "Signed out of {user} because the session expired"
 accountErrDuplicate: This account is already signed in
 accountErrNotFound: Account not found
 accountErrPendingNotReady: Account sign-in is not complete
-settingsStorageAllAccountsSummary: "{count, plural, one {1 item} other {# items}} · {size} MiB ({total} MiB total)"
 loginAddAccountTitle: Add account

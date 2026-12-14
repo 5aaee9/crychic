@@ -5,14 +5,179 @@ package ui
 
 import (
 	"context"
+	"slices"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
+	nsui "github.com/nsgo-dev/nsgo/ui"
+	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
+	"crychic/internal/matrix"
+	"crychic/internal/state"
 )
 
+// storageUsageStatus is how far the media cache breakdown got.
+type storageUsageStatus uint8
+
+const (
+	storageCalculating storageUsageStatus = iota
+	storageUnavailable
+	storageReady
+)
+
+// storageUsage is the media cache breakdown the Storage page shows.
+type storageUsage struct {
+	status storageUsageStatus
+	usage  matrix.MediaCacheUsage
+	// allAccountsBytes is the cache size of every account together, set
+	// when more than one is signed in.
+	allAccountsBytes int64
+	accountCount     int
+}
+
+// storageState holds the Storage page's breakdown and the clear in progress.
+type storageState struct {
+	usage *core.Signal[storageUsage]
+	// clearing names what is being cleared: storageClearAll, a kind's key
+	// or a room ID. One clear runs at a time.
+	clearing *core.Signal[string]
+	// A refresh asked for while one loads marks that load stale, and it
+	// loads again instead of showing what it read.
+	loading, stale bool
+}
+
+const storageClearAll = "all"
+
+func newStorageState(cx *core.Scope) *storageState {
+	return &storageState{
+		usage:    core.NewSignalFunc(cx, storageUsage{}, nil),
+		clearing: core.NewSignal(cx, ""),
+	}
+}
+
+// storageKind is one kind of cached media on the Storage page, with the
+// color that marks it in the usage bar and on its row.
+type storageKind struct {
+	kind  matrix.CachedMediaKind
+	key   string
+	label func(*core.Scope) string
+	color func(Palette) core.Color
+}
+
+var storageKinds = []storageKind{
+	{matrix.CachedPhotos, "kind-photos", locales.SettingsStorageKindPhotos, func(p Palette) core.Color { return p.Blue }},
+	{matrix.CachedVideos, "kind-videos", locales.SettingsStorageKindVideos, func(p Palette) core.Color { return p.Mauve }},
+	{matrix.CachedAudio, "kind-audio", locales.SettingsStorageKindAudio, func(p Palette) core.Color { return p.Peach }},
+	{matrix.CachedFiles, "kind-files", locales.SettingsStorageKindFiles, func(p Palette) core.Color { return p.Green }},
+	{matrix.CachedStickers, "kind-stickers", locales.SettingsStorageKindStickers, func(p Palette) core.Color { return p.Yellow }},
+	{matrix.CachedAvatars, "kind-avatars", locales.SettingsStorageKindAvatars, func(p Palette) core.Color { return p.Teal }},
+	{matrix.CachedOther, "kind-other", locales.SettingsStorageKindOther, func(p Palette) core.Color { return p.Overlay1 }},
+}
+
+// resetStorageUsage forgets the breakdown as Settings opens, so old sizes
+// never show, and reloads it when the Storage page is up.
+func (s *settingsState) resetStorageUsage() {
+	s.storage.usage.Set(storageUsage{})
+	if s.activeSection() == "storage" {
+		s.refreshStats()
+	}
+}
+
+// refreshStats reloads the media cache breakdown in the background. The
+// sizes on screen stay until the new ones arrive.
+func (s *settingsState) refreshStats() {
+	st := s.storage
+	svc := s.app.matrix
+	if svc == nil {
+		st.usage.Set(storageUsage{status: storageUnavailable})
+		return
+	}
+	if st.loading {
+		st.stale = true
+		return
+	}
+	st.loading = true
+	mgr := s.app.accounts
+	go func() {
+		ctx := context.Background()
+		next := storageUsage{status: storageUnavailable}
+		if usage, err := svc.MediaCacheUsage(ctx); err == nil {
+			next = storageUsage{status: storageReady, usage: usage, accountCount: 1}
+			if mgr != nil {
+				if n := mgr.AccountCount(); n > 1 {
+					next.accountCount = n
+					next.allAccountsBytes = usage.Total.Bytes
+					if total, err := mgr.TotalMediaCacheStats(ctx); err == nil {
+						next.allAccountsBytes = total.MediaBytes
+					}
+				}
+			}
+		}
+		s.cx.Post(func() {
+			st.loading = false
+			if st.stale {
+				st.stale = false
+				s.refreshStats()
+				return
+			}
+			st.usage.Set(next)
+		})
+	}()
+}
+
+// clearStorage runs one clear in the background, then reloads the
+// breakdown and says how much it freed.
+func (s *settingsState) clearStorage(key string, clear func(context.Context, *matrix.Service) (int64, error)) {
+	st := s.storage
+	svc := s.app.matrix
+	if svc == nil || st.clearing.GetUntracked() != "" {
+		return
+	}
+	st.clearing.Set(key)
+	go func() {
+		freed, err := clear(context.Background(), svc)
+		s.cx.Post(func() {
+			st.clearing.Set("")
+			s.refreshStats()
+			switch {
+			case err != nil:
+				s.app.showToast(locales.SettingsStorageClearFailed(s.cx))
+			case key == storageClearAll:
+				s.app.showToast(locales.SettingsStorageCacheCleared(s.cx))
+			default:
+				s.app.showToast(locales.SettingsStorageFreed(s.cx, storageSize(freed)))
+			}
+		})
+	}()
+}
+
+// storageSize formats a byte count, as 0 B for nothing.
+func storageSize(n int64) string {
+	if n <= 0 {
+		return "0 B"
+	}
+	return formatByteSize(n)
+}
+
+// storageUsageLine is a row's subtitle: its size and item count, or how
+// far the breakdown got while there is none.
+func (s *settingsState) storageUsageLine(cx *core.Scope, u matrix.MediaUsage) string {
+	switch s.storage.usage.Get().status {
+	case storageCalculating:
+		return locales.CommonCalculating(cx)
+	case storageUnavailable:
+		return locales.CommonUnavailable(cx)
+	}
+	if u.Count == 0 {
+		return locales.SettingsStorageNoItems(cx)
+	}
+	return locales.SettingsStorageUsage(cx, storageSize(u.Bytes), u.Count)
+}
+
 func (s *settingsState) storagePage(cx *core.Scope) core.Node {
-	clearing := core.NewSignal(cx, false)
+	cx.Untrack(s.refreshStats)
 	cachePresets := []int{256, 512, 1024, 2048, 4096}
 	cacheOpts := make([]adwToggleOption, 0, len(cachePresets))
 	for _, preset := range cachePresets {
@@ -23,15 +188,24 @@ func (s *settingsState) storagePage(cx *core.Scope) core.Node {
 			OnPress: func() {
 				if s.app.mediaCacheMB.Get() != mb {
 					s.app.setMediaCacheMB(mb)
+					// A lower limit evicts in the background.
 					s.refreshStats()
+					s.cx.AfterFunc(time.Second, s.refreshStats)
 				}
 			},
 		})
 	}
+
+	kindRows := make([]core.Node, 0, len(storageKinds))
+	for _, k := range storageKinds {
+		kindRows = append(kindRows, s.storageKindRow(cx, k))
+	}
+
 	return core.View{
 		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
 		Children: []core.Node{
 			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsStorageGroupCache(cx) }, nil,
+				s.storageOverviewRow(cx),
 				core.View{
 					Style: core.Style{Padding: edgesXY(14, 12), Gap: 8},
 					Children: []core.Node{
@@ -57,29 +231,396 @@ func (s *settingsState) storagePage(cx *core.Scope) core.Node {
 				},
 				s.app.adwSwitchRowFunc(cx, func() string { return locales.SettingsStorageKeepSentMedia(cx) }, nil,
 					s.app.keepSentMedia.Get, nil, s.app.setKeepSentMedia),
-				s.app.adwActionRowFunc(
+			),
+			s.app.adwPreferencesGroupFunc(cx, nil, nil, kindRows...),
+			s.app.adwPreferencesGroupFunc(cx, nil, nil,
+				withTestID(s.app.adwActionRowFunc(
 					cx,
-					func() string { return locales.SettingsStorageCachedMedia(cx) },
-					s.cacheInfoText,
-					s.app.adwCompactButtonBusy(cx, func() string { return locales.CommonClear(cx) }, adwButtonDestructive, nil, clearing.Get, func() {
-						if s.app.matrix == nil {
-							return
+					func() string { return locales.SettingsStorageChats(cx) },
+					func() string {
+						usage := s.storage.usage.Get()
+						switch {
+						case usage.status != storageReady:
+							return s.storageUsageLine(cx, matrix.MediaUsage{})
+						case len(usage.usage.Rooms) == 0:
+							return locales.SettingsStorageNoItems(cx)
 						}
-						clearing.Set(true)
-						go func() {
-							_ = s.app.matrix.ClearMediaCache(context.Background())
-							s.refreshStats()
-							s.cx.Post(func() {
-								clearing.Set(false)
-								s.app.showToast(locales.SettingsStorageCacheCleared(cx))
-							})
-						}()
-					}),
-					nil,
-				),
+						return locales.SettingsStorageChatCount(cx, len(usage.usage.Rooms))
+					},
+					s.app.adwChevronIcon(),
+					func() { s.pushSubpage("storage-chats") },
+				), "storage-chats-row"),
 			),
 			s.translationCacheGroup(cx),
 			s.app.proxySettingsForm(cx, nil, true),
+		},
+	}
+}
+
+// storageOverviewRow shows the account's media cache against its limit,
+// as one bar split by kind, with a button that clears all of it.
+func (s *settingsState) storageOverviewRow(cx *core.Scope) core.Node {
+	st := s.storage
+	title := func() string { return locales.SettingsStorageCachedMedia(cx) }
+	summary := func() string {
+		usage := st.usage.Get()
+		if usage.status != storageReady {
+			return s.storageUsageLine(cx, matrix.MediaUsage{})
+		}
+		size := storageSize(usage.usage.Total.Bytes)
+		limit := s.formatCacheLimit(s.app.mediaCacheMB.Get())
+		if usage.accountCount > 1 {
+			return locales.SettingsStorageOfLimitAllAccounts(cx, size, limit, storageSize(usage.allAccountsBytes))
+		}
+		return locales.SettingsStorageOfLimit(cx, size, limit)
+	}
+	clearAll := s.app.adwCompactButtonBusy(cx,
+		func() string { return locales.SettingsStorageClearAll(cx) },
+		adwButtonDestructive,
+		func() bool {
+			usage := st.usage.Get()
+			busy := st.clearing.Get()
+			return busy != "" && busy != storageClearAll ||
+				usage.status == storageReady && usage.usage.Total.Count == 0
+		},
+		func() bool { return st.clearing.Get() == storageClearAll },
+		func() {
+			s.clearStorage(storageClearAll, func(ctx context.Context, svc *matrix.Service) (int64, error) {
+				return 0, svc.ClearMediaCache(ctx)
+			})
+		},
+	)
+	return s.app.settingsAnchor(cx, title, core.View{
+		LabelFunc: title,
+		Style:     core.Style{Padding: core.Edges{Left: 14, Top: 10, Right: 14, Bottom: 14}, Gap: 10},
+		Children: []core.Node{
+			core.View{
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, MinHeight: core.Pt(32), Gap: 12},
+				Children: []core.Node{
+					core.View{
+						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 2},
+						Children: []core.Node{
+							core.Text{
+								ContentFunc: title,
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: 14, FontWeight: core.FontWeightMedium, Color: s.app.palette().Text}
+								},
+							},
+							core.Text{
+								TestID:      "storage-summary",
+								ContentFunc: summary,
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: 12, Color: s.app.palette().Subtext0}
+								},
+							},
+						},
+					},
+					withTestID(clearAll, "storage-clear-all"),
+				},
+			},
+			s.storageUsageBar(),
+		},
+	}, true)
+}
+
+// storageUsageBar draws the cache as parts of its limit, one segment per
+// kind in that kind's color, over a track for the room left.
+func (s *settingsState) storageUsageBar() core.Node {
+	usage := func() (matrix.MediaCacheUsage, int64) {
+		u := s.storage.usage.Get()
+		scale := int64(s.app.mediaCacheMB.Get()) << 20
+		if u.status != storageReady {
+			return matrix.MediaCacheUsage{}, scale
+		}
+		// Eviction lags a lowered limit; the bar then fills to the total.
+		return u.usage, max(scale, u.usage.Total.Bytes)
+	}
+	grow := func(bytes, scale int64) float32 {
+		if scale <= 0 || bytes <= 0 {
+			return 0
+		}
+		return float32(float64(bytes) / float64(scale) * 1000)
+	}
+	transition := core.Transition{Duration: 240 * time.Millisecond, Easing: snappyCurve, Properties: core.TransitionLayout}
+	segments := make([]core.Node, 0, len(storageKinds)+1)
+	for _, k := range storageKinds {
+		segments = append(segments, core.View{
+			StyleFunc: func() core.Style {
+				u, scale := usage()
+				bytes := u.Kinds[k.kind].Bytes
+				st := core.Style{
+					FlexGrow:   grow(bytes, scale),
+					FlexBasis:  core.Pt(0),
+					MinWidth:   core.Pt(3),
+					Background: k.color(s.app.palette()),
+					Transition: transition,
+				}
+				if bytes <= 0 {
+					st.Display = core.DisplayNone
+				}
+				return st
+			},
+		})
+	}
+	// The room left grows with the segments, so they keep their scale.
+	segments = append(segments, core.View{
+		StyleFunc: func() core.Style {
+			u, scale := usage()
+			return core.Style{FlexGrow: grow(scale-u.Total.Bytes, scale), FlexBasis: core.Pt(0), Transition: transition}
+		},
+	})
+	return core.View{
+		TestID: "storage-usage-bar",
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Direction:    core.Row,
+				Height:       core.Pt(6),
+				Gap:          2,
+				CornerRadius: 3,
+				Overflow:     core.Hidden,
+				Background:   s.app.palette().Surface0,
+			}
+		},
+		Children: segments,
+	}
+}
+
+// storageKindRow shows one kind's color, size and item count, with a
+// button that clears it.
+func (s *settingsState) storageKindRow(cx *core.Scope, k storageKind) core.Node {
+	st := s.storage
+	title := func() string { return k.label(cx) }
+	used := func() matrix.MediaUsage {
+		u := st.usage.Get()
+		if u.status != storageReady {
+			return matrix.MediaUsage{}
+		}
+		return u.usage.Kinds[k.kind]
+	}
+	dot := core.View{
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Width:        core.Pt(10),
+				Height:       core.Pt(10),
+				CornerRadius: 5,
+				FlexShrink:   core.NoShrink,
+				Background:   k.color(s.app.palette()),
+			}
+		},
+	}
+	clear := s.storageClearButton(cx,
+		func() string { return locales.SettingsStorageClearItem(cx, k.label(cx)) },
+		func() string { return k.key },
+		func() bool { return used().Count == 0 },
+		func() {
+			s.clearStorage(k.key, func(ctx context.Context, svc *matrix.Service) (int64, error) {
+				return svc.ClearCachedMediaKind(ctx, k.kind)
+			})
+		},
+	)
+	return s.app.adwActionRowWithPrefixFunc(cx, dot, title,
+		func() string { return s.storageUsageLine(cx, used()) },
+		withTestID(clear, "storage-clear-"+k.key),
+		nil,
+	)
+}
+
+// storageClearButton is a row's trash button. While the clear named by
+// key runs, a spinner takes its place; it is off while the breakdown is
+// not ready, another clear runs, or empty says there is nothing to clear.
+func (s *settingsState) storageClearButton(cx *core.Scope, tip, key func() string, empty func() bool, onPress func()) core.Node {
+	st := s.storage
+	return core.Show{
+		When: func() bool { return st.clearing.Get() == key() },
+		Then: func(cx *core.Scope) core.Node {
+			return adwRowTrailingIcon(nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return s.app.palette().Blue }})
+		},
+		Else: func(cx *core.Scope) core.Node {
+			btn := s.app.adwIconButtonFunc(cx, lucide.Trash, tip, nil, onPress)
+			btn.Disabled = func() bool {
+				return st.usage.Get().status != storageReady || st.clearing.Get() != "" || empty()
+			}
+			return btn
+		},
+	}
+}
+
+func (s *settingsState) showStorageChats() bool {
+	return s.activeSection() == "storage" && s.currentSubpage() == "storage-chats"
+}
+
+// storageRoom is a room with cached media as the chats page shows it.
+type storageRoom struct {
+	usage matrix.RoomMediaUsage
+	name  string
+	abbr  string
+	mxc   id.ContentURIString
+	color int
+}
+
+func (s *settingsState) storageRooms() []storageRoom {
+	_ = s.app.rev.Get()
+	usage := s.storage.usage.Get()
+	if usage.status != storageReady {
+		return nil
+	}
+	out := make([]storageRoom, 0, len(usage.usage.Rooms))
+	s.app.store.WithRLock(func(store *state.Store) {
+		for _, ru := range usage.usage.Rooms {
+			r := storageRoom{usage: ru, name: string(ru.RoomID)}
+			if room := store.TimelineRoomLocked(ru.RoomID); room != nil && room.Name != "" {
+				r.name, r.abbr, r.mxc, r.color = room.Name, room.Abbr, room.AvatarMXC, room.ColorIndex
+			}
+			if r.abbr == "" {
+				r.abbr, r.color = state.AbbrFor(r.name), state.ColorIndexFor(string(ru.RoomID))
+			}
+			out = append(out, r)
+		}
+	})
+	return out
+}
+
+// storageChatsPage lists the chats whose messages hold cached media,
+// largest first, each with a button that clears it.
+func (s *settingsState) storageChatsPage(cx *core.Scope) core.Node {
+	st := s.storage
+	rooms := core.NewMemoFunc(cx, s.storageRooms, slices.Equal)
+	roomAt := func(i int) storageRoom {
+		list := rooms.Get()
+		if i < 0 || i >= len(list) {
+			return storageRoom{}
+		}
+		return list[i]
+	}
+
+	list := core.List{
+		TestID:        "storage-chats-list",
+		Style:         core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
+		EstimatedSize: 57,
+		Count:         func() int { return len(rooms.Get()) },
+		Key: func(i int) any {
+			if list := rooms.GetUntracked(); i < len(list) {
+				return list[i].usage.RoomID
+			}
+			return i
+		},
+		Row: func(cx *core.Scope, row core.ListRow) core.Node {
+			item := func() storageRoom { return roomAt(row.Index()) }
+			clear := s.storageClearButton(cx,
+				func() string { return locales.SettingsStorageClearItem(cx, item().name) },
+				func() string { return string(item().usage.RoomID) },
+				func() bool { return item().usage.Count == 0 },
+				func() {
+					roomID := item().usage.RoomID
+					if roomID == "" {
+						return
+					}
+					s.clearStorage(string(roomID), func(ctx context.Context, svc *matrix.Service) (int64, error) {
+						return svc.ClearRoomCachedMedia(ctx, roomID)
+					})
+				},
+			)
+			return core.View{
+				LabelFunc: func() string { return item().name },
+				Children: []core.Node{
+					core.View{
+						StyleFunc: func() core.Style {
+							st := core.Style{Height: core.Pt(1), Background: s.app.palette().Hairline}
+							if row.Index() == 0 {
+								st.Display = core.DisplayNone
+							}
+							return st
+						},
+					},
+					core.View{
+						Style: core.Style{
+							Direction:  core.Row,
+							AlignItems: core.AlignCenter,
+							MinHeight:  core.Pt(56),
+							Padding:    edgesXY(14, 10),
+							Gap:        12,
+						},
+						Children: []core.Node{
+							s.app.adwAvatar(cx,
+								func() id.ContentURIString { return item().mxc },
+								func() string { return item().abbr },
+								func() int { return item().color },
+								32, 999, 13),
+							core.View{
+								Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 2},
+								Children: []core.Node{
+									core.Text{
+										ContentFunc: func() string { return item().name },
+										MaxLines:    1,
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: 14, FontWeight: core.FontWeightMedium, Color: s.app.palette().Text}
+										},
+									},
+									core.Text{
+										ContentFunc: func() string {
+											u := item().usage.MediaUsage
+											return locales.SettingsStorageUsage(cx, storageSize(u.Bytes), u.Count)
+										},
+										MaxLines: 1,
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: 12, Color: s.app.palette().Subtext0}
+										},
+									},
+								},
+							},
+							clear,
+						},
+					},
+				},
+			}
+		},
+	}
+
+	return core.View{
+		TestID: "storage-chats-page",
+		Style:  core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}},
+		Children: []core.Node{
+			core.Show{
+				When: func() bool { return len(rooms.Get()) > 0 },
+				Then: func(cx *core.Scope) core.Node {
+					return core.View{
+						StyleFunc: func() core.Style {
+							p := s.app.palette()
+							return core.Style{
+								FlexShrink:   core.Shrink(1),
+								MinHeight:    core.Pt(0),
+								Background:   p.CardBG,
+								CornerRadius: 12,
+								BorderWidth:  1,
+								BorderColor:  p.CardBorder,
+								Overflow:     core.Hidden,
+							}
+						},
+						Children: []core.Node{list},
+					}
+				},
+				Else: func(cx *core.Scope) core.Node {
+					return core.View{
+						Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+						Children: []core.Node{
+							core.Show{
+								When: func() bool { return st.usage.Get().status == storageCalculating },
+								Then: func(cx *core.Scope) core.Node {
+									return nsui.Spinner{Size: 22, LineWidth: 2.2, Tint: func() core.Color { return s.app.palette().Overlay1 }}
+								},
+								Else: func(cx *core.Scope) core.Node {
+									return s.app.adwStatusPageFunc(cx, lucide.HardDrive, func() string {
+										if st.usage.Get().status == storageUnavailable {
+											return locales.CommonUnavailable(cx)
+										}
+										return locales.SettingsStorageNoChats(cx)
+									}, nil)
+								},
+							},
+						},
+					}
+				},
+			},
 		},
 	}
 }

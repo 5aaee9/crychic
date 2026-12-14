@@ -170,14 +170,14 @@ func TestLocalizedSidebarTimestampAndPlurals(t *testing.T) {
 		t.Fatal("zh prior-year timestamp is empty")
 	}
 
-	if got := en.SettingsStorageCacheSummary(1, "0.50"); got != "1 item · 0.50 MiB" {
-		t.Fatalf("en singular cache summary = %q", got)
+	if got := en.SettingsStorageUsage("512.0 KB", 1); got != "512.0 KB · 1 item" {
+		t.Fatalf("en singular storage usage = %q", got)
 	}
-	if got := en.SettingsStorageCacheSummary(3, "1.25"); got != "3 items · 1.25 MiB" {
-		t.Fatalf("en plural cache summary = %q", got)
+	if got := en.SettingsStorageUsage("1.2 MB", 3); got != "1.2 MB · 3 items" {
+		t.Fatalf("en plural storage usage = %q", got)
 	}
-	if got := zh.SettingsStorageCacheSummary(3, "1.25"); got != "3 项 · 1.25 MiB" {
-		t.Fatalf("zh cache summary = %q", got)
+	if got := zh.SettingsStorageUsage("1.2 MB", 3); got != "1.2 MB · 3 项" {
+		t.Fatalf("zh storage usage = %q", got)
 	}
 }
 
