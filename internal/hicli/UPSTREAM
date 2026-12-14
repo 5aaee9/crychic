@@ -6,7 +6,6 @@ Fork commit: 89c56ff8f79c33291a7243da372de85df1231846
 Path mapping:
   pkg/hicli/**      -> internal/hicli/**
   pkg/slidingsync/** -> internal/hicli/slidingsync/**
-  pkg/rainbow/**    -> internal/hicli/rainbow/**
 
 Excluded:
   pkg/hicli/hitest/**
@@ -14,3 +13,4 @@ Excluded:
   pkg/hicli/dberror_cgo.go
   pkg/sqlite-wasm-js/** (not copied)
   version/** (replaced by Crychic's version)
+  pkg/rainbow/** (the /rainbow command is dropped)

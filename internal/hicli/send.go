@@ -30,7 +30,6 @@ import (
 	"crychic/internal/hicli/cmdspec"
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
-	"crychic/internal/hicli/rainbow"
 )
 
 var baseExtensions = goldmark.WithExtensions(
@@ -43,7 +42,6 @@ var baseExtensions = goldmark.WithExtensions(
 )
 
 var (
-	rainbowWithHTML = goldmark.New(baseExtensions, format.HTMLOptions, goldmark.WithExtensions(rainbow.Extension))
 	defaultNoHTML   = goldmark.New(baseExtensions, format.HTMLOptions, goldmark.WithExtensions(mdext.EscapeHTML))
 	defaultWithHTML = goldmark.New(baseExtensions, format.HTMLOptions)
 )
@@ -117,12 +115,7 @@ func (h *HiClient) getPerMessageProfiles(ctx context.Context) *event.PerMessageP
 }
 
 func parseTextFormatCommand(text string) (event.MessageEventContent, bool) {
-	if strings.HasPrefix(text, "/rainbow ") {
-		text = strings.TrimPrefix(text, "/rainbow ")
-		content := format.RenderMarkdownCustom(text, rainbowWithHTML)
-		content.FormattedBody = rainbow.ApplyColor(content.FormattedBody)
-		return content, true
-	} else if strings.HasPrefix(text, "/plain ") {
+	if strings.HasPrefix(text, "/plain ") {
 		text = strings.TrimPrefix(text, "/plain ")
 		return format.TextToContent(text), true
 	} else if strings.HasPrefix(text, "/html ") {
