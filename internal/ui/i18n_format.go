@@ -178,6 +178,16 @@ func formatStatusWithTokens(msgs locales.Messages, m *state.Message, actor, targ
 		return msgs.StatusSpaceChildAdded(actor)
 	case state.StatusSpaceChildRemoved:
 		return msgs.StatusSpaceChildRemoved(actor)
+	case state.StatusImagePackUpdated:
+		if m.StatusValue != "" {
+			return msgs.StatusImagePackUpdated(actor, m.StatusValue)
+		}
+		return msgs.StatusImagePackUpdatedGeneric(actor)
+	case state.StatusImagePackRemoved:
+		if m.StatusValue != "" {
+			return msgs.StatusImagePackRemoved(actor, m.StatusValue)
+		}
+		return msgs.StatusImagePackRemovedGeneric(actor)
 	case state.StatusGenericUpdated:
 		return msgs.StatusGenericUpdated(actor, m.StatusValue)
 	case state.StatusCallVoiceInvite:

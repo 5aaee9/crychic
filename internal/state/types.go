@@ -748,6 +748,8 @@ const (
 	StatusServerACLUpdated
 	StatusSpaceChildAdded
 	StatusSpaceChildRemoved
+	StatusImagePackUpdated
+	StatusImagePackRemoved
 	StatusGenericUpdated
 	StatusCallVoiceInvite
 	StatusCallVideoInvite

@@ -122,4 +122,31 @@ func TestConvertStateEventAndPreview(t *testing.T) {
 			t.Fatalf("unexpected banner remove status for %s: %+v", typ, rmMsg)
 		}
 	}
+
+	// 7. room image pack (MSC2545 m.room.image_pack and legacy im.ponies.room_emotes)
+	for _, typ := range []string{stateImagePack.Type, stateRoomEmotes.Type} {
+		updMsg := s.convertEvent(&database.Event{
+			ID:       id.EventID("$pack-upd-" + typ),
+			RoomID:   rid,
+			Sender:   "@alice:example.org",
+			Type:     typ,
+			StateKey: ptr.Ptr("cats"),
+			Content:  []byte(`{"pack":{"display_name":"Cats"},"images":{"meow":{"url":"mxc://example.org/meow"}}}`),
+		})
+		if updMsg == nil || !updMsg.IsStatus || updMsg.StatusKind != state.StatusImagePackUpdated || updMsg.StatusValue != "Cats" {
+			t.Fatalf("unexpected image pack update status for %s: %+v", typ, updMsg)
+		}
+		rmMsg := s.convertEvent(&database.Event{
+			ID:       id.EventID("$pack-rm-" + typ),
+			RoomID:   rid,
+			Sender:   "@alice:example.org",
+			Type:     typ,
+			StateKey: ptr.Ptr("cats"),
+			Content:  []byte(`{"images":{}}`),
+			Unsigned: []byte(`{"prev_content":{"pack":{"display_name":"Cats"}}}`),
+		})
+		if rmMsg == nil || !rmMsg.IsStatus || rmMsg.StatusKind != state.StatusImagePackRemoved || rmMsg.StatusValue != "Cats" {
+			t.Fatalf("unexpected image pack remove status for %s: %+v", typ, rmMsg)
+		}
+	}
 }

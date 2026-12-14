@@ -538,6 +538,18 @@ func (s *Service) convertStateEvent(ev *database.Event) *state.Message {
 	case event.StateServerACL.Type:
 		kind = state.StatusServerACLUpdated
 		aclChange = serverACLChange(raw, prevContent(ev.Unsigned))
+	case stateImagePack.Type, stateRoomEmotes.Type:
+		images := gjson.GetBytes(raw, "images")
+		if images.IsObject() && len(images.Map()) > 0 {
+			kind = state.StatusImagePackUpdated
+			value = strings.TrimSpace(gjson.GetBytes(raw, "pack.display_name").Str)
+		} else {
+			kind = state.StatusImagePackRemoved
+			value = strings.TrimSpace(gjson.GetBytes(ev.Unsigned, "prev_content.pack.display_name").Str)
+		}
+		if value == "" && ev.StateKey != nil {
+			value = strings.TrimSpace(*ev.StateKey)
+		}
 	case event.StateSpaceChild.Type:
 		if gjson.GetBytes(raw, "via").IsArray() && len(gjson.GetBytes(raw, "via").Array()) > 0 {
 			kind = state.StatusSpaceChildAdded
