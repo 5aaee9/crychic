@@ -303,6 +303,33 @@ func (m *MediaManager) uploadBytesWithProgress(ctx context.Context, data []byte,
 	return mxc, &event.EncryptedFileInfo{EncryptedFile: *enc, URL: mxc}, nil
 }
 
+// keepUploadedFile copies the sent file into the media cache, so playing or
+// saving it does not download it again.
+func (m *MediaManager) keepUploadedFile(mxc id.ContentURIString, filePath string, ref FileRef) {
+	if m.cache == nil || ref.Size > m.cache.MaxBytes() {
+		return
+	}
+	in, err := os.Open(filePath)
+	if err != nil {
+		return
+	}
+	defer in.Close()
+	out, err := m.cache.CreateMediaFile()
+	if err != nil {
+		return
+	}
+	_, err = io.Copy(out, in)
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		_, err = m.cache.PutMediaFile(context.Background(), mediaFileKey(mxc), ref.fileExt(), out.Name())
+	}
+	if err != nil {
+		_ = os.Remove(out.Name())
+	}
+}
+
 type bytesReadSeekCloser struct{ *bytes.Reader }
 
 func (bytesReadSeekCloser) Close() error { return nil }
@@ -466,7 +493,11 @@ func (m *MediaManager) UploadMedia(
 		if mi, err := decodeMedia(context.Background(), shown, req.maxEdge, req.animated, req.pixels); err == nil {
 			m.storeMem(req.memKey, mi)
 		}
+		if orig := mediaOrigDiskKey(mxc, encFile != nil); m.cache != nil && orig != req.diskKey && int64(len(raw)) <= maxAttachmentCacheBytes {
+			_ = m.cache.PutMedia(context.Background(), orig, mimeType, raw)
+		}
 	}
+	m.keepUploadedFile(mxc, filePath, FileRef{MXC: mxc, Name: filename, MIME: mimeType, Size: fileSize})
 
 	return &UploadedMedia{
 		Content: content,

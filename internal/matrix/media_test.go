@@ -611,3 +611,42 @@ func TestDecodeFailurePreservesErrorAndAvoidsBackoffMasking(t *testing.T) {
 		t.Fatalf("second 404 Fetch err = %v, want ErrMediaBackoff", err)
 	}
 }
+
+func TestUploadMediaKeepsSentFile(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.Contains(r.URL.Path, "/upload") {
+			t.Errorf("unexpected request %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_, _ = w.Write([]byte(`{"content_uri":"mxc://example.org/doc"}`))
+	}))
+	t.Cleanup(srv.Close)
+	cli, err := mautrix.NewClient(srv.URL, "@me:example.org", "token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := cache.Open(filepath.Join(t.TempDir(), "cache.db"), 1<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	mm := NewMediaManager(&fakeMediaSession{cli: cli}, store)
+	path := filepath.Join(t.TempDir(), "notes.txt")
+	if err := os.WriteFile(path, []byte("hello"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, encrypt := range []bool{false, true} {
+		up, err := mm.UploadMedia(context.Background(), path, "notes.txt", "", encrypt, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := mm.MediaFile(context.Background(), FileRef{MXC: up.MXC, File: up.Content.File, Name: "notes.txt"}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b, _ := os.ReadFile(got); string(b) != "hello" {
+			t.Fatalf("cached file = %q, want the sent plaintext", b)
+		}
+	}
+}
