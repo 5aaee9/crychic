@@ -26,7 +26,7 @@ func (s *Service) acquireRoomPagination(ctx context.Context, roomID id.RoomID, f
 	s.mu.Lock()
 	q := s.paginationQueue[roomID]
 	i := len(q)
-	if foreground {
+	if foreground && len(q) > 1 {
 		for i > 1 && !q[i-1].foreground {
 			i--
 		}
