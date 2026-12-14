@@ -262,7 +262,6 @@ func newChatView(host chatHost) *chatView {
 	}
 }
 
-// BindSignals attaches chatView's reactive signals to the chat pane scope.
 // ResetForAccountSwitch clears room-indexed timeline caches and pending jumps
 // so switching accounts never matches a previous account's room stamp or slots.
 func (v *chatView) ResetForAccountSwitch() {
@@ -312,6 +311,7 @@ func (v *chatView) ResetForAccountSwitch() {
 	}
 }
 
+// BindSignals attaches chatView's reactive signals to the chat pane scope.
 func (v *chatView) BindSignals(cx *core.Scope) {
 	v.mu.Lock()
 	v.bindCx = cx

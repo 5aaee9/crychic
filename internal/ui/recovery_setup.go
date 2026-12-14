@@ -25,6 +25,14 @@ type recoveryPlan struct {
 }
 
 func (a *App) resetEncryptionPlan() (*recoveryPlan, error) {
+	return a.resetEncryptionPlanFor(func() *matrix.Service { return a.matrix })
+}
+
+func (a *App) authResetEncryptionPlan() (*recoveryPlan, error) {
+	return a.resetEncryptionPlanFor(a.authService)
+}
+
+func (a *App) resetEncryptionPlanFor(svcFn func() *matrix.Service) (*recoveryPlan, error) {
 	r, err := matrix.NewEncryptionReset()
 	if err != nil {
 		return nil, err
@@ -32,19 +40,19 @@ func (a *App) resetEncryptionPlan() (*recoveryPlan, error) {
 	return &recoveryPlan{
 		Key: r.Key.String(),
 		Apply: func(ctx context.Context, auth *matrix.UIAuth) error {
-			return a.resetEncryption(ctx, r, auth)
+			return a.resetEncryptionFor(ctx, svcFn(), r, auth)
 		},
 	}, nil
 }
 
-func (a *App) resetEncryption(ctx context.Context, r *matrix.EncryptionReset, auth *matrix.UIAuth) error {
+func (a *App) resetEncryptionFor(ctx context.Context, svc *matrix.Service, r *matrix.EncryptionReset, auth *matrix.UIAuth) error {
 	if a.resetEncryptionFn != nil {
 		return a.resetEncryptionFn(ctx, r, auth)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return matrix.ErrClientUnavailable
 	}
-	return a.matrix.ResetEncryption(ctx, r, auth)
+	return svc.ResetEncryption(ctx, r, auth)
 }
 
 func (a *App) changeRecoveryKeyPlan() (*recoveryPlan, error) {

@@ -22,11 +22,24 @@ func (a *App) adwAvatar(
 	radius core.Points,
 	fontSize core.Points,
 ) core.Node {
+	return a.adwAvatarForService(cx, nil, mxc, abbr, colorIdx, size, radius, fontSize)
+}
+
+func (a *App) adwAvatarForService(
+	cx *core.Scope,
+	svc *matrix.Service,
+	mxc func() id.ContentURIString,
+	abbr func() string,
+	colorIdx func() int,
+	size core.Points,
+	radius core.Points,
+	fontSize core.Points,
+) core.Node {
 	// One size for every avatar, so each is fetched, decoded and kept once
 	// however many places show it.
 	const fetchSize = 96
 
-	avatar := a.trackMedia(cx, func() matrix.MediaRef {
+	avatar := a.trackMediaFor(cx, svc, func() matrix.MediaRef {
 		return matrix.MediaRef{MXC: mxc(), Use: matrix.MediaAvatar, Size: fetchSize}
 	}, nil)
 

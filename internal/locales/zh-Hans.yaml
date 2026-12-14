@@ -2040,7 +2040,5 @@ accountSessionExpiredToast: "{user} 会话已失效，已退出登录"
 accountErrDuplicate: 该账号已登录
 accountErrNotFound: 未找到账号
 accountErrPendingNotReady: 账号登录尚未完成
-settingsScopeAccount: 当前账号
-settingsScopeApp: 应用
-settingsStorageAllAccountsSummary: "{count} 项 · {size} MB（全部账号共 {total} MB）"
+settingsStorageAllAccountsSummary: "{count} 项 · {size} MiB（全部账号共 {total} MiB）"
 loginAddAccountTitle: 添加账号

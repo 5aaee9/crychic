@@ -1150,124 +1150,13 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 }
 
 func (a *App) userBar(cx *core.Scope) core.Node {
-	displayName := func() string {
-		_ = a.rev.Get()
-		var s string
-		a.store.WithRLock(func(st *state.Store) { s = st.Account.DisplayName })
-		if s == "" {
-			return locales.CommonUser(cx)
-		}
-		return s
-	}
-	avatarMXC := func() id.ContentURIString {
-		_ = a.rev.Get()
-		var u id.ContentURIString
-		a.store.WithRLock(func(st *state.Store) { u = st.Account.AvatarMXC })
-		return u
-	}
 	userID := func() string {
 		_ = a.rev.Get()
 		var s string
-		a.store.WithRLock(func(st *state.Store) { s = string(st.Account.UserID) })
+		if a.store != nil {
+			a.store.WithRLock(func(st *state.Store) { s = string(st.Account.UserID) })
+		}
 		return s
-	}
-	profileChip := core.View{
-		Tooltip: a.tooltipFunc(func() string { return locales.SidebarEditProfileTooltip(cx) }),
-		OnPress: func(core.PressEvent) { a.openSettingsTab("profile") },
-		StyleFunc: func() core.Style {
-			return core.Style{
-				Direction:    core.Row,
-				AlignItems:   core.AlignCenter,
-				Gap:          10,
-				Padding:      core.Edges{Left: 4, Top: 4, Right: 8, Bottom: 4},
-				CornerRadius: 8,
-				FlexGrow:     1,
-				MinWidth:     core.Pt(0),
-				Hover:        &core.Style{Background: a.palette().HoverBG},
-			}
-		},
-		Children: []core.Node{
-			core.View{
-				Style: core.Style{
-					Width:    core.Pt(34),
-					Height:   core.Pt(34),
-					Position: core.Relative,
-				},
-				Children: []core.Node{
-					a.adwAvatar(
-						cx,
-						avatarMXC,
-						func() string { return state.AbbrFor(displayName()) },
-						func() int { return state.ColorIndexFor(userID()) },
-						34, 999, 13.5,
-					),
-					core.Show{
-						When: a.loggingOut.Get,
-						Then: func(cx *core.Scope) core.Node {
-							return core.View{
-								TestID: "sidebar-logging-out",
-								StyleFunc: func() core.Style {
-									return core.Style{
-										Position: core.Absolute, Left: core.Pt(0), Top: core.Pt(0), Width: core.Pt(34), Height: core.Pt(34),
-										CornerRadius: 999, Background: a.palette().RailBG.Faded(0.7),
-										AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
-									}
-								},
-								Children: []core.Node{nsui.Spinner{Size: 18, LineWidth: 2, Tint: func() core.Color { return a.palette().Text }}},
-							}
-						},
-					},
-					// The presence others see; none while it is unknown.
-					core.Show{
-						When: func() bool { return a.userPresence(id.UserID(userID())) != state.PresenceUnknown },
-						Then: func(cx *core.Scope) core.Node {
-							return core.View{
-								StyleFunc: func() core.Style {
-									p := a.palette()
-									return core.Style{
-										Position:     core.Absolute,
-										Right:        core.Pt(-1),
-										Bottom:       core.Pt(-1),
-										Width:        core.Pt(10),
-										Height:       core.Pt(10),
-										CornerRadius: 999,
-										Background:   presenceColor(p, a.userPresence(id.UserID(userID()))),
-										BorderWidth:  2,
-										BorderColor:  p.RailBG,
-									}
-								},
-							}
-						},
-					},
-				},
-			},
-			core.View{
-				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)},
-				Children: []core.Node{
-					core.Text{
-						ContentFunc: displayName,
-						MaxLines:    1,
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FontSize:   13.5,
-								FontWeight: core.FontWeightBold,
-								Color:      a.palette().Text,
-							}
-						},
-					},
-					core.Text{
-						ContentFunc: userID,
-						MaxLines:    1,
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FontSize: 11.5,
-								Color:    a.palette().Overlay1,
-							}
-						},
-					},
-				},
-			},
-		},
 	}
 
 	return core.View{
@@ -1286,11 +1175,11 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 			}
 		},
 		Children: []core.Node{
-			// Profile chip with quick account context menu
+			// Account switcher chip (left-click) with quick context menu (right-click)
 			a.adwContextMenu(
 				core.Style{FlexGrow: 1, MinWidth: core.Pt(0)},
 				nil,
-				profileChip,
+				a.userAccountChip(cx),
 				a.adwContextMenuItemFunc(lucide.User, func() string { return locales.SidebarEditProfile(cx) }, func() {
 					a.openSettingsTab("profile")
 				}),

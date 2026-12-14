@@ -1,0 +1,317 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package ui
+
+import (
+	"testing"
+	"time"
+
+	"github.com/nsgo-dev/nsgo/nsgotest"
+	"github.com/rs/zerolog"
+	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/config"
+	"crychic/internal/matrix"
+	"crychic/internal/secretstore/secretstoretest"
+	"crychic/internal/state"
+)
+
+func newMultiAccountTestApp(t *testing.T) (*App, *matrix.AccountManager, *matrix.AccountSession, *matrix.AccountSession, *nsgotest.App) {
+	t.Helper()
+	dirs := config.Dirs{Config: t.TempDir(), Data: t.TempDir(), Cache: t.TempDir(), Logs: t.TempDir()}
+	if err := config.EnsureDirs(dirs); err != nil {
+		t.Fatal(err)
+	}
+	prefs := config.DefaultPreferences()
+	prefsStore := config.NewPrefsStore(dirs.Config, prefs)
+	secrets := &secretstoretest.Memory{}
+	mgr := matrix.NewAccountManager(dirs, prefsStore, zerolog.Nop(), secrets)
+	t.Cleanup(mgr.FlushAndStop)
+
+	if err := mgr.LoadLocal(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	addAccount := func(user id.UserID, display string, roomID id.RoomID, roomName string) *matrix.AccountSession {
+		sess, err := mgr.BeginAddAccount(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		sess.Store.WithLock(func(st *state.Store) {
+			st.Account.Initialized = true
+			st.Account.LoggedIn = true
+			st.Account.Verified = true
+			st.Account.UserID = user
+			st.Account.DisplayName = display
+			st.Account.HomeserverURL = "https://example.org"
+			st.Account.SyncStatus = "ok"
+			st.Rooms[roomID] = &state.Room{
+				ID:   roomID,
+				Name: roomName,
+				Abbr: state.AbbrFor(roomName),
+			}
+			st.UpsertMessageLocked(roomID, &state.Message{
+				EventID:    id.EventID("$m-" + roomName),
+				RoomID:     roomID,
+				Sender:     "@other:example.org",
+				SenderName: "Other",
+				Body:       "Hello in " + roomName,
+				Timestamp:  time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC),
+			})
+		})
+		committed, err := mgr.CommitPendingAccount()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return committed
+	}
+
+	sessA := addAccount("@alice:example.org", "Alice", "!alpha:example.org", "Alpha Room")
+	sessB := addAccount("@bob:example.org", "Bob", "!beta:example.org", "Beta Room")
+	// Start on Alice so both accounts are loaded and Alice is active.
+	if _, err := mgr.SwitchAccount(sessA.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	a := NewApp(dirs, prefsStore, sessA.Store)
+	a.BindAccountManager(mgr)
+	drv := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720))
+	drv.Settle()
+	return a, mgr, sessA, sessB, drv
+}
+
+func TestMultiAccountSwitcherSwitchesAndIsolatesState(t *testing.T) {
+	a, _, sessA, sessB, drv := newMultiAccountTestApp(t)
+
+	// Mark Bob's room with an unread highlight so the switcher shows an unread dot.
+	sessB.Store.WithLock(func(st *state.Store) {
+		st.Rooms["!beta:example.org"].UnreadHighlights = 2
+		st.Rooms["!beta:example.org"].UnreadNotifs = 2
+	})
+	a.bumpAccountRev()
+	drv.Settle()
+
+	// Alice is active: Alpha Room is visible, unread dot for Bob appears on switcher trigger.
+	drv.Find("text:Alpha Room")
+	drv.Find("id:account-switcher-unread-dot")
+
+	// Open Alpha Room and type an unsent draft; also set Alice's room sort to Name.
+	drv.Press("text:Alpha Room")
+	drv.Settle()
+	a.composer.text.Set("draft for alice")
+	a.setRoomSort(config.RoomSortName)
+	a.setPrivateReadReceipts(true)
+	drv.Settle()
+
+	// Open switcher popover and switch to Bob.
+	drv.Press("id:account-switcher-trigger")
+	drv.Settle()
+	drv.Find("id:account-switcher-popover")
+	drv.Find("id:account-switcher-popover >> text:@alice:example.org")
+	drv.Find("id:account-switcher-popover >> text:@bob:example.org")
+	drv.Find("id:account-switcher-popover >> text:2")
+
+	drv.Press("id:account-switcher-row-" + sessB.ID)
+	drv.Settle()
+
+	if got := a.activeAccountKey(); got != sessB.ID {
+		t.Fatalf("activeAccountKey = %q, want %q", got, sessB.ID)
+	}
+	drv.Find("text:Beta Room")
+	if a.roomSort.Get() != config.RoomSortActivity {
+		t.Fatalf("Bob roomSort = %q, want default activity", a.roomSort.Get())
+	}
+	if a.privateReadReceipts.Get() {
+		t.Fatal("Bob inherited Alice's PrivateReadReceipts")
+	}
+	if got := a.composer.text.Get(); got != "" {
+		t.Fatalf("Bob inherited Alice's draft: %q", got)
+	}
+
+	// Open Beta Room and write Bob's draft.
+	drv.Press("text:Beta Room")
+	drv.Settle()
+	a.composer.text.Set("draft for bob")
+	drv.Settle()
+
+	// Switch back to Alice: Alpha Room, draft, sort, and privacy prefs restore cleanly.
+	drv.Press("id:account-switcher-trigger")
+	drv.Settle()
+	drv.Press("id:account-switcher-row-" + sessA.ID)
+	drv.Settle()
+
+	if got := a.activeAccountKey(); got != sessA.ID {
+		t.Fatalf("activeAccountKey = %q, want %q", got, sessA.ID)
+	}
+	if got := a.selectedRoom.Get(); got != "!alpha:example.org" {
+		t.Fatalf("selectedRoom = %q, want !alpha:example.org", got)
+	}
+	if got := a.composer.text.Get(); got != "draft for alice" {
+		t.Fatalf("Alice draft = %q, want %q", got, "draft for alice")
+	}
+	if a.roomSort.Get() != config.RoomSortName {
+		t.Fatalf("Alice roomSort = %q, want name", a.roomSort.Get())
+	}
+	if !a.privateReadReceipts.Get() {
+		t.Fatal("Alice PrivateReadReceipts was not restored")
+	}
+
+	// Right-click on the account switcher trigger still opens the account context menu.
+	drv.RightClick("id:account-switcher-trigger")
+	drv.Settle()
+	drv.Find("text:Copy Matrix ID")
+}
+
+func TestMultiAccountAddAccountAndCancelDiscardsPending(t *testing.T) {
+	a, mgr, sessA, _, drv := newMultiAccountTestApp(t)
+
+	drv.Press("id:account-switcher-trigger")
+	drv.Settle()
+	drv.Press("id:account-switcher-add")
+	waitUntil(t, drv, "addingAccount becomes true", func() bool {
+		return a.addingAccount.Get() && mgr.PendingSession() != nil
+	})
+
+	drv.Find("id:login-back-button")
+	drv.Find("text:Add account")
+
+	// Back cancels add-account, removes the pending session, and returns to Alice.
+	drv.Press("id:login-back-button")
+	waitUntil(t, drv, "pending session discarded and workspace restored", func() bool {
+		return !a.addingAccount.Get() && mgr.PendingSession() == nil
+	})
+	if got := a.activeAccountKey(); got != sessA.ID {
+		t.Fatalf("activeAccountKey = %q, want %q", got, sessA.ID)
+	}
+	drv.Find("text:Alpha Room")
+}
+
+func TestMultiAccountDuplicateLoginRejected(t *testing.T) {
+	a, mgr, sessA, _, drv := newMultiAccountTestApp(t)
+
+	drv.Press("id:account-switcher-trigger")
+	drv.Settle()
+	drv.Press("id:account-switcher-add")
+	waitUntil(t, drv, "pending session ready", func() bool {
+		return a.addingAccount.Get() && mgr.PendingSession() != nil
+	})
+
+	// Simulate signing in with an already signed-in UserID on the pending session.
+	pending := mgr.PendingSession()
+	pending.Store.WithLock(func(st *state.Store) {
+		st.Account.LoggedIn = true
+		st.Account.UserID = "@alice:example.org"
+	})
+	a.handlePendingStateChange(a.rootCx, pending)
+
+	waitUntil(t, drv, "duplicate pending session replaced", func() bool {
+		cur := mgr.PendingSession()
+		return !a.pendingCommitBusy && cur != nil && cur.ID != pending.ID
+	})
+	if mgr.AccountCount() != 2 {
+		t.Fatalf("AccountCount = %d, want 2", mgr.AccountCount())
+	}
+	if a.activeAccountKey() != sessA.ID {
+		t.Fatalf("activeAccountKey = %q, want %q", a.activeAccountKey(), sessA.ID)
+	}
+}
+
+func TestMultiAccountLogoutSwitchesToRemainingAndThenLogin(t *testing.T) {
+	a, mgr, _, sessB, drv := newMultiAccountTestApp(t)
+
+	// Open switcher and perform 2-step logout of Alice.
+	drv.Press("id:account-switcher-trigger")
+	drv.Settle()
+	drv.Press("id:account-switcher-logout")
+	drv.Settle()
+	drv.Find("id:account-switcher-logout-cancel")
+	drv.Press("id:account-switcher-logout")
+
+	waitUntil(t, drv, "switched to Bob after Alice logged out", func() bool {
+		return !a.loggingOut.Get() && a.activeAccountKey() == sessB.ID && mgr.AccountCount() == 1
+	})
+	drv.Find("text:Beta Room")
+
+	// Log out Bob (the last account) -> transitions to login view with fresh pending session.
+	drv.Press("id:account-switcher-trigger")
+	drv.Settle()
+	drv.Press("id:account-switcher-logout")
+	drv.Settle()
+	drv.Press("id:account-switcher-logout")
+
+	waitUntil(t, drv, "all accounts logged out and login screen shown", func() bool {
+		return !a.loggingOut.Get() && mgr.AccountCount() == 0 && mgr.PendingSession() != nil
+	})
+	drv.Find("text:Choose a Homeserver")
+}
+
+func TestMultiAccountNotificationRoutingAndBadgeAggregation(t *testing.T) {
+	a, mgr, sessA, sessB, drv := newMultiAccountTestApp(t)
+
+	// Unread highlights across both accounts aggregate into the dock badge.
+	sessA.Store.WithLock(func(st *state.Store) {
+		st.Rooms["!alpha:example.org"].UnreadHighlights = 1
+	})
+	sessB.Store.WithLock(func(st *state.Store) {
+		st.Rooms["!beta:example.org"].UnreadHighlights = 3
+	})
+	a.bumpAccountRev()
+	drv.Settle()
+	if got := mgr.TotalBadgeCount(); got != 4 {
+		t.Fatalf("TotalBadgeCount = %d, want 4", got)
+	}
+
+	// Notification IDs encode accountID cleanly and round-trip.
+	nid := notificationIDOf(matrix.Notification{
+		AccountID: sessB.ID,
+		RoomID:    "!beta:example.org",
+	})
+	accID, rid, root, ok := parseNotificationID(nid)
+	if !ok || accID != sessB.ID || rid != "!beta:example.org" || root != "" {
+		t.Fatalf("parseNotificationID(%q) = (%q, %q, %q, %v)", nid, accID, rid, root, ok)
+	}
+
+	// Thread notification ID also preserves accountID and thread root.
+	tnid := notificationIDOf(matrix.Notification{
+		AccountID:  sessB.ID,
+		RoomID:     "!beta:example.org",
+		ThreadRoot: "$root1",
+	})
+	accID, rid, root, ok = parseNotificationID(tnid)
+	if !ok || accID != sessB.ID || rid != "!beta:example.org" || root != "$root1" {
+		t.Fatalf("parseNotificationID(%q) = (%q, %q, %q, %v)", tnid, accID, rid, root, ok)
+	}
+
+	// Pressing Bob's notification switches to Bob and opens Beta Room.
+	a.OnAccountNotification(matrix.Notification{
+		AccountID:          sessB.ID,
+		AccountUserID:      "@bob:example.org",
+		AccountDisplayName: "Bob",
+		RoomID:             "!beta:example.org",
+		RoomName:           "Beta Room",
+		Sender:             "Other",
+		Text:               "Ping Bob",
+	})
+	drv.Settle()
+	if len(drv.Notifications) == 0 {
+		t.Fatal("expected background account notification to be posted")
+	}
+	if drv.Notifications[len(drv.Notifications)-1].ID != nid {
+		t.Fatalf("notification ID = %q, want %q", drv.Notifications[len(drv.Notifications)-1].ID, nid)
+	}
+	drv.PressNotification(nid)
+	drv.Settle()
+	if got := a.activeAccountKey(); got != sessB.ID {
+		t.Fatalf("activeAccountKey after notification press = %q, want %q", got, sessB.ID)
+	}
+	if got := a.selectedRoom.Get(); got != "!beta:example.org" {
+		t.Fatalf("selectedRoom after notification press = %q, want !beta:example.org", got)
+	}
+
+	// Silencing Bob's account prefs suppresses Bob's highlights from TotalBadgeCount.
+	sessB.Prefs.SetNotificationsEnabled(false)
+	if got := mgr.TotalBadgeCount(); got != 1 {
+		t.Fatalf("TotalBadgeCount with Bob silenced = %d, want 1", got)
+	}
+}

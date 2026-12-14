@@ -2185,7 +2185,5 @@ accountSessionExpiredToast: "Signed out of {user} because the session expired"
 accountErrDuplicate: This account is already signed in
 accountErrNotFound: Account not found
 accountErrPendingNotReady: Account sign-in is not complete
-settingsScopeAccount: Account
-settingsScopeApp: Application
-settingsStorageAllAccountsSummary: "{count} items · {size} MB ({total} MB across all accounts)"
+settingsStorageAllAccountsSummary: "{count, plural, one {1 item} other {# items}} · {size} MiB ({total} MiB total)"
 loginAddAccountTitle: Add account

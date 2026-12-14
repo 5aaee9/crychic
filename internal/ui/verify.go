@@ -13,16 +13,24 @@ import (
 	nsui "github.com/nsgo-dev/nsgo/ui"
 
 	"crychic/internal/locales"
+	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
 
-// verificationMemo tracks the store's interactive verification, notifying
-// readers only when it changes.
+// verificationMemo tracks the active store's interactive verification.
 func (a *App) verificationMemo(cx *core.Scope) *core.Memo[state.Verification] {
+	return a.verificationMemoFor(cx, func() *state.Store { return a.store })
+}
+
+func (a *App) verificationMemoFor(cx *core.Scope, storeFn func() *state.Store) *core.Memo[state.Verification] {
 	return core.NewMemoFunc(cx, func() state.Verification {
 		_ = a.rev.Get()
+		st := storeFn()
+		if st == nil {
+			return state.Verification{}
+		}
 		var v state.Verification
-		a.store.WithRLock(func(st *state.Store) { v = st.Verification })
+		st.WithRLock(func(s *state.Store) { v = s.Verification })
 		return v
 	}, state.Verification.Equal)
 }
@@ -32,15 +40,20 @@ func (a *App) verificationMemo(cx *core.Scope) *core.Memo[state.Verification] {
 // the step title scale (24pt on the full-window login page, 18pt inside the
 // workspace dialog); errMsg receives action errors.
 func (a *App) verificationPanel(cx *core.Scope, verification *core.Memo[state.Verification], dismissLabel func() string, headingSize core.Points, errMsg *core.Signal[string]) core.Node {
+	return a.verificationPanelFor(cx, func() *matrix.Service { return a.matrix }, verification, dismissLabel, headingSize, errMsg)
+}
+
+func (a *App) verificationPanelFor(cx *core.Scope, svcFn func() *matrix.Service, verification *core.Memo[state.Verification], dismissLabel func() string, headingSize core.Points, errMsg *core.Signal[string]) core.Node {
 	busy := core.NewSignal(cx, false)
-	run := func(fn func(ctx context.Context) error) {
-		if busy.Get() || a.matrix == nil {
+	run := func(fn func(ctx context.Context, svc *matrix.Service) error) {
+		svc := svcFn()
+		if busy.Get() || svc == nil {
 			return
 		}
 		busy.Set(true)
 		errMsg.Set("")
 		go func() {
-			err := fn(context.Background())
+			err := fn(context.Background(), svc)
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
@@ -51,12 +64,12 @@ func (a *App) verificationPanel(cx *core.Scope, verification *core.Memo[state.Ve
 	}
 	cancel := func(mismatch bool) func() {
 		return func() {
-			run(func(ctx context.Context) error { return a.matrix.CancelVerification(ctx, mismatch) })
+			run(func(ctx context.Context, svc *matrix.Service) error { return svc.CancelVerification(ctx, mismatch) })
 		}
 	}
 	dismiss := func() {
-		if a.matrix != nil {
-			a.matrix.DismissVerification()
+		if svc := svcFn(); svc != nil {
+			svc.DismissVerification()
 		}
 	}
 	otherDevice := func() string {
@@ -80,7 +93,7 @@ func (a *App) verificationPanel(cx *core.Scope, verification *core.Memo[state.Ve
 				},
 				nil,
 				a.adwPillButton(cx, func() string { return locales.VerifyAccept(cx) }, adwButtonSuggested, func() {
-					run(a.matrix.AcceptVerification)
+					run(func(ctx context.Context, svc *matrix.Service) error { return svc.AcceptVerification(ctx) })
 				}),
 				a.adwCompactButton(cx, func() string { return locales.VerifyDecline(cx) }, adwButtonFlat, cancel(false)),
 			)
@@ -100,7 +113,7 @@ func (a *App) verificationPanel(cx *core.Scope, verification *core.Memo[state.Ve
 			actions := []core.Node{}
 			if verification.GetUntracked().EmojiAvailable {
 				actions = append(actions, a.adwCompactButton(cx, func() string { return locales.VerifyCompareEmojiInstead(cx) }, adwButtonRegular, func() {
-					run(a.matrix.StartEmojiVerification)
+					run(func(ctx context.Context, svc *matrix.Service) error { return svc.StartEmojiVerification(ctx) })
 				}))
 			}
 			actions = append(actions, a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonFlat, cancel(false)))
@@ -114,7 +127,7 @@ func (a *App) verificationPanel(cx *core.Scope, verification *core.Memo[state.Ve
 				func() string { return locales.VerifyConfirmScanDesc(cx, otherDevice()) },
 				nil,
 				a.adwPillButton(cx, func() string { return locales.CommonYes(cx) }, adwButtonSuggested, func() {
-					run(a.matrix.ConfirmQRScan)
+					run(func(ctx context.Context, svc *matrix.Service) error { return svc.ConfirmQRScan(ctx) })
 				}),
 				a.adwCompactButton(cx, func() string { return locales.CommonNo(cx) }, adwButtonFlat, cancel(true)),
 			)
@@ -128,7 +141,7 @@ func (a *App) verificationPanel(cx *core.Scope, verification *core.Memo[state.Ve
 				},
 				a.sasView(cx, verification),
 				a.adwPillButton(cx, func() string { return locales.VerifyTheyMatch(cx) }, adwButtonSuggested, func() {
-					run(a.matrix.ConfirmVerification)
+					run(func(ctx context.Context, svc *matrix.Service) error { return svc.ConfirmVerification(ctx) })
 				}),
 				a.adwCompactButton(cx, func() string { return locales.VerifyTheyDontMatch(cx) }, adwButtonFlat, cancel(true)),
 			)
@@ -270,20 +283,25 @@ func (a *App) verifyDeviceStep(
 	type encryptionState struct{ checked, crossSigning, recoveryKey bool }
 	enc := core.NewMemo(cx, func() encryptionState {
 		_ = a.rev.Get()
+		st := a.authStore()
+		if st == nil {
+			return encryptionState{}
+		}
 		var e encryptionState
-		a.store.WithRLock(func(st *state.Store) {
-			e = encryptionState{st.Account.VerificationChecked, st.Account.HasCrossSigning, st.Account.HasSSSS}
+		st.WithRLock(func(s *state.Store) {
+			e = encryptionState{s.Account.VerificationChecked, s.Account.HasCrossSigning, s.Account.HasSSSS}
 		})
 		return e
 	})
 	startSelfVerification := func() {
-		if busy.Get() || a.matrix == nil {
+		svc := a.authService()
+		if busy.Get() || svc == nil {
 			return
 		}
 		busy.Set(true)
 		errMsg.Set("")
 		go func() {
-			err := a.matrix.StartSelfVerification(context.Background())
+			err := svc.StartSelfVerification(context.Background())
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
@@ -291,6 +309,13 @@ func (a *App) verifyDeviceStep(
 				}
 			})
 		}()
+	}
+	isAdding := func() bool { return a.addingAccount != nil && a.addingAccount.Get() }
+	exitLabel := func() string {
+		if isAdding() {
+			return locales.CommonCancel(cx)
+		}
+		return locales.CommonLogOut(cx)
 	}
 	logOut := func() { a.logOut(cx, nil) }
 	chevron := func(spinning func() bool) core.Node {
@@ -318,7 +343,7 @@ func (a *App) verifyDeviceStep(
 	return core.Show{
 		When: func() bool { return verification.Get().Phase != state.VerificationIdle },
 		Then: func(cx *core.Scope) core.Node {
-			return a.verificationPanel(cx, verification, func() string { return locales.CommonBack(cx) }, 24, errMsg)
+			return a.verificationPanelFor(cx, a.authService, verification, func() string { return locales.CommonBack(cx) }, 24, errMsg)
 		},
 		Else: func(cx *core.Scope) core.Node {
 			return core.Dynamic(func(cx *core.Scope) core.Node {
@@ -333,10 +358,10 @@ func (a *App) verifyDeviceStep(
 							Description: func() string { return locales.RecoverySetUpDesc(cx) },
 							Action:      func() string { return locales.RecoverySetUpAction(cx) },
 						},
-						NewPlan:     a.resetEncryptionPlan,
+						NewPlan:     a.authResetEncryptionPlan,
 						HeadingSize: 24,
 						ErrMsg:      errMsg,
-						CancelLabel: func() string { return locales.CommonLogOut(cx) },
+						CancelLabel: exitLabel,
 						OnCancel:    logOut,
 					})
 				}
@@ -354,7 +379,7 @@ func (a *App) verifyDeviceStep(
 								Action:      func() string { return locales.RecoveryResetAction(cx) },
 								Destructive: true,
 							},
-							NewPlan:     a.resetEncryptionPlan,
+							NewPlan:     a.authResetEncryptionPlan,
 							HeadingSize: 24,
 							ErrMsg:      errMsg,
 							CancelLabel: func() string { return locales.CommonCancel(cx) },
@@ -391,7 +416,7 @@ func (a *App) verifyDeviceStep(
 					return a.verificationStep(cx, func() string { return locales.VerifyThisDeviceTitle(cx) }, 24,
 						func() string { return locales.VerifyThisDeviceDesc(cx) },
 						a.adwBoxedList(cx, rows...),
-						a.adwCompactButtonBusy(cx, func() string { return locales.CommonLogOut(cx) }, adwButtonFlat, nil, a.loggingOut.Get, logOut),
+						a.adwCompactButtonBusy(cx, exitLabel, adwButtonFlat, nil, a.loggingOut.Get, logOut),
 					)
 				})
 			})

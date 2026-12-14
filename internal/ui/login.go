@@ -40,7 +40,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 	password := core.NewSignal(cx, "")
 	recoveryKey := core.NewSignal(cx, "")
 	verifyBy := core.NewSignal(cx, verifyChoose)
-	verification := a.verificationMemo(cx)
+	verification := a.verificationMemoFor(cx, a.authStore)
 
 	checkingTarget := core.NewSignal(cx, "")
 	busy := core.NewSignal(cx, false)
@@ -60,9 +60,11 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 			fn()
 		}
 	}
+	cx.Cleanup(cancelLoginWait)
 
 	checkServer := func(slotKey, target string) {
-		if busy.Get() || a.matrix == nil {
+		svc := a.authService()
+		if busy.Get() || svc == nil {
 			return
 		}
 		if target == "" {
@@ -75,7 +77,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 15_000_000_000)
 			defer cancel()
-			info, err := a.matrix.DiscoverAndGetFlows(ctx, target)
+			info, err := svc.DiscoverAndGetFlows(ctx, target)
 			cx.Post(func() {
 				busy.Set(false)
 				checkingTarget.Set("")
@@ -142,12 +144,13 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 
 	doBrowserLogin := func() {
 		info := loginInfo.Get()
-		if info == nil || busy.Get() || isWaiting() || a.matrix == nil {
+		svc := a.authService()
+		if info == nil || busy.Get() || isWaiting() || svc == nil {
 			return
 		}
 		lang := i18n.Language(cx)
 		startLoginWait(waitingBrowser, func(ctx context.Context, _ int) error {
-			return a.matrix.LoginBrowser(ctx, info, func(acceptLang string) matrix.AuthCallbackCopy {
+			return svc.LoginBrowser(ctx, info, func(acceptLang string) matrix.AuthCallbackCopy {
 				return authCallbackCopyFor(lang, acceptLang)
 			}, func(authURL string) {
 				cx.Post(func() {
@@ -159,11 +162,12 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 
 	doDeviceLogin := func() {
 		info := loginInfo.Get()
-		if info == nil || busy.Get() || isWaiting() || a.matrix == nil {
+		svc := a.authService()
+		if info == nil || busy.Get() || isWaiting() || svc == nil {
 			return
 		}
 		startLoginWait(waitingDevice, func(ctx context.Context, attempt int) error {
-			return a.matrix.LoginDeviceCode(ctx, info, func(code matrix.DeviceCode) {
+			return svc.LoginDeviceCode(ctx, info, func(code matrix.DeviceCode) {
 				cx.Post(func() {
 					if attempt == loginAttempt {
 						deviceCode.Set(&code)
@@ -184,7 +188,8 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 
 	doPasswordLogin := func() {
 		info := loginInfo.Get()
-		if info == nil || busy.Get() || isWaiting() || a.matrix == nil {
+		svc := a.authService()
+		if info == nil || busy.Get() || isWaiting() || svc == nil {
 			return
 		}
 		user := username.Get()
@@ -196,7 +201,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 		busy.Set(true)
 		errMsg.Set("")
 		go func() {
-			err := a.matrix.Login(context.Background(), info.HomeserverURL, user, pass)
+			err := svc.Login(context.Background(), info.HomeserverURL, user, pass)
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
@@ -212,7 +217,8 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 	}
 
 	doVerify := func() {
-		if busy.Get() || a.matrix == nil {
+		svc := a.authService()
+		if busy.Get() || svc == nil {
 			return
 		}
 		key := recoveryKey.Get()
@@ -223,7 +229,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 		busy.Set(true)
 		errMsg.Set("")
 		go func() {
-			err := a.matrix.Verify(context.Background(), key)
+			err := svc.Verify(context.Background(), key)
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
@@ -235,10 +241,18 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 		}()
 	}
 
+	isAdding := func() bool {
+		return a.addingAccount != nil && a.addingAccount.Get()
+	}
+
 	isVerifying := func() bool {
 		_ = a.rev.Get()
+		st := a.authStore()
+		if st == nil {
+			return false
+		}
 		var loggedIn bool
-		a.store.WithRLock(func(st *state.Store) { loggedIn = st.Account.LoggedIn })
+		st.WithRLock(func(s *state.Store) { loggedIn = s.Account.LoggedIn })
 		return loggedIn
 	}
 
@@ -268,24 +282,56 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 				},
 				Children: []core.Node{
 					core.View{
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8},
 						Children: []core.Node{
 							core.Show{
 								When: func() bool {
+									if isAdding() {
+										return true
+									}
 									if isVerifying() {
 										return verifyBy.Get() == verifyRecoveryKey && verification.Get().Phase == state.VerificationIdle
 									}
 									return loginInfo.Get() != nil
 								},
 								Then: func(cx *core.Scope) core.Node {
-									return a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, func() {
-										errMsg.Set("")
-										if isVerifying() {
-											verifyBy.Set(verifyChoose)
-											return
-										}
-										stopLoginWait()
-										loginInfo.Set(nil)
-									})
+									return withTestID(
+										a.adwIconButtonFunc(cx, lucide.ArrowLeft, func() string { return locales.CommonBack(cx) }, nil, func() {
+											errMsg.Set("")
+											if isVerifying() {
+												if verifyBy.Get() == verifyRecoveryKey && verification.Get().Phase == state.VerificationIdle {
+													verifyBy.Set(verifyChoose)
+													return
+												}
+												if isAdding() {
+													stopLoginWait()
+													a.cancelAddAccount(nil)
+												}
+												return
+											}
+											if loginInfo.Get() != nil {
+												stopLoginWait()
+												loginInfo.Set(nil)
+												return
+											}
+											if isAdding() {
+												stopLoginWait()
+												a.cancelAddAccount(nil)
+											}
+										}),
+										"login-back-button",
+									)
+								},
+							},
+							core.Show{
+								When: isAdding,
+								Then: func(cx *core.Scope) core.Node {
+									return core.Text{
+										ContentFunc: func() string { return locales.LoginAddAccountTitle(cx) },
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: 14, FontWeight: core.FontWeightSemibold, Color: a.palette().Text}
+										},
+									}
 								},
 							},
 						},

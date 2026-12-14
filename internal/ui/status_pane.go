@@ -119,13 +119,34 @@ func (a *App) connStatusButton(cx *core.Scope) core.Node {
 
 	// The system's word on the network and the app coming back both reach
 	// the connection before its own timers would.
-	if a.matrix != nil {
-		go a.matrix.SetNetworkOnline(core.Untracked(cx, cx.Env().Network).Online)
+	notifyNetwork := func(online bool) {
+		if a.accounts != nil {
+			for _, sess := range a.accounts.Sessions() {
+				if sess != nil && sess.Service != nil {
+					go sess.Service.SetNetworkOnline(online)
+				}
+			}
+			return
+		}
+		if a.matrix != nil {
+			go a.matrix.SetNetworkOnline(online)
+		}
 	}
-	cx.OnNetworkChange(func(n core.Network) { go a.matrix.SetNetworkOnline(n.Online) })
+	notifyNetwork(core.Untracked(cx, cx.Env().Network).Online)
+	cx.OnNetworkChange(func(n core.Network) { notifyNetwork(n.Online) })
 	cx.Effect(func() {
 		if cx.Env().Lifecycle() == core.LifecycleActive {
-			go a.matrix.Resumed()
+			if a.accounts != nil {
+				for _, sess := range a.accounts.Sessions() {
+					if sess != nil && sess.Service != nil {
+						go sess.Service.Resumed()
+					}
+				}
+				return
+			}
+			if a.matrix != nil {
+				go a.matrix.Resumed()
+			}
 		}
 	})
 

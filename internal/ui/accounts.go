@@ -849,29 +849,3 @@ func (a *App) effectiveTranslationPrefs() config.TranslationPrefs {
 	}
 	return global
 }
-
-// trackAccountAvatar fetches an avatar using a specific session's MediaManager
-// so background accounts in the switcher never query the active account's server.
-func (a *App) trackSessionAvatar(cx *core.Scope, sess *matrix.AccountSession, mxc func() id.ContentURIString, size int) *core.Resource[fetchedMedia] {
-	return core.NewResource(
-		cx,
-		func() (matrix.MediaRef, bool) {
-			u := mxc()
-			if u == "" || sess == nil || sess.Service == nil {
-				return matrix.MediaRef{}, false
-			}
-			ref := matrix.MediaRef{MXC: u, Use: matrix.MediaAvatar, Size: size}
-			if mi := sess.Service.Media().Peek(ref); a.vectors.ready(mi) {
-				return matrix.MediaRef{}, false
-			}
-			return ref, true
-		},
-		func(ctx context.Context, r matrix.MediaRef, _ core.ResourceInfo) (fetchedMedia, error) {
-			mi, err := sess.Service.Media().Fetch(ctx, r)
-			if err == nil && mi != nil && mi.SVG != nil {
-				a.vectors.parse(mi)
-			}
-			return fetchedMedia{ref: r, media: mi}, err
-		},
-	)
-}

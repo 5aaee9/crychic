@@ -64,6 +64,7 @@ type fetchedMedia struct {
 // picture at once on the first frame, else a fetch.
 type mediaHandle struct {
 	a        *App
+	svc      *matrix.Service
 	ref      func() matrix.MediaRef
 	fallback func() matrix.MediaRef
 	res      *core.Resource[fetchedMedia]
@@ -73,23 +74,38 @@ type mediaHandle struct {
 
 type mediaProgress struct{ done, total int64 }
 
+func (h *mediaHandle) service() *matrix.Service {
+	if h.svc != nil {
+		return h.svc
+	}
+	return h.a.matrix
+}
+
 // trackMedia tracks the picture ref names. fallback, when set, names an
 // already-cached picture good enough to show instead, so ref is not fetched
 // while it is cached.
 func (a *App) trackMedia(cx *core.Scope, ref, fallback func() matrix.MediaRef) *mediaHandle {
-	h := &mediaHandle{a: a, ref: ref, fallback: fallback, progress: core.NewSignal(cx, mediaProgress{})}
+	return a.trackMediaFor(cx, nil, ref, fallback)
+}
+
+func (a *App) trackMediaFor(cx *core.Scope, svc *matrix.Service, ref, fallback func() matrix.MediaRef) *mediaHandle {
+	h := &mediaHandle{a: a, svc: svc, ref: ref, fallback: fallback, progress: core.NewSignal(cx, mediaProgress{})}
 	h.res = core.NewResource(
 		cx,
 		func() (matrix.MediaRef, bool) {
 			r := ref()
-			if r.MXC == "" || a.matrix == nil || a.vectors.ready(h.cached()) {
+			if r.MXC == "" || h.service() == nil || a.vectors.ready(h.cached()) {
 				return matrix.MediaRef{}, false
 			}
 			return r, true
 		},
 		func(ctx context.Context, r matrix.MediaRef, _ core.ResourceInfo) (fetchedMedia, error) {
+			s := h.service()
+			if s == nil {
+				return fetchedMedia{ref: r}, nil
+			}
 			cx.Post(func() { h.progress.Set(mediaProgress{}) })
-			mi, err := a.matrix.Media().FetchWithProgress(ctx, r, func(done, total int64) {
+			mi, err := s.Media().FetchWithProgress(ctx, r, func(done, total int64) {
 				cx.Post(func() { h.progress.Set(mediaProgress{done, total}) })
 			})
 			if err == nil && mi != nil && mi.SVG != nil {
@@ -102,10 +118,11 @@ func (a *App) trackMedia(cx *core.Scope, ref, fallback func() matrix.MediaRef) *
 }
 
 func (h *mediaHandle) cached() *matrix.MediaImage {
-	if h.a.matrix == nil {
+	svc := h.service()
+	if svc == nil {
 		return nil
 	}
-	media := h.a.matrix.Media()
+	media := svc.Media()
 	if mi := media.Peek(h.ref()); mi != nil {
 		return mi
 	}

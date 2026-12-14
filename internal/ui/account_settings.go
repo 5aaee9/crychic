@@ -147,9 +147,11 @@ func (a *App) openSettingsTab(tab string) {
 }
 
 type cacheStatsSnapshot struct {
-	status uint8 // 0=calculating, 1=unavailable, 2=ready
-	count  int
-	bytes  int64
+	status       uint8 // 0=calculating, 1=unavailable, 2=ready
+	count        int
+	bytes        int64
+	totalBytes   int64
+	accountCount int
 }
 
 type settingsSection struct {
@@ -254,6 +256,10 @@ func (s *settingsState) cacheInfoText() string {
 		return locales.CommonUnavailable(s.cx)
 	case 2:
 		sizeMiB := fmt.Sprintf("%.2f", float64(st.bytes)/(1024*1024))
+		if st.accountCount > 1 {
+			totalMiB := fmt.Sprintf("%.2f", float64(st.totalBytes)/(1024*1024))
+			return locales.SettingsStorageAllAccountsSummary(s.cx, st.count, sizeMiB, totalMiB)
+		}
 		return locales.SettingsStorageCacheSummary(s.cx, st.count, sizeMiB)
 	default:
 		return locales.CommonCalculating(s.cx)
@@ -336,18 +342,36 @@ func (s *settingsState) activeSection() string {
 }
 
 func (s *settingsState) refreshStats() {
-	if s.app.matrix == nil {
+	svc := s.app.matrix
+	mgr := s.app.accounts
+	if svc == nil {
 		s.cacheStats.Set(cacheStatsSnapshot{status: 1})
 		return
 	}
 	go func() {
-		st, err := s.app.matrix.MediaCacheStats(context.Background())
-		s.cx.Post(func() {
-			if err != nil {
-				s.cacheStats.Set(cacheStatsSnapshot{status: 1})
-				return
+		ctx := context.Background()
+		st, err := svc.MediaCacheStats(ctx)
+		if err != nil {
+			s.cx.Post(func() { s.cacheStats.Set(cacheStatsSnapshot{status: 1}) })
+			return
+		}
+		snap := cacheStatsSnapshot{
+			status:       2,
+			count:        int(st.MediaCount),
+			bytes:        st.MediaBytes,
+			totalBytes:   st.MediaBytes,
+			accountCount: 1,
+		}
+		if mgr != nil {
+			if n := mgr.AccountCount(); n > 1 {
+				snap.accountCount = n
+				if total, tErr := mgr.TotalMediaCacheStats(ctx); tErr == nil {
+					snap.totalBytes = total.MediaBytes
+				}
 			}
-			s.cacheStats.Set(cacheStatsSnapshot{status: 2, count: int(st.MediaCount), bytes: st.MediaBytes})
+		}
+		s.cx.Post(func() {
+			s.cacheStats.Set(snap)
 		})
 	}()
 }
