@@ -97,6 +97,7 @@ func coreAppearance(mode config.AppearanceMode) core.Appearance {
 
 func (a *App) initThemeSignals(cx *core.Scope, prefs config.Preferences) {
 	a.appearance = core.NewSignal(cx, prefs.Appearance)
+	a.schemes = core.NewSignalFunc(cx, a.loadSchemes(), nil)
 	a.lightScheme = core.NewSignal(cx, prefs.LightScheme)
 	a.darkScheme = core.NewSignal(cx, prefs.DarkScheme)
 	a.contrast = core.NewSignal(cx, prefs.Contrast)
@@ -127,12 +128,12 @@ func (a *App) look() theme.Look {
 // variant is the color scheme variant chosen for the given appearance.
 func (a *App) variant(dark bool) theme.Variant {
 	switch {
-	case a.darkScheme == nil:
-		return theme.Lookup("", dark)
+	case a.schemes == nil:
+		return theme.Builtin.Lookup("", dark)
 	case dark:
-		return theme.Lookup(a.darkScheme.Get(), true)
+		return a.schemes.Get().Lookup(a.darkScheme.Get(), true)
 	default:
-		return theme.Lookup(a.lightScheme.Get(), false)
+		return a.schemes.Get().Lookup(a.lightScheme.Get(), false)
 	}
 }
 

@@ -27,7 +27,7 @@ func near(a, b core.Color, d float64) bool {
 // The surfaces between Catppuccin's slots were drawn by hand for Mocha;
 // deriving them from each scheme's own slots must keep Mocha's look.
 func TestDeriveKeepsMochaSurfaces(t *testing.T) {
-	r := Derive(Lookup("catppuccin-mocha", true), Look{})
+	r := Derive(Builtin.Lookup("catppuccin-mocha", true), Look{})
 	for _, c := range []struct {
 		name      string
 		got, want core.Color
@@ -43,7 +43,7 @@ func TestDeriveKeepsMochaSurfaces(t *testing.T) {
 }
 
 func TestDeriveReadableInEveryVariant(t *testing.T) {
-	for _, v := range Builtin {
+	for _, v := range Builtin.Variants {
 		for _, c := range []config.Contrast{config.ContrastSoft, config.ContrastStandard, config.ContrastHard} {
 			r := Derive(v, Look{Contrast: c})
 			for _, s := range []core.Color{r.View, r.Card, r.Popover, r.Field} {
@@ -61,7 +61,7 @@ func TestDeriveReadableInEveryVariant(t *testing.T) {
 // Soft backgrounds stay as close to the text as it reads, so a scheme
 // whose text barely reads on its own backgrounds has no softer level.
 func TestContrastLevelsOrderBackgrounds(t *testing.T) {
-	for _, v := range Builtin {
+	for _, v := range Builtin.Variants {
 		text := func(c config.Contrast) float64 {
 			r := Derive(v, Look{Contrast: c})
 			return Contrast(r.View, r.Text)
@@ -74,7 +74,7 @@ func TestContrastLevelsOrderBackgrounds(t *testing.T) {
 }
 
 func TestHighContrastMeetsWCAG(t *testing.T) {
-	for _, v := range Builtin {
+	for _, v := range Builtin.Variants {
 		r := Derive(v, Look{Contrast: config.ContrastSoft, HighContrast: true})
 		if hard := Derive(v, Look{Contrast: config.ContrastHard}); r.View != hard.View {
 			t.Errorf("%s view %#08x, want the hard %#08x", v.ID, uint32(r.View), uint32(hard.View))
@@ -99,7 +99,7 @@ func TestHighContrastMeetsWCAG(t *testing.T) {
 }
 
 func TestCustomAccentTakesItsHue(t *testing.T) {
-	for _, v := range Builtin {
+	for _, v := range Builtin.Variants {
 		r := Derive(v, Look{Accent: config.CustomAccent(0x2ec27e)})
 		if d := math.Abs(Hue(r.Accent) - Hue(core.RGB(0x2ec27e))); math.Min(d, 360-d) > 4 {
 			t.Errorf("%s custom green gave hue %.0f", v.ID, Hue(r.Accent))
@@ -108,12 +108,12 @@ func TestCustomAccentTakesItsHue(t *testing.T) {
 }
 
 func TestSystemAccentTakesItsHue(t *testing.T) {
-	mocha := Lookup("catppuccin-mocha", true)
+	mocha := Builtin.Lookup("catppuccin-mocha", true)
 	own := Derive(mocha, Look{}).Accent
 	if got := Derive(mocha, Look{Accent: config.AccentSystem}).Accent; got != own {
 		t.Errorf("no system accent gave %#08x, want the scheme's %#08x", uint32(got), uint32(own))
 	}
-	for _, v := range Builtin {
+	for _, v := range Builtin.Variants {
 		for _, sys := range []core.Color{core.RGB(0xe01b24), core.RGB(0x2ec27e), core.RGB(0x9141ac)} {
 			r := Derive(v, Look{Accent: config.AccentSystem, SystemAccent: sys})
 			if d := math.Abs(Hue(r.Accent) - Hue(sys)); math.Min(d, 360-d) > 4 {

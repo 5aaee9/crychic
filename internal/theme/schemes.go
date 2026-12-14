@@ -4,6 +4,8 @@
 package theme
 
 import (
+	"slices"
+
 	"github.com/nsgo-dev/nsgo/core"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 
@@ -68,6 +70,8 @@ type Variant struct {
 	// Soft and Hard replace the ramp's last slots for lower and higher
 	// contrast, where the scheme defines them.
 	Soft, Hard []core.Color
+	// Custom marks a variant the user imported.
+	Custom bool
 }
 
 // Backgrounds a scheme does not define for soft and hard contrast move this
@@ -112,14 +116,27 @@ func (r Ramp) shiftBackgrounds(to core.Color, t float32) Ramp {
 	return r
 }
 
+// Registry is the variants to choose from, grouped by family in display order.
+type Registry struct {
+	Variants []Variant
+}
+
+// Builtin is the registry of the built-in variants.
+var Builtin = Registry{Variants: builtinVariants}
+
+// WithCustom is r followed by the user's own variants.
+func (r Registry) WithCustom(custom []Variant) Registry {
+	return Registry{Variants: append(slices.Clip(r.Variants), custom...)}
+}
+
 // Lookup returns the variant id names in the given appearance, or the
 // default one there (each family's first variant of an appearance is its
-// default, and Catppuccin's the app's) when id is empty, unknown, or of the
-// other appearance.
-func Lookup(id string, dark bool) Variant {
+// default, and the first family's the app's) when id is empty, unknown, or
+// of the other appearance.
+func (r Registry) Lookup(id string, dark bool) Variant {
 	var fallback *Variant
-	for i := range Builtin {
-		v := &Builtin[i]
+	for i := range r.Variants {
+		v := &r.Variants[i]
 		if v.Dark != dark {
 			continue
 		}
@@ -133,11 +150,12 @@ func Lookup(id string, dark bool) Variant {
 	return *fallback
 }
 
-// Families lists the schemes' family names in display order.
-func Families() []string {
+// Families lists the names of the families with a variant in the given
+// appearance, in display order.
+func (r Registry) Families(dark bool) []string {
 	var out []string
-	for _, v := range Builtin {
-		if len(out) == 0 || out[len(out)-1] != v.Family {
+	for _, v := range r.Variants {
+		if v.Dark == dark && !slices.Contains(out, v.Family) {
 			out = append(out, v.Family)
 		}
 	}
@@ -145,9 +163,9 @@ func Families() []string {
 }
 
 // Members lists family's variants of the given appearance, its default first.
-func Members(family string, dark bool) []Variant {
+func (r Registry) Members(family string, dark bool) []Variant {
 	var out []Variant
-	for _, v := range Builtin {
+	for _, v := range r.Variants {
 		if v.Family == family && v.Dark == dark {
 			out = append(out, v)
 		}
@@ -155,8 +173,8 @@ func Members(family string, dark bool) []Variant {
 	return out
 }
 
-// Builtin lists the built-in variants, grouped by family in display order.
-var Builtin = []Variant{
+// builtinVariants lists the built-in variants, grouped by family in display order.
+var builtinVariants = []Variant{
 	// Catppuccin: catppuccin.com/palette.
 	{
 		ID: "catppuccin-mocha", Name: "Catppuccin Mocha", Family: "Catppuccin", Flavor: "Mocha", Dark: true,

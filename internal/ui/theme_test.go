@@ -4,7 +4,11 @@
 package ui
 
 import (
+	"fmt"
 	"math"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -16,12 +20,12 @@ import (
 
 // schemePal is the palette of family's default variant in an appearance.
 func schemeRoles(family string, dark bool, accent config.AccentChoice) theme.Roles {
-	return RolesFor(theme.Members(family, dark)[0], theme.Look{Accent: accent})
+	return RolesFor(theme.Builtin.Members(family, dark)[0], theme.Look{Accent: accent})
 }
 
 func TestAllSchemesLightDarkAndContrast(t *testing.T) {
 	shadow := map[bool]core.Color{false: core.RGBA(0x000000, 0.14), true: core.RGBA(0x000000, 0.36)}
-	for _, v := range theme.Builtin {
+	for _, v := range theme.Builtin.Variants {
 		for _, c := range []config.Contrast{config.ContrastSoft, config.ContrastStandard, config.ContrastHard} {
 			p := RolesFor(v, theme.Look{Contrast: c})
 			if p.View.Dark() != v.Dark {
@@ -38,7 +42,7 @@ func TestAllSchemesLightDarkAndContrast(t *testing.T) {
 }
 
 func TestAccentChoicesPreserveAlphaAndContrast(t *testing.T) {
-	for _, sc := range theme.Builtin {
+	for _, sc := range theme.Builtin.Variants {
 		base := RolesFor(sc, theme.Look{})
 		for _, ac := range theme.Accents {
 			got := RolesFor(sc, theme.Look{Accent: ac.ID})
@@ -60,7 +64,7 @@ func TestAccentChoicesPreserveAlphaAndContrast(t *testing.T) {
 }
 
 func TestBuildTheme(t *testing.T) {
-	th := BuildThemeFor(theme.Lookup("nord-light", false), theme.Lookup("nord", true), theme.Look{Accent: config.AccentMauve})
+	th := BuildThemeFor(theme.Builtin.Lookup("nord-light", false), theme.Builtin.Lookup("nord", true), theme.Look{Accent: config.AccentMauve})
 	nordDark := schemeRoles("Nord", true, config.AccentMauve)
 	nordLight := schemeRoles("Nord", false, config.AccentMauve)
 	if th.Dark.Background != nordDark.View || th.Dark.Accent != nordDark.Accent {
@@ -224,7 +228,7 @@ func TestSystemHighContrastHoldsHardBackgrounds(t *testing.T) {
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1180, 760), nsgotest.Environment(core.Environment{Dark: true, IncreaseContrast: true}))
 	app.Advance(0)
 
-	want := theme.Derive(theme.Lookup("", true), theme.Look{Contrast: config.ContrastHard, HighContrast: true})
+	want := theme.Derive(theme.Builtin.Lookup("", true), theme.Look{Contrast: config.ContrastHard, HighContrast: true})
 	if got := a.rootCx.Theme().Dark.Background; got != want.View {
 		t.Fatalf("Dark.Background = %#08x, want the hard %#08x", uint32(got), uint32(want.View))
 	}
@@ -314,5 +318,48 @@ func TestCustomAccentSwatch(t *testing.T) {
 	a.setAccentColor(config.CustomAccent(0xe01b24))
 	if got := ps.Get().Accent; got != "#e01b24" {
 		t.Fatalf("accent = %q after choosing red", got)
+	}
+}
+
+func TestImportAndRemoveColorScheme(t *testing.T) {
+	dir := t.TempDir()
+	ps := config.NewPrefsStore(dir, config.DefaultPreferences())
+	a := NewApp(config.Dirs{Config: dir}, ps, loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1180, 760), nsgotest.Environment(core.Environment{Dark: true}))
+	app.Advance(0)
+	a.openSettingsTab("interface")
+	app.Advance(0)
+
+	mocha := theme.Builtin.Lookup("catppuccin-mocha", true).Ramp
+	var b strings.Builder
+	b.WriteString("name: Harbor\ndark:\n")
+	for s, slot := range []string{"rosewater", "flamingo", "pink", "mauve", "red", "maroon", "peach", "yellow", "green", "teal", "sky", "sapphire", "blue", "lavender", "text", "subtext1", "subtext0", "overlay2", "overlay1", "overlay0", "surface2", "surface1", "surface0", "base", "mantle", "crust"} {
+		fmt.Fprintf(&b, "  %s: \"#%06x\"\n", slot, uint32(mocha[s])>>8)
+	}
+	path := filepath.Join(t.TempDir(), "harbor.yaml")
+	if err := os.WriteFile(path, []byte(b.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	vs, err := a.importSchemeFile(core.File{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.setScheme(true, vs[0].ID)
+	app.Advance(0)
+	if len(app.QueryMounted("id:scheme-card-harbor")) == 0 {
+		t.Fatal("the imported scheme has no card")
+	}
+	if a.variant(true).ID != "custom-harbor-dark" {
+		t.Fatalf("dark variant = %q", a.variant(true).ID)
+	}
+	// A fresh start finds it again.
+	if got := NewApp(config.Dirs{Config: dir}, ps, loggedInStoreForI18nTest()).loadSchemes().Lookup("custom-harbor-dark", true); got.Family != "Harbor" {
+		t.Fatalf("reloaded registry has no Harbor: %+v", got.ID)
+	}
+
+	app.Press("id:scheme-remove-harbor")
+	app.Advance(0)
+	if len(app.QueryMounted("id:scheme-card-harbor")) != 0 || ps.Get().DarkScheme != "" {
+		t.Fatalf("Harbor stayed after removing it: dark=%q", ps.Get().DarkScheme)
 	}
 }

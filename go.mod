@@ -13,6 +13,7 @@ require (
 	github.com/tidwall/sjson v1.2.12
 	github.com/yuin/goldmark v1.8.7
 	go.mau.fi/util v0.11.2-0.20261208185107-21e4fb43c84a
+	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/image v0.49.0
 	golang.org/x/net v0.65.0
 	golang.org/x/sync v0.25.0
@@ -49,7 +50,6 @@ require (
 	github.com/tidwall/pretty v1.3.1 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
 	go.uber.org/nilaway v0.0.0-20261213234709-e1d86f105b6d // indirect
-	go.yaml.in/yaml/v3 v3.0.6 // indirect
 	golang.org/x/crypto v0.61.0 // indirect
 	golang.org/x/exp v0.0.0-20261211212107-2c960c75c82f // indirect
 	golang.org/x/exp/typeparams v0.0.0-20260908205506-85c1c2202aba // indirect

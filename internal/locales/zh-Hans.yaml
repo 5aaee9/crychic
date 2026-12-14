@@ -12,6 +12,13 @@ appearanceAccentDefault: 默认
 appearanceVariant: 变体
 appearanceContrast: 对比度
 appearanceSchemeFor: 配色方案适用于
+appearanceImportScheme: 导入配色方案…
+appearanceSchemeImported: "已导入 {name}"
+appearanceSchemeInvalid: 此文件不是配色方案
+appearanceSchemeImportFailed: 无法导入配色方案
+appearanceRemoveScheme: 移除配色方案
+appearanceSchemeRemoved: "已移除 {name}"
+appearanceSchemeRemoveFailed: 无法移除配色方案
 appearanceContrastHard: 硬
 appearanceContrastMedium: 适中
 appearanceContrastSoft: 柔和

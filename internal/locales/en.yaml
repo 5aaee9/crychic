@@ -46,6 +46,27 @@ appearanceContrast:
 appearanceSchemeFor:
   message: Color Scheme For
   description: Accessible label of the Light and Dark toggle that picks which appearance the color scheme cards apply to.
+appearanceImportScheme:
+  message: Import Scheme…
+  description: Card and file picker title that import a color scheme file in Appearance settings.
+appearanceSchemeImported:
+  message: "Imported {name}"
+  description: Toast after a color scheme file was imported; name is the scheme's name.
+appearanceSchemeInvalid:
+  message: This file is not a color scheme
+  description: Toast when the picked file is not a valid color scheme file.
+appearanceSchemeImportFailed:
+  message: Could not import the color scheme
+  description: Toast when a valid color scheme file could not be read or saved.
+appearanceRemoveScheme:
+  message: Remove Color Scheme
+  description: Button that removes an imported color scheme.
+appearanceSchemeRemoved:
+  message: "Removed {name}"
+  description: Toast after an imported color scheme was removed; name is the scheme's name.
+appearanceSchemeRemoveFailed:
+  message: Could not remove the color scheme
+  description: Toast when an imported color scheme file could not be deleted.
 appearanceContrastHard:
   message: Hard
   description: Color scheme variant with the highest background contrast (as in Gruvbox and Everforest "hard").

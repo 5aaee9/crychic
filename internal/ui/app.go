@@ -74,6 +74,7 @@ type App struct {
 	darkScheme                       *core.Signal[string]
 	contrast                         *core.Signal[config.Contrast]
 	accentColor                      *core.Signal[config.AccentChoice]
+	schemes                          *core.Signal[theme.Registry]
 	shownRoles                       *core.Memo[theme.Roles]
 	language                         *core.Signal[string]
 	sendKey                          *core.Signal[config.SendKeyMode]

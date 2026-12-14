@@ -4,8 +4,6 @@
 package ui
 
 import (
-	"strings"
-
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 
@@ -26,11 +24,6 @@ func (s *settingsState) schemeSection(cx *core.Scope) core.Node {
 	})
 	title := func() string { return locales.AppearanceColorScheme(cx) }
 
-	families := theme.Families()
-	cards := make([]core.Node, 0, len(families))
-	for _, family := range families {
-		cards = append(cards, s.schemeCard(cx, family, editDark.Get))
-	}
 	// The system's request for more contrast holds the backgrounds hard.
 	forced := func() bool { return a.look().HighContrast }
 	level := func(c config.Contrast, label func(*core.Scope) string) adwToggleOption {
@@ -73,14 +66,23 @@ func (s *settingsState) schemeSection(cx *core.Scope) core.Node {
 					), "settings-scheme-appearance"),
 				},
 			},
-			core.View{
-				Style: core.Style{
-					Display:             core.DisplayGrid,
-					GridTemplateColumns: "repeat(auto-fill, minmax(124px, 1fr))",
-					Gap:                 14,
-				},
-				Children: cards,
-			},
+			// The cards are the edited appearance's, and change with it.
+			core.Dynamic(func(cx *core.Scope) core.Node {
+				dark := editDark.Get()
+				families := a.schemes.Get().Families(dark)
+				cards := make([]core.Node, 0, len(families)+1)
+				for _, family := range families {
+					cards = append(cards, s.schemeCard(cx, family, dark))
+				}
+				return core.View{
+					Style: core.Style{
+						Display:             core.DisplayGrid,
+						GridTemplateColumns: "repeat(auto-fill, minmax(124px, 1fr))",
+						Gap:                 14,
+					},
+					Children: append(cards, s.importSchemeCard(cx, dark)),
+				}
+			}),
 			a.adwBoxedList(cx, withTestID(a.adwInlineToggleRow(cx, func() string { return locales.AppearanceContrast(cx) }, []adwToggleOption{
 				level(config.ContrastSoft, locales.AppearanceContrastSoft),
 				level(config.ContrastStandard, locales.AppearanceContrastMedium),
@@ -93,27 +95,26 @@ func (s *settingsState) schemeSection(cx *core.Scope) core.Node {
 // schemeCard is one family's card: a miniature of the app in the family's
 // variant for the edited appearance, its name, and a menu of its variants
 // when it has several there.
-func (s *settingsState) schemeCard(cx *core.Scope, family string, editDark func() bool) core.Node {
+func (s *settingsState) schemeCard(cx *core.Scope, family string, dark bool) core.Node {
 	a := s.app
+	members := a.schemes.Get().Members(family, dark)
 	// variant is the variant the card stands for: the chosen one when it is
 	// in this family, else the family's default.
 	variant := func() theme.Variant {
-		d := editDark()
-		if v := a.variant(d); v.Family == family {
+		if v := a.variant(dark); v.Family == family {
 			return v
 		}
-		return theme.Members(family, d)[0]
+		return members[0]
 	}
-	selected := func() bool { return a.variant(editDark()).Family == family }
-	several := func() bool { return len(theme.Members(family, editDark())) > 1 }
+	selected := func() bool { return a.variant(dark).Family == family }
 	name := func() string {
-		if several() {
+		if len(members) > 1 {
 			return family
 		}
 		return variant().Name
 	}
 	roles := func() theme.Roles { return RolesFor(variant(), a.look()) }
-	id := "scheme-card-" + strings.ReplaceAll(strings.ToLower(family), " ", "-")
+	id := "scheme-card-" + theme.Slug(family)
 
 	return core.View{
 		Style: core.Style{Gap: 6, MinWidth: core.Pt(0)},
@@ -142,26 +143,32 @@ func (s *settingsState) schemeCard(cx *core.Scope, family string, editDark func(
 				},
 				Children: []core.Node{schemePreview(roles)},
 			},
-			core.Dynamic(func(cx *core.Scope) core.Node {
-				d := editDark()
-				return s.schemeCardLabel(cx, family, d, name, variant)
-			}),
+			s.schemeCardLabel(cx, family, members, name, variant),
 		},
 	}
 }
 
-// schemeCardLabel names a card's family, and for a family with several
-// variants in the edited appearance shows the current one as a menu of them.
-func (s *settingsState) schemeCardLabel(cx *core.Scope, family string, dark bool, name func() string, variant func() theme.Variant) core.Node {
+// schemeCardLabel names a card's family, shows for a family with several
+// variants in the edited appearance the current one as a menu of them, and
+// for an imported family offers to remove it.
+func (s *settingsState) schemeCardLabel(cx *core.Scope, family string, members []theme.Variant, name func() string, variant func() theme.Variant) core.Node {
 	a := s.app
 	nameText := core.Text{
 		ContentFunc: name,
 		MaxLines:    1,
 		StyleFunc: func() core.Style {
-			return core.Style{FontSize: 13, FontWeight: core.FontWeightMedium, Color: a.roles().Text}
+			return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, FontWeight: core.FontWeightMedium, Color: a.roles().Text}
 		},
 	}
-	members := theme.Members(family, dark)
+	if members[0].Custom {
+		label := func() string { return locales.AppearanceRemoveScheme(cx) }
+		remove := a.adwIconButtonFunc(cx, lucide.Trash, label, nil, func() { a.removeScheme(cx, family) })
+		remove.TestID = "scheme-remove-" + theme.Slug(family)
+		return core.View{
+			Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, Padding: core.Edges{Left: 2}},
+			Children: []core.Node{nameText, remove},
+		}
+	}
 	if len(members) < 2 {
 		return core.View{Style: core.Style{Padding: core.Edges{Left: 2}}, Children: []core.Node{nameText}}
 	}
@@ -170,7 +177,7 @@ func (s *settingsState) schemeCardLabel(cx *core.Scope, family string, dark bool
 		items = append(items, a.adwContextMenuRadioItemFunc(
 			nil,
 			func() string { return m.Flavor },
-			func() bool { return a.variant(dark).ID == m.ID },
+			func() bool { return a.variant(m.Dark).ID == m.ID },
 			func() { a.setScheme(m.Dark, m.ID) },
 		))
 	}
@@ -199,12 +206,49 @@ func (s *settingsState) schemeCardLabel(cx *core.Scope, family string, dark bool
 			},
 		},
 	}
-	id := "scheme-variant-" + strings.ReplaceAll(strings.ToLower(family), " ", "-")
+	id := "scheme-variant-" + theme.Slug(family)
 	return core.View{
 		Style: core.Style{Padding: core.Edges{Left: 2}, AlignItems: core.AlignStart},
 		Children: []core.Node{
 			nameText,
 			a.adwDropdownMenu(core.Style{}, core.AlignStart, func() string { return locales.AppearanceVariant(cx) }, id, trigger, items...),
+		},
+	}
+}
+
+// importSchemeCard imports a scheme file: a card the size of the others,
+// in a neutral fill, with a plus over its label.
+func (s *settingsState) importSchemeCard(cx *core.Scope, dark bool) core.Node {
+	a := s.app
+	label := func() string { return locales.AppearanceImportScheme(cx) }
+	return core.View{
+		Style: core.Style{Gap: 6, MinWidth: core.Pt(0)},
+		Children: []core.Node{
+			core.View{
+				TestID:    "scheme-import",
+				Role:      core.RoleButton,
+				LabelFunc: label,
+				OnPress:   func(core.PressEvent) { a.pickSchemeFile(cx, dark) },
+				StyleFunc: func() core.Style {
+					p := a.roles()
+					return core.Style{
+						Height:         core.Pt(84),
+						CornerRadius:   10,
+						AlignItems:     core.AlignCenter,
+						JustifyContent: core.JustifyCenter,
+						Cursor:         core.CursorPointer,
+						Background:     p.Hover,
+						Hover:          &core.Style{Background: p.Active},
+						FocusVisible:   &core.Style{OutlineWidth: 2, OutlineColor: p.Focus, OutlineOffset: 2},
+					}
+				},
+				Children: []core.Node{core.Icon{SVG: lucide.Plus(), StyleFunc: func() core.Style {
+					return core.Style{FontSize: 20, Color: a.roles().TextSecondary}
+				}}},
+			},
+			core.Text{ContentFunc: label, MaxLines: 1, StyleFunc: func() core.Style {
+				return core.Style{FontSize: 13, FontWeight: core.FontWeightMedium, Color: a.roles().TextSecondary, Margin: core.Edges{Left: 2}}
+			}},
 		},
 	}
 }

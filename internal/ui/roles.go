@@ -10,7 +10,9 @@ import (
 )
 
 type rolesKey struct {
+	// An imported scheme keeps its ID when imported again with new colors.
 	variant string
+	ramp    theme.Ramp
 	look    theme.Look
 }
 
@@ -24,7 +26,7 @@ var (
 // RolesFor returns the cached roles of variant v in look l, for previews of
 // schemes and accents other than the one shown.
 func RolesFor(v theme.Variant, l theme.Look) theme.Roles {
-	key := rolesKey{variant: v.ID, look: l}
+	key := rolesKey{variant: v.ID, ramp: v.Ramp, look: l}
 
 	rolesCacheMu.RLock()
 	r, ok := rolesCache[key]
