@@ -60,7 +60,7 @@ func Open(path string, maxBytes int64) (*Store, error) {
 	if maxBytes <= 0 {
 		maxBytes = defaultMaxMediaBytes
 	}
-	dsn := fmt.Sprintf("file:%s?_pragma=synchronous(NORMAL)&_pragma=temp_store(MEMORY)", path)
+	dsn := fmt.Sprintf("file:%s?_pragma=synchronous(NORMAL)&_pragma=temp_store(MEMORY)&_pragma=journal_size_limit(67108864)", path)
 	db, err := sqlite.Open(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open cache db: %w", err)

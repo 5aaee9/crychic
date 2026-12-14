@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/liustack/sqlite"
 	"github.com/rs/zerolog"
 )
 
@@ -245,14 +246,30 @@ type Diagnostics struct {
 	Logs     []string
 	Profiles []string
 	Traces   []string
+	// Storage is written as storage.json when not nil.
+	Storage *sqlite.Report
 	// Redact replaces identifiers in the logs, crash traces and UI traces;
 	// profiles hold no text from the session.
 	Redact bool
 }
 
+// StorageStats returns the database driver's statistics with each file
+// path cut to its base name, so the export names no local directories.
+func StorageStats() sqlite.Report {
+	r := sqlite.Stats()
+	for i := range r.Files {
+		r.Files[i].Path = filepath.Base(r.Files[i].Path)
+	}
+	for i := range r.Consumes {
+		r.Consumes[i].Path = filepath.Base(r.Consumes[i].Path)
+	}
+	return r
+}
+
 // WriteZip writes the diagnostics snapshot as a zip archive: info.json,
 // each crash trace as crash-<time>.txt, log segments under logs/,
-// profile files under profiles/, and UI trace files under traces/.
+// profile files under profiles/, UI trace files under traces/, and
+// storage.json.
 func (d Diagnostics) WriteZip(w io.Writer) error {
 	zw := zip.NewWriter(w)
 	red := exportRedactor(d.Redact)
@@ -277,6 +294,19 @@ func (d Diagnostics) WriteZip(w io.Writer) error {
 	}
 	for _, path := range d.Traces {
 		if err := addFile(zw, red, "traces/"+filepath.Base(path), path); err != nil {
+			return err
+		}
+	}
+	if d.Storage != nil {
+		raw, err := json.MarshalIndent(d.Storage, "", "  ")
+		if err != nil {
+			return err
+		}
+		f, err := zw.Create("storage.json")
+		if err != nil {
+			return err
+		}
+		if _, err := f.Write(append(raw, '\n')); err != nil {
 			return err
 		}
 	}

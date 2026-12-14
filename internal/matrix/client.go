@@ -228,7 +228,7 @@ func (s *Service) openClient(ctx context.Context, secrets secretstore.Store) err
 	}
 	dbPath := filepath.Join(s.dirs.Data, "matrix.db")
 	_, dbStatErr := os.Stat(dbPath)
-	dsn := fmt.Sprintf("file:%s?_pragma=foreign_keys(ON)&_pragma=synchronous(NORMAL)", dbPath)
+	dsn := fmt.Sprintf("file:%s?_pragma=foreign_keys(ON)&_pragma=synchronous(NORMAL)&_pragma=journal_size_limit(67108864)", dbPath)
 	sqlDB, err := sqlite.Open(dsn, searchTextFunction())
 	if err != nil {
 		return fmt.Errorf("open matrix sqlite db: %w", err)

@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/liustack/sqlite"
 	"github.com/rs/zerolog"
 )
 
@@ -361,6 +362,38 @@ func TestDiagnosticsWriteZip(t *testing.T) {
 	}
 	if got["logs/crychic-20261209T100000.000Z-000000.log"] != "{\"message\":\"hello\"}\n" {
 		t.Fatalf("log = %q", got["logs/crychic-20261209T100000.000Z-000000.log"])
+	}
+}
+
+func TestStorageStatsExport(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "storage-stats.db")
+	db, err := sqlite.Open("file:" + path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	if _, err := db.Exec("CREATE TABLE t (v INTEGER)"); err != nil {
+		t.Fatal(err)
+	}
+	stats := StorageStats()
+	i := slices.IndexFunc(stats.Files, func(f sqlite.FileStats) bool { return f.Path == "storage-stats.db" })
+	if i < 0 {
+		t.Fatalf("files = %+v, want storage-stats.db by base name", stats.Files)
+	}
+
+	var buf bytes.Buffer
+	if err := (Diagnostics{Storage: &stats}).WriteZip(&buf); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(buf.String(), filepath.Dir(path)) {
+		t.Fatal("export holds the database directory")
+	}
+	zr, err := zip.NewReader(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(zr.File, func(f *zip.File) bool { return f.Name == "storage.json" }) {
+		t.Fatal("no storage.json in the export")
 	}
 }
 
