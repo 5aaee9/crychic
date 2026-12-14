@@ -294,6 +294,46 @@ func TestDispatchNotificationsRespectsPrefsStoreOverrides(t *testing.T) {
 	}
 }
 
+func TestNotificationPictureFollowsEncryptionAndMediaPreviews(t *testing.T) {
+	const plain, secret = id.RoomID("!plain:example.org"), id.RoomID("!secret:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Rooms[plain] = &state.Room{ID: plain}
+		s.Rooms[secret] = &state.Room{ID: secret, IsEncrypted: true}
+	})
+	svc := &Service{store: st, roomLRU: newRoomLRU(4), eventCache: newEventLRU(4)}
+	photo := func(roomID id.RoomID) *database.Event {
+		return &database.Event{
+			ID: "$p", RoomID: roomID, Type: "m.room.message", Sender: "@alice:example.org",
+			Content: []byte(`{"msgtype":"m.image","body":"cat.png","url":"mxc://example.org/cat"}`),
+		}
+	}
+
+	if got := svc.buildNotification(plain, photo(plain)).Picture; got.MXC != "mxc://example.org/cat" || got.Size != InlineImageMaxEdge {
+		t.Fatalf("plain room picture = %+v, want the image at the timeline's size", got)
+	}
+	if got := svc.buildNotification(secret, photo(secret)).Picture; got.MXC != "" {
+		t.Fatalf("encrypted room picture = %+v, want none", got)
+	}
+	st.WithLock(func(s *state.Store) { s.Account.MediaPreview.MediaPreviews = state.MediaPreviewOff })
+	if got := svc.buildNotification(plain, photo(plain)).Picture; got.MXC != "" {
+		t.Fatalf("picture with media previews off = %+v, want none", got)
+	}
+	st.WithLock(func(s *state.Store) { s.Account.MediaPreview.MediaPreviews = state.MediaPreviewUnset })
+
+	video := &state.Message{MsgType: string(event.MsgVideo), MediaMXC: "mxc://example.org/clip"}
+	if got := svc.notificationPicture(plain, video); got.MXC != "" {
+		t.Fatalf("video without thumbnail = %+v, want none", got)
+	}
+	gallery := &state.Message{MsgType: "m.gallery", Gallery: []state.MediaItem{
+		{Type: event.MsgImage, MXC: "mxc://example.org/first"},
+		{Type: event.MsgImage, MXC: "mxc://example.org/second"},
+	}}
+	if got := svc.notificationPicture(plain, gallery); got.MXC != "mxc://example.org/first" {
+		t.Fatalf("gallery picture = %+v, want its first image", got)
+	}
+}
+
 func TestDispatchNotificationsNotifiesFollowedThreadsOnly(t *testing.T) {
 	q, rec := testQueue(time.Hour)
 	st := state.NewStore()

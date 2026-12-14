@@ -24,11 +24,12 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
-func TestNotificationShowsSenderAvatar(t *testing.T) {
+func TestNotificationShowsSenderAvatarAndPicture(t *testing.T) {
 	cached := id.ContentURIString("mxc://example.org/saki")
+	photo := matrix.MediaRef{MXC: "mxc://example.org/cat", Use: matrix.MediaInline, Size: matrix.InlineImageMaxEdge}
 	a, st, app := newInviteTestApp(t, 900, 600, nil)
 	app.NotificationPermission = core.NotificationsGranted
-	app.SetEnvironment(core.Environment{NotificationIcon: true})
+	app.SetEnvironment(core.Environment{NotificationIcon: true, NotificationImage: true})
 
 	store, err := cache.Open(filepath.Join(t.TempDir(), "cache.db"), 0)
 	if err != nil {
@@ -42,6 +43,13 @@ func TestNotificationShowsSenderAvatar(t *testing.T) {
 	if err := store.PutMedia(context.Background(), "avatar:96:"+string(cached), "image/png", avatar.Bytes()); err != nil {
 		t.Fatal(err)
 	}
+	var picture bytes.Buffer
+	if err := png.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 8, 6))); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.PutMedia(context.Background(), "img:720:"+string(photo.MXC), "image/png", picture.Bytes()); err != nil {
+		t.Fatal(err)
+	}
 	svc, err := matrix.NewService(config.Dirs{Data: t.TempDir()}, zerolog.Nop(), st, store, a.NotifyStateChanged)
 	if err != nil {
 		t.Fatal(err)
@@ -53,23 +61,23 @@ func TestNotificationShowsSenderAvatar(t *testing.T) {
 	show := func(room id.RoomID, avatarMXC id.ContentURIString) core.Notification {
 		t.Helper()
 		want := len(app.Notifications) + 1
-		a.OnNotification(matrix.Notification{RoomID: room, RoomName: "Band", Sender: "Saki", AvatarMXC: avatarMXC, Text: "hi"})
+		a.OnNotification(matrix.Notification{RoomID: room, RoomName: "Band", Sender: "Saki", AvatarMXC: avatarMXC, Picture: photo, Text: "hi"})
 		waitUntil(t, app, "notification shown", func() bool { return len(app.Notifications) == want })
 		return app.Notifications[want-1]
 	}
 
-	if got := show("!a:example.org", cached); !bytes.Equal(got.Icon.Data, avatar.Bytes()) {
-		t.Fatalf("icon = %d bytes, want the cached avatar", len(got.Icon.Data))
+	if got := show("!a:example.org", cached); !bytes.Equal(got.Icon.Data, avatar.Bytes()) || !bytes.Equal(got.Image.Data, picture.Bytes()) {
+		t.Fatalf("icon = %d bytes, image = %d bytes, want the cached avatar and picture", len(got.Icon.Data), len(got.Image.Data))
 	}
-	// An avatar that cannot load leaves the notification without an image.
-	if got := show("!b:example.org", "mxc://example.org/missing"); !got.Icon.Empty() {
-		t.Fatalf("icon = %+v, want none", got.Icon)
+	// An avatar that cannot load leaves the notification without an icon.
+	if got := show("!b:example.org", "mxc://example.org/missing"); !got.Icon.Empty() || got.Image.Empty() {
+		t.Fatalf("icon = %+v, image empty = %v, want only the picture", got.Icon, got.Image.Empty())
 	}
 	prefs := a.accountPrefs().Get().Notifications
 	prefs.ShowContent = false
 	a.setNotificationPrefs(prefs)
-	if got := show("!c:example.org", cached); !got.Icon.Empty() {
-		t.Fatalf("hidden content shows icon %+v", got.Icon)
+	if got := show("!c:example.org", cached); !got.Icon.Empty() || !got.Image.Empty() {
+		t.Fatalf("hidden content shows icon %+v, image %+v", got.Icon, got.Image)
 	}
 }
 

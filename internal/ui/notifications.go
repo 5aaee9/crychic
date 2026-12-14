@@ -7,6 +7,7 @@ import (
 	"context"
 	"maps"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -94,7 +95,7 @@ func roomOfNotification(notificationID string) (id.RoomID, id.EventID, bool) {
 const notificationActionMarkRead = "mark-read"
 
 // notificationImageWait bounds how long a notification waits for its
-// sender's avatar before it shows without one.
+// sender's avatar and its picture before it shows without them.
 const notificationImageWait = 2 * time.Second
 
 // OnAccountNotification implements matrix.AccountNotificationHandler.
@@ -172,7 +173,16 @@ func (a *App) OnNotification(n matrix.Notification) {
 			},
 		}
 		svc := a.accountService(n.AccountID)
-		if !prefs.ShowContent || n.AvatarMXC == "" || svc == nil || !cx.Env().CanNotificationIcon() {
+		var iconRef, imageRef matrix.MediaRef
+		if prefs.ShowContent && svc != nil {
+			if n.AvatarMXC != "" && cx.Env().CanNotificationIcon() {
+				iconRef = avatarMediaRef(n.AvatarMXC)
+			}
+			if n.Picture.MXC != "" && cx.Env().CanNotificationImage() {
+				imageRef = n.Picture
+			}
+		}
+		if iconRef.MXC == "" && imageRef.MXC == "" {
 			delete(a.pendingNotifications, notifID)
 			_ = cx.ShowNotification(notif, nil)
 			return
@@ -182,9 +192,19 @@ func (a *App) OnNotification(n matrix.Notification) {
 		a.pendingNotifications[notifID] = seq
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), notificationImageWait)
-			mi, _ := svc.Media().Fetch(ctx, avatarMediaRef(n.AvatarMXC))
+			var wg sync.WaitGroup
+			fetch := func(ref matrix.MediaRef, dst *core.ImageSource) {
+				if ref.MXC != "" {
+					wg.Go(func() {
+						mi, _ := svc.Media().Fetch(ctx, ref)
+						*dst = mediaImageSource(mi)
+					})
+				}
+			}
+			fetch(iconRef, &notif.Icon)
+			fetch(imageRef, &notif.Image)
+			wg.Wait()
 			cancel()
-			notif.Icon = mediaImageSource(mi)
 			cx.Post(func() {
 				if a.pendingNotifications[notifID] != seq {
 					return

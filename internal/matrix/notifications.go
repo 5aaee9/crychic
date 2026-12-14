@@ -37,6 +37,8 @@ type Notification struct {
 	Sender     string
 	// AvatarMXC is the sender's avatar, or the inviter's for an invite.
 	AvatarMXC id.ContentURIString
+	// Picture is the picture the message shares, zero when it has none to show.
+	Picture   MediaRef
 	Text      string
 	Preview   state.MessagePreview
 	Encrypted bool
@@ -201,10 +203,12 @@ func inviteNotifyAction(rs *pushrules.PushRuleset) (notify, sound bool) {
 func (s *Service) buildNotification(roomID id.RoomID, ev *database.Event) Notification {
 	n := Notification{RoomID: roomID}
 	var self id.UserID
+	var encrypted bool
 	s.store.WithRLock(func(st *state.Store) {
 		if r := st.Rooms[roomID]; r != nil {
 			n.RoomName = r.Name
 			n.IsDM = r.DMUserID != ""
+			encrypted = r.IsEncrypted
 		}
 		self = st.Account.UserID
 	})
@@ -221,7 +225,29 @@ func (s *Service) buildNotification(roomID id.RoomID, ev *database.Event) Notifi
 		return n
 	}
 	n.Preview = BuildMessagePreview(msg, self, n.IsDM)
+	if !encrypted {
+		n.Picture = s.notificationPicture(roomID, msg)
+	}
 	return n
+}
+
+// notificationPicture names the picture msg shares: an image's, a sticker's,
+// a video's thumbnail or a gallery's first, unless media previews keep it
+// hidden. Callers skip encrypted rooms, as the platforms stage a
+// notification's picture in files outside the app's cache.
+func (s *Service) notificationPicture(roomID id.RoomID, msg *state.Message) MediaRef {
+	if len(msg.Gallery) > 0 {
+		first := *msg
+		first.SetMedia(msg.Gallery[0])
+		first.MsgType = string(msg.Gallery[0].Type)
+		msg = &first
+	}
+	if msg.IsRedacted || msg.MediaMXC == "" ||
+		msg.MsgType != string(event.MsgImage) && !msg.IsSticker && !msg.IsVideo() ||
+		!s.ShouldShowMedia(roomID, msg.EventID) {
+		return MediaRef{}
+	}
+	return MessageMediaRef(msg, InlineImageMaxEdge)
 }
 
 type pendingNotification struct {
