@@ -652,6 +652,10 @@ statusMemberKnocked: "{actor} 请求加入房间"
 statusMemberKnockedReason: "{actor} 请求加入房间（{reason}）"
 statusMemberKnockRetracted: "{actor} 撤回了加入请求"
 statusMemberKnockRetractedReason: "{actor} 撤回了加入请求（{reason}）"
+statusThirdPartyInvite: "{actor} 向 {value} 发送了邀请"
+statusThirdPartyInviteGeneric: "{actor} 发送了一份邀请"
+statusThirdPartyInviteRevoked: "{actor} 撤回了对 {value} 的邀请"
+statusThirdPartyInviteRevokedGeneric: "{actor} 撤回了一份邀请"
 statusDisplayNameSet: "{actor} 将显示名称设为“{value}”"
 statusDisplayNameChanged: "{actor} 将显示名称从“{prev}”更改为“{value}”"
 statusDisplayNameRemoved: "{actor} 移除了显示名称"
@@ -1122,6 +1126,13 @@ modKnockApproved: "已批准 {user} 的加入请求"
 modKnockDenied: "已拒绝 {user} 的加入请求"
 modApproveKnockFailed: "无法批准：{err}"
 modDenyKnockFailed: "无法拒绝：{err}"
+modPendingInvitesTitle: 待处理邀请
+modNoPendingInvites: 此房间暂无待处理邀请。
+modPendingInviteBy: "由 {sender} 邀请"
+modPendingInviteUnknown: 受邀用户
+modRevokeInvite: 撤回
+modInviteRevoked: "已撤回对 {name} 的邀请"
+modRevokeInviteFailed: "无法撤回邀请：{err}"
 
 # Room & space settings
 roomSettingsSaveFailed: "无法保存设置：{err}"
@@ -1186,6 +1197,7 @@ membersSearchPlaceholder: 搜索成员
 membersInviteUser: 邀请用户
 membersBannedCount: "{count} 人已封禁"
 membersKnockCount: "{count, plural, other {# 个加入请求}}"
+membersPendingInvitesCount: "{count, plural, other {# 个待处理邀请}}"
 
 # Room, space & user details
 detailsTitle: 详情

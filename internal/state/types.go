@@ -680,6 +680,8 @@ const (
 	StatusMemberInviteRejected
 	StatusMemberKnocked
 	StatusMemberKnockRetracted
+	StatusThirdPartyInvite
+	StatusThirdPartyInviteRevoked
 	StatusDisplayNameSet
 	StatusDisplayNameChanged
 	StatusDisplayNameRemoved

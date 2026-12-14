@@ -39,7 +39,7 @@ const (
 var slidingLazyWildcardState = func() []slidingsync.StateMatcher {
 	anyKey := []event.Type{
 		event.StateSpaceChild, event.StateSpaceParent, event.StateElementFunctionalMembers,
-		event.StateMSC4391BotCommand,
+		event.StateMSC4391BotCommand, event.StateThirdPartyInvite,
 		{Type: "m.room.image_pack", Class: event.StateEventType},
 		{Type: "im.ponies.room_emotes", Class: event.StateEventType},
 	}

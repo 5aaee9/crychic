@@ -744,6 +744,10 @@ statusMemberKnocked: "{actor} requested to join the room"
 statusMemberKnockedReason: "{actor} requested to join the room ({reason})"
 statusMemberKnockRetracted: "{actor} retracted their request to join"
 statusMemberKnockRetractedReason: "{actor} retracted their request to join ({reason})"
+statusThirdPartyInvite: "{actor} sent an invitation to {value}"
+statusThirdPartyInviteGeneric: "{actor} sent an invitation"
+statusThirdPartyInviteRevoked: "{actor} revoked the invitation for {value}"
+statusThirdPartyInviteRevokedGeneric: "{actor} revoked an invitation"
 statusDisplayNameSet: "{actor} set their display name to \"{value}\""
 statusDisplayNameChanged: "{actor} changed their display name from \"{prev}\" to \"{value}\""
 statusDisplayNameRemoved: "{actor} removed their display name"
@@ -1214,6 +1218,13 @@ modKnockApproved: "Approved {user}'s request to join"
 modKnockDenied: "Denied {user}'s request to join"
 modApproveKnockFailed: "Could not approve: {err}"
 modDenyKnockFailed: "Could not deny: {err}"
+modPendingInvitesTitle: Pending Invitations
+modNoPendingInvites: No pending invitations in this room.
+modPendingInviteBy: "Invited by {sender}"
+modPendingInviteUnknown: Invited user
+modRevokeInvite: Revoke
+modInviteRevoked: "Revoked invitation for {name}"
+modRevokeInviteFailed: "Could not revoke invitation: {err}"
 
 # Room & space settings
 roomSettingsSaveFailed: "Could not save settings: {err}"
@@ -1280,6 +1291,9 @@ membersBannedCount: "{count} banned"
 membersKnockCount:
   message: "{count, plural, one {# request to join} other {# requests to join}}"
   description: Link in the member list footer that opens the pending requests to join.
+membersPendingInvitesCount:
+  message: "{count, plural, one {# pending invitation} other {# pending invitations}}"
+  description: Link in the member list footer that opens the pending third-party invitations.
 
 # Room, space & user details
 detailsTitle: Details

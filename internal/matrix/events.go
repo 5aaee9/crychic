@@ -285,6 +285,8 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 				delete(s.loadedRooms, rid)
 				s.roomLRU.Remove(rid)
 				delete(s.memberNames, rid)
+				delete(s.thirdPartyInvites, rid)
+				delete(s.exchangedThirdPartyTokens, rid)
 				delete(s.powerLevels, rid)
 				delete(s.createEvents, rid)
 				delete(s.botCommands, rid)

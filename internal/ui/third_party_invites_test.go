@@ -1,0 +1,194 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package ui
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
+	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/locales"
+	"crychic/internal/matrix"
+	"crychic/internal/state"
+)
+
+func TestThirdPartyInviteStatusSpansAndLocale(t *testing.T) {
+	actorPill := core.Text{Content: "ACTOR_PILL"}
+
+	cases := []struct {
+		name   string
+		msg    *state.Message
+		enText string
+		zhText string
+	}{
+		{
+			name: "active with display name",
+			msg: &state.Message{
+				IsStatus:    true,
+				StatusKind:  state.StatusThirdPartyInvite,
+				Sender:      "@alice:example.org",
+				SenderName:  "Alice",
+				StatusValue: "b...@example.org",
+			},
+			enText: "Alice sent an invitation to b...@example.org",
+			zhText: "Alice 向 b...@example.org 发送了邀请",
+		},
+		{
+			name: "active generic",
+			msg: &state.Message{
+				IsStatus:   true,
+				StatusKind: state.StatusThirdPartyInvite,
+				Sender:     "@alice:example.org",
+				SenderName: "Alice",
+			},
+			enText: "Alice sent an invitation",
+			zhText: "Alice 发送了一份邀请",
+		},
+		{
+			name: "revoked with display name",
+			msg: &state.Message{
+				IsStatus:    true,
+				StatusKind:  state.StatusThirdPartyInviteRevoked,
+				Sender:      "@alice:example.org",
+				SenderName:  "Alice",
+				StatusValue: "b...@example.org",
+			},
+			enText: "Alice revoked the invitation for b...@example.org",
+			zhText: "Alice 撤回了对 b...@example.org 的邀请",
+		},
+		{
+			name: "revoked generic",
+			msg: &state.Message{
+				IsStatus:   true,
+				StatusKind: state.StatusThirdPartyInviteRevoked,
+				Sender:     "@alice:example.org",
+				SenderName: "Alice",
+			},
+			enText: "Alice revoked an invitation",
+			zhText: "Alice 撤回了一份邀请",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			enMsgs := locales.In("en")
+			if got := formatStatusPlainText(enMsgs, tc.msg); got != tc.enText {
+				t.Fatalf("en plain = %q, want %q", got, tc.enText)
+			}
+			zhMsgs := locales.In("zh-Hans")
+			if got := formatStatusPlainText(zhMsgs, tc.msg); got != tc.zhText {
+				t.Fatalf("zh plain = %q, want %q", got, tc.zhText)
+			}
+			spans := buildStatusSpans(enMsgs, tc.msg, actorPill, nil)
+			inlineCount := 0
+			var textParts []string
+			for _, sp := range spans {
+				if sp.Attachment != nil {
+					inlineCount++
+				} else {
+					textParts = append(textParts, sp.Content)
+				}
+			}
+			if inlineCount != 1 {
+				t.Fatalf("inline pill count = %d, want 1 (sender only)", inlineCount)
+			}
+			if tc.msg.StatusValue != "" && !strings.Contains(strings.Join(textParts, ""), tc.msg.StatusValue) {
+				t.Fatalf("plain text parts %q missing %q", textParts, tc.msg.StatusValue)
+			}
+		})
+	}
+}
+
+func newPendingInvitesTestApp(t *testing.T, caps matrix.RoomModerationCaps, revokeErr error) (*App, *nsgotest.App, func() []string) {
+	t.Helper()
+	a, app := newMutualRoomsUITestApp(t, "en-US")
+	var mu sync.Mutex
+	pending := []matrix.PendingThirdPartyInvite{
+		{Token: "tok1", DisplayName: "b...@example.org", Sender: "@alice:example.org", SenderName: "Alice"},
+		{Token: "tok2", DisplayName: "c...@example.org", Sender: "@alice:example.org", SenderName: "Alice"},
+	}
+	var calls []string
+	a.thirdPartyInviteHooks = &thirdPartyInviteTestHooks{
+		invites: func(roomID id.RoomID) []matrix.PendingThirdPartyInvite {
+			if roomID != "!r1:example.org" {
+				return nil
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			return slices.Clone(pending)
+		},
+		caps: func(id.RoomID) matrix.RoomModerationCaps { return caps },
+		revoke: func(_ context.Context, roomID id.RoomID, token string) error {
+			mu.Lock()
+			defer mu.Unlock()
+			calls = append(calls, string(roomID)+" "+token)
+			if revokeErr != nil {
+				return revokeErr
+			}
+			pending = slices.DeleteFunc(pending, func(inv matrix.PendingThirdPartyInvite) bool { return inv.Token == token })
+			return nil
+		},
+	}
+	a.NotifyStateChanged()
+	a.openRightPane("members")
+	app.Advance(0)
+	return a, app, func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(calls)
+	}
+}
+
+func TestPendingThirdPartyInvitesDialogAndRevoke(t *testing.T) {
+	a, app, calls := newPendingInvitesTestApp(t, matrix.RoomModerationCaps{CanInvite: true}, nil)
+
+	requireTexts(t, app, "2 pending invitations")
+	app.Press("id:members-pending-invites")
+	app.Settle()
+
+	if got := a.pendingInvitesRoomTarget.Get(); got != "!r1:example.org" {
+		t.Fatalf("pendingInvitesRoomTarget = %q, want !r1:example.org", got)
+	}
+	requireTexts(t, app, "Pending Invitations", "b...@example.org", "c...@example.org", "Invited by Alice", "Revoke")
+
+	app.Press("id:pending-invite-tok1 >> text:Revoke")
+	waitUntil(t, app, "revoked tok1", func() bool {
+		return len(calls()) == 1 && !slices.Contains(app.Texts(), "b...@example.org")
+	})
+	requireTexts(t, app, "c...@example.org", "Revoked invitation for b...@example.org")
+
+	app.SetEnvironment(core.Environment{Locale: "zh-Hans"})
+	app.Settle()
+	requireTexts(t, app, "待处理邀请", "撤回", "由 Alice 邀请")
+}
+
+func TestPendingThirdPartyInvitesHidesRevokeWithoutPermission(t *testing.T) {
+	_, app, _ := newPendingInvitesTestApp(t, matrix.RoomModerationCaps{CanInvite: false}, nil)
+
+	app.Press("id:members-pending-invites")
+	app.Settle()
+	requireTexts(t, app, "Pending Invitations", "b...@example.org")
+	if slices.Contains(app.Texts(), "Revoke") {
+		t.Fatalf("Revoke button should be hidden when CanInvite is false: %q", app.Texts())
+	}
+}
+
+func TestPendingThirdPartyInvitesRevokeFailureKeepsRow(t *testing.T) {
+	_, app, calls := newPendingInvitesTestApp(t, matrix.RoomModerationCaps{CanInvite: true}, errors.New("forbidden"))
+
+	app.Press("id:members-pending-invites")
+	app.Settle()
+	app.Press("id:pending-invite-tok1 >> text:Revoke")
+	waitUntil(t, app, "revoke error toast", func() bool {
+		return len(calls()) == 1 && slices.Contains(app.Texts(), "Could not revoke invitation: forbidden")
+	})
+	requireTexts(t, app, "b...@example.org")
+}

@@ -118,6 +118,8 @@ func (s *Service) clearMemoryCaches() {
 	clear(s.paginating)
 	s.roomLRU.Clear()
 	clear(s.memberNames)
+	clear(s.thirdPartyInvites)
+	clear(s.exchangedThirdPartyTokens)
 	clear(s.powerLevels)
 	clear(s.createEvents)
 	clear(s.botCommands)
@@ -175,7 +177,19 @@ func (s *Service) cacheStateEventLocked(roomID id.RoomID, ev *database.Event) {
 		return
 	}
 	switch ev.Type {
+	case event.StateThirdPartyInvite.Type:
+		s.cacheThirdPartyInviteLocked(roomID, ev)
 	case event.StateMember.Type:
+		if tok := exchangedThirdPartyToken(ev); tok != "" {
+			if s.exchangedThirdPartyTokens == nil {
+				s.exchangedThirdPartyTokens = make(map[id.RoomID]map[string]struct{})
+			}
+			if s.exchangedThirdPartyTokens[roomID] == nil {
+				s.exchangedThirdPartyTokens[roomID] = make(map[string]struct{})
+			}
+			s.exchangedThirdPartyTokens[roomID][tok] = struct{}{}
+			delete(s.thirdPartyInvites[roomID], tok)
+		}
 		uid := id.UserID(*ev.StateKey)
 		membership := gjson.GetBytes(ev.Content, "membership").Str
 		if s.memberNames[roomID] == nil {

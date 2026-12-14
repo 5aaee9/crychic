@@ -101,6 +101,16 @@ func formatStatusWithTokens(msgs locales.Messages, m *state.Message, actor, targ
 			return msgs.StatusMemberKnockRetractedReason(actor, reason)
 		}
 		return msgs.StatusMemberKnockRetracted(actor)
+	case state.StatusThirdPartyInvite:
+		if m.StatusValue != "" {
+			return msgs.StatusThirdPartyInvite(actor, m.StatusValue)
+		}
+		return msgs.StatusThirdPartyInviteGeneric(actor)
+	case state.StatusThirdPartyInviteRevoked:
+		if m.StatusValue != "" {
+			return msgs.StatusThirdPartyInviteRevoked(actor, m.StatusValue)
+		}
+		return msgs.StatusThirdPartyInviteRevokedGeneric(actor)
 	case state.StatusDisplayNameSet:
 		return msgs.StatusDisplayNameSet(actor, m.StatusValue)
 	case state.StatusDisplayNameChanged:

@@ -20,6 +20,8 @@ func (s *Service) evictInactiveRooms(roomIDs []id.RoomID) {
 	for _, rid := range roomIDs {
 		delete(s.loadedRooms, rid)
 		delete(s.memberNames, rid)
+		delete(s.thirdPartyInvites, rid)
+		delete(s.exchangedThirdPartyTokens, rid)
 		delete(s.powerLevels, rid)
 		delete(s.createEvents, rid)
 		delete(s.botCommands, rid)

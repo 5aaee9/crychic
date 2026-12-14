@@ -432,6 +432,14 @@ func (s *Service) convertStateEvent(ev *database.Event) *state.Message {
 		} else {
 			kind = state.StatusRoomCreated
 		}
+	case event.StateThirdPartyInvite.Type:
+		if displayName, active := thirdPartyInviteContent(raw); active {
+			kind = state.StatusThirdPartyInvite
+			value = displayName
+		} else {
+			kind = state.StatusThirdPartyInviteRevoked
+			value = strings.TrimSpace(gjson.GetBytes(ev.Unsigned, "prev_content.display_name").Str)
+		}
 	case event.StateRoomName.Type:
 		name := strings.TrimSpace(gjson.GetBytes(raw, "name").Str)
 		if name == "" {

@@ -126,29 +126,31 @@ type Service struct {
 	// sticky holds the rooms' MSC4354 sticky events.
 	sticky stickyTracker
 
-	mu                sync.Mutex
-	initialLoaded     bool
-	preferredSpace    id.RoomID
-	activeSpace       id.RoomID
-	activeRoom        id.RoomID
-	loadedRooms       map[id.RoomID]bool
-	paginating        map[id.RoomID]bool
-	focusedPaginating map[focusedPaginateKey]bool
-	roomLRU           *roomLRU
-	memberNames       map[id.RoomID]map[id.UserID]memberMeta
-	powerLevels       map[id.RoomID]*event.PowerLevelsEventContent
-	createEvents      map[id.RoomID]*event.Event
-	plMutMu           sync.Mutex
-	botCommands       botCommandCache
-	joinRules         map[id.RoomID]event.JoinRule
-	roomJoinRules     map[id.RoomID]event.JoinRule
-	roomMediaPreview  map[id.RoomID]state.MediaPreviewConfig
-	revealedMedia     map[id.EventID]struct{}
-	canonicalAliases  map[id.RoomID]event.CanonicalAliasEventContent
-	eventCache        *eventLRU
-	replyFetching     map[id.EventID]bool
-	replyMisses       map[id.EventID]bool
-	presenceFetched   map[id.UserID]time.Time
+	mu                        sync.Mutex
+	initialLoaded             bool
+	preferredSpace            id.RoomID
+	activeSpace               id.RoomID
+	activeRoom                id.RoomID
+	loadedRooms               map[id.RoomID]bool
+	paginating                map[id.RoomID]bool
+	focusedPaginating         map[focusedPaginateKey]bool
+	roomLRU                   *roomLRU
+	memberNames               map[id.RoomID]map[id.UserID]memberMeta
+	thirdPartyInvites         map[id.RoomID]map[string]PendingThirdPartyInvite
+	exchangedThirdPartyTokens map[id.RoomID]map[string]struct{}
+	powerLevels               map[id.RoomID]*event.PowerLevelsEventContent
+	createEvents              map[id.RoomID]*event.Event
+	plMutMu                   sync.Mutex
+	botCommands               botCommandCache
+	joinRules                 map[id.RoomID]event.JoinRule
+	roomJoinRules             map[id.RoomID]event.JoinRule
+	roomMediaPreview          map[id.RoomID]state.MediaPreviewConfig
+	revealedMedia             map[id.EventID]struct{}
+	canonicalAliases          map[id.RoomID]event.CanonicalAliasEventContent
+	eventCache                *eventLRU
+	replyFetching             map[id.EventID]bool
+	replyMisses               map[id.EventID]bool
+	presenceFetched           map[id.UserID]time.Time
 	// sentReceipts holds the last receipt sent per room, thread and type.
 	sentReceipts           map[receiptKey]id.EventID
 	presenceInflight       map[id.UserID]bool
