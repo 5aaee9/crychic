@@ -94,6 +94,9 @@ func (h *HiClient) runSlidingSync(ctx context.Context) error {
 		}
 	}
 	resetWindow()
+	h.slidingFailing.Store(false)
+	stopPresenceKeepalive := h.startSlidingPresenceKeepalive(ctx)
+	defer stopPresenceKeepalive()
 	lastResponse := time.Now()
 	// After a failure, return immediately so the sync status recovers without waiting for new events.
 	failing := true
@@ -131,6 +134,7 @@ func (h *HiClient) runSlidingSync(ctx context.Context) error {
 			continue
 		} else if err != nil {
 			failing = true
+			h.slidingFailing.Store(true)
 			delay, fatalErr := syncer.OnFailedSync(nil, err)
 			if fatalErr != nil {
 				return fatalErr
@@ -145,6 +149,7 @@ func (h *HiClient) runSlidingSync(ctx context.Context) error {
 			continue
 		}
 		failing = false
+		h.slidingFailing.Store(false)
 		lastResponse = time.Now()
 		v3Resp, stubs := slidingsync.ToRespSync(resp, h.Account.NextBatch)
 		if len(stubs) > 0 {

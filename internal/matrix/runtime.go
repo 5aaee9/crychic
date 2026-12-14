@@ -134,7 +134,6 @@ func (s *Service) clearMemoryCaches() {
 	clear(s.presenceFetched)
 	clear(s.sentReceipts)
 	clear(s.presenceInflight)
-	s.presenceUnsupported = false
 	clear(s.senderInsecure)
 	if s.userProfiles != nil {
 		s.userProfiles.clear()

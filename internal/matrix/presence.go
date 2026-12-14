@@ -5,13 +5,9 @@ package matrix
 
 import (
 	"context"
-	"errors"
-	"net/http"
 	"strings"
 	"time"
 
-	"crychic/internal/hicli/slidingsync"
-	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -22,14 +18,6 @@ import (
 // offlinePublishTimeout bounds the best-effort offline update on exit and
 // logout, so a slow homeserver cannot hold them up.
 const offlinePublishTimeout = 3 * time.Second
-
-// presenceStatusRequest is the PUT /presence/{userId}/status body. Unlike
-// mautrix.ReqPresence it always sends status_msg, because homeservers clear the
-// status message when the field is missing.
-type presenceStatusRequest struct {
-	Presence  event.Presence `json:"presence"`
-	StatusMsg string         `json:"status_msg"`
-}
 
 // presenceFor maps the presence preference and the user's idleness to the
 // presence this device publishes.
@@ -71,10 +59,7 @@ func (s *Service) SetIdle(idle bool) {
 }
 
 func (s *Service) usesSlidingSync() bool {
-	return s.client != nil &&
-		s.client.Client != nil &&
-		s.client.Client.SpecVersions != nil &&
-		s.client.Client.SpecVersions.Supports(slidingsync.Feature)
+	return s.client != nil && s.client.UsesSlidingSync()
 }
 
 func (s *Service) presenceInterval() time.Duration {
@@ -84,9 +69,9 @@ func (s *Service) presenceInterval() time.Duration {
 	return presencePollInterval
 }
 
-// startPresence fetches initial presence and, under sliding sync, runs a
-// periodic keepalive/refresh loop because Synapse's sliding sync endpoint
-// neither delivers m.presence events nor feeds the 30s sync-online timeout.
+// startPresence fetches initial presence and, under sliding sync, polls the
+// active DM peer's presence because Synapse's sliding sync endpoint does not
+// deliver m.presence events (own online keepalive is handled by hicli).
 func (s *Service) startPresence(ctx context.Context) {
 	if s.client == nil || s.client.Client == nil || !s.client.IsLoggedIn() {
 		return
@@ -108,24 +93,12 @@ func (s *Service) pollSlidingPresence(ctx context.Context) {
 		return
 	}
 	var users []id.UserID
-	if desired := s.desiredPresence(); desired != event.PresenceOffline {
-		pubCtx, cancel := context.WithTimeout(mautrix.WithMaxRetries(ctx, 0), 10*time.Second)
-		err := s.publishPresence(pubCtx, desired, nil)
-		cancel()
-		if err != nil {
-			s.log.Debug().Err(err).Str("presence", string(desired)).Msg("Failed to keep alive presence")
-		} else {
-			s.lastPresence.Store(desired)
-		}
-	} else {
+	if s.desiredPresence() == event.PresenceOffline {
 		s.store.WithRLock(func(st *state.Store) {
 			if st.Account.UserID != "" {
 				users = append(users, st.Account.UserID)
 			}
 		})
-	}
-	if ctx.Err() != nil || s.isPresenceUnsupported() {
-		return
 	}
 	if roomID := s.ActiveRoom(); roomID != "" {
 		s.store.WithRLock(func(st *state.Store) {
@@ -235,44 +208,22 @@ func (s *Service) publishPresence(ctx context.Context, presence event.Presence, 
 	if s.client == nil || s.client.Client == nil || !s.client.IsLoggedIn() {
 		return ErrClientUnavailable
 	}
-	cli := s.client.Client
-	s.presenceWriteMu.Lock()
-	defer s.presenceWriteMu.Unlock()
-	if statusMsg == nil {
-		cur, err := cli.GetOwnPresence(ctx)
-		if err != nil {
-			if errors.Is(err, mautrix.MNotFound) {
-				empty := ""
-				statusMsg = &empty
-			} else {
-				if isPresenceUnsupportedError(err) {
-					s.markPresenceUnsupported()
-				}
-				return err
-			}
-		} else {
-			statusMsg = &cur.StatusMsg
-		}
-	}
 	if presence == "" {
 		presence = s.desiredPresence()
 	}
-	req := presenceStatusRequest{Presence: presence, StatusMsg: *statusMsg}
-	u := cli.BuildClientURL("v3", "presence", cli.UserID, "status")
-	if _, err := cli.MakeRequest(ctx, http.MethodPut, u, req, nil); err != nil {
-		if isPresenceUnsupportedError(err) {
-			s.markPresenceUnsupported()
-		}
+	p, msg, err := s.client.PublishPresence(ctx, presence, statusMsg)
+	if err != nil {
 		return err
 	}
+	uid := s.client.Client.UserID
 	s.mu.Lock()
 	if s.presenceFetched != nil {
-		s.presenceFetched[cli.UserID] = time.Now()
+		s.presenceFetched[uid] = time.Now()
 	}
 	s.mu.Unlock()
 	changed := false
 	s.store.WithLock(func(st *state.Store) {
-		changed = applyPresenceLocked(st, cli.UserID, req.Presence, req.StatusMsg)
+		changed = applyPresenceLocked(st, uid, p, msg)
 	})
 	if changed {
 		s.notify()

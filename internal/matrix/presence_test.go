@@ -24,24 +24,6 @@ import (
 	"crychic/internal/state"
 )
 
-func TestPresenceStatusRequestAlwaysSendsStatusMsg(t *testing.T) {
-	for _, tc := range []struct {
-		req  presenceStatusRequest
-		want string
-	}{
-		{presenceStatusRequest{Presence: event.PresenceUnavailable}, `{"presence":"unavailable","status_msg":""}`},
-		{presenceStatusRequest{Presence: event.PresenceOnline, StatusMsg: "lunch"}, `{"presence":"online","status_msg":"lunch"}`},
-	} {
-		got, err := json.Marshal(tc.req)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if string(got) != tc.want {
-			t.Errorf("got %s, want %s", got, tc.want)
-		}
-	}
-}
-
 func TestPresenceFor(t *testing.T) {
 	for _, tc := range []struct {
 		mode config.PresenceMode
@@ -235,7 +217,10 @@ func TestPublishPresenceFallbackAndRollback(t *testing.T) {
 	var (
 		mu       sync.Mutex
 		failPut  bool
-		lastBody presenceStatusRequest
+		lastBody struct {
+			Presence  event.Presence `json:"presence"`
+			StatusMsg string         `json:"status_msg"`
+		}
 		putCount int
 	)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -346,14 +331,14 @@ func TestSlidingPresenceLoopAndOfflineMode(t *testing.T) {
 	}
 	s.net.systemOffline.Store(false)
 
-	// startPresence publishes immediately, fetches the active DM, and keeps ticking until stopped.
+	// startPresence fetches the active DM and keeps ticking until stopped (keepalive PUTs are owned by hicli).
 	s.startPresence(t.Context())
 	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) && (selfPuts.Load() < 2 || peerGets.Load() < 2) {
+	for time.Now().Before(deadline) && peerGets.Load() < 2 {
 		time.Sleep(10 * time.Millisecond)
 	}
-	if selfPuts.Load() < 2 || peerGets.Load() < 2 {
-		t.Fatalf("loop did not keep refreshing: puts=%d peerGets=%d", selfPuts.Load(), peerGets.Load())
+	if peerGets.Load() < 2 || selfPuts.Load() != 0 {
+		t.Fatalf("unexpected loop activity: puts=%d peerGets=%d", selfPuts.Load(), peerGets.Load())
 	}
 	s.stopPresenceLoop()
 

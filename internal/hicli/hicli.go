@@ -77,9 +77,13 @@ type HiClient struct {
 	slidingConn     *slidingsync.Conn
 	slidingProgress atomic.Pointer[SlidingProgress]
 
-	slidingLock          sync.Mutex
-	slidingSubscriptions []id.RoomID
-	slidingRequestCancel context.CancelFunc
+	slidingLock             sync.Mutex
+	slidingSubscriptions    []id.RoomID
+	slidingRequestCancel    context.CancelFunc
+	slidingFailing          atomic.Bool
+	SlidingPresenceInterval time.Duration
+	presenceWriteMu         sync.Mutex
+	presenceUnsupported     atomic.Bool
 
 	firstSyncReceived     bool
 	leftSnapshotChecked   bool

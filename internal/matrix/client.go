@@ -112,7 +112,6 @@ type Service struct {
 	recentEmojiDebounce  time.Duration
 
 	idle                 atomic.Bool
-	presenceWriteMu      sync.Mutex
 	presencePollMu       sync.Mutex
 	presencePollCancel   context.CancelFunc
 	presencePollDone     chan struct{}
@@ -159,7 +158,6 @@ type Service struct {
 	// sentReceipts holds the last receipt sent per room, thread and type.
 	sentReceipts           map[receiptKey]id.EventID
 	presenceInflight       map[id.UserID]bool
-	presenceUnsupported    bool
 	spaceHierarchyFetched  map[id.RoomID]time.Time
 	spaceHierarchyInflight map[id.RoomID]bool
 	serverCaps             ServerCapabilities

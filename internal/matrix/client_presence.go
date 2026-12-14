@@ -5,15 +5,16 @@ package matrix
 
 import (
 	"context"
-	"crychic/internal/state"
 	"errors"
-	"net/http"
 	"sync"
 	"time"
 
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/hicli"
+	"crychic/internal/state"
 )
 
 const (
@@ -21,38 +22,18 @@ const (
 	presencePollInterval = 25 * time.Second
 )
 
-// isPresenceUnsupportedError reports whether err means the homeserver does not
-// expose the presence endpoint at all, as opposed to a per-user 404 M_NOT_FOUND
-// or 403 M_FORBIDDEN.
 func isPresenceUnsupportedError(err error) bool {
-	if errors.Is(err, mautrix.MUnrecognized) {
-		return true
-	}
-	var httpErr mautrix.HTTPError
-	if !errors.As(err, &httpErr) || httpErr.Response == nil {
-		return false
-	}
-	switch httpErr.Response.StatusCode {
-	case http.StatusMethodNotAllowed, http.StatusNotImplemented:
-		return true
-	case http.StatusNotFound:
-		return httpErr.RespError == nil
-	default:
-		return false
-	}
+	return hicli.IsPresenceUnsupportedError(err)
 }
 
 func (s *Service) isPresenceUnsupported() bool {
-	s.mu.Lock()
-	unsupported := s.presenceUnsupported
-	s.mu.Unlock()
-	return unsupported
+	return s.client != nil && s.client.PresenceUnsupported()
 }
 
 func (s *Service) markPresenceUnsupported() {
-	s.mu.Lock()
-	s.presenceUnsupported = true
-	s.mu.Unlock()
+	if s.client != nil {
+		s.client.MarkPresenceUnsupported()
+	}
 }
 
 func (s *Service) ingestPresence(evts []*event.Event) {
@@ -180,7 +161,7 @@ func (s *Service) fetchPresenceForUsersWithTTL(ctx context.Context, users []id.U
 	var todo []id.UserID
 
 	s.mu.Lock()
-	if s.presenceUnsupported {
+	if s.isPresenceUnsupported() {
 		s.mu.Unlock()
 		return
 	}
