@@ -34,7 +34,6 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
-	"crychic/internal/hicli/slidingsync"
 )
 
 type syncContext struct {
@@ -261,7 +260,7 @@ func (h *HiClient) asyncPostProcessSyncResponse(ctx context.Context, resp *mautr
 	}
 }
 
-func (h *HiClient) processSyncResponse(ctx context.Context, resp *mautrix.RespSync, since string) error {
+func (h *HiClient) processSyncResponse(ctx context.Context, resp *mautrix.RespSync, since string, meta *slidingSyncMeta) error {
 	syncCtx, _ := ctx.Value(syncContextKey).(*syncContext)
 	if len(resp.DeviceLists.Changed) > 0 {
 		zerolog.Ctx(ctx).Debug().
@@ -314,13 +313,13 @@ func (h *HiClient) processSyncResponse(ctx context.Context, resp *mautrix.RespSy
 		}
 	}
 	for roomID, room := range resp.Rooms.Join {
-		err = h.processSyncJoinedRoom(ctx, roomID, room)
+		err = h.processSyncJoinedRoom(ctx, roomID, room, meta)
 		if err != nil {
 			return fmt.Errorf("failed to process joined room %s: %w", roomID, err)
 		}
 	}
 	for roomID, room := range resp.Rooms.Leave {
-		err = h.processSyncLeftRoom(ctx, roomID, room)
+		err = h.processSyncLeftRoom(ctx, roomID, room, meta)
 		if err != nil {
 			return fmt.Errorf("failed to process left room %s: %w", roomID, err)
 		}
@@ -345,7 +344,8 @@ func (h *HiClient) processSyncResponse(ctx context.Context, resp *mautrix.RespSy
 			syncCtx.evt.Rooms[roomID] = &jsoncmd.SyncRoom{Meta: existingRoomData}
 		}
 	}
-	if cursors, ok := ctx.Value(slidingCursorsKey{}).(slidingsync.Cursors); ok {
+	if meta != nil {
+		cursors := meta.Cursors
 		return h.DB.Account.PutSlidingCursors(ctx, h.Account.UserID, cursors.Pos, cursors.ToDeviceSince)
 	}
 	err = h.DB.Account.PutNextBatch(ctx, h.Account.UserID, resp.NextBatch)
@@ -405,7 +405,7 @@ func (h *HiClient) processSyncInvitedRoom(ctx context.Context, roomID id.RoomID,
 	return nil
 }
 
-func (h *HiClient) processSyncJoinedRoom(ctx context.Context, roomID id.RoomID, room *mautrix.SyncJoinedRoom) error {
+func (h *HiClient) processSyncJoinedRoom(ctx context.Context, roomID id.RoomID, room *mautrix.SyncJoinedRoom, meta *slidingSyncMeta) error {
 	var isNewRoom bool
 	existingRoomData, err := h.DB.Room.Get(ctx, roomID)
 	if err != nil {
@@ -418,8 +418,8 @@ func (h *HiClient) processSyncJoinedRoom(ctx context.Context, roomID id.RoomID, 
 			return fmt.Errorf("failed to check archived room state: %w", err)
 		}
 	}
-	if membership, sliding := ctx.Value(slidingMembershipKey{}).(map[id.RoomID]event.Membership); sliding {
-		if _, listed := membership[roomID]; !listed && (existingRoomData == nil || wasArchived) {
+	if meta != nil {
+		if _, listed := meta.Membership[roomID]; !listed && (existingRoomData == nil || wasArchived) {
 			return nil
 		}
 	}
@@ -502,8 +502,8 @@ func (h *HiClient) processSyncJoinedRoom(ctx context.Context, roomID id.RoomID, 
 	return nil
 }
 
-func (h *HiClient) processSyncLeftRoom(ctx context.Context, roomID id.RoomID, room *mautrix.SyncLeftRoom) error {
-	archived, err := h.archiveLeftRoom(ctx, roomID, room)
+func (h *HiClient) processSyncLeftRoom(ctx context.Context, roomID id.RoomID, room *mautrix.SyncLeftRoom, meta *slidingSyncMeta) error {
+	archived, err := h.archiveLeftRoom(ctx, roomID, room, meta)
 	if err != nil {
 		return err
 	}

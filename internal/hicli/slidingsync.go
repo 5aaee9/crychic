@@ -72,8 +72,16 @@ func (h *HiClient) runSync(ctx context.Context) error {
 
 // The v3 shape has no membership field for a ban without a member event,
 // and extensions alone do not imply a join.
-type slidingMembershipKey struct{}
-type slidingCursorsKey struct{}
+type slidingSyncMetaKey struct{}
+
+type slidingSyncMeta struct {
+	Cursors    slidingsync.Cursors
+	Membership map[id.RoomID]event.Membership
+}
+
+func withSlidingSyncMeta(ctx context.Context, meta *slidingSyncMeta) context.Context {
+	return context.WithValue(ctx, slidingSyncMetaKey{}, meta)
+}
 
 func (h *HiClient) runSlidingSync(ctx context.Context) error {
 	log := zerolog.Ctx(ctx)
@@ -159,13 +167,12 @@ func (h *HiClient) runSlidingSync(ctx context.Context) error {
 		for rid, room := range resp.Rooms {
 			membership[rid] = room.Membership
 		}
-		syncCtx := context.WithValue(ctx, slidingMembershipKey{}, membership)
 		since := cursors.Pos
 		cursors.Pos = resp.Pos
 		if resp.Extensions.ToDevice != nil {
 			cursors.ToDeviceSince = resp.Extensions.ToDevice.NextBatch
 		}
-		syncCtx = context.WithValue(syncCtx, slidingCursorsKey{}, cursors)
+		syncCtx := withSlidingSyncMeta(ctx, &slidingSyncMeta{Cursors: cursors, Membership: membership})
 		if err = syncer.ProcessResponse(syncCtx, v3Resp, since); err != nil {
 			return err
 		}

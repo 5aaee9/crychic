@@ -121,7 +121,7 @@ func (h *HiClient) addLeftSnapshot(ctx context.Context, resp *mautrix.RespSync) 
 	return nil
 }
 
-func (h *HiClient) archiveLeftRoom(ctx context.Context, rid id.RoomID, left *mautrix.SyncLeftRoom) (*database.Room, error) {
+func (h *HiClient) archiveLeftRoom(ctx context.Context, rid id.RoomID, left *mautrix.SyncLeftRoom, meta *slidingSyncMeta) (*database.Room, error) {
 	if h.ForgetForcedUponLeave.Load() {
 		return nil, nil
 	}
@@ -163,7 +163,7 @@ func (h *HiClient) archiveLeftRoom(ctx context.Context, rid id.RoomID, left *mau
 			info = &database.LeaveInfo{Membership: membership, Sender: evt.Sender, Reason: gjson.GetBytes(evt.Content.VeryRaw, "reason").Str, Timestamp: evt.Timestamp}
 		}
 	}
-	if membership, _ := ctx.Value(slidingMembershipKey{}).(map[id.RoomID]event.Membership); membership[rid] == event.MembershipBan {
+	if meta != nil && meta.Membership[rid] == event.MembershipBan {
 		info.Membership = event.MembershipBan
 	}
 	// A rejected invite or withdrawn knock also appears in rooms.leave.

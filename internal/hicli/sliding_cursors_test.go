@@ -1,7 +1,6 @@
 package hicli
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 
@@ -47,7 +46,7 @@ func TestSlidingCursorTransaction(t *testing.T) {
 	if err := h.Crypto.Load(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	ctx := context.WithValue(t.Context(), slidingCursorsKey{}, slidingsync.Cursors{Pos: "new", ToDeviceSince: "d2"})
+	ctx := withSlidingSyncMeta(t.Context(), &slidingSyncMeta{Cursors: slidingsync.Cursors{Pos: "new", ToDeviceSince: "d2"}})
 	h.Account.NextBatch, h.Account.SlidingPos, h.Account.SlidingToDeviceSince = "v3", "old", "d1"
 	if err := h.DB.Account.Put(ctx, h.Account); err != nil {
 		t.Fatal(err)

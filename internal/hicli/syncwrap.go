@@ -18,7 +18,6 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
-	"crychic/internal/hicli/slidingsync"
 )
 
 type hiSyncer HiClient
@@ -37,6 +36,7 @@ var isDatabaseBusyError = func(error) bool {
 }
 
 func (h *hiSyncer) ProcessResponse(ctx context.Context, resp *mautrix.RespSync, since string) error {
+	meta, _ := ctx.Value(slidingSyncMetaKey{}).(*slidingSyncMeta)
 	c := (*HiClient)(h)
 	c.lastSync = time.Now()
 	if !c.leftSnapshotChecked && c.VerificationState.IsVerified {
@@ -63,7 +63,7 @@ func (h *hiSyncer) ProcessResponse(ctx context.Context, resp *mautrix.RespSync, 
 	for i := 0; ; i++ {
 		doProcessTxn := func(ctx context.Context) error {
 			return c.DB.DoTxn(ctx, nil, func(ctx context.Context) error {
-				return c.processSyncResponse(ctx, resp, since)
+				return c.processSyncResponse(ctx, resp, since, meta)
 			})
 		}
 		var err error
@@ -82,7 +82,8 @@ func (h *hiSyncer) ProcessResponse(ctx context.Context, resp *mautrix.RespSync, 
 			break
 		}
 	}
-	if cursors, ok := ctx.Value(slidingCursorsKey{}).(slidingsync.Cursors); ok {
+	if meta != nil {
+		cursors := meta.Cursors
 		c.Account.SlidingPos, c.Account.SlidingToDeviceSince = cursors.Pos, cursors.ToDeviceSince
 	} else {
 		c.Account.NextBatch = resp.NextBatch

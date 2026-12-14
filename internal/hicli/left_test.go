@@ -36,7 +36,7 @@ func TestLeftRoomSync(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"timeline":{"limited":true,"prev_batch":"abc","events":[{"type":"m.room.message","event_id":"$m","origin_server_ts":100,"sender":"@m:x","content":{"msgtype":"m.text","body":"test"}},{"type":"m.room.member","state_key":"@test:example.org","event_id":"$l","origin_server_ts":123,"sender":"@m:x","content":{"membership":"ban","reason":"spam"}}]}}`), &left); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.processSyncLeftRoom(ctx, sendTestRoom, &left); err != nil {
+	if err := h.processSyncLeftRoom(ctx, sendTestRoom, &left, nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(sc.Rooms) != 0 || len(sc.ArchivedRooms) != 1 || len(sc.LeftRooms) != 1 {
@@ -55,7 +55,7 @@ func TestLeftRoomSync(t *testing.T) {
 	if msgs, err := h.DB.Timeline.Get(ctx, sendTestRoom, 10, 0); err != nil || len(msgs) != 2 {
 		t.Fatalf("history: %v %v", msgs, err)
 	}
-	if err := h.processSyncJoinedRoom(ctx, sendTestRoom, &mautrix.SyncJoinedRoom{}); err != nil {
+	if err := h.processSyncJoinedRoom(ctx, sendTestRoom, &mautrix.SyncJoinedRoom{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if archived, err := h.DB.Room.IsArchived(ctx, sendTestRoom); err != nil || archived {
@@ -70,13 +70,13 @@ func TestLeftRoomSync(t *testing.T) {
 	if msgs, err := h.DB.Timeline.Get(ctx, sendTestRoom, 10, 0); err != nil || len(msgs) != 0 {
 		t.Fatalf("forgotten history: %v %v", msgs, err)
 	}
-	if err := h.processSyncLeftRoom(ctx, sendTestRoom, &left); err != nil {
+	if err := h.processSyncLeftRoom(ctx, sendTestRoom, &left, nil); err != nil {
 		t.Fatal(err)
 	}
 	if r, err := h.DB.Room.Get(ctx, sendTestRoom); err != nil || r != nil {
 		t.Fatalf("resurrected: %v %v", r, err)
 	}
-	if err := h.processSyncJoinedRoom(ctx, sendTestRoom, &mautrix.SyncJoinedRoom{}); err != nil {
+	if err := h.processSyncJoinedRoom(ctx, sendTestRoom, &mautrix.SyncJoinedRoom{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if h.isForgotten(sendTestRoom) {
@@ -86,15 +86,15 @@ func TestLeftRoomSync(t *testing.T) {
 
 func TestSlidingBanAndExtension(t *testing.T) {
 	h, ctx, sc := leftClient(t)
-	ctx = context.WithValue(ctx, slidingMembershipKey{}, map[id.RoomID]event.Membership{sendTestRoom: event.MembershipBan})
-	if err := h.processSyncLeftRoom(ctx, sendTestRoom, &mautrix.SyncLeftRoom{}); err != nil {
+	meta := &slidingSyncMeta{Membership: map[id.RoomID]event.Membership{sendTestRoom: event.MembershipBan}}
+	if err := h.processSyncLeftRoom(ctx, sendTestRoom, &mautrix.SyncLeftRoom{}, meta); err != nil {
 		t.Fatal(err)
 	}
 	if len(sc.ArchivedRooms) != 1 || sc.ArchivedRooms[0].Leave.Membership != event.MembershipBan {
 		t.Fatal("lost ban")
 	}
-	ctx = context.WithValue(ctx, slidingMembershipKey{}, map[id.RoomID]event.Membership{})
-	if err := h.processSyncJoinedRoom(ctx, sendTestRoom, &mautrix.SyncJoinedRoom{}); err != nil {
+	meta.Membership = nil
+	if err := h.processSyncJoinedRoom(ctx, sendTestRoom, &mautrix.SyncJoinedRoom{}, meta); err != nil {
 		t.Fatal(err)
 	}
 	if room, err := h.DB.Room.GetJoined(ctx, sendTestRoom); err != nil || room != nil {
@@ -104,11 +104,11 @@ func TestSlidingBanAndExtension(t *testing.T) {
 
 func TestNonArchivedLeaves(t *testing.T) {
 	h, ctx, sc := leftClient(t)
-	if err := h.processSyncLeftRoom(ctx, "!rejected:x", &mautrix.SyncLeftRoom{}); err != nil {
+	if err := h.processSyncLeftRoom(ctx, "!rejected:x", &mautrix.SyncLeftRoom{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	h.ForgetForcedUponLeave.Store(true)
-	if err := h.processSyncLeftRoom(ctx, sendTestRoom, &mautrix.SyncLeftRoom{}); err != nil {
+	if err := h.processSyncLeftRoom(ctx, sendTestRoom, &mautrix.SyncLeftRoom{}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(sc.LeftRooms) != 2 || len(sc.ArchivedRooms) != 0 {
@@ -156,7 +156,7 @@ func TestLeftSnapshotAndForgetErrors(t *testing.T) {
 	if resp.Rooms.Leave[rid] == nil {
 		t.Fatal("missing snapshot")
 	}
-	if err = h.processSyncLeftRoom(ctx, rid, resp.Rooms.Leave[rid]); err != nil {
+	if err = h.processSyncLeftRoom(ctx, rid, resp.Rooms.Leave[rid], nil); err != nil {
 		t.Fatal(err)
 	}
 	if len(sc.ArchivedRooms) != 1 || sc.ArchivedRooms[0].Leave.Sender != "@mod:x" {
@@ -194,7 +194,7 @@ func TestLeftRoomReload(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"timeline":{"events":[{"type":"m.room.member","state_key":"@test:example.org","event_id":"$kick","origin_server_ts":456,"sender":"@mod:x","content":{"membership":"leave","reason":"cleaned up"}}]}}`), &left); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.processSyncLeftRoom(ctx, sendTestRoom, &left); err != nil {
+	if err := h.processSyncLeftRoom(ctx, sendTestRoom, &left, nil); err != nil {
 		t.Fatal(err)
 	}
 	// Simulate restart: clear all in-memory maps and reload solely from SQLite.
