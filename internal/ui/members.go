@@ -114,7 +114,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 				Gap:          7,
 				Padding:      edgesXY(10, 0),
 				CornerRadius: 8,
-				Background:   p.EntryBG,
+				Background:   p.Field,
 				BorderWidth:  1,
 				BorderColor:  p.Hairline,
 			}
@@ -280,7 +280,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 									Gap:          10,
 									Padding:      edgesXY(8, 5),
 									CornerRadius: 8,
-									Hover:        &core.Style{Background: a.palette().HoverBG},
+									Hover:        &core.Style{Background: a.palette().Hover},
 								}
 							},
 							Children: []core.Node{
@@ -303,7 +303,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 										return it.member.ColorIndex
 									},
 									30, 12,
-									func() core.Color { return a.palette().SidebarBG },
+									func() core.Color { return a.palette().Sidebar },
 								),
 								core.View{
 									Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
@@ -426,7 +426,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 								Padding:      edgesXY(8, 3),
 								CornerRadius: 6,
 								Cursor:       core.CursorPointer,
-								Hover:        &core.Style{Background: a.palette().HoverBG},
+								Hover:        &core.Style{Background: a.palette().Hover},
 							}
 						},
 						Children: []core.Node{
@@ -454,7 +454,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 								Padding:      edgesXY(8, 3),
 								CornerRadius: 6,
 								Cursor:       core.CursorPointer,
-								Hover:        &core.Style{Background: a.palette().HoverBG},
+								Hover:        &core.Style{Background: a.palette().Hover},
 							}
 						},
 						Children: []core.Node{
@@ -487,7 +487,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 							return core.Style{
 								Padding:      edgesXY(8, 3),
 								CornerRadius: 6,
-								Hover:        &core.Style{Background: a.palette().HoverBG},
+								Hover:        &core.Style{Background: a.palette().Hover},
 							}
 						},
 						Children: []core.Node{

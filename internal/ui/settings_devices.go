@@ -139,7 +139,7 @@ func (a *App) ownDeviceRow(cx *core.Scope, d matrix.OwnDeviceInfo) core.Node {
 				AlignItems: core.AlignCenter,
 				Gap:        10,
 				Padding:    edgesXY(14, 10),
-				Hover:      &core.Style{Background: a.palette().HoverBG},
+				Hover:      &core.Style{Background: a.palette().Hover},
 			}
 		},
 		OnPress: func(core.PressEvent) { a.ownDevices.detailsID.Set(d.DeviceID) },

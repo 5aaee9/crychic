@@ -215,9 +215,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							Gap:          4,
 							Padding:      edgesXY(8, 3),
 							CornerRadius: 6,
-							Background:   p.Surface0,
+							Background:   p.Fill,
 							Cursor:       core.CursorPointer,
-							Hover:        &core.Style{Background: p.Surface1},
+							Hover:        &core.Style{Background: p.FillStrong},
 						}
 					},
 					Children: []core.Node{
@@ -321,9 +321,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								Gap:          4,
 								Padding:      edgesXY(8, 3),
 								CornerRadius: 6,
-								Background:   p.Surface0,
+								Background:   p.Fill,
 								Cursor:       core.CursorPointer,
-								Hover:        &core.Style{Background: p.Surface1},
+								Hover:        &core.Style{Background: p.FillStrong},
 							}
 						},
 						Children: []core.Node{
@@ -550,7 +550,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								Width:       core.Pt(22),
 								Height:      core.Pt(10),
 								Borders:     core.Edges{Left: 2, Top: 2},
-								BorderColor: p.Surface1,
+								BorderColor: p.FillStrong,
 								CornerRadii: core.Corners{TopLeft: 7},
 								Margin:      core.Edges{Top: 5},
 								FlexShrink:  core.NoShrink,
@@ -632,7 +632,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 									Padding:      edgesXY(6, 2),
 									CornerRadius: 6,
 									Cursor:       core.CursorPointer,
-									Hover:        &core.Style{Background: p.HoverBG},
+									Hover:        &core.Style{Background: p.Hover},
 								}
 							},
 							Children: []core.Node{
@@ -692,7 +692,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							Height:       core.Pt(17),
 							CornerRadius: 999,
 							BorderWidth:  1.5,
-							BorderColor:  p.ViewBG,
+							BorderColor:  p.View,
 							Margin:       core.Edges{Left: marginLeft},
 							Overflow:     core.Hidden,
 						}
@@ -722,9 +722,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								Padding:        edgesXY(5, 0),
 								Margin:         core.Edges{Left: 3},
 								CornerRadius:   999,
-								Background:     p.CardBG,
+								Background:     p.Card,
 								BorderWidth:    1,
-								BorderColor:    p.CardBorder,
+								BorderColor:    p.Border,
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
 							}
@@ -814,11 +814,11 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							StyleFunc: func() core.Style {
 								p := a.palette()
 								r := item()
-								bg := p.CardBG
-								bc := p.CardBorder
+								bg := p.Card
+								bc := p.Border
 								if r.Reacted {
-									bg = p.ActiveBG
-									bc = p.CardBorder
+									bg = p.Active
+									bc = p.Border
 								}
 								return core.Style{
 									Direction:    core.Row,
@@ -965,7 +965,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					p := a.palette()
 					m := msgAt()
 					w, h := core.Points(240), core.Points(160)
-					bg := p.CardBG
+					bg := p.Card
 					bw := core.Points(1)
 					if m != nil {
 						w, h = inlineImageBoxSizeScaled(m.MediaWidth, m.MediaHeight, m.IsSticker, a.chatImageScaleFactor(), availableWidth())
@@ -984,7 +984,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						Overflow:       core.Hidden,
 						Background:     bg,
 						BorderWidth:    bw,
-						BorderColor:    p.CardBorder,
+						BorderColor:    p.Border,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
 					}
@@ -1052,9 +1052,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						Padding:      edgesXY(4, 4),
 						Margin:       core.Edges{Top: 4, Bottom: 2},
 						CornerRadius: 10,
-						Background:   p.CardBG,
+						Background:   p.Card,
 						BorderWidth:  1,
-						BorderColor:  p.CardBorder,
+						BorderColor:  p.Border,
 					}
 				},
 				Children: []core.Node{
@@ -1101,7 +1101,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 										Padding:      edgesXY(7, 7),
 										CornerRadius: 7,
 										Cursor:       core.CursorPointer,
-										Hover:        &core.Style{Background: p.HoverBG},
+										Hover:        &core.Style{Background: p.Hover},
 									}
 								},
 								Children: []core.Node{
@@ -1213,9 +1213,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								Margin:         core.Edges{Top: 4, Bottom: 2},
 								CornerRadius:   10,
 								Overflow:       core.Hidden,
-								Background:     p.CardBG,
+								Background:     p.Card,
 								BorderWidth:    1,
-								BorderColor:    p.CardBorder,
+								BorderColor:    p.Border,
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
 							}
@@ -1271,10 +1271,10 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						Padding:      edgesXY(11, 9),
 						Margin:       core.Edges{Top: 4, Bottom: 2},
 						CornerRadius: 10,
-						Background:   p.CardBG,
+						Background:   p.Card,
 						BorderWidth:  1,
-						BorderColor:  p.CardBorder,
-						Hover:        &core.Style{Background: p.HoverBG},
+						BorderColor:  p.Border,
+						Hover:        &core.Style{Background: p.Hover},
 					}
 				},
 				Children: []core.Node{
@@ -1311,7 +1311,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 										Width:          core.Pt(36),
 										Height:         core.Pt(36),
 										CornerRadius:   8,
-										Background:     a.palette().HoverBG,
+										Background:     a.palette().Hover,
 										AlignItems:     core.AlignCenter,
 										JustifyContent: core.JustifyCenter,
 									}
@@ -1433,10 +1433,10 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						Padding:      edgesXY(11, 9),
 						Margin:       core.Edges{Top: 4, Bottom: 2},
 						CornerRadius: 10,
-						Background:   p.CardBG,
+						Background:   p.Card,
 						BorderWidth:  1,
-						BorderColor:  p.CardBorder,
-						Hover:        &core.Style{Background: p.HoverBG},
+						BorderColor:  p.Border,
+						Hover:        &core.Style{Background: p.Hover},
 					}
 				},
 				Children: []core.Node{
@@ -1447,7 +1447,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								Width:          core.Pt(36),
 								Height:         core.Pt(36),
 								CornerRadius:   8,
-								Background:     a.palette().HoverBG,
+								Background:     a.palette().Hover,
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
 							}
@@ -1597,12 +1597,12 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		StyleFunc: func() core.Style {
 			p := a.palette()
 			bg := core.Transparent
-			hoverBG := p.HoverBG
+			hoverBG := p.Hover
 			if isMsgSelected() {
 				bg = messageSelectedBG(p)
 				hoverBG = messageSelectedHoverBG(p)
 			} else if m := msgAt(); m != nil && m.EventID != "" && a.highlightedEvent != nil && a.highlightedEvent.Get() == m.EventID {
-				bg = p.ActiveBG
+				bg = p.Active
 			}
 			pad := core.Edges{Left: messageRowPadLeft, Right: messageRowPadRight, Top: messageRowPadTop, Bottom: messageRowPadBottom}
 			if isCompact() {
@@ -1841,11 +1841,11 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 															}
 															p := a.palette()
 															if cachedDocReady && cachedDocFormatted == formatted && cachedDocSrc == src && cachedDocEmote == emote && cachedDocActor == actor &&
-																cachedDocBG == p.ViewBG && cachedDocText == p.Text {
+																cachedDocBG == p.View && cachedDocText == p.Text {
 																return cachedDoc
 															}
 															if formatted {
-																cachedDoc = readableDocumentColors(rewriteDocumentLinks(textview.ParseHTML(src)), p.ViewBG, p.Text)
+																cachedDoc = readableDocumentColors(rewriteDocumentLinks(textview.ParseHTML(src)), p.View, p.Text)
 															} else {
 																cachedDoc = rewriteDocumentLinks(plainTextLinksDocument(src))
 															}
@@ -1857,7 +1857,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 															cachedDocSrc = src
 															cachedDocEmote = emote
 															cachedDocActor = actor
-															cachedDocBG, cachedDocText = p.ViewBG, p.Text
+															cachedDocBG, cachedDocText = p.View, p.Text
 															return cachedDoc
 														},
 														CustomSpan: func(c textview.Custom) core.Span {

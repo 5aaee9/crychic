@@ -71,7 +71,7 @@ func (a *App) settingsAnchor(cx *core.Scope, title func() string, node core.Node
 		}
 		s.Transition = core.Transition{Duration: 300 * time.Millisecond, Properties: core.TransitionBackground}
 		if f := anchors.flash.Get(); f != "" && f == title() {
-			s.Background = a.palette().ActiveBG
+			s.Background = a.palette().Active
 		}
 		return s
 	}

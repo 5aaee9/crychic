@@ -280,10 +280,10 @@ func (a *App) recoveryKeyView(cx *core.Scope, key string, copyKey, saveKey func(
 				StyleFunc: func() core.Style {
 					p := a.palette()
 					return core.Style{
-						Background:   p.CardBG,
+						Background:   p.Card,
 						CornerRadius: 12,
 						BorderWidth:  1,
-						BorderColor:  p.CardBorder,
+						BorderColor:  p.Border,
 						Padding:      core.All(14),
 						AlignItems:   core.AlignCenter,
 					}

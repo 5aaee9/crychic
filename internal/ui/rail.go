@@ -59,7 +59,7 @@ func (a *App) spaceRail(cx *core.Scope) core.Node {
 			p := a.palette()
 			return core.Style{
 				Width:       core.Pt(60),
-				Background:  p.RailBG,
+				Background:  p.Rail,
 				Borders:     core.Edges{Right: 1},
 				BorderColor: p.Hairline,
 			}
@@ -84,7 +84,7 @@ func (a *App) spaceRail(cx *core.Scope) core.Node {
 									return core.Style{
 										Width:      core.Pt(24),
 										Height:     core.Pt(1),
-										Background: a.palette().CardBorder,
+										Background: a.palette().Border,
 										Margin:     edgesXY(0, 2),
 									}
 								},
@@ -120,7 +120,7 @@ func (a *App) spaceRailAddMenu(cx *core.Scope) core.Node {
 					Background:     core.Transparent,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
-					Hover:          &core.Style{Background: p.HoverBG},
+					Hover:          &core.Style{Background: p.Hover},
 				}
 			},
 			Children: []core.Node{
@@ -227,7 +227,7 @@ func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node
 					active := isSelected()
 					bg := core.Transparent
 					if sp.Kind != state.SpaceMatrix && active {
-						bg = p.ActiveBG
+						bg = p.Active
 					}
 					st := core.Style{
 						Width:          core.Pt(40),
@@ -242,7 +242,7 @@ func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node
 						if sp.Kind == state.SpaceMatrix {
 							st.Hover = &core.Style{Opacity: core.Alpha(0.9)}
 						} else {
-							st.Hover = &core.Style{Background: p.HoverBG}
+							st.Hover = &core.Style{Background: p.Hover}
 						}
 					}
 					return st
@@ -265,7 +265,7 @@ func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node
 										CornerRadius: 999,
 										Background:   p.Blue,
 										BorderWidth:  2,
-										BorderColor:  p.RailBG,
+										BorderColor:  p.Rail,
 									}
 								},
 							}
@@ -597,7 +597,7 @@ func (a *App) spaceInviteRailButton(cx *core.Scope, item func() state.Invite) co
 										CornerRadius: 999,
 										Background:   p.Blue,
 										BorderWidth:  2,
-										BorderColor:  p.RailBG,
+										BorderColor:  p.Rail,
 									}
 								},
 							}

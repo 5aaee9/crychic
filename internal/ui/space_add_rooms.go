@@ -230,7 +230,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 				Gap:          7,
 				Padding:      edgesXY(10, 0),
 				CornerRadius: 8,
-				Background:   p.EntryBG,
+				Background:   p.Field,
 				BorderWidth:  1,
 				BorderColor:  p.Hairline,
 			}

@@ -88,7 +88,7 @@ const cautionContrast = 4.5
 // to read at cautionContrast on the view, as Latte's is too pale.
 func (a *App) cautionColor() core.Color {
 	p := a.palette()
-	return theme.Readable(p.Yellow, p.ViewBG, cautionContrast)
+	return theme.Readable(p.Yellow, p.View, cautionContrast)
 }
 
 // messageCautionsNode shows what in the message at msgAt may mislead, a

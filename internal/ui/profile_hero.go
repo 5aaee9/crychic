@@ -282,7 +282,7 @@ func (a *App) adwProfileCard(cx *core.Scope, c profileCard) core.Node {
 				Position:   core.Relative,
 				Height:     core.Pt(bannerH()),
 				Overflow:   core.Hidden,
-				Background: a.palette().CardBG,
+				Background: a.palette().Card,
 			}
 			if c.Rounded {
 				st.CornerRadius = 12
@@ -307,7 +307,7 @@ func (a *App) adwProfileCard(cx *core.Scope, c profileCard) core.Node {
 				Height:          core.Pt(avatarBox),
 				CornerRadius:    c.AvatarRadius + profileAvatarRing,
 				Padding:         core.All(profileAvatarRing),
-				Background:      p.SidebarBG,
+				Background:      p.Sidebar,
 				FlexShrink:      core.NoShrink,
 				TransformOrigin: core.ObjectPosition{X: core.PositionAxis{Offset: core.Pct(0)}, Y: core.PositionAxis{Offset: core.Pct(100)}},
 				Transform:       core.Transform{Scale: 1 - 0.45*t},
@@ -445,7 +445,7 @@ func (a *App) profileLogoWall(seed string) core.Node {
 		StyleFunc: func() core.Style {
 			return core.Style{
 				Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0),
-				Overflow: core.Hidden, Background: a.palette().CardBG, PointerEvents: core.PointerEventsNone,
+				Overflow: core.Hidden, Background: a.palette().Card, PointerEvents: core.PointerEventsNone,
 			}
 		},
 		Children: icons,
@@ -476,7 +476,7 @@ var (
 
 // profileWallSVGs are the backdrop templates with both tones neutral.
 func profileWallSVGs(p Palette) []*core.SVG {
-	key := profileWallKey{stroke: p.Overlay1, light: !p.ViewBG.Dark()}
+	key := profileWallKey{stroke: p.Overlay1, light: !p.View.Dark()}
 	profileWallMu.Lock()
 	defer profileWallMu.Unlock()
 	if cached := profileWallCache[key]; cached != nil {
@@ -566,7 +566,7 @@ func (a *App) adwProfileBar(cx *core.Scope, c profileCard, avatar core.Node, nam
 				StyleFunc: func() core.Style {
 					return core.Style{
 						Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0),
-						Background: a.palette().SidebarBG.Faded(0.78 * past()),
+						Background: a.palette().Sidebar.Faded(0.78 * past()),
 					}
 				},
 			},

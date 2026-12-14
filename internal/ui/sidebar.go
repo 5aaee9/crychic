@@ -99,7 +99,7 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 				FlexGrow:   1,
 				MinWidth:   core.Pt(0),
 				Direction:  core.Column,
-				Background: a.palette().SidebarBG,
+				Background: a.palette().Sidebar,
 			}
 		},
 		Children: []core.Node{
@@ -418,7 +418,7 @@ func (a *App) quickNavRow(cx *core.Scope, svg func() *core.SVG, label func() str
 				Gap:          10,
 				Padding:      edgesXY(10, 7),
 				CornerRadius: 8,
-				Hover:        &core.Style{Background: p.HoverBG},
+				Hover:        &core.Style{Background: p.Hover},
 			}
 		},
 		Children: []core.Node{
@@ -571,8 +571,8 @@ func (a *App) sidebarViewChipRow(cx *core.Scope) core.Node {
 									Gap:          4,
 									Padding:      core.Edges{Left: 10, Top: 3, Right: 6, Bottom: 3},
 									CornerRadius: 999,
-									Background:   p.Surface0,
-									Hover:        &core.Style{Background: p.HoverBG},
+									Background:   p.Fill,
+									Hover:        &core.Style{Background: p.Hover},
 								}
 							},
 							Children: []core.Node{
@@ -606,7 +606,7 @@ func (a *App) sidebarMenuTrigger(svg func() *core.SVG, label func() string) core
 				CornerRadius:   7,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
-				Hover:          &core.Style{Background: p.HoverBG},
+				Hover:          &core.Style{Background: p.Hover},
 			}
 		},
 		Children: []core.Node{
@@ -741,7 +741,7 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) 
 				Gap:          9,
 				Padding:      edgesXY(10, 5),
 				CornerRadius: 8,
-				Hover:        &core.Style{Background: a.palette().HoverBG},
+				Hover:        &core.Style{Background: a.palette().Hover},
 			}
 		},
 		Children: []core.Node{
@@ -831,7 +831,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 			p := a.palette()
 			bg := core.Transparent
 			if isSelected() {
-				bg = p.ActiveBG
+				bg = p.Active
 			}
 			return core.Style{
 				Direction:    core.Row,
@@ -840,7 +840,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 				Padding:      edgesXY(10, 8),
 				CornerRadius: 9,
 				Background:   bg,
-				Hover:        &core.Style{Background: p.HoverBG},
+				Hover:        &core.Style{Background: p.Hover},
 			}
 		},
 		Children: []core.Node{
@@ -866,7 +866,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 						func() string { return item().Abbr },
 						func() int { return item().ColorIndex },
 						40, 15,
-						func() core.Color { return a.palette().SidebarBG },
+						func() core.Color { return a.palette().Sidebar },
 					),
 					core.Show{
 						When: func() bool { return item().Bridge.AvatarMXC != "" },
@@ -881,7 +881,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 										Bottom:       core.Pt(-2),
 										CornerRadius: 999,
 										BorderWidth:  2,
-										BorderColor:  a.palette().SidebarBG,
+										BorderColor:  a.palette().Sidebar,
 									}
 								},
 								Children: []core.Node{
@@ -1010,7 +1010,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 												StyleFunc: func() core.Style {
 													p := a.palette()
 													r := item()
-													bg := p.Surface1
+													bg := p.FillStrong
 													switch a.unreadBadge(r) {
 													case unreadBadgeHighlight:
 														bg = p.Red
@@ -1175,7 +1175,7 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 				JustifyContent: core.JustifySpaceBetween,
 				Gap:            4,
 				Padding:        edgesXY(10, 0),
-				Background:     p.RailBG,
+				Background:     p.Rail,
 				Borders:        core.Edges{Top: 1},
 				BorderColor:    p.Hairline,
 			}
@@ -1227,7 +1227,7 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 							p := a.palette()
 							bg := core.Transparent
 							if a.downloadsOpen.Get() {
-								bg = p.ActiveBG
+								bg = p.Active
 							}
 							return core.Style{
 								Width:          core.Pt(32),
@@ -1236,7 +1236,7 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 								Background:     bg,
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
-								Hover:          &core.Style{Background: p.HoverBG},
+								Hover:          &core.Style{Background: p.Hover},
 							}
 						},
 						Children: []core.Node{

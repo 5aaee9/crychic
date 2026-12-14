@@ -73,7 +73,7 @@ func (a *App) composerLinkPreview(cx *core.Scope, cs *composerState) core.Node {
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
 						Cursor:         core.CursorPointer,
-						Hover:          &core.Style{Background: a.palette().HoverBG},
+						Hover:          &core.Style{Background: a.palette().Hover},
 					}
 				},
 				Children: []core.Node{
@@ -95,7 +95,7 @@ func (a *App) composerLinkPreview(cx *core.Scope, cs *composerState) core.Node {
 						AlignItems:  core.AlignCenter,
 						Gap:         10,
 						Padding:     edgesXY(12, 7),
-						Background:  p.SidebarBG,
+						Background:  p.Sidebar,
 						Borders:     core.Edges{Bottom: 1},
 						BorderColor: p.Hairline,
 					}

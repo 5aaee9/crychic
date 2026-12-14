@@ -612,7 +612,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 							return core.Style{
 								Width:      core.Pct(100),
 								Height:     core.Pt(1),
-								Background: a.palette().Surface0,
+								Background: a.palette().Fill,
 							}
 						},
 					},
@@ -632,7 +632,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 						Left:       core.Pt(0),
 						Right:      core.Pt(0),
 						Top:        core.Pt(-scrollOffset.Get()),
-						Background: a.palette().ViewBG,
+						Background: a.palette().View,
 						Padding:    core.Edges{Bottom: 12},
 					}
 				},
@@ -682,7 +682,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 								Width:      core.Pt(w),
 								Height:     core.Pt(h),
 								Overflow:   core.Hidden,
-								Background: a.palette().ViewBG,
+								Background: a.palette().View,
 							}
 						},
 						Children: []core.Node{card},

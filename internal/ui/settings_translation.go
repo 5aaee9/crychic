@@ -237,8 +237,8 @@ func (s *settingsState) translationServicePage(cx *core.Scope) core.Node {
 												Padding:        edgesXY(14, 10),
 												Gap:            12,
 												Cursor:         core.CursorPointer,
-												Hover:          &core.Style{Background: p.HoverBG},
-												Active:         &core.Style{Background: p.ActiveBG},
+												Hover:          &core.Style{Background: p.Hover},
+												Active:         &core.Style{Background: p.Active},
 											}
 										},
 										Children: []core.Node{

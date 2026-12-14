@@ -225,7 +225,7 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 										Width:          core.Pt(40),
 										Height:         core.Pt(40),
 										CornerRadius:   10,
-										Background:     a.palette().Surface0,
+										Background:     a.palette().Fill,
 										AlignItems:     core.AlignCenter,
 										JustifyContent: core.JustifyCenter,
 										FlexShrink:     core.NoShrink,

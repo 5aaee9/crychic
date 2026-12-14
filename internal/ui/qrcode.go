@@ -51,7 +51,7 @@ func (a *App) qrCodeView(cx *core.Scope, data []byte, label func() string, maxSi
 				CornerRadius: 12,
 				Background:   core.RGBA(0xffffff, 1),
 				BorderWidth:  1,
-				BorderColor:  a.palette().CardBorder,
+				BorderColor:  a.palette().Border,
 			}
 		},
 		Children: []core.Node{

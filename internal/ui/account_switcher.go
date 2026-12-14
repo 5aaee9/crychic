@@ -152,7 +152,7 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 								StyleFunc: func() core.Style {
 									return core.Style{
 										Position: core.Absolute, Left: core.Pt(0), Top: core.Pt(0), Width: core.Pt(34), Height: core.Pt(34),
-										CornerRadius: 999, Background: a.palette().RailBG.Faded(0.7),
+										CornerRadius: 999, Background: a.palette().Rail.Faded(0.7),
 										AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 									}
 								},
@@ -176,7 +176,7 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 										CornerRadius: 999,
 										Background:   presenceColor(p, a.userPresence(id.UserID(userID()))),
 										BorderWidth:  2,
-										BorderColor:  p.RailBG,
+										BorderColor:  p.Rail,
 									}
 								},
 							}
@@ -266,7 +266,7 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 			p := a.palette()
 			bg := core.Transparent
 			if open.Get() {
-				bg = p.ActiveBG
+				bg = p.Active
 			}
 			return core.Style{
 				Direction:    core.Row,
@@ -276,7 +276,7 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 				FlexGrow:     1,
 				MinWidth:     core.Pt(0),
 				Background:   bg,
-				Hover:        &core.Style{Background: p.HoverBG},
+				Hover:        &core.Style{Background: p.Hover},
 			}
 		},
 		PopupStyleFunc: func() core.Style {
@@ -286,10 +286,10 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 				MaxWidth:     core.Pct(92),
 				Padding:      core.All(6),
 				CornerRadius: 12,
-				Background:   p.PopoverBG,
+				Background:   p.Popover,
 				BorderWidth:  1,
-				BorderColor:  p.CardBorder,
-				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.ShadowColor}},
+				BorderColor:  p.Border,
+				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
 				Transition: core.Transition{
 					Duration:   140 * time.Millisecond,
 					Easing:     snappyCurve,
@@ -363,7 +363,7 @@ func (a *App) accountSwitcherContent(cx *core.Scope, confirmLogout *core.Signal[
 					Height:       core.Pt(34),
 					Padding:      edgesXY(10, 0),
 					CornerRadius: 8,
-					Hover:        &core.Style{Background: p.HoverBG},
+					Hover:        &core.Style{Background: p.Hover},
 				}
 			},
 			Children: []core.Node{
@@ -520,7 +520,7 @@ func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSumma
 			p := a.palette()
 			bg := core.Transparent
 			if item().Active {
-				bg = p.ActiveBG
+				bg = p.Active
 			}
 			return core.Style{
 				Direction:    core.Row,
@@ -529,7 +529,7 @@ func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSumma
 				Padding:      edgesXY(8, 7),
 				CornerRadius: 8,
 				Background:   bg,
-				Hover:        &core.Style{Background: p.HoverBG},
+				Hover:        &core.Style{Background: p.Hover},
 			}
 		},
 		Children: []core.Node{
@@ -564,7 +564,7 @@ func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSumma
 										CornerRadius: 999,
 										Background:   presenceColor(p, item().Presence),
 										BorderWidth:  2,
-										BorderColor:  p.PopoverBG,
+										BorderColor:  p.Popover,
 									}
 								},
 							}

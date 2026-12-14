@@ -729,7 +729,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 									CornerRadius:   7,
 									AlignItems:     core.AlignCenter,
 									JustifyContent: core.JustifyCenter,
-									Hover:          &core.Style{Background: p.HoverBG},
+									Hover:          &core.Style{Background: p.Hover},
 								}
 							},
 							Children: []core.Node{
@@ -775,7 +775,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 							p := a.palette()
 							bg := core.Transparent
 							if showOriginal.Get() {
-								bg = p.ActiveBG
+								bg = p.Active
 							}
 							return core.Style{
 								Height:       core.Pt(28),
@@ -785,7 +785,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 								AlignItems:   core.AlignCenter,
 								Gap:          5,
 								Background:   bg,
-								Hover:        &core.Style{Background: p.HoverBG},
+								Hover:        &core.Style{Background: p.Hover},
 							}
 						},
 						Children: []core.Node{
@@ -847,7 +847,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 								CornerRadius:   7,
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
-								Hover:          &core.Style{Background: a.palette().HoverBG},
+								Hover:          &core.Style{Background: a.palette().Hover},
 							}
 						},
 						Children: []core.Node{
@@ -920,7 +920,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 								CornerRadius:   7,
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
-								Hover:          &core.Style{Background: a.palette().HoverBG},
+								Hover:          &core.Style{Background: a.palette().Hover},
 							}
 						},
 						Children: []core.Node{
@@ -982,7 +982,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 								p := a.palette()
 								bg := core.Transparent
 								if active != nil && active() {
-									bg = p.ActiveBG
+									bg = p.Active
 								}
 								return core.Style{
 									Height:       core.Pt(30),
@@ -993,7 +993,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 									Gap:          6,
 									Background:   bg,
 									Cursor:       core.CursorPointer,
-									Hover:        &core.Style{Background: p.HoverBG},
+									Hover:        &core.Style{Background: p.Hover},
 								}
 							},
 							Children: []core.Node{
@@ -1056,7 +1056,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 							StyleFunc: func() core.Style {
 								p := a.palette()
 								bw := core.Points(1)
-								bc := p.CardBorder
+								bc := p.Border
 								if colorIdx.Get() == idx {
 									bw = 2
 									bc = p.Text
@@ -1098,7 +1098,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 								p := a.palette()
 								bg := core.Transparent
 								if brushIdx.Get() == idx {
-									bg = p.ActiveBG
+									bg = p.Active
 								}
 								return core.Style{
 									Width:          core.Pt(24),
@@ -1108,7 +1108,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 									AlignItems:     core.AlignCenter,
 									JustifyContent: core.JustifyCenter,
 									Cursor:         core.CursorPointer,
-									Hover:          &core.Style{Background: p.HoverBG},
+									Hover:          &core.Style{Background: p.Hover},
 								}
 							},
 							Children: []core.Node{
@@ -1137,7 +1137,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 								JustifyContent: core.JustifySpaceBetween,
 								Padding:        edgesXY(12, 8),
 								Gap:            8,
-								Background:     p.SidebarBG,
+								Background:     p.Sidebar,
 								Borders:        core.Edges{Bottom: 1},
 								BorderColor:    p.Hairline,
 							}
@@ -1373,7 +1373,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 											Height:         core.Pct(100),
 											Position:       core.Relative,
 											Overflow:       core.Hidden,
-											Background:     a.palette().RailBG,
+											Background:     a.palette().Rail,
 											AlignItems:     core.AlignCenter,
 											JustifyContent: core.JustifyCenter,
 										}
@@ -1501,13 +1501,13 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 											Width:          core.Pt(36),
 											Height:         core.Pt(36),
 											CornerRadius:   999,
-											Background:     p.PopoverBG,
+											Background:     p.Popover,
 											BorderWidth:    1,
-											BorderColor:    p.CardBorder,
-											Shadows:        []core.BoxShadow{{Offset: core.Point{Y: 2}, Blur: 8, Color: p.ShadowColor}},
+											BorderColor:    p.Border,
+											Shadows:        []core.BoxShadow{{Offset: core.Point{Y: 2}, Blur: 8, Color: p.Shadow}},
 											AlignItems:     core.AlignCenter,
 											JustifyContent: core.JustifyCenter,
-											Hover:          &core.Style{Background: p.Surface0},
+											Hover:          &core.Style{Background: p.Fill},
 										}
 									},
 									Children: []core.Node{
@@ -1550,13 +1550,13 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 											Width:          core.Pt(36),
 											Height:         core.Pt(36),
 											CornerRadius:   999,
-											Background:     p.PopoverBG,
+											Background:     p.Popover,
 											BorderWidth:    1,
-											BorderColor:    p.CardBorder,
-											Shadows:        []core.BoxShadow{{Offset: core.Point{Y: 2}, Blur: 8, Color: p.ShadowColor}},
+											BorderColor:    p.Border,
+											Shadows:        []core.BoxShadow{{Offset: core.Point{Y: 2}, Blur: 8, Color: p.Shadow}},
 											AlignItems:     core.AlignCenter,
 											JustifyContent: core.JustifyCenter,
-											Hover:          &core.Style{Background: p.Surface0},
+											Hover:          &core.Style{Background: p.Fill},
 										}
 									},
 									Children: []core.Node{
@@ -1605,7 +1605,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 								AlignItems:  core.AlignStart,
 								Gap:         10,
 								Padding:     edgesXY(16, 10),
-								Background:  p.SidebarBG,
+								Background:  p.Sidebar,
 								Borders:     core.Edges{Top: 1},
 								BorderColor: p.Hairline,
 							}
@@ -1666,7 +1666,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 										Padding:      edgesXY(8, 4),
 										CornerRadius: 8,
 										Cursor:       core.CursorPointer,
-										Hover:        &core.Style{Background: a.palette().HoverBG},
+										Hover:        &core.Style{Background: a.palette().Hover},
 									}
 								},
 								Children: []core.Node{

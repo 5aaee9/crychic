@@ -13,14 +13,14 @@ import (
 // Palette holds the scheme's colors under the names the UI used before
 // theme.Roles; it goes once every reader uses Roles.
 type Palette struct {
-	Surface0 core.Color
-	Surface1 core.Color
-	Surface2 core.Color
-	Overlay0 core.Color
-	Overlay1 core.Color
-	Subtext0 core.Color
-	Subtext1 core.Color
-	Text     core.Color
+	Fill         core.Color
+	FillStrong   core.Color
+	FillStronger core.Color
+	Overlay0     core.Color
+	Overlay1     core.Color
+	Subtext0     core.Color
+	Subtext1     core.Color
+	Text         core.Color
 
 	Blue   core.Color
 	Green  core.Color
@@ -28,21 +28,21 @@ type Palette struct {
 	Red    core.Color
 	Info   core.Color
 
-	RailBG      core.Color
-	SidebarBG   core.Color
-	ViewBG      core.Color
-	CardBG      core.Color
-	PopoverBG   core.Color
-	EntryBG     core.Color
-	HoverBG     core.Color
-	ActiveBG    core.Color
+	Rail        core.Color
+	Sidebar     core.Color
+	View        core.Color
+	Card        core.Color
+	Popover     core.Color
+	Field       core.Color
+	Hover       core.Color
+	Active      core.Color
 	AccentFG    core.Color
 	AccentHover core.Color
 	Hairline    core.Color
-	CardBorder  core.Color
+	Border      core.Color
 	FocusRing   core.Color
 	SelectionBG core.Color
-	ShadowColor core.Color
+	Shadow      core.Color
 	Raised      core.Color
 
 	Users      [10]core.Color
@@ -53,38 +53,38 @@ type Palette struct {
 // paletteOf lays out roles as a Palette.
 func paletteOf(r theme.Roles) Palette {
 	return Palette{
-		Surface0:    r.Fill,
-		Surface1:    r.FillStrong,
-		Surface2:    r.FillStronger,
-		Overlay0:    r.TextFaint,
-		Overlay1:    r.TextSubtle,
-		Subtext0:    r.TextMuted,
-		Subtext1:    r.TextSecondary,
-		Text:        r.Text,
-		Blue:        r.Accent,
-		Green:       r.Success,
-		Yellow:      r.Warning,
-		Red:         r.Danger,
-		Info:        r.Info,
-		RailBG:      r.Rail,
-		SidebarBG:   r.Sidebar,
-		ViewBG:      r.View,
-		CardBG:      r.Card,
-		PopoverBG:   r.Popover,
-		EntryBG:     r.Field,
-		HoverBG:     r.Hover,
-		ActiveBG:    r.Active,
-		AccentFG:    r.OnAccent,
-		AccentHover: r.AccentHover,
-		Hairline:    r.Hairline,
-		CardBorder:  r.Border,
-		FocusRing:   r.Focus,
-		SelectionBG: r.Selection,
-		ShadowColor: r.Shadow,
-		Raised:      r.Raised,
-		Users:       r.Identity,
-		OnIdentity:  r.OnIdentity,
-		Backdrop:    r.Backdrop,
+		Fill:         r.Fill,
+		FillStrong:   r.FillStrong,
+		FillStronger: r.FillStronger,
+		Overlay0:     r.TextFaint,
+		Overlay1:     r.TextSubtle,
+		Subtext0:     r.TextMuted,
+		Subtext1:     r.TextSecondary,
+		Text:         r.Text,
+		Blue:         r.Accent,
+		Green:        r.Success,
+		Yellow:       r.Warning,
+		Red:          r.Danger,
+		Info:         r.Info,
+		Rail:         r.Rail,
+		Sidebar:      r.Sidebar,
+		View:         r.View,
+		Card:         r.Card,
+		Popover:      r.Popover,
+		Field:        r.Field,
+		Hover:        r.Hover,
+		Active:       r.Active,
+		AccentFG:     r.OnAccent,
+		AccentHover:  r.AccentHover,
+		Hairline:     r.Hairline,
+		Border:       r.Border,
+		FocusRing:    r.Focus,
+		SelectionBG:  r.Selection,
+		Shadow:       r.Shadow,
+		Raised:       r.Raised,
+		Users:        r.Identity,
+		OnIdentity:   r.OnIdentity,
+		Backdrop:     r.Backdrop,
 	}
 }
 

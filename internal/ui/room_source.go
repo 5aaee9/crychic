@@ -314,7 +314,7 @@ func (a *App) roomSourceRow(cx *core.Scope, item func() roomSourceItem) core.Nod
 				CornerRadius: 8,
 			}
 			if opens() {
-				st.Hover = &core.Style{Background: a.palette().HoverBG}
+				st.Hover = &core.Style{Background: a.palette().Hover}
 				st.Cursor = core.CursorPointer
 			}
 			return st

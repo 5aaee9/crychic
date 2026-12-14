@@ -70,9 +70,9 @@ func (a *App) jsonSourceBlock(content func() string) core.Node {
 			p := a.palette()
 			return core.Style{
 				CornerRadius: 10,
-				Background:   p.CardBG,
+				Background:   p.Card,
 				BorderWidth:  1,
-				BorderColor:  p.CardBorder,
+				BorderColor:  p.Border,
 				Overflow:     core.Hidden,
 			}
 		},

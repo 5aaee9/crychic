@@ -183,7 +183,7 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 											Width:          core.Pt(34),
 											Height:         core.Pt(34),
 											CornerRadius:   999,
-											Background:     a.palette().HoverBG,
+											Background:     a.palette().Hover,
 											AlignItems:     core.AlignCenter,
 											JustifyContent: core.JustifyCenter,
 											FlexShrink:     core.NoShrink,

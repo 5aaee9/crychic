@@ -118,7 +118,7 @@ func (a *App) leftRoomRow(cx *core.Scope, item func() state.LeftRoom) core.Node 
 			p := a.palette()
 			bg := core.Transparent
 			if isSelected() {
-				bg = p.ActiveBG
+				bg = p.Active
 			}
 			return core.Style{
 				Direction:    core.Row,
@@ -127,7 +127,7 @@ func (a *App) leftRoomRow(cx *core.Scope, item func() state.LeftRoom) core.Node 
 				Padding:      edgesXY(10, 8),
 				CornerRadius: 9,
 				Background:   bg,
-				Hover:        &core.Style{Background: p.HoverBG},
+				Hover:        &core.Style{Background: p.Hover},
 			}
 		},
 		Children: []core.Node{
@@ -307,7 +307,7 @@ func (a *App) leftRoomBanner(cx *core.Scope) core.Node {
 				JustifyContent: core.JustifySpaceBetween,
 				Gap:            12,
 				Padding:        edgesXY(16, 12),
-				Background:     p.Surface0,
+				Background:     p.Fill,
 				Borders:        core.Edges{Top: 1},
 				BorderColor:    p.Hairline,
 			}

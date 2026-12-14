@@ -82,12 +82,12 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 					Gap:          4,
 					Padding:      edgesXY(7, 5),
 					CornerRadius: 999,
-					Background:   s.app.palette().HoverBG,
+					Background:   s.app.palette().Hover,
 				}
 			},
 			Children: []core.Node{
-				schemeDot(func() theme.Variant { return rowVariant(dark()) }, func(p Palette) core.Color { return p.ViewBG }),
-				schemeDot(func() theme.Variant { return rowVariant(dark()) }, func(p Palette) core.Color { return p.CardBG }),
+				schemeDot(func() theme.Variant { return rowVariant(dark()) }, func(p Palette) core.Color { return p.View }),
+				schemeDot(func() theme.Variant { return rowVariant(dark()) }, func(p Palette) core.Color { return p.Card }),
 				schemeDot(func() theme.Variant { return rowVariant(dark()) }, func(p Palette) core.Color { return p.Blue }),
 			},
 		}
@@ -233,7 +233,7 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 							SVG: lucide.Check(),
 							StyleFunc: func() core.Style {
 								p := s.app.palette()
-								fg := theme.OnColor(swatchColor(), p.RailBG, p.Text)
+								fg := theme.OnColor(swatchColor(), p.Rail, p.Text)
 								return core.Style{FontSize: 13, Color: fg}
 							},
 						}
@@ -334,8 +334,8 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 				MinHeight:      core.Pt(48),
 				Padding:        edgesXY(14, 10),
 				Gap:            12,
-				Hover:          &core.Style{Background: p.HoverBG},
-				Active:         &core.Style{Background: p.ActiveBG},
+				Hover:          &core.Style{Background: p.Hover},
+				Active:         &core.Style{Background: p.Active},
 			}
 		},
 		Children: []core.Node{

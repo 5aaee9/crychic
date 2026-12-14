@@ -126,11 +126,11 @@ func (a *App) scheduledBar(cx *core.Scope, cs *composerState) core.Node {
 						AlignItems:  core.AlignCenter,
 						Gap:         8,
 						Padding:     edgesXY(12, 7),
-						Background:  p.SidebarBG,
+						Background:  p.Sidebar,
 						Borders:     core.Edges{Bottom: 1},
 						BorderColor: p.Hairline,
 						Cursor:      core.CursorPointer,
-						Hover:       &core.Style{Background: p.HoverBG},
+						Hover:       &core.Style{Background: p.Hover},
 					}
 				},
 				Children: []core.Node{
@@ -292,7 +292,7 @@ func (a *App) scheduledListDialog(cx *core.Scope) core.Node {
 					Gap:          8,
 					Padding:      edgesXY(10, 8),
 					CornerRadius: 8,
-					Background:   p.SidebarBG,
+					Background:   p.Sidebar,
 				}
 				if busy.Get() == msgAt().DelayID {
 					st.Opacity = core.Alpha(0.5)

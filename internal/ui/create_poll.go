@@ -182,7 +182,7 @@ func (a *App) createPollDialog(cx *core.Scope) core.Node {
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifyCenter,
 							Cursor:         core.CursorPointer,
-							Hover:          &core.Style{Background: a.palette().ActiveBG},
+							Hover:          &core.Style{Background: a.palette().Active},
 						}
 					},
 					Children: []core.Node{
@@ -258,7 +258,7 @@ func (a *App) createPollDialog(cx *core.Scope) core.Node {
 									core.View{
 										StyleFunc: func() core.Style {
 											p := a.palette()
-											return core.Style{Background: p.CardBG, CornerRadius: 12, BorderWidth: 1, BorderColor: p.CardBorder, Overflow: core.Hidden}
+											return core.Style{Background: p.Card, CornerRadius: 12, BorderWidth: 1, BorderColor: p.Border, Overflow: core.Hidden}
 										},
 										Children: []core.Node{
 											core.Each(answers.Get, func(f pollAnswerField) int { return f.key }, answerRow),

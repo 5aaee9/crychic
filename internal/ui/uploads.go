@@ -694,7 +694,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 		StyleFunc: func() core.Style {
 			p := a.palette()
 			u := snap()
-			bc := p.CardBorder
+			bc := p.Border
 			if u.Status == uploadFailed {
 				bc = p.Red
 			}
@@ -706,7 +706,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 				MaxWidth:     core.Pt(250),
 				Padding:      core.Edges{Left: 6, Top: 5, Right: 6, Bottom: 5},
 				CornerRadius: 9,
-				Background:   p.SidebarBG,
+				Background:   p.Sidebar,
 				BorderWidth:  1,
 				BorderColor:  bc,
 			}
@@ -756,7 +756,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 								FlexShrink:     core.NoShrink,
 								CornerRadius:   7,
 								Overflow:       core.Hidden,
-								Background:     a.palette().HoverBG,
+								Background:     a.palette().Hover,
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
 							}
@@ -945,7 +945,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 								CornerRadius:   6,
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
-								Hover:          &core.Style{Background: a.palette().HoverBG},
+								Hover:          &core.Style{Background: a.palette().Hover},
 							}
 						},
 						Children: []core.Node{
@@ -972,7 +972,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 						CornerRadius:   6,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
-						Hover:          &core.Style{Background: a.palette().HoverBG},
+						Hover:          &core.Style{Background: a.palette().Hover},
 					}
 				},
 				Children: []core.Node{

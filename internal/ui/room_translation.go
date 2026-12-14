@@ -45,10 +45,10 @@ func (p *roomTranslationPopover) popupStyle() core.Style {
 		Padding:      core.All(12),
 		Gap:          10,
 		CornerRadius: 12,
-		Background:   pal.PopoverBG,
+		Background:   pal.Popover,
 		BorderWidth:  1,
-		BorderColor:  pal.CardBorder,
-		Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: pal.ShadowColor}},
+		BorderColor:  pal.Border,
+		Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: pal.Shadow}},
 		Transition: core.Transition{
 			Duration:   140 * time.Millisecond,
 			Easing:     snappyCurve,
@@ -189,7 +189,7 @@ func (a *App) roomTranslationButton(cx *core.Scope, p *roomTranslationPopover) c
 		pal := a.palette()
 		bg := core.Transparent
 		if active() {
-			bg = pal.ActiveBG
+			bg = pal.Active
 		}
 		return core.Style{
 			Width:          core.Pt(headerButtonSize),
@@ -199,7 +199,7 @@ func (a *App) roomTranslationButton(cx *core.Scope, p *roomTranslationPopover) c
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifyCenter,
 			Cursor:         core.CursorPointer,
-			Hover:          &core.Style{Background: pal.HoverBG},
+			Hover:          &core.Style{Background: pal.Hover},
 		}
 	}
 	pop.Trigger = core.Icon{

@@ -51,7 +51,7 @@ func (a *App) videoBadges(duration func() time.Duration, playSize core.Points) c
 							Width:          core.Pt(playSize),
 							Height:         core.Pt(playSize),
 							CornerRadius:   999,
-							Background:     a.palette().PopoverBG,
+							Background:     a.palette().Popover,
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifyCenter,
 						}
@@ -79,7 +79,7 @@ func (a *App) videoBadges(duration func() time.Duration, playSize core.Points) c
 							Bottom:       core.Pt(6),
 							Padding:      edgesXY(6, 2),
 							CornerRadius: 6,
-							Background:   a.palette().PopoverBG,
+							Background:   a.palette().Popover,
 						}
 					},
 					Children: []core.Node{
@@ -226,7 +226,7 @@ func (a *App) videoStage(cx *core.Scope, onLayout func(core.Bounds), openExterna
 				Height:         core.Pct(100),
 				Position:       core.Relative,
 				Overflow:       core.Hidden,
-				Background:     a.palette().RailBG,
+				Background:     a.palette().Rail,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 			}

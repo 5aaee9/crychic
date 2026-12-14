@@ -116,7 +116,7 @@ func (a *App) knockRequestsBanner(cx *core.Scope) core.Node {
 						AlignItems:  core.AlignCenter,
 						Padding:     core.Edges{Left: 18, Top: 6, Right: 10, Bottom: 6},
 						Gap:         10,
-						Background:  p.Surface0,
+						Background:  p.Fill,
 						Borders:     core.Edges{Bottom: 1},
 						BorderColor: p.Hairline,
 						Cursor:      core.CursorPointer,
@@ -255,7 +255,7 @@ func (a *App) knockRequestsDialog(cx *core.Scope) core.Node {
 												Padding:      edgesXY(6, 4),
 												CornerRadius: 8,
 												Cursor:       core.CursorPointer,
-												Hover:        &core.Style{Background: a.palette().HoverBG},
+												Hover:        &core.Style{Background: a.palette().Hover},
 											}
 										},
 										Children: []core.Node{

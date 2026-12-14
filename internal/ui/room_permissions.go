@@ -357,7 +357,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 					AlignItems:   core.AlignCenter,
 					Height:       core.Pt(30),
 					CornerRadius: 7,
-					Background:   a.palette().HoverBG,
+					Background:   a.palette().Hover,
 					Padding:      core.Edges{Left: 8, Right: 2},
 					FlexShrink:   core.NoShrink,
 				}
@@ -394,7 +394,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
 								Cursor:         core.CursorPointer,
-								Hover:          &core.Style{Background: a.palette().ActiveBG},
+								Hover:          &core.Style{Background: a.palette().Active},
 							}
 						},
 						Children: []core.Node{
@@ -528,8 +528,8 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 							Padding:      edgesXY(4, 4),
 							CornerRadius: 8,
 							Cursor:       core.CursorPointer,
-							Hover:        &core.Style{Background: a.palette().HoverBG},
-							Active:       &core.Style{Background: a.palette().ActiveBG},
+							Hover:        &core.Style{Background: a.palette().Hover},
+							Active:       &core.Style{Background: a.palette().Active},
 						}
 					},
 					Children: []core.Node{

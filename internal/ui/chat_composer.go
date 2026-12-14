@@ -131,13 +131,13 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 			core.View{
 				StyleFunc: func() core.Style {
 					p := a.palette()
-					bc := p.CardBorder
+					bc := p.Border
 					if isFileDragging() || composerFocused.Get() {
 						bc = p.Blue
 					}
 					return core.Style{
 						FlexShrink:   core.NoShrink,
-						Background:   p.CardBG,
+						Background:   p.Card,
 						BorderWidth:  1,
 						BorderColor:  bc,
 						CornerRadius: 14,
@@ -157,7 +157,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 										MinHeight:      core.Pt(144),
 										Padding:        edgesXY(20, 24),
 										Gap:            8,
-										Background:     p.SidebarBG,
+										Background:     p.Sidebar,
 										Borders:        core.Edges{Bottom: 1},
 										BorderColor:    p.Hairline,
 										AlignItems:     core.AlignCenter,
@@ -208,7 +208,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 										AlignItems:     core.AlignCenter,
 										JustifyContent: core.JustifySpaceBetween,
 										Padding:        edgesXY(12, 7),
-										Background:     p.SidebarBG,
+										Background:     p.Sidebar,
 										Borders:        core.Edges{Bottom: 1},
 										BorderColor:    p.Hairline,
 									}
@@ -291,7 +291,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 															Padding:      edgesXY(6, 2),
 															CornerRadius: 6,
 															Cursor:       core.CursorPointer,
-															Hover:        &core.Style{Background: a.palette().HoverBG},
+															Hover:        &core.Style{Background: a.palette().Hover},
 														}
 													},
 													Children: []core.Node{
@@ -337,7 +337,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 												AlignItems:     core.AlignCenter,
 												JustifyContent: core.JustifyCenter,
 												Cursor:         core.CursorPointer,
-												Hover:          &core.Style{Background: a.palette().HoverBG},
+												Hover:          &core.Style{Background: a.palette().Hover},
 											}
 										},
 										Children: []core.Node{
@@ -366,7 +366,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 										AlignItems:     core.AlignCenter,
 										JustifyContent: core.JustifySpaceBetween,
 										Padding:        edgesXY(12, 7),
-										Background:     p.SidebarBG,
+										Background:     p.Sidebar,
 										Borders:        core.Edges{Bottom: 1},
 										BorderColor:    p.Hairline,
 									}
@@ -390,7 +390,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 												Padding:      edgesXY(6, 2),
 												CornerRadius: 6,
 												Cursor:       core.CursorPointer,
-												Hover:        &core.Style{Background: a.palette().HoverBG},
+												Hover:        &core.Style{Background: a.palette().Hover},
 											}
 										},
 										Children: []core.Node{
@@ -437,7 +437,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 												AlignItems:     core.AlignCenter,
 												JustifyContent: core.JustifyCenter,
 												Cursor:         core.CursorPointer,
-												Hover:          &core.Style{Background: a.palette().HoverBG},
+												Hover:          &core.Style{Background: a.palette().Hover},
 											}
 										},
 										Children: []core.Node{
@@ -467,7 +467,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 										AlignItems:  core.AlignCenter,
 										Gap:         8,
 										Padding:     edgesXY(12, 7),
-										Background:  p.SidebarBG,
+										Background:  p.Sidebar,
 										Borders:     core.Edges{Bottom: 1},
 										BorderColor: p.Hairline,
 									}
@@ -508,7 +508,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 												AlignItems:     core.AlignCenter,
 												JustifyContent: core.JustifyCenter,
 												Cursor:         core.CursorPointer,
-												Hover:          &core.Style{Background: a.palette().HoverBG},
+												Hover:          &core.Style{Background: a.palette().Hover},
 											}
 										},
 										Children: []core.Node{
@@ -554,7 +554,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 										AlignItems:     core.AlignCenter,
 										JustifyContent: core.JustifyCenter,
 										Cursor:         core.CursorPointer,
-										Hover:          &core.Style{Background: p.HoverBG},
+										Hover:          &core.Style{Background: p.Hover},
 									}
 								},
 								Children: []core.Node{

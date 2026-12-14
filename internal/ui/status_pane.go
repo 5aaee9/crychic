@@ -160,11 +160,11 @@ func (a *App) connStatusButton(cx *core.Scope) core.Node {
 				Width:        core.Pt(300),
 				MaxWidth:     core.Pct(92),
 				CornerRadius: 12,
-				Background:   p.PopoverBG,
+				Background:   p.Popover,
 				BorderWidth:  1,
-				BorderColor:  p.CardBorder,
+				BorderColor:  p.Border,
 				Overflow:     core.Hidden,
-				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.ShadowColor}},
+				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
 				Transition: core.Transition{
 					Duration:   140 * time.Millisecond,
 					Easing:     snappyCurve,
@@ -176,7 +176,7 @@ func (a *App) connStatusButton(cx *core.Scope) core.Node {
 			p := a.palette()
 			bg := core.Transparent
 			if open.Get() {
-				bg = p.ActiveBG
+				bg = p.Active
 			}
 			return core.Style{
 				Width:          core.Pt(32),
@@ -186,7 +186,7 @@ func (a *App) connStatusButton(cx *core.Scope) core.Node {
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 				Cursor:         core.CursorPointer,
-				Hover:          &core.Style{Background: p.HoverBG},
+				Hover:          &core.Style{Background: p.Hover},
 			}
 		},
 		Trigger: a.connStateIcon(cx, conn, open.Get),
@@ -549,7 +549,7 @@ func (a *App) connRetry(cx *core.Scope, st func() matrix.NetStatus, now func() t
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
 						Cursor:         core.CursorPointer,
-						Hover:          &core.Style{Background: a.palette().HoverBG},
+						Hover:          &core.Style{Background: a.palette().Hover},
 					}
 				},
 				Children: []core.Node{core.Icon{

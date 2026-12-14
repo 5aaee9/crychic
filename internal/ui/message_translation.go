@@ -624,7 +624,7 @@ func (a *App) messageTranslationStatusRow(cx *core.Scope, msgAt func() *state.Me
 						return core.Style{
 							Width:        core.Pt(2),
 							CornerRadius: 1,
-							Background:   a.palette().Surface2,
+							Background:   a.palette().FillStronger,
 							FlexShrink:   core.NoShrink,
 						}
 					},

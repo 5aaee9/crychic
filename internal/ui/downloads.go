@@ -500,9 +500,9 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 				Gap:          10,
 				Padding:      edgesXY(12, 10),
 				CornerRadius: 10,
-				Background:   p.CardBG,
+				Background:   p.Card,
 				BorderWidth:  1,
-				BorderColor:  p.CardBorder,
+				BorderColor:  p.Border,
 			}
 		},
 		Children: []core.Node{
@@ -513,7 +513,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 						Width:          core.Pt(34),
 						Height:         core.Pt(34),
 						CornerRadius:   8,
-						Background:     a.palette().HoverBG,
+						Background:     a.palette().Hover,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
 					}

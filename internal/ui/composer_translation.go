@@ -176,7 +176,7 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 						JustifyContent: core.JustifySpaceBetween,
 						Gap:            8,
 						Padding:        edgesXY(12, 6),
-						Background:     p.SidebarBG,
+						Background:     p.Sidebar,
 						Borders:        core.Edges{Bottom: 1},
 						BorderColor:    p.Hairline,
 					}
@@ -245,7 +245,7 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 										AlignItems:     core.AlignCenter,
 										JustifyContent: core.JustifyCenter,
 										Cursor:         core.CursorPointer,
-										Hover:          &core.Style{Background: a.palette().HoverBG},
+										Hover:          &core.Style{Background: a.palette().Hover},
 									}
 								},
 								Children: []core.Node{
@@ -395,7 +395,7 @@ func (a *App) composerTranslateButton(cx *core.Scope, cs *composerState, menuOpe
 				p := a.palette()
 				bg := core.Transparent
 				if menuOpen.Get() || cs.translating.Get() {
-					bg = p.ActiveBG
+					bg = p.Active
 				}
 				return core.Style{
 					Width:          core.Pt(32),
@@ -406,7 +406,7 @@ func (a *App) composerTranslateButton(cx *core.Scope, cs *composerState, menuOpe
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
 					Cursor:         core.CursorPointer,
-					Hover:          &core.Style{Background: p.HoverBG},
+					Hover:          &core.Style{Background: p.Hover},
 				}
 			}
 			return a.adwContextMenu(

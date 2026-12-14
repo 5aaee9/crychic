@@ -661,7 +661,7 @@ func (a *App) buildRoomSettingsSections(
 					AlignItems: core.AlignCenter,
 					Gap:        8,
 					Padding:    core.Edges{Left: 14, Right: 10, Top: 6, Bottom: 6},
-					Hover:      &core.Style{Background: a.palette().HoverBG},
+					Hover:      &core.Style{Background: a.palette().Hover},
 				}
 			},
 			Children: []core.Node{

@@ -39,7 +39,7 @@ func (a *App) threadSummaryRow(cx *core.Scope, threadAt func() *state.ThreadSumm
 					p := a.palette()
 					return core.Style{
 						Cursor:       core.CursorPointer,
-						Hover:        &core.Style{Background: p.HoverBG},
+						Hover:        &core.Style{Background: p.Hover},
 						Direction:    core.Row,
 						AlignItems:   core.AlignCenter,
 						Gap:          8,
@@ -48,7 +48,7 @@ func (a *App) threadSummaryRow(cx *core.Scope, threadAt func() *state.ThreadSumm
 						CornerRadius: 8,
 						MinWidth:     core.Pt(0),
 						MaxWidth:     core.Pct(100),
-						Background:   p.Surface0,
+						Background:   p.Fill,
 					}
 				},
 				Children: []core.Node{

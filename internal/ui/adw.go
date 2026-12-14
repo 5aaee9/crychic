@@ -113,10 +113,10 @@ func (a *App) adwBoxedList(cx *core.Scope, rows ...core.Node) core.Node {
 		StyleFunc: func() core.Style {
 			p := a.palette()
 			return core.Style{
-				Background:   p.CardBG,
+				Background:   p.Card,
 				CornerRadius: 12,
 				BorderWidth:  1,
-				BorderColor:  p.CardBorder,
+				BorderColor:  p.Border,
 				Overflow:     core.Hidden,
 			}
 		},
@@ -217,7 +217,7 @@ func (a *App) adwEntryRowWithSuffixFunc(cx *core.Scope, title, placeholder func(
 					CornerRadius:   7,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
-					Hover:          &core.Style{Background: a.palette().ActiveBG},
+					Hover:          &core.Style{Background: a.palette().Active},
 				}
 			},
 			Children: []core.Node{
@@ -250,7 +250,7 @@ func (a *App) adwEntryRowWithSuffixFunc(cx *core.Scope, title, placeholder func(
 				MinHeight:  core.Pt(54),
 				Padding:    core.Edges{Left: 14, Right: 10, Top: 7, Bottom: 7},
 				Gap:        8,
-				Hover:      &core.Style{Background: a.palette().HoverBG},
+				Hover:      &core.Style{Background: a.palette().Hover},
 			}
 		},
 		Children: children,
@@ -324,7 +324,7 @@ func (a *App) adwActionRowWithPrefixFunc(cx *core.Scope, prefix core.Node, title
 				Gap:            12,
 			}
 			if onPress != nil {
-				st.Hover = &core.Style{Background: a.palette().HoverBG}
+				st.Hover = &core.Style{Background: a.palette().Hover}
 			}
 			return st
 		},
@@ -355,7 +355,7 @@ func (a *App) adwMonoActionRowFunc(cx *core.Scope, title func() string, subtitle
 				Gap:            12,
 			}
 			if onPress != nil {
-				st.Hover = &core.Style{Background: a.palette().HoverBG}
+				st.Hover = &core.Style{Background: a.palette().Hover}
 			}
 			return st
 		},
@@ -459,7 +459,7 @@ func (a *App) adwCompactButtonToggle(cx *core.Scope, label func() string, on fun
 }
 
 // adwCloseButton renders the unified 32x32 close button with a persistent
-// neutral Surface0 background that transitions to palette red on hover/press.
+// neutral Fill background that transitions to palette red on hover/press.
 func (a *App) adwCloseButton(cx *core.Scope, onPress func()) core.Node {
 	hovered := core.NewSignal(cx, false)
 	pressed := core.NewSignal(cx, false)
@@ -489,9 +489,9 @@ func (a *App) adwCloseButton(cx *core.Scope, onPress func()) core.Node {
 		},
 		StyleFunc: func() core.Style {
 			p := a.palette()
-			bg := p.Surface0
+			bg := p.Fill
 			if pressed.Get() {
-				bg = p.ActiveBG.Over(p.Red)
+				bg = p.Active.Over(p.Red)
 			} else if hovered.Get() {
 				bg = p.Red
 			}
@@ -568,7 +568,7 @@ type adwToggleOption struct {
 }
 
 // adwToggleGroup renders a Libadwaita-style exclusive segmented toggle group
-// (borderless translucent ActiveBG track with a Raised selected segment) whose
+// (borderless translucent Active track with a Raised selected segment) whose
 // segments share the full available width.
 func (a *App) adwToggleGroup(cx *core.Scope, options ...adwToggleOption) core.Node {
 	return a.adwToggleGroupNode(nil, false, options)
@@ -620,10 +620,10 @@ func (a *App) adwToggleGroupNode(label func() string, inline bool, options []adw
 				}
 				if active {
 					st.Background = p.Raised
-					st.Shadows = []core.BoxShadow{{Offset: core.Point{Y: 1}, Blur: 3, Color: p.ShadowColor}}
+					st.Shadows = []core.BoxShadow{{Offset: core.Point{Y: 1}, Blur: 3, Color: p.Shadow}}
 				} else {
 					st.Background = core.Transparent
-					st.Hover = &core.Style{Background: p.HoverBG}
+					st.Hover = &core.Style{Background: p.Hover}
 				}
 				return st
 			},
@@ -662,7 +662,7 @@ func (a *App) adwToggleGroupNode(label func() string, inline bool, options []adw
 				Gap:          2,
 				Padding:      core.All(trackPad),
 				CornerRadius: trackRadius,
-				Background:   p.ActiveBG,
+				Background:   p.Active,
 			}
 			if inline {
 				st.FlexShrink = core.NoShrink
@@ -720,12 +720,12 @@ func (a *App) adwMenuPopupStyle() core.Style {
 		MinWidth:     core.Pt(184),
 		Padding:      core.All(5),
 		CornerRadius: 10,
-		Background:   p.PopoverBG,
+		Background:   p.Popover,
 		BorderWidth:  1,
-		BorderColor:  p.CardBorder,
+		BorderColor:  p.Border,
 		Color:        p.Text,
 		Gap:          2,
-		Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.ShadowColor}},
+		Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
 		Transition: core.Transition{
 			Duration:   140 * time.Millisecond,
 			Easing:     snappyCurve,
@@ -779,8 +779,8 @@ func (a *App) adwComboRowFunc(
 				st.PointerEvents = core.PointerEventsNone
 			} else {
 				st.Cursor = core.CursorPointer
-				st.Hover = &core.Style{Background: p.HoverBG}
-				st.Active = &core.Style{Background: p.ActiveBG}
+				st.Hover = &core.Style{Background: p.Hover}
+				st.Active = &core.Style{Background: p.Active}
 			}
 			return st
 		},
@@ -918,8 +918,8 @@ func (a *App) adwContextMenuCheckedItemFunc(role core.Role, icon func() *core.SV
 				Padding:      edgesXY(10, 4),
 				Gap:          9,
 				CornerRadius: 7,
-				Hover:        &core.Style{Background: p.HoverBG},
-				Active:       &core.Style{Background: p.ActiveBG},
+				Hover:        &core.Style{Background: p.Hover},
+				Active:       &core.Style{Background: p.Active},
 			}
 		},
 		Children: children,
@@ -945,8 +945,8 @@ func (a *App) adwContextMenuItemStyle() core.Style {
 		Padding:      edgesXY(10, 4),
 		Gap:          9,
 		CornerRadius: 7,
-		Hover:        &core.Style{Background: p.HoverBG},
-		Active:       &core.Style{Background: p.ActiveBG},
+		Hover:        &core.Style{Background: p.Hover},
+		Active:       &core.Style{Background: p.Active},
 		Disabled:     &core.Style{Opacity: core.Alpha(0.5)},
 	}
 }
@@ -1117,8 +1117,8 @@ func (a *App) adwContextMenuSplitRow(
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 				FlexShrink:     core.NoShrink,
-				Hover:          &core.Style{Background: p.HoverBG},
-				Active:         &core.Style{Background: p.ActiveBG},
+				Hover:          &core.Style{Background: p.Hover},
+				Active:         &core.Style{Background: p.Active},
 			}
 		},
 		Children: []core.Node{
@@ -1262,7 +1262,7 @@ func (a *App) adwAvatarStack(
 				if idx > 0 {
 					marginLeft = -4
 				}
-				rc := a.palette().CardBG
+				rc := a.palette().Card
 				if ringColor != nil {
 					rc = ringColor()
 				}
@@ -1297,9 +1297,9 @@ func (a *App) adwAvatarStack(
 					Padding:        edgesXY(6, 0),
 					Margin:         core.Edges{Left: 4},
 					CornerRadius:   999,
-					Background:     p.Surface0,
+					Background:     p.Fill,
 					BorderWidth:    1,
-					BorderColor:    p.CardBorder,
+					BorderColor:    p.Border,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
 				}
@@ -1403,11 +1403,11 @@ func (a *App) adwSwitch(cx *core.Scope, label func() string, checked, disabled f
 				Height:       core.Pt(adwSwitchHeight),
 				CornerRadius: adwSwitchHeight / 2,
 				Padding:      core.All(adwSwitchPad),
-				Background:   p.Surface1,
+				Background:   p.FillStrong,
 				Animated: &core.AnimatedStyle{
 					Background: core.Interpolate(t, core.Interpolation{
 						Input:  []float64{0, 1},
-						Colors: []core.Color{p.Surface1, p.Blue},
+						Colors: []core.Color{p.FillStrong, p.Blue},
 					}),
 				},
 			}
@@ -1420,7 +1420,7 @@ func (a *App) adwSwitch(cx *core.Scope, label func() string, checked, disabled f
 				CornerRadius: adwSwitchKnob / 2,
 				Background:   core.RGB(0xffffff),
 				Shadows: []core.BoxShadow{
-					{Offset: core.Point{X: 0, Y: 1}, Blur: 3, Color: p.ShadowColor},
+					{Offset: core.Point{X: 0, Y: 1}, Blur: 3, Color: p.Shadow},
 				},
 				Animated: &core.AnimatedStyle{
 					TranslateX: x,
@@ -1570,9 +1570,9 @@ func (a *App) adwSearchField(barCx *core.Scope, query *core.Signal[string], labe
 						Height:       core.Pt(34),
 						Padding:      edgesXY(8, 0),
 						CornerRadius: 8,
-						Background:   p.CardBG,
+						Background:   p.Card,
 						BorderWidth:  1,
-						BorderColor:  p.CardBorder,
+						BorderColor:  p.Border,
 						FocusWithin:  &core.Style{BorderColor: p.Blue},
 					}
 				},
@@ -1634,7 +1634,7 @@ func (a *App) adwSearchField(barCx *core.Scope, query *core.Signal[string], labe
 										JustifyContent: core.JustifyCenter,
 										FlexShrink:     core.NoShrink,
 										Cursor:         core.CursorPointer,
-										Hover:          &core.Style{Background: p.HoverBG},
+										Hover:          &core.Style{Background: p.Hover},
 									}
 								},
 								Children: []core.Node{

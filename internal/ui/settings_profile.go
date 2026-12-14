@@ -113,7 +113,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 													Height:         core.Pt(32),
 													Padding:        edgesXY(10, 0),
 													CornerRadius:   7,
-													Background:     p.EntryBG,
+													Background:     p.Field,
 													BorderWidth:    1,
 													BorderColor:    p.FocusRing,
 													JustifyContent: core.JustifyCenter,
@@ -145,7 +145,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 												OnPress:   func(core.PressEvent) { s.saveDisplayName() },
 												StyleFunc: func() core.Style {
 													p := s.app.palette()
-													bg := p.HoverBG
+													bg := p.Hover
 													if s.hasNameChanges() {
 														bg = p.Blue
 													}
@@ -216,7 +216,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 														FlexShrink:     core.NoShrink,
 														AlignItems:     core.AlignCenter,
 														JustifyContent: core.JustifyCenter,
-														Hover:          &core.Style{Background: s.app.palette().HoverBG},
+														Hover:          &core.Style{Background: s.app.palette().Hover},
 													}
 												},
 												Children: []core.Node{
@@ -255,7 +255,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 							return core.Style{
 								Padding: core.Edges{Left: 14, Right: 10, Top: 8, Bottom: 8},
 								Gap:     4,
-								Hover:   &core.Style{Background: s.app.palette().HoverBG},
+								Hover:   &core.Style{Background: s.app.palette().Hover},
 							}
 						},
 						Children: []core.Node{
@@ -394,7 +394,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 						StyleFunc: func() core.Style {
 							return core.Style{
 								Padding: core.Edges{Left: 14, Right: 10, Top: 8, Bottom: 8},
-								Hover:   &core.Style{Background: s.app.palette().HoverBG},
+								Hover:   &core.Style{Background: s.app.palette().Hover},
 							}
 						},
 						Children: []core.Node{
@@ -734,8 +734,8 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 											MinHeight:  core.Pt(48),
 											Padding:    edgesXY(14, 10),
 											Gap:        12,
-											Hover:      &core.Style{Background: p.HoverBG},
-											Active:     &core.Style{Background: p.ActiveBG},
+											Hover:      &core.Style{Background: p.Hover},
+											Active:     &core.Style{Background: p.Active},
 										}
 									},
 									Children: []core.Node{

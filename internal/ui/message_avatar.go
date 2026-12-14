@@ -38,7 +38,7 @@ func (a *App) messageSenderAvatar(cx *core.Scope, headFn func() chatHeadSnapshot
 					func() string { return headFn().Abbr },
 					func() int { return headFn().ColorIdx },
 					messageAvatarSize, 14,
-					func() core.Color { return a.palette().ViewBG },
+					func() core.Color { return a.palette().View },
 				),
 			},
 		},

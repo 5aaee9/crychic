@@ -57,10 +57,10 @@ func (a *App) readReceiptsPopover(cx *core.Scope, msgAt func() *state.Message, s
 					Padding:      core.All(6),
 					Gap:          2,
 					CornerRadius: 10,
-					Background:   p.PopoverBG,
+					Background:   p.Popover,
 					BorderWidth:  1,
-					BorderColor:  p.CardBorder,
-					Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.ShadowColor}},
+					BorderColor:  p.Border,
+					Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
 				}
 			},
 			StyleFunc: func() core.Style {
@@ -70,7 +70,7 @@ func (a *App) readReceiptsPopover(cx *core.Scope, msgAt func() *state.Message, s
 					CornerRadius:  999,
 					Cursor:        core.CursorPointer,
 					PointerEvents: a.messageContentPointerEvents(),
-					Hover:         &core.Style{Background: a.palette().HoverBG},
+					Hover:         &core.Style{Background: a.palette().Hover},
 				}
 			},
 			Trigger: stack,
@@ -123,8 +123,8 @@ func (a *App) readReceiptRow(cx *core.Scope, item func() state.Receipt, onPress 
 				Gap:          8,
 				CornerRadius: 7,
 				Cursor:       core.CursorPointer,
-				Hover:        &core.Style{Background: p.HoverBG},
-				Active:       &core.Style{Background: p.ActiveBG},
+				Hover:        &core.Style{Background: p.Hover},
+				Active:       &core.Style{Background: p.Active},
 			}
 		},
 		Children: []core.Node{

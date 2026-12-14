@@ -62,7 +62,7 @@ func (a *App) pinnedMessagesDialog(cx *core.Scope) core.Node {
 										AlignItems: core.AlignCenter,
 										Padding:    edgesXY(14, 10),
 										Gap:        10,
-										Hover:      &core.Style{Background: a.palette().HoverBG},
+										Hover:      &core.Style{Background: a.palette().Hover},
 									}
 								},
 								Children: []core.Node{

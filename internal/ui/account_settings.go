@@ -713,9 +713,9 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 				bg := core.Transparent
 				var hover *core.Style
 				if selected {
-					bg = p.ActiveBG
+					bg = p.Active
 				} else {
-					hover = &core.Style{Background: p.HoverBG}
+					hover = &core.Style{Background: p.Hover}
 				}
 				return core.Style{
 					Direction:    core.Row,
@@ -803,7 +803,7 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 				Width:      w,
 				FlexShrink: core.NoShrink,
 				Direction:  core.Column,
-				Background: p.SidebarBG,
+				Background: p.Sidebar,
 				Padding:    core.Edges{Left: 10, Top: topPad, Right: rightPad, Bottom: 12},
 				Gap:        10,
 			}
@@ -835,9 +835,9 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 						CornerRadius: 10,
 					}
 					if !compact && s.activeSection() == "profile" {
-						st.Background = p.ActiveBG
+						st.Background = p.Active
 					} else {
-						st.Hover = &core.Style{Background: p.HoverBG}
+						st.Hover = &core.Style{Background: p.Hover}
 					}
 					return st
 				},
@@ -970,7 +970,7 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 				MinWidth:   core.Pt(0),
 				MinHeight:  core.Pt(0),
 				Direction:  core.Column,
-				Background: s.app.palette().ViewBG,
+				Background: s.app.palette().View,
 			}
 		},
 		Children: []core.Node{

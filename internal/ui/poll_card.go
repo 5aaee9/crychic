@@ -188,7 +188,7 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 						}
 						if canVote() {
 							st.Cursor = core.CursorPointer
-							st.Hover = &core.Style{Background: p.HoverBG}
+							st.Hover = &core.Style{Background: p.Hover}
 						}
 						return st
 					},
@@ -236,7 +236,7 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 									StyleFunc: func() core.Style {
 										st := core.Style{Height: core.Pt(4), CornerRadius: 2, Overflow: core.Hidden}
 										if resultsShown() {
-											st.Background = a.palette().Surface1
+											st.Background = a.palette().FillStrong
 										}
 										return st
 									},
@@ -289,9 +289,9 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 						Padding:      edgesXY(pollCardPadX, pollCardPadY),
 						Margin:       core.Edges{Top: 4, Bottom: 2},
 						CornerRadius: 10,
-						Background:   p.CardBG,
+						Background:   p.Card,
 						BorderWidth:  1,
-						BorderColor:  p.CardBorder,
+						BorderColor:  p.Border,
 					}
 				},
 				Children: []core.Node{

@@ -23,14 +23,14 @@ func TestAllSchemesLightDarkAndContrast(t *testing.T) {
 	for _, v := range theme.Builtin {
 		for _, c := range []config.Contrast{config.ContrastSoft, config.ContrastStandard, config.ContrastHard} {
 			p := PaletteFor(v, c, config.AccentDefault)
-			if p.ViewBG.Dark() != v.Dark {
-				t.Errorf("%s/%s ViewBG %#08x dark=%v", v.ID, c, uint32(p.ViewBG), p.ViewBG.Dark())
+			if p.View.Dark() != v.Dark {
+				t.Errorf("%s/%s View %#08x dark=%v", v.ID, c, uint32(p.View), p.View.Dark())
 			}
-			if r := theme.Contrast(p.ViewBG, p.Text); r < 4.5 {
+			if r := theme.Contrast(p.View, p.Text); r < 4.5 {
 				t.Errorf("%s/%s text contrast %.2f < 4.5", v.ID, c, r)
 			}
-			if p.ShadowColor != shadow[v.Dark] {
-				t.Errorf("%s/%s ShadowColor = %#08x", v.ID, c, uint32(p.ShadowColor))
+			if p.Shadow != shadow[v.Dark] {
+				t.Errorf("%s/%s Shadow = %#08x", v.ID, c, uint32(p.Shadow))
 			}
 		}
 	}
@@ -62,22 +62,22 @@ func TestBuildTheme(t *testing.T) {
 	th := BuildThemeFor(theme.Lookup("nord-light", false), theme.Lookup("nord", true), config.ContrastStandard, config.AccentMauve)
 	nordDark := schemePal("Nord", true, config.AccentMauve)
 	nordLight := schemePal("Nord", false, config.AccentMauve)
-	if th.Dark.Background != nordDark.ViewBG || th.Dark.Accent != nordDark.Blue {
+	if th.Dark.Background != nordDark.View || th.Dark.Accent != nordDark.Blue {
 		t.Errorf("BuildThemeFor dark mismatch")
 	}
-	if th.Light.Background != nordLight.ViewBG || th.Light.Accent != nordLight.Blue {
+	if th.Light.Background != nordLight.View || th.Light.Accent != nordLight.Blue {
 		t.Errorf("BuildThemeFor light mismatch")
 	}
 	// nsgo's default hover states are blue and grey; a mauve accent must not hover blue.
-	if th.Dark.AccentHover == core.DefaultTheme().Dark.AccentHover || th.Dark.SurfaceHover != nordDark.HoverBG {
+	if th.Dark.AccentHover == core.DefaultTheme().Dark.AccentHover || th.Dark.SurfaceHover != nordDark.Hover {
 		t.Errorf("BuildThemeFor dark hover states kept nsgo defaults")
 	}
 	// nsui.Slider fills its range with accentFill and fields read field.
 	if c, _ := th.Dark.Color("accentFill"); c != nordDark.Blue {
 		t.Errorf("accentFill = %#08x, want the accent %#08x", uint32(c), uint32(nordDark.Blue))
 	}
-	if c, _ := th.Light.Color("field"); c != nordLight.EntryBG {
-		t.Errorf("field = %#08x, want EntryBG %#08x", uint32(c), uint32(nordLight.EntryBG))
+	if c, _ := th.Light.Color("field"); c != nordLight.Field {
+		t.Errorf("field = %#08x, want Field %#08x", uint32(c), uint32(nordLight.Field))
 	}
 	if th.Dark.Warning != nordDark.Yellow || th.Dark.Success != nordDark.Green {
 		t.Errorf("BuildThemeFor kept nsgo's warning and success colors")
@@ -109,7 +109,7 @@ func TestAppAppearanceSystemAndSchemeSwitching(t *testing.T) {
 	a := NewApp(config.Dirs{}, ps, loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 700), nsgotest.Environment(core.Environment{Dark: false}))
 	// The first frame already shows the saved scheme.
-	if got, want := a.rootCx.Theme().Light.Background, schemePal("Nord", false, config.AccentGreen).ViewBG; got != want {
+	if got, want := a.rootCx.Theme().Light.Background, schemePal("Nord", false, config.AccentGreen).View; got != want {
 		t.Fatalf("first frame Light.Background = %#08x, want %#08x", uint32(got), uint32(want))
 	}
 	app.Advance(0)
@@ -117,8 +117,8 @@ func TestAppAppearanceSystemAndSchemeSwitching(t *testing.T) {
 	if a.isDark() {
 		t.Fatalf("expected light palette when AppearanceSystem and env.Dark=false")
 	}
-	if got, want := a.palette().ViewBG, schemePal("Nord", false, config.AccentGreen).ViewBG; got != want {
-		t.Fatalf("light ViewBG = %#08x, want %#08x", uint32(got), uint32(want))
+	if got, want := a.palette().View, schemePal("Nord", false, config.AccentGreen).View; got != want {
+		t.Fatalf("light View = %#08x, want %#08x", uint32(got), uint32(want))
 	}
 
 	app.SetEnvironment(core.Environment{Dark: true})
@@ -126,8 +126,8 @@ func TestAppAppearanceSystemAndSchemeSwitching(t *testing.T) {
 	if !a.isDark() {
 		t.Fatalf("expected dark palette when AppearanceSystem and env.Dark=true")
 	}
-	if got, want := a.palette().ViewBG, schemePal("Nord", true, config.AccentGreen).ViewBG; got != want {
-		t.Fatalf("dark ViewBG = %#08x, want %#08x", uint32(got), uint32(want))
+	if got, want := a.palette().View, schemePal("Nord", true, config.AccentGreen).View; got != want {
+		t.Fatalf("dark View = %#08x, want %#08x", uint32(got), uint32(want))
 	}
 
 	a.scopeMu.RLock()
@@ -146,7 +146,7 @@ func TestAppAppearanceSystemAndSchemeSwitching(t *testing.T) {
 	a.setSchemes("rose-pine-dawn", "rose-pine")
 	a.setAccentColor(config.AccentMauve)
 	app.Advance(0)
-	if got := rcx.Theme().Light.Background; got != schemePal("Rosé Pine", false, config.AccentMauve).ViewBG {
+	if got := rcx.Theme().Light.Background; got != schemePal("Rosé Pine", false, config.AccentMauve).View {
 		t.Fatalf("cx.Theme() Light.Background = %#08x, want Rosé Pine Dawn", uint32(got))
 	}
 	if got := rcx.Theme().Dark.Accent; got != schemePal("Rosé Pine", true, config.AccentMauve).Blue {

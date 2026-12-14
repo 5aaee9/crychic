@@ -61,7 +61,7 @@ func (a *App) messageReactionMenuBar(
 				p := a.palette()
 				bg := core.Transparent
 				if k := keyAt(); k != "" && messageHasOwnReaction(msgAt(), k) {
-					bg = p.ActiveBG
+					bg = p.Active
 				}
 				return core.Style{
 					Width:          core.Pt(quickTileSize),
@@ -73,7 +73,7 @@ func (a *App) messageReactionMenuBar(
 					JustifyContent: core.JustifyCenter,
 					FlexShrink:     core.NoShrink,
 					Cursor:         core.CursorPointer,
-					Hover:          &core.Style{Background: p.HoverBG},
+					Hover:          &core.Style{Background: p.Hover},
 				}
 			},
 			Children: []core.Node{
@@ -143,12 +143,12 @@ func (a *App) messageReactionMenuBar(
 				Width:          core.Pt(quickTileSize),
 				Height:         core.Pt(quickTileSize),
 				CornerRadius:   6,
-				Background:     p.Surface0,
+				Background:     p.Fill,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 				FlexShrink:     core.NoShrink,
 				Cursor:         core.CursorPointer,
-				Hover:          &core.Style{Background: p.Surface1},
+				Hover:          &core.Style{Background: p.FillStrong},
 			}
 		},
 		Children: []core.Node{
@@ -273,11 +273,11 @@ func (a *App) adwMessageContextMenu(
 				return core.Style{
 					Padding:      core.All(0),
 					CornerRadius: 10,
-					Background:   p.PopoverBG,
+					Background:   p.Popover,
 					BorderWidth:  1,
-					BorderColor:  p.CardBorder,
+					BorderColor:  p.Border,
 					Overflow:     core.Hidden,
-					Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.ShadowColor}},
+					Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
 					Transition: core.Transition{
 						Duration:   140 * time.Millisecond,
 						Easing:     snappyCurve,
@@ -290,12 +290,12 @@ func (a *App) adwMessageContextMenu(
 				MaxWidth:     core.Pt(280),
 				Padding:      core.All(5),
 				CornerRadius: 10,
-				Background:   p.PopoverBG,
+				Background:   p.Popover,
 				BorderWidth:  1,
-				BorderColor:  p.CardBorder,
+				BorderColor:  p.Border,
 				Color:        p.Text,
 				Gap:          2,
-				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.ShadowColor}},
+				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
 				Transition: core.Transition{
 					Duration:   140 * time.Millisecond,
 					Easing:     snappyCurve,
@@ -676,8 +676,8 @@ func (a *App) adwReactionPillContextMenu(
 												Gap:          8,
 												CornerRadius: 7,
 												Cursor:       core.CursorPointer,
-												Hover:        &core.Style{Background: p.HoverBG},
-												Active:       &core.Style{Background: p.ActiveBG},
+												Hover:        &core.Style{Background: p.Hover},
+												Active:       &core.Style{Background: p.Active},
 											}
 										},
 										Children: []core.Node{

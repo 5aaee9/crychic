@@ -152,7 +152,7 @@ func (a *App) mainPane(cx *core.Scope) core.Node {
 										Top:        core.Pt(0),
 										Right:      core.Pt(0),
 										Bottom:     core.Pt(0),
-										Background: a.palette().ViewBG,
+										Background: a.palette().View,
 									}
 								},
 								Children: []core.Node{
@@ -219,7 +219,7 @@ func (a *App) inviteRow(cx *core.Scope, item func() state.Invite) core.Node {
 			p := a.palette()
 			bg := core.Transparent
 			if isSelected() {
-				bg = p.ActiveBG
+				bg = p.Active
 			}
 			return core.Style{
 				Direction:    core.Row,
@@ -228,7 +228,7 @@ func (a *App) inviteRow(cx *core.Scope, item func() state.Invite) core.Node {
 				Padding:      edgesXY(10, 8),
 				CornerRadius: 9,
 				Background:   bg,
-				Hover:        &core.Style{Background: p.HoverBG},
+				Hover:        &core.Style{Background: p.Hover},
 			}
 		},
 		Children: []core.Node{
@@ -364,7 +364,7 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 				FlexGrow:   1,
 				MinWidth:   core.Pt(0),
 				Direction:  core.Column,
-				Background: a.palette().ViewBG,
+				Background: a.palette().View,
 			}
 		},
 		Children: []core.Node{

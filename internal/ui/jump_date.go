@@ -129,10 +129,10 @@ func (j *jumpDatePicker) popupStyle() core.Style {
 		Padding:      core.All(12),
 		Gap:          8,
 		CornerRadius: 10,
-		Background:   p.PopoverBG,
+		Background:   p.Popover,
 		BorderWidth:  1,
-		BorderColor:  p.CardBorder,
-		Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.ShadowColor}},
+		BorderColor:  p.Border,
+		Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
 		Transition: core.Transition{
 			Duration:   140 * time.Millisecond,
 			Easing:     snappyCurve,
@@ -172,7 +172,7 @@ func (a *App) jumpDateButton(cx *core.Scope, j *jumpDatePicker) core.Node {
 		pal := a.palette()
 		bg := core.Transparent
 		if j.open.Get() {
-			bg = pal.ActiveBG
+			bg = pal.Active
 		}
 		return core.Style{
 			Width:          core.Pt(32),
@@ -181,7 +181,7 @@ func (a *App) jumpDateButton(cx *core.Scope, j *jumpDatePicker) core.Node {
 			Background:     bg,
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifyCenter,
-			Hover:          &core.Style{Background: pal.HoverBG},
+			Hover:          &core.Style{Background: pal.Hover},
 		}
 	}
 	p.Trigger = core.Icon{

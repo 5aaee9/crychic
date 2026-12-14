@@ -376,11 +376,11 @@ func (a *App) composerSuggestPopup(
 						MaxHeight:    core.Pt(248),
 						Padding:      core.All(5),
 						CornerRadius: 10,
-						Background:   p.PopoverBG,
+						Background:   p.Popover,
 						BorderWidth:  1,
-						BorderColor:  p.CardBorder,
+						BorderColor:  p.Border,
 						Overflow:     core.Hidden,
-						Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.ShadowColor}},
+						Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
 						Transition: core.Transition{
 							Duration:   120 * time.Millisecond,
 							Easing:     snappyCurve,
@@ -426,7 +426,7 @@ func (a *App) composerSuggestPopup(
 											p := a.palette()
 											bg := core.Transparent
 											if highlight.Get() == idxFn() {
-												bg = p.ActiveBG
+												bg = p.Active
 											}
 											return core.Style{
 												Direction:    core.Row,
@@ -436,7 +436,7 @@ func (a *App) composerSuggestPopup(
 												CornerRadius: 7,
 												Background:   bg,
 												Cursor:       core.CursorPointer,
-												Hover:        &core.Style{Background: p.HoverBG},
+												Hover:        &core.Style{Background: p.Hover},
 											}
 										},
 										Children: []core.Node{

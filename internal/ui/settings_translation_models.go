@@ -504,7 +504,7 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
 								Cursor:         core.CursorPointer,
-								Hover:          &core.Style{Background: a.palette().ActiveBG},
+								Hover:          &core.Style{Background: a.palette().Active},
 							}
 						},
 						Children: []core.Node{

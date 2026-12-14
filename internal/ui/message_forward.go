@@ -159,7 +159,7 @@ func (a *App) forwardAttribution(msgAt func() *state.Message) core.Node {
 							Cursor:         core.CursorPointer,
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifyCenter,
-							Hover:          &core.Style{Background: p.HoverBG},
+							Hover:          &core.Style{Background: p.Hover},
 						}
 					},
 					Children: []core.Node{

@@ -677,7 +677,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 				Padding:      edgesXY(8, 6),
 				CornerRadius: 8,
 				Cursor:       core.CursorPointer,
-				Focus:        &core.Style{Background: a.palette().ActiveBG},
+				Focus:        &core.Style{Background: a.palette().Active},
 				Disabled:     &core.Style{Cursor: core.CursorDefault},
 			}
 		},
@@ -1134,7 +1134,7 @@ func (a *App) paletteMenuTrigger(label func() string) core.Node {
 				AlignItems:   core.AlignCenter,
 				Gap:          4,
 				Cursor:       core.CursorPointer,
-				Hover:        &core.Style{Background: a.palette().HoverBG},
+				Hover:        &core.Style{Background: a.palette().Hover},
 			}
 		},
 		Children: []core.Node{
@@ -1327,7 +1327,7 @@ func (a *App) paletteDirectoryControls(
 								CornerRadius: 6,
 								Direction:    core.Row,
 								AlignItems:   core.AlignCenter,
-								Background:   p.EntryBG,
+								Background:   p.Field,
 								BorderWidth:  1,
 								BorderColor:  p.Hairline,
 								FocusWithin:  &core.Style{BorderColor: p.Blue},

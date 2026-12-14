@@ -46,7 +46,7 @@ func (a *App) serverNoticeBanner(cx *core.Scope) core.Node {
 					AlignItems:  core.AlignCenter,
 					Padding:     core.Edges{Left: 12, Top: 6, Right: 10, Bottom: 6},
 					Gap:         8,
-					Background:  p.Surface0,
+					Background:  p.Fill,
 					Borders:     core.Edges{Bottom: 1},
 					BorderColor: p.Hairline,
 				}
@@ -71,7 +71,7 @@ func (a *App) serverNoticeBanner(cx *core.Scope) core.Node {
 							Padding:      edgesXY(6, 3),
 							CornerRadius: 6,
 							Cursor:       core.CursorPointer,
-							Hover:        &core.Style{Background: a.palette().HoverBG},
+							Hover:        &core.Style{Background: a.palette().Hover},
 						}
 					},
 					Children: []core.Node{
@@ -128,7 +128,7 @@ func (a *App) serverNoticeBanner(cx *core.Scope) core.Node {
 									Padding:      edgesXY(8, 5),
 									CornerRadius: 6,
 									Cursor:       core.CursorPointer,
-									Hover:        &core.Style{Background: a.palette().HoverBG},
+									Hover:        &core.Style{Background: a.palette().Hover},
 								}
 							},
 							Children: []core.Node{

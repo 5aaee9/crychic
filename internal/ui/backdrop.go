@@ -118,7 +118,7 @@ func backdropSVGs(p Palette) []*core.SVG {
 	key := backdropCacheKey{
 		accents: p.Backdrop,
 		stroke:  p.Overlay1,
-		light:   !p.ViewBG.Dark(),
+		light:   !p.View.Dark(),
 	}
 
 	backdropCacheMu.Lock()

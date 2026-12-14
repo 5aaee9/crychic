@@ -1095,7 +1095,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 				Width:      core.Pct(100),
 				Height:     core.Pct(100),
 				Overflow:   core.Hidden,
-				Background: p.ViewBG,
+				Background: p.View,
 			}
 		},
 		Children: []core.Node{
@@ -1121,7 +1121,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					return core.Style{
 						Width:      core.Pct(100),
 						Height:     core.Pct(100),
-						Background: p.ViewBG,
+						Background: p.View,
 						Color:      p.Text,
 						FontSize:   14,
 					}
@@ -1308,7 +1308,7 @@ func (a *App) sidebarResizeHandle(
 			bg := p.Hairline
 			if st := hovered.Get(); st == base.HandleHovered || st == base.HandleDragging {
 				w = 2
-				bg = p.Surface2
+				bg = p.FillStronger
 			}
 			return core.Style{
 				Width:      core.Pt(w),
@@ -1341,7 +1341,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 				p := a.palette()
 				st := core.Style{
 					Direction:  core.Column,
-					Background: p.SidebarBG,
+					Background: p.Sidebar,
 				}
 				if fullWidth {
 					st.FlexGrow = 1
@@ -1505,7 +1505,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 								Height:        core.Pct(100),
 								Opacity:       op,
 								PointerEvents: pe,
-								Background:    a.palette().ViewBG,
+								Background:    a.palette().View,
 								Transform:     core.Transform{TranslateX: tx},
 								Transition:    navTransition,
 							}
@@ -1593,7 +1593,7 @@ func (a *App) rightSidebar(cx *core.Scope, activePane *core.Signal[string]) core
 				FlexShrink: core.NoShrink,
 				Height:     core.Pct(100),
 				Direction:  core.Column,
-				Background: p.SidebarBG,
+				Background: p.Sidebar,
 			}
 		},
 		Children: []core.Node{
@@ -1692,15 +1692,15 @@ func (a *App) toastOverlay(root *core.Scope) core.Node {
 			StyleFunc: func() core.Style {
 				p := a.palette()
 				return core.Style{
-					Background:   p.PopoverBG,
+					Background:   p.Popover,
 					BorderWidth:  1,
-					BorderColor:  p.CardBorder,
+					BorderColor:  p.Border,
 					CornerRadius: 999,
 					Padding:      padding,
 					Direction:    core.Row,
 					AlignItems:   core.AlignCenter,
 					Gap:          12,
-					Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.ShadowColor}},
+					Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
 				}
 			},
 			Children: children,

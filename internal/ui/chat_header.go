@@ -216,7 +216,7 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 				Padding:      edgesXY(headerTitlePadX, 4),
 				CornerRadius: 8,
 				Cursor:       core.CursorPointer,
-				Hover:        &core.Style{Background: a.palette().HoverBG},
+				Hover:        &core.Style{Background: a.palette().Hover},
 			}
 		},
 		Children: []core.Node{
@@ -232,7 +232,7 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 				},
 				func() int { return currentRoom().ColorIndex },
 				headerAvatarSize, 13,
-				func() core.Color { return a.palette().ViewBG },
+				func() core.Color { return a.palette().View },
 			),
 			core.View{
 				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)},
@@ -512,7 +512,7 @@ func (a *App) headerActionPreview(act headerAction) core.Node {
 				Width:          core.Pt(headerButtonSize),
 				Height:         core.Pt(headerButtonSize),
 				CornerRadius:   7,
-				Background:     a.palette().Surface0,
+				Background:     a.palette().Fill,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 			}
@@ -565,7 +565,7 @@ func (t *headerToolbar) overflow(cx *core.Scope) core.Node {
 			p := a.palette()
 			bg := core.Transparent
 			if active() {
-				bg = p.ActiveBG
+				bg = p.Active
 			}
 			return core.Style{
 				Width:          core.Pt(headerButtonSize),
@@ -636,5 +636,5 @@ func (t *headerToolbar) hover(p Palette) *core.Style {
 	if t.dragging.Get() != "" {
 		return nil
 	}
-	return &core.Style{Background: p.HoverBG}
+	return &core.Style{Background: p.Hover}
 }

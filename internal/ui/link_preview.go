@@ -153,10 +153,10 @@ func (a *App) linkPreviewCard(cx *core.Scope, msgAt func() *state.Message) core.
 						CornerRadius: 10,
 						Overflow:     core.Hidden,
 						Cursor:       core.CursorPointer,
-						Background:   p.CardBG,
+						Background:   p.Card,
 						BorderWidth:  1,
-						BorderColor:  p.CardBorder,
-						Hover:        &core.Style{Background: p.HoverBG},
+						BorderColor:  p.Border,
+						Hover:        &core.Style{Background: p.Hover},
 					}
 				},
 				Children: a.linkPreviewSummary(previewAt, func() bool { return a.mediaShown(msgAt()) }, a.chatTextPt),
@@ -219,7 +219,7 @@ func (a *App) linkPreviewSummary(previewAt func() *state.LinkPreview, showImage 
 							FlexShrink:     core.NoShrink,
 							CornerRadius:   6,
 							Overflow:       core.Hidden,
-							Background:     a.palette().HoverBG,
+							Background:     a.palette().Hover,
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifyCenter,
 						}

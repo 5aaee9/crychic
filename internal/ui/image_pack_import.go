@@ -311,7 +311,7 @@ func (a *App) imagePackImportPreview(cx *core.Scope, roomName, oldName string, p
 					Gap:          10,
 					Padding:      edgesXY(12, 9),
 					CornerRadius: 10,
-					Background:   a.palette().HoverBG,
+					Background:   a.palette().Hover,
 				}
 			},
 			Children: []core.Node{
@@ -467,12 +467,12 @@ func (a *App) imagePackPreviewThumb(cx *core.Scope, label func() string, getPic 
 				Width:          core.Pt(44),
 				Height:         core.Pt(44),
 				CornerRadius:   8,
-				Background:     a.palette().HoverBG,
+				Background:     a.palette().Hover,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 				FlexShrink:     core.NoShrink,
 				Cursor:         core.CursorPointer,
-				Hover:          &core.Style{Background: a.palette().ActiveBG},
+				Hover:          &core.Style{Background: a.palette().Active},
 			}
 		},
 		Children: []core.Node{

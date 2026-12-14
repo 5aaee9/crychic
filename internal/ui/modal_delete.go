@@ -85,9 +85,9 @@ func (a *App) deleteMessageDialog(cx *core.Scope) core.Node {
 								Gap:          6,
 								Padding:      edgesXY(12, 9),
 								CornerRadius: 10,
-								Background:   p.CardBG,
+								Background:   p.Card,
 								BorderWidth:  1,
-								BorderColor:  p.CardBorder,
+								BorderColor:  p.Border,
 							}
 						},
 						Children: []core.Node{

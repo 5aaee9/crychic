@@ -246,9 +246,9 @@ func (a *App) chatDayPillView(cx *core.Scope) core.Node {
 						PopupStyleFunc: picker.popupStyle,
 						StyleFunc: func() core.Style {
 							p := a.palette()
-							bg := p.PopoverBG
+							bg := p.Popover
 							if picker.open.Get() {
-								bg = p.Surface1
+								bg = p.FillStrong
 							}
 							return core.Style{
 								Height:         core.Pt(chatDayPillHeight),
@@ -256,13 +256,13 @@ func (a *App) chatDayPillView(cx *core.Scope) core.Node {
 								CornerRadius:   999,
 								Background:     bg,
 								BorderWidth:    1,
-								BorderColor:    p.CardBorder,
+								BorderColor:    p.Border,
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
 								Cursor:         core.CursorPointer,
-								Shadows:        []core.BoxShadow{{Offset: core.Point{Y: 4}, Blur: 14, Color: p.ShadowColor}},
-								Hover:          &core.Style{Background: p.Surface0},
-								Active:         &core.Style{Background: p.Surface1},
+								Shadows:        []core.BoxShadow{{Offset: core.Point{Y: 4}, Blur: 14, Color: p.Shadow}},
+								Hover:          &core.Style{Background: p.Fill},
+								Active:         &core.Style{Background: p.FillStrong},
 							}
 						},
 						Trigger: core.Text{

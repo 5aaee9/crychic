@@ -174,15 +174,15 @@ func (a *App) tooltipBubble(text string, textFunc func() string) core.Node {
 		StyleFunc: func() core.Style {
 			p := a.palette()
 			return core.Style{
-				Background:   p.PopoverBG,
+				Background:   p.Popover,
 				BorderWidth:  1,
-				BorderColor:  p.CardBorder,
+				BorderColor:  p.Border,
 				CornerRadius: 6,
 				BorderCurve:  core.BorderCurveContinuous,
 				Padding:      core.Symmetric(4, 8),
 				MaxWidth:     core.Pt(280),
 				Shadows: []core.BoxShadow{
-					{Offset: core.Point{Y: 2}, Blur: 8, Color: p.ShadowColor},
+					{Offset: core.Point{Y: 2}, Blur: 8, Color: p.Shadow},
 				},
 			}
 		},
@@ -279,7 +279,7 @@ func (a *App) adwIconButtonFunc(cx *core.Scope, svg func() *core.SVG, tip func()
 			p := a.palette()
 			bg := core.Transparent
 			if active != nil && active() {
-				bg = p.ActiveBG
+				bg = p.Active
 			}
 			return core.Style{
 				Width:          core.Pt(32),
@@ -288,7 +288,7 @@ func (a *App) adwIconButtonFunc(cx *core.Scope, svg func() *core.SVG, tip func()
 				Background:     bg,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
-				Hover:          &core.Style{Background: p.HoverBG},
+				Hover:          &core.Style{Background: p.Hover},
 				Disabled:       &core.Style{Opacity: core.Alpha(0.5)},
 			}
 		},
@@ -326,7 +326,7 @@ type adwPopupSpec struct {
 }
 
 // adwPopup renders a unified modal popup following the Downloads dialog chrome:
-// Bare nsui.Dialog, SidebarBG matte surface, 48pt header bar (or immersive
+// Bare nsui.Dialog, Sidebar matte surface, 48pt header bar (or immersive
 // floating close button), and an optional bottom action bar.
 func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 	label := spec.Label
@@ -491,10 +491,10 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 				CornerRadius: 16,
 				BorderCurve:  core.BorderCurveContinuous,
 				BorderWidth:  1,
-				Background:   p.SidebarBG,
-				BorderColor:  p.CardBorder,
+				Background:   p.Sidebar,
+				BorderColor:  p.Border,
 				Color:        p.Text,
-				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 12}, Blur: 32, Color: p.ShadowColor}},
+				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 12}, Blur: 32, Color: p.Shadow}},
 			}
 			if spec.Height > 0 {
 				st.Height = core.Pt(spec.Height)
@@ -1312,7 +1312,7 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale f
 		FontFamily:   "monospace",
 		FontSize:     pt(13),
 		LineHeight:   pt(19),
-		Background:   p.HoverBG,
+		Background:   p.Hover,
 		CornerRadius: 4,
 		Color:        textColor,
 	}
@@ -1348,7 +1348,7 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale f
 			Gap:          4,
 			Padding:      core.Edges{Left: 10},
 			Borders:      core.Edges{Left: 3},
-			BorderColors: core.EdgeColors{Left: p.Surface1},
+			BorderColors: core.EdgeColors{Left: p.FillStrong},
 			Color:        p.Subtext1,
 		}
 	case textview.PartList:
@@ -1361,10 +1361,10 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale f
 		return core.Style{Gap: 3, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}
 	case textview.PartCodeBlock:
 		return core.Style{
-			Background:   p.CardBG,
+			Background:   p.Card,
 			CornerRadius: 8,
 			BorderWidth:  1,
-			BorderColor:  p.CardBorder,
+			BorderColor:  p.Border,
 		}
 	case textview.PartCodeBlockHeader:
 		return core.Style{Direction: core.Row, Gap: 4, Padding: core.All(4), Top: core.Pt(0), Right: core.Pt(0)}
@@ -1373,7 +1373,7 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale f
 			FontSize:     pt(11.5),
 			Padding:      edgesXY(8, 2),
 			CornerRadius: 5,
-			Background:   p.HoverBG,
+			Background:   p.Hover,
 			Color:        p.Subtext1,
 			Hover:        &core.Style{Color: p.Text},
 		}
@@ -1384,7 +1384,7 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale f
 	case textview.PartCode:
 		return codeBase
 	case textview.PartKeyboard:
-		return codeBase.Merge(core.Style{Background: p.CardBG, BorderWidth: 1, BorderColor: p.CardBorder})
+		return codeBase.Merge(core.Style{Background: p.Card, BorderWidth: 1, BorderColor: p.Border})
 	case textview.PartStrong:
 		return core.Style{FontWeight: core.FontWeightBold}
 	case textview.PartEmphasis:
@@ -1396,7 +1396,7 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale f
 	case textview.PartMark:
 		return core.Style{Background: p.SelectionBG}
 	case textview.PartSpoiler:
-		return core.Style{Background: p.Surface1, CornerRadius: 4}
+		return core.Style{Background: p.FillStrong, CornerRadius: 4}
 	case textview.PartLink:
 		return core.Style{
 			Color:          p.Blue,
@@ -1404,11 +1404,11 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale f
 			Cursor:         core.CursorPointer,
 		}
 	case textview.PartTable:
-		return core.Style{BorderWidth: 1, BorderColor: p.CardBorder, CornerRadius: 8, Overflow: core.Hidden}
+		return core.Style{BorderWidth: 1, BorderColor: p.Border, CornerRadius: 8, Overflow: core.Hidden}
 	case textview.PartTableRow:
 		return core.Style{Borders: core.Edges{Top: 1}, BorderColors: core.EdgeColors{Top: p.Hairline}}
 	case textview.PartTableHead:
-		return core.Style{Background: p.CardBG, Borders: core.Edges{}}
+		return core.Style{Background: p.Card, Borders: core.Edges{}}
 	case textview.PartTableCell:
 		return core.Style{Padding: edgesXY(10, 6)}
 	case textview.PartTableHeaderCell:

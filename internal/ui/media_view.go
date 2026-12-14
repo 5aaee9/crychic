@@ -225,7 +225,7 @@ func (a *App) pictureView(current func() *matrix.MediaImage, spec mediaViewSpec,
 								StyleFunc: func() core.Style {
 									st := spec.Style
 									if !loaded.Get() && st.Background == 0 {
-										st.Background = a.palette().HoverBG
+										st.Background = a.palette().Hover
 									}
 									return st
 								},

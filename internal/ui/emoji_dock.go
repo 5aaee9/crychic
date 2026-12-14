@@ -63,11 +63,11 @@ func (a *App) composerEmojiButton(cx *core.Scope, cs *composerState, open *core.
 			return core.Style{
 				Padding:      core.All(0),
 				CornerRadius: 10,
-				Background:   p.PopoverBG,
+				Background:   p.Popover,
 				BorderWidth:  1,
-				BorderColor:  p.CardBorder,
+				BorderColor:  p.Border,
 				Overflow:     core.Hidden,
-				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.ShadowColor}},
+				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
 				Transition: core.Transition{
 					Duration:   140 * time.Millisecond,
 					Easing:     snappyCurve,
@@ -96,7 +96,7 @@ func (a *App) composerEmojiButton(cx *core.Scope, cs *composerState, open *core.
 				p := a.palette()
 				bg := core.Transparent
 				if active() {
-					bg = p.ActiveBG
+					bg = p.Active
 				}
 				return core.Style{
 					Width:          core.Pt(32),
@@ -107,7 +107,7 @@ func (a *App) composerEmojiButton(cx *core.Scope, cs *composerState, open *core.
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
 					Cursor:         core.CursorPointer,
-					Hover:          &core.Style{Background: p.HoverBG},
+					Hover:          &core.Style{Background: p.Hover},
 				}
 			},
 			Children: []core.Node{

@@ -181,7 +181,7 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 				FlexGrow:   1,
 				MinWidth:   core.Pt(0),
 				Direction:  core.Column,
-				Background: a.palette().ViewBG,
+				Background: a.palette().View,
 			}
 		},
 		Children: []core.Node{
@@ -311,7 +311,7 @@ func (a *App) pinnedMessageBar(cx *core.Scope) core.Node {
 						AlignItems:  core.AlignCenter,
 						Padding:     core.Edges{Left: 16, Top: 6, Right: 10, Bottom: 6},
 						Gap:         10,
-						Background:  p.ViewBG,
+						Background:  p.View,
 						Borders:     core.Edges{Bottom: 1},
 						BorderColor: p.Hairline,
 					}
@@ -334,7 +334,7 @@ func (a *App) pinnedMessageBar(cx *core.Scope) core.Node {
 							bars = append(bars, core.View{
 								StyleFunc: func() core.Style {
 									p := a.palette()
-									bg := p.Surface2
+									bg := p.FillStronger
 									if isActive {
 										bg = p.Blue
 									}
@@ -380,7 +380,7 @@ func (a *App) pinnedMessageBar(cx *core.Scope) core.Node {
 								Padding:      edgesXY(4, 2),
 								CornerRadius: 6,
 								Cursor:       core.CursorPointer,
-								Hover:        &core.Style{Background: a.palette().HoverBG},
+								Hover:        &core.Style{Background: a.palette().Hover},
 							}
 						},
 						Children: []core.Node{
@@ -456,7 +456,7 @@ func (a *App) pinnedMessageBar(cx *core.Scope) core.Node {
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
 								Cursor:         core.CursorPointer,
-								Hover:          &core.Style{Background: a.palette().HoverBG},
+								Hover:          &core.Style{Background: a.palette().Hover},
 							}
 						},
 						Children: []core.Node{
@@ -777,17 +777,17 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 										Height:         core.Pt(36),
 										Padding:        edgesXY(13, 0),
 										CornerRadius:   999,
-										Background:     p.PopoverBG,
+										Background:     p.Popover,
 										BorderWidth:    1,
-										BorderColor:    p.CardBorder,
+										BorderColor:    p.Border,
 										Direction:      core.Row,
 										AlignItems:     core.AlignCenter,
 										JustifyContent: core.JustifyCenter,
 										Gap:            7,
 										Cursor:         core.CursorPointer,
-										Shadows:        []core.BoxShadow{{Offset: core.Point{Y: 4}, Blur: 14, Color: p.ShadowColor}},
-										Hover:          &core.Style{Background: p.Surface0},
-										Active:         &core.Style{Background: p.Surface1},
+										Shadows:        []core.BoxShadow{{Offset: core.Point{Y: 4}, Blur: 14, Color: p.Shadow}},
+										Hover:          &core.Style{Background: p.Fill},
+										Active:         &core.Style{Background: p.FillStrong},
 									}
 								},
 								Children: []core.Node{
@@ -844,11 +844,11 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 								},
 								StyleFunc: func() core.Style {
 									p := a.palette()
-									bg := p.PopoverBG
+									bg := p.Popover
 									bw := core.Points(1)
-									bc := p.CardBorder
-									hover := &core.Style{Background: p.Surface0}
-									active := &core.Style{Background: p.Surface1}
+									bc := p.Border
+									hover := &core.Style{Background: p.Fill}
+									active := &core.Style{Background: p.FillStrong}
 									if hasUnread() {
 										bg = p.Blue
 										bw = 0
@@ -868,7 +868,7 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 										JustifyContent: core.JustifyCenter,
 										Gap:            8,
 										Cursor:         core.CursorPointer,
-										Shadows:        []core.BoxShadow{{Offset: core.Point{Y: 4}, Blur: 14, Color: p.ShadowColor}},
+										Shadows:        []core.BoxShadow{{Offset: core.Point{Y: 4}, Blur: 14, Color: p.Shadow}},
 										Hover:          hover,
 										Active:         active,
 									}

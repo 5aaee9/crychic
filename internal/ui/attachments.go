@@ -187,7 +187,7 @@ func (a *App) attachmentsPaneBody(cx *core.Scope, tileHeight func() core.Points)
 				selected := activeTab.Get() == tab
 				bg := core.Transparent
 				if selected {
-					bg = p.ActiveBG
+					bg = p.Active
 				}
 				return core.Style{
 					FlexGrow:       1,
@@ -196,7 +196,7 @@ func (a *App) attachmentsPaneBody(cx *core.Scope, tileHeight func() core.Points)
 					Background:     bg,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
-					Hover:          &core.Style{Background: p.HoverBG},
+					Hover:          &core.Style{Background: p.Hover},
 				}
 			},
 			Children: []core.Node{
@@ -326,7 +326,7 @@ func (a *App) attachmentImageTile(cx *core.Scope, itemAt func() attachment, tile
 			Position:       core.Relative,
 			CornerRadius:   8,
 			Overflow:       core.Hidden,
-			Background:     a.palette().CardBG,
+			Background:     a.palette().Card,
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifyCenter,
 			Hover:          &core.Style{Opacity: core.Alpha(0.88)},
@@ -494,7 +494,7 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMess
 				Padding:      edgesXY(10, 9),
 				CornerRadius: 10,
 				Background:   core.Transparent,
-				Hover:        &core.Style{Background: a.palette().HoverBG},
+				Hover:        &core.Style{Background: a.palette().Hover},
 			}
 			if inMessage {
 				st.MinHeight = core.Pt(galleryFileRowHeight(textScale()))
@@ -510,7 +510,7 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMess
 						Height:         core.Pt(36),
 						FlexShrink:     core.NoShrink,
 						CornerRadius:   8,
-						Background:     a.palette().HoverBG,
+						Background:     a.palette().Hover,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
 					}
@@ -690,7 +690,7 @@ func (a *App) attachmentLinkRow(cx *core.Scope, itemAt func() linkAttachment, _ 
 				Padding:      edgesXY(10, 9),
 				CornerRadius: 10,
 				Background:   core.Transparent,
-				Hover:        &core.Style{Background: a.palette().HoverBG},
+				Hover:        &core.Style{Background: a.palette().Hover},
 			}
 		},
 		Children: []core.Node{
@@ -701,7 +701,7 @@ func (a *App) attachmentLinkRow(cx *core.Scope, itemAt func() linkAttachment, _ 
 						Height:         core.Pt(36),
 						FlexShrink:     core.NoShrink,
 						CornerRadius:   8,
-						Background:     a.palette().HoverBG,
+						Background:     a.palette().Hover,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
 					}

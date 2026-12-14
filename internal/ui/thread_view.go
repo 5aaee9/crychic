@@ -109,7 +109,7 @@ func (a *App) threadPage(cx *core.Scope) core.Node {
 				FlexGrow:   1,
 				MinWidth:   core.Pt(0),
 				Direction:  core.Column,
-				Background: a.palette().ViewBG,
+				Background: a.palette().View,
 			}
 		},
 		Children: []core.Node{

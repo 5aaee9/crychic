@@ -322,7 +322,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 				Gap:          7,
 				Padding:      edgesXY(10, 0),
 				CornerRadius: 8,
-				Background:   p.EntryBG,
+				Background:   p.Field,
 				BorderWidth:  1,
 				BorderColor:  p.Hairline,
 			}
@@ -369,9 +369,9 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 						Gap:          8,
 						Padding:      edgesXY(10, 7),
 						CornerRadius: 10,
-						Background:   p.CardBG,
+						Background:   p.Card,
 						BorderWidth:  1,
-						BorderColor:  p.CardBorder,
+						BorderColor:  p.Border,
 					}
 				},
 				Children: []core.Node{
@@ -431,8 +431,8 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 						Padding:      edgesXY(8, 6),
 						CornerRadius: 8,
 						Cursor:       core.CursorPointer,
-						Hover:        &core.Style{Background: p.HoverBG},
-						Selected:     &core.Style{Background: p.ActiveBG, Hover: &core.Style{Background: p.ActiveBG}},
+						Hover:        &core.Style{Background: p.Hover},
+						Selected:     &core.Style{Background: p.Active, Hover: &core.Style{Background: p.Active}},
 						Disabled:     &core.Style{Cursor: core.CursorDefault},
 					}
 				},

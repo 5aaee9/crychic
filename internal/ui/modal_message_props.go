@@ -114,14 +114,14 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 				p := a.palette()
 				bg := core.Transparent
 				if sourceTab.Get() == tabID {
-					bg = p.ActiveBG
+					bg = p.Active
 				}
 				return core.Style{
 					Padding:      edgesXY(10, 4),
 					CornerRadius: 6,
 					Background:   bg,
 					Cursor:       core.CursorPointer,
-					Hover:        &core.Style{Background: p.HoverBG},
+					Hover:        &core.Style{Background: p.Hover},
 				}
 			},
 			Children: []core.Node{

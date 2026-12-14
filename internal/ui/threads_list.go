@@ -281,7 +281,7 @@ func (a *App) threadListRow(cx *core.Scope, item func() matrix.ThreadListItem, u
 				Padding:      edgesXY(8, 8),
 				CornerRadius: 8,
 				Cursor:       core.CursorPointer,
-				Hover:        &core.Style{Background: p.HoverBG},
+				Hover:        &core.Style{Background: p.Hover},
 			}
 		},
 		Children: []core.Node{

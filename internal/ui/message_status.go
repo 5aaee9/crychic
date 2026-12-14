@@ -170,7 +170,7 @@ func (a *App) statusLineNode(cx *core.Scope, m *state.Message, roomIDFn func() i
 			st := base
 			st.Cursor = core.CursorPointer
 			st.CornerRadius = 8
-			st.Hover = &core.Style{Background: a.palette().HoverBG}
+			st.Hover = &core.Style{Background: a.palette().Hover}
 			return st
 		}
 	}
@@ -262,7 +262,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 								Height:       core.Pt(17),
 								CornerRadius: 999,
 								BorderWidth:  1.5,
-								BorderColor:  p.Surface0,
+								BorderColor:  p.Fill,
 								Margin:       core.Edges{Left: marginLeft},
 								Overflow:     core.Hidden,
 							}
@@ -288,7 +288,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 					Height:     core.Pt(1),
 					FlexGrow:   1,
 					MaxWidth:   core.Pt(72),
-					Background: a.palette().Surface1,
+					Background: a.palette().FillStrong,
 					Opacity:    core.Alpha(0.7),
 				}
 			},
@@ -330,9 +330,9 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 										Gap:          6,
 										Padding:      edgesXY(10, 4),
 										CornerRadius: 999,
-										Background:   p.Surface0,
+										Background:   p.Fill,
 										Cursor:       core.CursorPointer,
-										Hover:        &core.Style{Background: p.Surface1},
+										Hover:        &core.Style{Background: p.FillStrong},
 									}
 								},
 								Children: []core.Node{
@@ -370,7 +370,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 								Width:        core.Pct(100),
 								MaxWidth:     core.Pt(560),
 								CornerRadius: 12,
-								Background:   a.palette().Surface0,
+								Background:   a.palette().Fill,
 								Padding:      core.Edges{Left: 8, Right: 8, Top: 6, Bottom: 8},
 								Gap:          2,
 							}
@@ -391,7 +391,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 										Padding:        edgesXY(8, 4),
 										CornerRadius:   8,
 										Cursor:         core.CursorPointer,
-										Hover:          &core.Style{Background: p.HoverBG},
+										Hover:          &core.Style{Background: p.Hover},
 									}
 								},
 								Children: []core.Node{
@@ -443,7 +443,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 									return core.Style{
 										Width:      core.Pct(100),
 										Height:     core.Pt(1),
-										Background: a.palette().Surface1,
+										Background: a.palette().FillStrong,
 										Margin:     core.Edges{Top: 2, Bottom: 4},
 										Opacity:    core.Alpha(0.7),
 									}
@@ -525,7 +525,7 @@ func (a *App) dayDividerRow(cx *core.Scope, dayUnix int64) core.Node {
 	day := time.Unix(dayUnix, 0).In(cx.WallTime().Location())
 	rule := func() core.Node {
 		return core.View{StyleFunc: func() core.Style {
-			return core.Style{FlexGrow: 1, Height: core.Pt(1), Background: a.palette().Surface1}
+			return core.Style{FlexGrow: 1, Height: core.Pt(1), Background: a.palette().FillStrong}
 		}}
 	}
 	return core.View{

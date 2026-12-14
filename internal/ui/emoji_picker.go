@@ -81,7 +81,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 				p := a.palette()
 				bg := core.Transparent
 				if activeTab.Get() == idStr {
-					bg = p.ActiveBG
+					bg = p.Active
 				}
 				return core.Style{
 					FlexGrow:       1,
@@ -91,7 +91,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
 					Cursor:         core.CursorPointer,
-					Hover:          &core.Style{Background: p.HoverBG},
+					Hover:          &core.Style{Background: p.Hover},
 				}
 			},
 			Children: []core.Node{
@@ -134,7 +134,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 					Gap:          4,
 					Padding:      edgesXY(8, 6),
 					Borders:      core.Edges{Bottom: 1},
-					BorderColors: core.EdgeColors{Bottom: p.CardBorder},
+					BorderColors: core.EdgeColors{Bottom: p.Border},
 					FlexShrink:   core.NoShrink,
 				}
 			},
@@ -190,7 +190,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 							return core.Style{
 								Padding:      edgesXY(8, 6),
 								Borders:      core.Edges{Top: 1},
-								BorderColors: core.EdgeColors{Top: p.CardBorder},
+								BorderColors: core.EdgeColors{Top: p.Border},
 								FlexShrink:   core.NoShrink,
 							}
 						},
@@ -210,9 +210,9 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 										Gap:          8,
 										Padding:      edgesXY(10, 7),
 										CornerRadius: 7,
-										Background:   p.Surface0,
+										Background:   p.Fill,
 										Cursor:       core.CursorPointer,
-										Hover:        &core.Style{Background: p.Surface1},
+										Hover:        &core.Style{Background: p.FillStrong},
 									}
 								},
 								Children: []core.Node{
@@ -295,7 +295,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
 					Cursor:         core.CursorPointer,
-					Hover:          &core.Style{Background: p.HoverBG},
+					Hover:          &core.Style{Background: p.Hover},
 				}
 				if !ok {
 					st.Display = core.DisplayNone
@@ -347,7 +347,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 					p := a.palette()
 					bg := core.Transparent
 					if strings.TrimSpace(query.Get()) == "" && activePack.Get() == key() {
-						bg = p.ActiveBG
+						bg = p.Active
 					}
 					return core.Style{
 						Width:          core.Pt(36),
@@ -358,7 +358,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 						JustifyContent: core.JustifyCenter,
 						FlexShrink:     core.NoShrink,
 						Cursor:         core.CursorPointer,
-						Hover:          &core.Style{Background: p.HoverBG},
+						Hover:          &core.Style{Background: p.Hover},
 					}
 				},
 				Children: []core.Node{child},
@@ -383,7 +383,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 					Direction:    core.Row,
 					AlignItems:   core.AlignCenter,
 					Borders:      core.Edges{Bottom: 1},
-					BorderColors: core.EdgeColors{Bottom: p.CardBorder},
+					BorderColors: core.EdgeColors{Bottom: p.Border},
 					FlexShrink:   core.NoShrink,
 				}
 			},
@@ -770,7 +770,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
 					Cursor:         core.CursorPointer,
-					Hover:          &core.Style{Background: p.HoverBG},
+					Hover:          &core.Style{Background: p.Hover},
 				}
 				if !ok {
 					st.Display = core.DisplayNone

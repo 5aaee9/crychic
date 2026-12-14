@@ -753,12 +753,12 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 								Padding:      edgesXY(3, 2),
 								CornerRadius: 999,
 								Cursor:       core.CursorPointer,
-								Hover:        &core.Style{Background: a.palette().HoverBG},
+								Hover:        &core.Style{Background: a.palette().Hover},
 							}
 						},
 						Children: []core.Node{
 							a.adwAvatarStack(cx, memberItems, d.JoinedMembers, 10, func() core.Color {
-								return a.palette().SidebarBG
+								return a.palette().Sidebar
 							}),
 						},
 					})
@@ -841,7 +841,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 							return core.Style{
 								Padding:      edgesXY(12, 10),
 								CornerRadius: 10,
-								Background:   p.CardBG,
+								Background:   p.Card,
 								BorderWidth:  1,
 								BorderColor:  p.Yellow,
 								Gap:          8,
@@ -917,7 +917,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 								return core.Style{
 									Padding:      edgesXY(6, 1),
 									CornerRadius: 999,
-									Background:   a.palette().ActiveBG,
+									Background:   a.palette().Active,
 									FlexShrink:   core.NoShrink,
 								}
 							},
@@ -1154,7 +1154,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 								StyleFunc: func() core.Style {
 									bg := core.Transparent
 									if preview.Current() == nil {
-										bg = a.palette().HoverBG
+										bg = a.palette().Hover
 									}
 									return core.Style{
 										Width:          core.Pt(36),

@@ -50,12 +50,12 @@ func gtkCSSRGBA(c core.Color) string {
 // inadvertently strips via its `#nsgo-input-N * { background: none }` rule at
 // priority 800.
 func buildInputMenuCSS(p Palette) string {
-	bg := gtkCSSRGBA(p.PopoverBG)
-	border := gtkCSSRGBA(p.CardBorder)
-	shadow := gtkCSSRGBA(p.ShadowColor)
+	bg := gtkCSSRGBA(p.Popover)
+	border := gtkCSSRGBA(p.Border)
+	shadow := gtkCSSRGBA(p.Shadow)
 	text := gtkCSSRGBA(p.Text)
-	hover := gtkCSSRGBA(p.HoverBG)
-	active := gtkCSSRGBA(p.ActiveBG)
+	hover := gtkCSSRGBA(p.Hover)
+	active := gtkCSSRGBA(p.Active)
 	muted := gtkCSSRGBA(p.Overlay0)
 	hairline := gtkCSSRGBA(p.Hairline)
 

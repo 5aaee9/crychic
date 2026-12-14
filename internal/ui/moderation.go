@@ -337,7 +337,7 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 										Gap:          8,
 										Padding:      edgesXY(12, 8),
 										CornerRadius: 10,
-										Background:   a.palette().Surface0,
+										Background:   a.palette().Fill,
 									}
 								},
 								Children: []core.Node{
@@ -360,7 +360,7 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 								return core.Style{
 									Padding:      edgesXY(12, 8),
 									CornerRadius: 10,
-									Background:   a.palette().Surface0,
+									Background:   a.palette().Fill,
 								}
 							},
 							Children: []core.Node{
@@ -384,7 +384,7 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 										Gap:          10,
 										Padding:      edgesXY(12, 8),
 										CornerRadius: 10,
-										Background:   a.palette().Surface0,
+										Background:   a.palette().Fill,
 									}
 								},
 								Children: []core.Node{

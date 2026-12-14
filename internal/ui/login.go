@@ -265,7 +265,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 				Height:     core.Pct(100),
 				Direction:  core.Column,
 				Overflow:   core.Hidden,
-				Background: a.palette().ViewBG,
+				Background: a.palette().View,
 			}
 		},
 		Children: []core.Node{
@@ -484,7 +484,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 																		Gap:          2,
 																		Padding:      core.Edges{Left: 12, Right: 6, Top: 5, Bottom: 5},
 																		CornerRadius: 999,
-																		Background:   p.CardBG,
+																		Background:   p.Card,
 																		BorderWidth:  1,
 																		BorderColor:  p.Hairline,
 																	}
@@ -516,7 +516,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 																			return core.Style{
 																				Padding:      edgesXY(9, 2),
 																				CornerRadius: 999,
-																				Background:   a.palette().ActiveBG,
+																				Background:   a.palette().Active,
 																			}
 																		},
 																		Children: []core.Node{
@@ -701,8 +701,8 @@ func (a *App) loginMethodButton(label, waitingLabel func() string, waiting func(
 				st.Background = p.Blue
 				st.Hover = &core.Style{Opacity: core.Alpha(0.9)}
 			} else {
-				st.Background = p.Surface0
-				st.Hover = &core.Style{Background: p.Surface1}
+				st.Background = p.Fill
+				st.Hover = &core.Style{Background: p.FillStrong}
 			}
 			return st
 		},

@@ -223,7 +223,7 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 		StyleFunc: func() core.Style {
 			bg := core.Transparent
 			if preview.Current() == nil {
-				bg = a.palette().HoverBG
+				bg = a.palette().Hover
 			}
 			return core.Style{
 				Width:          core.Pt(36),
@@ -294,8 +294,8 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 				FlexShrink:     core.NoShrink,
-				Hover:          &core.Style{Background: p.HoverBG},
-				Active:         &core.Style{Background: p.ActiveBG},
+				Hover:          &core.Style{Background: p.Hover},
+				Active:         &core.Style{Background: p.Active},
 				Disabled:       &core.Style{Opacity: core.Alpha(0.5)},
 			}
 		},
@@ -641,10 +641,10 @@ func (a *App) imagePackItemsView(
 					return core.Style{
 						FlexGrow:     1,
 						MinHeight:    core.Pt(0),
-						Background:   p.CardBG,
+						Background:   p.Card,
 						CornerRadius: 12,
 						BorderWidth:  1,
-						BorderColor:  p.CardBorder,
+						BorderColor:  p.Border,
 						Overflow:     core.Hidden,
 					}
 				},
@@ -768,8 +768,8 @@ func (a *App) imagePackGridTile(
 				JustifyContent: core.JustifyCenter,
 				FlexShrink:     core.NoShrink,
 				Cursor:         core.CursorPointer,
-				Hover:          &core.Style{Background: p.HoverBG},
-				Active:         &core.Style{Background: p.ActiveBG},
+				Hover:          &core.Style{Background: p.Hover},
+				Active:         &core.Style{Background: p.Active},
 			}
 		},
 		Children: []core.Node{
@@ -875,12 +875,12 @@ func (a *App) imagePackGridTile(
 								Width:          core.Pt(24),
 								Height:         core.Pt(24),
 								CornerRadius:   12,
-								Background:     p.Surface0,
+								Background:     p.Fill,
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
 								Cursor:         core.CursorPointer,
-								Hover:          &core.Style{Background: p.Surface1},
-								Active:         &core.Style{Background: p.ActiveBG},
+								Hover:          &core.Style{Background: p.FillStrong},
+								Active:         &core.Style{Background: p.Active},
 							}
 						},
 						Children: []core.Node{

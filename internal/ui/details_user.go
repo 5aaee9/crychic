@@ -27,7 +27,7 @@ func (a *App) detailsBio(cx *core.Scope, bio matrix.UserBio) core.Node {
 	p := a.palette()
 	var doc textview.Document
 	if strings.TrimSpace(bio.HTML) != "" {
-		doc = readableDocumentColors(rewriteDocumentLinks(textview.ParseHTML(bio.HTML)), p.ViewBG, p.Text)
+		doc = readableDocumentColors(rewriteDocumentLinks(textview.ParseHTML(bio.HTML)), p.View, p.Text)
 	} else {
 		doc = rewriteDocumentLinks(textview.ParseWith(bio.PlainText, textview.Options{NoHTML: true}))
 	}
@@ -733,7 +733,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 												Padding:        edgesXY(14, 10),
 												Gap:            12,
 												Cursor:         core.CursorPointer,
-												Hover:          &core.Style{Background: a.palette().HoverBG},
+												Hover:          &core.Style{Background: a.palette().Hover},
 											}
 										},
 										Children: []core.Node{
@@ -800,7 +800,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 												Height:         core.Pt(40),
 												Padding:        edgesXY(14, 0),
 												Cursor:         core.CursorPointer,
-												Hover:          &core.Style{Background: a.palette().HoverBG},
+												Hover:          &core.Style{Background: a.palette().Hover},
 											}
 										},
 										Children: []core.Node{

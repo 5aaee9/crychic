@@ -609,9 +609,9 @@ func (a *App) adwEntityPill(opts adwEntityPillOptions) core.Node {
 				Padding:      core.Edges{Left: 3, Top: 1, Right: 7, Bottom: 1},
 				CornerRadius: radius,
 				Overflow:     core.Hidden,
-				Background:   p.Surface0,
+				Background:   p.Fill,
 				Cursor:       core.CursorPointer,
-				Hover:        &core.Style{Background: p.Surface1},
+				Hover:        &core.Style{Background: p.FillStrong},
 			}
 		},
 		Children: []core.Node{
@@ -1004,7 +1004,7 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 							Width:          core.Pt(entityPillAvatarSize),
 							Height:         core.Pt(entityPillAvatarSize),
 							CornerRadius:   entityPillCapsuleRadius,
-							Background:     a.palette().Surface1,
+							Background:     a.palette().FillStrong,
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifyCenter,
 						}
