@@ -27,28 +27,16 @@
       };
 
       checks = {
-        go = config.packages.crychic-unwrapped.overrideAttrs (finalAttrs: {
-          pname = "crychic-go-check";
-          # Reuse crychic-unwrapped's FOD so Nix does not re-vendor under a new name.
-          inherit (config.packages.crychic-unwrapped) goModules;
-          # Run vet and tests directly instead of compiling cmd/crychic first.
-          dontBuild = true;
-          doCheck = true;
-          checkPhase = ''
-            runHook preCheck
-            export HOME="$TMPDIR"
-            export GOFLAGS="''${GOFLAGS//-trimpath/}"
-            go vet -tags "${pkgs.lib.concatStringsSep "," finalAttrs.tags}" ./...
-            go test -tags "${pkgs.lib.concatStringsSep "," finalAttrs.tags}" ./...
-            runHook postCheck
+        go = pkgs.callPackage ./go-check.nix { inherit (config.packages) crychic-unwrapped; } {
+          name = "crychic-go-check";
+          nativeBuildInputs = [ pkgs.golangci-lint ];
+          checkCommand = ''
+            export GOLANGCI_LINT_CACHE="$TMPDIR/golangci-lint-cache"
+            go vet -mod=vendor -tags "$GO_TAGS" ./...
+            golangci-lint run --config ${../../.golangci.yml} --modules-download-mode=vendor ./...
+            go test -mod=vendor -tags "$GO_TAGS" ./...
           '';
-          installPhase = ''
-            runHook preInstall
-            mkdir $out
-            runHook postInstall
-          '';
-          dontFixup = true;
-        });
+        };
       }
       // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
         linux-metadata =

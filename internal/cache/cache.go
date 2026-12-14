@@ -333,7 +333,7 @@ func (s *Store) MediaFile(ctx context.Context, key string) (path string, ok bool
 			_, _ = s.db.ExecContext(context.Background(), `DELETE FROM media_files WHERE key = ? AND name = ?`, key, name)
 			s.removeFiles([]string{name})
 		})
-		return "", false, nil
+		return "", false, nil //nolint:nilerr // Missing or unreadable file on disk is a cache miss.
 	}
 	if now-accessedAt > defaultTouchInterval.Milliseconds() {
 		s.runAsync(func() {

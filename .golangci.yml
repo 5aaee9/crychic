@@ -1,0 +1,34 @@
+version: "2"
+
+run:
+  build-tags:
+    - goolm
+    - sqlite_fts5
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
+
+linters:
+  default: none
+  enable:
+    - govet
+    - staticcheck
+    - nilnesserr
+    - nilerr
+    - forcetypeassert
+  settings:
+    govet:
+      disable-all: true
+      enable:
+        - nilness
+        - nilfunc
+    staticcheck:
+      checks:
+        - "SA*"
+        - "-SA1019"
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters:
+          - forcetypeassert

@@ -292,7 +292,7 @@ func (s *Service) requestSecret(ctx context.Context, ws *wantedSecret) error {
 		data, err := decodeSecret(secret)
 		if err != nil || !ws.valid(data) {
 			log.Warn().Msg("Ignoring secret that does not match the account's keys")
-			return false, nil
+			return false, nil //nolint:nilerr // Rejecting a bad secret keeps waiting for another device.
 		}
 		ws.value = data
 		return true, nil
