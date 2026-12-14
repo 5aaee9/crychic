@@ -441,7 +441,7 @@ func (s *Service) Stop() {
 	s.FlushReadPositions()
 	s.stopScheduledCheck()
 	s.flushRecentEmojiOnExit()
-	s.stopToDevicePoll()
+	s.stopVerification()
 	s.stopPresenceLoop()
 	s.stopPresenceRetry(true)
 	// hicli's Stop closes the database the searches use.

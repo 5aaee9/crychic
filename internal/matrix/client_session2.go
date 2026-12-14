@@ -100,7 +100,7 @@ func (s *Service) shutdownAndRevoke(ctx context.Context) {
 	s.discardPendingReadPositions()
 	s.flushRecentEmojiOnExit()
 	s.discardPendingRecentEmoji()
-	s.stopToDevicePoll()
+	s.stopVerification()
 	s.stopScheduledCheck()
 	s.stopPresenceLoop()
 	s.stopPresenceRetry(false)

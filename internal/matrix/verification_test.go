@@ -44,8 +44,8 @@ func TestParseToDeviceVerificationRequest(t *testing.T) {
 }
 
 func TestVerificationCallbacksOnlyTouchShownTransaction(t *testing.T) {
-	s := &Service{store: state.NewStore()}
-	cb := (*verificationCallbacks)(s)
+	s, _ := newVerificationTestService(t, nil)
+	cb := s.verifier
 	ctx := context.Background()
 	const shown, other = id.VerificationTransactionID("shown"), id.VerificationTransactionID("other")
 	s.setVerification(state.Verification{TxnID: shown, Phase: state.VerificationWaiting})
@@ -70,7 +70,7 @@ func TestVerificationCallbacksOnlyTouchShownTransaction(t *testing.T) {
 func TestVerificationAcceptedElsewhereClearsState(t *testing.T) {
 	s := &Service{store: state.NewStore()}
 	s.setVerification(state.Verification{TxnID: "t", Phase: state.VerificationIncoming, Incoming: true})
-	(*verificationCallbacks)(s).VerificationCancelled(context.Background(), "t", event.VerificationCancelCodeAccepted, "")
+	(&verifier{service: s}).VerificationCancelled(context.Background(), "t", event.VerificationCancelCodeAccepted, "")
 	if v := s.currentVerification(); v.Phase != state.VerificationIdle {
 		t.Fatalf("request accepted on another device should disappear, got %+v", v)
 	}
@@ -120,7 +120,7 @@ func TestCrossSigningSecretAcceptsUnpaddedBase64(t *testing.T) {
 func TestQRCodeScannedAsksForConfirmation(t *testing.T) {
 	s := &Service{store: state.NewStore()}
 	s.setVerification(state.Verification{TxnID: "t", Phase: state.VerificationShowQR, QRCode: []byte("MATRIX")})
-	(*verificationCallbacks)(s).QRCodeScanned(context.Background(), "t")
+	(&verifier{service: s}).QRCodeScanned(context.Background(), "t")
 	if v := s.currentVerification(); v.Phase != state.VerificationConfirmScan {
 		t.Fatalf("after scan: %+v", v)
 	}

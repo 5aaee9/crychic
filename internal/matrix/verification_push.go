@@ -8,12 +8,27 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"time"
 
 	"maunium.net/go/mautrix/crypto"
 	"maunium.net/go/mautrix/crypto/backup"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
+
+const secretPushTimeout = 30 * time.Second
+
+// The callback's context may end with the sync batch or confirmation request.
+// Keep the push tied to this client instead, until shutdown or the deadline.
+func (v *verifier) startSecretPush(mach *crypto.OlmMachine, peer id.DeviceID) {
+	v.pushes.Go(func() {
+		ctx, cancel := context.WithTimeout(v.pushCtx, secretPushTimeout)
+		defer cancel()
+		if err := pushVerificationSecrets(ctx, mach, peer); err != nil && v.pushCtx.Err() == nil {
+			v.service.log.Warn().Err(err).Stringer("device_id", peer).Msg("Failed to push verification secrets")
+		}
+	})
+}
 
 // pushVerificationSecrets targets only the verified peer. OlmMachine.PushSecret
 // would send each secret to every trusted device on the account.
