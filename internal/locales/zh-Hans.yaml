@@ -1680,6 +1680,11 @@ modalNotConnected: 未连接。
 modalSavedStickerPack: 已将贴纸保存到个人收藏
 modalSavedEmojiPack: "已将 :{shortcode}: 保存到个人表情包"
 modalSaveEmojiDesc: 选择一个短代码，以便在任意房间使用此自定义表情。
+modalSavePersonalDesc: 设置短代码和用途，保存到个人收藏。
+modalSaveUsageSticker: 贴纸
+modalSaveUsageEmoji: 自定义表情
+modalSaveUsageBoth: 两者
+modalSavedPersonalPack: "已将 :{shortcode}: 保存到个人收藏"
 modalShortcodeLabel: 短代码
 modalSave: 保存
 modalLeftTarget: "已退出 {name}"
@@ -1841,6 +1846,11 @@ imagePackDeleted: 贴纸包已删除。
 imagePackDeleteNamed: "删除 {name}"
 imagePackDeleteConfirm: "要删除 {name} 吗？订阅者的选择器中也将不再显示它。"
 imagePackShortcodeTaken: 该短代码已被使用。
+imagePackShortcodeInvalid: 短代码需为 1 至 100 个字符，且不能包含空格、冒号、反引号或尖括号。
+imagePackNotImage: 所选文件不是受支持的图片。
+personalImageAdd: 添加图片
+personalImagePickTitle: 选择图片
+personalImagePickFailed: "选择图片失败：{error}"
 
 stickerSubscriptionsTitle: 已订阅的贴纸包
 stickerSubscriptionsEmpty: 还没有订阅的贴纸包。

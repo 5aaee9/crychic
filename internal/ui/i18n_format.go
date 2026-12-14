@@ -1014,6 +1014,10 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.ImagePackMissing()
 	case errors.Is(err, matrix.ErrImagePackShortcodeTaken):
 		return msgs.ImagePackShortcodeTaken()
+	case errors.Is(err, matrix.ErrImagePackShortcodeInvalid):
+		return msgs.ImagePackShortcodeInvalid()
+	case errors.Is(err, matrix.ErrImagePackNotImage):
+		return msgs.ImagePackNotImage()
 	case errors.Is(err, matrix.ErrImagePackInvalid):
 		return msgs.ImagePackInvalid()
 	case errors.Is(err, matrix.ErrImagePackTooLarge):

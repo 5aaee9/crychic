@@ -1802,6 +1802,11 @@ modalNotConnected: Not connected.
 modalSavedStickerPack: Saved sticker to Personal Pack
 modalSavedEmojiPack: "Saved :{shortcode}: to Personal Pack"
 modalSaveEmojiDesc: Choose a shortcode to use this custom emoji in any room.
+modalSavePersonalDesc: Choose a shortcode and how to use this image in your personal collection.
+modalSaveUsageSticker: Sticker
+modalSaveUsageEmoji: Custom Emoji
+modalSaveUsageBoth: Both
+modalSavedPersonalPack: "Saved :{shortcode}: to Personal Collection"
 modalShortcodeLabel: Shortcode
 modalSave: Save
 modalLeftTarget: "Left {name}"
@@ -1983,6 +1988,11 @@ imagePackDeleted: Pack deleted.
 imagePackDeleteNamed: "Delete {name}"
 imagePackDeleteConfirm: "Delete {name}? Subscribers will no longer see it in their picker."
 imagePackShortcodeTaken: This shortcode is already used in your collection.
+imagePackShortcodeInvalid: Shortcodes must be 1 to 100 characters without spaces, colons, backticks, or angle brackets.
+imagePackNotImage: The selected file is not a supported image.
+personalImageAdd: Add Image
+personalImagePickTitle: Select Image
+personalImagePickFailed: "Could not select image: {error}"
 
 stickerSubscriptionsTitle: Subscribed Packs
 stickerSubscriptionsEmpty: No subscribed packs yet.
