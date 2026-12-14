@@ -245,12 +245,12 @@ func TestRejectInviteDismissesNotification(t *testing.T) {
 
 func TestDispatchNotificationsRespectsPrefsStoreOverrides(t *testing.T) {
 	q, rec := testQueue(time.Hour)
-	prefs := config.DefaultPreferences()
+	prefs := config.DefaultAccountPreferences()
 	prefs.Notifications.Rooms = map[string]config.RoomNotifyOverride{
 		"!muted:example.org":    config.RoomNotifyOff,
 		"!mentions:example.org": config.RoomNotifyMentions,
 	}
-	ps := config.NewPrefsStore("", prefs)
+	ps := config.NewAccountPrefsStore("", prefs)
 	svc := &Service{
 		prefs:         ps,
 		store:         state.NewStore(),
@@ -298,7 +298,7 @@ func TestDispatchNotificationsNotifiesFollowedThreadsOnly(t *testing.T) {
 			map[id.EventID]bool{"$mine": true})
 	})
 	svc := &Service{
-		prefs:         config.NewPrefsStore("", config.DefaultPreferences()),
+		prefs:         config.NewAccountPrefsStore("", config.DefaultAccountPreferences()),
 		store:         st,
 		notifications: q,
 		roomLRU:       newRoomLRU(4),

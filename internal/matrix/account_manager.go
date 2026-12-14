@@ -1,0 +1,709 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package matrix
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"path/filepath"
+	"slices"
+	"sync"
+
+	"github.com/rs/zerolog"
+	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/cache"
+	"crychic/internal/config"
+	"crychic/internal/secretstore"
+	"crychic/internal/state"
+)
+
+const (
+	backgroundMediaMemoryMaxBytes int64 = 16 << 20
+	backgroundMediaMemoryMaxItems       = 256
+)
+
+type AccountNotificationHandler interface {
+	OnAccountNotification(Notification)
+	OnAccountNotificationsDismissed(accountID string, roomID id.RoomID)
+}
+
+type AccountSummary struct {
+	ID               string
+	UserID           id.UserID
+	HomeserverURL    string
+	DisplayName      string
+	AvatarMXC        id.ContentURIString
+	LoggedIn         bool
+	Verified         bool
+	SyncStatus       string
+	ConnState        ConnState
+	Presence         state.PresenceState
+	UnreadHighlights int
+	UnreadNotifs     int
+	UnreadMessages   int
+	InviteCount      int
+	Active           bool
+}
+
+type AccountSession struct {
+	ID      string
+	Dirs    config.Dirs
+	Store   *state.Store
+	Prefs   *config.AccountPrefsStore
+	Cache   *cache.Store
+	Service *Service
+
+	restored    bool
+	cancelStart context.CancelFunc
+	started     sync.WaitGroup
+}
+
+func (s *AccountSession) account() (a state.AccountState) {
+	s.Store.WithRLock(func(st *state.Store) { a = st.Account })
+	return
+}
+
+func (s *AccountSession) entry() config.AccountEntry {
+	a := s.account()
+	return config.AccountEntry{
+		ID:            s.ID,
+		UserID:        string(a.UserID),
+		HomeserverURL: a.HomeserverURL,
+		DisplayName:   a.DisplayName,
+		AvatarMXC:     string(a.AvatarMXC),
+	}
+}
+
+type AccountManager struct {
+	baseDirs    config.Dirs
+	globalPrefs *config.PrefsStore
+	log         zerolog.Logger
+	secrets     secretstore.Store
+
+	mu               sync.RWMutex
+	pendingMu        sync.Mutex
+	sessions         []*AccountSession
+	registry         config.AccountRegistry
+	pending          *AccountSession
+	idle             bool
+	stopped          bool
+	cancel           context.CancelFunc
+	unsub            func()
+	wg               sync.WaitGroup
+	notifications    AccountNotificationHandler
+	onChange         func(string)
+	onActiveChanged  func(string, string)
+	onSessionExpired func(string, id.UserID)
+}
+
+func NewAccountManager(baseDirs config.Dirs, globalPrefs *config.PrefsStore, log zerolog.Logger, secrets secretstore.Store) *AccountManager {
+	return &AccountManager{baseDirs: baseDirs, globalPrefs: globalPrefs, log: log, secrets: secrets}
+}
+
+func (m *AccountManager) SetOnChange(v func(string)) {
+	m.mu.Lock()
+	m.onChange = v
+	m.mu.Unlock()
+}
+
+func (m *AccountManager) SetOnActiveChanged(v func(string, string)) {
+	m.mu.Lock()
+	m.onActiveChanged = v
+	m.mu.Unlock()
+}
+
+func (m *AccountManager) SetOnSessionExpired(v func(string, id.UserID)) {
+	m.mu.Lock()
+	m.onSessionExpired = v
+	m.mu.Unlock()
+}
+
+func (m *AccountManager) SetNotificationHandler(v AccountNotificationHandler) {
+	m.mu.Lock()
+	m.notifications = v
+	m.mu.Unlock()
+}
+
+func (m *AccountManager) changed(accountID string) {
+	m.mu.RLock()
+	fn := m.onChange
+	m.mu.RUnlock()
+	if fn != nil {
+		fn(accountID)
+	}
+}
+
+func (m *AccountManager) activeChanged(prev, next string) {
+	m.mu.RLock()
+	fn := m.onActiveChanged
+	m.mu.RUnlock()
+	if prev != next && fn != nil {
+		fn(prev, next)
+	}
+	m.changed(next)
+}
+
+func (m *AccountManager) warn(err error) {
+	if err != nil {
+		m.log.Warn().Err(err).Msg("Account storage error")
+	}
+}
+
+func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
+	_, migrated, err := config.MigrateSingleAccount(m.baseDirs, m.warn)
+	if err != nil {
+		return err
+	}
+	reg, found, err := config.LoadAccountRegistry(m.baseDirs.Config)
+	if err != nil {
+		return err
+	}
+	if found {
+		config.CleanupOrphanAccountDirs(m.baseDirs, reg, m.warn)
+	}
+	var sessions []*AccountSession
+	defer func() {
+		if err != nil {
+			for _, s := range sessions {
+				m.stop(s)
+			}
+		}
+	}()
+	next := config.AccountRegistry{ActiveAccountID: reg.ActiveAccountID}
+	for _, e := range reg.Accounts {
+		var s *AccountSession
+		s, err = m.openSession(ctx, e.ID, migrated, false)
+		if err != nil {
+			return fmt.Errorf("load account %s: %w", e.ID, err)
+		}
+		if !s.account().LoggedIn {
+			m.warn(m.destroy(ctx, s))
+			continue
+		}
+		sessions = append(sessions, s)
+		next.Accounts = append(next.Accounts, s.entry())
+	}
+	next.Normalize()
+	if migrated || len(reg.Accounts) > 0 {
+		if err = config.SaveAccountRegistry(m.baseDirs.Config, next); err != nil {
+			return err
+		}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.sessions = sessions
+	m.registry = next
+	previous := m.globalPrefs.Get()
+	m.unsub = m.globalPrefs.Subscribe(func(config.Preferences) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if m.stopped {
+			return
+		}
+		p := m.globalPrefs.Get()
+		if p.MediaCacheMB != previous.MediaCacheMB {
+			for _, s := range m.allLocked() {
+				s.Service.SetMediaCacheMaxBytes(int64(p.MediaCacheMB) << 20)
+			}
+		}
+		if p.MemoryCacheItems != previous.MemoryCacheItems || p.MemoryCacheMB != previous.MemoryCacheMB {
+			m.budgetsLocked()
+		}
+		previous = p
+	})
+	m.budgetsLocked()
+	return nil
+}
+
+func (m *AccountManager) openSession(ctx context.Context, accountID string, migrate, pending bool) (_ *AccountSession, err error) {
+	dirs, err := config.AccountDirs(m.baseDirs, accountID)
+	if err != nil {
+		return nil, err
+	}
+	if err = config.EnsureDirs(dirs); err != nil {
+		return nil, err
+	}
+	if pending {
+		defer func() {
+			if err != nil {
+				m.warn(deletePickleKey(dirs.Data, m.secrets))
+			}
+		}()
+	}
+	global := m.globalPrefs.Get()
+	p := config.DefaultAccountPreferences()
+	if migrate {
+		p, _, err = config.LoadOrMigrateAccountPreferences(dirs.Config, global)
+		if err != nil {
+			return nil, err
+		}
+	} else if !pending {
+		p = config.LoadAccountPreferences(dirs.Config)
+	}
+	c, err := cache.Open(filepath.Join(dirs.Cache, "cache.db"), int64(global.MediaCacheMB)<<20)
+	if err != nil {
+		return nil, err
+	}
+	log := m.log.With().Str("account", accountID).Logger()
+	s := &AccountSession{
+		ID: accountID, Dirs: dirs, Cache: c, Store: state.NewStore(),
+		Prefs: config.NewAccountPrefsStore(dirs.Config, p), restored: !pending,
+	}
+	s.Prefs.SetErrorHandler(func(err error) { log.Error().Err(err).Msg("Failed to save account preferences") })
+	svc, err := NewService(dirs, log, s.Store, c, func() { m.changed(accountID) }, m.secrets)
+	if err != nil {
+		c.Close()
+		return nil, err
+	}
+	s.Service = svc
+	svc.SetAccountPrefsStore(s.Prefs)
+	svc.SetPreferredSpace(id.RoomID(p.LastSpace))
+	if !pending {
+		m.attach(s)
+	}
+	if err := svc.LoadLocal(ctx); err != nil {
+		m.stop(s)
+		return nil, err
+	}
+	return s, nil
+}
+
+func (m *AccountManager) attach(s *AccountSession) {
+	s.Service.SetNotificationHandler(accountNotifications{m, s})
+	s.Service.SetSessionExpiredHandler(func(ctx context.Context, _ id.UserID) error {
+		// hicli may be calling from sync itself. Stop must wait on a different goroutine.
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if m.stopped {
+			return nil
+		}
+		m.wg.Go(func() {
+			_, err := m.removeAccount(context.WithoutCancel(ctx), s.ID, true)
+			if !errors.Is(err, ErrAccountNotFound) {
+				m.warn(err)
+			}
+		})
+		return nil
+	})
+}
+
+type accountNotifications struct {
+	m *AccountManager
+	s *AccountSession
+}
+
+func (n accountNotifications) handler() AccountNotificationHandler {
+	n.m.mu.RLock()
+	defer n.m.mu.RUnlock()
+	if n.m.stopped || !slices.Contains(n.m.sessions, n.s) {
+		return nil
+	}
+	return n.m.notifications
+}
+
+func (n accountNotifications) OnNotification(v Notification) {
+	if h := n.handler(); h != nil {
+		a := n.s.account()
+		v.AccountID = n.s.ID
+		v.AccountUserID = a.UserID
+		v.AccountDisplayName = a.DisplayName
+		h.OnAccountNotification(v)
+	}
+}
+
+func (n accountNotifications) OnNotificationsDismissed(room id.RoomID) {
+	if h := n.handler(); h != nil {
+		h.OnAccountNotificationsDismissed(n.s.ID, room)
+	}
+}
+
+func (m *AccountManager) Start(ctx context.Context) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.cancel != nil || m.stopped {
+		return
+	}
+	run, cancel := context.WithCancel(ctx)
+	m.cancel = cancel
+	for _, s := range m.sessions {
+		s.Service.SetIdle(m.idle)
+		// Login already starts sync for accounts committed before manager startup.
+		if !s.restored {
+			continue
+		}
+		start, cancelStart := context.WithCancel(run)
+		s.cancelStart = cancelStart
+		s.started.Go(func() {
+			if err := s.Service.Start(start); err != nil {
+				m.log.Error().Err(err).Str("account", s.ID).Msg("Failed to start account")
+			}
+		})
+	}
+}
+
+func (m *AccountManager) Sessions() []*AccountSession {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return slices.Clone(m.sessions)
+}
+
+func (m *AccountManager) AccountCount() int {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return len(m.sessions)
+}
+
+func (m *AccountManager) ActiveAccountID() string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.registry.ActiveAccountID
+}
+
+func (m *AccountManager) sessionLocked(accountID string) *AccountSession {
+	for _, s := range m.sessions {
+		if s.ID == accountID {
+			return s
+		}
+	}
+	return nil
+}
+
+func (m *AccountManager) ActiveSession() *AccountSession {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.sessionLocked(m.registry.ActiveAccountID)
+}
+
+func (m *AccountManager) Session(accountID string) *AccountSession {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.sessionLocked(accountID)
+}
+
+func (m *AccountManager) HasUserID(userID id.UserID) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.hasUserLocked(userID)
+}
+
+func (m *AccountManager) hasUserLocked(userID id.UserID) bool {
+	return slices.ContainsFunc(m.sessions, func(s *AccountSession) bool { return s.account().UserID == userID })
+}
+
+func (m *AccountManager) Summaries() []AccountSummary {
+	m.mu.RLock()
+	sessions, active := slices.Clone(m.sessions), m.registry.ActiveAccountID
+	m.mu.RUnlock()
+	out := make([]AccountSummary, 0, len(sessions))
+	for _, s := range sessions {
+		var v AccountSummary
+		s.Store.WithRLock(func(st *state.Store) {
+			a := st.Account
+			v = AccountSummary{
+				ID:            s.ID,
+				UserID:        a.UserID,
+				HomeserverURL: a.HomeserverURL,
+				DisplayName:   a.DisplayName,
+				AvatarMXC:     a.AvatarMXC,
+				LoggedIn:      a.LoggedIn,
+				Verified:      a.Verified,
+				SyncStatus:    a.SyncStatus,
+				Presence:      st.Presence[a.UserID],
+				InviteCount:   len(st.Invites),
+				Active:        s.ID == active,
+			}
+			for _, r := range st.Rooms {
+				if r.IsSpace {
+					continue
+				}
+				v.UnreadHighlights += r.UnreadHighlights
+				v.UnreadNotifs += r.UnreadNotifs
+				v.UnreadMessages += r.UnreadMessages
+			}
+		})
+		v.ConnState, _ = s.Service.ConnState()
+		out = append(out, v)
+	}
+	return out
+}
+
+func (m *AccountManager) TotalBadgeCount() int {
+	total := 0
+	for _, s := range m.Sessions() {
+		p := s.Prefs.Get().Notifications
+		if !p.Enabled {
+			continue
+		}
+		s.Store.WithRLock(func(st *state.Store) {
+			for room, r := range st.Rooms {
+				if !r.IsSpace && p.Rooms[string(room)] != config.RoomNotifyOff {
+					total += r.UnreadHighlights
+				}
+			}
+		})
+	}
+	return total
+}
+
+func (m *AccountManager) allLocked() []*AccountSession {
+	if m.pending == nil {
+		return m.sessions
+	}
+	return append(slices.Clip(m.sessions), m.pending)
+}
+
+func (m *AccountManager) budgetsLocked() {
+	p := m.globalPrefs.Get()
+	for _, s := range m.allLocked() {
+		items, b := p.MemoryCacheItems, int64(p.MemoryCacheMB)<<20
+		if s.ID != m.registry.ActiveAccountID && s != m.pending {
+			items = min(items, backgroundMediaMemoryMaxItems)
+			b = min(b, backgroundMediaMemoryMaxBytes)
+		}
+		s.Service.SetMediaMemoryLimits(items, b)
+	}
+}
+
+func (m *AccountManager) saveLocked(reg config.AccountRegistry) error {
+	if err := config.SaveAccountRegistry(m.baseDirs.Config, reg); err != nil {
+		return err
+	}
+	m.registry = reg
+	return nil
+}
+
+func (m *AccountManager) SwitchAccount(accountID string) (*AccountSession, error) {
+	m.mu.Lock()
+	s := m.sessionLocked(accountID)
+	if s == nil {
+		m.mu.Unlock()
+		return nil, ErrAccountNotFound
+	}
+	reg := m.registry.Clone()
+	prev := reg.ActiveAccountID
+	if prev == accountID {
+		m.mu.Unlock()
+		return s, nil
+	}
+	reg.ActiveAccountID = accountID
+	if err := m.saveLocked(reg); err != nil {
+		m.mu.Unlock()
+		return nil, err
+	}
+	m.budgetsLocked()
+	m.mu.Unlock()
+	m.activeChanged(prev, accountID)
+	return s, nil
+}
+
+func (m *AccountManager) PendingSession() *AccountSession {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.pending
+}
+
+func (m *AccountManager) BeginAddAccount(ctx context.Context) (*AccountSession, error) {
+	m.pendingMu.Lock()
+	defer m.pendingMu.Unlock()
+	m.mu.RLock()
+	stopped := m.stopped
+	m.mu.RUnlock()
+	if stopped {
+		return nil, context.Canceled
+	}
+	if err := m.cancelPending(ctx); err != nil {
+		return nil, err
+	}
+	accountID, err := config.NewAccountID()
+	if err != nil {
+		return nil, err
+	}
+	s, err := m.openSession(ctx, accountID, false, true)
+	if err != nil {
+		return nil, errors.Join(err, config.CleanupAccountDirs(m.baseDirs, accountID))
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.pending = s
+	s.Service.SetMediaCacheMaxBytes(int64(m.globalPrefs.Get().MediaCacheMB) << 20)
+	m.budgetsLocked()
+	return s, nil
+}
+
+func (m *AccountManager) CancelPendingAccount(ctx context.Context) error {
+	m.pendingMu.Lock()
+	defer m.pendingMu.Unlock()
+	return m.cancelPending(ctx)
+}
+
+func (m *AccountManager) cancelPending(ctx context.Context) error {
+	m.mu.Lock()
+	s := m.pending
+	m.pending = nil
+	m.mu.Unlock()
+	if s == nil {
+		return nil
+	}
+	return m.destroy(ctx, s)
+}
+
+func (m *AccountManager) CommitPendingAccount() (*AccountSession, error) {
+	m.mu.Lock()
+	s := m.pending
+	if s == nil {
+		m.mu.Unlock()
+		return nil, ErrPendingAccountNotReady
+	}
+	a := s.account()
+	if !a.LoggedIn || !a.Verified || a.UserID == "" {
+		m.mu.Unlock()
+		return nil, ErrPendingAccountNotReady
+	}
+	if m.hasUserLocked(a.UserID) {
+		m.mu.Unlock()
+		return nil, ErrDuplicateAccount
+	}
+	reg := m.registry.Clone()
+	prev := reg.ActiveAccountID
+	reg.Accounts = append(reg.Accounts, s.entry())
+	reg.ActiveAccountID = s.ID
+	if err := m.saveLocked(reg); err != nil {
+		m.mu.Unlock()
+		return nil, err
+	}
+	m.pending = nil
+	m.sessions = append(m.sessions, s)
+	m.attach(s)
+	s.Service.SetIdle(m.idle)
+	m.budgetsLocked()
+	m.mu.Unlock()
+	m.activeChanged(prev, s.ID)
+	return s, nil
+}
+
+func (m *AccountManager) LogoutAccount(ctx context.Context, accountID string) (string, error) {
+	return m.removeAccount(ctx, accountID, false)
+}
+
+func (m *AccountManager) removeAccount(ctx context.Context, accountID string, expired bool) (string, error) {
+	m.mu.Lock()
+	s := m.sessionLocked(accountID)
+	prev := m.registry.ActiveAccountID
+	if s == nil || m.stopped {
+		m.mu.Unlock()
+		return prev, ErrAccountNotFound
+	}
+	reg := m.registry.Clone()
+	i := slices.Index(m.sessions, s)
+	reg.Accounts = slices.DeleteFunc(reg.Accounts, func(e config.AccountEntry) bool { return e.ID == accountID })
+	reg.Normalize()
+	if err := m.saveLocked(reg); err != nil {
+		m.mu.Unlock()
+		return prev, err
+	}
+	m.sessions = slices.Delete(m.sessions, i, i+1)
+	m.budgetsLocked()
+	fn := m.onSessionExpired
+	next := reg.ActiveAccountID
+	m.mu.Unlock()
+	user := s.account().UserID
+	m.activeChanged(prev, next)
+	err := m.destroy(ctx, s)
+	if expired && fn != nil {
+		fn(accountID, user)
+	}
+	return next, err
+}
+
+func (m *AccountManager) destroy(ctx context.Context, s *AccountSession) error {
+	if s.cancelStart != nil {
+		s.cancelStart()
+	}
+	s.started.Wait()
+	s.Prefs.Flush()
+	return errors.Join(s.Service.LogoutAndClose(ctx), s.Cache.Close(), config.CleanupAccountDirs(m.baseDirs, s.ID))
+}
+
+func (m *AccountManager) SetIdle(idle bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.idle = idle
+	for _, s := range m.sessions {
+		s.Service.SetIdle(idle)
+	}
+}
+
+func (m *AccountManager) ApplyNetworkProxy() {
+	m.mu.RLock()
+	sessions := slices.Clone(m.allLocked())
+	m.mu.RUnlock()
+	for _, s := range sessions {
+		s.Service.ApplyNetworkProxy()
+	}
+}
+
+func (m *AccountManager) TotalMediaCacheStats(ctx context.Context) (MediaCacheStats, error) {
+	var total MediaCacheStats
+	for _, s := range m.Sessions() {
+		v, err := s.Service.MediaCacheStats(ctx)
+		if err != nil {
+			return total, err
+		}
+		total.MediaCount += v.MediaCount
+		total.MediaBytes += v.MediaBytes
+	}
+	return total, nil
+}
+
+func (m *AccountManager) SyncRegistryMetadata() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	reg := m.registry.Clone()
+	for i, s := range m.sessions {
+		reg.Accounts[i] = s.entry()
+	}
+	if !slices.Equal(reg.Accounts, m.registry.Accounts) {
+		m.warn(m.saveLocked(reg))
+	}
+}
+
+func (m *AccountManager) stop(s *AccountSession) {
+	s.started.Wait()
+	s.Prefs.Flush()
+	s.Service.Stop()
+	m.warn(s.Cache.Close())
+}
+
+func (m *AccountManager) FlushAndStop() {
+	m.pendingMu.Lock()
+	m.mu.Lock()
+	if m.stopped {
+		m.mu.Unlock()
+		m.pendingMu.Unlock()
+		return
+	}
+	m.stopped = true
+	if m.cancel != nil {
+		m.cancel()
+	}
+	if m.unsub != nil {
+		m.unsub()
+	}
+	pending := m.pending
+	m.pending = nil
+	sessions := slices.Clone(m.sessions)
+	m.mu.Unlock()
+	m.pendingMu.Unlock()
+	if pending != nil {
+		m.stop(pending)
+		m.warn(deletePickleKey(pending.Dirs.Data, m.secrets))
+		m.warn(config.CleanupAccountDirs(m.baseDirs, pending.ID))
+	}
+	for _, s := range sessions {
+		m.stop(s)
+	}
+	m.wg.Wait()
+}

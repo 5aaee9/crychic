@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/nsgo-dev/nsgo/core"
+
 	"crychic/internal/secretstore"
 )
 
@@ -39,6 +41,26 @@ func (s profileSecrets) Set(account, value string) error {
 	return s.Store.Set(s.prefix+account, value)
 }
 func (s profileSecrets) Delete(account string) error { return s.Store.Delete(s.prefix + account) }
+
+func deletePickleKey(dataDir string, secrets secretstore.Store) error {
+	if secrets == nil || dataDir == "" {
+		return nil
+	}
+	if _, err := os.Stat(filepath.Join(dataDir, "secrets.id")); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	ps, err := secretsForProfile(dataDir, secrets)
+	if err != nil {
+		return err
+	}
+	err = ps.Delete(pickleKeySecret)
+	if errors.Is(err, core.ErrSecretsUnavailable) {
+		return nil
+	}
+	return err
+}
 
 func secretsForProfile(dataDir string, store secretstore.Store) (secretstore.Store, error) {
 	path := filepath.Join(dataDir, "secrets.id")

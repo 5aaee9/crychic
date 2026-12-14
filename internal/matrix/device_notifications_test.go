@@ -44,7 +44,7 @@ func TestLocalNotificationSettingsTypes(t *testing.T) {
 }
 
 func TestDispatchDeviceNotificationSettingsUpdatesPrefsStore(t *testing.T) {
-	ps := config.NewPrefsStore("", config.DefaultPreferences())
+	ps := config.NewAccountPrefsStore("", config.DefaultAccountPreferences())
 	svc := &Service{
 		prefs: ps,
 		client: &hicli.HiClient{

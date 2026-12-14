@@ -1,0 +1,305 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package matrix
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/rs/zerolog"
+	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/config"
+	"crychic/internal/hicli/database"
+	"crychic/internal/state"
+)
+
+func accountTestDirs(t *testing.T) config.Dirs {
+	t.Helper()
+	return config.Dirs{Config: t.TempDir(), Data: t.TempDir(), Cache: t.TempDir(), Logs: t.TempDir()}
+}
+
+func seedStoredAccount(t *testing.T, d config.Dirs, user id.UserID, keys *testSecrets) {
+	t.Helper()
+	if err := config.EnsureDirs(d); err != nil {
+		t.Fatal(err)
+	}
+	svc, err := NewService(d, zerolog.Nop(), state.NewStore(), nil, func() {}, keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer svc.Stop()
+	if err := svc.LoadLocal(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if user != "" {
+		// Without cached cross-signing keys mautrix queries the homeserver during Load.
+		if err := svc.client.CryptoStore.PutCrossSigningKey(t.Context(), user, id.XSUsageMaster, "test-master"); err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.client.DB.Account.Put(t.Context(), &database.Account{UserID: user, DeviceID: "DEV", HomeserverURL: "http://127.0.0.1:1", NextBatch: "s1"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func loadedAccounts(t *testing.T) (*AccountManager, *testSecrets) {
+	t.Helper()
+	d := accountTestDirs(t)
+	keys := &testSecrets{}
+	reg := config.AccountRegistry{ActiveAccountID: "a"}
+	for _, key := range []string{"a", "b"} {
+		dirs, err := config.AccountDirs(d, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seedStoredAccount(t, dirs, id.UserID("@"+key+":example.org"), keys)
+		reg.Accounts = append(reg.Accounts, config.AccountEntry{ID: key})
+	}
+	if err := config.SaveAccountRegistry(d.Config, reg); err != nil {
+		t.Fatal(err)
+	}
+	p := config.DefaultPreferences()
+	p.MemoryCacheMB = 64
+	p.MemoryCacheItems = 1024
+	m := NewAccountManager(d, config.NewPrefsStore(d.Config, p), zerolog.Nop(), keys)
+	t.Cleanup(m.FlushAndStop)
+	if err := m.LoadLocal(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range m.Sessions() {
+		s.Service.markPresenceUnsupported()
+	}
+	return m, keys
+}
+
+func savedAccounts(t *testing.T, m *AccountManager) config.AccountRegistry {
+	t.Helper()
+	reg, found, err := config.LoadAccountRegistry(m.baseDirs.Config)
+	if err != nil || !found {
+		t.Fatalf("registry found=%v: %v", found, err)
+	}
+	return reg
+}
+
+func TestAccountManagerMigratesSingleAccountAndLoadsLocal(t *testing.T) {
+	d := accountTestDirs(t)
+	keys := &testSecrets{}
+	seedStoredAccount(t, d, "@alice:example.org", keys)
+	p := config.DefaultPreferences()
+	p.PrivateReadReceipts = true
+	p.MemoryCacheMB = 64
+	if err := config.SavePreferences(d.Config, p); err != nil {
+		t.Fatal(err)
+	}
+	m := NewAccountManager(d, config.NewPrefsStore(d.Config, config.LoadPreferences(d.Config)), zerolog.Nop(), keys)
+	defer m.FlushAndStop()
+	if err := m.LoadLocal(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	s := m.ActiveSession()
+	if s == nil || s.account().UserID != "@alice:example.org" {
+		t.Fatal("legacy account not restored")
+	}
+	s.Service.markPresenceUnsupported()
+	if _, err := os.Stat(filepath.Join(d.Data, "accounts", s.ID, "matrix.db")); err != nil {
+		t.Fatal(err)
+	}
+	if !s.Prefs.Get().PrivateReadReceipts || !config.LoadAccountPreferences(s.Dirs.Config).PrivateReadReceipts || config.LoadPreferences(d.Config).MemoryCacheMB != 64 {
+		t.Fatal("preferences not preserved")
+	}
+}
+
+func TestAccountManagerDropsEmptyMigration(t *testing.T) {
+	d := accountTestDirs(t)
+	keys := &testSecrets{}
+	seedStoredAccount(t, d, "", keys)
+	m := NewAccountManager(d, config.NewPrefsStore(d.Config, config.DefaultPreferences()), zerolog.Nop(), keys)
+	defer m.FlushAndStop()
+	if err := m.LoadLocal(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if m.AccountCount() != 0 || len(savedAccounts(t, m).Accounts) != 0 || len(keys.values) != 0 {
+		t.Fatal("empty session retained")
+	}
+}
+
+func TestAccountManagerLoadsMultipleAccountsAndSwitches(t *testing.T) {
+	m, _ := loadedAccounts(t)
+	if m.AccountCount() != 2 || m.ActiveAccountID() != "a" || !m.HasUserID("@b:example.org") {
+		t.Fatal("missing account")
+	}
+	check := func(key string, items int, b int64) {
+		t.Helper()
+		c := m.Session(key).Service.Media().mem.cache
+		if c.maxItems != items || c.maxBytes != b {
+			t.Fatalf("%s limits %d/%d", key, c.maxItems, c.maxBytes)
+		}
+	}
+	check("a", 1024, 64<<20)
+	check("b", 256, 16<<20)
+	if _, err := m.SwitchAccount("missing"); !errors.Is(err, ErrAccountNotFound) {
+		t.Fatal(err)
+	}
+	s, err := m.SwitchAccount("b")
+	if err != nil || s != m.ActiveSession() || savedAccounts(t, m).ActiveAccountID != "b" {
+		t.Fatalf("switch: %v", err)
+	}
+	check("b", 1024, 64<<20)
+	check("a", 256, 16<<20)
+	m.globalPrefs.Update(func(p *config.Preferences) { p.MemoryCacheMB = 32; p.MemoryCacheItems = 512 })
+	check("b", 512, 32<<20)
+	check("a", 256, 16<<20)
+	s.Store.WithLock(func(st *state.Store) { st.Account.DisplayName = "Bob" })
+	m.SyncRegistryMetadata()
+	if savedAccounts(t, m).Accounts[1].DisplayName != "Bob" {
+		t.Fatal("metadata stale")
+	}
+}
+
+func checkAccountRemoved(t *testing.T, s *AccountSession) {
+	t.Helper()
+	for _, d := range []string{s.Dirs.Data, s.Dirs.Config, s.Dirs.Cache} {
+		if _, err := os.Stat(d); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("directory retained: %s: %v", d, err)
+		}
+	}
+}
+
+func TestAccountManagerBeginCommitAndCancelPendingAccount(t *testing.T) {
+	m, _ := loadedAccounts(t)
+	ctx := t.Context()
+	begin := func() *AccountSession {
+		t.Helper()
+		s, err := m.BeginAddAccount(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	s := begin()
+	if _, err := m.CommitPendingAccount(); !errors.Is(err, ErrPendingAccountNotReady) {
+		t.Fatal(err)
+	}
+	if err := m.CancelPendingAccount(ctx); err != nil {
+		t.Fatal(err)
+	}
+	checkAccountRemoved(t, s)
+	if m.AccountCount() != 2 || m.ActiveAccountID() != "a" {
+		t.Fatal("cancel changed registry")
+	}
+	login := func() *AccountSession {
+		s := begin()
+		s.Store.WithLock(func(st *state.Store) {
+			st.Account = state.AccountState{LoggedIn: true, Verified: true, UserID: "@new:example.org"}
+		})
+		return s
+	}
+	s = login()
+	if s.Service.notifications.recipient() != nil || len(savedAccounts(t, m).Accounts) != 2 {
+		t.Fatal("pending account published")
+	}
+	committed, err := m.CommitPendingAccount()
+	if err != nil || committed != s || m.ActiveSession() != s || m.PendingSession() != nil || savedAccounts(t, m).ActiveAccountID != s.ID {
+		t.Fatalf("commit: %v", err)
+	}
+	dup := login()
+	if _, err := m.CommitPendingAccount(); !errors.Is(err, ErrDuplicateAccount) || m.ActiveSession() != s || m.PendingSession() != dup || len(savedAccounts(t, m).Accounts) != 3 {
+		t.Fatalf("duplicate: %v", err)
+	}
+}
+
+func TestAccountManagerLogoutFallbackAndCleanup(t *testing.T) {
+	m, keys := loadedAccounts(t)
+	a, b := m.Session("a"), m.Session("b")
+	var switched bool
+	m.SetOnActiveChanged(func(prev, next string) {
+		if prev == "a" {
+			switched = next == "b" && m.ActiveSession() == b && a.account().LoggedIn
+		}
+	})
+	if next, err := m.LogoutAccount(t.Context(), "a"); err != nil || next != "b" || !switched || len(keys.values) != 1 || !b.account().LoggedIn {
+		t.Fatalf("logout: %q %v", next, err)
+	}
+	checkAccountRemoved(t, a)
+	if next, err := m.LogoutAccount(t.Context(), "b"); err != nil || next != "" || m.ActiveAccountID() != "" || m.AccountCount() != 0 || len(keys.values) != 0 || len(savedAccounts(t, m).Accounts) != 0 {
+		t.Fatalf("last logout: %q %v", next, err)
+	}
+	checkAccountRemoved(t, b)
+}
+
+type accountNotificationRecorder struct {
+	got       Notification
+	dismissed string
+	room      id.RoomID
+}
+
+func (r *accountNotificationRecorder) OnAccountNotification(n Notification) { r.got = n }
+func (r *accountNotificationRecorder) OnAccountNotificationsDismissed(key string, room id.RoomID) {
+	r.dismissed = key
+	r.room = room
+}
+
+func TestAccountManagerNotificationRoutingAndTotalBadge(t *testing.T) {
+	m, _ := loadedAccounts(t)
+	r := &accountNotificationRecorder{}
+	m.SetNotificationHandler(r)
+	for _, s := range m.Sessions() {
+		s.Store.WithLock(func(st *state.Store) {
+			st.Account.DisplayName = s.ID
+			st.Rooms["!room"] = &state.Room{UnreadHighlights: 3, UnreadNotifs: 4, UnreadMessages: 5}
+			st.Rooms["!muted"] = &state.Room{UnreadHighlights: 2}
+		})
+	}
+	q := m.Session("b").Service.notifications
+	q.show(Notification{RoomID: "!room"})
+	q.dismiss("!room")
+	if r.got.AccountID != "b" || r.got.AccountUserID != "@b:example.org" || r.got.AccountDisplayName != "b" || r.dismissed != "b" || r.room != "!room" {
+		t.Fatalf("wrong routing: %+v", r)
+	}
+	if m.TotalBadgeCount() != 10 {
+		t.Fatal("missing highlights")
+	}
+	m.Session("b").Prefs.Update(func(p *config.AccountPreferences) {
+		p.Notifications.Rooms = map[string]config.RoomNotifyOverride{"!muted": config.RoomNotifyOff}
+	})
+	m.Session("a").Prefs.SetNotificationsEnabled(false)
+	if m.TotalBadgeCount() != 3 {
+		t.Fatalf("badge: %d", m.TotalBadgeCount())
+	}
+	v := m.Summaries()[1]
+	if v.Active || v.UnreadHighlights != 5 || v.UnreadNotifs != 4 || v.UnreadMessages != 5 {
+		t.Fatalf("summary: %+v", v)
+	}
+}
+
+func TestAccountManagerSessionExpiredTriggersCleanupAndCallback(t *testing.T) {
+	m, _ := loadedAccounts(t)
+	b := m.Session("b")
+	done := make(chan bool, 1)
+	m.SetOnSessionExpired(func(key string, user id.UserID) { done <- key == "b" && user == "@b:example.org" })
+	// Simulate a sync caller that cannot finish until LogoutFunc returns.
+	returned := make(chan error, 1)
+	b.started.Go(func() { returned <- b.Service.client.LogoutFunc(t.Context()) })
+	select {
+	case err := <-returned:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("LogoutFunc waited on its caller")
+	}
+	select {
+	case ok := <-done:
+		if !ok || m.Session("b") != nil || m.ActiveAccountID() != "a" || m.AccountCount() != 1 {
+			t.Fatal("wrong account removed")
+		}
+		checkAccountRemoved(t, b)
+	case <-time.After(5 * time.Second):
+		t.Fatal("expiration deadlocked")
+	}
+}

@@ -88,14 +88,14 @@ func TestSyncAppliesIdleToNextSync(t *testing.T) {
 	}
 }
 
-func TestSetPrefsStoreSeedsInitialSyncPresence(t *testing.T) {
+func TestSetAccountPrefsStoreSeedsInitialSyncPresence(t *testing.T) {
 	cli := &mautrix.Client{SyncPresence: event.PresenceOnline}
 	s := &Service{client: &hicli.HiClient{Client: cli}}
-	prefs := config.DefaultPreferences()
+	prefs := config.DefaultAccountPreferences()
 	prefs.PresenceMode = config.PresenceAway
-	ps := config.NewPrefsStore(t.TempDir(), prefs)
+	ps := config.NewAccountPrefsStore(t.TempDir(), prefs)
 
-	s.SetPrefsStore(ps)
+	s.SetAccountPrefsStore(ps)
 	if cli.SyncPresence != event.PresenceUnavailable {
 		t.Fatalf("SyncPresence = %q, want unavailable", cli.SyncPresence)
 	}
@@ -120,14 +120,14 @@ func newPresenceTestService(t *testing.T, serverURL string, self id.UserID, mode
 			UnstableFeatures: map[string]bool{slidingsync.UnstableFeature: true},
 		}
 	}
-	prefs := config.DefaultPreferences()
+	prefs := config.DefaultAccountPreferences()
 	prefs.PresenceMode = mode
 	st := state.NewStore()
 	st.Account.UserID = self
 	s := &Service{
 		client:           hc,
 		store:            st,
-		prefs:            config.NewPrefsStore(t.TempDir(), prefs),
+		prefs:            config.NewAccountPrefsStore(t.TempDir(), prefs),
 		log:              zerolog.Nop(),
 		onChange:         func() {},
 		presenceFetched:  make(map[id.UserID]time.Time),
@@ -345,7 +345,7 @@ func TestSlidingPresenceLoopAndOfflineMode(t *testing.T) {
 	// Offline mode polls self via GET instead of sending keepalive PUTs.
 	putsBefore := selfPuts.Load()
 	getsBefore := selfGets.Load()
-	s.prefs.Save(func(p *config.Preferences) { p.PresenceMode = config.PresenceOffline })
+	s.prefs.Save(func(p *config.AccountPreferences) { p.PresenceMode = config.PresenceOffline })
 	s.mu.Lock()
 	delete(s.presenceFetched, self)
 	s.mu.Unlock()

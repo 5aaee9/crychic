@@ -143,7 +143,7 @@ func TestMarkReadUsesConfiguredReceiptType(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ps := config.NewPrefsStore("", config.DefaultPreferences())
+	ps := config.NewAccountPrefsStore("", config.DefaultAccountPreferences())
 	svc := &Service{
 		prefs:        ps,
 		sentReceipts: make(map[receiptKey]id.EventID),
@@ -166,7 +166,7 @@ func TestMarkReadUsesConfiguredReceiptType(t *testing.T) {
 	}
 
 	// Enabling private read receipts switches to m.read.private.
-	ps.Save(func(p *config.Preferences) { p.PrivateReadReceipts = true })
+	ps.Save(func(p *config.AccountPreferences) { p.PrivateReadReceipts = true })
 	svc.MarkRead(ctx, roomID, eventID)
 	select {
 	case got := <-reqs:
@@ -236,16 +236,16 @@ func TestSetTypingRespectsPrivacyPreference(t *testing.T) {
 	ctx := context.Background()
 
 	// When disabled from the start, neither typing=true nor typing=false sends a request.
-	disabledPrefs := config.DefaultPreferences()
+	disabledPrefs := config.DefaultAccountPreferences()
 	disabledPrefs.DisableTypingNotifications = true
-	psDisabled := config.NewPrefsStore("", disabledPrefs)
+	psDisabled := config.NewAccountPrefsStore("", disabledPrefs)
 	svcDisabled := &Service{
 		client: &hicli.HiClient{
 			Client:  cli,
 			Account: &database.Account{UserID: "@me:example.org"},
 		},
 	}
-	svcDisabled.SetPrefsStore(psDisabled)
+	svcDisabled.SetAccountPrefsStore(psDisabled)
 	svcDisabled.SetTyping(ctx, roomID, true)
 	svcDisabled.SetTyping(ctx, roomID, false)
 	select {
@@ -256,14 +256,14 @@ func TestSetTypingRespectsPrivacyPreference(t *testing.T) {
 
 	// When enabled, SetTyping(true) sends typing=true; disabling while active clears it once,
 	// and subsequent SetTyping calls send nothing.
-	ps := config.NewPrefsStore("", config.DefaultPreferences())
+	ps := config.NewAccountPrefsStore("", config.DefaultAccountPreferences())
 	svc := &Service{
 		client: &hicli.HiClient{
 			Client:  cli,
 			Account: &database.Account{UserID: "@me:example.org"},
 		},
 	}
-	svc.SetPrefsStore(ps)
+	svc.SetAccountPrefsStore(ps)
 
 	svc.SetTyping(ctx, roomID, true)
 	select {
@@ -275,7 +275,7 @@ func TestSetTypingRespectsPrivacyPreference(t *testing.T) {
 		t.Fatal("timed out waiting for typing=true request")
 	}
 
-	ps.Save(func(p *config.Preferences) { p.DisableTypingNotifications = true })
+	ps.Save(func(p *config.AccountPreferences) { p.DisableTypingNotifications = true })
 	select {
 	case got := <-reqs:
 		if got.Typing {

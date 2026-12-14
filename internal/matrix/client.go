@@ -32,14 +32,16 @@ import (
 
 // Service manages Matrix synchronization, encryption, and actions for the UI state.
 type Service struct {
-	dirs    config.Dirs
-	prefs   *config.PrefsStore
-	log     zerolog.Logger
-	store   *state.Store
-	cache   *cache.Store
-	sqlDB   *sql.DB
-	client  *hicli.HiClient
-	secrets secretstore.Store
+	dirs             config.Dirs
+	prefs            *config.AccountPrefsStore
+	prefsUnsub       func()
+	onSessionExpired func(context.Context, id.UserID) error
+	log              zerolog.Logger
+	store            *state.Store
+	cache            *cache.Store
+	sqlDB            *sql.DB
+	client           *hicli.HiClient
+	secrets          secretstore.Store
 
 	identityMu           sync.Mutex
 	identityToken        *identityTokenCache
@@ -258,7 +260,7 @@ func (s *Service) openClient(ctx context.Context, secrets secretstore.Store) err
 	bindClientProxy(s.client.Client.Client, netproxy.Default().Proxy)
 	s.client.InitialDeviceDisplayName = "Crychic Desktop"
 	applySendKeysTrust(s.client.Crypto, s.prefs.Get().NeverSendToUnverifiedDevices)
-	s.client.LogoutFunc = s.Logout
+	s.client.LogoutFunc = s.handleSessionExpired
 	s.client.Client.UserAgent = userAgent()
 	s.observeHomeserverTLS(s.client.Client)
 	s.startNetMeter()
@@ -304,4 +306,29 @@ func (s *Service) openClient(ctx context.Context, secrets secretstore.Store) err
 	}
 	s.localCredentialProtection.Store(uint32(protection))
 	return nil
+}
+
+func (s *Service) AccountPrefs() *config.AccountPrefsStore { return s.prefs }
+func (s *Service) Cache() *cache.Store                     { return s.cache }
+func (s *Service) Store() *state.Store                     { return s.store }
+func (s *Service) Dirs() config.Dirs                       { return s.dirs }
+func (s *Service) SetSessionExpiredHandler(fn func(context.Context, id.UserID) error) {
+	s.mu.Lock()
+	s.onSessionExpired = fn
+	s.mu.Unlock()
+}
+func (s *Service) handleSessionExpired(ctx context.Context) error {
+	var userID id.UserID
+	if s.client != nil && s.client.Account != nil {
+		userID = s.client.Account.UserID
+	} else {
+		userID = s.selfUserID()
+	}
+	s.mu.Lock()
+	fn := s.onSessionExpired
+	s.mu.Unlock()
+	if fn != nil {
+		return fn(ctx, userID)
+	}
+	return s.Logout(ctx)
 }

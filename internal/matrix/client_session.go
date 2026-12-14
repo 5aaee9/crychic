@@ -262,7 +262,7 @@ func (s *Service) Start(ctx context.Context) error {
 	if err := s.startClient(ctx); err != nil {
 		if errors.Is(err, mautrix.MUnknownToken) || errors.Is(err, mautrix.ErrOAuthInvalidGrant) {
 			s.log.Warn().Err(err).Msg("Stored session token is no longer valid, logging out")
-			return s.Logout(ctx)
+			return s.handleSessionExpired(ctx)
 		}
 		if s.client.Account != nil && s.awaitingSecrets(ctx) {
 			s.log.Info().Msg("Device is verified but its keys are missing, requesting them")
@@ -285,16 +285,24 @@ func (s *Service) Start(ctx context.Context) error {
 	return nil
 }
 
-// SetPrefsStore attaches the shared runtime preferences store used for
+func (s *Service) unsubscribePrefs() {
+	if s.prefsUnsub != nil {
+		s.prefsUnsub()
+		s.prefsUnsub = nil
+	}
+}
+
+// SetAccountPrefsStore attaches the account preferences used for
 // device-level notification policy, presence, and privacy settings. Call it before Start.
-func (s *Service) SetPrefsStore(ps *config.PrefsStore) {
+func (s *Service) SetAccountPrefsStore(ps *config.AccountPrefsStore) {
+	s.unsubscribePrefs()
 	s.prefs = ps
 	s.lastNeverSendUnverified.Store(ps.Get().NeverSendToUnverifiedDevices)
 	s.seedInitialPresence()
 	if s.store != nil {
 		s.store.SetHomeHidesSpaceRooms(ps.Get().HomeHideSpaceRooms)
 	}
-	ps.Subscribe(func(p config.Preferences) {
+	s.prefsUnsub = ps.Subscribe(func(p config.AccountPreferences) {
 		s.applyHomeHidesSpaceRooms(p.HomeHideSpaceRooms)
 		s.refreshPresence()
 		if p.DisableTypingNotifications {
@@ -422,6 +430,7 @@ func (s *Service) loadInitialFromDB(ctx context.Context) {
 
 // Stop gracefully flushes pending read positions, stops sync loops, and closes the database.
 func (s *Service) Stop() {
+	s.unsubscribePrefs()
 	s.FlushReadPositions()
 	s.stopScheduledCheck()
 	s.flushRecentEmojiOnExit()

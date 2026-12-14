@@ -149,15 +149,15 @@ func TestURLPreviewsAllowed(t *testing.T) {
 	tests := []struct {
 		name      string
 		caps      ServerCapabilities
-		prefs     config.Preferences
+		prefs     config.AccountPreferences
 		encrypted bool
 		want      bool
 	}{
-		{"defaults unencrypted", on, config.Preferences{}, false, true},
-		{"defaults encrypted", on, config.Preferences{}, true, false},
-		{"encrypted opted in", on, config.Preferences{URLPreviewsInEncrypted: true}, true, true},
-		{"turned off", on, config.Preferences{DisableURLPreviews: true, URLPreviewsInEncrypted: true}, true, false},
-		{"server disabled", ServerCapabilities{}, config.Preferences{}, false, false},
+		{"defaults unencrypted", on, config.AccountPreferences{}, false, true},
+		{"defaults encrypted", on, config.AccountPreferences{}, true, false},
+		{"encrypted opted in", on, config.AccountPreferences{URLPreviewsInEncrypted: true}, true, true},
+		{"turned off", on, config.AccountPreferences{DisableURLPreviews: true, URLPreviewsInEncrypted: true}, true, false},
+		{"server disabled", ServerCapabilities{}, config.AccountPreferences{}, false, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

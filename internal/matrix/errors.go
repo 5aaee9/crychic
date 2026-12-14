@@ -13,6 +13,9 @@ import (
 
 // Sentinel errors for common client-side failures that the UI localizes.
 var (
+	ErrDuplicateAccount       = errors.New("this account is already signed in")
+	ErrAccountNotFound        = errors.New("account not found")
+	ErrPendingAccountNotReady = errors.New("account sign-in is not complete")
 	ErrClientUnavailable      = errors.New("client unavailable")
 	ErrNoRoomSelected         = errors.New("no room selected")
 	ErrCryptoStoreUnavailable = errors.New("encryption store unavailable")

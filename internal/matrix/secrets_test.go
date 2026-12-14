@@ -43,6 +43,24 @@ func loadKey(t *testing.T, path string, store secretstore.Store) ([]byte, bool, 
 	return loadOrCreatePickleKey(path, store, zerolog.Nop())
 }
 
+func TestDeletePickleKeyRemovesKeyWithoutCreatingSecretsID(t *testing.T) {
+	d := t.TempDir()
+	s := &testSecrets{}
+	if err := deletePickleKey(d, s); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(d, "secrets.id")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("unexpected secrets.id: %v", err)
+	}
+	loadKey(t, filepath.Join(d, "pickle.key"), s)
+	if len(s.values) != 1 {
+		t.Fatal("missing key")
+	}
+	if err := deletePickleKey(d, s); err != nil || len(s.values) != 0 {
+		t.Fatalf("key not removed: %v", err)
+	}
+}
+
 func TestSecurePickleKeyMigrationRetry(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "pickle.key")
 	key := bytes.Repeat([]byte{0xab}, 32)

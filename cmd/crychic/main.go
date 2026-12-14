@@ -219,7 +219,7 @@ func main() {
 			startupWG.Go(func() {
 				local, err := matrix.NewService(dirs, log, store, cacheStore, app.NotifyStateChanged, secrets)
 				if err == nil {
-					local.SetPrefsStore(prefsStore)
+					local.SetAccountPrefsStore(config.NewAccountPrefsStore("", config.ExtractAccountPreferences(prefs)))
 					local.SetPreferredSpace(id.RoomID(prefs.LastSpace))
 					err = local.LoadLocal(startupCtx)
 				}

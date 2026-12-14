@@ -753,7 +753,7 @@ func (s *Service) startClient(ctx context.Context) error {
 				return
 			}
 			if errors.Is(err, mautrix.MUnknownToken) || errors.Is(err, mautrix.ErrOAuthInvalidGrant) {
-				_ = s.Logout(ctx)
+				_ = s.handleSessionExpired(ctx)
 				return
 			}
 		}

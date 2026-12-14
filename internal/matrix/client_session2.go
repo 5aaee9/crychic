@@ -65,6 +65,38 @@ func (s *Service) Logout(ctx context.Context) error {
 		return nil
 	}
 	defer s.loggingOut.Store(false)
+	s.shutdownAndRevoke(ctx)
+	dbPath := filepath.Join(s.dirs.Data, "matrix.db")
+	for _, p := range []string{dbPath, dbPath + "-wal", dbPath + "-shm"} {
+		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
+			s.log.Warn().Err(err).Str("path", p).Msg("Failed to remove matrix database file on logout")
+		}
+	}
+
+	if err := s.ClearMediaCache(ctx); err != nil {
+		s.log.Warn().Err(err).Msg("Failed to clear media cache on logout")
+	}
+	if s.cache != nil {
+		s.cache.ClearTranslations()
+	}
+
+	if err := s.openClient(ctx, s.secrets); err != nil {
+		s.log.Error().Err(err).Msg("Failed to reinitialize matrix client after logout")
+	} else {
+		if err := s.client.CryptoStore.DB.Upgrade(ctx); err != nil {
+			s.log.Error().Err(err).Msg("Failed to upgrade fresh crypto db after logout")
+		}
+		if err := s.client.Start(ctx); err != nil {
+			s.log.Error().Err(err).Msg("Failed to start fresh client after logout")
+		}
+	}
+
+	s.clearSessionState()
+	s.notify()
+	return nil
+}
+
+func (s *Service) shutdownAndRevoke(ctx context.Context) {
 	s.discardPendingReadPositions()
 	s.flushRecentEmojiOnExit()
 	s.discardPendingRecentEmoji()
@@ -91,13 +123,6 @@ func (s *Service) Logout(ctx context.Context) error {
 		_ = s.sqlDB.Close()
 		s.sqlDB = nil
 	}
-	dbPath := filepath.Join(s.dirs.Data, "matrix.db")
-	for _, p := range []string{dbPath, dbPath + "-wal", dbPath + "-shm"} {
-		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
-			s.log.Warn().Err(err).Str("path", p).Msg("Failed to remove matrix database file on logout")
-		}
-	}
-
 	s.typingMu.Lock()
 	s.typingRoom = ""
 	s.typingUntil = time.Time{}
@@ -111,30 +136,34 @@ func (s *Service) Logout(ctx context.Context) error {
 	s.mu.Unlock()
 	s.resetServerCapabilities()
 	s.clearMemoryCaches()
-	if err := s.ClearMediaCache(ctx); err != nil {
-		s.log.Warn().Err(err).Msg("Failed to clear media cache on logout")
-	}
-	if s.cache != nil {
-		s.cache.ClearTranslations()
-	}
 
-	if err := s.openClient(ctx, s.secrets); err != nil {
-		s.log.Error().Err(err).Msg("Failed to reinitialize matrix client after logout")
-	} else {
-		if err := s.client.CryptoStore.DB.Upgrade(ctx); err != nil {
-			s.log.Error().Err(err).Msg("Failed to upgrade fresh crypto db after logout")
-		}
-		if err := s.client.Start(ctx); err != nil {
-			s.log.Error().Err(err).Msg("Failed to start fresh client after logout")
-		}
+	if s.net != nil {
+		s.net.stop()
 	}
+	if s.media != nil {
+		s.media.Clear()
+	}
+}
 
+func (s *Service) clearSessionState() {
 	s.store.Clear()
 	s.store.WithLock(func(st *state.Store) {
 		st.Account = state.AccountState{Initialized: true}
 		st.Verification = state.Verification{}
 	})
 	s.ignoredUsers.Store(nil)
-	s.notify()
+}
+
+func (s *Service) LogoutAndClose(ctx context.Context) error {
+	if !s.loggingOut.CompareAndSwap(false, true) {
+		return nil
+	}
+	defer s.loggingOut.Store(false)
+	s.unsubscribePrefs()
+	s.shutdownAndRevoke(ctx)
+	if err := deletePickleKey(s.dirs.Data, s.secrets); err != nil {
+		s.log.Warn().Err(err).Msg("Failed to remove account pickle key")
+	}
+	s.clearSessionState()
 	return nil
 }

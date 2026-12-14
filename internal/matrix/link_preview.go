@@ -42,14 +42,14 @@ func (s *Service) URLPreviewsAllowed(roomID id.RoomID) bool {
 			}
 		})
 	}
-	var prefs config.Preferences
+	var prefs config.AccountPreferences
 	if s.prefs != nil {
 		prefs = s.prefs.Get()
 	}
 	return urlPreviewsAllowed(s.ServerCapabilities(), prefs, encrypted)
 }
 
-func urlPreviewsAllowed(caps ServerCapabilities, prefs config.Preferences, encrypted bool) bool {
+func urlPreviewsAllowed(caps ServerCapabilities, prefs config.AccountPreferences, encrypted bool) bool {
 	if !caps.PreviewURLEnabled || prefs.DisableURLPreviews {
 		return false
 	}

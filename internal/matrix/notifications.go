@@ -24,7 +24,10 @@ const notificationDecryptWait = 5 * time.Second
 // ask this device to announce. Text is empty when the message has nothing to
 // preview; Encrypted tells that it could not be decrypted in time.
 type Notification struct {
-	RoomID id.RoomID
+	AccountID          string
+	AccountUserID      id.UserID
+	AccountDisplayName string
+	RoomID             id.RoomID
 	// ThreadRoot is the thread the message is in, "" for the main timeline.
 	ThreadRoot id.EventID
 	RoomName   string
@@ -47,7 +50,15 @@ type NotificationHandler interface {
 
 // SetNotificationHandler sets where notifications go. Call it before Start.
 func (s *Service) SetNotificationHandler(h NotificationHandler) {
+	s.notifications.mu.Lock()
 	s.notifications.handler = h
+	s.notifications.mu.Unlock()
+}
+
+func (q *notificationQueue) recipient() NotificationHandler {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.handler
 }
 
 // dispatchNotifications announces the newest notification this device
@@ -55,7 +66,7 @@ func (s *Service) SetNotificationHandler(h NotificationHandler) {
 // in it asks for it, and dismisses those of rooms that were read. Threads
 // notify only when the user follows them.
 func (s *Service) dispatchNotifications(evt *jsoncmd.SyncComplete, addedInvites []state.Invite, removedInvites []id.RoomID) {
-	handler := s.notifications.handler
+	handler := s.notifications.recipient()
 	if handler == nil {
 		return
 	}
@@ -243,8 +254,8 @@ func (q *notificationQueue) show(n Notification) {
 	q.mu.Lock()
 	q.dropLocked(n.target())
 	q.mu.Unlock()
-	if q.handler != nil {
-		q.handler.OnNotification(n)
+	if h := q.recipient(); h != nil {
+		h.OnNotification(n)
 	}
 }
 
@@ -278,8 +289,8 @@ func (q *notificationQueue) release(roomID id.RoomID, rowID database.EventRowID,
 	if update != nil && !update(&n) {
 		return
 	}
-	if q.handler != nil {
-		q.handler.OnNotification(n)
+	if h := q.recipient(); h != nil {
+		h.OnNotification(n)
 	}
 }
 
@@ -292,8 +303,8 @@ func (q *notificationQueue) dismiss(roomID id.RoomID) {
 		}
 	}
 	q.mu.Unlock()
-	if q.handler != nil {
-		q.handler.OnNotificationsDismissed(roomID)
+	if h := q.recipient(); h != nil {
+		h.OnNotificationsDismissed(roomID)
 	}
 }
 
