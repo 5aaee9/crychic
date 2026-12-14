@@ -261,11 +261,10 @@ func TestInvalidPeerSASStartDoesNotOverrideCancelled(t *testing.T) {
 	}
 }
 
-func encryptOlmToDeviceForTest(t *testing.T, target *Service, peerAcc *crypto.OlmAccount, evtType event.Type, content any) *event.Event {
+func newTestOutboundSession(t *testing.T, sender, recipient *crypto.OlmAccount) olm.Session {
 	t.Helper()
-	mach := target.client.Crypto
-	mach.GetAccount().Internal.GenOneTimeKeys(1)
-	otks, err := mach.GetAccount().Internal.OneTimeKeys()
+	recipient.Internal.GenOneTimeKeys(1)
+	otks, err := recipient.Internal.OneTimeKeys()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,10 +276,17 @@ func encryptOlmToDeviceForTest(t *testing.T, target *Service, peerAcc *crypto.Ol
 	if otk == "" {
 		t.Fatal("no one-time key generated")
 	}
-	sess, err := peerAcc.Internal.NewOutboundSession(mach.OwnIdentity().IdentityKey, otk)
+	sess, err := sender.Internal.NewOutboundSession(recipient.IdentityKey(), otk)
 	if err != nil {
 		t.Fatal(err)
 	}
+	return sess
+}
+
+func encryptOlmToDeviceForTest(t *testing.T, target *Service, peerAcc *crypto.OlmAccount, evtType event.Type, content any) *event.Event {
+	t.Helper()
+	mach := target.client.Crypto
+	sess := newTestOutboundSession(t, peerAcc, mach.GetAccount())
 	payload, err := json.Marshal(map[string]any{
 		"type":           evtType.Type,
 		"content":        content,
