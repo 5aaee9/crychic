@@ -40,7 +40,7 @@ require (
 	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/mattn/go-sqlite3 v1.14.55 // indirect
-	github.com/modelcontextprotocol/go-sdk v1.9.0 // indirect
+	github.com/modelcontextprotocol/go-sdk v1.9.1 // indirect
 	github.com/petermattis/goid v0.0.0-20261202000921-637b57f4e54c // indirect
 	github.com/rs/xid v1.6.0 // indirect
 	github.com/segmentio/asm v1.2.1 // indirect
@@ -62,7 +62,7 @@ require (
 	rsc.io/qr v0.2.0 // indirect
 )
 
-replace github.com/nsgo-dev/nsgo => github.com/crychic-dev/nsgo v0.0.0-20261214155853-99b33695b344
+replace github.com/nsgo-dev/nsgo => github.com/crychic-dev/nsgo v0.0.0-20261214181010-6faa014a8ec6
 
 tool (
 	github.com/nsgo-dev/nsgo/cmd/nsgo
