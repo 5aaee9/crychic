@@ -163,7 +163,7 @@ func TestLinkPreviewSettingsFollowServerAndMasterSwitch(t *testing.T) {
 
 	app.Press(main)
 	app.Settle()
-	if !prefs.Get().DisableURLPreviews {
+	if !a.accountPrefs().Get().DisableURLPreviews {
 		t.Fatal("turning link previews off did not save")
 	}
 	if !app.Find(enc).Props.Disabled {

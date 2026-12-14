@@ -98,13 +98,13 @@ func TestSidebarGroupsRoomsBySubSpace(t *testing.T) {
 	if len(app.Query("text:Quest Board")) != 0 || len(app.Query("text:Vault Chat")) != 0 {
 		t.Fatal("expected the sub-space group rows hidden when collapsed")
 	}
-	if got := a.prefsStore.Get().CollapsedSubSpaces; !slices.Equal(got, []string{string(guild)}) {
+	if got := a.accountPrefs().Get().CollapsedSubSpaces; !slices.Equal(got, []string{string(guild)}) {
 		t.Fatalf("CollapsedSubSpaces = %v, want [%s]", got, guild)
 	}
 
 	app.Press("text:Guild Hall")
 	app.Advance(0)
-	if got := a.prefsStore.Get().CollapsedSubSpaces; len(app.Query("text:Quest Board")) != 1 || len(got) != 0 {
+	if got := a.accountPrefs().Get().CollapsedSubSpaces; len(app.Query("text:Quest Board")) != 1 || len(got) != 0 {
 		t.Fatalf("expected the group expanded again, prefs = %v", got)
 	}
 
@@ -230,7 +230,7 @@ func TestSidebarUnjoinedSpaceRooms(t *testing.T) {
 	app.Press("text:Not Joined")
 	app.Advance(0)
 	app.Find("text:Off-Topic")
-	if !a.prefsStore.Get().NotJoinedExpanded {
+	if !a.accountPrefs().Get().NotJoinedExpanded {
 		t.Fatal("expected the unfolded Not Joined section saved")
 	}
 	app.Press("text:Not Joined")
@@ -352,7 +352,7 @@ func TestHomeListOptions(t *testing.T) {
 	app.Advance(0)
 	app.Press("text:Sort by name")
 	app.Advance(0)
-	if got := a.prefsStore.Get().RoomSort; got != config.RoomSortName {
+	if got := a.accountPrefs().Get().RoomSort; got != config.RoomSortName {
 		t.Fatalf("RoomSort = %q, want %q", got, config.RoomSortName)
 	}
 
@@ -360,7 +360,7 @@ func TestHomeListOptions(t *testing.T) {
 	app.Advance(0)
 	app.Press("text:Show rooms from spaces")
 	app.Advance(0)
-	if !a.prefsStore.Get().HomeHideSpaceRooms {
+	if !a.accountPrefs().Get().HomeHideSpaceRooms {
 		t.Fatal("expected HomeHideSpaceRooms set")
 	}
 	// The matrix service applies the preference to the store.
@@ -439,7 +439,7 @@ func TestSidebarUserTagSection(t *testing.T) {
 	if app.Exists("text:Desk") {
 		t.Fatal("collapsed tag section still lists its rooms")
 	}
-	if got := prefs.Get().CollapsedTags; !slices.Equal(got, []string{"u.work"}) {
+	if got := a.accountPrefs().Get().CollapsedTags; !slices.Equal(got, []string{"u.work"}) {
 		t.Fatalf("CollapsedTags = %v", got)
 	}
 }
@@ -544,7 +544,7 @@ func TestViewChipsShowAndClearFilters(t *testing.T) {
 	for _, id := range []string{"sort", "unread", "direct"} {
 		app.Find("id:sidebar-chip-" + id)
 	}
-	if got := a.prefsStore.Get().RoomFilter; !got.UnreadOnly || got.Kind != config.RoomKindDirect {
+	if got := a.accountPrefs().Get().RoomFilter; !got.UnreadOnly || got.Kind != config.RoomKindDirect {
 		t.Fatalf("saved RoomFilter = %+v", got)
 	}
 

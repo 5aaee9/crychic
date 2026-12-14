@@ -499,9 +499,9 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 	}
 
 	customTab := func(tabCx *core.Scope) core.Node {
-		curPrefs := a.prefsStore.Get()
+		curPrefs := a.accountPrefs().Get()
 		recentInline := func() []config.RecentCustomItem {
-			return availableRecentImages(inlinePacks.Get(), a.prefsStore.Get().RecentInlineEmoji)
+			return availableRecentImages(inlinePacks.Get(), a.accountPrefs().Get().RecentInlineEmoji)
 		}
 		hasRecent := func() bool { return len(recentInline()) > 0 }
 		initialPack := resolveInitialPack(curPrefs.LastInlinePack, hasRecent(), inlinePacks.Get())
@@ -520,8 +520,8 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 		}, equalPickerRows)
 
 		saveInlinePack := func(pk string) {
-			if pk != "" && a.prefsStore.Get().LastInlinePack != pk {
-				a.prefsStore.Save(func(p *config.Preferences) {
+			if pk != "" && a.accountPrefs().Get().LastInlinePack != pk {
+				a.accountPrefs().Save(func(p *config.AccountPreferences) {
 					p.LastInlinePack = pk
 				})
 			}
@@ -796,9 +796,9 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 	}
 
 	stickerTab := func(tabCx *core.Scope) core.Node {
-		curPrefs := a.prefsStore.Get()
+		curPrefs := a.accountPrefs().Get()
 		recentStickers := func() []config.RecentCustomItem {
-			return availableRecentImages(stickerPacks.Get(), a.prefsStore.Get().RecentStickers)
+			return availableRecentImages(stickerPacks.Get(), a.accountPrefs().Get().RecentStickers)
 		}
 		hasRecent := func() bool { return len(recentStickers()) > 0 }
 		initialPack := resolveInitialPack(curPrefs.LastStickerPack, hasRecent(), stickerPacks.Get())
@@ -817,8 +817,8 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 		}, equalPickerRows)
 
 		saveStickerPack := func(pk string) {
-			if pk != "" && a.prefsStore.Get().LastStickerPack != pk {
-				a.prefsStore.Save(func(p *config.Preferences) {
+			if pk != "" && a.accountPrefs().Get().LastStickerPack != pk {
+				a.accountPrefs().Save(func(p *config.AccountPreferences) {
 					p.LastStickerPack = pk
 				})
 			}

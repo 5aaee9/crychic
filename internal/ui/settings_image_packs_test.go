@@ -100,7 +100,7 @@ func TestSubscribedPackRowClickAndHideIsolation(t *testing.T) {
 	if opened != 0 {
 		t.Fatalf("pressing Hide button also opened pack preview (%d)", opened)
 	}
-	if !isStickerPackHidden(a.prefsStore.Get().HiddenStickerPacks, pack.RoomID, pack.StateKey) {
+	if !isStickerPackHidden(a.accountPrefs().Get().HiddenStickerPacks, pack.RoomID, pack.StateKey) {
 		t.Fatal("pack was not hidden")
 	}
 	driver.Press("text:Cats")

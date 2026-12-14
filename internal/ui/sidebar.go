@@ -494,11 +494,11 @@ func (a *App) sidebarViewMenu(cx *core.Scope) core.Node {
 
 func (a *App) homeHidesSpaceRooms(*core.Scope) bool {
 	_ = a.rev.Get()
-	return a.prefsStore.Get().HomeHideSpaceRooms
+	return a.accountPrefs().Get().HomeHideSpaceRooms
 }
 
 func (a *App) toggleHomeSpaceRooms() {
-	a.prefsStore.Save(func(p *config.Preferences) { p.HomeHideSpaceRooms = !p.HomeHideSpaceRooms })
+	a.accountPrefs().Save(func(p *config.AccountPreferences) { p.HomeHideSpaceRooms = !p.HomeHideSpaceRooms })
 	a.rev.Update(func(n uint64) uint64 { return n + 1 })
 }
 
@@ -648,12 +648,12 @@ func (a *App) roomSortItem(cx *core.Scope, sort config.RoomSort, label func() st
 
 func (a *App) setRoomSort(sort config.RoomSort) {
 	a.roomSort.Set(sort)
-	a.prefsStore.Save(func(p *config.Preferences) { p.RoomSort = sort })
+	a.accountPrefs().Save(func(p *config.AccountPreferences) { p.RoomSort = sort })
 }
 
 func (a *App) setRoomFilter(f config.RoomFilter) {
 	a.roomFilter.Set(f)
-	a.prefsStore.Save(func(p *config.Preferences) { p.RoomFilter = f })
+	a.accountPrefs().Save(func(p *config.AccountPreferences) { p.RoomFilter = f })
 }
 
 func stateRoomFilter(f config.RoomFilter) state.RoomFilter {

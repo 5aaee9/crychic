@@ -29,11 +29,15 @@ import (
 
 // App coordinates Crychic's UI with the Matrix backend.
 type App struct {
-	dirs           config.Dirs
-	prefsStore     *config.PrefsStore
-	store          *state.Store
-	matrix         *matrix.Service
-	createRoomHook func(context.Context, matrix.CreateRoomOptions) (id.RoomID, error)
+	dirs              config.Dirs
+	prefsStore        *config.PrefsStore
+	accounts          *matrix.AccountManager
+	accountPrefsStore *config.AccountPrefsStore
+	accountPrefsUnsub func()
+	accountUI         map[string]*accountUIState
+	store             *state.Store
+	matrix            *matrix.Service
+	createRoomHook    func(context.Context, matrix.CreateRoomOptions) (id.RoomID, error)
 	// canEditSpaceChildrenHook replaces the space permission check in tests.
 	canEditSpaceChildrenHook  func(id.RoomID) bool
 	addSpaceChildHook         func(ctx context.Context, spaceID, childID id.RoomID, admitMembers bool) error
@@ -49,7 +53,12 @@ type App struct {
 	startupMode  string
 	startupRetry func()
 	// loggingOut is true while a logout runs.
-	loggingOut *core.Signal[bool]
+	loggingOut        *core.Signal[bool]
+	activeAccountID   *core.Signal[string]
+	addingAccount     *core.Signal[bool]
+	accountRev        *core.Signal[uint64]
+	accountSwitchGen  uint64
+	pendingCommitBusy bool
 
 	initialRoom id.RoomID
 	drafts      map[id.RoomID]string
@@ -119,8 +128,8 @@ type App struct {
 	threadRoot     *core.Signal[id.EventID] // open thread of the selected room
 	threadDrafts   map[composerTarget]string
 	// threadNotifications holds the threads with a shown notification, per
-	// room. UI thread only.
-	threadNotifications map[id.RoomID]map[id.EventID]bool
+	// account and room. UI thread only.
+	threadNotifications map[accountRoomKey]map[id.EventID]bool
 	selectedMsgs        *core.Signal[map[id.EventID]bool]
 	selectionActive     *core.Signal[bool]
 	// batchDelete counts the redactions of a running multi-message delete.
@@ -341,9 +350,17 @@ func (a *App) banUser(ctx context.Context, roomID id.RoomID, userID id.UserID, r
 // NewApp constructs the UI controller. prefsStore is the single owner of
 // live preferences: the caller creates it once and shares it with matrix.
 func NewApp(dirs config.Dirs, prefsStore *config.PrefsStore, store *state.Store) *App {
+	var initAccPrefs config.AccountPreferences
+	if prefsStore != nil {
+		initAccPrefs = config.ExtractAccountPreferences(prefsStore.Get())
+	} else {
+		initAccPrefs = config.DefaultAccountPreferences()
+	}
 	a := &App{
 		dirs:              dirs,
 		prefsStore:        prefsStore,
+		accountPrefsStore: config.NewAccountPrefsStore("", initAccPrefs),
+		accountUI:         make(map[string]*accountUIState),
 		store:             store,
 		drafts:            make(map[id.RoomID]string),
 		roomNotifyPending: make(map[id.RoomID]pendingRoomNotify),
@@ -514,7 +531,7 @@ func (a *App) selectSpace(spaceID id.RoomID) {
 	if a.matrix != nil {
 		a.matrix.SetActiveSpace(spaceID)
 	}
-	a.prefsStore.Save(func(p *config.Preferences) {
+	a.accountPrefs().Save(func(p *config.AccountPreferences) {
 		p.LastSpace = string(spaceID)
 	})
 	if a.isCompact() {
@@ -581,7 +598,7 @@ func (a *App) setSubSpaceCollapsed(spaceID id.RoomID, collapsed bool) {
 		slices.Sort(list)
 	}
 	a.collapsedSubSpaces.Set(list)
-	a.prefsStore.Save(func(p *config.Preferences) {
+	a.accountPrefs().Save(func(p *config.AccountPreferences) {
 		p.CollapsedSubSpaces = slices.Clone(list)
 	})
 }
@@ -595,29 +612,29 @@ func (a *App) setTagCollapsed(tag event.RoomTag, collapsed bool) {
 		slices.Sort(list)
 	}
 	a.collapsedTags.Set(list)
-	a.prefsStore.Save(func(p *config.Preferences) {
+	a.accountPrefs().Save(func(p *config.AccountPreferences) {
 		p.CollapsedTags = slices.Clone(list)
 	})
 }
 
 func (a *App) setRoomsCollapsed(c bool) {
 	a.roomCollapsed.Set(c)
-	a.prefsStore.Save(func(p *config.Preferences) { p.RoomsCollapsed = c })
+	a.accountPrefs().Save(func(p *config.AccountPreferences) { p.RoomsCollapsed = c })
 }
 
 func (a *App) setLowPriorityCollapsed(c bool) {
 	a.lowPrioCollapsed.Set(c)
-	a.prefsStore.Save(func(p *config.Preferences) { p.LowPriorityCollapsed = c })
+	a.accountPrefs().Save(func(p *config.AccountPreferences) { p.LowPriorityCollapsed = c })
 }
 
 func (a *App) setNotJoinedCollapsed(c bool) {
 	a.unjoinedCollapsed.Set(c)
-	a.prefsStore.Save(func(p *config.Preferences) { p.NotJoinedExpanded = !c })
+	a.accountPrefs().Save(func(p *config.AccountPreferences) { p.NotJoinedExpanded = !c })
 }
 
 func (a *App) setLeftRoomsCollapsed(c bool) {
 	a.leftRoomsCollapsed.Set(c)
-	a.prefsStore.Save(func(p *config.Preferences) { p.LeftRoomsExpanded = !c })
+	a.accountPrefs().Save(func(p *config.AccountPreferences) { p.LeftRoomsExpanded = !c })
 }
 
 func (a *App) isLeftRoom(roomID id.RoomID) bool {
@@ -874,28 +891,32 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.chatView.OnScaleChanged(float32(prefs.ChatTextScale)/100, float32(prefs.ChatImageScale)/100)
 	a.proxyPrefs = core.NewSignalFunc(cx, prefs.Proxy.Clone(), config.ProxyPrefs.Equal)
 	a.proxyRouteRev = core.NewSignal(cx, uint64(0))
-	a.initTranslation(cx, prefs.Translation)
+	accPrefs := a.accountPrefs().Get()
+	a.initTranslation(cx, a.effectiveTranslationPrefs())
 	a.mediaCacheMB = core.NewSignal(cx, prefs.MediaCacheMB)
 	a.memoryCacheMB = core.NewSignal(cx, prefs.MemoryCacheMB)
 	a.memoryCacheItems = core.NewSignal(cx, prefs.MemoryCacheItems)
-	a.notifyPrefs = core.NewSignalFunc(cx, prefs.Notifications, nil)
+	a.notifyPrefs = core.NewSignalFunc(cx, accPrefs.Notifications, nil)
 	a.notifyPermission = core.NewSignal(cx, core.NotificationsNotAsked)
 	a.roomPendingRev = core.NewSignal(cx, uint64(0))
 	a.messageOpsRev = core.NewSignal(cx, uint64(0))
-	a.recentReactions = core.NewSignalFunc(cx, prefs.RecentReactions, nil)
+	a.recentReactions = core.NewSignalFunc(cx, slices.Clone(accPrefs.RecentReactions), nil)
 	a.developerMode = core.NewSignal(cx, prefs.DeveloperMode)
 	a.showMessageProperties = core.NewSignal(cx, prefs.ShowMessageProperties)
 	a.logLevel = core.NewSignal(cx, zerolog.GlobalLevel())
-	a.presenceMode = core.NewSignal(cx, prefs.PresenceMode)
-	a.autoAwayMinutes = core.NewSignal(cx, prefs.AutoAwayMinutes)
-	a.privateReadReceipts = core.NewSignal(cx, prefs.PrivateReadReceipts)
-	a.disableTypingNotifications = core.NewSignal(cx, prefs.DisableTypingNotifications)
+	a.presenceMode = core.NewSignal(cx, accPrefs.PresenceMode)
+	a.autoAwayMinutes = core.NewSignal(cx, accPrefs.AutoAwayMinutes)
+	a.privateReadReceipts = core.NewSignal(cx, accPrefs.PrivateReadReceipts)
+	a.disableTypingNotifications = core.NewSignal(cx, accPrefs.DisableTypingNotifications)
 	a.keepIdentifiersInReports = core.NewSignal(cx, prefs.KeepIdentifiersInReports)
-	a.disableURLPreviews = core.NewSignal(cx, prefs.DisableURLPreviews)
-	a.urlPreviewsInEncrypted = core.NewSignal(cx, prefs.URLPreviewsInEncrypted)
-	a.neverSendUnverified = core.NewSignal(cx, prefs.NeverSendToUnverifiedDevices)
+	a.disableURLPreviews = core.NewSignal(cx, accPrefs.DisableURLPreviews)
+	a.urlPreviewsInEncrypted = core.NewSignal(cx, accPrefs.URLPreviewsInEncrypted)
+	a.neverSendUnverified = core.NewSignal(cx, accPrefs.NeverSendToUnverifiedDevices)
 	a.previewURLEnabled = core.NewSignal(cx, a.serverCapabilities().PreviewURLEnabled)
 	a.rev = core.NewSignal(cx, uint64(1))
+	a.activeAccountID = core.NewSignal(cx, a.activeAccountKey())
+	a.addingAccount = core.NewSignal(cx, false)
+	a.accountRev = core.NewSignal(cx, uint64(1))
 	a.rawWidth = core.NewSignal(cx, float32(prefs.WindowWidth))
 	a.mobilePane = core.NewSignal(cx, "rooms")
 	initialRightPane := ""
@@ -909,15 +930,15 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.rightPopup = core.NewSignal(cx, "")
 	a.leftRoomWidth = core.NewSignal(cx, core.Points(prefs.LeftSidebarWidth))
 	a.rightSidebarWidth = core.NewSignal(cx, core.Points(prefs.RightSidebarWidth))
-	a.roomFilter = core.NewSignal(cx, prefs.RoomFilter)
-	a.roomSort = core.NewSignal(cx, prefs.RoomSort)
-	a.roomCollapsed = core.NewSignal(cx, prefs.RoomsCollapsed)
-	a.unjoinedCollapsed = core.NewSignal(cx, !prefs.NotJoinedExpanded)
-	a.lowPrioCollapsed = core.NewSignal(cx, prefs.LowPriorityCollapsed)
-	a.leftRoomsCollapsed = core.NewSignal(cx, !prefs.LeftRoomsExpanded)
+	a.roomFilter = core.NewSignal(cx, accPrefs.RoomFilter)
+	a.roomSort = core.NewSignal(cx, accPrefs.RoomSort)
+	a.roomCollapsed = core.NewSignal(cx, accPrefs.RoomsCollapsed)
+	a.unjoinedCollapsed = core.NewSignal(cx, !accPrefs.NotJoinedExpanded)
+	a.lowPrioCollapsed = core.NewSignal(cx, accPrefs.LowPriorityCollapsed)
+	a.leftRoomsCollapsed = core.NewSignal(cx, !accPrefs.LeftRoomsExpanded)
 	a.inviteCollapsed = core.NewSignal(cx, false)
-	a.collapsedSubSpaces = core.NewSignalFunc(cx, slices.Clone(prefs.CollapsedSubSpaces), slices.Equal[[]string])
-	a.collapsedTags = core.NewSignalFunc(cx, slices.Clone(prefs.CollapsedTags), slices.Equal[[]string])
+	a.collapsedSubSpaces = core.NewSignalFunc(cx, slices.Clone(accPrefs.CollapsedSubSpaces), slices.Equal[[]string])
+	a.collapsedTags = core.NewSignalFunc(cx, slices.Clone(accPrefs.CollapsedTags), slices.Equal[[]string])
 	a.headerActions = core.NewSignalFunc(cx, normalizeHeaderActions(prefs.RoomHeaderActions), slices.Equal[[]headerAction])
 	a.memberQuery = core.NewSignal(cx, "")
 	a.composer = newComposerState(cx)
@@ -925,7 +946,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.threadComposer = newComposerState(cx)
 	a.threadComposer.thread = a.threadRoot.Get
 	a.threadDrafts = make(map[composerTarget]string)
-	a.threadNotifications = make(map[id.RoomID]map[id.EventID]bool)
+	a.threadNotifications = make(map[accountRoomKey]map[id.EventID]bool)
 	a.highlightedEvent = core.NewSignal[id.EventID](cx, "")
 	a.selectedMsgs = core.NewSignalFunc(cx, map[id.EventID]bool(nil), nil)
 	a.selectionActive = core.NewSignal(cx, false)
@@ -1100,18 +1121,23 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					core.Show{
 						When: func() bool {
 							_ = a.rev.Get()
-							if a.startupState.Get() != "ready" {
+							if a.startupState.Get() != "ready" || a.addingAccount.Get() {
 								return false
 							}
 							var loggedIn, verified bool
-							a.store.WithRLock(func(st *state.Store) {
-								loggedIn = st.Account.LoggedIn
-								verified = st.Account.Verified
-							})
+							if a.store != nil {
+								a.store.WithRLock(func(st *state.Store) {
+									loggedIn = st.Account.LoggedIn
+									verified = st.Account.Verified
+								})
+							}
 							return loggedIn && verified
 						},
 						Then: func(cx *core.Scope) core.Node {
-							return a.workspaceView(cx)
+							return core.Dynamic(func(cx *core.Scope) core.Node {
+								_ = a.activeAccountID.Get()
+								return a.workspaceView(cx)
+							})
 						},
 						Else: func(cx *core.Scope) core.Node {
 							return core.Show{
@@ -1287,10 +1313,20 @@ func (a *App) sidebarResizeHandle(
 }
 
 func (a *App) workspaceView(cx *core.Scope) core.Node {
-	// The workspace leaves on logout; the next account must not open the old room.
+	// Clear the open room only when leaving the workspace on logout, not when
+	// switching between signed-in accounts or opening the add-account view.
 	cx.Cleanup(func() {
-		a.deselectRoom()
-		a.selectedInvite.Set("")
+		if a.addingAccount != nil && a.addingAccount.GetUntracked() {
+			return
+		}
+		var loggedIn bool
+		if a.store != nil {
+			a.store.WithRLock(func(st *state.Store) { loggedIn = st.Account.LoggedIn && st.Account.Verified })
+		}
+		if !loggedIn {
+			a.deselectRoom()
+			a.selectedInvite.Set("")
+		}
 	})
 	leftShell := func(cx *core.Scope, fullWidth bool) core.Node {
 		return core.View{

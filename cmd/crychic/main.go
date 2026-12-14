@@ -12,7 +12,6 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -23,11 +22,9 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/rs/zerolog"
-	"maunium.net/go/mautrix/id"
 
 	"crychic"
 	"crychic/internal/applog"
-	"crychic/internal/cache"
 	"crychic/internal/config"
 	"crychic/internal/matrix"
 	"crychic/internal/netproxy"
@@ -75,13 +72,11 @@ func main() {
 		prof        *uiprof.Recorder
 		profileRec  *profiling.Recorder
 		prefsStore  *config.PrefsStore
-		cacheStore  *cache.Store
 		app         *ui.App
-		svc         *matrix.Service
+		accounts    *matrix.AccountManager
 		stopSignals func()
 		initErr     error
 		startupWG   sync.WaitGroup
-		syncWG      sync.WaitGroup
 		stopStartup context.CancelFunc
 	)
 
@@ -168,13 +163,6 @@ func main() {
 			}
 		}
 
-		cacheStore, err = cache.Open(filepath.Join(dirs.Cache, "cache.db"), int64(prefs.MediaCacheMB)*1024*1024)
-		if err != nil {
-			initErr = fmt.Errorf("open cache database: %w", err)
-			cx.Quit()
-			return
-		}
-
 		prefsStore = config.NewPrefsStore(dirs.Config, prefs)
 		prefsStore.SetErrorHandler(func(err error) {
 			log.Warn().Err(err).Msg("Failed to save preferences")
@@ -206,7 +194,6 @@ func main() {
 
 		app.SetProxySecrets(secrets)
 		app.SetTranslationSecrets(secrets)
-		app.SetTranslationCache(cacheStore)
 		startupCtx, cancelStartup := context.WithCancel(context.Background())
 		stopStartup = cancelStartup
 		cx.Cleanup(cancelStartup)
@@ -217,26 +204,21 @@ func main() {
 			}
 			initializing = true
 			startupWG.Go(func() {
-				local, err := matrix.NewService(dirs, log, store, cacheStore, app.NotifyStateChanged, secrets)
-				if err == nil {
-					local.SetAccountPrefsStore(config.NewAccountPrefsStore("", config.ExtractAccountPreferences(prefs)))
-					local.SetPreferredSpace(id.RoomID(prefs.LastSpace))
-					err = local.LoadLocal(startupCtx)
+				mgr := matrix.NewAccountManager(dirs, prefsStore, log, secrets)
+				err := mgr.LoadLocal(startupCtx)
+				if err == nil && mgr.AccountCount() == 0 {
+					_, err = mgr.EnsureLoginSession(startupCtx)
 				}
 				if startupCtx.Err() != nil {
-					if local != nil {
-						local.Stop()
-					}
+					mgr.FlushAndStop()
 					return
 				}
 				if err != nil {
-					if local != nil {
-						local.Stop()
-					}
+					mgr.FlushAndStop()
 					log.Warn().Err(err).Msg("Failed to unlock local data")
 				}
 				if err == nil {
-					svc = local
+					accounts = mgr
 				}
 				cx.Post(func() {
 					initializing = false
@@ -244,15 +226,11 @@ func main() {
 						app.SetStartupError()
 						return
 					}
-					app.BindMatrix(local)
+					app.BindAccountManager(mgr)
 					app.SetStartupReady()
 					app.NotifyStateChanged()
 					prof.Record(uiprof.ActorUI, "startup.local_db_loaded", "", nil)
-					syncWG.Go(func() {
-						if err := local.Start(startupCtx); err != nil {
-							log.Warn().Err(err).Msg("Matrix startup warning")
-						}
-					})
+					mgr.Start(startupCtx)
 				})
 			})
 		}
@@ -270,7 +248,6 @@ func main() {
 		stopStartup()
 	}
 	startupWG.Wait()
-	syncWG.Wait()
 	if stopSignals != nil {
 		stopSignals()
 	}
@@ -282,11 +259,8 @@ func main() {
 			app.SnapshotActiveAnchor()
 		}
 	}
-	if svc != nil {
-		svc.Stop()
-	}
-	if cacheStore != nil {
-		_ = cacheStore.Close()
+	if accounts != nil {
+		accounts.FlushAndStop()
 	}
 	stopProfile := profileRec.Stop
 	if app != nil {

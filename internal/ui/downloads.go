@@ -31,6 +31,7 @@ const (
 )
 
 type downloadItem struct {
+	AccountID     string
 	MXC           id.ContentURIString
 	ExportKey     string
 	Filename      string
@@ -347,6 +348,7 @@ func (a *App) makeDownloadItem(roomID id.RoomID, name, mime string) downloadItem
 	}
 
 	return downloadItem{
+		AccountID:     a.activeAccountKey(),
 		Filename:      name,
 		MIME:          mime,
 		RoomID:        roomID,
@@ -545,8 +547,14 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 						Then: func(cx *core.Scope) core.Node {
 							return core.View{
 								OnPress: func(core.PressEvent) {
-									if rid := item().RoomID; rid != "" {
-										a.navigateRoom(rid)
+									it := item()
+									if it.AccountID != "" && it.AccountID != a.activeAccountKey() {
+										if !a.switchAccount(it.AccountID) {
+											return
+										}
+									}
+									if it.RoomID != "" {
+										a.navigateRoom(it.RoomID)
 										a.downloadsOpen.Set(false)
 									}
 								},

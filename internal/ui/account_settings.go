@@ -65,7 +65,7 @@ func (a *App) setPrivateReadReceipts(on bool) {
 		return
 	}
 	a.privateReadReceipts.Set(on)
-	a.prefsStore.Save(func(p *config.Preferences) {
+	a.accountPrefs().Save(func(p *config.AccountPreferences) {
 		p.PrivateReadReceipts = on
 	})
 }
@@ -75,7 +75,7 @@ func (a *App) setSendTypingNotifications(on bool) {
 		return
 	}
 	a.disableTypingNotifications.Set(!on)
-	a.prefsStore.Save(func(p *config.Preferences) {
+	a.accountPrefs().Save(func(p *config.AccountPreferences) {
 		p.DisableTypingNotifications = !on
 	})
 }
@@ -101,7 +101,7 @@ func (a *App) setNeverSendToUnverified(on bool) {
 		return
 	}
 	a.neverSendUnverified.Set(on)
-	a.prefsStore.Save(func(p *config.Preferences) {
+	a.accountPrefs().Save(func(p *config.AccountPreferences) {
 		p.NeverSendToUnverifiedDevices = on
 	})
 }
@@ -111,7 +111,7 @@ func (a *App) setURLPreviews(on bool) {
 		return
 	}
 	a.disableURLPreviews.Set(!on)
-	a.prefsStore.Save(func(p *config.Preferences) {
+	a.accountPrefs().Save(func(p *config.AccountPreferences) {
 		p.DisableURLPreviews = !on
 	})
 	a.rev.Update(func(n uint64) uint64 { return n + 1 })
@@ -122,7 +122,7 @@ func (a *App) setURLPreviewsInEncrypted(on bool) {
 		return
 	}
 	a.urlPreviewsInEncrypted.Set(on)
-	a.prefsStore.Save(func(p *config.Preferences) {
+	a.accountPrefs().Save(func(p *config.AccountPreferences) {
 		p.URLPreviewsInEncrypted = on
 	})
 	a.rev.Update(func(n uint64) uint64 { return n + 1 })
@@ -1203,8 +1203,13 @@ func (s *settingsState) sectionTitle(cx *core.Scope, sec string) string {
 	return locales.SettingsTabProfile(cx)
 }
 
-// logOut logs out once at a time, then runs done and shows a toast.
+// logOut logs out the active account (or cancels a pending add-account flow),
+// then runs done and shows a toast.
 func (a *App) logOut(cx *core.Scope, done func()) {
+	a.logOutAccount(cx, "", done)
+}
+
+func (a *App) logOutSingle(cx *core.Scope, done func()) {
 	if a.matrix == nil || a.loggingOut.Get() {
 		return
 	}

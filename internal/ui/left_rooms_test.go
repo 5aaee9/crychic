@@ -171,7 +171,7 @@ func TestLeftRoomsSidebarReadOnlyBannerAndForgetFlow(t *testing.T) {
 	// Expand section and persist preference.
 	app.Press("text:Left Rooms")
 	app.Settle()
-	if !a.prefsStore.Get().LeftRoomsExpanded {
+	if !a.accountPrefs().Get().LeftRoomsExpanded {
 		t.Fatal("LeftRoomsExpanded pref not saved")
 	}
 	requireTexts(t, app, "Old Project", "Kicked Room", "Banned Room", "Left", "Removed · cleanup", "Banned · spam")

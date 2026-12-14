@@ -1148,6 +1148,12 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.ErrCannotEndPoll()
 	case errors.Is(err, matrix.ErrInvalidPoll):
 		return msgs.ErrInvalidPoll()
+	case errors.Is(err, matrix.ErrDuplicateAccount):
+		return msgs.AccountErrDuplicate()
+	case errors.Is(err, matrix.ErrAccountNotFound):
+		return msgs.AccountErrNotFound()
+	case errors.Is(err, matrix.ErrPendingAccountNotReady):
+		return msgs.AccountErrPendingNotReady()
 	default:
 		return err.Error()
 	}

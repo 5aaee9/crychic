@@ -20,7 +20,7 @@ func isStickerPackHidden(hidden []config.HiddenStickerPack, room id.RoomID, key 
 }
 
 func (a *App) visiblePickerPacks(packs []state.CustomEmojiPack) []state.CustomEmojiPack {
-	hidden := a.prefsStore.Get().HiddenStickerPacks
+	hidden := a.accountPrefs().Get().HiddenStickerPacks
 	if len(hidden) == 0 {
 		return packs
 	}
@@ -61,7 +61,7 @@ func availableRecentImages(packs []state.CustomEmojiPack, recent []config.Recent
 
 func (a *App) setStickerPackHidden(room id.RoomID, key string, hidden bool) {
 	entry := config.HiddenStickerPack{RoomID: string(room), StateKey: key}
-	a.prefsStore.Save(func(p *config.Preferences) {
+	a.accountPrefs().Save(func(p *config.AccountPreferences) {
 		idx := slices.Index(p.HiddenStickerPacks, entry)
 		if !hidden {
 			if idx >= 0 {

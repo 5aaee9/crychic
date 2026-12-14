@@ -130,7 +130,11 @@ func (m *AccountManager) SetNotificationHandler(v AccountNotificationHandler) {
 func (m *AccountManager) changed(accountID string) {
 	m.mu.RLock()
 	fn := m.onChange
+	registered := m.sessionLocked(accountID) != nil
 	m.mu.RUnlock()
+	if registered {
+		m.SyncRegistryMetadata()
+	}
 	if fn != nil {
 		fn(accountID)
 	}
@@ -503,6 +507,13 @@ func (m *AccountManager) PendingSession() *AccountSession {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return m.pending
+}
+
+func (m *AccountManager) EnsureLoginSession(ctx context.Context) (*AccountSession, error) {
+	if s := m.PendingSession(); s != nil {
+		return s, nil
+	}
+	return m.BeginAddAccount(ctx)
 }
 
 func (m *AccountManager) BeginAddAccount(ctx context.Context) (*AccountSession, error) {

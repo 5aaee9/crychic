@@ -18,12 +18,26 @@ import (
 	"crychic/internal/state"
 )
 
+type accountRoomKey struct {
+	accountID string
+	roomID    id.RoomID
+}
+
+const accountNotificationPrefix = "acct:"
+
 // roomNotificationPrefix starts the ID of a room's notification. Each room
 // has one, which its newest message replaces, and a press opens the room,
 // also when it starts the app.
 const roomNotificationPrefix = "room:"
 
 func roomNotificationID(roomID id.RoomID) string {
+	return roomNotificationIDFor("", roomID)
+}
+
+func roomNotificationIDFor(accountID string, roomID id.RoomID) string {
+	if accountID != "" {
+		return accountNotificationPrefix + accountID + ":" + roomNotificationPrefix + string(roomID)
+	}
 	return roomNotificationPrefix + string(roomID)
 }
 
@@ -32,54 +46,116 @@ func roomNotificationID(roomID id.RoomID) string {
 const threadNotificationPrefix = "thread:"
 
 func threadNotificationID(roomID id.RoomID, root id.EventID) string {
+	return threadNotificationIDFor("", roomID, root)
+}
+
+func threadNotificationIDFor(accountID string, roomID id.RoomID, root id.EventID) string {
+	if accountID != "" {
+		return accountNotificationPrefix + accountID + ":" + threadNotificationPrefix + string(roomID) + " " + string(root)
+	}
 	return threadNotificationPrefix + string(roomID) + " " + string(root)
 }
 
 func notificationIDOf(n matrix.Notification) string {
 	if n.ThreadRoot != "" {
-		return threadNotificationID(n.RoomID, n.ThreadRoot)
+		return threadNotificationIDFor(n.AccountID, n.RoomID, n.ThreadRoot)
 	}
-	return roomNotificationID(n.RoomID)
+	return roomNotificationIDFor(n.AccountID, n.RoomID)
+}
+
+// parseNotificationID decodes the optional account ID, room ID, and thread root.
+func parseNotificationID(notificationID string) (string, id.RoomID, id.EventID, bool) {
+	var accountID string
+	rest := notificationID
+	if after, ok := strings.CutPrefix(rest, accountNotificationPrefix); ok {
+		idPart, tail, hasColon := strings.Cut(after, ":")
+		if !hasColon || idPart == "" {
+			return "", "", "", false
+		}
+		accountID = idPart
+		rest = tail
+	}
+	if tail, ok := strings.CutPrefix(rest, threadNotificationPrefix); ok {
+		rid, root, ok := strings.Cut(tail, " ")
+		return accountID, id.RoomID(rid), id.EventID(root), ok && rid != "" && root != ""
+	}
+	rid, ok := strings.CutPrefix(rest, roomNotificationPrefix)
+	return accountID, id.RoomID(rid), "", ok && rid != ""
 }
 
 // roomOfNotification returns the room and, for a thread's notification, the
 // thread root that notificationID leads to.
 func roomOfNotification(notificationID string) (id.RoomID, id.EventID, bool) {
-	if rest, ok := strings.CutPrefix(notificationID, threadNotificationPrefix); ok {
-		rid, root, ok := strings.Cut(rest, " ")
-		return id.RoomID(rid), id.EventID(root), ok && rid != "" && root != ""
-	}
-	rid, ok := strings.CutPrefix(notificationID, roomNotificationPrefix)
-	return id.RoomID(rid), "", ok && rid != ""
+	_, rid, root, ok := parseNotificationID(notificationID)
+	return rid, root, ok
 }
 
 const notificationActionMarkRead = "mark-read"
 
+// OnAccountNotification implements matrix.AccountNotificationHandler.
+func (a *App) OnAccountNotification(n matrix.Notification) {
+	a.OnNotification(n)
+}
+
+// OnAccountNotificationsDismissed implements matrix.AccountNotificationHandler.
+func (a *App) OnAccountNotificationsDismissed(accountID string, roomID id.RoomID) {
+	a.postToRoot(func(cx *core.Scope) {
+		cx.CloseNotification(roomNotificationIDFor(accountID, roomID))
+		key := accountRoomKey{accountID: accountID, roomID: roomID}
+		for root := range a.threadNotifications[key] {
+			cx.CloseNotification(threadNotificationIDFor(accountID, roomID, root))
+		}
+		delete(a.threadNotifications, key)
+	})
+}
+
+func (a *App) notificationPrefsFor(accountID string) config.NotificationPrefs {
+	if accountID != "" && a.accounts != nil {
+		if sess := a.accounts.Session(accountID); sess != nil && sess.Prefs != nil {
+			return sess.Prefs.Get().Notifications
+		}
+	}
+	return a.accountPrefs().Get().Notifications
+}
+
 // OnNotification implements matrix.NotificationHandler.
 func (a *App) OnNotification(n matrix.Notification) {
 	a.postToRoot(func(cx *core.Scope) {
-		prefs := a.prefsStore.Get().Notifications
+		prefs := a.notificationPrefsFor(n.AccountID)
 		if !prefs.Enabled {
 			return
 		}
-		if n.IsInvite {
-			if a.isInviteFocused(cx, n.RoomID) {
+		sameAccount := n.AccountID == "" || n.AccountID == a.activeAccountKey()
+		if sameAccount && (a.addingAccount == nil || !a.addingAccount.Get()) {
+			if n.IsInvite {
+				if a.isInviteFocused(cx, n.RoomID) {
+					return
+				}
+			} else if n.ThreadRoot != "" {
+				if a.isThreadFocused(cx, n.RoomID, n.ThreadRoot) {
+					return
+				}
+			} else if (a.selectedInvite == nil || a.selectedInvite.Get() == "") && a.chatView.isChatFocused(cx, n.RoomID) {
 				return
 			}
-		} else if n.ThreadRoot != "" {
-			if a.isThreadFocused(cx, n.RoomID, n.ThreadRoot) {
-				return
-			}
-		} else if (a.selectedInvite == nil || a.selectedInvite.Get() == "") && a.chatView.isChatFocused(cx, n.RoomID) {
-			return
 		}
 		title, body := notificationText(locales.For(cx), n, prefs.ShowContent)
+		if a.accountCount() > 1 && n.AccountID != "" {
+			label := n.AccountDisplayName
+			if label == "" {
+				label = string(n.AccountUserID)
+			}
+			if label != "" {
+				title = title + " (" + label + ")"
+			}
+		}
 		notifID := notificationIDOf(n)
 		if n.ThreadRoot != "" {
-			if a.threadNotifications[n.RoomID] == nil {
-				a.threadNotifications[n.RoomID] = make(map[id.EventID]bool)
+			key := accountRoomKey{accountID: n.AccountID, roomID: n.RoomID}
+			if a.threadNotifications[key] == nil {
+				a.threadNotifications[key] = make(map[id.EventID]bool)
 			}
-			a.threadNotifications[n.RoomID][n.ThreadRoot] = true
+			a.threadNotifications[key][n.ThreadRoot] = true
 		}
 		_ = cx.ShowNotification(core.Notification{
 			ID:     notifID,
@@ -120,36 +196,33 @@ func (a *App) isThreadFocused(cx *core.Scope, roomID id.RoomID, root id.EventID)
 
 // OnNotificationsDismissed implements matrix.NotificationHandler.
 func (a *App) OnNotificationsDismissed(roomID id.RoomID) {
-	a.postToRoot(func(cx *core.Scope) {
-		cx.CloseNotification(roomNotificationID(roomID))
-		for root := range a.threadNotifications[roomID] {
-			cx.CloseNotification(threadNotificationID(roomID, root))
-		}
-		delete(a.threadNotifications, roomID)
-	})
+	a.OnAccountNotificationsDismissed("", roomID)
 }
 
 // closeThreadNotification closes the notification of roomID's thread at
 // root. It runs on the UI thread.
 func (a *App) closeThreadNotification(roomID id.RoomID, root id.EventID) {
-	if !a.threadNotifications[roomID][root] {
+	acct := a.activeAccountKey()
+	key := accountRoomKey{accountID: acct, roomID: roomID}
+	if !a.threadNotifications[key][root] {
 		return
 	}
-	delete(a.threadNotifications[roomID], root)
+	delete(a.threadNotifications[key], root)
 	a.scopeMu.RLock()
 	cx := a.rootCx
 	a.scopeMu.RUnlock()
 	if cx != nil {
-		cx.CloseNotification(threadNotificationID(roomID, root))
+		cx.CloseNotification(threadNotificationIDFor(acct, roomID, root))
 	}
 }
 
 func (a *App) closeRoomNotification(roomID id.RoomID) {
+	acct := a.activeAccountKey()
 	a.scopeMu.RLock()
 	cx := a.rootCx
 	a.scopeMu.RUnlock()
 	if cx != nil {
-		cx.CloseNotification(roomNotificationID(roomID))
+		cx.CloseNotification(roomNotificationIDFor(acct, roomID))
 	}
 }
 
@@ -231,45 +304,54 @@ func (a *App) askNotificationPermission(cx *core.Scope) {
 // data wins where it exists, and is created from the switch where it does
 // not, which tells other clients that they can switch it.
 func (a *App) syncDeviceNotifications(cx *core.Scope) {
-	var synced id.DeviceID
-	cx.Effect(func() {
-		_ = a.rev.Get()
-		if a.matrix == nil {
+	synced := make(map[string]id.DeviceID)
+	syncOne := func(key string, st *state.Store, svc *matrix.Service, ps *config.AccountPrefsStore) {
+		if st == nil || svc == nil || ps == nil {
 			return
 		}
 		var ready bool
 		var deviceID id.DeviceID
-		a.store.WithRLock(func(st *state.Store) {
-			ready = st.Account.LoggedIn && st.Account.SyncStatus == "ok"
-			deviceID = st.Account.DeviceID
+		st.WithRLock(func(s *state.Store) {
+			ready = s.Account.LoggedIn && s.Account.SyncStatus == "ok"
+			deviceID = s.Account.DeviceID
 		})
-		if !ready || deviceID == "" || deviceID == synced {
+		if !ready || deviceID == "" || synced[key] == deviceID {
 			return
 		}
-		synced = deviceID
-		silenced, known := a.matrix.DeviceNotificationsSilenced(context.Background())
+		synced[key] = deviceID
+		silenced, known := svc.DeviceNotificationsSilenced(context.Background())
 		if known {
-			a.prefsStore.SetNotificationsEnabled(!silenced)
+			ps.SetNotificationsEnabled(!silenced)
 			return
 		}
-		enabled := a.prefsStore.Get().Notifications.Enabled
-		go func() { _ = a.matrix.SetDeviceNotificationsSilenced(context.Background(), !enabled) }()
+		enabled := ps.Get().Notifications.Enabled
+		go func() { _ = svc.SetDeviceNotificationsSilenced(context.Background(), !enabled) }()
+	}
+	cx.Effect(func() {
+		_ = a.rev.Get()
+		if a.accountRev != nil {
+			_ = a.accountRev.Get()
+		}
+		if a.accounts != nil {
+			for _, sess := range a.accounts.Sessions() {
+				syncOne(sess.ID, sess.Store, sess.Service, sess.Prefs)
+			}
+			return
+		}
+		syncOne("", a.store, a.matrix, a.accountPrefs())
 	})
 }
 
-// subscribeNotificationPrefs mirrors background PrefsStore notification changes
-// (such as MSC3890 sync updates from matrix.Service) onto the UI signal.
+// subscribeNotificationPrefs mirrors background AccountPrefsStore notification
+// changes (such as MSC3890 sync updates from matrix.Service) onto the UI signal.
 func (a *App) subscribeNotificationPrefs(cx *core.Scope) {
-	unsub := a.prefsStore.Subscribe(func(p config.Preferences) {
-		next := p.Notifications
-		a.postToRoot(func(*core.Scope) {
-			if a.notifyPrefs == nil || notificationPrefsEqual(a.notifyPrefs.GetUntracked(), next) {
-				return
-			}
-			a.notifyPrefs.Set(next)
-		})
+	a.resubscribeAccountPrefs(cx)
+	cx.Cleanup(func() {
+		if a.accountPrefsUnsub != nil {
+			a.accountPrefsUnsub()
+			a.accountPrefsUnsub = nil
+		}
 	})
-	cx.Cleanup(unsub)
 }
 
 func notificationPrefsEqual(a, b config.NotificationPrefs) bool {
@@ -282,14 +364,15 @@ func notificationPrefsEqual(a, b config.NotificationPrefs) bool {
 // setNotificationsEnabled turns this device's notifications on or off and
 // tells other clients.
 func (a *App) setNotificationsEnabled(cx *core.Scope, enabled bool) {
-	next := a.prefsStore.Get().Notifications
+	next := a.accountPrefs().Get().Notifications
 	next.Enabled = enabled
 	a.setNotificationPrefs(next)
 	if a.matrix == nil {
 		return
 	}
+	svc := a.matrix
 	go func() {
-		if err := a.matrix.SetDeviceNotificationsSilenced(context.Background(), !enabled); err != nil {
+		if err := svc.SetDeviceNotificationsSilenced(context.Background(), !enabled); err != nil {
 			cx.Post(func() { a.showToast(locales.SettingsNotifSyncFailed(cx, formatMatrixError(locales.For(cx), err))) })
 		}
 	}()
@@ -300,16 +383,23 @@ func (a *App) handleNotificationPresses(cx *core.Scope) {
 		if w := desktop.MainWindow(cx); w != nil {
 			w.Focus()
 		}
-		if roomID, root, ok := roomOfNotification(notificationID); ok {
+		if accountID, roomID, root, ok := parseNotificationID(notificationID); ok {
+			if accountID != "" && accountID != a.activeAccountKey() {
+				if !a.switchAccount(accountID) {
+					return
+				}
+			}
 			if root != "" {
 				a.openThread(roomID, root)
 				return
 			}
 			var inv state.Invite
 			var isInvite bool
-			a.store.WithRLock(func(st *state.Store) {
-				inv, isInvite = st.Invites[roomID]
-			})
+			if a.store != nil {
+				a.store.WithRLock(func(st *state.Store) {
+					inv, isInvite = st.Invites[roomID]
+				})
+			}
 			if isInvite {
 				if !inv.IsSpace {
 					cur := a.selectedSpace.Get()
@@ -324,16 +414,27 @@ func (a *App) handleNotificationPresses(cx *core.Scope) {
 		}
 	})
 	cx.OnNotificationAction(func(r core.NotificationResponse) {
-		rid, root, ok := roomOfNotification(r.NotificationID)
-		if !ok || r.ActionID != notificationActionMarkRead || a.matrix == nil {
+		accountID, rid, root, ok := parseNotificationID(r.NotificationID)
+		if !ok || r.ActionID != notificationActionMarkRead {
+			return
+		}
+		svc := a.matrix
+		if accountID != "" && a.accounts != nil {
+			if sess := a.accounts.Session(accountID); sess != nil {
+				svc = sess.Service
+			} else {
+				svc = nil
+			}
+		}
+		if svc == nil {
 			return
 		}
 		if root != "" {
-			go a.matrix.MarkThreadFullyRead(context.Background(), rid, root)
+			go svc.MarkThreadFullyRead(context.Background(), rid, root)
 			return
 		}
 		go func() {
-			if err := a.matrix.SetRoomMarkedUnread(context.Background(), rid, false); err != nil {
+			if err := svc.SetRoomMarkedUnread(context.Background(), rid, false); err != nil {
 				cx.Post(func() { a.showToast(locales.NotifMarkReadFailed(cx, formatMatrixError(locales.For(cx), err))) })
 			}
 		}()
@@ -397,7 +498,7 @@ func notificationText(msgs locales.Messages, n matrix.Notification, showContent 
 
 // setNotificationPrefs replaces this device's notification settings.
 func (a *App) setNotificationPrefs(next config.NotificationPrefs) {
-	snap := a.prefsStore.Save(func(p *config.Preferences) {
+	snap := a.accountPrefs().Save(func(p *config.AccountPreferences) {
 		p.Notifications = next
 	})
 	a.notifyPrefs.Set(snap.Notifications)
@@ -408,7 +509,7 @@ func (a *App) roomNotifyOverride(roomID id.RoomID) config.RoomNotifyOverride {
 }
 
 func (a *App) setRoomNotifyOverride(roomID id.RoomID, override config.RoomNotifyOverride) {
-	next := a.prefsStore.Get().Notifications
+	next := a.accountPrefs().Get().Notifications
 	rooms := maps.Clone(next.Rooms)
 	if override == config.RoomNotifyFollow {
 		delete(rooms, string(roomID))
@@ -478,9 +579,14 @@ func (a *App) showBadge(cx *core.Scope) {
 	shown := -1
 	cx.Effect(func() {
 		_ = a.rev.Get()
+		if a.accountRev != nil {
+			_ = a.accountRev.Get()
+		}
 		prefs := a.notifyPrefs.Get()
 		count := 0
-		if prefs.Enabled {
+		if a.accounts != nil {
+			count = a.accounts.TotalBadgeCount()
+		} else if prefs.Enabled && a.store != nil {
 			a.store.WithRLock(func(st *state.Store) {
 				for roomID, r := range st.Rooms {
 					if !r.IsSpace && prefs.Rooms[string(roomID)] != config.RoomNotifyOff {

@@ -159,7 +159,9 @@ func TestRoomTranslationAutoPersistsAndRestores(t *testing.T) {
 		st.Rooms[room] = &state.Room{ID: room, Name: "French Chat"}
 		st.UpsertMessageLocked(room, msg)
 	})
+	accDir := t.TempDir()
 	app1 := NewApp(config.Dirs{Config: dir}, prefsStore, store)
+	app1.accountPrefsStore = config.NewAccountPrefsStore(accDir, config.DefaultAccountPreferences())
 	tr1 := &testMessageTranslator{calls: make(chan translationCall, 4), results: make(chan string, 4)}
 	app1.translator = tr1
 	app1.SetInitialRoom(room)
@@ -171,6 +173,7 @@ func TestRoomTranslationAutoPersistsAndRestores(t *testing.T) {
 	ui1.Press("role:switch")
 	ui1.Settle()
 	prefsStore.Flush()
+	app1.accountPrefs().Flush()
 
 	select {
 	case call := <-tr1.calls:
@@ -185,10 +188,12 @@ func TestRoomTranslationAutoPersistsAndRestores(t *testing.T) {
 
 	// Session 2: reload preferences from disk and verify room auto-translates immediately.
 	reloaded := config.LoadPreferences(dir)
-	if !reloaded.Translation.Rooms[string(room)].AutoTranslate {
-		t.Fatalf("reloaded room prefs = %+v, want AutoTranslate=true", reloaded.Translation.Rooms)
+	reloadedAcc := config.LoadAccountPreferences(accDir)
+	if !reloadedAcc.TranslationRooms[string(room)].AutoTranslate {
+		t.Fatalf("reloaded room prefs = %+v, want AutoTranslate=true", reloadedAcc.TranslationRooms)
 	}
 	app2 := NewApp(config.Dirs{Config: dir}, config.NewPrefsStore(dir, reloaded), store)
+	app2.accountPrefsStore = config.NewAccountPrefsStore(accDir, reloadedAcc)
 	tr2 := &testMessageTranslator{calls: make(chan translationCall, 4), results: make(chan string, 4)}
 	app2.translator = tr2
 	app2.SetInitialRoom(room)

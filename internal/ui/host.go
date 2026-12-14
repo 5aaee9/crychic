@@ -119,7 +119,7 @@ func (a *App) setMediaMemory(mb, items int) {
 	}
 	a.memoryCacheMB.Set(mb)
 	a.memoryCacheItems.Set(items)
-	if a.matrix != nil {
+	if a.accounts == nil && a.matrix != nil {
 		a.matrix.SetMediaMemoryLimits(items, int64(mb)<<20)
 	}
 	a.prefsStore.Save(func(p *config.Preferences) {
@@ -138,7 +138,7 @@ func (a *App) setMediaCacheMB(next int) {
 		return
 	}
 	a.mediaCacheMB.Set(next)
-	if a.matrix != nil {
+	if a.accounts == nil && a.matrix != nil {
 		a.matrix.SetMediaCacheMaxBytes(int64(next) * 1024 * 1024)
 	}
 	a.prefsStore.Save(func(p *config.Preferences) {

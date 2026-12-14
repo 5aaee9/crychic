@@ -41,7 +41,7 @@ func TestNotificationPrefsMirrorExternalStoreUpdates(t *testing.T) {
 	if !a.notifyPrefs.Get().Enabled {
 		t.Fatal("expected notifications enabled initially")
 	}
-	a.prefsStore.SetNotificationsEnabled(false)
+	a.accountPrefs().SetNotificationsEnabled(false)
 	waitUntil(t, app, "notifyPrefs updated from PrefsStore", func() bool {
 		return !a.notifyPrefs.Get().Enabled
 	})
@@ -404,7 +404,7 @@ func TestRoomDetailsNotifyTogglesUpdateImmediately(t *testing.T) {
 	if this = checkedOf(thisSel); !this[1] || this[0] {
 		t.Fatalf("after press This Device checked = %v, want Mentions checked", this)
 	}
-	if got := a.prefsStore.Get().Notifications.Rooms[string(room)]; got != config.RoomNotifyMentions {
+	if got := a.accountPrefs().Get().Notifications.Rooms[string(room)]; got != config.RoomNotifyMentions {
 		t.Fatalf("prefsStore override = %q, want %q", got, config.RoomNotifyMentions)
 	}
 }

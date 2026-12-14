@@ -2031,3 +2031,16 @@ networkProxyErrTimeout: 连接超时
 networkProxyErrTLS: TLS 握手失败
 networkProxyErrUnreachable: 目标服务器不可达
 networkProxyErrCredential: 无法将代理密码保存到安全存储
+
+# Multi-account
+accountSwitcherAdd: 添加账号
+accountSwitch: 切换账号
+accountDuplicateToast: "{user} 已登录"
+accountSessionExpiredToast: "{user} 会话已失效，已退出登录"
+accountErrDuplicate: 该账号已登录
+accountErrNotFound: 未找到账号
+accountErrPendingNotReady: 账号登录尚未完成
+settingsScopeAccount: 当前账号
+settingsScopeApp: 应用
+settingsStorageAllAccountsSummary: "{count} 项 · {size} MB（全部账号共 {total} MB）"
+loginAddAccountTitle: 添加账号

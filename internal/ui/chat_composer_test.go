@@ -621,7 +621,7 @@ func TestPickerPackTabsRecentCapsAndFilter(t *testing.T) {
 			URL:       id.ContentURIString(fmt.Sprintf("mxc://example.org/blobs/%d", i)),
 		})
 	}
-	gotPrefs := a.prefsStore.Get()
+	gotPrefs := a.accountPrefs().Get()
 	if len(gotPrefs.RecentStickers) != 8 {
 		t.Fatalf("expected RecentStickers capped at 8, got %d", len(gotPrefs.RecentStickers))
 	}
@@ -660,7 +660,7 @@ func TestPickerPackTabsRecentCapsAndFilter(t *testing.T) {
 	app.Press("id:sticker-pack-tab-birds")
 	app.Advance(0)
 	app.Advance(0)
-	if got := a.prefsStore.Get().LastStickerPack; got != "birds" {
+	if got := a.accountPrefs().Get().LastStickerPack; got != "birds" {
 		t.Fatalf("expected LastStickerPack = %q, got %q", "birds", got)
 	}
 	if len(app.Query("label:Sticker Birds item 0")) != 1 {
@@ -695,7 +695,7 @@ func TestPickerPackTabsRecentCapsAndFilter(t *testing.T) {
 	app.Press("id:inline-pack-tab-foxes")
 	app.Advance(0)
 	app.Advance(0)
-	if got := a.prefsStore.Get().LastInlinePack; got != "foxes" {
+	if got := a.accountPrefs().Get().LastInlinePack; got != "foxes" {
 		t.Fatalf("expected LastInlinePack = %q, got %q", "foxes", got)
 	}
 	app.Type("label:Search custom emojis", ":foxes_03:")

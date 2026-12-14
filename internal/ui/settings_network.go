@@ -469,7 +469,9 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 			a.proxyPrefs.Set(next.Clone())
 		}
 		netproxy.Default().Apply(next, activePassword)
-		if a.matrix != nil {
+		if a.accounts != nil {
+			go a.accounts.ApplyNetworkProxy()
+		} else if a.matrix != nil {
 			go a.matrix.ApplyNetworkProxy()
 		} else if tp, ok := http.DefaultTransport.(*http.Transport); ok {
 			tp.CloseIdleConnections()

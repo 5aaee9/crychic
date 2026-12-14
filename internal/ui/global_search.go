@@ -169,7 +169,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 
 	// server is the other server whose directory is searched, "" for the
 	// user's own.
-	server := core.NewSignal(cx, a.prefsStore.Get().LastDirectoryServer)
+	server := core.NewSignal(cx, a.accountPrefs().Get().LastDirectoryServer)
 	serverDraft := core.NewSignal(cx, "")
 	addingServer := core.NewSignal(cx, false)
 	kind := core.NewSignal(cx, matrix.DirectoryAnyKind)
@@ -177,9 +177,9 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 	// networks are those bridged into the user's homeserver, loaded once
 	// per opening.
 	networks := core.NewSignalFunc[[]matrix.DirectoryNetwork](cx, nil, nil)
-	savedServers := core.NewSignalFunc(cx, a.prefsStore.Get().DirectoryServers, nil)
+	savedServers := core.NewSignalFunc(cx, a.accountPrefs().Get().DirectoryServers, nil)
 	saveServers := func(edit func([]string) []string) {
-		p := a.prefsStore.Save(func(p *config.Preferences) { p.DirectoryServers = edit(p.DirectoryServers) })
+		p := a.accountPrefs().Save(func(p *config.AccountPreferences) { p.DirectoryServers = edit(p.DirectoryServers) })
 		savedServers.Set(p.DirectoryServers)
 	}
 	onServer := core.NewSignal(cx, false)
@@ -219,8 +219,8 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 	cx.Effect(func() {
 		srv := server.Get()
 		cx.Untrack(func() {
-			if a.prefsStore.Get().LastDirectoryServer != srv {
-				a.prefsStore.Save(func(p *config.Preferences) { p.LastDirectoryServer = srv })
+			if a.accountPrefs().Get().LastDirectoryServer != srv {
+				a.accountPrefs().Save(func(p *config.AccountPreferences) { p.LastDirectoryServer = srv })
 			}
 		})
 	})

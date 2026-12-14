@@ -25,23 +25,24 @@ func isConfigurableTranslationProvider(kind string) bool {
 }
 
 func (a *App) saveTranslationPrefs(change func(*config.TranslationPrefs)) {
-	snapshot := a.prefsStore.Save(func(prefs *config.Preferences) { change(&prefs.Translation) })
+	a.prefsStore.Save(func(prefs *config.Preferences) { change(&prefs.Translation) })
+	effective := a.effectiveTranslationPrefs()
 	a.cancelTranslations()
 	if a.translator != nil {
 		a.translator.Close()
 	}
-	a.configureTranslator(snapshot.Translation)
-	a.translationPrefs.Set(snapshot.Translation)
+	a.configureTranslator(effective)
+	a.translationPrefs.Set(effective)
 	for _, signal := range a.translations {
 		signal.Set(messageTranslation{})
 	}
 }
 
 func (a *App) saveTranslationDisplayMode(mode config.TranslationDisplayMode) {
-	snapshot := a.prefsStore.Save(func(prefs *config.Preferences) {
+	a.prefsStore.Save(func(prefs *config.Preferences) {
 		prefs.Translation.DisplayMode = mode
 	})
-	a.translationPrefs.Set(snapshot.Translation)
+	a.translationPrefs.Set(a.effectiveTranslationPrefs())
 }
 
 func (a *App) selectTranslationProvider(id string) {

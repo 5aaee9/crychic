@@ -51,7 +51,7 @@ func TestTrayTogglesNotifications(t *testing.T) {
 	}
 	app.ChoosePopup("Show Notifications")
 	app.Settle()
-	if a.prefsStore.Get().Notifications.Enabled {
+	if a.accountPrefs().Get().Notifications.Enabled {
 		t.Fatal("notifications still enabled after unchecking")
 	}
 
@@ -60,7 +60,7 @@ func TestTrayTogglesNotifications(t *testing.T) {
 	}
 	app.ChoosePopup("Show Notifications")
 	app.Settle()
-	if !a.prefsStore.Get().Notifications.Enabled {
+	if !a.accountPrefs().Get().Notifications.Enabled {
 		t.Fatal("notifications still disabled after checking")
 	}
 }

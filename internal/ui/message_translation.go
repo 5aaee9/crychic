@@ -100,12 +100,20 @@ func (a *App) bindTranslationAccount(cx *core.Scope) {
 	var account string
 	cx.Effect(func() {
 		_ = a.rev.Get()
+		// Multi-account mode switches per-account cache DBs in bindSession and
+		// removes cache dirs only on logout, so switching accounts must never
+		// wipe another account's persisted translations.
+		if a.accounts != nil {
+			return
+		}
 		var next string
-		a.store.WithRLock(func(st *state.Store) {
-			if st.Account.LoggedIn {
-				next = string(st.Account.UserID)
-			}
-		})
+		if a.store != nil {
+			a.store.WithRLock(func(st *state.Store) {
+				if st.Account.LoggedIn {
+					next = string(st.Account.UserID)
+				}
+			})
+		}
 		if account != "" && account != next {
 			a.clearTranslationCache()
 			if a.translator != nil {
@@ -242,20 +250,20 @@ func (a *App) saveRoomTranslationPrefs(roomID id.RoomID, roomPrefs config.RoomTr
 	roomPrefs.SourceLanguage = strings.TrimSpace(roomPrefs.SourceLanguage)
 	roomPrefs.TargetLanguage = strings.TrimSpace(roomPrefs.TargetLanguage)
 	roomPrefs.SendTargetLanguage = strings.TrimSpace(roomPrefs.SendTargetLanguage)
-	snapshot := a.prefsStore.Save(func(prefs *config.Preferences) {
+	a.accountPrefs().Save(func(prefs *config.AccountPreferences) {
 		if roomPrefs.SourceLanguage == "" && roomPrefs.TargetLanguage == "" && roomPrefs.SendTargetLanguage == "" && !roomPrefs.AutoTranslate {
-			delete(prefs.Translation.Rooms, string(roomID))
-			if len(prefs.Translation.Rooms) == 0 {
-				prefs.Translation.Rooms = nil
+			delete(prefs.TranslationRooms, string(roomID))
+			if len(prefs.TranslationRooms) == 0 {
+				prefs.TranslationRooms = nil
 			}
 			return
 		}
-		if prefs.Translation.Rooms == nil {
-			prefs.Translation.Rooms = make(map[string]config.RoomTranslationPrefs)
+		if prefs.TranslationRooms == nil {
+			prefs.TranslationRooms = make(map[string]config.RoomTranslationPrefs)
 		}
-		prefs.Translation.Rooms[string(roomID)] = roomPrefs
+		prefs.TranslationRooms[string(roomID)] = roomPrefs
 	})
-	a.translationPrefs.Set(snapshot.Translation)
+	a.translationPrefs.Set(a.effectiveTranslationPrefs())
 }
 
 func (a *App) isRoomTranslationActive(roomID id.RoomID) bool {

@@ -284,7 +284,7 @@ func (a *App) recordRecentSticker(pack state.CustomEmojiPack, em state.CustomEmo
 		PackName:  pack.Name,
 		ImageInfo: em.ImageInfo,
 	}
-	a.prefsStore.Save(func(p *config.Preferences) {
+	a.accountPrefs().Save(func(p *config.AccountPreferences) {
 		p.RecentStickers = upsertRecentCustomItem(p.RecentStickers, item, maxRecentStickers)
 	})
 }
@@ -310,7 +310,7 @@ func upsertRecentReaction(list []string, key string, limit int) []string {
 
 func (a *App) recordRecentReaction(key string) {
 	var updated []string
-	a.prefsStore.Save(func(p *config.Preferences) {
+	a.accountPrefs().Save(func(p *config.AccountPreferences) {
 		p.RecentReactions = upsertRecentReaction(p.RecentReactions, key, maxRecentReactions)
 		updated = append([]string(nil), p.RecentReactions...)
 	})
@@ -324,7 +324,7 @@ func (a *App) quickReactionKeys() []string {
 	if a.recentReactions != nil {
 		recent = a.recentReactions.Get()
 	} else {
-		recent = a.prefsStore.Get().RecentReactions
+		recent = a.accountPrefs().Get().RecentReactions
 	}
 	out := make([]string, 0, maxRecentReactions)
 	seen := make(map[string]struct{}, maxRecentReactions)
@@ -422,7 +422,7 @@ func (a *App) recordRecentInlineEmoji(pack state.CustomEmojiPack, em state.Custo
 		PackName:  pack.Name,
 		ImageInfo: em.ImageInfo,
 	}
-	a.prefsStore.Save(func(p *config.Preferences) {
+	a.accountPrefs().Save(func(p *config.AccountPreferences) {
 		p.RecentInlineEmoji = upsertRecentCustomItem(p.RecentInlineEmoji, item, maxRecentInlineEmoji)
 	})
 }

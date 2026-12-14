@@ -32,7 +32,7 @@ func (a *App) noteInput() {
 }
 
 func (a *App) setPresencePrefs(mode config.PresenceMode, autoAwayMinutes int) {
-	snap := a.prefsStore.Save(func(p *config.Preferences) {
+	snap := a.accountPrefs().Save(func(p *config.AccountPreferences) {
 		p.PresenceMode = mode
 		p.AutoAwayMinutes = autoAwayMinutes
 	})
@@ -40,49 +40,104 @@ func (a *App) setPresencePrefs(mode config.PresenceMode, autoAwayMinutes int) {
 	a.autoAwayMinutes.Set(snap.AutoAwayMinutes)
 }
 
-// trackIdle reports the user away to matrix after the auto-away timeout
-// without input. Where the system idle time is unreadable it falls back to
-// input in the app's window.
+// trackIdle reports the user away to matrix after each account's auto-away
+// timeout without input. Where the system idle time is unreadable it falls back
+// to input in the app's window.
 func (a *App) trackIdle(cx *core.Scope) {
 	cx.Effect(func() {
 		if a.startupState != nil {
 			_ = a.startupState.Get()
 		}
-		if a.matrix == nil {
+		if a.accountRev != nil {
+			_ = a.accountRev.Get()
+		}
+		_ = a.presenceMode.Get()
+		_ = a.autoAwayMinutes.Get()
+
+		type idleTarget struct {
+			threshold time.Duration
+			setIdle   func(bool)
+		}
+		var targets []idleTarget
+		if a.accounts != nil {
+			for _, sess := range a.accounts.Sessions() {
+				if sess == nil || sess.Service == nil {
+					continue
+				}
+				svc := sess.Service
+				svc.SetIdle(false)
+				p := sess.Prefs.Get()
+				if p.PresenceMode == config.PresenceAutomatic && p.AutoAwayMinutes > 0 {
+					targets = append(targets, idleTarget{
+						threshold: time.Duration(p.AutoAwayMinutes) * time.Minute,
+						setIdle:   svc.SetIdle,
+					})
+				}
+			}
+		} else if a.matrix != nil {
+			a.matrix.SetIdle(false)
+			if minutes := a.autoAwayMinutes.Get(); a.presenceMode.Get() == config.PresenceAutomatic && minutes > 0 {
+				targets = append(targets, idleTarget{
+					threshold: time.Duration(minutes) * time.Minute,
+					setIdle:   a.matrix.SetIdle,
+				})
+			}
+		}
+		if len(targets) == 0 {
 			return
 		}
-		minutes := a.autoAwayMinutes.Get()
-		a.matrix.SetIdle(false)
-		if a.presenceMode.Get() != config.PresenceAutomatic || minutes == 0 {
-			return
-		}
-		threshold := time.Duration(minutes) * time.Minute
 		if desktop.CanReadIdleTime(cx) {
-			cx.Cleanup(desktop.WatchIdle(cx, threshold, a.matrix.SetIdle))
+			var stops []func()
+			for _, t := range targets {
+				stops = append(stops, desktop.WatchIdle(cx, t.threshold, t.setIdle))
+			}
+			cx.Cleanup(func() {
+				for _, stop := range stops {
+					stop()
+				}
+			})
 			return
 		}
 
+		// Fallback to in-app input tracking using the minimum threshold across targets.
+		minThreshold := targets[0].threshold
+		for _, t := range targets[1:] {
+			if t.threshold < minThreshold {
+				minThreshold = t.threshold
+			}
+		}
 		var stop func() bool
 		var check func()
-		// check runs once per timeout, rescheduled from the latest input.
 		check = func() {
 			since := time.Duration(time.Now().UnixNano() - a.activity.last.Load())
-			if since < threshold {
-				stop = cx.AfterFunc(threshold-since, check)
-				return
+			var nextWait time.Duration
+			anyIdle := false
+			for _, t := range targets {
+				if since >= t.threshold {
+					t.setIdle(true)
+					anyIdle = true
+				} else if rem := t.threshold - since; nextWait == 0 || rem < nextWait {
+					nextWait = rem
+				}
 			}
-			a.activity.idle = true
-			a.matrix.SetIdle(true)
+			a.activity.idle = anyIdle
+			if nextWait > 0 {
+				stop = cx.AfterFunc(nextWait, check)
+			}
 		}
 		a.activity.wake = func() {
 			a.activity.idle = false
-			a.matrix.SetIdle(false)
-			stop = cx.AfterFunc(threshold, check)
+			for _, t := range targets {
+				t.setIdle(false)
+			}
+			stop = cx.AfterFunc(minThreshold, check)
 		}
 		a.activity.last.Store(time.Now().UnixNano())
-		stop = cx.AfterFunc(threshold, check)
+		stop = cx.AfterFunc(minThreshold, check)
 		cx.Cleanup(func() {
-			stop()
+			if stop != nil {
+				stop()
+			}
 			a.activity.idle = false
 			a.activity.wake = nil
 		})

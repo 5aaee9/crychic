@@ -214,7 +214,7 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 	busy := core.NewSignal(cx, false)
 	hidden := func() bool {
 		_ = a.rev.Get()
-		return isStickerPackHidden(a.prefsStore.Get().HiddenStickerPacks, pack.RoomID, pack.StateKey)
+		return isStickerPackHidden(a.accountPrefs().Get().HiddenStickerPacks, pack.RoomID, pack.StateKey)
 	}
 	preview := a.trackMedia(cx, func() matrix.MediaRef {
 		return matrix.MediaRef{MXC: pack.AvatarMXC, Use: matrix.MediaInline, Size: stickerThumbMaxEdge}
@@ -358,7 +358,7 @@ func (s *settingsState) packPreviewPage(cx *core.Scope) core.Node {
 		if p == nil {
 			return false
 		}
-		return isStickerPackHidden(a.prefsStore.Get().HiddenStickerPacks, p.RoomID, p.StateKey)
+		return isStickerPackHidden(a.accountPrefs().Get().HiddenStickerPacks, p.RoomID, p.StateKey)
 	}
 	readItems := func() []state.CustomEmoji {
 		_ = a.rev.Get()

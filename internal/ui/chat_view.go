@@ -263,6 +263,55 @@ func newChatView(host chatHost) *chatView {
 }
 
 // BindSignals attaches chatView's reactive signals to the chat pane scope.
+// ResetForAccountSwitch clears room-indexed timeline caches and pending jumps
+// so switching accounts never matches a previous account's room stamp or slots.
+func (v *chatView) ResetForAccountSwitch() {
+	if v == nil {
+		return
+	}
+	v.mu.Lock()
+	cancel := v.jumpCancel
+	v.jumpCancel = nil
+	v.jumpSeq++
+	v.roomGen++
+	v.anchorLoadingGen++
+	v.model = nil
+	v.snapModel = nil
+	v.rowSnaps = nil
+	v.lastStamp = chatSourceStamp{}
+	v.roomID = ""
+	v.focusedSession = 0
+	v.restored = false
+	v.userDragging = false
+	v.userMoved = false
+	v.viewportReady = false
+	v.pendingRestore = false
+	v.lastSeenTailID = ""
+	v.divider = chatUnreadDivider{}
+	v.dividerRoom = ""
+	v.markerFocusPending = false
+	v.scrollY = 0
+	v.mode = chatModeFreeScroll
+	v.pin = chatPinTarget{}
+	v.anim = chatAnimState{}
+	v.page = chatPageState{}
+	v.expectedY = 0
+	v.hasExpectedY = false
+	v.lastPlatformY = 0
+	v.hasPlatformScroll = false
+	v.targetTopSpacer = 0
+	v.needsSync = false
+	v.lastLoadStartKey = ""
+	v.lastLoadEndKey = ""
+	v.jumpBack = nil
+	v.groupSlots = make(map[string]*chatGroupSlot)
+	v.rowSlots = make(map[string]*chatRowSlot)
+	v.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
 func (v *chatView) BindSignals(cx *core.Scope) {
 	v.mu.Lock()
 	v.bindCx = cx
