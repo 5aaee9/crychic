@@ -568,7 +568,7 @@ type adwToggleOption struct {
 }
 
 // adwToggleGroup renders a Libadwaita-style exclusive segmented toggle group
-// (borderless translucent ActiveBG track with a raised toggleSelectedBG segment) whose
+// (borderless translucent ActiveBG track with a Raised selected segment) whose
 // segments share the full available width.
 func (a *App) adwToggleGroup(cx *core.Scope, options ...adwToggleOption) core.Node {
 	return a.adwToggleGroupNode(nil, false, options)
@@ -619,7 +619,7 @@ func (a *App) adwToggleGroupNode(label func() string, inline bool, options []adw
 					st.FlexBasis = core.Pt(0)
 				}
 				if active {
-					st.Background = toggleSelectedBG(p)
+					st.Background = p.Raised
 					st.Shadows = []core.BoxShadow{{Offset: core.Point{Y: 1}, Blur: 3, Color: p.ShadowColor}}
 				} else {
 					st.Background = core.Transparent

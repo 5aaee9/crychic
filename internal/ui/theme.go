@@ -55,111 +55,55 @@ type Palette struct {
 	SelectionBG core.Color
 	ShadowColor core.Color
 
+	// Raised is the selected segment of a toggle group.
+	Raised core.Color
+
 	// Deterministic 10-color user/room palette
 	Users [10]core.Color
 }
 
-// MapPalette passes every color of base through s, keeping ShadowColor as
-// translucent black tuned for the mapped background's brightness.
-func MapPalette(base Palette, s core.ColorMap) Palette {
-	if s == nil {
-		return base
-	}
-	out := base
-	for _, dst := range []*core.Color{
-		&out.Crust, &out.Mantle, &out.Base,
-		&out.Surface0, &out.Surface1, &out.Surface2,
-		&out.Overlay0, &out.Overlay1,
-		&out.Subtext0, &out.Subtext1, &out.Text,
-		&out.Blue, &out.Sapphire, &out.Sky, &out.Teal,
-		&out.Green, &out.Yellow, &out.Peach, &out.Maroon,
-		&out.Red, &out.Pink, &out.Mauve, &out.Lavender,
-		&out.RailBG, &out.SidebarBG, &out.ViewBG,
-		&out.CardBG, &out.PopoverBG, &out.EntryBG,
-		&out.HoverBG, &out.ActiveBG, &out.AccentFG,
-		&out.Hairline, &out.CardBorder, &out.FocusRing, &out.SelectionBG,
-	} {
-		*dst = s.Map(*dst)
-	}
-	for i := range out.Users {
-		out.Users[i] = s.Map(out.Users[i])
-	}
-	if out.ViewBG.Dark() {
-		out.ShadowColor = core.RGBA(0x000000, 0.36)
-	} else {
-		out.ShadowColor = core.RGBA(0x000000, 0.14)
-	}
-	return out
-}
-
-// MochaPalette returns the official Catppuccin Mocha palette mapped to Libadwaita.
-func MochaPalette() Palette {
-	crust := core.RGB(0x11111b)
-	mantle := core.RGB(0x181825)
-	base := core.RGB(0x1e1e2e)
-	surface0 := core.RGB(0x313244)
-	surface1 := core.RGB(0x45475a)
-	surface2 := core.RGB(0x585b70)
-	overlay0 := core.RGB(0x6c7086)
-	overlay1 := core.RGB(0x7f849c)
-	subtext0 := core.RGB(0xa6adc8)
-	subtext1 := core.RGB(0xbac2de)
-	text := core.RGB(0xcdd6f4)
-
-	blue := core.RGB(0x89b4fa)
-	sapphire := core.RGB(0x74c7ec)
-	sky := core.RGB(0x89dceb)
-	teal := core.RGB(0x94e2d5)
-	green := core.RGB(0xa6e3a1)
-	yellow := core.RGB(0xf9e2af)
-	peach := core.RGB(0xfab387)
-	maroon := core.RGB(0xeba0ac)
-	red := core.RGB(0xf38ba8)
-	pink := core.RGB(0xf5c2e7)
-	mauve := core.RGB(0xcba6f7)
-	lavender := core.RGB(0xb4befe)
-
+// paletteOf lays out ramp and the roles derived from it as a Palette.
+func paletteOf(ramp theme.Ramp, r theme.Roles) Palette {
 	return Palette{
-		Crust:       crust,
-		Mantle:      mantle,
-		Base:        base,
-		Surface0:    surface0,
-		Surface1:    surface1,
-		Surface2:    surface2,
-		Overlay0:    overlay0,
-		Overlay1:    overlay1,
-		Subtext0:    subtext0,
-		Subtext1:    subtext1,
-		Text:        text,
-		Blue:        blue,
-		Sapphire:    sapphire,
-		Sky:         sky,
-		Teal:        teal,
-		Green:       green,
-		Yellow:      yellow,
-		Peach:       peach,
-		Maroon:      maroon,
-		Red:         red,
-		Pink:        pink,
-		Mauve:       mauve,
-		Lavender:    lavender,
-		RailBG:      crust,
-		SidebarBG:   mantle,
-		ViewBG:      base,
-		CardBG:      core.RGB(0x242536),
-		PopoverBG:   core.RGB(0x27283b),
-		EntryBG:     core.RGB(0x161622),
-		HoverBG:     core.RGBA(0xcdd6f4, 0.065),
-		ActiveBG:    core.RGBA(0xcdd6f4, 0.115),
-		AccentFG:    crust,
-		Hairline:    core.RGBA(0xcdd6f4, 0.07),
-		CardBorder:  core.RGBA(0xcdd6f4, 0.095),
-		FocusRing:   core.RGBA(0x89b4fa, 0.55),
-		SelectionBG: core.RGBA(0x89b4fa, 0.34),
-		ShadowColor: core.RGBA(0x000000, 0.36),
-		Users: [10]core.Color{
-			blue, sapphire, teal, green, peach, maroon, pink, mauve, lavender, yellow,
-		},
+		Crust:       ramp[theme.Crust],
+		Mantle:      ramp[theme.Mantle],
+		Base:        ramp[theme.Base],
+		Surface0:    r.Fill,
+		Surface1:    r.FillStrong,
+		Surface2:    r.FillStronger,
+		Overlay0:    r.TextFaint,
+		Overlay1:    r.TextSubtle,
+		Subtext0:    r.TextMuted,
+		Subtext1:    r.TextSecondary,
+		Text:        r.Text,
+		Blue:        r.Accent,
+		Sapphire:    ramp[theme.Sapphire],
+		Sky:         ramp[theme.Sky],
+		Teal:        ramp[theme.Teal],
+		Green:       r.Success,
+		Yellow:      r.Warning,
+		Peach:       ramp[theme.Peach],
+		Maroon:      ramp[theme.Maroon],
+		Red:         r.Danger,
+		Pink:        ramp[theme.Pink],
+		Mauve:       ramp[theme.Mauve],
+		Lavender:    ramp[theme.Lavender],
+		RailBG:      r.Rail,
+		SidebarBG:   r.Sidebar,
+		ViewBG:      r.View,
+		CardBG:      r.Card,
+		PopoverBG:   r.Popover,
+		EntryBG:     r.Field,
+		HoverBG:     r.Hover,
+		ActiveBG:    r.Active,
+		AccentFG:    r.OnAccent,
+		Hairline:    r.Hairline,
+		CardBorder:  r.Border,
+		FocusRing:   r.Focus,
+		SelectionBG: r.Selection,
+		ShadowColor: r.Shadow,
+		Raised:      r.Raised,
+		Users:       r.Identity,
 	}
 }
 
@@ -178,53 +122,5 @@ func edgesXY(x, y core.Points) core.Edges {
 // BuildThemeFor builds a *core.Theme from the light and dark variants at
 // contrast c with an accent override.
 func BuildThemeFor(light, dark theme.Variant, c config.Contrast, accent config.AccentChoice) *core.Theme {
-	lightP := PaletteFor(light, c, accent)
-	darkP := PaletteFor(dark, c, accent)
-
-	t := core.DefaultTheme()
-	t.Radius = 8
-
-	applyPalette := func(dst *core.Palette, p Palette) {
-		dst.Background = p.ViewBG
-		dst.Surface = p.CardBG
-		dst.SurfaceHover = p.HoverBG
-		dst.SurfacePressed = p.ActiveBG
-		dst.Text = p.Text
-		dst.TextMuted = p.Subtext0
-		dst.Border = p.CardBorder
-		dst.Accent = p.Blue
-		dst.AccentHover = p.AccentFG.Faded(0.08).Over(p.Blue)
-		dst.AccentPressed = p.AccentFG.Faded(0.12).Over(p.Blue)
-		dst.AccentText = p.AccentFG
-		dst.Danger = p.Red
-		dst.Warning = p.Yellow
-		dst.Success = p.Green
-		dst.Selection = p.SelectionBG
-		dst.Focus = p.FocusRing
-		dst.Scrollbar = p.Overlay1
-		// package ui's components read these by name; left alone they keep
-		// nsgo's neutral grays and blue accent fill under every scheme.
-		for name, c := range map[string]core.Color{
-			"inset":       p.HoverBG.Over(p.CardBG),
-			"raised":      toggleSelectedBG(p),
-			"field":       p.EntryBG,
-			"fieldBorder": p.CardBorder,
-			"line":        p.Hairline,
-			"faint":       p.Overlay1,
-			"accentFill":  p.Blue,
-			"light":       p.Text,
-			"onLight":     p.ViewBG,
-			"track":       p.Surface1,
-			"knob":        core.RGB(0xffffff),
-			"code":        p.Text,
-			"info":        p.Sapphire,
-			"down":        p.Red,
-		} {
-			dst.SetColor(name, c)
-		}
-	}
-	applyPalette(&t.Dark, darkP)
-	applyPalette(&t.Light, lightP)
-
-	return t
+	return theme.Theme(theme.Derive(light, c, accent), theme.Derive(dark, c, accent))
 }

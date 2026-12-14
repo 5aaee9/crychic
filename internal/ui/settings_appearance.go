@@ -197,8 +197,8 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 		},
 	}
 
-	accentSwatches := make([]core.Node, 0, len(AvailableAccents))
-	for _, ac := range AvailableAccents {
+	accentSwatches := make([]core.Node, 0, len(theme.Accents))
+	for _, ac := range theme.Accents {
 		choice := ac
 		labelFn := func() string { return accentLabel(cx, choice.ID) }
 		swatchColor := func() core.Color {

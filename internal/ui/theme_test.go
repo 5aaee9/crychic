@@ -107,7 +107,7 @@ func TestAllSchemesLightDarkAndContrast(t *testing.T) {
 func TestAccentChoicesPreserveAlphaAndContrast(t *testing.T) {
 	for _, sc := range theme.Builtin {
 		base := PaletteFor(sc, config.ContrastStandard, config.AccentDefault)
-		for _, ac := range AvailableAccents {
+		for _, ac := range theme.Accents {
 			got := PaletteFor(sc, config.ContrastStandard, ac.ID)
 			if got.Red != base.Red || got.Green != base.Green {
 				t.Errorf("%s accent=%q changed semantic Red/Green", sc.ID, ac.ID)
@@ -126,19 +126,7 @@ func TestAccentChoicesPreserveAlphaAndContrast(t *testing.T) {
 	}
 }
 
-func TestMapPaletteAndBuildTheme(t *testing.T) {
-	mocha := MochaPalette()
-	shifted := MapPalette(mocha, core.OKLCHScheme{Hue: 120})
-	if shifted.Blue == mocha.Blue {
-		t.Errorf("OKLCH hue shift did not change Blue (%#08x)", uint32(shifted.Blue))
-	}
-	if shifted.ShadowColor != core.RGBA(0x000000, 0.36) {
-		t.Errorf("ShadowColor = %#08x, want dark shadow", uint32(shifted.ShadowColor))
-	}
-	if shifted.HoverBG&0xff != mocha.HoverBG&0xff {
-		t.Errorf("HoverBG alpha changed: %#08x vs %#08x", uint32(shifted.HoverBG), uint32(mocha.HoverBG))
-	}
-
+func TestBuildTheme(t *testing.T) {
 	th := BuildThemeFor(theme.Lookup("nord-light", false), theme.Lookup("nord", true), config.ContrastStandard, config.AccentMauve)
 	nordDark := schemePal("Nord", true, config.AccentMauve)
 	nordLight := schemePal("Nord", false, config.AccentMauve)
@@ -165,8 +153,8 @@ func TestMapPaletteAndBuildTheme(t *testing.T) {
 }
 
 func TestBackdropSVGsCache(t *testing.T) {
-	m1 := backdropSVGs(MochaPalette())
-	m2 := backdropSVGs(MochaPalette())
+	m1 := backdropSVGs(schemePal("Catppuccin", true, config.AccentDefault))
+	m2 := backdropSVGs(schemePal("Catppuccin", true, config.AccentDefault))
 	l1 := backdropSVGs(schemePal("Catppuccin", false, config.AccentDefault))
 	if len(m1) != len(commBackdropSlots) || len(l1) != len(commBackdropSlots) {
 		t.Fatalf("unexpected backdrop count: mocha=%d latte=%d", len(m1), len(l1))
