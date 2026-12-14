@@ -125,7 +125,8 @@ func (h *HiClient) processGetRoomState(ctx context.Context, roomID id.RoomID, fe
 		}
 		var mediaURL string
 		if evt.Type == event.StateMember {
-			membership := event.Membership(evt.Content.Raw["membership"].(string))
+			membershipStr, _ := evt.Content.Raw["membership"].(string)
+			membership := event.Membership(membershipStr)
 			userID := id.UserID(*evt.StateKey)
 			if userID != h.Account.UserID {
 				if membership == event.MembershipJoin {

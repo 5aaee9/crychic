@@ -543,7 +543,14 @@ func (h *HiClient) ResetNetworkConnections() {
 		h.Log.Warn().Msg("ResetNetworkConnections called without RequestRetryTrigger being set")
 		return
 	}
-	transportClone := h.Client.Client.Transport.(*http.Transport).Clone()
+	var transportClone *http.Transport
+	if tp, ok := h.Client.Client.Transport.(*http.Transport); ok && tp != nil {
+		transportClone = tp.Clone()
+	} else if tp, ok := http.DefaultTransport.(*http.Transport); ok && tp != nil {
+		transportClone = tp.Clone()
+	} else {
+		transportClone = &http.Transport{}
+	}
 	h.Client.Client = &http.Client{
 		Transport: transportClone,
 		Timeout:   h.Client.Client.Timeout,
@@ -562,7 +569,7 @@ func (h *HiClient) Stop() {
 	h.stopping = true
 	h.stopSync()
 	h.syncLock.Lock()
-	//lint:ignore SA2001 just acquire the lock to make sure Sync is done
+	//nolint:staticcheck // SA2001: acquire the lock to wait for Sync to finish.
 	h.syncLock.Unlock()
 	h.backgroundMegolmDecrypters.Wait()
 	err := h.DB.Close()

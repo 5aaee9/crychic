@@ -711,11 +711,12 @@ func (h *HiClient) loadMembers(ctx context.Context, room *database.Room) error {
 			if err != nil {
 				return err
 			}
+			membershipStr, _ := evt.Content.Raw["membership"].(string)
 			entries[i] = &database.CurrentStateEntry{
 				EventType:  evt.Type,
 				StateKey:   *evt.StateKey,
 				EventRowID: dbEvt.RowID,
-				Membership: event.Membership(evt.Content.Raw["membership"].(string)),
+				Membership: event.Membership(membershipStr),
 			}
 		}
 		err := h.DB.CurrentState.AddMany(ctx, room.ID, false, entries)

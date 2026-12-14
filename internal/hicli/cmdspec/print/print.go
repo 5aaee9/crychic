@@ -61,7 +61,11 @@ func dumpFS(data fs.ReadDirFS, dir string) {
 	exerrors.PanicIfNotNil(os.MkdirAll(dir, 0755))
 	for _, file := range exerrors.Must(data.ReadDir(".")) {
 		if file.IsDir() {
-			dumpFS(exerrors.Must(fs.Sub(data, file.Name())).(fs.ReadDirFS), filepath.Join(dir, file.Name()))
+			sub, ok := exerrors.Must(fs.Sub(data, file.Name())).(fs.ReadDirFS)
+			if !ok {
+				panic(fmt.Sprintf("%s does not implement fs.ReadDirFS", file.Name()))
+			}
+			dumpFS(sub, filepath.Join(dir, file.Name()))
 		} else if strings.HasSuffix(file.Name(), ".json") {
 			f := exerrors.Must(data.Open(file.Name()))
 			out := exerrors.Must(os.OpenFile(filepath.Join(dir, file.Name()), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0644))
