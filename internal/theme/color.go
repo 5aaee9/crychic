@@ -37,20 +37,30 @@ func Contrast(a, b core.Color) float64 {
 	return (la + 0.05) / (lb + 0.05)
 }
 
-// Hue is c's OKLCH hue in degrees.
-func Hue(c core.Color) float64 {
-	r, g, b, _ := c.Components()
-	lr, lg, lb := linear(r), linear(g), linear(b)
+// oklab returns c's OKLab a and b.
+func oklab(c core.Color) (a, b float64) {
+	r, g, bl, _ := c.Components()
+	lr, lg, lb := linear(r), linear(g), linear(bl)
 	l := math.Cbrt(0.4122214708*lr + 0.5363325363*lg + 0.0514459929*lb)
 	m := math.Cbrt(0.2119034982*lr + 0.6806995451*lg + 0.1073969566*lb)
 	s := math.Cbrt(0.0883024619*lr + 0.2817188376*lg + 0.6299787005*lb)
-	a := 1.9779984951*l - 2.4285922050*m + 0.4505937099*s
-	bb := 0.0259040371*l + 0.7827717662*m - 0.8086757660*s
-	deg := math.Mod(math.Atan2(bb, a)*180/math.Pi, 360)
+	return 1.9779984951*l - 2.4285922050*m + 0.4505937099*s, 0.0259040371*l + 0.7827717662*m - 0.8086757660*s
+}
+
+// Hue is c's OKLCH hue in degrees.
+func Hue(c core.Color) float64 {
+	a, b := oklab(c)
+	deg := math.Mod(math.Atan2(b, a)*180/math.Pi, 360)
 	if deg < 0 {
 		deg += 360
 	}
 	return deg
+}
+
+// Chroma is c's OKLCH chroma.
+func Chroma(c core.Color) float64 {
+	a, b := oklab(c)
+	return math.Hypot(a, b)
 }
 
 // OnColor picks the text color for a fill of bg: the scheme's own dark

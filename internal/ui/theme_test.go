@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"math"
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -251,5 +252,38 @@ func TestAccentSwatchesSkipTheSchemeOwnHue(t *testing.T) {
 	app.Advance(0)
 	if len(app.QueryMounted("id:accent-blue")) == 0 {
 		t.Fatal("the Blue swatch is missing under Gruvbox")
+	}
+}
+
+func TestSystemAccentFollowsTheSystem(t *testing.T) {
+	ps := config.NewPrefsStore("", config.DefaultPreferences())
+	a := NewApp(config.Dirs{}, ps, loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1180, 760), nsgotest.Environment(core.Environment{Dark: true}))
+	app.Advance(0)
+	a.openSettingsTab("interface")
+	app.Advance(0)
+	if len(app.QueryMounted("id:accent-system")) != 0 {
+		t.Fatal("the System swatch shows though the system reports no accent")
+	}
+
+	red := core.RGB(0xe01b24)
+	app.SetAccentColor(red)
+	app.Press("id:accent-system")
+	app.Advance(0)
+	if got := ps.Get().Accent; got != config.AccentSystem {
+		t.Fatalf("accent = %q after pressing System", got)
+	}
+	hueNear := func(c, want core.Color) bool {
+		d := math.Abs(theme.Hue(c) - theme.Hue(want))
+		return math.Min(d, 360-d) < 4
+	}
+	if got := a.rootCx.Theme().Dark.Accent; !hueNear(got, red) {
+		t.Fatalf("Dark.Accent = %#08x, not the system's red", uint32(got))
+	}
+	green := core.RGB(0x2ec27e)
+	app.SetAccentColor(green)
+	app.Advance(0)
+	if got := a.rootCx.Theme().Dark.Accent; !hueNear(got, green) {
+		t.Fatalf("Dark.Accent = %#08x after the system turned green", uint32(got))
 	}
 }

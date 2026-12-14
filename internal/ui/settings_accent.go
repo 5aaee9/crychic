@@ -34,6 +34,8 @@ func accentLabel(cx *core.Scope, id config.AccentChoice) string {
 		return locales.AccentGreen(cx)
 	case config.AccentTeal:
 		return locales.AccentTeal(cx)
+	case config.AccentSystem:
+		return locales.AccentSystem(cx)
 	default:
 		return locales.AppearanceAccentDefault(cx)
 	}
@@ -44,15 +46,25 @@ func accentLabel(cx *core.Scope, id config.AccentChoice) string {
 const sameHue = 12
 
 // accentSection lists the accent choices as swatches in the shown scheme:
-// its own accent and the presets that differ from it.
+// its own accent, the system's where it reports one, and the presets that
+// differ from the scheme's own.
 func (s *settingsState) accentSection(cx *core.Scope) core.Node {
 	a := s.app
 	accentOf := func(choice config.AccentChoice) core.Color {
 		l := a.look()
 		l.Accent = choice
+		if choice == config.AccentSystem {
+			l.SystemAccent = cx.Env().AccentColor()
+		}
 		return RolesFor(a.variant(a.isDark()), l).Accent
 	}
-	swatches := []core.Node{s.accentSwatch(cx, config.AccentDefault, accentOf)}
+	swatches := []core.Node{
+		s.accentSwatch(cx, config.AccentDefault, accentOf),
+		core.Show{
+			When: func() bool { return cx.Env().AccentColor() != 0 },
+			Then: func(cx *core.Scope) core.Node { return s.accentSwatch(cx, config.AccentSystem, accentOf) },
+		},
+	}
 	for _, ac := range theme.Accents[1:] {
 		distinct := func() bool {
 			d := math.Abs(theme.Hue(accentOf(ac.ID)) - theme.Hue(accentOf(config.AccentDefault)))

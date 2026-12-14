@@ -66,11 +66,22 @@ var Accents = []Accent{
 	{ID: config.AccentTeal, Hue: 192},
 }
 
-// accentColor is the scheme's accent turned to the override's hue, keeping
-// the scheme's lightness and chroma.
-func accentColor(own core.Color, choice config.AccentChoice) core.Color {
+// accentColor is the scheme's accent turned to the chosen one. A preset
+// takes only its hue, keeping the scheme's lightness and chroma; a color
+// such as the system's brings its chroma too, keeping only the scheme's
+// lightness, so text on it reads as on the scheme's own.
+func accentColor(own core.Color, l Look) core.Color {
+	if l.Accent == config.AccentSystem {
+		if l.SystemAccent == 0 || Chroma(own) == 0 {
+			return own
+		}
+		return core.OKLCHScheme{
+			Hue:    float32(Hue(l.SystemAccent) - Hue(own)),
+			Chroma: float32(Chroma(l.SystemAccent)/Chroma(own) - 1),
+		}.Map(own)
+	}
 	for _, a := range Accents {
-		if a.ID == choice && choice != config.AccentDefault {
+		if a.ID == l.Accent && l.Accent != config.AccentDefault {
 			return core.OKLCHScheme{Hue: float32(a.Hue - Hue(own))}.Map(own)
 		}
 	}
@@ -88,6 +99,9 @@ type Look struct {
 	// floors on the view and on cards.
 	HighContrast bool
 	Accent       config.AccentChoice
+	// SystemAccent is the system's accent color, which AccentSystem
+	// follows; 0 where the system reports none.
+	SystemAccent core.Color
 }
 
 // Derive computes the roles of variant v in look l.
@@ -117,7 +131,7 @@ func Derive(v Variant, l Look) Roles {
 		TextMuted:     ramp[Subtext0],
 		TextSubtle:    ramp[Overlay1],
 		TextFaint:     ramp[Overlay0],
-		Accent:        accentColor(ramp[Blue], l.Accent),
+		Accent:        accentColor(ramp[Blue], l),
 		Danger:        ramp[Red],
 		Warning:       ramp[Yellow],
 		Success:       ramp[Green],

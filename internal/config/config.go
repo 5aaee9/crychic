@@ -66,6 +66,8 @@ const (
 	AccentYellow   AccentChoice = "yellow"
 	AccentGreen    AccentChoice = "green"
 	AccentTeal     AccentChoice = "teal"
+	// AccentSystem follows the accent color the system reports.
+	AccentSystem AccentChoice = "system"
 )
 
 // PresenceMode chooses the presence this device publishes.
@@ -379,7 +381,7 @@ func LoadPreferences(dir string) Preferences {
 		prefs.Contrast = ContrastStandard
 	}
 	switch prefs.Accent {
-	case AccentDefault, AccentBlue, AccentLavender, AccentMauve, AccentPink, AccentRed, AccentPeach, AccentYellow, AccentGreen, AccentTeal:
+	case AccentDefault, AccentBlue, AccentLavender, AccentMauve, AccentPink, AccentRed, AccentPeach, AccentYellow, AccentGreen, AccentTeal, AccentSystem:
 	default:
 		prefs.Accent = AccentDefault
 	}

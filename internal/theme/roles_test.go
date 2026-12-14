@@ -4,6 +4,7 @@
 package theme
 
 import (
+	"math"
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -92,6 +93,25 @@ func TestHighContrastMeetsWCAG(t *testing.T) {
 				if x := Contrast(c.fg, bg); x < c.least {
 					t.Errorf("%s %s contrasts %.2f on %#08x, want %v", v.ID, c.name, x, uint32(bg), c.least)
 				}
+			}
+		}
+	}
+}
+
+func TestSystemAccentTakesItsHue(t *testing.T) {
+	mocha := Lookup("catppuccin-mocha", true)
+	own := Derive(mocha, Look{}).Accent
+	if got := Derive(mocha, Look{Accent: config.AccentSystem}).Accent; got != own {
+		t.Errorf("no system accent gave %#08x, want the scheme's %#08x", uint32(got), uint32(own))
+	}
+	for _, v := range Builtin {
+		for _, sys := range []core.Color{core.RGB(0xe01b24), core.RGB(0x2ec27e), core.RGB(0x9141ac)} {
+			r := Derive(v, Look{Accent: config.AccentSystem, SystemAccent: sys})
+			if d := math.Abs(Hue(r.Accent) - Hue(sys)); math.Min(d, 360-d) > 4 {
+				t.Errorf("%s system %#08x gave hue %.0f, want %.0f", v.ID, uint32(sys), Hue(r.Accent), Hue(sys))
+			}
+			if x := Contrast(r.Accent, r.OnAccent); x < 3 {
+				t.Errorf("%s system %#08x OnAccent contrasts %.2f", v.ID, uint32(sys), x)
 			}
 		}
 	}

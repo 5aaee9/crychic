@@ -116,6 +116,9 @@ func (a *App) look() theme.Look {
 	a.scopeMu.RUnlock()
 	if rcx != nil {
 		l.HighContrast = rcx.Env().IncreaseContrast()
+		if l.Accent == config.AccentSystem {
+			l.SystemAccent = rcx.Env().AccentColor()
+		}
 	}
 	return l
 }
