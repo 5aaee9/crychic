@@ -338,12 +338,12 @@ func (t *federationProxyTransport) RoundTrip(req *http.Request) (*http.Response,
 		if sni != "" && !strings.EqualFold(sni, outReq.URL.Hostname()) {
 			tp := t.proxyTransport.Clone()
 			tp.DisableKeepAlives = true
-			if tp.TLSClientConfig == nil {
-				tp.TLSClientConfig = &tls.Config{}
-			} else {
-				tp.TLSClientConfig = tp.TLSClientConfig.Clone()
+			tlsConfig := tp.TLSClientConfig.Clone()
+			if tlsConfig == nil {
+				tlsConfig = &tls.Config{}
 			}
-			tp.TLSClientConfig.ServerName = sni
+			tlsConfig.ServerName = sni
+			tp.TLSClientConfig = tlsConfig
 			defer tp.CloseIdleConnections()
 			return tp.RoundTrip(outReq)
 		}
