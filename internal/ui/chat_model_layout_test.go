@@ -313,17 +313,23 @@ func TestChatLayoutReservesPeekedLinkPreview(t *testing.T) {
 		{EventID: "$a", RoomID: rid, Sender: "@a:example.org", Timestamp: t0, Body: "https://example.org", PreviewURL: "https://example.org"},
 		{EventID: "$b", RoomID: rid, Sender: "@b:example.org", Timestamp: t0.Add(time.Hour), Body: "https://example.org", PreviewURL: "https://example.org"},
 	}
-	m := buildChatTimelineModel(chatTimelineSource{RoomID: rid, Raw: raw})
-	plain := newChatLayout()
-	plain.SetViewport(800, 600)
-	plain.SetModel(m, true)
+	raw[1].PreviewURL = "https://example.com"
+	height := func(allowed bool, peek func(string) bool) core.Points {
+		l := newChatLayout()
+		l.peekLinkPreview = peek
+		l.SetViewport(800, 600)
+		l.SetModel(buildChatTimelineModel(chatTimelineSource{RoomID: rid, Raw: raw, URLPreviews: allowed}), true)
+		return l.totalH
+	}
+	cachedB := func(u string) bool { return u == "https://example.com" }
+	plain := height(true, nil)
 
-	peeked := newChatLayout()
-	peeked.peekLinkPreview = func(m *state.Message) bool { return m.EventID == "$b" }
-	peeked.SetViewport(800, 600)
-	peeked.SetModel(m, true)
-
-	if got := peeked.totalH - plain.totalH; got != linkPreviewRowHeight {
+	if got := height(true, cachedB) - plain; got != linkPreviewRowHeight {
 		t.Fatalf("height difference = %v, want one card %v", got, linkPreviewRowHeight)
+	}
+	// A room that shows no homeserver previews, an encrypted one not opted
+	// in, must not reserve a cached card the row never renders.
+	if got := height(false, cachedB); got != plain {
+		t.Fatalf("disallowed room height = %v, want %v", got, plain)
 	}
 }

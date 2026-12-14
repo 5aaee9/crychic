@@ -56,19 +56,12 @@ func urlPreviewsAllowed(caps ServerCapabilities, prefs config.AccountPreferences
 	return !encrypted || prefs.URLPreviewsInEncrypted
 }
 
-// PeekURLPreview returns a cached homeserver preview for m without
+// PeekURLPreview returns the cached homeserver preview of rawURL without
 // fetching, so the timeline can reserve its height before the row mounts.
-// It skips the room's encryption check to stay off the store lock; a wrong
-// guess only costs one re-measure.
-func (s *Service) PeekURLPreview(m *state.Message) *state.LinkPreview {
-	if m == nil || m.IsRedacted || m.LinkPreview != nil || m.PreviewURL == "" {
-		return nil
-	}
-	if !s.ServerCapabilities().PreviewURLEnabled || (s.prefs != nil && s.prefs.Get().DisableURLPreviews) {
-		return nil
-	}
+// Callers check URLPreviewsAllowed first.
+func (s *Service) PeekURLPreview(rawURL string) *state.LinkPreview {
 	s.mu.Lock()
-	p, _ := s.linkPreviewCacheLocked().peek(m.PreviewURL)
+	p, _ := s.linkPreviewCacheLocked().peek(rawURL)
 	s.mu.Unlock()
 	return p
 }

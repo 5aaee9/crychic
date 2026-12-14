@@ -249,9 +249,9 @@ type chatView struct {
 func newChatView(host chatHost) *chatView {
 	layout := newChatLayout()
 	if host != nil {
-		layout.peekLinkPreview = func(m *state.Message) bool {
+		layout.peekLinkPreview = func(url string) bool {
 			svc := host.chatMatrix()
-			return svc != nil && !hidesLinkPreview(m) && svc.PeekURLPreview(m) != nil
+			return svc != nil && svc.PeekURLPreview(url) != nil
 		}
 	}
 	return &chatView{
@@ -1143,6 +1143,11 @@ func unreadDividerLocked(st *state.Store, rid id.RoomID) chatUnreadDivider {
 
 // buildModel compiles src with the unread divider frozen for its room.
 func (v *chatView) buildModel(src chatTimelineSource) *chatTimelineModel {
+	if v.host != nil {
+		if svc := v.host.chatMatrix(); svc != nil {
+			src.URLPreviews = svc.URLPreviewsAllowed(src.RoomID)
+		}
+	}
 	v.mu.Lock()
 	if v.dividerRoom == src.RoomID {
 		src.UnreadDivider = v.divider

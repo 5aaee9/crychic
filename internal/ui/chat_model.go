@@ -64,6 +64,8 @@ type chatTimelineSource struct {
 	ThreadUnread map[id.EventID]state.UnreadCounts
 	// Loc is the time zone days are split in; time.Local when nil.
 	Loc *time.Location
+	// URLPreviews reports whether the room shows homeserver link previews.
+	URLPreviews bool
 }
 
 // chatRow is a single immutable display entry inside a chatTimelineModel.

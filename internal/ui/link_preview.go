@@ -54,16 +54,23 @@ type urlPreviewKey struct {
 	url  string
 }
 
+// previewURLOf returns the link the homeserver may preview for m, or ""
+// when m bundles its own preview or shows none.
+func previewURLOf(m *state.Message) string {
+	if m == nil || m.IsRedacted || m.LinkPreview != nil || hidesLinkPreview(m) {
+		return ""
+	}
+	return m.PreviewURL
+}
+
 // urlPreviewKey names the homeserver preview to fetch for m, if any.
 func (a *App) urlPreviewKey(m *state.Message) (urlPreviewKey, bool) {
 	_ = a.rev.Get()
-	if m == nil || m.IsRedacted || m.LinkPreview != nil || m.PreviewURL == "" || a.matrix == nil || hidesLinkPreview(m) {
+	u := previewURLOf(m)
+	if u == "" || a.matrix == nil || !a.matrix.URLPreviewsAllowed(m.RoomID) {
 		return urlPreviewKey{}, false
 	}
-	if !a.matrix.URLPreviewsAllowed(m.RoomID) {
-		return urlPreviewKey{}, false
-	}
-	return urlPreviewKey{room: m.RoomID, url: m.PreviewURL}, true
+	return urlPreviewKey{room: m.RoomID, url: u}, true
 }
 
 // stablePreviewKey memoizes key, so a resource loading from it restarts
@@ -112,7 +119,7 @@ func (a *App) linkPreviewCard(cx *core.Scope, msgAt func() *state.Message) core.
 		}
 		// The fetch has not reported yet; a cached preview shows on the first
 		// frame instead of growing the row a frame later.
-		return a.matrix.PeekURLPreview(m)
+		return a.matrix.PeekURLPreview(k.url)
 	}
 	return core.Show{
 		When: func() bool { return previewAt() != nil },

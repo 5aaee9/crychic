@@ -76,9 +76,9 @@ type chatLayout struct {
 	winFirst int
 	winLast  int
 
-	// peekLinkPreview reports a cached homeserver preview for a message, so
+	// peekLinkPreview reports a cached homeserver preview for a link, so
 	// unmeasured rows reserve the card's height. Nil in local-only mode.
-	peekLinkPreview func(*state.Message) bool
+	peekLinkPreview func(url string) bool
 }
 
 func newChatLayout() *chatLayout {
@@ -312,7 +312,7 @@ func (l *chatLayout) rebuildTree() {
 		h := l.heights[row.Key]
 		if h <= 0 {
 			h = l.estimateChatRowHeight(row)
-			if l.peekLinkPreview != nil && row.Kind == chatRowMessage && l.peekLinkPreview(row.Msg) {
+			if l.reservesPeekedPreview(row) {
 				h += previewRowHeight(l.textScale)
 			}
 		}
@@ -327,6 +327,16 @@ func (l *chatLayout) rebuildTree() {
 		}
 	}
 	l.totalH = chatPadTop + core.Points(total) + l.padBottom()
+}
+
+// reservesPeekedPreview reports whether row will show a cached homeserver
+// preview, by the same rules the card itself follows.
+func (l *chatLayout) reservesPeekedPreview(row chatRow) bool {
+	if l.peekLinkPreview == nil || !l.model.Source.URLPreviews || row.Kind != chatRowMessage {
+		return false
+	}
+	u := previewURLOf(row.Msg)
+	return u != "" && l.peekLinkPreview(u)
 }
 
 // MeasureRow records a row's laid-out height and updates prefix offsets in O(log N).
