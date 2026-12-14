@@ -60,6 +60,7 @@ func (a *App) readReceiptsPopover(cx *core.Scope, msgAt func() *state.Message, s
 					Background:   p.Popover,
 					BorderWidth:  1,
 					BorderColor:  p.Border,
+					FontFamily:   a.effectiveUIFontFamilyOverride(),
 					Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
 				}
 			},

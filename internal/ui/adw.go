@@ -383,7 +383,7 @@ func (a *App) adwMonoActionRowFunc(cx *core.Scope, title func() string, subtitle
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
 									return core.Style{
-										FontFamily: core.FontMonospace,
+										FontFamily: a.effectiveMonoFontFamily(),
 										FontSize:   12,
 										Color:      a.roles().TextMuted,
 									}
@@ -735,6 +735,7 @@ func (a *App) adwMenuPopupStyle() core.Style {
 		BorderWidth:  1,
 		BorderColor:  p.Border,
 		Color:        p.Text,
+		FontFamily:   a.effectiveUIFontFamilyOverride(),
 		Gap:          2,
 		Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
 		Transition: core.Transition{

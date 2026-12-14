@@ -162,7 +162,7 @@ func (a *App) ownDeviceRow(cx *core.Scope, d matrix.OwnDeviceInfo) core.Node {
 						ContentFunc: subFn,
 						MaxLines:    1,
 						StyleFunc: func() core.Style {
-							return core.Style{FontFamily: core.FontMonospace, FontSize: 11.5, Color: a.roles().TextMuted}
+							return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: 11.5, Color: a.roles().TextMuted}
 						},
 					},
 				},

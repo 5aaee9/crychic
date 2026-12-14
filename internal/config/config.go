@@ -188,8 +188,14 @@ type HiddenStickerPack struct {
 
 // Preferences holds user-configurable UI and client settings.
 type Preferences struct {
-	ChatTextScale  int            `json:"chat_text_scale,omitempty"`
-	ChatImageScale int            `json:"chat_image_scale,omitempty"`
+	ChatTextScale  int `json:"chat_text_scale,omitempty"`
+	ChatImageScale int `json:"chat_image_scale,omitempty"`
+	// FontFamily, ChatFontFamily, and MonoFontFamily name optional system font
+	// families for the interface, chat messages/composer, and monospace text.
+	// Empty strings use the platform default (or FontFamily for ChatFontFamily).
+	FontFamily     string         `json:"font_family,omitempty"`
+	ChatFontFamily string         `json:"chat_font_family,omitempty"`
+	MonoFontFamily string         `json:"mono_font_family,omitempty"`
 	Proxy          ProxyPrefs     `json:"proxy,omitzero"`
 	Theme          ThemeMode      `json:"theme,omitempty"`
 	Appearance     AppearanceMode `json:"appearance,omitempty"`
@@ -332,6 +338,54 @@ func NormalizeChatImageScale(v int) int {
 	return normalizeChatScale(v, DefaultChatImageScale, MinChatImageScale, MaxChatImageScale, ChatImageScaleStep)
 }
 
+// NormalizeFontFamily trims a single system font family name, returning "" when
+// empty or containing characters that would break a CSS font-family list.
+func NormalizeFontFamily(name string) string {
+	name = strings.TrimSpace(name)
+	if name == "" || strings.ContainsAny(name, ",\"\r\n") {
+		return ""
+	}
+	return name
+}
+
+func quoteFontFamily(name string) string {
+	return `"` + name + `"`
+}
+
+// FormatUIFontStack formats a CSS font-family stack for the interface font,
+// returning "" when no custom family is set so platform defaults apply.
+func FormatUIFontStack(ui string) string {
+	ui = NormalizeFontFamily(ui)
+	if ui == "" {
+		return ""
+	}
+	return quoteFontFamily(ui) + ", system-ui"
+}
+
+// FormatChatFontStack formats a CSS font-family stack for chat content, falling
+// back through the custom UI font (if any) and system-ui.
+func FormatChatFontStack(chat, ui string) string {
+	chat = NormalizeFontFamily(chat)
+	ui = NormalizeFontFamily(ui)
+	if chat == "" {
+		return FormatUIFontStack(ui)
+	}
+	if ui == "" || strings.EqualFold(chat, ui) {
+		return quoteFontFamily(chat) + ", system-ui"
+	}
+	return quoteFontFamily(chat) + ", " + quoteFontFamily(ui) + ", system-ui"
+}
+
+// FormatMonoFontStack formats a CSS font-family stack for monospace text,
+// returning "monospace" when no custom family is set.
+func FormatMonoFontStack(mono string) string {
+	mono = NormalizeFontFamily(mono)
+	if mono == "" {
+		return "monospace"
+	}
+	return quoteFontFamily(mono) + ", monospace"
+}
+
 // DefaultPreferences returns sensible defaults matching Catppuccin + system appearance.
 func DefaultPreferences() Preferences {
 	return Preferences{
@@ -406,6 +460,9 @@ func LoadPreferences(dir string) Preferences {
 	}
 	prefs.ChatTextScale = NormalizeChatTextScale(prefs.ChatTextScale)
 	prefs.ChatImageScale = NormalizeChatImageScale(prefs.ChatImageScale)
+	prefs.FontFamily = NormalizeFontFamily(prefs.FontFamily)
+	prefs.ChatFontFamily = NormalizeFontFamily(prefs.ChatFontFamily)
+	prefs.MonoFontFamily = NormalizeFontFamily(prefs.MonoFontFamily)
 	prefs.Language = strings.TrimSpace(prefs.Language)
 	switch prefs.SendKey {
 	case SendKeyEnter, SendKeyShiftEnter:

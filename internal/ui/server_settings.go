@@ -246,7 +246,7 @@ func (a *App) serverExpanderRows(cx *core.Scope, title, summary func() string, b
 					Content:    body,
 					Selectable: core.SelectableOn,
 					StyleFunc: func() core.Style {
-						return core.Style{FontFamily: core.FontMonospace, FontSize: 12, Color: a.roles().TextMuted}
+						return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: 12, Color: a.roles().TextMuted}
 					},
 				},
 			},

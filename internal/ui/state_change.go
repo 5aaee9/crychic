@@ -112,7 +112,7 @@ func (a *App) serverPatternRow(pattern string) core.Node {
 				Content:    pattern,
 				Selectable: core.SelectableOn,
 				StyleFunc: func() core.Style {
-					return core.Style{FontFamily: core.FontMonospace, FontSize: 13, Color: a.roles().Text}
+					return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: 13, Color: a.roles().Text}
 				},
 			},
 		},

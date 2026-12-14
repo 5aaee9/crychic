@@ -454,7 +454,7 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 												MaxLines:    1,
 												Selectable:  core.SelectableOn,
 												StyleFunc: func() core.Style {
-													return core.Style{FontFamily: core.FontMonospace, FontSize: 12.5, Color: a.roles().TextMuted}
+													return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: 12.5, Color: a.roles().TextMuted}
 												},
 											}
 										},
@@ -568,7 +568,7 @@ func (a *App) inviterLine(cx *core.Scope, invite func() state.Invite) core.Node 
 						MaxLines:    1,
 						Selectable:  core.SelectableOn,
 						StyleFunc: func() core.Style {
-							return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: core.FontMonospace, FontSize: 12, Color: a.roles().TextSubtle}
+							return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: a.effectiveMonoFontFamily(), FontSize: 12, Color: a.roles().TextSubtle}
 						},
 					}
 				},

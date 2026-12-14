@@ -28,7 +28,7 @@ func (a *App) deviceCodeStep(cx *core.Scope, code matrix.DeviceCode, onCancel fu
 							Content:    code.UserCode,
 							Selectable: core.SelectableOn,
 							StyleFunc: func() core.Style {
-								return core.Style{FontFamily: core.FontMonospace, FontSize: 22, FontWeight: core.FontWeightBold, Color: a.roles().Text}
+								return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: 22, FontWeight: core.FontWeightBold, Color: a.roles().Text}
 							},
 						},
 						a.adwIconButtonFunc(cx, lucide.Copy, func() string { return locales.LoginCopyCode(cx) }, nil, func() {

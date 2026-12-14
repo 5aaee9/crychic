@@ -1788,6 +1788,15 @@ func (v *chatView) OnLanguageChanged() {
 	})
 }
 
+// OnFontChanged drops unmounted row heights after a live font switch
+// while preserving the current scroll anchor or bottom-follow state.
+func (v *chatView) OnFontChanged() {
+	v.reflow(func(l *chatLayout) bool {
+		l.InvalidateUnmountedHeights()
+		return true
+	})
+}
+
 func (v *chatView) OnScaleChanged(textScale, imageScale float32) {
 	v.reflow(func(l *chatLayout) bool { return l.SetScales(textScale, imageScale) })
 }

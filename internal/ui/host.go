@@ -391,3 +391,75 @@ func (a *App) setChatImageScale(pct int) {
 	a.chatImageScale.Set(pct)
 	a.prefsStore.Save(func(p *config.Preferences) { p.ChatImageScale = pct })
 }
+
+func (a *App) uiFontFamilyName() string {
+	if a.uiFontFamily == nil {
+		return ""
+	}
+	return a.uiFontFamily.Get()
+}
+
+func (a *App) chatFontFamilyName() string {
+	if a.chatFontFamily == nil {
+		return ""
+	}
+	return a.chatFontFamily.Get()
+}
+
+func (a *App) monoFontFamilyName() string {
+	if a.monoFontFamily == nil {
+		return ""
+	}
+	return a.monoFontFamily.Get()
+}
+
+func (a *App) effectiveUIFontFamily() string {
+	return config.FormatUIFontStack(a.uiFontFamilyName())
+}
+
+// effectiveUIFontFamilyOverride resets inherited chat typography back to the UI
+// font inside overlays (menus, popovers, tooltips) mounted under chat timelines.
+func (a *App) effectiveUIFontFamilyOverride() string {
+	if f := a.effectiveUIFontFamily(); f != "" {
+		return f
+	}
+	if a.chatFontFamilyName() != "" {
+		return "system-ui"
+	}
+	return ""
+}
+
+func (a *App) effectiveChatFontFamily() string {
+	return config.FormatChatFontStack(a.chatFontFamilyName(), a.uiFontFamilyName())
+}
+
+func (a *App) effectiveMonoFontFamily() string {
+	return config.FormatMonoFontStack(a.monoFontFamilyName())
+}
+
+func (a *App) setUIFontFamily(name string) {
+	name = config.NormalizeFontFamily(name)
+	if a.uiFontFamily.GetUntracked() == name {
+		return
+	}
+	a.uiFontFamily.Set(name)
+	a.prefsStore.Save(func(p *config.Preferences) { p.FontFamily = name })
+}
+
+func (a *App) setChatFontFamily(name string) {
+	name = config.NormalizeFontFamily(name)
+	if a.chatFontFamily.GetUntracked() == name {
+		return
+	}
+	a.chatFontFamily.Set(name)
+	a.prefsStore.Save(func(p *config.Preferences) { p.ChatFontFamily = name })
+}
+
+func (a *App) setMonoFontFamily(name string) {
+	name = config.NormalizeFontFamily(name)
+	if a.monoFontFamily.GetUntracked() == name {
+		return
+	}
+	a.monoFontFamily.Set(name)
+	a.prefsStore.Save(func(p *config.Preferences) { p.MonoFontFamily = name })
+}

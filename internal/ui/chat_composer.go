@@ -630,6 +630,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 											MinWidth:          core.Pt(0),
 											Height:            core.Pt(h),
 											Padding:           core.Edges{Left: 4, Top: 6, Right: 4, Bottom: 6},
+											FontFamily:        a.effectiveChatFontFamily(),
 											FontSize:          fontSize,
 											LineHeight:        lineH,
 											TextAlignVertical: core.TextAlignVerticalTop,

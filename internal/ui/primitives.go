@@ -196,6 +196,7 @@ func (a *App) tooltipBubble(text string, textFunc func() string) core.Node {
 				BorderCurve:  core.BorderCurveContinuous,
 				Padding:      core.Symmetric(4, 8),
 				MaxWidth:     core.Pt(280),
+				FontFamily:   a.effectiveUIFontFamilyOverride(),
 				Shadows: []core.BoxShadow{
 					{Offset: core.Point{Y: 2}, Blur: 8, Color: p.Shadow},
 				},
@@ -1323,8 +1324,9 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale f
 			textColor = p.TextSubtle
 		}
 	}
+	monoFont := a.effectiveMonoFontFamily()
 	codeBase := core.Style{
-		FontFamily:   "monospace",
+		FontFamily:   monoFont,
 		FontSize:     pt(13),
 		LineHeight:   pt(19),
 		Background:   p.Hover,
@@ -1395,7 +1397,7 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale f
 	case textview.PartCodeBlockScroll:
 		return core.Style{Padding: edgesXY(12, 10)}
 	case textview.PartCodeBlockCode:
-		return core.Style{FontFamily: "monospace", FontSize: pt(13), LineHeight: pt(19), Color: textColor}
+		return core.Style{FontFamily: monoFont, FontSize: pt(13), LineHeight: pt(19), Color: textColor}
 	case textview.PartCode:
 		return codeBase
 	case textview.PartKeyboard:

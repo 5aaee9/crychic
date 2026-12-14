@@ -424,7 +424,7 @@ func (s *settingsState) licenseDetailPage(cx *core.Scope) core.Node {
 				StyleFunc: func() core.Style {
 					p := s.app.roles()
 					return core.Style{
-						FontFamily:     core.FontMonospace,
+						FontFamily:     s.app.effectiveMonoFontFamily(),
 						FontSize:       12,
 						LineHeight:     18,
 						Color:          p.TextMuted,
@@ -479,7 +479,7 @@ func (s *settingsState) licenseDetailPage(cx *core.Scope) core.Node {
 								StyleFunc: func() core.Style {
 									p := s.app.roles()
 									return core.Style{
-										FontFamily:     core.FontMonospace,
+										FontFamily:     s.app.effectiveMonoFontFamily(),
 										FontSize:       12,
 										LineHeight:     18,
 										Color:          p.Text,

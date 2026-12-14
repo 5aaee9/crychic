@@ -245,7 +245,7 @@ func (a *App) sasView(cx *core.Scope, verification *core.Memo[state.Verification
 			cells = append(cells, core.Text{
 				Content: strconv.Itoa(d),
 				StyleFunc: func() core.Style {
-					return core.Style{FontFamily: core.FontMonospace, FontSize: 28, FontWeight: core.FontWeightBold, Color: a.roles().Text}
+					return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: 28, FontWeight: core.FontWeightBold, Color: a.roles().Text}
 				},
 			})
 		}

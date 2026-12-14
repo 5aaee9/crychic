@@ -161,3 +161,65 @@ func TestChatScalePreferences(t *testing.T) {
 		}
 	}
 }
+
+func TestFontFamilyPreferencesRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	p := DefaultPreferences()
+	if p.FontFamily != "" || p.ChatFontFamily != "" || p.MonoFontFamily != "" {
+		t.Fatalf("unexpected font defaults: %q %q %q", p.FontFamily, p.ChatFontFamily, p.MonoFontFamily)
+	}
+	p.FontFamily = "Inter"
+	p.ChatFontFamily = "Noto Serif CJK SC"
+	p.MonoFontFamily = "JetBrains Mono"
+	cloned := p.Clone()
+	if cloned.FontFamily != p.FontFamily || cloned.ChatFontFamily != p.ChatFontFamily || cloned.MonoFontFamily != p.MonoFontFamily {
+		t.Fatalf("Clone() dropped font fields: %+v", cloned)
+	}
+	if err := SavePreferences(dir, p); err != nil {
+		t.Fatalf("SavePreferences: %v", err)
+	}
+	got := LoadPreferences(dir)
+	if got.FontFamily != "Inter" || got.ChatFontFamily != "Noto Serif CJK SC" || got.MonoFontFamily != "JetBrains Mono" {
+		t.Fatalf("loaded fonts = (%q, %q, %q)", got.FontFamily, got.ChatFontFamily, got.MonoFontFamily)
+	}
+
+	raw := []byte(`{"font_family":"  Inter  ","chat_font_family":"Bad, Name","mono_font_family":"\"Quoted\""}`)
+	if err := os.WriteFile(filepath.Join(dir, "preferences.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got = LoadPreferences(dir)
+	if got.FontFamily != "Inter" || got.ChatFontFamily != "" || got.MonoFontFamily != "" {
+		t.Fatalf("normalized fonts = (%q, %q, %q), want (Inter, empty, empty)", got.FontFamily, got.ChatFontFamily, got.MonoFontFamily)
+	}
+}
+
+func TestFormatFontStacks(t *testing.T) {
+	if got := FormatUIFontStack(""); got != "" {
+		t.Errorf("FormatUIFontStack(empty) = %q, want empty", got)
+	}
+	if got := FormatUIFontStack("Inter"); got != `"Inter", system-ui` {
+		t.Errorf("FormatUIFontStack(Inter) = %q", got)
+	}
+	if got := FormatUIFontStack("Bad, Font"); got != "" {
+		t.Errorf("FormatUIFontStack(invalid) = %q, want empty", got)
+	}
+
+	for _, tc := range []struct{ chat, ui, want string }{
+		{"", "", ""},
+		{"", "Inter", `"Inter", system-ui`},
+		{"Literata", "", `"Literata", system-ui`},
+		{"Literata", "Inter", `"Literata", "Inter", system-ui`},
+		{"inter", "Inter", `"inter", system-ui`},
+	} {
+		if got := FormatChatFontStack(tc.chat, tc.ui); got != tc.want {
+			t.Errorf("FormatChatFontStack(%q, %q) = %q, want %q", tc.chat, tc.ui, got, tc.want)
+		}
+	}
+
+	if got := FormatMonoFontStack(""); got != "monospace" {
+		t.Errorf("FormatMonoFontStack(empty) = %q, want monospace", got)
+	}
+	if got := FormatMonoFontStack("JetBrains Mono"); got != `"JetBrains Mono", monospace` {
+		t.Errorf("FormatMonoFontStack(JetBrains Mono) = %q", got)
+	}
+}

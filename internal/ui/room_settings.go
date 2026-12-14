@@ -586,7 +586,7 @@ func (a *App) buildRoomSettingsSections(
 				StyleFunc: func() core.Style {
 					return core.Style{
 						FlexShrink: core.NoShrink,
-						FontFamily: core.FontMonospace,
+						FontFamily: a.effectiveMonoFontFamily(),
 						FontSize:   13,
 						Color:      a.roles().TextSubtle,
 					}
@@ -614,7 +614,7 @@ func (a *App) buildRoomSettingsSections(
 					FlexBasis:  core.Pt(0),
 					MinWidth:   core.Pt(64),
 					Height:     core.Pt(28),
-					FontFamily: core.FontMonospace,
+					FontFamily: a.effectiveMonoFontFamily(),
 					FontSize:   13,
 					Color:      a.roles().Text,
 				}
@@ -643,7 +643,7 @@ func (a *App) buildRoomSettingsSections(
 						StyleFunc: func() core.Style {
 							return core.Style{
 								MinWidth:   core.Pt(0),
-								FontFamily: core.FontMonospace,
+								FontFamily: a.effectiveMonoFontFamily(),
 								FontSize:   12.5,
 								Color:      a.roles().TextMuted,
 							}

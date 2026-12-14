@@ -494,7 +494,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 																		Content: "@user",
 																		StyleFunc: func() core.Style {
 																			return core.Style{
-																				FontFamily: core.FontMonospace,
+																				FontFamily: a.effectiveMonoFontFamily(),
 																				FontSize:   13,
 																				Color:      a.roles().TextSubtle,
 																			}
@@ -504,7 +504,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 																		Content: ":",
 																		StyleFunc: func() core.Style {
 																			return core.Style{
-																				FontFamily: core.FontMonospace,
+																				FontFamily: a.effectiveMonoFontFamily(),
 																				FontSize:   13,
 																				Color:      a.roles().TextFaint,
 																				Margin:     edgesXY(2, 0),
@@ -529,7 +529,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 																				},
 																				StyleFunc: func() core.Style {
 																					return core.Style{
-																						FontFamily: core.FontMonospace,
+																						FontFamily: a.effectiveMonoFontFamily(),
 																						FontSize:   13,
 																						FontWeight: core.FontWeightSemibold,
 																						Color:      a.roles().Text,

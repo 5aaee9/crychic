@@ -252,6 +252,18 @@ func (a *App) bindChatAutoFollowEffects(cx *core.Scope) {
 		}
 		a.chatView.OnLanguageChanged()
 	})
+
+	firstFont := true
+	cx.Effect(func() {
+		_ = a.uiFontFamilyName()
+		_ = a.chatFontFamilyName()
+		_ = a.monoFontFamilyName()
+		if firstFont {
+			firstFont = false
+			return
+		}
+		a.chatView.OnFontChanged()
+	})
 }
 
 // pinnedMessageBar renders a Telegram-style pinned message strip directly below
@@ -560,6 +572,7 @@ func (a *App) chatTimeline(
 								Direction:  core.Column,
 								FlexShrink: core.NoShrink,
 								Position:   core.Relative,
+								FontFamily: a.effectiveChatFontFamily(),
 							}
 						},
 						Children: []core.Node{

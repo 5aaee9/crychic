@@ -208,7 +208,7 @@ func (a *App) linkConfirmDialog(cx *core.Scope) core.Node {
 						ContentFunc: func() string { return truncateRunes(a.linkConfirmTarget.Get().URL, 200) },
 						Selectable:  core.SelectableOn,
 						StyleFunc: func() core.Style {
-							return core.Style{FontFamily: "monospace", FontSize: 12.5, LineHeight: 18, Color: a.roles().TextSecondary}
+							return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: 12.5, LineHeight: 18, Color: a.roles().TextSecondary}
 						},
 					},
 				},

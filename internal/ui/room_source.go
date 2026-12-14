@@ -327,7 +327,7 @@ func (a *App) roomSourceRow(cx *core.Scope, item func() roomSourceItem) core.Nod
 						ContentFunc: func() string { return item().Title },
 						MaxLines:    1,
 						StyleFunc: func() core.Style {
-							return core.Style{FontFamily: core.FontMonospace, FontSize: 13, Color: a.roles().Text}
+							return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: 13, Color: a.roles().Text}
 						},
 					},
 					core.Show{
@@ -337,7 +337,7 @@ func (a *App) roomSourceRow(cx *core.Scope, item func() roomSourceItem) core.Nod
 								ContentFunc: func() string { return item().Subtitle },
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
-									return core.Style{FontFamily: core.FontMonospace, FontSize: 12, Color: a.roles().TextMuted}
+									return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: 12, Color: a.roles().TextMuted}
 								},
 							}
 						},

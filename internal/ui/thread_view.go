@@ -181,6 +181,9 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 	cx.Effect(func() {
 		_ = a.chatTextScalePct()
 		_ = a.chatImageScalePct()
+		_ = a.uiFontFamilyName()
+		_ = a.chatFontFamilyName()
+		_ = a.monoFontFamilyName()
 		followScale = !firstScale && nearBottom && !dragging
 		firstScale = false
 	})
@@ -332,7 +335,13 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					core.View{
 						OnLayout: func(core.Bounds) { finishScale() },
-						Style:    core.Style{Width: core.Pct(100), Padding: core.Edges{Top: 8, Bottom: 8}},
+						StyleFunc: func() core.Style {
+							return core.Style{
+								Width:      core.Pct(100),
+								Padding:    core.Edges{Top: 8, Bottom: 8},
+								FontFamily: a.effectiveChatFontFamily(),
+							}
+						},
 						Children: []core.Node{
 							core.Show{
 								When: func() bool { return loadingOlder.Get() },

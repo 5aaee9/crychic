@@ -903,7 +903,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 								return core.Style{
 									FlexShrink: core.Shrink(1),
 									MinWidth:   core.Pt(0),
-									FontFamily: core.FontMonospace,
+									FontFamily: a.effectiveMonoFontFamily(),
 									FontSize:   12.5,
 									FontWeight: w,
 									Color:      c,

@@ -276,6 +276,7 @@ func (a *App) adwMessageContextMenu(
 					Background:   p.Popover,
 					BorderWidth:  1,
 					BorderColor:  p.Border,
+					FontFamily:   a.effectiveUIFontFamilyOverride(),
 					Overflow:     core.Hidden,
 					Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
 					Transition: core.Transition{
@@ -294,6 +295,7 @@ func (a *App) adwMessageContextMenu(
 				BorderWidth:  1,
 				BorderColor:  p.Border,
 				Color:        p.Text,
+				FontFamily:   a.effectiveUIFontFamilyOverride(),
 				Gap:          2,
 				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
 				Transition: core.Transition{

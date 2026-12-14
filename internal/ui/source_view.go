@@ -91,7 +91,7 @@ func (a *App) jsonSourceBlock(content func() string) core.Node {
 								StyleFunc: func() core.Style {
 									p := a.roles()
 									return core.Style{
-										FontFamily:     "monospace",
+										FontFamily:     a.effectiveMonoFontFamily(),
 										FontSize:       12,
 										LineHeight:     18,
 										Color:          p.Text,
