@@ -1976,7 +1976,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																			p := a.palette()
 																			c := p.Text
 																			if m := msgAt(); m != nil {
-																				if m.DecryptionError != "" || m.UnsupportedType != "" {
+																				if m.DecryptionError != "" || m.UnsupportedType != "" || m.Unrenderable {
 																					c = p.Overlay1
 																				}
 																			}

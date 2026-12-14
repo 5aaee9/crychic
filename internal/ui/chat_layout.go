@@ -200,12 +200,17 @@ func (l *chatLayout) estimateChatRowHeight(r chatRow) core.Points {
 	if showMessageBodyText(m) {
 		h += cautionsHeight(m, l.textScale)
 	}
-	if showMessageBodyText(m) && (m.Body != "" || m.DecryptionError != "" || m.UnsupportedType != "") {
+	if showMessageBodyText(m) && (m.Body != "" || m.DecryptionError != "" || m.UnsupportedType != "" || m.Unrenderable) {
 		charsPerLine := max(1, int(max(core.Points(180), width-96)/pt(7.5)))
 		// Count each paragraph's wrapped lines in place: this runs for every
 		// unmeasured row on every timeline update, so it must not allocate.
 		lines := 0
-		for body := m.Body; ; {
+		body := m.Body
+		if m.Unrenderable {
+			// One line of placeholder, whatever the body says.
+			body = ""
+		}
+		for {
 			para, rest, more := strings.Cut(body, "\n")
 			lines += max(1, (utf8.RuneCountInString(para)+charsPerLine-1)/charsPerLine)
 			if !more {

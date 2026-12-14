@@ -120,6 +120,7 @@ func (a *App) startReplyToMessage(cs *composerState, m *state.Message) {
 		IsSticker:       m.IsSticker,
 		IsRedacted:      m.IsRedacted,
 		UnsupportedType: unsupportedType,
+		Unrenderable:    m.Unrenderable && !m.IsRedacted,
 		ColorIndex:      m.SenderColorIdx,
 		Resolved:        true,
 	})
@@ -270,6 +271,7 @@ func (a *App) resolveReplyTargetMessage(roomID id.RoomID, ref *state.ReplyRef) (
 		SenderColorIdx:  ref.ColorIndex,
 		Body:            ref.Snippet,
 		UnsupportedType: ref.UnsupportedType,
+		Unrenderable:    ref.Unrenderable,
 	}, false
 }
 

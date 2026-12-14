@@ -420,6 +420,9 @@ func formatMessageBodyText(msgs locales.Messages, m *state.Message) string {
 	if m.UnsupportedType != "" {
 		return msgs.MsgUnsupportedType(m.UnsupportedType)
 	}
+	if m.Unrenderable {
+		return msgs.MsgUnableToLoad()
+	}
 	return m.Body
 }
 
@@ -443,6 +446,8 @@ func formatMessagePreview(msgs locales.Messages, p state.MessagePreview) (sender
 			return sender, msgs.MsgUnsupportedType(p.Text)
 		}
 		return sender, msgs.MsgUnsupported()
+	case state.PreviewUnrenderable:
+		return sender, msgs.MsgUnableToLoad()
 	case state.PreviewSticker:
 		return sender, msgs.PreviewSticker()
 	case state.PreviewGallery:
@@ -519,6 +524,9 @@ func formatReplyRefSnippet(msgs locales.Messages, ref *state.ReplyRef) string {
 	}
 	if ref.UnsupportedType != "" {
 		return msgs.MsgUnsupportedType(ref.UnsupportedType)
+	}
+	if ref.Unrenderable {
+		return msgs.MsgUnableToLoad()
 	}
 	if ref.MsgType == string(event.MsgLocation) {
 		return formatLocationPreview(msgs, ref.Snippet)

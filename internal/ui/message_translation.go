@@ -189,7 +189,7 @@ func expectedTranslationFormat(message *state.Message) translation.TextFormat {
 
 func translatableMessage(message *state.Message) bool {
 	return message != nil && !message.IsRedacted && !message.IsPending && message.DecryptionError == "" &&
-		!message.IsSticker && message.EventID != "" &&
+		!message.Unrenderable && !message.IsSticker && message.EventID != "" &&
 		!(message.MediaMXC != "" && message.MediaFilename != "" && message.Body == message.MediaFilename &&
 			strings.TrimSpace(message.FormattedBody) == "") &&
 		(strings.TrimSpace(message.Body) != "" || strings.TrimSpace(message.FormattedBody) != "")

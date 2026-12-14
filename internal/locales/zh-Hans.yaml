@@ -810,6 +810,7 @@ msgKeyRerequested: 已重新请求密钥
 msgRerequestKeyFailed: "无法请求密钥：{err}"
 msgUnsupported: 不支持的消息
 msgUnsupportedType: "不支持的消息（{type}）"
+msgUnableToLoad: 无法加载消息
 
 # Message previews
 previewYou: 你

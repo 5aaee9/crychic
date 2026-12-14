@@ -49,7 +49,7 @@ func (item linkAttachment) key() string {
 // once, read through the same link rewriting its row renders with, so
 // Matrix permalinks stay pills and are left out.
 func messageLinks(m *state.Message) []string {
-	if m == nil || m.IsRedacted || m.DecryptionError != "" || m.UnsupportedType != "" {
+	if m == nil || m.IsRedacted || m.DecryptionError != "" || m.UnsupportedType != "" || m.Unrenderable {
 		return nil
 	}
 	switch event.MessageType(m.MsgType) {

@@ -916,6 +916,7 @@ msgKeyRerequested: Key requested
 msgRerequestKeyFailed: "Failed to request key: {err}"
 msgUnsupported: Unsupported message
 msgUnsupportedType: "Unsupported message ({type})"
+msgUnableToLoad: Unable to load message
 
 # Message previews (sidebar, replies, pins, notifications)
 previewYou: You
