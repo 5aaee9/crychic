@@ -177,6 +177,11 @@ type chatView struct {
 	// so scrolling and measuring within one model never re-clone a row.
 	snapModel *chatTimelineModel
 	rowSnaps  map[string]chatRowSnapshot
+	pubValid  bool
+	pubModel  *chatTimelineModel
+	pubFirst  int
+	pubLast   int
+	pubCx     *core.Scope
 
 	roomID           id.RoomID
 	focusedSession   uint64
@@ -281,6 +286,10 @@ func (v *chatView) ResetForAccountSwitch() {
 	v.model = nil
 	v.snapModel = nil
 	v.rowSnaps = nil
+	v.pubValid = false
+	v.pubModel = nil
+	v.pubFirst, v.pubLast = -1, -1
+	v.pubCx = nil
 	v.lastStamp = chatSourceStamp{}
 	v.roomID = ""
 	v.focusedSession = 0
@@ -337,6 +346,10 @@ func (v *chatView) BindSignals(cx *core.Scope) {
 	v.dayPill = newChatDayPill(cx)
 	v.groupSlots = make(map[string]*chatGroupSlot)
 	v.rowSlots = make(map[string]*chatRowSlot)
+	v.pubValid = false
+	v.pubModel = nil
+	v.pubFirst, v.pubLast = -1, -1
+	v.pubCx = nil
 	v.mu.Unlock()
 	v.publishWindow()
 }
@@ -544,6 +557,9 @@ func (v *chatView) resetRoomStateLocked(nextRoomID id.RoomID) {
 
 	v.layout.Reset()
 	v.model = nil
+	v.pubValid = false
+	v.pubModel = nil
+	v.pubFirst, v.pubLast = -1, -1
 	v.lastStamp = chatSourceStamp{}
 	v.mode = chatModeFreeScroll
 	v.pin = chatPinTarget{}
@@ -794,49 +810,88 @@ func (v *chatView) rowSnapshotLocked(m *chatTimelineModel, row chatRow) chatRowS
 
 func (v *chatView) publishWindow() {
 	v.mu.Lock()
-	win := v.layout.ComputeWindow(v.scrollY)
-	v.targetTopSpacer = win.TopSpacer
+	first, last, topSpacer, bottomSpacer := v.layout.windowRange(v.scrollY)
+	v.targetTopSpacer = topSpacer
 	m := v.model
 	scrollY := v.scrollY
 	totalH := v.layout.TotalHeight()
-	empty := m.Len() == 0
-	var hasMoreOlder, hasEndFooter bool
-	if m != nil {
-		hasMoreOlder = m.Source.HasMoreOlder
-		hasEndFooter = m.Source.HasEndFooter
-	}
 	focused := v.focusedSession != 0
 	away := v.computeAwayFromBottomLocked()
 
 	cx := v.bindCx
 	topSig := v.topSpacerSig
 	totalSig := v.totalHSig
+	focusedSig := v.focusedSig
+	awaySig := v.awayFromBottomSig
+	prof := v.prof
+
+	// Fast path: when the immutable model and mounted range [first..last] are
+	// unchanged (intra-window scroll or row measurement), skip groupMountedRows,
+	// snapshot cloning, and slot sweeps; only update spacer/height/status signals.
+	if v.pubValid && v.pubModel == m && v.pubFirst == first && v.pubLast == last && v.pubCx == cx {
+		v.mu.Unlock()
+		if prof != nil {
+			prof.NoteWindowOffsets(float32(topSpacer), float32(bottomSpacer), float32(scrollY))
+		}
+		if cx == nil {
+			return
+		}
+		cx.Untrack(func() {
+			topChg := topSig != nil && topSig.GetUntracked() != topSpacer
+			totalChg := totalSig != nil && totalSig.GetUntracked() != totalH
+			focusedChg := focusedSig != nil && focusedSig.GetUntracked() != focused
+			awayChg := awaySig != nil && awaySig.GetUntracked() != away
+			if !topChg && !totalChg && !focusedChg && !awayChg {
+				return
+			}
+			cx.Batch(func() {
+				if topChg {
+					topSig.Set(topSpacer)
+				}
+				if totalChg {
+					totalSig.Set(totalH)
+				}
+				if focusedChg {
+					focusedSig.Set(focused)
+				}
+				if awayChg {
+					awaySig.Set(away)
+				}
+			})
+		})
+		return
+	}
+
+	empty := m.Len() == 0
+	var hasMoreOlder, hasEndFooter bool
+	if m != nil {
+		hasMoreOlder = m.Source.HasMoreOlder
+		hasEndFooter = m.Source.HasEndFooter
+	}
 	groupsSig := v.groupsSig
 	emptySig := v.emptySig
 	hasMoreSig := v.hasMoreOlderSig
 	endFooterSig := v.hasEndFooterSig
-	focusedSig := v.focusedSig
-	awaySig := v.awayFromBottomSig
-	prof := v.prof
 
 	var activeKeys []string
 	var groupItems []chatGroupItem
 	var groupPlans []groupPublishPlan
 	var rowSnaps map[string]chatRowSnapshot
 
-	if m != nil && win.First >= 0 && win.Last >= win.First && win.Last < m.Len() {
-		count := win.Last - win.First + 1
+	if m != nil && first >= 0 && last >= first && last < m.Len() {
+		count := last - first + 1
 		if prof != nil {
 			activeKeys = make([]string, count)
 			for i := 0; i < count; i++ {
-				activeKeys[i] = m.Rows[win.First+i].Key
+				activeKeys[i] = m.Rows[first+i].Key
 			}
 		}
 		if cx != nil {
-			groupItems = make([]chatGroupItem, len(win.Groups))
-			groupPlans = make([]groupPublishPlan, len(win.Groups))
+			groups := v.layout.groupMountedRows(first, last)
+			groupItems = make([]chatGroupItem, len(groups))
+			groupPlans = make([]groupPublishPlan, len(groups))
 			rowSnaps = make(map[string]chatRowSnapshot, count)
-			for gi, g := range win.Groups {
+			for gi, g := range groups {
 				hasAvatar := g.HeadIdx >= 0 && g.HeadIdx < m.Len()
 				groupItems[gi] = chatGroupItem{Key: g.Key, HasAvatar: hasAvatar}
 				rkeys := make([]string, len(g.RowIndices))
@@ -858,10 +913,15 @@ func (v *chatView) publishWindow() {
 			}
 		}
 	}
+	v.pubValid = true
+	v.pubModel = m
+	v.pubFirst = first
+	v.pubLast = last
+	v.pubCx = cx
 	v.mu.Unlock()
 
 	if prof != nil {
-		prof.NoteWindow(float32(win.TopSpacer), float32(win.BottomSpacer), float32(scrollY), activeKeys)
+		prof.NoteWindow(float32(topSpacer), float32(bottomSpacer), float32(scrollY), activeKeys)
 	}
 	if cx == nil {
 		return
@@ -904,8 +964,8 @@ func (v *chatView) publishWindow() {
 				slot.active = true
 			}
 
-			if topSig != nil && topSig.GetUntracked() != win.TopSpacer {
-				topSig.Set(win.TopSpacer)
+			if topSig != nil && topSig.GetUntracked() != topSpacer {
+				topSig.Set(topSpacer)
 			}
 			if totalSig != nil && totalSig.GetUntracked() != totalH {
 				totalSig.Set(totalH)
@@ -1409,22 +1469,26 @@ func (v *chatView) installModelWith(model *chatTimelineModel, opts chatInstallOp
 	totalH := v.layout.TotalHeight()
 	curY := v.scrollY
 	hasPin := v.mode == chatModePinned || v.mode == chatModeAnimatingJump
-	win := v.layout.ComputeWindow(v.scrollY)
+	var winFirst, winLast int
+	var winTopSpacer, winBotSpacer core.Points
+	if prof != nil {
+		winFirst, winLast, winTopSpacer, winBotSpacer = v.layout.windowRange(v.scrollY)
+	}
 	loadMore := v.loadMoreAtTopLocked("SetMessages")
 	loadMoreEnd := v.loadMoreAtEndLocked("SetMessages")
 	v.mu.Unlock()
 
 	if prof != nil {
 		visCount := 0
-		if win.First >= 0 && win.Last >= win.First {
-			visCount = win.Last - win.First + 1
+		if winFirst >= 0 && winLast >= winFirst {
+			visCount = winLast - winFirst + 1
 		}
-		prof.NoteSetMessages(string(rid), model.Len(), float32(win.TopSpacer), float32(win.BottomSpacer), float32(curY))
+		prof.NoteSetMessages(string(rid), model.Len(), float32(winTopSpacer), float32(winBotSpacer), float32(curY))
 		prof.Record(uiprof.ActorUI, "vlist.set_messages", string(rid), map[string]any{
 			"old_count": oldCount, "new_count": model.Len(), "same_room": sameRoom,
 			"keep_bottom": opts.keepBottom, "has_pin": hasPin, "total_h": float32(totalH),
-			"top_spacer": float32(win.TopSpacer), "prev_top_spacer": float32(prevTargetTopSpacer),
-			"bot_spacer": float32(win.BottomSpacer), "vis_first": win.First, "vis_last": win.Last,
+			"top_spacer": float32(winTopSpacer), "prev_top_spacer": float32(prevTargetTopSpacer),
+			"bot_spacer": float32(winBotSpacer), "vis_first": winFirst, "vis_last": winLast,
 			"vis_count": visCount, "scroll_y": float32(curY), "will_scroll": scrollTo != nil,
 			"has_anchor": hasAnchor, "anchor_key": anchorKey, "anchor_screen_y": float32(anchorScreenY),
 			"anchor_shift": float32(anchorShift), "has_platform_scroll": hasPlat,

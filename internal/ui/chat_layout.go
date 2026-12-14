@@ -520,20 +520,20 @@ func (l *chatLayout) ViewportMeasured(scrollY core.Points) bool {
 	return true
 }
 
-// ComputeWindow resolves the mounted row range with 1.5/0.5-screen hysteresis
-// and groups mounted rows into message-group boxes with stable keys.
-func (l *chatLayout) ComputeWindow(scrollY core.Points) chatWindow {
+// windowRange resolves the mounted row bounds and spacer heights with
+// 1.5/0.5-screen hysteresis without allocating group boxes.
+func (l *chatLayout) windowRange(scrollY core.Points) (first, last int, topSpacer, bottomSpacer core.Points) {
 	n := l.model.Len()
 	if n == 0 {
 		l.winFirst, l.winLast = -1, -1
 		clear(l.rowGroup)
-		return chatWindow{First: -1, Last: -1}
+		return -1, -1, 0, 0
 	}
 	vpH := l.viewportH
 	if vpH <= 0 {
 		vpH = 600
 	}
-	first, last := l.winFirst, l.winLast
+	first, last = l.winFirst, l.winLast
 	refill := vpH * chatRefillScreens
 	valid := first >= 0 && last >= first && last < n &&
 		(first == 0 || scrollY-l.OffsetAt(first) >= refill) &&
@@ -545,13 +545,23 @@ func (l *chatLayout) ComputeWindow(scrollY core.Points) chatWindow {
 		if first < 0 {
 			l.winFirst, l.winLast = -1, -1
 			clear(l.rowGroup)
-			return chatWindow{First: -1, Last: -1}
+			return -1, -1, 0, 0
 		}
 		l.winFirst, l.winLast = first, last
 	}
 
-	topSpacer := max(core.Points(0), l.OffsetAt(first)-chatPadTop)
-	bottomSpacer := max(core.Points(0), l.totalH-(l.OffsetAt(last)+l.rowH[last]))
+	topSpacer = max(core.Points(0), l.OffsetAt(first)-chatPadTop)
+	bottomSpacer = max(core.Points(0), l.totalH-(l.OffsetAt(last)+l.rowH[last]))
+	return first, last, topSpacer, bottomSpacer
+}
+
+// ComputeWindow resolves the mounted row range with 1.5/0.5-screen hysteresis
+// and groups mounted rows into message-group boxes with stable keys.
+func (l *chatLayout) ComputeWindow(scrollY core.Points) chatWindow {
+	first, last, topSpacer, bottomSpacer := l.windowRange(scrollY)
+	if first < 0 {
+		return chatWindow{First: -1, Last: -1}
+	}
 	groups := l.groupMountedRows(first, last)
 	return chatWindow{
 		TopSpacer:    topSpacer,

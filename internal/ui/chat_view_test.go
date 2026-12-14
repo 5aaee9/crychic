@@ -1259,3 +1259,79 @@ func TestChatViewBatchedRowLayoutDoesNotOverwriteExpectedYBeforeFlush(t *testing
 		t.Fatalf("after resize expectedY = %.2f, want %.2f", afterExp, wantY)
 	}
 }
+
+func TestChatViewPublishWindowFastPathUpdatesOffsetsWithoutRebuildingGroups(t *testing.T) {
+	t0 := time.Date(2026, 12, 14, 10, 0, 0, 0, time.UTC)
+	rid := id.RoomID("!fastpub:example.org")
+	raw := make([]*state.Message, 120)
+	for i := range raw {
+		raw[i] = &state.Message{
+			EventID:    id.EventID(fmt.Sprintf("$fp%d", i)),
+			RoomID:     rid,
+			Sender:     "@alice:example.org",
+			SenderName: "Alice",
+			Timestamp:  t0.Add(time.Duration(i) * 5 * time.Minute),
+			Body:       fmt.Sprintf("fast path msg %d", i),
+		}
+	}
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "FastPub", HistoryStart: state.HistoryReached}
+		s.Timelines[rid] = raw
+		s.TimelineRev[rid] = 1
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+	app.Advance(0)
+
+	// Clear memoized rowSnaps without changing pubValid/pubModel/pubFirst/pubLast:
+	// if publishWindow takes the fast path, it must update totalHSig without touching rowSnaps.
+	a.chatView.mu.Lock()
+	if !a.chatView.pubValid {
+		a.chatView.mu.Unlock()
+		t.Fatal("expected pubValid=true after initial publish")
+	}
+	pubFirst, pubLast := a.chatView.pubFirst, a.chatView.pubLast
+	a.chatView.rowSnaps = make(map[string]chatRowSnapshot)
+	midKey := a.chatView.model.Rows[pubLast].Key
+	prevTotal := a.chatView.layout.TotalHeight()
+	a.chatView.mu.Unlock()
+
+	a.chatView.OnRowMeasured(midKey, 0, 180)
+	app.Advance(0)
+
+	a.chatView.mu.Lock()
+	snapsRebuilt := len(a.chatView.rowSnaps)
+	sameRange := a.chatView.pubFirst == pubFirst && a.chatView.pubLast == pubLast
+	newTotal := a.chatView.layout.TotalHeight()
+	a.chatView.mu.Unlock()
+
+	if !sameRange {
+		t.Fatalf("expected row height tweak to stay within [%d..%d]", pubFirst, pubLast)
+	}
+	if snapsRebuilt != 0 {
+		t.Fatalf("fast-path publishWindow unexpectedly rebuilt %d row snapshots", snapsRebuilt)
+	}
+	if gotSig := a.chatView.totalHSig.GetUntracked(); gotSig != newTotal || newTotal == prevTotal {
+		t.Fatalf("totalHSig = %v, layout.TotalHeight = %v (prev %v)", gotSig, newTotal, prevTotal)
+	}
+
+	// Scrolling far enough to shift the window must take the full path and repopulate rowSnaps.
+	a.chatView.OnScroll(nil, core.ScrollEvent{
+		Offset:      core.Point{Y: 0},
+		ContentSize: core.Size{Width: 600, Height: newTotal},
+		Size:        core.Size{Width: 600, Height: 500},
+	})
+	a.chatView.mu.Lock()
+	shiftedFirst := a.chatView.pubFirst
+	snapsAfterShift := len(a.chatView.rowSnaps)
+	a.chatView.mu.Unlock()
+	if shiftedFirst != 0 || snapsAfterShift == 0 {
+		t.Fatalf("window shift to top failed full publish: pubFirst=%d rowSnaps=%d", shiftedFirst, snapsAfterShift)
+	}
+}

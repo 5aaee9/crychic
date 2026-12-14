@@ -118,6 +118,17 @@ func (m *chatTraceMonitor) NoteSetMessages(room string, msgCount int, targetTop,
 	m.geom.LastMutationAt = time.Now()
 }
 
+func (m *chatTraceMonitor) NoteWindowOffsets(targetTop, targetBot, scrollY float32) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.geom.TargetTopSpacerH = targetTop
+	m.geom.TargetBotSpacerH = targetBot
+	m.geom.LastScrollY = scrollY
+	m.mu.Unlock()
+}
+
 func (m *chatTraceMonitor) NoteWindow(targetTop, targetBot, scrollY float32, activeKeys []string) {
 	if m == nil {
 		return
