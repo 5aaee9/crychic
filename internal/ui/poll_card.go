@@ -184,7 +184,7 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 							Gap:          10,
 							Padding:      edgesXY(8, 6),
 							CornerRadius: 8,
-							FocusVisible: &core.Style{OutlineWidth: 2, OutlineColor: p.FocusRing},
+							FocusVisible: &core.Style{OutlineWidth: 2, OutlineColor: p.Focus},
 						}
 						if canVote() {
 							st.Cursor = core.CursorPointer
@@ -249,7 +249,7 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 														p := a.palette()
 														fill := p.TextFaint
 														if highlighted() {
-															fill = p.Blue
+															fill = p.Accent
 														}
 														return core.Style{Width: core.Pct(float32(100 * share())), Height: core.Pct(100), CornerRadius: 2, Background: fill}
 													},
@@ -408,7 +408,7 @@ func (a *App) pollIndicator(picked, multiple func() bool) core.Node {
 				st.CornerRadius = 5
 			}
 			if picked() {
-				st.Background = p.Blue
+				st.Background = p.Accent
 			} else {
 				st.BorderWidth = 1.5
 				st.BorderColor = p.TextFaint
@@ -422,7 +422,7 @@ func (a *App) pollIndicator(picked, multiple func() bool) core.Node {
 					return core.Icon{
 						SVG: lucide.Check(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 12, Color: a.palette().AccentFG}
+							return core.Style{FontSize: 12, Color: a.palette().OnAccent}
 						},
 					}
 				},

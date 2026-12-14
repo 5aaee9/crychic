@@ -98,7 +98,7 @@ func (s *settingsState) privacyPage(pageCx *core.Scope) core.Node {
 									core.Show{
 										When: s.savingBlockInvites.Get,
 										Then: func(pageCx *core.Scope) core.Node {
-											return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return s.app.palette().Blue }}
+											return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return s.app.palette().Accent }}
 										},
 									},
 								},

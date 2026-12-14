@@ -197,7 +197,7 @@ func (a *App) aboutEntityPill(cx *core.Scope, ent aboutEntity) core.Node {
 				return core.Style{
 					Width:          core.Pt(entityPillAvatarSize),
 					Height:         core.Pt(entityPillAvatarSize),
-					Background:     a.palette().UserColor(colorIdx),
+					Background:     a.palette().IdentityColor(colorIdx),
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
 				}

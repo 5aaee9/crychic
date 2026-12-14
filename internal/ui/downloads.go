@@ -601,7 +601,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 							p := a.palette()
 							c := p.TextMuted
 							if item().Status == downloadFailed {
-								c = p.Red
+								c = p.Danger
 							}
 							return core.Style{FontSize: 11.5, Color: c}
 						},
@@ -620,7 +620,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 								Indeterminate: func() bool { return item().Total <= 0 },
 								Size:          20,
 								LineWidth:     2.2,
-								Tint:          func() core.Color { return a.palette().Blue },
+								Tint:          func() core.Color { return a.palette().Accent },
 							},
 						},
 					}

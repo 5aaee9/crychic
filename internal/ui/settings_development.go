@@ -67,7 +67,7 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 					core.Show{
 						When: func() bool { return s.app.diagnosticState.Get() == diagnosticLeaving },
 						Then: func(pageCx *core.Scope) core.Node {
-							return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return s.app.palette().Blue }})
+							return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return s.app.palette().Accent }})
 						},
 						Else: func(pageCx *core.Scope) core.Node {
 							return adwRowTrailingIcon(core.Icon{
@@ -105,7 +105,7 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 					core.Show{
 						When: s.app.diagnosticsExporting.Get,
 						Then: func(pageCx *core.Scope) core.Node {
-							return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return s.app.palette().Blue }})
+							return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return s.app.palette().Accent }})
 						},
 						Else: func(pageCx *core.Scope) core.Node {
 							return adwRowTrailingIcon(core.Icon{

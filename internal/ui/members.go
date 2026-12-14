@@ -244,7 +244,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 									p := a.palette()
 									c := p.TextSubtle
 									if it, ok := itemAt(); ok && it.accent {
-										c = p.Blue
+										c = p.Accent
 									}
 									return core.Style{
 										FontSize:   12,
@@ -327,7 +327,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 														p := a.palette()
 														c := p.TextSecondary
 														if it, ok := itemAt(); ok && it.member.PowerLevel >= 50 {
-															c = p.UserColor(it.member.ColorIndex)
+															c = p.IdentityColor(it.member.ColorIndex)
 														}
 														return core.Style{
 															FlexShrink: core.Shrink(1),

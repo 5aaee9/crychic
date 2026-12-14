@@ -792,7 +792,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 							core.Show{
 								When: func() bool { return showOriginal.Get() && origRes.Loading() },
 								Then: func(cx *core.Scope) core.Node {
-									return a.mediaProgressRing(origProgress.Get, 13, 1.8, func() core.Color { return a.palette().Blue })
+									return a.mediaProgressRing(origProgress.Get, 13, 1.8, func() core.Color { return a.palette().Accent })
 								},
 							},
 							core.Text{
@@ -857,7 +857,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 									return nsui.Spinner{
 										Size:      15,
 										LineWidth: 2,
-										Tint:      func() core.Color { return a.palette().Blue },
+										Tint:      func() core.Color { return a.palette().Accent },
 									}
 								},
 								Else: func(cx *core.Scope) core.Node {
@@ -941,7 +941,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 										},
 										Size:      17,
 										LineWidth: 2.2,
-										Tint:      func() core.Color { return a.palette().Blue },
+										Tint:      func() core.Color { return a.palette().Accent },
 									}
 								},
 								Else: func(cx *core.Scope) core.Node {
@@ -956,7 +956,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 											p := a.palette()
 											c := p.TextSecondary
 											if dl, ok := dlState(); ok && dl.Status == downloadDone && dl.Path != "" {
-												c = p.Green
+												c = p.Success
 											}
 											return core.Style{FontSize: 16, Color: c}
 										},
@@ -1437,7 +1437,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 																		})
 																	},
 																	Else: func(*core.Scope) core.Node {
-																		return a.mediaProgressRing(previewProgress.Get, 28, 2.5, func() core.Color { return a.palette().Blue })
+																		return a.mediaProgressRing(previewProgress.Get, 28, 2.5, func() core.Color { return a.palette().Accent })
 																	},
 																}
 															},
@@ -1459,8 +1459,8 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 																	Width:       core.Pt(cr.Size.Width),
 																	Height:      core.Pt(cr.Size.Height),
 																	BorderWidth: 2,
-																	BorderColor: a.palette().Blue,
-																	Background:  a.palette().Blue.Faded(0.14),
+																	BorderColor: a.palette().Accent,
+																	Background:  a.palette().Accent.Faded(0.14),
 																}
 															},
 														}

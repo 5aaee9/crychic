@@ -211,7 +211,7 @@ func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node
 								Width:        core.Pt(3),
 								Height:       core.Pt(22),
 								CornerRadius: 3,
-								Background:   a.palette().Blue,
+								Background:   a.palette().Accent,
 							}
 						},
 					}
@@ -263,7 +263,7 @@ func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node
 										Width:        core.Pt(10),
 										Height:       core.Pt(10),
 										CornerRadius: 999,
-										Background:   p.Blue,
+										Background:   p.Accent,
 										BorderWidth:  2,
 										BorderColor:  p.Rail,
 									}
@@ -550,7 +550,7 @@ func (a *App) spaceInviteRailButton(cx *core.Scope, item func() state.Invite) co
 								Width:        core.Pt(3),
 								Height:       core.Pt(22),
 								CornerRadius: 3,
-								Background:   a.palette().Blue,
+								Background:   a.palette().Accent,
 							}
 						},
 					}
@@ -595,7 +595,7 @@ func (a *App) spaceInviteRailButton(cx *core.Scope, item func() state.Invite) co
 										Width:        core.Pt(10),
 										Height:       core.Pt(10),
 										CornerRadius: 999,
-										Background:   p.Blue,
+										Background:   p.Accent,
 										BorderWidth:  2,
 										BorderColor:  p.Rail,
 									}

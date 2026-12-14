@@ -696,7 +696,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 			u := snap()
 			bc := p.Border
 			if u.Status == uploadFailed {
-				bc = p.Red
+				bc = p.Danger
 			}
 			return core.Style{
 				Direction:    core.Row,
@@ -816,7 +816,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 													if snap().Thumb != nil {
 														return core.RGB(0xffffff)
 													}
-													return a.palette().Blue
+													return a.palette().Accent
 												},
 											},
 										},
@@ -848,7 +848,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 													p := a.palette()
 													c := p.TextSecondary
 													if snap().Status == uploadFailed {
-														c = p.Red
+														c = p.Danger
 													}
 													return core.Style{FontSize: 16, Color: c}
 												},
@@ -911,9 +911,9 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 									c := p.TextMuted
 									switch snap().Status {
 									case uploadActive:
-										c = p.Blue
+										c = p.Accent
 									case uploadFailed:
-										c = p.Red
+										c = p.Danger
 									}
 									return core.Style{
 										FontSize: 11,
@@ -952,7 +952,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 							core.Icon{
 								SVG: lucide.RotateCw(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13, Color: a.palette().Blue}
+									return core.Style{FontSize: 13, Color: a.palette().Accent}
 								},
 							},
 						},

@@ -212,7 +212,7 @@ func (a *App) verificationSpinner() core.Node {
 	return core.View{
 		Style: core.Style{Height: core.Pt(48), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 		Children: []core.Node{
-			nsui.Spinner{Size: 32, LineWidth: 3, Tint: func() core.Color { return a.palette().Blue }},
+			nsui.Spinner{Size: 32, LineWidth: 3, Tint: func() core.Color { return a.palette().Accent }},
 		},
 	}
 }
@@ -325,7 +325,7 @@ func (a *App) verifyDeviceStep(
 				core.Show{
 					When: spinning,
 					Then: func(cx *core.Scope) core.Node {
-						return nsui.Spinner{Size: 16, LineWidth: 2, Tint: func() core.Color { return a.palette().Blue }}
+						return nsui.Spinner{Size: 16, LineWidth: 2, Tint: func() core.Color { return a.palette().Accent }}
 					},
 					Else: func(cx *core.Scope) core.Node {
 						return core.Icon{

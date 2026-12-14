@@ -84,7 +84,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 										JustifyContent: core.JustifyCenter,
 									},
 									Children: []core.Node{
-										nsui.Spinner{Size: 18, LineWidth: 2, Tint: func() core.Color { return s.app.palette().Blue }},
+										nsui.Spinner{Size: 18, LineWidth: 2, Tint: func() core.Color { return s.app.palette().Accent }},
 									},
 								}
 							},
@@ -115,7 +115,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 													CornerRadius:   7,
 													Background:     p.Field,
 													BorderWidth:    1,
-													BorderColor:    p.FocusRing,
+													BorderColor:    p.Focus,
 													JustifyContent: core.JustifyCenter,
 												}
 											},
@@ -136,7 +136,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 									core.Show{
 										When: s.savingName.Get,
 										Then: func(cx *core.Scope) core.Node {
-											return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return s.app.palette().Blue }})
+											return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return s.app.palette().Accent }})
 										},
 										Else: func(cx *core.Scope) core.Node {
 											return core.View{
@@ -147,7 +147,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 													p := s.app.palette()
 													bg := p.Hover
 													if s.hasNameChanges() {
-														bg = p.Blue
+														bg = p.Accent
 													}
 													return core.Style{
 														Width:          core.Pt(32),
@@ -166,7 +166,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 															p := s.app.palette()
 															c := p.TextMuted
 															if s.hasNameChanges() {
-																c = p.AccentFG
+																c = p.OnAccent
 															}
 															return core.Style{FontSize: 15, Color: c}
 														},
@@ -294,7 +294,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 															return core.Style{
 																FontSize:   11.5,
 																FontWeight: core.FontWeightMedium,
-																Color:      s.app.palette().Red,
+																Color:      s.app.palette().Danger,
 															}
 														},
 													},
@@ -340,7 +340,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 									core.Show{
 										When: s.savingBio.Get,
 										Then: func(cx *core.Scope) core.Node {
-											return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return s.app.palette().Blue }})
+											return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return s.app.palette().Accent }})
 										},
 										Else: func(cx *core.Scope) core.Node {
 											return core.View{
@@ -463,7 +463,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 																	return core.Style{
 																		FontSize:   11.5,
 																		FontWeight: core.FontWeightMedium,
-																		Color:      s.app.palette().Red,
+																		Color:      s.app.palette().Danger,
 																	}
 																},
 															},
@@ -511,7 +511,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 									core.Show{
 										When: s.savingTimeZone.Get,
 										Then: func(cx *core.Scope) core.Node {
-											return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return s.app.palette().Blue }})
+											return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return s.app.palette().Accent }})
 										},
 										Else: func(cx *core.Scope) core.Node {
 											return core.View{
@@ -583,7 +583,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 									core.Show{
 										When: s.uploadingAvatar.Get,
 										Then: func(cx *core.Scope) core.Node {
-											return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return s.app.palette().Blue }})
+											return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return s.app.palette().Accent }})
 										},
 										Else: func(cx *core.Scope) core.Node {
 											return s.app.adwIconButtonFunc(cx, lucide.Upload, func() string { return locales.SettingsChangeAvatar(cx) }, nil, s.pickAvatar)
@@ -678,7 +678,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 					core.Show{
 						When: s.savingStatus.Get,
 						Then: func(cx *core.Scope) core.Node {
-							return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return s.app.palette().Blue }})
+							return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return s.app.palette().Accent }})
 						},
 						Else: func(cx *core.Scope) core.Node {
 							return core.Show{

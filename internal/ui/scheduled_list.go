@@ -171,7 +171,7 @@ func (a *App) scheduledBar(cx *core.Scope, cs *composerState) core.Node {
 									},
 									MaxLines: 1,
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 12.5, Color: a.palette().Red}
+										return core.Style{FontSize: 12.5, Color: a.palette().Danger}
 									},
 								},
 							}
@@ -317,7 +317,7 @@ func (a *App) scheduledListDialog(cx *core.Scope) core.Node {
 								p := a.palette()
 								c := p.TextMuted
 								if msgAt().Failed {
-									c = p.Red
+									c = p.Danger
 								}
 								return core.Style{FontSize: 12, FontWeight: core.FontWeightSemibold, Color: c}
 							},

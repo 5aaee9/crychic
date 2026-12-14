@@ -677,7 +677,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 											adwRowTrailingIcon(nsui.Spinner{
 												Size:      15,
 												LineWidth: 2,
-												Tint:      func() core.Color { return a.palette().Blue },
+												Tint:      func() core.Color { return a.palette().Accent },
 											}),
 										),
 									)
@@ -927,7 +927,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 											core.Show{
 												When: muteBusy.Get,
 												Then: func(cx *core.Scope) core.Node {
-													return nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return a.palette().Blue }}
+													return nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return a.palette().Accent }}
 												},
 												Else: func(cx *core.Scope) core.Node {
 													svg := lucide.MessageSquareOff()
@@ -961,7 +961,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									adwRowTrailingIcon(core.Icon{
 										SVG: lucide.UserMinus(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 16, Color: a.palette().Red}
+											return core.Style{FontSize: 16, Color: a.palette().Danger}
 										},
 									}),
 									func() { a.openModerationConfirm(d.RoomID, d.UserID, d.DisplayName, "kick") },
@@ -975,7 +975,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									adwRowTrailingIcon(core.Icon{
 										SVG: lucide.Ban(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 16, Color: a.palette().Red}
+											return core.Style{FontSize: 16, Color: a.palette().Danger}
 										},
 									}),
 									func() { a.openModerationConfirm(d.RoomID, d.UserID, d.DisplayName, "ban") },
@@ -1028,9 +1028,9 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 											p := a.palette()
 											c := p.TextMuted
 											if enc.KeyChanged {
-												c = p.Red
+												c = p.Danger
 											} else if enc.UserTrusted {
-												c = p.Green
+												c = p.Success
 											}
 											return core.Style{FontSize: 16, Color: c}
 										},
@@ -1127,7 +1127,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 														p := a.palette()
 														c := p.TextSubtle
 														if dev.Verified {
-															c = p.Green
+															c = p.Success
 														}
 														return core.Style{FontSize: 15, Color: c}
 													},

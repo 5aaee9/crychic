@@ -755,9 +755,9 @@ func (a *App) powerLevelDialog(cx *core.Scope) core.Node {
 								},
 								StyleFunc: func() core.Style {
 									p := a.palette()
-									c := p.Yellow
+									c := p.Warning
 									if errMsg.Get() != "" {
-										c = p.Red
+										c = p.Danger
 									}
 									return core.Style{FontSize: 12.5, LineHeight: 18, Color: c}
 								},

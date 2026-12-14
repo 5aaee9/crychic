@@ -663,8 +663,8 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 					FontSize:         15,
 					Color:            p.Text,
 					PlaceholderColor: p.TextMuted,
-					CaretColor:       p.Blue,
-					SelectionColor:   p.SelectionBG,
+					CaretColor:       p.Accent,
+					SelectionColor:   p.Selection,
 				}
 			}
 			return in
@@ -1002,7 +1002,7 @@ func (a *App) paletteStatusContent(cx *core.Scope, r paletteRow) core.Node {
 			StyleFunc: func() core.Style {
 				c := a.palette().TextMuted
 				if failed {
-					c = a.palette().Red
+					c = a.palette().Danger
 				}
 				return core.Style{FontSize: 13, Color: c, TextAlign: core.TextAlignCenter}
 			},
@@ -1330,7 +1330,7 @@ func (a *App) paletteDirectoryControls(
 								Background:   p.Field,
 								BorderWidth:  1,
 								BorderColor:  p.Hairline,
-								FocusWithin:  &core.Style{BorderColor: p.Blue},
+								FocusWithin:  &core.Style{BorderColor: p.Accent},
 							}
 						},
 						Children: []core.Node{

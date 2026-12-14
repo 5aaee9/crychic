@@ -491,9 +491,9 @@ func (a *App) adwCloseButton(cx *core.Scope, onPress func()) core.Node {
 			p := a.palette()
 			bg := p.Fill
 			if pressed.Get() {
-				bg = p.Active.Over(p.Red)
+				bg = p.Active.Over(p.Danger)
 			} else if hovered.Get() {
-				bg = p.Red
+				bg = p.Danger
 			}
 			return core.Style{
 				Width:          core.Pt(32),
@@ -517,7 +517,7 @@ func (a *App) adwCloseButton(cx *core.Scope, onPress func()) core.Node {
 					p := a.palette()
 					fg := p.Text
 					if hovered.Get() || pressed.Get() {
-						fg = p.AccentFG
+						fg = p.OnAccent
 					}
 					return core.Style{FontSize: 15, Color: fg}
 				},
@@ -960,7 +960,7 @@ func (a *App) adwContextMenuStyledChildren(icon func() *core.SVG, textFunc func(
 				p := a.palette()
 				c := p.TextSecondary
 				if destructive {
-					c = p.Red
+					c = p.Danger
 				}
 				return core.Style{
 					FontSize:   14,
@@ -978,7 +978,7 @@ func (a *App) adwContextMenuStyledChildren(icon func() *core.SVG, textFunc func(
 			p := a.palette()
 			c := p.Text
 			if destructive {
-				c = p.Red
+				c = p.Danger
 			}
 			return core.Style{
 				FlexGrow:   1,
@@ -1128,7 +1128,7 @@ func (a *App) adwContextMenuSplitRow(
 					p := a.palette()
 					c := p.TextSecondary
 					if secondaryDestructive {
-						c = p.Red
+						c = p.Danger
 					}
 					return core.Style{FontSize: 14, Color: c, FlexShrink: core.NoShrink}
 				},
@@ -1213,7 +1213,7 @@ func (a *App) inlineError(errMsg *core.Signal[string]) core.Node {
 						StyleFunc: func() core.Style {
 							return core.Style{
 								FontSize:  12.5,
-								Color:     a.palette().Red,
+								Color:     a.palette().Danger,
 								TextAlign: core.TextAlignCenter,
 							}
 						},
@@ -1386,7 +1386,7 @@ func (a *App) adwSwitch(cx *core.Scope, label func() string, checked, disabled f
 			st := core.Style{
 				FlexShrink:   core.NoShrink,
 				CornerRadius: adwSwitchHeight / 2,
-				FocusVisible: &core.Style{OutlineWidth: 2, OutlineColor: p.FocusRing, OutlineOffset: 2},
+				FocusVisible: &core.Style{OutlineWidth: 2, OutlineColor: p.Focus, OutlineOffset: 2},
 			}
 			if disabled != nil && disabled() {
 				st.Opacity = core.Alpha(0.5)
@@ -1407,7 +1407,7 @@ func (a *App) adwSwitch(cx *core.Scope, label func() string, checked, disabled f
 				Animated: &core.AnimatedStyle{
 					Background: core.Interpolate(t, core.Interpolation{
 						Input:  []float64{0, 1},
-						Colors: []core.Color{p.FillStrong, p.Blue},
+						Colors: []core.Color{p.FillStrong, p.Accent},
 					}),
 				},
 			}
@@ -1536,7 +1536,7 @@ func (a *App) adwEntrySaveSuffix(testID string, hasChanges, saving func() bool, 
 			core.Show{
 				When: saving,
 				Then: func(cx *core.Scope) core.Node {
-					return nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return a.palette().Blue }}
+					return nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return a.palette().Accent }}
 				},
 				Else: func(cx *core.Scope) core.Node {
 					return core.Show{
@@ -1573,7 +1573,7 @@ func (a *App) adwSearchField(barCx *core.Scope, query *core.Signal[string], labe
 						Background:   p.Card,
 						BorderWidth:  1,
 						BorderColor:  p.Border,
-						FocusWithin:  &core.Style{BorderColor: p.Blue},
+						FocusWithin:  &core.Style{BorderColor: p.Accent},
 					}
 				},
 				Children: []core.Node{
@@ -1609,8 +1609,8 @@ func (a *App) adwSearchField(barCx *core.Scope, query *core.Signal[string], labe
 								FontSize:         13,
 								Color:            p.Text,
 								PlaceholderColor: p.TextMuted,
-								CaretColor:       p.Blue,
-								SelectionColor:   p.SelectionBG,
+								CaretColor:       p.Accent,
+								SelectionColor:   p.Selection,
 							}
 						},
 					},

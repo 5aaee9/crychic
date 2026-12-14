@@ -64,7 +64,7 @@ func (a *App) adwAvatarForService(
 							return core.Style{
 								Width:          core.Pt(size),
 								Height:         core.Pt(size),
-								Background:     a.palette().UserColor(colorIdx()),
+								Background:     a.palette().IdentityColor(colorIdx()),
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
 							}
@@ -171,9 +171,9 @@ func (a *App) adwAvatarWithPresence(
 							bg := p.TextMuted
 							switch presence() {
 							case state.PresenceOnline:
-								bg = p.Green
+								bg = p.Success
 							case state.PresenceUnavailable:
-								bg = p.Yellow
+								bg = p.Warning
 							}
 							return core.Style{
 								Position:     core.Absolute,

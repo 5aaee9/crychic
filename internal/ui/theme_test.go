@@ -41,18 +41,18 @@ func TestAccentChoicesPreserveAlphaAndContrast(t *testing.T) {
 		base := PaletteFor(sc, config.ContrastStandard, config.AccentDefault)
 		for _, ac := range theme.Accents {
 			got := PaletteFor(sc, config.ContrastStandard, ac.ID)
-			if got.Red != base.Red || got.Green != base.Green {
-				t.Errorf("%s accent=%q changed semantic Red/Green", sc.ID, ac.ID)
+			if got.Danger != base.Danger || got.Success != base.Success {
+				t.Errorf("%s accent=%q changed Danger/Success", sc.ID, ac.ID)
 			}
-			if got.FocusRing&0xff != base.FocusRing&0xff || got.SelectionBG&0xff != base.SelectionBG&0xff {
-				t.Errorf("%s accent=%q changed FocusRing/SelectionBG alpha", sc.ID, ac.ID)
+			if got.Focus&0xff != base.Focus&0xff || got.Selection&0xff != base.Selection&0xff {
+				t.Errorf("%s accent=%q changed Focus/Selection alpha", sc.ID, ac.ID)
 			}
-			if ac.ID != config.AccentDefault && got.Blue == base.Blue && ac.ID != config.AccentBlue {
-				t.Errorf("%s accent=%q did not shift Blue", sc.ID, ac.ID)
+			if ac.ID != config.AccentDefault && got.Accent == base.Accent && ac.ID != config.AccentBlue {
+				t.Errorf("%s accent=%q did not shift Accent", sc.ID, ac.ID)
 			}
-			if c := theme.Contrast(got.Blue, got.AccentFG); c < 3.0 {
-				t.Errorf("%s accent=%q AccentFG contrast %.2f < 3.0 (bg=%#08x fg=%#08x)",
-					sc.ID, ac.ID, c, uint32(got.Blue), uint32(got.AccentFG))
+			if c := theme.Contrast(got.Accent, got.OnAccent); c < 3.0 {
+				t.Errorf("%s accent=%q OnAccent contrast %.2f < 3.0 (bg=%#08x fg=%#08x)",
+					sc.ID, ac.ID, c, uint32(got.Accent), uint32(got.OnAccent))
 			}
 		}
 	}
@@ -62,10 +62,10 @@ func TestBuildTheme(t *testing.T) {
 	th := BuildThemeFor(theme.Lookup("nord-light", false), theme.Lookup("nord", true), config.ContrastStandard, config.AccentMauve)
 	nordDark := schemePal("Nord", true, config.AccentMauve)
 	nordLight := schemePal("Nord", false, config.AccentMauve)
-	if th.Dark.Background != nordDark.View || th.Dark.Accent != nordDark.Blue {
+	if th.Dark.Background != nordDark.View || th.Dark.Accent != nordDark.Accent {
 		t.Errorf("BuildThemeFor dark mismatch")
 	}
-	if th.Light.Background != nordLight.View || th.Light.Accent != nordLight.Blue {
+	if th.Light.Background != nordLight.View || th.Light.Accent != nordLight.Accent {
 		t.Errorf("BuildThemeFor light mismatch")
 	}
 	// nsgo's default hover states are blue and grey; a mauve accent must not hover blue.
@@ -73,13 +73,13 @@ func TestBuildTheme(t *testing.T) {
 		t.Errorf("BuildThemeFor dark hover states kept nsgo defaults")
 	}
 	// nsui.Slider fills its range with accentFill and fields read field.
-	if c, _ := th.Dark.Color("accentFill"); c != nordDark.Blue {
-		t.Errorf("accentFill = %#08x, want the accent %#08x", uint32(c), uint32(nordDark.Blue))
+	if c, _ := th.Dark.Color("accentFill"); c != nordDark.Accent {
+		t.Errorf("accentFill = %#08x, want the accent %#08x", uint32(c), uint32(nordDark.Accent))
 	}
 	if c, _ := th.Light.Color("field"); c != nordLight.Field {
 		t.Errorf("field = %#08x, want Field %#08x", uint32(c), uint32(nordLight.Field))
 	}
-	if th.Dark.Warning != nordDark.Yellow || th.Dark.Success != nordDark.Green {
+	if th.Dark.Warning != nordDark.Warning || th.Dark.Success != nordDark.Success {
 		t.Errorf("BuildThemeFor kept nsgo's warning and success colors")
 	}
 }
@@ -149,7 +149,7 @@ func TestAppAppearanceSystemAndSchemeSwitching(t *testing.T) {
 	if got := rcx.Theme().Light.Background; got != schemePal("Rosé Pine", false, config.AccentMauve).View {
 		t.Fatalf("cx.Theme() Light.Background = %#08x, want Rosé Pine Dawn", uint32(got))
 	}
-	if got := rcx.Theme().Dark.Accent; got != schemePal("Rosé Pine", true, config.AccentMauve).Blue {
+	if got := rcx.Theme().Dark.Accent; got != schemePal("Rosé Pine", true, config.AccentMauve).Accent {
 		t.Fatalf("cx.Theme() Dark.Accent = %#08x, want Rosé Pine Mauve", uint32(got))
 	}
 }

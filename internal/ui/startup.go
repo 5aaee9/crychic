@@ -40,7 +40,7 @@ func (a *App) startupView(cx *core.Scope) core.Node {
 							core.Show{
 								When: func() bool { return a.startupState.Get() == "loading" },
 								Then: func(*core.Scope) core.Node {
-									return nsui.Spinner{Size: 28, LineWidth: 2.5, Tint: func() core.Color { return a.palette().Blue }}
+									return nsui.Spinner{Size: 28, LineWidth: 2.5, Tint: func() core.Color { return a.palette().Accent }}
 								},
 							},
 						},

@@ -464,7 +464,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 func (a *App) unreadDividerRow(cx *core.Scope) core.Node {
 	rule := func() core.Node {
 		return core.View{StyleFunc: func() core.Style {
-			return core.Style{FlexGrow: 1, Height: core.Pt(1), Background: a.palette().Blue}
+			return core.Style{FlexGrow: 1, Height: core.Pt(1), Background: a.palette().Accent}
 		}}
 	}
 	return core.View{
@@ -484,7 +484,7 @@ func (a *App) unreadDividerRow(cx *core.Scope) core.Node {
 				ContentFunc: func() string { return locales.ChatUnreadDivider(cx) },
 				MaxLines:    1,
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: a.chatTextPt(12), FontWeight: core.FontWeightBold, Color: a.palette().Blue}
+					return core.Style{FontSize: a.chatTextPt(12), FontWeight: core.FontWeightBold, Color: a.palette().Accent}
 				},
 			},
 			rule(),

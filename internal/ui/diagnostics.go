@@ -318,7 +318,7 @@ func (a *App) diagnosticBanner(cx *core.Scope) core.Node {
 						StyleFunc: func() core.Style {
 							p := a.palette()
 							return core.Style{
-								Background:   p.Blue,
+								Background:   p.Accent,
 								Cursor:       core.CursorPointer,
 								CornerRadius: 999,
 								Padding:      edgesXY(14, 6),
@@ -333,14 +333,14 @@ func (a *App) diagnosticBanner(cx *core.Scope) core.Node {
 							core.Icon{
 								SVG: lucide.CircleDot(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13, Color: a.palette().AccentFG}
+									return core.Style{FontSize: 13, Color: a.palette().OnAccent}
 								},
 							},
 							core.Text{
 								ContentFunc: func() string { return locales.DiagnosticBanner(cx) },
 								StyleFunc: func() core.Style {
 									return core.Style{
-										Color:      a.palette().AccentFG,
+										Color:      a.palette().OnAccent,
 										FontSize:   13,
 										FontWeight: core.FontWeightMedium,
 									}

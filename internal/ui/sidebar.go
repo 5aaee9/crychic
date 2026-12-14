@@ -1013,9 +1013,9 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 													bg := p.FillStrong
 													switch a.unreadBadge(r) {
 													case unreadBadgeHighlight:
-														bg = p.Red
+														bg = p.Danger
 													case unreadBadgeNotify:
-														bg = p.Blue
+														bg = p.Accent
 													}
 													return core.Style{
 														MinWidth:       core.Pt(19),
@@ -1043,7 +1043,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 														},
 														StyleFunc: func() core.Style {
 															p := a.palette()
-															fg := p.AccentFG
+															fg := p.OnAccent
 															if a.unreadBadge(item()) == unreadBadgeQuiet {
 																fg = p.TextSecondary
 															}
@@ -1067,7 +1067,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 																Width:        core.Pt(8),
 																Height:       core.Pt(8),
 																CornerRadius: 999,
-																Background:   a.palette().Blue,
+																Background:   a.palette().Accent,
 																FlexShrink:   core.NoShrink,
 															}
 														},
@@ -1257,7 +1257,7 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 										},
 										Size:      17,
 										LineWidth: 2.2,
-										Tint:      func() core.Color { return a.palette().Blue },
+										Tint:      func() core.Color { return a.palette().Accent },
 									}
 								},
 								Else: func(cx *core.Scope) core.Node {

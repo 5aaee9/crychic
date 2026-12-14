@@ -259,7 +259,7 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 							core.Show{
 								When: func() bool { return currentRoom().IsEncrypted },
 								Then: func(cx *core.Scope) core.Node {
-									return badge(lucide.Lock, func(p Palette) core.Color { return p.Green })
+									return badge(lucide.Lock, func(p Palette) core.Color { return p.Success })
 								},
 							},
 						},
@@ -491,7 +491,7 @@ func (t *headerToolbar) dropLine(act headerAction, inMenu bool) core.Node {
 		When: func() bool { return t.dropBefore.Get() == act },
 		Then: func(*core.Scope) core.Node {
 			return core.View{StyleFunc: func() core.Style {
-				s := core.Style{Position: core.Absolute, CornerRadius: 1, Background: t.a.palette().Blue, PointerEvents: core.PointerEventsNone}
+				s := core.Style{Position: core.Absolute, CornerRadius: 1, Background: t.a.palette().Accent, PointerEvents: core.PointerEventsNone}
 				if inMenu {
 					s.Left, s.Right, s.Top, s.Height = core.Pt(6), core.Pt(6), core.Pt(-2), core.Pt(2)
 				} else {

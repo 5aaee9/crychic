@@ -147,7 +147,7 @@ func (a *App) serverNoticeBanner(cx *core.Scope) core.Node {
 									ContentFunc: func() string { return locales.MsgServerNoticeContactAdmin(cx) },
 									MaxLines:    1,
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 12.5, Color: a.palette().Blue}
+										return core.Style{FontSize: 12.5, Color: a.palette().Accent}
 									},
 								},
 							},

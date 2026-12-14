@@ -26,7 +26,7 @@ func (s *settingsState) devicesPage(cx *core.Scope) core.Node {
 					return core.View{
 						Style: core.Style{Padding: core.All(32), AlignItems: core.AlignCenter},
 						Children: []core.Node{
-							nsui.Spinner{Size: 22, LineWidth: 2.5, Tint: func() core.Color { return a.palette().Blue }},
+							nsui.Spinner{Size: 22, LineWidth: 2.5, Tint: func() core.Color { return a.palette().Accent }},
 						},
 					}
 				}
@@ -34,7 +34,7 @@ func (s *settingsState) devicesPage(cx *core.Scope) core.Node {
 					return core.Text{
 						Content: errStr,
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.palette().Red}
+							return core.Style{FontSize: 13, Color: a.palette().Danger}
 						},
 					}
 				}

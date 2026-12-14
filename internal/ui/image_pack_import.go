@@ -169,7 +169,7 @@ func (a *App) imagePackImportDialog(cx *core.Scope) core.Node {
 							return core.View{
 								Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 								Children: []core.Node{
-									nsui.Spinner{Size: 22, LineWidth: 2.2, Tint: func() core.Color { return a.palette().Blue }},
+									nsui.Spinner{Size: 22, LineWidth: 2.2, Tint: func() core.Color { return a.palette().Accent }},
 								},
 							}
 						}

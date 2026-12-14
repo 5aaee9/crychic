@@ -570,7 +570,7 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMess
 							p := a.palette()
 							c := p.TextMuted
 							if isDownloading() {
-								c = p.Blue
+								c = p.Accent
 							}
 							return core.Style{FontSize: scalePt(11.5, textScale()), Color: c}
 						},
@@ -601,7 +601,7 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMess
 								},
 								Size:      18,
 								LineWidth: 2.2,
-								Tint:      func() core.Color { return a.palette().Blue },
+								Tint:      func() core.Color { return a.palette().Accent },
 							}
 						},
 						Else: func(cx *core.Scope) core.Node {

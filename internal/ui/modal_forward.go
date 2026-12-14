@@ -524,7 +524,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 		MaxLines:    1,
 		TestID:      "forward-error",
 		StyleFunc: func() core.Style {
-			return core.Style{Height: core.Pt(18), FlexShrink: core.NoShrink, FontSize: 12.5, Color: a.palette().Red}
+			return core.Style{Height: core.Pt(18), FlexShrink: core.NoShrink, FontSize: 12.5, Color: a.palette().Danger}
 		},
 	}
 

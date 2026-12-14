@@ -309,7 +309,7 @@ func (a *App) videoStage(cx *core.Scope, onLayout func(core.Bounds), openExterna
 											Indeterminate: func() bool { _, known := progress(); return !known },
 											Size:          36,
 											LineWidth:     3,
-											Tint:          func() core.Color { return a.palette().Blue },
+											Tint:          func() core.Color { return a.palette().Accent },
 										},
 									},
 								},

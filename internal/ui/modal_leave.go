@@ -178,7 +178,7 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: errText.Get,
 										StyleFunc: func() core.Style {
-											return core.Style{Color: a.palette().Red, FontSize: 12.5}
+											return core.Style{Color: a.palette().Danger, FontSize: 12.5}
 										},
 									}
 								},
@@ -304,7 +304,7 @@ func (a *App) forgetRoomDialog(cx *core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: errText.Get,
 										StyleFunc: func() core.Style {
-											return core.Style{Color: a.palette().Red, FontSize: 12.5}
+											return core.Style{Color: a.palette().Danger, FontSize: 12.5}
 										},
 									}
 								},

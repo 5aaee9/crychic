@@ -115,7 +115,7 @@ func (s *settingsState) translationZeroConfigTestRow(cx *core.Scope, providerID 
 			core.Show{
 				When: testing.Get,
 				Then: func(*core.Scope) core.Node {
-					return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.palette().Blue }}
+					return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.palette().Accent }}
 				},
 				Else: func(*core.Scope) core.Node {
 					return core.Text{
@@ -136,9 +136,9 @@ func (s *settingsState) translationZeroConfigTestRow(cx *core.Scope, providerID 
 							c := p.TextSecondary
 							switch status.Get() {
 							case "connected":
-								c = p.Green
+								c = p.Success
 							case "proxy", "unavailable":
-								c = p.Red
+								c = p.Danger
 							}
 							return core.Style{FontSize: 12.5, Color: c}
 						},
@@ -537,7 +537,7 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 						core.Show{
 							When: refreshingModels.Get,
 							Then: func(*core.Scope) core.Node {
-								return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.palette().Blue }}
+								return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.palette().Accent }}
 							},
 							Else: func(btnCx *core.Scope) core.Node {
 								return withTestID(
@@ -607,9 +607,9 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 					if !testingConn.Get() && !refreshingModels.Get() {
 						switch status.Get() {
 						case "connected", "saved":
-							c = p.Green
+							c = p.Success
 						case "invalid", "credential", "proxy", "unavailable":
-							c = p.Red
+							c = p.Danger
 						}
 					}
 					return core.Style{

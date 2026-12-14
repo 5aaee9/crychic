@@ -843,7 +843,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 								CornerRadius: 10,
 								Background:   p.Card,
 								BorderWidth:  1,
-								BorderColor:  p.Yellow,
+								BorderColor:  p.Warning,
 								Gap:          8,
 								AlignItems:   core.AlignStart,
 							}

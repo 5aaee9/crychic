@@ -134,7 +134,7 @@ func (a *App) removeSpaceChildDialog(cx *core.Scope) core.Node {
 								Then: func(*core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: errText.Get,
-										StyleFunc:   func() core.Style { return core.Style{Color: a.palette().Red, FontSize: 12.5} },
+										StyleFunc:   func() core.Style { return core.Style{Color: a.palette().Danger, FontSize: 12.5} },
 									}
 								},
 							},

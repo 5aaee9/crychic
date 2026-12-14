@@ -302,7 +302,7 @@ func (a *App) sendLaterDialog(cx *core.Scope) core.Node {
 							p := a.palette()
 							c := p.TextMuted
 							if errText.Get() != "" || checkSendLater(picked(), cx.WallTime(), support()) != nil {
-								c = p.Red
+								c = p.Danger
 							}
 							return core.Style{
 								Width:     core.Pt(adwCalendarWidth),

@@ -811,9 +811,9 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 							MaxLines: 2,
 							StyleFunc: func() core.Style {
 								p := a.palette()
-								c := p.Yellow
+								c := p.Warning
 								if errMsg.Get() != "" {
-									c = p.Red
+									c = p.Danger
 								}
 								return core.Style{FontSize: 12, LineHeight: 16, Color: c}
 							},

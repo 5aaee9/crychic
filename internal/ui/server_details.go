@@ -69,7 +69,7 @@ func (a *App) serverDetailsDialog(cx *core.Scope) core.Node {
 			core.Show{
 				When: v.loading.Get,
 				Then: func(cx *core.Scope) core.Node {
-					return adwRowTrailingIcon(nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.palette().Blue }})
+					return adwRowTrailingIcon(nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.palette().Accent }})
 				},
 				Else: func(cx *core.Scope) core.Node {
 					return a.adwIconButtonFunc(cx, lucide.RefreshCw, func() string { return locales.SettingsServerRefresh(cx) }, nil, func() {

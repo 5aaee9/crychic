@@ -95,7 +95,7 @@ func (a *App) jsonSourceBlock(content func() string) core.Node {
 										FontSize:       12,
 										LineHeight:     18,
 										Color:          p.Text,
-										SelectionColor: p.SelectionBG,
+										SelectionColor: p.Selection,
 									}
 								},
 							},

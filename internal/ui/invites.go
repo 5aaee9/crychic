@@ -304,7 +304,7 @@ func (a *App) inviteRow(cx *core.Scope, item func() state.Invite) core.Node {
 										Width:        core.Pt(8),
 										Height:       core.Pt(8),
 										CornerRadius: 999,
-										Background:   a.palette().Blue,
+										Background:   a.palette().Accent,
 										FlexShrink:   core.NoShrink,
 									}
 								},
@@ -436,7 +436,7 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 													return core.Icon{
 														SVG: lucide.Lock(),
 														StyleFunc: func() core.Style {
-															return core.Style{FontSize: 14, Color: a.palette().Green, FlexShrink: core.NoShrink}
+															return core.Style{FontSize: 14, Color: a.palette().Success, FlexShrink: core.NoShrink}
 														},
 													}
 												},
@@ -497,7 +497,7 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 											core.Text{
 												ContentFunc: errText.Get,
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 12.5, Color: a.palette().Red, TextAlign: core.TextAlignCenter}
+													return core.Style{FontSize: 12.5, Color: a.palette().Danger, TextAlign: core.TextAlignCenter}
 												},
 											},
 										},
@@ -669,7 +669,7 @@ func (a *App) blockInviterDialog(cx *core.Scope) core.Node {
 							core.Text{
 								ContentFunc: errText.Get,
 								StyleFunc: func() core.Style {
-									return core.Style{Color: a.palette().Red, FontSize: 12.5}
+									return core.Style{Color: a.palette().Danger, FontSize: 12.5}
 								},
 							},
 						},

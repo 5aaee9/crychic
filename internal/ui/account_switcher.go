@@ -45,9 +45,9 @@ func (a *App) accountUnreadPill(testID string, counts func() (total int, highlig
 		StyleFunc: func() core.Style {
 			p := a.palette()
 			_, hl := counts()
-			bg := p.Blue
+			bg := p.Accent
 			if hl {
-				bg = p.Red
+				bg = p.Danger
 			}
 			return core.Style{
 				MinWidth:       core.Pt(18),
@@ -73,7 +73,7 @@ func (a *App) accountUnreadPill(testID string, counts func() (total int, highlig
 					return core.Style{
 						FontSize:   11,
 						FontWeight: core.FontWeightBold,
-						Color:      a.palette().AccentFG,
+						Color:      a.palette().OnAccent,
 					}
 				},
 			},
@@ -373,7 +373,7 @@ func (a *App) accountSwitcherContent(cx *core.Scope, confirmLogout *core.Signal[
 						p := a.palette()
 						c := p.TextSecondary
 						if destructive {
-							c = p.Red
+							c = p.Danger
 						}
 						return core.Style{FontSize: 15, Color: c, FlexShrink: core.NoShrink}
 					},
@@ -385,7 +385,7 @@ func (a *App) accountSwitcherContent(cx *core.Scope, confirmLogout *core.Signal[
 						p := a.palette()
 						c := p.Text
 						if destructive {
-							c = p.Red
+							c = p.Danger
 						}
 						return core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: c}
 					},

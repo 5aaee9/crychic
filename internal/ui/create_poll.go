@@ -283,7 +283,7 @@ func (a *App) createPollDialog(cx *core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: errText.Get,
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 12.5, Color: a.palette().Red}
+											return core.Style{FontSize: 12.5, Color: a.palette().Danger}
 										},
 									}
 								},

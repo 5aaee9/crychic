@@ -136,9 +136,9 @@ func (a *App) threadUnreadDot(unreadAt func() state.UnreadCounts) core.Node {
 			c := p.TextSecondary
 			switch {
 			case u.Highlights > 0:
-				c = p.Red
+				c = p.Danger
 			case u.Notifications > 0:
-				c = p.Blue
+				c = p.Accent
 			}
 			return core.Style{
 				Width:        core.Pt(8),

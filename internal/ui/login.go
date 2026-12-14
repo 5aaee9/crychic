@@ -405,7 +405,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 																	return nsui.Spinner{
 																		Size:      16,
 																		LineWidth: 2,
-																		Tint:      func() core.Color { return a.palette().Blue },
+																		Tint:      func() core.Color { return a.palette().Accent },
 																	}
 																},
 																Else: func(cx *core.Scope) core.Node {
@@ -445,7 +445,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 																return nsui.Spinner{
 																	Size:      16,
 																	LineWidth: 2,
-																	Tint:      func() core.Color { return a.palette().Blue },
+																	Tint:      func() core.Color { return a.palette().Accent },
 																}
 															},
 															Else: func(cx *core.Scope) core.Node {
@@ -679,7 +679,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 func (a *App) loginMethodButton(label, waitingLabel func() string, waiting func() bool, kind adwButtonKind, onPress func()) core.Node {
 	foreground := func() core.Color {
 		if kind == adwButtonSuggested {
-			return a.palette().AccentFG
+			return a.palette().OnAccent
 		}
 		return a.palette().Text
 	}
@@ -698,7 +698,7 @@ func (a *App) loginMethodButton(label, waitingLabel func() string, waiting func(
 				Gap:            8,
 			}
 			if kind == adwButtonSuggested {
-				st.Background = p.Blue
+				st.Background = p.Accent
 				st.Hover = &core.Style{Opacity: core.Alpha(0.9)}
 			} else {
 				st.Background = p.Fill

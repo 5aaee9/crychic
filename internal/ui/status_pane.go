@@ -291,7 +291,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() mat
 			return locales.ConnMeasuring(cx)
 		},
 		func() []float64 { return st().LatencyHistory },
-		func() core.Color { return p().Blue },
+		func() core.Color { return p().Accent },
 	)
 
 	// Traffic: down and up now, the totals since starting.
@@ -339,7 +339,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() mat
 				c := p().TextSecondary
 				switch st().TLS {
 				case matrix.HomeserverPlainHTTP, matrix.HomeserverTLSCertificateError:
-					c = p().Red
+					c = p().Danger
 				}
 				return core.Style{FontSize: 16, Color: c}
 			},
@@ -373,7 +373,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() mat
 				StyleFunc: func() core.Style {
 					c := p().TextSecondary
 					if st().Problem == matrix.ProblemProxy {
-						c = p().Red
+						c = p().Danger
 					}
 					return core.Style{FontSize: 16, Color: c}
 				},
@@ -488,9 +488,9 @@ func (a *App) connStateIcon(cx *core.Scope, conn func() matrix.ConnState, bright
 					c := p.TextSecondary
 					switch {
 					case s == matrix.ConnAccountError || s == matrix.ConnServerError:
-						c = p.Red
+						c = p.Danger
 					case s == matrix.ConnOffline:
-						c = p.Yellow
+						c = p.Warning
 					case bright():
 						c = p.Text
 					}

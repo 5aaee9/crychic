@@ -259,7 +259,7 @@ func (a *App) roomSourceDialog(cx *core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: loadErr.Get,
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13, Color: a.palette().Red}
+											return core.Style{FontSize: 13, Color: a.palette().Danger}
 										},
 									}
 								},
@@ -275,7 +275,7 @@ func (a *App) roomSourceDialog(cx *core.Scope) core.Node {
 											}
 										},
 										Else: func(cx *core.Scope) core.Node {
-											return nsui.Spinner{Size: 22, LineWidth: 2.5, Tint: func() core.Color { return a.palette().Blue }}
+											return nsui.Spinner{Size: 22, LineWidth: 2.5, Tint: func() core.Color { return a.palette().Accent }}
 										},
 									}
 								},

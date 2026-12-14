@@ -353,7 +353,7 @@ func (a *App) buildRoomSettingsSections(
 									JustifyContent: core.JustifyCenter,
 								},
 								Children: []core.Node{
-									nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return a.palette().Blue }},
+									nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return a.palette().Accent }},
 								},
 							}
 						},
@@ -457,7 +457,7 @@ func (a *App) buildRoomSettingsSections(
 						core.Show{
 							When: savingRule.Get,
 							Then: func(cx *core.Scope) core.Node {
-								return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.palette().Blue }}
+								return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.palette().Accent }}
 							},
 						},
 					},

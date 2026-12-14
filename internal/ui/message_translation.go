@@ -714,7 +714,7 @@ func (a *App) messageTranslationStatusRow(cx *core.Scope, msgAt func() *state.Me
 											FontSize:       a.chatTextPt(13.5),
 											LineHeight:     a.chatTextPt(20),
 											Color:          p.TextMuted,
-											SelectionColor: p.SelectionBG,
+											SelectionColor: p.Selection,
 											MinHeight:      core.Pt(a.chatTextPt(20)),
 										}
 									},

@@ -336,7 +336,7 @@ func (a *App) pinnedMessageBar(cx *core.Scope) core.Node {
 									p := a.palette()
 									bg := p.FillStronger
 									if isActive {
-										bg = p.Blue
+										bg = p.Accent
 									}
 									return core.Style{
 										Width:        core.Pt(3),
@@ -850,7 +850,7 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 									hover := &core.Style{Background: p.Fill}
 									active := &core.Style{Background: p.FillStrong}
 									if hasUnread() {
-										bg = p.Blue
+										bg = p.Accent
 										bw = 0
 										bc = core.Transparent
 										hover = &core.Style{Opacity: core.Alpha(0.92)}
@@ -880,7 +880,7 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 											p := a.palette()
 											c := p.TextSecondary
 											if hasUnread() {
-												c = p.AccentFG
+												c = p.OnAccent
 											}
 											return core.Style{
 												FontSize: 14,
@@ -914,7 +914,7 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 																	Height:       core.Pt(23),
 																	CornerRadius: 999,
 																	BorderWidth:  1.5,
-																	BorderColor:  p.Blue,
+																	BorderColor:  p.Accent,
 																	Margin:       core.Edges{Left: marginLeft},
 																	Overflow:     core.Hidden,
 																}
@@ -951,7 +951,7 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 												return core.Style{
 													FontSize:   13,
 													FontWeight: core.FontWeightBold,
-													Color:      p.AccentFG,
+													Color:      p.OnAccent,
 												}
 											}
 											return core.Style{

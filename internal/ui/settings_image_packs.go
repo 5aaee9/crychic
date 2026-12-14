@@ -887,7 +887,7 @@ func (a *App) imagePackGridTile(
 							core.Show{
 								When: busy.Get,
 								Then: func(*core.Scope) core.Node {
-									return nsui.Spinner{Size: 12, LineWidth: 1.8, Tint: func() core.Color { return a.palette().Blue }}
+									return nsui.Spinner{Size: 12, LineWidth: 1.8, Tint: func() core.Color { return a.palette().Accent }}
 								},
 								Else: func(*core.Scope) core.Node {
 									return core.Icon{

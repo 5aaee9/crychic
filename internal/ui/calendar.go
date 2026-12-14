@@ -56,7 +56,7 @@ func (a *App) adwCalendar(
 			Cursor:         core.CursorPointer,
 			Hover:          &core.Style{Background: p.Hover},
 			Active:         &core.Style{Background: p.Active},
-			FocusVisible:   &core.Style{BorderColor: p.FocusRing},
+			FocusVisible:   &core.Style{BorderColor: p.Focus},
 			BorderWidth:    1,
 			BorderColor:    core.Transparent,
 		}
@@ -64,10 +64,10 @@ func (a *App) adwCalendar(
 	selected := func() *core.Style {
 		p := a.palette()
 		return &core.Style{
-			Background: p.Blue,
-			Color:      p.AccentFG,
-			Hover:      &core.Style{Background: p.Blue},
-			Active:     &core.Style{Background: p.Blue},
+			Background: p.Accent,
+			Color:      p.OnAccent,
+			Hover:      &core.Style{Background: p.Accent},
+			Active:     &core.Style{Background: p.Accent},
 		}
 	}
 
@@ -128,7 +128,7 @@ func (a *App) adwCalendar(
 						TestID:    testID + "-busy",
 						LabelFunc: busyLabel,
 						Children: []core.Node{
-							nsui.Spinner{Size: 14, LineWidth: 1.8, Tint: func() core.Color { return a.palette().AccentFG }},
+							nsui.Spinner{Size: 14, LineWidth: 1.8, Tint: func() core.Color { return a.palette().OnAccent }},
 						},
 					}
 				},
@@ -144,7 +144,7 @@ func (a *App) adwCalendar(
 								// takes the selected fill's foreground instead.
 								st.FontWeight = core.FontWeightBold
 								if !isSelected() {
-									st.Color = a.palette().Blue
+									st.Color = a.palette().Accent
 								}
 							}
 							return st

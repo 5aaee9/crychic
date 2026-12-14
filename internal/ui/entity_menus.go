@@ -1282,7 +1282,7 @@ func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *st
 		Content: label,
 		StyleFunc: func() core.Style {
 			return core.Style{
-				Color:          a.palette().Blue,
+				Color:          a.palette().Accent,
 				TextDecoration: core.TextDecorationUnderline,
 				Cursor:         core.CursorPointer,
 				Hover:          &core.Style{Opacity: core.Alpha(0.82)},

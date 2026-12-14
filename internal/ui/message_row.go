@@ -188,7 +188,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						p := a.palette()
 						c := p.Text
 						if destructive {
-							c = p.Red
+							c = p.Danger
 						}
 						return core.Style{FontSize: a.chatTextPt(11.5), Color: c, FlexShrink: core.NoShrink}
 					},
@@ -229,7 +229,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								p := a.palette()
 								c := p.Text
 								if destructive {
-									c = p.Red
+									c = p.Danger
 								}
 								return core.Style{FontSize: a.chatTextPt(11.5), FontWeight: core.FontWeightMedium, Color: c}
 							},
@@ -265,7 +265,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							core.Icon{
 								SVG: lucide.CircleAlert(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: a.chatTextPt(13), Color: a.palette().Red, FlexShrink: core.NoShrink}
+									return core.Style{FontSize: a.chatTextPt(13), Color: a.palette().Danger, FlexShrink: core.NoShrink}
 								},
 							},
 							core.Text{
@@ -280,7 +280,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 									return core.Style{
 										FontSize:   a.chatTextPt(12),
 										FontWeight: core.FontWeightMedium,
-										Color:      a.palette().Red,
+										Color:      a.palette().Danger,
 									}
 								},
 							},
@@ -1119,7 +1119,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 									core.Text{
 										ContentFunc: func() string { return locales.MsgServerNoticeContactAdmin(cx) },
 										StyleFunc: func() core.Style {
-											return core.Style{FlexShrink: core.Shrink(1), FontSize: a.chatTextPt(13.5), Color: a.palette().Blue}
+											return core.Style{FlexShrink: core.Shrink(1), FontSize: a.chatTextPt(13.5), Color: a.palette().Accent}
 										},
 									},
 								},
@@ -1519,7 +1519,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 										},
 										Size:      18,
 										LineWidth: 2.2,
-										Tint:      func() core.Color { return a.palette().Blue },
+										Tint:      func() core.Color { return a.palette().Accent },
 									}
 								},
 								Else: func(cx *core.Scope) core.Node {
@@ -1711,7 +1711,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																			MinWidth:   core.Pt(0),
 																			FontSize:   a.chatTextPt(14),
 																			FontWeight: core.FontWeightBold,
-																			Color:      a.palette().UserColor(idx),
+																			Color:      a.palette().IdentityColor(idx),
 																		}
 																	},
 																},
@@ -1986,7 +1986,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																				LineHeight:     a.chatTextPt(21),
 																				FontStyle:      noticeFontStyle(msgAt()),
 																				Color:          c,
-																				SelectionColor: p.SelectionBG,
+																				SelectionColor: p.Selection,
 																				Opacity:        messageBodyOpacity(msgAt()),
 																			}
 																		},

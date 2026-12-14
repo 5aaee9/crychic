@@ -655,7 +655,7 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 			core.Show{
 				When: refreshingSystem.Get,
 				Then: func(*core.Scope) core.Node {
-					return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.palette().Blue }}
+					return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.palette().Accent }}
 				},
 				Else: func(btnCx *core.Scope) core.Node {
 					return withTestID(
@@ -743,9 +743,9 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 							if !testing.Get() {
 								switch statusKind.Get() {
 								case "applied", "connected":
-									c = p.Green
+									c = p.Success
 								case "invalid", "auth", "connect", "timeout", "tls", "unreachable", "credential":
-									c = p.Red
+									c = p.Danger
 								}
 							}
 							return core.Style{

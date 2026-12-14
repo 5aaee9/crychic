@@ -22,11 +22,11 @@ type Palette struct {
 	TextSecondary core.Color
 	Text          core.Color
 
-	Blue   core.Color
-	Green  core.Color
-	Yellow core.Color
-	Red    core.Color
-	Info   core.Color
+	Accent  core.Color
+	Success core.Color
+	Warning core.Color
+	Danger  core.Color
+	Info    core.Color
 
 	Rail        core.Color
 	Sidebar     core.Color
@@ -36,16 +36,16 @@ type Palette struct {
 	Field       core.Color
 	Hover       core.Color
 	Active      core.Color
-	AccentFG    core.Color
+	OnAccent    core.Color
 	AccentHover core.Color
 	Hairline    core.Color
 	Border      core.Color
-	FocusRing   core.Color
-	SelectionBG core.Color
+	Focus       core.Color
+	Selection   core.Color
 	Shadow      core.Color
 	Raised      core.Color
 
-	Users      [10]core.Color
+	Identity   [10]core.Color
 	OnIdentity core.Color
 	Backdrop   [6]core.Color
 }
@@ -61,10 +61,10 @@ func paletteOf(r theme.Roles) Palette {
 		TextMuted:     r.TextMuted,
 		TextSecondary: r.TextSecondary,
 		Text:          r.Text,
-		Blue:          r.Accent,
-		Green:         r.Success,
-		Yellow:        r.Warning,
-		Red:           r.Danger,
+		Accent:        r.Accent,
+		Success:       r.Success,
+		Warning:       r.Warning,
+		Danger:        r.Danger,
 		Info:          r.Info,
 		Rail:          r.Rail,
 		Sidebar:       r.Sidebar,
@@ -74,26 +74,26 @@ func paletteOf(r theme.Roles) Palette {
 		Field:         r.Field,
 		Hover:         r.Hover,
 		Active:        r.Active,
-		AccentFG:      r.OnAccent,
+		OnAccent:      r.OnAccent,
 		AccentHover:   r.AccentHover,
 		Hairline:      r.Hairline,
 		Border:        r.Border,
-		FocusRing:     r.Focus,
-		SelectionBG:   r.Selection,
+		Focus:         r.Focus,
+		Selection:     r.Selection,
 		Shadow:        r.Shadow,
 		Raised:        r.Raised,
-		Users:         r.Identity,
+		Identity:      r.Identity,
 		OnIdentity:    r.OnIdentity,
 		Backdrop:      r.Backdrop,
 	}
 }
 
-// UserColor returns a deterministic Catppuccin accent color for a user or room.
-func (p Palette) UserColor(idx int) core.Color {
+// IdentityColor returns the identity color for a user or room color index.
+func (p Palette) IdentityColor(idx int) core.Color {
 	if idx < 0 {
 		idx = -idx
 	}
-	return p.Users[idx%len(p.Users)]
+	return p.Identity[idx%len(p.Identity)]
 }
 
 func edgesXY(x, y core.Points) core.Edges {

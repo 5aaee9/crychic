@@ -428,7 +428,7 @@ func (s *settingsState) licenseDetailPage(cx *core.Scope) core.Node {
 						FontSize:       12,
 						LineHeight:     18,
 						Color:          p.TextMuted,
-						SelectionColor: p.SelectionBG,
+						SelectionColor: p.Selection,
 						Margin:         core.Edges{Bottom: 12},
 					}
 				},
@@ -483,7 +483,7 @@ func (s *settingsState) licenseDetailPage(cx *core.Scope) core.Node {
 										FontSize:       12,
 										LineHeight:     18,
 										Color:          p.Text,
-										SelectionColor: p.SelectionBG,
+										SelectionColor: p.Selection,
 									}
 								},
 							},

@@ -133,7 +133,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 					p := a.palette()
 					bc := p.Border
 					if isFileDragging() || composerFocused.Get() {
-						bc = p.Blue
+						bc = p.Accent
 					}
 					return core.Style{
 						FlexShrink:   core.NoShrink,
@@ -634,7 +634,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 											LineHeight:        lineH,
 											TextAlignVertical: core.TextAlignVerticalTop,
 											Color:             p.Text,
-											SelectionColor:    p.SelectionBG,
+											SelectionColor:    p.Selection,
 										}
 									},
 								}
@@ -673,7 +673,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 											JustifyContent: core.JustifyCenter,
 										}
 										if active {
-											st.Background = p.Blue
+											st.Background = p.Accent
 											st.Cursor = core.CursorPointer
 											st.Hover = &core.Style{Opacity: core.Alpha(0.90)}
 										}
@@ -697,7 +697,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 														p := a.palette()
 														color := p.TextFaint
 														if canSend() {
-															color = p.AccentFG
+															color = p.OnAccent
 														}
 														return core.Style{FontSize: 15, Color: color}
 													},

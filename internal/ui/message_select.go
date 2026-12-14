@@ -458,16 +458,16 @@ func (a *App) copySelectedConversation(cx *core.Scope) {
 
 func messageSelectedBG(p Palette) core.Color {
 	if !p.View.Dark() {
-		return p.Blue.Faded(0.11)
+		return p.Accent.Faded(0.11)
 	}
-	return p.Blue.Faded(0.14)
+	return p.Accent.Faded(0.14)
 }
 
 func messageSelectedHoverBG(p Palette) core.Color {
 	if !p.View.Dark() {
-		return p.Blue.Faded(0.16)
+		return p.Accent.Faded(0.16)
 	}
-	return p.Blue.Faded(0.19)
+	return p.Accent.Faded(0.19)
 }
 
 // adwMessageSelectCheckbox renders a Libadwaita-style circular checkbox on
@@ -485,7 +485,7 @@ func (a *App) adwMessageSelectCheckbox(cx *core.Scope, selected func() bool) cor
 				FlexShrink:     core.NoShrink,
 			}
 			if selected() {
-				st.Background = p.Blue
+				st.Background = p.Accent
 			} else {
 				st.Background = core.Transparent
 				st.BorderWidth = 1.5
@@ -502,7 +502,7 @@ func (a *App) adwMessageSelectCheckbox(cx *core.Scope, selected func() bool) cor
 						StyleFunc: func() core.Style {
 							return core.Style{
 								FontSize:   12,
-								Color:      a.palette().AccentFG,
+								Color:      a.palette().OnAccent,
 								FlexShrink: core.NoShrink,
 							}
 						},
@@ -522,7 +522,7 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 	})
 
 	barHover := func(p Palette) core.Color {
-		if p.Blue.Dark() {
+		if p.Accent.Dark() {
 			return core.RGBA(0xffffff, 0.18)
 		}
 		return core.RGBA(0x000000, 0.14)
@@ -550,7 +550,7 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 				core.Icon{
 					SVG: icon(),
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 15, Color: a.palette().AccentFG}
+						return core.Style{FontSize: 15, Color: a.palette().OnAccent}
 					},
 				},
 			},
@@ -580,7 +580,7 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 				core.Icon{
 					SVG: icon(),
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 14, Color: a.palette().AccentFG}
+						return core.Style{FontSize: 14, Color: a.palette().OnAccent}
 					},
 				},
 				core.Text{
@@ -590,7 +590,7 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 						return core.Style{
 							FontSize:   13.5,
 							FontWeight: core.FontWeightBold,
-							Color:      a.palette().AccentFG,
+							Color:      a.palette().OnAccent,
 						}
 					},
 				},
@@ -610,7 +610,7 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 					return core.Style{
 						Height:         core.Pt(46),
 						CornerRadius:   12,
-						Background:     a.palette().Blue,
+						Background:     a.palette().Accent,
 						Direction:      core.Row,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifySpaceBetween,
@@ -632,7 +632,7 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 									return core.Style{
 										FontSize:   13.5,
 										FontWeight: core.FontWeightSemibold,
-										Color:      a.palette().AccentFG,
+										Color:      a.palette().OnAccent,
 									}
 								},
 							},
@@ -658,7 +658,7 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 														},
 														Size:      18,
 														LineWidth: 2.2,
-														Tint:      func() core.Color { return a.palette().AccentFG },
+														Tint:      func() core.Color { return a.palette().OnAccent },
 													},
 												},
 											}

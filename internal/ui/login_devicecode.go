@@ -45,7 +45,7 @@ func (a *App) deviceCodeStep(cx *core.Scope, code matrix.DeviceCode, onCancel fu
 						core.Text{
 							Content: code.VerificationURI,
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 13.5, Color: a.palette().Blue, TextDecoration: core.TextDecorationUnderline, TextAlign: core.TextAlignCenter}
+								return core.Style{FontSize: 13.5, Color: a.palette().Accent, TextDecoration: core.TextDecorationUnderline, TextAlign: core.TextAlignCenter}
 							},
 						},
 					},
@@ -53,7 +53,7 @@ func (a *App) deviceCodeStep(cx *core.Scope, code matrix.DeviceCode, onCancel fu
 				core.View{
 					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Margin: core.Edges{Top: 4}},
 					Children: []core.Node{
-						nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.palette().Blue }},
+						nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.palette().Accent }},
 						core.Text{
 							ContentFunc: func() string { return locales.LoginWaitingApproval(cx) },
 							StyleFunc: func() core.Style {

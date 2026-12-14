@@ -88,7 +88,7 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 			Children: []core.Node{
 				schemeDot(func() theme.Variant { return rowVariant(dark()) }, func(p Palette) core.Color { return p.View }),
 				schemeDot(func() theme.Variant { return rowVariant(dark()) }, func(p Palette) core.Color { return p.Card }),
-				schemeDot(func() theme.Variant { return rowVariant(dark()) }, func(p Palette) core.Color { return p.Blue }),
+				schemeDot(func() theme.Variant { return rowVariant(dark()) }, func(p Palette) core.Color { return p.Accent }),
 			},
 		}
 		checkSlot := core.View{
@@ -106,7 +106,7 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 						return core.Icon{
 							SVG: lucide.Check(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 15, Color: s.app.palette().Blue}
+								return core.Style{FontSize: 15, Color: s.app.palette().Accent}
 							},
 						}
 					},
@@ -202,7 +202,7 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 		choice := ac
 		labelFn := func() string { return accentLabel(cx, choice.ID) }
 		swatchColor := func() core.Color {
-			return PaletteFor(s.app.variant(dark()), contrast(), choice.ID).Blue
+			return PaletteFor(s.app.variant(dark()), contrast(), choice.ID).Accent
 		}
 		accentSwatches = append(accentSwatches, core.View{
 			Role:      core.RoleRadio,

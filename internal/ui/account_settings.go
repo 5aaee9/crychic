@@ -691,11 +691,11 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 	syncDotColor := func(p Palette) core.Color {
 		switch s.accountSnapshot().SyncStatus {
 		case "waiting":
-			return p.Yellow
+			return p.Warning
 		case "erroring", "permanently-failed":
-			return p.Red
+			return p.Danger
 		default:
-			return p.Green
+			return p.Success
 		}
 	}
 
@@ -949,7 +949,7 @@ func (s *settingsState) refreshControl(cx *core.Scope, when func() bool, loading
 			return core.Show{
 				When: loading,
 				Then: func(cx *core.Scope) core.Node {
-					return adwRowTrailingIcon(nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return s.app.palette().Blue }})
+					return adwRowTrailingIcon(nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return s.app.palette().Accent }})
 				},
 				Else: func(cx *core.Scope) core.Node {
 					return s.app.adwIconButtonFunc(s.cx, lucide.RefreshCw, func() string { return label(s.cx) }, nil, refresh)

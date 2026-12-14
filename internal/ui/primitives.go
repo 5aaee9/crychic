@@ -1326,7 +1326,7 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale f
 			FontStyle:      noticeFontStyle(m),
 			Color:          textColor,
 			Gap:            6,
-			SelectionColor: p.SelectionBG,
+			SelectionColor: p.Selection,
 			Opacity:        messageBodyOpacity(m),
 		}
 	case textview.PartHeading:
@@ -1394,12 +1394,12 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale f
 	case textview.PartUnderline:
 		return core.Style{TextDecoration: core.TextDecorationUnderline}
 	case textview.PartMark:
-		return core.Style{Background: p.SelectionBG}
+		return core.Style{Background: p.Selection}
 	case textview.PartSpoiler:
 		return core.Style{Background: p.FillStrong, CornerRadius: 4}
 	case textview.PartLink:
 		return core.Style{
-			Color:          p.Blue,
+			Color:          p.Accent,
 			TextDecoration: core.TextDecorationUnderline,
 			Cursor:         core.CursorPointer,
 		}

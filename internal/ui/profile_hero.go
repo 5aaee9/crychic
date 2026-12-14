@@ -115,9 +115,9 @@ func presenceLabel(cx *core.Scope, p state.PresenceState) string {
 func presenceColor(p Palette, s state.PresenceState) core.Color {
 	switch s {
 	case state.PresenceOnline:
-		return p.Green
+		return p.Success
 	case state.PresenceUnavailable:
-		return p.Yellow
+		return p.Warning
 	default:
 		return p.TextMuted
 	}
