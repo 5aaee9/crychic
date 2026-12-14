@@ -96,6 +96,20 @@ func (a *App) redactReports() bool {
 	return a.keepIdentifiersInReports == nil || !a.keepIdentifiersInReports.Get()
 }
 
+func (a *App) showBackgroundAccountUnreadBadge() bool {
+	return a.hideBackgroundAccountUnreadBadge == nil || !a.hideBackgroundAccountUnreadBadge.Get()
+}
+
+func (a *App) setShowBackgroundAccountUnreadBadge(on bool) {
+	if a.hideBackgroundAccountUnreadBadge == nil {
+		return
+	}
+	a.hideBackgroundAccountUnreadBadge.Set(!on)
+	a.prefsStore.Save(func(p *config.Preferences) {
+		p.HideBackgroundAccountUnreadBadge = !on
+	})
+}
+
 func (a *App) setNeverSendToUnverified(on bool) {
 	if a.neverSendUnverified == nil {
 		return

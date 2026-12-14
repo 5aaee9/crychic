@@ -351,6 +351,9 @@ settingsChat: 聊天
 settingsChatTextScale: 文字缩放
 settingsChatImageScale: 图片缩放
 settingsChatResetScale: 重置为 100%
+settingsSidebar: 侧栏
+settingsBackgroundAccountUnreadBadge: 后台账号未读角标
+settingsBackgroundAccountUnreadBadgeDesc: 在账号切换器上显示其他已登录账号的合并未读数
 settingsTabStickers: 贴纸与表情
 settingsTabNotifications: 通知
 settingsTabPrivacy: 隐私与安全

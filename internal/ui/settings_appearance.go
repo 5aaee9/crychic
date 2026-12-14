@@ -300,6 +300,19 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 					config.MinChatImageScale, config.MaxChatImageScale, config.ChatImageScaleStep,
 					s.app.chatImageScalePct, s.app.setChatImageScale),
 			),
+			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsSidebar(cx) }, nil,
+				withTestID(
+					s.app.adwSwitchRowFunc(
+						cx,
+						func() string { return locales.SettingsBackgroundAccountUnreadBadge(cx) },
+						func() string { return locales.SettingsBackgroundAccountUnreadBadgeDesc(cx) },
+						s.app.showBackgroundAccountUnreadBadge,
+						nil,
+						s.app.setShowBackgroundAccountUnreadBadge,
+					),
+					"settings-background-account-unread-badge",
+				),
+			),
 		},
 	}
 }

@@ -18,25 +18,35 @@ import (
 	"crychic/internal/state"
 )
 
-func (a *App) backgroundAccountsUnread() (highlights, notifs int) {
+// accountSummaryUnread merges highlights, invites, and regular notifications
+// into one total without double-counting highlights already included in
+// UnreadNotifs.
+func accountSummaryUnread(sum matrix.AccountSummary) (total int, highlight bool) {
+	return max(sum.UnreadNotifs, sum.UnreadHighlights) + sum.InviteCount, sum.UnreadHighlights+sum.InviteCount > 0
+}
+
+func (a *App) backgroundAccountsUnread() (total int, highlight bool) {
 	for _, sum := range a.accountSummaries() {
 		if sum.Active {
 			continue
 		}
-		highlights += sum.UnreadHighlights + sum.InviteCount
-		notifs += sum.UnreadNotifs
+		n, hl := accountSummaryUnread(sum)
+		total += n
+		if hl {
+			highlight = true
+		}
 	}
-	return highlights, notifs
+	return total, highlight
 }
 
-func (a *App) accountUnreadPill(testID string, counts func() (highlights, notifs int)) core.Node {
+func (a *App) accountUnreadPill(testID string, counts func() (total int, highlight bool)) core.Node {
 	return core.View{
 		TestID: testID,
 		StyleFunc: func() core.Style {
 			p := a.palette()
-			hl, _ := counts()
+			_, hl := counts()
 			bg := p.Blue
-			if hl > 0 {
+			if hl {
 				bg = p.Red
 			}
 			return core.Style{
@@ -53,11 +63,7 @@ func (a *App) accountUnreadPill(testID string, counts func() (highlights, notifs
 		Children: []core.Node{
 			core.Text{
 				ContentFunc: func() string {
-					hl, notif := counts()
-					n := hl
-					if n == 0 {
-						n = notif
-					}
+					n, _ := counts()
 					if n > 99 {
 						return "99+"
 					}
@@ -214,8 +220,11 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					core.Show{
 						When: func() bool {
-							hl, notif := a.backgroundAccountsUnread()
-							return hl > 0 || notif > 0
+							if !a.showBackgroundAccountUnreadBadge() {
+								return false
+							}
+							n, _ := a.backgroundAccountsUnread()
+							return n > 0
 						},
 						Then: func(cx *core.Scope) core.Node {
 							return a.accountUnreadPill("account-switcher-unread-badge", a.backgroundAccountsUnread)
@@ -609,13 +618,12 @@ func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSumma
 						Then: func(cx *core.Scope) core.Node {
 							return core.Show{
 								When: func() bool {
-									s := item()
-									return s.UnreadHighlights+s.InviteCount > 0 || s.UnreadNotifs > 0
+									n, _ := accountSummaryUnread(item())
+									return n > 0
 								},
 								Then: func(cx *core.Scope) core.Node {
-									return a.accountUnreadPill("", func() (int, int) {
-										s := item()
-										return s.UnreadHighlights + s.InviteCount, s.UnreadNotifs
+									return a.accountUnreadPill("", func() (int, bool) {
+										return accountSummaryUnread(item())
 									})
 								},
 								Else: func(cx *core.Scope) core.Node {

@@ -425,6 +425,9 @@ settingsChat: Chat
 settingsChatTextScale: Text Scale
 settingsChatImageScale: Image Scale
 settingsChatResetScale: Reset to 100%
+settingsSidebar: Sidebar
+settingsBackgroundAccountUnreadBadge: Background Account Unread Badge
+settingsBackgroundAccountUnreadBadgeDesc: Show combined unread count for other signed-in accounts on the account switcher
 settingsTabStickers: Stickers & Emoji
 settingsTabNotifications: Notifications
 settingsTabPrivacy: Privacy & Security

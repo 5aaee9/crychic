@@ -259,6 +259,9 @@ type Preferences struct {
 	// KeepIdentifiersInReports exports diagnostics and crash reports without
 	// replacing identifiers and the home directory.
 	KeepIdentifiersInReports bool `json:"keep_identifiers_in_reports,omitempty"`
+	// HideBackgroundAccountUnreadBadge hides the combined unread count pill for
+	// background accounts on the sidebar account switcher trigger.
+	HideBackgroundAccountUnreadBadge bool `json:"hide_background_account_unread_badge,omitempty"`
 }
 
 // Clone returns a deep copy of p safe to pass to background goroutines.

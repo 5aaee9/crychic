@@ -111,6 +111,7 @@ var settingsEntries = []settingsEntry{
 	{tab: "interface", label: locales.Messages.AppearanceAccent, anchor: locales.Messages.AppearanceAccent},
 	{tab: "interface", label: locales.Messages.SettingsChatTextScale, anchor: locales.Messages.SettingsChatTextScale},
 	{tab: "interface", label: locales.Messages.SettingsChatImageScale, anchor: locales.Messages.SettingsChatImageScale},
+	{tab: "interface", label: locales.Messages.SettingsBackgroundAccountUnreadBadge, anchor: locales.Messages.SettingsBackgroundAccountUnreadBadge},
 	{tab: "translation", label: locales.Messages.TranslationTitle},
 	{tab: "translation", label: locales.Messages.TranslationEnable, anchor: locales.Messages.TranslationEnable},
 	// The rows below the switch show only while translation is on.

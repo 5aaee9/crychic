@@ -315,3 +315,99 @@ func TestMultiAccountNotificationRoutingAndBadgeAggregation(t *testing.T) {
 		t.Fatalf("TotalBadgeCount with Bob silenced = %d, want 1", got)
 	}
 }
+
+func TestMultiAccountMergedUnreadBadgeAndSettingsToggle(t *testing.T) {
+	a, mgr, sessA, sessB, drv := newMultiAccountTestApp(t)
+
+	// Add a third account (Charlie) so Alice has two background accounts.
+	sessC, err := mgr.BeginAddAccount(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessC.Store.WithLock(func(st *state.Store) {
+		st.Account.Initialized = true
+		st.Account.LoggedIn = true
+		st.Account.Verified = true
+		st.Account.UserID = "@charlie:example.org"
+		st.Account.DisplayName = "Charlie"
+		st.Account.HomeserverURL = "https://example.org"
+		st.Account.SyncStatus = "ok"
+		st.Rooms["!gamma:example.org"] = &state.Room{
+			ID:           "!gamma:example.org",
+			Name:         "Gamma Room",
+			Abbr:         state.AbbrFor("Gamma Room"),
+			UnreadNotifs: 4,
+		}
+	})
+	sessC, err = mgr.CommitPendingAccount()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.SwitchAccount(sessA.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	// Bob has 2 highlights included in 5 total notifications plus 1 invite (6 total, highlighted);
+	// Charlie has 4 regular notifications. Trigger badge merges both into 10 (highlighted).
+	sessB.Store.WithLock(func(st *state.Store) {
+		st.Rooms["!beta:example.org"].UnreadHighlights = 2
+		st.Rooms["!beta:example.org"].UnreadNotifs = 5
+		st.Invites["!inv:example.org"] = state.Invite{RoomID: "!inv:example.org"}
+	})
+	a.bumpAccountRev()
+	drv.Settle()
+
+	if total, hl := a.backgroundAccountsUnread(); total != 10 || !hl {
+		t.Fatalf("backgroundAccountsUnread = (%d, %v), want (10, true)", total, hl)
+	}
+	drv.Find("id:account-switcher-unread-badge >> text:10")
+
+	// Popover rows show each background account's merged total (6 for Bob, 4 for Charlie).
+	drv.Press("id:account-switcher-trigger")
+	drv.Settle()
+	drv.Find("id:account-switcher-row-" + sessB.ID + " >> text:6")
+	drv.Find("id:account-switcher-row-" + sessC.ID + " >> text:4")
+	drv.Press("id:account-switcher-trigger")
+	drv.Settle()
+
+	// Clearing Bob's highlights and invite leaves only regular notifications (3 + 4 = 7, non-highlight).
+	sessB.Store.WithLock(func(st *state.Store) {
+		st.Rooms["!beta:example.org"].UnreadHighlights = 0
+		st.Rooms["!beta:example.org"].UnreadNotifs = 3
+		delete(st.Invites, "!inv:example.org")
+	})
+	a.bumpAccountRev()
+	drv.Settle()
+
+	if total, hl := a.backgroundAccountsUnread(); total != 7 || hl {
+		t.Fatalf("backgroundAccountsUnread after clearing highlights = (%d, %v), want (7, false)", total, hl)
+	}
+	drv.Find("id:account-switcher-unread-badge >> text:7")
+
+	// Turn off the badge in Settings -> Interface: trigger badge hides, preference persists,
+	// while per-account badges inside the switcher popover remain visible.
+	a.openSettingsTab("interface")
+	drv.Settle()
+	sw := drv.Find("label:Background Account Unread Badge")
+	if !sw.Props.Checked {
+		t.Fatal("expected Background Account Unread Badge switch initially checked")
+	}
+	drv.Press("label:Background Account Unread Badge")
+	drv.Settle()
+	if drv.Find("label:Background Account Unread Badge").Props.Checked {
+		t.Fatal("expected Background Account Unread Badge switch unchecked after toggle")
+	}
+	if !a.prefsStore.Get().HideBackgroundAccountUnreadBadge {
+		t.Fatal("expected HideBackgroundAccountUnreadBadge persisted as true")
+	}
+	a.settingsOpen.Set(false)
+	drv.Settle()
+
+	if got := drv.Query("id:account-switcher-unread-badge"); len(got) != 0 {
+		t.Fatalf("expected trigger unread badge hidden when disabled, found %d", len(got))
+	}
+	drv.Press("id:account-switcher-trigger")
+	drv.Settle()
+	drv.Find("id:account-switcher-row-" + sessB.ID + " >> text:3")
+	drv.Find("id:account-switcher-row-" + sessC.ID + " >> text:4")
+}
