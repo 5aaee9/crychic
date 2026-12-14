@@ -600,7 +600,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 		},
 		LabelFunc: func() string { return locales.DetailsTitle(cx) },
 		Width:     460,
-		Height:    500,
+		Height:    570,
 		Immersive: true,
 		Overlay: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
