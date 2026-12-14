@@ -207,14 +207,6 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		return ""
 	}, onServer.Get, func() bool { return open.Get() && mode() == paletteMessages })
 
-	cx.OnKeyWith("mod+k", core.KeyOptions{When: core.KeyAlways}, func() {
-		var ready bool
-		a.store.WithRLock(func(st *state.Store) { ready = st.Account.LoggedIn && st.Account.Verified })
-		if ready {
-			open.Set(!open.GetUntracked())
-		}
-	})
-
 	// The server picked last is where the next opening starts.
 	cx.Effect(func() {
 		srv := server.Get()
@@ -648,6 +640,41 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		})
 	}
 
+	togglePalette := func(target paletteMode) {
+		if open.GetUntracked() {
+			if target == paletteCommands && parsed.GetUntracked().mode != paletteCommands {
+				narrowTo(paletteCommands)()
+				return
+			}
+			closeDialog()
+			return
+		}
+		var ready bool
+		if a.store != nil {
+			a.store.WithRLock(func(st *state.Store) { ready = st.Account.LoggedIn && st.Account.Verified })
+		}
+		if ready && a.startupState.GetUntracked() == "ready" && !a.addingAccount.GetUntracked() {
+			a.openGlobalSearchIn(target)
+		}
+	}
+	bindPaletteKeys := func(s *core.Scope) {
+		for _, b := range []struct {
+			key  string
+			mode paletteMode
+		}{
+			{"mod+k", paletteAll},
+			{"mod+p", paletteAll},
+			{"mod+shift+p", paletteCommands},
+		} {
+			s.OnKeyWith(b.key, core.KeyOptions{When: core.KeyAlways}, func() {
+				togglePalette(b.mode)
+			})
+		}
+	}
+	// Root-level binding opens when no modal covers the window; the inner modal
+	// binding handles toggling closed while the palette itself is open.
+	bindPaletteKeys(cx)
+
 	return a.adwPopup(cx, adwPopupSpec{
 		Open: open.Get,
 		OnOpenChange: func(isOpen bool, _ base.Reason) {
@@ -659,7 +686,10 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		Width:     600,
 		Height:    520,
 		Immersive: true,
-		Body: []core.Node{command, core.View{
+		Body: []core.Node{core.Func(func(modalCx *core.Scope) core.Node {
+			bindPaletteKeys(modalCx)
+			return command
+		}), core.View{
 			// The bar wraps instead of clipping where the window is narrow.
 			StyleFunc: func() core.Style {
 				return core.Style{

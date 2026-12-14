@@ -310,6 +310,76 @@ func TestGlobalSearchPalette(t *testing.T) {
 	}
 }
 
+func TestGlobalSearchShortcutsToggle(t *testing.T) {
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account = state.AccountState{Initialized: true, LoggedIn: true, Verified: true, UserID: "@me:example.org"}
+		s.Rooms["!here:example.org"] = &state.Room{ID: "!here:example.org", Name: "Here"}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom("!here:example.org")
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1024, 720))
+	app.Advance(0)
+
+	// mod+k and mod+p open in all-mode and toggle closed while cleaning query state.
+	for _, key := range []string{"mod+k", "mod+p"} {
+		app.Key(key)
+		app.Advance(0)
+		if !a.globalSearchOpen.Get() || a.globalSearchQuery.Get() != "" {
+			t.Fatalf("%s open: open=%v query=%q, want open with empty query", key, a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
+		}
+		app.Type("id:global-search-input", "here")
+		app.Advance(0)
+		app.Key(key)
+		app.Advance(0)
+		if a.globalSearchOpen.Get() || a.globalSearchQuery.Get() != "" {
+			t.Fatalf("%s close: open=%v query=%q, want closed with reset query", key, a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
+		}
+	}
+
+	// mod+shift+p opens directly in commands mode and toggles closed.
+	app.Key("mod+shift+p")
+	app.Advance(0)
+	if !a.globalSearchOpen.Get() || a.globalSearchQuery.Get() != "> " {
+		t.Fatalf("mod+shift+p open: open=%v query=%q, want commands prefix", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
+	}
+	requireTexts(t, app, "New Room", "New Space")
+	app.Key("mod+shift+p")
+	app.Advance(0)
+	if a.globalSearchOpen.Get() || a.globalSearchQuery.Get() != "" {
+		t.Fatalf("mod+shift+p close: open=%v query=%q, want closed with reset query", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
+	}
+
+	// mod+shift+p while open in all-mode switches to commands mode keeping the text,
+	// then pressing mod+shift+p again closes it.
+	app.Key("mod+p")
+	app.Advance(0)
+	app.Type("id:global-search-input", "new sp")
+	app.Advance(0)
+	app.Key("mod+shift+p")
+	app.Advance(0)
+	if !a.globalSearchOpen.Get() || a.globalSearchQuery.Get() != "> new sp" {
+		t.Fatalf("mod+shift+p switch: open=%v query=%q, want '> new sp'", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
+	}
+	requireTexts(t, app, "New Space")
+	app.Key("mod+shift+p")
+	app.Advance(0)
+	if a.globalSearchOpen.Get() {
+		t.Fatal("second mod+shift+p must close the palette")
+	}
+
+	// Palette shortcuts must not open while another modal covers the window.
+	a.settingsOpen.Set(true)
+	app.Advance(0)
+	for _, key := range []string{"mod+k", "mod+p", "mod+shift+p"} {
+		app.Key(key)
+		app.Advance(0)
+		if a.globalSearchOpen.Get() {
+			t.Fatalf("%s opened palette while settings modal was open", key)
+		}
+	}
+}
+
 func TestMatchPaletteActions(t *testing.T) {
 	acts := []paletteAction{
 		{id: "theme", label: "切换浅色/深色外观", keywords: []string{"Switch Appearance"}},
