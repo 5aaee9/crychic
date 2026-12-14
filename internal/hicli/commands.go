@@ -22,12 +22,11 @@ import (
 	"go.mau.fi/util/random"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
-	"maunium.net/go/mautrix/format"
 	"maunium.net/go/mautrix/id"
 
+	"crychic"
 	"crychic/internal/hicli/cmdspec"
 	"crychic/internal/hicli/database"
-	"crychic/internal/hicli/version"
 )
 
 func (h *HiClient) ProcessCommand(
@@ -46,7 +45,10 @@ func (h *HiClient) ProcessCommand(
 	case cmdspec.Meow:
 		responseText = "Meow " + gjson.GetBytes(cmd.Arguments, "meow").Str
 	case cmdspec.Version:
-		responseHTML = format.RenderMarkdown(version.Gomuks.MarkdownDescription(), true, false).FormattedBody
+		responseText = "Crychic " + crychic.Version
+		if crychic.Commit != "" {
+			responseText += " (" + crychic.Commit + ")"
+		}
 	case cmdspec.Invite:
 		responseText, retErr = callWithParsedArgs(ctx, roomID, cmd.Arguments, relatesTo, h.handleCmdInvite)
 	case cmdspec.Kick:
