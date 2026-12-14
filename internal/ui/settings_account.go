@@ -75,6 +75,19 @@ func (s *settingsState) accountPage(cx *core.Scope) core.Node {
 					),
 					"settings-devices-row",
 				),
+				withTestID(
+					a.adwActionRowFunc(
+						cx,
+						func() string { return locales.SettingsTabServer(cx) },
+						func() string { return s.accountSnapshot().UserID.Homeserver() },
+						adwRowTrailingIcon(core.Icon{
+							SVG:       lucide.ChevronRight(),
+							StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: a.palette().Subtext1} },
+						}),
+						func() { s.pushSubpage("server") },
+					),
+					"settings-server-row",
+				),
 			),
 			a.accountPageGroup(cx),
 			a.passwordGroup(cx),

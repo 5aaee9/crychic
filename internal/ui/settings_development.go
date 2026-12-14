@@ -30,19 +30,6 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
 		Children: []core.Node{
 			s.app.adwPreferencesGroupFunc(pageCx, func() string { return locales.SettingsDevGroupTools(pageCx) }, nil,
-				withTestID(
-					s.app.adwActionRowFunc(
-						pageCx,
-						func() string { return locales.SettingsTabServer(pageCx) },
-						func() string { return s.accountSnapshot().UserID.Homeserver() },
-						adwRowTrailingIcon(core.Icon{
-							SVG:       lucide.ChevronRight(),
-							StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: s.app.palette().Subtext1} },
-						}),
-						func() { s.pushSubpage("server") },
-					),
-					"settings-server-row",
-				),
 				s.app.adwSwitchRowFunc(
 					pageCx,
 					func() string { return locales.SettingsDevShowMessageProperties(pageCx) },

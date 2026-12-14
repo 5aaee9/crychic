@@ -337,10 +337,7 @@ func (s *settingsState) resolveTarget(tab string) (section, subpage string) {
 	case "devices":
 		return "account", "devices"
 	case "server":
-		if s.app.developerMode.Get() {
-			return "development", "server"
-		}
-		return "profile", ""
+		return "account", "server"
 	}
 	for _, def := range settingsSections {
 		if def.key == tab && (!def.developer || s.app.developerMode.Get()) {
@@ -1146,12 +1143,8 @@ func (s *settingsState) currentSubpage() string {
 		if sec == "general" {
 			return top
 		}
-	case "devices":
+	case "devices", "server":
 		if sec == "account" {
-			return top
-		}
-	case "server":
-		if sec == "development" {
 			return top
 		}
 	}
@@ -1210,7 +1203,7 @@ func (s *settingsState) showDevices() bool {
 }
 
 func (s *settingsState) showServer() bool {
-	return s.activeSection() == "development" && s.currentSubpage() == "server"
+	return s.activeSection() == "account" && s.currentSubpage() == "server"
 }
 
 func (s *settingsState) subpageTitle(cx *core.Scope, key string) string {

@@ -66,3 +66,18 @@ func TestPaletteOpensSetting(t *testing.T) {
 		t.Fatalf("the typing notifications row was not revealed")
 	}
 }
+
+func TestPaletteOpensServerSettingWithoutDeveloperMode(t *testing.T) {
+	a, app := newSettingsSearchTestApp(t)
+	a.setDeveloperMode(false)
+	app.Key("mod+k")
+	app.Advance(0)
+	app.Type("id:global-search-input", "server")
+	app.Advance(0)
+	requireTexts(t, app, "Settings", "Server", "Account › Server")
+	app.Key("enter")
+	app.Advance(0)
+	if !a.settingsOpen.Get() || a.settingsTab.Get() != "server" {
+		t.Fatalf("settings open = %v on %q, want the Server tab", a.settingsOpen.Get(), a.settingsTab.Get())
+	}
+}

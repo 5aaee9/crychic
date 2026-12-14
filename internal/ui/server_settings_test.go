@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -74,7 +75,7 @@ func TestServerSettingsShowsDetails(t *testing.T) {
 
 	a.openSettingsTab("profile")
 	app.Settle()
-	app.Press("text:Development")
+	app.Press("text:Account >> nth=0")
 	app.Settle()
 	app.Press("id:settings-server-row")
 	waitUntil(t, app, "server details loaded", func() bool { return slices.Contains(app.Texts(), "Synapse 1.120.0") })
@@ -127,6 +128,21 @@ func TestServerSettingsShowsDetails(t *testing.T) {
 	app.Press("label:Refresh server details")
 	waitUntil(t, app, "refetched", func() bool { return calls.Load() >= 2 && len(app.Query("label:Refresh server details")) == 1 })
 	requireTexts(t, app, featureList)
+}
+
+func TestServerSettingsVisibleWithoutDeveloperMode(t *testing.T) {
+	a, app := newServerSettingsTestApp(t, func(context.Context, string) (matrix.ServerInfo, error) {
+		return matrix.ServerInfo{ServerName: "example.org", HomeserverURL: "https://matrix.example.org"}, nil
+	})
+	a.setDeveloperMode(false)
+
+	a.openSettingsTab("account")
+	app.Settle()
+	app.Press("id:settings-server-row")
+	waitUntil(t, app, "server details loaded", func() bool { return slices.Contains(app.Texts(), "https://matrix.example.org") })
+	app.Press("label:Back")
+	app.Settle()
+	app.Find("id:settings-server-row")
 }
 
 func TestServerSettingsUnknownParts(t *testing.T) {
@@ -211,6 +227,7 @@ func TestUserDetailsOpensServerDetails(t *testing.T) {
 		t.Fatalf("own server: details %q, settings %v %q, server dialog %q", a.userDetailsID.Get(), a.settingsOpen.Get(), a.settingsTab.Get(), a.serverDetailsName.Get())
 	}
 	a.settingsOpen.Set(false)
+	app.Advance(time.Second)
 	app.Settle()
 
 	a.setDeveloperMode(false)

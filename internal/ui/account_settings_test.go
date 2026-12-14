@@ -72,20 +72,12 @@ func TestVersionTapsToggleDeveloperMode(t *testing.T) {
 	prefs := config.DefaultPreferences()
 	prefs.DeveloperMode = false
 	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), loggedInStoreForI18nTest())
-	var fetches atomic.Int32
-	a.fetchServerInfoFn = func(context.Context, string) (matrix.ServerInfo, error) {
-		fetches.Add(1)
-		return matrix.ServerInfo{ServerName: "example.org"}, nil
-	}
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900))
 
-	a.openSettingsTab("server")
+	a.openSettingsTab("development")
 	app.Settle()
-	if app.Exists(`role:dialog >> text:"Server"`) || app.Exists(`role:dialog >> text:"Development"`) {
-		t.Fatal("developer tabs listed with developer mode off")
-	}
-	if n := fetches.Load(); n != 0 {
-		t.Fatalf("hidden Server tab fetched server info %d times", n)
+	if app.Exists(`role:dialog >> text:"Development"`) {
+		t.Fatal("developer tab listed with developer mode off")
 	}
 
 	tapVersion := func(n int) {
@@ -105,7 +97,7 @@ func TestVersionTapsToggleDeveloperMode(t *testing.T) {
 	tapVersion(1)
 	app.Find(`role:dialog >> text:"Development"`)
 	if app.Exists(`role:dialog >> text:"Server"`) {
-		t.Fatal("Server should live inside Development instead of as a top-level sidebar tab")
+		t.Fatal("Server should live inside Account instead of as a top-level sidebar tab")
 	}
 	if !a.prefsStore.Get().DeveloperMode {
 		t.Fatal("developer mode was not saved on")
@@ -115,8 +107,8 @@ func TestVersionTapsToggleDeveloperMode(t *testing.T) {
 	}
 
 	tapVersion(5)
-	if app.Exists(`role:dialog >> text:"Server"`) || app.Exists(`role:dialog >> text:"Development"`) {
-		t.Fatal("developer tabs listed after leaving developer mode")
+	if app.Exists(`role:dialog >> text:"Development"`) {
+		t.Fatal("developer tab listed after leaving developer mode")
 	}
 	if a.prefsStore.Get().DeveloperMode {
 		t.Fatal("developer mode was not saved off")
@@ -165,13 +157,18 @@ func TestSettingsConsolidatedSubpageNavigation(t *testing.T) {
 	app.Settle()
 	app.Find("id:settings-devices-row")
 
-	// Development -> Server -> Back.
-	a.openSettingsTab("development")
-	app.Settle()
+	// Account -> Server -> Back.
 	app.Press("id:settings-server-row")
 	app.Settle()
 	app.Find("text:https://matrix.example.org")
 	app.Press("label:Back")
 	app.Settle()
 	app.Find("id:settings-server-row")
+
+	// Development no longer hosts Server.
+	a.openSettingsTab("development")
+	app.Settle()
+	if app.Exists("id:settings-server-row") {
+		t.Fatal("Server row still present on Development page")
+	}
 }

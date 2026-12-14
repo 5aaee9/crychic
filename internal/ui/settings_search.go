@@ -122,6 +122,7 @@ var settingsEntries = []settingsEntry{
 
 	{tab: "account", label: locales.Messages.SettingsTabAccount},
 	{tab: "devices", label: locales.Messages.SettingsTabDevices},
+	{tab: "server", label: locales.Messages.SettingsTabServer},
 
 	{tab: "stickers", label: locales.Messages.SettingsTabStickers},
 
@@ -155,7 +156,6 @@ var settingsEntries = []settingsEntry{
 	{tab: "development", label: locales.Messages.SettingsTabDevelopment, developer: true},
 	{tab: "development", label: locales.Messages.SettingsDevLogLevel, anchor: locales.Messages.SettingsDevLogLevel, developer: true},
 	{tab: "development", label: locales.Messages.SettingsAboutGroupDiagnostics, anchor: locales.Messages.SettingsAboutGroupDiagnostics, developer: true},
-	{tab: "server", label: locales.Messages.SettingsTabServer, developer: true},
 
 	{tab: "about", label: locales.Messages.SettingsTabAbout},
 	{tab: "about", label: locales.Messages.SettingsAboutVersion, anchor: locales.Messages.SettingsAboutVersion},
@@ -171,7 +171,7 @@ func settingsPlace(msgs locales.Messages, tab string) string {
 	case "devices":
 		return msgs.SettingsTabAccount() + " › " + msgs.SettingsTabDevices()
 	case "server":
-		return msgs.SettingsTabDevelopment() + " › " + msgs.SettingsTabServer()
+		return msgs.SettingsTabAccount() + " › " + msgs.SettingsTabServer()
 	}
 	for _, def := range settingsSections {
 		if def.key == tab {
