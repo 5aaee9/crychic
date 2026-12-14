@@ -761,7 +761,7 @@ func emoteDocument(template string, actor emoteActor, doc textview.Document) tex
 	suffix := emoteTemplateInlines(after, actor)
 	blocks := slices.Clone(doc.Blocks)
 	if len(prefix) > 0 {
-		if p, ok := firstParagraph(blocks); ok {
+		if p, ok := firstParagraph(blocks); ok && len(blocks) > 0 {
 			p.Content = append(prefix, p.Content...)
 			blocks[0] = p
 		} else {
@@ -769,8 +769,8 @@ func emoteDocument(template string, actor emoteActor, doc textview.Document) tex
 		}
 	}
 	if len(suffix) > 0 {
-		last := len(blocks) - 1
-		if p, ok := lastParagraph(blocks); ok {
+		if p, ok := lastParagraph(blocks); ok && len(blocks) > 0 {
+			last := len(blocks) - 1
 			p.Content = append(slices.Clone(p.Content), suffix...)
 			blocks[last] = p
 		} else {

@@ -1132,8 +1132,10 @@ func unreadDividerLocked(st *state.Store, rid id.RoomID) chatUnreadDivider {
 	if count == 0 {
 		return chatUnreadDivider{}
 	}
-	if idx := st.MessageIndexLocked(rid, lastReadID); idx >= 0 {
-		return chatUnreadDivider{AfterID: lastReadID, AfterTS: st.Timelines[rid][idx].Timestamp}
+	if msgs := st.Timelines[rid]; len(msgs) > 0 {
+		if idx := state.MessageIndexInSlice(msgs, lastReadID); idx >= 0 && msgs[idx] != nil {
+			return chatUnreadDivider{AfterID: lastReadID, AfterTS: msgs[idx].Timestamp}
+		}
 	}
 	pos := st.ReadPositions[rid]
 	return chatUnreadDivider{AfterID: pos.EventID, AfterTS: pos.Timestamp}

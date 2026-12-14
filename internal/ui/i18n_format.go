@@ -353,7 +353,7 @@ func spliceTemplateSpans(templated string, slots ...pillSlot) []core.Span {
 				next, slot = at, i
 			}
 		}
-		if next < 0 {
+		if next < 0 || slot < 0 || slot >= len(slots) {
 			spans = append(spans, core.Span{Content: templated})
 			break
 		}
