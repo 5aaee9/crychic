@@ -159,30 +159,20 @@ func (a *App) setAppearance(cx *core.Scope, mode config.AppearanceMode) {
 	})
 }
 
-func (a *App) setColorScheme(cx *core.Scope, scheme config.ColorSchemeID) {
+func (a *App) setColorScheme(scheme config.ColorSchemeID) {
 	if a.colorScheme != nil {
 		a.colorScheme.Set(scheme)
 	}
-	accent := config.AccentDefault
-	if a.accentColor != nil {
-		accent = a.accentColor.Get()
-	}
-	cx.SetTheme(BuildThemeFor(scheme, accent))
 	a.prefsStore.Save(func(p *config.Preferences) {
 		p.Theme = ""
 		p.ColorScheme = scheme
 	})
 }
 
-func (a *App) setAccentColor(cx *core.Scope, accent config.AccentChoice) {
+func (a *App) setAccentColor(accent config.AccentChoice) {
 	if a.accentColor != nil {
 		a.accentColor.Set(accent)
 	}
-	scheme := config.SchemeCatppuccin
-	if a.colorScheme != nil {
-		scheme = a.colorScheme.Get()
-	}
-	cx.SetTheme(BuildThemeFor(scheme, accent))
 	a.prefsStore.Save(func(p *config.Preferences) {
 		p.Theme = ""
 		p.Accent = accent

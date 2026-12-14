@@ -878,7 +878,6 @@ func (a *App) Root(cx *core.Scope) core.Node {
 		})
 	}
 	a.initThemeSignals(cx, prefs)
-	cx.SetTheme(BuildThemeFor(prefs.ColorScheme, prefs.Accent))
 	cx.SetAppearance(coreAppearance(prefs.Appearance))
 	if prefs.Language != "" {
 		cx.SetLocale(prefs.Language)

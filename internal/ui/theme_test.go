@@ -192,6 +192,10 @@ func TestAppAppearanceSystemAndSchemeSwitching(t *testing.T) {
 	ps := config.NewPrefsStore("", prefs)
 	a := NewApp(config.Dirs{}, ps, loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 700), nsgotest.Environment(core.Environment{Dark: false}))
+	// The first frame already shows the saved scheme.
+	if got, want := a.rootCx.Theme().Light.Background, PaletteForScheme(config.SchemeNord, false, config.AccentGreen).ViewBG; got != want {
+		t.Fatalf("first frame Light.Background = %#08x, want %#08x", uint32(got), uint32(want))
+	}
 	app.Advance(0)
 
 	if a.isDark() {
@@ -223,8 +227,8 @@ func TestAppAppearanceSystemAndSchemeSwitching(t *testing.T) {
 		t.Fatalf("toggleTheme did not preserve scheme/accent: %+v", got)
 	}
 
-	a.setColorScheme(rcx, config.SchemeRosePine)
-	a.setAccentColor(rcx, config.AccentMauve)
+	a.setColorScheme(config.SchemeRosePine)
+	a.setAccentColor(config.AccentMauve)
 	app.Advance(0)
 	if got := rcx.Theme().Light.Background; got != PaletteForScheme(config.SchemeRosePine, false, config.AccentMauve).ViewBG {
 		t.Fatalf("cx.Theme() Light.Background = %#08x, want Rosé Pine Dawn", uint32(got))

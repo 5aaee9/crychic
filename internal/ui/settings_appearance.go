@@ -144,7 +144,7 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 			func() string { return rowScheme().Title(s.app.isDark()) },
 			nil,
 			checkSlot,
-			func() { s.app.setColorScheme(cx, rowScheme().ID) },
+			func() { s.app.setColorScheme(rowScheme().ID) },
 		))
 
 		if len(members) > 1 {
@@ -164,7 +164,7 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 				opts = append(opts, adwToggleOption{
 					LabelFunc: func() string { return variant.FlavorLabel(cx) },
 					Active:    func() bool { return s.app.colorScheme.Get() == variant.ID },
-					OnPress:   func() { s.app.setColorScheme(cx, variant.ID) },
+					OnPress:   func() { s.app.setColorScheme(variant.ID) },
 				})
 			}
 			anyVariant = append(anyVariant, visible)
@@ -217,7 +217,7 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 			Checked:   func() bool { return s.app.accentColor.Get() == choice.ID },
 			LabelFunc: labelFn,
 			Tooltip:   s.app.tooltipFunc(labelFn),
-			OnPress:   func(core.PressEvent) { s.app.setAccentColor(cx, choice.ID) },
+			OnPress:   func(core.PressEvent) { s.app.setAccentColor(choice.ID) },
 			StyleFunc: func() core.Style {
 				p := s.app.palette()
 				return core.Style{

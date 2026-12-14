@@ -98,6 +98,7 @@ func (a *App) initThemeSignals(cx *core.Scope, prefs config.Preferences) {
 	a.appearance = core.NewSignal(cx, prefs.Appearance)
 	a.colorScheme = core.NewSignal(cx, prefs.ColorScheme)
 	a.accentColor = core.NewSignal(cx, prefs.Accent)
+	cx.Effect(func() { cx.SetTheme(BuildThemeFor(a.colorScheme.Get(), a.accentColor.Get())) })
 }
 
 func (a *App) isDark() bool {
