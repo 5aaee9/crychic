@@ -28,7 +28,7 @@ func TestNotificationShowsSenderAvatar(t *testing.T) {
 	cached := id.ContentURIString("mxc://example.org/saki")
 	a, st, app := newInviteTestApp(t, 900, 600, nil)
 	app.NotificationPermission = core.NotificationsGranted
-	app.SetEnvironment(core.Environment{NotificationImage: true})
+	app.SetEnvironment(core.Environment{NotificationIcon: true})
 
 	store, err := cache.Open(filepath.Join(t.TempDir(), "cache.db"), 0)
 	if err != nil {
@@ -58,18 +58,18 @@ func TestNotificationShowsSenderAvatar(t *testing.T) {
 		return app.Notifications[want-1]
 	}
 
-	if got := show("!a:example.org", cached); !bytes.Equal(got.Image.Data, avatar.Bytes()) {
-		t.Fatalf("image = %d bytes, want the cached avatar", len(got.Image.Data))
+	if got := show("!a:example.org", cached); !bytes.Equal(got.Icon.Data, avatar.Bytes()) {
+		t.Fatalf("icon = %d bytes, want the cached avatar", len(got.Icon.Data))
 	}
 	// An avatar that cannot load leaves the notification without an image.
-	if got := show("!b:example.org", "mxc://example.org/missing"); !got.Image.Empty() {
-		t.Fatalf("image = %+v, want none", got.Image)
+	if got := show("!b:example.org", "mxc://example.org/missing"); !got.Icon.Empty() {
+		t.Fatalf("icon = %+v, want none", got.Icon)
 	}
 	prefs := a.accountPrefs().Get().Notifications
 	prefs.ShowContent = false
 	a.setNotificationPrefs(prefs)
-	if got := show("!c:example.org", cached); !got.Image.Empty() {
-		t.Fatalf("hidden content shows image %+v", got.Image)
+	if got := show("!c:example.org", cached); !got.Icon.Empty() {
+		t.Fatalf("hidden content shows icon %+v", got.Icon)
 	}
 }
 

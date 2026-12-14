@@ -172,7 +172,7 @@ func (a *App) OnNotification(n matrix.Notification) {
 			},
 		}
 		svc := a.accountService(n.AccountID)
-		if !prefs.ShowContent || n.AvatarMXC == "" || svc == nil || !cx.Env().CanNotificationImage() {
+		if !prefs.ShowContent || n.AvatarMXC == "" || svc == nil || !cx.Env().CanNotificationIcon() {
 			delete(a.pendingNotifications, notifID)
 			_ = cx.ShowNotification(notif, nil)
 			return
@@ -184,7 +184,7 @@ func (a *App) OnNotification(n matrix.Notification) {
 			ctx, cancel := context.WithTimeout(context.Background(), notificationImageWait)
 			mi, _ := svc.Media().Fetch(ctx, avatarMediaRef(n.AvatarMXC))
 			cancel()
-			notif.Image = mediaImageSource(mi)
+			notif.Icon = mediaImageSource(mi)
 			cx.Post(func() {
 				if a.pendingNotifications[notifID] != seq {
 					return
