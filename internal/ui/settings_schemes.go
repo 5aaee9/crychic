@@ -128,16 +128,18 @@ func (s *settingsState) schemeCard(cx *core.Scope, family string, dark bool) cor
 				StyleFunc: func() core.Style {
 					p := a.roles()
 					st := core.Style{
-						Height:        core.Pt(84),
-						CornerRadius:  10,
-						Cursor:        core.CursorPointer,
-						OutlineOffset: 2,
-						FocusVisible:  &core.Style{OutlineWidth: 2, OutlineColor: p.Focus},
+						Height:       core.Pt(84),
+						CornerRadius: 10,
+						BorderWidth:  2,
+						BorderColor:  p.Border,
+						Overflow:     core.Hidden,
+						Cursor:       core.CursorPointer,
+						FocusVisible: &core.Style{OutlineWidth: 2, OutlineColor: p.Focus, OutlineOffset: 2},
 					}
 					if selected() {
-						st.OutlineWidth, st.OutlineColor = 2, p.Accent
+						st.BorderColor = p.Accent
 					} else {
-						st.Hover = &core.Style{OutlineWidth: 2, OutlineColor: p.Border}
+						st.Hover = &core.Style{BorderColor: p.TextSubtle}
 					}
 					return st
 				},
@@ -280,7 +282,7 @@ func schemePreview(roles func() theme.Roles) core.Node {
 		}
 	}
 	return core.View{
-		Style: core.Style{Direction: core.Row, Width: core.Pct(100), Height: core.Pct(100), CornerRadius: 10, Overflow: core.Hidden},
+		Style: core.Style{Direction: core.Row, Width: core.Pct(100), Height: core.Pct(100), CornerRadius: 8, Overflow: core.Hidden},
 		Children: []core.Node{
 			fill(func(r theme.Roles) core.Color { return r.Rail }, core.Style{Width: core.Pct(9)}),
 			core.View{
