@@ -5,6 +5,7 @@ package matrix
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -667,6 +668,21 @@ func (m *AccountManager) TotalMediaCacheStats(ctx context.Context) (MediaCacheSt
 		total.MediaBytes += v.MediaBytes
 	}
 	return total, nil
+}
+
+// DatabasePoolStats returns the connection pool statistics of each open
+// account database, keyed by file path.
+func (m *AccountManager) DatabasePoolStats() map[string]sql.DBStats {
+	pools := map[string]sql.DBStats{}
+	for _, s := range m.Sessions() {
+		if s.Service.sqlDB != nil {
+			pools[filepath.Join(s.Dirs.Data, "matrix.db")] = s.Service.sqlDB.Stats()
+		}
+		if s.Cache != nil {
+			pools[filepath.Join(s.Dirs.Cache, "cache.db")] = s.Cache.PoolStats()
+		}
+	}
+	return pools
 }
 
 func (m *AccountManager) SyncRegistryMetadata() {

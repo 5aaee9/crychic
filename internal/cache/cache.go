@@ -280,6 +280,11 @@ func (s *Store) evictMediaIfNeeded() {
 	}
 }
 
+// PoolStats returns the connection pool statistics of the cache database.
+func (s *Store) PoolStats() sql.DBStats {
+	return s.db.Stats()
+}
+
 // Stats returns current disk media cache count and total size in bytes.
 func (s *Store) Stats(ctx context.Context) (Stats, error) {
 	if s == nil || s.db == nil {

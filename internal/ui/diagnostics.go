@@ -5,6 +5,7 @@ package ui
 
 import (
 	"bytes"
+	"database/sql"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -52,6 +53,10 @@ func (a *App) exportDiagnostics(cx *core.Scope, done func(ok bool)) {
 	crashes := append([]applog.Crash(nil), a.startupCrashes...)
 	capturedEnv := a.collectEnvironment(cx)
 	redact := a.redactReports()
+	var pools map[string]sql.DBStats
+	if a.accounts != nil {
+		pools = a.accounts.DatabasePoolStats()
+	}
 
 	go func() {
 		logs, err := applog.Segments(logsDir)
@@ -77,7 +82,7 @@ func (a *App) exportDiagnostics(cx *core.Scope, done func(ok bool)) {
 				Logs:     logs,
 				Profiles: profiles,
 				Traces:   traces,
-				Storage:  new(applog.StorageStats()),
+				Storage:  new(applog.StorageStats(pools)),
 				Redact:   redact,
 			}
 			err = diag.WriteZip(&buf)

@@ -8,6 +8,7 @@ package applog
 import (
 	"archive/zip"
 	"bufio"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -247,16 +248,24 @@ type Diagnostics struct {
 	Profiles []string
 	Traces   []string
 	// Storage is written as storage.json when not nil.
-	Storage *sqlite.Report
+	Storage *StorageReport
 	// Redact replaces identifiers in the logs, crash traces and UI traces;
 	// profiles hold no text from the session.
 	Redact bool
 }
 
-// StorageStats returns the database driver's statistics with each file
-// path cut to its directory and base name, such as <account>/matrix.db, so
-// the export tells accounts apart without naming local directories.
-func StorageStats() sqlite.Report {
+// StorageReport holds the database driver's statistics and the
+// database/sql connection pool of each open database.
+type StorageReport struct {
+	Driver sqlite.Report
+	Pools  map[string]sql.DBStats
+}
+
+// StorageStats returns the driver's statistics and pools, the latter keyed
+// by database file path. Each path is cut to its directory and base name,
+// such as <account>/matrix.db, so the export tells accounts apart without
+// naming local directories.
+func StorageStats(pools map[string]sql.DBStats) StorageReport {
 	r := sqlite.Stats()
 	for i := range r.Files {
 		r.Files[i].Path = storagePath(r.Files[i].Path)
@@ -264,7 +273,11 @@ func StorageStats() sqlite.Report {
 	for i := range r.Consumes {
 		r.Consumes[i].Path = storagePath(r.Consumes[i].Path)
 	}
-	return r
+	cut := make(map[string]sql.DBStats, len(pools))
+	for path, st := range pools {
+		cut[storagePath(path)] = st
+	}
+	return StorageReport{Driver: r, Pools: cut}
 }
 
 func storagePath(path string) string {

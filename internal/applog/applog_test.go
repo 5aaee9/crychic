@@ -6,6 +6,7 @@ package applog
 import (
 	"archive/zip"
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"io"
 	"log"
@@ -380,11 +381,15 @@ func TestStorageStatsExport(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	stats := StorageStats()
+	pools := map[string]sql.DBStats{filepath.Join(root, "account-a", "storage-stats.db"): {OpenConnections: 1}}
+	stats := StorageStats(pools)
 	for _, want := range []string{"account-a/storage-stats.db", "account-b/storage-stats.db"} {
-		if !slices.ContainsFunc(stats.Files, func(f sqlite.FileStats) bool { return f.Path == want }) {
-			t.Fatalf("files = %+v, want %s", stats.Files, want)
+		if !slices.ContainsFunc(stats.Driver.Files, func(f sqlite.FileStats) bool { return f.Path == want }) {
+			t.Fatalf("files = %+v, want %s", stats.Driver.Files, want)
 		}
+	}
+	if stats.Pools["account-a/storage-stats.db"].OpenConnections != 1 {
+		t.Fatalf("pools = %+v, want account-a/storage-stats.db", stats.Pools)
 	}
 
 	var buf bytes.Buffer
