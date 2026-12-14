@@ -54,7 +54,7 @@ func ParseFile(data []byte) ([]Variant, error) {
 	if Builtin.hasFamily(name) {
 		return nil, fmt.Errorf("%w: %q names a built-in scheme", ErrNotSchemeFile, name)
 	}
-	var out []Variant
+	out := make([]Variant, 0, 2)
 	for _, part := range []struct {
 		dark  bool
 		slots map[string]string

@@ -147,7 +147,10 @@ func (r Registry) Lookup(id string, dark bool) Variant {
 			fallback = v
 		}
 	}
-	return *fallback
+	if fallback != nil {
+		return *fallback
+	}
+	return Variant{}
 }
 
 // Families lists the names of the families with a variant in the given
@@ -164,7 +167,7 @@ func (r Registry) Families(dark bool) []string {
 
 // Members lists family's variants of the given appearance, its default first.
 func (r Registry) Members(family string, dark bool) []Variant {
-	var out []Variant
+	out := []Variant{}
 	for _, v := range r.Variants {
 		if v.Family == family && v.Dark == dark {
 			out = append(out, v)

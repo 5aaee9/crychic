@@ -160,7 +160,7 @@ func (s *settingsState) schemeCardLabel(cx *core.Scope, family string, members [
 			return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, FontWeight: core.FontWeightMedium, Color: a.roles().Text}
 		},
 	}
-	if members[0].Custom {
+	if len(members) > 0 && members[0].Custom {
 		label := func() string { return locales.AppearanceRemoveScheme(cx) }
 		remove := a.adwIconButtonFunc(cx, lucide.Trash, label, nil, func() { a.removeScheme(cx, family) })
 		remove.TestID = "scheme-remove-" + theme.Slug(family)

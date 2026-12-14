@@ -674,7 +674,7 @@ func detailsBannerCard(d *matrix.RoomDetails, dmBanner func() id.ContentURIStrin
 }
 
 // profileEditButton renders the edit icon button in a profile card's action
-// row with a neutral Surface0 background matching sibling action buttons.
+// row with a neutral Fill background matching sibling action buttons.
 func (a *App) profileEditButton(cx *core.Scope, tip func() string, onPress func()) core.Node {
 	return core.View{
 		TestID:    "profile-edit-button",
@@ -683,25 +683,25 @@ func (a *App) profileEditButton(cx *core.Scope, tip func() string, onPress func(
 		Tooltip:   a.tooltipFunc(tip),
 		OnPress:   func(core.PressEvent) { onPress() },
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			return core.Style{
 				Width:          core.Pt(34),
 				Height:         core.Pt(34),
 				CornerRadius:   8,
-				Background:     p.Surface0,
+				Background:     p.Fill,
 				FlexShrink:     core.NoShrink,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 				Cursor:         core.CursorPointer,
-				Hover:          &core.Style{Background: p.HoverBG.Over(p.Surface0)},
-				Active:         &core.Style{Background: p.ActiveBG.Over(p.Surface0)},
+				Hover:          &core.Style{Background: p.Hover.Over(p.Fill)},
+				Active:         &core.Style{Background: p.Active.Over(p.Fill)},
 			}
 		},
 		Children: []core.Node{
 			core.Icon{
 				SVG: lucide.Pencil(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 15, Color: a.palette().Text}
+					return core.Style{FontSize: 15, Color: a.roles().Text}
 				},
 			},
 		},
