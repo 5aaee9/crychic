@@ -73,9 +73,20 @@
             '';
       };
 
-      pre-commit.settings.hooks.treefmt = {
-        enable = true;
-        package = config.treefmt.build.wrapper;
+      pre-commit.settings.hooks = {
+        treefmt = {
+          enable = true;
+          package = config.treefmt.build.wrapper;
+        };
+        nix-flake-check = {
+          enable = true;
+          name = "nix flake check";
+          entry = "nix flake check";
+          stages = [ "pre-push" ];
+          pass_filenames = false;
+          always_run = true;
+          formatter = false;
+        };
       };
 
       devShells.default = pkgs.mkShell {
