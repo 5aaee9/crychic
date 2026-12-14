@@ -463,3 +463,10 @@ func (a *App) setMonoFontFamily(name string) {
 	a.monoFontFamily.Set(name)
 	a.prefsStore.Save(func(p *config.Preferences) { p.MonoFontFamily = name })
 }
+
+func (a *App) loadSystemFonts() []core.SystemFontFamily {
+	if a.systemFontsLoader != nil {
+		return a.systemFontsLoader()
+	}
+	return core.SystemFonts()
+}

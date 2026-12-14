@@ -457,6 +457,20 @@ settingsSendKeyShiftEnter:
   message: Shift+Enter
   description: Option to send messages with the Shift+Enter shortcut.
 settingsTabInterface: Interface
+settingsFonts: Fonts
+settingsFontInterface: Interface Font
+settingsFontChat: Chat Font
+settingsFontMonospace: Monospace Font
+settingsFontSystemDefault: System default
+settingsFontMatchInterface: Same as interface
+settingsFontReset: Reset to default
+settingsFontSearch: Search fonts…
+settingsFontFilterMonospace: Monospace
+settingsFontFilterAll: All
+settingsFontEmpty: No system fonts found
+settingsFontNoMatches: No matching fonts
+settingsFontPreviewInterface: The quick brown fox jumps over the lazy dog 0123456789
+settingsFontPreviewChat: "Hey! Does 14:30 still work for today's review?"
 settingsChat: Chat
 settingsChatTextScale: Text Scale
 settingsChatImageScale: Image Scale

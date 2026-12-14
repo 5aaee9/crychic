@@ -209,7 +209,7 @@ func TestAppearanceSettingsControls(t *testing.T) {
 		t.Fatalf("after clicking Mauve: accent=%q", ps.Get().Accent)
 	}
 
-	app.Press("text:System")
+	app.Press(`text:"System"`)
 	app.Advance(0)
 	if !a.isDark() || ps.Get().Appearance != config.AppearanceSystem {
 		t.Fatalf("after clicking System (env.Dark=true): dark=%v prefs=%+v", a.isDark(), ps.Get())

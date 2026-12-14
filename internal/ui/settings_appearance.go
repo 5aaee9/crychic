@@ -45,6 +45,7 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 			),
 			s.schemeSection(cx),
 			s.accentSection(cx),
+			s.fontsSection(cx),
 			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsChat(cx) }, nil,
 				s.chatScaleRow(cx, "settings-chat-text-scale", func() string { return locales.SettingsChatTextScale(cx) },
 					config.MinChatTextScale, config.MaxChatTextScale, config.ChatTextScaleStep,

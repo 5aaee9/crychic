@@ -198,6 +198,7 @@ type settingsState struct {
 	lastVersionTap time.Time
 
 	storage              *storageState
+	fonts                *fontPickerState
 	editingName          *core.Signal[bool]
 	displayNameInput     *core.Signal[string]
 	savingName           *core.Signal[bool]
@@ -232,6 +233,7 @@ func newSettingsState(cx *core.Scope, a *App) *settingsState {
 		app:                  a,
 		cx:                   cx,
 		storage:              newStorageState(cx),
+		fonts:                newFontPickerState(cx),
 		editingName:          core.NewSignal(cx, false),
 		displayNameInput:     core.NewSignal(cx, ""),
 		savingName:           core.NewSignal(cx, false),
@@ -644,6 +646,7 @@ func (s *settingsState) installEffects() {
 			s.refreshOwnBio()
 			s.refreshOwnBanner()
 			s.resetStorageUsage()
+			s.resetSystemFonts()
 		})
 	})
 
@@ -669,6 +672,24 @@ func (s *settingsState) installEffects() {
 		if s.app.settingsOpen.Get() && s.showDevices() && s.app.ownDevices.list.GetUntracked() == nil {
 			s.refreshDevices()
 		}
+	})
+
+	s.cx.Effect(func() {
+		if !s.app.settingsOpen.Get() {
+			return
+		}
+		target := s.activeFontTarget()
+		if target == "" {
+			return
+		}
+		s.cx.Untrack(func() {
+			if s.fonts.lastTarget != target {
+				s.fonts.lastTarget = target
+				s.fonts.query.Set("")
+				s.fonts.monoAll.Set(false)
+			}
+			s.ensureSystemFonts()
+		})
 	})
 
 	s.cx.Effect(func() {
@@ -1038,6 +1059,22 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 						s.app.refreshServerInfo(s.cx, s.serverView)
 					}),
 					core.Show{
+						When: s.showFontPicker,
+						Then: func(cx *core.Scope) core.Node {
+							btn := s.app.adwIconButtonFunc(
+								cx,
+								lucide.RotateCcw,
+								func() string { return locales.SettingsFontReset(cx) },
+								nil,
+								func() { s.setFontTargetValue(s.activeFontTarget(), "") },
+							)
+							btn.TestID = "settings-font-reset"
+							btn.Role = core.RoleButton
+							btn.Disabled = func() bool { return s.fontTargetValue(s.activeFontTarget()) == "" }
+							return btn
+						},
+					},
+					core.Show{
 						When: s.showLicenseDetail,
 						Then: func(cx *core.Scope) core.Node {
 							return s.app.adwIconButtonFunc(
@@ -1095,6 +1132,7 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 			core.Show{When: s.showLicenses, Then: func(cx *core.Scope) core.Node {
 				return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{s.licensesPage(cx)}}
 			}},
+			core.Show{When: s.showFontPicker, Then: s.fontPickerPage},
 			core.Show{When: s.showLicenseDetail, Then: s.licenseDetailPage},
 			core.Show{When: s.showStorageChats, Then: s.storageChatsPage},
 		},
@@ -1122,6 +1160,10 @@ func (s *settingsState) currentSubpage() string {
 		}
 	case "licenses", "license-detail":
 		if sec == "about" {
+			return top
+		}
+	case subpageFontInterface, subpageFontChat, subpageFontMonospace:
+		if sec == "interface" {
 			return top
 		}
 	case "storage-chats":
@@ -1213,6 +1255,12 @@ func (s *settingsState) subpageTitle(cx *core.Scope, key string) string {
 		return locales.SettingsAboutLicense(cx)
 	case "license-detail":
 		return s.licenseEntryTitle(cx, s.selectedLicense.Get())
+	case subpageFontInterface:
+		return locales.SettingsFontInterface(cx)
+	case subpageFontChat:
+		return locales.SettingsFontChat(cx)
+	case subpageFontMonospace:
+		return locales.SettingsFontMonospace(cx)
 	case "storage-chats":
 		return locales.SettingsStorageChats(cx)
 	default:
@@ -1287,6 +1335,7 @@ func (a *App) settingsDialog(cx *core.Scope) core.Node {
 			a.settingsOpen.Set(true)
 			s.syncProfileInputs()
 			s.resetStorageUsage()
+			s.resetSystemFonts()
 		},
 		LabelFunc: func() string { return locales.SidebarAccountSettings(cx) },
 		Width:     680,

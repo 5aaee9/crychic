@@ -84,6 +84,7 @@ type App struct {
 	uiFontFamily                     *core.Signal[string]
 	chatFontFamily                   *core.Signal[string]
 	monoFontFamily                   *core.Signal[string]
+	systemFontsLoader                func() []core.SystemFontFamily
 	proxyPrefs                       *core.Signal[config.ProxyPrefs]
 	proxyRouteRev                    *core.Signal[uint64]
 	proxySecrets                     secretstore.Store
