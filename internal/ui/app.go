@@ -106,8 +106,8 @@ type App struct {
 	selectedSpace                    *core.Signal[id.RoomID]
 	selectedRoom                     *core.Signal[id.RoomID]
 	selectedInvite                   *core.Signal[id.RoomID] // invite shown in place of the selected room
-	rightPane                        *core.Signal[string]    // inline right sidebar: "", "search", "members", "attachments", "thread", "threads"
-	rightPopup                       *core.Signal[string]    // explicit narrow-window popup: "", "search", "members", "attachments"
+	rightPane                        *core.Signal[string]    // inline right sidebar: "", "members", "attachments", "thread", "threads"
+	rightPopup                       *core.Signal[string]    // explicit narrow-window popup: "", "members", "attachments"
 	leftRoomWidth                    *core.Signal[core.Points]
 	rightSidebarWidth                *core.Signal[core.Points]
 	roomFilter                       *core.Signal[config.RoomFilter]
@@ -1153,7 +1153,6 @@ func (a *App) Root(cx *core.Scope) core.Node {
 							}
 						},
 					},
-					a.searchDialog(cx),
 					a.globalSearchDialog(cx),
 					a.createRoomDialog(cx),
 					a.spaceLinkDialog(cx),
@@ -1570,7 +1569,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 	}
 }
 
-// rightSidebar renders Search, Members, or Attachments inline on wide windows.
+// rightSidebar renders Members, Attachments, Threads, or Emoji inline on wide windows.
 func (a *App) rightSidebar(cx *core.Scope, activePane *core.Signal[string]) core.Node {
 	paneKind := func() string {
 		if p := a.rightPane.Get(); p != "" {
@@ -1609,8 +1608,6 @@ func (a *App) rightSidebar(cx *core.Scope, activePane *core.Signal[string]) core
 					core.Text{
 						ContentFunc: func() string {
 							switch paneKind() {
-							case "search":
-								return locales.ModalSearchTitle(cx)
 							case "attachments":
 								return locales.AttachTitle(cx)
 							case emojiRightPane:
@@ -1649,11 +1646,6 @@ func (a *App) rightSidebar(cx *core.Scope, activePane *core.Signal[string]) core
 			// Active pane content
 			core.Dynamic(func(cx *core.Scope) core.Node {
 				switch paneKind() {
-				case "search":
-					return core.View{
-						Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Column},
-						Children: a.searchPaneBody(cx, a.selectedRoom.Get),
-					}
 				case emojiRightPane:
 					return core.View{
 						Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Column},

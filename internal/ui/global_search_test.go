@@ -652,3 +652,99 @@ func TestGlobalSearchFilterAutocomplete(t *testing.T) {
 		t.Fatalf("query after space completion = %q, want %q", got, `? space:"Thermal Space" `)
 	}
 }
+
+func TestRoomSearchUsesGlobalSearch(t *testing.T) {
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account = state.AccountState{Initialized: true, LoggedIn: true, Verified: true, UserID: "@me:example.org"}
+		s.Rooms["!here:example.org"] = &state.Room{ID: "!here:example.org", Name: "Here", CanonicalAlias: "#here:example.org"}
+		s.Rooms["!dup1:example.org"] = &state.Room{ID: "!dup1:example.org", Name: "Shared"}
+		s.Rooms["!dup2:example.org"] = &state.Room{ID: "!dup2:example.org", Name: "Shared"}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom("!here:example.org")
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1024, 720))
+	app.Advance(0)
+
+	// Mod+F opens global search pre-filtered to the active room and toggles closed.
+	app.Key("mod+f")
+	app.Advance(0)
+	if !a.globalSearchOpen.Get() || a.globalSearchQuery.Get() != "? room:#here:example.org " {
+		t.Fatalf("mod+f open: open=%v query=%q", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
+	}
+	app.Key("mod+f")
+	app.Advance(0)
+	if a.globalSearchOpen.Get() || a.globalSearchQuery.Get() != "" {
+		t.Fatalf("mod+f close: open=%v query=%q", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
+	}
+
+	// Mod+F while open in All mode switches to room search (empty) or messages (with text).
+	app.Key("mod+k")
+	app.Advance(0)
+	app.Key("mod+f")
+	app.Advance(0)
+	if !a.globalSearchOpen.Get() || a.globalSearchQuery.Get() != "? room:#here:example.org " {
+		t.Fatalf("mod+f from empty all: open=%v query=%q", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
+	}
+	app.Key("mod+f")
+	app.Advance(0)
+
+	app.Key("mod+k")
+	app.Advance(0)
+	app.Type("id:global-search-input", "deploy")
+	app.Advance(0)
+	app.Key("mod+f")
+	app.Advance(0)
+	if !a.globalSearchOpen.Get() || a.globalSearchQuery.Get() != "? deploy" {
+		t.Fatalf("mod+f with text: open=%v query=%q", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
+	}
+	app.Key("mod+f")
+	app.Advance(0)
+
+	// Duplicate room names fall back to room ID when triggered from header button.
+	a.selectRoom("!dup1:example.org")
+	app.Advance(0)
+	app.Press("label:Search this room")
+	app.Advance(0)
+	if !a.globalSearchOpen.Get() || a.globalSearchQuery.Get() != "? room:!dup1:example.org " {
+		t.Fatalf("header search button: open=%v query=%q", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
+	}
+	if a.rightPane.Get() == "search" {
+		t.Fatal("header search button must not open legacy search right pane")
+	}
+	app.Key("mod+f")
+	app.Advance(0)
+
+	// Running the command-palette room search keeps the palette open with the room filter.
+	app.Key("mod+shift+p")
+	app.Advance(0)
+	app.Type("id:global-search-input", "Search this room")
+	app.Advance(0)
+	app.Key("enter")
+	app.Advance(0)
+	if !a.globalSearchOpen.Get() || a.globalSearchQuery.Get() != "? room:!dup1:example.org " {
+		t.Fatalf("command search this room: open=%v query=%q", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
+	}
+	app.Key("mod+f")
+	app.Advance(0)
+
+	// Mod+F with no room open falls back to unfiltered message search.
+	a.deselectRoom()
+	app.Advance(0)
+	app.Key("mod+f")
+	app.Advance(0)
+	if !a.globalSearchOpen.Get() || a.globalSearchQuery.Get() != "? " {
+		t.Fatalf("mod+f without room: open=%v query=%q", a.globalSearchOpen.Get(), a.globalSearchQuery.Get())
+	}
+	app.Key("mod+f")
+	app.Advance(0)
+
+	// Mod+F must not open while another modal covers the window.
+	a.settingsOpen.Set(true)
+	app.Advance(0)
+	app.Key("mod+f")
+	app.Advance(0)
+	if a.globalSearchOpen.Get() {
+		t.Fatal("mod+f opened palette while settings modal was open")
+	}
+}

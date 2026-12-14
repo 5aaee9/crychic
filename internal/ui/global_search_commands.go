@@ -62,15 +62,25 @@ func (a *App) paletteCommands(cx *core.Scope) []paletteAction {
 		acts = append(acts, act)
 	}
 	rid := a.selectedRoom.Get()
-	joined := false
-	a.store.WithRLock(func(st *state.Store) { _, joined = st.Rooms[rid] })
+	var joined, left bool
+	a.store.WithRLock(func(st *state.Store) {
+		_, joined = st.Rooms[rid]
+		_, left = st.LeftRooms[rid]
+	})
+	if !joined && !left {
+		return acts
+	}
+	searchAct := namedAction(cx, "pane-"+string(headerSearch), headerSearch.labelIn, headerSearch.icon, func() {
+		a.openRoomMessageSearch(rid)
+	})
+	searchAct.keepOpen = true
+	acts = append(acts, searchAct)
 	if !joined {
 		return acts
 	}
 	pane := func(act headerAction) paletteAction {
 		return namedAction(cx, "pane-"+string(act), act.labelIn, act.icon, func() { a.openRightPane(string(act)) })
 	}
-	acts = append(acts, pane(headerSearch))
 	if a.threadsSupported() {
 		acts = append(acts, pane(headerThreads))
 	}

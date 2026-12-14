@@ -160,6 +160,37 @@ func (a *App) openGlobalSearchIn(mode paletteMode) {
 	a.globalSearchOpen.Set(true)
 }
 
+// openRoomMessageSearch opens the search palette in message mode pre-filtered
+// to roomID (or unfiltered when roomID is empty or unknown).
+func (a *App) openRoomMessageSearch(roomID id.RoomID) {
+	if a.globalSearchOpen == nil {
+		return
+	}
+	if roomID == "" || a.store == nil {
+		a.openGlobalSearchIn(paletteMessages)
+		return
+	}
+	var target state.Room
+	var found bool
+	a.store.WithRLock(func(st *state.Store) {
+		if r := st.TimelineRoomLocked(roomID); r != nil {
+			target = *r
+			found = true
+		}
+	})
+	if !found {
+		a.openGlobalSearchIn(paletteMessages)
+		return
+	}
+	kind := messageFilterRoom
+	if target.IsSpace {
+		kind = messageFilterSpace
+	}
+	tok := a.formatFilterToken(kind, target)
+	a.globalSearchQuery.Set(paletteQuery(paletteMessages, tok+" "))
+	a.globalSearchOpen.Set(true)
+}
+
 func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 	open := a.globalSearchOpen
 	query := a.globalSearchQuery
@@ -571,6 +602,9 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 				closeDialog()
 			}
 			r.action.run()
+			if r.action.keepOpen {
+				commandRef.Focus()
+			}
 		case paletteMoreRow:
 			if r.section == paletteSectionPublic {
 				if pg := page.GetUntracked(); pg != nil && pg.next != "" {
@@ -692,6 +726,13 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		})
 	}
 
+	paletteReady := func() bool {
+		var ready bool
+		if a.store != nil {
+			a.store.WithRLock(func(st *state.Store) { ready = st.Account.LoggedIn && st.Account.Verified })
+		}
+		return ready && a.startupState.GetUntracked() == "ready" && !a.addingAccount.GetUntracked()
+	}
 	togglePalette := func(target paletteMode) {
 		if open.GetUntracked() {
 			if target == paletteCommands && parsed.GetUntracked().mode != paletteCommands {
@@ -701,12 +742,31 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 			closeDialog()
 			return
 		}
-		var ready bool
-		if a.store != nil {
-			a.store.WithRLock(func(st *state.Store) { ready = st.Account.LoggedIn && st.Account.Verified })
-		}
-		if ready && a.startupState.GetUntracked() == "ready" && !a.addingAccount.GetUntracked() {
+		if paletteReady() {
 			a.openGlobalSearchIn(target)
+		}
+	}
+	toggleMessageSearch := func() {
+		rid := id.RoomID("")
+		if a.selectedRoom != nil {
+			rid = a.selectedRoom.GetUntracked()
+		}
+		if open.GetUntracked() {
+			p := parsed.GetUntracked()
+			if !p.searchingMessages() {
+				if p.text == "" && rid != "" {
+					a.openRoomMessageSearch(rid)
+					commandRef.Focus()
+					return
+				}
+				narrowTo(paletteMessages)()
+				return
+			}
+			closeDialog()
+			return
+		}
+		if paletteReady() {
+			a.openRoomMessageSearch(rid)
 		}
 	}
 	bindPaletteKeys := func(s *core.Scope) {
@@ -722,6 +782,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 				togglePalette(b.mode)
 			})
 		}
+		s.OnKeyWith("mod+f", core.KeyOptions{When: core.KeyAlways}, toggleMessageSearch)
 	}
 	// Root-level binding opens when no modal covers the window; the inner modal
 	// binding handles toggling closed while the palette itself is open.

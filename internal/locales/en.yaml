@@ -1745,11 +1745,9 @@ detailsKnockNeeded: "{target} only accepts requests to join"
 detailsWithdrawKnock: Withdraw Request
 detailsKnockWithdrawn: "Withdrew the request to join {target}"
 detailsWithdrawKnockFailed: "Could not withdraw the request: {err}"
-modalSearchTitle: Search This Room
 modalSearchFailed: "Search failed: {err}"
 modalSearchTabLocal: Local
 modalSearchTabServer: Server
-modalSearchPlaceholder: Search messages...
 modalRecentMentions: Recent Mentions
 modalLoading: Loading...
 modalNoMentions: No recent mentions found.

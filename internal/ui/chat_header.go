@@ -17,8 +17,8 @@ import (
 	"crychic/internal/state"
 )
 
-// headerAction is a room header toolbar button. Except for headerJumpDate,
-// it toggles the right pane of the same name.
+// headerAction is a room header toolbar button. Pane actions toggle the right
+// pane of the same name; jump-date, search, and translate open their own UI.
 type headerAction string
 
 const (
@@ -436,6 +436,10 @@ func (t *headerToolbar) slot(cx *core.Scope, act headerAction, inMenu bool) core
 		content = t.menuItem(cx, act)
 	case act == headerJumpDate:
 		content = a.jumpDateButton(cx, t.jump)
+	case act == headerSearch:
+		content = a.adwIconButtonFunc(cx, func() *core.SVG { return act.icon() }, func() string { return act.label(cx) },
+			nil,
+			func() { a.openRoomMessageSearch(a.selectedRoom.Get()) })
 	case act == headerTranslate:
 		content = a.roomTranslationButton(cx, t.translate)
 	default:
@@ -527,6 +531,9 @@ func (t *headerToolbar) menuItem(cx *core.Scope, act headerAction) core.Node {
 	if act == headerJumpDate {
 		return a.adwContextMenuItemFunc(icon, text, func() { t.jump.SetOpen(true, base.DateValue{}) })
 	}
+	if act == headerSearch {
+		return a.adwContextMenuItemFunc(icon, text, func() { a.openRoomMessageSearch(a.selectedRoom.Get()) })
+	}
 	if act == headerTranslate {
 		return a.adwContextMenuCheckedItemFunc(core.RoleMenuItemCheckbox, icon, text,
 			func() bool { return a.isRoomTranslationActive(a.selectedRoom.Get()) },
@@ -549,7 +556,7 @@ func (t *headerToolbar) overflow(cx *core.Scope) core.Node {
 			if act == headerTranslate {
 				return a.isRoomTranslationActive(a.selectedRoom.Get())
 			}
-			return act != headerJumpDate && a.isRightPaneActive(string(act))
+			return act != headerJumpDate && act != headerSearch && a.isRightPaneActive(string(act))
 		})
 	}
 	trigger := core.View{

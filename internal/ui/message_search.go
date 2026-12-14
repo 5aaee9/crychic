@@ -33,9 +33,8 @@ type messageSearch struct {
 	// next continues the server's results, "" when there are no more.
 	next *core.Signal[string]
 
-	run     func(from string)
-	pending func()
-	stop    func() bool
+	run  func(from string)
+	stop func() bool
 }
 
 func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, query func() string, server func() bool, mentions func() bool) *messageSearch {
@@ -107,7 +106,7 @@ func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, query 
 		cx.Untrack(func() {
 			if m.stop != nil {
 				m.stop()
-				m.stop, m.pending = nil, nil
+				m.stop = nil
 			}
 			gen++
 			myGen := gen
@@ -134,22 +133,13 @@ func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, query 
 			if onServer {
 				delay = serverSearchDebounce
 			}
-			m.pending = func() { m.run("") }
 			m.stop = cx.AfterFunc(delay, func() {
-				m.stop, m.pending = nil, nil
+				m.stop = nil
 				m.run("")
 			})
 		})
 	})
 	return m
-}
-
-// now starts the search the pause in typing holds back, as Enter does.
-func (m *messageSearch) now() {
-	if f := m.pending; f != nil && m.stop != nil && m.stop() {
-		m.stop, m.pending = nil, nil
-		f()
-	}
 }
 
 // more loads the server's next page of hits.

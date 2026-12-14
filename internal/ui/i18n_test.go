@@ -718,21 +718,15 @@ func TestStage4ModalsAndPanesLocalized(t *testing.T) {
 	requireText("文件")
 	requireText("暂无媒体")
 
-	// Search pane.
-	a.toggleRightPane("search")
-	app.Advance(0)
-	requireText("搜索此房间")
-	requireText("本地")
-	requireText("服务器")
-
-	// Global search palette, message mode.
-	a.openGlobalSearchIn(paletteMessages)
+	// Global search palette, room-scoped message mode.
+	a.openRoomMessageSearch(a.selectedRoom.Get())
 	app.Advance(0)
 	requireText("全部")
 	requireText("房间")
 	requireText("用户")
 	requireText("命令")
 	requireText("消息")
+	requireText("本地")
 	requireText("最近提及")
 	requireText("未找到最近提及。")
 	a.globalSearchOpen.Set(false)
