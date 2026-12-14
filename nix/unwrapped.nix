@@ -194,7 +194,7 @@
           '';
 
       appleTranslate =
-        if stdenvNoCC.buildPlatform.isDarwin && stdenvNoCC.hostPlatform.isDarwin then
+        if stdenvNoCC.hostPlatform.isDarwin then
           callPackage ./apple-translate.nix { inherit forDistribution; }
         else
           null;

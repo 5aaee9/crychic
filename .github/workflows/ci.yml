@@ -122,9 +122,10 @@ jobs:
 
   dist-darwin:
     if: github.event_name == 'push'
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: wimpysworld/nothing-but-nix@v12
       - uses: NixOS/nix-installer-action@v1
         with:
           extra-conf: |
@@ -137,12 +138,9 @@ jobs:
         id: build
         run: |
           version=$(nix eval --raw .#crychic-unwrapped.version)
-          app=$(nix build --print-build-logs --no-link --print-out-paths .#crychic-app-aarch64-darwin)
-          test -x "$app/Applications/Crychic.app/Contents/Helpers/crychic-apple-translate"
-          mkdir -p staging artifacts
-          cp -a "$app/Applications/Crychic.app" staging/
-          ln -s /Applications staging/Applications
-          hdiutil create -volname Crychic -srcfolder staging -ov -format UDZO "artifacts/crychic-${version}-darwin-aarch64.dmg"
+          out=$(nix build --print-build-logs --no-link --print-out-paths .#crychic-dmg-aarch64-darwin)
+          mkdir artifacts
+          cp -L "$out/Crychic.dmg" "artifacts/crychic-${version}-darwin-aarch64.dmg"
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:

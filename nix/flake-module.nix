@@ -50,19 +50,7 @@
           variant = "git";
         };
         default = config.packages.crychic;
-        dist-linux-windows =
-          pkgs.linkFarm "crychic-${config.packages.crychic-unwrapped.version}-dist-linux-windows"
-            (
-              lib.concatMap (unwrapped: unwrapped.releases) (
-                lib.filter (unwrapped: !unwrapped.stdenv.hostPlatform.isDarwin) (lib.attrValues distribution)
-              )
-              ++ [
-                {
-                  name = "PKGBUILD";
-                  path = "${config.packages.crychic-pkgbuild}/PKGBUILD";
-                }
-              ]
-            );
+
         dist = pkgs.linkFarm "crychic-${config.packages.crychic-unwrapped.version}-dist" (
           lib.concatMap (unwrapped: unwrapped.releases) (lib.attrValues distribution)
           ++ [
@@ -80,6 +68,7 @@
       // lib.concatMapAttrs (
         crossSystem: unwrapped:
         lib.optionalAttrs unwrapped.stdenv.hostPlatform.isDarwin {
+          "crychic-apple-translate-${crossSystem}" = unwrapped.appleTranslate;
           "crychic-app-${crossSystem}" = unwrapped.app;
           "crychic-dmg-${crossSystem}" = unwrapped.dmg;
         }
