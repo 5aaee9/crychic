@@ -56,6 +56,7 @@ func ReplyRefFromMessage(target *Message) *ReplyRef {
 		IsSticker:       target.IsSticker,
 		IsRedacted:      target.IsRedacted,
 		UnsupportedType: unsupportedType,
+		Unrenderable:    target.Unrenderable && !target.IsRedacted,
 		ColorIndex:      target.SenderColorIdx,
 		Resolved:        true,
 	}

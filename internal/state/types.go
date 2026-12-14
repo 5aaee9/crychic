@@ -319,6 +319,7 @@ const (
 	PreviewGallery
 	PreviewUnsupported
 	PreviewPoll
+	PreviewUnrenderable
 )
 
 // MessagePreview holds the structured summary of a message for sidebar room
@@ -361,8 +362,10 @@ type ReplyRef struct {
 	IsSticker       bool
 	IsRedacted      bool
 	UnsupportedType string
-	ColorIndex      int
-	Resolved        bool
+	// Unrenderable marks a target whose text shows nothing (Message.Unrenderable).
+	Unrenderable bool
+	ColorIndex   int
+	Resolved     bool
 }
 
 // UnreadCounts are the unread events of a timeline: all of them, those that
@@ -512,8 +515,12 @@ type Message struct {
 	RedactedByName   string
 	RedactedReason   string
 	UnsupportedType  string
-	IsPending        bool
-	SendError        string
+	// Unrenderable marks a text, notice or emote whose content shows
+	// nothing in the timeline, such as HTML holding only an image from
+	// outside Matrix. It shows as a placeholder instead.
+	Unrenderable bool
+	IsPending    bool
+	SendError    string
 	// SendAborted marks a failed send whose request the user aborted, so the
 	// homeserver may still have received it.
 	SendAborted     bool
@@ -579,6 +586,7 @@ func (m *Message) AcceptsEdits() bool {
 func (m *Message) MarkRedacted(sender id.UserID, senderName, reason string) {
 	m.IsRedacted = true
 	m.UnsupportedType = ""
+	m.Unrenderable = false
 	m.IsStatus = false
 	m.StatusKind = StatusNone
 	m.StatusTarget = ""

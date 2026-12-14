@@ -80,6 +80,7 @@ func (ec editContent) applyTo(msg *state.Message) {
 	if wasGallery || state.IsGalleryType(msg.MsgType) {
 		applyMessageMedia(msg, ec.content)
 	}
+	msg.Unrenderable = !msg.IsSticker && unrenderableText(msg.MsgType, msg.Body, msg.FormattedBody)
 	msg.LinkPreview = ec.LinkPreview
 	msg.PreviewURL = ""
 	if msg.LinkPreview == nil {
@@ -303,6 +304,8 @@ func BuildMessagePreview(msg *state.Message, selfUser id.UserID, isDM bool) stat
 	case msg.UnsupportedType != "":
 		p.Kind = state.PreviewUnsupported
 		p.Text = msg.UnsupportedType
+	case msg.Unrenderable:
+		p.Kind = state.PreviewUnrenderable
 	case msg.IsSticker:
 		p.Kind = state.PreviewSticker
 	case state.IsGalleryType(msg.MsgType) && strings.TrimSpace(msg.Body) == "":
@@ -971,6 +974,7 @@ func (s eventDecoder) convertEvent(ev *database.Event) *state.Message {
 			hasMedia := msg.MediaMXC != "" || len(msg.Gallery) > 0
 			msg.UnsupportedType = unsupportedMessageType(evtType, msg.MsgType, msg.Body, msg.FormattedBody, hasMedia, msg.Location != nil, msg.ServerNotice != nil)
 		}
+		msg.Unrenderable = msg.UnsupportedType == "" && evtType == event.EventMessage.Type && unrenderableText(msg.MsgType, msg.Body, msg.FormattedBody)
 	}
 	checkUnsupported()
 	if ev.LastEditRowID != 0 && msg.AcceptsEdits() {
@@ -1105,6 +1109,7 @@ func (s *Service) replyRefWithEdit(ev, edit *database.Event) *state.ReplyRef {
 	ref.MsgType = msgType
 	ref.Snippet = snippet
 	ref.UnsupportedType = unsupported
+	ref.Unrenderable = unsupported == "" && evtType == event.EventMessage.Type && unrenderableText(msgType, body, formatted)
 	return ref
 }
 
