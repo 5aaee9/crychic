@@ -267,15 +267,14 @@ func (s *Service) openClient(ctx context.Context, secrets secretstore.Store) err
 	s.startNetMeter()
 	s.seedInitialPresence()
 	s.client.SetKeyBackupUploadEnabled(false)
-	s.client.Client.Syncer = &presenceSyncer{
-		inner: &keyBackupUploadSyncer{
-			Syncer: &netSyncer{Syncer: s.client.Client.Syncer, meter: s.net, notify: s.notify, alive: s.client.IsSyncing},
-			client: s.client,
-		},
-		client:     s.client.Client,
-		desired:    s.desiredPresence,
-		onPresence: s.ingestPresence,
-		onDevicesChanged: func(users []id.UserID) {
+	s.client.SyncHooks = hicli.SyncHooks{
+		DesiredPresence: s.desiredPresence,
+		BeginBatch:      s.beginSyncBatch,
+		EndBatch:        s.endSyncBatch,
+		Failed:          s.syncFailed,
+		Committed:       resumeKeyBackupUploads(s.client),
+		Presence:        s.ingestPresence,
+		DevicesChanged: func(users []id.UserID) {
 			go func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 				defer cancel()

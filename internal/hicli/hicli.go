@@ -39,6 +39,8 @@ import (
 )
 
 type HiClient struct {
+	SyncHooks             SyncHooks
+	syncer                *hiSyncer
 	ForgetForcedUponLeave atomic.Bool
 	DB                    *database.Database
 	CryptoDB              *dbutil.Database
@@ -199,6 +201,7 @@ func New(rawDB, cryptoDB *dbutil.Database, log zerolog.Logger, pickleKey []byte,
 	}
 	c.SyncStatus.Store(syncWaiting)
 	c.ClientStore = &database.ClientStateStore{Database: db}
+	c.syncer = &hiSyncer{HiClient: c, DefaultSyncer: mautrix.NewDefaultSyncer()}
 	c.Client = &mautrix.Client{
 		UserAgent: mautrix.DefaultUserAgent,
 		Client: &http.Client{
@@ -218,7 +221,7 @@ func New(rawDB, cryptoDB *dbutil.Database, log zerolog.Logger, pickleKey []byte,
 			Timeout: 300 * time.Second,
 		},
 		SaveNewToken: c.saveOAuthTokens,
-		Syncer:       (*hiSyncer)(c),
+		Syncer:       c.syncer,
 		Store:        (*hiStore)(c),
 		StateStore:   c.ClientStore,
 		Log:          log.With().Str("component", "mautrix client").Logger(),

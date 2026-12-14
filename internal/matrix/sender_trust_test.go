@@ -4,12 +4,9 @@
 package matrix
 
 import (
-	"context"
-	"slices"
 	"testing"
 
 	"crychic/internal/hicli/database"
-	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/crypto"
 	"maunium.net/go/mautrix/id"
 
@@ -90,22 +87,6 @@ func TestSenderTrustCacheInvalidatesOnlyChangedUsers(t *testing.T) {
 	}
 	if v, ok := c.get("@bob:example.org", "s3"); !ok || !v {
 		t.Errorf("bob s3 = (%v, %v), want (true, true)", v, ok)
-	}
-}
-
-func TestPresenceSyncerReportsChangedDeviceLists(t *testing.T) {
-	var got []id.UserID
-	p := &presenceSyncer{
-		inner:            mautrix.NewDefaultSyncer(),
-		onDevicesChanged: func(users []id.UserID) { got = users },
-	}
-	resp := &mautrix.RespSync{}
-	resp.DeviceLists.Changed = []id.UserID{"@alice:example.org"}
-	if err := p.ProcessResponse(context.Background(), resp, ""); err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Equal(got, []id.UserID{"@alice:example.org"}) {
-		t.Errorf("changed users = %v", got)
 	}
 }
 

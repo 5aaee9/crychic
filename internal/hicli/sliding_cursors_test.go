@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"maunium.net/go/mautrix"
+	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/slidingsync"
 )
@@ -46,7 +47,8 @@ func TestSlidingCursorTransaction(t *testing.T) {
 	if err := h.Crypto.Load(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	ctx := withSlidingSyncMeta(t.Context(), &slidingSyncMeta{Cursors: slidingsync.Cursors{Pos: "new", ToDeviceSince: "d2"}})
+	ctx := t.Context()
+	meta := &slidingSyncMeta{Cursors: slidingsync.Cursors{Pos: "new", ToDeviceSince: "d2"}}
 	h.Account.NextBatch, h.Account.SlidingPos, h.Account.SlidingToDeviceSince = "v3", "old", "d1"
 	if err := h.DB.Account.Put(ctx, h.Account); err != nil {
 		t.Fatal(err)
@@ -54,12 +56,15 @@ func TestSlidingCursorTransaction(t *testing.T) {
 	if _, err := h.DB.Exec(ctx, "CREATE TRIGGER reject_cursor BEFORE UPDATE OF sliding_pos ON account BEGIN SELECT RAISE(ABORT, 'reject cursor'); END"); err != nil {
 		t.Fatal(err)
 	}
+	var changed []id.UserID
+	h.SyncHooks.DevicesChanged = func(users []id.UserID) { changed = append(changed, users...) }
 	process := func() error {
 		var resp mautrix.RespSync
 		if err := json.Unmarshal([]byte(`{"device_one_time_keys_count":{"signed_curve25519":100},"next_batch":"v3","account_data":{"events":[{"type":"test.cursor","content":{"key":"value"}}]}}`), &resp); err != nil {
 			t.Fatal(err)
 		}
-		return (*hiSyncer)(h).ProcessResponse(ctx, &resp, "old")
+		resp.DeviceLists.Changed = []id.UserID{"@alice:example.org"}
+		return h.syncer.processResponse(ctx, &resp, "old", meta)
 	}
 	check := func(pos, since string, count int) {
 		t.Helper()
@@ -82,6 +87,9 @@ func TestSlidingCursorTransaction(t *testing.T) {
 		t.Fatal("expected cursor failure")
 	}
 	check("old", "d1", 0)
+	if len(changed) != 0 {
+		t.Fatal("reported device changes from rolled-back sync")
+	}
 	if _, err := h.DB.Exec(ctx, "DROP TRIGGER reject_cursor"); err != nil {
 		t.Fatal(err)
 	}
@@ -89,4 +97,7 @@ func TestSlidingCursorTransaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("new", "d2", 1)
+	if len(changed) != 1 || changed[0] != "@alice:example.org" {
+		t.Fatalf("device changes: %v", changed)
+	}
 }

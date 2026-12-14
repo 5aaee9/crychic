@@ -12,7 +12,6 @@ import (
 
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
-	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 
 	"crychic/internal/state"
@@ -160,27 +159,20 @@ func (s *Service) loadKeyBackupPref(ctx context.Context) {
 
 // The request queue starts before the first sync. Keep uploads paused until
 // that sync has refreshed the account data, including any changes made offline.
-type keyBackupUploadSyncer struct {
-	mautrix.Syncer
-	client *hicli.HiClient
-	ready  bool
-}
-
-func (s *keyBackupUploadSyncer) ProcessResponse(ctx context.Context, resp *mautrix.RespSync, since string) error {
-	if err := s.Syncer.ProcessResponse(ctx, resp, since); err != nil {
-		return err
+func resumeKeyBackupUploads(client *hicli.HiClient) func(context.Context) {
+	ready := false
+	return func(ctx context.Context) {
+		if ready {
+			return
+		}
+		prefs, err := readKeyBackupPrefs(ctx, client)
+		if err != nil {
+			client.Log.Warn().Err(err).Msg("Key backup uploads remain paused until the account choice can be read")
+			return
+		}
+		client.SetKeyBackupUploadEnabled(prefs.resolve() != state.KeyBackupOff)
+		ready = true
 	}
-	if s.ready {
-		return nil
-	}
-	prefs, err := readKeyBackupPrefs(ctx, s.client)
-	if err != nil {
-		s.client.Log.Warn().Err(err).Msg("Key backup uploads remain paused until the account choice can be read")
-		return nil
-	}
-	s.client.SetKeyBackupUploadEnabled(prefs.resolve() != state.KeyBackupOff)
-	s.ready = true
-	return nil
 }
 
 // SetKeyBackupPref records the user's key backup choice for the account

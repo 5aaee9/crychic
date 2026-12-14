@@ -10,17 +10,42 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
 )
 
-type hiSyncer HiClient
+// SyncHooks run on the sync goroutine. Configure them before starting sync.
+type SyncHooks struct {
+	DesiredPresence func() event.Presence
+	BeginBatch      func(rooms int, initial bool)
+	EndBatch        func()
+	Committed       func(context.Context)
+	Presence        func([]*event.Event)
+	DevicesChanged  func([]id.UserID)
+	// Failed owns the retry wait for nonfatal failures when set.
+	Failed func(fatal bool)
+}
+
+// DefaultSyncer provides event registration for verificationhelper. Only
+// explicitly dispatched events go to its handlers, never the whole response.
+type hiSyncer struct {
+	*HiClient
+	*mautrix.DefaultSyncer
+}
+
+func (h *hiSyncer) updatePresence() {
+	if desired := h.SyncHooks.DesiredPresence; desired != nil {
+		h.Client.SyncPresence = desired()
+	}
+}
 
 var _ mautrix.Syncer = (*hiSyncer)(nil)
 
@@ -36,8 +61,35 @@ var isDatabaseBusyError = func(error) bool {
 }
 
 func (h *hiSyncer) ProcessResponse(ctx context.Context, resp *mautrix.RespSync, since string) error {
-	meta, _ := ctx.Value(slidingSyncMetaKey{}).(*slidingSyncMeta)
-	c := (*HiClient)(h)
+	return h.processResponse(ctx, resp, since, nil)
+}
+
+func (h *hiSyncer) processResponse(ctx context.Context, resp *mautrix.RespSync, since string, meta *slidingSyncMeta) error {
+	h.updatePresence()
+	hooks := h.SyncHooks
+	if hooks.BeginBatch != nil {
+		hooks.BeginBatch(len(resp.Rooms.Join)+len(resp.Rooms.Invite)+len(resp.Rooms.Leave), since == "")
+	}
+	err := h.applyResponse(ctx, resp, since, meta)
+	if hooks.EndBatch != nil {
+		hooks.EndBatch()
+	}
+	if err != nil {
+		return err
+	}
+	if hooks.Committed != nil {
+		hooks.Committed(ctx)
+	}
+	if hooks.Presence != nil && len(resp.Presence.Events) > 0 {
+		hooks.Presence(resp.Presence.Events)
+	}
+	if hooks.DevicesChanged != nil && len(resp.DeviceLists.Changed) > 0 {
+		hooks.DevicesChanged(slices.Clone(resp.DeviceLists.Changed))
+	}
+	return nil
+}
+
+func (c *HiClient) applyResponse(ctx context.Context, resp *mautrix.RespSync, since string, meta *slidingSyncMeta) error {
 	c.lastSync = time.Now()
 	if !c.leftSnapshotChecked && c.VerificationState.IsVerified {
 		sliding := c.useSlidingSync()
@@ -95,16 +147,25 @@ func (h *hiSyncer) ProcessResponse(ctx context.Context, resp *mautrix.RespSync, 
 }
 
 func (h *hiSyncer) OnFailedSync(_ *mautrix.RespSync, err error) (time.Duration, error) {
-	c := (*HiClient)(h)
+	h.updatePresence()
+	c := h.HiClient
 	if errors.Is(err, mautrix.MUnknownToken) || errors.Is(err, mautrix.ErrOAuthInvalidGrant) {
+		if c.SyncHooks.Failed != nil {
+			c.SyncHooks.Failed(true)
+		}
 		return 0, err
 	}
 	c.syncErrors++
-	delay := 1 * time.Second
+	c.markSyncErrored(err, false)
+	if c.SyncHooks.Failed != nil {
+		c.Log.Err(err).Msg("Sync failed")
+		c.SyncHooks.Failed(false)
+		return 0, nil
+	}
+	delay := time.Second
 	if c.syncErrors > 5 {
 		delay = min(time.Duration(c.syncErrors)*time.Second, 30*time.Second)
 	}
-	c.markSyncErrored(err, false)
 	c.Log.Err(err).Dur("retry_in", delay).Msg("Sync failed")
 	return delay, nil
 }
@@ -121,9 +182,6 @@ func (h *hiSyncer) GetFilterJSON(_ id.UserID) *mautrix.Filter {
 		}
 	}
 	return &mautrix.Filter{
-		Presence: &mautrix.FilterPart{
-			NotRooms: []id.RoomID{"*"},
-		},
 		Room: &mautrix.RoomFilter{
 			IncludeLeave: true,
 			State: &mautrix.FilterPart{

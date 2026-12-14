@@ -4,7 +4,6 @@
 package matrix
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -88,26 +87,20 @@ func TestApplyPresenceLocked(t *testing.T) {
 	}
 }
 
-type nopSyncer struct{}
-
-func (nopSyncer) ProcessResponse(context.Context, *mautrix.RespSync, string) error { return nil }
-func (nopSyncer) OnFailedSync(*mautrix.RespSync, error) (time.Duration, error)     { return 0, nil }
-func (nopSyncer) GetFilterJSON(id.UserID) *mautrix.Filter                          { return nil }
-
-func TestPresenceSyncerAppliesIdleToNextSync(t *testing.T) {
-	s := &Service{}
-	cli := &mautrix.Client{SyncPresence: event.PresenceOnline}
-	p := &presenceSyncer{inner: nopSyncer{}, client: cli, desired: s.desiredPresence}
-
-	s.idle.Store(true)
-	if err := p.ProcessResponse(context.Background(), &mautrix.RespSync{}, ""); err != nil {
+func TestSyncAppliesIdleToNextSync(t *testing.T) {
+	s, err := NewService(config.Dirs{Data: t.TempDir()}, zerolog.Nop(), state.NewStore(), nil, func() {})
+	if err != nil {
 		t.Fatal(err)
 	}
+	defer s.Stop()
+	cli := s.client.Client
+	s.idle.Store(true)
+	cli.Syncer.OnFailedSync(nil, mautrix.MUnknownToken)
 	if cli.SyncPresence != event.PresenceUnavailable {
 		t.Errorf("idle: SyncPresence = %q", cli.SyncPresence)
 	}
 	s.idle.Store(false)
-	_, _ = p.OnFailedSync(nil, nil)
+	cli.Syncer.OnFailedSync(nil, mautrix.MUnknownToken)
 	if cli.SyncPresence != event.PresenceOnline {
 		t.Errorf("active: SyncPresence = %q", cli.SyncPresence)
 	}

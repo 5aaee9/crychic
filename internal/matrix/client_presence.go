@@ -8,7 +8,6 @@ import (
 	"crychic/internal/state"
 	"errors"
 	"net/http"
-	"slices"
 	"sync"
 	"time"
 
@@ -54,49 +53,6 @@ func (s *Service) markPresenceUnsupported() {
 	s.mu.Lock()
 	s.presenceUnsupported = true
 	s.mu.Unlock()
-}
-
-// presenceSyncer also carries the idle state into the sync loop: mautrix reads
-// Client.SyncPresence on the sync goroutine before every request, so it is only
-// written from the callbacks that run on that goroutine.
-type presenceSyncer struct {
-	inner            mautrix.Syncer
-	client           *mautrix.Client
-	desired          func() event.Presence
-	onPresence       func([]*event.Event)
-	onDevicesChanged func([]id.UserID)
-}
-
-func (p *presenceSyncer) ProcessResponse(ctx context.Context, resp *mautrix.RespSync, since string) error {
-	if p.client != nil && p.desired != nil {
-		p.client.SyncPresence = p.desired()
-	}
-	if err := p.inner.ProcessResponse(ctx, resp, since); err != nil {
-		return err
-	}
-	if resp != nil && len(resp.Presence.Events) > 0 && p.onPresence != nil {
-		p.onPresence(resp.Presence.Events)
-	}
-	if resp != nil && len(resp.DeviceLists.Changed) > 0 && p.onDevicesChanged != nil {
-		p.onDevicesChanged(slices.Clone(resp.DeviceLists.Changed))
-	}
-	return nil
-}
-
-func (p *presenceSyncer) OnFailedSync(res *mautrix.RespSync, err error) (time.Duration, error) {
-	if p.client != nil && p.desired != nil {
-		p.client.SyncPresence = p.desired()
-	}
-	return p.inner.OnFailedSync(res, err)
-}
-
-func (p *presenceSyncer) GetFilterJSON(userID id.UserID) *mautrix.Filter {
-	f := p.inner.GetFilterJSON(userID)
-	if f != nil && f.Room != nil && len(f.Room.NotRooms) == 0 {
-		// Allow m.presence events on homeservers that support Matrix presence.
-		f.Presence = nil
-	}
-	return f
 }
 
 func (s *Service) ingestPresence(evts []*event.Event) {

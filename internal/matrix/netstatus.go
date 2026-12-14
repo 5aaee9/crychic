@@ -531,43 +531,29 @@ func (s *Service) observeRequest(req *http.Request, resp *http.Response, err err
 	s.net.observeLatency(d)
 }
 
-// netSyncer tracks sync attempts for the status pane and lets the user cut
-// short the wait before a retry.
-type netSyncer struct {
-	mautrix.Syncer
-	meter  *netMeter
-	notify func()
-	alive  func() bool
+func (s *Service) beginSyncBatch(rooms int, initial bool) {
+	s.net.beginBatch(rooms, initial)
+	if s.net.catchingUp.Load() {
+		s.notify()
+	}
 }
 
-func (n *netSyncer) ProcessResponse(ctx context.Context, resp *mautrix.RespSync, since string) error {
-	if resp != nil {
-		rooms := len(resp.Rooms.Join) + len(resp.Rooms.Invite) + len(resp.Rooms.Leave)
-		n.meter.beginBatch(rooms, since == "")
-		if n.meter.catchingUp.Load() {
-			n.notify()
-		}
-	}
-	err := n.Syncer.ProcessResponse(ctx, resp, since)
-	n.meter.noteSyncOK()
-	n.notify()
-	return err
+func (s *Service) endSyncBatch() {
+	s.net.noteSyncOK()
+	s.notify()
 }
 
-func (n *netSyncer) OnFailedSync(res *mautrix.RespSync, err error) (time.Duration, error) {
-	if _, ferr := n.Syncer.OnFailedSync(res, err); ferr != nil {
-		n.meter.catchingUp.Store(false)
-		return 0, ferr
+func (s *Service) syncFailed(fatal bool) {
+	if fatal {
+		s.net.catchingUp.Store(false)
+		return
 	}
-	delay := n.meter.failed()
-	n.notify()
-	n.meter.checkInternet(n.notify)
+	delay := s.net.failed()
+	s.notify()
+	s.net.checkInternet(s.notify)
 	// Wait here instead of in the sync loop, so Retry now can end it.
-	n.meter.waitRetry(delay, n.alive)
-	return 0, nil
+	s.net.waitRetry(delay, s.client.IsSyncing)
 }
-
-var _ mautrix.Syncer = (*netSyncer)(nil)
 
 // startNetMeter meters the new client's connections and times its requests.
 // A client opened again after logging out gets a fresh meter.

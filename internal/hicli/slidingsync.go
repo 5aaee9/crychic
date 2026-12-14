@@ -72,21 +72,14 @@ func (h *HiClient) runSync(ctx context.Context) error {
 
 // The v3 shape has no membership field for a ban without a member event,
 // and extensions alone do not imply a join.
-type slidingSyncMetaKey struct{}
-
 type slidingSyncMeta struct {
 	Cursors    slidingsync.Cursors
 	Membership map[id.RoomID]event.Membership
 }
 
-func withSlidingSyncMeta(ctx context.Context, meta *slidingSyncMeta) context.Context {
-	return context.WithValue(ctx, slidingSyncMetaKey{}, meta)
-}
-
 func (h *HiClient) runSlidingSync(ctx context.Context) error {
 	log := zerolog.Ctx(ctx)
-	// Use the configured syncer so wrappers installed by the embedding app still see every response.
-	syncer := h.Client.Syncer
+	syncer := h.syncer
 	cursors := slidingsync.Cursors{Pos: h.Account.SlidingPos, ToDeviceSince: h.Account.SlidingToDeviceSince}
 	log.Info().Bool("resuming", cursors.Pos != "").Msg("Using sliding sync")
 	if h.slidingConn == nil {
@@ -172,8 +165,8 @@ func (h *HiClient) runSlidingSync(ctx context.Context) error {
 		if resp.Extensions.ToDevice != nil {
 			cursors.ToDeviceSince = resp.Extensions.ToDevice.NextBatch
 		}
-		syncCtx := withSlidingSyncMeta(ctx, &slidingSyncMeta{Cursors: cursors, Membership: membership})
-		if err = syncer.ProcessResponse(syncCtx, v3Resp, since); err != nil {
+		meta := &slidingSyncMeta{Cursors: cursors, Membership: membership}
+		if err = syncer.processResponse(ctx, v3Resp, since, meta); err != nil {
 			return err
 		}
 	}

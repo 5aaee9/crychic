@@ -34,27 +34,18 @@ const (
 // unverified, the to-device poll that feeds it.
 type verifier struct {
 	helper *verificationhelper.VerificationHelper
-	router *mautrix.DefaultSyncer
+	router mautrix.DispatchableSyncer
 
 	pollMu     sync.Mutex
 	pollCancel context.CancelFunc
 	pollDone   chan struct{}
 }
 
-// initVerification creates the verification helper. It must run before any
-// sync starts, because it briefly replaces the client's syncer.
 func (s *Service) initVerification(ctx context.Context) error {
-	v := &verifier{router: mautrix.NewDefaultSyncer()}
+	v := &verifier{router: s.client.Client.Syncer.(mautrix.DispatchableSyncer)}
 	v.helper = verificationhelper.NewVerificationHelper(s.client.Client, s.client.Crypto, nil, (*verificationCallbacks)(s), true, false, true)
 
-	// The helper registers its handlers on client.Syncer, which hicli's syncer
-	// does not support. Register them on a private router instead; hicli and the
-	// to-device poll hand verification events to that router.
-	syncer := s.client.Client.Syncer
-	s.client.Client.Syncer = v.router
-	err := v.helper.Init(ctx)
-	s.client.Client.Syncer = syncer
-	if err != nil {
+	if err := v.helper.Init(ctx); err != nil {
 		return fmt.Errorf("init verification helper: %w", err)
 	}
 
