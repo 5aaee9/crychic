@@ -283,3 +283,14 @@ func TestIdentityBindUnbind(t *testing.T) {
 		}
 	}
 }
+
+func TestIdentityHTTPClientWithoutBoundRouter(t *testing.T) {
+	s := &Service{}
+	req, err := http.NewRequest(http.MethodGet, "https://example.invalid/.well-known/matrix/client", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.identityHTTPClient().Transport.(*http.Transport).Proxy(req); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -41,10 +41,9 @@ func TestStatusPanelProxyRowAndProblem(t *testing.T) {
 		s.Account.SyncError = "Get \"https://matrix.example.org/_matrix/client/v3/sync\": socks connect tcp 127.0.0.1:1080->matrix.example.org:443: connection refused"
 	})
 
+	installTestProxyRouter(t, router)
 	svc := matrix.NewLocalService(st)
-	svc.SetProxyRouter(router)
 	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
-	a.SetProxyRouter(router)
 	a.matrix = svc
 
 	ui := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 720), nsgotest.Environment(core.Environment{Locale: "en-US"}))

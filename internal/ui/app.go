@@ -69,7 +69,6 @@ type App struct {
 	chatImageScale             *core.Signal[int]
 	proxyPrefs                 *core.Signal[config.ProxyPrefs]
 	proxyRouteRev              *core.Signal[uint64]
-	proxyRouter                *netproxy.Router
 	proxySecrets               secretstore.Store
 	testProxyConnFn            func(ctx context.Context, prefs config.ProxyPrefs, password, targetURL string) netproxy.TestResult
 	mediaCacheMB               *core.Signal[int]

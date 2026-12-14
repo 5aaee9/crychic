@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"net/http"
 	"slices"
 	"sync"
 	"testing"
@@ -53,7 +54,7 @@ func TestNetworkSettingsTabAndManualProxyFlow(t *testing.T) {
 	})
 
 	a := NewApp(config.Dirs{Config: cfgDir}, config.NewPrefsStore(cfgDir, prefs), st)
-	a.SetProxyRouter(router)
+	installTestProxyRouter(t, router)
 	a.SetProxySecrets(secrets)
 
 	var testedPrefs config.ProxyPrefs
@@ -173,7 +174,7 @@ func TestNetworkSettingsValidationAndTestError(t *testing.T) {
 		netproxy.WithSystemDetector(func(context.Context) netproxy.SystemProxy { return netproxy.SystemProxy{} }),
 	)
 	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), loggedInStoreForI18nTest())
-	a.SetProxyRouter(router)
+	installTestProxyRouter(t, router)
 	a.testProxyConnFn = func(context.Context, config.ProxyPrefs, string, string) netproxy.TestResult {
 		return netproxy.TestResult{OK: false, StatusCode: 407, ErrKind: netproxy.TestErrProxyAuth}
 	}
@@ -210,7 +211,7 @@ func TestLoginProxyDialogAndTarget(t *testing.T) {
 	st := state.NewStore()
 	st.WithLock(func(s *state.Store) { s.Account.Initialized = true })
 	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
-	a.SetProxyRouter(router)
+	installTestProxyRouter(t, router)
 
 	var seenTarget string
 	a.testProxyConnFn = func(_ context.Context, _ config.ProxyPrefs, _, target string) netproxy.TestResult {
@@ -247,4 +248,16 @@ func TestLoginProxyDialogAndTarget(t *testing.T) {
 	if route := router.EffectiveRoute("https://chat.example.org"); route.Direct || route.Host != "127.0.0.1:7890" {
 		t.Fatalf("router route after login apply = %+v", route)
 	}
+}
+
+func installTestProxyRouter(t *testing.T, r *netproxy.Router) {
+	t.Helper()
+	prevRouter := netproxy.Default()
+	transport := http.DefaultTransport.(*http.Transport)
+	prevProxy := transport.Proxy
+	netproxy.InstallDefault(r)
+	t.Cleanup(func() {
+		netproxy.InstallDefault(prevRouter)
+		transport.Proxy = prevProxy
+	})
 }

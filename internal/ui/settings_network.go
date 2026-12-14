@@ -26,18 +26,8 @@ import (
 	"crychic/internal/state"
 )
 
-// SetProxyRouter binds the shared proxy router used by network settings and status views.
-func (a *App) SetProxyRouter(r *netproxy.Router) { a.proxyRouter = r }
-
 // SetProxySecrets binds the protected secret store used for proxy credentials.
 func (a *App) SetProxySecrets(store secretstore.Store) { a.proxySecrets = store }
-
-func (a *App) appProxyRouter() *netproxy.Router {
-	if a.proxyRouter != nil {
-		return a.proxyRouter
-	}
-	return netproxy.Default()
-}
 
 func (a *App) effectiveProxyRoute() netproxy.EffectiveRoute {
 	if a.rev != nil {
@@ -58,7 +48,7 @@ func (a *App) effectiveProxyRoute() netproxy.EffectiveRoute {
 			target = st.Account.HomeserverURL
 		})
 	}
-	return a.appProxyRouter().EffectiveRoute(target)
+	return netproxy.Default().EffectiveRoute(target)
 }
 
 func (a *App) proxySecretStore() secretstore.Store {
@@ -314,7 +304,7 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		refreshCancel = cancel
 		refreshingSystem.Set(true)
-		router := a.appProxyRouter()
+		router := netproxy.Default()
 		go func() {
 			defer cancel()
 			changed := router.RefreshSystem(ctx)
@@ -478,7 +468,7 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 		if a.proxyPrefs != nil {
 			a.proxyPrefs.Set(next.Clone())
 		}
-		a.appProxyRouter().Apply(next, activePassword)
+		netproxy.Default().Apply(next, activePassword)
 		if a.matrix != nil {
 			go a.matrix.ApplyNetworkProxy()
 		} else if tp, ok := http.DefaultTransport.(*http.Transport); ok {
@@ -643,7 +633,7 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 		if targetURL != nil {
 			explicit = targetURL()
 		}
-		route := a.appProxyRouter().EffectiveSystemSummary(a.proxyTestTargetURL(explicit))
+		route := netproxy.Default().EffectiveSystemSummary(a.proxyTestTargetURL(explicit))
 		return formatSystemProxySummary(cx, route)
 	}
 

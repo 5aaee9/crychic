@@ -562,7 +562,7 @@ func (s *Service) startNetMeter() {
 		s.net.stop()
 	}
 	m := newNetMeter()
-	bindClientProxy(m.probeClient, s.proxyRouter().Proxy)
+	bindClientProxy(m.probeClient, netproxy.Default().Proxy)
 	s.net = m
 	cli := s.client.Client
 	m.meterClient(cli.Client)
@@ -781,7 +781,7 @@ func (s *Service) SetNetworkOnline(online bool) {
 	if s == nil || s.net == nil {
 		return
 	}
-	changed := online && s.proxyRouter().RefreshSystem(context.Background())
+	changed := online && netproxy.Default().RefreshSystem(context.Background())
 	if s.net.systemOffline.Swap(!online) == !online && !changed {
 		return
 	}

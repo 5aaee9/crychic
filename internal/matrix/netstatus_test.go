@@ -253,19 +253,31 @@ func testProxyRouter() *netproxy.Router {
 	return netproxy.NewRouter(netproxy.WithGetenv(func(string) string { return "" }), netproxy.WithSystemDetector(func(context.Context) netproxy.SystemProxy { return netproxy.SystemProxy{} }))
 }
 
+func installTestProxyRouter(t *testing.T, r *netproxy.Router) {
+	t.Helper()
+	prevRouter := netproxy.Default()
+	transport := http.DefaultTransport.(*http.Transport)
+	prevProxy := transport.Proxy
+	netproxy.InstallDefault(r)
+	t.Cleanup(func() {
+		netproxy.InstallDefault(prevRouter)
+		transport.Proxy = prevProxy
+	})
+}
+
 func proxyPrefsFor(srv *httptest.Server) config.ProxyPrefs {
 	addr := srv.Listener.Addr().(*net.TCPAddr)
 	return config.ProxyPrefs{Mode: config.ProxyModeManual, Scheme: config.ProxySchemeHTTP, Host: addr.IP.String(), Port: addr.Port}
 }
 
 func TestApplyNetworkProxyHotSwitchesClient(t *testing.T) {
+	router := testProxyRouter()
+	installTestProxyRouter(t, router)
 	s, err := NewService(config.Dirs{Data: t.TempDir()}, zerolog.Nop(), state.NewStore(), nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Stop)
-	router := testProxyRouter()
-	s.SetProxyRouter(router)
 	server := func(name string) *httptest.Server {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("X-Route", name)

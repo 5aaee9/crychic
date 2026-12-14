@@ -215,7 +215,7 @@ func getClientJSON(ctx context.Context, cli *mautrix.Client, p pendingEndpoint, 
 // FetchServerInfo queries the account's homeserver. Each part is fetched
 // independently, so a failing endpoint only leaves its own part unknown.
 func (s *Service) FetchServerInfo(ctx context.Context) (ServerInfo, error) {
-	return s.fetchServerInfo(ctx, ownServerInfoEndpoints(s.proxyRouter()))
+	return s.fetchServerInfo(ctx, ownServerInfoEndpoints(netproxy.Default()))
 }
 
 func (s *Service) fetchServerInfo(ctx context.Context, ep serverInfoEndpoints) (ServerInfo, error) {
@@ -229,7 +229,7 @@ func (s *Service) fetchServerInfo(ctx context.Context, ep serverInfoEndpoints) (
 // FetchRemoteServerInfo queries another homeserver, directly from this
 // device, through the requests that need no account there.
 func (s *Service) FetchRemoteServerInfo(ctx context.Context, serverName string) (ServerInfo, error) {
-	ep := remoteServerInfoEndpoints(s.proxyRouter())
+	ep := remoteServerInfoEndpoints(netproxy.Default())
 	defer ep.httpClient.CloseIdleConnections()
 	return s.fetchRemoteServerInfo(ctx, ep, serverName)
 }

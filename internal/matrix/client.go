@@ -32,7 +32,6 @@ import (
 
 // Service manages Matrix synchronization, encryption, and actions for the UI state.
 type Service struct {
-	proxy   *netproxy.Router
 	dirs    config.Dirs
 	prefs   *config.PrefsStore
 	log     zerolog.Logger
@@ -256,7 +255,7 @@ func (s *Service) openClient(ctx context.Context, secrets secretstore.Store) err
 		pickleKey,
 		s.handleEvent,
 	)
-	bindClientProxy(s.client.Client.Client, s.proxyRouter().Proxy)
+	bindClientProxy(s.client.Client.Client, netproxy.Default().Proxy)
 	s.client.InitialDeviceDisplayName = "Crychic Desktop"
 	applySendKeysTrust(s.client.Crypto, s.prefs.Get().NeverSendToUnverifiedDevices)
 	s.client.LogoutFunc = s.Logout
@@ -285,7 +284,7 @@ func (s *Service) openClient(ctx context.Context, secrets secretstore.Store) err
 		s.sqlDB = nil
 		return err
 	}
-	s.media = newMediaManager(&hicliSession{svc: s}, s.cache, s.proxyRouter())
+	s.media = newMediaManager(&hicliSession{svc: s}, s.cache, netproxy.Default())
 	for _, c := range s.media.clients() {
 		s.net.meterClient(c)
 	}

@@ -141,16 +141,12 @@ func newMediaManager(client mediaSession, cacheStore *cache.Store, r *netproxy.R
 		extAttempts:    make(map[string]int),
 		watchers:       make(map[string][]*progressWatcher),
 	}
-	m.bindProxy(r)
-	return m
-}
-
-func (m *MediaManager) bindProxy(r *netproxy.Router) {
 	for _, c := range []*http.Client{m.httpClient, m.imageClient, m.fileClient} {
 		bindClientProxy(c, r.Proxy)
 	}
 	m.publicClient = newPublicHTTPClient(r)
 	m.publicClient.Timeout = 10 * time.Second
+	return m
 }
 
 func (m *MediaManager) clients() []*http.Client {
