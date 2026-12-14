@@ -451,7 +451,11 @@ func (h *JSONAPI) SearchServer(ctx context.Context, params *jsoncmd.SearchServer
 }
 
 func (h *JSONAPI) GetMentions(ctx context.Context, params *jsoncmd.GetMentionsParams) (*jsoncmd.GetMentionsResponse, error) {
-	return h.HiClient.GetMentions(ctx, params.MaxTimestamp.Time, params.Type, params.Limit, params.RoomID)
+	roomIDs := params.RoomIDs
+	if params.RoomID != "" {
+		roomIDs = append(roomIDs, params.RoomID)
+	}
+	return h.HiClient.GetMentions(ctx, params.MaxTimestamp.Time, params.Type, params.Limit, roomIDs)
 }
 
 func (h *JSONAPI) GetRoomSummary(ctx context.Context, params *jsoncmd.GetRoomSummaryParams) (*mautrix.RespRoomSummary, error) {

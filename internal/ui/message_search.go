@@ -70,16 +70,20 @@ func (a *App) newMessageSearch(cx *core.Scope, room func() id.RoomID, query func
 			var hits []state.SearchHit
 			var next string
 			var err error
+			var roomIDs []id.RoomID
+			if rid != "" {
+				roomIDs = []id.RoomID{rid}
+			}
 			switch {
 			case q == "":
-				hits, err = a.matrix.GetRecentMentions(ctx)
+				hits, err = a.matrix.GetRecentMentions(ctx, roomIDs)
 			case onServer:
-				page, e := a.matrix.SearchServer(ctx, q, rid, from)
+				page, e := a.matrix.SearchServer(ctx, q, roomIDs, from)
 				if err = e; page != nil {
 					hits, next = page.Hits, page.NextBatch
 				}
 			default:
-				hits, err = a.matrix.SearchLocal(ctx, q, rid)
+				hits, err = a.matrix.SearchLocal(ctx, q, roomIDs)
 			}
 			cx.Post(func() {
 				if gen != myGen {

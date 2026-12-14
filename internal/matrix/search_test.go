@@ -57,9 +57,9 @@ func TestSearchIndex(t *testing.T) {
 	glued := storeMessage(t, db, "!b:example.org", 3, "用NSGo写的客户端")
 	later := storeMessage(t, db, "!a:example.org", 4, "北京见")
 
-	search := func(query string, room id.RoomID) []database.EventRowID {
+	search := func(query string, rooms []id.RoomID) []database.EventRowID {
 		t.Helper()
-		ids, err := searchEventRowIDs(ctx, sqlDB, query, room, 50)
+		ids, err := searchEventRowIDs(ctx, sqlDB, query, rooms, 50)
 		if err != nil {
 			t.Fatalf("search %q: %v", query, err)
 		}
@@ -67,32 +67,80 @@ func TestSearchIndex(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		query string
-		room  id.RoomID
+		rooms []id.RoomID
 		want  []database.EventRowID
 	}{
-		{"北京", "", []database.EventRowID{later, beijing}},
-		{"北京", "!b:example.org", nil},
-		{"京大", "", []database.EventRowID{beijing}},
-		{"饭", "", []database.EventRowID{beijing}},
-		{"去北京大学", "", []database.EventRowID{beijing}},
-		{"北京大学 食堂", "", nil},
-		{"nsgo", "", []database.EventRowID{glued}},
-		{"客户端 nsgo", "", []database.EventRowID{glued}},
-		{"releases", "", []database.EventRowID{english}},
-		{"foo-bar", "", nil},
+		{"北京", nil, []database.EventRowID{later, beijing}},
+		{"北京", []id.RoomID{"!b:example.org"}, nil},
+		{"京大", nil, []database.EventRowID{beijing}},
+		{"饭", nil, []database.EventRowID{beijing}},
+		{"去北京大学", nil, []database.EventRowID{beijing}},
+		{"北京大学 食堂", nil, nil},
+		{"nsgo", nil, []database.EventRowID{glued}},
+		{"客户端 nsgo", nil, []database.EventRowID{glued}},
+		{"releases", nil, []database.EventRowID{english}},
+		{"foo-bar", nil, nil},
 	} {
-		if got := search(tc.query, tc.room); !slices.Equal(got, tc.want) {
-			t.Errorf("search %q in %q = %v, want %v", tc.query, tc.room, got, tc.want)
+		if got := search(tc.query, tc.rooms); !slices.Equal(got, tc.want) {
+			t.Errorf("search %q in %q = %v, want %v", tc.query, tc.rooms, got, tc.want)
 		}
 	}
 
 	if _, err := sqlDB.Exec(`DELETE FROM event WHERE rowid = ?`, later); err != nil {
 		t.Fatal(err)
 	}
-	if got := search("北京", ""); !slices.Equal(got, []database.EventRowID{beijing}) {
+	if got := search("北京", nil); !slices.Equal(got, []database.EventRowID{beijing}) {
 		t.Errorf("after deleting, search 北京 = %v, want [%d]", got, beijing)
 	}
 
+}
+
+func TestSearchAndMentionScopes(t *testing.T) {
+	ctx := t.Context()
+	raw, db := openSearchDB(t)
+	const a, b, c, left = "!a:example.org", "!b:example.org", "!c:example.org", "!left:example.org"
+	for _, rid := range []id.RoomID{c, left} {
+		if err := db.Room.CreateRow(ctx, rid); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var rows []database.EventRowID
+	for i, rid := range []id.RoomID{a, b, c, left} {
+		rows = append(rows, storeMessage(t, db, rid, i+1, "needle"))
+	}
+	if _, err := raw.Exec("INSERT INTO left_room (room_id) VALUES (?)", left); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.Exec("UPDATE event SET unread_type = ?", database.UnreadTypeHighlight); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		rooms []id.RoomID
+		want  []database.EventRowID
+	}{
+		{nil, []database.EventRowID{rows[2], rows[1], rows[0]}},
+		{[]id.RoomID{a, c}, []database.EventRowID{rows[2], rows[0]}},
+		{[]id.RoomID{b, left}, []database.EventRowID{rows[3], rows[1]}},
+	} {
+		got, err := searchEventRowIDs(ctx, raw, "needle", tc.rooms, 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("search in %v = %v, want %v", tc.rooms, got, tc.want)
+		}
+		events, err := db.Event.GetMentions(ctx, time.Now(), database.UnreadTypeHighlight, 50, tc.rooms)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var mentions []database.EventRowID
+		for _, evt := range events {
+			mentions = append(mentions, evt.RowID)
+		}
+		if !slices.Equal(mentions, tc.want) {
+			t.Errorf("mentions in %v = %v, want %v", tc.rooms, mentions, tc.want)
+		}
+	}
 }
 
 func TestSearchFTSTokenizerMatchesGomuks(t *testing.T) {
@@ -165,7 +213,7 @@ func TestClientSchemaUpgrade(t *testing.T) {
 				if err := raw.QueryRow("SELECT fetched_at FROM crychic_url_previews WHERE url='example'").Scan(&at); err != nil || at != 123 {
 					t.Fatalf("preview timestamp = %d, err = %v", at, err)
 				}
-				ids, err := searchEventRowIDs(ctx, raw, "京大", "", 10)
+				ids, err := searchEventRowIDs(ctx, raw, "京大", nil, 10)
 				if err != nil || !slices.Equal(ids, []database.EventRowID{row}) {
 					t.Fatalf("index after upgrade = %v, err = %v", ids, err)
 				}

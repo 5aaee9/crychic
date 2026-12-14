@@ -51,16 +51,7 @@ const (
 		WHERE room_id = $1 AND relates_to = $2 AND ($3 = '' OR relation_type = $3) AND ($4 = '' OR type = $4)
 		ORDER BY timestamp ASC
 	`
-	getMentionEventsQuery = getEventBaseQuery + `
-		WHERE room_id NOT IN (SELECT room_id FROM left_room) AND timestamp <= $1 AND unread_type > 0 AND (unread_type & $2) != 0
-		ORDER BY timestamp DESC
-		LIMIT $3
-	`
-	getMentionEventsInRoomQuery = getEventBaseQuery + `
-		WHERE room_id NOT IN (SELECT room_id FROM left_room) AND timestamp <= $1 AND unread_type > 0 AND (unread_type & $2) != 0 AND room_id = $4
-		ORDER BY timestamp DESC
-		LIMIT $3
-	`
+
 	insertEventBaseQuery = `
 		INSERT INTO event (
 			room_id, event_id, sender, type, state_key, timestamp, content, decrypted, decrypted_type,
@@ -151,11 +142,21 @@ func (eq *EventQuery) GetRelatedEvents(ctx context.Context, roomID id.RoomID, ev
 	return eq.QueryMany(ctx, getRelatedEventsQuery, roomID, eventID, relationType, eventType)
 }
 
-func (eq *EventQuery) GetMentions(ctx context.Context, ts time.Time, unreadType UnreadType, limit int, roomID id.RoomID) ([]*Event, error) {
-	if roomID != "" {
-		return eq.QueryMany(ctx, getMentionEventsInRoomQuery, ts.UnixMilli(), unreadType, limit, roomID)
+// SearchRoomFilter restricts searches to explicit rooms or, by default, excludes left rooms.
+func SearchRoomFilter(rooms []id.RoomID, args []any) (string, []any) {
+	if len(rooms) == 0 {
+		return "room_id NOT IN (SELECT room_id FROM left_room)", args
 	}
-	return eq.QueryMany(ctx, getMentionEventsQuery, ts.UnixMilli(), unreadType, limit)
+	for _, room := range rooms {
+		args = append(args, room)
+	}
+	return "room_id IN (" + strings.Repeat("?,", len(rooms)-1) + "?)", args
+}
+
+func (eq *EventQuery) GetMentions(ctx context.Context, ts time.Time, unreadType UnreadType, limit int, roomIDs []id.RoomID) ([]*Event, error) {
+	filter, args := SearchRoomFilter(roomIDs, []any{ts.UnixMilli(), unreadType})
+	query := getEventBaseQuery + " WHERE timestamp <= ? AND unread_type > 0 AND (unread_type & ?) != 0 AND " + filter + " ORDER BY timestamp DESC LIMIT ?"
+	return eq.QueryMany(ctx, query, append(args, limit)...)
 }
 
 func (eq *EventQuery) Search(
@@ -181,14 +182,8 @@ func (eq *EventQuery) Search(
 		wheres = append(wheres, "COALESCE(decrypted, content) LIKE ('%' || ? || '%') COLLATE NOCASE ESCAPE '\\'")
 		args = append(args, like)
 	}
-	if len(rooms) > 0 {
-		wheres = append(wheres, fmt.Sprintf("room_id IN (%s)", strings.TrimSuffix(strings.Repeat("?,", len(rooms)), ",")))
-		for _, room := range rooms {
-			args = append(args, room)
-		}
-	} else {
-		wheres = append(wheres, "room_id NOT IN (SELECT room_id FROM left_room)")
-	}
+	roomFilter, args := SearchRoomFilter(rooms, args)
+	wheres = append(wheres, roomFilter)
 	if len(senders) > 0 {
 		wheres = append(wheres, fmt.Sprintf("sender IN (%s)", strings.TrimSuffix(strings.Repeat("?,", len(senders)), ",")))
 		for _, sender := range senders {

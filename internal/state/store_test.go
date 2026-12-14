@@ -316,6 +316,26 @@ func TestRebuildSpacesUnreadFromInvites(t *testing.T) {
 	}
 }
 
+func TestSpaceRoomIDs(t *testing.T) {
+	st := state.NewStore()
+	for _, rid := range []id.RoomID{"!parent", "!sub", "!empty"} {
+		st.Rooms[rid] = &state.Room{ID: rid, IsSpace: true}
+	}
+	for _, rid := range []id.RoomID{"!direct", "!deep", "!other"} {
+		st.Rooms[rid] = &state.Room{ID: rid}
+	}
+	st.SpaceEdges["!parent"] = []id.RoomID{"!direct", "!sub", "!missing"}
+	st.SpaceEdges["!sub"] = []id.RoomID{"!deep", "!parent"}
+	if got, want := st.SpaceRoomIDs("!parent"), []id.RoomID{"!deep", "!direct"}; !slices.Equal(got, want) {
+		t.Errorf("rooms = %v, want %v", got, want)
+	}
+	for _, sid := range []id.RoomID{"!empty", "!unknown", ""} {
+		if got := st.SpaceRoomIDs(sid); len(got) != 0 {
+			t.Errorf("rooms for %q = %v, want none", sid, got)
+		}
+	}
+}
+
 func TestNestedSpaces(t *testing.T) {
 	const (
 		parent = id.RoomID("!parent:example.org")

@@ -12,9 +12,9 @@ import (
 )
 
 // searchEventRowIDs returns the newest messages, at most limit, that hold
-// every word and every run of Chinese, Japanese or Korean in query, in roomID
-// or, when it is empty, in any room.
-func searchEventRowIDs(ctx context.Context, db *sql.DB, query string, roomID id.RoomID, limit int) ([]database.EventRowID, error) {
+// every word and every run of Chinese, Japanese or Korean in query, in roomIDs
+// or, when empty, in any joined room.
+func searchEventRowIDs(ctx context.Context, db *sql.DB, query string, roomIDs []id.RoomID, limit int) ([]database.EventRowID, error) {
 	match, cjk := database.MatchQuery(query)
 	if match == "" {
 		return nil, nil
@@ -29,12 +29,8 @@ func searchEventRowIDs(ctx context.Context, db *sql.DB, query string, roomID id.
 	}
 	q := `SELECT rowid FROM event WHERE ` + cond + `
 		AND redacted_by IS NULL AND unsigned ->> 'io.element.synapse.soft_failed' IS NULL`
-	if roomID != "" {
-		q += ` AND room_id = ?`
-		args = append(args, roomID)
-	} else {
-		q += ` AND room_id NOT IN (SELECT room_id FROM left_room)`
-	}
+	filter, args := database.SearchRoomFilter(roomIDs, args)
+	q += " AND " + filter
 	q += ` ORDER BY timestamp DESC LIMIT ?`
 	args = append(args, limit)
 	rows, err := db.QueryContext(ctx, q, args...)

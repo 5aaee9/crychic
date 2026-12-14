@@ -160,9 +160,9 @@ type GetMentionsParams struct {
 	// The unread type to filter for. Usually you want [database.UnreadTypeHighlight].
 	Type database.UnreadType `json:"type"`
 	// Maximum number of events to return.
-	Limit int `json:"limit"`
-	// Optional room ID to filter mentions to a specific room.
-	RoomID id.RoomID `json:"room_id,omitempty"`
+	Limit   int         `json:"limit"`
+	RoomID  id.RoomID   `json:"room_id,omitempty"`
+	RoomIDs []id.RoomID `json:"room_ids,omitempty"`
 }
 
 type GetRelatedEventsParams struct {

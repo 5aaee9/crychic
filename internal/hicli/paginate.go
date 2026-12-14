@@ -842,8 +842,8 @@ func (h *HiClient) SearchServer(ctx context.Context, params *jsoncmd.SearchServe
 	return wrappedResp, nil
 }
 
-func (h *HiClient) GetMentions(ctx context.Context, maxTS time.Time, unreadType database.UnreadType, limit int, roomID id.RoomID) (*jsoncmd.GetMentionsResponse, error) {
-	evts, err := h.DB.Event.GetMentions(ctx, maxTS, unreadType, limit, roomID)
+func (h *HiClient) GetMentions(ctx context.Context, maxTS time.Time, unreadType database.UnreadType, limit int, roomIDs []id.RoomID) (*jsoncmd.GetMentionsResponse, error) {
+	evts, err := h.DB.Event.GetMentions(ctx, maxTS, unreadType, limit, roomIDs)
 	if err != nil {
 		return nil, err
 	}

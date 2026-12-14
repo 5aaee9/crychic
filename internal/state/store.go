@@ -353,6 +353,23 @@ func sortSpacesByName(spaces []*Room) {
 	})
 }
 
+// SpaceRoomIDs returns joined rooms in a space and its joined sub-spaces, sorted by ID.
+func (s *Store) SpaceRoomIDs(spaceID id.RoomID) []id.RoomID {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if !s.joinedSpaceLocked(spaceID) {
+		return nil
+	}
+	var ids []id.RoomID
+	for cid := range s.spaceRoomsLocked(spaceID) {
+		if r := s.Rooms[cid]; r != nil && !r.IsSpace {
+			ids = append(ids, cid)
+		}
+	}
+	slices.Sort(ids)
+	return ids
+}
+
 // spaceRoomsLocked returns the IDs of the non-space children of spaceID and of
 // all its joined sub-spaces, however deeply nested. Spaces in skip are not
 // descended into, which keeps an ancestor out when sub-spaces form a cycle.

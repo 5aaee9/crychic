@@ -21,8 +21,8 @@ const (
 )
 
 // SearchLocal runs a fast local search across synced messages.
-func (s *Service) SearchLocal(ctx context.Context, query string, roomID id.RoomID) ([]state.SearchHit, error) {
-	evts, err := s.searchEvents(ctx, query, roomID, 50)
+func (s *Service) SearchLocal(ctx context.Context, query string, roomIDs []id.RoomID) ([]state.SearchHit, error) {
+	evts, err := s.searchEvents(ctx, query, roomIDs, 50)
 	if err != nil {
 		return nil, err
 	}
@@ -30,11 +30,11 @@ func (s *Service) SearchLocal(ctx context.Context, query string, roomID id.RoomI
 }
 
 // searchEvents loads the newest stored messages matching query, newest first.
-func (s *Service) searchEvents(ctx context.Context, query string, roomID id.RoomID, limit int) ([]*database.Event, error) {
+func (s *Service) searchEvents(ctx context.Context, query string, roomIDs []id.RoomID, limit int) ([]*database.Event, error) {
 	if s.client == nil || s.sqlDB == nil {
 		return nil, nil
 	}
-	ids, err := searchEventRowIDs(ctx, s.sqlDB, query, roomID, limit)
+	ids, err := searchEventRowIDs(ctx, s.sqlDB, query, roomIDs, limit)
 	if err != nil || len(ids) == 0 {
 		return nil, err
 	}
@@ -55,14 +55,10 @@ type ServerSearchPage struct {
 
 // SearchServer searches the messages of unencrypted rooms on the homeserver,
 // newest first, continuing from nextBatch.
-func (s *Service) SearchServer(ctx context.Context, query string, roomID id.RoomID, nextBatch string) (*ServerSearchPage, error) {
+func (s *Service) SearchServer(ctx context.Context, query string, roomIDs []id.RoomID, nextBatch string) (*ServerSearchPage, error) {
 	query = strings.TrimSpace(query)
 	if query == "" || s.client == nil || s.client.API == nil {
 		return &ServerSearchPage{}, nil
-	}
-	var roomIDs []id.RoomID
-	if roomID != "" {
-		roomIDs = []id.RoomID{roomID}
 	}
 	resp, err := s.client.API.SearchServer(ctx, &jsoncmd.SearchServerParams{
 		SearchTerm: query,
@@ -84,11 +80,11 @@ func (s *Service) SearchServer(ctx context.Context, query string, roomID id.Room
 
 // GetRecentMentions returns the newest stored messages that highlighted the
 // user under their push rules.
-func (s *Service) GetRecentMentions(ctx context.Context) ([]state.SearchHit, error) {
+func (s *Service) GetRecentMentions(ctx context.Context, roomIDs []id.RoomID) ([]state.SearchHit, error) {
 	if s.client == nil {
 		return nil, nil
 	}
-	resp, err := s.client.GetMentions(ctx, time.Now(), database.UnreadTypeHighlight, recentMentionsLimit, "")
+	resp, err := s.client.GetMentions(ctx, time.Now(), database.UnreadTypeHighlight, recentMentionsLimit, roomIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -109,6 +105,10 @@ func (s *Service) eventsToSearchHits(evts []*database.Event) []state.SearchHit {
 			rname := string(evt.RoomID)
 			if r, ok := st.Rooms[evt.RoomID]; ok && r.Name != "" {
 				rname = r.Name
+			} else if !ok {
+				if left := st.LeftRooms[evt.RoomID]; left != nil && left.Name != "" {
+					rname = left.Name
+				}
 			}
 			hits = append(hits, state.SearchHit{
 				RoomID:          evt.RoomID,
