@@ -24,6 +24,15 @@ func (s *Service) ApplyNetworkProxy() {
 	if t, ok := http.DefaultTransport.(*http.Transport); ok {
 		t.CloseIdleConnections()
 	}
+	if s.client != nil && s.client.Client != nil && s.client.Client.Client != nil {
+		s.client.Client.Client.CloseIdleConnections()
+	}
+	s.identityMu.Lock()
+	identityClient := s.identityHTTP
+	s.identityMu.Unlock()
+	if identityClient != nil {
+		identityClient.CloseIdleConnections()
+	}
 	if s.media != nil {
 		for _, c := range s.media.clients() {
 			c.CloseIdleConnections()

@@ -6,7 +6,6 @@ package ui
 import (
 	"context"
 	"math"
-	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -313,6 +312,13 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 					return
 				}
 				refreshingSystem.Set(false)
+				if changed && saved.GetUntracked().Mode == config.ProxyModeSystem {
+					if a.accounts != nil {
+						go a.accounts.ApplyNetworkProxy()
+					} else if a.matrix != nil {
+						go a.matrix.ApplyNetworkProxy()
+					}
+				}
 				if a.proxyRouteRev != nil {
 					a.proxyRouteRev.Update(func(n uint64) uint64 { return n + 1 })
 				}
@@ -473,8 +479,6 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 			go a.accounts.ApplyNetworkProxy()
 		} else if a.matrix != nil {
 			go a.matrix.ApplyNetworkProxy()
-		} else if tp, ok := http.DefaultTransport.(*http.Transport); ok {
-			tp.CloseIdleConnections()
 		}
 		if a.proxyRouteRev != nil {
 			a.proxyRouteRev.Update(func(n uint64) uint64 { return n + 1 })

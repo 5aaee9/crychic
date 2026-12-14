@@ -548,8 +548,9 @@ func (h *HiClient) ResetNetworkConnections() {
 		h.Log.Warn().Msg("ResetNetworkConnections called without RequestRetryTrigger being set")
 		return
 	}
+	oldClient := h.Client.Client
 	var transportClone *http.Transport
-	if tp, ok := h.Client.Client.Transport.(*http.Transport); ok && tp != nil {
+	if tp, ok := oldClient.Transport.(*http.Transport); ok && tp != nil {
 		transportClone = tp.Clone()
 	} else if tp, ok := http.DefaultTransport.(*http.Transport); ok && tp != nil {
 		transportClone = tp.Clone()
@@ -558,8 +559,9 @@ func (h *HiClient) ResetNetworkConnections() {
 	}
 	h.Client.Client = &http.Client{
 		Transport: transportClone,
-		Timeout:   h.Client.Client.Timeout,
+		Timeout:   oldClient.Timeout,
 	}
+	oldClient.CloseIdleConnections()
 	if h.firstSyncReceived {
 		transportClone.ResponseHeaderTimeout = h.RequestTimeout
 		h.Client.Client.Timeout = 3 * h.RequestTimeout

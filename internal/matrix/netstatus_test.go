@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -301,8 +302,9 @@ func TestApplyNetworkProxyHotSwitchesClient(t *testing.T) {
 		if internetState(s.net.internet.Load()) != internetUnknown {
 			t.Fatal("stale connectivity result")
 		}
-		for _, client := range append(s.media.clients(), s.client.Client.Client, s.net.probeClient) {
-			if route == "direct" && client == s.media.publicClient {
+		identityClient := s.identityHTTPClient()
+		for _, client := range append(s.media.clients(), s.client.Client.Client, s.net.probeClient, identityClient) {
+			if route == "direct" && (client == s.media.publicClient || client == identityClient) {
 				continue
 			}
 			resp, err := client.Get(target)
@@ -351,5 +353,50 @@ func TestNetworkChangeAndResume(t *testing.T) {
 	s.Resumed()
 	if s.net.failures.Load() != 0 {
 		t.Error("a stale connection was not retried on resume")
+	}
+}
+
+func TestAccountManagerNetworkAndResumeRefreshProxyOnce(t *testing.T) {
+	var detectCalls atomic.Int32
+	var mu sync.Mutex
+	detected := netproxy.SystemProxy{HTTP: "http://127.0.0.1:7890", HTTPS: "http://127.0.0.1:7890"}
+	router := netproxy.NewRouter(
+		netproxy.WithGetenv(func(string) string { return "" }),
+		netproxy.WithSystemDetector(func(context.Context) netproxy.SystemProxy {
+			detectCalls.Add(1)
+			mu.Lock()
+			defer mu.Unlock()
+			return detected
+		}),
+	)
+	installTestProxyRouter(t, router)
+
+	base := t.TempDir()
+	dirs := config.Dirs{Config: base, Data: base, Cache: base, Logs: base}
+	mgr := NewAccountManager(dirs, config.NewPrefsStore(base, config.DefaultPreferences()), zerolog.Nop(), nil)
+	t.Cleanup(mgr.FlushAndStop)
+
+	detectCalls.Store(0)
+	mu.Lock()
+	detected = netproxy.SystemProxy{HTTP: "http://127.0.0.1:7891", HTTPS: "http://127.0.0.1:7891"}
+	mu.Unlock()
+	mgr.SetNetworkOnline(true)
+	if got := detectCalls.Load(); got != 1 {
+		t.Fatalf("SetNetworkOnline detect calls = %d, want 1", got)
+	}
+	if got := router.EffectiveRoute("https://example.org").Host; got != "127.0.0.1:7891" {
+		t.Fatalf("route after SetNetworkOnline = %q, want 127.0.0.1:7891", got)
+	}
+
+	detectCalls.Store(0)
+	mu.Lock()
+	detected = netproxy.SystemProxy{HTTP: "http://127.0.0.1:7892", HTTPS: "http://127.0.0.1:7892"}
+	mu.Unlock()
+	mgr.Resumed()
+	if got := detectCalls.Load(); got != 1 {
+		t.Fatalf("Resumed detect calls = %d, want 1", got)
+	}
+	if got := router.EffectiveRoute("https://example.org").Host; got != "127.0.0.1:7892" {
+		t.Fatalf("route after Resumed = %q, want 127.0.0.1:7892", got)
 	}
 }

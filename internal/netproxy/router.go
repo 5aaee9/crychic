@@ -97,7 +97,6 @@ func matcher(entries []string) func(*url.URL) (*url.URL, error) {
 
 func (r *Router) Apply(p config.ProxyPrefs, password string) {
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	s := *r.state.Load()
 	s.mode = p.Mode
 	s.manual = policy{}
@@ -111,9 +110,14 @@ func (r *Router) Apply(p config.ProxyPrefs, password string) {
 		s.manual = policy{source: SourceManual, http: u, https: u, match: matcher(p.Bypass)}
 	}
 	r.state.Store(&s)
+	r.mu.Unlock()
+	if r == defaultRouter.Load() {
+		closeDefaultTransportIdle()
+	}
 }
 
 func proxyURL(raw string) *url.URL {
+	raw = strings.TrimSpace(raw)
 	if raw == "" {
 		return nil
 	}
@@ -163,14 +167,18 @@ func (r *Router) RefreshSystem(ctx context.Context) bool {
 		c.PACURL = ""
 	}
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	s := *r.state.Load()
 	if src == s.system.source && reflect.DeepEqual(c, s.detected) {
+		r.mu.Unlock()
 		return false
 	}
 	s.detected = c
 	s.system = policy{source: src, http: proxyURL(c.HTTP), https: proxyURL(c.HTTPS), match: matcher(c.Bypass), pac: c.PAC, pacURL: c.PACURL}
 	r.state.Store(&s)
+	r.mu.Unlock()
+	if r == defaultRouter.Load() {
+		closeDefaultTransportIdle()
+	}
 	return true
 }
 
@@ -187,7 +195,7 @@ func (s *snapshot) active() policy {
 
 func (p policy) resolve(target *url.URL) (*url.URL, bool) {
 	u := p.http
-	if target.Scheme == "https" {
+	if strings.EqualFold(target.Scheme, "https") {
 		u = p.https
 	}
 	if u == nil {
@@ -275,10 +283,17 @@ func CloneDefaultTransport() *http.Transport {
 	return &http.Transport{}
 }
 
+func closeDefaultTransportIdle() {
+	if tp, ok := http.DefaultTransport.(*http.Transport); ok && tp != nil {
+		tp.CloseIdleConnections()
+	}
+}
+
 // InstallDefault must run before the first use of http.DefaultTransport.
 func InstallDefault(r *Router) {
 	if tp, ok := http.DefaultTransport.(*http.Transport); ok && tp != nil {
 		tp.Proxy = r.Proxy
+		tp.CloseIdleConnections()
 	}
 	defaultRouter.Store(r)
 }

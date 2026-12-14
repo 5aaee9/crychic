@@ -121,11 +121,7 @@ func (a *App) connStatusButton(cx *core.Scope) core.Node {
 	// the connection before its own timers would.
 	notifyNetwork := func(online bool) {
 		if a.accounts != nil {
-			for _, sess := range a.accounts.Sessions() {
-				if sess != nil && sess.Service != nil {
-					go sess.Service.SetNetworkOnline(online)
-				}
-			}
+			go a.accounts.SetNetworkOnline(online)
 			return
 		}
 		if a.matrix != nil {
@@ -137,11 +133,7 @@ func (a *App) connStatusButton(cx *core.Scope) core.Node {
 	cx.Effect(func() {
 		if cx.Env().Lifecycle() == core.LifecycleActive {
 			if a.accounts != nil {
-				for _, sess := range a.accounts.Sessions() {
-					if sess != nil && sess.Service != nil {
-						go sess.Service.Resumed()
-					}
-				}
+				go a.accounts.Resumed()
 				return
 			}
 			if a.matrix != nil {

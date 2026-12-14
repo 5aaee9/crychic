@@ -782,10 +782,17 @@ func (s *Service) SetNetworkOnline(online bool) {
 		return
 	}
 	changed := online && netproxy.Default().RefreshSystem(context.Background())
-	if s.net.systemOffline.Swap(!online) == !online && !changed {
+	s.setNetworkOnline(online, changed)
+}
+
+func (s *Service) setNetworkOnline(online, proxyChanged bool) {
+	if s == nil || s.net == nil {
 		return
 	}
-	if changed {
+	if s.net.systemOffline.Swap(!online) == !online && !proxyChanged {
+		return
+	}
+	if proxyChanged {
 		s.ApplyNetworkProxy()
 		return
 	}
@@ -800,11 +807,23 @@ func (s *Service) SetNetworkOnline(online bool) {
 // suspect when the app comes back, such as after the computer slept.
 const resumeStaleAfter = time.Minute
 
-// Resumed checks the connection as the app becomes active: if the server
-// has not answered a sync for a minute, the connection likely died while the
-// app was away, so it retries at once.
+// Resumed checks the connection as the app becomes active: if the system proxy
+// changed or the server has not answered a sync for a minute, it resets stale
+// connections and retries at once.
 func (s *Service) Resumed() {
 	if s == nil || s.net == nil {
+		return
+	}
+	changed := netproxy.Default().RefreshSystem(context.Background())
+	s.resumed(changed)
+}
+
+func (s *Service) resumed(proxyChanged bool) {
+	if s == nil || s.net == nil {
+		return
+	}
+	if proxyChanged {
+		s.ApplyNetworkProxy()
 		return
 	}
 	last := s.net.lastAnswer.Load()

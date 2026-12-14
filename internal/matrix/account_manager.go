@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/http"
 	"path/filepath"
 	"slices"
 	"sync"
@@ -17,6 +18,7 @@ import (
 
 	"crychic/internal/cache"
 	"crychic/internal/config"
+	"crychic/internal/netproxy"
 	"crychic/internal/secretstore"
 	"crychic/internal/state"
 )
@@ -643,11 +645,54 @@ func (m *AccountManager) destroy(ctx context.Context, s *AccountSession) error {
 }
 
 func (m *AccountManager) ApplyNetworkProxy() {
+	if t, ok := http.DefaultTransport.(*http.Transport); ok {
+		t.CloseIdleConnections()
+	}
 	m.mu.RLock()
 	sessions := slices.Clone(m.allLocked())
 	m.mu.RUnlock()
 	for _, s := range sessions {
-		s.Service.ApplyNetworkProxy()
+		if s != nil && s.Service != nil {
+			s.Service.ApplyNetworkProxy()
+		}
+	}
+}
+
+// SetNetworkOnline refreshes the system proxy snapshot once and notifies every
+// managed session so multi-account setups do not race on RefreshSystem.
+func (m *AccountManager) SetNetworkOnline(online bool) {
+	changed := online && netproxy.Default().RefreshSystem(context.Background())
+	m.mu.RLock()
+	sessions := slices.Clone(m.allLocked())
+	m.mu.RUnlock()
+	if changed && len(sessions) == 0 {
+		if t, ok := http.DefaultTransport.(*http.Transport); ok {
+			t.CloseIdleConnections()
+		}
+	}
+	for _, s := range sessions {
+		if s != nil && s.Service != nil {
+			go s.Service.setNetworkOnline(online, changed)
+		}
+	}
+}
+
+// Resumed refreshes the system proxy snapshot once after returning from sleep
+// or background and notifies every managed session.
+func (m *AccountManager) Resumed() {
+	changed := netproxy.Default().RefreshSystem(context.Background())
+	m.mu.RLock()
+	sessions := slices.Clone(m.allLocked())
+	m.mu.RUnlock()
+	if changed && len(sessions) == 0 {
+		if t, ok := http.DefaultTransport.(*http.Transport); ok {
+			t.CloseIdleConnections()
+		}
+	}
+	for _, s := range sessions {
+		if s != nil && s.Service != nil {
+			go s.Service.resumed(changed)
+		}
 	}
 }
 
