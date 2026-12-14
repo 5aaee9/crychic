@@ -1,0 +1,15 @@
+version: 1
+module: go.mau.fi/gomuks
+module_version: v0.0.0-20261213210920-89c56ff8f79c
+source: github.com/crychic-dev/gomuks
+base: c6e34f5f84242f649fedf32938e448fd2475f94f
+paths:
+  pkg/hicli: .
+  pkg/slidingsync: slidingsync
+excluded:
+  - pkg/hicli/hitest
+  - pkg/hicli/dberror_cgo.go
+  - pkg/hicli/dberror_wasm.go
+  - pkg/sqlite-wasm-js
+  - pkg/rainbow
+  - version
