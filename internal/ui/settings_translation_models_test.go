@@ -4,9 +4,11 @@
 package ui
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -14,6 +16,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/secretstore/secretstoretest"
+	"crychic/internal/translation"
 	"crychic/internal/translation/providers"
 )
 
@@ -156,4 +159,116 @@ func TestTranslationModelSettingsSelectSaveAndProbe(t *testing.T) {
 	ui.SetEnvironment(core.Environment{Locale: "zh-Hans"})
 	ui.Settle()
 	ui.Find("text:测试连接")
+}
+
+type fakeAppleUIProvider struct {
+	installed atomic.Bool
+	prepared  atomic.Int32
+	closed    atomic.Int32
+	lastPair  atomic.Pointer[translation.LanguagePair]
+}
+
+func (p *fakeAppleUIProvider) ID() string { return providers.AppleTranslateID }
+
+func (p *fakeAppleUIProvider) Availability(_ context.Context, _ translation.LanguagePair) translation.Availability {
+	if !p.installed.Load() {
+		return translation.Availability{Status: translation.ModelRequired}
+	}
+	return translation.Availability{Status: translation.Available}
+}
+
+func (p *fakeAppleUIProvider) Translate(_ context.Context, req translation.Request) (translation.Result, error) {
+	if !p.installed.Load() {
+		return translation.Result{}, &translation.Error{Kind: translation.ErrorModelRequired, ProviderID: providers.AppleTranslateID}
+	}
+	return translation.Result{
+		Languages: translation.LanguagePair{Source: "en", Target: req.Languages.Target},
+		Segments:  []translation.TranslatedSegment{{Text: "Bonjour", SourceLanguage: "en"}},
+	}, nil
+}
+
+func (p *fakeAppleUIProvider) PrepareLanguage(_ context.Context, pair translation.LanguagePair) error {
+	copyPair := pair
+	p.lastPair.Store(&copyPair)
+	p.prepared.Add(1)
+	p.installed.Store(true)
+	return nil
+}
+
+func (p *fakeAppleUIProvider) Close() error {
+	p.closed.Add(1)
+	return nil
+}
+
+func TestTranslationSettingsAppleTranslate(t *testing.T) {
+	oldAvail := appleTranslateAvailable
+	oldNew := newZeroConfigTranslationProvider
+	t.Cleanup(func() {
+		appleTranslateAvailable = oldAvail
+		newZeroConfigTranslationProvider = oldNew
+	})
+
+	fake := &fakeAppleUIProvider{}
+	appleTranslateAvailable = func() bool { return true }
+	newZeroConfigTranslationProvider = func(prefs config.TranslationProviderPrefs) (translation.Provider, error) {
+		if prefs.Kind == providers.AppleTranslateID {
+			return fake, nil
+		}
+		return providers.NewConfigured(prefs, nil, nil, nil)
+	}
+
+	prefs := config.DefaultPreferences()
+	prefs.Translation.Enabled = true
+	prefs.Translation.TargetLanguage = "fr"
+	app := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), loggedInStoreForI18nTest())
+	ui := nsgotest.Start(t, app.Root, nsgotest.Size(1000, 760))
+	app.openSettingsTab("translation")
+	ui.Settle()
+
+	ui.Find("text:Messages you translate are sent to the selected service.")
+	ui.Press("id:translation-service-row")
+	ui.Settle()
+	if ui.Exists("id:translation-prepare-language") {
+		t.Fatal("non-Apple zero-config backend showed Download language row")
+	}
+
+	ui.Press("id:translation-default-provider")
+	ui.Settle()
+	ui.Press("text:Apple Translate")
+	ui.Settle()
+	if got := app.prefsStore.Get().Translation.DefaultProvider; got != providers.AppleTranslateID {
+		t.Fatalf("default provider = %q, want %s", got, providers.AppleTranslateID)
+	}
+	if ui.Exists("id:translation-save-service") {
+		t.Fatal("Apple Translate should be a zero-config backend")
+	}
+	ui.Find("id:translation-zero-config-test")
+	ui.Find("id:translation-prepare-language")
+
+	// Before language installation, test reports ModelRequired and closes provider.
+	ui.Press("id:translation-zero-config-test")
+	settleTranslation(t, ui, "text:Download the translation model")
+
+	// Explicit Download language triggers PrepareLanguage and marks Ready.
+	ui.Press("id:translation-prepare-language")
+	settleTranslation(t, ui, "text:Ready")
+	if fake.prepared.Load() != 1 {
+		t.Fatalf("PrepareLanguage calls = %d, want 1", fake.prepared.Load())
+	}
+	if pair := fake.lastPair.Load(); pair == nil || pair.Target != "fr" {
+		t.Fatalf("PrepareLanguage pair = %+v, want target fr", pair)
+	}
+
+	// Subsequent test succeeds with Connected and closes all temporary instances.
+	ui.Press("id:translation-zero-config-test")
+	settleTranslation(t, ui, "text:Connected")
+	if fake.closed.Load() != 3 {
+		t.Fatalf("Close calls = %d, want 3", fake.closed.Load())
+	}
+
+	// Back on Translation root page, privacy subtitle reflects on-device processing.
+	ui.Press("label:Back")
+	ui.Settle()
+	ui.Find("text:Messages you translate are processed on this device.")
+	ui.Find("text:Apple Translate")
 }

@@ -493,6 +493,8 @@ func (a *App) translationProviderName(cx *core.Scope, id string) string {
 		}
 	}
 	switch kind {
+	case providers.AppleTranslateID:
+		return locales.TranslationApple(cx)
 	case providers.GoogleWebID:
 		return locales.TranslationGoogleWeb(cx)
 	case providers.MicrosoftEdgeID:

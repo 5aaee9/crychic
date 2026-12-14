@@ -14,14 +14,22 @@ import (
 	"crychic/internal/translation/providers"
 )
 
-var translationProviderGroups = [][]string{
-	{providers.GoogleWebID, providers.MicrosoftEdgeID},
-	{providers.GoogleCloudID, providers.AzureTranslatorID, providers.DeepLID, providers.DeepLXID},
-	{providers.OllamaID, providers.LMStudioID, providers.OpenAICompatibleID},
+var appleTranslateAvailable = providers.AppleTranslateAvailable
+
+func availableTranslationProviderGroups() [][]string {
+	builtin := []string{providers.GoogleWebID, providers.MicrosoftEdgeID}
+	if appleTranslateAvailable() {
+		builtin = []string{providers.AppleTranslateID, providers.GoogleWebID, providers.MicrosoftEdgeID}
+	}
+	return [][]string{
+		builtin,
+		{providers.GoogleCloudID, providers.AzureTranslatorID, providers.DeepLID, providers.DeepLXID},
+		{providers.OllamaID, providers.LMStudioID, providers.OpenAICompatibleID},
+	}
 }
 
 func isConfigurableTranslationProvider(kind string) bool {
-	return kind != providers.GoogleWebID && kind != providers.MicrosoftEdgeID
+	return kind != providers.GoogleWebID && kind != providers.MicrosoftEdgeID && kind != providers.AppleTranslateID
 }
 
 func (a *App) saveTranslationPrefs(change func(*config.TranslationPrefs)) {
@@ -127,7 +135,12 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 	return core.View{
 		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
 		Children: []core.Node{
-			a.adwPreferencesGroupFunc(cx, func() string { return locales.TranslationTitle(cx) }, func() string { return locales.TranslationPrivacy(cx) },
+			a.adwPreferencesGroupFunc(cx, func() string { return locales.TranslationTitle(cx) }, func() string {
+				if a.defaultTranslationProvider() == providers.AppleTranslateID {
+					return locales.TranslationPrivacyLocal(cx)
+				}
+				return locales.TranslationPrivacy(cx)
+			},
 				core.View{
 					Children: []core.Node{
 						withTestID(
@@ -196,7 +209,7 @@ func (s *settingsState) translationServicePage(cx *core.Scope) core.Node {
 	activeProvider := core.NewMemo(cx, a.defaultTranslationProvider)
 
 	providerItems := make([]core.Node, 0, 12)
-	for groupIdx, group := range translationProviderGroups {
+	for groupIdx, group := range availableTranslationProviderGroups() {
 		if groupIdx > 0 {
 			providerItems = append(providerItems, a.adwContextMenuSeparator())
 		}
@@ -270,14 +283,21 @@ func (s *settingsState) translationServicePage(cx *core.Scope) core.Node {
 									if isConfigurableTranslationProvider(a.savedTranslationProviderPrefs(id).Kind) {
 										return core.Group{}
 									}
-									return core.Group{
-										core.View{
+									hairline := func() core.Node {
+										return core.View{
 											StyleFunc: func() core.Style {
 												return core.Style{Height: core.Pt(1), Background: a.roles().Hairline}
 											},
-										},
+										}
+									}
+									rows := core.Group{
+										hairline(),
 										s.translationZeroConfigTestRow(rowCx, id),
 									}
+									if id == providers.AppleTranslateID {
+										rows = append(rows, hairline(), s.translationApplePrepareRow(rowCx, id))
+									}
+									return rows
 								}),
 							},
 						},
