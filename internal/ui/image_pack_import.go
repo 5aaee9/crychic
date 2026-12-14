@@ -330,6 +330,7 @@ func (a *App) imagePackImportPreview(cx *core.Scope, roomName, oldName string, p
 	}
 
 	children = append(children, core.List{
+		TestID:        "image-pack-import-list",
 		EstimatedSize: 52,
 		MaxCells:      20,
 		Count:         func() int { return len(rows) },
