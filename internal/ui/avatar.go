@@ -11,6 +11,12 @@ import (
 	"crychic/internal/state"
 )
 
+// avatarMediaRef names mxc at one size for every avatar, so each is fetched,
+// decoded and kept once however many places show it.
+func avatarMediaRef(mxc id.ContentURIString) matrix.MediaRef {
+	return matrix.MediaRef{MXC: mxc, Use: matrix.MediaAvatar, Size: 96}
+}
+
 // adwAvatar renders a circular or squircle avatar. A cached avatar renders
 // on the first frame; colored initials show while it loads.
 func (a *App) adwAvatar(
@@ -35,12 +41,8 @@ func (a *App) adwAvatarForService(
 	radius core.Points,
 	fontSize core.Points,
 ) core.Node {
-	// One size for every avatar, so each is fetched, decoded and kept once
-	// however many places show it.
-	const fetchSize = 96
-
 	avatar := a.trackMediaFor(cx, svc, func() matrix.MediaRef {
-		return matrix.MediaRef{MXC: mxc(), Use: matrix.MediaAvatar, Size: fetchSize}
+		return avatarMediaRef(mxc())
 	}, nil)
 
 	return core.View{

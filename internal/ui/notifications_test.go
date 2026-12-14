@@ -4,19 +4,74 @@
 package ui
 
 import (
+	"bytes"
 	"context"
+	"crychic/internal/cache"
 	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
 	"errors"
+	"image"
+	"image/png"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix/id"
 )
+
+func TestNotificationShowsSenderAvatar(t *testing.T) {
+	cached := id.ContentURIString("mxc://example.org/saki")
+	a, st, app := newInviteTestApp(t, 900, 600, nil)
+	app.NotificationPermission = core.NotificationsGranted
+	app.SetEnvironment(core.Environment{NotificationImage: true})
+
+	store, err := cache.Open(filepath.Join(t.TempDir(), "cache.db"), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { store.Close() })
+	var avatar bytes.Buffer
+	if err := png.Encode(&avatar, image.NewRGBA(image.Rect(0, 0, 4, 4))); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.PutMedia(context.Background(), "avatar:96:"+string(cached), "image/png", avatar.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	svc, err := matrix.NewService(config.Dirs{Data: t.TempDir()}, zerolog.Nop(), st, store, a.NotifyStateChanged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(svc.Stop)
+	app.Post(func() { a.BindMatrix(svc) })
+	app.Settle()
+
+	show := func(room id.RoomID, avatarMXC id.ContentURIString) core.Notification {
+		t.Helper()
+		want := len(app.Notifications) + 1
+		a.OnNotification(matrix.Notification{RoomID: room, RoomName: "Band", Sender: "Saki", AvatarMXC: avatarMXC, Text: "hi"})
+		waitUntil(t, app, "notification shown", func() bool { return len(app.Notifications) == want })
+		return app.Notifications[want-1]
+	}
+
+	if got := show("!a:example.org", cached); !bytes.Equal(got.Image.Data, avatar.Bytes()) {
+		t.Fatalf("image = %d bytes, want the cached avatar", len(got.Image.Data))
+	}
+	// An avatar that cannot load leaves the notification without an image.
+	if got := show("!b:example.org", "mxc://example.org/missing"); !got.Image.Empty() {
+		t.Fatalf("image = %+v, want none", got.Image)
+	}
+	prefs := a.accountPrefs().Get().Notifications
+	prefs.ShowContent = false
+	a.setNotificationPrefs(prefs)
+	if got := show("!c:example.org", cached); !got.Image.Empty() {
+		t.Fatalf("hidden content shows image %+v", got.Image)
+	}
+}
 
 func TestRoomOfNotification(t *testing.T) {
 	if rid, root, ok := roomOfNotification(roomNotificationID("!a:example.org")); !ok || rid != "!a:example.org" || root != "" {

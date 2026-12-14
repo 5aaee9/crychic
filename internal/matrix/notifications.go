@@ -35,10 +35,12 @@ type Notification struct {
 	IsSpace    bool
 	IsInvite   bool
 	Sender     string
-	Text       string
-	Preview    state.MessagePreview
-	Encrypted  bool
-	Sound      bool
+	// AvatarMXC is the sender's avatar, or the inviter's for an invite.
+	AvatarMXC id.ContentURIString
+	Text      string
+	Preview   state.MessagePreview
+	Encrypted bool
+	Sound     bool
 }
 
 // NotificationHandler receives one-way notification events from sync on
@@ -81,13 +83,14 @@ func (s *Service) dispatchNotifications(evt *jsoncmd.SyncComplete, addedInvites 
 		if notify, sound := inviteNotifyAction(rs); notify {
 			for _, inv := range addedInvites {
 				s.notifications.show(Notification{
-					RoomID:   inv.RoomID,
-					RoomName: inv.Name,
-					IsDM:     inv.IsDirect,
-					IsSpace:  inv.IsSpace,
-					IsInvite: true,
-					Sender:   inv.InviterName,
-					Sound:    sound,
+					RoomID:    inv.RoomID,
+					RoomName:  inv.Name,
+					IsDM:      inv.IsDirect,
+					IsSpace:   inv.IsSpace,
+					IsInvite:  true,
+					Sender:    inv.InviterName,
+					AvatarMXC: inv.InviterAvatarMXC,
+					Sound:     sound,
 				})
 			}
 		}
@@ -209,6 +212,7 @@ func (s *Service) buildNotification(roomID id.RoomID, ev *database.Event) Notifi
 	if msg == nil {
 		return n
 	}
+	n.AvatarMXC = msg.SenderAvatarMXC
 	if (ev.Type == event.EventEncrypted.Type && ev.DecryptedType == "") || msg.DecryptionError != "" {
 		n.Encrypted = true
 		if !n.IsDM {

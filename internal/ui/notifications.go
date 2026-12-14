@@ -7,6 +7,7 @@ import (
 	"context"
 	"maps"
 	"strings"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
@@ -92,6 +93,10 @@ func roomOfNotification(notificationID string) (id.RoomID, id.EventID, bool) {
 
 const notificationActionMarkRead = "mark-read"
 
+// notificationImageWait bounds how long a notification waits for its
+// sender's avatar before it shows without one.
+const notificationImageWait = 2 * time.Second
+
 // OnAccountNotification implements matrix.AccountNotificationHandler.
 func (a *App) OnAccountNotification(n matrix.Notification) {
 	a.OnNotification(n)
@@ -100,10 +105,10 @@ func (a *App) OnAccountNotification(n matrix.Notification) {
 // OnAccountNotificationsDismissed implements matrix.AccountNotificationHandler.
 func (a *App) OnAccountNotificationsDismissed(accountID string, roomID id.RoomID) {
 	a.postToRoot(func(cx *core.Scope) {
-		cx.CloseNotification(roomNotificationIDFor(accountID, roomID))
+		a.closeNotification(cx, roomNotificationIDFor(accountID, roomID))
 		key := accountRoomKey{accountID: accountID, roomID: roomID}
 		for root := range a.threadNotifications[key] {
-			cx.CloseNotification(threadNotificationIDFor(accountID, roomID, root))
+			a.closeNotification(cx, threadNotificationIDFor(accountID, roomID, root))
 		}
 		delete(a.threadNotifications, key)
 	})
@@ -157,7 +162,7 @@ func (a *App) OnNotification(n matrix.Notification) {
 			}
 			a.threadNotifications[key][n.ThreadRoot] = true
 		}
-		_ = cx.ShowNotification(core.Notification{
+		notif := core.Notification{
 			ID:     notifID,
 			Title:  title,
 			Body:   body,
@@ -165,8 +170,49 @@ func (a *App) OnNotification(n matrix.Notification) {
 			Actions: []core.NotificationAction{
 				{ID: notificationActionMarkRead, Title: locales.NotifActionMarkRead(cx)},
 			},
-		}, nil)
+		}
+		svc := a.accountService(n.AccountID)
+		if !prefs.ShowContent || n.AvatarMXC == "" || svc == nil || !cx.Env().CanNotificationImage() {
+			delete(a.pendingNotifications, notifID)
+			_ = cx.ShowNotification(notif, nil)
+			return
+		}
+		a.notificationSeq++
+		seq := a.notificationSeq
+		a.pendingNotifications[notifID] = seq
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), notificationImageWait)
+			mi, _ := svc.Media().Fetch(ctx, avatarMediaRef(n.AvatarMXC))
+			cancel()
+			notif.Image = mediaImageSource(mi)
+			cx.Post(func() {
+				if a.pendingNotifications[notifID] != seq {
+					return
+				}
+				delete(a.pendingNotifications, notifID)
+				_ = cx.ShowNotification(notif, nil)
+			})
+		}()
 	})
+}
+
+// closeNotification closes the notification with notificationID, also one
+// still waiting for its image.
+func (a *App) closeNotification(cx *core.Scope, notificationID string) {
+	delete(a.pendingNotifications, notificationID)
+	cx.CloseNotification(notificationID)
+}
+
+// accountService is the service of accountID's session, the bound one for
+// "", and nil for an account that is gone.
+func (a *App) accountService(accountID string) *matrix.Service {
+	if accountID == "" || a.accounts == nil {
+		return a.matrix
+	}
+	if sess := a.accounts.Session(accountID); sess != nil {
+		return sess.Service
+	}
+	return nil
 }
 
 func (a *App) isInviteFocused(cx *core.Scope, roomID id.RoomID) bool {
@@ -212,7 +258,7 @@ func (a *App) closeThreadNotification(roomID id.RoomID, root id.EventID) {
 	cx := a.rootCx
 	a.scopeMu.RUnlock()
 	if cx != nil {
-		cx.CloseNotification(threadNotificationIDFor(acct, roomID, root))
+		a.closeNotification(cx, threadNotificationIDFor(acct, roomID, root))
 	}
 }
 
@@ -222,7 +268,7 @@ func (a *App) closeRoomNotification(roomID id.RoomID) {
 	cx := a.rootCx
 	a.scopeMu.RUnlock()
 	if cx != nil {
-		cx.CloseNotification(roomNotificationIDFor(acct, roomID))
+		a.closeNotification(cx, roomNotificationIDFor(acct, roomID))
 	}
 }
 
@@ -418,14 +464,7 @@ func (a *App) handleNotificationPresses(cx *core.Scope) {
 		if !ok || r.ActionID != notificationActionMarkRead {
 			return
 		}
-		svc := a.matrix
-		if accountID != "" && a.accounts != nil {
-			if sess := a.accounts.Session(accountID); sess != nil {
-				svc = sess.Service
-			} else {
-				svc = nil
-			}
-		}
+		svc := a.accountService(accountID)
 		if svc == nil {
 			return
 		}

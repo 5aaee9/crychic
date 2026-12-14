@@ -164,7 +164,7 @@ func TestSyncDispatchesInviteNotifications(t *testing.T) {
 	// A brand-new invite in an incremental sync dispatches a notification.
 	newInvite := invitedRoom(t, "!new:example.org", `[
 		{"type":"m.room.name","state_key":"","sender":"@carol:example.org","content":{"name":"Jazz"}},
-		{"type":"m.room.member","state_key":"@carol:example.org","sender":"@carol:example.org","content":{"membership":"join","displayname":"Carol"}},
+		{"type":"m.room.member","state_key":"@carol:example.org","sender":"@carol:example.org","content":{"membership":"join","displayname":"Carol","avatar_url":"mxc://example.org/carol"}},
 		{"type":"m.room.member","state_key":"@me:example.org","sender":"@carol:example.org","content":{"membership":"invite"}}
 	]`)
 	svc.handleEvent(&jsoncmd.SyncComplete{
@@ -172,7 +172,7 @@ func TestSyncDispatchesInviteNotifications(t *testing.T) {
 		InvitedRooms: []*database.InvitedRoom{newInvite},
 	})
 	got := rec.next(t)
-	if !got.IsInvite || got.RoomID != "!new:example.org" || got.RoomName != "Jazz" || got.Sender != "Carol" || !got.Sound {
+	if !got.IsInvite || got.RoomID != "!new:example.org" || got.RoomName != "Jazz" || got.Sender != "Carol" || got.AvatarMXC != "mxc://example.org/carol" || !got.Sound {
 		t.Fatalf("unexpected invite notification: %+v", got)
 	}
 
@@ -257,6 +257,9 @@ func TestDispatchNotificationsRespectsPrefsStoreOverrides(t *testing.T) {
 		notifications: q,
 		roomLRU:       newRoomLRU(4),
 		eventCache:    newEventLRU(4),
+		memberNames: map[id.RoomID]map[id.UserID]memberMeta{
+			"!mentions:example.org": {"@alice:example.org": {AvatarMXC: "mxc://example.org/alice"}},
+		},
 	}
 	msgEvt := &database.Event{
 		ID:      "$e1",
@@ -276,16 +279,18 @@ func TestDispatchNotificationsRespectsPrefsStoreOverrides(t *testing.T) {
 	}, nil, nil)
 	rec.none(t, 20*time.Millisecond)
 
+	mention := *msgEvt
+	mention.RoomID = "!mentions:example.org"
 	svc.dispatchNotifications(&jsoncmd.SyncComplete{
 		Rooms: map[id.RoomID]*jsoncmd.SyncRoom{
 			"!mentions:example.org": {
-				Notifications: []*jsoncmd.SyncNotification{{Event: msgEvt, Highlight: true, Sound: true}},
+				Notifications: []*jsoncmd.SyncNotification{{Event: &mention, Highlight: true, Sound: true}},
 			},
 		},
 	}, nil, nil)
 	got := rec.next(t)
-	if got.RoomID != "!mentions:example.org" || !got.Sound {
-		t.Fatalf("got notification %+v, want !mentions:example.org with sound", got)
+	if got.RoomID != "!mentions:example.org" || !got.Sound || got.AvatarMXC != "mxc://example.org/alice" {
+		t.Fatalf("got notification %+v, want !mentions:example.org with sound and Alice's avatar", got)
 	}
 }
 

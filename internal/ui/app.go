@@ -131,8 +131,12 @@ type App struct {
 	// threadNotifications holds the threads with a shown notification, per
 	// account and room. UI thread only.
 	threadNotifications map[accountRoomKey]map[id.EventID]bool
-	selectedMsgs        *core.Signal[map[id.EventID]bool]
-	selectionActive     *core.Signal[bool]
+	// pendingNotifications tags each notification waiting for its image, by
+	// ID, so that a newer one or a dismissal drops it. UI thread only.
+	pendingNotifications map[string]uint64
+	notificationSeq      uint64
+	selectedMsgs         *core.Signal[map[id.EventID]bool]
+	selectionActive      *core.Signal[bool]
 	// batchDelete counts the redactions of a running multi-message delete.
 	batchDelete         *core.Signal[batchDeleteProgress]
 	selectAnchor        id.EventID
@@ -957,6 +961,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.threadComposer.thread = a.threadRoot.Get
 	a.threadDrafts = make(map[composerTarget]string)
 	a.threadNotifications = make(map[accountRoomKey]map[id.EventID]bool)
+	a.pendingNotifications = make(map[string]uint64)
 	a.highlightedEvent = core.NewSignal[id.EventID](cx, "")
 	a.selectedMsgs = core.NewSignalFunc(cx, map[id.EventID]bool(nil), nil)
 	a.selectionActive = core.NewSignal(cx, false)
