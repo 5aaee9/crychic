@@ -44,7 +44,7 @@
           '';
           installPhase = ''
             runHook preInstall
-            touch $out
+            mkdir $out
             runHook postInstall
           '';
           dontFixup = true;
