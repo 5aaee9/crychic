@@ -201,7 +201,7 @@ func (a *App) pageHeadingSized(title func() string, titleSize core.Points, descr
 			core.Text{
 				ContentFunc: description,
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 13.5, Color: a.palette().Subtext0, TextAlign: core.TextAlignCenter}
+					return core.Style{FontSize: 13.5, Color: a.palette().TextMuted, TextAlign: core.TextAlignCenter}
 				},
 			},
 		},
@@ -234,7 +234,7 @@ func (a *App) sasView(cx *core.Scope, verification *core.Memo[state.Verification
 					},
 					MaxLines: 2,
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 12, Color: a.palette().Subtext0, TextAlign: core.TextAlignCenter}
+						return core.Style{FontSize: 12, Color: a.palette().TextMuted, TextAlign: core.TextAlignCenter}
 					},
 				},
 			},
@@ -331,7 +331,7 @@ func (a *App) verifyDeviceStep(
 						return core.Icon{
 							SVG: lucide.ChevronRight(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 16, Color: a.palette().Overlay1}
+								return core.Style{FontSize: 16, Color: a.palette().TextSubtle}
 							},
 						}
 					},

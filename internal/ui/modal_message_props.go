@@ -129,7 +129,7 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 					ContentFunc: label,
 					StyleFunc: func() core.Style {
 						p := a.palette()
-						c := p.Subtext1
+						c := p.TextSecondary
 						w := core.FontWeightMedium
 						if sourceTab.Get() == tabID {
 							c = p.Text
@@ -171,7 +171,7 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 									return ""
 								}, core.Icon{
 									SVG:       lucide.Copy(),
-									StyleFunc: func() core.Style { return core.Style{FontSize: 14, Color: a.palette().Subtext0} },
+									StyleFunc: func() core.Style { return core.Style{FontSize: 14, Color: a.palette().TextMuted} },
 								}, func() {
 									if s := a.msgPropsData.Get(); s != nil && s.EventID != "" {
 										cx.SetClipboard(string(s.EventID))
@@ -185,7 +185,7 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 									return ""
 								}, core.Icon{
 									SVG:       lucide.Copy(),
-									StyleFunc: func() core.Style { return core.Style{FontSize: 14, Color: a.palette().Subtext0} },
+									StyleFunc: func() core.Style { return core.Style{FontSize: 14, Color: a.palette().TextMuted} },
 								}, func() {
 									if s := a.msgPropsData.Get(); s != nil && s.RoomID != "" {
 										cx.SetClipboard(string(s.RoomID))

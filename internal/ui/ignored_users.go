@@ -110,7 +110,7 @@ func (a *App) ignoreActionRow(cx *core.Scope, uid id.UserID) core.Node {
 						return lucide.EyeOff()
 					},
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 16, Color: a.palette().Subtext0}
+						return core.Style{FontSize: 16, Color: a.palette().TextMuted}
 					},
 				}
 			},

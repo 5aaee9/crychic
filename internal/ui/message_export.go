@@ -509,7 +509,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 									return core.Style{
 										FontSize:   11.5,
 										FontWeight: core.FontWeightMedium,
-										Color:      a.palette().Overlay1,
+										Color:      a.palette().TextSubtle,
 									}
 								},
 							},
@@ -598,7 +598,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 										StyleFunc: func() core.Style {
 											return core.Style{
 												FontSize:   11.5,
-												Color:      a.palette().Overlay1,
+												Color:      a.palette().TextSubtle,
 												FlexShrink: core.NoShrink,
 											}
 										},

@@ -73,7 +73,7 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 							return adwRowTrailingIcon(core.Icon{
 								SVG: lucide.RotateCw(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 15, Color: s.app.palette().Subtext1}
+									return core.Style{FontSize: 15, Color: s.app.palette().TextSecondary}
 								},
 							})
 						},
@@ -93,7 +93,7 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 					adwRowTrailingIcon(core.Icon{
 						SVG: lucide.Copy(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 15, Color: s.app.palette().Subtext1}
+							return core.Style{FontSize: 15, Color: s.app.palette().TextSecondary}
 						},
 					}),
 					func() { s.app.copyEnvironmentInfo(s.cx) },
@@ -111,7 +111,7 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 							return adwRowTrailingIcon(core.Icon{
 								SVG: lucide.ChevronRight(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 15, Color: s.app.palette().Subtext1}
+									return core.Style{FontSize: 15, Color: s.app.palette().TextSecondary}
 								},
 							})
 						},
@@ -125,7 +125,7 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 					adwRowTrailingIcon(core.Icon{
 						SVG: lucide.FolderOpen(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 15, Color: s.app.palette().Subtext1}
+							return core.Style{FontSize: 15, Color: s.app.palette().TextSecondary}
 						},
 					}),
 					func() { s.app.openLogsFolder(s.cx) },
@@ -164,7 +164,7 @@ func (s *settingsState) mediaMemoryGroup(cx *core.Scope) core.Node {
 						core.Text{
 							ContentFunc: value,
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 12, Color: s.app.palette().Subtext0}
+								return core.Style{FontSize: 12, Color: s.app.palette().TextMuted}
 							},
 						},
 					},

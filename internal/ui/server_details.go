@@ -21,7 +21,7 @@ func (a *App) serverRow(cx *core.Scope, serverName string) core.Node {
 		adwRowTrailingIcon(core.Icon{
 			SVG: lucide.ChevronRight(),
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 15, Color: a.palette().Subtext1}
+				return core.Style{FontSize: 15, Color: a.palette().TextSecondary}
 			},
 		}),
 		func() { a.openServerDetails(serverName) },

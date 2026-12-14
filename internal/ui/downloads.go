@@ -522,7 +522,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 					core.Icon{
 						SVG: lucide.FileText(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 16, Color: a.palette().Subtext1}
+							return core.Style{FontSize: 16, Color: a.palette().TextSecondary}
 						},
 					},
 				},
@@ -567,7 +567,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 									core.Text{
 										ContentFunc: func() string { return locales.DlFrom(cx) },
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 11.5, Color: a.palette().Overlay1}
+											return core.Style{FontSize: 11.5, Color: a.palette().TextSubtle}
 										},
 									},
 									a.adwAvatar(
@@ -586,7 +586,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 												MinWidth:   core.Pt(0),
 												FontSize:   11.5,
 												FontWeight: core.FontWeightMedium,
-												Color:      a.palette().Subtext1,
+												Color:      a.palette().TextSecondary,
 											}
 										},
 									},
@@ -599,7 +599,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 						MaxLines:    1,
 						StyleFunc: func() core.Style {
 							p := a.palette()
-							c := p.Subtext0
+							c := p.TextMuted
 							if item().Status == downloadFailed {
 								c = p.Red
 							}

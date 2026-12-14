@@ -318,7 +318,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 			return core.Text{
 				ContentFunc: func() string { return formatPowerLevelRole(locales.For(cx), readOnlyLevel) },
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 13, Color: a.palette().Subtext0, FlexShrink: core.NoShrink}
+					return core.Style{FontSize: 13, Color: a.palette().TextMuted, FlexShrink: core.NoShrink}
 				},
 			}
 		}
@@ -401,7 +401,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 							core.Icon{
 								SVG: lucide.ChevronDown(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13, Color: a.palette().Subtext0}
+									return core.Style{FontSize: 13, Color: a.palette().TextMuted}
 								},
 							},
 						},
@@ -556,7 +556,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 									MaxLines:      1,
 									EllipsizeMode: core.EllipsizeTail,
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 12, Color: a.palette().Subtext0}
+										return core.Style{FontSize: 12, Color: a.palette().TextMuted}
 									},
 								},
 							},
@@ -679,7 +679,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 					core.Text{
 						ContentFunc: func() string { return locales.RoleCreator(cx) },
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.palette().Subtext0, FlexShrink: core.NoShrink}
+							return core.Style{FontSize: 13, Color: a.palette().TextMuted, FlexShrink: core.NoShrink}
 						},
 					},
 				))

@@ -189,7 +189,7 @@ func (a *App) deviceShieldIcon(device matrix.OwnDeviceInfo) core.Node {
 		}
 		return core.Icon{
 			SVG:       svg,
-			StyleFunc: func() core.Style { return core.Style{FontSize: 16, Color: a.palette().Subtext1} },
+			StyleFunc: func() core.Style { return core.Style{FontSize: 16, Color: a.palette().TextSecondary} },
 		}
 	}))
 }

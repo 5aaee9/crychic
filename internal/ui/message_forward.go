@@ -33,7 +33,7 @@ func (a *App) forwardAttribution(msgAt func() *state.Message) core.Node {
 		return state.Forward{}
 	}
 	textStyle := func() core.Style {
-		return core.Style{FlexShrink: core.NoShrink, FontSize: a.chatTextPt(12.5), Color: a.palette().Subtext0}
+		return core.Style{FlexShrink: core.NoShrink, FontSize: a.chatTextPt(12.5), Color: a.palette().TextMuted}
 	}
 	text := func(content func() string) core.Node {
 		return core.Text{ContentFunc: content, MaxLines: 1, StyleFunc: textStyle}
@@ -60,7 +60,7 @@ func (a *App) forwardAttribution(msgAt func() *state.Message) core.Node {
 				core.Icon{
 					SVG: lucide.Forward(),
 					StyleFunc: func() core.Style {
-						return core.Style{FlexShrink: core.NoShrink, FontSize: a.chatTextPt(12.5), Color: a.palette().Subtext0}
+						return core.Style{FlexShrink: core.NoShrink, FontSize: a.chatTextPt(12.5), Color: a.palette().TextMuted}
 					},
 				},
 			}
@@ -166,7 +166,7 @@ func (a *App) forwardAttribution(msgAt func() *state.Message) core.Node {
 						core.Icon{
 							SVG: lucide.ArrowUpRight(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: a.chatTextPt(12.5), Color: a.palette().Subtext0}
+								return core.Style{FontSize: a.chatTextPt(12.5), Color: a.palette().TextMuted}
 							},
 						},
 					},

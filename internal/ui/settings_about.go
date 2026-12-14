@@ -315,7 +315,7 @@ func (s *settingsState) aboutPage(pageCx *core.Scope) core.Node {
 			FontSize:   13.5,
 			LineHeight: 28,
 			TextAlign:  core.TextAlignCenter,
-			Color:      s.app.palette().Subtext1,
+			Color:      s.app.palette().TextSecondary,
 		}
 	}
 
@@ -403,7 +403,7 @@ func (s *settingsState) aboutPage(pageCx *core.Scope) core.Node {
 		adwRowTrailingIcon(core.Icon{
 			SVG: lucide.ChevronRight(),
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 15, Color: s.app.palette().Subtext1}
+				return core.Style{FontSize: 15, Color: s.app.palette().TextSecondary}
 			},
 		}),
 		func() { s.pushSubpage("licenses") },

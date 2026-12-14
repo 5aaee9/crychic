@@ -77,7 +77,7 @@ func (a *App) roomListSyncPage(cx *core.Scope) core.Node {
 			core.Text{
 				ContentFunc: func() string { return a.roomListProgressCount(cx) },
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 14, Color: a.palette().Subtext1}
+					return core.Style{FontSize: 14, Color: a.palette().TextSecondary}
 				},
 			},
 		},

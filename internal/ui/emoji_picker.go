@@ -99,7 +99,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 					ContentFunc: label,
 					StyleFunc: func() core.Style {
 						p := a.palette()
-						c := p.Subtext1
+						c := p.TextSecondary
 						w := core.FontWeightMedium
 						if activeTab.Get() == idStr {
 							c = p.Text
@@ -221,7 +221,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 										StyleFunc: func() core.Style {
 											return core.Style{
 												FontSize:   14,
-												Color:      a.palette().Subtext1,
+												Color:      a.palette().TextSecondary,
 												FlexShrink: core.NoShrink,
 											}
 										},
@@ -311,7 +311,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 						return core.Icon{
 							SVG: lucide.Image(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 16, Color: a.palette().Subtext0}
+								return core.Style{FontSize: 16, Color: a.palette().TextMuted}
 							},
 						}
 					},
@@ -421,7 +421,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 												SVG: lucide.Clock(),
 												StyleFunc: func() core.Style {
 													p := a.palette()
-													c := p.Subtext0
+													c := p.TextMuted
 													if strings.TrimSpace(query.Get()) == "" && activePack.Get() == pickerRecentPackKey {
 														c = p.Text
 													}
@@ -453,7 +453,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 												return core.Icon{
 													SVG: lucide.Image(),
 													StyleFunc: func() core.Style {
-														return core.Style{FontSize: 18, Color: a.palette().Subtext0}
+														return core.Style{FontSize: 18, Color: a.palette().TextMuted}
 													},
 												}
 											},
@@ -588,7 +588,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 								core.Text{
 									ContentFunc: func() string { return locales.PickerNoMatchingCustomEmojis(cx) },
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 13, Color: a.palette().Subtext0}
+										return core.Style{FontSize: 13, Color: a.palette().TextMuted}
 									},
 								},
 							},
@@ -684,7 +684,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 													return core.Style{
 														FontSize:   11.5,
 														FontWeight: core.FontWeightSemibold,
-														Color:      a.palette().Subtext0,
+														Color:      a.palette().TextMuted,
 													}
 												},
 											},
@@ -786,7 +786,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 						return core.Icon{
 							SVG: lucide.Image(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 22, Color: a.palette().Overlay0}
+								return core.Style{FontSize: 22, Color: a.palette().TextFaint}
 							},
 						}
 					},
@@ -888,7 +888,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 										return locales.PickerNoStickerPacks(cx)
 									},
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 13, Color: a.palette().Subtext0}
+										return core.Style{FontSize: 13, Color: a.palette().TextMuted}
 									},
 								},
 							},
@@ -984,7 +984,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 													return core.Style{
 														FontSize:   11.5,
 														FontWeight: core.FontWeightSemibold,
-														Color:      a.palette().Subtext0,
+														Color:      a.palette().TextMuted,
 													}
 												},
 											},

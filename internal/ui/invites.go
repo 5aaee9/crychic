@@ -268,7 +268,7 @@ func (a *App) inviteRow(cx *core.Scope, item func() state.Invite) core.Node {
 								ContentFunc: func() string { return formatSidebarTimestamp(locales.For(cx), item().ReceivedAt) },
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
-									return core.Style{FlexShrink: core.NoShrink, FontSize: 11, Color: a.palette().Overlay1}
+									return core.Style{FlexShrink: core.NoShrink, FontSize: 11, Color: a.palette().TextSubtle}
 								},
 							},
 						},
@@ -294,7 +294,7 @@ func (a *App) inviteRow(cx *core.Scope, item func() state.Invite) core.Node {
 										FlexShrink: core.Shrink(1),
 										MinWidth:   core.Pt(0),
 										FontSize:   12.5,
-										Color:      a.palette().Subtext1,
+										Color:      a.palette().TextSecondary,
 									}
 								},
 							},
@@ -454,7 +454,7 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 												MaxLines:    1,
 												Selectable:  core.SelectableOn,
 												StyleFunc: func() core.Style {
-													return core.Style{FontFamily: core.FontMonospace, FontSize: 12.5, Color: a.palette().Subtext0}
+													return core.Style{FontFamily: core.FontMonospace, FontSize: 12.5, Color: a.palette().TextMuted}
 												},
 											}
 										},
@@ -467,7 +467,7 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 												MaxLines:    4,
 												Selectable:  core.SelectableOn,
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 13.5, Color: a.palette().Subtext1, TextAlign: core.TextAlignCenter}
+													return core.Style{FontSize: 13.5, Color: a.palette().TextSecondary, TextAlign: core.TextAlignCenter}
 												},
 											}
 										},
@@ -486,7 +486,7 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 												MaxLines:    4,
 												Selectable:  core.SelectableOn,
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 13.5, FontStyle: core.FontStyleItalic, Color: a.palette().Subtext0, TextAlign: core.TextAlignCenter}
+													return core.Style{FontSize: 13.5, FontStyle: core.FontStyleItalic, Color: a.palette().TextMuted, TextAlign: core.TextAlignCenter}
 												},
 											}
 										},
@@ -542,7 +542,7 @@ func (a *App) inviterLine(cx *core.Scope, invite func() state.Invite) core.Node 
 			core.Text{
 				ContentFunc: func() string { return locales.InviteInvitedByLabel(cx) },
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 13, Color: a.palette().Subtext0}
+					return core.Style{FontSize: 13, Color: a.palette().TextMuted}
 				},
 			},
 			a.adwUserPill(cx, adwUserPillOptions{
@@ -568,7 +568,7 @@ func (a *App) inviterLine(cx *core.Scope, invite func() state.Invite) core.Node 
 						MaxLines:    1,
 						Selectable:  core.SelectableOn,
 						StyleFunc: func() core.Style {
-							return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: core.FontMonospace, FontSize: 12, Color: a.palette().Overlay1}
+							return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: core.FontMonospace, FontSize: 12, Color: a.palette().TextSubtle}
 						},
 					}
 				},

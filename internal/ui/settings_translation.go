@@ -175,7 +175,7 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 											func() string { return a.translationServiceSummary(optCx) },
 											adwRowTrailingIcon(core.Icon{
 												SVG:       lucide.ChevronRight(),
-												StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: a.palette().Subtext1} },
+												StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: a.palette().TextSecondary} },
 											}),
 											func() { s.pushSubpage("translation-service") },
 										),
@@ -258,7 +258,7 @@ func (s *settingsState) translationServicePage(cx *core.Scope) core.Node {
 											core.Icon{
 												SVG: lucide.ChevronDown(),
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 15, Color: a.palette().Subtext1, FlexShrink: core.NoShrink}
+													return core.Style{FontSize: 15, Color: a.palette().TextSecondary, FlexShrink: core.NoShrink}
 												},
 											},
 										},

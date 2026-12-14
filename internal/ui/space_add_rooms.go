@@ -239,7 +239,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 			core.Icon{
 				SVG: lucide.Search(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 13.5, Color: a.palette().Overlay0}
+					return core.Style{FontSize: 13.5, Color: a.palette().TextFaint}
 				},
 			},
 			core.Input{
@@ -314,10 +314,10 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 									return core.View{
 										Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4},
 										Children: []core.Node{
-											core.Icon{SVG: lucide.Check(), StyleFunc: func() core.Style { return core.Style{FontSize: 14, Color: a.palette().Subtext1} }},
+											core.Icon{SVG: lucide.Check(), StyleFunc: func() core.Style { return core.Style{FontSize: 14, Color: a.palette().TextSecondary} }},
 											core.Text{
 												ContentFunc: func() string { return locales.SpaceAddRoomsAdded(cx) },
-												StyleFunc:   func() core.Style { return core.Style{FontSize: 13, Color: a.palette().Subtext1} },
+												StyleFunc:   func() core.Style { return core.Style{FontSize: 13, Color: a.palette().TextSecondary} },
 											},
 										},
 									}
@@ -326,7 +326,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 									return core.Show{
 										When: busy,
 										Then: func(cx *core.Scope) core.Node {
-											return nsui.Spinner{Size: 14, LineWidth: 1.8, Tint: func() core.Color { return a.palette().Subtext1 }}
+											return nsui.Spinner{Size: 14, LineWidth: 1.8, Tint: func() core.Color { return a.palette().TextSecondary }}
 										},
 										Else: func(cx *core.Scope) core.Node {
 											return core.View{
@@ -359,7 +359,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 							}
 							return locales.SpaceAddToSpaceEmpty(cx)
 						},
-						StyleFunc: func() core.Style { return core.Style{FontSize: 13, Color: a.palette().Overlay1} },
+						StyleFunc: func() core.Style { return core.Style{FontSize: 13, Color: a.palette().TextSubtle} },
 					},
 				},
 			}

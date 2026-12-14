@@ -149,7 +149,7 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 									return locales.ModalLeaveAutoForgetRoom(cx)
 								},
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 12.5, Color: a.palette().Subtext0}
+									return core.Style{FontSize: 12.5, Color: a.palette().TextMuted}
 								},
 							}
 						},

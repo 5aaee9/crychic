@@ -137,7 +137,7 @@ func (a *App) scheduledBar(cx *core.Scope, cs *composerState) core.Node {
 					core.Icon{
 						SVG: lucide.Clock(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.palette().Subtext0}
+							return core.Style{FontSize: 13, Color: a.palette().TextMuted}
 						},
 					},
 					core.Text{
@@ -147,7 +147,7 @@ func (a *App) scheduledBar(cx *core.Scope, cs *composerState) core.Node {
 						},
 						MaxLines: 1,
 						StyleFunc: func() core.Style {
-							return core.Style{FlexShrink: core.NoShrink, FontSize: 12.5, Color: a.palette().Subtext0}
+							return core.Style{FlexShrink: core.NoShrink, FontSize: 12.5, Color: a.palette().TextMuted}
 						},
 					},
 					core.Show{
@@ -160,7 +160,7 @@ func (a *App) scheduledBar(cx *core.Scope, cs *composerState) core.Node {
 								core.Text{
 									Content: "·",
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 12.5, Color: a.palette().Subtext0}
+										return core.Style{FontSize: 12.5, Color: a.palette().TextMuted}
 									},
 								},
 								core.Text{
@@ -181,7 +181,7 @@ func (a *App) scheduledBar(cx *core.Scope, cs *composerState) core.Node {
 					core.Icon{
 						SVG: lucide.ChevronRight(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.palette().Subtext0}
+							return core.Style{FontSize: 13, Color: a.palette().TextMuted}
 						},
 					},
 				},
@@ -315,7 +315,7 @@ func (a *App) scheduledListDialog(cx *core.Scope) core.Node {
 							MaxLines: 1,
 							StyleFunc: func() core.Style {
 								p := a.palette()
-								c := p.Subtext0
+								c := p.TextMuted
 								if msgAt().Failed {
 									c = p.Red
 								}

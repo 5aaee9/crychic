@@ -221,7 +221,7 @@ func (a *App) sectionHeader(cx *core.Scope, title func() string, collapsed func(
 					return core.Style{
 						FontSize:   12,
 						FontWeight: core.FontWeightBold,
-						Color:      a.palette().Overlay1,
+						Color:      a.palette().TextSubtle,
 					}
 				},
 			},
@@ -233,7 +233,7 @@ func (a *App) sectionHeader(cx *core.Scope, title func() string, collapsed func(
 				return core.Icon{
 					SVG: ic,
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 13, Color: a.palette().Overlay1}
+						return core.Style{FontSize: 13, Color: a.palette().TextSubtle}
 					},
 				}
 			}),
@@ -297,7 +297,7 @@ func (a *App) adwIconButtonFunc(cx *core.Scope, svg func() *core.SVG, tip func()
 				SVG: svg(),
 				StyleFunc: func() core.Style {
 					p := a.palette()
-					c := p.Subtext1
+					c := p.TextSecondary
 					if active != nil && active() {
 						c = p.Text
 					}
@@ -1305,7 +1305,7 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale f
 	textColor := p.Text
 	if m != nil {
 		if m.IsRedacted || m.DecryptionError != "" || m.UnsupportedType != "" {
-			textColor = p.Overlay1
+			textColor = p.TextSubtle
 		}
 	}
 	codeBase := core.Style{
@@ -1342,21 +1342,21 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale f
 	case textview.PartHeading5:
 		return core.Style{FontSize: pt(14), LineHeight: pt(21), FontWeight: core.FontWeightSemibold}
 	case textview.PartHeading6:
-		return core.Style{FontSize: pt(14), LineHeight: pt(21), FontWeight: core.FontWeightSemibold, Color: p.Subtext0}
+		return core.Style{FontSize: pt(14), LineHeight: pt(21), FontWeight: core.FontWeightSemibold, Color: p.TextMuted}
 	case textview.PartBlockquote:
 		return core.Style{
 			Gap:          4,
 			Padding:      core.Edges{Left: 10},
 			Borders:      core.Edges{Left: 3},
 			BorderColors: core.EdgeColors{Left: p.FillStrong},
-			Color:        p.Subtext1,
+			Color:        p.TextSecondary,
 		}
 	case textview.PartList:
 		return core.Style{Gap: 3}
 	case textview.PartListItem:
 		return core.Style{Direction: core.Row, AlignItems: core.AlignStart, Gap: 6}
 	case textview.PartListMarker:
-		return core.Style{Color: p.Subtext0, MinWidth: core.Pt(14)}
+		return core.Style{Color: p.TextMuted, MinWidth: core.Pt(14)}
 	case textview.PartListItemContent:
 		return core.Style{Gap: 3, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}
 	case textview.PartCodeBlock:
@@ -1374,7 +1374,7 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale f
 			Padding:      edgesXY(8, 2),
 			CornerRadius: 5,
 			Background:   p.Hover,
-			Color:        p.Subtext1,
+			Color:        p.TextSecondary,
 			Hover:        &core.Style{Color: p.Text},
 		}
 	case textview.PartCodeBlockScroll:
@@ -1420,7 +1420,7 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale f
 	}
 }
 
-// pendingMessageOpacity dims a message being sent about as far as Subtext0
+// pendingMessageOpacity dims a message being sent about as far as TextMuted
 // is from Text in both palettes.
 const pendingMessageOpacity = 0.78
 

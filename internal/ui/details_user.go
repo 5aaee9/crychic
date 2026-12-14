@@ -505,7 +505,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									core.Text{
 										ContentFunc: func() string { return locales.DetailsUserUnavailable(cx) },
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13.5, Color: a.palette().Subtext0}
+											return core.Style{FontSize: 13.5, Color: a.palette().TextMuted}
 										},
 									},
 								},
@@ -646,7 +646,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 													FlexBasis:  core.Pt(0),
 													MinWidth:   core.Pt(0),
 													FontSize:   13,
-													Color:      a.palette().Subtext0,
+													Color:      a.palette().TextMuted,
 												}
 											},
 										},
@@ -767,7 +767,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 											adwRowTrailingIcon(core.Icon{
 												SVG: lucide.ChevronRight(),
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 15, Color: a.palette().Subtext0}
+													return core.Style{FontSize: 15, Color: a.palette().TextMuted}
 												},
 											}),
 										},
@@ -807,13 +807,13 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 											core.Text{
 												ContentFunc: toggleTitle,
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 12.5, FontWeight: core.FontWeightMedium, Color: a.palette().Subtext0}
+													return core.Style{FontSize: 12.5, FontWeight: core.FontWeightMedium, Color: a.palette().TextMuted}
 												},
 											},
 											adwRowTrailingIcon(core.Icon{
 												SVG: chevron,
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 15, Color: a.palette().Subtext0}
+													return core.Style{FontSize: 15, Color: a.palette().TextMuted}
 												},
 											}),
 										},
@@ -937,7 +937,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 													return core.Icon{
 														SVG: svg,
 														StyleFunc: func() core.Style {
-															return core.Style{FontSize: 16, Color: a.palette().Subtext0}
+															return core.Style{FontSize: 16, Color: a.palette().TextMuted}
 														},
 													}
 												},
@@ -1026,7 +1026,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 										}(),
 										StyleFunc: func() core.Style {
 											p := a.palette()
-											c := p.Subtext0
+											c := p.TextMuted
 											if enc.KeyChanged {
 												c = p.Red
 											} else if enc.UserTrusted {
@@ -1100,7 +1100,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 										adwRowTrailingIcon(core.Icon{
 											SVG: chevronSVG,
 											StyleFunc: func() core.Style {
-												return core.Style{FontSize: 16, Color: a.palette().Subtext0}
+												return core.Style{FontSize: 16, Color: a.palette().TextMuted}
 											},
 										}),
 										func() {
@@ -1125,7 +1125,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 													}(),
 													StyleFunc: func() core.Style {
 														p := a.palette()
-														c := p.Overlay1
+														c := p.TextSubtle
 														if dev.Verified {
 															c = p.Green
 														}
@@ -1158,7 +1158,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									adwRowTrailingIcon(core.Icon{
 										SVG: lucide.Flag(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 16, Color: a.palette().Subtext0}
+											return core.Style{FontSize: 16, Color: a.palette().TextMuted}
 										},
 									}),
 									func() { a.openReportUser(userID) },

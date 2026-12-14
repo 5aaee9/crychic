@@ -127,7 +127,7 @@ func (a *App) spaceRailAddMenu(cx *core.Scope) core.Node {
 				core.Icon{
 					SVG: lucide.Plus(),
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 18, Color: a.palette().Subtext0}
+						return core.Style{FontSize: 18, Color: a.palette().TextMuted}
 					},
 				},
 			},
@@ -157,7 +157,7 @@ func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node
 			},
 			StyleFunc: func() core.Style {
 				p := a.palette()
-				c := p.Subtext0
+				c := p.TextMuted
 				if isSelected() {
 					c = p.Text
 				}
@@ -174,7 +174,7 @@ func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node
 			},
 			StyleFunc: func() core.Style {
 				p := a.palette()
-				c := p.Subtext0
+				c := p.TextMuted
 				if isSelected() {
 					c = p.Text
 				}

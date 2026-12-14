@@ -84,7 +84,7 @@ func (a *App) threadSummaryRow(cx *core.Scope, threadAt func() *state.ThreadSumm
 								FlexShrink: core.NoShrink,
 								MaxWidth:   core.Pt(160),
 								FontSize:   a.chatTextPt(12.5),
-								Color:      a.palette().Subtext1,
+								Color:      a.palette().TextSecondary,
 							}
 						},
 					},
@@ -99,7 +99,7 @@ func (a *App) threadSummaryRow(cx *core.Scope, threadAt func() *state.ThreadSumm
 								FlexGrow: 1,
 								MinWidth: core.Pt(0),
 								FontSize: a.chatTextPt(12.5),
-								Color:    a.palette().Subtext0,
+								Color:    a.palette().TextMuted,
 							}
 						},
 					},
@@ -116,7 +116,7 @@ func (a *App) threadSummaryRow(cx *core.Scope, threadAt func() *state.ThreadSumm
 							return core.Style{
 								FlexShrink: core.NoShrink,
 								FontSize:   a.chatTextPt(11.5),
-								Color:      a.palette().Subtext0,
+								Color:      a.palette().TextMuted,
 							}
 						},
 					},
@@ -133,7 +133,7 @@ func (a *App) threadUnreadDot(unreadAt func() state.UnreadCounts) core.Node {
 		StyleFunc: func() core.Style {
 			p := a.palette()
 			u := unreadAt()
-			c := p.Subtext1
+			c := p.TextSecondary
 			switch {
 			case u.Highlights > 0:
 				c = p.Red

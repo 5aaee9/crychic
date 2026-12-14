@@ -732,14 +732,14 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 					core.Show{
 						When: testing.Get,
 						Then: func(*core.Scope) core.Node {
-							return nsui.Spinner{Size: 13, LineWidth: 1.8, Tint: func() core.Color { return a.palette().Subtext1 }}
+							return nsui.Spinner{Size: 13, LineWidth: 1.8, Tint: func() core.Color { return a.palette().TextSecondary }}
 						},
 					},
 					core.Text{
 						ContentFunc: statusText,
 						StyleFunc: func() core.Style {
 							p := a.palette()
-							c := p.Subtext1
+							c := p.TextSecondary
 							if !testing.Get() {
 								switch statusKind.Get() {
 								case "applied", "connected":

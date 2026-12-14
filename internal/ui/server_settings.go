@@ -233,7 +233,7 @@ func (a *App) serverExpanderRows(cx *core.Scope, title, summary func() string, b
 		adwRowTrailingIcon(core.Icon{
 			SVG: chevron,
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 16, Color: a.palette().Subtext0}
+				return core.Style{FontSize: 16, Color: a.palette().TextMuted}
 			},
 		}),
 		func() { expanded.Set(!expanded.GetUntracked()) },
@@ -246,7 +246,7 @@ func (a *App) serverExpanderRows(cx *core.Scope, title, summary func() string, b
 					Content:    body,
 					Selectable: core.SelectableOn,
 					StyleFunc: func() core.Style {
-						return core.Style{FontFamily: core.FontMonospace, FontSize: 12, Color: a.palette().Subtext0}
+						return core.Style{FontFamily: core.FontMonospace, FontSize: 12, Color: a.palette().TextMuted}
 					},
 				},
 			},
@@ -261,7 +261,7 @@ func (a *App) serverValueRow(cx *core.Scope, title, value func() string) core.No
 		ContentFunc: value,
 		MaxLines:    1,
 		StyleFunc: func() core.Style {
-			return core.Style{FontSize: 13, Color: a.palette().Subtext1, FlexShrink: core.NoShrink}
+			return core.Style{FontSize: 13, Color: a.palette().TextSecondary, FlexShrink: core.NoShrink}
 		},
 	}, nil)
 }
@@ -416,7 +416,7 @@ func (a *App) serverSupportGroup(cx *core.Scope, support *matrix.ServerSupport) 
 				adwRowTrailingIcon(core.Icon{
 					SVG: lucide.Mail(),
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 15, Color: a.palette().Subtext1}
+						return core.Style{FontSize: 15, Color: a.palette().TextSecondary}
 					},
 				}),
 				func() { cx.OpenURL("mailto:"+email, nil) },
@@ -450,7 +450,7 @@ func (a *App) serverEndpointsGroup(cx *core.Scope, endpoints []matrix.ServerEndp
 			suffix = adwRowTrailingIcon(core.Icon{
 				SVG: lucide.ChevronRight(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 15, Color: a.palette().Subtext1}
+					return core.Style{FontSize: 15, Color: a.palette().TextSecondary}
 				},
 			})
 			onPress = func() { a.openSource(e.Path, source) }

@@ -115,7 +115,7 @@ func (a *App) composerEmojiButton(cx *core.Scope, cs *composerState, open *core.
 					SVG: lucide.FaceSlightlySmiling(),
 					StyleFunc: func() core.Style {
 						p := a.palette()
-						c := p.Subtext1
+						c := p.TextSecondary
 						if active() {
 							c = p.Text
 						}

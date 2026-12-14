@@ -133,7 +133,7 @@ func (s *settingsState) translationZeroConfigTestRow(cx *core.Scope, providerID 
 						},
 						StyleFunc: func() core.Style {
 							p := a.palette()
-							c := p.Subtext1
+							c := p.TextSecondary
 							switch status.Get() {
 							case "connected":
 								c = p.Green
@@ -511,7 +511,7 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 							core.Icon{
 								SVG: lucide.ChevronDown(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 15, Color: a.palette().Subtext0}
+									return core.Style{FontSize: 15, Color: a.palette().TextMuted}
 								},
 							},
 						},
@@ -603,7 +603,7 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 				ContentFunc: statusText,
 				StyleFunc: func() core.Style {
 					p := a.palette()
-					c := p.Subtext1
+					c := p.TextSecondary
 					if !testingConn.Get() && !refreshingModels.Get() {
 						switch status.Get() {
 						case "connected", "saved":

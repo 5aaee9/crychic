@@ -164,7 +164,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 														SVG: lucide.Check(),
 														StyleFunc: func() core.Style {
 															p := s.app.palette()
-															c := p.Subtext0
+															c := p.TextMuted
 															if s.hasNameChanges() {
 																c = p.AccentFG
 															}
@@ -223,7 +223,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 													core.Icon{
 														SVG: lucide.Pencil(),
 														StyleFunc: func() core.Style {
-															return core.Style{FontSize: 13.5, Color: s.app.palette().Subtext0}
+															return core.Style{FontSize: 13.5, Color: s.app.palette().TextMuted}
 														},
 													},
 												},
@@ -274,7 +274,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 											return core.Style{
 												FontSize:   11.5,
 												FontWeight: core.FontWeightMedium,
-												Color:      s.app.palette().Subtext0,
+												Color:      s.app.palette().TextMuted,
 												FlexShrink: core.NoShrink,
 											}
 										},
@@ -414,7 +414,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 													return core.Style{
 														FontSize:   11.5,
 														FontWeight: core.FontWeightMedium,
-														Color:      s.app.palette().Subtext0,
+														Color:      s.app.palette().TextMuted,
 													}
 												},
 											},
@@ -496,7 +496,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 																StyleFunc: func() core.Style {
 																	return core.Style{
 																		FontSize:   11.5,
-																		Color:      s.app.palette().Subtext0,
+																		Color:      s.app.palette().TextMuted,
 																		FlexShrink: core.Shrink(1),
 																		MinWidth:   core.Pt(0),
 																	}
@@ -755,13 +755,13 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 											ContentFunc: func() string { return choiceLabel(s.app.autoAwayMinutes.Get()) },
 											MaxLines:    1,
 											StyleFunc: func() core.Style {
-												return core.Style{FontSize: 13.5, Color: s.app.palette().Subtext1, FlexShrink: core.NoShrink}
+												return core.Style{FontSize: 13.5, Color: s.app.palette().TextSecondary, FlexShrink: core.NoShrink}
 											},
 										},
 										core.Icon{
 											SVG: lucide.ChevronDown(),
 											StyleFunc: func() core.Style {
-												return core.Style{FontSize: 15, Color: s.app.palette().Subtext1, FlexShrink: core.NoShrink}
+												return core.Style{FontSize: 15, Color: s.app.palette().TextSecondary, FlexShrink: core.NoShrink}
 											},
 										},
 									},

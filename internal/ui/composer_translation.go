@@ -194,7 +194,7 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 							core.Icon{
 								SVG: lucide.Languages(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13, Color: a.palette().Subtext0, FlexShrink: core.NoShrink}
+									return core.Style{FontSize: 13, Color: a.palette().TextMuted, FlexShrink: core.NoShrink}
 								},
 							},
 							core.Text{
@@ -209,7 +209,7 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 										FlexGrow: 1,
 										MinWidth: core.Pt(0),
 										FontSize: 12.5,
-										Color:    a.palette().Subtext0,
+										Color:    a.palette().TextMuted,
 									}
 								},
 							},
@@ -252,7 +252,7 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 									core.Icon{
 										SVG: lucide.X(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13, Color: a.palette().Subtext0}
+											return core.Style{FontSize: 13, Color: a.palette().TextMuted}
 										},
 									},
 								},
@@ -368,11 +368,11 @@ func (a *App) composerTranslateButton(cx *core.Scope, cs *composerState, menuOpe
 							SVG: lucide.Languages(),
 							StyleFunc: func() core.Style {
 								p := a.palette()
-								c := p.Overlay0
+								c := p.TextFaint
 								if menuOpen.Get() {
 									c = p.Text
 								} else if a.canTranslateComposerDraft(cs) {
-									c = p.Subtext1
+									c = p.TextSecondary
 								}
 								return core.Style{FontSize: 16, Color: c}
 							},

@@ -131,7 +131,7 @@ func (a *App) mediaFailedIconFunc(size func() core.Points) func(*core.Scope) cor
 		return core.Icon{
 			SVG:       lucide.ImageOff(),
 			LabelFunc: func() string { return locales.ModalImageFailed(cx) },
-			StyleFunc: func() core.Style { return core.Style{FontSize: size(), Color: a.palette().Overlay0} },
+			StyleFunc: func() core.Style { return core.Style{FontSize: size(), Color: a.palette().TextFaint} },
 		}
 	}
 }

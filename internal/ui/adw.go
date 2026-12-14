@@ -147,7 +147,7 @@ func (a *App) adwPreferencesGroupFunc(cx *core.Scope, title, description func() 
 			StyleFunc: func() core.Style {
 				return core.Style{
 					FontSize: 12,
-					Color:    a.palette().Subtext0,
+					Color:    a.palette().TextMuted,
 					Margin:   core.Edges{Left: 2, Bottom: 6},
 				}
 			},
@@ -182,7 +182,7 @@ func (a *App) adwEntryRowWithSuffixFunc(cx *core.Scope, title, placeholder func(
 						return core.Style{
 							FontSize:   11.5,
 							FontWeight: core.FontWeightMedium,
-							Color:      a.palette().Subtext0,
+							Color:      a.palette().TextMuted,
 						}
 					},
 				},
@@ -229,7 +229,7 @@ func (a *App) adwEntryRowWithSuffixFunc(cx *core.Scope, title, placeholder func(
 					return core.Icon{
 						SVG: ic,
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 15, Color: a.palette().Subtext0}
+							return core.Style{FontSize: 15, Color: a.palette().TextMuted}
 						},
 					}
 				}),
@@ -303,7 +303,7 @@ func (a *App) adwActionRowWithPrefixFunc(cx *core.Scope, prefix core.Node, title
 							StyleFunc: func() core.Style {
 								return core.Style{
 									FontSize: 12,
-									Color:    a.palette().Subtext0,
+									Color:    a.palette().TextMuted,
 								}
 							},
 						}
@@ -385,7 +385,7 @@ func (a *App) adwMonoActionRowFunc(cx *core.Scope, title func() string, subtitle
 									return core.Style{
 										FontFamily: core.FontMonospace,
 										FontSize:   12,
-										Color:      a.palette().Subtext0,
+										Color:      a.palette().TextMuted,
 									}
 								},
 							}
@@ -545,7 +545,7 @@ func (a *App) adwExternalLinkIcon() core.Node {
 	return adwRowTrailingIcon(core.Icon{
 		SVG: lucide.ExternalLink(),
 		StyleFunc: func() core.Style {
-			return core.Style{FontSize: 15, Color: a.palette().Subtext1}
+			return core.Style{FontSize: 15, Color: a.palette().TextSecondary}
 		},
 	})
 }
@@ -555,7 +555,7 @@ func (a *App) adwChevronIcon() core.Node {
 	return adwRowTrailingIcon(core.Icon{
 		SVG: lucide.ChevronRight(),
 		StyleFunc: func() core.Style {
-			return core.Style{FontSize: 15, Color: a.palette().Overlay1}
+			return core.Style{FontSize: 15, Color: a.palette().TextSubtle}
 		},
 	})
 }
@@ -635,7 +635,7 @@ func (a *App) adwToggleGroupNode(label func() string, inline bool, options []adw
 					StyleFunc: func() core.Style {
 						p := a.palette()
 						active := o.Active != nil && o.Active()
-						c := p.Subtext0
+						c := p.TextMuted
 						w := core.FontWeightMedium
 						if active {
 							c = p.Text
@@ -687,7 +687,7 @@ func (a *App) adwStatusPageFunc(cx *core.Scope, icon func() *core.SVG, title, de
 			core.Icon{
 				SVG: icon(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 48, Color: a.palette().Overlay0}
+					return core.Style{FontSize: 48, Color: a.palette().TextFaint}
 				},
 			},
 			core.Text{
@@ -706,7 +706,7 @@ func (a *App) adwStatusPageFunc(cx *core.Scope, icon func() *core.SVG, title, de
 				StyleFunc: func() core.Style {
 					return core.Style{
 						FontSize: 13.5,
-						Color:    a.palette().Subtext0,
+						Color:    a.palette().TextMuted,
 					}
 				},
 			},
@@ -813,7 +813,7 @@ func (a *App) adwComboRowFunc(
 						StyleFunc: func() core.Style {
 							return core.Style{
 								FontSize:   13.5,
-								Color:      a.palette().Subtext0,
+								Color:      a.palette().TextMuted,
 								FlexShrink: core.Shrink(1),
 								MinWidth:   core.Pt(0),
 							}
@@ -822,7 +822,7 @@ func (a *App) adwComboRowFunc(
 					core.Icon{
 						SVG: lucide.ChevronDown(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 15, Color: a.palette().Subtext1, FlexShrink: core.NoShrink}
+							return core.Style{FontSize: 15, Color: a.palette().TextSecondary, FlexShrink: core.NoShrink}
 						},
 					},
 				},
@@ -876,7 +876,7 @@ func (a *App) adwContextMenuCheckedItemFunc(role core.Role, icon func() *core.SV
 		children = append(children, core.Icon{
 			SVG: icon(),
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 14, Color: a.palette().Subtext1}
+				return core.Style{FontSize: 14, Color: a.palette().TextSecondary}
 			},
 		})
 	}
@@ -958,7 +958,7 @@ func (a *App) adwContextMenuStyledChildren(icon func() *core.SVG, textFunc func(
 			SVGFunc: icon,
 			StyleFunc: func() core.Style {
 				p := a.palette()
-				c := p.Subtext1
+				c := p.TextSecondary
 				if destructive {
 					c = p.Red
 				}
@@ -1026,7 +1026,7 @@ func (a *App) adwContextMenuSubmenuFunc(
 		StyleFunc: func() core.Style {
 			return core.Style{
 				FontSize:   14,
-				Color:      a.palette().Subtext1,
+				Color:      a.palette().TextSecondary,
 				FlexShrink: core.NoShrink,
 			}
 		},
@@ -1037,7 +1037,7 @@ func (a *App) adwContextMenuSubmenuFunc(
 			core.Icon{
 				SVG: lucide.ChevronLeft(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 14, Color: a.palette().Subtext1, FlexShrink: core.NoShrink}
+					return core.Style{FontSize: 14, Color: a.palette().TextSecondary, FlexShrink: core.NoShrink}
 				},
 			},
 			core.Text{
@@ -1126,7 +1126,7 @@ func (a *App) adwContextMenuSplitRow(
 				SVGFunc: secondaryIcon,
 				StyleFunc: func() core.Style {
 					p := a.palette()
-					c := p.Subtext1
+					c := p.TextSecondary
 					if secondaryDestructive {
 						c = p.Red
 					}
@@ -1176,7 +1176,7 @@ func (a *App) adwContextMenuHeading(textFunc func() string) core.Node {
 			return core.Style{
 				FontSize:   12,
 				FontWeight: core.FontWeightBold,
-				Color:      a.palette().Subtext1,
+				Color:      a.palette().TextSecondary,
 				Padding:    edgesXY(10, 4),
 			}
 		},
@@ -1309,7 +1309,7 @@ func (a *App) adwAvatarStack(
 					Content: overflowText,
 					StyleFunc: func() core.Style {
 						return core.Style{
-							Color:      a.palette().Subtext0,
+							Color:      a.palette().TextMuted,
 							FontSize:   10.5,
 							FontWeight: core.FontWeightSemibold,
 						}
@@ -1451,7 +1451,7 @@ func (a *App) adwRoleShieldBadge(cx *core.Scope, levelFn func() int) core.Node {
 				StyleFunc: func() core.Style {
 					return core.Style{
 						FontSize:   12,
-						Color:      a.palette().Subtext0,
+						Color:      a.palette().TextMuted,
 						FlexShrink: core.NoShrink,
 					}
 				},
@@ -1489,7 +1489,7 @@ func (a *App) adwMutedBadge(cx *core.Scope, mutedFn func() bool) core.Node {
 				StyleFunc: func() core.Style {
 					return core.Style{
 						FontSize:   12,
-						Color:      a.palette().Overlay1,
+						Color:      a.palette().TextSubtle,
 						FlexShrink: core.NoShrink,
 					}
 				},
@@ -1580,7 +1580,7 @@ func (a *App) adwSearchField(barCx *core.Scope, query *core.Signal[string], labe
 					core.Icon{
 						SVG: lucide.Search(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 14, Color: a.palette().Subtext0, FlexShrink: core.NoShrink}
+							return core.Style{FontSize: 14, Color: a.palette().TextMuted, FlexShrink: core.NoShrink}
 						},
 					},
 					core.Input{
@@ -1608,7 +1608,7 @@ func (a *App) adwSearchField(barCx *core.Scope, query *core.Signal[string], labe
 								Background:       core.Transparent,
 								FontSize:         13,
 								Color:            p.Text,
-								PlaceholderColor: p.Subtext0,
+								PlaceholderColor: p.TextMuted,
 								CaretColor:       p.Blue,
 								SelectionColor:   p.SelectionBG,
 							}
@@ -1641,7 +1641,7 @@ func (a *App) adwSearchField(barCx *core.Scope, query *core.Signal[string], labe
 									core.Icon{
 										SVG: lucide.X(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13, Color: a.palette().Subtext0}
+											return core.Style{FontSize: 13, Color: a.palette().TextMuted}
 										},
 									},
 								},

@@ -256,7 +256,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() mat
 						When: func() bool { return subtitle() != "" },
 						Then: func(cx *core.Scope) core.Node {
 							return core.Text{ContentFunc: subtitle, StyleFunc: func() core.Style {
-								return core.Style{FontSize: 12, Color: p().Subtext0, FontVariant: core.FontTabularNums}
+								return core.Style{FontSize: 12, Color: p().TextMuted, FontVariant: core.FontTabularNums}
 							}}
 						},
 					},
@@ -317,7 +317,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() mat
 			return locales.ConnTotals(cx, formatByteSize(max(s.RxTotal, 1)), formatByteSize(max(s.TxTotal, 1)))
 		},
 		StyleFunc: func() core.Style {
-			return core.Style{FontSize: 11.5, Color: p().Overlay1, FontVariant: core.FontTabularNums, Margin: core.Edges{Left: 16, Right: 16, Bottom: 12}}
+			return core.Style{FontSize: 11.5, Color: p().TextSubtle, FontVariant: core.FontTabularNums, Margin: core.Edges{Left: 16, Right: 16, Bottom: 12}}
 		},
 	}
 
@@ -336,7 +336,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() mat
 				return lucide.Shield()
 			},
 			StyleFunc: func() core.Style {
-				c := p().Subtext1
+				c := p().TextSecondary
 				switch st().TLS {
 				case matrix.HomeserverPlainHTTP, matrix.HomeserverTLSCertificateError:
 					c = p().Red
@@ -358,7 +358,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() mat
 		},
 		adwRowTrailingIcon(core.Icon{
 			SVG:       lucide.ChevronRight(),
-			StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: p().Subtext1} },
+			StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: p().TextSecondary} },
 		}),
 		func() {
 			open.Set(false)
@@ -371,7 +371,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() mat
 			core.Icon{
 				SVG: lucide.Globe(),
 				StyleFunc: func() core.Style {
-					c := p().Subtext1
+					c := p().TextSecondary
 					if st().Problem == matrix.ProblemProxy {
 						c = p().Red
 					}
@@ -382,7 +382,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() mat
 			func() string { return formatProxyRouteSummary(cx, a.effectiveProxyRoute()) },
 			adwRowTrailingIcon(core.Icon{
 				SVG:       lucide.ChevronRight(),
-				StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: p().Subtext1} },
+				StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: p().TextSecondary} },
 			}),
 			func() {
 				open.Set(false)
@@ -437,7 +437,7 @@ func (a *App) connMetric(cx *core.Scope, label, value func() string, history fun
 				Style: core.Style{Direction: core.Row, AlignItems: core.AlignBaseline, JustifyContent: core.JustifySpaceBetween, Gap: 8},
 				Children: []core.Node{
 					core.Text{ContentFunc: label, StyleFunc: func() core.Style {
-						return core.Style{FontSize: 12.5, FontWeight: core.FontWeightMedium, Color: p().Subtext1}
+						return core.Style{FontSize: 12.5, FontWeight: core.FontWeightMedium, Color: p().TextSecondary}
 					}},
 					core.Text{ContentFunc: value, MaxLines: 1, StyleFunc: func() core.Style {
 						return core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, Color: p().Text, FontVariant: core.FontTabularNums}
@@ -477,7 +477,7 @@ func (a *App) connStateIcon(cx *core.Scope, conn func() matrix.ConnState, bright
 				(s == matrix.ConnCatchingUp && a.roomListLoading())
 		},
 		Then: func(cx *core.Scope) core.Node {
-			return nsui.Spinner{Size: 15, LineWidth: 1.8, Tint: func() core.Color { return a.palette().Subtext1 }}
+			return nsui.Spinner{Size: 15, LineWidth: 1.8, Tint: func() core.Color { return a.palette().TextSecondary }}
 		},
 		Else: func(cx *core.Scope) core.Node {
 			return core.Icon{
@@ -485,7 +485,7 @@ func (a *App) connStateIcon(cx *core.Scope, conn func() matrix.ConnState, bright
 				StyleFunc: func() core.Style {
 					p := a.palette()
 					s := conn()
-					c := p.Subtext1
+					c := p.TextSecondary
 					switch {
 					case s == matrix.ConnAccountError || s == matrix.ConnServerError:
 						c = p.Red
@@ -531,7 +531,7 @@ func (a *App) connRetry(cx *core.Scope, st func() matrix.NetStatus, now func() t
 					return core.Text{
 						ContentFunc: func() string { return locales.ConnRetryIn(cx, left()) },
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 12.5, Color: a.palette().Subtext0, FontVariant: core.FontTabularNums}
+							return core.Style{FontSize: 12.5, Color: a.palette().TextMuted, FontVariant: core.FontTabularNums}
 						},
 					}
 				},

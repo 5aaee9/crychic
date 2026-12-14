@@ -78,8 +78,8 @@ func TestUnsupportedMessageRenderingAndActions(t *testing.T) {
 	})
 
 	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
-	if stStyle := a.messageTextViewStyle(textview.PartRoot, unsup, 1); stStyle.Color != a.palette().Overlay1 {
-		t.Fatalf("textview color = %v, want Overlay1", stStyle.Color)
+	if stStyle := a.messageTextViewStyle(textview.PartRoot, unsup, 1); stStyle.Color != a.palette().TextSubtle {
+		t.Fatalf("textview color = %v, want TextSubtle", stStyle.Color)
 	}
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680), nsgotest.Environment(core.Environment{Locale: "zh-Hans"}))

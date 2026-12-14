@@ -39,7 +39,7 @@ func (a *App) pinnedMessagesDialog(cx *core.Scope) core.Node {
 									core.Text{
 										ContentFunc: func() string { return locales.ModalNoPinned(cx) },
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13.5, Color: a.palette().Subtext0}
+											return core.Style{FontSize: 13.5, Color: a.palette().TextMuted}
 										},
 									},
 								},
@@ -104,7 +104,7 @@ func (a *App) pinnedMessagesDialog(cx *core.Scope) core.Node {
 															return core.Text{
 																ContentFunc: func() string { return locales.DateMonthDayTime(tsCx, ts) },
 																StyleFunc: func() core.Style {
-																	return core.Style{FontSize: 11.5, Color: a.palette().Overlay1}
+																	return core.Style{FontSize: 11.5, Color: a.palette().TextSubtle}
 																},
 															}
 														},

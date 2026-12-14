@@ -415,7 +415,7 @@ func (a *App) pinnedMessageBar(cx *core.Scope) core.Node {
 								StyleFunc: func() core.Style {
 									return core.Style{
 										FontSize: 12.5,
-										Color:    a.palette().Subtext0,
+										Color:    a.palette().TextMuted,
 									}
 								},
 							},
@@ -463,7 +463,7 @@ func (a *App) pinnedMessageBar(cx *core.Scope) core.Node {
 							core.Icon{
 								SVG: lucide.X(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 15, Color: a.palette().Subtext0}
+									return core.Style{FontSize: 15, Color: a.palette().TextMuted}
 								},
 							},
 						},
@@ -585,7 +585,7 @@ func (a *App) chatTimeline(
 													return nsui.Spinner{
 														Size:      14,
 														LineWidth: 1.8,
-														Tint:      func() core.Color { return a.palette().Subtext0 },
+														Tint:      func() core.Color { return a.palette().TextMuted },
 													}
 												},
 											},
@@ -599,7 +599,7 @@ func (a *App) chatTimeline(
 												StyleFunc: func() core.Style {
 													return core.Style{
 														FontSize: a.chatTextPt(12.5),
-														Color:    a.palette().Subtext0,
+														Color:    a.palette().TextMuted,
 													}
 												},
 											},
@@ -648,14 +648,14 @@ func (a *App) chatTimeline(
 											nsui.Spinner{
 												Size:      14,
 												LineWidth: 1.8,
-												Tint:      func() core.Color { return a.palette().Subtext0 },
+												Tint:      func() core.Color { return a.palette().TextMuted },
 											},
 											core.Text{
 												ContentFunc: func() string { return locales.ChatLoadingNewer(cx) },
 												StyleFunc: func() core.Style {
 													return core.Style{
 														FontSize: a.chatTextPt(12.5),
-														Color:    a.palette().Subtext0,
+														Color:    a.palette().TextMuted,
 													}
 												},
 											},
@@ -796,7 +796,7 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 										StyleFunc: func() core.Style {
 											return core.Style{
 												FontSize: 14,
-												Color:    a.palette().Subtext1,
+												Color:    a.palette().TextSecondary,
 											}
 										},
 									},
@@ -878,7 +878,7 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 										SVG: lucide.ArrowDown(),
 										StyleFunc: func() core.Style {
 											p := a.palette()
-											c := p.Subtext1
+											c := p.TextSecondary
 											if hasUnread() {
 												c = p.AccentFG
 											}
@@ -990,7 +990,7 @@ func (a *App) chatTypingStrip(typingText func() string) core.Node {
 						StyleFunc: func() core.Style {
 							return core.Style{
 								FontSize: 12,
-								Color:    a.palette().Subtext0,
+								Color:    a.palette().TextMuted,
 							}
 						},
 					}

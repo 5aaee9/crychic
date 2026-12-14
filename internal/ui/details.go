@@ -571,7 +571,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 								core.Text{
 									ContentFunc: func() string { return locales.DetailsKnockSent(cx) },
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 13, Color: a.palette().Subtext0}
+										return core.Style{FontSize: 13, Color: a.palette().TextMuted}
 									},
 								},
 								a.adwCompactButtonBusy(cx, func() string { return locales.DetailsWithdrawKnock(cx) }, adwButtonRegular, nil, withdrawing.Get, doWithdrawKnock),
@@ -633,7 +633,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 							core.Text{
 								ContentFunc: func() string { return locales.DetailsUnavailable(cx) },
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13.5, Color: a.palette().Subtext0}
+									return core.Style{FontSize: 13.5, Color: a.palette().TextMuted}
 								},
 							},
 						},
@@ -894,7 +894,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 							MaxLines:   1,
 							StyleFunc: func() core.Style {
 								p := a.palette()
-								c := p.Subtext1
+								c := p.TextSecondary
 								w := core.FontWeightNormal
 								if item.isPrimary {
 									c = p.Text
@@ -928,7 +928,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 										return core.Style{
 											FontSize:   10.5,
 											FontWeight: core.FontWeightSemibold,
-											Color:      a.palette().Subtext1,
+											Color:      a.palette().TextSecondary,
 										}
 									},
 								},
@@ -1137,7 +1137,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 							indicator := a.imagePackUploadIndicator(cx, request.target, func(*core.Scope) core.Node {
 								return adwRowTrailingIcon(core.Icon{
 									SVG:       lucide.Upload(),
-									StyleFunc: func() core.Style { return core.Style{FontSize: 16, Color: a.palette().Subtext1} },
+									StyleFunc: func() core.Style { return core.Style{FontSize: 16, Color: a.palette().TextSecondary} },
 								})
 							})
 							packRows = append(packRows, a.adwActionRowFunc(cx, importLabel, nil, indicator, func() { a.pickImagePackImport(cx, request) }))
@@ -1174,7 +1174,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 											return nsui.Spinner{
 												Size:      14,
 												LineWidth: 1.8,
-												Tint:      func() core.Color { return a.palette().Overlay1 },
+												Tint:      func() core.Color { return a.palette().TextSubtle },
 											}
 										},
 										Failed: a.mediaFailedIcon(18),
@@ -1182,7 +1182,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 											return core.Icon{
 												SVG: lucide.Sticker(),
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 18, Color: a.palette().Subtext0}
+													return core.Style{FontSize: 18, Color: a.palette().TextMuted}
 												},
 											}
 										},
@@ -1337,7 +1337,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						adwRowTrailingIcon(core.Icon{
 							SVG: lucide.Flag(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 16, Color: a.palette().Subtext0}
+								return core.Style{FontSize: 16, Color: a.palette().TextMuted}
 							},
 						}),
 						func() { a.openReportRoom(roomID, isSpace) },

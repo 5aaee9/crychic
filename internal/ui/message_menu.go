@@ -96,7 +96,7 @@ func (a *App) messageReactionMenuBar(
 										return core.Icon{
 											SVG: lucide.Image(),
 											StyleFunc: func() core.Style {
-												return core.Style{FontSize: 13, Color: a.palette().Overlay0}
+												return core.Style{FontSize: 13, Color: a.palette().TextFaint}
 											},
 										}
 									},
@@ -635,7 +635,7 @@ func (a *App) adwReactionPillContextMenu(
 							return core.Style{
 								FontSize:   11.5,
 								FontWeight: core.FontWeightSemibold,
-								Color:      a.palette().Subtext0,
+								Color:      a.palette().TextMuted,
 								Padding:    edgesXY(10, 4),
 							}
 						},

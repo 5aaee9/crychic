@@ -64,7 +64,7 @@ func (a *App) roomSourceRows(cx *core.Scope, roomID id.RoomID) core.Node {
 			adwRowTrailingIcon(core.Icon{
 				SVG: lucide.ChevronRight(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 15, Color: a.palette().Subtext1}
+					return core.Style{FontSize: 15, Color: a.palette().TextSecondary}
 				},
 			}),
 			func() { a.openRoomSource(roomID, kind) },
@@ -270,7 +270,7 @@ func (a *App) roomSourceDialog(cx *core.Scope) core.Node {
 											return core.Text{
 												ContentFunc: func() string { return roomSourceEmptyText(cx, a.roomSourceTarget.Get()) },
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 13, Color: a.palette().Subtext0}
+													return core.Style{FontSize: 13, Color: a.palette().TextMuted}
 												},
 											}
 										},
@@ -337,7 +337,7 @@ func (a *App) roomSourceRow(cx *core.Scope, item func() roomSourceItem) core.Nod
 								ContentFunc: func() string { return item().Subtitle },
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
-									return core.Style{FontFamily: core.FontMonospace, FontSize: 12, Color: a.palette().Subtext0}
+									return core.Style{FontFamily: core.FontMonospace, FontSize: 12, Color: a.palette().TextMuted}
 								},
 							}
 						},
@@ -350,7 +350,7 @@ func (a *App) roomSourceRow(cx *core.Scope, item func() roomSourceItem) core.Nod
 					return core.Icon{
 						SVG: lucide.ChevronRight(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 15, Color: a.palette().Subtext1, FlexShrink: core.NoShrink}
+							return core.Style{FontSize: 15, Color: a.palette().TextSecondary, FlexShrink: core.NoShrink}
 						},
 					}
 				},

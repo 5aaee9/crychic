@@ -168,7 +168,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 									core.Icon{
 										SVG: lucide.Upload(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 26, Color: a.palette().Subtext1}
+											return core.Style{FontSize: 26, Color: a.palette().TextSecondary}
 										},
 									},
 									core.Text{
@@ -186,7 +186,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 										StyleFunc: func() core.Style {
 											return core.Style{
 												FontSize: 12.5,
-												Color:    a.palette().Subtext0,
+												Color:    a.palette().TextMuted,
 											}
 										},
 									},
@@ -229,7 +229,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 													return core.Style{
 														FlexShrink: core.NoShrink,
 														FontSize:   12.5,
-														Color:      a.palette().Subtext0,
+														Color:      a.palette().TextMuted,
 													}
 												},
 											},
@@ -312,7 +312,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 																	FlexGrow: 1,
 																	MinWidth: core.Pt(0),
 																	FontSize: 12.5,
-																	Color:    a.palette().Subtext0,
+																	Color:    a.palette().TextMuted,
 																}
 															},
 														},
@@ -344,7 +344,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 											core.Icon{
 												SVG: lucide.X(),
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 13, Color: a.palette().Subtext0}
+													return core.Style{FontSize: 13, Color: a.palette().TextMuted}
 												},
 											},
 										},
@@ -397,7 +397,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 											core.Icon{
 												SVG: lucide.Pencil(),
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 13, Color: a.palette().Subtext0, FlexShrink: core.NoShrink}
+													return core.Style{FontSize: 13, Color: a.palette().TextMuted, FlexShrink: core.NoShrink}
 												},
 											},
 											core.Text{
@@ -413,7 +413,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 													return core.Style{
 														FlexGrow: 1,
 														FontSize: 12.5,
-														Color:    a.palette().Subtext0,
+														Color:    a.palette().TextMuted,
 													}
 												},
 											},
@@ -444,7 +444,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 											core.Icon{
 												SVG: lucide.X(),
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 13, Color: a.palette().Subtext0}
+													return core.Style{FontSize: 13, Color: a.palette().TextMuted}
 												},
 											},
 										},
@@ -476,7 +476,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 									core.Icon{
 										SVG: lucide.CircleAlert(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13, Color: a.palette().Subtext0, FlexShrink: core.NoShrink}
+											return core.Style{FontSize: 13, Color: a.palette().TextMuted, FlexShrink: core.NoShrink}
 										},
 									},
 									core.Text{
@@ -515,7 +515,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 											core.Icon{
 												SVG: lucide.X(),
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 13, Color: a.palette().Subtext0}
+													return core.Style{FontSize: 13, Color: a.palette().TextMuted}
 												},
 											},
 										},
@@ -561,7 +561,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 									core.Icon{
 										SVG: lucide.Plus(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 16, Color: a.palette().Subtext1}
+											return core.Style{FontSize: 16, Color: a.palette().TextSecondary}
 										},
 									},
 								},
@@ -683,7 +683,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 										core.Show{
 											When: func() bool { return a.galleryMode(a.composerTargetOf(cs)) == gallerySending },
 											Then: func(*core.Scope) core.Node {
-												return nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return a.palette().Subtext1 }}
+												return nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return a.palette().TextSecondary }}
 											},
 											Else: func(*core.Scope) core.Node {
 												return core.Icon{
@@ -695,7 +695,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 													},
 													StyleFunc: func() core.Style {
 														p := a.palette()
-														color := p.Overlay0
+														color := p.TextFaint
 														if canSend() {
 															color = p.AccentFG
 														}

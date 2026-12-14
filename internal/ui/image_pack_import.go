@@ -318,7 +318,7 @@ func (a *App) imagePackImportPreview(cx *core.Scope, roomName, oldName string, p
 				core.Icon{
 					SVG: lucide.Info(),
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 16, Color: a.palette().Subtext1, FlexShrink: core.NoShrink}
+						return core.Style{FontSize: 16, Color: a.palette().TextSecondary, FlexShrink: core.NoShrink}
 					},
 				},
 				core.View{
@@ -375,7 +375,7 @@ func (a *App) imagePackPreviewListRow(cx *core.Scope, kind packPreviewRowKind, g
 						return fmt.Sprintf("%s (%d)", name, row.count)
 					},
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 12, FontWeight: core.FontWeightSemibold, Color: a.palette().Subtext0}
+						return core.Style{FontSize: 12, FontWeight: core.FontWeightSemibold, Color: a.palette().TextMuted}
 					},
 				},
 			},
@@ -409,7 +409,7 @@ func (a *App) imagePackPreviewListRow(cx *core.Scope, kind packPreviewRowKind, g
 			core.Icon{
 				SVG: lucide.ArrowRight(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 14, Color: a.palette().Subtext0, FlexShrink: core.NoShrink}
+					return core.Style{FontSize: 14, Color: a.palette().TextMuted, FlexShrink: core.NoShrink}
 				},
 			},
 			a.imagePackPreviewThumb(
@@ -455,7 +455,7 @@ func (a *App) imagePackPreviewThumb(cx *core.Scope, label func() string, getPic 
 		return m, nil
 	})
 	placeholder := func(*core.Scope) core.Node {
-		return core.Icon{SVG: lucide.Sticker(), StyleFunc: func() core.Style { return core.Style{FontSize: 18, Color: a.palette().Subtext0} }}
+		return core.Icon{SVG: lucide.Sticker(), StyleFunc: func() core.Style { return core.Style{FontSize: 18, Color: a.palette().TextMuted} }}
 	}
 	return core.View{
 		LabelFunc: label,
@@ -519,7 +519,7 @@ func (a *App) imagePackImportText(content func() string, muted bool) core.Node {
 			color := a.palette().Text
 			size := core.Points(13.5)
 			if muted {
-				color = a.palette().Subtext0
+				color = a.palette().TextMuted
 				size = 12.5
 			}
 			return core.Style{FontSize: size, LineHeight: 19, Color: color}

@@ -188,7 +188,7 @@ func (a *App) jumpDateButton(cx *core.Scope, j *jumpDatePicker) core.Node {
 		SVG: lucide.Calendar(),
 		StyleFunc: func() core.Style {
 			pal := a.palette()
-			c := pal.Subtext1
+			c := pal.TextSecondary
 			if j.open.Get() {
 				c = pal.Text
 			}

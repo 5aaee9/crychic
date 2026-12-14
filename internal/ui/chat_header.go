@@ -252,7 +252,7 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 								Then: func(cx *core.Scope) core.Node {
 									return core.View{
 										Tooltip:  a.tooltipFunc(func() string { return locales.ChatServerNoticesRoom(cx) }),
-										Children: []core.Node{badge(lucide.Megaphone, func(p Palette) core.Color { return p.Subtext1 })},
+										Children: []core.Node{badge(lucide.Megaphone, func(p Palette) core.Color { return p.TextSecondary })},
 									}
 								},
 							},
@@ -271,7 +271,7 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 								ContentFunc: func() string { return formatRoomSubtitle(currentRoom().Topic) },
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: headerSubSize, Color: a.palette().Subtext0}
+									return core.Style{FontSize: headerSubSize, Color: a.palette().TextMuted}
 								},
 							}
 						},
@@ -581,7 +581,7 @@ func (t *headerToolbar) overflow(cx *core.Scope) core.Node {
 			SVG: lucide.EllipsisVertical(),
 			StyleFunc: func() core.Style {
 				p := a.palette()
-				c := p.Subtext1
+				c := p.TextSecondary
 				if active() {
 					c = p.Text
 				}

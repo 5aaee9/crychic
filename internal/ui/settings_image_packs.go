@@ -113,7 +113,7 @@ func (s *settingsState) stickersPage(cx *core.Scope) core.Node {
 									nil,
 									adwRowTrailingIcon(core.Icon{
 										SVG:       lucide.Plus(),
-										StyleFunc: func() core.Style { return core.Style{FontSize: 16, Color: s.app.palette().Subtext1} },
+										StyleFunc: func() core.Style { return core.Style{FontSize: 16, Color: s.app.palette().TextSecondary} },
 									}),
 									s.pickPersonalImage,
 								),
@@ -243,7 +243,7 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 				Placeholder: func(*core.Scope) core.Node {
 					return core.Icon{
 						SVG:       lucide.Sticker(),
-						StyleFunc: func() core.Style { return core.Style{FontSize: 18, Color: a.palette().Subtext0} },
+						StyleFunc: func() core.Style { return core.Style{FontSize: 18, Color: a.palette().TextMuted} },
 					}
 				},
 			}),
@@ -308,9 +308,9 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 					return lucide.Eye()
 				},
 				StyleFunc: func() core.Style {
-					c := a.palette().Subtext1
+					c := a.palette().TextSecondary
 					if hidden() {
-						c = a.palette().Overlay0
+						c = a.palette().TextFaint
 					}
 					return core.Style{FontSize: 16, Color: c}
 				},
@@ -800,7 +800,7 @@ func (a *App) imagePackGridTile(
 								Placeholder: func(*core.Scope) core.Node {
 									return core.Icon{
 										SVG:       lucide.Sticker(),
-										StyleFunc: func() core.Style { return core.Style{FontSize: 22, Color: a.palette().Subtext0} },
+										StyleFunc: func() core.Style { return core.Style{FontSize: 22, Color: a.palette().TextMuted} },
 									}
 								},
 							}),
@@ -818,7 +818,7 @@ func (a *App) imagePackGridTile(
 						StyleFunc: func() core.Style {
 							return core.Style{
 								FontSize:  11,
-								Color:     a.palette().Subtext0,
+								Color:     a.palette().TextMuted,
 								TextAlign: core.TextAlignCenter,
 								MaxWidth:  core.Pct(100),
 							}
@@ -892,7 +892,7 @@ func (a *App) imagePackGridTile(
 								Else: func(*core.Scope) core.Node {
 									return core.Icon{
 										SVG:       lucide.Trash(),
-										StyleFunc: func() core.Style { return core.Style{FontSize: 13, Color: a.palette().Subtext1} },
+										StyleFunc: func() core.Style { return core.Style{FontSize: 13, Color: a.palette().TextSecondary} },
 									}
 								},
 							},

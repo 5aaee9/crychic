@@ -355,7 +355,7 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 			core.Icon{
 				SVG: lucide.ChevronDown(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 15, Color: s.app.palette().Subtext1, FlexShrink: core.NoShrink}
+					return core.Style{FontSize: 15, Color: s.app.palette().TextSecondary, FlexShrink: core.NoShrink}
 				},
 			},
 		},
@@ -380,7 +380,7 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 						func() string { return s.translationSummary(cx) },
 						adwRowTrailingIcon(core.Icon{
 							SVG:       lucide.ChevronRight(),
-							StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: s.app.palette().Subtext1} },
+							StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: s.app.palette().TextSecondary} },
 						}),
 						func() { s.pushSubpage("translation") },
 					),
@@ -423,7 +423,7 @@ func (s *settingsState) chatScaleRow(cx *core.Scope, id string, title func() str
 					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.palette().Text}
 				}},
 				core.Text{ContentFunc: func() string { return percent(float64(value())) }, StyleFunc: func() core.Style {
-					return core.Style{MinWidth: core.Pt(44), TextAlign: core.TextAlignRight, FontSize: 13.5, FontVariant: core.FontTabularNums, Color: a.palette().Subtext1}
+					return core.Style{MinWidth: core.Pt(44), TextAlign: core.TextAlignRight, FontSize: 13.5, FontVariant: core.FontTabularNums, Color: a.palette().TextSecondary}
 				}},
 				reset,
 			}},

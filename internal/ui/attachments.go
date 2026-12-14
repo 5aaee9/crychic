@@ -210,7 +210,7 @@ func (a *App) attachmentsPaneBody(cx *core.Scope, tileHeight func() core.Points)
 					},
 					StyleFunc: func() core.Style {
 						p := a.palette()
-						c := p.Subtext0
+						c := p.TextMuted
 						if activeTab.Get() == tab {
 							c = p.Text
 						}
@@ -385,7 +385,7 @@ func (a *App) attachmentImageTile(cx *core.Scope, itemAt func() attachment, tile
 						Failed:      a.mediaFailedIcon(16),
 						Placeholder: a.mediaPlaceholder(msgAt),
 						Loading: func(*core.Scope) core.Node {
-							return picture.LoadingRing(18, 2, func() core.Color { return a.palette().Overlay1 })
+							return picture.LoadingRing(18, 2, func() core.Color { return a.palette().TextSubtle })
 						},
 					}),
 					core.Show{
@@ -431,7 +431,7 @@ func (a *App) mediaPlaceholder(msgAt func() *state.Message) func(*core.Scope) co
 		return core.Icon{
 			SVG: lucide.Image(),
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 22, Color: a.palette().Overlay0}
+				return core.Style{FontSize: 22, Color: a.palette().TextFaint}
 			},
 		}
 	}
@@ -527,7 +527,7 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMess
 							return lucide.FileText()
 						},
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 17, Color: a.palette().Subtext1}
+							return core.Style{FontSize: 17, Color: a.palette().TextSecondary}
 						},
 					},
 				},
@@ -568,7 +568,7 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMess
 						MaxLines: 1,
 						StyleFunc: func() core.Style {
 							p := a.palette()
-							c := p.Subtext0
+							c := p.TextMuted
 							if isDownloading() {
 								c = p.Blue
 							}
@@ -619,7 +619,7 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMess
 									return core.Icon{
 										SVG: lucide.Download(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 15, Color: a.palette().Subtext1}
+											return core.Style{FontSize: 15, Color: a.palette().TextSecondary}
 										},
 									}
 								},
@@ -710,7 +710,7 @@ func (a *App) attachmentLinkRow(cx *core.Scope, itemAt func() linkAttachment, _ 
 					core.Icon{
 						SVG: lucide.Link(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 17, Color: a.palette().Subtext1}
+							return core.Style{FontSize: 17, Color: a.palette().TextSecondary}
 						},
 					},
 				},
@@ -729,14 +729,14 @@ func (a *App) attachmentLinkRow(cx *core.Scope, itemAt func() linkAttachment, _ 
 						ContentFunc: urlAt,
 						MaxLines:    1,
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 11.5, Color: a.palette().Subtext1}
+							return core.Style{FontSize: 11.5, Color: a.palette().TextSecondary}
 						},
 					},
 					core.Text{
 						ContentFunc: meta,
 						MaxLines:    1,
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 11.5, Color: a.palette().Subtext0}
+							return core.Style{FontSize: 11.5, Color: a.palette().TextMuted}
 						},
 					},
 				},

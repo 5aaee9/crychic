@@ -1013,7 +1013,7 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 						core.Icon{
 							SVG: lucide.Hash(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 10, Color: a.palette().Subtext1}
+								return core.Style{FontSize: 10, Color: a.palette().TextSecondary}
 							},
 						},
 					},
@@ -1257,7 +1257,7 @@ func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *st
 						return core.Icon{
 							SVG: lucide.Image(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: scalePt(15, textScale()), Color: a.palette().Subtext0}
+								return core.Style{FontSize: scalePt(15, textScale()), Color: a.palette().TextMuted}
 							},
 						}
 					},

@@ -123,7 +123,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 			core.Icon{
 				SVG: lucide.Search(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 13.5, Color: a.palette().Overlay0}
+					return core.Style{FontSize: 13.5, Color: a.palette().TextFaint}
 				},
 			},
 			core.Input{
@@ -242,7 +242,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 								},
 								StyleFunc: func() core.Style {
 									p := a.palette()
-									c := p.Overlay1
+									c := p.TextSubtle
 									if it, ok := itemAt(); ok && it.accent {
 										c = p.Blue
 									}
@@ -325,7 +325,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 													EllipsizeMode: core.EllipsizeTail,
 													StyleFunc: func() core.Style {
 														p := a.palette()
-														c := p.Subtext1
+														c := p.TextSecondary
 														if it, ok := itemAt(); ok && it.member.PowerLevel >= 50 {
 															c = p.UserColor(it.member.ColorIndex)
 														}
@@ -377,7 +377,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 											MaxLines:      1,
 											EllipsizeMode: core.EllipsizeTail,
 											StyleFunc: func() core.Style {
-												st := core.Style{FontSize: 11.5, LineHeight: 13, Color: a.palette().Overlay1}
+												st := core.Style{FontSize: 11.5, LineHeight: 13, Color: a.palette().TextSubtle}
 												if memberStatus() == "" {
 													st.Display = core.DisplayNone
 												}
@@ -411,7 +411,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 			core.Text{
 				ContentFunc: memberCountLabel,
 				StyleFunc: func() core.Style {
-					return core.Style{FlexGrow: 1, FontSize: 12, Color: a.palette().Overlay1}
+					return core.Style{FlexGrow: 1, FontSize: 12, Color: a.palette().TextSubtle}
 				},
 			},
 			core.Show{
@@ -435,7 +435,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 									return locales.MembersPendingInvitesCount(cx, a.roomPendingThirdPartyInviteCount(a.selectedRoom.Get()))
 								},
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: a.palette().Subtext0}
+									return core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: a.palette().TextMuted}
 								},
 							},
 						},
@@ -463,7 +463,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 									return locales.MembersKnockCount(cx, a.roomKnockRequestCount(a.selectedRoom.Get()))
 								},
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: a.palette().Subtext0}
+									return core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: a.palette().TextMuted}
 								},
 							},
 						},
@@ -501,7 +501,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 									return locales.MembersBannedCount(cx, strconv.Itoa(len(a.matrix.GetBannedMembers(context.Background(), rid))))
 								},
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: a.palette().Subtext0}
+									return core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: a.palette().TextMuted}
 								},
 							},
 						},

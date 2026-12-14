@@ -331,7 +331,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 			core.Icon{
 				SVG: lucide.Search(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 13.5, Color: a.palette().Overlay0}
+					return core.Style{FontSize: 13.5, Color: a.palette().TextFaint}
 				},
 			},
 			core.Input{
@@ -388,7 +388,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 						ContentFunc: func() string { return formatReplyRefSnippet(locales.For(cx), ref()) },
 						MaxLines:    1,
 						StyleFunc: func() core.Style {
-							return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 12.5, Color: a.palette().Subtext0}
+							return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 12.5, Color: a.palette().TextMuted}
 						},
 					},
 				},
@@ -461,7 +461,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 										MaxLines:      1,
 										EllipsizeMode: core.EllipsizeTail,
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 12, Color: a.palette().Overlay1}
+											return core.Style{FontSize: 12, Color: a.palette().TextSubtle}
 										},
 									}
 								},
@@ -493,7 +493,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 						Indeterminate: func() bool { return true },
 						Size:          22,
 						LineWidth:     2.2,
-						Tint:          func() core.Color { return a.palette().Overlay1 },
+						Tint:          func() core.Color { return a.palette().TextSubtle },
 					},
 				},
 			}
@@ -507,7 +507,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: func() string { return locales.ModalForwardNoRooms(cx) },
-								StyleFunc:   func() core.Style { return core.Style{FontSize: 13, Color: a.palette().Overlay1} },
+								StyleFunc:   func() core.Style { return core.Style{FontSize: 13, Color: a.palette().TextSubtle} },
 							},
 						},
 					}

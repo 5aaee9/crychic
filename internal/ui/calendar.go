@@ -80,9 +80,9 @@ func (a *App) adwCalendar(
 			p := a.palette()
 			switch kind {
 			case base.CalendarWeekday:
-				return core.Style{MinHeight: core.Pt(16), Margin: core.Edges{Bottom: 8}, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Color: p.Subtext0}
+				return core.Style{MinHeight: core.Pt(16), Margin: core.Edges{Bottom: 8}, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Color: p.TextMuted}
 			case base.CalendarPrevious, base.CalendarNext:
-				return strong().Merge(core.Style{Width: core.Pt(28), Height: core.Pt(32), Color: p.Subtext1,
+				return strong().Merge(core.Style{Width: core.Pt(28), Height: core.Pt(32), Color: p.TextSecondary,
 					Disabled: &core.Style{Opacity: core.Alpha(0.4), Cursor: core.CursorDefault}})
 			case base.CalendarMonthToggle, base.CalendarYearToggle:
 				return strong().Merge(core.Style{Height: core.Pt(32), Padding: edgesXY(8, 0), Color: p.Text})
@@ -92,7 +92,7 @@ func (a *App) adwCalendar(
 					Color:     p.Text,
 					Selected:  selected(),
 					Disabled:  &core.Style{Opacity: core.Alpha(0.35), Cursor: core.CursorDefault, Hover: &core.Style{}, Active: &core.Style{}},
-					Data:      []core.DataStyle{{Name: "outside", Style: &core.Style{Color: p.Overlay1}}},
+					Data:      []core.DataStyle{{Name: "outside", Style: &core.Style{Color: p.TextSubtle}}},
 				})
 			}
 			// Month and year pages.

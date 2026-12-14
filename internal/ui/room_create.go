@@ -237,7 +237,7 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 													ContentFunc: parentName,
 													MaxLines:    1,
 													StyleFunc: func() core.Style {
-														return core.Style{FontSize: 13.5, Color: a.palette().Subtext1, FlexShrink: core.Shrink(1)}
+														return core.Style{FontSize: 13.5, Color: a.palette().TextSecondary, FlexShrink: core.Shrink(1)}
 													},
 												}, nil)
 											},

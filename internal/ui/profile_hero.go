@@ -32,7 +32,7 @@ func (a *App) adwMatrixIDHandle(uid string) core.Node {
 	if server != "" {
 		spans = append(spans, core.Span{
 			Content:   server,
-			StyleFunc: func() core.Style { return core.Style{Color: a.palette().Overlay1} },
+			StyleFunc: func() core.Style { return core.Style{Color: a.palette().TextSubtle} },
 		})
 	}
 	return core.Text{
@@ -41,7 +41,7 @@ func (a *App) adwMatrixIDHandle(uid string) core.Node {
 		Selectable: core.SelectableOn,
 		MaxLines:   1,
 		StyleFunc: func() core.Style {
-			return core.Style{MinWidth: core.Pt(0), FontSize: 13, Color: a.palette().Subtext0}
+			return core.Style{MinWidth: core.Pt(0), FontSize: 13, Color: a.palette().TextMuted}
 		},
 	}
 }
@@ -74,7 +74,7 @@ func (a *App) adwProfileStatusLine(status func() string, trailing ...core.Node) 
 							ContentFunc: func() string { return strings.TrimSpace(status()) },
 							MaxLines:    1,
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 12, Color: a.palette().Subtext1}
+								return core.Style{FontSize: 12, Color: a.palette().TextSecondary}
 							},
 						},
 					},
@@ -119,7 +119,7 @@ func presenceColor(p Palette, s state.PresenceState) core.Color {
 	case state.PresenceUnavailable:
 		return p.Yellow
 	default:
-		return p.Subtext0
+		return p.TextMuted
 	}
 }
 
@@ -137,7 +137,7 @@ func (a *App) adwMetaSeparator() core.Node {
 	return core.Text{
 		Content: "·",
 		StyleFunc: func() core.Style {
-			return core.Style{FontSize: 12, Color: a.palette().Overlay1, FlexShrink: core.NoShrink}
+			return core.Style{FontSize: 12, Color: a.palette().TextSubtle, FlexShrink: core.NoShrink}
 		},
 	}
 }
@@ -148,7 +148,7 @@ func (a *App) adwMetaText(text string) core.Node {
 		Content:  text,
 		MaxLines: 1,
 		StyleFunc: func() core.Style {
-			return core.Style{FontSize: 12, Color: a.palette().Subtext0, FlexShrink: core.NoShrink}
+			return core.Style{FontSize: 12, Color: a.palette().TextMuted, FlexShrink: core.NoShrink}
 		},
 	}
 }
@@ -476,7 +476,7 @@ var (
 
 // profileWallSVGs are the backdrop templates with both tones neutral.
 func profileWallSVGs(p Palette) []*core.SVG {
-	key := profileWallKey{stroke: p.Overlay1, light: !p.View.Dark()}
+	key := profileWallKey{stroke: p.TextSubtle, light: !p.View.Dark()}
 	profileWallMu.Lock()
 	defer profileWallMu.Unlock()
 	if cached := profileWallCache[key]; cached != nil {
@@ -767,7 +767,7 @@ func (a *App) adwProfilePresence(label func() string, dot func(Palette) core.Col
 						ContentFunc: label,
 						MaxLines:    1,
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 12, Color: a.palette().Subtext0, FlexShrink: core.NoShrink}
+							return core.Style{FontSize: 12, Color: a.palette().TextMuted, FlexShrink: core.NoShrink}
 						},
 					},
 				},

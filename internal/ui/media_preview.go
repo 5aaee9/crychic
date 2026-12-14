@@ -69,14 +69,14 @@ func (a *App) hiddenMediaPlaceholder(cx *core.Scope) core.Node {
 			core.Icon{
 				SVG: lucide.EyeOff(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 20, Color: a.palette().Subtext1}
+					return core.Style{FontSize: 20, Color: a.palette().TextSecondary}
 				},
 			},
 			core.Text{
 				ContentFunc: func() string { return locales.MediaShowHidden(cx) },
 				MaxLines:    1,
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 12.5, Color: a.palette().Subtext1}
+					return core.Style{FontSize: 12.5, Color: a.palette().TextSecondary}
 				},
 			},
 		},

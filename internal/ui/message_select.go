@@ -489,7 +489,7 @@ func (a *App) adwMessageSelectCheckbox(cx *core.Scope, selected func() bool) cor
 			} else {
 				st.Background = core.Transparent
 				st.BorderWidth = 1.5
-				st.BorderColor = p.Overlay0
+				st.BorderColor = p.TextFaint
 			}
 			return st
 		},

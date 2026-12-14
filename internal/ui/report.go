@@ -183,7 +183,7 @@ func (a *App) reportDialog(cx *core.Scope) core.Node {
 							}
 						},
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.palette().Subtext1}
+							return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.palette().TextSecondary}
 						},
 					},
 					a.adwBoxedList(cx,

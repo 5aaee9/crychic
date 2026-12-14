@@ -745,7 +745,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 										return core.Style{
 											FontSize:   12,
 											FontWeight: core.FontWeightMedium,
-											Color:      a.palette().Subtext1,
+											Color:      a.palette().TextSecondary,
 										}
 									},
 								},
@@ -814,7 +814,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 								},
 								StyleFunc: func() core.Style {
 									p := a.palette()
-									c := p.Subtext1
+									c := p.TextSecondary
 									if showOriginal.Get() {
 										c = p.Text
 									}
@@ -864,7 +864,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 									return core.Icon{
 										SVG: lucide.Copy(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 16, Color: a.palette().Subtext1}
+											return core.Style{FontSize: 16, Color: a.palette().TextSecondary}
 										},
 									}
 								},
@@ -954,7 +954,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 										},
 										StyleFunc: func() core.Style {
 											p := a.palette()
-											c := p.Subtext1
+											c := p.TextSecondary
 											if dl, ok := dlState(); ok && dl.Status == downloadDone && dl.Path != "" {
 												c = p.Green
 											}
@@ -1001,7 +1001,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 									SVG: icon(),
 									StyleFunc: func() core.Style {
 										p := a.palette()
-										c := p.Subtext1
+										c := p.TextSecondary
 										if active != nil && active() {
 											c = p.Text
 										}
@@ -1012,7 +1012,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 									ContentFunc: label,
 									StyleFunc: func() core.Style {
 										p := a.palette()
-										c := p.Subtext1
+										c := p.TextSecondary
 										if active != nil && active() {
 											c = p.Text
 										}
@@ -1723,7 +1723,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 															return ""
 														},
 														StyleFunc: func() core.Style {
-															return core.Style{FontSize: 11.5, Color: a.palette().Overlay1}
+															return core.Style{FontSize: 11.5, Color: a.palette().TextSubtle}
 														},
 													},
 												},
@@ -1768,7 +1768,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 											return core.Icon{
 												SVG: lucide.ArrowUpRight(),
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 15, Color: a.palette().Subtext0}
+													return core.Style{FontSize: 15, Color: a.palette().TextMuted}
 												},
 											}
 										},

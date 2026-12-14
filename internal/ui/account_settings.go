@@ -733,7 +733,7 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 					SVG: item.icon(),
 					StyleFunc: func() core.Style {
 						p := s.app.palette()
-						c := p.Subtext1
+						c := p.TextSecondary
 						if !compact && s.activeSection() == item.key {
 							c = p.Text
 						}
@@ -745,7 +745,7 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 					MaxLines:    1,
 					StyleFunc: func() core.Style {
 						p := s.app.palette()
-						c := p.Subtext1
+						c := p.TextSecondary
 						w := core.FontWeightMedium
 						if !compact && s.activeSection() == item.key {
 							c = p.Text
@@ -768,7 +768,7 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 						return core.Icon{
 							SVG: lucide.ChevronRight(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 15, Color: s.app.palette().Overlay1, FlexShrink: core.NoShrink}
+								return core.Style{FontSize: 15, Color: s.app.palette().TextSubtle, FlexShrink: core.NoShrink}
 							},
 						}
 					},
@@ -888,7 +888,7 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 										},
 										MaxLines: 1,
 										StyleFunc: func() core.Style {
-											return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: core.FontMonospace, FontSize: 11.5, Color: s.app.palette().Subtext0}
+											return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: core.FontMonospace, FontSize: 11.5, Color: s.app.palette().TextMuted}
 										},
 									},
 								},

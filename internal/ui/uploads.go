@@ -846,7 +846,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 												},
 												StyleFunc: func() core.Style {
 													p := a.palette()
-													c := p.Subtext1
+													c := p.TextSecondary
 													if snap().Status == uploadFailed {
 														c = p.Red
 													}
@@ -908,7 +908,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 								MaxLines: 1,
 								StyleFunc: func() core.Style {
 									p := a.palette()
-									c := p.Subtext0
+									c := p.TextMuted
 									switch snap().Status {
 									case uploadActive:
 										c = p.Blue
@@ -979,7 +979,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 					core.Icon{
 						SVG: lucide.X(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.palette().Subtext0}
+							return core.Style{FontSize: 13, Color: a.palette().TextMuted}
 						},
 					},
 				},

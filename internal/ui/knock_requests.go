@@ -126,7 +126,7 @@ func (a *App) knockRequestsBanner(cx *core.Scope) core.Node {
 					core.Icon{
 						SVG: lucide.UserPlus(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 16, FlexShrink: core.NoShrink, Color: a.palette().Subtext1}
+							return core.Style{FontSize: 16, FlexShrink: core.NoShrink, Color: a.palette().TextSecondary}
 						},
 					},
 					core.Text{
@@ -204,13 +204,13 @@ func (a *App) knockRequestsDialog(cx *core.Scope) core.Node {
 									core.Icon{
 										SVG: lucide.UserCheck(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 28, Color: a.palette().Overlay1}
+											return core.Style{FontSize: 28, Color: a.palette().TextSubtle}
 										},
 									},
 									core.Text{
 										ContentFunc: func() string { return locales.ModNoKnockRequests(cx) },
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13.5, Color: a.palette().Subtext0}
+											return core.Style{FontSize: 13.5, Color: a.palette().TextMuted}
 										},
 									},
 								},
@@ -280,7 +280,7 @@ func (a *App) knockRequestsDialog(cx *core.Scope) core.Node {
 														Content:  sub,
 														MaxLines: 1,
 														StyleFunc: func() core.Style {
-															return core.Style{FontSize: 12, Color: a.palette().Subtext0}
+															return core.Style{FontSize: 12, Color: a.palette().TextMuted}
 														},
 													},
 												},

@@ -78,7 +78,7 @@ func (a *App) serverNoticeBanner(cx *core.Scope) core.Node {
 						core.Icon{
 							SVG: lucide.TriangleAlert(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 16, FlexShrink: core.NoShrink, Color: a.palette().Subtext1}
+								return core.Style{FontSize: 16, FlexShrink: core.NoShrink, Color: a.palette().TextSecondary}
 							},
 						},
 						core.View{
@@ -98,7 +98,7 @@ func (a *App) serverNoticeBanner(cx *core.Scope) core.Node {
 											ContentFunc: func() string { return strings.Join(strings.Fields(item().Body), " ") },
 											MaxLines:    1,
 											StyleFunc: func() core.Style {
-												return core.Style{FontSize: 12, Color: a.palette().Subtext0}
+												return core.Style{FontSize: 12, Color: a.palette().TextMuted}
 											},
 										}
 									},
@@ -140,7 +140,7 @@ func (a *App) serverNoticeBanner(cx *core.Scope) core.Node {
 										return lucide.ExternalLink()
 									},
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 14, Color: a.palette().Subtext1}
+										return core.Style{FontSize: 14, Color: a.palette().TextSecondary}
 									},
 								},
 								core.Text{

@@ -646,7 +646,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		SearchPrefix: core.Icon{
 			SVG: lucide.Search(),
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 16, Color: a.palette().Subtext0, FlexShrink: core.NoShrink}
+				return core.Style{FontSize: 16, Color: a.palette().TextMuted, FlexShrink: core.NoShrink}
 			},
 		},
 		SearchField: func(in core.Input) core.Node {
@@ -662,7 +662,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 					Background:       core.Transparent,
 					FontSize:         15,
 					Color:            p.Text,
-					PlaceholderColor: p.Subtext0,
+					PlaceholderColor: p.TextMuted,
 					CaretColor:       p.Blue,
 					SelectionColor:   p.SelectionBG,
 				}
@@ -687,7 +687,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 				Content:  g.Heading,
 				MaxLines: 1,
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 12, FontWeight: core.FontWeightBold, Color: a.palette().Subtext0}
+					return core.Style{FontSize: 12, FontWeight: core.FontWeightBold, Color: a.palette().TextMuted}
 				},
 			}
 		},
@@ -710,7 +710,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 				core.Text{
 					ContentFunc: func() string { return locales.GlobalSearchNoResults(cx) },
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 13, Color: a.palette().Subtext0}
+						return core.Style{FontSize: 13, Color: a.palette().TextMuted}
 					},
 				},
 			},
@@ -992,7 +992,7 @@ func paletteStatusText(cx *core.Scope, r paletteRow) string {
 func (a *App) paletteStatusContent(cx *core.Scope, r paletteRow) core.Node {
 	var content core.Node
 	if r.status.loading {
-		content = nsui.Spinner{Size: 18, LineWidth: 2, Tint: func() core.Color { return a.palette().Subtext0 }}
+		content = nsui.Spinner{Size: 18, LineWidth: 2, Tint: func() core.Color { return a.palette().TextMuted }}
 	} else {
 		failed := r.status.err != ""
 		text := paletteStatusText(cx, r)
@@ -1000,7 +1000,7 @@ func (a *App) paletteStatusContent(cx *core.Scope, r paletteRow) core.Node {
 			Content:  text,
 			MaxLines: 2,
 			StyleFunc: func() core.Style {
-				c := a.palette().Subtext0
+				c := a.palette().TextMuted
 				if failed {
 					c = a.palette().Red
 				}
@@ -1049,7 +1049,7 @@ func (a *App) paletteJoinSlot(joining func() bool) core.Node {
 						Indeterminate: func() bool { return true },
 						Size:          16,
 						LineWidth:     1.8,
-						Tint:          func() core.Color { return a.palette().Overlay1 },
+						Tint:          func() core.Color { return a.palette().TextSubtle },
 					}
 				},
 			},
@@ -1069,7 +1069,7 @@ func (a *App) paletteRowContent(e base.CommandEntry) core.Node {
 		lead = core.Icon{
 			SVG: icon,
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 16, Color: a.palette().Subtext1}
+				return core.Style{FontSize: 16, Color: a.palette().TextSecondary}
 			},
 		}
 	}
@@ -1089,7 +1089,7 @@ func (a *App) paletteRowContent(e base.CommandEntry) core.Node {
 			MaxLines:      1,
 			EllipsizeMode: core.EllipsizeTail,
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 12, Color: a.palette().Subtext0}
+				return core.Style{FontSize: 12, Color: a.palette().TextMuted}
 			},
 		})
 	}
@@ -1111,7 +1111,7 @@ func (a *App) paletteRowContent(e base.CommandEntry) core.Node {
 			Content:  e.ShortcutLabel,
 			MaxLines: 1,
 			StyleFunc: func() core.Style {
-				return core.Style{FlexShrink: core.NoShrink, FontSize: 12, Color: a.palette().Subtext0}
+				return core.Style{FlexShrink: core.NoShrink, FontSize: 12, Color: a.palette().TextMuted}
 			},
 		})
 	}
@@ -1148,7 +1148,7 @@ func (a *App) paletteMenuTrigger(label func() string) core.Node {
 			core.Icon{
 				SVG: lucide.ChevronDown(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 13, Color: a.palette().Subtext0}
+					return core.Style{FontSize: 13, Color: a.palette().TextMuted}
 				},
 			},
 		},

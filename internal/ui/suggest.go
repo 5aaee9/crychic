@@ -478,7 +478,7 @@ func (a *App) composerSuggestPopup(
 																StyleFunc: func() core.Style {
 																	return core.Style{
 																		FontSize:   14,
-																		Color:      a.palette().Subtext1,
+																		Color:      a.palette().TextSecondary,
 																		FlexShrink: core.NoShrink,
 																	}
 																},
@@ -524,7 +524,7 @@ func (a *App) composerSuggestPopup(
 																		StyleFunc: func() core.Style {
 																			return core.Style{
 																				FontSize:   12,
-																				Color:      a.palette().Subtext0,
+																				Color:      a.palette().TextMuted,
 																				FlexShrink: core.Shrink(1),
 																				MinWidth:   core.Pt(0),
 																			}
@@ -543,7 +543,7 @@ func (a *App) composerSuggestPopup(
 																StyleFunc: func() core.Style {
 																	return core.Style{
 																		FontSize: 11.5,
-																		Color:    a.palette().Overlay1,
+																		Color:    a.palette().TextSubtle,
 																	}
 																},
 															}

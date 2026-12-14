@@ -105,7 +105,7 @@ func (a *App) statusLineNode(cx *core.Scope, m *state.Message, roomIDFn func() i
 				MaxWidth:   core.Pct(100),
 				FontSize:   a.chatTextPt(12.5),
 				LineHeight: a.chatTextPt(20),
-				Color:      a.palette().Subtext0,
+				Color:      a.palette().TextMuted,
 				TextAlign:  core.TextAlignCenter,
 			}
 			if isCall {
@@ -135,7 +135,7 @@ func (a *App) statusLineNode(cx *core.Scope, m *state.Message, roomIDFn func() i
 						StyleFunc: func() core.Style {
 							return core.Style{
 								FontSize:   13.5,
-								Color:      a.palette().Subtext0,
+								Color:      a.palette().TextMuted,
 								FlexShrink: core.NoShrink,
 							}
 						},
@@ -343,7 +343,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 										StyleFunc: func() core.Style {
 											return core.Style{
 												FontSize: a.chatTextPt(12.5),
-												Color:    a.palette().Subtext0,
+												Color:    a.palette().TextMuted,
 											}
 										},
 									},
@@ -352,7 +352,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 										StyleFunc: func() core.Style {
 											return core.Style{
 												FontSize:   a.chatTextPt(12),
-												Color:      a.palette().Subtext0,
+												Color:      a.palette().TextMuted,
 												FlexShrink: core.NoShrink,
 											}
 										},
@@ -406,7 +406,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 													return core.Style{
 														FontSize:   a.chatTextPt(12),
 														FontWeight: core.FontWeightSemibold,
-														Color:      a.palette().Subtext0,
+														Color:      a.palette().TextMuted,
 													}
 												},
 											},
@@ -420,7 +420,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 												StyleFunc: func() core.Style {
 													return core.Style{
 														FontSize: a.chatTextPt(12),
-														Color:    a.palette().Subtext0,
+														Color:    a.palette().TextMuted,
 													}
 												},
 											},
@@ -429,7 +429,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 												StyleFunc: func() core.Style {
 													return core.Style{
 														FontSize:   a.chatTextPt(12),
-														Color:      a.palette().Subtext0,
+														Color:      a.palette().TextMuted,
 														FlexShrink: core.NoShrink,
 													}
 												},
@@ -545,7 +545,7 @@ func (a *App) dayDividerRow(cx *core.Scope, dayUnix int64) core.Node {
 				ContentFunc: func() string { return formatDayPill(locales.For(cx), day, cx.WallTime()) },
 				MaxLines:    1,
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: a.chatTextPt(12), FontWeight: core.FontWeightBold, Color: a.palette().Subtext0}
+					return core.Style{FontSize: a.chatTextPt(12), FontWeight: core.FontWeightBold, Color: a.palette().TextMuted}
 				},
 			},
 			rule(),

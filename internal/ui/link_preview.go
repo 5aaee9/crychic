@@ -233,7 +233,7 @@ func (a *App) linkPreviewSummary(previewAt func() *state.LinkPreview, showImage 
 								return core.Icon{
 									SVG: lucide.Link(),
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 18, Color: a.palette().Overlay0}
+										return core.Style{FontSize: 18, Color: a.palette().TextFaint}
 									},
 								}
 							},
@@ -252,12 +252,12 @@ func (a *App) linkPreviewSummary(previewAt func() *state.LinkPreview, showImage 
 					When: func() bool { return detail() != "" },
 					Then: func(*core.Scope) core.Node {
 						return text(detail, func() core.Style {
-							return core.Style{FontSize: textPt(12.5), Color: a.palette().Subtext1}
+							return core.Style{FontSize: textPt(12.5), Color: a.palette().TextSecondary}
 						})
 					},
 				},
 				text(host, func() core.Style {
-					return core.Style{FontSize: textPt(12), Color: a.palette().Subtext0}
+					return core.Style{FontSize: textPt(12), Color: a.palette().TextMuted}
 				}),
 			},
 		},

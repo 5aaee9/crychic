@@ -117,7 +117,7 @@ func hexRGB(c core.Color) string {
 func backdropSVGs(p Palette) []*core.SVG {
 	key := backdropCacheKey{
 		accents: p.Backdrop,
-		stroke:  p.Overlay1,
+		stroke:  p.TextSubtle,
 		light:   !p.View.Dark(),
 	}
 

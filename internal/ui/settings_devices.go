@@ -46,7 +46,7 @@ func (s *settingsState) devicesPage(cx *core.Scope) core.Node {
 					return core.Text{
 						ContentFunc: func() string { return locales.SettingsDevicesEmpty(cx) },
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.palette().Subtext0}
+							return core.Style{FontSize: 13, Color: a.palette().TextMuted}
 						},
 					}
 				}
@@ -102,7 +102,7 @@ func (a *App) inactiveDevicesGroup(cx *core.Scope, inactive []matrix.OwnDeviceIn
 				}
 				return lucide.ChevronDown()
 			},
-			StyleFunc: func() core.Style { return core.Style{FontSize: 16, Color: a.palette().Subtext1} },
+			StyleFunc: func() core.Style { return core.Style{FontSize: 16, Color: a.palette().TextSecondary} },
 		}),
 		func() { expanded.Set(!expanded.GetUntracked()) },
 	)
@@ -162,7 +162,7 @@ func (a *App) ownDeviceRow(cx *core.Scope, d matrix.OwnDeviceInfo) core.Node {
 						ContentFunc: subFn,
 						MaxLines:    1,
 						StyleFunc: func() core.Style {
-							return core.Style{FontFamily: core.FontMonospace, FontSize: 11.5, Color: a.palette().Subtext0}
+							return core.Style{FontFamily: core.FontMonospace, FontSize: 11.5, Color: a.palette().TextMuted}
 						},
 					},
 				},
@@ -171,7 +171,7 @@ func (a *App) ownDeviceRow(cx *core.Scope, d matrix.OwnDeviceInfo) core.Node {
 			adwRowTrailingIcon(core.Icon{
 				SVG: lucide.ChevronRight(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 16, Color: a.palette().Subtext1}
+					return core.Style{FontSize: 16, Color: a.palette().TextSecondary}
 				},
 			}),
 		},

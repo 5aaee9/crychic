@@ -13,14 +13,14 @@ import (
 // Palette holds the scheme's colors under the names the UI used before
 // theme.Roles; it goes once every reader uses Roles.
 type Palette struct {
-	Fill         core.Color
-	FillStrong   core.Color
-	FillStronger core.Color
-	Overlay0     core.Color
-	Overlay1     core.Color
-	Subtext0     core.Color
-	Subtext1     core.Color
-	Text         core.Color
+	Fill          core.Color
+	FillStrong    core.Color
+	FillStronger  core.Color
+	TextFaint     core.Color
+	TextSubtle    core.Color
+	TextMuted     core.Color
+	TextSecondary core.Color
+	Text          core.Color
 
 	Blue   core.Color
 	Green  core.Color
@@ -53,38 +53,38 @@ type Palette struct {
 // paletteOf lays out roles as a Palette.
 func paletteOf(r theme.Roles) Palette {
 	return Palette{
-		Fill:         r.Fill,
-		FillStrong:   r.FillStrong,
-		FillStronger: r.FillStronger,
-		Overlay0:     r.TextFaint,
-		Overlay1:     r.TextSubtle,
-		Subtext0:     r.TextMuted,
-		Subtext1:     r.TextSecondary,
-		Text:         r.Text,
-		Blue:         r.Accent,
-		Green:        r.Success,
-		Yellow:       r.Warning,
-		Red:          r.Danger,
-		Info:         r.Info,
-		Rail:         r.Rail,
-		Sidebar:      r.Sidebar,
-		View:         r.View,
-		Card:         r.Card,
-		Popover:      r.Popover,
-		Field:        r.Field,
-		Hover:        r.Hover,
-		Active:       r.Active,
-		AccentFG:     r.OnAccent,
-		AccentHover:  r.AccentHover,
-		Hairline:     r.Hairline,
-		Border:       r.Border,
-		FocusRing:    r.Focus,
-		SelectionBG:  r.Selection,
-		Shadow:       r.Shadow,
-		Raised:       r.Raised,
-		Users:        r.Identity,
-		OnIdentity:   r.OnIdentity,
-		Backdrop:     r.Backdrop,
+		Fill:          r.Fill,
+		FillStrong:    r.FillStrong,
+		FillStronger:  r.FillStronger,
+		TextFaint:     r.TextFaint,
+		TextSubtle:    r.TextSubtle,
+		TextMuted:     r.TextMuted,
+		TextSecondary: r.TextSecondary,
+		Text:          r.Text,
+		Blue:          r.Accent,
+		Green:         r.Success,
+		Yellow:        r.Warning,
+		Red:           r.Danger,
+		Info:          r.Info,
+		Rail:          r.Rail,
+		Sidebar:       r.Sidebar,
+		View:          r.View,
+		Card:          r.Card,
+		Popover:       r.Popover,
+		Field:         r.Field,
+		Hover:         r.Hover,
+		Active:        r.Active,
+		AccentFG:      r.OnAccent,
+		AccentHover:   r.AccentHover,
+		Hairline:      r.Hairline,
+		Border:        r.Border,
+		FocusRing:     r.Focus,
+		SelectionBG:   r.Selection,
+		Shadow:        r.Shadow,
+		Raised:        r.Raised,
+		Users:         r.Identity,
+		OnIdentity:    r.OnIdentity,
+		Backdrop:      r.Backdrop,
 	}
 }
 

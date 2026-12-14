@@ -345,7 +345,7 @@ func (s *settingsState) licensesPage(cx *core.Scope) core.Node {
 		return adwRowTrailingIcon(core.Icon{
 			SVG: lucide.ChevronRight(),
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 15, Color: s.app.palette().Subtext1}
+				return core.Style{FontSize: 15, Color: s.app.palette().TextSecondary}
 			},
 		})
 	}
@@ -427,7 +427,7 @@ func (s *settingsState) licenseDetailPage(cx *core.Scope) core.Node {
 						FontFamily:     core.FontMonospace,
 						FontSize:       12,
 						LineHeight:     18,
-						Color:          p.Subtext0,
+						Color:          p.TextMuted,
 						SelectionColor: p.SelectionBG,
 						Margin:         core.Edges{Bottom: 12},
 					}

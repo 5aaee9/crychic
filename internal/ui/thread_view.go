@@ -339,7 +339,7 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 								Then: func(cx *core.Scope) core.Node {
 									return core.View{
 										Style:    core.Style{AlignItems: core.AlignCenter, Padding: edgesXY(0, 8)},
-										Children: []core.Node{nsui.Spinner{Size: 16, LineWidth: 2, Tint: func() core.Color { return a.palette().Subtext0 }}},
+										Children: []core.Node{nsui.Spinner{Size: 16, LineWidth: 2, Tint: func() core.Color { return a.palette().TextMuted }}},
 									}
 								},
 							},

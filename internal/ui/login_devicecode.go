@@ -57,7 +57,7 @@ func (a *App) deviceCodeStep(cx *core.Scope, code matrix.DeviceCode, onCancel fu
 						core.Text{
 							ContentFunc: func() string { return locales.LoginWaitingApproval(cx) },
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 12.5, Color: a.palette().Subtext0}
+								return core.Style{FontSize: 12.5, Color: a.palette().TextMuted}
 							},
 						},
 					},

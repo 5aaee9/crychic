@@ -56,7 +56,7 @@ func buildInputMenuCSS(p Palette) string {
 	text := gtkCSSRGBA(p.Text)
 	hover := gtkCSSRGBA(p.Hover)
 	active := gtkCSSRGBA(p.Active)
-	muted := gtkCSSRGBA(p.Overlay0)
+	muted := gtkCSSRGBA(p.TextFaint)
 	hairline := gtkCSSRGBA(p.Hairline)
 
 	return fmt.Sprintf(`

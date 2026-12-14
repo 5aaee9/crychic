@@ -204,7 +204,7 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 						StyleFunc: func() core.Style {
 							return core.Style{
 								FontSize: 11.5,
-								Color:    a.palette().Overlay1,
+								Color:    a.palette().TextSubtle,
 							}
 						},
 					},
@@ -235,7 +235,7 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 						StyleFunc: func() core.Style {
 							return core.Style{
 								FontSize:   14,
-								Color:      a.palette().Overlay1,
+								Color:      a.palette().TextSubtle,
 								FlexShrink: core.NoShrink,
 							}
 						},
@@ -371,7 +371,7 @@ func (a *App) accountSwitcherContent(cx *core.Scope, confirmLogout *core.Signal[
 					SVG: icon(),
 					StyleFunc: func() core.Style {
 						p := a.palette()
-						c := p.Subtext1
+						c := p.TextSecondary
 						if destructive {
 							c = p.Red
 						}
@@ -592,7 +592,7 @@ func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSumma
 						StyleFunc: func() core.Style {
 							return core.Style{
 								FontSize: 11.5,
-								Color:    a.palette().Subtext0,
+								Color:    a.palette().TextMuted,
 							}
 						},
 					},
@@ -633,7 +633,7 @@ func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSumma
 												Width:        core.Pt(7),
 												Height:       core.Pt(7),
 												CornerRadius: 999,
-												Background:   a.palette().Overlay1,
+												Background:   a.palette().TextSubtle,
 												FlexShrink:   core.NoShrink,
 											}
 										},

@@ -130,13 +130,13 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 									core.Icon{
 										SVG: lucide.Mail(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 28, Color: a.palette().Overlay1}
+											return core.Style{FontSize: 28, Color: a.palette().TextSubtle}
 										},
 									},
 									core.Text{
 										ContentFunc: func() string { return locales.ModNoPendingInvites(cx) },
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13.5, Color: a.palette().Subtext0}
+											return core.Style{FontSize: 13.5, Color: a.palette().TextMuted}
 										},
 									},
 								},
@@ -160,7 +160,7 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 									ContentFunc: func() string { return locales.ModPendingInviteBy(cx, senderName) },
 									MaxLines:    1,
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 12, Color: a.palette().Subtext0}
+										return core.Style{FontSize: 12, Color: a.palette().TextMuted}
 									},
 								}
 							}
@@ -193,7 +193,7 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 										core.Icon{
 											SVG: lucide.Mail(),
 											StyleFunc: func() core.Style {
-												return core.Style{FontSize: 16, Color: a.palette().Subtext1}
+												return core.Style{FontSize: 16, Color: a.palette().TextSecondary}
 											},
 										},
 									},

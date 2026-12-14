@@ -81,7 +81,7 @@ func (a *App) readReceiptsPopover(cx *core.Scope, msgAt func() *state.Message, s
 						return core.Style{
 							FontSize:   11.5,
 							FontWeight: core.FontWeightSemibold,
-							Color:      a.palette().Subtext0,
+							Color:      a.palette().TextMuted,
 							Padding:    edgesXY(10, 4),
 						}
 					},
@@ -151,7 +151,7 @@ func (a *App) readReceiptRow(cx *core.Scope, item func() state.Receipt, onPress 
 				ContentFunc: func() string { return formatSidebarTimestamp(locales.For(cx), item().Timestamp) },
 				MaxLines:    1,
 				StyleFunc: func() core.Style {
-					return core.Style{FlexShrink: core.NoShrink, FontSize: 11.5, Color: a.palette().Overlay1}
+					return core.Style{FlexShrink: core.NoShrink, FontSize: 11.5, Color: a.palette().TextSubtle}
 				},
 			},
 		},

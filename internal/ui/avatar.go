@@ -168,7 +168,7 @@ func (a *App) adwAvatarWithPresence(
 					return core.View{
 						StyleFunc: func() core.Style {
 							p := a.palette()
-							bg := p.Subtext0
+							bg := p.TextMuted
 							switch presence() {
 							case state.PresenceOnline:
 								bg = p.Green

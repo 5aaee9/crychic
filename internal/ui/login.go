@@ -412,7 +412,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 																	return core.Icon{
 																		SVG: lucide.ChevronRight(),
 																		StyleFunc: func() core.Style {
-																			return core.Style{FontSize: 16, Color: a.palette().Overlay1}
+																			return core.Style{FontSize: 16, Color: a.palette().TextSubtle}
 																		},
 																	}
 																},
@@ -496,7 +496,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 																			return core.Style{
 																				FontFamily: core.FontMonospace,
 																				FontSize:   13,
-																				Color:      a.palette().Overlay1,
+																				Color:      a.palette().TextSubtle,
 																			}
 																		},
 																	},
@@ -506,7 +506,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 																			return core.Style{
 																				FontFamily: core.FontMonospace,
 																				FontSize:   13,
-																				Color:      a.palette().Overlay0,
+																				Color:      a.palette().TextFaint,
 																				Margin:     edgesXY(2, 0),
 																			}
 																		},
@@ -576,7 +576,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 															StyleFunc: func() core.Style {
 																return core.Style{
 																	FontSize: 12.5,
-																	Color:    a.palette().Subtext0,
+																	Color:    a.palette().TextMuted,
 																}
 															},
 														},
@@ -626,7 +626,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 															core.Text{
 																ContentFunc: func() string { return locales.CommonOr(cx) },
 																StyleFunc: func() core.Style {
-																	return core.Style{FontSize: 12, Color: a.palette().Overlay1}
+																	return core.Style{FontSize: 12, Color: a.palette().TextSubtle}
 																},
 															},
 															core.View{StyleFunc: func() core.Style {

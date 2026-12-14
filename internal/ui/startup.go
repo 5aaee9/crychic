@@ -65,7 +65,7 @@ func (a *App) startupView(cx *core.Scope) core.Node {
 									return core.Group{
 										core.Text{
 											ContentFunc: func() string { return locales.StartupUnlockFailedDesc(cx) },
-											StyleFunc:   func() core.Style { return core.Style{FontSize: 13.5, Color: a.palette().Subtext0} },
+											StyleFunc:   func() core.Style { return core.Style{FontSize: 13.5, Color: a.palette().TextMuted} },
 										},
 										nsui.Button{
 											TextFunc: func() string { return locales.CommonRetry(cx) },
