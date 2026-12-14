@@ -224,6 +224,7 @@ roomCopyAddress: 复制地址
 roomCopiedAddress: 已复制地址
 roomCopyID: 复制房间 ID
 roomCopiedID: 已复制房间 ID
+roomPillRemove: "移除{name}"
 roomLabel: "房间 {name}"
 roomMessageLabel: "{name} 中的消息"
 roomClickToJoin: "{target}\n点击加入"

@@ -580,6 +580,7 @@ type adwEntityPillOptions struct {
 	TextFunc    func() string
 	RoundedRect func() bool // rounded rectangle matching small space icon instead of capsule
 	Leading     core.Node
+	Trailing    core.Node
 }
 
 // adwEntityPill renders the shared interactive pill chrome used by user, room,
@@ -638,6 +639,7 @@ func (a *App) adwEntityPill(opts adwEntityPillOptions) core.Node {
 					}
 				},
 			},
+			opts.Trailing,
 		},
 	}
 }
@@ -802,6 +804,7 @@ func (a *App) adwUserPill(cx *core.Scope, opts adwUserPillOptions) core.Node {
 // adwRoomPillOptions configures an interactive Libadwaita room or space pill.
 type adwRoomPillOptions struct {
 	TextScale     func() float32
+	OnRemove      func()
 	Target        func() string // Matrix room/space alias (#alias:server) or room ID (!id:server)
 	FallbackLabel func() string
 	LabelFormat   func(name string) string
@@ -813,7 +816,8 @@ type adwRoomPillOptions struct {
 }
 
 type resolvedRoomPill struct {
-	joined   bool
+	known    bool
+	left     bool
 	roomID   id.RoomID
 	alias    id.RoomAlias
 	isSpace  bool
@@ -826,7 +830,7 @@ type resolvedRoomPill struct {
 
 // adwRoomPill renders a unified interactive room or space pill matching
 // adwUserPill (16pt avatar or neutral # badge + truncated name, 160pt max).
-// Left-click opens a joined room/space (jumping to EventID when set) or opens
+// Left-click opens a known room/space (jumping to EventID when set) or opens
 // Join Room pre-filled for an unjoined target; right-click opens the
 // room/space context menu.
 func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
@@ -855,30 +859,35 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 
 		if a.store != nil && target != "" {
 			a.store.WithRLock(func(st *state.Store) {
-				if r, ok := st.Rooms[id.RoomID(target)]; ok && r != nil {
-					res.joined = true
-					res.roomID = r.ID
-					res.alias = r.CanonicalAlias
-					res.isSpace = r.IsSpace
-					res.name = r.Name
-					res.abbr = r.Abbr
-					res.mxc = r.AvatarMXC
-					res.colorIdx = r.ColorIndex
-					return
-				}
-				for _, r := range st.Rooms {
-					if r != nil && r.CanonicalAlias != "" && strings.EqualFold(string(r.CanonicalAlias), target) {
-						res.joined = true
-						res.roomID = r.ID
-						res.alias = r.CanonicalAlias
-						res.isSpace = r.IsSpace
-						res.name = r.Name
-						res.abbr = r.Abbr
-						res.mxc = r.AvatarMXC
-						res.colorIdx = r.ColorIndex
-						return
+				r := st.TimelineRoomLocked(res.roomID)
+				if r == nil && res.alias != "" {
+					for _, candidate := range st.Rooms {
+						if candidate != nil && strings.EqualFold(string(candidate.CanonicalAlias), target) {
+							r = candidate
+							break
+						}
+					}
+					if r == nil {
+						for _, candidate := range st.LeftRooms {
+							if candidate != nil && strings.EqualFold(string(candidate.CanonicalAlias), target) {
+								r = &candidate.Room
+								break
+							}
+						}
 					}
 				}
+				if r == nil {
+					return
+				}
+				res.known = true
+				res.left = st.LeftRooms[r.ID] != nil
+				res.roomID = r.ID
+				res.alias = r.CanonicalAlias
+				res.isSpace = r.IsSpace
+				res.name = r.Name
+				res.abbr = r.Abbr
+				res.mxc = r.AvatarMXC
+				res.colorIdx = r.ColorIndex
 			})
 		}
 
@@ -896,9 +905,9 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 		if a.detailsRoom != nil && a.detailsRoom.Get() != "" {
 			a.detailsRoom.Set("")
 		}
-		if r.joined && r.roomID != "" {
+		if r.known && r.roomID != "" {
 			switch {
-			case r.isSpace:
+			case r.isSpace && !r.left:
 				a.navigateSpace(r.roomID)
 			case jump && opts.EventID != "":
 				a.jumpToMessage(r.roomID, opts.EventID)
@@ -925,7 +934,29 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 		return r.name
 	}
 
+	var trailing core.Node
+	if opts.OnRemove != nil {
+		label := func() string { return locales.RoomPillRemove(cx, displayName(resolveRoom())) }
+		trailing = core.View{
+			Role:      core.RoleButton,
+			LabelFunc: label,
+			Tooltip:   a.tooltipFunc(label),
+			OnPress:   func(core.PressEvent) { opts.OnRemove() },
+			StyleFunc: func() core.Style {
+				return core.Style{
+					Width: core.Pt(16), Height: core.Pt(16), FlexShrink: core.NoShrink,
+					CornerRadius: entityPillCapsuleRadius, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+					Hover: &core.Style{Background: a.roles().Hover},
+				}
+			},
+			Children: []core.Node{core.Icon{
+				SVG:       lucide.X(),
+				StyleFunc: func() core.Style { return core.Style{FontSize: 12, Color: a.roles().TextSecondary} },
+			}},
+		}
+	}
 	pill := a.adwEntityPill(adwEntityPillOptions{
+		Trailing:  trailing,
 		TextScale: opts.TextScale,
 		TestID:    opts.TestID,
 		LabelFunc: func() string {
@@ -943,7 +974,7 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 		},
 		Tooltip: func() string {
 			r := resolveRoom()
-			if r.joined {
+			if r.known {
 				idLine := string(r.alias)
 				if idLine == "" {
 					idLine = string(r.roomID)
@@ -966,10 +997,10 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 		TextFunc: func() string { return displayName(resolveRoom()) },
 		RoundedRect: func() bool {
 			r := resolveRoom()
-			return r.joined && r.isSpace
+			return r.known && r.isSpace
 		},
 		Leading: core.Show{
-			When: func() bool { return resolveRoom().joined },
+			When: func() bool { return resolveRoom().known },
 			Then: func(cx *core.Scope) core.Node {
 				return core.Show{
 					When: func() bool { return resolveRoom().isSpace },
@@ -1027,7 +1058,7 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 		nil,
 		pill,
 		core.Show{
-			When: func() bool { return resolveRoom().joined },
+			When: func() bool { return resolveRoom().known },
 			Then: func(cx *core.Scope) core.Node {
 				return core.Group{
 					core.Show{
@@ -1061,7 +1092,7 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 						},
 					),
 					core.Show{
-						When: func() bool { return !resolveRoom().isSpace },
+						When: func() bool { r := resolveRoom(); return !r.isSpace && !r.left },
 						Then: func(cx *core.Scope) core.Node {
 							return a.adwRoomToggleMenuItem(cx, func() id.RoomID { return resolveRoom().roomID }, roomFavouriteToggle)
 						},
@@ -1102,7 +1133,7 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 						a.openReportRoom(r.roomID, r.isSpace)
 					}),
 					core.Show{
-						When: func() bool { return !resolveRoom().isSpace },
+						When: func() bool { r := resolveRoom(); return !r.isSpace && !r.left },
 						Then: func(menuCx *core.Scope) core.Node {
 							return core.Group{
 								a.adwContextMenuSeparator(),

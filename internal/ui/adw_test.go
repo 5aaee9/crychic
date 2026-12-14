@@ -6,12 +6,35 @@ package ui
 import (
 	"testing"
 
+	"maunium.net/go/mautrix/id"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
 	"crychic/internal/state"
 )
+
+func TestRoomPillLeftRoomAndRemoval(t *testing.T) {
+	const rid = "!old:example.org"
+	st := state.NewStore()
+	st.LeftRooms[rid] = &state.LeftRoom{Room: state.Room{ID: rid, Name: "Archive"}}
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	var opened id.RoomID
+	a.onSelectRoom = func(room id.RoomID) { opened = room }
+	removed := 0
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		return a.adwRoomPill(cx, adwRoomPillOptions{Target: func() string { return rid }, OnRemove: func() { removed++ }, TestID: "room"})
+	}, nsgotest.Size(320, 120))
+	app.Press("label:Remove Archive")
+	if removed != 1 || opened != "" {
+		t.Fatalf("remove: removed=%d opened=%q", removed, opened)
+	}
+	app.Press("id:room")
+	if removed != 1 || opened != rid {
+		t.Fatalf("open: removed=%d opened=%q", removed, opened)
+	}
+}
 
 func TestAdwButtonsFaceFillsBounds(t *testing.T) {
 	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), state.NewStore())

@@ -310,6 +310,7 @@ roomCopyAddress: Copy Address
 roomCopiedAddress: Copied address
 roomCopyID: Copy Room ID
 roomCopiedID: Copied room ID
+roomPillRemove: "Remove {name}"
 roomLabel: "Room {name}"
 roomMessageLabel: "Message in {name}"
 roomClickToJoin: "{target}\nClick to join"
