@@ -8,6 +8,7 @@ import (
 	"math"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/base/textview/highlight"
@@ -70,6 +71,16 @@ func formatNewMessagesLabel(msgs locales.Messages, count int) string {
 	return msgs.ChatNewMessages(count)
 }
 
+// Rate-limit failed attempts without delaying successful pages or adding
+// another second after a slow network failure.
+func loadChatPage(rid id.RoomID, load func(context.Context, id.RoomID) error, rearm func(id.RoomID)) {
+	started := time.Now()
+	if err := load(context.Background(), rid); err != nil {
+		time.Sleep(time.Second - time.Since(started))
+		rearm(rid)
+	}
+}
+
 func (a *App) chatPane(cx *core.Scope) core.Node {
 	currentRoom := func() state.Room {
 		_ = a.rev.Get()
@@ -122,27 +133,16 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 		a.store.WithRLock(func(st *state.Store) {
 			focused = st.FocusedTimelines[rid] != nil
 		})
-		go func() {
-			var err error
-			if focused {
-				err = a.matrix.PaginateFocusedOlder(context.Background(), rid)
-			} else {
-				err = a.matrix.PaginateOlder(context.Background(), rid)
-			}
-			if err != nil {
-				a.chatView.RearmLoadMoreAtStart(rid)
-			}
-		}()
+		load := a.matrix.PaginateOlder
+		if focused {
+			load = a.matrix.PaginateFocusedOlder
+		}
+		go loadChatPage(rid, load, a.chatView.RearmLoadMoreAtStart)
 	})
 	a.chatView.SetOnLoadMoreAtEnd(func(rid id.RoomID) {
-		if a.matrix == nil {
-			return
+		if a.matrix != nil {
+			go loadChatPage(rid, a.matrix.PaginateFocusedNewer, a.chatView.RearmLoadMoreAtEnd)
 		}
-		go func() {
-			if err := a.matrix.PaginateFocusedNewer(context.Background(), rid); err != nil {
-				a.chatView.RearmLoadMoreAtEnd(rid)
-			}
-		}()
 	})
 	a.bindChatAutoFollowEffects(cx)
 

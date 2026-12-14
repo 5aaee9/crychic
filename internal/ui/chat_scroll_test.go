@@ -4,11 +4,13 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"slices"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -437,6 +439,27 @@ func TestLoadMoreAtTopWhenRowsFitViewport(t *testing.T) {
 	if len(loads) != 2 {
 		t.Fatalf("timeline filling the viewport loaded without a scroll: %d loads, want 2", len(loads))
 	}
+}
+
+func TestChatPageFailureCooldown(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		for _, delay := range []time.Duration{0, 250 * time.Millisecond, 2 * time.Second} {
+			start := time.Now()
+			rearmed := false
+			loadChatPage("!retry:example.org", func(context.Context, id.RoomID) error {
+				time.Sleep(delay)
+				return context.DeadlineExceeded
+			}, func(id.RoomID) {
+				rearmed = true
+				if got, want := time.Since(start), max(time.Second, delay); got != want {
+					t.Errorf("failure after %v: rearmed at %v, want %v", delay, got, want)
+				}
+			})
+			if !rearmed {
+				t.Fatal("pagination not rearmed")
+			}
+		}
+	})
 }
 
 func TestRearmLoadMoreAtStartRetriesOnNextScroll(t *testing.T) {
