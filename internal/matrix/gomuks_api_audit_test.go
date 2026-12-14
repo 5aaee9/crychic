@@ -89,7 +89,7 @@ func TestGomuksAPIAudit(t *testing.T) {
 		"Paginate":                       {skipped, "client_paginate.go uses HiClient.Paginate directly"},
 		"PaginateManual":                 {skipped, "focused.go calls HiClient.PaginateManual directly"},
 		"PaginateServer":                 {used, "history_search.go"},
-		"PauseSync":                      {skipped, "Sync runs for the session lifetime"},
+		"PauseSync":                      {used, "client_session.go and client_session2.go"},
 		"PresenceRetryAfter":             {used, "presence.go"},
 		"PresenceUnsupported":            {used, "client_presence.go"},
 		"ProcessCommand":                 {skipped, "commands.go routes local commands via HiClient.SendMessage"},

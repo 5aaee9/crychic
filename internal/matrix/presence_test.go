@@ -135,8 +135,12 @@ func newPresenceTestService(t *testing.T, serverURL string, self id.UserID, mode
 		presenceInflight: make(map[id.UserID]bool),
 	}
 	hc.SyncHooks.Presence = s.ingestPresence
+	hc.SyncHooks.PresencePublished = func(p event.Presence) { s.lastPresence.Store(p) }
 	s.seedInitialPresence()
-	t.Cleanup(s.stopPresenceLoop)
+	t.Cleanup(func() {
+		s.stopPresenceLoop()
+		s.stopPresenceRetry(true)
+	})
 	return s
 }
 
@@ -408,4 +412,110 @@ func TestIngestPresenceStampsTTLAndSurvivesClearState(t *testing.T) {
 			t.Fatalf("after ClearState: presence=%v status=%q", st.Presence[self], st.StatusMessages[self])
 		}
 	})
+}
+
+func TestRefreshPresenceRateLimitConverges(t *testing.T) {
+	const self = id.UserID("@me:example.org")
+	var (
+		mu       sync.Mutex
+		putCount int
+		lastSent event.Presence
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`{"presence":"online","status_msg":""}`))
+			return
+		}
+		var body struct {
+			Presence event.Presence `json:"presence"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		mu.Lock()
+		putCount++
+		n := putCount
+		if n > 1 {
+			lastSent = body.Presence
+		}
+		mu.Unlock()
+		if n == 1 {
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = w.Write([]byte(`{"errcode":"M_LIMIT_EXCEEDED","error":"Too many requests","retry_after_ms":40}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{}`))
+	}))
+	defer srv.Close()
+
+	s := newPresenceTestService(t, srv.URL, self, config.PresenceAutomatic, false)
+	// Configure high client retries to verify refreshPresence disables mautrix retries.
+	s.client.Client.DefaultHTTPRetries = 4
+	s.client.Client.DefaultHTTPBackoff = 500 * time.Millisecond
+
+	s.SetIdle(true)
+
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		mu.Lock()
+		done := putCount == 2 && lastSent == event.PresenceUnavailable
+		mu.Unlock()
+		if done {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	mu.Lock()
+	gotCount, gotSent := putCount, lastSent
+	mu.Unlock()
+	if gotCount != 2 || gotSent != event.PresenceUnavailable {
+		t.Fatalf("got putCount=%d lastSent=%q, want 2 and unavailable", gotCount, gotSent)
+	}
+	if got, _ := s.lastPresence.Load().(event.Presence); got != event.PresenceUnavailable {
+		t.Fatalf("lastPresence = %q, want unavailable", got)
+	}
+}
+
+func TestPublishOfflineNoRetryAndSkipsCooldownOrOffline(t *testing.T) {
+	const self = id.UserID("@me:example.org")
+	var puts atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`{"presence":"online","status_msg":""}`))
+			return
+		}
+		puts.Add(1)
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = w.Write([]byte(`{"errcode":"M_LIMIT_EXCEEDED","error":"Too many requests","retry_after_ms":300}`))
+	}))
+	defer srv.Close()
+
+	s := newPresenceTestService(t, srv.URL, self, config.PresenceAutomatic, false)
+	s.client.Client.DefaultHTTPRetries = 4
+	s.client.Client.DefaultHTTPBackoff = 500 * time.Millisecond
+
+	start := time.Now()
+	s.publishOffline(t.Context())
+	if elapsed := time.Since(start); elapsed > 250*time.Millisecond {
+		t.Fatalf("publishOffline waited %v, expected no retry backoff", elapsed)
+	}
+	if got := puts.Load(); got != 1 {
+		t.Fatalf("publishOffline puts = %d, want 1", got)
+	}
+	if s.client.PresenceRetryAfter() <= 0 {
+		t.Fatal("expected active cooldown after 429")
+	}
+
+	// A second publishOffline during cooldown skips the PUT entirely.
+	s.publishOffline(t.Context())
+	if got := puts.Load(); got != 1 {
+		t.Fatalf("publishOffline during cooldown sent PUT: puts=%d, want 1", got)
+	}
+
+	// A service already in offline mode skips publishOffline without any request.
+	offlineSvc := newPresenceTestService(t, srv.URL, self, config.PresenceOffline, false)
+	offlineSvc.publishOffline(t.Context())
+	if got := puts.Load(); got != 1 {
+		t.Fatalf("offline mode publishOffline sent PUT: puts=%d, want 1", got)
+	}
 }

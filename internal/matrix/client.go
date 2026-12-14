@@ -118,6 +118,9 @@ type Service struct {
 	presencePollCancel   context.CancelFunc
 	presencePollDone     chan struct{}
 	presencePollInterval time.Duration
+	presenceRetryMu      sync.Mutex
+	presenceRetryTimer   *time.Timer
+	presenceStopped      bool
 	// loggingOut makes Logout single-flight. A second caller returns at once
 	// instead of waiting, because hicli calls Logout via LogoutFunc from inside
 	// the sync that the running Logout is stopping.
@@ -271,12 +274,13 @@ func (s *Service) openClient(ctx context.Context, secrets secretstore.Store) err
 	s.seedInitialPresence()
 	s.client.SetKeyBackupUploadEnabled(false)
 	s.client.SyncHooks = hicli.SyncHooks{
-		DesiredPresence: s.desiredPresence,
-		BeginBatch:      s.beginSyncBatch,
-		EndBatch:        s.endSyncBatch,
-		Failed:          s.syncFailed,
-		Committed:       resumeKeyBackupUploads(s.client),
-		Presence:        s.ingestPresence,
+		DesiredPresence:   s.desiredPresence,
+		BeginBatch:        s.beginSyncBatch,
+		EndBatch:          s.endSyncBatch,
+		Failed:            s.syncFailed,
+		Committed:         resumeKeyBackupUploads(s.client),
+		Presence:          s.ingestPresence,
+		PresencePublished: func(p event.Presence) { s.lastPresence.Store(p) },
 		DevicesChanged: func(users []id.UserID) {
 			go func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

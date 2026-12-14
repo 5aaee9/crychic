@@ -8,10 +8,12 @@ import (
 	"strings"
 	"time"
 
+	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/hicli"
 	"crychic/internal/state"
 )
 
@@ -153,6 +155,38 @@ func (s *Service) stopPresenceLoop() {
 	}
 }
 
+func (s *Service) stopPresenceRetry(permanent bool) {
+	s.presenceRetryMu.Lock()
+	defer s.presenceRetryMu.Unlock()
+	if permanent {
+		s.presenceStopped = true
+	}
+	if s.presenceRetryTimer != nil {
+		s.presenceRetryTimer.Stop()
+		s.presenceRetryTimer = nil
+	}
+}
+
+func (s *Service) schedulePresenceRetry(delay time.Duration) {
+	s.presenceRetryMu.Lock()
+	defer s.presenceRetryMu.Unlock()
+	if s.presenceStopped {
+		return
+	}
+	if s.presenceRetryTimer != nil {
+		s.presenceRetryTimer.Stop()
+	}
+	s.presenceRetryTimer = time.AfterFunc(max(delay, time.Millisecond), func() {
+		s.presenceRetryMu.Lock()
+		stopped := s.presenceStopped
+		s.presenceRetryTimer = nil
+		s.presenceRetryMu.Unlock()
+		if !stopped {
+			s.refreshPresence()
+		}
+	})
+}
+
 // refreshPresence publishes the desired presence when it changed. The next
 // sync request carries it too, but the explicit update shows it right away
 // instead of after the current long poll ends.
@@ -161,18 +195,30 @@ func (s *Service) refreshPresence() {
 		return
 	}
 	next := s.desiredPresence()
+	if cur, _ := s.lastPresence.Load().(event.Presence); cur == next {
+		s.stopPresenceRetry(false)
+		return
+	}
+	if wait := s.client.PresenceRetryAfter(); wait > 0 {
+		s.schedulePresenceRetry(wait)
+		return
+	}
+	s.stopPresenceRetry(false)
 	prev := s.lastPresence.Swap(next)
 	if prev == next {
 		return
 	}
 	prevPresence, _ := prev.(event.Presence)
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		ctx, cancel := context.WithTimeout(mautrix.WithMaxRetries(context.Background(), 0), 15*time.Second)
 		defer cancel()
 		if err := s.publishPresence(ctx, "", nil); err != nil {
 			s.lastPresence.CompareAndSwap(next, prevPresence)
 			if isPresenceUnsupportedError(err) {
 				s.log.Debug().Err(err).Str("presence", string(next)).Msg("Presence endpoint unsupported")
+			} else if retryAfter, limited := hicli.PresenceRateLimitDelay(err); limited {
+				s.log.Debug().Err(err).Str("presence", string(next)).Dur("retry_after", retryAfter).Msg("Presence update rate limited, retrying later")
+				s.schedulePresenceRetry(max(s.client.PresenceRetryAfter(), retryAfter))
 			} else {
 				s.log.Warn().Err(err).Str("presence", string(next)).Msg("Failed to publish presence")
 			}
@@ -181,14 +227,20 @@ func (s *Service) refreshPresence() {
 }
 
 // publishOffline tells the homeserver this device went offline, before the
-// client stops on exit or logout. It is best effort.
+// client stops on exit or logout. It is best effort and never retries on 429.
 func (s *Service) publishOffline(ctx context.Context) {
-	if !s.client.IsLoggedIn() || s.isPresenceUnsupported() {
+	if s.client == nil || !s.client.IsLoggedIn() || s.isPresenceUnsupported() {
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, offlinePublishTimeout)
+	if last, _ := s.lastPresence.Load().(event.Presence); last == event.PresenceOffline {
+		return
+	}
+	if s.client.PresenceRetryAfter() > 0 {
+		return
+	}
+	pubCtx, cancel := context.WithTimeout(mautrix.WithMaxRetries(ctx, 0), offlinePublishTimeout)
 	defer cancel()
-	if err := s.publishPresence(ctx, event.PresenceOffline, nil); err != nil {
+	if err := s.publishPresence(pubCtx, event.PresenceOffline, nil); err != nil {
 		s.log.Debug().Err(err).Msg("Failed to publish offline presence")
 	}
 }

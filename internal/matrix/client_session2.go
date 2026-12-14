@@ -103,10 +103,12 @@ func (s *Service) shutdownAndRevoke(ctx context.Context) {
 	s.stopToDevicePoll()
 	s.stopScheduledCheck()
 	s.stopPresenceLoop()
+	s.stopPresenceRetry(false)
 	// hicli's Stop closes the database the searches use.
 	s.resetHistorySearch()
 	s.resetLinkPreviewPrefetch()
 	if cli := s.client; cli != nil {
+		cli.PauseSync()
 		s.publishOffline(ctx)
 		cli.Stop()
 		deleteDeviceNotificationSettings(ctx, cli, s.log)

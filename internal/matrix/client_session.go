@@ -436,10 +436,12 @@ func (s *Service) Stop() {
 	s.flushRecentEmojiOnExit()
 	s.stopToDevicePoll()
 	s.stopPresenceLoop()
+	s.stopPresenceRetry(true)
 	// hicli's Stop closes the database the searches use.
 	s.resetHistorySearch()
 	s.resetLinkPreviewPrefetch()
 	if s.client != nil {
+		s.client.PauseSync()
 		s.publishOffline(context.Background())
 		s.client.Stop()
 	}
