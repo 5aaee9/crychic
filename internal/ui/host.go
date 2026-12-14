@@ -159,15 +159,22 @@ func (a *App) setAppearance(cx *core.Scope, mode config.AppearanceMode) {
 	})
 }
 
-// setSchemes chooses the color scheme variants shown in light and dark.
-func (a *App) setSchemes(light, dark string) {
-	if a.lightScheme != nil {
-		a.lightScheme.Set(light)
-		a.darkScheme.Set(dark)
+// setScheme chooses the color scheme variant shown in one appearance.
+func (a *App) setScheme(dark bool, id string) {
+	if a.darkScheme != nil {
+		if dark {
+			a.darkScheme.Set(id)
+		} else {
+			a.lightScheme.Set(id)
+		}
 	}
 	a.prefsStore.Save(func(p *config.Preferences) {
 		p.Theme = ""
-		p.LightScheme, p.DarkScheme = light, dark
+		if dark {
+			p.DarkScheme = id
+		} else {
+			p.LightScheme = id
+		}
 	})
 }
 

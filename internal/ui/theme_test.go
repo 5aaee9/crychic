@@ -143,7 +143,8 @@ func TestAppAppearanceSystemAndSchemeSwitching(t *testing.T) {
 		t.Fatalf("toggleTheme did not preserve scheme/accent: %+v", got)
 	}
 
-	a.setSchemes("rose-pine-dawn", "rose-pine")
+	a.setScheme(false, "rose-pine-dawn")
+	a.setScheme(true, "rose-pine")
 	a.setAccentColor(config.AccentMauve)
 	app.Advance(0)
 	if got := rcx.Theme().Light.Background; got != schemeRoles("Rosé Pine", false, config.AccentMauve).View {
@@ -164,17 +165,32 @@ func TestAppearanceSettingsControls(t *testing.T) {
 	a.openSettingsTab("interface")
 	app.Advance(0)
 
-	app.Press("text:Light")
+	app.Press("text:Light >> nth=0")
 	app.Advance(0)
 	if a.isDark() || ps.Get().Appearance != config.AppearanceLight {
 		t.Fatalf("after clicking Light: dark=%v prefs=%+v", a.isDark(), ps.Get())
 	}
 
-	app.Press("text:Gruvbox")
+	// The cards follow the light appearance now shown and pick its scheme alone.
+	app.Press("id:scheme-card-gruvbox")
 	app.Advance(0)
-	if ps.Get().DarkScheme != "gruvbox-dark" {
-		t.Fatalf("after clicking Gruvbox: scheme=%q", ps.Get().DarkScheme)
+	if got := ps.Get(); got.LightScheme != "gruvbox-light" || got.DarkScheme != "" {
+		t.Fatalf("after clicking Gruvbox: light=%q dark=%q", got.LightScheme, got.DarkScheme)
 	}
+
+	app.Press("id:settings-scheme-appearance >> text:Dark")
+	app.Advance(0)
+	app.Press("id:scheme-card-tokyo-night")
+	app.Advance(0)
+	app.Press("id:scheme-variant-tokyo-night")
+	app.Advance(0)
+	app.Press("text:Storm")
+	app.Advance(0)
+	if got := ps.Get(); got.LightScheme != "gruvbox-light" || got.DarkScheme != "tokyo-night-storm" || a.isDark() {
+		t.Fatalf("after picking Tokyo Night Storm for dark: light=%q dark=%q dark shown=%v", got.LightScheme, got.DarkScheme, a.isDark())
+	}
+	app.Press("id:settings-scheme-appearance >> text:Light")
+	app.Advance(0)
 
 	app.Press("text:Hard")
 	app.Advance(0)
@@ -196,7 +212,7 @@ func TestAppearanceSettingsControls(t *testing.T) {
 
 	ps.Flush()
 	loaded := config.LoadPreferences(dir)
-	if loaded.Appearance != config.AppearanceSystem || loaded.DarkScheme != "gruvbox-dark" || loaded.Accent != config.AccentMauve {
+	if loaded.Appearance != config.AppearanceSystem || loaded.LightScheme != "gruvbox-light" || loaded.DarkScheme != "tokyo-night-storm" || loaded.Accent != config.AccentMauve {
 		t.Fatalf("reloaded prefs mismatch: %+v", loaded)
 	}
 }

@@ -33,7 +33,13 @@ appearanceAccentDefault:
   description: Option to use the active color scheme's default accent color.
 appearanceVariant:
   message: Variant
-  description: Title of the row that picks a variant (flavor or contrast level) of the selected color scheme in Appearance settings.
+  description: Accessible label of the menu that picks a variant (flavor) of a color scheme in Appearance settings.
+appearanceContrast:
+  message: Contrast
+  description: Title of the row that sets how far apart the color scheme's backgrounds stand, from soft to hard.
+appearanceSchemeFor:
+  message: Color Scheme For
+  description: Accessible label of the Light and Dark toggle that picks which appearance the color scheme cards apply to.
 appearanceContrastHard:
   message: Hard
   description: Color scheme variant with the highest background contrast (as in Gruvbox and Everforest "hard").
