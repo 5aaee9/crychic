@@ -1,0 +1,63 @@
+# Crychic color scheme example. Import it from Settings > Interface > Import
+# Scheme…, or copy it and change the colors.
+#
+# A scheme has a name and a light palette, a dark palette, or both. Each
+# palette names all 26 of Catppuccin's colors as #rrggbb. Crychic derives
+# cards, popovers, fields, hover and selection tints, and the contrast
+# levels from them. Besides the roles noted below, blue, sapphire, teal, green, peach, maroon, pink, mauve, lavender, yellow
+# tell users and rooms apart.
+name: Example
+dark:
+  rosewater: "#f5e0dc"
+  flamingo: "#f2cdcd"
+  pink: "#f5c2e7"
+  mauve: "#cba6f7"
+  red: "#f38ba8"  # danger
+  maroon: "#eba0ac"
+  peach: "#fab387"
+  yellow: "#f9e2af"  # warning
+  green: "#a6e3a1"  # success
+  teal: "#94e2d5"
+  sky: "#89dceb"
+  sapphire: "#74c7ec"  # info
+  blue: "#89b4fa"  # accent
+  lavender: "#b4befe"
+  text: "#cdd6f4"  # body text
+  subtext1: "#bac2de"  # secondary text
+  subtext0: "#a6adc8"  # muted text
+  overlay2: "#9399b2"
+  overlay1: "#7f849c"  # subtle text and scrollbars
+  overlay0: "#6c7086"  # faint glyphs and placeholders
+  surface2: "#585b70"  # strongest neutral fill
+  surface1: "#45475a"  # strong fill, switch tracks
+  surface0: "#313244"  # neutral fill
+  base: "#1e1e2e"  # view background
+  mantle: "#181825"  # sidebar
+  crust: "#11111b"  # rail, and text on avatars
+light:
+  rosewater: "#dc8a78"
+  flamingo: "#dd7878"
+  pink: "#ea76cb"
+  mauve: "#8839ef"
+  red: "#d20f39"  # danger
+  maroon: "#e64553"
+  peach: "#fe640b"
+  yellow: "#df8e1d"  # warning
+  green: "#40a02b"  # success
+  teal: "#179299"
+  sky: "#04a5e5"
+  sapphire: "#209fb5"  # info
+  blue: "#1e66f5"  # accent
+  lavender: "#7287fd"
+  text: "#4c4f69"  # body text
+  subtext1: "#5c5f77"  # secondary text
+  subtext0: "#6c6f85"  # muted text
+  overlay2: "#7c7f93"
+  overlay1: "#8c8fa1"  # subtle text and scrollbars
+  overlay0: "#9ca0b0"  # faint glyphs and placeholders
+  surface2: "#acb0be"  # strongest neutral fill
+  surface1: "#bcc0cc"  # strong fill, switch tracks
+  surface0: "#ccd0da"  # neutral fill
+  base: "#eff1f5"  # view background
+  mantle: "#e6e9ef"  # sidebar
+  crust: "#dce0e8"  # rail, and text on avatars
