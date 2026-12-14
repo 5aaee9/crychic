@@ -38,7 +38,7 @@
       ];
     };
 
-    vendorHash = "sha256-sEeWN5fXaeSgSseUBRnwY/vHxUndRYyNouXbsDpflp8=";
+    vendorHash = "sha256-Ec9/+YEuw8010aSGhVgLU01mTyEkZPZICVvZW/gYDTA=";
 
     subPackages = [ "cmd/crychic" ];
     # Tests cover internal/... and run once in checks.go instead of per target.
