@@ -168,7 +168,7 @@ func (a *App) videoStage(cx *core.Scope, onLayout func(core.Bounds), openExterna
 		func(ctx context.Context, load videoLoad, _ core.ResourceInfo) (videoSource, error) {
 			media := a.matrix.Media()
 			mxc := load.ref.MXC
-			if path, ok := media.CachedMediaFile(ctx, mxc); ok {
+			if path, ok := media.CachedMediaFile(ctx, load.ref); ok {
 				return videoSource{mxc: mxc, path: path}, nil
 			}
 			if load.stream {

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	"image/draw"
 	"image/jpeg"
 	"image/png"
 	"io"
@@ -209,13 +210,39 @@ func makeThumbnail(raw []byte) *pictureThumbnail {
 	if isSVG(raw) || isAnimatedImage(raw) {
 		return nil
 	}
-	w, h, err := probeImageBytes(context.Background(), raw)
-	if err != nil || max(w, h) <= uploadThumbnailEdge {
+	return scalePicture(context.Background(), raw, uploadThumbnailEdge, false)
+}
+
+// scalePicture does locally what the homeserver's /thumbnail does: fits the
+// still picture in raw within edge pixels a side, or with crop fills an
+// edge-pixel square and cuts off the rest. It returns nil when that leaves
+// the picture as it is or no smaller.
+func scalePicture(ctx context.Context, raw []byte, edge int, crop bool) *pictureThumbnail {
+	w, h, err := probeImageBytes(ctx, raw)
+	if err != nil || w <= 0 || h <= 0 {
 		return nil
 	}
-	rgba, err := decodeImageBytes(context.Background(), raw, uploadThumbnailEdge)
+	long, short := max(w, h), min(w, h)
+	decodeEdge := edge
+	if crop {
+		if w == h && w <= edge {
+			return nil
+		}
+		decodeEdge = min(long, (edge*long+short-1)/short)
+	} else if long <= edge {
+		return nil
+	}
+	decoded, err := decodeImageBytes(ctx, raw, decodeEdge)
 	if err != nil {
 		return nil
+	}
+	rgba := decoded
+	if crop {
+		b := decoded.Bounds()
+		side := min(edge, b.Dx(), b.Dy())
+		x, y := b.Min.X+(b.Dx()-side)/2, b.Min.Y+(b.Dy()-side)/2
+		rgba = image.NewRGBA(image.Rect(0, 0, side, side))
+		draw.Draw(rgba, rgba.Bounds(), decoded, image.Pt(x, y), draw.Src)
 	}
 	var buf bytes.Buffer
 	t := &pictureThumbnail{mime: "image/jpeg", width: rgba.Bounds().Dx(), height: rgba.Bounds().Dy()}
@@ -225,7 +252,7 @@ func makeThumbnail(raw []byte) *pictureThumbnail {
 		t.mime = "image/png"
 		err = png.Encode(&buf, rgba)
 	}
-	if err != nil || buf.Len() >= len(raw) {
+	if err != nil || (!crop && buf.Len() >= len(raw)) {
 		return nil
 	}
 	t.data = buf.Bytes()
@@ -259,6 +286,7 @@ func (m *MediaManager) uploadThumbnail(ctx context.Context, info *event.FileInfo
 	if err != nil {
 		return err
 	}
+	m.keepMediaFile(ctx, mediaFileKey(mxc, file), FileRef{MIME: t.mime}.fileExt(), int64(len(t.data)), bytes.NewReader(t.data))
 	if file != nil {
 		info.ThumbnailFile = file
 	} else {
@@ -303,27 +331,33 @@ func (m *MediaManager) uploadBytesWithProgress(ctx context.Context, data []byte,
 	return mxc, &event.EncryptedFileInfo{EncryptedFile: *enc, URL: mxc}, nil
 }
 
-// keepUploadedFile copies the sent file into the media cache, so playing or
-// saving it does not download it again.
-func (m *MediaManager) keepUploadedFile(mxc id.ContentURIString, filePath string, ref FileRef) {
-	if m.cache == nil || ref.Size > m.cache.MaxBytes() {
-		return
-	}
+// keepUploadedFile copies the sent file into the media cache as the local
+// copy of mxc, so nothing shown from it downloads it again.
+func (m *MediaManager) keepUploadedFile(filePath string, ref FileRef) {
 	in, err := os.Open(filePath)
 	if err != nil {
 		return
 	}
 	defer in.Close()
+	m.keepMediaFile(context.Background(), mediaFileKey(ref.MXC, ref.File), ref.fileExt(), ref.Size, in)
+}
+
+// keepMediaFile stores size bytes of plaintext read from r in the media
+// cache under key, a mediaFileKey.
+func (m *MediaManager) keepMediaFile(ctx context.Context, key, ext string, size int64, r io.Reader) {
+	if m.cache == nil || size > m.cache.MaxBytes() {
+		return
+	}
 	out, err := m.cache.CreateMediaFile()
 	if err != nil {
 		return
 	}
-	_, err = io.Copy(out, in)
+	_, err = io.Copy(out, r)
 	if closeErr := out.Close(); err == nil {
 		err = closeErr
 	}
 	if err == nil {
-		_, err = m.cache.PutMediaFile(context.Background(), mediaFileKey(mxc), ref.fileExt(), out.Name())
+		_, err = m.cache.PutMediaFile(ctx, key, ext, out.Name())
 	}
 	if err != nil {
 		_ = os.Remove(out.Name())
@@ -477,27 +511,21 @@ func (m *MediaManager) UploadMedia(
 		}
 	}
 
-	// Pre-populate the cache the timeline reads, so the sent image renders
-	// immediately.
+	// Put the sent picture in memory, so its row renders without a frame
+	// spent reading the local copy back.
 	if len(raw) > 0 {
 		ref := MediaRef{MXC: mxc, File: content.File, MIME: mimeType, Animated: &info.IsAnimated, Use: MediaInline, Size: InlineImageMaxEdge}
-		shown, shownMIME := raw, mimeType
+		shown := raw
 		if thumb != nil {
 			ref.ThumbMXC, ref.ThumbFile = info.ThumbnailFile.URL, info.ThumbnailFile
-			shown, shownMIME = thumb.data, thumb.mime
+			shown = thumb.data
 		}
 		req := ref.request()
-		if m.cache != nil && int64(len(shown)) <= maxAttachmentCacheBytes {
-			_ = m.cache.PutMedia(context.Background(), req.diskKey, shownMIME, shown)
-		}
 		if mi, err := decodeMedia(context.Background(), shown, req.maxEdge, req.animated, req.pixels); err == nil {
 			m.storeMem(req.memKey, mi)
 		}
-		if orig := mediaOrigDiskKey(mxc, encFile != nil); m.cache != nil && orig != req.diskKey && int64(len(raw)) <= maxAttachmentCacheBytes {
-			_ = m.cache.PutMedia(context.Background(), orig, mimeType, raw)
-		}
 	}
-	m.keepUploadedFile(mxc, filePath, FileRef{MXC: mxc, Name: filename, MIME: mimeType, Size: fileSize})
+	m.keepUploadedFile(filePath, FileRef{MXC: mxc, File: content.File, Name: filename, MIME: mimeType, Size: fileSize})
 
 	return &UploadedMedia{
 		Content: content,

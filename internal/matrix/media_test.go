@@ -9,6 +9,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"hash/crc32"
 	"image"
 	"image/color"
@@ -648,5 +649,91 @@ func TestUploadMediaKeepsSentFile(t *testing.T) {
 		if b, _ := os.ReadFile(got); string(b) != "hello" {
 			t.Fatalf("cached file = %q, want the sent plaintext", b)
 		}
+		if encrypt {
+			other := *up.Content.File
+			other.Hashes.SHA256 = "AAAA"
+			if _, ok := mm.CachedMediaFile(context.Background(), FileRef{MXC: up.MXC, File: &other}); ok {
+				t.Fatal("an event with another hash for the same mxc got the sent file")
+			}
+		}
 	}
+}
+
+func TestSentPictureServesEveryUseLocally(t *testing.T) {
+	var uploads atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.Contains(r.URL.Path, "/upload") {
+			t.Errorf("unexpected request %s", r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_, _ = fmt.Fprintf(w, `{"content_uri":"mxc://example.org/u%d"}`, uploads.Add(1))
+	}))
+	t.Cleanup(srv.Close)
+	cli, err := mautrix.NewClient(srv.URL, "@me:example.org", "token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := cache.Open(filepath.Join(t.TempDir(), "cache.db"), 64<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	pic := image.NewRGBA(image.Rect(0, 0, 1600, 900))
+	for i := range pic.Pix {
+		pic.Pix[i] = byte(rand.IntN(256))
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, pic); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "photo.png")
+	if err := os.WriteFile(path, buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, encrypt := range []bool{false, true} {
+		up, err := NewMediaManager(&fakeMediaSession{cli: cli}, store).UploadMedia(context.Background(), path, "photo.png", "", encrypt, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A fresh manager has nothing in memory, as after a restart.
+		mm := NewMediaManager(&fakeMediaSession{cli: cli}, store)
+		info := up.Content.Info
+		inline := MediaRef{MXC: up.MXC, File: up.Content.File, MIME: info.MimeType, Use: MediaInline, Size: InlineImageMaxEdge}
+		if info.ThumbnailFile != nil {
+			inline.ThumbMXC, inline.ThumbFile = info.ThumbnailFile.URL, info.ThumbnailFile
+		}
+		for _, tc := range []struct {
+			ref        MediaRef
+			maxW, maxH int
+		}{
+			{inline, 800, 800},
+			{MediaRef{MXC: up.MXC, File: up.Content.File, MIME: info.MimeType, Use: MediaAvatar, Size: 96}, 96, 96},
+			{MediaRef{MXC: up.MXC, File: up.Content.File, MIME: info.MimeType, Use: MediaOriginal}, 1600, 900},
+		} {
+			if encrypt && tc.ref.Use == MediaAvatar {
+				continue // Avatars are never encrypted.
+			}
+			mi, err := mm.Fetch(context.Background(), tc.ref)
+			if err != nil {
+				t.Fatalf("encrypt=%v use=%d: %v", encrypt, tc.ref.Use, err)
+			}
+			w, h := mi.size(t)
+			if w > tc.maxW || h > tc.maxH || (tc.ref.Use == MediaAvatar && w != h) {
+				t.Fatalf("encrypt=%v use=%d: %dx%d, want within %dx%d", encrypt, tc.ref.Use, w, h, tc.maxW, tc.maxH)
+			}
+		}
+	}
+}
+
+func (mi *MediaImage) size(t *testing.T) (int, int) {
+	t.Helper()
+	if mi.RGBA != nil {
+		return mi.RGBA.Bounds().Dx(), mi.RGBA.Bounds().Dy()
+	}
+	w, h, err := probeImageBytes(context.Background(), mi.Still)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return w, h
 }

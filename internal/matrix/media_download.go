@@ -6,6 +6,8 @@ package matrix
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -40,8 +42,10 @@ func (m *MediaManager) FetchOriginalBytes(
 		if data, mime, ok, err := m.cache.GetMedia(ctx, diskKey); err == nil && ok && len(data) > 0 {
 			return data, mime, nil
 		}
-		if data, mime, ok, err := m.cache.GetMedia(ctx, "file:"+string(mxc)); err == nil && ok && len(data) > 0 {
-			return data, mime, nil
+		if path, ok := m.CachedMediaFile(ctx, FileRef{MXC: mxc, File: encFile}); ok {
+			if data, err := os.ReadFile(path); err == nil && len(data) > 0 {
+				return data, "", nil
+			}
 		}
 	}
 	baseURL, token, ok := m.session()
@@ -113,7 +117,7 @@ func (m *MediaManager) saveAttachment(
 	}
 	if m.cache != nil {
 		// A video played earlier is already a file.
-		if src, ok, err := m.cache.MediaFile(ctx, mediaFileKey(mxc)); err == nil && ok {
+		if src, ok, err := m.cache.MediaFile(ctx, mediaFileKey(mxc, encFile)); err == nil && ok {
 			target, err := attachmentPath()
 			if err != nil {
 				return "", err
@@ -134,43 +138,24 @@ func (m *MediaManager) saveAttachment(
 		}
 	}
 
-	diskKey := "file:" + string(mxc)
-	var data []byte
-
-	if m.cache != nil {
-		if cached, _, ok, err := m.cache.GetMedia(ctx, diskKey); err == nil && ok && len(cached) > 0 {
-			data = cached
-			if onProgress != nil {
-				n := int64(len(data))
-				onProgress(n, n)
-			}
-		}
+	baseURL, token, ok := m.session()
+	if !ok {
+		return "", ErrNotLoggedIn
 	}
-
-	if len(data) == 0 {
-		baseURL, token, ok := m.session()
-		if !ok {
-			return "", ErrNotLoggedIn
+	parsed, err := mxc.Parse()
+	if err != nil || parsed.IsEmpty() {
+		return "", fmt.Errorf("invalid media URI %q", mxc)
+	}
+	res := m.fetchMediaURL(ctx, m.imageClient, mediaEndpoint(baseURL, "download", parsed), token, maxAttachmentDownloadBytes, expectedSize, onProgress)
+	if len(res.data) == 0 {
+		if res.status > 0 {
+			return "", fmt.Errorf("download failed (HTTP %d)", res.status)
 		}
-		parsed, err := mxc.Parse()
-		if err != nil || parsed.IsEmpty() {
-			return "", fmt.Errorf("invalid media URI %q", mxc)
-		}
-		res := m.fetchMediaURL(ctx, m.imageClient, mediaEndpoint(baseURL, "download", parsed), token, maxAttachmentDownloadBytes, expectedSize, onProgress)
-		if len(res.data) == 0 {
-			if res.status > 0 {
-				return "", fmt.Errorf("download failed (HTTP %d)", res.status)
-			}
-			return "", errors.New("download failed")
-		}
-		if encFile != nil {
-			if err := encFile.DecryptInPlace(res.data); err != nil {
-				return "", fmt.Errorf("decrypt attachment: %w", err)
-			}
-		}
-		data = res.data
-		if m.cache != nil && !res.noStore && int64(len(data)) <= maxAttachmentCacheBytes {
-			_ = m.cache.PutMedia(ctx, diskKey, res.mimeType, data)
+		return "", errors.New("download failed")
+	}
+	if encFile != nil {
+		if err := encFile.DecryptInPlace(res.data); err != nil {
+			return "", fmt.Errorf("decrypt attachment: %w", err)
 		}
 	}
 
@@ -178,7 +163,10 @@ func (m *MediaManager) saveAttachment(
 	if err != nil {
 		return "", err
 	}
-	if _, err := writeAttachment(target, bytes.NewReader(data), replace); err != nil {
+	if !res.noStore {
+		m.keepMediaFile(ctx, mediaFileKey(mxc, encFile), filepath.Ext(target), int64(len(res.data)), bytes.NewReader(res.data))
+	}
+	if _, err := writeAttachment(target, bytes.NewReader(res.data), replace); err != nil {
 		return "", fmt.Errorf("save attachment: %w", err)
 	}
 	return target, nil
@@ -234,9 +222,17 @@ func newFileClient() *http.Client {
 	return &http.Client{Transport: transport}
 }
 
-// mediaFileKey names an upload kept as a file in the media cache.
-func mediaFileKey(mxc id.ContentURIString) string {
-	return "file:" + string(mxc)
+// mediaFileKey names the plaintext of an upload kept as a file in the media
+// cache. An encrypted upload's key also covers the event's key, IV and
+// ciphertext hash, so a copy only serves events that decrypt to it: a
+// homeserver that hands out one mxc twice cannot swap one event's media
+// for another's.
+func mediaFileKey(mxc id.ContentURIString, enc *event.EncryptedFileInfo) string {
+	if enc == nil {
+		return "file:" + string(mxc)
+	}
+	sum := sha256.Sum256([]byte(enc.Key.Key + "\x00" + enc.InitVector + "\x00" + enc.Hashes.SHA256))
+	return "file:" + string(mxc) + "#" + hex.EncodeToString(sum[:])
 }
 
 // FileRef names an upload to keep as a file.
@@ -276,13 +272,13 @@ func (ref FileRef) fileExt() string {
 	return ""
 }
 
-// CachedMediaFile returns the path of the local copy of the upload mxc
+// CachedMediaFile returns the path of the local copy of the upload ref
 // names, when the media cache holds one.
-func (m *MediaManager) CachedMediaFile(ctx context.Context, mxc id.ContentURIString) (string, bool) {
-	if m == nil || m.cache == nil || mxc == "" {
+func (m *MediaManager) CachedMediaFile(ctx context.Context, ref FileRef) (string, bool) {
+	if m == nil || m.cache == nil || ref.MXC == "" {
 		return "", false
 	}
-	path, ok, err := m.cache.MediaFile(ctx, mediaFileKey(mxc))
+	path, ok, err := m.cache.MediaFile(ctx, mediaFileKey(ref.MXC, ref.File))
 	return path, ok && err == nil
 }
 
@@ -353,7 +349,7 @@ func (m *MediaManager) MediaFile(ctx context.Context, ref FileRef, onProgress fu
 	if m.cache == nil {
 		return "", errNoMediaCache
 	}
-	key := mediaFileKey(ref.MXC)
+	key := mediaFileKey(ref.MXC, ref.File)
 	if path, ok, err := m.cache.MediaFile(ctx, key); err == nil && ok {
 		return path, nil
 	}

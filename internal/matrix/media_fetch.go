@@ -10,6 +10,7 @@ import (
 	"image"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"time"
 
@@ -132,6 +133,10 @@ func (m *MediaManager) load(ctx context.Context, req mediaRequest) (*MediaImage,
 		}
 	}
 
+	if mi, ok := m.loadLocalCopy(ctx, req); ok {
+		return mi, nil
+	}
+
 	baseURL, token, ok := m.session()
 	if !ok {
 		return nil, ErrNotLoggedIn
@@ -171,6 +176,43 @@ func (m *MediaManager) load(ctx context.Context, req mediaRequest) (*MediaImage,
 		_ = m.cache.PutMedia(ctx, req.diskKey, res.mimeType, res.data)
 	}
 	return mi, nil
+}
+
+// loadLocalCopy resolves req from the local copy of req.mxc in the media
+// cache, such as a file this client sent, scaling it as the homeserver's
+// thumbnail would be. A scaled picture is cached under req.diskKey; the
+// local copy already holds the original.
+func (m *MediaManager) loadLocalCopy(ctx context.Context, req mediaRequest) (*MediaImage, bool) {
+	if m.cache == nil {
+		return nil, false
+	}
+	path, ok, err := m.cache.MediaFile(ctx, mediaFileKey(req.mxc, req.encFile))
+	if err != nil || !ok {
+		return nil, false
+	}
+	// The download cap guards the network; a local copy only has to fit
+	// what a picture may decode from.
+	if st, err := os.Stat(path); err != nil || st.Size() > maxImageDownloadBytes {
+		return nil, false
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, false
+	}
+	scaled := false
+	if req.source != sourceOriginal && !isSVG(data) && !isAnimatedImage(data) {
+		if t := scalePicture(ctx, data, req.maxEdge, req.source == sourceThumbnailCrop); t != nil {
+			data, scaled = t.data, true
+		}
+	}
+	mi, err := m.decodeBounded(ctx, data, req)
+	if err != nil {
+		return nil, false
+	}
+	if scaled {
+		_ = m.cache.PutMedia(ctx, req.diskKey, "", data)
+	}
+	return mi, true
 }
 
 // decodeBounded decodes in one of decodeSem's slots, so opening large
