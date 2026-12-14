@@ -67,7 +67,7 @@ func (a *App) sourceDialog(cx *core.Scope) core.Node {
 func (a *App) jsonSourceBlock(content func() string) core.Node {
 	return core.View{
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			return core.Style{
 				CornerRadius: 10,
 				Background:   p.Card,
@@ -89,7 +89,7 @@ func (a *App) jsonSourceBlock(content func() string) core.Node {
 								ContentFunc: content,
 								Selectable:  core.SelectableOn,
 								StyleFunc: func() core.Style {
-									p := a.palette()
+									p := a.roles()
 									return core.Style{
 										FontFamily:     "monospace",
 										FontSize:       12,

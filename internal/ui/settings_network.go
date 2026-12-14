@@ -655,7 +655,7 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 			core.Show{
 				When: refreshingSystem.Get,
 				Then: func(*core.Scope) core.Node {
-					return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.palette().Accent }}
+					return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }}
 				},
 				Else: func(btnCx *core.Scope) core.Node {
 					return withTestID(
@@ -732,13 +732,13 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 					core.Show{
 						When: testing.Get,
 						Then: func(*core.Scope) core.Node {
-							return nsui.Spinner{Size: 13, LineWidth: 1.8, Tint: func() core.Color { return a.palette().TextSecondary }}
+							return nsui.Spinner{Size: 13, LineWidth: 1.8, Tint: func() core.Color { return a.roles().TextSecondary }}
 						},
 					},
 					core.Text{
 						ContentFunc: statusText,
 						StyleFunc: func() core.Style {
-							p := a.palette()
+							p := a.roles()
 							c := p.TextSecondary
 							if !testing.Get() {
 								switch statusKind.Get() {

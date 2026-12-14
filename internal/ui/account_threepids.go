@@ -353,7 +353,7 @@ func (a *App) threePIDRow(cx *core.Scope, p matrix.ThreePID, canRemove bool) cor
 				core.Show{
 					When: func() bool { return st.discoveryBusy.Get() == p },
 					Then: func(cx *core.Scope) core.Node {
-						return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.palette().Accent }}
+						return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }}
 					},
 				},
 			},

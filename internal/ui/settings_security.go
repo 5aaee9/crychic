@@ -44,7 +44,7 @@ func (s *settingsState) securityStatusGroup(cx *core.Scope) core.Node {
 			}
 		}, adwRowTrailingIcon(core.Icon{
 			SVG:       lucide.ChevronRight(),
-			StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: s.app.palette().TextSecondary} },
+			StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: s.app.roles().TextSecondary} },
 		}), func() { s.matrixEncryptionOpen.Set(true) }),
 		s.app.adwActionRowFunc(cx, func() string { return locales.SettingsSecurityLocalCredentials(cx) }, func() string {
 			_ = s.app.rev.Get()
@@ -66,7 +66,7 @@ func (s *settingsState) roomKeysGroup(cx *core.Scope) core.Node {
 		return adwRowTrailingIcon(core.Icon{
 			SVG: lucide.ChevronRight(),
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 15, Color: s.app.palette().TextSubtle}
+				return core.Style{FontSize: 15, Color: s.app.roles().TextSubtle}
 			},
 		})
 	}
@@ -219,7 +219,7 @@ func (a *App) roomKeysDialog(cx *core.Scope) core.Node {
 							}
 						},
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.palette().TextSecondary}
+							return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.roles().TextSecondary}
 						},
 					},
 					a.adwBoxedList(cx,

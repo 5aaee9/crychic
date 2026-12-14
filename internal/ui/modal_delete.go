@@ -73,13 +73,13 @@ func (a *App) deleteMessageDialog(cx *core.Scope) core.Node {
 							return core.Style{
 								FontSize:   13,
 								LineHeight: 19,
-								Color:      a.palette().TextSecondary,
+								Color:      a.roles().TextSecondary,
 							}
 						},
 					},
 					core.View{
 						StyleFunc: func() core.Style {
-							p := a.palette()
+							p := a.roles()
 							return core.Style{
 								Direction:    core.Column,
 								Gap:          6,
@@ -140,7 +140,7 @@ func (a *App) deleteMessageDialog(cx *core.Scope) core.Node {
 											return core.Style{
 												FontSize:   13,
 												LineHeight: deletePreviewLineHeight,
-												Color:      a.palette().TextMuted,
+												Color:      a.roles().TextMuted,
 											}
 										},
 									},

@@ -93,7 +93,7 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 	hairline := func() core.Node {
 		return core.View{
 			StyleFunc: func() core.Style {
-				return core.Style{Height: core.Pt(1), Background: a.palette().Hairline}
+				return core.Style{Height: core.Pt(1), Background: a.roles().Hairline}
 			},
 		}
 	}
@@ -175,7 +175,7 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 											func() string { return a.translationServiceSummary(optCx) },
 											adwRowTrailingIcon(core.Icon{
 												SVG:       lucide.ChevronRight(),
-												StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: a.palette().TextSecondary} },
+												StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: a.roles().TextSecondary} },
 											}),
 											func() { s.pushSubpage("translation-service") },
 										),
@@ -227,7 +227,7 @@ func (s *settingsState) translationServicePage(cx *core.Scope) core.Node {
 									"translation-default-provider",
 									core.View{
 										StyleFunc: func() core.Style {
-											p := a.palette()
+											p := a.roles()
 											return core.Style{
 												Direction:      core.Row,
 												AlignItems:     core.AlignCenter,
@@ -251,14 +251,14 @@ func (s *settingsState) translationServicePage(cx *core.Scope) core.Node {
 														FlexShrink: core.Shrink(1),
 														FontSize:   14,
 														FontWeight: core.FontWeightMedium,
-														Color:      a.palette().Text,
+														Color:      a.roles().Text,
 													}
 												},
 											},
 											core.Icon{
 												SVG: lucide.ChevronDown(),
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 15, Color: a.palette().TextSecondary, FlexShrink: core.NoShrink}
+													return core.Style{FontSize: 15, Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
 												},
 											},
 										},
@@ -273,7 +273,7 @@ func (s *settingsState) translationServicePage(cx *core.Scope) core.Node {
 									return core.Group{
 										core.View{
 											StyleFunc: func() core.Style {
-												return core.Style{Height: core.Pt(1), Background: a.palette().Hairline}
+												return core.Style{Height: core.Pt(1), Background: a.roles().Hairline}
 											},
 										},
 										s.translationZeroConfigTestRow(rowCx, id),

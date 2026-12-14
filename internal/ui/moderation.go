@@ -296,7 +296,7 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 					core.Text{
 						ContentFunc: func() string { return locales.ModInviteDesc(cx) },
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.palette().TextMuted}
+							return core.Style{FontSize: 13, Color: a.roles().TextMuted}
 						},
 					},
 					a.adwBoxedList(cx,
@@ -337,14 +337,14 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 										Gap:          8,
 										Padding:      edgesXY(12, 8),
 										CornerRadius: 10,
-										Background:   a.palette().Fill,
+										Background:   a.roles().Fill,
 									}
 								},
 								Children: []core.Node{
 									core.Text{
 										ContentFunc: func() string { return locales.ModInviteLookupMatched(cx) },
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 12.5, Color: a.palette().TextMuted}
+											return core.Style{FontSize: 12.5, Color: a.roles().TextMuted}
 										},
 									},
 									a.adwUserPill(cx, adwUserPillOptions{
@@ -360,14 +360,14 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 								return core.Style{
 									Padding:      edgesXY(12, 8),
 									CornerRadius: 10,
-									Background:   a.palette().Fill,
+									Background:   a.roles().Fill,
 								}
 							},
 							Children: []core.Node{
 								core.Text{
 									ContentFunc: func() string { return locales.ModInviteLookupNotFound(cx) },
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 12.5, Color: a.palette().TextMuted}
+										return core.Style{FontSize: 12.5, Color: a.roles().TextMuted}
 									},
 								},
 							},
@@ -384,14 +384,14 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 										Gap:          10,
 										Padding:      edgesXY(12, 8),
 										CornerRadius: 10,
-										Background:   a.palette().Fill,
+										Background:   a.roles().Fill,
 									}
 								},
 								Children: []core.Node{
 									core.Text{
 										ContentFunc: func() string { return locales.ModInviteNeedsIdentityServer(cx) },
 										StyleFunc: func() core.Style {
-											return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 12.5, Color: a.palette().TextMuted}
+											return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 12.5, Color: a.roles().TextMuted}
 										},
 									},
 									withTestID(
@@ -533,7 +533,7 @@ func (a *App) moderationConfirmDialog(cx *core.Scope) core.Node {
 							return userWithIDSpans(msgs, template, t.UserID, t.DisplayName, targetPill)
 						},
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.palette().TextSecondary}
+							return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.roles().TextSecondary}
 						},
 					},
 					a.adwBoxedList(cx,
@@ -677,7 +677,7 @@ func (a *App) powerLevelDialog(cx *core.Scope) core.Node {
 							return userWithIDSpans(msgs, msgs.ModPowerLevelDesc, t.UserID, t.DisplayName, targetPill)
 						},
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.palette().TextSecondary}
+							return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.roles().TextSecondary}
 						},
 					},
 					core.Dynamic(func(cx *core.Scope) core.Node {
@@ -754,7 +754,7 @@ func (a *App) powerLevelDialog(cx *core.Scope) core.Node {
 									return ""
 								},
 								StyleFunc: func() core.Style {
-									p := a.palette()
+									p := a.roles()
 									c := p.Warning
 									if errMsg.Get() != "" {
 										c = p.Danger
@@ -810,13 +810,13 @@ func (a *App) bannedMembersDialog(cx *core.Scope) core.Node {
 									core.Icon{
 										SVG: lucide.ShieldCheck(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 28, Color: a.palette().TextSubtle}
+											return core.Style{FontSize: 28, Color: a.roles().TextSubtle}
 										},
 									},
 									core.Text{
 										ContentFunc: func() string { return locales.ModNoBannedUsers(cx) },
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13.5, Color: a.palette().TextMuted}
+											return core.Style{FontSize: 13.5, Color: a.roles().TextMuted}
 										},
 									},
 								},
@@ -852,14 +852,14 @@ func (a *App) bannedMembersDialog(cx *core.Scope) core.Node {
 												Content:  member.DisplayName,
 												MaxLines: 1,
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 13.5, FontWeight: core.FontWeightSemibold, Color: a.palette().Text}
+													return core.Style{FontSize: 13.5, FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 												},
 											},
 											core.Text{
 												Content:  sub,
 												MaxLines: 1,
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 12, Color: a.palette().TextMuted}
+													return core.Style{FontSize: 12, Color: a.roles().TextMuted}
 												},
 											},
 										},

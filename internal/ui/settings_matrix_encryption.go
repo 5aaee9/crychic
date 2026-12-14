@@ -77,7 +77,7 @@ func (a *App) matrixTrustLink(cx *core.Scope, status func() state.SignatureStatu
 		Children: []core.Node{
 			core.Icon{
 				SVG:       lucide.ArrowDown(),
-				StyleFunc: func() core.Style { return core.Style{FontSize: 14, Color: a.palette().TextSecondary} },
+				StyleFunc: func() core.Style { return core.Style{FontSize: 14, Color: a.roles().TextSecondary} },
 			},
 			core.Text{
 				ContentFunc: func() string {
@@ -90,7 +90,7 @@ func (a *App) matrixTrustLink(cx *core.Scope, status func() state.SignatureStatu
 						return locales.SettingsSecurityPending(cx)
 					}
 				},
-				StyleFunc: func() core.Style { return core.Style{FontSize: 12, Color: a.palette().TextMuted} },
+				StyleFunc: func() core.Style { return core.Style{FontSize: 12, Color: a.roles().TextMuted} },
 			},
 		},
 	}

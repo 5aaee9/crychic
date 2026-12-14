@@ -118,7 +118,7 @@ func (a *App) removeSpaceChildDialog(cx *core.Scope) core.Node {
 							t := a.removeSpaceChildTarget.Get()
 							return locales.SpaceRemoveRoomConfirm(cx, t.RoomName, t.SpaceName)
 						},
-						StyleFunc: func() core.Style { return core.Style{FontSize: 13.5, Color: a.palette().Text} },
+						StyleFunc: func() core.Style { return core.Style{FontSize: 13.5, Color: a.roles().Text} },
 					},
 					core.Show{
 						When: canRevoke.Get,
@@ -134,7 +134,7 @@ func (a *App) removeSpaceChildDialog(cx *core.Scope) core.Node {
 								Then: func(*core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: errText.Get,
-										StyleFunc:   func() core.Style { return core.Style{Color: a.palette().Danger, FontSize: 12.5} },
+										StyleFunc:   func() core.Style { return core.Style{Color: a.roles().Danger, FontSize: 12.5} },
 									}
 								},
 							},

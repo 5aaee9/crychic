@@ -17,6 +17,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
+	"crychic/internal/theme"
 )
 
 func (a *App) hasSelectedMessages() bool {
@@ -456,14 +457,14 @@ func (a *App) copySelectedConversation(cx *core.Scope) {
 	a.clearMessageSelection()
 }
 
-func messageSelectedBG(p Palette) core.Color {
+func messageSelectedBG(p theme.Roles) core.Color {
 	if !p.View.Dark() {
 		return p.Accent.Faded(0.11)
 	}
 	return p.Accent.Faded(0.14)
 }
 
-func messageSelectedHoverBG(p Palette) core.Color {
+func messageSelectedHoverBG(p theme.Roles) core.Color {
 	if !p.View.Dark() {
 		return p.Accent.Faded(0.16)
 	}
@@ -475,7 +476,7 @@ func messageSelectedHoverBG(p Palette) core.Color {
 func (a *App) adwMessageSelectCheckbox(cx *core.Scope, selected func() bool) core.Node {
 	return core.View{
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			st := core.Style{
 				Width:          core.Pt(20),
 				Height:         core.Pt(20),
@@ -502,7 +503,7 @@ func (a *App) adwMessageSelectCheckbox(cx *core.Scope, selected func() bool) cor
 						StyleFunc: func() core.Style {
 							return core.Style{
 								FontSize:   12,
-								Color:      a.palette().OnAccent,
+								Color:      a.roles().OnAccent,
 								FlexShrink: core.NoShrink,
 							}
 						},
@@ -521,7 +522,7 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 		a.copySelectedConversation(cx)
 	})
 
-	barHover := func(p Palette) core.Color {
+	barHover := func(p theme.Roles) core.Color {
 		if p.Accent.Dark() {
 			return core.RGBA(0xffffff, 0.18)
 		}
@@ -535,7 +536,7 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 			Role:      core.RoleButton,
 			OnPress:   func(core.PressEvent) { onPress() },
 			StyleFunc: func() core.Style {
-				p := a.palette()
+				p := a.roles()
 				return core.Style{
 					Width:          core.Pt(32),
 					Height:         core.Pt(32),
@@ -550,7 +551,7 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 				core.Icon{
 					SVG: icon(),
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 15, Color: a.palette().OnAccent}
+						return core.Style{FontSize: 15, Color: a.roles().OnAccent}
 					},
 				},
 			},
@@ -563,7 +564,7 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 			Role:      core.RoleButton,
 			OnPress:   func(core.PressEvent) { onPress() },
 			StyleFunc: func() core.Style {
-				p := a.palette()
+				p := a.roles()
 				return core.Style{
 					Height:         core.Pt(32),
 					Padding:        edgesXY(10, 0),
@@ -580,7 +581,7 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 				core.Icon{
 					SVG: icon(),
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 14, Color: a.palette().OnAccent}
+						return core.Style{FontSize: 14, Color: a.roles().OnAccent}
 					},
 				},
 				core.Text{
@@ -590,7 +591,7 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 						return core.Style{
 							FontSize:   13.5,
 							FontWeight: core.FontWeightBold,
-							Color:      a.palette().OnAccent,
+							Color:      a.roles().OnAccent,
 						}
 					},
 				},
@@ -610,7 +611,7 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 					return core.Style{
 						Height:         core.Pt(46),
 						CornerRadius:   12,
-						Background:     a.palette().Accent,
+						Background:     a.roles().Accent,
 						Direction:      core.Row,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifySpaceBetween,
@@ -632,7 +633,7 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 									return core.Style{
 										FontSize:   13.5,
 										FontWeight: core.FontWeightSemibold,
-										Color:      a.palette().OnAccent,
+										Color:      a.roles().OnAccent,
 									}
 								},
 							},
@@ -658,7 +659,7 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 														},
 														Size:      18,
 														LineWidth: 2.2,
-														Tint:      func() core.Color { return a.palette().OnAccent },
+														Tint:      func() core.Color { return a.roles().OnAccent },
 													},
 												},
 											}

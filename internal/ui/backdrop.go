@@ -9,6 +9,8 @@ import (
 	"sync"
 
 	"github.com/nsgo-dev/nsgo/core"
+
+	"crychic/internal/theme"
 )
 
 // Two-tone communication SVG templates (24x24 viewBox). Each template uses
@@ -114,7 +116,7 @@ func hexRGB(c core.Color) string {
 	return fmt.Sprintf("#%06x", uint32(c)>>8)
 }
 
-func backdropSVGs(p Palette) []*core.SVG {
+func backdropSVGs(p theme.Roles) []*core.SVG {
 	key := backdropCacheKey{
 		accents: p.Backdrop,
 		stroke:  p.TextSubtle,
@@ -178,7 +180,7 @@ func (a *App) setupBackdrop() core.Node {
 			Children: []core.Node{
 				core.Icon{
 					SVGFunc: func() *core.SVG {
-						return backdropSVGs(a.palette())[idx]
+						return backdropSVGs(a.roles())[idx]
 					},
 					Style: core.Style{
 						Width:  core.Pt(s.size),

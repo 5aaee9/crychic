@@ -318,7 +318,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 			return core.Text{
 				ContentFunc: func() string { return formatPowerLevelRole(locales.For(cx), readOnlyLevel) },
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 13, Color: a.palette().TextMuted, FlexShrink: core.NoShrink}
+					return core.Style{FontSize: 13, Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
 				},
 			}
 		}
@@ -357,7 +357,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 					AlignItems:   core.AlignCenter,
 					Height:       core.Pt(30),
 					CornerRadius: 7,
-					Background:   a.palette().Hover,
+					Background:   a.roles().Hover,
 					Padding:      core.Edges{Left: 8, Right: 2},
 					FlexShrink:   core.NoShrink,
 				}
@@ -376,7 +376,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 							Width:    core.Pt(46),
 							Height:   core.Pt(22),
 							FontSize: 13,
-							Color:    a.palette().Text,
+							Color:    a.roles().Text,
 						}
 					},
 				},
@@ -394,14 +394,14 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
 								Cursor:         core.CursorPointer,
-								Hover:          &core.Style{Background: a.palette().Active},
+								Hover:          &core.Style{Background: a.roles().Active},
 							}
 						},
 						Children: []core.Node{
 							core.Icon{
 								SVG: lucide.ChevronDown(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13, Color: a.palette().TextMuted}
+									return core.Style{FontSize: 13, Color: a.roles().TextMuted}
 								},
 							},
 						},
@@ -528,8 +528,8 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 							Padding:      edgesXY(4, 4),
 							CornerRadius: 8,
 							Cursor:       core.CursorPointer,
-							Hover:        &core.Style{Background: a.palette().Hover},
-							Active:       &core.Style{Background: a.palette().Active},
+							Hover:        &core.Style{Background: a.roles().Hover},
+							Active:       &core.Style{Background: a.roles().Active},
 						}
 					},
 					Children: []core.Node{
@@ -548,7 +548,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 									MaxLines:      1,
 									EllipsizeMode: core.EllipsizeTail,
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.palette().Text}
+										return core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.roles().Text}
 									},
 								},
 								core.Text{
@@ -556,7 +556,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 									MaxLines:      1,
 									EllipsizeMode: core.EllipsizeTail,
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 12, Color: a.palette().TextMuted}
+										return core.Style{FontSize: 12, Color: a.roles().TextMuted}
 									},
 								},
 							},
@@ -679,7 +679,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 					core.Text{
 						ContentFunc: func() string { return locales.RoleCreator(cx) },
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.palette().TextMuted, FlexShrink: core.NoShrink}
+							return core.Style{FontSize: 13, Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
 						},
 					},
 				))
@@ -789,7 +789,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 				return core.Style{
 					FlexShrink:  core.NoShrink,
 					Borders:     core.Edges{Top: 1},
-					BorderColor: a.palette().Hairline,
+					BorderColor: a.roles().Hairline,
 					Padding:     core.Edges{Left: 16, Right: 16, Top: 10, Bottom: 12},
 					Gap:         8,
 				}
@@ -810,7 +810,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 							},
 							MaxLines: 2,
 							StyleFunc: func() core.Style {
-								p := a.palette()
+								p := a.roles()
 								c := p.Warning
 								if errMsg.Get() != "" {
 									c = p.Danger

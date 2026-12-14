@@ -120,7 +120,7 @@ func (a *App) scheduledBar(cx *core.Scope, cs *composerState) core.Node {
 					}
 				},
 				StyleFunc: func() core.Style {
-					p := a.palette()
+					p := a.roles()
 					return core.Style{
 						Direction:   core.Row,
 						AlignItems:  core.AlignCenter,
@@ -137,7 +137,7 @@ func (a *App) scheduledBar(cx *core.Scope, cs *composerState) core.Node {
 					core.Icon{
 						SVG: lucide.Clock(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.palette().TextMuted}
+							return core.Style{FontSize: 13, Color: a.roles().TextMuted}
 						},
 					},
 					core.Text{
@@ -147,7 +147,7 @@ func (a *App) scheduledBar(cx *core.Scope, cs *composerState) core.Node {
 						},
 						MaxLines: 1,
 						StyleFunc: func() core.Style {
-							return core.Style{FlexShrink: core.NoShrink, FontSize: 12.5, Color: a.palette().TextMuted}
+							return core.Style{FlexShrink: core.NoShrink, FontSize: 12.5, Color: a.roles().TextMuted}
 						},
 					},
 					core.Show{
@@ -160,7 +160,7 @@ func (a *App) scheduledBar(cx *core.Scope, cs *composerState) core.Node {
 								core.Text{
 									Content: "·",
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 12.5, Color: a.palette().TextMuted}
+										return core.Style{FontSize: 12.5, Color: a.roles().TextMuted}
 									},
 								},
 								core.Text{
@@ -171,7 +171,7 @@ func (a *App) scheduledBar(cx *core.Scope, cs *composerState) core.Node {
 									},
 									MaxLines: 1,
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 12.5, Color: a.palette().Danger}
+										return core.Style{FontSize: 12.5, Color: a.roles().Danger}
 									},
 								},
 							}
@@ -181,7 +181,7 @@ func (a *App) scheduledBar(cx *core.Scope, cs *composerState) core.Node {
 					core.Icon{
 						SVG: lucide.ChevronRight(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.palette().TextMuted}
+							return core.Style{FontSize: 13, Color: a.roles().TextMuted}
 						},
 					},
 				},
@@ -285,7 +285,7 @@ func (a *App) scheduledListDialog(cx *core.Scope) core.Node {
 		return core.View{
 			TestID: "scheduled-row",
 			StyleFunc: func() core.Style {
-				p := a.palette()
+				p := a.roles()
 				st := core.Style{
 					Direction:    core.Row,
 					AlignItems:   core.AlignCenter,
@@ -314,7 +314,7 @@ func (a *App) scheduledListDialog(cx *core.Scope) core.Node {
 							},
 							MaxLines: 1,
 							StyleFunc: func() core.Style {
-								p := a.palette()
+								p := a.roles()
 								c := p.TextMuted
 								if msgAt().Failed {
 									c = p.Danger
@@ -326,7 +326,7 @@ func (a *App) scheduledListDialog(cx *core.Scope) core.Node {
 							ContentFunc: func() string { return formatRoomSubtitle(msgAt().Text) },
 							MaxLines:    2,
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 13.5, Color: a.palette().Text}
+								return core.Style{FontSize: 13.5, Color: a.roles().Text}
 							},
 						},
 					},

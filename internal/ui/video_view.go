@@ -51,7 +51,7 @@ func (a *App) videoBadges(duration func() time.Duration, playSize core.Points) c
 							Width:          core.Pt(playSize),
 							Height:         core.Pt(playSize),
 							CornerRadius:   999,
-							Background:     a.palette().Popover,
+							Background:     a.roles().Popover,
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifyCenter,
 						}
@@ -60,7 +60,7 @@ func (a *App) videoBadges(duration func() time.Duration, playSize core.Points) c
 						core.Icon{
 							SVG: lucide.Play(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: playSize * 0.45, Color: a.palette().Text}
+								return core.Style{FontSize: playSize * 0.45, Color: a.roles().Text}
 							},
 						},
 					},
@@ -79,7 +79,7 @@ func (a *App) videoBadges(duration func() time.Duration, playSize core.Points) c
 							Bottom:       core.Pt(6),
 							Padding:      edgesXY(6, 2),
 							CornerRadius: 6,
-							Background:   a.palette().Popover,
+							Background:   a.roles().Popover,
 						}
 					},
 					Children: []core.Node{
@@ -90,7 +90,7 @@ func (a *App) videoBadges(duration func() time.Duration, playSize core.Points) c
 									FontSize:    11.5,
 									FontWeight:  core.FontWeightMedium,
 									FontVariant: core.FontTabularNums,
-									Color:       a.palette().Text,
+									Color:       a.roles().Text,
 								}
 							},
 						},
@@ -226,7 +226,7 @@ func (a *App) videoStage(cx *core.Scope, onLayout func(core.Bounds), openExterna
 				Height:         core.Pct(100),
 				Position:       core.Relative,
 				Overflow:       core.Hidden,
-				Background:     a.palette().Rail,
+				Background:     a.roles().Rail,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 			}
@@ -309,7 +309,7 @@ func (a *App) videoStage(cx *core.Scope, onLayout func(core.Bounds), openExterna
 											Indeterminate: func() bool { _, known := progress(); return !known },
 											Size:          36,
 											LineWidth:     3,
-											Tint:          func() core.Color { return a.palette().Accent },
+											Tint:          func() core.Color { return a.roles().Accent },
 										},
 									},
 								},

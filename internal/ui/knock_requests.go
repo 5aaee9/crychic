@@ -109,7 +109,7 @@ func (a *App) knockRequestsBanner(cx *core.Scope) core.Node {
 				LabelFunc: func() string { return locales.ChatKnockRequests(cx, count()) },
 				OnPress:   func(core.PressEvent) { review() },
 				StyleFunc: func() core.Style {
-					p := a.palette()
+					p := a.roles()
 					return core.Style{
 						FlexShrink:  core.NoShrink,
 						Direction:   core.Row,
@@ -126,14 +126,14 @@ func (a *App) knockRequestsBanner(cx *core.Scope) core.Node {
 					core.Icon{
 						SVG: lucide.UserPlus(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 16, FlexShrink: core.NoShrink, Color: a.palette().TextSecondary}
+							return core.Style{FontSize: 16, FlexShrink: core.NoShrink, Color: a.roles().TextSecondary}
 						},
 					},
 					core.Text{
 						ContentFunc: func() string { return locales.ChatKnockRequests(cx, count()) },
 						MaxLines:    1,
 						StyleFunc: func() core.Style {
-							return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, FontWeight: core.FontWeightSemibold, Color: a.palette().Text}
+							return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 						},
 					},
 					a.adwCompactButton(cx, func() string { return locales.ChatReviewKnockRequests(cx) }, adwButtonRegular, review),
@@ -204,13 +204,13 @@ func (a *App) knockRequestsDialog(cx *core.Scope) core.Node {
 									core.Icon{
 										SVG: lucide.UserCheck(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 28, Color: a.palette().TextSubtle}
+											return core.Style{FontSize: 28, Color: a.roles().TextSubtle}
 										},
 									},
 									core.Text{
 										ContentFunc: func() string { return locales.ModNoKnockRequests(cx) },
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13.5, Color: a.palette().TextMuted}
+											return core.Style{FontSize: 13.5, Color: a.roles().TextMuted}
 										},
 									},
 								},
@@ -255,7 +255,7 @@ func (a *App) knockRequestsDialog(cx *core.Scope) core.Node {
 												Padding:      edgesXY(6, 4),
 												CornerRadius: 8,
 												Cursor:       core.CursorPointer,
-												Hover:        &core.Style{Background: a.palette().Hover},
+												Hover:        &core.Style{Background: a.roles().Hover},
 											}
 										},
 										Children: []core.Node{
@@ -273,14 +273,14 @@ func (a *App) knockRequestsDialog(cx *core.Scope) core.Node {
 														Content:  req.DisplayName,
 														MaxLines: 1,
 														StyleFunc: func() core.Style {
-															return core.Style{FontSize: 13.5, FontWeight: core.FontWeightSemibold, Color: a.palette().Text}
+															return core.Style{FontSize: 13.5, FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 														},
 													},
 													core.Text{
 														Content:  sub,
 														MaxLines: 1,
 														StyleFunc: func() core.Style {
-															return core.Style{FontSize: 12, Color: a.palette().TextMuted}
+															return core.Style{FontSize: 12, Color: a.roles().TextMuted}
 														},
 													},
 												},

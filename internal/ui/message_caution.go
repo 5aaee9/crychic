@@ -87,7 +87,7 @@ const cautionContrast = 4.5
 // cautionColor is the theme's yellow, darkened or lightened just enough
 // to read at cautionContrast on the view, as Latte's is too pale.
 func (a *App) cautionColor() core.Color {
-	p := a.palette()
+	p := a.roles()
 	return theme.Readable(p.Warning, p.View, cautionContrast)
 }
 
@@ -201,14 +201,14 @@ func (a *App) linkConfirmDialog(cx *core.Scope) core.Node {
 							return locales.LinkConfirmBody(cx, truncateRunes(t.Shown, 64))
 						},
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.palette().Text}
+							return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.roles().Text}
 						},
 					},
 					core.Text{
 						ContentFunc: func() string { return truncateRunes(a.linkConfirmTarget.Get().URL, 200) },
 						Selectable:  core.SelectableOn,
 						StyleFunc: func() core.Style {
-							return core.Style{FontFamily: "monospace", FontSize: 12.5, LineHeight: 18, Color: a.palette().TextSecondary}
+							return core.Style{FontFamily: "monospace", FontSize: 12.5, LineHeight: 18, Color: a.roles().TextSecondary}
 						},
 					},
 				},

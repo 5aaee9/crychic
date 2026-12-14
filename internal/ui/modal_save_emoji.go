@@ -169,7 +169,7 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 		return core.Icon{
 			SVG: lucide.Image(),
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 18, Color: a.palette().TextSecondary}
+				return core.Style{FontSize: 18, Color: a.roles().TextSecondary}
 			},
 		}
 	}
@@ -225,7 +225,7 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 										Width:          core.Pt(40),
 										Height:         core.Pt(40),
 										CornerRadius:   10,
-										Background:     a.palette().Fill,
+										Background:     a.roles().Fill,
 										AlignItems:     core.AlignCenter,
 										JustifyContent: core.JustifyCenter,
 										FlexShrink:     core.NoShrink,
@@ -252,7 +252,7 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 										FlexShrink: core.Shrink(1),
 										MinWidth:   core.Pt(0),
 										FontSize:   13,
-										Color:      a.palette().TextMuted,
+										Color:      a.roles().TextMuted,
 									}
 								},
 							},
@@ -292,7 +292,7 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: errText.Get,
 										StyleFunc: func() core.Style {
-											return core.Style{Color: a.palette().Danger, FontSize: 12.5}
+											return core.Style{Color: a.roles().Danger, FontSize: 12.5}
 										},
 									}
 								},

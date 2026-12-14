@@ -36,7 +36,7 @@ func (a *App) threadSummaryRow(cx *core.Scope, threadAt func() *state.ThreadSumm
 					}
 				},
 				StyleFunc: func() core.Style {
-					p := a.palette()
+					p := a.roles()
 					return core.Style{
 						Cursor:       core.CursorPointer,
 						Hover:        &core.Style{Background: p.Hover},
@@ -69,7 +69,7 @@ func (a *App) threadSummaryRow(cx *core.Scope, threadAt func() *state.ThreadSumm
 								FlexShrink: core.NoShrink,
 								FontSize:   a.chatTextPt(12.5),
 								FontWeight: core.FontWeightSemibold,
-								Color:      a.palette().Text,
+								Color:      a.roles().Text,
 							}
 						},
 					},
@@ -84,7 +84,7 @@ func (a *App) threadSummaryRow(cx *core.Scope, threadAt func() *state.ThreadSumm
 								FlexShrink: core.NoShrink,
 								MaxWidth:   core.Pt(160),
 								FontSize:   a.chatTextPt(12.5),
-								Color:      a.palette().TextSecondary,
+								Color:      a.roles().TextSecondary,
 							}
 						},
 					},
@@ -99,7 +99,7 @@ func (a *App) threadSummaryRow(cx *core.Scope, threadAt func() *state.ThreadSumm
 								FlexGrow: 1,
 								MinWidth: core.Pt(0),
 								FontSize: a.chatTextPt(12.5),
-								Color:    a.palette().TextMuted,
+								Color:    a.roles().TextMuted,
 							}
 						},
 					},
@@ -116,7 +116,7 @@ func (a *App) threadSummaryRow(cx *core.Scope, threadAt func() *state.ThreadSumm
 							return core.Style{
 								FlexShrink: core.NoShrink,
 								FontSize:   a.chatTextPt(11.5),
-								Color:      a.palette().TextMuted,
+								Color:      a.roles().TextMuted,
 							}
 						},
 					},
@@ -131,7 +131,7 @@ func (a *App) threadSummaryRow(cx *core.Scope, threadAt func() *state.ThreadSumm
 func (a *App) threadUnreadDot(unreadAt func() state.UnreadCounts) core.Node {
 	return core.View{
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			u := unreadAt()
 			c := p.TextSecondary
 			switch {

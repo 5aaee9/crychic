@@ -64,7 +64,7 @@ func (a *App) adwAvatarForService(
 							return core.Style{
 								Width:          core.Pt(size),
 								Height:         core.Pt(size),
-								Background:     a.palette().IdentityColor(colorIdx()),
+								Background:     a.roles().IdentityColor(colorIdx()),
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
 							}
@@ -74,7 +74,7 @@ func (a *App) adwAvatarForService(
 								ContentFunc: abbr,
 								StyleFunc: func() core.Style {
 									return core.Style{
-										Color:      a.palette().OnIdentity,
+										Color:      a.roles().OnIdentity,
 										FontSize:   fontSize,
 										FontWeight: core.FontWeightBold,
 									}
@@ -167,7 +167,7 @@ func (a *App) adwAvatarWithPresence(
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{
 						StyleFunc: func() core.Style {
-							p := a.palette()
+							p := a.roles()
 							bg := p.TextMuted
 							switch presence() {
 							case state.PresenceOnline:

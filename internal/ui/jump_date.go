@@ -124,7 +124,7 @@ func (j *jumpDatePicker) jump(v base.DateValue) {
 }
 
 func (j *jumpDatePicker) popupStyle() core.Style {
-	p := j.a.palette()
+	p := j.a.roles()
 	return core.Style{
 		Padding:      core.All(12),
 		Gap:          8,
@@ -169,7 +169,7 @@ func (a *App) jumpDateButton(cx *core.Scope, j *jumpDatePicker) core.Node {
 	p := a.jumpDatePopover(cx, j)
 	p.Tooltip = a.tooltipFunc(p.LabelFunc)
 	p.StyleFunc = func() core.Style {
-		pal := a.palette()
+		pal := a.roles()
 		bg := core.Transparent
 		if j.open.Get() {
 			bg = pal.Active
@@ -187,7 +187,7 @@ func (a *App) jumpDateButton(cx *core.Scope, j *jumpDatePicker) core.Node {
 	p.Trigger = core.Icon{
 		SVG: lucide.Calendar(),
 		StyleFunc: func() core.Style {
-			pal := a.palette()
+			pal := a.roles()
 			c := pal.TextSecondary
 			if j.open.Get() {
 				c = pal.Text

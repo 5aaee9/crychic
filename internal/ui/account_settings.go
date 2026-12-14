@@ -20,6 +20,7 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+	"crychic/internal/theme"
 )
 
 // timeZoneStatusWidth fits the widest 12-hour preview, "12:30 PM · UTC+12:45",
@@ -688,7 +689,7 @@ func (s *settingsState) installEffects() {
 }
 
 func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
-	syncDotColor := func(p Palette) core.Color {
+	syncDotColor := func(p theme.Roles) core.Color {
 		switch s.accountSnapshot().SyncStatus {
 		case "waiting":
 			return p.Warning
@@ -708,7 +709,7 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 		var nav core.Node = core.View{
 			OnPress: func(core.PressEvent) { s.selectSection(item.key) },
 			StyleFunc: func() core.Style {
-				p := s.app.palette()
+				p := s.app.roles()
 				selected := !compact && s.activeSection() == item.key
 				bg := core.Transparent
 				var hover *core.Style
@@ -732,7 +733,7 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 				core.Icon{
 					SVG: item.icon(),
 					StyleFunc: func() core.Style {
-						p := s.app.palette()
+						p := s.app.roles()
 						c := p.TextSecondary
 						if !compact && s.activeSection() == item.key {
 							c = p.Text
@@ -744,7 +745,7 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 					ContentFunc: func() string { return item.label(locales.For(s.cx)) },
 					MaxLines:    1,
 					StyleFunc: func() core.Style {
-						p := s.app.palette()
+						p := s.app.roles()
 						c := p.TextSecondary
 						w := core.FontWeightMedium
 						if !compact && s.activeSection() == item.key {
@@ -768,7 +769,7 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 						return core.Icon{
 							SVG: lucide.ChevronRight(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 15, Color: s.app.palette().TextSubtle, FlexShrink: core.NoShrink}
+								return core.Style{FontSize: 15, Color: s.app.roles().TextSubtle, FlexShrink: core.NoShrink}
 							},
 						}
 					},
@@ -798,7 +799,7 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 
 	return core.View{
 		StyleFunc: func() core.Style {
-			p := s.app.palette()
+			p := s.app.roles()
 			st := core.Style{
 				Width:      w,
 				FlexShrink: core.NoShrink,
@@ -822,7 +823,7 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 			core.View{
 				OnPress: func(core.PressEvent) { s.selectSection("profile") },
 				StyleFunc: func() core.Style {
-					p := s.app.palette()
+					p := s.app.roles()
 					padRight := core.Points(8)
 					if compact {
 						padRight = 44 // clear floating close button in single-column mode
@@ -861,7 +862,7 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 								},
 								MaxLines: 1,
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13.5, FontWeight: core.FontWeightBold, Color: s.app.palette().Text}
+									return core.Style{FontSize: 13.5, FontWeight: core.FontWeightBold, Color: s.app.roles().Text}
 								},
 							},
 							core.View{
@@ -873,7 +874,7 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 												Width:        core.Pt(6),
 												Height:       core.Pt(6),
 												CornerRadius: 3,
-												Background:   syncDotColor(s.app.palette()),
+												Background:   syncDotColor(s.app.roles()),
 												FlexShrink:   core.NoShrink,
 											}
 										},
@@ -888,7 +889,7 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 										},
 										MaxLines: 1,
 										StyleFunc: func() core.Style {
-											return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: core.FontMonospace, FontSize: 11.5, Color: s.app.palette().TextMuted}
+											return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: core.FontMonospace, FontSize: 11.5, Color: s.app.roles().TextMuted}
 										},
 									},
 								},
@@ -949,7 +950,7 @@ func (s *settingsState) refreshControl(cx *core.Scope, when func() bool, loading
 			return core.Show{
 				When: loading,
 				Then: func(cx *core.Scope) core.Node {
-					return adwRowTrailingIcon(nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return s.app.palette().Accent }})
+					return adwRowTrailingIcon(nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return s.app.roles().Accent }})
 				},
 				Else: func(cx *core.Scope) core.Node {
 					return s.app.adwIconButtonFunc(s.cx, lucide.RefreshCw, func() string { return label(s.cx) }, nil, refresh)
@@ -970,7 +971,7 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 				MinWidth:   core.Pt(0),
 				MinHeight:  core.Pt(0),
 				Direction:  core.Column,
-				Background: s.app.palette().View,
+				Background: s.app.roles().View,
 			}
 		},
 		Children: []core.Node{
@@ -1025,7 +1026,7 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 										MinWidth:   core.Pt(0),
 										FontSize:   15,
 										FontWeight: core.FontWeightBold,
-										Color:      s.app.palette().Text,
+										Color:      s.app.roles().Text,
 									}
 								},
 							},

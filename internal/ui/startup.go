@@ -40,7 +40,7 @@ func (a *App) startupView(cx *core.Scope) core.Node {
 							core.Show{
 								When: func() bool { return a.startupState.Get() == "loading" },
 								Then: func(*core.Scope) core.Node {
-									return nsui.Spinner{Size: 28, LineWidth: 2.5, Tint: func() core.Color { return a.palette().Accent }}
+									return nsui.Spinner{Size: 28, LineWidth: 2.5, Tint: func() core.Color { return a.roles().Accent }}
 								},
 							},
 						},
@@ -53,7 +53,7 @@ func (a *App) startupView(cx *core.Scope) core.Node {
 							return locales.StartupUnlockFailed(cx)
 						},
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 18, FontWeight: core.FontWeightBold, Color: a.palette().Text}
+							return core.Style{FontSize: 18, FontWeight: core.FontWeightBold, Color: a.roles().Text}
 						},
 					},
 					core.View{
@@ -65,7 +65,7 @@ func (a *App) startupView(cx *core.Scope) core.Node {
 									return core.Group{
 										core.Text{
 											ContentFunc: func() string { return locales.StartupUnlockFailedDesc(cx) },
-											StyleFunc:   func() core.Style { return core.Style{FontSize: 13.5, Color: a.palette().TextMuted} },
+											StyleFunc:   func() core.Style { return core.Style{FontSize: 13.5, Color: a.roles().TextMuted} },
 										},
 										nsui.Button{
 											TextFunc: func() string { return locales.CommonRetry(cx) },

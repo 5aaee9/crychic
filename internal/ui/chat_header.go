@@ -15,6 +15,7 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/state"
+	"crychic/internal/theme"
 )
 
 // headerAction is a room header toolbar button. Pane actions toggle the right
@@ -170,7 +171,7 @@ func (a *App) chatHeaderBar(cx *core.Scope, currentRoom func() state.Room) core.
 				Padding:     core.Edges{Left: headerPadStart, Right: headerPadEnd},
 				Gap:         headerGap,
 				Borders:     core.Edges{Bottom: 1},
-				BorderColor: a.palette().Hairline,
+				BorderColor: a.roles().Hairline,
 			}
 		},
 		Children: []core.Node{
@@ -193,10 +194,10 @@ func (a *App) chatHeaderBar(cx *core.Scope, currentRoom func() state.Room) core.
 
 // chatHeaderTitle is the room's avatar, name, badges and topic.
 func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, name func() string) core.Node {
-	badge := func(svg func() *core.SVG, color func(p Palette) core.Color) core.Node {
+	badge := func(svg func() *core.SVG, color func(p theme.Roles) core.Color) core.Node {
 		return core.Icon{
 			SVG:       svg(),
-			StyleFunc: func() core.Style { return core.Style{FontSize: headerBadgeSize, Color: color(a.palette())} },
+			StyleFunc: func() core.Style { return core.Style{FontSize: headerBadgeSize, Color: color(a.roles())} },
 		}
 	}
 	return core.View{
@@ -216,7 +217,7 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 				Padding:      edgesXY(headerTitlePadX, 4),
 				CornerRadius: 8,
 				Cursor:       core.CursorPointer,
-				Hover:        &core.Style{Background: a.palette().Hover},
+				Hover:        &core.Style{Background: a.roles().Hover},
 			}
 		},
 		Children: []core.Node{
@@ -232,7 +233,7 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 				},
 				func() int { return currentRoom().ColorIndex },
 				headerAvatarSize, 13,
-				func() core.Color { return a.palette().View },
+				func() core.Color { return a.roles().View },
 			),
 			core.View{
 				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)},
@@ -244,7 +245,7 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 								ContentFunc: name,
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
-									return core.Style{FlexShrink: core.Shrink(1), FontSize: headerTitleSize, FontWeight: core.FontWeightBold, Color: a.palette().Text}
+									return core.Style{FlexShrink: core.Shrink(1), FontSize: headerTitleSize, FontWeight: core.FontWeightBold, Color: a.roles().Text}
 								},
 							},
 							core.Show{
@@ -252,14 +253,14 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 								Then: func(cx *core.Scope) core.Node {
 									return core.View{
 										Tooltip:  a.tooltipFunc(func() string { return locales.ChatServerNoticesRoom(cx) }),
-										Children: []core.Node{badge(lucide.Megaphone, func(p Palette) core.Color { return p.TextSecondary })},
+										Children: []core.Node{badge(lucide.Megaphone, func(p theme.Roles) core.Color { return p.TextSecondary })},
 									}
 								},
 							},
 							core.Show{
 								When: func() bool { return currentRoom().IsEncrypted },
 								Then: func(cx *core.Scope) core.Node {
-									return badge(lucide.Lock, func(p Palette) core.Color { return p.Success })
+									return badge(lucide.Lock, func(p theme.Roles) core.Color { return p.Success })
 								},
 							},
 						},
@@ -271,7 +272,7 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 								ContentFunc: func() string { return formatRoomSubtitle(currentRoom().Topic) },
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: headerSubSize, Color: a.palette().TextMuted}
+									return core.Style{FontSize: headerSubSize, Color: a.roles().TextMuted}
 								},
 							}
 						},
@@ -491,7 +492,7 @@ func (t *headerToolbar) dropLine(act headerAction, inMenu bool) core.Node {
 		When: func() bool { return t.dropBefore.Get() == act },
 		Then: func(*core.Scope) core.Node {
 			return core.View{StyleFunc: func() core.Style {
-				s := core.Style{Position: core.Absolute, CornerRadius: 1, Background: t.a.palette().Accent, PointerEvents: core.PointerEventsNone}
+				s := core.Style{Position: core.Absolute, CornerRadius: 1, Background: t.a.roles().Accent, PointerEvents: core.PointerEventsNone}
 				if inMenu {
 					s.Left, s.Right, s.Top, s.Height = core.Pt(6), core.Pt(6), core.Pt(-2), core.Pt(2)
 				} else {
@@ -512,14 +513,14 @@ func (a *App) headerActionPreview(act headerAction) core.Node {
 				Width:          core.Pt(headerButtonSize),
 				Height:         core.Pt(headerButtonSize),
 				CornerRadius:   7,
-				Background:     a.palette().Fill,
+				Background:     a.roles().Fill,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 			}
 		},
 		Children: []core.Node{core.Icon{
 			SVG:       act.icon(),
-			StyleFunc: func() core.Style { return core.Style{FontSize: 16, Color: a.palette().Text} },
+			StyleFunc: func() core.Style { return core.Style{FontSize: 16, Color: a.roles().Text} },
 		}},
 	}
 }
@@ -562,7 +563,7 @@ func (t *headerToolbar) overflow(cx *core.Scope) core.Node {
 	trigger := core.View{
 		Tooltip: a.tooltipFunc(label),
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			bg := core.Transparent
 			if active() {
 				bg = p.Active
@@ -580,7 +581,7 @@ func (t *headerToolbar) overflow(cx *core.Scope) core.Node {
 		Children: []core.Node{core.Icon{
 			SVG: lucide.EllipsisVertical(),
 			StyleFunc: func() core.Style {
-				p := a.palette()
+				p := a.roles()
 				c := p.TextSecondary
 				if active() {
 					c = p.Text
@@ -632,7 +633,7 @@ func (t *headerToolbar) overflow(cx *core.Scope) core.Node {
 }
 
 // hover is the overflow button's hover style, none while a drag passes over.
-func (t *headerToolbar) hover(p Palette) *core.Style {
+func (t *headerToolbar) hover(p theme.Roles) *core.Style {
 	if t.dragging.Get() != "" {
 		return nil
 	}

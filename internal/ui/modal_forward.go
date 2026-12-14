@@ -314,7 +314,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 		NoFocus: true,
 		OnPress: func(core.PressEvent) { searchRef.Focus() },
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			return core.Style{
 				Height:       core.Pt(32),
 				Direction:    core.Row,
@@ -331,7 +331,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 			core.Icon{
 				SVG: lucide.Search(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 13.5, Color: a.palette().TextFaint}
+					return core.Style{FontSize: 13.5, Color: a.roles().TextFaint}
 				},
 			},
 			core.Input{
@@ -342,7 +342,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 				PlaceholderFunc: func() string { return locales.ModalForwardSearchPlaceholder(cx) },
 				OnChange:        func(s string) { query.Set(s) },
 				StyleFunc: func() core.Style {
-					return core.Style{FlexGrow: 1, FontSize: 13, Color: a.palette().Text}
+					return core.Style{FlexGrow: 1, FontSize: 13, Color: a.roles().Text}
 				},
 			},
 		},
@@ -362,7 +362,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 			}
 			return core.View{
 				StyleFunc: func() core.Style {
-					p := a.palette()
+					p := a.roles()
 					return core.Style{
 						Direction:    core.Row,
 						AlignItems:   core.AlignCenter,
@@ -388,7 +388,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 						ContentFunc: func() string { return formatReplyRefSnippet(locales.For(cx), ref()) },
 						MaxLines:    1,
 						StyleFunc: func() core.Style {
-							return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 12.5, Color: a.palette().TextMuted}
+							return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 12.5, Color: a.roles().TextMuted}
 						},
 					},
 				},
@@ -423,7 +423,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 				Disabled:  busy.Get,
 				OnPress:   func(core.PressEvent) { selected.Set(item().ID) },
 				StyleFunc: func() core.Style {
-					p := a.palette()
+					p := a.roles()
 					return core.Style{
 						Direction:    core.Row,
 						AlignItems:   core.AlignCenter,
@@ -450,7 +450,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 								MaxLines:      1,
 								EllipsizeMode: core.EllipsizeTail,
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.palette().Text}
+									return core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.roles().Text}
 								},
 							},
 							core.Show{
@@ -461,7 +461,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 										MaxLines:      1,
 										EllipsizeMode: core.EllipsizeTail,
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 12, Color: a.palette().TextSubtle}
+											return core.Style{FontSize: 12, Color: a.roles().TextSubtle}
 										},
 									}
 								},
@@ -471,7 +471,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 					core.Icon{
 						SVG: lucide.Check(),
 						StyleFunc: func() core.Style {
-							st := core.Style{FontSize: 15, FlexShrink: core.NoShrink, Color: a.palette().Text}
+							st := core.Style{FontSize: 15, FlexShrink: core.NoShrink, Color: a.roles().Text}
 							if !isSelected() {
 								st.Opacity = core.Alpha(0)
 							}
@@ -493,7 +493,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 						Indeterminate: func() bool { return true },
 						Size:          22,
 						LineWidth:     2.2,
-						Tint:          func() core.Color { return a.palette().TextSubtle },
+						Tint:          func() core.Color { return a.roles().TextSubtle },
 					},
 				},
 			}
@@ -507,7 +507,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: func() string { return locales.ModalForwardNoRooms(cx) },
-								StyleFunc:   func() core.Style { return core.Style{FontSize: 13, Color: a.palette().TextSubtle} },
+								StyleFunc:   func() core.Style { return core.Style{FontSize: 13, Color: a.roles().TextSubtle} },
 							},
 						},
 					}
@@ -524,7 +524,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 		MaxLines:    1,
 		TestID:      "forward-error",
 		StyleFunc: func() core.Style {
-			return core.Style{Height: core.Pt(18), FlexShrink: core.NoShrink, FontSize: 12.5, Color: a.palette().Danger}
+			return core.Style{Height: core.Pt(18), FlexShrink: core.NoShrink, FontSize: 12.5, Color: a.roles().Danger}
 		},
 	}
 

@@ -78,7 +78,7 @@ func TestUnsupportedMessageRenderingAndActions(t *testing.T) {
 	})
 
 	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
-	if stStyle := a.messageTextViewStyle(textview.PartRoot, unsup, 1); stStyle.Color != a.palette().TextSubtle {
+	if stStyle := a.messageTextViewStyle(textview.PartRoot, unsup, 1); stStyle.Color != a.roles().TextSubtle {
 		t.Fatalf("textview color = %v, want TextSubtle", stStyle.Color)
 	}
 

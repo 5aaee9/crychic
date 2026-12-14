@@ -624,7 +624,7 @@ func (a *App) messageTranslationStatusRow(cx *core.Scope, msgAt func() *state.Me
 						return core.Style{
 							Width:        core.Pt(2),
 							CornerRadius: 1,
-							Background:   a.palette().FillStronger,
+							Background:   a.roles().FillStronger,
 							FlexShrink:   core.NoShrink,
 						}
 					},
@@ -645,11 +645,11 @@ func (a *App) messageTranslationStatusRow(cx *core.Scope, msgAt func() *state.Me
 										}
 									},
 									Children: []core.Node{
-										nsui.Spinner{Size: 12, LineWidth: 1.75, Tint: func() core.Color { return a.palette().TextSecondary }},
+										nsui.Spinner{Size: 12, LineWidth: 1.75, Tint: func() core.Color { return a.roles().TextSecondary }},
 										core.Text{
 											ContentFunc: func() string { return locales.TranslationLoading(rowCx) },
 											StyleFunc: func() core.Style {
-												return core.Style{FontSize: a.chatTextPt(13), LineHeight: a.chatTextPt(20), Color: a.palette().TextSecondary}
+												return core.Style{FontSize: a.chatTextPt(13), LineHeight: a.chatTextPt(20), Color: a.roles().TextSecondary}
 											},
 										},
 									},
@@ -674,7 +674,7 @@ func (a *App) messageTranslationStatusRow(cx *core.Scope, msgAt func() *state.Me
 										core.Text{
 											ContentFunc: func() string { return a.translationError(rowCx, value().Err) },
 											StyleFunc: func() core.Style {
-												return core.Style{FontSize: a.chatTextPt(13), LineHeight: a.chatTextPt(20), Color: a.palette().TextSecondary}
+												return core.Style{FontSize: a.chatTextPt(13), LineHeight: a.chatTextPt(20), Color: a.roles().TextSecondary}
 											},
 										},
 										a.adwCompactButton(rowCx, func() string { return locales.MsgRetry(rowCx) }, adwButtonFlat, func() {
@@ -709,7 +709,7 @@ func (a *App) messageTranslationStatusRow(cx *core.Scope, msgAt func() *state.Me
 									},
 									Selectable: core.SelectableOn,
 									StyleFunc: func() core.Style {
-										p := a.palette()
+										p := a.roles()
 										return core.Style{
 											FontSize:       a.chatTextPt(13.5),
 											LineHeight:     a.chatTextPt(20),

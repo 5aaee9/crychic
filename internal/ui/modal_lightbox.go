@@ -722,7 +722,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 							Tooltip:   a.tooltipFunc(func() string { return locales.ModalResetZoom(cx) }),
 							OnPress:   func(core.PressEvent) { setZoom(1.0, nil, true) },
 							StyleFunc: func() core.Style {
-								p := a.palette()
+								p := a.roles()
 								return core.Style{
 									Height:         core.Pt(28),
 									Padding:        edgesXY(8, 0),
@@ -745,7 +745,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 										return core.Style{
 											FontSize:   12,
 											FontWeight: core.FontWeightMedium,
-											Color:      a.palette().TextSecondary,
+											Color:      a.roles().TextSecondary,
 										}
 									},
 								},
@@ -772,7 +772,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 							showOriginal.Set(true)
 						},
 						StyleFunc: func() core.Style {
-							p := a.palette()
+							p := a.roles()
 							bg := core.Transparent
 							if showOriginal.Get() {
 								bg = p.Active
@@ -792,7 +792,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 							core.Show{
 								When: func() bool { return showOriginal.Get() && origRes.Loading() },
 								Then: func(cx *core.Scope) core.Node {
-									return a.mediaProgressRing(origProgress.Get, 13, 1.8, func() core.Color { return a.palette().Accent })
+									return a.mediaProgressRing(origProgress.Get, 13, 1.8, func() core.Color { return a.roles().Accent })
 								},
 							},
 							core.Text{
@@ -813,7 +813,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 									return locales.ModalOriginal(cx)
 								},
 								StyleFunc: func() core.Style {
-									p := a.palette()
+									p := a.roles()
 									c := p.TextSecondary
 									if showOriginal.Get() {
 										c = p.Text
@@ -847,7 +847,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 								CornerRadius:   7,
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
-								Hover:          &core.Style{Background: a.palette().Hover},
+								Hover:          &core.Style{Background: a.roles().Hover},
 							}
 						},
 						Children: []core.Node{
@@ -857,14 +857,14 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 									return nsui.Spinner{
 										Size:      15,
 										LineWidth: 2,
-										Tint:      func() core.Color { return a.palette().Accent },
+										Tint:      func() core.Color { return a.roles().Accent },
 									}
 								},
 								Else: func(cx *core.Scope) core.Node {
 									return core.Icon{
 										SVG: lucide.Copy(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 16, Color: a.palette().TextSecondary}
+											return core.Style{FontSize: 16, Color: a.roles().TextSecondary}
 										},
 									}
 								},
@@ -920,7 +920,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 								CornerRadius:   7,
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
-								Hover:          &core.Style{Background: a.palette().Hover},
+								Hover:          &core.Style{Background: a.roles().Hover},
 							}
 						},
 						Children: []core.Node{
@@ -941,7 +941,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 										},
 										Size:      17,
 										LineWidth: 2.2,
-										Tint:      func() core.Color { return a.palette().Accent },
+										Tint:      func() core.Color { return a.roles().Accent },
 									}
 								},
 								Else: func(cx *core.Scope) core.Node {
@@ -953,7 +953,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 											return lucide.Download()
 										},
 										StyleFunc: func() core.Style {
-											p := a.palette()
+											p := a.roles()
 											c := p.TextSecondary
 											if dl, ok := dlState(); ok && dl.Status == downloadDone && dl.Path != "" {
 												c = p.Success
@@ -979,7 +979,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 							Tooltip:   a.tooltipFunc(label),
 							OnPress:   func(core.PressEvent) { onPress() },
 							StyleFunc: func() core.Style {
-								p := a.palette()
+								p := a.roles()
 								bg := core.Transparent
 								if active != nil && active() {
 									bg = p.Active
@@ -1000,7 +1000,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 								core.Icon{
 									SVG: icon(),
 									StyleFunc: func() core.Style {
-										p := a.palette()
+										p := a.roles()
 										c := p.TextSecondary
 										if active != nil && active() {
 											c = p.Text
@@ -1011,7 +1011,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 								core.Text{
 									ContentFunc: label,
 									StyleFunc: func() core.Style {
-										p := a.palette()
+										p := a.roles()
 										c := p.TextSecondary
 										if active != nil && active() {
 											c = p.Text
@@ -1054,7 +1054,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 								colorIdx.Set(idx)
 							},
 							StyleFunc: func() core.Style {
-								p := a.palette()
+								p := a.roles()
 								bw := core.Points(1)
 								bc := p.Border
 								if colorIdx.Get() == idx {
@@ -1095,7 +1095,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 								brushIdx.Set(idx)
 							},
 							StyleFunc: func() core.Style {
-								p := a.palette()
+								p := a.roles()
 								bg := core.Transparent
 								if brushIdx.Get() == idx {
 									bg = p.Active
@@ -1118,7 +1118,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 											Width:        core.Pt(dot),
 											Height:       core.Pt(dot),
 											CornerRadius: 999,
-											Background:   a.palette().Text,
+											Background:   a.roles().Text,
 										}
 									},
 								},
@@ -1129,7 +1129,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 					return core.View{
 						TestID: "image-editor-toolbar",
 						StyleFunc: func() core.Style {
-							p := a.palette()
+							p := a.roles()
 							return core.Style{
 								Direction:      core.Row,
 								Wrap:           core.Wrap,
@@ -1373,7 +1373,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 											Height:         core.Pct(100),
 											Position:       core.Relative,
 											Overflow:       core.Hidden,
-											Background:     a.palette().Rail,
+											Background:     a.roles().Rail,
 											AlignItems:     core.AlignCenter,
 											JustifyContent: core.JustifyCenter,
 										}
@@ -1437,7 +1437,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 																		})
 																	},
 																	Else: func(*core.Scope) core.Node {
-																		return a.mediaProgressRing(previewProgress.Get, 28, 2.5, func() core.Color { return a.palette().Accent })
+																		return a.mediaProgressRing(previewProgress.Get, 28, 2.5, func() core.Color { return a.roles().Accent })
 																	},
 																}
 															},
@@ -1459,8 +1459,8 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 																	Width:       core.Pt(cr.Size.Width),
 																	Height:      core.Pt(cr.Size.Height),
 																	BorderWidth: 2,
-																	BorderColor: a.palette().Accent,
-																	Background:  a.palette().Accent.Faded(0.14),
+																	BorderColor: a.roles().Accent,
+																	Background:  a.roles().Accent.Faded(0.14),
 																}
 															},
 														}
@@ -1488,7 +1488,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 										}
 									},
 									StyleFunc: func() core.Style {
-										p := a.palette()
+										p := a.roles()
 										top := stageSize.Get().Height/2 - 18
 										if top < 8 {
 											top = 8
@@ -1514,7 +1514,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 										core.Icon{
 											SVG: lucide.ChevronLeft(),
 											StyleFunc: func() core.Style {
-												return core.Style{FontSize: 18, Color: a.palette().Text}
+												return core.Style{FontSize: 18, Color: a.roles().Text}
 											},
 										},
 									},
@@ -1537,7 +1537,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 										}
 									},
 									StyleFunc: func() core.Style {
-										p := a.palette()
+										p := a.roles()
 										top := stageSize.Get().Height/2 - 18
 										if top < 8 {
 											top = 8
@@ -1563,7 +1563,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 										core.Icon{
 											SVG: lucide.ChevronRight(),
 											StyleFunc: func() core.Style {
-												return core.Style{FontSize: 18, Color: a.palette().Text}
+												return core.Style{FontSize: 18, Color: a.roles().Text}
 											},
 										},
 									},
@@ -1598,7 +1598,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{
 						StyleFunc: func() core.Style {
-							p := a.palette()
+							p := a.roles()
 							return core.Style{
 								FlexShrink:  core.NoShrink,
 								Direction:   core.Row,
@@ -1666,7 +1666,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 										Padding:      edgesXY(8, 4),
 										CornerRadius: 8,
 										Cursor:       core.CursorPointer,
-										Hover:        &core.Style{Background: a.palette().Hover},
+										Hover:        &core.Style{Background: a.roles().Hover},
 									}
 								},
 								Children: []core.Node{
@@ -1723,7 +1723,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 															return ""
 														},
 														StyleFunc: func() core.Style {
-															return core.Style{FontSize: 11.5, Color: a.palette().TextSubtle}
+															return core.Style{FontSize: 11.5, Color: a.roles().TextSubtle}
 														},
 													},
 												},
@@ -1747,7 +1747,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 														},
 														MaxLines: 3,
 														StyleFunc: func() core.Style {
-															p := a.palette()
+															p := a.roles()
 															return core.Style{
 																FontSize:   13,
 																LineHeight: 19,
@@ -1768,7 +1768,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 											return core.Icon{
 												SVG: lucide.ArrowUpRight(),
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 15, Color: a.palette().TextMuted}
+													return core.Style{FontSize: 15, Color: a.roles().TextMuted}
 												},
 											}
 										},

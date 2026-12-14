@@ -596,7 +596,7 @@ func (a *App) adwEntityPill(opts adwEntityPillOptions) core.Node {
 			}
 		},
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			radius := entityPillCapsuleRadius
 			if opts.RoundedRect != nil && opts.RoundedRect() {
 				radius = entityPillSpaceRadius
@@ -634,7 +634,7 @@ func (a *App) adwEntityPill(opts adwEntityPillOptions) core.Node {
 						FontSize:   scalePt(13, scale),
 						LineHeight: max(16, scalePt(16, scale)),
 						FontWeight: core.FontWeightSemibold,
-						Color:      a.palette().Text,
+						Color:      a.roles().Text,
 					}
 				},
 			},
@@ -1004,7 +1004,7 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 							Width:          core.Pt(entityPillAvatarSize),
 							Height:         core.Pt(entityPillAvatarSize),
 							CornerRadius:   entityPillCapsuleRadius,
-							Background:     a.palette().FillStrong,
+							Background:     a.roles().FillStrong,
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifyCenter,
 						}
@@ -1013,7 +1013,7 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 						core.Icon{
 							SVG: lucide.Hash(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 10, Color: a.palette().TextSecondary}
+								return core.Style{FontSize: 10, Color: a.roles().TextSecondary}
 							},
 						},
 					},
@@ -1257,7 +1257,7 @@ func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *st
 						return core.Icon{
 							SVG: lucide.Image(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: scalePt(15, textScale()), Color: a.palette().TextMuted}
+								return core.Style{FontSize: scalePt(15, textScale()), Color: a.roles().TextMuted}
 							},
 						}
 					},
@@ -1282,7 +1282,7 @@ func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *st
 		Content: label,
 		StyleFunc: func() core.Style {
 			return core.Style{
-				Color:          a.palette().Accent,
+				Color:          a.roles().Accent,
 				TextDecoration: core.TextDecorationUnderline,
 				Cursor:         core.CursorPointer,
 				Hover:          &core.Style{Opacity: core.Alpha(0.82)},

@@ -45,14 +45,14 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 	dark := s.app.isDark
 	contrast := func() config.Contrast { return s.app.contrast.Get() }
 	accent := func() config.AccentChoice { return s.app.accentColor.Get() }
-	schemeDot := func(v func() theme.Variant, pick func(Palette) core.Color) core.Node {
+	schemeDot := func(v func() theme.Variant, pick func(theme.Roles) core.Color) core.Node {
 		return core.View{
 			StyleFunc: func() core.Style {
 				return core.Style{
 					Width:        core.Pt(10),
 					Height:       core.Pt(10),
 					CornerRadius: 999,
-					Background:   pick(PaletteFor(v(), contrast(), accent())),
+					Background:   pick(RolesFor(v(), contrast(), accent())),
 				}
 			},
 		}
@@ -82,13 +82,13 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 					Gap:          4,
 					Padding:      edgesXY(7, 5),
 					CornerRadius: 999,
-					Background:   s.app.palette().Hover,
+					Background:   s.app.roles().Hover,
 				}
 			},
 			Children: []core.Node{
-				schemeDot(func() theme.Variant { return rowVariant(dark()) }, func(p Palette) core.Color { return p.View }),
-				schemeDot(func() theme.Variant { return rowVariant(dark()) }, func(p Palette) core.Color { return p.Card }),
-				schemeDot(func() theme.Variant { return rowVariant(dark()) }, func(p Palette) core.Color { return p.Accent }),
+				schemeDot(func() theme.Variant { return rowVariant(dark()) }, func(p theme.Roles) core.Color { return p.View }),
+				schemeDot(func() theme.Variant { return rowVariant(dark()) }, func(p theme.Roles) core.Color { return p.Card }),
+				schemeDot(func() theme.Variant { return rowVariant(dark()) }, func(p theme.Roles) core.Color { return p.Accent }),
 			},
 		}
 		checkSlot := core.View{
@@ -106,7 +106,7 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 						return core.Icon{
 							SVG: lucide.Check(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 15, Color: s.app.palette().Accent}
+								return core.Style{FontSize: 15, Color: s.app.roles().Accent}
 							},
 						}
 					},
@@ -187,7 +187,7 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 					return core.Group{
 						core.View{
 							StyleFunc: func() core.Style {
-								return core.Style{Height: core.Pt(1), Background: s.app.palette().Hairline}
+								return core.Style{Height: core.Pt(1), Background: s.app.roles().Hairline}
 							},
 						},
 						core.Group(variantRows),
@@ -202,7 +202,7 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 		choice := ac
 		labelFn := func() string { return accentLabel(cx, choice.ID) }
 		swatchColor := func() core.Color {
-			return PaletteFor(s.app.variant(dark()), contrast(), choice.ID).Accent
+			return RolesFor(s.app.variant(dark()), contrast(), choice.ID).Accent
 		}
 		accentSwatches = append(accentSwatches, core.View{
 			Role:      core.RoleRadio,
@@ -211,7 +211,7 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 			Tooltip:   s.app.tooltipFunc(labelFn),
 			OnPress:   func(core.PressEvent) { s.app.setAccentColor(choice.ID) },
 			StyleFunc: func() core.Style {
-				p := s.app.palette()
+				p := s.app.roles()
 				return core.Style{
 					Width:          core.Pt(26),
 					Height:         core.Pt(26),
@@ -232,7 +232,7 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 						return core.Icon{
 							SVG: lucide.Check(),
 							StyleFunc: func() core.Style {
-								p := s.app.palette()
+								p := s.app.roles()
 								fg := theme.OnColor(swatchColor(), p.Rail, p.Text)
 								return core.Style{FontSize: 13, Color: fg}
 							},
@@ -325,7 +325,7 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 	}
 	langTrigger := core.View{
 		StyleFunc: func() core.Style {
-			p := s.app.palette()
+			p := s.app.roles()
 			return core.Style{
 				Direction:      core.Row,
 				AlignItems:     core.AlignCenter,
@@ -348,14 +348,14 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 						FlexShrink: core.Shrink(1),
 						FontSize:   14,
 						FontWeight: core.FontWeightMedium,
-						Color:      s.app.palette().Text,
+						Color:      s.app.roles().Text,
 					}
 				},
 			},
 			core.Icon{
 				SVG: lucide.ChevronDown(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 15, Color: s.app.palette().TextSecondary, FlexShrink: core.NoShrink}
+					return core.Style{FontSize: 15, Color: s.app.roles().TextSecondary, FlexShrink: core.NoShrink}
 				},
 			},
 		},
@@ -380,7 +380,7 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 						func() string { return s.translationSummary(cx) },
 						adwRowTrailingIcon(core.Icon{
 							SVG:       lucide.ChevronRight(),
-							StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: s.app.palette().TextSecondary} },
+							StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: s.app.roles().TextSecondary} },
 						}),
 						func() { s.pushSubpage("translation") },
 					),
@@ -420,10 +420,10 @@ func (s *settingsState) chatScaleRow(cx *core.Scope, id string, title func() str
 		Children: []core.Node{
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
 				core.Text{ContentFunc: title, StyleFunc: func() core.Style {
-					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.palette().Text}
+					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.roles().Text}
 				}},
 				core.Text{ContentFunc: func() string { return percent(float64(value())) }, StyleFunc: func() core.Style {
-					return core.Style{MinWidth: core.Pt(44), TextAlign: core.TextAlignRight, FontSize: 13.5, FontVariant: core.FontTabularNums, Color: a.palette().TextSecondary}
+					return core.Style{MinWidth: core.Pt(44), TextAlign: core.TextAlignRight, FontSize: 13.5, FontVariant: core.FontTabularNums, Color: a.roles().TextSecondary}
 				}},
 				reset,
 			}},

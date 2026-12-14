@@ -40,7 +40,7 @@ func (s *settingsState) accountPage(cx *core.Scope) core.Node {
 					return core.View{
 						Style: core.Style{Padding: core.All(32), AlignItems: core.AlignCenter},
 						Children: []core.Node{
-							nsui.Spinner{Size: 22, LineWidth: 2.5, Tint: func() core.Color { return a.palette().Accent }},
+							nsui.Spinner{Size: 22, LineWidth: 2.5, Tint: func() core.Color { return a.roles().Accent }},
 						},
 					}
 				},
@@ -51,7 +51,7 @@ func (s *settingsState) accountPage(cx *core.Scope) core.Node {
 					return core.Text{
 						ContentFunc: acc.err.Get,
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.palette().Danger}
+							return core.Style{FontSize: 13, Color: a.roles().Danger}
 						},
 					}
 				},
@@ -69,7 +69,7 @@ func (s *settingsState) accountPage(cx *core.Scope) core.Node {
 						},
 						adwRowTrailingIcon(core.Icon{
 							SVG:       lucide.ChevronRight(),
-							StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: a.palette().TextSecondary} },
+							StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: a.roles().TextSecondary} },
 						}),
 						func() { s.pushSubpage("devices") },
 					),
@@ -82,7 +82,7 @@ func (s *settingsState) accountPage(cx *core.Scope) core.Node {
 						func() string { return s.accountSnapshot().UserID.Homeserver() },
 						adwRowTrailingIcon(core.Icon{
 							SVG:       lucide.ChevronRight(),
-							StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: a.palette().TextSecondary} },
+							StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: a.roles().TextSecondary} },
 						}),
 						func() { s.pushSubpage("server") },
 					),

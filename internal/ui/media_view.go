@@ -131,7 +131,7 @@ func (a *App) mediaFailedIconFunc(size func() core.Points) func(*core.Scope) cor
 		return core.Icon{
 			SVG:       lucide.ImageOff(),
 			LabelFunc: func() string { return locales.ModalImageFailed(cx) },
-			StyleFunc: func() core.Style { return core.Style{FontSize: size(), Color: a.palette().TextFaint} },
+			StyleFunc: func() core.Style { return core.Style{FontSize: size(), Color: a.roles().TextFaint} },
 		}
 	}
 }
@@ -225,7 +225,7 @@ func (a *App) pictureView(current func() *matrix.MediaImage, spec mediaViewSpec,
 								StyleFunc: func() core.Style {
 									st := spec.Style
 									if !loaded.Get() && st.Background == 0 {
-										st.Background = a.palette().Hover
+										st.Background = a.roles().Hover
 									}
 									return st
 								},
@@ -263,7 +263,7 @@ func (a *App) vectorView(doc func() *core.SVG, spec mediaViewSpec) core.Node {
 		if backdrop() {
 			return vectorInk
 		}
-		return a.palette().Text
+		return a.roles().Text
 	}
 	style := func() core.Style {
 		st := spec.Style

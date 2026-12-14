@@ -56,7 +56,7 @@ func (a *App) spaceRail(cx *core.Scope) core.Node {
 
 	return dragdrop.Area{Children: []core.Node{core.Scroll{
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			return core.Style{
 				Width:       core.Pt(60),
 				Background:  p.Rail,
@@ -84,7 +84,7 @@ func (a *App) spaceRail(cx *core.Scope) core.Node {
 									return core.Style{
 										Width:      core.Pt(24),
 										Height:     core.Pt(1),
-										Background: a.palette().Border,
+										Background: a.roles().Border,
 										Margin:     edgesXY(0, 2),
 									}
 								},
@@ -112,7 +112,7 @@ func (a *App) spaceRailAddMenu(cx *core.Scope) core.Node {
 		core.View{
 			Tooltip: a.tooltipFunc(label),
 			StyleFunc: func() core.Style {
-				p := a.palette()
+				p := a.roles()
 				return core.Style{
 					Width:          core.Pt(40),
 					Height:         core.Pt(40),
@@ -127,7 +127,7 @@ func (a *App) spaceRailAddMenu(cx *core.Scope) core.Node {
 				core.Icon{
 					SVG: lucide.Plus(),
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 18, Color: a.palette().TextMuted}
+						return core.Style{FontSize: 18, Color: a.roles().TextMuted}
 					},
 				},
 			},
@@ -156,7 +156,7 @@ func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node
 				return lucide.House()
 			},
 			StyleFunc: func() core.Style {
-				p := a.palette()
+				p := a.roles()
 				c := p.TextMuted
 				if isSelected() {
 					c = p.Text
@@ -173,7 +173,7 @@ func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node
 				return lucide.Users()
 			},
 			StyleFunc: func() core.Style {
-				p := a.palette()
+				p := a.roles()
 				c := p.TextMuted
 				if isSelected() {
 					c = p.Text
@@ -211,7 +211,7 @@ func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node
 								Width:        core.Pt(3),
 								Height:       core.Pt(22),
 								CornerRadius: 3,
-								Background:   a.palette().Accent,
+								Background:   a.roles().Accent,
 							}
 						},
 					}
@@ -222,7 +222,7 @@ func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node
 				Tooltip:   a.tooltipFunc(func() string { return a.spaceDisplayName(cx, item()) }),
 				OnPress:   func(core.PressEvent) { a.selectSpace(item().ID) },
 				StyleFunc: func() core.Style {
-					p := a.palette()
+					p := a.roles()
 					sp := item()
 					active := isSelected()
 					bg := core.Transparent
@@ -255,7 +255,7 @@ func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node
 						Then: func(cx *core.Scope) core.Node {
 							return core.View{
 								StyleFunc: func() core.Style {
-									p := a.palette()
+									p := a.roles()
 									return core.Style{
 										Position:     core.Absolute,
 										Right:        core.Pt(-2),
@@ -550,7 +550,7 @@ func (a *App) spaceInviteRailButton(cx *core.Scope, item func() state.Invite) co
 								Width:        core.Pt(3),
 								Height:       core.Pt(22),
 								CornerRadius: 3,
-								Background:   a.palette().Accent,
+								Background:   a.roles().Accent,
 							}
 						},
 					}
@@ -587,7 +587,7 @@ func (a *App) spaceInviteRailButton(cx *core.Scope, item func() state.Invite) co
 						Then: func(cx *core.Scope) core.Node {
 							return core.View{
 								StyleFunc: func() core.Style {
-									p := a.palette()
+									p := a.roles()
 									return core.Style{
 										Position:     core.Absolute,
 										Right:        core.Pt(-2),

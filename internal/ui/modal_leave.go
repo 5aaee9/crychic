@@ -135,7 +135,7 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 							return locales.ModalLeaveRoomConfirm(cx, roomName())
 						},
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13.5, Color: a.palette().Text}
+							return core.Style{FontSize: 13.5, Color: a.roles().Text}
 						},
 					},
 					core.Show{
@@ -149,7 +149,7 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 									return locales.ModalLeaveAutoForgetRoom(cx)
 								},
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 12.5, Color: a.palette().TextMuted}
+									return core.Style{FontSize: 12.5, Color: a.roles().TextMuted}
 								},
 							}
 						},
@@ -178,7 +178,7 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: errText.Get,
 										StyleFunc: func() core.Style {
-											return core.Style{Color: a.palette().Danger, FontSize: 12.5}
+											return core.Style{Color: a.roles().Danger, FontSize: 12.5}
 										},
 									}
 								},
@@ -292,7 +292,7 @@ func (a *App) forgetRoomDialog(cx *core.Scope) core.Node {
 							return locales.ModalForgetRoomConfirm(cx, roomName())
 						},
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13.5, Color: a.palette().Text}
+							return core.Style{FontSize: 13.5, Color: a.roles().Text}
 						},
 					},
 					core.View{
@@ -304,7 +304,7 @@ func (a *App) forgetRoomDialog(cx *core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: errText.Get,
 										StyleFunc: func() core.Style {
-											return core.Style{Color: a.palette().Danger, FontSize: 12.5}
+											return core.Style{Color: a.roles().Danger, FontSize: 12.5}
 										},
 									}
 								},

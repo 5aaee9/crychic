@@ -74,7 +74,7 @@ func (a *App) detailsSubpageWithFooter(cx *core.Scope, page detailsPage, isSpace
 					Gap:         6,
 					Padding:     core.Edges{Left: 8, Right: 52},
 					Borders:     core.Edges{Bottom: 1},
-					BorderColor: a.palette().Hairline,
+					BorderColor: a.roles().Hairline,
 				}
 			},
 			Children: []core.Node{
@@ -90,7 +90,7 @@ func (a *App) detailsSubpageWithFooter(cx *core.Scope, page detailsPage, isSpace
 							MinWidth:   core.Pt(0),
 							FontSize:   14.5,
 							FontWeight: core.FontWeightBold,
-							Color:      a.palette().Text,
+							Color:      a.roles().Text,
 						}
 					},
 				},

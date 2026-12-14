@@ -90,7 +90,7 @@ func (a *App) deviceSignOutDialog(cx *core.Scope) core.Node {
 					core.Text{
 						ContentFunc: prompt,
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13.5, Color: a.palette().Text}
+							return core.Style{FontSize: 13.5, Color: a.roles().Text}
 						},
 					},
 					a.uiaPromptView(cx, uia, nil, confirm),

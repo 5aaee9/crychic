@@ -43,7 +43,7 @@ func (a *App) accountUnreadPill(testID string, counts func() (total int, highlig
 	return core.View{
 		TestID: testID,
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			_, hl := counts()
 			bg := p.Accent
 			if hl {
@@ -73,7 +73,7 @@ func (a *App) accountUnreadPill(testID string, counts func() (total int, highlig
 					return core.Style{
 						FontSize:   11,
 						FontWeight: core.FontWeightBold,
-						Color:      a.palette().OnAccent,
+						Color:      a.roles().OnAccent,
 					}
 				},
 			},
@@ -152,11 +152,11 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 								StyleFunc: func() core.Style {
 									return core.Style{
 										Position: core.Absolute, Left: core.Pt(0), Top: core.Pt(0), Width: core.Pt(34), Height: core.Pt(34),
-										CornerRadius: 999, Background: a.palette().Rail.Faded(0.7),
+										CornerRadius: 999, Background: a.roles().Rail.Faded(0.7),
 										AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 									}
 								},
-								Children: []core.Node{nsui.Spinner{Size: 18, LineWidth: 2, Tint: func() core.Color { return a.palette().Text }}},
+								Children: []core.Node{nsui.Spinner{Size: 18, LineWidth: 2, Tint: func() core.Color { return a.roles().Text }}},
 							}
 						},
 					},
@@ -166,7 +166,7 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 						Then: func(cx *core.Scope) core.Node {
 							return core.View{
 								StyleFunc: func() core.Style {
-									p := a.palette()
+									p := a.roles()
 									return core.Style{
 										Position:     core.Absolute,
 										Right:        core.Pt(-1),
@@ -194,7 +194,7 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 							return core.Style{
 								FontSize:   13.5,
 								FontWeight: core.FontWeightBold,
-								Color:      a.palette().Text,
+								Color:      a.roles().Text,
 							}
 						},
 					},
@@ -204,7 +204,7 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 						StyleFunc: func() core.Style {
 							return core.Style{
 								FontSize: 11.5,
-								Color:    a.palette().TextSubtle,
+								Color:    a.roles().TextSubtle,
 							}
 						},
 					},
@@ -235,7 +235,7 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 						StyleFunc: func() core.Style {
 							return core.Style{
 								FontSize:   14,
-								Color:      a.palette().TextSubtle,
+								Color:      a.roles().TextSubtle,
 								FlexShrink: core.NoShrink,
 							}
 						},
@@ -263,7 +263,7 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 		StartingStyle: core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.96, TranslateY: 6}},
 		EndingStyle:   core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.97}},
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			bg := core.Transparent
 			if open.Get() {
 				bg = p.Active
@@ -280,7 +280,7 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 			}
 		},
 		PopupStyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			return core.Style{
 				Width:        core.Pt(292),
 				MaxWidth:     core.Pct(92),
@@ -342,7 +342,7 @@ func (a *App) accountSwitcherContent(cx *core.Scope, confirmLogout *core.Signal[
 			StyleFunc: func() core.Style {
 				return core.Style{
 					Height:     core.Pt(1),
-					Background: a.palette().Hairline,
+					Background: a.roles().Hairline,
 					Margin:     edgesXY(6, 4),
 				}
 			},
@@ -355,7 +355,7 @@ func (a *App) accountSwitcherContent(cx *core.Scope, confirmLogout *core.Signal[
 			LabelFunc: label,
 			OnPress:   func(core.PressEvent) { onPress() },
 			StyleFunc: func() core.Style {
-				p := a.palette()
+				p := a.roles()
 				return core.Style{
 					Direction:    core.Row,
 					AlignItems:   core.AlignCenter,
@@ -370,7 +370,7 @@ func (a *App) accountSwitcherContent(cx *core.Scope, confirmLogout *core.Signal[
 				core.Icon{
 					SVG: icon(),
 					StyleFunc: func() core.Style {
-						p := a.palette()
+						p := a.roles()
 						c := p.TextSecondary
 						if destructive {
 							c = p.Danger
@@ -382,7 +382,7 @@ func (a *App) accountSwitcherContent(cx *core.Scope, confirmLogout *core.Signal[
 					ContentFunc: label,
 					MaxLines:    1,
 					StyleFunc: func() core.Style {
-						p := a.palette()
+						p := a.roles()
 						c := p.Text
 						if destructive {
 							c = p.Danger
@@ -517,7 +517,7 @@ func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSumma
 			}
 		},
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			bg := core.Transparent
 			if item().Active {
 				bg = p.Active
@@ -554,7 +554,7 @@ func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSumma
 						Then: func(cx *core.Scope) core.Node {
 							return core.View{
 								StyleFunc: func() core.Style {
-									p := a.palette()
+									p := a.roles()
 									return core.Style{
 										Position:     core.Absolute,
 										Right:        core.Pt(-1),
@@ -582,7 +582,7 @@ func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSumma
 							return core.Style{
 								FontSize:   13.5,
 								FontWeight: core.FontWeightSemibold,
-								Color:      a.palette().Text,
+								Color:      a.roles().Text,
 							}
 						},
 					},
@@ -592,7 +592,7 @@ func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSumma
 						StyleFunc: func() core.Style {
 							return core.Style{
 								FontSize: 11.5,
-								Color:    a.palette().TextMuted,
+								Color:    a.roles().TextMuted,
 							}
 						},
 					},
@@ -605,7 +605,7 @@ func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSumma
 					return core.Icon{
 						SVG: lucide.Check(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 15, Color: a.palette().Text, FlexShrink: core.NoShrink}
+							return core.Style{FontSize: 15, Color: a.roles().Text, FlexShrink: core.NoShrink}
 						},
 					}
 				},
@@ -633,7 +633,7 @@ func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSumma
 												Width:        core.Pt(7),
 												Height:       core.Pt(7),
 												CornerRadius: 999,
-												Background:   a.palette().TextSubtle,
+												Background:   a.roles().TextSubtle,
 												FlexShrink:   core.NoShrink,
 											}
 										},

@@ -493,7 +493,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 
 	row := core.View{
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			return core.Style{
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
@@ -513,7 +513,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 						Width:          core.Pt(34),
 						Height:         core.Pt(34),
 						CornerRadius:   8,
-						Background:     a.palette().Hover,
+						Background:     a.roles().Hover,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
 					}
@@ -522,7 +522,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 					core.Icon{
 						SVG: lucide.FileText(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 16, Color: a.palette().TextSecondary}
+							return core.Style{FontSize: 16, Color: a.roles().TextSecondary}
 						},
 					},
 				},
@@ -538,7 +538,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 							return core.Style{
 								FontSize:   13.5,
 								FontWeight: core.FontWeightSemibold,
-								Color:      a.palette().Text,
+								Color:      a.roles().Text,
 							}
 						},
 					},
@@ -567,7 +567,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 									core.Text{
 										ContentFunc: func() string { return locales.DlFrom(cx) },
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 11.5, Color: a.palette().TextSubtle}
+											return core.Style{FontSize: 11.5, Color: a.roles().TextSubtle}
 										},
 									},
 									a.adwAvatar(
@@ -586,7 +586,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 												MinWidth:   core.Pt(0),
 												FontSize:   11.5,
 												FontWeight: core.FontWeightMedium,
-												Color:      a.palette().TextSecondary,
+												Color:      a.roles().TextSecondary,
 											}
 										},
 									},
@@ -598,7 +598,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 						ContentFunc: statusSubtitle,
 						MaxLines:    1,
 						StyleFunc: func() core.Style {
-							p := a.palette()
+							p := a.roles()
 							c := p.TextMuted
 							if item().Status == downloadFailed {
 								c = p.Danger
@@ -620,7 +620,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 								Indeterminate: func() bool { return item().Total <= 0 },
 								Size:          20,
 								LineWidth:     2.2,
-								Tint:          func() core.Color { return a.palette().Accent },
+								Tint:          func() core.Color { return a.roles().Accent },
 							},
 						},
 					}

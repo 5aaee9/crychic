@@ -105,7 +105,7 @@ func (a *App) statusLineNode(cx *core.Scope, m *state.Message, roomIDFn func() i
 				MaxWidth:   core.Pct(100),
 				FontSize:   a.chatTextPt(12.5),
 				LineHeight: a.chatTextPt(20),
-				Color:      a.palette().TextMuted,
+				Color:      a.roles().TextMuted,
 				TextAlign:  core.TextAlignCenter,
 			}
 			if isCall {
@@ -135,7 +135,7 @@ func (a *App) statusLineNode(cx *core.Scope, m *state.Message, roomIDFn func() i
 						StyleFunc: func() core.Style {
 							return core.Style{
 								FontSize:   13.5,
-								Color:      a.palette().TextMuted,
+								Color:      a.roles().TextMuted,
 								FlexShrink: core.NoShrink,
 							}
 						},
@@ -170,7 +170,7 @@ func (a *App) statusLineNode(cx *core.Scope, m *state.Message, roomIDFn func() i
 			st := base
 			st.Cursor = core.CursorPointer
 			st.CornerRadius = 8
-			st.Hover = &core.Style{Background: a.palette().Hover}
+			st.Hover = &core.Style{Background: a.roles().Hover}
 			return st
 		}
 	}
@@ -252,7 +252,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 				core.Each(actorsFn, func(ac statusGroupActor) id.UserID { return ac.UserID }, func(itemCx *core.Scope, item func() statusGroupActor, idxFn func() int) core.Node {
 					return core.View{
 						StyleFunc: func() core.Style {
-							p := a.palette()
+							p := a.roles()
 							marginLeft := core.Points(0)
 							if idxFn() > 0 {
 								marginLeft = -4
@@ -288,7 +288,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 					Height:     core.Pt(1),
 					FlexGrow:   1,
 					MaxWidth:   core.Pt(72),
-					Background: a.palette().FillStrong,
+					Background: a.roles().FillStrong,
 					Opacity:    core.Alpha(0.7),
 				}
 			},
@@ -323,7 +323,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 								LabelFunc: func() string { return locales.MsgExpandRoomUpdates(cCx) },
 								OnPress:   func(core.PressEvent) { expanded.Set(true) },
 								StyleFunc: func() core.Style {
-									p := a.palette()
+									p := a.roles()
 									return core.Style{
 										Direction:    core.Row,
 										AlignItems:   core.AlignCenter,
@@ -343,7 +343,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 										StyleFunc: func() core.Style {
 											return core.Style{
 												FontSize: a.chatTextPt(12.5),
-												Color:    a.palette().TextMuted,
+												Color:    a.roles().TextMuted,
 											}
 										},
 									},
@@ -352,7 +352,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 										StyleFunc: func() core.Style {
 											return core.Style{
 												FontSize:   a.chatTextPt(12),
-												Color:      a.palette().TextMuted,
+												Color:      a.roles().TextMuted,
 												FlexShrink: core.NoShrink,
 											}
 										},
@@ -370,7 +370,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 								Width:        core.Pct(100),
 								MaxWidth:     core.Pt(560),
 								CornerRadius: 12,
-								Background:   a.palette().Fill,
+								Background:   a.roles().Fill,
 								Padding:      core.Edges{Left: 8, Right: 8, Top: 6, Bottom: 8},
 								Gap:          2,
 							}
@@ -382,7 +382,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 								LabelFunc: func() string { return locales.MsgCollapseRoomUpdates(eCx) },
 								OnPress:   func(core.PressEvent) { expanded.Set(false) },
 								StyleFunc: func() core.Style {
-									p := a.palette()
+									p := a.roles()
 									return core.Style{
 										Width:          core.Pct(100),
 										Direction:      core.Row,
@@ -406,7 +406,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 													return core.Style{
 														FontSize:   a.chatTextPt(12),
 														FontWeight: core.FontWeightSemibold,
-														Color:      a.palette().TextMuted,
+														Color:      a.roles().TextMuted,
 													}
 												},
 											},
@@ -420,7 +420,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 												StyleFunc: func() core.Style {
 													return core.Style{
 														FontSize: a.chatTextPt(12),
-														Color:    a.palette().TextMuted,
+														Color:    a.roles().TextMuted,
 													}
 												},
 											},
@@ -429,7 +429,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 												StyleFunc: func() core.Style {
 													return core.Style{
 														FontSize:   a.chatTextPt(12),
-														Color:      a.palette().TextMuted,
+														Color:      a.roles().TextMuted,
 														FlexShrink: core.NoShrink,
 													}
 												},
@@ -443,7 +443,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 									return core.Style{
 										Width:      core.Pct(100),
 										Height:     core.Pt(1),
-										Background: a.palette().FillStrong,
+										Background: a.roles().FillStrong,
 										Margin:     core.Edges{Top: 2, Bottom: 4},
 										Opacity:    core.Alpha(0.7),
 									}
@@ -464,7 +464,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 func (a *App) unreadDividerRow(cx *core.Scope) core.Node {
 	rule := func() core.Node {
 		return core.View{StyleFunc: func() core.Style {
-			return core.Style{FlexGrow: 1, Height: core.Pt(1), Background: a.palette().Accent}
+			return core.Style{FlexGrow: 1, Height: core.Pt(1), Background: a.roles().Accent}
 		}}
 	}
 	return core.View{
@@ -484,7 +484,7 @@ func (a *App) unreadDividerRow(cx *core.Scope) core.Node {
 				ContentFunc: func() string { return locales.ChatUnreadDivider(cx) },
 				MaxLines:    1,
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: a.chatTextPt(12), FontWeight: core.FontWeightBold, Color: a.palette().Accent}
+					return core.Style{FontSize: a.chatTextPt(12), FontWeight: core.FontWeightBold, Color: a.roles().Accent}
 				},
 			},
 			rule(),
@@ -525,7 +525,7 @@ func (a *App) dayDividerRow(cx *core.Scope, dayUnix int64) core.Node {
 	day := time.Unix(dayUnix, 0).In(cx.WallTime().Location())
 	rule := func() core.Node {
 		return core.View{StyleFunc: func() core.Style {
-			return core.Style{FlexGrow: 1, Height: core.Pt(1), Background: a.palette().FillStrong}
+			return core.Style{FlexGrow: 1, Height: core.Pt(1), Background: a.roles().FillStrong}
 		}}
 	}
 	return core.View{
@@ -545,7 +545,7 @@ func (a *App) dayDividerRow(cx *core.Scope, dayUnix int64) core.Node {
 				ContentFunc: func() string { return formatDayPill(locales.For(cx), day, cx.WallTime()) },
 				MaxLines:    1,
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: a.chatTextPt(12), FontWeight: core.FontWeightBold, Color: a.palette().TextMuted}
+					return core.Style{FontSize: a.chatTextPt(12), FontWeight: core.FontWeightBold, Color: a.roles().TextMuted}
 				},
 			},
 			rule(),

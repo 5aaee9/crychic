@@ -33,7 +33,7 @@ func (a *App) forwardAttribution(msgAt func() *state.Message) core.Node {
 		return state.Forward{}
 	}
 	textStyle := func() core.Style {
-		return core.Style{FlexShrink: core.NoShrink, FontSize: a.chatTextPt(12.5), Color: a.palette().TextMuted}
+		return core.Style{FlexShrink: core.NoShrink, FontSize: a.chatTextPt(12.5), Color: a.roles().TextMuted}
 	}
 	text := func(content func() string) core.Node {
 		return core.Text{ContentFunc: content, MaxLines: 1, StyleFunc: textStyle}
@@ -60,7 +60,7 @@ func (a *App) forwardAttribution(msgAt func() *state.Message) core.Node {
 				core.Icon{
 					SVG: lucide.Forward(),
 					StyleFunc: func() core.Style {
-						return core.Style{FlexShrink: core.NoShrink, FontSize: a.chatTextPt(12.5), Color: a.palette().TextMuted}
+						return core.Style{FlexShrink: core.NoShrink, FontSize: a.chatTextPt(12.5), Color: a.roles().TextMuted}
 					},
 				},
 			}
@@ -150,7 +150,7 @@ func (a *App) forwardAttribution(msgAt func() *state.Message) core.Node {
 						a.jumpToMessageFrom(fw.RoomID, fw.EventID, from)
 					},
 					StyleFunc: func() core.Style {
-						p := a.palette()
+						p := a.roles()
 						return core.Style{
 							Width:          core.Pt(22),
 							Height:         core.Pt(22),
@@ -166,7 +166,7 @@ func (a *App) forwardAttribution(msgAt func() *state.Message) core.Node {
 						core.Icon{
 							SVG: lucide.ArrowUpRight(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: a.chatTextPt(12.5), Color: a.palette().TextMuted}
+								return core.Style{FontSize: a.chatTextPt(12.5), Color: a.roles().TextMuted}
 							},
 						},
 					},

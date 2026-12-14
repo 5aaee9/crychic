@@ -48,7 +48,7 @@ func (a *App) adwCalendar(
 	month := func(m int) time.Time { return time.Date(2023, time.Month(max(m, 1)), 1, 0, 0, 0, 0, time.UTC) }
 
 	strong := func() core.Style {
-		p := a.palette()
+		p := a.roles()
 		return core.Style{
 			CornerRadius:   7,
 			AlignItems:     core.AlignCenter,
@@ -62,7 +62,7 @@ func (a *App) adwCalendar(
 		}
 	}
 	selected := func() *core.Style {
-		p := a.palette()
+		p := a.roles()
 		return &core.Style{
 			Background: p.Accent,
 			Color:      p.OnAccent,
@@ -77,7 +77,7 @@ func (a *App) adwCalendar(
 		HeaderStyle:   core.Style{Height: core.Pt(32), Margin: core.Edges{Bottom: 8}},
 		BodyStyle:     core.Style{Height: core.Pt(adwCalendarBodyHeight), Gap: 16},
 		ItemStyleOf: func(kind base.CalendarItemKind) core.Style {
-			p := a.palette()
+			p := a.roles()
 			switch kind {
 			case base.CalendarWeekday:
 				return core.Style{MinHeight: core.Pt(16), Margin: core.Edges{Bottom: 8}, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Color: p.TextMuted}
@@ -128,7 +128,7 @@ func (a *App) adwCalendar(
 						TestID:    testID + "-busy",
 						LabelFunc: busyLabel,
 						Children: []core.Node{
-							nsui.Spinner{Size: 14, LineWidth: 1.8, Tint: func() core.Color { return a.palette().OnAccent }},
+							nsui.Spinner{Size: 14, LineWidth: 1.8, Tint: func() core.Color { return a.roles().OnAccent }},
 						},
 					}
 				},
@@ -144,7 +144,7 @@ func (a *App) adwCalendar(
 								// takes the selected fill's foreground instead.
 								st.FontWeight = core.FontWeightBold
 								if !isSelected() {
-									st.Color = a.palette().Accent
+									st.Color = a.roles().Accent
 								}
 							}
 							return st

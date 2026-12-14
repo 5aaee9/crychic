@@ -197,7 +197,7 @@ func (a *App) aboutEntityPill(cx *core.Scope, ent aboutEntity) core.Node {
 				return core.Style{
 					Width:          core.Pt(entityPillAvatarSize),
 					Height:         core.Pt(entityPillAvatarSize),
-					Background:     a.palette().IdentityColor(colorIdx),
+					Background:     a.roles().IdentityColor(colorIdx),
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
 				}
@@ -207,7 +207,7 @@ func (a *App) aboutEntityPill(cx *core.Scope, ent aboutEntity) core.Node {
 					Content: abbr,
 					StyleFunc: func() core.Style {
 						return core.Style{
-							Color:      a.palette().OnIdentity,
+							Color:      a.roles().OnIdentity,
 							FontSize:   8,
 							LineHeight: 10,
 							FontWeight: core.FontWeightBold,
@@ -315,7 +315,7 @@ func (s *settingsState) aboutPage(pageCx *core.Scope) core.Node {
 			FontSize:   13.5,
 			LineHeight: 28,
 			TextAlign:  core.TextAlignCenter,
-			Color:      s.app.palette().TextSecondary,
+			Color:      s.app.roles().TextSecondary,
 		}
 	}
 
@@ -349,7 +349,7 @@ func (s *settingsState) aboutPage(pageCx *core.Scope) core.Node {
 					return core.Style{
 						FontSize:   22,
 						FontWeight: core.FontWeightBold,
-						Color:      s.app.palette().Text,
+						Color:      s.app.roles().Text,
 					}
 				},
 			},
@@ -403,7 +403,7 @@ func (s *settingsState) aboutPage(pageCx *core.Scope) core.Node {
 		adwRowTrailingIcon(core.Icon{
 			SVG: lucide.ChevronRight(),
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 15, Color: s.app.palette().TextSecondary}
+				return core.Style{FontSize: 15, Color: s.app.roles().TextSecondary}
 			},
 		}),
 		func() { s.pushSubpage("licenses") },

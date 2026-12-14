@@ -1045,7 +1045,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.dismissedPinRev = core.NewSignal[uint64](cx, 0)
 
 	cx.Effect(func() {
-		syncInputMenuTheme(a.palette())
+		syncInputMenuTheme(a.roles())
 	})
 
 	windowTitle := core.NewMemo(cx, a.windowTitle)
@@ -1089,7 +1089,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 			}
 		},
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			return core.Style{
 				FlexGrow:   1,
 				Width:      core.Pct(100),
@@ -1117,7 +1117,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					}
 				},
 				StyleFunc: func() core.Style {
-					p := a.palette()
+					p := a.roles()
 					return core.Style{
 						Width:      core.Pct(100),
 						Height:     core.Pct(100),
@@ -1303,7 +1303,7 @@ func (a *App) sidebarResizeHandle(
 		OnDragEnd:     func(d core.Points) { onResize(start, d, true) },
 		OnDoublePress: onReset,
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			w := core.Points(1)
 			bg := p.Hairline
 			if st := hovered.Get(); st == base.HandleHovered || st == base.HandleDragging {
@@ -1338,7 +1338,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 	leftShell := func(cx *core.Scope, fullWidth bool) core.Node {
 		return core.View{
 			StyleFunc: func() core.Style {
-				p := a.palette()
+				p := a.roles()
 				st := core.Style{
 					Direction:  core.Column,
 					Background: p.Sidebar,
@@ -1505,7 +1505,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 								Height:        core.Pct(100),
 								Opacity:       op,
 								PointerEvents: pe,
-								Background:    a.palette().View,
+								Background:    a.roles().View,
 								Transform:     core.Transform{TranslateX: tx},
 								Transition:    navTransition,
 							}
@@ -1587,7 +1587,7 @@ func (a *App) rightSidebar(cx *core.Scope, activePane *core.Signal[string]) core
 	}
 	return core.View{
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			return core.Style{
 				Width:      core.Pt(a.clampedRightSidebarWidth()),
 				FlexShrink: core.NoShrink,
@@ -1600,7 +1600,7 @@ func (a *App) rightSidebar(cx *core.Scope, activePane *core.Signal[string]) core
 			// Unified 48pt sidebar header aligned with the chat header
 			core.View{
 				StyleFunc: func() core.Style {
-					p := a.palette()
+					p := a.roles()
 					return core.Style{
 						Height:         core.Pt(48),
 						FlexShrink:     core.NoShrink,
@@ -1635,7 +1635,7 @@ func (a *App) rightSidebar(cx *core.Scope, activePane *core.Signal[string]) core
 								MinWidth:   core.Pt(0),
 								FontSize:   14.5,
 								FontWeight: core.FontWeightBold,
-								Color:      a.palette().Text,
+								Color:      a.roles().Text,
 							}
 						},
 					},
@@ -1690,7 +1690,7 @@ func (a *App) toastOverlay(root *core.Scope) core.Node {
 		return core.View{
 			PointerEvents: pointer,
 			StyleFunc: func() core.Style {
-				p := a.palette()
+				p := a.roles()
 				return core.Style{
 					Background:   p.Popover,
 					BorderWidth:  1,
@@ -1727,7 +1727,7 @@ func (a *App) toastOverlay(root *core.Scope) core.Node {
 								core.Text{
 									ContentFunc: func() string { return a.toastText.Get() },
 									StyleFunc: func() core.Style {
-										p := a.palette()
+										p := a.roles()
 										return core.Style{
 											Color:      p.Text,
 											FontSize:   13,

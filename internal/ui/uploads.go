@@ -674,7 +674,7 @@ func (a *App) composerUploadsTray(cx *core.Scope, cs *composerState) core.Node {
 						StyleFunc: func() core.Style {
 							return core.Style{
 								Height:     core.Pt(1),
-								Background: a.palette().Hairline,
+								Background: a.roles().Hairline,
 							}
 						},
 					},
@@ -692,7 +692,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 
 	return core.View{
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			u := snap()
 			bc := p.Border
 			if u.Status == uploadFailed {
@@ -756,7 +756,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 								FlexShrink:     core.NoShrink,
 								CornerRadius:   7,
 								Overflow:       core.Hidden,
-								Background:     a.palette().Hover,
+								Background:     a.roles().Hover,
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
 							}
@@ -816,7 +816,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 													if snap().Thumb != nil {
 														return core.RGB(0xffffff)
 													}
-													return a.palette().Accent
+													return a.roles().Accent
 												},
 											},
 										},
@@ -845,7 +845,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 													}
 												},
 												StyleFunc: func() core.Style {
-													p := a.palette()
+													p := a.roles()
 													c := p.TextSecondary
 													if snap().Status == uploadFailed {
 														c = p.Danger
@@ -875,7 +875,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 									return core.Style{
 										FontSize:   12.5,
 										FontWeight: core.FontWeightSemibold,
-										Color:      a.palette().Text,
+										Color:      a.roles().Text,
 									}
 								},
 							},
@@ -907,7 +907,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 								},
 								MaxLines: 1,
 								StyleFunc: func() core.Style {
-									p := a.palette()
+									p := a.roles()
 									c := p.TextMuted
 									switch snap().Status {
 									case uploadActive:
@@ -945,14 +945,14 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 								CornerRadius:   6,
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
-								Hover:          &core.Style{Background: a.palette().Hover},
+								Hover:          &core.Style{Background: a.roles().Hover},
 							}
 						},
 						Children: []core.Node{
 							core.Icon{
 								SVG: lucide.RotateCw(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13, Color: a.palette().Accent}
+									return core.Style{FontSize: 13, Color: a.roles().Accent}
 								},
 							},
 						},
@@ -972,14 +972,14 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 						CornerRadius:   6,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
-						Hover:          &core.Style{Background: a.palette().Hover},
+						Hover:          &core.Style{Background: a.roles().Hover},
 					}
 				},
 				Children: []core.Node{
 					core.Icon{
 						SVG: lucide.X(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.palette().TextMuted}
+							return core.Style{FontSize: 13, Color: a.roles().TextMuted}
 						},
 					},
 				},

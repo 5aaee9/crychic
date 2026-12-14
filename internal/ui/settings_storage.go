@@ -18,6 +18,7 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+	"crychic/internal/theme"
 )
 
 // storageUsageStatus is how far the media cache breakdown got.
@@ -65,17 +66,17 @@ type storageKind struct {
 	kind  matrix.CachedMediaKind
 	key   string
 	label func(*core.Scope) string
-	color func(Palette) core.Color
+	color func(theme.Roles) core.Color
 }
 
 var storageKinds = []storageKind{
-	{matrix.CachedPhotos, "kind-photos", locales.SettingsStorageKindPhotos, func(p Palette) core.Color { return p.Blue }},
-	{matrix.CachedVideos, "kind-videos", locales.SettingsStorageKindVideos, func(p Palette) core.Color { return p.Mauve }},
-	{matrix.CachedAudio, "kind-audio", locales.SettingsStorageKindAudio, func(p Palette) core.Color { return p.Peach }},
-	{matrix.CachedFiles, "kind-files", locales.SettingsStorageKindFiles, func(p Palette) core.Color { return p.Green }},
-	{matrix.CachedStickers, "kind-stickers", locales.SettingsStorageKindStickers, func(p Palette) core.Color { return p.Yellow }},
-	{matrix.CachedAvatars, "kind-avatars", locales.SettingsStorageKindAvatars, func(p Palette) core.Color { return p.Teal }},
-	{matrix.CachedOther, "kind-other", locales.SettingsStorageKindOther, func(p Palette) core.Color { return p.Overlay1 }},
+	{matrix.CachedPhotos, "kind-photos", locales.SettingsStorageKindPhotos, func(p theme.Roles) core.Color { return p.Identity[0] }},
+	{matrix.CachedVideos, "kind-videos", locales.SettingsStorageKindVideos, func(p theme.Roles) core.Color { return p.Identity[7] }},
+	{matrix.CachedAudio, "kind-audio", locales.SettingsStorageKindAudio, func(p theme.Roles) core.Color { return p.Identity[4] }},
+	{matrix.CachedFiles, "kind-files", locales.SettingsStorageKindFiles, func(p theme.Roles) core.Color { return p.Identity[3] }},
+	{matrix.CachedStickers, "kind-stickers", locales.SettingsStorageKindStickers, func(p theme.Roles) core.Color { return p.Identity[9] }},
+	{matrix.CachedAvatars, "kind-avatars", locales.SettingsStorageKindAvatars, func(p theme.Roles) core.Color { return p.Identity[2] }},
+	{matrix.CachedOther, "kind-other", locales.SettingsStorageKindOther, func(p theme.Roles) core.Color { return p.TextSubtle }},
 }
 
 // resetStorageUsage forgets the breakdown as Settings opens, so old sizes
@@ -221,12 +222,12 @@ func (s *settingsState) cacheLimitRow(cx *core.Scope) core.Node {
 		Children: []core.Node{
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
 				core.Text{ContentFunc: title, StyleFunc: func() core.Style {
-					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.palette().Text}
+					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.roles().Text}
 				}},
 				core.Text{
 					ContentFunc: func() string { return s.formatCacheLimit(shown.Get()) },
 					StyleFunc: func() core.Style {
-						return core.Style{TextAlign: core.TextAlignRight, FontSize: 13.5, FontVariant: core.FontTabularNums, Color: a.palette().Subtext1}
+						return core.Style{TextAlign: core.TextAlignRight, FontSize: 13.5, FontVariant: core.FontTabularNums, Color: a.roles().TextSecondary}
 					},
 				},
 			}},
@@ -353,14 +354,14 @@ func (s *settingsState) storageOverviewRow(cx *core.Scope) core.Node {
 							core.Text{
 								ContentFunc: title,
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 14, FontWeight: core.FontWeightMedium, Color: s.app.palette().Text}
+									return core.Style{FontSize: 14, FontWeight: core.FontWeightMedium, Color: s.app.roles().Text}
 								},
 							},
 							core.Text{
 								TestID:      "storage-summary",
 								ContentFunc: summary,
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 12, Color: s.app.palette().Subtext0}
+									return core.Style{FontSize: 12, Color: s.app.roles().TextMuted}
 								},
 							},
 						},
@@ -403,7 +404,7 @@ func (s *settingsState) storageUsageBar() core.Node {
 					FlexGrow:   grow(bytes, scale),
 					FlexBasis:  core.Pt(0),
 					MinWidth:   core.Pt(3),
-					Background: k.color(s.app.palette()),
+					Background: k.color(s.app.roles()),
 					Transition: transition,
 				}
 				if bytes <= 0 {
@@ -429,7 +430,7 @@ func (s *settingsState) storageUsageBar() core.Node {
 				Gap:          2,
 				CornerRadius: 3,
 				Overflow:     core.Hidden,
-				Background:   s.app.palette().Surface0,
+				Background:   s.app.roles().Fill,
 			}
 		},
 		Children: segments,
@@ -455,7 +456,7 @@ func (s *settingsState) storageKindRow(cx *core.Scope, k storageKind) core.Node 
 				Height:       core.Pt(10),
 				CornerRadius: 5,
 				FlexShrink:   core.NoShrink,
-				Background:   k.color(s.app.palette()),
+				Background:   k.color(s.app.roles()),
 			}
 		},
 	}
@@ -484,7 +485,7 @@ func (s *settingsState) storageClearButton(cx *core.Scope, tip, key func() strin
 	return core.Show{
 		When: func() bool { return st.clearing.Get() == key() },
 		Then: func(cx *core.Scope) core.Node {
-			return adwRowTrailingIcon(nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return s.app.palette().Blue }})
+			return adwRowTrailingIcon(nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return s.app.roles().Accent }})
 		},
 		Else: func(cx *core.Scope) core.Node {
 			btn := s.app.adwIconButtonFunc(cx, lucide.Trash, tip, nil, onPress)
@@ -576,7 +577,7 @@ func (s *settingsState) storageChatsPage(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					core.View{
 						StyleFunc: func() core.Style {
-							st := core.Style{Height: core.Pt(1), Background: s.app.palette().Hairline}
+							st := core.Style{Height: core.Pt(1), Background: s.app.roles().Hairline}
 							if row.Index() == 0 {
 								st.Display = core.DisplayNone
 							}
@@ -604,7 +605,7 @@ func (s *settingsState) storageChatsPage(cx *core.Scope) core.Node {
 										ContentFunc: func() string { return item().name },
 										MaxLines:    1,
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 14, FontWeight: core.FontWeightMedium, Color: s.app.palette().Text}
+											return core.Style{FontSize: 14, FontWeight: core.FontWeightMedium, Color: s.app.roles().Text}
 										},
 									},
 									core.Text{
@@ -614,7 +615,7 @@ func (s *settingsState) storageChatsPage(cx *core.Scope) core.Node {
 										},
 										MaxLines: 1,
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 12, Color: s.app.palette().Subtext0}
+											return core.Style{FontSize: 12, Color: s.app.roles().TextMuted}
 										},
 									},
 								},
@@ -636,14 +637,14 @@ func (s *settingsState) storageChatsPage(cx *core.Scope) core.Node {
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{
 						StyleFunc: func() core.Style {
-							p := s.app.palette()
+							p := s.app.roles()
 							return core.Style{
 								FlexShrink:   core.Shrink(1),
 								MinHeight:    core.Pt(0),
-								Background:   p.CardBG,
+								Background:   p.Card,
 								CornerRadius: 12,
 								BorderWidth:  1,
-								BorderColor:  p.CardBorder,
+								BorderColor:  p.Border,
 								Overflow:     core.Hidden,
 							}
 						},
@@ -657,7 +658,7 @@ func (s *settingsState) storageChatsPage(cx *core.Scope) core.Node {
 							core.Show{
 								When: func() bool { return st.usage.Get().status == storageCalculating },
 								Then: func(cx *core.Scope) core.Node {
-									return nsui.Spinner{Size: 22, LineWidth: 2.2, Tint: func() core.Color { return s.app.palette().Overlay1 }}
+									return nsui.Spinner{Size: 22, LineWidth: 2.2, Tint: func() core.Color { return s.app.roles().TextSubtle }}
 								},
 								Else: func(cx *core.Scope) core.Node {
 									return s.app.adwStatusPageFunc(cx, lucide.HardDrive, func() string {

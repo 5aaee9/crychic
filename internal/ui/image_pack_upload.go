@@ -113,7 +113,7 @@ func (a *App) imagePackUploadIndicator(cx *core.Scope, target matrix.ImagePackIm
 						LineWidth:     2,
 						Value:         progress,
 						Indeterminate: func() bool { task := current(); return task != nil && task.progress.Publishing },
-						Tint:          func() core.Color { return a.palette().Accent },
+						Tint:          func() core.Color { return a.roles().Accent },
 					},
 				},
 			}

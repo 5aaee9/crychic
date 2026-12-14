@@ -155,7 +155,7 @@ func (a *App) connStatusButton(cx *core.Scope) core.Node {
 		StartingStyle: core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.96, TranslateY: 6}},
 		EndingStyle:   core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.97}},
 		PopupStyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			return core.Style{
 				Width:        core.Pt(300),
 				MaxWidth:     core.Pct(92),
@@ -173,7 +173,7 @@ func (a *App) connStatusButton(cx *core.Scope) core.Node {
 			}
 		},
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			bg := core.Transparent
 			if open.Get() {
 				bg = p.Active
@@ -222,7 +222,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() mat
 		return a.matrix.NetStatus()
 	}, func(matrix.NetStatus, matrix.NetStatus) bool { return false })
 	st := status.Get
-	p := a.palette
+	p := a.roles
 
 	// Header: the state, and what the title does not already say.
 	subtitle := func() string {
@@ -416,12 +416,12 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() mat
 }
 
 func hairline(a *App) core.Node {
-	return core.View{StyleFunc: func() core.Style { return core.Style{Height: core.Pt(1), Background: a.palette().Hairline} }}
+	return core.View{StyleFunc: func() core.Style { return core.Style{Height: core.Pt(1), Background: a.roles().Hairline} }}
 }
 
 // connMetric is a label and live figure over a minute-long sparkline.
 func (a *App) connMetric(cx *core.Scope, label, value func() string, history func() []float64, tone func() core.Color) core.Node {
-	p := a.palette
+	p := a.roles
 	// The plot needs at least two points; before that it reserves its space.
 	ys := func() []float64 {
 		h := history()
@@ -477,13 +477,13 @@ func (a *App) connStateIcon(cx *core.Scope, conn func() matrix.ConnState, bright
 				(s == matrix.ConnCatchingUp && a.roomListLoading())
 		},
 		Then: func(cx *core.Scope) core.Node {
-			return nsui.Spinner{Size: 15, LineWidth: 1.8, Tint: func() core.Color { return a.palette().TextSecondary }}
+			return nsui.Spinner{Size: 15, LineWidth: 1.8, Tint: func() core.Color { return a.roles().TextSecondary }}
 		},
 		Else: func(cx *core.Scope) core.Node {
 			return core.Icon{
 				SVGFunc: func() *core.SVG { return connIcon(conn()) },
 				StyleFunc: func() core.Style {
-					p := a.palette()
+					p := a.roles()
 					s := conn()
 					c := p.TextSecondary
 					switch {
@@ -531,7 +531,7 @@ func (a *App) connRetry(cx *core.Scope, st func() matrix.NetStatus, now func() t
 					return core.Text{
 						ContentFunc: func() string { return locales.ConnRetryIn(cx, left()) },
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 12.5, Color: a.palette().TextMuted, FontVariant: core.FontTabularNums}
+							return core.Style{FontSize: 12.5, Color: a.roles().TextMuted, FontVariant: core.FontTabularNums}
 						},
 					}
 				},
@@ -549,13 +549,13 @@ func (a *App) connRetry(cx *core.Scope, st func() matrix.NetStatus, now func() t
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
 						Cursor:         core.CursorPointer,
-						Hover:          &core.Style{Background: a.palette().Hover},
+						Hover:          &core.Style{Background: a.roles().Hover},
 					}
 				},
 				Children: []core.Node{core.Icon{
 					SVG: lucide.RotateCw(),
 					StyleFunc: func() core.Style {
-						s := core.Style{FontSize: 16, Color: a.palette().Text}
+						s := core.Style{FontSize: 16, Color: a.roles().Text}
 						if left() <= 0 {
 							s.Animation = core.KeyframeAnimation{Keyframes: core.KeyframesSpin}
 						}

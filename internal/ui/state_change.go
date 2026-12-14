@@ -52,7 +52,7 @@ func (a *App) stateChangeDialog(cx *core.Scope) core.Node {
 							groups = []core.Node{core.Text{
 								ContentFunc: func() string { return locales.StateChangeNoChanges(cx) },
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13.5, Color: a.palette().TextMuted, AlignSelf: core.AlignCenter}
+									return core.Style{FontSize: 13.5, Color: a.roles().TextMuted, AlignSelf: core.AlignCenter}
 								},
 							}}
 						}
@@ -112,7 +112,7 @@ func (a *App) serverPatternRow(pattern string) core.Node {
 				Content:    pattern,
 				Selectable: core.SelectableOn,
 				StyleFunc: func() core.Style {
-					return core.Style{FontFamily: core.FontMonospace, FontSize: 13, Color: a.palette().Text}
+					return core.Style{FontFamily: core.FontMonospace, FontSize: 13, Color: a.roles().Text}
 				},
 			},
 		},
@@ -159,7 +159,7 @@ func (a *App) stateChangeValue(text func() string) core.Node {
 	return core.Text{
 		ContentFunc: text,
 		StyleFunc: func() core.Style {
-			return core.Style{FontSize: 13, Color: a.palette().TextMuted, FlexShrink: core.NoShrink}
+			return core.Style{FontSize: 13, Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
 		},
 	}
 }

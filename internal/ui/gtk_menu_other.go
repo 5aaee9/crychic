@@ -5,4 +5,6 @@
 
 package ui
 
-func syncInputMenuTheme(Palette) {}
+import "crychic/internal/theme"
+
+func syncInputMenuTheme(theme.Roles) {}

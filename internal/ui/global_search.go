@@ -640,19 +640,19 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 				Gap:         10,
 				Padding:     core.Edges{Left: 18, Right: 52},
 				Borders:     core.Edges{Bottom: 1},
-				BorderColor: a.palette().Hairline,
+				BorderColor: a.roles().Hairline,
 			}
 		},
 		SearchPrefix: core.Icon{
 			SVG: lucide.Search(),
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 16, Color: a.palette().TextMuted, FlexShrink: core.NoShrink}
+				return core.Style{FontSize: 16, Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
 			},
 		},
 		SearchField: func(in core.Input) core.Node {
 			in.TestID = "global-search-input"
 			in.StyleFunc = func() core.Style {
-				p := a.palette()
+				p := a.roles()
 				return core.Style{
 					FlexGrow:         1,
 					FlexShrink:       core.Shrink(1),
@@ -677,7 +677,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 				Padding:      edgesXY(8, 6),
 				CornerRadius: 8,
 				Cursor:       core.CursorPointer,
-				Focus:        &core.Style{Background: a.palette().Active},
+				Focus:        &core.Style{Background: a.roles().Active},
 				Disabled:     &core.Style{Cursor: core.CursorDefault},
 			}
 		},
@@ -687,7 +687,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 				Content:  g.Heading,
 				MaxLines: 1,
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 12, FontWeight: core.FontWeightBold, Color: a.palette().TextMuted}
+					return core.Style{FontSize: 12, FontWeight: core.FontWeightBold, Color: a.roles().TextMuted}
 				},
 			}
 		},
@@ -710,7 +710,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 				core.Text{
 					ContentFunc: func() string { return locales.GlobalSearchNoResults(cx) },
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 13, Color: a.palette().TextMuted}
+						return core.Style{FontSize: 13, Color: a.roles().TextMuted}
 					},
 				},
 			},
@@ -814,7 +814,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 					Gap:            8,
 					Padding:        edgesXY(12, 8),
 					Borders:        core.Edges{Top: 1},
-					BorderColor:    a.palette().Hairline,
+					BorderColor:    a.roles().Hairline,
 				}
 			},
 			Children: []core.Node{
@@ -992,7 +992,7 @@ func paletteStatusText(cx *core.Scope, r paletteRow) string {
 func (a *App) paletteStatusContent(cx *core.Scope, r paletteRow) core.Node {
 	var content core.Node
 	if r.status.loading {
-		content = nsui.Spinner{Size: 18, LineWidth: 2, Tint: func() core.Color { return a.palette().TextMuted }}
+		content = nsui.Spinner{Size: 18, LineWidth: 2, Tint: func() core.Color { return a.roles().TextMuted }}
 	} else {
 		failed := r.status.err != ""
 		text := paletteStatusText(cx, r)
@@ -1000,9 +1000,9 @@ func (a *App) paletteStatusContent(cx *core.Scope, r paletteRow) core.Node {
 			Content:  text,
 			MaxLines: 2,
 			StyleFunc: func() core.Style {
-				c := a.palette().TextMuted
+				c := a.roles().TextMuted
 				if failed {
-					c = a.palette().Danger
+					c = a.roles().Danger
 				}
 				return core.Style{FontSize: 13, Color: c, TextAlign: core.TextAlignCenter}
 			},
@@ -1027,7 +1027,7 @@ func (a *App) paletteCheck(on bool) core.Node {
 					return core.Icon{
 						SVG: lucide.Check(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 15, Color: a.palette().Text}
+							return core.Style{FontSize: 15, Color: a.roles().Text}
 						},
 					}
 				},
@@ -1049,7 +1049,7 @@ func (a *App) paletteJoinSlot(joining func() bool) core.Node {
 						Indeterminate: func() bool { return true },
 						Size:          16,
 						LineWidth:     1.8,
-						Tint:          func() core.Color { return a.palette().TextSubtle },
+						Tint:          func() core.Color { return a.roles().TextSubtle },
 					}
 				},
 			},
@@ -1069,7 +1069,7 @@ func (a *App) paletteRowContent(e base.CommandEntry) core.Node {
 		lead = core.Icon{
 			SVG: icon,
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 16, Color: a.palette().TextSecondary}
+				return core.Style{FontSize: 16, Color: a.roles().TextSecondary}
 			},
 		}
 	}
@@ -1079,7 +1079,7 @@ func (a *App) paletteRowContent(e base.CommandEntry) core.Node {
 			MaxLines:      1,
 			EllipsizeMode: core.EllipsizeTail,
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.palette().Text}
+				return core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.roles().Text}
 			},
 		},
 	}
@@ -1089,7 +1089,7 @@ func (a *App) paletteRowContent(e base.CommandEntry) core.Node {
 			MaxLines:      1,
 			EllipsizeMode: core.EllipsizeTail,
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 12, Color: a.palette().TextMuted}
+				return core.Style{FontSize: 12, Color: a.roles().TextMuted}
 			},
 		})
 	}
@@ -1111,7 +1111,7 @@ func (a *App) paletteRowContent(e base.CommandEntry) core.Node {
 			Content:  e.ShortcutLabel,
 			MaxLines: 1,
 			StyleFunc: func() core.Style {
-				return core.Style{FlexShrink: core.NoShrink, FontSize: 12, Color: a.palette().TextMuted}
+				return core.Style{FlexShrink: core.NoShrink, FontSize: 12, Color: a.roles().TextMuted}
 			},
 		})
 	}
@@ -1134,7 +1134,7 @@ func (a *App) paletteMenuTrigger(label func() string) core.Node {
 				AlignItems:   core.AlignCenter,
 				Gap:          4,
 				Cursor:       core.CursorPointer,
-				Hover:        &core.Style{Background: a.palette().Hover},
+				Hover:        &core.Style{Background: a.roles().Hover},
 			}
 		},
 		Children: []core.Node{
@@ -1142,13 +1142,13 @@ func (a *App) paletteMenuTrigger(label func() string) core.Node {
 				ContentFunc: label,
 				MaxLines:    1,
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 13, Color: a.palette().Text}
+					return core.Style{FontSize: 13, Color: a.roles().Text}
 				},
 			},
 			core.Icon{
 				SVG: lucide.ChevronDown(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 13, Color: a.palette().TextMuted}
+					return core.Style{FontSize: 13, Color: a.roles().TextMuted}
 				},
 			},
 		},
@@ -1319,7 +1319,7 @@ func (a *App) paletteDirectoryControls(
 						NoFocus: true,
 						OnPress: func(core.PressEvent) { draftRef.Focus() },
 						StyleFunc: func() core.Style {
-							p := a.palette()
+							p := a.roles()
 							return core.Style{
 								Width:        core.Pt(180),
 								Height:       core.Pt(28),
@@ -1343,7 +1343,7 @@ func (a *App) paletteDirectoryControls(
 								OnChange:        func(s string) { draft.Set(s) },
 								OnSubmit:        submit,
 								StyleFunc: func() core.Style {
-									return core.Style{FlexGrow: 1, FontSize: 13, Color: a.palette().Text}
+									return core.Style{FlexGrow: 1, FontSize: 13, Color: a.roles().Text}
 								},
 							},
 						},

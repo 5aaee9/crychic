@@ -39,7 +39,7 @@ func (a *App) serverNoticeBanner(cx *core.Scope) core.Node {
 		return core.View{
 			TestID: "server-notice-banner",
 			StyleFunc: func() core.Style {
-				p := a.palette()
+				p := a.roles()
 				return core.Style{
 					FlexShrink:  core.NoShrink,
 					Direction:   core.Row,
@@ -71,14 +71,14 @@ func (a *App) serverNoticeBanner(cx *core.Scope) core.Node {
 							Padding:      edgesXY(6, 3),
 							CornerRadius: 6,
 							Cursor:       core.CursorPointer,
-							Hover:        &core.Style{Background: a.palette().Hover},
+							Hover:        &core.Style{Background: a.roles().Hover},
 						}
 					},
 					Children: []core.Node{
 						core.Icon{
 							SVG: lucide.TriangleAlert(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 16, FlexShrink: core.NoShrink, Color: a.palette().TextSecondary}
+								return core.Style{FontSize: 16, FlexShrink: core.NoShrink, Color: a.roles().TextSecondary}
 							},
 						},
 						core.View{
@@ -88,7 +88,7 @@ func (a *App) serverNoticeBanner(cx *core.Scope) core.Node {
 									ContentFunc: title,
 									MaxLines:    1,
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, Color: a.palette().Text}
+										return core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 									},
 								},
 								core.Show{
@@ -98,7 +98,7 @@ func (a *App) serverNoticeBanner(cx *core.Scope) core.Node {
 											ContentFunc: func() string { return strings.Join(strings.Fields(item().Body), " ") },
 											MaxLines:    1,
 											StyleFunc: func() core.Style {
-												return core.Style{FontSize: 12, Color: a.palette().TextMuted}
+												return core.Style{FontSize: 12, Color: a.roles().TextMuted}
 											},
 										}
 									},
@@ -128,7 +128,7 @@ func (a *App) serverNoticeBanner(cx *core.Scope) core.Node {
 									Padding:      edgesXY(8, 5),
 									CornerRadius: 6,
 									Cursor:       core.CursorPointer,
-									Hover:        &core.Style{Background: a.palette().Hover},
+									Hover:        &core.Style{Background: a.roles().Hover},
 								}
 							},
 							Children: []core.Node{
@@ -140,14 +140,14 @@ func (a *App) serverNoticeBanner(cx *core.Scope) core.Node {
 										return lucide.ExternalLink()
 									},
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 14, Color: a.palette().TextSecondary}
+										return core.Style{FontSize: 14, Color: a.roles().TextSecondary}
 									},
 								},
 								core.Text{
 									ContentFunc: func() string { return locales.MsgServerNoticeContactAdmin(cx) },
 									MaxLines:    1,
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 12.5, Color: a.palette().Accent}
+										return core.Style{FontSize: 12.5, Color: a.roles().Accent}
 									},
 								},
 							},

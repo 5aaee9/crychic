@@ -130,13 +130,13 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 									core.Icon{
 										SVG: lucide.Mail(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 28, Color: a.palette().TextSubtle}
+											return core.Style{FontSize: 28, Color: a.roles().TextSubtle}
 										},
 									},
 									core.Text{
 										ContentFunc: func() string { return locales.ModNoPendingInvites(cx) },
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13.5, Color: a.palette().TextMuted}
+											return core.Style{FontSize: 13.5, Color: a.roles().TextMuted}
 										},
 									},
 								},
@@ -160,7 +160,7 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 									ContentFunc: func() string { return locales.ModPendingInviteBy(cx, senderName) },
 									MaxLines:    1,
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 12, Color: a.palette().TextMuted}
+										return core.Style{FontSize: 12, Color: a.roles().TextMuted}
 									},
 								}
 							}
@@ -169,7 +169,7 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 									ContentFunc: label,
 									MaxLines:    1,
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 13.5, FontWeight: core.FontWeightSemibold, Color: a.palette().Text}
+										return core.Style{FontSize: 13.5, FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 									},
 								},
 							}
@@ -183,7 +183,7 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 											Width:          core.Pt(34),
 											Height:         core.Pt(34),
 											CornerRadius:   999,
-											Background:     a.palette().Hover,
+											Background:     a.roles().Hover,
 											AlignItems:     core.AlignCenter,
 											JustifyContent: core.JustifyCenter,
 											FlexShrink:     core.NoShrink,
@@ -193,7 +193,7 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 										core.Icon{
 											SVG: lucide.Mail(),
 											StyleFunc: func() core.Style {
-												return core.Style{FontSize: 16, Color: a.palette().TextSecondary}
+												return core.Style{FontSize: 16, Color: a.roles().TextSecondary}
 											},
 										},
 									},

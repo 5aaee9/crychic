@@ -169,7 +169,7 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 			return core.View{
 				TestID: "composer-translation-banner",
 				StyleFunc: func() core.Style {
-					p := a.palette()
+					p := a.roles()
 					return core.Style{
 						Direction:      core.Row,
 						AlignItems:     core.AlignCenter,
@@ -194,7 +194,7 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 							core.Icon{
 								SVG: lucide.Languages(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13, Color: a.palette().TextMuted, FlexShrink: core.NoShrink}
+									return core.Style{FontSize: 13, Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
 								},
 							},
 							core.Text{
@@ -209,7 +209,7 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 										FlexGrow: 1,
 										MinWidth: core.Pt(0),
 										FontSize: 12.5,
-										Color:    a.palette().TextMuted,
+										Color:    a.roles().TextMuted,
 									}
 								},
 							},
@@ -245,14 +245,14 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 										AlignItems:     core.AlignCenter,
 										JustifyContent: core.JustifyCenter,
 										Cursor:         core.CursorPointer,
-										Hover:          &core.Style{Background: a.palette().Hover},
+										Hover:          &core.Style{Background: a.roles().Hover},
 									}
 								},
 								Children: []core.Node{
 									core.Icon{
 										SVG: lucide.X(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13, Color: a.palette().TextMuted}
+											return core.Style{FontSize: 13, Color: a.roles().TextMuted}
 										},
 									},
 								},
@@ -361,13 +361,13 @@ func (a *App) composerTranslateButton(cx *core.Scope, cs *composerState, menuOpe
 				core.Show{
 					When: cs.translating.Get,
 					Then: func(*core.Scope) core.Node {
-						return nsui.Spinner{Size: 15, LineWidth: 1.75, Tint: func() core.Color { return a.palette().Text }}
+						return nsui.Spinner{Size: 15, LineWidth: 1.75, Tint: func() core.Color { return a.roles().Text }}
 					},
 					Else: func(*core.Scope) core.Node {
 						return core.Icon{
 							SVG: lucide.Languages(),
 							StyleFunc: func() core.Style {
-								p := a.palette()
+								p := a.roles()
 								c := p.TextFaint
 								if menuOpen.Get() {
 									c = p.Text
@@ -392,7 +392,7 @@ func (a *App) composerTranslateButton(cx *core.Scope, cs *composerState, menuOpe
 				menuOpen.Set(next)
 			}
 			menu.StyleFunc = func() core.Style {
-				p := a.palette()
+				p := a.roles()
 				bg := core.Transparent
 				if menuOpen.Get() || cs.translating.Get() {
 					bg = p.Active

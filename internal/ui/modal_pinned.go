@@ -39,7 +39,7 @@ func (a *App) pinnedMessagesDialog(cx *core.Scope) core.Node {
 									core.Text{
 										ContentFunc: func() string { return locales.ModalNoPinned(cx) },
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13.5, Color: a.palette().TextMuted}
+											return core.Style{FontSize: 13.5, Color: a.roles().TextMuted}
 										},
 									},
 								},
@@ -62,7 +62,7 @@ func (a *App) pinnedMessagesDialog(cx *core.Scope) core.Node {
 										AlignItems: core.AlignCenter,
 										Padding:    edgesXY(14, 10),
 										Gap:        10,
-										Hover:      &core.Style{Background: a.palette().Hover},
+										Hover:      &core.Style{Background: a.roles().Hover},
 									}
 								},
 								Children: []core.Node{
@@ -104,7 +104,7 @@ func (a *App) pinnedMessagesDialog(cx *core.Scope) core.Node {
 															return core.Text{
 																ContentFunc: func() string { return locales.DateMonthDayTime(tsCx, ts) },
 																StyleFunc: func() core.Style {
-																	return core.Style{FontSize: 11.5, Color: a.palette().TextSubtle}
+																	return core.Style{FontSize: 11.5, Color: a.roles().TextSubtle}
 																},
 															}
 														},
@@ -115,7 +115,7 @@ func (a *App) pinnedMessagesDialog(cx *core.Scope) core.Node {
 												ContentFunc: func() string { return formatPinnedSnippet(locales.For(cx), item) },
 												MaxLines:    2,
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 13, Color: a.palette().Text}
+													return core.Style{FontSize: 13, Color: a.roles().Text}
 												},
 											},
 										},

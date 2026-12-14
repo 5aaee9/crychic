@@ -105,7 +105,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 		NoFocus: true,
 		OnPress: func(core.PressEvent) { memberSearchRef.Focus() },
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			return core.Style{
 				FlexGrow:     1,
 				Height:       core.Pt(32),
@@ -123,7 +123,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 			core.Icon{
 				SVG: lucide.Search(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 13.5, Color: a.palette().TextFaint}
+					return core.Style{FontSize: 13.5, Color: a.roles().TextFaint}
 				},
 			},
 			core.Input{
@@ -135,7 +135,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 					return core.Style{
 						FlexGrow: 1,
 						FontSize: 13,
-						Color:    a.palette().Text,
+						Color:    a.roles().Text,
 					}
 				},
 			},
@@ -174,7 +174,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 			// Top search bar (AdwSearchEntry) aligned with header bar height
 			core.View{
 				StyleFunc: func() core.Style {
-					p := a.palette()
+					p := a.roles()
 					return core.Style{
 						Height:      core.Pt(48),
 						Direction:   core.Row,
@@ -241,7 +241,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 									return formatMemberRoleHeader(locales.For(cx), it.roleTier)
 								},
 								StyleFunc: func() core.Style {
-									p := a.palette()
+									p := a.roles()
 									c := p.TextSubtle
 									if it, ok := itemAt(); ok && it.accent {
 										c = p.Accent
@@ -280,7 +280,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 									Gap:          10,
 									Padding:      edgesXY(8, 5),
 									CornerRadius: 8,
-									Hover:        &core.Style{Background: a.palette().Hover},
+									Hover:        &core.Style{Background: a.roles().Hover},
 								}
 							},
 							Children: []core.Node{
@@ -303,7 +303,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 										return it.member.ColorIndex
 									},
 									30, 12,
-									func() core.Color { return a.palette().Sidebar },
+									func() core.Color { return a.roles().Sidebar },
 								),
 								core.View{
 									Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
@@ -324,7 +324,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 													MaxLines:      1,
 													EllipsizeMode: core.EllipsizeTail,
 													StyleFunc: func() core.Style {
-														p := a.palette()
+														p := a.roles()
 														c := p.TextSecondary
 														if it, ok := itemAt(); ok && it.member.PowerLevel >= 50 {
 															c = p.IdentityColor(it.member.ColorIndex)
@@ -377,7 +377,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 											MaxLines:      1,
 											EllipsizeMode: core.EllipsizeTail,
 											StyleFunc: func() core.Style {
-												st := core.Style{FontSize: 11.5, LineHeight: 13, Color: a.palette().TextSubtle}
+												st := core.Style{FontSize: 11.5, LineHeight: 13, Color: a.roles().TextSubtle}
 												if memberStatus() == "" {
 													st.Display = core.DisplayNone
 												}
@@ -396,7 +396,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 
 	footerNode := core.View{
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			return core.Style{
 				Height:         core.Pt(38),
 				Direction:      core.Row,
@@ -411,7 +411,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 			core.Text{
 				ContentFunc: memberCountLabel,
 				StyleFunc: func() core.Style {
-					return core.Style{FlexGrow: 1, FontSize: 12, Color: a.palette().TextSubtle}
+					return core.Style{FlexGrow: 1, FontSize: 12, Color: a.roles().TextSubtle}
 				},
 			},
 			core.Show{
@@ -426,7 +426,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 								Padding:      edgesXY(8, 3),
 								CornerRadius: 6,
 								Cursor:       core.CursorPointer,
-								Hover:        &core.Style{Background: a.palette().Hover},
+								Hover:        &core.Style{Background: a.roles().Hover},
 							}
 						},
 						Children: []core.Node{
@@ -435,7 +435,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 									return locales.MembersPendingInvitesCount(cx, a.roomPendingThirdPartyInviteCount(a.selectedRoom.Get()))
 								},
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: a.palette().TextMuted}
+									return core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: a.roles().TextMuted}
 								},
 							},
 						},
@@ -454,7 +454,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 								Padding:      edgesXY(8, 3),
 								CornerRadius: 6,
 								Cursor:       core.CursorPointer,
-								Hover:        &core.Style{Background: a.palette().Hover},
+								Hover:        &core.Style{Background: a.roles().Hover},
 							}
 						},
 						Children: []core.Node{
@@ -463,7 +463,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 									return locales.MembersKnockCount(cx, a.roomKnockRequestCount(a.selectedRoom.Get()))
 								},
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: a.palette().TextMuted}
+									return core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: a.roles().TextMuted}
 								},
 							},
 						},
@@ -487,7 +487,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 							return core.Style{
 								Padding:      edgesXY(8, 3),
 								CornerRadius: 6,
-								Hover:        &core.Style{Background: a.palette().Hover},
+								Hover:        &core.Style{Background: a.roles().Hover},
 							}
 						},
 						Children: []core.Node{
@@ -501,7 +501,7 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 									return locales.MembersBannedCount(cx, strconv.Itoa(len(a.matrix.GetBannedMembers(context.Background(), rid))))
 								},
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: a.palette().TextMuted}
+									return core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: a.roles().TextMuted}
 								},
 							},
 						},

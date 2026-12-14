@@ -161,7 +161,7 @@ func (a *App) createPollDialog(cx *core.Scope) core.Node {
 	}
 
 	hairline := func() core.Node {
-		return core.View{StyleFunc: func() core.Style { return core.Style{Height: core.Pt(1), Background: a.palette().Hairline} }}
+		return core.View{StyleFunc: func() core.Style { return core.Style{Height: core.Pt(1), Background: a.roles().Hairline} }}
 	}
 	answerRow := func(cx *core.Scope, item func() pollAnswerField, index func() int) core.Node {
 		remove := core.Show{
@@ -182,14 +182,14 @@ func (a *App) createPollDialog(cx *core.Scope) core.Node {
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifyCenter,
 							Cursor:         core.CursorPointer,
-							Hover:          &core.Style{Background: a.palette().Active},
+							Hover:          &core.Style{Background: a.roles().Active},
 						}
 					},
 					Children: []core.Node{
 						core.Icon{
 							SVG: lucide.X(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 15, Color: a.palette().TextMuted}
+								return core.Style{FontSize: 15, Color: a.roles().TextMuted}
 							},
 						},
 					},
@@ -215,7 +215,7 @@ func (a *App) createPollDialog(cx *core.Scope) core.Node {
 						core.Icon{
 							SVG: lucide.Plus(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 16, Color: a.palette().Text}
+								return core.Style{FontSize: 16, Color: a.roles().Text}
 							},
 						},
 						func() string { return locales.PollAddAnswer(cx) }, nil, nil,
@@ -252,12 +252,12 @@ func (a *App) createPollDialog(cx *core.Scope) core.Node {
 									core.Text{
 										ContentFunc: func() string { return locales.PollAnswers(cx) },
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13, FontWeight: core.FontWeightBold, Color: a.palette().Text, Margin: core.Edges{Left: 2, Bottom: 2}}
+											return core.Style{FontSize: 13, FontWeight: core.FontWeightBold, Color: a.roles().Text, Margin: core.Edges{Left: 2, Bottom: 2}}
 										},
 									},
 									core.View{
 										StyleFunc: func() core.Style {
-											p := a.palette()
+											p := a.roles()
 											return core.Style{Background: p.Card, CornerRadius: 12, BorderWidth: 1, BorderColor: p.Border, Overflow: core.Hidden}
 										},
 										Children: []core.Node{
@@ -283,7 +283,7 @@ func (a *App) createPollDialog(cx *core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: errText.Get,
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 12.5, Color: a.palette().Danger}
+											return core.Style{FontSize: 12.5, Color: a.roles().Danger}
 										},
 									}
 								},

@@ -267,7 +267,7 @@ func (a *App) sendLaterDialog(cx *core.Scope) core.Node {
 							core.Text{
 								ContentFunc: func() string { return locales.SendLaterTime(cx) },
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13.5, Color: a.palette().Text}
+									return core.Style{FontSize: 13.5, Color: a.roles().Text}
 								},
 							},
 							nsui.TimeField{
@@ -299,7 +299,7 @@ func (a *App) sendLaterDialog(cx *core.Scope) core.Node {
 						},
 						MaxLines: 2,
 						StyleFunc: func() core.Style {
-							p := a.palette()
+							p := a.roles()
 							c := p.TextMuted
 							if errText.Get() != "" || checkSendLater(picked(), cx.WallTime(), support()) != nil {
 								c = p.Danger
@@ -321,7 +321,7 @@ func (a *App) sendLaterDialog(cx *core.Scope) core.Node {
 									return core.Style{
 										Width:    core.Pt(adwCalendarWidth),
 										FontSize: 12.5,
-										Color:    a.palette().TextMuted,
+										Color:    a.roles().TextMuted,
 									}
 								},
 							}

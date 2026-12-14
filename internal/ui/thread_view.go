@@ -109,7 +109,7 @@ func (a *App) threadPage(cx *core.Scope) core.Node {
 				FlexGrow:   1,
 				MinWidth:   core.Pt(0),
 				Direction:  core.Column,
-				Background: a.palette().View,
+				Background: a.roles().View,
 			}
 		},
 		Children: []core.Node{
@@ -123,7 +123,7 @@ func (a *App) threadPage(cx *core.Scope) core.Node {
 						Gap:         8,
 						Padding:     core.Edges{Left: 8, Right: 16},
 						Borders:     core.Edges{Bottom: 1},
-						BorderColor: a.palette().Hairline,
+						BorderColor: a.roles().Hairline,
 					}
 				},
 				Children: []core.Node{
@@ -141,7 +141,7 @@ func (a *App) threadPage(cx *core.Scope) core.Node {
 								MinWidth:   core.Pt(0),
 								FontSize:   14.5,
 								FontWeight: core.FontWeightBold,
-								Color:      a.palette().Text,
+								Color:      a.roles().Text,
 							}
 						},
 					},
@@ -339,7 +339,7 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 								Then: func(cx *core.Scope) core.Node {
 									return core.View{
 										Style:    core.Style{AlignItems: core.AlignCenter, Padding: edgesXY(0, 8)},
-										Children: []core.Node{nsui.Spinner{Size: 16, LineWidth: 2, Tint: func() core.Color { return a.palette().TextMuted }}},
+										Children: []core.Node{nsui.Spinner{Size: 16, LineWidth: 2, Tint: func() core.Color { return a.roles().TextMuted }}},
 									}
 								},
 							},

@@ -136,7 +136,7 @@ func (a *App) isDark() bool {
 	return true
 }
 
-func (a *App) palette() Palette {
+func (a *App) roles() theme.Roles {
 	contrast, accent := config.ContrastStandard, config.AccentDefault
 	if a.contrast != nil {
 		contrast = a.contrast.Get()
@@ -144,7 +144,7 @@ func (a *App) palette() Palette {
 	if a.accentColor != nil {
 		accent = a.accentColor.Get()
 	}
-	return PaletteFor(a.variant(a.isDark()), contrast, accent)
+	return RolesFor(a.variant(a.isDark()), contrast, accent)
 }
 
 // languageDisplayName names lang in itself, or "Follow system" in the active language for "".
@@ -172,7 +172,7 @@ func (a *App) tooltipFunc(text func() string) core.Node {
 func (a *App) tooltipBubble(text string, textFunc func() string) core.Node {
 	return core.View{
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			return core.Style{
 				Background:   p.Popover,
 				BorderWidth:  1,
@@ -191,7 +191,7 @@ func (a *App) tooltipBubble(text string, textFunc func() string) core.Node {
 				Content:     text,
 				ContentFunc: textFunc,
 				StyleFunc: func() core.Style {
-					p := a.palette()
+					p := a.roles()
 					return core.Style{
 						Color:      p.Text,
 						FontSize:   12,
@@ -221,7 +221,7 @@ func (a *App) sectionHeader(cx *core.Scope, title func() string, collapsed func(
 					return core.Style{
 						FontSize:   12,
 						FontWeight: core.FontWeightBold,
-						Color:      a.palette().TextSubtle,
+						Color:      a.roles().TextSubtle,
 					}
 				},
 			},
@@ -233,7 +233,7 @@ func (a *App) sectionHeader(cx *core.Scope, title func() string, collapsed func(
 				return core.Icon{
 					SVG: ic,
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 13, Color: a.palette().TextSubtle}
+						return core.Style{FontSize: 13, Color: a.roles().TextSubtle}
 					},
 				}
 			}),
@@ -276,7 +276,7 @@ func (a *App) adwIconButtonFunc(cx *core.Scope, svg func() *core.SVG, tip func()
 		Tooltip:   a.tooltipFunc(tip),
 		OnPress:   func(core.PressEvent) { onPress() },
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			bg := core.Transparent
 			if active != nil && active() {
 				bg = p.Active
@@ -296,7 +296,7 @@ func (a *App) adwIconButtonFunc(cx *core.Scope, svg func() *core.SVG, tip func()
 			core.Icon{
 				SVG: svg(),
 				StyleFunc: func() core.Style {
-					p := a.palette()
+					p := a.roles()
 					c := p.TextSecondary
 					if active != nil && active() {
 						c = p.Text
@@ -377,7 +377,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 		children = append(children,
 			core.View{
 				StyleFunc: func() core.Style {
-					p := a.palette()
+					p := a.roles()
 					return core.Style{
 						Height:         core.Pt(48),
 						FlexShrink:     core.NoShrink,
@@ -401,7 +401,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 								MinWidth:   core.Pt(0),
 								FontSize:   14.5,
 								FontWeight: core.FontWeightBold,
-								Color:      a.palette().Text,
+								Color:      a.roles().Text,
 							}
 						},
 					},
@@ -425,7 +425,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 					Gap:            8,
 					Padding:        core.Edges{Left: 16, Top: 10, Right: 16, Bottom: 12},
 					Borders:        core.Edges{Top: 1},
-					BorderColor:    a.palette().Hairline,
+					BorderColor:    a.roles().Hairline,
 				}
 			},
 			Children: spec.Footer,
@@ -478,7 +478,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 			Transform: core.Transform{Scale: 0.96, TranslateY: 6},
 		},
 		PopupStyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			win := cx.Env().Window()
 			maxW := max(core.Points(240), win.Width-48)
 			maxH := max(core.Points(200), win.Height-48)
@@ -1301,7 +1301,7 @@ const messageCodeBlockMaxLines = 16
 
 func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale float32) core.Style {
 	pt := func(base core.Points) core.Points { return scalePt(base, scale) }
-	p := a.palette()
+	p := a.roles()
 	textColor := p.Text
 	if m != nil {
 		if m.IsRedacted || m.DecryptionError != "" || m.UnsupportedType != "" {

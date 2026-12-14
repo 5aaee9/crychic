@@ -509,7 +509,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 									return core.Style{
 										FontSize:   11.5,
 										FontWeight: core.FontWeightMedium,
-										Color:      a.palette().TextSubtle,
+										Color:      a.roles().TextSubtle,
 									}
 								},
 							},
@@ -582,7 +582,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 									return core.Style{
 										FontSize:   14,
 										FontWeight: core.FontWeightSemibold,
-										Color:      a.palette().Text,
+										Color:      a.roles().Text,
 										FlexGrow:   1,
 										FlexShrink: core.Shrink(1),
 										MinWidth:   core.Pt(0),
@@ -598,7 +598,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 										StyleFunc: func() core.Style {
 											return core.Style{
 												FontSize:   11.5,
-												Color:      a.palette().TextSubtle,
+												Color:      a.roles().TextSubtle,
 												FlexShrink: core.NoShrink,
 											}
 										},
@@ -612,7 +612,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 							return core.Style{
 								Width:      core.Pct(100),
 								Height:     core.Pt(1),
-								Background: a.palette().Fill,
+								Background: a.roles().Fill,
 							}
 						},
 					},
@@ -632,7 +632,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 						Left:       core.Pt(0),
 						Right:      core.Pt(0),
 						Top:        core.Pt(-scrollOffset.Get()),
-						Background: a.palette().View,
+						Background: a.roles().View,
 						Padding:    core.Edges{Bottom: 12},
 					}
 				},
@@ -682,7 +682,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 								Width:      core.Pt(w),
 								Height:     core.Pt(h),
 								Overflow:   core.Hidden,
-								Background: a.palette().View,
+								Background: a.roles().View,
 							}
 						},
 						Children: []core.Node{card},

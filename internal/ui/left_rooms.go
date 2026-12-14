@@ -115,7 +115,7 @@ func (a *App) leftRoomRow(cx *core.Scope, item func() state.LeftRoom) core.Node 
 			a.selectRoom(lr.ID)
 		},
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			bg := core.Transparent
 			if isSelected() {
 				bg = p.Active
@@ -174,10 +174,10 @@ func (a *App) leftRoomRow(cx *core.Scope, item func() state.LeftRoom) core.Node 
 								MaxLines: 1,
 								StyleFunc: func() core.Style {
 									s := textStyle(14.5, 22)
-									s.Color = a.palette().TextSecondary
+									s.Color = a.roles().TextSecondary
 									s.FontWeight = core.FontWeightMedium
 									if isSelected() {
-										s.Color = a.palette().Text
+										s.Color = a.roles().Text
 										s.FontWeight = core.FontWeightSemibold
 									}
 									return s
@@ -203,7 +203,7 @@ func (a *App) leftRoomRow(cx *core.Scope, item func() state.LeftRoom) core.Node 
 											return core.Style{
 												FlexShrink: core.NoShrink,
 												FontSize:   11,
-												Color:      a.palette().TextSubtle,
+												Color:      a.roles().TextSubtle,
 											}
 										},
 									}
@@ -223,7 +223,7 @@ func (a *App) leftRoomRow(cx *core.Scope, item func() state.LeftRoom) core.Node 
 						MaxLines: 1,
 						StyleFunc: func() core.Style {
 							s := textStyle(12.5, 19)
-							s.Color = a.palette().TextSubtle
+							s.Color = a.roles().TextSubtle
 							return s
 						},
 					},
@@ -298,7 +298,7 @@ func (a *App) leftRoomBanner(cx *core.Scope) core.Node {
 	return core.View{
 		TestID: "left-room-banner",
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			return core.Style{
 				FlexShrink:     core.NoShrink,
 				Direction:      core.Row,
@@ -328,7 +328,7 @@ func (a *App) leftRoomBanner(cx *core.Scope) core.Node {
 						return core.Icon{
 							SVG: a.leftBannerIcon(lr),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 16, FlexShrink: core.NoShrink, Color: a.palette().TextSecondary}
+								return core.Style{FontSize: 16, FlexShrink: core.NoShrink, Color: a.roles().TextSecondary}
 							},
 						}
 					}),
@@ -344,7 +344,7 @@ func (a *App) leftRoomBanner(cx *core.Scope) core.Node {
 									return a.leftBannerHeading(cx, lr)
 								},
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.palette().Text}
+									return core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.roles().Text}
 								},
 							},
 							core.Show{
@@ -359,7 +359,7 @@ func (a *App) leftRoomBanner(cx *core.Scope) core.Node {
 											return locales.LeftBannerReason(cx, strings.TrimSpace(lr.Reason))
 										},
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 12.5, Color: a.palette().TextMuted}
+											return core.Style{FontSize: 12.5, Color: a.roles().TextMuted}
 										},
 									}
 								},

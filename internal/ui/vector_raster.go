@@ -146,7 +146,7 @@ func (a *App) vectorPixelsView(cx *core.Scope, current func() *matrix.MediaImage
 		if target <= 0 {
 			return vectorRasterKey{}, false
 		}
-		ink := a.palette().Text
+		ink := a.roles().Text
 		if backdrop() {
 			ink = vectorInk
 		}

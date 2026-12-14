@@ -165,7 +165,7 @@ func (a *App) searchHitRow(cx *core.Scope, item func() state.SearchHit, withRoom
 			ContentFunc: func() string { return item().SenderName },
 			MaxLines:    1,
 			StyleFunc: func() core.Style {
-				return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, FontWeight: core.FontWeightSemibold, Color: a.palette().Text}
+				return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 			},
 		},
 	}
@@ -174,7 +174,7 @@ func (a *App) searchHitRow(cx *core.Scope, item func() state.SearchHit, withRoom
 			ContentFunc: func() string { return item().RoomName },
 			MaxLines:    1,
 			StyleFunc: func() core.Style {
-				return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12, Color: a.palette().TextMuted}
+				return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12, Color: a.roles().TextMuted}
 			},
 		})
 	}
@@ -184,7 +184,7 @@ func (a *App) searchHitRow(cx *core.Scope, item func() state.SearchHit, withRoom
 			ContentFunc: func() string { return formatSidebarTimestamp(locales.For(cx), item().Timestamp) },
 			MaxLines:    1,
 			StyleFunc: func() core.Style {
-				return core.Style{FlexShrink: core.NoShrink, FontSize: 11.5, Color: a.palette().TextMuted}
+				return core.Style{FlexShrink: core.NoShrink, FontSize: 11.5, Color: a.roles().TextMuted}
 			},
 		},
 	)
@@ -207,7 +207,7 @@ func (a *App) searchHitRow(cx *core.Scope, item func() state.SearchHit, withRoom
 						ContentFunc: func() string { return item().Body },
 						MaxLines:    2,
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.palette().TextSecondary}
+							return core.Style{FontSize: 13, Color: a.roles().TextSecondary}
 						},
 					},
 				},

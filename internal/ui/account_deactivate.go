@@ -112,7 +112,7 @@ func (a *App) deactivateDialog(cx *core.Scope) core.Node {
 					core.Text{
 						ContentFunc: func() string { return locales.AccountDeactivateWarning(cx) },
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.palette().TextSecondary}
+							return core.Style{FontSize: 13, Color: a.roles().TextSecondary}
 						},
 					},
 					a.adwBoxedList(cx,

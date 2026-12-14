@@ -181,7 +181,7 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 				FlexGrow:   1,
 				MinWidth:   core.Pt(0),
 				Direction:  core.Column,
-				Background: a.palette().View,
+				Background: a.roles().View,
 			}
 		},
 		Children: []core.Node{
@@ -304,7 +304,7 @@ func (a *App) pinnedMessageBar(cx *core.Scope) core.Node {
 			return core.View{
 				TestID: "pinned-message-bar",
 				StyleFunc: func() core.Style {
-					p := a.palette()
+					p := a.roles()
 					return core.Style{
 						FlexShrink:  core.NoShrink,
 						Direction:   core.Row,
@@ -333,7 +333,7 @@ func (a *App) pinnedMessageBar(cx *core.Scope) core.Node {
 							isActive := i == activeSeg
 							bars = append(bars, core.View{
 								StyleFunc: func() core.Style {
-									p := a.palette()
+									p := a.roles()
 									bg := p.FillStronger
 									if isActive {
 										bg = p.Accent
@@ -380,7 +380,7 @@ func (a *App) pinnedMessageBar(cx *core.Scope) core.Node {
 								Padding:      edgesXY(4, 2),
 								CornerRadius: 6,
 								Cursor:       core.CursorPointer,
-								Hover:        &core.Style{Background: a.palette().Hover},
+								Hover:        &core.Style{Background: a.roles().Hover},
 							}
 						},
 						Children: []core.Node{
@@ -397,7 +397,7 @@ func (a *App) pinnedMessageBar(cx *core.Scope) core.Node {
 									return core.Style{
 										FontSize:   12.5,
 										FontWeight: core.FontWeightBold,
-										Color:      a.palette().Text,
+										Color:      a.roles().Text,
 									}
 								},
 							},
@@ -415,7 +415,7 @@ func (a *App) pinnedMessageBar(cx *core.Scope) core.Node {
 								StyleFunc: func() core.Style {
 									return core.Style{
 										FontSize: 12.5,
-										Color:    a.palette().TextMuted,
+										Color:    a.roles().TextMuted,
 									}
 								},
 							},
@@ -456,14 +456,14 @@ func (a *App) pinnedMessageBar(cx *core.Scope) core.Node {
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
 								Cursor:         core.CursorPointer,
-								Hover:          &core.Style{Background: a.palette().Hover},
+								Hover:          &core.Style{Background: a.roles().Hover},
 							}
 						},
 						Children: []core.Node{
 							core.Icon{
 								SVG: lucide.X(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 15, Color: a.palette().TextMuted}
+									return core.Style{FontSize: 15, Color: a.roles().TextMuted}
 								},
 							},
 						},
@@ -585,7 +585,7 @@ func (a *App) chatTimeline(
 													return nsui.Spinner{
 														Size:      14,
 														LineWidth: 1.8,
-														Tint:      func() core.Color { return a.palette().TextMuted },
+														Tint:      func() core.Color { return a.roles().TextMuted },
 													}
 												},
 											},
@@ -599,7 +599,7 @@ func (a *App) chatTimeline(
 												StyleFunc: func() core.Style {
 													return core.Style{
 														FontSize: a.chatTextPt(12.5),
-														Color:    a.palette().TextMuted,
+														Color:    a.roles().TextMuted,
 													}
 												},
 											},
@@ -648,14 +648,14 @@ func (a *App) chatTimeline(
 											nsui.Spinner{
 												Size:      14,
 												LineWidth: 1.8,
-												Tint:      func() core.Color { return a.palette().TextMuted },
+												Tint:      func() core.Color { return a.roles().TextMuted },
 											},
 											core.Text{
 												ContentFunc: func() string { return locales.ChatLoadingNewer(cx) },
 												StyleFunc: func() core.Style {
 													return core.Style{
 														FontSize: a.chatTextPt(12.5),
-														Color:    a.palette().TextMuted,
+														Color:    a.roles().TextMuted,
 													}
 												},
 											},
@@ -772,7 +772,7 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 									a.chatView.JumpBack()
 								},
 								StyleFunc: func() core.Style {
-									p := a.palette()
+									p := a.roles()
 									return core.Style{
 										Height:         core.Pt(36),
 										Padding:        edgesXY(13, 0),
@@ -796,7 +796,7 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 										StyleFunc: func() core.Style {
 											return core.Style{
 												FontSize: 14,
-												Color:    a.palette().TextSecondary,
+												Color:    a.roles().TextSecondary,
 											}
 										},
 									},
@@ -807,7 +807,7 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 											return core.Style{
 												FontSize:   13,
 												FontWeight: core.FontWeightSemibold,
-												Color:      a.palette().Text,
+												Color:      a.roles().Text,
 											}
 										},
 									},
@@ -843,7 +843,7 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 									}
 								},
 								StyleFunc: func() core.Style {
-									p := a.palette()
+									p := a.roles()
 									bg := p.Popover
 									bw := core.Points(1)
 									bc := p.Border
@@ -877,7 +877,7 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 									core.Icon{
 										SVG: lucide.ArrowDown(),
 										StyleFunc: func() core.Style {
-											p := a.palette()
+											p := a.roles()
 											c := p.TextSecondary
 											if hasUnread() {
 												c = p.OnAccent
@@ -901,7 +901,7 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 													core.Each(newMsgSenders, func(s newMsgSender) id.UserID { return s.UserID }, func(itemCx *core.Scope, item func() newMsgSender, idxFn func() int) core.Node {
 														return core.View{
 															StyleFunc: func() core.Style {
-																p := a.palette()
+																p := a.roles()
 																idx := idxFn()
 																marginLeft := core.Points(0)
 																if idx > 0 {
@@ -946,7 +946,7 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 										},
 										MaxLines: 1,
 										StyleFunc: func() core.Style {
-											p := a.palette()
+											p := a.roles()
 											if hasUnread() {
 												return core.Style{
 													FontSize:   13,
@@ -990,7 +990,7 @@ func (a *App) chatTypingStrip(typingText func() string) core.Node {
 						StyleFunc: func() core.Style {
 							return core.Style{
 								FontSize: 12,
-								Color:    a.palette().TextMuted,
+								Color:    a.roles().TextMuted,
 							}
 						},
 					}

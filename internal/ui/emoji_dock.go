@@ -59,7 +59,7 @@ func (a *App) composerEmojiButton(cx *core.Scope, cs *composerState, open *core.
 		StartingStyle: core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.96, TranslateY: 6}},
 		EndingStyle:   core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.97}},
 		PopupStyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			return core.Style{
 				Padding:      core.All(0),
 				CornerRadius: 10,
@@ -93,7 +93,7 @@ func (a *App) composerEmojiButton(cx *core.Scope, cs *composerState, open *core.
 				setOpen(!core.Untracked(cx, open.Get), true)
 			},
 			StyleFunc: func() core.Style {
-				p := a.palette()
+				p := a.roles()
 				bg := core.Transparent
 				if active() {
 					bg = p.Active
@@ -114,7 +114,7 @@ func (a *App) composerEmojiButton(cx *core.Scope, cs *composerState, open *core.
 				core.Icon{
 					SVG: lucide.FaceSlightlySmiling(),
 					StyleFunc: func() core.Style {
-						p := a.palette()
+						p := a.roles()
 						c := p.TextSecondary
 						if active() {
 							c = p.Text

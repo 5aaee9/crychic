@@ -61,7 +61,7 @@ func (a *App) roomListSyncPage(cx *core.Scope) core.Node {
 				Indeterminate: func() bool { return true },
 				Size:          48,
 				LineWidth:     4,
-				Tint:          func() core.Color { return a.palette().Accent },
+				Tint:          func() core.Color { return a.roles().Accent },
 			},
 			core.Text{
 				ContentFunc: func() string { return locales.RoomListSyncing(cx) },
@@ -69,7 +69,7 @@ func (a *App) roomListSyncPage(cx *core.Scope) core.Node {
 					return core.Style{
 						FontSize:   20,
 						FontWeight: core.FontWeightBold,
-						Color:      a.palette().Text,
+						Color:      a.roles().Text,
 						Margin:     core.Edges{Top: 6},
 					}
 				},
@@ -77,7 +77,7 @@ func (a *App) roomListSyncPage(cx *core.Scope) core.Node {
 			core.Text{
 				ContentFunc: func() string { return a.roomListProgressCount(cx) },
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 14, Color: a.palette().TextSecondary}
+					return core.Style{FontSize: 14, Color: a.roles().TextSecondary}
 				},
 			},
 		},
@@ -99,7 +99,7 @@ func (a *App) roomListSyncLine(cx *core.Scope) core.Node {
 						Bottom:     core.Pt(-1),
 						Height:     core.Pt(2),
 						Width:      core.Pct(100 * a.roomListProgressValue()),
-						Background: a.palette().Accent,
+						Background: a.roles().Accent,
 					}
 				},
 			}

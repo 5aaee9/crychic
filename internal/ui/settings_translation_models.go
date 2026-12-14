@@ -115,7 +115,7 @@ func (s *settingsState) translationZeroConfigTestRow(cx *core.Scope, providerID 
 			core.Show{
 				When: testing.Get,
 				Then: func(*core.Scope) core.Node {
-					return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.palette().Accent }}
+					return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }}
 				},
 				Else: func(*core.Scope) core.Node {
 					return core.Text{
@@ -132,7 +132,7 @@ func (s *settingsState) translationZeroConfigTestRow(cx *core.Scope, providerID 
 							}
 						},
 						StyleFunc: func() core.Style {
-							p := a.palette()
+							p := a.roles()
 							c := p.TextSecondary
 							switch status.Get() {
 							case "connected":
@@ -442,9 +442,9 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 						When: func() bool { return apiVersion.Get() == "v3" },
 						Then: func(v3Cx *core.Scope) core.Node {
 							return core.Group{
-								core.View{StyleFunc: func() core.Style { return core.Style{Height: core.Pt(1), Background: a.palette().Hairline} }},
+								core.View{StyleFunc: func() core.Style { return core.Style{Height: core.Pt(1), Background: a.roles().Hairline} }},
 								a.adwEntryRowFunc(v3Cx, func() string { return locales.TranslationProjectID(v3Cx) }, nil, projectID, false, save),
-								core.View{StyleFunc: func() core.Style { return core.Style{Height: core.Pt(1), Background: a.palette().Hairline} }},
+								core.View{StyleFunc: func() core.Style { return core.Style{Height: core.Pt(1), Background: a.roles().Hairline} }},
 								a.adwEntryRowFunc(v3Cx, func() string { return locales.TranslationRegion(v3Cx) }, func() string { return "global" }, region, false, save),
 							}
 						},
@@ -504,14 +504,14 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
 								Cursor:         core.CursorPointer,
-								Hover:          &core.Style{Background: a.palette().Active},
+								Hover:          &core.Style{Background: a.roles().Active},
 							}
 						},
 						Children: []core.Node{
 							core.Icon{
 								SVG: lucide.ChevronDown(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 15, Color: a.palette().TextMuted}
+									return core.Style{FontSize: 15, Color: a.roles().TextMuted}
 								},
 							},
 						},
@@ -537,7 +537,7 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 						core.Show{
 							When: refreshingModels.Get,
 							Then: func(*core.Scope) core.Node {
-								return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.palette().Accent }}
+								return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }}
 							},
 							Else: func(btnCx *core.Scope) core.Node {
 								return withTestID(
@@ -602,7 +602,7 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 			core.Text{
 				ContentFunc: statusText,
 				StyleFunc: func() core.Style {
-					p := a.palette()
+					p := a.roles()
 					c := p.TextSecondary
 					if !testingConn.Get() && !refreshingModels.Get() {
 						switch status.Get() {

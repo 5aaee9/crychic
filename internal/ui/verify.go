@@ -195,13 +195,13 @@ func (a *App) pageHeadingSized(title func() string, titleSize core.Points, descr
 			core.Text{
 				ContentFunc: title,
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: titleSize, FontWeight: core.FontWeightBold, Color: a.palette().Text, TextAlign: core.TextAlignCenter}
+					return core.Style{FontSize: titleSize, FontWeight: core.FontWeightBold, Color: a.roles().Text, TextAlign: core.TextAlignCenter}
 				},
 			},
 			core.Text{
 				ContentFunc: description,
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 13.5, Color: a.palette().TextMuted, TextAlign: core.TextAlignCenter}
+					return core.Style{FontSize: 13.5, Color: a.roles().TextMuted, TextAlign: core.TextAlignCenter}
 				},
 			},
 		},
@@ -212,7 +212,7 @@ func (a *App) verificationSpinner() core.Node {
 	return core.View{
 		Style: core.Style{Height: core.Pt(48), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 		Children: []core.Node{
-			nsui.Spinner{Size: 32, LineWidth: 3, Tint: func() core.Color { return a.palette().Accent }},
+			nsui.Spinner{Size: 32, LineWidth: 3, Tint: func() core.Color { return a.roles().Accent }},
 		},
 	}
 }
@@ -234,7 +234,7 @@ func (a *App) sasView(cx *core.Scope, verification *core.Memo[state.Verification
 					},
 					MaxLines: 2,
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 12, Color: a.palette().TextMuted, TextAlign: core.TextAlignCenter}
+						return core.Style{FontSize: 12, Color: a.roles().TextMuted, TextAlign: core.TextAlignCenter}
 					},
 				},
 			},
@@ -245,7 +245,7 @@ func (a *App) sasView(cx *core.Scope, verification *core.Memo[state.Verification
 			cells = append(cells, core.Text{
 				Content: strconv.Itoa(d),
 				StyleFunc: func() core.Style {
-					return core.Style{FontFamily: core.FontMonospace, FontSize: 28, FontWeight: core.FontWeightBold, Color: a.palette().Text}
+					return core.Style{FontFamily: core.FontMonospace, FontSize: 28, FontWeight: core.FontWeightBold, Color: a.roles().Text}
 				},
 			})
 		}
@@ -325,13 +325,13 @@ func (a *App) verifyDeviceStep(
 				core.Show{
 					When: spinning,
 					Then: func(cx *core.Scope) core.Node {
-						return nsui.Spinner{Size: 16, LineWidth: 2, Tint: func() core.Color { return a.palette().Accent }}
+						return nsui.Spinner{Size: 16, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }}
 					},
 					Else: func(cx *core.Scope) core.Node {
 						return core.Icon{
 							SVG: lucide.ChevronRight(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 16, Color: a.palette().TextSubtle}
+								return core.Style{FontSize: 16, Color: a.roles().TextSubtle}
 							},
 						}
 					},

@@ -370,7 +370,7 @@ func (a *App) composerSuggestPopup(
 				TestID:       "composer-suggest-popup",
 				Role:         core.RoleListbox,
 				StyleFunc: func() core.Style {
-					p := a.palette()
+					p := a.roles()
 					return core.Style{
 						Width:        core.Pt(340),
 						MaxHeight:    core.Pt(248),
@@ -423,7 +423,7 @@ func (a *App) composerSuggestPopup(
 											downed = false
 										},
 										StyleFunc: func() core.Style {
-											p := a.palette()
+											p := a.roles()
 											bg := core.Transparent
 											if highlight.Get() == idxFn() {
 												bg = p.Active
@@ -478,7 +478,7 @@ func (a *App) composerSuggestPopup(
 																StyleFunc: func() core.Style {
 																	return core.Style{
 																		FontSize:   14,
-																		Color:      a.palette().TextSecondary,
+																		Color:      a.roles().TextSecondary,
 																		FlexShrink: core.NoShrink,
 																	}
 																},
@@ -510,7 +510,7 @@ func (a *App) composerSuggestPopup(
 																	return core.Style{
 																		FontSize:   13,
 																		FontWeight: core.FontWeightSemibold,
-																		Color:      a.palette().Text,
+																		Color:      a.roles().Text,
 																		FlexShrink: core.NoShrink,
 																	}
 																},
@@ -524,7 +524,7 @@ func (a *App) composerSuggestPopup(
 																		StyleFunc: func() core.Style {
 																			return core.Style{
 																				FontSize:   12,
-																				Color:      a.palette().TextMuted,
+																				Color:      a.roles().TextMuted,
 																				FlexShrink: core.Shrink(1),
 																				MinWidth:   core.Pt(0),
 																			}
@@ -543,7 +543,7 @@ func (a *App) composerSuggestPopup(
 																StyleFunc: func() core.Style {
 																	return core.Style{
 																		FontSize: 11.5,
-																		Color:    a.palette().TextSubtle,
+																		Color:    a.roles().TextSubtle,
 																	}
 																},
 															}

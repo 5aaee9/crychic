@@ -140,7 +140,7 @@ func (a *App) linkPreviewCard(cx *core.Scope, msgAt func() *state.Message) core.
 					}
 				},
 				StyleFunc: func() core.Style {
-					p := a.palette()
+					p := a.roles()
 					return core.Style{
 						Width:        core.Pct(100),
 						MaxWidth:     core.Pt(360),
@@ -219,7 +219,7 @@ func (a *App) linkPreviewSummary(previewAt func() *state.LinkPreview, showImage 
 							FlexShrink:     core.NoShrink,
 							CornerRadius:   6,
 							Overflow:       core.Hidden,
-							Background:     a.palette().Hover,
+							Background:     a.roles().Hover,
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifyCenter,
 						}
@@ -233,7 +233,7 @@ func (a *App) linkPreviewSummary(previewAt func() *state.LinkPreview, showImage 
 								return core.Icon{
 									SVG: lucide.Link(),
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 18, Color: a.palette().TextFaint}
+										return core.Style{FontSize: 18, Color: a.roles().TextFaint}
 									},
 								}
 							},
@@ -246,18 +246,18 @@ func (a *App) linkPreviewSummary(previewAt func() *state.LinkPreview, showImage 
 			Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 1},
 			Children: []core.Node{
 				text(title, func() core.Style {
-					return core.Style{FontSize: textPt(13.5), FontWeight: core.FontWeightSemibold, Color: a.palette().Text}
+					return core.Style{FontSize: textPt(13.5), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 				}),
 				core.Show{
 					When: func() bool { return detail() != "" },
 					Then: func(*core.Scope) core.Node {
 						return text(detail, func() core.Style {
-							return core.Style{FontSize: textPt(12.5), Color: a.palette().TextSecondary}
+							return core.Style{FontSize: textPt(12.5), Color: a.roles().TextSecondary}
 						})
 					},
 				},
 				text(host, func() core.Style {
-					return core.Style{FontSize: textPt(12), Color: a.palette().TextMuted}
+					return core.Style{FontSize: textPt(12), Color: a.roles().TextMuted}
 				}),
 			},
 		},

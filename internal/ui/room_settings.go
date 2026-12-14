@@ -353,7 +353,7 @@ func (a *App) buildRoomSettingsSections(
 									JustifyContent: core.JustifyCenter,
 								},
 								Children: []core.Node{
-									nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return a.palette().Accent }},
+									nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }},
 								},
 							}
 						},
@@ -451,13 +451,13 @@ func (a *App) buildRoomSettingsSections(
 						core.Text{
 							ContentFunc: func() string { return locales.RoomSettingsWhoCanJoin(cx) },
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.palette().Text}
+								return core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.roles().Text}
 							},
 						},
 						core.Show{
 							When: savingRule.Get,
 							Then: func(cx *core.Scope) core.Node {
-								return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.palette().Accent }}
+								return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }}
 							},
 						},
 					},
@@ -616,7 +616,7 @@ func (a *App) buildRoomSettingsSections(
 					Height:     core.Pt(28),
 					FontFamily: core.FontMonospace,
 					FontSize:   13,
-					Color:      a.palette().Text,
+					Color:      a.roles().Text,
 				}
 			},
 		})
@@ -661,7 +661,7 @@ func (a *App) buildRoomSettingsSections(
 					AlignItems: core.AlignCenter,
 					Gap:        8,
 					Padding:    core.Edges{Left: 14, Right: 10, Top: 6, Bottom: 6},
-					Hover:      &core.Style{Background: a.palette().Hover},
+					Hover:      &core.Style{Background: a.roles().Hover},
 				}
 			},
 			Children: []core.Node{

@@ -19,6 +19,7 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+	"crychic/internal/theme"
 )
 
 // adwMatrixIDHandle renders a Matrix ID or alias under a profile name as one
@@ -32,7 +33,7 @@ func (a *App) adwMatrixIDHandle(uid string) core.Node {
 	if server != "" {
 		spans = append(spans, core.Span{
 			Content:   server,
-			StyleFunc: func() core.Style { return core.Style{Color: a.palette().TextSubtle} },
+			StyleFunc: func() core.Style { return core.Style{Color: a.roles().TextSubtle} },
 		})
 	}
 	return core.Text{
@@ -41,7 +42,7 @@ func (a *App) adwMatrixIDHandle(uid string) core.Node {
 		Selectable: core.SelectableOn,
 		MaxLines:   1,
 		StyleFunc: func() core.Style {
-			return core.Style{MinWidth: core.Pt(0), FontSize: 13, Color: a.palette().TextMuted}
+			return core.Style{MinWidth: core.Pt(0), FontSize: 13, Color: a.roles().TextMuted}
 		},
 	}
 }
@@ -74,7 +75,7 @@ func (a *App) adwProfileStatusLine(status func() string, trailing ...core.Node) 
 							ContentFunc: func() string { return strings.TrimSpace(status()) },
 							MaxLines:    1,
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 12, Color: a.palette().TextSecondary}
+								return core.Style{FontSize: 12, Color: a.roles().TextSecondary}
 							},
 						},
 					},
@@ -112,7 +113,7 @@ func presenceLabel(cx *core.Scope, p state.PresenceState) string {
 }
 
 // presenceColor is the indicator color for a user's Matrix presence.
-func presenceColor(p Palette, s state.PresenceState) core.Color {
+func presenceColor(p theme.Roles, s state.PresenceState) core.Color {
 	switch s {
 	case state.PresenceOnline:
 		return p.Success
@@ -128,8 +129,8 @@ func (a *App) userPresenceLabel(cx *core.Scope, uid id.UserID) func() string {
 	return func() string { return presenceLabel(cx, a.userPresence(uid)) }
 }
 
-func (a *App) userPresenceDot(uid id.UserID) func(Palette) core.Color {
-	return func(p Palette) core.Color { return presenceColor(p, a.userPresence(uid)) }
+func (a *App) userPresenceDot(uid id.UserID) func(theme.Roles) core.Color {
+	return func(p theme.Roles) core.Color { return presenceColor(p, a.userPresence(uid)) }
 }
 
 // adwMetaSeparator is the "·" between items on a profile header meta line.
@@ -137,7 +138,7 @@ func (a *App) adwMetaSeparator() core.Node {
 	return core.Text{
 		Content: "·",
 		StyleFunc: func() core.Style {
-			return core.Style{FontSize: 12, Color: a.palette().TextSubtle, FlexShrink: core.NoShrink}
+			return core.Style{FontSize: 12, Color: a.roles().TextSubtle, FlexShrink: core.NoShrink}
 		},
 	}
 }
@@ -148,7 +149,7 @@ func (a *App) adwMetaText(text string) core.Node {
 		Content:  text,
 		MaxLines: 1,
 		StyleFunc: func() core.Style {
-			return core.Style{FontSize: 12, Color: a.palette().TextMuted, FlexShrink: core.NoShrink}
+			return core.Style{FontSize: 12, Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
 		},
 	}
 }
@@ -161,7 +162,7 @@ func (a *App) adwProfileName(name func() string) core.Node {
 		Selectable:  core.SelectableOn,
 		MaxLines:    2,
 		StyleFunc: func() core.Style {
-			return core.Style{FontSize: 17, FontWeight: core.FontWeightBold, Color: a.palette().Text}
+			return core.Style{FontSize: 17, FontWeight: core.FontWeightBold, Color: a.roles().Text}
 		},
 	}
 }
@@ -282,7 +283,7 @@ func (a *App) adwProfileCard(cx *core.Scope, c profileCard) core.Node {
 				Position:   core.Relative,
 				Height:     core.Pt(bannerH()),
 				Overflow:   core.Hidden,
-				Background: a.palette().Card,
+				Background: a.roles().Card,
 			}
 			if c.Rounded {
 				st.CornerRadius = 12
@@ -301,7 +302,7 @@ func (a *App) adwProfileCard(cx *core.Scope, c profileCard) core.Node {
 			// The avatar shrinks toward its bottom edge as the banner condenses;
 			// past that the pinned bar covers it as it scrolls on.
 			t := profileCollapse(offset(), bannerH())
-			p := a.palette()
+			p := a.roles()
 			return core.Style{
 				Width:           core.Pt(avatarBox),
 				Height:          core.Pt(avatarBox),
@@ -434,7 +435,7 @@ func (a *App) profileLogoWall(seed string) core.Node {
 				},
 				Children: []core.Node{
 					core.Icon{
-						SVGFunc: func() *core.SVG { return profileWallSVGs(a.palette())[idx] },
+						SVGFunc: func() *core.SVG { return profileWallSVGs(a.roles())[idx] },
 						Style:   core.Style{Width: core.Pt(size), Height: core.Pt(size)},
 					},
 				},
@@ -445,7 +446,7 @@ func (a *App) profileLogoWall(seed string) core.Node {
 		StyleFunc: func() core.Style {
 			return core.Style{
 				Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0),
-				Overflow: core.Hidden, Background: a.palette().Card, PointerEvents: core.PointerEventsNone,
+				Overflow: core.Hidden, Background: a.roles().Card, PointerEvents: core.PointerEventsNone,
 			}
 		},
 		Children: icons,
@@ -475,7 +476,7 @@ var (
 )
 
 // profileWallSVGs are the backdrop templates with both tones neutral.
-func profileWallSVGs(p Palette) []*core.SVG {
+func profileWallSVGs(p theme.Roles) []*core.SVG {
 	key := profileWallKey{stroke: p.TextSubtle, light: !p.View.Dark()}
 	profileWallMu.Lock()
 	defer profileWallMu.Unlock()
@@ -544,7 +545,7 @@ func (a *App) adwProfileBar(cx *core.Scope, c profileCard, avatar core.Node, nam
 				Opacity:       core.Alpha(op),
 				PointerEvents: pe,
 				Borders:       core.Edges{Bottom: 1},
-				BorderColor:   a.palette().Hairline.Faded(past()),
+				BorderColor:   a.roles().Hairline.Faded(past()),
 			}
 		},
 		Children: []core.Node{
@@ -566,7 +567,7 @@ func (a *App) adwProfileBar(cx *core.Scope, c profileCard, avatar core.Node, nam
 				StyleFunc: func() core.Style {
 					return core.Style{
 						Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0),
-						Background: a.palette().Sidebar.Faded(0.78 * past()),
+						Background: a.roles().Sidebar.Faded(0.78 * past()),
 					}
 				},
 			},
@@ -592,7 +593,7 @@ func (a *App) adwProfileBar(cx *core.Scope, c profileCard, avatar core.Node, nam
 						ContentFunc: name,
 						MaxLines:    1,
 						StyleFunc: func() core.Style {
-							return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 14, FontWeight: core.FontWeightBold, Color: a.palette().Text}
+							return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 14, FontWeight: core.FontWeightBold, Color: a.roles().Text}
 						},
 					},
 				},
@@ -722,7 +723,7 @@ func (a *App) bannerRowControls(cx *core.Scope, has, busy func() bool, pick, cle
 			core.Show{
 				When: busy,
 				Then: func(cx *core.Scope) core.Node {
-					return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return a.palette().Blue }})
+					return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }})
 				},
 				Else: func(cx *core.Scope) core.Node {
 					return a.adwIconButtonFunc(cx, lucide.Upload, func() string { return locales.SettingsChangeBanner(cx) }, nil, pick)
@@ -751,7 +752,7 @@ func (a *App) knownUserBanner(userID id.UserID) id.ContentURIString {
 
 // adwProfilePresence is "● label" for a profile's presence, or nothing while
 // it is unknown.
-func (a *App) adwProfilePresence(label func() string, dot func(Palette) core.Color) core.Node {
+func (a *App) adwProfilePresence(label func() string, dot func(theme.Roles) core.Color) core.Node {
 	return core.Show{
 		When: func() bool { return label() != "" },
 		Then: func(cx *core.Scope) core.Node {
@@ -760,14 +761,14 @@ func (a *App) adwProfilePresence(label func() string, dot func(Palette) core.Col
 				Children: []core.Node{
 					core.View{
 						StyleFunc: func() core.Style {
-							return core.Style{Width: core.Pt(7), Height: core.Pt(7), CornerRadius: 4, Background: dot(a.palette()), FlexShrink: core.NoShrink}
+							return core.Style{Width: core.Pt(7), Height: core.Pt(7), CornerRadius: 4, Background: dot(a.roles()), FlexShrink: core.NoShrink}
 						},
 					},
 					core.Text{
 						ContentFunc: label,
 						MaxLines:    1,
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 12, Color: a.palette().TextMuted, FlexShrink: core.NoShrink}
+							return core.Style{FontSize: 12, Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
 						},
 					},
 				},

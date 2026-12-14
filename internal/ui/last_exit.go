@@ -63,7 +63,7 @@ func (a *App) exitReportToast(root *core.Scope) []core.Node {
 		core.Text{
 			ContentFunc: func() string { return locales.LastExitToast(root) },
 			StyleFunc: func() core.Style {
-				p := a.palette()
+				p := a.roles()
 				return core.Style{Color: p.Text, FontSize: 13, FontWeight: core.FontWeightMedium}
 			},
 		},

@@ -52,7 +52,7 @@ func (a *App) readReceiptsPopover(cx *core.Scope, msgAt func() *state.Message, s
 			TestID:    "read-receipts",
 			Tooltip:   a.tooltipFunc(title),
 			PopupStyleFunc: func() core.Style {
-				p := a.palette()
+				p := a.roles()
 				return core.Style{
 					Padding:      core.All(6),
 					Gap:          2,
@@ -70,7 +70,7 @@ func (a *App) readReceiptsPopover(cx *core.Scope, msgAt func() *state.Message, s
 					CornerRadius:  999,
 					Cursor:        core.CursorPointer,
 					PointerEvents: a.messageContentPointerEvents(),
-					Hover:         &core.Style{Background: a.palette().Hover},
+					Hover:         &core.Style{Background: a.roles().Hover},
 				}
 			},
 			Trigger: stack,
@@ -81,7 +81,7 @@ func (a *App) readReceiptsPopover(cx *core.Scope, msgAt func() *state.Message, s
 						return core.Style{
 							FontSize:   11.5,
 							FontWeight: core.FontWeightSemibold,
-							Color:      a.palette().TextMuted,
+							Color:      a.roles().TextMuted,
 							Padding:    edgesXY(10, 4),
 						}
 					},
@@ -114,7 +114,7 @@ func (a *App) readReceiptRow(cx *core.Scope, item func() state.Receipt, onPress 
 		LabelFunc: name,
 		OnPress:   func(core.PressEvent) { onPress() },
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			return core.Style{
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
@@ -144,14 +144,14 @@ func (a *App) readReceiptRow(cx *core.Scope, item func() state.Receipt, onPress 
 				ContentFunc: name,
 				MaxLines:    1,
 				StyleFunc: func() core.Style {
-					return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, Color: a.palette().Text}
+					return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, Color: a.roles().Text}
 				},
 			},
 			core.Text{
 				ContentFunc: func() string { return formatSidebarTimestamp(locales.For(cx), item().Timestamp) },
 				MaxLines:    1,
 				StyleFunc: func() core.Style {
-					return core.Style{FlexShrink: core.NoShrink, FontSize: 11.5, Color: a.palette().TextSubtle}
+					return core.Style{FlexShrink: core.NoShrink, FontSize: 11.5, Color: a.roles().TextSubtle}
 				},
 			},
 		},

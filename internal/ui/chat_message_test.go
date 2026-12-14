@@ -1615,7 +1615,7 @@ func TestPendingMessageDimsByOpacity(t *testing.T) {
 			}
 		}
 		for _, sel := range []string{"text:rich paragraph", "text:list item", "text:plain paragraph"} {
-			if got := app.Find(sel).TextStyle.Color; got != a.palette().Text {
+			if got := app.Find(sel).TextStyle.Color; got != a.roles().Text {
 				t.Fatalf("%s: %s color %v, want Text", stage, sel, got)
 			}
 		}

@@ -278,7 +278,7 @@ func (a *App) recoveryKeyView(cx *core.Scope, key string, copyKey, saveKey func(
 			core.View{
 				TestID: "recovery-key",
 				StyleFunc: func() core.Style {
-					p := a.palette()
+					p := a.roles()
 					return core.Style{
 						Background:   p.Card,
 						CornerRadius: 12,
@@ -293,7 +293,7 @@ func (a *App) recoveryKeyView(cx *core.Scope, key string, copyKey, saveKey func(
 						Content:    recoveryKeyLines(key),
 						Selectable: core.SelectableOn,
 						StyleFunc: func() core.Style {
-							return core.Style{FontFamily: core.FontMonospace, FontSize: 15, LineHeight: 22, Color: a.palette().Text, TextAlign: core.TextAlignCenter}
+							return core.Style{FontFamily: core.FontMonospace, FontSize: 15, LineHeight: 22, Color: a.roles().Text, TextAlign: core.TextAlignCenter}
 						},
 					},
 				},

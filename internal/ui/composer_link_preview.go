@@ -73,14 +73,14 @@ func (a *App) composerLinkPreview(cx *core.Scope, cs *composerState) core.Node {
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
 						Cursor:         core.CursorPointer,
-						Hover:          &core.Style{Background: a.palette().Hover},
+						Hover:          &core.Style{Background: a.roles().Hover},
 					}
 				},
 				Children: []core.Node{
 					core.Icon{
 						SVG: lucide.X(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.palette().TextMuted}
+							return core.Style{FontSize: 13, Color: a.roles().TextMuted}
 						},
 					},
 				},
@@ -88,7 +88,7 @@ func (a *App) composerLinkPreview(cx *core.Scope, cs *composerState) core.Node {
 			return core.View{
 				TestID: "composer-link-preview",
 				StyleFunc: func() core.Style {
-					p := a.palette()
+					p := a.roles()
 					return core.Style{
 						Height:      core.Pt(linkPreviewCardHeight),
 						Direction:   core.Row,

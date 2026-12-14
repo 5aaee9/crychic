@@ -169,7 +169,7 @@ func (a *App) imagePackImportDialog(cx *core.Scope) core.Node {
 							return core.View{
 								Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 								Children: []core.Node{
-									nsui.Spinner{Size: 22, LineWidth: 2.2, Tint: func() core.Color { return a.palette().Accent }},
+									nsui.Spinner{Size: 22, LineWidth: 2.2, Tint: func() core.Color { return a.roles().Accent }},
 								},
 							}
 						}
@@ -288,7 +288,7 @@ func (a *App) imagePackImportPreview(cx *core.Scope, roomName, oldName string, p
 			Style: core.Style{Padding: edgesXY(14, 10), Gap: 2},
 			Children: []core.Node{
 				core.Text{Content: name, StyleFunc: func() core.Style {
-					return core.Style{FontSize: 14, FontWeight: core.FontWeightBold, Color: a.palette().Text}
+					return core.Style{FontSize: 14, FontWeight: core.FontWeightBold, Color: a.roles().Text}
 				}},
 				a.imagePackImportText(func() string { return roomName }, true),
 				core.Show{
@@ -311,14 +311,14 @@ func (a *App) imagePackImportPreview(cx *core.Scope, roomName, oldName string, p
 					Gap:          10,
 					Padding:      edgesXY(12, 9),
 					CornerRadius: 10,
-					Background:   a.palette().Hover,
+					Background:   a.roles().Hover,
 				}
 			},
 			Children: []core.Node{
 				core.Icon{
 					SVG: lucide.Info(),
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 16, Color: a.palette().TextSecondary, FlexShrink: core.NoShrink}
+						return core.Style{FontSize: 16, Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
 					},
 				},
 				core.View{
@@ -375,7 +375,7 @@ func (a *App) imagePackPreviewListRow(cx *core.Scope, kind packPreviewRowKind, g
 						return fmt.Sprintf("%s (%d)", name, row.count)
 					},
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 12, FontWeight: core.FontWeightSemibold, Color: a.palette().TextMuted}
+						return core.Style{FontSize: 12, FontWeight: core.FontWeightSemibold, Color: a.roles().TextMuted}
 					},
 				},
 			},
@@ -409,7 +409,7 @@ func (a *App) imagePackPreviewListRow(cx *core.Scope, kind packPreviewRowKind, g
 			core.Icon{
 				SVG: lucide.ArrowRight(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 14, Color: a.palette().TextMuted, FlexShrink: core.NoShrink}
+					return core.Style{FontSize: 14, Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
 				},
 			},
 			a.imagePackPreviewThumb(
@@ -433,7 +433,7 @@ func (a *App) imagePackPreviewListRow(cx *core.Scope, kind packPreviewRowKind, g
 				ContentFunc: func() string { return ":" + get().code + ":" },
 				MaxLines:    1,
 				StyleFunc: func() core.Style {
-					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 13, Color: a.palette().Text}
+					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 13, Color: a.roles().Text}
 				},
 			},
 		),
@@ -455,7 +455,7 @@ func (a *App) imagePackPreviewThumb(cx *core.Scope, label func() string, getPic 
 		return m, nil
 	})
 	placeholder := func(*core.Scope) core.Node {
-		return core.Icon{SVG: lucide.Sticker(), StyleFunc: func() core.Style { return core.Style{FontSize: 18, Color: a.palette().TextMuted} }}
+		return core.Icon{SVG: lucide.Sticker(), StyleFunc: func() core.Style { return core.Style{FontSize: 18, Color: a.roles().TextMuted} }}
 	}
 	return core.View{
 		LabelFunc: label,
@@ -467,12 +467,12 @@ func (a *App) imagePackPreviewThumb(cx *core.Scope, label func() string, getPic 
 				Width:          core.Pt(44),
 				Height:         core.Pt(44),
 				CornerRadius:   8,
-				Background:     a.palette().Hover,
+				Background:     a.roles().Hover,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 				FlexShrink:     core.NoShrink,
 				Cursor:         core.CursorPointer,
-				Hover:          &core.Style{Background: a.palette().Active},
+				Hover:          &core.Style{Background: a.roles().Active},
 			}
 		},
 		Children: []core.Node{
@@ -516,10 +516,10 @@ func (a *App) imagePackImportText(content func() string, muted bool) core.Node {
 	return core.Text{
 		ContentFunc: content,
 		StyleFunc: func() core.Style {
-			color := a.palette().Text
+			color := a.roles().Text
 			size := core.Points(13.5)
 			if muted {
-				color = a.palette().TextMuted
+				color = a.roles().TextMuted
 				size = 12.5
 			}
 			return core.Style{FontSize: size, LineHeight: 19, Color: color}

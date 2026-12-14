@@ -11,6 +11,8 @@ import (
 
 	"github.com/ebitengine/purego"
 	"github.com/nsgo-dev/nsgo/core"
+
+	"crychic/internal/theme"
 )
 
 var (
@@ -49,7 +51,7 @@ func gtkCSSRGBA(c core.Color) string {
 // on native GtkTextView / GtkEntry right-click popover menus, which nsgo v0.5.0
 // inadvertently strips via its `#nsgo-input-N * { background: none }` rule at
 // priority 800.
-func buildInputMenuCSS(p Palette) string {
+func buildInputMenuCSS(p theme.Roles) string {
 	bg := gtkCSSRGBA(p.Popover)
 	border := gtkCSSRGBA(p.Border)
 	shadow := gtkCSSRGBA(p.Shadow)
@@ -99,7 +101,7 @@ popover.menu separator {
 `, bg, border, text, shadow, text, hover, active, muted, hairline)
 }
 
-func syncInputMenuTheme(p Palette) {
+func syncInputMenuTheme(p theme.Roles) {
 	if !initGTKMenuCSS() {
 		return
 	}

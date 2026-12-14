@@ -58,7 +58,7 @@ func (a *App) messageReactionMenuBar(
 				}
 			},
 			StyleFunc: func() core.Style {
-				p := a.palette()
+				p := a.roles()
 				bg := core.Transparent
 				if k := keyAt(); k != "" && messageHasOwnReaction(msgAt(), k) {
 					bg = p.Active
@@ -96,7 +96,7 @@ func (a *App) messageReactionMenuBar(
 										return core.Icon{
 											SVG: lucide.Image(),
 											StyleFunc: func() core.Style {
-												return core.Style{FontSize: 13, Color: a.palette().TextFaint}
+												return core.Style{FontSize: 13, Color: a.roles().TextFaint}
 											},
 										}
 									},
@@ -115,7 +115,7 @@ func (a *App) messageReactionMenuBar(
 									MaxWidth:   core.Pt(quickTileSize - 4),
 									FontSize:   quickReactionFontSize(k),
 									FontWeight: core.FontWeightMedium,
-									Color:      a.palette().Text,
+									Color:      a.roles().Text,
 								}
 							},
 						}
@@ -138,7 +138,7 @@ func (a *App) messageReactionMenuBar(
 		NoCloseOnSelect: true,
 		OnSelect:        openMore,
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			return core.Style{
 				Width:          core.Pt(quickTileSize),
 				Height:         core.Pt(quickTileSize),
@@ -157,7 +157,7 @@ func (a *App) messageReactionMenuBar(
 				StyleFunc: func() core.Style {
 					return core.Style{
 						FontSize: 14,
-						Color:    a.palette().Text,
+						Color:    a.roles().Text,
 					}
 				},
 			},
@@ -268,7 +268,7 @@ func (a *App) adwMessageContextMenu(
 		StartingStyle: core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.94, TranslateY: -4}},
 		EndingStyle:   core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.97}},
 		PopupStyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			if showPicker.Get() {
 				return core.Style{
 					Padding:      core.All(0),
@@ -635,7 +635,7 @@ func (a *App) adwReactionPillContextMenu(
 							return core.Style{
 								FontSize:   11.5,
 								FontWeight: core.FontWeightSemibold,
-								Color:      a.palette().TextMuted,
+								Color:      a.roles().TextMuted,
 								Padding:    edgesXY(10, 4),
 							}
 						},
@@ -667,7 +667,7 @@ func (a *App) adwReactionPillContextMenu(
 											a.openUserDetails(cx, s.UserID, rid)
 										},
 										StyleFunc: func() core.Style {
-											p := a.palette()
+											p := a.roles()
 											return core.Style{
 												Direction:    core.Row,
 												AlignItems:   core.AlignCenter,
@@ -704,7 +704,7 @@ func (a *App) adwReactionPillContextMenu(
 														FlexShrink: core.Shrink(1),
 														MinWidth:   core.Pt(0),
 														FontSize:   13,
-														Color:      a.palette().Text,
+														Color:      a.roles().Text,
 													}
 												},
 											},

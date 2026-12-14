@@ -222,7 +222,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 		NoFocus: true,
 		OnPress: func(core.PressEvent) { searchRef.Focus() },
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			return core.Style{
 				Height:       core.Pt(32),
 				Direction:    core.Row,
@@ -239,7 +239,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 			core.Icon{
 				SVG: lucide.Search(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 13.5, Color: a.palette().TextFaint}
+					return core.Style{FontSize: 13.5, Color: a.roles().TextFaint}
 				},
 			},
 			core.Input{
@@ -250,7 +250,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 				PlaceholderFunc: func() string { return locales.ModalForwardSearchPlaceholder(cx) },
 				OnChange:        func(s string) { query.Set(s) },
 				StyleFunc: func() core.Style {
-					return core.Style{FlexGrow: 1, FontSize: 13, Color: a.palette().Text}
+					return core.Style{FlexGrow: 1, FontSize: 13, Color: a.roles().Text}
 				},
 			},
 		},
@@ -301,7 +301,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 						MaxLines:      1,
 						EllipsizeMode: core.EllipsizeTail,
 						StyleFunc: func() core.Style {
-							return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.palette().Text}
+							return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.roles().Text}
 						},
 					},
 					// The action keeps one width so the row does not move as it changes.
@@ -314,10 +314,10 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 									return core.View{
 										Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4},
 										Children: []core.Node{
-											core.Icon{SVG: lucide.Check(), StyleFunc: func() core.Style { return core.Style{FontSize: 14, Color: a.palette().TextSecondary} }},
+											core.Icon{SVG: lucide.Check(), StyleFunc: func() core.Style { return core.Style{FontSize: 14, Color: a.roles().TextSecondary} }},
 											core.Text{
 												ContentFunc: func() string { return locales.SpaceAddRoomsAdded(cx) },
-												StyleFunc:   func() core.Style { return core.Style{FontSize: 13, Color: a.palette().TextSecondary} },
+												StyleFunc:   func() core.Style { return core.Style{FontSize: 13, Color: a.roles().TextSecondary} },
 											},
 										},
 									}
@@ -326,7 +326,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 									return core.Show{
 										When: busy,
 										Then: func(cx *core.Scope) core.Node {
-											return nsui.Spinner{Size: 14, LineWidth: 1.8, Tint: func() core.Color { return a.palette().TextSecondary }}
+											return nsui.Spinner{Size: 14, LineWidth: 1.8, Tint: func() core.Color { return a.roles().TextSecondary }}
 										},
 										Else: func(cx *core.Scope) core.Node {
 											return core.View{
@@ -359,7 +359,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 							}
 							return locales.SpaceAddToSpaceEmpty(cx)
 						},
-						StyleFunc: func() core.Style { return core.Style{FontSize: 13, Color: a.palette().TextSubtle} },
+						StyleFunc: func() core.Style { return core.Style{FontSize: 13, Color: a.roles().TextSubtle} },
 					},
 				},
 			}

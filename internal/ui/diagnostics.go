@@ -316,7 +316,7 @@ func (a *App) diagnosticBanner(cx *core.Scope) core.Node {
 						OnPress:       func(core.PressEvent) { a.openSettingsTab("development") },
 						PointerEvents: core.PointerEventsOn,
 						StyleFunc: func() core.Style {
-							p := a.palette()
+							p := a.roles()
 							return core.Style{
 								Background:   p.Accent,
 								Cursor:       core.CursorPointer,
@@ -333,14 +333,14 @@ func (a *App) diagnosticBanner(cx *core.Scope) core.Node {
 							core.Icon{
 								SVG: lucide.CircleDot(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13, Color: a.palette().OnAccent}
+									return core.Style{FontSize: 13, Color: a.roles().OnAccent}
 								},
 							},
 							core.Text{
 								ContentFunc: func() string { return locales.DiagnosticBanner(cx) },
 								StyleFunc: func() core.Style {
 									return core.Style{
-										Color:      a.palette().OnAccent,
+										Color:      a.roles().OnAccent,
 										FontSize:   13,
 										FontWeight: core.FontWeightMedium,
 									}

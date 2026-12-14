@@ -78,7 +78,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 				}
 			},
 			StyleFunc: func() core.Style {
-				p := a.palette()
+				p := a.roles()
 				bg := core.Transparent
 				if activeTab.Get() == idStr {
 					bg = p.Active
@@ -98,7 +98,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 				core.Text{
 					ContentFunc: label,
 					StyleFunc: func() core.Style {
-						p := a.palette()
+						p := a.roles()
 						c := p.TextSecondary
 						w := core.FontWeightMedium
 						if activeTab.Get() == idStr {
@@ -127,7 +127,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 		}})
 		children = append(children, core.View{
 			StyleFunc: func() core.Style {
-				p := a.palette()
+				p := a.roles()
 				return core.Style{
 					Direction:    core.Row,
 					AlignItems:   core.AlignCenter,
@@ -186,7 +186,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 				Then: func(*core.Scope) core.Node {
 					return core.View{
 						StyleFunc: func() core.Style {
-							p := a.palette()
+							p := a.roles()
 							return core.Style{
 								Padding:      edgesXY(8, 6),
 								Borders:      core.Edges{Top: 1},
@@ -203,7 +203,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 									selectKey(strings.TrimSpace(searchQuery.Get()))
 								},
 								StyleFunc: func() core.Style {
-									p := a.palette()
+									p := a.roles()
 									return core.Style{
 										Direction:    core.Row,
 										AlignItems:   core.AlignCenter,
@@ -221,7 +221,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 										StyleFunc: func() core.Style {
 											return core.Style{
 												FontSize:   14,
-												Color:      a.palette().TextSecondary,
+												Color:      a.roles().TextSecondary,
 												FlexShrink: core.NoShrink,
 											}
 										},
@@ -238,7 +238,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 												MinWidth:   core.Pt(0),
 												FontSize:   13,
 												FontWeight: core.FontWeightMedium,
-												Color:      a.palette().Text,
+												Color:      a.roles().Text,
 											}
 										},
 									},
@@ -286,7 +286,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 				selectKey(string(em.URL))
 			},
 			StyleFunc: func() core.Style {
-				p := a.palette()
+				p := a.roles()
 				_, _, ok := itemAt()
 				st := core.Style{
 					Width:          core.Pt(edge()),
@@ -311,7 +311,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 						return core.Icon{
 							SVG: lucide.Image(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 16, Color: a.palette().TextMuted}
+								return core.Style{FontSize: 16, Color: a.roles().TextMuted}
 							},
 						}
 					},
@@ -344,7 +344,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 					onSelect(key())
 				},
 				StyleFunc: func() core.Style {
-					p := a.palette()
+					p := a.roles()
 					bg := core.Transparent
 					if strings.TrimSpace(query.Get()) == "" && activePack.Get() == key() {
 						bg = p.Active
@@ -378,7 +378,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 		}
 		return core.View{
 			StyleFunc: func() core.Style {
-				p := a.palette()
+				p := a.roles()
 				return core.Style{
 					Direction:    core.Row,
 					AlignItems:   core.AlignCenter,
@@ -420,7 +420,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 											core.Icon{
 												SVG: lucide.Clock(),
 												StyleFunc: func() core.Style {
-													p := a.palette()
+													p := a.roles()
 													c := p.TextMuted
 													if strings.TrimSpace(query.Get()) == "" && activePack.Get() == pickerRecentPackKey {
 														c = p.Text
@@ -453,7 +453,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 												return core.Icon{
 													SVG: lucide.Image(),
 													StyleFunc: func() core.Style {
-														return core.Style{FontSize: 18, Color: a.palette().TextMuted}
+														return core.Style{FontSize: 18, Color: a.roles().TextMuted}
 													},
 												}
 											},
@@ -588,7 +588,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 								core.Text{
 									ContentFunc: func() string { return locales.PickerNoMatchingCustomEmojis(cx) },
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 13, Color: a.palette().TextMuted}
+										return core.Style{FontSize: 13, Color: a.roles().TextMuted}
 									},
 								},
 							},
@@ -684,7 +684,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 													return core.Style{
 														FontSize:   11.5,
 														FontWeight: core.FontWeightSemibold,
-														Color:      a.palette().TextMuted,
+														Color:      a.roles().TextMuted,
 													}
 												},
 											},
@@ -761,7 +761,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 				}
 			},
 			StyleFunc: func() core.Style {
-				p := a.palette()
+				p := a.roles()
 				_, _, ok := itemAt()
 				st := core.Style{
 					Width:          core.Pt(edge()),
@@ -786,7 +786,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 						return core.Icon{
 							SVG: lucide.Image(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 22, Color: a.palette().TextFaint}
+								return core.Style{FontSize: 22, Color: a.roles().TextFaint}
 							},
 						}
 					},
@@ -888,7 +888,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 										return locales.PickerNoStickerPacks(cx)
 									},
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 13, Color: a.palette().TextMuted}
+										return core.Style{FontSize: 13, Color: a.roles().TextMuted}
 									},
 								},
 							},
@@ -984,7 +984,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 													return core.Style{
 														FontSize:   11.5,
 														FontWeight: core.FontWeightSemibold,
-														Color:      a.palette().TextMuted,
+														Color:      a.roles().TextMuted,
 													}
 												},
 											},

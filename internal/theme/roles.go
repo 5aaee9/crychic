@@ -29,7 +29,8 @@ type Roles struct {
 	Accent, AccentHover, AccentPressed, OnAccent, Focus, Selection core.Color
 	Danger, Warning, Success, Info                                 core.Color
 	Shadow                                                         core.Color
-	// Identity colors tell users and rooms apart; OnIdentity is drawn on them.
+	// Identity colors tell users, rooms and other kinds apart; OnIdentity is
+	// drawn on them.
 	Identity   [10]core.Color
 	OnIdentity core.Color
 	// Backdrop colors the empty chat's illustration.

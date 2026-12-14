@@ -113,7 +113,7 @@ func (s *settingsState) stickersPage(cx *core.Scope) core.Node {
 									nil,
 									adwRowTrailingIcon(core.Icon{
 										SVG:       lucide.Plus(),
-										StyleFunc: func() core.Style { return core.Style{FontSize: 16, Color: s.app.palette().TextSecondary} },
+										StyleFunc: func() core.Style { return core.Style{FontSize: 16, Color: s.app.roles().TextSecondary} },
 									}),
 									s.pickPersonalImage,
 								),
@@ -223,7 +223,7 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 		StyleFunc: func() core.Style {
 			bg := core.Transparent
 			if preview.Current() == nil {
-				bg = a.palette().Hover
+				bg = a.roles().Hover
 			}
 			return core.Style{
 				Width:          core.Pt(36),
@@ -243,7 +243,7 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 				Placeholder: func(*core.Scope) core.Node {
 					return core.Icon{
 						SVG:       lucide.Sticker(),
-						StyleFunc: func() core.Style { return core.Style{FontSize: 18, Color: a.palette().TextMuted} },
+						StyleFunc: func() core.Style { return core.Style{FontSize: 18, Color: a.roles().TextMuted} },
 					}
 				},
 			}),
@@ -286,7 +286,7 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 		Disabled:  busy.Get,
 		OnPress:   func(core.PressEvent) { a.setStickerPackHidden(pack.RoomID, pack.StateKey, !hidden()) },
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			return core.Style{
 				Width:          core.Pt(32),
 				Height:         core.Pt(32),
@@ -308,9 +308,9 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 					return lucide.Eye()
 				},
 				StyleFunc: func() core.Style {
-					c := a.palette().TextSecondary
+					c := a.roles().TextSecondary
 					if hidden() {
-						c = a.palette().TextFaint
+						c = a.roles().TextFaint
 					}
 					return core.Style{FontSize: 16, Color: c}
 				},
@@ -634,7 +634,7 @@ func (a *App) imagePackItemsView(
 					}
 				},
 				StyleFunc: func() core.Style {
-					p := a.palette()
+					p := a.roles()
 					if len(filtered.Get()) == 0 {
 						return core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}
 					}
@@ -757,7 +757,7 @@ func (a *App) imagePackGridTile(
 			if !ok {
 				return core.Style{Width: core.Pt(edge), Height: core.Pt(edge + 20), FlexShrink: core.NoShrink}
 			}
-			p := a.palette()
+			p := a.roles()
 			return core.Style{
 				Width:          core.Pt(edge),
 				Height:         core.Pt(edge + 20),
@@ -800,7 +800,7 @@ func (a *App) imagePackGridTile(
 								Placeholder: func(*core.Scope) core.Node {
 									return core.Icon{
 										SVG:       lucide.Sticker(),
-										StyleFunc: func() core.Style { return core.Style{FontSize: 22, Color: a.palette().TextMuted} },
+										StyleFunc: func() core.Style { return core.Style{FontSize: 22, Color: a.roles().TextMuted} },
 									}
 								},
 							}),
@@ -818,7 +818,7 @@ func (a *App) imagePackGridTile(
 						StyleFunc: func() core.Style {
 							return core.Style{
 								FontSize:  11,
-								Color:     a.palette().TextMuted,
+								Color:     a.roles().TextMuted,
 								TextAlign: core.TextAlignCenter,
 								MaxWidth:  core.Pct(100),
 							}
@@ -867,7 +867,7 @@ func (a *App) imagePackGridTile(
 						Disabled:  busy.Get,
 						OnPress:   func(core.PressEvent) { doRemove() },
 						StyleFunc: func() core.Style {
-							p := a.palette()
+							p := a.roles()
 							return core.Style{
 								Position:       core.Absolute,
 								Top:            core.Pt(4),
@@ -887,12 +887,12 @@ func (a *App) imagePackGridTile(
 							core.Show{
 								When: busy.Get,
 								Then: func(*core.Scope) core.Node {
-									return nsui.Spinner{Size: 12, LineWidth: 1.8, Tint: func() core.Color { return a.palette().Accent }}
+									return nsui.Spinner{Size: 12, LineWidth: 1.8, Tint: func() core.Color { return a.roles().Accent }}
 								},
 								Else: func(*core.Scope) core.Node {
 									return core.Icon{
 										SVG:       lucide.Trash(),
-										StyleFunc: func() core.Style { return core.Style{FontSize: 13, Color: a.palette().TextSecondary} },
+										StyleFunc: func() core.Style { return core.Style{FontSize: 13, Color: a.roles().TextSecondary} },
 									}
 								},
 							},

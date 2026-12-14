@@ -111,7 +111,7 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 				sourceTab.Set(tabID)
 			},
 			StyleFunc: func() core.Style {
-				p := a.palette()
+				p := a.roles()
 				bg := core.Transparent
 				if sourceTab.Get() == tabID {
 					bg = p.Active
@@ -128,7 +128,7 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 				core.Text{
 					ContentFunc: label,
 					StyleFunc: func() core.Style {
-						p := a.palette()
+						p := a.roles()
 						c := p.TextSecondary
 						w := core.FontWeightMedium
 						if sourceTab.Get() == tabID {
@@ -171,7 +171,7 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 									return ""
 								}, core.Icon{
 									SVG:       lucide.Copy(),
-									StyleFunc: func() core.Style { return core.Style{FontSize: 14, Color: a.palette().TextMuted} },
+									StyleFunc: func() core.Style { return core.Style{FontSize: 14, Color: a.roles().TextMuted} },
 								}, func() {
 									if s := a.msgPropsData.Get(); s != nil && s.EventID != "" {
 										cx.SetClipboard(string(s.EventID))
@@ -185,7 +185,7 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 									return ""
 								}, core.Icon{
 									SVG:       lucide.Copy(),
-									StyleFunc: func() core.Style { return core.Style{FontSize: 14, Color: a.palette().TextMuted} },
+									StyleFunc: func() core.Style { return core.Style{FontSize: 14, Color: a.roles().TextMuted} },
 								}, func() {
 									if s := a.msgPropsData.Get(); s != nil && s.RoomID != "" {
 										cx.SetClipboard(string(s.RoomID))
@@ -256,7 +256,7 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 													return core.Style{
 														FontSize:   13,
 														FontWeight: core.FontWeightBold,
-														Color:      a.palette().Text,
+														Color:      a.roles().Text,
 													}
 												},
 											},

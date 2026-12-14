@@ -99,7 +99,7 @@ func (a *App) ignoreActionRow(cx *core.Scope, uid id.UserID) core.Node {
 		adwRowTrailingIcon(core.Show{
 			When: func() bool { return a.unignoringUser.Get() == uid },
 			Then: func(cx *core.Scope) core.Node {
-				return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.palette().Accent }}
+				return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }}
 			},
 			Else: func(cx *core.Scope) core.Node {
 				return core.Icon{
@@ -110,7 +110,7 @@ func (a *App) ignoreActionRow(cx *core.Scope, uid id.UserID) core.Node {
 						return lucide.EyeOff()
 					},
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 16, Color: a.palette().TextMuted}
+						return core.Style{FontSize: 16, Color: a.roles().TextMuted}
 					},
 				}
 			},
@@ -189,7 +189,7 @@ func (a *App) ignoreUserConfirmDialog(cx *core.Scope) core.Node {
 							return userWithIDSpans(msgs, msgs.UserIgnoreBody, uid, a.userDisplayName(uid), targetPill)
 						},
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.palette().Text}
+							return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.roles().Text}
 						},
 					},
 					core.View{
@@ -198,7 +198,7 @@ func (a *App) ignoreUserConfirmDialog(cx *core.Scope) core.Node {
 							core.Text{
 								ContentFunc: errText.Get,
 								StyleFunc: func() core.Style {
-									return core.Style{Color: a.palette().Danger, FontSize: 12.5}
+									return core.Style{Color: a.roles().Danger, FontSize: 12.5}
 								},
 							},
 						},
@@ -274,7 +274,7 @@ func (a *App) ignoredUserRow(cx *core.Scope, uid id.UserID) core.Node {
 						core.Show{
 							When: func() bool { return a.unignoringUser.Get() == uid },
 							Then: func(cx *core.Scope) core.Node {
-								return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.palette().Accent }}
+								return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }}
 							},
 						},
 					},

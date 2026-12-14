@@ -14,15 +14,15 @@ import (
 )
 
 // schemePal is the palette of family's default variant in an appearance.
-func schemePal(family string, dark bool, accent config.AccentChoice) Palette {
-	return PaletteFor(theme.Members(family, dark)[0], config.ContrastStandard, accent)
+func schemeRoles(family string, dark bool, accent config.AccentChoice) theme.Roles {
+	return RolesFor(theme.Members(family, dark)[0], config.ContrastStandard, accent)
 }
 
 func TestAllSchemesLightDarkAndContrast(t *testing.T) {
 	shadow := map[bool]core.Color{false: core.RGBA(0x000000, 0.14), true: core.RGBA(0x000000, 0.36)}
 	for _, v := range theme.Builtin {
 		for _, c := range []config.Contrast{config.ContrastSoft, config.ContrastStandard, config.ContrastHard} {
-			p := PaletteFor(v, c, config.AccentDefault)
+			p := RolesFor(v, c, config.AccentDefault)
 			if p.View.Dark() != v.Dark {
 				t.Errorf("%s/%s View %#08x dark=%v", v.ID, c, uint32(p.View), p.View.Dark())
 			}
@@ -38,9 +38,9 @@ func TestAllSchemesLightDarkAndContrast(t *testing.T) {
 
 func TestAccentChoicesPreserveAlphaAndContrast(t *testing.T) {
 	for _, sc := range theme.Builtin {
-		base := PaletteFor(sc, config.ContrastStandard, config.AccentDefault)
+		base := RolesFor(sc, config.ContrastStandard, config.AccentDefault)
 		for _, ac := range theme.Accents {
-			got := PaletteFor(sc, config.ContrastStandard, ac.ID)
+			got := RolesFor(sc, config.ContrastStandard, ac.ID)
 			if got.Danger != base.Danger || got.Success != base.Success {
 				t.Errorf("%s accent=%q changed Danger/Success", sc.ID, ac.ID)
 			}
@@ -60,8 +60,8 @@ func TestAccentChoicesPreserveAlphaAndContrast(t *testing.T) {
 
 func TestBuildTheme(t *testing.T) {
 	th := BuildThemeFor(theme.Lookup("nord-light", false), theme.Lookup("nord", true), config.ContrastStandard, config.AccentMauve)
-	nordDark := schemePal("Nord", true, config.AccentMauve)
-	nordLight := schemePal("Nord", false, config.AccentMauve)
+	nordDark := schemeRoles("Nord", true, config.AccentMauve)
+	nordLight := schemeRoles("Nord", false, config.AccentMauve)
 	if th.Dark.Background != nordDark.View || th.Dark.Accent != nordDark.Accent {
 		t.Errorf("BuildThemeFor dark mismatch")
 	}
@@ -85,9 +85,9 @@ func TestBuildTheme(t *testing.T) {
 }
 
 func TestBackdropSVGsCache(t *testing.T) {
-	m1 := backdropSVGs(schemePal("Catppuccin", true, config.AccentDefault))
-	m2 := backdropSVGs(schemePal("Catppuccin", true, config.AccentDefault))
-	l1 := backdropSVGs(schemePal("Catppuccin", false, config.AccentDefault))
+	m1 := backdropSVGs(schemeRoles("Catppuccin", true, config.AccentDefault))
+	m2 := backdropSVGs(schemeRoles("Catppuccin", true, config.AccentDefault))
+	l1 := backdropSVGs(schemeRoles("Catppuccin", false, config.AccentDefault))
 	if len(m1) != len(commBackdropSlots) || len(l1) != len(commBackdropSlots) {
 		t.Fatalf("unexpected backdrop count: mocha=%d latte=%d", len(m1), len(l1))
 	}
@@ -109,7 +109,7 @@ func TestAppAppearanceSystemAndSchemeSwitching(t *testing.T) {
 	a := NewApp(config.Dirs{}, ps, loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 700), nsgotest.Environment(core.Environment{Dark: false}))
 	// The first frame already shows the saved scheme.
-	if got, want := a.rootCx.Theme().Light.Background, schemePal("Nord", false, config.AccentGreen).View; got != want {
+	if got, want := a.rootCx.Theme().Light.Background, schemeRoles("Nord", false, config.AccentGreen).View; got != want {
 		t.Fatalf("first frame Light.Background = %#08x, want %#08x", uint32(got), uint32(want))
 	}
 	app.Advance(0)
@@ -117,7 +117,7 @@ func TestAppAppearanceSystemAndSchemeSwitching(t *testing.T) {
 	if a.isDark() {
 		t.Fatalf("expected light palette when AppearanceSystem and env.Dark=false")
 	}
-	if got, want := a.palette().View, schemePal("Nord", false, config.AccentGreen).View; got != want {
+	if got, want := a.roles().View, schemeRoles("Nord", false, config.AccentGreen).View; got != want {
 		t.Fatalf("light View = %#08x, want %#08x", uint32(got), uint32(want))
 	}
 
@@ -126,7 +126,7 @@ func TestAppAppearanceSystemAndSchemeSwitching(t *testing.T) {
 	if !a.isDark() {
 		t.Fatalf("expected dark palette when AppearanceSystem and env.Dark=true")
 	}
-	if got, want := a.palette().View, schemePal("Nord", true, config.AccentGreen).View; got != want {
+	if got, want := a.roles().View, schemeRoles("Nord", true, config.AccentGreen).View; got != want {
 		t.Fatalf("dark View = %#08x, want %#08x", uint32(got), uint32(want))
 	}
 
@@ -146,10 +146,10 @@ func TestAppAppearanceSystemAndSchemeSwitching(t *testing.T) {
 	a.setSchemes("rose-pine-dawn", "rose-pine")
 	a.setAccentColor(config.AccentMauve)
 	app.Advance(0)
-	if got := rcx.Theme().Light.Background; got != schemePal("Rosé Pine", false, config.AccentMauve).View {
+	if got := rcx.Theme().Light.Background; got != schemeRoles("Rosé Pine", false, config.AccentMauve).View {
 		t.Fatalf("cx.Theme() Light.Background = %#08x, want Rosé Pine Dawn", uint32(got))
 	}
-	if got := rcx.Theme().Dark.Accent; got != schemePal("Rosé Pine", true, config.AccentMauve).Accent {
+	if got := rcx.Theme().Dark.Accent; got != schemeRoles("Rosé Pine", true, config.AccentMauve).Accent {
 		t.Fatalf("cx.Theme() Dark.Accent = %#08x, want Rosé Pine Mauve", uint32(got))
 	}
 }

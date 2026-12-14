@@ -245,7 +245,7 @@ func (a *App) chatDayPillView(cx *core.Scope) core.Node {
 						EndingStyle:    jumpDateEndingStyle,
 						PopupStyleFunc: picker.popupStyle,
 						StyleFunc: func() core.Style {
-							p := a.palette()
+							p := a.roles()
 							bg := p.Popover
 							if picker.open.Get() {
 								bg = p.FillStrong
@@ -269,7 +269,7 @@ func (a *App) chatDayPillView(cx *core.Scope) core.Node {
 							ContentFunc: dayText,
 							MaxLines:    1,
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 12.5, FontWeight: core.FontWeightSemibold, Color: a.palette().Text}
+								return core.Style{FontSize: 12.5, FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 							},
 						},
 						Children: []core.Node{picker.content("chat-day-pill")},

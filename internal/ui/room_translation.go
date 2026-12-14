@@ -38,7 +38,7 @@ func (p *roomTranslationPopover) SetOpen(v bool) {
 }
 
 func (p *roomTranslationPopover) popupStyle() core.Style {
-	pal := p.a.palette()
+	pal := p.a.roles()
 	return core.Style{
 		Width:        core.Pt(300),
 		MaxWidth:     core.Pct(92),
@@ -161,7 +161,7 @@ func (p *roomTranslationPopover) content() core.Node {
 							core.Text{
 								ContentFunc: func() string { return locales.TranslationDisabledHint(offCx) },
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13, LineHeight: 19, Color: a.palette().TextMuted}
+									return core.Style{FontSize: 13, LineHeight: 19, Color: a.roles().TextMuted}
 								},
 							},
 							withTestID(
@@ -186,7 +186,7 @@ func (a *App) roomTranslationButton(cx *core.Scope, p *roomTranslationPopover) c
 	pop := a.roomTranslationPopoverNode(cx, p)
 	pop.Tooltip = a.tooltipFunc(pop.LabelFunc)
 	pop.StyleFunc = func() core.Style {
-		pal := a.palette()
+		pal := a.roles()
 		bg := core.Transparent
 		if active() {
 			bg = pal.Active
@@ -205,7 +205,7 @@ func (a *App) roomTranslationButton(cx *core.Scope, p *roomTranslationPopover) c
 	pop.Trigger = core.Icon{
 		SVG: lucide.Languages(),
 		StyleFunc: func() core.Style {
-			pal := a.palette()
+			pal := a.roles()
 			c := pal.TextSecondary
 			if active() {
 				c = pal.Text

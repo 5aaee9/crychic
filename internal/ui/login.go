@@ -265,7 +265,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 				Height:     core.Pct(100),
 				Direction:  core.Column,
 				Overflow:   core.Hidden,
-				Background: a.palette().View,
+				Background: a.roles().View,
 			}
 		},
 		Children: []core.Node{
@@ -329,7 +329,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: func() string { return locales.LoginAddAccountTitle(cx) },
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 14, FontWeight: core.FontWeightSemibold, Color: a.palette().Text}
+											return core.Style{FontSize: 14, FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 										},
 									}
 								},
@@ -405,14 +405,14 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 																	return nsui.Spinner{
 																		Size:      16,
 																		LineWidth: 2,
-																		Tint:      func() core.Color { return a.palette().Accent },
+																		Tint:      func() core.Color { return a.roles().Accent },
 																	}
 																},
 																Else: func(cx *core.Scope) core.Node {
 																	return core.Icon{
 																		SVG: lucide.ChevronRight(),
 																		StyleFunc: func() core.Style {
-																			return core.Style{FontSize: 16, Color: a.palette().TextSubtle}
+																			return core.Style{FontSize: 16, Color: a.roles().TextSubtle}
 																		},
 																	}
 																},
@@ -445,7 +445,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 																return nsui.Spinner{
 																	Size:      16,
 																	LineWidth: 2,
-																	Tint:      func() core.Color { return a.palette().Accent },
+																	Tint:      func() core.Color { return a.roles().Accent },
 																}
 															},
 															Else: func(cx *core.Scope) core.Node {
@@ -470,14 +470,14 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 																	return core.Style{
 																		FontSize:   24,
 																		FontWeight: core.FontWeightBold,
-																		Color:      a.palette().Text,
+																		Color:      a.roles().Text,
 																	}
 																},
 															},
 															// Structural Matrix ID visual: @user : [ example.org ]
 															core.View{
 																StyleFunc: func() core.Style {
-																	p := a.palette()
+																	p := a.roles()
 																	return core.Style{
 																		Direction:    core.Row,
 																		AlignItems:   core.AlignCenter,
@@ -496,7 +496,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 																			return core.Style{
 																				FontFamily: core.FontMonospace,
 																				FontSize:   13,
-																				Color:      a.palette().TextSubtle,
+																				Color:      a.roles().TextSubtle,
 																			}
 																		},
 																	},
@@ -506,7 +506,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 																			return core.Style{
 																				FontFamily: core.FontMonospace,
 																				FontSize:   13,
-																				Color:      a.palette().TextFaint,
+																				Color:      a.roles().TextFaint,
 																				Margin:     edgesXY(2, 0),
 																			}
 																		},
@@ -516,7 +516,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 																			return core.Style{
 																				Padding:      edgesXY(9, 2),
 																				CornerRadius: 999,
-																				Background:   a.palette().Active,
+																				Background:   a.roles().Active,
 																			}
 																		},
 																		Children: []core.Node{
@@ -532,7 +532,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 																						FontFamily: core.FontMonospace,
 																						FontSize:   13,
 																						FontWeight: core.FontWeightSemibold,
-																						Color:      a.palette().Text,
+																						Color:      a.roles().Text,
 																					}
 																				},
 																			},
@@ -567,7 +567,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 																return core.Style{
 																	FontSize:   24,
 																	FontWeight: core.FontWeightBold,
-																	Color:      a.palette().Text,
+																	Color:      a.roles().Text,
 																}
 															},
 														},
@@ -576,7 +576,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 															StyleFunc: func() core.Style {
 																return core.Style{
 																	FontSize: 12.5,
-																	Color:    a.palette().TextMuted,
+																	Color:    a.roles().TextMuted,
 																}
 															},
 														},
@@ -621,16 +621,16 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 														},
 														Children: []core.Node{
 															core.View{StyleFunc: func() core.Style {
-																return core.Style{FlexGrow: 1, Height: core.Pt(1), Background: a.palette().Hairline}
+																return core.Style{FlexGrow: 1, Height: core.Pt(1), Background: a.roles().Hairline}
 															}},
 															core.Text{
 																ContentFunc: func() string { return locales.CommonOr(cx) },
 																StyleFunc: func() core.Style {
-																	return core.Style{FontSize: 12, Color: a.palette().TextSubtle}
+																	return core.Style{FontSize: 12, Color: a.roles().TextSubtle}
 																},
 															},
 															core.View{StyleFunc: func() core.Style {
-																return core.Style{FlexGrow: 1, Height: core.Pt(1), Background: a.palette().Hairline}
+																return core.Style{FlexGrow: 1, Height: core.Pt(1), Background: a.roles().Hairline}
 															}},
 														},
 													})
@@ -679,14 +679,14 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 func (a *App) loginMethodButton(label, waitingLabel func() string, waiting func() bool, kind adwButtonKind, onPress func()) core.Node {
 	foreground := func() core.Color {
 		if kind == adwButtonSuggested {
-			return a.palette().OnAccent
+			return a.roles().OnAccent
 		}
-		return a.palette().Text
+		return a.roles().Text
 	}
 	return core.View{
 		OnPress: func(core.PressEvent) { onPress() },
 		StyleFunc: func() core.Style {
-			p := a.palette()
+			p := a.roles()
 			st := core.Style{
 				Height:         core.Pt(38),
 				MinWidth:       core.Pt(240),
