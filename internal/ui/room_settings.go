@@ -15,7 +15,41 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/state"
 )
+
+// ownHomeserver returns the signed-in account's homeserver name, or "".
+func (a *App) ownHomeserver() string {
+	if a.store == nil {
+		return ""
+	}
+	var server string
+	a.store.WithRLock(func(st *state.Store) {
+		server = st.Account.UserID.Homeserver()
+	})
+	return server
+}
+
+// buildRoomAlias resolves a localpart (or pasted alias) against ownServer.
+func buildRoomAlias(raw, ownServer string) id.RoomAlias {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	if ownServer == "" {
+		return id.RoomAlias(s)
+	}
+	s = strings.TrimPrefix(s, "#")
+	suffix := ":" + ownServer
+	s = strings.TrimSuffix(s, suffix)
+	if s == "" {
+		return ""
+	}
+	if strings.Contains(s, ":") {
+		return id.RoomAlias("#" + s)
+	}
+	return id.RoomAlias("#" + s + suffix)
+}
 
 // roomSettingsSections holds power-level gated interactive settings widgets
 // placed on the Room/Space Details pages.
@@ -520,14 +554,16 @@ func (a *App) buildRoomSettingsSections(
 			}()
 		}
 
+		ownServer := a.ownHomeserver()
 		addAlias := func() {
-			raw := strings.TrimSpace(aliasInput.Get())
-			if raw == "" || aliasBusy.Get() {
+			alias := buildRoomAlias(aliasInput.Get(), ownServer)
+			if alias == "" || aliasBusy.Get() {
 				return
 			}
+			aliasStr := string(alias)
 			aliasBusy.Set(true)
 			go func() {
-				err := a.matrix.AddRoomAlias(context.Background(), rid, id.RoomAlias(raw), d.CanonicalAlias == "")
+				err := a.matrix.AddRoomAlias(context.Background(), rid, alias, d.CanonicalAlias == "")
 				cx.Post(func() {
 					aliasBusy.Set(false)
 					if err != nil {
@@ -535,13 +571,87 @@ func (a *App) buildRoomSettingsSections(
 						return
 					}
 					aliasInput.Set("")
-					a.showToast(locales.RoomSettingsAddedAlias(cx, raw))
+					a.showToast(locales.RoomSettingsAddedAlias(cx, aliasStr))
 					refreshDetails()
 				})
 			}()
 		}
 
 		aliasInputRef := new(core.Ref)
+		var fieldChildren []core.Node
+		if ownServer != "" {
+			fieldChildren = append(fieldChildren, core.Text{
+				Content:  "#",
+				MaxLines: 1,
+				StyleFunc: func() core.Style {
+					return core.Style{
+						FlexShrink: core.NoShrink,
+						FontFamily: core.FontMonospace,
+						FontSize:   13,
+						Color:      a.palette().Overlay1,
+					}
+				},
+			})
+		}
+		placeholder := "#room:example.org"
+		if ownServer != "" {
+			if isSpace {
+				placeholder = "space"
+			} else {
+				placeholder = "room"
+			}
+		}
+		fieldChildren = append(fieldChildren, core.Input{
+			Ref:         aliasInputRef,
+			Value:       aliasInput.Get,
+			Placeholder: placeholder,
+			OnChange:    func(s string) { aliasInput.Set(s) },
+			OnSubmit:    func(string) { addAlias() },
+			StyleFunc: func() core.Style {
+				return core.Style{
+					FlexGrow:   1,
+					FlexShrink: core.Shrink(1),
+					FlexBasis:  core.Pt(0),
+					MinWidth:   core.Pt(64),
+					Height:     core.Pt(28),
+					FontFamily: core.FontMonospace,
+					FontSize:   13,
+					Color:      a.palette().Text,
+				}
+			},
+		})
+		if ownServer != "" {
+			serverSuffix := ":" + ownServer
+			fieldChildren = append(fieldChildren, core.View{
+				TestID:  "room-alias-server-suffix",
+				Tooltip: a.tooltip(serverSuffix),
+				StyleFunc: func() core.Style {
+					return core.Style{
+						FlexShrink:   core.Shrink(1),
+						MinWidth:     core.Pt(0),
+						Padding:      edgesXY(6, 3),
+						CornerRadius: 6,
+						Background:   a.palette().HoverBG,
+						Overflow:     core.Hidden,
+					}
+				},
+				Children: []core.Node{
+					core.Text{
+						Content:       serverSuffix,
+						MaxLines:      1,
+						EllipsizeMode: core.EllipsizeTail,
+						StyleFunc: func() core.Style {
+							return core.Style{
+								MinWidth:   core.Pt(0),
+								FontFamily: core.FontMonospace,
+								FontSize:   12.5,
+								Color:      a.palette().Subtext0,
+							}
+						},
+					},
+				},
+			})
+		}
 		res.aliasAddRow = core.View{
 			NoFocus: true,
 			OnPress: func(core.PressEvent) { aliasInputRef.Focus() },
@@ -555,24 +665,24 @@ func (a *App) buildRoomSettingsSections(
 				}
 			},
 			Children: []core.Node{
-				core.Input{
-					Ref:         aliasInputRef,
-					Value:       aliasInput.Get,
-					Placeholder: "#room:example.org",
-					OnChange:    func(s string) { aliasInput.Set(s) },
-					OnSubmit:    func(string) { addAlias() },
-					StyleFunc: func() core.Style {
-						return core.Style{
-							FlexGrow:   1,
-							MinWidth:   core.Pt(0),
-							Height:     core.Pt(28),
-							FontFamily: core.FontMonospace,
-							FontSize:   13,
-							Color:      a.palette().Text,
-						}
+				core.View{
+					Style: core.Style{
+						FlexGrow:   1,
+						FlexShrink: core.Shrink(1),
+						FlexBasis:  core.Pt(0),
+						MinWidth:   core.Pt(0),
+						Direction:  core.Row,
+						AlignItems: core.AlignCenter,
+						Gap:        4,
+					},
+					Children: fieldChildren,
+				},
+				core.View{
+					Style: core.Style{FlexShrink: core.NoShrink},
+					Children: []core.Node{
+						a.adwCompactButtonBusy(cx, func() string { return locales.RoomSettingsAdd(cx) }, adwButtonRegular, nil, aliasBusy.Get, addAlias),
 					},
 				},
-				a.adwCompactButtonBusy(cx, func() string { return locales.RoomSettingsAdd(cx) }, adwButtonRegular, nil, aliasBusy.Get, addAlias),
 			},
 		}
 	}
