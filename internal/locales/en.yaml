@@ -1922,6 +1922,10 @@ modalDeleteReasonPlaceholder: Why is this message being deleted?
 modalForwardTitle: Forward Message
 globalSearchTitle: Search
 globalSearchPlaceholder: Search rooms, people, commands and settings
+globalSearchRoomsPlaceholder: Search rooms
+globalSearchPeoplePlaceholder: Search people
+globalSearchCommandsPlaceholder: Search commands and settings
+globalSearchMessagesPlaceholder: Search messages
 globalSearchJoined: Joined
 globalSearchOtherServer: Other server
 globalSearchRemoveServer: "Remove {server}"

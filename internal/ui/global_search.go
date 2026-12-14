@@ -618,11 +618,26 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 	}
 
 	command := base.Command{
-		Items:           items.Get,
-		NoFilter:        true,
-		Query:           func() *string { q := query.Get(); return &q },
-		OnQueryChange:   func(q string) { query.Set(q) },
-		PlaceholderFunc: func() string { return locales.GlobalSearchPlaceholder(cx) },
+		Items:         items.Get,
+		NoFilter:      true,
+		Query:         func() *string { q := query.Get(); return &q },
+		OnQueryChange: func(q string) { query.Set(q) },
+		PlaceholderFunc: func() string {
+			p := parsed.Get()
+			if p.searchingMessages() {
+				return locales.GlobalSearchMessagesPlaceholder(cx)
+			}
+			switch p.mode {
+			case paletteRooms:
+				return locales.GlobalSearchRoomsPlaceholder(cx)
+			case palettePeople:
+				return locales.GlobalSearchPeoplePlaceholder(cx)
+			case paletteCommands:
+				return locales.GlobalSearchCommandsPlaceholder(cx)
+			default:
+				return locales.GlobalSearchPlaceholder(cx)
+			}
+		},
 		SearchLabelFunc: func() string { return locales.GlobalSearchTitle(cx) },
 		AutoFocus:       true,
 		NoSeparator:     true,
@@ -699,7 +714,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 			case paletteHitRow:
 				hit := r.hit
 				return core.Func(func(cx *core.Scope) core.Node {
-					return a.searchHitRow(cx, func() state.SearchHit { return hit }, true)
+					return a.searchHitRow(cx, func() state.SearchHit { return hit }, func() bool { return len(msgScope.Get().rooms) != 1 })
 				})
 			}
 			return a.paletteRowContent(e)

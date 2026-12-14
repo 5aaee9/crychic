@@ -158,8 +158,8 @@ func (a *App) openSearchHit(h state.SearchHit) {
 }
 
 // searchHitRow shows a message found by a search: its sender and time over
-// its text, and its room when withRoom is set.
-func (a *App) searchHitRow(cx *core.Scope, item func() state.SearchHit, withRoom bool) core.Node {
+// its text, and its room when the scope spans multiple rooms.
+func (a *App) searchHitRow(cx *core.Scope, item func() state.SearchHit, withRoom func() bool) core.Node {
 	header := []core.Node{
 		core.Text{
 			ContentFunc: func() string { return item().SenderName },
@@ -169,15 +169,15 @@ func (a *App) searchHitRow(cx *core.Scope, item func() state.SearchHit, withRoom
 			},
 		},
 	}
-	if withRoom {
-		header = append(header, core.Text{
+	header = append(header, core.Show{When: withRoom, Then: func(*core.Scope) core.Node {
+		return core.Text{
 			ContentFunc: func() string { return item().RoomName },
 			MaxLines:    1,
 			StyleFunc: func() core.Style {
 				return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12, Color: a.roles().TextMuted}
 			},
-		})
-	}
+		}
+	}})
 	header = append(header,
 		core.View{Style: core.Style{FlexGrow: 1}},
 		core.Text{
