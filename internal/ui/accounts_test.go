@@ -84,7 +84,7 @@ func newMultiAccountTestApp(t *testing.T) (*App, *matrix.AccountManager, *matrix
 func TestMultiAccountSwitcherSwitchesAndIsolatesState(t *testing.T) {
 	a, _, sessA, sessB, drv := newMultiAccountTestApp(t)
 
-	// Mark Bob's room with an unread highlight so the switcher shows an unread dot.
+	// Mark Bob's room with an unread highlight so the switcher shows an unread badge.
 	sessB.Store.WithLock(func(st *state.Store) {
 		st.Rooms["!beta:example.org"].UnreadHighlights = 2
 		st.Rooms["!beta:example.org"].UnreadNotifs = 2
@@ -92,9 +92,9 @@ func TestMultiAccountSwitcherSwitchesAndIsolatesState(t *testing.T) {
 	a.bumpAccountRev()
 	drv.Settle()
 
-	// Alice is active: Alpha Room is visible, unread dot for Bob appears on switcher trigger.
+	// Alice is active: Alpha Room is visible, unread badge for Bob appears on switcher trigger.
 	drv.Find("text:Alpha Room")
-	drv.Find("id:account-switcher-unread-dot")
+	drv.Find("id:account-switcher-unread-badge >> text:2")
 
 	// Open Alpha Room and type an unsent draft; also set Alice's room sort to Name.
 	drv.Press("text:Alpha Room")

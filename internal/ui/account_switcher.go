@@ -29,6 +29,52 @@ func (a *App) backgroundAccountsUnread() (highlights, notifs int) {
 	return highlights, notifs
 }
 
+func (a *App) accountUnreadPill(testID string, counts func() (highlights, notifs int)) core.Node {
+	return core.View{
+		TestID: testID,
+		StyleFunc: func() core.Style {
+			p := a.palette()
+			hl, _ := counts()
+			bg := p.Blue
+			if hl > 0 {
+				bg = p.Red
+			}
+			return core.Style{
+				MinWidth:       core.Pt(18),
+				Height:         core.Pt(18),
+				Padding:        edgesXY(5, 0),
+				CornerRadius:   9,
+				Background:     bg,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+				FlexShrink:     core.NoShrink,
+			}
+		},
+		Children: []core.Node{
+			core.Text{
+				ContentFunc: func() string {
+					hl, notif := counts()
+					n := hl
+					if n == 0 {
+						n = notif
+					}
+					if n > 99 {
+						return "99+"
+					}
+					return strconv.Itoa(n)
+				},
+				StyleFunc: func() core.Style {
+					return core.Style{
+						FontSize:   11,
+						FontWeight: core.FontWeightBold,
+						Color:      a.palette().AccentFG,
+					}
+				},
+			},
+		},
+	}
+}
+
 // userAccountChip renders the userBar identity chip as the trigger for the
 // account switcher popover. Left-clicking always opens the switcher; right-click
 // is handled by the surrounding context menu in userBar.
@@ -130,37 +176,6 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 							}
 						},
 					},
-					// Unread dot at top-right when a background account has mentions, invites, or notifications.
-					core.Show{
-						When: func() bool {
-							hl, notif := a.backgroundAccountsUnread()
-							return hl > 0 || notif > 0
-						},
-						Then: func(cx *core.Scope) core.Node {
-							return core.View{
-								TestID: "account-switcher-unread-dot",
-								StyleFunc: func() core.Style {
-									p := a.palette()
-									hl, _ := a.backgroundAccountsUnread()
-									dotColor := p.Blue
-									if hl > 0 {
-										dotColor = p.Red
-									}
-									return core.Style{
-										Position:     core.Absolute,
-										Right:        core.Pt(-2),
-										Top:          core.Pt(-2),
-										Width:        core.Pt(10),
-										Height:       core.Pt(10),
-										CornerRadius: 999,
-										Background:   dotColor,
-										BorderWidth:  2,
-										BorderColor:  p.RailBG,
-									}
-								},
-							}
-						},
-					},
 				},
 			},
 			core.View{
@@ -189,14 +204,33 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 					},
 				},
 			},
-			core.Icon{
-				SVG: lucide.ChevronsUpDown(),
-				StyleFunc: func() core.Style {
-					return core.Style{
-						FontSize:   14,
-						Color:      a.palette().Overlay1,
-						FlexShrink: core.NoShrink,
-					}
+			core.View{
+				Style: core.Style{
+					Direction:  core.Row,
+					AlignItems: core.AlignCenter,
+					Gap:        6,
+					FlexShrink: core.NoShrink,
+				},
+				Children: []core.Node{
+					core.Show{
+						When: func() bool {
+							hl, notif := a.backgroundAccountsUnread()
+							return hl > 0 || notif > 0
+						},
+						Then: func(cx *core.Scope) core.Node {
+							return a.accountUnreadPill("account-switcher-unread-badge", a.backgroundAccountsUnread)
+						},
+					},
+					core.Icon{
+						SVG: lucide.ChevronsUpDown(),
+						StyleFunc: func() core.Style {
+							return core.Style{
+								FontSize:   14,
+								Color:      a.palette().Overlay1,
+								FlexShrink: core.NoShrink,
+							}
+						},
+					},
 				},
 			},
 		},
@@ -579,48 +613,10 @@ func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSumma
 									return s.UnreadHighlights+s.InviteCount > 0 || s.UnreadNotifs > 0
 								},
 								Then: func(cx *core.Scope) core.Node {
-									return core.View{
-										StyleFunc: func() core.Style {
-											p := a.palette()
-											s := item()
-											bg := p.Blue
-											if s.UnreadHighlights+s.InviteCount > 0 {
-												bg = p.Red
-											}
-											return core.Style{
-												MinWidth:       core.Pt(18),
-												Height:         core.Pt(18),
-												Padding:        edgesXY(5, 0),
-												CornerRadius:   9,
-												Background:     bg,
-												AlignItems:     core.AlignCenter,
-												JustifyContent: core.JustifyCenter,
-												FlexShrink:     core.NoShrink,
-											}
-										},
-										Children: []core.Node{
-											core.Text{
-												ContentFunc: func() string {
-													s := item()
-													n := s.UnreadHighlights + s.InviteCount
-													if n == 0 {
-														n = s.UnreadNotifs
-													}
-													if n > 99 {
-														return "99+"
-													}
-													return strconv.Itoa(n)
-												},
-												StyleFunc: func() core.Style {
-													return core.Style{
-														FontSize:   11,
-														FontWeight: core.FontWeightBold,
-														Color:      a.palette().AccentFG,
-													}
-												},
-											},
-										},
-									}
+									return a.accountUnreadPill("", func() (int, int) {
+										s := item()
+										return s.UnreadHighlights + s.InviteCount, s.UnreadNotifs
+									})
 								},
 								Else: func(cx *core.Scope) core.Node {
 									return core.View{
