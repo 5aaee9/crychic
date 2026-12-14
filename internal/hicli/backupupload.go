@@ -163,15 +163,19 @@ func (h *HiClient) RestoreKeyBackup(
 		if err != nil {
 			return err
 		}
-		rooms = map[id.RoomID]mautrix.RespRoomKeyBackup[backup.EncryptedSessionData[backup.MegolmSessionData]]{
-			onlyRoomID: *resp,
+		if resp != nil {
+			rooms = map[id.RoomID]mautrix.RespRoomKeyBackup[backup.EncryptedSessionData[backup.MegolmSessionData]]{
+				onlyRoomID: *resp,
+			}
 		}
 	} else {
 		resp, err := h.Client.GetKeyBackup(ctx, h.KeyBackupVersion)
 		if err != nil {
 			return err
 		}
-		rooms = resp.Rooms
+		if resp != nil {
+			rooms = resp.Rooms
+		}
 	}
 	for _, keys := range rooms {
 		progress.Total += len(keys.Sessions)

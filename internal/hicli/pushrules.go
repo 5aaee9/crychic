@@ -95,8 +95,8 @@ func (p *pushRoom) GetPowerLevels() *event.PowerLevelsEventContent {
 			Stringer("room_id", p.roomID).
 			Msg("Create event not found in push rule evaluator")
 		return nil
-	} else {
-		p.pl.CreateEvent = createEvt.AsRawMautrix()
+	} else if raw := createEvt.AsRawMautrix(); raw != nil {
+		p.pl.CreateEvent = raw
 		_ = p.pl.CreateEvent.Content.ParseRaw(event.StateCreate)
 	}
 	return p.pl

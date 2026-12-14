@@ -31,6 +31,9 @@ func (h *HiClient) GetMutualRooms(ctx context.Context, userID id.UserID, nextBat
 			zerolog.Ctx(ctx).Err(err).Str("from_batch_token", nextBatch).Msg("Failed to get mutual rooms")
 			return nil, err
 		}
+		if mutualRooms == nil {
+			break
+		}
 		if i == 0 {
 			output = mutualRooms
 		} else {
@@ -91,6 +94,9 @@ func (h *HiClient) GetOwnDevices(ctx context.Context) (*jsoncmd.GetOwnDevicesRes
 	dev, err := h.Client.GetDevicesInfo(ctx)
 	if err != nil {
 		return nil, err
+	}
+	if dev == nil {
+		return nil, errors.New("empty devices response")
 	}
 	return &jsoncmd.GetOwnDevicesResponse{
 		Encryption:    enc,

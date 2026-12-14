@@ -110,6 +110,9 @@ type SyncComplete struct {
 
 func (c *SyncComplete) Notifications(yield func(*SyncNotification) bool) {
 	for _, room := range c.Rooms {
+		if room == nil {
+			continue
+		}
 		for _, notif := range room.Notifications {
 			if !yield(notif) {
 				return

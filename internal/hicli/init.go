@@ -142,7 +142,9 @@ func (h *HiClient) GetCatchupSync(ctx context.Context, since int64) (*jsoncmd.Sy
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		payload.Rooms[room.ID] = h.getInitialSyncRoom(ctx, room)
+		if roomData := h.getInitialSyncRoom(ctx, room); roomData != nil {
+			payload.Rooms[room.ID] = roomData
+		}
 		if room.GetType() == event.RoomTypeSpace {
 			edges, ok := spaceEdges[room.ID]
 			if !ok {
@@ -210,7 +212,9 @@ func (h *HiClient) GetInitialSync(ctx context.Context, batchSize int, catchupSin
 				return
 			}
 			for _, room := range spaces {
-				payload.Rooms[room.ID] = h.getInitialSyncRoom(ctx, room)
+				if roomData := h.getInitialSyncRoom(ctx, room); roomData != nil {
+					payload.Rooms[room.ID] = roomData
+				}
 				if ctx.Err() != nil {
 					return
 				}
@@ -258,7 +262,9 @@ func (h *HiClient) GetInitialSync(ctx context.Context, batchSize int, catchupSin
 					break
 				}
 				maxTS = room.SortingTimestamp.Time
-				payload.Rooms[room.ID] = h.getInitialSyncRoom(ctx, room)
+				if roomData := h.getInitialSyncRoom(ctx, room); roomData != nil {
+					payload.Rooms[room.ID] = roomData
+				}
 				if ctx.Err() != nil {
 					return
 				}

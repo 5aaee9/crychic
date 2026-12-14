@@ -46,14 +46,22 @@ func (h *HiClient) ConvertToDM(ctx context.Context, roomID id.RoomID, recipient 
 			return ErrMDirectNoOp
 		}
 		newMap = maps.Clone(h.directChatUsers)
+		if newMap == nil {
+			newMap = make(event.DirectChatsEventContent)
+		}
 		//h.dirtyDirectChatRooms[roomID] = recipient
 		newMap[recipient] = append(newMap[recipient], roomID)
 	} else if recipient == "" {
 		newMap = maps.Clone(h.directChatUsers)
-		h.unlockedUnmarkDM(roomID, existingVal, newMap)
+		if newMap != nil {
+			h.unlockedUnmarkDM(roomID, existingVal, newMap)
+		}
 		//delete(h.directChatRooms, roomID)
 	} else if recipient != existingVal {
 		newMap = maps.Clone(h.directChatUsers)
+		if newMap == nil {
+			newMap = make(event.DirectChatsEventContent)
+		}
 		h.unlockedUnmarkDM(roomID, existingVal, newMap)
 		//h.dirtyDirectChatRooms[roomID] = recipient
 		newMap[recipient] = append(newMap[recipient], roomID)
@@ -75,6 +83,9 @@ func (h *HiClient) GetDMUserID(ctx context.Context, roomID id.RoomID) (id.UserID
 }
 
 func (h *HiClient) unlockedUnmarkDM(roomID id.RoomID, currentValue id.UserID, users event.DirectChatsEventContent) {
+	if users == nil {
+		return
+	}
 	if currentValue != "" {
 		userRooms := slices.DeleteFunc(users[currentValue], func(r id.RoomID) bool {
 			return r == roomID

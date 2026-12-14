@@ -845,8 +845,12 @@ func (h *HiClient) ReprocessExistingEvent(ctx context.Context, evt *database.Eve
 		(evt.LocalContent != nil && evt.LocalContent.HTMLVersion >= CurrentHTMLSanitizerVersion) {
 		return
 	}
+	raw := evt.AsRawMautrix()
+	if raw == nil {
+		return
+	}
 	origVal := evt.LocalContent
-	evt.LocalContent, _ = h.calculateLocalContent(ctx, evt, evt.AsRawMautrix())
+	evt.LocalContent, _ = h.calculateLocalContent(ctx, evt, raw)
 	if origVal != evt.LocalContent {
 		err := h.DB.Event.UpdateLocalContent(ctx, evt)
 		if err != nil {
@@ -1303,7 +1307,7 @@ func (h *HiClient) processStateAndTimeline(
 		}
 	}
 	mu, ok := accountData[event.AccountDataMarkedUnread]
-	if ok {
+	if ok && mu != nil {
 		updatedRoom.MarkedUnread = ptr.Ptr(gjson.GetBytes(mu.Content, "unread").Bool())
 	}
 
@@ -1386,11 +1390,12 @@ func (h *HiClient) calculateRoomParticipantName(
 	if err != nil {
 		return "", primaryAvatarURL, fmt.Errorf("failed to get %s event: %w", event.StateElementFunctionalMembers.Type, err)
 	} else if functionalMembersEvt != nil {
-		mautrixEvt := functionalMembersEvt.AsRawMautrix()
-		_ = mautrixEvt.Content.ParseRaw(mautrixEvt.Type)
-		content, ok := mautrixEvt.Content.Parsed.(*event.ElementFunctionalMembersContent)
-		if ok {
-			functionalMembers = content.ServiceMembers
+		if mautrixEvt := functionalMembersEvt.AsRawMautrix(); mautrixEvt != nil {
+			_ = mautrixEvt.Content.ParseRaw(mautrixEvt.Type)
+			content, ok := mautrixEvt.Content.Parsed.(*event.ElementFunctionalMembersContent)
+			if ok {
+				functionalMembers = content.ServiceMembers
+			}
 		}
 	}
 	var members, leftMembers []string

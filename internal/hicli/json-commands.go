@@ -237,6 +237,8 @@ func (h *JSONAPI) SendStickyEvent(ctx context.Context, params *jsoncmd.SendStick
 	})
 	if err != nil {
 		return "", err
+	} else if resp == nil {
+		return "", fmt.Errorf("empty send event response")
 	} else if resp.UnstableDelayID != "" {
 		return id.EventID(resp.UnstableDelayID), nil
 	}
@@ -305,6 +307,9 @@ func (h *JSONAPI) GetProfile(ctx context.Context, params *jsoncmd.GetProfilePara
 	resp, err := h.Client.GetProfile(mautrix.WithMaxRetries(ctx, 0), params.UserID)
 	if err != nil {
 		return nil, err
+	}
+	if resp == nil {
+		return &jsoncmd.GetProfileResponse{}, nil
 	}
 	var bio *jsoncmd.ProfileBio
 	if bioData, ok := resp.Extra["gay.fomx.biography"]; ok {

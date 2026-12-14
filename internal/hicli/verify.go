@@ -71,6 +71,8 @@ func (h *HiClient) fetchKeyBackupVersion(ctx context.Context) error {
 	latestVersion, err := h.Client.GetKeyBackupLatestVersion(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to get key backup latest version: %w", err)
+	} else if latestVersion == nil {
+		return fmt.Errorf("key backup latest version returned empty response")
 	} else if latestVersion.Algorithm != id.KeyBackupAlgorithmMegolmBackupV1 {
 		return fmt.Errorf("unsupported key backup algorithm %s", latestVersion.Algorithm)
 	}
@@ -112,6 +114,9 @@ func (h *HiClient) resetKeyBackup(ctx context.Context, ssssKey *ssss.Key) error 
 	})
 	if err != nil {
 		return fmt.Errorf("failed to create key backup version: %w", err)
+	}
+	if versionInfo == nil {
+		return fmt.Errorf("create key backup version returned empty response")
 	}
 	err = h.Crypto.SSSS.SetEncryptedAccountData(ctx, event.AccountDataMegolmBackupKey, megolmBackupKey.Bytes(), ssssKey)
 	if err != nil {
@@ -198,6 +203,9 @@ func (h *HiClient) checkKeyBackupVersion(ctx context.Context) (bool, error) {
 			return false, nil
 		}
 		return false, fmt.Errorf("failed to get key backup latest version: %w", err)
+	}
+	if latestVersion == nil {
+		return false, nil
 	}
 	prevVersion := h.Crypto.KeyBackupVersion()
 	if prevVersion == latestVersion.Version {
@@ -304,6 +312,9 @@ func (h *HiClient) Verify(ctx context.Context, code string) error {
 			return fmt.Errorf("%w (tried %d keys)", err, len(keyIDs))
 		}
 		return err
+	}
+	if key == nil {
+		return fmt.Errorf("failed to verify SSSS key: empty key")
 	}
 	cs, backupKey, err := datas.DecryptKeys(key)
 	if err != nil {

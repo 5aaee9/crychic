@@ -279,6 +279,9 @@ func init() {
 }
 
 func linkifyAndWriteBytes(w *strings.Builder, s []byte) {
+	if len(s) == 0 {
+		return
+	}
 	mentions := plainUserOrAliasMentionRegex.FindAllIndex(s, -1)
 	urls := xurls.Relaxed().FindAllIndex(s, -1)
 	minIndex := 0
@@ -299,7 +302,9 @@ func linkifyAndWriteBytes(w *strings.Builder, s []byte) {
 			break
 		}
 	}
-	writeEscapedBytes(w, s[minIndex:])
+	if minIndex < len(s) {
+		writeEscapedBytes(w, s[minIndex:])
+	}
 }
 
 const escapedChars = "&'<>\"\r"
@@ -326,6 +331,9 @@ func getEscapeCharacter(b byte) string {
 }
 
 func writeEscapedBytes(w *strings.Builder, s []byte) {
+	if len(s) == 0 {
+		return
+	}
 	i := bytes.IndexAny(s, escapedChars)
 	for i != -1 {
 		w.Write(s[:i])

@@ -46,7 +46,10 @@ var (
 	defaultWithHTML = goldmark.New(baseExtensions, format.HTMLOptions)
 )
 
-var htmlToMarkdownForInput = ptr.Clone(format.MarkdownHTMLParser)
+var htmlToMarkdownForInput = func() *format.HTMLParser {
+	cp := *format.MarkdownHTMLParser
+	return &cp
+}()
 
 func init() {
 	htmlToMarkdownForInput.PillConverter = func(displayname, mxid, eventID string, ctx format.Context) string {
@@ -171,7 +174,7 @@ func (h *HiClient) SendMessage(
 	urlPreviews []*event.BeeperLinkPreview,
 ) (*database.Event, error) {
 	hasCommand := base != nil && base.MSC4391BotCommand != nil
-	if hasCommand && mentions.Has(cmdspec.FakeGomuksSender) && len(mentions.UserIDs) == 1 {
+	if hasCommand && mentions != nil && mentions.Has(cmdspec.FakeGomuksSender) && len(mentions.UserIDs) == 1 {
 		return h.ProcessCommand(ctx, roomID, base.MSC4391BotCommand, base, relatesTo)
 	}
 	var unencrypted bool
@@ -505,7 +508,9 @@ func (h *HiClient) send(
 	}
 	var inlineImages []id.ContentURI
 	mautrixEvt := dbEvt.AsRawMautrix()
-	dbEvt.LocalContent, inlineImages = h.calculateLocalContent(ctx, dbEvt, mautrixEvt)
+	if mautrixEvt != nil {
+		dbEvt.LocalContent, inlineImages = h.calculateLocalContent(ctx, dbEvt, mautrixEvt)
+	}
 	if overrideEditSource != "" && dbEvt.LocalContent != nil {
 		dbEvt.LocalContent.EditSource = overrideEditSource
 	}
@@ -519,7 +524,9 @@ func (h *HiClient) send(
 		h.untrackSend(txnID)
 		return nil, fmt.Errorf("failed to insert event into database: %w", err)
 	}
-	h.cacheMedia(ctx, mautrixEvt, dbEvt.RowID)
+	if mautrixEvt != nil {
+		h.cacheMedia(ctx, mautrixEvt, dbEvt.RowID)
+	}
 	for _, uri := range inlineImages {
 		h.addMediaCache(ctx, dbEvt.RowID, uri.CUString(), nil, nil, "")
 	}
@@ -647,6 +654,11 @@ func (h *HiClient) actuallySend(
 		err = fmt.Errorf("failed to send event: %w", err)
 		return
 	}
+	if resp == nil {
+		dbEvt.SendError = "empty send event response"
+		err = errors.New(dbEvt.SendError)
+		return
+	}
 	dbEvt.ID = resp.EventID
 	err = h.DB.Event.UpdateID(dbCtx, dbEvt.RowID, dbEvt.ID)
 	if err != nil {
@@ -764,6 +776,9 @@ func (h *HiClient) shouldShareKeysToInvitedUsers(ctx context.Context, roomID id.
 		return false
 	}
 	mautrixEvt := historyVisibility.AsRawMautrix()
+	if mautrixEvt == nil {
+		return false
+	}
 	err = mautrixEvt.Content.ParseRaw(mautrixEvt.Type)
 	if err != nil && !errors.Is(err, event.ErrContentAlreadyParsed) {
 		zerolog.Ctx(ctx).Err(err).Msg("Failed to parse history visibility event")

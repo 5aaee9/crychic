@@ -37,6 +37,8 @@ func (h *HiClient) GetEvent(ctx context.Context, roomID id.RoomID, eventID id.Ev
 		return evt, nil
 	} else if serverEvt, err := h.Client.GetEvent(ctx, roomID, eventID); err != nil {
 		return nil, fmt.Errorf("failed to get event from server: %w", err)
+	} else if serverEvt == nil {
+		return nil, fmt.Errorf("server returned empty event")
 	} else {
 		return h.processEvent(ctx, serverEvt, nil, nil, false)
 	}
@@ -51,8 +53,12 @@ func (h *HiClient) GetUnredactedEvent(ctx context.Context, roomID id.RoomID, eve
 		return evt, nil
 	} else if serverEvt, err := h.Client.GetUnredactedEventContent(ctx, roomID, eventID); err != nil {
 		return nil, fmt.Errorf("failed to get event from server: %w", err)
+	} else if serverEvt == nil {
+		return nil, fmt.Errorf("server returned empty event")
 	} else if redactedServerEvt, err := h.Client.GetEvent(ctx, roomID, eventID); err != nil {
 		return nil, fmt.Errorf("failed to get redacted event from server: %w", err)
+	} else if redactedServerEvt == nil {
+		return nil, fmt.Errorf("server returned empty redacted event")
 		// TODO this check will have false positives on actually empty events
 	} else if len(serverEvt.Content.VeryRaw) == 2 {
 		return nil, fmt.Errorf("server didn't return content")
@@ -68,7 +74,7 @@ func (h *HiClient) processStateReset(ctx context.Context, roomID id.RoomID, err 
 	}
 	log := zerolog.Ctx(ctx)
 	joinedRooms, err := h.Client.JoinedRooms(ctx)
-	if err != nil {
+	if err != nil || joinedRooms == nil {
 		log.Err(err).Msg("Failed to fetch joined rooms to check if join event was reset")
 		return false
 	}
@@ -351,10 +357,16 @@ func (h *HiClient) collectRelatedEvents(ctx context.Context, events []*database.
 	addedEventIDs := make(exmaps.Set[id.EventID], len(events))
 	addedEventRowIDs := make(exmaps.Set[database.EventRowID], len(events))
 	for _, evt := range events {
+		if evt == nil {
+			continue
+		}
 		addedEventIDs.Add(evt.ID)
 		addedEventRowIDs.Add(evt.RowID)
 	}
 	for _, evt := range events {
+		if evt == nil {
+			continue
+		}
 		if replyTo := evt.GetReplyTo(); replyTo != "" && !addedEventIDs.Has(replyTo) {
 			dbEvt, err := h.DB.Event.GetByID(ctx, evt.RoomID, replyTo)
 			if err != nil {
@@ -454,6 +466,9 @@ func (h *HiClient) PaginateServer(ctx context.Context, roomID id.RoomID, limit i
 		}
 		return nil, fmt.Errorf("failed to get messages from server: %w", err)
 	}
+	if resp == nil {
+		return &jsoncmd.PaginationResponse{Events: []*database.Event{}, FromServer: true}, nil
+	}
 	zerolog.Ctx(ctx).Debug().
 		Int("event_count", len(resp.Chunk)).
 		Str("start", resp.Start).
@@ -552,7 +567,7 @@ func (h *HiClient) GetEventContext(ctx context.Context, roomID id.RoomID, eventI
 	resp, err := h.Client.Context(ctx, roomID, eventID, filter, limit)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get event context: %w", err)
-	} else if resp.Event == nil {
+	} else if resp == nil || resp.Event == nil {
 		return nil, fmt.Errorf("server didn't return response for context request")
 	}
 	wrappedResp := &jsoncmd.EventContextResponse{
@@ -615,8 +630,10 @@ func (h *HiClient) PaginateManual(
 		if err != nil {
 			return nil, fmt.Errorf("failed to get messages from server: %w", err)
 		}
-		chunk = resp.Chunk
-		wrappedResp.NextBatch = resp.End
+		if resp != nil {
+			chunk = resp.Chunk
+			wrappedResp.NextBatch = resp.End
+		}
 	} else {
 		// A rel_type filter would also apply to indirect relations and drop
 		// reactions and edits of thread events, so the spec says to filter on
@@ -630,8 +647,10 @@ func (h *HiClient) PaginateManual(
 		if err != nil {
 			return nil, fmt.Errorf("failed to get thread messages from server: %w", err)
 		}
-		chunk = resp.Chunk
-		wrappedResp.NextBatch = resp.NextBatch
+		if resp != nil {
+			chunk = resp.Chunk
+			wrappedResp.NextBatch = resp.NextBatch
+		}
 	}
 	processed, err := h.processManualEvents(ctx, chunk)
 	if err != nil {
@@ -697,6 +716,9 @@ func (h *HiClient) GetThreads(
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to get threads from server: %w", err)
+	}
+	if resp == nil {
+		return &jsoncmd.ThreadListResponse{}, nil
 	}
 	// processEvent drops unsigned relations, so read the aggregations first.
 	chunk := make([]*event.Event, 0, len(resp.Chunk)*2)

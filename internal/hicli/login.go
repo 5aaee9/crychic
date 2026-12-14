@@ -114,6 +114,9 @@ func (h *HiClient) loginOAuth(
 	if err != nil {
 		return err
 	}
+	if whoamiResp == nil {
+		return fmt.Errorf("whoami returned empty response")
+	}
 	return h.postLogin(ctx, &database.Account{
 		UserID:        whoamiResp.UserID,
 		DeviceID:      whoamiResp.DeviceID,

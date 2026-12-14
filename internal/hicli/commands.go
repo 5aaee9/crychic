@@ -384,11 +384,12 @@ func (h *HiClient) handleCmdConvertToDM(ctx context.Context, roomID id.RoomID, a
 		var functionalMembers []id.UserID
 		functionalMembersEvt, _ := h.DB.CurrentState.Get(ctx, roomID, event.StateElementFunctionalMembers, "")
 		if functionalMembersEvt != nil {
-			mautrixEvt := functionalMembersEvt.AsRawMautrix()
-			_ = mautrixEvt.Content.ParseRaw(mautrixEvt.Type)
-			content, ok := mautrixEvt.Content.Parsed.(*event.ElementFunctionalMembersContent)
-			if ok {
-				functionalMembers = content.ServiceMembers
+			if mautrixEvt := functionalMembersEvt.AsRawMautrix(); mautrixEvt != nil {
+				_ = mautrixEvt.Content.ParseRaw(mautrixEvt.Type)
+				content, ok := mautrixEvt.Content.Parsed.(*event.ElementFunctionalMembersContent)
+				if ok {
+					functionalMembers = content.ServiceMembers
+				}
 			}
 		}
 		for _, hero := range roomInfo.LazyLoadSummary.Heroes {

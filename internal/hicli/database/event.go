@@ -323,6 +323,9 @@ func (eq *EventQuery) FillReactionCounts(ctx context.Context, roomID id.RoomID, 
 	eventIDs := make([]id.EventID, 0, len(events))
 	eventMap := make(map[id.EventID]*Event)
 	for _, evt := range events {
+		if evt == nil {
+			continue
+		}
 		eventIDs = append(eventIDs, evt.ID)
 		eventMap[evt.ID] = evt
 	}
@@ -334,8 +337,10 @@ func (eq *EventQuery) FillReactionCounts(ctx context.Context, roomID id.RoomID, 
 		return err
 	}
 	for evtID, res := range result {
-		eventMap[evtID].Reactions = res.counts
-		eventMap[evtID].OwnReactions = res.ownIDs
+		if evt := eventMap[evtID]; evt != nil {
+			evt.Reactions = res.counts
+			evt.OwnReactions = res.ownIDs
+		}
 	}
 	return nil
 }

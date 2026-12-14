@@ -429,7 +429,7 @@ func (h *HiClient) maybeUpdateOwnProfile(profile json.RawMessage) {
 
 func (h *HiClient) loadOwnProfile(ctx context.Context) {
 	profile, err := h.Client.GetProfile(ctx, h.Account.UserID)
-	if err != nil {
+	if err != nil || profile == nil {
 		zerolog.Ctx(ctx).Err(err).Msg("Failed to get own profile")
 		return
 	}

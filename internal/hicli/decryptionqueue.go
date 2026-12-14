@@ -87,8 +87,12 @@ func (h *HiClient) bgHandleReceivedMegolmSession(
 			continue
 		}
 
+		rawEvt := evt.AsRawMautrix()
+		if rawEvt == nil {
+			continue
+		}
 		var mautrixEvt *event.Event
-		mautrixEvt, err = h.decryptEventInto(ctx, evt.AsRawMautrix(), evt)
+		mautrixEvt, err = h.decryptEventInto(ctx, rawEvt, evt)
 		if err != nil {
 			log.Warn().Err(err).Stringer("event_id", evt.ID).Msg("Failed to decrypt event even after receiving megolm session")
 		} else {
