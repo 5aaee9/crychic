@@ -372,17 +372,16 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 												}),
 											},
 										},
-										core.Show{
-											When: func() bool { return memberStatus() != "" },
-											Then: func(cx *core.Scope) core.Node {
-												return core.Text{
-													ContentFunc:   memberStatus,
-													MaxLines:      1,
-													EllipsizeMode: core.EllipsizeTail,
-													StyleFunc: func() core.Style {
-														return core.Style{FontSize: 11.5, LineHeight: 13, Color: a.palette().Overlay1}
-													},
+										core.Text{
+											ContentFunc:   memberStatus,
+											MaxLines:      1,
+											EllipsizeMode: core.EllipsizeTail,
+											StyleFunc: func() core.Style {
+												st := core.Style{FontSize: 11.5, LineHeight: 13, Color: a.palette().Overlay1}
+												if memberStatus() == "" {
+													st.Display = core.DisplayNone
 												}
+												return st
 											},
 										},
 									},
