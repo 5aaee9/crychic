@@ -75,6 +75,8 @@ func TestConnection(ctx context.Context, prefs config.ProxyPrefs, password, targ
 		default:
 			result.ErrKind = TestErrProxyConnect
 		}
+	} else if resp == nil {
+		result.ErrKind = TestErrUnreachable
 	} else {
 		resp.Body.Close()
 		result.StatusCode = resp.StatusCode
