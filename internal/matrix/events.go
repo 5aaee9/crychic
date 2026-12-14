@@ -235,6 +235,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 	pinnedUpdateRooms := make(map[id.RoomID]struct{})
 	readMarkers := make(map[id.RoomID]id.EventID)
 	threadRoots := make(map[id.RoomID]map[id.EventID]struct{})
+	var previewJobs []linkPreviewJob
 	var unignored []id.UserID
 	addTarget := func(m map[id.RoomID]map[id.EventID]struct{}, roomID id.RoomID, evtID id.EventID) {
 		if roomID == "" || evtID == "" {
@@ -489,6 +490,9 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 				evCopy.TimelineRowID = tuple.Timeline
 				if msg := decoder.convertEvent(&evCopy); msg != nil {
 					st.UpsertMessageLocked(roomID, msg)
+					if j, ok := linkPreviewJobOf(roomID, msg); ok {
+						previewJobs = append(previewJobs, j)
+					}
 				}
 			}
 
@@ -532,6 +536,9 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 							if msg != nil && msg.EventID == targetID && msg.AcceptsEdits() {
 								ec.applyTo(msg)
 								msg.IsEdited = true
+								if j, ok := linkPreviewJobOf(roomID, msg); ok {
+									previewJobs = append(previewJobs, j)
+								}
 								if !editEv.Timestamp.Time.IsZero() {
 									msg.EditedAt = editEv.Timestamp.Time
 								}
@@ -610,6 +617,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 	if len(unignored) > 0 {
 		go s.revealUsers(context.Background(), unignored)
 	}
+	s.prefetchURLPreviews(previewJobs)
 	if len(missingPreviewRows) > 0 {
 		s.resolveMissingRoomPreviews(missingPreviewRows)
 	}
@@ -1093,6 +1101,7 @@ func (s *Service) ingestDecryptedEvent(roomID id.RoomID, ev *database.Event) {
 	}
 	var savePos state.ReadPosition
 	var saveRead bool
+	var previewJobs []linkPreviewJob
 	s.store.WithLock(func(st *state.Store) {
 		if ft := st.FocusedTimelines[roomID]; ft != nil {
 			if idx := state.MessageIndexInSlice(ft.Messages, msg.EventID); idx >= 0 {
@@ -1114,6 +1123,9 @@ func (s *Service) ingestDecryptedEvent(roomID id.RoomID, ev *database.Event) {
 			return
 		}
 		st.UpsertMessageLocked(roomID, msg)
+		if j, ok := linkPreviewJobOf(roomID, msg); ok {
+			previewJobs = append(previewJobs, j)
+		}
 		updateRoomPreviewFromTimelineLocked(st, roomID)
 		if !msg.IsPending && msg.ThreadRoot == "" && st.Account.UserID != "" && msg.Sender == st.Account.UserID {
 			if st.AdvanceReadPositionLocked(roomID, msg) {
@@ -1123,6 +1135,7 @@ func (s *Service) ingestDecryptedEvent(roomID id.RoomID, ev *database.Event) {
 			}
 		}
 	})
+	s.prefetchURLPreviews(previewJobs)
 	if saveRead {
 		go func() {
 			_ = s.SaveReadPosition(context.Background(), roomID, savePos)

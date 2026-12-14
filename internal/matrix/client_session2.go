@@ -105,6 +105,7 @@ func (s *Service) shutdownAndRevoke(ctx context.Context) {
 	s.stopPresenceLoop()
 	// hicli's Stop closes the database the searches use.
 	s.resetHistorySearch()
+	s.resetLinkPreviewPrefetch()
 	if cli := s.client; cli != nil {
 		s.publishOffline(ctx)
 		cli.Stop()

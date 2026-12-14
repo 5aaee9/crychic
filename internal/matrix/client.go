@@ -60,7 +60,8 @@ type Service struct {
 	media    *MediaManager
 	verifier *verifier
 
-	historySearch historySearch
+	historySearch       historySearch
+	linkPreviewPrefetch linkPreviewPrefetch
 
 	onChange        func()
 	onSessionState  func(raw any)
@@ -250,6 +251,7 @@ func (s *Service) openClient(ctx context.Context, secrets secretstore.Store) err
 
 	s.sqlDB = sqlDB
 	s.historySearch.open()
+	s.linkPreviewPrefetch.open()
 
 	hicli.DefaultInitialDeviceDisplayName = "Crychic Desktop"
 	s.client = hicli.New(
