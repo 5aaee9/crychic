@@ -3,8 +3,11 @@ module crychic
 go 1.27.4
 
 require (
+	github.com/AvrovaDonz2026/bergamot-go v0.0.1-DonzBuild
+	github.com/abadojack/whatlanggo v1.0.1
 	github.com/alecthomas/chroma/v2 v2.27.0
 	github.com/ebitengine/purego v0.11.3
+	github.com/klauspost/compress v1.20.2
 	github.com/liustack/sqlite v0.9.0
 	github.com/makiuchi-d/gozxing v0.1.1
 	github.com/nsgo-dev/nsgo v0.6.0
@@ -36,7 +39,6 @@ require (
 	github.com/gdamore/tcell/v3 v3.6.0 // indirect
 	github.com/google/jsonschema-go v0.4.3 // indirect
 	github.com/google/licenseclassifier/v2 v2.0.0 // indirect
-	github.com/klauspost/compress v1.20.2 // indirect
 	github.com/lucasb-eyer/go-colorful v1.4.1 // indirect
 	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
