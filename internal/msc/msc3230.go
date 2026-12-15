@@ -1,0 +1,11 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package msc
+
+import "maunium.net/go/mautrix/event"
+
+var MSC3230 = register(Proposal{Number: 3230, Title: "Spaces top level order", Status: Open})
+
+// SpaceOrder is the room account data type that orders top-level spaces.
+var SpaceOrder = Name{MSC: MSC3230, Stable: "m.space_order", Unstable: event.AccountDataSpaceOrder.Type}

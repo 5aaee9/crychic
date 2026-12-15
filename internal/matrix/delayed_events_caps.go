@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"maunium.net/go/mautrix"
+
+	"crychic/internal/msc"
 )
 
 // DelayedEventsAPI is the dialect of MSC4140 delayed events a homeserver speaks.
@@ -25,16 +27,6 @@ const (
 	DelayedEventsUnstable
 	// DelayedEventsStable is the accepted MSC4140 on its stable endpoints.
 	DelayedEventsStable
-)
-
-const (
-	delayedEventsCapability         = "m.delayed_events"
-	delayedEventsUnstableCapability = "org.matrix.msc4140.delayed_events"
-)
-
-var (
-	featureUnstableDelayedEvents = mautrix.UnstableFeature{UnstableFlag: "org.matrix.msc4140"}
-	featureStableDelayedEvents   = mautrix.UnstableFeature{UnstableFlag: "org.matrix.msc4140.stable"}
 )
 
 // DelayedEventsSupport is whether, and within which limits, the homeserver
@@ -74,15 +66,15 @@ type delayedEventsLimits struct {
 // taken to speak the pre-acceptance draft.
 func parseDelayedEventsSupport(custom map[string]any, versions *mautrix.RespVersions) DelayedEventsSupport {
 	api := DelayedEventsStable
-	raw, ok := custom[delayedEventsCapability]
+	raw, ok := custom[msc.DelayedEventsCapability.Stable]
 	if !ok {
-		raw, ok = custom[delayedEventsUnstableCapability]
-		if !versions.Supports(featureStableDelayedEvents) {
+		raw, ok = custom[msc.DelayedEventsCapability.Unstable]
+		if !versions.Supports(msc.DelayedEventsStableFeature) {
 			api = DelayedEventsUnstable
 		}
 	}
 	if !ok {
-		if versions.Supports(featureUnstableDelayedEvents) && !versions.Supports(featureStableDelayedEvents) {
+		if versions.Supports(msc.DelayedEventsFeature) && !versions.Supports(msc.DelayedEventsStableFeature) {
 			return DelayedEventsSupport{API: DelayedEventsLegacy}
 		}
 		return DelayedEventsSupport{}

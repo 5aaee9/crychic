@@ -16,15 +16,12 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/msc"
 )
 
 // Profile banners follow MSC4427: an MXC URI in the user's profile, shown
 // above the avatar. Until the proposal is merged, clients write the unstable
 // key; the stable key is read first so profiles keep working afterwards.
-const (
-	profileFieldBanner         = "m.banner_url"
-	profileFieldBannerUnstable = "chat.commet.profile_banner"
-)
 
 // extractBannerFromProfile returns the profile's banner MXC URI, or "" when
 // it is absent or not an MXC URI. Only MXC URIs are loaded, as with avatars.
@@ -32,7 +29,7 @@ func extractBannerFromProfile(resp *mautrix.RespUserProfile) id.ContentURIString
 	if resp == nil || resp.Extra == nil {
 		return ""
 	}
-	for _, key := range []string{profileFieldBanner, profileFieldBannerUnstable} {
+	for _, key := range []string{msc.ProfileBanner.Stable, msc.ProfileBanner.Unstable} {
 		raw, ok := resp.Extra[key].(string)
 		if !ok {
 			continue
@@ -72,7 +69,7 @@ func (s *Service) SetOwnBanner(ctx context.Context, filePath, filename, mimeHint
 	}
 	value, _ := json.Marshal(string(uploaded.MXC))
 	banner := uploaded.MXC
-	err = s.setOwnProfileField(ctx, &jsoncmd.SetProfileFieldParams{Field: profileFieldBannerUnstable, Value: value}, userProfile{banner: &banner})
+	err = s.setOwnProfileField(ctx, &jsoncmd.SetProfileFieldParams{Field: msc.ProfileBanner.Unstable, Value: value}, userProfile{banner: &banner})
 	return classifyBannerError(err)
 }
 
@@ -86,12 +83,12 @@ func (s *Service) ClearOwnBanner(ctx context.Context) error {
 		return ErrNotLoggedIn
 	}
 	empty := id.ContentURIString("")
-	err := s.setOwnProfileField(ctx, &jsoncmd.SetProfileFieldParams{Field: profileFieldBannerUnstable}, userProfile{banner: &empty})
+	err := s.setOwnProfileField(ctx, &jsoncmd.SetProfileFieldParams{Field: msc.ProfileBanner.Unstable}, userProfile{banner: &empty})
 	if err != nil {
 		return classifyBannerError(err)
 	}
 	// The stable key is only ever set by other clients; a missing field is fine.
-	if err := s.client.API.SetProfileField(ctx, &jsoncmd.SetProfileFieldParams{Field: profileFieldBanner}); err != nil && !isNotFound(err) {
+	if err := s.client.API.SetProfileField(ctx, &jsoncmd.SetProfileFieldParams{Field: msc.ProfileBanner.Stable}); err != nil && !isNotFound(err) {
 		return classifyBannerError(err)
 	}
 	return nil
@@ -115,8 +112,8 @@ func isNotFound(err error) bool {
 // Room and space banners follow MSC4221: a state event whose content names an
 // MXC URI. The stable type is read first; the unstable one is written.
 var (
-	stateRoomBanner         = event.Type{Type: "m.room.banner", Class: event.StateEventType}
-	stateRoomBannerUnstable = event.Type{Type: "page.codeberg.everypizza.room.banner", Class: event.StateEventType}
+	stateRoomBanner         = event.Type{Type: msc.RoomBanner.Stable, Class: event.StateEventType}
+	stateRoomBannerUnstable = event.Type{Type: msc.RoomBanner.Unstable, Class: event.StateEventType}
 )
 
 type roomBannerContent struct {

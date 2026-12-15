@@ -14,16 +14,14 @@ import (
 	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/msc"
 )
 
 // MSC3890 lets other clients, such as Element's session manager, see and
 // switch whether a device shows notifications, through global account data
 // named after the device. Element Web uses the stable name and Element iOS
 // the unstable one, so both are written and either is read.
-const (
-	localNotificationSettingsStable   = "m.local_notification_settings."
-	localNotificationSettingsUnstable = "org.matrix.msc3890.local_notification_settings."
-)
 
 type localNotificationSettings struct {
 	IsSilenced bool `json:"is_silenced"`
@@ -31,8 +29,8 @@ type localNotificationSettings struct {
 
 func localNotificationSettingsTypes(deviceID id.DeviceID) []event.Type {
 	return []event.Type{
-		{Type: localNotificationSettingsStable + string(deviceID), Class: event.AccountDataEventType},
-		{Type: localNotificationSettingsUnstable + string(deviceID), Class: event.AccountDataEventType},
+		{Type: msc.LocalNotificationSettings.Stable + string(deviceID), Class: event.AccountDataEventType},
+		{Type: msc.LocalNotificationSettings.Unstable + string(deviceID), Class: event.AccountDataEventType},
 	}
 }
 
@@ -120,7 +118,7 @@ func deleteDeviceNotificationSettings(ctx context.Context, cli *hicli.HiClient, 
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 	for _, evtType := range localNotificationSettingsTypes(deviceID) {
-		u := cli.Client.BuildClientURL("unstable", "org.matrix.msc3391", "user", userID, "account_data", evtType.Type)
+		u := cli.Client.BuildClientURL("unstable", msc.AccountDataDeletion.Unstable, "user", userID, "account_data", evtType.Type)
 		if _, err := cli.Client.MakeRequest(ctx, http.MethodDelete, u, nil, nil); err != nil {
 			log.Debug().Err(err).Str("type", evtType.Type).Msg("Could not delete device notification settings")
 		}

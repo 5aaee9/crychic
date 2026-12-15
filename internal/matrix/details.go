@@ -18,6 +18,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/msc"
 	"crychic/internal/state"
 )
 
@@ -738,7 +739,7 @@ func (s *Service) GetMessageSource(ctx context.Context, roomID id.RoomID, eventI
 		origEnv["content"] = decodeJSONForDisplay(content)
 		sticky := stickyEnvelope(ev.StickyDuration.Duration)
 		if sticky != nil {
-			origEnv[stickyEnvelopeKey] = sticky
+			origEnv[msc.StickyObject.Unstable] = sticky
 		}
 		if len(ev.Unsigned) > 2 {
 			origEnv["unsigned"] = decodeJSONForDisplay(ev.Unsigned)
@@ -758,7 +759,7 @@ func (s *Service) GetMessageSource(ctx context.Context, roomID id.RoomID, eventI
 		// The sticky object sits outside the encrypted payload, so it is
 		// part of the event either way.
 		if sticky := stickyEnvelope(ev.StickyDuration.Duration); sticky != nil {
-			decEnv[stickyEnvelopeKey] = sticky
+			decEnv[msc.StickyObject.Unstable] = sticky
 		}
 		src.DecryptedJSON = marshalPrettyJSON(decEnv)
 	}
@@ -875,9 +876,6 @@ func (s *Service) markCachedEventRedacted(eventID, redactionID id.EventID) {
 	cp.RedactedBy = redactionID
 	s.eventCache.Put(cp.RowID, &cp)
 }
-
-// stickyEnvelopeKey is the MSC4354 unstable name of the sticky object.
-const stickyEnvelopeKey = "msc4354_sticky"
 
 // stickyEnvelope rebuilds an event's sticky object from its sticky duration
 // as the local database keeps it, capped at one hour, or returns nil for an

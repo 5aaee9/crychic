@@ -17,6 +17,8 @@ import (
 	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/msc"
 )
 
 // StickyEvent is an MSC4354 sticky event that is still sticky: the
@@ -106,7 +108,7 @@ func stickyKeyOf(evt *database.Event) string {
 	} else if evt.Type == event.EventEncrypted.Type {
 		return ""
 	}
-	for _, path := range []string{"sticky_key", "msc4354_sticky_key"} {
+	for _, path := range []string{msc.StickyKey.Stable, msc.StickyKey.Unstable} {
 		if key := gjson.GetBytes(raw, path); key.Type == gjson.String && key.Str != "" {
 			return key.Str
 		}

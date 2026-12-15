@@ -15,13 +15,13 @@ import (
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
-	"crychic/internal/hicli/slidingsync"
 	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/msc"
 	"crychic/internal/state"
 )
 
@@ -118,7 +118,7 @@ func newPresenceTestService(t *testing.T, serverURL string, self id.UserID, mode
 	}
 	if sliding {
 		cli.SpecVersions = &mautrix.RespVersions{
-			UnstableFeatures: map[string]bool{slidingsync.UnstableFeature: true},
+			UnstableFeatures: map[string]bool{msc.SlidingSyncFeature.UnstableFlag: true},
 		}
 	}
 	prefs := config.DefaultAccountPreferences()

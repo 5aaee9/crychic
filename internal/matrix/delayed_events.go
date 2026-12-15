@@ -13,14 +13,16 @@ import (
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/msc"
 )
 
 // This file speaks MSC4140 to the homeserver and nothing else: it knows the
 // endpoints of each dialect, not what is scheduled or why.
 
 var (
-	mDelayTooLarge         = mautrix.RespError{ErrCode: "M_DELAY_TOO_LARGE"}
-	mDelayTooLargeUnstable = mautrix.RespError{ErrCode: "ORG.MATRIX.MSC4140_DELAY_TOO_LARGE"}
+	mDelayTooLarge         = mautrix.RespError{ErrCode: msc.DelayTooLarge.Stable}
+	mDelayTooLargeUnstable = mautrix.RespError{ErrCode: msc.DelayTooLarge.Unstable}
 	// mMaxDelayExceeded is what servers on the pre-acceptance draft return.
 	mMaxDelayExceeded = mautrix.RespError{ErrCode: "M_MAX_DELAY_EXCEEDED"}
 )
@@ -55,7 +57,7 @@ type DelayedEventStatus struct {
 func delayedEventsPrefix(api DelayedEventsAPI, scheduling bool) []any {
 	switch {
 	case api == DelayedEventsUnstable:
-		return []any{"unstable", "org.matrix.msc4140"}
+		return []any{"unstable", msc.DelayedEventsEndpoint.Unstable}
 	case scheduling:
 		return []any{"v3"}
 	default:

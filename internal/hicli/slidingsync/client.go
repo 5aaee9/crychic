@@ -8,16 +8,12 @@ import (
 	"strconv"
 
 	"maunium.net/go/mautrix"
+
+	"crychic/internal/msc"
 )
 
 // MUnknownPos means the server expired the connection; restart it without a pos.
 var MUnknownPos = mautrix.RespError{ErrCode: "M_UNKNOWN_POS", StatusCode: http.StatusBadRequest}
-
-// UnstableFeature is the /versions flag of the unstable endpoint.
-const UnstableFeature = "org.matrix.simplified_msc3575"
-
-// Feature reports server support for the unstable endpoint.
-var Feature = mautrix.UnstableFeature{UnstableFlag: UnstableFeature}
 
 func IsUnknownPos(err error) bool {
 	return errors.Is(err, MUnknownPos)
@@ -82,7 +78,7 @@ func (c *Conn) syncUnstable(ctx context.Context, req *Request) (*Response, error
 	if req.SetPresence != "" {
 		query["set_presence"] = string(req.SetPresence)
 	}
-	path := mautrix.ClientURLPath{"unstable", UnstableFeature, "sync"}
+	path := mautrix.ClientURLPath{"unstable", msc.SlidingSyncEndpoint.Unstable, "sync"}
 	data, err := c.Client.MakeFullRequest(ctx, mautrix.FullRequest{
 		Method:      http.MethodPost,
 		URL:         c.Client.BuildURLWithQuery(path, query),

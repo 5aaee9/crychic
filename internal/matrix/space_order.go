@@ -14,6 +14,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/msc"
 	"crychic/internal/state"
 )
 
@@ -22,7 +23,7 @@ const spaceOrderKey = "order"
 // accountDataSpaceOrderStable is MSC3230's stable room account data type.
 // Crychic reads it but writes only event.AccountDataSpaceOrder, the unstable
 // type other clients write today.
-var accountDataSpaceOrderStable = event.Type{Type: "m.space_order", Class: event.AccountDataEventType}
+var accountDataSpaceOrderStable = event.Type{Type: msc.SpaceOrder.Stable, Class: event.AccountDataEventType}
 
 // ErrSpaceNotTopLevel is returned when a reorder names a space that is not on
 // the rail, or a position outside it.

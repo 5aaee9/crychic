@@ -12,6 +12,7 @@ import (
 	"maunium.net/go/mautrix/event"
 
 	"crychic/internal/config"
+	"crychic/internal/msc"
 )
 
 func TestParseLocalNotificationSettings(t *testing.T) {
@@ -51,7 +52,7 @@ func TestDispatchDeviceNotificationSettingsUpdatesPrefsStore(t *testing.T) {
 			Account: &database.Account{UserID: "@alice:example.org", DeviceID: "DEV1"},
 		},
 	}
-	evtType := event.Type{Type: localNotificationSettingsStable + "DEV1", Class: event.AccountDataEventType}
+	evtType := event.Type{Type: msc.LocalNotificationSettings.Stable + "DEV1", Class: event.AccountDataEventType}
 	svc.dispatchDeviceNotificationSettings(map[event.Type]*database.AccountData{
 		evtType: {Content: json.RawMessage(`{"is_silenced":true}`)},
 	})

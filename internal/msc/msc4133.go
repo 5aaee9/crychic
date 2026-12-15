@@ -1,0 +1,12 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package msc
+
+import "maunium.net/go/mautrix"
+
+var MSC4133 = register(Proposal{Number: 4133, Title: "Extending User Profile API with Key:Value Pairs", Status: Released, Spec: mautrix.SpecV116})
+
+// ProfileFieldsCapability is the capability that says which profile fields
+// the account may set.
+var ProfileFieldsCapability = Name{MSC: MSC4133, Stable: "m.profile_fields", Unstable: "uk.tcpip.msc4133.profile_fields"}

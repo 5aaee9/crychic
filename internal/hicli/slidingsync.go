@@ -11,6 +11,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/slidingsync"
+	"crychic/internal/msc"
 )
 
 // The list and subscription settings follow Element X (matrix-rust-sdk RoomListService).
@@ -61,7 +62,7 @@ var slidingLazyWildcardState = func() []slidingsync.StateMatcher {
 }()
 
 func (h *HiClient) useSlidingSync() bool {
-	return h.Client.SpecVersions.Supports(slidingsync.Feature)
+	return h.Client.SpecVersions.Supports(msc.SlidingSyncFeature)
 }
 
 func (h *HiClient) runSync(ctx context.Context) error {

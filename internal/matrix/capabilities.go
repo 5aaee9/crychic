@@ -12,6 +12,8 @@ import (
 
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/msc"
 )
 
 const serverCapabilitiesTimeout = 30 * time.Second
@@ -98,16 +100,16 @@ func parseServerCapabilities(caps *mautrix.RespCapabilities, media *mautrix.Resp
 	out.CanChangeThreePIDs = c.ThreePIDChanges.IsEnabled()
 	out.DelayedEvents = parseDelayedEventsSupport(c.Custom, versions)
 	// m.profile_fields supersedes the deprecated m.set_displayname and m.set_avatar_url.
-	rawPF := c.Custom["m.profile_fields"]
+	rawPF := c.Custom[msc.ProfileFieldsCapability.Stable]
 	if rawPF == nil {
-		rawPF = c.Custom["uk.tcpip.msc4133.profile_fields"]
+		rawPF = c.Custom[msc.ProfileFieldsCapability.Unstable]
 	}
 	if pf, ok := parseProfileFields(rawPF); ok {
 		out.CanSetDisplayName = pf.canSet("displayname")
 		out.CanSetAvatar = pf.canSet("avatar_url")
 		out.CanSetTimeZone = pf.canSet(profileFieldTimeZone)
 		out.CanSetBio = pf.canSet(profileFieldBio)
-		out.CanSetBanner = pf.canSet(profileFieldBannerUnstable)
+		out.CanSetBanner = pf.canSet(msc.ProfileBanner.Unstable)
 	} else {
 		out.CanSetDisplayName = c.SetDisplayname.IsEnabled()
 		out.CanSetAvatar = c.SetAvatarURL.IsEnabled()
@@ -121,9 +123,9 @@ func parseServerCapabilities(caps *mautrix.RespCapabilities, media *mautrix.Resp
 	if raw, ok := c.Custom["m.forget_forced_upon_leave"].(map[string]any); ok {
 		out.ForgetForcedUponLeave, _ = raw["enabled"].(bool)
 	}
-	rawPreview := c.Custom["m.preview_url"]
+	rawPreview := c.Custom[msc.PreviewURLCapability.Stable]
 	if rawPreview == nil {
-		rawPreview = c.Custom["io.element.msc4452.preview_url"]
+		rawPreview = c.Custom[msc.PreviewURLCapability.Unstable]
 	}
 	if preview, ok := rawPreview.(map[string]any); ok {
 		if enabled, ok := preview["enabled"].(bool); ok {

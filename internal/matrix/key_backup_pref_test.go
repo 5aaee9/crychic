@@ -89,7 +89,7 @@ func TestBuildKeyBackupFlagKeepsOtherFields(t *testing.T) {
 func TestSetKeyBackupPrefWritesBothEvents(t *testing.T) {
 	var mu sync.Mutex
 	stored := map[string]string{
-		keyBackupDisabledType: `{"disabled":true,"extra":"kept"}`,
+		accountDataKeyBackupDisabled.Type: `{"disabled":true,"extra":"kept"}`,
 	}
 	failPut := ""
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -141,13 +141,13 @@ func TestSetKeyBackupPrefWritesBothEvents(t *testing.T) {
 	if err := svc.SetKeyBackupPref(ctx, true); err != nil {
 		t.Fatalf("enable: %v", err)
 	}
-	if stored[keyBackupType] != `{"enabled":true}` {
-		t.Fatalf("stable = %s", stored[keyBackupType])
+	if stored[accountDataKeyBackup.Type] != `{"enabled":true}` {
+		t.Fatalf("stable = %s", stored[accountDataKeyBackup.Type])
 	}
 	assertLegacyChoice := func(disabled bool) {
 		t.Helper()
 		mu.Lock()
-		raw := stored[keyBackupDisabledType]
+		raw := stored[accountDataKeyBackupDisabled.Type]
 		mu.Unlock()
 		var content struct {
 			Disabled *bool
@@ -165,8 +165,8 @@ func TestSetKeyBackupPrefWritesBothEvents(t *testing.T) {
 	if err := svc.SetKeyBackupPref(ctx, false); err != nil {
 		t.Fatalf("disable: %v", err)
 	}
-	if stored[keyBackupType] != `{"enabled":false}` {
-		t.Fatalf("stable after disable = %s", stored[keyBackupType])
+	if stored[accountDataKeyBackup.Type] != `{"enabled":false}` {
+		t.Fatalf("stable after disable = %s", stored[accountDataKeyBackup.Type])
 	}
 	assertLegacyChoice(true)
 	if pref() != state.KeyBackupOff {
@@ -175,7 +175,7 @@ func TestSetKeyBackupPrefWritesBothEvents(t *testing.T) {
 
 	// A failed stable write is reported and leaves the recorded choice alone.
 	mu.Lock()
-	failPut = keyBackupType
+	failPut = accountDataKeyBackup.Type
 	mu.Unlock()
 	if err := svc.SetKeyBackupPref(ctx, true); err == nil {
 		t.Fatal("expected error when the stable write fails")

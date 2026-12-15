@@ -14,29 +14,18 @@ import (
 	"crychic/internal/hicli/database"
 	"maunium.net/go/mautrix/event"
 
+	"crychic/internal/msc"
 	"crychic/internal/state"
 )
 
 const (
-	// keyBackupType is the stable MSC4287 event: {"enabled": bool}.
-	keyBackupType = "m.key_backup"
-	// keyBackupDisabledType is the unstable form Element clients read and
-	// write, with the sense reversed: {"disabled": bool}.
-	keyBackupDisabledType = "m.org.matrix.custom.backup_disabled"
-
 	keyBackupEnabledKey  = "enabled"
 	keyBackupDisabledKey = "disabled"
 )
 
 var (
-	accountDataKeyBackup = event.Type{
-		Type:  keyBackupType,
-		Class: event.AccountDataEventType,
-	}
-	accountDataKeyBackupDisabled = event.Type{
-		Type:  keyBackupDisabledType,
-		Class: event.AccountDataEventType,
-	}
+	accountDataKeyBackup         = event.Type{Type: msc.KeyBackup.Stable, Class: event.AccountDataEventType}
+	accountDataKeyBackupDisabled = event.Type{Type: msc.KeyBackup.Unstable, Class: event.AccountDataEventType}
 )
 
 // keyBackupPrefs holds the choice each event records. The stable event wins;
@@ -186,11 +175,11 @@ func (s *Service) SetKeyBackupPref(ctx context.Context, enabled bool) error {
 	defer s.keyBackupPrefMu.Unlock()
 
 	var stable, unstable map[string]json.RawMessage
-	stableErr := s.updateAccountData(ctx, keyBackupType, func(existing json.RawMessage) (any, bool, error) {
+	stableErr := s.updateAccountData(ctx, accountDataKeyBackup.Type, func(existing json.RawMessage) (any, bool, error) {
 		stable = buildKeyBackupFlag(existing, keyBackupEnabledKey, enabled)
 		return stable, true, nil
 	})
-	unstableErr := s.updateAccountData(ctx, keyBackupDisabledType, func(existing json.RawMessage) (any, bool, error) {
+	unstableErr := s.updateAccountData(ctx, accountDataKeyBackupDisabled.Type, func(existing json.RawMessage) (any, bool, error) {
 		unstable = buildKeyBackupFlag(existing, keyBackupDisabledKey, !enabled)
 		return unstable, true, nil
 	})

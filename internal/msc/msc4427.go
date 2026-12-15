@@ -1,0 +1,9 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package msc
+
+var MSC4427 = register(Proposal{Number: 4427, Title: "Custom banners for user profiles", Status: Open})
+
+// ProfileBanner is the profile field naming a user's banner image.
+var ProfileBanner = Name{MSC: MSC4427, Stable: "m.banner_url", Unstable: "chat.commet.profile_banner"}

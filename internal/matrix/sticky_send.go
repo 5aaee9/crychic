@@ -10,13 +10,11 @@ import (
 
 	"crychic/internal/hicli/jsoncmd"
 	"go.mau.fi/util/jsontime"
-	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
-)
 
-// featureStickyEvents is how /versions advertises MSC4354.
-var featureStickyEvents = mautrix.UnstableFeature{UnstableFlag: "org.matrix.msc4354"}
+	"crychic/internal/msc"
+)
 
 // SendStickyEvent sends a message event that the homeserver keeps
 // delivering to the room's joined members for duration, capped at
@@ -32,7 +30,7 @@ func (s *Service) SendStickyEvent(ctx context.Context, roomID id.RoomID, evtType
 	if s.client == nil || s.client.Client == nil {
 		return "", ErrClientUnavailable
 	}
-	if versions := s.client.Client.SpecVersions; versions != nil && !versions.Supports(featureStickyEvents) {
+	if versions := s.client.Client.SpecVersions; versions != nil && !versions.Supports(msc.StickyEventsFeature) {
 		return "", ErrStickyUnsupported
 	}
 	raw, err := json.Marshal(content)

@@ -1,0 +1,13 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package msc
+
+import "maunium.net/go/mautrix"
+
+var MSC4287 = register(Proposal{Number: 4287, Title: "Sharing key backup preference between clients", Status: Released, Spec: mautrix.SpecV119})
+
+// KeyBackup is the global account data type holding the key backup choice.
+// The unstable form, which Element clients use, records the opposite:
+// {"disabled": bool} rather than {"enabled": bool}.
+var KeyBackup = Name{MSC: MSC4287, Stable: "m.key_backup", Unstable: "m.org.matrix.custom.backup_disabled"}
