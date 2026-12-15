@@ -35,6 +35,7 @@
         ../assets/icons
         ../assets/logo/crychic.svg
         ../assets/logo/tray
+        ../assets/schemes/example.crychic_theme.yaml
       ];
     };
 

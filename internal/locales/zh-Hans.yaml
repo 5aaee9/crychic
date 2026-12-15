@@ -16,6 +16,10 @@ appearanceImportScheme: 导入配色方案…
 appearanceSchemeImported: "已导入 {name}"
 appearanceSchemeInvalid: 此文件不是配色方案
 appearanceSchemeImportFailed: 无法导入配色方案
+appearanceSchemeExampleHint: "可基于{example}定制你自己的配色方案。"
+appearanceSchemeExampleLink: 示例文件
+appearanceSchemeExampleSaveFailed: 无法保存配色方案示例
+appearanceSchemeFileType: Crychic 配色方案
 appearanceRemoveScheme: 移除配色方案
 appearanceSchemeRemoved: "已移除 {name}"
 appearanceSchemeRemoveFailed: 无法移除配色方案

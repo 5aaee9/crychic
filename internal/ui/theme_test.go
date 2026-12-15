@@ -14,6 +14,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
+	"crychic/assets"
 	"crychic/internal/config"
 	"crychic/internal/theme"
 )
@@ -352,6 +353,9 @@ func TestImportAndRemoveColorScheme(t *testing.T) {
 	if a.variant(true).ID != "custom-harbor-dark" {
 		t.Fatalf("dark variant = %q", a.variant(true).ID)
 	}
+	if _, err := os.Stat(filepath.Join(dir, "schemes", "harbor"+theme.SchemeFileExt)); err != nil {
+		t.Fatalf("imported scheme not stored with %s: %v", theme.SchemeFileExt, err)
+	}
 	// A fresh start finds it again.
 	if got := NewApp(config.Dirs{Config: dir}, ps, loggedInStoreForI18nTest()).loadSchemes().Lookup("custom-harbor-dark", true); got.Family != "Harbor" {
 		t.Fatalf("reloaded registry has no Harbor: %+v", got.ID)
@@ -361,5 +365,45 @@ func TestImportAndRemoveColorScheme(t *testing.T) {
 	app.Advance(0)
 	if len(app.QueryMounted("id:scheme-card-harbor")) != 0 || ps.Get().DarkScheme != "" {
 		t.Fatalf("Harbor stayed after removing it: dark=%q", ps.Get().DarkScheme)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "schemes", "harbor"+theme.SchemeFileExt)); !os.IsNotExist(err) {
+		t.Fatalf("removed scheme file still exists: %v", err)
+	}
+}
+
+func TestSaveExampleColorScheme(t *testing.T) {
+	dir := t.TempDir()
+	ps := config.NewPrefsStore(dir, config.DefaultPreferences())
+	a := NewApp(config.Dirs{Config: dir}, ps, loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1180, 760))
+	app.Advance(0)
+	a.openSettingsTab("interface")
+	app.Advance(0)
+
+	if len(app.QueryMounted("id:scheme-import-hint")) == 0 || len(app.QueryMounted("id:scheme-import-example")) == 0 {
+		t.Fatal("scheme example hint or link is not mounted")
+	}
+
+	out := filepath.Join(t.TempDir(), "example"+theme.SchemeFileExt)
+	var suggested string
+	app.SaveFile = func(r nsgotest.FileSave) string {
+		suggested = r.Name
+		return out
+	}
+	app.Press("id:scheme-import-example")
+	app.Advance(0)
+
+	if suggested != "example"+theme.SchemeFileExt {
+		t.Fatalf("suggested name = %q, want %q", suggested, "example"+theme.SchemeFileExt)
+	}
+	got, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != string(assets.SchemeExample) {
+		t.Fatal("saved example file differs from embedded asset")
+	}
+	if vs, err := theme.ParseFile(got); err != nil || len(vs) != 2 {
+		t.Fatalf("saved example did not parse into light and dark variants: vs=%d err=%v", len(vs), err)
 	}
 }

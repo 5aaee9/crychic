@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -23,6 +24,9 @@ var slotNames = [slotCount]string{
 	"subtext0", "overlay2", "overlay1", "overlay0", "surface2", "surface1",
 	"surface0", "base", "mantle", "crust",
 }
+
+// SchemeFileExt is the canonical file extension for Crychic color schemes.
+const SchemeFileExt = ".crychic_theme.yaml"
 
 // ErrNotSchemeFile reports a file that is not a color scheme file.
 var ErrNotSchemeFile = errors.New("not a color scheme file")
@@ -134,22 +138,93 @@ func (r Registry) hasFamily(name string) bool {
 	return false
 }
 
-// LoadDir reads the scheme files in dir, skipping those that do not parse
-// and reporting why.
+// FormatFile encodes a color scheme with name and light and/or dark palettes
+// in canonical slot order.
+func FormatFile(name string, light, dark *Ramp) ([]byte, error) {
+	name = strings.TrimSpace(name)
+	if Slug(name) == "" || (light == nil && dark == nil) {
+		return nil, fmt.Errorf("%w: it needs a name and a light or dark palette", ErrNotSchemeFile)
+	}
+	quotedName, err := yaml.Marshal(name)
+	if err != nil {
+		return nil, err
+	}
+	var b strings.Builder
+	b.WriteString("name: ")
+	b.Write(quotedName)
+	for _, part := range []struct {
+		key  string
+		ramp *Ramp
+	}{{"dark", dark}, {"light", light}} {
+		if part.ramp == nil {
+			continue
+		}
+		fmt.Fprintf(&b, "%s:\n", part.key)
+		for s, slot := range slotNames {
+			fmt.Fprintf(&b, "  %s: \"#%06x\"\n", slot, uint32(part.ramp[s])>>8)
+		}
+	}
+	return []byte(b.String()), nil
+}
+
+func schemeFileRank(name string) int {
+	lower := strings.ToLower(name)
+	switch {
+	case strings.HasSuffix(lower, SchemeFileExt):
+		return 0
+	case strings.HasSuffix(lower, ".yaml"):
+		return 1
+	case strings.HasSuffix(lower, ".yml"):
+		return 2
+	default:
+		return -1
+	}
+}
+
+// LoadDir reads the scheme files in dir, preferring .crychic_theme.yaml over
+// legacy .yaml/.yml files, skipping those that do not parse and reporting why.
 func LoadDir(dir string) ([]Variant, []error) {
-	paths, _ := filepath.Glob(filepath.Join(dir, "*.yaml"))
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, nil
+	}
+	type candidate struct {
+		path string
+		rank int
+	}
+	var candidates []candidate
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		if rank := schemeFileRank(e.Name()); rank >= 0 {
+			candidates = append(candidates, candidate{path: filepath.Join(dir, e.Name()), rank: rank})
+		}
+	}
+	slices.SortFunc(candidates, func(a, b candidate) int {
+		if a.rank != b.rank {
+			return a.rank - b.rank
+		}
+		return strings.Compare(a.path, b.path)
+	})
 	var out []Variant
 	var errs []error
-	for _, p := range paths {
-		data, err := os.ReadFile(p)
+	seen := make(map[string]bool)
+	for _, c := range candidates {
+		data, err := os.ReadFile(c.path)
 		if err == nil {
 			var vs []Variant
 			if vs, err = ParseFile(data); err == nil {
-				out = append(out, vs...)
+				for _, v := range vs {
+					if !seen[v.ID] {
+						seen[v.ID] = true
+						out = append(out, v)
+					}
+				}
 				continue
 			}
 		}
-		errs = append(errs, fmt.Errorf("%s: %w", p, err))
+		errs = append(errs, fmt.Errorf("%s: %w", c.path, err))
 	}
 	return out, errs
 }

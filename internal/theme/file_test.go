@@ -6,6 +6,8 @@ package theme
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -64,5 +66,66 @@ func TestSlug(t *testing.T) {
 		if got := Slug(in); got != want {
 			t.Errorf("Slug(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestFormatFileRoundTrip(t *testing.T) {
+	latte, mocha := Builtin.Lookup("catppuccin-latte", false).Ramp, Builtin.Lookup("catppuccin-mocha", true).Ramp
+	data, err := FormatFile("Harbor: Night", &latte, &mocha)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vs, err := ParseFile(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vs) != 2 || vs[0].Family != "Harbor: Night" || vs[0].Ramp != mocha || vs[1].Ramp != latte {
+		t.Fatalf("round-trip variants = %+v", vs)
+	}
+	if _, err := FormatFile("Harbor", nil, nil); !errors.Is(err, ErrNotSchemeFile) {
+		t.Fatalf("empty palettes err = %v, want ErrNotSchemeFile", err)
+	}
+}
+
+func TestLoadDirCanonicalAndLegacy(t *testing.T) {
+	dir := t.TempDir()
+	latte, mocha := Builtin.Lookup("catppuccin-latte", false).Ramp, Builtin.Lookup("catppuccin-mocha", true).Ramp
+	canonical, err := FormatFile("Harbor", nil, &mocha)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := FormatFile("Harbor", &latte, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := FormatFile("LegacyOnly", &latte, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "harbor"+SchemeFileExt), canonical, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "harbor.yaml"), legacy, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "legacy-only.yml"), other, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	vs, errs := LoadDir(dir)
+	if len(errs) != 0 {
+		t.Fatalf("LoadDir errs = %v", errs)
+	}
+	if len(vs) != 3 {
+		t.Fatalf("loaded %d variants, want 3", len(vs))
+	}
+	reg := Registry{Variants: vs}
+	if got := reg.Lookup("custom-harbor-dark", true); got.Ramp != mocha {
+		t.Fatalf("dark Harbor = %+v", got.ID)
+	}
+	if got := reg.Lookup("custom-harbor-light", false); got.Ramp != latte {
+		t.Fatalf("light Harbor = %+v", got.ID)
+	}
+	if got := reg.Lookup("custom-legacyonly-light", false); got.Family != "LegacyOnly" {
+		t.Fatalf("legacy .yml = %+v", got.ID)
 	}
 }

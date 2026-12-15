@@ -4,6 +4,8 @@
 package ui
 
 import (
+	"strings"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 
@@ -83,6 +85,7 @@ func (s *settingsState) schemeSection(cx *core.Scope) core.Node {
 					Children: append(cards, s.importSchemeCard(cx, dark)),
 				}
 			}),
+			s.schemeExampleHint(cx),
 			a.adwBoxedList(cx, withTestID(a.adwInlineToggleRow(cx, func() string { return locales.AppearanceContrast(cx) }, []adwToggleOption{
 				level(config.ContrastSoft, locales.AppearanceContrastSoft),
 				level(config.ContrastStandard, locales.AppearanceContrastMedium),
@@ -214,6 +217,71 @@ func (s *settingsState) schemeCardLabel(cx *core.Scope, family string, members [
 		Children: []core.Node{
 			nameText,
 			a.adwDropdownMenu(core.Style{}, core.AlignStart, func() string { return locales.AppearanceVariant(cx) }, id, trigger, items...),
+		},
+	}
+}
+
+// schemeExampleHint tells the user where to get a color scheme template
+// and saves a copy when its inline link is pressed.
+func (s *settingsState) schemeExampleHint(cx *core.Scope) core.Node {
+	a := s.app
+	const exampleToken = "\x00example\x00"
+	linkLabel := func() string { return locales.AppearanceSchemeExampleLink(cx) }
+	link := &core.View{
+		TestID:    "scheme-import-example",
+		Role:      core.RoleLink,
+		LabelFunc: linkLabel,
+		OnPress:   func(core.PressEvent) { a.saveExampleScheme(cx) },
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Cursor:       core.CursorPointer,
+				Hover:        &core.Style{Opacity: core.Alpha(0.82)},
+				FocusVisible: &core.Style{OutlineWidth: 2, OutlineColor: a.roles().Focus, OutlineOffset: 2},
+			}
+		},
+		Children: []core.Node{
+			core.Text{
+				ContentFunc: linkLabel,
+				MaxLines:    1,
+				StyleFunc: func() core.Style {
+					return core.Style{
+						FontSize:       12,
+						LineHeight:     18,
+						Color:          a.roles().Accent,
+						TextDecoration: core.TextDecorationUnderline,
+					}
+				},
+			},
+		},
+	}
+	return core.Text{
+		TestID: "scheme-import-hint",
+		SpansFunc: func() []core.Span {
+			before, after, found := strings.Cut(locales.AppearanceSchemeExampleHint(cx, exampleToken), exampleToken)
+			if !found {
+				return []core.Span{{Content: before}}
+			}
+			var spans []core.Span
+			if before != "" {
+				spans = append(spans, core.Span{Content: before})
+			}
+			spans = append(spans, core.Span{
+				Content:    linkLabel(),
+				Style:      core.Style{VerticalAlign: core.VerticalAlignBaseline},
+				Attachment: link,
+			})
+			if after != "" {
+				spans = append(spans, core.Span{Content: after})
+			}
+			return spans
+		},
+		StyleFunc: func() core.Style {
+			return core.Style{
+				FontSize:   12,
+				LineHeight: 18,
+				Color:      a.roles().TextMuted,
+				Margin:     core.Edges{Left: 2},
+			}
 		},
 	}
 }

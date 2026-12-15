@@ -58,6 +58,18 @@ appearanceSchemeInvalid:
 appearanceSchemeImportFailed:
   message: Could not import the color scheme
   description: Toast when a valid color scheme file could not be read or saved.
+appearanceSchemeExampleHint:
+  message: "Create your own scheme from the {example}."
+  description: Hint under the color scheme grid telling users where to get a template; {example} is a clickable link that saves example.crychic_theme.yaml.
+appearanceSchemeExampleLink:
+  message: example file
+  description: Clickable link inside appearanceSchemeExampleHint that saves the example color scheme file.
+appearanceSchemeExampleSaveFailed:
+  message: Could not save the example color scheme
+  description: Toast when saving the example color scheme file failed.
+appearanceSchemeFileType:
+  message: Crychic Color Scheme
+  description: File type label in open and save dialogs for color scheme files.
 appearanceRemoveScheme:
   message: Remove Color Scheme
   description: Button that removes an imported color scheme.

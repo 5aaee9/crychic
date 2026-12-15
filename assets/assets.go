@@ -33,6 +33,12 @@ var houseSolidSVG []byte
 //go:embed icons/users-solid.svg
 var usersSolidSVG []byte
 
+// SchemeExample is the annotated color scheme template for users to copy and
+// customize.
+//
+//go:embed schemes/example.crychic_theme.yaml
+var SchemeExample []byte
+
 type lazySVG struct {
 	once sync.Once
 	svg  *core.SVG
