@@ -314,6 +314,22 @@ func (m *MediaManager) markFailedWithErr(key string, backoff time.Duration, err 
 			clear(m.failed)
 		}
 	}
-	m.failed[key] = failedFetch{retryAfter: now.Add(backoff), err: err}
+	m.failed[key] = failedFetch{retryAfter: now.Add(backoff), err: err, transient: backoff < permanentBackoff}
+	m.mu.Unlock()
+}
+
+// ClearTransientFailures lets media that failed for a passing reason load
+// again at once. The connection calls it when it recovers, so pictures that
+// failed while offline do not wait out their backoff once it is back.
+func (m *MediaManager) ClearTransientFailures() {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	for k, v := range m.failed {
+		if v.transient {
+			delete(m.failed, k)
+		}
+	}
 	m.mu.Unlock()
 }

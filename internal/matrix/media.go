@@ -74,6 +74,9 @@ func (mi *MediaImage) memBytes() int64 {
 type failedFetch struct {
 	retryAfter time.Time
 	err        error
+	// transient is set when the cause may pass on its own, such as a
+	// dropped connection or a server error, rather than missing media.
+	transient bool
 }
 
 // MediaManager fetches and caches MXC avatars and inline images in a strictly
