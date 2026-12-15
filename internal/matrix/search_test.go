@@ -195,6 +195,8 @@ func TestClientSchemaUpgrade(t *testing.T) {
 				if mode == "no index" {
 					exec("DROP TRIGGER crychic_search_decrypted")
 					exec("DROP TRIGGER crychic_search_delete")
+					exec("DROP TRIGGER crychic_search_edit")
+					exec("DROP TRIGGER crychic_search_edit_decrypted")
 					exec("DROP TABLE crychic_search")
 					exec("DROP TABLE crychic_read_positions")
 					exec("DROP TABLE crychic_revealed_media")
@@ -227,4 +229,63 @@ func TestClientSchemaUpgrade(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSearchIndexesLatestEdit(t *testing.T) {
+	ctx := context.Background()
+	sqlDB, db := openSearchDB(t)
+	const room = id.RoomID("!a:example.org")
+	search := func(query string) []database.EventRowID {
+		t.Helper()
+		ids, err := searchEventRowIDs(ctx, sqlDB, query, nil, 50)
+		if err != nil {
+			t.Fatalf("search %q: %v", query, err)
+		}
+		return ids
+	}
+	expect := func(step string, want map[string][]database.EventRowID) {
+		t.Helper()
+		for query, rows := range want {
+			if got := search(query); !slices.Equal(got, rows) {
+				t.Errorf("%s: search %q = %v, want %v", step, query, got, rows)
+			}
+		}
+	}
+	upsert := func(evt *database.Event) database.EventRowID {
+		t.Helper()
+		evt.RoomID, evt.Sender, evt.Unsigned = room, "@alice:example.org", json.RawMessage("{}")
+		rowID, err := db.Event.Upsert(ctx, evt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rowID
+	}
+	const editContent = `{"body":"* beta 上海","m.new_content":{"msgtype":"m.text","body":"beta 上海"},"m.relates_to":{"rel_type":"m.replace","event_id":"$%s"}}`
+
+	orig := storeMessage(t, db, room, 1, "alpha 北京")
+	edit := upsert(&database.Event{
+		ID: "$edit", Type: "m.room.message", Timestamp: jsontime.UM(time.UnixMilli(2000)),
+		Content: json.RawMessage(fmt.Sprintf(editContent, "1:example.org")), RelatesTo: "$1:example.org", RelationType: "m.replace",
+	})
+	expect("edited", map[string][]database.EventRowID{"alpha": nil, "北京": nil, "beta": {orig}, "上海": {orig}})
+
+	if _, err := sqlDB.Exec("UPDATE event SET redacted_by = '$red' WHERE rowid = ?", edit); err != nil {
+		t.Fatal(err)
+	}
+	expect("edit redacted", map[string][]database.EventRowID{"alpha": {orig}, "北京": {orig}, "beta": nil, "上海": nil})
+
+	enc := upsert(&database.Event{
+		ID: "$enc", Type: "m.room.encrypted", Timestamp: jsontime.UM(time.UnixMilli(3000)),
+		Content:   json.RawMessage(`{"algorithm":"m.megolm.v1.aes-sha2"}`),
+		Decrypted: json.RawMessage(`{"msgtype":"m.text","body":"gamma"}`), DecryptedType: "m.room.message",
+	})
+	encEdit := upsert(&database.Event{
+		ID: "$encedit", Type: "m.room.encrypted", Timestamp: jsontime.UM(time.UnixMilli(4000)),
+		Content: json.RawMessage(`{"algorithm":"m.megolm.v1.aes-sha2"}`), RelatesTo: "$enc", RelationType: "m.replace",
+	})
+	expect("edit undecrypted", map[string][]database.EventRowID{"gamma": {enc}})
+	if _, err := sqlDB.Exec("UPDATE event SET decrypted = ?, decrypted_type = 'm.room.message' WHERE rowid = ?", fmt.Sprintf(editContent, "enc"), encEdit); err != nil {
+		t.Fatal(err)
+	}
+	expect("edit decrypted", map[string][]database.EventRowID{"gamma": nil, "beta": {enc}, "上海": {enc}})
 }
