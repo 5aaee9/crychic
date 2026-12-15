@@ -687,6 +687,8 @@ func getWellKnown(ctx context.Context, ep serverInfoEndpoints, p pendingEndpoint
 		return err
 	}
 	req.Header.Set("Accept", "application/json")
+	// Client discovery follows redirects via the HTTP client.
+	// compat(msc4402)
 	resp, err := ep.httpClient.Do(req)
 	if err != nil {
 		p.record(nil, nil, err)

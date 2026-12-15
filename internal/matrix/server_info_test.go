@@ -99,6 +99,27 @@ func newServerInfoTestService(t *testing.T, routes map[string]string, fedErr err
 	return &Service{log: zerolog.Nop(), client: &hicli.HiClient{Client: cli}}, ep, &requested
 }
 
+func TestClientWellKnownFollowsHTTPSRedirect(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.Handle("/.well-known/matrix/client", http.RedirectHandler("/discovery", http.StatusTemporaryRedirect))
+	mux.HandleFunc("/discovery", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"m.homeserver":{"base_url":"https://matrix.example.org"}}`)
+	})
+	srv := httptest.NewTLSServer(mux)
+	defer srv.Close()
+	ep := ownServerInfoEndpoints(nil)
+	defer ep.httpClient.CloseIdleConnections()
+	ep.httpClient.Transport.(*http.Transport).TLSClientConfig = srv.Client().Transport.(*http.Transport).TLSClientConfig
+	target := ep.wellKnownURL(strings.TrimPrefix(srv.URL, "https://"), "client")
+	var doc mautrix.ClientWellKnown
+	if err := getWellKnown(t.Context(), ep, pendingEndpoint{ServerEndpoint: newServerEndpoint(target), url: target}, &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Homeserver.BaseURL != "https://matrix.example.org" {
+		t.Fatalf("discovery = %+v", doc)
+	}
+}
+
 func TestFetchServerInfoComplete(t *testing.T) {
 	routes := map[string]string{
 		"/_matrix/client/versions": `{"versions":["r0.6.1","v1.12","v1.1"],"unstable_features":{"org.matrix.msc3916":true,"org.matrix.msc2666":false,"fi.mau.msc2815":true}}`,
