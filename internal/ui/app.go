@@ -35,10 +35,11 @@ type App struct {
 	accounts          *matrix.AccountManager
 	accountPrefsStore *config.AccountPrefsStore
 	accountPrefsUnsub func()
-	accountUI         map[string]*accountUIState
-	store             *state.Store
-	matrix            *matrix.Service
-	createRoomHook    func(context.Context, matrix.CreateRoomOptions) (id.RoomID, error)
+	*accountWorkspace
+	workspaces     map[string]*accountWorkspace
+	store          *state.Store
+	matrix         *matrix.Service
+	createRoomHook func(context.Context, matrix.CreateRoomOptions) (id.RoomID, error)
 	// canEditSpaceChildrenHook replaces the space permission check in tests.
 	canEditSpaceChildrenHook  func(id.RoomID) bool
 	addSpaceChildHook         func(ctx context.Context, spaceID, childID id.RoomID, admitMembers bool) error
@@ -61,7 +62,6 @@ type App struct {
 	pendingCommitBusy bool
 
 	initialRoom id.RoomID
-	drafts      map[id.RoomID]string
 
 	// pendingRoom is the room picked from the list while it loads
 	// (room_open.go); roomOpenSeq invalidates its timeout.
@@ -145,7 +145,6 @@ type App struct {
 	composer       *composerState
 	threadComposer *composerState
 	threadRoot     *core.Signal[id.EventID] // open thread of the selected room
-	threadDrafts   map[composerTarget]string
 	// threadNotifications holds the threads with a shown notification, per
 	// account and room. UI thread only.
 	threadNotifications map[accountRoomKey]map[id.EventID]bool
@@ -169,7 +168,6 @@ type App struct {
 	fileDragOver        *core.Signal[bool]
 
 	dismissedPinMu  sync.Mutex
-	dismissedPin    map[id.RoomID]id.EventID
 	dismissedPinRev *core.Signal[uint64]
 
 	roomNotifyPending map[id.RoomID]pendingRoomNotify
@@ -386,9 +384,9 @@ func NewApp(dirs config.Dirs, prefsStore *config.PrefsStore, store *state.Store)
 		dirs:              dirs,
 		prefsStore:        prefsStore,
 		accountPrefsStore: config.NewAccountPrefsStore("", initAccPrefs),
-		accountUI:         make(map[string]*accountUIState),
+		workspaces:        make(map[string]*accountWorkspace),
+		accountWorkspace:  newAccountWorkspace(),
 		store:             store,
-		drafts:            make(map[id.RoomID]string),
 		roomNotifyPending: make(map[id.RoomID]pendingRoomNotify),
 		roomOpsPending:    make(map[id.RoomID]int),
 		messageOps:        make(map[messageOp]int),
@@ -990,7 +988,6 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.threadRoot = core.NewSignal[id.EventID](cx, "")
 	a.threadComposer = newComposerState(cx)
 	a.threadComposer.thread = a.threadRoot.Get
-	a.threadDrafts = make(map[composerTarget]string)
 	a.threadNotifications = make(map[accountRoomKey]map[id.EventID]bool)
 	a.pendingNotifications = make(map[string]uint64)
 	a.highlightedEvent = core.NewSignal[id.EventID](cx, "")
@@ -1016,7 +1013,6 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	}
 	a.dlRev = core.NewSignal(cx, uint64(0))
 	a.ulRev = core.NewSignal(cx, uint64(0))
-	a.galleryModes = make(map[composerTarget]galleryMode)
 
 	a.loginProxyOpen = core.NewSignal(cx, false)
 	a.loginProxyTarget = core.NewSignal(cx, "")
@@ -1027,7 +1023,6 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.modalRev = core.NewSignal[uint64](cx, 0)
 	a.imagePackUploads = core.NewSignalFunc[map[imagePackUploadKey]*imagePackUpload](cx, nil, nil)
 	a.modalState = newModalState(cx)
-	a.dismissedPin = make(map[id.RoomID]id.EventID)
 	a.dismissedPinRev = core.NewSignal[uint64](cx, 0)
 
 	cx.Effect(func() {

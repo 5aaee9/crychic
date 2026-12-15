@@ -213,6 +213,33 @@ func TestMultiAccountSwitcherSwitchesAndIsolatesState(t *testing.T) {
 	drv.Find("text:Copy Matrix ID")
 }
 
+func TestMultiAccountThreadDraftStaysWithWorkspace(t *testing.T) {
+	a, _, alice, bob, drv := newMultiAccountTestApp(t)
+	drv.Press("text:Alpha Room")
+	drv.Advance(roomOpenHoldMax)
+	drv.Settle()
+	target := composerTarget{Room: a.selectedRoom.GetUntracked(), Thread: "$m-Alpha Room"}
+	a.threadRoot.Set(target.Thread)
+	a.rightPane.Set("thread")
+	a.threadComposer.text.Set("unfinished reply")
+	a.roomTranslateSession.Set(map[id.RoomID]bool{target.Room: true})
+	if !a.switchAccount(bob.ID) {
+		t.Fatal("switch to Bob failed")
+	}
+	drv.Settle()
+	if a.threadComposer.text.GetUntracked() != "" || a.threadDrafts[target] != "" || a.roomTranslateSession.GetUntracked()[target.Room] || a.rightPane.GetUntracked() == "thread" {
+		t.Fatal("Bob inherited Alice's thread or translation state")
+	}
+	a.threadDrafts[target] = "Bob's reply"
+	if !a.switchAccount(alice.ID) {
+		t.Fatal("switch to Alice failed")
+	}
+	drv.Settle()
+	if a.threadDrafts[target] != "unfinished reply" || !a.roomTranslateSession.GetUntracked()[target.Room] {
+		t.Fatal("Alice lost her unfinished thread reply or translation state")
+	}
+}
+
 func TestMultiAccountAddAccountAndCancelDiscardsPending(t *testing.T) {
 	a, mgr, sessA, _, drv := newMultiAccountTestApp(t)
 
@@ -283,6 +310,7 @@ func TestMultiAccountLogoutSwitchesToRemainingAndThenLogin(t *testing.T) {
 	})
 	drv.Find("text:Beta Room")
 
+	a.drafts["!beta:example.org"] = "private draft"
 	// Log out Bob (the last account) -> transitions to login view with fresh pending session.
 	drv.Press("id:account-switcher-trigger")
 	drv.Settle()
@@ -294,6 +322,9 @@ func TestMultiAccountLogoutSwitchesToRemainingAndThenLogin(t *testing.T) {
 		return !a.loggingOut.Get() && mgr.AccountCount() == 0 && mgr.PendingSession() != nil
 	})
 	drv.Find("text:Choose a Homeserver")
+	if len(a.drafts) != 0 || len(a.workspaces) != 0 {
+		t.Fatal("login retained signed-out workspaces")
+	}
 }
 
 func TestMultiAccountNotificationRoutingAndBadgeAggregation(t *testing.T) {

@@ -18,18 +18,24 @@ import (
 	"crychic/internal/state"
 )
 
-// accountUIState snapshots one account's workspace navigation and unsent drafts
-// while another account is active.
-type accountUIState struct {
-	selectedSpace        id.RoomID
-	selectedRoom         id.RoomID
-	selectedInvite       id.RoomID
-	drafts               map[id.RoomID]string
-	threadDrafts         map[composerTarget]string
-	galleryModes         map[composerTarget]galleryMode
-	dismissedPin         map[id.RoomID]id.EventID
-	roomTranslateSession map[id.RoomID]bool
-	rightPane            string
+type accountWorkspace struct {
+	drafts              map[id.RoomID]string
+	threadDrafts        map[composerTarget]string
+	galleryModes        map[composerTarget]galleryMode
+	dismissedPin        map[id.RoomID]id.EventID
+	space, room, invite id.RoomID
+	pane                string
+	translatedRooms     map[id.RoomID]bool
+}
+
+func newAccountWorkspace() *accountWorkspace {
+	return &accountWorkspace{
+		drafts:          make(map[id.RoomID]string),
+		threadDrafts:    make(map[composerTarget]string),
+		galleryModes:    make(map[composerTarget]galleryMode),
+		dismissedPin:    make(map[id.RoomID]id.EventID),
+		translatedRooms: make(map[id.RoomID]bool),
+	}
 }
 
 func (a *App) accountPrefs() *config.AccountPrefsStore {
@@ -148,6 +154,7 @@ func (a *App) BindAccountManager(mgr *matrix.AccountManager) {
 	})
 	mgr.SetOnSessionExpired(func(accountID string, userID id.UserID) {
 		a.postToRoot(func(cx *core.Scope) {
+			delete(a.workspaces, accountID)
 			a.reconcileActiveSession()
 			label := string(userID)
 			if label == "" {
@@ -197,7 +204,7 @@ func (a *App) bindSession(sess *matrix.AccountSession, restoreWorkspace bool) {
 		a.applyAccountPrefsSignals(sess.Prefs.Get())
 	}
 	if restoreWorkspace {
-		a.restoreAccountWorkspace(sess.ID, sess.Service)
+		a.enterWorkspace(sess)
 	} else if a.selectedSpace != nil && sess.Service != nil {
 		a.selectedSpace.Set(sess.Service.ActiveSpace())
 	}
@@ -284,133 +291,59 @@ func (a *App) resubscribeAccountPrefs(cx *core.Scope) {
 	a.accountPrefsUnsub = unsub
 }
 
-func (a *App) snapshotAccountWorkspace(accountID string) {
-	if accountID == "" {
-		return
+// Root subscriptions keep their signal identities across account switches.
+func (a *App) leaveWorkspace(accountID string) {
+	a.closeThread()
+	w := a.accountWorkspace
+	w.space = a.selectedSpace.GetUntracked()
+	w.room = a.selectedRoom.GetUntracked()
+	w.invite = a.selectedInvite.GetUntracked()
+	w.pane = a.rightPane.GetUntracked()
+	w.translatedRooms = a.roomTranslateSession.GetUntracked()
+	if w.room != "" {
+		if !a.isLeftRoom(w.room) {
+			w.drafts[w.room] = a.composer.text.GetUntracked()
+		}
+		a.chatView.SnapshotAndLeaveRoom(w.room, "")
 	}
-	if a.accountUI == nil {
-		a.accountUI = make(map[string]*accountUIState)
-	}
-	var curRoom, curSpace, curInvite id.RoomID
-	if a.selectedRoom != nil {
-		curRoom = a.selectedRoom.GetUntracked()
-	}
-	if a.selectedSpace != nil {
-		curSpace = a.selectedSpace.GetUntracked()
-	}
-	if a.selectedInvite != nil {
-		curInvite = a.selectedInvite.GetUntracked()
-	}
-	if curRoom != "" && a.composer != nil && !a.isLeftRoom(curRoom) {
-		a.drafts[curRoom] = a.composer.text.GetUntracked()
-	}
-	if a.chatView != nil && curRoom != "" {
-		a.chatView.SnapshotAndLeaveRoom(curRoom, "")
-	}
-	a.dismissedPinMu.Lock()
-	dismissed := maps.Clone(a.dismissedPin)
-	a.dismissedPinMu.Unlock()
-
-	var roomTrans map[id.RoomID]bool
-	if a.roomTranslateSession != nil {
-		roomTrans = maps.Clone(a.roomTranslateSession.GetUntracked())
-	}
-	rightPane := ""
-	if a.rightPane != nil {
-		rightPane = a.rightPane.GetUntracked()
-	}
-	a.accountUI[accountID] = &accountUIState{
-		selectedSpace:        curSpace,
-		selectedRoom:         curRoom,
-		selectedInvite:       curInvite,
-		drafts:               maps.Clone(a.drafts),
-		threadDrafts:         maps.Clone(a.threadDrafts),
-		galleryModes:         maps.Clone(a.galleryModes),
-		dismissedPin:         dismissed,
-		roomTranslateSession: roomTrans,
-		rightPane:            rightPane,
-	}
+	a.workspaces[accountID] = w
 }
 
-func (a *App) restoreAccountWorkspace(accountID string, svc *matrix.Service) {
-	snap := a.accountUI[accountID]
-	a.drafts = make(map[id.RoomID]string)
-	a.threadDrafts = make(map[composerTarget]string)
-	a.galleryModes = make(map[composerTarget]galleryMode)
+func (a *App) enterWorkspace(sess *matrix.AccountSession) {
+	w := a.workspaces[sess.ID]
+	delete(a.workspaces, sess.ID)
+	if w == nil {
+		w = newAccountWorkspace()
+		w.space = sess.Service.ActiveSpace()
+		if a.prefsStore != nil && a.prefsStore.Get().ShowMembers {
+			w.pane = "members"
+		}
+	}
 	a.dismissedPinMu.Lock()
-	a.dismissedPin = make(map[id.RoomID]id.EventID)
+	a.accountWorkspace = w
 	a.dismissedPinMu.Unlock()
-
-	space := state.SpaceIDHome
-	if svc != nil && svc.ActiveSpace() != "" {
-		space = svc.ActiveSpace()
-	}
-	var room, invite id.RoomID
-	var roomTrans map[id.RoomID]bool
-	if snap != nil {
-		if snap.selectedSpace != "" {
-			space = snap.selectedSpace
-		}
-		room = snap.selectedRoom
-		invite = snap.selectedInvite
-		if snap.drafts != nil {
-			a.drafts = maps.Clone(snap.drafts)
-		}
-		if snap.threadDrafts != nil {
-			a.threadDrafts = maps.Clone(snap.threadDrafts)
-		}
-		if snap.galleryModes != nil {
-			a.galleryModes = maps.Clone(snap.galleryModes)
-		}
-		if snap.dismissedPin != nil {
-			a.dismissedPinMu.Lock()
-			a.dismissedPin = maps.Clone(snap.dismissedPin)
-			a.dismissedPinMu.Unlock()
-		}
-		roomTrans = maps.Clone(snap.roomTranslateSession)
-		if a.rightPane != nil {
-			rp := snap.rightPane
-			if rp == "thread" {
-				rp = ""
-			}
-			a.rightPane.Set(rp)
-		}
-	}
-	if roomTrans == nil {
-		roomTrans = map[id.RoomID]bool{}
-	}
-	if a.roomTranslateSession != nil {
-		a.roomTranslateSession.Set(roomTrans)
-	}
-	if a.selectedSpace != nil {
-		a.selectedSpace.Set(space)
-	}
-	if a.selectedInvite != nil {
-		a.selectedInvite.Set(invite)
-	}
 	a.cancelOpenRoom()
-	if a.selectedRoom != nil {
-		a.selectedRoom.Set(room)
+	a.roomTranslateSession.Set(w.translatedRooms)
+	a.selectedSpace.Set(w.space)
+	a.selectedInvite.Set(w.invite)
+	a.rightPane.Set(w.pane)
+	a.selectedRoom.Set(w.room)
+	a.composer.clearDraftTranslation()
+	draft := ""
+	if w.room != "" && !a.isLeftRoom(w.room) {
+		draft = w.drafts[w.room]
 	}
-	if a.composer != nil {
-		a.composer.clearDraftTranslation()
-		draft := ""
-		if room != "" && !a.isLeftRoom(room) {
-			draft = a.drafts[room]
-		}
-		a.composer.text.Set(draft)
-		a.composer.replyTo.Set(nil)
-		a.composer.editing.Set(nil)
-	}
-	if a.threadRoot != nil {
-		a.threadRoot.Set("")
-	}
-	if svc != nil {
-		svc.SetActiveSpace(space)
-		svc.SetActiveRoom(room)
-		if room != "" {
-			go svc.EnsureRoomLoaded(context.Background(), room)
-		}
+	a.composer.text.Set(draft)
+	a.composer.replyTo.Set(nil)
+	a.composer.editing.Set(nil)
+	a.threadComposer.clearDraftTranslation()
+	a.threadComposer.text.Set("")
+	a.threadComposer.replyTo.Set(nil)
+	a.threadComposer.editing.Set(nil)
+	sess.Service.SetActiveSpace(w.space)
+	sess.Service.SetActiveRoom(w.room)
+	if w.room != "" {
+		go sess.Service.EnsureRoomLoaded(context.Background(), w.room)
 	}
 }
 
@@ -448,14 +381,11 @@ func (a *App) switchAccount(accountID string) bool {
 	if prevID == accountID && a.accounts.ActiveAccountID() == accountID {
 		return true
 	}
-	if prevID != "" {
-		a.snapshotAccountWorkspace(prevID)
-	}
 	sess, err := a.accounts.SwitchAccount(accountID)
 	if err != nil || sess == nil {
 		return false
 	}
-	a.activateSession(sess, true)
+	a.activateSession(sess)
 	return true
 }
 
@@ -468,15 +398,16 @@ func (a *App) startAddAccount(cx *core.Scope) {
 	if a.addingAccount != nil && a.addingAccount.GetUntracked() {
 		return
 	}
-	if prevID := a.activeAccountKey(); prevID != "" {
-		a.snapshotAccountWorkspace(prevID)
-	}
 	go func() {
 		_, err := a.accounts.BeginAddAccount(context.Background())
 		a.postToRoot(func(rootCx *core.Scope) {
 			if err != nil {
 				a.showToast(formatMatrixError(locales.For(rootCx), err))
 				return
+			}
+			a.closeThread()
+			if room := a.selectedRoom.GetUntracked(); room != "" {
+				a.chatView.SnapshotAndLeaveRoom(room, "")
 			}
 			a.resetAccountView()
 			a.addingAccount.Set(true)
@@ -553,10 +484,6 @@ func (a *App) handlePendingStateChange(cx *core.Scope, pending *matrix.AccountSe
 		return
 	}
 	a.pendingCommitBusy = true
-	prevID := a.activeAccountKey()
-	if prevID != "" {
-		a.snapshotAccountWorkspace(prevID)
-	}
 	sess, err := a.accounts.CommitPendingAccount()
 	a.pendingCommitBusy = false
 	if err != nil {
@@ -571,13 +498,16 @@ func (a *App) handlePendingStateChange(cx *core.Scope, pending *matrix.AccountSe
 	if a.addingAccount != nil {
 		a.addingAccount.Set(false)
 	}
-	a.activateSession(sess, true)
+	a.activateSession(sess)
 }
 
-func (a *App) activateSession(sess *matrix.AccountSession, restoreWorkspace bool) {
+func (a *App) activateSession(sess *matrix.AccountSession) {
+	if prev := a.activeAccountKey(); prev != sess.ID && a.accounts.Session(prev) != nil {
+		a.leaveWorkspace(prev)
+	}
 	a.resetAccountView()
 	a.chatView.ResetForAccountSwitch()
-	a.bindSession(sess, restoreWorkspace)
+	a.bindSession(sess, true)
 	if a.accountRev != nil {
 		a.accountRev.Update(func(n uint64) uint64 { return n + 1 })
 	}
@@ -589,10 +519,7 @@ func (a *App) activateSession(sess *matrix.AccountSession, restoreWorkspace bool
 func (a *App) reconcileActiveSession() {
 	if next := a.accounts.ActiveSession(); next != nil {
 		if prev := a.activeAccountKey(); prev != next.ID {
-			if a.accounts.Session(prev) != nil {
-				a.snapshotAccountWorkspace(prev)
-			}
-			a.activateSession(next, true)
+			a.activateSession(next)
 		}
 		return
 	}
@@ -604,7 +531,7 @@ func (a *App) reconcileActiveSession() {
 		pending, _ := a.accounts.EnsureLoginSession(context.Background())
 		a.postToRoot(func(*core.Scope) {
 			if pending != nil && a.accounts.ActiveSession() == nil && a.accounts.PendingSession() == pending {
-				a.activateSession(pending, false)
+				a.activateSession(pending)
 			}
 		})
 	}()
@@ -655,7 +582,7 @@ func (a *App) logOutAccount(cx *core.Scope, accountID string, done func()) {
 		return
 	}
 	a.loggingOut.Set(true)
-	delete(a.accountUI, accountID)
+	delete(a.workspaces, accountID)
 	go func() {
 		_, _ = a.accounts.LogoutAccount(context.Background(), accountID)
 		var pending *matrix.AccountSession
@@ -665,7 +592,7 @@ func (a *App) logOutAccount(cx *core.Scope, accountID string, done func()) {
 		a.postToRoot(func(rootCx *core.Scope) {
 			a.loggingOut.Set(false)
 			if pending != nil && a.accounts.ActiveSession() == nil && a.accounts.PendingSession() == pending {
-				a.activateSession(pending, false)
+				a.activateSession(pending)
 			} else if a.accounts.ActiveSession() != nil {
 				a.reconcileActiveSession()
 			}

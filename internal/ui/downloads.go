@@ -703,8 +703,6 @@ type transferState struct {
 	uploads   []*pendingUpload
 	ulNextID  int
 	ulRev     *core.Signal[uint64]
-
-	galleryModes map[composerTarget]galleryMode // UI thread only, signalled by ulRev
 }
 
 // downloadsDir is the user's Downloads folder as the system names it, or ""
