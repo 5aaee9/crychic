@@ -160,6 +160,11 @@ type App struct {
 	// changes per room; roomPendingRev bumps when it or roomNotifyPending changes.
 	roomOpsPending map[id.RoomID]int
 	roomPendingRev *core.Signal[uint64]
+	// spaceReadPending holds the spaces running Mark as Read; spaceReadRev
+	// bumps when it changes. markSpaceReadFn replaces the Matrix call in tests.
+	spaceReadPending map[accountRoomKey]bool
+	spaceReadRev     *core.Signal[uint64]
+	markSpaceReadFn  func(context.Context, id.RoomID) (matrix.SpaceReadResult, error)
 	// messageOps counts in-flight pins, reaction toggles and resends;
 	// messageOpsRev bumps when it changes.
 	messageOps    map[messageOp]int
@@ -364,6 +369,7 @@ func NewApp(dirs config.Dirs, prefsStore *config.PrefsStore, store *state.Store)
 		store:             store,
 		roomNotifyPending: make(map[id.RoomID]pendingRoomNotify),
 		roomOpsPending:    make(map[id.RoomID]int),
+		spaceReadPending:  make(map[accountRoomKey]bool),
 		messageOps:        make(map[messageOp]int),
 		startupMode:       "ready",
 	}
@@ -911,6 +917,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.memoryCacheItems = core.NewSignal(cx, prefs.MemoryCacheItems)
 	a.notifyPermission = core.NewSignal(cx, core.NotificationsNotAsked)
 	a.roomPendingRev = core.NewSignal(cx, uint64(0))
+	a.spaceReadRev = core.NewSignal(cx, uint64(0))
 	a.messageOpsRev = core.NewSignal(cx, uint64(0))
 	a.developerMode = core.NewSignal(cx, prefs.DeveloperMode)
 	a.showMessageProperties = core.NewSignal(cx, prefs.ShowMessageProperties)

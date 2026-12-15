@@ -10,6 +10,7 @@ import (
 	"github.com/nsgo-dev/nsgo/base/dragdrop"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/assets"
@@ -73,7 +74,7 @@ func (a *App) spaceRail(cx *core.Scope) core.Node {
 				},
 				Children: []core.Node{
 					core.Each(virtualSpacesFn, func(sp state.Space) id.RoomID { return sp.ID }, func(cx *core.Scope, item func() state.Space, _ func() int) core.Node {
-						return a.spaceRailButton(cx, item)
+						return a.virtualSpaceRailButton(cx, item)
 					}),
 					// Subtle divider after Home + DMs when spaces or space invites follow
 					core.Show{
@@ -136,6 +137,17 @@ func (a *App) spaceRailAddMenu(cx *core.Scope) core.Node {
 			a.openCreateRoom(createRoomTarget{Space: true})
 		}),
 		a.adwContextMenuItemFunc(lucide.Compass, func() string { return locales.SpaceRailJoin(cx) }, a.openRoomDirectory),
+	)
+}
+
+// virtualSpaceRailButton wraps Home or DMs with its rail menu.
+func (a *App) virtualSpaceRailButton(cx *core.Scope, item func() state.Space) core.Node {
+	sid := core.Untracked(cx, func() id.RoomID { return item().ID })
+	return a.adwContextMenu(
+		core.Style{},
+		nil,
+		a.spaceRailButton(cx, item),
+		a.spaceMarkReadMenu(cx, sid, false),
 	)
 }
 
@@ -251,7 +263,7 @@ func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node
 					contentNode,
 					// Unread dot
 					core.Show{
-						When: func() bool { return item().HasUnread && !isSelected() },
+						When: func() bool { return item().HasUnread && !isSelected() && !a.spaceReadBusy(item().ID) },
 						Then: func(cx *core.Scope) core.Node {
 							return core.View{
 								StyleFunc: func() core.Style {
@@ -267,6 +279,32 @@ func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node
 										BorderWidth:  2,
 										BorderColor:  p.Rail,
 									}
+								},
+							}
+						},
+					},
+					// Mark as Read progress takes the unread dot's place.
+					core.Show{
+						When: func() bool { return a.spaceReadBusy(item().ID) },
+						Then: func(cx *core.Scope) core.Node {
+							return core.View{
+								TestID: "space-read-progress",
+								StyleFunc: func() core.Style {
+									p := a.roles()
+									return core.Style{
+										Position:       core.Absolute,
+										Right:          core.Pt(-3),
+										Bottom:         core.Pt(-3),
+										Width:          core.Pt(16),
+										Height:         core.Pt(16),
+										CornerRadius:   999,
+										Background:     p.Rail,
+										AlignItems:     core.AlignCenter,
+										JustifyContent: core.JustifyCenter,
+									}
+								},
+								Children: []core.Node{
+									nsui.Spinner{Size: 12, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }},
 								},
 							}
 						},
@@ -443,6 +481,7 @@ func (r *spaceRailDrag) button(cx *core.Scope, item func() state.Space, index fu
 		core.Style{},
 		nil,
 		a.spaceRailButton(cx, item),
+		a.spaceMarkReadMenu(cx, sid, true),
 		a.adwContextMenuItemFunc(lucide.Info, func() string { return locales.SpaceDetails(cx) }, func() {
 			a.openDetails(cx, sid)
 		}),

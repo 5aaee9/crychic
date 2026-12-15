@@ -224,6 +224,9 @@ roomMarkedUnread: 已标记为未读
 roomMarkedRead: 已标记为已读
 roomMarkRead: 标为已读
 roomMarkUnread: 标为未读
+spaceMarkedRead: 已标记为已读
+spaceMarkReadPartial: "有 {count} 个房间无法标为已读"
+spaceMarkReadFailed: "无法标为已读：{err}"
 roomOpen: 打开房间
 roomDetails: 房间详情
 roomJoin: 加入房间

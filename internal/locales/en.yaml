@@ -328,6 +328,9 @@ roomMarkedUnread: Marked as unread
 roomMarkedRead: Marked as read
 roomMarkRead: Mark as Read
 roomMarkUnread: Mark as Unread
+spaceMarkedRead: Marked as read
+spaceMarkReadPartial: "{count, plural, one {Could not mark # room as read} other {Could not mark # rooms as read}}"
+spaceMarkReadFailed: "Could not mark as read: {err}"
 roomOpen: Open Room
 roomDetails: Room Details
 roomJoin: Join Room
