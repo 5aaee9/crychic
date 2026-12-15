@@ -4,14 +4,17 @@
 package theme
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"go.yaml.in/yaml/v3"
@@ -28,6 +31,8 @@ var slotNames = [slotCount]string{
 // SchemeFileExt is the canonical file extension for Crychic color schemes.
 const SchemeFileExt = ".crychic_theme.yaml"
 
+const maxSchemeNameRunes = 64
+
 // ErrNotSchemeFile reports a file that is not a color scheme file.
 var ErrNotSchemeFile = errors.New("not a color scheme file")
 
@@ -41,21 +46,59 @@ var ErrNotSchemeFile = errors.New("not a color scheme file")
 //	  crust: "#11111b"
 //
 // The blue slot is the scheme's accent.
+func decodeSchemeYAML(data []byte, dst any) error {
+	dec := yaml.NewDecoder(bytes.NewReader(data))
+	var doc yaml.Node
+	if err := dec.Decode(&doc); err != nil {
+		return err
+	}
+	var extra yaml.Node
+	if err := dec.Decode(&extra); err != io.EOF {
+		return errors.New("unexpected second YAML document")
+	}
+	if err := rejectYAMLAliases(&doc); err != nil {
+		return err
+	}
+	return doc.Decode(dst)
+}
+
+func rejectYAMLAliases(n *yaml.Node) error {
+	if n == nil {
+		return nil
+	}
+	if n.Kind == yaml.AliasNode {
+		return errors.New("YAML aliases are not allowed")
+	}
+	for _, child := range n.Content {
+		if err := rejectYAMLAliases(child); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validSchemeName(name string) bool {
+	if name == "" || utf8.RuneCountInString(name) > maxSchemeNameRunes {
+		return false
+	}
+	return !strings.ContainsFunc(name, unicode.IsControl)
+}
+
 func ParseFile(data []byte) ([]Variant, error) {
 	var f struct {
 		Name  string            `yaml:"name"`
 		Light map[string]string `yaml:"light"`
 		Dark  map[string]string `yaml:"dark"`
 	}
-	if err := yaml.Unmarshal(data, &f); err != nil {
+	if err := decodeSchemeYAML(data, &f); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrNotSchemeFile, err)
 	}
 	name := strings.TrimSpace(f.Name)
 	slug := Slug(name)
-	if slug == "" || (f.Light == nil && f.Dark == nil) {
+	if !validSchemeName(name) || slug == "" || (f.Light == nil && f.Dark == nil) {
 		return nil, fmt.Errorf("%w: it needs a name and a light or dark palette", ErrNotSchemeFile)
 	}
-	if Builtin.hasFamily(name) {
+	if Builtin.hasBuiltinName(name) {
 		return nil, fmt.Errorf("%w: %q names a built-in scheme", ErrNotSchemeFile, name)
 	}
 	out := make([]Variant, 0, 2)
@@ -129,9 +172,11 @@ func Slug(name string) string {
 	return b.String()
 }
 
-func (r Registry) hasFamily(name string) bool {
+func (r Registry) hasBuiltinName(name string) bool {
+	slug := Slug(name)
 	for _, v := range r.Variants {
-		if strings.EqualFold(v.Family, name) {
+		if strings.EqualFold(v.Family, name) || strings.EqualFold(v.Name, name) ||
+			(slug != "" && (Slug(v.Family) == slug || Slug(v.Name) == slug)) {
 			return true
 		}
 	}
@@ -140,6 +185,28 @@ func (r Registry) hasFamily(name string) bool {
 
 // FormatFile encodes a color scheme with name and light and/or dark palettes
 // in canonical slot order.
+// HasReadableContrast reports whether v's text meets MinTextContrast on its base.
+func HasReadableContrast(v Variant) bool {
+	return Contrast(v.Ramp[Text], v.Ramp[Base]) >= MinTextContrast
+}
+
+// FormatVariants encodes parsed variants back into canonical scheme YAML.
+func FormatVariants(vs []Variant) ([]byte, error) {
+	if len(vs) == 0 {
+		return nil, fmt.Errorf("%w: it needs a name and a light or dark palette", ErrNotSchemeFile)
+	}
+	var light, dark *Ramp
+	for i := range vs {
+		r := vs[i].Ramp
+		if vs[i].Dark {
+			dark = &r
+		} else {
+			light = &r
+		}
+	}
+	return FormatFile(vs[0].Family, light, dark)
+}
+
 func FormatFile(name string, light, dark *Ramp) ([]byte, error) {
 	name = strings.TrimSpace(name)
 	if Slug(name) == "" || (light == nil && dark == nil) {

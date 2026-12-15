@@ -50,14 +50,36 @@ func TestParseFile(t *testing.T) {
 		"not YAML":           "name: [",
 		"no palette":         "name: Harbor\n",
 		"no name":            schemeFile("", nil, &mocha),
-		"built-in name":      schemeFile("Nord", nil, &mocha),
+		"built-in family":    schemeFile("Nord", nil, &mocha),
+		"built-in variant":   schemeFile("Graphite Light", &latte, nil),
+		"built-in slug":      schemeFile("catppuccin-mocha", nil, &mocha),
 		"missing slot":       missing,
 		"bad color":          strings.Replace(schemeFile("Harbor", nil, &mocha), "\"#1e1e2e\"", "\"#1e1e2\"", 1),
 		"light base as dark": schemeFile("Harbor", nil, &latte),
+		"control char name":  schemeFile("Harbor\nEvil", nil, &mocha),
+		"too long name":      schemeFile(strings.Repeat("a", maxSchemeNameRunes+1), nil, &mocha),
+		"multi doc":          schemeFile("Harbor", nil, &mocha) + "---\nname: Second\n",
 	} {
 		if _, err := ParseFile([]byte(data)); !errors.Is(err, ErrNotSchemeFile) {
 			t.Errorf("%s: err = %v, want ErrNotSchemeFile", name, err)
 		}
+	}
+	aliasYAML := strings.Replace(schemeFile("Harbor", nil, &mocha), "  rosewater: \"#f5e0dc\"", "  rosewater: &rw \"#f5e0dc\"", 1)
+	aliasYAML = strings.Replace(aliasYAML, "  flamingo: \"#f2cdcd\"", "  flamingo: *rw", 1)
+	if _, err := ParseFile([]byte(aliasYAML)); !errors.Is(err, ErrNotSchemeFile) {
+		t.Errorf("yaml alias ref: err = %v, want ErrNotSchemeFile", err)
+	}
+}
+
+func TestHasReadableContrast(t *testing.T) {
+	mocha := Builtin.Lookup("catppuccin-mocha", true)
+	if !HasReadableContrast(mocha) {
+		t.Fatal("Catppuccin Mocha must pass readable contrast")
+	}
+	unreadable := mocha
+	unreadable.Ramp[Text] = unreadable.Ramp[Base]
+	if HasReadableContrast(unreadable) {
+		t.Fatal("identical text and base must fail readable contrast")
 	}
 }
 
