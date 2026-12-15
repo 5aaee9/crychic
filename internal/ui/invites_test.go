@@ -165,10 +165,10 @@ func TestInviteSummaryAndDialog(t *testing.T) {
 	app.Find("text:5 room invitations")
 	app.Find("text:+2")
 	for _, abbr := range []string{"A", "B", "C"} {
-		app.Find("text:" + abbr)
+		app.Find(`text:"` + abbr + `"`)
 	}
 	for _, abbr := range []string{"D", "E"} {
-		if app.Exists("text:" + abbr) {
+		if app.Exists(`text:"` + abbr + `"`) {
 			t.Fatalf("earliest three avatars should not include %q", abbr)
 		}
 	}
