@@ -3,4 +3,4 @@
 
 package msc
 
-var MSC4385 = register(Proposal{Number: 4385, Title: "Pushing secrets to other devices", Status: Open}).uses("ToDeviceSecretPush")
+var MSC4385 = register(Proposal{Number: 4385, Title: "Pushing secrets to other devices", Status: Open}).uses("PushSecretToDevice", "SecretPushEventContent")

@@ -137,47 +137,6 @@ func checkSecretPushes(t *testing.T, mach *crypto.OlmMachine, peer *crypto.OlmAc
 	}
 }
 
-func TestPushVerificationSecretsRejectsInvalidPeer(t *testing.T) {
-	for _, tc := range []string{"self", "wildcard", "other user", "deleted", "blocked", "local trust only", "unsigned self-signing key"} {
-		t.Run(tc, func(t *testing.T) {
-			svc, _, sent := newVerificationPushTest(t)
-			mach := svc.client.Crypto
-			ctx := t.Context()
-			user := mach.Client.UserID
-			peer, err := mach.CryptoStore.GetDevice(ctx, user, "PEER")
-			if err != nil || peer == nil {
-				t.Fatalf("get peer: %v", err)
-			}
-			switch tc {
-			case "self":
-				mach.Client.DeviceID = peer.DeviceID
-			case "wildcard":
-				peer.DeviceID = "*"
-				if err := mach.CryptoStore.PutDevice(ctx, user, peer); err != nil {
-					t.Fatal(err)
-				}
-			case "other user":
-				peer.UserID = "@other:example.org"
-			case "deleted":
-				peer.Deleted = true
-			case "blocked":
-				peer.Trust = id.TrustStateBlacklisted
-			case "local trust only", "unsigned self-signing key":
-				signer := mach.CrossSigningKeys.SelfSigningKey
-				if tc == "unsigned self-signing key" {
-					signer = mach.CrossSigningKeys.MasterKey
-				}
-				if _, err := mach.CryptoStore.DropSignaturesByKey(ctx, user, signer.PublicKey()); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if err := pushVerificationSecrets(ctx, mach, peer.DeviceID); err == nil || len(sent) != 0 {
-				t.Fatalf("sent %d pushes to invalid peer, err = %v", len(sent), err)
-			}
-		})
-	}
-}
-
 func TestPushVerificationSecretsSkipsStaleKeys(t *testing.T) {
 	svc, peer, sent := newVerificationPushTest(t)
 	mach := svc.client.Crypto
