@@ -646,6 +646,19 @@ func TestPickerPackTabsRecentCapsAndFilter(t *testing.T) {
 
 	// Pack tab strip sits below the filter input.
 	filterInput := app.Find("label:Search stickers")
+	app.Focus("text:Message Picker")
+	app.Hover("label:Search stickers")
+	hoveredBorder := filterInput.Parent.Style.BorderColor
+	app.Focus("label:Search stickers")
+	focusedHoveredBorder := app.Find("label:Search stickers").Parent.Style.BorderColor
+	app.HoverOut()
+	focusedBorder := app.Find("label:Search stickers").Parent.Style.BorderColor
+	if hoveredBorder == focusedBorder {
+		t.Fatalf("sticker search hover border equals focus border")
+	}
+	if focusedHoveredBorder != focusedBorder {
+		t.Fatalf("sticker search focused+hovered border = %v, want focus border %v", focusedHoveredBorder, focusedBorder)
+	}
 	packTabs := app.Find("id:sticker-pack-tabs")
 	if packTabs.WindowFrame().Origin.Y <= filterInput.WindowFrame().Origin.Y {
 		t.Fatalf("expected sticker pack tabs (y=%.1f) below filter input (y=%.1f)", packTabs.WindowFrame().Origin.Y, filterInput.WindowFrame().Origin.Y)

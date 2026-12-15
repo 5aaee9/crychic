@@ -1564,104 +1564,98 @@ func (a *App) adwEntrySaveSuffix(testID string, hasChanges, saving func() bool, 
 }
 
 func (a *App) adwSearchField(barCx *core.Scope, query *core.Signal[string], label, placeholder func() string, autofocus bool, onSubmit func(), setQuery func(string), padding core.Edges) core.Node {
+	colors := nsui.ColorsOf(barCx)
+	focused := core.NewSignal(barCx, false)
 	inputRef := new(core.Ref)
-	return core.View{
-		Style: core.Style{
-			Padding:    padding,
-			FlexShrink: core.NoShrink,
-		},
-		Children: []core.Node{
-			core.View{
-				OnPress: func(core.PressEvent) { inputRef.Focus() },
+	clearBtn := core.Show{
+		When: func() bool { return query.Get() != "" },
+		Then: func(cx *core.Scope) core.Node {
+			return base.Button{
+				LabelFunc: func() string { return locales.PickerClearFilter(barCx) },
+				Style: core.Style{
+					Width:          core.Pt(20),
+					Height:         core.Pt(20),
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+					CornerRadius:   nsui.RadiusControl - 2,
+					FlexShrink:     core.NoShrink,
+				},
 				StyleFunc: func() core.Style {
-					p := a.roles()
 					return core.Style{
-						Direction:    core.Row,
-						AlignItems:   core.AlignCenter,
-						Gap:          6,
-						Height:       core.Pt(34),
-						Padding:      edgesXY(8, 0),
-						CornerRadius: 8,
-						Background:   p.Card,
-						BorderWidth:  1,
-						BorderColor:  p.Border,
-						FocusWithin:  &core.Style{BorderColor: p.Accent},
+						Hover:        &core.Style{Background: colors.Hover()},
+						Active:       &core.Style{Background: colors.Pressed()},
+						FocusVisible: nsui.FocusRing(cx, -1),
 					}
 				},
-				Children: []core.Node{
-					core.Icon{
-						SVG: lucide.Search(),
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 14, Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
-						},
-					},
-					core.Input{
-						Ref:             inputRef,
-						AutoFocus:       autofocus,
-						Value:           query.Get,
-						PlaceholderFunc: placeholder,
-						LabelFunc:       label,
-						SubmitBehavior:  core.SubmitBehaviorSubmit,
-						OnChange:        setQuery,
-						OnSubmit: func(string) {
-							if onSubmit != nil {
-								onSubmit()
-							}
-						},
-						StyleFunc: func() core.Style {
-							p := a.roles()
-							return core.Style{
-								FlexGrow:         1,
-								FlexShrink:       core.Shrink(1),
-								MinWidth:         core.Pt(0),
-								Height:           core.Pt(32),
-								Padding:          core.All(0),
-								BorderWidth:      0,
-								Background:       core.Transparent,
-								FontSize:         13,
-								Color:            p.Text,
-								PlaceholderColor: p.TextMuted,
-								CaretColor:       p.Accent,
-								SelectionColor:   p.Selection,
-							}
-						},
-					},
-					core.Show{
-						When: func() bool { return query.Get() != "" },
-						Then: func(*core.Scope) core.Node {
-							return core.View{
-								LabelFunc: func() string { return locales.PickerClearFilter(barCx) },
-								Role:      core.RoleButton,
-								OnPress: func(core.PressEvent) {
-									setQuery("")
-									inputRef.Focus()
-								},
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									return core.Style{
-										Width:          core.Pt(20),
-										Height:         core.Pt(20),
-										CornerRadius:   5,
-										AlignItems:     core.AlignCenter,
-										JustifyContent: core.JustifyCenter,
-										FlexShrink:     core.NoShrink,
-										Cursor:         core.CursorPointer,
-										Hover:          &core.Style{Background: p.Hover},
-									}
-								},
-								Children: []core.Node{
-									core.Icon{
-										SVG: lucide.X(),
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13, Color: a.roles().TextMuted}
-										},
-									},
-								},
-							}
-						},
-					},
-				},
+				OnPress:  func(core.PressEvent) { setQuery("") },
+				Children: []core.Node{nsui.Icon(lucide.X, 13, colors.Muted)},
+			}
+		},
+	}
+	searchInput := core.Input{
+		Ref:             inputRef,
+		AutoFocus:       autofocus,
+		Value:           query.Get,
+		PlaceholderFunc: placeholder,
+		LabelFunc:       label,
+		SubmitBehavior:  core.SubmitBehaviorSubmit,
+		OnChange:        setQuery,
+		OnSubmit: func(string) {
+			if onSubmit != nil {
+				onSubmit()
+			}
+		},
+	}
+	searchInput.OnFocus = func() { focused.Set(true) }
+	searchInput.OnBlur = func() { focused.Set(false) }
+	searchInput.Style = nsui.TypeBody.Merge(core.Style{
+		FlexGrow:    1,
+		FlexShrink:  core.Shrink(1),
+		MinWidth:    core.Pt(0),
+		Padding:     core.All(0),
+		BorderWidth: 0,
+		Background:  core.Transparent,
+	})
+	searchInput.StyleFunc = func() core.Style {
+		return core.Style{
+			Color:            colors.Text(),
+			PlaceholderColor: colors.Faint(),
+			CaretColor:       colors.Accent(),
+			SelectionColor:   colors.Now().Selection,
+		}
+	}
+	return core.View{
+		Style: core.Style{
+			Direction:    core.Row,
+			AlignItems:   core.AlignCenter,
+			Gap:          6,
+			Height:       core.Pt(nsui.ButtonHeight + 4),
+			Margin:       padding,
+			Padding:      core.Symmetric(0, 8),
+			CornerRadius: nsui.RadiusControl,
+			BorderWidth:  1,
+			FlexShrink:   core.NoShrink,
+			Transition: core.Transition{
+				Duration:   120 * time.Millisecond,
+				Easing:     core.EaseOut,
+				Properties: core.TransitionBackground | core.TransitionBorder,
 			},
+		},
+		StyleFunc: func() core.Style {
+			st := core.Style{
+				Background:  colors.Field(),
+				BorderColor: colors.FieldBorder(),
+				FocusWithin: &core.Style{BorderColor: colors.Accent()},
+			}
+			if !focused.Get() {
+				st.Hover = &core.Style{BorderColor: nsui.Mix(colors.FieldBorder(), colors.Text(), 0.25)}
+			}
+			return st
+		},
+		Children: []core.Node{
+			nsui.Icon(lucide.Search, 14, colors.Muted),
+			searchInput,
+			clearBtn,
 		},
 	}
 }
