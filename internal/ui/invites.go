@@ -299,14 +299,29 @@ func (a *App) inviteRow(cx *core.Scope, item func() state.Invite) core.Node {
 								},
 							},
 							core.View{
+								TestID: "invite-open-pill",
 								StyleFunc: func() core.Style {
 									return core.Style{
-										Width:        core.Pt(8),
-										Height:       core.Pt(8),
-										CornerRadius: 999,
-										Background:   a.roles().Accent,
-										FlexShrink:   core.NoShrink,
+										Width:          core.Pt(19),
+										Height:         core.Pt(18),
+										CornerRadius:   999,
+										Background:     a.roles().Accent,
+										AlignItems:     core.AlignCenter,
+										JustifyContent: core.JustifyCenter,
+										FlexShrink:     core.NoShrink,
 									}
+								},
+								Children: []core.Node{
+									core.Icon{
+										SVG: lucide.ChevronRight(),
+										StyleFunc: func() core.Style {
+											return core.Style{
+												FontSize:   12,
+												Color:      a.roles().OnAccent,
+												FlexShrink: core.NoShrink,
+											}
+										},
+									},
 								},
 							},
 						},

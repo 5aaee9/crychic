@@ -6,6 +6,7 @@ package ui
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -145,6 +146,49 @@ func TestInviteSidebarSectionsAndCollapse(t *testing.T) {
 	app.Advance(0)
 	if len(app.Query("text:Invites")) != 0 {
 		t.Fatalf("Matrix space should not show Invites section")
+	}
+}
+
+func TestInviteOpenPillMatchesUnreadBadge(t *testing.T) {
+	now := time.Now()
+	longName := strings.Repeat("Long Book Club Name ", 8)
+	longInviter := strings.Repeat("Very Long Inviter Name ", 8)
+	_, _, app := newInviteTestApp(t, 1100, 700, func(s *state.Store) {
+		s.Rooms["!joined:example.org"] = &state.Room{
+			ID:               "!joined:example.org",
+			Name:             "General",
+			SortingTimestamp: now,
+			UnreadMessages:   3,
+			Preview:          state.MessagePreview{Kind: state.PreviewText, SenderName: "Alice", Text: "Hello"},
+		}
+		s.Invites["!invited:example.org"] = state.Invite{
+			RoomID:      "!invited:example.org",
+			Name:        longName,
+			Abbr:        "L",
+			Inviter:     "@bob:example.org",
+			InviterName: longInviter,
+			ReceivedAt:  now,
+		}
+	})
+
+	pill := app.Find("id:invite-open-pill")
+	badge := app.Find("id:room-unread-badge")
+	if pill.Frame.Size.Width != 19 || pill.Frame.Size.Height != 18 {
+		t.Fatalf("invite pill size = %+v, want 19x18", pill.Frame.Size)
+	}
+	if pill.Frame.Size != badge.Frame.Size {
+		t.Fatalf("invite pill size = %+v, unread badge size = %+v", pill.Frame.Size, badge.Frame.Size)
+	}
+	pillRight := pill.Frame.Origin.X + pill.Frame.Size.Width
+	badgeRight := badge.Frame.Origin.X + badge.Frame.Size.Width
+	if pillRight != badgeRight {
+		t.Fatalf("invite pill right edge = %v, unread badge right edge = %v", pillRight, badgeRight)
+	}
+
+	row := app.Find("label:Invite to " + longName)
+	rowRight := row.Frame.Origin.X + row.Frame.Size.Width
+	if pill.Frame.Origin.X < row.Frame.Origin.X || pillRight > rowRight {
+		t.Fatalf("invite pill %+v outside invite row %+v", pill.Frame, row.Frame)
 	}
 }
 

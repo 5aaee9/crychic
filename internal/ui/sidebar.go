@@ -999,6 +999,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 										},
 										Then: func(*core.Scope) core.Node {
 											return core.View{
+												TestID: "room-unread-badge",
 												StyleFunc: func() core.Style {
 													p := a.roles()
 													r := item()
