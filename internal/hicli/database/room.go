@@ -219,11 +219,11 @@ const (
 )
 
 const (
-	PrevBatchPaginationComplete = "fi.mau.gomuks.pagination_complete"
+	PrevBatchPaginationComplete = "moe.crychic.pagination_complete"
 	// PrevBatchPruned marks a room whose older local timeline rows were pruned
 	// by retention policy. On the next server back-pagination, hicli resolves a
 	// fresh token from the earliest remaining timeline event via /context.
-	PrevBatchPruned = "crychic.timeline_pruned"
+	PrevBatchPruned = "moe.crychic.timeline_pruned"
 )
 
 type LeaveInfo struct {

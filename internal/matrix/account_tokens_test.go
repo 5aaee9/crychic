@@ -47,15 +47,18 @@ func TestEncryptedAccountTokensMigrationRefreshRestart(t *testing.T) {
 	if err := db.Account.Put(ctx, account); err != nil {
 		t.Fatal(err)
 	}
+	var before, version, compat int
+	if err := raw.QueryRow("SELECT version FROM version").Scan(&before); err != nil {
+		t.Fatal(err)
+	}
 	if err := db.Account.EncryptTokens(ctx, key); err != nil {
 		t.Fatal(err)
 	}
-	var version, compat int
 	if err := raw.QueryRow("SELECT version, compat FROM version").Scan(&version, &compat); err != nil {
 		t.Fatal(err)
 	}
-	if version != 37 || compat != 10 {
-		t.Fatalf("upstream version changed to %d, compat %d", version, compat)
+	if version != before || compat != 10 {
+		t.Fatalf("upstream version changed from %d to %d, compat %d", before, version, compat)
 	}
 	if err := raw.QueryRow("SELECT version FROM hicli_account_token_version").Scan(&version); err != nil || version != 1 {
 		t.Fatalf("extension version: %d, %v", version, err)

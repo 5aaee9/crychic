@@ -125,8 +125,8 @@ func (me *MediaError) UseCache() bool {
 
 func (me *MediaError) AsRespError() mautrix.RespError {
 	return me.Matrix.
-		WithExtraField("fi.mau.hicli.error_ts", me.ReceivedAt.UnixMilli()).
-		WithExtraField("fi.mau.hicli.next_retry_ts", me.ReceivedAt.Add(me.backoff()).UnixMilli()).
+		WithExtraField("moe.crychic.error_ts", me.ReceivedAt.UnixMilli()).
+		WithExtraField("moe.crychic.next_retry_ts", me.ReceivedAt.Add(me.backoff()).UnixMilli()).
 		WithExtraHeader("Mau-Errored-At", me.ReceivedAt.Format(http.TimeFormat)).
 		WithExtraHeader("Cache-Control", fmt.Sprintf("max-age=%d", max(int(time.Until(me.ReceivedAt.Add(me.backoff())).Seconds()), 0))).
 		WithStatus(me.StatusCode)
