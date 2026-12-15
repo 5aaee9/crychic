@@ -249,10 +249,15 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 		set[evtID] = struct{}{}
 	}
 
+	globalPreview, hasGlobalPreview := s.syncedMediaPreview("", syncEvt.AccountData)
+	roomPreviews := make(map[id.RoomID]state.MediaPreviewConfig)
 	decoders := make(map[id.RoomID]eventDecoder, len(syncEvt.Rooms))
 	for roomID, sr := range syncEvt.Rooms {
 		if sr != nil {
 			decoders[roomID] = s.syncDecoder(sr)
+			if cfg, ok := s.syncedMediaPreview(roomID, sr.AccountData); ok {
+				roomPreviews[roomID] = cfg
+			}
 		}
 	}
 	activeRoom := s.ActiveRoom()
@@ -446,9 +451,9 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 				}
 			}
 			s.applySpaceOrderLocked(st, roomID, sr.AccountData)
-			if ad, ok := sr.AccountData[accountDataMediaPreviewConfig]; ok {
+			if cfg, ok := roomPreviews[roomID]; ok {
 				s.mu.Lock()
-				s.setRoomMediaPreviewLocked(roomID, ad)
+				s.setRoomMediaPreviewLocked(roomID, cfg)
 				s.mu.Unlock()
 			}
 			if unreadData, ok := sr.AccountData[event.AccountDataMarkedUnread]; ok && unreadData != nil {
@@ -592,7 +597,9 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 		applyIdentityServerAccountDataLocked(s, st, syncEvt.AccountData)
 		s.applyRecentEmojiLocked(st, syncEvt.AccountData)
 		unignored = applyIgnoredUserListLocked(s, st, syncEvt.AccountData)
-		applyMediaPreviewConfigLocked(st, syncEvt.AccountData)
+		if hasGlobalPreview {
+			st.Account.MediaPreview = globalPreview
+		}
 		s.applyKeyBackupPrefLocked(st, syncEvt.AccountData)
 		addedInvites, removedInvites = applyInvitesLocked(st, syncEvt)
 		st.RebuildSpacesLocked()

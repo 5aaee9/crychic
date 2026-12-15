@@ -125,7 +125,7 @@ func TestMediaPreviewWritesPreserveUnknownKeys(t *testing.T) {
 	var mu sync.Mutex
 	stored := map[string]string{}
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasSuffix(r.URL.Path, "/account_data/m.media_preview_config") {
+		if !strings.HasSuffix(r.URL.Path, "/account_data/m.media_preview_config") && !strings.HasSuffix(r.URL.Path, "/account_data/io.element.msc4278.media_preview_config") {
 			http.NotFound(w, r)
 			return
 		}
@@ -150,10 +150,15 @@ func TestMediaPreviewWritesPreserveUnknownKeys(t *testing.T) {
 	ctx := context.Background()
 	globalPath := "/_matrix/client/v3/user/" + string(inviteSelf) + "/account_data/m.media_preview_config"
 	roomPath := "/_matrix/client/v3/user/" + string(inviteSelf) + "/rooms/" + string(room) + "/account_data/m.media_preview_config"
-	stored[globalPath] = `{"invite_avatars":"off","future":true}`
+	unstableGlobal := strings.Replace(globalPath, "m.media_preview_config", "io.element.msc4278.media_preview_config", 1)
+	unstableRoom := strings.Replace(roomPath, "m.media_preview_config", "io.element.msc4278.media_preview_config", 1)
+	stored[unstableGlobal] = `{"invite_avatars":"off","future":true}`
 
 	if err := svc.SetMediaPreviews(ctx, state.MediaPreviewPrivate); err != nil {
 		t.Fatal(err)
+	}
+	if stored[unstableGlobal] != stored[globalPath] {
+		t.Fatalf("global forms differ: %v", stored)
 	}
 	var global map[string]any
 	_ = json.Unmarshal([]byte(stored[globalPath]), &global)
@@ -167,7 +172,7 @@ func TestMediaPreviewWritesPreserveUnknownKeys(t *testing.T) {
 	if err := svc.SetRoomMediaPreviews(ctx, room, state.MediaPreviewOn); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(stored[roomPath], `"media_previews":"on"`) {
+	if stored[unstableRoom] != stored[roomPath] || !strings.Contains(stored[roomPath], `"media_previews":"on"`) {
 		t.Fatalf("room = %v", stored)
 	}
 	if got := svc.RoomMediaPreview(room).MediaPreviews; got != state.MediaPreviewOn {
@@ -176,7 +181,7 @@ func TestMediaPreviewWritesPreserveUnknownKeys(t *testing.T) {
 	if err := svc.SetRoomMediaPreviews(ctx, room, state.MediaPreviewUnset); err != nil {
 		t.Fatal(err)
 	}
-	if strings.TrimSpace(stored[roomPath]) != "{}" {
+	if stored[unstableRoom] != stored[roomPath] || strings.TrimSpace(stored[roomPath]) != "{}" {
 		t.Fatalf("cleared room = %s", stored[roomPath])
 	}
 	if got := svc.RoomMediaPreview(room).MediaPreviews; got != state.MediaPreviewUnset {
@@ -191,14 +196,16 @@ func TestMediaPreviewSyncAndLocalDB(t *testing.T) {
 	}))
 	ctx := context.Background()
 
-	if _, err := svc.client.DB.AccountData.Put(ctx, inviteSelf, accountDataMediaPreviewConfig, json.RawMessage(`{"media_previews":"off","invite_avatars":"off"}`)); err != nil {
+	stable := event.Type{Type: "m.media_preview_config", Class: event.AccountDataEventType}
+	unstable := event.Type{Type: "io.element.msc4278.media_preview_config", Class: event.AccountDataEventType}
+	if _, err := svc.client.DB.AccountData.Put(ctx, inviteSelf, unstable, json.RawMessage(`{"media_previews":"off","invite_avatars":"off"}`)); err != nil {
 		t.Fatal(err)
 	}
 	svc.loadMediaPreviewConfig(ctx)
 	svc.applySyncComplete(&jsoncmd.SyncComplete{
 		Rooms: map[id.RoomID]*jsoncmd.SyncRoom{
 			room: {AccountData: map[event.Type]*database.AccountData{
-				accountDataMediaPreviewConfig: {Content: json.RawMessage(`{"media_previews":"on"}`)},
+				unstable: {Content: json.RawMessage(`{"media_previews":"on"}`)},
 			}},
 		},
 	})
@@ -215,11 +222,13 @@ func TestMediaPreviewSyncAndLocalDB(t *testing.T) {
 	svc.applySyncComplete(&jsoncmd.SyncComplete{
 		Rooms: map[id.RoomID]*jsoncmd.SyncRoom{
 			room: {AccountData: map[event.Type]*database.AccountData{
-				accountDataMediaPreviewConfig: {Content: json.RawMessage(`{}`)},
+				stable:   {Content: json.RawMessage(`{}`)},
+				unstable: {Content: json.RawMessage(`{"media_previews":"off"}`)},
 			}},
 		},
 		AccountData: map[event.Type]*database.AccountData{
-			accountDataMediaPreviewConfig: {Content: json.RawMessage(`{"media_previews":"on"}`)},
+			stable:   {Content: json.RawMessage(`{"media_previews":"on"}`)},
+			unstable: {Content: json.RawMessage(`{"invite_avatars":"off"}`)},
 		},
 	})
 	if !svc.ShouldShowInviteAvatars() {
@@ -227,6 +236,15 @@ func TestMediaPreviewSyncAndLocalDB(t *testing.T) {
 	}
 	if !svc.ShouldShowMediaPreview(room) {
 		t.Fatal("room without override should follow global on")
+	}
+	if _, err := svc.client.DB.AccountData.Put(ctx, inviteSelf, stable, json.RawMessage(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	svc.applySyncComplete(&jsoncmd.SyncComplete{AccountData: map[event.Type]*database.AccountData{
+		unstable: {Content: json.RawMessage(`{"invite_avatars":"off"}`)},
+	}})
+	if !svc.ShouldShowInviteAvatars() {
+		t.Fatal("unstable delta overrode stored stable config")
 	}
 }
 

@@ -7,25 +7,22 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"time"
 
-	"crychic/internal/hicli/database"
+	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/hicli/database"
+	"crychic/internal/msc"
 	"crychic/internal/state"
 )
 
 const (
-	mediaPreviewConfigType = "m.media_preview_config"
-	mediaPreviewsKey       = "media_previews"
-	inviteAvatarsKey       = "invite_avatars"
+	mediaPreviewsKey = "media_previews"
+	inviteAvatarsKey = "invite_avatars"
 )
-
-var accountDataMediaPreviewConfig = event.Type{
-	Type:  mediaPreviewConfigType,
-	Class: event.AccountDataEventType,
-}
 
 // parseMediaPreviewConfig reads one m.media_preview_config event. A property
 // that is present with an unrecognised value parses as off, as Matrix v1.20
@@ -110,23 +107,61 @@ func buildMediaPreviewConfig(existing []byte, key string, v state.MediaPreviewVa
 	return content
 }
 
-func applyMediaPreviewConfigLocked(st *state.Store, accountData map[event.Type]*database.AccountData) {
-	ad, ok := accountData[accountDataMediaPreviewConfig]
-	if !ok {
-		return
+func (s *Service) mediaPreviewData(ctx context.Context, roomID id.RoomID, typ event.Type) (*database.AccountData, error) {
+	db := s.client.DB.AccountData
+	if roomID == "" {
+		return db.GetGlobal(ctx, s.client.Account.UserID, typ)
 	}
-	var raw []byte
-	if ad != nil {
-		raw = ad.Content
+	return db.GetRoom(ctx, s.client.Account.UserID, roomID, typ)
+}
+
+func (s *Service) storedMediaPreview(ctx context.Context, roomID id.RoomID, names []string) (*database.AccountData, error) {
+	for _, name := range names {
+		ad, err := s.mediaPreviewData(ctx, roomID, event.Type{Type: name, Class: event.AccountDataEventType})
+		if err != nil || ad != nil {
+			return ad, err
+		}
 	}
-	st.Account.MediaPreview = parseMediaPreviewConfig(raw)
+	return nil, nil
+}
+
+// Incremental sync can contain only the fallback even when the stable event
+// exists. Check higher-priority forms before applying such a delta.
+func (s *Service) syncedMediaPreview(roomID id.RoomID, data map[event.Type]*database.AccountData) (state.MediaPreviewConfig, bool) {
+	if len(data) == 0 {
+		return state.MediaPreviewConfig{}, false
+	}
+	names := msc.MediaPreviewConfig.Reads()
+	for i, name := range names {
+		ad, ok := data[event.Type{Type: name, Class: event.AccountDataEventType}]
+		if !ok {
+			continue
+		}
+		if i > 0 && s.client != nil && s.client.DB != nil && s.client.Account != nil {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			prior, err := s.storedMediaPreview(ctx, roomID, names[:i])
+			if err != nil {
+				s.log.Debug().Err(err).Msg("Failed to read media preview config from local DB")
+				return state.MediaPreviewConfig{}, false
+			}
+			if prior != nil {
+				ad = prior
+			}
+		}
+		if ad == nil {
+			return state.MediaPreviewConfig{}, true
+		}
+		return parseMediaPreviewConfig(ad.Content), true
+	}
+	return state.MediaPreviewConfig{}, false
 }
 
 func (s *Service) loadMediaPreviewConfig(ctx context.Context) {
 	if s.client == nil || s.client.DB == nil || s.client.Account == nil || s.client.Account.UserID == "" {
 		return
 	}
-	ad, err := s.client.DB.AccountData.GetGlobal(ctx, s.client.Account.UserID, accountDataMediaPreviewConfig)
+	ad, err := s.storedMediaPreview(ctx, "", msc.MediaPreviewConfig.Reads())
 	if err != nil {
 		s.log.Debug().Err(err).Msg("Failed to read media preview config from local DB")
 		return
@@ -140,16 +175,11 @@ func (s *Service) loadMediaPreviewConfig(ctx context.Context) {
 	})
 }
 
-// setRoomMediaPreviewLocked records a room-level config from sync.
-func (s *Service) setRoomMediaPreviewLocked(roomID id.RoomID, ad *database.AccountData) {
-	var raw []byte
-	if ad != nil {
-		raw = ad.Content
-	}
+func (s *Service) setRoomMediaPreviewLocked(roomID id.RoomID, cfg state.MediaPreviewConfig) {
 	if s.roomMediaPreview == nil {
 		s.roomMediaPreview = make(map[id.RoomID]state.MediaPreviewConfig)
 	}
-	s.roomMediaPreview[roomID] = parseMediaPreviewConfig(raw)
+	s.roomMediaPreview[roomID] = cfg
 }
 
 // roomPreviewInputs returns the room-level config and the join rule of a
@@ -172,17 +202,14 @@ func (s *Service) roomPreviewInputs(roomID id.RoomID) (state.MediaPreviewConfig,
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	if !haveCfg {
-		ad, err := s.client.DB.AccountData.GetRoom(ctx, s.client.Account.UserID, roomID, accountDataMediaPreviewConfig)
+		ad, err := s.storedMediaPreview(ctx, roomID, msc.MediaPreviewConfig.Reads())
 		if err == nil {
 			if ad != nil {
 				cfg = parseMediaPreviewConfig(ad.Content)
 			}
 			s.mu.Lock()
 			if _, ok := s.roomMediaPreview[roomID]; !ok {
-				if s.roomMediaPreview == nil {
-					s.roomMediaPreview = make(map[id.RoomID]state.MediaPreviewConfig)
-				}
-				s.roomMediaPreview[roomID] = cfg
+				s.setRoomMediaPreviewLocked(roomID, cfg)
 			}
 			s.mu.Unlock()
 		}
@@ -279,58 +306,64 @@ func (s *Service) RevealMedia(roomID id.RoomID, eventID id.EventID) {
 
 // SetMediaPreviews writes media_previews to the global config.
 func (s *Service) SetMediaPreviews(ctx context.Context, v state.MediaPreviewValue) error {
-	return s.setGlobalMediaPreview(ctx, mediaPreviewsKey, v, func(cfg *state.MediaPreviewConfig) { cfg.MediaPreviews = v })
+	return s.setMediaPreview(ctx, "", mediaPreviewsKey, v)
 }
 
 // SetInviteAvatars writes invite_avatars to the global config.
 func (s *Service) SetInviteAvatars(ctx context.Context, v state.MediaPreviewValue) error {
-	return s.setGlobalMediaPreview(ctx, inviteAvatarsKey, v, func(cfg *state.MediaPreviewConfig) { cfg.InviteAvatars = v })
-}
-
-func (s *Service) setGlobalMediaPreview(ctx context.Context, key string, v state.MediaPreviewValue, apply func(*state.MediaPreviewConfig)) error {
-	if s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
-	}
-	s.mediaPreviewMu.Lock()
-	defer s.mediaPreviewMu.Unlock()
-
-	err := s.updateAccountData(ctx, mediaPreviewConfigType, func(existing json.RawMessage) (any, bool, error) {
-		return buildMediaPreviewConfig(existing, key, v), true, nil
-	})
-	if err != nil {
-		return err
-	}
-	if s.store != nil {
-		s.store.WithLock(func(st *state.Store) { apply(&st.Account.MediaPreview) })
-	}
-	s.notify()
-	return nil
+	return s.setMediaPreview(ctx, "", inviteAvatarsKey, v)
 }
 
 // SetRoomMediaPreviews writes media_previews to the room-level config of
 // roomID. The unset value removes the override so the global value applies.
 func (s *Service) SetRoomMediaPreviews(ctx context.Context, roomID id.RoomID, v state.MediaPreviewValue) error {
+	return s.setMediaPreview(ctx, roomID, mediaPreviewsKey, v)
+}
+
+func (s *Service) setMediaPreview(ctx context.Context, roomID id.RoomID, key string, v state.MediaPreviewValue) error {
 	if s.client == nil || s.client.Client == nil {
 		return ErrClientUnavailable
 	}
 	s.mediaPreviewMu.Lock()
 	defer s.mediaPreviewMu.Unlock()
-
-	var updated map[string]json.RawMessage
-	err := s.updateRoomAccountData(ctx, roomID, mediaPreviewConfigType, func(existing json.RawMessage) (any, bool, error) {
-		updated = buildMediaPreviewConfig(existing, mediaPreviewsKey, v)
-		return updated, true, nil
-	})
-	if err != nil {
-		return err
+	cli := s.client.Client
+	var existing json.RawMessage
+	for _, name := range msc.MediaPreviewConfig.Reads() {
+		var err error
+		if roomID == "" {
+			err = cli.GetAccountData(ctx, name, &existing)
+		} else {
+			err = cli.GetRoomAccountData(ctx, roomID, name, &existing)
+		}
+		if errors.Is(err, mautrix.MNotFound) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		break
+	}
+	updated := buildMediaPreviewConfig(existing, key, v)
+	for _, name := range msc.MediaPreviewConfig.Writes() {
+		var err error
+		if roomID == "" {
+			err = cli.SetAccountData(ctx, name, updated)
+		} else {
+			err = cli.SetRoomAccountData(ctx, roomID, name, updated)
+		}
+		if err != nil {
+			return err
+		}
 	}
 	raw, _ := json.Marshal(updated)
-	s.mu.Lock()
-	if s.roomMediaPreview == nil {
-		s.roomMediaPreview = make(map[id.RoomID]state.MediaPreviewConfig)
+	cfg := parseMediaPreviewConfig(raw)
+	if roomID != "" {
+		s.mu.Lock()
+		s.setRoomMediaPreviewLocked(roomID, cfg)
+		s.mu.Unlock()
+	} else if s.store != nil {
+		s.store.WithLock(func(st *state.Store) { st.Account.MediaPreview = cfg })
 	}
-	s.roomMediaPreview[roomID] = parseMediaPreviewConfig(raw)
-	s.mu.Unlock()
 	s.notify()
 	return nil
 }
