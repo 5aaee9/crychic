@@ -23,6 +23,16 @@ var (
 	compatRef = regexp.MustCompile(`^(msc[0-9]+|[\w.-]+/[\w.-]+#[0-9]+|[a-z0-9]+(-[a-z0-9]+)*)$`)
 )
 
+func TestKeepRefs(t *testing.T) {
+	for _, p := range All() {
+		for _, n := range p.names {
+			if n.Keep != "" && !compatRef.MatchString(n.Keep) {
+				t.Errorf("%s: Keep %q of %q names no MSC, issue (owner/repo#123) or implementation", p, n.Keep, n.Unstable)
+			}
+		}
+	}
+}
+
 func TestCompatTags(t *testing.T) {
 	registered := make(map[string]*Proposal)
 	for _, p := range All() {

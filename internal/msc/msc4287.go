@@ -10,4 +10,4 @@ var MSC4287 = register(Proposal{Number: 4287, Title: "Sharing key backup prefere
 // KeyBackup is the global account data type holding the key backup choice.
 // The unstable form, which Element clients use, records the opposite:
 // {"disabled": bool} rather than {"enabled": bool}.
-var KeyBackup = MSC4287.define(Name{Stable: "m.key_backup", Unstable: "m.org.matrix.custom.backup_disabled", Write: WriteBoth})
+var KeyBackup = MSC4287.define(Name{Stable: "m.key_backup", Unstable: "m.org.matrix.custom.backup_disabled", Write: WriteBoth, Keep: "element"})

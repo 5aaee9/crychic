@@ -42,8 +42,8 @@ func TestFloorLeavesNoFallbacks(t *testing.T) {
 			continue
 		}
 		for _, n := range p.names {
-			if n.Unstable != "" {
-				t.Errorf("%s is in %s, which every supported homeserver has (Floor %s): remove the unstable form %q and the code that falls back to it", p, p.Spec, Floor, n.Unstable)
+			if n.Unstable != "" && n.Keep == "" {
+				t.Errorf("%s is in %s, which every supported homeserver has (Floor %s): remove the unstable form %q and the code that falls back to it, or set Keep to why other implementations still need it", p, p.Spec, Floor, n.Unstable)
 			}
 		}
 		for _, name := range p.mautrix {

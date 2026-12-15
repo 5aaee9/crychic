@@ -146,6 +146,10 @@ type Name struct {
 	Stable   string
 	Unstable string
 	Write    Write
+	// Keep is a compat ref, like those of compat(...) comments, for keeping
+	// the unstable form once the proposal is at or below Floor, because
+	// other implementations still use it.
+	Keep string
 }
 
 // Reads lists the forms to read, in order of precedence: the stable form
