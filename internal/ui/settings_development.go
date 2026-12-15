@@ -4,7 +4,9 @@
 package ui
 
 import (
+	"math"
 	"strconv"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -304,18 +306,113 @@ func (a *App) simulationBanner(cx *core.Scope) core.Node {
 	}
 }
 
-// mediaMemoryGroup sets the media cache in memory: how much it may hold,
-// and how many items, an avatar, emoji, sticker or picture each.
+// memoryLimitStops are the stops of the Go runtime memory limit slider, in
+// MB. The smallest stop is below the in-memory media cache threshold.
+var memoryLimitStops = []int{128, 192, 256, 384, 512, 768, 1024, 1536, 2048}
+
+// memoryLimitSettle is how long the memory limit slider rests before the new
+// limit applies.
+const memoryLimitSettle = 500 * time.Millisecond
+
+// memoryLimitStop is the slider stop for mb, the highest stop not above it
+// when mb is no stop.
+func memoryLimitStop(mb int) int {
+	i := 0
+	for i+1 < len(memoryLimitStops) && memoryLimitStops[i+1] <= mb {
+		i++
+	}
+	return i
+}
+
+// memoryLimitRow sets the Go runtime soft memory limit with a slider.
+func (s *settingsState) memoryLimitRow(cx *core.Scope) core.Node {
+	a := s.app
+	title := func() string { return locales.SettingsDevMemoryLimit(cx) }
+	enabled := func() bool { return a.memoryLimitEnabled.Get() }
+	pending := a.memoryLimitMB.GetUntracked()
+	shown := core.NewSignal(cx, pending)
+	commit := func() bool {
+		if pending == a.memoryLimitMB.GetUntracked() {
+			return false
+		}
+		a.setMemoryLimitMB(pending)
+		return true
+	}
+	// Leaving the page mid-drag still keeps the last stop.
+	cx.Cleanup(func() { commit() })
+	stopTimer := func() bool { return false }
+	label := func(v float64) string { return s.formatCacheLimit(memoryLimitStops[int(math.Round(v))]) }
+	dim := func() core.Opacity {
+		if enabled() {
+			return core.Alpha(1)
+		}
+		return core.Alpha(0.45)
+	}
+	return a.settingsAnchor(cx, title, core.View{
+		Style: core.Style{Padding: edgesXY(14, 8)},
+		Children: []core.Node{
+			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
+				core.Text{ContentFunc: title, StyleFunc: func() core.Style {
+					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.roles().Text, Opacity: dim()}
+				}},
+				core.Text{
+					ContentFunc: func() string { return s.formatCacheLimit(shown.Get()) },
+					StyleFunc: func() core.Style {
+						return core.Style{TextAlign: core.TextAlignRight, FontSize: 13.5, FontVariant: core.FontTabularNums, Color: a.roles().TextSecondary, Opacity: dim()}
+					},
+				},
+			}},
+			nsui.Slider{
+				TestID:    "settings-memory-limit",
+				Min:       0,
+				Max:       float64(len(memoryLimitStops) - 1),
+				Step:      1,
+				LabelFunc: title,
+				ValueText: label,
+				Value:     func() float64 { return float64(memoryLimitStop(shown.Get())) },
+				Disabled:  func() bool { return !enabled() },
+				OnChange: func(v float64) {
+					mb := memoryLimitStops[int(math.Round(v))]
+					if mb == pending {
+						return
+					}
+					pending = mb
+					shown.Set(mb)
+					stopTimer()
+					stopTimer = cx.AfterFunc(memoryLimitSettle, func() {
+						commit()
+					})
+				},
+			},
+		},
+	}, true)
+}
+
+// mediaMemoryGroup sets the in-memory media cache and the Go runtime memory
+// limit: how much the cache may hold, how many items per kind, and the soft
+// memory budget.
 func (s *settingsState) mediaMemoryGroup(cx *core.Scope) core.Node {
-	limit := func(label, value func() string, presets []int, current func() int, set func(int), format func(int) string) core.Node {
+	limit := func(label, value func() string, presets []int, current func() int, set func(int), format func(int) string, disabled func() bool) core.Node {
 		opts := make([]adwToggleOption, 0, len(presets))
 		for _, preset := range presets {
 			n := preset
 			opts = append(opts, adwToggleOption{
-				Label:   format(n),
-				Active:  func() bool { return current() == n },
-				OnPress: func() { set(n) },
+				Label:    format(n),
+				Active:   func() bool { return current() == n },
+				Disabled: disabled,
+				OnPress: func() {
+					if disabled != nil && disabled() {
+						return
+					}
+					set(n)
+				},
 			})
+		}
+		dim := func() core.Opacity {
+			if disabled != nil && disabled() {
+				return core.Alpha(0.45)
+			}
+			return core.Alpha(1)
 		}
 		return core.View{
 			Style: core.Style{Padding: edgesXY(14, 12), Gap: 8},
@@ -326,29 +423,45 @@ func (s *settingsState) mediaMemoryGroup(cx *core.Scope) core.Node {
 						core.Text{
 							ContentFunc: label,
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: s.app.roles().Text}
+								return core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: s.app.roles().Text, Opacity: dim()}
 							},
 						},
 						core.Text{
 							ContentFunc: value,
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 12, Color: s.app.roles().TextMuted}
+								return core.Style{FontSize: 12, Color: s.app.roles().TextMuted, Opacity: dim()}
 							},
 						},
 					},
 				},
-				s.app.adwToggleGroup(cx, opts...),
+				s.app.adwToggleGroupNode(label, false, opts),
 			},
 		}
 	}
+	sizeLocked := func() bool {
+		if s.app.memoryLimitEnabled == nil || s.app.memoryLimitMB == nil {
+			return false
+		}
+		return memoryLimitForcesMediaCache(s.app.memoryLimitEnabled.Get(), s.app.memoryLimitMB.Get())
+	}
 	return s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsDevGroupMediaMemory(cx) }, nil,
+		s.app.adwSwitchRowFunc(
+			cx,
+			func() string { return locales.SettingsDevEnableMemoryLimit(cx) },
+			func() string { return locales.SettingsDevMemoryLimitDesc(cx) },
+			s.app.memoryLimitEnabled.Get,
+			nil,
+			s.app.setMemoryLimitEnabled,
+		),
+		s.memoryLimitRow(cx),
 		limit(
 			func() string { return locales.SettingsDevMediaMemorySize(cx) },
 			func() string { return s.formatCacheLimit(s.app.memoryCacheMB.Get()) },
-			[]int{64, 128, 256, 512},
+			mediaCacheSizeOptions,
 			s.app.memoryCacheMB.Get,
 			func(mb int) { s.app.setMediaMemory(mb, s.app.memoryCacheItems.Get()) },
 			s.formatCacheLimit,
+			sizeLocked,
 		),
 		limit(
 			func() string { return locales.SettingsDevMediaMemoryItems(cx) },
@@ -357,6 +470,7 @@ func (s *settingsState) mediaMemoryGroup(cx *core.Scope) core.Node {
 			s.app.memoryCacheItems.Get,
 			func(items int) { s.app.setMediaMemory(s.app.memoryCacheMB.Get(), items) },
 			strconv.Itoa,
+			nil,
 		),
 	)
 }

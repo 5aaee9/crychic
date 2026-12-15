@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -129,6 +130,84 @@ func (a *App) setMediaMemory(mb, items int) {
 	a.prefsStore.Save(func(p *config.Preferences) {
 		p.MemoryCacheMB, p.MemoryCacheItems = mb, items
 	})
+}
+
+// defaultGoMemoryLimit is the runtime limit before the developer option is
+// applied, preserving any GOMEMLIMIT set in the environment.
+var defaultGoMemoryLimit = debug.SetMemoryLimit(-1)
+
+func applyGoMemoryLimit(enabled bool, mb int) {
+	limit := defaultGoMemoryLimit
+	if enabled {
+		limit = int64(mb) << 20
+	}
+	debug.SetMemoryLimit(limit)
+}
+
+// mediaCacheSizeOptions are the selectable in-memory media cache sizes.
+var mediaCacheSizeOptions = []int{64, 128, 256, 512}
+
+// memoryLimitForcesMediaCache reports whether the Go memory limit is low
+// enough that the in-memory media cache is pinned to a quarter of it.
+func memoryLimitForcesMediaCache(enabled bool, mb int) bool {
+	return enabled && mb < config.MemoryLimitForcesMediaCacheBelowMB
+}
+
+// forcedMediaCacheMB is the in-memory media cache size when the memory limit
+// pins it, bounded to the allowed range.
+func forcedMediaCacheMB(mb int) int {
+	return min(max(mb/config.MemoryLimitMediaCacheDivisor, config.MinMemoryCacheMB), config.MaxMemoryCacheMB)
+}
+
+func mediaCacheSizeOption(mb int) int {
+	for _, option := range mediaCacheSizeOptions {
+		if option >= mb {
+			return option
+		}
+	}
+	return mediaCacheSizeOptions[len(mediaCacheSizeOptions)-1]
+}
+
+// syncMediaCacheSizeForMemoryLimit pins the in-memory media cache to a
+// quarter of a low memory limit, and returns it to a selectable option once
+// the limit is raised or disabled.
+func (a *App) syncMediaCacheSizeForMemoryLimit() {
+	if a.memoryLimitEnabled == nil || a.memoryLimitMB == nil || a.memoryCacheMB == nil {
+		return
+	}
+	enabled, limit := a.memoryLimitEnabled.GetUntracked(), a.memoryLimitMB.GetUntracked()
+	mb := a.memoryCacheMB.GetUntracked()
+	if memoryLimitForcesMediaCache(enabled, limit) {
+		mb = forcedMediaCacheMB(limit)
+	} else {
+		mb = mediaCacheSizeOption(mb)
+	}
+	if mb != a.memoryCacheMB.GetUntracked() {
+		a.setMediaMemory(mb, a.memoryCacheItems.GetUntracked())
+	}
+}
+
+// setMemoryLimitEnabled turns the Go runtime soft memory limit on or off.
+func (a *App) setMemoryLimitEnabled(on bool) {
+	if a.memoryLimitEnabled.GetUntracked() == on {
+		return
+	}
+	a.memoryLimitEnabled.Set(on)
+	applyGoMemoryLimit(on, a.memoryLimitMB.GetUntracked())
+	a.syncMediaCacheSizeForMemoryLimit()
+	a.prefsStore.Save(func(p *config.Preferences) { p.MemoryLimitEnabled = on })
+}
+
+// setMemoryLimitMB sets the Go runtime soft memory limit in megabytes.
+func (a *App) setMemoryLimitMB(mb int) {
+	mb = min(max(mb, config.MinMemoryLimitMB), config.MaxMemoryLimitMB)
+	if a.memoryLimitMB.GetUntracked() == mb {
+		return
+	}
+	a.memoryLimitMB.Set(mb)
+	applyGoMemoryLimit(a.memoryLimitEnabled.GetUntracked(), mb)
+	a.syncMediaCacheSizeForMemoryLimit()
+	a.prefsStore.Save(func(p *config.Preferences) { p.MemoryLimitMB = mb })
 }
 
 func (a *App) setMediaCacheMB(next int) {

@@ -637,7 +637,7 @@ func TestCopyMessageLinkAndPropertiesDialog(t *testing.T) {
 	a.openSettingsTab("development")
 	app.Advance(0)
 	app.Find("text:Show message properties in right-click menu")
-	app.Press("role:switch")
+	app.Press("role:switch Show message properties in right-click menu")
 	app.Advance(0)
 	a.settingsOpen.Set(false)
 	app.Advance(0)

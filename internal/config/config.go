@@ -219,6 +219,8 @@ type Preferences struct {
 	HistoryMaxAgeDays    int    `json:"history_max_age_days,omitempty"`
 	MemoryCacheMB        int    `json:"memory_cache_mb,omitempty"`
 	MemoryCacheItems     int    `json:"memory_cache_items,omitempty"`
+	MemoryLimitEnabled   bool   `json:"memory_limit_enabled,omitempty"`
+	MemoryLimitMB        int    `json:"memory_limit_mb,omitempty"`
 	// KeepSentMedia keeps a copy of each sent file in the media cache.
 	KeepSentMedia     bool   `json:"keep_sent_media,omitempty"`
 	ShowMembers       bool   `json:"show_members"`
@@ -401,6 +403,7 @@ func DefaultPreferences() Preferences {
 		HistoryMaxAgeDays:    DefaultHistoryMaxAgeDays,
 		MemoryCacheMB:        128,
 		MemoryCacheItems:     2048,
+		MemoryLimitMB:        DefaultMemoryLimitMB,
 		ShowMembers:          true,
 		WindowWidth:          1180,
 		WindowHeight:         760,
@@ -490,6 +493,12 @@ func LoadPreferences(dir string) Preferences {
 	}
 	if prefs.MemoryCacheItems < MinMemoryCacheItems || prefs.MemoryCacheItems > MaxMemoryCacheItems {
 		prefs.MemoryCacheItems = 2048
+	}
+	if prefs.MemoryLimitMB < MinMemoryLimitMB || prefs.MemoryLimitMB > MaxMemoryLimitMB {
+		prefs.MemoryLimitMB = DefaultMemoryLimitMB
+	}
+	if prefs.MemoryLimitEnabled && prefs.MemoryLimitMB < MemoryLimitForcesMediaCacheBelowMB {
+		prefs.MemoryCacheMB = min(max(prefs.MemoryLimitMB/MemoryLimitMediaCacheDivisor, MinMemoryCacheMB), MaxMemoryCacheMB)
 	}
 	defaults := DefaultPreferences()
 	if prefs.WindowWidth < 640 {
@@ -605,6 +614,15 @@ const (
 	MaxMemoryCacheMB    = 1024
 	MinMemoryCacheItems = 256
 	MaxMemoryCacheItems = 16384
+)
+
+// Bounds of the Go runtime memory limit, a developer option.
+const (
+	DefaultMemoryLimitMB               = 2048
+	MinMemoryLimitMB                   = 128
+	MaxMemoryLimitMB                   = 2048
+	MemoryLimitMediaCacheDivisor       = 4
+	MemoryLimitForcesMediaCacheBelowMB = 256
 )
 
 // legacySchemes maps the single color scheme older versions saved to the

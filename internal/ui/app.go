@@ -104,6 +104,8 @@ type App struct {
 	keepSentMedia                    *core.Signal[bool]
 	memoryCacheMB                    *core.Signal[int]
 	memoryCacheItems                 *core.Signal[int]
+	memoryLimitEnabled               *core.Signal[bool]
+	memoryLimitMB                    *core.Signal[int]
 	notifyPermission                 *core.Signal[core.NotificationPermission]
 	developerMode                    *core.Signal[bool]
 	showMessageProperties            *core.Signal[bool]
@@ -916,6 +918,9 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.keepSentMedia = core.NewSignal(cx, prefs.KeepSentMedia)
 	a.memoryCacheMB = core.NewSignal(cx, prefs.MemoryCacheMB)
 	a.memoryCacheItems = core.NewSignal(cx, prefs.MemoryCacheItems)
+	a.memoryLimitEnabled = core.NewSignal(cx, prefs.MemoryLimitEnabled)
+	a.memoryLimitMB = core.NewSignal(cx, prefs.MemoryLimitMB)
+	applyGoMemoryLimit(prefs.MemoryLimitEnabled, prefs.MemoryLimitMB)
 	a.notifyPermission = core.NewSignal(cx, core.NotificationsNotAsked)
 	a.roomPendingRev = core.NewSignal(cx, uint64(0))
 	a.spaceReadRev = core.NewSignal(cx, uint64(0))

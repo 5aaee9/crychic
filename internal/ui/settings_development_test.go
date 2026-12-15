@@ -4,8 +4,10 @@
 package ui
 
 import (
+	"runtime/debug"
 	"testing"
 
+	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
@@ -60,5 +62,116 @@ func TestDeveloperSimulationControls(t *testing.T) {
 	}
 	if app.Exists("text:Simulating network faults") {
 		t.Fatal("simulation banner still shown after turning the simulation off")
+	}
+}
+
+func TestDeveloperMemoryLimitControls(t *testing.T) {
+	t.Cleanup(func() { applyGoMemoryLimit(false, 0) })
+	dir := t.TempDir()
+	a := NewApp(config.Dirs{Config: dir}, config.NewPrefsStore(dir, developerPrefs()), loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux, Idiom: core.IdiomDesktop}))
+
+	a.openSettingsTab("development")
+	app.Settle()
+	requireTexts(t, app, "Memory", "Enable Go Heap Limit", "Set Go Heap Limit", "Media Cache Size Limit", "Media Cache Item Limit")
+	if !app.Find("id:settings-memory-limit").Props.Disabled {
+		t.Fatal("memory limit slider enabled before the switch")
+	}
+	if got := debug.SetMemoryLimit(-1); got != defaultGoMemoryLimit {
+		t.Fatalf("runtime memory limit = %d before enabling, want %d", got, defaultGoMemoryLimit)
+	}
+
+	sizeRadios := func() []*nsgotest.View {
+		return app.Query("label:Media Cache Size Limit >> role:radio")
+	}
+	if radios := sizeRadios(); len(radios) != 4 {
+		t.Fatalf("media cache size options = %d, want 4", len(radios))
+	}
+
+	app.Press("role:switch Enable Go Heap Limit")
+	app.Settle()
+	if !a.memoryLimitEnabled.GetUntracked() || a.prefsStore.Get().MemoryLimitEnabled != true {
+		t.Fatal("memory limit switch did not enable and save")
+	}
+	if got := debug.SetMemoryLimit(-1); got != int64(config.DefaultMemoryLimitMB)<<20 {
+		t.Fatalf("runtime memory limit = %d, want %d", got, int64(config.DefaultMemoryLimitMB)<<20)
+	}
+	if app.Find("id:settings-memory-limit").Props.Disabled {
+		t.Fatal("memory limit slider still disabled after enabling")
+	}
+	for _, radio := range sizeRadios() {
+		if radio.Props.Disabled {
+			t.Fatal("media cache size option disabled with the default memory limit")
+		}
+	}
+
+	// Dragging to the minimum waits for the slider to settle, applies the Go
+	// limit, pins the media cache to a quarter, and disables its options.
+	app.Focus("id:settings-memory-limit-thumb")
+	app.Key("home")
+	app.Settle()
+	requireTexts(t, app, "128 MB")
+	if got := a.memoryLimitMB.GetUntracked(); got != config.DefaultMemoryLimitMB {
+		t.Fatalf("memory limit applied mid-drag: %d", got)
+	}
+	app.Advance(memoryLimitSettle)
+	app.Settle()
+	if got := a.memoryLimitMB.GetUntracked(); got != 128 {
+		t.Fatalf("memory limit = %d, want 128", got)
+	}
+	if got := debug.SetMemoryLimit(-1); got != int64(128)<<20 {
+		t.Fatalf("runtime memory limit = %d, want %d", got, int64(128)<<20)
+	}
+	if got := a.memoryCacheMB.GetUntracked(); got != 32 {
+		t.Fatalf("in-memory media cache = %d, want 32", got)
+	}
+	requireTexts(t, app, "32 MB")
+	if got := a.prefsStore.Get().MemoryCacheMB; got != 32 {
+		t.Fatalf("saved in-memory media cache = %d, want 32", got)
+	}
+	for _, radio := range sizeRadios() {
+		if !radio.Props.Disabled {
+			t.Fatal("media cache size option enabled below 256 MB memory limit")
+		}
+	}
+
+	// Raising the limit to 256 MB re-enables the options and returns the
+	// forced cache size to a selectable value.
+	app.Focus("id:settings-memory-limit-thumb")
+	app.Key("right")
+	app.Key("right")
+	app.Advance(memoryLimitSettle)
+	app.Settle()
+	if got := a.memoryLimitMB.GetUntracked(); got != 256 {
+		t.Fatalf("memory limit = %d, want 256", got)
+	}
+	if got := debug.SetMemoryLimit(-1); got != int64(256)<<20 {
+		t.Fatalf("runtime memory limit = %d, want %d", got, int64(256)<<20)
+	}
+	if got := a.memoryCacheMB.GetUntracked(); got != 64 {
+		t.Fatalf("in-memory media cache = %d, want 64", got)
+	}
+	for _, radio := range sizeRadios() {
+		if radio.Props.Disabled {
+			t.Fatal("media cache size option still disabled at 256 MB memory limit")
+		}
+	}
+	app.Press("label:Media Cache Size Limit >> text:128 MB")
+	app.Settle()
+	if got := a.memoryCacheMB.GetUntracked(); got != 128 {
+		t.Fatalf("selected in-memory media cache = %d, want 128", got)
+	}
+
+	app.Press("role:switch Enable Go Heap Limit")
+	app.Settle()
+	if a.memoryLimitEnabled.GetUntracked() || a.prefsStore.Get().MemoryLimitEnabled {
+		t.Fatal("memory limit switch did not disable")
+	}
+	if got := debug.SetMemoryLimit(-1); got != defaultGoMemoryLimit {
+		t.Fatalf("runtime memory limit = %d after disabling, want %d", got, defaultGoMemoryLimit)
+	}
+	a.prefsStore.Flush()
+	if got := config.LoadPreferences(dir); got.MemoryLimitEnabled || got.MemoryLimitMB != 256 || got.MemoryCacheMB != 128 {
+		t.Fatalf("saved memory settings = enabled:%v limit:%d cache:%d", got.MemoryLimitEnabled, got.MemoryLimitMB, got.MemoryCacheMB)
 	}
 }

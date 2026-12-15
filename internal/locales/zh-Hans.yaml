@@ -740,9 +740,12 @@ settingsDevSimServerFailing: 故障（5xx）
 settingsDevSimServerSilent: 无响应
 settingsDevSimServerGarbled: 响应损坏
 settingsSimulationBanner: 正在模拟网络故障
-settingsDevGroupMediaMemory: 内存中的媒体缓存
-settingsDevMediaMemorySize: 大小上限
-settingsDevMediaMemoryItems: 数量上限
+settingsDevGroupMediaMemory: 内存
+settingsDevEnableMemoryLimit: 启用 Go 堆上限
+settingsDevMemoryLimitDesc: 这可能影响使用体验。Go 通常会让堆增长到存活大小的 2 倍以保持流畅，且此限制是软限制。除非你非常谨慎地关注系统内存指标，否则不要启用。风险自负！
+settingsDevMemoryLimit: 设置 Go 堆上限
+settingsDevMediaMemorySize: 媒体缓存大小上限
+settingsDevMediaMemoryItems: 媒体缓存数量上限
 settingsDevDiagnosticActive: "自 {time} 起。重启前会导出诊断信息"
 settingsDevDiagnosticExporting: 正在准备诊断信息…
 settingsDevDiagnosticFailed: "无法切换诊断模式：{err}"

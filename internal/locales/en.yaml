@@ -894,9 +894,12 @@ settingsDevSimServerFailing: Failing (5xx)
 settingsDevSimServerSilent: Unresponsive
 settingsDevSimServerGarbled: Garbled responses
 settingsSimulationBanner: Simulating network faults
-settingsDevGroupMediaMemory: Media Cache in Memory
-settingsDevMediaMemorySize: Size Limit
-settingsDevMediaMemoryItems: Item Limit
+settingsDevGroupMediaMemory: Memory
+settingsDevEnableMemoryLimit: Enable Go Heap Limit
+settingsDevMemoryLimitDesc: This may hurt responsiveness. Go normally lets the heap grow to 2x live size between collections to keep things smooth, and this limit is soft. Only use it if you closely watch system memory. Use at your own risk!
+settingsDevMemoryLimit: Set Go Heap Limit
+settingsDevMediaMemorySize: Media Cache Size Limit
+settingsDevMediaMemoryItems: Media Cache Item Limit
 settingsDevDiagnosticActive: "Since {time}. Diagnostics are exported before restarting"
 settingsDevDiagnosticExporting: Preparing diagnostics…
 settingsDevDiagnosticFailed: "Could not switch diagnostic mode: {err}"

@@ -182,6 +182,44 @@ func TestMediaCachePreferenceLoad(t *testing.T) {
 	}
 }
 
+func TestMemoryLimitPreferences(t *testing.T) {
+	defaults := DefaultPreferences()
+	if defaults.MemoryLimitEnabled || defaults.MemoryLimitMB != DefaultMemoryLimitMB {
+		t.Fatalf("memory limit defaults = (%v, %d), want (false, %d)", defaults.MemoryLimitEnabled, defaults.MemoryLimitMB, DefaultMemoryLimitMB)
+	}
+	dir := t.TempDir()
+	prefs := defaults
+	prefs.MemoryLimitEnabled = true
+	prefs.MemoryLimitMB = 256
+	if err := SavePreferences(dir, prefs); err != nil {
+		t.Fatal(err)
+	}
+	loaded := LoadPreferences(dir)
+	if !loaded.MemoryLimitEnabled || loaded.MemoryLimitMB != 256 {
+		t.Fatalf("loaded memory limit = (%v, %d), want (true, 256)", loaded.MemoryLimitEnabled, loaded.MemoryLimitMB)
+	}
+	for _, tc := range []struct{ mb, want int }{
+		{MinMemoryLimitMB, MinMemoryLimitMB}, {MaxMemoryLimitMB, MaxMemoryLimitMB},
+		{0, DefaultMemoryLimitMB}, {MinMemoryLimitMB - 1, DefaultMemoryLimitMB}, {MaxMemoryLimitMB + 1, DefaultMemoryLimitMB},
+	} {
+		prefs.MemoryLimitMB = tc.mb
+		if err := SavePreferences(dir, prefs); err != nil {
+			t.Fatal(err)
+		}
+		if got := LoadPreferences(dir).MemoryLimitMB; got != tc.want {
+			t.Errorf("MemoryLimitMB %d loaded as %d, want %d", tc.mb, got, tc.want)
+		}
+	}
+	prefs.MemoryCacheMB = 256
+	prefs.MemoryLimitMB = 128
+	if err := SavePreferences(dir, prefs); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadPreferences(dir); got.MemoryCacheMB != 32 {
+		t.Fatalf("loaded in-memory media cache = %d, want 32 pinned by memory limit", got.MemoryCacheMB)
+	}
+}
+
 func TestChatScalePreferences(t *testing.T) {
 	dir := t.TempDir()
 	p := DefaultPreferences()
