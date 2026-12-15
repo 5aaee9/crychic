@@ -465,22 +465,22 @@ func TestSchemeContextMenuExportAndShare(t *testing.T) {
 	app.Press("role:menu >> label:Export Scheme…")
 	app.Advance(0)
 
-	if suggested != "catppuccin-macchiato-custom"+theme.SchemeFileExt {
-		t.Fatalf("exported name = %q, want %q", suggested, "catppuccin-macchiato-custom"+theme.SchemeFileExt)
+	if suggested != "catppuccin"+theme.SchemeFileExt {
+		t.Fatalf("exported name = %q, want %q", suggested, "catppuccin"+theme.SchemeFileExt)
 	}
 	exported, err := os.ReadFile(exportPath)
 	if err != nil {
 		t.Fatal(err)
 	}
 	vs, err := theme.ParseFile(exported)
-	if err != nil || len(vs) != 2 {
-		t.Fatalf("exported scheme did not parse into light and dark pair: vs=%d err=%v", len(vs), err)
+	if err != nil || len(vs) != 4 {
+		t.Fatalf("exported scheme did not parse into full Catppuccin family: vs=%d err=%v", len(vs), err)
 	}
-	if vs[0].Family != "Catppuccin Macchiato Custom" {
-		t.Fatalf("exported family = %q, want Catppuccin Macchiato Custom", vs[0].Family)
+	if vs[0].Family != "Catppuccin" {
+		t.Fatalf("exported family = %q, want Catppuccin", vs[0].Family)
 	}
-	if vs[0].Ramp != theme.Builtin.Lookup("catppuccin-macchiato", true).Ramp || vs[1].Ramp != theme.Builtin.Lookup("catppuccin-latte", false).Ramp {
-		t.Fatal("exported Catppuccin pair did not match Macchiato + Latte")
+	if vs[1].ID != "catppuccin-macchiato" || vs[1].Ramp != theme.Builtin.Lookup("catppuccin-macchiato", true).Ramp || vs[3].Ramp != theme.Builtin.Lookup("catppuccin-latte", false).Ramp {
+		t.Fatal("exported Catppuccin family variants mismatch")
 	}
 
 	// Share an imported scheme to chat via context menu.
@@ -707,5 +707,104 @@ func TestRolesForDistinguishesTailAndOverrides(t *testing.T) {
 	}
 	if rCard.Card != core.RGB(0x223344) || rCard.Card == rBase.Card {
 		t.Fatalf("RolesFor cached base instead of RoleOverrides: base=%#08x card=%#08x", uint32(rBase.Card), uint32(rCard.Card))
+	}
+}
+
+func TestCustomBuiltinOverrideCoexistenceAndRevert(t *testing.T) {
+	dir := t.TempDir()
+	ps := config.NewPrefsStore(dir, config.DefaultPreferences())
+	a := NewApp(config.Dirs{Config: dir}, ps, loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1180, 760), nsgotest.Environment(core.Environment{Dark: true}))
+	app.Advance(0)
+	a.openSettingsTab("interface")
+	app.Advance(0)
+
+	builtinCard := a.roles().Card
+	patch := `
+name: Catppuccin
+variants:
+  - flavor: Mocha
+    dark: true
+    colors:
+      blue: "#ff6600"
+    roles:
+      card: "#191c2b"
+  - flavor: Espresso
+    dark: true
+    inherit: catppuccin-mocha
+    colors:
+      base: "#12131c"
+`
+	vs, err := a.importSchemeBytes([]byte(patch))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.applyImportedScheme(a.chatRootScope(), vs, true)
+	app.Advance(0)
+
+	if a.variant(true).ID != "catppuccin-mocha" || !a.variant(true).Custom {
+		t.Fatalf("overridden variant = %+v", a.variant(true))
+	}
+	if a.roles().Card != core.RGB(0x191c2b) {
+		t.Fatalf("Card = %#08x, want #191c2bff", uint32(a.roles().Card))
+	}
+	if got := a.schemes.Get().Lookup("catppuccin-macchiato", true); got.Custom {
+		t.Fatal("unmentioned Macchiato variant was marked custom")
+	}
+	if len(app.QueryMounted("id:scheme-remove-catppuccin")) == 0 {
+		t.Fatal("remove button missing for overridden built-in family")
+	}
+	if len(app.QueryMounted("id:scheme-variant-catppuccin")) == 0 {
+		t.Fatal("variant dropdown missing when custom override coexists with multi-variant family")
+	}
+	app.Press("id:scheme-variant-catppuccin")
+	app.Advance(0)
+	if len(app.QueryMounted("text:Espresso")) == 0 {
+		t.Fatal("custom Espresso flavor missing from Catppuccin variant menu")
+	}
+	app.Key("escape")
+	app.Advance(0)
+
+	// Removing the override reverts Catppuccin Mocha to built-in in place.
+	app.Press("id:scheme-remove-catppuccin")
+	app.Advance(0)
+	if a.variant(true).ID != "catppuccin-mocha" || a.variant(true).Custom {
+		t.Fatalf("after remove, variant = %+v, want built-in catppuccin-mocha", a.variant(true))
+	}
+	if a.roles().Card != builtinCard {
+		t.Fatalf("after remove, Card = %#08x, want built-in %#08x", uint32(a.roles().Card), uint32(builtinCard))
+	}
+}
+
+func TestImportSchemeMergesAppearancesForSameFamily(t *testing.T) {
+	dir := t.TempDir()
+	ps := config.NewPrefsStore(dir, config.DefaultPreferences())
+	a := NewApp(config.Dirs{Config: dir}, ps, loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 640))
+	app.Advance(0)
+
+	latte := theme.Builtin.Lookup("catppuccin-latte", false).Ramp
+	mocha := theme.Builtin.Lookup("catppuccin-mocha", true).Ramp
+	darkYAML, err := theme.FormatFile("Harbor", nil, &mocha)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lightYAML, err := theme.FormatFile("Harbor", &latte, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.importSchemeBytes(darkYAML); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.importSchemeBytes(lightYAML); err != nil {
+		t.Fatal(err)
+	}
+
+	reloaded := a.loadSchemes()
+	if got := reloaded.Lookup("custom-harbor-dark", true); got.Family != "Harbor" {
+		t.Fatalf("dark Harbor lost after importing light Harbor: %+v", got.ID)
+	}
+	if got := reloaded.Lookup("custom-harbor-light", false); got.Family != "Harbor" {
+		t.Fatalf("light Harbor missing after merge: %+v", got.ID)
 	}
 }

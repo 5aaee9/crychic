@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -190,7 +191,11 @@ func (s *settingsState) schemeCardLabel(cx *core.Scope, family string, members [
 			Children: children,
 		}
 	}
-	if len(members) > 0 && members[0].Custom {
+	hasCustom := slices.ContainsFunc(a.schemes.Get().Variants, func(v theme.Variant) bool {
+		return v.Family == family && v.Custom
+	})
+	row := titleRow()
+	if hasCustom {
 		label := func() string { return locales.AppearanceRemoveScheme(cx) }
 		remove := core.View{
 			TestID:    "scheme-remove-" + theme.Slug(family),
@@ -225,16 +230,22 @@ func (s *settingsState) schemeCardLabel(cx *core.Scope, family string, members [
 				},
 			},
 		}
-		return titleRow(remove)
+		row = titleRow(remove)
 	}
 	if len(members) < 2 {
-		return titleRow()
+		return row
+	}
+	flavorLabel := func(v theme.Variant) string {
+		if v.Flavor != "" {
+			return v.Flavor
+		}
+		return v.Name
 	}
 	items := make([]core.Node, 0, len(members))
 	for _, m := range members {
 		items = append(items, a.adwContextMenuRadioItemFunc(
 			nil,
-			func() string { return m.Flavor },
+			func() string { return flavorLabel(m) },
 			func() bool { return a.variant(m.Dark).ID == m.ID },
 			func() { a.setScheme(m.Dark, m.ID) },
 		))
@@ -254,7 +265,7 @@ func (s *settingsState) schemeCardLabel(cx *core.Scope, family string, members [
 		},
 		Children: []core.Node{
 			core.Text{
-				ContentFunc: func() string { return variant().Flavor },
+				ContentFunc: func() string { return flavorLabel(variant()) },
 				MaxLines:    1,
 				StyleFunc:   func() core.Style { return core.Style{FontSize: 12, Color: a.roles().TextMuted} },
 			},
@@ -268,7 +279,7 @@ func (s *settingsState) schemeCardLabel(cx *core.Scope, family string, members [
 	return core.View{
 		Style: core.Style{AlignItems: core.AlignStart},
 		Children: []core.Node{
-			titleRow(),
+			row,
 			core.View{
 				Style:    core.Style{Padding: core.Edges{Left: 2}},
 				Children: []core.Node{a.adwDropdownMenu(core.Style{}, core.AlignStart, func() string { return locales.AppearanceVariant(cx) }, id, trigger, items...)},

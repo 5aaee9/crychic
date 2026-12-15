@@ -76,44 +76,33 @@ func (a *App) saveExampleScheme(cx *core.Scope) {
 	a.saveSchemeFile(cx, "example"+theme.SchemeFileExt, assets.SchemeExample, locales.AppearanceSchemeExampleSaveFailed)
 }
 
-// schemeExportData encodes family's light and dark pairing centered on
-// selected as a .crychic_theme.yaml file.
+// schemeExportData encodes all variants of family as a .crychic_theme.yaml
+// file, keeping the original family name.
 func (a *App) schemeExportData(family string, selected theme.Variant) (filename string, data []byte, err error) {
 	if selected.ID == "" {
 		return "", nil, theme.ErrNotSchemeFile
 	}
-	var light, dark *theme.Ramp
-	assign := func(v theme.Variant) {
-		r := v.Ramp
-		if v.Dark {
-			dark = &r
-		} else {
-			light = &r
-		}
-	}
-	assign(selected)
-	if otherMembers := a.schemes.Get().Members(family, !selected.Dark); len(otherMembers) > 0 {
-		other := otherMembers[0]
-		if cur := a.variant(!selected.Dark); cur.Family == family {
-			other = cur
-		}
-		assign(other)
-	}
-	name := strings.TrimSpace(selected.Name)
+	name := strings.TrimSpace(family)
 	if name == "" {
-		name = family
+		name = strings.TrimSpace(selected.Name)
 	}
-	if !selected.Custom {
-		name += " Custom"
+	var vs []theme.Variant
+	for _, v := range a.schemes.Get().Variants {
+		if v.Family == family {
+			vs = append(vs, v)
+		}
+	}
+	if len(vs) == 0 {
+		vs = []theme.Variant{selected}
 	}
 	slug := theme.Slug(name)
 	if slug == "" {
-		slug = theme.Slug(family)
+		slug = theme.Slug(selected.Name)
 	}
 	if slug == "" {
 		slug = "scheme"
 	}
-	data, err = theme.FormatFile(name, light, dark)
+	data, err = theme.FormatVariants(vs)
 	if err != nil {
 		return "", nil, err
 	}
@@ -140,9 +129,9 @@ func (a *App) openShareScheme(cx *core.Scope, family string, selected theme.Vari
 	if a.forwardTarget == nil {
 		return
 	}
-	subtitle := strings.TrimSpace(selected.Name)
+	subtitle := strings.TrimSpace(family)
 	if subtitle == "" {
-		subtitle = family
+		subtitle = strings.TrimSpace(selected.Name)
 	}
 	a.forwardTarget.Set(&forwardRequest{
 		EvtTypes: []string{event.EventMessage.Type},
@@ -202,10 +191,22 @@ func (a *App) applyImportedScheme(cx *core.Scope, vs []theme.Variant, targetDark
 		a.showToast(locales.AppearanceSchemeLowContrast(cx, vs[0].Family))
 		return
 	}
+	curID := a.variant(targetDark).ID
+	var picked string
 	for _, v := range vs {
-		if v.Dark == targetDark {
-			a.setScheme(targetDark, v.ID)
+		if v.Dark != targetDark {
+			continue
 		}
+		if v.ID == curID {
+			picked = v.ID
+			break
+		}
+		if picked == "" {
+			picked = v.ID
+		}
+	}
+	if picked != "" {
+		a.setScheme(targetDark, picked)
 	}
 	a.showToast(locales.AppearanceSchemeImported(cx, vs[0].Family))
 }
@@ -368,16 +369,18 @@ func (a *App) importSchemeBytes(data []byte) ([]theme.Variant, error) {
 	if err != nil {
 		return nil, err
 	}
+	slug := theme.Slug(vs[0].Family)
+	// Merge per-variant when an existing custom file for this family already
+	// exists so incremental light/dark or flavor patches do not discard others.
+	merged := mergeCustomSchemeFile(dir, slug, vs)
 	// Re-encode parsed variants so only canonical YAML reaches disk.
-	canonical, err := theme.FormatVariants(vs)
+	canonical, err := theme.FormatVariants(merged)
 	if err != nil {
 		return nil, err
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	// Importing a scheme of the same name again replaces it.
-	slug := theme.Slug(vs[0].Family)
 	if err := os.WriteFile(filepath.Join(dir, slug+theme.SchemeFileExt), canonical, 0o600); err != nil {
 		return nil, err
 	}
@@ -388,8 +391,37 @@ func (a *App) importSchemeBytes(data []byte) ([]theme.Variant, error) {
 	return vs, nil
 }
 
-// removeScheme deletes an imported family; appearances that showed it go
-// back to the default scheme.
+func mergeCustomSchemeFile(dir, slug string, incoming []theme.Variant) []theme.Variant {
+	for _, ext := range []string{theme.SchemeFileExt, ".yaml", ".yml"} {
+		raw, err := os.ReadFile(filepath.Join(dir, slug+ext))
+		if err != nil {
+			continue
+		}
+		existing, err := theme.ParseFile(raw)
+		if err != nil || len(existing) == 0 {
+			break
+		}
+		out := slices.Clone(existing)
+		for _, v := range incoming {
+			replaced := false
+			for i := range out {
+				if out[i].ID == v.ID {
+					out[i] = v
+					replaced = true
+					break
+				}
+			}
+			if !replaced {
+				out = append(out, v)
+			}
+		}
+		return out
+	}
+	return incoming
+}
+
+// removeScheme deletes an imported family; overridden built-in variants
+// revert in place, while custom-only variants fall back to the default.
 func (a *App) removeScheme(cx *core.Scope, family string) {
 	dir, slug := a.customSchemesDir(), theme.Slug(family)
 	for _, ext := range []string{theme.SchemeFileExt, ".yaml", ".yml"} {
@@ -400,11 +432,18 @@ func (a *App) removeScheme(cx *core.Scope, family string) {
 			return
 		}
 	}
+	next := a.loadSchemes()
+	a.schemes.Set(next)
 	for _, dark := range []bool{false, true} {
-		if a.variant(dark).Family == family {
+		var chosen string
+		if dark && a.darkScheme != nil {
+			chosen = a.darkScheme.Get()
+		} else if !dark && a.lightScheme != nil {
+			chosen = a.lightScheme.Get()
+		}
+		if chosen != "" && next.Lookup(chosen, dark).ID != chosen {
 			a.setScheme(dark, "")
 		}
 	}
-	a.schemes.Set(a.loadSchemes())
 	a.showToast(locales.AppearanceSchemeRemoved(cx, family))
 }
