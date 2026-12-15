@@ -150,6 +150,21 @@ func TestNamespacedIdentifiersLiveHere(t *testing.T) {
 	}
 }
 
+func TestVersionFlagsLiveHere(t *testing.T) {
+	for _, src := range moduleSources(t) {
+		ast.Inspect(src.file, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "mautrix" && (sel.Sel.Name == "UnstableFeature" || strings.HasPrefix(sel.Sel.Name, "Feature") || strings.HasPrefix(sel.Sel.Name, "BeeperFeature")) {
+				t.Errorf("%s: declare /versions flags in internal/msc with feature or adopt on their proposal, so the floor check sees them", src.fset.Position(sel.Pos()))
+			}
+			return true
+		})
+	}
+}
+
 var specVersionConst = regexp.MustCompile(`^SpecV1([0-9]+)$`)
 
 func TestSpecChecksAboveFloor(t *testing.T) {

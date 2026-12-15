@@ -98,6 +98,12 @@ func (v *Vendor) define(n Name) Name {
 	return n
 }
 
+// adopt declares f, a /versions flag mautrix already names, as p's.
+func (p *Proposal) adopt(f mautrix.UnstableFeature) mautrix.UnstableFeature {
+	p.features = append(p.features, f)
+	return f
+}
+
 // Write is which forms of a Name Crychic writes.
 type Write uint8
 

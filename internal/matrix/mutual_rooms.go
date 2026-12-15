@@ -18,6 +18,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/msc"
 	"crychic/internal/state"
 )
 
@@ -142,8 +143,8 @@ func isMutualRoomsUnsupported(cli *mautrix.Client, err error) bool {
 	// mautrix returns a plain error without sending an HTTP request when
 	// SpecVersions advertises neither stable v1.19 nor unstable MSC2666.
 	if cli != nil && cli.SpecVersions != nil &&
-		!cli.SpecVersions.Supports(mautrix.FeatureStableMutualRooms) &&
-		!cli.SpecVersions.Supports(mautrix.FeatureUnstableMutualRooms) {
+		!cli.SpecVersions.Supports(msc.MutualRoomsStableFeature) &&
+		!cli.SpecVersions.Supports(msc.MutualRoomsFeature) {
 		return true
 	}
 	return isEndpointUnsupported(err, http.StatusNotImplemented) ||

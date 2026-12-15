@@ -111,8 +111,8 @@ func parseServerCapabilities(caps *mautrix.RespCapabilities, media *mautrix.Resp
 		out.CanSetAvatar = c.SetAvatarURL.IsEnabled()
 		// Per Matrix v1.16, when m.profile_fields is absent, custom profile fields are
 		// supported if /versions advertises v1.16+ or MSC4133.
-		out.CanSetTimeZone = versions.Supports(mautrix.FeatureArbitraryProfileFields) ||
-			versions.Supports(mautrix.FeatureUnstableProfileFields)
+		out.CanSetTimeZone = versions.Supports(msc.ProfileFieldsStableFeature) ||
+			versions.Supports(msc.ProfileFieldsFeature)
 		out.CanSetBio = out.CanSetTimeZone
 		out.CanSetBanner = out.CanSetTimeZone
 	}
