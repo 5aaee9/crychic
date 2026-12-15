@@ -24,6 +24,9 @@ const (
 	chatAtBottomThreshold       = core.Points(8)
 	chatAwayFromBottomThreshold = core.Points(24)
 	chatMinHydrationMsgCount    = 5
+	// chatEmptyTopLoadKey dedups the older-history request of a window that
+	// renders no rows yet, such as a page holding only thread replies.
+	chatEmptyTopLoadKey = "empty-top-load"
 	// chatUnreadDividerViewPos places the unread divider a quarter down the
 	// viewport, keeping a few read messages above it as context.
 	chatUnreadDividerViewPos = 0.25
@@ -741,14 +744,19 @@ func (v *chatView) pageInFlightAtLocked(y core.Points) bool {
 }
 
 func (v *chatView) loadMoreAtTopLocked(caller string) func() {
-	if v.onLoadMoreAtTop == nil || v.model.Len() == 0 || v.layout.viewportH <= 0 {
+	if v.onLoadMoreAtTop == nil || v.layout.viewportH <= 0 {
+		return nil
+	}
+	key := chatEmptyTopLoadKey
+	if v.model.Len() > 0 {
+		key = v.model.Rows[0].Key
+	} else if v.model == nil || !v.model.Source.HasMoreOlder {
 		return nil
 	}
 	nearTop := v.userMoved && v.scrollY <= v.layout.viewportH*chatLoadMoreScreens
 	if !nearTop && v.layout.MaxScrollY() > 0 {
 		return nil
 	}
-	key := v.model.Rows[0].Key
 	if key == "" || key == v.lastLoadStartKey {
 		return nil
 	}

@@ -234,7 +234,7 @@ func nextPaginationCursor(cursor database.TimelineRowID, evts []*database.Event)
 // rendered or history is complete. The chat list asks again only once a new
 // earliest message appears, so stopping earlier would stall it.
 func (s *Service) PaginateOlder(ctx context.Context, roomID id.RoomID) error {
-	if roomID == "" || !s.client.IsLoggedIn() {
+	if s == nil || s.client == nil || roomID == "" || !s.client.IsLoggedIn() {
 		return nil
 	}
 	s.mu.Lock()

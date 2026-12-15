@@ -441,6 +441,30 @@ func TestLoadMoreAtTopWhenRowsFitViewport(t *testing.T) {
 	}
 }
 
+// A window whose loaded events all belong to threads renders no rows, but
+// older main-timeline messages may still exist, so it must load on its own.
+func TestLoadMoreAtTopWhenWindowIsEmpty(t *testing.T) {
+	rid := id.RoomID("!emptyload:example.org")
+	v := newChatView(nil)
+	var loads []id.RoomID
+	v.SetOnLoadMoreAtStart(func(r id.RoomID) { loads = append(loads, r) })
+	v.OnLayout(nil, core.Bounds{Size: core.Size{Width: 800, Height: 600}})
+
+	v.installModel(buildChatTimelineModel(chatTimelineSource{RoomID: rid, HasMoreOlder: true}), true)
+	if len(loads) != 1 || loads[0] != rid {
+		t.Fatalf("loads = %v, want one load for %s", loads, rid)
+	}
+	v.installModel(buildChatTimelineModel(chatTimelineSource{RoomID: rid, HasMoreOlder: true}), true)
+	if len(loads) != 1 {
+		t.Fatalf("empty window loaded again: %d loads", len(loads))
+	}
+
+	v.installModel(buildChatTimelineModel(chatTimelineSource{RoomID: rid}), true)
+	if len(loads) != 1 {
+		t.Fatalf("exhausted empty window loaded: %d loads", len(loads))
+	}
+}
+
 func TestChatPageFailureCooldown(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		for _, delay := range []time.Duration{0, 250 * time.Millisecond, 2 * time.Second} {
