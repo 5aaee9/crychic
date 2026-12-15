@@ -811,7 +811,7 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) 
 }
 
 func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
-	isSelected := func() bool { return a.selectedRoom.Get() == item().ID }
+	isSelected := func() bool { return a.listSelectedRoom() == item().ID }
 
 	// Mixed-script text can measure differently when bold changes where it
 	// truncates. Reserve each line independently of the visible glyphs.
@@ -826,7 +826,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 	}
 
 	row := core.View{
-		OnPress: func(core.PressEvent) { a.selectRoom(item().ID) },
+		OnPress: func(core.PressEvent) { a.openRoom(item().ID) },
 		StyleFunc: func() core.Style {
 			p := a.roles()
 			bg := core.Transparent

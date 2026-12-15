@@ -88,7 +88,7 @@ func (a *App) leftBannerIcon(lr state.LeftRoom) *core.SVG {
 // leftRoomRow renders one archived left room or space in the Home sidebar.
 func (a *App) leftRoomRow(cx *core.Scope, item func() state.LeftRoom) core.Node {
 	isSelected := func() bool {
-		return a.selectedInvite.Get() == "" && a.selectedRoom.Get() == item().ID
+		return a.selectedInvite.Get() == "" && a.listSelectedRoom() == item().ID
 	}
 	avatarRadius := core.Points(999)
 	if core.Untracked(cx, func() bool { return item().IsSpace }) {
@@ -112,7 +112,7 @@ func (a *App) leftRoomRow(cx *core.Scope, item func() state.LeftRoom) core.Node 
 				a.openDetails(cx, lr.ID)
 				return
 			}
-			a.selectRoom(lr.ID)
+			a.openRoom(lr.ID)
 		},
 		StyleFunc: func() core.Style {
 			p := a.roles()

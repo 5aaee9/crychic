@@ -97,7 +97,9 @@ func TestMultiAccountSwitcherSwitchesAndIsolatesState(t *testing.T) {
 	drv.Find("id:account-switcher-unread-badge >> text:2")
 
 	// Open Alpha Room and type an unsent draft; also set Alice's room sort to Name.
+	// The rooms never load here, so each opens once the hold runs out.
 	drv.Press("text:Alpha Room")
+	drv.Advance(roomOpenHoldMax)
 	drv.Settle()
 	a.composer.text.Set("draft for alice")
 	a.setRoomSort(config.RoomSortName)
@@ -131,6 +133,7 @@ func TestMultiAccountSwitcherSwitchesAndIsolatesState(t *testing.T) {
 
 	// Open Beta Room and write Bob's draft.
 	drv.Press("text:Beta Room")
+	drv.Advance(roomOpenHoldMax)
 	drv.Settle()
 	a.composer.text.Set("draft for bob")
 	drv.Settle()

@@ -378,6 +378,7 @@ func (a *App) restoreAccountWorkspace(accountID string, svc *matrix.Service) {
 	if a.selectedInvite != nil {
 		a.selectedInvite.Set(invite)
 	}
+	a.cancelOpenRoom()
 	if a.selectedRoom != nil {
 		a.selectedRoom.Set(room)
 	}

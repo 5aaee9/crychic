@@ -64,6 +64,13 @@ type App struct {
 	initialRoom id.RoomID
 	drafts      map[id.RoomID]string
 
+	// pendingRoom is the room picked from the list while it loads
+	// (room_open.go); roomOpenSeq invalidates its timeout.
+	pendingRoom *core.Signal[id.RoomID]
+	roomOpenSeq uint64
+	// loadRoomFn replaces Service.EnsureRoomLoaded in tests.
+	loadRoomFn func(context.Context, id.RoomID)
+
 	// Navigation hooks wired by App shell so lower UI modules never depend on shell methods.
 	onSelectSpace  func(id.RoomID)
 	onSelectRoom   func(id.RoomID)
@@ -694,6 +701,9 @@ func (a *App) cleanupForgottenRoomUI(rid id.RoomID) {
 	if a.selectedSpace != nil && a.selectedSpace.GetUntracked() == rid {
 		a.selectSpace(state.SpaceIDHome)
 	}
+	if a.pendingRoom != nil && a.pendingRoom.GetUntracked() == rid {
+		a.cancelOpenRoom()
+	}
 	if a.selectedRoom != nil && a.selectedRoom.GetUntracked() == rid {
 		a.deselectRoom()
 		if a.mobilePane != nil && a.isCompact() {
@@ -790,6 +800,7 @@ func (a *App) syncUIOnStateChange() {
 
 // deselectRoom leaves the open room, keeping its draft, so the main pane is blank.
 func (a *App) deselectRoom() {
+	a.cancelOpenRoom()
 	prev := a.selectedRoom.Get()
 	if prev == "" {
 		return
@@ -818,6 +829,7 @@ func (a *App) selectRoom(roomID id.RoomID) {
 	if roomID == "" {
 		return
 	}
+	a.cancelOpenRoom()
 	a.selectedInvite.Set("")
 	a.closeRoomNotification(roomID)
 	prev := a.selectedRoom.Get()
@@ -954,6 +966,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	}
 	a.selectedSpace = core.NewSignal(cx, initialSpace)
 	a.selectedRoom = core.NewSignal(cx, initialRoom)
+	a.pendingRoom = core.NewSignal[id.RoomID](cx, "")
 	a.selectedInvite = core.NewSignal[id.RoomID](cx, "")
 	a.rightPane = core.NewSignal(cx, initialRightPane)
 	a.rightPopup = core.NewSignal(cx, "")
@@ -1088,6 +1101,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.syncDeviceNotifications(cx)
 	a.showBadge(cx)
 	a.trackIdle(cx)
+	a.bindRoomOpen(cx)
 
 	a.prof.Record(uiprof.ActorUI, "startup.root_mounted", string(initialRoom), map[string]any{
 		"initial_space": string(initialSpace),
