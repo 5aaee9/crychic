@@ -349,7 +349,7 @@ var (
 	// GetTurnServers returns TURN server credentials from the homeserver.
 	GetTurnServers = &CommandSpecWithoutRequest[*mautrix.RespTurnServer]{Name: ReqGetTurnServers}
 	// GetRTCTransports returns MatrixRTC transports from the homeserver.
-	GetRTCTransports               = &CommandSpecWithoutRequest[*mautrix.RespRTCTransports]{Name: ReqGetRTCTransports}
+	GetRTCTransports               = &CommandSpecWithoutRequest[*RespRTCTransports]{Name: ReqGetRTCTransports}
 	RTCLivekitGetToken             = &CommandSpec[*mautrix.ReqRTCLivekitGetToken, *mautrix.RespRTCLivekitGetToken]{Name: ReqRTCLivekitGetToken}
 	RTCLivekitDelegateDelayedLeave = &CommandSpec[*mautrix.ReqRTCLivekitDelegateDelayedLeave, *mautrix.RespRTCLivekitDelegateDelayedLeave]{Name: ReqRTCLivekitDelegateDelayedLeave}
 	// GetMediaConfig returns the homeserver's media repository configuration (e.g. upload size limit)

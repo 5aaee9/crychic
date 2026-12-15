@@ -164,7 +164,7 @@ func (s *Service) encryptForRoom(ctx context.Context, roomID id.RoomID, evtType 
 // which describes it, under the delay ID the homeserver returns.
 func (s *Service) scheduleMessage(ctx context.Context, api DelayedEventsAPI, msg state.ScheduledMessage, evtType event.Type, payload any, delay time.Duration) error {
 	txnID := "crychic-delay-" + s.client.Client.TxnID()
-	delayID, err := scheduleDelayedEvent(ctx, s.client.Client, api, msg.RoomID, evtType, payload, delay, txnID)
+	delayID, err := scheduleDelayedEvent(ctx, s.client.Client, api, msg.RoomID, evtType, payload, delay, 0, txnID)
 	if err != nil {
 		return err
 	}

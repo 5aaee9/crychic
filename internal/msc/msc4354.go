@@ -3,7 +3,7 @@
 
 package msc
 
-var MSC4354 = register(Proposal{Number: 4354, Title: "Sticky Events", Status: Unreleased}).uses("UnstableStickyDuration")
+var MSC4354 = register(Proposal{Number: 4354, Title: "Sticky Events", Status: Unreleased})
 
 var (
 	// StickyObject is the event key of the sticky object.
@@ -13,6 +13,9 @@ var (
 	// StickyRemaining is the unsigned key of how long, in milliseconds, the
 	// homeserver still counts an event as sticky.
 	StickyRemaining = MSC4354.define(Name{Stable: "sticky_duration_remaining_ms", Unstable: "msc4354_sticky_duration_ttl_ms"})
+
+	// StickyDuration is the send query parameter that makes an event sticky.
+	StickyDuration = MSC4354.define(Name{Stable: "sticky_duration_ms", Unstable: "org.matrix.msc4354.sticky_duration_ms"})
 
 	// StickyEventsFeature is the /versions flag of sticky events.
 	StickyEventsFeature = MSC4354.feature("org.matrix.msc4354")

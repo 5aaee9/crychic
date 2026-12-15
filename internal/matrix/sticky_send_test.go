@@ -38,6 +38,9 @@ func TestSendStickyEvent(t *testing.T) {
 	svc := newHicliTestService(t, rec)
 	svc.client.Client.SpecVersions = &mautrix.RespVersions{UnstableFeatures: map[string]bool{"org.matrix.msc4354": true}}
 	ctx := context.Background()
+	if err := svc.client.DB.Room.CreateRow(ctx, "!room:example.org"); err != nil {
+		t.Fatal(err)
+	}
 
 	evtID, err := svc.SendStickyEvent(ctx, "!room:example.org", "m.rtc.member", map[string]any{"sticky_key": "LAPTOP"}, 5*time.Minute)
 	if err != nil || evtID != "$sent" {

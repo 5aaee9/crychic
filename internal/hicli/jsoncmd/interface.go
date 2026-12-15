@@ -78,7 +78,7 @@ type GomuksAPI interface {
 	RegisterPush(ctx context.Context, params *database.PushRegistration) error
 	ListenToDevice(ctx context.Context, listen bool) (bool, error)
 	GetTurnServers(ctx context.Context) (*mautrix.RespTurnServer, error)
-	GetRTCTransports(ctx context.Context) (*mautrix.RespRTCTransports, error)
+	GetRTCTransports(ctx context.Context) (*RespRTCTransports, error)
 	RTCLivekitGetToken(ctx context.Context, req *mautrix.ReqRTCLivekitGetToken) (*mautrix.RespRTCLivekitGetToken, error)
 	RTCLivekitDelegateDelayedLeave(ctx context.Context, req *mautrix.ReqRTCLivekitDelegateDelayedLeave) (*mautrix.RespRTCLivekitDelegateDelayedLeave, error)
 	GetMediaConfig(ctx context.Context) (*mautrix.RespMediaConfig, error)

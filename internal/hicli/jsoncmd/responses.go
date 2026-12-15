@@ -114,3 +114,15 @@ type GetProfileResponse struct {
 	Profile *mautrix.RespUserProfile `json:"profile"`
 	Bio     *ProfileBio              `json:"bio,omitempty"`
 }
+
+// RTCTransport is a MatrixRTC transport the homeserver offers (Matrix v1.20).
+type RTCTransport struct {
+	Type string `json:"type"`
+	// URL is the SFU's WebSocket URL for m.livekit.
+	URL        string `json:"url,omitempty"`
+	ServiceURL string `json:"livekit_service_url,omitempty"`
+}
+
+type RespRTCTransports struct {
+	Transports []RTCTransport `json:"transports"`
+}

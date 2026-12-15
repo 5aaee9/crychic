@@ -232,18 +232,7 @@ func (h *JSONAPI) SendEvent(ctx context.Context, params *jsoncmd.SendEventParams
 }
 
 func (h *JSONAPI) SendStickyEvent(ctx context.Context, params *jsoncmd.SendStickyEventParams) (id.EventID, error) {
-	resp, err := h.HiClient.Client.SendMessageEvent(ctx, params.RoomID, params.EventType, params.Content, mautrix.ReqSendEvent{
-		UnstableDelay:          params.Delay.Duration,
-		UnstableStickyDuration: params.StickyDuration.Duration,
-	})
-	if err != nil {
-		return "", err
-	} else if resp == nil {
-		return "", fmt.Errorf("empty send event response")
-	} else if resp.UnstableDelayID != "" {
-		return id.EventID(resp.UnstableDelayID), nil
-	}
-	return resp.EventID, nil
+	return h.HiClient.SendStickyEvent(ctx, params.RoomID, params.EventType, params.Content, params.StickyDuration.Duration, params.Delay.Duration)
 }
 
 func (h *JSONAPI) ResendEvent(ctx context.Context, params *jsoncmd.ResendEventParams) (*database.Event, error) {
@@ -817,16 +806,16 @@ func (h *JSONAPI) GetTurnServers(ctx context.Context) (*mautrix.RespTurnServer, 
 	return h.Client.TurnServer(ctx)
 }
 
-func (h *JSONAPI) GetRTCTransports(ctx context.Context) (*mautrix.RespRTCTransports, error) {
-	return h.Client.RTCTransports(ctx)
+func (h *JSONAPI) GetRTCTransports(ctx context.Context) (*jsoncmd.RespRTCTransports, error) {
+	return h.HiClient.RTCTransports(ctx)
 }
 
 func (h *JSONAPI) RTCLivekitGetToken(ctx context.Context, req *mautrix.ReqRTCLivekitGetToken) (*mautrix.RespRTCLivekitGetToken, error) {
-	return h.Client.RTCLivekitGetToken(ctx, req)
+	return h.HiClient.RTCLivekitGetToken(ctx, req)
 }
 
 func (h *JSONAPI) RTCLivekitDelegateDelayedLeave(ctx context.Context, req *mautrix.ReqRTCLivekitDelegateDelayedLeave) (*mautrix.RespRTCLivekitDelegateDelayedLeave, error) {
-	return h.Client.RTCLivekitDelegateDelayedLeave(ctx, req)
+	return h.HiClient.RTCLivekitDelegateDelayedLeave(ctx, req)
 }
 
 func (h *JSONAPI) GetMediaConfig(ctx context.Context) (*mautrix.RespMediaConfig, error) {

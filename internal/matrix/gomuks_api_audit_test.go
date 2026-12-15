@@ -98,6 +98,7 @@ func TestGomuksAPIAudit(t *testing.T) {
 		"PublishRoom":                    {used, "room_settings.go"},
 		"PurgeLeftRoom":                  {used, "left.go and details.go"},
 		"RTCLivekitDelegateDelayedLeave": {skipped, "No LiveKit calls"},
+		"RTCTransports":                  {skipped, "GetRTCTransports is the JSON wrapper around it"},
 		"RTCLivekitGetToken":             {skipped, "No LiveKit calls"},
 		"RedactEvent":                    {skipped, "client_send.go uses mautrix redaction directly"},
 		"RegisterHomeserverPush":         {skipped, "Desktop notifications use the running sync session"},

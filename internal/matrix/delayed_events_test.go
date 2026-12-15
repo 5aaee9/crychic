@@ -89,7 +89,7 @@ func TestScheduleDelayedEventPaths(t *testing.T) {
 				_ = json.NewEncoder(w).Encode(map[string]string{"delay_id": "syd_abc"})
 			})
 			got, err := scheduleDelayedEvent(context.Background(), cli, tt.api, "!room:example.org", event.EventMessage,
-				map[string]any{"body": "hi"}, 90*time.Second, "txn1")
+				map[string]any{"body": "hi"}, 90*time.Second, 0, "txn1")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -117,10 +117,10 @@ func TestScheduleDelayedEventRejectsWithoutCalling(t *testing.T) {
 		t.Error("unexpected request")
 	})
 	ctx := context.Background()
-	if _, err := scheduleDelayedEvent(ctx, cli, DelayedEventsUnsupported, "!r:x", event.EventMessage, map[string]any{}, time.Minute, "t"); !errors.Is(err, ErrDelayedEventsUnsupported) {
+	if _, err := scheduleDelayedEvent(ctx, cli, DelayedEventsUnsupported, "!r:x", event.EventMessage, map[string]any{}, time.Minute, 0, "t"); !errors.Is(err, ErrDelayedEventsUnsupported) {
 		t.Errorf("unsupported: err = %v", err)
 	}
-	if _, err := scheduleDelayedEvent(ctx, cli, DelayedEventsStable, "!r:x", event.EventMessage, map[string]any{}, 0, "t"); !errors.Is(err, ErrDelayTooLarge) {
+	if _, err := scheduleDelayedEvent(ctx, cli, DelayedEventsStable, "!r:x", event.EventMessage, map[string]any{}, 0, 0, "t"); !errors.Is(err, ErrDelayTooLarge) {
 		t.Errorf("zero delay: err = %v", err)
 	}
 	if len(*reqs) != 0 {
@@ -149,7 +149,7 @@ func TestScheduleDelayedEventErrors(t *testing.T) {
 				}
 				writeMatrixError(w, tt.status, tt.code, "no")
 			})
-			_, err := scheduleDelayedEvent(context.Background(), cli, DelayedEventsStable, "!r:x", event.EventMessage, map[string]any{}, time.Minute, "t")
+			_, err := scheduleDelayedEvent(context.Background(), cli, DelayedEventsStable, "!r:x", event.EventMessage, map[string]any{}, time.Minute, 0, "t")
 			if !errors.Is(err, tt.want) {
 				t.Errorf("err = %v, want %v", err, tt.want)
 			}
@@ -165,7 +165,7 @@ func TestScheduleDelayedEventMissingDelayID(t *testing.T) {
 	cli, _ := newDelayedEventsTestClient(t, func(w http.ResponseWriter, _ delayedRequest) {
 		_, _ = io.WriteString(w, `{}`)
 	})
-	if _, err := scheduleDelayedEvent(context.Background(), cli, DelayedEventsStable, "!r:x", event.EventMessage, map[string]any{}, time.Minute, "t"); err == nil {
+	if _, err := scheduleDelayedEvent(context.Background(), cli, DelayedEventsStable, "!r:x", event.EventMessage, map[string]any{}, time.Minute, 0, "t"); err == nil {
 		t.Error("expected an error when the server returns no delay ID")
 	}
 }
@@ -326,5 +326,23 @@ func TestDelayedEventsCallsNeedDelayID(t *testing.T) {
 	}
 	if _, err := lookupDelayedEvent(context.Background(), cli, DelayedEventsStable, empty); !errors.Is(err, ErrDelayedEventNotFound) {
 		t.Errorf("lookup: err = %v", err)
+	}
+}
+
+func TestScheduleStickyDelayedEvent(t *testing.T) {
+	cli, reqs := newDelayedEventsTestClient(t, func(w http.ResponseWriter, _ delayedRequest) {
+		_ = json.NewEncoder(w).Encode(map[string]string{"delay_id": "d"})
+	})
+	if _, err := scheduleDelayedEvent(t.Context(), cli, DelayedEventsStable, "!r:x", event.Type{Type: "m.rtc.member", Class: event.MessageEventType}, map[string]any{}, time.Minute, time.Hour, "t"); err != nil {
+		t.Fatal(err)
+	}
+	if got := (*reqs)[0].query; got != "org.matrix.msc4354.sticky_duration_ms=3600000" {
+		t.Errorf("stable API query %q", got)
+	}
+	if _, err := scheduleDelayedEvent(t.Context(), cli, DelayedEventsLegacy, "!r:x", event.Type{Type: "m.rtc.member", Class: event.MessageEventType}, map[string]any{}, time.Minute, time.Hour, "t"); err != nil {
+		t.Fatal(err)
+	}
+	if got := (*reqs)[1].query; got != "org.matrix.msc4140.delay=60000&org.matrix.msc4354.sticky_duration_ms=3600000" {
+		t.Errorf("legacy query %q", got)
 	}
 }

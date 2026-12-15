@@ -14,6 +14,8 @@ var (
 	DelayedEventsCapability = MSC4140.define(Name{Stable: "m.delayed_events", Unstable: delayedEventsPrefix + ".delayed_events"})
 	// DelayedEventsEndpoint is the unstable endpoint prefix.
 	DelayedEventsEndpoint = MSC4140.define(Name{Unstable: delayedEventsPrefix})
+	// DelayQuery is the send query parameter that delays an event.
+	DelayQuery = MSC4140.define(Name{Unstable: delayedEventsPrefix + ".delay"})
 	// DelayTooLarge is the error code for a delay beyond the server's limit.
 	DelayTooLarge = MSC4140.define(Name{Stable: "M_DELAY_TOO_LARGE", Unstable: "ORG.MATRIX.MSC4140_DELAY_TOO_LARGE"})
 

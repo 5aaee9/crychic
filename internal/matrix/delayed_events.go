@@ -14,6 +14,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/hicli"
 	"crychic/internal/msc"
 )
 
@@ -76,8 +77,7 @@ type respScheduleDelayedEvent struct {
 
 // scheduleDelayedEvent asks the homeserver to send a message event of
 // evtType with content into roomID after delay, and returns its delay ID.
-// content must already be encrypted where the room needs it. txnID makes a
-// retried request idempotent.
+// A positive sticky keeps the sent event sticky that long; txnID makes retries idempotent.
 func scheduleDelayedEvent(
 	ctx context.Context,
 	cli *mautrix.Client,
@@ -85,7 +85,7 @@ func scheduleDelayedEvent(
 	roomID id.RoomID,
 	evtType event.Type,
 	content any,
-	delay time.Duration,
+	delay, sticky time.Duration,
 	txnID string,
 ) (id.DelayID, error) {
 	if delay <= 0 {
@@ -98,19 +98,15 @@ func scheduleDelayedEvent(
 	var err error
 	switch api {
 	case DelayedEventsLegacy:
-		var resp *mautrix.RespSendEvent
-		resp, err = cli.SendMessageEvent(ctx, roomID, evtType, content, mautrix.ReqSendEvent{
-			TransactionID: txnID,
-			UnstableDelay: delay,
-			DontEncrypt:   true,
-		})
-		if resp != nil {
-			delayID = resp.UnstableDelayID
-		}
+		// mautrix's sender always sends MSC4354's parameter, so the query is built here.
+		var resp mautrix.RespSendEvent
+		url := cli.BuildURLWithQuery(mautrix.ClientURLPath{"v3", "rooms", roomID, "send", evtType.String(), txnID}, hicli.StickyQuery(sticky, delay))
+		_, err = cli.MakeRequest(ctx, http.MethodPut, url, content, &resp)
+		delayID = resp.UnstableDelayID
 	case DelayedEventsUnstable, DelayedEventsStable:
 		path := append(delayedEventsPrefix(api, true), "rooms", roomID, "delayed_event", evtType.String(), txnID)
 		var resp respScheduleDelayedEvent
-		_, err = cli.MakeRequest(ctx, http.MethodPut, cli.BuildClientURL(path...), &reqScheduleDelayedEvent{
+		_, err = cli.MakeRequest(ctx, http.MethodPut, cli.BuildURLWithQuery(mautrix.ClientURLPath(path), hicli.StickyQuery(sticky, 0)), &reqScheduleDelayedEvent{
 			DelayMS: delay.Milliseconds(),
 			Content: content,
 		}, &resp)
