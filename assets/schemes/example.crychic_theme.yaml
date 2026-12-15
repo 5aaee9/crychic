@@ -1,11 +1,13 @@
 # Crychic color scheme example. Import it from Settings > Interface > Import
 # Scheme…, or copy it and change the colors.
 #
-# A scheme has a name and a light palette, a dark palette, or both. Each
-# palette names all 26 of Catppuccin's colors as #rrggbb. Crychic derives
-# cards, popovers, fields, hover and selection tints, and the contrast
-# levels from them. Besides the roles noted below, blue, sapphire, teal, green, peach, maroon, pink, mauve, lavender, yellow
-# tell users and rooms apart.
+# A scheme has a name and a light palette, a dark palette, or both (or a
+# variants list with flavor, dark, and colors for multiple variants of the
+# same appearance). Each palette names Catppuccin's 26 colors as #rrggbb, or
+# patches a subset of slots on top of a matching built-in scheme or inherit
+# base. Optional soft/hard blocks override contrast tails, and optional roles
+# override derived UI role colors (#rrggbb or #rrggbbaa). Using a built-in
+# name overrides matching built-in variants when imported.
 name: Example
 dark:
   rosewater: "#f5e0dc"

@@ -36,30 +36,20 @@ const maxSchemeNameRunes = 64
 // ErrNotSchemeFile reports a file that is not a color scheme file.
 var ErrNotSchemeFile = errors.New("not a color scheme file")
 
-// ParseFile reads a color scheme file: YAML with a name and, for light,
-// dark or both, every slot of a ramp by its Catppuccin name as #rrggbb.
-//
-//	name: Harbor
-//	dark:
-//	  rosewater: "#f5e0dc"
-//	  # … every slot …
-//	  crust: "#11111b"
-//
-// The blue slot is the scheme's accent.
-func decodeSchemeYAML(data []byte, dst any) error {
+func decodeSchemeYAML(data []byte) (*yaml.Node, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	var doc yaml.Node
 	if err := dec.Decode(&doc); err != nil {
-		return err
+		return nil, err
 	}
 	var extra yaml.Node
 	if err := dec.Decode(&extra); err != io.EOF {
-		return errors.New("unexpected second YAML document")
+		return nil, errors.New("unexpected second YAML document")
 	}
 	if err := rejectYAMLAliases(&doc); err != nil {
-		return err
+		return nil, err
 	}
-	return doc.Decode(dst)
+	return &doc, nil
 }
 
 func rejectYAMLAliases(n *yaml.Node) error {
@@ -84,45 +74,362 @@ func validSchemeName(name string) bool {
 	return !strings.ContainsFunc(name, unicode.IsControl)
 }
 
-func ParseFile(data []byte) ([]Variant, error) {
-	var f struct {
-		Name  string            `yaml:"name"`
-		Light map[string]string `yaml:"light"`
-		Dark  map[string]string `yaml:"dark"`
+func mappingEntries(n *yaml.Node) ([]*yaml.Node, error) {
+	if n.Kind == yaml.DocumentNode && len(n.Content) == 1 {
+		n = n.Content[0]
 	}
-	if err := decodeSchemeYAML(data, &f); err != nil {
+	if n.Kind != yaml.MappingNode {
+		return nil, errors.New("expected a YAML mapping")
+	}
+	return n.Content, nil
+}
+
+func checkKnownKeys(n *yaml.Node, allowed ...string) error {
+	entries, err := mappingEntries(n)
+	if err != nil {
+		return err
+	}
+	for i := 0; i < len(entries); i += 2 {
+		key := entries[i].Value
+		if !slices.Contains(allowed, key) {
+			return fmt.Errorf("unknown field %q", key)
+		}
+	}
+	return nil
+}
+
+type variantSpec struct {
+	flavor  string
+	dark    *bool
+	inherit string
+	colors  map[string]string
+	soft    map[string]string
+	hard    map[string]string
+	roles   map[string]string
+}
+
+func parseVariantBlock(n *yaml.Node, dark bool) (variantSpec, error) {
+	entries, err := mappingEntries(n)
+	if err != nil {
+		return variantSpec{}, err
+	}
+	d := dark
+	spec := variantSpec{dark: &d}
+	var rawColors map[string]string
+	inline := make(map[string]string)
+
+	for i := 0; i < len(entries); i += 2 {
+		key, val := entries[i].Value, entries[i+1]
+		switch key {
+		case "flavor":
+			if err := val.Decode(&spec.flavor); err != nil {
+				return variantSpec{}, err
+			}
+		case "inherit":
+			if err := val.Decode(&spec.inherit); err != nil {
+				return variantSpec{}, err
+			}
+		case "colors":
+			if err := val.Decode(&rawColors); err != nil {
+				return variantSpec{}, err
+			}
+		case "soft":
+			if err := val.Decode(&spec.soft); err != nil {
+				return variantSpec{}, err
+			}
+		case "hard":
+			if err := val.Decode(&spec.hard); err != nil {
+				return variantSpec{}, err
+			}
+		case "roles":
+			if err := val.Decode(&spec.roles); err != nil {
+				return variantSpec{}, err
+			}
+		default:
+			if _, ok := slotIndex(key); !ok {
+				return variantSpec{}, fmt.Errorf("unknown slot %q", key)
+			}
+			var hex string
+			if err := val.Decode(&hex); err != nil {
+				return variantSpec{}, err
+			}
+			inline[key] = hex
+		}
+	}
+	if rawColors != nil && len(inline) > 0 {
+		return variantSpec{}, errors.New("cannot mix colors and inline slots")
+	}
+	if rawColors != nil {
+		spec.colors = rawColors
+	} else if len(inline) > 0 {
+		spec.colors = inline
+	}
+	return spec, nil
+}
+
+func parseVariantListItem(n *yaml.Node) (variantSpec, error) {
+	if err := checkKnownKeys(n, "flavor", "dark", "inherit", "colors", "soft", "hard", "roles"); err != nil {
+		return variantSpec{}, err
+	}
+	var raw struct {
+		Flavor  string            `yaml:"flavor"`
+		Dark    *bool             `yaml:"dark"`
+		Inherit string            `yaml:"inherit"`
+		Colors  map[string]string `yaml:"colors"`
+		Soft    map[string]string `yaml:"soft"`
+		Hard    map[string]string `yaml:"hard"`
+		Roles   map[string]string `yaml:"roles"`
+	}
+	if err := n.Decode(&raw); err != nil {
+		return variantSpec{}, err
+	}
+	return variantSpec{
+		flavor:  raw.Flavor,
+		dark:    raw.Dark,
+		inherit: raw.Inherit,
+		colors:  raw.Colors,
+		soft:    raw.Soft,
+		hard:    raw.Hard,
+		roles:   raw.Roles,
+	}, nil
+}
+
+// ParseFile reads a color scheme file: YAML with a name and light/dark
+// palettes or a variants list, supporting optional flavor, inherit, soft/hard
+// contrast tails, role overrides, and partial slot patches.
+func ParseFile(data []byte) ([]Variant, error) {
+	doc, err := decodeSchemeYAML(data)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrNotSchemeFile, err)
+	}
+	if err := checkKnownKeys(doc, "name", "inherit", "light", "dark", "variants"); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrNotSchemeFile, err)
+	}
+	var f struct {
+		Name     string      `yaml:"name"`
+		Inherit  string      `yaml:"inherit"`
+		Light    yaml.Node   `yaml:"light"`
+		Dark     yaml.Node   `yaml:"dark"`
+		Variants []yaml.Node `yaml:"variants"`
+	}
+	if err := doc.Decode(&f); err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrNotSchemeFile, err)
 	}
 	name := strings.TrimSpace(f.Name)
 	slug := Slug(name)
-	if !validSchemeName(name) || slug == "" || (f.Light == nil && f.Dark == nil) {
-		return nil, fmt.Errorf("%w: it needs a name and a light or dark palette", ErrNotSchemeFile)
+	hasLight := f.Light.Kind != 0
+	hasDark := f.Dark.Kind != 0
+	if !validSchemeName(name) || slug == "" || (!hasLight && !hasDark && len(f.Variants) == 0) {
+		return nil, fmt.Errorf("%w: it needs a name and at least one palette or variant", ErrNotSchemeFile)
 	}
-	if Builtin.hasBuiltinName(name) {
-		return nil, fmt.Errorf("%w: %q names a built-in scheme", ErrNotSchemeFile, name)
-	}
-	out := make([]Variant, 0, 2)
+
+	var specs []variantSpec
 	for _, part := range []struct {
-		dark  bool
-		slots map[string]string
-	}{{true, f.Dark}, {false, f.Light}} {
-		if part.slots == nil {
+		dark    bool
+		present bool
+		node    *yaml.Node
+	}{{true, hasDark, &f.Dark}, {false, hasLight, &f.Light}} {
+		if !part.present {
 			continue
 		}
-		ramp, err := parseRamp(part.slots)
+		spec, err := parseVariantBlock(part.node, part.dark)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrNotSchemeFile, err)
+		}
+		specs = append(specs, spec)
+	}
+	for i := range f.Variants {
+		spec, err := parseVariantListItem(&f.Variants[i])
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrNotSchemeFile, err)
+		}
+		specs = append(specs, spec)
+	}
+
+	out := make([]Variant, 0, len(specs))
+	seen := make(map[string]bool, len(specs))
+	for _, spec := range specs {
+		v, err := resolveVariantSpec(name, f.Inherit, spec, out)
 		if err != nil {
 			return nil, err
 		}
-		id := "custom-" + slug + "-light"
-		if part.dark {
-			id = "custom-" + slug + "-dark"
+		if seen[v.ID] {
+			return nil, fmt.Errorf("%w: duplicate variant %q", ErrNotSchemeFile, v.ID)
 		}
-		if ramp[Base].Dark() != part.dark {
-			return nil, fmt.Errorf("%w: the %s palette's base is not %s", ErrNotSchemeFile, appearanceName(part.dark), appearanceName(part.dark))
-		}
-		out = append(out, Variant{ID: id, Name: name, Family: name, Dark: part.dark, Ramp: ramp, Custom: true})
+		seen[v.ID] = true
+		out = append(out, v)
 	}
 	return out, nil
+}
+
+func resolveVariantSpec(family, defaultInherit string, spec variantSpec, parsed []Variant) (Variant, error) {
+	flavor := strings.TrimSpace(spec.flavor)
+	if flavor != "" && (!validSchemeName(flavor) || Slug(flavor) == "") {
+		return Variant{}, fmt.Errorf("%w: invalid flavor %q", ErrNotSchemeFile, spec.flavor)
+	}
+	inheritRef := strings.TrimSpace(spec.inherit)
+	if inheritRef == "" {
+		inheritRef = strings.TrimSpace(defaultInherit)
+	}
+
+	var dark bool
+	var base Variant
+	var hasBase bool
+
+	if inheritRef != "" {
+		base, hasBase = findInheritBase(inheritRef, flavor, spec.dark, parsed)
+		if !hasBase {
+			return Variant{}, fmt.Errorf("%w: unknown inherit base %q", ErrNotSchemeFile, inheritRef)
+		}
+		if spec.dark != nil {
+			dark = *spec.dark
+		} else {
+			dark = base.Dark
+		}
+	} else {
+		if spec.dark == nil {
+			return Variant{}, fmt.Errorf("%w: variant %q must specify dark", ErrNotSchemeFile, flavor)
+		}
+		dark = *spec.dark
+	}
+
+	hasFullRamp := len(spec.colors) == len(slotNames)
+	if !hasBase && !hasFullRamp {
+		probe := Variant{Name: family, Family: family, Flavor: flavor, Dark: dark}
+		if b, ok := (Registry{Variants: parsed}).MatchVariant(probe); ok {
+			base, hasBase = b, true
+		} else if b, ok := Builtin.MatchVariant(probe); ok {
+			base, hasBase = b, true
+		}
+	}
+
+	var ramp Ramp
+	var err error
+	if hasBase {
+		ramp = base.Ramp
+		if len(spec.colors) > 0 {
+			ramp, err = patchRamp(ramp, spec.colors)
+			if err != nil {
+				return Variant{}, err
+			}
+		}
+	} else {
+		ramp, err = parseRamp(spec.colors)
+		if err != nil {
+			return Variant{}, err
+		}
+	}
+	if ramp[Base].Dark() != dark {
+		return Variant{}, fmt.Errorf("%w: the %s palette's base is not %s", ErrNotSchemeFile, appearanceName(dark), appearanceName(dark))
+	}
+
+	var soft, hard []core.Color
+	var overrides RoleOverrides
+	if hasBase && (!hasFullRamp || inheritRef != "") {
+		soft = slices.Clone(base.Soft)
+		hard = slices.Clone(base.Hard)
+		overrides = base.Overrides
+	}
+	if spec.soft != nil {
+		soft, err = parseTail(spec.soft, ramp, soft)
+		if err != nil {
+			return Variant{}, err
+		}
+	}
+	if spec.hard != nil {
+		hard, err = parseTail(spec.hard, ramp, hard)
+		if err != nil {
+			return Variant{}, err
+		}
+	}
+	if spec.roles != nil {
+		if err := parseRoles(&overrides, spec.roles); err != nil {
+			return Variant{}, err
+		}
+	}
+
+	v := Variant{
+		Name:      family,
+		Family:    family,
+		Flavor:    flavor,
+		Dark:      dark,
+		Ramp:      ramp,
+		Soft:      soft,
+		Hard:      hard,
+		Overrides: overrides,
+		Custom:    true,
+	}
+	if matched, ok := Builtin.MatchVariant(v); ok {
+		v.ID = matched.ID
+		v.Family = matched.Family
+		v.Name = matched.Name
+		if v.Flavor == "" {
+			v.Flavor = matched.Flavor
+		}
+	} else {
+		v.ID = customVariantID(family, flavor, dark)
+		if canonical := canonicalFamilyName(family); canonical != "" {
+			v.Family = canonical
+		}
+		if flavor != "" && !strings.EqualFold(v.Family, flavor) {
+			v.Name = v.Family + " " + flavor
+		} else {
+			v.Name = v.Family
+		}
+	}
+	return v, nil
+}
+
+func canonicalFamilyName(family string) string {
+	for _, v := range Builtin.Variants {
+		if sameSchemeName(v.Family, family) {
+			return v.Family
+		}
+	}
+	return ""
+}
+
+func customVariantID(family, flavor string, dark bool) string {
+	parts := []string{"custom", Slug(family)}
+	if s := Slug(flavor); s != "" {
+		parts = append(parts, s)
+	}
+	parts = append(parts, appearanceName(dark))
+	return strings.Join(parts, "-")
+}
+
+func findInheritBase(ref, flavor string, darkOpt *bool, parsed []Variant) (Variant, bool) {
+	search := func(reg Registry) (Variant, bool) {
+		for _, v := range reg.Variants {
+			if v.ID == ref && (darkOpt == nil || v.Dark == *darkOpt) {
+				return v, true
+			}
+		}
+		if darkOpt != nil {
+			if v, ok := reg.MatchVariant(Variant{Name: ref, Family: ref, Flavor: flavor, Dark: *darkOpt}); ok {
+				return v, true
+			}
+		} else {
+			var found *Variant
+			for i := range reg.Variants {
+				v := &reg.Variants[i]
+				if sameSchemeName(v.Name, ref) || (sameSchemeName(v.Family, ref) && (flavor == "" || sameSchemeName(v.Flavor, flavor))) {
+					if found != nil {
+						return Variant{}, false
+					}
+					found = v
+				}
+			}
+			if found != nil {
+				return *found, true
+			}
+		}
+		return Variant{}, false
+	}
+	if v, ok := search(Registry{Variants: parsed}); ok {
+		return v, true
+	}
+	return search(Builtin)
 }
 
 func appearanceName(dark bool) string {
@@ -132,6 +439,31 @@ func appearanceName(dark bool) string {
 	return "light"
 }
 
+func slotIndex(name string) (Slot, bool) {
+	for s, sn := range slotNames {
+		if sn == name {
+			return Slot(s), true
+		}
+	}
+	return 0, false
+}
+
+func parseHexColor(raw string, allowAlpha bool) (core.Color, error) {
+	trimmed := strings.TrimSpace(raw)
+	hex, found := strings.CutPrefix(trimmed, "#")
+	if !found || (len(hex) != 6 && (!allowAlpha || len(hex) != 8)) {
+		return 0, errors.New("bad hex length")
+	}
+	v, err := strconv.ParseUint(hex, 16, 32)
+	if err != nil {
+		return 0, err
+	}
+	if len(hex) == 6 {
+		return core.RGB(uint32(v)), nil
+	}
+	return core.Color(uint32(v)), nil
+}
+
 func parseRamp(slots map[string]string) (Ramp, error) {
 	var r Ramp
 	for s, name := range slotNames {
@@ -139,17 +471,82 @@ func parseRamp(slots map[string]string) (Ramp, error) {
 		if !ok {
 			return r, fmt.Errorf("%w: %s is missing", ErrNotSchemeFile, name)
 		}
-		hex, found := strings.CutPrefix(strings.TrimSpace(v), "#")
-		rgb, err := strconv.ParseUint(hex, 16, 32)
-		if !found || len(hex) != 6 || err != nil {
+		c, err := parseHexColor(v, false)
+		if err != nil {
 			return r, fmt.Errorf("%w: %s is %q, not #rrggbb", ErrNotSchemeFile, name, v)
 		}
-		r[s] = core.RGB(uint32(rgb))
+		r[s] = c
 	}
 	if len(slots) != len(slotNames) {
 		return r, fmt.Errorf("%w: it names slots besides the %d known ones", ErrNotSchemeFile, len(slotNames))
 	}
 	return r, nil
+}
+
+func patchRamp(r Ramp, slots map[string]string) (Ramp, error) {
+	for name, raw := range slots {
+		s, ok := slotIndex(name)
+		if !ok {
+			return r, fmt.Errorf("%w: unknown slot %q", ErrNotSchemeFile, name)
+		}
+		c, err := parseHexColor(raw, false)
+		if err != nil {
+			return r, fmt.Errorf("%w: %s is %q, not #rrggbb", ErrNotSchemeFile, name, raw)
+		}
+		r[s] = c
+	}
+	return r, nil
+}
+
+func parseTail(slots map[string]string, ramp Ramp, baseTail []core.Color) ([]core.Color, error) {
+	if len(slots) == 0 {
+		return nil, fmt.Errorf("%w: empty contrast tail", ErrNotSchemeFile)
+	}
+	minSlot := slotCount
+	parsed := make(map[Slot]core.Color, len(slots))
+	for name, raw := range slots {
+		s, ok := slotIndex(name)
+		if !ok {
+			return nil, fmt.Errorf("%w: unknown tail slot %q", ErrNotSchemeFile, name)
+		}
+		c, err := parseHexColor(raw, false)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %s is %q, not #rrggbb", ErrNotSchemeFile, name, raw)
+		}
+		parsed[s] = c
+		if s < minSlot {
+			minSlot = s
+		}
+	}
+	if len(baseTail) > 0 && slotCount-Slot(len(baseTail)) < minSlot {
+		minSlot = slotCount - Slot(len(baseTail))
+	}
+	tail := make([]core.Color, slotCount-minSlot)
+	for s := minSlot; s < slotCount; s++ {
+		if c, ok := parsed[s]; ok {
+			tail[s-minSlot] = c
+		} else if baseOff := int(s) - (int(slotCount) - len(baseTail)); baseOff >= 0 && baseOff < len(baseTail) {
+			tail[s-minSlot] = baseTail[baseOff]
+		} else {
+			tail[s-minSlot] = ramp[s]
+		}
+	}
+	return tail, nil
+}
+
+func parseRoles(dst *RoleOverrides, roles map[string]string) error {
+	for name, raw := range roles {
+		slot, ok := RoleSlotByName(name)
+		if !ok {
+			return fmt.Errorf("%w: unknown role %q", ErrNotSchemeFile, name)
+		}
+		c, err := parseHexColor(raw, true)
+		if err != nil {
+			return fmt.Errorf("%w: role %s is %q, not #rrggbb or #rrggbbaa", ErrNotSchemeFile, name, raw)
+		}
+		dst.Set(slot, c)
+	}
+	return nil
 }
 
 // Slug is name as a file and ID part: lower-case letters and digits joined
@@ -172,22 +569,52 @@ func Slug(name string) string {
 	return b.String()
 }
 
-func (r Registry) hasBuiltinName(name string) bool {
-	slug := Slug(name)
-	for _, v := range r.Variants {
-		if strings.EqualFold(v.Family, name) || strings.EqualFold(v.Name, name) ||
-			(slug != "" && (Slug(v.Family) == slug || Slug(v.Name) == slug)) {
-			return true
-		}
-	}
-	return false
-}
-
-// FormatFile encodes a color scheme with name and light and/or dark palettes
-// in canonical slot order.
 // HasReadableContrast reports whether v's text meets MinTextContrast on its base.
 func HasReadableContrast(v Variant) bool {
 	return Contrast(v.Ramp[Text], v.Ramp[Base]) >= MinTextContrast
+}
+
+func isSimpleVariantSet(vs []Variant) bool {
+	if len(vs) == 0 || len(vs) > 2 {
+		return false
+	}
+	var seenLight, seenDark bool
+	for _, v := range vs {
+		if v.Flavor != "" || len(v.Soft) > 0 || len(v.Hard) > 0 || v.Overrides.Any() {
+			return false
+		}
+		if v.Dark {
+			if seenDark {
+				return false
+			}
+			seenDark = true
+		} else {
+			if seenLight {
+				return false
+			}
+			seenLight = true
+		}
+	}
+	return true
+}
+
+func formatColorHex(c core.Color) string {
+	u := uint32(c)
+	if u&0xff == 0xff {
+		return fmt.Sprintf("#%06x", u>>8)
+	}
+	return fmt.Sprintf("#%08x", u)
+}
+
+func writeTailYAML(b *strings.Builder, key string, tail []core.Color) {
+	if len(tail) == 0 {
+		return
+	}
+	fmt.Fprintf(b, "    %s:\n", key)
+	start := slotCount - Slot(len(tail))
+	for i, c := range tail {
+		fmt.Fprintf(b, "      %s: %q\n", slotNames[start+Slot(i)], formatColorHex(c))
+	}
 }
 
 // FormatVariants encodes parsed variants back into canonical scheme YAML.
@@ -195,16 +622,58 @@ func FormatVariants(vs []Variant) ([]byte, error) {
 	if len(vs) == 0 {
 		return nil, fmt.Errorf("%w: it needs a name and a light or dark palette", ErrNotSchemeFile)
 	}
-	var light, dark *Ramp
-	for i := range vs {
-		r := vs[i].Ramp
-		if vs[i].Dark {
-			dark = &r
+	if isSimpleVariantSet(vs) {
+		var light, dark *Ramp
+		for i := range vs {
+			r := vs[i].Ramp
+			if vs[i].Dark {
+				dark = &r
+			} else {
+				light = &r
+			}
+		}
+		return FormatFile(vs[0].Family, light, dark)
+	}
+	name := strings.TrimSpace(vs[0].Family)
+	if Slug(name) == "" {
+		return nil, fmt.Errorf("%w: it needs a name and at least one palette or variant", ErrNotSchemeFile)
+	}
+	quotedName, err := yaml.Marshal(name)
+	if err != nil {
+		return nil, err
+	}
+	var b strings.Builder
+	b.WriteString("name: ")
+	b.Write(quotedName)
+	b.WriteString("variants:\n")
+	for _, v := range vs {
+		if v.Flavor != "" {
+			quotedFlavor, err := yaml.Marshal(v.Flavor)
+			if err != nil {
+				return nil, err
+			}
+			b.WriteString("  - flavor: ")
+			b.Write(quotedFlavor)
+			fmt.Fprintf(&b, "    dark: %t\n", v.Dark)
 		} else {
-			light = &r
+			fmt.Fprintf(&b, "  - dark: %t\n", v.Dark)
+		}
+		b.WriteString("    colors:\n")
+		for s, slot := range slotNames {
+			fmt.Fprintf(&b, "      %s: \"#%06x\"\n", slot, uint32(v.Ramp[s])>>8)
+		}
+		writeTailYAML(&b, "soft", v.Soft)
+		writeTailYAML(&b, "hard", v.Hard)
+		if v.Overrides.Any() {
+			b.WriteString("    roles:\n")
+			for s := RoleSlot(0); s < roleSlotCount; s++ {
+				if c, ok := v.Overrides.Get(s); ok {
+					fmt.Fprintf(&b, "      %s: %q\n", RoleSlotName(s), formatColorHex(c))
+				}
+			}
 		}
 	}
-	return FormatFile(vs[0].Family, light, dark)
+	return []byte(b.String()), nil
 }
 
 func FormatFile(name string, light, dark *Ramp) ([]byte, error) {

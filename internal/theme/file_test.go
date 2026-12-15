@@ -8,8 +8,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/nsgo-dev/nsgo/core"
 )
 
 // schemeFile writes a scheme file named name from the given ramps, nil for
@@ -50,9 +53,10 @@ func TestParseFile(t *testing.T) {
 		"not YAML":           "name: [",
 		"no palette":         "name: Harbor\n",
 		"no name":            schemeFile("", nil, &mocha),
-		"built-in family":    schemeFile("Nord", nil, &mocha),
-		"built-in variant":   schemeFile("Graphite Light", &latte, nil),
-		"built-in slug":      schemeFile("catppuccin-mocha", nil, &mocha),
+		"unknown top key":    schemeFile("Harbor", nil, &mocha) + "extra: 1\n",
+		"unknown role":       "name: Harbor\ndark:\n  inherit: catppuccin-mocha\n  roles:\n    not_a_role: \"#112233\"\n",
+		"unknown inherit":    "name: Harbor\nvariants:\n  - dark: true\n    inherit: no-such-scheme\n",
+		"duplicate variant":  "name: Harbor\nvariants:\n  - flavor: Night\n    dark: true\n    inherit: catppuccin-mocha\n  - flavor: Night\n    dark: true\n    inherit: catppuccin-mocha\n",
 		"missing slot":       missing,
 		"bad color":          strings.Replace(schemeFile("Harbor", nil, &mocha), "\"#1e1e2e\"", "\"#1e1e2\"", 1),
 		"light base as dark": schemeFile("Harbor", nil, &latte),
@@ -149,5 +153,118 @@ func TestLoadDirCanonicalAndLegacy(t *testing.T) {
 	}
 	if got := reg.Lookup("custom-legacyonly-light", false); got.Family != "LegacyOnly" {
 		t.Fatalf("legacy .yml = %+v", got.ID)
+	}
+}
+
+func TestParseFileMultiVariantPatchAndOverrides(t *testing.T) {
+	yamlData := `
+name: Catppuccin
+variants:
+  - flavor: Mocha
+    dark: true
+    colors:
+      blue: "#ff5500"
+    soft:
+      base: "#242438"
+      mantle: "#1d1d2d"
+      crust: "#161624"
+    roles:
+      card: "#1e1f30"
+      hover: "#cdd6f420"
+  - flavor: Espresso
+    dark: true
+    inherit: catppuccin-mocha
+    colors:
+      base: "#12121a"
+`
+	vs, err := ParseFile([]byte(yamlData))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(vs) != 2 {
+		t.Fatalf("parsed %d variants, want 2", len(vs))
+	}
+	mocha := vs[0]
+	if mocha.ID != "catppuccin-mocha" || mocha.Family != "Catppuccin" || mocha.Flavor != "Mocha" {
+		t.Fatalf("mocha metadata = %+v", mocha)
+	}
+	if mocha.Ramp[Blue] != core.RGB(0xff5500) || mocha.Ramp[Base] != Builtin.Lookup("catppuccin-mocha", true).Ramp[Base] {
+		t.Fatalf("mocha patch did not preserve base slots")
+	}
+	if !slices.Equal(mocha.Soft, []core.Color{core.RGB(0x242438), core.RGB(0x1d1d2d), core.RGB(0x161624)}) {
+		t.Fatalf("mocha.Soft = %+v", mocha.Soft)
+	}
+	if c, ok := mocha.Overrides.Get(RoleCard); !ok || c != core.RGB(0x1e1f30) {
+		t.Fatalf("mocha card override = (%#08x, %v)", uint32(c), ok)
+	}
+	if c, ok := mocha.Overrides.Get(RoleHover); !ok || c != core.Color(0xcdd6f420) {
+		t.Fatalf("mocha hover override = (%#08x, %v)", uint32(c), ok)
+	}
+
+	espresso := vs[1]
+	if espresso.ID != "custom-catppuccin-espresso-dark" || espresso.Flavor != "Espresso" || espresso.Ramp[Base] != core.RGB(0x12121a) {
+		t.Fatalf("espresso = %+v", espresso)
+	}
+
+	// Round-trip through FormatVariants preserves all flavors, tails, and role overrides.
+	formatted, err := FormatVariants(vs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reparsed, err := ParseFile(formatted)
+	if err != nil {
+		t.Fatalf("reparse failed: %v\n%s", err, formatted)
+	}
+	if len(reparsed) != 2 || reparsed[0].ID != "catppuccin-mocha" || !slices.Equal(reparsed[0].Soft, mocha.Soft) || reparsed[0].Overrides != mocha.Overrides {
+		t.Fatalf("round-trip mismatch: %+v", reparsed)
+	}
+	if reparsed[1].ID != "custom-catppuccin-espresso-dark" || reparsed[1].Ramp[Base] != core.RGB(0x12121a) {
+		t.Fatalf("round-trip espresso mismatch: %+v", reparsed[1])
+	}
+}
+
+func TestFormatVariantsFullBuiltinFamilyRoundTrip(t *testing.T) {
+	var catppuccin []Variant
+	for _, v := range Builtin.Variants {
+		if v.Family == "Catppuccin" {
+			catppuccin = append(catppuccin, v)
+		}
+	}
+	data, err := FormatVariants(catppuccin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := ParseFile(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(parsed) != len(catppuccin) {
+		t.Fatalf("parsed %d variants, want %d", len(parsed), len(catppuccin))
+	}
+	for i := range catppuccin {
+		if parsed[i].ID != catppuccin[i].ID || parsed[i].Ramp != catppuccin[i].Ramp || parsed[i].Flavor != catppuccin[i].Flavor {
+			t.Fatalf("variant %d mismatch: got %+v, want %+v", i, parsed[i].ID, catppuccin[i].ID)
+		}
+	}
+
+	// Gruvbox keeps its official Soft and Hard tails through FormatVariants -> ParseFile.
+	var gruvbox []Variant
+	for _, v := range Builtin.Variants {
+		if v.Family == "Gruvbox" {
+			gruvbox = append(gruvbox, v)
+		}
+	}
+	gData, err := FormatVariants(gruvbox)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gParsed, err := ParseFile(gData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range gruvbox {
+		if !slices.Equal(gParsed[i].Soft, gruvbox[i].Soft) || !slices.Equal(gParsed[i].Hard, gruvbox[i].Hard) {
+			t.Fatalf("gruvbox %d soft/hard mismatch", i)
+		}
 	}
 }
