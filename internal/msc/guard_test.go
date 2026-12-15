@@ -24,10 +24,7 @@ var mscIdentifier = regexp.MustCompile(`[\w.\\-]*(?i:msc)[0-9]{3,}[\w.\\-]*`)
 // struct tags outside this package, as "path: identifier". The list only
 // shrinks.
 var allowedLiterals = []string{
-	`internal/hicli/database/space.go: org.matrix.msc3230.space_order`,
 	`internal/hicli/jsoncmd/params.go: msc4293_redact_events`,
-	`internal/matrix/threads.go: org.matrix.msc3381.poll.response`,
-	`internal/matrix/threads.go: org.matrix.msc3489.beacon`,
 }
 
 func TestProposalIdentifiersLiveHere(t *testing.T) {

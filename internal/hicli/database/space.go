@@ -14,6 +14,8 @@ import (
 
 	"go.mau.fi/util/dbutil"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/msc"
 )
 
 const (
@@ -33,7 +35,7 @@ const (
 		LEFT JOIN room_account_data ON
 			room_account_data.user_id = $1
 			AND room_account_data.room_id = outeredge.space_id
-			AND room_account_data.type = 'org.matrix.msc3230.space_order'
+			AND room_account_data.type = $2
 		WHERE NOT EXISTS(
 			SELECT 1
 			FROM space_edge inneredge
@@ -240,7 +242,7 @@ func (seq *SpaceEdgeQuery) GetAll(ctx context.Context, spaceID id.RoomID) (map[i
 var roomIDScanner = dbutil.ConvertRowFn[id.RoomID](dbutil.ScanSingleColumn[id.RoomID])
 
 func (seq *SpaceEdgeQuery) GetTopLevelIDs(ctx context.Context, userID id.UserID) ([]id.RoomID, error) {
-	return roomIDScanner.NewRowIter(seq.GetDB().Query(ctx, getTopLevelSpaces, userID)).AsList()
+	return roomIDScanner.NewRowIter(seq.GetDB().Query(ctx, getTopLevelSpaces, userID, msc.SpaceOrder.Unstable)).AsList()
 }
 
 type SpaceEdge struct {

@@ -15,6 +15,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/msc"
 	"crychic/internal/state"
 )
 
@@ -238,11 +239,12 @@ func latestMainMessageRowID(ctx context.Context, db *sql.DB, roomID id.RoomID) (
 			AND COALESCE(e.decrypted_type, e.type) NOT IN (
 				'm.room.redaction', 'm.reaction',
 				'm.call.candidates', 'm.call.negotiate', 'm.call.select_answer', 'm.call.sdp_stream_metadata_changed',
-				'm.poll.response', 'org.matrix.msc3381.poll.response',
-				'm.beacon', 'org.matrix.msc3489.beacon'
+				?, ?, ?, ?
 			)
 			AND COALESCE(e.decrypted_type, e.type) NOT LIKE 'm.key.verification.%'
-		ORDER BY t.rowid DESC LIMIT 1`, roomID).Scan(&rowID)
+		ORDER BY t.rowid DESC LIMIT 1`, roomID,
+		msc.PollResponse.Stable, msc.PollResponse.Unstable, msc.Beacon.Stable, msc.Beacon.Unstable,
+	).Scan(&rowID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}

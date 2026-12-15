@@ -108,6 +108,10 @@ func TestLatestMainMessageRowID(t *testing.T) {
 	insertEvt("$resp", "m.poll.response", event.RelReference, "$poll", 2000)
 	insertEvt("$verif", "m.key.verification.done", event.RelReference, "$poll", 3000)
 	insertEvt("$react", "m.reaction", event.RelAnnotation, "$poll", 4000)
+	// Responses and beacons stay hidden even without a reference relation.
+	insertEvt("$resp2", "org.matrix.msc3381.poll.response", "", "", 5000)
+	insertEvt("$beacon", "m.beacon", "", "", 6000)
+	insertEvt("$beacon2", "org.matrix.msc3489.beacon", "", "", 7000)
 	if got, err := latestMainMessageRowID(ctx, sqlDB, "!c:example.org"); err != nil || got != poll {
 		t.Fatalf("latestMainMessageRowID with unsupported+hidden = %d, %v; want %d", got, err, poll)
 	}
