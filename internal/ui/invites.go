@@ -7,6 +7,8 @@ import (
 	"context"
 	"maps"
 	"slices"
+	"strings"
+	"unicode"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
@@ -26,6 +28,38 @@ const (
 	inviteAccepting
 	inviteDeclining
 )
+
+const (
+	// Invite names come from untrusted stripped state, so the UI bounds them.
+	inviteTitleMaxRunes   = 32
+	inviteTitleBreakEvery = 8
+)
+
+// inviteTitle bounds an invite's room name for display in lists and headers.
+func inviteTitle(name string) string {
+	return truncateRunes(name, inviteTitleMaxRunes)
+}
+
+// inviteTitleWrapped bounds an invite's name and adds break opportunities
+// inside long unbroken tokens so wrapping never overflows its container.
+func inviteTitleWrapped(name string) string {
+	s := inviteTitle(name)
+	var b strings.Builder
+	run := 0
+	for _, r := range s {
+		b.WriteRune(r)
+		if unicode.IsSpace(r) {
+			run = 0
+			continue
+		}
+		run++
+		if run == inviteTitleBreakEvery {
+			b.WriteRune('\u200b')
+			run = 0
+		}
+	}
+	return strings.TrimSuffix(b.String(), "\u200b")
+}
 
 func (a *App) inviteAvatarMXC(inv state.Invite) id.ContentURIString {
 	if !a.inviteAvatarsShown() {
@@ -379,7 +413,7 @@ func (a *App) inviteSummaryRow(cx *core.Scope, invites []state.Invite) core.Node
 func (a *App) inviteRow(cx *core.Scope, item func() state.Invite) core.Node {
 	isSelected := func() bool { return a.selectedInvite.Get() == item().RoomID }
 	row := core.View{
-		LabelFunc: func() string { return locales.InviteRowLabel(cx, item().Name) },
+		LabelFunc: func() string { return locales.InviteRowLabel(cx, inviteTitle(item().Name)) },
 		OnPress:   func(core.PressEvent) { a.selectInvite(item().RoomID) },
 		StyleFunc: func() core.Style {
 			p := a.roles()
@@ -417,7 +451,7 @@ func (a *App) inviteRow(cx *core.Scope, item func() state.Invite) core.Node {
 						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
 						Children: []core.Node{
 							core.Text{
-								ContentFunc: func() string { return item().Name },
+								ContentFunc: func() string { return inviteTitle(item().Name) },
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
 									return core.Style{
@@ -575,7 +609,7 @@ func (a *App) inviteListDialog(cx *core.Scope) core.Node {
 			Children: []core.Node{
 				core.View{
 					Role:      core.RoleButton,
-					LabelFunc: func() string { return locales.InviteRowLabel(rowCx, item().Name) },
+					LabelFunc: func() string { return locales.InviteRowLabel(rowCx, inviteTitle(item().Name)) },
 					OnPress: func(core.PressEvent) {
 						rid := item().RoomID
 						closePopup()
@@ -612,10 +646,13 @@ func (a *App) inviteListDialog(cx *core.Scope) core.Node {
 							Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 2},
 							Children: []core.Node{
 								core.Text{
-									ContentFunc: func() string { return item().Name },
-									MaxLines:    1,
+									ContentFunc:   func() string { return inviteTitle(item().Name) },
+									MaxLines:      1,
+									EllipsizeMode: core.EllipsizeTail,
 									StyleFunc: func() core.Style {
 										return core.Style{
+											FlexShrink: core.Shrink(1),
+											MinWidth:   core.Pt(0),
 											FontSize:   13.5,
 											FontWeight: core.FontWeightSemibold,
 											Color:      a.roles().Text,
@@ -687,7 +724,7 @@ func (a *App) inviteListDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.InviteListTitle(cx) },
-		Width:     520,
+		Width:     460,
 		Body: []core.Node{
 			core.Scroll{
 				Style: core.Style{MaxHeight: core.Pt(440)},
@@ -833,12 +870,14 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 										},
 										Children: []core.Node{
 											core.Text{
-												ContentFunc: func() string { return invite().Name },
-												MaxLines:    2,
+												TestID:      "invite-title",
+												ContentFunc: func() string { return inviteTitleWrapped(invite().Name) },
+												MaxLines:    3,
 												Selectable:  core.SelectableOn,
 												StyleFunc: func() core.Style {
 													return core.Style{
 														FlexShrink: core.Shrink(1),
+														MinWidth:   core.Pt(0),
 														FontSize:   20,
 														FontWeight: core.FontWeightBold,
 														Color:      a.roles().Text,

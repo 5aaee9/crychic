@@ -301,10 +301,51 @@ func TestInviteOpenPillMatchesUnreadBadge(t *testing.T) {
 		t.Fatalf("invite pill right edge = %v, unread badge right edge = %v", pillRight, badgeRight)
 	}
 
-	row := app.Find("label:Invite to " + longName).WindowFrame()
+	row := app.Find("label:Invite to " + inviteTitle(longName)).WindowFrame()
 	rowRight := row.Origin.X + row.Size.Width
 	if pill.Origin.X < row.Origin.X || pillRight > rowRight {
 		t.Fatalf("invite pill %+v outside invite row %+v", pill, row)
+	}
+}
+
+func TestInviteTitleBoundedAndWrapped(t *testing.T) {
+	now := time.Now()
+	longName := "!q8Q3gAfBI_x6SbjLpOMwWbt_jL_9l0zTc6Tnt6LKuAQ"
+	_, _, app := newInviteTestApp(t, 1100, 700, func(s *state.Store) {
+		s.Rooms["!joined:example.org"] = &state.Room{ID: "!joined:example.org", Name: "General", SortingTimestamp: now}
+		s.Invites["!long:example.org"] = state.Invite{
+			RoomID:      "!long:example.org",
+			Name:        longName,
+			Abbr:        "L",
+			Inviter:     "@bob:example.org",
+			InviterName: "Bob",
+			ReceivedAt:  now,
+		}
+	})
+	cropped := inviteTitle(longName)
+	if len([]rune(cropped)) != inviteTitleMaxRunes {
+		t.Fatalf("cropped title length = %d, want %d", len([]rune(cropped)), inviteTitleMaxRunes)
+	}
+	if !strings.HasSuffix(cropped, "…") {
+		t.Fatalf("cropped title = %q, want ellipsis", cropped)
+	}
+	if !strings.Contains(inviteTitleWrapped(longName), "\u200b") {
+		t.Fatal("long unbroken invite title should contain forced break opportunities")
+	}
+
+	app.Find("id:room-sidebar-list >> text:" + cropped)
+	if app.Exists("id:room-sidebar-list >> text:" + longName) {
+		t.Fatal("sidebar should not render the full untrusted invite title")
+	}
+
+	app.Press("id:room-sidebar-list >> label:Invite to " + cropped)
+	app.Advance(0)
+	title := app.Find("id:invite-title")
+	if got := title.Text; got != inviteTitleWrapped(longName) {
+		t.Fatalf("invite page title = %q, want %q", got, inviteTitleWrapped(longName))
+	}
+	if title.Frame.Size.Width > 420.5 {
+		t.Fatalf("invite title width = %v, want <= 420", title.Frame.Size.Width)
 	}
 }
 
