@@ -1,0 +1,55 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package hicli
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+
+	"github.com/liustack/sqlite"
+	"github.com/rs/zerolog"
+	"go.mau.fi/util/dbutil"
+	"maunium.net/go/mautrix"
+
+	"crychic/internal/hicli/database"
+)
+
+func newSyncTestClient(t *testing.T, handler http.HandlerFunc) *HiClient {
+	t.Helper()
+	sqlDB, err := sqlite.Open("file:"+filepath.Join(t.TempDir(), "hicli.db"), database.SearchTextFunction())
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := dbutil.NewWithDB(sqlDB, "sqlite3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	client := New(db, nil, zerolog.Nop(), make([]byte, 32), func(any) {})
+	if err := client.DB.Upgrade(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(handler)
+	t.Cleanup(server.Close)
+	client.Client, err = mautrix.NewClient(server.URL, "@test:example.org", "token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.Client.Syncer = client.syncer
+	return client
+}
+
+func TestSyncIsNotRunningAfterFatalError(t *testing.T) {
+	client := newSyncTestClient(t, func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"errcode":"M_UNKNOWN_TOKEN","error":"Invalid access token"}`))
+	})
+	client.Sync()
+	if client.IsSyncing() {
+		t.Fatal("IsSyncing() is true after sync stopped with a fatal error")
+	}
+}

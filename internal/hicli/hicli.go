@@ -505,6 +505,10 @@ func (h *HiClient) Sync() {
 		log.Debug().Msg("Not starting sync as it is paused")
 		return
 	}
+	// Once the loop ends, sync is no longer running, so IsSyncing must say so
+	// or nothing (Retry now, finishing verification) would start it again.
+	// A newer Sync has already swapped in its own cancel func and keeps it.
+	defer h.cancelSyncCtx.CompareAndSwap(&cancel, nil)
 	go h.RunRequestQueue(h.Log.WithContext(ctx))
 	go h.LoadPushRules(h.Log.WithContext(ctx))
 	ctx = log.WithContext(ctx)
