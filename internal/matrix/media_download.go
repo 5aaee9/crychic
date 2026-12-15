@@ -368,10 +368,10 @@ func canNativeStream(r *netproxy.Router, targetURL string) bool {
 
 // servesRanges reports whether the homeserver at baseURL answers byte range
 // requests, which players need to seek and to read an MP4 whose index comes
-// last. Synapse answers them with the whole file (synapse#4780), which
+// last. Synapse answers them with the whole file (element-hq/synapse#4780), which
 // GStreamer fails on and AVFoundation waits on forever. It asks once per
 // homeserver, with download, and asks again after a failed request.
-// compat(matrix-org/synapse#4780)
+// compat(element-hq/synapse#4780)
 func (m *MediaManager) servesRanges(ctx context.Context, baseURL, download, token string) bool {
 	if known, ok := m.rangeSupport.Load(baseURL); ok {
 		if supported, ok := known.(bool); ok {
