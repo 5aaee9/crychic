@@ -886,6 +886,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.scopeMu.Lock()
 	a.rootCx = cx
 	a.scopeMu.Unlock()
+	cx.OnMemoryPressure(a.handleMemoryPressure)
 	a.startupState = core.NewSignal(cx, a.startupMode)
 	if a.startupMode == startupPending {
 		cx.AfterFunc(startupProgressDelay, func() {

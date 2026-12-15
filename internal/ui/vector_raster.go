@@ -51,6 +51,14 @@ type vectorRasterEntry struct {
 	img *image.RGBA
 }
 
+func (v *vectorRasters) clear() {
+	v.mu.Lock()
+	v.order.Init()
+	clear(v.entries)
+	v.pixels = 0
+	v.mu.Unlock()
+}
+
 func (v *vectorRasters) peek(k vectorRasterKey) *image.RGBA {
 	v.mu.Lock()
 	defer v.mu.Unlock()

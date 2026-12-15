@@ -23,9 +23,10 @@ import (
 )
 
 const (
-	memorySampleInterval = time.Second
-	memoryHistoryCap     = 60
-	mibBytes             = 1024 * 1024
+	memorySampleInterval       = time.Second
+	memoryPostFlushSampleDelay = 150 * time.Millisecond
+	memoryHistoryCap           = 60
+	mibBytes                   = 1024 * 1024
 )
 
 type memoryHistory struct {
@@ -83,34 +84,37 @@ var memorySegments = []memorySegment{
 }
 
 type memoryMonitor struct {
-	app         *App
-	cx          *core.Scope
-	sampler     *memstat.Sampler
-	snap        *core.Signal[memstat.Snapshot]
-	history     *core.Signal[memoryHistory]
-	freeing     *core.Signal[bool]
-	detailsOpen *core.Signal[bool]
-	disposed    atomic.Bool
-	sampling    atomic.Bool
-	stopTimer   func() bool
+	app           *App
+	cx            *core.Scope
+	sampler       *memstat.Sampler
+	snap          *core.Signal[memstat.Snapshot]
+	history       *core.Signal[memoryHistory]
+	freeing       *core.Signal[bool]
+	detailsOpen   *core.Signal[bool]
+	disposed      atomic.Bool
+	sampling      atomic.Bool
+	stopTimer     func() bool
+	stopPostFlush func() bool
 }
 
 func newMemoryMonitor(cx *core.Scope, a *App) *memoryMonitor {
 	sampler := memstat.NewSampler()
 	initial := sampler.Sample(a.collectAppMemory())
 	m := &memoryMonitor{
-		app:         a,
-		cx:          cx,
-		sampler:     sampler,
-		snap:        core.NewSignal(cx, initial),
-		history:     core.NewSignalFunc(cx, newMemoryHistory(initial), nil),
-		freeing:     core.NewSignal(cx, false),
-		detailsOpen: core.NewSignal(cx, false),
-		stopTimer:   func() bool { return false },
+		app:           a,
+		cx:            cx,
+		sampler:       sampler,
+		snap:          core.NewSignal(cx, initial),
+		history:       core.NewSignalFunc(cx, newMemoryHistory(initial), nil),
+		freeing:       core.NewSignal(cx, false),
+		detailsOpen:   core.NewSignal(cx, false),
+		stopTimer:     func() bool { return false },
+		stopPostFlush: func() bool { return false },
 	}
 	cx.Cleanup(func() {
 		m.disposed.Store(true)
 		m.stopTimer()
+		m.stopPostFlush()
 	})
 	m.scheduleNext()
 	return m
@@ -162,6 +166,7 @@ func (m *memoryMonitor) freeMemory() {
 	go func() {
 		runtime.GC()
 		debug.FreeOSMemory()
+		memstat.TrimNativeHeap()
 		next := m.sampler.Sample(appMem)
 		if m.disposed.Load() {
 			return
@@ -182,9 +187,16 @@ func (m *memoryMonitor) clearMediaCache() {
 	if m.freeing.GetUntracked() {
 		return
 	}
-	m.app.clearMediaMemoryCaches()
+	m.app.clearRebuildableCaches()
+	m.app.flushPlatformImageCache(m.cx)
 	m.app.showToast(locales.SettingsDevMemoryCacheCleared(m.cx))
 	m.sampleAsync(false)
+	// Platform image cache eviction runs on the main thread when this frame
+	// commits; re-sample shortly after so the native drop shows up promptly.
+	m.stopPostFlush()
+	m.stopPostFlush = m.cx.AfterFunc(memoryPostFlushSampleDelay, func() {
+		m.sampleAsync(false)
+	})
 }
 
 func (a *App) collectAppMemory() memstat.AppMemory {
@@ -227,6 +239,29 @@ func (a *App) clearMediaMemoryCaches() {
 	}
 }
 
+func (a *App) clearRebuildableCaches() {
+	a.clearMediaMemoryCaches()
+	a.mediaState.clear()
+}
+
+// flushPlatformImageCache evicts unkept entries from nsgo's platform image
+// caches (macOS imageload/decodedCache/canvasImages, Linux/Windows picture and
+// canvas caches) while preserving the default budget.
+func (a *App) flushPlatformImageCache(cx *core.Scope) {
+	if cx == nil {
+		return
+	}
+	cx.SetImageCacheLimit(0)
+	cx.SetImageCacheLimit(core.DefaultImageCacheLimit)
+}
+
+func (a *App) handleMemoryPressure(level core.MemoryPressure) {
+	a.clearRebuildableCaches()
+	if level == core.MemoryPressureCritical && a.offlineRuntime != nil {
+		go a.offlineRuntime.Reset()
+	}
+}
+
 func formatMemoryBytes(n uint64) string {
 	if n > math.MaxInt64 {
 		return storageSize(math.MaxInt64)
@@ -245,7 +280,7 @@ func (s *settingsState) memoryOverviewRow(cx *core.Scope, mon *memoryMonitor) co
 		cx,
 		func() string { return locales.SettingsDevMemoryClearCache(cx) },
 		adwButtonRegular,
-		func() bool { return mon.freeing.Get() || mon.snap.Get().App.MediaItems == 0 },
+		mon.freeing.Get,
 		func() bool { return false },
 		mon.clearMediaCache,
 	), "dev-memory-clear-cache")

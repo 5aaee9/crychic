@@ -334,6 +334,11 @@ type mediaState struct {
 	rasters vectorRasters
 }
 
+func (m *mediaState) clear() {
+	m.vectors.clear()
+	m.rasters.clear()
+}
+
 // vectorDocs keeps the parsed documents of SVG pictures, keyed by the
 // picture holding the source, so each parses once and off the UI thread.
 type vectorDocs struct {
@@ -345,6 +350,13 @@ type vectorDocs struct {
 type vectorDoc struct {
 	media *matrix.MediaImage
 	svg   *core.SVG // nil when the document does not parse
+}
+
+func (v *vectorDocs) clear() {
+	v.mu.Lock()
+	v.order.Init()
+	clear(v.docs)
+	v.mu.Unlock()
 }
 
 // peek returns mi's parsed document and whether mi was parsed at all.

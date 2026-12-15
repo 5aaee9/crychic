@@ -11,6 +11,9 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
+
+	"github.com/ebitengine/purego"
 )
 
 func readProcessMemory() ProcessMemory {
@@ -102,4 +105,33 @@ func parseProcKBLine(line string) (string, uint64, bool) {
 		n *= 1024
 	}
 	return strings.TrimSpace(key), n, true
+}
+
+var (
+	mallocTrimOnce sync.Once
+	mallocTrimSym  uintptr
+)
+
+func resolveMallocTrim() uintptr {
+	mallocTrimOnce.Do(func() {
+		if sym, err := purego.Dlsym(purego.RTLD_DEFAULT, "malloc_trim"); err == nil && sym != 0 {
+			mallocTrimSym = sym
+			return
+		}
+		if libc, err := purego.Dlopen("libc.so.6", purego.RTLD_NOW|purego.RTLD_LOCAL); err == nil {
+			if sym, err := purego.Dlsym(libc, "malloc_trim"); err == nil && sym != 0 {
+				mallocTrimSym = sym
+			}
+		}
+	})
+	return mallocTrimSym
+}
+
+func trimNativeHeap() bool {
+	sym := resolveMallocTrim()
+	if sym == 0 {
+		return false
+	}
+	r, _, _ := purego.SyscallN(sym, 0)
+	return int32(r) != 0
 }

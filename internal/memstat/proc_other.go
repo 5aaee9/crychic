@@ -6,3 +6,5 @@
 package memstat
 
 func readProcessMemory() ProcessMemory { return ProcessMemory{} }
+
+func trimNativeHeap() bool { return false }

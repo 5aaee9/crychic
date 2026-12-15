@@ -12,6 +12,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
+	"crychic/internal/matrix"
 	"crychic/internal/memstat"
 	"crychic/internal/netfault"
 )
@@ -190,8 +191,8 @@ func TestDeveloperMemoryVisualization(t *testing.T) {
 	app.Find("id:dev-memory-summary")
 	app.Find("id:dev-memory-bar")
 	app.Find("id:dev-memory-plot")
-	if !app.Find("id:dev-memory-clear-cache").Props.Disabled {
-		t.Fatal("clear cache button enabled with empty media cache")
+	if app.Find("id:dev-memory-clear-cache").Props.Disabled {
+		t.Fatal("clear cache button disabled while idle")
 	}
 	if app.Exists("id:dev-memory-details") {
 		t.Fatal("memory details expanded by default")
@@ -209,6 +210,13 @@ func TestDeveloperMemoryVisualization(t *testing.T) {
 	if app.Exists("id:dev-memory-details") {
 		t.Fatal("memory details still visible after collapsing")
 	}
+
+	// Trigger Clear Cache (evicts Go L1, UI vector, and platform image caches).
+	app.Press("id:dev-memory-clear-cache")
+	app.Settle()
+	app.Find("text:Media memory cache cleared")
+	app.Advance(memoryPostFlushSampleDelay)
+	app.Settle()
 
 	// Trigger Free Memory and wait for the background GC + FreeOSMemory pass.
 	app.Press("id:dev-memory-free")
@@ -251,5 +259,24 @@ func TestMemoryHistoryFixedLengthAndSteppedCeiling(t *testing.T) {
 	}
 	if got := memoryCeilingMB(140, 256); got != 384 {
 		t.Fatalf("memoryCeilingMB(140, 256) = %v, want 384 (includes soft limit headroom)", got)
+	}
+}
+
+func TestMemoryPressureClearsRebuildableCaches(t *testing.T) {
+	dir := t.TempDir()
+	a := NewApp(config.Dirs{Config: dir}, config.NewPrefsStore(dir, developerPrefs()), loggedInStoreForI18nTest())
+	svgDoc := &matrix.MediaImage{SVG: []byte(testVectorSVG)}
+	if a.vectors.parse(svgDoc) == nil {
+		t.Fatal("expected SVG doc to parse")
+	}
+	if !a.vectors.ready(svgDoc) {
+		t.Fatal("expected parsed SVG doc in vector cache")
+	}
+
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900))
+	app.SimulateMemoryPressure(core.MemoryPressureWarning)
+	app.Settle()
+	if a.vectors.ready(svgDoc) {
+		t.Fatal("vector cache was not cleared on memory pressure")
 	}
 }

@@ -62,3 +62,5 @@ func readProcessMemory() ProcessMemory {
 	}
 	return pm
 }
+
+func trimNativeHeap() bool { return false }

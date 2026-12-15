@@ -151,6 +151,10 @@ var metricNames = [mCount]string{
 	mGoMemLimit:       "/gc/gomemlimit:bytes",
 }
 
+// TrimNativeHeap asks the platform C allocator to return unused retained
+// memory to the OS when supported (glibc malloc_trim(0) on Linux).
+func TrimNativeHeap() bool { return trimNativeHeap() }
+
 // Sampler reuses its runtime/metrics sample slice across reads to avoid
 // per-tick heap allocations.
 type Sampler struct {
