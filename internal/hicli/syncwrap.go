@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"slices"
 	"time"
 
@@ -126,8 +127,14 @@ func (c *HiClient) applyResponse(ctx context.Context, resp *mautrix.RespSync, si
 			err = doProcessTxn(ctx)
 		}
 		if i < 24 && isDatabaseBusyError(err) {
-			zerolog.Ctx(ctx).Warn().Err(err).Msg("Database is busy, retrying")
+			delay := busyRetryDelay(i)
+			zerolog.Ctx(ctx).Warn().Err(err).Dur("retry_in", delay).Msg("Database is busy, retrying")
 			c.markSyncErrored(err, false)
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(delay):
+			}
 			continue
 		} else if err != nil {
 			return err
@@ -145,6 +152,17 @@ func (c *HiClient) applyResponse(ctx context.Context, resp *mautrix.RespSync, si
 	c.syncErrors = 0
 	c.markSyncOK()
 	return nil
+}
+
+// busyRetryDelay is the wait before retrying a sync response the database
+// was too busy to store: doubling from 50ms up to a second, spread by a fifth
+// either way so the writer holding the lock gets a chance to finish.
+func busyRetryDelay(attempt int) time.Duration {
+	d := time.Second
+	if attempt < 5 {
+		d = 50 * time.Millisecond << attempt
+	}
+	return time.Duration(float64(d) * (0.8 + 0.4*rand.Float64()))
 }
 
 func (h *hiSyncer) OnFailedSync(_ *mautrix.RespSync, err error) (time.Duration, error) {
