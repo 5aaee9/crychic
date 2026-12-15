@@ -17,6 +17,9 @@ var (
 	// RTCEncryptionKey is the to-device type that shares a member's media key.
 	// compat(element-call): the unstable form is Element Call's.
 	RTCEncryptionKey = MSC4143.define(Name{Stable: "m.rtc.encryption_key", Unstable: "io.element.call.encryption_keys"})
+	// RTCFoci is the .well-known/matrix/client key that lists call services.
+	// Only earlier drafts define it; compat(element-call) still publishes it.
+	RTCFoci = MSC4143.define(Name{Stable: "m.rtc_foci", Unstable: "org.matrix.msc4143.rtc_foci"})
 	// RTCEndpoint is the unstable endpoint prefix.
 	RTCEndpoint = MSC4143.define(Name{Unstable: "org.matrix.msc4143"})
 

@@ -4,6 +4,8 @@
 package matrix
 
 import (
+	"crychic/internal/matrix/rtcwire"
+
 	"context"
 	"errors"
 	"net/http"
@@ -67,6 +69,9 @@ func (s *Service) CreateRoom(ctx context.Context, options CreateRoomOptions) (id
 		request.InitialState = append(request.InitialState, stateEvent(event.StateEncryption, "",
 			&event.EncryptionEventContent{Algorithm: id.AlgorithmMegolmV1}))
 	}
+	if !options.Space && !options.Public {
+		request.InitialState = s.withCallSlot(request.InitialState, options.Encrypted)
+	}
 	if options.Parent != "" {
 		request.InitialState = append(request.InitialState, stateEvent(event.StateSpaceParent, string(options.Parent),
 			&event.SpaceParentEventContent{Via: via, Canonical: true}))
@@ -85,6 +90,22 @@ func (s *Service) CreateRoom(ctx context.Context, options CreateRoomOptions) (id
 		return roomID, errors.Join(ErrAddToSpaceFailed, err)
 	}
 	return roomID, nil
+}
+
+// withCallSlot opens the m.call slot in a private room's initial state (MSC4196).
+func (s *Service) withCallSlot(initial []*event.Event, encrypted bool) []*event.Event {
+	if s == nil {
+		return initial
+	}
+	api := s.RTCSupport().API
+	if api == RTCUnsupported {
+		return initial
+	}
+	content := &rtcwire.Slot{Status: rtcwire.SlotOpen, Application: &rtcwire.Application{Type: rtcwire.ApplicationCall}}
+	if encrypted {
+		content.Encryption = &rtcwire.SlotEncryption{Type: rtcwire.Unstable.PerMember}
+	}
+	return append(initial, stateEvent(event.Type{Type: rtcwire.Unstable.Slot, Class: event.StateEventType}, rtcwire.ElementSlot, content))
 }
 
 func stateEvent(typ event.Type, stateKey string, content any) *event.Event {

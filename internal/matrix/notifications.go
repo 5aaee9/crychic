@@ -34,7 +34,9 @@ type Notification struct {
 	IsDM       bool
 	IsSpace    bool
 	IsInvite   bool
-	Sender     string
+	// IsCall announces an invite to the room's call.
+	IsCall bool
+	Sender string
 	// AvatarMXC is the sender's avatar, or the inviter's for an invite.
 	AvatarMXC id.ContentURIString
 	// Picture is the picture the message shares, zero when it has none to show.
@@ -113,6 +115,10 @@ func (s *Service) dispatchNotifications(evt *jsoncmd.SyncComplete, addedInvites 
 		picks := make(map[id.EventID]*pick)
 		for _, sn := range sr.Notifications {
 			if sn == nil || sn.Event == nil || !s.prefs.AcceptsNotification(string(roomID), sn.Highlight) {
+				continue
+			}
+			// Sticky events carry call state, announced by publishIncomingCall.
+			if sn.Event.StickyDuration.Duration > 0 {
 				continue
 			}
 			root := threadRootOf(sn.Event)

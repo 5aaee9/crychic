@@ -603,7 +603,7 @@ func (s *Service) OpenOrCreateDM(ctx context.Context, userID id.UserID) (id.Room
 		Preset:   "trusted_private_chat",
 		IsDirect: true,
 		Invite:   []id.UserID{userID},
-		InitialState: []*event.Event{
+		InitialState: s.withCallSlot([]*event.Event{
 			{
 				Type: event.StateEncryption,
 				Content: event.Content{
@@ -612,7 +612,7 @@ func (s *Service) OpenOrCreateDM(ctx context.Context, userID id.UserID) (id.Room
 					},
 				},
 			},
-		},
+		}, true),
 	})
 	if err != nil {
 		return "", classifyInviteError(err)

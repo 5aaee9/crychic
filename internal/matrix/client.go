@@ -136,6 +136,13 @@ type Service struct {
 
 	// sticky holds the rooms' MSC4354 sticky events.
 	sticky stickyTracker
+	// rtc holds the rooms' call memberships.
+	rtc rtcTracker
+	// call is this device's call membership, nil outside a call.
+	callMu       sync.Mutex
+	call         *CallSession
+	callObserver CallObserver
+	callKeys     callKeyStore
 
 	mu                        sync.Mutex
 	initialLoaded             bool

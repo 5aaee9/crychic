@@ -6,6 +6,7 @@ package matrix
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"sync"
@@ -34,6 +35,10 @@ type StickyEvent struct {
 	// ephemeral map (see CurrentStickyValues). It is empty for events
 	// outside one and for encrypted events not yet decrypted.
 	StickyKey string
+	// Content is the decrypted content, or the plain content when unencrypted.
+	Content json.RawMessage
+	// MegolmSessionID is the session that encrypted the event.
+	MegolmSessionID id.SessionID
 	// Timestamp is the event's origin_server_ts.
 	Timestamp time.Time
 	// Duration is the sticky duration the sender asked for, capped at
@@ -85,16 +90,28 @@ func stickyUntil(evt *database.Event, receivedAt time.Time, fresh bool) time.Tim
 // stickyEventFrom converts evt to a StickyEvent that expires at until.
 func stickyEventFrom(evt *database.Event, until time.Time) StickyEvent {
 	return StickyEvent{
-		RoomID:    evt.RoomID,
-		EventID:   evt.ID,
-		Sender:    evt.Sender,
-		Type:      cmp.Or(evt.DecryptedType, evt.Type),
-		Encrypted: evt.Type == event.EventEncrypted.Type,
-		StickyKey: stickyKeyOf(evt),
-		Timestamp: evt.Timestamp.Time,
-		Duration:  min(evt.StickyDuration.Duration, event.MaxStickyDuration),
-		ExpiresAt: until,
+		RoomID:          evt.RoomID,
+		EventID:         evt.ID,
+		Sender:          evt.Sender,
+		Type:            cmp.Or(evt.DecryptedType, evt.Type),
+		Encrypted:       evt.Type == event.EventEncrypted.Type,
+		StickyKey:       stickyKeyOf(evt),
+		Content:         stickyContentOf(evt),
+		MegolmSessionID: evt.MegolmSessionID,
+		Timestamp:       evt.Timestamp.Time,
+		Duration:        min(evt.StickyDuration.Duration, event.MaxStickyDuration),
+		ExpiresAt:       until,
 	}
+}
+
+func stickyContentOf(evt *database.Event) json.RawMessage {
+	if len(evt.Decrypted) > 0 {
+		return evt.Decrypted
+	}
+	if evt.Type == event.EventEncrypted.Type {
+		return nil
+	}
+	return evt.Content
 }
 
 // stickyKeyOf reads the sticky key from the event's decrypted content, or
@@ -216,6 +233,7 @@ func (t *stickyTracker) decrypted(evt *database.Event) {
 	if e, ok := t.rooms[evt.RoomID][evt.ID]; ok {
 		e.Type = evt.DecryptedType
 		e.StickyKey = stickyKeyOf(evt)
+		e.Content = stickyContentOf(evt)
 		t.rooms[evt.RoomID][evt.ID] = e
 	}
 }

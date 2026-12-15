@@ -5,6 +5,7 @@ package matrix
 
 import (
 	"context"
+	"crychic/internal/matrix/rtcwire"
 	"encoding/json"
 	"errors"
 	"io"
@@ -169,5 +170,41 @@ func TestCreateSpaceRequest(t *testing.T) {
 				t.Fatalf("space has initial state %s", raw)
 			}
 		})
+	}
+}
+
+func TestCreateRoomOpensCallSlot(t *testing.T) {
+	for _, tc := range []struct {
+		public, encrypted bool
+		want              string
+	}{
+		{false, true, `{"status":"open","application":{"type":"m.call"},"encryption":{"type":"org.matrix.msc4143.per_member"}}`},
+		{false, false, `{"status":"open","application":{"type":"m.call"}}`},
+		{true, false, ""},
+	} {
+		var request struct {
+			InitialState []struct {
+				Type     string          `json:"type"`
+				StateKey string          `json:"state_key"`
+				Content  json.RawMessage `json:"content"`
+			} `json:"initial_state"`
+		}
+		service := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewDecoder(r.Body).Decode(&request)
+			io.WriteString(w, `{"room_id":"!c:x"}`)
+		}))
+		service.client.Client.SpecVersions = &mautrix.RespVersions{UnstableFeatures: map[string]bool{"org.matrix.msc4143": true}}
+		if _, err := service.CreateRoom(context.Background(), CreateRoomOptions{Name: "n", Public: tc.public, Encrypted: tc.encrypted}); err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		for _, st := range request.InitialState {
+			if st.Type == "org.matrix.msc4143.rtc.slot" && st.StateKey == rtcwire.ElementSlot {
+				got = string(st.Content)
+			}
+		}
+		if got != tc.want {
+			t.Errorf("public=%v encrypted=%v: slot %s, want %s", tc.public, tc.encrypted, got, tc.want)
+		}
 	}
 }

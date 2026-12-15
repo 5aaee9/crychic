@@ -4,6 +4,8 @@
 package matrix
 
 import (
+	"crychic/internal/matrix/rtcwire"
+
 	"cmp"
 	"context"
 	"encoding/json"
@@ -65,11 +67,16 @@ func (s *Service) handleEvent(raw any) {
 	case *jsoncmd.SyncComplete:
 		s.applyStickySync(evt)
 		addedInvites, removedInvites := s.applySyncComplete(evt)
+		s.refreshCallsAfterSync(s.log.WithContext(context.Background()), evt)
 		s.notify()
 		s.dispatchNotifications(evt, addedInvites, removedInvites)
 		s.dispatchDeviceNotificationSettings(evt.AccountData)
 		ctx := s.log.WithContext(context.Background())
 		for _, td := range evt.ToDevice {
+			if rtcwire.IsEncryptionKey(td.Type.Type) {
+				s.handleCallKey(ctx, td)
+				continue
+			}
 			s.routeToDevice(ctx, td.Sender, td.Type, td.Content)
 		}
 
@@ -86,6 +93,7 @@ func (s *Service) handleEvent(raw any) {
 		}
 		s.refreshTouchedThreads(context.Background(), map[id.RoomID]map[id.EventID]struct{}{evt.RoomID: roots})
 		s.refreshPollTargets(context.Background(), polls)
+		s.refreshCallsAfterDecrypt(context.Background(), evt.RoomID, evt.Events)
 		s.notify()
 		s.releaseDecryptedNotifications(evt.RoomID, evt.Events)
 

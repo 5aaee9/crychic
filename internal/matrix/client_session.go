@@ -475,6 +475,9 @@ func (s *Service) Stop() {
 	s.resetHistorySearch()
 	s.resetHistoryPrune()
 	s.resetLinkPreviewPrefetch()
+	s.leaveCallOnExit()
+	s.rtc.clear()
+	s.callKeys.clear()
 	if s.client != nil {
 		s.client.PauseSync()
 		s.publishOffline(context.Background())
