@@ -87,6 +87,8 @@ github.com/stretchr/objx v0.5.3/go.mod h1:rDQraq+vQZU7Fde9LOZLr8Tax6zZvy4kuNKF+Q
 github.com/stretchr/testify v1.4.0/go.mod h1:j7eGeouHqKxXV5pUuKE4zz7dFj8WfuZ+81PSLYec5m4=
 github.com/stretchr/testify v1.12.1 h1:EuwCh5fleGS7H32xRwO3wRGT7DxrDhLAT6FF8MpWDWE=
 github.com/stretchr/testify v1.12.1/go.mod h1:MDEgiDPPsNp5cuIrHPPCyornHKgEVbtFUmoNlxoYthg=
+github.com/thesyncim/gopus v0.2.11 h1:hkQdinldkEyy91pjSegSpzpSyj2meZw7/mNeuvi8XqA=
+github.com/thesyncim/gopus v0.2.11/go.mod h1:8IrziSlWi6Mi3N/AyqaMJWdxs8Ph84M9/TYZuaxRge8=
 github.com/tidwall/gjson v1.21.3 h1:bYKfzcNCbYJyQCX44C/UlsyOWjKG4rg9hYh91T7ciyk=
 github.com/tidwall/gjson v1.21.3/go.mod h1:2lzFEfO3s+sujI1DYgqJRVT9q7qPeyGqJR4dB42gOO4=
 github.com/tidwall/match v1.2.0 h1:0pt8FlkOwjN2fPt4bIl4BoNxb98gGHN2ObFEDkrfZnM=

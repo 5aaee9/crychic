@@ -9,6 +9,7 @@ require (
 	github.com/makiuchi-d/gozxing v0.1.1
 	github.com/nsgo-dev/nsgo v0.6.0
 	github.com/rs/zerolog v1.35.1
+	github.com/thesyncim/gopus v0.2.11
 	github.com/tidwall/gjson v1.21.3
 	github.com/tidwall/sjson v1.2.12
 	github.com/yuin/goldmark v1.8.7
