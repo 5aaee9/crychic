@@ -476,6 +476,42 @@ func TestLeaveOpenRoom(t *testing.T) {
 		}
 	})
 
+	t.Run("hides and restores right sidebar", func(t *testing.T) {
+		a, app := newApp(1200)
+		for _, pane := range []string{"members", "attachments", "threads", emojiRightPane} {
+			a.selectRoom(lobby)
+			app.Advance(0)
+			a.openRightPane(pane)
+			app.Advance(0)
+			if !a.rightSidebarOpen() || !a.isRightPaneActive(pane) {
+				t.Fatalf("%s pane did not open", pane)
+			}
+
+			list := app.Find("id:room-sidebar-list")
+			app.PressAt("id:room-sidebar-list", core.Point{X: list.Frame.Size.Width / 2, Y: list.Frame.Size.Height - 20})
+			app.Advance(0)
+			if a.rightPane.Get() != pane || a.rightSidebarOpen() {
+				t.Fatalf("%s pane: stored=%q visible=%v after leaving room, want hidden and remembered", pane, a.rightPane.Get(), a.rightSidebarOpen())
+			}
+
+			a.selectRoom(lobby)
+			app.Advance(0)
+			if !a.rightSidebarOpen() || !a.isRightPaneActive(pane) {
+				t.Fatalf("%s pane was not restored after reopening the room", pane)
+			}
+		}
+
+		// Closing the pane explicitly clears what a later room would restore.
+		a.toggleRightPane(emojiRightPane)
+		app.Advance(0)
+		a.deselectRoom()
+		a.selectRoom(lobby)
+		app.Advance(0)
+		if a.rightSidebarOpen() {
+			t.Fatal("explicitly closed pane was restored after reopening the room")
+		}
+	})
+
 	t.Run("escape", func(t *testing.T) {
 		a, app := newApp(1200)
 		a.selectRoom(lobby)

@@ -1176,6 +1176,18 @@ const (
 	minChatPaneWidth     core.Points = 320
 )
 
+// rightSidebarOpen reports whether the wide right sidebar is visible. Its
+// pane kind stays stored while no room is open so reopening a room restores it.
+func (a *App) rightSidebarOpen() bool {
+	if a.rightPane == nil || a.rightPane.Get() == "" || !a.isWide() {
+		return false
+	}
+	if a.selectedRoom == nil || a.selectedRoom.Get() == "" {
+		return false
+	}
+	return a.selectedInvite == nil || a.selectedInvite.Get() == ""
+}
+
 func (a *App) clampedLeftRoomWidth() core.Points {
 	w := defaultLeftRoomWidth
 	if a.leftRoomWidth != nil {
@@ -1189,7 +1201,7 @@ func (a *App) clampedLeftRoomWidth() core.Points {
 	}
 	if avail := core.Points(a.logicalWidth()); avail > 0 {
 		reserve := spaceRailWidth + minChatPaneWidth
-		if a.rightPane != nil && a.rightPane.Get() != "" && a.isWide() {
+		if a.rightSidebarOpen() {
 			rw := defaultRightSidebarW
 			if a.rightSidebarWidth != nil {
 				rw = a.rightSidebarWidth.Get()
@@ -1460,7 +1472,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 		},
 		// Medium & Wide desktop: adaptive resizable split panes
 		Else: func(cx *core.Scope) core.Node {
-			rightOpen := func() bool { return a.rightPane.Get() != "" && a.isWide() && a.selectedInvite.Get() == "" }
+			rightOpen := a.rightSidebarOpen
 			return core.View{
 				Style: core.Style{
 					FlexGrow:  1,
@@ -1511,7 +1523,12 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 							}
 						},
 						Children: []core.Node{
-							a.rightSidebar(cx, lastRightPane),
+							core.Show{
+								When: rightOpen,
+								Then: func(cx *core.Scope) core.Node {
+									return a.rightSidebar(cx, lastRightPane)
+								},
+							},
 						},
 					},
 				},
