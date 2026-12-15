@@ -53,3 +53,29 @@ func TestSyncIsNotRunningAfterFatalError(t *testing.T) {
 		t.Fatal("IsSyncing() is true after sync stopped with a fatal error")
 	}
 }
+
+func TestSyncRestartsAreCapped(t *testing.T) {
+	client := newSyncTestClient(t, http.NotFound)
+	log := zerolog.Nop()
+	for i := 0; i < maxSyncRestarts; i++ {
+		client.syncRestartTimer.Store(nil)
+		client.scheduleSyncRestart(log)
+		if client.syncRestartTimer.Load() == nil {
+			t.Fatalf("restart %d was not scheduled", i+1)
+		}
+		client.cancelSyncRestart()
+	}
+	client.scheduleSyncRestart(log)
+	if client.syncRestartTimer.Load() != nil {
+		t.Fatal("a restart was scheduled past the cap")
+	}
+	client.markSyncOK()
+	client.scheduleSyncRestart(log)
+	if client.syncRestartTimer.Load() == nil {
+		t.Fatal("a successful sync did not reset the restart count")
+	}
+	client.stopSync()
+	if client.syncRestartTimer.Load() != nil {
+		t.Fatal("stopping sync left a restart pending")
+	}
+}

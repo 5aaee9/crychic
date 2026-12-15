@@ -31,7 +31,7 @@ func (h *HiClient) WaitForEventDecryption(evtID id.EventID) (chan struct{}, func
 }
 
 func (h *HiClient) SyncToDeviceQueue(ctx context.Context) error {
-	if h.stopping {
+	if h.stopping.Load() {
 		return fmt.Errorf("client is stopping")
 	} else if h.IsSyncing() {
 		return nil
@@ -50,7 +50,7 @@ func (h *HiClient) SyncToDeviceQueue(ctx context.Context) error {
 	}))
 	hasMore := true
 	for hasMore {
-		if h.stopping {
+		if h.stopping.Load() {
 			return fmt.Errorf("client is stopping")
 		} else if h.IsSyncing() {
 			return nil

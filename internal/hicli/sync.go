@@ -74,6 +74,7 @@ var (
 )
 
 func (h *HiClient) markSyncOK() {
+	h.syncRestarts.Store(0)
 	if h.SyncStatus.Swap(syncOK) != syncOK {
 		h.EventHandler(syncOK)
 	}

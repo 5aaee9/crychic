@@ -99,12 +99,16 @@ type HiClient struct {
 	sendInitSyncToClients bool
 	syncingID             int
 	syncLock              sync.Mutex
-	stopping              bool
+	stopping              atomic.Bool
 	cancelSyncCtx         atomic.Pointer[context.CancelFunc]
 	syncPaused            atomic.Bool
-	encryptLock           sync.Mutex
-	loginLock             sync.Mutex
-	loadLock              sync.Mutex
+	// syncRestarts counts restarts after fatal sync errors since the last
+	// successful sync, and syncRestartTimer is the pending one.
+	syncRestarts     atomic.Int32
+	syncRestartTimer atomic.Pointer[time.Timer]
+	encryptLock      sync.Mutex
+	loginLock        sync.Mutex
+	loadLock         sync.Mutex
 
 	eventDecryptionLock        sync.Mutex
 	backgroundMegolmDecrypters safeWaitGroup
@@ -501,8 +505,10 @@ func (h *HiClient) Sync() {
 	if fn := h.cancelSyncCtx.Swap(&cancel); fn != nil {
 		(*fn)()
 	}
-	if h.syncPaused.Load() {
-		log.Debug().Msg("Not starting sync as it is paused")
+	// Stop and PauseSync set their flag before cancelling cancelSyncCtx, so
+	// either this check sees it or they cancel the context stored above.
+	if h.stopping.Load() || h.syncPaused.Load() {
+		log.Debug().Msg("Not starting sync as it is paused or stopping")
 		return
 	}
 	// Once the loop ends, sync is no longer running, so IsSyncing must say so
@@ -524,6 +530,8 @@ func (h *HiClient) Sync() {
 					log.Err(err).Msg("Failed to logout after unknown token error")
 				}
 			}()
+		} else if !errors.Is(err, mautrix.MUnknownToken) && !errors.Is(err, mautrix.ErrOAuthInvalidGrant) {
+			h.scheduleSyncRestart(log)
 		}
 	} else {
 		h.SyncStatus.Store(syncWaiting)
@@ -532,6 +540,7 @@ func (h *HiClient) Sync() {
 }
 
 func (h *HiClient) stopSync() {
+	h.cancelSyncRestart()
 	if h.Client != nil {
 		h.Client.StopSync()
 	}
@@ -583,7 +592,7 @@ func (h *HiClient) ResetNetworkConnections() {
 }
 
 func (h *HiClient) Stop() {
-	h.stopping = true
+	h.stopping.Store(true)
 	h.stopSync()
 	h.syncLock.Lock()
 	//nolint:staticcheck // SA2001: acquire the lock to wait for Sync to finish.
