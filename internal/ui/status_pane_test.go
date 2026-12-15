@@ -72,3 +72,37 @@ func TestStatusPanelProxyRowAndProblem(t *testing.T) {
 	}
 	ui.Find("id:network-proxy-mode")
 }
+
+func TestStatusPanelDirectConnectionRow(t *testing.T) {
+	origStarted := appStarted
+	appStarted = time.Now().Add(-time.Minute)
+	t.Cleanup(func() { appStarted = origStarted })
+
+	router := netproxy.NewRouter(
+		netproxy.WithGetenv(func(string) string { return "" }),
+		netproxy.WithSystemDetector(func(context.Context) netproxy.SystemProxy { return netproxy.SystemProxy{} }),
+	)
+	router.Apply(config.ProxyPrefs{Mode: config.ProxyModeOff}, "")
+
+	st := loggedInStoreForI18nTest()
+	st.WithLock(func(s *state.Store) {
+		s.Account.HomeserverURL = "https://matrix.example.org"
+		s.Account.SyncStatus = "ok"
+	})
+
+	installTestProxyRouter(t, router)
+	svc := matrix.NewLocalService(st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.matrix = svc
+
+	ui := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 720), nsgotest.Environment(core.Environment{Locale: "en-US"}))
+	ui.Settle()
+
+	ui.Press("id:conn-status")
+	ui.Settle()
+	ui.Find("id:conn-proxy-row")
+	ui.Find("text:Direct connection")
+	if ui.Exists("text:Proxy") {
+		t.Fatal("expected Proxy label to be hidden when using direct connection")
+	}
+}

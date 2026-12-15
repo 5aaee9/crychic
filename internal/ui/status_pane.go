@@ -378,8 +378,20 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() mat
 					return core.Style{FontSize: 16, Color: c}
 				},
 			},
-			func() string { return locales.NetworkProxyGroup(cx) },
-			func() string { return formatProxyRouteSummary(cx, a.effectiveProxyRoute()) },
+			func() string {
+				route := a.effectiveProxyRoute()
+				if route.Direct && !route.PAC && !route.Bypassed {
+					return locales.NetworkProxyDirect(cx)
+				}
+				return locales.NetworkProxyGroup(cx)
+			},
+			func() string {
+				route := a.effectiveProxyRoute()
+				if route.Direct && !route.PAC && !route.Bypassed {
+					return ""
+				}
+				return formatProxyRouteSummary(cx, route)
+			},
 			adwRowTrailingIcon(core.Icon{
 				SVG:       lucide.ChevronRight(),
 				StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: p().TextSecondary} },
