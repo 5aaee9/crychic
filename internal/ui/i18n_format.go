@@ -208,6 +208,12 @@ func formatStatusWithTokens(msgs locales.Messages, m *state.Message, actor, targ
 		return msgs.StatusCallFailed(actor)
 	case state.StatusCallRejected:
 		return msgs.StatusCallRejected(actor)
+	case state.StatusCallStarted:
+		return msgs.StatusCallStarted(actor)
+	case state.StatusCallsEnabled:
+		return msgs.StatusCallsEnabled(actor)
+	case state.StatusCallsDisabled:
+		return msgs.StatusCallsDisabled(actor)
 	default:
 		return m.Body
 	}

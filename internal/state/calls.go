@@ -1,0 +1,144 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package state
+
+import (
+	"time"
+
+	"maunium.net/go/mautrix/id"
+)
+
+// CallSlot is whether a room allows calls, from its m.call slot.
+type CallSlot uint8
+
+const (
+	// CallSlotAbsent means nobody has turned calls on in the room.
+	CallSlotAbsent CallSlot = iota
+	CallSlotOpen
+	CallSlotClosed
+)
+
+// CallParticipant is a member joined to a room's call.
+type CallParticipant struct {
+	UserID    id.UserID
+	MemberID  string
+	Name      string
+	AvatarMXC id.ContentURIString
+	ColorIdx  int
+	// Own marks a membership of this account, on this device or another.
+	Own      bool
+	JoinedAt time.Time
+}
+
+// RoomCall is the call state of one room.
+type RoomCall struct {
+	Slot         CallSlot
+	Participants []CallParticipant
+	// Ringing means this account's invite is still waiting for an answer.
+	Ringing bool
+	// DeclinedBy lists who declined this account's current invite.
+	DeclinedBy []id.UserID
+}
+
+// CallPhase is where this device's call stands.
+type CallPhase uint8
+
+const (
+	CallIdle CallPhase = iota
+	CallConnecting
+	CallConnected
+	CallReconnecting
+	// CallFailed keeps the reason in ActiveCall.Failure until dismissed.
+	CallFailed
+)
+
+// CallQuality is the SFU's view of this device's connection.
+type CallQuality uint8
+
+const (
+	CallQualityUnknown CallQuality = iota
+	CallQualityGood
+	CallQualityFair
+	CallQualityPoor
+)
+
+// CallFailure says why a call could not start or went down.
+type CallFailure uint8
+
+const (
+	CallFailureNone CallFailure = iota
+	// CallFailureServer: the homeserver lacks MatrixRTC features (see Missing).
+	CallFailureServer
+	// CallFailureNoSFU: no call server to publish on.
+	CallFailureNoSFU
+	// CallFailureNotEnabled: the room has calls off and this user may not turn them on.
+	CallFailureNotEnabled
+	// CallFailureAudio: the platform has no voice audio, or the microphone was refused.
+	CallFailureAudio
+	CallFailureConnection
+)
+
+// ActiveCall is this device's call, across accounts.
+type ActiveCall struct {
+	AccountKey string
+	RoomID     id.RoomID
+	RoomName   string
+	Phase      CallPhase
+	Failure    CallFailure
+	// Missing lists the homeserver features absent for CallFailureServer.
+	Missing   []string
+	StartedAt time.Time
+	Encrypted bool
+
+	Muted bool
+	// PushToTalk transmits only while Talking.
+	PushToTalk bool
+	Talking    bool
+
+	InputDevice  string
+	OutputDevice string
+	// EchoCancellation is false when the platform could not cancel echo.
+	EchoCancellation bool
+	NoiseSuppression bool
+
+	LocalLevel float32
+	// Speaking holds the member IDs heard in the last moment.
+	Speaking map[string]bool
+	Quality  CallQuality
+	// UnknownStreams counts SFU participants that match no member.
+	UnknownStreams int
+}
+
+// Active reports whether a call is starting or running.
+func (c ActiveCall) Active() bool {
+	return c.Phase == CallConnecting || c.Phase == CallConnected || c.Phase == CallReconnecting
+}
+
+// IncomingCall is an active invite to a room's call aimed at this account.
+type IncomingCall struct {
+	RoomID    id.RoomID
+	InviteID  id.EventID
+	Sender    id.UserID
+	Name      string
+	AvatarMXC id.ContentURIString
+	RoomName  string
+	IsDM      bool
+	// Ring asks for a ringtone; otherwise the invite shows silently.
+	Ring  bool
+	Until time.Time
+}
+
+// Ongoing reports whether anyone is in the call.
+func (c RoomCall) Ongoing() bool { return len(c.Participants) > 0 }
+
+// Since is when the earliest current participant joined.
+func (c RoomCall) Since() time.Time {
+	var since time.Time
+	for _, p := range c.Participants {
+		if since.IsZero() || p.JoinedAt.Before(since) {
+			since = p.JoinedAt
+		}
+	}
+	return since
+}

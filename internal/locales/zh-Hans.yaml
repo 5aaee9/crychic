@@ -934,6 +934,9 @@ statusCallConnectionFailed: "{actor} 结束了通话（连接失败）"
 statusCallBusy: "{actor} 忙线，无法接听通话"
 statusCallFailed: "{actor} 结束了通话（通话失败）"
 statusCallRejected: "{actor} 拒绝了通话"
+statusCallStarted: "{actor} 发起了通话"
+statusCallsEnabled: "{actor} 开启了通话"
+statusCallsDisabled: "{actor} 关闭了通话"
 
 # Message redaction & decryption
 msgDeletedOther: "{actor} 删除了 {sender} 的消息"

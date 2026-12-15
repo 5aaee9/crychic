@@ -1088,6 +1088,9 @@ statusCallConnectionFailed: "{actor} ended the call (connection failed)"
 statusCallBusy: "{actor} could not answer the call (busy)"
 statusCallFailed: "{actor} ended the call (call failed)"
 statusCallRejected: "{actor} declined the call"
+statusCallStarted: "{actor} started a call"
+statusCallsEnabled: "{actor} turned on calls"
+statusCallsDisabled: "{actor} turned off calls"
 
 # Message redaction & decryption
 msgDeletedOther: "{actor} deleted {sender}'s message"

@@ -771,6 +771,11 @@ const (
 	StatusCallBusy
 	StatusCallFailed
 	StatusCallRejected
+	// StatusCallsEnabled and StatusCallsDisabled follow the room's call slot.
+	StatusCallsEnabled
+	StatusCallsDisabled
+	// StatusCallStarted is a MatrixRTC call invite.
+	StatusCallStarted
 )
 
 // IsCall reports whether k represents a VoIP call lifecycle event.
@@ -784,7 +789,8 @@ func (k StatusKind) IsCall() bool {
 		StatusCallConnectionFailed,
 		StatusCallBusy,
 		StatusCallFailed,
-		StatusCallRejected:
+		StatusCallRejected,
+		StatusCallStarted:
 		return true
 	default:
 		return false

@@ -7,6 +7,7 @@ import (
 	"context"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/msc"
 	"crychic/internal/state"
 	"encoding/json"
 
@@ -20,6 +21,8 @@ func fallbackStatusEventType(kind state.StatusKind) string {
 	switch kind {
 	case state.StatusCallVoiceInvite, state.StatusCallVideoInvite:
 		return "m.call.invite"
+	case state.StatusCallStarted:
+		return msc.RTCInvite.Unstable
 	case state.StatusCallAnswered:
 		return "m.call.answer"
 	case state.StatusCallRejected:

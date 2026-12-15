@@ -52,7 +52,7 @@ func uniqueStatusGroupActors(items []*state.Message, limit int) []statusGroupAct
 
 func callStatusIcon(kind state.StatusKind) *core.SVG {
 	switch kind {
-	case state.StatusCallVoiceInvite, state.StatusCallAnswered:
+	case state.StatusCallVoiceInvite, state.StatusCallAnswered, state.StatusCallStarted:
 		return lucide.Phone()
 	case state.StatusCallVideoInvite:
 		return lucide.Video()

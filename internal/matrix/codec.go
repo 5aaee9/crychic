@@ -4,6 +4,8 @@
 package matrix
 
 import (
+	"crychic/internal/matrix/rtcwire"
+
 	"cmp"
 	"context"
 	"encoding/json"
@@ -564,6 +566,17 @@ func (s *Service) convertStateEvent(ev *database.Event) *state.Message {
 		}
 	case event.StateSpaceParent.Type:
 		return nil
+	case rtcwire.Stable.Slot, rtcwire.Unstable.Slot:
+		if !rtcwire.IsCallSlot(*ev.StateKey) {
+			return nil
+		}
+		var slot rtcwire.Slot
+		_ = json.Unmarshal(raw, &slot)
+		if slot.Status == rtcwire.SlotOpen && slot.Application != nil && slot.Application.Type == rtcwire.ApplicationCall {
+			kind = state.StatusCallsEnabled
+		} else {
+			kind = state.StatusCallsDisabled
+		}
 	default:
 		kind = state.StatusGenericUpdated
 		value = ev.Type
@@ -595,7 +608,7 @@ func (s *Service) convertStateEvent(ev *database.Event) *state.Message {
 
 func isTimelineCallEventType(evtType string) bool {
 	switch evtType {
-	case event.CallInvite.Type, event.CallAnswer.Type, event.CallHangup.Type, event.CallReject.Type:
+	case event.CallInvite.Type, event.CallAnswer.Type, event.CallHangup.Type, event.CallReject.Type, rtcwire.InviteType:
 		return true
 	default:
 		return false
@@ -620,7 +633,15 @@ func isHiddenTimelineEvent(ev *database.Event, evtType string, raw []byte) bool 
 	// redactions mark it deleted.
 	if relType == event.RelReplace || relType == event.RelAnnotation ||
 		evtType == event.EventReaction.Type || evtType == event.EventRedaction.Type ||
-		isCallSignalingEventType(evtType) {
+		isCallSignalingEventType(evtType) || rtcwire.IsSignaling(evtType) {
+		return true
+	}
+	if evtType == rtcwire.InviteType {
+		c, ok := rtcwire.ParseInvite(raw)
+		return !ok || c.Withdrawn()
+	}
+	// An undecryptable sticky event has nothing to show.
+	if evtType == event.EventEncrypted.Type && ev.StickyDuration.Duration > 0 {
 		return true
 	}
 	if evtType == event.EventMessage.Type || evtType == event.EventSticker.Type ||
@@ -796,6 +817,8 @@ func isVideoCallInvite(raw []byte) bool {
 
 func callEventStatusKind(evtType string, raw []byte) state.StatusKind {
 	switch evtType {
+	case rtcwire.InviteType:
+		return state.StatusCallStarted
 	case event.CallInvite.Type:
 		if isVideoCallInvite(raw) {
 			return state.StatusCallVideoInvite

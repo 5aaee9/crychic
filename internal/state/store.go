@@ -73,6 +73,13 @@ type Store struct {
 	// Per-room messages the homeserver holds to send later, in send order.
 	Scheduled map[id.RoomID][]ScheduledMessage
 
+	// Calls holds call state for rooms with a call slot, or with a call active.
+	Calls map[id.RoomID]RoomCall
+	// IncomingCalls holds, per room, the invite to its call that this account should answer.
+	IncomingCalls map[id.RoomID]IncomingCall
+	// CallsRev counts changes to Calls and IncomingCalls.
+	CallsRev uint64
+
 	// HomeHidesSpaceRooms leaves rooms listed in a joined space out of Home.
 	HomeHidesSpaceRooms bool
 }
@@ -103,6 +110,8 @@ func NewStore() *Store {
 		ThreadUnread:     make(map[id.RoomID]map[id.EventID]UnreadCounts),
 		FollowedThreads:  make(map[id.RoomID]map[id.EventID]bool),
 		Scheduled:        make(map[id.RoomID][]ScheduledMessage),
+		Calls:            make(map[id.RoomID]RoomCall),
+		IncomingCalls:    make(map[id.RoomID]IncomingCall),
 	}
 	s.RebuildSpacesLocked()
 	return s
@@ -195,6 +204,8 @@ func (s *Store) Clear() {
 	s.ThreadUnread = make(map[id.RoomID]map[id.EventID]UnreadCounts)
 	s.FollowedThreads = make(map[id.RoomID]map[id.EventID]bool)
 	s.Scheduled = make(map[id.RoomID][]ScheduledMessage)
+	s.Calls = make(map[id.RoomID]RoomCall)
+	s.IncomingCalls = make(map[id.RoomID]IncomingCall)
 	s.RebuildSpacesLocked()
 }
 
