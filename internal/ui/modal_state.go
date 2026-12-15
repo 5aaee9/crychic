@@ -4,6 +4,8 @@
 package ui
 
 import (
+	"slices"
+
 	"crychic/internal/matrix"
 	"crychic/internal/state"
 
@@ -11,8 +13,11 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
-// modalState holds the open state and targets of App dialogs.
 type modalState struct {
+	identityServer   identityServerState
+	threePID         threePIDState
+	account          accountState
+	ownDevices       ownDevicesState
 	createRoomOpen   *core.Signal[bool]
 	createRoomTarget *core.Signal[createRoomTarget]
 	// createRoomPending is true while a creation runs or waits to be opened.
@@ -27,10 +32,7 @@ type modalState struct {
 	settingsTab        *core.Signal[string]
 	// settingsReveal is the title of the settings row to reveal once its
 	// page shows.
-	settingsReveal   *core.Signal[string]
-	loginProxyOpen   *core.Signal[bool]
-	loginProxyTarget *core.Signal[string]
-	downloadsOpen    *core.Signal[bool]
+	settingsReveal *core.Signal[string]
 	// changePasswordOpen is true while the password dialog is open.
 	changePasswordOpen *core.Signal[bool]
 	// deactivateOpen is true while the account deactivation dialog is open.
@@ -59,7 +61,6 @@ type modalState struct {
 	detailsData              *core.Signal[*matrix.RoomDetails]
 	detailsPage              *core.Signal[detailsPage]
 	imagePackImport          *core.Signal[*imagePackImportRequest]
-	imagePackUploads         *core.Signal[map[imagePackUploadKey]*imagePackUpload]
 	imagePackAction          *core.Signal[*imagePackAction]
 	imagePackPreview         *core.Signal[*imagePackPreviewTarget]
 	userDetailsID            *core.Signal[id.UserID]
@@ -78,4 +79,119 @@ type modalState struct {
 	ignoreTarget             *core.Signal[id.UserID]
 	unignoringUser           *core.Signal[id.UserID]
 	linkConfirmTarget        *core.Signal[linkConfirm]
+}
+
+func newModalState(cx *core.Scope) modalState {
+	var a modalState
+	a.createRoomOpen = core.NewSignal(cx, false)
+	a.createRoomTarget = core.NewSignal(cx, createRoomTarget{})
+	a.createRoomPending = core.NewSignal(cx, false)
+	a.spaceLinkTarget = core.NewSignal(cx, spaceLinkTarget{})
+	a.globalSearchOpen = core.NewSignal(cx, false)
+	a.globalSearchScopes = core.NewSignalFunc(cx, []searchScopeRef(nil), slices.Equal[[]searchScopeRef])
+	a.globalSearchMode = core.NewSignal(cx, paletteAll)
+	a.globalSearchQuery = core.NewSignal(cx, "")
+	a.settingsOpen = core.NewSignal(cx, false)
+	a.settingsTab = core.NewSignal(cx, "profile")
+	a.settingsReveal = core.NewSignal(cx, "")
+	a.deleteTarget = core.NewSignal[*state.Message](cx, nil)
+	a.endPollTarget = core.NewSignal[*state.Message](cx, nil)
+	a.forwardTarget = core.NewSignal[*forwardRequest](cx, nil)
+	a.leaveRoomTarget = core.NewSignal[id.RoomID](cx, "")
+	a.forgetRoomTarget = core.NewSignal[id.RoomID](cx, "")
+	a.removeSpaceChildTarget = core.NewSignal(cx, spaceChildRemoval{})
+	a.sendLaterTarget = core.NewSignal[*sendLaterRequest](cx, nil)
+	a.createPollTarget = core.NewSignal[*createPollRequest](cx, nil)
+	a.scheduledListTarget = core.NewSignal[*scheduledListRequest](cx, nil)
+	a.blockInviteRoom = core.NewSignal[id.RoomID](cx, "")
+	a.msgPropsData = core.NewSignal[*matrix.MessageSource](cx, nil)
+	a.stateChangeTarget = core.NewSignal[*state.Message](cx, nil)
+	a.sourceDoc = core.NewSignal[*sourceDoc](cx, nil)
+	a.serverDetailsName = core.NewSignal(cx, "")
+	a.roomSourceTarget = core.NewSignal[*roomSourceTarget](cx, nil)
+	a.lightbox = core.NewSignal[*lightboxTarget](cx, nil)
+	a.detailsRoom = core.NewSignal[id.RoomID](cx, "")
+	a.imagePackImport = core.NewSignal[*imagePackImportRequest](cx, nil)
+	a.imagePackAction = core.NewSignal[*imagePackAction](cx, nil)
+	a.imagePackPreview = core.NewSignal[*imagePackPreviewTarget](cx, nil)
+	a.detailsData = core.NewSignal[*matrix.RoomDetails](cx, nil)
+	a.detailsPage = core.NewSignal[detailsPage](cx, detailsPageMain)
+	a.userDetailsID = core.NewSignal[id.UserID](cx, "")
+	a.userDetailsData = core.NewSignal[*matrix.UserDetails](cx, nil)
+	a.saveEmojiTarget = core.NewSignal[*saveEmojiTarget](cx, nil)
+	a.pinnedOpen = core.NewSignal(cx, false)
+	a.inviteRoomTarget = core.NewSignal[id.RoomID](cx, "")
+	a.modActionTarget = core.NewSignal[*moderationTarget](cx, nil)
+	a.powerLevelTarget = core.NewSignal[*powerLevelEditTarget](cx, nil)
+	a.bannedRoomTarget = core.NewSignal[id.RoomID](cx, "")
+	a.knockRoomTarget = core.NewSignal[id.RoomID](cx, "")
+	a.pendingInvitesRoomTarget = core.NewSignal[id.RoomID](cx, "")
+	a.reportTarget = core.NewSignal[*reportTarget](cx, nil)
+	a.roomKeysAction = core.NewSignal[*roomKeysAction](cx, nil)
+	a.recoveryAction = core.NewSignal(cx, recoveryActionNone)
+	a.ignoreTarget = core.NewSignal[id.UserID](cx, "")
+	a.linkConfirmTarget = core.NewSignal(cx, linkConfirm{})
+	a.unignoringUser = core.NewSignal[id.UserID](cx, "")
+	a.ownDevices = newOwnDevicesState(cx)
+	a.account = newAccountState(cx)
+	a.threePID = newThreePIDState(cx)
+	a.identityServer = newIdentityServerState(cx)
+	a.changePasswordOpen = core.NewSignal(cx, false)
+	a.deactivateOpen = core.NewSignal(cx, false)
+	return a
+}
+
+func (a *App) accountDialogs(cx *core.Scope) core.Node {
+	return core.Group{
+		a.globalSearchDialog(cx),
+		a.createRoomDialog(cx),
+		a.spaceLinkDialog(cx),
+		a.inviteUserDialog(cx),
+		a.settingsDialog(cx),
+		a.roomKeysDialog(cx),
+		a.deviceDetailsDialog(cx),
+		a.deviceSignOutDialog(cx),
+		a.membersDialog(cx),
+		a.attachmentsDialog(cx),
+		a.threadsDialog(cx),
+		a.detailsDialog(cx),
+		a.imagePackImportDialog(cx),
+		a.imagePackActionDialog(cx),
+		a.imagePackPreviewDialog(cx),
+		a.roomSourceDialog(cx),
+		a.pinnedMessagesDialog(cx),
+		a.leaveRoomDialog(cx),
+		a.forgetRoomDialog(cx),
+		a.removeSpaceChildDialog(cx),
+		a.blockInviterDialog(cx),
+		a.moderationConfirmDialog(cx),
+		a.powerLevelDialog(cx),
+		a.ignoreUserConfirmDialog(cx),
+		a.linkConfirmDialog(cx),
+		a.bannedMembersDialog(cx),
+		a.knockRequestsDialog(cx),
+		a.pendingInvitesDialog(cx),
+		a.reportDialog(cx),
+		a.deleteMessageDialog(cx),
+		a.endPollDialog(cx),
+		a.forwardDialog(cx),
+		a.messagePropertiesDialog(cx),
+		a.stateChangeDialog(cx),
+		a.sourceDialog(cx),
+		a.saveCustomEmojiDialog(cx),
+		a.userDetailsDialog(cx),
+		a.serverDetailsDialog(cx),
+		a.imageLightboxDialog(cx),
+		a.changePasswordDialog(cx),
+		a.addThreePIDDialog(cx),
+		a.removeThreePIDDialog(cx),
+		a.bindThreePIDDialog(cx),
+		a.identityConnectDialog(cx),
+		a.identityTermsDialog(cx),
+		a.deactivateDialog(cx),
+		a.recoveryDialog(cx),
+		a.sendLaterDialog(cx),
+		a.createPollDialog(cx),
+		a.scheduledListDialog(cx),
+	}
 }

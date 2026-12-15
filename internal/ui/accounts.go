@@ -414,7 +414,7 @@ func (a *App) restoreAccountWorkspace(accountID string, svc *matrix.Service) {
 	}
 }
 
-func (a *App) closeAccountModals() {
+func (a *App) resetAccountView() {
 	a.clearMessageSelection()
 	if a.threadRoot != nil {
 		a.threadRoot.Set("")
@@ -422,116 +422,8 @@ func (a *App) closeAccountModals() {
 	if a.rightPopup != nil {
 		a.rightPopup.Set("")
 	}
-	if a.createRoomOpen != nil {
-		a.createRoomOpen.Set(false)
-	}
-	if a.spaceLinkTarget != nil {
-		a.spaceLinkTarget.Set(spaceLinkTarget{})
-	}
-	if a.globalSearchOpen != nil {
-		a.globalSearchOpen.Set(false)
-	}
-	if a.deleteTarget != nil {
-		a.deleteTarget.Set(nil)
-	}
-	if a.endPollTarget != nil {
-		a.endPollTarget.Set(nil)
-	}
-	if a.forwardTarget != nil {
-		a.forwardTarget.Set(nil)
-	}
-	if a.leaveRoomTarget != nil {
-		a.leaveRoomTarget.Set("")
-	}
-	if a.forgetRoomTarget != nil {
-		a.forgetRoomTarget.Set("")
-	}
-	if a.removeSpaceChildTarget != nil {
-		a.removeSpaceChildTarget.Set(spaceChildRemoval{})
-	}
-	if a.sendLaterTarget != nil {
-		a.sendLaterTarget.Set(nil)
-	}
-	if a.createPollTarget != nil {
-		a.createPollTarget.Set(nil)
-	}
-	if a.scheduledListTarget != nil {
-		a.scheduledListTarget.Set(nil)
-	}
-	if a.blockInviteRoom != nil {
-		a.blockInviteRoom.Set("")
-	}
-	if a.msgPropsData != nil {
-		a.msgPropsData.Set(nil)
-	}
-	if a.stateChangeTarget != nil {
-		a.stateChangeTarget.Set(nil)
-	}
-	if a.roomSourceTarget != nil {
-		a.roomSourceTarget.Set(nil)
-	}
-	if a.lightbox != nil {
-		a.lightbox.Set(nil)
-	}
-	if a.detailsRoom != nil {
-		a.detailsRoom.Set("")
-		a.detailsData.Set(nil)
-	}
-	if a.userDetailsID != nil {
-		a.userDetailsID.Set("")
-		a.userDetailsData.Set(nil)
-	}
-	if a.saveEmojiTarget != nil {
-		a.saveEmojiTarget.Set(nil)
-	}
-	if a.pinnedOpen != nil {
-		a.pinnedOpen.Set(false)
-	}
-	if a.inviteRoomTarget != nil {
-		a.inviteRoomTarget.Set("")
-	}
-	if a.modActionTarget != nil {
-		a.modActionTarget.Set(nil)
-	}
-	if a.powerLevelTarget != nil {
-		a.powerLevelTarget.Set(nil)
-	}
-	if a.bannedRoomTarget != nil {
-		a.bannedRoomTarget.Set("")
-	}
-	if a.knockRoomTarget != nil {
-		a.knockRoomTarget.Set("")
-	}
-	if a.reportTarget != nil {
-		a.reportTarget.Set(nil)
-	}
-	if a.roomKeysAction != nil {
-		a.roomKeysAction.Set(nil)
-	}
-	if a.recoveryAction != nil {
-		a.recoveryAction.Set(recoveryActionNone)
-	}
-	if a.ignoreTarget != nil {
-		a.ignoreTarget.Set("")
-	}
-	if a.changePasswordOpen != nil {
-		a.changePasswordOpen.Set(false)
-	}
-	if a.deactivateOpen != nil {
-		a.deactivateOpen.Set(false)
-	}
-	if a.imagePackImport != nil {
-		a.imagePackImport.Set(nil)
-	}
-	if a.imagePackAction != nil {
-		a.imagePackAction.Set(nil)
-	}
-	if a.imagePackPreview != nil {
-		a.imagePackPreview.Set(nil)
-	}
-	if a.settingsOpen != nil {
-		a.settingsOpen.Set(false)
-	}
+	a.modalState = newModalState(a.rootCx)
+	a.modalRev.Update(func(n uint64) uint64 { return n + 1 })
 	clear(a.roomNotifyPending)
 	clear(a.roomOpsPending)
 	clear(a.messageOps)
@@ -540,18 +432,6 @@ func (a *App) closeAccountModals() {
 	}
 	if a.messageOpsRev != nil {
 		a.messageOpsRev.Update(func(n uint64) uint64 { return n + 1 })
-	}
-	if a.ownDevices.list != nil {
-		a.ownDevices.list.Set(nil)
-		a.ownDevices.err.Set("")
-	}
-	if a.account.via != nil {
-		a.account.via.Set(nil)
-		a.account.err.Set("")
-	}
-	if a.threePID.list != nil {
-		a.threePID.list.Set(nil)
-		a.threePID.err.Set("")
 	}
 }
 
@@ -588,7 +468,6 @@ func (a *App) startAddAccount(cx *core.Scope) {
 	if a.addingAccount != nil && a.addingAccount.GetUntracked() {
 		return
 	}
-	a.closeAccountModals()
 	if prevID := a.activeAccountKey(); prevID != "" {
 		a.snapshotAccountWorkspace(prevID)
 	}
@@ -599,6 +478,7 @@ func (a *App) startAddAccount(cx *core.Scope) {
 				a.showToast(formatMatrixError(locales.For(rootCx), err))
 				return
 			}
+			a.resetAccountView()
 			a.addingAccount.Set(true)
 			a.accountRev.Update(func(n uint64) uint64 { return n + 1 })
 			a.rev.Update(func(n uint64) uint64 { return n + 1 })
@@ -695,7 +575,7 @@ func (a *App) handlePendingStateChange(cx *core.Scope, pending *matrix.AccountSe
 }
 
 func (a *App) activateSession(sess *matrix.AccountSession, restoreWorkspace bool) {
-	a.closeAccountModals()
+	a.resetAccountView()
 	a.chatView.ResetForAccountSwitch()
 	a.bindSession(sess, restoreWorkspace)
 	if a.accountRev != nil {

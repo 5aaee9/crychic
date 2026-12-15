@@ -229,7 +229,6 @@ type App struct {
 
 	chatView *chatView
 
-	ownDevices        ownDevicesState
 	getOwnDevicesFn   func(ctx context.Context) ([]matrix.OwnDeviceInfo, error)
 	renameOwnDeviceFn func(ctx context.Context, deviceID id.DeviceID, name string) error
 	// startDeviceVerificationFn replaces matrix.Service.StartSelfVerification in tests.
@@ -239,13 +238,10 @@ type App struct {
 
 	// botCommandsFn replaces matrix.Service.BotCommands in tests.
 	botCommandsFn       func(id.RoomID) []matrix.BotCommand
-	account             accountState
 	changePasswordFn    func(ctx context.Context, newPassword string, logoutDevices bool, auth *matrix.UIAuth) error
 	deactivateAccountFn func(ctx context.Context, erase bool, auth *matrix.UIAuth) error
-	threePID            threePIDState
 	// threePIDAPI replaces the server for the email and phone groups in tests.
-	threePIDAPI    threePIDBackend
-	identityServer identityServerState
+	threePIDAPI threePIDBackend
 	// identityServerAPI replaces the server for identity server settings in tests.
 	identityServerAPI    identityServerBackend
 	identityDiscoveryAPI identityDiscoveryBackend
@@ -260,7 +256,12 @@ type App struct {
 	customEmojiPacksFn func(id.RoomID) []state.CustomEmojiPack
 	stickerPacksFn     func(id.RoomID) []state.CustomEmojiPack
 
+	loginProxyOpen   *core.Signal[bool]
+	loginProxyTarget *core.Signal[string]
+	downloadsOpen    *core.Signal[bool]
+	imagePackUploads *core.Signal[map[imagePackUploadKey]*imagePackUpload]
 	modalState
+	modalRev *core.Signal[uint64]
 	transferState
 	diagState
 	feedbackState
@@ -1017,68 +1018,15 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.ulRev = core.NewSignal(cx, uint64(0))
 	a.galleryModes = make(map[composerTarget]galleryMode)
 
-	a.createRoomOpen = core.NewSignal(cx, false)
-	a.createRoomTarget = core.NewSignal(cx, createRoomTarget{})
-	a.createRoomPending = core.NewSignal(cx, false)
-	a.spaceLinkTarget = core.NewSignal(cx, spaceLinkTarget{})
-	a.globalSearchOpen = core.NewSignal(cx, false)
-	a.globalSearchScopes = core.NewSignalFunc(cx, []searchScopeRef(nil), slices.Equal[[]searchScopeRef])
-	a.globalSearchMode = core.NewSignal(cx, paletteAll)
-	a.globalSearchQuery = core.NewSignal(cx, "")
-	a.settingsOpen = core.NewSignal(cx, false)
-	a.settingsTab = core.NewSignal(cx, "profile")
-	a.settingsReveal = core.NewSignal(cx, "")
 	a.loginProxyOpen = core.NewSignal(cx, false)
 	a.loginProxyTarget = core.NewSignal(cx, "")
 	a.downloadsOpen = core.NewSignal(cx, false)
-	a.deleteTarget = core.NewSignal[*state.Message](cx, nil)
-	a.endPollTarget = core.NewSignal[*state.Message](cx, nil)
-	a.forwardTarget = core.NewSignal[*forwardRequest](cx, nil)
 	a.schemeImports = core.NewSignalFunc[map[id.ContentURIString]bool](cx, nil, nil)
-	a.leaveRoomTarget = core.NewSignal[id.RoomID](cx, "")
-	a.forgetRoomTarget = core.NewSignal[id.RoomID](cx, "")
-	a.removeSpaceChildTarget = core.NewSignal(cx, spaceChildRemoval{})
-	a.sendLaterTarget = core.NewSignal[*sendLaterRequest](cx, nil)
-	a.createPollTarget = core.NewSignal[*createPollRequest](cx, nil)
-	a.scheduledListTarget = core.NewSignal[*scheduledListRequest](cx, nil)
-	a.blockInviteRoom = core.NewSignal[id.RoomID](cx, "")
-	a.msgPropsData = core.NewSignal[*matrix.MessageSource](cx, nil)
-	a.stateChangeTarget = core.NewSignal[*state.Message](cx, nil)
-	a.sourceDoc = core.NewSignal[*sourceDoc](cx, nil)
-	a.serverDetailsName = core.NewSignal(cx, "")
-	a.roomSourceTarget = core.NewSignal[*roomSourceTarget](cx, nil)
-	a.lightbox = core.NewSignal[*lightboxTarget](cx, nil)
 	a.exportJob = core.NewSignal[*messageExportJob](cx, nil)
 	a.fileDragOver = core.NewSignal(cx, false)
-	a.detailsRoom = core.NewSignal[id.RoomID](cx, "")
-	a.imagePackImport = core.NewSignal[*imagePackImportRequest](cx, nil)
+	a.modalRev = core.NewSignal[uint64](cx, 0)
 	a.imagePackUploads = core.NewSignalFunc[map[imagePackUploadKey]*imagePackUpload](cx, nil, nil)
-	a.imagePackAction = core.NewSignal[*imagePackAction](cx, nil)
-	a.imagePackPreview = core.NewSignal[*imagePackPreviewTarget](cx, nil)
-	a.detailsData = core.NewSignal[*matrix.RoomDetails](cx, nil)
-	a.detailsPage = core.NewSignal[detailsPage](cx, detailsPageMain)
-	a.userDetailsID = core.NewSignal[id.UserID](cx, "")
-	a.userDetailsData = core.NewSignal[*matrix.UserDetails](cx, nil)
-	a.saveEmojiTarget = core.NewSignal[*saveEmojiTarget](cx, nil)
-	a.pinnedOpen = core.NewSignal(cx, false)
-	a.inviteRoomTarget = core.NewSignal[id.RoomID](cx, "")
-	a.modActionTarget = core.NewSignal[*moderationTarget](cx, nil)
-	a.powerLevelTarget = core.NewSignal[*powerLevelEditTarget](cx, nil)
-	a.bannedRoomTarget = core.NewSignal[id.RoomID](cx, "")
-	a.knockRoomTarget = core.NewSignal[id.RoomID](cx, "")
-	a.pendingInvitesRoomTarget = core.NewSignal[id.RoomID](cx, "")
-	a.reportTarget = core.NewSignal[*reportTarget](cx, nil)
-	a.roomKeysAction = core.NewSignal[*roomKeysAction](cx, nil)
-	a.recoveryAction = core.NewSignal(cx, recoveryActionNone)
-	a.ignoreTarget = core.NewSignal[id.UserID](cx, "")
-	a.linkConfirmTarget = core.NewSignal(cx, linkConfirm{})
-	a.unignoringUser = core.NewSignal[id.UserID](cx, "")
-	a.ownDevices = newOwnDevicesState(cx)
-	a.account = newAccountState(cx)
-	a.threePID = newThreePIDState(cx)
-	a.identityServer = newIdentityServerState(cx)
-	a.changePasswordOpen = core.NewSignal(cx, false)
-	a.deactivateOpen = core.NewSignal(cx, false)
+	a.modalState = newModalState(cx)
 	a.dismissedPin = make(map[id.RoomID]id.EventID)
 	a.dismissedPinRev = core.NewSignal[uint64](cx, 0)
 
@@ -1201,63 +1149,17 @@ func (a *App) Root(cx *core.Scope) core.Node {
 							}
 						},
 					},
-					a.globalSearchDialog(cx),
-					a.createRoomDialog(cx),
-					a.spaceLinkDialog(cx),
-					a.inviteUserDialog(cx),
-					a.settingsDialog(cx),
+					core.Dynamic(func(cx *core.Scope) core.Node {
+						_ = a.modalRev.Get()
+						return core.Untracked(cx, func() core.Node { return a.accountDialogs(cx) })
+					}),
 					a.loginProxyDialog(cx),
-					a.roomKeysDialog(cx),
-					a.deviceDetailsDialog(cx),
-					a.deviceSignOutDialog(cx),
-					a.membersDialog(cx),
 					a.downloadsDialog(cx),
-					a.attachmentsDialog(cx),
-					a.threadsDialog(cx),
-					a.detailsDialog(cx),
-					a.imagePackImportDialog(cx),
-					a.imagePackActionDialog(cx),
-					a.imagePackPreviewDialog(cx),
-					a.roomSourceDialog(cx),
-					a.pinnedMessagesDialog(cx),
-					a.leaveRoomDialog(cx),
-					a.forgetRoomDialog(cx),
-					a.removeSpaceChildDialog(cx),
-					a.blockInviterDialog(cx),
-					a.moderationConfirmDialog(cx),
-					a.powerLevelDialog(cx),
-					a.ignoreUserConfirmDialog(cx),
-					a.linkConfirmDialog(cx),
-					a.bannedMembersDialog(cx),
-					a.knockRequestsDialog(cx),
-					a.pendingInvitesDialog(cx),
-					a.reportDialog(cx),
-					a.deleteMessageDialog(cx),
-					a.endPollDialog(cx),
-					a.forwardDialog(cx),
-					a.messagePropertiesDialog(cx),
-					a.stateChangeDialog(cx),
-					a.sourceDialog(cx),
-					a.saveCustomEmojiDialog(cx),
-					a.userDetailsDialog(cx),
-					a.serverDetailsDialog(cx),
 					a.verificationDialog(cx),
-					a.imageLightboxDialog(cx),
 					a.messageExportOverlay(cx),
 					a.toastOverlay(cx),
 					a.diagnosticBanner(cx),
 					a.simulationBanner(cx),
-					a.changePasswordDialog(cx),
-					a.addThreePIDDialog(cx),
-					a.removeThreePIDDialog(cx),
-					a.bindThreePIDDialog(cx),
-					a.identityConnectDialog(cx),
-					a.identityTermsDialog(cx),
-					a.deactivateDialog(cx),
-					a.recoveryDialog(cx),
-					a.sendLaterDialog(cx),
-					a.createPollDialog(cx),
-					a.scheduledListDialog(cx),
 				},
 			},
 		},

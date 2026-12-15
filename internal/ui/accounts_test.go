@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -79,6 +80,26 @@ func newMultiAccountTestApp(t *testing.T) (*App, *matrix.AccountManager, *matrix
 	drv := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720))
 	drv.Settle()
 	return a, mgr, sessA, sessB, drv
+}
+
+func TestMultiAccountSwitchDiscardsLinkConfirmation(t *testing.T) {
+	a, _, alice, bob, drv := newMultiAccountTestApp(t)
+	link := linkConfirm{Shown: "https://example.org", URL: "https://other.example.org"}
+	a.linkConfirmTarget.Set(link)
+	drv.Settle()
+	drv.Find("text:" + link.URL)
+	for _, session := range []*matrix.AccountSession{bob, alice} {
+		if !a.switchAccount(session.ID) {
+			t.Fatal("switch failed")
+		}
+		drv.Settle()
+		if a.linkConfirmTarget.GetUntracked().URL != "" || slices.Contains(drv.Texts(), link.URL) {
+			t.Fatal("link confirmation survived account switch")
+		}
+	}
+	a.linkConfirmTarget.Set(link)
+	drv.Settle()
+	drv.Find("text:" + link.URL)
 }
 
 func TestMultiAccountManagerSwitchPreservesDraft(t *testing.T) {
