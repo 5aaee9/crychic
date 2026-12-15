@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"testing"
 
 	"maunium.net/go/mautrix"
@@ -52,7 +51,7 @@ func TestSyncUnknownPos(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	conn := &Conn{Client: cli, unstable: true}
+	conn := &Conn{Client: cli}
 	_, err = conn.Sync(context.Background(), &Request{Pos: "p1", ConnID: "main"})
 	if !IsUnknownPos(err) {
 		t.Fatalf("expected M_UNKNOWN_POS, got %v", err)
@@ -62,31 +61,5 @@ func TestSyncUnknownPos(t *testing.T) {
 	}
 	if gotPos != "p1" || gotBody["pos"] != nil || gotBody["conn_id"] != "main" {
 		t.Errorf("body = %v", gotBody)
-	}
-}
-
-func TestConnFallsBackToUnstable(t *testing.T) {
-	var paths []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		paths = append(paths, r.URL.Path)
-		if r.URL.Path == "/_matrix/client/v4/sync" {
-			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(`{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}`))
-			return
-		}
-		_, _ = w.Write([]byte(`{"pos":"p2"}`))
-	}))
-	defer srv.Close()
-	cli, _ := mautrix.NewClient(srv.URL, "@a:x", "tok")
-	conn := &Conn{Client: cli}
-	for range 2 {
-		resp, err := conn.Sync(context.Background(), &Request{})
-		if err != nil || resp.Pos != "p2" {
-			t.Fatalf("resp %v err %v", resp, err)
-		}
-	}
-	want := []string{"/_matrix/client/v4/sync", "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync", "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync"}
-	if !slices.Equal(paths, want) {
-		t.Errorf("paths = %v", paths)
 	}
 }

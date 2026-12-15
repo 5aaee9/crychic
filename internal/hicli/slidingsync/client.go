@@ -19,51 +19,16 @@ func IsUnknownPos(err error) bool {
 	return errors.Is(err, MUnknownPos)
 }
 
-// Conn sends sync requests, preferring the stable /v4/sync endpoint and falling
-// back to the unstable one once the server reports v4 as unimplemented.
+// Conn sends sync requests to the unstable endpoint. No spec release contains
+// MSC4186 yet, so there is no stable endpoint to prefer.
 type Conn struct {
 	Client *mautrix.Client
 	// LazyWildcardState stands in for "all state with lazy members" on the
 	// unstable endpoint, which drops lazy loading whenever all state is requested.
 	LazyWildcardState []StateMatcher
-
-	unstable bool
 }
 
 func (c *Conn) Sync(ctx context.Context, req *Request) (*Response, error) {
-	if !c.unstable {
-		resp, err := c.syncStable(ctx, req)
-		if !isUnimplemented(err) {
-			return resp, err
-		}
-		c.unstable = true
-		c.Client.Log.Info().Err(err).Msg("Server has no /v4/sync, using the unstable sliding sync endpoint")
-	}
-	return c.syncUnstable(ctx, req)
-}
-
-// isUnimplemented matches M_UNRECOGNIZED and bare 404s from proxies or older servers.
-func isUnimplemented(err error) bool {
-	var httpErr mautrix.HTTPError
-	return errors.Is(err, mautrix.MUnrecognized) ||
-		(errors.As(err, &httpErr) && httpErr.IsStatus(http.StatusNotFound) && httpErr.RespError == nil)
-}
-
-func (c *Conn) syncStable(ctx context.Context, req *Request) (*Response, error) {
-	var resp Response
-	_, err := c.Client.MakeFullRequest(ctx, mautrix.FullRequest{
-		Method:       http.MethodPost,
-		URL:          c.Client.BuildClientURL("v4", "sync"),
-		RequestJSON:  req,
-		ResponseJSON: &resp,
-	})
-	if err != nil {
-		return nil, err
-	}
-	return &resp, nil
-}
-
-func (c *Conn) syncUnstable(ctx context.Context, req *Request) (*Response, error) {
 	body, err := toUnstableRequest(req, c.LazyWildcardState)
 	if err != nil {
 		return nil, err
