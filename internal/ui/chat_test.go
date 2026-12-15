@@ -351,6 +351,64 @@ func TestAutoFollowWhenFewNewMessages(t *testing.T) {
 	}
 }
 
+func TestRoomSwitchAutoReadNotifiesInSameCommit(t *testing.T) {
+	roomA := id.RoomID("!a:example.org")
+	roomB := id.RoomID("!b:example.org")
+	base := time.Now().Add(-time.Hour)
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@test:example.org"
+		s.Rooms[roomA] = &state.Room{ID: roomA, Name: "A"}
+		s.Rooms[roomB] = &state.Room{ID: roomB, Name: "B"}
+		for i := 0; i < 30; i++ {
+			s.Timelines[roomA] = append(s.Timelines[roomA], &state.Message{
+				EventID:    id.EventID(fmt.Sprintf("$a%d", i)),
+				RoomID:     roomA,
+				Sender:     "@alice:example.org",
+				SenderName: "Alice",
+				Timestamp:  base.Add(time.Duration(i) * time.Second),
+				Body:       fmt.Sprintf("Line %d", i),
+			})
+		}
+		// Two unread messages in roomA since the last visit.
+		s.ReadPositions[roomA] = state.ReadPosition{EventID: "$a27", Timestamp: base.Add(27 * time.Second)}
+		s.Timelines[roomB] = []*state.Message{{
+			EventID:    "$b0",
+			RoomID:     roomB,
+			Sender:     "@bob:example.org",
+			SenderName: "Bob",
+			Timestamp:  base.Add(40 * time.Second),
+			Body:       "Line",
+		}}
+		s.ReadPositions[roomB] = state.ReadPosition{EventID: "$b0", Timestamp: base.Add(40 * time.Second)}
+	})
+	prefs := config.DefaultPreferences()
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), st)
+	a.SetInitialRoom(roomB)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 640))
+	app.Advance(0)
+
+	// Mirror the new-messages pill's render binding: render effects read rev
+	// and the room's unread count.
+	var seen []int
+	readUnread := func() {
+		_ = a.rev.Get()
+		rid := a.selectedRoom.Get()
+		var n int
+		a.store.WithRLock(func(st *state.Store) { n, _ = st.UnreadCountAfterReadLocked(rid) })
+		seen = append(seen, n)
+	}
+	a.rootCx.RenderEffect(readUnread)
+
+	// No Advance here: the unread pill must clear inside selectRoom's own commit.
+	a.selectRoom(roomA)
+	if len(seen) == 0 || seen[len(seen)-1] != 0 {
+		t.Fatalf("render-time unread during room switch = %v, want 0 in the same commit", seen)
+	}
+}
+
 func TestScrolledUpDoesNotAutoFollow(t *testing.T) {
 	st := state.NewStore()
 	rid := id.RoomID("!test:example.org")

@@ -3020,10 +3020,21 @@ func (v *chatView) markRoomReadUpTo(roomID id.RoomID, msg *state.Message, atBott
 	if v.host == nil || v.host.chatStore() == nil || roomID == "" || msg == nil || msg.EventID == "" {
 		return
 	}
-	if svc := v.host.chatLocalMatrix(); svc != nil {
-		if svc.AdvanceReadPosition(context.Background(), roomID, msg, atBottom) && v.host.chatMatrix() == nil && v.host.chatRevSignal() != nil {
-			v.host.chatRevSignal().Update(func(n uint64) uint64 { return n + 1 })
-		}
+	svc := v.host.chatLocalMatrix()
+	if svc == nil || !svc.AdvanceReadPosition(context.Background(), roomID, msg, atBottom) {
+		return
+	}
+	sig := v.host.chatRevSignal()
+	if sig == nil {
+		return
+	}
+	// The service posts its change notification for a later turn; notify now
+	// so this commit clears the unread pill before it paints.
+	bump := func() { sig.Update(func(n uint64) uint64 { return n + 1 }) }
+	if cx := v.rootScope(nil); cx != nil {
+		cx.Untrack(bump)
+	} else {
+		bump()
 	}
 }
 
