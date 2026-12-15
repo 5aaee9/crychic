@@ -1005,6 +1005,17 @@ func (s *Store) ReadMainTimelineLocked(roomID id.RoomID) bool {
 	return true
 }
 
+// ClearMarkedUnreadLocked clears roomID's marked unread flag without touching
+// its unread counts, so messages that arrived after a read receipt stay unread.
+func (s *Store) ClearMarkedUnreadLocked(roomID id.RoomID) bool {
+	r := s.Rooms[roomID]
+	if r == nil || !r.MarkedUnread {
+		return false
+	}
+	r.MarkedUnread = false
+	return true
+}
+
 // DropThreadsLocked forgets every thread summary of roomID.
 func (s *Store) DropThreadsLocked(roomID id.RoomID) {
 	if _, ok := s.Threads[roomID]; !ok {

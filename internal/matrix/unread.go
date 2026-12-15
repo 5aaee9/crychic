@@ -366,16 +366,13 @@ func (s *Service) markRoomFullyRead(ctx context.Context, roomID id.RoomID) {
 	if s.sqlDB == nil {
 		return
 	}
-	var evtID string
-	err := s.sqlDB.QueryRowContext(ctx, `SELECT e.event_id
-		FROM timeline t JOIN event e ON e.rowid = t.event_rowid
-		WHERE t.room_id = ? AND e.event_id NOT LIKE '~%'
-		ORDER BY t.rowid DESC LIMIT 1`, roomID).Scan(&evtID)
+	ev, ok, err := s.latestRoomEvent(ctx, roomID)
 	if err != nil {
-		if !errors.Is(err, sql.ErrNoRows) {
-			s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to find the newest event")
-		}
+		s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to find the newest event")
 		return
 	}
-	s.sendReceipt(ctx, roomID, id.EventID(evtID), "")
+	if !ok {
+		return
+	}
+	s.sendReceipt(ctx, roomID, ev.id, "")
 }
