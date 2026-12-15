@@ -104,10 +104,10 @@ func TestInviteSidebarSectionsAndCollapse(t *testing.T) {
 	if len(app.Query("text:Invites")) != 1 {
 		t.Fatalf("expected Invites section header in Home")
 	}
-	newRow := app.Find("label:Invite to Book Club")
-	oldRow := app.Find("label:Invite to Older Club")
-	if newRow.Frame.Origin.Y >= oldRow.Frame.Origin.Y {
-		t.Fatalf("expected newest invite first: new.Y=%v old.Y=%v", newRow.Frame.Origin.Y, oldRow.Frame.Origin.Y)
+	newRow := app.Find("label:Invite to Book Club").WindowFrame()
+	oldRow := app.Find("label:Invite to Older Club").WindowFrame()
+	if newRow.Origin.Y >= oldRow.Origin.Y {
+		t.Fatalf("expected newest invite first: new.Y=%v old.Y=%v", newRow.Origin.Y, oldRow.Origin.Y)
 	}
 	if len(app.Query("label:Invite to Carol")) != 1 {
 		t.Fatalf("DM invite should appear in Home")
@@ -171,25 +171,84 @@ func TestInviteOpenPillMatchesUnreadBadge(t *testing.T) {
 		}
 	})
 
-	pill := app.Find("id:invite-open-pill")
-	badge := app.Find("id:room-unread-badge")
-	if pill.Frame.Size.Width != 19 || pill.Frame.Size.Height != 18 {
-		t.Fatalf("invite pill size = %+v, want 19x18", pill.Frame.Size)
+	pill := app.Find("id:invite-open-pill").WindowFrame()
+	badge := app.Find("id:room-unread-badge").WindowFrame()
+	if pill.Size.Width != 19 || pill.Size.Height != 18 {
+		t.Fatalf("invite pill size = %+v, want 19x18", pill.Size)
 	}
-	if pill.Frame.Size != badge.Frame.Size {
-		t.Fatalf("invite pill size = %+v, unread badge size = %+v", pill.Frame.Size, badge.Frame.Size)
+	if pill.Size != badge.Size {
+		t.Fatalf("invite pill size = %+v, unread badge size = %+v", pill.Size, badge.Size)
 	}
-	pillRight := pill.Frame.Origin.X + pill.Frame.Size.Width
-	badgeRight := badge.Frame.Origin.X + badge.Frame.Size.Width
+	pillRight := pill.Origin.X + pill.Size.Width
+	badgeRight := badge.Origin.X + badge.Size.Width
 	if pillRight != badgeRight {
 		t.Fatalf("invite pill right edge = %v, unread badge right edge = %v", pillRight, badgeRight)
 	}
 
-	row := app.Find("label:Invite to " + longName)
-	rowRight := row.Frame.Origin.X + row.Frame.Size.Width
-	if pill.Frame.Origin.X < row.Frame.Origin.X || pillRight > rowRight {
-		t.Fatalf("invite pill %+v outside invite row %+v", pill.Frame, row.Frame)
+	row := app.Find("label:Invite to " + longName).WindowFrame()
+	rowRight := row.Origin.X + row.Size.Width
+	if pill.Origin.X < row.Origin.X || pillRight > rowRight {
+		t.Fatalf("invite pill %+v outside invite row %+v", pill, row)
 	}
+}
+
+func TestInviteContextMenuActions(t *testing.T) {
+	now := time.Now()
+	const invID = id.RoomID("!book:example.org")
+	a, _, app := newInviteTestApp(t, 1100, 700, func(s *state.Store) {
+		s.Rooms["!joined:example.org"] = &state.Room{ID: "!joined:example.org", Name: "General", SortingTimestamp: now}
+		s.Invites[invID] = state.Invite{
+			RoomID:      invID,
+			Name:        "Book Club",
+			Abbr:        "B",
+			Inviter:     "@bob:example.org",
+			InviterName: "Bob",
+			ReceivedAt:  now,
+		}
+	})
+	accepted := make(chan id.RoomID, 1)
+	declined := make(chan id.RoomID, 1)
+	a.acceptInviteFn = func(_ context.Context, rid id.RoomID) error {
+		accepted <- rid
+		return nil
+	}
+	a.rejectInviteFn = func(_ context.Context, rid id.RoomID) error {
+		declined <- rid
+		return nil
+	}
+
+	app.RightClick("label:Invite to Book Club")
+	app.Advance(0)
+	app.Press("label:Accept")
+	select {
+	case rid := <-accepted:
+		if rid != invID {
+			t.Fatalf("accepted %q, want %q", rid, invID)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Accept did not call the accept hook")
+	}
+
+	app.RightClick("label:Invite to Book Club")
+	app.Advance(0)
+	app.Press("label:Decline")
+	select {
+	case rid := <-declined:
+		if rid != invID {
+			t.Fatalf("declined %q, want %q", rid, invID)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("Decline did not call the reject hook")
+	}
+
+	app.RightClick("label:Invite to Book Club")
+	app.Advance(0)
+	app.Press("label:Decline and Ignore")
+	app.Advance(0)
+	if got := a.blockInviteRoom.Get(); got != invID {
+		t.Fatalf("blockInviteRoom = %q, want %q", got, invID)
+	}
+	app.Find("id:block-inviter-pill")
 }
 
 func TestInvitePreviewAndAcceptFlow(t *testing.T) {

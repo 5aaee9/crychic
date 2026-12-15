@@ -67,6 +67,23 @@ func (a *App) rejectInviteAndBlockFunc() func(context.Context, id.RoomID) error 
 	return nil
 }
 
+// runInviteAction performs an invite request started outside the invite page.
+// The invite row disappears on success; failures surface as a toast.
+func (a *App) runInviteAction(roomID id.RoomID, do func(context.Context, id.RoomID) error) {
+	if roomID == "" || do == nil {
+		return
+	}
+	go func() {
+		err := do(context.Background(), roomID)
+		if err == nil {
+			return
+		}
+		a.postToRoot(func(cx *core.Scope) {
+			a.showToast(formatMatrixError(locales.For(cx), err))
+		})
+	}()
+}
+
 func (a *App) selectInvite(roomID id.RoomID) {
 	if roomID == "" {
 		return
@@ -212,7 +229,7 @@ func (a *App) inviteSidebarSection(cx *core.Scope) core.Node {
 
 func (a *App) inviteRow(cx *core.Scope, item func() state.Invite) core.Node {
 	isSelected := func() bool { return a.selectedInvite.Get() == item().RoomID }
-	return core.View{
+	row := core.View{
 		LabelFunc: func() string { return locales.InviteRowLabel(cx, item().Name) },
 		OnPress:   func(core.PressEvent) { a.selectInvite(item().RoomID) },
 		StyleFunc: func() core.Style {
@@ -330,6 +347,36 @@ func (a *App) inviteRow(cx *core.Scope, item func() state.Invite) core.Node {
 			},
 		},
 	}
+
+	return a.adwContextMenu(
+		core.Style{},
+		nil,
+		row,
+		a.adwContextMenuItemFunc(lucide.Check, func() string { return locales.InviteAccept(cx) }, func() {
+			if rid := item().RoomID; rid != "" {
+				a.runInviteAction(rid, a.acceptInviteFunc())
+			}
+		}),
+		a.adwContextMenuItemFunc(lucide.X, func() string { return locales.InviteDecline(cx) }, func() {
+			if rid := item().RoomID; rid != "" {
+				a.runInviteAction(rid, a.rejectInviteFunc())
+			}
+		}),
+		core.Show{
+			When: func() bool { return item().Inviter != "" },
+			Then: func(*core.Scope) core.Node { return a.adwContextMenuSeparator() },
+		},
+		core.Show{
+			When: func() bool { return item().Inviter != "" },
+			Then: func(menuCx *core.Scope) core.Node {
+				return a.adwContextMenuDestructiveItemFunc(lucide.UserX, func() string { return locales.InviteDeclineAndIgnore(menuCx) }, func() {
+					if rid := item().RoomID; rid != "" {
+						a.blockInviteRoom.Set(rid)
+					}
+				})
+			},
+		},
+	)
 }
 
 func (a *App) invitePane(cx *core.Scope) core.Node {
