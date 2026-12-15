@@ -1480,6 +1480,8 @@ detailsUserID: 用户 ID
 detailsCopyUserID: 复制用户 ID
 detailsRoleInRoom: 房间内角色
 detailsMutualRooms: 共同房间
+detailsAdminSessions: 服务器记录的会话
+detailsAdminSessionsEmpty: 没有会话
 detailsMutualRoomsCount: "共同房间（{count}）"
 detailsMutualRoomsLoading: 正在加载共同房间…
 detailsMutualRoomsEmpty: 暂无共同房间

@@ -1638,6 +1638,8 @@ detailsUserID: User ID
 detailsCopyUserID: Copy user ID
 detailsRoleInRoom: Role in Room
 detailsMutualRooms: Mutual Rooms
+detailsAdminSessions: Sessions Seen by Server
+detailsAdminSessionsEmpty: No sessions
 detailsMutualRoomsCount: "Mutual Rooms ({count})"
 detailsMutualRoomsLoading: Loading mutual rooms...
 detailsMutualRoomsEmpty: No mutual rooms
