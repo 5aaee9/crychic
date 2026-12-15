@@ -267,3 +267,21 @@ func TestSaveAttachmentAsReplacesTheChosenFile(t *testing.T) {
 		t.Fatalf("folder holds %d entries, want only the chosen file", len(entries))
 	}
 }
+
+func TestFetchBoundedBytesEnforcesCap(t *testing.T) {
+	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/_matrix/client/v1/media/download/example.org/ok":
+			_, _ = w.Write([]byte("name: OK"))
+		case "/_matrix/client/v1/media/download/example.org/big":
+			_, _ = w.Write(bytes.Repeat([]byte("a"), 65))
+		}
+	})
+	got, err := mm.FetchBoundedBytes(context.Background(), "mxc://example.org/ok", nil, 64)
+	if err != nil || string(got) != "name: OK" {
+		t.Fatalf("small fetch = %q, %v", got, err)
+	}
+	if _, err := mm.FetchBoundedBytes(context.Background(), "mxc://example.org/big", nil, 64); !errors.Is(err, ErrMediaTooLarge) {
+		t.Fatalf("oversized fetch err = %v, want ErrMediaTooLarge", err)
+	}
+}

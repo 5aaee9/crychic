@@ -35,16 +35,50 @@ func (m *MediaManager) FetchOriginalBytes(
 	mxc id.ContentURIString,
 	encFile *event.EncryptedFileInfo,
 ) ([]byte, string, error) {
+	return m.fetchMediaBytes(ctx, mxc, encFile, maxImageDownloadBytes, false)
+}
+
+// FetchBoundedBytes fetches (and decrypts if E2EE) a Matrix media item up to
+// maxBytes without saving to Downloads, returning ErrMediaTooLarge if larger.
+func (m *MediaManager) FetchBoundedBytes(
+	ctx context.Context,
+	mxc id.ContentURIString,
+	encFile *event.EncryptedFileInfo,
+	maxBytes int64,
+) ([]byte, error) {
+	if maxBytes <= 0 {
+		return nil, ErrMediaTooLarge
+	}
+	data, _, err := m.fetchMediaBytes(ctx, mxc, encFile, maxBytes, true)
+	return data, err
+}
+
+func (m *MediaManager) fetchMediaBytes(
+	ctx context.Context,
+	mxc id.ContentURIString,
+	encFile *event.EncryptedFileInfo,
+	maxBytes int64,
+	strict bool,
+) ([]byte, string, error) {
 	if m == nil || mxc == "" {
 		return nil, "", errNoMedia
 	}
 	diskKey := mediaOrigDiskKey(mxc, encFile != nil)
 	if m.cache != nil {
 		if data, mime, ok, err := m.cache.GetMedia(ctx, diskKey); err == nil && ok && len(data) > 0 {
+			if strict && int64(len(data)) > maxBytes {
+				return nil, "", ErrMediaTooLarge
+			}
 			return data, mime, nil
 		}
 		if path, ok := m.CachedMediaFile(ctx, FileRef{MXC: mxc, File: encFile}); ok {
+			if st, err := os.Stat(path); err == nil && strict && st.Size() > maxBytes {
+				return nil, "", ErrMediaTooLarge
+			}
 			if data, err := os.ReadFile(path); err == nil && len(data) > 0 {
+				if strict && int64(len(data)) > maxBytes {
+					return nil, "", ErrMediaTooLarge
+				}
 				return data, "", nil
 			}
 		}
@@ -57,12 +91,19 @@ func (m *MediaManager) FetchOriginalBytes(
 	if err != nil || parsed.IsEmpty() {
 		return nil, "", fmt.Errorf("invalid media URI %q", mxc)
 	}
-	res := m.fetchMediaURL(ctx, m.imageClient, mediaEndpoint(baseURL, "download", parsed), token, maxImageDownloadBytes, 0, nil)
+	fetchCap := maxBytes
+	if strict {
+		fetchCap = maxBytes + 1
+	}
+	res := m.fetchMediaURL(ctx, m.imageClient, mediaEndpoint(baseURL, "download", parsed), token, fetchCap, 0, nil)
 	if len(res.data) == 0 {
 		if res.status > 0 {
 			return nil, "", fmt.Errorf("download failed (HTTP %d)", res.status)
 		}
 		return nil, "", errors.New("download failed")
+	}
+	if strict && int64(len(res.data)) > maxBytes {
+		return nil, "", ErrMediaTooLarge
 	}
 	if encFile != nil {
 		if err := encFile.DecryptInPlace(res.data); err != nil {
