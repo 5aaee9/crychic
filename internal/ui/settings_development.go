@@ -444,7 +444,10 @@ func (s *settingsState) mediaMemoryGroup(cx *core.Scope) core.Node {
 		}
 		return memoryLimitForcesMediaCache(s.app.memoryLimitEnabled.Get(), s.app.memoryLimitMB.Get())
 	}
+	mon := newMemoryMonitor(cx, s.app)
 	return s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsDevGroupMediaMemory(cx) }, nil,
+		s.memoryOverviewRow(cx, mon),
+		s.memoryDetailsRow(cx, mon),
 		s.app.adwSwitchRowFunc(
 			cx,
 			func() string { return locales.SettingsDevEnableMemoryLimit(cx) },

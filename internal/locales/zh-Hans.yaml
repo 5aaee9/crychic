@@ -760,6 +760,47 @@ settingsDevSimServerSilent: 无响应
 settingsDevSimServerGarbled: 响应损坏
 settingsSimulationBanner: 正在模拟网络故障
 settingsDevGroupMediaMemory: 内存
+settingsDevMemoryUsage: 内存占用
+settingsDevMemorySummary: "Go 存活 {heap} · 媒体缓存 {media}"
+settingsDevMemoryFree: 释放内存
+settingsDevMemoryFreed: 已释放空闲内存
+settingsDevMemoryClearCache: 清空缓存
+settingsDevMemoryCacheCleared: 已清空内存媒体缓存
+settingsDevMemorySegMedia: 媒体缓存
+settingsDevMemorySegHeap: Go 存活堆
+settingsDevMemorySegRuntime: 栈与运行时
+settingsDevMemorySegFree: 待归还空闲页
+settingsDevMemorySegNative: 原生与渲染
+settingsDevMemoryTrendProcess: 进程
+settingsDevMemoryTrendHeap: Go 存活堆
+settingsDevMemoryTrendLimit: "上限 {limit}"
+settingsDevMemoryDetails: 详细信息
+settingsDevMemorySectionProcess: 系统进程
+settingsDevMemorySectionGo: Go 运行时
+settingsDevMemorySectionApp: 缓存与状态
+settingsDevMemoryMetricPSS: 按比例占用 (PSS)
+settingsDevMemoryMetricRSS: 常驻内存 (RSS)
+settingsDevMemoryMetricPrivateDirty: 私有脏页
+settingsDevMemoryMetricFootprint: 物理占用
+settingsDevMemoryMetricCompressed: 已压缩
+settingsDevMemoryMetricPrivateCommit: 私有提交
+settingsDevMemoryMetricWorkingSet: 工作集
+settingsDevMemoryMetricSwap: 交换空间
+settingsDevMemoryMetricHeapObjects: 存活堆
+settingsDevMemoryMetricHeapLive: 上次 GC 存活
+settingsDevMemoryMetricHeapGoal: 下次 GC 目标
+settingsDevMemoryMetricHeapUnused: 堆碎片
+settingsDevMemoryMetricHeapFree: 待归还空闲页
+settingsDevMemoryMetricHeapReleased: 已归还系统（不占物理内存）
+settingsDevMemoryMetricStacksRuntime: 协程栈与元数据
+settingsDevMemoryMetricGoroutines: 协程数
+settingsDevMemoryMetricMediaCache: 内存媒体缓存
+settingsDevMemoryMetricMediaCacheValue: "{bytes} / {maxBytes} · {items} / {maxItems}"
+settingsDevMemoryMetricState: 已加载房间与消息
+settingsDevMemoryMetricStateValue: "{rooms} 个房间 · {messages} 条消息"
+settingsDevMemoryMetricOffline: 离线翻译引擎
+settingsDevMemoryOfflineLoaded: 已加载
+settingsDevMemoryOfflineUnloaded: 已卸载
 settingsDevEnableMemoryLimit: 启用 Go 堆上限
 settingsDevMemoryLimitDesc: 这可能影响使用体验。Go 通常会让堆增长到存活大小的 2 倍以保持流畅，且此限制是软限制。除非你非常谨慎地关注系统内存指标，否则不要启用。风险自负！
 settingsDevMemoryLimit: 设置 Go 堆上限

@@ -6,11 +6,13 @@ package ui
 import (
 	"runtime/debug"
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
+	"crychic/internal/memstat"
 	"crychic/internal/netfault"
 )
 
@@ -173,5 +175,81 @@ func TestDeveloperMemoryLimitControls(t *testing.T) {
 	a.prefsStore.Flush()
 	if got := config.LoadPreferences(dir); got.MemoryLimitEnabled || got.MemoryLimitMB != 256 || got.MemoryCacheMB != 128 {
 		t.Fatalf("saved memory settings = enabled:%v limit:%d cache:%d", got.MemoryLimitEnabled, got.MemoryLimitMB, got.MemoryCacheMB)
+	}
+}
+
+func TestDeveloperMemoryVisualization(t *testing.T) {
+	dir := t.TempDir()
+	a := NewApp(config.Dirs{Config: dir}, config.NewPrefsStore(dir, developerPrefs()), loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux, Idiom: core.IdiomDesktop}))
+
+	a.openSettingsTab("development")
+	app.Settle()
+
+	app.Find("id:dev-memory-total")
+	app.Find("id:dev-memory-summary")
+	app.Find("id:dev-memory-bar")
+	app.Find("id:dev-memory-plot")
+	if !app.Find("id:dev-memory-clear-cache").Props.Disabled {
+		t.Fatal("clear cache button enabled with empty media cache")
+	}
+	if app.Exists("id:dev-memory-details") {
+		t.Fatal("memory details expanded by default")
+	}
+
+	// Expand details and verify sections appear.
+	app.Press("id:dev-memory-details-toggle")
+	app.Settle()
+	app.Find("id:dev-memory-details")
+	requireTexts(t, app, "Go Runtime", "Live heap", "Returned to OS (not in RAM)", "Caches & State")
+
+	// Collapse again.
+	app.Press("id:dev-memory-details-toggle")
+	app.Settle()
+	if app.Exists("id:dev-memory-details") {
+		t.Fatal("memory details still visible after collapsing")
+	}
+
+	// Trigger Free Memory and wait for the background GC + FreeOSMemory pass.
+	app.Press("id:dev-memory-free")
+	app.Settle()
+	app.WaitFor("text:Freed unused memory", 2*time.Second)
+	if app.Find("id:dev-memory-free").Props.Disabled {
+		t.Fatal("free memory button stayed disabled after finishing")
+	}
+
+	// Advance one sample interval to exercise the periodic ticker, then leave the tab.
+	app.Advance(memorySampleInterval)
+	app.Settle()
+	a.openSettingsTab("about")
+	app.Settle()
+	app.Advance(2 * memorySampleInterval)
+	app.Settle()
+}
+
+func TestMemoryHistoryFixedLengthAndSteppedCeiling(t *testing.T) {
+	const mb = 1 << 20
+	h := newMemoryHistory(memstat.Snapshot{
+		Breakdown: memstat.Breakdown{Total: 100 * mb},
+		Runtime:   memstat.RuntimeMemory{HeapObjects: 40 * mb},
+	})
+	if len(h.totalMB) != memoryHistoryCap || len(h.heapMB) != memoryHistoryCap {
+		t.Fatalf("initial history lengths = (%d, %d), want %d", len(h.totalMB), len(h.heapMB), memoryHistoryCap)
+	}
+	h = h.withSample(memstat.Snapshot{
+		Breakdown: memstat.Breakdown{Total: 105 * mb},
+		Runtime:   memstat.RuntimeMemory{HeapObjects: 42 * mb},
+	})
+	if len(h.totalMB) != memoryHistoryCap || h.totalMB[memoryHistoryCap-1] != 105 || h.totalMB[0] != 100 {
+		t.Fatalf("shifted history = len:%d first:%v last:%v", len(h.totalMB), h.totalMB[0], h.totalMB[memoryHistoryCap-1])
+	}
+	if got := memoryCeilingMB(100, 0); got != 128 {
+		t.Fatalf("memoryCeilingMB(100, 0) = %v, want 128", got)
+	}
+	if got := memoryCeilingMB(105, 0); got != 128 {
+		t.Fatalf("memoryCeilingMB(105, 0) = %v, want 128 (stable across minor jitter)", got)
+	}
+	if got := memoryCeilingMB(140, 256); got != 384 {
+		t.Fatalf("memoryCeilingMB(140, 256) = %v, want 384 (includes soft limit headroom)", got)
 	}
 }

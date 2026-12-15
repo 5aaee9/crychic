@@ -914,6 +914,47 @@ settingsDevSimServerSilent: Unresponsive
 settingsDevSimServerGarbled: Garbled responses
 settingsSimulationBanner: Simulating network faults
 settingsDevGroupMediaMemory: Memory
+settingsDevMemoryUsage: Memory Usage
+settingsDevMemorySummary: "Go live {heap} · Media cache {media}"
+settingsDevMemoryFree: Free Memory
+settingsDevMemoryFreed: Freed unused memory
+settingsDevMemoryClearCache: Clear Cache
+settingsDevMemoryCacheCleared: Media memory cache cleared
+settingsDevMemorySegMedia: Media cache
+settingsDevMemorySegHeap: Go heap
+settingsDevMemorySegRuntime: Runtime & stacks
+settingsDevMemorySegFree: Idle (unreleased)
+settingsDevMemorySegNative: Native & renderer
+settingsDevMemoryTrendProcess: Process
+settingsDevMemoryTrendHeap: Go heap
+settingsDevMemoryTrendLimit: "Limit {limit}"
+settingsDevMemoryDetails: Details
+settingsDevMemorySectionProcess: Process
+settingsDevMemorySectionGo: Go Runtime
+settingsDevMemorySectionApp: Caches & State
+settingsDevMemoryMetricPSS: Proportional (PSS)
+settingsDevMemoryMetricRSS: Resident (RSS)
+settingsDevMemoryMetricPrivateDirty: Private dirty
+settingsDevMemoryMetricFootprint: Physical footprint
+settingsDevMemoryMetricCompressed: Compressed
+settingsDevMemoryMetricPrivateCommit: Private commit
+settingsDevMemoryMetricWorkingSet: Working set
+settingsDevMemoryMetricSwap: Swap
+settingsDevMemoryMetricHeapObjects: Live heap
+settingsDevMemoryMetricHeapLive: Last GC live
+settingsDevMemoryMetricHeapGoal: Next GC target
+settingsDevMemoryMetricHeapUnused: Span fragmentation
+settingsDevMemoryMetricHeapFree: Idle (not yet returned)
+settingsDevMemoryMetricHeapReleased: Returned to OS (not in RAM)
+settingsDevMemoryMetricStacksRuntime: Stacks & metadata
+settingsDevMemoryMetricGoroutines: Goroutines
+settingsDevMemoryMetricMediaCache: Media memory cache
+settingsDevMemoryMetricMediaCacheValue: "{bytes} / {maxBytes} · {items} / {maxItems}"
+settingsDevMemoryMetricState: Loaded rooms & messages
+settingsDevMemoryMetricStateValue: "{rooms, plural, one {# room} other {# rooms}} · {messages, plural, one {# message} other {# messages}}"
+settingsDevMemoryMetricOffline: Offline translation engine
+settingsDevMemoryOfflineLoaded: Loaded
+settingsDevMemoryOfflineUnloaded: Unloaded
 settingsDevEnableMemoryLimit: Enable Go Heap Limit
 settingsDevMemoryLimitDesc: This may hurt responsiveness. Go normally lets the heap grow to 2x live size between collections to keep things smooth, and this limit is soft. Only use it if you closely watch system memory. Use at your own risk!
 settingsDevMemoryLimit: Set Go Heap Limit
