@@ -872,6 +872,8 @@ settingsAboutAckDevs: "Main developers: {dev1}, {dev2}."
 settingsAboutAckUI: "Crychic is built with {nsgo} as its UI framework. We worked closely with upstream to deliver a great user experience, and we are deeply grateful to maintainers {oneo} and {houko} for promptly reviewing and merging our steady stream of pull requests."
 settingsAboutAckMatrix: "We also build on {gomuks} as the foundation of our Matrix state management, using {mautrix} to complement Matrix specs that it does not implement."
 settingsAboutAckInspiration: "While designing Crychic, we drew inspiration from {telegram}, {sable}, {fractal}, and {element} for various user interactions that make the app friendlier to use."
+settingsAboutAckInternalTester: "We thank our internal test member {user} for their support and suggestions. We hope you find your ideal Matrix experience!"
+settingsAboutAckUser: "We thank our user {user} for their support. We hope you find your ideal Matrix experience!"
 settingsAboutAckThanks: "Thank you all!"
 settingsDevGroupTools: Developer Tools
 settingsDevShowMessageProperties: Show message properties in right-click menu

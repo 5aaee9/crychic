@@ -10,10 +10,12 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+	"maunium.net/go/mautrix/id"
 
 	"crychic"
 	"crychic/assets"
 	"crychic/internal/config"
+	"crychic/internal/state"
 )
 
 func TestParseAboutEntity(t *testing.T) {
@@ -277,6 +279,10 @@ func TestAboutPageRendersLogoVersionAndAcknowledgmentPills(t *testing.T) {
 	app.Find(`role:dialog >> text:"License"`)
 	app.Find(`role:dialog >> text:"AGPL-3.0-or-later"`)
 	app.Find("id:about-acknowledgments")
+	app.Find("id:about-ack-user")
+	if got := strings.Join(app.Texts(), "\n"); !strings.Contains(got, "Thank our user") && !strings.Contains(got, "We thank our user") {
+		t.Fatal("About page should thank non-test users with the generic wording")
+	}
 	if !strings.Contains(crychic.License, "GNU AFFERO GENERAL PUBLIC LICENSE") {
 		t.Fatal("embedded crychic.License missing AGPL header")
 	}
@@ -354,5 +360,50 @@ func TestAboutPageRendersLogoVersionAndAcknowledgmentPills(t *testing.T) {
 	thanksBounds := app.Find("id:about-ack-thanks").Bounds()
 	if thanksBounds.Origin.Y+thanksBounds.Size.Height > 900 {
 		t.Fatalf("after scrolling to bottom, thanks text (%+v) extends past window", thanksBounds)
+	}
+}
+
+func TestAboutPageThanksInternalTestersInGroup(t *testing.T) {
+	for _, alias := range aboutInternalTestersAliases {
+		t.Run(alias, func(t *testing.T) {
+			st := loggedInStoreForI18nTest()
+			a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+			app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900), nsgotest.Environment(core.Environment{Locale: "zh-Hans"}))
+
+			a.openSettingsTab("about")
+			app.Settle()
+			app.Find("id:about-ack-user")
+			if got := strings.Join(app.Texts(), "\n"); !strings.Contains(got, "我们感谢我们的用户") || !strings.Contains(got, "对我们的支持，希望你能找到你心目中最好的Matrix体验！") || strings.Contains(got, "内部测试成员") || strings.Contains(got, "建议") {
+				t.Fatalf("About texts before joining = %q, want generic user thanks", got)
+			}
+
+			st.WithLock(func(s *state.Store) {
+				s.Rooms["!testers:qaq.li"] = &state.Room{
+					ID:             "!testers:qaq.li",
+					CanonicalAlias: id.RoomAlias(alias),
+					Name:           "Crychic Matrix Test",
+				}
+			})
+			a.openSettingsTab("general")
+			app.Settle()
+			a.openSettingsTab("about")
+			app.Settle()
+
+			app.Find("id:about-ack-user")
+			pill := app.Find("id:about-ack-user-pill")
+			if pill.Bounds().Size.Height > 20 {
+				t.Fatalf("internal tester pill height = %v, want <= 20", pill.Bounds().Size.Height)
+			}
+			app.Find("id:about-ack-user-pill >> text:Alice")
+			if got := strings.Join(app.Texts(), "\n"); !strings.Contains(got, "我们感谢我们的内部测试成员") || !strings.Contains(got, "对我们的支持和建议，希望你能找到你心目中最好的Matrix体验！") {
+				t.Fatalf("About texts = %q, want Chinese internal tester thanks", got)
+			}
+
+			testerBounds := app.Find("id:about-ack-user").Bounds()
+			thanksBounds := app.Find("id:about-ack-thanks").Bounds()
+			if testerBounds.Origin.Y >= thanksBounds.Origin.Y {
+				t.Fatalf("internal tester thanks should appear before the final thanks line: %+v vs %+v", testerBounds, thanksBounds)
+			}
+		})
 	}
 }
