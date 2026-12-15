@@ -690,3 +690,22 @@ func TestImportSchemeFromChatRejectsOversized(t *testing.T) {
 		t.Fatalf("oversized MediaSize triggered %d fetches, want 0", fetches)
 	}
 }
+
+func TestRolesForDistinguishesTailAndOverrides(t *testing.T) {
+	base := theme.Builtin.Lookup("catppuccin-mocha", true)
+	soft := base
+	soft.Soft = []core.Color{core.RGB(0x111111), core.RGB(0x121212), core.RGB(0x131313)}
+	withCard := base
+	withCard.Overrides.Set(theme.RoleCard, core.RGB(0x223344))
+
+	rBase := RolesFor(base, theme.Look{Contrast: config.ContrastSoft})
+	rSoft := RolesFor(soft, theme.Look{Contrast: config.ContrastSoft})
+	rCard := RolesFor(withCard, theme.Look{Contrast: config.ContrastSoft})
+
+	if rSoft.View != core.RGB(0x111111) || rSoft.View == rBase.View {
+		t.Fatalf("RolesFor cached base instead of custom Soft tail: base=%#08x soft=%#08x", uint32(rBase.View), uint32(rSoft.View))
+	}
+	if rCard.Card != core.RGB(0x223344) || rCard.Card == rBase.Card {
+		t.Fatalf("RolesFor cached base instead of RoleOverrides: base=%#08x card=%#08x", uint32(rBase.Card), uint32(rCard.Card))
+	}
+}

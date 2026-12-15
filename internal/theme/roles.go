@@ -37,6 +37,175 @@ type Roles struct {
 	Backdrop [6]core.Color
 }
 
+// RoleSlot identifies a color field in Roles that a scheme can override.
+type RoleSlot int
+
+const (
+	RoleRail RoleSlot = iota
+	RoleSidebar
+	RoleView
+	RoleCard
+	RolePopover
+	RoleField
+	RoleFill
+	RoleFillStrong
+	RoleFillStronger
+	RoleHover
+	RoleActive
+	RoleHairline
+	RoleBorder
+	RoleRaised
+	RoleText
+	RoleTextSecondary
+	RoleTextMuted
+	RoleTextSubtle
+	RoleTextFaint
+	RoleAccent
+	RoleAccentHover
+	RoleAccentPressed
+	RoleOnAccent
+	RoleFocus
+	RoleSelection
+	RoleDanger
+	RoleWarning
+	RoleSuccess
+	RoleInfo
+	RoleShadow
+	RoleOnIdentity
+	RoleIdentity0
+	RoleIdentity1
+	RoleIdentity2
+	RoleIdentity3
+	RoleIdentity4
+	RoleIdentity5
+	RoleIdentity6
+	RoleIdentity7
+	RoleIdentity8
+	RoleIdentity9
+	RoleBackdrop0
+	RoleBackdrop1
+	RoleBackdrop2
+	RoleBackdrop3
+	RoleBackdrop4
+	RoleBackdrop5
+	roleSlotCount
+)
+
+type roleSpec struct {
+	name string
+	ptr  func(*Roles) *core.Color
+}
+
+var roleSpecs = [roleSlotCount]roleSpec{
+	RoleRail:          {"rail", func(r *Roles) *core.Color { return &r.Rail }},
+	RoleSidebar:       {"sidebar", func(r *Roles) *core.Color { return &r.Sidebar }},
+	RoleView:          {"view", func(r *Roles) *core.Color { return &r.View }},
+	RoleCard:          {"card", func(r *Roles) *core.Color { return &r.Card }},
+	RolePopover:       {"popover", func(r *Roles) *core.Color { return &r.Popover }},
+	RoleField:         {"field", func(r *Roles) *core.Color { return &r.Field }},
+	RoleFill:          {"fill", func(r *Roles) *core.Color { return &r.Fill }},
+	RoleFillStrong:    {"fill_strong", func(r *Roles) *core.Color { return &r.FillStrong }},
+	RoleFillStronger:  {"fill_stronger", func(r *Roles) *core.Color { return &r.FillStronger }},
+	RoleHover:         {"hover", func(r *Roles) *core.Color { return &r.Hover }},
+	RoleActive:        {"active", func(r *Roles) *core.Color { return &r.Active }},
+	RoleHairline:      {"hairline", func(r *Roles) *core.Color { return &r.Hairline }},
+	RoleBorder:        {"border", func(r *Roles) *core.Color { return &r.Border }},
+	RoleRaised:        {"raised", func(r *Roles) *core.Color { return &r.Raised }},
+	RoleText:          {"text", func(r *Roles) *core.Color { return &r.Text }},
+	RoleTextSecondary: {"text_secondary", func(r *Roles) *core.Color { return &r.TextSecondary }},
+	RoleTextMuted:     {"text_muted", func(r *Roles) *core.Color { return &r.TextMuted }},
+	RoleTextSubtle:    {"text_subtle", func(r *Roles) *core.Color { return &r.TextSubtle }},
+	RoleTextFaint:     {"text_faint", func(r *Roles) *core.Color { return &r.TextFaint }},
+	RoleAccent:        {"accent", func(r *Roles) *core.Color { return &r.Accent }},
+	RoleAccentHover:   {"accent_hover", func(r *Roles) *core.Color { return &r.AccentHover }},
+	RoleAccentPressed: {"accent_pressed", func(r *Roles) *core.Color { return &r.AccentPressed }},
+	RoleOnAccent:      {"on_accent", func(r *Roles) *core.Color { return &r.OnAccent }},
+	RoleFocus:         {"focus", func(r *Roles) *core.Color { return &r.Focus }},
+	RoleSelection:     {"selection", func(r *Roles) *core.Color { return &r.Selection }},
+	RoleDanger:        {"danger", func(r *Roles) *core.Color { return &r.Danger }},
+	RoleWarning:       {"warning", func(r *Roles) *core.Color { return &r.Warning }},
+	RoleSuccess:       {"success", func(r *Roles) *core.Color { return &r.Success }},
+	RoleInfo:          {"info", func(r *Roles) *core.Color { return &r.Info }},
+	RoleShadow:        {"shadow", func(r *Roles) *core.Color { return &r.Shadow }},
+	RoleOnIdentity:    {"on_identity", func(r *Roles) *core.Color { return &r.OnIdentity }},
+	RoleIdentity0:     {"identity_0", func(r *Roles) *core.Color { return &r.Identity[0] }},
+	RoleIdentity1:     {"identity_1", func(r *Roles) *core.Color { return &r.Identity[1] }},
+	RoleIdentity2:     {"identity_2", func(r *Roles) *core.Color { return &r.Identity[2] }},
+	RoleIdentity3:     {"identity_3", func(r *Roles) *core.Color { return &r.Identity[3] }},
+	RoleIdentity4:     {"identity_4", func(r *Roles) *core.Color { return &r.Identity[4] }},
+	RoleIdentity5:     {"identity_5", func(r *Roles) *core.Color { return &r.Identity[5] }},
+	RoleIdentity6:     {"identity_6", func(r *Roles) *core.Color { return &r.Identity[6] }},
+	RoleIdentity7:     {"identity_7", func(r *Roles) *core.Color { return &r.Identity[7] }},
+	RoleIdentity8:     {"identity_8", func(r *Roles) *core.Color { return &r.Identity[8] }},
+	RoleIdentity9:     {"identity_9", func(r *Roles) *core.Color { return &r.Identity[9] }},
+	RoleBackdrop0:     {"backdrop_0", func(r *Roles) *core.Color { return &r.Backdrop[0] }},
+	RoleBackdrop1:     {"backdrop_1", func(r *Roles) *core.Color { return &r.Backdrop[1] }},
+	RoleBackdrop2:     {"backdrop_2", func(r *Roles) *core.Color { return &r.Backdrop[2] }},
+	RoleBackdrop3:     {"backdrop_3", func(r *Roles) *core.Color { return &r.Backdrop[3] }},
+	RoleBackdrop4:     {"backdrop_4", func(r *Roles) *core.Color { return &r.Backdrop[4] }},
+	RoleBackdrop5:     {"backdrop_5", func(r *Roles) *core.Color { return &r.Backdrop[5] }},
+}
+
+// RoleOverrides holds explicit per-role color overrides on top of Derive.
+// Using fixed arrays keeps it value-comparable for UI role caching.
+type RoleOverrides struct {
+	has    [roleSlotCount]bool
+	colors [roleSlotCount]core.Color
+}
+
+// Set marks s as overridden with color c.
+func (o *RoleOverrides) Set(s RoleSlot, c core.Color) {
+	if s < 0 || s >= roleSlotCount {
+		return
+	}
+	o.has[s] = true
+	o.colors[s] = c
+}
+
+// Get returns the overridden color for s, if set.
+func (o RoleOverrides) Get(s RoleSlot) (core.Color, bool) {
+	if s < 0 || s >= roleSlotCount || !o.has[s] {
+		return 0, false
+	}
+	return o.colors[s], true
+}
+
+// Any reports whether any role override is set.
+func (o RoleOverrides) Any() bool {
+	for _, ok := range o.has {
+		if ok {
+			return true
+		}
+	}
+	return false
+}
+
+// RoleSlotByName looks up a RoleSlot by its YAML key name.
+func RoleSlotByName(name string) (RoleSlot, bool) {
+	for s, spec := range roleSpecs {
+		if spec.name == name {
+			return RoleSlot(s), true
+		}
+	}
+	return 0, false
+}
+
+// RoleSlotName returns the YAML key name for s.
+func RoleSlotName(s RoleSlot) string {
+	if s < 0 || s >= roleSlotCount {
+		return ""
+	}
+	return roleSpecs[s].name
+}
+
+func (o RoleOverrides) applyRange(r *Roles, slots ...RoleSlot) {
+	for _, s := range slots {
+		if o.has[s] {
+			*roleSpecs[s].ptr(r) = o.colors[s]
+		}
+	}
+}
+
 // IdentityColor is the identity color for a user or room's color index.
 func (r Roles) IdentityColor(idx int) core.Color {
 	if idx < 0 {
@@ -116,7 +285,7 @@ func Derive(v Variant, l Look) Roles {
 		contrast = config.ContrastHard
 	}
 	ramp := v.RampFor(contrast)
-	text := ramp[Text]
+	o := v.Overrides
 	r := Roles{
 		Rail:          ramp[Crust],
 		Sidebar:       ramp[Mantle],
@@ -127,30 +296,49 @@ func Derive(v Variant, l Look) Roles {
 		Fill:          ramp[Surface0],
 		FillStrong:    ramp[Surface1],
 		FillStronger:  ramp[Surface2],
-		Hover:         nsui.Alpha(text, 0.065),
-		Active:        nsui.Alpha(text, 0.115),
-		Hairline:      nsui.Alpha(text, 0.07),
-		Border:        nsui.Alpha(text, 0.095),
-		Text:          text,
+		Text:          ramp[Text],
 		TextSecondary: ramp[Subtext1],
 		TextMuted:     ramp[Subtext0],
 		TextSubtle:    ramp[Overlay1],
 		TextFaint:     ramp[Overlay0],
-		Accent:        accentColor(ramp[Blue], l),
 		Danger:        ramp[Red],
 		Warning:       ramp[Yellow],
 		Success:       ramp[Green],
 		Info:          ramp[Sapphire],
-		Shadow:        core.RGBA(0x000000, 0.14),
 		Identity: [10]core.Color{
 			ramp[Blue], ramp[Sapphire], ramp[Teal], ramp[Green], ramp[Peach],
 			ramp[Maroon], ramp[Pink], ramp[Mauve], ramp[Lavender], ramp[Yellow],
 		},
 		OnIdentity: ramp[Crust],
 	}
+	o.applyRange(&r,
+		RoleRail, RoleSidebar, RoleView, RoleCard, RolePopover, RoleField,
+		RoleFill, RoleFillStrong, RoleFillStronger,
+		RoleText, RoleTextSecondary, RoleTextMuted, RoleTextSubtle, RoleTextFaint,
+		RoleDanger, RoleWarning, RoleSuccess, RoleInfo, RoleOnIdentity,
+		RoleIdentity0, RoleIdentity1, RoleIdentity2, RoleIdentity3, RoleIdentity4,
+		RoleIdentity5, RoleIdentity6, RoleIdentity7, RoleIdentity8, RoleIdentity9,
+	)
+
+	ownAccent := ramp[Blue]
+	if c, ok := o.Get(RoleAccent); ok {
+		ownAccent = c
+	}
+	r.Accent = accentColor(ownAccent, l)
+
+	r.Shadow = core.RGBA(0x000000, 0.14)
 	if r.View.Dark() {
 		r.Shadow = core.RGBA(0x000000, 0.36)
 	}
+	o.applyRange(&r, RoleShadow)
+
+	text := r.Text
+	r.Hover = nsui.Alpha(text, 0.065)
+	r.Active = nsui.Alpha(text, 0.115)
+	r.Hairline = nsui.Alpha(text, 0.07)
+	r.Border = nsui.Alpha(text, 0.095)
+	o.applyRange(&r, RoleHover, RoleActive, RoleHairline, RoleBorder)
+
 	if l.HighContrast {
 		readable := func(c core.Color, least float64) core.Color {
 			return Readable(Readable(c, r.View, least), r.Card, least)
@@ -169,6 +357,10 @@ func Derive(v Variant, l Look) Roles {
 	r.Selection = nsui.Alpha(r.Accent, 0.34)
 	r.Raised = raised(r)
 	r.Backdrop = [6]core.Color{r.Accent, ramp[Lavender], ramp[Teal], ramp[Mauve], ramp[Sapphire], ramp[Sky]}
+	o.applyRange(&r,
+		RoleOnAccent, RoleAccentHover, RoleAccentPressed, RoleFocus, RoleSelection, RoleRaised,
+		RoleBackdrop0, RoleBackdrop1, RoleBackdrop2, RoleBackdrop3, RoleBackdrop4, RoleBackdrop5,
+	)
 	return r
 }
 

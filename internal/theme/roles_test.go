@@ -125,3 +125,84 @@ func TestSystemAccentTakesItsHue(t *testing.T) {
 		}
 	}
 }
+
+func TestDeriveRoleOverrides(t *testing.T) {
+	mocha := Builtin.Lookup("catppuccin-mocha", true)
+	var o RoleOverrides
+	o.Set(RoleCard, core.RGB(0x112233))
+	o.Set(RoleHover, core.RGBA(0xaabbcc, 0.25))
+	o.Set(RoleAccent, core.RGB(0x2ec27e))
+	o.Set(RoleIdentity0, core.RGB(0xabcdef))
+	o.Set(RoleBackdrop2, core.RGB(0x654321))
+	mocha.Overrides = o
+
+	r := Derive(mocha, Look{})
+	if r.Card != core.RGB(0x112233) {
+		t.Errorf("Card = %#08x, want #112233ff", uint32(r.Card))
+	}
+	if r.Hover != core.RGBA(0xaabbcc, 0.25) {
+		t.Errorf("Hover = %#08x, want #aabbcc40", uint32(r.Hover))
+	}
+	if r.Accent != core.RGB(0x2ec27e) {
+		t.Errorf("Accent = %#08x, want #2ec27eff", uint32(r.Accent))
+	}
+	if r.Backdrop[0] != r.Accent || r.Backdrop[2] != core.RGB(0x654321) {
+		t.Errorf("Backdrop = %+v", r.Backdrop)
+	}
+	if r.Identity[0] != core.RGB(0xabcdef) {
+		t.Errorf("Identity[0] = %#08x, want #abcdefff", uint32(r.Identity[0]))
+	}
+	// Global user accent overrides the scheme's accent override, keeping its lightness.
+	shifted := Derive(mocha, Look{Accent: config.AccentRed})
+	if shifted.Accent == r.Accent {
+		t.Errorf("global AccentRed did not shift overridden Accent")
+	}
+	// HighContrast keeps readable text floors even when muted text is overridden.
+	var lowContrast RoleOverrides
+	lowContrast.Set(RoleTextMuted, mocha.Ramp[Base])
+	mocha.Overrides = lowContrast
+	hc := Derive(mocha, Look{HighContrast: true})
+	if c := Contrast(hc.TextMuted, hc.View); c < MinTextContrast {
+		t.Errorf("HighContrast TextMuted contrast = %.2f < %.2f", c, MinTextContrast)
+	}
+}
+
+func TestRegistryWithCustomOverridesAndInserts(t *testing.T) {
+	mocha := Builtin.Lookup("catppuccin-mocha", true)
+	mocha.Ramp[Blue] = core.RGB(0x123456)
+	mocha.ID = "custom-catppuccin-mocha-dark"
+	mocha.Custom = true
+
+	espresso := Variant{
+		ID:     "custom-catppuccin-espresso-dark",
+		Name:   "Catppuccin Espresso",
+		Family: "Catppuccin",
+		Flavor: "Espresso",
+		Dark:   true,
+		Ramp:   mocha.Ramp,
+		Custom: true,
+	}
+	harbor := Variant{
+		ID:     "custom-harbor-dark",
+		Name:   "Harbor",
+		Family: "Harbor",
+		Dark:   true,
+		Ramp:   mocha.Ramp,
+		Custom: true,
+	}
+
+	reg := Builtin.WithCustom([]Variant{mocha, espresso, harbor})
+	if got := reg.Lookup("catppuccin-mocha", true); !got.Custom || got.Ramp[Blue] != core.RGB(0x123456) || got.Flavor != "Mocha" {
+		t.Fatalf("overridden catppuccin-mocha = %+v", got)
+	}
+	if got := reg.Lookup("catppuccin-macchiato", true); got.Custom || got.ID != "catppuccin-macchiato" {
+		t.Fatalf("sibling macchiato altered = %+v", got)
+	}
+	darkMembers := reg.Members("Catppuccin", true)
+	if len(darkMembers) != 4 || darkMembers[0].ID != "catppuccin-mocha" || darkMembers[3].Flavor != "Espresso" {
+		t.Fatalf("Catppuccin dark members = %+v", darkMembers)
+	}
+	if got := reg.Lookup("custom-harbor-dark", true); got.Family != "Harbor" {
+		t.Fatalf("appended Harbor = %+v", got)
+	}
+}

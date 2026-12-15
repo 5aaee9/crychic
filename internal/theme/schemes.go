@@ -5,6 +5,7 @@ package theme
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
 	nsui "github.com/nsgo-dev/nsgo/ui"
@@ -70,6 +71,8 @@ type Variant struct {
 	// Soft and Hard replace the ramp's last slots for lower and higher
 	// contrast, where the scheme defines them.
 	Soft, Hard []core.Color
+	// Overrides holds optional per-role color overrides applied by Derive.
+	Overrides RoleOverrides
 	// Custom marks a variant the user imported.
 	Custom bool
 }
@@ -124,9 +127,101 @@ type Registry struct {
 // Builtin is the registry of the built-in variants.
 var Builtin = Registry{Variants: builtinVariants}
 
-// WithCustom is r followed by the user's own variants.
+// WithCustom merges custom variants into r: a variant matching an existing
+// one replaces it in place (preserving its ID and family grouping), while new
+// variants join their family or append to the end.
 func (r Registry) WithCustom(custom []Variant) Registry {
-	return Registry{Variants: append(slices.Clip(r.Variants), custom...)}
+	out := slices.Clone(r.Variants)
+	for _, c := range custom {
+		if idx := matchVariantIndex(out, c); idx >= 0 {
+			existing := out[idx]
+			c.ID = existing.ID
+			c.Family = existing.Family
+			if c.Flavor == "" {
+				c.Flavor = existing.Flavor
+			}
+			if c.Name == "" || strings.EqualFold(c.Name, existing.Family) {
+				c.Name = existing.Name
+			}
+			c.Custom = true
+			out[idx] = c
+			continue
+		}
+		c.Custom = true
+		if pos := familyInsertIndex(out, c.Family); pos >= 0 {
+			out = slices.Insert(out, pos, c)
+		} else {
+			out = append(out, c)
+		}
+	}
+	return Registry{Variants: out}
+}
+
+func sameSchemeName(a, b string) bool {
+	if strings.EqualFold(a, b) {
+		return true
+	}
+	sa, sb := Slug(a), Slug(b)
+	return sa != "" && sa == sb
+}
+
+// MatchVariant finds the variant in r that matches c by ID, full Name, or
+// (Family, Dark, Flavor), falling back to the family's default variant for that
+// appearance only when c leaves Flavor empty.
+func (r Registry) MatchVariant(c Variant) (Variant, bool) {
+	if idx := matchVariantIndex(r.Variants, c); idx >= 0 {
+		return r.Variants[idx], true
+	}
+	return Variant{}, false
+}
+
+func matchVariantIndex(variants []Variant, c Variant) int {
+	if c.ID != "" {
+		for i, v := range variants {
+			if v.ID == c.ID {
+				return i
+			}
+		}
+	}
+	if c.Name != "" && c.Flavor == "" {
+		for i, v := range variants {
+			if v.Dark == c.Dark && sameSchemeName(v.Name, c.Name) && !sameSchemeName(v.Family, c.Name) {
+				return i
+			}
+		}
+	}
+	var sameAppearance []int
+	for i, v := range variants {
+		if v.Dark == c.Dark && sameSchemeName(v.Family, c.Family) {
+			sameAppearance = append(sameAppearance, i)
+		}
+	}
+	if len(sameAppearance) == 0 {
+		return -1
+	}
+	if c.Flavor != "" {
+		for _, idx := range sameAppearance {
+			if sameSchemeName(variants[idx].Flavor, c.Flavor) {
+				return idx
+			}
+		}
+		return -1
+	}
+	// When no flavor is specified, match the single variant or default member.
+	return sameAppearance[0]
+}
+
+func familyInsertIndex(variants []Variant, family string) int {
+	last := -1
+	for i, v := range variants {
+		if sameSchemeName(v.Family, family) {
+			last = i
+		}
+	}
+	if last < 0 {
+		return -1
+	}
+	return last + 1
 }
 
 // Lookup returns the variant id names in the given appearance, or the
