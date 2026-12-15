@@ -16,6 +16,9 @@ appearanceImportScheme: 导入配色方案…
 appearanceSchemeImported: "已导入 {name}"
 appearanceSchemeInvalid: 此文件不是配色方案
 appearanceSchemeImportFailed: 无法导入配色方案
+appearanceExportScheme: 导出配色方案…
+appearanceShareScheme: 分享到聊天…
+appearanceSchemeExportFailed: 无法导出配色方案
 appearanceSchemeExampleHint: "可基于{example}定制你自己的配色方案。"
 appearanceSchemeExampleLink: 示例文件
 appearanceSchemeExampleSaveFailed: 无法保存配色方案示例
@@ -1809,6 +1812,10 @@ modalForwardSearchPlaceholder: 搜索房间
 modalForwardNoRooms: 没有可以转发到的房间
 modalForwardButton: 转发
 modalForwardedTo: "已转发到 {room}"
+modalShareSchemeTitle: 分享配色方案
+modalShareNoRooms: 没有可以分享到的房间
+modalShareButton: 发送
+modalSharedTo: "已发送至 {room}"
 modalMsgPropsTitle: 消息属性
 modalEventID: 事件 ID
 modalCopiedEventID: 已复制事件 ID

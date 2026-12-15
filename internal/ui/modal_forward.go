@@ -6,6 +6,7 @@ package ui
 import (
 	"cmp"
 	"context"
+	"os"
 	"slices"
 	"strings"
 
@@ -17,11 +18,20 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
+	"crychic/internal/matrix"
 	"crychic/internal/state"
+	"crychic/internal/theme"
 )
 
-// forwardRequest is what the forward dialog sends on: messages of one room in
-// the order they were sent.
+type shareFileRequest struct {
+	Name     string
+	MIME     string
+	Subtitle string
+	Data     []byte
+}
+
+// forwardRequest is what the forward/share dialog sends on: either messages
+// of one room or a generated file such as a color scheme.
 type forwardRequest struct {
 	From   id.RoomID
 	Events []id.EventID
@@ -30,6 +40,8 @@ type forwardRequest struct {
 	EvtTypes []string
 	// Preview summarizes the message when there is only one.
 	Preview *state.ReplyRef
+	// File, when non-nil, sends a generated file attachment instead of forwarding.
+	File *shareFileRequest
 }
 
 // canForwardMessage reports whether m is a sent message or sticker that can
@@ -174,6 +186,32 @@ func (a *App) forwardSendable(ctx context.Context, rooms []id.RoomID, evtTypes [
 }
 
 func (a *App) sendForward(ctx context.Context, to id.RoomID, req *forwardRequest) error {
+	if req.File != nil {
+		if a.sendSharedFileFn != nil {
+			return a.sendSharedFileFn(ctx, to, req.File)
+		}
+		if a.matrix == nil {
+			return nil
+		}
+		tmp, err := os.CreateTemp("", "crychic-share-*"+theme.SchemeFileExt)
+		if err != nil {
+			return err
+		}
+		tmpPath := tmp.Name()
+		defer os.Remove(tmpPath)
+		if _, err := tmp.Write(req.File.Data); err != nil {
+			_ = tmp.Close()
+			return err
+		}
+		if err := tmp.Close(); err != nil {
+			return err
+		}
+		uploaded, err := a.matrix.UploadMedia(ctx, to, tmpPath, req.File.Name, req.File.MIME, nil)
+		if err != nil {
+			return err
+		}
+		return a.matrix.SendMedia(ctx, to, uploaded, "", false, matrix.Relation{})
+	}
 	if a.forwardMessagesFn != nil {
 		return a.forwardMessagesFn(ctx, to, req.From, req.Events)
 	}
@@ -280,7 +318,11 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 					return
 				}
 				closeDialog()
-				a.showToast(locales.ModalForwardedTo(cx, room.Name))
+				if req.File != nil {
+					a.showToast(locales.ModalSharedTo(cx, room.Name))
+				} else {
+					a.showToast(locales.ModalForwardedTo(cx, room.Name))
+				}
 			})
 		}()
 	}
@@ -351,46 +393,100 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 	preview := core.Show{
 		When: func() bool {
 			req := a.forwardTarget.Get()
-			return req != nil && req.Preview != nil
+			return req != nil && (req.Preview != nil || req.File != nil)
 		},
 		Then: func(cx *core.Scope) core.Node {
-			ref := func() *state.ReplyRef {
-				if req := a.forwardTarget.Get(); req != nil && req.Preview != nil {
-					return req.Preview
+			previewStyle := func() core.Style {
+				p := a.roles()
+				return core.Style{
+					Direction:    core.Row,
+					AlignItems:   core.AlignCenter,
+					Gap:          8,
+					Padding:      edgesXY(10, 7),
+					CornerRadius: 10,
+					Background:   p.Card,
+					BorderWidth:  1,
+					BorderColor:  p.Border,
 				}
-				return &state.ReplyRef{}
 			}
-			return core.View{
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						Direction:    core.Row,
-						AlignItems:   core.AlignCenter,
-						Gap:          8,
-						Padding:      edgesXY(10, 7),
-						CornerRadius: 10,
-						Background:   p.Card,
-						BorderWidth:  1,
-						BorderColor:  p.Border,
+			return core.Show{
+				When: func() bool {
+					req := a.forwardTarget.Get()
+					return req != nil && req.File != nil
+				},
+				Then: func(cx *core.Scope) core.Node {
+					file := func() shareFileRequest {
+						if req := a.forwardTarget.Get(); req != nil && req.File != nil {
+							return *req.File
+						}
+						return shareFileRequest{}
+					}
+					return core.View{
+						StyleFunc: previewStyle,
+						Children: []core.Node{
+							core.Icon{
+								SVG: lucide.Palette(),
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: 16, FlexShrink: core.NoShrink, Color: a.roles().TextSecondary}
+								},
+							},
+							core.View{
+								Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1},
+								Children: []core.Node{
+									core.Text{
+										ContentFunc:   func() string { return file().Subtitle },
+										MaxLines:      1,
+										EllipsizeMode: core.EllipsizeTail,
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: 13, FontWeight: core.FontWeightMedium, Color: a.roles().Text}
+										},
+									},
+									core.Text{
+										ContentFunc:   func() string { return file().Name },
+										MaxLines:      1,
+										EllipsizeMode: core.EllipsizeTail,
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: 12, Color: a.roles().TextMuted}
+										},
+									},
+								},
+							},
+						},
 					}
 				},
-				Children: []core.Node{
-					a.adwUserPill(cx, adwUserPillOptions{
-						UserID:        func() id.UserID { return ref().Sender },
-						RoomID:        func() id.RoomID { return a.forwardTarget.Get().From },
-						FallbackName:  func() string { return ref().SenderName },
-						FallbackAbbr:  func() string { return ref().SenderAbbr },
-						FallbackMXC:   func() id.ContentURIString { return ref().SenderAvatarMXC },
-						FallbackColor: func() int { return ref().ColorIndex },
-						TestID:        "forward-sender-pill",
-					}),
-					core.Text{
-						ContentFunc: func() string { return formatReplyRefSnippet(locales.For(cx), ref()) },
-						MaxLines:    1,
-						StyleFunc: func() core.Style {
-							return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 12.5, Color: a.roles().TextMuted}
+				Else: func(cx *core.Scope) core.Node {
+					ref := func() *state.ReplyRef {
+						if req := a.forwardTarget.Get(); req != nil && req.Preview != nil {
+							return req.Preview
+						}
+						return &state.ReplyRef{}
+					}
+					return core.View{
+						StyleFunc: previewStyle,
+						Children: []core.Node{
+							a.adwUserPill(cx, adwUserPillOptions{
+								UserID: func() id.UserID { return ref().Sender },
+								RoomID: func() id.RoomID {
+									if req := a.forwardTarget.Get(); req != nil {
+										return req.From
+									}
+									return ""
+								},
+								FallbackName:  func() string { return ref().SenderName },
+								FallbackAbbr:  func() string { return ref().SenderAbbr },
+								FallbackMXC:   func() id.ContentURIString { return ref().SenderAvatarMXC },
+								FallbackColor: func() int { return ref().ColorIndex },
+								TestID:        "forward-sender-pill",
+							}),
+							core.Text{
+								ContentFunc: func() string { return formatReplyRefSnippet(locales.For(cx), ref()) },
+								MaxLines:    1,
+								StyleFunc: func() core.Style {
+									return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 12.5, Color: a.roles().TextMuted}
+								},
+							},
 						},
-					},
+					}
 				},
 			}
 		},
@@ -506,8 +602,13 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 						Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 						Children: []core.Node{
 							core.Text{
-								ContentFunc: func() string { return locales.ModalForwardNoRooms(cx) },
-								StyleFunc:   func() core.Style { return core.Style{FontSize: 13, Color: a.roles().TextSubtle} },
+								ContentFunc: func() string {
+									if req := a.forwardTarget.Get(); req != nil && req.File != nil {
+										return locales.ModalShareNoRooms(cx)
+									}
+									return locales.ModalForwardNoRooms(cx)
+								},
+								StyleFunc: func() core.Style { return core.Style{FontSize: 13, Color: a.roles().TextSubtle} },
 							},
 						},
 					}
@@ -538,7 +639,12 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 		},
 	}
 
-	forwardButton := a.adwCompactButtonBusy(cx, func() string { return locales.ModalForwardButton(cx) }, adwButtonSuggested,
+	forwardButton := a.adwCompactButtonBusy(cx, func() string {
+		if req := a.forwardTarget.Get(); req != nil && req.File != nil {
+			return locales.ModalShareButton(cx)
+		}
+		return locales.ModalForwardButton(cx)
+	}, adwButtonSuggested,
 		func() bool { return selected.Get() == "" }, busy.Get, submit)
 
 	return a.adwPopup(cx, adwPopupSpec{
@@ -549,8 +655,13 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string {
-			if req := a.forwardTarget.Get(); req != nil && len(req.Events) > 1 {
-				return locales.ModalForwardTitleCount(cx, len(req.Events))
+			if req := a.forwardTarget.Get(); req != nil {
+				if req.File != nil {
+					return locales.ModalShareSchemeTitle(cx)
+				}
+				if len(req.Events) > 1 {
+					return locales.ModalForwardTitleCount(cx, len(req.Events))
+				}
 			}
 			return locales.ModalForwardTitle(cx)
 		},

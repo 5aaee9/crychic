@@ -221,6 +221,7 @@ type App struct {
 	nowFn                  func() time.Time
 	forwardSendableFn      func(ctx context.Context, roomID id.RoomID, evtTypes []string) bool
 	forwardMessagesFn      func(ctx context.Context, to, from id.RoomID, events []id.EventID) error
+	sendSharedFileFn       func(ctx context.Context, to id.RoomID, file *shareFileRequest) error
 	reorderTopLevelSpaceFn func(ctx context.Context, spaceID id.RoomID, toIndex int) error
 	rerequestSessionFn     func(ctx context.Context, roomID id.RoomID, sessionID id.SessionID, sender id.UserID) error
 	banUserFn              func(ctx context.Context, roomID id.RoomID, userID id.UserID, reason string, redactEvents bool) error

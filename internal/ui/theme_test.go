@@ -4,18 +4,22 @@
 package ui
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+	"maunium.net/go/mautrix/id"
 
 	"crychic/assets"
 	"crychic/internal/config"
+	"crychic/internal/state"
 	"crychic/internal/theme"
 )
 
@@ -405,5 +409,95 @@ func TestSaveExampleColorScheme(t *testing.T) {
 	}
 	if vs, err := theme.ParseFile(got); err != nil || len(vs) != 2 {
 		t.Fatalf("saved example did not parse into light and dark variants: vs=%d err=%v", len(vs), err)
+	}
+}
+
+func TestSchemeContextMenuExportAndShare(t *testing.T) {
+	dir := t.TempDir()
+	ps := config.NewPrefsStore(dir, config.DefaultPreferences())
+	st := loggedInStoreForI18nTest()
+	rid := id.RoomID("!share:example.org")
+	st.WithLock(func(s *state.Store) {
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Design"}
+	})
+	a := NewApp(config.Dirs{Config: dir}, ps, st)
+	a.forwardSendableFn = func(_ context.Context, roomID id.RoomID, _ []string) bool {
+		return roomID == rid
+	}
+	var sentTo id.RoomID
+	var sentFile *shareFileRequest
+	a.sendSharedFileFn = func(_ context.Context, to id.RoomID, file *shareFileRequest) error {
+		sentTo = to
+		sentFile = file
+		return nil
+	}
+
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1180, 760), nsgotest.Environment(core.Environment{Dark: true}))
+	app.Advance(0)
+	a.openSettingsTab("interface")
+	app.Advance(0)
+
+	// Select Catppuccin Macchiato and export it via context menu.
+	a.setScheme(true, "catppuccin-macchiato")
+	app.Advance(0)
+	exportPath := filepath.Join(t.TempDir(), "exported"+theme.SchemeFileExt)
+	var suggested string
+	app.SaveFile = func(r nsgotest.FileSave) string {
+		suggested = r.Name
+		return exportPath
+	}
+	app.RightClick("id:scheme-card-catppuccin")
+	app.Advance(0)
+	app.Press("role:menu >> label:Export Scheme…")
+	app.Advance(0)
+
+	if suggested != "catppuccin-macchiato-custom"+theme.SchemeFileExt {
+		t.Fatalf("exported name = %q, want %q", suggested, "catppuccin-macchiato-custom"+theme.SchemeFileExt)
+	}
+	exported, err := os.ReadFile(exportPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vs, err := theme.ParseFile(exported)
+	if err != nil || len(vs) != 2 {
+		t.Fatalf("exported scheme did not parse into light and dark pair: vs=%d err=%v", len(vs), err)
+	}
+	if vs[0].Family != "Catppuccin Macchiato Custom" {
+		t.Fatalf("exported family = %q, want Catppuccin Macchiato Custom", vs[0].Family)
+	}
+	if vs[0].Ramp != theme.Builtin.Lookup("catppuccin-macchiato", true).Ramp || vs[1].Ramp != theme.Builtin.Lookup("catppuccin-latte", false).Ramp {
+		t.Fatal("exported Catppuccin pair did not match Macchiato + Latte")
+	}
+
+	// Share an imported scheme to chat via context menu.
+	mocha := theme.Builtin.Lookup("catppuccin-mocha", true).Ramp
+	data, err := theme.FormatFile("Harbor", nil, &mocha)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hPath := filepath.Join(t.TempDir(), "harbor"+theme.SchemeFileExt)
+	if err := os.WriteFile(hPath, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.importSchemeFile(core.File{Path: hPath}); err != nil {
+		t.Fatal(err)
+	}
+	app.Advance(0)
+
+	app.RightClick("id:scheme-card-harbor")
+	app.Advance(0)
+	app.Press("role:menu >> label:Share to Chat…")
+	app.WaitFor("text:Share Color Scheme", 2*time.Second)
+	app.WaitFor("id:forward-room-list >> text:Design", 2*time.Second)
+	app.Press("id:forward-room-list >> text:Design")
+	app.Advance(0)
+	app.Press(`text:"Send"`)
+	app.WaitFor("text:Sent to Design", 2*time.Second)
+
+	if sentTo != rid || sentFile == nil || sentFile.Name != "harbor"+theme.SchemeFileExt {
+		t.Fatalf("shared = (%q, %+v), want (%q, harbor%s)", sentTo, sentFile, rid, theme.SchemeFileExt)
+	}
+	if sharedVs, err := theme.ParseFile(sentFile.Data); err != nil || len(sharedVs) != 1 || sharedVs[0].Family != "Harbor" {
+		t.Fatalf("shared payload parse = %+v, err=%v", sharedVs, err)
 	}
 }

@@ -58,6 +58,15 @@ appearanceSchemeInvalid:
 appearanceSchemeImportFailed:
   message: Could not import the color scheme
   description: Toast when a valid color scheme file could not be read or saved.
+appearanceExportScheme:
+  message: Export Scheme…
+  description: Context menu item that exports a color scheme card to a file.
+appearanceShareScheme:
+  message: Share to Chat…
+  description: Context menu item that shares a color scheme card to a chat room.
+appearanceSchemeExportFailed:
+  message: Could not export the color scheme
+  description: Toast when exporting a color scheme file failed.
 appearanceSchemeExampleHint:
   message: "Create your own scheme from the {example}."
   description: Hint under the color scheme grid telling users where to get a template; {example} is a clickable link that saves example.crychic_theme.yaml.
@@ -1977,6 +1986,18 @@ modalForwardSearchPlaceholder: Search rooms
 modalForwardNoRooms: No rooms to forward to
 modalForwardButton: Forward
 modalForwardedTo: "Forwarded to {room}"
+modalShareSchemeTitle:
+  message: Share Color Scheme
+  description: Title of the room picker dialog when sharing a color scheme file.
+modalShareNoRooms:
+  message: No rooms to share to
+  description: Empty-state label when no room is available to share a file to.
+modalShareButton:
+  message: Send
+  description: Primary button in the room picker dialog when sharing a file.
+modalSharedTo:
+  message: "Sent to {room}"
+  description: Toast after sharing a file to a chat room; room is the room name.
 modalMsgPropsTitle: Message Properties
 modalEventID: Event ID
 modalCopiedEventID: Copied event ID

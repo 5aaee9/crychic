@@ -8,9 +8,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/rs/zerolog/log"
+	"maunium.net/go/mautrix/event"
 
 	"crychic/assets"
 	"crychic/internal/locales"
@@ -42,23 +44,106 @@ func (a *App) loadSchemes() theme.Registry {
 	return theme.Builtin.WithCustom(custom)
 }
 
-// saveExampleScheme writes a copy of the bundled color scheme template to
-// the path the user chooses.
-func (a *App) saveExampleScheme(cx *core.Scope) {
+func (a *App) saveSchemeFile(cx *core.Scope, name string, data []byte, failMsg func(*core.Scope) string) {
 	cx.SaveFile(core.SaveOptions{
-		Name:      "example" + theme.SchemeFileExt,
+		Name:      name,
 		MIME:      "text/yaml",
 		Types:     []string{theme.SchemeFileExt},
 		TypesName: locales.AppearanceSchemeFileType(cx),
-		Data:      assets.SchemeExample,
+		Data:      data,
 	}, func(saved bool, path string, err error) {
 		switch {
 		case err != nil:
-			log.Warn().Err(err).Msg("Could not save example color scheme")
-			a.showToast(locales.AppearanceSchemeExampleSaveFailed(cx))
+			log.Warn().Err(err).Str("name", name).Msg("Could not save color scheme")
+			a.showToast(failMsg(cx))
 		case saved:
 			a.showToast(locales.DlSavedToast(cx, filepath.Base(path)))
 		}
+	})
+}
+
+// saveExampleScheme writes a copy of the bundled color scheme template to
+// the path the user chooses.
+func (a *App) saveExampleScheme(cx *core.Scope) {
+	a.saveSchemeFile(cx, "example"+theme.SchemeFileExt, assets.SchemeExample, locales.AppearanceSchemeExampleSaveFailed)
+}
+
+// schemeExportData encodes family's light and dark pairing centered on
+// selected as a .crychic_theme.yaml file.
+func (a *App) schemeExportData(family string, selected theme.Variant) (filename string, data []byte, err error) {
+	if selected.ID == "" {
+		return "", nil, theme.ErrNotSchemeFile
+	}
+	var light, dark *theme.Ramp
+	assign := func(v theme.Variant) {
+		r := v.Ramp
+		if v.Dark {
+			dark = &r
+		} else {
+			light = &r
+		}
+	}
+	assign(selected)
+	if otherMembers := a.schemes.Get().Members(family, !selected.Dark); len(otherMembers) > 0 {
+		other := otherMembers[0]
+		if cur := a.variant(!selected.Dark); cur.Family == family {
+			other = cur
+		}
+		assign(other)
+	}
+	name := strings.TrimSpace(selected.Name)
+	if name == "" {
+		name = family
+	}
+	if !selected.Custom {
+		name += " Custom"
+	}
+	slug := theme.Slug(name)
+	if slug == "" {
+		slug = theme.Slug(family)
+	}
+	if slug == "" {
+		slug = "scheme"
+	}
+	data, err = theme.FormatFile(name, light, dark)
+	if err != nil {
+		return "", nil, err
+	}
+	return slug + theme.SchemeFileExt, data, nil
+}
+
+func (a *App) exportScheme(cx *core.Scope, family string, selected theme.Variant) {
+	name, data, err := a.schemeExportData(family, selected)
+	if err != nil {
+		log.Warn().Err(err).Str("family", family).Msg("Could not format color scheme")
+		a.showToast(locales.AppearanceSchemeExportFailed(cx))
+		return
+	}
+	a.saveSchemeFile(cx, name, data, locales.AppearanceSchemeExportFailed)
+}
+
+func (a *App) openShareScheme(cx *core.Scope, family string, selected theme.Variant) {
+	name, data, err := a.schemeExportData(family, selected)
+	if err != nil {
+		log.Warn().Err(err).Str("family", family).Msg("Could not format color scheme")
+		a.showToast(locales.AppearanceSchemeExportFailed(cx))
+		return
+	}
+	if a.forwardTarget == nil {
+		return
+	}
+	subtitle := strings.TrimSpace(selected.Name)
+	if subtitle == "" {
+		subtitle = family
+	}
+	a.forwardTarget.Set(&forwardRequest{
+		EvtTypes: []string{event.EventMessage.Type},
+		File: &shareFileRequest{
+			Name:     name,
+			MIME:     "text/yaml",
+			Subtitle: subtitle,
+			Data:     data,
+		},
 	})
 }
 

@@ -119,7 +119,7 @@ func (s *settingsState) schemeCard(cx *core.Scope, family string, dark bool) cor
 	roles := func() theme.Roles { return RolesFor(variant(), a.look()) }
 	id := "scheme-card-" + theme.Slug(family)
 
-	return core.View{
+	card := core.View{
 		Style: core.Style{Gap: 6, MinWidth: core.Pt(0)},
 		Children: []core.Node{
 			core.View{
@@ -151,6 +151,17 @@ func (s *settingsState) schemeCard(cx *core.Scope, family string, dark bool) cor
 			s.schemeCardLabel(cx, family, members, name, variant),
 		},
 	}
+	return a.adwContextMenu(
+		core.Style{MinWidth: core.Pt(0)},
+		nil,
+		card,
+		a.adwContextMenuItemFunc(lucide.Download, func() string { return locales.AppearanceExportScheme(cx) }, func() {
+			a.exportScheme(cx, family, variant())
+		}),
+		a.adwContextMenuItemFunc(lucide.Send, func() string { return locales.AppearanceShareScheme(cx) }, func() {
+			a.openShareScheme(cx, family, variant())
+		}),
+	)
 }
 
 // schemeCardLabel names a card's family, shows for a family with several
