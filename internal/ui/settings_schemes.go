@@ -80,6 +80,7 @@ func (s *settingsState) schemeSection(cx *core.Scope) core.Node {
 					Style: core.Style{
 						Display:             core.DisplayGrid,
 						GridTemplateColumns: "repeat(auto-fill, minmax(124px, 1fr))",
+						AlignItems:          core.AlignStart,
 						Gap:                 14,
 					},
 					Children: append(cards, s.importSchemeCard(cx, dark)),
@@ -119,8 +120,11 @@ func (s *settingsState) schemeCard(cx *core.Scope, family string, dark bool) cor
 	roles := func() theme.Roles { return RolesFor(variant(), a.look()) }
 	id := "scheme-card-" + theme.Slug(family)
 
+	hovered := core.NewSignal(cx, false)
 	card := core.View{
-		Style: core.Style{Gap: 6, MinWidth: core.Pt(0)},
+		OnMouseEnter: func(core.MouseEvent) { hovered.Set(true) },
+		OnMouseLeave: func(core.MouseEvent) { hovered.Set(false) },
+		Style:        core.Style{Gap: 6, MinWidth: core.Pt(0)},
 		Children: []core.Node{
 			core.View{
 				TestID:    id,
@@ -148,7 +152,7 @@ func (s *settingsState) schemeCard(cx *core.Scope, family string, dark bool) cor
 				},
 				Children: []core.Node{schemePreview(roles)},
 			},
-			s.schemeCardLabel(cx, family, members, name, variant),
+			s.schemeCardLabel(cx, family, members, name, variant, hovered.Get),
 		},
 	}
 	return a.adwContextMenu(
@@ -167,26 +171,64 @@ func (s *settingsState) schemeCard(cx *core.Scope, family string, dark bool) cor
 // schemeCardLabel names a card's family, shows for a family with several
 // variants in the edited appearance the current one as a menu of them, and
 // for an imported family offers to remove it.
-func (s *settingsState) schemeCardLabel(cx *core.Scope, family string, members []theme.Variant, name func() string, variant func() theme.Variant) core.Node {
+func (s *settingsState) schemeCardLabel(cx *core.Scope, family string, members []theme.Variant, name func() string, variant func() theme.Variant, hovered func() bool) core.Node {
 	a := s.app
 	nameText := core.Text{
-		ContentFunc: name,
-		MaxLines:    1,
+		ContentFunc:   name,
+		MaxLines:      1,
+		EllipsizeMode: core.EllipsizeTail,
 		StyleFunc: func() core.Style {
 			return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, FontWeight: core.FontWeightMedium, Color: a.roles().Text}
 		},
 	}
-	if len(members) > 0 && members[0].Custom {
-		label := func() string { return locales.AppearanceRemoveScheme(cx) }
-		remove := a.adwIconButtonFunc(cx, lucide.Trash, label, nil, func() { a.removeScheme(cx, family) })
-		remove.TestID = "scheme-remove-" + theme.Slug(family)
+	// Keep a uniform 24pt title row so cards with or without an action button
+	// align across each grid row.
+	titleRow := func(trailing ...core.Node) core.Node {
+		children := append([]core.Node{nameText}, trailing...)
 		return core.View{
-			Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, Padding: core.Edges{Left: 2}},
-			Children: []core.Node{nameText, remove},
+			Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, MinHeight: core.Pt(24), Gap: 4, Padding: core.Edges{Left: 2}},
+			Children: children,
 		}
 	}
+	if len(members) > 0 && members[0].Custom {
+		label := func() string { return locales.AppearanceRemoveScheme(cx) }
+		remove := core.View{
+			TestID:    "scheme-remove-" + theme.Slug(family),
+			Role:      core.RoleButton,
+			LabelFunc: label,
+			Tooltip:   a.tooltipFunc(label),
+			OnPress:   func(core.PressEvent) { a.removeScheme(cx, family) },
+			StyleFunc: func() core.Style {
+				p := a.roles()
+				op := core.Alpha(1)
+				if cx.Env().Desktop() && !hovered() {
+					op = core.Alpha(0)
+				}
+				return core.Style{
+					Width:          core.Pt(24),
+					Height:         core.Pt(24),
+					FlexShrink:     core.NoShrink,
+					CornerRadius:   6,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+					Cursor:         core.CursorPointer,
+					Opacity:        op,
+					Hover:          &core.Style{Background: p.Hover, Opacity: core.Alpha(1)},
+					Active:         &core.Style{Background: p.Active, Opacity: core.Alpha(1)},
+					FocusVisible:   &core.Style{Opacity: core.Alpha(1), OutlineWidth: 2, OutlineColor: p.Focus, OutlineOffset: 1},
+				}
+			},
+			Children: []core.Node{
+				core.Icon{
+					SVG:       lucide.Trash(),
+					StyleFunc: func() core.Style { return core.Style{FontSize: 14, Color: a.roles().TextSecondary} },
+				},
+			},
+		}
+		return titleRow(remove)
+	}
 	if len(members) < 2 {
-		return core.View{Style: core.Style{Padding: core.Edges{Left: 2}}, Children: []core.Node{nameText}}
+		return titleRow()
 	}
 	items := make([]core.Node, 0, len(members))
 	for _, m := range members {
@@ -224,10 +266,13 @@ func (s *settingsState) schemeCardLabel(cx *core.Scope, family string, members [
 	}
 	id := "scheme-variant-" + theme.Slug(family)
 	return core.View{
-		Style: core.Style{Padding: core.Edges{Left: 2}, AlignItems: core.AlignStart},
+		Style: core.Style{AlignItems: core.AlignStart},
 		Children: []core.Node{
-			nameText,
-			a.adwDropdownMenu(core.Style{}, core.AlignStart, func() string { return locales.AppearanceVariant(cx) }, id, trigger, items...),
+			titleRow(),
+			core.View{
+				Style:    core.Style{Padding: core.Edges{Left: 2}},
+				Children: []core.Node{a.adwDropdownMenu(core.Style{}, core.AlignStart, func() string { return locales.AppearanceVariant(cx) }, id, trigger, items...)},
+			},
 		},
 	}
 }
@@ -327,9 +372,12 @@ func (s *settingsState) importSchemeCard(cx *core.Scope, dark bool) core.Node {
 					return core.Style{FontSize: 20, Color: a.roles().TextSecondary}
 				}}},
 			},
-			core.Text{ContentFunc: label, MaxLines: 1, StyleFunc: func() core.Style {
-				return core.Style{FontSize: 13, FontWeight: core.FontWeightMedium, Color: a.roles().TextSecondary, Margin: core.Edges{Left: 2}}
-			}},
+			core.View{
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, MinHeight: core.Pt(24), Padding: core.Edges{Left: 2}},
+				Children: []core.Node{core.Text{ContentFunc: label, MaxLines: 1, EllipsizeMode: core.EllipsizeTail, StyleFunc: func() core.Style {
+					return core.Style{FlexShrink: core.Shrink(1), FontSize: 13, FontWeight: core.FontWeightMedium, Color: a.roles().TextSecondary}
+				}}},
+			},
 		},
 	}
 }

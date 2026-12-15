@@ -367,6 +367,18 @@ func TestImportAndRemoveColorScheme(t *testing.T) {
 		t.Fatalf("reloaded registry has no Harbor: %+v", got.ID)
 	}
 
+	// Custom card preview and label align vertically with built-in cards on the same row.
+	builtInCard := app.Find("id:scheme-card-graphite")
+	customCard := app.Find("id:scheme-card-harbor")
+	if builtInCard.Bounds().Origin.Y != customCard.Bounds().Origin.Y {
+		t.Fatalf("card preview Y mismatch: builtIn=%v custom=%v", builtInCard.Bounds().Origin.Y, customCard.Bounds().Origin.Y)
+	}
+	builtInLabel := app.Find("text:Graphite")
+	customLabel := app.Find("text:Harbor")
+	if builtInLabel.Bounds().Origin.Y != customLabel.Bounds().Origin.Y {
+		t.Fatalf("card label Y mismatch: builtIn=%v custom=%v", builtInLabel.Bounds().Origin.Y, customLabel.Bounds().Origin.Y)
+	}
+
 	app.Press("id:scheme-remove-harbor")
 	app.Advance(0)
 	if len(app.QueryMounted("id:scheme-card-harbor")) != 0 || ps.Get().DarkScheme != "" {
