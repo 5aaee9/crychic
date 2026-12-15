@@ -10,6 +10,13 @@ var MSC4143 = register(Proposal{Number: 4143, Title: "MatrixRTC – Real-time co
 var (
 	// RTCSlot is the room state event type that opens a room's call slot.
 	RTCSlot = MSC4143.define(Name{Stable: "m.rtc.slot", Unstable: "org.matrix.msc4143.rtc.slot"})
+	// RTCMember is the sticky event type of a call membership.
+	RTCMember = MSC4143.define(Name{Stable: "m.rtc.member", Unstable: "org.matrix.msc4143.rtc.member"})
+	// RTCPerMember is the slot encryption type that keys media per member.
+	RTCPerMember = MSC4143.define(Name{Stable: "m.per_member", Unstable: "org.matrix.msc4143.per_member"})
+	// RTCEncryptionKey is the to-device type that shares a member's media key.
+	// compat(element-call): the unstable form is Element Call's.
+	RTCEncryptionKey = MSC4143.define(Name{Stable: "m.rtc.encryption_key", Unstable: "io.element.call.encryption_keys"})
 	// RTCEndpoint is the unstable endpoint prefix.
 	RTCEndpoint = MSC4143.define(Name{Unstable: "org.matrix.msc4143"})
 
