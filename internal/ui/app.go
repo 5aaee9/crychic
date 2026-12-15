@@ -34,7 +34,7 @@ type App struct {
 	prefsStore        *config.PrefsStore
 	accounts          *matrix.AccountManager
 	accountPrefsStore *config.AccountPrefsStore
-	accountPrefsUnsub func()
+	accountPreferenceState
 	*accountWorkspace
 	workspaces     map[string]*accountWorkspace
 	store          *state.Store
@@ -100,22 +100,13 @@ type App struct {
 	keepSentMedia                    *core.Signal[bool]
 	memoryCacheMB                    *core.Signal[int]
 	memoryCacheItems                 *core.Signal[int]
-	notifyPrefs                      *core.Signal[config.NotificationPrefs]
 	notifyPermission                 *core.Signal[core.NotificationPermission]
-	recentReactions                  *core.Signal[[]string]
 	developerMode                    *core.Signal[bool]
 	showMessageProperties            *core.Signal[bool]
 	netFault                         *core.Signal[netfault.Config]
 	logLevel                         *core.Signal[zerolog.Level]
-	presenceMode                     *core.Signal[config.PresenceMode]
-	autoAwayMinutes                  *core.Signal[int]
-	privateReadReceipts              *core.Signal[bool]
-	disableTypingNotifications       *core.Signal[bool]
 	keepIdentifiersInReports         *core.Signal[bool]
 	hideBackgroundAccountUnreadBadge *core.Signal[bool]
-	disableURLPreviews               *core.Signal[bool]
-	urlPreviewsInEncrypted           *core.Signal[bool]
-	neverSendUnverified              *core.Signal[bool]
 	previewURLEnabled                *core.Signal[bool]
 	activity                         inputActivity
 	rev                              *core.Signal[uint64]
@@ -128,17 +119,7 @@ type App struct {
 	rightPopup                       *core.Signal[string]    // explicit narrow-window popup: "", "members", "attachments"
 	leftRoomWidth                    *core.Signal[core.Points]
 	rightSidebarWidth                *core.Signal[core.Points]
-	roomFilter                       *core.Signal[config.RoomFilter]
-	roomSort                         *core.Signal[config.RoomSort]
-	roomCollapsed                    *core.Signal[bool]
-	unjoinedCollapsed                *core.Signal[bool]
-	lowPrioCollapsed                 *core.Signal[bool]
-	leftRoomsCollapsed               *core.Signal[bool]
 	inviteCollapsed                  *core.Signal[bool]
-	// collapsedSubSpaces mirrors prefs.CollapsedSubSpaces.
-	collapsedSubSpaces *core.Signal[[]string]
-	// collapsedTags mirrors prefs.CollapsedTags.
-	collapsedTags *core.Signal[[]string]
 	// headerActions mirrors prefs.RoomHeaderActions.
 	headerActions  *core.Signal[[]headerAction]
 	memberQuery    *core.Signal[string]
@@ -556,7 +537,7 @@ func (a *App) selectSpace(spaceID id.RoomID) {
 	if a.matrix != nil {
 		a.matrix.SetActiveSpace(spaceID)
 	}
-	a.accountPrefs().Save(func(p *config.AccountPreferences) {
+	a.saveAccountPrefs(func(p *config.AccountPreferences) {
 		p.LastSpace = string(spaceID)
 	})
 	if a.isCompact() {
@@ -622,8 +603,7 @@ func (a *App) setSubSpaceCollapsed(spaceID id.RoomID, collapsed bool) {
 		list = append(list, string(spaceID))
 		slices.Sort(list)
 	}
-	a.collapsedSubSpaces.Set(list)
-	a.accountPrefs().Save(func(p *config.AccountPreferences) {
+	a.saveAccountPrefs(func(p *config.AccountPreferences) {
 		p.CollapsedSubSpaces = slices.Clone(list)
 	})
 }
@@ -636,30 +616,25 @@ func (a *App) setTagCollapsed(tag event.RoomTag, collapsed bool) {
 		list = append(list, string(tag))
 		slices.Sort(list)
 	}
-	a.collapsedTags.Set(list)
-	a.accountPrefs().Save(func(p *config.AccountPreferences) {
+	a.saveAccountPrefs(func(p *config.AccountPreferences) {
 		p.CollapsedTags = slices.Clone(list)
 	})
 }
 
 func (a *App) setRoomsCollapsed(c bool) {
-	a.roomCollapsed.Set(c)
-	a.accountPrefs().Save(func(p *config.AccountPreferences) { p.RoomsCollapsed = c })
+	a.saveAccountPrefs(func(p *config.AccountPreferences) { p.RoomsCollapsed = c })
 }
 
 func (a *App) setLowPriorityCollapsed(c bool) {
-	a.lowPrioCollapsed.Set(c)
-	a.accountPrefs().Save(func(p *config.AccountPreferences) { p.LowPriorityCollapsed = c })
+	a.saveAccountPrefs(func(p *config.AccountPreferences) { p.LowPriorityCollapsed = c })
 }
 
 func (a *App) setNotJoinedCollapsed(c bool) {
-	a.unjoinedCollapsed.Set(c)
-	a.accountPrefs().Save(func(p *config.AccountPreferences) { p.NotJoinedExpanded = !c })
+	a.saveAccountPrefs(func(p *config.AccountPreferences) { p.NotJoinedExpanded = !c })
 }
 
 func (a *App) setLeftRoomsCollapsed(c bool) {
-	a.leftRoomsCollapsed.Set(c)
-	a.accountPrefs().Save(func(p *config.AccountPreferences) { p.LeftRoomsExpanded = !c })
+	a.saveAccountPrefs(func(p *config.AccountPreferences) { p.LeftRoomsExpanded = !c })
 }
 
 func (a *App) isLeftRoom(roomID id.RoomID) bool {
@@ -930,30 +905,21 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.chatView.OnScaleChanged(float32(prefs.ChatTextScale)/100, float32(prefs.ChatImageScale)/100)
 	a.proxyPrefs = core.NewSignalFunc(cx, prefs.Proxy.Clone(), config.ProxyPrefs.Equal)
 	a.proxyRouteRev = core.NewSignal(cx, uint64(0))
-	accPrefs := a.accountPrefs().Get()
+	a.initAccountPrefs(cx)
 	a.initTranslation(cx, a.effectiveTranslationPrefs())
 	a.mediaCacheMB = core.NewSignal(cx, prefs.MediaCacheMB)
 	a.keepSentMedia = core.NewSignal(cx, prefs.KeepSentMedia)
 	a.memoryCacheMB = core.NewSignal(cx, prefs.MemoryCacheMB)
 	a.memoryCacheItems = core.NewSignal(cx, prefs.MemoryCacheItems)
-	a.notifyPrefs = core.NewSignalFunc(cx, accPrefs.Notifications, nil)
 	a.notifyPermission = core.NewSignal(cx, core.NotificationsNotAsked)
 	a.roomPendingRev = core.NewSignal(cx, uint64(0))
 	a.messageOpsRev = core.NewSignal(cx, uint64(0))
-	a.recentReactions = core.NewSignalFunc(cx, slices.Clone(accPrefs.RecentReactions), nil)
 	a.developerMode = core.NewSignal(cx, prefs.DeveloperMode)
 	a.showMessageProperties = core.NewSignal(cx, prefs.ShowMessageProperties)
 	a.netFault = core.NewSignal(cx, netfault.Get())
 	a.logLevel = core.NewSignal(cx, zerolog.GlobalLevel())
-	a.presenceMode = core.NewSignal(cx, accPrefs.PresenceMode)
-	a.autoAwayMinutes = core.NewSignal(cx, accPrefs.AutoAwayMinutes)
-	a.privateReadReceipts = core.NewSignal(cx, accPrefs.PrivateReadReceipts)
-	a.disableTypingNotifications = core.NewSignal(cx, accPrefs.DisableTypingNotifications)
 	a.keepIdentifiersInReports = core.NewSignal(cx, prefs.KeepIdentifiersInReports)
 	a.hideBackgroundAccountUnreadBadge = core.NewSignal(cx, prefs.HideBackgroundAccountUnreadBadge)
-	a.disableURLPreviews = core.NewSignal(cx, accPrefs.DisableURLPreviews)
-	a.urlPreviewsInEncrypted = core.NewSignal(cx, accPrefs.URLPreviewsInEncrypted)
-	a.neverSendUnverified = core.NewSignal(cx, accPrefs.NeverSendToUnverifiedDevices)
 	a.previewURLEnabled = core.NewSignal(cx, a.serverCapabilities().PreviewURLEnabled)
 	a.rev = core.NewSignal(cx, uint64(1))
 	a.activeAccountID = core.NewSignal(cx, a.activeAccountKey())
@@ -973,15 +939,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.rightPopup = core.NewSignal(cx, "")
 	a.leftRoomWidth = core.NewSignal(cx, core.Points(prefs.LeftSidebarWidth))
 	a.rightSidebarWidth = core.NewSignal(cx, core.Points(prefs.RightSidebarWidth))
-	a.roomFilter = core.NewSignal(cx, accPrefs.RoomFilter)
-	a.roomSort = core.NewSignal(cx, accPrefs.RoomSort)
-	a.roomCollapsed = core.NewSignal(cx, accPrefs.RoomsCollapsed)
-	a.unjoinedCollapsed = core.NewSignal(cx, !accPrefs.NotJoinedExpanded)
-	a.lowPrioCollapsed = core.NewSignal(cx, accPrefs.LowPriorityCollapsed)
-	a.leftRoomsCollapsed = core.NewSignal(cx, !accPrefs.LeftRoomsExpanded)
 	a.inviteCollapsed = core.NewSignal(cx, false)
-	a.collapsedSubSpaces = core.NewSignalFunc(cx, slices.Clone(accPrefs.CollapsedSubSpaces), slices.Equal[[]string])
-	a.collapsedTags = core.NewSignalFunc(cx, slices.Clone(accPrefs.CollapsedTags), slices.Equal[[]string])
 	a.headerActions = core.NewSignalFunc(cx, normalizeHeaderActions(prefs.RoomHeaderActions), slices.Equal[[]headerAction])
 	a.memberQuery = core.NewSignal(cx, "")
 	a.composer = newComposerState(cx)
@@ -1039,7 +997,6 @@ func (a *App) Root(cx *core.Scope) core.Node {
 		cx.SetImageCacheLimit(int64(a.memoryCacheMB.Get()) << 20)
 	})
 	a.trackWindowFrame(cx)
-	a.subscribeNotificationPrefs(cx)
 	a.bindTranslationAccount(cx)
 	a.handleNotificationPresses(cx)
 	a.trackNotificationPermission(cx)

@@ -408,18 +408,6 @@ func (a *App) syncDeviceNotifications(cx *core.Scope) {
 	})
 }
 
-// subscribeNotificationPrefs mirrors background AccountPrefsStore notification
-// changes (such as MSC3890 sync updates from matrix.Service) onto the UI signal.
-func (a *App) subscribeNotificationPrefs(cx *core.Scope) {
-	a.resubscribeAccountPrefs(cx)
-	cx.Cleanup(func() {
-		if a.accountPrefsUnsub != nil {
-			a.accountPrefsUnsub()
-			a.accountPrefsUnsub = nil
-		}
-	})
-}
-
 func notificationPrefsEqual(a, b config.NotificationPrefs) bool {
 	return a.Enabled == b.Enabled &&
 		a.ShowContent == b.ShowContent &&
@@ -557,10 +545,9 @@ func notificationText(msgs locales.Messages, n matrix.Notification, showContent 
 
 // setNotificationPrefs replaces this device's notification settings.
 func (a *App) setNotificationPrefs(next config.NotificationPrefs) {
-	snap := a.accountPrefs().Save(func(p *config.AccountPreferences) {
+	a.saveAccountPrefs(func(p *config.AccountPreferences) {
 		p.Notifications = next
 	})
-	a.notifyPrefs.Set(snap.Notifications)
 }
 
 func (a *App) roomNotifyOverride(roomID id.RoomID) config.RoomNotifyOverride {

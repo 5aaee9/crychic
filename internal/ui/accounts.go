@@ -197,11 +197,8 @@ func (a *App) bindSession(sess *matrix.AccountSession, restoreWorkspace bool) {
 	if a.activeAccountID != nil {
 		a.activeAccountID.Set(sess.ID)
 	}
-	if a.rootCx != nil {
-		a.resubscribeAccountPrefs(a.rootCx)
-	}
-	if sess.Prefs != nil {
-		a.applyAccountPrefsSignals(sess.Prefs.Get())
+	if a.accountSnapshot != nil {
+		a.subscribeAccountPrefs()
 	}
 	if restoreWorkspace {
 		a.enterWorkspace(sess)
@@ -213,82 +210,85 @@ func (a *App) bindSession(sess *matrix.AccountSession, restoreWorkspace bool) {
 	}
 }
 
-func (a *App) applyAccountPrefsSignals(p config.AccountPreferences) {
-	if a.notifyPrefs != nil {
-		a.notifyPrefs.Set(p.Notifications)
+type accountPreferenceState struct {
+	homeHideSpaceRooms         *core.Memo[bool]
+	accountPrefsUnsub          func()
+	accountSnapshot            *core.Signal[config.AccountPreferences]
+	notifyPrefs                *core.Memo[config.NotificationPrefs]
+	recentReactions            *core.Memo[[]string]
+	presenceMode               *core.Memo[config.PresenceMode]
+	autoAwayMinutes            *core.Memo[int]
+	privateReadReceipts        *core.Memo[bool]
+	disableTypingNotifications *core.Memo[bool]
+	disableURLPreviews         *core.Memo[bool]
+	urlPreviewsInEncrypted     *core.Memo[bool]
+	neverSendUnverified        *core.Memo[bool]
+	roomFilter                 *core.Memo[config.RoomFilter]
+	roomSort                   *core.Memo[config.RoomSort]
+	roomCollapsed              *core.Memo[bool]
+	unjoinedCollapsed          *core.Memo[bool]
+	lowPrioCollapsed           *core.Memo[bool]
+	leftRoomsCollapsed         *core.Memo[bool]
+	collapsedSubSpaces         *core.Memo[[]string]
+	collapsedTags              *core.Memo[[]string]
+}
+
+func (a *App) initAccountPrefs(cx *core.Scope) {
+	a.accountSnapshot = core.NewSignalFunc(cx, config.AccountPreferences{}, nil)
+	a.subscribeAccountPrefs()
+	cx.Cleanup(func() { a.accountPrefsUnsub() })
+	a.notifyPrefs = core.NewMemoFunc(cx, func() config.NotificationPrefs { return a.accountSnapshot.Get().Notifications }, notificationPrefsEqual)
+	a.recentReactions = core.NewMemoFunc(cx, func() []string { return a.accountSnapshot.Get().RecentReactions }, slices.Equal[[]string])
+	a.presenceMode = core.NewMemo(cx, func() config.PresenceMode { return a.accountSnapshot.Get().PresenceMode })
+	a.autoAwayMinutes = core.NewMemo(cx, func() int { return a.accountSnapshot.Get().AutoAwayMinutes })
+	a.privateReadReceipts = core.NewMemo(cx, func() bool { return a.accountSnapshot.Get().PrivateReadReceipts })
+	a.disableTypingNotifications = core.NewMemo(cx, func() bool { return a.accountSnapshot.Get().DisableTypingNotifications })
+	a.disableURLPreviews = core.NewMemo(cx, func() bool { return a.accountSnapshot.Get().DisableURLPreviews })
+	a.urlPreviewsInEncrypted = core.NewMemo(cx, func() bool { return a.accountSnapshot.Get().URLPreviewsInEncrypted })
+	a.neverSendUnverified = core.NewMemo(cx, func() bool { return a.accountSnapshot.Get().NeverSendToUnverifiedDevices })
+	a.homeHideSpaceRooms = core.NewMemo(cx, func() bool { return a.accountSnapshot.Get().HomeHideSpaceRooms })
+	a.roomFilter = core.NewMemo(cx, func() config.RoomFilter { return a.accountSnapshot.Get().RoomFilter })
+	a.roomSort = core.NewMemo(cx, func() config.RoomSort { return a.accountSnapshot.Get().RoomSort })
+	a.roomCollapsed = core.NewMemo(cx, func() bool { return a.accountSnapshot.Get().RoomsCollapsed })
+	a.unjoinedCollapsed = core.NewMemo(cx, func() bool { return !a.accountSnapshot.Get().NotJoinedExpanded })
+	a.lowPrioCollapsed = core.NewMemo(cx, func() bool { return a.accountSnapshot.Get().LowPriorityCollapsed })
+	a.leftRoomsCollapsed = core.NewMemo(cx, func() bool { return !a.accountSnapshot.Get().LeftRoomsExpanded })
+	a.collapsedSubSpaces = core.NewMemoFunc(cx, func() []string { return a.accountSnapshot.Get().CollapsedSubSpaces }, slices.Equal[[]string])
+	a.collapsedTags = core.NewMemoFunc(cx, func() []string { return a.accountSnapshot.Get().CollapsedTags }, slices.Equal[[]string])
+}
+
+func (a *App) subscribeAccountPrefs() {
+	if a.accountPrefsUnsub != nil {
+		a.accountPrefsUnsub()
 	}
-	if a.recentReactions != nil {
-		a.recentReactions.Set(slices.Clone(p.RecentReactions))
-	}
-	if a.presenceMode != nil {
-		a.presenceMode.Set(p.PresenceMode)
-	}
-	if a.autoAwayMinutes != nil {
-		a.autoAwayMinutes.Set(p.AutoAwayMinutes)
-	}
-	if a.privateReadReceipts != nil {
-		a.privateReadReceipts.Set(p.PrivateReadReceipts)
-	}
-	if a.disableTypingNotifications != nil {
-		a.disableTypingNotifications.Set(p.DisableTypingNotifications)
-	}
-	if a.disableURLPreviews != nil {
-		a.disableURLPreviews.Set(p.DisableURLPreviews)
-	}
-	if a.urlPreviewsInEncrypted != nil {
-		a.urlPreviewsInEncrypted.Set(p.URLPreviewsInEncrypted)
-	}
-	if a.neverSendUnverified != nil {
-		a.neverSendUnverified.Set(p.NeverSendToUnverifiedDevices)
-	}
-	if a.roomFilter != nil {
-		a.roomFilter.Set(p.RoomFilter)
-	}
-	if a.roomSort != nil {
-		a.roomSort.Set(p.RoomSort)
-	}
-	if a.roomCollapsed != nil {
-		a.roomCollapsed.Set(p.RoomsCollapsed)
-	}
-	if a.unjoinedCollapsed != nil {
-		a.unjoinedCollapsed.Set(!p.NotJoinedExpanded)
-	}
-	if a.lowPrioCollapsed != nil {
-		a.lowPrioCollapsed.Set(p.LowPriorityCollapsed)
-	}
-	if a.leftRoomsCollapsed != nil {
-		a.leftRoomsCollapsed.Set(!p.LeftRoomsExpanded)
-	}
-	if a.collapsedSubSpaces != nil {
-		a.collapsedSubSpaces.Set(slices.Clone(p.CollapsedSubSpaces))
-	}
-	if a.collapsedTags != nil {
-		a.collapsedTags.Set(slices.Clone(p.CollapsedTags))
-	}
-	if a.translationPrefs != nil {
-		a.translationPrefs.Set(a.effectiveTranslationPrefs())
+	ps := a.accountPrefs()
+	a.accountPrefsUnsub = ps.Subscribe(func(config.AccountPreferences) {
+		a.postToRoot(func(*core.Scope) {
+			// A queued notification can outlive its account or arrive after a newer save.
+			if a.accountPrefsStore == ps {
+				a.publishAccountPrefs(ps.Get())
+			}
+		})
+	})
+	a.publishAccountPrefs(ps.Get())
+}
+
+func (a *App) saveAccountPrefs(change func(*config.AccountPreferences)) {
+	next := a.accountPrefs().Save(change)
+	if a.accountSnapshot != nil {
+		a.publishAccountPrefs(next)
 	}
 }
 
-func (a *App) resubscribeAccountPrefs(cx *core.Scope) {
-	if a.accountPrefsUnsub != nil {
-		a.accountPrefsUnsub()
-		a.accountPrefsUnsub = nil
+func (a *App) publishAccountPrefs(next config.AccountPreferences) {
+	a.accountSnapshot.Set(next)
+	if a.translationPrefs != nil {
+		effective := a.translationPrefs.GetUntracked()
+		if !maps.Equal(effective.Rooms, next.TranslationRooms) {
+			effective.Rooms = next.TranslationRooms
+			a.translationPrefs.Set(effective)
+		}
 	}
-	ps := a.accountPrefs()
-	if ps == nil {
-		return
-	}
-	unsub := ps.Subscribe(func(p config.AccountPreferences) {
-		next := p.Notifications
-		a.postToRoot(func(*core.Scope) {
-			if a.notifyPrefs == nil || notificationPrefsEqual(a.notifyPrefs.GetUntracked(), next) {
-				return
-			}
-			a.notifyPrefs.Set(next)
-		})
-	})
-	a.accountPrefsUnsub = unsub
 }
 
 // Root subscriptions keep their signal identities across account switches.

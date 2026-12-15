@@ -34,12 +34,10 @@ func (a *App) noteInput() {
 }
 
 func (a *App) setPresencePrefs(mode config.PresenceMode, autoAwayMinutes int) {
-	snap := a.accountPrefs().Save(func(p *config.AccountPreferences) {
+	a.saveAccountPrefs(func(p *config.AccountPreferences) {
 		p.PresenceMode = mode
 		p.AutoAwayMinutes = autoAwayMinutes
 	})
-	a.presenceMode.Set(snap.PresenceMode)
-	a.autoAwayMinutes.Set(snap.AutoAwayMinutes)
 }
 
 type idleTarget struct {

@@ -102,6 +102,35 @@ func TestMultiAccountSwitchDiscardsLinkConfirmation(t *testing.T) {
 	drv.Find("text:" + link.URL)
 }
 
+func TestMultiAccountPreferencesFollowActiveStore(t *testing.T) {
+	a, _, alice, bob, drv := newMultiAccountTestApp(t)
+	alice.Prefs.Update(func(p *config.AccountPreferences) {
+		p.Notifications.Sound = false
+		p.PrivateReadReceipts = true
+	})
+	if !a.switchAccount(bob.ID) {
+		t.Fatal("switch to Bob failed")
+	}
+	drv.Settle()
+	if !a.notifyPrefs.Get().Sound || a.privateReadReceipts.Get() {
+		t.Fatal("queued Alice preferences reached Bob")
+	}
+	bob.Prefs.Update(func(p *config.AccountPreferences) {
+		p.RoomSort = config.RoomSortName
+		p.TranslationRooms = map[string]config.RoomTranslationPrefs{"!beta:example.org": {AutoTranslate: true}}
+	})
+	drv.Settle()
+	if a.roomSort.Get() != config.RoomSortName || !a.translationPrefs.Get().Rooms["!beta:example.org"].AutoTranslate {
+		t.Fatal("active store changes did not reach the workspace")
+	}
+	if !a.switchAccount(alice.ID) {
+		t.Fatal("switch back failed")
+	}
+	if a.notifyPrefs.Get().Sound || !a.privateReadReceipts.Get() || len(a.translationPrefs.Get().Rooms) != 0 {
+		t.Fatal("Alice preferences not restored synchronously")
+	}
+}
+
 func TestMultiAccountManagerSwitchPreservesDraft(t *testing.T) {
 	a, mgr, alice, bob, drv := newMultiAccountTestApp(t)
 	drv.Press("text:Alpha Room")

@@ -65,8 +65,7 @@ func (a *App) setPrivateReadReceipts(on bool) {
 	if a.privateReadReceipts == nil {
 		return
 	}
-	a.privateReadReceipts.Set(on)
-	a.accountPrefs().Save(func(p *config.AccountPreferences) {
+	a.saveAccountPrefs(func(p *config.AccountPreferences) {
 		p.PrivateReadReceipts = on
 	})
 }
@@ -75,8 +74,7 @@ func (a *App) setSendTypingNotifications(on bool) {
 	if a.disableTypingNotifications == nil {
 		return
 	}
-	a.disableTypingNotifications.Set(!on)
-	a.accountPrefs().Save(func(p *config.AccountPreferences) {
+	a.saveAccountPrefs(func(p *config.AccountPreferences) {
 		p.DisableTypingNotifications = !on
 	})
 }
@@ -115,8 +113,7 @@ func (a *App) setNeverSendToUnverified(on bool) {
 	if a.neverSendUnverified == nil {
 		return
 	}
-	a.neverSendUnverified.Set(on)
-	a.accountPrefs().Save(func(p *config.AccountPreferences) {
+	a.saveAccountPrefs(func(p *config.AccountPreferences) {
 		p.NeverSendToUnverifiedDevices = on
 	})
 }
@@ -125,8 +122,7 @@ func (a *App) setURLPreviews(on bool) {
 	if a.disableURLPreviews == nil {
 		return
 	}
-	a.disableURLPreviews.Set(!on)
-	a.accountPrefs().Save(func(p *config.AccountPreferences) {
+	a.saveAccountPrefs(func(p *config.AccountPreferences) {
 		p.DisableURLPreviews = !on
 	})
 	a.rev.Update(func(n uint64) uint64 { return n + 1 })
@@ -136,8 +132,7 @@ func (a *App) setURLPreviewsInEncrypted(on bool) {
 	if a.urlPreviewsInEncrypted == nil {
 		return
 	}
-	a.urlPreviewsInEncrypted.Set(on)
-	a.accountPrefs().Save(func(p *config.AccountPreferences) {
+	a.saveAccountPrefs(func(p *config.AccountPreferences) {
 		p.URLPreviewsInEncrypted = on
 	})
 	a.rev.Update(func(n uint64) uint64 { return n + 1 })

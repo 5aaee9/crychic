@@ -310,14 +310,9 @@ func upsertRecentReaction(list []string, key string, limit int) []string {
 }
 
 func (a *App) recordRecentReaction(key string) {
-	var updated []string
-	a.accountPrefs().Save(func(p *config.AccountPreferences) {
+	a.saveAccountPrefs(func(p *config.AccountPreferences) {
 		p.RecentReactions = upsertRecentReaction(p.RecentReactions, key, maxRecentReactions)
-		updated = append([]string(nil), p.RecentReactions...)
 	})
-	if a.recentReactions != nil {
-		a.recentReactions.Set(updated)
-	}
 }
 
 func (a *App) quickReactionKeys() []string {

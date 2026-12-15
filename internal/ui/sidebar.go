@@ -484,7 +484,7 @@ func (a *App) sidebarViewMenu(cx *core.Scope) core.Node {
 						kind(config.RoomKindAll, func() string { return locales.SidebarKindAll(cx) }),
 						kind(config.RoomKindDirect, func() string { return locales.SidebarKindDirect(cx) }),
 						kind(config.RoomKindGroup, func() string { return locales.SidebarKindGroup(cx) }),
-						a.adwContextMenuCheckItemFunc(func() string { return locales.SidebarShowSpaceRooms(cx) }, func() bool { return !a.homeHidesSpaceRooms(cx) }, a.toggleHomeSpaceRooms),
+						a.adwContextMenuCheckItemFunc(func() string { return locales.SidebarShowSpaceRooms(cx) }, func() bool { return !a.homeHideSpaceRooms.Get() }, a.toggleHomeSpaceRooms),
 					},
 				}
 			},
@@ -492,14 +492,8 @@ func (a *App) sidebarViewMenu(cx *core.Scope) core.Node {
 	)
 }
 
-func (a *App) homeHidesSpaceRooms(*core.Scope) bool {
-	_ = a.rev.Get()
-	return a.accountPrefs().Get().HomeHideSpaceRooms
-}
-
 func (a *App) toggleHomeSpaceRooms() {
-	a.accountPrefs().Save(func(p *config.AccountPreferences) { p.HomeHideSpaceRooms = !p.HomeHideSpaceRooms })
-	a.rev.Update(func(n uint64) uint64 { return n + 1 })
+	a.saveAccountPrefs(func(p *config.AccountPreferences) { p.HomeHideSpaceRooms = !p.HomeHideSpaceRooms })
 }
 
 // sidebarViewChip is an active sort or filter shown under the sidebar header.
@@ -511,7 +505,7 @@ type sidebarViewChip struct {
 
 // sidebarViewChips lists what currently changes the room list, so it shows
 // without opening the menu. The default order adds no chip.
-func (a *App) sidebarViewChips(cx *core.Scope) []sidebarViewChip {
+func (a *App) sidebarViewChips() []sidebarViewChip {
 	var out []sidebarViewChip
 	resetSort := func(a *App) { a.setRoomSort(config.RoomSortActivity) }
 	switch a.roomSort.Get() {
@@ -539,7 +533,7 @@ func (a *App) sidebarViewChips(cx *core.Scope) []sidebarViewChip {
 		clearKind := func(f *config.RoomFilter) { f.Kind = config.RoomKindAll }
 		filter("direct", f.Kind == config.RoomKindDirect, locales.SidebarKindDirect, clearKind)
 		filter("group", f.Kind == config.RoomKindGroup, locales.SidebarKindGroup, clearKind)
-		if a.homeHidesSpaceRooms(cx) {
+		if a.homeHideSpaceRooms.Get() {
 			out = append(out, sidebarViewChip{"space-rooms", locales.SidebarChipNoSpaceRooms, func(a *App) { a.toggleHomeSpaceRooms() }})
 		}
 	}
@@ -549,7 +543,7 @@ func (a *App) sidebarViewChips(cx *core.Scope) []sidebarViewChip {
 // sidebarViewChipRow shows the active sort and filters as chips that clear
 // them on press.
 func (a *App) sidebarViewChipRow(cx *core.Scope) core.Node {
-	chips := func() []sidebarViewChip { return a.sidebarViewChips(cx) }
+	chips := a.sidebarViewChips
 	return core.Show{
 		When: func() bool { return len(chips()) > 0 },
 		Then: func(cx *core.Scope) core.Node {
@@ -647,13 +641,11 @@ func (a *App) roomSortItem(cx *core.Scope, sort config.RoomSort, label func() st
 }
 
 func (a *App) setRoomSort(sort config.RoomSort) {
-	a.roomSort.Set(sort)
-	a.accountPrefs().Save(func(p *config.AccountPreferences) { p.RoomSort = sort })
+	a.saveAccountPrefs(func(p *config.AccountPreferences) { p.RoomSort = sort })
 }
 
 func (a *App) setRoomFilter(f config.RoomFilter) {
-	a.roomFilter.Set(f)
-	a.accountPrefs().Save(func(p *config.AccountPreferences) { p.RoomFilter = f })
+	a.saveAccountPrefs(func(p *config.AccountPreferences) { p.RoomFilter = f })
 }
 
 func stateRoomFilter(f config.RoomFilter) state.RoomFilter {
