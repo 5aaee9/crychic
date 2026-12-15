@@ -3,7 +3,7 @@
 
 package msc
 
-var MSC4354 = register(Proposal{Number: 4354, Title: "Sticky Events", Status: Unreleased})
+var MSC4354 = register(Proposal{Number: 4354, Title: "Sticky Events", Status: Unreleased}).uses("UnstableStickyDuration")
 
 var (
 	// StickyObject is the event key of the sticky object.

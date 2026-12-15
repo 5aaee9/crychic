@@ -46,6 +46,7 @@ type Proposal struct {
 
 	names    []Name
 	features []mautrix.UnstableFeature
+	mautrix  []string
 }
 
 func (p *Proposal) String() string { return "MSC" + strconv.Itoa(p.Number) }
@@ -85,10 +86,22 @@ type Vendor struct {
 	Name string
 	// Tracker is the vendor's issue tracker, as owner/repo.
 	Tracker string
+
+	mautrix []string
 }
 
+var vendors []*Vendor
+
 func vendor(name, tracker string) *Vendor {
-	return &Vendor{Name: name, Tracker: tracker}
+	v := &Vendor{Name: name, Tracker: tracker}
+	vendors = append(vendors, v)
+	return v
+}
+
+// uses records the mautrix identifiers that implement v's extensions.
+func (v *Vendor) uses(names ...string) *Vendor {
+	v.mautrix = append(v.mautrix, names...)
+	return v
 }
 
 // define declares n as one of v's extensions. Extensions have only an
@@ -96,6 +109,13 @@ func vendor(name, tracker string) *Vendor {
 func (v *Vendor) define(n Name) Name {
 	n.Vendor = v
 	return n
+}
+
+// uses records the mautrix identifiers, such as event.StateMSC4391BotCommand
+// or a content field like MSC4293RedactEvents, that implement p.
+func (p *Proposal) uses(names ...string) *Proposal {
+	p.mautrix = append(p.mautrix, names...)
+	return p
 }
 
 // adopt declares f, a /versions flag mautrix already names, as p's.

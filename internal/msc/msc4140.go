@@ -5,7 +5,7 @@ package msc
 
 import "maunium.net/go/mautrix"
 
-var MSC4140 = register(Proposal{Number: 4140, Title: "Cancellable delayed events", Status: Unreleased})
+var MSC4140 = register(Proposal{Number: 4140, Title: "Cancellable delayed events", Status: Unreleased}).uses("UnstableDelay", "UnstableDelayID")
 
 const delayedEventsPrefix = "org.matrix.msc4140"
 

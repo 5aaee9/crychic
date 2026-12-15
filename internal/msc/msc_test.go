@@ -46,6 +46,11 @@ func TestFloorLeavesNoFallbacks(t *testing.T) {
 				t.Errorf("%s is in %s, which every supported homeserver has (Floor %s): remove the unstable form %q and the code that falls back to it", p, p.Spec, Floor, n.Unstable)
 			}
 		}
+		for _, name := range p.mautrix {
+			if markedMautrixName.MatchString(name) {
+				t.Errorf("%s is in %s, which every supported homeserver has (Floor %s): move off mautrix's %s and remove the fallback", p, p.Spec, Floor, name)
+			}
+		}
 		for _, f := range p.features {
 			t.Errorf("%s is in %s, which every supported homeserver has (Floor %s): remove the /versions check for %q", p, p.Spec, Floor, f.UnstableFlag)
 		}

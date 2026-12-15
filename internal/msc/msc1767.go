@@ -3,7 +3,7 @@
 
 package msc
 
-var MSC1767 = register(Proposal{Number: 1767, Title: "Extensible event types & fallback in Matrix (v2)", Status: Accepted})
+var MSC1767 = register(Proposal{Number: 1767, Title: "Extensible event types & fallback in Matrix (v2)", Status: Accepted}).uses("MSC1767Message")
 
 var (
 	// ExtensibleText is the content key of a list of text representations,
