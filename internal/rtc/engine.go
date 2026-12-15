@@ -1,0 +1,130 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package rtc
+
+import (
+	"math"
+	"slices"
+	"sync"
+	"sync/atomic"
+
+	"crychic/internal/rtc/opus"
+
+	"github.com/thesyncim/gopus"
+)
+
+// sendQueue holds encoded frames between the capture thread and the sender.
+const sendQueue = 25
+
+// engine encodes captured audio and mixes the remote streams for playback.
+type engine struct {
+	rate, channels int
+
+	enc    *gopus.Encoder
+	packet []byte
+	capIn  []float32
+	capBuf []float32
+	capRes *resampler
+	out    chan []byte
+
+	streams atomic.Pointer[[]*remoteStream]
+	mu      sync.Mutex
+
+	mixFrame []float32
+	renOut   []float32
+	renRes   *resampler
+
+	localLevel atomic.Uint32
+}
+
+func newEngine(rate, channels int, out chan []byte) (*engine, error) {
+	enc, err := opus.NewEncoder()
+	if err != nil {
+		return nil, err
+	}
+	e := &engine{
+		rate:     rate,
+		channels: max(channels, 1),
+		enc:      enc,
+		packet:   make([]byte, opus.MaxPacket),
+		out:      out,
+		mixFrame: make([]float32, opus.FrameSize),
+	}
+	if rate != opus.SampleRate {
+		e.capRes = newResampler(rate, opus.SampleRate)
+		e.renRes = newResampler(opus.SampleRate, rate)
+	}
+	e.streams.Store(&[]*remoteStream{})
+	return e, nil
+}
+
+func (e *engine) onCapture(samples []float32) {
+	e.capBuf = downmix(samples, e.channels, e.capBuf[:0])
+	if e.capRes != nil {
+		e.capIn = e.capRes.process(e.capBuf, e.capIn)
+	} else {
+		e.capIn = append(e.capIn, e.capBuf...)
+	}
+	for len(e.capIn) >= opus.FrameSize {
+		frame := e.capIn[:opus.FrameSize]
+		e.localLevel.Store(math.Float32bits(rms(frame)))
+		if n, err := e.enc.Encode(frame, e.packet); err == nil && n > 0 {
+			select {
+			case e.out <- append([]byte(nil), e.packet[:n]...):
+			default:
+			}
+		}
+		e.capIn = append(e.capIn[:0], e.capIn[opus.FrameSize:]...)
+	}
+}
+
+func (e *engine) onRender(buf []float32) int {
+	frames := len(buf) / e.channels
+	for len(e.renOut) < frames {
+		clear(e.mixFrame)
+		for _, s := range *e.streams.Load() {
+			s.next(e.mixFrame)
+		}
+		for i, v := range e.mixFrame {
+			e.mixFrame[i] = max(-1, min(1, v))
+		}
+		if e.renRes != nil {
+			e.renOut = e.renRes.process(e.mixFrame, e.renOut)
+		} else {
+			e.renOut = append(e.renOut, e.mixFrame...)
+		}
+	}
+	for i := range frames {
+		for c := range e.channels {
+			buf[i*e.channels+c] = e.renOut[i]
+		}
+	}
+	e.renOut = append(e.renOut[:0], e.renOut[frames:]...)
+	return frames
+}
+
+func (e *engine) addStream(s *remoteStream) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	next := append(append([]*remoteStream(nil), *e.streams.Load()...), s)
+	e.streams.Store(&next)
+}
+
+// removeStream stops playing the stream with identity.
+func (e *engine) removeStream(identity string) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	next := slices.DeleteFunc(slices.Clone(*e.streams.Load()), func(s *remoteStream) bool { return s.identity == identity })
+	e.streams.Store(&next)
+}
+
+func (e *engine) LocalLevel() float32 { return math.Float32frombits(e.localLevel.Load()) }
+
+func (e *engine) levels() map[string]float32 {
+	out := map[string]float32{}
+	for _, s := range *e.streams.Load() {
+		out[s.identity] = s.Level()
+	}
+	return out
+}
