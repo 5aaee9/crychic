@@ -239,6 +239,8 @@ type App struct {
 	accountModerationAPI accountModerationBackend
 	// threePIDAPI replaces the server for the email and phone groups in tests.
 	threePIDAPI threePIDBackend
+	// emailNotifyAPI replaces the server for email notification settings in tests.
+	emailNotifyAPI emailNotifyBackend
 	// identityServerAPI replaces the server for identity server settings in tests.
 	identityServerAPI    identityServerBackend
 	identityDiscoveryAPI identityDiscoveryBackend

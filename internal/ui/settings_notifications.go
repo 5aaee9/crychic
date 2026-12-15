@@ -79,6 +79,7 @@ func (s *settingsState) notificationsPage(cx *core.Scope) core.Node {
 				),
 			),
 			core.Group(s.app.accountNotifyGroups(cx)),
+			s.app.emailNotifyGroup(cx),
 		},
 	}
 }

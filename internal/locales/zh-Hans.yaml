@@ -472,6 +472,9 @@ settingsNotifUnavailable: 当前系统不可用
 settingsNotifOpenSettings: 打开设置
 settingsNotifShowContent: 显示消息内容
 settingsNotifPlaySound: 播放提示音
+settingsNotifGroupEmail: 邮件
+settingsNotifGroupEmailDesc: 有未读消息时收到邮件
+settingsNotifEmailFailed: "无法更改邮件通知：{err}"
 settingsNotifAccount: 账号通知
 settingsNotifGroupChats: 群聊
 settingsNotifDirectMessages: 私聊

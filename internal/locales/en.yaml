@@ -590,6 +590,9 @@ settingsNotifUnavailable: Not available on this system
 settingsNotifOpenSettings: Open Settings
 settingsNotifShowContent: Show Message Content
 settingsNotifPlaySound: Play Sound
+settingsNotifGroupEmail: Email
+settingsNotifGroupEmailDesc: Get an email about messages you have not read
+settingsNotifEmailFailed: "Could not change email notifications: {err}"
 settingsNotifAccount: Account Notifications
 settingsNotifGroupChats: Group Chats
 settingsNotifDirectMessages: Direct Messages
