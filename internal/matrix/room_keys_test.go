@@ -65,7 +65,7 @@ func TestRerequestSession(t *testing.T) {
 	if err := svc.RerequestSession(ctx, msg.RoomID, msg.MegolmSessionID, msg.Sender); err != nil {
 		t.Fatal(err)
 	}
-	pending, err := queue.Next(ctx, 2)
+	pending, err := queue.Next(ctx, 2, time.Now())
 	if err != nil || len(pending) != 1 || pending[0].RoomID != testKeyRoom || pending[0].Sender != sender || pending[0].SessionID != sessionID {
 		t.Fatalf("initial request: %+v, %v", pending, err)
 	}
@@ -78,7 +78,7 @@ func TestRerequestSession(t *testing.T) {
 	if err := svc.RerequestSession(ctx, msg.RoomID, msg.MegolmSessionID, msg.Sender); err != nil {
 		t.Fatal(err)
 	}
-	pending, err = queue.Next(ctx, 2)
+	pending, err = queue.Next(ctx, 2, time.Now())
 	if err != nil || len(pending) != 1 {
 		t.Fatalf("pending requests: %+v, %v", pending, err)
 	}
