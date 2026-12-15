@@ -55,7 +55,7 @@ func (a *App) sendComposerGallery(cx *core.Scope, cs *composerState, target comp
 					mode = gallerySelected
 				}
 				a.setGalleryMode(target, mode)
-				a.showToast(locales.ChatSendFailed(root, formatMatrixError(locales.For(root), err)))
+				a.showErrorToast(err, locales.ChatSendFailed(root, formatMatrixError(locales.For(root), err)))
 				return
 			}
 			delete(workspace.galleryModes, target)

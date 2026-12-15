@@ -111,7 +111,7 @@ func (a *App) changePasswordDialog(cx *core.Scope) core.Node {
 						errText.Set(locales.AccountPasswordWeakReason(cx, weak.Reason))
 					}
 				case err != nil:
-					errText.Set(formatMatrixError(locales.For(cx), err))
+					errText.Set(a.inlineMatrixError(locales.For(cx), err))
 				default:
 					a.changePasswordOpen.Set(false)
 					reset()

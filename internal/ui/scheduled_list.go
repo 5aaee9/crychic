@@ -242,7 +242,7 @@ func (a *App) runScheduledAction(cx *core.Scope, action scheduledAction, room id
 			}
 			if err != nil {
 				if !errors.Is(err, context.Canceled) {
-					a.showToast(locales.ScheduledActionFailed(cx, formatMatrixError(locales.For(cx), err)))
+					a.showErrorToast(err, locales.ScheduledActionFailed(cx, formatMatrixError(locales.For(cx), err)))
 				}
 				return
 			}

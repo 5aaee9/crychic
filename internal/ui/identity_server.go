@@ -144,7 +144,7 @@ func (a *App) connectIdentityServer(cx *core.Scope, rawURL string) {
 					})
 					return
 				}
-				st.err.Set(formatMatrixError(locales.For(cx), err))
+				st.err.Set(a.inlineMatrixError(locales.For(cx), err))
 				return
 			}
 			st.serverInput.Set("")
@@ -168,7 +168,7 @@ func (a *App) disconnectIdentityServer(cx *core.Scope) {
 		cx.Post(func() {
 			st.busy.Set(false)
 			if err != nil {
-				st.err.Set(formatMatrixError(locales.For(cx), err))
+				st.err.Set(a.inlineMatrixError(locales.For(cx), err))
 				return
 			}
 			a.NotifyStateChanged()
@@ -352,7 +352,7 @@ func (a *App) identityTermsDialog(cx *core.Scope) core.Node {
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
-					errMsg.Set(formatMatrixError(locales.For(cx), err))
+					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
 					return
 				}
 				onAccepted := prompt.onAccepted

@@ -72,7 +72,7 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 			cx.Post(func() {
 				end()
 				if err != nil {
-					a.showToast(locales.ChatEditFailed(cx, formatMatrixError(locales.For(cx), err)))
+					a.showErrorToast(err, locales.ChatEditFailed(cx, formatMatrixError(locales.For(cx), err)))
 				}
 			})
 		}()
@@ -140,14 +140,18 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 			}
 			if err := sender.SendText(ctx, rid, text, rel, formatted, previews); err != nil {
 				errCopy := err
-				cx.Post(func() { a.showToast(locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
+				cx.Post(func() {
+					a.showErrorToast(errCopy, locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy)))
+				})
 			} else {
 				recordSentTextEmoji(svc, rid, text, formatted)
 			}
 		case 1:
 			if err := sender.SendMedia(ctx, rid, uploads[0], text, formatted, rel); err != nil {
 				errCopy := err
-				cx.Post(func() { a.showToast(locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
+				cx.Post(func() {
+					a.showErrorToast(errCopy, locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy)))
+				})
 			} else {
 				recordSentTextEmoji(svc, rid, text, formatted)
 			}
@@ -159,14 +163,18 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 				}
 				if err := sender.SendMedia(ctx, rid, u, "", formatted, r); err != nil {
 					errCopy := err
-					cx.Post(func() { a.showToast(locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
+					cx.Post(func() {
+						a.showErrorToast(errCopy, locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy)))
+					})
 					return
 				}
 			}
 			if text != "" {
 				if err := sender.SendText(ctx, rid, text, matrix.Relation{Thread: target.Thread}, formatted, previews); err != nil {
 					errCopy := err
-					cx.Post(func() { a.showToast(locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
+					cx.Post(func() {
+						a.showErrorToast(errCopy, locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy)))
+					})
 				} else {
 					recordSentTextEmoji(svc, rid, text, formatted)
 				}
@@ -187,7 +195,7 @@ func (a *App) runPreparedCommand(cx *core.Scope, rid id.RoomID, cmd *matrix.Prep
 				})
 				return
 			}
-			a.showToast(formatMatrixError(locales.For(cx), errCopy))
+			a.showErrorToast(errCopy, formatMatrixError(locales.For(cx), errCopy))
 		})
 		return
 	}

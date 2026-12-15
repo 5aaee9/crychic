@@ -426,7 +426,7 @@ func (a *App) deleteSelectedMessages(cx *core.Scope) {
 			a.batchDelete.Set(batchDeleteProgress{})
 			a.clearMessageSelection()
 			if firstErr != nil {
-				a.showToast(locales.ModalDeleteFailed(cx, formatMatrixError(locales.For(cx), firstErr)))
+				a.showErrorToast(firstErr, locales.ModalDeleteFailed(cx, formatMatrixError(locales.For(cx), firstErr)))
 			}
 		})
 	}()

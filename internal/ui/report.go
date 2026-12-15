@@ -102,7 +102,7 @@ func (a *App) reportDialog(cx *core.Scope) core.Node {
 				}
 				busy.Set(false)
 				if err != nil {
-					errMsg.Set(formatMatrixError(locales.For(cx), err))
+					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
 					return
 				}
 				closePopup()

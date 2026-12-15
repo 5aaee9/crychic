@@ -97,7 +97,7 @@ func (a *App) startDirectChat(cx *core.Scope, uid id.UserID) {
 		rid, err := svc.OpenOrCreateDM(context.Background(), uid)
 		cx.Post(func() {
 			if err != nil {
-				a.showToast(locales.DetailsStartDMFailed(cx, formatMatrixError(locales.For(cx), err)))
+				a.showErrorToast(err, locales.DetailsStartDMFailed(cx, formatMatrixError(locales.For(cx), err)))
 				return
 			}
 			a.navigateRoom(rid)
@@ -427,7 +427,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 			cx.Post(func() {
 				startingDM.Set(false)
 				if err != nil {
-					a.showToast(locales.DetailsStartDMFailed(cx, formatMatrixError(locales.For(cx), err)))
+					a.showErrorToast(err, locales.DetailsStartDMFailed(cx, formatMatrixError(locales.For(cx), err)))
 					return
 				}
 				closePopup()
@@ -860,7 +860,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 										cx.Post(func() {
 											roleBusy.Set(false)
 											if err != nil {
-												a.showToast(locales.DetailsRoleUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
+												a.showErrorToast(err, locales.DetailsRoleUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
 												return
 											}
 											if roleLabel != "" {
@@ -1075,7 +1075,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 												cx.Post(func() {
 													resettingTOFU.Set(false)
 													if err != nil {
-														a.showToast(locales.DetailsResetTrustFailed(cx, formatMatrixError(locales.For(cx), err)))
+														a.showErrorToast(err, locales.DetailsResetTrustFailed(cx, formatMatrixError(locales.For(cx), err)))
 														return
 													}
 													encInfo.Set(updated)

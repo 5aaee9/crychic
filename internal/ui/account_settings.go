@@ -291,7 +291,7 @@ func (s *settingsState) setBlockInvites(on bool) {
 			s.savingBlockInvites.Set(false)
 			s.pendingBlockInvites.Set(nil)
 			if err != nil {
-				s.app.showToast(locales.SettingsPrivacyBlockInvitesFailed(s.cx, formatMatrixError(locales.For(s.cx), err)))
+				s.app.showErrorToast(err, locales.SettingsPrivacyBlockInvitesFailed(s.cx, formatMatrixError(locales.For(s.cx), err)))
 			}
 		})
 	}()
@@ -447,7 +447,7 @@ func (s *settingsState) saveDisplayName() {
 		s.cx.Post(func() {
 			s.savingName.Set(false)
 			if err != nil {
-				s.app.showToast(locales.SettingsUpdateNameFailed(s.cx, formatMatrixError(locales.For(s.cx), err)))
+				s.app.showErrorToast(err, locales.SettingsUpdateNameFailed(s.cx, formatMatrixError(locales.For(s.cx), err)))
 				return
 			}
 			s.editingName.Set(false)
@@ -472,7 +472,7 @@ func (s *settingsState) saveStatus(next string) {
 		s.cx.Post(func() {
 			s.savingStatus.Set(false)
 			if err != nil {
-				s.app.showToast(locales.SettingsUpdateStatusFailed(s.cx, formatMatrixError(locales.For(s.cx), err)))
+				s.app.showErrorToast(err, locales.SettingsUpdateStatusFailed(s.cx, formatMatrixError(locales.For(s.cx), err)))
 				return
 			}
 			s.statusInput.Set(next)
@@ -509,7 +509,7 @@ func (s *settingsState) saveTimeZone(raw string) {
 		s.cx.Post(func() {
 			s.savingTimeZone.Set(false)
 			if err != nil {
-				s.timeZoneErr.Set(formatMatrixError(locales.For(s.cx), err))
+				s.timeZoneErr.Set(s.app.inlineMatrixError(locales.For(s.cx), err))
 				return
 			}
 			s.timeZoneInput.Set(next)
@@ -542,7 +542,7 @@ func (s *settingsState) saveBio(raw string) {
 		s.cx.Post(func() {
 			s.savingBio.Set(false)
 			if err != nil {
-				s.bioErr.Set(formatMatrixError(locales.For(s.cx), err))
+				s.bioErr.Set(s.app.inlineMatrixError(locales.For(s.cx), err))
 				return
 			}
 			s.bioInput.Set(next)
@@ -595,7 +595,7 @@ func (s *settingsState) pickAvatar() {
 			s.cx.Post(func() {
 				s.uploadingAvatar.Set(false)
 				if uErr != nil {
-					s.app.showToast(locales.SettingsUpdateAvatarFailed(s.cx, formatMatrixError(locales.For(s.cx), uErr)))
+					s.app.showErrorToast(uErr, locales.SettingsUpdateAvatarFailed(s.cx, formatMatrixError(locales.For(s.cx), uErr)))
 					return
 				}
 				s.app.showToast(locales.SettingsAvatarUpdated(s.cx))
@@ -615,7 +615,7 @@ func (s *settingsState) clearAvatar() {
 		s.cx.Post(func() {
 			s.uploadingAvatar.Set(false)
 			if err != nil {
-				s.app.showToast(locales.SettingsRemoveAvatarFailed(s.cx, formatMatrixError(locales.For(s.cx), err)))
+				s.app.showErrorToast(err, locales.SettingsRemoveAvatarFailed(s.cx, formatMatrixError(locales.For(s.cx), err)))
 				return
 			}
 			s.app.showToast(locales.SettingsAvatarRemoved(s.cx))
@@ -1401,7 +1401,7 @@ func (s *settingsState) pickBanner() {
 			s.cx.Post(func() {
 				s.uploadingBanner.Set(false)
 				if uErr != nil {
-					s.app.showToast(locales.SettingsUpdateBannerFailed(s.cx, formatMatrixError(locales.For(s.cx), uErr)))
+					s.app.showErrorToast(uErr, locales.SettingsUpdateBannerFailed(s.cx, formatMatrixError(locales.For(s.cx), uErr)))
 					return
 				}
 				s.app.showToast(locales.SettingsBannerUpdated(s.cx))
@@ -1421,7 +1421,7 @@ func (s *settingsState) clearBanner() {
 		s.cx.Post(func() {
 			s.uploadingBanner.Set(false)
 			if err != nil {
-				s.app.showToast(locales.SettingsRemoveBannerFailed(s.cx, formatMatrixError(locales.For(s.cx), err)))
+				s.app.showErrorToast(err, locales.SettingsRemoveBannerFailed(s.cx, formatMatrixError(locales.For(s.cx), err)))
 				return
 			}
 			s.app.showToast(locales.SettingsBannerRemoved(s.cx))

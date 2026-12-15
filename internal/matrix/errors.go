@@ -199,3 +199,24 @@ func (e *CommandError) Error() string {
 }
 
 func (e *CommandError) Unwrap() error { return e.Err }
+
+type UserLimit struct {
+	InfoURI    string
+	CanUpgrade bool
+}
+
+func UserLimitDetails(err error) UserLimit {
+	var resp mautrix.RespError
+	var ptr *mautrix.RespError
+	if errors.As(err, &ptr) && ptr != nil {
+		resp = *ptr
+	} else if !errors.As(err, &resp) {
+		return UserLimit{}
+	}
+	if resp.ErrCode != ErrUserLimitExceeded.ErrCode {
+		return UserLimit{}
+	}
+	uri, _ := resp.ExtraData["info_uri"].(string)
+	upgrade, _ := resp.ExtraData["can_upgrade"].(bool)
+	return UserLimit{InfoURI: uri, CanUpgrade: upgrade}
+}

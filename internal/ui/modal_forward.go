@@ -316,7 +316,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 				}
 				busy.Set(false)
 				if err != nil {
-					errText.Set(formatMatrixError(locales.For(cx), err))
+					errText.Set(a.inlineMatrixError(locales.For(cx), err))
 					return
 				}
 				closeDialog()

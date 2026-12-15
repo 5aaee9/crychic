@@ -403,7 +403,7 @@ func (a *App) startAddAccount(cx *core.Scope) {
 		_, err := a.accounts.BeginAddAccount(context.Background())
 		a.postToRoot(func(rootCx *core.Scope) {
 			if err != nil {
-				a.showToast(formatMatrixError(locales.For(rootCx), err))
+				a.showErrorToast(err, formatMatrixError(locales.For(rootCx), err))
 				return
 			}
 			a.closeThread()
@@ -492,7 +492,7 @@ func (a *App) handlePendingStateChange(cx *core.Scope, pending *matrix.AccountSe
 			a.showToast(locales.AccountDuplicateToast(cx, string(acc.UserID)))
 			a.cancelAddAccount(nil)
 		} else if !errors.Is(err, matrix.ErrPendingAccountNotReady) {
-			a.showToast(formatMatrixError(locales.For(cx), err))
+			a.showErrorToast(err, formatMatrixError(locales.For(cx), err))
 		}
 		return
 	}

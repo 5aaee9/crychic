@@ -79,7 +79,7 @@ func (a *App) refreshServerInfo(cx *core.Scope, v *serverInfoView) {
 			}
 			v.loading.Set(false)
 			if err != nil {
-				v.err.Set(formatMatrixError(locales.For(cx), err))
+				v.err.Set(a.inlineMatrixError(locales.For(cx), err))
 				return
 			}
 			v.err.Set("")

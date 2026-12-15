@@ -475,7 +475,7 @@ func (a *App) copyImageToClipboard(
 				onDone()
 			}
 			if err != nil {
-				a.showToast(locales.AttachCopyImageFailed(cx, formatMatrixError(locales.For(cx), err)))
+				a.showErrorToast(err, locales.AttachCopyImageFailed(cx, formatMatrixError(locales.For(cx), err)))
 				return
 			}
 			if isSVG {

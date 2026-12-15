@@ -81,7 +81,7 @@ func (a *App) addThreePIDDialog(cx *core.Scope) core.Node {
 			return err
 		}, func(err error) {
 			if err != nil {
-				errText.Set(formatMatrixError(locales.For(cx), err))
+				errText.Set(a.inlineMatrixError(locales.For(cx), err))
 				return
 			}
 			validation.Set(v)
@@ -112,7 +112,7 @@ func (a *App) addThreePIDDialog(cx *core.Scope) core.Node {
 			switch {
 			case uia.handle(cx, err, errText):
 			case err != nil:
-				errText.Set(formatMatrixError(locales.For(cx), err))
+				errText.Set(a.inlineMatrixError(locales.For(cx), err))
 			default:
 				st.adding.Set("")
 				reset()
@@ -252,7 +252,7 @@ func (a *App) removeThreePIDDialog(cx *core.Scope) core.Node {
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
-					errText.Set(formatMatrixError(locales.For(cx), err))
+					errText.Set(a.inlineMatrixError(locales.For(cx), err))
 					return
 				}
 				st.removing.Set(nil)
@@ -364,7 +364,7 @@ func (a *App) bindThreePIDDialog(cx *core.Scope) core.Node {
 						a.openIdentityTerms(termsErr, send)
 						return
 					}
-					errText.Set(formatMatrixError(locales.For(cx), err))
+					errText.Set(a.inlineMatrixError(locales.For(cx), err))
 					return
 				}
 				validation.Set(v)
@@ -409,7 +409,7 @@ func (a *App) bindThreePIDDialog(cx *core.Scope) core.Node {
 						a.openIdentityTerms(termsErr, bind)
 						return
 					}
-					errText.Set(formatMatrixError(locales.For(cx), err))
+					errText.Set(a.inlineMatrixError(locales.For(cx), err))
 					return
 				}
 				st.binding.Set(nil)

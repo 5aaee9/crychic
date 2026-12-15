@@ -113,7 +113,7 @@ func (a *App) roomKeysDialog(cx *core.Scope) core.Node {
 	}
 	fail := func(err error) {
 		busy.Set(false)
-		errMsg.Set(formatMatrixError(locales.For(cx), err))
+		errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
 	}
 
 	exportKeys := func(seq uint64, passphrase string) {

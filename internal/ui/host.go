@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"net/url"
 	"runtime/debug"
 	"sync"
 	"time"
@@ -403,7 +404,26 @@ func (a *App) isRightPaneActive(pane string) bool {
 	return a.rightPopup != nil && a.rightPopup.Get() == pane
 }
 
-func (a *App) showToast(msg string) {
+func limitAction(err error) matrix.UserLimit {
+	limit := matrix.UserLimitDetails(err)
+	u, e := url.Parse(limit.InfoURI)
+	if e != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" || u.User != nil {
+		return matrix.UserLimit{}
+	}
+	return limit
+}
+
+func (a *App) inlineMatrixError(msgs locales.Messages, err error) string {
+	msg := formatMatrixError(msgs, err)
+	if limit := limitAction(err); limit.InfoURI != "" {
+		a.toastWithLimit(msg, limit)
+	}
+	return msg
+}
+
+func (a *App) showErrorToast(err error, msg string) { a.toastWithLimit(msg, limitAction(err)) }
+func (a *App) showToast(msg string)                 { a.toastWithLimit(msg, matrix.UserLimit{}) }
+func (a *App) toastWithLimit(msg string, limit matrix.UserLimit) {
 	a.scopeMu.RLock()
 	cx := a.rootCx
 	a.scopeMu.RUnlock()
@@ -411,15 +431,21 @@ func (a *App) showToast(msg string) {
 		return
 	}
 	cx.Post(func() {
+		a.toastLimit.Set(limit)
 		a.toastText.Set(msg)
 	})
 	a.toastMu.Lock()
 	if a.toastTimer != nil {
 		a.toastTimer.Stop()
 	}
-	a.toastTimer = time.AfterFunc(2600*time.Millisecond, func() {
+	duration := 2600 * time.Millisecond
+	if limit.InfoURI != "" {
+		duration = 10 * time.Second
+	}
+	a.toastTimer = time.AfterFunc(duration, func() {
 		cx.Post(func() {
-			if a.toastText.Get() == msg {
+			if a.toastText.Get() == msg && a.toastLimit.Get() == limit {
+				a.toastLimit.Set(matrix.UserLimit{})
 				a.toastText.Set("")
 			}
 		})
@@ -455,6 +481,7 @@ func (a *App) highlightMessage(eventID id.EventID) {
 // feedbackState holds the transient toast and message highlight.
 type feedbackState struct {
 	toastText        *core.Signal[string]
+	toastLimit       *core.Signal[matrix.UserLimit]
 	toastMu          sync.Mutex
 	toastTimer       *time.Timer
 	highlightedEvent *core.Signal[id.EventID]

@@ -338,7 +338,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 			res, err := a.matrix.SearchRoomDirectory(ctx, q, srv, net, k, since)
 			post(func() {
 				if err != nil {
-					directory.Set(paletteStatus{err: locales.GlobalSearchPublicFailed(cx, formatMatrixError(locales.For(cx), err))})
+					directory.Set(paletteStatus{err: locales.GlobalSearchPublicFailed(cx, a.inlineMatrixError(locales.For(cx), err))})
 					return
 				}
 				directory.Set(paletteStatus{})
@@ -384,7 +384,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 				res, err := a.matrix.SearchUserDirectory(ctx, p.text)
 				post(func() {
 					if err != nil {
-						peopleStatus.Set(paletteStatus{err: locales.GlobalSearchPeopleFailed(cx, formatMatrixError(locales.For(cx), err))})
+						peopleStatus.Set(paletteStatus{err: locales.GlobalSearchPeopleFailed(cx, a.inlineMatrixError(locales.For(cx), err))})
 						return
 					}
 					peopleStatus.Set(paletteStatus{})
@@ -475,7 +475,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 					return
 				}
 				if err != nil {
-					a.showToast(locales.GlobalSearchJoinFailed(cx, name, formatMatrixError(locales.For(cx), err)))
+					a.showErrorToast(err, locales.GlobalSearchJoinFailed(cx, name, formatMatrixError(locales.For(cx), err)))
 					return
 				}
 				closeDialog()

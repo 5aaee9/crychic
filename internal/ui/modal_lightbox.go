@@ -376,7 +376,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		if t.UploadID > 0 {
 			newPath, err := a.replaceUploadWithEditedImage(cx, t.UploadID, editImg)
 			if err != nil {
-				a.showToast(locales.ModalEditSaveFailed(cx, formatMatrixError(locales.For(cx), err)))
+				a.showErrorToast(err, locales.ModalEditSaveFailed(cx, formatMatrixError(locales.For(cx), err)))
 				return
 			}
 			next := *t
@@ -465,14 +465,14 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 				data, err := os.ReadFile(localPath)
 				if err != nil {
 					cx.Post(func() {
-						a.showToast(locales.ModalEditSaveFailed(cx, formatMatrixError(locales.For(cx), err)))
+						a.showErrorToast(err, locales.ModalEditSaveFailed(cx, formatMatrixError(locales.For(cx), err)))
 					})
 					return
 				}
 				cx.Post(func() {
 					cx.SaveFile(core.SaveOptions{Name: name, Data: data}, func(saved bool, path string, err error) {
 						if err != nil {
-							a.showToast(locales.ModalEditSaveFailed(cx, formatMatrixError(locales.For(cx), err)))
+							a.showErrorToast(err, locales.ModalEditSaveFailed(cx, formatMatrixError(locales.For(cx), err)))
 						} else if saved {
 							a.showToast(locales.DlSavedToast(cx, filepath.Base(path)))
 						}

@@ -82,7 +82,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 				busy.Set(false)
 				checkingTarget.Set("")
 				if err != nil {
-					errMsg.Set(formatMatrixError(locales.For(cx), err))
+					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
 					return
 				}
 				loginInfo.Set(info)
@@ -140,7 +140,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 			})
 		}()
 	}
-	showError := func(err error) { errMsg.Set(formatMatrixError(locales.For(cx), err)) }
+	showError := func(err error) { errMsg.Set(a.inlineMatrixError(locales.For(cx), err)) }
 
 	doBrowserLogin := func() {
 		info := loginInfo.Get()
@@ -205,7 +205,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
-					errMsg.Set(formatMatrixError(locales.For(cx), err))
+					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
 					return
 				}
 				a.prefsStore.Update(func(p *config.Preferences) {
@@ -233,7 +233,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
-					errMsg.Set(formatMatrixError(locales.For(cx), err))
+					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
 					return
 				}
 				a.showToast(locales.LoginDeviceVerified(cx))

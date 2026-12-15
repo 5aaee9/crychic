@@ -104,7 +104,7 @@ func (a *App) markSpaceRead(spaceID id.RoomID) {
 			}
 			switch {
 			case err != nil:
-				a.showToast(locales.SpaceMarkReadFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))
+				a.showErrorToast(err, locales.SpaceMarkReadFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))
 			case res.FailedRooms > 0:
 				a.showToast(locales.SpaceMarkReadPartial(rootCx, res.FailedRooms))
 			default:

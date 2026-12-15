@@ -196,12 +196,12 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 				busy.Set(false)
 				if roomID != "" && errors.Is(err, matrix.ErrAddToSpaceFailed) {
 					notInSpace.Set(true)
-					errText.Set(locales.CreateRoomNotAddedToSpace(cx, parentName(), formatMatrixError(locales.For(cx), addToSpaceCause(err))))
+					errText.Set(locales.CreateRoomNotAddedToSpace(cx, parentName(), a.inlineMatrixError(locales.For(cx), addToSpaceCause(err))))
 					createdRoom.Set(roomID)
 					return
 				}
 				if err != nil {
-					errText.Set(formatMatrixError(locales.For(cx), err))
+					errText.Set(a.inlineMatrixError(locales.For(cx), err))
 					return
 				}
 				createdRoom.Set(roomID)

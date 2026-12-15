@@ -51,7 +51,7 @@ func (a *App) deviceSignOutDialog(cx *core.Scope) core.Node {
 				switch {
 				case uia.handle(cx, err, errText):
 				case err != nil:
-					errText.Set(formatMatrixError(locales.For(cx), err))
+					errText.Set(a.inlineMatrixError(locales.For(cx), err))
 				default:
 					d.signOut.Set(nil)
 					reset()

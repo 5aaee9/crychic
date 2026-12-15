@@ -76,7 +76,7 @@ func (a *App) unignoreUser(cx *core.Scope, uid id.UserID) {
 		cx.Post(func() {
 			a.unignoringUser.Set("")
 			if err != nil {
-				a.showToast(locales.UserUnignoreFailed(cx, name, formatMatrixError(locales.For(cx), err)))
+				a.showErrorToast(err, locales.UserUnignoreFailed(cx, name, formatMatrixError(locales.For(cx), err)))
 				return
 			}
 			a.showToast(locales.UserUnignoredToast(cx, name))
@@ -157,7 +157,7 @@ func (a *App) ignoreUserConfirmDialog(cx *core.Scope) core.Node {
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
-					errText.Set(formatMatrixError(locales.For(cx), err))
+					errText.Set(a.inlineMatrixError(locales.For(cx), err))
 					return
 				}
 				a.ignoreTarget.Set("")

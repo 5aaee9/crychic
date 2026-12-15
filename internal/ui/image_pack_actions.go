@@ -44,7 +44,7 @@ func (a *App) imagePackActionDialog(cx *core.Scope) core.Node {
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
-					problem.Set(formatMatrixError(locales.For(cx), err))
+					problem.Set(a.inlineMatrixError(locales.For(cx), err))
 					return
 				}
 				closeDialog()

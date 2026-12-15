@@ -48,7 +48,7 @@ func (a *App) retryFailedMessage(cx *core.Scope, m *state.Message) {
 		cx.Post(func() {
 			end()
 			if err != nil {
-				a.showToast(locales.MsgRetryFailed(cx, formatMatrixError(locales.For(cx), err)))
+				a.showErrorToast(err, locales.MsgRetryFailed(cx, formatMatrixError(locales.For(cx), err)))
 			}
 		})
 	}()
@@ -85,7 +85,7 @@ func (a *App) rerequestMessageKey(cx *core.Scope, m *state.Message) {
 			}
 			end()
 			if err != nil {
-				a.showToast(locales.MsgRerequestKeyFailed(cx, formatMatrixError(locales.For(cx), err)))
+				a.showErrorToast(err, locales.MsgRerequestKeyFailed(cx, formatMatrixError(locales.For(cx), err)))
 				return
 			}
 			a.showToast(locales.MsgKeyRerequested(cx))
@@ -105,7 +105,7 @@ func (a *App) cancelSending(cx *core.Scope, m *state.Message) {
 	svc := a.matrix
 	go func() {
 		if err := svc.CancelSending(context.Background(), txnID); err != nil {
-			cx.Post(func() { a.showToast(locales.MsgCancelFailed(cx, formatMatrixError(locales.For(cx), err))) })
+			cx.Post(func() { a.showErrorToast(err, locales.MsgCancelFailed(cx, formatMatrixError(locales.For(cx), err))) })
 		}
 	}()
 }
@@ -465,7 +465,7 @@ func (a *App) stickerPackMenuEntry(msgAt func() *state.Message, details func() m
 					err := svc.SubscribeToRoomPack(context.Background(), ref)
 					cx.Post(func() {
 						if err != nil {
-							a.showToast(locales.ReactionAddPackFailed(cx, formatMatrixError(locales.For(cx), err)))
+							a.showErrorToast(err, locales.ReactionAddPackFailed(cx, formatMatrixError(locales.For(cx), err)))
 							return
 						}
 						a.showToast(locales.MsgAddedStickerPack(cx))

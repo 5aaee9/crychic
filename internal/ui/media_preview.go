@@ -122,7 +122,7 @@ func (a *App) mediaPreviewSettingRows(cx *core.Scope, account func() state.Accou
 				saving.Set(false)
 				clear()
 				if err != nil {
-					a.showToast(locales.SettingsMediaPreviewFailed(cx, formatMatrixError(locales.For(cx), err)))
+					a.showErrorToast(err, locales.SettingsMediaPreviewFailed(cx, formatMatrixError(locales.For(cx), err)))
 				}
 			})
 		}()
@@ -220,7 +220,7 @@ func (a *App) roomMediaPreviewRow(cx *core.Scope, roomID id.RoomID) core.Node {
 						saving.Set(false)
 						pending.Set(nil)
 						if err != nil {
-							a.showToast(locales.SettingsMediaPreviewFailed(cx, formatMatrixError(locales.For(cx), err)))
+							a.showErrorToast(err, locales.SettingsMediaPreviewFailed(cx, formatMatrixError(locales.For(cx), err)))
 						}
 					})
 				}()

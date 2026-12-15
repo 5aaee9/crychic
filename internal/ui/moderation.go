@@ -110,9 +110,9 @@ func (a *App) muteOrUnmuteMember(cx *core.Scope, roomID id.RoomID, userID id.Use
 			if err != nil {
 				formatted := formatMatrixError(locales.For(cx), err)
 				if mute {
-					a.showToast(locales.DetailsMuteFailed(cx, formatted))
+					a.showErrorToast(err, locales.DetailsMuteFailed(cx, formatted))
 				} else {
-					a.showToast(locales.DetailsUnmuteFailed(cx, formatted))
+					a.showErrorToast(err, locales.DetailsUnmuteFailed(cx, formatted))
 				}
 				return
 			}
@@ -231,7 +231,7 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 						errMsg.Set(locales.ModInviteNeedsIdentityServer(cx))
 						return
 					}
-					errMsg.Set(formatMatrixError(locales.For(cx), err))
+					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
 					return
 				}
 				closePopup()
@@ -267,7 +267,7 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 						a.openIdentityTerms(termsErr, doLookup)
 						return
 					}
-					errMsg.Set(formatMatrixError(locales.For(cx), err))
+					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
 					return
 				}
 				lookupPreview.Set(&inviteLookupPreview{email: addr, serverURL: serverURL, userID: uid})
@@ -470,7 +470,7 @@ func (a *App) moderationConfirmDialog(cx *core.Scope) core.Node {
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
-					errMsg.Set(formatMatrixError(locales.For(cx), err))
+					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
 					return
 				}
 				label := locales.CmdFeedbackKicked(cx, target.DisplayName)
@@ -628,7 +628,7 @@ func (a *App) powerLevelDialog(cx *core.Scope) core.Node {
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
-					errMsg.Set(formatMatrixError(locales.For(cx), err))
+					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
 					return
 				}
 				closePopup()
@@ -883,7 +883,7 @@ func (a *App) bannedMembersDialog(cx *core.Scope) core.Node {
 											cx.Post(func() {
 												unbanning.Set("")
 												if err != nil {
-													a.showToast(locales.ModUnbanFailed(cx, formatMatrixError(locales.For(cx), err)))
+													a.showErrorToast(err, locales.ModUnbanFailed(cx, formatMatrixError(locales.For(cx), err)))
 													return
 												}
 												a.showToast(locales.CmdFeedbackUnbanned(cx, member.DisplayName))

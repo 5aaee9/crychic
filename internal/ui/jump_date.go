@@ -111,7 +111,7 @@ func (j *jumpDatePicker) jump(v base.DateValue) {
 				return
 			}
 			if err != nil {
-				a.showToast(formatMatrixError(locales.For(cx), err))
+				a.showErrorToast(err, formatMatrixError(locales.For(cx), err))
 				return
 			}
 			if a.selectedRoom.Get() != roomID {

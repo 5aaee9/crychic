@@ -147,7 +147,7 @@ func (a *App) createPollDialog(cx *core.Scope) core.Node {
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
-					errText.Set(locales.PollCreateFailed(cx, formatMatrixError(locales.For(cx), err)))
+					errText.Set(locales.PollCreateFailed(cx, a.inlineMatrixError(locales.For(cx), err)))
 					return
 				}
 				a.createPollTarget.Set(nil)

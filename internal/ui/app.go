@@ -563,7 +563,7 @@ func (a *App) reorderTopLevelSpace(spaceID id.RoomID, toIndex int) {
 func (a *App) reorderTopLevelSpaceThen(spaceID id.RoomID, toIndex int, done func()) {
 	failed := func(err error) {
 		a.postToRoot(func(rootCx *core.Scope) {
-			a.showToast(locales.SpaceReorderFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))
+			a.showErrorToast(err, locales.SpaceReorderFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))
 		})
 	}
 	if fn := a.reorderTopLevelSpaceFn; fn != nil {
@@ -968,6 +968,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 		_ = a.selectedRoom.Get()
 		cx.Untrack(a.clearMessageSelection)
 	})
+	a.toastLimit = core.NewSignal(cx, matrix.UserLimit{})
 	a.toastText = core.NewSignal(cx, "")
 	a.exitReport = core.NewSignal(cx, a.exitReportAtStart)
 	a.diagnosticsExporting = core.NewSignal(cx, false)
@@ -1630,18 +1631,31 @@ func (a *App) toastOverlay(root *core.Scope) core.Node {
 					core.Show{
 						When: func() bool { return a.toastText.Get() != "" },
 						Then: func(cx *core.Scope) core.Node {
-							return pill(core.PointerEventsNone, edgesXY(18, 8), []core.Node{
-								core.Text{
-									ContentFunc: func() string { return a.toastText.Get() },
-									StyleFunc: func() core.Style {
-										p := a.roles()
-										return core.Style{
-											Color:      p.Text,
-											FontSize:   13,
-											FontWeight: core.FontWeightMedium,
-										}
+							return core.Dynamic(func(cx *core.Scope) core.Node {
+								limit := a.toastLimit.Get()
+								children := []core.Node{
+									core.Text{
+										ContentFunc: func() string { return a.toastText.Get() },
+										StyleFunc: func() core.Style {
+											p := a.roles()
+											return core.Style{
+												Color:      p.Text,
+												FontSize:   13,
+												FontWeight: core.FontWeightMedium,
+											}
+										},
 									},
-								},
+								}
+								if limit.InfoURI == "" {
+									return pill(core.PointerEventsNone, edgesXY(18, 8), children)
+								}
+								children = append(children, a.adwCompactButton(cx, func() string {
+									if limit.CanUpgrade {
+										return locales.UserLimitUpgrade(cx)
+									}
+									return locales.UserLimitLearnMore(cx)
+								}, adwButtonRegular, func() { cx.OpenURL(limit.InfoURI, nil) }))
+								return pill(core.PointerEventsOn, edgesXY(12, 6), children)
 							})
 						},
 						Else: func(cx *core.Scope) core.Node {

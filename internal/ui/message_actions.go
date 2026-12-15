@@ -226,7 +226,7 @@ func (a *App) toggleMessageReaction(cx *core.Scope, m *state.Message, key string
 			cx.Post(func() {
 				end()
 				if err != nil {
-					a.showToast(locales.MsgReactionUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
+					a.showErrorToast(err, locales.MsgReactionUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
 				}
 			})
 		}()

@@ -265,7 +265,7 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 				}
 				busy.Set(false)
 				if err != nil {
-					a.showToast(formatMatrixError(locales.For(cx), err))
+					a.showErrorToast(err, formatMatrixError(locales.For(cx), err))
 					return
 				}
 				a.setStickerPackHidden(pack.RoomID, pack.StateKey, false)
@@ -384,7 +384,7 @@ func (s *settingsState) packPreviewPage(cx *core.Scope) core.Node {
 				}
 				busy.Set(false)
 				if err != nil {
-					a.showToast(formatMatrixError(locales.For(cx), err))
+					a.showErrorToast(err, formatMatrixError(locales.For(cx), err))
 					return
 				}
 				a.setStickerPackHidden(p.RoomID, p.StateKey, false)
@@ -728,7 +728,7 @@ func (a *App) imagePackGridTile(
 		remove(selected, func(err error) {
 			busy.Set(false)
 			if err != nil {
-				a.showToast(formatMatrixError(locales.For(cx), err))
+				a.showErrorToast(err, formatMatrixError(locales.For(cx), err))
 			}
 		})
 	}

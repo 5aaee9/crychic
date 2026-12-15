@@ -53,7 +53,7 @@ func (a *App) setRoomTag(cx *core.Scope, roomID id.RoomID, tag event.RoomTag, on
 		err := svc.SetRoomTag(context.Background(), roomID, tag, on)
 		if err != nil {
 			cx.Post(func() {
-				a.showToast(locales.RoomTagUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
+				a.showErrorToast(err, locales.RoomTagUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
 			})
 		}
 	}()

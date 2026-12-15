@@ -188,7 +188,7 @@ func (a *App) sendLaterDialog(cx *core.Scope) core.Node {
 		}
 		at := picked()
 		if err := checkSendLater(at, cx.WallTime(), support()); err != nil {
-			errText.Set(formatMatrixError(locales.For(cx), err))
+			errText.Set(a.inlineMatrixError(locales.For(cx), err))
 			return
 		}
 		cs := req.cs
@@ -211,7 +211,7 @@ func (a *App) sendLaterDialog(cx *core.Scope) core.Node {
 					return
 				}
 				if err != nil {
-					errText.Set(locales.ChatScheduleFailed(cx, formatMatrixError(locales.For(cx), err)))
+					errText.Set(locales.ChatScheduleFailed(cx, a.inlineMatrixError(locales.For(cx), err)))
 					return
 				}
 				a.sendLaterTarget.Set(nil)

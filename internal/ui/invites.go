@@ -117,7 +117,7 @@ func (a *App) runInviteAction(roomID id.RoomID, do func(context.Context, id.Room
 		}
 		a.postToRoot(func(cx *core.Scope) {
 			if err != nil {
-				a.showToast(formatMatrixError(locales.For(cx), err))
+				a.showErrorToast(err, formatMatrixError(locales.For(cx), err))
 			}
 			if done != nil {
 				done()
@@ -806,7 +806,7 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 					busy.Set(inviteIdle)
 				}
 				if err != nil {
-					errText.Set(formatMatrixError(locales.For(cx), err))
+					errText.Set(a.inlineMatrixError(locales.For(cx), err))
 				}
 			})
 		}()
@@ -1070,7 +1070,7 @@ func (a *App) blockInviterDialog(cx *core.Scope) core.Node {
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
-					errText.Set(formatMatrixError(locales.For(cx), err))
+					errText.Set(a.inlineMatrixError(locales.For(cx), err))
 					return
 				}
 				a.blockInviteRoom.Set("")

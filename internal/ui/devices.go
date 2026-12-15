@@ -106,7 +106,7 @@ func (a *App) refreshOwnDevices(cx *core.Scope) {
 				d.signOutVia.Set(&deviceSignOutVia{mgmt: mgmt})
 			}
 			if err != nil {
-				d.err.Set(formatMatrixError(locales.For(cx), err))
+				d.err.Set(a.inlineMatrixError(locales.For(cx), err))
 				return
 			}
 			d.list.Set(&list)

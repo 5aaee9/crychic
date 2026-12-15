@@ -98,7 +98,7 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
-					errText.Set(formatMatrixError(locales.For(cx), err))
+					errText.Set(a.inlineMatrixError(locales.For(cx), err))
 					return
 				}
 				a.leaveRoomTarget.Set("")
@@ -260,7 +260,7 @@ func (a *App) forgetRoomDialog(cx *core.Scope) core.Node {
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
-					errText.Set(formatMatrixError(locales.For(cx), err))
+					errText.Set(a.inlineMatrixError(locales.For(cx), err))
 					return
 				}
 				a.cleanupForgottenRoomUI(rid)
@@ -353,7 +353,7 @@ func (a *App) rejoinLeftRoom(cx *core.Scope, rid id.RoomID, name string, isSpace
 				busy.Set(false)
 			}
 			if err != nil {
-				a.showToast(locales.RoomRejoinFailed(cx, formatMatrixError(locales.For(cx), err)))
+				a.showErrorToast(err, locales.RoomRejoinFailed(cx, formatMatrixError(locales.For(cx), err)))
 				return
 			}
 			if onSuccess != nil {

@@ -95,7 +95,7 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 			cx.Post(func() {
 				revoking.Set("")
 				if err != nil {
-					a.showToast(locales.ModRevokeInviteFailed(cx, formatMatrixError(locales.For(cx), err)))
+					a.showErrorToast(err, locales.ModRevokeInviteFailed(cx, formatMatrixError(locales.For(cx), err)))
 					return
 				}
 				a.NotifyStateChanged()

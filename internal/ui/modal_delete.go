@@ -43,7 +43,7 @@ func (a *App) deleteMessageDialog(cx *core.Scope) core.Node {
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
-					errMsg.Set(locales.ModalDeleteFailed(cx, formatMatrixError(locales.For(cx), err)))
+					errMsg.Set(locales.ModalDeleteFailed(cx, a.inlineMatrixError(locales.For(cx), err)))
 					return
 				}
 				closeDialog()

@@ -57,7 +57,7 @@ func (a *App) verificationPanelFor(cx *core.Scope, svcFn func() *matrix.Service,
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
-					errMsg.Set(formatMatrixError(locales.For(cx), err))
+					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
 				}
 			})
 		}()
@@ -305,7 +305,7 @@ func (a *App) verifyDeviceStep(
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
-					errMsg.Set(formatMatrixError(locales.For(cx), err))
+					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
 				}
 			})
 		}()

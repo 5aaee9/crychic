@@ -149,7 +149,7 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 						optimistic.Set(nil)
 						sending.Set(false)
 						if err != nil {
-							a.showToast(locales.MsgPollVoteFailed(cx, formatMatrixError(locales.For(cx), err)))
+							a.showErrorToast(err, locales.MsgPollVoteFailed(cx, formatMatrixError(locales.For(cx), err)))
 						}
 					})
 				}()
@@ -446,7 +446,7 @@ func (a *App) endPollDialog(cx *core.Scope) core.Node {
 		svc := a.matrix
 		go func() {
 			if err := svc.EndPoll(context.Background(), roomID, pollID); err != nil {
-				cx.Post(func() { a.showToast(locales.MsgPollEndFailed(cx, formatMatrixError(locales.For(cx), err))) })
+				cx.Post(func() { a.showErrorToast(err, locales.MsgPollEndFailed(cx, formatMatrixError(locales.For(cx), err))) })
 			}
 		}()
 	}

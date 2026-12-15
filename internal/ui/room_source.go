@@ -190,7 +190,7 @@ func (a *App) roomSourceDialog(cx *core.Scope) core.Node {
 						return
 					}
 					if err != nil {
-						loadErr.Set(formatMatrixError(locales.For(cx), err))
+						loadErr.Set(a.inlineMatrixError(locales.For(cx), err))
 						return
 					}
 					data.Set(src)

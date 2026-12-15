@@ -410,7 +410,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 			cx.Post(func() {
 				joining.Set(false)
 				if err != nil {
-					a.showToast(formatMatrixError(locales.For(cx), err))
+					a.showErrorToast(err, formatMatrixError(locales.For(cx), err))
 					return
 				}
 				knockReason.Set("")
@@ -435,7 +435,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 			cx.Post(func() {
 				withdrawing.Set(false)
 				if err != nil {
-					a.showToast(locales.DetailsWithdrawKnockFailed(cx, formatMatrixError(locales.For(cx), err)))
+					a.showErrorToast(err, locales.DetailsWithdrawKnockFailed(cx, formatMatrixError(locales.For(cx), err)))
 					return
 				}
 				a.setUnjoinedMembership(key, rid, event.MembershipLeave)
@@ -478,7 +478,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						a.showToast(locales.DetailsKnockNeeded(cx, displayName))
 						return
 					}
-					a.showToast(formatMatrixError(locales.For(cx), err))
+					a.showErrorToast(err, formatMatrixError(locales.For(cx), err))
 					return
 				}
 				closePopup()
@@ -1207,7 +1207,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 									cx.Post(func() {
 										toggling.Set(false)
 										if err != nil {
-											a.showToast(locales.DetailsPackUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
+											a.showErrorToast(err, locales.DetailsPackUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
 											return
 										}
 										watched.Set(next)

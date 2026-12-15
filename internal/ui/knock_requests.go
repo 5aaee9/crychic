@@ -166,9 +166,9 @@ func (a *App) knockRequestsDialog(cx *core.Scope) core.Node {
 				answering.Set("")
 				switch {
 				case err != nil && approve:
-					a.showToast(locales.ModApproveKnockFailed(cx, formatMatrixError(locales.For(cx), err)))
+					a.showErrorToast(err, locales.ModApproveKnockFailed(cx, formatMatrixError(locales.For(cx), err)))
 				case err != nil:
-					a.showToast(locales.ModDenyKnockFailed(cx, formatMatrixError(locales.For(cx), err)))
+					a.showErrorToast(err, locales.ModDenyKnockFailed(cx, formatMatrixError(locales.For(cx), err)))
 				case approve:
 					a.showToast(locales.ModKnockApproved(cx, req.DisplayName))
 				default:

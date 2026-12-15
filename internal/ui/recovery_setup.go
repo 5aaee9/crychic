@@ -131,7 +131,7 @@ func (a *App) recoverySetupPanel(cx *core.Scope, spec recoverySetupSpec) core.No
 	}
 	uia := newUIAPrompt(cx)
 	errMsg := spec.ErrMsg
-	showErr := func(err error) { errMsg.Set(formatMatrixError(locales.For(cx), err)) }
+	showErr := func(err error) { errMsg.Set(a.inlineMatrixError(locales.For(cx), err)) }
 
 	begin := func() {
 		p, err := spec.NewPlan()

@@ -118,7 +118,7 @@ func (a *App) refreshThreePIDs(cx *core.Scope) {
 		cx.Post(func() {
 			st.loading.Set(false)
 			if err != nil {
-				st.err.Set(formatMatrixError(locales.For(cx), err))
+				st.err.Set(a.inlineMatrixError(locales.For(cx), err))
 				return
 			}
 			st.list.Set(&threePIDList{userID: userID, items: items})
@@ -186,7 +186,7 @@ func (a *App) refreshThreePIDDiscovery(cx *core.Scope) {
 			}
 			if err != nil {
 				st.discovery.Set(nil)
-				st.discoveryErr.Set(formatMatrixError(locales.For(cx), err))
+				st.discoveryErr.Set(a.inlineMatrixError(locales.For(cx), err))
 				return
 			}
 			bound := make(map[matrix.ThreePID]bool, len(items))
@@ -210,7 +210,7 @@ func (a *App) unbindThreePID(cx *core.Scope, p matrix.ThreePID) {
 		cx.Post(func() {
 			st.discoveryBusy.Set(matrix.ThreePID{})
 			if err != nil {
-				a.showToast(locales.AccountDiscoveryUnbindFailed(cx, formatMatrixError(locales.For(cx), err)))
+				a.showErrorToast(err, locales.AccountDiscoveryUnbindFailed(cx, formatMatrixError(locales.For(cx), err)))
 				return
 			}
 			a.setThreePIDDiscoveryBound(p, false)

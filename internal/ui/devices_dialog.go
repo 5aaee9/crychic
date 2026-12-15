@@ -90,7 +90,7 @@ func (a *App) deviceDetailsGroups(cx *core.Scope, dev matrix.OwnDeviceInfo) []co
 			cx.Post(func() {
 				saving.Set(false)
 				if err != nil {
-					a.showToast(locales.DeviceRenameFailed(cx, formatMatrixError(locales.For(cx), err)))
+					a.showErrorToast(err, locales.DeviceRenameFailed(cx, formatMatrixError(locales.For(cx), err)))
 					return
 				}
 				savedName.Set(name)
@@ -154,7 +154,7 @@ func (a *App) deviceDetailsGroups(cx *core.Scope, dev matrix.OwnDeviceInfo) []co
 			svc := a.matrix
 			go func() {
 				if err := a.startDeviceVerification(context.Background(), svc); err != nil {
-					cx.Post(func() { a.showToast(locales.DeviceVerifyFailed(cx, formatMatrixError(locales.For(cx), err))) })
+					cx.Post(func() { a.showErrorToast(err, locales.DeviceVerifyFailed(cx, formatMatrixError(locales.For(cx), err))) })
 				}
 			}()
 		}))

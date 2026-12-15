@@ -77,7 +77,7 @@ func (a *App) refreshAccount(cx *core.Scope) {
 		cx.Post(func() {
 			acc.loading.Set(false)
 			if err != nil {
-				acc.err.Set(formatMatrixError(locales.For(cx), err))
+				acc.err.Set(a.inlineMatrixError(locales.For(cx), err))
 				return
 			}
 			acc.via.Set(&accountManagedVia{userID: userID, mgmt: mgmt})

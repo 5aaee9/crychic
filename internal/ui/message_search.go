@@ -87,7 +87,7 @@ func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, query 
 				}
 				m.loading.Set(false)
 				if err != nil {
-					m.errText.Set(locales.ModalSearchFailed(cx, formatMatrixError(locales.For(cx), err)))
+					m.errText.Set(locales.ModalSearchFailed(cx, a.inlineMatrixError(locales.For(cx), err)))
 					return
 				}
 				m.errText.Set("")

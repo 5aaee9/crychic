@@ -119,7 +119,7 @@ func (a *App) imagePackImportDialog(cx *core.Scope) core.Node {
 				}
 				busy.Set(false)
 				if err != nil {
-					problem.Set(formatMatrixError(locales.For(cx), err))
+					problem.Set(a.inlineMatrixError(locales.For(cx), err))
 					return
 				}
 				staged.Set(plan)

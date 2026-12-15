@@ -97,7 +97,7 @@ func (a *App) toggleRoom(cx *core.Scope, roomID id.RoomID, t roomToggle) {
 			a.roomPendingRev.Update(func(n uint64) uint64 { return n + 1 })
 			switch {
 			case err != nil:
-				a.showToast(t.failed(cx, formatMatrixError(locales.For(cx), err)))
+				a.showErrorToast(err, t.failed(cx, formatMatrixError(locales.For(cx), err)))
 			case next:
 				a.showToast(t.onToast(cx))
 			default:
@@ -252,7 +252,7 @@ func (a *App) setRoomNotifyLevel(cx *core.Scope, roomID id.RoomID, choice roomNo
 				}
 			}
 			if err != nil {
-				a.showToast(locales.RoomNotifyUpdateFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))
+				a.showErrorToast(err, locales.RoomNotifyUpdateFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))
 				return
 			}
 			a.showToast(locales.RoomNotifyToast(rootCx, choice.menu(rootCx)))
@@ -1459,7 +1459,7 @@ func (a *App) togglePinMessage(cx *core.Scope, roomID id.RoomID, eventID id.Even
 		cx.Post(func() {
 			end()
 			if err != nil {
-				a.showToast(locales.ChatPinUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
+				a.showErrorToast(err, locales.ChatPinUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
 				return
 			}
 			if pinned {

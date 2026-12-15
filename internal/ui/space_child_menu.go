@@ -91,7 +91,7 @@ func (a *App) removeSpaceChildDialog(cx *core.Scope) core.Node {
 				case errors.Is(err, matrix.ErrSpaceMembersStillAdmitted):
 					a.showToast(locales.SpaceMembersStillAdmitted(cx, target.RoomName, target.SpaceName))
 				case err != nil:
-					errText.Set(formatMatrixError(locales.For(cx), err))
+					errText.Set(a.inlineMatrixError(locales.For(cx), err))
 					return
 				default:
 					a.showToast(locales.SpaceRemovedRoom(cx, target.RoomName, target.SpaceName))
@@ -215,7 +215,7 @@ func (a *App) spaceChildMenuItems(roomID func() id.RoomID, roomName func() strin
 							if svc != a.matrix {
 								return
 							}
-							a.showToast(locales.SpaceMoveRoomFailed(rootCx, room, formatMatrixError(locales.For(rootCx), err)))
+							a.showErrorToast(err, locales.SpaceMoveRoomFailed(rootCx, room, formatMatrixError(locales.For(rootCx), err)))
 						})
 					}
 				}()

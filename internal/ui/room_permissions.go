@@ -298,7 +298,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 			cx.Post(func() {
 				saving.Set(false)
 				if err != nil {
-					errMsg.Set(formatMatrixError(locales.For(cx), err))
+					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
 					return
 				}
 				resetFromSnap(a.roomPowerLevelsSnapshot(roomID))

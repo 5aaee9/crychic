@@ -72,7 +72,7 @@ func (a *App) startImagePackUpload(request *imagePackImportRequest, plan *matrix
 			}
 			a.setImagePackUpload(key, nil)
 			if err != nil {
-				a.showToast(formatMatrixError(locales.For(cx), err))
+				a.showErrorToast(err, formatMatrixError(locales.For(cx), err))
 				return
 			}
 			a.showToast(locales.ImagePackImported(cx))

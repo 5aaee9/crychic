@@ -170,7 +170,7 @@ func (a *App) buildRoomSettingsSections(
 			cx.Post(func() {
 				savingName.Set(false)
 				if err != nil {
-					a.showToast(locales.RoomSettingsSaveFailed(cx, formatMatrixError(locales.For(cx), err)))
+					a.showErrorToast(err, locales.RoomSettingsSaveFailed(cx, formatMatrixError(locales.For(cx), err)))
 					return
 				}
 				savedName.Set(newName)
@@ -205,7 +205,7 @@ func (a *App) buildRoomSettingsSections(
 			cx.Post(func() {
 				savingTopic.Set(false)
 				if err != nil {
-					a.showToast(locales.RoomSettingsSaveFailed(cx, formatMatrixError(locales.For(cx), err)))
+					a.showErrorToast(err, locales.RoomSettingsSaveFailed(cx, formatMatrixError(locales.For(cx), err)))
 					return
 				}
 				savedTopic.Set(newTopic)
@@ -243,7 +243,7 @@ func (a *App) buildRoomSettingsSections(
 				cx.Post(func() {
 					uploadingAvatar.Set(false)
 					if uErr != nil {
-						a.showToast(locales.RoomSettingsAvatarUpdateFailed(cx, formatMatrixError(locales.For(cx), uErr)))
+						a.showErrorToast(uErr, locales.RoomSettingsAvatarUpdateFailed(cx, formatMatrixError(locales.For(cx), uErr)))
 						return
 					}
 					hasAvatar.Set(true)
@@ -264,7 +264,7 @@ func (a *App) buildRoomSettingsSections(
 			cx.Post(func() {
 				uploadingAvatar.Set(false)
 				if err != nil {
-					a.showToast(locales.RoomSettingsAvatarRemoveFailed(cx, formatMatrixError(locales.For(cx), err)))
+					a.showErrorToast(err, locales.RoomSettingsAvatarRemoveFailed(cx, formatMatrixError(locales.For(cx), err)))
 					return
 				}
 				hasAvatar.Set(false)
@@ -298,7 +298,7 @@ func (a *App) buildRoomSettingsSections(
 				cx.Post(func() {
 					uploadingBanner.Set(false)
 					if uErr != nil {
-						a.showToast(locales.RoomSettingsBannerUpdateFailed(cx, formatMatrixError(locales.For(cx), uErr)))
+						a.showErrorToast(uErr, locales.RoomSettingsBannerUpdateFailed(cx, formatMatrixError(locales.For(cx), uErr)))
 						return
 					}
 					hasBanner.Set(true)
@@ -321,7 +321,7 @@ func (a *App) buildRoomSettingsSections(
 			cx.Post(func() {
 				uploadingBanner.Set(false)
 				if err != nil {
-					a.showToast(locales.RoomSettingsBannerRemoveFailed(cx, formatMatrixError(locales.For(cx), err)))
+					a.showErrorToast(err, locales.RoomSettingsBannerRemoveFailed(cx, formatMatrixError(locales.For(cx), err)))
 					return
 				}
 				hasBanner.Set(false)
@@ -437,7 +437,7 @@ func (a *App) buildRoomSettingsSections(
 						cx.Post(func() {
 							savingRule.Set(false)
 							if err != nil {
-								a.showToast(locales.RoomSettingsJoinRuleFailed(cx, formatMatrixError(locales.For(cx), err)))
+								a.showErrorToast(err, locales.RoomSettingsJoinRuleFailed(cx, formatMatrixError(locales.For(cx), err)))
 								return
 							}
 							joinRule.Set(choice.rule)
@@ -504,7 +504,7 @@ func (a *App) buildRoomSettingsSections(
 					cx.Post(func() {
 						savingDir.Set(false)
 						if err != nil {
-							a.showToast(locales.RoomSettingsDirFailed(cx, formatMatrixError(locales.For(cx), err)))
+							a.showErrorToast(err, locales.RoomSettingsDirFailed(cx, formatMatrixError(locales.For(cx), err)))
 							return
 						}
 						dirPublic.Set(next)
@@ -534,7 +534,7 @@ func (a *App) buildRoomSettingsSections(
 				cx.Post(func() {
 					aliasBusy.Set(false)
 					if err != nil {
-						a.showToast(locales.RoomSettingsPrimaryAliasFailed(cx, formatMatrixError(locales.For(cx), err)))
+						a.showErrorToast(err, locales.RoomSettingsPrimaryAliasFailed(cx, formatMatrixError(locales.For(cx), err)))
 						return
 					}
 					a.showToast(locales.RoomSettingsPrimaryAliasSet(cx, alStr))
@@ -554,7 +554,7 @@ func (a *App) buildRoomSettingsSections(
 				cx.Post(func() {
 					aliasBusy.Set(false)
 					if err != nil {
-						a.showToast(locales.RoomSettingsRemoveAliasFailed(cx, formatMatrixError(locales.For(cx), err)))
+						a.showErrorToast(err, locales.RoomSettingsRemoveAliasFailed(cx, formatMatrixError(locales.For(cx), err)))
 						return
 					}
 					a.showToast(locales.RoomSettingsRemovedAlias(cx, alStr))
@@ -577,7 +577,7 @@ func (a *App) buildRoomSettingsSections(
 				cx.Post(func() {
 					aliasBusy.Set(false)
 					if err != nil {
-						a.showToast(locales.RoomSettingsAddAliasFailed(cx, formatMatrixError(locales.For(cx), err)))
+						a.showErrorToast(err, locales.RoomSettingsAddAliasFailed(cx, formatMatrixError(locales.For(cx), err)))
 						return
 					}
 					aliasInput.Set("")
@@ -721,7 +721,7 @@ func (a *App) buildRoomSettingsSections(
 						upgrading.Set(false)
 						confirmUpgrade.Set(false)
 						if err != nil {
-							a.showToast(locales.RoomSettingsUpgradeFailed(cx, formatMatrixError(locales.For(cx), err)))
+							a.showErrorToast(err, locales.RoomSettingsUpgradeFailed(cx, formatMatrixError(locales.For(cx), err)))
 							return
 						}
 						a.detailsRoom.Set("")

@@ -189,7 +189,7 @@ func (a *App) openDownload(cx *core.Scope, it downloadItem) {
 	}
 	cx.OpenFile(core.SharedFile{Path: it.Path}, func(opened bool, err error) {
 		if err != nil {
-			a.showToast(locales.DlOpenFailed(cx, formatMatrixError(locales.For(cx), err)))
+			a.showErrorToast(err, locales.DlOpenFailed(cx, formatMatrixError(locales.For(cx), err)))
 		} else if !opened {
 			a.showToast(locales.DlNoAppAvailable(cx))
 		}
@@ -199,7 +199,7 @@ func (a *App) openDownload(cx *core.Scope, it downloadItem) {
 func (a *App) revealSavedFile(cx *core.Scope, path string) {
 	desktop.RevealFile(cx, path, func(err error) {
 		if err != nil {
-			a.showToast(locales.DlOpenFailed(cx, formatMatrixError(locales.For(cx), err)))
+			a.showErrorToast(err, locales.DlOpenFailed(cx, formatMatrixError(locales.For(cx), err)))
 		}
 	})
 }
@@ -267,7 +267,7 @@ func (a *App) saveAttachmentAs(cx *core.Scope, m *state.Message) {
 	name := matrix.SanitizeFilename(attachmentTitle(locales.For(cx), m))
 	cx.ChooseSaveDestination(core.SaveOptions{Name: name, Start: a.downloadsDir()}, func(path string, err error) {
 		if err != nil {
-			a.showToast(locales.DlFailedDetail(cx, formatMatrixError(locales.For(cx), err)))
+			a.showErrorToast(err, locales.DlFailedDetail(cx, formatMatrixError(locales.For(cx), err)))
 			return
 		}
 		if path == "" {
@@ -387,7 +387,7 @@ func (a *App) runDownload(item downloadItem, save func(dir string, progress func
 				cur.Status = downloadFailed
 				cur.Error = err.Error()
 				a.upsertDownload(cur)
-				a.showToast(locales.DlFailedDetail(cx, formatMatrixError(locales.For(cx), err)))
+				a.showErrorToast(err, locales.DlFailedDetail(cx, formatMatrixError(locales.For(cx), err)))
 				return
 			}
 			cur.Status = downloadDone

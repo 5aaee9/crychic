@@ -207,9 +207,9 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 				if err != nil {
 					msg := formatMatrixError(locales.For(cx), err)
 					if target.Space != "" {
-						a.showToast(locales.SpaceAddRoomFailed(cx, room.Name, msg))
+						a.showErrorToast(err, locales.SpaceAddRoomFailed(cx, room.Name, msg))
 					} else {
-						a.showToast(locales.SpaceAddToSpaceFailed(cx, room.Name, msg))
+						a.showErrorToast(err, locales.SpaceAddToSpaceFailed(cx, room.Name, msg))
 					}
 					return
 				}

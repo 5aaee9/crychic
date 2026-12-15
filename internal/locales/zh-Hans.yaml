@@ -1084,6 +1084,8 @@ errClientUnavailable: 客户端不可用
 errCannotModifyCreator: 无法修改房间创建者的权限
 errInvalidUserID: 请输入有效的 Matrix 用户 ID
 errUserLimitExceeded: 此操作会超出你的账户限额。
+userLimitUpgrade: 升级
+userLimitLearnMore: 了解更多
 errDirectoryTimeout: 该服务器的房间目录没有响应
 errNoRoomSelected: 未选择房间
 errCryptoStoreUnavailable: 加密存储不可用
