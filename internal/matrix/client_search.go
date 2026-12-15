@@ -91,6 +91,41 @@ func (s *Service) GetRecentMentions(ctx context.Context, roomIDs []id.RoomID) ([
 	return s.eventsToSearchHits(resp.Events), nil
 }
 
+// serverMentionPages caps how many pages ServerMentions reads in one call
+// while looking for mentions in the rooms asked for.
+const serverMentionPages = 5
+
+// ServerMentions lists the messages that highlighted the user, as the
+// homeserver recorded them, newest first, continuing from from. It also
+// covers history this device never synced. With roomIDs only mentions in
+// those rooms are kept.
+func (s *Service) ServerMentions(ctx context.Context, roomIDs []id.RoomID, from string) (*ServerSearchPage, error) {
+	page := &ServerSearchPage{}
+	if s.client == nil {
+		return page, nil
+	}
+	next := from
+	for range serverMentionPages {
+		resp, err := s.client.GetServerNotifications(ctx, next, recentMentionsLimit, true)
+		if err != nil {
+			return nil, err
+		}
+		evts := resp.Events
+		if len(roomIDs) > 0 {
+			evts = slices.DeleteFunc(evts, func(evt *database.Event) bool {
+				return evt == nil || !slices.Contains(roomIDs, evt.RoomID)
+			})
+		}
+		page.Hits = append(page.Hits, s.eventsToSearchHits(evts)...)
+		next = resp.NextBatch
+		if next == "" || len(page.Hits) > 0 {
+			break
+		}
+	}
+	page.NextBatch = next
+	return page, nil
+}
+
 func (s *Service) eventsToSearchHits(evts []*database.Event) []state.SearchHit {
 	hits := make([]state.SearchHit, 0, len(evts))
 	s.store.WithRLock(func(st *state.Store) {

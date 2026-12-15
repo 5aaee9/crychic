@@ -71,6 +71,11 @@ func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, query 
 			var next string
 			var err error
 			switch {
+			case q == "" && onServer:
+				page, e := svc.ServerMentions(ctx, roomIDs, from)
+				if err = e; page != nil {
+					hits, next = page.Hits, page.NextBatch
+				}
 			case q == "":
 				hits, err = svc.GetRecentMentions(ctx, roomIDs)
 			case onServer:

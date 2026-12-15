@@ -44,6 +44,7 @@ func TestGomuksAPIAudit(t *testing.T) {
 		"GetLocalAliases":                {skipped, "Room alias settings use canonical alias state"},
 		"GetLoginFlows":                  {used, "auth.go"},
 		"GetMediaConfig":                 {skipped, "capabilities.go queries mautrix for upload limits"},
+		"GetServerNotifications":         {used, "client_search.go"},
 		"GetMentions":                    {skipped, "client_search.go calls HiClient.GetMentions directly"},
 		"GetMutualRooms":                 {skipped, "mutual_rooms.go calls HiClient.GetMutualRooms with a page budget"},
 		"GetOwnDevices":                  {used, "account.go"},
