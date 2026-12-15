@@ -644,6 +644,8 @@ func messageSnapshotsEqual(a, b *state.Message) bool {
 		a.MediaThumbFile != b.MediaThumbFile ||
 		a.MediaThumbMime != b.MediaThumbMime ||
 		a.MediaDuration != b.MediaDuration ||
+		a.IsVoice != b.IsVoice ||
+		!slices.Equal(a.MediaWaveform, b.MediaWaveform) ||
 		a.IsSticker != b.IsSticker ||
 		a.IsEdited != b.IsEdited ||
 		!a.EditedAt.Equal(b.EditedAt) ||

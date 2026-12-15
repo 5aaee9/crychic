@@ -508,8 +508,13 @@ type Message struct {
 	MediaThumbFile *event.EncryptedFileInfo
 	MediaThumbMime string
 	MediaDuration  time.Duration
-	ServerNotice   *ServerNotice
-	IsSticker      bool
+	// IsVoice marks an m.audio message as a voice message (MSC3245).
+	IsVoice bool
+	// MediaWaveform is an audio message's MSC1767 waveform, in the
+	// sender's scale; nil when it sent none.
+	MediaWaveform []int
+	ServerNotice  *ServerNotice
+	IsSticker     bool
 	// Forward is set when the message is an MSC4553 forward.
 	Forward *Forward
 	ReplyTo *ReplyRef
@@ -619,6 +624,8 @@ func (m *Message) MarkRedacted(sender id.UserID, senderName, reason string) {
 	m.MediaFile = nil
 	m.MediaThumbMXC = ""
 	m.MediaThumbFile = nil
+	m.IsVoice = false
+	m.MediaWaveform = nil
 	m.LinkPreview = nil
 	m.PreviewURL = ""
 	m.Forward = nil

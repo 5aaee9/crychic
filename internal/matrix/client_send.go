@@ -17,6 +17,7 @@ import (
 
 	"crychic/internal/msc"
 	"crychic/internal/state"
+	"crychic/internal/voicemsg"
 )
 
 // SendText sends a text message into a room (with Markdown formatting,
@@ -188,6 +189,39 @@ func (s *Service) UploadMedia(
 	}
 	encrypt := s.IsRoomEncrypted(ctx, roomID)
 	return s.media.UploadMedia(ctx, filePath, filename, mimeHint, encrypt, onProgress)
+}
+
+// voiceFilename is the file name every voice message goes by.
+const voiceFilename = "Voice message.ogg"
+
+// UploadVoice uploads a recorded Ogg Opus voice message for the given room
+// and marks it as one (MSC3245), with the duration and waveform MSC1767
+// audio carries. Send it with SendMedia.
+func (s *Service) UploadVoice(
+	ctx context.Context,
+	roomID id.RoomID,
+	filePath string,
+	rec voicemsg.Result,
+	onProgress func(sent, total int64),
+) (*UploadedMedia, error) {
+	media, err := s.UploadMedia(ctx, roomID, filePath, voiceFilename, "audio/ogg", onProgress)
+	if err != nil {
+		return nil, err
+	}
+	markVoice(media.Content, rec)
+	return media, nil
+}
+
+func markVoice(content *event.MessageEventContent, rec voicemsg.Result) {
+	ms := int(rec.Duration.Milliseconds())
+	content.MsgType = event.MsgAudio
+	if content.Info == nil {
+		content.Info = &event.FileInfo{}
+	}
+	content.Info.MimeType = "audio/ogg"
+	content.Info.Duration = ms
+	content.MSC1767Audio = &event.MSC1767Audio{Duration: ms, Waveform: rec.Waveform}
+	content.MSC3245Voice = &event.MSC3245Voice{}
 }
 
 // SendMedia sends a previously uploaded media message (with an optional
