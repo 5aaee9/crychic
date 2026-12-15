@@ -11,6 +11,17 @@ import (
 	"maunium.net/go/mautrix"
 )
 
+func TestUserLimitExceeded(t *testing.T) {
+	err := mautrix.HTTPError{RespError: &mautrix.RespError{ErrCode: "M_USER_LIMIT_EXCEEDED"}}
+	if !errors.Is(err, ErrUserLimitExceeded) {
+		t.Fatal("account limit not recognized")
+	}
+	err.RespError.ErrCode = "M_LIMIT_EXCEEDED"
+	if errors.Is(err, ErrUserLimitExceeded) {
+		t.Fatal("rate limit classified as account limit")
+	}
+}
+
 func TestIsEndpointUnsupported(t *testing.T) {
 	httpErr := func(status int, code string) error {
 		e := mautrix.HTTPError{Response: &http.Response{StatusCode: status}}

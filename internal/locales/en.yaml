@@ -1237,6 +1237,7 @@ errCmdRawMsgJSONDetail: "/rawmsg expects a JSON object: {err}"
 errClientUnavailable: Client unavailable
 errCannotModifyCreator: Room creator permissions cannot be changed
 errInvalidUserID: Enter a valid Matrix user ID
+errUserLimitExceeded: This action would exceed a limit on your account.
 errDirectoryTimeout: The server's room directory did not respond
 errNoRoomSelected: No room selected
 errCryptoStoreUnavailable: Encryption store unavailable

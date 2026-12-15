@@ -9,7 +9,11 @@ import (
 	"net/http"
 
 	"maunium.net/go/mautrix"
+
+	"crychic/internal/msc"
 )
+
+var ErrUserLimitExceeded = mautrix.RespError{ErrCode: msc.UserLimitExceeded.Reads()[0]}
 
 // Sentinel errors for common client-side failures that the UI localizes.
 var (

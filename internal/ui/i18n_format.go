@@ -974,6 +974,9 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 	if err == nil {
 		return ""
 	}
+	if errors.Is(err, matrix.ErrUserLimitExceeded) {
+		return msgs.ErrUserLimitExceeded()
+	}
 	var cmdErr *matrix.CommandError
 	if errors.As(err, &cmdErr) {
 		switch cmdErr.Kind {
