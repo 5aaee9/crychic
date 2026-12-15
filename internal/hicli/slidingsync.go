@@ -42,7 +42,8 @@ var slidingLazyWildcardState = func() []slidingsync.StateMatcher {
 	anyKey := []event.Type{
 		event.StateSpaceChild, event.StateSpaceParent, event.StateElementFunctionalMembers,
 		event.StateMSC4391BotCommand, event.StateThirdPartyInvite,
-		event.StateBridge, event.StateHalfShotBridge,
+		event.StateBridge, event.StateHalfShotBridge, StateCallMember,
+		{Type: msc.RTCSlot.Stable, Class: event.StateEventType}, {Type: msc.RTCSlot.Unstable, Class: event.StateEventType},
 		{Type: msc.RoomImagePack.Stable, Class: event.StateEventType},
 		{Type: msc.RoomImagePack.Unstable, Class: event.StateEventType},
 	}

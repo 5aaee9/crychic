@@ -24,6 +24,10 @@ import (
 	"crychic/internal/msc"
 )
 
+// StateCallMember is the room state type of call memberships in Element's dialect.
+// compat(element-call)
+var StateCallMember = event.Type{Type: msc.CallMember.Unstable, Class: event.StateEventType}
+
 // ErrMatrixRTCUnsupported means the homeserver advertises no MatrixRTC.
 var ErrMatrixRTCUnsupported = errors.New("server does not advertise MatrixRTC support")
 

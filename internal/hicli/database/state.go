@@ -113,6 +113,10 @@ func (csq *CurrentStateQuery) Get(ctx context.Context, roomID id.RoomID, eventTy
 	return csq.QueryOne(ctx, getCurrentStateEventQuery, roomID, eventType.Type, stateKey)
 }
 
+func (csq *CurrentStateQuery) GetByType(ctx context.Context, roomID id.RoomID, typ event.Type) ([]*Event, error) {
+	return csq.QueryMany(ctx, getCurrentRoomStateBaseQuery+`WHERE cs.room_id = $1 AND cs.event_type = $2`, roomID, typ.Type)
+}
+
 func (csq *CurrentStateQuery) GetAll(ctx context.Context, roomID id.RoomID) ([]*Event, error) {
 	return csq.QueryMany(ctx, getCurrentRoomStateQuery, roomID)
 }

@@ -33,6 +33,20 @@ func (h *HiClient) getInitialSyncRoom(ctx context.Context, room *database.Room) 
 			syncRoom.AccountData[event.Type{Type: data.Type, Class: event.AccountDataEventType}] = data
 		}
 	}
+	callMembers, err := h.DB.CurrentState.GetByType(ctx, room.ID, StateCallMember)
+	if err != nil {
+		zerolog.Ctx(ctx).Err(err).Stringer("room_id", room.ID).Msg("Failed to get call members")
+		if ctx.Err() != nil {
+			return nil
+		}
+	} else if len(callMembers) > 0 {
+		syncRoom.Events = append(syncRoom.Events, callMembers...)
+		keys := make(map[string]database.EventRowID, len(callMembers))
+		for _, evt := range callMembers {
+			keys[*evt.StateKey] = evt.RowID
+		}
+		syncRoom.State[StateCallMember] = keys
+	}
 	if room.PreviewEventRowID != 0 {
 		previewEvent, err := h.DB.Event.GetByRowID(ctx, room.PreviewEventRowID)
 		if err != nil {
