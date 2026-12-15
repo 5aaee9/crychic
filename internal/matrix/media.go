@@ -74,8 +74,8 @@ func (mi *MediaImage) memBytes() int64 {
 type failedFetch struct {
 	retryAfter time.Time
 	err        error
-	// transient is set when the cause may pass on its own, such as a
-	// dropped connection or a server error, rather than missing media.
+	// transient is set when the connection failed, so the failure may pass
+	// once it returns. Server answers such as 429 or 5xx keep their backoff.
 	transient bool
 }
 

@@ -257,15 +257,21 @@ func (m *netMeter) beginBatch(rooms int, initial bool) {
 	}
 }
 
-func (m *netMeter) noteSyncOK() {
+// noteSyncOK records a sync answer and reports whether it ends a run of
+// failures, meaning the connection just recovered.
+func (m *netMeter) noteSyncOK() (recovered bool) {
 	m.mu.Lock()
+	recovered = m.startErr != ""
 	m.startErr = ""
 	m.nextRetry, m.retryWait = time.Time{}, 0
 	m.mu.Unlock()
 	m.catchingUp.Store(false)
 	m.catchUpRooms.Store(0)
-	m.failures.Store(0)
+	if m.failures.Swap(0) > 0 {
+		recovered = true
+	}
 	m.internet.Store(uint32(internetUnknown))
+	return recovered
 }
 
 // countingConn counts the bytes read from and written to a connection,
@@ -541,7 +547,9 @@ func (s *Service) beginSyncBatch(rooms int, initial bool) {
 }
 
 func (s *Service) endSyncBatch() {
-	s.net.noteSyncOK()
+	if s.net.noteSyncOK() {
+		s.media.ClearTransientFailures()
+	}
 	s.notify()
 }
 

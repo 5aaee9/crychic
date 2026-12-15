@@ -5,17 +5,40 @@ package matrix
 
 import (
 	"testing"
+	"time"
 )
 
 func TestClearTransientMediaFailures(t *testing.T) {
 	mm := NewMediaManager(nil, nil)
-	mm.markFailed("offline", transientBackoff)
+	mm.markNetworkFailed("offline", transientBackoff)
 	mm.markFailed("missing", permanentBackoff)
+	mm.markFailed("rate-limited", 30*time.Second)
+	mm.markExternalFailed("external")
 	mm.ClearTransientFailures()
 	if _, ok := mm.failed["offline"]; ok {
 		t.Error("a failure from a dropped connection survived recovery")
 	}
-	if _, ok := mm.failed["missing"]; !ok {
-		t.Error("media the server does not have was retried after recovery")
+	for _, key := range []string{"missing", "rate-limited", "external"} {
+		if _, ok := mm.failed[key]; !ok {
+			t.Errorf("%s media was retried after recovery before its backoff", key)
+		}
+	}
+}
+
+func TestNoteSyncOKReportsRecovery(t *testing.T) {
+	m := newNetMeter()
+	defer m.stop()
+	if m.noteSyncOK() {
+		t.Error("a sync answer with no failures before it counted as a recovery")
+	}
+	m.failed()
+	if !m.noteSyncOK() {
+		t.Error("the first answer after a failed sync did not count as a recovery")
+	}
+	m.mu.Lock()
+	m.startErr = "connection refused"
+	m.mu.Unlock()
+	if !m.noteSyncOK() {
+		t.Error("the first answer after a failed start did not count as a recovery")
 	}
 }

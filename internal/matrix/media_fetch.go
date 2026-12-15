@@ -156,7 +156,11 @@ func (m *MediaManager) load(ctx context.Context, req mediaRequest) (*MediaImage,
 
 	res := m.download(ctx, baseURL, token, parsed, req)
 	if len(res.data) == 0 {
-		m.markFailed(req.memKey, res.backoff)
+		if res.network {
+			m.markNetworkFailed(req.memKey, res.backoff)
+		} else {
+			m.markFailed(req.memKey, res.backoff)
+		}
 		return nil, fmt.Errorf("empty media response (HTTP %d)", res.status)
 	}
 	if req.encFile != nil {

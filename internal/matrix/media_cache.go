@@ -25,6 +25,9 @@ type mediaFetchResult struct {
 	status   int
 	noStore  bool
 	backoff  time.Duration
+	// network is set when the connection failed rather than the server
+	// answering, so the failure may pass once the connection returns.
+	network bool
 }
 
 // fetchMediaURL downloads reqURL into memory. expectedSize and
@@ -39,7 +42,7 @@ func (m *MediaManager) fetchMediaURL(ctx context.Context, client *http.Client, r
 
 	resp, err := client.Do(req)
 	if err != nil || resp == nil {
-		return mediaFetchResult{backoff: transientBackoff}
+		return mediaFetchResult{backoff: transientBackoff, network: true}
 	}
 	defer func() { _ = resp.Body.Close() }()
 
@@ -60,7 +63,7 @@ func (m *MediaManager) fetchMediaURL(ctx context.Context, client *http.Client, r
 	}
 	counter := &progressWriter{w: &buf, total: max(total, 0), onProgress: onProgress}
 	if _, err := io.Copy(counter, io.LimitReader(resp.Body, maxBytes)); err != nil || counter.written == 0 {
-		return mediaFetchResult{status: resp.StatusCode, backoff: transientBackoff}
+		return mediaFetchResult{status: resp.StatusCode, backoff: transientBackoff, network: err != nil}
 	}
 	counter.finish()
 	data := buf.Bytes()
@@ -294,10 +297,20 @@ func (f failedFetch) error() error {
 }
 
 func (m *MediaManager) markFailed(key string, backoff time.Duration) {
-	m.markFailedWithErr(key, backoff, nil)
+	m.setFailed(key, backoff, nil, false)
 }
 
 func (m *MediaManager) markFailedWithErr(key string, backoff time.Duration, err error) {
+	m.setFailed(key, backoff, err, false)
+}
+
+// markNetworkFailed records a failure of the connection itself, which
+// ClearTransientFailures drops once the connection returns.
+func (m *MediaManager) markNetworkFailed(key string, backoff time.Duration) {
+	m.setFailed(key, backoff, nil, true)
+}
+
+func (m *MediaManager) setFailed(key string, backoff time.Duration, err error, transient bool) {
 	if backoff <= 0 {
 		backoff = transientBackoff
 	}
@@ -314,7 +327,7 @@ func (m *MediaManager) markFailedWithErr(key string, backoff time.Duration, err 
 			clear(m.failed)
 		}
 	}
-	m.failed[key] = failedFetch{retryAfter: now.Add(backoff), err: err, transient: backoff < permanentBackoff}
+	m.failed[key] = failedFetch{retryAfter: now.Add(backoff), err: err, transient: transient}
 	m.mu.Unlock()
 }
 
