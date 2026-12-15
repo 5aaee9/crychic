@@ -68,7 +68,7 @@ func TestQueryUnreadByThread(t *testing.T) {
 	add("$root", "", database.UnreadTypeNormal)
 	add("$t1", "$root", database.UnreadTypeNormal)
 	add("$m2", "", database.UnreadTypeNormal|database.UnreadTypeNotify)
-	add("$t2", "$root", database.UnreadTypeNormal|database.UnreadTypeHighlight)
+	add("$t2", "$root", database.UnreadTypeNormal|database.UnreadTypeHighlight|database.UnreadTypeMention)
 	add("$m3", "", database.UnreadTypeNormal)
 
 	if got := count(); len(got) != 0 {
@@ -82,7 +82,7 @@ func TestQueryUnreadByThread(t *testing.T) {
 	if want := (state.UnreadCounts{Messages: 3, Notifications: 1}); got["main"] != want {
 		t.Errorf("main = %+v, want %+v", got["main"], want)
 	}
-	if want := (state.UnreadCounts{Messages: 1, Highlights: 1}); got["$root"] != want {
+	if want := (state.UnreadCounts{Messages: 1, Highlights: 1, Mentions: 1}); got["$root"] != want {
 		t.Errorf("thread = %+v, want %+v", got["$root"], want)
 	}
 
@@ -128,7 +128,7 @@ func TestQueryUnreadGap(t *testing.T) {
 	if _, err := sqlDB.Exec(`INSERT INTO room (room_id, prev_batch) VALUES (?, 'older')`, room); err != nil {
 		t.Fatal(err)
 	}
-	for i, ut := range []database.UnreadType{database.UnreadTypeNormal, database.UnreadTypeNormal | database.UnreadTypeHighlight} {
+	for i, ut := range []database.UnreadType{database.UnreadTypeNormal, database.UnreadTypeNormal | database.UnreadTypeHighlight | database.UnreadTypeMention} {
 		rowID, err := db.Event.Upsert(ctx, &database.Event{
 			RoomID: room, ID: id.EventID(fmt.Sprintf("$e%d", i)), Sender: "@alice:example.org", Type: "m.room.message",
 			Timestamp: jsontime.UM(time.Now()), Content: json.RawMessage(`{"msgtype":"m.text","body":"x"}`),
@@ -149,7 +149,7 @@ func TestQueryUnreadGap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := unreadGap{hasReceipt: true, moreBefore: true, stored: state.UnreadCounts{Messages: 2, Highlights: 1}}
+	want := unreadGap{hasReceipt: true, moreBefore: true, stored: state.UnreadCounts{Messages: 2, Highlights: 1, Mentions: 1}}
 	if gap != want {
 		t.Errorf("gap = %+v, want %+v", gap, want)
 	}

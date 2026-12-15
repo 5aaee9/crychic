@@ -120,6 +120,9 @@ type Room struct {
 	UnreadMessages   int
 	UnreadNotifs     int
 	UnreadHighlights int
+	// UnreadMentions counts unread messages that directly mention or reply to
+	// the user, independent of notification rules.
+	UnreadMentions int
 	// UnreadMainMessages is the part of UnreadMessages in the main timeline.
 	UnreadMainMessages int
 	// UnreadLowerBound means the read position is older than the stored
@@ -140,7 +143,7 @@ type Room struct {
 // IsUnread reports whether the room shows as unread: it has unread messages
 // or notifications, or the user marked it unread.
 func (r *Room) IsUnread() bool {
-	return r.UnreadMessages > 0 || r.UnreadNotifs > 0 || r.MarkedUnread
+	return r.UnreadMessages > 0 || r.UnreadNotifs > 0 || r.UnreadMentions > 0 || r.MarkedUnread
 }
 
 func (r Room) HasTag(tag event.RoomTag) bool {
@@ -198,6 +201,7 @@ func (r *Room) SetMarkedUnread(on bool) {
 		r.UnreadMessages = 0
 		r.UnreadNotifs = 0
 		r.UnreadHighlights = 0
+		r.UnreadMentions = 0
 		r.UnreadMainMessages = 0
 		r.UnreadLowerBound = false
 	}
@@ -374,6 +378,7 @@ type UnreadCounts struct {
 	Messages      int
 	Notifications int
 	Highlights    int
+	Mentions      int
 }
 
 // Add returns the sum of c and o.
@@ -382,6 +387,7 @@ func (c UnreadCounts) Add(o UnreadCounts) UnreadCounts {
 		Messages:      c.Messages + o.Messages,
 		Notifications: c.Notifications + o.Notifications,
 		Highlights:    c.Highlights + o.Highlights,
+		Mentions:      c.Mentions + o.Mentions,
 	}
 }
 

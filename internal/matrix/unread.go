@@ -66,7 +66,7 @@ const unreadByThreadQuery = `
 			AND e.unread_type > 0 AND e.redacted_by IS NULL
 	)
 	SELECT p.th,
-		SUM((p.ut & 1) <> 0), SUM((p.ut & 2) <> 0), SUM((p.ut & 4) <> 0)
+		SUM((p.ut & 1) <> 0), SUM((p.ut & 2) <> 0), SUM((p.ut & 4) <> 0), SUM((p.ut & 16) <> 0)
 	FROM pending p
 	CROSS JOIN base b
 	LEFT JOIN own o ON o.th = p.th
@@ -89,7 +89,7 @@ func queryUnreadByThread(ctx context.Context, db *sql.DB, roomID id.RoomID, self
 	for rows.Next() {
 		var th string
 		var c state.UnreadCounts
-		if err := rows.Scan(&th, &c.Messages, &c.Notifications, &c.Highlights); err != nil {
+		if err := rows.Scan(&th, &c.Messages, &c.Notifications, &c.Highlights, &c.Mentions); err != nil {
 			return nil, err
 		}
 		out[th] = c
@@ -121,7 +121,9 @@ const unreadGapQuery = `
 		(SELECT COUNT(*) FROM timeline t JOIN event e ON e.rowid = t.event_rowid
 			WHERE t.room_id = ?1 AND (e.unread_type & 2) <> 0 AND e.redacted_by IS NULL AND e.sender <> ?2),
 		(SELECT COUNT(*) FROM timeline t JOIN event e ON e.rowid = t.event_rowid
-			WHERE t.room_id = ?1 AND (e.unread_type & 4) <> 0 AND e.redacted_by IS NULL AND e.sender <> ?2)`
+			WHERE t.room_id = ?1 AND (e.unread_type & 4) <> 0 AND e.redacted_by IS NULL AND e.sender <> ?2),
+		(SELECT COUNT(*) FROM timeline t JOIN event e ON e.rowid = t.event_rowid
+			WHERE t.room_id = ?1 AND (e.unread_type & 16) <> 0 AND e.redacted_by IS NULL AND e.sender <> ?2)`
 
 type unreadGap struct {
 	ownLocal   bool
@@ -139,7 +141,7 @@ func (g unreadGap) unknownUnread() bool {
 func queryUnreadGap(ctx context.Context, db *sql.DB, roomID id.RoomID, self id.UserID) (unreadGap, error) {
 	var g unreadGap
 	err := db.QueryRowContext(ctx, unreadGapQuery, roomID, self, database.PrevBatchPaginationComplete).
-		Scan(&g.ownLocal, &g.hasReceipt, &g.moreBefore, &g.stored.Messages, &g.stored.Notifications, &g.stored.Highlights)
+		Scan(&g.ownLocal, &g.hasReceipt, &g.moreBefore, &g.stored.Messages, &g.stored.Notifications, &g.stored.Highlights, &g.stored.Mentions)
 	return g, err
 }
 
@@ -224,6 +226,7 @@ func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 				r.UnreadMessages = res.total.Messages
 				r.UnreadNotifs = res.total.Notifications
 				r.UnreadHighlights = res.total.Highlights
+				r.UnreadMentions = res.total.Mentions
 				r.UnreadMainMessages = res.main
 				r.UnreadLowerBound = res.lowerBound
 			}
@@ -244,7 +247,7 @@ func (s *Service) followedThreads(ctx context.Context, roomID id.RoomID, unread 
 	followed := make(map[id.EventID]bool)
 	roots := make([]id.EventID, 0, len(unread))
 	for root, c := range unread {
-		if c.Highlights > 0 {
+		if c.Highlights > 0 || c.Mentions > 0 {
 			followed[root] = true
 		} else {
 			roots = append(roots, root)

@@ -60,6 +60,9 @@ const (
 	UnreadTypeNotify    UnreadType = 0b0010
 	UnreadTypeHighlight UnreadType = 0b0100
 	UnreadTypeSound     UnreadType = 0b1000
+	// UnreadTypeMention marks a message that mentions or replies to the user,
+	// independent of whether notification rules choose to highlight it.
+	UnreadTypeMention UnreadType = 0b10000
 )
 
 type UnreadCounts struct {

@@ -1007,7 +1007,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 												},
 												Children: []core.Node{
 													core.Show{
-														When: func() bool { return a.unreadBadge(item()) == unreadBadgeHighlight },
+														When: func() bool { r := item(); return r.UnreadMentions > 0 || r.UnreadHighlights > 0 },
 														Then: func(*core.Scope) core.Node {
 															return core.Icon{
 																TestID: "room-mention-icon",

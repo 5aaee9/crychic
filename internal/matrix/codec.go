@@ -202,6 +202,7 @@ func (s *Service) convertRoom(r *database.Room, prev *state.Room) *state.Room {
 		out.UnreadMessages = prev.UnreadMessages
 		out.UnreadNotifs = prev.UnreadNotifs
 		out.UnreadHighlights = prev.UnreadHighlights
+		out.UnreadMentions = prev.UnreadMentions
 		out.UnreadMainMessages = prev.UnreadMainMessages
 		out.UnreadLowerBound = prev.UnreadLowerBound
 		out.SpaceOrder = prev.SpaceOrder

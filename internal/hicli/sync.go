@@ -867,7 +867,11 @@ func (h *HiClient) postDecryptProcess(ctx context.Context, llSummary *mautrix.La
 	}
 	if evt.Sender != h.Account.UserID && !evt.Unsigned.ElementSoftFailed {
 		var pushRuleID string
-		dbEvt.UnreadType, pushRuleID = h.evaluatePushRules(ctx, llSummary, dbEvt.GetNonPushUnreadType(), evt)
+		nonPushType := dbEvt.GetNonPushUnreadType()
+		dbEvt.UnreadType, pushRuleID = h.evaluatePushRules(ctx, llSummary, nonPushType, evt)
+		if nonPushType != database.UnreadTypeNone && h.eventMentionsUser(ctx, evt) {
+			dbEvt.UnreadType |= database.UnreadTypeMention
+		}
 		if pushRuleID != "" {
 			if dbEvt.LocalContent == nil {
 				dbEvt.LocalContent = &database.LocalContent{}

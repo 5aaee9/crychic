@@ -993,13 +993,14 @@ func (s *Store) ReadMainTimelineLocked(roomID id.RoomID) bool {
 	}
 	threads := s.FollowedThreadUnreadLocked(roomID)
 	if !r.MarkedUnread && r.UnreadMainMessages == 0 && !r.UnreadLowerBound &&
-		(UnreadCounts{r.UnreadMessages, r.UnreadNotifs, r.UnreadHighlights}) == threads {
+		(UnreadCounts{r.UnreadMessages, r.UnreadNotifs, r.UnreadHighlights, r.UnreadMentions}) == threads {
 		return false
 	}
 	r.MarkedUnread = false
 	r.UnreadMessages = threads.Messages
 	r.UnreadNotifs = threads.Notifications
 	r.UnreadHighlights = threads.Highlights
+	r.UnreadMentions = threads.Mentions
 	r.UnreadMainMessages = 0
 	r.UnreadLowerBound = false
 	return true

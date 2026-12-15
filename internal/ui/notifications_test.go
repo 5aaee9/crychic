@@ -472,9 +472,9 @@ func TestRoomDetailsNotifyTogglesUpdateImmediately(t *testing.T) {
 	}
 }
 
-func TestMentionedRoomBadgeShowsAccentAtIcon(t *testing.T) {
+func TestMentionedRoomBadgeShowsAtIcon(t *testing.T) {
 	now := time.Now()
-	a, _, app := newInviteTestApp(t, 1100, 700, func(s *state.Store) {
+	a, st, app := newInviteTestApp(t, 1100, 700, func(s *state.Store) {
 		s.Rooms["!joined:example.org"] = &state.Room{
 			ID: "!joined:example.org", Name: "General", SortingTimestamp: now,
 			UnreadMessages: 10, UnreadNotifs: 5, UnreadHighlights: 2,
@@ -488,6 +488,19 @@ func TestMentionedRoomBadgeShowsAccentAtIcon(t *testing.T) {
 	iconFrame, badgeFrame := icon.WindowFrame(), badge.WindowFrame()
 	if iconFrame.Origin.X+iconFrame.Size.Width > badgeFrame.Origin.X {
 		t.Fatalf("mention icon %+v should sit before badge %+v", iconFrame, badgeFrame)
+	}
+
+	// A muted room keeps the quiet pill but still marks the mention.
+	st.WithLock(func(s *state.Store) {
+		s.Rooms["!joined:example.org"].NotifyLevel = state.RoomNotifyMute
+		s.Rooms["!joined:example.org"].UnreadHighlights = 0
+		s.Rooms["!joined:example.org"].UnreadMentions = 2
+	})
+	a.NotifyStateChanged()
+	app.Advance(0)
+	app.Find("id:room-mention-icon")
+	if got, want := app.Find("id:room-unread-badge").Style.Background, a.roles().FillStrong; got != want {
+		t.Fatalf("muted mention badge background = %v, want quiet %v", got, want)
 	}
 }
 
