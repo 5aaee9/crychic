@@ -14,6 +14,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -639,17 +640,19 @@ func FormatMessageLink(roomID id.RoomID, eventID id.EventID) string {
 // MessageSource holds inspectable metadata and pretty-printed event JSON for
 // the Message Properties / View Source dialog.
 type MessageSource struct {
-	EventID       id.EventID
-	RoomID        id.RoomID
-	Sender        id.UserID
-	SenderName    string
-	EventType     string
-	Timestamp     time.Time
-	Encrypted     bool
-	SessionID     id.SessionID
-	DecryptedJSON string
-	OriginalJSON  string
-	MatrixToLink  string
+	EventID        id.EventID
+	RoomID         id.RoomID
+	Sender         id.UserID
+	SenderName     string
+	PrevSender     id.UserID
+	PrevSenderName string
+	EventType      string
+	Timestamp      time.Time
+	Encrypted      bool
+	SessionID      id.SessionID
+	DecryptedJSON  string
+	OriginalJSON   string
+	MatrixToLink   string
 }
 
 func decodeJSONForDisplay(raw []byte) any {
@@ -722,6 +725,12 @@ func (s *Service) GetMessageSource(ctx context.Context, roomID id.RoomID, eventI
 	}
 	if ev.StateKey != nil {
 		origEnv["state_key"] = *ev.StateKey
+		if !redacted {
+			src.PrevSender = id.UserID(gjson.GetBytes(ev.Unsigned, "prev_sender").Str)
+			if src.PrevSender != "" {
+				src.PrevSenderName = s.resolveMemberName(ev.RoomID, src.PrevSender)
+			}
+		}
 	}
 	if redacted {
 		// Matrix redaction strips non-protected keys, stickiness, and any

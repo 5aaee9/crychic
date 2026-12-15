@@ -243,6 +243,48 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 									return ""
 								}, nil, nil),
 							),
+							core.Show{
+								When: func() bool {
+									s := a.msgPropsData.Get()
+									return s != nil && s.PrevSender != ""
+								},
+								Then: func(cx *core.Scope) core.Node {
+									pill := a.adwUserPill(cx, adwUserPillOptions{
+										UserID: func() id.UserID {
+											if s := a.msgPropsData.Get(); s != nil {
+												return s.PrevSender
+											}
+											return ""
+										},
+										RoomID: func() id.RoomID {
+											if s := a.msgPropsData.Get(); s != nil {
+												return s.RoomID
+											}
+											return ""
+										},
+										FallbackName: func() string {
+											if s := a.msgPropsData.Get(); s != nil {
+												return s.PrevSenderName
+											}
+											return ""
+										},
+										TestID: "msg-props-prev-sender-pill",
+									})
+									return core.Text{
+										SpansFunc: func() []core.Span {
+											s := a.msgPropsData.Get()
+											if s == nil || s.PrevSender == "" {
+												return nil
+											}
+											msgs := locales.For(cx)
+											return userWithIDSpans(msgs, msgs.ModalPreviousSender, s.PrevSender, s.PrevSenderName, pill)
+										},
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.roles().TextSecondary}
+										},
+									}
+								},
+							},
 							// Event Source JSON section
 							core.View{
 								Style: core.Style{Direction: core.Column, Gap: 8},

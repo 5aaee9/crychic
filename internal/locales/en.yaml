@@ -2043,6 +2043,7 @@ modalEventID: Event ID
 modalCopiedEventID: Copied event ID
 modalSender: Sender
 modalSenderLabel: "Sender {name}"
+modalPreviousSender: "Previously set by {user}"
 modalTimestamp: Timestamp
 modalType: Type
 modalTypeEncrypted: "{type} (Encrypted)"

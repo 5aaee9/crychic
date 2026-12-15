@@ -1849,6 +1849,7 @@ modalEventID: 事件 ID
 modalCopiedEventID: 已复制事件 ID
 modalSender: 发送者
 modalSenderLabel: "发送者 {name}"
+modalPreviousSender: "此前由 {user} 设置"
 modalTimestamp: 时间戳
 modalType: 类型
 modalTypeEncrypted: "{type}（已加密）"
