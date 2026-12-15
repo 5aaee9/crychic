@@ -72,14 +72,6 @@ func TestInviteSidebarSectionsAndCollapse(t *testing.T) {
 			InviterName: "Alice",
 			ReceivedAt:  now.Add(-time.Hour),
 		}
-		s.Invites["!new:example.org"] = state.Invite{
-			RoomID:      "!new:example.org",
-			Name:        "Book Club",
-			Abbr:        "B",
-			Inviter:     "@bob:example.org",
-			InviterName: "Bob",
-			ReceivedAt:  now,
-		}
 		s.Invites["!dm:example.org"] = state.Invite{
 			RoomID:      "!dm:example.org",
 			Name:        "Carol",
@@ -104,13 +96,10 @@ func TestInviteSidebarSectionsAndCollapse(t *testing.T) {
 	if len(app.Query("text:Invites")) != 1 {
 		t.Fatalf("expected Invites section header in Home")
 	}
-	newRow := app.Find("label:Invite to Book Club").WindowFrame()
+	dmRow := app.Find("label:Invite to Carol").WindowFrame()
 	oldRow := app.Find("label:Invite to Older Club").WindowFrame()
-	if newRow.Origin.Y >= oldRow.Origin.Y {
-		t.Fatalf("expected newest invite first: new.Y=%v old.Y=%v", newRow.Origin.Y, oldRow.Origin.Y)
-	}
-	if len(app.Query("label:Invite to Carol")) != 1 {
-		t.Fatalf("DM invite should appear in Home")
+	if dmRow.Origin.Y >= oldRow.Origin.Y {
+		t.Fatalf("expected newest invite first: dm.Y=%v old.Y=%v", dmRow.Origin.Y, oldRow.Origin.Y)
 	}
 	if len(app.Query("label:Invite to Secret Space")) != 0 {
 		t.Fatalf("space invite should not appear in room list")
@@ -119,12 +108,12 @@ func TestInviteSidebarSectionsAndCollapse(t *testing.T) {
 	// Collapsing and expanding toggles the invite rows.
 	app.Press("text:Invites")
 	app.Advance(0)
-	if len(app.Query("label:Invite to Book Club")) != 0 {
+	if len(app.Query("label:Invite to Carol")) != 0 {
 		t.Fatalf("expected invite rows hidden when collapsed")
 	}
 	app.Press("text:Invites")
 	app.Advance(0)
-	if len(app.Query("label:Invite to Book Club")) != 1 {
+	if len(app.Query("label:Invite to Carol")) != 1 {
 		t.Fatalf("expected invite rows visible when expanded")
 	}
 
@@ -137,7 +126,7 @@ func TestInviteSidebarSectionsAndCollapse(t *testing.T) {
 	if len(app.Query("text:Invited you to chat")) != 1 {
 		t.Fatalf("expected DM invite subtitle")
 	}
-	if len(app.Query("label:Invite to Book Club")) != 0 {
+	if len(app.Query("label:Invite to Older Club")) != 0 {
 		t.Fatalf("group invite should not appear in Direct Messages")
 	}
 
@@ -147,6 +136,92 @@ func TestInviteSidebarSectionsAndCollapse(t *testing.T) {
 	if len(app.Query("text:Invites")) != 0 {
 		t.Fatalf("Matrix space should not show Invites section")
 	}
+}
+
+func TestInviteSummaryAndDialog(t *testing.T) {
+	now := time.Now()
+	ids := []id.RoomID{
+		"!a:example.org", "!b:example.org", "!c:example.org", "!d:example.org", "!e:example.org",
+	}
+	names := []string{"Room A", "Room B", "Room C", "Room D", "Room E"}
+	a, _, app := newInviteTestApp(t, 1100, 700, func(s *state.Store) {
+		s.Rooms["!joined:example.org"] = &state.Room{ID: "!joined:example.org", Name: "General", SortingTimestamp: now}
+		for i, rid := range ids {
+			s.Invites[rid] = state.Invite{
+				RoomID:      rid,
+				Name:        names[i],
+				Abbr:        string(rune('A' + i)),
+				Inviter:     "@bob:example.org",
+				InviterName: "Bob",
+				ReceivedAt:  now.Add(time.Duration(i-4) * time.Hour),
+			}
+		}
+	})
+
+	if app.Exists("label:Invite to Room E") {
+		t.Fatal("more than two invites should collapse into the summary line")
+	}
+	app.Find("id:invites-summary")
+	app.Find("text:5 room invitations")
+	app.Find("text:+2")
+	for _, abbr := range []string{"A", "B", "C"} {
+		app.Find("text:" + abbr)
+	}
+	for _, abbr := range []string{"D", "E"} {
+		if app.Exists("text:" + abbr) {
+			t.Fatalf("earliest three avatars should not include %q", abbr)
+		}
+	}
+
+	accepted := make(chan id.RoomID, 1)
+	declined := make(chan id.RoomID, 1)
+	a.acceptInviteFn = func(_ context.Context, rid id.RoomID) error {
+		accepted <- rid
+		return nil
+	}
+	a.rejectInviteFn = func(_ context.Context, rid id.RoomID) error {
+		declined <- rid
+		return nil
+	}
+
+	app.Press("id:invites-summary")
+	app.Advance(0)
+	app.Find("text:Room Invitations")
+	for _, name := range names {
+		app.Find("text:" + name)
+	}
+
+	app.Press("label:Accept >> nth=0")
+	select {
+	case rid := <-accepted:
+		if rid != ids[4] {
+			t.Fatalf("accepted %q, want newest invite %q", rid, ids[4])
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("dialog Accept did not call the accept hook")
+	}
+	waitUntil(t, app, "accept action done", func() bool { return !app.Exists("state:busy") })
+
+	app.Press("label:Decline >> nth=0")
+	select {
+	case rid := <-declined:
+		if rid != ids[4] {
+			t.Fatalf("declined %q, want newest invite %q", rid, ids[4])
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("dialog Decline did not call the reject hook")
+	}
+	waitUntil(t, app, "decline action done", func() bool { return !app.Exists("state:busy") })
+
+	app.Press("label:Decline and Ignore >> nth=0")
+	app.Advance(0)
+	if got := a.blockInviteRoom.Get(); got != ids[4] {
+		t.Fatalf("blockInviteRoom = %q, want %q", got, ids[4])
+	}
+	if app.Exists("text:Room Invitations") {
+		t.Fatal("invite list dialog should close before the block confirmation")
+	}
+	app.Find("id:block-inviter-pill")
 }
 
 func TestInvitePageOverlaysRoomWithoutLosingIt(t *testing.T) {

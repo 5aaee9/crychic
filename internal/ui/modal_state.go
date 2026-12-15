@@ -49,6 +49,7 @@ type modalState struct {
 	createPollTarget       *core.Signal[*createPollRequest]
 	scheduledListTarget    *core.Signal[*scheduledListRequest]
 	blockInviteRoom        *core.Signal[id.RoomID]
+	inviteListOpen         *core.Signal[bool]
 	msgPropsData           *core.Signal[*matrix.MessageSource]
 	// stateChangeTarget is the status whose state change list is open.
 	stateChangeTarget *core.Signal[*state.Message]
@@ -104,6 +105,7 @@ func newModalState(cx *core.Scope) modalState {
 	a.createPollTarget = core.NewSignal[*createPollRequest](cx, nil)
 	a.scheduledListTarget = core.NewSignal[*scheduledListRequest](cx, nil)
 	a.blockInviteRoom = core.NewSignal[id.RoomID](cx, "")
+	a.inviteListOpen = core.NewSignal(cx, false)
 	a.msgPropsData = core.NewSignal[*matrix.MessageSource](cx, nil)
 	a.stateChangeTarget = core.NewSignal[*state.Message](cx, nil)
 	a.sourceDoc = core.NewSignal[*sourceDoc](cx, nil)
@@ -165,6 +167,7 @@ func (a *App) accountDialogs(cx *core.Scope) core.Node {
 		a.forgetRoomDialog(cx),
 		a.removeSpaceChildDialog(cx),
 		a.blockInviterDialog(cx),
+		a.inviteListDialog(cx),
 		a.moderationConfirmDialog(cx),
 		a.powerLevelDialog(cx),
 		a.ignoreUserConfirmDialog(cx),

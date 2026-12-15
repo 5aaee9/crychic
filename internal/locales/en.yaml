@@ -242,6 +242,8 @@ leftBannerBannedBy: "You were banned by {user}"
 leftBannerBanned: You were banned from this room
 leftBannerReason: "Reason: {reason}"
 inviteRowLabel: "Invite to {name}"
+inviteListTitle: Room Invitations
+inviteListCount: "{count, plural, one {# room invitation} other {# room invitations}}"
 inviteDirectSubtitle: Invited you to chat
 inviteInvitedBy: "Invited by {name}"
 inviteRoomSubtitle: Room invite

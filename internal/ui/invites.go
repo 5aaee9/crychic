@@ -5,10 +5,13 @@ package ui
 
 import (
 	"context"
+	"maps"
+	"slices"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
@@ -69,19 +72,58 @@ func (a *App) rejectInviteAndBlockFunc() func(context.Context, id.RoomID) error 
 
 // runInviteAction performs an invite request started outside the invite page.
 // The invite row disappears on success; failures surface as a toast.
-func (a *App) runInviteAction(roomID id.RoomID, do func(context.Context, id.RoomID) error) {
+func (a *App) runInviteAction(roomID id.RoomID, do func(context.Context, id.RoomID) error, done func()) {
 	if roomID == "" || do == nil {
 		return
 	}
 	go func() {
 		err := do(context.Background(), roomID)
-		if err == nil {
+		if err == nil && done == nil {
 			return
 		}
 		a.postToRoot(func(cx *core.Scope) {
-			a.showToast(formatMatrixError(locales.For(cx), err))
+			if err != nil {
+				a.showToast(formatMatrixError(locales.For(cx), err))
+			}
+			if done != nil {
+				done()
+			}
 		})
 	}()
+}
+
+// pendingRoomInvites lists the room invites shown in the current sidebar view.
+func (a *App) pendingRoomInvites() []state.Invite {
+	_ = a.rev.Get()
+	if a.store == nil {
+		return nil
+	}
+	return a.store.InvitesForSpace(a.selectedSpace.Get(), stateRoomFilter(a.roomFilter.Get()).Kind)
+}
+
+func (a *App) inviteSubtitle(cx *core.Scope, inv state.Invite) string {
+	if inv.IsDirect {
+		return locales.InviteDirectSubtitle(cx)
+	}
+	if inv.InviterName != "" {
+		return locales.InviteInvitedBy(cx, inv.InviterName)
+	}
+	return locales.InviteRoomSubtitle(cx)
+}
+
+func (a *App) inviteStackItems(invites []state.Invite) []adwAvatarStackItem {
+	start := max(len(invites)-3, 0)
+	items := make([]adwAvatarStackItem, 0, len(invites)-start)
+	for i := len(invites) - 1; i >= start; i-- {
+		inv := invites[i]
+		items = append(items, adwAvatarStackItem{
+			Key:        string(inv.RoomID),
+			AvatarMXC:  a.inviteAvatarMXC(inv),
+			Abbr:       inv.Abbr,
+			ColorIndex: inv.ColorIndex,
+		})
+	}
+	return items
 }
 
 func (a *App) selectInvite(roomID id.RoomID) {
@@ -231,28 +273,105 @@ func (a *App) mainPane(cx *core.Scope) core.Node {
 }
 
 func (a *App) inviteSidebarSection(cx *core.Scope) core.Node {
-	invitesFn := func() []state.Invite {
-		_ = a.rev.Get()
-		_ = a.selectedSpace.Get()
-		return a.store.InvitesForSpace(a.selectedSpace.Get(), stateRoomFilter(a.roomFilter.Get()).Kind)
-	}
+	invitesFn := a.pendingRoomInvites
+	summary := core.NewMemoFunc(cx, func() []state.Invite {
+		invites := invitesFn()
+		if len(invites) <= 2 {
+			return nil
+		}
+		return slices.Clone(invites)
+	}, slices.Equal)
 	return core.Show{
 		When: func() bool { return len(invitesFn()) > 0 },
 		Then: func(cx *core.Scope) core.Node {
-			return core.View{
-				Style: core.Style{Gap: 2},
+			return core.Show{
+				When: func() bool { return len(invitesFn()) > 2 },
+				Then: func(cx *core.Scope) core.Node {
+					return core.Dynamic(func(cx *core.Scope) core.Node {
+						invites := summary.Get()
+						if len(invites) <= 2 {
+							return nil
+						}
+						return a.inviteSummaryRow(cx, invites)
+					})
+				},
+				Else: func(cx *core.Scope) core.Node {
+					return core.View{
+						Style: core.Style{Gap: 2},
+						Children: []core.Node{
+							a.sectionHeader(cx, func() string { return locales.SidebarInvites(cx) }, a.inviteCollapsed.Get, a.inviteCollapsed.Set),
+							core.Show{
+								When: func() bool { return !a.inviteCollapsed.Get() },
+								Then: func(cx *core.Scope) core.Node {
+									return core.Each(invitesFn, func(inv state.Invite) id.RoomID { return inv.RoomID }, func(cx *core.Scope, item func() state.Invite, _ func() int) core.Node {
+										return a.inviteRow(cx, item)
+									})
+								},
+							},
+						},
+					}
+				},
+			}
+		},
+	}
+}
+
+// inviteSummaryRow condenses a long invite list into one line that opens the
+// full invitation list dialog.
+func (a *App) inviteSummaryRow(cx *core.Scope, invites []state.Invite) core.Node {
+	count := func() string { return locales.InviteListCount(cx, len(invites)) }
+	return core.View{
+		TestID:    "invites-summary",
+		LabelFunc: count,
+		OnPress:   func(core.PressEvent) { a.inviteListOpen.Set(true) },
+		StyleFunc: func() core.Style {
+			p := a.roles()
+			return core.Style{
+				Direction:    core.Row,
+				AlignItems:   core.AlignCenter,
+				Gap:          10,
+				Padding:      edgesXY(10, 7),
+				CornerRadius: 8,
+				Hover:        &core.Style{Background: p.Hover},
+			}
+		},
+		Children: []core.Node{
+			a.adwAvatarStack(cx, a.inviteStackItems(invites), len(invites), 3, func() core.Color {
+				return a.roles().Sidebar
+			}),
+			core.View{
+				Style: core.Style{
+					FlexGrow:       1,
+					FlexShrink:     core.Shrink(1),
+					MinWidth:       core.Pt(0),
+					Direction:      core.Row,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyEnd,
+					Gap:            4,
+				},
 				Children: []core.Node{
-					a.sectionHeader(cx, func() string { return locales.SidebarInvites(cx) }, a.inviteCollapsed.Get, a.inviteCollapsed.Set),
-					core.Show{
-						When: func() bool { return !a.inviteCollapsed.Get() },
-						Then: func(cx *core.Scope) core.Node {
-							return core.Each(invitesFn, func(inv state.Invite) id.RoomID { return inv.RoomID }, func(cx *core.Scope, item func() state.Invite, _ func() int) core.Node {
-								return a.inviteRow(cx, item)
-							})
+					core.Text{
+						ContentFunc:   count,
+						MaxLines:      1,
+						EllipsizeMode: core.EllipsizeTail,
+						StyleFunc: func() core.Style {
+							return core.Style{
+								FlexShrink: core.Shrink(1),
+								MinWidth:   core.Pt(0),
+								FontSize:   13.5,
+								FontWeight: core.FontWeightMedium,
+								Color:      a.roles().TextSecondary,
+							}
+						},
+					},
+					core.Icon{
+						SVG: lucide.ChevronRight(),
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: 14, Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
 						},
 					},
 				},
-			}
+			},
 		},
 	}
 }
@@ -324,17 +443,8 @@ func (a *App) inviteRow(cx *core.Scope, item func() state.Invite) core.Node {
 						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, MinHeight: core.Pt(18)},
 						Children: []core.Node{
 							core.Text{
-								ContentFunc: func() string {
-									inv := item()
-									if inv.IsDirect {
-										return locales.InviteDirectSubtitle(cx)
-									}
-									if inv.InviterName != "" {
-										return locales.InviteInvitedBy(cx, inv.InviterName)
-									}
-									return locales.InviteRoomSubtitle(cx)
-								},
-								MaxLines: 1,
+								ContentFunc: func() string { return a.inviteSubtitle(cx, item()) },
+								MaxLines:    1,
 								StyleFunc: func() core.Style {
 									return core.Style{
 										FlexGrow:   1,
@@ -384,12 +494,12 @@ func (a *App) inviteRow(cx *core.Scope, item func() state.Invite) core.Node {
 		row,
 		a.adwContextMenuItemFunc(lucide.Check, func() string { return locales.InviteAccept(cx) }, func() {
 			if rid := item().RoomID; rid != "" {
-				a.runInviteAction(rid, a.acceptInviteFunc())
+				a.runInviteAction(rid, a.acceptInviteFunc(), nil)
 			}
 		}),
 		a.adwContextMenuItemFunc(lucide.X, func() string { return locales.InviteDecline(cx) }, func() {
 			if rid := item().RoomID; rid != "" {
-				a.runInviteAction(rid, a.rejectInviteFunc())
+				a.runInviteAction(rid, a.rejectInviteFunc(), nil)
 			}
 		}),
 		core.Show{
@@ -407,6 +517,220 @@ func (a *App) inviteRow(cx *core.Scope, item func() state.Invite) core.Node {
 			},
 		},
 	)
+}
+
+// inviteListDialog lists all pending invites for the sidebar view so many can
+// be handled from one place.
+func (a *App) inviteListDialog(cx *core.Scope) core.Node {
+	pending := core.NewSignalFunc(cx, map[id.RoomID]bool{}, maps.Equal)
+	closePopup := func() {
+		if a.inviteListOpen != nil {
+			a.inviteListOpen.Set(false)
+		}
+	}
+	isPending := func(rid id.RoomID) bool { return pending.Get()[rid] }
+	setPending := func(rid id.RoomID, on bool) {
+		next := maps.Clone(pending.Get())
+		if next == nil {
+			next = map[id.RoomID]bool{}
+		}
+		if on {
+			next[rid] = true
+		} else {
+			delete(next, rid)
+		}
+		pending.Set(next)
+	}
+	run := func(rid id.RoomID, do func(context.Context, id.RoomID) error) {
+		if rid == "" || do == nil || isPending(rid) {
+			return
+		}
+		setPending(rid, true)
+		a.runInviteAction(rid, do, func() { setPending(rid, false) })
+	}
+	invitesFn := a.pendingRoomInvites
+	cx.Effect(func() {
+		if a.inviteListOpen.Get() && len(invitesFn()) == 0 {
+			cx.Untrack(closePopup)
+		}
+	})
+
+	row := func(rowCx *core.Scope, item func() state.Invite, _ func() int) core.Node {
+		return core.View{
+			TestID: "invite-dialog-row",
+			StyleFunc: func() core.Style {
+				p := a.roles()
+				st := core.Style{
+					Direction:  core.Row,
+					AlignItems: core.AlignCenter,
+					Gap:        8,
+					Padding:    edgesXY(12, 8),
+					Background: p.Card,
+				}
+				if isPending(item().RoomID) {
+					st.Opacity = core.Alpha(0.65)
+				}
+				return st
+			},
+			Children: []core.Node{
+				core.View{
+					Role:      core.RoleButton,
+					LabelFunc: func() string { return locales.InviteRowLabel(rowCx, item().Name) },
+					OnPress: func(core.PressEvent) {
+						rid := item().RoomID
+						closePopup()
+						a.selectInvite(rid)
+					},
+					StyleFunc: func() core.Style {
+						return core.Style{
+							FlexGrow:     1,
+							MinWidth:     core.Pt(0),
+							Direction:    core.Row,
+							AlignItems:   core.AlignCenter,
+							Gap:          10,
+							Margin:       core.Edges{Left: -6},
+							Padding:      edgesXY(6, 4),
+							CornerRadius: 8,
+							Cursor:       core.CursorPointer,
+							Hover:        &core.Style{Background: a.roles().Hover},
+						}
+					},
+					Children: []core.Node{
+						core.View{
+							Style: core.Style{FlexShrink: core.NoShrink},
+							Children: []core.Node{
+								a.adwAvatar(
+									rowCx,
+									func() id.ContentURIString { return a.inviteAvatarMXC(item()) },
+									func() string { return item().Abbr },
+									func() int { return item().ColorIndex },
+									36, 999, 13,
+								),
+							},
+						},
+						core.View{
+							Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 2},
+							Children: []core.Node{
+								core.Text{
+									ContentFunc: func() string { return item().Name },
+									MaxLines:    1,
+									StyleFunc: func() core.Style {
+										return core.Style{
+											FontSize:   13.5,
+											FontWeight: core.FontWeightSemibold,
+											Color:      a.roles().Text,
+										}
+									},
+								},
+								core.Text{
+									ContentFunc: func() string { return a.inviteSubtitle(rowCx, item()) },
+									MaxLines:    1,
+									StyleFunc: func() core.Style {
+										return core.Style{FontSize: 12, Color: a.roles().TextMuted}
+									},
+								},
+							},
+						},
+					},
+				},
+				core.Show{
+					When: func() bool { return isPending(item().RoomID) },
+					Then: func(*core.Scope) core.Node {
+						return core.View{
+							Style: core.Style{
+								Width:          core.Pt(32),
+								Height:         core.Pt(32),
+								AlignItems:     core.AlignCenter,
+								JustifyContent: core.JustifyCenter,
+							},
+							Children: []core.Node{
+								nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.roles().TextMuted }},
+							},
+						}
+					},
+					Else: func(actionsCx *core.Scope) core.Node {
+						return core.View{
+							Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2},
+							Children: []core.Node{
+								a.adwIconButtonFunc(actionsCx, lucide.Check, func() string { return locales.InviteAccept(rowCx) }, nil, func() {
+									run(item().RoomID, a.acceptInviteFunc())
+								}),
+								a.adwIconButtonFunc(actionsCx, lucide.X, func() string { return locales.InviteDecline(rowCx) }, nil, func() {
+									run(item().RoomID, a.rejectInviteFunc())
+								}),
+								core.Show{
+									When: func() bool { return item().Inviter != "" },
+									Then: func(*core.Scope) core.Node {
+										return a.adwIconButtonFunc(actionsCx, lucide.UserX, func() string { return locales.InviteDeclineAndIgnore(rowCx) }, nil, func() {
+											rid := item().RoomID
+											if rid == "" {
+												return
+											}
+											closePopup()
+											a.blockInviteRoom.Set(rid)
+										})
+									},
+								},
+							},
+						}
+					},
+				},
+			},
+		}
+	}
+
+	return a.adwPopup(cx, adwPopupSpec{
+		Open: func() bool { return a.inviteListOpen != nil && a.inviteListOpen.Get() },
+		OnOpenChange: func(open bool, _ base.Reason) {
+			if !open {
+				closePopup()
+			}
+		},
+		TitleFunc: func() string { return locales.InviteListTitle(cx) },
+		Width:     520,
+		Body: []core.Node{
+			core.Scroll{
+				Style: core.Style{MaxHeight: core.Pt(440)},
+				Children: []core.Node{
+					core.View{
+						Style: core.Style{Padding: core.All(12)},
+						Children: []core.Node{
+							core.View{
+								StyleFunc: func() core.Style {
+									p := a.roles()
+									return core.Style{
+										Background:   p.Card,
+										CornerRadius: 12,
+										BorderWidth:  1,
+										BorderColor:  p.Border,
+										Overflow:     core.Hidden,
+									}
+								},
+								Children: []core.Node{
+									core.Each(invitesFn, func(inv state.Invite) id.RoomID { return inv.RoomID }, func(rowCx *core.Scope, item func() state.Invite, index func() int) core.Node {
+										return core.View{
+											StyleFunc: func() core.Style {
+												st := core.Style{}
+												if index() < len(invitesFn())-1 {
+													st.Borders = core.Edges{Bottom: 1}
+													st.BorderColor = a.roles().Hairline
+												}
+												return st
+											},
+											Children: []core.Node{row(rowCx, item, index)},
+										}
+									}),
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+		Footer: []core.Node{
+			a.adwCompactButton(cx, func() string { return locales.CommonClose(cx) }, adwButtonRegular, closePopup),
+		},
+	})
 }
 
 func (a *App) invitePane(cx *core.Scope) core.Node {

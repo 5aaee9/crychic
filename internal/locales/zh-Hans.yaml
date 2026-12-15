@@ -141,6 +141,8 @@ leftBannerBannedBy: "你已被 {user} 封禁"
 leftBannerBanned: 你已被此房间封禁
 leftBannerReason: "原因：{reason}"
 inviteRowLabel: "{name} 的邀请"
+inviteListTitle: 房间邀请
+inviteListCount: "{count, plural, other {# 个房间邀请}}"
 inviteDirectSubtitle: 邀请你私聊
 inviteInvitedBy: "{name} 邀请了你"
 inviteRoomSubtitle: 房间邀请
