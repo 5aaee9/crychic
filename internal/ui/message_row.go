@@ -1400,7 +1400,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				dl, ok := dlState()
 				return ok && dl.Status == downloadDone && dl.Path != ""
 			}
-			card := core.View{
+			mainRow := core.View{
 				LabelFunc: func() string {
 					if isSaved() {
 						return locales.DlShowInFolderLower(cx)
@@ -1423,20 +1423,12 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					a.downloadOrRevealAttachment(cx, msgAt())
 				},
 				StyleFunc: func() core.Style {
-					p := a.roles()
 					return core.Style{
-						AlignSelf:    core.AlignStart,
-						MaxWidth:     core.Pt(360),
-						Direction:    core.Row,
-						AlignItems:   core.AlignCenter,
-						Gap:          10,
-						Padding:      edgesXY(11, 9),
-						Margin:       core.Edges{Top: 4, Bottom: 2},
-						CornerRadius: 10,
-						Background:   p.Card,
-						BorderWidth:  1,
-						BorderColor:  p.Border,
-						Hover:        &core.Style{Background: p.Hover},
+						Direction:  core.Row,
+						AlignItems: core.AlignCenter,
+						Gap:        10,
+						Padding:    edgesXY(11, 9),
+						Hover:      &core.Style{Background: a.roles().Hover},
 					}
 				},
 				Children: []core.Node{
@@ -1548,7 +1540,33 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					},
 				},
 			}
-			return card
+			return core.View{
+				StyleFunc: func() core.Style {
+					p := a.roles()
+					return core.Style{
+						AlignSelf:    core.AlignStart,
+						MaxWidth:     core.Pt(360),
+						Margin:       core.Edges{Top: 4, Bottom: 2},
+						CornerRadius: 10,
+						Overflow:     core.Hidden,
+						Background:   p.Card,
+						BorderWidth:  1,
+						BorderColor:  p.Border,
+					}
+				},
+				Children: []core.Node{
+					mainRow,
+					core.Show{
+						When: func() bool { return isSchemeAttachment(msgAt()) },
+						Then: func(cx *core.Scope) core.Node {
+							return core.Group{
+								core.View{StyleFunc: func() core.Style { return core.Style{Height: core.Pt(1), Background: a.roles().Hairline} }},
+								a.schemeImportRow(cx, msgAt, a.chatTextScaleFactor, false),
+							}
+						},
+					},
+				},
+			}
 		},
 	}
 

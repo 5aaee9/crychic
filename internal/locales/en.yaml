@@ -49,9 +49,15 @@ appearanceSchemeFor:
 appearanceImportScheme:
   message: Import Scheme…
   description: Card and file picker title that import a color scheme file in Appearance settings.
+appearanceImportSchemeAction:
+  message: Import Scheme
+  description: Button on a color scheme attachment card and its context menu to import the scheme directly.
 appearanceSchemeImported:
   message: "Imported {name}"
   description: Toast after a color scheme file was imported; name is the scheme's name.
+appearanceSchemeLowContrast:
+  message: "Imported {name}, but its contrast is too low to apply automatically"
+  description: Toast when an imported color scheme has low text-to-background contrast so it is saved without switching to it.
 appearanceSchemeInvalid:
   message: This file is not a color scheme
   description: Toast when the picked file is not a valid color scheme file.

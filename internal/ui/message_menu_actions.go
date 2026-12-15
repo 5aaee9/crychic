@@ -338,8 +338,14 @@ func (a *App) mediaMenuEntries(target messageMenuTarget) []messageMenuEntry {
 		},
 	}
 	if file {
+		importScheme := messageMenuAction{
+			ID: "import-scheme", Icon: lucide.Palette, Label: locales.AppearanceImportSchemeAction,
+			When:     func() bool { return isSchemeAttachment(mediaAt()) },
+			OnSelect: func(cx *core.Scope) { a.importSchemeFromMessage(cx, mediaAt()) },
+		}
 		entries := []messageMenuEntry{
 			menuSplitEntry(download, copyName),
+			menuItemEntry(importScheme),
 			menuSubmenuEntry("attachment", lucide.Paperclip, locales.MsgAttachmentTitle, saveAs, open),
 		}
 		if !pane {

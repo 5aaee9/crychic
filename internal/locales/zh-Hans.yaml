@@ -13,7 +13,9 @@ appearanceVariant: 变体
 appearanceContrast: 对比度
 appearanceSchemeFor: 配色方案适用于
 appearanceImportScheme: 导入配色方案…
+appearanceImportSchemeAction: 导入配色
 appearanceSchemeImported: "已导入 {name}"
+appearanceSchemeLowContrast: "已导入 {name}，但对比度过低，未自动启用"
 appearanceSchemeInvalid: 此文件不是配色方案
 appearanceSchemeImportFailed: 无法导入配色方案
 appearanceExportScheme: 导出配色方案…

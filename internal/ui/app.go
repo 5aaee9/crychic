@@ -83,6 +83,7 @@ type App struct {
 	contrast                         *core.Signal[config.Contrast]
 	accentColor                      *core.Signal[config.AccentChoice]
 	schemes                          *core.Signal[theme.Registry]
+	schemeImports                    *core.Signal[map[id.ContentURIString]bool]
 	shownRoles                       *core.Memo[theme.Roles]
 	language                         *core.Signal[string]
 	sendKey                          *core.Signal[config.SendKeyMode]
@@ -222,6 +223,7 @@ type App struct {
 	forwardSendableFn      func(ctx context.Context, roomID id.RoomID, evtTypes []string) bool
 	forwardMessagesFn      func(ctx context.Context, to, from id.RoomID, events []id.EventID) error
 	sendSharedFileFn       func(ctx context.Context, to id.RoomID, file *shareFileRequest) error
+	fetchSchemeBytesFn     func(ctx context.Context, mxc id.ContentURIString, encFile *event.EncryptedFileInfo, maxBytes int64) ([]byte, error)
 	reorderTopLevelSpaceFn func(ctx context.Context, spaceID id.RoomID, toIndex int) error
 	rerequestSessionFn     func(ctx context.Context, roomID id.RoomID, sessionID id.SessionID, sender id.UserID) error
 	banUserFn              func(ctx context.Context, roomID id.RoomID, userID id.UserID, reason string, redactEvents bool) error
@@ -1033,6 +1035,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.deleteTarget = core.NewSignal[*state.Message](cx, nil)
 	a.endPollTarget = core.NewSignal[*state.Message](cx, nil)
 	a.forwardTarget = core.NewSignal[*forwardRequest](cx, nil)
+	a.schemeImports = core.NewSignalFunc[map[id.ContentURIString]bool](cx, nil, nil)
 	a.leaveRoomTarget = core.NewSignal[id.RoomID](cx, "")
 	a.forgetRoomTarget = core.NewSignal[id.RoomID](cx, "")
 	a.removeSpaceChildTarget = core.NewSignal(cx, spaceChildRemoval{})

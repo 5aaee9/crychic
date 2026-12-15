@@ -4,18 +4,26 @@
 package ui
 
 import (
+	"cmp"
+	"context"
 	"errors"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
+	nsui "github.com/nsgo-dev/nsgo/ui"
 	"github.com/rs/zerolog/log"
 	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
 
 	"crychic/assets"
 	"crychic/internal/locales"
+	"crychic/internal/matrix"
+	"crychic/internal/state"
 	"crychic/internal/theme"
 )
 
@@ -147,6 +155,174 @@ func (a *App) openShareScheme(cx *core.Scope, family string, selected theme.Vari
 	})
 }
 
+// isSchemeAttachment reports whether m is a readable .crychic_theme.yaml file message.
+func isSchemeAttachment(m *state.Message) bool {
+	if !isAttachmentMessage(m) || m.DecryptionError != "" || m.MsgType != string(event.MsgFile) {
+		return false
+	}
+	name := strings.TrimSpace(cmp.Or(m.MediaFilename, m.Body))
+	return strings.HasSuffix(strings.ToLower(name), theme.SchemeFileExt)
+}
+
+func (a *App) isSchemeImporting(mxc id.ContentURIString) bool {
+	if mxc == "" || a.schemeImports == nil {
+		return false
+	}
+	return a.schemeImports.Get()[mxc]
+}
+
+func (a *App) setSchemeImporting(mxc id.ContentURIString, active bool) {
+	if mxc == "" || a.schemeImports == nil {
+		return
+	}
+	cur := a.schemeImports.GetUntracked()
+	next := make(map[id.ContentURIString]bool, len(cur)+1)
+	for k, v := range cur {
+		next[k] = v
+	}
+	if active {
+		next[mxc] = true
+	} else {
+		delete(next, mxc)
+	}
+	a.schemeImports.Set(next)
+}
+
+func schemeHasLowContrast(vs []theme.Variant) bool {
+	return slices.ContainsFunc(vs, func(v theme.Variant) bool {
+		return !theme.HasReadableContrast(v)
+	})
+}
+
+func (a *App) applyImportedScheme(cx *core.Scope, vs []theme.Variant, targetDark bool) {
+	if len(vs) == 0 {
+		return
+	}
+	if schemeHasLowContrast(vs) {
+		a.showToast(locales.AppearanceSchemeLowContrast(cx, vs[0].Family))
+		return
+	}
+	for _, v := range vs {
+		if v.Dark == targetDark {
+			a.setScheme(targetDark, v.ID)
+		}
+	}
+	a.showToast(locales.AppearanceSchemeImported(cx, vs[0].Family))
+}
+
+func (a *App) showSchemeImportError(cx *core.Scope, err error) {
+	log.Warn().Err(err).Msg("Could not import color scheme")
+	if errors.Is(err, theme.ErrNotSchemeFile) || errors.Is(err, matrix.ErrMediaTooLarge) {
+		a.showToast(locales.AppearanceSchemeInvalid(cx))
+	} else {
+		a.showToast(locales.AppearanceSchemeImportFailed(cx))
+	}
+}
+
+// importSchemeFromMessage fetches a shared .crychic_theme.yaml attachment within
+// maxSchemeFileBytes, validates and saves it, and applies it when readable.
+func (a *App) importSchemeFromMessage(cx *core.Scope, m *state.Message) {
+	if !isSchemeAttachment(m) || (a.fetchSchemeBytesFn == nil && a.matrix == nil) {
+		return
+	}
+	mxc := m.MediaMXC
+	if a.isSchemeImporting(mxc) {
+		return
+	}
+	if m.MediaSize > maxSchemeFileBytes {
+		a.showToast(locales.AppearanceSchemeInvalid(cx))
+		return
+	}
+	encFile := m.MediaFile
+	a.setSchemeImporting(mxc, true)
+	go func() {
+		var data []byte
+		var err error
+		if a.fetchSchemeBytesFn != nil {
+			data, err = a.fetchSchemeBytesFn(context.Background(), mxc, encFile, maxSchemeFileBytes)
+		} else {
+			data, err = a.matrix.Media().FetchBoundedBytes(context.Background(), mxc, encFile, maxSchemeFileBytes)
+		}
+		cx.Post(func() {
+			a.setSchemeImporting(mxc, false)
+			if err != nil {
+				a.showSchemeImportError(cx, err)
+				return
+			}
+			vs, err := a.importSchemeBytes(data)
+			if err != nil {
+				a.showSchemeImportError(cx, err)
+				return
+			}
+			a.applyImportedScheme(cx, vs, a.isDark())
+		})
+	}()
+}
+
+// schemeImportRow renders the flat action row/button shown on .crychic_theme.yaml
+// attachments with an in-place spinner while fetching.
+func (a *App) schemeImportRow(cx *core.Scope, msgAt func() *state.Message, textScale func() float32, compact bool) core.Node {
+	importing := func() bool {
+		m := msgAt()
+		return m != nil && a.isSchemeImporting(m.MediaMXC)
+	}
+	label := func() string { return locales.AppearanceImportSchemeAction(cx) }
+	pad := edgesXY(11, 7)
+	var radius core.Points
+	var margin core.Edges
+	if compact {
+		pad = edgesXY(10, 6)
+		radius = 8
+		margin = core.Edges{Left: 46, Bottom: 4}
+	}
+	return core.View{
+		Role:      core.RoleButton,
+		LabelFunc: label,
+		OnPress:   func(core.PressEvent) { a.importSchemeFromMessage(cx, msgAt()) },
+		StyleFunc: func() core.Style {
+			p := a.roles()
+			return core.Style{
+				Direction:    core.Row,
+				AlignItems:   core.AlignCenter,
+				Gap:          7,
+				Padding:      pad,
+				Margin:       margin,
+				CornerRadius: radius,
+				Cursor:       core.CursorPointer,
+				Hover:        &core.Style{Background: p.Hover},
+				Active:       &core.Style{Background: p.Active},
+			}
+		},
+		Children: []core.Node{
+			core.Show{
+				When: importing,
+				Then: func(*core.Scope) core.Node {
+					return nsui.Spinner{Size: 13, LineWidth: 1.8, Tint: func() core.Color { return a.roles().Accent }}
+				},
+				Else: func(*core.Scope) core.Node {
+					return core.Icon{
+						SVG: lucide.Palette(),
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: scalePt(14, textScale()), Color: a.roles().TextSecondary}
+						},
+					}
+				},
+			},
+			core.Text{
+				ContentFunc: label,
+				MaxLines:    1,
+				StyleFunc: func() core.Style {
+					return core.Style{
+						FontSize:   scalePt(12.5, textScale()),
+						FontWeight: core.FontWeightMedium,
+						Color:      a.roles().Text,
+					}
+				},
+			},
+		},
+	}
+}
+
 // pickSchemeFile imports a scheme file the user picks and shows it in the
 // appearance being edited, where it has a variant.
 func (a *App) pickSchemeFile(cx *core.Scope, dark bool) {
@@ -161,28 +337,14 @@ func (a *App) pickSchemeFile(cx *core.Scope, dark bool) {
 		}
 		vs, err := a.importSchemeFile(files[0])
 		if err != nil {
-			log.Warn().Err(err).Msg("Could not import color scheme")
-			if errors.Is(err, theme.ErrNotSchemeFile) {
-				a.showToast(locales.AppearanceSchemeInvalid(cx))
-			} else {
-				a.showToast(locales.AppearanceSchemeImportFailed(cx))
-			}
+			a.showSchemeImportError(cx, err)
 			return
 		}
-		for _, v := range vs {
-			if v.Dark == dark {
-				a.setScheme(dark, v.ID)
-			}
-		}
-		a.showToast(locales.AppearanceSchemeImported(cx, vs[0].Family))
+		a.applyImportedScheme(cx, vs, dark)
 	})
 }
 
 func (a *App) importSchemeFile(file core.File) ([]theme.Variant, error) {
-	dir := a.customSchemesDir()
-	if dir == "" {
-		return nil, errors.New("no config directory")
-	}
 	src, err := file.Open()
 	if err != nil {
 		return nil, err
@@ -191,10 +353,23 @@ func (a *App) importSchemeFile(file core.File) ([]theme.Variant, error) {
 	if err = errors.Join(err, src.Close()); err != nil {
 		return nil, err
 	}
+	return a.importSchemeBytes(data)
+}
+
+func (a *App) importSchemeBytes(data []byte) ([]theme.Variant, error) {
+	dir := a.customSchemesDir()
+	if dir == "" {
+		return nil, errors.New("no config directory")
+	}
 	if len(data) > maxSchemeFileBytes {
 		return nil, theme.ErrNotSchemeFile
 	}
 	vs, err := theme.ParseFile(data)
+	if err != nil {
+		return nil, err
+	}
+	// Re-encode parsed variants so only canonical YAML reaches disk.
+	canonical, err := theme.FormatVariants(vs)
 	if err != nil {
 		return nil, err
 	}
@@ -203,7 +378,7 @@ func (a *App) importSchemeFile(file core.File) ([]theme.Variant, error) {
 	}
 	// Importing a scheme of the same name again replaces it.
 	slug := theme.Slug(vs[0].Family)
-	if err := os.WriteFile(filepath.Join(dir, slug+theme.SchemeFileExt), data, 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, slug+theme.SchemeFileExt), canonical, 0o600); err != nil {
 		return nil, err
 	}
 	for _, legacyExt := range []string{".yaml", ".yml"} {

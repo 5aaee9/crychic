@@ -15,10 +15,12 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/assets"
 	"crychic/internal/config"
+	"crychic/internal/matrix"
 	"crychic/internal/state"
 	"crychic/internal/theme"
 )
@@ -499,5 +501,180 @@ func TestSchemeContextMenuExportAndShare(t *testing.T) {
 	}
 	if sharedVs, err := theme.ParseFile(sentFile.Data); err != nil || len(sharedVs) != 1 || sharedVs[0].Family != "Harbor" {
 		t.Fatalf("shared payload parse = %+v, err=%v", sharedVs, err)
+	}
+}
+
+func TestImportSchemeFromChatAttachment(t *testing.T) {
+	dir := t.TempDir()
+	ps := config.NewPrefsStore(dir, config.DefaultPreferences())
+	st := loggedInStoreForI18nTest()
+	rid := id.RoomID("!themes:example.org")
+	t0 := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	st.WithLock(func(s *state.Store) {
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Themes"}
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID:       "$plain",
+			RoomID:        rid,
+			Sender:        "@alice:example.org",
+			SenderName:    "Alice",
+			MsgType:       string(event.MsgFile),
+			Body:          "notes.pdf",
+			MediaFilename: "notes.pdf",
+			MediaMXC:      "mxc://example.org/notes",
+			Timestamp:     t0,
+		})
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID:       "$theme1",
+			RoomID:        rid,
+			Sender:        "@alice:example.org",
+			SenderName:    "Alice",
+			MsgType:       string(event.MsgFile),
+			Body:          "harbor.crychic_theme.yaml",
+			MediaFilename: "harbor.crychic_theme.yaml",
+			MediaMXC:      "mxc://example.org/harbor",
+			MediaSize:     2048,
+			Timestamp:     t0.Add(time.Minute),
+		})
+	})
+
+	mocha := theme.Builtin.Lookup("catppuccin-mocha", true).Ramp
+	formatted, err := theme.FormatFile("Harbor", nil, &mocha)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawWithComment := append(append([]byte(nil), formatted...), "\n# untrusted comment\n"...)
+
+	a := NewApp(config.Dirs{Config: dir}, ps, st)
+	a.SetInitialRoom(rid)
+	var gotMaxBytes int64
+	a.fetchSchemeBytesFn = func(_ context.Context, mxc id.ContentURIString, _ *event.EncryptedFileInfo, maxBytes int64) ([]byte, error) {
+		gotMaxBytes = maxBytes
+		if mxc == "mxc://example.org/harbor" {
+			return rawWithComment, nil
+		}
+		return nil, matrix.ErrMediaTooLarge
+	}
+
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 640), nsgotest.Environment(core.Environment{Dark: true}))
+	app.Advance(0)
+
+	btns := app.QueryMounted(`label:"Import Scheme"`)
+	if len(btns) != 1 {
+		t.Fatalf("Import Scheme button count = %d, want 1 (only on .crychic_theme.yaml)", len(btns))
+	}
+
+	// Context menu on the theme file also exposes Import Scheme.
+	app.RightClick("text:harbor.crychic_theme.yaml")
+	app.Advance(0)
+	if len(app.QueryMounted(`role:menu >> label:"Import Scheme"`)) != 1 {
+		t.Fatal("expected Import Scheme item in context menu for .crychic_theme.yaml")
+	}
+	app.Key("escape")
+	app.Advance(0)
+
+	app.Press(`label:"Import Scheme"`)
+	app.WaitFor("text:Imported Harbor", 2*time.Second)
+
+	if gotMaxBytes != maxSchemeFileBytes {
+		t.Fatalf("fetch maxBytes = %d, want %d", gotMaxBytes, maxSchemeFileBytes)
+	}
+	if ps.Get().DarkScheme != "custom-harbor-dark" {
+		t.Fatalf("DarkScheme = %q, want custom-harbor-dark", ps.Get().DarkScheme)
+	}
+	saved, err := os.ReadFile(filepath.Join(dir, "schemes", "harbor"+theme.SchemeFileExt))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(saved), "untrusted comment") {
+		t.Fatal("saved scheme kept raw untrusted comment instead of canonical YAML")
+	}
+}
+
+func TestImportSchemeLowContrastWarnsAndDoesNotApply(t *testing.T) {
+	dir := t.TempDir()
+	ps := config.NewPrefsStore(dir, config.DefaultPreferences())
+	st := loggedInStoreForI18nTest()
+	rid := id.RoomID("!themes:example.org")
+	t0 := time.Date(2026, 12, 15, 11, 0, 0, 0, time.UTC)
+	st.WithLock(func(s *state.Store) {
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Themes"}
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID:       "$low",
+			RoomID:        rid,
+			Sender:        "@bob:example.org",
+			SenderName:    "Bob",
+			MsgType:       string(event.MsgFile),
+			Body:          "low.crychic_theme.yaml",
+			MediaFilename: "low.crychic_theme.yaml",
+			MediaMXC:      "mxc://example.org/low",
+			MediaSize:     2048,
+			Timestamp:     t0,
+		})
+	})
+
+	unreadable := theme.Builtin.Lookup("catppuccin-mocha", true).Ramp
+	unreadable[theme.Text] = unreadable[theme.Base]
+	lowYAML, err := theme.FormatFile("Unreadable", nil, &unreadable)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	a := NewApp(config.Dirs{Config: dir}, ps, st)
+	a.SetInitialRoom(rid)
+	a.fetchSchemeBytesFn = func(_ context.Context, _ id.ContentURIString, _ *event.EncryptedFileInfo, _ int64) ([]byte, error) {
+		return lowYAML, nil
+	}
+
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 640), nsgotest.Environment(core.Environment{Dark: true}))
+	app.Advance(0)
+
+	app.Press(`label:"Import Scheme"`)
+	app.WaitFor(`text:"Imported Unreadable, but its contrast is too low to apply automatically"`, 2*time.Second)
+
+	if ps.Get().DarkScheme != "" {
+		t.Fatalf("low-contrast scheme auto-applied: DarkScheme = %q", ps.Get().DarkScheme)
+	}
+	if got := a.schemes.Get().Lookup("custom-unreadable-dark", true); got.Family != "Unreadable" {
+		t.Fatalf("low-contrast scheme was not saved: %+v", got.ID)
+	}
+}
+
+func TestImportSchemeFromChatRejectsOversized(t *testing.T) {
+	dir := t.TempDir()
+	ps := config.NewPrefsStore(dir, config.DefaultPreferences())
+	st := loggedInStoreForI18nTest()
+	rid := id.RoomID("!themes:example.org")
+	t0 := time.Date(2026, 12, 15, 11, 5, 0, 0, time.UTC)
+	st.WithLock(func(s *state.Store) {
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Themes"}
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID:       "$big",
+			RoomID:        rid,
+			Sender:        "@bob:example.org",
+			SenderName:    "Bob",
+			MsgType:       string(event.MsgFile),
+			Body:          "big.crychic_theme.yaml",
+			MediaFilename: "big.crychic_theme.yaml",
+			MediaMXC:      "mxc://example.org/big",
+			MediaSize:     maxSchemeFileBytes + 1,
+			Timestamp:     t0,
+		})
+	})
+
+	a := NewApp(config.Dirs{Config: dir}, ps, st)
+	a.SetInitialRoom(rid)
+	fetches := 0
+	a.fetchSchemeBytesFn = func(_ context.Context, _ id.ContentURIString, _ *event.EncryptedFileInfo, _ int64) ([]byte, error) {
+		fetches++
+		return nil, matrix.ErrMediaTooLarge
+	}
+
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 640), nsgotest.Environment(core.Environment{Dark: true}))
+	app.Advance(0)
+
+	app.Press(`label:"Import Scheme"`)
+	app.WaitFor(`text:"This file is not a color scheme"`, 2*time.Second)
+	if fetches != 0 {
+		t.Fatalf("oversized MediaSize triggered %d fetches, want 0", fetches)
 	}
 }

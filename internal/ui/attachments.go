@@ -631,16 +631,27 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMess
 		},
 	}
 
+	trigger := core.View{
+		Children: []core.Node{
+			row,
+			core.Show{
+				When: func() bool { return isSchemeAttachment(msgAt()) },
+				Then: func(cx *core.Scope) core.Node {
+					return a.schemeImportRow(cx, msgAt, textScale, true)
+				},
+			},
+		},
+	}
 	parentAt := func() *state.Message { return itemAt().parent }
 	if inMessage {
-		return a.adwUnifiedMessageContextMenu(cx, core.Style{}, nil, row, messageMenuTarget{
+		return a.adwUnifiedMessageContextMenu(cx, core.Style{}, nil, trigger, messageMenuTarget{
 			Kind:     messageMenuFile,
 			Message:  parentAt,
 			Media:    msgAt,
 			InThread: inThread,
 		})
 	}
-	return a.adwAttachmentPaneContextMenu(core.Style{}, nil, row, messageMenuTarget{
+	return a.adwAttachmentPaneContextMenu(core.Style{}, nil, trigger, messageMenuTarget{
 		Kind:            messageMenuAttachmentPane,
 		Message:         parentAt,
 		Media:           msgAt,
