@@ -327,6 +327,7 @@ const (
 	PreviewUnsupported
 	PreviewPoll
 	PreviewUnrenderable
+	PreviewVoice
 )
 
 // MessagePreview holds the structured summary of a message for sidebar room

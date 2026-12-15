@@ -109,6 +109,37 @@ func DecodeWAV(r io.Reader, w io.WriteSeeker) (Result, error) {
 	return Result{Duration: d, Waveform: Waveform(levels, waveformPoints(d))}, nil
 }
 
+// WAVWaveform measures the waveform of a WAV file DecodeWAV wrote.
+func WAVWaveform(r io.Reader) (Result, error) {
+	header := make([]byte, wavHeaderSize)
+	if _, err := io.ReadFull(r, header); err != nil {
+		return Result{}, err
+	}
+	samples := int(binary.LittleEndian.Uint32(header[40:44]) / 2)
+	if string(header[:wavHeaderSize-4]) != string(wavHeader(samples)[:wavHeaderSize-4]) {
+		return Result{}, errors.New("voicemsg: not a WAV file of a decoded voice message")
+	}
+	frame := PlaybackRate * int(levelFrame/time.Millisecond) / 1000
+	buf := make([]byte, frame*2)
+	pcm := make([]int16, frame)
+	var levels []float32
+	for read := 0; read < samples; {
+		n, err := io.ReadFull(r, buf[:min(frame, samples-read)*2])
+		for i := range n / 2 {
+			pcm[i] = int16(binary.LittleEndian.Uint16(buf[2*i:]))
+		}
+		if n >= 2 {
+			levels = append(levels, rms(pcm[:n/2]))
+		}
+		read += n / 2
+		if err != nil {
+			break
+		}
+	}
+	d := time.Duration(samples) * time.Second / PlaybackRate
+	return Result{Duration: d, Waveform: Waveform(levels, waveformPoints(d))}, nil
+}
+
 // wavHeader is the RIFF header of samples 16-bit mono samples at
 // PlaybackRate.
 func wavHeader(samples int) []byte {

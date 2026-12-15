@@ -6,10 +6,12 @@ package ui
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -144,5 +146,150 @@ func TestVoiceMicHidesWhileDrafting(t *testing.T) {
 	app.Settle()
 	if app.Exists("id:composer-voice-record") {
 		t.Fatal("the microphone shows over a draft")
+	}
+}
+
+func TestVoiceMessagePlays(t *testing.T) {
+	rid := id.RoomID("!voiceplay:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "VoicePlay"}
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID: "$voice", RoomID: rid, Sender: "@alice:example.org", SenderName: "Alice",
+			Timestamp: time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC),
+			MsgType:   string(event.MsgAudio), Body: "Voice message", IsVoice: true,
+			MediaMXC: "mxc://example.org/voice", MediaMime: "audio/ogg", MediaDuration: 2 * time.Second,
+		})
+	})
+	wav := filepath.Join(t.TempDir(), "voice.wav")
+	var fetched []matrix.FileRef
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(t.TempDir(), config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	a.voiceFileFn = func(_ context.Context, ref matrix.FileRef) (string, error) {
+		fetched = append(fetched, ref)
+		return wav, nil
+	}
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720), nsgotest.Environment(core.Environment{Audio: true}))
+	app.AudioDurations = map[string]time.Duration{wav: 2 * time.Second}
+	app.Settle()
+
+	if got := app.Find("id:voice-message-time").Text; got != "0:00" {
+		t.Fatalf("idle time = %q, want 0:00", got)
+	}
+	if got := app.Find("id:voice-message-duration").Text; got != "0:02" {
+		t.Fatalf("duration = %q, want 0:02", got)
+	}
+	if app.Exists("text:Voice message") {
+		t.Fatal("the fallback body shows as a caption")
+	}
+	app.Press("id:voice-message-play")
+	app.WaitFor("label:Pause voice message", 5*time.Second)
+	if len(fetched) != 1 || fetched[0].MXC != "mxc://example.org/voice" {
+		t.Fatalf("fetched %+v", fetched)
+	}
+	app.Advance(time.Second)
+	if got := app.Find("id:voice-message-time").Text; got != "0:01" {
+		t.Fatalf("time while playing = %q, want the position", got)
+	}
+	app.Press("id:voice-message-play")
+	app.WaitFor("label:Play voice message", 5*time.Second)
+	if p := app.Players[len(app.Players)-1]; p.Playing || p.Source.URI != wav {
+		t.Fatalf("player %+v still plays or plays the wrong file", p)
+	}
+}
+
+func TestVoiceMessageScrubDrag(t *testing.T) {
+	rid := id.RoomID("!voicescrub:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "VoiceScrub"}
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID: "$voice-scrub", RoomID: rid, Sender: "@alice:example.org", SenderName: "Alice",
+			Timestamp: time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC),
+			MsgType:   string(event.MsgAudio), Body: "Voice message", IsVoice: true,
+			MediaMXC: "mxc://example.org/scrub", MediaMime: "audio/ogg", MediaDuration: 10 * time.Second,
+			MediaWaveform: []int{100, 400, 900, 600, 200},
+		})
+	})
+	wav := filepath.Join(t.TempDir(), "scrub.wav")
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(t.TempDir(), config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	a.voiceFileFn = func(_ context.Context, _ matrix.FileRef) (string, error) { return wav, nil }
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720), nsgotest.Environment(core.Environment{Audio: true}))
+	app.AudioDurations = map[string]time.Duration{wav: 10 * time.Second}
+	app.Settle()
+
+	app.Press("id:voice-message-play")
+	app.WaitFor("label:Pause voice message", 5*time.Second)
+
+	// Drag across the scrubber while playing: preview follows the drag and
+	// ignores background playback ticks until release.
+	scrubber := app.Find("id:voice-message-scrubber")
+	w := scrubber.Frame.Size.Width
+	if w <= 0 {
+		t.Fatalf("scrubber width = %v, want > 0", w)
+	}
+	y := scrubber.Frame.Size.Height / 2
+	finger := app.Touch("id:voice-message-scrubber", core.Point{X: w * 0.2, Y: y})
+	finger.Move(core.Point{X: w * 0.6, Y: y})
+	if got := app.Find("id:voice-message-time").Text; got != "0:06" {
+		t.Fatalf("scrubbing time = %q, want 0:06", got)
+	}
+	app.Advance(2 * time.Second)
+	if got := app.Find("id:voice-message-time").Text; got != "0:06" {
+		t.Fatalf("playback tick overrode active scrub: got %q, want 0:06", got)
+	}
+	finger.Lift()
+	p := app.Players[len(app.Players)-1]
+	if !p.Playing {
+		t.Fatal("player paused after scrubbing while playing")
+	}
+	if p.Position < 5500*time.Millisecond || p.Position > 6500*time.Millisecond {
+		t.Fatalf("player position after scrub = %v, want ~6s", p.Position)
+	}
+
+	// Pause, then drag-scrub: position updates without resuming playback.
+	app.Press("id:voice-message-play")
+	app.WaitFor("label:Play voice message", 5*time.Second)
+	finger = app.Touch("id:voice-message-scrubber", core.Point{X: w * 0.5, Y: y})
+	finger.Move(core.Point{X: w * 0.3, Y: y})
+	finger.Lift()
+	if p.Playing {
+		t.Fatal("dragging a paused voice message resumed playback")
+	}
+	if got := app.Find("id:voice-message-time").Text; got != "0:03" {
+		t.Fatalf("paused scrub time = %q, want 0:03", got)
+	}
+	if p.Position < 2500*time.Millisecond || p.Position > 3500*time.Millisecond {
+		t.Fatalf("paused player position after drag = %v, want ~3s", p.Position)
+	}
+
+	// Clicking without dragging on a paused message seeks and resumes playback.
+	tap := app.Touch("id:voice-message-scrubber", core.Point{X: w * 0.8, Y: y})
+	tap.Lift()
+	app.WaitFor("label:Pause voice message", 5*time.Second)
+	if !p.Playing || p.Position < 7500*time.Millisecond || p.Position > 8500*time.Millisecond {
+		t.Fatalf("click-to-seek on paused message gave playing=%v pos=%v, want true ~8s", p.Playing, p.Position)
+	}
+}
+
+func TestVoiceBarLevels(t *testing.T) {
+	if got := voiceBarLevels(nil, 40); got != nil {
+		t.Fatalf("empty waveform gave %d bars, want nil for rail fallback", len(got))
+	}
+	got := voiceBarLevels([]int{0, 1024}, 5)
+	if len(got) != 5 {
+		t.Fatalf("len = %d, want 5", len(got))
+	}
+	for i := 1; i < len(got); i++ {
+		if got[i] <= got[i-1] {
+			t.Fatalf("interpolated levels %v are not strictly increasing", got)
+		}
 	}
 }

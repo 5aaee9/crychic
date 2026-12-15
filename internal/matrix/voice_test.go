@@ -4,8 +4,14 @@
 package matrix
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
+	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -53,9 +59,55 @@ func TestApplyMessageMediaReadsVoice(t *testing.T) {
 		t.Fatalf("voice = %v, duration %v, waveform %v", msg.IsVoice, msg.MediaDuration, msg.MediaWaveform)
 	}
 
+	if p := BuildMessagePreview(msg, "", true); p.Kind != state.PreviewVoice {
+		t.Fatalf("voice preview kind = %v", p.Kind)
+	}
+
 	plain := &state.Message{MsgType: string(event.MsgAudio)}
 	applyMessageMedia(plain, gjson.Parse(`{"msgtype": "m.audio", "url": "mxc://example.org/a", "info": {"duration": 5000}}`))
 	if plain.IsVoice || plain.MediaWaveform != nil || plain.MediaDuration != 5*time.Second {
 		t.Fatalf("plain audio = %v, %v, %v", plain.IsVoice, plain.MediaWaveform, plain.MediaDuration)
+	}
+	if p := BuildMessagePreview(plain, "", true); p.Kind != state.PreviewAudio {
+		t.Fatalf("audio preview kind = %v", p.Kind)
+	}
+}
+
+func TestPlayableAudioFileDecodesOggOnce(t *testing.T) {
+	var ogg bytes.Buffer
+	enc, err := voicemsg.NewEncoder(&ogg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := enc.Write(make([]int16, 48000)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := enc.Close(); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string][]byte{"/voice": ogg.Bytes(), "/song": []byte("ID3 not ogg")}
+	var requests atomic.Int32
+	mm, _ := newCachedMediaManager(t, 1<<24, func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		_, _ = w.Write(files["/"+filepath.Base(r.URL.Path)])
+	})
+	ctx := context.Background()
+	voice := FileRef{MXC: "mxc://example.org/voice", MIME: "audio/ogg"}
+	path, err := mm.PlayableAudioFile(ctx, voice, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, err := os.ReadFile(path)
+	if err != nil || filepath.Ext(path) != ".wav" || string(head[:4]) != "RIFF" {
+		t.Fatalf("playable copy %q is no WAV: %v", path, err)
+	}
+	if again, err := mm.PlayableAudioFile(ctx, voice, nil); err != nil || again != path || requests.Load() != 1 {
+		t.Fatalf("second call = %q, %v after %d requests; want the cached %q", again, err, requests.Load(), path)
+	}
+
+	song := FileRef{MXC: "mxc://example.org/song", Name: "song.mp3", MIME: "audio/mpeg"}
+	path, err = mm.PlayableAudioFile(ctx, song, nil)
+	if err != nil || filepath.Ext(path) != ".mp3" {
+		t.Fatalf("other audio = %q, %v; want its own copy", path, err)
 	}
 }

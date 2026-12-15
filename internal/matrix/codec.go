@@ -322,6 +322,8 @@ func BuildMessagePreview(msg *state.Message, selfUser id.UserID, isDM bool) stat
 		p.Kind = state.PreviewImage
 	case msg.MsgType == string(event.MsgVideo):
 		p.Kind = state.PreviewVideo
+	case msg.MsgType == string(event.MsgAudio) && msg.IsVoice:
+		p.Kind = state.PreviewVoice
 	case msg.MsgType == string(event.MsgAudio):
 		p.Kind = state.PreviewAudio
 	case msg.MsgType == string(event.MsgFile):

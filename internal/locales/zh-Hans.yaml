@@ -970,6 +970,7 @@ previewPhoto: 图片
 previewImage: 图片
 previewVideo: 视频
 previewAudio: 音频
+previewVoice: 语音消息
 previewGallery: 图库
 previewFile: 文件
 previewLocation: 位置
@@ -1699,6 +1700,9 @@ scheduledActionFailed: "无法更改定时消息：{err}"
 # Messages & timeline
 msgAttachmentTitle: 附件
 msgAudioFile: 音频文件
+msgVoicePlay: 播放语音消息
+msgVoicePause: 暂停语音消息
+msgVoicePlayFailed: 无法播放语音消息
 msgVideoFile: 视频文件
 msgFileAttachment: 文件附件
 msgOpenTarget: "打开 {target}"

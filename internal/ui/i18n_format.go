@@ -478,6 +478,8 @@ func formatMessagePreview(msgs locales.Messages, p state.MessagePreview) (sender
 		return sender, msgs.PreviewVideo()
 	case state.PreviewAudio:
 		return sender, msgs.PreviewAudio()
+	case state.PreviewVoice:
+		return sender, msgs.PreviewVoice()
 	case state.PreviewFile:
 		if p.Text != "" {
 			return sender, p.Text

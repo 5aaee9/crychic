@@ -244,6 +244,8 @@ func mxcFromCacheKey(key string) (mxc id.ContentURIString, avatar bool) {
 		_, rest, _ = strings.Cut(strings.TrimPrefix(key, "img:"), ":")
 	case strings.HasPrefix(key, "file:"):
 		rest = strings.TrimPrefix(key, "file:")
+	case strings.HasPrefix(key, playableKeyPrefix+"file:"):
+		rest = strings.TrimPrefix(key, playableKeyPrefix+"file:")
 	}
 	if !strings.HasPrefix(rest, "mxc://") {
 		return "", false

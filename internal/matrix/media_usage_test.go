@@ -28,6 +28,7 @@ func TestMXCFromCacheKey(t *testing.T) {
 		{"img:enc:mxc://a/b", "mxc://a/b", false},
 		{"img:orig:mxc://a/b", "mxc://a/b", false},
 		{"file:mxc://a/b", "mxc://a/b", false},
+		{"play:file:mxc://a/b", "mxc://a/b", false},
 		{"ext:https://example.org/a.png", "", false},
 		{"img:720:https://example.org/a.png", "", false},
 		{"garbage", "", false},

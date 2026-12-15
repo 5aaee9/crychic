@@ -10,6 +10,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -108,6 +109,22 @@ func TestRoundTripKeepsDurationAndShape(t *testing.T) {
 	}
 	if dres.Waveform[27] < 900 {
 		t.Fatalf("decoded waveform lost the shape: %v", dres.Waveform)
+	}
+
+	var wav bytes.Buffer
+	wav.Write(wavHeader(len(out)))
+	for _, s := range out {
+		wav.Write(binary.LittleEndian.AppendUint16(nil, uint16(s)))
+	}
+	wres, err := WAVWaveform(&wav)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wres.Duration != dres.Duration || !slices.Equal(wres.Waveform, dres.Waveform) {
+		t.Fatalf("WAVWaveform = %+v, DecodeWAV measured %+v", wres, dres)
+	}
+	if _, err := WAVWaveform(bytes.NewReader(make([]byte, wavHeaderSize))); err == nil {
+		t.Fatal("WAVWaveform read a header of zeros")
 	}
 }
 
