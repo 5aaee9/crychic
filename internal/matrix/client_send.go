@@ -391,7 +391,8 @@ func (s *Service) RedactMessage(ctx context.Context, roomID id.RoomID, eventID i
 }
 
 // EditMessage sends an m.replace edit for targetEventID (with Markdown and
-// custom emoji expansion when formatted is true) and updates local state live.
+// custom emoji expansion when formatted is true) and updates local state once
+// the homeserver accepts it.
 func (s *Service) EditMessage(ctx context.Context, roomID id.RoomID, targetEventID id.EventID, newText string, formatted bool, previews []*event.BeeperLinkPreview) error {
 	newText = strings.TrimSpace(newText)
 	if roomID == "" || targetEventID == "" || newText == "" {
@@ -413,7 +414,7 @@ func (s *Service) EditMessage(ctx context.Context, roomID id.RoomID, targetEvent
 		Type:    event.RelReplace,
 		EventID: targetEventID,
 	}
-	if _, err := s.client.SendMessage(ctx, roomID, content, nil, "", relatesTo, nil, previews); err != nil {
+	if _, err := s.client.SendMessageAndWait(ctx, roomID, content, nil, "", relatesTo, nil, previews); err != nil {
 		return err
 	}
 	edit := editContent{Body: content.Body, FormattedBody: content.FormattedBody}

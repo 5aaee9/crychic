@@ -173,6 +173,46 @@ func (h *HiClient) SendMessage(
 	mentions *event.Mentions,
 	urlPreviews []*event.BeeperLinkPreview,
 ) (*database.Event, error) {
+	return h.sendMessage(ctx, roomID, base, extra, text, relatesTo, mentions, urlPreviews, nil)
+}
+
+// SendMessageAndWait is SendMessage, but waits for the homeserver result
+// instead of returning as soon as the local echo is stored.
+func (h *HiClient) SendMessageAndWait(
+	ctx context.Context,
+	roomID id.RoomID,
+	base *event.MessageEventContent,
+	extra map[string]any,
+	text string,
+	relatesTo *event.RelatesTo,
+	mentions *event.Mentions,
+	urlPreviews []*event.BeeperLinkPreview,
+) (*database.Event, error) {
+	done := make(chan error, 1)
+	evt, err := h.sendMessage(ctx, roomID, base, extra, text, relatesTo, mentions, urlPreviews, done)
+	if err != nil {
+		return nil, err
+	}
+	if evt == nil || evt.TransactionID == "" {
+		return evt, nil
+	}
+	if err := <-done; err != nil {
+		return evt, err
+	}
+	return evt, nil
+}
+
+func (h *HiClient) sendMessage(
+	ctx context.Context,
+	roomID id.RoomID,
+	base *event.MessageEventContent,
+	extra map[string]any,
+	text string,
+	relatesTo *event.RelatesTo,
+	mentions *event.Mentions,
+	urlPreviews []*event.BeeperLinkPreview,
+	done chan<- error,
+) (*database.Event, error) {
 	hasCommand := base != nil && base.MSC4391BotCommand != nil
 	if hasCommand && mentions != nil && mentions.Has(cmdspec.FakeGomuksSender) && len(mentions.UserIDs) == 1 {
 		return h.ProcessCommand(ctx, roomID, base.MSC4391BotCommand, base, relatesTo)
@@ -293,7 +333,7 @@ Loop:
 		content.MsgType = ""
 		evtType = event.EventSticker
 	}
-	return h.send(ctx, roomID, evtType, &event.Content{Parsed: content, Raw: extra}, origText, unencrypted, false, ts)
+	return h.send(ctx, roomID, evtType, &event.Content{Parsed: content, Raw: extra}, origText, unencrypted, false, ts, done)
 }
 
 func (h *HiClient) MarkRead(ctx context.Context, roomID id.RoomID, eventID id.EventID, receiptType event.ReceiptType, threadID string) error {
@@ -369,7 +409,7 @@ func (h *HiClient) Send(
 	disableEncryption bool,
 	synchronous bool,
 ) (*database.Event, error) {
-	return h.send(ctx, roomID, evtType, content, "", disableEncryption, synchronous, 0)
+	return h.send(ctx, roomID, evtType, content, "", disableEncryption, synchronous, 0, nil)
 }
 
 func (h *HiClient) Resend(ctx context.Context, txnID string) (*database.Event, error) {
@@ -394,7 +434,7 @@ func (h *HiClient) Resend(ctx context.Context, txnID string) (*database.Event, e
 	}
 	dbEvt.SendError = ""
 	sendCtx := h.trackSendLocked(ctx, txnID)
-	go h.actuallySend(sendCtx, room, ptr.Clone(dbEvt), event.Type{Type: dbEvt.Type, Class: event.MessageEventType}, false, false)
+	go h.actuallySend(sendCtx, room, ptr.Clone(dbEvt), event.Type{Type: dbEvt.Type, Class: event.MessageEventType}, false, false, nil)
 	return dbEvt, nil
 }
 
@@ -467,6 +507,7 @@ func (h *HiClient) send(
 	disableEncryption bool,
 	synchronous bool,
 	ts int64,
+	done chan<- error,
 ) (*database.Event, error) {
 	room, err := h.DB.Room.GetJoined(ctx, roomID)
 	if err != nil {
@@ -540,9 +581,9 @@ func (h *HiClient) send(
 		}
 	}()
 	if synchronous {
-		h.actuallySend(sendCtx, room, dbEvt, evtType, true, overrideTimestamp)
+		h.actuallySend(sendCtx, room, dbEvt, evtType, true, overrideTimestamp, nil)
 	} else {
-		go h.actuallySend(sendCtx, room, ptr.Clone(dbEvt), evtType, false, overrideTimestamp)
+		go h.actuallySend(sendCtx, room, ptr.Clone(dbEvt), evtType, false, overrideTimestamp, done)
 	}
 	return dbEvt, nil
 }
@@ -567,6 +608,7 @@ func (h *HiClient) actuallySend(
 	evtType event.Type,
 	synchronous bool,
 	overrideTimestamp bool,
+	done chan<- error,
 ) {
 	// Database writes must still land after CancelSend cancels ctx.
 	dbCtx := context.WithoutCancel(ctx)
@@ -602,6 +644,9 @@ func (h *HiClient) actuallySend(
 		}
 		if release != nil {
 			release()
+		}
+		if done != nil {
+			done <- err
 		}
 	}()
 	if !synchronous {
