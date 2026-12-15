@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -18,6 +19,54 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
+
+func TestInviteHistory(t *testing.T) {
+	for _, vis := range []string{"shared", "world_readable", "invited", "joined", "unencrypted"} {
+		t.Run(vis, func(t *testing.T) {
+			h, ctx, _ := leftClient(t)
+			var joined mautrix.SyncJoinedRoom
+			if err := json.Unmarshal([]byte(`{"state":{"events":[{"event_id":"$vis","type":"m.room.history_visibility","state_key":"","sender":"@test:example.org","content":{"history_visibility":"`+vis+`"}}]}}`), &joined); err != nil {
+				t.Fatal(err)
+			}
+			if err := h.processSyncJoinedRoom(ctx, sendTestRoom, &joined, nil); err != nil {
+				t.Fatal(err)
+			}
+			if vis != "unencrypted" {
+				if _, err := h.DB.Exec(ctx, `UPDATE room SET encryption_event='{"algorithm":"m.megolm.v1.aes-sha2"}'`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var uploads, invites atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasSuffix(r.URL.Path, "/invite") {
+					invites.Add(1)
+					_, _ = w.Write([]byte("{}"))
+					return
+				}
+				if strings.HasSuffix(r.URL.Path, "/upload") && invites.Load() == 0 {
+					uploads.Add(1)
+				} else {
+					t.Errorf("unexpected request %s", r.URL.Path)
+				}
+				w.WriteHeader(403)
+				_, _ = w.Write([]byte(`{"errcode":"M_FORBIDDEN"}`))
+			}))
+			defer srv.Close()
+			client, err := mautrix.NewClient(srv.URL, h.Account.UserID, "token")
+			if err != nil {
+				t.Fatal(err)
+			}
+			h.Client = client
+			h.Crypto.Client = client
+			if err = h.inviteUser(ctx, sendTestRoom, &mautrix.ReqInviteUser{UserID: "@bob:example.org"}); err != nil {
+				t.Fatal(err)
+			}
+			if invites.Load() != 1 || (uploads.Load() == 1) != (vis == "shared" || vis == "world_readable") {
+				t.Fatalf("uploads %d invites %d", uploads.Load(), invites.Load())
+			}
+		})
+	}
+}
 
 func TestRoomKeyBundle(t *testing.T) {
 	h, ctx, _ := leftClient(t)

@@ -21,6 +21,42 @@ import (
 
 const roomKeyBundleLifetime = 24 * time.Hour
 
+func (h *HiClient) inviteUser(ctx context.Context, room id.RoomID, req *mautrix.ReqInviteUser) error {
+	if h.Crypto != nil && h.ClientStore != nil {
+		shareCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		err := h.shareInviteHistory(shareCtx, room, req.UserID)
+		cancel()
+		if err != nil {
+			zerolog.Ctx(ctx).Warn().Err(err).Stringer("room_id", room).Msg("Failed to share room history before invite")
+		}
+	}
+	_, err := h.Client.InviteUser(ctx, room, req)
+	return err
+}
+
+func (h *HiClient) shareInviteHistory(ctx context.Context, room id.RoomID, user id.UserID) error {
+	encrypted, err := h.ClientStore.IsEncrypted(ctx, room)
+	if err != nil || !encrypted {
+		return err
+	}
+	vis, err := h.ClientStore.GetHistoryVisibility(ctx, room)
+	if err != nil {
+		return err
+	}
+	if vis != nil && vis.HistoryVisibility != event.HistoryVisibilityShared && vis.HistoryVisibility != event.HistoryVisibilityWorldReadable {
+		return nil
+	}
+	if h.KeyBackupKey != nil && h.KeyBackupVersion != "" {
+		restoreCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		err = h.RestoreKeyBackup(restoreCtx, room, func(KeyBackupRestoreProgress) {})
+		cancel()
+		if err != nil {
+			zerolog.Ctx(ctx).Warn().Err(err).Stringer("room_id", room).Msg("Failed to restore history before sharing local keys")
+		}
+	}
+	return h.Crypto.SendRoomKeyBundle(ctx, room, user)
+}
+
 func (h *HiClient) bundleSenderSigned(ctx context.Context, evt *crypto.DecryptedOlmEvent) (bool, error) {
 	// Olm has already validated the embedded keys against the envelope. Bypass
 	// ResolveTrust's local verification shortcut, not the signature checks.

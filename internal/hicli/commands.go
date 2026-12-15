@@ -137,7 +137,7 @@ type inviteArgs struct {
 }
 
 func (h *HiClient) handleCmdInvite(ctx context.Context, roomID id.RoomID, args inviteArgs, _ *event.RelatesTo) string {
-	_, err := h.Client.InviteUser(ctx, roomID, &mautrix.ReqInviteUser{
+	err := h.inviteUser(ctx, roomID, &mautrix.ReqInviteUser{
 		Reason: args.Reason,
 		UserID: args.UserID,
 	})

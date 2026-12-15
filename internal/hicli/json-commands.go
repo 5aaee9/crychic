@@ -276,7 +276,7 @@ func (h *JSONAPI) UpdateDelayedEvent(ctx context.Context, params *jsoncmd.Update
 func (h *JSONAPI) SetMembership(ctx context.Context, params *jsoncmd.SetMembershipParams) (err error) {
 	switch params.Action {
 	case "invite":
-		_, err = h.Client.InviteUser(ctx, params.RoomID, &mautrix.ReqInviteUser{UserID: params.UserID, Reason: params.Reason})
+		err = h.inviteUser(ctx, params.RoomID, &mautrix.ReqInviteUser{UserID: params.UserID, Reason: params.Reason})
 	case "kick":
 		_, err = h.Client.KickUser(ctx, params.RoomID, &mautrix.ReqKickUser{UserID: params.UserID, Reason: params.Reason})
 	case "ban":
