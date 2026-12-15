@@ -27,6 +27,9 @@ type DirectoryNetwork struct {
 type DirectoryNetworkFilter struct {
 	All        bool
 	InstanceID string
+	// Protocol is the bridge behind InstanceID, which can look up remote
+	// rooms by name.
+	Protocol string
 }
 
 type thirdPartyInstance struct {

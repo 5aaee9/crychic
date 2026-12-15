@@ -336,6 +336,12 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		directory.Set(paletteStatus{loading: true})
 		dirFetch.start(delay, func(ctx context.Context, post func(func())) {
 			res, err := a.matrix.SearchRoomDirectory(ctx, q, srv, net, k, since)
+			if err == nil && since == "" && k == matrix.DirectoryAnyKind {
+				// Rooms the network's bridge names lead, since the
+				// directory may not list them until they are opened.
+				bridged, _ := a.matrix.SearchBridgedRooms(ctx, net, strings.TrimSpace(q))
+				res.Rooms = mergeDirectoryRooms(bridged, res.Rooms)
+			}
 			post(func() {
 				if err != nil {
 					directory.Set(paletteStatus{err: locales.GlobalSearchPublicFailed(cx, a.inlineMatrixError(locales.For(cx), err))})
@@ -382,6 +388,11 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 			peopleStatus.Set(paletteStatus{loading: true})
 			peopleFetch.start(globalSearchDebounce, func(ctx context.Context, post func(func())) {
 				res, err := a.matrix.SearchUserDirectory(ctx, p.text)
+				if err == nil {
+					// People on bridged networks follow, best effort.
+					bridged, _ := a.matrix.SearchBridgedUsers(ctx, strings.TrimSpace(p.text))
+					res.Users = mergeDirectoryUsers(res.Users, bridged)
+				}
 				post(func() {
 					if err != nil {
 						peopleStatus.Set(paletteStatus{err: locales.GlobalSearchPeopleFailed(cx, a.inlineMatrixError(locales.For(cx), err))})
@@ -1404,7 +1415,9 @@ func (a *App) paletteDirectoryControls(
 							}
 							return a.adwContextMenuRadioItemFunc(nil, func() string { return item().network.Desc },
 								func() bool { return network.Get().InstanceID == item().network.InstanceID },
-								func() { network.Set(matrix.DirectoryNetworkFilter{InstanceID: item().network.InstanceID}) })
+								func() {
+									network.Set(matrix.DirectoryNetworkFilter{InstanceID: item().network.InstanceID, Protocol: item().network.Protocol})
+								})
 						}),
 				}}
 			},
@@ -1464,6 +1477,31 @@ func (a *App) paletteDirectoryControls(
 			}
 		},
 	}
+}
+
+// mergeDirectoryRooms lists first then the rooms of rest it lacks.
+func mergeDirectoryRooms(first, rest []matrix.DirectoryRoom) []matrix.DirectoryRoom {
+	if len(first) == 0 {
+		return rest
+	}
+	out := slices.Clone(first)
+	for _, r := range rest {
+		if !slices.ContainsFunc(first, func(f matrix.DirectoryRoom) bool { return f.RoomID == r.RoomID }) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// mergeDirectoryUsers lists first then the users of rest it lacks.
+func mergeDirectoryUsers(first, rest []matrix.DirectoryUser) []matrix.DirectoryUser {
+	out := first
+	for _, u := range rest {
+		if !slices.ContainsFunc(first, func(f matrix.DirectoryUser) bool { return f.UserID == u.UserID }) {
+			out = append(out, u)
+		}
+	}
+	return out
 }
 
 // networkMenuEntry is one row of the network menu: a protocol heading, or a
