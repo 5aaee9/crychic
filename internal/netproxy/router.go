@@ -195,13 +195,18 @@ func (s *snapshot) active() policy {
 
 func (p policy) resolve(target *url.URL) (*url.URL, bool) {
 	u := p.http
-	if strings.EqualFold(target.Scheme, "https") {
+	check := *target
+	switch {
+	case strings.EqualFold(target.Scheme, "https"), strings.EqualFold(target.Scheme, "wss"):
 		u = p.https
+		check.Scheme = "https"
+	case strings.EqualFold(target.Scheme, "ws"):
+		check.Scheme = "http"
 	}
 	if u == nil {
 		return nil, false
 	}
-	if match, _ := p.match(target); match == nil {
+	if match, _ := p.match(&check); match == nil {
 		return nil, true
 	}
 	return u, false
@@ -242,6 +247,11 @@ func (r *Router) EffectiveRoute(targetURL string) EffectiveRoute {
 
 func (r *Router) EffectiveSystemSummary(targetURL string) EffectiveRoute {
 	return r.state.Load().system.summary(config.ProxyModeSystem, targetURL)
+}
+
+func (r *Router) HasActiveProxy() bool {
+	p := r.state.Load().active()
+	return p.http != nil || p.https != nil
 }
 
 func (r *Router) IsActiveProxyDialAddr(addr string) bool {

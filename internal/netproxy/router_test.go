@@ -40,6 +40,9 @@ func TestHotSwap(t *testing.T) {
 	if got := r.EffectiveRoute(""); got.Host != "fallback:1080" || got.Source != SourceEnv {
 		t.Fatal(got)
 	}
+	if got := r.EffectiveRoute("wss://livekit.example.org"); got.Host != "fallback:1080" || got.Direct {
+		t.Fatalf("wss should use HTTPS proxy: %+v", got)
+	}
 	r.Apply(config.ProxyPrefs{Mode: "off"}, "")
 	if !r.EffectiveRoute("").Direct || r.IsActiveProxyDialAddr("env:8080") {
 		t.Fatal("off")
