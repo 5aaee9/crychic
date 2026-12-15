@@ -147,6 +147,31 @@ func TestGomuksPowerLevelMissingState(t *testing.T) {
 	}
 }
 
+func TestGomuksPollIsDisclosed(t *testing.T) {
+	sent := make(chan []byte, 1)
+	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/send/") {
+			body, _ := io.ReadAll(r.Body)
+			sent <- body
+		}
+		_, _ = io.WriteString(w, `{"event_id":"$sent"}`)
+	}))
+	if err := svc.client.DB.Room.CreateRow(t.Context(), testBotRoom); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ExecuteSlashCommand(t.Context(), testBotRoom, "/poll Lunch? 1 pizza sushi", Relation{}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case body := <-sent:
+		if poll := parsePollStart(event.EventUnstablePollStart.Type, body); poll == nil || !poll.Disclosed {
+			t.Fatalf("poll = %+v from %s", poll, body)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("poll was not sent")
+	}
+}
+
 func TestGomuksCommandPrecedenceAndLocalEcho(t *testing.T) {
 	const bot id.UserID = "@bot:example.org"
 	for _, tc := range []struct{ text, eventType, bot string }{

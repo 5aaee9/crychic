@@ -495,7 +495,7 @@ func (h *HiClient) handleCmdPoll(ctx context.Context, roomID id.RoomID, args pol
 	content := &event.PollStartEventContent{
 		RelatesTo: rel,
 		PollStart: event.PollStart{
-			Kind:          "org.matrix.msc3381.disclosed",
+			Kind:          "org.matrix.msc3381.poll.disclosed",
 			MaxSelections: args.MaxSelections,
 			Question: event.MSC1767Message{
 				Text: args.Question,
