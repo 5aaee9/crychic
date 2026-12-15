@@ -104,7 +104,7 @@ func parseServerCapabilities(caps *mautrix.RespCapabilities, media *mautrix.Resp
 		out.CanSetDisplayName = pf.canSet("displayname")
 		out.CanSetAvatar = pf.canSet("avatar_url")
 		out.CanSetTimeZone = pf.canSet(profileFieldTimeZone)
-		out.CanSetBio = pf.canSet(profileFieldBio)
+		out.CanSetBio = pf.canSet(msc.Biography.Unstable)
 		out.CanSetBanner = pf.canSet(msc.ProfileBanner.Unstable)
 	} else {
 		out.CanSetDisplayName = c.SetDisplayname.IsEnabled()

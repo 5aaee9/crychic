@@ -1,0 +1,24 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package msc
+
+import (
+	"maunium.net/go/mautrix"
+	"maunium.net/go/mautrix/event"
+)
+
+var MSC2545 = register(Proposal{Number: 2545, Title: "Image Packs (Emoticons & Stickers)", Status: Released, Spec: mautrix.SpecV119})
+
+var (
+	// RoomImagePack is the state event type of an image pack published in
+	// a room.
+	RoomImagePack = MSC2545.define(Name{Stable: event.StateImagePack.Type, Unstable: event.StateUnstableImagePack.Type, Write: WriteStable})
+	// UserImagePack is the account data type of the user's own image pack.
+	// Crychic updates the form the account already has, and creates the
+	// unstable one when it has none.
+	UserImagePack = MSC2545.define(Name{Stable: "m.image_pack", Unstable: "im.ponies.user_emotes"})
+	// ImagePackRooms is the account data type naming the room image packs
+	// the user has enabled everywhere.
+	ImagePackRooms = MSC2545.define(Name{Stable: event.AccountDataImagePackRooms.Type, Unstable: event.AccountDataUnstableImagePackRooms.Type, Write: WriteStable})
+)

@@ -33,6 +33,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/msc"
 	"crychic/internal/netfault"
 )
 
@@ -553,7 +554,7 @@ func removeReplyFallback(ctx context.Context, evt *event.Event) []byte {
 			bytes, err2 := sjson.SetBytes(bytes, "body", content.Body)
 			var err3 error
 			if perMessageProfileRemoved {
-				bytes, err3 = sjson.DeleteBytes(bytes, exgjson.Path("com.beeper.per_message_profile", "has_fallback"))
+				bytes, err3 = sjson.DeleteBytes(bytes, exgjson.Path(msc.PerMessageProfile.Unstable, "has_fallback"))
 			}
 			if err == nil && err2 == nil && err3 == nil {
 				return bytes

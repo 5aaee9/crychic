@@ -44,16 +44,6 @@ var allowedNamespaces = map[string]string{
 var allowedLiterals = []string{
 	// gomuks' own RPC field, not a Matrix identifier.
 	`internal/hicli/jsoncmd/params.go: msc4293_redact_events`,
-	// Moved here in the next commit.
-	`internal/hicli/init.go: im.ponies.emote_rooms`,
-	`internal/hicli/json-commands.go: gay.fomx.biography`,
-	`internal/hicli/slidingsync.go: im.ponies.room_emotes`,
-	`internal/hicli/sync.go: com.beeper.per_message_profile`,
-	`internal/matrix/bio.go: gay.fomx.biography`,
-	`internal/matrix/emotes.go: im.ponies.emote_rooms`,
-	`internal/matrix/emotes.go: im.ponies.room_emotes`,
-	`internal/matrix/emotes.go: im.ponies.user_emotes`,
-	`internal/matrix/link_preview.go: com.beeper.linkpreviews`,
 }
 
 // namespacedIdentifiers lists the proposal-prefixed and vendor-namespaced

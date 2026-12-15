@@ -15,17 +15,18 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/msc"
 	"crychic/internal/state"
 )
 
 var (
-	accountDataImagePack      = event.Type{Type: "m.image_pack", Class: event.AccountDataEventType}
-	accountDataUserEmotes     = event.Type{Type: "im.ponies.user_emotes", Class: event.AccountDataEventType}
-	accountDataImagePackRooms = event.Type{Type: "m.image_pack.rooms", Class: event.AccountDataEventType}
-	accountDataEmoteRooms     = event.Type{Type: "im.ponies.emote_rooms", Class: event.AccountDataEventType}
+	accountDataImagePack      = event.Type{Type: msc.UserImagePack.Stable, Class: event.AccountDataEventType}
+	accountDataUserEmotes     = event.Type{Type: msc.UserImagePack.Unstable, Class: event.AccountDataEventType}
+	accountDataImagePackRooms = event.Type{Type: msc.ImagePackRooms.Stable, Class: event.AccountDataEventType}
+	accountDataEmoteRooms     = event.Type{Type: msc.ImagePackRooms.Unstable, Class: event.AccountDataEventType}
 
-	stateImagePack  = event.Type{Type: "m.room.image_pack", Class: event.StateEventType}
-	stateRoomEmotes = event.Type{Type: "im.ponies.room_emotes", Class: event.StateEventType}
+	stateImagePack  = event.Type{Type: msc.RoomImagePack.Stable, Class: event.StateEventType}
+	stateRoomEmotes = event.Type{Type: msc.RoomImagePack.Unstable, Class: event.StateEventType}
 )
 
 // ReactionSender identifies a user who reacted with a given key on a message.

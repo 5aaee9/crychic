@@ -30,6 +30,7 @@ import (
 	"crychic/internal/hicli/cmdspec"
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/msc"
 )
 
 func (h *HiClient) handleJSONCommand(ctx context.Context, req *JSONCommand) (any, error) {
@@ -312,7 +313,7 @@ func (h *JSONAPI) GetProfile(ctx context.Context, params *jsoncmd.GetProfilePara
 		return &jsoncmd.GetProfileResponse{}, nil
 	}
 	var bio *jsoncmd.ProfileBio
-	if bioData, ok := resp.Extra["gay.fomx.biography"]; ok {
+	if bioData, ok := resp.Extra[msc.Biography.Unstable]; ok {
 		var text event.ExtensibleTextContainer
 		d, _ := json.Marshal(bioData)
 		_ = json.Unmarshal(d, &text)
@@ -358,7 +359,7 @@ func (h *JSONAPI) SetProfileField(ctx context.Context, params *jsoncmd.SetProfil
 		if err != nil {
 			return err
 		}
-		return h.Client.SetProfileField(ctx, "gay.fomx.biography", inputTextToExtensible(inputText))
+		return h.Client.SetProfileField(ctx, msc.Biography.Unstable, inputTextToExtensible(inputText))
 	}
 	return h.Client.SetProfileField(ctx, params.Field, params.Value)
 }

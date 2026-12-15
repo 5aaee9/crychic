@@ -13,9 +13,9 @@ import (
 	"golang.org/x/net/html"
 	"maunium.net/go/mautrix/format"
 	"maunium.net/go/mautrix/id"
-)
 
-const profileFieldBio = "gay.fomx.biography"
+	"crychic/internal/msc"
+)
 
 // UserBio carries display text and, only for the current account, editable input.
 type UserBio struct {
@@ -83,7 +83,7 @@ func (s *Service) SetOwnBio(ctx context.Context, bio string) error {
 		return ErrNotLoggedIn
 	}
 	// hicli handles nil as DELETE before translating the input pseudo-field.
-	params := &jsoncmd.SetProfileFieldParams{Field: profileFieldBio}
+	params := &jsoncmd.SetProfileFieldParams{Field: msc.Biography.Unstable}
 	var preview UserBio
 	if strings.TrimSpace(bio) != "" {
 		params.Field = "_gomuks_bio"

@@ -12,6 +12,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/msc"
 )
 
 func (h *HiClient) getInitialSyncRoom(ctx context.Context, room *database.Room) *jsoncmd.SyncRoom {
@@ -75,7 +76,7 @@ func (h *HiClient) getInitialSyncAccountData(ctx context.Context) (first, last m
 	last = make(map[event.Type]*database.AccountData, 1)
 	for _, data := range ad {
 		switch data.Type {
-		case "im.ponies.emote_rooms", "m.image_pack.rooms":
+		case msc.ImagePackRooms.Unstable, msc.ImagePackRooms.Stable:
 			last[event.Type{Type: data.Type, Class: event.AccountDataEventType}] = data
 		default:
 			first[event.Type{Type: data.Type, Class: event.AccountDataEventType}] = data

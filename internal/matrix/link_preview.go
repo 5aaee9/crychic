@@ -20,6 +20,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/matrix/mxlink"
+	"crychic/internal/msc"
 	"crychic/internal/state"
 )
 
@@ -207,13 +208,15 @@ func isPreviewMiss(err error) bool {
 }
 
 // parseBundledLinkPreview reads the first usable MSC4095 preview the sender
-// bundled in m.url_previews, else in the unstable com.beeper.linkpreviews.
+// bundled, in the stable form when there is one.
 // Only http(s) matched URLs count: the card opens matched_url and shows its
 // host, never og:url, so a sender cannot dress one link up as another.
 func parseBundledLinkPreview(raw []byte) *state.LinkPreview {
-	list := gjson.GetBytes(raw, "m\\.url_previews")
-	if !list.IsArray() {
-		list = gjson.GetBytes(raw, "com\\.beeper\\.linkpreviews")
+	var list gjson.Result
+	for _, key := range msc.URLPreviews.Reads() {
+		if list = gjson.GetBytes(raw, gjson.Escape(key)); list.IsArray() {
+			break
+		}
 	}
 	if !list.IsArray() {
 		return nil
