@@ -22,12 +22,58 @@ import (
 // ORG.MATRIX.MSC4140_DELAY_TOO_LARGE, also inside gjson paths and SQL.
 var mscIdentifier = regexp.MustCompile(`[\w.\\-]*(?i:msc)[0-9]{3,}[\w.\\-]*`)
 
-// allowedLiterals are proposal-prefixed identifiers in string literals and
-// struct tags outside this package, as "path: identifier". The list only
-// shrinks.
+// vendorIdentifier matches reverse-DNS namespaced identifiers such as
+// im.ponies.room_emotes or io.element.synapse.soft_failed: a top-level
+// domain, then a domain label, then at least one more label. Host names
+// such as api.example.com end in a top-level domain and do not match.
+var (
+	vendorIdentifier = regexp.MustCompile(`\b([a-z]{2,})\.[a-z0-9-]+\.[\w.-]*\w`)
+	topLevelDomains  = strings.Fields(`com org net io im dev app chat page moe gay fi uk us de fr nl eu me
+		xyz so sh rs ai cc ca ch at be se no dk pl cz jp cn tw kr ru info tech social club space
+		computer systems network zone gg tv to co is it es pt au nz in br ee lv lt fyi link`)
+)
+
+// allowedNamespaces are vendor namespaces that may appear anywhere.
+var allowedNamespaces = map[string]string{
+	"moe.crychic.": "Crychic's own local markers, never sent to other clients",
+	"org.gnome.":   "GSettings schemas, not Matrix",
+}
+
+// allowedLiterals are namespaced identifiers in string literals and struct
+// tags outside this package, as "path: identifier". The list only shrinks.
 var allowedLiterals = []string{
 	// gomuks' own RPC field, not a Matrix identifier.
 	`internal/hicli/jsoncmd/params.go: msc4293_redact_events`,
+	// Moved here in the next commit.
+	`internal/hicli/init.go: im.ponies.emote_rooms`,
+	`internal/hicli/json-commands.go: gay.fomx.biography`,
+	`internal/hicli/slidingsync.go: im.ponies.room_emotes`,
+	`internal/hicli/sync.go: com.beeper.per_message_profile`,
+	`internal/matrix/bio.go: gay.fomx.biography`,
+	`internal/matrix/emotes.go: im.ponies.emote_rooms`,
+	`internal/matrix/emotes.go: im.ponies.room_emotes`,
+	`internal/matrix/emotes.go: im.ponies.user_emotes`,
+	`internal/matrix/link_preview.go: com.beeper.linkpreviews`,
+}
+
+// namespacedIdentifiers lists the proposal-prefixed and vendor-namespaced
+// identifiers in a string literal's source text.
+func namespacedIdentifiers(lit string) []string {
+	idents := mscIdentifier.FindAllString(lit, -1)
+	for _, m := range vendorIdentifier.FindAllStringSubmatch(strings.ReplaceAll(lit, "\\", ""), -1) {
+		labels := strings.Split(m[0], ".")
+		if !slices.Contains(topLevelDomains, m[1]) || slices.Contains(topLevelDomains, labels[len(labels)-1]) {
+			continue
+		}
+		allowed := false
+		for prefix := range allowedNamespaces {
+			allowed = allowed || strings.HasPrefix(m[0], prefix)
+		}
+		if !allowed && !slices.ContainsFunc(idents, func(s string) bool { return strings.Contains(strings.ReplaceAll(s, "\\", ""), m[0]) }) {
+			idents = append(idents, m[0])
+		}
+	}
+	return idents
 }
 
 // sourceFile is a non-test Go file of the module outside this package.
@@ -69,13 +115,34 @@ func moduleSources(t *testing.T) []sourceFile {
 	return files
 }
 
-func TestProposalIdentifiersLiveHere(t *testing.T) {
+func TestAllowedNamespacesInUse(t *testing.T) {
+	used := make(map[string]bool)
+	for _, src := range moduleSources(t) {
+		ast.Inspect(src.file, func(n ast.Node) bool {
+			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+				for prefix := range allowedNamespaces {
+					used[prefix] = used[prefix] || strings.Contains(lit.Value, prefix)
+				}
+			}
+			return true
+		})
+	}
+	for prefix := range allowedNamespaces {
+		if !used[prefix] {
+			t.Errorf("stale allowedNamespaces entry: %s", prefix)
+		}
+	}
+}
+
+func TestNamespacedIdentifiersLiveHere(t *testing.T) {
 	var found []string
 	for _, src := range moduleSources(t) {
 		ast.Inspect(src.file, func(n ast.Node) bool {
 			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
-				for _, ident := range mscIdentifier.FindAllString(lit.Value, -1) {
-					found = append(found, src.rel+": "+ident)
+				for _, ident := range namespacedIdentifiers(lit.Value) {
+					if !slices.Contains(found, src.rel+": "+ident) {
+						found = append(found, src.rel+": "+ident)
+					}
 				}
 			}
 			return true
@@ -83,7 +150,7 @@ func TestProposalIdentifiersLiveHere(t *testing.T) {
 	}
 	for _, lit := range found {
 		if !slices.Contains(allowedLiterals, lit) {
-			t.Errorf("%s: declare the identifier with define in internal/msc/mscNNNN.go and use the msc.Name, so its stable and unstable forms live in one place", lit)
+			t.Errorf("%s: declare the identifier with define in internal/msc (mscNNNN.go for a proposal, vendor_*.go for a vendor extension) and use the msc.Name, so its forms live in one place", lit)
 		}
 	}
 	for _, lit := range allowedLiterals {

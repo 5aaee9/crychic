@@ -56,6 +56,10 @@ func TestSearchIndex(t *testing.T) {
 	english := storeMessage(t, db, "!a:example.org", 2, "plain english release notes")
 	glued := storeMessage(t, db, "!b:example.org", 3, "用NSGo写的客户端")
 	later := storeMessage(t, db, "!a:example.org", 4, "北京见")
+	softFailed := storeMessage(t, db, "!a:example.org", 5, "北京 soft failed")
+	if _, err := sqlDB.Exec(`UPDATE event SET unsigned = '{"io.element.synapse.soft_failed":true}' WHERE rowid = ?`, softFailed); err != nil {
+		t.Fatal(err)
+	}
 
 	search := func(query string, rooms []id.RoomID) []database.EventRowID {
 		t.Helper()

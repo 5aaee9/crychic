@@ -63,7 +63,7 @@ func queryThreadAggregates(
 	if db == nil || len(roots) == 0 {
 		return nil, nil
 	}
-	args := []any{self, self, roomID}
+	args := []any{self, self, roomID, msc.SoftFailed.Unstable}
 	var q strings.Builder
 	// SQLite takes the bare rowid column from the row holding MAX(timestamp),
 	// so the query must keep a single min/max aggregate.
@@ -75,7 +75,7 @@ func queryThreadAggregates(
 		FROM event t
 		WHERE t.room_id = ? AND t.relation_type = 'm.thread'
 			AND t.redacted_by IS NULL
-			AND t.unsigned ->> 'io.element.synapse.soft_failed' IS NULL
+			AND t.unsigned ->> ? IS NULL
 			AND t.relates_to IN (`)
 	for i, root := range roots {
 		if i > 0 {

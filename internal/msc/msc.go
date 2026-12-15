@@ -1,10 +1,11 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package msc names the Matrix spec proposals (MSCs) Crychic implements and
-// the identifiers they define. Each identifier's stable and unstable forms
-// are declared here once, in the file of its proposal, so code elsewhere
-// never spells a proposal-prefixed name.
+// Package msc names the Matrix spec proposals (MSCs) Crychic implements, the
+// other implementations whose extensions it uses, and the identifiers they
+// define. Each identifier's stable and unstable forms are declared here once,
+// in the file of its proposal or vendor, so code elsewhere never spells a
+// namespaced name.
 package msc
 
 import (
@@ -78,6 +79,25 @@ func (p *Proposal) feature(flag string) mautrix.UnstableFeature {
 	return f
 }
 
+// Vendor is an implementation whose own extensions, defined by no MSC,
+// Crychic reads or writes.
+type Vendor struct {
+	Name string
+	// Tracker is the vendor's issue tracker, as owner/repo.
+	Tracker string
+}
+
+func vendor(name, tracker string) *Vendor {
+	return &Vendor{Name: name, Tracker: tracker}
+}
+
+// define declares n as one of v's extensions. Extensions have only an
+// unstable form.
+func (v *Vendor) define(n Name) Name {
+	n.Vendor = v
+	return n
+}
+
 // Write is which forms of a Name Crychic writes.
 type Write uint8
 
@@ -90,11 +110,13 @@ const (
 	WriteBoth
 )
 
-// Name is an identifier a proposal defines, such as an event type, a
-// content, capability or profile field key, an error code or an endpoint
-// prefix. Either form is empty when the proposal defines none.
+// Name is an identifier a proposal or vendor defines, such as an event type,
+// a content, unsigned, capability or profile field key, an error code or an
+// endpoint prefix. Either form is empty when its origin defines none. Exactly
+// one of MSC and Vendor is set.
 type Name struct {
 	MSC      *Proposal
+	Vendor   *Vendor
 	Stable   string
 	Unstable string
 	Write    Write

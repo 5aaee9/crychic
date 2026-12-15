@@ -132,6 +132,10 @@ func TestQueryThreadAggregates(t *testing.T) {
 	latest1 := storeThreadEvent(t, db, "$b", alice, "$root1", 3000, false)
 	storeThreadEvent(t, db, "$gone", alice, "$root1", 4000, true)
 	storeThreadEvent(t, db, "$spam", ignored, "$root1", 5000, false)
+	softFailed := storeThreadEvent(t, db, "$soft", alice, "$root1", 6000, false)
+	if _, err := sqlDB.Exec(`UPDATE event SET unsigned = '{"io.element.synapse.soft_failed":true}' WHERE rowid = ?`, softFailed); err != nil {
+		t.Fatal(err)
+	}
 	latest2 := storeThreadEvent(t, db, "$c", alice, "$root2", 2500, false)
 	storeThreadEvent(t, db, "$d", alice, "$root3", 2600, false)
 	latest3 := storeThreadEvent(t, db, "$e", self, "$root3", 2700, false)

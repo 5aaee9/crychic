@@ -9,6 +9,8 @@ import (
 
 	"crychic/internal/hicli/database"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/msc"
 )
 
 // searchEventRowIDs returns the newest messages, at most limit, that hold
@@ -28,7 +30,8 @@ func searchEventRowIDs(ctx context.Context, db *sql.DB, query string, roomIDs []
 		args = append(args, match)
 	}
 	q := `SELECT rowid FROM event WHERE ` + cond + `
-		AND redacted_by IS NULL AND unsigned ->> 'io.element.synapse.soft_failed' IS NULL`
+		AND redacted_by IS NULL AND unsigned ->> ? IS NULL`
+	args = append(args, msc.SoftFailed.Unstable)
 	filter, args := database.SearchRoomFilter(roomIDs, args)
 	q += " AND " + filter
 	q += ` ORDER BY timestamp DESC LIMIT ?`

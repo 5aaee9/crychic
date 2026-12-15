@@ -25,6 +25,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/cmdspec"
+	"crychic/internal/msc"
 )
 
 const (
@@ -199,7 +200,8 @@ func (eq *EventQuery) Search(
 		args = append(args, maxTime.UnixMilli())
 	}
 	if !includeRedacted {
-		wheres = append(wheres, "redacted_by IS NULL AND unsigned->>'io.element.synapse.soft_failed' IS NULL")
+		wheres = append(wheres, "redacted_by IS NULL AND unsigned->>? IS NULL")
+		args = append(args, msc.SoftFailed.Unstable)
 	}
 	if len(wheres) == 0 {
 		return nil, fmt.Errorf("at least one filter must be provided")

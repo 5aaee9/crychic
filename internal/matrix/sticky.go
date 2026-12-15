@@ -65,8 +65,8 @@ func stickyUntil(evt *database.Event, receivedAt time.Time, fresh bool) time.Tim
 			break
 		}
 	}
-	softFailed := unsigned.Get(`io\.element\.synapse\.soft_failed`).Bool()
-	spammy := unsigned.Get(`io\.element\.synapse\.policy_server_spammy`).Bool()
+	softFailed := unsigned.Get(gjson.Escape(msc.SoftFailed.Unstable)).Bool()
+	spammy := unsigned.Get(gjson.Escape(msc.PolicyServerSpammy.Unstable)).Bool()
 	// The homeserver omits the remaining time once the event is no longer
 	// sticky, so its absence means expired, not unknown.
 	if softFailed || spammy || remaining <= 0 {
