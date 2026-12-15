@@ -183,3 +183,42 @@ func TestMessageSourceRedactedStripsContentAndDecryptedPayload(t *testing.T) {
 		}
 	}
 }
+
+func TestMessageSourceShowsLatestEdit(t *testing.T) {
+	s := &Service{eventCache: newEventLRU(16)}
+	s.eventCache.Put(1, &database.Event{
+		RowID: 1, ID: "$plain", RoomID: "!room:x.org", Sender: "@alice:x.org", Type: "m.room.message",
+		Content:       json.RawMessage(`{"msgtype":"m.text","body":"OLD","m.relates_to":{"m.in_reply_to":{"event_id":"$parent"}}}`),
+		LastEditRowID: 2,
+	})
+	s.eventCache.Put(2, &database.Event{
+		RowID: 2, ID: "$edit", RoomID: "!room:x.org", Sender: "@alice:x.org", Type: "m.room.message",
+		Content: json.RawMessage(`{"body":"* NEW","m.new_content":{"msgtype":"m.text","body":"NEW"},"m.relates_to":{"rel_type":"m.replace","event_id":"$plain"}}`),
+	})
+	s.eventCache.Put(3, &database.Event{
+		RowID: 3, ID: "$enc", RoomID: "!room:x.org", Sender: "@alice:x.org", Type: "m.room.encrypted",
+		Content:       json.RawMessage(`{"algorithm":"m.megolm.v1.aes-sha2","ciphertext":"CIPHER"}`),
+		DecryptedType: "m.room.message", Decrypted: json.RawMessage(`{"msgtype":"m.text","body":"OLD"}`),
+		LastEditRowID: 4,
+	})
+	s.eventCache.Put(4, &database.Event{
+		RowID: 4, ID: "$encedit", RoomID: "!room:x.org", Sender: "@alice:x.org", Type: "m.room.encrypted",
+		DecryptedType: "m.room.message",
+		Decrypted:     json.RawMessage(`{"body":"* NEW","m.new_content":{"msgtype":"m.text","body":"NEW"},"m.relates_to":{"rel_type":"m.replace","event_id":"$enc"}}`),
+	})
+
+	src := s.GetMessageSource(context.Background(), "!room:x.org", "$plain")
+	if src == nil || strings.Contains(src.OriginalJSON, "OLD") || !strings.Contains(src.OriginalJSON, `"body": "NEW"`) || !strings.Contains(src.OriginalJSON, "$parent") {
+		t.Fatalf("plain source = %+v, want the edited body with the original relation", src)
+	}
+	src = s.GetMessageSource(context.Background(), "!room:x.org", "$enc")
+	if src == nil || strings.Contains(src.DecryptedJSON, "OLD") || !strings.Contains(src.DecryptedJSON, `"body": "NEW"`) {
+		t.Fatalf("encrypted source = %+v, want the edited decrypted body", src)
+	}
+
+	s.markCachedEventRedacted("$encedit", "$red")
+	src = s.GetMessageSource(context.Background(), "!room:x.org", "$enc")
+	if src == nil || !strings.Contains(src.DecryptedJSON, `"body": "OLD"`) {
+		t.Fatalf("source = %+v, want the original body once the edit is redacted", src)
+	}
+}

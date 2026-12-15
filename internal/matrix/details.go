@@ -731,7 +731,11 @@ func (s *Service) GetMessageSource(ctx context.Context, roomID id.RoomID, eventI
 			origEnv["unsigned"] = unsigned
 		}
 	} else {
-		origEnv["content"] = decodeJSONForDisplay(ev.Content)
+		content := ev.Content
+		if !src.Encrypted {
+			content = s.editedContentForDisplay(ev, evType, content)
+		}
+		origEnv["content"] = decodeJSONForDisplay(content)
 		sticky := stickyEnvelope(ev.StickyDuration.Duration)
 		if sticky != nil {
 			origEnv[stickyEnvelopeKey] = sticky
@@ -749,7 +753,7 @@ func (s *Service) GetMessageSource(ctx context.Context, roomID id.RoomID, eventI
 			"sender":           ev.Sender,
 			"type":             evType,
 			"origin_server_ts": ev.Timestamp.UnixMilli(),
-			"content":          decodeJSONForDisplay(ev.Decrypted),
+			"content":          decodeJSONForDisplay(s.editedContentForDisplay(ev, evType, ev.Decrypted)),
 		}
 		// The sticky object sits outside the encrypted payload, so it is
 		// part of the event either way.
@@ -760,6 +764,38 @@ func (s *Service) GetMessageSource(ctx context.Context, roomID id.RoomID, eventI
 	}
 
 	return src
+}
+
+// editedContentForDisplay is content with the latest edit's m.new_content
+// applied, as the timeline shows it, or content when there is no usable edit.
+func (s *Service) editedContentForDisplay(ev *database.Event, evType string, content json.RawMessage) json.RawMessage {
+	if ev.LastEditRowID == 0 || (evType != event.EventMessage.Type && evType != event.EventSticker.Type) {
+		return content
+	}
+	edit := s.lastEditOf(ev)
+	if edit == nil || edit.RedactedBy != "" {
+		return content
+	}
+	editRaw := edit.Content
+	if len(edit.Decrypted) > 0 {
+		editRaw = edit.Decrypted
+	}
+	var e struct {
+		NewContent json.RawMessage `json:"m.new_content"`
+	}
+	var orig map[string]json.RawMessage
+	if json.Unmarshal(editRaw, &e) != nil || len(e.NewContent) == 0 || json.Unmarshal(content, &orig) != nil {
+		return content
+	}
+	edited, err := applyEdit(orig, e.NewContent)
+	if err != nil {
+		return content
+	}
+	out, err := marshalVerbatim(edited)
+	if err != nil {
+		return content
+	}
+	return out
 }
 
 var redactedContentAllowedKeys = map[string][]string{
