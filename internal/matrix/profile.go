@@ -5,11 +5,13 @@ package matrix
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"crychic/internal/hicli/jsoncmd"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/msc"
 	"crychic/internal/state"
 )
 
@@ -77,6 +79,23 @@ func (s *Service) setOwnProfileField(ctx context.Context, params *jsoncmd.SetPro
 		return err
 	}
 	s.storeProfile(s.ownUserID(), update)
+	return nil
+}
+
+// clearUnwrittenProfileForms removes the forms of name that Crychic reads
+// but does not write. Readers may prefer one of them, so a stale value there
+// would hide the one just written. Only other clients set them, so a missing
+// field is fine.
+func (s *Service) clearUnwrittenProfileForms(ctx context.Context, name msc.Name) error {
+	written := name.Writes()
+	for _, field := range name.Reads() {
+		if slices.Contains(written, field) {
+			continue
+		}
+		if err := s.client.API.SetProfileField(ctx, &jsoncmd.SetProfileFieldParams{Field: field}); err != nil && !isNotFound(err) {
+			return err
+		}
+	}
 	return nil
 }
 

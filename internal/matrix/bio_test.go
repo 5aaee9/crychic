@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -26,8 +27,10 @@ func TestBiographySharesProfileWithTimeZone(t *testing.T) {
 				{"mimetype":"text/html","body":"<strong>Hi</strong> &amp; bye"},
 				{"mimetype":"text/x-gomuks-input","body":"**Hi** & bye"}]}}`)
 		case "/_matrix/client/v3/profile/@bob:example.org":
-			_, _ = io.WriteString(w, `{"m.tz":"Europe/London","gay.fomx.biography":{"m.text":[
-				{"body":"<hello>\nworld"},{"mimetype":"text/x-gomuks-input","body":"private"}]}}`)
+			// The stable field wins over the unstable one.
+			_, _ = io.WriteString(w, `{"m.tz":"Europe/London","m.biography":{"m.text":[
+				{"body":"<hello>\nworld"},{"mimetype":"text/x-gomuks-input","body":"private"}]},
+				"gay.fomx.biography":{"m.text":[{"body":"stale"}]}}`)
 		default:
 			t.Errorf("unexpected request: %s", r.URL)
 		}
@@ -53,13 +56,16 @@ func TestBiographySharesProfileWithTimeZone(t *testing.T) {
 }
 
 func TestSetAndClearOwnBio(t *testing.T) {
-	const path = "/_matrix/client/v3/profile/@alice:example.org/gay.fomx.biography"
-	var methods []string
+	const prefix = "/_matrix/client/v3/profile/@alice:example.org/"
+	var requests []string
 	var profile map[string]event.ExtensibleTextContainer
 	svc, st := tzTestService(t, func(w http.ResponseWriter, r *http.Request) {
-		methods = append(methods, r.Method)
-		if r.URL.Path != path {
-			t.Errorf("unexpected field: %s", r.URL.Path)
+		requests = append(requests, r.Method+" "+strings.TrimPrefix(r.URL.Path, prefix))
+		if r.URL.Path == prefix+"m.biography" {
+			// Only other clients set the stable field.
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = io.WriteString(w, `{"errcode":"M_NOT_FOUND","error":"no such field"}`)
+			return
 		}
 		if r.Method == http.MethodPut {
 			if err := json.NewDecoder(r.Body).Decode(&profile); err != nil {
@@ -93,8 +99,9 @@ func TestSetAndClearOwnBio(t *testing.T) {
 	if err != nil || bio != (UserBio{}) || st.Account.Bio != "" || st.Account.BioHTML != "" {
 		t.Fatalf("cleared bio: %+v, %v", bio, err)
 	}
-	if strings.Join(methods, ",") != "PUT,DELETE" || changes != 2 {
-		t.Fatalf("requests=%v, notifications=%d", methods, changes)
+	want := []string{"PUT gay.fomx.biography", "DELETE m.biography", "DELETE gay.fomx.biography", "DELETE m.biography"}
+	if !slices.Equal(requests, want) || changes != 2 {
+		t.Fatalf("requests=%q, notifications=%d", requests, changes)
 	}
 }
 

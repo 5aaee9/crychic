@@ -82,21 +82,35 @@ func (s *Service) SetOwnBio(ctx context.Context, bio string) error {
 	if s.client.Client.UserID == "" {
 		return ErrNotLoggedIn
 	}
-	// hicli handles nil as DELETE before translating the input pseudo-field.
-	params := &jsoncmd.SetProfileFieldParams{Field: msc.Biography.Unstable}
-	var preview UserBio
-	if strings.TrimSpace(bio) != "" {
-		params.Field = "_gomuks_bio"
-		params.Value, _ = json.Marshal(bio)
-		// PUT returns no rendered content. Preview locally until the next GET.
-		rendered := format.RenderMarkdown(bio, true, false)
-		body := rendered.FormattedBody
-		if body == "" {
-			body = strings.ReplaceAll(html.EscapeString(bio), "\n", "<br/>")
+	if strings.TrimSpace(bio) == "" {
+		// hicli handles nil as DELETE.
+		for _, field := range msc.Biography.Writes() {
+			if err := s.setOwnProfileField(ctx, &jsoncmd.SetProfileFieldParams{Field: field}, userProfile{bio: &UserBio{}}); err != nil {
+				return classifyBioError(err)
+			}
 		}
-		preview = userBio(body, bio)
+		return classifyBioError(s.clearUnwrittenProfileForms(ctx, msc.Biography))
 	}
-	err := s.setOwnProfileField(ctx, params, userProfile{bio: &preview})
+	// hicli renders the input pseudo-field into every written form. PUT
+	// returns no rendered content, so preview locally until the next GET.
+	params := &jsoncmd.SetProfileFieldParams{Field: "_gomuks_bio"}
+	params.Value, _ = json.Marshal(bio)
+	rendered := format.RenderMarkdown(bio, true, false)
+	body := rendered.FormattedBody
+	if body == "" {
+		body = strings.ReplaceAll(html.EscapeString(bio), "\n", "<br/>")
+	}
+	preview := userBio(body, bio)
+	if err := s.setOwnProfileField(ctx, params, userProfile{bio: &preview}); err != nil {
+		return classifyBioError(err)
+	}
+	if err := s.clearUnwrittenProfileForms(ctx, msc.Biography); err != nil {
+		s.log.Warn().Err(err).Msg("Biography set, but a stale biography in another profile field remains")
+	}
+	return nil
+}
+
+func classifyBioError(err error) error {
 	if isEndpointUnsupported(err, http.StatusMethodNotAllowed) {
 		return ErrBioUnsupported
 	}

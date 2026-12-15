@@ -313,7 +313,13 @@ func (h *JSONAPI) GetProfile(ctx context.Context, params *jsoncmd.GetProfilePara
 		return &jsoncmd.GetProfileResponse{}, nil
 	}
 	var bio *jsoncmd.ProfileBio
-	if bioData, ok := resp.Extra[msc.Biography.Unstable]; ok {
+	var bioData any
+	for _, field := range msc.Biography.Reads() {
+		if bioData = resp.Extra[field]; bioData != nil {
+			break
+		}
+	}
+	if bioData != nil {
 		var text event.ExtensibleTextContainer
 		d, _ := json.Marshal(bioData)
 		_ = json.Unmarshal(d, &text)
@@ -359,7 +365,12 @@ func (h *JSONAPI) SetProfileField(ctx context.Context, params *jsoncmd.SetProfil
 		if err != nil {
 			return err
 		}
-		return h.Client.SetProfileField(ctx, msc.Biography.Unstable, inputTextToExtensible(inputText))
+		for _, field := range msc.Biography.Writes() {
+			if err = h.Client.SetProfileField(ctx, field, inputTextToExtensible(inputText)); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
 	return h.Client.SetProfileField(ctx, params.Field, params.Value)
 }

@@ -76,6 +76,9 @@ func (s *Service) SetOwnBanner(ctx context.Context, filePath, filename, mimeHint
 			return classifyBannerError(err)
 		}
 	}
+	if err := s.clearUnwrittenProfileForms(ctx, msc.ProfileBanner); err != nil {
+		s.log.Warn().Err(err).Msg("Banner set, but a stale banner in another profile field remains")
+	}
 	return nil
 }
 
@@ -89,22 +92,12 @@ func (s *Service) ClearOwnBanner(ctx context.Context) error {
 		return ErrNotLoggedIn
 	}
 	empty := id.ContentURIString("")
-	written := msc.ProfileBanner.Writes()
-	for _, field := range written {
+	for _, field := range msc.ProfileBanner.Writes() {
 		if err := s.setOwnProfileField(ctx, &jsoncmd.SetProfileFieldParams{Field: field}, userProfile{banner: &empty}); err != nil {
 			return classifyBannerError(err)
 		}
 	}
-	// Other keys are only ever set by other clients; a missing field is fine.
-	for _, field := range msc.ProfileBanner.Reads() {
-		if slices.Contains(written, field) {
-			continue
-		}
-		if err := s.client.API.SetProfileField(ctx, &jsoncmd.SetProfileFieldParams{Field: field}); err != nil && !isNotFound(err) {
-			return classifyBannerError(err)
-		}
-	}
-	return nil
+	return classifyBannerError(s.clearUnwrittenProfileForms(ctx, msc.ProfileBanner))
 }
 
 func classifyBannerError(err error) error {
