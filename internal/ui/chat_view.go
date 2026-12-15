@@ -1464,6 +1464,16 @@ func (v *chatView) installModelWith(model *chatTimelineModel, opts chatInstallOp
 			clampIfNoAnchor: true,
 		})
 	}
+	// The scroll view still holds the offset of the timeline shown before.
+	// Left to the platform, it clamps that offset to this content and
+	// reports the clamp as a user scroll, which cancels a pending restore.
+	// Until the platform reports an offset for this timeline, set it here
+	// so its report is an echo.
+	if scrollTo == nil && !scheduleRetarget && !v.hasPlatformScroll && !v.hasExpectedY {
+		if y, ok := v.issueScrollToLocked(v.scrollY, false); ok {
+			scrollTo = &y
+		}
+	}
 
 	prof := v.prof
 	totalH := v.layout.TotalHeight()

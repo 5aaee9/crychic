@@ -1335,3 +1335,62 @@ func TestChatViewPublishWindowFastPathUpdatesOffsetsWithoutRebuildingGroups(t *t
 		t.Fatalf("window shift to top failed full publish: pubFirst=%d rowSnaps=%d", shiftedFirst, snapsAfterShift)
 	}
 }
+
+func TestChatViewAsyncRestoreSetsOffsetSoPlatformClampIsNoUserScroll(t *testing.T) {
+	t0 := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
+	rid := id.RoomID("!async-offset:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Test"}
+		for i := range 30 {
+			s.Timelines[rid] = append(s.Timelines[rid], &state.Message{
+				EventID: id.EventID(fmt.Sprintf("$m%d", i)), RoomID: rid,
+				Sender: "@bob:example.org", SenderName: "Bob", Timestamp: t0.Add(time.Duration(i) * time.Minute),
+				Body: fmt.Sprintf("message %d", i),
+			})
+		}
+		// The saved anchor is older than the loaded window, so restoring it waits for a load.
+		s.ReadPositions[rid] = state.ReadPosition{EventID: "$m29", Timestamp: t0.Add(29 * time.Minute), ScrollAnchorID: "$older"}
+		s.TimelineRev[rid] = 1
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	cv := newChatView(a)
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	cv.loadMessageContextFn = func(context.Context, id.RoomID, id.EventID) bool {
+		<-release
+		return false
+	}
+	var root *core.Scope
+	nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		root = cx
+		a.scopeMu.Lock()
+		a.rootCx = cx
+		a.scopeMu.Unlock()
+		a.rev = core.NewSignal(cx, uint64(0))
+		a.selectedRoom = core.NewSignal(cx, rid)
+		cv.BindSignals(cx)
+		cv.OnLayout(cx, core.Bounds{Size: core.Size{Width: 800, Height: 600}})
+		cx.Effect(func() { cv.SyncFromStore(cx) })
+		return core.View{}
+	}, nsgotest.Size(800, 600))
+
+	if cv.IsRestored() {
+		t.Fatal("restore finished before the anchor loaded")
+	}
+	cv.mu.Lock()
+	expected, y := cv.hasExpectedY, cv.expectedY
+	totalH := cv.layout.TotalHeight()
+	cv.mu.Unlock()
+	if !expected {
+		t.Fatal("the first install of a timeline set no offset")
+	}
+	// The platform reports the offset it was told, clamped to the new content.
+	cv.OnScroll(root, core.ScrollEvent{Offset: core.Point{Y: y}, ContentSize: core.Size{Height: totalH}, Size: core.Size{Width: 800, Height: 600}})
+	if cv.IsRestored() {
+		t.Fatal("the platform's report cancelled the pending restore as a user scroll")
+	}
+}
