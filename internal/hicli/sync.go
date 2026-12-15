@@ -105,6 +105,7 @@ func (h *HiClient) preProcessSyncResponse(ctx context.Context, resp *mautrix.Res
 					Type:      unhandledDecrypted.Type,
 					Content:   unhandledDecrypted.Content.VeryRaw,
 					Encrypted: true,
+					SenderKey: unhandledDecrypted.SenderKey,
 				})
 			}
 		case *event.RoomKeyWithheldEventContent:

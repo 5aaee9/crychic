@@ -71,6 +71,8 @@ type SyncToDevice struct {
 	Type      event.Type      `json:"type"`
 	Content   json.RawMessage `json:"content"`
 	Encrypted bool            `json:"encrypted"`
+	// SenderKey is the sending device's Curve25519 key, set on Olm-encrypted events.
+	SenderKey id.SenderKey `json:"sender_key,omitempty"`
 }
 
 type SyncComplete struct {
