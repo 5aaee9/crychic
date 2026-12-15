@@ -58,7 +58,6 @@ type App struct {
 	activeAccountID   *core.Signal[string]
 	addingAccount     *core.Signal[bool]
 	accountRev        *core.Signal[uint64]
-	accountSwitchGen  uint64
 	pendingCommitBusy bool
 
 	initialRoom id.RoomID

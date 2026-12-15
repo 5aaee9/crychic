@@ -81,6 +81,32 @@ func newMultiAccountTestApp(t *testing.T) (*App, *matrix.AccountManager, *matrix
 	return a, mgr, sessA, sessB, drv
 }
 
+func TestMultiAccountManagerSwitchPreservesDraft(t *testing.T) {
+	a, mgr, alice, bob, drv := newMultiAccountTestApp(t)
+	drv.Press("text:Alpha Room")
+	drv.Advance(roomOpenHoldMax)
+	drv.Settle()
+	a.composer.text.Set("alice draft")
+	if _, err := mgr.SwitchAccount(bob.ID); err != nil {
+		t.Fatal(err)
+	}
+	drv.Settle()
+	if a.store != bob.Store || a.composer.text.GetUntracked() != "" {
+		t.Fatal("manager switch did not isolate Bob's workspace")
+	}
+	if !a.switchAccount(alice.ID) {
+		t.Fatal("switch back failed")
+	}
+	if got := a.composer.text.GetUntracked(); got != "alice draft" {
+		t.Fatalf("restored draft: %q", got)
+	}
+	a.composer.text.Set("updated draft")
+	drv.Settle()
+	if got := a.composer.text.GetUntracked(); got != "updated draft" {
+		t.Fatalf("queued activation replaced draft: %q", got)
+	}
+}
+
 func TestMultiAccountSwitcherSwitchesAndIsolatesState(t *testing.T) {
 	a, _, sessA, sessB, drv := newMultiAccountTestApp(t)
 

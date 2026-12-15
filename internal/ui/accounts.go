@@ -136,9 +136,19 @@ func (a *App) BindAccountManager(mgr *matrix.AccountManager) {
 			}
 		})
 	})
+	mgr.SetOnActiveChanged(func(_, next string) {
+		if next == "" {
+			return
+		}
+		a.postToRoot(func(*core.Scope) {
+			if mgr.ActiveAccountID() == next && a.activeAccountKey() != next {
+				a.reconcileActiveSession()
+			}
+		})
+	})
 	mgr.SetOnSessionExpired(func(accountID string, userID id.UserID) {
 		a.postToRoot(func(cx *core.Scope) {
-			a.reconcileActiveSession(cx)
+			a.reconcileActiveSession()
 			label := string(userID)
 			if label == "" {
 				label = locales.CommonUser(cx)
@@ -565,18 +575,7 @@ func (a *App) switchAccount(accountID string) bool {
 	if err != nil || sess == nil {
 		return false
 	}
-	a.accountSwitchGen++
-	a.closeAccountModals()
-	if a.chatView != nil {
-		a.chatView.ResetForAccountSwitch()
-	}
-	a.bindSession(sess, true)
-	if a.accountRev != nil {
-		a.accountRev.Update(func(n uint64) uint64 { return n + 1 })
-	}
-	if a.rev != nil {
-		a.rev.Update(func(n uint64) uint64 { return n + 1 })
-	}
+	a.activateSession(sess, true)
 	return true
 }
 
@@ -692,12 +691,13 @@ func (a *App) handlePendingStateChange(cx *core.Scope, pending *matrix.AccountSe
 	if a.addingAccount != nil {
 		a.addingAccount.Set(false)
 	}
-	a.accountSwitchGen++
+	a.activateSession(sess, true)
+}
+
+func (a *App) activateSession(sess *matrix.AccountSession, restoreWorkspace bool) {
 	a.closeAccountModals()
-	if a.chatView != nil {
-		a.chatView.ResetForAccountSwitch()
-	}
-	a.bindSession(sess, true)
+	a.chatView.ResetForAccountSwitch()
+	a.bindSession(sess, restoreWorkspace)
 	if a.accountRev != nil {
 		a.accountRev.Update(func(n uint64) uint64 { return n + 1 })
 	}
@@ -706,50 +706,25 @@ func (a *App) handlePendingStateChange(cx *core.Scope, pending *matrix.AccountSe
 	}
 }
 
-// reconcileActiveSession aligns App's bound session after a background logout
-// or session expiration removed an account.
-func (a *App) reconcileActiveSession(cx *core.Scope) {
-	if a.accounts == nil {
-		return
-	}
-	next := a.accounts.ActiveSession()
-	if next != nil {
-		if a.activeAccountKey() != next.ID {
-			a.accountSwitchGen++
-			a.closeAccountModals()
-			if a.chatView != nil {
-				a.chatView.ResetForAccountSwitch()
+func (a *App) reconcileActiveSession() {
+	if next := a.accounts.ActiveSession(); next != nil {
+		if prev := a.activeAccountKey(); prev != next.ID {
+			if a.accounts.Session(prev) != nil {
+				a.snapshotAccountWorkspace(prev)
 			}
-			a.bindSession(next, true)
-		}
-		if a.accountRev != nil {
-			a.accountRev.Update(func(n uint64) uint64 { return n + 1 })
-		}
-		if a.rev != nil {
-			a.rev.Update(func(n uint64) uint64 { return n + 1 })
+			a.activateSession(next, true)
 		}
 		return
 	}
 	// No signed-in accounts remain: prepare a fresh login session.
-	a.accountSwitchGen++
-	a.closeAccountModals()
 	if a.addingAccount != nil {
 		a.addingAccount.Set(false)
-	}
-	if a.chatView != nil {
-		a.chatView.ResetForAccountSwitch()
 	}
 	go func() {
 		pending, _ := a.accounts.EnsureLoginSession(context.Background())
 		a.postToRoot(func(*core.Scope) {
-			if pending != nil {
-				a.bindSession(pending, false)
-			}
-			if a.accountRev != nil {
-				a.accountRev.Update(func(n uint64) uint64 { return n + 1 })
-			}
-			if a.rev != nil {
-				a.rev.Update(func(n uint64) uint64 { return n + 1 })
+			if pending != nil && a.accounts.ActiveSession() == nil && a.accounts.PendingSession() == pending {
+				a.activateSession(pending, false)
 			}
 		})
 	}()
@@ -809,29 +784,13 @@ func (a *App) logOutAccount(cx *core.Scope, accountID string, done func()) {
 		}
 		a.postToRoot(func(rootCx *core.Scope) {
 			a.loggingOut.Set(false)
-			if next := a.accounts.ActiveSession(); next != nil {
-				a.accountSwitchGen++
-				a.closeAccountModals()
-				if a.chatView != nil {
-					a.chatView.ResetForAccountSwitch()
-				}
-				a.bindSession(next, true)
-			} else if pending != nil {
-				a.accountSwitchGen++
-				a.closeAccountModals()
-				if a.chatView != nil {
-					a.chatView.ResetForAccountSwitch()
-				}
-				a.bindSession(pending, false)
+			if pending != nil && a.accounts.ActiveSession() == nil && a.accounts.PendingSession() == pending {
+				a.activateSession(pending, false)
+			} else if a.accounts.ActiveSession() != nil {
+				a.reconcileActiveSession()
 			}
 			if done != nil {
 				done()
-			}
-			if a.accountRev != nil {
-				a.accountRev.Update(func(n uint64) uint64 { return n + 1 })
-			}
-			if a.rev != nil {
-				a.rev.Update(func(n uint64) uint64 { return n + 1 })
 			}
 			a.showToast(locales.CommonLoggedOut(rootCx))
 		})
