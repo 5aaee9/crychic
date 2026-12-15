@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -31,6 +32,7 @@ import (
 	"crychic/internal/netproxy"
 	"crychic/internal/profiling"
 	"crychic/internal/state"
+	"crychic/internal/translation/offline"
 	"crychic/internal/ui"
 	"crychic/internal/uiprof"
 )
@@ -196,6 +198,14 @@ func main() {
 
 		app.SetProxySecrets(secrets)
 		app.SetTranslationSecrets(secrets)
+		offlineModelsDir := filepath.Join(dirs.Data, "translation-models")
+		offlineRuntime := offline.NewRuntime(offline.RuntimeConfig{ModelsDir: offlineModelsDir})
+		offlineCatalog := offline.NewCatalog(offline.CatalogConfig{
+			Root:     offlineModelsDir,
+			OnChange: offlineRuntime.Reset,
+		})
+		cx.Cleanup(offlineRuntime.Close)
+		app.SetOfflineTranslation(offlineCatalog, offlineRuntime)
 		startupCtx, cancelStartup := context.WithCancel(context.Background())
 		stopStartup = cancelStartup
 		cx.Cleanup(cancelStartup)

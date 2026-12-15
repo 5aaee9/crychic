@@ -14,6 +14,7 @@ const (
 	GoogleWebID      = "google-web"
 	MicrosoftEdgeID  = "microsoft-edge"
 	AppleTranslateID = "apple-translate"
+	OfflineID        = "offline"
 )
 
 type Registry struct {

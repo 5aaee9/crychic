@@ -15,6 +15,7 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/secretstore"
 	"crychic/internal/translation"
+	"crychic/internal/translation/offline"
 )
 
 const (
@@ -177,7 +178,14 @@ func (registry *Registry) Configure(prefs []config.TranslationProviderPrefs, sec
 
 // A failed override must hide the built-in provider with the same ID.
 func configuredRegistry(prefs []config.TranslationProviderPrefs, secrets secretstore.Store, client *http.Client, tokens TokenSource) (*Registry, map[string]error) {
+	return configuredRegistryWithOffline(prefs, secrets, client, tokens, nil, nil)
+}
+
+func configuredRegistryWithOffline(prefs []config.TranslationProviderPrefs, secrets secretstore.Store, client *http.Client, tokens TokenSource, offlineCatalog *offline.Catalog, offlineRuntime *offline.Runtime) (*Registry, map[string]error) {
 	registry := NewRegistry(client)
+	if offlineCatalog != nil && offlineRuntime != nil {
+		registry.providers[OfflineID] = NewOffline(offlineCatalog, offlineRuntime)
+	}
 	failures := make(map[string]error)
 	enabledCount := make(map[string]int)
 	for _, settings := range prefs {
@@ -195,7 +203,17 @@ func configuredRegistry(prefs []config.TranslationProviderPrefs, secrets secrets
 			failures[id] = &translation.Error{Kind: translation.ErrorInvalidRequest, ProviderID: id, Err: errors.New("duplicate provider ID")}
 			continue
 		}
-		provider, err := NewConfigured(settings, secrets, client, tokens)
+		var provider translation.Provider
+		var err error
+		if settings.Kind == OfflineID {
+			if offlineCatalog == nil || offlineRuntime == nil {
+				err = &translation.Error{Kind: translation.ErrorUnavailable, ProviderID: id, Err: errors.New("offline translation is not configured")}
+			} else {
+				provider = newOfflineProvider(id, offlineCatalog, offlineRuntime)
+			}
+		} else {
+			provider, err = NewConfigured(settings, secrets, client, tokens)
+		}
 		if err != nil {
 			failures[id] = err
 			continue

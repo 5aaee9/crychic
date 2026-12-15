@@ -21,6 +21,7 @@ import (
 	"crychic/internal/secretstore"
 	"crychic/internal/state"
 	"crychic/internal/translation"
+	"crychic/internal/translation/offline"
 	"crychic/internal/translation/providers"
 )
 
@@ -35,6 +36,8 @@ type translationState struct {
 	roomTranslateSession *core.Signal[map[id.RoomID]bool]
 	translationSecrets   secretstore.Store
 	translationCache     translation.CacheStore
+	offlineCatalog       *offline.Catalog
+	offlineRuntime       *offline.Runtime
 	translator           messageTranslator
 	translationInitErr   error
 	translations         map[translation.MessageRef]*core.Signal[messageTranslation]
@@ -60,6 +63,11 @@ func (a *App) SetTranslationSecrets(store secretstore.Store) { a.translationSecr
 
 func (a *App) SetTranslationCache(store translation.CacheStore) { a.translationCache = store }
 
+func (a *App) SetOfflineTranslation(catalog *offline.Catalog, runtime *offline.Runtime) {
+	a.offlineCatalog = catalog
+	a.offlineRuntime = runtime
+}
+
 func (a *App) initTranslation(cx *core.Scope, prefs config.TranslationPrefs) {
 	a.translationPrefs = core.NewSignalFunc(cx, prefs, nil)
 	a.roomTranslateSession = core.NewSignalFunc(cx, map[id.RoomID]bool{}, nil)
@@ -78,7 +86,11 @@ func (a *App) initTranslation(cx *core.Scope, prefs config.TranslationPrefs) {
 
 func (a *App) configureTranslator(prefs config.TranslationPrefs) {
 	a.translator = nil
-	service, err := providers.NewServiceWithCache(prefs, a.translationSecrets, nil, a.translationCache)
+	service, err := providers.NewServiceWithOptions(prefs, a.translationSecrets, nil, providers.ServiceOptions{
+		CacheStore:     a.translationCache,
+		OfflineCatalog: a.offlineCatalog,
+		OfflineRuntime: a.offlineRuntime,
+	})
 	a.translationInitErr = err
 	if err == nil {
 		a.translator = service

@@ -11,6 +11,7 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/secretstore"
 	"crychic/internal/translation"
+	"crychic/internal/translation/offline"
 )
 
 // Service holds immutable configured providers and a task manager for each.
@@ -25,8 +26,19 @@ func NewService(prefs config.TranslationPrefs, secrets secretstore.Store, client
 	return NewServiceWithCache(prefs, secrets, client, nil)
 }
 
+// ServiceOptions configures optional shared dependencies for a Service.
+type ServiceOptions struct {
+	CacheStore     translation.CacheStore
+	OfflineCatalog *offline.Catalog
+	OfflineRuntime *offline.Runtime
+}
+
 func NewServiceWithCache(prefs config.TranslationPrefs, secrets secretstore.Store, client *http.Client, cacheStore translation.CacheStore) (*Service, error) {
-	service := &Service{managers: make(map[string]*translation.Manager), cacheStore: cacheStore}
+	return NewServiceWithOptions(prefs, secrets, client, ServiceOptions{CacheStore: cacheStore})
+}
+
+func NewServiceWithOptions(prefs config.TranslationPrefs, secrets secretstore.Store, client *http.Client, opts ServiceOptions) (*Service, error) {
+	service := &Service{managers: make(map[string]*translation.Manager), cacheStore: opts.CacheStore}
 	settingsByID := make(map[string]config.TranslationProviderPrefs)
 	for _, settings := range prefs.Providers {
 		if !settings.Enabled {
@@ -34,7 +46,7 @@ func NewServiceWithCache(prefs config.TranslationPrefs, secrets secretstore.Stor
 		}
 		settingsByID[settings.ID] = settings
 	}
-	registry, failures := configuredRegistry(prefs.Providers, secrets, client, nil)
+	registry, failures := configuredRegistryWithOffline(prefs.Providers, secrets, client, nil, opts.OfflineCatalog, opts.OfflineRuntime)
 	service.configurationErrors = failures
 	for id := range registry.providers {
 		settings := settingsByID[id]
@@ -53,7 +65,7 @@ func NewServiceWithCache(prefs config.TranslationPrefs, secrets secretstore.Stor
 			return nil, err
 		}
 		manager.SetCache(prefs.CacheEnabled, time.Duration(prefs.CacheRetentionSeconds)*time.Second)
-		manager.SetCacheStore(cacheStore)
+		manager.SetCacheStore(opts.CacheStore)
 		service.managers[id] = manager
 	}
 	return service, nil
