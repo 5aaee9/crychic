@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestPresencePreferencesLoad(t *testing.T) {
@@ -139,6 +140,24 @@ func TestMediaCachePreferenceLoad(t *testing.T) {
 		if got := LoadPreferences(dir).MediaCacheMB; got != tc.want {
 			t.Errorf("MediaCacheMB %d loaded as %d, want %d", tc.mb, got, tc.want)
 		}
+	}
+	for _, tc := range []struct{ days, want int }{
+		{7, 7}, {30, 30}, {90, 90}, {365, 365}, {MediaCacheAgeUnlimited, MediaCacheAgeUnlimited},
+		{0, DefaultMediaCacheMaxAgeDays}, {-2, DefaultMediaCacheMaxAgeDays}, {MaxMediaCacheMaxAgeDays + 1, DefaultMediaCacheMaxAgeDays},
+	} {
+		p.MediaCacheMaxAgeDays = tc.days
+		if err := SavePreferences(dir, p); err != nil {
+			t.Fatal(err)
+		}
+		if got := LoadPreferences(dir).MediaCacheMaxAgeDays; got != tc.want {
+			t.Errorf("MediaCacheMaxAgeDays %d loaded as %d, want %d", tc.days, got, tc.want)
+		}
+	}
+	if got := MediaCacheMaxAge(MediaCacheAgeUnlimited); got != 0 {
+		t.Errorf("MediaCacheMaxAge(unlimited) = %v, want 0", got)
+	}
+	if got := MediaCacheMaxAge(30); got != 30*24*time.Hour {
+		t.Errorf("MediaCacheMaxAge(30) = %v, want 720h", got)
 	}
 }
 

@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 var savePrefsMu sync.Mutex
@@ -212,10 +213,11 @@ type Preferences struct {
 	// SendKey chooses whether Enter or Shift+Enter sends a composer message.
 	SendKey SendKeyMode `json:"send_key,omitempty"`
 	// LogLevel is a zerolog level name, or "" for info.
-	LogLevel         string `json:"log_level,omitempty"`
-	MediaCacheMB     int    `json:"media_cache_mb,omitempty"`
-	MemoryCacheMB    int    `json:"memory_cache_mb,omitempty"`
-	MemoryCacheItems int    `json:"memory_cache_items,omitempty"`
+	LogLevel             string `json:"log_level,omitempty"`
+	MediaCacheMB         int    `json:"media_cache_mb,omitempty"`
+	MediaCacheMaxAgeDays int    `json:"media_cache_max_age_days,omitempty"`
+	MemoryCacheMB        int    `json:"memory_cache_mb,omitempty"`
+	MemoryCacheItems     int    `json:"memory_cache_items,omitempty"`
 	// KeepSentMedia keeps a copy of each sent file in the media cache.
 	KeepSentMedia     bool   `json:"keep_sent_media,omitempty"`
 	ShowMembers       bool   `json:"show_members"`
@@ -389,23 +391,24 @@ func FormatMonoFontStack(mono string) string {
 // DefaultPreferences returns sensible defaults matching Catppuccin + system appearance.
 func DefaultPreferences() Preferences {
 	return Preferences{
-		ChatTextScale:     DefaultChatTextScale,
-		ChatImageScale:    DefaultChatImageScale,
-		Appearance:        AppearanceSystem,
-		Accent:            AccentDefault,
-		MediaCacheMB:      1024, // 1 GB global media cache limit
-		MemoryCacheMB:     128,
-		MemoryCacheItems:  2048,
-		ShowMembers:       true,
-		WindowWidth:       1180,
-		WindowHeight:      760,
-		LeftSidebarWidth:  256,
-		RightSidebarWidth: 318,
-		LastHomeserver:    "https://matrix.org",
-		Notifications:     NotificationPrefs{Enabled: true, ShowContent: true, Sound: true},
-		AutoAwayMinutes:   5,
-		DeveloperMode:     true,
-		Translation:       TranslationPrefs{CacheEnabled: true},
+		ChatTextScale:        DefaultChatTextScale,
+		ChatImageScale:       DefaultChatImageScale,
+		Appearance:           AppearanceSystem,
+		Accent:               AccentDefault,
+		MediaCacheMB:         1024, // 1 GB global media cache limit
+		MediaCacheMaxAgeDays: DefaultMediaCacheMaxAgeDays,
+		MemoryCacheMB:        128,
+		MemoryCacheItems:     2048,
+		ShowMembers:          true,
+		WindowWidth:          1180,
+		WindowHeight:         760,
+		LeftSidebarWidth:     256,
+		RightSidebarWidth:    318,
+		LastHomeserver:       "https://matrix.org",
+		Notifications:        NotificationPrefs{Enabled: true, ShowContent: true, Sound: true},
+		AutoAwayMinutes:      5,
+		DeveloperMode:        true,
+		Translation:          TranslationPrefs{CacheEnabled: true},
 	}
 }
 
@@ -473,6 +476,9 @@ func LoadPreferences(dir string) Preferences {
 	prefs.Proxy.normalizeLoaded()
 	if prefs.MediaCacheMB != MediaCacheUnlimited && (prefs.MediaCacheMB < 128 || prefs.MediaCacheMB > 8192) {
 		prefs.MediaCacheMB = 1024
+	}
+	if prefs.MediaCacheMaxAgeDays != MediaCacheAgeUnlimited && (prefs.MediaCacheMaxAgeDays < MinMediaCacheMaxAgeDays || prefs.MediaCacheMaxAgeDays > MaxMediaCacheMaxAgeDays) {
+		prefs.MediaCacheMaxAgeDays = DefaultMediaCacheMaxAgeDays
 	}
 	if prefs.MemoryCacheMB < MinMemoryCacheMB || prefs.MemoryCacheMB > MaxMemoryCacheMB {
 		prefs.MemoryCacheMB = 128
@@ -550,6 +556,24 @@ func MediaCacheBytes(mb int) int64 {
 		return 0
 	}
 	return int64(mb) << 20
+}
+
+// MediaCacheAgeUnlimited is the MediaCacheMaxAgeDays that disables media cache
+// expiration. It is not 0, which omitempty drops from the saved preferences.
+const (
+	DefaultMediaCacheMaxAgeDays = 30
+	MinMediaCacheMaxAgeDays     = 1
+	MaxMediaCacheMaxAgeDays     = 3650
+	MediaCacheAgeUnlimited      = -1
+)
+
+// MediaCacheMaxAge returns the disk media cache retention duration of days, or
+// 0 when expiration is disabled.
+func MediaCacheMaxAge(days int) time.Duration {
+	if days == MediaCacheAgeUnlimited {
+		return 0
+	}
+	return time.Duration(days) * 24 * time.Hour
 }
 
 // Bounds of the in-memory media cache's preferences.

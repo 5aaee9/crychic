@@ -39,10 +39,11 @@ type Store struct {
 	db       *sql.DB
 	filesDir string
 	maxBytes atomic.Int64
-	maxAge   time.Duration
+	maxAge   atomic.Int64
 
 	closed               atomic.Bool
 	evictingMedia        atomic.Bool
+	evictMediaPending    atomic.Bool
 	evictingTranslations atomic.Bool
 	asyncMu              sync.Mutex
 	wg                   sync.WaitGroup
@@ -67,9 +68,9 @@ func Open(path string, maxBytes int64) (*Store, error) {
 	s := &Store{
 		db:       db,
 		filesDir: filepath.Join(filepath.Dir(path), "media"),
-		maxAge:   defaultMaxMediaAge,
 	}
 	s.maxBytes.Store(maxBytes)
+	s.maxAge.Store(int64(defaultMaxMediaAge))
 	if err := s.migrate(context.Background()); err != nil {
 		_ = db.Close()
 		return nil, err
@@ -93,6 +94,27 @@ func (s *Store) MaxBytes() int64 {
 		return 0
 	}
 	return s.maxBytes.Load()
+}
+
+// SetMaxAge updates the media cache retention duration, <= 0 for none, and
+// schedules eviction of entries past the new deadline.
+func (s *Store) SetMaxAge(maxAge time.Duration) {
+	if s == nil {
+		return
+	}
+	if maxAge < 0 {
+		maxAge = 0
+	}
+	s.maxAge.Store(int64(maxAge))
+	s.scheduleMediaEviction()
+}
+
+// MaxAge returns the media cache retention duration, 0 when entries never expire.
+func (s *Store) MaxAge() time.Duration {
+	if s == nil {
+		return 0
+	}
+	return time.Duration(s.maxAge.Load())
 }
 
 // Fits reports whether media of size bytes fits under the byte limit.
@@ -165,7 +187,7 @@ func (s *Store) GetMedia(ctx context.Context, key string) (data []byte, mimeType
 	}
 
 	now := time.Now().UnixMilli()
-	if s.maxAge > 0 && now-accessedAt > s.maxAge.Milliseconds() {
+	if maxAge := s.MaxAge(); maxAge > 0 && now-accessedAt > maxAge.Milliseconds() {
 		s.runAsync(func() {
 			_, _ = s.db.ExecContext(context.Background(), `DELETE FROM media_cache WHERE key = ?`, key)
 		})
@@ -209,12 +231,24 @@ func (s *Store) PutMedia(ctx context.Context, key, mimeType string, data []byte)
 }
 
 func (s *Store) scheduleMediaEviction() {
-	if s.closed.Load() || !s.evictingMedia.CompareAndSwap(false, true) {
+	if s.closed.Load() {
+		return
+	}
+	s.evictMediaPending.Store(true)
+	if !s.evictingMedia.CompareAndSwap(false, true) {
 		return
 	}
 	s.runAsync(func() {
-		defer s.evictingMedia.Store(false)
-		s.evictMediaIfNeeded()
+		for {
+			s.evictMediaPending.Store(false)
+			if !s.closed.Load() {
+				s.evictMediaIfNeeded()
+			}
+			s.evictingMedia.Store(false)
+			if s.closed.Load() || !s.evictMediaPending.Load() || !s.evictingMedia.CompareAndSwap(false, true) {
+				return
+			}
+		}
 	})
 }
 
@@ -222,8 +256,8 @@ func (s *Store) evictMediaIfNeeded() {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	if s.maxAge > 0 {
-		cutoff := time.Now().Add(-s.maxAge).UnixMilli()
+	if maxAge := s.MaxAge(); maxAge > 0 {
+		cutoff := time.Now().Add(-maxAge).UnixMilli()
 		_, _ = s.db.ExecContext(ctx, `DELETE FROM media_cache WHERE accessed_at < ?`, cutoff)
 		if names, err := s.deleteFileRows(ctx, `SELECT name FROM media_files WHERE accessed_at < ?`, `DELETE FROM media_files WHERE accessed_at < ?`, cutoff); err == nil {
 			s.removeFiles(names)
@@ -427,7 +461,7 @@ func (s *Store) MediaFile(ctx context.Context, key string) (path string, ok bool
 	path = filepath.Join(s.filesDir, name)
 	now := time.Now().UnixMilli()
 	_, statErr := os.Stat(path)
-	if statErr != nil || (s.maxAge > 0 && now-accessedAt > s.maxAge.Milliseconds()) {
+	if maxAge := s.MaxAge(); statErr != nil || (maxAge > 0 && now-accessedAt > maxAge.Milliseconds()) {
 		s.runAsync(func() {
 			_, _ = s.db.ExecContext(context.Background(), `DELETE FROM media_files WHERE key = ? AND name = ?`, key, name)
 			s.removeFiles([]string{name})

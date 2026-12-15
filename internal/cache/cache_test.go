@@ -327,3 +327,57 @@ func TestMediaEntriesAndDeleteMedia(t *testing.T) {
 		t.Fatalf("DeleteMedia(nil) = %d, %v", freed, err)
 	}
 }
+
+func TestMediaCacheMaxAgeEvictionAndDisable(t *testing.T) {
+	dir := t.TempDir()
+	st, err := cache.Open(filepath.Join(dir, "cache.db"), 1024*1024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = st.Close() }()
+	ctx := context.Background()
+
+	if err := st.PutMedia(ctx, "blob:old", "image/png", []byte("12345")); err != nil {
+		t.Fatal(err)
+	}
+	oldFile := putTestFile(t, st, "file:old", 128)
+	time.Sleep(30 * time.Millisecond)
+
+	st.SetMaxAge(10 * time.Millisecond)
+	if got := st.MaxAge(); got != 10*time.Millisecond {
+		t.Fatalf("MaxAge() = %v, want 10ms", got)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if stats, err := st.Stats(ctx); err == nil && stats.MediaCount == 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if stats, err := st.Stats(ctx); err != nil || stats.MediaCount != 0 {
+		t.Fatalf("stats after SetMaxAge = %+v, err=%v; want 0 items", stats, err)
+	}
+	if _, err := os.Stat(oldFile); !os.IsNotExist(err) {
+		t.Fatalf("expired file still exists: %v", err)
+	}
+	if _, _, ok, err := st.GetMedia(ctx, "blob:old"); err != nil || ok {
+		t.Fatalf("expired blob hit: ok=%v err=%v", ok, err)
+	}
+
+	st.SetMaxAge(0)
+	if got := st.MaxAge(); got != 0 {
+		t.Fatalf("MaxAge() after disable = %v, want 0", got)
+	}
+	if err := st.PutMedia(ctx, "blob:keep", "image/png", []byte("abc")); err != nil {
+		t.Fatal(err)
+	}
+	keepFile := putTestFile(t, st, "file:keep", 64)
+	time.Sleep(25 * time.Millisecond)
+	st.SetMaxAge(0)
+	if _, _, ok, err := st.GetMedia(ctx, "blob:keep"); err != nil || !ok {
+		t.Fatalf("unlimited blob miss: ok=%v err=%v", ok, err)
+	}
+	if got, ok, err := st.MediaFile(ctx, "file:keep"); err != nil || !ok || got != keepFile {
+		t.Fatalf("unlimited file miss: path=%q ok=%v err=%v", got, ok, err)
+	}
+}

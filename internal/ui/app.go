@@ -97,6 +97,7 @@ type App struct {
 	proxySecrets                     secretstore.Store
 	testProxyConnFn                  func(ctx context.Context, prefs config.ProxyPrefs, password, targetURL string) netproxy.TestResult
 	mediaCacheMB                     *core.Signal[int]
+	mediaCacheMaxAgeDays             *core.Signal[int]
 	keepSentMedia                    *core.Signal[bool]
 	memoryCacheMB                    *core.Signal[int]
 	memoryCacheItems                 *core.Signal[int]
@@ -898,6 +899,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.initAccountPrefs(cx)
 	a.initTranslation(cx, a.effectiveTranslationPrefs())
 	a.mediaCacheMB = core.NewSignal(cx, prefs.MediaCacheMB)
+	a.mediaCacheMaxAgeDays = core.NewSignal(cx, prefs.MediaCacheMaxAgeDays)
 	a.keepSentMedia = core.NewSignal(cx, prefs.KeepSentMedia)
 	a.memoryCacheMB = core.NewSignal(cx, prefs.MemoryCacheMB)
 	a.memoryCacheItems = core.NewSignal(cx, prefs.MemoryCacheItems)

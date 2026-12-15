@@ -34,7 +34,7 @@ func TestStoragePageListsKindsAndChats(t *testing.T) {
 	waitUntil(t, app, "the cache summary", func() bool {
 		return slices.Contains(app.Texts(), "0 B of 1 GB")
 	})
-	requireTexts(t, app, "Cached Media", "Clear All", "Photos", "Videos", "Audio", "Files", "Stickers & Emoji", "Avatars", "Other", "Chats", "No items")
+	requireTexts(t, app, "Cached Media", "Cache Retention", "30 days", "Clear All", "Photos", "Videos", "Audio", "Files", "Stickers & Emoji", "Avatars", "Other", "Chats", "No items")
 	app.Find("id:storage-usage-bar")
 
 	// The cache limit slider applies its last stop only once it rests.
@@ -53,6 +53,27 @@ func TestStoragePageListsKindsAndChats(t *testing.T) {
 	waitUntil(t, app, "the unlimited cache summary", func() bool {
 		return slices.Contains(app.Texts(), "0 B used")
 	})
+
+	app.Press("id:storage-cache-retention")
+	app.Settle()
+	app.Press("role:menu >> text:7 days")
+	app.Settle()
+	if got := a.mediaCacheMaxAgeDays.GetUntracked(); got != 7 {
+		t.Fatalf("retention = %d, want 7", got)
+	}
+	if got := a.prefsStore.Get().MediaCacheMaxAgeDays; got != 7 {
+		t.Fatalf("saved retention = %d, want 7", got)
+	}
+	requireTexts(t, app, "7 days")
+
+	app.Press("id:storage-cache-retention")
+	app.Settle()
+	app.Press("role:menu >> text:Forever")
+	app.Settle()
+	if got := a.mediaCacheMaxAgeDays.GetUntracked(); got != config.MediaCacheAgeUnlimited {
+		t.Fatalf("retention = %d, want unlimited", got)
+	}
+	requireTexts(t, app, "Forever")
 	for _, key := range []string{"kind-photos", "kind-videos", "kind-audio", "kind-files", "kind-stickers", "kind-avatars", "kind-other"} {
 		app.Find("id:storage-clear-" + key)
 	}

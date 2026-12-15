@@ -535,6 +535,9 @@ mediaShowHidden: 显示媒体
 settingsStorageGroupCache: 媒体缓存
 settingsStorageCacheLimit: 缓存上限
 settingsStorageNoLimit: 无上限
+settingsStorageCacheRetention: 缓存保留时间
+settingsStorageRetentionDays: "{days, plural, other {# 天}}"
+settingsStorageRetentionForever: 不限制
 settingsStorageCachedMedia: 已缓存媒体
 settingsStorageKeepSentMedia: 保留已发送的媒体
 settingsStorageCacheCleared: 缓存已清除

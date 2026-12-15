@@ -655,6 +655,13 @@ settingsStorageCacheLimit: Cache Limit
 settingsStorageNoLimit:
   message: No Limit
   description: The cache limit setting when the media cache may grow without bound.
+settingsStorageCacheRetention: Cache Retention
+settingsStorageRetentionDays:
+  message: "{days, plural, one {# day} other {# days}}"
+  description: Media cache retention duration in days, e.g. "30 days".
+settingsStorageRetentionForever:
+  message: Forever
+  description: The media cache retention setting when cached media never expires by age.
 settingsStorageCachedMedia: Cached Media
 settingsStorageKeepSentMedia: Keep Sent Media
 settingsStorageCacheCleared: Cache cleared

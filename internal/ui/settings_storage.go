@@ -260,6 +260,45 @@ func (s *settingsState) cacheLimitRow(cx *core.Scope) core.Node {
 	}, true)
 }
 
+var mediaCacheMaxAges = []int{7, 30, 90, 365, config.MediaCacheAgeUnlimited}
+
+func formatCacheRetention(cx *core.Scope, days int) string {
+	if days == config.MediaCacheAgeUnlimited {
+		return locales.SettingsStorageRetentionForever(cx)
+	}
+	return locales.SettingsStorageRetentionDays(cx, days)
+}
+
+func (s *settingsState) cacheRetentionRow(cx *core.Scope) core.Node {
+	a := s.app
+	items := make([]core.Node, 0, len(mediaCacheMaxAges))
+	for _, days := range mediaCacheMaxAges {
+		d := days
+		items = append(items, a.adwContextMenuRadioItemFunc(
+			nil,
+			func() string { return formatCacheRetention(cx, d) },
+			func() bool { return a.mediaCacheMaxAgeDays.Get() == d },
+			func() {
+				if a.mediaCacheMaxAgeDays.GetUntracked() == d {
+					return
+				}
+				a.setMediaCacheMaxAgeDays(d)
+				// A shorter retention evicts in the background.
+				s.refreshStats()
+				s.cx.AfterFunc(time.Second, s.refreshStats)
+			},
+		))
+	}
+	return a.adwComboRowFunc(
+		cx,
+		func() string { return locales.SettingsStorageCacheRetention(cx) },
+		func() string { return formatCacheRetention(cx, a.mediaCacheMaxAgeDays.Get()) },
+		nil,
+		"storage-cache-retention",
+		items...,
+	)
+}
+
 func (s *settingsState) storagePage(cx *core.Scope) core.Node {
 	cx.Untrack(s.refreshStats)
 	kindRows := make([]core.Node, 0, len(storageKinds))
@@ -273,6 +312,7 @@ func (s *settingsState) storagePage(cx *core.Scope) core.Node {
 			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsStorageGroupCache(cx) }, nil,
 				s.storageOverviewRow(cx),
 				s.cacheLimitRow(cx),
+				s.cacheRetentionRow(cx),
 				s.app.adwSwitchRowFunc(cx, func() string { return locales.SettingsStorageKeepSentMedia(cx) }, nil,
 					s.app.keepSentMedia.Get, nil, s.app.setKeepSentMedia),
 			),

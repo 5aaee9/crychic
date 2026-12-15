@@ -376,6 +376,14 @@ func (s *Service) SetMediaCacheMaxBytes(maxBytes int64) {
 	s.cache.SetMaxBytes(maxBytes)
 }
 
+// SetMediaCacheMaxAge updates the disk media cache retention duration.
+func (s *Service) SetMediaCacheMaxAge(maxAge time.Duration) {
+	if s == nil || s.cache == nil {
+		return
+	}
+	s.cache.SetMaxAge(maxAge)
+}
+
 // ClearMediaCache clears both the in-memory media cache and disk media cache.
 func (s *Service) ClearMediaCache(ctx context.Context) error {
 	if s == nil {

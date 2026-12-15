@@ -140,6 +140,19 @@ func (a *App) setMediaCacheMB(next int) {
 	})
 }
 
+func (a *App) setMediaCacheMaxAgeDays(next int) {
+	if a.mediaCacheMaxAgeDays.Get() == next {
+		return
+	}
+	a.mediaCacheMaxAgeDays.Set(next)
+	if a.accounts == nil && a.matrix != nil {
+		a.matrix.SetMediaCacheMaxAge(config.MediaCacheMaxAge(next))
+	}
+	a.prefsStore.Save(func(p *config.Preferences) {
+		p.MediaCacheMaxAgeDays = next
+	})
+}
+
 func (a *App) setKeepSentMedia(keep bool) {
 	a.keepSentMedia.Set(keep)
 	if a.accounts == nil && a.matrix != nil {
