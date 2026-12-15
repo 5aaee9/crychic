@@ -64,14 +64,14 @@ func (a *App) roomPendingThirdPartyInviteCount(roomID id.RoomID) int {
 	return a.matrix.PendingThirdPartyInviteCount(roomID)
 }
 
-func (a *App) revokeThirdPartyInvite(ctx context.Context, roomID id.RoomID, token string) error {
+func (a *App) revokeThirdPartyInvite(ctx context.Context, svc *matrix.Service, roomID id.RoomID, token string) error {
 	if h := a.thirdPartyInviteHooks; h != nil && h.revoke != nil {
 		return h.revoke(ctx, roomID, token)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return matrix.ErrClientUnavailable
 	}
-	return a.matrix.RevokeThirdPartyInvite(ctx, roomID, token)
+	return svc.RevokeThirdPartyInvite(ctx, roomID, token)
 }
 
 // pendingInvitesDialog lists active third-party invitations in a room and
@@ -89,8 +89,9 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 			return
 		}
 		revoking.Set(inv.Token)
+		svc := a.matrix
 		go func() {
-			err := a.revokeThirdPartyInvite(context.Background(), rid, inv.Token)
+			err := a.revokeThirdPartyInvite(context.Background(), svc, rid, inv.Token)
 			cx.Post(func() {
 				revoking.Set("")
 				if err != nil {

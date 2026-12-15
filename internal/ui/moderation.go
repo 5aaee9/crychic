@@ -157,14 +157,14 @@ func (a *App) openBannedMembersDialog(roomID id.RoomID) {
 	a.bannedRoomTarget.Set(roomID)
 }
 
-func (a *App) inviteTarget(ctx context.Context, roomID id.RoomID, target, locale string) error {
+func (a *App) inviteTarget(ctx context.Context, svc *matrix.Service, roomID id.RoomID, target, locale string) error {
 	if a.inviteTargetFn != nil {
 		return a.inviteTargetFn(ctx, roomID, target, locale)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return matrix.ErrClientUnavailable
 	}
-	return a.matrix.InviteTarget(ctx, roomID, target, locale)
+	return svc.InviteTarget(ctx, roomID, target, locale)
 }
 
 type inviteLookupPreview struct {
@@ -216,8 +216,9 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 		locale := i18n.Language(cx)
 		busy.Set(true)
 		errMsg.Set("")
+		svc := a.matrix
 		go func() {
-			err := a.inviteTarget(context.Background(), rid, target, locale)
+			err := a.inviteTarget(context.Background(), svc, rid, target, locale)
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {

@@ -22,14 +22,14 @@ import (
 
 // addSpaceChild lists the joined room childID in spaceID. With admitMembers,
 // members of the space may then join the room without an invite.
-func (a *App) addSpaceChild(ctx context.Context, spaceID, childID id.RoomID, admitMembers bool) error {
+func (a *App) addSpaceChild(ctx context.Context, svc *matrix.Service, spaceID, childID id.RoomID, admitMembers bool) error {
 	if a.addSpaceChildHook != nil {
 		return a.addSpaceChildHook(ctx, spaceID, childID, admitMembers)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return matrix.ErrClientUnavailable
 	}
-	return a.matrix.AddSpaceChild(ctx, spaceID, childID, admitMembers)
+	return svc.AddSpaceChild(ctx, spaceID, childID, admitMembers)
 }
 
 // addToSpaceMenuItem opens the dialog that adds a room to spaces. It is built
@@ -189,10 +189,11 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 		myGen := gen
 		spaceID, childID := target.link(room.ID)
 		admit := admitMembers.GetUntracked()
+		svc := a.matrix
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			err := a.addSpaceChild(ctx, spaceID, childID, admit)
+			err := a.addSpaceChild(ctx, svc, spaceID, childID, admit)
 			cx.Post(func() {
 				if gen != myGen {
 					return

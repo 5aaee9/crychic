@@ -327,8 +327,9 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 		if uid == "" || a.matrix == nil {
 			return
 		}
+		svc := a.matrix
 		go func() {
-			banner, err := a.getUserBanner(context.Background(), uid)
+			banner, err := getUserBanner(context.Background(), svc, uid)
 			cx.Post(func() {
 				if cur := a.detailsData.GetUntracked(); err == nil && cur != nil && cur.DMUserID == uid {
 					dmBanner.Set(banner)

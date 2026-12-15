@@ -47,14 +47,14 @@ func (a *App) openRoomSource(roomID id.RoomID, kind roomSourceKind) {
 	a.roomSourceTarget.Set(&roomSourceTarget{RoomID: roomID, Kind: kind})
 }
 
-func (a *App) getRoomSource(ctx context.Context, roomID id.RoomID) (*matrix.RoomSource, error) {
+func (a *App) getRoomSource(ctx context.Context, svc *matrix.Service, roomID id.RoomID) (*matrix.RoomSource, error) {
 	if a.getRoomSourceFn != nil {
 		return a.getRoomSourceFn(ctx, roomID)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return nil, matrix.ErrClientUnavailable
 	}
-	return a.matrix.GetRoomSource(ctx, roomID)
+	return svc.GetRoomSource(ctx, roomID)
 }
 
 // roomSourceRows renders the developer rows of the room details dialog.
@@ -182,8 +182,9 @@ func (a *App) roomSourceDialog(cx *core.Scope) core.Node {
 			if target == nil {
 				return
 			}
+			svc := a.matrix
 			go func() {
-				src, err := a.getRoomSource(context.Background(), target.RoomID)
+				src, err := a.getRoomSource(context.Background(), svc, target.RoomID)
 				cx.Post(func() {
 					if a.roomSourceTarget.GetUntracked() != target {
 						return

@@ -25,14 +25,14 @@ const spaceChildTimeout = 30 * time.Second
 
 // removeSpaceChild unlists childID from spaceID. With revokeMembers, members
 // of the space then need an invite to join the room.
-func (a *App) removeSpaceChild(ctx context.Context, spaceID, childID id.RoomID, revokeMembers bool) error {
+func (a *App) removeSpaceChild(ctx context.Context, svc *matrix.Service, spaceID, childID id.RoomID, revokeMembers bool) error {
 	if a.removeSpaceChildHook != nil {
 		return a.removeSpaceChildHook(ctx, spaceID, childID, revokeMembers)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return matrix.ErrClientUnavailable
 	}
-	return a.matrix.RemoveSpaceChild(ctx, spaceID, childID, revokeMembers)
+	return svc.RemoveSpaceChild(ctx, spaceID, childID, revokeMembers)
 }
 
 // canRevokeSpaceMembers reports whether roomID lets members of spaceID join
@@ -80,10 +80,11 @@ func (a *App) removeSpaceChildDialog(cx *core.Scope) core.Node {
 		busy.Set(true)
 		errText.Set("")
 		revokeMembers := canRevoke.Get() && revoke.Get()
+		svc := a.matrix
 		go func() {
 			ctx, cancel := context.WithTimeout(context.Background(), spaceChildTimeout)
 			defer cancel()
-			err := a.removeSpaceChild(ctx, target.Space, target.Room, revokeMembers)
+			err := a.removeSpaceChild(ctx, svc, target.Space, target.Room, revokeMembers)
 			cx.Post(func() {
 				busy.Set(false)
 				switch {
@@ -151,14 +152,14 @@ func (a *App) removeSpaceChildDialog(cx *core.Scope) core.Node {
 }
 
 // moveSpaceChild moves childID by delta places in spaceID's order.
-func (a *App) moveSpaceChild(ctx context.Context, spaceID, childID id.RoomID, delta int) error {
+func (a *App) moveSpaceChild(ctx context.Context, svc *matrix.Service, spaceID, childID id.RoomID, delta int) error {
 	if a.moveSpaceChildHook != nil {
 		return a.moveSpaceChildHook(ctx, spaceID, childID, delta)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return matrix.ErrClientUnavailable
 	}
-	return a.matrix.MoveSpaceChild(ctx, spaceID, childID, delta)
+	return svc.MoveSpaceChild(ctx, spaceID, childID, delta)
 }
 
 // spaceChildMenuItems move a room within, or remove it from, the nearest
@@ -204,12 +205,16 @@ func (a *App) spaceChildMenuItems(roomID func() id.RoomID, roomName func() strin
 		move := func(delta int) func() {
 			return func() {
 				spaceID, childID, room := parent.GetUntracked(), core.Untracked(cx, roomID), core.Untracked(cx, roomName)
+				svc := a.matrix
 				go func() {
 					ctx, cancel := context.WithTimeout(context.Background(), spaceChildTimeout)
 					defer cancel()
-					if err := a.moveSpaceChild(ctx, spaceID, childID, delta); err != nil {
+					if err := a.moveSpaceChild(ctx, svc, spaceID, childID, delta); err != nil {
 						// The menu and its scope are gone by now.
 						a.postToRoot(func(rootCx *core.Scope) {
+							if svc != a.matrix {
+								return
+							}
 							a.showToast(locales.SpaceMoveRoomFailed(rootCx, room, formatMatrixError(locales.For(rootCx), err)))
 						})
 					}

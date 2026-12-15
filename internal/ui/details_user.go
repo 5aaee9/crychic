@@ -219,8 +219,9 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 			}
 			userBanner.Set(initial)
 			if a.matrix != nil {
+				svc := a.matrix
 				go func() {
-					banner, err := a.getUserBanner(context.Background(), uid)
+					banner, err := getUserBanner(context.Background(), svc, uid)
 					cx.Post(func() {
 						if err == nil && a.userDetailsID.GetUntracked() == uid {
 							userBanner.Set(banner)
@@ -239,8 +240,9 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 			}
 			userTZ.Set(initialTZ)
 			if a.matrix != nil || a.getUserTimeZoneFn != nil {
+				svc := a.matrix
 				go func() {
-					tz, err := a.getUserTimeZone(context.Background(), uid)
+					tz, err := a.getUserTimeZone(context.Background(), svc, uid)
 					cx.Post(func() {
 						if a.userDetailsID.GetUntracked() != uid {
 							return
@@ -266,8 +268,9 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 			}
 			userBio.Set(initialBio)
 			if a.matrix != nil || a.getUserBioFn != nil {
+				svc := a.matrix
 				go func() {
-					bio, err := a.getUserBio(context.Background(), uid)
+					bio, err := a.getUserBio(context.Background(), svc, uid)
 					cx.Post(func() {
 						if a.userDetailsID.GetUntracked() != uid {
 							return

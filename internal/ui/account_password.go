@@ -14,14 +14,14 @@ import (
 	"crychic/internal/matrix"
 )
 
-func (a *App) changePassword(ctx context.Context, newPassword string, logoutDevices bool, auth *matrix.UIAuth) error {
+func (a *App) changePassword(ctx context.Context, svc *matrix.Service, newPassword string, logoutDevices bool, auth *matrix.UIAuth) error {
 	if a.changePasswordFn != nil {
 		return a.changePasswordFn(ctx, newPassword, logoutDevices, auth)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return matrix.ErrClientUnavailable
 	}
-	return a.matrix.ChangePassword(ctx, newPassword, logoutDevices, auth)
+	return svc.ChangePassword(ctx, newPassword, logoutDevices, auth)
 }
 
 // canChangePassword reports whether the Account tab offers the password
@@ -95,8 +95,9 @@ func (a *App) changePasswordDialog(cx *core.Scope) core.Node {
 		logout := logoutDevices.Get()
 		busy.Set(true)
 		errText.Set("")
+		svc := a.matrix
 		go func() {
-			err := a.changePassword(context.Background(), next, logout, auth)
+			err := a.changePassword(context.Background(), svc, next, logout, auth)
 			cx.Post(func() {
 				busy.Set(false)
 				var weak *matrix.WeakPasswordError

@@ -13,14 +13,14 @@ import (
 	"crychic/internal/matrix"
 )
 
-func (a *App) deactivateAccount(ctx context.Context, erase bool, auth *matrix.UIAuth) error {
+func (a *App) deactivateAccount(ctx context.Context, svc *matrix.Service, erase bool, auth *matrix.UIAuth) error {
 	if a.deactivateAccountFn != nil {
 		return a.deactivateAccountFn(ctx, erase, auth)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return matrix.ErrClientUnavailable
 	}
-	return a.matrix.DeactivateAccount(ctx, erase, auth)
+	return svc.DeactivateAccount(ctx, erase, auth)
 }
 
 // deactivateGroup is the Account tab's row that opens the deactivation
@@ -78,8 +78,9 @@ func (a *App) deactivateDialog(cx *core.Scope) core.Node {
 		eraseData := erase.Get()
 		busy.Set(true)
 		errText.Set("")
+		svc := a.matrix
 		go func() {
-			err := a.deactivateAccount(context.Background(), eraseData, auth)
+			err := a.deactivateAccount(context.Background(), svc, eraseData, auth)
 			cx.Post(func() {
 				busy.Set(false)
 				switch {

@@ -167,9 +167,9 @@ func forwardRoomSubtitle(r state.Room) string {
 
 // forwardSendable reports which of rooms accept every type in evtTypes and
 // were not replaced by an upgrade.
-func (a *App) forwardSendable(ctx context.Context, rooms []id.RoomID, evtTypes []string) map[id.RoomID]bool {
+func (a *App) forwardSendable(ctx context.Context, svc *matrix.Service, rooms []id.RoomID, evtTypes []string) map[id.RoomID]bool {
 	ok := make(map[id.RoomID]bool, len(rooms))
-	if a.forwardSendableFn == nil && a.matrix == nil {
+	if a.forwardSendableFn == nil && svc == nil {
 		return ok
 	}
 	for _, rid := range rooms {
@@ -177,20 +177,20 @@ func (a *App) forwardSendable(ctx context.Context, rooms []id.RoomID, evtTypes [
 			ok[rid] = a.forwardSendableFn(ctx, rid, evtTypes)
 			continue
 		}
-		if a.matrix.IsRoomReplaced(ctx, rid) {
+		if svc.IsRoomReplaced(ctx, rid) {
 			continue
 		}
-		ok[rid] = !slices.ContainsFunc(evtTypes, func(t string) bool { return !a.matrix.CanSendEvent(ctx, rid, t) })
+		ok[rid] = !slices.ContainsFunc(evtTypes, func(t string) bool { return !svc.CanSendEvent(ctx, rid, t) })
 	}
 	return ok
 }
 
-func (a *App) sendForward(ctx context.Context, to id.RoomID, req *forwardRequest) error {
+func (a *App) sendForward(ctx context.Context, svc *matrix.Service, to id.RoomID, req *forwardRequest) error {
 	if req.File != nil {
 		if a.sendSharedFileFn != nil {
 			return a.sendSharedFileFn(ctx, to, req.File)
 		}
-		if a.matrix == nil {
+		if svc == nil {
 			return nil
 		}
 		tmp, err := os.CreateTemp("", "crychic-share-*"+theme.SchemeFileExt)
@@ -206,19 +206,19 @@ func (a *App) sendForward(ctx context.Context, to id.RoomID, req *forwardRequest
 		if err := tmp.Close(); err != nil {
 			return err
 		}
-		uploaded, err := a.matrix.UploadMedia(ctx, to, tmpPath, req.File.Name, req.File.MIME, nil)
+		uploaded, err := svc.UploadMedia(ctx, to, tmpPath, req.File.Name, req.File.MIME, nil)
 		if err != nil {
 			return err
 		}
-		return a.matrix.SendMedia(ctx, to, uploaded, "", false, matrix.Relation{})
+		return svc.SendMedia(ctx, to, uploaded, "", false, matrix.Relation{})
 	}
 	if a.forwardMessagesFn != nil {
 		return a.forwardMessagesFn(ctx, to, req.From, req.Events)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return nil
 	}
-	return a.matrix.ForwardMessages(ctx, to, req.From, req.Events)
+	return svc.ForwardMessages(ctx, to, req.From, req.Events)
 }
 
 func (a *App) forwardDialog(cx *core.Scope) core.Node {
@@ -252,8 +252,9 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 				}
 			})
 			myGen, types := gen, req.EvtTypes
+			svc := a.matrix
 			go func() {
-				ok := a.forwardSendable(context.Background(), ids, types)
+				ok := a.forwardSendable(context.Background(), svc, ids, types)
 				cx.Post(func() {
 					if gen == myGen {
 						sendable.Set(&ok)
@@ -306,8 +307,9 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 		busy.Set(true)
 		errText.Set("")
 		myGen := gen
+		svc := a.matrix
 		go func() {
-			err := a.sendForward(context.Background(), to, req)
+			err := a.sendForward(context.Background(), svc, to, req)
 			cx.Post(func() {
 				if gen != myGen {
 					return

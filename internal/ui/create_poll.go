@@ -32,14 +32,14 @@ type pollAnswerField struct {
 	text *core.Signal[string]
 }
 
-func (a *App) sendPoll(ctx context.Context, roomID id.RoomID, draft matrix.PollDraft, rel matrix.Relation) error {
+func (a *App) sendPoll(ctx context.Context, svc *matrix.Service, roomID id.RoomID, draft matrix.PollDraft, rel matrix.Relation) error {
 	if a.sendPollFn != nil {
 		return a.sendPollFn(ctx, roomID, draft, rel)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return matrix.ErrClientUnavailable
 	}
-	return a.matrix.SendPoll(ctx, roomID, draft, rel)
+	return svc.SendPoll(ctx, roomID, draft, rel)
 }
 
 // canCreatePoll reports whether cs may start a poll in the open room: not
@@ -141,8 +141,9 @@ func (a *App) createPollDialog(cx *core.Scope) core.Node {
 		rel := req.cs.relation(reply)
 		busy.Set(true)
 		errText.Set("")
+		svc := a.matrix
 		go func() {
-			err := a.sendPoll(context.Background(), req.room, d, rel)
+			err := a.sendPoll(context.Background(), svc, req.room, d, rel)
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {

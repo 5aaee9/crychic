@@ -272,74 +272,74 @@ func (a *App) serverCapabilities() matrix.ServerCapabilities {
 	return a.matrix.ServerCapabilities()
 }
 
-func (a *App) getUserTimeZone(ctx context.Context, userID id.UserID) (string, error) {
+func (a *App) getUserTimeZone(ctx context.Context, svc *matrix.Service, userID id.UserID) (string, error) {
 	if a.getUserTimeZoneFn != nil {
 		return a.getUserTimeZoneFn(ctx, userID)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return "", matrix.ErrClientUnavailable
 	}
-	return a.matrix.GetUserTimeZone(ctx, userID)
+	return svc.GetUserTimeZone(ctx, userID)
 }
 
-func (a *App) getOwnTimeZone(ctx context.Context) (string, error) {
+func (a *App) getOwnTimeZone(ctx context.Context, svc *matrix.Service) (string, error) {
 	if a.getOwnTimeZoneFn != nil {
 		return a.getOwnTimeZoneFn(ctx)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return "", matrix.ErrClientUnavailable
 	}
-	return a.matrix.GetOwnTimeZone(ctx)
+	return svc.GetOwnTimeZone(ctx)
 }
 
-func (a *App) setOwnTimeZone(ctx context.Context, tz string) error {
+func (a *App) setOwnTimeZone(ctx context.Context, svc *matrix.Service, tz string) error {
 	if a.setOwnTimeZoneFn != nil {
 		return a.setOwnTimeZoneFn(ctx, tz)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return matrix.ErrClientUnavailable
 	}
-	return a.matrix.SetOwnTimeZone(ctx, tz)
+	return svc.SetOwnTimeZone(ctx, tz)
 }
 
-func (a *App) getUserBio(ctx context.Context, userID id.UserID) (matrix.UserBio, error) {
+func (a *App) getUserBio(ctx context.Context, svc *matrix.Service, userID id.UserID) (matrix.UserBio, error) {
 	if a.getUserBioFn != nil {
 		return a.getUserBioFn(ctx, userID)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return matrix.UserBio{}, matrix.ErrClientUnavailable
 	}
-	return a.matrix.GetUserBio(ctx, userID)
+	return svc.GetUserBio(ctx, userID)
 }
 
-func (a *App) getOwnBio(ctx context.Context) (matrix.UserBio, error) {
+func (a *App) getOwnBio(ctx context.Context, svc *matrix.Service) (matrix.UserBio, error) {
 	if a.getOwnBioFn != nil {
 		return a.getOwnBioFn(ctx)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return matrix.UserBio{}, matrix.ErrClientUnavailable
 	}
-	return a.matrix.GetOwnBio(ctx)
+	return svc.GetOwnBio(ctx)
 }
 
-func (a *App) setOwnBio(ctx context.Context, bio string) error {
+func (a *App) setOwnBio(ctx context.Context, svc *matrix.Service, bio string) error {
 	if a.setOwnBioFn != nil {
 		return a.setOwnBioFn(ctx, bio)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return matrix.ErrClientUnavailable
 	}
-	return a.matrix.SetOwnBio(ctx, bio)
+	return svc.SetOwnBio(ctx, bio)
 }
 
-func (a *App) rerequestSession(ctx context.Context, roomID id.RoomID, sessionID id.SessionID, sender id.UserID) error {
+func (a *App) rerequestSession(ctx context.Context, svc *matrix.Service, roomID id.RoomID, sessionID id.SessionID, sender id.UserID) error {
 	if a.rerequestSessionFn != nil {
 		return a.rerequestSessionFn(ctx, roomID, sessionID, sender)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return matrix.ErrClientUnavailable
 	}
-	return a.matrix.RerequestSession(ctx, roomID, sessionID, sender)
+	return svc.RerequestSession(ctx, roomID, sessionID, sender)
 }
 
 // NewApp constructs the UI controller. prefsStore is the single owner of

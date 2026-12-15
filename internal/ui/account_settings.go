@@ -373,8 +373,9 @@ func (s *settingsState) refreshOwnTimeZone() {
 	if s.app.matrix == nil && s.app.getOwnTimeZoneFn == nil {
 		return
 	}
+	svc := s.app.matrix
 	go func() {
-		tz, err := s.app.getOwnTimeZone(context.Background())
+		tz, err := s.app.getOwnTimeZone(context.Background(), svc)
 		s.cx.Post(func() {
 			if err != nil || !s.app.settingsOpen.GetUntracked() || s.timeZoneDirty || s.savingTimeZone.GetUntracked() {
 				return
@@ -391,8 +392,9 @@ func (s *settingsState) refreshOwnBio() {
 	if s.app.matrix == nil && s.app.getOwnBioFn == nil {
 		return
 	}
+	svc := s.app.matrix
 	go func() {
-		bio, err := s.app.getOwnBio(context.Background())
+		bio, err := s.app.getOwnBio(context.Background(), svc)
 		s.cx.Post(func() {
 			if err != nil || !s.app.settingsOpen.GetUntracked() || s.bioDirty || s.savingBio.GetUntracked() {
 				return
@@ -501,8 +503,9 @@ func (s *settingsState) saveTimeZone(raw string) {
 		return
 	}
 	s.savingTimeZone.Set(true)
+	svc := s.app.matrix
 	go func() {
-		err := s.app.setOwnTimeZone(context.Background(), next)
+		err := s.app.setOwnTimeZone(context.Background(), svc, next)
 		s.cx.Post(func() {
 			s.savingTimeZone.Set(false)
 			if err != nil {
@@ -533,8 +536,9 @@ func (s *settingsState) saveBio(raw string) {
 		return
 	}
 	s.savingBio.Set(true)
+	svc := s.app.matrix
 	go func() {
-		err := s.app.setOwnBio(context.Background(), next)
+		err := s.app.setOwnBio(context.Background(), svc, next)
 		s.cx.Post(func() {
 			s.savingBio.Set(false)
 			if err != nil {

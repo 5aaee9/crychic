@@ -76,9 +76,13 @@ func (a *App) rerequestMessageKey(cx *core.Scope, m *state.Message) {
 		return
 	}
 	end := a.beginMessageOp(op)
+	svc := a.matrix
 	go func() {
-		err := a.rerequestSession(context.Background(), roomID, sessionID, sender)
+		err := a.rerequestSession(context.Background(), svc, roomID, sessionID, sender)
 		cx.Post(func() {
+			if svc != a.matrix {
+				return
+			}
 			end()
 			if err != nil {
 				a.showToast(locales.MsgRerequestKeyFailed(cx, formatMatrixError(locales.For(cx), err)))

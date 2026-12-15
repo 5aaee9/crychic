@@ -56,14 +56,14 @@ func newOwnDevicesState(cx *core.Scope) ownDevicesState {
 	}
 }
 
-func (a *App) getOwnDevices(ctx context.Context) ([]matrix.OwnDeviceInfo, error) {
+func (a *App) getOwnDevices(ctx context.Context, svc *matrix.Service) ([]matrix.OwnDeviceInfo, error) {
 	if a.getOwnDevicesFn != nil {
 		return a.getOwnDevicesFn(ctx)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return nil, matrix.ErrClientUnavailable
 	}
-	return a.matrix.GetOwnDevices(ctx)
+	return svc.GetOwnDevices(ctx)
 }
 
 func (a *App) ownDeviceTrust(device matrix.OwnDeviceInfo) id.TrustState {
@@ -87,6 +87,7 @@ func (a *App) refreshOwnDevices(cx *core.Scope) {
 	}
 	d.loading.Set(true)
 	d.err.Set("")
+	svc := a.matrix
 	go func() {
 		ctx := context.Background()
 		mgmtDone := make(chan struct{})
@@ -94,9 +95,9 @@ func (a *App) refreshOwnDevices(cx *core.Scope) {
 		var mgmtErr error
 		go func() {
 			defer close(mgmtDone)
-			mgmt, mgmtErr = a.accountManagement(ctx)
+			mgmt, mgmtErr = a.accountManagement(ctx, svc)
 		}()
-		list, err := a.getOwnDevices(ctx)
+		list, err := a.getOwnDevices(ctx, svc)
 		<-mgmtDone
 		cx.Post(func() {
 			d.loading.Set(false)
@@ -113,24 +114,24 @@ func (a *App) refreshOwnDevices(cx *core.Scope) {
 	}()
 }
 
-func (a *App) accountManagement(ctx context.Context) (*matrix.AccountManagement, error) {
+func (a *App) accountManagement(ctx context.Context, svc *matrix.Service) (*matrix.AccountManagement, error) {
 	if a.accountManagementFn != nil {
 		return a.accountManagementFn(ctx)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return nil, matrix.ErrClientUnavailable
 	}
-	return a.matrix.AccountManagement(ctx)
+	return svc.AccountManagement(ctx)
 }
 
-func (a *App) deleteOwnDevices(ctx context.Context, deviceIDs []id.DeviceID, auth *matrix.UIAuth) error {
+func (a *App) deleteOwnDevices(ctx context.Context, svc *matrix.Service, deviceIDs []id.DeviceID, auth *matrix.UIAuth) error {
 	if a.deleteOwnDevicesFn != nil {
 		return a.deleteOwnDevicesFn(ctx, deviceIDs, auth)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return matrix.ErrClientUnavailable
 	}
-	return a.matrix.DeleteOwnDevices(ctx, deviceIDs, auth)
+	return svc.DeleteOwnDevices(ctx, deviceIDs, auth)
 }
 
 // beginDeviceSignOut signs out deviceIDs, or every other device when
@@ -163,24 +164,24 @@ func (a *App) beginDeviceSignOut(cx *core.Scope, deviceIDs []id.DeviceID) {
 	}
 }
 
-func (a *App) renameOwnDevice(ctx context.Context, deviceID id.DeviceID, name string) error {
+func (a *App) renameOwnDevice(ctx context.Context, svc *matrix.Service, deviceID id.DeviceID, name string) error {
 	if a.renameOwnDeviceFn != nil {
 		return a.renameOwnDeviceFn(ctx, deviceID, name)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return matrix.ErrClientUnavailable
 	}
-	return a.matrix.RenameOwnDevice(ctx, deviceID, name)
+	return svc.RenameOwnDevice(ctx, deviceID, name)
 }
 
-func (a *App) startDeviceVerification(ctx context.Context) error {
+func (a *App) startDeviceVerification(ctx context.Context, svc *matrix.Service) error {
 	if a.startDeviceVerificationFn != nil {
 		return a.startDeviceVerificationFn(ctx)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return matrix.ErrClientUnavailable
 	}
-	return a.matrix.StartSelfVerification(ctx)
+	return svc.StartSelfVerification(ctx)
 }
 
 // canVerifyOwnDevice reports whether this device can verify dev. Devices

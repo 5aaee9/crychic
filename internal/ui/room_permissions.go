@@ -48,14 +48,14 @@ func (a *App) roomPowerLevelsSnapshot(roomID id.RoomID) matrix.RoomPowerLevelsSn
 	return a.matrix.GetRoomPowerLevels(context.Background(), roomID)
 }
 
-func (a *App) updateRoomPowerLevels(ctx context.Context, roomID id.RoomID, patch matrix.RoomPowerLevelsPatch) error {
+func (a *App) updateRoomPowerLevels(ctx context.Context, svc *matrix.Service, roomID id.RoomID, patch matrix.RoomPowerLevelsPatch) error {
 	if a.roomSettingsHooks != nil && a.roomSettingsHooks.updatePowerLevels != nil {
 		return a.roomSettingsHooks.updatePowerLevels(ctx, roomID, patch)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return matrix.ErrClientUnavailable
 	}
-	return a.matrix.UpdateRoomPowerLevels(ctx, roomID, patch)
+	return svc.UpdateRoomPowerLevels(ctx, roomID, patch)
 }
 
 func formatEventOverrideLabel(msgs locales.Messages, evType string) (title, subtitle string) {
@@ -292,8 +292,9 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 		}
 		saving.Set(true)
 		errMsg.Set("")
+		svc := a.matrix
 		go func() {
-			err := a.updateRoomPowerLevels(context.Background(), roomID, patch)
+			err := a.updateRoomPowerLevels(context.Background(), svc, roomID, patch)
 			cx.Post(func() {
 				saving.Set(false)
 				if err != nil {

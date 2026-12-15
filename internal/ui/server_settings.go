@@ -49,17 +49,17 @@ func (v *serverInfoView) reset(serverName string) {
 	v.featuresExpanded.Set(false)
 }
 
-func (a *App) fetchServerInfo(ctx context.Context, serverName string) (matrix.ServerInfo, error) {
+func (a *App) fetchServerInfo(ctx context.Context, svc *matrix.Service, serverName string) (matrix.ServerInfo, error) {
 	if a.fetchServerInfoFn != nil {
 		return a.fetchServerInfoFn(ctx, serverName)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return matrix.ServerInfo{}, matrix.ErrClientUnavailable
 	}
 	if serverName == "" {
-		return a.matrix.FetchServerInfo(ctx)
+		return svc.FetchServerInfo(ctx)
 	}
-	return a.matrix.FetchRemoteServerInfo(ctx, serverName)
+	return svc.FetchRemoteServerInfo(ctx, serverName)
 }
 
 // refreshServerInfo reloads the page in the background and keeps the
@@ -70,8 +70,9 @@ func (a *App) refreshServerInfo(cx *core.Scope, v *serverInfoView) {
 	}
 	v.loading.Set(true)
 	serverName := v.serverName
+	svc := a.matrix
 	go func() {
-		info, err := a.fetchServerInfo(context.Background(), serverName)
+		info, err := a.fetchServerInfo(context.Background(), svc, serverName)
 		cx.Post(func() {
 			if v.serverName != serverName {
 				return

@@ -71,8 +71,9 @@ func (a *App) refreshAccount(cx *core.Scope) {
 	userID := a.ownUserID()
 	acc.loading.Set(true)
 	acc.err.Set("")
+	svc := a.matrix
 	go func() {
-		mgmt, err := a.accountManagement(context.Background())
+		mgmt, err := a.accountManagement(context.Background(), svc)
 		cx.Post(func() {
 			acc.loading.Set(false)
 			if err != nil {

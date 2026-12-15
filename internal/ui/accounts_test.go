@@ -4,10 +4,12 @@
 package ui
 
 import (
+	"context"
 	"slices"
 	"testing"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix/id"
@@ -128,6 +130,27 @@ func TestMultiAccountPreferencesFollowActiveStore(t *testing.T) {
 	}
 	if a.notifyPrefs.Get().Sound || !a.privateReadReceipts.Get() || len(a.translationPrefs.Get().Rooms) != 0 {
 		t.Fatal("Alice preferences not restored synchronously")
+	}
+}
+
+func TestMultiAccountScheduledEditDoesNotRestoreIntoNewAccount(t *testing.T) {
+	a, _, _, bob, drv := newMultiAccountTestApp(t)
+	release := make(chan struct{})
+	a.scheduledActionFn = func(context.Context, scheduledAction, id.RoomID, id.DelayID) error {
+		<-release
+		return nil
+	}
+	busy := core.NewSignal[id.DelayID](a.rootCx, "")
+	a.runScheduledAction(a.rootCx, scheduledCancel, "!room:example.org", "delay", busy, func() { a.composer.text.Set("Alice's scheduled message") })
+	switched := a.switchAccount(bob.ID)
+	a.composer.text.Set("Bob's draft")
+	close(release)
+	if !switched {
+		t.Fatal("switch failed")
+	}
+	waitUntil(t, drv, "scheduled cancel", func() bool { return busy.GetUntracked() == "" })
+	if got := a.composer.text.GetUntracked(); got != "Bob's draft" {
+		t.Fatalf("draft overwritten: %q", got)
 	}
 }
 

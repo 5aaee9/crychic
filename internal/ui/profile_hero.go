@@ -603,11 +603,11 @@ func (a *App) adwProfileBar(cx *core.Scope, c profileCard, avatar core.Node, nam
 }
 
 // getUserBanner returns userID's MSC4427 profile banner, or "".
-func (a *App) getUserBanner(ctx context.Context, userID id.UserID) (id.ContentURIString, error) {
-	if a.matrix == nil {
+func getUserBanner(ctx context.Context, svc *matrix.Service, userID id.UserID) (id.ContentURIString, error) {
+	if svc == nil {
 		return "", matrix.ErrClientUnavailable
 	}
-	return a.matrix.GetUserBanner(ctx, userID)
+	return svc.GetUserBanner(ctx, userID)
 }
 
 // openBannerViewer shows a banner full size in the image viewer.

@@ -43,8 +43,9 @@ func (a *App) deviceSignOutDialog(cx *core.Scope) core.Node {
 		}
 		busy.Set(true)
 		errText.Set("")
+		svc := a.matrix
 		go func() {
-			err := a.deleteOwnDevices(context.Background(), deviceIDs, auth)
+			err := a.deleteOwnDevices(context.Background(), svc, deviceIDs, auth)
 			cx.Post(func() {
 				busy.Set(false)
 				switch {

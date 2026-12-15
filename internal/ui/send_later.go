@@ -27,14 +27,14 @@ type sendLaterRequest struct {
 	room id.RoomID
 }
 
-func (a *App) scheduleText(ctx context.Context, roomID id.RoomID, text string, rel matrix.Relation, previews []*event.BeeperLinkPreview, at time.Time) error {
+func (a *App) scheduleText(ctx context.Context, svc *matrix.Service, roomID id.RoomID, text string, rel matrix.Relation, previews []*event.BeeperLinkPreview, at time.Time) error {
 	if a.scheduleTextFn != nil {
 		return a.scheduleTextFn(ctx, roomID, text, rel, previews, at)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return matrix.ErrClientUnavailable
 	}
-	return a.matrix.ScheduleText(ctx, roomID, text, rel, true, previews, at)
+	return svc.ScheduleText(ctx, roomID, text, rel, true, previews, at)
 }
 
 // canSendLater reports whether cs's draft can be sent later: the homeserver
@@ -202,10 +202,14 @@ func (a *App) sendLaterDialog(cx *core.Scope) core.Node {
 		previews := cs.linkPreviews(text)
 		busy.Set(true)
 		errText.Set("")
+		svc := a.matrix
 		go func() {
-			err := a.scheduleText(context.Background(), req.room, text, rel, previews, at)
+			err := a.scheduleText(context.Background(), svc, req.room, text, rel, previews, at)
 			cx.Post(func() {
 				busy.Set(false)
+				if svc != a.matrix {
+					return
+				}
 				if err != nil {
 					errText.Set(locales.ChatScheduleFailed(cx, formatMatrixError(locales.For(cx), err)))
 					return
@@ -220,7 +224,7 @@ func (a *App) sendLaterDialog(cx *core.Scope) core.Node {
 						cs.replyTo.Set(nil)
 					}
 				}
-				recordSentTextEmoji(a.matrix, req.room, text, true)
+				recordSentTextEmoji(svc, req.room, text, true)
 			})
 		}()
 	}

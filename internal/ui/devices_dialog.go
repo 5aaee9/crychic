@@ -84,8 +84,9 @@ func (a *App) deviceDetailsGroups(cx *core.Scope, dev matrix.OwnDeviceInfo) []co
 		}
 		name := strings.TrimSpace(nameInput.Get())
 		saving.Set(true)
+		svc := a.matrix
 		go func() {
-			err := a.renameOwnDevice(context.Background(), dev.DeviceID, name)
+			err := a.renameOwnDevice(context.Background(), svc, dev.DeviceID, name)
 			cx.Post(func() {
 				saving.Set(false)
 				if err != nil {
@@ -150,8 +151,9 @@ func (a *App) deviceDetailsGroups(cx *core.Scope, dev matrix.OwnDeviceInfo) []co
 	if canVerifyOwnDevice(dev) {
 		actions = append(actions, a.adwPillButton(cx, func() string { return locales.DeviceVerify(cx) }, adwButtonSuggested, func() {
 			a.ownDevices.detailsID.Set("")
+			svc := a.matrix
 			go func() {
-				if err := a.startDeviceVerification(context.Background()); err != nil {
+				if err := a.startDeviceVerification(context.Background(), svc); err != nil {
 					cx.Post(func() { a.showToast(locales.DeviceVerifyFailed(cx, formatMatrixError(locales.For(cx), err))) })
 				}
 			}()

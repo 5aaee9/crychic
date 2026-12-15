@@ -78,7 +78,7 @@ func (a *App) roomKnockRequestCount(roomID id.RoomID) int {
 	return a.matrix.KnockRequestCount(roomID)
 }
 
-func (a *App) answerKnock(ctx context.Context, roomID id.RoomID, userID id.UserID, approve bool) error {
+func (a *App) answerKnock(ctx context.Context, svc *matrix.Service, roomID id.RoomID, userID id.UserID, approve bool) error {
 	if h := a.knockHooks; h != nil {
 		if approve && h.approve != nil {
 			return h.approve(ctx, roomID, userID)
@@ -87,13 +87,13 @@ func (a *App) answerKnock(ctx context.Context, roomID id.RoomID, userID id.UserI
 			return h.deny(ctx, roomID, userID)
 		}
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return matrix.ErrClientUnavailable
 	}
 	if approve {
-		return a.matrix.AcceptKnock(ctx, roomID, userID)
+		return svc.AcceptKnock(ctx, roomID, userID)
 	}
-	return a.matrix.DenyKnock(ctx, roomID, userID)
+	return svc.DenyKnock(ctx, roomID, userID)
 }
 
 // knockRequestsBanner tells moderators of the selected room that people are
@@ -159,8 +159,9 @@ func (a *App) knockRequestsDialog(cx *core.Scope) core.Node {
 			return
 		}
 		answering.Set(req.UserID)
+		svc := a.matrix
 		go func() {
-			err := a.answerKnock(context.Background(), rid, req.UserID, approve)
+			err := a.answerKnock(context.Background(), svc, rid, req.UserID, approve)
 			cx.Post(func() {
 				answering.Set("")
 				switch {

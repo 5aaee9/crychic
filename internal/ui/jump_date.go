@@ -13,16 +13,17 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
+	"crychic/internal/matrix"
 )
 
-func (a *App) jumpToDate(ctx context.Context, roomID id.RoomID, day time.Time) (id.EventID, error) {
+func (a *App) jumpToDate(ctx context.Context, svc *matrix.Service, roomID id.RoomID, day time.Time) (id.EventID, error) {
 	if a.jumpToDateFn != nil {
 		return a.jumpToDateFn(ctx, roomID, day)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return "", nil
 	}
-	return a.matrix.JumpToDate(ctx, roomID, day)
+	return svc.JumpToDate(ctx, roomID, day)
 }
 
 // jumpDatePicker is a jump-to-date popover's state. Picking a day loads the
@@ -96,8 +97,9 @@ func (j *jumpDatePicker) jump(v base.DateValue) {
 	j.cancel = c
 	j.seq++
 	mine := j.seq
+	svc := a.matrix
 	go func() {
-		resolved, err := a.jumpToDate(ctx, roomID, day)
+		resolved, err := a.jumpToDate(ctx, svc, roomID, day)
 		cx.Post(func() {
 			if mine != j.seq {
 				return
@@ -105,6 +107,9 @@ func (j *jumpDatePicker) jump(v base.DateValue) {
 			j.cancel = nil
 			c()
 			j.loading.Set(false)
+			if svc != a.matrix {
+				return
+			}
 			if err != nil {
 				a.showToast(formatMatrixError(locales.For(cx), err))
 				return

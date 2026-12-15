@@ -38,20 +38,20 @@ type scheduledListRequest struct {
 	room id.RoomID
 }
 
-func (a *App) actOnScheduled(ctx context.Context, action scheduledAction, roomID id.RoomID, delayID id.DelayID) error {
+func (a *App) actOnScheduled(ctx context.Context, svc *matrix.Service, action scheduledAction, roomID id.RoomID, delayID id.DelayID) error {
 	if a.scheduledActionFn != nil {
 		return a.scheduledActionFn(ctx, action, roomID, delayID)
 	}
-	if a.matrix == nil {
+	if svc == nil {
 		return matrix.ErrClientUnavailable
 	}
 	switch action {
 	case scheduledSendNow:
-		return a.matrix.SendScheduledNow(ctx, roomID, delayID)
+		return svc.SendScheduledNow(ctx, roomID, delayID)
 	case scheduledCancel:
-		return a.matrix.CancelScheduled(ctx, roomID, delayID)
+		return svc.CancelScheduled(ctx, roomID, delayID)
 	default:
-		a.matrix.DismissScheduled(ctx, roomID, delayID)
+		svc.DismissScheduled(ctx, roomID, delayID)
 		return nil
 	}
 }
@@ -232,10 +232,14 @@ func (a *App) runScheduledAction(cx *core.Scope, action scheduledAction, room id
 		return
 	}
 	busy.Set(delayID)
+	svc := a.matrix
 	go func() {
-		err := a.actOnScheduled(context.Background(), action, room, delayID)
+		err := a.actOnScheduled(context.Background(), svc, action, room, delayID)
 		cx.Post(func() {
 			busy.Set("")
+			if svc != a.matrix {
+				return
+			}
 			if err != nil {
 				if !errors.Is(err, context.Canceled) {
 					a.showToast(locales.ScheduledActionFailed(cx, formatMatrixError(locales.For(cx), err)))
