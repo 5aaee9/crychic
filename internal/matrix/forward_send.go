@@ -18,13 +18,10 @@ import (
 	"crychic/internal/state"
 )
 
-// forwardKey is the key forwards are sent under: MSC4553's unstable prefix
-// until the proposal is accepted. The MSC2723 key is never sent.
-var forwardKey = msc.Forwarded.Unstable
-
 // forwardKeyNames are all the keys a forward is read from, which forwarded
-// content must not carry.
-var forwardKeyNames = []string{msc.Forwarded.Stable, msc.Forwarded.Unstable, msc.ForwardedMetadata.Unstable}
+// content must not carry. Forwards are sent under msc.Forwarded.Writes();
+// the MSC2723 key is never sent.
+var forwardKeyNames = append(msc.Forwarded.Reads(), msc.ForwardedMetadata.Reads()...)
 
 // forwardSource is everything a forward of one message is built from.
 type forwardSource struct {
@@ -208,7 +205,7 @@ func stripReplyFallback(content map[string]json.RawMessage) (stripped bool, err 
 
 // topLevel is the top-level content of a forward of inner with forward
 // object fwd: inner without its relations, mentions, edit and forward keys,
-// with empty mentions of its own and fwd under forwardKey.
+// with empty mentions of its own and fwd under each written forward key.
 func topLevel(inner, fwd json.RawMessage) (map[string]json.RawMessage, error) {
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(inner, &top); err != nil {
@@ -218,7 +215,9 @@ func topLevel(inner, fwd json.RawMessage) (map[string]json.RawMessage, error) {
 		delete(top, k)
 	}
 	top["m.mentions"] = json.RawMessage(`{}`)
-	top[forwardKey] = fwd
+	for _, k := range msc.Forwarded.Writes() {
+		top[k] = fwd
+	}
 	return top, nil
 }
 

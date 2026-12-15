@@ -20,18 +20,20 @@ import (
 
 // MSC3890 lets other clients, such as Element's session manager, see and
 // switch whether a device shows notifications, through global account data
-// named after the device. Element Web uses the stable name and Element iOS
-// the unstable one, so both are written and either is read.
+// named after the device.
 
 type localNotificationSettings struct {
 	IsSilenced bool `json:"is_silenced"`
 }
 
-func localNotificationSettingsTypes(deviceID id.DeviceID) []event.Type {
-	return []event.Type{
-		{Type: msc.LocalNotificationSettings.Stable + string(deviceID), Class: event.AccountDataEventType},
-		{Type: msc.LocalNotificationSettings.Unstable + string(deviceID), Class: event.AccountDataEventType},
+// localNotificationSettingsTypes names deviceID's account data in each of
+// forms, which are forms of msc.LocalNotificationSettings.
+func localNotificationSettingsTypes(forms []string, deviceID id.DeviceID) []event.Type {
+	types := make([]event.Type, len(forms))
+	for i, prefix := range forms {
+		types[i] = event.Type{Type: prefix + string(deviceID), Class: event.AccountDataEventType}
 	}
+	return types
 }
 
 func (s *Service) ownDevice() (id.UserID, id.DeviceID) {
@@ -48,7 +50,7 @@ func (s *Service) DeviceNotificationsSilenced(ctx context.Context) (silenced, kn
 	if deviceID == "" {
 		return false, false
 	}
-	for _, evtType := range localNotificationSettingsTypes(deviceID) {
+	for _, evtType := range localNotificationSettingsTypes(msc.LocalNotificationSettings.Reads(), deviceID) {
 		ad, err := s.client.DB.AccountData.GetGlobal(ctx, userID, evtType)
 		if err != nil || ad == nil {
 			continue
@@ -69,7 +71,7 @@ func (s *Service) SetDeviceNotificationsSilenced(ctx context.Context, silenced b
 		return ErrClientUnavailable
 	}
 	content := localNotificationSettings{IsSilenced: silenced}
-	for _, evtType := range localNotificationSettingsTypes(deviceID) {
+	for _, evtType := range localNotificationSettingsTypes(msc.LocalNotificationSettings.Writes(), deviceID) {
 		if err := s.client.Client.SetAccountData(ctx, evtType.Type, content); err != nil {
 			s.log.Warn().Err(err).Str("type", evtType.Type).Msg("Failed to write device notification settings")
 			return err
@@ -85,7 +87,7 @@ func (s *Service) dispatchDeviceNotificationSettings(accountData map[event.Type]
 	if s.prefs == nil || deviceID == "" || len(accountData) == 0 {
 		return
 	}
-	for _, evtType := range localNotificationSettingsTypes(deviceID) {
+	for _, evtType := range localNotificationSettingsTypes(msc.LocalNotificationSettings.Reads(), deviceID) {
 		for t, ad := range accountData {
 			if t.Type != evtType.Type || ad == nil {
 				continue
@@ -117,7 +119,7 @@ func deleteDeviceNotificationSettings(ctx context.Context, cli *hicli.HiClient, 
 	userID, deviceID := cli.Account.UserID, cli.Account.DeviceID
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	for _, evtType := range localNotificationSettingsTypes(deviceID) {
+	for _, evtType := range localNotificationSettingsTypes(msc.LocalNotificationSettings.Reads(), deviceID) {
 		u := cli.Client.BuildClientURL("unstable", msc.AccountDataDeletion.Unstable, "user", userID, "account_data", evtType.Type)
 		if _, err := cli.Client.MakeRequest(ctx, http.MethodDelete, u, nil, nil); err != nil {
 			log.Debug().Err(err).Str("type", evtType.Type).Msg("Could not delete device notification settings")

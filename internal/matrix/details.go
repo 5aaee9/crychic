@@ -201,19 +201,14 @@ func (s *Service) GetRoomDetails(ctx context.Context, roomID id.RoomID) *RoomDet
 	}
 
 	if evts, err := s.client.DB.CurrentState.GetAllExceptMembers(ctx, roomID); err == nil {
+		banners := make(map[string]id.ContentURIString, 2)
 		for _, evt := range evts {
 			if evt == nil || len(evt.Content) == 0 {
 				continue
 			}
 			switch evt.Type {
-			case stateRoomBanner.Type:
-				if b := roomBannerFromContent(evt.Content); b != "" {
-					d.BannerMXC = b
-				}
-			case stateRoomBannerUnstable.Type:
-				if d.BannerMXC == "" {
-					d.BannerMXC = roomBannerFromContent(evt.Content)
-				}
+			case msc.RoomBanner.Stable, msc.RoomBanner.Unstable:
+				banners[evt.Type] = roomBannerFromContent(evt.Content)
 			case event.StateCreate.Type:
 				var c event.CreateEventContent
 				if json.Unmarshal(evt.Content, &c) == nil {
@@ -289,6 +284,11 @@ func (s *Service) GetRoomDetails(ctx context.Context, roomID id.RoomID) *RoomDet
 						childIDs[id.RoomID(*evt.StateKey)] = struct{}{}
 					}
 				}
+			}
+		}
+		for _, typ := range msc.RoomBanner.Reads() {
+			if d.BannerMXC = banners[typ]; d.BannerMXC != "" {
+				break
 			}
 		}
 	}

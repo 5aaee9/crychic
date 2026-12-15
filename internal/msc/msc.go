@@ -56,6 +56,18 @@ func All() []*Proposal {
 	return out
 }
 
+// Write is which forms of a Name Crychic writes.
+type Write uint8
+
+const (
+	// WriteNone leaves the form to the feature: the name is only read, or a
+	// reply mirrors the form of the event it answers.
+	WriteNone Write = iota
+	WriteUnstable
+	WriteStable
+	WriteBoth
+)
+
 // Name is an identifier a proposal defines, such as an event type, a
 // content, capability or profile field key, an error code or an endpoint
 // prefix. Either form is empty when the proposal defines none.
@@ -63,4 +75,35 @@ type Name struct {
 	MSC      *Proposal
 	Stable   string
 	Unstable string
+	Write    Write
+}
+
+// Reads lists the forms to read, in order of precedence: the stable form
+// first, as it is what the spec settles on.
+func (n Name) Reads() []string {
+	return nonEmpty(n.Stable, n.Unstable)
+}
+
+// Writes lists the forms Crychic writes.
+func (n Name) Writes() []string {
+	switch n.Write {
+	case WriteUnstable:
+		return nonEmpty(n.Unstable)
+	case WriteStable:
+		return nonEmpty(n.Stable)
+	case WriteBoth:
+		return nonEmpty(n.Stable, n.Unstable)
+	default:
+		return nil
+	}
+}
+
+func nonEmpty(forms ...string) []string {
+	out := forms[:0:0]
+	for _, f := range forms {
+		if f != "" {
+			out = append(out, f)
+		}
+	}
+	return out
 }

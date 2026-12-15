@@ -15,6 +15,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/msc"
 	"crychic/internal/state"
 )
 
@@ -55,11 +56,15 @@ func (s *Service) GetRoomSettingsCaps(ctx context.Context, roomID id.RoomID) Roo
 	canState := func(evType event.Type) bool {
 		return own >= pl.GetEventLevel(evType)
 	}
+	canEditBanner := true
+	for _, typ := range msc.RoomBanner.Writes() {
+		canEditBanner = canEditBanner && canState(roomBannerType(typ))
+	}
 	return RoomSettingsCaps{
 		CanEditName:        canState(event.StateRoomName),
 		CanEditTopic:       canState(event.StateTopic),
 		CanEditAvatar:      canState(event.StateRoomAvatar),
-		CanEditBanner:      canState(stateRoomBannerUnstable),
+		CanEditBanner:      canEditBanner,
 		CanEditJoinRule:    canState(event.StateJoinRules),
 		CanEditAliases:     canState(event.StateCanonicalAlias),
 		CanEditVisibility:  canState(event.StateCanonicalAlias),

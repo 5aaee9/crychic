@@ -6,4 +6,4 @@ package msc
 var MSC4221 = register(Proposal{Number: 4221, Title: "Room Banners", Status: Open})
 
 // RoomBanner is the state event type naming a room's banner image.
-var RoomBanner = Name{MSC: MSC4221, Stable: "m.room.banner", Unstable: "page.codeberg.everypizza.room.banner"}
+var RoomBanner = Name{MSC: MSC4221, Stable: "m.room.banner", Unstable: "page.codeberg.everypizza.room.banner", Write: WriteUnstable}

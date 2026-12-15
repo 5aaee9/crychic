@@ -65,7 +65,7 @@ func TestBuildForwardObject(t *testing.T) {
 	want := `{"event_id":"$orig:x.org","room_id":"!src:x.org","room_name":"Meeting Announcements",` +
 		`"room_avatar_url":"mxc://x.org/avatar","sender":"@alice:x.org","origin_server_ts":1722451200000,` +
 		`"content":{"msgtype":"m.text","body":"hi"}}`
-	if got := string(b.Top[forwardKey]); got != want {
+	if got := string(b.Top["org.matrix.msc4553.forwarded"]); got != want {
 		t.Fatalf("forward object = %s, want %s", got, want)
 	}
 	if b.Attribution == nil || b.Attribution.Sender != "@alice:x.org" || b.Attribution.RoomName != "Meeting Announcements" {
@@ -74,7 +74,7 @@ func TestBuildForwardObject(t *testing.T) {
 
 	// Absent metadata is left out rather than sent empty.
 	b = mustBuildForward(t, forwardSource{EvtType: event.EventMessage.Type, Content: json.RawMessage(`{"msgtype":"m.text","body":"hi"}`)})
-	if got := string(b.Top[forwardKey]); got != `{"content":{"msgtype":"m.text","body":"hi"}}` {
+	if got := string(b.Top["org.matrix.msc4553.forwarded"]); got != `{"content":{"msgtype":"m.text","body":"hi"}}` {
 		t.Fatalf("forward object = %s, want only content", got)
 	}
 }
@@ -145,7 +145,7 @@ func TestBuildForwardCopiesForwardObject(t *testing.T) {
 		src.Sender = "@bob:x.org"
 		src.NewContent = json.RawMessage(`{"msgtype":"m.text","body":"edit of a forward"}`)
 		b := mustBuildForward(t, src)
-		if got := string(b.Top[forwardKey]); got != obj {
+		if got := string(b.Top["org.matrix.msc4553.forwarded"]); got != obj {
 			t.Errorf("%s: forward object = %s, want %s", key, got, obj)
 		}
 		if string(b.Inner) != `{"msgtype":"m.emote","body":"waves"}` || !b.Copied {
@@ -171,13 +171,13 @@ func TestBuildForwardReplacesInvalidContent(t *testing.T) {
 		src.NewContent = json.RawMessage(`{"msgtype":"m.text","body":"edit of a forward"}`)
 		b := mustBuildForward(t, src)
 		want := `{"content":{"msgtype":"m.text","body":"fallback"},"room_name":"Room","sender":42}`
-		if got := string(b.Top[forwardKey]); !jsonEqual(t, json.RawMessage(got), want) {
+		if got := string(b.Top["org.matrix.msc4553.forwarded"]); !jsonEqual(t, json.RawMessage(got), want) {
 			t.Errorf("%s: forward object = %s, want %s", tc.name, got, want)
 		}
 		if b.Attribution.Sender != "" || b.Attribution.RoomName != "Room" {
 			t.Errorf("%s: attribution = %+v, want the bad sender dropped", tc.name, b.Attribution)
 		}
-		if _, ok := b.Top[tc.key]; ok && tc.key != forwardKey {
+		if _, ok := b.Top[tc.key]; ok && tc.key != "org.matrix.msc4553.forwarded" {
 			t.Errorf("%s: top level keeps %s", tc.name, tc.key)
 		}
 	}

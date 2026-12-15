@@ -11,4 +11,6 @@ var LocalNotificationSettings = Name{
 	MSC:      MSC3890,
 	Stable:   "m.local_notification_settings.",
 	Unstable: "org.matrix.msc3890.local_notification_settings.",
+	// Element Web reads the stable form and Element iOS the unstable one.
+	Write: WriteBoth,
 }

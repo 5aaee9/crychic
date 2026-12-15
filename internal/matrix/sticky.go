@@ -58,10 +58,13 @@ func stickyUntil(evt *database.Event, receivedAt time.Time, fresh bool) time.Tim
 		return time.Time{}
 	}
 	unsigned := gjson.ParseBytes(evt.Unsigned)
-	remaining := time.Duration(cmp.Or(
-		unsigned.Get(gjson.Escape(msc.StickyRemaining.Stable)).Int(),
-		unsigned.Get(gjson.Escape(msc.StickyRemaining.Unstable)).Int(),
-	)) * time.Millisecond
+	var remaining time.Duration
+	for _, key := range msc.StickyRemaining.Reads() {
+		if ms := unsigned.Get(gjson.Escape(key)).Int(); ms != 0 {
+			remaining = time.Duration(ms) * time.Millisecond
+			break
+		}
+	}
 	softFailed := unsigned.Get(`io\.element\.synapse\.soft_failed`).Bool()
 	spammy := unsigned.Get(`io\.element\.synapse\.policy_server_spammy`).Bool()
 	// The homeserver omits the remaining time once the event is no longer
@@ -104,7 +107,7 @@ func stickyKeyOf(evt *database.Event) string {
 	} else if evt.Type == event.EventEncrypted.Type {
 		return ""
 	}
-	for _, path := range []string{msc.StickyKey.Stable, msc.StickyKey.Unstable} {
+	for _, path := range msc.StickyKey.Reads() {
 		if key := gjson.GetBytes(raw, path); key.Type == gjson.String && key.Str != "" {
 			return key.Str
 		}

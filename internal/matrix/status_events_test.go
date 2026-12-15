@@ -98,7 +98,7 @@ func TestConvertStateEventAndPreview(t *testing.T) {
 	}
 
 	// 6. room banner (both unstable and stable MSC4221 types)
-	for _, typ := range []string{stateRoomBannerUnstable.Type, stateRoomBanner.Type} {
+	for _, typ := range []string{"page.codeberg.everypizza.room.banner", "m.room.banner"} {
 		setMsg := s.convertEvent(&database.Event{
 			ID:       id.EventID("$ban-set-" + typ),
 			RoomID:   rid,

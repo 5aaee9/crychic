@@ -3,7 +3,38 @@
 
 package msc
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
+
+func TestNameForms(t *testing.T) {
+	both := Name{Stable: "m.x", Unstable: "org.example.x", Write: WriteBoth}
+	if got := both.Reads(); !slices.Equal(got, []string{"m.x", "org.example.x"}) {
+		t.Errorf("Reads = %q", got)
+	}
+	for _, tc := range []struct {
+		write Write
+		want  []string
+	}{
+		{WriteNone, nil},
+		{WriteUnstable, []string{"org.example.x"}},
+		{WriteStable, []string{"m.x"}},
+		{WriteBoth, []string{"m.x", "org.example.x"}},
+	} {
+		both.Write = tc.write
+		if got := both.Writes(); !slices.Equal(got, tc.want) {
+			t.Errorf("Writes(%d) = %q, want %q", tc.write, got, tc.want)
+		}
+	}
+	unstableOnly := Name{Unstable: "org.example.y", Write: WriteBoth}
+	if got := unstableOnly.Reads(); !slices.Equal(got, []string{"org.example.y"}) {
+		t.Errorf("unstable-only Reads = %q", got)
+	}
+	if got := unstableOnly.Writes(); !slices.Equal(got, []string{"org.example.y"}) {
+		t.Errorf("unstable-only Writes = %q", got)
+	}
+}
 
 func TestProposals(t *testing.T) {
 	seen := map[int]bool{}

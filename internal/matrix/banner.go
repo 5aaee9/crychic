@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"maunium.net/go/mautrix"
@@ -29,7 +30,7 @@ func extractBannerFromProfile(resp *mautrix.RespUserProfile) id.ContentURIString
 	if resp == nil || resp.Extra == nil {
 		return ""
 	}
-	for _, key := range []string{msc.ProfileBanner.Stable, msc.ProfileBanner.Unstable} {
+	for _, key := range msc.ProfileBanner.Reads() {
 		raw, ok := resp.Extra[key].(string)
 		if !ok {
 			continue
@@ -69,12 +70,17 @@ func (s *Service) SetOwnBanner(ctx context.Context, filePath, filename, mimeHint
 	}
 	value, _ := json.Marshal(string(uploaded.MXC))
 	banner := uploaded.MXC
-	err = s.setOwnProfileField(ctx, &jsoncmd.SetProfileFieldParams{Field: msc.ProfileBanner.Unstable, Value: value}, userProfile{banner: &banner})
-	return classifyBannerError(err)
+	for _, field := range msc.ProfileBanner.Writes() {
+		err = s.setOwnProfileField(ctx, &jsoncmd.SetProfileFieldParams{Field: field, Value: value}, userProfile{banner: &banner})
+		if err != nil {
+			return classifyBannerError(err)
+		}
+	}
+	return nil
 }
 
-// ClearOwnBanner removes the current account's profile banner under both
-// the stable and the unstable key.
+// ClearOwnBanner removes the current account's profile banner under every
+// key it is read from.
 func (s *Service) ClearOwnBanner(ctx context.Context) error {
 	if s == nil || s.client == nil || s.client.API == nil || s.client.Client == nil {
 		return ErrClientUnavailable
@@ -83,13 +89,20 @@ func (s *Service) ClearOwnBanner(ctx context.Context) error {
 		return ErrNotLoggedIn
 	}
 	empty := id.ContentURIString("")
-	err := s.setOwnProfileField(ctx, &jsoncmd.SetProfileFieldParams{Field: msc.ProfileBanner.Unstable}, userProfile{banner: &empty})
-	if err != nil {
-		return classifyBannerError(err)
+	written := msc.ProfileBanner.Writes()
+	for _, field := range written {
+		if err := s.setOwnProfileField(ctx, &jsoncmd.SetProfileFieldParams{Field: field}, userProfile{banner: &empty}); err != nil {
+			return classifyBannerError(err)
+		}
 	}
-	// The stable key is only ever set by other clients; a missing field is fine.
-	if err := s.client.API.SetProfileField(ctx, &jsoncmd.SetProfileFieldParams{Field: msc.ProfileBanner.Stable}); err != nil && !isNotFound(err) {
-		return classifyBannerError(err)
+	// Other keys are only ever set by other clients; a missing field is fine.
+	for _, field := range msc.ProfileBanner.Reads() {
+		if slices.Contains(written, field) {
+			continue
+		}
+		if err := s.client.API.SetProfileField(ctx, &jsoncmd.SetProfileFieldParams{Field: field}); err != nil && !isNotFound(err) {
+			return classifyBannerError(err)
+		}
 	}
 	return nil
 }
@@ -110,11 +123,10 @@ func isNotFound(err error) bool {
 }
 
 // Room and space banners follow MSC4221: a state event whose content names an
-// MXC URI. The stable type is read first; the unstable one is written.
-var (
-	stateRoomBanner         = event.Type{Type: msc.RoomBanner.Stable, Class: event.StateEventType}
-	stateRoomBannerUnstable = event.Type{Type: msc.RoomBanner.Unstable, Class: event.StateEventType}
-)
+// MXC URI.
+func roomBannerType(typ string) event.Type {
+	return event.Type{Type: typ, Class: event.StateEventType}
+}
 
 type roomBannerContent struct {
 	URL  id.ContentURIString `json:"url,omitempty"`
@@ -147,8 +159,10 @@ func (s *Service) SetRoomBanner(ctx context.Context, roomID id.RoomID, filePath,
 	if uploaded.Content != nil && uploaded.Content.Info != nil && uploaded.Content.Info.MimeType != "" {
 		content.Info = &event.FileInfo{MimeType: uploaded.Content.Info.MimeType}
 	}
-	if _, err := s.client.Client.SendStateEvent(ctx, roomID, stateRoomBannerUnstable, "", &content); err != nil {
-		return "", err
+	for _, typ := range msc.RoomBanner.Writes() {
+		if _, err := s.client.Client.SendStateEvent(ctx, roomID, roomBannerType(typ), "", &content); err != nil {
+			return "", err
+		}
 	}
 	return uploaded.MXC, nil
 }
@@ -159,12 +173,22 @@ func (s *Service) ClearRoomBanner(ctx context.Context, roomID id.RoomID) error {
 	if s == nil || s.client == nil || s.client.Client == nil || roomID == "" {
 		return ErrClientUnavailable
 	}
-	if _, err := s.client.Client.SendStateEvent(ctx, roomID, stateRoomBannerUnstable, "", &struct{}{}); err != nil {
-		return err
+	written := msc.RoomBanner.Writes()
+	for _, typ := range written {
+		if _, err := s.client.Client.SendStateEvent(ctx, roomID, roomBannerType(typ), "", &struct{}{}); err != nil {
+			return err
+		}
 	}
-	if s.client.DB != nil {
-		if evt, err := s.client.DB.CurrentState.Get(ctx, roomID, stateRoomBanner, ""); err == nil && evt != nil && roomBannerFromContent(evt.Content) != "" {
-			if _, err := s.client.Client.SendStateEvent(ctx, roomID, stateRoomBanner, "", &struct{}{}); err != nil {
+	if s.client.DB == nil {
+		return nil
+	}
+	// Other types are only ever set by other clients; clear those that are.
+	for _, typ := range msc.RoomBanner.Reads() {
+		if slices.Contains(written, typ) {
+			continue
+		}
+		if evt, err := s.client.DB.CurrentState.Get(ctx, roomID, roomBannerType(typ), ""); err == nil && evt != nil && roomBannerFromContent(evt.Content) != "" {
+			if _, err := s.client.Client.SendStateEvent(ctx, roomID, roomBannerType(typ), "", &struct{}{}); err != nil {
 				return err
 			}
 		}

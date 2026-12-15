@@ -5,6 +5,7 @@ package matrix
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 
 	"crychic/internal/hicli"
@@ -35,11 +36,15 @@ func TestParseLocalNotificationSettings(t *testing.T) {
 }
 
 func TestLocalNotificationSettingsTypes(t *testing.T) {
-	types := localNotificationSettingsTypes("ABCDEF")
 	want := []string{"m.local_notification_settings.ABCDEF", "org.matrix.msc3890.local_notification_settings.ABCDEF"}
-	for i, typ := range types {
-		if typ.Type != want[i] {
-			t.Errorf("type %d = %q, want %q", i, typ.Type, want[i])
+	for _, forms := range [][]string{msc.LocalNotificationSettings.Reads(), msc.LocalNotificationSettings.Writes()} {
+		types := localNotificationSettingsTypes(forms, "ABCDEF")
+		got := make([]string, len(types))
+		for i, typ := range types {
+			got[i] = typ.Type
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("types = %q, want %q", got, want)
 		}
 	}
 }

@@ -33,11 +33,14 @@ type forwardObject struct {
 // skipped without failing the others. The MSC2723 key is only ever read and
 // carries no content, only attribution.
 func forwardCandidates(top map[string]json.RawMessage) []forwardObject {
-	return []forwardObject{
-		{raw: top[msc.Forwarded.Stable], hasContent: true},
-		{raw: top[msc.Forwarded.Unstable], hasContent: true},
-		{raw: top[msc.ForwardedMetadata.Unstable], hasContent: false},
+	var out []forwardObject
+	for _, key := range msc.Forwarded.Reads() {
+		out = append(out, forwardObject{raw: top[key], hasContent: true})
 	}
+	for _, key := range msc.ForwardedMetadata.Reads() {
+		out = append(out, forwardObject{raw: top[key], hasContent: false})
+	}
+	return out
 }
 
 // forwardEnvelope is an MSC4553 forward object. Every field is optional and

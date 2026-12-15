@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	"crychic/internal/hicli/database"
@@ -20,39 +21,38 @@ import (
 
 const spaceOrderKey = "order"
 
-// accountDataSpaceOrderStable is MSC3230's stable room account data type.
-// Crychic reads it but writes only event.AccountDataSpaceOrder, the unstable
-// type other clients write today.
-var accountDataSpaceOrderStable = event.Type{Type: msc.SpaceOrder.Stable, Class: event.AccountDataEventType}
-
 // ErrSpaceNotTopLevel is returned when a reorder names a space that is not on
 // the rail, or a position outside it.
 var ErrSpaceNotTopLevel = errors.New("space is not a top-level space")
 
-// spaceOrderPrefs holds the order each event type records for one space. The
-// stable event wins when its order is valid; the unstable one fills in.
-type spaceOrderPrefs struct {
-	stable, unstable       string
-	hasStable, hasUnstable bool
-}
+// spaceOrderPrefs holds the valid order each form of msc.SpaceOrder records
+// for one space, by event type. The first form read that has one wins. A
+// value is never changed in place, so a copy can be kept to undo a write.
+type spaceOrderPrefs map[string]string
 
 func (p spaceOrderPrefs) resolve() (string, bool) {
-	if p.hasStable {
-		return p.stable, true
+	for _, typ := range msc.SpaceOrder.Reads() {
+		if order, ok := p[typ]; ok {
+			return order, true
+		}
 	}
-	return p.unstable, p.hasUnstable
+	return "", false
 }
 
-func (p spaceOrderPrefs) empty() bool { return !p.hasStable && !p.hasUnstable }
+func (p spaceOrderPrefs) empty() bool { return len(p) == 0 }
 
-func (p *spaceOrderPrefs) set(typ event.Type, raw []byte) {
-	order, ok := parseSpaceOrder(raw)
-	switch typ {
-	case accountDataSpaceOrderStable:
-		p.stable, p.hasStable = order, ok
-	case event.AccountDataSpaceOrder:
-		p.unstable, p.hasUnstable = order, ok
+// with returns p with typ's order set, or removed when ok is false.
+func (p spaceOrderPrefs) with(typ, order string, ok bool) spaceOrderPrefs {
+	out := maps.Clone(p)
+	if out == nil {
+		out = make(spaceOrderPrefs, 1)
 	}
+	if ok {
+		out[typ] = order
+	} else {
+		delete(out, typ)
+	}
+	return out
 }
 
 // parseSpaceOrder reads "order". A missing event, an empty object, or an
@@ -91,8 +91,8 @@ func buildSpaceOrder(existing []byte, order string) map[string]json.RawMessage {
 // still applies once it arrives. The caller holds the store lock, which
 // guards s.spaceOrders.
 func (s *Service) applySpaceOrderLocked(st *state.Store, roomID id.RoomID, accountData map[event.Type]*database.AccountData) {
-	for _, typ := range []event.Type{accountDataSpaceOrderStable, event.AccountDataSpaceOrder} {
-		ad, ok := accountData[typ]
+	for _, form := range msc.SpaceOrder.Reads() {
+		ad, ok := accountData[event.Type{Type: form, Class: event.AccountDataEventType}]
 		if !ok {
 			continue
 		}
@@ -100,9 +100,8 @@ func (s *Service) applySpaceOrderLocked(st *state.Store, roomID id.RoomID, accou
 		if ad != nil {
 			raw = ad.Content
 		}
-		p := s.spaceOrders[roomID]
-		p.set(typ, raw)
-		s.putSpaceOrderLocked(roomID, p)
+		order, valid := parseSpaceOrder(raw)
+		s.putSpaceOrderLocked(roomID, s.spaceOrders[roomID].with(form, order, valid))
 	}
 	if r := st.Rooms[roomID]; r != nil {
 		r.SpaceOrder, r.HasSpaceOrder = s.spaceOrders[roomID].resolve()
@@ -124,8 +123,8 @@ func (s *Service) putSpaceOrderLocked(roomID id.RoomID, p spaceOrderPrefs) {
 type spaceOrderUndo struct {
 	roomID id.RoomID
 	prev   spaceOrderPrefs
-	// written is the unstable order set optimistically; a sync that has
-	// replaced it since wins over the undo.
+	// written is the order set optimistically in every written form; a sync
+	// that has replaced it since wins over the undo.
 	written string
 }
 
@@ -167,7 +166,9 @@ func (s *Service) ReorderTopLevelSpace(ctx context.Context, spaceID id.RoomID, t
 		for _, u := range updates {
 			p := s.spaceOrders[u.RoomID]
 			undo = append(undo, spaceOrderUndo{roomID: u.RoomID, prev: p, written: u.Order})
-			p.unstable, p.hasUnstable = u.Order, true
+			for _, form := range msc.SpaceOrder.Writes() {
+				p = p.with(form, u.Order, true)
+			}
 			s.putSpaceOrderLocked(u.RoomID, p)
 			if r := st.Rooms[u.RoomID]; r != nil {
 				r.SpaceOrder, r.HasSpaceOrder = p.resolve()
@@ -183,17 +184,19 @@ func (s *Service) ReorderTopLevelSpace(ctx context.Context, spaceID id.RoomID, t
 	s.notify()
 
 	for i, u := range updates {
-		err := s.updateRoomAccountData(ctx, u.RoomID, event.AccountDataSpaceOrder.Type, func(existing json.RawMessage) (any, bool, error) {
-			if order, ok := parseSpaceOrder(existing); ok && order == u.Order {
-				return nil, false, nil
+		for _, form := range msc.SpaceOrder.Writes() {
+			err := s.updateRoomAccountData(ctx, u.RoomID, form, func(existing json.RawMessage) (any, bool, error) {
+				if order, ok := parseSpaceOrder(existing); ok && order == u.Order {
+					return nil, false, nil
+				}
+				return buildSpaceOrder(existing, u.Order), true, nil
+			})
+			if err != nil {
+				if i < len(undo) {
+					s.undoSpaceOrders(undo[i:])
+				}
+				return fmt.Errorf("set order of %s: %w", u.RoomID, err)
 			}
-			return buildSpaceOrder(existing, u.Order), true, nil
-		})
-		if err != nil {
-			if i < len(undo) {
-				s.undoSpaceOrders(undo[i:])
-			}
-			return fmt.Errorf("set order of %s: %w", u.RoomID, err)
 		}
 	}
 	return nil
@@ -205,13 +208,16 @@ func (s *Service) undoSpaceOrders(undo []spaceOrderUndo) {
 	s.store.WithLock(func(st *state.Store) {
 		for _, u := range undo {
 			cur := s.spaceOrders[u.roomID]
-			if !cur.hasUnstable || cur.unstable != u.written {
-				continue
+			next := cur
+			for _, form := range msc.SpaceOrder.Writes() {
+				if order, ok := cur[form]; ok && order == u.written {
+					prev, had := u.prev[form]
+					next = next.with(form, prev, had)
+				}
 			}
-			cur.unstable, cur.hasUnstable = u.prev.unstable, u.prev.hasUnstable
-			s.putSpaceOrderLocked(u.roomID, cur)
+			s.putSpaceOrderLocked(u.roomID, next)
 			if r := st.Rooms[u.roomID]; r != nil {
-				r.SpaceOrder, r.HasSpaceOrder = cur.resolve()
+				r.SpaceOrder, r.HasSpaceOrder = next.resolve()
 			}
 		}
 		st.RebuildSpacesLocked()

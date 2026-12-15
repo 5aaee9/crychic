@@ -7,8 +7,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-
 	"fmt"
+	"slices"
 
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
@@ -23,28 +23,35 @@ const (
 	keyBackupDisabledKey = "disabled"
 )
 
-var (
-	accountDataKeyBackup         = event.Type{Type: msc.KeyBackup.Stable, Class: event.AccountDataEventType}
-	accountDataKeyBackupDisabled = event.Type{Type: msc.KeyBackup.Unstable, Class: event.AccountDataEventType}
-)
-
-// keyBackupPrefs holds the choice each event records. The stable event wins;
-// the unstable one only fills in when the stable one is unset.
-type keyBackupPrefs struct {
-	stable   state.KeyBackupPreference
-	unstable state.KeyBackupPreference
+func keyBackupType(typ string) event.Type {
+	return event.Type{Type: typ, Class: event.AccountDataEventType}
 }
 
-func (p keyBackupPrefs) resolve() state.KeyBackupPreference {
-	if p.stable != state.KeyBackupUnset {
-		return p.stable
+// keyBackupFlag is the content key of typ, a form of msc.KeyBackup, and
+// whether it records the opposite choice, as the unstable form does.
+func keyBackupFlag(typ string) (key string, invert bool) {
+	if typ == msc.KeyBackup.Unstable {
+		return keyBackupDisabledKey, true
 	}
-	return p.unstable
+	return keyBackupEnabledKey, false
+}
+
+// keyBackupPrefs holds the choice each form of msc.KeyBackup records, by
+// event type. The first form read that records a choice wins.
+type keyBackupPrefs map[string]state.KeyBackupPreference
+
+func (p keyBackupPrefs) resolve() state.KeyBackupPreference {
+	for _, typ := range msc.KeyBackup.Reads() {
+		if pref := p[typ]; pref != state.KeyBackupUnset {
+			return pref
+		}
+	}
+	return state.KeyBackupUnset
 }
 
 // parseKeyBackupFlag reads the boolean at key. As MSC4287 requires, a missing
 // event, a missing key, or a value that is not a boolean records no choice.
-// invert maps true to off, for the unstable event.
+// invert maps true to off.
 func parseKeyBackupFlag(raw []byte, key string, invert bool) state.KeyBackupPreference {
 	var obj map[string]json.RawMessage
 	if len(raw) == 0 || json.Unmarshal(raw, &obj) != nil {
@@ -64,14 +71,6 @@ func parseKeyBackupFlag(raw []byte, key string, invert bool) state.KeyBackupPref
 	return state.KeyBackupOff
 }
 
-func parseKeyBackup(raw []byte) state.KeyBackupPreference {
-	return parseKeyBackupFlag(raw, keyBackupEnabledKey, false)
-}
-
-func parseKeyBackupDisabled(raw []byte) state.KeyBackupPreference {
-	return parseKeyBackupFlag(raw, keyBackupDisabledKey, true)
-}
-
 // buildKeyBackupFlag sets key to value, keeping every other field of the
 // existing content.
 func buildKeyBackupFlag(existing []byte, key string, value bool) map[string]json.RawMessage {
@@ -87,12 +86,14 @@ func buildKeyBackupFlag(existing []byte, key string, value bool) map[string]json
 }
 
 func (p *keyBackupPrefs) set(typ event.Type, raw []byte) {
-	switch typ {
-	case accountDataKeyBackup:
-		p.stable = parseKeyBackup(raw)
-	case accountDataKeyBackupDisabled:
-		p.unstable = parseKeyBackupDisabled(raw)
+	if !slices.Contains(msc.KeyBackup.Reads(), typ.Type) {
+		return
 	}
+	if *p == nil {
+		*p = make(keyBackupPrefs, 2)
+	}
+	key, invert := keyBackupFlag(typ.Type)
+	(*p)[typ.Type] = parseKeyBackupFlag(raw, key, invert)
 }
 
 // The caller holds the store lock, which guards s.keyBackupPrefs.
@@ -104,7 +105,8 @@ func (s *Service) setKeyBackupPrefLocked(st *state.Store, typ event.Type, raw []
 // applyKeyBackupPrefLocked takes key backup choices from a sync batch. The
 // choice is only recorded here; it never changes what this device does.
 func (s *Service) applyKeyBackupPrefLocked(st *state.Store, accountData map[event.Type]*database.AccountData) {
-	for _, typ := range []event.Type{accountDataKeyBackup, accountDataKeyBackupDisabled} {
+	for _, form := range msc.KeyBackup.Reads() {
+		typ := keyBackupType(form)
 		ad, ok := accountData[typ]
 		if !ok {
 			continue
@@ -119,10 +121,11 @@ func (s *Service) applyKeyBackupPrefLocked(st *state.Store, accountData map[even
 
 func readKeyBackupPrefs(ctx context.Context, client *hicli.HiClient) (keyBackupPrefs, error) {
 	var prefs keyBackupPrefs
-	for _, typ := range []event.Type{accountDataKeyBackup, accountDataKeyBackupDisabled} {
+	for _, form := range msc.KeyBackup.Reads() {
+		typ := keyBackupType(form)
 		ad, err := client.DB.AccountData.GetGlobal(ctx, client.Account.UserID, typ)
 		if err != nil {
-			return keyBackupPrefs{}, fmt.Errorf("read %s from local DB: %w", typ.Type, err)
+			return nil, fmt.Errorf("read %s from local DB: %w", typ.Type, err)
 		}
 		if ad != nil {
 			prefs.set(typ, ad.Content)
@@ -165,8 +168,9 @@ func resumeKeyBackupUploads(client *hicli.HiClient) func(context.Context) {
 }
 
 // SetKeyBackupPref records the user's key backup choice for the account
-// (MSC4287), in the stable event and in the unstable one Element clients
-// still read. It changes nothing about what this device backs up.
+// (MSC4287) in every form Crychic writes, which includes the unstable one
+// Element clients still read. It changes nothing about what this device
+// backs up.
 func (s *Service) SetKeyBackupPref(ctx context.Context, enabled bool) error {
 	if s.client == nil || s.client.Client == nil {
 		return ErrClientUnavailable
@@ -174,27 +178,26 @@ func (s *Service) SetKeyBackupPref(ctx context.Context, enabled bool) error {
 	s.keyBackupPrefMu.Lock()
 	defer s.keyBackupPrefMu.Unlock()
 
-	var stable, unstable map[string]json.RawMessage
-	stableErr := s.updateAccountData(ctx, accountDataKeyBackup.Type, func(existing json.RawMessage) (any, bool, error) {
-		stable = buildKeyBackupFlag(existing, keyBackupEnabledKey, enabled)
-		return stable, true, nil
-	})
-	unstableErr := s.updateAccountData(ctx, accountDataKeyBackupDisabled.Type, func(existing json.RawMessage) (any, bool, error) {
-		unstable = buildKeyBackupFlag(existing, keyBackupDisabledKey, !enabled)
-		return unstable, true, nil
-	})
+	forms := msc.KeyBackup.Writes()
+	written := make([]map[string]json.RawMessage, len(forms))
+	errs := make([]error, len(forms))
+	for i, form := range forms {
+		key, invert := keyBackupFlag(form)
+		errs[i] = s.updateAccountData(ctx, form, func(existing json.RawMessage) (any, bool, error) {
+			written[i] = buildKeyBackupFlag(existing, key, enabled != invert)
+			return written[i], true, nil
+		})
+	}
 	if s.store != nil {
 		s.store.WithLock(func(st *state.Store) {
-			if stableErr == nil {
-				raw, _ := json.Marshal(stable)
-				s.setKeyBackupPrefLocked(st, accountDataKeyBackup, raw)
-			}
-			if unstableErr == nil {
-				raw, _ := json.Marshal(unstable)
-				s.setKeyBackupPrefLocked(st, accountDataKeyBackupDisabled, raw)
+			for i, form := range forms {
+				if errs[i] == nil {
+					raw, _ := json.Marshal(written[i])
+					s.setKeyBackupPrefLocked(st, keyBackupType(form), raw)
+				}
 			}
 		})
 	}
 	s.notify()
-	return errors.Join(stableErr, unstableErr)
+	return errors.Join(errs...)
 }

@@ -22,6 +22,11 @@ import (
 	"crychic/internal/state"
 )
 
+var (
+	accountDataKeyBackup         = event.Type{Type: "m.key_backup", Class: event.AccountDataEventType}
+	accountDataKeyBackupDisabled = event.Type{Type: "m.org.matrix.custom.backup_disabled", Class: event.AccountDataEventType}
+)
+
 func TestParseKeyBackup(t *testing.T) {
 	tests := []struct {
 		raw          string
@@ -42,10 +47,10 @@ func TestParseKeyBackup(t *testing.T) {
 		{raw: `{"enabled":1,"disabled":0}`},
 	}
 	for _, tt := range tests {
-		if got := parseKeyBackup([]byte(tt.raw)); got != tt.stable {
+		if got := parseKeyBackupFlag([]byte(tt.raw), keyBackupEnabledKey, false); got != tt.stable {
 			t.Errorf("parseKeyBackup(%q) = %v, want %v", tt.raw, got, tt.stable)
 		}
-		if got := parseKeyBackupDisabled([]byte(tt.raw)); got != tt.flag {
+		if got := parseKeyBackupFlag([]byte(tt.raw), keyBackupDisabledKey, true); got != tt.flag {
 			t.Errorf("parseKeyBackupDisabled(%q) = %v, want %v", tt.raw, got, tt.flag)
 		}
 	}
@@ -67,7 +72,7 @@ func TestKeyBackupPrefsResolve(t *testing.T) {
 		{off, on, off},
 	}
 	for _, tt := range tests {
-		if got := (keyBackupPrefs{stable: tt.stable, unstable: tt.unstable}).resolve(); got != tt.want {
+		if got := (keyBackupPrefs{"m.key_backup": tt.stable, "m.org.matrix.custom.backup_disabled": tt.unstable}).resolve(); got != tt.want {
 			t.Errorf("resolve(%v, %v) = %v, want %v", tt.stable, tt.unstable, got, tt.want)
 		}
 	}

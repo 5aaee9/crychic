@@ -426,7 +426,7 @@ func ParseImageSourcePack(raw json.RawMessage, mxc string) *ImageSourcePackRef {
 	if err := json.Unmarshal(raw, &top); err != nil {
 		return nil
 	}
-	names := []string{msc.ImageSourcePacks.Stable, msc.ImageSourcePacks.Unstable}
+	names := msc.ImageSourcePacks.Reads()
 	packs := make([]map[string]ImageSourcePackRef, len(names))
 	for i, name := range names {
 		if v, ok := top[name]; ok && json.Unmarshal(v, &packs[i]) != nil {

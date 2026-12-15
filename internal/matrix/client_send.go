@@ -105,8 +105,9 @@ func (s *Service) SendSticker(ctx context.Context, roomID id.RoomID, sticker sta
 	}
 	if sourcePack != nil && sourcePack.RoomID != "" {
 		packMap := map[string]ImageSourcePackRef{string(sticker.URL): *sourcePack}
-		payload[msc.ImageSourcePacks.Stable] = packMap
-		payload[msc.ImageSourcePacks.Unstable] = packMap
+		for _, key := range msc.ImageSourcePacks.Writes() {
+			payload[key] = packMap
+		}
 	}
 	return s.sendEventWithEcho(ctx, roomID, event.EventSticker, payload)
 }
@@ -299,15 +300,17 @@ func (s *Service) ToggleReaction(ctx context.Context, roomID id.RoomID, eventID 
 	if strings.HasPrefix(emoji, "mxc://") {
 		if ref := s.findCustomEmojiSourcePack(ctx, roomID, id.ContentURIString(emoji)); ref != nil {
 			packMap := map[string]ImageSourcePackRef{emoji: *ref}
-			payload = map[string]any{
+			content := map[string]any{
 				"m.relates_to": map[string]any{
 					"rel_type": string(event.RelAnnotation),
 					"event_id": string(eventID),
 					"key":      emoji,
 				},
-				msc.ImageSourcePacks.Stable:   packMap,
-				msc.ImageSourcePacks.Unstable: packMap,
 			}
+			for _, key := range msc.ImageSourcePacks.Writes() {
+				content[key] = packMap
+			}
+			payload = content
 		}
 	}
 	sentEvt, err := s.client.Send(ctx, roomID, event.EventReaction, payload, false, false)

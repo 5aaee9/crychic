@@ -59,10 +59,12 @@ func parseLocation(raw []byte, msgType, body string) *state.Location {
 }
 
 func extensibleField(raw []byte, name msc.Name) gjson.Result {
-	if r := gjson.GetBytes(raw, gjson.Escape(name.Stable)); r.Exists() {
-		return r
+	for _, key := range name.Reads() {
+		if r := gjson.GetBytes(raw, gjson.Escape(key)); r.Exists() {
+			return r
+		}
 	}
-	return gjson.GetBytes(raw, gjson.Escape(name.Unstable))
+	return gjson.Result{}
 }
 
 // parseGeoURI extracts WGS-84 latitude and longitude from an RFC 5870 geo URI.

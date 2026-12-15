@@ -25,6 +25,8 @@ import (
 	"crychic/internal/state"
 )
 
+var accountDataSpaceOrderStable = event.Type{Type: "m.space_order", Class: event.AccountDataEventType}
+
 func TestParseSpaceOrder(t *testing.T) {
 	tests := []struct {
 		raw   string
@@ -379,7 +381,7 @@ func TestReorderTopLevelSpaceRollsBack(t *testing.T) {
 	// A sync that replaced the optimistic order is not undone.
 	srv = &spaceOrderServer{stored: make(map[id.RoomID]string), failPut: map[id.RoomID]bool{c: true}}
 	svc, _ = newSpaceOrderService(t, srv, map[id.RoomID]string{a: "B", b: "D", c: "F"})
-	svc.undoSpaceOrders([]spaceOrderUndo{{roomID: c, prev: spaceOrderPrefs{unstable: "F", hasUnstable: true}, written: "A"}})
+	svc.undoSpaceOrders([]spaceOrderUndo{{roomID: c, prev: spaceOrderPrefs{"org.matrix.msc3230.space_order": "F"}, written: "A"}})
 	if order, _ := roomOrder(svc, c); order != "F" {
 		t.Fatalf("undo of a write that was replaced changed the order to %q", order)
 	}

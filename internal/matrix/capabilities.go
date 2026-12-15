@@ -100,11 +100,7 @@ func parseServerCapabilities(caps *mautrix.RespCapabilities, media *mautrix.Resp
 	out.CanChangeThreePIDs = c.ThreePIDChanges.IsEnabled()
 	out.DelayedEvents = parseDelayedEventsSupport(c.Custom, versions)
 	// m.profile_fields supersedes the deprecated m.set_displayname and m.set_avatar_url.
-	rawPF := c.Custom[msc.ProfileFieldsCapability.Stable]
-	if rawPF == nil {
-		rawPF = c.Custom[msc.ProfileFieldsCapability.Unstable]
-	}
-	if pf, ok := parseProfileFields(rawPF); ok {
+	if pf, ok := parseProfileFields(customCapability(c.Custom, msc.ProfileFieldsCapability)); ok {
 		out.CanSetDisplayName = pf.canSet("displayname")
 		out.CanSetAvatar = pf.canSet("avatar_url")
 		out.CanSetTimeZone = pf.canSet(profileFieldTimeZone)
@@ -123,11 +119,7 @@ func parseServerCapabilities(caps *mautrix.RespCapabilities, media *mautrix.Resp
 	if raw, ok := c.Custom["m.forget_forced_upon_leave"].(map[string]any); ok {
 		out.ForgetForcedUponLeave, _ = raw["enabled"].(bool)
 	}
-	rawPreview := c.Custom[msc.PreviewURLCapability.Stable]
-	if rawPreview == nil {
-		rawPreview = c.Custom[msc.PreviewURLCapability.Unstable]
-	}
-	if preview, ok := rawPreview.(map[string]any); ok {
+	if preview, ok := customCapability(c.Custom, msc.PreviewURLCapability).(map[string]any); ok {
 		if enabled, ok := preview["enabled"].(bool); ok {
 			out.PreviewURLEnabled = enabled
 		}
@@ -142,6 +134,16 @@ func parseServerCapabilities(caps *mautrix.RespCapabilities, media *mautrix.Resp
 		}
 	}
 	return out
+}
+
+// customCapability returns the first of name's forms the server advertises.
+func customCapability(custom map[string]any, name msc.Name) any {
+	for _, key := range name.Reads() {
+		if raw := custom[key]; raw != nil {
+			return raw
+		}
+	}
+	return nil
 }
 
 func parseProfileFields(raw any) (capProfileFields, bool) {
