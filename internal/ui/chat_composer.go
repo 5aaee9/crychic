@@ -42,6 +42,21 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 			})
 		}
 	})
+	cx.Effect(func() {
+		if !cs.isMain() || a.composerFocus == nil {
+			return
+		}
+		seq := a.composerFocus.Get()
+		if seq == 0 {
+			return
+		}
+		cx.Post(func() {
+			if a.composerFocus.GetUntracked() == seq && a.selectedRoom.GetUntracked() != "" &&
+				!a.isSelectedRoomLeft() && !a.threadPageOpen() {
+				composerInputRef.Focus()
+			}
+		})
+	})
 	// Editing the draft or switching rooms makes a command warning stale.
 	cx.Effect(func() {
 		text := strings.TrimSpace(cs.text.Get())

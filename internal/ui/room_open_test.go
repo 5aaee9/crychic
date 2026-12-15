@@ -63,6 +63,14 @@ func pressSidebarRoom(app *nsgotest.App, name string) {
 	app.Advance(0)
 }
 
+func requireComposerFocused(t *testing.T, app *nsgotest.App, room string) {
+	t.Helper()
+	app.Advance(0)
+	if input := app.Find("text:Message " + room); !input.Focused {
+		t.Fatalf("composer input for %q is not focused", room)
+	}
+}
+
 func TestOpenLoadedRoomSwitchesAtOnce(t *testing.T) {
 	a, _, app, loads := newRoomOpenTestApp(t)
 	pressSidebarRoom(app, "Ready")
@@ -72,6 +80,7 @@ func TestOpenLoadedRoomSwitchesAtOnce(t *testing.T) {
 	if got := a.pendingRoom.Get(); got != "" {
 		t.Fatalf("pendingRoom = %q, want none", got)
 	}
+	requireComposerFocused(t, app, "Ready")
 	select {
 	case rid := <-loads:
 		t.Fatalf("held a loaded room while loading %q", rid)
@@ -102,6 +111,7 @@ func TestOpenColdRoomHoldsUntilLoaded(t *testing.T) {
 	if got := a.pendingRoom.Get(); got != "" {
 		t.Fatalf("pendingRoom = %q after load, want none", got)
 	}
+	requireComposerFocused(t, app, "Cold")
 }
 
 func TestOpenColdRoomSwitchesAfterHoldLimit(t *testing.T) {
@@ -115,6 +125,7 @@ func TestOpenColdRoomSwitchesAfterHoldLimit(t *testing.T) {
 	if got := a.selectedRoom.Get(); got != openTestCold {
 		t.Fatalf("selectedRoom = %q at the limit, want %q", got, openTestCold)
 	}
+	requireComposerFocused(t, app, "Cold")
 }
 
 func TestOpenRoomLaterPickWins(t *testing.T) {

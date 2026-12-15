@@ -129,6 +129,7 @@ type App struct {
 	memberQuery    *core.Signal[string]
 	composer       *composerState
 	threadComposer *composerState
+	composerFocus  *core.Signal[uint64]     // bumps to focus the main composer input
 	threadRoot     *core.Signal[id.EventID] // open thread of the selected room
 	// threadNotifications holds the threads with a shown notification, per
 	// account and room. UI thread only.
@@ -948,6 +949,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.headerActions = core.NewSignalFunc(cx, normalizeHeaderActions(prefs.RoomHeaderActions), slices.Equal[[]headerAction])
 	a.memberQuery = core.NewSignal(cx, "")
 	a.composer = newComposerState(cx)
+	a.composerFocus = core.NewSignal(cx, uint64(0))
 	a.threadRoot = core.NewSignal[id.EventID](cx, "")
 	a.threadComposer = newComposerState(cx)
 	a.threadComposer.thread = a.threadRoot.Get

@@ -49,6 +49,7 @@ func (a *App) openRoom(roomID id.RoomID) {
 		a.selectedInvite.GetUntracked() != "" || a.selectedRoom.GetUntracked() == roomID ||
 		a.roomTimelineReady(roomID) {
 		a.selectRoom(roomID)
+		a.requestComposerFocus()
 		return
 	}
 	a.prof.Record(uiprof.ActorUI, "room.open_hold", string(roomID), nil)
@@ -81,6 +82,16 @@ func (a *App) finishOpenRoom(reason string) {
 	}
 	a.prof.Record(uiprof.ActorUI, "room.open_release", string(rid), map[string]any{"reason": reason})
 	a.selectRoom(rid)
+	a.requestComposerFocus()
+}
+
+// requestComposerFocus focuses the main composer input once the selected room
+// is shown, so picking a room from the sidebar lets the user type right away.
+func (a *App) requestComposerFocus() {
+	if a.composerFocus == nil || a.selectedRoom.GetUntracked() == "" || a.isSelectedRoomLeft() {
+		return
+	}
+	a.composerFocus.Update(func(n uint64) uint64 { return n + 1 })
 }
 
 // cancelOpenRoom drops the room being opened, as another navigation
