@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -157,11 +158,23 @@ func TestMediaPreviewWritesPreserveUnknownKeys(t *testing.T) {
 	if err := svc.SetMediaPreviews(ctx, state.MediaPreviewPrivate); err != nil {
 		t.Fatal(err)
 	}
-	if stored[unstableGlobal] != stored[globalPath] {
-		t.Fatalf("global forms differ: %v", stored)
+	matchingForms := func(stable, unstable string) map[string]any {
+		t.Helper()
+		decode := func(path string) map[string]any {
+			t.Helper()
+			var form map[string]any
+			if err := json.Unmarshal([]byte(stored[path]), &form); err != nil || form == nil {
+				t.Fatalf("%s: expected JSON object, got %q (%v)", path, stored[path], err)
+			}
+			return form
+		}
+		a, b := decode(stable), decode(unstable)
+		if !reflect.DeepEqual(a, b) {
+			t.Fatalf("%s forms differ: %v vs %v", stable, a, b)
+		}
+		return a
 	}
-	var global map[string]any
-	_ = json.Unmarshal([]byte(stored[globalPath]), &global)
+	global := matchingForms(globalPath, unstableGlobal)
 	if global["media_previews"] != "private" || global["invite_avatars"] != "off" || global["future"] != true {
 		t.Fatalf("global = %s", stored[globalPath])
 	}
@@ -172,7 +185,7 @@ func TestMediaPreviewWritesPreserveUnknownKeys(t *testing.T) {
 	if err := svc.SetRoomMediaPreviews(ctx, room, state.MediaPreviewOn); err != nil {
 		t.Fatal(err)
 	}
-	if stored[unstableRoom] != stored[roomPath] || !strings.Contains(stored[roomPath], `"media_previews":"on"`) {
+	if matchingForms(roomPath, unstableRoom)["media_previews"] != "on" {
 		t.Fatalf("room = %v", stored)
 	}
 	if got := svc.RoomMediaPreview(room).MediaPreviews; got != state.MediaPreviewOn {
@@ -181,7 +194,7 @@ func TestMediaPreviewWritesPreserveUnknownKeys(t *testing.T) {
 	if err := svc.SetRoomMediaPreviews(ctx, room, state.MediaPreviewUnset); err != nil {
 		t.Fatal(err)
 	}
-	if stored[unstableRoom] != stored[roomPath] || strings.TrimSpace(stored[roomPath]) != "{}" {
+	if len(matchingForms(roomPath, unstableRoom)) != 0 {
 		t.Fatalf("cleared room = %s", stored[roomPath])
 	}
 	if got := svc.RoomMediaPreview(room).MediaPreviews; got != state.MediaPreviewUnset {
