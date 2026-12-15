@@ -510,6 +510,9 @@ func (h *HiClient) processSyncJoinedRoom(ctx context.Context, roomID id.RoomID, 
 }
 
 func (h *HiClient) processSyncLeftRoom(ctx context.Context, roomID id.RoomID, room *mautrix.SyncLeftRoom, meta *slidingSyncMeta) error {
+	if _, err := h.DB.Exec(ctx, "DELETE FROM pending_room_key_bundle WHERE room_id = $1", roomID); err != nil {
+		return err
+	}
 	if _, err := h.DB.Exec(ctx, "DELETE FROM accepted_room_invite WHERE room_id = $1", roomID); err != nil {
 		return err
 	}

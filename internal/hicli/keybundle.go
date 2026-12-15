@@ -91,7 +91,7 @@ func (h *HiClient) recordAcceptedInvite(ctx context.Context, room id.RoomID) err
 
 func (h *HiClient) processRoomKeyBundles(ctx context.Context) error {
 	cutoff := time.Now().Add(-roomKeyBundleLifetime).UnixMilli()
-	if _, err := h.DB.Exec(ctx, "DELETE FROM pending_room_key_bundle WHERE received_at <= $1", cutoff); err != nil {
+	if _, err := h.DB.Exec(ctx, "DELETE FROM pending_room_key_bundle WHERE room_id IN (SELECT room_id FROM accepted_room_invite WHERE joined_at <= $1)", cutoff); err != nil {
 		return err
 	}
 	if _, err := h.DB.Exec(ctx, "DELETE FROM accepted_room_invite WHERE joined_at <= $1", cutoff); err != nil {
@@ -108,7 +108,7 @@ func (h *HiClient) processRoomKeyBundles(ctx context.Context) error {
 		err := h.DB.QueryRow(ctx, `SELECT b.id,b.room_id,b.sender,b.sender_key,b.file
 FROM pending_room_key_bundle b JOIN accepted_room_invite USING(room_id,sender)
 JOIN room USING(room_id) LEFT JOIN left_room l USING(room_id)
-WHERE l.room_id IS NULL AND b.id > $1 AND joined_at > $2 AND b.received_at > $2
+WHERE l.room_id IS NULL AND b.id > $1 AND joined_at > $2
 ORDER BY b.id LIMIT 1`, after, time.Now().Add(-roomKeyBundleLifetime).UnixMilli()).Scan(&after, &c.RoomID, &sender, &key, &file)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil

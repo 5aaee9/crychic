@@ -87,6 +87,11 @@ func TestRoomKeyBundle(t *testing.T) {
 	var invite mautrix.SyncInvitedRoom
 	check(json.Unmarshal([]byte(`{"invite_state":{"events":[{"type":"m.room.member","state_key":"@test:example.org","sender":"@alice:example.org","content":{"membership":"invite"}}]}}`), &invite))
 	check(h.processSyncInvitedRoom(ctx, room, &invite))
+	old := time.Now().Add(-25 * time.Hour).UnixMilli()
+	_, err = h.DB.Exec(ctx, "UPDATE pending_room_key_bundle SET received_at=$1", old)
+	check(err)
+	check(h.processRoomKeyBundles(ctx))
+	pending(1)
 	check(h.processSyncJoinedRoom(ctx, room, &mautrix.SyncJoinedRoom{}, nil))
 	check(h.processRoomKeyBundles(ctx))
 	pending(0)
@@ -106,16 +111,15 @@ func TestRoomKeyBundle(t *testing.T) {
 	check(err)
 	check(h.processRoomKeyBundles(ctx))
 	pending(1)
-	old := time.Now().Add(-25 * time.Hour).UnixMilli()
 	_, err = h.DB.Exec(ctx, "UPDATE accepted_room_invite SET sender=$1, joined_at=$2", alice, old)
-	check(err)
-	check(h.processRoomKeyBundles(ctx))
-	pending(1)
-	_, err = h.DB.Exec(ctx, "UPDATE pending_room_key_bundle SET received_at=$1", old)
 	check(err)
 	check(h.processRoomKeyBundles(ctx))
 	pending(0)
 	if requests.Load() != 2 {
 		t.Fatal("downloaded without recent matching invite")
 	}
+	receive()
+	pending(1)
+	check(h.processSyncLeftRoom(ctx, room, &mautrix.SyncLeftRoom{}, nil))
+	pending(0)
 }
