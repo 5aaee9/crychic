@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-// Package opus holds the Opus settings calls use.
+// Package opus holds the Opus settings calls and voice messages use.
 package opus
 
 import (
@@ -22,6 +22,8 @@ const (
 const (
 	callBitrate       = 32000
 	callExpectedLossP = 10
+	// messageBitrate keeps speech clear at 3 kB a second.
+	messageBitrate = 24000
 )
 
 // NewEncoder returns a VoIP encoder with in-band FEC and DTX on.
@@ -38,6 +40,23 @@ func NewEncoder() (*gopus.Encoder, error) {
 	}
 	enc.SetFEC(true)
 	enc.SetDTX(true)
+	return enc, nil
+}
+
+// NewMessageEncoder returns a speech encoder for a recorded voice message.
+// A file loses no packets, so it carries no FEC, and it keeps silence as
+// sound rather than DTX gaps.
+func NewMessageEncoder() (*gopus.Encoder, error) {
+	enc, err := gopus.NewEncoder(gopus.EncoderConfig{SampleRate: SampleRate, Channels: Channels, Application: gopus.ApplicationVoIP})
+	if err != nil {
+		return nil, err
+	}
+	if err := enc.SetBitrate(messageBitrate); err != nil {
+		return nil, fmt.Errorf("opus bitrate: %w", err)
+	}
+	if err := enc.SetSignal(gopus.SignalVoice); err != nil {
+		return nil, fmt.Errorf("opus signal: %w", err)
+	}
 	return enc, nil
 }
 
