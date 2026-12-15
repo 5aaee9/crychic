@@ -103,7 +103,7 @@ func parseServerCapabilities(caps *mautrix.RespCapabilities, media *mautrix.Resp
 	if pf, ok := parseProfileFields(customCapability(c.Custom, msc.ProfileFieldsCapability)); ok {
 		out.CanSetDisplayName = pf.canSet("displayname")
 		out.CanSetAvatar = pf.canSet("avatar_url")
-		out.CanSetTimeZone = pf.canSet(profileFieldTimeZone)
+		out.CanSetTimeZone = pf.canSet(msc.ProfileTimeZone.Reads()[0])
 		out.CanSetBio = pf.canSet(msc.Biography.Unstable)
 		out.CanSetBanner = pf.canSet(msc.ProfileBanner.Unstable)
 	} else {
@@ -116,7 +116,7 @@ func parseServerCapabilities(caps *mautrix.RespCapabilities, media *mautrix.Resp
 		out.CanSetBio = out.CanSetTimeZone
 		out.CanSetBanner = out.CanSetTimeZone
 	}
-	if raw, ok := c.Custom["m.forget_forced_upon_leave"].(map[string]any); ok {
+	if raw, ok := c.Custom[msc.ForgetForcedUponLeave.Reads()[0]].(map[string]any); ok {
 		out.ForgetForcedUponLeave, _ = raw["enabled"].(bool)
 	}
 	if preview, ok := customCapability(c.Custom, msc.PreviewURLCapability).(map[string]any); ok {

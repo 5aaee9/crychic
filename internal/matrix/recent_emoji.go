@@ -4,6 +4,8 @@
 package matrix
 
 import (
+	"crychic/internal/msc"
+
 	"context"
 	"encoding/json"
 	"math"
@@ -17,7 +19,6 @@ import (
 )
 
 const (
-	recentEmojiType = "m.recent_emoji"
 	// maxRecentEmoji is the spec's recommended maximum array length.
 	maxRecentEmoji = 100
 	// maxRecentEmojiTotal keeps counters below 2^53 as the schema requires.
@@ -25,7 +26,7 @@ const (
 	defaultRecentEmojiDebounce = 2 * time.Second
 )
 
-var accountDataRecentEmoji = event.Type{Type: recentEmojiType, Class: event.AccountDataEventType}
+var accountDataRecentEmoji = event.Type{Type: msc.RecentEmoji.Reads()[0], Class: event.AccountDataEventType}
 
 // recentEmojiEntry is one schema-conforming element of recent_emoji. fields
 // holds the element's full JSON object so unknown keys survive rewrites.
@@ -165,7 +166,7 @@ func (s *Service) setRecentEmojiSyncedLocked(st *state.Store, raw []byte) {
 
 func (s *Service) applyRecentEmojiLocked(st *state.Store, accountData map[event.Type]*database.AccountData) {
 	for t, ad := range accountData {
-		if t.Type != recentEmojiType {
+		if t.Type != msc.RecentEmoji.Reads()[0] {
 			continue
 		}
 		var raw []byte
@@ -267,7 +268,7 @@ func (s *Service) writeRecentEmoji(ctx context.Context, uses []string) (recentEm
 		return recentEmojiContent{}, ErrClientUnavailable
 	}
 	var updated recentEmojiContent
-	err := s.updateAccountData(ctx, recentEmojiType, func(existing json.RawMessage) (any, bool, error) {
+	err := s.updateAccountData(ctx, msc.RecentEmoji.Writes()[0], func(existing json.RawMessage) (any, bool, error) {
 		updated = parseRecentEmoji(existing).withUses(uses)
 		return updated.marshal(), true, nil
 	})

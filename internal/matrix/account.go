@@ -4,6 +4,8 @@
 package matrix
 
 import (
+	"crychic/internal/msc"
+
 	"context"
 	"encoding/json"
 	"fmt"
@@ -132,7 +134,7 @@ func (s *Service) SetOwnTimeZone(ctx context.Context, tz string) error {
 		return ErrNotLoggedIn
 	}
 	trimmed := strings.TrimSpace(tz)
-	params := &jsoncmd.SetProfileFieldParams{Field: profileFieldTimeZone}
+	params := &jsoncmd.SetProfileFieldParams{Field: msc.ProfileTimeZone.Writes()[0]}
 	if trimmed != "" {
 		if _, ok := ParseTimeZone(trimmed); !ok {
 			return ErrInvalidTimeZone

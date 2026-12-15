@@ -4,6 +4,8 @@
 package matrix
 
 import (
+	"crychic/internal/msc"
+
 	"context"
 	"fmt"
 	"net/http"
@@ -16,8 +18,6 @@ import (
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 )
-
-const profileFieldTimeZone = "m.tz"
 
 // ParseTimeZone validates an IANA Time Zone Database identifier (MSC4175 / Matrix v1.16)
 // and returns its *time.Location. Empty values, Go's "Local" pseudo-location,
@@ -149,7 +149,7 @@ func extractTimeZoneFromProfile(resp *mautrix.RespUserProfile) string {
 	if resp == nil || resp.Extra == nil {
 		return ""
 	}
-	raw, ok := resp.Extra[profileFieldTimeZone].(string)
+	raw, ok := resp.Extra[msc.ProfileTimeZone.Reads()[0]].(string)
 	if !ok {
 		return ""
 	}
