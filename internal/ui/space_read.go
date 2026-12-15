@@ -15,28 +15,13 @@ import (
 	"crychic/internal/state"
 )
 
-func (a *App) spaceReadKey(spaceID id.RoomID) accountRoomKey {
-	return accountRoomKey{accountID: a.activeAccountKey(), roomID: spaceID}
-}
-
 // spaceReadBusy reports whether spaceID is running Mark as Read in the
 // current account.
 func (a *App) spaceReadBusy(spaceID id.RoomID) bool {
-	if a.spaceReadRev != nil {
-		_ = a.spaceReadRev.Get()
+	if a.pendingRev != nil {
+		_ = a.pendingRev.Get()
 	}
-	return a.spaceReadPending[a.spaceReadKey(spaceID)]
-}
-
-func (a *App) setSpaceReadBusy(key accountRoomKey, busy bool) {
-	if busy {
-		a.spaceReadPending[key] = true
-	} else {
-		delete(a.spaceReadPending, key)
-	}
-	if a.spaceReadRev != nil {
-		a.spaceReadRev.Update(func(n uint64) uint64 { return n + 1 })
-	}
+	return a.pendingOps[a.roomOpKey(spaceID)] > 0
 }
 
 // spaceHasUnread reports whether the rail entry has any unread room.
@@ -84,8 +69,8 @@ func (a *App) markSpaceRead(spaceID id.RoomID) {
 	if svc == nil && hook == nil {
 		return
 	}
-	key := a.spaceReadKey(spaceID)
-	a.setSpaceReadBusy(key, true)
+	key := a.roomOpKey(spaceID)
+	a.beginRoomOp(key)
 	go func() {
 		var (
 			res matrix.SpaceReadResult
@@ -96,12 +81,7 @@ func (a *App) markSpaceRead(spaceID id.RoomID) {
 		} else {
 			res, err = svc.MarkSpaceRead(context.Background(), spaceID)
 		}
-		a.postToRoot(func(rootCx *core.Scope) {
-			a.setSpaceReadBusy(key, false)
-			// Do not show the result over another account's UI.
-			if a.activeAccountKey() != key.accountID {
-				return
-			}
+		a.finishRoomOp(key, func(rootCx *core.Scope) {
 			switch {
 			case err != nil:
 				a.showErrorToast(err, locales.SpaceMarkReadFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))

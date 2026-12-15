@@ -161,15 +161,12 @@ type App struct {
 	dismissedPinRev *core.Signal[uint64]
 
 	roomNotifyPending map[id.RoomID]pendingRoomNotify
-	// roomOpsPending counts in-flight favourite, low priority and unread
-	// changes per room; roomPendingRev bumps when it or roomNotifyPending changes.
-	roomOpsPending map[accountRoomKey]int
-	roomPendingRev *core.Signal[uint64]
-	// spaceReadPending holds the spaces running Mark as Read; spaceReadRev
-	// bumps when it changes. markSpaceReadFn replaces the Matrix call in tests.
-	spaceReadPending map[accountRoomKey]bool
-	spaceReadRev     *core.Signal[uint64]
-	markSpaceReadFn  func(context.Context, id.RoomID) (matrix.SpaceReadResult, error)
+	// pendingOps counts in-flight room and rail actions per account; pendingRev
+	// bumps when it or roomNotifyPending changes.
+	pendingOps map[accountRoomKey]int
+	pendingRev *core.Signal[uint64]
+	// markSpaceReadFn replaces the Matrix call in tests.
+	markSpaceReadFn func(context.Context, id.RoomID) (matrix.SpaceReadResult, error)
 	// messageOps counts in-flight pins, reaction toggles and resends;
 	// messageOpsRev bumps when it changes.
 	messageOps    map[messageOp]int
@@ -404,8 +401,7 @@ func NewApp(dirs config.Dirs, prefsStore *config.PrefsStore, store *state.Store)
 		accountWorkspace:  newAccountWorkspace(),
 		store:             store,
 		roomNotifyPending: make(map[id.RoomID]pendingRoomNotify),
-		roomOpsPending:    make(map[accountRoomKey]int),
-		spaceReadPending:  make(map[accountRoomKey]bool),
+		pendingOps:        make(map[accountRoomKey]int),
 		messageOps:        make(map[messageOp]int),
 		startupMode:       "ready",
 	}
@@ -958,8 +954,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.idleReclaimEnabled = core.NewSignal(cx, !prefs.NoIdleReclaim)
 	a.watchIdleReclaim(cx)
 	a.notifyPermission = core.NewSignal(cx, core.NotificationsNotAsked)
-	a.roomPendingRev = core.NewSignal(cx, uint64(0))
-	a.spaceReadRev = core.NewSignal(cx, uint64(0))
+	a.pendingRev = core.NewSignal(cx, uint64(0))
 	a.messageOpsRev = core.NewSignal(cx, uint64(0))
 	a.developerMode = core.NewSignal(cx, prefs.DeveloperMode)
 	a.showMessageProperties = core.NewSignal(cx, prefs.ShowMessageProperties)

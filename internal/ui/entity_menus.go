@@ -81,6 +81,33 @@ func (a *App) roomOpKey(roomID id.RoomID) accountRoomKey {
 	return accountRoomKey{accountID: a.activeAccountKey(), roomID: roomID}
 }
 
+func (a *App) bumpPendingRev() {
+	if a.pendingRev != nil {
+		a.pendingRev.Update(func(n uint64) uint64 { return n + 1 })
+	}
+}
+
+func (a *App) beginRoomOp(key accountRoomKey) {
+	a.pendingOps[key]++
+	a.bumpPendingRev()
+}
+
+// finishRoomOp posts done to the root scope after clearing key from the
+// pending count. It skips done when its account is no longer active.
+func (a *App) finishRoomOp(key accountRoomKey, done func(*core.Scope)) {
+	a.postToRoot(func(rootCx *core.Scope) {
+		if n := a.pendingOps[key]; n > 1 {
+			a.pendingOps[key] = n - 1
+		} else {
+			delete(a.pendingOps, key)
+		}
+		a.bumpPendingRev()
+		if a.activeAccountKey() == key.accountID {
+			done(rootCx)
+		}
+	})
+}
+
 func (a *App) toggleRoom(roomID id.RoomID, t roomToggle) {
 	if roomID == "" || a.store == nil {
 		return
@@ -92,8 +119,7 @@ func (a *App) toggleRoom(roomID id.RoomID, t roomToggle) {
 		return
 	}
 	key := a.roomOpKey(roomID)
-	a.roomOpsPending[key]++
-	a.roomPendingRev.Update(func(n uint64) uint64 { return n + 1 })
+	a.beginRoomOp(key)
 	go func() {
 		var err error
 		if remote != nil {
@@ -101,16 +127,7 @@ func (a *App) toggleRoom(roomID id.RoomID, t roomToggle) {
 		} else {
 			err = t.remote(svc, context.Background(), roomID, next)
 		}
-		a.postToRoot(func(rootCx *core.Scope) {
-			if n := a.roomOpsPending[key]; n > 1 {
-				a.roomOpsPending[key] = n - 1
-			} else {
-				delete(a.roomOpsPending, key)
-			}
-			a.roomPendingRev.Update(func(n uint64) uint64 { return n + 1 })
-			if a.activeAccountKey() != key.accountID {
-				return
-			}
+		a.finishRoomOp(key, func(rootCx *core.Scope) {
 			switch {
 			case err != nil:
 				a.showErrorToast(err, t.failed(rootCx, formatMatrixError(locales.For(rootCx), err)))
@@ -192,8 +209,8 @@ type pendingRoomNotify struct {
 }
 
 func (a *App) pendingRoomNotifyLevel(roomID id.RoomID) (state.RoomNotifyLevel, bool) {
-	if a.roomPendingRev != nil {
-		_ = a.roomPendingRev.Get()
+	if a.pendingRev != nil {
+		_ = a.pendingRev.Get()
 	}
 	if p, ok := a.roomNotifyPending[roomID]; ok && p.inflight > 0 {
 		return p.level, true
@@ -206,7 +223,7 @@ func (a *App) roomUpdating(roomID id.RoomID) bool {
 	if _, ok := a.pendingRoomNotifyLevel(roomID); ok {
 		return true
 	}
-	return a.roomOpsPending[a.roomOpKey(roomID)] > 0
+	return a.pendingOps[a.roomOpKey(roomID)] > 0
 }
 
 func (a *App) roomNotifyLevel(roomID id.RoomID) state.RoomNotifyLevel {
@@ -246,9 +263,7 @@ func (a *App) setRoomNotifyLevel(cx *core.Scope, roomID id.RoomID, choice roomNo
 	p.level = choice.level
 	p.inflight++
 	a.roomNotifyPending[roomID] = p
-	if a.roomPendingRev != nil {
-		a.roomPendingRev.Update(func(n uint64) uint64 { return n + 1 })
-	}
+	a.bumpPendingRev()
 	activation := a.modalRev.GetUntracked()
 	go func() {
 		err := applyFn(context.Background(), roomID, choice.level)
@@ -263,9 +278,7 @@ func (a *App) setRoomNotifyLevel(cx *core.Scope, roomID id.RoomID, choice roomNo
 				} else {
 					a.roomNotifyPending[roomID] = cur
 				}
-				if a.roomPendingRev != nil {
-					a.roomPendingRev.Update(func(n uint64) uint64 { return n + 1 })
-				}
+				a.bumpPendingRev()
 			}
 			if err != nil {
 				a.showErrorToast(err, locales.RoomNotifyUpdateFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))

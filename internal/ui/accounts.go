@@ -359,10 +359,10 @@ func (a *App) resetAccountView() {
 	a.modalState = newModalState(a.rootCx)
 	a.modalRev.Update(func(n uint64) uint64 { return n + 1 })
 	clear(a.roomNotifyPending)
-	clear(a.roomOpsPending)
+	clear(a.pendingOps)
 	clear(a.messageOps)
-	if a.roomPendingRev != nil {
-		a.roomPendingRev.Update(func(n uint64) uint64 { return n + 1 })
+	if a.pendingRev != nil {
+		a.pendingRev.Update(func(n uint64) uint64 { return n + 1 })
 	}
 	if a.messageOpsRev != nil {
 		a.messageOpsRev.Update(func(n uint64) uint64 { return n + 1 })
