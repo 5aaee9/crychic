@@ -172,6 +172,18 @@ func (n Name) Writes() []string {
 	}
 }
 
+// Preferred is the form to create a value under when none exists yet: the
+// first form Crychic writes, or the first it reads for a name it only reads.
+func (n Name) Preferred() string {
+	for _, form := range n.Writes() {
+		return form
+	}
+	for _, form := range n.Reads() {
+		return form
+	}
+	return ""
+}
+
 func nonEmpty(forms ...string) []string {
 	out := forms[:0:0]
 	for _, f := range forms {

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	"crychic/internal/hicli"
@@ -85,20 +86,24 @@ func buildKeyBackupFlag(existing []byte, key string, value bool) map[string]json
 	return content
 }
 
-func (p *keyBackupPrefs) set(typ event.Type, raw []byte) {
+// with returns p with the choice raw records for typ. p itself is left
+// unchanged.
+func (p keyBackupPrefs) with(typ event.Type, raw []byte) keyBackupPrefs {
 	if !slices.Contains(msc.KeyBackup.Reads(), typ.Type) {
-		return
+		return p
 	}
-	if *p == nil {
-		*p = make(keyBackupPrefs, 2)
+	out := maps.Clone(p)
+	if out == nil {
+		out = make(keyBackupPrefs, 2)
 	}
 	key, invert := keyBackupFlag(typ.Type)
-	(*p)[typ.Type] = parseKeyBackupFlag(raw, key, invert)
+	out[typ.Type] = parseKeyBackupFlag(raw, key, invert)
+	return out
 }
 
 // The caller holds the store lock, which guards s.keyBackupPrefs.
 func (s *Service) setKeyBackupPrefLocked(st *state.Store, typ event.Type, raw []byte) {
-	s.keyBackupPrefs.set(typ, raw)
+	s.keyBackupPrefs = s.keyBackupPrefs.with(typ, raw)
 	st.Account.KeyBackup = s.keyBackupPrefs.resolve()
 }
 
@@ -128,7 +133,7 @@ func readKeyBackupPrefs(ctx context.Context, client *hicli.HiClient) (keyBackupP
 			return nil, fmt.Errorf("read %s from local DB: %w", typ.Type, err)
 		}
 		if ad != nil {
-			prefs.set(typ, ad.Content)
+			prefs = prefs.with(typ, ad.Content)
 		}
 	}
 	return prefs, nil

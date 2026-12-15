@@ -136,7 +136,7 @@ func (s *Service) RemovePersonalImage(ctx context.Context, code string) error {
 
 func (s *Service) loadPersonalImages(ctx context.Context) (event.Type, map[string]any, map[string]any, error) {
 	var raw json.RawMessage
-	typ := event.Type{Type: msc.UserImagePack.Writes()[0], Class: event.AccountDataEventType}
+	typ := event.Type{Type: msc.UserImagePack.Preferred(), Class: event.AccountDataEventType}
 	for _, form := range msc.UserImagePack.Reads() {
 		candidate := event.Type{Type: form, Class: event.AccountDataEventType}
 		err := s.client.Client.GetAccountData(ctx, candidate.Type, &raw)

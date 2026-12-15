@@ -27,6 +27,20 @@ func TestNameForms(t *testing.T) {
 			t.Errorf("Writes(%d) = %q, want %q", tc.write, got, tc.want)
 		}
 	}
+	for _, tc := range []struct {
+		write Write
+		want  string
+	}{
+		{WriteNone, "m.x"},
+		{WriteUnstable, "org.example.x"},
+		{WriteStable, "m.x"},
+		{WriteBoth, "m.x"},
+	} {
+		both.Write = tc.write
+		if got := both.Preferred(); got != tc.want {
+			t.Errorf("Preferred(%d) = %q, want %q", tc.write, got, tc.want)
+		}
+	}
 	unstableOnly := Name{Unstable: "org.example.y", Write: WriteBoth}
 	if got := unstableOnly.Reads(); !slices.Equal(got, []string{"org.example.y"}) {
 		t.Errorf("unstable-only Reads = %q", got)
