@@ -134,7 +134,7 @@ func (s *Service) SetOwnTimeZone(ctx context.Context, tz string) error {
 		return ErrNotLoggedIn
 	}
 	trimmed := strings.TrimSpace(tz)
-	params := &jsoncmd.SetProfileFieldParams{Field: msc.ProfileTimeZone.Writes()[0]}
+	params := &jsoncmd.SetProfileFieldParams{Field: msc.ProfileTimeZone.WriteForm()}
 	if trimmed != "" {
 		if _, ok := ParseTimeZone(trimmed); !ok {
 			return ErrInvalidTimeZone

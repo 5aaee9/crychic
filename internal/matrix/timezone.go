@@ -149,7 +149,7 @@ func extractTimeZoneFromProfile(resp *mautrix.RespUserProfile) string {
 	if resp == nil || resp.Extra == nil {
 		return ""
 	}
-	raw, ok := resp.Extra[msc.ProfileTimeZone.Reads()[0]].(string)
+	raw, ok := resp.Extra[msc.ProfileTimeZone.ReadForm()].(string)
 	if !ok {
 		return ""
 	}

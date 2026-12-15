@@ -172,16 +172,30 @@ func (n Name) Writes() []string {
 	}
 }
 
-// Preferred is the form to create a value under when none exists yet: the
-// first form Crychic writes, or the first it reads for a name it only reads.
-func (n Name) Preferred() string {
-	for _, form := range n.Writes() {
-		return form
-	}
+// ReadForm is the form to read first: the stable form when the Name has one.
+func (n Name) ReadForm() string {
 	for _, form := range n.Reads() {
 		return form
 	}
 	return ""
+}
+
+// WriteForm is the form to write: the stable form when Crychic writes both.
+// It is empty for a Name Crychic only reads.
+func (n Name) WriteForm() string {
+	for _, form := range n.Writes() {
+		return form
+	}
+	return ""
+}
+
+// Preferred is the form to create a value under when none exists yet: the
+// first form Crychic writes, or the first it reads for a name it only reads.
+func (n Name) Preferred() string {
+	if form := n.WriteForm(); form != "" {
+		return form
+	}
+	return n.ReadForm()
 }
 
 func nonEmpty(forms ...string) []string {

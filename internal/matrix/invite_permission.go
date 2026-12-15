@@ -24,13 +24,13 @@ const (
 
 var (
 	accountDataInvitePermissionConfig = event.Type{
-		Type:  msc.InvitePermissionConfig.Reads()[0],
+		Type:  msc.InvitePermissionConfig.ReadForm(),
 		Class: event.AccountDataEventType,
 	}
 	// mInviteBlocked matches the Matrix v1.18 (MSC4380) error returned when
 	// inviting a user who blocks room invites.
 	mInviteBlocked = mautrix.RespError{
-		ErrCode:    msc.InviteBlocked.Reads()[0],
+		ErrCode:    msc.InviteBlocked.ReadForm(),
 		StatusCode: http.StatusForbidden,
 	}
 )
@@ -77,7 +77,7 @@ func buildInvitePermissionConfig(existing []byte, block bool) map[string]json.Ra
 
 func applyInvitePermissionConfigLocked(st *state.Store, accountData map[event.Type]*database.AccountData) bool {
 	for t, ad := range accountData {
-		if t.Type != msc.InvitePermissionConfig.Reads()[0] {
+		if t.Type != msc.InvitePermissionConfig.ReadForm() {
 			continue
 		}
 		blocked := ad != nil && parseInvitePermissionConfig(ad.Content)
@@ -116,7 +116,7 @@ func (s *Service) SetBlockInvites(ctx context.Context, block bool) error {
 	s.invitePermMu.Lock()
 	defer s.invitePermMu.Unlock()
 
-	err := s.updateAccountData(ctx, msc.InvitePermissionConfig.Writes()[0], func(existing json.RawMessage) (any, bool, error) {
+	err := s.updateAccountData(ctx, msc.InvitePermissionConfig.WriteForm(), func(existing json.RawMessage) (any, bool, error) {
 		return buildInvitePermissionConfig(existing, block), true, nil
 	})
 	if err != nil {

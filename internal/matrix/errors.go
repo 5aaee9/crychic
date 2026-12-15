@@ -13,7 +13,7 @@ import (
 	"crychic/internal/msc"
 )
 
-var ErrUserLimitExceeded = mautrix.RespError{ErrCode: msc.UserLimitExceeded.Reads()[0]}
+var ErrUserLimitExceeded = mautrix.RespError{ErrCode: msc.UserLimitExceeded.ReadForm()}
 
 // Sentinel errors for common client-side failures that the UI localizes.
 var (

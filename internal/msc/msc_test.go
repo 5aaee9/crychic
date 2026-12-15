@@ -31,6 +31,31 @@ func TestNameForms(t *testing.T) {
 		write Write
 		want  string
 	}{
+		{WriteNone, ""},
+		{WriteUnstable, "org.example.x"},
+		{WriteStable, "m.x"},
+		{WriteBoth, "m.x"},
+	} {
+		both.Write = tc.write
+		if got := both.WriteForm(); got != tc.want {
+			t.Errorf("WriteForm(%d) = %q, want %q", tc.write, got, tc.want)
+		}
+	}
+	both.Write = WriteNone
+	if got := both.ReadForm(); got != "m.x" {
+		t.Errorf("ReadForm = %q", got)
+	}
+	empty := Name{}
+	if got := empty.ReadForm(); got != "" {
+		t.Errorf("empty ReadForm = %q", got)
+	}
+	if got := empty.WriteForm(); got != "" {
+		t.Errorf("empty WriteForm = %q", got)
+	}
+	for _, tc := range []struct {
+		write Write
+		want  string
+	}{
 		{WriteNone, "m.x"},
 		{WriteUnstable, "org.example.x"},
 		{WriteStable, "m.x"},
