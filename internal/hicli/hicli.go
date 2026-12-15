@@ -33,7 +33,9 @@ import (
 	"maunium.net/go/mautrix/id"
 	"maunium.net/go/mautrix/pushrules"
 
+	"crychic/internal/backoff"
 	"crychic/internal/netfault"
+	"crychic/internal/supervise"
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
@@ -515,7 +517,7 @@ func (h *HiClient) Sync() {
 	// or nothing (Retry now, finishing verification) would start it again.
 	// A newer Sync has already swapped in its own cancel func and keeps it.
 	defer h.cancelSyncCtx.CompareAndSwap(&cancel, nil)
-	go h.RunRequestQueue(h.Log.WithContext(ctx))
+	go supervise.Loop(h.Log.WithContext(ctx), "key request queue", backoff.Background, h.RunRequestQueue)
 	go h.LoadPushRules(h.Log.WithContext(ctx))
 	ctx = log.WithContext(ctx)
 	log.Info().Msg("Starting syncing")

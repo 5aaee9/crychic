@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"runtime/debug"
 	"sync"
 	"time"
 
@@ -257,8 +258,7 @@ func (h *HiClient) postponeSessionRequest(ctx context.Context, req *database.Ses
 	}
 }
 
-func (h *HiClient) requestQueuedSession(ctx context.Context, req *database.SessionRequest, doneFunc func()) {
-	defer doneFunc()
+func (h *HiClient) requestQueuedSession(ctx context.Context, req *database.SessionRequest) {
 	log := zerolog.Ctx(ctx)
 	if !req.BackupChecked {
 		sess, err := h.fetchFromKeyBackup(ctx, req.RoomID, req.SessionID)
@@ -324,11 +324,27 @@ func (h *HiClient) RequestQueuedSessions(ctx context.Context) (bool, error) {
 		return false, nil
 	}
 	var wg sync.WaitGroup
+	var panicOnce sync.Once
+	var panicked any
 	wg.Add(len(sessions))
 	for _, req := range sessions {
-		go h.requestQueuedSession(ctx, req, wg.Done)
+		go func() {
+			defer wg.Done()
+			// A panic here would kill the process; hand it to the queue loop's
+			// goroutine so its supervisor logs it and restarts the loop.
+			defer func() {
+				if r := recover(); r != nil {
+					stack := debug.Stack()
+					panicOnce.Do(func() { panicked = fmt.Sprintf("%v\n%s", r, stack) })
+				}
+			}()
+			h.requestQueuedSession(ctx, req)
+		}()
 	}
 	wg.Wait()
+	if panicked != nil {
+		panic(panicked)
+	}
 
 	return true, err
 }
