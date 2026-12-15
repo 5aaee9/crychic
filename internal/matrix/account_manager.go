@@ -220,6 +220,11 @@ func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
 				s.Service.SetMediaCacheMaxAge(config.MediaCacheMaxAge(p.MediaCacheMaxAgeDays))
 			}
 		}
+		if p.HistoryMaxAgeDays != previous.HistoryMaxAgeDays {
+			for _, s := range m.allLocked() {
+				s.Service.SetHistoryMaxAge(config.HistoryMaxAge(p.HistoryMaxAgeDays))
+			}
+		}
 		if p.KeepSentMedia != previous.KeepSentMedia {
 			for _, s := range m.allLocked() {
 				s.Service.SetKeepSentMedia(p.KeepSentMedia)
@@ -278,6 +283,7 @@ func (m *AccountManager) openSession(ctx context.Context, accountID string, migr
 	s.Service = svc
 	svc.SetAccountPrefsStore(s.Prefs)
 	svc.SetKeepSentMedia(global.KeepSentMedia)
+	svc.SetHistoryMaxAge(config.HistoryMaxAge(global.HistoryMaxAgeDays))
 	svc.SetPreferredSpace(id.RoomID(p.LastSpace))
 	if !pending {
 		m.attach(s)
@@ -555,6 +561,7 @@ func (m *AccountManager) BeginAddAccount(ctx context.Context) (*AccountSession, 
 	global := m.globalPrefs.Get()
 	s.Service.SetMediaCacheMaxBytes(config.MediaCacheBytes(global.MediaCacheMB))
 	s.Service.SetMediaCacheMaxAge(config.MediaCacheMaxAge(global.MediaCacheMaxAgeDays))
+	s.Service.SetHistoryMaxAge(config.HistoryMaxAge(global.HistoryMaxAgeDays))
 	m.budgetsLocked()
 	return s, nil
 }
@@ -713,6 +720,19 @@ func (m *AccountManager) TotalMediaCacheStats(ctx context.Context) (MediaCacheSt
 		}
 		total.MediaCount += v.MediaCount
 		total.MediaBytes += v.MediaBytes
+	}
+	return total, nil
+}
+
+func (m *AccountManager) TotalHistoryStats(ctx context.Context) (HistoryUsage, error) {
+	var total HistoryUsage
+	for _, s := range m.Sessions() {
+		v, err := s.Service.HistoryStats(ctx)
+		if err != nil {
+			return total, err
+		}
+		total.Count += v.Count
+		total.Bytes += v.Bytes
 	}
 	return total, nil
 }

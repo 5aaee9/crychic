@@ -148,6 +148,7 @@ func (a *App) accountDialogs(cx *core.Scope) core.Node {
 		a.spaceLinkDialog(cx),
 		a.inviteUserDialog(cx),
 		a.settingsDialog(cx),
+		a.clearHistoryConfirmDialog(cx),
 		a.roomKeysDialog(cx),
 		a.deviceDetailsDialog(cx),
 		a.deviceSignOutDialog(cx),

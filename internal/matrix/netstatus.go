@@ -821,7 +821,11 @@ func (s *Service) Resumed() {
 }
 
 func (s *Service) resumed(proxyChanged bool) {
-	if s == nil || s.net == nil {
+	if s == nil {
+		return
+	}
+	s.maybePruneHistoryOnResume()
+	if s.net == nil {
 		return
 	}
 	if proxyChanged {

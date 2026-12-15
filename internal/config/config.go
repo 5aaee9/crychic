@@ -216,6 +216,7 @@ type Preferences struct {
 	LogLevel             string `json:"log_level,omitempty"`
 	MediaCacheMB         int    `json:"media_cache_mb,omitempty"`
 	MediaCacheMaxAgeDays int    `json:"media_cache_max_age_days,omitempty"`
+	HistoryMaxAgeDays    int    `json:"history_max_age_days,omitempty"`
 	MemoryCacheMB        int    `json:"memory_cache_mb,omitempty"`
 	MemoryCacheItems     int    `json:"memory_cache_items,omitempty"`
 	// KeepSentMedia keeps a copy of each sent file in the media cache.
@@ -397,6 +398,7 @@ func DefaultPreferences() Preferences {
 		Accent:               AccentDefault,
 		MediaCacheMB:         1024, // 1 GB global media cache limit
 		MediaCacheMaxAgeDays: DefaultMediaCacheMaxAgeDays,
+		HistoryMaxAgeDays:    DefaultHistoryMaxAgeDays,
 		MemoryCacheMB:        128,
 		MemoryCacheItems:     2048,
 		ShowMembers:          true,
@@ -479,6 +481,9 @@ func LoadPreferences(dir string) Preferences {
 	}
 	if prefs.MediaCacheMaxAgeDays != MediaCacheAgeUnlimited && (prefs.MediaCacheMaxAgeDays < MinMediaCacheMaxAgeDays || prefs.MediaCacheMaxAgeDays > MaxMediaCacheMaxAgeDays) {
 		prefs.MediaCacheMaxAgeDays = DefaultMediaCacheMaxAgeDays
+	}
+	if prefs.HistoryMaxAgeDays != HistoryAgeUnlimited && (prefs.HistoryMaxAgeDays < MinHistoryMaxAgeDays || prefs.HistoryMaxAgeDays > MaxHistoryMaxAgeDays) {
+		prefs.HistoryMaxAgeDays = DefaultHistoryMaxAgeDays
 	}
 	if prefs.MemoryCacheMB < MinMemoryCacheMB || prefs.MemoryCacheMB > MaxMemoryCacheMB {
 		prefs.MemoryCacheMB = 128
@@ -571,6 +576,24 @@ const (
 // 0 when expiration is disabled.
 func MediaCacheMaxAge(days int) time.Duration {
 	if days == MediaCacheAgeUnlimited {
+		return 0
+	}
+	return time.Duration(days) * 24 * time.Hour
+}
+
+// HistoryAgeUnlimited is the HistoryMaxAgeDays that keeps message history
+// indefinitely. It is not 0, which omitempty drops from the saved preferences.
+const (
+	DefaultHistoryMaxAgeDays = HistoryAgeUnlimited
+	MinHistoryMaxAgeDays     = 1
+	MaxHistoryMaxAgeDays     = 3650
+	HistoryAgeUnlimited      = -1
+)
+
+// HistoryMaxAge returns the local message history retention duration of days,
+// or 0 when message history does not expire.
+func HistoryMaxAge(days int) time.Duration {
+	if days == HistoryAgeUnlimited {
 		return 0
 	}
 	return time.Duration(days) * 24 * time.Hour

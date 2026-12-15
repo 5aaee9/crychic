@@ -157,6 +157,9 @@ var settingsEntries = []settingsEntry{
 	{tab: "storage", label: locales.Messages.SettingsStorageCachedMedia, anchor: locales.Messages.SettingsStorageCachedMedia},
 	{tab: "storage", label: locales.Messages.SettingsStorageCacheLimit, anchor: locales.Messages.SettingsStorageGroupCache},
 	{tab: "storage", label: locales.Messages.SettingsStorageCacheRetention, anchor: locales.Messages.SettingsStorageCacheRetention},
+	{tab: "storage", label: locales.Messages.SettingsStorageGroupHistory, anchor: locales.Messages.SettingsStorageGroupHistory},
+	{tab: "storage", label: locales.Messages.SettingsStorageCachedMessages, anchor: locales.Messages.SettingsStorageCachedMessages},
+	{tab: "storage", label: locales.Messages.SettingsStorageHistoryRetention, anchor: locales.Messages.SettingsStorageHistoryRetention},
 	{tab: "storage", label: locales.Messages.NetworkProxyMode, anchor: locales.Messages.NetworkProxyMode},
 
 	{tab: "development", label: locales.Messages.SettingsTabDevelopment, developer: true},

@@ -106,6 +106,7 @@ func (s *Service) shutdownAndRevoke(ctx context.Context) {
 	s.stopPresenceRetry(false)
 	// hicli's Stop closes the database the searches use.
 	s.resetHistorySearch()
+	s.resetHistoryPrune()
 	s.resetLinkPreviewPrefetch()
 	if cli := s.client; cli != nil {
 		cli.PauseSync()
@@ -122,6 +123,7 @@ func (s *Service) shutdownAndRevoke(ctx context.Context) {
 	}
 	s.logoutIdentityServer(ctx)
 	s.resetHistorySearch()
+	s.resetHistoryPrune()
 	if s.sqlDB != nil {
 		_ = s.sqlDB.Close()
 		s.sqlDB = nil

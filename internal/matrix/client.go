@@ -62,6 +62,7 @@ type Service struct {
 	verifier *verifier
 
 	historySearch       historySearch
+	historyPrune        historyPruner
 	linkPreviewPrefetch linkPreviewPrefetch
 
 	onChange        func()
@@ -258,6 +259,7 @@ func (s *Service) openClient(ctx context.Context, secrets secretstore.Store) err
 
 	s.sqlDB = sqlDB
 	s.historySearch.open()
+	s.historyPrune.open()
 	s.linkPreviewPrefetch.open()
 
 	hicli.DefaultInitialDeviceDisplayName = "Crychic Desktop"

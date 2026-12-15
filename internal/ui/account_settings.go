@@ -1138,6 +1138,7 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 			core.Show{When: s.showFontPicker, Then: s.fontPickerPage},
 			core.Show{When: s.showLicenseDetail, Then: s.licenseDetailPage},
 			core.Show{When: s.showStorageChats, Then: s.storageChatsPage},
+			core.Show{When: s.showStorageHistoryChats, Then: s.storageHistoryChatsPage},
 		},
 	}
 }
@@ -1169,7 +1170,7 @@ func (s *settingsState) currentSubpage() string {
 		if sec == "interface" {
 			return top
 		}
-	case "storage-chats":
+	case "storage-chats", "storage-history-chats":
 		if sec == "storage" {
 			return top
 		}
@@ -1266,6 +1267,8 @@ func (s *settingsState) subpageTitle(cx *core.Scope, key string) string {
 		return locales.SettingsFontMonospace(cx)
 	case "storage-chats":
 		return locales.SettingsStorageChats(cx)
+	case "storage-history-chats":
+		return locales.SettingsStorageGroupHistory(cx)
 	default:
 		return s.sectionTitle(cx, s.activeSection())
 	}

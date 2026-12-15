@@ -441,6 +441,7 @@ func (s *Service) loadInitialFromDB(ctx context.Context) {
 	}
 	s.mu.Unlock()
 	s.notify()
+	s.scheduleHistoryPrune()
 }
 
 // Stop gracefully flushes pending read positions, stops sync loops, and closes the database.
@@ -454,6 +455,7 @@ func (s *Service) Stop() {
 	s.stopPresenceRetry(true)
 	// hicli's Stop closes the database the searches use.
 	s.resetHistorySearch()
+	s.resetHistoryPrune()
 	s.resetLinkPreviewPrefetch()
 	if s.client != nil {
 		s.client.PauseSync()
@@ -464,6 +466,7 @@ func (s *Service) Stop() {
 		s.net.stop()
 	}
 	s.resetHistorySearch()
+	s.resetHistoryPrune()
 	if s.sqlDB != nil {
 		_ = s.sqlDB.Close()
 	}

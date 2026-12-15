@@ -462,6 +462,15 @@ func (h *HiClient) PaginateServer(ctx context.Context, roomID id.RoomID, limit i
 	if room.PrevBatch == database.PrevBatchPaginationComplete {
 		return &jsoncmd.PaginationResponse{Events: []*database.Event{}, HasMore: false}, nil
 	}
+	if room.PrevBatch == database.PrevBatchPruned {
+		room.PrevBatch = ""
+		if earliest, err := h.DB.Timeline.GetEarliestEventID(ctx, roomID); err == nil && earliest != "" {
+			filter := &mautrix.FilterPart{LazyLoadMembers: true}
+			if ctxResp, ctxErr := h.Client.Context(ctx, roomID, earliest, filter, 0); ctxErr == nil && ctxResp != nil && ctxResp.Start != "" {
+				room.PrevBatch = ctxResp.Start
+			}
+		}
+	}
 	resp, err := h.Client.Messages(ctx, roomID, room.PrevBatch, "", mautrix.DirectionBackward, nil, limit)
 	if err != nil {
 		if archived, _ := h.DB.Room.IsArchived(ctx, roomID); archived && errors.Is(err, mautrix.MForbidden) {

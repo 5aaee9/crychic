@@ -32,6 +32,14 @@ const (
 	checkTimelineContainsQuery = `
 		SELECT EXISTS(SELECT 1 FROM timeline WHERE room_id = $1 AND event_rowid = $2)
 	`
+	getEarliestTimelineEventIDQuery = `
+		SELECT event.event_id
+		FROM timeline
+		JOIN event ON event.rowid = timeline.event_rowid
+		WHERE timeline.room_id = $1 AND event.event_id LIKE '$%'
+		ORDER BY timeline.rowid ASC
+		LIMIT 1
+	`
 	findMinRowIDQuery = `SELECT COALESCE(MIN(rowid), 0) FROM timeline`
 	getTimelineQuery  = `
 		SELECT event.rowid, timeline.rowid,
@@ -149,4 +157,14 @@ func (tq *TimelineQuery) Get(ctx context.Context, roomID id.RoomID, limit int, b
 func (tq *TimelineQuery) Has(ctx context.Context, roomID id.RoomID, eventRowID EventRowID) (exists bool, err error) {
 	err = tq.GetDB().QueryRow(ctx, checkTimelineContainsQuery, roomID, eventRowID).Scan(&exists)
 	return
+}
+
+// GetEarliestEventID returns the oldest server-assigned event ID in roomID's timeline.
+func (tq *TimelineQuery) GetEarliestEventID(ctx context.Context, roomID id.RoomID) (id.EventID, error) {
+	var eventID id.EventID
+	err := tq.GetDB().QueryRow(ctx, getEarliestTimelineEventIDQuery, roomID).Scan(&eventID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return eventID, err
 }

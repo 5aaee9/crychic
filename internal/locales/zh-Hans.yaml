@@ -561,6 +561,17 @@ settingsStorageClearAll: 全部清除
 settingsStorageClearItem: "清除{name}"
 settingsStorageFreed: "已释放 {size}"
 settingsStorageClearFailed: 无法清除缓存媒体
+settingsStorageGroupHistory: 消息历史
+settingsStorageCachedMessages: 已缓存消息
+settingsStorageHistoryRetention: 历史保留时间
+settingsStorageHistoryUsage: "{size} · {count, plural, other {# 条消息}}"
+settingsStorageHistoryUsageAllAccounts: "{size} · {count, plural, other {# 条消息}}，全部账号共 {total}"
+settingsStorageNoMessages: 无消息
+settingsStorageNoHistoryChats: 没有来自聊天的缓存消息
+settingsStorageHistoryCleared: 消息历史已清除
+settingsStorageHistoryClearFailed: 无法清除消息历史
+settingsStorageHistoryClearConfirmTitle: 清除消息历史
+settingsStorageHistoryClearConfirmBody: 要清除此账号在本地缓存的消息吗？清除后本地搜索将仅覆盖之后加载的消息，向上翻看旧聊天时会重新加载。你的账号、房间和加密密钥不受影响。
 settingsDevicesRefresh: 刷新设备列表
 settingsAccountRefresh: 刷新账号信息
 accountGroupPassword: 密码

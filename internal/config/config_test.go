@@ -159,6 +159,27 @@ func TestMediaCachePreferenceLoad(t *testing.T) {
 	if got := MediaCacheMaxAge(30); got != 30*24*time.Hour {
 		t.Errorf("MediaCacheMaxAge(30) = %v, want 720h", got)
 	}
+	if got := DefaultPreferences().HistoryMaxAgeDays; got != HistoryAgeUnlimited {
+		t.Errorf("default HistoryMaxAgeDays = %d, want unlimited", got)
+	}
+	for _, tc := range []struct{ days, want int }{
+		{30, 30}, {90, 90}, {180, 180}, {365, 365}, {HistoryAgeUnlimited, HistoryAgeUnlimited},
+		{0, DefaultHistoryMaxAgeDays}, {-2, DefaultHistoryMaxAgeDays}, {MaxHistoryMaxAgeDays + 1, DefaultHistoryMaxAgeDays},
+	} {
+		p.HistoryMaxAgeDays = tc.days
+		if err := SavePreferences(dir, p); err != nil {
+			t.Fatal(err)
+		}
+		if got := LoadPreferences(dir).HistoryMaxAgeDays; got != tc.want {
+			t.Errorf("HistoryMaxAgeDays %d loaded as %d, want %d", tc.days, got, tc.want)
+		}
+	}
+	if got := HistoryMaxAge(HistoryAgeUnlimited); got != 0 {
+		t.Errorf("HistoryMaxAge(unlimited) = %v, want 0", got)
+	}
+	if got := HistoryMaxAge(90); got != 90*24*time.Hour {
+		t.Errorf("HistoryMaxAge(90) = %v, want 2160h", got)
+	}
 }
 
 func TestChatScalePreferences(t *testing.T) {

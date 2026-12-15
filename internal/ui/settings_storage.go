@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
@@ -40,7 +41,15 @@ type storageUsage struct {
 	accountCount     int
 }
 
-// storageState holds the Storage page's breakdown and the clear in progress.
+// historyStorageUsage is the message history breakdown the Storage page shows.
+type historyStorageUsage struct {
+	status           storageUsageStatus
+	usage            matrix.HistoryCacheUsage
+	allAccountsBytes int64
+	accountCount     int
+}
+
+// storageState holds the Storage page's breakdowns and clears in progress.
 type storageState struct {
 	usage *core.Signal[storageUsage]
 	// clearing names what is being cleared: storageClearAll, a kind's key
@@ -49,14 +58,22 @@ type storageState struct {
 	// A refresh asked for while one loads marks that load stale, and it
 	// loads again instead of showing what it read.
 	loading, stale bool
+
+	history               *core.Signal[historyStorageUsage]
+	clearingHistory       *core.Signal[string]
+	loadingHistory        bool
+	staleHistory          bool
+	lastHistoryRefreshRev uint64
 }
 
 const storageClearAll = "all"
 
 func newStorageState(cx *core.Scope) *storageState {
 	return &storageState{
-		usage:    core.NewSignalFunc(cx, storageUsage{}, nil),
-		clearing: core.NewSignal(cx, ""),
+		usage:           core.NewSignalFunc(cx, storageUsage{}, nil),
+		clearing:        core.NewSignal(cx, ""),
+		history:         core.NewSignalFunc(cx, historyStorageUsage{}, nil),
+		clearingHistory: core.NewSignal(cx, ""),
 	}
 }
 
@@ -79,13 +96,82 @@ var storageKinds = []storageKind{
 	{matrix.CachedOther, "kind-other", locales.SettingsStorageKindOther, func(p theme.Roles) core.Color { return p.TextSubtle }},
 }
 
-// resetStorageUsage forgets the breakdown as Settings opens, so old sizes
-// never show, and reloads it when the Storage page is up.
+// resetStorageUsage forgets the breakdowns as Settings opens, so old sizes
+// never show, and reloads them when the Storage page is up.
 func (s *settingsState) resetStorageUsage() {
 	s.storage.usage.Set(storageUsage{})
+	s.storage.history.Set(historyStorageUsage{})
 	if s.activeSection() == "storage" {
 		s.refreshStats()
+		s.refreshHistoryStats()
 	}
+}
+
+// refreshHistoryStats reloads the message history breakdown in the background.
+func (s *settingsState) refreshHistoryStats() {
+	st := s.storage
+	svc := s.app.matrix
+	if svc == nil {
+		st.history.Set(historyStorageUsage{status: storageUnavailable})
+		return
+	}
+	if st.loadingHistory {
+		st.staleHistory = true
+		return
+	}
+	st.loadingHistory = true
+	mgr := s.app.accounts
+	go func() {
+		ctx := context.Background()
+		next := historyStorageUsage{status: storageUnavailable}
+		if usage, err := svc.HistoryCacheUsage(ctx); err == nil {
+			next = historyStorageUsage{status: storageReady, usage: usage, accountCount: 1}
+			if mgr != nil {
+				if n := mgr.AccountCount(); n > 1 {
+					next.accountCount = n
+					next.allAccountsBytes = usage.Total.Bytes
+					if total, err := mgr.TotalHistoryStats(ctx); err == nil {
+						next.allAccountsBytes = total.Bytes
+					}
+				}
+			}
+		}
+		s.cx.Post(func() {
+			st.loadingHistory = false
+			if st.staleHistory {
+				st.staleHistory = false
+				s.refreshHistoryStats()
+				return
+			}
+			st.history.Set(next)
+		})
+	}()
+}
+
+// clearHistory runs one history clear in the background, then reloads the
+// history breakdown and announces what was freed.
+func (s *settingsState) clearHistory(key string, clear func(context.Context, *matrix.Service) (int64, error)) {
+	st := s.storage
+	svc := s.app.matrix
+	if svc == nil || st.clearingHistory.GetUntracked() != "" {
+		return
+	}
+	st.clearingHistory.Set(key)
+	go func() {
+		freed, err := clear(context.Background(), svc)
+		s.cx.Post(func() {
+			st.clearingHistory.Set("")
+			s.refreshHistoryStats()
+			switch {
+			case err != nil:
+				s.app.showToast(locales.SettingsStorageHistoryClearFailed(s.cx))
+			case key == storageClearAll:
+				s.app.showToast(locales.SettingsStorageHistoryCleared(s.cx))
+			default:
+				s.app.showToast(locales.SettingsStorageFreed(s.cx, storageSize(freed)))
+			}
+		})
+	}()
 }
 
 // refreshStats reloads the media cache breakdown in the background. The
@@ -300,7 +386,17 @@ func (s *settingsState) cacheRetentionRow(cx *core.Scope) core.Node {
 }
 
 func (s *settingsState) storagePage(cx *core.Scope) core.Node {
-	cx.Untrack(s.refreshStats)
+	cx.Untrack(func() {
+		s.refreshStats()
+		s.refreshHistoryStats()
+	})
+	cx.Effect(func() {
+		rev := s.app.historyStatsRev.Get()
+		if rev != s.storage.lastHistoryRefreshRev {
+			s.storage.lastHistoryRefreshRev = rev
+			cx.Untrack(s.refreshHistoryStats)
+		}
+	})
 	kindRows := make([]core.Node, 0, len(storageKinds))
 	for _, k := range storageKinds {
 		kindRows = append(kindRows, s.storageKindRow(cx, k))
@@ -335,6 +431,7 @@ func (s *settingsState) storagePage(cx *core.Scope) core.Node {
 					func() { s.pushSubpage("storage-chats") },
 				), "storage-chats-row"),
 			),
+			s.historyStorageGroup(cx),
 			s.translationCacheGroup(cx),
 			s.app.proxySettingsForm(cx, nil, true),
 		},
@@ -715,4 +812,406 @@ func (s *settingsState) storageChatsPage(cx *core.Scope) core.Node {
 			},
 		},
 	}
+}
+
+var historyMaxAges = []int{30, 90, 180, 365, config.HistoryAgeUnlimited}
+
+func formatHistoryRetention(cx *core.Scope, days int) string {
+	if days == config.HistoryAgeUnlimited {
+		return locales.SettingsStorageRetentionForever(cx)
+	}
+	return locales.SettingsStorageRetentionDays(cx, days)
+}
+
+func (s *settingsState) historyUsageLine(cx *core.Scope, u matrix.HistoryUsage) string {
+	switch s.storage.history.Get().status {
+	case storageCalculating:
+		return locales.CommonCalculating(cx)
+	case storageUnavailable:
+		return locales.CommonUnavailable(cx)
+	}
+	if u.Count == 0 {
+		return locales.SettingsStorageNoMessages(cx)
+	}
+	return locales.SettingsStorageHistoryUsage(cx, storageSize(u.Bytes), u.Count)
+}
+
+func (s *settingsState) historyRetentionRow(cx *core.Scope) core.Node {
+	a := s.app
+	items := make([]core.Node, 0, len(historyMaxAges))
+	for _, days := range historyMaxAges {
+		d := days
+		items = append(items, a.adwContextMenuRadioItemFunc(
+			nil,
+			func() string { return formatHistoryRetention(cx, d) },
+			func() bool { return a.historyMaxAgeDays.Get() == d },
+			func() {
+				if a.historyMaxAgeDays.GetUntracked() == d {
+					return
+				}
+				a.setHistoryMaxAgeDays(d)
+				// A shorter retention prunes in the background.
+				s.refreshHistoryStats()
+				s.cx.AfterFunc(time.Second, s.refreshHistoryStats)
+			},
+		))
+	}
+	return a.adwComboRowFunc(
+		cx,
+		func() string { return locales.SettingsStorageHistoryRetention(cx) },
+		func() string { return formatHistoryRetention(cx, a.historyMaxAgeDays.Get()) },
+		nil,
+		"storage-history-retention",
+		items...,
+	)
+}
+
+func (s *settingsState) historyOverviewRow(cx *core.Scope) core.Node {
+	st := s.storage
+	title := func() string { return locales.SettingsStorageCachedMessages(cx) }
+	summary := func() string {
+		h := st.history.Get()
+		if h.status != storageReady {
+			return s.historyUsageLine(cx, matrix.HistoryUsage{})
+		}
+		if h.usage.Total.Count == 0 {
+			return locales.SettingsStorageNoMessages(cx)
+		}
+		size := storageSize(h.usage.Total.Bytes)
+		if h.accountCount > 1 {
+			return locales.SettingsStorageHistoryUsageAllAccounts(cx, size, h.usage.Total.Count, storageSize(h.allAccountsBytes))
+		}
+		return locales.SettingsStorageHistoryUsage(cx, size, h.usage.Total.Count)
+	}
+	clearAll := s.app.adwCompactButtonBusy(cx,
+		func() string { return locales.SettingsStorageClearAll(cx) },
+		adwButtonDestructive,
+		func() bool {
+			h := st.history.Get()
+			busy := st.clearingHistory.Get()
+			return busy != "" && busy != storageClearAll ||
+				h.status == storageReady && h.usage.Total.Count == 0
+		},
+		func() bool { return st.clearingHistory.Get() == storageClearAll },
+		func() { s.app.clearHistoryConfirm.Set(true) },
+	)
+	return s.app.settingsAnchor(cx, title, core.View{
+		LabelFunc: title,
+		Style:     core.Style{Direction: core.Row, AlignItems: core.AlignCenter, MinHeight: core.Pt(56), Padding: edgesXY(14, 10), Gap: 12},
+		Children: []core.Node{
+			core.View{
+				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 2},
+				Children: []core.Node{
+					core.Text{
+						ContentFunc: title,
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: 14, FontWeight: core.FontWeightMedium, Color: s.app.roles().Text}
+						},
+					},
+					core.Text{
+						TestID:      "storage-history-summary",
+						ContentFunc: summary,
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: 12, Color: s.app.roles().TextMuted}
+						},
+					},
+				},
+			},
+			withTestID(clearAll, "storage-history-clear-all"),
+		},
+	}, true)
+}
+
+func (s *settingsState) historyStorageGroup(cx *core.Scope) core.Node {
+	return s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsStorageGroupHistory(cx) }, nil,
+		s.historyOverviewRow(cx),
+		s.historyRetentionRow(cx),
+		withTestID(s.app.adwActionRowFunc(
+			cx,
+			func() string { return locales.SettingsStorageChats(cx) },
+			func() string {
+				h := s.storage.history.Get()
+				switch {
+				case h.status != storageReady:
+					return s.historyUsageLine(cx, matrix.HistoryUsage{})
+				case len(h.usage.Rooms) == 0:
+					return locales.SettingsStorageNoMessages(cx)
+				}
+				return locales.SettingsStorageChatCount(cx, len(h.usage.Rooms))
+			},
+			s.app.adwChevronIcon(),
+			func() { s.pushSubpage("storage-history-chats") },
+		), "storage-history-chats-row"),
+	)
+}
+
+func (s *settingsState) historyClearButton(cx *core.Scope, tip, key func() string, empty func() bool, onPress func()) core.Node {
+	st := s.storage
+	return core.Show{
+		When: func() bool { return st.clearingHistory.Get() == key() },
+		Then: func(cx *core.Scope) core.Node {
+			return adwRowTrailingIcon(nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return s.app.roles().Accent }})
+		},
+		Else: func(cx *core.Scope) core.Node {
+			btn := s.app.adwIconButtonFunc(cx, lucide.Trash, tip, nil, onPress)
+			btn.Disabled = func() bool {
+				return st.history.Get().status != storageReady || st.clearingHistory.Get() != "" || empty()
+			}
+			return btn
+		},
+	}
+}
+
+func (s *settingsState) showStorageHistoryChats() bool {
+	return s.activeSection() == "storage" && s.currentSubpage() == "storage-history-chats"
+}
+
+type historyStorageRoom struct {
+	usage matrix.RoomHistoryUsage
+	name  string
+	abbr  string
+	mxc   id.ContentURIString
+	color int
+}
+
+func (s *settingsState) historyRooms() []historyStorageRoom {
+	_ = s.app.rev.Get()
+	h := s.storage.history.Get()
+	if h.status != storageReady {
+		return nil
+	}
+	out := make([]historyStorageRoom, 0, len(h.usage.Rooms))
+	s.app.store.WithRLock(func(store *state.Store) {
+		for _, ru := range h.usage.Rooms {
+			r := historyStorageRoom{usage: ru, name: string(ru.RoomID)}
+			if room := store.TimelineRoomLocked(ru.RoomID); room != nil && room.Name != "" {
+				r.name, r.abbr, r.mxc, r.color = room.Name, room.Abbr, room.AvatarMXC, room.ColorIndex
+			}
+			if r.abbr == "" {
+				r.abbr, r.color = state.AbbrFor(r.name), state.ColorIndexFor(string(ru.RoomID))
+			}
+			out = append(out, r)
+		}
+	})
+	return out
+}
+
+func (s *settingsState) storageHistoryChatsPage(cx *core.Scope) core.Node {
+	st := s.storage
+	rooms := core.NewMemoFunc(cx, s.historyRooms, slices.Equal)
+	roomAt := func(i int) historyStorageRoom {
+		list := rooms.Get()
+		if i < 0 || i >= len(list) {
+			return historyStorageRoom{}
+		}
+		return list[i]
+	}
+
+	list := core.List{
+		TestID:        "storage-history-chats-list",
+		Style:         core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
+		EstimatedSize: 57,
+		Count:         func() int { return len(rooms.Get()) },
+		Key: func(i int) any {
+			if list := rooms.GetUntracked(); i < len(list) {
+				return list[i].usage.RoomID
+			}
+			return i
+		},
+		Row: func(cx *core.Scope, row core.ListRow) core.Node {
+			item := func() historyStorageRoom { return roomAt(row.Index()) }
+			clear := s.historyClearButton(cx,
+				func() string { return locales.SettingsStorageClearItem(cx, item().name) },
+				func() string { return string(item().usage.RoomID) },
+				func() bool { return item().usage.Count == 0 },
+				func() {
+					roomID := item().usage.RoomID
+					if roomID == "" {
+						return
+					}
+					s.clearHistory(string(roomID), func(ctx context.Context, svc *matrix.Service) (int64, error) {
+						return svc.ClearRoomHistory(ctx, roomID)
+					})
+				},
+			)
+			return core.View{
+				LabelFunc: func() string { return item().name },
+				Children: []core.Node{
+					core.View{
+						StyleFunc: func() core.Style {
+							st := core.Style{Height: core.Pt(1), Background: s.app.roles().Hairline}
+							if row.Index() == 0 {
+								st.Display = core.DisplayNone
+							}
+							return st
+						},
+					},
+					core.View{
+						Style: core.Style{
+							Direction:  core.Row,
+							AlignItems: core.AlignCenter,
+							MinHeight:  core.Pt(56),
+							Padding:    edgesXY(14, 10),
+							Gap:        12,
+						},
+						Children: []core.Node{
+							s.app.adwAvatar(cx,
+								func() id.ContentURIString { return item().mxc },
+								func() string { return item().abbr },
+								func() int { return item().color },
+								32, 999, 13),
+							core.View{
+								Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 2},
+								Children: []core.Node{
+									core.Text{
+										ContentFunc: func() string { return item().name },
+										MaxLines:    1,
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: 14, FontWeight: core.FontWeightMedium, Color: s.app.roles().Text}
+										},
+									},
+									core.Text{
+										ContentFunc: func() string {
+											u := item().usage.HistoryUsage
+											return locales.SettingsStorageHistoryUsage(cx, storageSize(u.Bytes), u.Count)
+										},
+										MaxLines: 1,
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: 12, Color: s.app.roles().TextMuted}
+										},
+									},
+								},
+							},
+							clear,
+						},
+					},
+				},
+			}
+		},
+	}
+
+	return core.View{
+		TestID: "storage-history-chats-page",
+		Style:  core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}},
+		Children: []core.Node{
+			core.Show{
+				When: func() bool { return len(rooms.Get()) > 0 },
+				Then: func(cx *core.Scope) core.Node {
+					return core.View{
+						StyleFunc: func() core.Style {
+							p := s.app.roles()
+							return core.Style{
+								FlexShrink:   core.Shrink(1),
+								MinHeight:    core.Pt(0),
+								Background:   p.Card,
+								CornerRadius: 12,
+								BorderWidth:  1,
+								BorderColor:  p.Border,
+								Overflow:     core.Hidden,
+							}
+						},
+						Children: []core.Node{list},
+					}
+				},
+				Else: func(cx *core.Scope) core.Node {
+					return core.View{
+						Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+						Children: []core.Node{
+							core.Show{
+								When: func() bool { return st.history.Get().status == storageCalculating },
+								Then: func(cx *core.Scope) core.Node {
+									return nsui.Spinner{Size: 22, LineWidth: 2.2, Tint: func() core.Color { return s.app.roles().TextSubtle }}
+								},
+								Else: func(cx *core.Scope) core.Node {
+									return s.app.adwStatusPageFunc(cx, lucide.MessageSquare, func() string {
+										if st.history.Get().status == storageUnavailable {
+											return locales.CommonUnavailable(cx)
+										}
+										return locales.SettingsStorageNoHistoryChats(cx)
+									}, nil)
+								},
+							},
+						},
+					}
+				},
+			},
+		},
+	}
+}
+
+func (a *App) clearHistoryConfirmDialog(cx *core.Scope) core.Node {
+	busy := core.NewSignal(cx, false)
+	errText := core.NewSignal(cx, "")
+
+	closeDialog := func() {
+		if busy.Get() {
+			return
+		}
+		a.clearHistoryConfirm.Set(false)
+		errText.Set("")
+	}
+
+	confirm := func() {
+		svc := a.matrix
+		if busy.Get() || svc == nil {
+			return
+		}
+		busy.Set(true)
+		errText.Set("")
+		go func() {
+			_, err := svc.ClearAllHistory(context.Background())
+			cx.Post(func() {
+				busy.Set(false)
+				if err != nil {
+					errText.Set(locales.SettingsStorageHistoryClearFailed(cx))
+					return
+				}
+				a.clearHistoryConfirm.Set(false)
+				a.historyStatsRev.Set(a.historyStatsRev.GetUntracked() + 1)
+				a.showToast(locales.SettingsStorageHistoryCleared(cx))
+			})
+		}()
+	}
+
+	return a.adwPopup(cx, adwPopupSpec{
+		Open: func() bool { return a.clearHistoryConfirm.Get() },
+		OnOpenChange: func(open bool, _ base.Reason) {
+			if !open {
+				closeDialog()
+			}
+		},
+		TitleFunc: func() string { return locales.SettingsStorageHistoryClearConfirmTitle(cx) },
+		Width:     400,
+		Body: []core.Node{
+			core.View{
+				Style: core.Style{Padding: core.All(16), Gap: 10},
+				Children: []core.Node{
+					core.Text{
+						ContentFunc: func() string { return locales.SettingsStorageHistoryClearConfirmBody(cx) },
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.roles().Text}
+						},
+					},
+					core.View{
+						Style: core.Style{MinHeight: core.Pt(18)},
+						Children: []core.Node{
+							core.Text{
+								ContentFunc: errText.Get,
+								StyleFunc: func() core.Style {
+									return core.Style{Color: a.roles().Danger, FontSize: 12.5}
+								},
+							},
+						},
+					},
+				},
+			},
+		},
+		Footer: []core.Node{
+			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
+			withTestID(
+				a.adwCompactButtonBusy(cx, func() string { return locales.SettingsStorageClearAll(cx) }, adwButtonDestructive, nil, busy.Get, confirm),
+				"storage-history-confirm-clear",
+			),
+		},
+	})
 }

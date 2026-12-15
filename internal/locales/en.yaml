@@ -697,6 +697,21 @@ settingsStorageClearItem:
   description: Tooltip of the button that clears one kind of cached media or one chat's cached media; name is the kind or the chat.
 settingsStorageFreed: "Freed {size}"
 settingsStorageClearFailed: Couldn't clear cached media
+settingsStorageGroupHistory: Message History
+settingsStorageCachedMessages: Cached Messages
+settingsStorageHistoryRetention: History Retention
+settingsStorageHistoryUsage:
+  message: "{size} · {count, plural, one {# message} other {# messages}}"
+  description: Size and message count of locally cached message history.
+settingsStorageHistoryUsageAllAccounts:
+  message: "{size} · {count, plural, one {# message} other {# messages}}, {total} across all accounts"
+  description: Size and message count of locally cached message history for this account, then the total across all signed-in accounts.
+settingsStorageNoMessages: No messages
+settingsStorageNoHistoryChats: No cached messages from chats
+settingsStorageHistoryCleared: Message history cleared
+settingsStorageHistoryClearFailed: Couldn't clear message history
+settingsStorageHistoryClearConfirmTitle: Clear Message History
+settingsStorageHistoryClearConfirmBody: Remove locally cached messages for this account? Search will only cover newly loaded messages until you scroll back through older chats. Your account, rooms, and encryption keys stay intact.
 settingsDevicesRefresh: Refresh devices
 settingsAccountRefresh: Refresh account
 accountGroupPassword: Password
