@@ -14,6 +14,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/msc"
 	"crychic/internal/state"
 )
 
@@ -57,7 +58,7 @@ func (s *Service) VotePoll(ctx context.Context, roomID id.RoomID, pollID id.Even
 	content := map[string]any{"m.relates_to": pollReference(pollID)}
 	evtType := event.EventUnstablePollResponse
 	if poll.Stable {
-		evtType = event.Type{Type: evtPollResponse, Class: event.MessageEventType}
+		evtType = event.Type{Type: msc.PollResponse.Stable, Class: event.MessageEventType}
 		content["m.selections"] = picked
 	} else {
 		content[event.EventUnstablePollResponse.Type] = map[string]any{"answers": picked}
@@ -85,16 +86,16 @@ func (s *Service) EndPoll(ctx context.Context, roomID id.RoomID, pollID id.Event
 	content := map[string]any{"m.relates_to": pollReference(pollID)}
 	evtType := event.EventUnstablePollEnd
 	if poll.Stable {
-		evtType = event.Type{Type: evtPollEnd, Class: event.MessageEventType}
+		evtType = event.Type{Type: msc.PollEnd.Stable, Class: event.MessageEventType}
 		results := make(map[string]int, len(poll.Answers))
 		for _, a := range poll.Answers {
 			results[a.ID] = a.Votes
 		}
-		content["m.text"] = []map[string]string{{"body": text}}
+		content[msc.ExtensibleText.Stable] = []map[string]string{{"body": text}}
 		content["m.poll.results"] = results
 	} else {
 		content[event.EventUnstablePollEnd.Type] = map[string]any{}
-		content["org.matrix.msc1767.text"] = text
+		content[msc.PlainText.Unstable] = text
 	}
 	if _, err := s.client.Send(ctx, roomID, evtType, content, false, false); err != nil {
 		return err
@@ -168,27 +169,27 @@ func pollStartContent(draft PollDraft) map[string]any {
 	fallback := []string{draft.Question}
 	for i, answer := range draft.Answers {
 		answers = append(answers, map[string]any{
-			"id":                      random.String(16),
-			"org.matrix.msc1767.text": answer,
+			"id":                   random.String(16),
+			msc.PlainText.Unstable: answer,
 		})
 		fallback = append(fallback, strconv.Itoa(i+1)+". "+answer)
 	}
-	kind := "org.matrix.msc3381.poll.undisclosed"
+	kind := msc.PollUndisclosed.Unstable
 	if draft.Disclosed {
-		kind = "org.matrix.msc3381.poll.disclosed"
+		kind = msc.PollDisclosed.Unstable
 	}
 	return map[string]any{
 		event.EventUnstablePollStart.Type: map[string]any{
 			"kind":           kind,
 			"max_selections": draft.MaxSelections,
 			"question": map[string]any{
-				"org.matrix.msc1767.text": draft.Question,
-				"body":                    draft.Question,
-				"msgtype":                 string(event.MsgText),
+				msc.PlainText.Unstable: draft.Question,
+				"body":                 draft.Question,
+				"msgtype":              string(event.MsgText),
 			},
 			"answers": answers,
 		},
-		"org.matrix.msc1767.text": strings.Join(fallback, "\n"),
+		msc.PlainText.Unstable: strings.Join(fallback, "\n"),
 	}
 }
 

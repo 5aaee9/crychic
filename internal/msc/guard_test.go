@@ -24,28 +24,8 @@ var mscIdentifier = regexp.MustCompile(`[\w.\\-]*(?i:msc)[0-9]{3,}[\w.\\-]*`)
 // struct tags outside this package, as "path: identifier". The list only
 // shrinks.
 var allowedLiterals = []string{
-	`internal/hicli/commands.go: org.matrix.msc3381.poll.disclosed`,
 	`internal/hicli/database/space.go: org.matrix.msc3230.space_order`,
 	`internal/hicli/jsoncmd/params.go: msc4293_redact_events`,
-	`internal/matrix/client_send.go: com.beeper.msc4459.image_source_packs`,
-	`internal/matrix/codec.go: org.matrix.msc3489.beacon`,
-	`internal/matrix/codec.go: org\\.matrix\\.msc1767\\.message`,
-	`internal/matrix/codec.go: org\\.matrix\\.msc1767\\.text`,
-	`internal/matrix/forward.go: org.matrix.msc4553.forwarded`,
-	`internal/matrix/forward_send.go: org.matrix.msc4553.forwarded`,
-	`internal/matrix/location.go: org\\.matrix\\.msc3488\\.asset`,
-	`internal/matrix/location.go: org\\.matrix\\.msc3488\\.location`,
-	`internal/matrix/poll.go: org.matrix.msc3381.poll.disclosed`,
-	`internal/matrix/poll.go: org\.matrix\.msc1767\.message`,
-	`internal/matrix/poll.go: org\.matrix\.msc1767\.text`,
-	`internal/matrix/poll.go: org\.matrix\.msc3381\.poll\.response.answers`,
-	`internal/matrix/poll.go: org\.matrix\.msc3381\.poll\.start`,
-	`internal/matrix/poll_send.go: org.matrix.msc1767.text`,
-	`internal/matrix/poll_send.go: org.matrix.msc3381.poll.disclosed`,
-	`internal/matrix/poll_send.go: org.matrix.msc3381.poll.undisclosed`,
-	`internal/matrix/sticky.go: msc4354_sticky_duration_ttl_ms`,
-	`internal/matrix/text_format.go: com.beeper.msc4459.image_source_packs`,
-	`internal/matrix/text_format.go: fi.mau.msc4389.order`,
 	`internal/matrix/threads.go: org.matrix.msc3381.poll.response`,
 	`internal/matrix/threads.go: org.matrix.msc3489.beacon`,
 }

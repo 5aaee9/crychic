@@ -14,16 +14,17 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/msc"
 	"crychic/internal/state"
 )
 
 // forwardKey is the key forwards are sent under: MSC4553's unstable prefix
 // until the proposal is accepted. The MSC2723 key is never sent.
-const forwardKey = "org.matrix.msc4553.forwarded"
+var forwardKey = msc.Forwarded.Unstable
 
 // forwardKeyNames are all the keys a forward is read from, which forwarded
 // content must not carry.
-var forwardKeyNames = []string{"m.forwarded", "org.matrix.msc4553.forwarded", "com.famedly.app.forwarded"}
+var forwardKeyNames = []string{msc.Forwarded.Stable, msc.Forwarded.Unstable, msc.ForwardedMetadata.Unstable}
 
 // forwardSource is everything a forward of one message is built from.
 type forwardSource struct {

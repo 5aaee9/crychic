@@ -14,19 +14,9 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/msc"
 	"crychic/internal/state"
 )
-
-// forwardKeys are the keys an MSC4553 forward is read from, in order of
-// precedence. Each field is raw so that a key whose value is not an object
-// is skipped without failing the others.
-type forwardKeys struct {
-	Stable   json.RawMessage `json:"m.forwarded"`
-	Unstable json.RawMessage `json:"org.matrix.msc4553.forwarded"`
-	// Famedly is the MSC2723 key, which is only ever read and carries no
-	// content, only attribution.
-	Famedly json.RawMessage `json:"com.famedly.app.forwarded"`
-}
 
 // forwardObject is the forward object a message event is read from: the
 // value of its first forward key that holds an object.
@@ -38,11 +28,15 @@ type forwardObject struct {
 	hasContent bool
 }
 
-func (k forwardKeys) candidates() []forwardObject {
+// forwardCandidates are the forward objects of content top, in order of
+// precedence. Each is raw so that a key whose value is not an object is
+// skipped without failing the others. The MSC2723 key is only ever read and
+// carries no content, only attribution.
+func forwardCandidates(top map[string]json.RawMessage) []forwardObject {
 	return []forwardObject{
-		{raw: k.Stable, hasContent: true},
-		{raw: k.Unstable, hasContent: true},
-		{raw: k.Famedly, hasContent: false},
+		{raw: top[msc.Forwarded.Stable], hasContent: true},
+		{raw: top[msc.Forwarded.Unstable], hasContent: true},
+		{raw: top[msc.ForwardedMetadata.Unstable], hasContent: false},
 	}
 }
 
@@ -61,11 +55,11 @@ type forwardEnvelope struct {
 // findForward finds the forward object in message event content raw, ok
 // only when raw is a forward.
 func findForward(raw []byte) (obj forwardObject, ok bool) {
-	var keys forwardKeys
-	if json.Unmarshal(raw, &keys) != nil {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(raw, &top) != nil {
 		return obj, false
 	}
-	for _, c := range keys.candidates() {
+	for _, c := range forwardCandidates(top) {
 		if c.env, ok = decodeForwardEnvelope(c.raw); ok {
 			return c, true
 		}

@@ -18,6 +18,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/msc"
 	"crychic/internal/state"
 )
 
@@ -629,8 +630,7 @@ func isHiddenTimelineEvent(ev *database.Event, evtType string, raw []byte) bool 
 		return true
 	}
 	switch evtType {
-	case event.EventUnstablePollResponse.Type, "m.poll.response",
-		"m.beacon", "org.matrix.msc3489.beacon":
+	case msc.PollResponse.Stable, msc.PollResponse.Unstable, msc.Beacon.Stable, msc.Beacon.Unstable:
 		return true
 	}
 	return false
@@ -650,10 +650,10 @@ func extractFallbackText(content gjson.Result) string {
 	if s := content.Get("body"); s.Type == gjson.String && s.Str != "" {
 		return s.Str
 	}
-	if s := content.Get("org\\.matrix\\.msc1767\\.text"); s.Type == gjson.String && s.Str != "" {
+	if s := content.Get(gjson.Escape(msc.PlainText.Unstable)); s.Type == gjson.String && s.Str != "" {
 		return s.Str
 	}
-	for _, path := range []string{"m\\.text", "org\\.matrix\\.msc1767\\.message"} {
+	for _, path := range []string{gjson.Escape(msc.ExtensibleText.Stable), gjson.Escape(msc.ExtensibleText.Unstable)} {
 		v := content.Get(path)
 		if v.Type == gjson.String && v.Str != "" {
 			return v.Str

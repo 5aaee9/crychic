@@ -6,7 +6,6 @@ package matrix
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"slices"
 	"strings"
 	"sync"
@@ -58,19 +57,16 @@ func stickyUntil(evt *database.Event, receivedAt time.Time, fresh bool) time.Tim
 	if evt == nil || evt.StickyDuration.Duration <= 0 || evt.RedactedBy != "" {
 		return time.Time{}
 	}
-	var unsigned struct {
-		Remaining         int64 `json:"sticky_duration_remaining_ms"`
-		RemainingUnstable int64 `json:"msc4354_sticky_duration_ttl_ms"`
-		SoftFailed        bool  `json:"io.element.synapse.soft_failed"`
-		Spammy            bool  `json:"io.element.synapse.policy_server_spammy"`
-	}
-	if len(evt.Unsigned) > 0 {
-		_ = json.Unmarshal(evt.Unsigned, &unsigned)
-	}
-	remaining := time.Duration(cmp.Or(unsigned.Remaining, unsigned.RemainingUnstable)) * time.Millisecond
+	unsigned := gjson.ParseBytes(evt.Unsigned)
+	remaining := time.Duration(cmp.Or(
+		unsigned.Get(gjson.Escape(msc.StickyRemaining.Stable)).Int(),
+		unsigned.Get(gjson.Escape(msc.StickyRemaining.Unstable)).Int(),
+	)) * time.Millisecond
+	softFailed := unsigned.Get(`io\.element\.synapse\.soft_failed`).Bool()
+	spammy := unsigned.Get(`io\.element\.synapse\.policy_server_spammy`).Bool()
 	// The homeserver omits the remaining time once the event is no longer
 	// sticky, so its absence means expired, not unknown.
-	if unsigned.SoftFailed || unsigned.Spammy || remaining <= 0 {
+	if softFailed || spammy || remaining <= 0 {
 		return time.Time{}
 	}
 	if fresh {

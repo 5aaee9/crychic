@@ -12,6 +12,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/msc"
 	"crychic/internal/state"
 )
 
@@ -22,7 +23,7 @@ func parseLocation(raw []byte, msgType, body string) *state.Location {
 	if msgType != string(event.MsgLocation) {
 		return nil
 	}
-	ext := extensibleField(raw, "m\\.location", "org\\.matrix\\.msc3488\\.location")
+	ext := extensibleField(raw, msc.Location)
 	uri := gjson.GetBytes(raw, "geo_uri").Str
 	if uri == "" {
 		uri = ext.Get("uri").Str
@@ -35,7 +36,7 @@ func parseLocation(raw []byte, msgType, body string) *state.Location {
 		Latitude:  lat,
 		Longitude: lon,
 		// MSC3488: a missing asset type means the sender's own location.
-		Self:        extensibleField(raw, "m\\.asset", "org\\.matrix\\.msc3488\\.asset").Get("type").Str != "m.pin",
+		Self:        extensibleField(raw, msc.Asset).Get("type").Str != "m.pin",
 		Description: strings.TrimSpace(ext.Get("description").Str),
 		ThumbMXC:    id.ContentURIString(gjson.GetBytes(raw, "info.thumbnail_url").Str),
 		ThumbMime:   gjson.GetBytes(raw, "info.thumbnail_info.mimetype").Str,
@@ -57,11 +58,11 @@ func parseLocation(raw []byte, msgType, body string) *state.Location {
 	return loc
 }
 
-func extensibleField(raw []byte, stable, unstable string) gjson.Result {
-	if r := gjson.GetBytes(raw, stable); r.Exists() {
+func extensibleField(raw []byte, name msc.Name) gjson.Result {
+	if r := gjson.GetBytes(raw, gjson.Escape(name.Stable)); r.Exists() {
 		return r
 	}
-	return gjson.GetBytes(raw, unstable)
+	return gjson.GetBytes(raw, gjson.Escape(name.Unstable))
 }
 
 // parseGeoURI extracts WGS-84 latitude and longitude from an RFC 5870 geo URI.

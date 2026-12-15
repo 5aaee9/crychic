@@ -1,0 +1,9 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package msc
+
+var MSC4553 = register(Proposal{Number: 4553, Title: "Forwarded messages", Status: Open})
+
+// Forwarded is the content key of a forward's object.
+var Forwarded = Name{MSC: MSC4553, Stable: "m.forwarded", Unstable: "org.matrix.msc4553.forwarded"}

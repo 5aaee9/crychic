@@ -20,6 +20,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/msc"
 	"crychic/internal/state"
 )
 
@@ -48,7 +49,7 @@ func TestParsePollStart(t *testing.T) {
 		t.Fatalf("unstable poll = %+v", poll)
 	}
 
-	stable := parsePollStart(evtPollStart, []byte(`{
+	stable := parsePollStart(msc.PollStart.Stable, []byte(`{
 		"m.poll": {
 			"kind": "m.undisclosed",
 			"max_selections": 5,
@@ -77,7 +78,7 @@ func TestParsePollStart(t *testing.T) {
 
 	for name, tc := range map[string]struct{ evtType, content string }{
 		"no answers":       {event.EventUnstablePollStart.Type, `{"org.matrix.msc3381.poll.start":{"question":{"body":"Lunch?"}}}`},
-		"empty":            {evtPollStart, `{}`},
+		"empty":            {msc.PollStart.Stable, `{}`},
 		"fallback only":    {event.EventUnstablePollStart.Type, `{"org.matrix.msc1767.text":"Vote now"}`},
 		"not a poll start": {event.EventMessage.Type, unstablePollContent},
 	} {
@@ -205,7 +206,7 @@ func TestCountPollVotes(t *testing.T) {
 
 	t.Run("stable votes", func(t *testing.T) {
 		stable := &database.Event{
-			RowID: 1, ID: "$s", Sender: bob, Type: evtPollResponse,
+			RowID: 1, ID: "$s", Sender: bob, Type: msc.PollResponse.Stable,
 			Timestamp: jsontime.UM(time.UnixMilli(10)), RelatesTo: "$poll", RelationType: event.RelReference,
 			Content: []byte(`{"m.relates_to":{"rel_type":"m.reference","event_id":"$poll"},"m.selections":["tacos"]}`),
 		}
@@ -400,18 +401,18 @@ func TestVoteAndEndPoll(t *testing.T) {
 		t.Fatalf("VotePoll(no poll) = %v, want ErrPollNotFound", err)
 	}
 
-	storePoll("$mine", inviteSelf, evtPollStart, `{"m.poll":{"kind":"m.disclosed","max_selections":2,"question":{"m.text":[{"body":"Q"}]},"answers":[{"m.id":"a","m.text":[{"body":"A"}]},{"m.id":"b","m.text":[{"body":"B"}]}]}}`)
+	storePoll("$mine", inviteSelf, msc.PollStart.Stable, `{"m.poll":{"kind":"m.disclosed","max_selections":2,"question":{"m.text":[{"body":"Q"}]},"answers":[{"m.id":"a","m.text":[{"body":"A"}]},{"m.id":"b","m.text":[{"body":"B"}]}]}}`)
 	if err := svc.VotePoll(ctx, rid, "$mine", []string{"b", "a"}); err != nil {
 		t.Fatal(err)
 	}
-	if typ, body := sent(); typ != evtPollResponse || body.Get(`m\.selections`).Raw != `["b","a"]` {
+	if typ, body := sent(); typ != msc.PollResponse.Stable || body.Get(`m\.selections`).Raw != `["b","a"]` {
 		t.Fatalf("stable vote sent as %s %s", typ, body.Raw)
 	}
 	if err := svc.EndPoll(ctx, rid, "$mine"); err != nil {
 		t.Fatal(err)
 	}
 	typ, body := sent()
-	if typ != evtPollEnd || body.Get(`m\.relates_to.rel_type`).Str != "m.reference" ||
+	if typ != msc.PollEnd.Stable || body.Get(`m\.relates_to.rel_type`).Str != "m.reference" ||
 		body.Get(`m\.text.0.body`).Str != "The poll has ended. Top answers: A, B" || body.Get(`m\.poll\.results.a`).Int() != 1 {
 		t.Fatalf("end sent as %s %s", typ, body.Raw)
 	}

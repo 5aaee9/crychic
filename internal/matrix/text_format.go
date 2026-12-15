@@ -16,6 +16,7 @@ import (
 	"maunium.net/go/mautrix/format"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/msc"
 	"crychic/internal/state"
 )
 
@@ -81,13 +82,30 @@ type rawImagePack struct {
 		AvatarURL   id.ContentURIString `json:"avatar_url"`
 		Usage       []string            `json:"usage"`
 	} `json:"pack"`
-	Images map[string]struct {
-		URL   id.ContentURIString `json:"url"`
-		Body  string              `json:"body"`
-		Usage []string            `json:"usage"`
-		Info  json.RawMessage     `json:"info"`
-		Order *int                `json:"fi.mau.msc4389.order"`
-	} `json:"images"`
+	Images map[string]rawPackImage `json:"images"`
+}
+
+type rawPackImage struct {
+	URL   id.ContentURIString `json:"url"`
+	Body  string              `json:"body"`
+	Usage []string            `json:"usage"`
+	Info  json.RawMessage     `json:"info"`
+	Order *int                `json:"-"`
+}
+
+func (img *rawPackImage) UnmarshalJSON(data []byte) error {
+	type plain rawPackImage
+	if err := json.Unmarshal(data, (*plain)(img)); err != nil {
+		return err
+	}
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(data, &top); err != nil {
+		return err
+	}
+	if order, ok := top[msc.ImageOrder.Unstable]; ok {
+		return json.Unmarshal(order, &img.Order)
+	}
+	return nil
 }
 
 type rawImagePackRooms struct {
@@ -404,20 +422,21 @@ func ParseImageSourcePack(raw json.RawMessage, mxc string) *ImageSourcePackRef {
 	if len(raw) == 0 || mxc == "" {
 		return nil
 	}
-	var payload struct {
-		Stable   map[string]ImageSourcePackRef `json:"m.image_source_packs"`
-		Unstable map[string]ImageSourcePackRef `json:"com.beeper.msc4459.image_source_packs"`
-	}
-	if err := json.Unmarshal(raw, &payload); err != nil {
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &top); err != nil {
 		return nil
 	}
-	if ref, ok := payload.Stable[mxc]; ok && ref.RoomID != "" {
-		cp := ref
-		return &cp
+	names := []string{msc.ImageSourcePacks.Stable, msc.ImageSourcePacks.Unstable}
+	packs := make([]map[string]ImageSourcePackRef, len(names))
+	for i, name := range names {
+		if v, ok := top[name]; ok && json.Unmarshal(v, &packs[i]) != nil {
+			return nil
+		}
 	}
-	if ref, ok := payload.Unstable[mxc]; ok && ref.RoomID != "" {
-		cp := ref
-		return &cp
+	for _, pack := range packs {
+		if ref, ok := pack[mxc]; ok && ref.RoomID != "" {
+			return &ref
+		}
 	}
 	return nil
 }

@@ -27,6 +27,8 @@ import (
 	"crychic"
 	"crychic/internal/hicli/cmdspec"
 	"crychic/internal/hicli/database"
+
+	"crychic/internal/msc"
 )
 
 func (h *HiClient) ProcessCommand(
@@ -495,7 +497,7 @@ func (h *HiClient) handleCmdPoll(ctx context.Context, roomID id.RoomID, args pol
 	content := &event.PollStartEventContent{
 		RelatesTo: rel,
 		PollStart: event.PollStart{
-			Kind:          "org.matrix.msc3381.poll.disclosed",
+			Kind:          msc.PollDisclosed.Unstable,
 			MaxSelections: args.MaxSelections,
 			Question: event.MSC1767Message{
 				Text: args.Question,

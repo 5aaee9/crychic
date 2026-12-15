@@ -15,44 +15,37 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/msc"
 	"crychic/internal/state"
-)
-
-// MSC3381 poll event types. Senders use the unstable types in current room
-// versions and the stable ones only where extensible events are supported.
-const (
-	evtPollStart    = "m.poll.start"
-	evtPollResponse = "m.poll.response"
-	evtPollEnd      = "m.poll.end"
 )
 
 // maxPollAnswers is how many answers MSC3381 keeps of a poll.
 const maxPollAnswers = 20
 
 func isPollStartType(t string) bool {
-	return t == evtPollStart || t == event.EventUnstablePollStart.Type
+	return t == msc.PollStart.Stable || t == msc.PollStart.Unstable
 }
 
 func isPollResponseType(t string) bool {
-	return t == evtPollResponse || t == event.EventUnstablePollResponse.Type
+	return t == msc.PollResponse.Stable || t == msc.PollResponse.Unstable
 }
 
 func isPollEndType(t string) bool {
-	return t == evtPollEnd || t == event.EventUnstablePollEnd.Type
+	return t == msc.PollEnd.Stable || t == msc.PollEnd.Unstable
 }
 
 // pollText reads an MSC1767 text block: the text/plain body of m.text, or
 // the unstable org.matrix.msc1767 forms.
 func pollText(obj gjson.Result) string {
-	if r := obj.Get(`m\.text`); r.IsArray() {
+	if r := obj.Get(gjson.Escape(msc.ExtensibleText.Stable)); r.IsArray() {
 		if t := firstExtensibleText(r); t != "" {
 			return t
 		}
 	}
-	if r := obj.Get(`org\.matrix\.msc1767\.text`); r.Type == gjson.String && r.Str != "" {
+	if r := obj.Get(gjson.Escape(msc.PlainText.Unstable)); r.Type == gjson.String && r.Str != "" {
 		return r.Str
 	}
-	if r := obj.Get(`org\.matrix\.msc1767\.message`); r.IsArray() {
+	if r := obj.Get(gjson.Escape(msc.ExtensibleText.Unstable)); r.IsArray() {
 		if t := firstExtensibleText(r); t != "" {
 			return t
 		}
@@ -65,10 +58,10 @@ func pollText(obj gjson.Result) string {
 func parsePollStart(evtType string, raw []byte) *state.Poll {
 	var block gjson.Result
 	switch evtType {
-	case evtPollStart:
+	case msc.PollStart.Stable:
 		block = gjson.GetBytes(raw, `m\.poll`)
-	case event.EventUnstablePollStart.Type:
-		block = gjson.GetBytes(raw, `org\.matrix\.msc3381\.poll\.start`)
+	case msc.PollStart.Unstable:
+		block = gjson.GetBytes(raw, gjson.Escape(msc.PollStart.Unstable))
 	default:
 		return nil
 	}
@@ -77,7 +70,7 @@ func parsePollStart(evtType string, raw []byte) *state.Poll {
 	}
 	poll := &state.Poll{
 		Question: strings.TrimSpace(pollText(block.Get("question"))),
-		Stable:   evtType == evtPollStart,
+		Stable:   evtType == msc.PollStart.Stable,
 	}
 	seen := make(map[string]bool)
 	for i, a := range block.Get("answers").Array() {
@@ -98,7 +91,7 @@ func parsePollStart(evtType string, raw []byte) *state.Poll {
 		return nil
 	}
 	switch block.Get("kind").Str {
-	case "m.disclosed", "org.matrix.msc3381.poll.disclosed":
+	case msc.PollDisclosed.Stable, msc.PollDisclosed.Unstable:
 		poll.Disclosed = true
 	}
 	poll.MaxSelections = 1
@@ -111,8 +104,8 @@ func parsePollStart(evtType string, raw []byte) *state.Poll {
 // pollSelections reads the answer IDs a poll response picks. ok is false for
 // a response that holds no selection list.
 func pollSelections(evtType string, raw []byte) (answers []string, ok bool) {
-	paths := []string{`org\.matrix\.msc3381\.poll\.response.answers`, `m\.selections`}
-	if evtType == evtPollResponse {
+	paths := []string{gjson.Escape(msc.PollResponse.Unstable) + ".answers", `m\.selections`}
+	if evtType == msc.PollResponse.Stable {
 		slices.Reverse(paths)
 	}
 	list := gjson.GetBytes(raw, paths[0])

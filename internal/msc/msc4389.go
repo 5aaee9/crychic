@@ -1,0 +1,9 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package msc
+
+var MSC4389 = register(Proposal{Number: 4389, Title: "Image ordering within packs", Status: Open})
+
+// ImageOrder is the image pack entry key that sorts the pack's images.
+var ImageOrder = Name{MSC: MSC4389, Unstable: "fi.mau.msc4389.order"}

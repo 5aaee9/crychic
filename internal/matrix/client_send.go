@@ -15,6 +15,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/msc"
 	"crychic/internal/state"
 )
 
@@ -104,8 +105,8 @@ func (s *Service) SendSticker(ctx context.Context, roomID id.RoomID, sticker sta
 	}
 	if sourcePack != nil && sourcePack.RoomID != "" {
 		packMap := map[string]ImageSourcePackRef{string(sticker.URL): *sourcePack}
-		payload["m.image_source_packs"] = packMap
-		payload["com.beeper.msc4459.image_source_packs"] = packMap
+		payload[msc.ImageSourcePacks.Stable] = packMap
+		payload[msc.ImageSourcePacks.Unstable] = packMap
 	}
 	return s.sendEventWithEcho(ctx, roomID, event.EventSticker, payload)
 }
@@ -304,8 +305,8 @@ func (s *Service) ToggleReaction(ctx context.Context, roomID id.RoomID, eventID 
 					"event_id": string(eventID),
 					"key":      emoji,
 				},
-				"m.image_source_packs":                  packMap,
-				"com.beeper.msc4459.image_source_packs": packMap,
+				msc.ImageSourcePacks.Stable:   packMap,
+				msc.ImageSourcePacks.Unstable: packMap,
 			}
 		}
 	}
