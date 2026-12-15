@@ -266,6 +266,7 @@ sidebarKindAll: All chats
 sidebarKindDirect: Direct chats only
 sidebarKindGroup: Group rooms only
 sidebarDownloads: Downloads
+sidebarPolicyRoom: Policy room
 sidebarBridgedFrom:
   message: "Bridged from {network}"
   description: Tooltip of the network icon on a room avatar in the sidebar, for a room bridged from another chat network.

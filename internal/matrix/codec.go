@@ -180,10 +180,13 @@ func parseCreateEvent(roomID id.RoomID, ev *database.Event) *event.Event {
 	}
 }
 
+func isPolicyRoom(t string) bool { return slices.Contains(msc.PolicyRoomType.Reads(), t) }
+
 func (s *Service) convertRoom(r *database.Room, prev *state.Room) *state.Room {
 	out := &state.Room{
 		ID:               r.ID,
 		IsSpace:          r.GetType() == event.RoomTypeSpace,
+		IsPolicy:         isPolicyRoom(string(r.GetType())),
 		IsEncrypted:      r.EncryptionEvent != nil && r.EncryptionEvent.Algorithm != "",
 		UnreadMessages:   r.UnreadMessages,
 		UnreadNotifs:     r.UnreadNotifications,

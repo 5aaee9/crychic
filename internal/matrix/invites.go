@@ -127,7 +127,9 @@ func convertInvite(ir *database.InvitedRoom, self id.UserID) state.Invite {
 		raw := evt.Content.VeryRaw
 		switch evt.Type.Type {
 		case event.StateCreate.Type:
-			inv.IsSpace = gjson.GetBytes(raw, "type").Str == string(event.RoomTypeSpace)
+			roomType := gjson.GetBytes(raw, "type").Str
+			inv.IsSpace = roomType == string(event.RoomTypeSpace)
+			inv.IsPolicy = isPolicyRoom(roomType)
 		case event.StateRoomName.Type:
 			name = gjson.GetBytes(raw, "name").Str
 		case event.StateCanonicalAlias.Type:

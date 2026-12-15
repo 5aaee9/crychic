@@ -450,6 +450,7 @@ func (a *App) inviteRow(cx *core.Scope, item func() state.Invite) core.Node {
 					core.View{
 						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
 						Children: []core.Node{
+							a.policyRoomBadge(func() bool { return item().IsPolicy }),
 							core.Text{
 								ContentFunc: func() string { return inviteTitle(item().Name) },
 								MaxLines:    1,

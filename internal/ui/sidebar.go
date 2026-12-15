@@ -802,6 +802,13 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) 
 	)
 }
 
+func (a *App) policyRoomBadge(visible func() bool) core.Node {
+	return core.Show{When: visible, Then: func(cx *core.Scope) core.Node {
+		label := func() string { return locales.SidebarPolicyRoom(cx) }
+		return core.View{LabelFunc: label, Tooltip: a.tooltipFunc(label), Children: []core.Node{core.Icon{SVG: lucide.Shield(), StyleFunc: func() core.Style { return core.Style{FontSize: 14, Color: a.roles().TextSecondary} }}}}
+	}}
+}
+
 func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 	isSelected := func() bool { return a.listSelectedRoom() == item().ID }
 
@@ -906,6 +913,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 							Gap:        6,
 						},
 						Children: []core.Node{
+							a.policyRoomBadge(func() bool { return item().IsPolicy }),
 							core.Text{
 								ContentFunc: func() string { return item().Name },
 								MaxLines:    1,

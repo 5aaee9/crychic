@@ -111,6 +111,7 @@ type Room struct {
 	AvatarMXC      id.ContentURIString
 	DMUserID       id.UserID
 	IsSpace        bool
+	IsPolicy       bool
 	IsEncrypted    bool
 	// Tags holds the room's m.tag tags. Replace the map rather than writing
 	// into it, because room copies share it.
@@ -260,6 +261,7 @@ type Invite struct {
 	AvatarMXC        id.ContentURIString
 	ColorIndex       int
 	IsSpace          bool
+	IsPolicy         bool
 	IsDirect         bool
 	IsEncrypted      bool
 	Inviter          id.UserID
