@@ -39,8 +39,9 @@ func (a *App) accountNotifyGroups(cx *core.Scope) []core.Node {
 		edit(&next)
 		pending.Set(&next)
 		inflight++
+		svc := a.matrix
 		go func() {
-			err := a.matrix.SetAccountNotifySettings(context.Background(), next)
+			err := svc.SetAccountNotifySettings(context.Background(), next)
 			cx.Post(func() {
 				inflight--
 				if inflight == 0 {
@@ -121,8 +122,9 @@ func (a *App) accountNotifyGroups(cx *core.Scope) []core.Node {
 			a.showToast(locales.SettingsNotifKeywordSlash(cx))
 			return
 		}
+		svc := a.matrix
 		go func() {
-			err := a.matrix.AddNotifyKeyword(context.Background(), kw)
+			err := svc.AddNotifyKeyword(context.Background(), kw)
 			cx.Post(func() {
 				if err != nil {
 					a.showToast(locales.SettingsNotifKeywordAddFailed(cx, formatMatrixError(locales.For(cx), err)))
@@ -135,8 +137,9 @@ func (a *App) accountNotifyGroups(cx *core.Scope) []core.Node {
 		}()
 	}
 	removeKeyword := func(kw string) {
+		svc := a.matrix
 		go func() {
-			if err := a.matrix.RemoveNotifyKeyword(context.Background(), kw); err != nil {
+			if err := svc.RemoveNotifyKeyword(context.Background(), kw); err != nil {
 				cx.Post(func() {
 					a.showToast(locales.SettingsNotifKeywordRemoveFailed(cx, formatMatrixError(locales.For(cx), err)))
 				})

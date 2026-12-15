@@ -178,8 +178,9 @@ func (a *App) composerPickerOptions(cx *core.Scope, cs *composerState, done func
 					Shortcode: em.Shortcode,
 				}
 			}
+			svc := a.matrix
 			go func() {
-				if err := a.matrix.SendSticker(context.Background(), rid, em, srcRef, rel); err != nil {
+				if err := svc.SendSticker(context.Background(), rid, em, srcRef, rel); err != nil {
 					errCopy := err
 					cx.Post(func() { a.showToast(locales.ChatSendStickerFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
 				}

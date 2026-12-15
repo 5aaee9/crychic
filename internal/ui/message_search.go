@@ -65,20 +65,21 @@ func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, query 
 		ctx, c := context.WithCancel(context.Background())
 		cancel = c
 		m.loading.Set(true)
+		svc := a.matrix
 		go func() {
 			var hits []state.SearchHit
 			var next string
 			var err error
 			switch {
 			case q == "":
-				hits, err = a.matrix.GetRecentMentions(ctx, roomIDs)
+				hits, err = svc.GetRecentMentions(ctx, roomIDs)
 			case onServer:
-				page, e := a.matrix.SearchServer(ctx, q, roomIDs, from)
+				page, e := svc.SearchServer(ctx, q, roomIDs, from)
 				if err = e; page != nil {
 					hits, next = page.Hits, page.NextBatch
 				}
 			default:
-				hits, err = a.matrix.SearchLocal(ctx, q, roomIDs)
+				hits, err = svc.SearchLocal(ctx, q, roomIDs)
 			}
 			cx.Post(func() {
 				if gen != myGen {

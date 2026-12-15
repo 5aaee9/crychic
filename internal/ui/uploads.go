@@ -352,6 +352,7 @@ func (a *App) startUpload(cx *core.Scope, uploadID int) {
 	}
 	a.bumpUploadRev(cx)
 
+	svc := a.matrix
 	go func() {
 		defer cancel()
 
@@ -371,7 +372,7 @@ func (a *App) startUpload(cx *core.Scope, uploadID int) {
 			}
 		}
 
-		uploaded, err := a.matrix.UploadMedia(ctx, roomID, filePath, filename, mimeHint, func(sent, total int64) {
+		uploaded, err := svc.UploadMedia(ctx, roomID, filePath, filename, mimeHint, func(sent, total int64) {
 			a.ulMu.Lock()
 			for _, u := range a.uploads {
 				if u.ID == uploadID {

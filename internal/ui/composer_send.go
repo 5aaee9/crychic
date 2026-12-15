@@ -66,8 +66,9 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 			editRoom = rid
 		}
 		end := a.beginMessageOp(editOp(targetID))
+		svc := a.matrix
 		go func() {
-			err := a.matrix.EditMessage(context.Background(), editRoom, targetID, text, formatted, previews)
+			err := svc.EditMessage(context.Background(), editRoom, targetID, text, formatted, previews)
 			cx.Post(func() {
 				end()
 				if err != nil {
@@ -125,6 +126,7 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 	cs.text.Set("")
 	cs.replyTo.Set(nil)
 	a.recordComposerSend(rid, text, len(uploads), formatted)
+	svc := a.matrix
 	onSent(rid)
 	go func() {
 		ctx := context.Background()
@@ -140,14 +142,14 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 				errCopy := err
 				cx.Post(func() { a.showToast(locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
 			} else {
-				a.recordSentTextEmoji(rid, text, formatted)
+				recordSentTextEmoji(svc, rid, text, formatted)
 			}
 		case 1:
 			if err := sender.SendMedia(ctx, rid, uploads[0], text, formatted, rel); err != nil {
 				errCopy := err
 				cx.Post(func() { a.showToast(locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
 			} else {
-				a.recordSentTextEmoji(rid, text, formatted)
+				recordSentTextEmoji(svc, rid, text, formatted)
 			}
 		default:
 			for i, u := range uploads {
@@ -166,7 +168,7 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 					errCopy := err
 					cx.Post(func() { a.showToast(locales.ChatSendFailed(cx, formatMatrixError(locales.For(cx), errCopy))) })
 				} else {
-					a.recordSentTextEmoji(rid, text, formatted)
+					recordSentTextEmoji(svc, rid, text, formatted)
 				}
 			}
 		}

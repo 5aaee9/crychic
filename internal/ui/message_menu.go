@@ -771,8 +771,9 @@ func (a *App) adwReactionPillContextMenu(
 					}
 					ref := *d.SourcePack
 					a.showToast(locales.ReactionAddingPack(cx))
+					svc := a.matrix
 					go func() {
-						err := a.matrix.SubscribeToRoomPack(context.Background(), ref)
+						err := svc.SubscribeToRoomPack(context.Background(), ref)
 						cx.Post(func() {
 							if err != nil {
 								a.showToast(locales.ReactionAddPackFailed(cx, formatMatrixError(locales.For(cx), err)))

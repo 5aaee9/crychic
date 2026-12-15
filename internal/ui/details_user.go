@@ -92,8 +92,9 @@ func (a *App) startDirectChat(cx *core.Scope, uid id.UserID) {
 		return
 	}
 	a.showToast(locales.DetailsStartingDM(cx))
+	svc := a.matrix
 	go func() {
-		rid, err := a.matrix.OpenOrCreateDM(context.Background(), uid)
+		rid, err := svc.OpenOrCreateDM(context.Background(), uid)
 		cx.Post(func() {
 			if err != nil {
 				a.showToast(locales.DetailsStartDMFailed(cx, formatMatrixError(locales.For(cx), err)))
@@ -287,8 +288,9 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 			encInfo.Set(nil)
 			encLoading.Set(true)
 			go a.matrix.FetchUserPresence(context.Background(), uid)
+			svc := a.matrix
 			go func() {
-				info, err := a.matrix.GetUserEncryptionInfo(context.Background(), uid)
+				info, err := svc.GetUserEncryptionInfo(context.Background(), uid)
 				cx.Post(func() {
 					if a.userDetailsID.GetUntracked() != uid {
 						return
@@ -416,8 +418,9 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 		}
 		startingDM.Set(true)
 		uid := d.UserID
+		svc := a.matrix
 		go func() {
-			rid, err := a.matrix.OpenOrCreateDM(context.Background(), uid)
+			rid, err := svc.OpenOrCreateDM(context.Background(), uid)
 			cx.Post(func() {
 				startingDM.Set(false)
 				if err != nil {
@@ -848,8 +851,9 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									}
 									roleBusy.Set(true)
 									rid, uid, name := d.RoomID, d.UserID, d.DisplayName
+									svc := a.matrix
 									go func() {
-										err := a.matrix.SetMemberPowerLevel(context.Background(), rid, uid, newLevel)
+										err := svc.SetMemberPowerLevel(context.Background(), rid, uid, newLevel)
 										cx.Post(func() {
 											roleBusy.Set(false)
 											if err != nil {
@@ -1062,8 +1066,9 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 												return
 											}
 											resettingTOFU.Set(true)
+											svc := a.matrix
 											go func() {
-												updated, err := a.matrix.ResetUserMasterKeyTOFU(context.Background(), uid, mk)
+												updated, err := svc.ResetUserMasterKeyTOFU(context.Background(), uid, mk)
 												cx.Post(func() {
 													resettingTOFU.Set(false)
 													if err != nil {

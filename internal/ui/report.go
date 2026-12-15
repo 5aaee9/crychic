@@ -84,16 +84,17 @@ func (a *App) reportDialog(cx *core.Scope) core.Node {
 		busy.Set(true)
 		errMsg.Set("")
 		r := reason.Get()
+		svc := a.matrix
 		go func() {
 			ctx := context.Background()
 			var err error
 			switch t.Kind {
 			case reportKindMessage:
-				err = a.matrix.ReportEvent(ctx, t.RoomID, t.EventID, r)
+				err = svc.ReportEvent(ctx, t.RoomID, t.EventID, r)
 			case reportKindRoom:
-				err = a.matrix.ReportRoom(ctx, t.RoomID, r)
+				err = svc.ReportRoom(ctx, t.RoomID, r)
 			case reportKindUser:
-				err = a.matrix.ReportUser(ctx, t.UserID, r)
+				err = svc.ReportUser(ctx, t.UserID, r)
 			}
 			cx.Post(func() {
 				if seq != reqSeq {

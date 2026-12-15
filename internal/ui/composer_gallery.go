@@ -36,6 +36,8 @@ func (a *App) setGalleryMode(target composerTarget, mode galleryMode) {
 }
 
 func (a *App) sendComposerGallery(cx *core.Scope, cs *composerState, target composerTarget, sender composerSender, gallery matrix.Gallery, onSent func(id.RoomID)) {
+	workspace := a.accountWorkspace
+	svc := a.matrix
 	draft := cs.text.Get()
 	lastInput := a.activity.last.Load()
 	a.setGalleryMode(target, gallerySending)
@@ -44,6 +46,10 @@ func (a *App) sendComposerGallery(cx *core.Scope, cs *composerState, target comp
 		// The originating room or thread view may already have closed.
 		a.postToRoot(func(root *core.Scope) {
 			if err != nil {
+				if workspace != a.accountWorkspace {
+					workspace.galleryModes[target] = gallerySelected
+					return
+				}
 				mode := galleryOff
 				if len(a.roomUploadIDs(target)) >= 2 {
 					mode = gallerySelected
@@ -52,17 +58,17 @@ func (a *App) sendComposerGallery(cx *core.Scope, cs *composerState, target comp
 				a.showToast(locales.ChatSendFailed(root, formatMatrixError(locales.For(root), err)))
 				return
 			}
-			a.setGalleryMode(target, galleryOff)
+			delete(workspace.galleryModes, target)
 			a.consumeUploads(target, gallery.Items)
 			a.recordComposerSend(target.Room, gallery.Caption, len(gallery.Items), gallery.Formatted)
-			a.recordSentTextEmoji(target.Room, gallery.Caption, gallery.Formatted)
-			if a.composerTargetOf(cs) != target {
+			recordSentTextEmoji(svc, target.Room, gallery.Caption, gallery.Formatted)
+			if workspace != a.accountWorkspace || a.composerTargetOf(cs) != target {
 				if cs.isMain() {
-					if a.drafts[target.Room] == draft {
-						delete(a.drafts, target.Room)
+					if workspace.drafts[target.Room] == draft {
+						delete(workspace.drafts, target.Room)
 					}
-				} else if a.threadDrafts[target] == draft {
-					delete(a.threadDrafts, target)
+				} else if workspace.threadDrafts[target] == draft {
+					delete(workspace.threadDrafts, target)
 				}
 				return
 			}

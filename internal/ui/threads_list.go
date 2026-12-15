@@ -64,8 +64,9 @@ func (a *App) threadsPaneBody(cx *core.Scope) core.Node {
 		myGen := gen
 		loading.Set(true)
 		failed.Set(false)
+		svc := a.matrix
 		go func() {
-			page, err := a.matrix.ListThreads(context.Background(), rid, mine, from)
+			page, err := svc.ListThreads(context.Background(), rid, mine, from)
 			cx.Post(func() {
 				if myGen != gen {
 					return

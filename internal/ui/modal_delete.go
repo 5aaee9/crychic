@@ -37,8 +37,9 @@ func (a *App) deleteMessageDialog(cx *core.Scope) core.Node {
 		roomID, evtID := m.RoomID, m.EventID
 		busy.Set(true)
 		errMsg.Set("")
+		svc := a.matrix
 		go func() {
-			err := a.matrix.RedactMessage(context.Background(), roomID, evtID, r)
+			err := svc.RedactMessage(context.Background(), roomID, evtID, r)
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {

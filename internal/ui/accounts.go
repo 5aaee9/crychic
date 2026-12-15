@@ -349,6 +349,7 @@ func (a *App) enterWorkspace(sess *matrix.AccountSession) {
 
 func (a *App) resetAccountView() {
 	a.clearMessageSelection()
+	a.batchDelete.Set(batchDeleteProgress{})
 	if a.threadRoot != nil {
 		a.threadRoot.Set("")
 	}

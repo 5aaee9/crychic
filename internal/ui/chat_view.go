@@ -3166,9 +3166,13 @@ func (a *App) jumpToMessageFrom(roomID id.RoomID, eventID, fromEventID id.EventI
 	a.scopeMu.RLock()
 	cx := a.rootCx
 	a.scopeMu.RUnlock()
+	svc := a.matrix
 	go func() {
-		root := a.matrix.ThreadRootOf(context.Background(), roomID, eventID)
+		root := svc.ThreadRootOf(context.Background(), roomID, eventID)
 		post := func() {
+			if a.matrix != svc {
+				return
+			}
 			if root == "" {
 				a.chatView.JumpToMessageFrom(roomID, eventID, fromEventID)
 				return

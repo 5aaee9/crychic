@@ -87,8 +87,9 @@ func (a *App) toggleRoom(cx *core.Scope, roomID id.RoomID, t roomToggle) {
 	}
 	a.roomOpsPending[roomID]++
 	a.roomPendingRev.Update(func(n uint64) uint64 { return n + 1 })
+	svc := a.matrix
 	go func() {
-		err := t.remote(a.matrix, context.Background(), roomID, next)
+		err := t.remote(svc, context.Background(), roomID, next)
 		cx.Post(func() {
 			if a.roomOpsPending[roomID]--; a.roomOpsPending[roomID] <= 0 {
 				delete(a.roomOpsPending, roomID)
@@ -232,9 +233,13 @@ func (a *App) setRoomNotifyLevel(cx *core.Scope, roomID id.RoomID, choice roomNo
 	if a.roomPendingRev != nil {
 		a.roomPendingRev.Update(func(n uint64) uint64 { return n + 1 })
 	}
+	activation := a.modalRev.GetUntracked()
 	go func() {
 		err := applyFn(context.Background(), roomID, choice.level)
 		a.postToRoot(func(rootCx *core.Scope) {
+			if a.modalRev.GetUntracked() != activation {
+				return
+			}
 			if cur, ok := a.roomNotifyPending[roomID]; ok {
 				cur.inflight--
 				if cur.inflight <= 0 {
@@ -1443,12 +1448,13 @@ func (a *App) togglePinMessage(cx *core.Scope, roomID id.RoomID, eventID id.Even
 		return
 	}
 	end := a.beginMessageOp(pinOp(eventID))
+	svc := a.matrix
 	go func() {
 		var err error
 		if pinned {
-			err = a.matrix.UnpinMessage(context.Background(), roomID, eventID)
+			err = svc.UnpinMessage(context.Background(), roomID, eventID)
 		} else {
-			err = a.matrix.PinMessage(context.Background(), roomID, eventID)
+			err = svc.PinMessage(context.Background(), roomID, eventID)
 		}
 		cx.Post(func() {
 			end()

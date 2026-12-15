@@ -220,8 +220,9 @@ func (a *App) toggleMessageReaction(cx *core.Scope, m *state.Message, key string
 	if a.matrix != nil {
 		roomID, evtID := m.RoomID, m.EventID
 		end := a.beginMessageOp(reactionOp(evtID, key))
+		svc := a.matrix
 		go func() {
-			err := a.matrix.ToggleReaction(context.Background(), roomID, evtID, key)
+			err := svc.ToggleReaction(context.Background(), roomID, evtID, key)
 			cx.Post(func() {
 				end()
 				if err != nil {

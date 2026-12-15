@@ -133,8 +133,9 @@ func (a *App) buildRoomSettingsSections(
 	upgrading := core.NewSignal(cx, false)
 
 	if caps.CanEditVisibility && a.matrix != nil {
+		svc := a.matrix
 		go func() {
-			pub, err := a.matrix.GetRoomDirectoryVisibility(context.Background(), rid)
+			pub, err := svc.GetRoomDirectoryVisibility(context.Background(), rid)
 			cx.Post(func() {
 				dirLoaded.Set(true)
 				if err == nil {
@@ -236,8 +237,9 @@ func (a *App) buildRoomSettingsSections(
 				return
 			}
 			uploadingAvatar.Set(true)
+			svc := a.matrix
 			go func() {
-				uErr := a.matrix.SetRoomAvatar(context.Background(), rid, f.Path, f.Name, f.MIME)
+				uErr := svc.SetRoomAvatar(context.Background(), rid, f.Path, f.Name, f.MIME)
 				cx.Post(func() {
 					uploadingAvatar.Set(false)
 					if uErr != nil {
@@ -256,8 +258,9 @@ func (a *App) buildRoomSettingsSections(
 			return
 		}
 		uploadingAvatar.Set(true)
+		svc := a.matrix
 		go func() {
-			err := a.matrix.ClearRoomAvatar(context.Background(), rid)
+			err := svc.ClearRoomAvatar(context.Background(), rid)
 			cx.Post(func() {
 				uploadingAvatar.Set(false)
 				if err != nil {
@@ -289,8 +292,9 @@ func (a *App) buildRoomSettingsSections(
 			}
 			f := files[0]
 			uploadingBanner.Set(true)
+			svc := a.matrix
 			go func() {
-				mxc, uErr := a.matrix.SetRoomBanner(context.Background(), rid, f.Path, f.Name, f.MIME)
+				mxc, uErr := svc.SetRoomBanner(context.Background(), rid, f.Path, f.Name, f.MIME)
 				cx.Post(func() {
 					uploadingBanner.Set(false)
 					if uErr != nil {
@@ -311,8 +315,9 @@ func (a *App) buildRoomSettingsSections(
 			return
 		}
 		uploadingBanner.Set(true)
+		svc := a.matrix
 		go func() {
-			err := a.matrix.ClearRoomBanner(context.Background(), rid)
+			err := svc.ClearRoomBanner(context.Background(), rid)
 			cx.Post(func() {
 				uploadingBanner.Set(false)
 				if err != nil {
@@ -426,8 +431,9 @@ func (a *App) buildRoomSettingsSections(
 						return
 					}
 					savingRule.Set(true)
+					svc := a.matrix
 					go func() {
-						err := a.matrix.SetRoomJoinRule(context.Background(), rid, choice.rule)
+						err := svc.SetRoomJoinRule(context.Background(), rid, choice.rule)
 						cx.Post(func() {
 							savingRule.Set(false)
 							if err != nil {
@@ -492,8 +498,9 @@ func (a *App) buildRoomSettingsSections(
 				}
 				next := !dirPublic.Get()
 				savingDir.Set(true)
+				svc := a.matrix
 				go func() {
-					err := a.matrix.SetRoomDirectoryVisibility(context.Background(), rid, next)
+					err := svc.SetRoomDirectoryVisibility(context.Background(), rid, next)
 					cx.Post(func() {
 						savingDir.Set(false)
 						if err != nil {
@@ -521,8 +528,9 @@ func (a *App) buildRoomSettingsSections(
 			}
 			aliasBusy.Set(true)
 			alStr := string(al)
+			svc := a.matrix
 			go func() {
-				err := a.matrix.SetRoomCanonicalAlias(context.Background(), rid, al)
+				err := svc.SetRoomCanonicalAlias(context.Background(), rid, al)
 				cx.Post(func() {
 					aliasBusy.Set(false)
 					if err != nil {
@@ -540,8 +548,9 @@ func (a *App) buildRoomSettingsSections(
 			}
 			aliasBusy.Set(true)
 			alStr := string(al)
+			svc := a.matrix
 			go func() {
-				err := a.matrix.RemoveRoomAlias(context.Background(), rid, al)
+				err := svc.RemoveRoomAlias(context.Background(), rid, al)
 				cx.Post(func() {
 					aliasBusy.Set(false)
 					if err != nil {
@@ -562,8 +571,9 @@ func (a *App) buildRoomSettingsSections(
 			}
 			aliasStr := string(alias)
 			aliasBusy.Set(true)
+			svc := a.matrix
 			go func() {
-				err := a.matrix.AddRoomAlias(context.Background(), rid, alias, d.CanonicalAlias == "")
+				err := svc.AddRoomAlias(context.Background(), rid, alias, d.CanonicalAlias == "")
 				cx.Post(func() {
 					aliasBusy.Set(false)
 					if err != nil {
@@ -704,8 +714,9 @@ func (a *App) buildRoomSettingsSections(
 					return
 				}
 				upgrading.Set(true)
+				svc := a.matrix
 				go func() {
-					newRoomID, err := a.matrix.UpgradeRoomVersion(context.Background(), rid, targetVersion)
+					newRoomID, err := svc.UpgradeRoomVersion(context.Background(), rid, targetVersion)
 					cx.Post(func() {
 						upgrading.Set(false)
 						confirmUpgrade.Set(false)

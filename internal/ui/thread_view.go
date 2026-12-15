@@ -41,9 +41,7 @@ func (a *App) openThread(roomID id.RoomID, root id.EventID) {
 	a.threadRoot.Set(root)
 	a.rightPane.Set("thread")
 	if a.matrix != nil {
-		go func() {
-			_ = a.matrix.OpenThread(context.Background(), roomID, root)
-		}()
+		go a.matrix.OpenThread(context.Background(), roomID, root)
 	}
 }
 
@@ -285,7 +283,7 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 			return
 		}
 		rid := a.selectedRoom.GetUntracked()
-		go func() { _ = a.matrix.PaginateThreadOlder(context.Background(), rid) }()
+		go a.matrix.PaginateThreadOlder(context.Background(), rid)
 	}
 
 	sendCurrent := func(formatted bool) {

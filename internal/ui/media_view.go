@@ -443,6 +443,7 @@ func (a *App) copyImageToClipboard(
 	if onStart != nil {
 		onStart()
 	}
+	svc := a.matrix
 	go func() {
 		var (
 			raw  []byte
@@ -455,7 +456,7 @@ func (a *App) copyImageToClipboard(
 		} else {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
-			raw, mime, err = a.matrix.Media().FetchOriginalBytes(ctx, mxc, encFile)
+			raw, mime, err = svc.Media().FetchOriginalBytes(ctx, mxc, encFile)
 			if mime == "" {
 				mime = mimeHint
 			}

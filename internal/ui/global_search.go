@@ -317,10 +317,11 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 			return
 		}
 		cx.Untrack(func() {
+			svc := a.matrix
 			go func() {
 				// The menu shows only Matrix and every network when the
 				// list fails, as when none is bridged.
-				list, _ := a.matrix.DirectoryNetworks(context.Background())
+				list, _ := svc.DirectoryNetworks(context.Background())
 				cx.Post(func() {
 					if open.GetUntracked() {
 						networks.Set(list)
@@ -451,14 +452,15 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		}
 		joining.Set(rowID)
 		via := directoryVia()
+		svc := a.matrix
 		go func() {
-			rid, err := a.matrix.JoinRoom(context.Background(), target, via)
+			rid, err := svc.JoinRoom(context.Background(), target, via)
 			// A room that takes requests to join refuses the join itself:
 			// show its details, where the user can ask to join.
 			knock := false
 			if errors.Is(err, mautrix.MForbidden) {
 				reqCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-				summary, sumErr := a.matrix.GetRoomSummary(reqCtx, target, via)
+				summary, sumErr := svc.GetRoomSummary(reqCtx, target, via)
 				cancel()
 				knock = sumErr == nil && summary != nil && matrix.JoinRuleAllowsKnock(summary.JoinRule)
 			}

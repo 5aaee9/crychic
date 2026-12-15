@@ -412,10 +412,11 @@ func (a *App) deleteSelectedMessages(cx *core.Scope) {
 	}
 	total := len(msgs)
 	a.batchDelete.Set(batchDeleteProgress{total: total})
+	svc := a.matrix
 	go func() {
 		var firstErr error
 		for i, m := range msgs {
-			if err := a.matrix.RedactMessage(context.Background(), m.RoomID, m.EventID, ""); err != nil && firstErr == nil {
+			if err := svc.RedactMessage(context.Background(), m.RoomID, m.EventID, ""); err != nil && firstErr == nil {
 				firstErr = err
 			}
 			done := i + 1

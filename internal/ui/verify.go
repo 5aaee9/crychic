@@ -445,7 +445,7 @@ func (a *App) verificationDialog(cx *core.Scope) core.Node {
 			}
 			errMsg.Set("")
 			if verification.GetUntracked().Active() {
-				go func() { _ = a.matrix.CancelVerification(context.Background(), false) }()
+				go a.matrix.CancelVerification(context.Background(), false)
 				return
 			}
 			a.matrix.DismissVerification()

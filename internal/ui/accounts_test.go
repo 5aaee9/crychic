@@ -131,6 +131,35 @@ func TestMultiAccountPreferencesFollowActiveStore(t *testing.T) {
 	}
 }
 
+func TestMultiAccountGalleryCompletesInOriginalWorkspace(t *testing.T) {
+	a, _, alice, bob, drv := newMultiAccountTestApp(t)
+	drv.Press("text:Alpha Room")
+	drv.Advance(roomOpenHoldMax)
+	drv.Settle()
+	target := a.composerTargetOf(a.composer)
+	addReadyFile(a, target, "first")
+	addReadyFile(a, target, "second")
+	rec := &composerRecorder{calls: make(chan composerSendCall, 1), results: make(chan error, 1)}
+	a.composerSendHook = rec
+	a.composer.text.Set("caption")
+	a.setGalleryMode(target, gallerySelected)
+	a.sendComposer(a.rootCx, a.composer, true, func(id.RoomID) { t.Error("inactive account took focus") })
+	rec.next(t)
+	if !a.switchAccount(bob.ID) {
+		t.Fatal("switch to Bob failed")
+	}
+	a.drafts[target.Room] = "caption"
+	a.setGalleryMode(target, gallerySelected)
+	rec.results <- nil
+	waitUntil(t, drv, "gallery completion", func() bool { return a.workspaces[alice.ID].galleryModes[target] == galleryOff })
+	if a.drafts[target.Room] != "caption" || a.galleryMode(target) != gallerySelected {
+		t.Fatal("Alice's send changed Bob's draft or gallery")
+	}
+	if !a.switchAccount(alice.ID) || a.composer.text.GetUntracked() != "" {
+		t.Fatal("sent caption restored as draft")
+	}
+}
+
 func TestMultiAccountManagerSwitchPreservesDraft(t *testing.T) {
 	a, mgr, alice, bob, drv := newMultiAccountTestApp(t)
 	drv.Press("text:Alpha Room")

@@ -111,10 +111,11 @@ func (a *App) loadUnjoinedMembership(cx *core.Scope, key id.RoomID, target strin
 		return
 	}
 	via = slices.Clone(via)
+	svc := a.matrix
 	go func() {
 		reqCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		summary, err := a.matrix.GetRoomSummary(reqCtx, target, via)
+		summary, err := svc.GetRoomSummary(reqCtx, target, via)
 		if err != nil || summary == nil || summary.Membership == "" {
 			return
 		}
@@ -189,10 +190,11 @@ func (a *App) openUnjoinedDetails(cx *core.Scope, target string, via []string) {
 	if a.matrix == nil || cx == nil {
 		return
 	}
+	svc := a.matrix
 	go func() {
 		reqCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		summary, err := a.matrix.GetRoomSummary(reqCtx, target, via)
+		summary, err := svc.GetRoomSummary(reqCtx, target, via)
 		if err != nil || summary == nil {
 			return
 		}
@@ -401,8 +403,9 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 		}
 		reason := knockReason.Get()
 		joining.Set(true)
+		svc := a.matrix
 		go func() {
-			rid, err := a.matrix.KnockRoom(context.Background(), target, via, reason)
+			rid, err := svc.KnockRoom(context.Background(), target, via, reason)
 			cx.Post(func() {
 				joining.Set(false)
 				if err != nil {
@@ -425,8 +428,9 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 		key := a.detailsRoom.Get()
 		displayName := d.Name
 		withdrawing.Set(true)
+		svc := a.matrix
 		go func() {
-			err := a.matrix.WithdrawKnock(context.Background(), rid)
+			err := svc.WithdrawKnock(context.Background(), rid)
 			cx.Post(func() {
 				withdrawing.Set(false)
 				if err != nil {
@@ -460,8 +464,9 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 			displayName = target
 		}
 		joining.Set(true)
+		svc := a.matrix
 		go func() {
-			rid, err := a.matrix.JoinRoom(context.Background(), target, via)
+			rid, err := svc.JoinRoom(context.Background(), target, via)
 			cx.Post(func() {
 				joining.Set(false)
 				if err != nil {
@@ -1195,8 +1200,9 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 								}
 								next := !watched.Get()
 								toggling.Set(true)
+								svc := a.matrix
 								go func() {
-									err := a.matrix.SetRoomPackWatched(context.Background(), roomID, pack.StateKey, next)
+									err := svc.SetRoomPackWatched(context.Background(), roomID, pack.StateKey, next)
 									cx.Post(func() {
 										toggling.Set(false)
 										if err != nil {

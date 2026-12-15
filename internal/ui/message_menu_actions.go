@@ -42,8 +42,9 @@ func (a *App) retryFailedMessage(cx *core.Scope, m *state.Message) {
 		return
 	}
 	end := a.beginMessageOp(op)
+	svc := a.matrix
 	go func() {
-		err := a.matrix.ResendMessage(context.Background(), roomID, txnID)
+		err := svc.ResendMessage(context.Background(), roomID, txnID)
 		cx.Post(func() {
 			end()
 			if err != nil {
@@ -97,8 +98,9 @@ func (a *App) cancelSending(cx *core.Scope, m *state.Message) {
 		return
 	}
 	txnID := m.TransactionID
+	svc := a.matrix
 	go func() {
-		if err := a.matrix.CancelSending(context.Background(), txnID); err != nil {
+		if err := svc.CancelSending(context.Background(), txnID); err != nil {
 			cx.Post(func() { a.showToast(locales.MsgCancelFailed(cx, formatMatrixError(locales.For(cx), err))) })
 		}
 	}()
@@ -454,8 +456,9 @@ func (a *App) stickerPackMenuEntry(msgAt func() *state.Message, details func() m
 				}
 				ref := *d.SourcePack
 				a.showToast(locales.MsgAddingStickerPack(cx))
+				svc := a.matrix
 				go func() {
-					err := a.matrix.SubscribeToRoomPack(context.Background(), ref)
+					err := svc.SubscribeToRoomPack(context.Background(), ref)
 					cx.Post(func() {
 						if err != nil {
 							a.showToast(locales.ReactionAddPackFailed(cx, formatMatrixError(locales.For(cx), err)))

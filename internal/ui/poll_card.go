@@ -142,8 +142,9 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 				optimistic.Set(next)
 				sending.Set(true)
 				roomID, pollID := m.RoomID, m.EventID
+				svc := a.matrix
 				go func() {
-					err := a.matrix.VotePoll(context.Background(), roomID, pollID, next)
+					err := svc.VotePoll(context.Background(), roomID, pollID, next)
 					cx.Post(func() {
 						optimistic.Set(nil)
 						sending.Set(false)
@@ -442,8 +443,9 @@ func (a *App) endPollDialog(cx *core.Scope) core.Node {
 			return
 		}
 		roomID, pollID := m.RoomID, m.EventID
+		svc := a.matrix
 		go func() {
-			if err := a.matrix.EndPoll(context.Background(), roomID, pollID); err != nil {
+			if err := svc.EndPoll(context.Background(), roomID, pollID); err != nil {
 				cx.Post(func() { a.showToast(locales.MsgPollEndFailed(cx, formatMatrixError(locales.For(cx), err))) })
 			}
 		}()

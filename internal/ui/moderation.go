@@ -95,12 +95,13 @@ func (a *App) muteOrUnmuteMember(cx *core.Scope, roomID id.RoomID, userID id.Use
 	if displayName == "" {
 		displayName = string(userID)
 	}
+	svc := a.matrix
 	go func() {
 		var err error
 		if mute {
-			err = a.matrix.MuteMember(context.Background(), roomID, userID)
+			err = svc.MuteMember(context.Background(), roomID, userID)
 		} else {
-			err = a.matrix.UnmuteMember(context.Background(), roomID, userID)
+			err = svc.UnmuteMember(context.Background(), roomID, userID)
 		}
 		cx.Post(func() {
 			if onDone != nil {
@@ -453,12 +454,17 @@ func (a *App) moderationConfirmDialog(cx *core.Scope) core.Node {
 		errMsg.Set("")
 		r := reason.Get()
 		hideMessages := redactEvents.Get()
+		svc := a.matrix
+		ban := a.banUserFn
+		if ban == nil && svc != nil {
+			ban = svc.BanUserWithOptions
+		}
 		go func() {
 			var err error
 			if target.Action == "ban" {
-				err = a.banUser(context.Background(), target.RoomID, target.UserID, r, hideMessages)
+				err = ban(context.Background(), target.RoomID, target.UserID, r, hideMessages)
 			} else {
-				err = a.matrix.KickUser(context.Background(), target.RoomID, target.UserID, r)
+				err = svc.KickUser(context.Background(), target.RoomID, target.UserID, r)
 			}
 			cx.Post(func() {
 				busy.Set(false)
@@ -615,8 +621,9 @@ func (a *App) powerLevelDialog(cx *core.Scope) core.Node {
 		}
 		busy.Set(true)
 		errMsg.Set("")
+		svc := a.matrix
 		go func() {
-			err := a.matrix.SetMemberPowerLevel(context.Background(), t.RoomID, t.UserID, lvl)
+			err := svc.SetMemberPowerLevel(context.Background(), t.RoomID, t.UserID, lvl)
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
@@ -869,8 +876,9 @@ func (a *App) bannedMembersDialog(cx *core.Scope) core.Node {
 											return
 										}
 										unbanning.Set(member.UserID)
+										svc := a.matrix
 										go func() {
-											err := a.matrix.UnbanUser(context.Background(), rid, member.UserID)
+											err := svc.UnbanUser(context.Background(), rid, member.UserID)
 											cx.Post(func() {
 												unbanning.Set("")
 												if err != nil {

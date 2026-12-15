@@ -342,16 +342,6 @@ func (a *App) rerequestSession(ctx context.Context, roomID id.RoomID, sessionID 
 	return a.matrix.RerequestSession(ctx, roomID, sessionID, sender)
 }
 
-func (a *App) banUser(ctx context.Context, roomID id.RoomID, userID id.UserID, reason string, redactEvents bool) error {
-	if a.banUserFn != nil {
-		return a.banUserFn(ctx, roomID, userID, reason, redactEvents)
-	}
-	if a.matrix == nil {
-		return matrix.ErrClientUnavailable
-	}
-	return a.matrix.BanUserWithOptions(ctx, roomID, userID, reason, redactEvents)
-}
-
 // NewApp constructs the UI controller. prefsStore is the single owner of
 // live preferences: the caller creates it once and shares it with matrix.
 func NewApp(dirs config.Dirs, prefsStore *config.PrefsStore, store *state.Store) *App {

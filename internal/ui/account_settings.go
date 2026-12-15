@@ -439,8 +439,9 @@ func (s *settingsState) saveDisplayName() {
 		return
 	}
 	s.savingName.Set(true)
+	svc := s.app.matrix
 	go func() {
-		err := s.app.matrix.SetOwnDisplayName(context.Background(), next)
+		err := svc.SetOwnDisplayName(context.Background(), next)
 		s.cx.Post(func() {
 			s.savingName.Set(false)
 			if err != nil {
@@ -463,8 +464,9 @@ func (s *settingsState) saveStatus(next string) {
 		return
 	}
 	s.savingStatus.Set(true)
+	svc := s.app.matrix
 	go func() {
-		err := s.app.matrix.SetOwnStatusMessage(context.Background(), next)
+		err := svc.SetOwnStatusMessage(context.Background(), next)
 		s.cx.Post(func() {
 			s.savingStatus.Set(false)
 			if err != nil {
@@ -583,8 +585,9 @@ func (s *settingsState) pickAvatar() {
 		}
 		f := files[0]
 		s.uploadingAvatar.Set(true)
+		svc := s.app.matrix
 		go func() {
-			uErr := s.app.matrix.SetOwnAvatar(context.Background(), f.Path, f.Name, f.MIME)
+			uErr := svc.SetOwnAvatar(context.Background(), f.Path, f.Name, f.MIME)
 			s.cx.Post(func() {
 				s.uploadingAvatar.Set(false)
 				if uErr != nil {
@@ -602,8 +605,9 @@ func (s *settingsState) clearAvatar() {
 		return
 	}
 	s.uploadingAvatar.Set(true)
+	svc := s.app.matrix
 	go func() {
-		err := s.app.matrix.ClearOwnAvatar(context.Background())
+		err := svc.ClearOwnAvatar(context.Background())
 		s.cx.Post(func() {
 			s.uploadingAvatar.Set(false)
 			if err != nil {
@@ -1287,8 +1291,9 @@ func (a *App) logOutSingle(cx *core.Scope, done func()) {
 		return
 	}
 	a.loggingOut.Set(true)
+	svc := a.matrix
 	go func() {
-		_ = a.matrix.Logout(context.Background())
+		_ = svc.Logout(context.Background())
 		cx.Post(func() {
 			a.loggingOut.Set(false)
 			if done != nil {
@@ -1366,7 +1371,7 @@ func (s *settingsState) refreshOwnBanner() {
 		return
 	}
 	uid := s.accountSnapshot().UserID
-	go func() { _, _ = s.app.matrix.GetUserBanner(context.Background(), uid) }()
+	go s.app.matrix.GetUserBanner(context.Background(), uid)
 }
 
 func (s *settingsState) pickBanner() {
@@ -1383,8 +1388,9 @@ func (s *settingsState) pickBanner() {
 		}
 		f := files[0]
 		s.uploadingBanner.Set(true)
+		svc := s.app.matrix
 		go func() {
-			uErr := s.app.matrix.SetOwnBanner(context.Background(), f.Path, f.Name, f.MIME)
+			uErr := svc.SetOwnBanner(context.Background(), f.Path, f.Name, f.MIME)
 			s.cx.Post(func() {
 				s.uploadingBanner.Set(false)
 				if uErr != nil {
@@ -1402,8 +1408,9 @@ func (s *settingsState) clearBanner() {
 		return
 	}
 	s.uploadingBanner.Set(true)
+	svc := s.app.matrix
 	go func() {
-		err := s.app.matrix.ClearOwnBanner(context.Background())
+		err := svc.ClearOwnBanner(context.Background())
 		s.cx.Post(func() {
 			s.uploadingBanner.Set(false)
 			if err != nil {
