@@ -377,6 +377,7 @@ func (h *HiClient) ResetEncryption(
 	err = h.Crypto.PublishCrossSigningKeys(ctx, &keysCache, func(uia *mautrix.RespUserInteractive) any {
 		// Continuwuity compatibility: auto-retry with the returned UIA session ID.
 		// MAS doesn't need this, it works on the first try if the user allowed it beforehand.
+		// compat(continuwuity)
 		if uia.HasSingleStageFlow(mautrix.AuthTypeOAuth) {
 			return &mautrix.BaseAuthData{
 				Session: uia.Session,

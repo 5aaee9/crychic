@@ -17,6 +17,7 @@ import (
 // but no "membership". Lists without "ranges" return no rooms and make Synapse
 // 1.167 fail when room extensions are enabled, so a missing range becomes one
 // covering every room.
+// compat(synapse)
 
 const (
 	unstableWildcard    = "*"

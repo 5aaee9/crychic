@@ -21,6 +21,7 @@ import (
 // notify (and a sound, which Element needs to tell it from the default)
 // notifies on all messages; a room rule without notify leaves only the
 // mention and keyword rules, which are evaluated before room rules.
+// compat(element)
 
 // roomNotifyLevel reads roomID's notification level from rs.
 func roomNotifyLevel(rs *pushrules.PushRuleset, roomID id.RoomID) state.RoomNotifyLevel {

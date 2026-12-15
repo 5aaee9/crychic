@@ -74,6 +74,7 @@ func (s *Service) presenceInterval() time.Duration {
 // startPresence fetches initial presence and, under sliding sync, polls the
 // active DM peer's presence because Synapse's sliding sync endpoint does not
 // deliver m.presence events (own online keepalive is handled by hicli).
+// compat(synapse)
 func (s *Service) startPresence(ctx context.Context) {
 	if s.client == nil || s.client.Client == nil || !s.client.IsLoggedIn() {
 		return

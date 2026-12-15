@@ -58,6 +58,7 @@ func (s *Service) effectiveSecretRequestPolicy() secretRequestPolicy {
 // publicOnlySigningKey satisfies olm.PKSigning for the master cross-signing key
 // when the verifying device (such as Element X) only shares self-signing,
 // user-signing, and megolm backup secrets.
+// compat(element-x)
 type publicOnlySigningKey struct {
 	pub id.Ed25519
 }

@@ -63,6 +63,7 @@ type uiaPasswordAuth struct {
 // uiaSessionAuth answers after the user completed a stage in the browser.
 // The spec lets the type be left out then, and servers such as Synapse
 // reject the empty type mautrix.BaseAuthData would send.
+// compat(synapse)
 type uiaSessionAuth struct {
 	Session string `json:"session"`
 }
@@ -81,6 +82,7 @@ func (auth *UIAuth) authData(userID id.UserID) any {
 		}
 	case auth.Stage == mautrix.AuthTypeOAuth:
 		// Some servers, such as Continuwuity, want the type with the session.
+		// compat(continuwuity)
 		return &mautrix.BaseAuthData{Type: mautrix.AuthTypeOAuth, Session: auth.Session}
 	default:
 		return &uiaSessionAuth{Session: auth.Session}

@@ -163,6 +163,7 @@ var (
 	SendEvent = &CommandSpec[*SendEventParams, *database.Event]{Name: ReqSendEvent}
 	// SendStickyEvent sends an arbitrary sticky (and optionally delayed) event into a room.
 	// This is mostly used by Element Call.
+	// compat(element-call)
 	SendStickyEvent = &CommandSpec[*SendStickyEventParams, id.EventID]{Name: ReqSendStickyEvent}
 	// ResendEvent retries sending a previously failed outgoing event.
 	ResendEvent = &CommandSpec[*ResendEventParams, *database.Event]{Name: ReqResendEvent}

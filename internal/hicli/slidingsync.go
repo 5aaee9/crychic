@@ -15,6 +15,7 @@ import (
 )
 
 // The list and subscription settings follow Element X (matrix-rust-sdk RoomListService).
+// compat(element-x)
 const (
 	slidingConnID      = "hicli"
 	slidingListName    = "all"

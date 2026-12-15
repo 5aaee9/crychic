@@ -171,6 +171,7 @@ func resumeKeyBackupUploads(client *hicli.HiClient) func(context.Context) {
 // (MSC4287) in every form Crychic writes, which includes the unstable one
 // Element clients still read. It changes nothing about what this device
 // backs up.
+// compat(element)
 func (s *Service) SetKeyBackupPref(ctx context.Context, enabled bool) error {
 	if s.client == nil || s.client.Client == nil {
 		return ErrClientUnavailable

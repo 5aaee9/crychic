@@ -218,6 +218,7 @@ func (h *HiClient) PublishPresence(ctx context.Context, presence event.Presence,
 // startSlidingPresenceKeepalive keeps the user's presence alive while sliding
 // sync is running, because Synapse's sliding sync endpoint does not feed the
 // 30s sync-online timeout.
+// compat(synapse)
 func (h *HiClient) startSlidingPresenceKeepalive(ctx context.Context) func() {
 	if h.PresenceUnsupported() {
 		return func() {}

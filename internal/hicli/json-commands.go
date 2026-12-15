@@ -505,6 +505,7 @@ func (h *JSONAPI) LeaveRoom(ctx context.Context, params *jsoncmd.LeaveRoomParams
 		errors.Is(err, mautrix.MForbidden) ||
 		// Synapse-specific hack: the server incorrectly returns M_UNKNOWN in some cases
 		// instead of a sensible code like M_NOT_FOUND.
+		// compat(synapse)
 		strings.Contains(err.Error(), "Not a known room") {
 		deleteInviteErr := h.DB.InvitedRoom.Delete(ctx, params.RoomID)
 		if deleteInviteErr != nil {

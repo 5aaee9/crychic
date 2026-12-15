@@ -194,6 +194,7 @@ func (m *MediaManager) uploadLimit() int64 {
 
 // uploadThumbnailEdge bounds the thumbnails uploads carry, within
 // Element's 800×600.
+// compat(element)
 const uploadThumbnailEdge = 800
 
 // pictureThumbnail is an encoded thumbnail to upload with a picture.

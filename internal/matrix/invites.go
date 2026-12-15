@@ -108,6 +108,7 @@ func inviteAlreadyGone(err error) bool {
 	return errors.Is(err, mautrix.MNotFound) ||
 		errors.Is(err, mautrix.MForbidden) ||
 		// Synapse answers M_UNKNOWN here instead of M_NOT_FOUND.
+		// compat(synapse)
 		strings.Contains(err.Error(), "Not a known room")
 }
 

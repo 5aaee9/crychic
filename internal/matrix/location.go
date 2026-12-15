@@ -45,6 +45,7 @@ func parseLocation(raw []byte, msgType, body string) *state.Location {
 	}
 	// Element's fallback body embeds the geo URI and a timestamp, so it is
 	// no description.
+	// compat(element)
 	if body = strings.TrimSpace(body); loc.Description == "" && !strings.Contains(strings.ToLower(body), "geo:") {
 		loc.Description = body
 	}

@@ -21,6 +21,7 @@ import (
 // MSC3890 lets other clients, such as Element's session manager, see and
 // switch whether a device shows notifications, through global account data
 // named after the device.
+// compat(element)
 
 type localNotificationSettings struct {
 	IsSilenced bool `json:"is_silenced"`

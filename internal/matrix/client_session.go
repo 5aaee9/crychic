@@ -185,6 +185,7 @@ func (s *Service) LoadLocal(ctx context.Context) error {
 		// by a client (e.g. Element X) that never shares m.cross_signing.master,
 		// even though h.Account and h.Crypto are already loaded. Preload the
 		// three stored secrets so Frame 1 opens straight into the workspace.
+		// compat(element-x)
 		if s.client.Account == nil || !s.hasLocalVerificationSecrets(ctx) {
 			return fmt.Errorf("load account: %w", err)
 		}

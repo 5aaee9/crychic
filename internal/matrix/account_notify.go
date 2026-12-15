@@ -17,6 +17,7 @@ import (
 // AccountNotifySettings are the account's notification settings that every
 // device shares, read from and written to the standard push rules the way
 // Element's notification settings do, so both clients show the same values.
+// compat(element)
 type AccountNotifySettings struct {
 	Muted         bool
 	GroupsAll     bool

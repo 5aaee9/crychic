@@ -43,6 +43,7 @@ type SendMessageParams struct {
 	// Standard Matrix `m.mentions` data.
 	Mentions *event.Mentions `json:"mentions,omitempty"`
 	// Beeper URL previews to attach to the message.
+	// compat(msc4095)
 	URLPreviews []*event.BeeperLinkPreview `json:"url_previews,omitempty"`
 }
 
