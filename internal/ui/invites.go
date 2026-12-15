@@ -88,6 +88,7 @@ func (a *App) selectInvite(roomID id.RoomID) {
 	if roomID == "" {
 		return
 	}
+	a.cancelOpenRoom()
 	a.closeRoomNotification(roomID)
 	a.selectedInvite.Set(roomID)
 	if a.isCompact() {
@@ -106,7 +107,7 @@ func (a *App) inviteByID(roomID id.RoomID) (state.Invite, bool) {
 	return inv, ok
 }
 
-// mainPane shows the selected invite in place of the selected room.
+// mainPane shows the selected invite over the selected room.
 func (a *App) mainPane(cx *core.Scope) core.Node {
 	// Leave the invite page once the invite is resolved: an accepted invite
 	// opens its room (or space) as soon as it arrives from sync, and a
@@ -146,14 +147,27 @@ func (a *App) mainPane(cx *core.Scope) core.Node {
 		})
 	})
 
-	return core.Show{
-		When: func() bool { return a.selectedInvite.Get() != "" },
-		Then: a.invitePane,
-		// The thread page covers the chat rather than replacing it, so the
-		// chat keeps its scroll position and layout underneath.
-		Else: func(cx *core.Scope) core.Node {
-			return core.View{
-				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Column, Position: core.Relative},
+	// The invite and thread pages cover the chat rather than replacing it, so
+	// the chat keeps its state, scroll position, and layout underneath. The
+	// covered pane is hidden while the invite is open so it does not take
+	// pointer, keyboard, or accessibility focus.
+	return core.View{
+		Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Column, Position: core.Relative},
+		Children: []core.Node{
+			core.View{
+				StyleFunc: func() core.Style {
+					vis := core.VisibilityVisible
+					if a.selectedInvite.Get() != "" {
+						vis = core.VisibilityHidden
+					}
+					return core.Style{
+						FlexGrow:   1,
+						MinWidth:   core.Pt(0),
+						Direction:  core.Column,
+						Position:   core.Relative,
+						Visibility: vis,
+					}
+				},
 				Children: []core.Node{
 					a.chatPane(cx),
 					// The chat stays mounted under the blank pane so opening a
@@ -195,7 +209,23 @@ func (a *App) mainPane(cx *core.Scope) core.Node {
 						},
 					},
 				},
-			}
+			},
+			core.Show{
+				When: func() bool { return a.selectedInvite.Get() != "" },
+				Then: func(cx *core.Scope) core.Node {
+					return core.View{
+						Style: core.Style{
+							Position:  core.Absolute,
+							Left:      core.Pt(0),
+							Top:       core.Pt(0),
+							Right:     core.Pt(0),
+							Bottom:    core.Pt(0),
+							Direction: core.Column,
+						},
+						Children: []core.Node{a.invitePane(cx)},
+					}
+				},
+			},
 		},
 	}
 }

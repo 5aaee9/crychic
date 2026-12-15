@@ -29,6 +29,7 @@ type chatHost interface {
 	chatSelectedRoomSignal() *core.Signal[id.RoomID]
 	chatInitialRoom() id.RoomID
 	chatMobilePaneSignal() *core.Signal[string]
+	chatInviteOpen() bool
 	chatRootScope() *core.Scope
 	isCompact() bool
 	showToast(msg string)
@@ -45,6 +46,9 @@ func (a *App) chatRevSignal() *core.Signal[uint64]             { return a.rev }
 func (a *App) chatSelectedRoomSignal() *core.Signal[id.RoomID] { return a.selectedRoom }
 func (a *App) chatInitialRoom() id.RoomID                      { return a.initialRoom }
 func (a *App) chatMobilePaneSignal() *core.Signal[string]      { return a.mobilePane }
+func (a *App) chatInviteOpen() bool {
+	return a.selectedInvite != nil && a.selectedInvite.Get() != ""
+}
 
 func (a *App) chatRootScope() *core.Scope {
 	a.scopeMu.RLock()

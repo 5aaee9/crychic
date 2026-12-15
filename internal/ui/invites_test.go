@@ -149,6 +149,47 @@ func TestInviteSidebarSectionsAndCollapse(t *testing.T) {
 	}
 }
 
+func TestInvitePageOverlaysRoomWithoutLosingIt(t *testing.T) {
+	now := time.Now()
+	const (
+		roomID = id.RoomID("!joined:example.org")
+		invID  = id.RoomID("!invited:example.org")
+	)
+	a, _, app := newInviteTestApp(t, 1100, 700, func(s *state.Store) {
+		s.Rooms[roomID] = &state.Room{ID: roomID, Name: "General", SortingTimestamp: now}
+		s.Timelines[roomID] = []*state.Message{{
+			EventID: "$stay", RoomID: roomID,
+			Sender: "@alice:example.org", SenderName: "Alice",
+			Body: "Stay put", Timestamp: now,
+		}}
+		s.Invites[invID] = state.Invite{
+			RoomID:      invID,
+			Name:        "Book Club",
+			Abbr:        "B",
+			Inviter:     "@bob:example.org",
+			InviterName: "Bob",
+			ReceivedAt:  now,
+		}
+	})
+	app.Find("text:Stay put")
+
+	app.Press("label:Invite to Book Club")
+	app.Advance(0)
+	if got := a.listSelectedRoom(); got != "" {
+		t.Fatalf("room list selected %q while invite page is open, want none", got)
+	}
+
+	app.Press("id:room-sidebar-list >> text:General")
+	app.Advance(0)
+	if got := a.selectedInvite.Get(); got != "" {
+		t.Fatalf("selectedInvite = %q after returning to room, want none", got)
+	}
+	if got := a.selectedRoom.Get(); got != roomID {
+		t.Fatalf("selectedRoom = %q, want %q", got, roomID)
+	}
+	app.Find("text:Stay put")
+}
+
 func TestInviteOpenPillMatchesUnreadBadge(t *testing.T) {
 	now := time.Now()
 	longName := strings.Repeat("Long Book Club Name ", 8)

@@ -20,8 +20,12 @@ import (
 const roomOpenHoldMax = 100 * time.Millisecond
 
 // listSelectedRoom is the room the room list highlights: the room being
-// opened, else the open room.
+// opened, else the open room. An invite page owns the highlight while open,
+// even though the room stays selected underneath to return to.
 func (a *App) listSelectedRoom() id.RoomID {
+	if a.selectedInvite != nil && a.selectedInvite.Get() != "" {
+		return ""
+	}
 	if a.pendingRoom != nil {
 		if rid := a.pendingRoom.Get(); rid != "" {
 			return rid
