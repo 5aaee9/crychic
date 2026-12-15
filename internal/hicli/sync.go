@@ -339,9 +339,14 @@ func (h *HiClient) processSyncResponse(ctx context.Context, resp *mautrix.RespSy
 			if err != nil {
 				return fmt.Errorf("failed to update DM user ID for room %s: %w", roomID, err)
 			}
-			_, exists := syncCtx.evt.Rooms[roomID]
-			if exists {
-				panic(fmt.Errorf("sync invariant error: changedDMs wasn't cleared, but room %s was added to response", roomID))
+			if syncRoom, exists := syncCtx.evt.Rooms[roomID]; exists {
+				// The room should have taken its DM change while it was
+				// processed above. Log the broken invariant and still send
+				// the saved metadata, instead of crashing the whole client.
+				zerolog.Ctx(ctx).Error().Stringer("room_id", roomID).
+					Msg("Sync invariant error: changedDMs wasn't cleared, but room was added to response")
+				syncRoom.Meta = existingRoomData
+				continue
 			}
 			syncCtx.evt.Rooms[roomID] = &jsoncmd.SyncRoom{Meta: existingRoomData}
 		}
