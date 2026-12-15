@@ -472,6 +472,25 @@ func TestRoomDetailsNotifyTogglesUpdateImmediately(t *testing.T) {
 	}
 }
 
+func TestMentionedRoomBadgeShowsAccentAtIcon(t *testing.T) {
+	now := time.Now()
+	a, _, app := newInviteTestApp(t, 1100, 700, func(s *state.Store) {
+		s.Rooms["!joined:example.org"] = &state.Room{
+			ID: "!joined:example.org", Name: "General", SortingTimestamp: now,
+			UnreadMessages: 10, UnreadNotifs: 5, UnreadHighlights: 2,
+		}
+	})
+	icon := app.Find("id:room-mention-icon")
+	badge := app.Find("id:room-unread-badge")
+	if got, want := badge.Style.Background, a.roles().Accent; got != want {
+		t.Fatalf("mention badge background = %v, want accent %v", got, want)
+	}
+	iconFrame, badgeFrame := icon.WindowFrame(), badge.WindowFrame()
+	if iconFrame.Origin.X+iconFrame.Size.Width > badgeFrame.Origin.X {
+		t.Fatalf("mention icon %+v should sit before badge %+v", iconFrame, badgeFrame)
+	}
+}
+
 func TestUnreadBadgeFollowsPushRuleCounts(t *testing.T) {
 	const room = id.RoomID("!room:example.org")
 	tests := []struct {

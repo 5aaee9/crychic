@@ -999,52 +999,76 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 										},
 										Then: func(*core.Scope) core.Node {
 											return core.View{
-												TestID: "room-unread-badge",
-												StyleFunc: func() core.Style {
-													p := a.roles()
-													r := item()
-													bg := p.FillStrong
-													switch a.unreadBadge(r) {
-													case unreadBadgeHighlight:
-														bg = p.Danger
-													case unreadBadgeNotify:
-														bg = p.Accent
-													}
-													return core.Style{
-														MinWidth:       core.Pt(19),
-														Height:         core.Pt(18),
-														Padding:        edgesXY(6, 0),
-														CornerRadius:   999,
-														Background:     bg,
-														AlignItems:     core.AlignCenter,
-														JustifyContent: core.JustifyCenter,
-														FlexShrink:     core.NoShrink,
-													}
+												Style: core.Style{
+													Direction:  core.Row,
+													AlignItems: core.AlignCenter,
+													Gap:        6,
+													FlexShrink: core.NoShrink,
 												},
 												Children: []core.Node{
-													core.Text{
-														ContentFunc: func() string {
-															r := item()
-															unread := r.UnreadNotifs
-															if unread == 0 {
-																unread = r.UnreadMessages
+													core.Show{
+														When: func() bool { return a.unreadBadge(item()) == unreadBadgeHighlight },
+														Then: func(*core.Scope) core.Node {
+															return core.Icon{
+																TestID: "room-mention-icon",
+																SVG:    lucide.AtSign(),
+																StyleFunc: func() core.Style {
+																	return core.Style{
+																		FontSize:   15,
+																		Color:      a.roles().Accent,
+																		FlexShrink: core.NoShrink,
+																	}
+																},
 															}
-															if r.UnreadLowerBound {
-																return fmt.Sprintf("%d+", unread)
-															}
-															return fmt.Sprintf("%d", unread)
 														},
+													},
+													core.View{
+														TestID: "room-unread-badge",
 														StyleFunc: func() core.Style {
 															p := a.roles()
-															fg := p.OnAccent
-															if a.unreadBadge(item()) == unreadBadgeQuiet {
-																fg = p.TextSecondary
+															r := item()
+															bg := p.FillStrong
+															switch a.unreadBadge(r) {
+															case unreadBadgeHighlight, unreadBadgeNotify:
+																bg = p.Accent
 															}
 															return core.Style{
-																Color:      fg,
-																FontSize:   11,
-																FontWeight: core.FontWeightBold,
+																MinWidth:       core.Pt(19),
+																Height:         core.Pt(18),
+																Padding:        edgesXY(6, 0),
+																CornerRadius:   999,
+																Background:     bg,
+																AlignItems:     core.AlignCenter,
+																JustifyContent: core.JustifyCenter,
+																FlexShrink:     core.NoShrink,
 															}
+														},
+														Children: []core.Node{
+															core.Text{
+																ContentFunc: func() string {
+																	r := item()
+																	unread := r.UnreadNotifs
+																	if unread == 0 {
+																		unread = r.UnreadMessages
+																	}
+																	if r.UnreadLowerBound {
+																		return fmt.Sprintf("%d+", unread)
+																	}
+																	return fmt.Sprintf("%d", unread)
+																},
+																StyleFunc: func() core.Style {
+																	p := a.roles()
+																	fg := p.OnAccent
+																	if a.unreadBadge(item()) == unreadBadgeQuiet {
+																		fg = p.TextSecondary
+																	}
+																	return core.Style{
+																		Color:      fg,
+																		FontSize:   11,
+																		FontWeight: core.FontWeightBold,
+																	}
+																},
+															},
 														},
 													},
 												},
