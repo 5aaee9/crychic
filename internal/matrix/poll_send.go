@@ -59,7 +59,7 @@ func (s *Service) VotePoll(ctx context.Context, roomID id.RoomID, pollID id.Even
 	evtType := event.EventUnstablePollResponse
 	if poll.Stable {
 		evtType = event.Type{Type: msc.PollResponse.Stable, Class: event.MessageEventType}
-		content["m.selections"] = picked
+		content[msc.PollSelections.Stable] = picked
 	} else {
 		content[event.EventUnstablePollResponse.Type] = map[string]any{"answers": picked}
 	}
@@ -92,7 +92,7 @@ func (s *Service) EndPoll(ctx context.Context, roomID id.RoomID, pollID id.Event
 			results[a.ID] = a.Votes
 		}
 		content[msc.ExtensibleText.Stable] = []map[string]string{{"body": text}}
-		content["m.poll.results"] = results
+		content[msc.PollResults.Stable] = results
 	} else {
 		content[event.EventUnstablePollEnd.Type] = map[string]any{}
 		content[msc.PlainText.Unstable] = text

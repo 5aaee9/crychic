@@ -15,6 +15,14 @@ var (
 	PollResponse = MSC3381.define(Name{Stable: "m.poll.response", Unstable: event.EventUnstablePollResponse.Type})
 	PollEnd      = MSC3381.define(Name{Stable: "m.poll.end", Unstable: event.EventUnstablePollEnd.Type})
 
+	// PollContent is the content key of a poll start's poll.
+	PollContent = MSC3381.define(Name{Stable: "m.poll", Unstable: event.EventUnstablePollStart.Type})
+	// PollSelections is the content key of a stable response's answer IDs.
+	// An unstable response keeps them under "answers" in its block.
+	PollSelections = MSC3381.define(Name{Stable: "m.selections"})
+	// PollResults is the content key of a stable poll end's vote counts.
+	PollResults = MSC3381.define(Name{Stable: "m.poll.results"})
+
 	// PollDisclosed and PollUndisclosed are the poll kinds: whether voters
 	// see the results before the poll ends.
 	PollDisclosed   = MSC3381.define(Name{Stable: "m.disclosed", Unstable: "org.matrix.msc3381.poll.disclosed"})

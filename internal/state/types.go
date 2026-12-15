@@ -13,6 +13,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/msc"
 )
 
 // IdentityServerMode distinguishes unset, explicitly disabled (base_url: null),
@@ -443,7 +444,7 @@ type ReadPosition struct {
 }
 
 func IsGalleryType(msgType string) bool {
-	return msgType == string(event.MsgUnstableGallery) || msgType == "m.gallery"
+	return slices.Contains(msc.Gallery.Reads(), msgType)
 }
 
 // MediaItem is one attachment. Gallery items share the enclosing message's

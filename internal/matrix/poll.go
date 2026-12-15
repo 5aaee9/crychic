@@ -59,9 +59,9 @@ func parsePollStart(evtType string, raw []byte) *state.Poll {
 	var block gjson.Result
 	switch evtType {
 	case msc.PollStart.Stable:
-		block = gjson.GetBytes(raw, `m\.poll`)
+		block = gjson.GetBytes(raw, gjson.Escape(msc.PollContent.Stable))
 	case msc.PollStart.Unstable:
-		block = gjson.GetBytes(raw, gjson.Escape(msc.PollStart.Unstable))
+		block = gjson.GetBytes(raw, gjson.Escape(msc.PollContent.Unstable))
 	default:
 		return nil
 	}
@@ -104,7 +104,7 @@ func parsePollStart(evtType string, raw []byte) *state.Poll {
 // pollSelections reads the answer IDs a poll response picks. ok is false for
 // a response that holds no selection list.
 func pollSelections(evtType string, raw []byte) (answers []string, ok bool) {
-	paths := []string{gjson.Escape(msc.PollResponse.Unstable) + ".answers", `m\.selections`}
+	paths := []string{gjson.Escape(msc.PollResponse.Unstable) + ".answers", gjson.Escape(msc.PollSelections.Stable)}
 	if evtType == msc.PollResponse.Stable {
 		slices.Reverse(paths)
 	}
