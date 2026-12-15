@@ -275,7 +275,7 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 														Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4},
 														Children: []core.Node{
 															tabBtn("decrypted", func() string { return locales.ModalTabDecrypted(cx) }),
-															tabBtn("original", func() string { return locales.ModalOriginal(cx) }),
+															tabBtn("original", func() string { return locales.ModalTabOriginal(cx) }),
 														},
 													}
 												},

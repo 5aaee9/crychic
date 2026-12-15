@@ -1815,6 +1815,7 @@ modalType: 类型
 modalTypeEncrypted: "{type}（已加密）"
 modalEventSource: 事件源码
 modalTabDecrypted: 已解密
+modalTabOriginal: 加密原文
 modalCopySource: 复制源码
 modalCopiedSource: 已复制事件源码
 sourceCopied: 已复制源码

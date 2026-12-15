@@ -1975,6 +1975,7 @@ modalType: Type
 modalTypeEncrypted: "{type} (Encrypted)"
 modalEventSource: Event Source
 modalTabDecrypted: Decrypted
+modalTabOriginal: Original
 modalCopySource: Copy Source
 modalCopiedSource: Copied event source
 sourceCopied: Copied source
