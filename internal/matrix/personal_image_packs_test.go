@@ -22,9 +22,13 @@ func TestPersonalImageCollectionWritesOnlyActiveAccountData(t *testing.T) {
 		t.Run(profile, func(t *testing.T) {
 			data := map[string]string{}
 			typ := accountDataUserEmotes.Type
-			if profile == "stable" {
+			switch profile {
+			case "stable":
 				typ = accountDataImagePack.Type
 				data[accountDataUserEmotes.Type] = `{"images":{"old":{"url":"mxc://example.org/old"}}}`
+			case "new":
+				// MSC2545 is in Matrix v1.19, so a new pack uses the stable type.
+				typ = "m.image_pack"
 			}
 			if profile != "new" {
 				data[typ] = `{"images":{},"extension":123}`
@@ -143,10 +147,10 @@ func TestSavePersonalImageFile(t *testing.T) {
 				}
 				w.WriteHeader(http.StatusNotFound)
 				io.WriteString(w, `{"errcode":"M_NOT_FOUND"}`)
-			case r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/"+accountDataUserEmotes.Type):
+			case r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/m.image_pack"):
 				puts++
 				b, _ := io.ReadAll(r.Body)
-				accountData[accountDataUserEmotes.Type] = string(b)
+				accountData["m.image_pack"] = string(b)
 				io.WriteString(w, `{}`)
 			default:
 				t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
@@ -165,7 +169,7 @@ func TestSavePersonalImageFile(t *testing.T) {
 		if uploads != 1 || puts != 1 || uploadedType != "image/gif" {
 			t.Fatalf("uploads=%d puts=%d mime=%q", uploads, puts, uploadedType)
 		}
-		pack := ParseImagePackForUsage([]byte(accountData[accountDataUserEmotes.Type]), "user", "Personal", ImagePackUsageSticker)
+		pack := ParseImagePackForUsage([]byte(accountData["m.image_pack"]), "user", "Personal", ImagePackUsageSticker)
 		if pack == nil || len(pack.Emojis) != 1 || pack.Emojis[0].Shortcode != "🥺" || pack.Emojis[0].URL != "mxc://example.org/uploaded1" {
 			t.Fatalf("saved pack=%+v", pack)
 		}

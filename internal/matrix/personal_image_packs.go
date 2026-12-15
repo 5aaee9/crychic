@@ -15,6 +15,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/msc"
 	"crychic/internal/state"
 )
 
@@ -135,8 +136,9 @@ func (s *Service) RemovePersonalImage(ctx context.Context, code string) error {
 
 func (s *Service) loadPersonalImages(ctx context.Context) (event.Type, map[string]any, map[string]any, error) {
 	var raw json.RawMessage
-	typ := accountDataUserEmotes
-	for _, candidate := range []event.Type{accountDataImagePack, accountDataUserEmotes} {
+	typ := event.Type{Type: msc.UserImagePack.Writes()[0], Class: event.AccountDataEventType}
+	for _, form := range msc.UserImagePack.Reads() {
+		candidate := event.Type{Type: form, Class: event.AccountDataEventType}
 		err := s.client.Client.GetAccountData(ctx, candidate.Type, &raw)
 		if errors.Is(err, mautrix.MNotFound) {
 			raw = nil
