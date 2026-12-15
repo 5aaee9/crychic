@@ -424,6 +424,12 @@ func (h *HiClient) processSyncJoinedRoom(ctx context.Context, roomID id.RoomID, 
 			return nil
 		}
 	}
+	if existingRoomData == nil || wasArchived {
+		// Creating the room removes its invite via a database trigger.
+		if err = h.recordAcceptedInvite(ctx, roomID); err != nil {
+			return err
+		}
+	}
 	if existingRoomData == nil {
 		isNewRoom = true
 		err = h.DB.Room.CreateRow(ctx, roomID)
@@ -504,6 +510,9 @@ func (h *HiClient) processSyncJoinedRoom(ctx context.Context, roomID id.RoomID, 
 }
 
 func (h *HiClient) processSyncLeftRoom(ctx context.Context, roomID id.RoomID, room *mautrix.SyncLeftRoom, meta *slidingSyncMeta) error {
+	if _, err := h.DB.Exec(ctx, "DELETE FROM accepted_room_invite WHERE room_id = $1", roomID); err != nil {
+		return err
+	}
 	archived, err := h.archiveLeftRoom(ctx, roomID, room, meta)
 	if err != nil {
 		return err

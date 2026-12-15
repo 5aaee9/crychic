@@ -160,6 +160,9 @@ func (h *HiClient) RunRequestQueue(ctx context.Context) {
 		if err != nil {
 			log.Err(err).Msg("Failed to fetch outdated device lists for tracked users")
 		}
+		if err := h.processRoomKeyBundles(ctx); err != nil {
+			log.Err(err).Msg("Failed to process room key bundles")
+		}
 		h.uploadKeysToBackup(ctx)
 		madeRequests, err := h.RequestQueuedSessions(ctx)
 		if err != nil {

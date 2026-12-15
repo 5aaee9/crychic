@@ -246,6 +246,7 @@ func New(rawDB, cryptoDB *dbutil.Database, log zerolog.Logger, pickleKey []byte,
 	cryptoLog := log.With().Str("component", "crypto").Logger()
 	c.Crypto = crypto.NewOlmMachine(c.Client, &cryptoLog, c.CryptoStore, c.ClientStore)
 	c.Crypto.SetMegolmDecryptLock(c.withEventDecryptionLock)
+	c.Crypto.OnRoomKeyBundle = c.receiveRoomKeyBundle
 	c.Crypto.SessionReceived = c.handleReceivedMegolmSession
 	c.Crypto.DisableRatchetTracking = true
 	c.Crypto.DisableDecryptKeyFetching = true

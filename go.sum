@@ -20,8 +20,8 @@ github.com/clipperhouse/displaywidth v0.11.0 h1:lBc6kY44VFw+TDx4I8opi/EtL9m20WSE
 github.com/clipperhouse/displaywidth v0.11.0/go.mod h1:bkrFNkf81G8HyVqmKGxsPufD3JhNl3dSqnGhOoSD/o0=
 github.com/clipperhouse/uax29/v2 v2.7.0 h1:+gs4oBZ2gPfVrKPthwbMzWZDaAFPGYK72F0NJv2v7Vk=
 github.com/clipperhouse/uax29/v2 v2.7.0/go.mod h1:EFJ2TJMRUaplDxHKj1qAEhCtQPW2tJSwu5BF98AuoVM=
-github.com/crychic-dev/mautrix-go v0.0.0-20261215185520-66c249860004 h1:9hcC7GekfKwg5jQ+GToZIU3f2HaOhzd0pLIvv0a3fmo=
-github.com/crychic-dev/mautrix-go v0.0.0-20261215185520-66c249860004/go.mod h1:YIiQIvg31OejDhSZiIn2ec0k5CeM+CWRF1dbpb1ER5A=
+github.com/crychic-dev/mautrix-go v0.0.0-20261215185933-ddf657bf60f6 h1:LCmJd15vpjRYOI9ZAWDlW/gnQg8GL0XW9KGNQY3XxnQ=
+github.com/crychic-dev/mautrix-go v0.0.0-20261215185933-ddf657bf60f6/go.mod h1:YIiQIvg31OejDhSZiIn2ec0k5CeM+CWRF1dbpb1ER5A=
 github.com/crychic-dev/nsgo v0.0.0-20261215153124-ba30e08b4a8b h1:yrr2oJsvA4b1qrSL+EF+Hcrr9egmtqF7GZSJKl+LY0Y=
 github.com/crychic-dev/nsgo v0.0.0-20261215153124-ba30e08b4a8b/go.mod h1:12ea6ItohoiW+ZDByt7kTMzXOgzckNtuacrbPLm56Us=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
