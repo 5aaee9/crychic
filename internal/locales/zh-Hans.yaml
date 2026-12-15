@@ -658,6 +658,16 @@ deviceSignOutConfirmOne: "将登出 {name}。"
 deviceSignOutConfirmMany: "{count, plural, other {将登出 # 台设备。}}"
 deviceSignedOut: "{count, plural, other {已登出 # 台设备}}"
 deviceRenameFailed: "无法重命名设备：{err}"
+detailsServerAdmin: 服务器管理
+detailsLockAccount: 锁定账号
+detailsLockAccountDesc: 在所有设备上登出该账号，并阻止其登录
+detailsSuspendAccount: 暂停账号
+detailsSuspendAccountDesc: 保持该账号登录，但只能读取
+detailsAccountLocked: 账号已锁定
+detailsAccountUnlocked: 账号已解锁
+detailsAccountSuspended: 账号已暂停
+detailsAccountUnsuspended: 账号已恢复
+detailsAccountModerationFailed: "无法更改账号：{err}"
 settingsServerRefresh: 刷新服务器信息
 settingsServerGroupOverview: 概览
 settingsServerConnection: 连接安全

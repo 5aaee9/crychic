@@ -802,6 +802,16 @@ deviceSignOutConfirmMany:
 deviceSignedOut:
   message: "{count, plural, one {Signed out # device} other {Signed out # devices}}"
 deviceRenameFailed: "Could not rename device: {err}"
+detailsServerAdmin: Server Administration
+detailsLockAccount: Lock Account
+detailsLockAccountDesc: Sign the account out everywhere and stop it from signing in
+detailsSuspendAccount: Suspend Account
+detailsSuspendAccountDesc: Keep the account signed in, but only able to read
+detailsAccountLocked: Account locked
+detailsAccountUnlocked: Account unlocked
+detailsAccountSuspended: Account suspended
+detailsAccountUnsuspended: Account no longer suspended
+detailsAccountModerationFailed: "Could not change the account: {err}"
 settingsServerRefresh: Refresh server details
 settingsServerGroupOverview: Overview
 settingsServerConnection: Connection Security

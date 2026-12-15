@@ -233,6 +233,8 @@ type App struct {
 	deactivateAccountFn func(ctx context.Context, erase bool, auth *matrix.UIAuth) error
 	// logoutAllFn replaces matrix.Service.LogoutAll in tests.
 	logoutAllFn func(ctx context.Context) error
+	// accountModerationAPI replaces the server for locking and suspending accounts in tests.
+	accountModerationAPI accountModerationBackend
 	// threePIDAPI replaces the server for the email and phone groups in tests.
 	threePIDAPI threePIDBackend
 	// identityServerAPI replaces the server for identity server settings in tests.

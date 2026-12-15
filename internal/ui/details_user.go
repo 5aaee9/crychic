@@ -1173,6 +1173,11 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 								),
 							))
 						}
+						if !d.IsSelf {
+							if group := a.accountModerationGroup(cx, d.UserID); group != nil {
+								groups = append(groups, group)
+							}
+						}
 
 						return core.View{
 							Children: []core.Node{
