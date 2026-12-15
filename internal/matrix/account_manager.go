@@ -737,6 +737,28 @@ func (m *AccountManager) TotalHistoryStats(ctx context.Context) (HistoryUsage, e
 	return total, nil
 }
 
+// MediaMemoryStats returns the combined L1 in-memory media cache usage and
+// limits across all signed-in accounts.
+func (m *AccountManager) MediaMemoryStats() MediaMemoryStats {
+	var total MediaMemoryStats
+	for _, s := range m.Sessions() {
+		st := s.Service.MediaMemoryStats()
+		total.Bytes += st.Bytes
+		total.MaxBytes += st.MaxBytes
+		total.Items += st.Items
+		total.MaxItems += st.MaxItems
+	}
+	return total
+}
+
+// ClearMediaMemoryCaches clears the L1 in-memory media cache of every
+// signed-in account without touching their disk caches.
+func (m *AccountManager) ClearMediaMemoryCaches() {
+	for _, s := range m.Sessions() {
+		s.Service.ClearMediaMemoryCache()
+	}
+}
+
 // DatabasePoolStats returns the connection pool statistics of each open
 // account database, keyed by file path.
 func (m *AccountManager) DatabasePoolStats() map[string]sql.DBStats {

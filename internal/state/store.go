@@ -143,6 +143,30 @@ func (s *Store) WithRLock(fn func(st *Store)) {
 	fn(s)
 }
 
+// MemorySummary counts rooms and timeline messages currently held in RAM.
+type MemorySummary struct {
+	Rooms    int
+	Messages int
+}
+
+// MemorySummary returns the number of rooms and timeline messages currently
+// loaded in the store.
+func (s *Store) MemorySummary() MemorySummary {
+	if s == nil {
+		return MemorySummary{}
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var msgs int
+	for _, tl := range s.Timelines {
+		msgs += len(tl)
+	}
+	return MemorySummary{
+		Rooms:    len(s.Rooms),
+		Messages: msgs,
+	}
+}
+
 // Clear resets all Matrix data (e.g. on logout or ClearState sync).
 func (s *Store) Clear() {
 	s.mu.Lock()

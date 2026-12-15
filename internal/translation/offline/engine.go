@@ -164,6 +164,17 @@ func (r *Runtime) TranslateBatch(ctx context.Context, from, to string, texts []s
 	}
 }
 
+// Loaded reports whether an in-process translation engine is currently
+// loaded in memory.
+func (r *Runtime) Loaded() bool {
+	if r == nil {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.current != nil
+}
+
 // Reset detaches the active engine so newly installed or removed models take
 // effect on the next translation. In-flight calls finish safely before the old
 // engine is closed.

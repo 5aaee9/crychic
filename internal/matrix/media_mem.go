@@ -43,6 +43,41 @@ func (m *MediaManager) storeMem(key string, mi *MediaImage) {
 	m.mem.put(key, mi, size)
 }
 
+// MediaMemoryStats reports current usage and limits of the in-memory L1
+// media cache.
+type MediaMemoryStats struct {
+	Bytes    int64
+	MaxBytes int64
+	Items    int
+	MaxItems int
+}
+
+// MemoryStats returns a snapshot of L1 media cache usage and limits.
+func (m *MediaManager) MemoryStats() MediaMemoryStats {
+	if m == nil || m.mem.cache == nil {
+		return MediaMemoryStats{}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	items, maxItems, bytes, maxBytes := m.mem.cache.stats()
+	return MediaMemoryStats{
+		Bytes:    bytes,
+		MaxBytes: maxBytes,
+		Items:    items,
+		MaxItems: maxItems,
+	}
+}
+
+// ClearMemoryCache drops every entry from L1 memory without touching L2 disk.
+func (m *MediaManager) ClearMemoryCache() {
+	if m == nil || m.mem.cache == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.mem.reset()
+}
+
 // SetMemoryLimits bounds L1 to maxItems entries and maxBytes bytes,
 // dropping the least recently used entries over them.
 func (m *MediaManager) SetMemoryLimits(maxItems int, maxBytes int64) {

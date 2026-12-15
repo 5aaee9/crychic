@@ -353,6 +353,23 @@ func (s *Service) MediaCacheStats(ctx context.Context) (MediaCacheStats, error) 
 	return MediaCacheStats{MediaCount: st.MediaCount, MediaBytes: st.MediaBytes}, nil
 }
 
+// MediaMemoryStats returns current L1 in-memory media cache usage and limits.
+func (s *Service) MediaMemoryStats() MediaMemoryStats {
+	if s == nil {
+		return MediaMemoryStats{}
+	}
+	return s.Media().MemoryStats()
+}
+
+// ClearMediaMemoryCache drops the L1 in-memory media cache without touching
+// the disk cache.
+func (s *Service) ClearMediaMemoryCache() {
+	if s == nil {
+		return
+	}
+	s.Media().ClearMemoryCache()
+}
+
 // SetMediaMemoryLimits bounds the in-memory media cache to maxItems
 // entries and maxBytes bytes.
 func (s *Service) SetMediaMemoryLimits(maxItems int, maxBytes int64) {

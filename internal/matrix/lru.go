@@ -197,3 +197,8 @@ func (c *lruCache[K, V]) setLimits(maxItems int, maxBytes int64) {
 	c.maxItems, c.maxBytes = maxItems, maxBytes
 	c.evictTail(nil)
 }
+
+// stats returns the current item and byte usage along with configured limits.
+func (c *lruCache[K, V]) stats() (items, maxItems int, bytes, maxBytes int64) {
+	return c.order.Len(), c.maxItems, c.bytes, c.maxBytes
+}
