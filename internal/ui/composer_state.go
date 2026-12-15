@@ -37,6 +37,10 @@ type composerState struct {
 	translationResult   *core.Signal[string]
 	translationCancel   context.CancelFunc
 	translationSeq      uint64
+	// voice is the voice recording the composer shows in place of its
+	// input, and recorder the one running; nil while idle.
+	voice    *core.Signal[*voiceView]
+	recorder *voiceRecorder
 }
 
 // commandWarning holds a slash command draft that failed local validation.
@@ -63,6 +67,7 @@ func newComposerState(cx *core.Scope) *composerState {
 		translating:         core.NewSignal(cx, false),
 		translationOriginal: core.NewSignal(cx, ""),
 		translationResult:   core.NewSignal(cx, ""),
+		voice:               core.NewSignal[*voiceView](cx, nil),
 	}
 }
 

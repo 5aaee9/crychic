@@ -2,12 +2,13 @@ name: Crychic
 id: crychic.moe
 # matrix.db and the cache must never be open in two processes, dev builds included.
 single_instance: strict
+apple:
+  info:
+    # Localized by the catalogs' message of the same key.
+    NSMicrophoneUsageDescription: Crychic uses the microphone for voice calls and voice messages.
 i18n:
   dir: ../../internal/locales
   source: en
-apple:
-  info:
-    NSMicrophoneUsageDescription: Crychic uses the microphone for voice calls.
 build:
   tags:
     - goolm

@@ -23,6 +23,7 @@ func TestComposerCommandWarningKeepsDraft(t *testing.T) {
 	warning := func() bool { return len(app.QueryMounted("id:composer-command-warning")) != 0 }
 
 	a.composer.text.Set("/foobar baz")
+	app.Settle()
 	app.Press("label:Send message")
 	app.Settle()
 	if a.composer.text.Get() != "/foobar baz" || !warning() || len(rec.calls) != 0 {
@@ -38,6 +39,7 @@ func TestComposerCommandWarningKeepsDraft(t *testing.T) {
 	}
 
 	a.composer.text.Set("/ban")
+	app.Settle()
 	app.Press("label:Send message")
 	app.Press("label:Send message")
 	app.Settle()
@@ -51,6 +53,7 @@ func TestComposerCommandWarningKeepsDraft(t *testing.T) {
 	}
 
 	a.composer.text.Set("/upgraderoom extra")
+	app.Settle()
 	app.Press("label:Send message")
 	app.Settle()
 	if a.composer.text.Get() != "/upgraderoom extra" || !warning() || len(rec.calls) != 0 {

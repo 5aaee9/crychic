@@ -1814,6 +1814,21 @@ chatEditingMessage: "Editing message: {body}"
 chatCancelEdit: Cancel edit
 chatCancelEditTooltip: Cancel edit (Esc)
 chatAttachTooltip: Add
+NSMicrophoneUsageDescription:
+  message: Crychic uses the microphone for voice calls and voice messages.
+  description: Why the app asks for the microphone, shown in the system's permission prompt on macOS and iOS.
+chatVoiceRecord: Record voice message
+chatVoiceDiscard: Discard recording
+chatVoiceSend: Send voice message
+chatVoiceTooShort: Voice message too short
+chatVoiceInterrupted: Recording stopped by the system
+chatVoiceLimit:
+  message: "{minutes, plural, one {Recording reached its # minute limit} other {Recording reached its # minute limit}}"
+  description: Toast when a voice recording stops at the maximum length.
+chatVoiceMicDenied: Microphone access is off. Allow it in system settings.
+chatVoiceMicBusy: The microphone is in use by another app
+chatVoiceMicUnavailable: No microphone available
+chatVoiceFailed: "Could not start recording: {err}"
 chatMessagePlaceholder: "Message {room}"
 chatWriteMessage: Write a message
 chatEmojisStickers: Emojis & stickers

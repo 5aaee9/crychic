@@ -286,12 +286,11 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 		go a.matrix.PaginateThreadOlder(context.Background(), rid)
 	}
 
-	sendCurrent := func(formatted bool) {
-		a.sendComposer(cx, a.threadComposer, formatted, func(id.RoomID) {
-			nearBottom = true
-			scrollRef.ScrollToEnd(true)
-		})
+	onSent := func(id.RoomID) {
+		nearBottom = true
+		scrollRef.ScrollToEnd(true)
 	}
+	sendCurrent := func(formatted bool) { a.sendComposer(cx, a.threadComposer, formatted, onSent) }
 	currentRoom := func() state.Room {
 		_ = a.rev.Get()
 		var out state.Room
@@ -358,7 +357,7 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 					},
 				},
 			},
-			a.chatComposer(cx, a.threadComposer, currentRoom, func() bool { return a.composerCanSend(a.threadComposer) }, sendCurrent),
+			a.chatComposer(cx, a.threadComposer, currentRoom, func() bool { return a.composerCanSend(a.threadComposer) }, sendCurrent, onSent),
 		},
 	}
 }

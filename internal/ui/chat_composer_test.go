@@ -1556,8 +1556,8 @@ func TestFormatVideoDuration(t *testing.T) {
 		61 * time.Second:                     "1:01",
 		time.Hour + 2*time.Minute + 3*time.Second: "1:02:03",
 	} {
-		if got := formatVideoDuration(d); got != want {
-			t.Errorf("formatVideoDuration(%v) = %q, want %q", d, got, want)
+		if got := formatMediaDuration(d); got != want {
+			t.Errorf("formatMediaDuration(%v) = %q, want %q", d, got, want)
 		}
 	}
 }

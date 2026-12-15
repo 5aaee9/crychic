@@ -192,6 +192,7 @@ type App struct {
 	adminWhoisFn     func(ctx context.Context, userID id.UserID) ([]matrix.WhoisSession, bool, error)
 	jumpToDateFn     func(ctx context.Context, roomID id.RoomID, day time.Time) (id.EventID, error)
 	composerSendHook composerSender
+	voiceSendHook    voiceSender
 	// sendPollFn and canCreatePollFn stand in for the homeserver in tests.
 	sendPollFn             func(ctx context.Context, roomID id.RoomID, draft matrix.PollDraft, rel matrix.Relation) error
 	canCreatePollFn        func(roomID id.RoomID) bool

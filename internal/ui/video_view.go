@@ -18,9 +18,9 @@ import (
 	"crychic/internal/matrix"
 )
 
-// formatVideoDuration writes d as a player does: m:ss, or h:mm:ss from an
+// formatMediaDuration writes d as a player does: m:ss, or h:mm:ss from an
 // hour on.
-func formatVideoDuration(d time.Duration) string {
+func formatMediaDuration(d time.Duration) string {
 	s := int64(d.Round(time.Second) / time.Second)
 	if s >= 3600 {
 		return fmt.Sprintf("%d:%02d:%02d", s/3600, s/60%60, s%60)
@@ -84,7 +84,7 @@ func (a *App) videoBadges(duration func() time.Duration, playSize core.Points) c
 					},
 					Children: []core.Node{
 						core.Text{
-							ContentFunc: func() string { return formatVideoDuration(duration()) },
+							ContentFunc: func() string { return formatMediaDuration(duration()) },
 							StyleFunc: func() core.Style {
 								return core.Style{
 									FontSize:    11.5,

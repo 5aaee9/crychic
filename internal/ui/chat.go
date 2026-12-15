@@ -166,11 +166,8 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 	}
 
 	canSend := func() bool { return a.composerCanSend(a.composer) }
-	sendCurrent := func(formatted bool) {
-		a.sendComposer(cx, a.composer, formatted, func(rid id.RoomID) {
-			a.chatView.ScrollToBottomAndMarkRead(cx, rid, true)
-		})
-	}
+	onSent := func(rid id.RoomID) { a.chatView.ScrollToBottomAndMarkRead(cx, rid, true) }
+	sendCurrent := func(formatted bool) { a.sendComposer(cx, a.composer, formatted, onSent) }
 
 	return core.View{
 		OnMouseDown: func(e core.MouseButtonEvent) {
@@ -230,7 +227,7 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 							return st
 						},
 						Children: []core.Node{
-							a.chatComposer(cx, a.composer, currentRoom, canSend, sendCurrent),
+							a.chatComposer(cx, a.composer, currentRoom, canSend, sendCurrent, onSent),
 						},
 					},
 				},
