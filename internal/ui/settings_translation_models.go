@@ -101,7 +101,13 @@ func (s *settingsState) translationZeroConfigTestRow(cx *core.Scope, providerID 
 		if cancel != nil {
 			cancel()
 		}
-		provider, err := newZeroConfigTranslationProvider(config.TranslationProviderPrefs{ID: providerID, Kind: providerID})
+		var provider translation.Provider
+		var err error
+		if providerID == providers.OfflineID {
+			provider = providers.NewOffline(a.offlineCatalog, a.offlineRuntime)
+		} else {
+			provider, err = newZeroConfigTranslationProvider(config.TranslationProviderPrefs{ID: providerID, Kind: providerID})
+		}
 		if err != nil {
 			status.Set(translationProbeStatus(err))
 			return

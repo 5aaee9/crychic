@@ -17,9 +17,9 @@ import (
 var appleTranslateAvailable = providers.AppleTranslateAvailable
 
 func availableTranslationProviderGroups() [][]string {
-	builtin := []string{providers.GoogleWebID, providers.MicrosoftEdgeID}
+	builtin := []string{providers.OfflineID, providers.GoogleWebID, providers.MicrosoftEdgeID}
 	if appleTranslateAvailable() {
-		builtin = []string{providers.AppleTranslateID, providers.GoogleWebID, providers.MicrosoftEdgeID}
+		builtin = []string{providers.AppleTranslateID, providers.OfflineID, providers.GoogleWebID, providers.MicrosoftEdgeID}
 	}
 	return [][]string{
 		builtin,
@@ -29,7 +29,7 @@ func availableTranslationProviderGroups() [][]string {
 }
 
 func isConfigurableTranslationProvider(kind string) bool {
-	return kind != providers.GoogleWebID && kind != providers.MicrosoftEdgeID && kind != providers.AppleTranslateID
+	return kind != providers.GoogleWebID && kind != providers.MicrosoftEdgeID && kind != providers.AppleTranslateID && kind != providers.OfflineID
 }
 
 func (a *App) saveTranslationPrefs(change func(*config.TranslationPrefs)) {
@@ -136,10 +136,14 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
 		Children: []core.Node{
 			a.adwPreferencesGroupFunc(cx, func() string { return locales.TranslationTitle(cx) }, func() string {
-				if a.defaultTranslationProvider() == providers.AppleTranslateID {
+				switch a.defaultTranslationProvider() {
+				case providers.AppleTranslateID:
 					return locales.TranslationPrivacyApple(cx)
+				case providers.OfflineID:
+					return locales.TranslationPrivacyOffline(cx)
+				default:
+					return locales.TranslationPrivacy(cx)
 				}
-				return locales.TranslationPrivacy(cx)
 			},
 				core.View{
 					Children: []core.Node{
@@ -298,6 +302,9 @@ func (s *settingsState) translationServicePage(cx *core.Scope) core.Node {
 					core.Dynamic(func(cfgCx *core.Scope) core.Node {
 						id := activeProvider.Get()
 						prefs := a.savedTranslationProviderPrefs(id)
+						if prefs.Kind == providers.OfflineID {
+							return s.translationOfflineModelsSection(cfgCx)
+						}
 						if !isConfigurableTranslationProvider(prefs.Kind) {
 							return core.Group{}
 						}

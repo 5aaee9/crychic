@@ -504,6 +504,8 @@ func (a *App) translationProviderName(cx *core.Scope, id string) string {
 		}
 	}
 	switch kind {
+	case providers.OfflineID:
+		return locales.TranslationOffline(cx)
 	case providers.AppleTranslateID:
 		return locales.TranslationApple(cx)
 	case providers.GoogleWebID:
@@ -526,6 +528,11 @@ func (a *App) translationProviderName(cx *core.Scope, id string) string {
 		return locales.TranslationOpenAICompatible(cx)
 	}
 	return id
+}
+
+func isTranslationModelRequired(err error) bool {
+	var failure *translation.Error
+	return errors.As(err, &failure) && failure.Kind == translation.ErrorModelRequired
 }
 
 func translatedPlainText(text string, format translation.TextFormat) string {
@@ -693,6 +700,17 @@ func (a *App) messageTranslationStatusRow(cx *core.Scope, msgAt func() *state.Me
 										a.adwCompactButton(rowCx, func() string { return locales.MsgRetry(rowCx) }, adwButtonFlat, func() {
 											a.translateMessage(rowCx, msgAt(), true)
 										}),
+										core.Show{
+											When: func() bool { return isTranslationModelRequired(value().Err) },
+											Then: func(btnCx *core.Scope) core.Node {
+												return withTestID(
+													a.adwCompactButton(btnCx, func() string { return locales.TranslationOpenSettings(btnCx) }, adwButtonFlat, func() {
+														a.openSettingsTab("translation-service")
+													}),
+													"translation-error-open-settings",
+												)
+											},
+										},
 									},
 								}
 							},

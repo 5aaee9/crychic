@@ -312,6 +312,8 @@ func (s *settingsState) resolveTarget(tab string) (section, subpage string) {
 		return "storage", ""
 	case "translation":
 		return "general", "translation"
+	case "translation-service":
+		return "general", "translation-service"
 	case "devices":
 		return "account", "devices"
 	case "server":
@@ -663,10 +665,13 @@ func (s *settingsState) installEffects() {
 			s.matrixEncryptionOpen.Set(false)
 			s.previewPack.Set(nil)
 			s.selectedLicense.Set(nil)
-			if sub != "" {
-				s.subpages.Set([]string{sub})
-			} else {
+			switch sub {
+			case "translation-service":
+				s.subpages.Set([]string{"translation", "translation-service"})
+			case "":
 				s.subpages.Set(nil)
+			default:
+				s.subpages.Set([]string{sub})
 			}
 		})
 	})
