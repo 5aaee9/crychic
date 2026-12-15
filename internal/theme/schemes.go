@@ -131,7 +131,11 @@ var Builtin = Registry{Variants: builtinVariants}
 // one replaces it in place (preserving its ID and family grouping), while new
 // variants join their family or append to the end.
 func (r Registry) WithCustom(custom []Variant) Registry {
-	out := slices.Clone(r.Variants)
+	if r.Variants == nil && len(custom) == 0 {
+		return r
+	}
+	out := make([]Variant, len(r.Variants))
+	copy(out, r.Variants)
 	for _, c := range custom {
 		if idx := matchVariantIndex(out, c); idx >= 0 {
 			existing := out[idx]
