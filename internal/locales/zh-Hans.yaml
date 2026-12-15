@@ -631,6 +631,11 @@ accountDeactivateErase: 抹除我的数据
 accountDeactivateEraseDesc: 请服务器尽可能删除你的消息和个人资料
 accountDeactivateConfirm: 停用
 accountDeactivated: 账号已停用
+accountLogoutAll: 在所有设备上登出
+accountLogoutAllDesc: 登出所有设备，包括这台设备
+accountLogoutAllTitle: 在所有设备上登出？
+accountLogoutAllWarning: 登录此账号的所有设备都将登出，包括这台设备。
+accountLogoutAllConfirm: 在所有设备上登出
 settingsDevicesEmpty: 未找到设备。
 settingsDevicesThisDevice: 当前设备
 settingsDevicesOtherGroup: 其他设备

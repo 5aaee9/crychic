@@ -1,0 +1,107 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package ui
+
+import (
+	"context"
+
+	"github.com/nsgo-dev/nsgo/base"
+	"github.com/nsgo-dev/nsgo/core"
+
+	"crychic/internal/locales"
+	"crychic/internal/matrix"
+)
+
+func (a *App) logoutAll(ctx context.Context, svc *matrix.Service) error {
+	if a.logoutAllFn != nil {
+		return a.logoutAllFn(ctx)
+	}
+	if svc == nil {
+		return matrix.ErrClientUnavailable
+	}
+	return svc.LogoutAll(ctx)
+}
+
+// logoutAllGroup is the Account tab's row that opens the dialog that signs
+// every session out, for accounts Crychic manages. Servers with an account
+// page list sessions there instead.
+func (a *App) logoutAllGroup(cx *core.Scope) core.Node {
+	return core.Show{
+		When: func() bool { return a.accountVia().clientServer() },
+		Then: func(cx *core.Scope) core.Node {
+			return a.adwPreferencesGroupFunc(cx, nil, nil,
+				withTestID(a.adwActionRowFunc(cx,
+					func() string { return locales.AccountLogoutAll(cx) },
+					func() string { return locales.AccountLogoutAllDesc(cx) },
+					a.adwChevronIcon(), func() { a.logoutAllOpen.Set(true) }), "account-logout-all"))
+		},
+	}
+}
+
+// logoutAllDialog signs every session of the account out, this device
+// included, after the user confirms.
+func (a *App) logoutAllDialog(cx *core.Scope) core.Node {
+	busy := core.NewSignal(cx, false)
+	errText := core.NewSignal(cx, "")
+
+	closeDialog := func() {
+		if busy.Get() {
+			return
+		}
+		a.logoutAllOpen.Set(false)
+		errText.Set("")
+	}
+
+	confirm := func() {
+		if busy.Get() {
+			return
+		}
+		busy.Set(true)
+		errText.Set("")
+		svc := a.matrix
+		go func() {
+			err := a.logoutAll(context.Background(), svc)
+			cx.Post(func() {
+				busy.Set(false)
+				if err != nil {
+					errText.Set(a.inlineMatrixError(locales.For(cx), err))
+					return
+				}
+				a.logoutAllOpen.Set(false)
+				a.settingsOpen.Set(false)
+				a.showToast(locales.CommonLoggedOut(cx))
+			})
+		}()
+	}
+
+	return a.adwPopup(cx, adwPopupSpec{
+		Open: a.logoutAllOpen.Get,
+		OnOpenChange: func(open bool, _ base.Reason) {
+			if !open {
+				closeDialog()
+			}
+		},
+		TitleFunc: func() string { return locales.AccountLogoutAllTitle(cx) },
+		Width:     400,
+		Body: []core.Node{
+			core.View{
+				Style: core.Style{Padding: core.All(16), Gap: 10},
+				Children: []core.Node{
+					core.Text{
+						ContentFunc: func() string { return locales.AccountLogoutAllWarning(cx) },
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: 13, Color: a.roles().TextSecondary}
+						},
+					},
+					a.inlineError(errText),
+				},
+			},
+		},
+		Footer: []core.Node{
+			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
+			withTestID(a.adwCompactButtonBusy(cx, func() string { return locales.AccountLogoutAllConfirm(cx) },
+				adwButtonDestructive, nil, busy.Get, confirm), "account-logout-all-confirm"),
+		},
+	})
+}

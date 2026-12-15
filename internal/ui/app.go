@@ -231,6 +231,8 @@ type App struct {
 	botCommandsFn       func(id.RoomID) []matrix.BotCommand
 	changePasswordFn    func(ctx context.Context, newPassword string, logoutDevices bool, auth *matrix.UIAuth) error
 	deactivateAccountFn func(ctx context.Context, erase bool, auth *matrix.UIAuth) error
+	// logoutAllFn replaces matrix.Service.LogoutAll in tests.
+	logoutAllFn func(ctx context.Context) error
 	// threePIDAPI replaces the server for the email and phone groups in tests.
 	threePIDAPI threePIDBackend
 	// identityServerAPI replaces the server for identity server settings in tests.

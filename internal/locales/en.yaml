@@ -771,6 +771,11 @@ accountDeactivateErase: Erase My Data
 accountDeactivateEraseDesc: Ask the server to remove your messages and profile as far as it can
 accountDeactivateConfirm: Deactivate
 accountDeactivated: Account deactivated
+accountLogoutAll: Sign Out Everywhere
+accountLogoutAllDesc: Sign out every device, including this one
+accountLogoutAllTitle: Sign Out Everywhere?
+accountLogoutAllWarning: Every device signed in to this account will be signed out, including this one.
+accountLogoutAllConfirm: Sign Out Everywhere
 settingsDevicesEmpty: No devices found.
 settingsDevicesThisDevice: This Device
 settingsDevicesOtherGroup: Other Devices

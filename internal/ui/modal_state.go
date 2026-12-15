@@ -37,7 +37,9 @@ type modalState struct {
 	changePasswordOpen *core.Signal[bool]
 	// deactivateOpen is true while the account deactivation dialog is open.
 	deactivateOpen *core.Signal[bool]
-	deleteTarget   *core.Signal[*state.Message]
+	// logoutAllOpen is true while the dialog that signs every session out is open.
+	logoutAllOpen *core.Signal[bool]
+	deleteTarget  *core.Signal[*state.Message]
 	// endPollTarget is the poll whose end is being confirmed.
 	endPollTarget    *core.Signal[*state.Message]
 	forwardTarget    *core.Signal[*forwardRequest]
@@ -140,6 +142,7 @@ func newModalState(cx *core.Scope) modalState {
 	a.identityServer = newIdentityServerState(cx)
 	a.changePasswordOpen = core.NewSignal(cx, false)
 	a.deactivateOpen = core.NewSignal(cx, false)
+	a.logoutAllOpen = core.NewSignal(cx, false)
 	return a
 }
 
@@ -192,6 +195,7 @@ func (a *App) accountDialogs(cx *core.Scope) core.Node {
 		a.bindThreePIDDialog(cx),
 		a.identityConnectDialog(cx),
 		a.identityTermsDialog(cx),
+		a.logoutAllDialog(cx),
 		a.deactivateDialog(cx),
 		a.recoveryDialog(cx),
 		a.sendLaterDialog(cx),
