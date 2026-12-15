@@ -88,7 +88,7 @@ func (a *App) startDirectChat(cx *core.Scope, uid id.UserID) {
 		})
 	}
 	if existing != "" {
-		a.navigateRoom(existing)
+		a.openRoom(existing)
 		return
 	}
 	a.showToast(locales.DetailsStartingDM(cx))
@@ -411,7 +411,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 		if d.ExistingDM != "" {
 			rid := d.ExistingDM
 			closePopup()
-			a.navigateRoom(rid)
+			a.openRoom(rid)
 			return
 		}
 		startingDM.Set(true)
@@ -722,7 +722,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 										Role:   core.RoleButton,
 										OnPress: func(core.PressEvent) {
 											closePopup()
-											a.navigateRoom(rid)
+											a.openRoom(rid)
 										},
 										StyleFunc: func() core.Style {
 											return core.Style{

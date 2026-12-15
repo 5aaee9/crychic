@@ -804,7 +804,7 @@ func (a *App) adwReactionPillContextMenu(
 						})
 					}
 					if joined {
-						a.navigateRoom(rid)
+						a.openRoom(rid)
 					} else {
 						a.openUnjoinedDetails(cx, string(rid), d.SourcePack.Via)
 					}

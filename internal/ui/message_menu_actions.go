@@ -475,7 +475,7 @@ func (a *App) stickerPackMenuEntry(msgAt func() *state.Message, details func() m
 					})
 				}
 				if joined {
-					a.navigateRoom(rid)
+					a.openRoom(rid)
 				} else {
 					a.openUnjoinedDetails(cx, string(rid), d.SourcePack.Via)
 				}

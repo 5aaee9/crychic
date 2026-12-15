@@ -476,7 +476,7 @@ func (a *App) handleNotificationPresses(cx *core.Scope) {
 				a.navigateInvite(roomID)
 				return
 			}
-			a.navigateRoom(roomID)
+			a.openRoom(roomID)
 		}
 	})
 	cx.OnNotificationAction(func(r core.NotificationResponse) {

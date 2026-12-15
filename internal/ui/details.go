@@ -832,7 +832,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						rep := d.TombstoneReplacement
 						tombChildren = append(tombChildren, a.adwCompactButton(cx, func() string { return locales.DetailsOpenNewRoom(cx) }, adwButtonRegular, func() {
 							closePopup()
-							a.navigateRoom(rep)
+							a.openRoom(rep)
 						}))
 					}
 					sections = append(sections, core.View{

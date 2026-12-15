@@ -554,7 +554,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 										}
 									}
 									if it.RoomID != "" {
-										a.navigateRoom(it.RoomID)
+										a.openRoom(it.RoomID)
 										a.downloadsOpen.Set(false)
 									}
 								},

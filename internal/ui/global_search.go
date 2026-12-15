@@ -590,13 +590,14 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		switch r.kind {
 		case paletteRoomRow:
 			closeDialog()
-			if r.room.IsSpace {
+			switch {
+			case r.room.IsSpace:
 				a.navigateSpace(r.room.ID)
-			} else {
+			case r.target.event != "":
 				a.navigateRoom(r.room.ID)
-			}
-			if r.target.event != "" {
 				a.jumpToMessage(r.room.ID, r.target.event)
+			default:
+				a.openRoom(r.room.ID)
 			}
 		case palettePublicRow:
 			d := r.public
@@ -605,7 +606,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 				if d.IsSpace {
 					a.navigateSpace(d.RoomID)
 				} else {
-					a.navigateRoom(d.RoomID)
+					a.openRoom(d.RoomID)
 				}
 				return
 			}

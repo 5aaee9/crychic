@@ -304,6 +304,7 @@ func TestMultiAccountNotificationRoutingAndBadgeAggregation(t *testing.T) {
 		t.Fatalf("notification ID = %q, want %q", drv.Notifications[len(drv.Notifications)-1].ID, nid)
 	}
 	drv.PressNotification(nid)
+	drv.Advance(roomOpenHoldMax)
 	drv.Settle()
 	if got := a.activeAccountKey(); got != sessB.ID {
 		t.Fatalf("activeAccountKey after notification press = %q, want %q", got, sessB.ID)
