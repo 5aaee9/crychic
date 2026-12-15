@@ -11,15 +11,16 @@ const delayedEventsPrefix = "org.matrix.msc4140"
 
 var (
 	// DelayedEventsCapability carries the account's delayed event limits.
-	DelayedEventsCapability = Name{MSC: MSC4140, Stable: "m.delayed_events", Unstable: delayedEventsPrefix + ".delayed_events"}
+	DelayedEventsCapability = MSC4140.define(Name{Stable: "m.delayed_events", Unstable: delayedEventsPrefix + ".delayed_events"})
 	// DelayedEventsEndpoint is the unstable endpoint prefix.
-	DelayedEventsEndpoint = Name{MSC: MSC4140, Unstable: delayedEventsPrefix}
+	DelayedEventsEndpoint = MSC4140.define(Name{Unstable: delayedEventsPrefix})
 	// DelayTooLarge is the error code for a delay beyond the server's limit.
-	DelayTooLarge = Name{MSC: MSC4140, Stable: "M_DELAY_TOO_LARGE", Unstable: "ORG.MATRIX.MSC4140_DELAY_TOO_LARGE"}
+	DelayTooLarge = MSC4140.define(Name{Stable: "M_DELAY_TOO_LARGE", Unstable: "ORG.MATRIX.MSC4140_DELAY_TOO_LARGE"})
 
 	// DelayedEventsFeature is the /versions flag of the unstable endpoints.
-	// Servers on the draft before acceptance advertise it with no capability.
+	// Servers on the draft before acceptance advertise it with no capability,
+	// so it never stands for a spec release.
 	DelayedEventsFeature = mautrix.UnstableFeature{UnstableFlag: delayedEventsPrefix}
 	// DelayedEventsStableFeature is the /versions flag of the stable endpoints.
-	DelayedEventsStableFeature = mautrix.UnstableFeature{UnstableFlag: delayedEventsPrefix + ".stable"}
+	DelayedEventsStableFeature = MSC4140.feature(delayedEventsPrefix + ".stable")
 )

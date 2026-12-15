@@ -7,7 +7,7 @@ var MSC3488 = register(Proposal{Number: 3488, Title: "Extending events with loca
 
 var (
 	// Location is the content block of a shared location.
-	Location = Name{MSC: MSC3488, Stable: "m.location", Unstable: "org.matrix.msc3488.location"}
+	Location = MSC3488.define(Name{Stable: "m.location", Unstable: "org.matrix.msc3488.location"})
 	// Asset is the content block saying what a location belongs to.
-	Asset = Name{MSC: MSC3488, Stable: "m.asset", Unstable: "org.matrix.msc3488.asset"}
+	Asset = MSC3488.define(Name{Stable: "m.asset", Unstable: "org.matrix.msc3488.asset"})
 )

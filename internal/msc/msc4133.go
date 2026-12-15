@@ -9,4 +9,4 @@ var MSC4133 = register(Proposal{Number: 4133, Title: "Extending User Profile API
 
 // ProfileFieldsCapability is the capability that says which profile fields
 // the account may set.
-var ProfileFieldsCapability = Name{MSC: MSC4133, Stable: "m.profile_fields", Unstable: "uk.tcpip.msc4133.profile_fields"}
+var ProfileFieldsCapability = MSC4133.define(Name{Stable: "m.profile_fields", Unstable: "uk.tcpip.msc4133.profile_fields"})

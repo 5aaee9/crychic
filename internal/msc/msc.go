@@ -31,6 +31,10 @@ const (
 	Abandoned
 )
 
+// Floor is the oldest spec release Crychic supports: it refuses homeservers
+// that do not advertise it.
+var Floor = mautrix.SpecV11
+
 // Proposal is an MSC Crychic implements.
 type Proposal struct {
 	Number int
@@ -38,6 +42,9 @@ type Proposal struct {
 	Status Status
 	// Spec is the first spec release with the proposal, set when Released.
 	Spec mautrix.SpecVersion
+
+	names    []Name
+	features []mautrix.UnstableFeature
 }
 
 func (p *Proposal) String() string { return "MSC" + strconv.Itoa(p.Number) }
@@ -54,6 +61,21 @@ func All() []*Proposal {
 	out := slices.Clone(proposals)
 	slices.SortFunc(out, func(a, b *Proposal) int { return cmp.Compare(a.Number, b.Number) })
 	return out
+}
+
+// define declares n as one of p's names.
+func (p *Proposal) define(n Name) Name {
+	n.MSC = p
+	p.names = append(p.names, n)
+	return n
+}
+
+// feature is p's /versions flag. A homeserver also supports p once it
+// advertises the spec release that contains p.
+func (p *Proposal) feature(flag string) mautrix.UnstableFeature {
+	f := mautrix.UnstableFeature{UnstableFlag: flag, SpecVersion: p.Spec}
+	p.features = append(p.features, f)
+	return f
 }
 
 // Write is which forms of a Name Crychic writes.

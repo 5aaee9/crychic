@@ -6,4 +6,4 @@ package msc
 var MSC3489 = register(Proposal{Number: 3489, Title: "Sharing streams of location data with history", Status: Open})
 
 // Beacon is the event type of one location update in a live share.
-var Beacon = Name{MSC: MSC3489, Stable: "m.beacon", Unstable: "org.matrix.msc3489.beacon"}
+var Beacon = MSC3489.define(Name{Stable: "m.beacon", Unstable: "org.matrix.msc3489.beacon"})

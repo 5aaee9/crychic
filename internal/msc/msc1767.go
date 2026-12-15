@@ -8,7 +8,7 @@ var MSC1767 = register(Proposal{Number: 1767, Title: "Extensible event types & f
 var (
 	// ExtensibleText is the content key of a list of text representations,
 	// each a {"mimetype", "body"} object.
-	ExtensibleText = Name{MSC: MSC1767, Stable: "m.text", Unstable: "org.matrix.msc1767.message"}
+	ExtensibleText = MSC1767.define(Name{Stable: "m.text", Unstable: "org.matrix.msc1767.message"})
 	// PlainText is the unstable shorthand for a single text/plain body.
-	PlainText = Name{MSC: MSC1767, Unstable: "org.matrix.msc1767.text"}
+	PlainText = MSC1767.define(Name{Unstable: "org.matrix.msc1767.text"})
 )

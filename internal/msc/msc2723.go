@@ -7,4 +7,4 @@ var MSC2723 = register(Proposal{Number: 2723, Title: "Forwarded message metadata
 
 // ForwardedMetadata is the content key naming where a forwarded message came
 // from. It carries no copy of the original content.
-var ForwardedMetadata = Name{MSC: MSC2723, Unstable: "com.famedly.app.forwarded"}
+var ForwardedMetadata = MSC2723.define(Name{Unstable: "com.famedly.app.forwarded"})

@@ -36,6 +36,22 @@ func TestNameForms(t *testing.T) {
 	}
 }
 
+func TestFloorLeavesNoFallbacks(t *testing.T) {
+	for _, p := range All() {
+		if p.Status != Released || p.Spec.GreaterThan(Floor) {
+			continue
+		}
+		for _, n := range p.names {
+			if n.Unstable != "" {
+				t.Errorf("%s is in %s, which every supported homeserver has (Floor %s): remove the unstable form %q and the code that falls back to it", p, p.Spec, Floor, n.Unstable)
+			}
+		}
+		for _, f := range p.features {
+			t.Errorf("%s is in %s, which every supported homeserver has (Floor %s): remove the /versions check for %q", p, p.Spec, Floor, f.UnstableFlag)
+		}
+	}
+}
+
 func TestProposals(t *testing.T) {
 	seen := map[int]bool{}
 	for _, p := range All() {
