@@ -644,6 +644,7 @@ type MessageSource struct {
 	RoomID         id.RoomID
 	Sender         id.UserID
 	SenderName     string
+	KeySharedBy    id.UserID
 	PrevSender     id.UserID
 	PrevSenderName string
 	EventType      string

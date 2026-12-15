@@ -86,49 +86,63 @@ func (s *Service) rotateOutboundSessionsForTrustChange(ctx context.Context) {
 	}
 }
 
-// senderDeviceInsecure reports whether an encrypted event was sent from a
-// device its owner has not cross-signed (MSC4153).
-func (s *Service) senderDeviceInsecure(ev *database.Event) bool {
-	if ev.Type != event.EventEncrypted.Type || ev.MegolmSessionID == "" || len(ev.Decrypted) == 0 ||
-		s.client == nil || s.client.Crypto == nil {
-		return false
+type sessionTrust struct {
+	insecure bool
+	sharedBy id.UserID
+}
+
+type roomSession struct {
+	room    id.RoomID
+	session id.SessionID
+}
+
+func (s *Service) messageTrust(ev *database.Event) sessionTrust {
+	if ev.Type != event.EventEncrypted.Type || ev.MegolmSessionID == "" || len(ev.Decrypted) == 0 || s.client == nil || s.client.Crypto == nil {
+		return sessionTrust{}
 	}
+	key := roomSession{ev.RoomID, ev.MegolmSessionID}
 	s.mu.Lock()
-	insecure, ok := s.senderInsecure.get(ev.Sender, ev.MegolmSessionID)
+	info, ok := s.senderInsecure.get(ev.Sender, key)
 	s.mu.Unlock()
 	if ok {
-		return insecure
+		return info
 	}
-	// FIXME: gomuks hicli drops Mautrix.TrustState in decryptEvent, so the
-	// sender device trust is resolved again here from the inbound session. The
-	// proper fix is upstream storing the trust state with the decrypted event.
-	trust, ok := resolveSessionTrust(context.Background(), s.client.Crypto, ev.RoomID, ev.MegolmSessionID, ev.Sender)
-	if !ok {
-		return false
+	ctx := context.Background()
+	mach := s.client.Crypto
+	sess, err := mach.CryptoStore.GetGroupSession(ctx, ev.RoomID, ev.MegolmSessionID)
+	if err != nil || sess == nil {
+		return sessionTrust{}
 	}
-	insecure = insecureSenderTrust(trust)
-	s.mu.Lock()
-	s.senderInsecure.put(ev.Sender, ev.MegolmSessionID, insecure)
-	s.mu.Unlock()
-	return insecure
+	info.sharedBy = bundleSender(sess)
+	trust, ok := resolveSessionTrust(ctx, mach, sess, ev.Sender)
+	if ok {
+		info.insecure = insecureSenderTrust(trust)
+		s.mu.Lock()
+		s.senderInsecure.put(ev.Sender, key, info)
+		s.mu.Unlock()
+	}
+	return info
 }
 
-// senderTrustCache is indexed by sender so a device list change drops only
-// that user's sessions.
-type senderTrustCache map[id.UserID]map[id.SessionID]bool
-
-func (c senderTrustCache) get(sender id.UserID, sessionID id.SessionID) (insecure, ok bool) {
-	insecure, ok = c[sender][sessionID]
-	return insecure, ok
+func bundleSender(sess *crypto.InboundGroupSession) id.UserID {
+	if sess.KeySource == id.KeySourceBundle {
+		return sess.SourceUser
+	}
+	return ""
 }
 
-func (c senderTrustCache) put(sender id.UserID, sessionID id.SessionID, insecure bool) {
-	sessions := c[sender]
-	if sessions == nil {
-		sessions = make(map[id.SessionID]bool)
-		c[sender] = sessions
+type senderTrustCache map[id.UserID]map[roomSession]sessionTrust
+
+func (c senderTrustCache) get(sender id.UserID, key roomSession) (sessionTrust, bool) {
+	info, ok := c[sender][key]
+	return info, ok
+}
+
+func (c senderTrustCache) put(sender id.UserID, key roomSession, info sessionTrust) {
+	if c[sender] == nil {
+		c[sender] = make(map[roomSession]sessionTrust)
 	}
-	sessions[sessionID] = insecure
+	c[sender][key] = info
 }
 
 func (c senderTrustCache) invalidate(users []id.UserID) {
@@ -188,15 +202,15 @@ func (s *Service) refreshSenderTrust(ctx context.Context, users []id.UserID) {
 		s.log.Warn().Err(err).Msg("Failed to load events for sender trust refresh")
 		return
 	}
-	next := make(map[database.EventRowID]bool, len(evts))
+	next := make(map[database.EventRowID]sessionTrust, len(evts))
 	for _, ev := range evts {
-		next[ev.RowID] = s.senderDeviceInsecure(ev)
+		next[ev.RowID] = s.messageTrust(ev)
 	}
 	changed := false
 	s.store.WithLock(func(st *state.Store) {
 		for roomID := range rooms {
 			if st.ForEachRoomTimelineLocked(roomID, func(msgs []*state.Message) bool {
-				return applySenderInsecure(msgs, next)
+				return applySessionTrust(msgs, next)
 			}) {
 				changed = true
 			}
@@ -207,11 +221,12 @@ func (s *Service) refreshSenderTrust(ctx context.Context, users []id.UserID) {
 	}
 }
 
-func applySenderInsecure(msgs []*state.Message, next map[database.EventRowID]bool) bool {
+func applySessionTrust(msgs []*state.Message, next map[database.EventRowID]sessionTrust) bool {
 	changed := false
 	for _, m := range msgs {
-		if v, ok := next[m.RowID]; ok && m.SenderDeviceInsecure != v {
-			m.SenderDeviceInsecure = v
+		if v, ok := next[m.RowID]; ok && (m.SenderDeviceInsecure != v.insecure || m.KeySharedBy != v.sharedBy) {
+			m.SenderDeviceInsecure = v.insecure
+			m.KeySharedBy = v.sharedBy
 			changed = true
 		}
 	}
@@ -219,13 +234,9 @@ func applySenderInsecure(msgs []*state.Message, next map[database.EventRowID]boo
 }
 
 // resolveSessionTrust mirrors OlmMachine.DecryptMegolmEvent's trust
-// resolution. ok is false when the session or sending device is unknown, so
+// resolution. ok is false when the sending device is unknown, so
 // the result is not cached before the device list arrives.
-func resolveSessionTrust(ctx context.Context, mach *crypto.OlmMachine, roomID id.RoomID, sessionID id.SessionID, sender id.UserID) (trust id.TrustState, ok bool) {
-	sess, err := mach.CryptoStore.GetGroupSession(ctx, roomID, sessionID)
-	if err != nil || sess == nil {
-		return id.TrustStateUnset, false
-	}
+func resolveSessionTrust(ctx context.Context, mach *crypto.OlmMachine, sess *crypto.InboundGroupSession, sender id.UserID) (trust id.TrustState, ok bool) {
 	if sess.KeySource == id.KeySourceBackup || sess.KeySource == id.KeySourceImport {
 		return id.TrustStateBackup, true
 	}

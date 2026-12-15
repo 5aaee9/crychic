@@ -146,7 +146,7 @@ func TestRoomKeyBundle(t *testing.T) {
 	pending(0)
 	imported, err := store.GetGroupSession(ctx, room, in.ID())
 	check(err)
-	if imported == nil || imported.SourceUser != alice || imported.KeySource != id.KeySourceForward {
+	if imported == nil || imported.SourceUser != alice || imported.KeySource != id.KeySourceBundle {
 		t.Fatal("missing session or incorrect provenance")
 	}
 	receive()

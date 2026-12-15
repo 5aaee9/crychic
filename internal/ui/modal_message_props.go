@@ -86,6 +86,7 @@ func (a *App) openMessageProperties(m *state.Message) {
 			MatrixToLink: matrix.FormatMessageLink(m.RoomID, m.EventID),
 		}
 	}
+	src.KeySharedBy = m.KeySharedBy
 	a.msgPropsData.Set(src)
 }
 
@@ -282,6 +283,37 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 										StyleFunc: func() core.Style {
 											return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.roles().TextSecondary}
 										},
+									}
+								},
+							},
+							core.Show{
+								When: func() bool {
+									s := a.msgPropsData.Get()
+									return s != nil && s.KeySharedBy != ""
+								},
+								Then: func(cx *core.Scope) core.Node {
+									user := func() id.UserID {
+										if s := a.msgPropsData.Get(); s != nil {
+											return s.KeySharedBy
+										}
+										return ""
+									}
+									pill := a.adwUserPill(cx, adwUserPillOptions{
+										UserID: user,
+										RoomID: func() id.RoomID {
+											if s := a.msgPropsData.Get(); s != nil {
+												return s.RoomID
+											}
+											return ""
+										},
+										TestID: "msg-props-key-sharer-pill",
+									})
+									return core.Text{
+										SpansFunc: func() []core.Span {
+											msgs := locales.For(cx)
+											return userWithIDSpans(msgs, msgs.MsgKeysSharedBy, user(), "", pill)
+										},
+										StyleFunc: func() core.Style { return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.roles().TextSecondary} },
 									}
 								},
 							},

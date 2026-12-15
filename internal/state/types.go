@@ -538,6 +538,7 @@ type Message struct {
 	// SenderDeviceInsecure marks messages from a device its owner has not
 	// cross-signed (MSC4153).
 	SenderDeviceInsecure bool
+	KeySharedBy          id.UserID
 	IsStatus             bool
 	StatusKind           StatusKind
 	StatusTarget         id.UserID
@@ -594,6 +595,7 @@ func (m *Message) AcceptsEdits() bool {
 // dropping what the redaction removed from the event.
 func (m *Message) MarkRedacted(sender id.UserID, senderName, reason string) {
 	m.IsRedacted = true
+	m.KeySharedBy = ""
 	m.UnsupportedType = ""
 	m.Unrenderable = false
 	m.IsStatus = false

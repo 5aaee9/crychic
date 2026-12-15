@@ -64,7 +64,7 @@ require (
 
 replace github.com/nsgo-dev/nsgo => github.com/crychic-dev/nsgo v0.0.0-20261215153124-ba30e08b4a8b
 
-replace maunium.net/go/mautrix => github.com/crychic-dev/mautrix-go v0.0.0-20261215190851-298f0a5a733b
+replace maunium.net/go/mautrix => github.com/crychic-dev/mautrix-go v0.0.0-20261215191332-1e81325a734b
 
 tool (
 	github.com/nsgo-dev/nsgo/cmd/nsgo

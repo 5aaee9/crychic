@@ -74,36 +74,36 @@ func TestInsecureSenderTrust(t *testing.T) {
 
 func TestSenderTrustCacheInvalidatesOnlyChangedUsers(t *testing.T) {
 	c := make(senderTrustCache)
-	c.put("@alice:example.org", "s1", true)
-	c.put("@alice:example.org", "s2", false)
-	c.put("@bob:example.org", "s3", true)
+	c.put("@alice:example.org", roomSession{session: "s1"}, sessionTrust{insecure: true})
+	c.put("@alice:example.org", roomSession{session: "s2"}, sessionTrust{insecure: false})
+	c.put("@bob:example.org", roomSession{session: "s3"}, sessionTrust{insecure: true})
 
 	c.invalidate([]id.UserID{"@alice:example.org"})
 
 	for _, sid := range []id.SessionID{"s1", "s2"} {
-		if _, ok := c.get("@alice:example.org", sid); ok {
+		if _, ok := c.get("@alice:example.org", roomSession{session: sid}); ok {
 			t.Errorf("alice %s still cached", sid)
 		}
 	}
-	if v, ok := c.get("@bob:example.org", "s3"); !ok || !v {
+	if v, ok := c.get("@bob:example.org", roomSession{session: "s3"}); !ok || !v.insecure {
 		t.Errorf("bob s3 = (%v, %v), want (true, true)", v, ok)
 	}
 }
 
-func TestApplySenderInsecureUpdatesOnlyChangedRows(t *testing.T) {
+func TestApplySessionTrustUpdatesOnlyChangedRows(t *testing.T) {
 	msgs := []*state.Message{
 		{RowID: 1, SenderDeviceInsecure: true},
 		{RowID: 2, SenderDeviceInsecure: true},
 		{RowID: 3},
 	}
-	next := map[database.EventRowID]bool{1: false, 2: true}
-	if !applySenderInsecure(msgs, next) {
+	next := map[database.EventRowID]sessionTrust{1: {sharedBy: "@bob:example.org"}, 2: {insecure: true}}
+	if !applySessionTrust(msgs, next) {
 		t.Fatal("expected a change")
 	}
-	if msgs[0].SenderDeviceInsecure || !msgs[1].SenderDeviceInsecure || msgs[2].SenderDeviceInsecure {
+	if msgs[0].KeySharedBy != "@bob:example.org" || msgs[0].SenderDeviceInsecure || !msgs[1].SenderDeviceInsecure || msgs[2].SenderDeviceInsecure {
 		t.Errorf("unexpected flags: %v %v %v", msgs[0].SenderDeviceInsecure, msgs[1].SenderDeviceInsecure, msgs[2].SenderDeviceInsecure)
 	}
-	if applySenderInsecure(msgs, next) {
+	if applySessionTrust(msgs, next) {
 		t.Error("second apply reported a change")
 	}
 }
@@ -124,6 +124,20 @@ func TestSessionOriginKey(t *testing.T) {
 		got, forwarded := sessionOriginKey(sess)
 		if got != tc.want || forwarded != tc.forwarded {
 			t.Errorf("%s: got (%s, %v), want (%s, %v)", tc.name, got, forwarded, tc.want, tc.forwarded)
+		}
+	}
+}
+
+func TestBundleSender(t *testing.T) {
+	sess := &crypto.InboundGroupSession{SourceUser: "@alice:example.org", SharedHistory: new(true)}
+	for _, source := range []id.KeySource{id.KeySourceBundle, id.KeySourceForward, id.KeySourceBackup, id.KeySourceDirect, id.KeySourceImport} {
+		sess.KeySource = source
+		var want id.UserID
+		if source == id.KeySourceBundle {
+			want = sess.SourceUser
+		}
+		if got := bundleSender(sess); got != want {
+			t.Errorf("%s: got %q, want %q", source, got, want)
 		}
 	}
 }

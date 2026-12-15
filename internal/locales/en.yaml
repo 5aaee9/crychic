@@ -1886,6 +1886,7 @@ msgPin: Pin
 msgUnpin: Unpin
 msgEdited: Edited
 msgEditedAt: "Edited at {time}"
+msgKeysSharedBy: "Keys shared by {user}"
 msgSenderDeviceInsecure: Sent from a device its owner has not verified
 msgRepliedUserLabel: "Replied user {name}"
 msgCustomReactionCount: "Custom reaction {count}"

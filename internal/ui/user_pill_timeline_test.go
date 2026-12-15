@@ -85,6 +85,25 @@ func TestTimelineNamesUsersWithPills(t *testing.T) {
 	}
 }
 
+func TestSharedKeySenderOpensDetails(t *testing.T) {
+	msg := &state.Message{EventID: "$shared", Sender: "@alice:example.org", SenderName: "Alice", KeySharedBy: "@bob:example.org", MsgType: "m.text", Body: "History"}
+	a, app := newUserPillTimelineApp(t, msg)
+	app.Press("label:Keys shared by Bob (@bob:example.org)")
+	app.Advance(0)
+	if got := a.userDetailsID.Get(); got != msg.KeySharedBy {
+		t.Fatalf("badge opened %q", got)
+	}
+	app.Key("escape")
+	app.Advance(0)
+	a.openMessageProperties(msg)
+	app.Advance(0)
+	app.Press("id:msg-props-key-sharer-pill")
+	app.Advance(0)
+	if got := a.userDetailsID.Get(); got != msg.KeySharedBy {
+		t.Fatalf("properties opened %q", got)
+	}
+}
+
 func TestLightboxSenderPillOpensDetailsAboveViewer(t *testing.T) {
 	img := &state.Message{EventID: "$img", Sender: "@bob:example.org", SenderName: "Bob", MsgType: "m.image", MediaMXC: "mxc://ex/1", Body: "a.png"}
 	a, app := newUserPillTimelineApp(t, img)

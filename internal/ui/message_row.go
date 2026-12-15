@@ -417,13 +417,14 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		}
 	}
 
-	insecureDeviceBadge := func() core.Node {
+	trustBadge := func(svg *core.SVG, label func() string, user func(*state.Message) id.UserID) core.Node {
 		return core.View{
-			LabelFunc: func() string { return locales.MsgSenderDeviceInsecure(cx) },
-			Tooltip:   a.tooltipFunc(func() string { return locales.MsgSenderDeviceInsecure(cx) }),
+			LabelFunc: label,
+			Tooltip:   a.tooltipFunc(label),
+			Role:      core.RoleButton,
 			OnPress: func(core.PressEvent) {
-				if m := msgAt(); m != nil && m.Sender != "" {
-					a.openUserDetails(cx, m.Sender, m.RoomID)
+				if m := msgAt(); m != nil && user(m) != "" {
+					a.openUserDetails(cx, user(m), m.RoomID)
 				}
 			},
 			Style: core.Style{
@@ -433,13 +434,38 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			},
 			Children: []core.Node{
 				core.Icon{
-					SVG: lucide.ShieldAlert(),
+					SVG: svg,
 					StyleFunc: func() core.Style {
 						return core.Style{FontSize: a.chatTextPt(12), Color: a.roles().TextSubtle}
 					},
 				},
 			},
 		}
+	}
+	insecureDeviceBadge := func() core.Node {
+		return trustBadge(lucide.ShieldAlert(), func() string { return locales.MsgSenderDeviceInsecure(cx) }, func(m *state.Message) id.UserID { return m.Sender })
+	}
+	sharedKeyBadge := func(inBody bool) core.Node {
+		return core.Show{When: func() bool {
+			m := msgAt()
+			return m != nil && m.KeySharedBy != "" && !m.IsRedacted && (isCompact() || emoteReplacesHeader(m)) == inBody
+		}, Then: func(cx *core.Scope) core.Node {
+			return trustBadge(lucide.Lock(), func() string {
+				if m := msgAt(); m != nil {
+					name := string(m.KeySharedBy)
+					a.store.WithRLock(func(st *state.Store) {
+						for _, member := range st.Members[m.RoomID] {
+							if member.UserID == m.KeySharedBy && member.DisplayName != "" {
+								name = locales.UserNameWithID(cx, member.DisplayName, name)
+								break
+							}
+						}
+					})
+					return locales.MsgKeysSharedBy(cx, name)
+				}
+				return ""
+			}, func(m *state.Message) id.UserID { return m.KeySharedBy })
+		}}
 	}
 	showInsecureDevice := func(inBody bool) bool {
 		m := msgAt()
@@ -1760,6 +1786,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																}
 															},
 														},
+														sharedKeyBadge(false),
 														core.Show{
 															When: func() bool { return showInsecureDevice(false) },
 															Then: func(*core.Scope) core.Node {
@@ -2040,6 +2067,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 														return editedBadge()
 													},
 												},
+												sharedKeyBadge(true),
 												core.Show{
 													When: func() bool { return showInsecureDevice(true) },
 													Then: func(*core.Scope) core.Node {

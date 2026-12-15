@@ -918,7 +918,9 @@ func (s eventDecoder) convertEvent(ev *database.Event) *state.Message {
 	if ev.DecryptionError != "" && len(ev.Decrypted) == 0 {
 		return msg
 	}
-	msg.SenderDeviceInsecure = s.senderDeviceInsecure(ev)
+	trust := s.messageTrust(ev)
+	msg.SenderDeviceInsecure = trust.insecure
+	msg.KeySharedBy = trust.sharedBy
 
 	if isCall {
 		msg.IsStatus = true
