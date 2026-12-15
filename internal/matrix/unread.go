@@ -362,20 +362,3 @@ func (s *Service) MarkThreadFullyRead(ctx context.Context, roomID id.RoomID, roo
 	}
 	s.sendReceipt(ctx, roomID, id.EventID(evtID), string(root))
 }
-
-// markRoomFullyRead sends an unthreaded receipt for the newest event of
-// roomID, which reads its main timeline and every thread.
-func (s *Service) markRoomFullyRead(ctx context.Context, roomID id.RoomID) {
-	if s.sqlDB == nil {
-		return
-	}
-	ev, ok, err := s.latestRoomEvent(ctx, roomID)
-	if err != nil {
-		s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to find the newest event")
-		return
-	}
-	if !ok {
-		return
-	}
-	s.sendReceipt(ctx, roomID, ev.id, "")
-}

@@ -19,9 +19,11 @@ import (
 	"crychic/internal/state"
 )
 
-// spaceReadWorkers bounds the read marker requests one Space action sends at
-// once, so a large Space does not burst past the homeserver's rate limits.
-const spaceReadWorkers = 4
+// roomReadWorkers bounds the read marker requests one action sends at once,
+// so many rooms do not burst past the homeserver's rate limits.
+const roomReadWorkers = 4
+
+var errRoomReadFailed = errors.New("could not mark the room as read")
 
 // SpaceReadResult counts the rooms a Space read action finished. Failed rooms
 // keep their unread state and can be retried by running the action again.
@@ -30,26 +32,32 @@ type SpaceReadResult struct {
 	FailedRooms int
 }
 
-// spaceReadEvent is the newest event of a room when the action started.
-type spaceReadEvent struct {
+type roomsReadResult struct {
+	SpaceReadResult
+	firstErr error
+}
+
+// roomReadEvent is the newest event of a room when the action started.
+type roomReadEvent struct {
 	id        id.EventID
 	timestamp time.Time
 	row       database.TimelineRowID
 }
 
-// spaceReadTarget is one unread room and the state needed to mark it read.
-type spaceReadTarget struct {
+// roomReadTarget is one unread room and the state needed to mark it read.
+type roomReadTarget struct {
 	roomID       id.RoomID
-	event        spaceReadEvent
+	event        roomReadEvent
 	markedUnread bool
 }
 
-// spaceReadOutcome records the server writes made for one room before the
+// roomReadOutcome records the server writes made for one room before the
 // local unread state is updated.
-type spaceReadOutcome struct {
+type roomReadOutcome struct {
 	receiptType    event.ReceiptType
 	receiptOK      bool
 	markedUnreadOK bool
+	err            error
 }
 
 // MarkSpaceRead marks every unread room listed under spaceID read. spaceID
@@ -60,69 +68,131 @@ type spaceReadOutcome struct {
 // Per-room failures are counted in the result; error is returned only when no
 // action can be attempted.
 func (s *Service) MarkSpaceRead(ctx context.Context, spaceID id.RoomID) (SpaceReadResult, error) {
-	var result SpaceReadResult
-	if s == nil || s.store == nil || s.sqlDB == nil || s.client == nil ||
-		s.client.Client == nil || s.client.DB == nil || !s.client.IsLoggedIn() {
-		return result, ErrClientUnavailable
+	if err := s.checkReadAction(); err != nil {
+		return SpaceReadResult{}, err
 	}
 	if spaceID == "" {
-		return result, nil
+		return SpaceReadResult{}, nil
 	}
 	if spaceID != state.SpaceIDHome && spaceID != state.SpaceIDDMs &&
 		len(s.store.SpaceRoomIDs(spaceID)) == 0 {
+		return SpaceReadResult{}, nil
+	}
+	res, err := s.markRoomsRead(ctx, s.roomIDsForSpace(spaceID))
+	return res.SpaceReadResult, err
+}
+
+// markRoomRead marks roomID read up to the newest event at the click.
+func (s *Service) markRoomRead(ctx context.Context, roomID id.RoomID) error {
+	res, err := s.markRoomsRead(ctx, []id.RoomID{roomID})
+	if err != nil {
+		return err
+	}
+	if res.FailedRooms > 0 {
+		if res.firstErr != nil {
+			return res.firstErr
+		}
+		return errRoomReadFailed
+	}
+	return nil
+}
+
+func (s *Service) checkReadAction() error {
+	if s == nil || s.store == nil || s.sqlDB == nil || s.client == nil ||
+		s.client.Client == nil || s.client.DB == nil || !s.client.IsLoggedIn() {
+		return ErrClientUnavailable
+	}
+	return nil
+}
+
+// roomIDsForSpace returns every joined room listed under a rail entry.
+func (s *Service) roomIDsForSpace(spaceID id.RoomID) []id.RoomID {
+	favourites, rooms := s.store.RoomsForSpace(spaceID)
+	ids := make([]id.RoomID, 0, len(favourites)+len(rooms))
+	for _, group := range [][]*state.Room{favourites, rooms} {
+		for _, r := range group {
+			ids = append(ids, r.ID)
+		}
+	}
+	return ids
+}
+
+// markRoomsRead marks unread roomIDs read at one shared snapshot. Only rooms
+// already unread when it starts take part. Their newest events are fixed
+// before any request is sent, so later messages stay unread. The local
+// receipt and unread counts are updated before it returns.
+func (s *Service) markRoomsRead(ctx context.Context, roomIDs []id.RoomID) (roomsReadResult, error) {
+	var result roomsReadResult
+	if err := s.checkReadAction(); err != nil {
+		return result, err
+	}
+	if len(roomIDs) == 0 {
 		return result, nil
 	}
 
-	// Only rooms that are unread at the click take part. Their newest event is
-	// read before the unread snapshot, so an event arriving during the action
-	// is newer than the receipt and stays unread.
-	initial := s.unreadRoomsForSpace(spaceID)
+	var initial []*state.Room
+	seen := make(map[id.RoomID]struct{}, len(roomIDs))
+	s.store.WithRLock(func(st *state.Store) {
+		for _, roomID := range roomIDs {
+			if _, dup := seen[roomID]; dup {
+				continue
+			}
+			seen[roomID] = struct{}{}
+			if r := st.Rooms[roomID]; r != nil && !r.IsSpace && r.IsUnread() {
+				cp := *r
+				initial = append(initial, &cp)
+			}
+		}
+	})
 	if len(initial) == 0 {
 		return result, nil
 	}
-	unreadIDs := make([]id.RoomID, len(initial))
-	unreadSet := make(map[id.RoomID]struct{}, len(initial))
-	for i, r := range initial {
-		unreadIDs[i] = r.ID
-		unreadSet[r.ID] = struct{}{}
-	}
 
-	events := make(map[id.RoomID]spaceReadEvent, len(unreadIDs))
-	for _, roomID := range unreadIDs {
-		ev, ok, err := s.latestRoomEvent(ctx, roomID)
+	events := make(map[id.RoomID]roomReadEvent, len(initial))
+	for _, r := range initial {
+		ev, ok, err := s.latestRoomEvent(ctx, r.ID)
 		if err != nil {
-			s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to find the newest event while marking rooms as read")
+			s.log.Warn().Err(err).Stringer("room_id", r.ID).Msg("Failed to find the newest event while marking rooms as read")
 			continue
 		}
 		if ok {
-			events[roomID] = ev
+			events[r.ID] = ev
 		}
 	}
 
-	var targets []spaceReadTarget
-	for _, r := range s.unreadRoomsForSpace(spaceID) {
-		if _, clicked := unreadSet[r.ID]; !clicked {
+	current := make(map[id.RoomID]state.Room, len(initial))
+	s.store.WithRLock(func(st *state.Store) {
+		for _, r := range initial {
+			if cur := st.Rooms[r.ID]; cur != nil && cur.IsUnread() {
+				current[r.ID] = *cur
+			}
+		}
+	})
+	var targets []roomReadTarget
+	for _, r := range initial {
+		cur, ok := current[r.ID]
+		if !ok {
 			continue
 		}
 		ev, hasEvent := events[r.ID]
-		if !hasEvent && !r.MarkedUnread {
+		if !hasEvent && !cur.MarkedUnread {
 			// There is no event to attach a receipt to, so the unread
 			// counts cannot be cleared reliably.
 			result.FailedRooms++
 			continue
 		}
-		targets = append(targets, spaceReadTarget{
+		targets = append(targets, roomReadTarget{
 			roomID:       r.ID,
 			event:        ev,
-			markedUnread: r.MarkedUnread,
+			markedUnread: cur.MarkedUnread,
 		})
 	}
 	if len(targets) == 0 {
 		return result, nil
 	}
 
-	outcomes := make([]spaceReadOutcome, len(targets))
-	sem := make(chan struct{}, spaceReadWorkers)
+	outcomes := make([]roomReadOutcome, len(targets))
+	sem := make(chan struct{}, roomReadWorkers)
 	var wg sync.WaitGroup
 	for i, target := range targets {
 		wg.Add(1)
@@ -130,7 +200,7 @@ func (s *Service) MarkSpaceRead(ctx context.Context, spaceID id.RoomID) (SpaceRe
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			outcomes[i] = s.sendSpaceRoomRead(ctx, target)
+			outcomes[i] = s.sendRoomRead(ctx, target)
 		}()
 	}
 	wg.Wait()
@@ -144,9 +214,12 @@ func (s *Service) MarkSpaceRead(ctx context.Context, spaceID id.RoomID) (SpaceRe
 		out := outcomes[i]
 		ok := out.receiptOK && out.markedUnreadOK
 		if target.event.id != "" && out.receiptOK {
-			if err := s.recordLocalSpaceReceipt(ctx, target, out.receiptType); err != nil {
+			if err := s.recordLocalRoomReceipt(ctx, target, out.receiptType); err != nil {
 				s.log.Warn().Err(err).Stringer("room_id", target.roomID).Msg("Failed to store the local read receipt")
 				ok = false
+				if result.firstErr == nil {
+					result.firstErr = err
+				}
 			} else {
 				refreshRooms = append(refreshRooms, target.roomID)
 			}
@@ -158,6 +231,9 @@ func (s *Service) MarkSpaceRead(ctx context.Context, spaceID id.RoomID) (SpaceRe
 			result.MarkedRooms++
 		} else {
 			result.FailedRooms++
+			if result.firstErr == nil && out.err != nil {
+				result.firstErr = out.err
+			}
 		}
 	}
 	if len(clearFlags) > 0 {
@@ -181,25 +257,11 @@ func (s *Service) MarkSpaceRead(ctx context.Context, spaceID id.RoomID) (SpaceRe
 	return result, nil
 }
 
-// unreadRoomsForSpace returns the unread rooms listed under a rail entry.
-func (s *Service) unreadRoomsForSpace(spaceID id.RoomID) []*state.Room {
-	favourites, rooms := s.store.RoomsForSpace(spaceID)
-	var unread []*state.Room
-	for _, group := range [][]*state.Room{favourites, rooms} {
-		for _, r := range group {
-			if r.IsUnread() {
-				unread = append(unread, r)
-			}
-		}
-	}
-	return unread
-}
-
 // latestRoomEvent returns the newest stored event of roomID. Local echoes are
 // ignored, matching the read markers sent for ordinary room reads.
-func (s *Service) latestRoomEvent(ctx context.Context, roomID id.RoomID) (spaceReadEvent, bool, error) {
+func (s *Service) latestRoomEvent(ctx context.Context, roomID id.RoomID) (roomReadEvent, bool, error) {
 	var (
-		ev      spaceReadEvent
+		ev      roomReadEvent
 		evtID   string
 		tsMilli int64
 		rowID   int64
@@ -222,12 +284,12 @@ func (s *Service) latestRoomEvent(ctx context.Context, roomID id.RoomID) (spaceR
 	return ev, true, nil
 }
 
-// sendSpaceRoomRead stores the read markers for one room, then clears its
+// sendRoomRead stores the read markers for one room, then clears its
 // marked-unread flag if needed. A failed receipt skips the flag so the room
 // remains unread.
-func (s *Service) sendSpaceRoomRead(ctx context.Context, target spaceReadTarget) spaceReadOutcome {
+func (s *Service) sendRoomRead(ctx context.Context, target roomReadTarget) roomReadOutcome {
 	typ := s.readReceiptType()
-	out := spaceReadOutcome{receiptType: typ, receiptOK: true, markedUnreadOK: true}
+	out := roomReadOutcome{receiptType: typ, receiptOK: true, markedUnreadOK: true}
 	if target.event.id != "" {
 		content := &mautrix.ReqSetReadMarkers{FullyRead: target.event.id}
 		switch typ {
@@ -238,7 +300,10 @@ func (s *Service) sendSpaceRoomRead(ctx context.Context, target spaceReadTarget)
 		}
 		if err := s.client.Client.SetReadMarkers(ctx, target.roomID, content); err != nil {
 			s.log.Warn().Err(err).Stringer("room_id", target.roomID).Msg("Failed to mark a room read")
-			return spaceReadOutcome{receiptType: typ}
+			out.receiptOK = false
+			out.markedUnreadOK = false
+			out.err = err
+			return out
 		}
 	}
 	if target.markedUnread {
@@ -246,16 +311,17 @@ func (s *Service) sendSpaceRoomRead(ctx context.Context, target spaceReadTarget)
 			event.AccountDataMarkedUnread.Type, &event.MarkedUnreadEventContent{Unread: false}); err != nil {
 			s.log.Warn().Err(err).Stringer("room_id", target.roomID).Msg("Failed to clear the marked-unread flag")
 			out.markedUnreadOK = false
+			out.err = err
 		}
 	}
 	return out
 }
 
-// recordLocalSpaceReceipt records our outgoing read receipt in the local
+// recordLocalRoomReceipt records our outgoing read receipt in the local
 // database so unread counts can be recomputed against the same boundary the
 // server just accepted. A receipt that would move an existing local read
 // position backward is not written.
-func (s *Service) recordLocalSpaceReceipt(ctx context.Context, target spaceReadTarget, typ event.ReceiptType) error {
+func (s *Service) recordLocalRoomReceipt(ctx context.Context, target roomReadTarget, typ event.ReceiptType) error {
 	self := s.selfUserID()
 	if self == "" {
 		return errors.New("no signed-in user")

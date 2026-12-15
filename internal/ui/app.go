@@ -163,7 +163,7 @@ type App struct {
 	roomNotifyPending map[id.RoomID]pendingRoomNotify
 	// roomOpsPending counts in-flight favourite, low priority and unread
 	// changes per room; roomPendingRev bumps when it or roomNotifyPending changes.
-	roomOpsPending map[id.RoomID]int
+	roomOpsPending map[accountRoomKey]int
 	roomPendingRev *core.Signal[uint64]
 	// spaceReadPending holds the spaces running Mark as Read; spaceReadRev
 	// bumps when it changes. markSpaceReadFn replaces the Matrix call in tests.
@@ -178,6 +178,7 @@ type App struct {
 	// Optional hooks used in UI tests when a.matrix is nil.
 	reactionDetailsFn      func(roomID id.RoomID, eventID id.EventID, key string) matrix.ReactionDetails
 	setRoomNotifyLevelFn   func(ctx context.Context, roomID id.RoomID, level state.RoomNotifyLevel) error
+	roomToggleRemoteFn     func(ctx context.Context, roomID id.RoomID, t roomToggle, on bool) error
 	roomSettingsHooks      *roomSettingsTestHooks
 	knockHooks             *knockTestHooks
 	thirdPartyInviteHooks  *thirdPartyInviteTestHooks
@@ -403,7 +404,7 @@ func NewApp(dirs config.Dirs, prefsStore *config.PrefsStore, store *state.Store)
 		accountWorkspace:  newAccountWorkspace(),
 		store:             store,
 		roomNotifyPending: make(map[id.RoomID]pendingRoomNotify),
-		roomOpsPending:    make(map[id.RoomID]int),
+		roomOpsPending:    make(map[accountRoomKey]int),
 		spaceReadPending:  make(map[accountRoomKey]bool),
 		messageOps:        make(map[messageOp]int),
 		startupMode:       "ready",

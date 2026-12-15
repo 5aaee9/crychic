@@ -259,6 +259,64 @@ func TestMarkSpaceReadMarksHomeAndDMs(t *testing.T) {
 	}
 }
 
+func TestSetRoomMarkedUnreadMarksFixedEventAndWaits(t *testing.T) {
+	ctx := context.Background()
+	started := make(chan struct{}, 1)
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if req, ok := recordSpaceReadRequest(r); ok && req.kind == "markers" {
+			started <- struct{}{}
+			<-release
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = io.WriteString(w, `{}`)
+	}))
+	t.Cleanup(srv.Close)
+	svc := newSpaceReadTestService(t, srv.Config.Handler)
+
+	const roomID = id.RoomID("!room:example.org")
+	if err := svc.client.DB.Room.CreateRow(ctx, roomID); err != nil {
+		t.Fatal(err)
+	}
+	appendSpaceReadEvent(t, svc.client.DB, roomID, "$old", time.UnixMilli(1700000000000))
+	svc.store.WithLock(func(st *state.Store) {
+		st.Rooms[roomID] = &state.Room{ID: roomID, UnreadMessages: 1, UnreadMainMessages: 1, MarkedUnread: true}
+		_ = st.AdvanceReadPositionLocked(roomID, &state.Message{EventID: "$old", Timestamp: time.UnixMilli(1700000000000)})
+	})
+
+	done := make(chan error, 1)
+	go func() { done <- svc.SetRoomMarkedUnread(ctx, roomID, false) }()
+	<-started
+	select {
+	case err := <-done:
+		t.Fatalf("SetRoomMarkedUnread returned before the read request finished: %v", err)
+	default:
+	}
+
+	appendSpaceReadEvent(t, svc.client.DB, roomID, "$new", time.UnixMilli(1700000001000))
+	svc.store.WithLock(func(st *state.Store) {
+		st.Rooms[roomID].UnreadMessages = 2
+		st.Rooms[roomID].UnreadMainMessages = 2
+	})
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatalf("SetRoomMarkedUnread: %v", err)
+	}
+
+	var room state.Room
+	svc.store.WithRLock(func(st *state.Store) { room = *st.Rooms[roomID] })
+	if room.UnreadMessages != 1 || room.UnreadMainMessages != 1 || room.MarkedUnread {
+		t.Fatalf("room after marking = %+v, want only $new unread", room)
+	}
+	var receipt id.EventID
+	if err := svc.sqlDB.QueryRowContext(ctx, `SELECT event_id FROM receipt WHERE room_id = ? AND user_id = ? AND thread_id = ''`, roomID, spaceReadSelf).Scan(&receipt); err != nil {
+		t.Fatal(err)
+	}
+	if receipt != "$old" {
+		t.Fatalf("local receipt = %s, want $old", receipt)
+	}
+}
+
 func TestMarkSpaceReadKeepsMessagesArrivingDuringRequestUnread(t *testing.T) {
 	ctx := context.Background()
 	started := make(chan struct{}, 1)

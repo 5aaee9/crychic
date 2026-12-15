@@ -406,11 +406,15 @@ func (s *Service) SetRoomTag(ctx context.Context, roomID id.RoomID, tag event.Ro
 	return nil
 }
 
-// SetRoomMarkedUnread sets or clears the room's m.marked_unread flag (and marks
-// the latest message read when clearing).
+// SetRoomMarkedUnread sets the room's m.marked_unread flag. Clearing it marks
+// the room read up to the click with the same fixed-event flow as rail reads,
+// waiting for the server writes before returning.
 func (s *Service) SetRoomMarkedUnread(ctx context.Context, roomID id.RoomID, unread bool) error {
-	if s.client == nil || s.client.Client == nil || roomID == "" {
+	if s == nil || s.client == nil || s.client.Client == nil || roomID == "" {
 		return ErrClientUnavailable
+	}
+	if !unread {
+		return s.markRoomRead(ctx, roomID)
 	}
 	if err := s.client.Client.SetRoomAccountData(ctx, roomID, event.AccountDataMarkedUnread.Type, &event.MarkedUnreadEventContent{
 		Unread: unread,
@@ -419,12 +423,9 @@ func (s *Service) SetRoomMarkedUnread(ctx context.Context, roomID id.RoomID, unr
 	}
 	s.store.WithLock(func(st *state.Store) {
 		if r := st.Rooms[roomID]; r != nil {
-			r.SetMarkedUnread(unread)
+			r.SetMarkedUnread(true)
 		}
 	})
-	if !unread {
-		go s.markRoomFullyRead(context.Background(), roomID)
-	}
 	s.notify()
 	return nil
 }

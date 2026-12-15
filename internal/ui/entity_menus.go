@@ -77,31 +77,47 @@ func (a *App) roomFlag(roomID id.RoomID, get func(*state.Room) bool) bool {
 	return v
 }
 
-func (a *App) toggleRoom(cx *core.Scope, roomID id.RoomID, t roomToggle) {
+func (a *App) roomOpKey(roomID id.RoomID) accountRoomKey {
+	return accountRoomKey{accountID: a.activeAccountKey(), roomID: roomID}
+}
+
+func (a *App) toggleRoom(roomID id.RoomID, t roomToggle) {
 	if roomID == "" || a.store == nil {
 		return
 	}
 	next := !a.roomFlag(roomID, t.get)
-	if a.matrix == nil {
+	remote := a.roomToggleRemoteFn
+	svc := a.matrix
+	if svc == nil && remote == nil {
 		return
 	}
-	a.roomOpsPending[roomID]++
+	key := a.roomOpKey(roomID)
+	a.roomOpsPending[key]++
 	a.roomPendingRev.Update(func(n uint64) uint64 { return n + 1 })
-	svc := a.matrix
 	go func() {
-		err := t.remote(svc, context.Background(), roomID, next)
-		cx.Post(func() {
-			if a.roomOpsPending[roomID]--; a.roomOpsPending[roomID] <= 0 {
-				delete(a.roomOpsPending, roomID)
+		var err error
+		if remote != nil {
+			err = remote(context.Background(), roomID, t, next)
+		} else {
+			err = t.remote(svc, context.Background(), roomID, next)
+		}
+		a.postToRoot(func(rootCx *core.Scope) {
+			if n := a.roomOpsPending[key]; n > 1 {
+				a.roomOpsPending[key] = n - 1
+			} else {
+				delete(a.roomOpsPending, key)
 			}
 			a.roomPendingRev.Update(func(n uint64) uint64 { return n + 1 })
+			if a.activeAccountKey() != key.accountID {
+				return
+			}
 			switch {
 			case err != nil:
-				a.showErrorToast(err, t.failed(cx, formatMatrixError(locales.For(cx), err)))
+				a.showErrorToast(err, t.failed(rootCx, formatMatrixError(locales.For(rootCx), err)))
 			case next:
-				a.showToast(t.onToast(cx))
+				a.showToast(t.onToast(rootCx))
 			default:
-				a.showToast(t.offToast(cx))
+				a.showToast(t.offToast(rootCx))
 			}
 		})
 	}()
@@ -114,12 +130,12 @@ func (a *App) adwRoomToggleMenuItem(cx *core.Scope, roomID func() id.RoomID, t r
 		When: func() bool { return a.roomFlag(roomID(), t.get) },
 		Then: func(cx *core.Scope) core.Node {
 			return a.adwContextMenuItemFunc(t.offIcon, func() string { return t.offLabel(cx) }, func() {
-				a.toggleRoom(cx, roomID(), t)
+				a.toggleRoom(roomID(), t)
 			})
 		},
 		Else: func(cx *core.Scope) core.Node {
 			return a.adwContextMenuItemFunc(t.onIcon, func() string { return t.onLabel(cx) }, func() {
-				a.toggleRoom(cx, roomID(), t)
+				a.toggleRoom(roomID(), t)
 			})
 		},
 	}
@@ -190,7 +206,7 @@ func (a *App) roomUpdating(roomID id.RoomID) bool {
 	if _, ok := a.pendingRoomNotifyLevel(roomID); ok {
 		return true
 	}
-	return a.roomOpsPending[roomID] > 0
+	return a.roomOpsPending[a.roomOpKey(roomID)] > 0
 }
 
 func (a *App) roomNotifyLevel(roomID id.RoomID) state.RoomNotifyLevel {
