@@ -177,7 +177,7 @@ var (
 	UpdateDelayedEvent = &CommandSpec[*UpdateDelayedEventParams, *mautrix.RespUpdateDelayedEvent]{Name: ReqUpdateDelayedEvent}
 	// SetMembership is used for membership actions like inviting, kicking, banning or unbanning a user.
 	// This should not be used for the user's own membership. Use `join_room`, `leave_room` or `knock_room` instead.
-	SetMembership = &CommandSpecWithoutResponse[*SetMembershipParams]{Name: ReqSetMembership}
+	SetMembership = &CommandSpec[*SetMembershipParams, InviteHistoryNotice]{Name: ReqSetMembership}
 	// SetAccountData sets global or per-room account data.
 	SetAccountData = &CommandSpecWithoutResponse[*SetAccountDataParams]{Name: ReqSetAccountData}
 	// MarkRead sends a read receipt to a room.

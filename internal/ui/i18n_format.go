@@ -929,6 +929,17 @@ func formatGomuksCommandDesc(msgs locales.Messages, cmd matrix.BotCommand) strin
 	}
 }
 
+func inviteFeedback(msgs locales.Messages, target string, notice matrix.InviteHistoryNotice, success string) string {
+	switch notice {
+	case matrix.HistoryNoEligibleDevices:
+		return msgs.InviteHistoryNoDevices(target)
+	case matrix.HistoryShareFailed:
+		return msgs.InviteHistoryFailed(target)
+	default:
+		return success
+	}
+}
+
 func formatCommandFeedback(msgs locales.Messages, res matrix.CommandResult) string {
 	switch res.FeedbackKind {
 	case matrix.CmdFeedbackJoined:
@@ -938,7 +949,7 @@ func formatCommandFeedback(msgs locales.Messages, res matrix.CommandResult) stri
 	case matrix.CmdFeedbackForgotten:
 		return msgs.CmdFeedbackForgotten(res.FeedbackTarget)
 	case matrix.CmdFeedbackInvited:
-		return msgs.CmdFeedbackInvited(res.FeedbackTarget)
+		return inviteFeedback(msgs, res.FeedbackTarget, res.InviteHistory, msgs.CmdFeedbackInvited(res.FeedbackTarget))
 	case matrix.CmdFeedbackKicked:
 		return msgs.CmdFeedbackKicked(res.FeedbackTarget)
 	case matrix.CmdFeedbackBanned:

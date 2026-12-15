@@ -20,7 +20,7 @@ type GomuksAPI interface {
 	RedactEvent(ctx context.Context, params *RedactEventParams) (*mautrix.RespSendEvent, error)
 	SetState(ctx context.Context, params *SendStateEventParams) (id.EventID, error)
 	UpdateDelayedEvent(ctx context.Context, params *UpdateDelayedEventParams) (*mautrix.RespUpdateDelayedEvent, error)
-	SetMembership(ctx context.Context, params *SetMembershipParams) error
+	SetMembership(ctx context.Context, params *SetMembershipParams) (InviteHistoryNotice, error)
 	SetAccountData(ctx context.Context, params *SetAccountDataParams) error
 	MarkRead(ctx context.Context, params *MarkReadParams) error
 	SetTyping(ctx context.Context, params *SetTypingParams) error

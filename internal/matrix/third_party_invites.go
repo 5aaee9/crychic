@@ -64,10 +64,10 @@ func (s *Service) InviteByEmail(ctx context.Context, roomID id.RoomID, email, lo
 	return nil
 }
 
-func (s *Service) InviteTarget(ctx context.Context, roomID id.RoomID, target, locale string) error {
+func (s *Service) InviteTarget(ctx context.Context, roomID id.RoomID, target, locale string) (InviteHistoryNotice, error) {
 	target = strings.TrimSpace(target)
 	if LooksLikeEmail(target) {
-		return s.InviteByEmail(ctx, roomID, target, locale)
+		return "", s.InviteByEmail(ctx, roomID, target, locale)
 	}
 	return s.InviteUser(ctx, roomID, id.UserID(target))
 }

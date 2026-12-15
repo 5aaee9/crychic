@@ -4,6 +4,8 @@
 package hicli
 
 import (
+	"crychic/internal/hicli/jsoncmd"
+
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -21,17 +23,24 @@ import (
 
 const roomKeyBundleLifetime = 24 * time.Hour
 
-func (h *HiClient) inviteUser(ctx context.Context, room id.RoomID, req *mautrix.ReqInviteUser) error {
+func (h *HiClient) inviteUser(ctx context.Context, room id.RoomID, req *mautrix.ReqInviteUser) (jsoncmd.InviteHistoryNotice, error) {
+	var notice jsoncmd.InviteHistoryNotice
 	if h.Crypto != nil && h.ClientStore != nil {
 		shareCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		err := h.shareInviteHistory(shareCtx, room, req.UserID)
 		cancel()
-		if err != nil {
+		if errors.Is(err, crypto.ErrNoEligibleBundleDevices) {
+			notice = jsoncmd.HistoryNoEligibleDevices
+		} else if err != nil {
+			notice = jsoncmd.HistoryShareFailed
 			zerolog.Ctx(ctx).Warn().Err(err).Stringer("room_id", room).Msg("Failed to share room history before invite")
 		}
 	}
 	_, err := h.Client.InviteUser(ctx, room, req)
-	return err
+	if err != nil {
+		return "", err
+	}
+	return notice, nil
 }
 
 func (h *HiClient) shareInviteHistory(ctx context.Context, room id.RoomID, user id.UserID) error {

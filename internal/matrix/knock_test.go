@@ -90,7 +90,7 @@ func TestKnockRoomOmitsEmptyReason(t *testing.T) {
 func TestAnswerKnocks(t *testing.T) {
 	ctx := context.Background()
 	svc, log := newKnockService(t)
-	if err := svc.AcceptKnock(ctx, "!r:example.org", "@alice:example.org"); err != nil {
+	if _, err := svc.AcceptKnock(ctx, "!r:example.org", "@alice:example.org"); err != nil {
 		t.Fatalf("accept: %v", err)
 	}
 	if err := svc.DenyKnock(ctx, "!r:example.org", "@bob:example.org"); err != nil {

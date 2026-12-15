@@ -157,12 +157,12 @@ func (a *App) openBannedMembersDialog(roomID id.RoomID) {
 	a.bannedRoomTarget.Set(roomID)
 }
 
-func (a *App) inviteTarget(ctx context.Context, svc *matrix.Service, roomID id.RoomID, target, locale string) error {
+func (a *App) inviteTarget(ctx context.Context, svc *matrix.Service, roomID id.RoomID, target, locale string) (matrix.InviteHistoryNotice, error) {
 	if a.inviteTargetFn != nil {
-		return a.inviteTargetFn(ctx, roomID, target, locale)
+		return "", a.inviteTargetFn(ctx, roomID, target, locale)
 	}
 	if svc == nil {
-		return matrix.ErrClientUnavailable
+		return "", matrix.ErrClientUnavailable
 	}
 	return svc.InviteTarget(ctx, roomID, target, locale)
 }
@@ -218,7 +218,7 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 		errMsg.Set("")
 		svc := a.matrix
 		go func() {
-			err := a.inviteTarget(context.Background(), svc, rid, target, locale)
+			notice, err := a.inviteTarget(context.Background(), svc, rid, target, locale)
 			cx.Post(func() {
 				busy.Set(false)
 				if err != nil {
@@ -235,7 +235,7 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 					return
 				}
 				closePopup()
-				a.showToast(locales.CmdFeedbackInvited(cx, target))
+				a.showToast(inviteFeedback(locales.For(cx), target, notice, locales.CmdFeedbackInvited(cx, target)))
 			})
 		}()
 	}

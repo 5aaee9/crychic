@@ -92,6 +92,13 @@ type UpdateDelayedEventParams struct {
 	Action  event.DelayAction `json:"action"`
 }
 
+type InviteHistoryNotice string
+
+const (
+	HistoryNoEligibleDevices InviteHistoryNotice = "no_eligible_devices"
+	HistoryShareFailed       InviteHistoryNotice = "sharing_failed"
+)
+
 type SetMembershipParams struct {
 	Action string    `json:"action"`
 	RoomID id.RoomID `json:"room_id"`

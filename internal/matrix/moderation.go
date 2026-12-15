@@ -189,33 +189,41 @@ func (s *Service) GetMemberPowerLevel(ctx context.Context, roomID id.RoomID, use
 	return pl.GetUserLevel(userID)
 }
 
+type InviteHistoryNotice = jsoncmd.InviteHistoryNotice
+
+const (
+	HistoryNoEligibleDevices = jsoncmd.HistoryNoEligibleDevices
+	HistoryShareFailed       = jsoncmd.HistoryShareFailed
+)
+
 // InviteUser invites userID into roomID.
-func (s *Service) InviteUser(ctx context.Context, roomID id.RoomID, userID id.UserID) error {
+func (s *Service) InviteUser(ctx context.Context, roomID id.RoomID, userID id.UserID) (InviteHistoryNotice, error) {
 	if s.client == nil || s.client.Client == nil || roomID == "" {
-		return ErrClientUnavailable
+		return "", ErrClientUnavailable
 	}
 	uid := id.UserID(strings.TrimSpace(string(userID)))
 	if !strings.HasPrefix(string(uid), "@") || !strings.Contains(string(uid), ":") {
-		return fmt.Errorf("enter a full Matrix ID (e.g. @user:example.org)")
+		return "", fmt.Errorf("enter a full Matrix ID (e.g. @user:example.org)")
 	}
 	return s.setMembership(ctx, jsoncmd.SetMembershipParams{Action: "invite", RoomID: roomID, UserID: uid})
 }
 
-func (s *Service) setMembership(ctx context.Context, params jsoncmd.SetMembershipParams) error {
+func (s *Service) setMembership(ctx context.Context, params jsoncmd.SetMembershipParams) (InviteHistoryNotice, error) {
 	if s.client == nil || s.client.API == nil || s.client.Client == nil || params.RoomID == "" || params.UserID == "" {
-		return ErrClientUnavailable
+		return "", ErrClientUnavailable
 	}
 	params.Reason = strings.TrimSpace(params.Reason)
-	err := s.client.API.SetMembership(ctx, &params)
+	notice, err := s.client.API.SetMembership(ctx, &params)
 	if params.Action == "invite" {
-		return classifyInviteError(err)
+		err = classifyInviteError(err)
 	}
-	return err
+	return notice, err
 }
 
 // KickUser removes userID from roomID with an optional reason.
 func (s *Service) KickUser(ctx context.Context, roomID id.RoomID, userID id.UserID, reason string) error {
-	return s.setMembership(ctx, jsoncmd.SetMembershipParams{Action: "kick", RoomID: roomID, UserID: userID, Reason: reason})
+	_, err := s.setMembership(ctx, jsoncmd.SetMembershipParams{Action: "kick", RoomID: roomID, UserID: userID, Reason: reason})
+	return err
 }
 
 // BanUser bans userID from roomID with an optional reason.
@@ -226,15 +234,17 @@ func (s *Service) BanUser(ctx context.Context, roomID id.RoomID, userID id.UserI
 // BanUserWithOptions can suggest hiding the user's messages (MSC4293).
 // This flag does not issue redactions or guarantee that clients hide them.
 func (s *Service) BanUserWithOptions(ctx context.Context, roomID id.RoomID, userID id.UserID, reason string, redactEvents bool) error {
-	return s.setMembership(ctx, jsoncmd.SetMembershipParams{
+	_, err := s.setMembership(ctx, jsoncmd.SetMembershipParams{
 		Action: "ban", RoomID: roomID, UserID: userID, Reason: reason,
 		MSC4293RedactEvents: redactEvents,
 	})
+	return err
 }
 
 // UnbanUser unbans userID from roomID.
 func (s *Service) UnbanUser(ctx context.Context, roomID id.RoomID, userID id.UserID) error {
-	return s.setMembership(ctx, jsoncmd.SetMembershipParams{Action: "unban", RoomID: roomID, UserID: userID})
+	_, err := s.setMembership(ctx, jsoncmd.SetMembershipParams{Action: "unban", RoomID: roomID, UserID: userID})
+	return err
 }
 
 // GetBannedMembers returns all users currently banned in roomID from local state.

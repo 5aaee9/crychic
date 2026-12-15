@@ -97,6 +97,7 @@ const (
 
 // CommandResult describes the outcome of executing a slash command.
 type CommandResult struct {
+	InviteHistory   InviteHistoryNotice
 	Handled         bool
 	FeedbackKind    CommandFeedbackKind
 	FeedbackTarget  string
@@ -332,10 +333,11 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 			return usage()
 		}
 		return prepared(func(ctx context.Context) (CommandResult, error) {
-			if err := s.InviteTarget(ctx, roomID, target, ""); err != nil {
+			notice, err := s.InviteTarget(ctx, roomID, target, "")
+			if err != nil {
 				return CommandResult{}, err
 			}
-			return CommandResult{FeedbackKind: CmdFeedbackInvited, FeedbackTarget: target}, nil
+			return CommandResult{FeedbackKind: CmdFeedbackInvited, InviteHistory: notice, FeedbackTarget: target}, nil
 		})
 	case "kick", "ban", "unban":
 		target, reason := splitFirstArg(args)
@@ -352,7 +354,7 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 			feedback, reason = CmdFeedbackUnbanned, ""
 		}
 		return prepared(func(ctx context.Context) (CommandResult, error) {
-			err := s.setMembership(ctx, jsoncmd.SetMembershipParams{
+			_, err := s.setMembership(ctx, jsoncmd.SetMembershipParams{
 				Action: name, RoomID: roomID, UserID: id.UserID(target), Reason: reason,
 			})
 			if err != nil {

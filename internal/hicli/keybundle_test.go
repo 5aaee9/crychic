@@ -4,6 +4,8 @@
 package hicli
 
 import (
+	"crychic/internal/hicli/jsoncmd"
+
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -21,9 +23,13 @@ import (
 )
 
 func TestInviteHistory(t *testing.T) {
-	for _, vis := range []string{"shared", "world_readable", "invited", "joined", "unencrypted"} {
+	for _, vis := range []string{"shared", "world_readable", "invited", "joined", "unencrypted", "no_devices"} {
 		t.Run(vis, func(t *testing.T) {
 			h, ctx, _ := leftClient(t)
+			noDevices := vis == "no_devices"
+			if noDevices {
+				vis = "shared"
+			}
 			var joined mautrix.SyncJoinedRoom
 			if err := json.Unmarshal([]byte(`{"state":{"events":[{"event_id":"$vis","type":"m.room.history_visibility","state_key":"","sender":"@test:example.org","content":{"history_visibility":"`+vis+`"}}]}}`), &joined); err != nil {
 				t.Fatal(err)
@@ -45,6 +51,13 @@ func TestInviteHistory(t *testing.T) {
 				}
 				if strings.HasSuffix(r.URL.Path, "/upload") && invites.Load() == 0 {
 					uploads.Add(1)
+					if noDevices {
+						_, _ = w.Write([]byte(`{"content_uri":"mxc://example.org/bundle"}`))
+						return
+					}
+				} else if noDevices && strings.HasSuffix(r.URL.Path, "/keys/query") {
+					_, _ = w.Write([]byte(`{"device_keys":{"@bob:example.org":{}}}`))
+					return
 				} else {
 					t.Errorf("unexpected request %s", r.URL.Path)
 				}
@@ -58,8 +71,18 @@ func TestInviteHistory(t *testing.T) {
 			}
 			h.Client = client
 			h.Crypto.Client = client
-			if err = h.inviteUser(ctx, sendTestRoom, &mautrix.ReqInviteUser{UserID: "@bob:example.org"}); err != nil {
+			notice, err := h.inviteUser(ctx, sendTestRoom, &mautrix.ReqInviteUser{UserID: "@bob:example.org"})
+			if err != nil {
 				t.Fatal(err)
+			}
+			var want jsoncmd.InviteHistoryNotice
+			if noDevices {
+				want = jsoncmd.HistoryNoEligibleDevices
+			} else if vis == "shared" || vis == "world_readable" {
+				want = jsoncmd.HistoryShareFailed
+			}
+			if notice != want {
+				t.Fatalf("notice %q want %q", notice, want)
 			}
 			if invites.Load() != 1 || (uploads.Load() == 1) != (vis == "shared" || vis == "world_readable") {
 				t.Fatalf("uploads %d invites %d", uploads.Load(), invites.Load())

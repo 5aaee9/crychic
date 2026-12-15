@@ -247,7 +247,7 @@ func TestInviteTarget(t *testing.T) {
 	for target, body := range map[string]map[string]string{" @bob:example.org ": {"user_id": "@bob:example.org"}, " bob@Example.org ": emailInviteBody()} {
 		t.Run(target, func(t *testing.T) {
 			s := membershipTestService(t, "invite", body, 200, "{}")
-			if err := s.InviteTarget(t.Context(), thirdPartyRoom, target, ""); err != nil {
+			if _, err := s.InviteTarget(t.Context(), thirdPartyRoom, target, ""); err != nil {
 				t.Fatal(err)
 			}
 		})
