@@ -22,6 +22,7 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+	"crychic/internal/uiprof"
 )
 
 // inlineImageMaxEdge bounds timeline pictures. Attachment tiles and the
@@ -233,6 +234,7 @@ func (a *App) pictureView(current func() *matrix.MediaImage, spec mediaViewSpec,
 							// fill in place, as GTK's pictures do while loading.
 							loaded := core.NewSignal(cx, false)
 							showFill := delayedIndicator(cx, func() bool { return !loaded.Get() })
+							trace := a.imageLoadTrace()
 							return core.Image{
 								SourceFunc: func() core.ImageSource { return mediaImageSource(current()) },
 								ResizeMode: spec.Fit,
@@ -244,8 +246,11 @@ func (a *App) pictureView(current func() *matrix.MediaImage, spec mediaViewSpec,
 									return st
 								},
 								Still:       still,
-								OnLoadStart: func() { loaded.Set(false) },
-								OnLoad:      func(core.Size) { loaded.Set(true) },
+								OnLoadStart: func() { trace.start(); loaded.Set(false) },
+								OnLoad: func(core.Size) {
+									trace.done(mediaImageSource(current()))
+									loaded.Set(true)
+								},
 							}
 						}
 					}
@@ -306,6 +311,46 @@ func (a *App) vectorView(doc func() *core.SVG, spec mediaViewSpec) core.Node {
 			d.Restore()
 		},
 	}
+}
+
+// imageLoadTrace measures how long a mounted image shows nothing: from its
+// mount to the platform's first decoded picture.
+type imageLoadTrace struct {
+	a       *App
+	mounted time.Time
+	started time.Time
+}
+
+func (a *App) imageLoadTrace() *imageLoadTrace {
+	if a.prof == nil {
+		return nil
+	}
+	return &imageLoadTrace{a: a, mounted: time.Now()}
+}
+
+func (t *imageLoadTrace) start() {
+	if t != nil {
+		t.started = time.Now()
+	}
+}
+
+func (t *imageLoadTrace) done(src core.ImageSource) {
+	if t == nil {
+		return
+	}
+	now := time.Now()
+	data := map[string]any{
+		"blank_ms": float64(now.Sub(t.mounted).Microseconds()) / 1000,
+		"bytes":    len(src.Data),
+	}
+	if !t.started.IsZero() {
+		data["decode_ms"] = float64(now.Sub(t.started).Microseconds()) / 1000
+	}
+	var room string
+	if t.a.selectedRoom != nil {
+		room = string(t.a.selectedRoom.GetUntracked())
+	}
+	t.a.prof.Record(uiprof.ActorPlatform, "image.load", room, data)
 }
 
 func mediaImageSource(mi *matrix.MediaImage) core.ImageSource {
