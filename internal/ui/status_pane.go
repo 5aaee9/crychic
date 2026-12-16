@@ -20,6 +20,29 @@ import (
 	"crychic/internal/matrix"
 )
 
+// connService is what the connection indicator needs from the active
+// account, so the pane depends on these few calls and not the whole client.
+type connService interface {
+	ConnState() (connstate.State, connstate.Problem)
+	NetStatus() matrix.NetStatus
+	WatchNet() (stop func())
+	RetryNow()
+	SetNetworkOnline(online bool)
+	Resumed()
+	SessionEnded() bool
+}
+
+func (a *App) conn() connService {
+	if a.connOverride != nil {
+		return a.connOverride
+	}
+	if a.matrix == nil {
+		// A nil *matrix.Service in the interface would compare non-nil.
+		return nil
+	}
+	return a.matrix
+}
+
 // connIcon is the symbol for a connection state.
 func connIcon(s connstate.State) *core.SVG {
 	switch s {
@@ -114,7 +137,11 @@ func (a *App) connStatusButton(cx *core.Scope) core.Node {
 	open := core.NewSignal(cx, false)
 	raw := core.NewMemo(cx, func() connstate.State {
 		_ = a.rev.Get()
-		s, _ := a.matrix.ConnState()
+		c := a.conn()
+		if c == nil {
+			return connstate.Initializing
+		}
+		s, _ := c.ConnState()
 		return s
 	})
 	conn := a.connShown(cx, raw.Get)
@@ -127,8 +154,8 @@ func (a *App) connStatusButton(cx *core.Scope) core.Node {
 			go a.accounts.SetNetworkOnline(online)
 			return
 		}
-		if a.matrix != nil {
-			go a.matrix.SetNetworkOnline(online)
+		if c := a.conn(); c != nil {
+			go c.SetNetworkOnline(online)
 		}
 	}
 	notifyNetwork(core.Untracked(cx, cx.Env().Network).Online)
@@ -139,8 +166,8 @@ func (a *App) connStatusButton(cx *core.Scope) core.Node {
 				go a.accounts.Resumed()
 				return
 			}
-			if a.matrix != nil {
-				go a.matrix.Resumed()
+			if c := a.conn(); c != nil {
+				go c.Resumed()
 			}
 		}
 	})
@@ -201,8 +228,8 @@ func (a *App) connStatusButton(cx *core.Scope) core.Node {
 
 // connPanel is the popover's content, live while it is shown.
 func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() connstate.State) core.Node {
-	if a.matrix != nil {
-		cx.Cleanup(a.matrix.WatchNet())
+	if c := a.conn(); c != nil {
+		cx.Cleanup(c.WatchNet())
 	}
 	// A clock for the retry countdown.
 	now := core.NewSignal(cx, time.Now())
@@ -222,7 +249,11 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() con
 	// One snapshot per update, shared by everything below.
 	status := core.NewMemoFunc(cx, func() matrix.NetStatus {
 		_ = a.rev.Get()
-		return a.matrix.NetStatus()
+		c := a.conn()
+		if c == nil {
+			return matrix.NetStatus{}
+		}
+		return c.NetStatus()
 	}, func(matrix.NetStatus, matrix.NetStatus) bool { return false })
 	st := status.Get
 	p := a.roles
@@ -564,7 +595,11 @@ func (a *App) connRetry(cx *core.Scope, st func() matrix.NetStatus, now func() t
 				LabelFunc: label,
 				Tooltip:   a.tooltipFunc(label),
 				Role:      core.RoleButton,
-				OnPress:   func(core.PressEvent) { go a.matrix.RetryNow() },
+				OnPress: func(core.PressEvent) {
+					if c := a.conn(); c != nil {
+						go c.RetryNow()
+					}
+				},
 				StyleFunc: func() core.Style {
 					return core.Style{
 						Width:          core.Pt(32),

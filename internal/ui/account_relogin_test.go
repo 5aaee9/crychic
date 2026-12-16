@@ -8,7 +8,13 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
+
+	"crychic/internal/config"
+	"crychic/internal/connstate"
 	"crychic/internal/hicli"
 	"crychic/internal/matrix"
 )
@@ -86,4 +92,48 @@ func TestReloginBrowserOnly(t *testing.T) {
 	}
 	app.Press("id:relogin-browser")
 	waitUntil(t, app, "signed in", func() bool { return !a.reloginOpen.Get() })
+}
+
+type endedConn struct{}
+
+func (endedConn) ConnState() (connstate.State, connstate.Problem) {
+	return connstate.AccountError, connstate.ProblemSessionEnded
+}
+
+func (endedConn) NetStatus() matrix.NetStatus {
+	return matrix.NetStatus{State: connstate.AccountError, Problem: connstate.ProblemSessionEnded}
+}
+
+func (endedConn) WatchNet() func()      { return func() {} }
+func (endedConn) RetryNow()             {}
+func (endedConn) SetNetworkOnline(bool) {}
+func (endedConn) Resumed()              {}
+func (endedConn) SessionEnded() bool    { return true }
+
+func TestConnPaneOffersSignInAgain(t *testing.T) {
+	origStarted := appStarted
+	appStarted = time.Now().Add(-time.Minute)
+	t.Cleanup(func() { appStarted = origStarted })
+
+	fake := &fakeRelogin{info: &matrix.LoginInfo{SupportsPassword: true}}
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), loggedInStoreForI18nTest())
+	a.connOverride = endedConn{}
+	a.reloginOverride = fake
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 720), nsgotest.Environment(core.Environment{Locale: "en-US"}))
+	app.Settle()
+
+	app.Press("id:conn-status")
+	app.Settle()
+	app.Find("text:Session ended by the server")
+	if app.Exists("text:Account") {
+		t.Fatal("the pane still sends the user to account settings")
+	}
+	app.Press("id:conn-sign-in-again")
+	app.Settle()
+	if !a.reloginOpen.Get() {
+		t.Fatal("Sign In Again did not open the dialog")
+	}
+	if !app.Exists(reloginDialogSel) {
+		t.Fatal("the sign-in-again dialog is not shown")
+	}
 }

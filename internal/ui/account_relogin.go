@@ -35,7 +35,8 @@ func (a *App) reloginService() reloginService {
 // session, which keeps its data until the user signs in again.
 func (a *App) sessionEnded() bool {
 	_ = a.rev.Get()
-	return a.matrix.SessionEnded()
+	c := a.conn()
+	return c != nil && c.SessionEnded()
 }
 
 // reloginErrorText explains why signing in again failed.
