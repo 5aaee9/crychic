@@ -15,41 +15,42 @@ import (
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 
+	"crychic/internal/connstate"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 )
 
 // connIcon is the symbol for a connection state.
-func connIcon(s matrix.ConnState) *core.SVG {
+func connIcon(s connstate.State) *core.SVG {
 	switch s {
-	case matrix.ConnOnline:
+	case connstate.Online:
 		return lucide.CircleCheck()
-	case matrix.ConnCatchingUp:
+	case connstate.CatchingUp:
 		return lucide.CloudDownload()
-	case matrix.ConnOffline:
+	case connstate.Offline:
 		return lucide.CloudOff()
-	case matrix.ConnServerError:
+	case connstate.ServerError:
 		return lucide.ServerCrash()
-	case matrix.ConnAccountError:
+	case connstate.AccountError:
 		return lucide.UserX()
 	default:
 		return lucide.Cloud()
 	}
 }
 
-func connTitle(cx *core.Scope, s matrix.ConnState) string {
+func connTitle(cx *core.Scope, s connstate.State) string {
 	switch s {
-	case matrix.ConnInitializing:
+	case connstate.Initializing:
 		return locales.ConnInitializing(cx)
-	case matrix.ConnConnecting:
+	case connstate.Connecting:
 		return locales.ConnConnecting(cx)
-	case matrix.ConnCatchingUp:
+	case connstate.CatchingUp:
 		return locales.ConnCatchingUp(cx)
-	case matrix.ConnOffline:
+	case connstate.Offline:
 		return locales.ConnOffline(cx)
-	case matrix.ConnServerError:
+	case connstate.ServerError:
 		return locales.ConnServerError(cx)
-	case matrix.ConnAccountError:
+	case connstate.AccountError:
 		return locales.ConnAccountError(cx)
 	default:
 		return locales.ConnOnline(cx)
@@ -58,29 +59,29 @@ func connTitle(cx *core.Scope, s matrix.ConnState) string {
 
 // connProblemText is the cause under a state's title, only where the title
 // does not already say it.
-func connProblemText(cx *core.Scope, s matrix.ConnState, p matrix.ConnProblem) string {
+func connProblemText(cx *core.Scope, s connstate.State, p connstate.Problem) string {
 	switch p {
-	case matrix.ProblemCaptivePortal:
+	case connstate.ProblemCaptivePortal:
 		return locales.ConnProblemCaptivePortal(cx)
-	case matrix.ProblemProxy:
+	case connstate.ProblemProxy:
 		return locales.ConnProblemProxy(cx)
-	case matrix.ProblemCertificate:
+	case connstate.ProblemCertificate:
 		return locales.ConnProblemCertificate(cx)
-	case matrix.ProblemRateLimited:
+	case connstate.ProblemRateLimited:
 		return locales.ConnProblemRateLimited(cx)
-	case matrix.ProblemAccountLocked:
+	case connstate.ProblemAccountLocked:
 		return locales.ConnProblemAccountLocked(cx)
-	case matrix.ProblemAccountSuspended:
+	case connstate.ProblemAccountSuspended:
 		return locales.ConnProblemAccountSuspended(cx)
-	case matrix.ProblemSessionEnded:
+	case connstate.ProblemSessionEnded:
 		return locales.ConnProblemSessionEnded(cx)
 	}
 	// The internet works, so name how the server fails.
-	if s == matrix.ConnServerError {
+	if s == connstate.ServerError {
 		switch p {
-		case matrix.ProblemNoNetwork:
+		case connstate.ProblemNoNetwork:
 			return locales.ConnProblemNoNetwork(cx)
-		case matrix.ProblemTimeout:
+		case connstate.ProblemTimeout:
 			return locales.ConnProblemTimeout(cx)
 		}
 	}
@@ -111,7 +112,7 @@ func formatLatency(ms float64) string {
 // spins or pulses the icon; trouble tints it.
 func (a *App) connStatusButton(cx *core.Scope) core.Node {
 	open := core.NewSignal(cx, false)
-	raw := core.NewMemo(cx, func() matrix.ConnState {
+	raw := core.NewMemo(cx, func() connstate.State {
 		_ = a.rev.Get()
 		s, _ := a.matrix.ConnState()
 		return s
@@ -199,7 +200,7 @@ func (a *App) connStatusButton(cx *core.Scope) core.Node {
 }
 
 // connPanel is the popover's content, live while it is shown.
-func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() matrix.ConnState) core.Node {
+func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() connstate.State) core.Node {
 	if a.matrix != nil {
 		cx.Cleanup(a.matrix.WatchNet())
 	}
@@ -232,7 +233,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() mat
 		switch {
 		case s.State.Trouble():
 			return connProblemText(cx, s.State, s.Problem)
-		case s.State == matrix.ConnCatchingUp && s.CatchUpRooms > 0:
+		case s.State == connstate.CatchingUp && s.CatchUpRooms > 0:
 			return locales.ConnCatchingUpRooms(cx, s.CatchUpRooms)
 		}
 		return ""
@@ -267,12 +268,12 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() mat
 			core.Show{
 				When: func() bool {
 					s := conn()
-					return s == matrix.ConnOffline || s == matrix.ConnServerError
+					return s == connstate.Offline || s == connstate.ServerError
 				},
 				Then: func(cx *core.Scope) core.Node { return a.connRetry(cx, st, now.Get) },
 			},
 			core.Show{
-				When: func() bool { return conn() == matrix.ConnAccountError && !a.sessionEnded() },
+				When: func() bool { return conn() == connstate.AccountError && !a.sessionEnded() },
 				Then: func(cx *core.Scope) core.Node {
 					return a.adwCompactButton(cx, func() string { return locales.ConnOpenAccount(cx) }, adwButtonRegular, func() {
 						open.Set(false)
@@ -383,7 +384,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() mat
 				SVG: lucide.Globe(),
 				StyleFunc: func() core.Style {
 					c := p().TextSecondary
-					if st().Problem == matrix.ProblemProxy {
+					if st().Problem == connstate.ProblemProxy {
 						c = p().Danger
 					}
 					return core.Style{FontSize: 16, Color: c}
@@ -491,13 +492,13 @@ func (a *App) connMetric(cx *core.Scope, label, value func() string, history fun
 // connects, a pulsing download while it catches up, a check when all is
 // well and a tinted symbol for trouble. bright lifts the idle color, for an
 // open popover or its header.
-func (a *App) connStateIcon(cx *core.Scope, conn func() matrix.ConnState, bright func() bool) core.Node {
+func (a *App) connStateIcon(cx *core.Scope, conn func() connstate.State, bright func() bool) core.Node {
 	return core.Show{
 		When: func() bool {
 			s := conn()
 			// The room list loading spins here as it does in the chat pane.
-			return s == matrix.ConnInitializing || s == matrix.ConnConnecting ||
-				(s == matrix.ConnCatchingUp && a.roomListLoading())
+			return s == connstate.Initializing || s == connstate.Connecting ||
+				(s == connstate.CatchingUp && a.roomListLoading())
 		},
 		Then: func(cx *core.Scope) core.Node {
 			return nsui.Spinner{Size: 15, LineWidth: 1.8, Tint: func() core.Color { return a.roles().TextSecondary }}
@@ -510,15 +511,15 @@ func (a *App) connStateIcon(cx *core.Scope, conn func() matrix.ConnState, bright
 					s := conn()
 					c := p.TextSecondary
 					switch {
-					case s == matrix.ConnAccountError || s == matrix.ConnServerError:
+					case s == connstate.AccountError || s == connstate.ServerError:
 						c = p.Danger
-					case s == matrix.ConnOffline:
+					case s == connstate.Offline:
 						c = p.Warning
 					case bright():
 						c = p.Text
 					}
 					st := core.Style{FontSize: 16, Color: c}
-					if s == matrix.ConnCatchingUp {
+					if s == connstate.CatchingUp {
 						st.Animation = core.KeyframeAnimation{Keyframes: core.KeyframesPulse, Duration: 1400 * time.Millisecond}
 					}
 					return st
@@ -604,8 +605,8 @@ const (
 // connShown is the state to show for raw: trouble just after launch shows as
 // connecting, and Synced stays through a blip, so the indicator does not
 // flicker.
-func (a *App) connShown(cx *core.Scope, raw func() matrix.ConnState) func() matrix.ConnState {
-	shown := core.NewSignal(cx, matrix.ConnConnecting)
+func (a *App) connShown(cx *core.Scope, raw func() connstate.State) func() connstate.State {
+	shown := core.NewSignal(cx, connstate.Connecting)
 	var stop func() bool
 	cancel := func() {
 		if stop != nil {
@@ -621,8 +622,8 @@ func (a *App) connShown(cx *core.Scope, raw func() matrix.ConnState) func() matr
 		hold := time.Duration(0)
 		switch {
 		case next.Trouble() && time.Since(appStarted) < connStartupGrace:
-			next, hold = matrix.ConnConnecting, connStartupGrace-time.Since(appStarted)
-		case cur == matrix.ConnOnline && next != matrix.ConnOnline:
+			next, hold = connstate.Connecting, connStartupGrace-time.Since(appStarted)
+		case cur == connstate.Online && next != connstate.Online:
 			next, hold = cur, connLeaveOnlineAfter
 		}
 		shown.Set(next)
