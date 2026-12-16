@@ -211,6 +211,8 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 							}
 						},
 					},
+					// Whether members invited later may read what is sent here.
+					a.historySharingBanner(cx, cs),
 					// Scheduled messages for this room or thread, listed on press.
 					a.scheduledBar(cx, cs),
 					// Reply banner (seamlessly integrated with 1px bottom hairline)

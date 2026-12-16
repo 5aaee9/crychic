@@ -26,6 +26,9 @@ type accountWorkspace struct {
 	space, room, invite id.RoomID
 	pane                string
 	translatedRooms     map[id.RoomID]bool
+	// historyHints maps a room to the history visibility event its
+	// shared-history hint was dismissed for.
+	historyHints map[id.RoomID]id.EventID
 }
 
 func newAccountWorkspace() *accountWorkspace {
@@ -34,6 +37,7 @@ func newAccountWorkspace() *accountWorkspace {
 		threadDrafts:    make(map[composerTarget]string),
 		galleryModes:    make(map[composerTarget]galleryMode),
 		dismissedPin:    make(map[id.RoomID]id.EventID),
+		historyHints:    make(map[id.RoomID]id.EventID),
 		translatedRooms: make(map[id.RoomID]bool),
 	}
 }

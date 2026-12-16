@@ -180,6 +180,7 @@ type App struct {
 	knockHooks             *knockTestHooks
 	thirdPartyInviteHooks  *thirdPartyInviteTestHooks
 	inviteTargetFn         func(ctx context.Context, roomID id.RoomID, target, locale string) error
+	historySharingFn       func(roomID id.RoomID) matrix.HistorySharing
 	acceptInviteFn         func(ctx context.Context, roomID id.RoomID) error
 	rejectInviteFn         func(ctx context.Context, roomID id.RoomID) error
 	rejectInviteAndBlockFn func(ctx context.Context, roomID id.RoomID) error

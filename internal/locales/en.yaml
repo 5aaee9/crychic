@@ -1868,6 +1868,7 @@ chatJumpToReplied: Jump to replied message
 chatJumpToMessage: Jump to message
 chatCancelReply: Cancel reply
 chatDismissWarning: Dismiss
+chatHistorySharedHint: Messages you send here may be shared with people invited later
 chatJumpToEdited: Jump to edited message
 chatEditingMessage: "Editing message: {body}"
 chatEditingCaption: "Editing caption: {body}"
