@@ -23,6 +23,7 @@ func TestGomuksAPIAudit(t *testing.T) {
 		"CalculateRoomID":                {skipped, "Room creation uses the server-assigned ID"},
 		"CancelSend":                     {used, "client_send.go"},
 		"CheckServerVersions":            {used, "capabilities.go"},
+		"CompleteRegister":               {used, "auth_register.go"},
 		"ConvertToDM":                    {skipped, "DM conversion runs inside hicli command handlers"},
 		"CreateAlias":                    {used, "room_settings.go"},
 		"CreateRoom":                     {used, "room_create.go and details.go"},

@@ -154,6 +154,51 @@ func (h *HiClient) Login(ctx context.Context, req *mautrix.ReqLogin) error {
 	})
 }
 
+// CompleteRegister stores the credentials returned by /_matrix/client/v3/register
+// and runs the same post-login initialization as Login.
+func (h *HiClient) CompleteRegister(ctx context.Context, homeserverURL string, resp *mautrix.RespRegister) error {
+	h.loginLock.Lock()
+	defer h.loginLock.Unlock()
+	if h.IsLoggedIn() {
+		return fmt.Errorf("already logged in")
+	}
+	if resp == nil || resp.UserID == "" || resp.AccessToken == "" {
+		return fmt.Errorf("incomplete registration response")
+	}
+	if err := h.ensureHomeserverURL(homeserverURL); err != nil {
+		return err
+	}
+	if err := h.CheckServerVersions(ctx); err != nil {
+		return err
+	}
+	h.Client.SetCredentials(resp.UserID, resp.AccessToken)
+	deviceID := resp.DeviceID
+	if deviceID == "" {
+		whoami, err := h.Client.Whoami(ctx)
+		if err != nil {
+			h.Client.ClearCredentials()
+			return fmt.Errorf("whoami after register: %w", err)
+		}
+		if whoami == nil || whoami.DeviceID == "" {
+			h.Client.ClearCredentials()
+			return fmt.Errorf("registration response missing device_id")
+		}
+		deviceID = whoami.DeviceID
+	}
+	h.Client.DeviceID = deviceID
+	acc := &database.Account{
+		UserID:        resp.UserID,
+		DeviceID:      deviceID,
+		AccessToken:   resp.AccessToken,
+		HomeserverURL: h.Client.HomeserverURL.String(),
+		RefreshToken:  resp.RefreshToken,
+	}
+	if resp.ExpiresInMS > 0 {
+		acc.Expiry = jsontime.UM(time.Now().Add(time.Duration(resp.ExpiresInMS) * time.Millisecond))
+	}
+	return h.postLogin(ctx, acc)
+}
+
 func (h *HiClient) postLogin(ctx context.Context, acc *database.Account) error {
 	if err := h.DB.Account.Put(ctx, acc); err != nil {
 		return err

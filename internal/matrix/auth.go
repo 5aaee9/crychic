@@ -25,20 +25,30 @@ import (
 
 // LoginInfo describes the resolved homeserver and its supported authentication methods.
 type LoginInfo struct {
-	HomeserverURL    string
-	ServerName       string
-	PrefillUser      string
-	SupportsOAuth    bool
-	SupportsSSO      bool
-	SupportsPassword bool
+	HomeserverURL         string
+	ServerName            string
+	PrefillUser           string
+	SupportsOAuth         bool
+	SupportsOAuthRegister bool
+	SupportsSSO           bool
+	SupportsPassword      bool
 	// SupportsDeviceCode reports whether the user can approve this login from
 	// another device with the OAuth 2.0 device authorization grant.
 	SupportsDeviceCode bool
+	// SupportsRegister reports whether the server accepts /_matrix/client/v3/register
+	// account creation.
+	SupportsRegister bool
 }
 
 // SupportsBrowser reports whether the server supports OAuth 2.0 or SSO browser login.
 func (l *LoginInfo) SupportsBrowser() bool {
 	return l != nil && (l.SupportsOAuth || l.SupportsSSO)
+}
+
+// SupportsRegistration reports whether the server allows creating a new account
+// via OAuth 2.0 (prompt=create) or /_matrix/client/v3/register.
+func (l *LoginInfo) SupportsRegistration() bool {
+	return l != nil && (l.SupportsOAuthRegister || l.SupportsRegister)
 }
 
 func (l *LoginInfo) userIDHint() id.UserID {
@@ -51,6 +61,10 @@ func (l *LoginInfo) userIDHint() id.UserID {
 func supportsDeviceCode(meta *oauth.ServerMetadata) bool {
 	return meta != nil && meta.DeviceAuthorizationEndpoint != "" &&
 		slices.Contains(meta.GrantTypesSupported, oauth.GrantTypeDeviceCode)
+}
+
+func supportsOAuthRegister(meta *oauth.ServerMetadata) bool {
+	return meta != nil && slices.Contains(meta.PromptValuesSupported, oauth.PromptValueCreate)
 }
 
 // crychicClientMetadata describes Crychic as a public native client; each
@@ -136,11 +150,12 @@ func (s *Service) DiscoverAndGetFlows(ctx context.Context, raw string) (*LoginIn
 	}
 
 	info := &LoginInfo{
-		HomeserverURL:      baseURL,
-		ServerName:         serverName,
-		PrefillUser:        prefillUser,
-		SupportsOAuth:      resp.OAuth != nil,
-		SupportsDeviceCode: supportsDeviceCode(resp.OAuth),
+		HomeserverURL:         baseURL,
+		ServerName:            serverName,
+		PrefillUser:           prefillUser,
+		SupportsOAuth:         resp.OAuth != nil,
+		SupportsOAuthRegister: supportsOAuthRegister(resp.OAuth),
+		SupportsDeviceCode:    supportsDeviceCode(resp.OAuth),
 	}
 	if resp.RespLoginFlows != nil {
 		for _, f := range resp.Flows {
@@ -156,6 +171,11 @@ func (s *Service) DiscoverAndGetFlows(ctx context.Context, raw string) (*LoginIn
 	}
 	if !info.SupportsOAuth && !info.SupportsSSO && !info.SupportsPassword {
 		return nil, &AuthServerError{Kind: AuthServerNoLoginMethod, Server: serverName}
+	}
+	if !info.SupportsOAuthRegister || info.SupportsPassword {
+		probeCtx, cancel := context.WithTimeout(ctx, registerProbeTimeout)
+		info.SupportsRegister = s.probeRegister(probeCtx, baseURL)
+		cancel()
 	}
 	return info, nil
 }
@@ -228,9 +248,17 @@ func (s *Service) LoginBrowser(ctx context.Context, info *LoginInfo, copyFn func
 	return s.browserSignIn(ctx, info, copyFn, openURL, newSessionTarget{s})
 }
 
+// RegisterBrowser creates a new account in the browser using OAuth 2.0 with prompt=create.
+func (s *Service) RegisterBrowser(ctx context.Context, info *LoginInfo, copyFn func(acceptLang string) AuthCallbackCopy, openURL func(string)) error {
+	if info == nil || !info.SupportsOAuthRegister {
+		return ErrRegisterUnsupported
+	}
+	return s.loginOAuthBrowser(ctx, info, oauth.PromptValueCreate, copyFn, openURL, newSessionTarget{s})
+}
+
 func (s *Service) browserSignIn(ctx context.Context, info *LoginInfo, copyFn func(acceptLang string) AuthCallbackCopy, openURL func(string), target signInTarget) error {
 	if info.SupportsOAuth {
-		return s.loginOAuthBrowser(ctx, info, copyFn, openURL, target)
+		return s.loginOAuthBrowser(ctx, info, "", copyFn, openURL, target)
 	}
 	if info.SupportsSSO {
 		return s.loginSSOBrowser(ctx, info, copyFn, openURL, target)
@@ -238,7 +266,7 @@ func (s *Service) browserSignIn(ctx context.Context, info *LoginInfo, copyFn fun
 	return ErrAuthBrowserUnsupported
 }
 
-func (s *Service) loginOAuthBrowser(ctx context.Context, info *LoginInfo, copyFn func(acceptLang string) AuthCallbackCopy, openURL func(string), target signInTarget) error {
+func (s *Service) loginOAuthBrowser(ctx context.Context, info *LoginInfo, prompt oauth.PromptValue, copyFn func(acceptLang string) AuthCallbackCopy, openURL func(string), target signInTarget) error {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return fmt.Errorf("start local callback server: %w", err)
@@ -264,15 +292,26 @@ func (s *Service) loginOAuthBrowser(ctx context.Context, info *LoginInfo, copyFn
 		return fmt.Errorf("register client: %w", err)
 	}
 
+	var hint id.UserID
+	if prompt != oauth.PromptValueCreate {
+		hint = info.userIDHint()
+	}
 	authResp, err := target.authorizationURL(ctx, info.HomeserverURL, oauth.GetAuthorizationURLParams{
 		RedirectURI:  redirectURI,
 		Scopes:       target.scopes(),
-		UserIDHint:   info.userIDHint(),
+		UserIDHint:   hint,
 		ClientID:     clientMeta.ClientID,
 		ResponseMode: oauth.ResponseModeQuery,
 	})
 	if err != nil {
 		return fmt.Errorf("get authorization URL: %w", err)
+	}
+	authURL := authResp.URL
+	if prompt != "" {
+		authURL, err = withQueryParam(authURL, "prompt", string(prompt))
+		if err != nil {
+			return fmt.Errorf("build authorization URL: %w", err)
+		}
 	}
 
 	type callbackResult struct {
@@ -325,8 +364,12 @@ func (s *Service) loginOAuthBrowser(ctx context.Context, info *LoginInfo, copyFn
 	go func() { _ = srv.Serve(ln) }()
 	defer func() { _ = srv.Close() }()
 
-	s.log.Info().Str("server", info.ServerName).Msg("Opening browser for OAuth login")
-	openURL(authResp.URL)
+	if prompt == oauth.PromptValueCreate {
+		s.log.Info().Str("server", info.ServerName).Msg("Opening browser for OAuth registration")
+	} else {
+		s.log.Info().Str("server", info.ServerName).Msg("Opening browser for OAuth login")
+	}
+	openURL(authURL)
 
 	select {
 	case <-ctx.Done():
