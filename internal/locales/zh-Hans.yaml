@@ -302,6 +302,26 @@ loginRequestingCode: 正在请求验证码
 loginUsername: 用户名
 loginPassword: 密码
 loginLogIn: 登录
+loginCreateAccount: 创建账号
+loginLogInInstead: 改为登录
+registerCreateAccountOn: "在 {server} 创建账号"
+registerContinueInBrowser: 在浏览器中创建账号
+registerAccountCreated: 账号已创建
+registerUsernameAvailable: 用户名可用
+registerCheckingUsername: 正在检查用户名
+registerErrEnterCredentials: 请输入用户名和密码。
+registerTokenTitle: 注册令牌
+registerTokenDesc: "请输入 {server} 的邀请或注册令牌。"
+registerTokenLabel: 令牌
+registerTermsTitle: 服务器条款
+registerTermsDesc: "请阅读并同意 {server} 的条款以创建账号。"
+registerTermsAgree: 同意并继续
+registerBrowserStageTitle: 完成验证
+registerBrowserStageDesc: "请在浏览器中打开 {server} 的验证页面，完成后返回此处继续。"
+registerOpenVerification: 打开验证页面
+registerOpenVerificationDesc: 在浏览器中完成此步骤
+registerStepProgress: "第 {step} / {total} 步"
+registerStageRejected: 验证未完成，请重试。
 loginDeviceCodeDesc: 扫描二维码，或打开链接并输入验证码。
 loginDeviceCodeQRLabel: 登录二维码
 loginCopyCode: 复制验证码
@@ -1177,6 +1197,13 @@ errAuthUnreachable: "无法连接到 {server}：{err}"
 errAuthNoLoginMethod: "{server} 未提供支持的登录方式"
 errAuthBrowserUnsupported: 主服务器不支持浏览器登录
 errAuthDeviceUnsupported: 此主服务器不支持通过其他设备登录
+errRegisterUnsupported: 此主服务器不支持注册新账号
+errUsernameInUse: 该用户名已被占用
+errUsernameInvalid: 用户名格式无效
+errUsernameExclusive: 该用户名已被保留
+errRegisterRateLimited: 请求过于频繁，请稍后重试。
+errRegisterTokenRequired: 请输入注册令牌。
+errRegisterNoSupportedFlow: 此主服务器需要无法在此完成的注册步骤。
 errNotLoggedIn: 尚未登录
 errUploadTooLarge: "文件过大（{size}），上限为 {limit}"
 errMediaTooLarge: 超过媒体缓存上限

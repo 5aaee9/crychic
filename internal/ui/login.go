@@ -47,7 +47,9 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 	waitingBrowser := core.NewSignal(cx, false)
 	waitingDevice := core.NewSignal(cx, false)
 	deviceCode := core.NewSignal[*matrix.DeviceCode](cx, nil)
+	registerMode := core.NewSignal(cx, false)
 	errMsg := core.NewSignal(cx, "")
+	reg := newRegisterController(cx, a, loginInfo, registerMode, busy, errMsg)
 
 	var cancelMu sync.Mutex
 	var loginCancel context.CancelFunc
@@ -63,7 +65,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 	cx.Cleanup(cancelLoginWait)
 
 	checkServer := func(slotKey, target string) {
-		svc := a.authService()
+		svc := a.loginAuthService()
 		if busy.Get() || svc == nil {
 			return
 		}
@@ -85,6 +87,8 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
 					return
 				}
+				registerMode.Set(false)
+				reg.reset()
 				loginInfo.Set(info)
 				if info.PrefillUser != "" {
 					username.Set(info.PrefillUser)
@@ -106,9 +110,9 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 		waitingDevice.Set(false)
 		deviceCode.Set(nil)
 	}
-	// startLoginWait runs login in the background and reports its result on
-	// the UI thread unless the user cancelled it first.
-	startLoginWait := func(waiting *core.Signal[bool], login func(ctx context.Context, attempt int) error, onError func(error)) {
+	// startLoginWait runs login or browser registration in the background and
+	// reports its result on the UI thread unless the user cancelled it first.
+	startLoginWait := func(waiting *core.Signal[bool], login func(ctx context.Context, attempt int) error, onSuccess func(), onError func(error)) {
 		info := loginInfo.Get()
 		ctx, cancel := context.WithCancel(context.Background())
 		cancelMu.Lock()
@@ -133,10 +137,12 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 					}
 					return
 				}
-				a.prefsStore.Update(func(p *config.Preferences) {
-					p.LastHomeserver = info.HomeserverURL
-				})
-				a.showToast(locales.LoginSignedIn(cx))
+				if info != nil && a.prefsStore != nil {
+					a.prefsStore.Update(func(p *config.Preferences) {
+						p.LastHomeserver = info.HomeserverURL
+					})
+				}
+				onSuccess()
 			})
 		}()
 	}
@@ -144,7 +150,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 
 	doBrowserLogin := func() {
 		info := loginInfo.Get()
-		svc := a.authService()
+		svc := a.loginAuthService()
 		if info == nil || busy.Get() || isWaiting() || svc == nil {
 			return
 		}
@@ -157,12 +163,30 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 					cx.OpenURL(authURL, nil)
 				})
 			})
-		}, showError)
+		}, func() { a.showToast(locales.LoginSignedIn(cx)) }, showError)
+	}
+
+	doBrowserRegister := func() {
+		info := loginInfo.Get()
+		svc := a.loginAuthService()
+		if info == nil || !info.SupportsOAuthRegister || busy.Get() || isWaiting() || svc == nil {
+			return
+		}
+		lang := i18n.Language(cx)
+		startLoginWait(waitingBrowser, func(ctx context.Context, _ int) error {
+			return svc.RegisterBrowser(ctx, info, func(acceptLang string) matrix.AuthCallbackCopy {
+				return authCallbackCopyFor(lang, acceptLang)
+			}, func(authURL string) {
+				cx.Post(func() {
+					cx.OpenURL(authURL, nil)
+				})
+			})
+		}, func() { a.showToast(locales.RegisterAccountCreated(cx)) }, showError)
 	}
 
 	doDeviceLogin := func() {
 		info := loginInfo.Get()
-		svc := a.authService()
+		svc := a.loginAuthService()
 		if info == nil || busy.Get() || isWaiting() || svc == nil {
 			return
 		}
@@ -174,7 +198,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 					}
 				})
 			})
-		}, func(err error) {
+		}, func() { a.showToast(locales.LoginSignedIn(cx)) }, func(err error) {
 			switch {
 			case errors.Is(err, matrix.ErrDeviceCodeExpired):
 				errMsg.Set(locales.LoginDeviceCodeExpired(cx))
@@ -188,7 +212,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 
 	doPasswordLogin := func() {
 		info := loginInfo.Get()
-		svc := a.authService()
+		svc := a.loginAuthService()
 		if info == nil || busy.Get() || isWaiting() || svc == nil {
 			return
 		}
@@ -208,16 +232,18 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
 					return
 				}
-				a.prefsStore.Update(func(p *config.Preferences) {
-					p.LastHomeserver = info.HomeserverURL
-				})
+				if a.prefsStore != nil {
+					a.prefsStore.Update(func(p *config.Preferences) {
+						p.LastHomeserver = info.HomeserverURL
+					})
+				}
 				a.showToast(locales.LoginSignedIn(cx))
 			})
 		}()
 	}
 
 	doVerify := func() {
-		svc := a.authService()
+		svc := a.loginAuthService()
 		if busy.Get() || svc == nil {
 			return
 		}
@@ -309,8 +335,19 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 												}
 												return
 											}
+											if registerMode.Get() {
+												if reg.uia.Get() != nil {
+													reg.leaveStage()
+													return
+												}
+												stopLoginWait()
+												reg.reset()
+												registerMode.Set(false)
+												return
+											}
 											if loginInfo.Get() != nil {
 												stopLoginWait()
+												reg.reset()
 												loginInfo.Set(nil)
 												return
 											}
@@ -556,6 +593,14 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 												if code := deviceCode.Get(); code != nil {
 													return a.deviceCodeStep(cx, *code, stopLoginWait)
 												}
+												if registerMode.Get() {
+													return a.registerStepView(cx, info, reg, waitingBrowser, isWaiting, stopLoginWait, doBrowserRegister, func() {
+														stopLoginWait()
+														reg.reset()
+														errMsg.Set("")
+														registerMode.Set(false)
+													})
+												}
 
 												var children []core.Node
 												children = append(children, core.View{
@@ -653,6 +698,23 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 															},
 														},
 													)
+												}
+
+												if info.SupportsRegistration() {
+													children = append(children, core.View{
+														Style: core.Style{AlignItems: core.AlignCenter},
+														Children: []core.Node{
+															withTestID(
+																a.adwCompactButton(cx, func() string { return locales.LoginCreateAccount(cx) }, adwButtonFlat, func() {
+																	stopLoginWait()
+																	reg.open(info.PrefillUser)
+																	errMsg.Set("")
+																	registerMode.Set(true)
+																}),
+																"login-create-account",
+															),
+														},
+													})
 												}
 
 												return core.View{

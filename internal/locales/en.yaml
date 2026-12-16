@@ -414,6 +414,26 @@ loginRequestingCode: Requesting Code
 loginUsername: Username
 loginPassword: Password
 loginLogIn: Log In
+loginCreateAccount: Create Account
+loginLogInInstead: Log In Instead
+registerCreateAccountOn: "Create Account on {server}"
+registerContinueInBrowser: Create Account in Browser
+registerAccountCreated: Account created
+registerUsernameAvailable: Username is available
+registerCheckingUsername: Checking username
+registerErrEnterCredentials: Enter a username and password.
+registerTokenTitle: Registration Token
+registerTokenDesc: "Enter an invite or registration token for {server}."
+registerTokenLabel: Token
+registerTermsTitle: Server Terms
+registerTermsDesc: "Review and accept the terms of {server} to create your account."
+registerTermsAgree: Agree & Continue
+registerBrowserStageTitle: Complete Verification
+registerBrowserStageDesc: "Open the verification page for {server} in your browser, then return here and continue."
+registerOpenVerification: Open Verification Page
+registerOpenVerificationDesc: Complete this step in your browser
+registerStepProgress: "Step {step} of {total}"
+registerStageRejected: Verification was not completed. Try again.
 loginDeviceCodeDesc: Scan the code, or open the link and enter the code.
 loginDeviceCodeQRLabel: Login code
 loginCopyCode: Copy code
@@ -1335,6 +1355,13 @@ errAuthUnreachable: "Could not reach {server}: {err}"
 errAuthNoLoginMethod: "{server} does not advertise any supported login method"
 errAuthBrowserUnsupported: Homeserver does not support browser login
 errAuthDeviceUnsupported: This homeserver does not support logging in with another device
+errRegisterUnsupported: This homeserver does not allow account registration
+errUsernameInUse: This username is already taken
+errUsernameInvalid: This username is not valid
+errUsernameExclusive: This username is reserved
+errRegisterRateLimited: Too many requests. Try again later.
+errRegisterTokenRequired: Enter a registration token.
+errRegisterNoSupportedFlow: This homeserver requires a registration step that cannot be completed here.
 errNotLoggedIn: Not logged in
 errUploadTooLarge: "File is {size}, over the {limit} upload limit"
 errMediaTooLarge: Larger than the media cache limit

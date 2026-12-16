@@ -1047,6 +1047,13 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 			return msgs.ErrAuthNoLoginMethod(authErr.Server)
 		}
 	}
+	var weak *matrix.WeakPasswordError
+	if errors.As(err, &weak) {
+		if weak == nil || weak.Reason == "" {
+			return msgs.AccountPasswordWeak()
+		}
+		return msgs.AccountPasswordWeakReason(weak.Reason)
+	}
 	switch {
 	case errors.Is(err, matrix.ErrDeviceCodeExpired):
 		return msgs.LoginDeviceCodeExpired()
@@ -1058,6 +1065,20 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.ErrAuthBrowserUnsupported()
 	case errors.Is(err, matrix.ErrAuthDeviceUnsupported):
 		return msgs.ErrAuthDeviceUnsupported()
+	case errors.Is(err, matrix.ErrRegisterUnsupported):
+		return msgs.ErrRegisterUnsupported()
+	case errors.Is(err, matrix.ErrUsernameInUse):
+		return msgs.ErrUsernameInUse()
+	case errors.Is(err, matrix.ErrUsernameInvalid):
+		return msgs.ErrUsernameInvalid()
+	case errors.Is(err, matrix.ErrUsernameExclusive):
+		return msgs.ErrUsernameExclusive()
+	case errors.Is(err, matrix.ErrRegisterRateLimited):
+		return msgs.ErrRegisterRateLimited()
+	case errors.Is(err, matrix.ErrRegisterTokenRequired):
+		return msgs.ErrRegisterTokenRequired()
+	case errors.Is(err, matrix.ErrRegisterNoSupportedFlow):
+		return msgs.ErrRegisterNoSupportedFlow()
 	case errors.Is(err, matrix.ErrRoomNameRequired):
 		return msgs.CreateRoomNameRequired()
 	case errors.Is(err, matrix.ErrRoomCreationUncertain):

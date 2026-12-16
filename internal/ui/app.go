@@ -238,9 +238,11 @@ type App struct {
 	deleteOwnDevicesFn        func(ctx context.Context, deviceIDs []id.DeviceID, auth *matrix.UIAuth) error
 
 	// botCommandsFn replaces matrix.Service.BotCommands in tests.
-	botCommandsFn    func(id.RoomID) []matrix.BotCommand
-	changePasswordFn func(ctx context.Context, newPassword string, logoutDevices bool, auth *matrix.UIAuth) error
-	reloginOverride  reloginService
+	botCommandsFn         func(id.RoomID) []matrix.BotCommand
+	changePasswordFn      func(ctx context.Context, newPassword string, logoutDevices bool, auth *matrix.UIAuth) error
+	reloginOverride       reloginService
+	loginAuthOverride     loginAuthService
+	registerAvailDebounce time.Duration
 	// connOverride replaces the active account's connection in tests.
 	connOverride        connService
 	deactivateAccountFn func(ctx context.Context, erase bool, auth *matrix.UIAuth) error
