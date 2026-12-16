@@ -105,3 +105,18 @@ func TestPreviewTextQuotesLiteralToken(t *testing.T) {
 		})
 	}
 }
+
+func TestReplyRefFromMessageMasksSpoiler(t *testing.T) {
+	token := state.PreviewSpoilerToken
+	msg := &state.Message{
+		EventID:       "$m",
+		Sender:        "@alice:example.org",
+		MsgType:       "m.text",
+		Body:          "before secret after",
+		FormattedBody: `<p>before <span data-mx-spoiler>secret</span> after</p>`,
+	}
+	ref := state.ReplyRefFromMessage(msg)
+	if ref.Snippet != "before "+token+" after" || strings.Contains(ref.Snippet, "secret") {
+		t.Fatalf("ReplyRefFromMessage snippet = %q, want masked", ref.Snippet)
+	}
+}

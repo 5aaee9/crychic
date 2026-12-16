@@ -324,7 +324,7 @@ func BuildMessagePreview(msg *state.Message, selfUser id.UserID, isDM bool) stat
 		p.Kind = state.PreviewDecryptionError
 	case msg.Poll != nil:
 		p.Kind = state.PreviewPoll
-		p.Text = collapsePreviewSpaces(msg.Poll.Question)
+		p.Text = collapsePreviewSpaces(state.PreviewPlainText(msg.Poll.Question, ""))
 	case msg.UnsupportedType != "":
 		p.Kind = state.PreviewUnsupported
 		p.Text = msg.UnsupportedType
@@ -344,25 +344,25 @@ func BuildMessagePreview(msg *state.Message, selfUser id.UserID, isDM bool) stat
 		p.Kind = state.PreviewAudio
 	case msg.MsgType == string(event.MsgFile):
 		p.Kind = state.PreviewFile
-		p.Text = collapsePreviewSpaces(msg.MediaFilename)
+		p.Text = collapsePreviewSpaces(state.PreviewPlainText(msg.MediaFilename, ""))
 	case msg.Location != nil:
 		p.Kind = state.PreviewLocation
-		p.Text = collapsePreviewSpaces(msg.Location.Description)
+		p.Text = collapsePreviewSpaces(state.PreviewPlainText(msg.Location.Description, ""))
 	case msg.MsgType == string(event.MsgEmote) && msg.Forward != nil:
 		// A forwarded emote acts out its original sender, under whoever
 		// forwarded it.
 		p.Kind = state.PreviewEmote
-		p.Text = collapsePreviewSpaces(msg.Body)
+		p.Text = collapsePreviewSpaces(state.PreviewPlainText(msg.Body, msg.FormattedBody))
 		p.EmoteActorName = previewUserName(msg.Forward.SenderName, msg.Forward.Sender)
 	case msg.MsgType == string(event.MsgEmote):
 		p.Kind = state.PreviewEmote
-		p.Text = collapsePreviewSpaces(msg.Body)
+		p.Text = collapsePreviewSpaces(state.PreviewPlainText(msg.Body, msg.FormattedBody))
 		if !p.SenderSelf {
 			p.EmoteActorName = senderName
 		}
 		p.SenderName = ""
 	default:
-		body := collapsePreviewSpaces(msg.Body)
+		body := collapsePreviewSpaces(state.PreviewPlainText(msg.Body, msg.FormattedBody))
 		if body != "" {
 			p.Kind = state.PreviewText
 			p.Text = body
@@ -1207,9 +1207,9 @@ func (s *Service) replyRefWithEdit(ev, edit *database.Event) *state.ReplyRef {
 		}
 		unsupported = unsupportedMessageType(evtType, msgType, body, formatted, hasMedia, loc != nil, parsed.ServerNotice != nil)
 	}
-	snippet := state.ReplySnippet(body, false)
+	snippet := state.ReplySnippet(state.PreviewPlainText(body, formatted), false)
 	if loc != nil {
-		snippet = loc.Description
+		snippet = state.PreviewPlainText(loc.Description, "")
 	}
 	if unsupported == "" && snippet == "" && evtType != event.EventMessage.Type && evtType != event.EventSticker.Type && evtType != event.EventEncrypted.Type {
 		unsupported = evtType

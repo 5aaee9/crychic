@@ -119,9 +119,9 @@ func (a *App) startReplyToMessage(cs *composerState, m *state.Message) {
 	switch {
 	case m.IsRedacted:
 	case m.Location != nil:
-		snippet = m.Location.Description
+		snippet = state.PreviewPlainText(m.Location.Description, "")
 	default:
-		snippet = formatRoomSubtitle(m.Body)
+		snippet = formatRoomSubtitle(state.PreviewPlainText(m.Body, m.FormattedBody))
 		if runes := []rune(snippet); len(runes) > 80 {
 			snippet = string(runes[:80]) + "…"
 		}

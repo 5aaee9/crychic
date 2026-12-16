@@ -702,7 +702,7 @@ func attachmentTitle(msgs locales.Messages, m *state.Message) string {
 		return m.MediaFilename
 	}
 	if m.Body != "" {
-		return formatRoomSubtitle(m.Body)
+		return localizePreviewText(msgs, formatRoomSubtitle(state.PreviewPlainText(m.Body, m.FormattedBody)))
 	}
 	switch m.MsgType {
 	case string(event.MsgAudio):

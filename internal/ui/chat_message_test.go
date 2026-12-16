@@ -1509,6 +1509,13 @@ func TestSidebarRoomRowShowsPreviewSenderAndText(t *testing.T) {
 			UnreadNotifs:     3,
 			SortingTimestamp: time.Now(),
 		}
+		s.Rooms["!r3:example.org"] = &state.Room{
+			ID:               "!r3:example.org",
+			Name:             "Spoilers",
+			Abbr:             "SP",
+			Preview:          state.MessagePreview{Kind: state.PreviewText, SenderName: "Alice", Text: "before " + state.PreviewSpoilerToken + " after"},
+			SortingTimestamp: time.Now().Add(-time.Second),
+		}
 	})
 
 	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
@@ -1518,6 +1525,12 @@ func TestSidebarRoomRowShowsPreviewSenderAndText(t *testing.T) {
 
 	if len(app.Query("text:Alice: See you at 5pm")) != 1 {
 		t.Fatalf("expected sidebar to show 'Alice: See you at 5pm' preview")
+	}
+	if len(app.Query("text:Alice: before [Spoiler] after")) != 1 {
+		t.Fatalf("expected sidebar to localize the spoiler placeholder")
+	}
+	if len(app.Query("text:before "+state.PreviewSpoilerToken+" after")) != 0 {
+		t.Fatalf("sidebar leaked the internal spoiler marker")
 	}
 	// Switch to Direct Messages space to verify DM preview without redundant sender prefix.
 	a.selectSpace(state.SpaceIDDMs)

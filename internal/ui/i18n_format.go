@@ -497,12 +497,12 @@ func localizePreviewText(msgs locales.Messages, text string) string {
 }
 
 func formatMessagePreview(msgs locales.Messages, p state.MessagePreview) (sender, text string) {
-	defer func() { text = localizePreviewText(msgs, text) }()
 	if p.SenderSelf {
 		sender = msgs.PreviewYou()
 	} else {
 		sender = p.SenderName
 	}
+	previewText := localizePreviewText(msgs, p.Text)
 	switch p.Kind {
 	case state.PreviewNone:
 		return "", ""
@@ -513,8 +513,8 @@ func formatMessagePreview(msgs locales.Messages, p state.MessagePreview) (sender
 	case state.PreviewDecryptionError:
 		return sender, msgs.MsgUnableToDecrypt()
 	case state.PreviewUnsupported:
-		if p.Text != "" {
-			return sender, msgs.MsgUnsupportedType(p.Text)
+		if previewText != "" {
+			return sender, msgs.MsgUnsupportedType(previewText)
 		}
 		return sender, msgs.MsgUnsupported()
 	case state.PreviewUnrenderable:
@@ -532,8 +532,8 @@ func formatMessagePreview(msgs locales.Messages, p state.MessagePreview) (sender
 	case state.PreviewVoice:
 		return sender, msgs.PreviewVoice()
 	case state.PreviewFile:
-		if p.Text != "" {
-			return sender, p.Text
+		if previewText != "" {
+			return sender, previewText
 		}
 		return sender, msgs.PreviewFile()
 	case state.PreviewEmote:
@@ -543,23 +543,23 @@ func formatMessagePreview(msgs locales.Messages, p state.MessagePreview) (sender
 			if who == "" {
 				who = msgs.MsgForwardGenericActor()
 			}
-			if p.Text == "" {
+			if previewText == "" {
 				return sender, ""
 			}
-			return sender, msgs.PreviewEmote(who, p.Text)
+			return sender, msgs.PreviewEmote(who, previewText)
 		}
 		who := sender
 		if who == "" {
 			who = p.EmoteActorName
 		}
-		if who != "" && p.Text != "" {
-			return "", msgs.PreviewEmote(who, p.Text)
+		if who != "" && previewText != "" {
+			return "", msgs.PreviewEmote(who, previewText)
 		}
-		return "", p.Text
+		return "", previewText
 	case state.PreviewLocation:
-		return sender, formatLocationPreview(msgs, p.Text)
+		return sender, formatLocationPreview(msgs, previewText)
 	case state.PreviewPoll:
-		return sender, msgs.PreviewPoll(p.Text)
+		return sender, msgs.PreviewPoll(previewText)
 	case state.PreviewMessage:
 		return sender, msgs.PreviewMessage()
 	case state.PreviewIgnored:
@@ -567,9 +567,9 @@ func formatMessagePreview(msgs locales.Messages, p state.MessagePreview) (sender
 	case state.PreviewLoadingPinned:
 		return "", msgs.PreviewLoadingPinned()
 	case state.PreviewText:
-		return sender, p.Text
+		return sender, previewText
 	default:
-		return sender, p.Text
+		return sender, previewText
 	}
 }
 
@@ -590,8 +590,7 @@ func formatReplySenderName(msgs locales.Messages, ref *state.ReplyRef) string {
 	return msgs.PreviewReply()
 }
 
-func formatReplyRefSnippet(msgs locales.Messages, ref *state.ReplyRef) (snippet string) {
-	defer func() { snippet = localizePreviewText(msgs, snippet) }()
+func formatReplyRefSnippet(msgs locales.Messages, ref *state.ReplyRef) string {
 	if ref == nil {
 		return ""
 	}
@@ -607,11 +606,12 @@ func formatReplyRefSnippet(msgs locales.Messages, ref *state.ReplyRef) (snippet 
 	if ref.Unrenderable {
 		return msgs.MsgUnableToLoad()
 	}
+	snippet := localizePreviewText(msgs, ref.Snippet)
 	if ref.MsgType == string(event.MsgLocation) {
-		return formatLocationPreview(msgs, ref.Snippet)
+		return formatLocationPreview(msgs, snippet)
 	}
 	if ref.Snippet != "" {
-		return ref.Snippet
+		return snippet
 	}
 	if state.IsGalleryType(ref.MsgType) {
 		return msgs.PreviewGallery()

@@ -303,7 +303,11 @@ func (a *App) copyTextMenuAction(target messageMenuTarget) messageMenuAction {
 				}
 			}
 			if m := target.Message(); m != nil && m.Body != "" {
-				cx.SetClipboard(m.Body)
+				text := m.Body
+				if snippet {
+					text = localizePreviewText(locales.For(cx), text)
+				}
+				cx.SetClipboard(text)
 				a.showToast(locales.MsgCopiedMessage(cx))
 			}
 		},

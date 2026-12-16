@@ -45,9 +45,9 @@ func ReplyRefFromMessage(target *Message) *ReplyRef {
 	if target.IsIgnored {
 		return IgnoredReply(target.EventID, target.Sender)
 	}
-	snippet := ReplySnippet(target.Body, target.IsRedacted)
+	snippet := ReplySnippet(PreviewPlainText(target.Body, target.FormattedBody), target.IsRedacted)
 	if target.Location != nil {
-		snippet = target.Location.Description
+		snippet = PreviewPlainText(target.Location.Description, "")
 	}
 	unsupportedType := target.UnsupportedType
 	if target.IsRedacted {
