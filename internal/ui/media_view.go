@@ -187,13 +187,23 @@ func delayedIndicator(cx *core.Scope, pending func() bool) func() bool {
 	return visible.Get
 }
 
+// Failed reports whether the last fetch failed and none is running.
+func (h *mediaHandle) Failed() bool { return h.res.Err() != nil && !h.Loading() }
+
+// Shown reports whether View draws a picture, for a placeholder kept
+// mounted beside it to hide.
+func (h *mediaHandle) Shown() bool {
+	raster, vector := h.a.pictureParts(h.Current)
+	return raster() != nil || vector() != nil
+}
+
 // View draws the tracked picture as spec says.
 func (h *mediaHandle) View(spec mediaViewSpec) core.Node {
 	empty := spec.Placeholder
 	if spec.Failed != nil {
 		placeholder := empty
 		empty = func(*core.Scope) core.Node {
-			return core.Show{When: func() bool { return h.res.Err() != nil && !h.Loading() }, Then: spec.Failed, Else: placeholder}
+			return core.Show{When: h.Failed, Then: spec.Failed, Else: placeholder}
 		}
 	}
 	if spec.Loading != nil {
@@ -208,8 +218,58 @@ func (h *mediaHandle) View(spec mediaViewSpec) core.Node {
 // pictureView draws the picture current returns, or empty while there is
 // none: an SVG drawn to pixels at its box's size (vectorPixelsView), anything
 // else as an image. Only the lightbox draws SVG as vectors, for zooming.
+//
+// The image stays mounted, hidden while there is no bitmap to show, so a
+// list cell reused for another picture updates it in place instead of
+// building it again.
 func (a *App) pictureView(current func() *matrix.MediaImage, spec mediaViewSpec, empty func(*core.Scope) core.Node) core.Node {
-	vector := func() *core.SVG {
+	raster, vector := a.pictureParts(current)
+	image := core.Func(func(cx *core.Scope) core.Node {
+		// Until the picture decodes, its box shows a faint fill in place,
+		// as GTK's pictures do while loading.
+		loaded := core.NewSignal(cx, false)
+		showFill := delayedIndicator(cx, func() bool { return raster() != nil && !loaded.Get() })
+		return core.Image{
+			SourceFunc: func() core.ImageSource { return mediaImageSource(raster()) },
+			// A still picture's bytes may hold an animation it does not play.
+			StillFunc:  func() bool { mi := raster(); return mi != nil && mi.Still != nil },
+			ResizeMode: spec.Fit,
+			StyleFunc: func() core.Style {
+				st := spec.Style
+				if raster() == nil {
+					st.Display = core.DisplayNone
+				} else if showFill() && st.Background == 0 {
+					st.Background = a.roles().Hover
+				}
+				return st
+			},
+			OnLoadStart: func() { loaded.Set(false) },
+			OnLoad:      func(core.Size) { loaded.Set(true) },
+		}
+	})
+	nodes := core.Group{
+		image,
+		core.Show{
+			When: func() bool { return vector() != nil },
+			Then: func(cx *core.Scope) core.Node { return a.vectorPixelsView(cx, current, vector, spec) },
+		},
+	}
+	if empty != nil {
+		nodes = append(nodes, core.Show{When: func() bool { return raster() == nil && vector() == nil }, Then: empty})
+	}
+	return nodes
+}
+
+// pictureParts splits the picture current returns into the bitmap an image
+// shows and the parsed SVG drawn to pixels; neither while an SVG is unparsed.
+func (a *App) pictureParts(current func() *matrix.MediaImage) (raster func() *matrix.MediaImage, vector func() *core.SVG) {
+	raster = func() *matrix.MediaImage {
+		if mi := current(); mi != nil && mi.SVG == nil {
+			return mi
+		}
+		return nil
+	}
+	vector = func() *core.SVG {
 		mi := current()
 		if mi == nil || mi.SVG == nil {
 			return nil
@@ -217,49 +277,7 @@ func (a *App) pictureView(current func() *matrix.MediaImage, spec mediaViewSpec,
 		doc, _ := a.vectors.peek(mi)
 		return doc
 	}
-	return core.Show{
-		When: func() bool {
-			mi := current()
-			return mi != nil && (mi.SVG == nil || vector() != nil)
-		},
-		Then: func(*core.Scope) core.Node {
-			return core.Show{
-				When: func() bool { return vector() != nil },
-				Then: func(cx *core.Scope) core.Node { return a.vectorPixelsView(cx, current, vector, spec) },
-				Else: func(*core.Scope) core.Node {
-					image := func(still bool) func(*core.Scope) core.Node {
-						return func(cx *core.Scope) core.Node {
-							// Until the picture decodes, its box shows a faint
-							// fill in place, as GTK's pictures do while loading.
-							loaded := core.NewSignal(cx, false)
-							showFill := delayedIndicator(cx, func() bool { return !loaded.Get() })
-							return core.Image{
-								SourceFunc: func() core.ImageSource { return mediaImageSource(current()) },
-								ResizeMode: spec.Fit,
-								StyleFunc: func() core.Style {
-									st := spec.Style
-									if showFill() && st.Background == 0 {
-										st.Background = a.roles().Hover
-									}
-									return st
-								},
-								Still:       still,
-								OnLoadStart: func() { loaded.Set(false) },
-								OnLoad:      func(core.Size) { loaded.Set(true) },
-							}
-						}
-					}
-					// A still picture's bytes may hold an animation it does not play.
-					return core.Show{
-						When: func() bool { mi := current(); return mi != nil && mi.Still != nil },
-						Then: image(true),
-						Else: image(false),
-					}
-				},
-			}
-		},
-		Else: empty,
-	}
+	return raster, vector
 }
 
 // Colors of the board SVG pictures with a backdrop draw on: Catppuccin

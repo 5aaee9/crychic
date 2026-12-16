@@ -49,11 +49,16 @@ func TestPictureViewDrawsSVGAsPixels(t *testing.T) {
 	}, nsgotest.Size(400, 300))
 
 	only := func(label string) *nsgotest.View {
-		v := app.Find("label:" + label)
-		if len(v.Children) != 1 {
-			t.Fatalf("%s has %d children, want 1", label, len(v.Children))
+		var shown []*nsgotest.View
+		for _, c := range app.Find("label:" + label).Children {
+			if c.Frame.Size.Width > 0 {
+				shown = append(shown, c)
+			}
 		}
-		return v.Children[0]
+		if len(shown) != 1 {
+			t.Fatalf("%s shows %d children, want 1", label, len(shown))
+		}
+		return shown[0]
 	}
 	// An SVG shows as pixels drawn for its box: an image in a box that
 	// carries the board when the picture has a backdrop, never a canvas.
@@ -74,6 +79,45 @@ func TestPictureViewDrawsSVGAsPixels(t *testing.T) {
 	}
 	if len(app.Query("text:missing broken")) != 1 {
 		t.Fatal("an SVG that does not parse did not show the placeholder")
+	}
+}
+
+func TestPictureViewKeepsItsImageAcrossPictures(t *testing.T) {
+	a := &App{}
+	first := &matrix.MediaImage{RGBA: image.NewRGBA(image.Rect(0, 0, 4, 4))}
+	second := &matrix.MediaImage{Still: []byte("still")}
+	var current *core.Signal[*matrix.MediaImage]
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.initThemeSignals(cx, config.Preferences{Appearance: config.AppearanceDark})
+		current = core.NewSignal(cx, first)
+		spec := mediaViewSpec{Style: core.Style{Width: core.Pt(40), Height: core.Pt(40)}}
+		placeholder := func(*core.Scope) core.Node { return core.Text{Content: "placeholder"} }
+		return core.View{Label: "cell", Children: []core.Node{a.pictureView(current.Get, spec, placeholder)}}
+	}, nsgotest.Size(200, 200))
+
+	imageView := func() *nsgotest.View {
+		t.Helper()
+		for _, c := range app.Find("label:cell").Children {
+			if c.Kind == nsgotest.KindImage {
+				return c
+			}
+		}
+		t.Fatal("the cell has no image")
+		return nil
+	}
+	want := imageView().ID
+	current.Set(nil)
+	app.Settle()
+	if !app.Exists("text:placeholder") || imageView().ID != want {
+		t.Fatal("a cell waiting for its picture rebuilt its image")
+	}
+	current.Set(second)
+	app.Settle()
+	if app.Exists("text:placeholder") || imageView().ID != want {
+		t.Fatal("a cell given another picture rebuilt its image")
+	}
+	if !imageView().Image.Still {
+		t.Fatal("a still picture plays its animation")
 	}
 }
 

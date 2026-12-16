@@ -777,20 +777,34 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 				}
 				return st
 			},
+			// The placeholder stays mounted beside the picture, so a cell the
+			// list reuses for another sticker builds nothing while it loads.
 			Children: []core.Node{
 				sticker.View(mediaViewSpec{
-					Fit:    core.Contain,
-					Style:  core.Style{Width: core.Pct(stickerImagePct), Height: core.Pct(stickerImagePct)},
-					Failed: a.mediaFailedIcon(22),
-					Placeholder: func(*core.Scope) core.Node {
-						return core.Icon{
-							SVG: lucide.Image(),
-							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 22, Color: a.roles().TextFaint}
-							},
-						}
-					},
+					Fit:   core.Contain,
+					Style: core.Style{Width: core.Pct(stickerImagePct), Height: core.Pct(stickerImagePct)},
 				}),
+				core.Icon{
+					SVGFunc: func() *core.SVG {
+						if sticker.Failed() {
+							return lucide.ImageOff()
+						}
+						return lucide.Image()
+					},
+					LabelFunc: func() string {
+						if sticker.Failed() {
+							return locales.ModalImageFailed(cx)
+						}
+						return ""
+					},
+					StyleFunc: func() core.Style {
+						st := core.Style{FontSize: 22, Color: a.roles().TextFaint}
+						if sticker.Shown() {
+							st.Display = core.DisplayNone
+						}
+						return st
+					},
+				},
 			},
 		}
 	}
