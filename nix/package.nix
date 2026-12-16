@@ -23,6 +23,7 @@
   libxrandr,
   libnotify,
   libpulseaudio,
+  pipewire,
   alsa-lib,
   icu,
   gst_all_1,
@@ -126,7 +127,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     gsettingsPath = lib.optionalString stdenvNoCC.hostPlatform.isLinux (glib.getSchemaDataDirPath gtk4);
     # Glycin finds its loaders through XDG_DATA_DIRS.
     glycinDataPath = lib.optionalString stdenvNoCC.hostPlatform.isLinux "${glycin-loaders}/share";
-    # GStreamer plug-ins that demux and decode video; gst-libav decodes
+    # GStreamer plug-ins that decode media and output audio; gst-libav decodes
     # H.264 and AAC. Setting the plug-in path replaces GStreamer's default,
     # so it lists GStreamer's own core elements (filesrc, typefind) too.
     gstPlugins = lib.optionals stdenvNoCC.hostPlatform.isLinux [
@@ -135,6 +136,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       gst_all_1.gst-plugins-good
       gst_all_1.gst-plugins-bad
       gst_all_1.gst-libav
+      pipewire
     ];
   };
 
