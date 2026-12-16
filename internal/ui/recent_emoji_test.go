@@ -46,6 +46,20 @@ func TestQuickReactionKeysMergesSyncedRecentEmoji(t *testing.T) {
 	}
 }
 
+func TestUpsertRecentReactionIgnoresInvalidKeys(t *testing.T) {
+	base := []string{"👍"}
+	for _, key := range []string{"测", "LGTM", "! ...", "hello\nworld", "1", "©", "#", "", "mxc://"} {
+		if got := upsertRecentReaction(base, key, 9); !slices.Equal(got, base) {
+			t.Errorf("upsertRecentReaction(%q) = %q, want unchanged", key, got)
+		}
+	}
+	for _, key := range []string{"mxc://example.org/cat", "🚀", "👍🏽", "👨‍👩‍👧", "🇦🇺"} {
+		if got := upsertRecentReaction(nil, key, 9); !slices.Equal(got, []string{key}) {
+			t.Errorf("upsertRecentReaction(%q) = %q, want [%q]", key, got, key)
+		}
+	}
+}
+
 func TestSentTextEmojisExpandsDefaultShortcodes(t *testing.T) {
 	packs := []state.CustomEmojiPack{{
 		ID:   "room:test",

@@ -290,9 +290,23 @@ func (a *App) recordRecentSticker(pack state.CustomEmojiPack, em state.CustomEmo
 	})
 }
 
+// isRegularReactionKey reports whether key is a regular reaction rather than
+// a freeform reaction. Regular reactions are custom mxc:// emoji or Unicode
+// emoji.
+func isRegularReactionKey(key string) bool {
+	if isMXCReactionKey(key) {
+		return true
+	}
+	if slices.ContainsFunc([]rune(key), func(r rune) bool { return r >= 0x2000 }) {
+		_, ok := base.EmojiByString(key)
+		return ok
+	}
+	return false
+}
+
 func upsertRecentReaction(list []string, key string, limit int) []string {
 	key = strings.TrimSpace(key)
-	if limit <= 0 || key == "" {
+	if limit <= 0 || !isRegularReactionKey(key) {
 		return list
 	}
 	out := make([]string, 0, min(len(list)+1, limit))
