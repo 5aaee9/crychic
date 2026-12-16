@@ -39,10 +39,13 @@ func voiceBarLayout(w float32) (count int, step float32) {
 }
 
 // composerOffersVoice reports whether cs's send button records a voice
-// message: the composer holds nothing to send or edit, and the device can
-// record.
+// message: the composer holds nothing to send or edit, no call holds the
+// microphone, and the device can record.
 func (a *App) composerOffersVoice(cs *composerState) bool {
 	if cs.editing.Get() != nil || strings.TrimSpace(cs.text.Get()) != "" {
+		return false
+	}
+	if a.activeCall != nil && a.activeCall.Get().Active() {
 		return false
 	}
 	if total, _, _ := a.roomUploadReadiness(a.composerTargetOf(cs)); total > 0 {

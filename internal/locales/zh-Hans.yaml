@@ -1657,7 +1657,7 @@ chatVoiceDiscard: 丢弃录音
 chatVoiceSend: 发送语音消息
 chatVoiceTooShort: 语音消息太短
 chatVoiceInterrupted: 录音已被系统停止
-chatVoiceLimit: "{minutes, plural, other {录音已达 # 分钟上限}}"
+chatVoiceLimit: "录音已达 {minutes} 分钟上限"
 chatVoiceMicDenied: 麦克风权限已关闭，请在系统设置中允许
 chatVoiceMicBusy: 麦克风正被其他应用使用
 chatVoiceMicUnavailable: 没有可用的麦克风

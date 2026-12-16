@@ -9,6 +9,7 @@ import (
 	"errors"
 	"math"
 	"os"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -23,8 +24,9 @@ import (
 	"crychic/internal/voicemsg"
 )
 
-// voiceSender uploads and sends a recorded voice message.
+// voiceSender stores, uploads, and sends a recorded voice message.
 type voiceSender interface {
+	CreateVoiceFile() (*os.File, error)
 	UploadVoice(context.Context, id.RoomID, string, voicemsg.Result, func(sent, total int64)) (*matrix.UploadedMedia, error)
 	SendMedia(context.Context, id.RoomID, *matrix.UploadedMedia, string, bool, matrix.Relation) error
 }
@@ -110,10 +112,12 @@ type voiceRecorder struct {
 	rel    matrix.Relation
 }
 
-// openVoiceRecorder creates the recording's file and starts capturing into
-// it. It may wait for the user to answer a permission prompt.
-func openVoiceRecorder(target composerTarget, onSamples func()) (*voiceRecorder, error) {
-	file, err := os.CreateTemp("", "crychic-voice-*.ogg")
+// openVoiceRecorder creates the recording's file with create and starts
+// capturing into it from device, the calls' microphone, or the system's
+// default when that one is gone. It may wait for the user to answer a
+// permission prompt.
+func openVoiceRecorder(target composerTarget, create func() (*os.File, error), device string, onSamples func()) (*voiceRecorder, error) {
+	file, err := create()
 	if err != nil {
 		return nil, err
 	}
@@ -125,11 +129,15 @@ func openVoiceRecorder(target composerTarget, onSamples func()) (*voiceRecorder,
 		return nil, err
 	}
 	rec := &voiceRecorder{target: target, path: file.Name(), enc: enc, file: file, buf: buf}
-	rec.stream, err = microphone.Capture(opus.SampleRate, func(samples []int16) {
+	capture := func(samples []int16) {
 		if rec.enc.Write(samples) == nil {
 			onSamples()
 		}
-	})
+	}
+	rec.stream, err = microphone.CaptureFrom(device, opus.SampleRate, capture)
+	if errors.Is(err, microphone.ErrNoDevice) && device != "" {
+		rec.stream, err = microphone.CaptureFrom("", opus.SampleRate, capture)
+	}
 	if err != nil {
 		rec.remove()
 		return nil, err
@@ -213,7 +221,8 @@ func loudness(rms float32) float32 {
 // for cs's room.
 func (a *App) startVoice(cx *core.Scope, cs *composerState) {
 	target := a.composerTargetOf(cs)
-	if target.Room == "" || cs.voiceUntracked().active() {
+	sender := a.voiceSender()
+	if target.Room == "" || sender == nil || cs.voiceUntracked().active() {
 		return
 	}
 	cs.setVoice(voiceView{phase: voiceStarting})
@@ -226,11 +235,15 @@ func (a *App) startVoice(cx *core.Scope, cs *composerState) {
 			a.showToast(microphoneErrorText(cx, microphone.ErrDenied))
 			return
 		}
-		go a.openVoice(cx, cs, target)
+		var device string
+		if a.callPrefs != nil {
+			device = a.callPrefs.GetUntracked().InputDevice
+		}
+		go a.openVoice(cx, cs, target, sender, device)
 	})
 }
 
-func (a *App) openVoice(cx *core.Scope, cs *composerState, target composerTarget) {
+func (a *App) openVoice(cx *core.Scope, cs *composerState, target composerTarget, sender voiceSender, device string) {
 	var rec *voiceRecorder
 	var posted atomic.Int64
 	refresh := func() {
@@ -247,11 +260,11 @@ func (a *App) openVoice(cx *core.Scope, cs *composerState, target composerTarget
 			if rec.enc.Duration() >= voicemsg.MaxDuration {
 				rec.stop()
 				cs.setVoice(rec.view(voiceStopped))
-				a.showToast(locales.ChatVoiceLimit(cx, int(voicemsg.MaxDuration/time.Minute)))
+				a.showToast(locales.ChatVoiceLimit(cx, strconv.Itoa(int(voicemsg.MaxDuration/time.Minute))))
 			}
 		})
 	}
-	opened, err := openVoiceRecorder(target, refresh)
+	opened, err := openVoiceRecorder(target, sender.CreateVoiceFile, device, refresh)
 	cx.Post(func() {
 		if err != nil {
 			if cs.voiceUntracked().phase == voiceStarting {
@@ -294,6 +307,26 @@ func (cs *composerState) leaveVoice() {
 	cs.discardVoice()
 }
 
+// yieldVoiceToCall stops every composer's recording so a call joined or
+// answered gets the microphone alone; a stopped recording stays to send or
+// discard.
+func (a *App) yieldVoiceToCall() {
+	for _, cs := range []*composerState{a.composer, a.threadComposer} {
+		if cs == nil {
+			continue
+		}
+		switch cs.voiceUntracked().phase {
+		case voiceStarting:
+			cs.setVoice(voiceView{})
+		case voiceRecording:
+			if rec := cs.recorder; rec != nil {
+				rec.stop()
+				cs.setVoice(rec.view(voiceStopped))
+			}
+		}
+	}
+}
+
 // discardVoice drops cs's recording. An upload in flight is aborted.
 func (cs *composerState) discardVoice() {
 	if rec := cs.recorder; rec != nil {
@@ -311,12 +344,9 @@ func (a *App) sendVoice(cx *core.Scope, cs *composerState, onSent func(id.RoomID
 	if rec == nil || (v.phase != voiceRecording && v.phase != voiceStopped) {
 		return
 	}
-	var sender voiceSender = a.voiceSendHook
+	sender := a.voiceSender()
 	if sender == nil {
-		if a.matrix == nil {
-			return
-		}
-		sender = a.matrix
+		return
 	}
 	rec.stop()
 	ctx, cancel := context.WithCancel(context.Background())
@@ -374,6 +404,16 @@ func (a *App) sendVoice(cx *core.Scope, cs *composerState, onSent func(id.RoomID
 			}
 		})
 	}()
+}
+
+func (a *App) voiceSender() voiceSender {
+	if a.voiceSendHook != nil {
+		return a.voiceSendHook
+	}
+	if a.matrix == nil {
+		return nil
+	}
+	return a.matrix
 }
 
 // microphoneErrorText says why recording could not start.

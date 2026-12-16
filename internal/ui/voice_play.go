@@ -69,7 +69,7 @@ func (a *App) voicePlayback() *voicePlayer {
 	return a.voicePlay
 }
 
-// stopVoice stops and forgets the playing voice message.
+// stop stops and forgets the playing voice message.
 func (p *voicePlayer) stop() {
 	if p.cancel != nil {
 		p.cancel()
@@ -108,7 +108,7 @@ func (a *App) controlVoice(m *state.Message, at time.Duration, play bool) {
 	fetch := a.voiceFileFn
 	if fetch == nil && a.matrix != nil {
 		media := a.matrix.Media()
-		fetch = func(ctx context.Context, ref matrix.FileRef) (string, error) {
+		fetch = func(ctx context.Context, ref matrix.FileRef) (matrix.PlayableAudio, error) {
 			return media.PlayableAudioFile(ctx, ref, nil)
 		}
 	}
@@ -162,9 +162,9 @@ func (a *App) controlVoice(m *state.Message, at time.Duration, play bool) {
 	needWaveform := len(m.MediaWaveform) == 0
 	cx := a.rootCx
 	go func() {
-		path, err := fetch(ctx, ref)
-		var waveform []int
-		if err == nil && needWaveform && filepath.Ext(path) == ".wav" {
+		playable, err := fetch(ctx, ref)
+		path, waveform := playable.Path, playable.Waveform
+		if err == nil && needWaveform && waveform == nil && filepath.Ext(path) == ".wav" {
 			if f, ferr := os.Open(path); ferr == nil {
 				if res, werr := voicemsg.WAVWaveform(f); werr == nil {
 					waveform = res.Waveform
@@ -595,9 +595,7 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 				Gap:          10,
 				Padding:      edgesXY(11, 9),
 				CornerRadius: 10,
-				Background:   pr.Card,
-				BorderWidth:  1,
-				BorderColor:  pr.Border,
+				Background:   pr.Fill,
 			}
 		},
 		Children: []core.Node{

@@ -101,6 +101,7 @@ func (a *App) initCalls(cx *core.Scope) {
 		st := a.activeCall.Get()
 		active := st.Active()
 		if active && (!prevActive || st.RoomID != prevRoom) {
+			a.yieldVoiceToCall()
 			a.callStage.Set(callStageDocked)
 			a.callLayout.Set(callLayoutAuto)
 			a.callPinnedTile.Set("")

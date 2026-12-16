@@ -29,6 +29,11 @@ type voiceSpy struct {
 	path    string
 	sent    []id.RoomID
 	replyTo *state.ReplyRef
+	dir     string
+}
+
+func (s *voiceSpy) CreateVoiceFile() (*os.File, error) {
+	return os.CreateTemp(s.dir, "*.part")
 }
 
 func (s *voiceSpy) UploadVoice(_ context.Context, _ id.RoomID, path string, res voicemsg.Result, _ func(int64, int64)) (*matrix.UploadedMedia, error) {
@@ -69,7 +74,7 @@ func startVoiceApp(t *testing.T) (*App, *nsgotest.App, *nsgotest.Microphone, *vo
 	})
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(t.TempDir(), config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
-	spy := &voiceSpy{}
+	spy := &voiceSpy{dir: t.TempDir()}
 	a.voiceSendHook = spy
 	mic := &nsgotest.Microphone{}
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720), nsgotest.MicrophoneInput(mic))
@@ -109,6 +114,9 @@ func TestVoiceMessageRecordAndSend(t *testing.T) {
 	}
 	if spy.replyTo != reply || a.composer.replyTo.GetUntracked() != nil {
 		t.Fatalf("reply %v, composer still replying: %v", spy.replyTo, a.composer.replyTo.GetUntracked())
+	}
+	if filepath.Dir(spy.path) != spy.dir {
+		t.Fatalf("recorded into %s, want the account's store %s", spy.path, spy.dir)
 	}
 	if _, err := os.Stat(spy.path); !os.IsNotExist(err) {
 		t.Fatalf("the recording's file is still there: %v", err)
@@ -168,9 +176,9 @@ func TestVoiceMessagePlays(t *testing.T) {
 	var fetched []matrix.FileRef
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(t.TempDir(), config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
-	a.voiceFileFn = func(_ context.Context, ref matrix.FileRef) (string, error) {
+	a.voiceFileFn = func(_ context.Context, ref matrix.FileRef) (matrix.PlayableAudio, error) {
 		fetched = append(fetched, ref)
-		return wav, nil
+		return matrix.PlayableAudio{Path: wav}, nil
 	}
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720), nsgotest.Environment(core.Environment{Audio: true}))
 	app.AudioDurations = map[string]time.Duration{wav: 2 * time.Second}
@@ -220,7 +228,9 @@ func TestVoiceMessageScrubDrag(t *testing.T) {
 	wav := filepath.Join(t.TempDir(), "scrub.wav")
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(t.TempDir(), config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
-	a.voiceFileFn = func(_ context.Context, _ matrix.FileRef) (string, error) { return wav, nil }
+	a.voiceFileFn = func(_ context.Context, _ matrix.FileRef) (matrix.PlayableAudio, error) {
+		return matrix.PlayableAudio{Path: wav}, nil
+	}
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720), nsgotest.Environment(core.Environment{Audio: true}))
 	app.AudioDurations = map[string]time.Duration{wav: 10 * time.Second}
 	app.Settle()
@@ -291,5 +301,46 @@ func TestVoiceBarLevels(t *testing.T) {
 		if got[i] <= got[i-1] {
 			t.Fatalf("interpolated levels %v are not strictly increasing", got)
 		}
+	}
+}
+
+func TestVoiceMessageRecordsFromTheCallMicrophone(t *testing.T) {
+	a, app, mic, _, _ := startVoiceApp(t)
+	mic.SetDevices([]nsgotest.MicrophoneDevice{{ID: "usb", Name: "USB"}, {ID: "builtin", Name: "Built-in", Default: true}})
+	a.callPrefs.Set(config.CallPrefs{InputDevice: "usb"})
+	app.Settle()
+	startRecording(t, app, mic)
+	if c := mic.Captures(); len(c) != 1 || c[0].Device != "usb" {
+		t.Fatalf("captures %+v, want the calls' microphone", c)
+	}
+	app.Press("id:composer-voice-discard")
+	app.WaitUntil(5*time.Second, func() bool { return !mic.Capturing() })
+
+	// A microphone that went away falls back to the system's.
+	a.callPrefs.Set(config.CallPrefs{InputDevice: "gone"})
+	app.Settle()
+	startRecording(t, app, mic)
+	if c := mic.Captures(); len(c) != 2 || c[1].Device != "builtin" {
+		t.Fatalf("captures %+v, want the default after a missing device", c)
+	}
+}
+
+func TestVoiceRecordingYieldsToJoinedCall(t *testing.T) {
+	a, app, mic, _, rid := startVoiceApp(t)
+	startRecording(t, app, mic)
+	a.activeCall.Set(state.ActiveCall{RoomID: rid, Phase: state.CallConnected})
+	app.WaitUntil(5*time.Second, func() bool { return !mic.Capturing() })
+	if v := a.composer.voiceUntracked(); v.phase != voiceStopped {
+		t.Fatalf("recording phase %d after a call joined, want stopped to send or discard", v.phase)
+	}
+}
+
+func TestVoiceMicHidesDuringCall(t *testing.T) {
+	a, app, _, _, rid := startVoiceApp(t)
+	app.Find("id:composer-voice-record")
+	a.activeCall.Set(state.ActiveCall{RoomID: rid, Phase: state.CallConnected})
+	app.Settle()
+	if app.Exists("id:composer-voice-record") {
+		t.Fatal("the microphone button shows while a call holds the microphone")
 	}
 }

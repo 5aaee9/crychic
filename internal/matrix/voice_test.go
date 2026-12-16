@@ -93,21 +93,25 @@ func TestPlayableAudioFileDecodesOggOnce(t *testing.T) {
 	})
 	ctx := context.Background()
 	voice := FileRef{MXC: "mxc://example.org/voice", MIME: "audio/ogg"}
-	path, err := mm.PlayableAudioFile(ctx, voice, nil)
+	first, err := mm.PlayableAudioFile(ctx, voice, nil)
 	if err != nil {
 		t.Fatal(err)
+	}
+	path := first.Path
+	if len(first.Waveform) == 0 {
+		t.Fatal("decoding measured no waveform")
 	}
 	head, err := os.ReadFile(path)
 	if err != nil || filepath.Ext(path) != ".wav" || string(head[:4]) != "RIFF" {
 		t.Fatalf("playable copy %q is no WAV: %v", path, err)
 	}
-	if again, err := mm.PlayableAudioFile(ctx, voice, nil); err != nil || again != path || requests.Load() != 1 {
-		t.Fatalf("second call = %q, %v after %d requests; want the cached %q", again, err, requests.Load(), path)
+	if again, err := mm.PlayableAudioFile(ctx, voice, nil); err != nil || again.Path != path || requests.Load() != 1 {
+		t.Fatalf("second call = %q, %v after %d requests; want the cached %q", again.Path, err, requests.Load(), path)
 	}
 
 	song := FileRef{MXC: "mxc://example.org/song", Name: "song.mp3", MIME: "audio/mpeg"}
-	path, err = mm.PlayableAudioFile(ctx, song, nil)
-	if err != nil || filepath.Ext(path) != ".mp3" {
-		t.Fatalf("other audio = %q, %v; want its own copy", path, err)
+	other, err := mm.PlayableAudioFile(ctx, song, nil)
+	if err != nil || filepath.Ext(other.Path) != ".mp3" {
+		t.Fatalf("other audio = %q, %v; want its own copy", other.Path, err)
 	}
 }

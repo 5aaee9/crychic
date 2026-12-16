@@ -1824,7 +1824,7 @@ chatVoiceSend: Send voice message
 chatVoiceTooShort: Voice message too short
 chatVoiceInterrupted: Recording stopped by the system
 chatVoiceLimit:
-  message: "{minutes, plural, one {Recording reached its # minute limit} other {Recording reached its # minute limit}}"
+  message: "Recording reached its {minutes} minute limit"
   description: Toast when a voice recording stops at the maximum length.
 chatVoiceMicDenied: Microphone access is off. Allow it in system settings.
 chatVoiceMicBusy: The microphone is in use by another app
