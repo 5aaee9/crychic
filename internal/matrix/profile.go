@@ -72,6 +72,30 @@ func (s *Service) fetchProfile(ctx context.Context, userID id.UserID) (userProfi
 	return profile, nil
 }
 
+// GetUserProperties returns the user's profile as pretty-printed JSON.
+func (s *Service) GetUserProperties(ctx context.Context, userID id.UserID) (string, error) {
+	if s == nil || s.client == nil || s.client.API == nil || s.client.Client == nil || s.client.Account == nil || userID == "" {
+		return "", ErrClientUnavailable
+	}
+	resp, err := s.client.API.GetProfile(ctx, &jsoncmd.GetProfileParams{UserID: userID})
+	if err != nil {
+		return "", err
+	}
+	profile := map[string]any{}
+	if resp != nil && resp.Profile != nil {
+		for k, v := range resp.Profile.Extra {
+			profile[k] = v
+		}
+		if resp.Profile.DisplayName != "" {
+			profile["displayname"] = resp.Profile.DisplayName
+		}
+		if !resp.Profile.AvatarURL.IsEmpty() {
+			profile["avatar_url"] = resp.Profile.AvatarURL.String()
+		}
+	}
+	return marshalPrettyJSON(profile), nil
+}
+
 func (s *Service) setOwnProfileField(ctx context.Context, params *jsoncmd.SetProfileFieldParams, update userProfile) error {
 	s.ownProfileMu.Lock()
 	defer s.ownProfileMu.Unlock()
