@@ -218,16 +218,14 @@ func TestTranslationSettingsOfflineModelsInstallSearchRepairAndRemove(t *testing
 	settleTranslation(t, ui, "id:offline-model-download-ja")
 	ui.Find("text:No languages installed")
 
-	// Navigate back to Translation root and verify offline privacy subtitle in English and zh-Hans.
+	// Navigate back to Translation root and verify the offline provider in English and zh-Hans.
 	ui.Press("label:Back")
 	ui.Settle()
-	ui.Find("text:Messages you translate are processed on this device. Language models are downloaded only when you install them.")
 	ui.Find("text:Offline Translation")
 
 	ui.SetEnvironment(core.Environment{Locale: "zh-Hans"})
 	ui.Settle()
 	ui.Find("text:离线翻译")
-	ui.Find("text:主动翻译的消息仅在本地设备处理，不会发送给第三方。语言模型仅在您手动安装时下载。")
 }
 
 func TestMessageTranslationMissingModelOpensSettingsServiceSubpage(t *testing.T) {

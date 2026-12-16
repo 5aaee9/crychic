@@ -135,16 +135,7 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 	return core.View{
 		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
 		Children: []core.Node{
-			a.adwPreferencesGroupFunc(cx, func() string { return locales.TranslationTitle(cx) }, func() string {
-				switch a.defaultTranslationProvider() {
-				case providers.AppleTranslateID:
-					return locales.TranslationPrivacyApple(cx)
-				case providers.OfflineID:
-					return locales.TranslationPrivacyOffline(cx)
-				default:
-					return locales.TranslationPrivacy(cx)
-				}
-			},
+			a.adwPreferencesGroupFunc(cx, nil, nil,
 				core.View{
 					Children: []core.Node{
 						withTestID(

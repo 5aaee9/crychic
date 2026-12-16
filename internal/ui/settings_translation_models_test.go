@@ -203,7 +203,6 @@ func TestTranslationSettingsAppleTranslate(t *testing.T) {
 	app.openSettingsTab("translation")
 	ui.Settle()
 
-	ui.Find("text:Messages you translate are sent to the selected service.")
 	ui.Press("id:translation-service-row")
 	ui.Settle()
 
@@ -222,9 +221,8 @@ func TestTranslationSettingsAppleTranslate(t *testing.T) {
 	ui.Press("id:translation-zero-config-test")
 	settleTranslation(t, ui, "text:Connected")
 
-	// Back on Translation root page, privacy subtitle reflects on-device / Apple fallback behavior.
+	// Back on Translation root page, the service row names the active provider.
 	ui.Press("label:Back")
 	ui.Settle()
-	ui.Find("text:Messages you translate are processed on this device when language packs are downloaded, or sent to Apple otherwise.")
 	ui.Find("text:Apple Translate")
 }
