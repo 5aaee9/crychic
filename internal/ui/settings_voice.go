@@ -4,15 +4,11 @@
 package ui
 
 import (
-	"math"
 	"slices"
-	"sync/atomic"
 
 	"github.com/nsgo-dev/nsgo/audio"
-	"github.com/nsgo-dev/nsgo/audio/voice"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/microphone"
-	"github.com/rs/zerolog/log"
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
@@ -83,7 +79,7 @@ func (s *settingsState) voicePage(cx *core.Scope) core.Node {
 					func() string { return prefs().OutputDevice }, func(id string) {
 						update(func(p *config.CallPrefs) { p.OutputDevice = id })
 					}),
-				s.micTestRow(cx),
+				s.micRecordingTestRow(cx),
 			),
 			a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsVoiceProcessing(cx) }, nil,
 				a.adwSwitchRowFunc(cx, func() string { return locales.SettingsVoiceEcho(cx) }, nil,
@@ -120,91 +116,6 @@ func (s *settingsState) setPushToTalk(on bool) {
 	if s.app.activeCall.Get().Active() {
 		go s.app.calls.SetPushToTalk(on)
 	}
-}
-
-// micTestRow opens the mic while the user tests it, and shows the input level.
-func (s *settingsState) micTestRow(cx *core.Scope) core.Node {
-	a := s.app
-	testing := core.NewSignal(cx, false)
-	level := core.NewSignal[float32](cx, 0)
-	var sess *voice.Session
-	stop := func() {
-		if sess != nil {
-			sess.Close()
-			sess = nil
-		}
-		testing.Set(false)
-		level.Set(0)
-	}
-	cx.Cleanup(stop)
-	start := func() {
-		p := a.audioPrefs()
-		var peak atomic.Uint32
-		var frames int
-		ss, err := voice.Open(cx, voice.Config{
-			InputDevice:             p.InputDevice,
-			OutputDevice:            p.OutputDevice,
-			DisableEchoCancellation: p.DisableEchoCancellation,
-			DisableNoiseSuppression: p.DisableNoiseSuppression,
-			DisableAutoGainControl:  p.DisableAutoGainControl,
-			OnCapture: func(samples []float32) {
-				var sum float64
-				for _, v := range samples {
-					sum += float64(v * v)
-				}
-				if len(samples) > 0 {
-					peak.Store(math.Float32bits(float32(math.Sqrt(sum / float64(len(samples))))))
-				}
-				frames++
-				if frames%4 == 0 {
-					v := math.Float32frombits(peak.Load())
-					cx.Post(func() { level.Set(v) })
-				}
-			},
-		})
-		if err != nil {
-			log.Warn().Err(err).Msg("Failed to open microphone test")
-			a.showToast(locales.CallFailedAudio(cx))
-			return
-		}
-		if err := ss.Start(); err != nil {
-			log.Warn().Err(err).Msg("Failed to start microphone test")
-			ss.Close()
-			a.showToast(locales.CallFailedAudio(cx))
-			return
-		}
-		sess = ss
-		testing.Set(true)
-	}
-	meter := core.View{
-		StyleFunc: func() core.Style {
-			return core.Style{Width: core.Pt(micMeterWidth), Height: core.Pt(6), CornerRadius: 3, Background: a.roles().Fill, Overflow: core.Hidden}
-		},
-		Children: []core.Node{core.View{StyleFunc: func() core.Style {
-			// Speech sits around -30 dBFS; scale so it fills about half.
-			fill := min(1, float64(level.Get())*8)
-			return core.Style{Width: core.Pt(micMeterWidth * core.Points(fill)), Height: core.Pct(100), Background: a.roles().TextSecondary}
-		}}},
-	}
-	return a.adwActionRowFunc(cx, func() string { return locales.SettingsVoiceMicTest(cx) }, nil,
-		core.View{
-			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12},
-			Children: []core.Node{
-				core.Show{When: testing.Get, Then: func(*core.Scope) core.Node { return meter }},
-				a.adwCompactButton(cx, func() string {
-					if testing.Get() {
-						return locales.SettingsVoiceMicTestStop(cx)
-					}
-					return locales.SettingsVoiceMicTest(cx)
-				}, adwButtonRegular, func() {
-					if testing.Get() {
-						stop()
-					} else {
-						start()
-					}
-				}),
-			},
-		}, nil)
 }
 
 // pushToTalkKeyRow shows the push to talk key and records a new one.
