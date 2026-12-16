@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"maps"
@@ -58,7 +59,7 @@ func (p spaceOrderPrefs) with(typ, order string, ok bool) spaceOrderPrefs {
 // parseSpaceOrder reads "order". A missing event, an empty object, or an
 // order that is not a valid string all mean no order.
 func parseSpaceOrder(raw []byte) (string, bool) {
-	var obj map[string]json.RawMessage
+	var obj map[string]jsontext.Value
 	if len(raw) == 0 || json.Unmarshal(raw, &obj) != nil {
 		return "", false
 	}
@@ -74,11 +75,11 @@ func parseSpaceOrder(raw []byte) (string, bool) {
 }
 
 // buildSpaceOrder sets "order", keeping every other field of the existing content.
-func buildSpaceOrder(existing []byte, order string) map[string]json.RawMessage {
-	content := make(map[string]json.RawMessage)
+func buildSpaceOrder(existing []byte, order string) map[string]jsontext.Value {
+	content := make(map[string]jsontext.Value)
 	if len(existing) > 0 {
 		if err := json.Unmarshal(existing, &content); err != nil || content == nil {
-			content = make(map[string]json.RawMessage)
+			content = make(map[string]jsontext.Value)
 		}
 	}
 	raw, _ := json.Marshal(order)
@@ -185,7 +186,7 @@ func (s *Service) ReorderTopLevelSpace(ctx context.Context, spaceID id.RoomID, t
 
 	for i, u := range updates {
 		for _, form := range msc.SpaceOrder.Writes() {
-			err := s.updateRoomAccountData(ctx, u.RoomID, form, func(existing json.RawMessage) (any, bool, error) {
+			err := s.updateRoomAccountData(ctx, u.RoomID, form, func(existing jsontext.Value) (any, bool, error) {
 				if order, ok := parseSpaceOrder(existing); ok && order == u.Order {
 					return nil, false, nil
 				}

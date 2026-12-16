@@ -4,7 +4,8 @@
 package matrix
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"io"
 	"net/http"
 	"slices"
@@ -56,7 +57,7 @@ func TestRoomBannerFromContent(t *testing.T) {
 		{`not json`, ""},
 	}
 	for _, c := range cases {
-		if got := roomBannerFromContent(json.RawMessage(c.raw)); got != c.want {
+		if got := roomBannerFromContent(jsontext.Value(c.raw)); got != c.want {
 			t.Errorf("%s: got %q, want %q", c.raw, got, c.want)
 		}
 	}
@@ -125,15 +126,21 @@ func TestSendStickerNamesSourcePack(t *testing.T) {
 	if err := svc.SendSticker(t.Context(), testBotRoom, sticker, pack, Relation{}); err != nil {
 		t.Fatal(err)
 	}
-	var content map[string]map[string]ImageSourcePackRef
+	var content map[string]jsontext.Value
 	select {
 	case body := <-sent:
-		_ = json.Unmarshal(body, &content)
+		if err := json.Unmarshal(body, &content); err != nil {
+			t.Fatal(err)
+		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("sticker was not sent")
 	}
 	for _, key := range []string{"m.image_source_packs", "com.beeper.msc4459.image_source_packs"} {
-		if ref := content[key]["mxc://example.org/cat"]; ref.RoomID != pack.RoomID || ref.StateKey != pack.StateKey {
+		var refs map[string]ImageSourcePackRef
+		if err := json.Unmarshal(content[key], &refs); err != nil {
+			t.Fatal(err)
+		}
+		if ref := refs["mxc://example.org/cat"]; ref.RoomID != pack.RoomID || ref.StateKey != pack.StateKey {
 			t.Errorf("%s = %+v", key, content[key])
 		}
 	}

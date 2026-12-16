@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -155,8 +156,8 @@ func TestSetKeyBackupPrefWritesBothEvents(t *testing.T) {
 		raw := stored[accountDataKeyBackupDisabled.Type]
 		mu.Unlock()
 		var content struct {
-			Disabled *bool
-			Extra    string
+			Disabled *bool  `json:"disabled"`
+			Extra    string `json:"extra"`
 		}
 		if err := json.Unmarshal([]byte(raw), &content); err != nil || content.Disabled == nil || *content.Disabled != disabled || content.Extra != "kept" {
 			t.Fatalf("unstable = %s, want disabled=%v with extra preserved", raw, disabled)
@@ -201,11 +202,11 @@ func TestKeyBackupPrefSyncAndLocalDBLoad(t *testing.T) {
 	}
 	syncAD := func(typ event.Type, raw string) {
 		svc.applySyncComplete(&jsoncmd.SyncComplete{
-			AccountData: map[event.Type]*database.AccountData{typ: {Content: json.RawMessage(raw)}},
+			AccountData: map[event.Type]*database.AccountData{typ: {Content: jsontext.Value(raw)}},
 		})
 	}
 
-	if _, err := svc.client.DB.AccountData.Put(ctx, inviteSelf, accountDataKeyBackupDisabled, json.RawMessage(`{"disabled":true}`)); err != nil {
+	if _, err := svc.client.DB.AccountData.Put(ctx, inviteSelf, accountDataKeyBackupDisabled, jsontext.Value(`{"disabled":true}`)); err != nil {
 		t.Fatal(err)
 	}
 	svc.loadKeyBackupPref(ctx)

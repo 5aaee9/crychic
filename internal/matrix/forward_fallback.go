@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"cmp"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"html"
 	"net"
 	"slices"
@@ -45,13 +46,13 @@ type fallbackSource struct {
 	HasFormatHTML bool
 }
 
-func decodeFallbackSource(inner json.RawMessage) fallbackSource {
+func decodeFallbackSource(inner jsontext.Value) fallbackSource {
 	var raw struct {
-		MsgType       json.RawMessage `json:"msgtype"`
-		Body          json.RawMessage `json:"body"`
-		Format        json.RawMessage `json:"format"`
-		FormattedBody json.RawMessage `json:"formatted_body"`
-		Filename      json.RawMessage `json:"filename"`
+		MsgType       jsontext.Value `json:"msgtype"`
+		Body          jsontext.Value `json:"body"`
+		Format        jsontext.Value `json:"format"`
+		FormattedBody jsontext.Value `json:"formatted_body"`
+		Filename      jsontext.Value `json:"filename"`
 	}
 	var src fallbackSource
 	if json.Unmarshal(inner, &raw) != nil {
@@ -71,7 +72,7 @@ func decodeFallbackSource(inner json.RawMessage) fallbackSource {
 // attribution fw. It only ever writes msgtype, body, format, formatted_body
 // and filename, and leaves stickers, locations and unknown message types as
 // they are.
-func applyForwardFallback(evtType string, top map[string]json.RawMessage, inner json.RawMessage, fw *state.Forward, labels forwardLabels) error {
+func applyForwardFallback(evtType string, top map[string]jsontext.Value, inner jsontext.Value, fw *state.Forward, labels forwardLabels) error {
 	if evtType != event.EventMessage.Type {
 		return nil
 	}

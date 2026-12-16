@@ -6,7 +6,7 @@ package matrix
 import (
 	"archive/zip"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"io"
@@ -165,13 +165,13 @@ func TestImagePackImportPublishesAfterUpload(t *testing.T) {
 			images := doc["images"].(map[string]any)
 			wave := images["wave"].(map[string]any)
 			info := wave["info"].(map[string]any)
-			if len(images) != 2 || doc["$schema"] != nil || wave["url"] != "mxc://example.org/import2" || info["thumbnail_url"] != "mxc://example.org/import1" || wave["x-meta"].(map[string]any)["precise"] != json.Number("9007199254740993") {
+			if len(images) != 2 || doc["$schema"] != nil || wave["url"] != "mxc://example.org/import2" || info["thumbnail_url"] != "mxc://example.org/import1" || string(wave["x-meta"].(map[string]any)["precise"].(jsontext.Value)) != "9007199254740993" {
 				t.Fatalf("written state: %s", written)
 			}
 			if err := svc.client.DB.Room.Exec(t.Context(), "INSERT INTO room (room_id) VALUES ($1)", packImportRoom); err != nil {
 				t.Fatal(err)
 			}
-			row, err := svc.client.DB.Event.Upsert(t.Context(), &database.Event{RoomID: packImportRoom, ID: result.EventID, Type: stateImagePack.Type, StateKey: &result.StateKey, Sender: inviteSelf, Timestamp: jsontime.UnixMilliNow(), Content: written, Unsigned: json.RawMessage("{}")})
+			row, err := svc.client.DB.Event.Upsert(t.Context(), &database.Event{RoomID: packImportRoom, ID: result.EventID, Type: stateImagePack.Type, StateKey: &result.StateKey, Sender: inviteSelf, Timestamp: jsontime.UnixMilliNow(), Content: written, Unsigned: jsontext.Value("{}")})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -186,7 +186,7 @@ func TestImagePackImportPublishesAfterUpload(t *testing.T) {
 }
 
 func TestImagePackExportCanBeImported(t *testing.T) {
-	original := json.RawMessage(`{"images":{"wave":{"url":"mxc://example.org/wave","info":{"is_animated":true}}}}`)
+	original := jsontext.Value(`{"images":{"wave":{"url":"mxc://example.org/wave","info":{"is_animated":true}}}}`)
 	data, err := exportImagePackZIP(t.Context(), original, func(context.Context, id.ContentURIString, *event.EncryptedFileInfo) ([]byte, string, error) {
 		return []byte("GIF89a"), "image/gif", nil
 	})

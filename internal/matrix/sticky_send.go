@@ -5,7 +5,7 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"time"
 
 	"crychic/internal/hicli/jsoncmd"

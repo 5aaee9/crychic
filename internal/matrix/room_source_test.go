@@ -5,7 +5,7 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"reflect"
 	"strings"
 	"testing"
@@ -18,7 +18,7 @@ import (
 
 func TestRoomSourceFrom(t *testing.T) {
 	state := func(typ, stateKey, content string) *database.Event {
-		return &database.Event{ID: id.EventID("$" + typ + stateKey), Type: typ, StateKey: &stateKey, Content: json.RawMessage(content)}
+		return &database.Event{ID: id.EventID("$" + typ + stateKey), Type: typ, StateKey: &stateKey, Content: jsontext.Value(content)}
 	}
 	src := roomSourceFrom([]*database.Event{
 		state("m.room.member", "@a:big.org", `{"membership":"join"}`),
@@ -28,7 +28,7 @@ func TestRoomSourceFrom(t *testing.T) {
 		state("m.room.canonical_alias", "", `{"alias":"#room:small.org","alt_aliases":["#room:alias.org"]}`),
 		state("m.room.name", "", `{"name":"Room"}`),
 		state("m.room.create", "", `{}`),
-		{ID: "$message", Type: "m.room.message", Content: json.RawMessage(`{}`)},
+		{ID: "$message", Type: "m.room.message", Content: jsontext.Value(`{}`)},
 	})
 	want := &RoomSource{
 		Servers: []RoomServer{
@@ -53,7 +53,7 @@ func TestMessageSourceShowsStateKey(t *testing.T) {
 	stateKey := ""
 	s.eventCache.Put(1, &database.Event{
 		RowID: 1, ID: "$name", RoomID: "!room:x.org", Sender: "@alice:x.org", Type: "m.room.name",
-		StateKey: &stateKey, Content: json.RawMessage(`{"name":"Room"}`),
+		StateKey: &stateKey, Content: jsontext.Value(`{"name":"Room"}`),
 	})
 	src := s.GetMessageSource(context.Background(), "!room:x.org", "$name")
 	if src == nil || !strings.Contains(src.OriginalJSON, `"state_key": ""`) {
@@ -65,12 +65,12 @@ func TestMessageSourceShowsStickyDuration(t *testing.T) {
 	s := &Service{eventCache: newEventLRU(8)}
 	s.eventCache.Put(1, &database.Event{
 		RowID: 1, ID: "$member", RoomID: "!room:x.org", Sender: "@alice:x.org", Type: "m.room.encrypted",
-		DecryptedType: "m.rtc.member", Content: json.RawMessage(`{"algorithm":"m.megolm.v1.aes-sha2"}`),
-		Decrypted: json.RawMessage(`{"sticky_key":"LAPTOP"}`), StickyDuration: jsontime.MS(10 * time.Minute),
+		DecryptedType: "m.rtc.member", Content: jsontext.Value(`{"algorithm":"m.megolm.v1.aes-sha2"}`),
+		Decrypted: jsontext.Value(`{"sticky_key":"LAPTOP"}`), StickyDuration: jsontime.MS(10 * time.Minute),
 	})
 	s.eventCache.Put(2, &database.Event{
 		RowID: 2, ID: "$plain", RoomID: "!room:x.org", Sender: "@alice:x.org", Type: "m.room.message",
-		Content: json.RawMessage(`{"body":"hi"}`),
+		Content: jsontext.Value(`{"body":"hi"}`),
 	})
 	const want = `"msc4354_sticky": {
     "duration_ms": 600000
@@ -98,12 +98,12 @@ func TestMessageSourceRedactedStripsContentAndDecryptedPayload(t *testing.T) {
 		Sender:          "@alice:x.org",
 		Type:            "m.room.encrypted",
 		Timestamp:       ts,
-		Content:         json.RawMessage(`{"algorithm":"m.megolm.v1.aes-sha2","ciphertext":"SECRET_CIPHER","session_id":"sess1"}`),
+		Content:         jsontext.Value(`{"algorithm":"m.megolm.v1.aes-sha2","ciphertext":"SECRET_CIPHER","session_id":"sess1"}`),
 		DecryptedType:   "m.room.message",
-		Decrypted:       json.RawMessage(`{"msgtype":"m.text","body":"TOP SECRET"}`),
+		Decrypted:       jsontext.Value(`{"msgtype":"m.text","body":"TOP SECRET"}`),
 		MegolmSessionID: "sess1",
 		StickyDuration:  jsontime.MS(5 * time.Minute),
-		Unsigned:        json.RawMessage(`{"m.relations":{"m.replace":{"event_id":"$edit"}},"redacted_because":{"event_id":"$red1","sender":"@alice:x.org"}}`),
+		Unsigned:        jsontext.Value(`{"m.relations":{"m.replace":{"event_id":"$edit"}},"redacted_because":{"event_id":"$red1","sender":"@alice:x.org"}}`),
 		RedactedBy:      "$red1",
 	})
 	src := s.GetMessageSource(context.Background(), "!room:x.org", "$enc")
@@ -130,8 +130,8 @@ func TestMessageSourceRedactedStripsContentAndDecryptedPayload(t *testing.T) {
 		Sender:    "@alice:x.org",
 		Type:      "m.room.message",
 		Timestamp: ts,
-		Content:   json.RawMessage(`{"msgtype":"m.text","body":"deleted text"}`),
-		Unsigned:  json.RawMessage(`{"prev_content":{"body":"old"}}`),
+		Content:   jsontext.Value(`{"msgtype":"m.text","body":"deleted text"}`),
+		Unsigned:  jsontext.Value(`{"prev_content":{"body":"old"}}`),
 	})
 	s.eventCache.Put(3, &database.Event{
 		RowID:     3,
@@ -140,7 +140,7 @@ func TestMessageSourceRedactedStripsContentAndDecryptedPayload(t *testing.T) {
 		Sender:    "@mod:x.org",
 		Type:      "m.room.redaction",
 		Timestamp: redTs,
-		Content:   json.RawMessage(`{"redacts":"$plain","reason":"spam"}`),
+		Content:   jsontext.Value(`{"redacts":"$plain","reason":"spam"}`),
 	})
 	s.markCachedEventRedacted("$plain", "$red2")
 	src = s.GetMessageSource(context.Background(), "!room:x.org", "$plain")
@@ -165,7 +165,7 @@ func TestMessageSourceRedactedStripsContentAndDecryptedPayload(t *testing.T) {
 		Type:       "m.room.member",
 		StateKey:   &stateKey,
 		Timestamp:  ts,
-		Content:    json.RawMessage(`{"membership":"join","displayname":"Bad Name","avatar_url":"mxc://x.org/a","join_authorised_via_users_server":"@admin:x.org","third_party_invite":{"display_name":"Hidden","signed":{"mxid":"@bob:x.org"}}}`),
+		Content:    jsontext.Value(`{"membership":"join","displayname":"Bad Name","avatar_url":"mxc://x.org/a","join_authorised_via_users_server":"@admin:x.org","third_party_invite":{"display_name":"Hidden","signed":{"mxid":"@bob:x.org"}}}`),
 		RedactedBy: "$red3",
 	})
 	src = s.GetMessageSource(context.Background(), "!room:x.org", "$mem")
@@ -188,23 +188,23 @@ func TestMessageSourceShowsLatestEdit(t *testing.T) {
 	s := &Service{eventCache: newEventLRU(16)}
 	s.eventCache.Put(1, &database.Event{
 		RowID: 1, ID: "$plain", RoomID: "!room:x.org", Sender: "@alice:x.org", Type: "m.room.message",
-		Content:       json.RawMessage(`{"msgtype":"m.text","body":"OLD","m.relates_to":{"m.in_reply_to":{"event_id":"$parent"}}}`),
+		Content:       jsontext.Value(`{"msgtype":"m.text","body":"OLD","m.relates_to":{"m.in_reply_to":{"event_id":"$parent"}}}`),
 		LastEditRowID: 2,
 	})
 	s.eventCache.Put(2, &database.Event{
 		RowID: 2, ID: "$edit", RoomID: "!room:x.org", Sender: "@alice:x.org", Type: "m.room.message",
-		Content: json.RawMessage(`{"body":"* NEW","m.new_content":{"msgtype":"m.text","body":"NEW"},"m.relates_to":{"rel_type":"m.replace","event_id":"$plain"}}`),
+		Content: jsontext.Value(`{"body":"* NEW","m.new_content":{"msgtype":"m.text","body":"NEW"},"m.relates_to":{"rel_type":"m.replace","event_id":"$plain"}}`),
 	})
 	s.eventCache.Put(3, &database.Event{
 		RowID: 3, ID: "$enc", RoomID: "!room:x.org", Sender: "@alice:x.org", Type: "m.room.encrypted",
-		Content:       json.RawMessage(`{"algorithm":"m.megolm.v1.aes-sha2","ciphertext":"CIPHER"}`),
-		DecryptedType: "m.room.message", Decrypted: json.RawMessage(`{"msgtype":"m.text","body":"OLD"}`),
+		Content:       jsontext.Value(`{"algorithm":"m.megolm.v1.aes-sha2","ciphertext":"CIPHER"}`),
+		DecryptedType: "m.room.message", Decrypted: jsontext.Value(`{"msgtype":"m.text","body":"OLD"}`),
 		LastEditRowID: 4,
 	})
 	s.eventCache.Put(4, &database.Event{
 		RowID: 4, ID: "$encedit", RoomID: "!room:x.org", Sender: "@alice:x.org", Type: "m.room.encrypted",
 		DecryptedType: "m.room.message",
-		Decrypted:     json.RawMessage(`{"body":"* NEW","m.new_content":{"msgtype":"m.text","body":"NEW"},"m.relates_to":{"rel_type":"m.replace","event_id":"$enc"}}`),
+		Decrypted:     jsontext.Value(`{"body":"* NEW","m.new_content":{"msgtype":"m.text","body":"NEW"},"m.relates_to":{"rel_type":"m.replace","event_id":"$enc"}}`),
 	})
 
 	src := s.GetMessageSource(context.Background(), "!room:x.org", "$plain")

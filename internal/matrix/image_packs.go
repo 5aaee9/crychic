@@ -7,7 +7,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"hash/maphash"
 	"maps"
 	"slices"
@@ -32,7 +32,7 @@ type imagePackCacheKey struct {
 }
 
 type imagePackCacheEntry struct {
-	raw     json.RawMessage
+	raw     jsontext.Value
 	content *imagePackContent
 }
 
@@ -46,7 +46,7 @@ type imagePackCache struct {
 	cache *lruCache[imagePackCacheKey, imagePackCacheEntry]
 }
 
-func (c *imagePackCache) parse(raw json.RawMessage, usage string) *imagePackContent {
+func (c *imagePackCache) parse(raw jsontext.Value, usage string) *imagePackContent {
 	if len(raw) == 0 {
 		return nil
 	}
@@ -97,7 +97,7 @@ func roomImagePackEvents(events []*database.Event) map[roomImagePackKey]*databas
 	return packs
 }
 
-func (s *Service) cachedImagePackAccountData(ctx context.Context, stable, legacy event.Type) json.RawMessage {
+func (s *Service) cachedImagePackAccountData(ctx context.Context, stable, legacy event.Type) jsontext.Value {
 	if s.client.Account == nil {
 		return nil
 	}

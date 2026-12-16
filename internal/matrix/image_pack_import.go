@@ -5,10 +5,10 @@ package matrix
 
 import (
 	"archive/zip"
-	"bytes"
 	"context"
 	"crypto/rand"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -55,7 +55,7 @@ type ImagePackPreviewImage struct {
 type ImagePackImport struct {
 	roomID   id.RoomID
 	stateKey string
-	manifest json.RawMessage
+	manifest jsontext.Value
 	media    map[string]packImportMedia
 	fields   []packMediaField
 	preview  ImagePackImportPreview
@@ -89,7 +89,7 @@ func (s *Service) CanImportImagePack(ctx context.Context, roomID id.RoomID) bool
 }
 
 func (s *Service) fetchRoomImagePack(ctx context.Context, roomID id.RoomID, key string) (map[string]any, error) {
-	var raw json.RawMessage
+	var raw jsontext.Value
 	err := s.client.Client.StateEvent(ctx, roomID, stateImagePack, key, &raw)
 	if errors.Is(err, mautrix.MNotFound) {
 		err = s.client.Client.StateEvent(ctx, roomID, stateRoomEmotes, key, &raw)
@@ -195,7 +195,7 @@ func (s *Service) ImportImagePackWithProgress(ctx context.Context, staged *Image
 	return ImagePackImportResult{RoomID: staged.roomID, StateKey: staged.stateKey, EventID: resp.EventID}, nil
 }
 
-func (s *Service) uploadImagePack(ctx context.Context, staged *ImagePackImport, report func(ImagePackUploadProgress)) (json.RawMessage, error) {
+func (s *Service) uploadImagePack(ctx context.Context, staged *ImagePackImport, report func(ImagePackUploadProgress)) (jsontext.Value, error) {
 	if s.media == nil {
 		return nil, ErrClientUnavailable
 	}
@@ -384,15 +384,23 @@ func readImagePackZIP(ctx context.Context, filename string) (*ImagePackImport, m
 
 func decodeImagePackDocument(raw []byte) (map[string]any, error) {
 	var doc map[string]any
-	decoder := json.NewDecoder(bytes.NewReader(raw))
-	decoder.UseNumber()
-	if err := decoder.Decode(&doc); err != nil || doc == nil {
+	if err := json.Unmarshal(raw, &doc, json.WithUnmarshalers(json.UnmarshalFromFunc(func(dec *jsontext.Decoder, value *any) error {
+		if dec.PeekKind() != '0' {
+			return errors.ErrUnsupported
+		}
+		raw, err := dec.ReadValue()
+		if err != nil {
+			return err
+		}
+		*value = raw.Clone()
+		return nil
+	}))); err != nil || doc == nil {
 		return nil, ErrImagePackInvalid
 	}
 	return doc, nil
 }
 
-func (p *ImagePackImport) publishContent(media map[string]string) (json.RawMessage, error) {
+func (p *ImagePackImport) publishContent(media map[string]string) (jsontext.Value, error) {
 	doc, err := decodeImagePackDocument(p.manifest)
 	if err != nil {
 		return nil, err

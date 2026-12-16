@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -203,7 +204,7 @@ func TestInvitePermissionSyncAndLocalDBLoad(t *testing.T) {
 	ctx := context.Background()
 
 	// Seed local hicli DB with m.invite_permission_config and verify startup load.
-	if _, err := svc.client.DB.AccountData.Put(ctx, inviteSelf, accountDataInvitePermissionConfig, json.RawMessage(`{"default_action":"block"}`)); err != nil {
+	if _, err := svc.client.DB.AccountData.Put(ctx, inviteSelf, accountDataInvitePermissionConfig, jsontext.Value(`{"default_action":"block"}`)); err != nil {
 		t.Fatalf("put local account data: %v", err)
 	}
 	svc.loadInvitePermissionConfig(ctx)
@@ -216,7 +217,7 @@ func TestInvitePermissionSyncAndLocalDBLoad(t *testing.T) {
 	// Unrelated account data sync must leave BlockInvites unchanged.
 	svc.applySyncComplete(&jsoncmd.SyncComplete{
 		AccountData: map[event.Type]*database.AccountData{
-			{Type: "m.direct", Class: event.AccountDataEventType}: {Content: json.RawMessage(`{}`)},
+			{Type: "m.direct", Class: event.AccountDataEventType}: {Content: jsontext.Value(`{}`)},
 		},
 	})
 	svc.store.WithRLock(func(st *state.Store) {
@@ -228,7 +229,7 @@ func TestInvitePermissionSyncAndLocalDBLoad(t *testing.T) {
 	// Sync update removing default_action turns BlockInvites off.
 	svc.applySyncComplete(&jsoncmd.SyncComplete{
 		AccountData: map[event.Type]*database.AccountData{
-			accountDataInvitePermissionConfig: {Content: json.RawMessage(`{}`)},
+			accountDataInvitePermissionConfig: {Content: jsontext.Value(`{}`)},
 		},
 	})
 	svc.store.WithRLock(func(st *state.Store) {
@@ -240,7 +241,7 @@ func TestInvitePermissionSyncAndLocalDBLoad(t *testing.T) {
 	// Sync update with default_action=block turns BlockInvites back on.
 	svc.applySyncComplete(&jsoncmd.SyncComplete{
 		AccountData: map[event.Type]*database.AccountData{
-			accountDataInvitePermissionConfig: {Content: json.RawMessage(`{"default_action":"block","extra":1}`)},
+			accountDataInvitePermissionConfig: {Content: jsontext.Value(`{"default_action":"block","extra":1}`)},
 		},
 	})
 	svc.store.WithRLock(func(st *state.Store) {

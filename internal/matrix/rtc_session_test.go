@@ -6,7 +6,7 @@ package matrix
 import (
 	"crychic/internal/matrix/rtcwire"
 
-	"encoding/json"
+	"encoding/json/v2"
 	"testing"
 	"time"
 

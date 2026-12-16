@@ -5,7 +5,7 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -40,8 +40,8 @@ func TestUpdateAccountData(t *testing.T) {
 	ctx := context.Background()
 
 	getStatus, getBody = http.StatusNotFound, `{"errcode":"M_NOT_FOUND"}`
-	var seen json.RawMessage
-	err = svc.updateAccountData(ctx, "x.test", func(existing json.RawMessage) (any, bool, error) {
+	var seen jsontext.Value
+	err = svc.updateAccountData(ctx, "x.test", func(existing jsontext.Value) (any, bool, error) {
 		seen = existing
 		return map[string]int{"n": 1}, true, nil
 	})
@@ -50,7 +50,7 @@ func TestUpdateAccountData(t *testing.T) {
 	}
 
 	getStatus, getBody = http.StatusOK, `{"n":1}`
-	err = svc.updateAccountData(ctx, "x.test", func(existing json.RawMessage) (any, bool, error) {
+	err = svc.updateAccountData(ctx, "x.test", func(existing jsontext.Value) (any, bool, error) {
 		seen = existing
 		return nil, false, nil
 	})
@@ -60,7 +60,7 @@ func TestUpdateAccountData(t *testing.T) {
 
 	getStatus, getBody = http.StatusForbidden, `{"errcode":"M_FORBIDDEN"}`
 	called := false
-	err = svc.updateAccountData(ctx, "x.test", func(json.RawMessage) (any, bool, error) {
+	err = svc.updateAccountData(ctx, "x.test", func(jsontext.Value) (any, bool, error) {
 		called = true
 		return nil, true, nil
 	})

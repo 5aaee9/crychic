@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"cmp"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"slices"
 	"strings"
@@ -45,7 +46,7 @@ func extensibleText(c *event.ExtensibleTextContainer) string {
 }
 
 // parseBotCommandDescription validates the schema and binds the command to its sender.
-func parseBotCommandDescription(sender id.UserID, stateKey string, content json.RawMessage) (*cmdschema.EventContent, bool) {
+func parseBotCommandDescription(sender id.UserID, stateKey string, content jsontext.Value) (*cmdschema.EventContent, bool) {
 	if sender == "" || len(content) == 0 {
 		return nil, false
 	}

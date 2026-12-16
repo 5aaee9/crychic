@@ -6,7 +6,8 @@ package matrix
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"time"
 
@@ -28,7 +29,7 @@ const (
 // that is present with an unrecognised value parses as off, as Matrix v1.20
 // requires, so later resolution only sees known values.
 func parseMediaPreviewConfig(raw []byte) state.MediaPreviewConfig {
-	var obj map[string]json.RawMessage
+	var obj map[string]jsontext.Value
 	if len(raw) == 0 || json.Unmarshal(raw, &obj) != nil {
 		return state.MediaPreviewConfig{}
 	}
@@ -38,7 +39,7 @@ func parseMediaPreviewConfig(raw []byte) state.MediaPreviewConfig {
 	}
 }
 
-func parseMediaPreviewValue(obj map[string]json.RawMessage, key string, allowPrivate bool) state.MediaPreviewValue {
+func parseMediaPreviewValue(obj map[string]jsontext.Value, key string, allowPrivate bool) state.MediaPreviewValue {
 	raw, ok := obj[key]
 	if !ok {
 		return state.MediaPreviewUnset
@@ -91,11 +92,11 @@ func mediaPreviewsAllowed(v state.MediaPreviewValue, rule event.JoinRule) bool {
 
 // buildMediaPreviewConfig sets or, for the unset value, removes key while
 // keeping every other field of the existing content.
-func buildMediaPreviewConfig(existing []byte, key string, v state.MediaPreviewValue) map[string]json.RawMessage {
-	content := make(map[string]json.RawMessage)
+func buildMediaPreviewConfig(existing []byte, key string, v state.MediaPreviewValue) map[string]jsontext.Value {
+	content := make(map[string]jsontext.Value)
 	if len(existing) > 0 {
 		if err := json.Unmarshal(existing, &content); err != nil || content == nil {
-			content = make(map[string]json.RawMessage)
+			content = make(map[string]jsontext.Value)
 		}
 	}
 	if v == state.MediaPreviewUnset {
@@ -327,7 +328,7 @@ func (s *Service) setMediaPreview(ctx context.Context, roomID id.RoomID, key str
 	s.mediaPreviewMu.Lock()
 	defer s.mediaPreviewMu.Unlock()
 	cli := s.client.Client
-	var existing json.RawMessage
+	var existing jsontext.Value
 	for _, name := range msc.MediaPreviewConfig.Reads() {
 		var err error
 		if roomID == "" {

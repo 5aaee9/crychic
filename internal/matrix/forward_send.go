@@ -6,7 +6,8 @@ package matrix
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"strings"
 
 	"crychic/internal/hicli/database"
@@ -27,10 +28,10 @@ var forwardKeyNames = append(msc.Forwarded.Reads(), msc.ForwardedMetadata.Reads(
 type forwardSource struct {
 	// EvtType and Content are the message's type and content, decrypted.
 	EvtType string
-	Content json.RawMessage
+	Content jsontext.Value
 	// NewContent is m.new_content of the message's latest edit, nil when it
 	// has none.
-	NewContent json.RawMessage
+	NewContent jsontext.Value
 	// IsReply is whether the message is a reply, so its content may carry a
 	// legacy reply fallback.
 	IsReply bool
@@ -52,7 +53,7 @@ type newForwardObject struct {
 	RoomAvatarURL  id.ContentURIString `json:"room_avatar_url,omitempty"`
 	Sender         id.UserID           `json:"sender,omitempty"`
 	OriginServerTS int64               `json:"origin_server_ts,omitzero"`
-	Content        json.RawMessage     `json:"content"`
+	Content        jsontext.Value      `json:"content"`
 }
 
 // builtForward is a forward ready to send, before its text fallback.
@@ -60,9 +61,9 @@ type builtForward struct {
 	// EvtType is the type the forward is sent as.
 	EvtType string
 	// Inner is the forward object's content.
-	Inner json.RawMessage
+	Inner jsontext.Value
 	// Top is the event's top-level content, holding the forward object.
-	Top map[string]json.RawMessage
+	Top map[string]jsontext.Value
 	// Attribution is the forward object's valid attribution fields.
 	Attribution *state.Forward
 	// Copied is whether the forward object was copied from a forward.
@@ -80,7 +81,7 @@ func buildForward(src forwardSource) (builtForward, error) {
 		// Forwards cannot be edited, so edits of one are ignored.
 		src.NewContent = nil
 	}
-	var fwd json.RawMessage
+	var fwd jsontext.Value
 	switch {
 	case isFwd && obj.hasContent && validForwardContent(src.EvtType, gjson.ParseBytes(obj.env.Content)):
 		fwd, b.Inner = bytes.TrimSpace(obj.raw), obj.env.Content
@@ -89,7 +90,7 @@ func buildForward(src forwardSource) (builtForward, error) {
 		if err != nil {
 			return b, err
 		}
-		var fields map[string]json.RawMessage
+		fields := make(map[string]jsontext.Value)
 		if err := json.Unmarshal(obj.raw, &fields); err != nil {
 			return b, err
 		}
@@ -132,8 +133,8 @@ func buildForward(src forwardSource) (builtForward, error) {
 // originalContent is the content of src to forward: with its latest edit
 // applied, without forward keys and without a legacy reply fallback, and
 // otherwise unchanged. Content that needs none of these keeps its bytes.
-func originalContent(src forwardSource) (json.RawMessage, error) {
-	var content map[string]json.RawMessage
+func originalContent(src forwardSource) (jsontext.Value, error) {
+	var content map[string]jsontext.Value
 	if json.Unmarshal(src.Content, &content) != nil || content == nil {
 		return nil, ErrCannotForward
 	}
@@ -166,8 +167,8 @@ func originalContent(src forwardSource) (json.RawMessage, error) {
 
 // applyEdit is content replaced by newContent, an edit's m.new_content,
 // keeping the m.relates_to of content as the spec requires.
-func applyEdit(content map[string]json.RawMessage, newContent json.RawMessage) (map[string]json.RawMessage, error) {
-	var edited map[string]json.RawMessage
+func applyEdit(content map[string]jsontext.Value, newContent jsontext.Value) (map[string]jsontext.Value, error) {
+	var edited map[string]jsontext.Value
 	if json.Unmarshal(newContent, &edited) != nil || edited == nil {
 		return nil, ErrCannotForward
 	}
@@ -180,7 +181,7 @@ func applyEdit(content map[string]json.RawMessage, newContent json.RawMessage) (
 
 // stripReplyFallback removes a legacy reply fallback from the body and the
 // HTML formatted_body of content, reporting whether there was one.
-func stripReplyFallback(content map[string]json.RawMessage) (stripped bool, err error) {
+func stripReplyFallback(content map[string]jsontext.Value) (stripped bool, err error) {
 	replace := func(key string, trim func(string) string) error {
 		v, ok := forwardString(content[key])
 		if !ok || trim(v) == v {
@@ -206,15 +207,15 @@ func stripReplyFallback(content map[string]json.RawMessage) (stripped bool, err 
 // topLevel is the top-level content of a forward of inner with forward
 // object fwd: inner without its relations, mentions, edit and forward keys,
 // with empty mentions of its own and fwd under each written forward key.
-func topLevel(inner, fwd json.RawMessage) (map[string]json.RawMessage, error) {
-	var top map[string]json.RawMessage
+func topLevel(inner, fwd jsontext.Value) (map[string]jsontext.Value, error) {
+	top := make(map[string]jsontext.Value)
 	if err := json.Unmarshal(inner, &top); err != nil {
 		return nil, err
 	}
 	for _, k := range append([]string{"m.relates_to", "m.mentions", "m.new_content"}, forwardKeyNames...) {
 		delete(top, k)
 	}
-	top["m.mentions"] = json.RawMessage(`{}`)
+	top["m.mentions"] = jsontext.Value(`{}`)
 	for _, k := range msc.Forwarded.Writes() {
 		top[k] = fwd
 	}
@@ -223,11 +224,9 @@ func topLevel(inner, fwd json.RawMessage) (map[string]json.RawMessage, error) {
 
 // marshalVerbatim encodes v as JSON without escaping HTML characters, so
 // that raw values it holds keep their bytes.
-func marshalVerbatim(v any) (json.RawMessage, error) {
+func marshalVerbatim(v any) (jsontext.Value, error) {
 	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	if err := enc.Encode(v); err != nil {
+	if err := json.MarshalWrite(&buf, v, json.Deterministic(true)); err != nil {
 		return nil, err
 	}
 	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
@@ -268,7 +267,7 @@ func (s *Service) ForwardMessages(ctx context.Context, to, from id.RoomID, event
 // preparedForward is a forward ready to send.
 type preparedForward struct {
 	evtType event.Type
-	content map[string]json.RawMessage
+	content map[string]jsontext.Value
 }
 
 // prepareForward builds the forward of the message eventID in room from for
@@ -331,7 +330,7 @@ func forwardSourceOf(ev, edit *database.Event, room *database.Room) (forwardSour
 	}
 	src := forwardSource{
 		EvtType: ev.Type,
-		Content: json.RawMessage(ev.Content),
+		Content: jsontext.Value(ev.Content),
 		IsReply: ev.GetReplyTo() != "",
 		EventID: ev.ID,
 		RoomID:  ev.RoomID,
@@ -341,7 +340,7 @@ func forwardSourceOf(ev, edit *database.Event, room *database.Room) (forwardSour
 		src.OriginTS = ev.Timestamp.UnixMilli()
 	}
 	if ev.DecryptedType != "" {
-		src.EvtType, src.Content = ev.DecryptedType, json.RawMessage(ev.Decrypted)
+		src.EvtType, src.Content = ev.DecryptedType, jsontext.Value(ev.Decrypted)
 	}
 	if src.EvtType != event.EventMessage.Type && src.EvtType != event.EventSticker.Type {
 		return forwardSource{}, ErrCannotForward
@@ -353,7 +352,7 @@ func forwardSourceOf(ev, edit *database.Event, room *database.Room) (forwardSour
 		}
 		// An edit that cannot be decrypted shows the original, as on screen.
 		var c struct {
-			NewContent json.RawMessage `json:"m.new_content"`
+			NewContent jsontext.Value `json:"m.new_content"`
 		}
 		if len(content) > 0 && json.Unmarshal(content, &c) == nil && len(c.NewContent) > 0 && string(c.NewContent) != "null" {
 			src.NewContent = c.NewContent

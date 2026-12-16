@@ -7,7 +7,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/http"
@@ -176,7 +176,7 @@ func submitPhoneCode(ctx context.Context, hc *http.Client, v *ThreePIDValidation
 		ErrCode string `json:"errcode"`
 		Err     string `json:"error"`
 	}
-	_ = json.NewDecoder(resp.Body).Decode(&out)
+	_ = json.UnmarshalRead(resp.Body, &out)
 	switch {
 	case resp.StatusCode == http.StatusOK && out.Success:
 		return nil

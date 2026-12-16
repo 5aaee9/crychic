@@ -4,7 +4,7 @@
 package matrix
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -53,7 +53,7 @@ func TestSyncPrefetchesLinkPreviewsCardsWouldShow(t *testing.T) {
 	msg := func(row database.EventRowID, roomID id.RoomID, content string) *database.Event {
 		return &database.Event{
 			RowID: row, ID: id.EventID("$" + string(rune('a'+row))), RoomID: roomID, Sender: "@alice:example.org",
-			Type: "m.room.message", Timestamp: jsontime.UM(now), Content: json.RawMessage(content),
+			Type: "m.room.message", Timestamp: jsontime.UM(now), Content: jsontext.Value(content),
 		}
 	}
 	room := func(evts ...*database.Event) *jsoncmd.SyncRoom {

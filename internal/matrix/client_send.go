@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"strings"
 	"time"
@@ -138,7 +139,7 @@ func imagePackStickerContent(sticker state.CustomEmoji) map[string]any {
 	if body == "" {
 		body = "Sticker"
 	}
-	info := make(map[string]json.RawMessage)
+	info := make(map[string]jsontext.Value)
 	if sticker.ImageInfo != "" {
 		_ = json.Unmarshal([]byte(sticker.ImageInfo), &info)
 	} else {
@@ -157,7 +158,7 @@ func imagePackStickerContent(sticker state.CustomEmoji) map[string]any {
 		}
 	}
 	if info == nil {
-		info = make(map[string]json.RawMessage)
+		info = make(map[string]jsontext.Value)
 	}
 	return map[string]any{"body": body, "url": string(sticker.URL), "info": info}
 }

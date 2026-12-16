@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -126,16 +127,16 @@ func newIgnoreService(t *testing.T, hs http.Handler) *Service {
 	}
 	empty := ""
 	evts := []*database.Event{
-		{ID: "$carolfirst", Sender: "@carol:example.org", Type: "m.room.message", Content: json.RawMessage(`{"msgtype":"m.text","body":"first"}`)},
-		{ID: "$bobmsg", Sender: "@bob:example.org", Type: "m.room.message", Content: json.RawMessage(`{"msgtype":"m.text","body":"hi"}`)},
-		{ID: "$bobtopic", Sender: "@bob:example.org", Type: "m.room.topic", StateKey: &empty, Content: json.RawMessage(`{"topic":"t"}`)},
-		{ID: "$carolmsg", Sender: "@carol:example.org", Type: "m.room.message", Content: json.RawMessage(`{"msgtype":"m.text","body":"yo"}`)},
+		{ID: "$carolfirst", Sender: "@carol:example.org", Type: "m.room.message", Content: jsontext.Value(`{"msgtype":"m.text","body":"first"}`)},
+		{ID: "$bobmsg", Sender: "@bob:example.org", Type: "m.room.message", Content: jsontext.Value(`{"msgtype":"m.text","body":"hi"}`)},
+		{ID: "$bobtopic", Sender: "@bob:example.org", Type: "m.room.topic", StateKey: &empty, Content: jsontext.Value(`{"topic":"t"}`)},
+		{ID: "$carolmsg", Sender: "@carol:example.org", Type: "m.room.message", Content: jsontext.Value(`{"msgtype":"m.text","body":"yo"}`)},
 	}
 	var rowIDs []database.EventRowID
 	for i, ev := range evts {
 		ev.RoomID = ignoreRoom
 		ev.Timestamp = jsontime.UM(time.UnixMilli(1700000000000 + int64(i)))
-		ev.Unsigned = json.RawMessage(`{}`)
+		ev.Unsigned = jsontext.Value(`{}`)
 		ev.Reactions = map[string]int{}
 		rowID, err := db.Event.Upsert(ctx, ev)
 		if err != nil {
@@ -182,7 +183,7 @@ func TestIgnoreUserHidesMessagesAndUnignoreRestoresThem(t *testing.T) {
 	if got := timelineEventIDs(svc); !slices.Equal(got, []id.EventID{"$carolfirst", "$bobtopic", "$carolmsg"}) {
 		t.Fatalf("timeline after ignore = %v, want state event and other users kept", got)
 	}
-	var put map[string]json.RawMessage
+	var put map[string]jsontext.Value
 	if err := json.Unmarshal(hs.put, &put); err != nil {
 		t.Fatalf("bad PUT body %s: %v", hs.put, err)
 	}
@@ -232,7 +233,7 @@ func TestIgnoredUserListSync(t *testing.T) {
 	sync := func(content string) {
 		svc.applySyncComplete(&jsoncmd.SyncComplete{
 			AccountData: map[event.Type]*database.AccountData{
-				event.AccountDataIgnoredUserList: {Content: json.RawMessage(content)},
+				event.AccountDataIgnoredUserList: {Content: jsontext.Value(content)},
 			},
 		})
 	}
@@ -259,7 +260,7 @@ func TestIgnoredUserListSync(t *testing.T) {
 func TestLoadIgnoredUserListFiltersInitialTimeline(t *testing.T) {
 	svc := newHicliTestService(t, &ignoreHomeserver{})
 	ctx := context.Background()
-	if _, err := svc.client.DB.AccountData.Put(ctx, inviteSelf, event.AccountDataIgnoredUserList, json.RawMessage(`{"ignored_users":{"@bob:example.org":{}}}`)); err != nil {
+	if _, err := svc.client.DB.AccountData.Put(ctx, inviteSelf, event.AccountDataIgnoredUserList, jsontext.Value(`{"ignored_users":{"@bob:example.org":{}}}`)); err != nil {
 		t.Fatalf("put account data: %v", err)
 	}
 	svc.loadIgnoredUserList(ctx)

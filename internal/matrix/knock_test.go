@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"io"
 	"net/http"
 	"slices"
@@ -120,7 +121,7 @@ func memberEvent(userID id.UserID, ts int64, content string) *database.Event {
 	return &database.Event{
 		Type:      event.StateMember.Type,
 		StateKey:  &key,
-		Content:   json.RawMessage(content),
+		Content:   jsontext.Value(content),
 		Timestamp: jsontime.UM(time.UnixMilli(ts)),
 	}
 }

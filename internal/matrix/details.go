@@ -6,7 +6,8 @@ package matrix
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"net/url"
 	"slices"
 	"strings"
@@ -716,10 +717,7 @@ func decodeJSONForDisplay(raw []byte) any {
 
 func marshalPrettyJSON(v any) string {
 	var buf bytes.Buffer
-	enc := json.NewEncoder(&buf)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	if err := enc.Encode(v); err != nil {
+	if err := json.MarshalWrite(&buf, v, jsontext.WithIndent("  "), json.Deterministic(true)); err != nil {
 		return ""
 	}
 	return strings.TrimRight(buf.String(), "\n")
@@ -825,7 +823,7 @@ func (s *Service) GetMessageSource(ctx context.Context, roomID id.RoomID, eventI
 
 // editedContentForDisplay is content with the latest edit's m.new_content
 // applied, as the timeline shows it, or content when there is no usable edit.
-func (s *Service) editedContentForDisplay(ev *database.Event, evType string, content json.RawMessage) json.RawMessage {
+func (s *Service) editedContentForDisplay(ev *database.Event, evType string, content jsontext.Value) jsontext.Value {
 	if ev.LastEditRowID == 0 || (evType != event.EventMessage.Type && evType != event.EventSticker.Type) {
 		return content
 	}
@@ -838,9 +836,9 @@ func (s *Service) editedContentForDisplay(ev *database.Event, evType string, con
 		editRaw = edit.Decrypted
 	}
 	var e struct {
-		NewContent json.RawMessage `json:"m.new_content"`
+		NewContent jsontext.Value `json:"m.new_content"`
 	}
-	var orig map[string]json.RawMessage
+	var orig map[string]jsontext.Value
 	if json.Unmarshal(editRaw, &e) != nil || len(e.NewContent) == 0 || json.Unmarshal(content, &orig) != nil {
 		return content
 	}
@@ -896,7 +894,7 @@ func redactedContentForDisplay(evtType string, raw []byte) any {
 
 func (s *Service) redactedUnsignedEnvelope(ev *database.Event) map[string]any {
 	if len(ev.Unsigned) > 2 {
-		var unsigned map[string]json.RawMessage
+		var unsigned map[string]jsontext.Value
 		if err := json.Unmarshal(ev.Unsigned, &unsigned); err == nil {
 			if rb := bytes.TrimSpace(unsigned["redacted_because"]); len(rb) > 0 && string(rb) != "null" {
 				return map[string]any{"redacted_because": decodeJSONForDisplay(rb)}

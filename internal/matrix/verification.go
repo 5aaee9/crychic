@@ -5,7 +5,7 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"strings"
@@ -165,7 +165,7 @@ func (s *Service) dispatchVerificationEvent(ctx context.Context, evt *event.Even
 }
 
 // routeToDevice passes one to-device verification event to the helper.
-func (s *Service) routeToDevice(ctx context.Context, sender id.UserID, evtType event.Type, raw json.RawMessage) {
+func (s *Service) routeToDevice(ctx context.Context, sender id.UserID, evtType event.Type, raw jsontext.Value) {
 	if !isVerificationEventType(evtType) {
 		return
 	}
@@ -177,7 +177,7 @@ func (s *Service) routeToDevice(ctx context.Context, sender id.UserID, evtType e
 	s.dispatchVerificationEvent(ctx, evt)
 }
 
-func parseToDeviceEvent(sender id.UserID, evtType event.Type, raw json.RawMessage) (*event.Event, error) {
+func parseToDeviceEvent(sender id.UserID, evtType event.Type, raw jsontext.Value) (*event.Event, error) {
 	evtType.Class = event.ToDeviceEventType
 	evt := &event.Event{
 		Sender:  sender,

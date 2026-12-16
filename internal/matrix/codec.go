@@ -8,7 +8,7 @@ import (
 
 	"cmp"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"slices"
 	"strings"
 	"time"

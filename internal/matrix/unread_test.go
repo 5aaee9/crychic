@@ -5,7 +5,7 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	"maps"
 	"testing"
@@ -34,8 +34,8 @@ func TestQueryUnreadByThread(t *testing.T) {
 		}
 		evt := &database.Event{
 			RoomID: room, ID: evtID, Sender: sender, Type: "m.room.message",
-			Timestamp: jsontime.UM(time.Now()), Content: json.RawMessage(`{"msgtype":"m.text","body":"x"}`),
-			Unsigned: json.RawMessage("{}"), UnreadType: ut,
+			Timestamp: jsontime.UM(time.Now()), Content: jsontext.Value(`{"msgtype":"m.text","body":"x"}`),
+			Unsigned: jsontext.Value("{}"), UnreadType: ut,
 		}
 		if root != "" {
 			evt.RelatesTo, evt.RelationType = root, event.RelThread
@@ -131,8 +131,8 @@ func TestQueryUnreadGap(t *testing.T) {
 	for i, ut := range []database.UnreadType{database.UnreadTypeNormal, database.UnreadTypeNormal | database.UnreadTypeHighlight | database.UnreadTypeMention} {
 		rowID, err := db.Event.Upsert(ctx, &database.Event{
 			RoomID: room, ID: id.EventID(fmt.Sprintf("$e%d", i)), Sender: "@alice:example.org", Type: "m.room.message",
-			Timestamp: jsontime.UM(time.Now()), Content: json.RawMessage(`{"msgtype":"m.text","body":"x"}`),
-			Unsigned: json.RawMessage("{}"), UnreadType: ut,
+			Timestamp: jsontime.UM(time.Now()), Content: jsontext.Value(`{"msgtype":"m.text","body":"x"}`),
+			Unsigned: jsontext.Value("{}"), UnreadType: ut,
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -169,8 +169,8 @@ func TestFollowedThreads(t *testing.T) {
 		t.Helper()
 		evt := &database.Event{
 			RoomID: room, ID: evtID, Sender: sender, Type: "m.room.message",
-			Timestamp: jsontime.UM(time.Now()), Content: json.RawMessage(`{"msgtype":"m.text","body":"x"}`),
-			Unsigned: json.RawMessage("{}"),
+			Timestamp: jsontime.UM(time.Now()), Content: jsontext.Value(`{"msgtype":"m.text","body":"x"}`),
+			Unsigned: jsontext.Value("{}"),
 		}
 		if root != "" {
 			evt.RelatesTo, evt.RelationType = root, event.RelThread

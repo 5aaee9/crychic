@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -47,8 +48,8 @@ func appendSpaceReadEvent(t *testing.T, db *database.Database, roomID id.RoomID,
 		Sender:     "@alice:example.org",
 		Type:       "m.room.message",
 		Timestamp:  jsontime.UM(ts),
-		Content:    json.RawMessage(`{"msgtype":"m.text","body":"hi"}`),
-		Unsigned:   json.RawMessage(`{}`),
+		Content:    jsontext.Value(`{"msgtype":"m.text","body":"hi"}`),
+		Unsigned:   jsontext.Value(`{}`),
 		Reactions:  map[string]int{},
 		UnreadType: database.UnreadTypeNormal,
 	})

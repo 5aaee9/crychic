@@ -5,8 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"strconv"
 	"strings"
 
@@ -132,7 +132,7 @@ func ParseRawMessageContent(args string) (jsontext.Value, error) {
 	if strings.TrimSpace(args) == "" {
 		return nil, &CommandError{Kind: CmdErrUsage, Cmd: "rawmsg"}
 	}
-	var obj map[string]json.RawMessage
+	var obj map[string]jsontext.Value
 	if err := json.Unmarshal([]byte(args), &obj); err != nil {
 		return nil, &CommandError{Kind: CmdErrRawMsgJSON, Cmd: "rawmsg", Err: err}
 	}

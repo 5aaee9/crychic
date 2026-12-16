@@ -6,7 +6,8 @@ package matrix
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -28,13 +29,13 @@ import (
 type accountDataServer struct {
 	mu       sync.Mutex
 	order    []string
-	data     map[string]json.RawMessage
+	data     map[string]jsontext.Value
 	failType string
 }
 
 func newAccountDataServer(t *testing.T) (*accountDataServer, *mautrix.Client) {
 	t.Helper()
-	ads := &accountDataServer{data: map[string]json.RawMessage{}}
+	ads := &accountDataServer{data: map[string]jsontext.Value{}}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		const prefix = "/_matrix/client/v3/user/@alice:example.org/account_data/"
 		w.Header().Set("Content-Type", "application/json")

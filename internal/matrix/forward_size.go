@@ -4,7 +4,8 @@
 package matrix
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -29,7 +30,7 @@ const (
 // content, sent to roomID, encrypted when encrypted is set, fits within the
 // event size limit once the server has added its own fields. The estimate
 // errs on the large side, since json.Marshal escapes more than is sent.
-func checkForwardSize(encrypted bool, roomID id.RoomID, evtType event.Type, content map[string]json.RawMessage) error {
+func checkForwardSize(encrypted bool, roomID id.RoomID, evtType event.Type, content map[string]jsontext.Value) error {
 	raw, err := json.Marshal(content)
 	if err != nil {
 		return err

@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -35,7 +36,7 @@ func (s *Service) SendGallery(ctx context.Context, roomID id.RoomID, gallery Gal
 	return s.sendEventWithEcho(ctx, roomID, event.EventMessage, content)
 }
 
-func (s *Service) galleryContent(ctx context.Context, roomID id.RoomID, gallery Gallery, self id.UserID) (json.RawMessage, error) {
+func (s *Service) galleryContent(ctx context.Context, roomID id.RoomID, gallery Gallery, self id.UserID) (jsontext.Value, error) {
 	if len(gallery.Items) < 2 {
 		return nil, ErrInvalidGallery
 	}

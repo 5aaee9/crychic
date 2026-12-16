@@ -8,7 +8,8 @@ import (
 	"cmp"
 	"context"
 	"crypto/tls"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -80,9 +81,9 @@ func (e *ServerEndpoint) record(resp *http.Response, body []byte, err error) {
 		body = []byte(httpErr.ResponseBody)
 	}
 	body = bytes.TrimSpace(body)
-	var buf bytes.Buffer
-	if json.Indent(&buf, body, "", "  ") == nil {
-		e.Body = buf.String()
+	pretty := jsontext.Value(bytes.Clone(body))
+	if pretty.Indent(jsontext.WithIndent("  ")) == nil {
+		e.Body = string(pretty)
 	} else {
 		e.Body = string(body)
 	}

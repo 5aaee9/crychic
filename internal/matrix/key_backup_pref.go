@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"maps"
@@ -54,7 +55,7 @@ func (p keyBackupPrefs) resolve() state.KeyBackupPreference {
 // event, a missing key, or a value that is not a boolean records no choice.
 // invert maps true to off.
 func parseKeyBackupFlag(raw []byte, key string, invert bool) state.KeyBackupPreference {
-	var obj map[string]json.RawMessage
+	var obj map[string]jsontext.Value
 	if len(raw) == 0 || json.Unmarshal(raw, &obj) != nil {
 		return state.KeyBackupUnset
 	}
@@ -74,11 +75,11 @@ func parseKeyBackupFlag(raw []byte, key string, invert bool) state.KeyBackupPref
 
 // buildKeyBackupFlag sets key to value, keeping every other field of the
 // existing content.
-func buildKeyBackupFlag(existing []byte, key string, value bool) map[string]json.RawMessage {
-	content := make(map[string]json.RawMessage)
+func buildKeyBackupFlag(existing []byte, key string, value bool) map[string]jsontext.Value {
+	content := make(map[string]jsontext.Value)
 	if len(existing) > 0 {
 		if err := json.Unmarshal(existing, &content); err != nil || content == nil {
-			content = make(map[string]json.RawMessage)
+			content = make(map[string]jsontext.Value)
 		}
 	}
 	raw, _ := json.Marshal(value)
@@ -185,11 +186,11 @@ func (s *Service) SetKeyBackupPref(ctx context.Context, enabled bool) error {
 	defer s.keyBackupPrefMu.Unlock()
 
 	forms := msc.KeyBackup.Writes()
-	written := make([]map[string]json.RawMessage, len(forms))
+	written := make([]map[string]jsontext.Value, len(forms))
 	errs := make([]error, len(forms))
 	for i, form := range forms {
 		key, invert := keyBackupFlag(form)
-		errs[i] = s.updateAccountData(ctx, form, func(existing json.RawMessage) (any, bool, error) {
+		errs[i] = s.updateAccountData(ctx, form, func(existing jsontext.Value) (any, bool, error) {
 			written[i] = buildKeyBackupFlag(existing, key, enabled != invert)
 			return written[i], true, nil
 		})

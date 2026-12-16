@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"net/http"
@@ -173,7 +174,7 @@ func TestRecordEmojiUseCoalescesAndMergesRemoteContent(t *testing.T) {
 	hs.stored = []byte(remote)
 	hs.mu.Unlock()
 	svc.applySyncComplete(&jsoncmd.SyncComplete{AccountData: map[event.Type]*database.AccountData{
-		accountDataRecentEmoji: {Content: json.RawMessage(remote)},
+		accountDataRecentEmoji: {Content: jsontext.Value(remote)},
 	}})
 	if got, want := accountRecentEmoji(svc), []string{"👍", "🔥", "🎉", "x-future"}; !slices.Equal(got, want) {
 		t.Fatalf("state after remote sync = %v, want %v", got, want)
@@ -265,7 +266,7 @@ func TestRecentEmojiLocalDBLoadAndClearState(t *testing.T) {
 		_, _ = io.WriteString(w, "{}")
 	}))
 	ctx := context.Background()
-	if _, err := svc.client.DB.AccountData.Put(ctx, inviteSelf, accountDataRecentEmoji, json.RawMessage(`{"recent_emoji":[{"emoji":"🚀","total":1}]}`)); err != nil {
+	if _, err := svc.client.DB.AccountData.Put(ctx, inviteSelf, accountDataRecentEmoji, jsontext.Value(`{"recent_emoji":[{"emoji":"🚀","total":1}]}`)); err != nil {
 		t.Fatal(err)
 	}
 	svc.loadRecentEmoji(ctx)

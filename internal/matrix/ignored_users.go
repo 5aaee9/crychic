@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"math"
 	"slices"
 
@@ -29,7 +30,7 @@ func parseIgnoredUsers(raw []byte) []id.UserID {
 		return nil
 	}
 	var content struct {
-		IgnoredUsers map[id.UserID]json.RawMessage `json:"ignored_users"`
+		IgnoredUsers map[id.UserID]jsontext.Value `json:"ignored_users"`
 	}
 	if err := json.Unmarshal(raw, &content); err != nil {
 		return nil
@@ -47,30 +48,30 @@ func parseIgnoredUsers(raw []byte) []id.UserID {
 // buildIgnoredUserList adds or removes userID in m.ignored_user_list content,
 // keeping other users' per-user objects and unknown top-level keys untouched.
 // changed is false when the list already has the requested state.
-func buildIgnoredUserList(existing []byte, userID id.UserID, ignore bool) (content map[string]json.RawMessage, users []id.UserID, changed bool, err error) {
-	content = make(map[string]json.RawMessage)
+func buildIgnoredUserList(existing []byte, userID id.UserID, ignore bool) (content map[string]jsontext.Value, users []id.UserID, changed bool, err error) {
+	content = make(map[string]jsontext.Value)
 	if len(existing) > 0 {
 		if err := json.Unmarshal(existing, &content); err != nil {
 			return nil, nil, false, err
 		}
 		if content == nil {
-			content = make(map[string]json.RawMessage)
+			content = make(map[string]jsontext.Value)
 		}
 	}
-	list := make(map[id.UserID]json.RawMessage)
+	list := make(map[id.UserID]jsontext.Value)
 	if raw, ok := content[ignoredUsersKey]; ok && string(raw) != "null" {
 		if err := json.Unmarshal(raw, &list); err != nil {
 			return nil, nil, false, err
 		}
 		if list == nil {
-			list = make(map[id.UserID]json.RawMessage)
+			list = make(map[id.UserID]jsontext.Value)
 		}
 	}
 	_, present := list[userID]
 	if present != ignore {
 		changed = true
 		if ignore {
-			list[userID] = json.RawMessage(`{}`)
+			list[userID] = jsontext.Value(`{}`)
 		} else {
 			delete(list, userID)
 		}
@@ -285,7 +286,7 @@ func (s *Service) setUserIgnored(ctx context.Context, userID id.UserID, ignore b
 	defer s.ignoreMu.Unlock()
 
 	var users []id.UserID
-	err := s.updateAccountData(ctx, event.AccountDataIgnoredUserList.Type, func(existing json.RawMessage) (any, bool, error) {
+	err := s.updateAccountData(ctx, event.AccountDataIgnoredUserList.Type, func(existing jsontext.Value) (any, bool, error) {
 		content, list, changed, err := buildIgnoredUserList(existing, userID, ignore)
 		users = list
 		return content, changed, err

@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"io"
 	"net/http"
 	"reflect"
@@ -211,14 +212,14 @@ func TestMediaPreviewSyncAndLocalDB(t *testing.T) {
 
 	stable := event.Type{Type: "m.media_preview_config", Class: event.AccountDataEventType}
 	unstable := event.Type{Type: "io.element.msc4278.media_preview_config", Class: event.AccountDataEventType}
-	if _, err := svc.client.DB.AccountData.Put(ctx, inviteSelf, unstable, json.RawMessage(`{"media_previews":"off","invite_avatars":"off"}`)); err != nil {
+	if _, err := svc.client.DB.AccountData.Put(ctx, inviteSelf, unstable, jsontext.Value(`{"media_previews":"off","invite_avatars":"off"}`)); err != nil {
 		t.Fatal(err)
 	}
 	svc.loadMediaPreviewConfig(ctx)
 	svc.applySyncComplete(&jsoncmd.SyncComplete{
 		Rooms: map[id.RoomID]*jsoncmd.SyncRoom{
 			room: {AccountData: map[event.Type]*database.AccountData{
-				unstable: {Content: json.RawMessage(`{"media_previews":"on"}`)},
+				unstable: {Content: jsontext.Value(`{"media_previews":"on"}`)},
 			}},
 		},
 	})
@@ -235,13 +236,13 @@ func TestMediaPreviewSyncAndLocalDB(t *testing.T) {
 	svc.applySyncComplete(&jsoncmd.SyncComplete{
 		Rooms: map[id.RoomID]*jsoncmd.SyncRoom{
 			room: {AccountData: map[event.Type]*database.AccountData{
-				stable:   {Content: json.RawMessage(`{}`)},
-				unstable: {Content: json.RawMessage(`{"media_previews":"off"}`)},
+				stable:   {Content: jsontext.Value(`{}`)},
+				unstable: {Content: jsontext.Value(`{"media_previews":"off"}`)},
 			}},
 		},
 		AccountData: map[event.Type]*database.AccountData{
-			stable:   {Content: json.RawMessage(`{"media_previews":"on"}`)},
-			unstable: {Content: json.RawMessage(`{"invite_avatars":"off"}`)},
+			stable:   {Content: jsontext.Value(`{"media_previews":"on"}`)},
+			unstable: {Content: jsontext.Value(`{"invite_avatars":"off"}`)},
 		},
 	})
 	if !svc.ShouldShowInviteAvatars() {
@@ -250,11 +251,11 @@ func TestMediaPreviewSyncAndLocalDB(t *testing.T) {
 	if !svc.ShouldShowMediaPreview(room) {
 		t.Fatal("room without override should follow global on")
 	}
-	if _, err := svc.client.DB.AccountData.Put(ctx, inviteSelf, stable, json.RawMessage(`{}`)); err != nil {
+	if _, err := svc.client.DB.AccountData.Put(ctx, inviteSelf, stable, jsontext.Value(`{}`)); err != nil {
 		t.Fatal(err)
 	}
 	svc.applySyncComplete(&jsoncmd.SyncComplete{AccountData: map[event.Type]*database.AccountData{
-		unstable: {Content: json.RawMessage(`{"invite_avatars":"off"}`)},
+		unstable: {Content: jsontext.Value(`{"invite_avatars":"off"}`)},
 	}})
 	if !svc.ShouldShowInviteAvatars() {
 		t.Fatal("unstable delta overrode stored stable config")

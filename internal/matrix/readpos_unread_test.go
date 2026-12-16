@@ -5,7 +5,7 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"testing"
 	"time"
 
@@ -67,7 +67,7 @@ func TestSyncFullyReadMarkerAdvancesReadPosition(t *testing.T) {
 	syncMarker := func(evID id.EventID) state.ReadPosition {
 		svc.applySyncComplete(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{
 			rid: {AccountData: map[event.Type]*database.AccountData{
-				event.AccountDataFullyRead: {Content: json.RawMessage(`{"event_id":"` + string(evID) + `"}`)},
+				event.AccountDataFullyRead: {Content: jsontext.Value(`{"event_id":"` + string(evID) + `"}`)},
 			}},
 		}})
 		var pos state.ReadPosition

@@ -4,7 +4,8 @@
 package matrix
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"slices"
 	"testing"
 
@@ -23,15 +24,15 @@ const (
 // top-level content with the fallback applied.
 func fallbackOf(t *testing.T, evtType, content string, fw *state.Forward, labels forwardLabels) map[string]any {
 	t.Helper()
-	fwd, err := marshalVerbatim(newForwardObject{Content: json.RawMessage(content)})
+	fwd, err := marshalVerbatim(newForwardObject{Content: jsontext.Value(content)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	top, err := topLevel(json.RawMessage(content), fwd)
+	top, err := topLevel(jsontext.Value(content), fwd)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := applyForwardFallback(evtType, top, json.RawMessage(content), fw, labels); err != nil {
+	if err := applyForwardFallback(evtType, top, jsontext.Value(content), fw, labels); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := marshalVerbatim(top)

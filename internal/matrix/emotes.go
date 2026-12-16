@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"slices"
@@ -293,7 +294,7 @@ func (s *Service) updateWatchedImagePacks(ctx context.Context, roomID id.RoomID,
 	}
 	s.imagePackWatchMu.Lock()
 	defer s.imagePackWatchMu.Unlock()
-	return s.updateAccountData(ctx, accountDataImagePackRooms.Type, func(raw json.RawMessage) (any, bool, error) {
+	return s.updateAccountData(ctx, accountDataImagePackRooms.Type, func(raw jsontext.Value) (any, bool, error) {
 		if len(raw) == 0 {
 			err := s.client.Client.GetAccountData(ctx, accountDataEmoteRooms.Type, &raw)
 			if err != nil && !errors.Is(err, mautrix.MNotFound) {
@@ -304,8 +305,8 @@ func (s *Service) updateWatchedImagePacks(ctx context.Context, roomID id.RoomID,
 	})
 }
 
-func changeImagePackReference(raw json.RawMessage, roomID id.RoomID, stateKey string, watched bool) (any, bool, error) {
-	doc := make(map[string]json.RawMessage)
+func changeImagePackReference(raw jsontext.Value, roomID id.RoomID, stateKey string, watched bool) (any, bool, error) {
+	doc := make(map[string]jsontext.Value)
 	if len(raw) != 0 {
 		if err := json.Unmarshal(raw, &doc); err != nil {
 			return nil, false, err
@@ -321,7 +322,7 @@ func changeImagePackReference(raw json.RawMessage, roomID id.RoomID, stateKey st
 		}
 	}
 	if refs.Rooms == nil {
-		refs.Rooms = make(map[id.RoomID]map[string]json.RawMessage)
+		refs.Rooms = make(map[id.RoomID]map[string]jsontext.Value)
 	}
 	roomRefs := refs.Rooms[roomID]
 	_, exists := roomRefs[stateKey]
@@ -330,10 +331,10 @@ func changeImagePackReference(raw json.RawMessage, roomID id.RoomID, stateKey st
 	}
 	if watched {
 		if roomRefs == nil {
-			roomRefs = make(map[string]json.RawMessage)
+			roomRefs = make(map[string]jsontext.Value)
 			refs.Rooms[roomID] = roomRefs
 		}
-		roomRefs[stateKey] = json.RawMessage("{}")
+		roomRefs[stateKey] = jsontext.Value("{}")
 	} else {
 		delete(roomRefs, stateKey)
 		if len(roomRefs) == 0 {

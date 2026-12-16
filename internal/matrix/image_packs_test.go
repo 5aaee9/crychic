@@ -4,7 +4,8 @@
 package matrix
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"net/http"
@@ -38,7 +39,7 @@ func TestImagePackSources(t *testing.T) {
 	setState := func(rid id.RoomID, typ event.Type, key, content string) database.EventRowID {
 		t.Helper()
 		next++
-		row, err := svc.client.DB.Event.Upsert(ctx, &database.Event{RoomID: rid, ID: id.EventID(fmt.Sprintf("$event%d", next)), Sender: inviteSelf, Type: typ.Type, StateKey: &key, Timestamp: jsontime.UnixMilliNow(), Content: json.RawMessage(content), Unsigned: json.RawMessage("{}")})
+		row, err := svc.client.DB.Event.Upsert(ctx, &database.Event{RoomID: rid, ID: id.EventID(fmt.Sprintf("$event%d", next)), Sender: inviteSelf, Type: typ.Type, StateKey: &key, Timestamp: jsontime.UnixMilliNow(), Content: jsontext.Value(content), Unsigned: jsontext.Value("{}")})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -69,7 +70,7 @@ func TestImagePackSources(t *testing.T) {
 	setState(root, stateImagePack, "root", pack("root"))
 	setState(unseen, stateImagePack, "unseen", pack("unseen"))
 	setState(enabled, stateImagePack, "watched", pack("watched"))
-	if _, err := svc.client.DB.AccountData.Put(ctx, inviteSelf, accountDataImagePackRooms, json.RawMessage(`{"rooms":{"!enabled:example.org":{"watched":{}},"!parent:example.org":{"parent":{}},"!missing:example.org":{"gone":{}}}}`)); err != nil {
+	if _, err := svc.client.DB.AccountData.Put(ctx, inviteSelf, accountDataImagePackRooms, jsontext.Value(`{"rooms":{"!enabled:example.org":{"watched":{}},"!parent:example.org":{"parent":{}},"!missing:example.org":{"gone":{}}}}`)); err != nil {
 		t.Fatal(err)
 	}
 	packs := svc.GetStickerPacks(ctx, current)
@@ -111,7 +112,7 @@ func TestImagePackParsesFollowSourceChanges(t *testing.T) {
 		t.Helper()
 		next++
 		key := "pack"
-		row, err := svc.client.DB.Event.Upsert(ctx, &database.Event{RoomID: room, ID: id.EventID(fmt.Sprintf("$pack%d", next)), Sender: inviteSelf, Type: stateImagePack.Type, StateKey: &key, Timestamp: jsontime.UnixMilliNow(), Content: json.RawMessage(fmt.Sprintf(`{"images":{"wave":{"url":"mxc://example.org/%s"}}}`, media)), Unsigned: json.RawMessage("{}")})
+		row, err := svc.client.DB.Event.Upsert(ctx, &database.Event{RoomID: room, ID: id.EventID(fmt.Sprintf("$pack%d", next)), Sender: inviteSelf, Type: stateImagePack.Type, StateKey: &key, Timestamp: jsontime.UnixMilliNow(), Content: jsontext.Value(fmt.Sprintf(`{"images":{"wave":{"url":"mxc://example.org/%s"}}}`, media)), Unsigned: jsontext.Value("{}")})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -177,8 +178,8 @@ func TestImagePackWatchMigratesServerReferences(t *testing.T) {
 		t.Fatal(err)
 	}
 	var result struct {
-		Rooms     map[id.RoomID]map[string]json.RawMessage
-		Extension int
+		Rooms     map[id.RoomID]map[string]jsontext.Value `json:"rooms"`
+		Extension int                                     `json:"extension"`
 	}
 	if err := json.Unmarshal(written, &result); err != nil {
 		t.Fatal(err)
@@ -189,13 +190,13 @@ func TestImagePackWatchMigratesServerReferences(t *testing.T) {
 }
 
 func TestImagePackSendMetadataAndShortcodeDisambiguation(t *testing.T) {
-	pack := ParseImagePackForUsage(json.RawMessage(`{"images":{"wave":{"url":"mxc://example.org/cat","body":"Waving cat","info":{"w":24,"mimetype":"image/gif","is_animated":true,"nested":{"value":1}}},"alias":{"url":"mxc://example.org/cat"}}}`), "cats", "Cats", "sticker")
+	pack := ParseImagePackForUsage(jsontext.Value(`{"images":{"wave":{"url":"mxc://example.org/cat","body":"Waving cat","info":{"w":24,"mimetype":"image/gif","is_animated":true,"nested":{"value":1}}},"alias":{"url":"mxc://example.org/cat"}}}`), "cats", "Cats", "sticker")
 	if pack == nil || len(pack.Emojis) != 2 {
 		t.Fatalf("aliases lost: %+v", pack)
 	}
 	check := func(em state.CustomEmoji, want string) {
 		t.Helper()
-		got, err := json.Marshal(imagePackStickerContent(em))
+		got, err := json.Marshal(imagePackStickerContent(em), json.Deterministic(true))
 		if err != nil || string(got) != want {
 			t.Fatalf("payload=%s (%v), want %s", got, err, want)
 		}

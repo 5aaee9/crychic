@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"testing"
 	"time"
@@ -28,7 +29,7 @@ func mustBuildForward(t *testing.T, src forwardSource) builtForward {
 func newTestForwardSource(evtType, content string) forwardSource {
 	return forwardSource{
 		EvtType:  evtType,
-		Content:  json.RawMessage(content),
+		Content:  jsontext.Value(content),
 		EventID:  "$orig:x.org",
 		RoomID:   "!src:x.org",
 		Sender:   "@alice:x.org",
@@ -73,7 +74,7 @@ func TestBuildForwardObject(t *testing.T) {
 	}
 
 	// Absent metadata is left out rather than sent empty.
-	b = mustBuildForward(t, forwardSource{EvtType: event.EventMessage.Type, Content: json.RawMessage(`{"msgtype":"m.text","body":"hi"}`)})
+	b = mustBuildForward(t, forwardSource{EvtType: event.EventMessage.Type, Content: jsontext.Value(`{"msgtype":"m.text","body":"hi"}`)})
 	if got := string(b.Top["org.matrix.msc4553.forwarded"]); got != `{"content":{"msgtype":"m.text","body":"hi"}}` {
 		t.Fatalf("forward object = %s, want only content", got)
 	}
@@ -96,7 +97,7 @@ func TestBuildForwardTopLevel(t *testing.T) {
 		t.Errorf("top-level body = %s", got)
 	}
 	// Relations and mentions stay inside the content, which receivers ignore.
-	var inner map[string]json.RawMessage
+	var inner map[string]jsontext.Value
 	if err := json.Unmarshal(b.Inner, &inner); err != nil || inner["m.relates_to"] == nil || inner["m.mentions"] == nil {
 		t.Fatalf("content = %s, want its relation and mentions kept", b.Inner)
 	}
@@ -106,7 +107,7 @@ func TestBuildForwardAppliesEdit(t *testing.T) {
 	src := newTestForwardSource(event.EventMessage.Type,
 		`{"msgtype":"m.text","body":"> <@bob:x.org> q\n\nold","m.relates_to":{"m.in_reply_to":{"event_id":"$q:x.org"}}}`)
 	src.IsReply = true
-	src.NewContent = json.RawMessage(`{"msgtype":"m.notice","body":"new","org.example":true,"m.relates_to":{"rel_type":"m.replace"}}`)
+	src.NewContent = jsontext.Value(`{"msgtype":"m.notice","body":"new","org.example":true,"m.relates_to":{"rel_type":"m.replace"}}`)
 	b := mustBuildForward(t, src)
 	want := `{"m.relates_to":{"m.in_reply_to":{"event_id":"$q:x.org"}},"msgtype":"m.notice","body":"new","org.example":true}`
 	if !jsonEqual(t, b.Inner, want) {
@@ -143,7 +144,7 @@ func TestBuildForwardCopiesForwardObject(t *testing.T) {
 	for _, key := range forwardKeyNames[:2] {
 		src := newTestForwardSource(event.EventMessage.Type, `{"msgtype":"m.text","body":"fallback","`+key+`":`+obj+`}`)
 		src.Sender = "@bob:x.org"
-		src.NewContent = json.RawMessage(`{"msgtype":"m.text","body":"edit of a forward"}`)
+		src.NewContent = jsontext.Value(`{"msgtype":"m.text","body":"edit of a forward"}`)
 		b := mustBuildForward(t, src)
 		if got := string(b.Top["org.matrix.msc4553.forwarded"]); got != obj {
 			t.Errorf("%s: forward object = %s, want %s", key, got, obj)
@@ -168,10 +169,10 @@ func TestBuildForwardReplacesInvalidContent(t *testing.T) {
 	} {
 		src := newTestForwardSource(event.EventMessage.Type,
 			`{"msgtype":"m.text","body":"fallback","`+tc.key+`":`+tc.obj+`}`)
-		src.NewContent = json.RawMessage(`{"msgtype":"m.text","body":"edit of a forward"}`)
+		src.NewContent = jsontext.Value(`{"msgtype":"m.text","body":"edit of a forward"}`)
 		b := mustBuildForward(t, src)
 		want := `{"content":{"msgtype":"m.text","body":"fallback"},"room_name":"Room","sender":42}`
-		if got := string(b.Top["org.matrix.msc4553.forwarded"]); !jsonEqual(t, json.RawMessage(got), want) {
+		if got := string(b.Top["org.matrix.msc4553.forwarded"]); !jsonEqual(t, jsontext.Value(got), want) {
 			t.Errorf("%s: forward object = %s, want %s", tc.name, got, want)
 		}
 		if b.Attribution.Sender != "" || b.Attribution.RoomName != "Room" {
@@ -195,7 +196,7 @@ func TestBuildForwardRejectsInvalidContent(t *testing.T) {
 		}
 	}
 	src := newTestForwardSource(event.EventMessage.Type, `{"msgtype":"m.text","body":"x"}`)
-	src.NewContent = json.RawMessage(`null`)
+	src.NewContent = jsontext.Value(`null`)
 	if _, err := buildForward(src); !errors.Is(err, ErrCannotForward) {
 		t.Errorf("null edit: err = %v, want ErrCannotForward", err)
 	}
@@ -218,7 +219,7 @@ func TestBuildForwardRoundTrip(t *testing.T) {
 	}
 }
 
-func jsonEqual(t *testing.T, got json.RawMessage, want string) bool {
+func jsonEqual(t *testing.T, got jsontext.Value, want string) bool {
 	t.Helper()
 	var a, b any
 	if err := json.Unmarshal(got, &a); err != nil {
@@ -227,8 +228,8 @@ func jsonEqual(t *testing.T, got json.RawMessage, want string) bool {
 	if err := json.Unmarshal([]byte(want), &b); err != nil {
 		t.Fatalf("want %s: %v", want, err)
 	}
-	ga, _ := json.Marshal(a)
-	gb, _ := json.Marshal(b)
+	ga, _ := json.Marshal(a, json.Deterministic(true))
+	gb, _ := json.Marshal(b, json.Deterministic(true))
 	return string(ga) == string(gb)
 }
 

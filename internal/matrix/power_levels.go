@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"maps"
@@ -239,7 +240,7 @@ func (s *Service) GetRoomPowerLevels(ctx context.Context, roomID id.RoomID) Room
 func (s *Service) mutatePowerLevels(
 	ctx context.Context,
 	roomID id.RoomID,
-	mutate func(cur *event.PowerLevelsEventContent, raw map[string]json.RawMessage) (bool, error),
+	mutate func(cur *event.PowerLevelsEventContent, raw map[string]jsontext.Value) (bool, error),
 ) error {
 	if s.client == nil || s.client.Client == nil || roomID == "" {
 		return ErrClientUnavailable
@@ -248,16 +249,16 @@ func (s *Service) mutatePowerLevels(
 	s.plMutMu.Lock()
 	defer s.plMutMu.Unlock()
 
-	var raw map[string]json.RawMessage
+	var raw map[string]jsontext.Value
 	if err := s.client.Client.StateEvent(ctx, roomID, event.StatePowerLevels, "", &raw); err != nil {
 		if errors.Is(err, mautrix.MNotFound) {
-			raw = map[string]json.RawMessage{}
+			raw = map[string]jsontext.Value{}
 		} else {
 			return fmt.Errorf("fetch power levels: %w", err)
 		}
 	}
 	if raw == nil {
-		raw = map[string]json.RawMessage{}
+		raw = map[string]jsontext.Value{}
 	}
 
 	rawBytes, err := json.Marshal(raw)
@@ -317,14 +318,14 @@ func (s *Service) applyPowerLevelsOptimistic(ctx context.Context, roomID id.Room
 	s.notify()
 }
 
-func marshalRawInt(v int) json.RawMessage {
+func marshalRawInt(v int) jsontext.Value {
 	b, _ := json.Marshal(v)
 	return b
 }
 
 func applyUserLevelMutation(
 	cur *event.PowerLevelsEventContent,
-	raw map[string]json.RawMessage,
+	raw map[string]jsontext.Value,
 	target id.UserID,
 	newLevel int,
 	removeExplicit bool,
@@ -369,14 +370,14 @@ func applyUserLevelMutation(
 
 // SetMemberPowerLevel updates userID's power level in roomID's m.room.power_levels state event.
 func (s *Service) SetMemberPowerLevel(ctx context.Context, roomID id.RoomID, userID id.UserID, level int) error {
-	return s.mutatePowerLevels(ctx, roomID, func(cur *event.PowerLevelsEventContent, raw map[string]json.RawMessage) (bool, error) {
+	return s.mutatePowerLevels(ctx, roomID, func(cur *event.PowerLevelsEventContent, raw map[string]jsontext.Value) (bool, error) {
 		return applyUserLevelMutation(cur, raw, userID, level, false)
 	})
 }
 
 // ResetMemberPowerLevel removes any explicit power-level override for userID.
 func (s *Service) ResetMemberPowerLevel(ctx context.Context, roomID id.RoomID, userID id.UserID) error {
-	return s.mutatePowerLevels(ctx, roomID, func(cur *event.PowerLevelsEventContent, raw map[string]json.RawMessage) (bool, error) {
+	return s.mutatePowerLevels(ctx, roomID, func(cur *event.PowerLevelsEventContent, raw map[string]jsontext.Value) (bool, error) {
 		return applyUserLevelMutation(cur, raw, userID, cur.UsersDefault, true)
 	})
 }
@@ -384,7 +385,7 @@ func (s *Service) ResetMemberPowerLevel(ctx context.Context, roomID id.RoomID, u
 // MuteMember drops userID's power level below the room's message send threshold.
 func (s *Service) MuteMember(ctx context.Context, roomID id.RoomID, userID id.UserID) error {
 	encrypted := s.isRoomEncrypted(ctx, roomID)
-	return s.mutatePowerLevels(ctx, roomID, func(cur *event.PowerLevelsEventContent, raw map[string]json.RawMessage) (bool, error) {
+	return s.mutatePowerLevels(ctx, roomID, func(cur *event.PowerLevelsEventContent, raw map[string]jsontext.Value) (bool, error) {
 		return applyUserLevelMutation(cur, raw, userID, muteTargetPowerLevel(cur, encrypted), false)
 	})
 }
@@ -394,7 +395,7 @@ func (s *Service) MuteMember(ctx context.Context, roomID id.RoomID, userID id.Us
 // Otherwise userID is explicitly set to the room's send threshold.
 func (s *Service) UnmuteMember(ctx context.Context, roomID id.RoomID, userID id.UserID) error {
 	encrypted := s.isRoomEncrypted(ctx, roomID)
-	return s.mutatePowerLevels(ctx, roomID, func(cur *event.PowerLevelsEventContent, raw map[string]json.RawMessage) (bool, error) {
+	return s.mutatePowerLevels(ctx, roomID, func(cur *event.PowerLevelsEventContent, raw map[string]jsontext.Value) (bool, error) {
 		threshold := sendMessagePowerLevel(cur, encrypted)
 		if cur.UsersDefault >= threshold {
 			return applyUserLevelMutation(cur, raw, userID, cur.UsersDefault, true)
@@ -405,7 +406,7 @@ func (s *Service) UnmuteMember(ctx context.Context, roomID id.RoomID, userID id.
 
 // UpdateRoomPowerLevels atomically applies a room-wide power level patch.
 func (s *Service) UpdateRoomPowerLevels(ctx context.Context, roomID id.RoomID, patch RoomPowerLevelsPatch) error {
-	return s.mutatePowerLevels(ctx, roomID, func(cur *event.PowerLevelsEventContent, raw map[string]json.RawMessage) (bool, error) {
+	return s.mutatePowerLevels(ctx, roomID, func(cur *event.PowerLevelsEventContent, raw map[string]jsontext.Value) (bool, error) {
 		creators := roomCreators(cur.CreateEvent)
 		nextUsers := make(map[id.UserID]int, len(patch.Users))
 		for uid, lvl := range patch.Users {
@@ -448,7 +449,7 @@ func (s *Service) UpdateRoomPowerLevels(ctx context.Context, roomID id.RoomID, p
 		setScalar("redact", cur.Redact(), patch.Redact)
 
 		if cur.Notifications.Room() != patch.NotifyRoom {
-			notifs := map[string]json.RawMessage{}
+			notifs := map[string]jsontext.Value{}
 			if existing, ok := raw["notifications"]; ok && len(existing) > 0 && string(existing) != "null" {
 				if err := json.Unmarshal(existing, &notifs); err != nil {
 					return false, err

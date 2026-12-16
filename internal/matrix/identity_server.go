@@ -6,7 +6,8 @@ package matrix
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -103,7 +104,7 @@ func parseAcceptedTermsAccountData(raw []byte) []string {
 func identityContent(existing []byte) map[string]any {
 	content := make(map[string]any)
 	for key, v := range gjson.ParseBytes(existing).Map() {
-		content[key] = json.RawMessage(v.Raw)
+		content[key] = jsontext.Value(v.Raw)
 	}
 	return content
 }
@@ -259,7 +260,7 @@ func (s *Service) identityRequest(ctx context.Context, method, baseURL, path, to
 func (s *Service) identityJSON(ctx context.Context, method, endpoint, token string, body, out any, requireOK bool) error {
 	var payload bytes.Buffer
 	if body != nil {
-		if err := json.NewEncoder(&payload).Encode(body); err != nil {
+		if err := json.MarshalWrite(&payload, body); err != nil {
 			return err
 		}
 	}
@@ -303,7 +304,7 @@ func (s *Service) identityJSON(ctx context.Context, method, endpoint, token stri
 }
 
 func (s *Service) pingIdentityServer(ctx context.Context, baseURL string) error {
-	var result map[string]json.RawMessage
+	var result map[string]jsontext.Value
 	if err := s.identityRequest(ctx, http.MethodGet, baseURL, "", "", nil, &result); err != nil || result == nil {
 		return ErrIdentityServerUnavailable
 	}
@@ -381,7 +382,7 @@ func (s *Service) withIdentityAuth(ctx context.Context, baseURL, locale string, 
 
 func (s *Service) identityTermsRequired(ctx context.Context, baseURL, locale string) error {
 	var response struct {
-		Policies map[string]json.RawMessage `json:"policies"`
+		Policies map[string]jsontext.Value `json:"policies"`
 	}
 	if err := s.identityRequest(ctx, http.MethodGet, baseURL, "/terms", "", nil, &response); err != nil {
 		return err
@@ -488,7 +489,7 @@ func (s *Service) saveIdentityServer(ctx context.Context, base *string) error {
 	if s.client == nil || s.client.Client == nil {
 		return ErrClientUnavailable
 	}
-	err := s.updateAccountData(ctx, accountDataIdentityServer.Type, func(existing json.RawMessage) (any, bool, error) {
+	err := s.updateAccountData(ctx, accountDataIdentityServer.Type, func(existing jsontext.Value) (any, bool, error) {
 		return buildIdentityServerAccountData(existing, base), true, nil
 	})
 	if err != nil {
@@ -517,7 +518,7 @@ func (s *Service) AcceptIdentityTerms(ctx context.Context, baseURL string, urls 
 		return err
 	}
 	var accepted []string
-	err = s.updateAccountData(ctx, accountDataAcceptedTerms.Type, func(existing json.RawMessage) (any, bool, error) {
+	err = s.updateAccountData(ctx, accountDataAcceptedTerms.Type, func(existing jsontext.Value) (any, bool, error) {
 		content := buildAcceptedTermsAccountData(existing, urls)
 		accepted, _ = content["accepted"].([]string)
 		return content, true, nil

@@ -7,7 +7,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -223,7 +223,9 @@ func matchesLegacyJWT(jwt, subject string) bool {
 	}
 	decode := base64.RawURLEncoding.Strict().DecodeString
 	header, err := decode(parts[0])
-	var h struct{ Alg string }
+	var h struct {
+		Alg string `json:"alg"`
+	}
 	if err != nil || json.Unmarshal(header, &h) != nil || h.Alg != "HS256" {
 		return false
 	}

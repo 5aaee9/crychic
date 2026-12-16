@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"cmp"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"html"
 	"slices"
@@ -89,7 +90,7 @@ type rawPackImage struct {
 	URL   id.ContentURIString `json:"url"`
 	Body  string              `json:"body"`
 	Usage []string            `json:"usage"`
-	Info  json.RawMessage     `json:"info"`
+	Info  jsontext.Value      `json:"info"`
 	Order *int                `json:"-"`
 }
 
@@ -98,7 +99,7 @@ func (img *rawPackImage) UnmarshalJSON(data []byte) error {
 	if err := json.Unmarshal(data, (*plain)(img)); err != nil {
 		return err
 	}
-	var top map[string]json.RawMessage
+	var top map[string]jsontext.Value
 	if err := json.Unmarshal(data, &top); err != nil {
 		return err
 	}
@@ -109,16 +110,16 @@ func (img *rawPackImage) UnmarshalJSON(data []byte) error {
 }
 
 type rawImagePackRooms struct {
-	Rooms map[id.RoomID]map[string]json.RawMessage `json:"rooms"`
+	Rooms map[id.RoomID]map[string]jsontext.Value `json:"rooms"`
 }
 
 // ParseImagePackForUsage parses an MSC2545 image pack JSON payload filtered to
 // entries matching usage ("emoticon" or "sticker").
-func ParseImagePackForUsage(raw json.RawMessage, packID, fallbackName, usage string) *state.CustomEmojiPack {
+func ParseImagePackForUsage(raw jsontext.Value, packID, fallbackName, usage string) *state.CustomEmojiPack {
 	return parseImagePackForUsage(raw, packID, fallbackName, "", usage)
 }
 
-func parseImagePackForUsage(raw json.RawMessage, packID, fallbackName string, fallbackAvatar id.ContentURIString, usage string) *state.CustomEmojiPack {
+func parseImagePackForUsage(raw jsontext.Value, packID, fallbackName string, fallbackAvatar id.ContentURIString, usage string) *state.CustomEmojiPack {
 	return parseImagePackContent(raw, usage).pack(packID, fallbackName, fallbackAvatar, usage)
 }
 
@@ -130,7 +131,7 @@ type imagePackContent struct {
 	emojis []state.CustomEmoji
 }
 
-func parseImagePackContent(raw json.RawMessage, usage string) *imagePackContent {
+func parseImagePackContent(raw jsontext.Value, usage string) *imagePackContent {
 	if len(raw) == 0 {
 		return nil
 	}
@@ -254,7 +255,7 @@ func validPackMXC(uri id.ContentURIString) bool {
 
 // ParseImagePackRooms extracts watched room/state_key pairs from a Matrix
 // m.image_pack.rooms or im.ponies.emote_rooms account data payload.
-func ParseImagePackRooms(raw json.RawMessage) map[id.RoomID][]string {
+func ParseImagePackRooms(raw jsontext.Value) map[id.RoomID][]string {
 	if len(raw) == 0 {
 		return nil
 	}
@@ -443,11 +444,11 @@ type ImageSourcePackRef struct {
 // ParseImageSourcePack extracts an MSC4459 source pack reference for mxc from
 // an event's JSON content (checking both stable m.image_source_packs and
 // unstable com.beeper.msc4459.image_source_packs).
-func ParseImageSourcePack(raw json.RawMessage, mxc string) *ImageSourcePackRef {
+func ParseImageSourcePack(raw jsontext.Value, mxc string) *ImageSourcePackRef {
 	if len(raw) == 0 || mxc == "" {
 		return nil
 	}
-	var top map[string]json.RawMessage
+	var top map[string]jsontext.Value
 	if err := json.Unmarshal(raw, &top); err != nil {
 		return nil
 	}

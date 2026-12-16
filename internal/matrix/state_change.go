@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"cmp"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"maps"
 	"slices"
 
@@ -18,7 +19,7 @@ import (
 
 // prevContent is the previous content of a state event, nil when the server
 // did not include it.
-func prevContent(unsigned json.RawMessage) []byte {
+func prevContent(unsigned jsontext.Value) []byte {
 	prev := gjson.GetBytes(unsigned, "prev_content")
 	if !prev.IsObject() {
 		return nil

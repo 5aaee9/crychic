@@ -5,8 +5,9 @@ package matrix
 
 import (
 	"crychic/internal/matrix/rtcwire"
+	"encoding/json/jsontext"
 
-	"encoding/json"
+	"encoding/json/v2"
 	"testing"
 	"time"
 
@@ -28,11 +29,11 @@ func TestParseRTCMember(t *testing.T) {
 		{`{"member":{"id":"a","membership":"leave"},"sticky_key":"a"}`, false},
 	}
 	for _, tc := range tests {
-		if _, ok := rtcwire.ParseMember(json.RawMessage(tc.raw)); ok != tc.ok {
+		if _, ok := rtcwire.ParseMember(jsontext.Value(tc.raw)); ok != tc.ok {
 			t.Errorf("%s: ok=%v", tc.raw, ok)
 		}
 	}
-	c, _ := rtcwire.ParseMember(json.RawMessage(`{"slot_id":"m.call#room","member":{"id":"a","membership":"join"},"application":{"type":"m.call"},"transports":{"published":[{"type":"livekit","url":"wss://x"}],"can_subscribe":["livekit"]},"sticky_key":"a"}`))
+	c, _ := rtcwire.ParseMember(jsontext.Value(`{"slot_id":"m.call#room","member":{"id":"a","membership":"join"},"application":{"type":"m.call"},"transports":{"published":[{"type":"livekit","url":"wss://x"}],"can_subscribe":["livekit"]},"sticky_key":"a"}`))
 	if tr, ok := c.LiveKitTransport(); !ok || tr.Type != rtcwire.LiveKit || tr.URL != "wss://x" || !c.CanSubscribeLiveKit() {
 		t.Errorf("legacy transport not recognised: %+v", c.Transports)
 	}
@@ -40,11 +41,11 @@ func TestParseRTCMember(t *testing.T) {
 
 func TestRTCMemberElementCallCompat(t *testing.T) {
 	// What matrix-js-sdk's StickyEventMembershipManager sends.
-	ec, ok := rtcwire.ParseMember(json.RawMessage(`{"application":{"type":"m.call","intent":"m.audio","m.call.intent":"audio"},"slot_id":"m.call#ROOM","transports":{"published":[{"type":"livekit","url":"wss://sfu"},{"type":"m.livekit","url":"wss://sfu"}],"can_subscribe":["livekit","m.livekit"]},"member":{"device_id":"DEV","user_id":"@a:x","id":"m1","membership":"join"},"msc4354_sticky_key":"m1"}`))
+	ec, ok := rtcwire.ParseMember(jsontext.Value(`{"application":{"type":"m.call","intent":"m.audio","m.call.intent":"audio"},"slot_id":"m.call#ROOM","transports":{"published":[{"type":"livekit","url":"wss://sfu"},{"type":"m.livekit","url":"wss://sfu"}],"can_subscribe":["livekit","m.livekit"]},"member":{"device_id":"DEV","user_id":"@a:x","id":"m1","membership":"join"},"msc4354_sticky_key":"m1"}`))
 	if !ok || !rtcwire.IsCallSlot(ec.SlotID) || ec.StickyKey != "m1" {
 		t.Fatalf("Element Call member rejected: %+v", ec)
 	}
-	if _, ok := rtcwire.ParseMember(json.RawMessage(`{"slot_id":"m.call#ROOM","member":{"id":"m1","membership":"leave"},"sticky_key":"m1","msc4354_sticky_key":"m2"}`)); ok {
+	if _, ok := rtcwire.ParseMember(jsontext.Value(`{"slot_id":"m.call#ROOM","member":{"id":"m1","membership":"leave"},"sticky_key":"m1","msc4354_sticky_key":"m2"}`)); ok {
 		t.Error("conflicting sticky keys accepted")
 	}
 
@@ -72,7 +73,7 @@ func TestParseRTCEncryptionKey(t *testing.T) {
 		`{"room_id":"!r:x","media_key":{"index":0,"key":"AAAA"}}`:                                        false,
 		`{"room_id":"!r:x","member_id":"m","media_key":{"index":256,"key":"AAAA"}}`:                      false,
 	} {
-		if _, ok := rtcwire.ParseEncryptionKey("@a:x", json.RawMessage(raw)); ok != want {
+		if _, ok := rtcwire.ParseEncryptionKey("@a:x", jsontext.Value(raw)); ok != want {
 			t.Errorf("%s: %v", raw, ok)
 		}
 	}
@@ -101,14 +102,14 @@ func TestParseRTCInviteAndDecline(t *testing.T) {
 		`{"slot_id":"m.call#room","sender_ts":1,"lifetime":90000,"m.mentions":{"room":true},"sticky_key":"x"}`:                   false,
 		`{"sticky_key":"m.call#room"}`: true,
 	} {
-		if _, got := rtcwire.ParseInvite(json.RawMessage(raw)); got != ok {
+		if _, got := rtcwire.ParseInvite(jsontext.Value(raw)); got != ok {
 			t.Errorf("invite %s: %v", raw, got)
 		}
 	}
-	if _, ok := rtcwire.ParseDecline(json.RawMessage(`{"m.relates_to":{"rel_type":"m.reference","event_id":"$i"},"sticky_key":"$i"}`)); !ok {
+	if _, ok := rtcwire.ParseDecline(jsontext.Value(`{"m.relates_to":{"rel_type":"m.reference","event_id":"$i"},"sticky_key":"$i"}`)); !ok {
 		t.Error("valid decline rejected")
 	}
-	if _, ok := rtcwire.ParseDecline(json.RawMessage(`{"m.relates_to":{"rel_type":"m.reference","event_id":"$i"},"sticky_key":"$j"}`)); ok {
+	if _, ok := rtcwire.ParseDecline(jsontext.Value(`{"m.relates_to":{"rel_type":"m.reference","event_id":"$i"},"sticky_key":"$j"}`)); ok {
 		t.Error("mismatched decline accepted")
 	}
 }
@@ -135,13 +136,13 @@ func TestSlotStatusEvents(t *testing.T) {
 		`{"status":"open","application":{"type":"m.call"}}`:   state.StatusCallsEnabled,
 		`{"status":"closed","application":{"type":"m.call"}}`: state.StatusCallsDisabled,
 	} {
-		m := s.convertStateEvent(&database.Event{Type: rtcwire.Stable.Slot, StateKey: &key, Content: json.RawMessage(raw), Sender: "@a:x"})
+		m := s.convertStateEvent(&database.Event{Type: rtcwire.Stable.Slot, StateKey: &key, Content: jsontext.Value(raw), Sender: "@a:x"})
 		if m == nil || m.StatusKind != want {
 			t.Errorf("%s: %+v", raw, m)
 		}
 	}
 	other := "m.call#line1"
-	if s.convertStateEvent(&database.Event{Type: rtcwire.Stable.Slot, StateKey: &other, Content: json.RawMessage(`{"status":"open"}`)}) != nil {
+	if s.convertStateEvent(&database.Event{Type: rtcwire.Stable.Slot, StateKey: &other, Content: jsontext.Value(`{"status":"open"}`)}) != nil {
 		t.Error("other slot shown")
 	}
 }

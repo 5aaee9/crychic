@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -60,7 +61,7 @@ func TestParseSpaceOrder(t *testing.T) {
 }
 
 func TestBuildSpaceOrderKeepsOtherFields(t *testing.T) {
-	got, _ := json.Marshal(buildSpaceOrder([]byte(`{"order":"a","future":{"n":1}}`), "b"))
+	got, _ := json.Marshal(buildSpaceOrder([]byte(`{"order":"a","future":{"n":1}}`), "b"), json.Deterministic(true))
 	if string(got) != `{"future":{"n":1},"order":"b"}` {
 		t.Fatalf("got %s", got)
 	}
@@ -110,7 +111,7 @@ func TestSpaceOrderSync(t *testing.T) {
 		if ad != nil {
 			sr.AccountData = make(map[event.Type]*database.AccountData)
 			for typ, raw := range ad {
-				sr.AccountData[typ] = &database.AccountData{RoomID: roomID, Type: typ.Type, Content: json.RawMessage(raw)}
+				sr.AccountData[typ] = &database.AccountData{RoomID: roomID, Type: typ.Type, Content: jsontext.Value(raw)}
 			}
 		}
 		svc.applySyncComplete(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{roomID: sr}})
@@ -244,7 +245,7 @@ func newSpaceOrderService(t *testing.T, srv *spaceOrderServer, spaces map[id.Roo
 				raw := `{"order":"` + order + `"}`
 				srv.stored[rid] = raw
 				svc.applySpaceOrderLocked(st, rid, map[event.Type]*database.AccountData{
-					event.AccountDataSpaceOrder: {Content: json.RawMessage(raw)},
+					event.AccountDataSpaceOrder: {Content: jsontext.Value(raw)},
 				})
 			}
 		}
@@ -305,7 +306,7 @@ func TestReorderTopLevelSpace(t *testing.T) {
 	if got := railSpaceIDs(svc); !slices.Equal(got, []id.RoomID{c, a, b, d}) {
 		t.Fatalf("rail = %v", got)
 	}
-	var content map[string]json.RawMessage
+	var content map[string]jsontext.Value
 	if err := json.Unmarshal([]byte(srv.stored[c]), &content); err != nil || string(content["future"]) != `{"kept":true}` {
 		t.Fatalf("stored = %s, want the unknown field kept", srv.stored[c])
 	}

@@ -5,9 +5,10 @@ package matrix
 
 import (
 	"crychic/internal/msc"
+	"encoding/json/jsontext"
 
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"math"
 	"strings"
 	"time"
@@ -33,14 +34,14 @@ var accountDataRecentEmoji = event.Type{Type: msc.RecentEmoji.ReadForm(), Class:
 type recentEmojiEntry struct {
 	emoji  string
 	total  float64
-	fields map[string]json.RawMessage
+	fields map[string]jsontext.Value
 }
 
 // recentEmojiContent is parsed m.recent_emoji content. extra holds every
 // top-level key other than recent_emoji.
 type recentEmojiContent struct {
 	entries []recentEmojiEntry
-	extra   map[string]json.RawMessage
+	extra   map[string]jsontext.Value
 }
 
 // parseRecentEmoji decodes m.recent_emoji content, dropping elements that do
@@ -51,11 +52,11 @@ func parseRecentEmoji(raw []byte) recentEmojiContent {
 	if len(raw) == 0 {
 		return out
 	}
-	var obj map[string]json.RawMessage
+	var obj map[string]jsontext.Value
 	if err := json.Unmarshal(raw, &obj); err != nil || obj == nil {
 		return out
 	}
-	var items []json.RawMessage
+	var items []jsontext.Value
 	if list, ok := obj["recent_emoji"]; ok {
 		_ = json.Unmarshal(list, &items)
 	}
@@ -64,7 +65,7 @@ func parseRecentEmoji(raw []byte) recentEmojiContent {
 		out.extra = obj
 	}
 	for _, item := range items {
-		var fields map[string]json.RawMessage
+		var fields map[string]jsontext.Value
 		if err := json.Unmarshal(item, &fields); err != nil || fields == nil {
 			continue
 		}
@@ -103,7 +104,7 @@ func (c recentEmojiContent) withUses(uses []string) recentEmojiContent {
 			used.total += e.total
 		}
 		used.total = math.Min(used.total+1, maxRecentEmojiTotal)
-		fields := make(map[string]json.RawMessage, len(used.fields)+2)
+		fields := make(map[string]jsontext.Value, len(used.fields)+2)
 		for k, v := range used.fields {
 			fields[k] = v
 		}
@@ -123,7 +124,7 @@ func (c recentEmojiContent) marshal() map[string]any {
 	for k, v := range c.extra {
 		out[k] = v
 	}
-	list := make([]map[string]json.RawMessage, len(c.entries))
+	list := make([]map[string]jsontext.Value, len(c.entries))
 	for i, e := range c.entries {
 		list[i] = e.fields
 	}
@@ -268,7 +269,7 @@ func (s *Service) writeRecentEmoji(ctx context.Context, uses []string) (recentEm
 		return recentEmojiContent{}, ErrClientUnavailable
 	}
 	var updated recentEmojiContent
-	err := s.updateAccountData(ctx, msc.RecentEmoji.WriteForm(), func(existing json.RawMessage) (any, bool, error) {
+	err := s.updateAccountData(ctx, msc.RecentEmoji.WriteForm(), func(existing jsontext.Value) (any, bool, error) {
 		updated = parseRecentEmoji(existing).withUses(uses)
 		return updated.marshal(), true, nil
 	})

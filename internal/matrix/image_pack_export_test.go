@@ -8,7 +8,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"io/fs"
@@ -88,20 +89,21 @@ func TestExportRoomImagePackZIP(t *testing.T) {
 		Pack struct {
 			DisplayName string `json:"display_name"`
 			AvatarURL   string `json:"avatar_url"`
-			Attribution string
-			Custom      bool
-		}
+			Attribution string `json:"attribution"`
+			Custom      bool   `json:"custom"`
+		} `json:"pack"`
 		Images map[string]struct {
-			URL, Body string
-			Order     int `json:"fi.mau.msc4389.order"`
-			Info      struct {
+			URL   string `json:"url"`
+			Body  string `json:"body"`
+			Order int    `json:"fi.mau.msc4389.order"`
+			Info  struct {
 				Width     int    `json:"w"`
 				Animated  bool   `json:"is_animated"`
 				Thumbnail string `json:"thumbnail_url"`
-				Opaque    int64
-			}
-		}
-		Custom json.RawMessage `json:"com.example.pack"`
+				Opaque    int64  `json:"opaque"`
+			} `json:"info"`
+		} `json:"images"`
+		Custom jsontext.Value `json:"com.example.pack"`
 	}
 	if err := json.Unmarshal(read(imagePackManifestPath), &out); err != nil {
 		t.Fatal(err)
@@ -124,7 +126,7 @@ func TestExportImagePackEncryptedThumbnail(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw := json.RawMessage(`{"images":{"wave":{"url":"mxc://example.org/original","info":{"thumbnail_file":` + string(enc) + `}}}}`)
+	raw := jsontext.Value(`{"images":{"wave":{"url":"mxc://example.org/original","info":{"thumbnail_file":` + string(enc) + `}}}}`)
 	data, err := exportImagePackZIP(t.Context(), raw, func(_ context.Context, uri id.ContentURIString, enc *event.EncryptedFileInfo) ([]byte, string, error) {
 		if (uri == file.URL) != (enc != nil) {
 			t.Fatalf("incorrect decryption request for %s", uri)
@@ -150,7 +152,7 @@ func TestExportImagePackInvalidBeforeMediaFetch(t *testing.T) {
 		`{"images":{"bad:key":{"url":"mxc://example.org/image"}}}`,
 		`{"images":{"valid":{"url":"https://example.org/image"}}}`,
 	} {
-		data, err := exportImagePackZIP(t.Context(), json.RawMessage(raw), func(context.Context, id.ContentURIString, *event.EncryptedFileInfo) ([]byte, string, error) {
+		data, err := exportImagePackZIP(t.Context(), jsontext.Value(raw), func(context.Context, id.ContentURIString, *event.EncryptedFileInfo) ([]byte, string, error) {
 			t.Fatal("invalid event reached media fetch")
 			return nil, "", nil
 		})
@@ -162,7 +164,7 @@ func TestExportImagePackInvalidBeforeMediaFetch(t *testing.T) {
 
 func TestExportImagePackMissingMediaReturnsNoZIP(t *testing.T) {
 	missing := errors.New("missing media")
-	data, err := exportImagePackZIP(t.Context(), json.RawMessage(`{"images":{"a":{"url":"mxc://example.org/a"},"b":{"url":"mxc://example.org/b"}}}`), func(_ context.Context, uri id.ContentURIString, _ *event.EncryptedFileInfo) ([]byte, string, error) {
+	data, err := exportImagePackZIP(t.Context(), jsontext.Value(`{"images":{"a":{"url":"mxc://example.org/a"},"b":{"url":"mxc://example.org/b"}}}`), func(_ context.Context, uri id.ContentURIString, _ *event.EncryptedFileInfo) ([]byte, string, error) {
 		if uri == "mxc://example.org/b" {
 			return nil, "", missing
 		}

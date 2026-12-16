@@ -6,7 +6,8 @@ package matrix
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"strings"
 
 	"maunium.net/go/mautrix/event"
@@ -70,7 +71,7 @@ func (s *Service) fuduContent(
 	eventID id.EventID,
 	relatesTo *event.RelatesTo,
 	mentions *event.Mentions,
-) (event.Type, json.RawMessage, bool) {
+) (event.Type, jsontext.Value, bool) {
 	ev := s.fuduSourceEvent(ctx, roomID, eventID)
 	if ev == nil || ev.RoomID != roomID || ev.RedactedBy != "" {
 		return event.Type{}, nil, false
@@ -102,7 +103,7 @@ func (s *Service) fuduContent(
 			editContent = edit.Decrypted
 		}
 		var parsed struct {
-			NewContent json.RawMessage `json:"m.new_content"`
+			NewContent jsontext.Value `json:"m.new_content"`
 		}
 		if json.Unmarshal(editContent, &parsed) == nil {
 			if edited := unmarshalJSONObject(parsed.NewContent); edited != nil {
@@ -145,7 +146,7 @@ func (s *Service) fuduContent(
 		}
 		fields["m.mentions"] = rawMentions
 	} else if evtType == event.EventMessage {
-		fields["m.mentions"] = json.RawMessage(`{}`)
+		fields["m.mentions"] = jsontext.Value(`{}`)
 	}
 
 	out, err := marshalVerbatim(fields)
@@ -155,19 +156,19 @@ func (s *Service) fuduContent(
 	return evtType, out, true
 }
 
-func unmarshalJSONObject(raw []byte) map[string]json.RawMessage {
+func unmarshalJSONObject(raw []byte) map[string]jsontext.Value {
 	raw = bytes.TrimSpace(raw)
 	if len(raw) == 0 || raw[0] != '{' {
 		return nil
 	}
-	var obj map[string]json.RawMessage
+	var obj map[string]jsontext.Value
 	if json.Unmarshal(raw, &obj) != nil || obj == nil {
 		return nil
 	}
 	return obj
 }
 
-func hasReplyRelation(raw json.RawMessage) bool {
+func hasReplyRelation(raw jsontext.Value) bool {
 	rel := unmarshalJSONObject(raw)
 	if rel == nil {
 		return false

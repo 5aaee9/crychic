@@ -4,7 +4,7 @@
 package matrix
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"slices"
 	"testing"
 
@@ -28,7 +28,7 @@ func TestParseLocalNotificationSettings(t *testing.T) {
 		{`not json`, false, false},
 	}
 	for _, tt := range tests {
-		silenced, ok := parseLocalNotificationSettings(&database.AccountData{Content: json.RawMessage(tt.content)})
+		silenced, ok := parseLocalNotificationSettings(&database.AccountData{Content: jsontext.Value(tt.content)})
 		if silenced != tt.silenced || ok != tt.ok {
 			t.Errorf("parse(%q) = %v, %v; want %v, %v", tt.content, silenced, ok, tt.silenced, tt.ok)
 		}
@@ -59,13 +59,13 @@ func TestDispatchDeviceNotificationSettingsUpdatesPrefsStore(t *testing.T) {
 	}
 	evtType := event.Type{Type: msc.LocalNotificationSettings.Stable + "DEV1", Class: event.AccountDataEventType}
 	svc.dispatchDeviceNotificationSettings(map[event.Type]*database.AccountData{
-		evtType: {Content: json.RawMessage(`{"is_silenced":true}`)},
+		evtType: {Content: jsontext.Value(`{"is_silenced":true}`)},
 	})
 	if ps.Get().Notifications.Enabled {
 		t.Fatal("expected Notifications.Enabled = false after silenced account data")
 	}
 	svc.dispatchDeviceNotificationSettings(map[event.Type]*database.AccountData{
-		evtType: {Content: json.RawMessage(`{"is_silenced":false}`)},
+		evtType: {Content: jsontext.Value(`{"is_silenced":false}`)},
 	})
 	if !ps.Get().Notifications.Enabled {
 		t.Fatal("expected Notifications.Enabled = true after unsilenced account data")

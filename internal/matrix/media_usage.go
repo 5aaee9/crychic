@@ -6,7 +6,8 @@ package matrix
 import (
 	"cmp"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"mime"
 	"path/filepath"
 	"slices"
@@ -349,7 +350,7 @@ func (s *Service) imagePackMXCs(ctx context.Context) map[id.ContentURIString]boo
 	if s.client == nil || s.client.DB == nil {
 		return out
 	}
-	add := func(raw json.RawMessage) {
+	add := func(raw jsontext.Value) {
 		var pack rawImagePack
 		if json.Unmarshal(raw, &pack) != nil {
 			return
@@ -376,7 +377,7 @@ func (s *Service) imagePackMXCs(ctx context.Context) map[id.ContentURIString]boo
 	for rows.Next() {
 		var raw string
 		if rows.Scan(&raw) == nil {
-			add(json.RawMessage(raw))
+			add(jsontext.Value(raw))
 		}
 	}
 	return out

@@ -6,7 +6,8 @@ package matrix
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"slices"
 	"strings"
@@ -39,7 +40,7 @@ func storeMessage(t *testing.T, db *database.Database, room id.RoomID, n int, bo
 		Type:      "m.room.message",
 		Timestamp: jsontime.UM(time.UnixMilli(int64(n) * 1000)),
 		Content:   content,
-		Unsigned:  json.RawMessage("{}"),
+		Unsigned:  jsontext.Value("{}"),
 	}
 	rowID, err := db.Event.Upsert(context.Background(), evt)
 	if err != nil {
@@ -257,7 +258,7 @@ func TestSearchIndexesLatestEdit(t *testing.T) {
 	}
 	upsert := func(evt *database.Event) database.EventRowID {
 		t.Helper()
-		evt.RoomID, evt.Sender, evt.Unsigned = room, "@alice:example.org", json.RawMessage("{}")
+		evt.RoomID, evt.Sender, evt.Unsigned = room, "@alice:example.org", jsontext.Value("{}")
 		rowID, err := db.Event.Upsert(ctx, evt)
 		if err != nil {
 			t.Fatal(err)
@@ -269,7 +270,7 @@ func TestSearchIndexesLatestEdit(t *testing.T) {
 	orig := storeMessage(t, db, room, 1, "alpha 北京")
 	edit := upsert(&database.Event{
 		ID: "$edit", Type: "m.room.message", Timestamp: jsontime.UM(time.UnixMilli(2000)),
-		Content: json.RawMessage(fmt.Sprintf(editContent, "1:example.org")), RelatesTo: "$1:example.org", RelationType: "m.replace",
+		Content: jsontext.Value(fmt.Sprintf(editContent, "1:example.org")), RelatesTo: "$1:example.org", RelationType: "m.replace",
 	})
 	expect("edited", map[string][]database.EventRowID{"alpha": nil, "北京": nil, "beta": {orig}, "上海": {orig}})
 
@@ -280,12 +281,12 @@ func TestSearchIndexesLatestEdit(t *testing.T) {
 
 	enc := upsert(&database.Event{
 		ID: "$enc", Type: "m.room.encrypted", Timestamp: jsontime.UM(time.UnixMilli(3000)),
-		Content:   json.RawMessage(`{"algorithm":"m.megolm.v1.aes-sha2"}`),
-		Decrypted: json.RawMessage(`{"msgtype":"m.text","body":"gamma"}`), DecryptedType: "m.room.message",
+		Content:   jsontext.Value(`{"algorithm":"m.megolm.v1.aes-sha2"}`),
+		Decrypted: jsontext.Value(`{"msgtype":"m.text","body":"gamma"}`), DecryptedType: "m.room.message",
 	})
 	encEdit := upsert(&database.Event{
 		ID: "$encedit", Type: "m.room.encrypted", Timestamp: jsontime.UM(time.UnixMilli(4000)),
-		Content: json.RawMessage(`{"algorithm":"m.megolm.v1.aes-sha2"}`), RelatesTo: "$enc", RelationType: "m.replace",
+		Content: jsontext.Value(`{"algorithm":"m.megolm.v1.aes-sha2"}`), RelatesTo: "$enc", RelationType: "m.replace",
 	})
 	expect("edit undecrypted", map[string][]database.EventRowID{"gamma": {enc}})
 	if _, err := sqlDB.Exec("UPDATE event SET decrypted = ?, decrypted_type = 'm.room.message' WHERE rowid = ?", fmt.Sprintf(editContent, "enc"), encEdit); err != nil {

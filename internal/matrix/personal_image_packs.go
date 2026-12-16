@@ -5,7 +5,7 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"os"
 	"path/filepath"
@@ -135,7 +135,7 @@ func (s *Service) RemovePersonalImage(ctx context.Context, code string) error {
 }
 
 func (s *Service) loadPersonalImages(ctx context.Context) (event.Type, map[string]any, map[string]any, error) {
-	var raw json.RawMessage
+	var raw jsontext.Value
 	typ := event.Type{Type: msc.UserImagePack.Preferred(), Class: event.AccountDataEventType}
 	for _, form := range msc.UserImagePack.Reads() {
 		candidate := event.Type{Type: form, Class: event.AccountDataEventType}

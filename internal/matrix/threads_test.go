@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"testing"
 	"time"
 
@@ -25,7 +26,7 @@ func storeThreadEvent(t *testing.T, db *database.Database, evtID id.EventID, sen
 		Type:      "m.room.message",
 		Timestamp: jsontime.UM(time.UnixMilli(ts)),
 		Content:   content,
-		Unsigned:  json.RawMessage("{}"),
+		Unsigned:  jsontext.Value("{}"),
 	}
 	if root != "" {
 		evt.RelatesTo = root
@@ -52,14 +53,14 @@ func TestReplyTargetOf(t *testing.T) {
 		{"reply in thread", `{"rel_type":"m.thread","event_id":"$root","m.in_reply_to":{"event_id":"$t"}}`, "$t"},
 		{"thread without reply", `{"rel_type":"m.thread","event_id":"$root"}`, ""},
 	} {
-		content := json.RawMessage(`{"msgtype":"m.text","body":"x","m.relates_to":` + tc.relatesTo + `}`)
+		content := jsontext.Value(`{"msgtype":"m.text","body":"x","m.relates_to":` + tc.relatesTo + `}`)
 		ev := &database.Event{Content: content}
 		ev.RelatesTo, ev.RelationType = database.GetRelatesToFromBytes(content)
 		if got := replyTargetOf(ev); got != tc.want {
 			t.Errorf("%s: replyTargetOf = %q, want %q", tc.name, got, tc.want)
 		}
 		// Encrypted events carry m.relates_to in the clear and in the plaintext.
-		enc := &database.Event{Content: json.RawMessage(`{"m.relates_to":` + tc.relatesTo + `}`), Decrypted: content}
+		enc := &database.Event{Content: jsontext.Value(`{"m.relates_to":` + tc.relatesTo + `}`), Decrypted: content}
 		enc.RelatesTo, enc.RelationType = ev.RelatesTo, ev.RelationType
 		if got := replyTargetOf(enc); got != tc.want {
 			t.Errorf("%s (encrypted): replyTargetOf = %q, want %q", tc.name, got, tc.want)
@@ -93,7 +94,7 @@ func TestLatestMainMessageRowID(t *testing.T) {
 		evt := &database.Event{
 			RoomID: "!c:example.org", ID: evtID, Sender: "@alice:example.org",
 			Type: typ, RelatesTo: relTo, RelationType: relType,
-			Timestamp: jsontime.UM(time.UnixMilli(ts)), Content: json.RawMessage(`{}`), Unsigned: json.RawMessage(`{}`),
+			Timestamp: jsontime.UM(time.UnixMilli(ts)), Content: jsontext.Value(`{}`), Unsigned: jsontext.Value(`{}`),
 		}
 		rid, err := db.Event.Upsert(ctx, evt)
 		if err != nil {

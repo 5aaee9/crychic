@@ -5,7 +5,7 @@ package matrix
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	"net/http"
 	"testing"
@@ -54,7 +54,7 @@ func TestMediaCacheUsageSortsByKindAndRoom(t *testing.T) {
 	addEvent := func(rid id.RoomID, typ event.Type, stateKey *string, content string, mxcs ...id.ContentURIString) {
 		t.Helper()
 		next++
-		row, err := db.Event.Upsert(ctx, &database.Event{RoomID: rid, ID: id.EventID(fmt.Sprintf("$e%d", next)), Sender: inviteSelf, Type: typ.Type, StateKey: stateKey, Timestamp: jsontime.UnixMilliNow(), Content: json.RawMessage(content), Unsigned: json.RawMessage("{}")})
+		row, err := db.Event.Upsert(ctx, &database.Event{RoomID: rid, ID: id.EventID(fmt.Sprintf("$e%d", next)), Sender: inviteSelf, Type: typ.Type, StateKey: stateKey, Timestamp: jsontime.UnixMilliNow(), Content: jsontext.Value(content), Unsigned: jsontext.Value("{}")})
 		if err != nil {
 			t.Fatal(err)
 		}

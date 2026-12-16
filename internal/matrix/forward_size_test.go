@@ -4,7 +4,8 @@
 package matrix
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"strings"
 	"testing"
@@ -13,14 +14,14 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
-func forwardSizeContent(bodyLen int) map[string]json.RawMessage {
+func forwardSizeContent(bodyLen int) map[string]jsontext.Value {
 	body, _ := json.Marshal(strings.Repeat("a", bodyLen))
-	return map[string]json.RawMessage{"msgtype": json.RawMessage(`"m.text"`), "body": body}
+	return map[string]jsontext.Value{"msgtype": jsontext.Value(`"m.text"`), "body": body}
 }
 
 // pduSize is the size of an event with content as a server would store it,
 // sender and timestamp at their longest, without the server's other fields.
-func pduSize(t *testing.T, roomID id.RoomID, content map[string]json.RawMessage) int {
+func pduSize(t *testing.T, roomID id.RoomID, content map[string]jsontext.Value) int {
 	t.Helper()
 	raw, err := json.Marshal(map[string]any{
 		"type": event.EventMessage.Type, "room_id": roomID, "content": content,

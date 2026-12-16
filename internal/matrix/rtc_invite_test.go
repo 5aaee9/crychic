@@ -5,8 +5,9 @@ package matrix
 
 import (
 	"crychic/internal/matrix/rtcwire"
+	"encoding/json/jsontext"
 
-	"encoding/json"
+	"encoding/json/v2"
 	"slices"
 	"testing"
 	"time"
@@ -141,7 +142,7 @@ func TestCallInviteStatusLine(t *testing.T) {
 	if m == nil || !m.IsStatus || m.StatusKind != state.StatusCallStarted {
 		t.Fatalf("invite: %+v", m)
 	}
-	if s.convertEvent(&database.Event{ID: "$w", Type: rtcwire.InviteType, Content: json.RawMessage(`{"sticky_key":"m.call#room"}`), Sender: "@a:x"}) != nil {
+	if s.convertEvent(&database.Event{ID: "$w", Type: rtcwire.InviteType, Content: jsontext.Value(`{"sticky_key":"m.call#room"}`), Sender: "@a:x"}) != nil {
 		t.Fatal("withdrawal shown")
 	}
 }

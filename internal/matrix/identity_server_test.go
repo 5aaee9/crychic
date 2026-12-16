@@ -4,7 +4,8 @@
 package matrix
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -62,7 +63,7 @@ func TestIdentityServerAccountData(t *testing.T) {
 			t.Errorf("%q: %d %q", tc.raw, mode, base)
 		}
 	}
-	data, err := json.Marshal(buildIdentityServerAccountData([]byte(`{"future":true}`), nil))
+	data, err := json.Marshal(buildIdentityServerAccountData([]byte(`{"future":true}`), nil), json.Deterministic(true))
 	if err != nil || string(data) != `{"base_url":null,"future":true}` {
 		t.Fatalf("disabled: %s %v", data, err)
 	}
@@ -219,7 +220,7 @@ func TestIdentityServerSync(t *testing.T) {
 	svc := &Service{store: state.NewStore(), identityToken: &identityTokenCache{baseURL: "https://old"}}
 	svc.store.IdentityServer = state.IdentityServerState{Mode: state.IdentityServerConfigured, BaseURL: "https://old", SuggestedURL: "https://suggested"}
 	svc.store.WithLock(func(st *state.Store) {
-		applyIdentityServerAccountDataLocked(svc, st, map[event.Type]*database.AccountData{accountDataIdentityServer: {Content: json.RawMessage(`{"base_url":"https://new"}`)}})
+		applyIdentityServerAccountDataLocked(svc, st, map[event.Type]*database.AccountData{accountDataIdentityServer: {Content: jsontext.Value(`{"base_url":"https://new"}`)}})
 	})
 	if got := svc.IdentityServerState(); got.BaseURL != "https://new" || got.SuggestedURL != "https://suggested" || svc.identityToken != nil {
 		t.Fatalf("sync: %+v", got)

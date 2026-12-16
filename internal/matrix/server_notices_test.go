@@ -5,7 +5,7 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"net/http"
 	"testing"
@@ -52,7 +52,7 @@ func TestServerNoticeTagFollowsSync(t *testing.T) {
 			roomID: {
 				Meta: &database.Room{ID: roomID},
 				AccountData: map[event.Type]*database.AccountData{
-					event.AccountDataRoomTags: {Content: json.RawMessage(tags)},
+					event.AccountDataRoomTags: {Content: jsontext.Value(tags)},
 				},
 			},
 		}})

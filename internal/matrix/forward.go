@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"slices"
 	"strings"
 	"time"
@@ -21,7 +22,7 @@ import (
 // forwardObject is the forward object a message event is read from: the
 // value of its first forward key that holds an object.
 type forwardObject struct {
-	raw json.RawMessage
+	raw jsontext.Value
 	env forwardEnvelope
 	// hasContent is whether the key may carry the original content, which
 	// the MSC2723 key never does.
@@ -32,7 +33,7 @@ type forwardObject struct {
 // precedence. Each is raw so that a key whose value is not an object is
 // skipped without failing the others. The MSC2723 key is only ever read and
 // carries no content, only attribution.
-func forwardCandidates(top map[string]json.RawMessage) []forwardObject {
+func forwardCandidates(top map[string]jsontext.Value) []forwardObject {
 	var out []forwardObject
 	for _, key := range msc.Forwarded.Reads() {
 		out = append(out, forwardObject{raw: top[key], hasContent: true})
@@ -47,18 +48,18 @@ func forwardCandidates(top map[string]json.RawMessage) []forwardObject {
 // kept raw, so one of the wrong type is dropped on its own instead of
 // failing the whole forward.
 type forwardEnvelope struct {
-	Content        json.RawMessage `json:"content"`
-	EventID        json.RawMessage `json:"event_id"`
-	RoomID         json.RawMessage `json:"room_id"`
-	RoomName       json.RawMessage `json:"room_name"`
-	Sender         json.RawMessage `json:"sender"`
-	OriginServerTS json.RawMessage `json:"origin_server_ts"`
+	Content        jsontext.Value `json:"content"`
+	EventID        jsontext.Value `json:"event_id"`
+	RoomID         jsontext.Value `json:"room_id"`
+	RoomName       jsontext.Value `json:"room_name"`
+	Sender         jsontext.Value `json:"sender"`
+	OriginServerTS jsontext.Value `json:"origin_server_ts"`
 }
 
 // findForward finds the forward object in message event content raw, ok
 // only when raw is a forward.
 func findForward(raw []byte) (obj forwardObject, ok bool) {
-	var top map[string]json.RawMessage
+	var top map[string]jsontext.Value
 	if json.Unmarshal(raw, &top) != nil {
 		return obj, false
 	}
@@ -87,7 +88,7 @@ func parseForward(evtType string, raw []byte) (fw *state.Forward, content []byte
 
 // decodeForwardEnvelope decodes value, a forward key's value, ok only when it
 // is a JSON object.
-func decodeForwardEnvelope(value json.RawMessage) (env forwardEnvelope, ok bool) {
+func decodeForwardEnvelope(value jsontext.Value) (env forwardEnvelope, ok bool) {
 	value = bytes.TrimSpace(value)
 	if len(value) == 0 || value[0] != '{' {
 		return env, false
@@ -108,7 +109,7 @@ func messageContent(evtType string, raw []byte) (fw *state.Forward, src []byte, 
 
 // forwardString decodes v as a JSON string, ok only when it is one; null is
 // not.
-func forwardString(v json.RawMessage) (string, bool) {
+func forwardString(v jsontext.Value) (string, bool) {
 	var s string
 	if len(v) == 0 || v[0] != '"' || json.Unmarshal(v, &s) != nil {
 		return "", false

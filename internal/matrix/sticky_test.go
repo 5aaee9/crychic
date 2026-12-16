@@ -5,7 +5,7 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"net/http"
 	"slices"
 	"strconv"
@@ -26,7 +26,7 @@ var stickyNow = time.UnixMilli(1_757_920_400_000)
 func stickyDBEvent(row database.EventRowID, evtID id.EventID, sent time.Time, duration time.Duration, unsigned string) *database.Event {
 	return &database.Event{
 		RowID: row, ID: evtID, RoomID: stickyRoom, Sender: "@alice:example.org", Type: "m.rtc.member",
-		Timestamp: jsontime.UM(sent), Content: json.RawMessage(`{}`), Unsigned: json.RawMessage(unsigned),
+		Timestamp: jsontime.UM(sent), Content: jsontext.Value(`{}`), Unsigned: jsontext.Value(unsigned),
 		StickyDuration: jsontime.MS(duration),
 	}
 }
@@ -251,7 +251,7 @@ func TestStickySyncForgetsRedactedAndLeftRooms(t *testing.T) {
 	redactedB.RedactedBy = "$r2"
 	s.applyStickySync(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{stickyRoom: {
 		Events: []*database.Event{
-			{RowID: 6, ID: "$r1", RoomID: stickyRoom, Type: event.EventRedaction.Type, Content: json.RawMessage(`{"redacts":"$a"}`)},
+			{RowID: 6, ID: "$r1", RoomID: stickyRoom, Type: event.EventRedaction.Type, Content: jsontext.Value(`{"redacts":"$a"}`)},
 			redactedB,
 		},
 	}}})
@@ -371,12 +371,12 @@ func TestStickyKeyOf(t *testing.T) {
 		evt  database.Event
 		want string
 	}{
-		{name: "stable", evt: database.Event{Type: "m.rtc.member", Content: json.RawMessage(`{"sticky_key":"LAPTOP"}`)}, want: "LAPTOP"},
-		{name: "unstable", evt: database.Event{Type: "m.rtc.member", Content: json.RawMessage(`{"msc4354_sticky_key":"PHONE"}`)}, want: "PHONE"},
-		{name: "decrypted", evt: database.Event{Type: event.EventEncrypted.Type, DecryptedType: "m.rtc.member", Decrypted: json.RawMessage(`{"sticky_key":"TABLET"}`)}, want: "TABLET"},
-		{name: "still encrypted", evt: database.Event{Type: event.EventEncrypted.Type, Content: json.RawMessage(`{"sticky_key":"FAKE"}`)}},
-		{name: "not a string", evt: database.Event{Type: "m.rtc.member", Content: json.RawMessage(`{"sticky_key":42}`)}},
-		{name: "none", evt: database.Event{Type: "m.rtc.member", Content: json.RawMessage(`{}`)}},
+		{name: "stable", evt: database.Event{Type: "m.rtc.member", Content: jsontext.Value(`{"sticky_key":"LAPTOP"}`)}, want: "LAPTOP"},
+		{name: "unstable", evt: database.Event{Type: "m.rtc.member", Content: jsontext.Value(`{"msc4354_sticky_key":"PHONE"}`)}, want: "PHONE"},
+		{name: "decrypted", evt: database.Event{Type: event.EventEncrypted.Type, DecryptedType: "m.rtc.member", Decrypted: jsontext.Value(`{"sticky_key":"TABLET"}`)}, want: "TABLET"},
+		{name: "still encrypted", evt: database.Event{Type: event.EventEncrypted.Type, Content: jsontext.Value(`{"sticky_key":"FAKE"}`)}},
+		{name: "not a string", evt: database.Event{Type: "m.rtc.member", Content: jsontext.Value(`{"sticky_key":42}`)}},
+		{name: "none", evt: database.Event{Type: "m.rtc.member", Content: jsontext.Value(`{}`)}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -435,7 +435,7 @@ func TestStickyDecryptionFillsInStickyKey(t *testing.T) {
 		Events: []*database.Event{enc}, Sticky: []database.EventRowID{1},
 	}}})
 	dec := *enc
-	dec.DecryptedType, dec.Decrypted = "m.rtc.member", json.RawMessage(`{"sticky_key":"LAPTOP"}`)
+	dec.DecryptedType, dec.Decrypted = "m.rtc.member", jsontext.Value(`{"sticky_key":"LAPTOP"}`)
 	s.sticky.decrypted(&dec)
 	got, _ := s.StickyEvents(context.Background(), stickyRoom)
 	if len(got) != 1 || got[0].StickyKey != "LAPTOP" || got[0].Type != "m.rtc.member" {

@@ -6,7 +6,7 @@ package matrix
 import (
 	"context"
 	"crychic/internal/hicli/database"
-	"encoding/json"
+	"encoding/json/v2"
 	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"

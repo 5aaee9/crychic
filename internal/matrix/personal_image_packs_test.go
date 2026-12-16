@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -85,7 +86,7 @@ func TestPersonalImageCollectionWritesOnlyActiveAccountData(t *testing.T) {
 			if puts != 4 {
 				t.Fatalf("writes=%d", puts)
 			}
-			var saved map[string]json.RawMessage
+			var saved map[string]jsontext.Value
 			if err := json.Unmarshal([]byte(data[typ]), &saved); err != nil {
 				t.Fatal(err)
 			}

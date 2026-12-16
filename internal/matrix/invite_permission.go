@@ -5,9 +5,10 @@ package matrix
 
 import (
 	"crychic/internal/msc"
+	"encoding/json/jsontext"
 
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 
@@ -42,7 +43,7 @@ func parseInvitePermissionConfig(raw []byte) bool {
 	if len(raw) == 0 {
 		return false
 	}
-	var obj map[string]json.RawMessage
+	var obj map[string]jsontext.Value
 	if err := json.Unmarshal(raw, &obj); err != nil {
 		return false
 	}
@@ -60,15 +61,15 @@ func parseInvitePermissionConfig(raw []byte) bool {
 // buildInvitePermissionConfig updates m.invite_permission_config while
 // preserving any unknown top-level JSON fields for forward compatibility.
 // Disabling removes default_action completely instead of setting "" or null.
-func buildInvitePermissionConfig(existing []byte, block bool) map[string]json.RawMessage {
-	content := make(map[string]json.RawMessage)
+func buildInvitePermissionConfig(existing []byte, block bool) map[string]jsontext.Value {
+	content := make(map[string]jsontext.Value)
 	if len(existing) > 0 {
 		if err := json.Unmarshal(existing, &content); err != nil || content == nil {
-			content = make(map[string]json.RawMessage)
+			content = make(map[string]jsontext.Value)
 		}
 	}
 	if block {
-		content["default_action"] = json.RawMessage(`"block"`)
+		content["default_action"] = jsontext.Value(`"block"`)
 	} else {
 		delete(content, "default_action")
 	}
@@ -116,7 +117,7 @@ func (s *Service) SetBlockInvites(ctx context.Context, block bool) error {
 	s.invitePermMu.Lock()
 	defer s.invitePermMu.Unlock()
 
-	err := s.updateAccountData(ctx, msc.InvitePermissionConfig.WriteForm(), func(existing json.RawMessage) (any, bool, error) {
+	err := s.updateAccountData(ctx, msc.InvitePermissionConfig.WriteForm(), func(existing jsontext.Value) (any, bool, error) {
 		return buildInvitePermissionConfig(existing, block), true, nil
 	})
 	if err != nil {

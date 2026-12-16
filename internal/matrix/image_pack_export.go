@@ -7,7 +7,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"maps"
@@ -36,7 +37,7 @@ func (s *Service) exportRoomImagePack(ctx context.Context, roomID id.RoomID, sta
 	if s == nil || s.client == nil || s.client.Client == nil || s.media == nil || roomID == "" {
 		return nil, ErrClientUnavailable
 	}
-	var raw json.RawMessage
+	var raw jsontext.Value
 	err := s.client.Client.StateEvent(ctx, roomID, stateImagePack, stateKey, &raw)
 	if errors.Is(err, mautrix.MNotFound) {
 		err = s.client.Client.StateEvent(ctx, roomID, stateRoomEmotes, stateKey, &raw)
@@ -74,11 +75,11 @@ type imagePackMediaSource struct {
 	file *event.EncryptedFileInfo
 }
 
-func exportImagePackZIP(ctx context.Context, raw json.RawMessage, fetch func(context.Context, id.ContentURIString, *event.EncryptedFileInfo) ([]byte, string, error)) ([]byte, error) {
+func exportImagePackZIP(ctx context.Context, raw jsontext.Value, fetch func(context.Context, id.ContentURIString, *event.EncryptedFileInfo) ([]byte, string, error)) ([]byte, error) {
 	return exportImagePackZIPWithProgress(ctx, raw, fetch, nil)
 }
 
-func exportImagePackZIPWithProgress(ctx context.Context, raw json.RawMessage, fetch func(context.Context, id.ContentURIString, *event.EncryptedFileInfo) ([]byte, string, error), progress func(int64, int64)) ([]byte, error) {
+func exportImagePackZIPWithProgress(ctx context.Context, raw jsontext.Value, fetch func(context.Context, id.ContentURIString, *event.EncryptedFileInfo) ([]byte, string, error), progress func(int64, int64)) ([]byte, error) {
 	manifest, err := decodeImagePackDocument(raw)
 	if err != nil {
 		return nil, err
@@ -230,7 +231,7 @@ func exportImagePackZIPWithProgress(ctx context.Context, raw json.RawMessage, fe
 			replacePath(info, "thumbnail_url")
 		}
 	}
-	doc, err := json.MarshalIndent(manifest, "", "  ")
+	doc, err := json.Marshal(manifest, jsontext.WithIndent("  "), json.Deterministic(true))
 	if err != nil {
 		return nil, err
 	}

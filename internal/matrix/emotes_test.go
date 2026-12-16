@@ -4,7 +4,7 @@
 package matrix
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"strings"
 	"testing"
 
@@ -15,7 +15,7 @@ import (
 )
 
 func TestParseImagePack(t *testing.T) {
-	raw := json.RawMessage(`{
+	raw := jsontext.Value(`{
 		"pack": {
 			"display_name": "Pony Emotes",
 			"usage": ["emoticon", "sticker"]
@@ -62,13 +62,13 @@ func TestParseImagePack(t *testing.T) {
 }
 
 func TestParseImagePackFallbackNameAndEmpty(t *testing.T) {
-	if p := ParseImagePackForUsage(json.RawMessage(`{"images":{}}`), "id", "Fallback", "emoticon"); p != nil {
+	if p := ParseImagePackForUsage(jsontext.Value(`{"images":{}}`), "id", "Fallback", "emoticon"); p != nil {
 		t.Fatalf("expected nil for empty pack, got %+v", p)
 	}
-	if p := ParseImagePackForUsage(json.RawMessage(`not json`), "id", "Fallback", "emoticon"); p != nil {
+	if p := ParseImagePackForUsage(jsontext.Value(`not json`), "id", "Fallback", "emoticon"); p != nil {
 		t.Fatalf("expected nil for invalid JSON, got %+v", p)
 	}
-	raw := json.RawMessage(`{
+	raw := jsontext.Value(`{
 		"images": {
 			"smile": {"url": "mxc://example.org/smile"}
 		}
@@ -80,7 +80,7 @@ func TestParseImagePackFallbackNameAndEmpty(t *testing.T) {
 }
 
 func TestParseImagePackRooms(t *testing.T) {
-	raw := json.RawMessage(`{
+	raw := jsontext.Value(`{
 		"rooms": {
 			"!roomA:example.org": {"": {}, "extra": {}},
 			"!roomB:example.org": {"pack1": {}}
@@ -176,7 +176,7 @@ func TestBuildTextContentWithEmotes(t *testing.T) {
 }
 
 func TestParseImageSourcePackMSC4459(t *testing.T) {
-	stable := json.RawMessage(`{
+	stable := jsontext.Value(`{
 		"m.relates_to": {"rel_type": "m.annotation", "event_id": "$e1", "key": "mxc://example.org/cat"},
 		"m.image_source_packs": {
 			"mxc://example.org/cat": {
@@ -192,7 +192,7 @@ func TestParseImageSourcePackMSC4459(t *testing.T) {
 		t.Fatalf("unexpected stable MSC4459 ref: %+v", ref)
 	}
 
-	unstable := json.RawMessage(`{
+	unstable := jsontext.Value(`{
 		"com.beeper.msc4459.image_source_packs": {
 			"mxc://example.org/dog": {
 				"room_id": "!dogs:example.org",
@@ -212,7 +212,7 @@ func TestParseImageSourcePackMSC4459(t *testing.T) {
 }
 
 func TestParseStickerPack(t *testing.T) {
-	raw := json.RawMessage(`{
+	raw := jsontext.Value(`{
 		"pack": {"display_name": "Cat Stickers", "usage": ["sticker"]},
 		"images": {
 			"wave": {
@@ -240,7 +240,7 @@ func TestParseStickerPack(t *testing.T) {
 		t.Fatalf("expected ParseImagePackForUsage with empty usage to include all entries, got %+v", all)
 	}
 
-	rawWithAvatar := json.RawMessage(`{
+	rawWithAvatar := jsontext.Value(`{
 		"pack": {
 			"display_name": "Featured Pack",
 			"avatar_url": "mxc://example.org/featured",

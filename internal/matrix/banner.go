@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/http"
@@ -128,7 +129,7 @@ type roomBannerContent struct {
 
 // roomBannerFromContent returns the banner MXC URI in a banner event's
 // content, or "" when it is cleared or not an MXC URI.
-func roomBannerFromContent(raw json.RawMessage) id.ContentURIString {
+func roomBannerFromContent(raw jsontext.Value) id.ContentURIString {
 	var c roomBannerContent
 	if json.Unmarshal(raw, &c) != nil {
 		return ""

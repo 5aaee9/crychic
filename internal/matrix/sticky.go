@@ -6,7 +6,7 @@ package matrix
 import (
 	"cmp"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"slices"
 	"strings"
 	"sync"
@@ -37,7 +37,7 @@ type StickyEvent struct {
 	// outside one and for encrypted events not yet decrypted.
 	StickyKey string
 	// Content is the decrypted content, or the plain content when unencrypted.
-	Content json.RawMessage
+	Content jsontext.Value
 	// MegolmSessionID is the session that encrypted the event.
 	MegolmSessionID id.SessionID
 	// Timestamp is the event's origin_server_ts.
@@ -135,7 +135,7 @@ func stickyEventFrom(evt *database.Event, until time.Time) StickyEvent {
 	}
 }
 
-func stickyContentOf(evt *database.Event) json.RawMessage {
+func stickyContentOf(evt *database.Event) jsontext.Value {
 	if len(evt.Decrypted) > 0 {
 		return evt.Decrypted
 	}
