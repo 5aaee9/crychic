@@ -106,7 +106,7 @@ func (h *HiClient) addLeftSnapshot(ctx context.Context, resp *mautrix.RespSync) 
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	const filter = `{"presence":{"types":[]},"account_data":{"types":[]},"room":{"include_leave":true,"account_data":{"types":[]},"ephemeral":{"types":[]},"state":{"lazy_load_members":true,"types":["m.room.create","m.room.name","m.room.avatar","m.room.member","m.room.encryption","m.room.canonical_alias"]},"timeline":{"limit":1,"lazy_load_members":true}}}`
-	snapshot, err := h.Client.FullSyncRequest(ctx, mautrix.ReqSync{FilterID: filter, SetPresence: event.PresenceOffline})
+	snapshot, err := h.Client.FullSyncRequest(ctx, mautrix.ReqSync{FilterID: filter, SetPresence: event.PresenceOffline, UseStateAfter: true})
 	if err != nil {
 		return err
 	}

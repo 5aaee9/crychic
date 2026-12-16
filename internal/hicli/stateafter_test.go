@@ -6,6 +6,11 @@ package hicli
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"sync/atomic"
 	"testing"
 
 	"maunium.net/go/mautrix"
@@ -142,5 +147,62 @@ func TestLeftRoomStateAfter(t *testing.T) {
 	}
 	if got := currentStateID(t, h, ctx, event.StateMember, "@test:example.org"); got != "$l" {
 		t.Fatalf("own membership event = %q, want $l", got)
+	}
+}
+
+func TestSyncLoopRequestsStateAfter(t *testing.T) {
+	var syncQuery, filterQuery atomic.Pointer[url.Values]
+	client := newSyncTestClient(t, func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		query := req.URL.Query()
+		switch {
+		case strings.HasSuffix(req.URL.Path, "/filter"):
+			filterQuery.Store(&query)
+			_, _ = w.Write([]byte(`{"filter_id":"f"}`))
+		case strings.HasSuffix(req.URL.Path, "/v3/sync"):
+			syncQuery.Store(&query)
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"errcode":"M_UNKNOWN_TOKEN","error":"Invalid access token"}`))
+		default:
+			http.NotFound(w, req)
+		}
+	})
+	client.Sync()
+	if q := syncQuery.Load(); q == nil || q.Get("use_state_after") != "true" {
+		t.Fatalf("sync query = %v, want use_state_after=true", q)
+	}
+	if q := filterQuery.Load(); q == nil || q.Has("use_state_after") {
+		t.Fatalf("filter query = %v, want no use_state_after", q)
+	}
+}
+
+func TestStateAfterParamOnlyOnMarkedSync(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		method string
+		path   string
+		marked bool
+		want   bool
+	}{
+		{"marked sync", http.MethodGet, "/_matrix/client/v3/sync", true, true},
+		{"unmarked sync", http.MethodGet, "/_matrix/client/v3/sync", false, false},
+		{"other request", http.MethodGet, "/_matrix/client/v3/rooms/!r:x/messages", true, false},
+		{"sliding sync", http.MethodPost, "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync", true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := t.Context()
+			if tc.marked {
+				ctx = withStateAfter(ctx)
+			}
+			req := httptest.NewRequestWithContext(ctx, tc.method, "https://example.org"+tc.path+"?since=s1", nil)
+			addStateAfterParam(req)
+			addStateAfterParam(req)
+			if got := req.URL.Query().Get("use_state_after") == "true"; got != tc.want {
+				t.Fatalf("use_state_after set = %v, want %v (query %q)", got, tc.want, req.URL.RawQuery)
+			}
+			if req.URL.Query().Get("since") != "s1" || len(req.URL.Query()["use_state_after"]) > 1 {
+				t.Fatalf("query changed unexpectedly: %q", req.URL.RawQuery)
+			}
+		})
 	}
 }

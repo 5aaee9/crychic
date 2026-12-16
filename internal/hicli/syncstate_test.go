@@ -34,11 +34,13 @@ func newSyncTestClient(t *testing.T, handler http.HandlerFunc) *HiClient {
 	}
 	server := httptest.NewServer(handler)
 	t.Cleanup(server.Close)
+	hook := client.Client.RequestHook
 	client.Client, err = mautrix.NewClient(server.URL, "@test:example.org", "token")
 	if err != nil {
 		t.Fatal(err)
 	}
 	client.Client.Syncer = client.syncer
+	client.Client.RequestHook = hook
 	return client
 }
 

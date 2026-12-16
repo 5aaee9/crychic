@@ -244,6 +244,7 @@ func New(rawDB, cryptoDB *dbutil.Database, log zerolog.Logger, pickleKey []byte,
 		Log:          log.With().Str("component", "mautrix client").Logger(),
 
 		SyncPresence: event.PresenceOffline,
+		RequestHook:  addStateAfterParam,
 
 		DefaultHTTPBackoff: 1 * time.Second,
 		DefaultHTTPRetries: 6,

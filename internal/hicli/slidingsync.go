@@ -71,7 +71,7 @@ func (h *HiClient) runSync(ctx context.Context) error {
 	if h.useSlidingSync() {
 		return h.runSlidingSync(ctx)
 	}
-	return h.Client.SyncWithContext(ctx)
+	return h.Client.SyncWithContext(withStateAfter(ctx))
 }
 
 // The v3 shape has no membership field for a ban without a member event,
