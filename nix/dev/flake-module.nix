@@ -84,12 +84,20 @@
 
       vmTests = pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (
         let
-          mkCrychicVM = pkgs.callPackage ./vm { inherit crychic crychic-headless; };
+          mkCrychicVM = pkgs.callPackage ./vm { inherit crychic; };
         in
         {
           default = mkCrychicVM { name = "default"; };
         }
       );
+
+      apps = pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+        vm = {
+          type = "app";
+          program = pkgs.lib.getExe (pkgs.callPackage ./vm/cli.nix { });
+          meta.description = "Run Crychic scenarios in NixOS VMs";
+        };
+      };
 
       pre-commit.settings.hooks = {
         treefmt = {
