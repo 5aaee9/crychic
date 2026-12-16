@@ -146,7 +146,7 @@ type Media struct {
 	Error    *MediaError               `json:"-"`
 
 	ThumbnailError string    `json:"thumbnail_error,omitempty"`
-	ThumbnailSize  int64     `json:"thumbnail_size,omitempty"`
+	ThumbnailSize  int64     `json:"thumbnail_size,omitzero"`
 	ThumbnailHash  *[32]byte `json:"-"`
 }
 
@@ -179,9 +179,9 @@ func (m *Media) sqlVariables() []any {
 		thumbnailHash = m.ThumbnailHash[:]
 	}
 	return []any{
-		&m.MXC, dbutil.JSONPtr(m.EncFile),
+		&m.MXC, jsonPtr(m.EncFile),
 		dbutil.StrPtr(m.FileName), dbutil.StrPtr(m.MimeType), dbutil.NumPtr(m.Size),
-		hash, dbutil.JSONPtr(m.Error),
+		hash, jsonPtr(m.Error),
 		dbutil.NumPtr(m.ThumbnailSize), thumbnailHash, dbutil.StrPtr(m.ThumbnailError),
 	}
 }
@@ -217,8 +217,8 @@ func (m *Media) Scan(row dbutil.Scannable) (*Media, error) {
 	var size, thumbnailSize sql.NullInt64
 	var hash, thumbnailHash []byte
 	err := row.Scan(
-		&m.MXC, dbutil.JSON{Data: &m.EncFile}, &fileName, &mimeType, &size,
-		&hash, dbutil.JSON{Data: &m.Error}, &thumbnailSize, &thumbnailHash, &thumbnailError,
+		&m.MXC, jsonColumn{Data: &m.EncFile}, &fileName, &mimeType, &size,
+		&hash, jsonColumn{Data: &m.Error}, &thumbnailSize, &thumbnailHash, &thumbnailError,
 	)
 	if err != nil {
 		return nil, err

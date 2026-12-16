@@ -256,12 +256,12 @@ type SpaceEdge struct {
 	// The order string contained in the child event used for sorting within the space.
 	Order string `json:"order,omitempty"`
 	// Whether the space suggests this child room.
-	Suggested bool `json:"suggested,omitempty"`
+	Suggested bool `json:"suggested,omitzero"`
 
 	// The event row ID of the `m.space.parent` event. Always inside the child room.
 	ParentEventRowID EventRowID `json:"parent_event_rowid,omitempty"`
 	// Whether the room considers the space as canonical.
-	Canonical bool `json:"canonical,omitempty"`
+	Canonical bool `json:"canonical,omitzero"`
 	// Whether the parent relationship has been validated (i.e. the sender has sufficient power level in the space).
 	// This is not exposed to the frontend, instead the ParentEventRowID and Canonical fields are cleared.
 	ParentValidated bool `json:"-"`

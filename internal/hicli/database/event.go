@@ -9,7 +9,8 @@ package database
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"slices"
 	"strings"
@@ -323,12 +324,12 @@ func (eq *EventQuery) UpdateDecrypted(ctx context.Context, evt *Event) error {
 		unsafeJSONString(evt.Decrypted),
 		evt.DecryptedType,
 		evt.UnreadType,
-		dbutil.JSONPtr(evt.LocalContent),
+		jsonPtr(evt.LocalContent),
 	)
 }
 
 func (eq *EventQuery) UpdateLocalContent(ctx context.Context, evt *Event) error {
-	return eq.Exec(ctx, updateEventLocalContentQuery, evt.RowID, dbutil.JSONPtr(evt.LocalContent))
+	return eq.Exec(ctx, updateEventLocalContentQuery, evt.RowID, jsonPtr(evt.LocalContent))
 }
 
 func (eq *EventQuery) UpdateEncryptedContent(ctx context.Context, evt *Event) error {
@@ -393,7 +394,7 @@ type reactionRowTuple struct {
 
 var scanReactionRowTuple = dbutil.ConvertRowFn[reactionRowTuple](func(row dbutil.Scannable) (reactionRowTuple, error) {
 	var t reactionRowTuple
-	err := row.Scan(&t.relatesTo, &t.key, &t.count, dbutil.JSON{Data: &t.ownIDs})
+	err := row.Scan(&t.relatesTo, &t.key, &t.count, jsonColumn{Data: &t.ownIDs})
 	return t, err
 })
 
@@ -429,8 +430,8 @@ func (eq *EventQuery) getReactionCounts(ctx context.Context, roomID id.RoomID, e
 					updateReactionCountsQuery,
 					roomID,
 					evtID,
-					dbutil.JSON{Data: &counts.counts},
-					dbutil.JSON{Data: &counts.ownIDs},
+					jsonColumn{Data: &counts.counts},
+					jsonColumn{Data: &counts.ownIDs},
 				)
 				if err != nil {
 					return err
@@ -460,14 +461,14 @@ type LocalContent struct {
 	PreviewText string `json:"preview_text,omitempty"`
 	// A version identifier for the sanitized HTML. This is only used to reparse the source
 	// in case there are changes to the sanitizer. Not relevant for frontends.
-	HTMLVersion int `json:"html_version,omitempty"`
+	HTMLVersion int `json:"html_version,omitzero"`
 	// Whether the event was plaintext, i.e. did not have a `formatted_body` field.
 	// `sanitized_html` may be present anyway in case `body` contained characters that need HTML escaping.
-	WasPlaintext bool `json:"was_plaintext,omitempty"`
+	WasPlaintext bool `json:"was_plaintext,omitzero"`
 	// Whether the event contains emoji only and should be rendered with a big font size.
-	BigEmoji bool `json:"big_emoji,omitempty"`
+	BigEmoji bool `json:"big_emoji,omitzero"`
 	// Whether the event contains LaTeX math.
-	HasMath bool `json:"has_math,omitempty"`
+	HasMath bool `json:"has_math,omitzero"`
 	// The message content that should be used as the initial composer state when editing this message.
 	// For messages sent from this gomuks instance, this will be the raw user input. For messages sent
 	// from other clients, this is parsed from the HTML and therefore may have slight changes to the
@@ -498,12 +499,12 @@ type Event struct {
 	StateKey  *string            `json:"state_key,omitempty"`
 	Timestamp jsontime.UnixMilli `json:"timestamp"`
 
-	Content         json.RawMessage `json:"content"`
-	Decrypted       json.RawMessage `json:"decrypted,omitempty"`
-	DecryptedType   string          `json:"decrypted_type,omitempty"`
-	Unsigned        json.RawMessage `json:"unsigned,omitempty"`
-	LocalContent    *LocalContent   `json:"local_content,omitempty"`
-	UnknownTopLevel json.RawMessage `json:"unknown_top_level,omitempty"`
+	Content         jsontext.Value `json:"content"`
+	Decrypted       jsontext.Value `json:"decrypted,omitempty"`
+	DecryptedType   string         `json:"decrypted_type,omitempty"`
+	Unsigned        jsontext.Value `json:"unsigned,omitempty"`
+	LocalContent    *LocalContent  `json:"local_content,omitempty"`
+	UnknownTopLevel jsontext.Value `json:"unknown_top_level,omitempty"`
 
 	TransactionID string `json:"transaction_id,omitempty"`
 
@@ -515,7 +516,7 @@ type Event struct {
 	DecryptionError string       `json:"decryption_error,omitempty"`
 	SendError       string       `json:"send_error,omitempty"`
 
-	Reactions     map[string]int          `json:"reactions,omitempty"`
+	Reactions     map[string]int          `json:"reactions,omitzero"`
 	OwnReactions  map[string][]id.EventID `json:"own_reactions,omitempty"`
 	LastEditRowID EventRowID              `json:"last_edit_rowid,omitempty"`
 	UnreadType    UnreadType              `json:"unread_type,omitempty"`
@@ -569,7 +570,7 @@ func (e *Event) GetType() (evtType event.Type) {
 
 var newContentPath = exgjson.Path("m.new_content")
 
-func (e *Event) getNewContent() json.RawMessage {
+func (e *Event) getNewContent() jsontext.Value {
 	content := e.Content
 	if e.Decrypted != nil {
 		content = e.Decrypted
@@ -581,11 +582,11 @@ func (e *Event) getNewContent() json.RawMessage {
 	if newContentRes.Index > 0 {
 		return content[newContentRes.Index : newContentRes.Index+len(newContentRes.Raw)]
 	} else {
-		return json.RawMessage(newContentRes.Raw)
+		return jsontext.Value(newContentRes.Raw)
 	}
 }
 
-func (e *Event) GetContent() json.RawMessage {
+func (e *Event) GetContent() jsontext.Value {
 	if e.LastEditRef != nil {
 		return e.LastEditRef.getNewContent()
 	}
@@ -677,7 +678,7 @@ func (e *Event) Scan(row dbutil.Scannable) (*Event, error) {
 		(*[]byte)(&e.Decrypted),
 		&decryptedType,
 		(*[]byte)(&e.Unsigned),
-		dbutil.JSON{Data: &e.LocalContent},
+		jsonColumn{Data: &e.LocalContent},
 		&transactionID,
 		&redactedBy,
 		&relatesTo,
@@ -685,8 +686,8 @@ func (e *Event) Scan(row dbutil.Scannable) (*Event, error) {
 		&megolmSessionID,
 		&decryptionError,
 		&sendError,
-		dbutil.JSON{Data: &e.Reactions},
-		dbutil.JSON{Data: &e.OwnReactions},
+		jsonColumn{Data: &e.Reactions},
+		jsonColumn{Data: &e.OwnReactions},
 		&lastEditRowID,
 		&e.UnreadType,
 		&stickyDuration,
@@ -770,7 +771,7 @@ func (e *Event) sqlVariables() []any {
 		unsafeJSONString(e.Decrypted),
 		dbutil.StrPtr(e.DecryptedType),
 		unsafeJSONString(e.Unsigned),
-		dbutil.JSONPtr(e.LocalContent),
+		jsonPtr(e.LocalContent),
 		dbutil.StrPtr(e.TransactionID),
 		dbutil.StrPtr(e.RedactedBy),
 		dbutil.StrPtr(e.RelatesTo),
@@ -778,8 +779,8 @@ func (e *Event) sqlVariables() []any {
 		dbutil.StrPtr(e.MegolmSessionID),
 		dbutil.StrPtr(e.DecryptionError),
 		dbutil.StrPtr(e.SendError),
-		dbutil.JSON{Data: reactions},
-		dbutil.JSON{Data: ownReactions},
+		jsonColumn{Data: reactions},
+		jsonColumn{Data: ownReactions},
 		dbutil.NumPtr(e.LastEditRowID),
 		e.UnreadType,
 		dbutil.NumPtr(e.StickyDuration.Milliseconds()),
@@ -821,7 +822,7 @@ func MakeFakeEvent(roomID id.RoomID, html string) *Event {
 			Format:        event.FormatHTML,
 			FormattedBody: html,
 		})),
-		Unsigned: json.RawMessage("{}"),
+		Unsigned: jsontext.Value("{}"),
 		LocalContent: &LocalContent{
 			SanitizedHTML: html,
 		},

@@ -8,7 +8,7 @@ package database
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"time"
 
 	"go.mau.fi/util/dbutil"
@@ -67,7 +67,7 @@ type PushRegistration struct {
 	// containing the token and optionally app_id and gateway.
 	// For web push, this is the subscription info as a JSON object
 	// (`endpoint` string and `keys` object with `p256dh` and `auth` strings).
-	Data json.RawMessage `json:"data"`
+	Data jsontext.Value `json:"data"`
 	// An optional gomuks-specific encryption configuration. Mostly relevant for FCM (and APNs in
 	// the future), as web push has built-in encryption.
 	Encryption EncryptionKey `json:"encryption"`
@@ -77,7 +77,7 @@ type PushRegistration struct {
 }
 
 func (pe *PushRegistration) Scan(row dbutil.Scannable) (*PushRegistration, error) {
-	err := row.Scan(&pe.DeviceID, &pe.Type, (*[]byte)(&pe.Data), dbutil.JSON{Data: &pe.Encryption}, &pe.Expiration)
+	err := row.Scan(&pe.DeviceID, &pe.Type, (*[]byte)(&pe.Data), jsonColumn{Data: &pe.Encryption}, &pe.Expiration)
 	if err != nil {
 		return nil, err
 	}
@@ -88,5 +88,5 @@ func (pe *PushRegistration) sqlVariables() []any {
 	if pe.Expiration.IsZero() {
 		pe.Expiration = jsontime.U(time.Now().Add(7 * 24 * time.Hour))
 	}
-	return []any{pe.DeviceID, pe.Type, unsafeJSONString(pe.Data), dbutil.JSON{Data: &pe.Encryption}, pe.Expiration}
+	return []any{pe.DeviceID, pe.Type, unsafeJSONString(pe.Data), jsonColumn{Data: &pe.Encryption}, pe.Expiration}
 }

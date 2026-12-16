@@ -255,7 +255,7 @@ type Room struct {
 	PreviewEventRowID EventRowID         `json:"preview_event_rowid"`
 	SortingTimestamp  jsontime.UnixMilli `json:"sorting_timestamp"`
 	UnreadCounts
-	MarkedUnread *bool `json:"marked_unread,omitempty"`
+	MarkedUnread *bool `json:"marked_unread,omitzero"`
 
 	Bridge *event.BridgeEventContent `json:"bridge,omitempty"`
 
@@ -383,8 +383,8 @@ func (r *Room) Scan(row dbutil.Scannable) (*Room, error) {
 	var previewEventRowID, sortingTimestamp sql.NullInt64
 	err := row.Scan(
 		&r.ID,
-		dbutil.JSON{Data: &r.CreationContent},
-		dbutil.JSON{Data: &r.Tombstone},
+		jsonColumn{Data: &r.CreationContent},
+		jsonColumn{Data: &r.Tombstone},
 		&r.Name,
 		&r.NameQuality,
 		&r.Avatar,
@@ -392,8 +392,8 @@ func (r *Room) Scan(row dbutil.Scannable) (*Room, error) {
 		&r.DMUserID,
 		&r.Topic,
 		&r.CanonicalAlias,
-		dbutil.JSON{Data: &r.LazyLoadSummary},
-		dbutil.JSON{Data: &r.EncryptionEvent},
+		jsonColumn{Data: &r.LazyLoadSummary},
+		jsonColumn{Data: &r.EncryptionEvent},
 		&r.HasMemberList,
 		&previewEventRowID,
 		&sortingTimestamp,
@@ -402,7 +402,7 @@ func (r *Room) Scan(row dbutil.Scannable) (*Room, error) {
 		&r.UnreadMessages,
 		&r.MarkedUnread,
 		&prevBatch,
-		dbutil.JSON{Data: &r.Bridge},
+		jsonColumn{Data: &r.Bridge},
 	)
 	if err != nil {
 		return nil, err
@@ -416,8 +416,8 @@ func (r *Room) Scan(row dbutil.Scannable) (*Room, error) {
 func (r *Room) sqlVariables() []any {
 	return []any{
 		r.ID,
-		dbutil.JSONPtr(r.CreationContent),
-		dbutil.JSONPtr(r.Tombstone),
+		jsonPtr(r.CreationContent),
+		jsonPtr(r.Tombstone),
 		r.Name,
 		r.NameQuality,
 		r.Avatar,
@@ -425,8 +425,8 @@ func (r *Room) sqlVariables() []any {
 		r.DMUserID,
 		r.Topic,
 		r.CanonicalAlias,
-		dbutil.JSONPtr(r.LazyLoadSummary),
-		dbutil.JSONPtr(r.EncryptionEvent),
+		jsonPtr(r.LazyLoadSummary),
+		jsonPtr(r.EncryptionEvent),
 		r.HasMemberList,
 		dbutil.NumPtr(r.PreviewEventRowID),
 		dbutil.UnixMilliPtr(r.SortingTimestamp.Time),
@@ -435,7 +435,7 @@ func (r *Room) sqlVariables() []any {
 		r.UnreadMessages,
 		r.MarkedUnread,
 		dbutil.StrPtr(r.PrevBatch),
-		dbutil.JSONPtr(r.Bridge),
+		jsonPtr(r.Bridge),
 	}
 }
 

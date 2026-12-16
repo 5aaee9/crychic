@@ -80,13 +80,13 @@ func (r *InvitedRoom) sqlVariables() []any {
 	return []any{
 		r.ID,
 		dbutil.UnixMilliPtr(r.CreatedAt.Time),
-		dbutil.JSON{Data: &r.InviteState},
+		jsonColumn{Data: &r.InviteState},
 	}
 }
 
 func (r *InvitedRoom) Scan(row dbutil.Scannable) (*InvitedRoom, error) {
 	var createdAt int64
-	err := row.Scan(&r.ID, &createdAt, dbutil.JSON{Data: &r.InviteState})
+	err := row.Scan(&r.ID, &createdAt, jsonColumn{Data: &r.InviteState})
 	if err != nil {
 		return nil, err
 	}

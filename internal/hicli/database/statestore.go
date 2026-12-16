@@ -89,7 +89,7 @@ func (c *ClientStateStore) GetMember(ctx context.Context, roomID id.RoomID, user
 }
 
 func (c *ClientStateStore) TryGetMember(ctx context.Context, roomID id.RoomID, userID id.UserID) (content *event.MemberEventContent, err error) {
-	err = c.QueryRow(ctx, getStateEventContentQuery, roomID, event.StateMember.Type, userID).Scan(&dbutil.JSON{Data: &content})
+	err = c.QueryRow(ctx, getStateEventContentQuery, roomID, event.StateMember.Type, userID).Scan(&jsonColumn{Data: &content})
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}
@@ -101,7 +101,7 @@ func (c *ClientStateStore) IsConfusableName(ctx context.Context, roomID id.RoomI
 }
 
 func (c *ClientStateStore) GetPowerLevels(ctx context.Context, roomID id.RoomID) (content *event.PowerLevelsEventContent, err error) {
-	err = c.QueryRow(ctx, getStateEventContentQuery, roomID, event.StatePowerLevels.Type, "").Scan(&dbutil.JSON{Data: &content})
+	err = c.QueryRow(ctx, getStateEventContentQuery, roomID, event.StatePowerLevels.Type, "").Scan(&jsonColumn{Data: &content})
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}
@@ -158,7 +158,7 @@ func (c *ClientStateStore) IsEncrypted(ctx context.Context, roomID id.RoomID) (i
 
 func (c *ClientStateStore) GetEncryptionEvent(ctx context.Context, roomID id.RoomID) (content *event.EncryptionEventContent, err error) {
 	err = c.QueryRow(ctx, getRoomEncryptionEventQuery, roomID).
-		Scan(&dbutil.JSON{Data: &content})
+		Scan(&jsonColumn{Data: &content})
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}
@@ -166,7 +166,7 @@ func (c *ClientStateStore) GetEncryptionEvent(ctx context.Context, roomID id.Roo
 }
 
 func (c *ClientStateStore) GetHistoryVisibility(ctx context.Context, roomID id.RoomID) (content *event.HistoryVisibilityEventContent, err error) {
-	err = c.QueryRow(ctx, getStateEventContentQuery, roomID, event.StateHistoryVisibility.Type, "").Scan(&dbutil.JSON{Data: &content})
+	err = c.QueryRow(ctx, getStateEventContentQuery, roomID, event.StateHistoryVisibility.Type, "").Scan(&jsonColumn{Data: &content})
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}
@@ -174,7 +174,7 @@ func (c *ClientStateStore) GetHistoryVisibility(ctx context.Context, roomID id.R
 }
 
 func (c *ClientStateStore) GetJoinRules(ctx context.Context, roomID id.RoomID) (content *event.JoinRulesEventContent, err error) {
-	err = c.QueryRow(ctx, getStateEventContentQuery, roomID, event.StateJoinRules.Type, "").Scan(&dbutil.JSON{Data: &content})
+	err = c.QueryRow(ctx, getStateEventContentQuery, roomID, event.StateJoinRules.Type, "").Scan(&jsonColumn{Data: &content})
 	if errors.Is(err, sql.ErrNoRows) {
 		err = nil
 	}

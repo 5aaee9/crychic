@@ -9,7 +9,7 @@ package database
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"unsafe"
 
 	"go.mau.fi/util/dbutil"
@@ -58,7 +58,7 @@ type AccountDataQuery struct {
 	*dbutil.QueryHelper[*AccountData]
 }
 
-func unsafeJSONString(content json.RawMessage) *string {
+func unsafeJSONString(content jsontext.Value) *string {
 	if content == nil {
 		return nil
 	}
@@ -66,7 +66,7 @@ func unsafeJSONString(content json.RawMessage) *string {
 	return &str
 }
 
-func (adq *AccountDataQuery) Put(ctx context.Context, userID id.UserID, eventType event.Type, content json.RawMessage) (*AccountData, error) {
+func (adq *AccountDataQuery) Put(ctx context.Context, userID id.UserID, eventType event.Type, content jsontext.Value) (*AccountData, error) {
 	ad := &AccountData{
 		UserID:  userID,
 		Type:    eventType.Type,
@@ -75,7 +75,7 @@ func (adq *AccountDataQuery) Put(ctx context.Context, userID id.UserID, eventTyp
 	return ad, adq.Exec(ctx, upsertAccountDataQuery, userID, eventType.Type, unsafeJSONString(content))
 }
 
-func (adq *AccountDataQuery) PutRoom(ctx context.Context, userID id.UserID, roomID id.RoomID, eventType event.Type, content json.RawMessage) (*AccountData, error) {
+func (adq *AccountDataQuery) PutRoom(ctx context.Context, userID id.UserID, roomID id.RoomID, eventType event.Type, content jsontext.Value) (*AccountData, error) {
 	ad := &AccountData{
 		UserID:  userID,
 		RoomID:  roomID,
@@ -115,8 +115,8 @@ type AccountData struct {
 	// If this is a room account data event, the room ID it is associated with. Omitted for global account data.
 	RoomID id.RoomID `json:"room_id,omitempty"`
 
-	Type    string          `json:"type"`
-	Content json.RawMessage `json:"content"`
+	Type    string         `json:"type"`
+	Content jsontext.Value `json:"content"`
 }
 
 func (a *AccountData) Scan(row dbutil.Scannable) (*AccountData, error) {
