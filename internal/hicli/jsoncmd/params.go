@@ -7,7 +7,7 @@
 package jsoncmd
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix"
@@ -48,17 +48,17 @@ type SendMessageParams struct {
 }
 
 type SendEventParams struct {
-	RoomID            id.RoomID       `json:"room_id"`
-	EventType         event.Type      `json:"type"`
-	Content           json.RawMessage `json:"content"`
-	DisableEncryption bool            `json:"disable_encryption,omitempty"`
-	Synchronous       bool            `json:"synchronous,omitempty"`
+	RoomID            id.RoomID      `json:"room_id"`
+	EventType         event.Type     `json:"type"`
+	Content           jsontext.Value `json:"content"`
+	DisableEncryption bool           `json:"disable_encryption,omitzero"`
+	Synchronous       bool           `json:"synchronous,omitzero"`
 }
 
 type SendStickyEventParams struct {
 	RoomID         id.RoomID             `json:"room_id"`
 	EventType      event.Type            `json:"type"`
-	Content        json.RawMessage       `json:"content"`
+	Content        jsontext.Value        `json:"content"`
 	StickyDuration jsontime.Milliseconds `json:"sticky_duration_ms"`
 	Delay          jsontime.Milliseconds `json:"delay_ms,omitzero"`
 }
@@ -83,7 +83,7 @@ type SendStateEventParams struct {
 	RoomID    id.RoomID             `json:"room_id"`
 	EventType event.Type            `json:"type"`
 	StateKey  string                `json:"state_key"`
-	Content   json.RawMessage       `json:"content"`
+	Content   jsontext.Value        `json:"content"`
 	DelayMS   jsontime.Milliseconds `json:"delay_ms,omitzero"`
 }
 
@@ -105,14 +105,14 @@ type SetMembershipParams struct {
 	UserID id.UserID `json:"user_id"`
 	Reason string    `json:"reason,omitempty"`
 	// If true, the ban event will set a flag to suggest that clients hide all the user's messages.
-	MSC4293RedactEvents bool `json:"msc4293_redact_events,omitempty"`
+	MSC4293RedactEvents bool `json:"msc4293_redact_events,omitzero"`
 }
 
 type SetAccountDataParams struct {
 	// If set, the request will set room account data rather than global.
-	RoomID  id.RoomID       `json:"room_id,omitempty"`
-	Type    string          `json:"type"`
-	Content json.RawMessage `json:"content"`
+	RoomID  id.RoomID      `json:"room_id,omitempty"`
+	Type    string         `json:"type"`
+	Content jsontext.Value `json:"content"`
 }
 
 type MarkReadParams struct {
@@ -142,8 +142,8 @@ type GetMutualRoomsParams struct {
 }
 
 type SetProfileFieldParams struct {
-	Field string          `json:"field"`
-	Value json.RawMessage `json:"value,omitempty"`
+	Field string         `json:"field"`
+	Value jsontext.Value `json:"value,omitempty"`
 }
 
 type GetEventParams struct {
@@ -188,13 +188,13 @@ type GetStickyEventsParams struct {
 type GetRoomStateParams struct {
 	RoomID id.RoomID `json:"room_id"`
 	// Force refetch the entire state from the homeserver.
-	Refetch bool `json:"refetch,omitempty"`
+	Refetch bool `json:"refetch,omitzero"`
 	// Fetch membership events from homeserver. The client should always set this when opening a
 	// room if `has_member_list` is false in the room metadata.
-	FetchMembers bool `json:"fetch_members,omitempty"`
+	FetchMembers bool `json:"fetch_members,omitzero"`
 	// Whether to include the member list in the response. This can be used with `fetch_members` to
 	// tell the backend to fetch the list in the background rather than waiting for it.
-	IncludeMembers bool `json:"include_members,omitempty"`
+	IncludeMembers bool `json:"include_members,omitzero"`
 }
 
 type GetSpecificRoomStateParams struct {
@@ -287,7 +287,7 @@ type PaginateParams struct {
 	// Maximum number of messages to return.
 	Limit int `json:"limit"`
 	// If true, the backend will throw away any locally cached timeline state and reload it from the server.
-	Reset bool `json:"reset,omitempty"`
+	Reset bool `json:"reset,omitzero"`
 }
 
 type PaginateManualParams struct {
@@ -332,7 +332,7 @@ type SearchServerParams struct {
 	// Users whose messages to search. If empty, messages from all users will be searched.
 	Senders []id.UserID `json:"senders,omitempty"`
 	// Whether to sort results by timestamp instead of relevance.
-	SortByTime bool `json:"sort_by_time,omitempty"`
+	SortByTime bool `json:"sort_by_time,omitzero"`
 	// The next batch value from a previous response. All other parameters must remain exactly the same.
 	NextBatch string `json:"next_batch,omitempty"`
 }
@@ -345,7 +345,7 @@ type JoinRoomParams struct {
 	Reason string   `json:"reason,omitempty"`
 	// FromInvite indicates whether this join was initiated from accepting an invite.
 	// RoomIDOrAlias must be a room ID when using this flag.
-	FromInvite bool `json:"from_invite,omitempty"`
+	FromInvite bool `json:"from_invite,omitzero"`
 }
 
 type GetRoomSummaryParams struct {
@@ -359,8 +359,8 @@ type GetHierarchyParams struct {
 	RoomID        id.RoomID `json:"room_id"`
 	From          string    `json:"from,omitempty"`
 	Limit         int       `json:"limit"`
-	MaxDepth      *int      `json:"max_depth,omitempty"`
-	SuggestedOnly bool      `json:"suggested_only,omitempty"`
+	MaxDepth      *int      `json:"max_depth,omitzero"`
+	SuggestedOnly bool      `json:"suggested_only,omitzero"`
 }
 
 type LeaveRoomParams struct {
@@ -415,8 +415,8 @@ type PingParams struct {
 }
 
 type CalculateRoomIDParams struct {
-	Timestamp       int64           `json:"timestamp"`
-	CreationContent json.RawMessage `json:"content"`
+	Timestamp       int64          `json:"timestamp"`
+	CreationContent jsontext.Value `json:"content"`
 }
 
 type UploadMediaParams struct {
@@ -424,43 +424,43 @@ type UploadMediaParams struct {
 	// The file name for the upload. If empty, the base name of Path will be used.
 	Filename string `json:"filename,omitempty"`
 	// Whether the upload should be encrypted.
-	Encrypt bool `json:"encrypt,omitempty"`
+	Encrypt bool `json:"encrypt,omitzero"`
 	// Whether the upload is a voice message. If true, a waveform will be generated.
-	VoiceMessage bool `json:"voice_message,omitempty"`
+	VoiceMessage bool `json:"voice_message,omitzero"`
 	// Force sending as `m.file` instead of image/video/audio based on mime type?
-	ForceFile bool `json:"force_file,omitempty"`
+	ForceFile bool `json:"force_file,omitzero"`
 
 	// Mime type to re-encode media to. Options below only apply if this is set.
 	EncodeTo string `json:"encode_to,omitempty"`
 	// Absolute width and height to resize to.
-	ResizeWidth  int `json:"resize_width,omitempty"`
-	ResizeHeight int `json:"resize_height,omitempty"`
+	ResizeWidth  int `json:"resize_width,omitzero"`
+	ResizeHeight int `json:"resize_height,omitzero"`
 	// Percentage to resize by. Must be between 1 and 100.
-	ResizePercent int `json:"resize_percent,omitempty"`
+	ResizePercent int `json:"resize_percent,omitzero"`
 	// For jpeg and webp files, the quality to encode as. Defaults to 80.
-	Quality int `json:"quality,omitempty"`
+	Quality int `json:"quality,omitzero"`
 }
 
 type DownloadMediaParams struct {
 	MXC id.ContentURI `json:"mxc"`
 	// Whether the media is encrypted. The keys are fetched from the local database.
-	Encrypted bool `json:"encrypted,omitempty"`
+	Encrypted bool `json:"encrypted,omitzero"`
 	// Optionally, the raw keys for the file. This is only used if the keys aren't found in the database.
 	// Using this field is not recommended, except for custom events which the backend doesn't extract keys from.
 	Keys *attachment.EncryptedFile `json:"keys,omitempty"`
 
 	// If the media is an avatar, the backend will ensure that the mime type is acceptable.
 	// It will also ignore the server returning application/octet-stream and detect the mime from the data instead.
-	IsAvatar bool `json:"is_avatar,omitempty"`
+	IsAvatar bool `json:"is_avatar,omitzero"`
 	// Whether the client wants a thumbnail of the avatar. This will always return a square webp image.
-	ThumbnailAvatar bool `json:"thumbnail_avatar,omitempty"`
+	ThumbnailAvatar bool `json:"thumbnail_avatar,omitzero"`
 }
 
 type GetURLPreviewParams struct {
 	// The URL to generate a preview for.
 	URL string `json:"url"`
 	// Whether potential preview images should be encrypted.
-	Encrypt bool `json:"encrypt,omitempty"`
+	Encrypt bool `json:"encrypt,omitzero"`
 }
 
 type ExportKeysParams struct {

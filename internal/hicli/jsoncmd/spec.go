@@ -8,7 +8,8 @@ package jsoncmd
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 )
 
 type EventSpec[Payload any] struct {
@@ -23,7 +24,7 @@ func (es *EventSpec[Payload]) Format(evt Payload) *Container[Payload] {
 }
 
 type ClientCommandSpec[Request, Response any] interface {
-	Parse(response json.RawMessage) (Response, error)
+	Parse(response jsontext.Value) (Response, error)
 	Format(payload Request, reqID int64) *Container[Request]
 }
 
@@ -33,7 +34,7 @@ type CommandSpec[Request, Response any] struct {
 
 var _ ClientCommandSpec[any, any] = (*CommandSpec[any, any])(nil)
 
-func (cs *CommandSpec[Request, Response]) Parse(response json.RawMessage) (Response, error) {
+func (cs *CommandSpec[Request, Response]) Parse(response jsontext.Value) (Response, error) {
 	var resp Response
 	if err := json.Unmarshal(response, &resp); err != nil {
 		return resp, err
@@ -49,7 +50,7 @@ func (cs *CommandSpec[Request, Response]) Format(payload Request, reqID int64) *
 	}
 }
 
-func (cs *CommandSpec[Request, Response]) Run(data json.RawMessage, fn func(Request) (Response, error)) (any, error) {
+func (cs *CommandSpec[Request, Response]) Run(data jsontext.Value, fn func(Request) (Response, error)) (any, error) {
 	var req Request
 	if err := json.Unmarshal(data, &req); err != nil {
 		return nil, err
@@ -57,7 +58,7 @@ func (cs *CommandSpec[Request, Response]) Run(data json.RawMessage, fn func(Requ
 	return fn(req)
 }
 
-func (cs *CommandSpec[Request, Response]) RunCtx(ctx context.Context, data json.RawMessage, fn func(context.Context, Request) (Response, error)) (any, error) {
+func (cs *CommandSpec[Request, Response]) RunCtx(ctx context.Context, data jsontext.Value, fn func(context.Context, Request) (Response, error)) (any, error) {
 	var req Request
 	if err := json.Unmarshal(data, &req); err != nil {
 		return nil, err
@@ -71,7 +72,7 @@ type CommandSpecWithoutResponse[Request any] struct {
 
 var _ ClientCommandSpec[any, *Empty] = (*CommandSpecWithoutResponse[any])(nil)
 
-func (cswr *CommandSpecWithoutResponse[Request]) Parse(_ json.RawMessage) (*Empty, error) {
+func (cswr *CommandSpecWithoutResponse[Request]) Parse(_ jsontext.Value) (*Empty, error) {
 	return nil, nil
 }
 
@@ -83,7 +84,7 @@ func (cswr *CommandSpecWithoutResponse[Request]) Format(payload Request, reqID i
 	}
 }
 
-func (cswr *CommandSpecWithoutResponse[Request]) Run(data json.RawMessage, fn func(Request) error) (any, error) {
+func (cswr *CommandSpecWithoutResponse[Request]) Run(data jsontext.Value, fn func(Request) error) (any, error) {
 	var req Request
 	if err := json.Unmarshal(data, &req); err != nil {
 		return nil, err
@@ -91,7 +92,7 @@ func (cswr *CommandSpecWithoutResponse[Request]) Run(data json.RawMessage, fn fu
 	return nil, fn(req)
 }
 
-func (cswr *CommandSpecWithoutResponse[Request]) RunCtx(ctx context.Context, data json.RawMessage, fn func(context.Context, Request) error) (any, error) {
+func (cswr *CommandSpecWithoutResponse[Request]) RunCtx(ctx context.Context, data jsontext.Value, fn func(context.Context, Request) error) (any, error) {
 	var req Request
 	if err := json.Unmarshal(data, &req); err != nil {
 		return nil, err
@@ -105,7 +106,7 @@ type CommandSpecWithoutRequest[Response any] struct {
 
 var _ ClientCommandSpec[*Empty, any] = (*CommandSpecWithoutRequest[any])(nil)
 
-func (cswr *CommandSpecWithoutRequest[Response]) Parse(response json.RawMessage) (Response, error) {
+func (cswr *CommandSpecWithoutRequest[Response]) Parse(response jsontext.Value) (Response, error) {
 	var resp Response
 	if err := json.Unmarshal(response, &resp); err != nil {
 		return resp, err
@@ -120,11 +121,11 @@ func (cswr *CommandSpecWithoutRequest[Response]) Format(_ *Empty, reqID int64) *
 	}
 }
 
-func (cswr *CommandSpecWithoutRequest[Response]) Run(_ json.RawMessage, fn func() (Response, error)) (any, error) {
+func (cswr *CommandSpecWithoutRequest[Response]) Run(_ jsontext.Value, fn func() (Response, error)) (any, error) {
 	return fn()
 }
 
-func (cswd *CommandSpecWithoutRequest[Response]) RunCtx(ctx context.Context, _ json.RawMessage, fn func(context.Context) (Response, error)) (any, error) {
+func (cswd *CommandSpecWithoutRequest[Response]) RunCtx(ctx context.Context, _ jsontext.Value, fn func(context.Context) (Response, error)) (any, error) {
 	return fn(ctx)
 }
 
@@ -134,7 +135,7 @@ type CommandSpecWithoutData struct {
 
 var _ ClientCommandSpec[*Empty, *Empty] = (*CommandSpecWithoutData)(nil)
 
-func (cswd *CommandSpecWithoutData) Parse(_ json.RawMessage) (*Empty, error) {
+func (cswd *CommandSpecWithoutData) Parse(_ jsontext.Value) (*Empty, error) {
 	return nil, nil
 }
 
@@ -145,11 +146,11 @@ func (cswd *CommandSpecWithoutData) Format(_ *Empty, reqID int64) *Container[*Em
 	}
 }
 
-func (cswd *CommandSpecWithoutData) Run(_ json.RawMessage, fn func() error) (any, error) {
+func (cswd *CommandSpecWithoutData) Run(_ jsontext.Value, fn func() error) (any, error) {
 	return nil, fn()
 }
 
-func (cswd *CommandSpecWithoutData) RunCtx(ctx context.Context, _ json.RawMessage, fn func(context.Context) error) (any, error) {
+func (cswd *CommandSpecWithoutData) RunCtx(ctx context.Context, _ jsontext.Value, fn func(context.Context) error) (any, error) {
 	return nil, fn(ctx)
 }
 

@@ -7,7 +7,7 @@
 package jsoncmd
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 
 	"go.mau.fi/util/jsontime"
@@ -45,7 +45,7 @@ type SyncRoom struct {
 	// (except if `reset` is set, in which case this replaces the existing list).
 	Timeline []database.TimelineRowTuple `json:"timeline,omitempty"`
 	// If true, the frontend should discard the existing timeline cache for this room.
-	Reset bool `json:"reset,omitempty"`
+	Reset bool `json:"reset,omitzero"`
 	// New state events. This nested map should be deeply merged into the existing state map.
 	State map[event.Type]map[string]database.EventRowID `json:"state,omitempty"`
 	// New room account data events. Like global account data, only changes are listed,
@@ -60,17 +60,17 @@ type SyncRoom struct {
 	// New MSC4354 sticky events that aren't included in timeline.
 	Sticky []database.EventRowID `json:"sticky,omitempty"`
 
-	DismissNotifications bool                `json:"dismiss_notifications,omitempty"`
+	DismissNotifications bool                `json:"dismiss_notifications,omitzero"`
 	Notifications        []*SyncNotification `json:"notifications,omitempty"`
 }
 
 type SyncNotification = database.SyncNotification
 
 type SyncToDevice struct {
-	Sender    id.UserID       `json:"sender"`
-	Type      event.Type      `json:"type"`
-	Content   json.RawMessage `json:"content"`
-	Encrypted bool            `json:"encrypted"`
+	Sender    id.UserID      `json:"sender"`
+	Type      event.Type     `json:"type"`
+	Content   jsontext.Value `json:"content"`
+	Encrypted bool           `json:"encrypted"`
 	// SenderKey is the sending device's Curve25519 key, set on Olm-encrypted events.
 	SenderKey id.SenderKey `json:"sender_key,omitempty"`
 }
@@ -81,12 +81,12 @@ type SyncComplete struct {
 	Since *string `json:"since,omitempty"`
 	// Server timestamp which can be used for catchup syncs after a longer disconnect
 	// that doesn't allow stream resumption.
-	ServerTimestamp int64 `json:"server_timestamp,omitempty"`
+	ServerTimestamp int64 `json:"server_timestamp,omitzero"`
 	// Catchup is set to true when the previous server timestamp was used for a catchup sync.
-	Catchup bool `json:"catchup,omitempty"`
+	Catchup bool `json:"catchup,omitzero"`
 	// If true, the frontend should throw away all state it has before applying this sync.
 	// This is used on the first payload after connecting if resuming wasn't used or didn't succeed.
-	ClearState bool `json:"clear_state,omitempty"`
+	ClearState bool `json:"clear_state,omitzero"`
 	// New global account data events. Only changed events are listed here, but the entire content
 	// of each changed event should be replaced.
 	AccountData map[event.Type]*database.AccountData `json:"account_data,omitempty"`
@@ -194,5 +194,5 @@ type RunData struct {
 	// VAPIDKey is the server key used for web push sent by the gomuks backend.
 	VAPIDKey string `json:"vapid_key"`
 	// ListenerID is an ID used to acknowledge events received via server-sent events.
-	ListenerID uint64 `json:"listener_id,omitempty"`
+	ListenerID uint64 `json:"listener_id,omitzero"`
 }
