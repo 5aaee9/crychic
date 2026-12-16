@@ -96,6 +96,53 @@ func TestImagePackSources(t *testing.T) {
 	}
 }
 
+func TestImagePackParsesFollowSourceChanges(t *testing.T) {
+	svc := newHicliTestService(t, http.NotFoundHandler())
+	ctx := t.Context()
+	room := id.RoomID("!chat:example.org")
+	if err := svc.client.DB.Room.Exec(ctx, "INSERT INTO room (room_id) VALUES ($1)", room); err != nil {
+		t.Fatal(err)
+	}
+	rename := func(name string) {
+		svc.store.WithLock(func(st *state.Store) { st.Rooms[room] = &state.Room{ID: room, Name: name} })
+	}
+	var next int
+	setPack := func(media string) {
+		t.Helper()
+		next++
+		key := "pack"
+		row, err := svc.client.DB.Event.Upsert(ctx, &database.Event{RoomID: room, ID: id.EventID(fmt.Sprintf("$pack%d", next)), Sender: inviteSelf, Type: stateImagePack.Type, StateKey: &key, Timestamp: jsontime.UnixMilliNow(), Content: json.RawMessage(fmt.Sprintf(`{"images":{"wave":{"url":"mxc://example.org/%s"}}}`, media)), Unsigned: json.RawMessage("{}")})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.client.DB.CurrentState.Set(ctx, room, stateImagePack, key, row, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	only := func() state.CustomEmojiPack {
+		t.Helper()
+		packs := svc.GetStickerPacks(ctx, room)
+		if len(packs) != 1 {
+			t.Fatalf("packs: %+v", packs)
+		}
+		return packs[0]
+	}
+
+	rename("Before")
+	setPack("first")
+	if p := only(); p.Name != "Before" || p.Emojis[0].URL != "mxc://example.org/first" {
+		t.Fatalf("initial pack: %+v", p)
+	}
+	rename("After")
+	if p := only(); p.Name != "After" {
+		t.Fatalf("a parsed pack kept the old room name: %q", p.Name)
+	}
+	setPack("second")
+	if p := only(); p.Emojis[0].URL != "mxc://example.org/second" {
+		t.Fatalf("a replaced pack kept its old images: %+v", p.Emojis)
+	}
+}
+
 func TestImagePackWatchMigratesServerReferences(t *testing.T) {
 	var written []byte
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

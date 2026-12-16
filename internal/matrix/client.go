@@ -196,6 +196,7 @@ type Service struct {
 	linkPreviewGroup singleflight.Group
 	// rehostedPreviewImages maps server preview images to our uploads.
 	rehostedPreviewImages *lruCache[rehostKey, rehostedImage]
+	imagePacks            imagePackCache
 }
 
 // NewService opens the local database and initializes the Matrix client.

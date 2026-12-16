@@ -142,6 +142,7 @@ func (s *Service) clearMemoryCaches() {
 		s.linkPreviews.clear()
 	}
 	s.mu.Unlock()
+	s.imagePacks.clear()
 }
 
 func (s *Service) roomMembersSnapshot(roomID id.RoomID) []state.Member {

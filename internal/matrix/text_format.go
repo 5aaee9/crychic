@@ -119,6 +119,18 @@ func ParseImagePackForUsage(raw json.RawMessage, packID, fallbackName, usage str
 }
 
 func parseImagePackForUsage(raw json.RawMessage, packID, fallbackName string, fallbackAvatar id.ContentURIString, usage string) *state.CustomEmojiPack {
+	return parseImagePackContent(raw, usage).pack(packID, fallbackName, fallbackAvatar, usage)
+}
+
+// imagePackContent is what a pack's JSON says for one usage: its images and
+// its own name and avatar, before the fallbacks its source supplies.
+type imagePackContent struct {
+	name   string
+	avatar id.ContentURIString // empty unless the pack sets a valid one
+	emojis []state.CustomEmoji
+}
+
+func parseImagePackContent(raw json.RawMessage, usage string) *imagePackContent {
 	if len(raw) == 0 {
 		return nil
 	}
@@ -196,7 +208,20 @@ func parseImagePackForUsage(raw json.RawMessage, packID, fallbackName string, fa
 		return strings.Compare(strings.ToLower(a.Shortcode), strings.ToLower(b.Shortcode))
 	})
 
-	name := strings.TrimSpace(parsed.Pack.DisplayName)
+	content := &imagePackContent{name: strings.TrimSpace(parsed.Pack.DisplayName), emojis: emojis}
+	if validPackMXC(parsed.Pack.AvatarURL) {
+		content.avatar = parsed.Pack.AvatarURL
+	}
+	return content
+}
+
+// pack names and pictures c as packID, falling back to its source's name
+// and avatar, then to its first image. The pack shares c's images.
+func (c *imagePackContent) pack(packID, fallbackName string, fallbackAvatar id.ContentURIString, usage string) *state.CustomEmojiPack {
+	if c == nil {
+		return nil
+	}
+	name := c.name
 	if name == "" {
 		name = strings.TrimSpace(fallbackName)
 	}
@@ -207,18 +232,18 @@ func parseImagePackForUsage(raw json.RawMessage, packID, fallbackName string, fa
 			name = "Custom Emojis"
 		}
 	}
-	avatar := parsed.Pack.AvatarURL
-	if !validPackMXC(avatar) {
+	avatar := c.avatar
+	if avatar == "" && validPackMXC(fallbackAvatar) {
 		avatar = fallbackAvatar
 	}
-	if !validPackMXC(avatar) {
-		avatar = emojis[0].URL
+	if avatar == "" {
+		avatar = c.emojis[0].URL
 	}
 	return &state.CustomEmojiPack{
 		ID:        packID,
 		Name:      name,
 		AvatarMXC: avatar,
-		Emojis:    emojis,
+		Emojis:    c.emojis,
 	}
 }
 

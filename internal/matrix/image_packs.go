@@ -4,11 +4,14 @@
 package matrix
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
+	"hash/maphash"
 	"maps"
 	"slices"
+	"sync"
 
 	"crychic/internal/hicli/database"
 	"maunium.net/go/mautrix/event"
@@ -18,6 +21,60 @@ import (
 )
 
 const watchedImagePackBatchSize = 100
+
+// imagePackCacheSize bounds the parsed packs kept: one per pack content and
+// usage, a few dozen for an account with many subscriptions.
+const imagePackCacheSize = 256
+
+type imagePackCacheKey struct {
+	usage string
+	sum   uint64
+}
+
+type imagePackCacheEntry struct {
+	raw     json.RawMessage
+	content *imagePackContent
+}
+
+// imagePackCache keeps parsed packs by their content. Every state change
+// makes the emoji picker ask for all packs again, and parsing each pack's
+// JSON every time made it the largest allocator while open. A key of the
+// content itself needs no invalidation.
+type imagePackCache struct {
+	mu    sync.Mutex
+	seed  maphash.Seed
+	cache *lruCache[imagePackCacheKey, imagePackCacheEntry]
+}
+
+func (c *imagePackCache) parse(raw json.RawMessage, usage string) *imagePackContent {
+	if len(raw) == 0 {
+		return nil
+	}
+	c.mu.Lock()
+	if c.cache == nil {
+		c.seed = maphash.MakeSeed()
+		c.cache = newLRUCache[imagePackCacheKey, imagePackCacheEntry](imagePackCacheSize)
+	}
+	key := imagePackCacheKey{usage, maphash.Bytes(c.seed, raw)}
+	entry, ok := c.cache.get(key)
+	c.mu.Unlock()
+	if ok && bytes.Equal(entry.raw, raw) {
+		return entry.content
+	}
+	content := parseImagePackContent(raw, usage)
+	c.mu.Lock()
+	c.cache.put(key, imagePackCacheEntry{raw: raw, content: content}, 0)
+	c.mu.Unlock()
+	return content
+}
+
+func (c *imagePackCache) clear() {
+	c.mu.Lock()
+	if c.cache != nil {
+		c.cache.clear()
+	}
+	c.mu.Unlock()
+}
 
 type roomImagePackKey struct {
 	roomID   id.RoomID
@@ -77,7 +134,7 @@ func (s *Service) getImagePacksForUsage(ctx context.Context, roomID id.RoomID, u
 		}
 		seen[key] = struct{}{}
 		name, avatar := s.imagePackRoomDisplay(key.roomID)
-		pack := parseImagePackForUsage(evt.Content, "room:"+string(key.roomID)+"\x00"+key.stateKey, name, avatar, usage)
+		pack := s.imagePacks.parse(evt.Content, usage).pack("room:"+string(key.roomID)+"\x00"+key.stateKey, name, avatar, usage)
 		if pack != nil {
 			pack.RoomID, pack.StateKey = key.roomID, key.stateKey
 			packs = append(packs, *pack)
@@ -89,14 +146,18 @@ func (s *Service) getImagePacksForUsage(ctx context.Context, roomID id.RoomID, u
 		appendPack(item.key, item.event)
 	}
 	if raw := s.cachedImagePackAccountData(ctx, accountDataImagePack, accountDataUserEmotes); len(raw) != 0 {
-		if personal := ParseImagePackForUsage(raw, "user", "Personal", usage); personal != nil {
+		if personal := s.imagePacks.parse(raw, usage).pack("user", "Personal", "", usage); personal != nil {
 			packs = append(packs, *personal)
 		}
 	}
 	if roomID != "" {
-		events, err := s.client.DB.CurrentState.GetAllExceptMembers(ctx, roomID)
+		stable, err := s.client.DB.CurrentState.GetByType(ctx, roomID, stateImagePack)
+		var legacy []*database.Event
 		if err == nil {
-			byKey := roomImagePackEvents(events)
+			legacy, err = s.client.DB.CurrentState.GetByType(ctx, roomID, stateRoomEmotes)
+		}
+		if err == nil {
+			byKey := roomImagePackEvents(append(stable, legacy...))
 			for _, key := range sortedRoomImagePackKeys(byKey) {
 				appendPack(key, byKey[key])
 			}
@@ -181,7 +242,7 @@ func (s *Service) ImagePackSubscriptions(ctx context.Context) []ImagePackSubscri
 		name, avatar := s.imagePackRoomDisplay(key.roomID)
 		sub := ImagePackSubscription{RoomID: key.roomID, StateKey: key.stateKey, RoomName: name, AvatarMXC: avatar}
 		if evt := item.event; evt != nil && evt.RedactedBy == "" {
-			if parsed := parseImagePackForUsage(evt.Content, "", name, avatar, ""); parsed != nil {
+			if parsed := s.imagePacks.parse(evt.Content, "").pack("", name, avatar, ""); parsed != nil {
 				sub.Available = true
 				sub.Name = parsed.Name
 				sub.AvatarMXC = parsed.AvatarMXC
@@ -213,7 +274,7 @@ func (s *Service) GetRoomImagePackItems(ctx context.Context, roomID id.RoomID, s
 		return nil
 	}
 	name, avatar := s.imagePackRoomDisplay(roomID)
-	parsed := parseImagePackForUsage(evt.Content, "", name, avatar, "")
+	parsed := s.imagePacks.parse(evt.Content, "").pack("", name, avatar, "")
 	if parsed == nil {
 		return nil
 	}
