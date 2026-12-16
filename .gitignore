@@ -18,3 +18,6 @@ result-*
 
 # macOS
 .DS_Store
+
+# direnv
+.envrc.local
