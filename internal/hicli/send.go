@@ -202,6 +202,28 @@ func (h *HiClient) SendMessageAndWait(
 	return evt, nil
 }
 
+// SendRawMessageAndWait sends content as an m.room.message event and waits
+// for the homeserver result. Raw content is used when typed message content
+// would drop fields such as media info or gallery itemtypes.
+func (h *HiClient) SendRawMessageAndWait(
+	ctx context.Context,
+	roomID id.RoomID,
+	content any,
+) (*database.Event, error) {
+	done := make(chan error, 1)
+	evt, err := h.send(ctx, roomID, event.EventMessage, content, "", false, false, 0, done)
+	if err != nil {
+		return nil, err
+	}
+	if evt == nil || evt.TransactionID == "" {
+		return evt, nil
+	}
+	if err := <-done; err != nil {
+		return evt, err
+	}
+	return evt, nil
+}
+
 func (h *HiClient) sendMessage(
 	ctx context.Context,
 	roomID id.RoomID,
