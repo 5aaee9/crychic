@@ -15,6 +15,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
+	"github.com/rs/zerolog/log"
 	"maunium.net/go/mautrix/event"
 
 	"crychic/internal/locales"
@@ -126,6 +127,7 @@ func (a *App) controlVoice(m *state.Message, at time.Duration, play bool) {
 					return
 				}
 				if err != nil {
+					log.Warn().Err(err).Msg("Failed to play voice message")
 					p.stop()
 					a.showToast(locales.MsgVoicePlayFailed(a.rootCx))
 					return
@@ -178,6 +180,7 @@ func (a *App) controlVoice(m *state.Message, at time.Duration, play bool) {
 			}
 			p.cancel = nil
 			if err != nil {
+				log.Warn().Err(err).Msg("Failed to play voice message")
 				p.stop()
 				a.showErrorToast(err, locales.MsgVoicePlayFailed(cx))
 				return
@@ -191,8 +194,9 @@ func (a *App) controlVoice(m *state.Message, at time.Duration, play bool) {
 func (a *App) openVoicePlayer(p *voicePlayer, key, path string, at time.Duration) {
 	cx := a.rootCx
 	var player *audio.Player
-	failed := func() {
+	failed := func(err error) {
 		if p.player == player {
+			log.Warn().Err(err).Msg("Failed to play voice message")
 			p.stop()
 			a.showToast(locales.MsgVoicePlayFailed(cx))
 		}
@@ -220,7 +224,7 @@ func (a *App) openVoicePlayer(p *voicePlayer, key, path string, at time.Duration
 		OnEnd: func() {
 			p.update(key, func(s *voicePlayState) { s.playing, s.position = false, 0 })
 		},
-		OnError: func(error) { failed() },
+		OnError: failed,
 	})
 	p.player = player
 	if at > 0 {
@@ -228,7 +232,7 @@ func (a *App) openVoicePlayer(p *voicePlayer, key, path string, at time.Duration
 	}
 	player.Play(func(err error) {
 		if err != nil {
-			failed()
+			failed(err)
 			return
 		}
 		p.update(key, func(s *voicePlayState) { s.loading, s.playing = false, true })
