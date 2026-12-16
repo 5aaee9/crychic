@@ -1258,7 +1258,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				RoomID:    msgRoomIDFn,
 				FallbackName: func() string {
 					if m := msgAt(); m != nil {
-						return m.SenderName
+						return m.DisplayAccount().DisplayName()
 					}
 					return ""
 				},
@@ -1270,7 +1270,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					return ""
 				}
 				if m.Location.Self {
-					name := m.SenderName
+					name := m.DisplayAccount().DisplayName()
 					if name == "" {
 						name = string(m.Sender)
 					}
@@ -1398,19 +1398,19 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								cx,
 								func() id.ContentURIString {
 									if m := msgAt(); m != nil {
-										return m.SenderAvatarMXC
+										return m.DisplayAccount().Avatar()
 									}
 									return ""
 								},
 								func() string {
 									if m := msgAt(); m != nil {
-										return m.SenderAbbr
+										return m.DisplayAccount().Abbr()
 									}
 									return ""
 								},
 								func() int {
 									if m := msgAt(); m != nil {
-										return m.SenderColorIdx
+										return m.DisplayAccount().ColorIndex()
 									}
 									return 0
 								},
@@ -1877,7 +1877,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																core.Text{
 																	ContentFunc: func() string {
 																		if m := msgAt(); m != nil {
-																			return m.SenderName
+																			return m.DisplayAccount().DisplayName()
 																		}
 																		return ""
 																	},
@@ -1886,7 +1886,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																	StyleFunc: func() core.Style {
 																		idx := 0
 																		if m := msgAt(); m != nil {
-																			idx = m.SenderColorIdx
+																			idx = m.DisplayAccount().ColorIndex()
 																		}
 																		return core.Style{
 																			FlexShrink: core.Shrink(1),
@@ -1900,6 +1900,67 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 															},
 														},
 													),
+													core.Show{
+														When: func() bool {
+															m := msgAt()
+															if m == nil || m.PerMessageProfile == nil || m.DisplayName() == "" {
+																return false
+															}
+															return m.DisplayName() != m.DisplayAccount().DisplayName()
+														},
+														Then: func(*core.Scope) core.Node {
+															return core.View{
+																Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
+																Children: []core.Node{
+																	core.Text{
+																		ContentFunc: func() string { return "|" },
+																		MaxLines:    1,
+																		StyleFunc: func() core.Style {
+																			return core.Style{FlexShrink: core.NoShrink, FontSize: a.chatTextPt(11.5), Color: a.roles().TextSubtle}
+																		},
+																	},
+																	a.adwAvatar(cx,
+																		func() id.ContentURIString {
+																			if m := msgAt(); m != nil {
+																				return m.Avatar()
+																			}
+																			return ""
+																		},
+																		func() string {
+																			if m := msgAt(); m != nil {
+																				return m.Abbr()
+																			}
+																			return "?"
+																		},
+																		func() int {
+																			if m := msgAt(); m != nil {
+																				return m.ColorIndex()
+																			}
+																			return 0
+																		},
+																		14, 999, 8,
+																	),
+																	core.Text{
+																		ContentFunc: func() string {
+																			if m := msgAt(); m != nil {
+																				return m.DisplayName()
+																			}
+																			return ""
+																		},
+																		MaxLines:      1,
+																		EllipsizeMode: core.EllipsizeTail,
+																		StyleFunc: func() core.Style {
+																			idx := 0
+																			if m := msgAt(); m != nil {
+																				idx = m.ColorIndex()
+																			}
+																			return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: a.chatTextPt(11.5), FontWeight: core.FontWeightMedium, Color: a.roles().IdentityColor(idx)}
+																		},
+																	},
+																},
+															}
+														},
+													},
 													a.adwRoleShieldBadge(cx, senderPowerLevel.Get),
 												},
 											},
@@ -2023,9 +2084,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																		return textview.Document{}
 																	}
 																	formatted := isFormattedMessage(m)
-																	src := m.Body
+																	src := PMPMessageBody(m)
 																	if formatted {
-																		src = m.FormattedBody
+																		src = PMPMessageFormattedBody(m)
 																	}
 																	if cur, ok := activeReplacement(); ok {
 																		formatted = cur.Format == translation.TextHTML
@@ -2105,7 +2166,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																		RoomID:    msgRoomIDFn,
 																		FallbackName: func() string {
 																			if m := msgAt(); m != nil {
-																				return m.SenderName
+																				return m.DisplayAccount().DisplayName()
 																			}
 																			return ""
 																		},
@@ -2173,7 +2234,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																						return cur.Text
 																					}
 																					if m := msgAt(); m != nil {
-																						return formatMessageBodyText(locales.For(bodyCx), m)
+																						return timelineMessageBodyText(locales.For(bodyCx), m)
 																					}
 																					return ""
 																				},

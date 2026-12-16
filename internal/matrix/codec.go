@@ -38,6 +38,7 @@ type editContent struct {
 	FormattedBody string
 	MsgType       string
 	LinkPreview   *state.LinkPreview
+	Profile       *state.PerMessageProfile
 	content       gjson.Result
 }
 
@@ -48,6 +49,7 @@ func editContentFromNewContent(nc gjson.Result) editContent {
 		FormattedBody: formattedBody(nc),
 		MsgType:       nc.Get("msgtype").Str,
 		LinkPreview:   parseBundledLinkPreview([]byte(nc.Raw)),
+		Profile:       parsePerMessageProfile(nc),
 	}
 }
 
@@ -78,6 +80,7 @@ func trimMessageReplyFallback(msg *state.Message) {
 func (ec editContent) applyTo(msg *state.Message) {
 	msg.Body = ec.Body
 	msg.FormattedBody = ec.FormattedBody
+	msg.PerMessageProfile = ec.Profile
 	// The reply relation belongs to the original event, not m.new_content.
 	if msg.ReplyTo != nil {
 		trimMessageReplyFallback(msg)
@@ -1011,6 +1014,7 @@ func (s eventDecoder) convertEvent(ev *database.Event) *state.Message {
 	msg.IsSticker = parsed.IsSticker
 	msg.Body = parsed.Body
 	msg.FormattedBody = parsed.FormattedBody
+	msg.PerMessageProfile = parsePerMessageProfile(gjson.ParseBytes(raw))
 	if parsed.mediaSrc.Exists() {
 		applyMessageMedia(msg, parsed.mediaSrc)
 	}

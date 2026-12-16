@@ -61,11 +61,12 @@ func buildExportMessageGroups(tl []*state.Message, selected map[id.EventID]bool)
 
 	var groups []messageExportGroup
 	var (
-		prevSender id.UserID
-		prevTS     time.Time
-		lastOrig   = -2
-		lastDay    time.Time
-		seenFirst  bool
+		prevSender  id.UserID
+		prevProfile string
+		prevTS      time.Time
+		lastOrig    = -2
+		lastDay     time.Time
+		seenFirst   bool
 	)
 
 	for i, m := range tl {
@@ -90,6 +91,7 @@ func buildExportMessageGroups(tl []*state.Message, selected map[id.EventID]bool)
 
 		if msg.IsStatus {
 			prevSender = ""
+			prevProfile = ""
 			prevTS = time.Time{}
 			lastOrig = i
 			groups = append(groups, messageExportGroup{
@@ -108,7 +110,7 @@ func buildExportMessageGroups(tl []*state.Message, selected map[id.EventID]bool)
 		canCompact := len(groups) > 0 &&
 			lastOrig == i-1 &&
 			dateLabel == "" &&
-			canCompactChatMessage(msg, prevSender, prevTS)
+			canCompactChatMessage(msg, prevSender, prevProfile, prevTS)
 
 		if canCompact {
 			prevTS = msg.Timestamp
@@ -124,6 +126,7 @@ func buildExportMessageGroups(tl []*state.Message, selected map[id.EventID]bool)
 		}
 
 		prevSender = msg.Sender
+		prevProfile = chatProfileID(msg)
 		prevTS = msg.Timestamp
 		lastOrig = i
 		groups = append(groups, messageExportGroup{

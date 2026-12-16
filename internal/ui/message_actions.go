@@ -143,7 +143,7 @@ func (a *App) startReplyToMessage(cs *composerState, m *state.Message) {
 		IsRedacted:      m.IsRedacted,
 		UnsupportedType: unsupportedType,
 		Unrenderable:    m.Unrenderable && !m.IsRedacted,
-		ColorIndex:      m.SenderColorIdx,
+		ColorIndex:      m.ColorIndex(),
 		Resolved:        true,
 	})
 }

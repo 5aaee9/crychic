@@ -508,30 +508,43 @@ type EventRowID int64
 
 type TimelineRowID int64
 
+// PerMessageProfile is the MSC4144 profile a message overrides its sender's
+// account with.
+type PerMessageProfile struct {
+	ID          string
+	DisplayName string
+	// AvatarSet records whether avatar_url was present. An empty avatar_url
+	// clears the avatar instead of falling back.
+	AvatarSet   bool
+	AvatarMXC   id.ContentURIString
+	HasFallback bool
+}
+
 // Message represents a single timeline item in a room.
 type Message struct {
-	EventID         id.EventID
-	RowID           EventRowID
-	TimelineRowID   TimelineRowID
-	TransactionID   string
-	RoomID          id.RoomID
-	Sender          id.UserID
-	SenderName      string
-	SenderAbbr      string
-	SenderAvatarMXC id.ContentURIString
-	SenderColorIdx  int
-	Timestamp       time.Time
-	Body            string
-	FormattedBody   string
-	MsgType         string
-	Gallery         []MediaItem
-	MediaMXC        id.ContentURIString
-	MediaMime       string
-	MediaFilename   string
-	MediaWidth      int
-	MediaHeight     int
-	MediaSize       int64
-	MediaFile       *event.EncryptedFileInfo
+	EventID           id.EventID
+	RowID             EventRowID
+	TimelineRowID     TimelineRowID
+	TransactionID     string
+	RoomID            id.RoomID
+	Sender            id.UserID
+	SenderName        string
+	SenderAbbr        string
+	SenderAvatarMXC   id.ContentURIString
+	PerMessageProfile *PerMessageProfile
+	SenderColorIdx    int
+	Timestamp         time.Time
+	Body              string
+	FormattedBody     string
+	MsgType           string
+	Gallery           []MediaItem
+	MediaMXC          id.ContentURIString
+	MediaMime         string
+	MediaFilename     string
+	MediaWidth        int
+	MediaHeight       int
+	MediaSize         int64
+	MediaFile         *event.EncryptedFileInfo
 	// MediaAnimated is info.is_animated; nil when the sender left it unset.
 	MediaAnimated *bool
 	Location      *Location

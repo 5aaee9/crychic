@@ -147,10 +147,18 @@ func isRealPersistableEvent(m *state.Message) bool {
 	return m != nil && !m.IsPending && m.EventID != "" && !strings.HasPrefix(string(m.EventID), "~")
 }
 
+func chatProfileID(m *state.Message) string {
+	if m == nil || m.PerMessageProfile == nil {
+		return ""
+	}
+	return m.PerMessageProfile.ID
+}
+
 // canCompactChatMessage reports whether cur can visually collapse under a
-// preceding same-sender message (prevSender, prevTS). Replies never compact.
-func canCompactChatMessage(cur *state.Message, prevSender id.UserID, prevTS time.Time) bool {
-	if cur == nil || cur.IsStatus || cur.ReplyTo != nil || cur.Sender == "" || prevSender == "" || cur.Sender != prevSender {
+// preceding same-sender, same-profile message (prevSender, prevProfile, prevTS).
+// Replies never compact.
+func canCompactChatMessage(cur *state.Message, prevSender id.UserID, prevProfile string, prevTS time.Time) bool {
+	if cur == nil || cur.IsStatus || cur.ReplyTo != nil || cur.Sender == "" || prevSender == "" || cur.Sender != prevSender || chatProfileID(cur) != prevProfile {
 		return false
 	}
 	if prevTS.IsZero() || cur.Timestamp.IsZero() {
@@ -196,6 +204,7 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 	replyTargets := loadedReplyTargets(m.Source.Raw)
 
 	var prevSender id.UserID
+	var prevProfile string
 	var prevTS time.Time
 	headIdx := -1
 	dividerAt := unreadDividerRawIndex(src)
@@ -214,13 +223,13 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 			key := chatDayDividerKeyPrefix + strconv.FormatInt(day.Unix(), 10)
 			keyToRow[key] = len(rows)
 			rows = append(rows, chatRow{Key: key, Kind: chatRowDayDivider, GroupHead: -1})
-			prevSender, prevTS, headIdx = "", time.Time{}, -1
+			prevSender, prevProfile, prevTS, headIdx = "", "", time.Time{}, -1
 		}
 		if i == dividerAt && m.UnreadDividerRow < 0 {
 			m.UnreadDividerRow = len(rows)
 			rows = append(rows, chatRow{Key: chatUnreadDividerKey, Kind: chatRowUnreadDivider, GroupHead: -1})
 			keyToRow[chatUnreadDividerKey] = m.UnreadDividerRow
-			prevSender, prevTS, headIdx = "", time.Time{}, -1
+			prevSender, prevProfile, prevTS, headIdx = "", "", time.Time{}, -1
 		}
 		cur := raw[i]
 		if cur == nil {
@@ -229,6 +238,7 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 		}
 		if cur.IsStatus {
 			prevSender = ""
+			prevProfile = ""
 			prevTS = time.Time{}
 			headIdx = -1
 
@@ -349,7 +359,7 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 		}
 
 		if cur.IsIgnored && !src.IgnoredMode.ShowsSender() {
-			prevSender, prevTS, headIdx = "", time.Time{}, -1
+			prevSender, prevProfile, prevTS, headIdx = "", "", time.Time{}, -1
 			rowIdx := len(rows)
 			var realID id.EventID
 			var readMsg *state.Message
@@ -385,12 +395,13 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 		compact := false
 		groupHead := rowIdx
 		if cur.Sender != "" && !cur.Timestamp.IsZero() {
-			compact = canCompactChatMessage(cur, prevSender, prevTS)
+			compact = canCompactChatMessage(cur, prevSender, prevProfile, prevTS)
 			if compact {
 				groupHead = headIdx
 				prevTS = cur.Timestamp
 			} else {
 				prevSender = cur.Sender
+				prevProfile = chatProfileID(cur)
 				prevTS = cur.Timestamp
 				headIdx = rowIdx
 				groupHead = rowIdx
@@ -398,10 +409,12 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 				// their own group to keep the sender name visible.
 				if emoteReplacesHeader(cur) {
 					prevSender = ""
+					prevProfile = ""
 				}
 			}
 		} else {
 			prevSender = ""
+			prevProfile = ""
 			prevTS = time.Time{}
 			headIdx = -1
 		}
@@ -431,7 +444,7 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 			row.Thread = &sum
 			row.ThreadUnread = src.ThreadUnread[cur.EventID]
 			// The summary sits under the root, so the next message starts a new group.
-			prevSender, prevTS, headIdx = "", time.Time{}, -1
+			prevSender, prevProfile, prevTS, headIdx = "", "", time.Time{}, -1
 		}
 		rows = append(rows, row)
 		if row.Key != "" {
@@ -645,9 +658,10 @@ func snapshotChatHead(r chatRow) chatHeadSnapshot {
 	if m := r.Msg; m != nil {
 		h.RoomID = m.RoomID
 		h.Sender = m.Sender
-		h.Abbr = m.SenderAbbr
-		h.AvatarMXC = m.SenderAvatarMXC
-		h.ColorIdx = m.SenderColorIdx
+		meta := m.DisplayAccount()
+		h.Abbr = meta.Abbr()
+		h.AvatarMXC = meta.Avatar()
+		h.ColorIdx = meta.ColorIndex()
 	} else {
 		h.Abbr = "?"
 	}
@@ -667,10 +681,12 @@ func messageSnapshotsEqual(a, b *state.Message) bool {
 		a.TransactionID != b.TransactionID ||
 		a.RoomID != b.RoomID ||
 		a.Sender != b.Sender ||
-		a.SenderName != b.SenderName ||
-		a.SenderAbbr != b.SenderAbbr ||
-		a.SenderAvatarMXC != b.SenderAvatarMXC ||
+		a.DisplayName() != b.DisplayName() ||
+		a.Abbr() != b.Abbr() ||
+		a.Avatar() != b.Avatar() ||
 		a.SenderColorIdx != b.SenderColorIdx ||
+		(a.PerMessageProfile == nil) != (b.PerMessageProfile == nil) ||
+		(a.PerMessageProfile != nil && *a.PerMessageProfile != *b.PerMessageProfile) ||
 		!a.Timestamp.Equal(b.Timestamp) ||
 		a.SenderDeviceInsecure != b.SenderDeviceInsecure || a.KeySharedBy != b.KeySharedBy ||
 		a.Body != b.Body ||
