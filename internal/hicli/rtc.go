@@ -80,7 +80,7 @@ func RTCTransportsURL(cli *mautrix.Client, versions *mautrix.RespVersions) (stri
 	return rtcPath(cli, versions, versions.Supports(msc.MatrixRTCStableFeature), msc.RTCEndpoint.Unstable, "rtc", "transports")
 }
 
-// RTCTransports reads the v1.20 transports, and the older field names too.
+// RTCTransports reads the MSC4143 transports, and the older field names too.
 func (h *HiClient) RTCTransports(ctx context.Context) (*jsoncmd.RespRTCTransports, error) {
 	url, err := RTCTransportsURL(h.Client, h.Client.SpecVersions)
 	if err != nil {
