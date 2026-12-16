@@ -6,7 +6,7 @@ package providers
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/url"
@@ -60,10 +60,10 @@ func (provider *httpProvider) deepLXBatch(ctx context.Context, source, target st
 		return nil, err
 	}
 	var response struct {
-		Code           int
-		Data           *string
-		SourceLanguage string `json:"source_lang"`
-		TargetLanguage string `json:"target_lang"`
+		Code           int     `json:"code"`
+		Data           *string `json:"data"`
+		SourceLanguage string  `json:"source_lang"`
+		TargetLanguage string  `json:"target_lang"`
 	}
 	if json.Unmarshal(body, &response) != nil {
 		return nil, provider.responseError("invalid DeepLX response")

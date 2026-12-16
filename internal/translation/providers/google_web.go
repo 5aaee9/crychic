@@ -5,7 +5,8 @@ package providers
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"net/http"
 	"net/url"
 	"strings"
@@ -43,7 +44,7 @@ func (provider *httpProvider) googleBatch(ctx context.Context, source, target st
 	if err != nil {
 		return nil, err
 	}
-	var rows []json.RawMessage
+	var rows []jsontext.Value
 	if err := json.Unmarshal(body, &rows); err != nil || len(rows) != len(texts) {
 		return nil, provider.responseError("unexpected Google response shape")
 	}
@@ -57,7 +58,7 @@ func (provider *httpProvider) googleBatch(ctx context.Context, source, target st
 			segments[index] = translation.TranslatedSegment{Text: translated, SourceLanguage: detectedLanguage(source)}
 			continue
 		}
-		var values []json.RawMessage
+		var values []jsontext.Value
 		if err := json.Unmarshal(row, &values); err != nil || len(values) < 2 {
 			return nil, provider.responseError("unexpected Google detected translation")
 		}

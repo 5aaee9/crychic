@@ -5,7 +5,7 @@ package providers
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"slices"
@@ -83,10 +83,12 @@ func (provider *httpProvider) Models(ctx context.Context) ([]string, error) {
 	}
 	var response struct {
 		Models []struct {
-			Name  string
-			Model string
-		}
-		Data []struct{ ID string }
+			Name  string `json:"name"`
+			Model string `json:"model"`
+		} `json:"models"`
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
 	}
 	if json.Unmarshal(body, &response) != nil {
 		return nil, provider.responseError("invalid model list")

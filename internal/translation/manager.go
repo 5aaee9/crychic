@@ -6,7 +6,7 @@ package translation
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"slices"
 	"sync"

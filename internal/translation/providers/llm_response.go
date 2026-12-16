@@ -6,28 +6,31 @@ package providers
 import (
 	"bufio"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"io"
 	"strings"
 )
 
 type modelResponse struct {
-	Error      json.RawMessage
-	Message    struct{ Content string }
-	Done       bool
+	Error   jsontext.Value `json:"error"`
+	Message struct {
+		Content string `json:"content"`
+	} `json:"message"`
+	Done       bool   `json:"done"`
 	DoneReason string `json:"done_reason"`
 	Choices    []struct {
-		Index   int
+		Index   int `json:"index"`
 		Message struct {
-			Content string
-			Refusal *string
-		}
+			Content string  `json:"content"`
+			Refusal *string `json:"refusal"`
+		} `json:"message"`
 		Delta struct {
-			Content string
-			Refusal *string
-		}
+			Content string  `json:"content"`
+			Refusal *string `json:"refusal"`
+		} `json:"delta"`
 		FinishReason *string `json:"finish_reason"`
-	}
+	} `json:"choices"`
 }
 
 func (provider *httpProvider) readModelResponse(body io.Reader) (string, error) {

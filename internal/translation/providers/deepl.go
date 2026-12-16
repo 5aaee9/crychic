@@ -6,7 +6,7 @@ package providers
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"strings"
@@ -54,9 +54,9 @@ func (provider *httpProvider) deepLBatch(ctx context.Context, source, target str
 	}
 	var response struct {
 		Translations []struct {
-			Text                   *string
-			DetectedSourceLanguage string `json:"detected_source_language"`
-		}
+			Text                   *string `json:"text"`
+			DetectedSourceLanguage string  `json:"detected_source_language"`
+		} `json:"translations"`
 	}
 	if json.Unmarshal(body, &response) != nil || len(response.Translations) != len(texts) {
 		return nil, provider.responseError("unexpected DeepL response shape")
@@ -111,7 +111,9 @@ func (provider *httpProvider) deepLAvailability(ctx context.Context, pair transl
 			}
 			return translation.Availability{Status: status, Err: err}
 		}
-		var languages []struct{ Language string }
+		var languages []struct {
+			Language string `json:"language"`
+		}
 		if json.Unmarshal(body, &languages) != nil {
 			return translation.Availability{Status: translation.Unavailable, Err: provider.responseError("invalid DeepL language list")}
 		}

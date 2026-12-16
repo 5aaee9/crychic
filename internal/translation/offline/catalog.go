@@ -8,7 +8,8 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -258,7 +259,7 @@ func (c *Catalog) Refresh(ctx context.Context) error {
 	}
 
 	var payload rsRecordsResponse
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 32<<20)).Decode(&payload); err != nil {
+	if err := json.UnmarshalRead(io.LimitReader(resp.Body, 32<<20), &payload); err != nil {
 		return fmt.Errorf("offline: decode catalog: %w", err)
 	}
 	pairs := selectDesktopPairs(payload.Data)
@@ -655,7 +656,7 @@ func (c *Catalog) installPair(ctx context.Context, baseURL string, spec PairSpec
 		})
 	}
 
-	rawManifest, err := json.MarshalIndent(manifest, "", "  ")
+	rawManifest, err := json.Marshal(manifest, jsontext.WithIndent("  "), json.Deterministic(true))
 	if err != nil {
 		return err
 	}
@@ -822,7 +823,7 @@ func (c *Catalog) fetchAttachmentBaseURL(ctx context.Context) (string, error) {
 			} `json:"attachments"`
 		} `json:"capabilities"`
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&info); err != nil {
+	if err := json.UnmarshalRead(io.LimitReader(resp.Body, 1<<20), &info); err != nil {
 		return "", err
 	}
 	baseURL := strings.TrimSpace(info.Capabilities.Attachments.BaseURL)
@@ -884,7 +885,7 @@ func (c *Catalog) saveSnapshot(snap *catalogSnapshot) error {
 	if err := os.MkdirAll(c.root, 0o755); err != nil {
 		return err
 	}
-	raw, err := json.MarshalIndent(snap, "", "  ")
+	raw, err := json.Marshal(snap, jsontext.WithIndent("  "), json.Deterministic(true))
 	if err != nil {
 		return err
 	}

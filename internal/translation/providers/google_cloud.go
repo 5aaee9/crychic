@@ -6,7 +6,7 @@ package providers
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"html"
 	"net/http"
 	"net/url"
@@ -60,13 +60,15 @@ func (provider *httpProvider) googleCloudBatch(ctx context.Context, source, targ
 		return nil, err
 	}
 	type translatedRow struct {
-		TranslatedText         *string
-		DetectedSourceLanguage string
-		DetectedLanguageCode   string
+		TranslatedText         *string `json:"translatedText"`
+		DetectedSourceLanguage string  `json:"detectedSourceLanguage"`
+		DetectedLanguageCode   string  `json:"detectedLanguageCode"`
 	}
 	var response struct {
-		Data         struct{ Translations []translatedRow }
-		Translations []translatedRow
+		Data struct {
+			Translations []translatedRow `json:"translations"`
+		} `json:"data"`
+		Translations []translatedRow `json:"translations"`
 	}
 	if json.Unmarshal(body, &response) != nil {
 		return nil, provider.responseError("invalid Google Cloud response")

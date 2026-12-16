@@ -4,7 +4,7 @@
 package providers
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"strings"
 
 	"crychic/internal/translation"
@@ -14,9 +14,11 @@ func (provider *httpProvider) cloudErrorKind(body []byte, fallback translation.E
 	if provider.kind() == GoogleCloudID {
 		var response struct {
 			Error struct {
-				Status string
-				Errors []struct{ Reason string }
-			}
+				Status string `json:"status"`
+				Errors []struct {
+					Reason string `json:"reason"`
+				} `json:"errors"`
+			} `json:"error"`
 		}
 		if json.Unmarshal(body, &response) != nil {
 			return fallback
@@ -36,7 +38,11 @@ func (provider *httpProvider) cloudErrorKind(body []byte, fallback translation.E
 		}
 	}
 	if provider.kind() == AzureTranslatorID {
-		var response struct{ Error struct{ Code int } }
+		var response struct {
+			Error struct {
+				Code int `json:"code"`
+			} `json:"error"`
+		}
 		if json.Unmarshal(body, &response) == nil {
 			switch response.Error.Code {
 			case 403001:

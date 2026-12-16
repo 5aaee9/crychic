@@ -6,7 +6,7 @@ package providers
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"net/url"
 
@@ -63,11 +63,13 @@ func (provider *httpProvider) azureBatch(ctx context.Context, source, target str
 
 func (provider *httpProvider) decodeMicrosoft(body []byte, source, target string, count int) ([]translation.TranslatedSegment, error) {
 	var rows []struct {
-		DetectedLanguage struct{ Language string }
-		Translations     []struct {
-			Text *string
-			To   string
-		}
+		DetectedLanguage struct {
+			Language string `json:"language"`
+		} `json:"detectedLanguage"`
+		Translations []struct {
+			Text *string `json:"text"`
+			To   string  `json:"to"`
+		} `json:"translations"`
 	}
 	if json.Unmarshal(body, &rows) != nil || len(rows) != count {
 		return nil, provider.responseError("unexpected Microsoft response shape")
