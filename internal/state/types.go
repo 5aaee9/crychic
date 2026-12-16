@@ -562,6 +562,9 @@ type Message struct {
 	// matching state events; nil for every other status.
 	ServerACLChange  *ServerACLChange
 	PowerLevelChange *PowerLevelChange
+	// PolicyRule is the rule of a StatusPolicyRuleSet or
+	// StatusPolicyRuleRemoved status.
+	PolicyRule *PolicyRule
 }
 
 // Forward is what an MSC4553 forward says about the original message. Each
@@ -619,6 +622,7 @@ func (m *Message) MarkRedacted(sender id.UserID, senderName, reason string) {
 	m.StatusReason = ""
 	m.ServerACLChange = nil
 	m.PowerLevelChange = nil
+	m.PolicyRule = nil
 	m.IsEdited = false
 	m.RedactedBySender = sender
 	m.RedactedByName = senderName
@@ -790,6 +794,14 @@ const (
 	StatusCallsDisabled
 	// StatusCallStarted is a MatrixRTC call invite.
 	StatusCallStarted
+	// StatusPolicyServerSet and StatusPolicyServerRemoved follow the room's
+	// MSC4284 policy server; StatusValue is the server.
+	StatusPolicyServerSet
+	StatusPolicyServerRemoved
+	// StatusPolicyRuleSet and StatusPolicyRuleRemoved are moderation policy
+	// list rules, described by Message.PolicyRule.
+	StatusPolicyRuleSet
+	StatusPolicyRuleRemoved
 )
 
 // IsCall reports whether k represents a VoIP call lifecycle event.

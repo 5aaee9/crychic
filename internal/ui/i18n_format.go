@@ -190,6 +190,12 @@ func formatStatusWithTokens(msgs locales.Messages, m *state.Message, actor, targ
 		return msgs.StatusImagePackRemovedGeneric(actor)
 	case state.StatusGenericUpdated:
 		return msgs.StatusGenericUpdated(actor, m.StatusValue)
+	case state.StatusPolicyServerSet:
+		return msgs.StatusPolicyServerSet(actor, m.StatusValue)
+	case state.StatusPolicyServerRemoved:
+		return msgs.StatusPolicyServerRemoved(actor)
+	case state.StatusPolicyRuleSet, state.StatusPolicyRuleRemoved:
+		return formatPolicyRuleStatus(msgs, m.StatusKind, m.PolicyRule, actor)
 	case state.StatusCallVoiceInvite:
 		return msgs.StatusCallVoiceInvite(actor)
 	case state.StatusCallVideoInvite:
@@ -216,6 +222,40 @@ func formatStatusWithTokens(msgs locales.Messages, m *state.Message, actor, targ
 		return msgs.StatusCallsDisabled(actor)
 	default:
 		return m.Body
+	}
+}
+
+func formatPolicyRuleStatus(msgs locales.Messages, kind state.StatusKind, r *state.PolicyRule, actor string) string {
+	if r == nil {
+		return ""
+	}
+	type forms struct {
+		ban, rule, removed func(actor, entity string) string
+	}
+	var f forms
+	switch r.Kind {
+	case state.PolicyRuleRoom:
+		f = forms{msgs.StatusPolicyBanRoom, msgs.StatusPolicyRuleRoom, msgs.StatusPolicyRuleRemovedRoom}
+	case state.PolicyRuleServer:
+		f = forms{msgs.StatusPolicyBanServer, msgs.StatusPolicyRuleServer, msgs.StatusPolicyRuleRemovedServer}
+	default:
+		f = forms{msgs.StatusPolicyBanUser, msgs.StatusPolicyRuleUser, msgs.StatusPolicyRuleRemovedUser}
+	}
+	switch {
+	case kind == state.StatusPolicyRuleRemoved:
+		return f.removed(actor, r.Entity)
+	case !r.Ban:
+		return f.rule(actor, r.Entity)
+	case r.Reason == "":
+		return f.ban(actor, r.Entity)
+	}
+	switch r.Kind {
+	case state.PolicyRuleRoom:
+		return msgs.StatusPolicyBanRoomReason(actor, r.Entity, r.Reason)
+	case state.PolicyRuleServer:
+		return msgs.StatusPolicyBanServerReason(actor, r.Entity, r.Reason)
+	default:
+		return msgs.StatusPolicyBanUserReason(actor, r.Entity, r.Reason)
 	}
 }
 

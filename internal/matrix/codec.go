@@ -402,6 +402,7 @@ func (s eventDecoder) convertStateEvent(ev *database.Event) *state.Message {
 	var reason string
 	var aclChange *state.ServerACLChange
 	var plChange *state.PowerLevelChange
+	var policyRule *state.PolicyRule
 
 	switch ev.Type {
 	case event.StateMember.Type:
@@ -582,6 +583,14 @@ func (s eventDecoder) convertStateEvent(ev *database.Event) *state.Message {
 		}
 	case event.StateSpaceParent.Type:
 		return nil
+	case msc.RoomPolicy.Stable, msc.RoomPolicy.Unstable:
+		kind, value = policyServerStatus(raw)
+	case event.StatePolicyUser.Type, event.StatePolicyRoom.Type, event.StatePolicyServer.Type:
+		var ok bool
+		if kind, policyRule, ok = policyRuleStatus(ev.Type, raw, prevContent(ev.Unsigned)); !ok {
+			kind = state.StatusGenericUpdated
+			value = ev.Type
+		}
 	case rtcwire.Stable.Slot, rtcwire.Unstable.Slot:
 		if !rtcwire.IsCallSlot(*ev.StateKey) {
 			return nil
@@ -619,6 +628,7 @@ func (s eventDecoder) convertStateEvent(ev *database.Event) *state.Message {
 		StatusReason:     reason,
 		ServerACLChange:  aclChange,
 		PowerLevelChange: plChange,
+		PolicyRule:       policyRule,
 	}
 }
 

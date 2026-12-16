@@ -669,7 +669,8 @@ func messageSnapshotsEqual(a, b *state.Message) bool {
 		a.StatusPrevValue != b.StatusPrevValue ||
 		a.StatusReason != b.StatusReason ||
 		!a.ServerACLChange.Equal(b.ServerACLChange) ||
-		!a.PowerLevelChange.Equal(b.PowerLevelChange) {
+		!a.PowerLevelChange.Equal(b.PowerLevelChange) ||
+		!a.PolicyRule.Equal(b.PolicyRule) {
 		return false
 	}
 	if (a.Forward == nil) != (b.Forward == nil) || (a.Forward != nil && *a.Forward != *b.Forward) {
