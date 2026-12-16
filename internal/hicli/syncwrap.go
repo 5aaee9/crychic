@@ -10,7 +10,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"slices"
 	"time"
 
@@ -19,6 +18,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/backoff"
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
 )
@@ -154,16 +154,12 @@ func (c *HiClient) applyResponse(ctx context.Context, resp *mautrix.RespSync, si
 	return nil
 }
 
-// busyRetryDelay is the wait before retrying a sync response the database
-// was too busy to store: doubling from 50ms up to a second, spread by a fifth
-// either way so the writer holding the lock gets a chance to finish.
-func busyRetryDelay(attempt int) time.Duration {
-	d := time.Second
-	if attempt < 5 {
-		d = 50 * time.Millisecond << attempt
-	}
-	return time.Duration(float64(d) * (0.8 + 0.4*rand.Float64()))
-}
+// busyRetry is the wait before retrying a sync response the database was
+// too busy to store: short, since the writer holding the lock is local, and
+// spread so it gets a chance to finish.
+var busyRetry = backoff.Policy{Min: 50 * time.Millisecond, Max: time.Second, Jitter: 0.2}
+
+func busyRetryDelay(attempt int) time.Duration { return busyRetry.Delay(attempt) }
 
 func (h *hiSyncer) OnFailedSync(_ *mautrix.RespSync, err error) (time.Duration, error) {
 	h.updatePresence()
