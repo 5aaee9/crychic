@@ -1068,6 +1068,22 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 						s.app.refreshServerInfo(s.cx, s.serverView)
 					}),
 					core.Show{
+						When: func() bool { return s.activeSection() == "development" },
+						Then: func(cx *core.Scope) core.Node {
+							btn := s.app.adwIconButtonFunc(
+								cx,
+								lucide.RotateCcw,
+								func() string { return locales.SettingsDevReset(cx) },
+								nil,
+								s.app.resetDevelopmentSettings,
+							)
+							btn.TestID = "settings-dev-reset"
+							btn.Role = core.RoleButton
+							btn.Disabled = func() bool { return !s.developmentSettingsModified() }
+							return btn
+						},
+					},
+					core.Show{
 						When: s.showFontPicker,
 						Then: func(cx *core.Scope) core.Node {
 							btn := s.app.adwIconButtonFunc(

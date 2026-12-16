@@ -754,6 +754,7 @@ settingsAboutAckInternalTester: "我们感谢我们的内部测试成员 {user} 
 settingsAboutAckUser: "我们感谢我们的用户 {user} 对我们的支持，希望你能找到你心目中最好的Matrix体验！"
 settingsAboutAckThanks: "感谢各位的支持与贡献！"
 settingsDevGroupTools: 开发者工具
+settingsDevReset: 重置开发者设置
 settingsDevShowMessageProperties: 在右键菜单中显示消息属性
 settingsDevModeOff: 你已被逐出开发者模式！
 settingsDevModeOn: 你重新进入开发者模式了！

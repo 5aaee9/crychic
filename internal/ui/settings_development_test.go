@@ -10,12 +10,69 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+	"github.com/rs/zerolog"
 
 	"crychic/internal/config"
 	"crychic/internal/matrix"
 	"crychic/internal/memstat"
 	"crychic/internal/netfault"
 )
+
+func TestDeveloperResetRestoresDefaults(t *testing.T) {
+	oldLevel := zerolog.GlobalLevel()
+	t.Cleanup(func() {
+		zerolog.SetGlobalLevel(oldLevel)
+		netfault.Set(netfault.Config{})
+		applyGoMemoryLimit(false, 0)
+	})
+	dir := t.TempDir()
+	a := NewApp(config.Dirs{Config: dir}, config.NewPrefsStore(dir, developerPrefs()), loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux, Idiom: core.IdiomDesktop}))
+
+	a.setShowMessageProperties(true)
+	a.setLogLevel(zerolog.DebugLevel)
+	a.setNetFault(netfault.Config{Connection: netfault.ConnectionSlow})
+	a.setMemoryLimitEnabled(true)
+	a.setMemoryLimitMB(256)
+	a.setMediaMemory(64, 1024)
+
+	a.openSettingsTab("development")
+	app.Settle()
+	if app.Find("id:settings-dev-reset").Props.Disabled {
+		t.Fatal("reset disabled with modified development settings")
+	}
+
+	app.Press("id:settings-dev-reset")
+	app.Settle()
+	defaults := config.DefaultPreferences()
+	if a.showMessageProperties.GetUntracked() != defaults.ShowMessageProperties {
+		t.Fatal("show message properties was not reset")
+	}
+	if got := a.logLevel.GetUntracked(); got != zerolog.InfoLevel || zerolog.GlobalLevel() != zerolog.InfoLevel {
+		t.Fatalf("log level = %v (global %v), want info", got, zerolog.GlobalLevel())
+	}
+	if got := a.netFault.GetUntracked(); !got.Off() || !netfault.Get().Off() {
+		t.Fatalf("simulation = %+v (store %+v), want off", got, netfault.Get())
+	}
+	if a.memoryLimitEnabled.GetUntracked() || a.memoryLimitMB.GetUntracked() != defaults.MemoryLimitMB {
+		t.Fatalf("memory limit = enabled:%v limit:%d, want defaults", a.memoryLimitEnabled.GetUntracked(), a.memoryLimitMB.GetUntracked())
+	}
+	if a.memoryCacheMB.GetUntracked() != defaults.MemoryCacheMB || a.memoryCacheItems.GetUntracked() != defaults.MemoryCacheItems {
+		t.Fatalf("media memory = %d MB / %d items, want %d / %d", a.memoryCacheMB.GetUntracked(), a.memoryCacheItems.GetUntracked(), defaults.MemoryCacheMB, defaults.MemoryCacheItems)
+	}
+	if got := debug.SetMemoryLimit(-1); got != defaultGoMemoryLimit {
+		t.Fatalf("runtime memory limit = %d, want %d", got, defaultGoMemoryLimit)
+	}
+	a.prefsStore.Flush()
+	got := config.LoadPreferences(dir)
+	if got.ShowMessageProperties || got.LogLevel != "" || got.MemoryLimitEnabled ||
+		got.MemoryLimitMB != defaults.MemoryLimitMB || got.MemoryCacheMB != defaults.MemoryCacheMB || got.MemoryCacheItems != defaults.MemoryCacheItems {
+		t.Fatalf("saved development settings not reset: %+v", got)
+	}
+	if !app.Find("id:settings-dev-reset").Props.Disabled {
+		t.Fatal("reset still enabled after restoring defaults")
+	}
+}
 
 func TestDeveloperSimulationControls(t *testing.T) {
 	t.Cleanup(func() { netfault.Set(netfault.Config{}) })

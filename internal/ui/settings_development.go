@@ -13,11 +13,56 @@ import (
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"github.com/rs/zerolog"
 
+	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/netfault"
 )
 
 var logLevelChoices = []zerolog.Level{zerolog.TraceLevel, zerolog.DebugLevel, zerolog.InfoLevel, zerolog.WarnLevel, zerolog.ErrorLevel}
+
+// developmentSettingsModified reports whether any setting on the Development
+// page differs from its default.
+func (s *settingsState) developmentSettingsModified() bool {
+	a := s.app
+	defaults := config.DefaultPreferences()
+	if a.showMessageProperties != nil && a.showMessageProperties.Get() != defaults.ShowMessageProperties {
+		return true
+	}
+	if a.logLevel != nil && a.logLevel.Get() != zerolog.InfoLevel {
+		return true
+	}
+	if a.netFault != nil && !a.netFault.Get().Off() {
+		return true
+	}
+	if a.memoryLimitEnabled != nil && a.memoryLimitEnabled.Get() != defaults.MemoryLimitEnabled {
+		return true
+	}
+	if a.memoryLimitMB != nil && a.memoryLimitMB.Get() != defaults.MemoryLimitMB {
+		return true
+	}
+	if a.memoryCacheMB != nil && a.memoryCacheMB.Get() != defaults.MemoryCacheMB {
+		return true
+	}
+	if a.memoryCacheItems != nil && a.memoryCacheItems.Get() != defaults.MemoryCacheItems {
+		return true
+	}
+	return false
+}
+
+// resetDevelopmentSettings restores every development setting to its default.
+func (a *App) resetDevelopmentSettings() {
+	defaults := config.DefaultPreferences()
+	a.setShowMessageProperties(defaults.ShowMessageProperties)
+	if a.logLevel != nil {
+		a.logLevel.Set(zerolog.InfoLevel)
+	}
+	zerolog.SetGlobalLevel(zerolog.InfoLevel)
+	a.prefsStore.Save(func(p *config.Preferences) { p.LogLevel = "" })
+	a.setNetFault(netfault.Config{})
+	a.setMemoryLimitEnabled(defaults.MemoryLimitEnabled)
+	a.setMemoryLimitMB(defaults.MemoryLimitMB)
+	a.setMediaMemory(defaults.MemoryCacheMB, defaults.MemoryCacheItems)
+}
 
 func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 	levelItems := make([]core.Node, 0, len(logLevelChoices))

@@ -912,6 +912,7 @@ settingsAboutAckInternalTester: "We thank our internal test member {user} for th
 settingsAboutAckUser: "We thank our user {user} for their support. We hope you find your ideal Matrix experience!"
 settingsAboutAckThanks: "Thank you all!"
 settingsDevGroupTools: Developer Tools
+settingsDevReset: Reset development settings
 settingsDevShowMessageProperties: Show message properties in right-click menu
 settingsDevModeOff: You have been evicted from developer mode!
 settingsDevModeOn: You are in developer mode again!
