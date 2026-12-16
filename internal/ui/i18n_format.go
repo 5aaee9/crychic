@@ -869,6 +869,8 @@ func formatSlashCommandMeta(msgs locales.Messages, name string) (usage, desc str
 		return msgs.CmdUsageOptMessage(), msgs.CmdDescTableflip()
 	case "unflip":
 		return msgs.CmdUsageOptMessage(), msgs.CmdDescUnflip()
+	case "fudu":
+		return "", msgs.CmdDescFudu()
 	case "join":
 		return msgs.CmdUsageRoom(), msgs.CmdDescJoin()
 	case "leave":
@@ -1132,6 +1134,8 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.ErrJumpDateNoMessages()
 	case errors.Is(err, matrix.ErrJumpDateUnsupported):
 		return msgs.ErrJumpDateUnsupported()
+	case errors.Is(err, matrix.ErrNothingToRepeat):
+		return msgs.ErrCmdNothingToRepeat()
 	case errors.Is(err, matrix.ErrCannotForward):
 		return msgs.ErrCannotForward()
 	case errors.Is(err, matrix.ErrGalleryTooLarge):

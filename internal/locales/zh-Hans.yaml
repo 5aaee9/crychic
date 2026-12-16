@@ -1103,6 +1103,7 @@ cmdDescRawMsg: 通过原始 JSON 内容发送消息
 cmdDescShrug: "发送以 ¯\\_(ツ)_/¯ 结尾的消息"
 cmdDescTableflip: "发送以 (╯°□°)╯︵ ┻━┻ 结尾的消息"
 cmdDescUnflip: "发送以 ┬─┬ノ( º _ ºノ) 结尾的消息"
+cmdDescFudu: 复读上一条文本或贴纸消息
 cmdDescJoin: "通过 #地址:服务器 或 !房间ID 加入房间"
 cmdDescLeave: 离开当前房间
 cmdDescForget: 忘记已退出的房间
@@ -1163,6 +1164,7 @@ userLimitUpgrade: 升级
 userLimitLearnMore: 了解更多
 errDirectoryTimeout: 该服务器的房间目录没有响应
 errNoRoomSelected: 未选择房间
+errCmdNothingToRepeat: 没有可以复读的消息
 errCryptoStoreUnavailable: 加密存储不可用
 errAuthUnreachable: "无法连接到 {server}：{err}"
 errAuthNoLoginMethod: "{server} 未提供支持的登录方式"

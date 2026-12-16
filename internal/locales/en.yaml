@@ -1261,6 +1261,7 @@ cmdDescRawMsg: Send a message from raw JSON content
 cmdDescShrug: "Send a message ending with ¯\\_(ツ)_/¯"
 cmdDescTableflip: "Send a message ending with (╯°□°)╯︵ ┻━┻"
 cmdDescUnflip: "Send a message ending with ┬─┬ノ( º _ ºノ)"
+cmdDescFudu: Repeat the last text or sticker message
 cmdDescJoin: "Join a room by #alias:server or !room_id"
 cmdDescLeave: Leave the current room
 cmdDescForget: Forget a left room
@@ -1311,6 +1312,7 @@ errCmdUnknown: "/{cmd} is not a command. Send again to post it as a message."
 errBotCmdAmbiguous: "Several bots offer /{cmd}. Name one, as in /{cmd}{bot}"
 errCmdRawMsgJSON: "/rawmsg expects a JSON object"
 errCmdRawMsgJSONDetail: "/rawmsg expects a JSON object: {err}"
+errCmdNothingToRepeat: No message to repeat
 errClientUnavailable: Client unavailable
 errCannotModifyCreator: Room creator permissions cannot be changed
 errInvalidUserID: Enter a valid Matrix user ID

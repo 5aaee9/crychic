@@ -36,6 +36,7 @@ var SlashCommands = []SlashCommand{
 	{Name: "shrug", TakesArgs: true},
 	{Name: "tableflip", TakesArgs: true},
 	{Name: "unflip", TakesArgs: true},
+	{Name: "fudu", TakesArgs: false},
 	{Name: "join", TakesArgs: true},
 	{Name: "leave", TakesArgs: false},
 	{Name: "forget", TakesArgs: true},
@@ -278,6 +279,24 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 		return withSuffix(`(╯°□°)╯︵ ┻━┻`)
 	case "unflip":
 		return withSuffix(`┬─┬ノ( º _ ºノ)`)
+	case "fudu":
+		if args != "" {
+			return usage()
+		}
+		if roomID == "" {
+			return nil, ErrNoRoomSelected
+		}
+		eventID, ok := s.lastFuduEvent(roomID, rel.Thread)
+		if !ok {
+			return nil, ErrNothingToRepeat
+		}
+		return prepared(func(ctx context.Context) (CommandResult, error) {
+			evtType, content, ok := s.fuduContent(ctx, roomID, eventID)
+			if !ok {
+				return CommandResult{}, ErrNothingToRepeat
+			}
+			return finishSend(s.client.Send(ctx, roomID, evtType, content, false, false))
+		})
 	case "join":
 		target, _ := splitFirstArg(args)
 		if target == "" {
