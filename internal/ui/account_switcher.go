@@ -122,6 +122,7 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 		Style: core.Style{
 			Direction:  core.Row,
 			AlignItems: core.AlignCenter,
+			Padding:    core.Edges{Left: 4, Top: 4, Right: 6, Bottom: 4},
 			Gap:        10,
 			FlexGrow:   1,
 			MinWidth:   core.Pt(0),
@@ -266,7 +267,6 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 			return core.Style{
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
-				Padding:      core.Edges{Left: 4, Top: 4, Right: 6, Bottom: 4},
 				CornerRadius: 8,
 				FlexGrow:     1,
 				MinWidth:     core.Pt(0),
