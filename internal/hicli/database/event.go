@@ -48,6 +48,10 @@ const (
 	getActiveStickyEvents = getEventBaseQuery + `
 		WHERE room_id = $1 AND timestamp > $2 AND sticky_duration IS NOT NULL AND timestamp + sticky_duration > $3
 	`
+	getRecentMessagesOfTypes = getEventBaseQuery + `
+		WHERE room_id = $1 AND timestamp > $2 AND state_key IS NULL AND sticky_duration IS NULL
+		  AND (type IN (%[1]s) OR decrypted_type IN (%[1]s))
+	`
 	getRelatedEventsQuery = getEventBaseQuery + `
 		WHERE room_id = $1 AND relates_to = $2 AND ($3 = '' OR relation_type = $3) AND ($4 = '' OR type = $4)
 		ORDER BY timestamp ASC
@@ -125,6 +129,21 @@ func (eq *EventQuery) GetFailedByMegolmSessionID(ctx context.Context, roomID id.
 
 func (eq *EventQuery) GetActiveSticky(ctx context.Context, roomID id.RoomID) ([]*Event, error) {
 	return eq.QueryMany(ctx, getActiveStickyEvents, roomID, time.Now().Add(-event.MaxStickyDuration).UnixMilli(), time.Now().UnixMilli())
+}
+
+// GetRecentMessagesOfTypes returns the room's non-sticky message events of the
+// given types, by type or decrypted type, sent within window of now.
+func (eq *EventQuery) GetRecentMessagesOfTypes(ctx context.Context, roomID id.RoomID, window time.Duration, types ...string) ([]*Event, error) {
+	if len(types) == 0 {
+		return nil, nil
+	}
+	placeholders := make([]string, len(types))
+	params := []any{roomID, time.Now().Add(-window).UnixMilli()}
+	for i, typ := range types {
+		placeholders[i] = fmt.Sprintf("$%d", i+3)
+		params = append(params, typ)
+	}
+	return eq.QueryMany(ctx, fmt.Sprintf(getRecentMessagesOfTypes, strings.Join(placeholders, ", ")), params...)
 }
 
 func (eq *EventQuery) GetByID(ctx context.Context, roomID id.RoomID, eventID id.EventID) (*Event, error) {

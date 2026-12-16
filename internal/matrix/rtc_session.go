@@ -161,7 +161,7 @@ func rtcSyncRooms(syncEvt *jsoncmd.SyncComplete, tracked func(id.RoomID) bool) [
 			if evt == nil {
 				continue
 			}
-			touched = evt.Type == rtcwire.RoomStateEvent || callAction(evt) || evt.StickyDuration.Duration > 0 || rtcwire.IsSlot(evt.Type) ||
+			touched = evt.Type == rtcwire.RoomStateEvent || callAction(evt) || stickyDurationOf(evt) > 0 || rtcwire.IsSlot(evt.Type) ||
 				known && (evt.Type == event.StateMember.Type || evt.Type == event.StateEncryption.Type)
 		}
 		if touched {
@@ -502,7 +502,7 @@ func (s *Service) refreshCallsAfterSync(ctx context.Context, syncEvt *jsoncmd.Sy
 // refreshCallsAfterDecrypt recomputes rooms whose sticky events were just decrypted.
 func (s *Service) refreshCallsAfterDecrypt(ctx context.Context, roomID id.RoomID, evts []*database.Event) {
 	if slices.ContainsFunc(evts, func(evt *database.Event) bool {
-		return callAction(evt) || evt != nil && evt.StickyDuration.Duration > 0
+		return callAction(evt) || evt != nil && stickyDurationOf(evt) > 0
 	}) {
 		s.trackCallActions(roomID, evts)
 		s.refreshRoomCall(ctx, roomID)
