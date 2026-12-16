@@ -62,6 +62,9 @@ type RoomDetails struct {
 
 	TombstoneBody        string
 	TombstoneReplacement id.RoomID
+	// TombstoneVia lists servers to join TombstoneReplacement through: the
+	// server of the tombstone's sender, as the spec asks for room upgrades.
+	TombstoneVia []string
 
 	ChildRooms     int
 	ChildSpaces    int
@@ -276,6 +279,7 @@ func (s *Service) GetRoomDetails(ctx context.Context, roomID id.RoomID) *RoomDet
 				if json.Unmarshal(evt.Content, &c) == nil {
 					d.TombstoneBody = c.Body
 					d.TombstoneReplacement = c.ReplacementRoom
+					d.TombstoneVia = upgradeVia(evt.Sender)
 				}
 			case event.StatePowerLevels.Type:
 				// Computed below via roomPowerLevels so room v12+ creator power is respected.
@@ -949,4 +953,14 @@ func (s *Service) JoinRoom(ctx context.Context, roomIDOrAlias string, via []stri
 		return "", err
 	}
 	return resp.RoomID, nil
+}
+
+// upgradeVia returns the servers to join a replacement room through: the
+// server of the m.room.tombstone sender. Room IDs from room version 12 on
+// carry no server, so this is the only server known to be in the new room.
+func upgradeVia(sender id.UserID) []string {
+	if _, server, err := sender.Parse(); err == nil && server != "" {
+		return []string{server}
+	}
+	return nil
 }
