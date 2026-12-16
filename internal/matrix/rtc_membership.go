@@ -239,6 +239,7 @@ func (s *Service) BeginCall(ctx context.Context, roomID id.RoomID) (*CallSession
 	if busy {
 		return nil, ErrAlreadyInCall
 	}
+	s.backfillCallMemberships(ctx, roomID)
 	encrypted := s.roomIsEncrypted(roomID)
 	evts, err := s.StickyEvents(ctx, roomID)
 	if err != nil {
