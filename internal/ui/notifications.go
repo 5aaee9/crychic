@@ -349,7 +349,7 @@ func (a *App) askNotificationPermission(cx *core.Scope) {
 		}
 		var ready bool
 		a.store.WithRLock(func(st *state.Store) {
-			ready = st.Account.LoggedIn && st.Account.SyncStatus == "ok"
+			ready = st.Account.LoggedIn && st.Account.SyncStatus == state.SyncOK
 		})
 		if !ready {
 			return
@@ -378,7 +378,7 @@ func (a *App) syncDeviceNotifications(cx *core.Scope) {
 		var ready bool
 		var deviceID id.DeviceID
 		st.WithRLock(func(s *state.Store) {
-			ready = s.Account.LoggedIn && s.Account.SyncStatus == "ok"
+			ready = s.Account.LoggedIn && s.Account.SyncStatus == state.SyncOK
 			deviceID = s.Account.DeviceID
 		})
 		if !ready || deviceID == "" || synced[key] == deviceID {

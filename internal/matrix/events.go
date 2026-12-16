@@ -59,7 +59,7 @@ func (s *Service) handleEvent(raw any) {
 
 	case *jsoncmd.SyncStatus:
 		s.store.WithLock(func(st *state.Store) {
-			st.Account.SyncStatus = string(evt.Type)
+			st.Account.SyncStatus = syncStatus(evt.Type)
 			st.Account.SyncError = evt.Error
 		})
 		s.notify()
@@ -1384,4 +1384,17 @@ func (s *Service) resolvePendingRepliesAsync(roomID id.RoomID, eventIDs []id.Eve
 			s.notify()
 		}
 	}()
+}
+
+func syncStatus(t jsoncmd.SyncStatusType) state.SyncStatus {
+	switch t {
+	case jsoncmd.SyncStatusOK:
+		return state.SyncOK
+	case jsoncmd.SyncStatusErroring:
+		return state.SyncErroring
+	case jsoncmd.SyncStatusFailed:
+		return state.SyncFailed
+	default:
+		return state.SyncWaiting
+	}
 }

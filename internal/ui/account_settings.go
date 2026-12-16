@@ -721,9 +721,9 @@ func (s *settingsState) installEffects() {
 func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 	syncDotColor := func(p theme.Roles) core.Color {
 		switch s.accountSnapshot().SyncStatus {
-		case "waiting":
+		case state.SyncWaiting:
 			return p.Warning
-		case "erroring", "permanently-failed":
+		case state.SyncErroring, state.SyncFailed:
 			return p.Danger
 		default:
 			return p.Success

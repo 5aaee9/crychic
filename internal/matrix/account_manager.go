@@ -41,7 +41,7 @@ type AccountSummary struct {
 	AvatarMXC        id.ContentURIString
 	LoggedIn         bool
 	Verified         bool
-	SyncStatus       string
+	SyncStatus       state.SyncStatus
 	ConnState        ConnState
 	Presence         state.PresenceState
 	UnreadHighlights int

@@ -377,7 +377,7 @@ func (s *Service) NetStatus() NetStatus {
 	}
 
 	out.State, out.Problem = s.connState(acc)
-	if acc.SyncStatus == "permanently-failed" {
+	if acc.SyncStatus == state.SyncFailed {
 		out.NextRetry = time.Time{}
 	}
 	return out
@@ -408,11 +408,11 @@ func (s *Service) connState(acc state.AccountState) (ConnState, ConnProblem) {
 		return ConnInitializing, ProblemNone
 	case !acc.LoggedIn:
 		return ConnAccountError, ProblemSessionEnded
-	case acc.SyncStatus == "erroring" || acc.SyncStatus == "permanently-failed":
+	case acc.SyncStatus.Failing():
 		return s.net.locate(classifySyncError(acc.SyncError))
 	case s.net != nil && s.net.catchingUp.Load():
 		return ConnCatchingUp, ProblemNone
-	case acc.SyncStatus == "ok":
+	case acc.SyncStatus == state.SyncOK:
 		// Sliding sync answers in batches; the account is not caught up
 		// until the whole room list has arrived.
 		if _, _, loading := s.RoomListProgress(); loading {
@@ -436,9 +436,9 @@ func (s *Service) RetryNow() {
 	if s.net != nil {
 		s.net.failures.Store(0)
 	}
-	var status string
+	var status state.SyncStatus
 	s.store.WithRLock(func(st *state.Store) { status = st.Account.SyncStatus })
-	if status == "permanently-failed" {
+	if status == state.SyncFailed {
 		if s.client.IsLoggedIn() && !s.client.IsSyncing() {
 			go s.client.Sync()
 		}

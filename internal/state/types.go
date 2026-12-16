@@ -881,7 +881,7 @@ type AccountState struct {
 	// RecentEmoji lists recently used emoji, most recent first. It may contain
 	// values this client does not recognise.
 	RecentEmoji []string
-	SyncStatus  string
+	SyncStatus  SyncStatus
 	SyncError   string
 	// KeyBackup is the account's room key backup choice shared between
 	// clients. It records what the user chose, not what this device does.
