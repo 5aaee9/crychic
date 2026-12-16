@@ -184,8 +184,17 @@ func (c *Controller) Join(cx *core.Scope, svc *matrix.Service, accountKey string
 		return matrix.ErrAlreadyInCall
 	}
 	c.update(func(st *state.ActiveCall) {
-		*st = state.ActiveCall{AccountKey: accountKey, RoomID: roomID, RoomName: roomName, Phase: state.CallConnecting,
-			Muted: prefs.PushToTalk, PushToTalk: prefs.PushToTalk, InputDevice: prefs.InputDevice, OutputDevice: prefs.OutputDevice}
+		*st = state.ActiveCall{
+			AccountKey:   accountKey,
+			RoomID:       roomID,
+			RoomName:     roomName,
+			Phase:        state.CallConnecting,
+			Capabilities: state.CallCapabilities{Audio: true},
+			Muted:        prefs.PushToTalk,
+			PushToTalk:   prefs.PushToTalk,
+			InputDevice:  prefs.InputDevice,
+			OutputDevice: prefs.OutputDevice,
+		}
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	k := &call{ctl: c, svc: svc, roomID: roomID, ctx: ctx, cancel: cancel, conns: map[string]*sfuConn{}, connecting: map[string]bool{}, out: make(chan []byte, sendQueue),
@@ -358,6 +367,7 @@ func (k *call) start(cx *core.Scope, prefs AudioPrefs) error {
 		return err
 	}
 	k.session = sess
+	k.ctl.update(func(st *state.ActiveCall) { st.LocalMemberID = sess.MemberID })
 	beginDur := time.Since(began)
 	mark := time.Now()
 	if err := k.openAudio(cx, prefs); err != nil {

@@ -19,6 +19,33 @@ const (
 	CallSlotClosed
 )
 
+// CallStreamKind distinguishes camera video from screen sharing streams.
+type CallStreamKind uint8
+
+const (
+	CallStreamCamera CallStreamKind = iota
+	CallStreamScreen
+)
+
+// CallStream describes one published video or screen-share stream in a call.
+// Value-comparable so UI state signals can diff slices with slices.Equal.
+type CallStream struct {
+	ID        string
+	MemberID  string
+	Kind      CallStreamKind
+	Muted     bool
+	Width     int
+	Height    int
+	Encrypted bool
+}
+
+// CallCapabilities reports which media actions the running call supports.
+type CallCapabilities struct {
+	Audio       bool
+	Video       bool
+	ScreenShare bool
+}
+
 // CallParticipant is a member joined to a room's call.
 type CallParticipant struct {
 	UserID    id.UserID
@@ -27,8 +54,11 @@ type CallParticipant struct {
 	AvatarMXC id.ContentURIString
 	ColorIdx  int
 	// Own marks a membership of this account, on this device or another.
-	Own      bool
-	JoinedAt time.Time
+	Own           bool
+	JoinedAt      time.Time
+	AudioMuted    bool
+	VideoOn       bool
+	ScreenSharing bool
 }
 
 // RoomCall is the call state of one room.
@@ -81,20 +111,24 @@ const (
 
 // ActiveCall is this device's call, across accounts.
 type ActiveCall struct {
-	AccountKey string
-	RoomID     id.RoomID
-	RoomName   string
-	Phase      CallPhase
-	Failure    CallFailure
+	AccountKey    string
+	RoomID        id.RoomID
+	RoomName      string
+	LocalMemberID string
+	Phase         CallPhase
+	Failure       CallFailure
 	// Missing lists the homeserver features absent for CallFailureServer.
-	Missing   []string
-	StartedAt time.Time
-	Encrypted bool
+	Missing      []string
+	StartedAt    time.Time
+	Encrypted    bool
+	Capabilities CallCapabilities
 
 	Muted bool
 	// PushToTalk transmits only while Talking.
-	PushToTalk bool
-	Talking    bool
+	PushToTalk    bool
+	Talking       bool
+	CameraOn      bool
+	ScreenSharing bool
 
 	InputDevice  string
 	OutputDevice string
@@ -105,7 +139,9 @@ type ActiveCall struct {
 	LocalLevel float32
 	// Speaking holds the member IDs heard in the last moment.
 	Speaking map[string]bool
-	Quality  CallQuality
+	// Streams holds active camera and screen-share tracks in the call.
+	Streams []CallStream
+	Quality CallQuality
 	// UnknownStreams counts SFU participants that match no member.
 	UnknownStreams int
 }
@@ -113,6 +149,16 @@ type ActiveCall struct {
 // Active reports whether a call is starting or running.
 func (c ActiveCall) Active() bool {
 	return c.Phase == CallConnecting || c.Phase == CallConnected || c.Phase == CallReconnecting
+}
+
+// HasVideoStreams reports whether any non-muted camera or screen stream is live.
+func (c ActiveCall) HasVideoStreams() bool {
+	for _, s := range c.Streams {
+		if !s.Muted {
+			return true
+		}
+	}
+	return false
 }
 
 // IncomingCall is an active invite to a room's call aimed at this account.
@@ -124,6 +170,7 @@ type IncomingCall struct {
 	AvatarMXC id.ContentURIString
 	RoomName  string
 	IsDM      bool
+	HasVideo  bool
 	// Ring asks for a ringtone; otherwise the invite shows silently.
 	Ring  bool
 	Until time.Time
