@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -30,9 +31,9 @@ const (
 // spaceTestServer records createRoom bodies and state events sent to it.
 type spaceTestServer struct {
 	mu          sync.Mutex
-	creates     []map[string]json.RawMessage
+	creates     []map[string]jsontext.Value
 	stateEvents []string
-	stateBodies []map[string]json.RawMessage
+	stateBodies []map[string]jsontext.Value
 	failState   bool
 }
 
@@ -40,8 +41,8 @@ func (h *spaceTestServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
-	var body map[string]json.RawMessage
-	_ = json.NewDecoder(r.Body).Decode(&body)
+	var body map[string]jsontext.Value
+	_ = json.UnmarshalRead(r.Body, &body)
 	switch {
 	case r.Method == http.MethodPost && r.URL.Path == "/_matrix/client/v3/createRoom":
 		h.creates = append(h.creates, body)
@@ -79,12 +80,12 @@ func newSpaceTestService(t *testing.T, hs *spaceTestServer, level int) *Service 
 }
 
 type initialStateEvent struct {
-	Type     string          `json:"type"`
-	StateKey *string         `json:"state_key"`
-	Content  json.RawMessage `json:"content"`
+	Type     string         `json:"type"`
+	StateKey *string        `json:"state_key"`
+	Content  jsontext.Value `json:"content"`
 }
 
-func initialStateOf(t *testing.T, request map[string]json.RawMessage) map[string]initialStateEvent {
+func initialStateOf(t *testing.T, request map[string]jsontext.Value) map[string]initialStateEvent {
 	t.Helper()
 	var events []initialStateEvent
 	if raw := request["initial_state"]; raw != nil {
@@ -215,7 +216,7 @@ func setRoomState(t *testing.T, svc *Service, roomID id.RoomID, typ event.Type, 
 	t.Helper()
 	ctx := context.Background()
 	_ = svc.client.DB.Room.Exec(ctx, "INSERT OR IGNORE INTO room (room_id) VALUES ($1)", roomID)
-	row, err := svc.client.DB.Event.Upsert(ctx, &database.Event{RoomID: roomID, ID: id.EventID("$" + string(roomID) + typ.Type + key), Sender: inviteSelf, Type: typ.Type, StateKey: &key, Timestamp: jsontime.UnixMilliNow(), Content: json.RawMessage(content), Unsigned: json.RawMessage("{}")})
+	row, err := svc.client.DB.Event.Upsert(ctx, &database.Event{RoomID: roomID, ID: id.EventID("$" + string(roomID) + typ.Type + key), Sender: inviteSelf, Type: typ.Type, StateKey: &key, Timestamp: jsontime.UnixMilliNow(), Content: jsontext.Value(content), Unsigned: jsontext.Value("{}")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +269,7 @@ func TestAddSpaceChildAdmitsMembers(t *testing.T) {
 			var got string
 			for i, path := range hs.stateEvents {
 				if strings.Contains(path, "/state/m.room.join_rules/") {
-					raw, _ := json.Marshal(hs.stateBodies[i])
+					raw, _ := json.Marshal(hs.stateBodies[i], json.Deterministic(true))
 					got = string(raw)
 				}
 			}
@@ -434,7 +435,7 @@ func TestRemoveSpaceChildRevokesMembers(t *testing.T) {
 			var got string
 			for i, path := range hs.stateEvents {
 				if strings.Contains(path, "/state/m.room.join_rules/") {
-					raw, _ := json.Marshal(hs.stateBodies[i])
+					raw, _ := json.Marshal(hs.stateBodies[i], json.Deterministic(true))
 					got = string(raw)
 				}
 			}

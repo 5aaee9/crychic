@@ -4,7 +4,8 @@
 package providers
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -26,11 +27,11 @@ func TestDeepLSelectsFreeOrProAndMapsChinese(t *testing.T) {
 				t.Errorf("incorrect DeepL endpoint or authentication")
 			}
 			var payload struct {
-				Text   []string
-				Source string `json:"source_lang"`
-				Target string `json:"target_lang"`
+				Text   []string `json:"text"`
+				Source string   `json:"source_lang"`
+				Target string   `json:"target_lang"`
 			}
-			if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
+			if err := json.UnmarshalRead(request.Body, &payload); err != nil {
 				t.Error(err)
 			}
 			if payload.Source != "EN" || payload.Target != "ZH-HANS" || len(payload.Text) != 2 {
@@ -125,17 +126,17 @@ func TestDeepLXCustomEndpointCredentialsAndLegacyResponse(t *testing.T) {
 			t.Error("invalid DeepLX endpoint or credentials")
 		}
 		var payload struct {
-			Text   string
+			Text   string `json:"text"`
 			Source string `json:"source_lang"`
 			Target string `json:"target_lang"`
 		}
-		if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
+		if err := json.UnmarshalRead(request.Body, &payload); err != nil {
 			t.Error(err)
 		}
 		if payload.Source != "auto" || payload.Target != "FR" {
 			t.Errorf("languages = %+v", payload)
 		}
-		json.NewEncoder(writer).Encode(map[string]any{"code": 200, "data": "translated " + payload.Text})
+		json.MarshalEncode(jsontext.NewEncoder(writer), map[string]any{"code": 200, "data": "translated " + payload.Text})
 	}))
 	defer server.Close()
 	prefs := config.TranslationProviderPrefs{ID: "private-deeplx", Kind: DeepLXID, Endpoint: server.URL + "/custom/translate", CredentialID: "header", QueryTokenID: "query"}
@@ -217,14 +218,16 @@ func TestConnectionProbeUsesConfiguredProvider(t *testing.T) {
 
 func TestDeepLXEnforcesAnonymousCharacterLimit(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		var payload struct{ Text string }
-		if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
+		var payload struct {
+			Text string `json:"text"`
+		}
+		if err := json.UnmarshalRead(request.Body, &payload); err != nil {
 			t.Error(err)
 		}
 		if utf16Length(payload.Text) > 1500 {
 			t.Error("DeepLX request exceeded anonymous limit")
 		}
-		json.NewEncoder(writer).Encode(map[string]any{"code": 200, "data": payload.Text})
+		json.MarshalEncode(jsontext.NewEncoder(writer), map[string]any{"code": 200, "data": payload.Text})
 	}))
 	defer server.Close()
 	provider, err := NewConfigured(config.TranslationProviderPrefs{ID: "local", Kind: DeepLXID, Endpoint: server.URL}, nil, server.Client(), nil)

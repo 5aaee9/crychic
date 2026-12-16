@@ -5,7 +5,7 @@ package providers
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -57,15 +57,17 @@ func TestCloudRequestsAndSecureCredentialRefresh(t *testing.T) {
 					if request.Header.Get("Ocp-Apim-Subscription-Region") != "eastus" {
 						t.Error("missing Azure region")
 					}
-					var payload []struct{ Text string }
-					if err := json.NewDecoder(request.Body).Decode(&payload); err != nil || len(payload) != 2 || payload[0].Text != "Hello" {
+					var payload []struct {
+						Text string `json:"Text"`
+					}
+					if err := json.UnmarshalRead(request.Body, &payload); err != nil || len(payload) != 2 || payload[0].Text != "Hello" {
 						t.Error("invalid Azure body")
 					}
 					io.WriteString(writer, `[{"detectedLanguage":{"language":"en"},"translations":[{"text":"Bonjour","to":"fr"}]},{"detectedLanguage":{"language":"en"},"translations":[{"text":"Au revoir","to":"fr"}]}]`)
 					return
 				}
 				var payload map[string]any
-				if err := json.NewDecoder(request.Body).Decode(&payload); err != nil {
+				if err := json.UnmarshalRead(request.Body, &payload); err != nil {
 					t.Error(err)
 				}
 				if test.version == "v3" {

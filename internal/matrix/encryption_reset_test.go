@@ -6,7 +6,7 @@ package matrix
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -174,7 +174,7 @@ func TestCreateKeyBackupSignsAuthData(t *testing.T) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		_ = json.NewDecoder(r.Body).Decode(&got)
+		_ = json.UnmarshalRead(r.Body, &got)
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"version":"7"}`))
 	}))

@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"strconv"
@@ -61,13 +62,13 @@ func (f *jumpDateHomeserver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(`{"errcode":"M_NOT_FOUND","error":"no event"}`))
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"event_id": evID, "origin_server_ts": base.UnixMilli()})
+		_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{"event_id": evID, "origin_server_ts": base.UnixMilli()})
 	case strings.Contains(r.URL.Path, "/context/"):
 		target := f.contextEvent
 		if target == nil {
 			target = msg("$m5", 5)
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{
 			"start":         "b_tok",
 			"end":           "f_tok",
 			"events_before": []map[string]any{msg("$m4", 4), msg("$m3", 3)},

@@ -4,7 +4,7 @@
 package matrix
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"io"
 	"net/http"
@@ -354,7 +354,7 @@ func TestRoomStateBeginCallMediaURLOnly(t *testing.T) {
 		case "/_matrix/client/v1/rtc/transports":
 			io.WriteString(w, `{"transports":[{"type":"m.livekit","url":"wss://lk.qaq.li"}]}`)
 		case "/_matrix/client/v1/rtc/livekit/get_token":
-			_ = json.NewDecoder(r.Body).Decode(&gotTokenReq)
+			_ = json.UnmarshalRead(r.Body, &gotTokenReq)
 			io.WriteString(w, `{"jwt":"tok-v1"}`)
 		default:
 			http.NotFound(w, r)

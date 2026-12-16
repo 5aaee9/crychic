@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"net/http"
 	"strings"
 	"sync"
@@ -54,15 +55,15 @@ func (h *threadHomeserver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"type": "m.reaction", "origin_server_ts": 1700000003500,
 			"content": map[string]any{"m.relates_to": map[string]any{"rel_type": "m.annotation", "event_id": "$tr1", "key": "👍"}},
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"chunk": []any{threadReply("$tr2", 4), reaction, threadReply("$tr1", 3)}})
+		_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{"chunk": []any{threadReply("$tr2", 4), reaction, threadReply("$tr1", 3)}})
 	case strings.Contains(path, "/event/"):
-		_ = json.NewEncoder(w).Encode(threadEvent("$troot", 1, map[string]any{"msgtype": "m.text", "body": "root"}))
+		_ = json.MarshalEncode(jsontext.NewEncoder(w), threadEvent("$troot", 1, map[string]any{"msgtype": "m.text", "body": "root"}))
 	case strings.HasSuffix(path, "/threads"):
 		root := threadEvent("$troot", 1, map[string]any{"msgtype": "m.text", "body": "root"})
 		root["unsigned"] = map[string]any{"m.relations": map[string]any{"m.thread": map[string]any{
 			"count": 7, "current_user_participated": true, "latest_event": threadReply("$tr2", 4),
 		}}}
-		_ = json.NewEncoder(w).Encode(map[string]any{"chunk": []any{root}})
+		_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{"chunk": []any{root}})
 	default:
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = w.Write([]byte(`{"errcode":"M_UNRECOGNIZED","error":"unexpected"}`))

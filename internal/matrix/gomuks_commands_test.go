@@ -4,7 +4,7 @@
 package matrix
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -126,8 +126,10 @@ func TestGomuksReplyNoticeStaysLocal(t *testing.T) {
 
 func TestGomuksRedactUsesEventID(t *testing.T) {
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var request struct{ Reason string }
-		if err := json.NewDecoder(r.Body).Decode(&request); err != nil || request.Reason != "no spam" || !strings.Contains(r.URL.Path, "/redact/$target/") {
+		var request struct {
+			Reason string `json:"reason"`
+		}
+		if err := json.UnmarshalRead(r.Body, &request); err != nil || request.Reason != "no spam" || !strings.Contains(r.URL.Path, "/redact/$target/") {
 			t.Errorf("redaction: %s, %+v, %v", r.URL.Path, request, err)
 		}
 		_, _ = io.WriteString(w, `{"event_id":"$sent"}`)
@@ -190,7 +192,7 @@ func TestGomuksCommandPrecedenceAndLocalEcho(t *testing.T) {
 					return
 				}
 				var content event.MessageEventContent
-				if err := json.NewDecoder(r.Body).Decode(&content); err != nil {
+				if err := json.UnmarshalRead(r.Body, &content); err != nil {
 					t.Error(err)
 				}
 				if !strings.Contains(r.URL.Path, "/send/"+tc.eventType+"/") || content.RelatesTo == nil || content.RelatesTo.InReplyTo == nil || content.RelatesTo.InReplyTo.EventID != "$reply" {

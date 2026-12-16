@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"net/http"
 	"strings"
 	"sync"
@@ -43,7 +44,7 @@ func (f *focusedContextHomeserver) ServeHTTP(w http.ResponseWriter, r *http.Requ
 		f.mu.Lock()
 		f.contextCalls++
 		f.mu.Unlock()
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{
 			"start": "b_tok_1",
 			"end":   "f_tok_1",
 			// Matrix /context returns events_before in reverse chronological order.
@@ -70,7 +71,7 @@ func (f *focusedContextHomeserver) ServeHTTP(w http.ResponseWriter, r *http.Requ
 		switch dir + ":" + from {
 		case "b:b_tok_1":
 			// DirectionBackward returns newest first.
-			_ = json.NewEncoder(w).Encode(map[string]any{
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{
 				"start": from,
 				"end":   "",
 				"chunk": []map[string]any{
@@ -80,7 +81,7 @@ func (f *focusedContextHomeserver) ServeHTTP(w http.ResponseWriter, r *http.Requ
 			})
 		case "f:f_tok_1":
 			// DirectionForward returns oldest first; $m9 overlaps with live timeline.
-			_ = json.NewEncoder(w).Encode(map[string]any{
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{
 				"start": from,
 				"end":   "f_tok_2",
 				"chunk": []map[string]any{
@@ -89,7 +90,7 @@ func (f *focusedContextHomeserver) ServeHTTP(w http.ResponseWriter, r *http.Requ
 				},
 			})
 		default:
-			_ = json.NewEncoder(w).Encode(map[string]any{"start": from, "end": "", "chunk": []map[string]any{}})
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{"start": from, "end": "", "chunk": []map[string]any{}})
 		}
 		return
 	}
@@ -250,7 +251,7 @@ func TestFocusedTimelineDecryptionAndReactionIsolation(t *testing.T) {
 		Sender:        "@bob:example.org",
 		Type:          "m.room.encrypted",
 		DecryptedType: "m.room.message",
-		Decrypted:     json.RawMessage(`{"msgtype":"m.text","body":"decrypted secret"}`),
+		Decrypted:     jsontext.Value(`{"msgtype":"m.text","body":"decrypted secret"}`),
 		Timestamp:     jsontime.UM(base),
 		TimelineRowID: 0,
 	})

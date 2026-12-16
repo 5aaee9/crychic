@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"io"
 	"net"
 	"net/http"
@@ -64,15 +65,15 @@ func TestLegacyLiveKitToken(t *testing.T) {
 			http.Redirect(w, r, "/prefix/sfu/get", 307)
 			return
 		}
-		var body map[string]json.RawMessage
-		if r.Method != "POST" || r.URL.Path != "/prefix/sfu/get" || r.Header.Get("Authorization") != "" || json.NewDecoder(r.Body).Decode(&body) != nil || len(body) != 3 || string(body["room"]) != `"!r:x"` || string(body["device_id"]) != `"ABC"` {
+		var body map[string]jsontext.Value
+		if r.Method != "POST" || r.URL.Path != "/prefix/sfu/get" || r.Header.Get("Authorization") != "" || json.UnmarshalRead(r.Body, &body) != nil || len(body) != 3 || string(body["room"]) != `"!r:x"` || string(body["device_id"]) != `"ABC"` {
 			t.Error("unexpected SFU request")
 		}
 		var token map[string]any
 		if json.Unmarshal(body["openid_token"], &token) != nil || token["access_token"] != "openid" || len(token) != 4 {
 			t.Error("missing OpenID fields")
 		}
-		json.NewEncoder(w).Encode(map[string]string{"url": "wss://sfu.example.org", "jwt": jwt})
+		json.MarshalEncode(jsontext.NewEncoder(w), map[string]string{"url": "wss://sfu.example.org", "jwt": jwt})
 	}))
 	defer srv.Close()
 	get := func(base string, trusted ...string) (string, string, error) {
@@ -186,7 +187,7 @@ func TestTrustedCallServicesCrossServerRoomState(t *testing.T) {
 		t.Fatal(err)
 	}
 	privWSS := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		json.NewEncoder(w).Encode(map[string]string{"url": "wss://127.0.0.1:7880", "jwt": jwt})
+		json.MarshalEncode(jsontext.NewEncoder(w), map[string]string{"url": "wss://127.0.0.1:7880", "jwt": jwt})
 	}))
 	defer privWSS.Close()
 	// Use a public-looking hostname routed to privWSS via a custom dialer to test the WSS check.

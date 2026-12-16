@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -52,7 +53,7 @@ func newDelayedEventsTestClient(t *testing.T, respond func(w http.ResponseWriter
 
 func writeMatrixError(w http.ResponseWriter, status int, code, msg string) {
 	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{"errcode": code, "error": msg})
+	_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]string{"errcode": code, "error": msg})
 }
 
 func TestScheduleDelayedEventPaths(t *testing.T) {
@@ -86,7 +87,7 @@ func TestScheduleDelayedEventPaths(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cli, reqs := newDelayedEventsTestClient(t, func(w http.ResponseWriter, _ delayedRequest) {
-				_ = json.NewEncoder(w).Encode(map[string]string{"delay_id": "syd_abc"})
+				_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]string{"delay_id": "syd_abc"})
 			})
 			got, err := scheduleDelayedEvent(context.Background(), cli, tt.api, "!room:example.org", event.EventMessage,
 				map[string]any{"body": "hi"}, 90*time.Second, 0, "txn1")
@@ -103,8 +104,8 @@ func TestScheduleDelayedEventPaths(t *testing.T) {
 			if req.method != http.MethodPut || req.path != tt.wantPath || req.query != tt.wantQuery {
 				t.Errorf("request = %s %s?%s, want PUT %s?%s", req.method, req.path, req.query, tt.wantPath, tt.wantQuery)
 			}
-			gotBody, _ := json.Marshal(req.body)
-			wantBody, _ := json.Marshal(tt.wantBody)
+			gotBody, _ := json.Marshal(req.body, json.Deterministic(true))
+			wantBody, _ := json.Marshal(tt.wantBody, json.Deterministic(true))
 			if string(gotBody) != string(wantBody) {
 				t.Errorf("body = %s, want %s", gotBody, wantBody)
 			}
@@ -188,7 +189,7 @@ func TestUpdateDelayedEventPaths(t *testing.T) {
 			t.Fatalf("api %d: %v", tt.api, err)
 		}
 		req := (*reqs)[0]
-		body, _ := json.Marshal(req.body)
+		body, _ := json.Marshal(req.body, json.Deterministic(true))
 		if req.method != http.MethodPost || req.path != tt.wantPath || string(body) != tt.wantBody {
 			t.Errorf("api %d: request = %s %s %s, want POST %s %s", tt.api, req.method, req.path, body, tt.wantPath, tt.wantBody)
 		}
@@ -331,7 +332,7 @@ func TestDelayedEventsCallsNeedDelayID(t *testing.T) {
 
 func TestScheduleStickyDelayedEvent(t *testing.T) {
 	cli, reqs := newDelayedEventsTestClient(t, func(w http.ResponseWriter, _ delayedRequest) {
-		_ = json.NewEncoder(w).Encode(map[string]string{"delay_id": "d"})
+		_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]string{"delay_id": "d"})
 	})
 	if _, err := scheduleDelayedEvent(t.Context(), cli, DelayedEventsStable, "!r:x", event.Type{Type: "m.rtc.member", Class: event.MessageEventType}, map[string]any{}, time.Minute, time.Hour, "t"); err != nil {
 		t.Fatal(err)

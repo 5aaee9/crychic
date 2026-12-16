@@ -4,7 +4,7 @@
 package matrix
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"maps"
@@ -205,7 +205,7 @@ func membershipTestService(t *testing.T, action string, want map[string]string, 
 			t.Errorf("unexpected request or authorization: %s %s", r.Method, r.URL)
 		}
 		var body map[string]string
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || !maps.Equal(body, want) {
+		if err := json.UnmarshalRead(r.Body, &body); err != nil || !maps.Equal(body, want) {
 			t.Errorf("body = %v, want %v: %v", body, want, err)
 		}
 		w.Header().Set("Content-Type", "application/json")

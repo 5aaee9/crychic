@@ -4,7 +4,8 @@
 package hicli
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -51,7 +52,7 @@ func TestCompleteRegisterResolvesMissingDeviceID(t *testing.T) {
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{
 				"user_id":   "@alice:example.org",
 				"device_id": "WHOAMIDEV",
 			})

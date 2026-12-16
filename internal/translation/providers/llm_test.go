@@ -5,7 +5,8 @@ package providers
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -35,26 +36,29 @@ func TestModelTranslationProtocols(t *testing.T) {
 						t.Error("missing configured credentials")
 					}
 					var payload struct {
-						Model     string
-						Stream    bool
-						Messages  []struct{ Role, Content string }
-						Format    string
-						MaxTokens int `json:"max_tokens"`
+						Model    string `json:"model"`
+						Stream   bool   `json:"stream"`
+						Messages []struct {
+							Role    string `json:"role"`
+							Content string `json:"content"`
+						} `json:"messages"`
+						Format    string `json:"format"`
+						MaxTokens int    `json:"max_tokens"`
 						Options   struct {
 							Predict int `json:"num_predict"`
 							Context int `json:"num_ctx"`
-						}
+						} `json:"options"`
 					}
-					if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
+					if err := json.UnmarshalRead(r.Body, &payload); err != nil {
 						t.Error(err)
 					}
 					if payload.Model != "translator" || payload.Stream != stream || len(payload.Messages) != 2 {
 						t.Fatalf("invalid model request")
 					}
 					var input struct {
-						Segments []string
-						Context  string
-						Target   string `json:"target_language"`
+						Segments []string `json:"segments"`
+						Context  string   `json:"context"`
+						Target   string   `json:"target_language"`
 					}
 					if json.Unmarshal([]byte(payload.Messages[1].Content), &input) != nil || input.Context != "surrounding text" || input.Target != "fr" || !reflect.DeepEqual(input.Segments, []string{"Hello", "Goodbye"}) {
 						t.Errorf("input = %+v", input)
@@ -64,10 +68,10 @@ func TestModelTranslationProtocols(t *testing.T) {
 							t.Error("invalid Ollama request")
 						}
 						if stream {
-							json.NewEncoder(w).Encode(map[string]any{"message": map[string]string{"thinking": "private reasoning", "content": output[:15]}})
-							json.NewEncoder(w).Encode(map[string]any{"message": map[string]string{"content": output[15:]}, "done": true, "done_reason": "stop", "prompt_eval_count": 10, "eval_count": 8})
+							json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{"message": map[string]string{"thinking": "private reasoning", "content": output[:15]}})
+							json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{"message": map[string]string{"content": output[15:]}, "done": true, "done_reason": "stop", "prompt_eval_count": 10, "eval_count": 8})
 						} else {
-							json.NewEncoder(w).Encode(map[string]any{"message": map[string]string{"thinking": "private reasoning", "content": output}, "done": true, "done_reason": "stop", "prompt_eval_count": 10, "eval_count": 8})
+							json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{"message": map[string]string{"thinking": "private reasoning", "content": output}, "done": true, "done_reason": "stop", "prompt_eval_count": 10, "eval_count": 8})
 						}
 					} else {
 						if r.URL.Path != "/v1/chat/completions" || payload.MaxTokens != 200 {
@@ -82,7 +86,7 @@ func TestModelTranslationProtocols(t *testing.T) {
 							event, _ := json.Marshal(map[string]any{"choices": []any{map[string]any{"index": 0, "delta": map[string]string{}, "finish_reason": "stop"}}, "usage": map[string]int{"prompt_tokens": 10, "completion_tokens": 8}})
 							fmt.Fprintf(w, "data: %s\n\ndata: [DONE]\n\n", event)
 						} else {
-							json.NewEncoder(w).Encode(map[string]any{"choices": []any{map[string]any{"index": 0, "message": map[string]string{"content": "<think>private reasoning</think>\n" + output}, "finish_reason": "stop"}}, "usage": map[string]int{"prompt_tokens": 10, "completion_tokens": 8}})
+							json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{"choices": []any{map[string]any{"index": 0, "message": map[string]string{"content": "<think>private reasoning</think>\n" + output}, "finish_reason": "stop"}}, "usage": map[string]int{"prompt_tokens": 10, "completion_tokens": 8}})
 						}
 					}
 				}))

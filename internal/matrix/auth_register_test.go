@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -92,7 +93,7 @@ func TestDiscoverAndGetFlowsRegistration(t *testing.T) {
 			case "/_matrix/client/versions":
 				_, _ = w.Write([]byte(`{"versions":["v1.1","v1.11","v1.15"]}`))
 			case "/_matrix/client/v1/auth_metadata":
-				_ = json.NewEncoder(w).Encode(map[string]any{
+				_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{
 					"issuer":                           srv.URL,
 					"authorization_endpoint":           srv.URL + "/oauth/authorize",
 					"registration_endpoint":            srv.URL + "/oauth/register",
@@ -137,7 +138,7 @@ func TestDiscoverAndGetFlowsRegistration(t *testing.T) {
 			case "/_matrix/client/versions":
 				_, _ = w.Write([]byte(`{"versions":["v1.1","v1.11","v1.15"]}`))
 			case "/_matrix/client/v1/auth_metadata":
-				_ = json.NewEncoder(w).Encode(map[string]any{
+				_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{
 					"issuer":                           srv.URL,
 					"authorization_endpoint":           srv.URL + "/oauth/authorize",
 					"registration_endpoint":            srv.URL + "/oauth/register",
@@ -180,7 +181,7 @@ func TestDiscoverAndGetFlowsRegistration(t *testing.T) {
 			case "/_matrix/client/v3/login":
 				_, _ = w.Write([]byte(`{"flows":[{"type":"m.login.password"}]}`))
 			case "/_matrix/client/v3/register":
-				_ = json.NewDecoder(r.Body).Decode(&gotBody)
+				_ = json.UnmarshalRead(r.Body, &gotBody)
 				w.WriteHeader(http.StatusUnauthorized)
 				_, _ = w.Write([]byte(`{"session":"probe-s","flows":[{"stages":["m.login.dummy"]}]}`))
 			default:
@@ -254,7 +255,7 @@ func TestRegisterBrowserPromptCreate(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/_matrix/client/v1/auth_metadata":
-			_ = json.NewEncoder(w).Encode(map[string]any{
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{
 				"issuer":                           srv.URL,
 				"authorization_endpoint":           srv.URL + "/oauth/authorize",
 				"registration_endpoint":            srv.URL + "/oauth/register",
@@ -409,7 +410,7 @@ func TestRegisterDummyEndToEnd(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		var body map[string]any
-		_ = json.NewDecoder(r.Body).Decode(&body)
+		_ = json.UnmarshalRead(r.Body, &body)
 		bodies = append(bodies, body)
 
 		auth, _ := body["auth"].(map[string]any)
@@ -458,7 +459,7 @@ func TestRegisterMultiStageTokenTermsAndDummy(t *testing.T) {
 			return
 		}
 		var body map[string]any
-		_ = json.NewDecoder(r.Body).Decode(&body)
+		_ = json.UnmarshalRead(r.Body, &body)
 		auth, _ := body["auth"].(map[string]any)
 
 		writeUIA := func(errCode, errMsg string) {
@@ -468,7 +469,7 @@ func TestRegisterMultiStageTokenTermsAndDummy(t *testing.T) {
 			}
 			slices.Sort(done)
 			w.WriteHeader(http.StatusUnauthorized)
-			_ = json.NewEncoder(w).Encode(map[string]any{
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{
 				"session":   "S-multi",
 				"completed": done,
 				"errcode":   errCode,
@@ -596,7 +597,7 @@ func TestRegisterBrowserFallbackStage(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		var body map[string]any
-		_ = json.NewDecoder(r.Body).Decode(&body)
+		_ = json.UnmarshalRead(r.Body, &body)
 		if auth, ok := body["auth"].(map[string]any); ok {
 			authBodies = append(authBodies, auth)
 		}

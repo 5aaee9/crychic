@@ -6,7 +6,7 @@ package matrix
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -337,7 +337,7 @@ func parseSecretRequestBody(t *testing.T, r *http.Request) *event.SecretRequestE
 	var body struct {
 		Messages map[id.UserID]map[id.DeviceID]event.SecretRequestEventContent `json:"messages"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+	if err := json.UnmarshalRead(r.Body, &body); err != nil {
 		t.Fatalf("decode sendToDevice: %v", err)
 	}
 	for _, devs := range body.Messages {

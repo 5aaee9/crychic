@@ -6,7 +6,8 @@ package hicli
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -93,10 +94,10 @@ func TestKeyBackupUploadControl(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case req.Method == http.MethodGet && req.URL.Path == backupPath+"/"+roomID.String()+"/"+previous.ID().String():
-			_ = json.NewEncoder(w).Encode(map[string]any{"session_data": encrypted})
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{"session_data": encrypted})
 		case req.Method == http.MethodPut && req.URL.Path == backupPath:
 			var body mautrix.ReqKeyBackup
-			if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+			if err := json.UnmarshalRead(req.Body, &body); err != nil {
 				t.Errorf("decode upload: %v", err)
 				http.Error(w, "invalid upload", http.StatusBadRequest)
 				return
@@ -104,7 +105,7 @@ func TestKeyBackupUploadControl(t *testing.T) {
 			uploadMutex.Lock()
 			uploads = append(uploads, body)
 			uploadMutex.Unlock()
-			_ = json.NewEncoder(w).Encode(mautrix.RespRoomKeysUpdate{})
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), mautrix.RespRoomKeysUpdate{})
 		default:
 			t.Errorf("unexpected request: %s %s", req.Method, req.URL)
 			http.NotFound(w, req)

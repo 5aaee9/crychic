@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"testing"
@@ -156,7 +157,7 @@ func TestScheduleTextChecksBeforeSending(t *testing.T) {
 func TestScheduleMessageRecordsIt(t *testing.T) {
 	support := DelayedEventsSupport{API: DelayedEventsStable, MaxDelay: time.Hour, MaxScheduled: 10}
 	svc, reqs := newScheduledTestService(t, support, func(w http.ResponseWriter, _ delayedRequest) {
-		_ = json.NewEncoder(w).Encode(map[string]string{"delay_id": "syd_new"})
+		_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]string{"delay_id": "syd_new"})
 	})
 	msg := state.ScheduledMessage{RoomID: "!r:x", Text: "later", Formatted: true, ReplyTo: "$e", ReplySender: "@bob:x"}
 	before := time.Now()

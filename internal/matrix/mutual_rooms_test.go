@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -71,19 +72,19 @@ func TestGetMutualRoomsPaginationDedupAndResolution(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		switch q.Get("from") {
 		case "":
-			_ = json.NewEncoder(w).Encode(mautrix.RespMutualRooms{
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), mautrix.RespMutualRooms{
 				Joined:    []id.RoomID{"!zeta:example.org", "!space:example.org", "!dm:example.org"},
 				NextBatch: "batch-1",
 				Count:     6,
 			})
 		case "batch-1":
-			_ = json.NewEncoder(w).Encode(mautrix.RespMutualRooms{
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), mautrix.RespMutualRooms{
 				Joined:    []id.RoomID{"!dm:example.org", "!alpha:example.org", ""},
 				NextBatch: "batch-2",
 				Count:     6,
 			})
 		case "batch-2":
-			_ = json.NewEncoder(w).Encode(mautrix.RespMutualRooms{
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), mautrix.RespMutualRooms{
 				Joined: []id.RoomID{"!unknown:example.org", "!alias:example.org"},
 				Count:  6,
 			})
@@ -196,7 +197,7 @@ func TestGetMutualRoomsUnstableEndpoint(t *testing.T) {
 	svc := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(mautrix.RespMutualRooms{
+		_ = json.MarshalEncode(jsontext.NewEncoder(w), mautrix.RespMutualRooms{
 			Joined: []id.RoomID{"!r1:example.org"},
 			Count:  1,
 		})
@@ -249,7 +250,7 @@ func TestGetMutualRoomsPaginationLoopGuards(t *testing.T) {
 		svc := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
 			calls.Add(1)
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(mautrix.RespMutualRooms{
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), mautrix.RespMutualRooms{
 				Joined:    []id.RoomID{"!r1:example.org"},
 				NextBatch: "same-token",
 			})
@@ -272,7 +273,7 @@ func TestGetMutualRoomsPaginationLoopGuards(t *testing.T) {
 		svc := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
 			n := calls.Add(1)
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(mautrix.RespMutualRooms{
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), mautrix.RespMutualRooms{
 				Joined:    []id.RoomID{id.RoomID(fmt.Sprintf("!r%02d:example.org", n))},
 				NextBatch: fmt.Sprintf("tok-%d", n),
 			})
@@ -441,7 +442,7 @@ func TestGetMutualRoomsDBFallbackAndMetadata(t *testing.T) {
 			StateKey:  &stateKey,
 			Timestamp: jsontime.UnixMilliNow(),
 			Content:   content,
-			Unsigned:  json.RawMessage("{}"),
+			Unsigned:  jsontext.Value("{}"),
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -475,7 +476,7 @@ func TestGetMutualRoomsDBFallbackAndMetadata(t *testing.T) {
 	t.Run("server IDs resolve metadata and exclude spaces via DB.Room", func(t *testing.T) {
 		svc := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(mautrix.RespMutualRooms{
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), mautrix.RespMutualRooms{
 				Joined: []id.RoomID{"!dbonly:example.org", "!dbspace:example.org"},
 				Count:  2,
 			})

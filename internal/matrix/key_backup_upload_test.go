@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -42,7 +43,7 @@ func TestKeyBackupUploadWaitsForFirstSync(t *testing.T) {
 				switch {
 				case req.Method == http.MethodPut && req.URL.Path == "/_matrix/client/v3/room_keys/keys":
 					var body mautrix.ReqKeyBackup
-					if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+					if err := json.UnmarshalRead(req.Body, &body); err != nil {
 						t.Errorf("decode backup request: %v", err)
 						http.Error(w, "invalid request", http.StatusBadRequest)
 						return
@@ -91,7 +92,7 @@ func TestKeyBackupUploadWaitsForFirstSync(t *testing.T) {
 				t.Fatal(err)
 			}
 			if scenario.cached != "" {
-				raw := json.RawMessage(`{"enabled":` + scenario.cached + `}`)
+				raw := jsontext.Value(`{"enabled":` + scenario.cached + `}`)
 				if _, err := client.DB.AccountData.Put(ctx, account.UserID, accountDataKeyBackup, raw); err != nil {
 					t.Fatal(err)
 				}

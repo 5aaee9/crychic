@@ -5,7 +5,7 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -240,7 +240,7 @@ func TestPublishPresenceFallbackAndRollback(t *testing.T) {
 		mu.Lock()
 		fail := failPut
 		if !fail {
-			_ = json.NewDecoder(r.Body).Decode(&lastBody)
+			_ = json.UnmarshalRead(r.Body, &lastBody)
 			putCount++
 		}
 		mu.Unlock()
@@ -480,7 +480,7 @@ func TestRefreshPresenceRateLimitConverges(t *testing.T) {
 		var body struct {
 			Presence event.Presence `json:"presence"`
 		}
-		_ = json.NewDecoder(r.Body).Decode(&body)
+		_ = json.UnmarshalRead(r.Body, &body)
 		mu.Lock()
 		putCount++
 		n := putCount

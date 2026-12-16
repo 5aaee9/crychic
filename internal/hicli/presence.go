@@ -5,6 +5,7 @@ package hicli
 
 import (
 	"context"
+	// Dependency error payloads may contain v1 json.Number values.
 	"encoding/json"
 	"errors"
 	"net/http"

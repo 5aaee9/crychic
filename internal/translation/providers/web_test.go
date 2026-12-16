@@ -5,7 +5,8 @@ package providers
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net"
@@ -53,7 +54,7 @@ func readTexts(t *testing.T, id string, request *http.Request) []string {
 			return nil
 		}
 		texts = request.PostForm["q"]
-	} else if err := json.NewDecoder(request.Body).Decode(&texts); err != nil {
+	} else if err := json.UnmarshalRead(request.Body, &texts); err != nil {
 		t.Error(err)
 	}
 	return texts
@@ -74,7 +75,7 @@ func writeTranslations(t *testing.T, id string, writer http.ResponseWriter, requ
 			rows = append(rows, map[string]any{"detectedLanguage": map[string]string{"language": "en"}, "translations": []map[string]string{{"text": text, "to": request.URL.Query().Get("to")}}})
 		}
 	}
-	if err := json.NewEncoder(writer).Encode(rows); err != nil {
+	if err := json.MarshalEncode(jsontext.NewEncoder(writer), rows); err != nil {
 		t.Error(err)
 	}
 }

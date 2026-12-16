@@ -5,7 +5,8 @@ package ui
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -104,7 +105,7 @@ func TestTranslationModelSettingsSelectSaveAndProbe(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		seenAuth = r.Header.Get("Authorization")
 		if r.URL.Path == "/api/tags" {
-			json.NewEncoder(w).Encode(map[string]any{"models": []map[string]string{{"name": "translator:latest"}}})
+			json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{"models": []map[string]string{{"name": "translator:latest"}}})
 			return
 		}
 		if r.URL.Path != "/api/chat" {
@@ -112,7 +113,7 @@ func TestTranslationModelSettingsSelectSaveAndProbe(t *testing.T) {
 			w.WriteHeader(404)
 			return
 		}
-		json.NewEncoder(w).Encode(map[string]any{"message": map[string]string{"content": `{"translations":["Bonjour"],"source_language":"en"}`}, "done": true, "done_reason": "stop"})
+		json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{"message": map[string]string{"content": `{"translations":["Bonjour"],"source_language":"en"}`}, "done": true, "done_reason": "stop"})
 	}))
 	defer server.Close()
 	secrets := &secretstoretest.Memory{}

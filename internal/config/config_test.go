@@ -4,6 +4,7 @@
 package config
 
 import (
+	// Use v1 to generate preferences written by older releases.
 	jsonv1 "encoding/json"
 	"os"
 	"path/filepath"

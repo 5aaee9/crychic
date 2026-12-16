@@ -8,7 +8,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -114,7 +115,7 @@ func makeOfflineTestServer(t *testing.T) *httptest.Server {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/records":
-			_ = json.NewEncoder(w).Encode(map[string]any{"data": records})
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{"data": records})
 		case strings.HasPrefix(r.URL.Path, "/cdn/"):
 			loc := strings.TrimPrefix(r.URL.Path, "/cdn/")
 			data, ok := blobs[loc]

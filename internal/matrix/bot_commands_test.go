@@ -9,7 +9,8 @@ import (
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/state"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"maunium.net/go/mautrix"
@@ -24,7 +25,7 @@ import (
 
 const testBotRoom = id.RoomID("!room:example.org")
 
-func botCommandContent(t *testing.T, ec *cmdschema.EventContent) json.RawMessage {
+func botCommandContent(t *testing.T, ec *cmdschema.EventContent) jsontext.Value {
 	t.Helper()
 	raw, err := json.Marshal(ec)
 	if err != nil {
@@ -53,12 +54,12 @@ func TestParseBotCommandDescription(t *testing.T) {
 		{Key: "a", Schema: cmdschema.PrimitiveTypeString.Schema()},
 		{Key: "a", Schema: cmdschema.PrimitiveTypeString.Schema()},
 	}}
-	nestedArray := json.RawMessage(`{"command":"nest","parameters":[{"key":"a","schema":{"schema_type":"array","items":{"schema_type":"array","items":{"schema_type":"primitive","type":"string"}}}}]}`)
+	nestedArray := jsontext.Value(`{"command":"nest","parameters":[{"key":"a","schema":{"schema_type":"array","items":{"schema_type":"array","items":{"schema_type":"primitive","type":"string"}}}}]}`)
 	nestKey := (&cmdschema.EventContent{Command: "nest"}).StateKey(bot)
 	tests := []struct {
 		name     string
 		stateKey string
-		content  json.RawMessage
+		content  jsontext.Value
 		ok       bool
 	}{
 		{"valid", ban.StateKey(bot), botCommandContent(t, ban), true},
@@ -66,8 +67,8 @@ func TestParseBotCommandDescription(t *testing.T) {
 		{"state key of another command", (&cmdschema.EventContent{Command: "kick"}).StateKey(bot), botCommandContent(t, ban), false},
 		{"duplicate parameter keys", dup.StateKey(bot), botCommandContent(t, dup), false},
 		{"array of arrays", nestKey, nestedArray, false},
-		{"redacted", ban.StateKey(bot), json.RawMessage(`{}`), false},
-		{"not JSON", ban.StateKey(bot), json.RawMessage(`{`), false},
+		{"redacted", ban.StateKey(bot), jsontext.Value(`{}`), false},
+		{"not JSON", ban.StateKey(bot), jsontext.Value(`{`), false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -89,7 +90,7 @@ func newBotCommandTestService() *Service {
 	}
 }
 
-func applyTestState(s *Service, evtType event.Type, sender id.UserID, stateKey string, content json.RawMessage) {
+func applyTestState(s *Service, evtType event.Type, sender id.UserID, stateKey string, content jsontext.Value) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.cacheStateEventLocked(testBotRoom, &database.Event{
@@ -102,7 +103,7 @@ func applyTestState(s *Service, evtType event.Type, sender id.UserID, stateKey s
 }
 
 func setTestMembership(s *Service, user id.UserID, membership event.Membership) {
-	applyTestState(s, event.StateMember, user, string(user), json.RawMessage(`{"membership":"`+string(membership)+`"}`))
+	applyTestState(s, event.StateMember, user, string(user), jsontext.Value(`{"membership":"`+string(membership)+`"}`))
 }
 
 func TestBotCommandsFollowRoomState(t *testing.T) {
@@ -141,7 +142,7 @@ func TestBotCommandsFollowRoomState(t *testing.T) {
 	}
 
 	setTestMembership(s, beta, event.MembershipLeave)
-	applyTestState(s, event.StateMSC4391BotCommand, alpha, help.StateKey(alpha), json.RawMessage(`{}`))
+	applyTestState(s, event.StateMSC4391BotCommand, alpha, help.StateKey(alpha), jsontext.Value(`{}`))
 	got = s.BotCommands(testBotRoom)
 	if len(got) != 1 || got[0].Command != "ban" || got[0].Bot != alpha {
 		t.Fatalf("commands after beta left and help was removed = %v", got)
@@ -163,7 +164,7 @@ func TestBotCommandsIgnoreHistoricalState(t *testing.T) {
 	if got := s.BotCommands(testBotRoom)[0].Description(); got != "current" {
 		t.Fatalf("description after pagination = %q", got)
 	}
-	applyTestState(s, event.StateMSC4391BotCommand, bot, key, json.RawMessage("{}"))
+	applyTestState(s, event.StateMSC4391BotCommand, bot, key, jsontext.Value("{}"))
 	s.cacheEvents(testBotRoom, []*database.Event{old})
 	if got := s.BotCommands(testBotRoom); len(got) != 0 {
 		t.Fatalf("deleted commands restored from history: %v", got)
@@ -288,7 +289,7 @@ func TestBotCommandSendPreservesRelation(t *testing.T) {
 				w.Header().Set("Content-Type", "application/json")
 				if strings.Contains(r.URL.Path, "/send/m.room.message/") {
 					var content event.MessageEventContent
-					if err := json.NewDecoder(r.Body).Decode(&content); err != nil {
+					if err := json.UnmarshalRead(r.Body, &content); err != nil {
 						t.Error(err)
 					}
 					sent <- content
@@ -403,13 +404,13 @@ func TestMatchBotCommand(t *testing.T) {
 			"apply_to_policy": true,
 			"target_users":    []any{"@a:example.org", "@b:example.org"},
 		}
-		gotJSON, _ := json.Marshal(args)
-		wantJSON, _ := json.Marshal(want)
+		gotJSON, _ := json.Marshal(args, json.Deterministic(true))
+		wantJSON, _ := json.Marshal(want, json.Deterministic(true))
 		if string(gotJSON) != string(wantJSON) {
 			t.Fatalf("arguments = %s, want %s", gotJSON, wantJSON)
 		}
 		raw, _ := json.Marshal(content)
-		if !json.Valid(raw) || !strings.Contains(string(raw), `"org.matrix.msc4391.command":{"command":"ban"`) {
+		if !jsontext.Value(raw).IsValid() || !strings.Contains(string(raw), `"org.matrix.msc4391.command":{"command":"ban"`) {
 			t.Fatalf("content = %s", raw)
 		}
 	})

@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"net/http"
 	"net/http/httptest"
 	"sync"
@@ -86,7 +87,7 @@ func TestSetRoomNotifyLevelReloadsPushRulesSurvivesSync(t *testing.T) {
 			var req struct {
 				Actions pushrules.PushActionArray `json:"actions"`
 			}
-			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			if err := json.UnmarshalRead(r.Body, &req); err != nil {
 				t.Errorf("decode put room rule: %v", err)
 			}
 			roomRules[string(room)] = req.Actions
@@ -110,7 +111,7 @@ func TestSetRoomNotifyLevelReloadsPushRulesSurvivesSync(t *testing.T) {
 				})
 			}
 			w.WriteHeader(http.StatusOK)
-			_ = json.NewEncoder(w).Encode(map[string]any{
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{
 				"override":  []any{},
 				"content":   []any{},
 				"room":      rules,

@@ -4,7 +4,7 @@
 package matrix
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -68,7 +68,7 @@ func TestSetAndClearOwnBio(t *testing.T) {
 			return
 		}
 		if r.Method == http.MethodPut {
-			if err := json.NewDecoder(r.Body).Decode(&profile); err != nil {
+			if err := json.UnmarshalRead(r.Body, &profile); err != nil {
 				t.Error(err)
 			}
 		}

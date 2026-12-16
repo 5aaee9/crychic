@@ -6,7 +6,8 @@ package matrix
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"net/http"
 	"strings"
 	"testing"
@@ -35,7 +36,7 @@ func newVerificationPushTest(t *testing.T) (*Service, *crypto.OlmAccount, <-chan
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/keys/device_signing/upload"):
 		case strings.HasSuffix(r.URL.Path, "/room_keys/version"):
-			_ = json.NewEncoder(w).Encode(mautrix.RespRoomKeysVersion[backup.MegolmAuthData]{
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), mautrix.RespRoomKeysVersion[backup.MegolmAuthData]{
 				Algorithm: id.KeyBackupAlgorithmMegolmBackupV1,
 				Version:   "1",
 				AuthData:  backup.MegolmAuthData{PublicKey: id.Ed25519(base64.RawStdEncoding.EncodeToString(reset.backupKey.PublicKey().Bytes()))},
@@ -43,9 +44,9 @@ func newVerificationPushTest(t *testing.T) (*Service, *crypto.OlmAccount, <-chan
 			return
 		case strings.Contains(r.URL.Path, "/sendToDevice/m.room.encrypted/"):
 			var req struct {
-				Messages map[id.UserID]map[id.DeviceID]event.EncryptedEventContent
+				Messages map[id.UserID]map[id.DeviceID]event.EncryptedEventContent `json:"messages"`
 			}
-			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			if err := json.UnmarshalRead(r.Body, &req); err != nil {
 				t.Error(err)
 				return
 			}
@@ -117,8 +118,8 @@ func checkSecretPushes(t *testing.T, mach *crypto.OlmMachine, peer *crypto.OlmAc
 			t.Fatal(err)
 		}
 		var push struct {
-			Type    string
-			Content event.SecretPushEventContent
+			Type    string                       `json:"type"`
+			Content event.SecretPushEventContent `json:"content"`
 		}
 		if err := json.Unmarshal(data, &push); err != nil {
 			t.Fatal(err)
@@ -185,7 +186,7 @@ func TestVerificationDonePushesOnce(t *testing.T) {
 			} else {
 				svc.setVerification(state.Verification{TxnID: txn.TransactionID, DeviceID: txn.TheirDeviceID, Phase: state.VerificationConfirmed})
 			}
-			svc.routeToDevice(ctx, txn.TheirUserID, event.ToDeviceVerificationDone, json.RawMessage(`{"transaction_id":"txn"}`))
+			svc.routeToDevice(ctx, txn.TheirUserID, event.ToDeviceVerificationDone, jsontext.Value(`{"transaction_id":"txn"}`))
 			if v := svc.currentVerification(); v.Phase != state.VerificationIdle {
 				t.Fatalf("verification still active after done: %v", v.Phase)
 			}

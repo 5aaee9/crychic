@@ -4,7 +4,8 @@
 package hicli
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"strings"
@@ -34,9 +35,9 @@ func (s *reloginServer) handle(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case strings.HasSuffix(r.URL.Path, "/login"):
 		var body map[string]any
-		_ = json.NewDecoder(r.Body).Decode(&body)
+		_ = json.UnmarshalRead(r.Body, &body)
 		s.loginBody.Store(body)
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{
 			"user_id": reloginUser, "device_id": s.device.Load(), "access_token": s.newSession,
 		})
 	case strings.HasSuffix(r.URL.Path, "/account/whoami"):
@@ -45,7 +46,7 @@ func (s *reloginServer) handle(w http.ResponseWriter, r *http.Request) {
 			_, _ = w.Write([]byte(`{"errcode":"M_UNKNOWN_TOKEN","error":"Invalid access token"}`))
 			return
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"user_id": reloginUser, "device_id": s.device.Load()})
+		_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{"user_id": reloginUser, "device_id": s.device.Load()})
 	case strings.HasSuffix(r.URL.Path, "/logout"):
 		s.loggedOut.Store(true)
 		_, _ = w.Write([]byte(`{}`))

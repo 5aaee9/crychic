@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -88,13 +89,13 @@ func TestFuduCommand(t *testing.T) {
 	roomID := id.RoomID("!room:example.org")
 	self := id.UserID("@me:example.org")
 	alice := id.UserID("@alice:example.org")
-	sent := make(chan map[string]json.RawMessage, 1)
+	sent := make(chan map[string]jsontext.Value, 1)
 	sentPath := make(chan string, 1)
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if strings.Contains(r.URL.Path, "/send/") {
-			var content map[string]json.RawMessage
-			if err := json.NewDecoder(r.Body).Decode(&content); err != nil {
+			var content map[string]jsontext.Value
+			if err := json.UnmarshalRead(r.Body, &content); err != nil {
 				t.Error(err)
 			}
 			sent <- content
@@ -108,7 +109,7 @@ func TestFuduCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc.client.EventHandler = func(any) {}
-	rawContent := json.RawMessage(`{"msgtype":"m.text","body":"mine","format":"org.matrix.custom.html","formatted_body":"<b>mine</b>","com.example.extra":{"a":1}}`)
+	rawContent := jsontext.Value(`{"msgtype":"m.text","body":"mine","format":"org.matrix.custom.html","formatted_body":"<b>mine</b>","com.example.extra":{"a":1}}`)
 	putFuduTestEvent(svc, 1, &database.Event{
 		RowID: 1, ID: "$self", RoomID: roomID, Sender: self, Type: event.EventMessage.Type, Content: rawContent,
 	})
@@ -161,9 +162,9 @@ func TestFuduCommand(t *testing.T) {
 	}
 }
 
-func mustFuduJSONField(t *testing.T, raw json.RawMessage, key string) json.RawMessage {
+func mustFuduJSONField(t *testing.T, raw jsontext.Value, key string) jsontext.Value {
 	t.Helper()
-	var fields map[string]json.RawMessage
+	var fields map[string]jsontext.Value
 	if err := json.Unmarshal(raw, &fields); err != nil {
 		t.Fatal(err)
 	}
@@ -174,13 +175,13 @@ func TestFuduRepeatsSticker(t *testing.T) {
 	roomID := id.RoomID("!room:example.org")
 	self := id.UserID("@me:example.org")
 	alice := id.UserID("@alice:example.org")
-	sent := make(chan map[string]json.RawMessage, 1)
+	sent := make(chan map[string]jsontext.Value, 1)
 	sentPath := make(chan string, 1)
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if strings.Contains(r.URL.Path, "/send/") {
-			var content map[string]json.RawMessage
-			if err := json.NewDecoder(r.Body).Decode(&content); err != nil {
+			var content map[string]jsontext.Value
+			if err := json.UnmarshalRead(r.Body, &content); err != nil {
 				t.Error(err)
 			}
 			sent <- content
@@ -194,7 +195,7 @@ func TestFuduRepeatsSticker(t *testing.T) {
 		t.Fatal(err)
 	}
 	svc.client.EventHandler = func(any) {}
-	rawContent := json.RawMessage(`{"body":"cat","url":"mxc://example.org/cat","info":{"mimetype":"image/png","w":32,"h":48,"size":123,"blurhash":"abc"},"com.example.extra":"kept"}`)
+	rawContent := jsontext.Value(`{"body":"cat","url":"mxc://example.org/cat","info":{"mimetype":"image/png","w":32,"h":48,"size":123,"blurhash":"abc"},"com.example.extra":"kept"}`)
 	putFuduTestEvent(svc, 1, &database.Event{
 		RowID: 1, ID: "$sticker", RoomID: roomID, Sender: alice, Type: event.EventSticker.Type, Content: rawContent,
 	})
@@ -228,12 +229,12 @@ func TestFuduRepeatsSticker(t *testing.T) {
 func TestFuduUsesEditedContent(t *testing.T) {
 	roomID := id.RoomID("!room:example.org")
 	self := id.UserID("@me:example.org")
-	sent := make(chan map[string]json.RawMessage, 1)
+	sent := make(chan map[string]jsontext.Value, 1)
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if strings.Contains(r.URL.Path, "/send/") {
-			var content map[string]json.RawMessage
-			if err := json.NewDecoder(r.Body).Decode(&content); err != nil {
+			var content map[string]jsontext.Value
+			if err := json.UnmarshalRead(r.Body, &content); err != nil {
 				t.Error(err)
 			}
 			sent <- content
@@ -248,11 +249,11 @@ func TestFuduUsesEditedContent(t *testing.T) {
 	svc.client.EventHandler = func(any) {}
 	putFuduTestEvent(svc, 1, &database.Event{
 		RowID: 1, ID: "$edited", RoomID: roomID, Sender: self, Type: event.EventMessage.Type,
-		Content: json.RawMessage(`{"msgtype":"m.text","body":"old"}`), LastEditRowID: 2,
+		Content: jsontext.Value(`{"msgtype":"m.text","body":"old"}`), LastEditRowID: 2,
 	})
 	putFuduTestEvent(svc, 2, &database.Event{
 		RowID: 2, ID: "$edit", RoomID: roomID, Sender: self, Type: event.EventMessage.Type,
-		Content: json.RawMessage(`{"msgtype":"m.text","body":"* new","m.new_content":{"msgtype":"m.text","body":"new","format":"org.matrix.custom.html","formatted_body":"<b>new</b>"},"m.relates_to":{"rel_type":"m.replace","event_id":"$edited"}}`),
+		Content: jsontext.Value(`{"msgtype":"m.text","body":"* new","m.new_content":{"msgtype":"m.text","body":"new","format":"org.matrix.custom.html","formatted_body":"<b>new</b>"},"m.relates_to":{"rel_type":"m.replace","event_id":"$edited"}}`),
 	})
 	svc.store.WithLock(func(st *state.Store) {
 		st.Account.UserID = self

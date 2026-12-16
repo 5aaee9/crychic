@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -26,7 +27,7 @@ func TestSearchRoomDirectory(t *testing.T) {
 			t.Errorf("request = %s %s", r.Method, r.URL.Path)
 		}
 		gotServer = r.URL.Query().Get("server")
-		_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		_ = json.UnmarshalRead(r.Body, &gotBody)
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, `{"chunk":[
 			{"room_id":"!a:example.org","name":"Alpha","canonical_alias":"#alpha:example.org","num_joined_members":12,"join_rule":"public","world_readable":true,"guest_can_join":false},
@@ -104,13 +105,13 @@ func TestSearchRoomDirectoryKind(t *testing.T) {
 		{DirectorySpacesOnly, `["m.space"]`},
 	} {
 		var gotServer string
-		var gotBody map[string]json.RawMessage
+		var gotBody map[string]jsontext.Value
 		svc := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
 			if r.Method != http.MethodPost {
 				t.Errorf("method = %s, want POST for a filter", r.Method)
 			}
 			gotServer = r.URL.Query().Get("server")
-			_ = json.NewDecoder(r.Body).Decode(&gotBody)
+			_ = json.UnmarshalRead(r.Body, &gotBody)
 			w.Header().Set("Content-Type", "application/json")
 			_, _ = io.WriteString(w, `{"chunk":[]}`)
 		}, nil, nil)
@@ -118,7 +119,7 @@ func TestSearchRoomDirectoryKind(t *testing.T) {
 			t.Fatal(err)
 		}
 		var filter struct {
-			RoomTypes json.RawMessage `json:"room_types"`
+			RoomTypes jsontext.Value `json:"room_types"`
 		}
 		_ = json.Unmarshal(gotBody["filter"], &filter)
 		if string(filter.RoomTypes) != tc.want || gotServer != "other.org" || gotBody["server"] != nil || string(gotBody["limit"]) != "30" {
@@ -160,7 +161,7 @@ func TestSearchUserDirectory(t *testing.T) {
 		if r.URL.Path != "/_matrix/client/v3/user_directory/search" {
 			t.Errorf("path = %s", r.URL.Path)
 		}
-		_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		_ = json.UnmarshalRead(r.Body, &gotBody)
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, `{"limited":true,"results":[
 			{"user_id":"@me:example.org","display_name":"Me"},

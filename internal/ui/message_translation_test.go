@@ -5,7 +5,8 @@ package ui
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"math"
@@ -370,14 +371,16 @@ func TestMessageTranslationKeepsReadingAnchor(t *testing.T) {
 func TestMessageTranslationUsesConfiguredService(t *testing.T) {
 	app, ui, _, message := newTranslationTestApp(t)
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		var body struct{ Text string }
-		if err := json.NewDecoder(request.Body).Decode(&body); err != nil {
+		var body struct {
+			Text string `json:"text"`
+		}
+		if err := json.UnmarshalRead(request.Body, &body); err != nil {
 			t.Error(err)
 		}
 		if body.Text != message.Body || request.URL.Path != "/translate" {
 			t.Error("unexpected translation request")
 		}
-		json.NewEncoder(writer).Encode(map[string]any{"code": 200, "data": "Bonjour from configured service", "source_lang": "EN", "target_lang": "FR"})
+		json.MarshalEncode(jsontext.NewEncoder(writer), map[string]any{"code": 200, "data": "Bonjour from configured service", "source_lang": "EN", "target_lang": "FR"})
 	}))
 	defer server.Close()
 	prefs := app.translationPrefs.Get()
@@ -410,7 +413,7 @@ func TestMessageTranslationPersistentSQLiteCacheAndClearButton(t *testing.T) {
 	var hits atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		hits.Add(1)
-		json.NewEncoder(writer).Encode(map[string]any{"code": 200, "data": "Bonjour persiste", "source_lang": "EN", "target_lang": "FR"})
+		json.MarshalEncode(jsontext.NewEncoder(writer), map[string]any{"code": 200, "data": "Bonjour persiste", "source_lang": "EN", "target_lang": "FR"})
 	}))
 	defer server.Close()
 

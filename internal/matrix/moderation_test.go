@@ -4,7 +4,7 @@
 package matrix
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"io"
 	"net/http"
 	"testing"
@@ -17,7 +17,7 @@ func TestBanUserRedactionHint(t *testing.T) {
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL)
 		}
 		body = nil
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		if err := json.UnmarshalRead(r.Body, &body); err != nil {
 			t.Error(err)
 		}
 		_, _ = io.WriteString(w, "{}")

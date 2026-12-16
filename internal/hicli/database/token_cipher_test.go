@@ -6,6 +6,7 @@ package database
 
 import (
 	"bytes"
+	// Use v1 as the reference for existing credential authentication bytes.
 	jsonv1 "encoding/json"
 	"testing"
 

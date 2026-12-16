@@ -8,7 +8,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -139,7 +140,7 @@ func TestCatalogRefreshInstallVerifyRemoveAndStrictChineseIsolation(t *testing.T
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/v1/":
-			_ = json.NewEncoder(w).Encode(map[string]any{
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{
 				"capabilities": map[string]any{
 					"attachments": map[string]any{"base_url": srv.URL + "/cdn/"},
 				},
@@ -151,7 +152,7 @@ func TestCatalogRefreshInstallVerifyRemoveAndStrictChineseIsolation(t *testing.T
 				return
 			}
 			w.Header().Set("ETag", `"etag-1"`)
-			_ = json.NewEncoder(w).Encode(rsRecordsResponse{Data: records})
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), rsRecordsResponse{Data: records})
 		case strings.HasPrefix(r.URL.Path, "/cdn/"):
 			loc := strings.TrimPrefix(r.URL.Path, "/cdn/")
 			payload, ok := files[loc]
@@ -288,7 +289,7 @@ func TestCatalogInstallRejectsCorruptDownloadAndCleansStaging(t *testing.T) {
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/records":
-			_ = json.NewEncoder(w).Encode(rsRecordsResponse{Data: []rsRecord{badRec, vocabRec}})
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), rsRecordsResponse{Data: []rsRecord{badRec, vocabRec}})
 		case "/cdn/files/m.zst":
 			_, _ = w.Write(good.compressed)
 		case "/cdn/files/v.zst":
@@ -351,7 +352,7 @@ func TestCatalogInstallCancellationCleansStaging(t *testing.T) {
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/records":
-			_ = json.NewEncoder(w).Encode(rsRecordsResponse{Data: recs})
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), rsRecordsResponse{Data: recs})
 		case "/cdn/files/m.zst":
 			cancel()
 			<-r.Context().Done()

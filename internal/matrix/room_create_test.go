@@ -6,7 +6,8 @@ package matrix
 import (
 	"context"
 	"crychic/internal/matrix/rtcwire"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/http"
@@ -24,12 +25,12 @@ func TestCreateRoomRequest(t *testing.T) {
 	for _, public := range []bool{false, true} {
 		for _, encrypted := range []bool{false, true} {
 			t.Run(map[bool]string{false: "invite", true: "public"}[public]+map[bool]string{false: "-plain", true: "-encrypted"}[encrypted], func(t *testing.T) {
-				var request map[string]json.RawMessage
+				var request map[string]jsontext.Value
 				service := newHicliTestService(t, http.HandlerFunc(func(writer http.ResponseWriter, requestHTTP *http.Request) {
 					if requestHTTP.Method != http.MethodPost || requestHTTP.URL.Path != "/_matrix/client/v3/createRoom" {
 						t.Errorf("unexpected request %s %s", requestHTTP.Method, requestHTTP.URL.Path)
 					}
-					if err := json.NewDecoder(requestHTTP.Body).Decode(&request); err != nil {
+					if err := json.UnmarshalRead(requestHTTP.Body, &request); err != nil {
 						t.Error(err)
 					}
 					writer.Header().Set("Content-Type", "application/json")
@@ -138,9 +139,9 @@ func TestCreateRoomValidation(t *testing.T) {
 func TestCreateSpaceRequest(t *testing.T) {
 	for _, public := range []bool{false, true} {
 		t.Run(map[bool]string{false: "private", true: "public"}[public], func(t *testing.T) {
-			var request map[string]json.RawMessage
+			var request map[string]jsontext.Value
 			service := newHicliTestService(t, http.HandlerFunc(func(writer http.ResponseWriter, requestHTTP *http.Request) {
-				if err := json.NewDecoder(requestHTTP.Body).Decode(&request); err != nil {
+				if err := json.UnmarshalRead(requestHTTP.Body, &request); err != nil {
 					t.Error(err)
 				}
 				writer.Header().Set("Content-Type", "application/json")
@@ -153,7 +154,7 @@ func TestCreateSpaceRequest(t *testing.T) {
 			if string(request["creation_content"]) != `{"type":"m.space"}` {
 				t.Fatalf("creation_content = %s", request["creation_content"])
 			}
-			var levels map[string]json.RawMessage
+			var levels map[string]jsontext.Value
 			if err := json.Unmarshal(request["power_level_content_override"], &levels); err != nil {
 				t.Fatal(err)
 			}
@@ -184,13 +185,13 @@ func TestCreateRoomOpensCallSlot(t *testing.T) {
 	} {
 		var request struct {
 			InitialState []struct {
-				Type     string          `json:"type"`
-				StateKey string          `json:"state_key"`
-				Content  json.RawMessage `json:"content"`
+				Type     string         `json:"type"`
+				StateKey string         `json:"state_key"`
+				Content  jsontext.Value `json:"content"`
 			} `json:"initial_state"`
 		}
 		service := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			_ = json.NewDecoder(r.Body).Decode(&request)
+			_ = json.UnmarshalRead(r.Body, &request)
 			io.WriteString(w, `{"room_id":"!c:x"}`)
 		}))
 		service.client.Client.SpecVersions = &mautrix.RespVersions{UnstableFeatures: map[string]bool{"org.matrix.msc4143": true}}

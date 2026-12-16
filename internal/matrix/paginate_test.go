@@ -5,7 +5,8 @@ package matrix
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"net/http"
 	"strings"
 	"sync"
@@ -88,7 +89,7 @@ func (f *unrenderedTailHomeserver) ServeHTTP(w http.ResponseWriter, r *http.Requ
 	case paginateLastPage:
 		chunk = []map[string]any{message(paginateOldest, time.Hour)}
 	}
-	_ = json.NewEncoder(w).Encode(map[string]any{"start": from, "end": end, "chunk": chunk})
+	_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{"start": from, "end": end, "chunk": chunk})
 }
 
 func (f *unrenderedTailHomeserver) seenFroms() []string {
@@ -277,8 +278,8 @@ func TestPaginateOlderReadsLocalDBWhenPrevBatchComplete(t *testing.T) {
 		Sender:    "@bob:example.org",
 		Type:      "m.room.message",
 		Timestamp: jsontime.UM(base.Add(-time.Hour)),
-		Content:   json.RawMessage(`{"msgtype":"m.text","body":"oldest"}`),
-		Unsigned:  json.RawMessage(`{}`),
+		Content:   jsontext.Value(`{"msgtype":"m.text","body":"oldest"}`),
+		Unsigned:  jsontext.Value(`{}`),
 		Reactions: map[string]int{},
 	})
 	if err != nil {
@@ -290,8 +291,8 @@ func TestPaginateOlderReadsLocalDBWhenPrevBatchComplete(t *testing.T) {
 		Sender:    "@bob:example.org",
 		Type:      "m.room.message",
 		Timestamp: jsontime.UM(base),
-		Content:   json.RawMessage(`{"msgtype":"m.text","body":"newest"}`),
-		Unsigned:  json.RawMessage(`{}`),
+		Content:   jsontext.Value(`{"msgtype":"m.text","body":"newest"}`),
+		Unsigned:  jsontext.Value(`{}`),
 		Reactions: map[string]int{},
 	})
 	if err != nil {
@@ -391,8 +392,8 @@ func newCachedRoomService(t *testing.T, hs *unrenderedTailHomeserver) *Service {
 		Sender:    "@bob:example.org",
 		Type:      "m.room.message",
 		Timestamp: jsontime.UM(time.UnixMilli(1700000000000)),
-		Content:   json.RawMessage(`{"msgtype":"m.text","body":"newest"}`),
-		Unsigned:  json.RawMessage(`{}`),
+		Content:   jsontext.Value(`{"msgtype":"m.text","body":"newest"}`),
+		Unsigned:  jsontext.Value(`{}`),
 		Reactions: map[string]int{},
 	})
 	if err != nil {
@@ -421,7 +422,7 @@ func TestRoomEntryPublishesPinsAndCachedTimelineTogether(t *testing.T) {
 		t.Fatal(err)
 	}
 	key := ""
-	row, err := db.Event.Upsert(ctx, &database.Event{RoomID: paginateRoom, ID: "$pin", Sender: inviteSelf, Type: event.StatePinnedEvents.Type, StateKey: &key, Timestamp: jsontime.UM(time.Now()), Content: json.RawMessage(`{"pinned":["$newest"]}`), Unsigned: json.RawMessage("{}"), Reactions: map[string]int{}})
+	row, err := db.Event.Upsert(ctx, &database.Event{RoomID: paginateRoom, ID: "$pin", Sender: inviteSelf, Type: event.StatePinnedEvents.Type, StateKey: &key, Timestamp: jsontime.UM(time.Now()), Content: jsontext.Value(`{"pinned":["$newest"]}`), Unsigned: jsontext.Value("{}"), Reactions: map[string]int{}})
 	if err != nil {
 		t.Fatal(err)
 	}

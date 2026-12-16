@@ -4,7 +4,7 @@
 package matrix
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -95,10 +95,11 @@ func TestLookupThreePIDs(t *testing.T) {
 				case "POST /_matrix/identity/v2/lookup":
 					n := lookups.Add(1)
 					var body struct {
-						Algorithm, Pepper string
-						Addresses         []string
+						Algorithm string   `json:"algorithm"`
+						Pepper    string   `json:"pepper"`
+						Addresses []string `json:"addresses"`
 					}
-					if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+					if err := json.UnmarshalRead(r.Body, &body); err != nil {
 						t.Error(err)
 					}
 					pepper := "matrixrocks"
@@ -171,7 +172,7 @@ func TestIdentityValidation(t *testing.T) {
 	var phoneSecret atomic.Value
 	s := discoveryService(t, func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		if err := json.UnmarshalRead(r.Body, &body); err != nil {
 			t.Error(err)
 		}
 		secret, _ := body["client_secret"].(string)
@@ -248,7 +249,7 @@ func TestIdentityValidation(t *testing.T) {
 func TestIdentityBindUnbind(t *testing.T) {
 	s := discoveryService(t, func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]string
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		if err := json.UnmarshalRead(r.Body, &body); err != nil {
 			t.Error(err)
 		}
 		switch r.Method + " " + r.URL.Path {

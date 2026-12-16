@@ -1,6 +1,7 @@
 package database
 
 import (
+	// Use v1 to generate stored JSON from older releases.
 	jsonv1 "encoding/json"
 	"reflect"
 	"testing"

@@ -4,7 +4,8 @@
 package matrix
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"net/http"
 	"strings"
@@ -61,8 +62,8 @@ func TestHistoryCacheUsageAndClearRoom(t *testing.T) {
 		Type:      event.StateRoomName.Type,
 		StateKey:  &emptyKey,
 		Timestamp: jsontime.UnixMilliNow(),
-		Content:   json.RawMessage(`{"name":"Room A"}`),
-		Unsigned:  json.RawMessage("{}"),
+		Content:   jsontext.Value(`{"name":"Room A"}`),
+		Unsigned:  jsontext.Value("{}"),
 	}, false)
 	if err := db.CurrentState.Set(ctx, roomA, event.StateRoomName, "", stateRow, ""); err != nil {
 		t.Fatal(err)
@@ -73,8 +74,8 @@ func TestHistoryCacheUsageAndClearRoom(t *testing.T) {
 		Sender:    inviteSelf,
 		Type:      event.EventMessage.Type,
 		Timestamp: jsontime.UnixMilliNow(),
-		Content:   json.RawMessage(`{"msgtype":"m.text","body":"sending"}`),
-		Unsigned:  json.RawMessage("{}"),
+		Content:   jsontext.Value(`{"msgtype":"m.text","body":"sending"}`),
+		Unsigned:  jsontext.Value("{}"),
 	}, false)
 
 	insertTestRoomEvent(t, svc, &database.Event{
@@ -83,8 +84,8 @@ func TestHistoryCacheUsageAndClearRoom(t *testing.T) {
 		Sender:    inviteSelf,
 		Type:      event.EventMessage.Type,
 		Timestamp: jsontime.UnixMilliNow(),
-		Content:   json.RawMessage(`{"msgtype":"m.text","body":"small"}`),
-		Unsigned:  json.RawMessage("{}"),
+		Content:   jsontext.Value(`{"msgtype":"m.text","body":"small"}`),
+		Unsigned:  jsontext.Value("{}"),
 	}, true)
 	insertTestRoomEvent(t, svc, &database.Event{
 		RoomID:    roomB,
@@ -92,8 +93,8 @@ func TestHistoryCacheUsageAndClearRoom(t *testing.T) {
 		Sender:    inviteSelf,
 		Type:      event.EventMessage.Type,
 		Timestamp: jsontime.UnixMilliNow(),
-		Content:   json.RawMessage(fmt.Sprintf(`{"msgtype":"m.text","body":"%s"}`, strings.Repeat("x", 200))),
-		Unsigned:  json.RawMessage("{}"),
+		Content:   jsontext.Value(fmt.Sprintf(`{"msgtype":"m.text","body":"%s"}`, strings.Repeat("x", 200))),
+		Unsigned:  jsontext.Value("{}"),
 	}, true)
 
 	usage, err := svc.HistoryCacheUsage(ctx)
@@ -188,8 +189,8 @@ func TestPruneHistoryOlderThanKeepsMin50RelationsAndLeftRooms(t *testing.T) {
 			Sender:    inviteSelf,
 			Type:      event.EventMessage.Type,
 			Timestamp: oldTS,
-			Content:   json.RawMessage(fmt.Sprintf(`{"msgtype":"m.text","body":"old message %d"}`, i)),
-			Unsigned:  json.RawMessage("{}"),
+			Content:   jsontext.Value(fmt.Sprintf(`{"msgtype":"m.text","body":"old message %d"}`, i)),
+			Unsigned:  jsontext.Value("{}"),
 		}, true)
 		memMsgs = append(memMsgs, &state.Message{EventID: eid})
 	}
@@ -202,8 +203,8 @@ func TestPruneHistoryOlderThanKeepsMin50RelationsAndLeftRooms(t *testing.T) {
 		Timestamp:    oldTS,
 		RelatesTo:    "$old20",
 		RelationType: event.RelReplace,
-		Content:      json.RawMessage(`{"msgtype":"m.text","body":"* edited","m.new_content":{"msgtype":"m.text","body":"edited"}}`),
-		Unsigned:     json.RawMessage("{}"),
+		Content:      jsontext.Value(`{"msgtype":"m.text","body":"* edited","m.new_content":{"msgtype":"m.text","body":"edited"}}`),
+		Unsigned:     jsontext.Value("{}"),
 	}, false)
 	insertTestRoomEvent(t, svc, &database.Event{
 		RoomID:       joinedRoom,
@@ -213,8 +214,8 @@ func TestPruneHistoryOlderThanKeepsMin50RelationsAndLeftRooms(t *testing.T) {
 		Timestamp:    oldTS,
 		RelatesTo:    "$old20",
 		RelationType: event.RelAnnotation,
-		Content:      json.RawMessage(`{"m.relates_to":{"rel_type":"m.annotation","event_id":"$old20","key":"👍"}}`),
-		Unsigned:     json.RawMessage("{}"),
+		Content:      jsontext.Value(`{"m.relates_to":{"rel_type":"m.annotation","event_id":"$old20","key":"👍"}}`),
+		Unsigned:     jsontext.Value("{}"),
 	}, false)
 
 	// Recent message #61 and #62; #62 is a thread reply pointing to $old1 (oldest),
@@ -225,8 +226,8 @@ func TestPruneHistoryOlderThanKeepsMin50RelationsAndLeftRooms(t *testing.T) {
 		Sender:    inviteSelf,
 		Type:      event.EventMessage.Type,
 		Timestamp: recentTS,
-		Content:   json.RawMessage(`{"msgtype":"m.text","body":"recent 1"}`),
-		Unsigned:  json.RawMessage("{}"),
+		Content:   jsontext.Value(`{"msgtype":"m.text","body":"recent 1"}`),
+		Unsigned:  jsontext.Value("{}"),
 	}, true)
 	insertTestRoomEvent(t, svc, &database.Event{
 		RoomID:       joinedRoom,
@@ -236,8 +237,8 @@ func TestPruneHistoryOlderThanKeepsMin50RelationsAndLeftRooms(t *testing.T) {
 		Timestamp:    recentTS,
 		RelatesTo:    "$old1",
 		RelationType: event.RelThread,
-		Content:      json.RawMessage(`{"msgtype":"m.text","body":"reply in thread"}`),
-		Unsigned:     json.RawMessage("{}"),
+		Content:      jsontext.Value(`{"msgtype":"m.text","body":"reply in thread"}`),
+		Unsigned:     jsontext.Value("{}"),
 	}, true)
 	memMsgs = append(memMsgs, &state.Message{EventID: "$recent1"}, &state.Message{EventID: "$recentThreadReply"})
 
@@ -249,8 +250,8 @@ func TestPruneHistoryOlderThanKeepsMin50RelationsAndLeftRooms(t *testing.T) {
 			Sender:    inviteSelf,
 			Type:      event.EventMessage.Type,
 			Timestamp: oldTS,
-			Content:   json.RawMessage(`{"msgtype":"m.text","body":"archived"}`),
-			Unsigned:  json.RawMessage("{}"),
+			Content:   jsontext.Value(`{"msgtype":"m.text","body":"archived"}`),
+			Unsigned:  jsontext.Value("{}"),
 		}, true)
 	}
 
@@ -318,7 +319,7 @@ func TestPaginateServerResolvesPrevBatchPrunedViaContext(t *testing.T) {
 			mu.Lock()
 			contextCalls++
 			mu.Unlock()
-			_ = json.NewEncoder(w).Encode(map[string]any{
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{
 				"start": "tok_from_context",
 				"end":   "tok_end",
 				"event": map[string]any{
@@ -336,7 +337,7 @@ func TestPaginateServerResolvesPrevBatchPrunedViaContext(t *testing.T) {
 			mu.Lock()
 			messagesFrom = append(messagesFrom, r.URL.Query().Get("from"))
 			mu.Unlock()
-			_ = json.NewEncoder(w).Encode(map[string]any{
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{
 				"start": "tok_from_context",
 				"end":   "tok_older",
 				"chunk": []map[string]any{{
@@ -366,8 +367,8 @@ func TestPaginateServerResolvesPrevBatchPrunedViaContext(t *testing.T) {
 		Sender:    "@bob:example.org",
 		Type:      event.EventMessage.Type,
 		Timestamp: jsontime.UM(time.UnixMilli(1700000002000)),
-		Content:   json.RawMessage(`{"msgtype":"m.text","body":"kept"}`),
-		Unsigned:  json.RawMessage("{}"),
+		Content:   jsontext.Value(`{"msgtype":"m.text","body":"kept"}`),
+		Unsigned:  jsontext.Value("{}"),
 	}, true)
 
 	resp, err := svc.client.PaginateServer(ctx, roomID, 20, false)
