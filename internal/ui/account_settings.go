@@ -173,6 +173,7 @@ var settingsSections = []settingsSection{
 	{key: "interface", label: locales.Messages.SettingsTabInterface, icon: lucide.Palette, page: func(s *settingsState, cx *core.Scope) core.Node { return s.interfacePage(cx) }},
 	{key: "account", label: locales.Messages.SettingsTabAccount, icon: lucide.UserCog, page: func(s *settingsState, cx *core.Scope) core.Node { return s.accountPage(cx) }},
 	{key: "stickers", label: locales.Messages.SettingsTabStickers, icon: lucide.Sticker},
+	{key: "voice", label: locales.Messages.SettingsTabVoice, icon: lucide.Mic, page: func(s *settingsState, cx *core.Scope) core.Node { return s.voicePage(cx) }},
 	{key: "notifications", label: locales.Messages.SettingsTabNotifications, icon: lucide.Bell, page: func(s *settingsState, cx *core.Scope) core.Node { return s.notificationsPage(cx) }},
 	{key: "privacy", label: locales.Messages.SettingsTabPrivacy, icon: lucide.Shield, page: func(s *settingsState, cx *core.Scope) core.Node { return s.privacyPage(cx) }},
 	{key: "storage", label: locales.Messages.SettingsTabStorage, icon: lucide.HardDrive, page: func(s *settingsState, cx *core.Scope) core.Node { return s.storagePage(cx) }},

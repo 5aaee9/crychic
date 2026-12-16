@@ -131,6 +131,11 @@ var settingsEntries = []settingsEntry{
 
 	{tab: "stickers", label: locales.Messages.SettingsTabStickers},
 
+	{tab: "voice", label: locales.Messages.SettingsTabVoice},
+	{tab: "voice", label: locales.Messages.CallMicrophone, anchor: locales.Messages.CallMicrophone},
+	{tab: "voice", label: locales.Messages.SettingsVoiceEcho, anchor: locales.Messages.SettingsVoiceEcho},
+	{tab: "voice", label: locales.Messages.SettingsVoicePushToTalk, anchor: locales.Messages.SettingsVoiceInputMode},
+	{tab: "voice", label: locales.Messages.SettingsVoiceRingtone, anchor: locales.Messages.SettingsVoiceRingtone},
 	{tab: "notifications", label: locales.Messages.SettingsTabNotifications},
 	{tab: "notifications", label: locales.Messages.SettingsNotifShow, anchor: locales.Messages.SettingsNotifShow},
 	{tab: "notifications", label: locales.Messages.SettingsNotifShowContent, anchor: locales.Messages.SettingsNotifShowContent},

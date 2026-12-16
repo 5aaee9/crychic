@@ -2341,3 +2341,17 @@ callSwitchAndAnswer: 切换并接听
 callMuteRingtone: 静音此次来电
 callVideoIncoming: 视频来电
 callVideoIncomingFrom: "{sender} 发起了视频通话"
+settingsTabVoice: 语音
+settingsVoiceDevices: 设备
+settingsVoiceMicTest: 测试麦克风
+settingsVoiceMicTestStop: 停止测试
+settingsVoiceProcessing: 语音处理
+settingsVoiceEcho: 回声消除
+settingsVoiceNoise: 降噪
+settingsVoiceGain: 自动增益
+settingsVoiceRingtone: 来电响铃
+settingsVoiceInputMode: 发送方式
+settingsVoiceActivity: 语音激活
+settingsVoicePushToTalk: 按键说话
+settingsVoicePTTKey: 按键说话快捷键
+settingsVoicePTTKeyPress: 请按下一个键

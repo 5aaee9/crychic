@@ -2561,3 +2561,17 @@ callSwitchAndAnswer: Switch and answer
 callMuteRingtone: Silence ringtone
 callVideoIncoming: Incoming video call
 callVideoIncomingFrom: "{sender} started a video call"
+settingsTabVoice: Voice
+settingsVoiceDevices: Devices
+settingsVoiceMicTest: Test microphone
+settingsVoiceMicTestStop: Stop test
+settingsVoiceProcessing: Voice processing
+settingsVoiceEcho: Echo cancellation
+settingsVoiceNoise: Noise suppression
+settingsVoiceGain: Automatic gain
+settingsVoiceRingtone: Ring for incoming calls
+settingsVoiceInputMode: Transmit
+settingsVoiceActivity: Voice activity
+settingsVoicePushToTalk: Push to talk
+settingsVoicePTTKey: Push to talk key
+settingsVoicePTTKeyPress: Press a key
