@@ -30,13 +30,16 @@ type RoomSettingsCaps struct {
 	CanEditVisibility  bool
 	CanEditPowerLevels bool
 	CanUpgrade         bool
+	// CanSetPolicyServer is permission to name the room's MSC4284 policy
+	// server.
+	CanSetPolicyServer bool
 }
 
 // CanEditAny reports whether the current user can change any room setting.
 func (c RoomSettingsCaps) CanEditAny() bool {
 	return c.CanEditName || c.CanEditTopic || c.CanEditAvatar ||
 		c.CanEditJoinRule || c.CanEditAliases || c.CanEditVisibility ||
-		c.CanEditPowerLevels || c.CanUpgrade
+		c.CanEditPowerLevels || c.CanUpgrade || c.CanSetPolicyServer
 }
 
 // GetRoomSettingsCaps computes the current user's room-settings permissions in roomID.
@@ -70,6 +73,7 @@ func (s *Service) GetRoomSettingsCaps(ctx context.Context, roomID id.RoomID) Roo
 		CanEditVisibility:  canState(event.StateCanonicalAlias),
 		CanEditPowerLevels: canState(event.StatePowerLevels),
 		CanUpgrade:         canState(event.StateTombstone),
+		CanSetPolicyServer: canState(roomPolicyType()),
 	}
 }
 

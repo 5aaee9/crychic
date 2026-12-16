@@ -50,6 +50,8 @@ type Service struct {
 	acceptedTerms        map[string]struct{}
 	identityHTTP         *http.Client
 	identityWellKnownURL func(serverName string) string
+	// policyDiscovery replaces the policy server key lookup in tests.
+	policyDiscovery *policyServerDiscovery
 
 	localCredentialProtection atomic.Uint32
 	homeserverTLS             atomic.Pointer[homeserverTLSObserver]

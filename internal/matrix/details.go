@@ -66,6 +66,10 @@ type RoomDetails struct {
 	// server of the tombstone's sender, as the spec asks for room upgrades.
 	TombstoneVia []string
 
+	// PolicyServer is the server name of the room's MSC4284 policy server,
+	// empty when the room has none.
+	PolicyServer string
+
 	ChildRooms     int
 	ChildSpaces    int
 	ParentSpaces   []string
@@ -300,6 +304,10 @@ func (s *Service) GetRoomDetails(ctx context.Context, roomID id.RoomID) *RoomDet
 	}
 
 	s.applyPendingRoomDetails(roomID, d)
+
+	if policy, ok := s.RoomPolicyServer(ctx, roomID); ok {
+		d.PolicyServer = policy.Server
+	}
 
 	if ownUser != "" {
 		if pl := s.roomPowerLevels(ctx, roomID); pl != nil {
