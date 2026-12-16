@@ -298,7 +298,7 @@ type focusedPagedHomeserver struct {
 func (f *focusedPagedHomeserver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	if r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/context/") {
-		_ = json.NewEncoder(w).Encode(f.context)
+		_ = json.MarshalEncode(jsontext.NewEncoder(w), f.context)
 		return
 	}
 	if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/messages") {
@@ -310,7 +310,7 @@ func (f *focusedPagedHomeserver) ServeHTTP(w http.ResponseWriter, r *http.Reques
 		if !ok {
 			page = map[string]any{"start": r.URL.Query().Get("from"), "chunk": []map[string]any{}}
 		}
-		_ = json.NewEncoder(w).Encode(page)
+		_ = json.MarshalEncode(jsontext.NewEncoder(w), page)
 		return
 	}
 	w.WriteHeader(http.StatusNotFound)
