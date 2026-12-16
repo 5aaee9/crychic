@@ -173,6 +173,7 @@ type Service struct {
 	botCommands               botCommandCache
 	joinRules                 map[id.RoomID]event.JoinRule
 	roomJoinRules             map[id.RoomID]event.JoinRule
+	historyVisibility         map[id.RoomID]historyVisibility
 	roomMediaPreview          map[id.RoomID]state.MediaPreviewConfig
 	revealedMedia             map[id.EventID]struct{}
 	canonicalAliases          map[id.RoomID]event.CanonicalAliasEventContent

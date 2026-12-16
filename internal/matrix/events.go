@@ -333,6 +333,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 				delete(s.botCommands, rid)
 				delete(s.joinRules, rid)
 				delete(s.roomJoinRules, rid)
+				delete(s.historyVisibility, rid)
 				delete(s.roomMediaPreview, rid)
 				delete(s.canonicalAliases, rid)
 			}
