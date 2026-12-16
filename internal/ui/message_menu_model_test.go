@@ -223,7 +223,7 @@ func TestMessageMenuStickerPackAndGalleryProjection(t *testing.T) {
 		Message: func() *state.Message { return parent },
 		Media:   func() *state.Message { return item.message() },
 	})
-	wantGal := "interact:reply|reply-in-thread forward|select / content:copy-image|download media(view-media,save-as,copy-filename) translate more(copy-message-link,pin) / danger:delete"
+	wantGal := "interact:reply|reply-in-thread forward|select edit / content:copy-image|download media(view-media,save-as,copy-filename) translate more(copy-message-link,pin) / danger:delete"
 	if got := menuLayout(galSections); got != wantGal {
 		t.Errorf("gallery media item: got %q, want %q", got, wantGal)
 	}
@@ -232,7 +232,7 @@ func TestMessageMenuStickerPackAndGalleryProjection(t *testing.T) {
 		Kind:    messageMenuAuto,
 		Message: func() *state.Message { return parent },
 	})
-	wantOuter := "interact:reply|reply-in-thread forward|select / content:copy-text translate more(copy-message-link,pin) / danger:delete"
+	wantOuter := "interact:reply|reply-in-thread forward|select edit / content:copy-text translate more(copy-message-link,pin) / danger:delete"
 	if got := menuLayout(outerGal); got != wantOuter {
 		t.Errorf("gallery outer row: got %q, want %q", got, wantOuter)
 	}

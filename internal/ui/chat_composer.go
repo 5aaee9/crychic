@@ -423,6 +423,13 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 													if e == nil {
 														return ""
 													}
+													if e.IsMediaCaption {
+														body := strings.TrimSpace(e.OrigBody)
+														if body == "" {
+															body = e.MediaName
+														}
+														return locales.ChatEditingCaption(cx, strings.ReplaceAll(body, "\n", " "))
+													}
 													return locales.ChatEditingMessage(cx, strings.ReplaceAll(strings.TrimSpace(e.OrigBody), "\n", " "))
 												},
 												MaxLines: 1,

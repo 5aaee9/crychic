@@ -576,6 +576,49 @@ func isLocationMessage(m *state.Message) bool {
 	return m != nil && !m.IsRedacted && m.Location != nil
 }
 
+// mediaCaptionOf reports whether m is a media message whose caption can be
+// edited and returns its current caption, which may be empty. Matrix media
+// captions keep the original filename in MediaFilename and the caption in
+// Body; galleries carry their caption in Body directly. Stickers and
+// locations have no captions.
+func mediaCaptionOf(m *state.Message) (string, bool) {
+	if m == nil || m.IsRedacted || m.IsSticker || m.Location != nil {
+		return "", false
+	}
+	if state.IsGalleryType(m.MsgType) {
+		if len(m.Gallery) == 0 {
+			return "", false
+		}
+		if strings.TrimSpace(m.Body) == "" {
+			return "", true
+		}
+		return m.Body, true
+	}
+	switch event.MessageType(m.MsgType) {
+	case event.MsgImage, event.MsgVideo, event.MsgAudio, event.MsgFile:
+	default:
+		return "", false
+	}
+	if m.MediaMXC == "" && m.MediaFile == nil {
+		return "", false
+	}
+	if m.MediaFilename != "" && strings.TrimSpace(m.Body) != "" && m.Body != m.MediaFilename {
+		return m.Body, true
+	}
+	return "", true
+}
+
+func isMediaMessageType(msgType string) bool {
+	if state.IsGalleryType(msgType) {
+		return true
+	}
+	switch event.MessageType(msgType) {
+	case event.MsgImage, event.MsgVideo, event.MsgAudio, event.MsgFile:
+		return true
+	}
+	return false
+}
+
 func formatCoordinates(loc *state.Location) string {
 	return strconv.FormatFloat(loc.Latitude, 'f', -1, 64) + ", " + strconv.FormatFloat(loc.Longitude, 'f', -1, 64)
 }

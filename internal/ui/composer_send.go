@@ -29,8 +29,8 @@ func (a *App) composerCanSend(cs *composerState) bool {
 	if target.Room == "" || a.galleryMode(target) == gallerySending {
 		return false
 	}
-	if cs.editing.Get() != nil {
-		return strings.TrimSpace(cs.text.Get()) != ""
+	if edit := cs.editing.Get(); edit != nil {
+		return edit.IsMediaCaption || strings.TrimSpace(cs.text.Get()) != ""
 	}
 	total, active, failed := a.roomUploadReadiness(target)
 	if active > 0 || failed > 0 {
@@ -50,9 +50,10 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 		return
 	}
 	if edit := cs.editing.Get(); edit != nil {
-		if text == "" || a.matrix == nil {
+		if a.matrix == nil || (!edit.IsMediaCaption && text == "") {
 			return
 		}
+		isMediaCaption := edit.IsMediaCaption
 		previews := cs.takeLinkPreviews(text)
 		cs.editing.Set(nil)
 		cs.clearDraftTranslation()
@@ -68,7 +69,12 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 		end := a.beginMessageOp(editOp(targetID))
 		svc := a.matrix
 		go func() {
-			err := svc.EditMessage(context.Background(), editRoom, targetID, text, formatted, previews)
+			var err error
+			if isMediaCaption {
+				err = svc.EditMediaCaption(context.Background(), editRoom, targetID, text, formatted, previews)
+			} else {
+				err = svc.EditMessage(context.Background(), editRoom, targetID, text, formatted, previews)
+			}
 			cx.Post(func() {
 				end()
 				if err != nil {

@@ -1681,6 +1681,7 @@ chatCancelReply: 取消回复
 chatDismissWarning: 忽略
 chatJumpToEdited: 跳转到正在编辑的消息
 chatEditingMessage: "正在编辑消息：{body}"
+chatEditingCaption: "正在编辑说明：{body}"
 chatCancelEdit: 取消编辑
 chatCancelEditTooltip: 取消编辑（Esc）
 chatAttachTooltip: 添加

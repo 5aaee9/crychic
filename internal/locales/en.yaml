@@ -1845,6 +1845,7 @@ chatCancelReply: Cancel reply
 chatDismissWarning: Dismiss
 chatJumpToEdited: Jump to edited message
 chatEditingMessage: "Editing message: {body}"
+chatEditingCaption: "Editing caption: {body}"
 chatCancelEdit: Cancel edit
 chatCancelEditTooltip: Cancel edit (Esc)
 chatAttachTooltip: Add

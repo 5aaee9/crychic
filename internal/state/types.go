@@ -409,6 +409,12 @@ type EditRef struct {
 	EventID  id.EventID
 	RoomID   id.RoomID
 	OrigBody string
+	// MediaName is the filename or attachment name shown when editing a media
+	// caption that has no text yet.
+	MediaName string
+	// IsMediaCaption marks an edit of a media message's caption, where an empty
+	// draft removes the caption or leaves an uncaptioned message unchanged.
+	IsMediaCaption bool
 }
 
 // PinnedMessage represents a pinned event in a room's m.room.pinned_events list.

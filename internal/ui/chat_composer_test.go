@@ -535,15 +535,19 @@ func TestUpArrowEditsLastOwnMessage(t *testing.T) {
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	app.Advance(0)
 
-	// Up in an empty composer skips others' messages and own media.
+	// Up in an empty composer skips others' messages and edits the newest own
+	// message, including uncaptioned media.
 	app.Focus("text:Message UpRoom")
 	app.Key("up")
 	app.Advance(0)
-	if e := a.composer.editing.Get(); e == nil || e.EventID != "$old" {
-		t.Fatalf("expected Up to edit $old, got %+v", e)
+	if e := a.composer.editing.Get(); e == nil || e.EventID != "$img" || !e.IsMediaCaption || e.MediaName != "photo.png" {
+		t.Fatalf("expected Up to edit media $img, got %+v", e)
 	}
-	if got := a.composer.text.Get(); got != "Older own text" {
-		t.Fatalf("expected composer populated with own text, got %q", got)
+	if got := a.composer.text.Get(); got != "" {
+		t.Fatalf("expected empty composer for an uncaptioned media edit, got %q", got)
+	}
+	if len(app.Query("text:Editing caption: photo.png")) != 1 {
+		t.Fatalf("expected Editing caption banner with the filename")
 	}
 	app.Key("escape")
 	app.Advance(0)
@@ -568,6 +572,52 @@ func TestUpArrowEditsLastOwnMessage(t *testing.T) {
 	app.Advance(0)
 	if a.composer.editing.Get() != nil || a.composer.text.Get() != "draft" {
 		t.Fatalf("expected Up with a draft to leave it alone, editing=%+v text=%q", a.composer.editing.Get(), a.composer.text.Get())
+	}
+}
+
+func TestUpArrowEditsLastOwnMediaCaption(t *testing.T) {
+	t0 := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	rid := id.RoomID("!upcaption:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "UpCaption"}
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID: "$text", RoomID: rid, Sender: "@me:example.org", SenderName: "Me",
+			Body: "Older own text", Timestamp: t0,
+		})
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID: "$cap", RoomID: rid, Sender: "@me:example.org", SenderName: "Me",
+			Body: "look at this", MsgType: "m.image", MediaMXC: "mxc://example.org/img",
+			MediaFilename: "photo.png", Timestamp: t0.Add(10 * time.Second),
+		})
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID: "$uncap", RoomID: rid, Sender: "@me:example.org", SenderName: "Me",
+			Body: "photo2.png", MsgType: "m.image", MediaMXC: "mxc://example.org/img2",
+			MediaFilename: "photo2.png", Timestamp: t0.Add(5 * time.Second),
+		})
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+	app.Advance(0)
+
+	app.Focus("text:Message UpCaption")
+	app.Key("up")
+	app.Advance(0)
+	if e := a.composer.editing.Get(); e == nil || e.EventID != "$cap" || !e.IsMediaCaption {
+		t.Fatalf("expected Up to edit media caption $cap, got %+v", e)
+	}
+	if got := a.composer.text.Get(); got != "look at this" {
+		t.Fatalf("expected composer populated with media caption, got %q", got)
+	}
+	app.Key("escape")
+	app.Advance(0)
+	if a.composer.editing.Get() != nil || a.composer.text.Get() != "" {
+		t.Fatalf("expected Escape to cancel media caption edit")
 	}
 }
 

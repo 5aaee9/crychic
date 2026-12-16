@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"crychic/internal/locales"
 	"crychic/internal/state"
@@ -48,10 +49,19 @@ func messageEditableBy(m *state.Message, uid id.UserID) bool {
 	if m == nil || m.IsStatus || !m.AcceptsEdits() || m.IsPending || m.EventID == "" || m.DecryptionError != "" || m.IsSticker {
 		return false
 	}
-	if isImageMessage(m) || m.IsVideo() || isAttachmentMessage(m) || isLocationMessage(m) || state.IsGalleryType(m.MsgType) {
+	if uid == "" || m.Sender != uid {
 		return false
 	}
-	return uid != "" && m.Sender == uid
+	if isLocationMessage(m) {
+		return false
+	}
+	if _, ok := mediaCaptionOf(m); ok {
+		return true
+	}
+	if isMediaMessageType(m.MsgType) {
+		return false
+	}
+	return true
 }
 
 // lastEditableMessage returns a copy of the newest loaded message in roomID's
@@ -130,14 +140,30 @@ func (a *App) startEditMessage(cs *composerState, m *state.Message) {
 	if !a.canEditMessage(m) {
 		return
 	}
+	body, isMediaCaption := mediaCaptionOf(m)
+	if !isMediaCaption {
+		body = m.Body
+	}
+	mediaName := ""
+	if isMediaCaption {
+		if state.IsGalleryType(m.MsgType) {
+			if len(m.Gallery) > 0 {
+				mediaName = cmp.Or(m.Gallery[0].Filename, m.Gallery[0].Body)
+			}
+		} else {
+			mediaName = cmp.Or(m.MediaFilename, m.Body)
+		}
+	}
 	cs.replyTo.Set(nil)
 	cs.clearDraftTranslation()
 	cs.editing.Set(&state.EditRef{
-		EventID:  m.EventID,
-		RoomID:   m.RoomID,
-		OrigBody: m.Body,
+		EventID:        m.EventID,
+		RoomID:         m.RoomID,
+		OrigBody:       body,
+		MediaName:      mediaName,
+		IsMediaCaption: isMediaCaption,
 	})
-	cs.text.Set(m.Body)
+	cs.text.Set(body)
 }
 
 // composerForMessage is the composer that replies to or edits m: the thread
