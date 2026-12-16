@@ -77,6 +77,10 @@ func (s *Service) handleEvent(raw any) {
 				s.handleCallKey(ctx, td)
 				continue
 			}
+			if kind, ok := rtcwire.MeshKindOf(td.Type.Type); ok {
+				s.handleMeshSignal(ctx, td, kind)
+				continue
+			}
 			s.routeToDevice(ctx, td.Sender, td.Type, td.Content)
 		}
 

@@ -327,6 +327,7 @@ func (s *Service) refreshRoomCall(ctx context.Context, roomID id.RoomID) {
 	}
 	slot, members, roomStateLeaves := s.roomCallSlotState(ctx, roomID, encrypted, evts)
 	s.rtc.set(roomID, members)
+	s.retryHeldMesh(ctx, roomID)
 	if slot.exists && !slot.open {
 		if c := s.ActiveCall(); c != nil && c.RoomID == roomID && c.slot.id == slot.id && c.slot.eventType == slot.eventType {
 			c.closedOnce.Do(func() { close(c.SlotClosed) })
@@ -396,21 +397,26 @@ func (s *Service) refreshRoomCall(ctx context.Context, roomID id.RoomID) {
 	s.publishRoomCall(roomID, call)
 }
 
-// CallMember is a member joined to a call, with the SFU it publishes on.
+// CallMember is a member joined to a call, with the SFU it publishes on, if any.
 type CallMember struct {
 	UserID   id.UserID
 	DeviceID id.DeviceID
 	MemberID string
 	SFU      CallSFU
+	// FullMesh is set when the member publishes over MSC4575 full mesh.
+	FullMesh bool
 }
 
-// CallMembers returns the joined members that publish on an SFU.
+// CallMembers returns the joined members.
 func (s *Service) CallMembers(roomID id.RoomID) []CallMember {
 	var out []CallMember
 	for _, m := range s.rtc.get(roomID) {
+		cm := CallMember{UserID: m.Event.Sender, DeviceID: m.Content.Member.DeviceID, MemberID: m.Content.Member.ID}
 		if t, ok := m.Content.LiveKitTransport(); ok {
-			out = append(out, CallMember{UserID: m.Event.Sender, DeviceID: m.Content.Member.DeviceID, MemberID: m.Content.Member.ID, SFU: memberSFU(m.Event.Sender, t)})
+			cm.SFU = memberSFU(m.Event.Sender, t)
 		}
+		_, cm.FullMesh = m.Content.FullMeshDevice()
+		out = append(out, cm)
 	}
 	return out
 }

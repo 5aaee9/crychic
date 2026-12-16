@@ -153,6 +153,8 @@ type Service struct {
 	call         *CallSession
 	callObserver CallObserver
 	callKeys     callKeyStore
+	// mesh routes MSC4575 full mesh signals to the call.
+	mesh meshState
 
 	mu                        sync.Mutex
 	initialLoaded             bool
