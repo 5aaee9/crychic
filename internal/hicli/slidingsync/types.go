@@ -2,7 +2,8 @@
 package slidingsync
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
@@ -102,13 +103,13 @@ type Nullable[T any] struct {
 	Value *T
 }
 
-func (n *Nullable[T]) UnmarshalJSON(data []byte) error {
+func (n *Nullable[T]) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
 	n.Set = true
-	return json.Unmarshal(data, &n.Value)
+	return json.UnmarshalDecode(dec, &n.Value)
 }
 
-func (n Nullable[T]) MarshalJSON() ([]byte, error) {
-	return json.Marshal(n.Value)
+func (n Nullable[T]) MarshalJSONTo(enc *jsontext.Encoder) error {
+	return json.MarshalEncode(enc, n.Value)
 }
 
 // Extension shapes follow MSC3884 (e2ee), MSC3885 (to_device), MSC3959 (account_data),
