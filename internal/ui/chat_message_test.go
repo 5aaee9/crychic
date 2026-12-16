@@ -912,11 +912,6 @@ func TestDetailsCreatorUnifiedUserPill(t *testing.T) {
 		CreatorName: "Justin Chen a.k.a. StarryReverie",
 	})
 	app.Advance(0)
-	if app.Exists("id:details-creator-pill") {
-		t.Fatal("expected Creator on the Advanced page, not the main page")
-	}
-	app.Press("role:dialog >> text:Advanced")
-	app.Advance(0)
 
 	pills := app.Query("id:details-creator-pill")
 	if len(pills) != 1 {
