@@ -1,0 +1,2426 @@
+appName: Crychic
+languageName: 繁體中文
+language: 語言
+languageSystem: 跟隨系統
+appearanceMode: 明暗模式
+appearanceSystem: 系統
+appearanceLight: 淺色
+appearanceDark: 深色
+appearanceColorScheme: 配色方案
+appearanceAccent: 強調色
+appearanceAccentDefault: 預設
+appearanceVariant: 變體
+appearanceContrast: 對比度
+appearanceSchemeFor: 配色方案適用於
+appearanceImportScheme: 匯入配色方案…
+appearanceImportSchemeAction: 匯入配色
+appearanceSchemeImported: "已匯入 {name}"
+appearanceSchemeLowContrast: "已匯入 {name}，但對比度過低，未自動啟用"
+appearanceSchemeInvalid: 此檔案不是配色方案
+appearanceSchemeImportFailed: 無法匯入配色方案
+appearanceExportScheme: 匯出配色方案…
+appearanceShareScheme: 分享到聊天…
+appearanceSchemeExportFailed: 無法匯出配色方案
+appearanceSchemeExampleHint: "可基於{example}定製你自己的配色方案。"
+appearanceSchemeExampleLink: 示例檔案
+appearanceSchemeExampleSaveFailed: 無法儲存配色方案示例
+appearanceSchemeFileType: Crychic 配色方案
+appearanceRemoveScheme: 移除配色方案
+appearanceSchemeRemoved: "已移除 {name}"
+appearanceSchemeRemoveFailed: 無法移除配色方案
+appearanceContrastHard: 硬
+appearanceContrastMedium: 適中
+appearanceContrastSoft: 柔和
+accentBlue: 藍色
+accentLavender: 薰衣草
+accentMauve: 紫紅
+accentPink: 粉色
+accentRed: 紅色
+accentPeach: 桃色
+accentYellow: 黃色
+accentGreen: 綠色
+accentTeal: 青色
+accentSystem: 跟隨系統
+accentCustom: 自定義
+
+commonBack: 返回
+commonCancel: 取消
+commonClose: 關閉
+commonContinue: 繼續
+commonYes: 是
+commonNo: 否
+commonClear: 清除
+commonSelect: 選擇
+commonOr: 或
+commonUser: 使用者
+commonUnavailable: 不可用
+commonCalculating: 計算中…
+commonLogOut: 登出
+commonLoggedOut: 已登出
+logoutConfirmTitle: 登出？
+logoutConfirmDesc: "要在這臺裝置上登出 {user} 嗎？"
+authPassword: 密碼
+authBrowser: 在瀏覽器中確認
+authBrowserDesc: 完成後返回此處
+authFailed: 身份驗證失敗
+
+trayShowApp: 顯示 Crychic
+trayQuit: 退出
+notifNewMessage: 新訊息
+notifEncryptedMessage: 加密訊息
+notifSenderMessage: "{sender}：{body}"
+notifActionMarkRead: 標為已讀
+notifNewInvitation: 新邀請
+notifIncomingCall: 來電
+notifCallFrom: "{sender} 發起了通話"
+notifInviteDirect: 邀請你私聊
+notifInviteSpaceFrom: "{sender} 邀請你加入此空間"
+notifInviteSpace: 空間邀請
+notifInviteRoomFrom: "{sender} 邀請了你"
+notifInviteRoom: 房間邀請
+
+
+timeShort: "{t, time, short}"
+dateToday: 今天
+dateYesterday: 昨天
+dateWeekdayShort: "{t, date, ::E}"
+dateMonthDay: "{t, date, ::MMMd}"
+dateYearMonthDay: "{t, date, ::yMMMd}"
+dateMonthDayTime: "{t, date, ::MMMd} {t, time, short}"
+
+appearanceToastLight: "外觀：淺色"
+appearanceToastDark: "外觀：深色"
+themeSwitchAction: 切換淺色/深色外觀
+themeSwitchMenu: 切換淺色/深色外觀
+appResizeRoomSidebar: 調整房間側欄寬度
+appResizeRightSidebar: 調整右側欄寬度
+
+spaceHome: 主頁
+spaceDMs: 私聊
+spaceRailAdd: 新增空間
+spaceRailJoin: 加入房間或空間
+spaceDetails: 空間詳情
+spaceDetailsTooltip: 空間詳情
+spaceOpen: 開啟空間
+spaceCopyID: 複製空間 ID
+spaceCopiedID: 已複製空間 ID
+spaceMoveUp: 上移
+spaceMoveDown: 下移
+spaceReorderFailed: "無法移動空間：{err}"
+spaceLabel: "空間 {name}"
+spaceInviteLabel: "空間邀請：{name}"
+spaceInviteTooltip: "{name}（邀請）"
+spaceNameWithKind: "{name}（空間）"
+sidebarViewOptions: 檢視選項
+sidebarSort: 排序
+sidebarShow: 顯示
+sidebarConversations: 會話
+sidebarChipSortName: 按名稱
+sidebarChipSortSpace: 空間順序
+sidebarChipUnread: 未讀
+sidebarChipMentions: 提及我
+sidebarChipHideMuted: 隱藏靜音
+sidebarChipNoSpaceRooms: 不含空間房間
+sidebarClearChip: 清除{name}
+sidebarSortActivity: 按最近活躍排序
+sidebarSortUnreadFirst: 未讀優先
+sidebarSortName: 按名稱排序
+sidebarSortSpace: 按空間順序
+sidebarShowSpaceRooms: 顯示空間內的房間
+sidebarSearch: 搜尋
+sidebarRooms: 房間
+sidebarNotJoined: 未加入
+sidebarNotJoinedEmpty: 沒有其他房間
+sidebarLowPriority: 低優先順序
+sidebarLeftRooms: 已退出房間
+sidebarInvites: 邀請
+leftRowStatusLeft: 已退出
+leftRowStatusKicked: 已移出
+leftRowStatusBanned: 已封禁
+leftBannerLeftRoom: 你已退出此房間
+leftBannerLeftSpace: 你已退出此空間
+leftBannerKickedBy: "你已被 {user} 移出"
+leftBannerKicked: 你已被移出此房間
+leftBannerBannedBy: "你已被 {user} 封禁"
+leftBannerBanned: 你已被此房間封禁
+leftBannerReason: "原因：{reason}"
+inviteRowLabel: "{name} 的邀請"
+inviteListTitle: 房間邀請
+inviteListCount: "{count, plural, other {# 個房間邀請}}"
+inviteDirectSubtitle: 邀請你私聊
+inviteInvitedBy: "{name} 邀請了你"
+inviteRoomSubtitle: 房間邀請
+inviteBackToRooms: 返回房間列表
+inviteAccept: 接受
+inviteDecline: 拒絕
+inviteDeclineAndIgnore: 拒絕並遮蔽
+inviteInvitedByLabel: 邀請人
+inviteInviterLabel: "邀請人 {name}"
+inviteIgnoredToast: "已遮蔽 {name}"
+inviteIgnoreTitle: 拒絕並遮蔽？
+inviteIgnoreBody: "你將不再看到來自 {user} 的訊息和邀請。"
+sidebarNoMessagesYet: 暫無訊息
+roomListSyncing: 正在同步房間
+roomListSyncCount: "{loaded} / {total}"
+sidebarUnreadOnly: 僅顯示未讀房間
+sidebarMentionsOnly: 僅提及我
+sidebarHideMuted: 隱藏靜音房間
+sidebarKindAll: 全部會話
+sidebarKindDirect: 僅私聊
+sidebarKindGroup: 僅群聊
+sidebarDownloads: 下載
+sidebarPolicyRoom: 策略房間
+sidebarBridgedFrom: "橋接自 {network}"
+sidebarAccountSettings: 賬號與設定
+sidebarEditProfileTooltip: 編輯資料與賬號
+connInitializing: 正在啟動
+connConnecting: 正在連線
+connCatchingUp: 正在同步
+connOnline: 已同步
+connOffline: 離線
+connServerError: 伺服器異常
+connAccountError: 已登出
+connProblemNoNetwork: 無法訪問伺服器
+connProblemTimeout: 伺服器無響應
+connProblemCertificate: 伺服器證書不可信
+connProblemRateLimited: 請求過於頻繁
+connProblemAccountLocked: 賬號已鎖定
+connProblemAccountSuspended: 賬號已停用
+connProblemSessionEnded: 伺服器結束了會話
+connProblemCaptivePortal: 需要登入此網路
+connProblemProxy: 代理連線失敗
+connRetryIn: "{seconds, plural, other {# 秒}}"
+connCatchingUpRooms: "{count, plural, other {# 個房間}}"
+connRetryNow: 重試
+connOpenAccount: 賬號
+connSignInAgain: 重新登入
+connLatency: 延遲
+connTraffic: 流量
+connMeasuring: 正在測量
+connTotals: "已接收 {received} · 已傳送 {sent}"
+sidebarEditProfile: 編輯資料
+sidebarDevicesSecurity: 裝置與安全
+sidebarPreferences: 偏好設定
+sidebarCopyMatrixID: 複製 Matrix ID
+sidebarCopiedMatrixID: 已複製 Matrix ID
+
+roomFavUpdateFailed: "無法更新收藏狀態：{err}"
+roomFavAdded: 已新增到收藏
+roomFavRemoved: 已取消收藏
+roomFavSet: 設為收藏
+roomFavUnset: 取消收藏
+roomLowPrioUpdateFailed: "無法更新低優先順序狀態：{err}"
+roomLowPrioMoved: 已移至低優先順序
+roomLowPrioRemoved: 已移出低優先順序
+roomLowPrioSet: 設為低優先順序
+roomLowPrioUnset: 取消低優先順序
+roomTagsMenu: 標籤…
+roomTagUpdateFailed: "無法更新標籤：{err}"
+roomNotifyDefault: 預設
+roomNotifyAll: 所有訊息
+roomNotifyAllShort: 全部
+roomNotifyMentions: 提及與關鍵詞
+roomNotifyMentionsShort: 僅提及
+roomNotifyMute: 靜音
+roomNotifyUpdateFailed: "無法更新通知設定：{err}"
+roomNotifyToast: "通知：{level}"
+roomNotifyOverrideFollow: 跟隨
+roomNotifyOverrideOff: 關閉
+roomNotifyAllDevices: 所有裝置
+roomNotifyThisDevice: 當前裝置
+roomReadUpdateFailed: "無法更新已讀狀態：{err}"
+roomMarkedUnread: 已標記為未讀
+roomMarkedRead: 已標記為已讀
+roomMarkRead: 標為已讀
+roomMarkUnread: 標為未讀
+spaceMarkedRead: 已標記為已讀
+spaceMarkReadPartial: "有 {count} 個房間無法標為已讀"
+spaceMarkReadFailed: "無法標為已讀：{err}"
+roomOpen: 開啟房間
+roomDetails: 房間詳情
+roomJoin: 加入房間
+spaceJoin: 加入空間
+roomLeave: 離開房間
+roomCopyAddress: 複製地址
+roomCopiedAddress: 已複製地址
+roomCopyID: 複製房間 ID
+roomCopiedID: 已複製房間 ID
+roomPillRemove: "移除{name}"
+roomLabel: "房間 {name}"
+roomMessageLabel: "{name} 中的訊息"
+roomClickToJoin: "{target}\n點選加入"
+userDetails: 使用者詳情
+userProperties: 屬性
+userDirectChat: 私聊
+userMention: 提及
+mentionRoomDescription: 通知此房間所有人
+userCopyID: 複製使用者 ID
+userCopiedID: 已複製使用者 ID
+userMuteInRoom: 在房間中禁言
+userUnmuteInRoom: 解除禁言
+userChangePowerLevel: 更改許可權等級…
+userKickFromRoom: 移出房間
+userBanFromRoom: 封禁成員
+
+reportMessage: 舉報訊息
+reportRoom: 舉報房間
+reportSpace: 舉報空間
+reportUser: 舉報使用者
+userIgnore: 遮蔽
+userUnignore: 取消遮蔽
+userIgnoreTitle: 遮蔽使用者？
+userNameWithID: "{name}（{id}）"
+userIgnoreBody: "你將不再看到來自 {user} 的訊息和邀請。"
+userIgnoredToast: "已遮蔽 {name}"
+userUnignoredToast: "已取消遮蔽 {name}"
+userUnignoreFailed: "無法取消遮蔽 {name}：{err}"
+reportMessageDesc: "{user} 的這條訊息將傳送給你的主伺服器管理員稽核。"
+reportRoomDesc: "{room} 將被舉報給你的主伺服器管理員稽核。"
+reportSpaceDesc: "{space} 將被舉報給你的主伺服器管理員稽核。"
+reportUserDesc: "{user} 將被舉報給你的主伺服器管理員稽核。"
+reportButton: 舉報
+reportSent: 已傳送舉報
+
+loginPresetMatrixOrg: 主要公共 Matrix 主伺服器
+loginPresetMozilla: 由 Mozilla 運營的主伺服器
+loginPresetCatgirlCloud: 注重隱私的公共主伺服器
+loginPresetUnredactedOrg: 非營利隱私主伺服器
+loginErrEnterHomeserver: 請輸入主伺服器地址。
+loginSignedIn: 已登入
+loginDeviceCodeExpired: 驗證碼已過期，請重試。
+loginDeviceCodeDenied: 登入請求已被拒絕。
+loginErrEnterCredentials: 請輸入使用者名稱和密碼。
+loginErrEnterRecoveryKey: 請輸入恢復金鑰。
+loginDeviceVerified: 裝置已驗證
+loginCustomHomeserver: 自定義主伺服器
+loginChooseHomeserver: 選擇主伺服器
+loginLogInTo: "登入到 {server}"
+loginContinueInBrowser: 在瀏覽器中繼續
+loginWaitingForBrowser: 等待瀏覽器響應
+loginWithAnotherDevice: 使用其他裝置登入
+loginRequestingCode: 正在請求驗證碼
+loginUsername: 使用者名稱
+loginPassword: 密碼
+loginLogIn: 登入
+loginCreateAccount: 建立賬號
+loginLogInInstead: 改為登入
+registerCreateAccountOn: "在 {server} 建立賬號"
+registerContinueInBrowser: 在瀏覽器中建立賬號
+registerAccountCreated: 賬號已建立
+registerUsernameAvailable: 使用者名稱可用
+registerCheckingUsername: 正在檢查使用者名稱
+registerErrEnterCredentials: 請輸入使用者名稱和密碼。
+registerTokenTitle: 註冊令牌
+registerTokenDesc: "請輸入 {server} 的邀請或註冊令牌。"
+registerTokenLabel: 令牌
+registerTermsTitle: 伺服器條款
+registerTermsDesc: "請閱讀並同意 {server} 的條款以建立賬號。"
+registerTermsAgree: 同意並繼續
+registerBrowserStageTitle: 完成驗證
+registerBrowserStageDesc: "請在瀏覽器中開啟 {server} 的驗證頁面，完成後返回此處繼續。"
+registerOpenVerification: 開啟驗證頁面
+registerOpenVerificationDesc: 在瀏覽器中完成此步驟
+registerStepProgress: "第 {step} / {total} 步"
+registerStageRejected: 驗證未完成，請重試。
+loginDeviceCodeDesc: 掃描二維碼，或開啟連結並輸入驗證碼。
+loginDeviceCodeQRLabel: 登入二維碼
+loginCopyCode: 複製驗證碼
+loginCopiedCode: 已複製驗證碼
+loginOpenInBrowser: 在瀏覽器中開啟
+loginWaitingApproval: 等待確認
+loginOpenOnThisDevice: 在當前裝置開啟
+qrCodeUnavailable: 無法顯示二維碼。
+
+verifyOtherDeviceFallback: 另一臺裝置
+verifyRequestTitle: 驗證請求
+verifyRequestDesc: "{device} 請求驗證當前裝置。僅當由你本人發起時才接受。"
+verifyAccept: 接受
+verifyDecline: 拒絕
+verifyWaitingTitle: 等待另一臺裝置
+verifyWaitingAnyDesc: 請在你的其他已登入裝置上接受此請求。
+verifyWaitingDeviceDesc: "請在 {device} 上繼續。"
+verifyCompareEmojiInstead: 改用表情符號核對
+verifyScanTitle: 掃描二維碼
+verifyScanDesc: "請使用 {device} 掃描此二維碼。"
+verifyQRLabel: 驗證二維碼
+verifyConfirmScanTitle: 確認掃碼
+verifyConfirmScanDesc: "{device} 是否顯示已成功掃描？"
+verifyCompareTitle: 核對表情符號
+verifyCompareNumbersDesc: "請確認 {device} 顯示了相同的數字。"
+verifyCompareEmojiDesc: "請確認 {device} 按相同順序顯示了相同的表情符號。"
+verifyTheyMatch: 一致
+verifyTheyDontMatch: 不一致
+verifyConfirmMatchDesc: "也請在 {device} 上確認一致。"
+verifyGettingKeysTitle: 正在獲取金鑰
+verifyGettingKeysAnyDesc: 正在從你的其他裝置複製加密金鑰。
+verifyGettingKeysDeviceDesc: "正在從 {device} 複製加密金鑰。"
+verifyCancelledTitle: 驗證已取消
+recoverySetUpTitle: 設定加密
+recoverySetUpDesc: 建立恢復金鑰，以便在其他裝置上讀取加密訊息。
+recoverySetUpAction: 建立恢復金鑰
+recoveryResetTitle: 要重置加密嗎？
+recoveryResetDesc: 你的其他裝置和聯絡人需要重新驗證你。未在別處儲存過的舊訊息可能無法再讀取。
+recoveryResetAction: 重置加密
+recoveryKeyTitle: 儲存恢復金鑰
+recoveryKeyDesc: 請把它存放在安全的地方，例如密碼管理器。在新裝置上讀取訊息時需要它。
+recoveryKeyCopy: 複製
+recoveryKeySave: 儲存為檔案…
+recoveryKeyCopied: 已複製恢復金鑰
+recoveryConfirmTitle: 確認是你本人
+recoveryConfirmDesc: 你的主伺服器需要你確認此更改。
+recoveryApplyingTitle: 正在設定恢復
+recoveryApplyingDesc: 請稍候。
+recoveryFailedTitle: 恢復未設定
+recoveryFailedDesc: 請重試以完成設定，恢復金鑰保持不變。
+recoveryTryAgain: 重試
+recoveryChangeTitle: 要更換恢復金鑰嗎？
+recoveryChangeDesc: 當前的恢復金鑰將失效。你的訊息和已驗證的裝置不受影響。
+recoveryChangeAction: 建立新金鑰
+recoveryNeedsResetDesc: 此裝置沒有你的全部加密金鑰，因此建立新的恢復金鑰需要重置加密。你的其他裝置和聯絡人需要重新驗證你。
+recoveryChangedToast: 已更換恢復金鑰
+recoverySetUpToast: 已設定恢復金鑰
+recoveryResetToast: 已重置加密
+verifyResetEncryption: 重置加密
+verifyResetEncryptionDesc: 沒有其他裝置或恢復金鑰時使用
+verifyEnterRecoveryTitle: 輸入恢復金鑰
+verifyEnterRecoveryDesc: 輸入恢復金鑰或密碼短語以解密歷史訊息。
+verifyRecoveryKeyLabel: 恢復金鑰
+verifyAction: 驗證
+verifyUseAnotherDevice: 使用其他裝置
+verifyUseAnotherDeviceDesc: 與已登入裝置掃碼或核對表情符號
+verifyUseRecoveryKey: 使用恢復金鑰
+verifyUseRecoveryKeyDesc: 輸入設定加密時儲存的金鑰
+verifyThisDeviceTitle: 驗證此裝置
+verifyThisDeviceDesc: 確認本人身份以讀取加密訊息。
+verifyDialogTitle: 裝置驗證
+
+settingsTabProfile: 個人資料
+settingsTabAccount: 賬號
+settingsTabGeneral: 通用
+settingsGroupChat: 聊天
+settingsSendKey: 傳送快捷鍵
+settingsSendKeyEnter: Enter
+settingsSendKeyShiftEnter: Shift+Enter
+settingsTabInterface: 介面
+settingsFonts: 字型
+settingsFontInterface: 介面字型
+settingsFontChat: 聊天字型
+settingsFontMonospace: 等寬字型
+settingsFontSystemDefault: 系統預設
+settingsFontMatchInterface: 與介面字型相同
+settingsFontReset: 恢復預設
+settingsFontSearch: 搜尋字型…
+settingsFontFilterMonospace: 等寬
+settingsFontFilterAll: 全部
+settingsFontEmpty: 未找到系統字型
+settingsFontNoMatches: 沒有匹配的字型
+settingsFontPreviewInterface: 天地玄黃，宇宙洪荒。The quick brown fox 0123456789
+settingsFontPreviewChat: 嗨！今天 14:30 的評審還方便嗎？
+settingsChat: 聊天
+settingsChatTextScale: 文字縮放
+settingsChatImageScale: 圖片縮放
+settingsChatResetScale: 重置為 100%
+settingsSidebar: 側欄
+settingsBackgroundAccountUnreadBadge: 後臺賬號未讀角標
+settingsBackgroundAccountUnreadBadgeDesc: 在賬號切換器上顯示其他已登入賬號的合併未讀數
+settingsTabStickers: 貼紙與表情
+settingsTabNotifications: 通知
+settingsTabPrivacy: 隱私與安全
+settingsTabStorage: 儲存與網路
+settingsTabDevices: 裝置
+settingsTabServer: 伺服器
+settingsTabDevelopment: 開發
+settingsTabAbout: 關於
+settingsChangeAvatar: 更換頭像
+settingsRemoveAvatar: 移除頭像
+settingsDisplayName: 顯示名稱
+settingsSaveDisplayName: 儲存顯示名稱
+settingsEditDisplayName: 編輯顯示名稱
+settingsUpdateNameFailed: "無法更新顯示名稱：{err}"
+settingsNameUpdated: 顯示名稱已更新
+settingsChooseAvatarTitle: 選擇頭像
+settingsUpdateAvatarFailed: "無法更新頭像：{err}"
+settingsAvatarUpdated: 頭像已更新
+settingsRemoveAvatarFailed: "無法移除頭像：{err}"
+settingsAvatarRemoved: 頭像已移除
+settingsGroupAccount: 賬號
+settingsAvatar: 頭像
+settingsAvatarDesc: 顯示在房間與成員列表中
+settingsBanner: 橫幅
+settingsBannerDesc: 顯示在你的個人資料頂部
+settingsChangeBanner: 更換橫幅
+settingsRemoveBanner: 移除橫幅
+settingsChooseBannerTitle: 選擇個人資料橫幅
+settingsBannerUpdated: 個人資料橫幅已更新
+settingsUpdateBannerFailed: "無法更新橫幅：{err}"
+settingsBannerRemoved: 個人資料橫幅已移除
+settingsRemoveBannerFailed: "無法移除橫幅：{err}"
+settingsTimeZone: 時區
+settingsUseSystemTimeZoneNamed: "使用系統時區（{tz}）"
+settingsSaveTimeZone: 儲存時區
+settingsClearTimeZone: 清除時區
+settingsTimeZoneUpdated: 時區已更新
+settingsTimeZoneCleared: 時區已清除
+settingsTimeZonePreview: "{time} · {offset}"
+settingsBio: 個人簡介
+settingsBioPlaceholder: 寫一段個人簡介
+settingsSaveBio: 儲存個人簡介
+settingsClearBio: 清除個人簡介
+settingsBioUpdated: 個人簡介已更新
+settingsBioCleared: 個人簡介已清除
+settingsStatusMessage: 狀態
+settingsStatusPlaceholder: 你在做什麼？
+settingsSetStatus: 設定狀態
+settingsClearStatus: 清除狀態
+settingsStatusUpdated: 狀態已更新
+settingsStatusCleared: 狀態已清除
+settingsUpdateStatusFailed: "無法更新狀態：{err}"
+settingsGroupPresence: 線上狀態
+settingsPresenceMode: 顯示為
+settingsPresenceAutomatic: 自動
+settingsPresenceAway: 離開
+settingsAutoAway: 無操作多久後顯示為離開
+settingsAutoAwayNever: 從不
+settingsAutoAwayMinutes: "{count, plural, other {# 分鐘}}"
+settingsMatrixID: Matrix ID
+settingsHomeserver: 主伺服器
+settingsCopyHomeserver: 複製主伺服器地址
+settingsCopiedHomeserver: 已複製主伺服器地址
+settingsCurrentDevice: 當前裝置
+settingsCopyDeviceID: 複製裝置 ID
+settingsCopiedDeviceID: 已複製裝置 ID
+settingsNotifOpenSettingsFailed: 無法開啟系統設定
+settingsNotifGroupThisDevice: 當前裝置
+settingsNotifShow: 顯示通知
+settingsNotifBlocked: 已在系統設定中停用
+settingsNotifUnavailable: 當前系統不可用
+settingsNotifOpenSettings: 開啟設定
+settingsNotifShowContent: 顯示訊息內容
+settingsNotifPlaySound: 播放提示音
+settingsNotifGroupEmail: 郵件
+settingsNotifGroupEmailDesc: 有未讀訊息時收到郵件
+settingsNotifEmailFailed: "無法更改郵件通知：{err}"
+settingsNotifAccount: 賬號通知
+settingsNotifGroupChats: 群聊
+settingsNotifDirectMessages: 私聊
+settingsNotifMentions: 提及我
+settingsNotifRoomMentions: "@room 提及"
+settingsNotifInvitations: 邀請
+settingsNotifSoundDMs: 私聊提示音
+settingsNotifSoundMentions: 提及提示音
+settingsNotifKeywords: 關鍵詞
+settingsNotifSyncFailed: "無法同步通知設定：{err}"
+notifMarkReadFailed: "無法標為已讀：{err}"
+settingsNotifKeywordAdd: 新增關鍵詞
+settingsNotifKeywordRemove: 移除關鍵詞
+settingsNotifKeywordSlash: 關鍵詞不能包含斜槓
+settingsNotifKeywordAddFailed: "無法新增關鍵詞：{err}"
+settingsNotifKeywordRemoveFailed: "無法移除關鍵詞：{err}"
+settingsPrivacyGroupActivity: 活動
+settingsPrivacyPrivateReadReceipts: 私密已讀回執
+settingsPrivacyPrivateReadReceiptsDesc: 清除未讀計數，但不向他人顯示已讀狀態
+settingsPrivacyTypingNotifications: 傳送輸入狀態
+settingsPrivacyTypingNotificationsDesc: 向他人顯示你正在輸入訊息
+settingsPrivacyGroupInvites: 邀請
+settingsPrivacyBlockInvites: 遮蔽所有房間邀請
+settingsPrivacyBlockInvitesDesc: 自動拒絕來自所有使用者的房間邀請，跨裝置同步
+settingsPrivacyBlockInvitesFailed: "無法更新邀請設定：{err}"
+settingsPrivacyGroupIdentityServer: 身份伺服器
+settingsPrivacyIdentityServerDesc: 使用外部身份伺服器通過郵箱查詢並邀請聯絡人。
+settingsPrivacyIdentityAddress: 伺服器地址
+settingsPrivacyIdentityConnectTitle: 連線身份伺服器
+settingsPrivacyIdentityConnect: 連線
+settingsPrivacyIdentityDisconnect: 斷開連線
+settingsPrivacyIdentityConnectedLabel: 已連線伺服器
+settingsPrivacyIdentitySuggested: 伺服器推薦
+settingsPrivacyIdentityUseSuggested: 使用
+settingsPrivacyIdentityConnected: "已連線到 {server}"
+settingsPrivacyIdentityDisconnected: 已斷開身份伺服器
+identityTermsTitle: 身份伺服器條款
+identityTermsDesc: "請閱讀並同意 {server} 的服務條款以繼續。"
+identityTermsAgree: 同意
+settingsPrivacyGroupIgnored: 已遮蔽的使用者
+settingsPrivacyNoIgnored: 沒有已遮蔽的使用者
+settingsPrivacyGroupReports: 報告
+settingsPrivacyRedactReports: 匿名化匯出的報告
+settingsPrivacyRedactReportsDesc: 匯出診斷資訊和崩潰報告時，替換其中的使用者、房間、伺服器名稱和主目錄
+settingsPrivacyGroupMedia: 媒體
+settingsPrivacyGroupLinks: 連結
+settingsPrivacyGroupEncryption: 加密
+settingsPrivacyNeverSendUnverified: 從不向未驗證的會話傳送加密訊息
+settingsPrivacyNeverSendUnverifiedDesc: 未經所有者驗證的裝置無法讀取你傳送的加密訊息
+chatRemoveLinkPreview: 移除連結預覽
+settingsPrivacyURLPreviews: 連結預覽
+settingsPrivacyURLPreviewsDesc: 由伺服器獲取訊息中連結的摘要
+settingsPrivacyURLPreviewsUnavailable: 你的伺服器不提供連結預覽
+settingsPrivacyURLPreviewsEncrypted: 加密房間中的預覽
+settingsPrivacyURLPreviewsEncryptedDesc: 伺服器將能看到加密訊息中的連結
+settingsMediaPreviews: 顯示媒體預覽
+settingsMediaPreviewOn: 總是
+settingsMediaPreviewPrivate: 私有房間
+settingsMediaPreviewOff: 從不
+settingsInviteAvatars: 顯示邀請頭像
+settingsInviteAvatarsDesc: 顯示邀請你的房間和使用者的圖片
+settingsMediaPreviewFailed: "無法更新媒體設定：{err}"
+roomMediaPreviewDefault: 預設
+roomMediaPreviewShow: 顯示
+roomMediaPreviewHide: 隱藏
+mediaShowHidden: 顯示媒體
+settingsStorageGroupCache: 媒體快取
+settingsStorageCacheLimit: 快取上限
+settingsStorageNoLimit: 無上限
+settingsStorageCacheRetention: 快取保留時間
+settingsStorageRetentionDays: "{days, plural, other {# 天}}"
+settingsStorageRetentionForever: 不限制
+settingsStorageCachedMedia: 已快取媒體
+settingsStorageKeepSentMedia: 保留已傳送的媒體
+settingsStorageCacheCleared: 快取已清除
+settingsStorageOfLimit: "已用 {size}，上限 {limit}"
+settingsStorageOfLimitAllAccounts: "已用 {size}，上限 {limit}，全部賬號共 {total}"
+settingsStorageUsed: "已用 {size}"
+settingsStorageUsedAllAccounts: "已用 {size}，全部賬號共 {total}"
+settingsStorageUsage: "{size} · {count, plural, other {# 項}}"
+settingsStorageNoItems: 無內容
+settingsStorageKindPhotos: 圖片
+settingsStorageKindVideos: 影片
+settingsStorageKindAudio: 音訊
+settingsStorageKindFiles: 檔案
+settingsStorageKindStickers: 貼紙和表情
+settingsStorageKindAvatars: 頭像
+settingsStorageKindOther: 其他
+settingsStorageChats: 聊天
+settingsStorageChatCount: "{count, plural, other {# 個聊天}}"
+settingsStorageNoChats: 沒有來自聊天的快取媒體
+settingsStorageClearAll: 全部清除
+settingsStorageClearItem: "清除{name}"
+settingsStorageFreed: "已釋放 {size}"
+settingsStorageClearFailed: 無法清除快取媒體
+settingsStorageGroupHistory: 訊息歷史
+settingsStorageCachedMessages: 已快取訊息
+settingsStorageHistoryRetention: 歷史保留時間
+settingsStorageHistoryUsage: "{size} · {count, plural, other {# 條訊息}}"
+settingsStorageHistoryUsageAllAccounts: "{size} · {count, plural, other {# 條訊息}}，全部賬號共 {total}"
+settingsStorageNoMessages: 無訊息
+settingsStorageNoHistoryChats: 沒有來自聊天的快取訊息
+settingsStorageHistoryCleared: 訊息歷史已清除
+settingsStorageHistoryClearFailed: 無法清除訊息歷史
+settingsStorageHistoryClearConfirmTitle: 清除訊息歷史
+settingsStorageHistoryClearConfirmBody: 要清除此賬號在本地快取的訊息嗎？清除後本地搜尋將僅覆蓋之後載入的訊息，向上翻看舊聊天時會重新載入。你的賬號、房間和加密金鑰不受影響。
+settingsDevicesRefresh: 重新整理裝置列表
+settingsAccountRefresh: 重新整理賬號資訊
+accountGroupPassword: 密碼
+accountChangePassword: 修改密碼
+accountNewPassword: 新密碼
+accountConfirmPassword: 確認密碼
+accountCurrentPassword: 當前密碼
+accountSignOutOtherDevices: 登出其他裝置
+accountPasswordMismatch: 兩次輸入的密碼不一致
+accountPasswordWeak: 密碼強度不夠
+accountPasswordWeakReason: "密碼強度不夠：{reason}"
+accountPasswordChanged: 密碼已修改
+accountManagedByServer: 賬號由伺服器管理
+accountManagedByServerDesc: 伺服器沒有提供修改這些設定的地方。
+accountDeactivate: 停用賬號
+accountGroupEmail: 郵箱地址
+accountGroupPhone: 手機號碼
+accountAddEmail: 新增郵箱地址
+accountAddPhone: 新增手機號碼
+accountEmailAddress: 郵箱地址
+accountPhoneNumber: 手機號碼
+accountPhoneHint: 以 + 和國家程式碼開頭
+accountSendLink: 傳送連結
+accountSendCode: 傳送驗證碼
+accountEmailSent: "請打開發送到 {address} 的連結，然後繼續。"
+accountCodeSent: "請輸入傳送到 {address} 的驗證碼。"
+accountCode: 驗證碼
+accountAdd: 新增
+accountEmailAdded: 已新增郵箱地址
+accountPhoneAdded: 已新增手機號碼
+accountRemoveEmail: 移除郵箱地址
+accountRemovePhone: 移除手機號碼
+accountRemoveConfirm: "{address} 將從你的賬號中移除。"
+accountRemove: 移除
+accountRemoved: "已移除 {address}"
+accountDiscoveryChecking: 正在檢查發現狀態…
+accountDiscoveryShared: 已在身份伺服器公開
+accountDiscoveryNotShared: 未在身份伺服器公開
+accountDiscoveryUnknown: 發現狀態未知
+accountDiscoverySwitch: "在身份伺服器公開 {address}"
+accountDiscoveryBindTitle: 在身份伺服器公開
+accountDiscoveryBindEmailDesc: "向 {address} 傳送確認連結，讓他人可通過此郵箱找到你的賬號。"
+accountDiscoveryBindPhoneDesc: "向 {address} 傳送驗證碼，讓他人可通過此手機號找到你的賬號。"
+accountDiscoveryShare: 公開
+accountDiscoveryBound: "已公開 {address}"
+accountDiscoveryUnbound: "已取消公開 {address}"
+accountDiscoveryUnbindFailed: "無法取消公開：{err}"
+accountDeactivateDesc: 永久停用此賬號
+accountDeactivateWarning: 你將在所有裝置上登出，任何人（包括你自己）都無法再使用這個賬號。此操作無法撤銷。
+accountDeactivateErase: 抹除我的資料
+accountDeactivateEraseDesc: 請伺服器儘可能刪除你的訊息和個人資料
+accountDeactivateConfirm: 停用
+accountDeactivated: 賬號已停用
+accountLogoutAll: 在所有裝置上登出
+accountLogoutAllDesc: 登出所有裝置，包括這臺裝置
+accountLogoutAllTitle: 在所有裝置上登出？
+accountLogoutAllWarning: 登入此賬號的所有裝置都將登出，包括這臺裝置。
+accountLogoutAllConfirm: 在所有裝置上登出
+settingsDevicesEmpty: 未找到裝置。
+settingsDevicesThisDevice: 當前裝置
+settingsDevicesOtherGroup: 其他裝置
+settingsDevicesInactiveGroup: 不活躍裝置
+settingsDevicesInactiveDesc: "{days, plural, other {超過 # 天未使用}}"
+settingsDevicesInactiveCount: "{count, plural, other {# 臺裝置}}"
+deviceSessionID: 會話 ID
+deviceCopySessionID: 複製會話 ID
+deviceCopiedSessionID: 已複製會話 ID
+deviceVerification: 驗證狀態
+deviceLastActivity: 最近活動
+deviceLastIP: IP 地址
+deviceName: 名稱
+deviceVerify: 驗證裝置
+deviceVerifyFailed: "無法開始驗證：{err}"
+deviceSignOut: 登出
+deviceSignOutOthers: 登出其他所有裝置
+deviceSignOutTitle: 登出裝置？
+deviceSignOutConfirmOne: "將登出 {name}。"
+deviceSignOutConfirmMany: "{count, plural, other {將登出 # 臺裝置。}}"
+deviceSignedOut: "{count, plural, other {已登出 # 臺裝置}}"
+deviceRenameFailed: "無法重新命名裝置：{err}"
+detailsServerAdmin: 伺服器管理
+detailsLockAccount: 鎖定賬號
+detailsLockAccountDesc: 在所有裝置上登出該賬號，並阻止其登入
+detailsSuspendAccount: 暫停賬號
+detailsSuspendAccountDesc: 保持該賬號登入，但只能讀取
+detailsAccountLocked: 賬號已鎖定
+detailsAccountUnlocked: 賬號已解鎖
+detailsAccountSuspended: 賬號已暫停
+detailsAccountUnsuspended: 賬號已恢復
+detailsAccountModerationFailed: "無法更改賬號：{err}"
+settingsServerRefresh: 重新整理伺服器資訊
+settingsServerGroupOverview: 概覽
+settingsServerConnection: 連線安全
+settingsServerConnectionPlain: 未加密（HTTP）
+settingsServerConnectionEncrypted: HTTPS · 證書已驗證
+settingsServerCertificatePending: HTTPS · 證書待驗證
+settingsServerCertificateError: HTTPS · 證書驗證失敗
+settingsServerName: 伺服器名
+settingsServerCopyName: 複製伺服器名
+settingsServerCopiedName: 已複製伺服器名
+settingsServerSoftware: 軟體
+settingsServerIdentityServer: 身份伺服器
+settingsServerUnknown: 未知
+settingsServerNone: 無
+settingsServerGroupProtocol: 協議
+settingsServerSpecVersions: 規範版本
+settingsServerUnstableFeatures: 實驗性功能
+settingsServerFeatureCount: "{count, plural, other {# 項}}"
+settingsServerGroupCalls: 語音通話
+settingsServerSignaling: 通話信令
+settingsServerDelayed: 延遲事件
+settingsServerCallMedia: 媒體服務
+settingsServerLegacyMedia: 舊版媒體服務
+settingsServerStandard: 標準
+settingsServerExperimental: 實驗性
+settingsServerNotAdvertised: 未宣告
+settingsServerDiscovered: 已發現
+settingsServerGroupCapabilities: 能力
+settingsServerDefaultRoomVersion: 預設房間版本
+settingsServerStableRoomVersions: 穩定房間版本
+settingsServerUnstableRoomVersions: 實驗性房間版本
+settingsServerUploadLimit: 上傳大小上限
+settingsServerChangePassword: 修改密碼
+settingsServerChangeDisplayName: 修改顯示名稱
+settingsServerChangeAvatar: 修改頭像
+settingsServerChangeThreePID: 修改郵箱和手機號
+settingsServerAutoForgetOnLeave: 退出時自動忘記房間
+settingsServerAllowed: 允許
+settingsServerNotAllowed: 不允許
+settingsServerEnabled: 已啟用
+settingsServerDisabled: 未啟用
+settingsServerGroupAuth: 登入
+settingsServerLoginMethods: 登入方式
+settingsServerLoginOAuth: OAuth 2.0
+settingsServerLoginSSO: 單點登入
+settingsServerLoginPassword: 密碼
+settingsServerManageAccount: 管理賬戶
+settingsServerGroupSupport: 支援
+settingsServerGroupEndpoints: 端點
+settingsServerFederationHost: 聯邦地址
+detailsServer: 伺服器
+detailsServers: 伺服器
+detailsRoomState: 房間狀態
+detailsServerJoined: "{count, plural, other {# 名成員已加入}}"
+detailsServerAlias: 託管別名
+detailsStateEvents: "{count, plural, other {# 個事件}}"
+detailsStickyEvents: 粘性事件
+detailsStickyNone: 沒有粘性事件
+detailsStickyExpires: "{count, plural, other {# 分鐘後過期}}"
+detailsStickyReplaced: 已被取代
+settingsServerContacts: 聯絡方式
+settingsServerRoleAdmin: 管理員
+settingsServerRoleSecurity: 安全聯絡人
+settingsServerSupportPage: 支援頁面
+settingsAboutVersion: 版本
+settingsAboutCommit: 提交
+settingsAboutLicense: 許可證
+settingsAboutThirdPartyLicenses: 第三方許可證
+settingsAboutCopyLicense: 複製許可證
+settingsAboutCopiedLicense: 已複製許可證
+settingsAboutDiscussions: 交流群
+settingsAboutAckDevs: "主要開發者：{dev1}、{dev2}。"
+settingsAboutAckUI: "Crychic 使用 {nsgo} 作為介面框架。我們與上游緊密合作，力求提供出色的使用體驗，衷心感謝維護者 {oneo} 和 {houko} 及時審查併合並了我們提交的大量拉取請求。"
+settingsAboutAckMatrix: "我們也以 {gomuks} 作為 Matrix 狀態管理的基礎，並藉助 {mautrix} 補足其尚未實現的部分 Matrix 規範。"
+settingsAboutAckInspiration: "在開發過程中，我們借鑑了 {telegram}、{sable}、{fractal} 和 {element} 的諸多互動設計，讓應用對使用者更加友好。"
+settingsAboutAckInternalTester: "我們感謝我們的內部測試成員 {user} 對我們的支援和建議，希望你能找到你心目中最好的Matrix體驗！"
+settingsAboutAckUser: "我們感謝我們的使用者 {user} 對我們的支援，希望你能找到你心目中最好的Matrix體驗！"
+settingsAboutAckThanks: "感謝各位的支援與貢獻！"
+settingsDevGroupTools: 開發者工具
+settingsDevReset: 重置開發者設定
+settingsDevShowMessageProperties: 在右鍵選單中顯示訊息屬性
+settingsDevModeOff: 你已被逐出開發者模式！
+settingsDevModeOn: 你重新進入開發者模式了！
+settingsDevDiagnosticEnter: 重啟到診斷模式
+settingsDevDiagnosticLeave: 重啟到正常模式
+settingsDevDiagnosticDesc: 重啟並記錄詳細日誌和效能資料，顯示幀率。此模式會在渲染路徑中加入取樣，帶來額外效能開銷，請勿日常開啟，也不要以此作為正常效能參考。
+settingsDevGroupSimulation: 模擬故障
+settingsDevSimConnection: 模擬劣質連線
+settingsDevSimServer: 模擬劣質伺服器
+settingsDevSimOff: 關閉
+settingsDevSimConnectionSlow: 慢速（3G）
+settingsDevSimConnectionVerySlow: 極慢（2G）
+settingsDevSimConnectionLossy: 丟包斷續
+settingsDevSimServerRateLimited: 限流（429）
+settingsDevSimServerFailing: 故障（5xx）
+settingsDevSimServerSilent: 無響應
+settingsDevSimServerGarbled: 響應損壞
+settingsSimulationBanner: 正在模擬網路故障
+settingsDevGroupMediaMemory: 記憶體
+settingsDevMemoryUsage: 記憶體佔用
+settingsDevMemorySummary: "Go 存活 {heap} · 媒體快取 {media}"
+settingsDevMemoryFree: 釋放記憶體
+settingsDevMemoryFreed: 已釋放空閒記憶體
+settingsDevMemoryClearCache: 清空快取
+settingsDevMemoryCacheCleared: 已清空記憶體媒體快取
+settingsDevMemorySegMedia: 媒體快取
+settingsDevMemorySegHeap: Go 存活堆
+settingsDevMemorySegRuntime: 棧與執行時
+settingsDevMemorySegFree: 待歸還空閒頁
+settingsDevMemorySegNative: 原生與渲染
+settingsDevMemoryTrendProcess: 程序
+settingsDevMemoryTrendHeap: Go 存活堆
+settingsDevMemoryTrendLimit: "上限 {limit}"
+settingsDevMemoryDetails: 詳細資訊
+settingsDevMemorySectionProcess: 系統程序
+settingsDevMemorySectionGo: Go 執行時
+settingsDevMemorySectionApp: 快取與狀態
+settingsDevMemoryMetricPSS: 按比例佔用 (PSS)
+settingsDevMemoryMetricRSS: 常駐記憶體 (RSS)
+settingsDevMemoryMetricPrivateDirty: 私有髒頁
+settingsDevMemoryMetricFootprint: 物理佔用
+settingsDevMemoryMetricCompressed: 已壓縮
+settingsDevMemoryMetricPrivateCommit: 私有提交
+settingsDevMemoryMetricWorkingSet: 工作集
+settingsDevMemoryMetricSwap: 交換空間
+settingsDevMemoryMetricHeapObjects: 存活堆
+settingsDevMemoryMetricHeapLive: 上次 GC 存活
+settingsDevMemoryMetricHeapGoal: 下次 GC 目標
+settingsDevMemoryMetricHeapUnused: 堆碎片
+settingsDevMemoryMetricHeapFree: 待歸還空閒頁
+settingsDevMemoryMetricHeapReleased: 已歸還系統（不佔實體記憶體）
+settingsDevMemoryMetricStacksRuntime: 協程棧與後設資料
+settingsDevMemoryMetricGoroutines: 協程數
+settingsDevMemoryMetricMediaCache: 記憶體媒體快取
+settingsDevMemoryMetricMediaCacheValue: "{bytes} / {maxBytes} · {items} / {maxItems}"
+settingsDevMemoryMetricState: 已載入房間與訊息
+settingsDevMemoryMetricStateValue: "{rooms} 個房間 · {messages} 條訊息"
+settingsDevMemoryMetricOffline: 離線翻譯引擎
+settingsDevMemoryOfflineLoaded: 已載入
+settingsDevMemoryOfflineUnloaded: 已解除安裝
+settingsDevIdleReclaim: 空閒時釋放記憶體
+settingsDevIdleReclaimDesc: 視窗在後臺或無人操作時，將未使用的記憶體歸還系統，通話期間除外。
+settingsDevEnableMemoryLimit: 啟用 Go 堆上限
+settingsDevMemoryLimitDesc: 這可能影響使用體驗。Go 通常會讓堆增長到存活大小的 2 倍以保持流暢，且此限制是軟限制。除非你非常謹慎地關注系統記憶體指標，否則不要啟用。風險自負！
+settingsDevMemoryLimit: 設定 Go 堆上限
+settingsDevMediaMemorySize: 媒體快取大小上限
+settingsDevMediaMemoryItems: 媒體快取數量上限
+settingsDevDiagnosticActive: "自 {time} 起。重啟前會匯出診斷資訊"
+settingsDevDiagnosticExporting: 正在準備診斷資訊…
+settingsDevDiagnosticFailed: "無法切換診斷模式：{err}"
+settingsDevDiagnosticUnavailable: 無法使用診斷模式
+diagnosticBanner: 診斷模式
+settingsAboutGroupDiagnostics: 診斷
+settingsAboutExportDiagnostics: 匯出診斷資訊…
+settingsAboutExportDiagnosticsDesc: 儲存近期日誌和崩潰報告
+settingsAboutExportFailed: "無法匯出診斷資訊：{err}"
+settingsAboutOpenLogs: 開啟日誌資料夾
+settingsAboutOpenLogsDesc: 檢視日誌檔案和崩潰報告
+settingsAboutOpenLogsFailed: "無法開啟日誌資料夾：{err}"
+settingsAboutOpenLogsUnavailable: 日誌資料夾不可用
+settingsDevLogLevel: 日誌等級
+settingsAboutCopyEnvironment: 複製環境資訊
+settingsAboutCopyEnvironmentDesc: 複製構建、庫和系統詳情以便反饋問題
+settingsAboutCopiedEnvironment: 環境資訊已複製
+
+# Room status events
+statusMemberJoined: "{actor} 加入了房間"
+statusMemberJoinedReason: "{actor} 加入了房間（{reason}）"
+statusMemberLeft: "{actor} 離開了房間"
+statusMemberLeftReason: "{actor} 離開了房間（{reason}）"
+statusMemberInvited: "{actor} 邀請了 {target}"
+statusMemberInvitedReason: "{actor} 邀請了 {target}（{reason}）"
+statusMemberKicked: "{actor} 將 {target} 移出了房間"
+statusMemberKickedReason: "{actor} 將 {target} 移出了房間（{reason}）"
+statusMemberBanned: "{actor} 封禁了 {target}"
+statusMemberBannedReason: "{actor} 封禁了 {target}（{reason}）"
+statusMemberUnbanned: "{actor} 解除了對 {target} 的封禁"
+statusMemberUnbannedReason: "{actor} 解除了對 {target} 的封禁（{reason}）"
+statusMemberInviteWithdrawn: "{actor} 撤回了對 {target} 的邀請"
+statusMemberInviteWithdrawnReason: "{actor} 撤回了對 {target} 的邀請（{reason}）"
+statusMemberInviteRejected: "{actor} 拒絕了邀請"
+statusMemberInviteRejectedReason: "{actor} 拒絕了邀請（{reason}）"
+statusMemberKnocked: "{actor} 請求加入房間"
+statusMemberKnockedReason: "{actor} 請求加入房間（{reason}）"
+statusMemberKnockRetracted: "{actor} 撤回了加入請求"
+statusMemberKnockRetractedReason: "{actor} 撤回了加入請求（{reason}）"
+statusThirdPartyInvite: "{actor} 向 {value} 傳送了邀請"
+statusThirdPartyInviteGeneric: "{actor} 傳送了一份邀請"
+statusThirdPartyInviteRevoked: "{actor} 撤回了對 {value} 的邀請"
+statusThirdPartyInviteRevokedGeneric: "{actor} 撤回了一份邀請"
+statusDisplayNameSet: "{actor} 將顯示名稱設為“{value}”"
+statusDisplayNameChanged: "{actor} 將顯示名稱從“{prev}”更改為“{value}”"
+statusDisplayNameRemoved: "{actor} 移除了顯示名稱"
+statusRoomCreated: "{actor} 建立了房間"
+statusSpaceCreated: "{actor} 建立了空間"
+statusRoomNameChanged: "{actor} 將房間名稱更改為“{value}”"
+statusRoomNameRemoved: "{actor} 移除了房間名稱"
+statusTopicChanged: "{actor} 將房間主題更改為“{value}”"
+statusTopicRemoved: "{actor} 移除了房間主題"
+statusAvatarChanged: "{actor} 更改了房間頭像"
+statusAvatarRemoved: "{actor} 移除了房間頭像"
+statusBannerChanged: "{actor} 更新了房間橫幅"
+statusBannerRemoved: "{actor} 移除了房間橫幅"
+statusEncryptionEnabled: "{actor} 啟用了端到端加密"
+statusJoinRuleUpdated: "{actor} 更新了加入許可權"
+statusJoinRuleChanged: "{actor} 將加入許可權更改為{value}"
+statusHistoryVisUpdated: "{actor} 更新了歷史訊息可見性"
+statusHistoryVisChanged: "{actor} 將歷史訊息可見性更改為{value}"
+statusGuestAccessAllowed: "{actor} 允許訪客加入"
+statusGuestAccessDisallowed: "{actor} 禁止訪客加入"
+statusCanonicalAliasSet: "{actor} 將主地址設為 {value}"
+statusCanonicalAliasRemoved: "{actor} 移除了主房間地址"
+statusPowerLevelsUpdated: "{actor} 更新了房間許可權"
+statusPinnedEventsUpdated: "{actor} 更新了置頂訊息"
+statusRoomUpgraded: "{actor} 升級了房間"
+statusRoomUpgradedBody: "{actor} 升級了房間：{value}"
+statusServerACLUpdated: "{actor} 更新了伺服器訪問規則"
+statusSpaceChildAdded: "{actor} 向此空間添加了房間"
+statusSpaceChildRemoved: "{actor} 從此空間移除了房間"
+statusImagePackUpdated: "{actor} 更新了貼紙包“{value}”"
+statusImagePackUpdatedGeneric: "{actor} 更新了貼紙包"
+statusImagePackRemoved: "{actor} 移除了貼紙包“{value}”"
+statusImagePackRemovedGeneric: "{actor} 移除了貼紙包"
+statusGenericUpdated: "{actor} 更新了 {value}"
+statusServerACLBlocked: "{actor} 封禁了 {count} 個伺服器"
+statusServerACLUnblocked: "{actor} 解封了 {count} 個伺服器"
+statusServerACLBlockedUnblocked: "{actor} 封禁了 {blocked} 個伺服器，解封了 {unblocked} 個伺服器"
+statusPowerLevelUserChanged: "{actor} 將 {target} 的角色從 {old} 改為 {new}"
+statusPowerLevelUsersChanged: "{actor} 更改了 {count} 位成員的角色"
+statusPowerLevelRulesChanged: "{actor} 更改了 {count} 項房間許可權"
+statusPowerLevelUsersRulesChanged: "{actor} 更改了 {users} 位成員的角色和 {rules} 項房間許可權"
+stateChangeShow: 檢視變更
+stateChangeServerACLTitle: 伺服器訪問規則
+stateChangePowerLevelsTitle: 房間許可權
+stateChangeNoChanges: 沒有變化
+stateChangeFromTo: "{old} → {new}"
+stateChangeDenyAdded: 新封禁
+stateChangeDenyRemoved: 已解封
+stateChangeAllowAdded: 新允許
+stateChangeAllowRemoved: 不再允許
+stateChangeDenied: 封禁的伺服器
+stateChangeAllowed: 允許的伺服器
+stateChangeIPLiterals: 以 IP 地址訪問的伺服器
+stateChangeIPAllowed: 允許
+stateChangeIPBlocked: 封禁
+stateChangeMembers: 成員
+stateChangePermissions: 許可權
+plUsersDefault: 預設角色
+plEventsDefault: 傳送訊息
+plStateDefault: 更改房間設定
+plInvite: 邀請成員
+plKick: 移除成員
+plBan: 封禁成員
+plRedact: 刪除他人訊息
+plNotificationsRoom: 通知整個房間
+plEventRoomName: 更改房間名稱
+plEventTopic: 更改主題
+plEventAvatar: 更改房間頭像
+plEventCanonicalAlias: 更改主地址
+plEventPowerLevels: 更改許可權
+plEventHistoryVisibility: 更改歷史可見性
+plEventJoinRules: 更改加入方式
+plEventEncryption: 啟用加密
+plEventServerACL: 更改伺服器訪問規則
+plEventTombstone: 升級房間
+plEventPinnedEvents: 置頂訊息
+statusCallVoiceInvite: "{actor} 發起了語音通話"
+statusCallVideoInvite: "{actor} 發起了視訊通話"
+statusCallAnswered: "{actor} 接聽了通話"
+statusCallEnded: "{actor} 結束了通話"
+statusCallMissed: "{actor} 的通話無人接聽"
+statusCallConnectionFailed: "{actor} 結束了通話（連線失敗）"
+statusCallBusy: "{actor} 忙線，無法接聽通話"
+statusCallFailed: "{actor} 結束了通話（通話失敗）"
+statusCallRejected: "{actor} 拒絕了通話"
+statusCallStarted: "{actor} 發起了通話"
+statusCallsEnabled: "{actor} 開啟了通話"
+statusCallsDisabled: "{actor} 關閉了通話"
+
+# Message redaction & decryption
+msgDeletedOther: "{actor} 刪除了 {sender} 的訊息"
+msgDeletedOtherReason: "{actor} 刪除了 {sender} 的訊息（{reason}）"
+msgDeletedGeneric: 訊息已刪除
+msgDeletedGenericReason: "訊息已刪除（{reason}）"
+msgUnableToDecrypt: 無法解密
+msgUnableToDecryptDetail: "無法解密訊息（{err}）"
+msgRerequestKey: 重新請求金鑰
+msgKeyRerequested: 已重新請求金鑰
+msgRerequestKeyFailed: "無法請求金鑰：{err}"
+msgUnsupported: 不支援的訊息
+msgUnsupportedType: "不支援的訊息（{type}）"
+msgUnableToLoad: 無法載入訊息
+
+# Message previews
+previewYou: 你
+previewSticker: 貼紙
+previewPhoto: 圖片
+previewImage: 圖片
+previewVideo: 影片
+previewAudio: 音訊
+previewVoice: 語音訊息
+previewGallery: 相簿
+previewFile: 檔案
+previewLocation: 位置
+previewLocationDescription: "位置：{description}"
+previewPoll: "投票：{question}"
+previewMessage: 訊息
+previewLoadingPinned: 正在載入置頂訊息…
+previewReply: 回覆
+previewOriginalMessage: 原訊息
+previewSenderColon: "{sender}："
+previewEmote: "* {who} {body}"
+
+# Member roles & room metadata
+memberRoleAdmins: 管理員
+memberRoleModerators: 版主
+memberRoleMembers: 成員
+roleCreator: 建立者
+roleMuted: 已禁言
+roleMutedLevel: "已禁言（{level}）"
+roleAdminLevel: "管理員（{level}）"
+roleModeratorLevel: "版主（{level}）"
+roleMemberLevel: "成員（{level}）"
+joinRulePublic: 公開（任何人可加入）
+joinRuleInvite: 僅限受邀
+joinRuleKnock: 需申請加入
+joinRuleRestricted: 空間成員或受邀
+joinRuleKnockRestricted: 空間成員、申請或受邀
+joinRulePrivate: 私密
+historyVisWorldReadable: 任何人（公開可讀）
+historyVisShared: 所有成員（共享）
+historyVisInvited: 受邀後的成員
+historyVisJoined: 加入後的成員
+guestAccessAllowed: 允許
+guestAccessForbidden: 不允許
+encryptionE2EE: 端到端加密
+encryptionE2EEAlg: "端到端加密（{alg}）"
+
+# Verification cancel reasons
+verifyCancelTimeout: 驗證已超時。
+verifyCancelMismatch: 裝置資訊不一致，未完成驗證。
+verifyCancelUser: 驗證已取消。
+verifyCancelUnsupported: 另一臺裝置不支援表情符號驗證。
+verifyCancelKeyTransfer: 無法從其他裝置獲取加密金鑰。請重試，或使用恢復金鑰。
+verifyCancelOther: 無法完成驗證。
+
+# 64 Matrix SAS emoji names
+sasEmojiDog: 狗
+sasEmojiCat: 貓
+sasEmojiLion: 獅子
+sasEmojiHorse: 馬
+sasEmojiUnicorn: 獨角獸
+sasEmojiPig: 豬
+sasEmojiElephant: 大象
+sasEmojiRabbit: 兔子
+sasEmojiPanda: 熊貓
+sasEmojiRooster: 公雞
+sasEmojiPenguin: 企鵝
+sasEmojiTurtle: 烏龜
+sasEmojiFish: 魚
+sasEmojiOctopus: 章魚
+sasEmojiButterfly: 蝴蝶
+sasEmojiFlower: 花
+sasEmojiTree: 樹
+sasEmojiCactus: 仙人掌
+sasEmojiMushroom: 蘑菇
+sasEmojiGlobe: 地球
+sasEmojiMoon: 月亮
+sasEmojiCloud: 雲
+sasEmojiFire: 火
+sasEmojiBanana: 香蕉
+sasEmojiApple: 蘋果
+sasEmojiStrawberry: 草莓
+sasEmojiCorn: 玉米
+sasEmojiPizza: 披薩
+sasEmojiCake: 蛋糕
+sasEmojiHeart: 愛心
+sasEmojiSmiley: 笑臉
+sasEmojiRobot: 機器人
+sasEmojiHat: 帽子
+sasEmojiGlasses: 眼鏡
+sasEmojiSpanner: 扳手
+sasEmojiSanta: 聖誕老人
+sasEmojiThumbsUp: 點贊
+sasEmojiUmbrella: 雨傘
+sasEmojiHourglass: 沙漏
+sasEmojiClock: 時鐘
+sasEmojiGift: 禮物
+sasEmojiLightBulb: 燈泡
+sasEmojiBook: 書
+sasEmojiPencil: 鉛筆
+sasEmojiPaperclip: 回形針
+sasEmojiScissors: 剪刀
+sasEmojiLock: 鎖
+sasEmojiKey: 鑰匙
+sasEmojiHammer: 錘子
+sasEmojiTelephone: 電話
+sasEmojiFlag: 旗幟
+sasEmojiTrain: 火車
+sasEmojiBicycle: 腳踏車
+sasEmojiAeroplane: 飛機
+sasEmojiRocket: 火箭
+sasEmojiTrophy: 獎盃
+sasEmojiBall: 球
+sasEmojiGuitar: 吉他
+sasEmojiTrumpet: 小號
+sasEmojiBell: 鈴鐺
+sasEmojiAnchor: 船錨
+sasEmojiHeadphones: 耳機
+sasEmojiFolder: 資料夾
+sasEmojiPin: 圖釘
+
+# Slash commands
+cmdUsageMe: "<動作>"
+cmdUsageMessage: "<訊息>"
+cmdUsageHTML: "<html>"
+cmdUsageJSON: "<json>"
+cmdUsageOptMessage: "[訊息]"
+cmdUsageRoom: "<房間>"
+cmdUsageOptRoom: "[!房間:伺服器]"
+cmdUsageUser: "<@使用者:伺服器>"
+cmdUsageInvite: "<@使用者:伺服器 | 郵箱>"
+cmdUsageUserReason: "<@使用者:伺服器> [原因]"
+cmdUsageUserLevel: "<@使用者:伺服器> [等級]"
+cmdUsageText: "<文本>"
+cmdUsageName: "<名稱>"
+cmdDescMe: 傳送動作訊息
+cmdDescNotice: 傳送通知訊息
+cmdDescPlain: 傳送無格式純文本訊息
+cmdDescHTML: 傳送 HTML 格式訊息
+cmdDescRawMsg: 通過原始 JSON 內容傳送訊息
+cmdDescShrug: "傳送以 ¯\\_(ツ)_/¯ 結尾的訊息"
+cmdDescTableflip: "傳送以 (╯°□°)╯︵ ┻━┻ 結尾的訊息"
+cmdDescUnflip: "傳送以 ┬─┬ノ( º _ ºノ) 結尾的訊息"
+cmdDescFudu: 復讀上一條文本或貼紙訊息
+cmdDescJoin: "通過 #地址:伺服器 或 !房間ID 加入房間"
+cmdDescLeave: 離開當前房間
+cmdDescForget: 忘記已退出的房間
+cmdDescInvite: 通過 Matrix ID 或郵箱邀請使用者加入此房間
+cmdDescKick: 將使用者移出此房間
+cmdDescBan: 在此房間封停用戶
+cmdDescUnban: 在此房間解除封禁
+cmdDescMute: 在此房間中禁言使用者
+cmdDescUnmute: 在此房間中解除使用者禁言
+cmdDescOp: 設定使用者的許可權等級（預設 50）
+cmdDescDeop: 將使用者的許可權等級恢復為預設
+cmdDescTopic: 設定此房間的主題
+cmdDescRoomName: 設定此房間的名稱
+cmdDescNick: 更改全域性顯示名稱
+cmdDescMyRoomNick: 更改在此房間中的顯示名稱
+cmdDescDiscardSession: 重置此房間的傳送加密會話
+cmdDescUpgradeRoom: 開啟房間版本升級
+cmdDescAliasAdd: 為此房間新增地址別名
+cmdDescAliasDel: 移除此房間的地址別名
+cmdDescConvertToDM: 將此房間標記為私聊
+cmdDescConvertToRoom: 取消此房間的私聊標記
+cmdDescPoll: 建立新投票
+cmdDescPowerLevel: 修改此房間的許可權等級
+cmdDescRaw: 向此房間傳送原始時間線事件
+cmdDescRawState: 向此房間傳送原始狀態事件
+cmdDescRedact: 按事件 ID 或連結撤回訊息
+cmdDescUnencryptedRaw: 向此房間傳送未加密的原始事件
+cmdFeedbackJoined: "已加入 {target}"
+cmdFeedbackLeft: 已離開房間
+cmdFeedbackForgotten: "已忘記 {target}"
+cmdFeedbackInvited: "已邀請 {target}"
+cmdFeedbackKicked: "已移出 {target}"
+cmdFeedbackBanned: "已封禁 {target}"
+cmdFeedbackUnbanned: "已解除封禁 {target}"
+cmdFeedbackMuted: "已禁言 {target}"
+cmdFeedbackUnmuted: "已解除 {target} 的禁言"
+cmdFeedbackPowerLevelSet: "已將 {target} 的許可權等級設為 {level}"
+cmdFeedbackPowerLevelReset: "已將 {target} 的許可權等級恢復為預設"
+cmdFeedbackTopicUpdated: 房間主題已更新
+cmdFeedbackRoomNameUpdated: 房間名稱已更新
+cmdFeedbackDisplayNameUpdated: 顯示名稱已更新
+cmdFeedbackRoomDisplayNameUpdated: 房間顯示名稱已更新
+cmdFeedbackOutboundSessionReset: 已重置傳送加密會話
+
+# Common client-side errors
+errCmdUsage: "用法：/{cmd} {usage}"
+errCmdUnknown: "/{cmd} 不是命令。再次傳送即可作為訊息發出。"
+errBotCmdAmbiguous: "多個機器人提供 /{cmd}，請指明其中一個，例如 /{cmd}{bot}"
+errCmdRawMsgJSON: "/rawmsg 需要一個 JSON 物件"
+errCmdRawMsgJSONDetail: "/rawmsg 需要一個 JSON 物件：{err}"
+errClientUnavailable: 客戶端不可用
+errCannotModifyCreator: 無法修改房間建立者的許可權
+errInvalidUserID: 請輸入有效的 Matrix 使用者 ID
+errUserLimitExceeded: 此操作會超出你的賬戶限額。
+inviteHistoryNoDevices: "已邀請 {target}，但對方沒有可接收歷史訊息的已驗證裝置"
+inviteHistoryFailed: "已邀請 {target}，但未能分享歷史訊息"
+userLimitUpgrade: 升級
+userLimitLearnMore: 瞭解更多
+errDirectoryTimeout: 該伺服器的房間目錄沒有響應
+errNoRoomSelected: 未選擇房間
+errCmdNothingToRepeat: 沒有可以復讀的訊息
+errCryptoStoreUnavailable: 加密儲存不可用
+errAuthUnreachable: "無法連線到 {server}：{err}"
+errAuthNoLoginMethod: "{server} 未提供支援的登入方式"
+errAuthBrowserUnsupported: 主伺服器不支援瀏覽器登入
+errAuthDeviceUnsupported: 此主伺服器不支援通過其他裝置登入
+errRegisterUnsupported: 此主伺服器不支援註冊新賬號
+errUsernameInUse: 該使用者名稱已被佔用
+errUsernameInvalid: 使用者名稱格式無效
+errUsernameExclusive: 該使用者名稱已被保留
+errRegisterRateLimited: 請求過於頻繁，請稍後重試。
+errRegisterTokenRequired: 請輸入註冊令牌。
+errRegisterNoSupportedFlow: 此主伺服器需要無法在此完成的註冊步驟。
+errNotLoggedIn: 尚未登入
+errUploadTooLarge: "檔案過大（{size}），上限為 {limit}"
+errMediaTooLarge: 超過媒體快取上限
+errImageTooLarge: 畫素過多，無法顯示
+errMediaBackoff: 媒體暫時無法載入，請稍後重試
+errImageFormat: 不支援的圖片格式
+errVerifyInProgress: 已有驗證正在進行中
+errVerifyNoRequest: 沒有可接受的驗證請求
+errVerifyNothingConfirm: 沒有可確認的內容
+errNotifyRulesNotLoaded: 通知設定尚未載入
+errVerifyEmojiUnavailable: 當前無法使用表情符號核對
+errRecoverySecretsMissing: 此裝置沒有你的全部加密金鑰。請重置加密以建立新的恢復金鑰。
+errReportUnsupported: 你的主伺服器不支援此類舉報
+errInviteBlocked: 該使用者已遮蔽房間邀請
+errInvalidTimeZone: 無效的時區
+errTimeZoneUnsupported: 你的主伺服器不支援個人資料時區
+errBioUnsupported: 你的主伺服器不支援個人簡介
+errBannerUnsupported: 你的主伺服器不支援個人資料橫幅
+errIgnoreSelf: 你不能遮蔽自己
+errNoRoomKeys: 沒有可匯出的房間金鑰
+errKeyFileInvalid: 這不是有效的金鑰檔案
+errKeyFilePassphrase: 口令錯誤，或金鑰檔案已損壞
+errThreePIDInUse: 該地址已被其他賬號使用
+errThreePIDDenied: 伺服器不允許使用該地址
+errThreePIDUnsupported: 伺服器不支援新增此類地址
+errThreePIDNotValidated: 該地址尚未確認
+errThreePIDCodeInvalid: 驗證碼不正確
+errThreePIDPhoneFormat: 請輸入帶國家程式碼的號碼，以 + 開頭
+errIdentityServerNotConfigured: 尚未配置身份伺服器
+errIdentityServerInvalidURL: 請輸入有效的身份伺服器地址
+errIdentityServerUnavailable: 該伺服器不是相容的身份伺服器
+errIdentityTermsRequired: 請先同意身份伺服器條款以繼續
+errInvalidEmail: 請輸入有效的郵箱地址
+errThreePIDUnbindUnsupported: 你的伺服器不支援從身份伺服器取消公開此地址
+errPollNotFound: 此投票已不可用
+errPollSending: 請等待投票傳送完成
+errPollEnded: 此投票已結束
+errCannotEndPoll: 你無權結束此投票
+errInvalidPoll: 投票需要一個問題和至少兩個選項
+errRoomNotLeft: 請先退出房間再忘記
+errCannotLeaveServerNoticeRoom: 你的主伺服器不允許退出伺服器通知房間
+errJumpDateNoMessages: 此日期前後沒有訊息
+errJumpDateUnsupported: 你的主伺服器不支援跳轉到日期
+errCannotForward: 無法轉發這條訊息
+errGalleryTooLarge: 相簿太大，請減少附件或縮短說明
+errInvalidGallery: 請重新新增相簿附件
+errForwardTooLarge: 這條訊息太大，無法轉發
+errDelayedEventsUnsupported: 你的伺服器不支援稍後傳送訊息
+errDelayTooLarge: 你的伺服器不允許定時到這麼遠的時間
+errTooManyScheduled: 定時訊息已達到伺服器允許的數量上限
+errScheduledNotFound: 這條定時訊息已不存在
+errScheduledFinalised: 這條定時訊息已傳送或已取消
+errScheduleTimePassed: 請選擇將來的時間
+
+# Attachments & downloads
+attachTitle: 附件
+attachTabMedia: 媒體
+attachTabFiles: 檔案
+attachTabLinks: 連結
+attachTabCount: "{label}（{count}）"
+attachNoMediaTitle: 暫無媒體
+attachNoMediaDesc: 此房間中分享的圖片和影片會顯示在這裡。
+attachNoFilesTitle: 暫無檔案
+attachNoFilesDesc: 此房間中分享的檔案會顯示在這裡。
+attachNoLinksTitle: 暫無連結
+attachNoLinksDesc: 此房間中分享的連結會顯示在這裡。
+attachLinkMeta: "{sender} · {time}"
+attachViewImageLabel: 檢視圖片
+attachViewImage: 檢視圖片
+attachPlayVideoLabel: 播放影片
+attachPlayVideo: 播放影片
+attachOpenInApp: 用其他應用開啟
+attachOpenInAppLower: 用其他應用開啟
+attachDownload: 下載
+attachSaveAs: 另存為…
+attachDownloadLabel: 下載附件
+attachDownloadingLabel: 正在下載附件
+attachDownloading: 正在下載…
+attachDownloadingProgress: "正在下載 {downloaded} / {total}（{pct}%）"
+attachSaved: 已儲存
+attachSavedWithMeta: "已儲存 · {meta}"
+attachCopyImage: 複製圖片
+attachCopiedImage: 已複製圖片
+attachCopyImageFailed: "無法複製圖片：{err}"
+attachCopyFileName: 複製檔名
+attachCopiedFileName: 已複製檔名
+
+dlTitle: 下載
+dlNoDownloadsTitle: 暫無下載
+dlNoDownloadsDesc: 你從房間下載的檔案會顯示在這裡。
+dlProgress: "{downloaded} / {total}（{pct}%）"
+dlFailed: 下載失敗
+dlFailedDetail: "下載失敗：{err}"
+dlSavedWithSize: "{size} · 已儲存"
+dlSavedToast: "已儲存 {file}"
+dlOpenFailed: "無法開啟檔案：{err}"
+dlNoAppAvailable: 沒有可開啟此檔案的應用
+dlFrom: 來自
+dlShowInFolderLower: 在資料夾中顯示
+dlShowInFolder: 在資料夾中顯示
+dlRemoveFromList: 從列表中移除
+
+# Uploads
+uploadPickerTitle: 上傳檔案
+uploadPickerButton: 上傳
+uploadPickerFailed: 無法開啟檔案選擇器
+uploadDropFailed: 無法附加拖放的專案
+uploadPreviewFile: "預覽 {file}"
+uploadPreviewEditImage: 預覽並編輯圖片
+uploadUploadingPct: "正在上傳 {pct}%"
+uploadUploading: 正在上傳…
+uploadFailed: 上傳失敗
+uploadTooLarge: "超過 {limit} 上限"
+uploadReadyWithSize: "{size} · 就緒"
+uploadReady: 就緒
+uploadRetry: 重試上傳
+uploadRemove: 移除
+
+# Reactions & emoji/sticker pickers
+pickerTabEmoji: 表情
+pickerTabSticker: 貼紙
+pickerTabInline: 自定義
+pickerSendCustomReaction: 傳送自定義回應
+pickerReactWith: "以“{text}”回應"
+pickerFilterCustomEmojis: 篩選自定義表情…
+pickerSearchCustomEmojis: 搜尋自定義表情
+pickerClearFilter: 清除篩選
+pickerRecent: 最近使用
+pickerPackFallback: 表情包
+pickerNoMatchingCustomEmojis: 沒有匹配的自定義表情
+pickerStickerLabel: "貼紙 {name}"
+pickerFilterStickers: 篩選貼紙…
+pickerSearchStickers: 搜尋貼紙
+pickerNoStickerPacks: 沒有可用的貼紙包
+pickerNoMatchingStickers: 沒有匹配的貼紙
+reactionReactEmoji: "回應 {emoji}"
+reactionMore: 更多回應
+reactionReactedBy: "回應者 · {count}"
+receiptsReadBy: "已讀 · {count}"
+reactionRemove: 移除回應
+reactionAdd: 添加回應
+reactionSavePersonalPack: 儲存到個人表情包
+reactionAddPack: 訂閱貼紙包
+reactionAddingPack: 正在訂閱…
+reactionAddPackFailed: "訂閱失敗：{err}"
+reactionAddedPack: 已訂閱貼紙包
+reactionOpenPackRoom: 開啟貼紙包房間
+reactionCopyImageURL: 複製圖片連結
+reactionCopyEmoji: 複製表情
+reactionCopiedImageURL: 已複製圖片連結
+reactionCopied: 已複製回應
+
+# Moderation
+modInviteTitle: 邀請加入房間
+modInviteDesc: 輸入要邀請加入此房間的 Matrix ID 或郵箱地址。
+modInviteTargetLabel: Matrix ID 或郵箱地址
+modInviteEmptyErr: 請輸入要邀請的 Matrix ID 或郵箱地址。
+modInviteNeedsIdentityServer: 請在隱私設定中連線身份伺服器後再通過郵箱邀請。
+modInviteOpenPrivacy: 隱私設定
+modInviteLookup: 查詢
+modInviteLookupMatched: 匹配賬號
+modInviteLookupNotFound: 未找到關聯的 Matrix 賬號，將傳送郵件邀請。
+modInviteButton: 邀請
+modBanMemberTitle: 封禁成員
+modKickMemberTitle: 移出成員
+modBanConfirmDesc: "確定要將 {user} 封禁出此房間嗎？該成員將被移出，且在解除封禁前無法重新加入。"
+modKickConfirmDesc: "確定要將 {user} 移出此房間嗎？若獲得邀請或符合房間規則，該成員仍可重新加入。"
+modReasonLabel: 原因（可選）
+modReasonPlaceholder: 可選原因
+modBanHideMessages: 隱藏近期訊息
+modBanHideMessagesDesc: 通知支援的客戶端隱藏該使用者的訊息
+modBan: 封禁
+modKick: 移出
+modPowerLevelTitle: 更改許可權等級
+modPowerLevelDesc: "設定 {user} 在此房間的許可權等級。"
+modPowerLevelPeerWarn: "將該成員設為與你相同的許可權等級（{level}）後，你將無法再修改其許可權。"
+modPowerLevelSelfWarn: "降低自己的許可權等級後將無法自行恢復，需由其他管理員調整。"
+modPowerLevelInvalidInt: 請輸入有效的整數許可權等級。
+modPowerLevelApply: 應用
+modBannedUsersTitle: 已封停用戶
+modNoBannedUsers: 此房間暫無已封停用戶。
+modUnban: 解除封禁
+modUnbanFailed: "無法解除封禁：{err}"
+modKnockRequestsTitle: 加入請求
+modNoKnockRequests: 暫無加入此房間的請求。
+modApproveKnock: 批准
+modDenyKnock: 拒絕
+modKnockApproved: "已批准 {user} 的加入請求"
+modKnockDenied: "已拒絕 {user} 的加入請求"
+modApproveKnockFailed: "無法批准：{err}"
+modDenyKnockFailed: "無法拒絕：{err}"
+modPendingInvitesTitle: 待處理邀請
+modNoPendingInvites: 此房間暫無待處理邀請。
+modPendingInviteBy: "由 {sender} 邀請"
+modPendingInviteUnknown: 受邀使用者
+modRevokeInvite: 撤回
+modInviteRevoked: "已撤回對 {name} 的邀請"
+modRevokeInviteFailed: "無法撤回邀請：{err}"
+
+# Room & space settings
+roomSettingsSaveFailed: "無法儲存設定：{err}"
+roomSettingsSaved: 設定已儲存
+roomSettingsChooseRoomAvatar: 選擇房間頭像
+roomSettingsChooseSpaceAvatar: 選擇空間頭像
+roomSettingsSelect: 選擇
+roomSettingsAvatarUpdated: 頭像已更新
+roomSettingsAvatarUpdateFailed: "無法更新頭像：{err}"
+roomSettingsAvatarRemoved: 頭像已移除
+roomSettingsAvatarRemoveFailed: "無法移除頭像：{err}"
+roomSettingsAvatarSubtitle: 顯示在列表和標題欄中
+roomSettingsBannerSubtitle: 顯示在詳情頂部
+roomSettingsChooseRoomBanner: 選擇房間橫幅
+roomSettingsChooseSpaceBanner: 選擇空間橫幅
+roomSettingsBannerUpdated: 橫幅已更新
+roomSettingsBannerUpdateFailed: "無法更新橫幅：{err}"
+roomSettingsBannerRemoved: 橫幅已移除
+roomSettingsBannerRemoveFailed: "無法移除橫幅：{err}"
+roomSettingsNameLabel: 名稱
+roomSettingsRoomNamePlaceholder: 房間名稱
+roomSettingsSpaceNamePlaceholder: 空間名稱
+roomSettingsTopicLabel: 主題
+roomSettingsRoomTopicPlaceholder: 這個房間是關於什麼的？
+roomSettingsSpaceTopicPlaceholder: 這個空間是關於什麼的？
+roomSettingsWhoCanJoin: 加入許可權
+roomSettingsJoinInvite: 僅限受邀
+roomSettingsJoinKnock: 需申請
+roomSettingsJoinPublic: 公開
+roomSettingsJoinRestricted: 受限
+roomSettingsJoinRuleFailed: "無法更新加入許可權：{err}"
+roomSettingsJoinRuleSet: "已將加入許可權設為{rule}"
+roomSettingsPublicDirectory: 公開目錄
+roomSettingsDirChecking: 正在檢查目錄狀態…
+roomSettingsDirListed: 已列在主伺服器的公開目錄中
+roomSettingsDirNotListed: 未列在公開目錄中
+roomSettingsUnpublish: 取消釋出
+roomSettingsPublish: 釋出
+roomSettingsDirFailed: "無法更新目錄可見性：{err}"
+roomSettingsDirPublished: 已釋出到公開目錄
+roomSettingsDirRemoved: 已從公開目錄移除
+roomSettingsPrimaryAliasFailed: "無法設定主地址：{err}"
+roomSettingsPrimaryAliasSet: "已將主地址設為 {alias}"
+roomSettingsRemoveAliasFailed: "無法移除地址：{err}"
+roomSettingsRemovedAlias: "已移除 {alias}"
+roomSettingsAddAliasFailed: "無法新增地址：{err}"
+roomSettingsAddedAlias: "已新增 {alias}"
+roomSettingsAdd: 新增
+roomSettingsConfirmUpgrade: "確認升級到 v{version}"
+roomSettingsUpgradeTo: "升級到 v{version}"
+roomSettingsUpgradeFailed: "無法升級房間：{err}"
+roomSettingsUpgradedTo: "已升級到版本 {version}"
+
+# Composer suggestions
+suggestSpaceDesc: "空間 · {desc}"
+
+# Device trust states
+trustVerified: 已驗證
+trustTOFU: 已信任（TOFU）
+trustKeyChanged: 金鑰已更改
+trustBlocked: 已遮蔽
+trustUnverified: 未驗證
+
+# Members pane
+membersTitle: 成員
+membersCount:
+  message: "{count, plural, other {# 位成員}}"
+membersSearchPlaceholder: 搜尋成員
+membersInviteUser: 邀請使用者
+membersBannedCount: "{count} 人已封禁"
+membersKnockCount: "{count, plural, other {# 個加入請求}}"
+membersPendingInvitesCount: "{count, plural, other {# 個待處理邀請}}"
+
+# Room, space & user details
+detailsTitle: 詳情
+detailsAdvanced: 高階
+detailsTags: 標籤
+detailsNewTag: 新標籤
+detailsAddTag: 新增標籤
+detailsTagTooLong: 標籤名過長
+detailsEditRoom: 編輯房間
+detailsEditSpace: 編輯空間
+detailsUnavailable: 暫無詳情。
+detailsLeaveFailed: "無法退出：{err}"
+detailsLeftSpace: "已退出空間 {name}"
+detailsLeftRoom: "已退出房間 {name}"
+detailsKindSpace: 空間
+detailsKindRoom: 房間
+detailsCountRooms:
+  message: "{count, plural, other {# 個房間}}"
+detailsCountSubSpaces:
+  message: "{count, plural, other {# 個子空間}}"
+detailsViewMembers: 檢視成員
+detailsRoomUpgraded: 此房間已升級。
+detailsOpenNewRoom: 開啟新房間
+detailsPrimaryBadge: 主地址
+detailsSetPrimaryAddress: 設為主地址
+detailsCopyAddress: 複製地址
+detailsRemoveAddress: 移除地址
+detailsRoomID: 房間 ID
+detailsSpaceID: 空間 ID
+detailsCopyID: 複製 ID
+detailsCopiedID: 已複製 ID
+detailsSpaces: 所屬空間
+detailsAddresses: 地址
+detailsEncryption: 加密
+detailsNotEncrypted: 未加密
+detailsHistoryVisibility: 歷史訊息可見性
+detailsGuestAccess: 訪客訪問
+detailsFederation: 聯邦
+detailsFederationEnabled: 已啟用
+detailsFederationDisabled: 已停用（僅本地伺服器）
+detailsAccessPrivacy: 訪問與隱私
+detailsPermissions: 許可權
+permGroupActions: 操作許可權
+permGroupDefaults: 預設許可權
+permGroupEvents: 按事件型別
+permGroupUsers: 成員覆蓋
+permEventMessage: 傳送普通訊息
+permEventEncrypted: 傳送加密訊息
+permEventReaction: 傳送回應
+permEventSticker: 傳送貼紙
+permAddEvent: 新增事件覆蓋
+permEventTypePlaceholder: 事件型別（如 m.room.message）
+permPickCommonEvent: 常見事件
+permAddUser: 新增成員覆蓋
+permUserIDPlaceholder: Matrix ID（如 @user:example.org）
+permPickMember: 房間成員
+permAdd: 新增
+permRemove: 移除覆蓋
+permPresets: 選擇預設
+permDiscard: 放棄更改
+permSave: 儲存
+permSaved: 許可權已儲存
+permNoEventOverrides: 暫無事件型別覆蓋
+permNoUserOverrides: 暫無成員覆蓋
+permSelfDemoteWarn: 警告：降低自己的許可權等級後，你可能無法再編輯許可權。
+permInvalidNumber: "{field} 的許可權等級無效"
+permDuplicateEvent: 該事件型別已在列表中
+permDuplicateUser: 該使用者已在列表中
+permCannotAddCreator: 房間建立者已擁有最高許可權
+detailsPackItems:
+  message: "{count, plural, other {# 項}}"
+detailsPackItemsLoaded: "{items} · 已訂閱"
+detailsPackLoad: 訂閱
+detailsPackUnload: 退訂
+detailsPackUpdateFailed: "無法更新貼紙包：{err}"
+detailsPackLoadedToast: "已訂閱 {name}"
+detailsPackUnloadedToast: "已退訂 {name}"
+detailsCustomEmojiPacks: 貼紙包
+detailsPackCount:
+  message: "{count, plural, other {# 個貼紙包}}"
+detailsYourRole: 你的角色
+detailsCreator: 建立者
+detailsCreatorLabel: "建立者 {name}"
+detailsCreated: 建立時間
+detailsRoomVersion: 房間版本
+detailsVersionValue: "版本 {version}"
+detailsVersionUnknown: 未知
+detailsConfirmLeave: 確認退出
+detailsLeaveSpace: 退出空間
+detailsSaveChanges: 儲存更改
+detailsStartingDM: 正在發起私聊…
+detailsStartDMFailed: "無法發起私聊：{err}"
+detailsUserUnavailable: 暫無使用者詳情。
+detailsPresenceOnline: 線上
+detailsPresenceIdle: 離開
+detailsPresenceOffline: 離線
+detailsUserID: 使用者 ID
+detailsCopyUserID: 複製使用者 ID
+detailsRoleInRoom: 房間內角色
+detailsMutualRooms: 共同房間
+detailsAdminSessions: 伺服器記錄的會話
+detailsAdminSessionsEmpty: 沒有會話
+detailsMutualRoomsCount: "共同房間（{count}）"
+detailsMutualRoomsLoading: 正在載入共同房間…
+detailsMutualRoomsEmpty: 暫無共同房間
+detailsMutualRoomsLoadFailed: 無法載入共同房間
+detailsMutualRoomsShowAll: "顯示全部（{count}）"
+detailsMutualRoomsShowFewer: 收起
+detailsLocalTime: 當地時間
+detailsLocalTimeWeekday: "{t, date, ::E} {t, time, short}"
+detailsTimeZoneOffset: "{tz}（{offset}）"
+detailsRoleMember: 成員
+detailsRoleModerator: 版主
+detailsRoleAdmin: 管理員
+detailsRoleLabel: 角色
+detailsRoleUpdateFailed: "無法更新角色：{err}"
+detailsRoleUpdated: "已將 {name} 設為{role}"
+detailsPowerLevelLabel: 許可權等級
+detailsPowerLevelPlaceholder: 整數（如 0、50、-1）
+detailsPowerLevelUpdated: "已將 {name} 的許可權等級設為 {level}"
+detailsMuteDesc: 禁止發言但不移出房間
+detailsUnmuteDesc: 恢復在此房間發言的許可權
+detailsMutedToast: "已禁言 {name}"
+detailsUnmutedToast: "已解除 {name} 的禁言"
+detailsMuteFailed: "無法禁言：{err}"
+detailsUnmuteFailed: "無法解除禁言：{err}"
+detailsKickDesc: 將此成員移出房間
+detailsBanDesc: 移出並禁止其重新加入
+detailsModeration: 管理
+detailsEncryptionSecurity: 加密與安全
+detailsVerificationStatus: 驗證狀態
+detailsCheckingDevices: 正在檢查裝置…
+detailsIdentityKeyChanged: 身份金鑰已更改
+detailsIdentityStatus: 身份狀態
+detailsMasterKey: 主金鑰
+detailsCopyMasterKey: 複製主金鑰
+detailsCopiedMasterKey: 已複製主金鑰
+detailsIdentityKeyChangedTitle: 身份金鑰已更改
+detailsIdentityKeyChangedDesc: 若已驗證該使用者的新金鑰，請重置信任狀態
+detailsTrustNewKey: 信任新金鑰
+detailsResetTrustFailed: "無法重置金鑰信任狀態：{err}"
+detailsTrustedUpdatedKey: 已信任更新後的身份金鑰
+detailsDevicesVerifiedSummary:
+  message: "{total, plural, other {已驗證 {verified} / # 臺裝置}}"
+detailsDeviceSub: "{deviceID} · {trust}"
+detailsDirectMessage: 私聊
+detailsStartDirectChat: 發起私聊
+
+# Additional date/time formats
+dateTimeFull: "{t, date, ::yMMMd} {t, time, short}"
+dateTimeSeconds: "{t, date, ::yMMMd} {t, time, medium}"
+
+# Chat & composer
+chatNewMessages:
+  message: "{count, plural, other {# 條新訊息}}"
+chatTypingOne: "{user} 正在輸入…"
+chatTypingTwo: "{user1} 和 {user2} 正在輸入…"
+chatTypingMany: 多人正在輸入…
+chatEditFailed: "無法編輯訊息：{err}"
+chatSendAsGallery: 作為相簿傳送
+chatUploadFailedFirst: 請先移除或重試失敗的上傳
+chatUploadWait: 請等待上傳完成
+chatSendFailed: "傳送失敗：{err}"
+chatSendStickerFailed: "傳送貼紙失敗：{err}"
+chatPinUpdateFailed: "無法更新置頂訊息：{err}"
+chatMessageUnpinned: 已取消置頂訊息
+chatMessagePinned: 已置頂訊息
+chatJumpToPinned: 跳轉到置頂訊息
+chatJumpToServerNotice: 跳轉到通知
+chatKnockRequests: "{count, plural, other {# 人請求加入}}"
+chatReviewKnockRequests: 檢視
+chatPinnedTitle: 置頂訊息
+chatPinnedTitleOf: "置頂訊息 · 第 {index} / {total} 條"
+chatAllPinned: 所有置頂訊息
+chatHidePinned: 隱藏置頂訊息
+chatBackToRooms: 返回房間列表
+chatRoomDetails: 房間詳情
+chatServerNoticesRoom: 來自你的主伺服器的官方通知
+chatSearchMessages: 搜尋此房間
+chatJumpToDate: 跳轉到日期
+chatMoreActions: 更多操作
+chatHeaderMoveToStart: 移到最前
+chatHeaderMoveToEnd: 移到最後
+chatJumpingToDate: 正在載入訊息…
+chatNoMessagesTitle: 暫無訊息
+chatNoMessagesDesc: 此房間中的訊息會顯示在這裡。
+chatLoadingEarlier: 正在載入更早的訊息…
+chatLoadingNewer: 正在載入更新的訊息…
+chatNoEarlier: 沒有更早的訊息了
+chatJumpToNew: 跳轉到新訊息
+chatJumpToLatest: 跳轉到最新訊息
+chatGoToBottom: 回到底部
+chatJumpBack: 返回
+chatJumpBackTooltip: 返回原位置
+chatJumpBackToMessage: "返回 {preview}"
+chatUnreadDivider: 以下為未讀訊息
+chatUnreadLoadFailed: 無法載入第一條未讀訊息
+chatDropTitle: 拖放檔案以上傳
+chatDropDesc: 鬆開以附加到此訊息
+chatReplyingTo: 正在回覆
+chatReplyingToLabel: "正在回覆 {name}"
+chatJumpToReplied: 跳轉到被回覆的訊息
+chatJumpToMessage: 跳轉到訊息
+chatCancelReply: 取消回覆
+chatDismissWarning: 忽略
+chatJumpToEdited: 跳轉到正在編輯的訊息
+chatEditingMessage: "正在編輯訊息：{body}"
+chatCancelEdit: 取消編輯
+chatCancelEditTooltip: 取消編輯（Esc）
+chatAttachTooltip: 新增
+NSMicrophoneUsageDescription: Crychic 使用麥克風進行語音通話和錄製語音訊息。
+chatVoiceRecord: 錄製語音訊息
+chatVoiceDiscard: 丟棄錄音
+chatVoiceSend: 傳送語音訊息
+chatVoiceTooShort: 語音訊息太短
+chatVoiceInterrupted: 錄音已被系統停止
+chatVoiceLimit: "錄音已達 {minutes} 分鐘上限"
+chatVoiceMicDenied: 麥克風許可權已關閉，請在系統設定中允許
+chatVoiceMicBusy: 麥克風正被其他應用使用
+chatVoiceMicUnavailable: 沒有可用的麥克風
+chatVoiceFailed: "無法開始錄音：{err}"
+chatMessagePlaceholder: "發訊息給 {room}"
+chatWriteMessage: 輸入訊息
+chatEmojisStickers: 表情與貼紙
+chatSaveEdit: 儲存編輯
+chatSendMessage: 傳送訊息
+chatSendTooltip: 傳送訊息（Ctrl+Enter 純文本傳送）
+chatSendTooltipShiftEnter: 傳送訊息（Shift+Enter 傳送，Ctrl+Enter 純文本傳送）
+chatOrigMsgNotLoaded: 原始訊息尚未載入
+chatOrigMsgNotFound: 在歷史記錄中未找到原始訊息
+
+# Send later
+chatSendLater: 稍後傳送…
+sendLaterTitle: 稍後傳送
+sendLaterTime: 時間
+sendLaterSchedule: 定時傳送
+sendLaterSummary: "將於 {t, date, ::yMMMEd} {t, time, short} 傳送"
+sendLaterEncryptedNote: 在訊息發出前加入這個加密房間的人將無法讀取它。
+chatScheduleFailed: "無法定時傳送訊息：{err}"
+
+# Scheduled messages
+chatScheduledCount: "{count, plural, other {# 條定時訊息}}"
+chatScheduledFailedCount: "{count, plural, other {# 條傳送失敗}}"
+chatScheduledShow: 檢視定時訊息
+scheduledTitle: 定時訊息
+scheduledWhenToday: "今天 {t, time, short}"
+scheduledWhenTomorrow: "明天 {t, time, short}"
+scheduledWhenDate: "{t, date, ::MMMEd} {t, time, short}"
+scheduledFailed: 傳送失敗
+scheduledSendNow: 立即傳送
+scheduledEdit: 編輯
+scheduledCancel: 取消傳送
+scheduledRemove: 移除
+scheduledEditDraftBusy: 請先發送或清空草稿，再編輯定時訊息
+scheduledActionFailed: "無法更改定時訊息：{err}"
+
+# Messages & timeline
+msgAttachmentTitle: 附件
+msgAudioFile: 音訊檔案
+msgVoicePlay: 播放語音訊息
+msgVoicePause: 暫停語音訊息
+msgVoicePlayFailed: 無法播放語音訊息
+msgVideoFile: 影片檔案
+msgFileAttachment: 檔案附件
+msgOpenTarget: "開啟 {target}"
+msgLocation: 位置
+msgLocationOfUser: "{name} 的位置"
+msgLocationDescriptionCoordinates: "{description} · {coordinates}"
+msgLocationOpenMap: 在地圖中開啟
+msgPoll: 投票
+msgPollEnded: 投票已結束
+msgPollChooseUpTo: "最多選擇 {count} 項"
+msgPollVotes: "{count} 票"
+msgPollVoters: "{count} 人已投票"
+msgPollVotesWithNote: "{votes} · {note}"
+msgPollResultsAtEnd: 投票結束後顯示結果
+msgPollVoteToSee: 投票後可檢視結果
+msgPollFinalResults: "最終結果 · {count} 人已投票"
+msgPollEnd: 結束投票
+msgPollVoteFailed: "投票失敗：{err}"
+msgPollEndFailed: "無法結束投票：{err}"
+pollCreate: 建立投票
+pollCreateButton: 建立
+pollQuestion: 問題
+pollAnswers: 選項
+pollAnswerNumber: "選項 {number}"
+pollRemoveAnswer: "移除選項 {number}"
+pollAddAnswer: 新增選項
+pollShowResults: 投票期間顯示結果
+pollShowResultsDesc: 關閉後，結果在投票結束前不可見
+pollSeveralAnswers: 允許多選
+pollCreateFailed: "無法建立投票：{err}"
+msgServerNoticeMonthlyActiveUserLimit: 此伺服器已達到每月活躍使用者上限
+msgServerNoticeUsageLimit: 此伺服器已達到使用上限
+msgServerNoticeContactAdmin: 聯絡伺服器管理員
+msgLocationOpenMapLabel: "在地圖中開啟 {location}"
+msgLocationCopyCoordinates: 複製座標
+msgLocationCopiedCoordinates: 已複製座標
+msgOpenHostURL: "開啟 {host}\n{url}"
+msgCautionDisguisedLink: 某個連結顯示的地址與實際開啟的地址不同
+msgCautionFakeMention: 某個提及顯示的使用者或房間與實際指向的不同
+msgCautionExternalImage: 已阻止來自外部網站的圖片
+linkConfirmTitle: 開啟連結？
+linkConfirmBody: "此連結顯示為 {shown}，但實際開啟的是另一個地址："
+msgMentionLabel: "提及 {name}"
+msgEmote: "* {actor} {action}"
+msgForwardGenericActor: 傳送者
+msgForwardedFrom: "轉發自 {sender}"
+msgForwardedFromRoom: "轉發自 {sender} 在 {room} 的訊息"
+msgForwardedMessage: 轉發的訊息
+msgForwardOriginallySent: "原訊息傳送於 {time}"
+msgCopyLink: 複製連結
+msgCopiedLink: 已複製連結
+msgReactionUpdateFailed: "無法更新回應：{err}"
+msgJumpToMessage: 跳轉到訊息
+msgMenuMore: 更多
+msgMenuStickerPack: 貼紙包
+msgReply: 回覆
+msgEdit: 編輯
+msgCopyText: 複製文本
+msgCopied: 已複製
+msgCopiedMessage: 已複製訊息
+msgCopyMessageLink: 複製訊息連結
+msgCopiedMessageLink: 已複製訊息連結
+msgProperties: 屬性
+msgSelect: 選擇
+msgSelectCount:
+  message: "已選擇 {count} 條"
+msgSelectCopy: 複製
+msgSelectCopyConversation: 複製對話
+msgSelectExportImage: 生成
+msgSelectGenerateImage: 生成圖片
+msgSelectCancel: 取消選擇
+msgSelectExportFailed: 無法生成圖片
+msgSelectCopied:
+  message: "已複製 {count} 條訊息"
+msgDelete: 刪除
+msgViewUserDetails: 檢視使用者詳情
+msgRoomUpdates:
+  message: "{count, plural, other {# 條房間動態}}"
+msgExpandRoomUpdates: 展開房間動態
+msgCollapseRoomUpdates: 收起房間動態
+msgHide: 收起
+msgRetryFailed: "重試失敗：{err}"
+msgCancelFailed: "取消失敗：{err}"
+msgRetrySend: 重試傳送
+msgCancelSend: 取消傳送
+msgSending: 正在傳送
+msgSendingEllipsis: 正在傳送…
+msgFailedToSend: 傳送失敗
+msgSendAborted: 已取消傳送
+msgSendAbortedHint: 訊息可能仍會送達
+msgRetry: 重試
+msgPin: 置頂
+msgUnpin: 取消置頂
+msgEdited: 已編輯
+msgEditedAt: "編輯於 {time}"
+msgKeysSharedBy: "金鑰由 {user} 分享"
+msgSenderDeviceInsecure: 由所有者未驗證的裝置傳送
+msgRepliedUserLabel: "被回覆使用者 {name}"
+msgCustomReactionCount: "自定義回應 {count}"
+msgReactionCount: "回應 {emoji} {count}"
+threadReplyCount: "{count, plural, other {# 條回覆}}"
+threadTitle: 話題
+threadBack: 返回聊天
+threadOpen: 開啟話題
+threadReplyPlaceholder: 在話題中回覆
+msgReplyInThread: 在話題中回覆
+msgForward: 轉發
+threadsTitle: 話題
+threadsFilterAll: 全部
+threadsFilterMine: 我參與的
+threadsEmpty: 還沒有話題
+threadsEmptyMine: 你還沒有參與任何話題
+threadsFilterUnread: 未讀
+threadsMarkAllRead: 將所有話題標為已讀
+threadsEmptyUnread: 沒有未讀話題
+threadsLoadFailed: 無法載入話題
+threadsRetry: 重試
+msgViewStickerLabel: 檢視貼紙
+msgViewSticker: 檢視貼紙
+msgAddingStickerPack: 正在訂閱…
+msgAddedStickerPack: 已訂閱貼紙包
+
+# Modals & image editor
+modalJoinedTarget: "已加入 {target}"
+modalJoinButton: 加入
+detailsRequestToJoin: 請求加入
+detailsKnockMessage: 留言
+detailsKnockMessagePlaceholder: 可選
+detailsKnockSent: 已傳送請求
+detailsKnockSentToast: "已請求加入 {target}"
+detailsKnockNeeded: "{target} 只接受加入請求"
+detailsWithdrawKnock: 撤回請求
+detailsKnockWithdrawn: "已撤回加入 {target} 的請求"
+detailsWithdrawKnockFailed: "無法撤回請求：{err}"
+modalSearchFailed: "搜尋失敗：{err}"
+modalSearchTabLocal: 本地
+modalSearchTabServer: 伺服器
+modalRecentMentions: 最近提及
+modalLoading: 正在載入…
+modalNoMentions: 未找到最近提及。
+modalNoMatchingMessages: 沒有匹配的訊息。
+modalEditSaveFailed: "無法儲存編輯：{err}"
+modalUpdatedImage: 圖片已更新
+modalEncodeImageFailed: 無法編碼圖片
+modalAddedEditedImage: 已將編輯後的圖片新增到輸入框
+modalImagePreview: 圖片預覽
+modalImageTitle: 圖片
+modalVideoPlayer: 影片播放器
+modalVideoFailed: 無法播放此影片
+modalImageFailed: 無法顯示此圖片
+modalEditImage: 編輯圖片
+modalZoomOut: 縮小
+modalResetZoom: 重置縮放
+modalResetZoomTitle: 重置縮放
+modalZoomIn: 放大
+modalOriginalResLabel: 原始解析度
+modalOriginalResTooltip: 載入完整原始解析度
+modalOriginalWithDim: "原圖（{w}×{h}）"
+modalOriginal: 原圖
+modalSavingImage: 正在儲存圖片
+modalSaveVideo: 儲存影片
+modalSavingVideo: 正在儲存影片
+modalSaveImage: 儲存圖片
+modalColorLabel: "顏色：{name}"
+editorColorRed: 紅色
+editorColorYellow: 黃色
+editorColorGreen: 綠色
+editorColorBlue: 藍色
+editorColorWhite: 白色
+editorColorBlack: 黑色
+editorBrushSmall: 細畫筆
+editorBrushMedium: 中等畫筆
+editorBrushLarge: 粗畫筆
+editorToolDraw: 塗鴉
+editorToolCrop: 裁剪
+editorRotateLeft: 向左旋轉
+editorRotateRight: 向右旋轉
+editorUndo: 撤銷
+editorApplyCrop: 應用裁剪
+editorDone: 完成
+modalPrevMedia: 上一個
+modalNextMedia: 下一個
+modalJumpToMsgChat: 跳轉到聊天中的訊息
+modalDeleteFailed: "無法刪除訊息：{err}"
+modalDeleteTitle: 刪除訊息
+modalDeleteDesc: 此訊息將為房間中的所有人永久刪除。
+modalEndPollTitle: 結束投票？
+modalEndPollDesc: 所有人都會看到最終結果，之後無法再投票。
+modalDeleteReasonPlaceholder: 為什麼刪除這條訊息？
+modalForwardTitle: 轉發訊息
+globalSearchTitle: 搜尋
+globalSearchPlaceholder: 搜尋房間、使用者、命令和設定
+globalSearchRoomsPlaceholder: 搜尋房間
+globalSearchPeoplePlaceholder: 搜尋使用者
+globalSearchCommandsPlaceholder: 搜尋命令和設定
+globalSearchMessagesPlaceholder: 搜尋訊息
+globalSearchJoined: 已加入
+globalSearchOtherServer: 其他伺服器
+globalSearchRemoveServer: "移除 {server}"
+globalSearchNetwork: 網路
+globalSearchNetworkMatrix: Matrix
+globalSearchNetworkAll: 全部網路
+globalSearchScopeRooms: 房間
+globalSearchScopePeople: 使用者
+globalSearchScopeMessages: 訊息
+globalSearchNoPeople: 沒有找到使用者
+globalSearchPeopleFailed: "無法搜尋使用者：{err}"
+globalSearchPublic: 公開房間
+globalSearchNoPublic: 沒有找到公開房間
+globalSearchPublicFailed: "無法載入公開房間：{err}"
+globalSearchJoinFailed: "無法加入 {room}：{err}"
+globalSearchModeAll: 全部
+globalSearchScopeCommands: 命令
+globalSearchRecent: 最近
+globalSearchSpaces: 空間
+globalSearchSpace: 空間
+globalSearchSettings: 設定
+globalSearchRoomAddress: 房間地址
+globalSearchFindPublic: "在公開房間中查詢“{query}”"
+globalSearchFindPeople: "在使用者目錄中查詢“{query}”"
+globalSearchFindMessages: "在訊息中查詢“{query}”"
+globalSearchShowMore: 顯示更多
+globalSearchNoResults: 沒有結果
+globalSearchKindAll: 房間和空間
+globalSearchFilter: 篩選
+globalSearchServer: 伺服器
+globalSearchAddServer: 新增伺服器…
+globalSearchMessageSource: 搜尋範圍
+modalForwardTitleCount:
+  message: "{count, plural, other {轉發 # 條訊息}}"
+modalForwardSearchPlaceholder: 搜尋房間
+modalForwardNoRooms: 沒有可以轉發到的房間
+modalForwardButton: 轉發
+modalForwardedTo: "已轉發到 {room}"
+modalShareSchemeTitle: 分享配色方案
+modalShareNoRooms: 沒有可以分享到的房間
+modalShareButton: 傳送
+modalSharedTo: "已傳送至 {room}"
+modalMsgPropsTitle: 訊息屬性
+modalUserPropsTitle: 使用者屬性
+modalEventID: 事件 ID
+modalCopiedEventID: 已複製事件 ID
+modalSender: 傳送者
+modalSenderLabel: "傳送者 {name}"
+modalPreviousSender: "此前由 {user} 設定"
+modalTimestamp: 時間戳
+modalType: 型別
+modalTypeEncrypted: "{type}（已加密）"
+modalEventSource: 事件原始碼
+modalTabDecrypted: 已解密
+modalTabOriginal: 加密原文
+modalCopySource: 複製原始碼
+modalCopiedSource: 已複製事件原始碼
+sourceCopied: 已複製原始碼
+modalShortcodeEmpty: 請輸入短程式碼。
+modalNotConnected: 未連線。
+modalSavedStickerPack: 已將貼紙儲存到個人收藏
+modalSavedEmojiPack: "已將 :{shortcode}: 儲存到個人表情包"
+modalSaveEmojiDesc: 選擇一個短程式碼，以便在任意房間使用此自定義表情。
+modalSavePersonalDesc: 設定短程式碼和用途，儲存到個人收藏。
+modalSaveUsageSticker: 貼紙
+modalSaveUsageEmoji: 自定義表情
+modalSaveUsageBoth: 兩者
+modalSavedPersonalPack: "已將 :{shortcode}: 儲存到個人收藏"
+modalShortcodeLabel: 短程式碼
+modalSave: 儲存
+modalLeftTarget: "已退出 {name}"
+modalLeftAndForgotTarget: "已退出並忘記 {name}"
+modalLeaveRoomTitle: 退出房間？
+modalLeaveSpaceTitle: 退出空間？
+modalLeaveRoomConfirm: "確定要退出 {name} 嗎？"
+modalLeaveAlsoForgetRoom: 同時忘記房間
+modalLeaveAlsoForgetSpace: 同時忘記空間
+modalLeaveAlsoForgetDesc: 從賬戶中永久移除歷史記錄。
+modalLeaveAutoForgetRoom: 當前伺服器會在退出時自動忘記房間，歷史記錄無法恢復。
+modalLeaveAutoForgetSpace: 當前伺服器會在退出時自動忘記空間，歷史記錄無法恢復。
+roomForget: 忘記房間
+spaceForget: 忘記空間
+roomRejoin: 重新加入
+roomRejoined: "已重新加入 {name}"
+roomRejoinFailed: "無法重新加入：{err}"
+modalForgetRoomTitle: 忘記房間？
+modalForgetSpaceTitle: 忘記空間？
+modalForgetRoomConfirm: "確定要永久忘記 {name} 嗎？之後將無法再檢視其歷史記錄。"
+modalForgotTarget: "已忘記 {name}"
+modalPinnedTitle: 置頂訊息
+modalNoPinned: 此房間暫無置頂訊息。
+modalUnpinMessage: 取消置頂訊息
+
+# Browser login callback page
+authCallbackSignedInTitle: 已登入
+authCallbackFailedTitle: 登入失敗
+authCallbackSuccess: 你已登入 Crychic，可以關閉此標籤頁。
+authCallbackCancelled: "已取消認證：{reason}"
+authCallbackStateMismatch: 狀態校驗不匹配，請重試。
+authCallbackMissingCode: 缺少授權碼。
+authCallbackMissingToken: 缺少登入令牌。
+
+# 啟動
+startupUnlocking: 正在解鎖本地資料…
+startupUnlockFailed: 無法解鎖本地資料
+startupUnlockFailedDesc: 請允許訪問系統安全儲存，然後重試。
+commonRetry: 重試
+
+# Unexpected exit
+lastExitToast: Crychic 上次意外退出
+lastExitSave: 儲存報告…
+lastExitSaveFailed: "無法儲存報告：{err}"
+settingsSecurityGroupStatus: 安全狀態
+settingsSecurityLocalCredentials: 本機登入資訊
+settingsSecurityLocalCredentialsProtected: 已啟用安全儲存
+settingsSecurityLocalCredentialsDisabled: 未啟用安全儲存
+settingsSecurityPending: 待確認
+settingsSecurityMatrixEncryption: Matrix 加密
+settingsSecurityCrossSigningSetUp: 已設定交叉簽名
+settingsSecurityCrossSigningNotSetUp: 尚未設定交叉簽名
+settingsSecurityMasterKey: 賬戶主金鑰
+settingsSecurityFirstMasterKey: 最初的賬戶主金鑰
+settingsSecuritySelfSigningKey: 裝置簽名金鑰
+settingsSecurityDeviceKey: 此裝置的金鑰
+settingsSecurityMasterKeyChanged: 賬戶主金鑰已更換
+settingsSecurityNewMasterKeySigned: 此裝置已簽署新金鑰
+settingsSecurityNewMasterKeyPending: 新金鑰待此裝置簽署
+settingsSecuritySignatureValid: 簽名有效
+settingsSecuritySignatureMissing: 缺少簽名
+settingsSecurityCopyFingerprint: "複製指紋：{keyName}"
+settingsSecurityCopiedFingerprint: 已複製指紋
+settingsSecurityGroupRoomKeys: 房間金鑰
+settingsSecurityRoomKeysDesc: 金鑰檔案可讓其他裝置讀取你的加密訊息歷史
+settingsSecurityExportKeys: 匯出房間金鑰
+settingsSecurityImportKeys: 匯入房間金鑰
+settingsSecurityChooseKeyFile: 選擇金鑰檔案
+settingsSecurityGroupRecovery: 恢復
+settingsSecurityRecoveryDesc: 恢復金鑰可讓新裝置讀取你的加密訊息
+settingsSecurityChangeRecoveryKey: 更換恢復金鑰
+settingsSecuritySetUpRecoveryKey: 設定恢復金鑰
+settingsSecurityResetEncryption: 重置加密
+roomKeysExportDesc: 任何人拿到此檔案和口令，都能讀取你的加密訊息。
+roomKeysImportDesc: "輸入 {file} 的口令。"
+roomKeysPassphrase: 口令
+roomKeysConfirmPassphrase: 確認口令
+roomKeysPassphraseEmpty: 請輸入口令
+roomKeysPassphraseMismatch: 兩次輸入的口令不一致
+roomKeysExport: 匯出
+roomKeysImport: 匯入
+roomKeysImported: "已匯入 {imported}/{total} 個房間金鑰"
+
+# Room creation
+createRoomTitle: 新建房間
+createRoomSubmit: 建立房間
+createRoomPublic: 任何人均可加入
+createRoomEncrypted: 端到端加密
+createRoomNameRequired: 請輸入房間名稱。
+createRoomUncertain: 建立結果尚未確認。請先檢查房間列表，再重試，以免重複建立。
+createRoomWaiting: 房間已建立，正在等待同步…
+createRoomCreated: 房間已建立。
+createRoomOpen: 開啟房間
+createSpaceTitle: 新建空間
+createSpaceSubmit: 建立空間
+createSpaceNameRequired: 請輸入空間名稱。
+createSpaceWaiting: 空間已建立，正在等待同步…
+createSpaceCreated: 空間已建立。
+createSpaceOpen: 開啟空間
+createSubspaceTitle: 新建子空間
+createRoomParent: 空間
+createRoomSpaceMembers: "{space} 的成員可以加入"
+createRoomNotAddedToSpace: "已建立，但無法新增到 {space}：{error}"
+sidebarAddToSpace: 新增到空間
+errSpaceChildForbidden: 你無權更改此空間的房間。
+errInvalidSpaceChild: 無法將此房間新增到空間。
+spaceAddRoomsTitle: 新增現有房間
+spaceAddRoomsAdd: 新增
+spaceAddRoomsAdded: 已新增
+spaceAddRoomsEmpty: 沒有可新增的房間
+spaceAddRoomFailed: "無法新增 {room}：{error}"
+spaceAddToSpaceTitle: 新增到空間
+spaceAddToSpaceEmpty: 沒有可新增到的空間
+spaceAddToSpaceFailed: "無法新增到 {space}：{error}"
+roomAddToSpace: 新增到空間…
+spaceLinkAdmitMembers: 允許空間成員加入
+spaceMembersNotAdmitted: "已新增 {room}，但 {space} 的成員仍需邀請才能加入"
+spaceRemoveRoom: "從 {space} 移除"
+spaceMoveRoomFailed: "無法移動 {room}：{error}"
+spaceRemovedRoom: "已將 {room} 從 {space} 移除"
+spaceRemoveRoomTitle: 從空間移除？
+spaceRemoveRoomConfirm: "{room} 將不再列在 {space} 中。"
+spaceRemoveRevokeMembers: 空間成員需邀請才能加入
+spaceRemoveRoomAction: 移除
+spaceMembersStillAdmitted: "已移除 {room}，但 {space} 的成員仍可加入"
+
+# Image packs
+imagePackManage: 管理貼紙與表情
+imagePackExport: "匯出 {name}"
+imagePackExportAction: 匯出
+imagePackExportFailed: "匯出失敗：{error}"
+imagePackMissing: 該貼紙包已不可用。
+imagePackInvalid: 該檔案不是有效的貼紙包。
+imagePackTooLarge: 該貼紙包過大。
+
+imagePackImport: 匯入貼紙包
+imagePackReplace: 替換貼紙包
+imagePackReplaceNamed: "從檔案替換 {name}"
+imagePackImportFailed: "匯入失敗：{error}"
+imagePackImported: 貼紙包已釋出。
+imagePackReplaces: "將替換 {name}"
+imagePackAdded: 新增
+imagePackReplaced: 替換
+imagePackRemoved: 移除
+imagePackImportPrivacy: 即使在加密房間中，貼紙包圖片也會以未加密方式儲存在伺服器上。
+
+imagePackTabSubscribed: 已訂閱
+imagePackTabPersonal: 個人收藏
+imagePackSourceRoom: 所屬房間
+imagePackOpenRoom: 開啟房間詳情
+imagePackEmpty: 此貼紙包暫無圖片。
+imagePackPersonalTitle: 個人收藏
+imagePackPersonalEmpty: 還沒有個人收藏。
+imagePackHide: 在選擇器中隱藏
+imagePackShow: 在選擇器中顯示
+
+imagePackDelete: 刪除貼紙包
+imagePackDeleted: 貼紙包已刪除。
+imagePackDeleteNamed: "刪除 {name}"
+imagePackDeleteConfirm: "要刪除 {name} 嗎？訂閱者的選擇器中也將不再顯示它。"
+imagePackShortcodeTaken: 該短程式碼已被使用。
+imagePackShortcodeInvalid: 短程式碼需為 1 至 100 個字元，且不能包含空格、冒號、反引號或尖括號。
+imagePackNotImage: 所選檔案不是受支援的圖片。
+personalImageAdd: 新增圖片
+personalImagePickTitle: 選擇圖片
+personalImagePickFailed: "選擇圖片失敗：{error}"
+
+stickerSubscriptionsTitle: 已訂閱的貼紙包
+stickerSubscriptionsEmpty: 還沒有訂閱的貼紙包。
+stickerSubscriptionUnavailable: "{room} · 暫不可用"
+stickerUnsubscribe: "退訂 {name}"
+personalImageRemove: "移除 {name}"
+stickerExportProgress: "正在匯出… {percent}%"
+stickerUploadProgress: "正在上傳… {percent}%"
+stickerPublishing: 正在釋出…
+stickerOriginalPreview: "原圖：{name}"
+stickerIncomingPreview: "新圖：{name}"
+translationTitle: "翻譯"
+translationStatusOff: "已關閉"
+translationTranslate: "翻譯"
+translationHide: "收起譯文"
+translationShowOriginal: "顯示原文"
+translationShowTranslation: "顯示譯文"
+translationLoading: "翻譯中…"
+translationFailed: "翻譯失敗"
+translationCredentials: "請配置翻譯服務"
+translationModel: "請下載翻譯模型"
+translationUnavailable: "翻譯服務不可用"
+translationLanguageUnsupported: "暫不支援此語言對"
+translationEnable: "啟用訊息翻譯"
+translationDisplayMode: "顯示方式"
+translationModeReplace: "原地替換"
+translationModeBilingual: "原文下方"
+translationTarget: "目標語言"
+translationFollowLanguage: "跟隨介面語言"
+translationCache: "快取譯文"
+translationCacheRetention: "譯文保留時間"
+translationFiveMinutes: "5 分鐘"
+translationThirtyMinutes: "30 分鐘"
+translationHour: "1 小時"
+translationDay: "24 小時"
+translationWeek: "7 天"
+translationMonth: "30 天"
+translationCacheClear: "已快取譯文"
+translationCacheCleared: "已清除譯文快取"
+translationOffline: "離線翻譯"
+translationOfflineModels: "語言模型"
+translationOfflineModelsDescription: "英語已內建為中轉語言。安裝任意語言後即可離線互譯。"
+translationOfflineNoModels: "尚未安裝語言"
+translationOfflineInstalledSummary:
+  message: "{count, plural, other {已安裝 # 種語言}} · {size}"
+translationOfflineRefresh: "重新整理語言列表"
+translationOfflineRefreshFailed: "無法重新整理語言列表"
+translationOfflineDownload: "下載"
+translationOfflineCancel: "取消下載"
+translationOfflineRemove: "刪除"
+translationOfflineRepair: "修復"
+translationOfflineDamaged: "模型檔案損壞"
+translationOfflineDownloadSize: "下載 {size}"
+translationOfflineDownloading: "下載中… {percent}%"
+translationOfflineInstallFailed: "下載失敗"
+translationOfflineRemoveFailed: "無法刪除模型"
+translationOfflineShowAll: "顯示全部語言"
+translationOfflineShowCommon: "僅顯示常用語言"
+translationOfflineSearchPlaceholder: "搜尋語言"
+translationOfflineNoMatches: "沒有匹配的語言"
+translationOfflineUnavailable: "離線模型不可用"
+translationOfflineModelSource: "模型來源"
+translationOfflineModelSourceSummary: "Mozilla Firefox (MPL-2.0)"
+translationOfflineModelProject: "專案"
+translationOfflineModelProjectName: "Mozilla Firefox Translations"
+translationOfflineModelLicense: "許可證"
+translationOfflineModelServer: "模型伺服器"
+translationOfflineCatalogServer: "目錄伺服器"
+translationOfflineCopyServer: "複製伺服器地址"
+translationOfflineCopiedServer: "已複製伺服器地址"
+translationOfflineTestModel: "測試模型"
+translationOfflineTestPlaceholder: "輸入要翻譯的文本…"
+translationOfflineSwapLanguages: "交換語言"
+translationOfflineCopyResult: "複製譯文"
+translationOfflineCopiedResult: "已複製譯文"
+translationOfflineClearInput: "清除文本"
+translationApple: "Apple 翻譯"
+translationGoogleWeb: "Google 網頁翻譯"
+translationEdge: "Microsoft Edge 翻譯"
+translationGoogleCloud: "Google Cloud 翻譯"
+translationAzure: "Azure 翻譯"
+translationDeepl: "DeepL"
+translationDeeplx: "DeepLX"
+
+translationOllama: "Ollama"
+translationLMStudio: "LM Studio"
+translationOpenAICompatible: "OpenAI 相容服務"
+translationServiceAddress: "服務地址"
+translationModelChoice: "模型"
+translationRefreshModels: "重新整理模型"
+translationCredential: "訪問金鑰"
+translationConnected: "已連線"
+translationModelsEmpty: "暫無可用模型"
+translationServiceInvalid: "請檢查服務設定"
+translationStream: "流式響應"
+translationTestConnection: "測試連線"
+translationSavedKey: "訪問金鑰已儲存"
+translationServiceSaved: "服務已儲存"
+translationService: "翻譯服務"
+translationCacheGroup: "翻譯快取"
+translationSave: "儲存"
+translationTesting: "測試中…"
+translationAPIVersion: "API 版本"
+translationProjectID: "專案 ID"
+translationRegion: "區域"
+translationResourceID: "資源 ID"
+translationQueryToken: "查詢令牌"
+translationBearerToken: "訪問令牌"
+translationKeySavedPlaceholder: "已儲存（留空則保持不變）"
+translationOptionalPlaceholder: "可選"
+translationSelectModel: "選擇模型"
+translationRoomAction: "房間翻譯"
+translationSource: "源語言"
+translationAutoDetect: "自動檢測"
+translationFollowDefault: "跟隨預設設定"
+translationAutoRoom: "始終自動翻譯此房間"
+translationRoomStart: "翻譯此房間"
+translationRoomStop: "停止翻譯"
+translationDisabledHint: "訊息翻譯尚未啟用。"
+translationOpenSettings: "開啟設定"
+translationDraftAction: "翻譯草稿"
+translationDraftCancel: "取消翻譯"
+translationDraftTo: "翻譯為 {language}"
+translationDraftTarget: "傳送目標語言"
+translationDraftFollowSource: "跟隨房間語言（{language}）"
+translationDraftOriginal: "原文：{text}"
+translationDraftRestore: "恢復原文"
+translationDraftDismiss: "關閉原文提示"
+
+loginProxyAction: 代理設定
+networkProxyGroup: 代理
+networkProxyMode: 代理模式
+networkProxyModeSystem: 跟隨系統
+networkProxyModeManual: 手動
+networkProxyModeOff: 關閉
+networkProxyDetected: 系統代理
+networkProxyRefresh: 刷新系統代理
+networkProxyDirect: 直連
+networkProxyNoneDetected: 未檢測到系統代理（直連）
+networkProxyBypassed: 已繞過（直連）
+networkProxySourceEnv: 環境變數
+networkProxySourceSystem: 系統
+networkProxySummaryWithSource: "{endpoint}（{source}）"
+networkProxyPACUnsupported: 暫不支援自動代理指令碼（PAC），當前使用直連。
+networkProxyScheme: 協議
+networkProxyHost: 主機
+networkProxyPort: 埠
+networkProxyUsername: 使用者名稱
+networkProxyPassword: 密碼
+networkProxyPasswordSaved: 已儲存（留空則保持不變）
+networkProxyClearPassword: 清除已儲存密碼
+networkProxyBypass: 繞過列表
+networkProxyBypassPlaceholder: localhost, 127.0.0.1, ::1
+networkProxyTest: 測試連線
+networkProxyTesting: 測試中…
+networkProxyApply: 應用
+networkProxyApplied: 代理設定已應用
+networkProxyConnected: "連線成功 · {latency}"
+networkProxyErrInvalid: 請檢查代理主機、埠和繞過列表
+networkProxyErrAuth: 代理認證失敗
+networkProxyErrConnect: 無法連線到代理伺服器
+networkProxyErrTimeout: 連線超時
+networkProxyErrTLS: TLS 握手失敗
+networkProxyErrUnreachable: 目標伺服器不可達
+networkProxyErrCredential: 無法將代理密碼儲存到安全儲存
+
+# Multi-account
+accountSwitcherAdd: 新增賬號
+accountSwitch: 切換賬號
+accountDuplicateToast: "{user} 已登入"
+accountSessionExpiredToast: "{user} 的會話已結束，重新登入即可繼續使用"
+reloginTitle: 重新登入
+reloginIntro: "伺服器結束了 {user} 的會話。重新登入後可以從中斷處繼續，本裝置上的訊息和金鑰都會保留。"
+reloginChecking: 正在獲取登入方式
+reloginSignIn: 登入
+reloginOtherDevice: "伺服器為這次登入新建了裝置，本裝置無法恢復。請移除該賬號後重新新增。"
+reloginOtherUser: "這是另一個賬號，請以 {user} 登入。"
+accountErrDuplicate: 該賬號已登入
+accountErrNotFound: 未找到賬號
+accountErrPendingNotReady: 賬號登入尚未完成
+loginAddAccountTitle: 新增賬號
+
+# Calls
+callHeaderAction: 通話
+callStart: 發起通話
+callJoin: 加入通話
+callInCall: 通話中
+callLeave: 離開通話
+callMute: 靜音
+callUnmute: 取消靜音
+callDevices: 音訊裝置
+callMicrophone: 麥克風
+callSpeaker: 揚聲器
+callSystemDefault: 系統預設
+callSettings: 通話設定
+callConnecting: 正在連線…
+callReconnecting: 正在重新連線…
+callRinging: 正在呼叫…
+callDeclinedBy: "{name} 拒絕了通話"
+callMembers: "{count, plural, other {# 人在通話中}}"
+callIncoming: 來電
+callIncomingFrom: "{sender} 發起了通話"
+callAnswer: 接聽
+callDecline: 拒接
+callDismiss: 關閉
+callOpenRoom: 開啟房間
+callFailedServer: "你的伺服器無法承載通話。缺少：{features}"
+callFeatureRTC: 通話
+callFeatureSticky: 持續的通話狀態
+callFeatureDelayed: 斷線自動離開
+callFailedNoSFU: 你的伺服器未提供通話服務
+callFailedNotEnabled: 此房間未開啟通話
+callFailedAudio: 無法使用麥克風
+callFailedConnection: 與通話的連線已斷開
+callNoEchoCancel: 沒有回聲消除，建議使用耳機
+callUnknownStreams: 通話中有不是房間成員的人
+callQualityGood: 連線良好
+callQualityFair: 連線不穩定
+callQualityPoor: 連線很差
+callPushToTalkHint: "按住 {key} 說話"
+callSwitchTitle: 切換通話？
+callSwitchBody: "你將離開 {room} 中的通話。"
+callSwitchConfirm: 切換
+callShowStage: 展開通話
+callHideStage: 收起通話
+callExpandStage: 放大通話檢視
+callRestoreStage: 與聊天分屏顯示
+callResizeStage: 調整通話區域高度
+callLayoutGrid: 網格檢視
+callLayoutSpotlight: 聚焦檢視
+callPin: 固定畫面
+callUnpin: 取消固定
+callScreenShareBadge: 螢幕共享
+callYou: 你
+callNotices: 通話提示
+callCameraOn: 開啟攝像頭
+callCameraOff: 關閉攝像頭
+callScreenShareStart: 共享螢幕
+callScreenShareStop: 停止共享
+callParticipantsTitle: 通話成員
+callSwitchAndAnswer: 切換並接聽
+callMuteRingtone: 靜音此次來電
+callVideoIncoming: 影片來電
+callVideoIncomingFrom: "{sender} 發起了視訊通話"
+settingsTabVoice: 語音
+settingsVoiceDevices: 裝置
+settingsVoiceMicTest: 測試麥克風
+settingsVoiceMicTestStop: 停止測試
+settingsVoiceProcessing: 語音處理
+settingsVoiceEcho: 回聲消除
+settingsVoiceNoise: 降噪
+settingsVoiceGain: 自動增益
+settingsVoiceRingtone: 來電響鈴
+settingsVoiceInputMode: 傳送方式
+settingsVoiceActivity: 語音啟用
+settingsVoicePushToTalk: 按鍵說話
+settingsVoicePTTKey: 按鍵說話快捷鍵
+settingsVoicePTTKeyPress: 請按下一個鍵
