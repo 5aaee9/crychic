@@ -6,6 +6,7 @@ package matrix
 import (
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"strconv"
 	"strings"
 
@@ -127,7 +128,7 @@ func BuildHTMLContent(html string) *event.MessageEventContent {
 
 // ParseRawMessageContent validates that args is a JSON object and returns it
 // unchanged for use as m.room.message content.
-func ParseRawMessageContent(args string) (json.RawMessage, error) {
+func ParseRawMessageContent(args string) (jsontext.Value, error) {
 	if strings.TrimSpace(args) == "" {
 		return nil, &CommandError{Kind: CmdErrUsage, Cmd: "rawmsg"}
 	}
@@ -138,7 +139,7 @@ func ParseRawMessageContent(args string) (json.RawMessage, error) {
 	if obj == nil {
 		return nil, &CommandError{Kind: CmdErrRawMsgJSON, Cmd: "rawmsg"}
 	}
-	return json.RawMessage(args), nil
+	return jsontext.Value(args), nil
 }
 
 func splitFirstArg(args string) (first, rest string) {

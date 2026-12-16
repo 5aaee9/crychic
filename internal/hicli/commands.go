@@ -9,6 +9,7 @@ package hicli
 import (
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"html"
@@ -218,7 +219,7 @@ func (h *HiClient) handleCmdMyRoomNick(ctx context.Context, roomID id.RoomID, pa
 		return fmt.Sprintf("Failed to mutate member event content: %v", err)
 	} else if content, err = sjson.DeleteBytes(content, "join_authorised_via_users_server"); err != nil {
 		return fmt.Sprintf("Failed to mutate member event content: %v", err)
-	} else if _, err = h.Client.SendStateEvent(ctx, roomID, event.StateMember, h.Account.UserID.String(), json.RawMessage(content)); err != nil {
+	} else if _, err = h.Client.SendStateEvent(ctx, roomID, event.StateMember, h.Account.UserID.String(), jsontext.Value(content)); err != nil {
 		return fmt.Sprintf("Failed to update member event: %v", err)
 	}
 	return ""
@@ -262,7 +263,7 @@ func (h *HiClient) handleCmdMyRoomAvatar(ctx context.Context, roomID id.RoomID, 
 		return fmt.Sprintf("Failed to mutate member event content: %v", err)
 	} else if content, err = sjson.DeleteBytes(content, "join_authorised_via_users_server"); err != nil {
 		return fmt.Sprintf("Failed to mutate member event content: %v", err)
-	} else if _, err = h.Client.SendStateEvent(ctx, roomID, event.StateMember, h.Account.UserID.String(), json.RawMessage(content)); err != nil {
+	} else if _, err = h.Client.SendStateEvent(ctx, roomID, event.StateMember, h.Account.UserID.String(), jsontext.Value(content)); err != nil {
 		return fmt.Sprintf("Failed to update member event: %v", err)
 	}
 	return ""
@@ -327,7 +328,7 @@ func (h *HiClient) handleCmdUnencryptedRaw(ctx context.Context, roomID id.RoomID
 }
 
 func (h *HiClient) handleCmdRawInternal(ctx context.Context, roomID id.RoomID, args rawArguments, unencrypted bool, rel *event.RelatesTo) *database.Event {
-	jsonData := json.RawMessage(exstrings.UnsafeBytes(args.JSON))
+	jsonData := jsontext.Value(exstrings.UnsafeBytes(args.JSON))
 	if !json.Valid(jsonData) {
 		return database.MakeFakeEvent(roomID, "Invalid JSON entered")
 	}

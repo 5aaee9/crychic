@@ -6,6 +6,7 @@ package rtcwire
 import (
 	"cmp"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"math"
 	"strings"
@@ -145,7 +146,7 @@ func ParseRoomState(sender, stateKey string, originMS, nowMS int64, content []by
 
 // EncodeJoin writes a per-device voice membership. On refresh preserve createdMS
 // and extend ttlMS relative to that original timestamp. Use zero createdMS on first join.
-func EncodeJoin(sender, device, roomID, serviceURL, mediaURL, focusSelection string, createdMS, ttlMS int64) (json.RawMessage, error) {
+func EncodeJoin(sender, device, roomID, serviceURL, mediaURL, focusSelection string, createdMS, ttlMS int64) (jsontext.Value, error) {
 	if sender == "" || device == "" || roomID == "" || (serviceURL == "" && mediaURL == "") || createdMS < 0 || ttlMS <= 0 || ttlMS > math.MaxInt64-createdMS {
 		return nil, errors.New("invalid room call membership")
 	}
@@ -157,7 +158,7 @@ func EncodeJoin(sender, device, roomID, serviceURL, mediaURL, focusSelection str
 	return json.Marshal(membership{Application: "m.call", Scope: "m.room", DeviceID: device, MemberID: Identity(sender, device), Intent: "audio", Created: createdMS, Expires: &ttlMS, Active: activeFocus{Type: "livekit", Selection: selection}, Preferred: []Focus{focus}})
 }
 
-func EncodeLeave() json.RawMessage { return json.RawMessage("{}") }
+func EncodeLeave() jsontext.Value { return jsontext.Value("{}") }
 
 // IsRoomStateLeave reports whether a room-state call member event is an explicit
 // leave for a room-wide call (empty JSON object or empty memberships array).

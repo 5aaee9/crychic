@@ -9,6 +9,7 @@ package hicli
 import (
 	"context"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"strconv"
@@ -680,7 +681,7 @@ func (h *HiClient) actuallySend(
 			return
 		}
 	}
-	var sendContent json.RawMessage
+	var sendContent jsontext.Value
 	if dbEvt.Decrypted != nil && len(dbEvt.Content) <= 2 {
 		var encryptedContent *event.EncryptedEventContent
 		encryptedContent, err = h.Encrypt(ctx, room, evtType, dbEvt.Decrypted)
