@@ -8,7 +8,8 @@
 package profiling
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"os"
 	"path/filepath"
@@ -179,7 +180,7 @@ type Meta struct {
 }
 
 func (r *Recorder) writeMeta(rec string, stopped time.Time) error {
-	raw, err := json.MarshalIndent(Meta{Started: r.started, Stopped: stopped, Kinds: r.kinds}, "", "  ")
+	raw, err := json.Marshal(Meta{Started: r.started, Stopped: stopped, Kinds: r.kinds}, jsontext.WithIndent("  "), json.Deterministic(true))
 	if err != nil {
 		return err
 	}
@@ -202,7 +203,7 @@ func writeMemory(dir string) error {
 	for _, s := range samples {
 		values[s.Name] = s.Value.Uint64()
 	}
-	raw, err := json.MarshalIndent(values, "", "  ")
+	raw, err := json.Marshal(values, jsontext.WithIndent("  "), json.Deterministic(true))
 	if err != nil {
 		return err
 	}

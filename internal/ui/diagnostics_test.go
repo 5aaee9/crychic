@@ -5,7 +5,7 @@ package ui
 
 import (
 	"archive/zip"
-	"encoding/json"
+	"encoding/json/v2"
 	"io"
 	"os"
 	"path/filepath"

@@ -9,7 +9,8 @@ import (
 	"crychic/internal/matrix"
 	"crychic/internal/msc"
 	"crychic/internal/state"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
@@ -77,7 +78,7 @@ func (a *App) openMessageProperties(m *state.Message) {
 			"type":     evtType,
 			"content":  content,
 		}
-		b, _ := json.MarshalIndent(fallback, "", "  ")
+		b, _ := json.Marshal(fallback, jsontext.WithIndent("  "), json.Deterministic(true))
 		src = &matrix.MessageSource{
 			EventID:      m.EventID,
 			RoomID:       m.RoomID,
