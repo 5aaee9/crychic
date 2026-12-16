@@ -19,83 +19,11 @@ import (
 	"maunium.net/go/mautrix"
 
 	"crychic/internal/backoff"
+	"crychic/internal/connstate"
 	"crychic/internal/netfault"
 	"crychic/internal/netproxy"
 	"crychic/internal/state"
 )
-
-// ConnState is the account's connection as the user sees it.
-type ConnState uint8
-
-const (
-	ConnInitializing ConnState = iota
-	ConnConnecting
-	ConnCatchingUp
-	ConnOnline
-	ConnOffline
-	ConnServerError
-	ConnAccountError
-)
-
-// Trouble reports whether the state needs the user's attention.
-func (c ConnState) Trouble() bool {
-	return c == ConnOffline || c == ConnServerError || c == ConnAccountError
-}
-
-// ConnProblem narrows a failing state down to its cause.
-type ConnProblem uint8
-
-const (
-	ProblemNone ConnProblem = iota
-	ProblemNoNetwork
-	ProblemTimeout
-	ProblemCertificate
-	ProblemRateLimited
-	ProblemServerDown
-	ProblemSessionEnded
-	ProblemAccountLocked
-	ProblemAccountSuspended
-	ProblemUnknown
-	// ProblemCaptivePortal: the network wants the user to sign in first.
-	ProblemCaptivePortal
-	ProblemProxy
-)
-
-// classifySyncError maps a sync error to the state and cause the user cares
-// about. The sync status event carries the error only as text, so the
-// error codes and the standard library's messages are matched in it.
-func classifySyncError(text string) (ConnState, ConnProblem) {
-	has := func(subs ...string) bool {
-		for _, sub := range subs {
-			if strings.Contains(text, sub) {
-				return true
-			}
-		}
-		return false
-	}
-	switch {
-	case has("M_UNKNOWN_TOKEN", "M_MISSING_TOKEN", "invalid_grant"):
-		return ConnAccountError, ProblemSessionEnded
-	case has("M_USER_LOCKED"):
-		return ConnAccountError, ProblemAccountLocked
-	case has("M_USER_SUSPENDED", "M_USER_DEACTIVATED"):
-		return ConnAccountError, ProblemAccountSuspended
-	case has("M_LIMIT_EXCEEDED", "HTTP 429"):
-		return ConnServerError, ProblemRateLimited
-	case netproxy.IsProxyErrorText(text):
-		return ConnOffline, ProblemProxy
-	case has("x509:", "tls: failed to verify", "certificate"):
-		return ConnServerError, ProblemCertificate
-	case has("Client.Timeout", "timeout awaiting", "i/o timeout", "deadline exceeded", "TLS handshake timeout"):
-		return ConnOffline, ProblemTimeout
-	case has("no such host", "connection refused", "network is unreachable", "no route to host",
-		"connection reset", "dial tcp", "dial udp", "EOF", "server misbehaving", "broken pipe"):
-		return ConnOffline, ProblemNoNetwork
-	case has("HTTP 5", "M_UNKNOWN", "invalid character", "failed to parse", "unexpected end of JSON"):
-		return ConnServerError, ProblemServerDown
-	}
-	return ConnServerError, ProblemUnknown
-}
 
 const (
 	// netSampleEvery is how often throughput and latency are sampled into
@@ -328,8 +256,8 @@ func (m *netMeter) meterClient(c *http.Client) {
 
 // NetStatus is a snapshot of the connection for the status pane.
 type NetStatus struct {
-	State     ConnState
-	Problem   ConnProblem
+	State     connstate.State
+	Problem   connstate.Problem
 	NextRetry time.Time
 	// RetryWait is the whole wait NextRetry ends.
 	RetryWait time.Duration
@@ -385,45 +313,45 @@ func (s *Service) NetStatus() NetStatus {
 
 // ConnState reports the connection's state and cause without the figures,
 // cheap enough for the always visible indicator.
-func (s *Service) ConnState() (ConnState, ConnProblem) {
+func (s *Service) ConnState() (connstate.State, connstate.Problem) {
 	if s == nil || s.store == nil {
-		return ConnInitializing, ProblemNone
+		return connstate.Initializing, connstate.ProblemNone
 	}
 	var acc state.AccountState
 	s.store.WithRLock(func(st *state.Store) { acc = st.Account })
 	return s.connState(acc)
 }
 
-func (s *Service) connState(acc state.AccountState) (ConnState, ConnProblem) {
+func (s *Service) connState(acc state.AccountState) (connstate.State, connstate.Problem) {
 	switch {
 	case s.sessionEnded.Load():
-		return ConnAccountError, ProblemSessionEnded
+		return connstate.AccountError, connstate.ProblemSessionEnded
 	case s.net != nil && s.net.systemOffline.Load():
-		return ConnOffline, ProblemNone
+		return connstate.Offline, connstate.ProblemNone
 	case s.net != nil && s.net.startFailure() != "":
-		return s.net.locate(classifySyncError(s.net.startFailure()))
+		return s.net.locate(connstate.Classify(s.net.startFailure()))
 	case s.net != nil && s.net.syncOverdue():
-		return s.net.locate(ConnOffline, ProblemTimeout)
+		return s.net.locate(connstate.Offline, connstate.ProblemTimeout)
 	case !acc.Initialized:
-		return ConnInitializing, ProblemNone
+		return connstate.Initializing, connstate.ProblemNone
 	case !acc.LoggedIn:
-		return ConnAccountError, ProblemSessionEnded
+		return connstate.AccountError, connstate.ProblemSessionEnded
 	case acc.SyncStatus.Failing():
-		return s.net.locate(classifySyncError(acc.SyncError))
+		return s.net.locate(connstate.Classify(acc.SyncError))
 	case s.net != nil && s.net.catchingUp.Load():
-		return ConnCatchingUp, ProblemNone
+		return connstate.CatchingUp, connstate.ProblemNone
 	case acc.SyncStatus == state.SyncOK:
 		// Sliding sync answers in batches; the account is not caught up
 		// until the whole room list has arrived.
 		if _, _, loading := s.RoomListProgress(); loading {
-			return ConnCatchingUp, ProblemNone
+			return connstate.CatchingUp, connstate.ProblemNone
 		}
-		return ConnOnline, ProblemNone
+		return connstate.Online, connstate.ProblemNone
 	case s.client != nil && s.client.Account != nil && s.client.Account.NextBatch == "" && acc.Verified:
 		// The first sync downloads the whole account before it answers.
-		return ConnCatchingUp, ProblemNone
+		return connstate.CatchingUp, connstate.ProblemNone
 	default:
-		return ConnConnecting, ProblemNone
+		return connstate.Connecting, connstate.ProblemNone
 	}
 }
 
@@ -702,15 +630,15 @@ func probeInternet(ctx context.Context, c *http.Client, url string) internetStat
 
 // locate narrows down a failure to reach the server with the last
 // connectivity check: with the internet up, it is the server's problem.
-func (m *netMeter) locate(state ConnState, problem ConnProblem) (ConnState, ConnProblem) {
-	if m == nil || state != ConnOffline || problem == ProblemProxy {
+func (m *netMeter) locate(state connstate.State, problem connstate.Problem) (connstate.State, connstate.Problem) {
+	if m == nil || state != connstate.Offline || problem == connstate.ProblemProxy {
 		return state, problem
 	}
 	switch internetState(m.internet.Load()) {
 	case internetUp:
-		return ConnServerError, problem
+		return connstate.ServerError, problem
 	case internetPortal:
-		return ConnOffline, ProblemCaptivePortal
+		return connstate.Offline, connstate.ProblemCaptivePortal
 	}
 	return state, problem
 }

@@ -18,6 +18,7 @@ import (
 
 	"crychic/internal/cache"
 	"crychic/internal/config"
+	"crychic/internal/connstate"
 	"crychic/internal/netproxy"
 	"crychic/internal/secretstore"
 	"crychic/internal/state"
@@ -42,7 +43,7 @@ type AccountSummary struct {
 	LoggedIn         bool
 	Verified         bool
 	SyncStatus       state.SyncStatus
-	ConnState        ConnState
+	ConnState        connstate.State
 	Presence         state.PresenceState
 	UnreadHighlights int
 	UnreadNotifs     int

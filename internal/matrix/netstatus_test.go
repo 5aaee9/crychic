@@ -19,40 +19,10 @@ import (
 
 	"crychic/internal/backoff"
 	"crychic/internal/config"
+	"crychic/internal/connstate"
 	"crychic/internal/netproxy"
 	"crychic/internal/state"
 )
-
-func TestClassifySyncError(t *testing.T) {
-	cases := []struct {
-		text    string
-		state   ConnState
-		problem ConnProblem
-	}{
-		{`Get "https://example.org/_matrix/client/v3/sync": dial tcp: lookup example.org: no such host`, ConnOffline, ProblemNoNetwork},
-		{`Get "https://example.org/_matrix/client/v3/sync": dial tcp 192.0.2.1:443: connect: connection refused`, ConnOffline, ProblemNoNetwork},
-		{`Get "https://example.org/_matrix/client/v3/sync": net/http: timeout awaiting response headers`, ConnOffline, ProblemTimeout},
-		{`Get "https://example.org/_matrix/client/v3/sync": tls: failed to verify certificate: x509: certificate signed by unknown authority`, ConnServerError, ProblemCertificate},
-		{"HTTP 407", ConnOffline, ProblemProxy},
-		{"proxyconnect tcp: i/o timeout", ConnOffline, ProblemProxy},
-		{"socks connect tcp: connection refused", ConnOffline, ProblemProxy},
-		{"SOCKS5: username/password authentication failed", ConnOffline, ProblemProxy},
-		{`M_LIMIT_EXCEEDED (HTTP 429): Too Many Requests`, ConnServerError, ProblemRateLimited},
-		{`failed to GET /_matrix/client/v3/sync (HTTP 502): Bad Gateway`, ConnServerError, ProblemServerDown},
-		{`M_UNKNOWN_TOKEN (HTTP 401): Invalid access token`, ConnAccountError, ProblemSessionEnded},
-		{`failed to refresh access token: failed to POST /oauth2/token (HTTP 502)`, ConnServerError, ProblemServerDown},
-		{`failed to refresh access token: invalid_grant (HTTP 400): token revoked`, ConnAccountError, ProblemSessionEnded},
-		{`M_USER_LOCKED (HTTP 401): This account has been locked`, ConnAccountError, ProblemAccountLocked},
-		{`M_USER_SUSPENDED (HTTP 403): This account has been suspended`, ConnAccountError, ProblemAccountSuspended},
-		{`something nobody has seen before`, ConnServerError, ProblemUnknown},
-	}
-	for _, c := range cases {
-		state, problem := classifySyncError(c.text)
-		if state != c.state || problem != c.problem {
-			t.Errorf("classifySyncError(%q) = %v, %v; want %v, %v", c.text, state, problem, c.state, c.problem)
-		}
-	}
-}
 
 func TestNetMeterCountsTraffic(t *testing.T) {
 	body := strings.Repeat("x", 10_000)
@@ -229,14 +199,14 @@ func TestProbeInternet(t *testing.T) {
 	}
 
 	m.internet.Store(uint32(internetUp))
-	if s, p := m.locate(ConnOffline, ProblemProxy); s != ConnOffline || p != ProblemProxy {
+	if s, p := m.locate(connstate.Offline, connstate.ProblemProxy); s != connstate.Offline || p != connstate.ProblemProxy {
 		t.Errorf("proxy failure: %v, %v", s, p)
 	}
-	if s, p := m.locate(ConnOffline, ProblemTimeout); s != ConnServerError || p != ProblemTimeout {
+	if s, p := m.locate(connstate.Offline, connstate.ProblemTimeout); s != connstate.ServerError || p != connstate.ProblemTimeout {
 		t.Errorf("internet up: %v, %v", s, p)
 	}
 	m.internet.Store(uint32(internetDown))
-	if s, p := m.locate(ConnOffline, ProblemTimeout); s != ConnOffline || p != ProblemTimeout {
+	if s, p := m.locate(connstate.Offline, connstate.ProblemTimeout); s != connstate.Offline || p != connstate.ProblemTimeout {
 		t.Errorf("internet down: %v, %v", s, p)
 	}
 }
@@ -331,11 +301,11 @@ func TestNetworkChangeAndResume(t *testing.T) {
 
 	s.net.failures.Store(4)
 	s.SetNetworkOnline(false)
-	if state, _ := s.ConnState(); state != ConnOffline {
+	if state, _ := s.ConnState(); state != connstate.Offline {
 		t.Fatalf("no route: %v, want offline", state)
 	}
 	s.SetNetworkOnline(true)
-	if state, _ := s.ConnState(); state != ConnOnline {
+	if state, _ := s.ConnState(); state != connstate.Online {
 		t.Fatalf("route back: %v, want online", state)
 	}
 	if s.net.failures.Load() != 0 {

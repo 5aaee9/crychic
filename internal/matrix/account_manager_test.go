@@ -14,6 +14,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/connstate"
 	"crychic/internal/hicli/database"
 	"crychic/internal/state"
 )
@@ -318,7 +319,7 @@ func TestAccountManagerSessionExpiredKeepsAccount(t *testing.T) {
 	if !b.Service.sessionEnded.Load() || !b.Service.client.IsLoggedIn() {
 		t.Fatal("the ended session was not kept for signing in again")
 	}
-	if state, problem := b.Service.ConnState(); state != ConnAccountError || problem != ProblemSessionEnded {
+	if state, problem := b.Service.ConnState(); state != connstate.AccountError || problem != connstate.ProblemSessionEnded {
 		t.Fatalf("ConnState() = %v, %v; want account error, session ended", state, problem)
 	}
 	// A second token error from another caller does not notify again.
