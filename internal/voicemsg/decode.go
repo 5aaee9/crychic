@@ -131,10 +131,10 @@ func WAVWaveform(r io.Reader) (Result, error) {
 		if n >= 2 {
 			levels = append(levels, rms(pcm[:n/2]))
 		}
-		read += n / 2
 		if err != nil {
-			break
+			return Result{}, err
 		}
+		read += n / 2
 	}
 	d := time.Duration(samples) * time.Second / PlaybackRate
 	return Result{Duration: d, Waveform: Waveform(levels, waveformPoints(d))}, nil
