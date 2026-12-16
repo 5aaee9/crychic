@@ -1691,6 +1691,15 @@ detailsGuestAccess: Guest Access
 detailsFederation: Federation
 detailsFederationEnabled: Enabled
 detailsFederationDisabled: Disabled (local server only)
+detailsPolicyServer: Policy Server
+policyServerPlaceholder: example.org
+policyServerTurnOff: Turn Off Policy Server
+policyServerSet: "Policy server set to {server}"
+policyServerRemoved: Policy server turned off
+policyServerInvalidName: "Enter a server name, such as example.org"
+policyServerNotFound: "{server} is not a policy server"
+policyServerSetFailed: "Could not set the policy server: {err}"
+policyServerRemoveFailed: "Could not turn off the policy server: {err}"
 detailsAccessPrivacy: Access & Privacy
 detailsPermissions: Permissions
 permGroupActions: Actions

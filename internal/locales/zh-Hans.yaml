@@ -1529,6 +1529,15 @@ detailsGuestAccess: 访客访问
 detailsFederation: 联邦
 detailsFederationEnabled: 已启用
 detailsFederationDisabled: 已禁用（仅本地服务器）
+detailsPolicyServer: 策略服务器
+policyServerPlaceholder: example.org
+policyServerTurnOff: 关闭策略服务器
+policyServerSet: "已将策略服务器设为 {server}"
+policyServerRemoved: 已关闭策略服务器
+policyServerInvalidName: "请输入服务器名称，例如 example.org"
+policyServerNotFound: "{server} 不是策略服务器"
+policyServerSetFailed: "无法设置策略服务器：{err}"
+policyServerRemoveFailed: "无法关闭策略服务器：{err}"
 detailsAccessPrivacy: 访问与隐私
 detailsPermissions: 权限
 permGroupActions: 操作权限

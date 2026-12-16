@@ -1106,6 +1106,11 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						return locales.DetailsFederationEnabled(cx)
 					}, nil, nil))
 				}
+				if !d.Unjoined && !isLeft {
+					if row := a.policyServerRow(cx, d, rs.caps.CanSetPolicyServer && !privateChat); row != nil {
+						accessRows = append(accessRows, row)
+					}
+				}
 				if len(accessRows) > 0 {
 					pages[detailsPageAccess] = []core.Node{a.adwPreferencesGroupFunc(cx, nil, nil, accessRows...)}
 					var subtitle func() string

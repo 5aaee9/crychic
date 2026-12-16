@@ -70,6 +70,8 @@ type roomSettingsTestHooks struct {
 	setRoomTopic      func(ctx context.Context, roomID id.RoomID, topic string) error
 	getPowerLevels    func(id.RoomID) matrix.RoomPowerLevelsSnapshot
 	updatePowerLevels func(ctx context.Context, roomID id.RoomID, patch matrix.RoomPowerLevelsPatch) error
+	setPolicyServer   func(ctx context.Context, roomID id.RoomID, server string) (matrix.RoomPolicyServer, error)
+	unsetPolicyServer func(ctx context.Context, roomID id.RoomID) error
 }
 
 func (a *App) buildRoomSettingsSections(
