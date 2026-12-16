@@ -174,7 +174,7 @@ func TestTranslationSettingsOfflineModelsInstallSearchRepairAndRemove(t *testing
 
 	// Zero-config connection test reports missing model before download.
 	ui.Press("id:translation-zero-config-test")
-	settleTranslation(t, ui, "text:Download the translation model")
+	settleTranslation(t, ui, "text:Please download the translation model")
 
 	// Install Japanese bidirectional pack.
 	ui.Press("id:offline-model-download-ja")
@@ -253,7 +253,7 @@ func TestMessageTranslationMissingModelOpensSettingsServiceSubpage(t *testing.T)
 	translator.results <- ""
 
 	settleTranslation(t, ui, "id:translation-error-open-settings")
-	ui.Find("text:Download the translation model")
+	ui.Find("text:Please download the translation model")
 
 	// Clicking Open settings jumps straight to general > translation > translation-service.
 	ui.Press("id:translation-error-open-settings")
