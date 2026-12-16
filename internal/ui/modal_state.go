@@ -35,6 +35,8 @@ type modalState struct {
 	settingsReveal *core.Signal[string]
 	// changePasswordOpen is true while the password dialog is open.
 	changePasswordOpen *core.Signal[bool]
+	// reloginOpen is true while the sign-in-again dialog is open.
+	reloginOpen *core.Signal[bool]
 	// deactivateOpen is true while the account deactivation dialog is open.
 	deactivateOpen *core.Signal[bool]
 	// logoutAllOpen is true while the dialog that signs every session out is open.
@@ -141,6 +143,7 @@ func newModalState(cx *core.Scope) modalState {
 	a.threePID = newThreePIDState(cx)
 	a.identityServer = newIdentityServerState(cx)
 	a.changePasswordOpen = core.NewSignal(cx, false)
+	a.reloginOpen = core.NewSignal(cx, false)
 	a.deactivateOpen = core.NewSignal(cx, false)
 	a.logoutAllOpen = core.NewSignal(cx, false)
 	return a
@@ -190,6 +193,7 @@ func (a *App) accountDialogs(cx *core.Scope) core.Node {
 		a.serverDetailsDialog(cx),
 		a.imageLightboxDialog(cx),
 		a.changePasswordDialog(cx),
+		a.reloginDialog(cx),
 		a.addThreePIDDialog(cx),
 		a.removeThreePIDDialog(cx),
 		a.bindThreePIDDialog(cx),

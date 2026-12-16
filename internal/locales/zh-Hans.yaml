@@ -184,12 +184,14 @@ connProblemCertificate: 服务器证书不可信
 connProblemRateLimited: 请求过于频繁
 connProblemAccountLocked: 账号已锁定
 connProblemAccountSuspended: 账号已停用
+connProblemSessionEnded: 服务器结束了会话
 connProblemCaptivePortal: 需要登录此网络
 connProblemProxy: 代理连接失败
 connRetryIn: "{seconds, plural, other {# 秒}}"
 connCatchingUpRooms: "{count, plural, other {# 个房间}}"
 connRetryNow: 重试
 connOpenAccount: 账号
+connSignInAgain: 重新登录
 connLatency: 延迟
 connTraffic: 流量
 connMeasuring: 正在测量
@@ -2291,6 +2293,12 @@ accountSwitcherAdd: 添加账号
 accountSwitch: 切换账号
 accountDuplicateToast: "{user} 已登录"
 accountSessionExpiredToast: "{user} 的会话已结束，重新登录即可继续使用"
+reloginTitle: 重新登录
+reloginIntro: "服务器结束了 {user} 的会话。重新登录后可以从中断处继续，本设备上的消息和密钥都会保留。"
+reloginChecking: 正在获取登录方式
+reloginSignIn: 登录
+reloginOtherDevice: "服务器为这次登录新建了设备，本设备无法恢复。请移除该账号后重新添加。"
+reloginOtherUser: "这是另一个账号，请以 {user} 登录。"
 accountErrDuplicate: 该账号已登录
 accountErrNotFound: 未找到账号
 accountErrPendingNotReady: 账号登录尚未完成

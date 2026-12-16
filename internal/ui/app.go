@@ -237,6 +237,7 @@ type App struct {
 	// botCommandsFn replaces matrix.Service.BotCommands in tests.
 	botCommandsFn       func(id.RoomID) []matrix.BotCommand
 	changePasswordFn    func(ctx context.Context, newPassword string, logoutDevices bool, auth *matrix.UIAuth) error
+	reloginOverride     reloginService
 	deactivateAccountFn func(ctx context.Context, erase bool, auth *matrix.UIAuth) error
 	// logoutAllFn replaces matrix.Service.LogoutAll in tests.
 	logoutAllFn func(ctx context.Context) error

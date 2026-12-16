@@ -291,12 +291,14 @@ connProblemCertificate: Server's certificate untrusted
 connProblemRateLimited: Too many requests
 connProblemAccountLocked: Account locked
 connProblemAccountSuspended: Account suspended
+connProblemSessionEnded: Session ended by the server
 connProblemCaptivePortal: Sign in to this network
 connProblemProxy: Proxy connection failed
 connRetryIn: "{seconds, plural, one {#s} other {#s}}"
 connCatchingUpRooms: "{count, plural, one {# room} other {# rooms}}"
 connRetryNow: Retry
 connOpenAccount: Account
+connSignInAgain: Sign In Again
 connLatency: Latency
 connTraffic: Traffic
 connMeasuring: Measuring
@@ -2515,6 +2517,12 @@ accountSwitcherAdd: Add Account
 accountSwitch: Switch Account
 accountDuplicateToast: "{user} is already signed in"
 accountSessionExpiredToast: "The session for {user} ended. Sign in again to keep using it."
+reloginTitle: Sign In Again
+reloginIntro: "The server ended the session for {user}. Sign in again to carry on where you left off. Messages and keys on this device are kept."
+reloginChecking: Checking how to sign in
+reloginSignIn: Sign In
+reloginOtherDevice: "The server opened a new device instead of this one, so this device cannot be restored. Remove the account and add it again."
+reloginOtherUser: "That is a different account. Sign in as {user}."
 accountErrDuplicate: This account is already signed in
 accountErrNotFound: Account not found
 accountErrPendingNotReady: Account sign-in is not complete

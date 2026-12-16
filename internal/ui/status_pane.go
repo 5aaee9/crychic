@@ -72,6 +72,8 @@ func connProblemText(cx *core.Scope, s matrix.ConnState, p matrix.ConnProblem) s
 		return locales.ConnProblemAccountLocked(cx)
 	case matrix.ProblemAccountSuspended:
 		return locales.ConnProblemAccountSuspended(cx)
+	case matrix.ProblemSessionEnded:
+		return locales.ConnProblemSessionEnded(cx)
 	}
 	// The internet works, so name how the server fails.
 	if s == matrix.ConnServerError {
@@ -270,12 +272,21 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() mat
 				Then: func(cx *core.Scope) core.Node { return a.connRetry(cx, st, now.Get) },
 			},
 			core.Show{
-				When: func() bool { return conn() == matrix.ConnAccountError },
+				When: func() bool { return conn() == matrix.ConnAccountError && !a.sessionEnded() },
 				Then: func(cx *core.Scope) core.Node {
 					return a.adwCompactButton(cx, func() string { return locales.ConnOpenAccount(cx) }, adwButtonRegular, func() {
 						open.Set(false)
 						a.openSettingsTab("profile")
 					})
+				},
+			},
+			core.Show{
+				When: a.sessionEnded,
+				Then: func(cx *core.Scope) core.Node {
+					return withTestID(a.adwCompactButton(cx, func() string { return locales.ConnSignInAgain(cx) }, adwButtonSuggested, func() {
+						open.Set(false)
+						a.reloginOpen.Set(true)
+					}), "conn-sign-in-again")
 				},
 			},
 		},
