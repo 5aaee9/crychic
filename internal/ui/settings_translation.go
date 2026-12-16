@@ -264,12 +264,12 @@ func (s *settingsState) translationServicePage(cx *core.Scope) core.Node {
 													}
 												},
 											},
-											core.Icon{
+											adwRowTrailingIcon(core.Icon{
 												SVG: lucide.ChevronDown(),
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 15, Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
+													return core.Style{FontSize: 15, Color: a.roles().TextSecondary}
 												},
-											},
+											}),
 										},
 									},
 									providerItems...,
