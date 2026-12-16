@@ -2514,7 +2514,7 @@ networkProxyErrCredential: Could not save proxy password in secure storage
 accountSwitcherAdd: Add Account
 accountSwitch: Switch Account
 accountDuplicateToast: "{user} is already signed in"
-accountSessionExpiredToast: "Signed out of {user} because the session expired"
+accountSessionExpiredToast: "The session for {user} ended. Sign in again to keep using it."
 accountErrDuplicate: This account is already signed in
 accountErrNotFound: Account not found
 accountErrPendingNotReady: Account sign-in is not complete

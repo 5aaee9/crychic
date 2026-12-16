@@ -262,7 +262,7 @@ func (s *Service) Start(ctx context.Context) error {
 	s.preloadStoredCrossSigningSecrets(ctx)
 	if err := s.startClient(ctx); err != nil {
 		if errors.Is(err, mautrix.MUnknownToken) || errors.Is(err, mautrix.ErrOAuthInvalidGrant) {
-			s.log.Warn().Err(err).Msg("Stored session token is no longer valid, logging out")
+			s.log.Warn().Err(err).Msg("Stored session token is no longer valid")
 			return s.handleSessionExpired(ctx)
 		}
 		if s.client.Account != nil && s.awaitingSecrets(ctx) {

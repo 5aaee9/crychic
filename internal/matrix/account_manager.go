@@ -297,19 +297,16 @@ func (m *AccountManager) openSession(ctx context.Context, accountID string, migr
 
 func (m *AccountManager) attach(s *AccountSession) {
 	s.Service.SetNotificationHandler(accountNotifications{m, s})
-	s.Service.SetSessionExpiredHandler(func(ctx context.Context, _ id.UserID) error {
-		// hicli may be calling from sync itself. Stop must wait on a different goroutine.
+	s.Service.SetSessionExpiredHandler(func(_ context.Context, user id.UserID) error {
+		// The account and its data stay; the user is asked to sign in again.
+		// hicli may be calling from sync itself, so notify on another goroutine.
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		if m.stopped {
+		if m.stopped || m.onSessionExpired == nil {
 			return nil
 		}
-		m.wg.Go(func() {
-			_, err := m.removeAccount(context.WithoutCancel(ctx), s.ID, true)
-			if !errors.Is(err, ErrAccountNotFound) {
-				m.warn(err)
-			}
-		})
+		fn := m.onSessionExpired
+		m.wg.Go(func() { fn(s.ID, user) })
 		return nil
 	})
 }
@@ -617,10 +614,10 @@ func (m *AccountManager) CommitPendingAccount() (*AccountSession, error) {
 }
 
 func (m *AccountManager) LogoutAccount(ctx context.Context, accountID string) (string, error) {
-	return m.removeAccount(ctx, accountID, false)
+	return m.removeAccount(ctx, accountID)
 }
 
-func (m *AccountManager) removeAccount(ctx context.Context, accountID string, expired bool) (string, error) {
+func (m *AccountManager) removeAccount(ctx context.Context, accountID string) (string, error) {
 	m.mu.Lock()
 	s := m.sessionLocked(accountID)
 	prev := m.registry.ActiveAccountID
@@ -638,16 +635,10 @@ func (m *AccountManager) removeAccount(ctx context.Context, accountID string, ex
 	}
 	m.sessions = slices.Delete(m.sessions, i, i+1)
 	m.budgetsLocked()
-	fn := m.onSessionExpired
 	next := reg.ActiveAccountID
 	m.mu.Unlock()
-	user := s.account().UserID
 	m.activeChanged(prev, next)
-	err := m.destroy(ctx, s)
-	if expired && fn != nil {
-		fn(accountID, user)
-	}
-	return next, err
+	return next, m.destroy(ctx, s)
 }
 
 func (m *AccountManager) destroy(ctx context.Context, s *AccountSession) error {

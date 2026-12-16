@@ -2290,7 +2290,7 @@ networkProxyErrCredential: 无法将代理密码保存到安全存储
 accountSwitcherAdd: 添加账号
 accountSwitch: 切换账号
 accountDuplicateToast: "{user} 已登录"
-accountSessionExpiredToast: "{user} 会话已失效，已退出登录"
+accountSessionExpiredToast: "{user} 的会话已结束，重新登录即可继续使用"
 accountErrDuplicate: 该账号已登录
 accountErrNotFound: 未找到账号
 accountErrPendingNotReady: 账号登录尚未完成

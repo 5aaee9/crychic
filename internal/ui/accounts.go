@@ -152,10 +152,10 @@ func (a *App) BindAccountManager(mgr *matrix.AccountManager) {
 			}
 		})
 	})
-	mgr.SetOnSessionExpired(func(accountID string, userID id.UserID) {
+	mgr.SetOnSessionExpired(func(_ string, userID id.UserID) {
+		// The account stays with its data; the status pane offers to sign in again.
 		a.postToRoot(func(cx *core.Scope) {
-			delete(a.workspaces, accountID)
-			a.reconcileActiveSession()
+			a.rev.Update(func(n uint64) uint64 { return n + 1 })
 			label := string(userID)
 			if label == "" {
 				label = locales.CommonUser(cx)

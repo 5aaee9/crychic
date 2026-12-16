@@ -57,6 +57,9 @@ type Service struct {
 	// netWatchers counts the open panes that want live figures.
 	net         *netMeter
 	netWatchers atomic.Int32
+	// sessionEnded is set when the server stops accepting this account's
+	// token; the account keeps its data until the user signs in again.
+	sessionEnded atomic.Bool
 
 	media    *MediaManager
 	verifier *verifier
@@ -351,8 +354,14 @@ func (s *Service) handleSessionExpired(ctx context.Context) error {
 	s.mu.Lock()
 	fn := s.onSessionExpired
 	s.mu.Unlock()
-	if fn != nil {
-		return fn(ctx, userID)
+	if fn == nil {
+		// A sign-in still in progress has nothing worth keeping.
+		return s.Logout(ctx)
 	}
-	return s.Logout(ctx)
+	if !s.sessionEnded.CompareAndSwap(false, true) {
+		return nil
+	}
+	s.log.Warn().Msg("Server ended the session, keeping local data until the user signs in again")
+	s.notify()
+	return fn(ctx, userID)
 }

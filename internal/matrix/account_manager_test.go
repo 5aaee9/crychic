@@ -277,7 +277,7 @@ func TestAccountManagerNotificationRoutingAndTotalBadge(t *testing.T) {
 	}
 }
 
-func TestAccountManagerSessionExpiredTriggersCleanupAndCallback(t *testing.T) {
+func TestAccountManagerSessionExpiredKeepsAccount(t *testing.T) {
 	m, _ := loadedAccounts(t)
 	b := m.Session("b")
 	done := make(chan bool, 1)
@@ -295,11 +295,28 @@ func TestAccountManagerSessionExpiredTriggersCleanupAndCallback(t *testing.T) {
 	}
 	select {
 	case ok := <-done:
-		if !ok || m.Session("b") != nil || m.ActiveAccountID() != "a" || m.AccountCount() != 1 {
-			t.Fatal("wrong account removed")
+		if !ok {
+			t.Fatal("callback got the wrong account")
 		}
-		checkAccountRemoved(t, b)
 	case <-time.After(5 * time.Second):
 		t.Fatal("expiration deadlocked")
+	}
+	if m.Session("b") != b || m.AccountCount() != 2 {
+		t.Fatal("the account was removed when its session ended")
+	}
+	if !b.Service.sessionEnded.Load() || !b.Service.client.IsLoggedIn() {
+		t.Fatal("the ended session was not kept for signing in again")
+	}
+	if state, problem := b.Service.ConnState(); state != ConnAccountError || problem != ProblemSessionEnded {
+		t.Fatalf("ConnState() = %v, %v; want account error, session ended", state, problem)
+	}
+	// A second token error from another caller does not notify again.
+	if err := b.Service.client.LogoutFunc(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-done:
+		t.Fatal("the same ended session was reported twice")
+	case <-time.After(100 * time.Millisecond):
 	}
 }

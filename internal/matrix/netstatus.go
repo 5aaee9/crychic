@@ -396,6 +396,8 @@ func (s *Service) ConnState() (ConnState, ConnProblem) {
 
 func (s *Service) connState(acc state.AccountState) (ConnState, ConnProblem) {
 	switch {
+	case s.sessionEnded.Load():
+		return ConnAccountError, ProblemSessionEnded
 	case s.net != nil && s.net.systemOffline.Load():
 		return ConnOffline, ProblemNone
 	case s.net != nil && s.net.startFailure() != "":
