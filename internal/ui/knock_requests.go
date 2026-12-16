@@ -292,9 +292,13 @@ func (a *App) knockRequestsDialog(cx *core.Scope) core.Node {
 							})
 						}
 
+						children := []core.Node{a.adwBoxedList(cx, rows...)}
+						if caps.CanInvite {
+							children = append(children, a.inviteHistoryHint(func() id.RoomID { return rid }, func() string { return locales.ModKnockHistoryShared(cx) }))
+						}
 						return core.View{
-							Style:    core.Style{Padding: core.All(16)},
-							Children: []core.Node{a.adwBoxedList(cx, rows...)},
+							Style:    core.Style{Padding: core.All(16), Gap: 12},
+							Children: children,
 						}
 					}),
 				},

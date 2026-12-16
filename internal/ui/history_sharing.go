@@ -137,3 +137,35 @@ func (a *App) historySharingBanner(cx *core.Scope, cs *composerState) core.Node 
 		},
 	}
 }
+
+// inviteHistoryHint tells the user, before they invite or approve someone,
+// that the invitee may read earlier messages in roomID.
+func (a *App) inviteHistoryHint(roomID func() id.RoomID, text func() string) core.Node {
+	return core.Show{
+		When: func() bool { return a.roomHistorySharing(roomID()).Shared },
+		Then: func(*core.Scope) core.Node {
+			return core.View{
+				TestID: "invite-history-sharing",
+				Style: core.Style{
+					Direction:  core.Row,
+					AlignItems: core.AlignCenter,
+					Gap:        8,
+				},
+				Children: []core.Node{
+					core.Icon{
+						SVG: lucide.Eye(),
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: 13, Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
+						},
+					},
+					core.Text{
+						ContentFunc: text,
+						StyleFunc: func() core.Style {
+							return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 12.5, Color: a.roles().TextMuted}
+						},
+					},
+				},
+			}
+		},
+	}
+}

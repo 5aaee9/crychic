@@ -1375,6 +1375,7 @@ reactionCopied: 已复制回应
 modInviteTitle: 邀请加入房间
 modInviteDesc: 输入要邀请加入此房间的 Matrix ID 或邮箱地址。
 modInviteTargetLabel: Matrix ID 或邮箱地址
+modInviteHistoryShared: 对方可能可以读到此房间之前的消息
 modInviteEmptyErr: 请输入要邀请的 Matrix ID 或邮箱地址。
 modInviteNeedsIdentityServer: 请在隐私设置中连接身份服务器后再通过邮箱邀请。
 modInviteOpenPrivacy: 隐私设置
@@ -1404,6 +1405,7 @@ modUnban: 解除封禁
 modUnbanFailed: "无法解除封禁：{err}"
 modKnockRequestsTitle: 加入请求
 modNoKnockRequests: 暂无加入此房间的请求。
+modKnockHistoryShared: 你批准的人可能可以读到此房间之前的消息
 modApproveKnock: 批准
 modDenyKnock: 拒绝
 modKnockApproved: "已批准 {user} 的加入请求"

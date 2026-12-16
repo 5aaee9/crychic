@@ -332,6 +332,7 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 							"invite-target-entry",
 						),
 					),
+					a.inviteHistoryHint(a.inviteRoomTarget.Get, func() string { return locales.ModInviteHistoryShared(cx) }),
 					core.Dynamic(func(cx *core.Scope) core.Node {
 						p := lookupPreview.Get()
 						if p == nil {

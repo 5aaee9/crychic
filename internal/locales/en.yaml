@@ -1533,6 +1533,7 @@ reactionCopied: Copied reaction
 modInviteTitle: Invite to Room
 modInviteDesc: Enter a Matrix ID or email address to invite to this room.
 modInviteTargetLabel: Matrix ID or Email Address
+modInviteHistoryShared: They may be able to read earlier messages in this room
 modInviteEmptyErr: Enter a Matrix ID or email address to invite.
 modInviteNeedsIdentityServer: Connect an identity server in Privacy settings to invite by email.
 modInviteOpenPrivacy: Privacy Settings
@@ -1562,6 +1563,7 @@ modUnban: Unban
 modUnbanFailed: "Could not unban: {err}"
 modKnockRequestsTitle: Requests to Join
 modNoKnockRequests: No one is asking to join this room.
+modKnockHistoryShared: People you approve may be able to read earlier messages in this room
 modApproveKnock: Approve
 modDenyKnock: Deny
 modKnockApproved: "Approved {user}'s request to join"

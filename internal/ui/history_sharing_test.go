@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"slices"
 	"sync"
 	"testing"
 
@@ -69,5 +70,48 @@ func TestComposerHistorySharingHint(t *testing.T) {
 	app.Settle()
 	if !shown() {
 		t.Fatal("dismissing in one room hid the hint in another")
+	}
+}
+
+func TestInviteDialogHistorySharingHint(t *testing.T) {
+	a, app := newMutualRoomsUITestApp(t, "en-US")
+	fake := &fakeHistorySharing{rooms: map[id.RoomID]matrix.HistorySharing{
+		"!r1:example.org": {Shared: true, EventID: "$v1"},
+	}}
+	a.historySharingFn = fake.get
+	const hint = "They may be able to read earlier messages in this room"
+
+	a.openInviteDialog("!r1:example.org")
+	app.Settle()
+	requireTexts(t, app, "Invite to Room", hint)
+
+	a.inviteRoomTarget.Set("")
+	app.Settle()
+	a.openInviteDialog("!r2:example.org")
+	app.Settle()
+	requireTexts(t, app, "Invite to Room")
+	if slices.Contains(app.Texts(), hint) {
+		t.Fatal("invite hint shown for a room that does not share history")
+	}
+}
+
+func TestKnockRequestsHistorySharingHint(t *testing.T) {
+	const hint = "People you approve may be able to read earlier messages in this room"
+	shared := func(id.RoomID) matrix.HistorySharing { return matrix.HistorySharing{Shared: true} }
+
+	a, app, _ := newKnockModeratorTestApp(t, matrix.RoomModerationCaps{OwnPowerLevel: 100, CanInvite: true, CanKick: true})
+	a.historySharingFn = shared
+	a.openKnockRequestsDialog("!r1:example.org")
+	app.Advance(0)
+	requireTexts(t, app, "Requests to Join", hint)
+
+	// Someone who can only deny invites nobody.
+	a, app, _ = newKnockModeratorTestApp(t, matrix.RoomModerationCaps{OwnPowerLevel: 100, CanKick: true})
+	a.historySharingFn = shared
+	a.openKnockRequestsDialog("!r1:example.org")
+	app.Advance(0)
+	requireTexts(t, app, "Requests to Join")
+	if slices.Contains(app.Texts(), hint) {
+		t.Fatal("hint shown to someone who cannot approve")
 	}
 }
