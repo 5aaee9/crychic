@@ -9,7 +9,7 @@ package hicli
 import (
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/jsontext"
 
 	"maunium.net/go/mautrix/crypto/canonicaljson"
 	"maunium.net/go/mautrix/event"
@@ -17,22 +17,22 @@ import (
 )
 
 type CreatePDU struct {
-	AuthEvents     []id.EventID    `json:"auth_events"`
-	PrevEvents     []id.EventID    `json:"prev_events"`
-	Depth          int             `json:"depth"`
-	Hashes         *Hashes         `json:"hashes,omitempty"`
-	OriginServerTS int64           `json:"origin_server_ts"`
-	Sender         id.UserID       `json:"sender"`
-	StateKey       string          `json:"state_key"`
-	Type           event.Type      `json:"type"`
-	Content        json.RawMessage `json:"content"`
+	AuthEvents     []id.EventID   `json:"auth_events"`
+	PrevEvents     []id.EventID   `json:"prev_events"`
+	Depth          int            `json:"depth"`
+	Hashes         *Hashes        `json:"hashes,omitempty"`
+	OriginServerTS int64          `json:"origin_server_ts"`
+	Sender         id.UserID      `json:"sender"`
+	StateKey       string         `json:"state_key"`
+	Type           event.Type     `json:"type"`
+	Content        jsontext.Value `json:"content"`
 }
 
 type Hashes struct {
 	SHA256 string `json:"sha256"`
 }
 
-func (h *HiClient) CalculateRoomID(timestamp int64, content json.RawMessage) (id.RoomID, error) {
+func (h *HiClient) CalculateRoomID(timestamp int64, content jsontext.Value) (id.RoomID, error) {
 	pdu := &CreatePDU{
 		AuthEvents:     []id.EventID{},
 		PrevEvents:     []id.EventID{},

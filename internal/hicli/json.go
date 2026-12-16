@@ -8,7 +8,8 @@ package hicli
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 
@@ -17,7 +18,7 @@ import (
 	"crychic/internal/hicli/jsoncmd"
 )
 
-type JSONCommand = jsoncmd.Container[json.RawMessage]
+type JSONCommand = jsoncmd.Container[jsontext.Value]
 
 func (h *HiClient) State() *jsoncmd.ClientState {
 	state := &jsoncmd.ClientState{
@@ -71,7 +72,7 @@ func (h *HiClient) SubmitJSONCommand(ctx context.Context, req *JSONCommand) *JSO
 			Data:      exerrors.Must(json.Marshal(err.Error())),
 		}
 	}
-	var respData json.RawMessage
+	var respData jsontext.Value
 	respData, err = json.Marshal(resp)
 	if err != nil {
 		return &JSONCommand{

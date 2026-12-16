@@ -5,7 +5,7 @@ package database
 
 import (
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"slices"
 	"testing"
 
@@ -75,7 +75,7 @@ func TestGetTopLevelIDsFollowsSpaceOrder(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	order := json.RawMessage(`{"order":"a"}`)
+	order := jsontext.Value(`{"order":"a"}`)
 	unstable := event.Type{Type: "org.matrix.msc3230.space_order", Class: event.AccountDataEventType}
 	if _, err := db.AccountData.PutRoom(ctx, user, "!c:example.org", unstable, order); err != nil {
 		t.Fatal(err)

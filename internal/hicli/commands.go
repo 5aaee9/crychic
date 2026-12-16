@@ -8,8 +8,8 @@ package hicli
 
 import (
 	"context"
-	"encoding/json"
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"html"
@@ -111,7 +111,7 @@ func (h *HiClient) ProcessCommand(
 func callWithParsedArgs[T, R any](
 	ctx context.Context,
 	roomID id.RoomID,
-	args json.RawMessage,
+	args jsontext.Value,
 	relatesTo *event.RelatesTo,
 	fn func(context.Context, id.RoomID, T, *event.RelatesTo) R,
 ) (R, error) {
@@ -329,7 +329,7 @@ func (h *HiClient) handleCmdUnencryptedRaw(ctx context.Context, roomID id.RoomID
 
 func (h *HiClient) handleCmdRawInternal(ctx context.Context, roomID id.RoomID, args rawArguments, unencrypted bool, rel *event.RelatesTo) *database.Event {
 	jsonData := jsontext.Value(exstrings.UnsafeBytes(args.JSON))
-	if !json.Valid(jsonData) {
+	if !jsonData.IsValid() {
 		return database.MakeFakeEvent(roomID, "Invalid JSON entered")
 	}
 	if rel != nil {

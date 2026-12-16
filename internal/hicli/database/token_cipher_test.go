@@ -6,6 +6,7 @@ package database
 
 import (
 	"bytes"
+	jsonv1 "encoding/json"
 	"testing"
 
 	"maunium.net/go/mautrix/id"
@@ -47,5 +48,18 @@ func TestTokenCipherAuthentication(t *testing.T) {
 	}
 	if _, err := tokens.open(account, "access_token", "invalid base64"); err == nil {
 		t.Fatal("accepted malformed ciphertext")
+	}
+}
+
+func TestTokenContextPreservesLegacyBytes(t *testing.T) {
+	for _, value := range []string{"normal", "<>&", "line\u2028paragraph\u2029", "quote\"slash\\", "中文"} {
+		account := &Account{HomeserverURL: "https://example.org/" + value, UserID: id.UserID("@" + value + ":example.org"), DeviceID: id.DeviceID(value)}
+		old, err := jsonv1.Marshal([]string{"v1", account.HomeserverURL, account.UserID.String(), account.DeviceID.String(), "access_token"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(old, tokenContext(account, "access_token")) {
+			t.Fatalf("authentication bytes changed for %q", value)
+		}
 	}
 }

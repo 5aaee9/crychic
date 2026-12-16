@@ -8,7 +8,8 @@ package hicli
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/http"
@@ -49,9 +50,9 @@ func rtcPath(cli *mautrix.Client, versions *mautrix.RespVersions, stable bool, u
 }
 
 type RTCTransportsResponse struct {
-	Transports []json.RawMessage `json:"transports"`
+	Transports []jsontext.Value `json:"transports"`
 	// Legacy is the field name the reference implementation uses on the unstable endpoint.
-	Legacy []json.RawMessage `json:"rtc_transports"`
+	Legacy []jsontext.Value `json:"rtc_transports"`
 }
 
 func (resp RTCTransportsResponse) Parsed() []jsoncmd.RTCTransport {

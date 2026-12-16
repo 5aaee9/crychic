@@ -9,7 +9,7 @@ package hicli
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"net"
@@ -427,7 +427,7 @@ func (h *HiClient) checkServerVersions(ctx context.Context, cli *mautrix.Client)
 	return nil
 }
 
-func (h *HiClient) maybeUpdateOwnProfile(profile json.RawMessage) {
+func (h *HiClient) maybeUpdateOwnProfile(profile jsontext.Value) {
 	ctx := h.Log.WithContext(context.TODO())
 	h.ownProfileFetchLock.Lock()
 	defer h.ownProfileFetchLock.Unlock()

@@ -8,8 +8,8 @@ package hicli
 
 import (
 	"context"
-	"encoding/json"
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"strconv"
@@ -562,7 +562,7 @@ func (h *HiClient) send(
 		if err != nil {
 			return nil, fmt.Errorf("failed to marshal event content: %w", err)
 		}
-		dbEvt.Content = json.RawMessage("{}")
+		dbEvt.Content = jsontext.Value("{}")
 		dbEvt.RelatesTo, dbEvt.RelationType = database.GetRelatesToFromBytes(dbEvt.Decrypted)
 	} else {
 		dbEvt.Type = evtType.Type

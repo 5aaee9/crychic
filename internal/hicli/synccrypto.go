@@ -8,7 +8,7 @@ package hicli
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 
 	"go.mau.fi/util/exerrors"

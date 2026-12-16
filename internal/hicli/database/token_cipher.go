@@ -12,7 +12,8 @@ import (
 	"crypto/hkdf"
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 )
@@ -39,7 +40,7 @@ func newTokenCipher(key []byte) (*tokenCipher, error) {
 }
 
 func tokenContext(account *Account, field string) []byte {
-	raw, _ := json.Marshal([]string{"v1", account.HomeserverURL, account.UserID.String(), account.DeviceID.String(), field})
+	raw, _ := json.Marshal([]string{"v1", account.HomeserverURL, account.UserID.String(), account.DeviceID.String(), field}, jsontext.EscapeForHTML(true), jsontext.EscapeForJS(true))
 	return raw
 }
 
