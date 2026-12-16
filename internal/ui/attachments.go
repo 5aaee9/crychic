@@ -5,6 +5,7 @@ package ui
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"slices"
 	"strconv"
@@ -296,7 +297,7 @@ func (a *App) attachmentsPaneBody(cx *core.Scope, tileHeight func() core.Points)
 		}, lucide.FileText, locales.AttachNoFilesTitle, locales.AttachNoFilesDesc),
 		tabPanel(attachTabLinks, linkCount, func(cx *core.Scope) core.Node {
 			return core.View{
-				Style: core.Style{Padding: core.All(8), Gap: 2},
+				Style: core.Style{Padding: core.All(8), Gap: 8},
 				Children: []core.Node{
 					core.Each(linkList, linkAttachment.key, a.attachmentLinkRow),
 				},
@@ -672,57 +673,148 @@ func (a *App) attachmentPaneJump(parentAt func() *state.Message) func(*core.Scop
 	}
 }
 
-// attachmentLinkRow shows a shared link by its page title, or its site
-// when the message bundled no preview for it, above the full address and
-// who sent it when.
+// attachmentLinkRow shows a shared link as a social preview card: bundled or
+// homeserver-fetched thumbnail, title, description/site name, destination host,
+// and who sent it when. Falls back to the link icon and URL when no preview is
+// available.
 func (a *App) attachmentLinkRow(cx *core.Scope, itemAt func() linkAttachment, _ func() int) core.Node {
 	urlAt := func() string { return itemAt().url }
 	parentAt := func() *state.Message { return itemAt().parent }
-	title := func() string {
+
+	previewKey := func() (urlPreviewKey, bool) {
+		_ = a.rev.Get()
 		item := itemAt()
-		if lp := item.parent.LinkPreview; lp != nil && lp.URL == item.url && lp.Title != "" {
-			return lp.Title
+		if item.url == "" || item.parent == nil || hidesLinkPreview(item.parent) {
+			return urlPreviewKey{}, false
 		}
-		return linkDestination(item.url)
+		if lp := linkPreviewOf(item.parent); lp != nil && lp.URL == item.url {
+			return urlPreviewKey{}, false
+		}
+		if a.matrix == nil || !a.matrix.URLPreviewsAllowed(item.parent.RoomID) {
+			return urlPreviewKey{}, false
+		}
+		return urlPreviewKey{room: item.parent.RoomID, url: item.url}, true
+	}
+
+	fetched := core.NewResource(cx,
+		stablePreviewKey(cx, previewKey),
+		func(ctx context.Context, k urlPreviewKey, _ core.ResourceInfo) (*state.LinkPreview, error) {
+			return a.matrix.URLPreview(ctx, k.room, k.url)
+		},
+	)
+
+	previewAt := func() *state.LinkPreview {
+		item := itemAt()
+		if item.parent == nil {
+			return nil
+		}
+		if lp := linkPreviewOf(item.parent); lp != nil && lp.URL == item.url {
+			return lp
+		}
+		k, ok := previewKey()
+		if !ok {
+			return nil
+		}
+		if p, ok := fetched.Get(); ok {
+			if p != nil && p.URL == k.url {
+				return p
+			}
+			return nil
+		}
+		return a.matrix.PeekURLPreview(k.url)
+	}
+
+	title := func() string {
+		if t := linkPreviewTitle(previewAt()); t != "" {
+			return t
+		}
+		return linkDestination(urlAt())
+	}
+	detail := func() string {
+		if p := previewAt(); p != nil {
+			if p.Title != "" && p.Description != "" {
+				return p.Description
+			}
+			if p.SiteName != "" {
+				return p.SiteName
+			}
+		}
+		return urlAt()
 	}
 	meta := func() string {
 		m := parentAt()
-		return locales.AttachLinkMeta(cx, m.SenderName, formatSidebarTimestamp(locales.For(cx), m.Timestamp))
+		sent := locales.AttachLinkMeta(cx, m.SenderName, formatSidebarTimestamp(locales.For(cx), m.Timestamp))
+		if p := previewAt(); p != nil {
+			if host := linkPreviewHost(p); host != "" {
+				return host + " · " + sent
+			}
+		}
+		return sent
 	}
+	imageRef := func() matrix.MediaRef {
+		p := previewAt()
+		if p == nil || p.ImageMXC == "" || !a.mediaShown(parentAt()) {
+			return matrix.MediaRef{}
+		}
+		return matrix.MediaRef{MXC: p.ImageMXC, File: p.ImageFile, MIME: p.ImageMime, Use: matrix.MediaInline, Size: int(linkPreviewThumbSize) * 2}
+	}
+	fallbackIcon := func(*core.Scope) core.Node {
+		return core.Icon{
+			SVG: lucide.Link(),
+			StyleFunc: func() core.Style {
+				return core.Style{FontSize: 18, Color: a.roles().TextSecondary}
+			},
+		}
+	}
+
 	row := core.View{
+		TestID:    "attachment-link-card",
 		LabelFunc: func() string { return formatLinkMenuOpenLabel(locales.For(cx), urlAt()) },
 		Tooltip:   a.tooltipFunc(func() string { return formatLinkHoverTooltip(locales.For(cx), urlAt()) }),
 		OnPress:   func(core.PressEvent) { cx.OpenURL(urlAt(), nil) },
 		StyleFunc: func() core.Style {
+			p := a.roles()
 			return core.Style{
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
-				Gap:          12,
+				Gap:          10,
 				Padding:      edgesXY(10, 9),
 				CornerRadius: 10,
-				Background:   core.Transparent,
-				Hover:        &core.Style{Background: a.roles().Hover},
+				Overflow:     core.Hidden,
+				Cursor:       core.CursorPointer,
+				Background:   p.Card,
+				BorderWidth:  1,
+				BorderColor:  p.Border,
+				Hover:        &core.Style{Background: p.Hover},
 			}
 		},
 		Children: []core.Node{
 			core.View{
 				StyleFunc: func() core.Style {
 					return core.Style{
-						Width:          core.Pt(36),
-						Height:         core.Pt(36),
+						Width:          core.Pt(linkPreviewThumbSize),
+						Height:         core.Pt(linkPreviewThumbSize),
 						FlexShrink:     core.NoShrink,
 						CornerRadius:   8,
+						Overflow:       core.Hidden,
 						Background:     a.roles().Hover,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
 					}
 				},
 				Children: []core.Node{
-					core.Icon{
-						SVG: lucide.Link(),
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 17, Color: a.roles().TextSecondary}
+					core.Show{
+						When: func() bool { return imageRef().MXC != "" },
+						Then: func(cx *core.Scope) core.Node {
+							picture := a.trackMedia(cx, imageRef, nil)
+							return picture.View(mediaViewSpec{
+								Fit:         core.Cover,
+								Style:       fillBox,
+								Failed:      a.mediaFailedIcon(18),
+								Placeholder: fallbackIcon,
+							})
 						},
+						Else: fallbackIcon,
 					},
 				},
 			},
@@ -737,10 +829,10 @@ func (a *App) attachmentLinkRow(cx *core.Scope, itemAt func() linkAttachment, _ 
 						},
 					},
 					core.Text{
-						ContentFunc: urlAt,
+						ContentFunc: detail,
 						MaxLines:    1,
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 11.5, Color: a.roles().TextSecondary}
+							return core.Style{FontSize: 12, Color: a.roles().TextSecondary}
 						},
 					},
 					core.Text{
