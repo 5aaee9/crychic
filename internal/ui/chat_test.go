@@ -84,6 +84,29 @@ func TestComposerLayout(t *testing.T) {
 	}
 }
 
+func TestLightboxSizeResponsive(t *testing.T) {
+	cases := []struct {
+		name  string
+		win   core.Size
+		wantW core.Points
+		wantH core.Points
+	}{
+		{"compact", core.Size{Width: 480, Height: 700}, 432, 560},
+		{"narrow half", core.Size{Width: 720, Height: 800}, 672, 640},
+		{"half 1080p", core.Size{Width: 960, Height: 900}, 760, 720},
+		{"full 1080p", core.Size{Width: 1920, Height: 1080}, 1200, 864},
+		{"ultrawide", core.Size{Width: 2560, Height: 1440}, 1200, 900},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			w, h := lightboxSize(tc.win)
+			if w != tc.wantW || h != tc.wantH {
+				t.Fatalf("lightboxSize(%+v) = (%v, %v), want (%v, %v)", tc.win, w, h, tc.wantW, tc.wantH)
+			}
+		})
+	}
+}
+
 func TestLightboxPrevNextButtons(t *testing.T) {
 	st := state.NewStore()
 	rid := id.RoomID("!test:example.org")

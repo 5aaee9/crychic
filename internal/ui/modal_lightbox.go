@@ -691,8 +691,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			}
 			return locales.ModalImageTitle(cx)
 		},
-		Width:  840,
-		Height: 620,
+		SizeFunc: lightboxSize,
 		HeaderExtra: []core.Node{
 			// Edit button (enters crop / draw / rotate editor)
 			core.Show{
@@ -1781,6 +1780,16 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			},
 		},
 	})
+}
+
+// lightboxSize computes a responsive lightbox size that stays comfortably
+// bounded on compact/half-screen windows while scaling up on large desktops.
+func lightboxSize(win core.Size) (core.Points, core.Points) {
+	maxW := max(core.Points(240), win.Width-48)
+	maxH := max(core.Points(200), win.Height-48)
+	w := min(core.Points(1200), min(maxW, max(core.Points(760), win.Width*0.72)))
+	h := min(core.Points(900), min(maxH, max(core.Points(560), win.Height*0.80)))
+	return w, h
 }
 
 // lightboxMessage is the attachment t shows, saved under name.
