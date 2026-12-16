@@ -5,6 +5,9 @@ single_instance: strict
 i18n:
   dir: ../../internal/locales
   source: en
+apple:
+  info:
+    NSMicrophoneUsageDescription: Crychic uses the microphone for voice calls.
 build:
   tags:
     - goolm
