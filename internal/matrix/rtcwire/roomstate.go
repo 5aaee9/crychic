@@ -49,7 +49,7 @@ type membership struct {
 	DeviceID    string      `json:"device_id"`
 	MemberID    string      `json:"membershipID"`
 	Intent      string      `json:"m.call.intent,omitempty"`
-	Created     int64       `json:"created_ts,omitempty"`
+	Created     int64       `json:"created_ts,omitzero"`
 	Expires     *int64      `json:"expires,omitempty"`
 	Deadline    *int64      `json:"expires_ts,omitempty"`
 	Active      activeFocus `json:"focus_active"`

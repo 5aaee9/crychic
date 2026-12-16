@@ -5,6 +5,8 @@ package rtcwire
 
 import (
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
+	"maunium.net/go/mautrix/event"
 	"testing"
 )
 
@@ -64,5 +66,28 @@ func TestMemberAndKeyDialects(t *testing.T) {
 		if _, ok := ParseEncryptionKey("@a:x", []byte(raw)); ok {
 			t.Errorf("accepted conflicting key: %s", raw)
 		}
+	}
+}
+
+func TestEncryptionKeyWireTimestamp(t *testing.T) {
+	for _, kind := range []string{Stable.EncryptionKey, Unstable.EncryptionKey} {
+		t.Run(kind, func(t *testing.T) {
+			key := NewEncryptionKey(kind, "!r:x", "m", "DEV", MediaKey{Key: "AQIDBA", Index: 0})
+			raw, err := jsonv2.Marshal(&event.Content{Parsed: &key})
+			if err != nil {
+				t.Fatal(err)
+			}
+			var fields map[string]json.RawMessage
+			if err := json.Unmarshal(raw, &fields); err != nil {
+				t.Fatal(err)
+			}
+			ts, present := fields["sent_ts"]
+			if kind == Stable.EncryptionKey && present {
+				t.Fatalf("stable key contains legacy timestamp: %s", raw)
+			}
+			if kind == Unstable.EncryptionKey && (!present || string(ts) == "0") {
+				t.Fatalf("legacy key missing timestamp: %s", raw)
+			}
+		})
 	}
 }

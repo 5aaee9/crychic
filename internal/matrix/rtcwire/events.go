@@ -261,7 +261,7 @@ type EncryptionKey struct {
 	Member   *KeySender  `json:"member,omitempty"`
 	DeviceID id.DeviceID `json:"device_id,omitempty"`
 	CallID   *string     `json:"call_id,omitempty"`
-	SentTS   int64       `json:"sent_ts,omitempty"`
+	SentTS   int64       `json:"sent_ts,omitzero"`
 	Session  *KeySession `json:"session,omitempty"`
 }
 

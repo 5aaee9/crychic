@@ -51,7 +51,7 @@ type newForwardObject struct {
 	RoomName       string              `json:"room_name,omitempty"`
 	RoomAvatarURL  id.ContentURIString `json:"room_avatar_url,omitempty"`
 	Sender         id.UserID           `json:"sender,omitempty"`
-	OriginServerTS int64               `json:"origin_server_ts,omitempty"`
+	OriginServerTS int64               `json:"origin_server_ts,omitzero"`
 	Content        json.RawMessage     `json:"content"`
 }
 
