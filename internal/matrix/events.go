@@ -147,6 +147,20 @@ func (s *Service) syncDecoder(sr *jsoncmd.SyncRoom) eventDecoder {
 			byID[ev.ID] = ev
 		}
 	}
+	// State events without prev_content are diffed against the event they
+	// replaced, when it is in this batch or already cached.
+	for _, ev := range sr.Events {
+		if ev == nil || prevContent(ev.Unsigned) != nil {
+			continue
+		}
+		if replaced := replacesState(ev); replaced != "" {
+			if _, ok := byID[replaced]; !ok {
+				s.mu.Lock()
+				byID[replaced] = s.eventCache.GetByID(replaced)
+				s.mu.Unlock()
+			}
+		}
+	}
 	addRow := func(row database.EventRowID) {
 		if row == 0 || rows[row] != nil {
 			return

@@ -382,6 +382,10 @@ func updateRoomPreviewFromTimelineLocked(st *state.Store, roomID id.RoomID) bool
 }
 
 func (s *Service) convertStateEvent(ev *database.Event) *state.Message {
+	return (eventDecoder{Service: s}).convertStateEvent(ev)
+}
+
+func (s eventDecoder) convertStateEvent(ev *database.Event) *state.Message {
 	if ev == nil || ev.StateKey == nil {
 		return nil
 	}
@@ -402,10 +406,11 @@ func (s *Service) convertStateEvent(ev *database.Event) *state.Message {
 	switch ev.Type {
 	case event.StateMember.Type:
 		target = id.UserID(*ev.StateKey)
+		prev := s.prevState(ev)
 		membership := gjson.GetBytes(raw, "membership").Str
-		prevMembership := gjson.GetBytes(ev.Unsigned, "prev_content.membership").Str
+		prevMembership := gjson.GetBytes(prev, "membership").Str
 		displayName := strings.TrimSpace(gjson.GetBytes(raw, "displayname").Str)
-		prevDisplayName := strings.TrimSpace(gjson.GetBytes(ev.Unsigned, "prev_content.displayname").Str)
+		prevDisplayName := strings.TrimSpace(gjson.GetBytes(prev, "displayname").Str)
 		reason = strings.TrimSpace(gjson.GetBytes(raw, "reason").Str)
 		switch membership {
 		case "join":
@@ -480,7 +485,7 @@ func (s *Service) convertStateEvent(ev *database.Event) *state.Message {
 			value = displayName
 		} else {
 			kind = state.StatusThirdPartyInviteRevoked
-			value = strings.TrimSpace(gjson.GetBytes(ev.Unsigned, "prev_content.display_name").Str)
+			value = strings.TrimSpace(gjson.GetBytes(s.prevState(ev), "display_name").Str)
 		}
 	case event.StateRoomName.Type:
 		name := strings.TrimSpace(gjson.GetBytes(raw, "name").Str)
@@ -544,7 +549,7 @@ func (s *Service) convertStateEvent(ev *database.Event) *state.Message {
 		}
 	case event.StatePowerLevels.Type:
 		kind = state.StatusPowerLevelsUpdated
-		plChange = s.powerLevelChange(ev.RoomID, raw, prevContent(ev.Unsigned))
+		plChange = s.powerLevelChange(ev.RoomID, raw, s.prevState(ev))
 		if plChange.HasPrev && len(plChange.Users) == 1 && len(plChange.Rules) == 0 {
 			target = plChange.Users[0].UserID
 			targetName = plChange.Users[0].Name
@@ -556,7 +561,7 @@ func (s *Service) convertStateEvent(ev *database.Event) *state.Message {
 		value = strings.TrimSpace(gjson.GetBytes(raw, "body").Str)
 	case event.StateServerACL.Type:
 		kind = state.StatusServerACLUpdated
-		aclChange = serverACLChange(raw, prevContent(ev.Unsigned))
+		aclChange = serverACLChange(raw, s.prevState(ev))
 	case stateImagePack.Type, stateRoomEmotes.Type:
 		images := gjson.GetBytes(raw, "images")
 		if images.IsObject() && len(images.Map()) > 0 {
@@ -564,7 +569,7 @@ func (s *Service) convertStateEvent(ev *database.Event) *state.Message {
 			value = strings.TrimSpace(gjson.GetBytes(raw, "pack.display_name").Str)
 		} else {
 			kind = state.StatusImagePackRemoved
-			value = strings.TrimSpace(gjson.GetBytes(ev.Unsigned, "prev_content.pack.display_name").Str)
+			value = strings.TrimSpace(gjson.GetBytes(s.prevState(ev), "pack.display_name").Str)
 		}
 		if value == "" && ev.StateKey != nil {
 			value = strings.TrimSpace(*ev.StateKey)

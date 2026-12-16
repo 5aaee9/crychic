@@ -6,6 +6,7 @@ package matrix
 import (
 	"cmp"
 	"encoding/json/jsontext"
+	"context"
 	"encoding/json/v2"
 	"maps"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/hicli/database"
 	"crychic/internal/state"
 )
 
@@ -25,6 +27,64 @@ func prevContent(unsigned jsontext.Value) []byte {
 		return nil
 	}
 	return []byte(prev.Raw)
+}
+
+// replacesState is the ID of the state event ev replaced, from
+// unsigned.replaces_state, or "" when the server did not say.
+func replacesState(ev *database.Event) id.EventID {
+	if ev == nil || ev.StateKey == nil {
+		return ""
+	}
+	replaced := id.EventID(gjson.GetBytes(ev.Unsigned, "replaces_state").Str)
+	if replaced == ev.ID {
+		return ""
+	}
+	return replaced
+}
+
+// prevState is the content that the state event ev replaced, nil when it is
+// unknown. The server may inline it as unsigned.prev_content; otherwise
+// unsigned.replaces_state names the replaced event, which is read from local
+// events when it has been seen. The replaced event must share ev's type and
+// state key.
+func (s eventDecoder) prevState(ev *database.Event) []byte {
+	if ev == nil {
+		return nil
+	}
+	if prev := prevContent(ev.Unsigned); prev != nil {
+		return prev
+	}
+	replaced := replacesState(ev)
+	if replaced == "" {
+		return nil
+	}
+	old := s.replacedStateEvent(ev.RoomID, replaced)
+	if old == nil || old.Type != ev.Type || old.StateKey == nil || *old.StateKey != *ev.StateKey ||
+		(old.RoomID != "" && old.RoomID != ev.RoomID) || !gjson.ParseBytes(old.Content).IsObject() {
+		return nil
+	}
+	return old.Content
+}
+
+// replacedStateEvent loads the event named by unsigned.replaces_state. A sync
+// decoder only reads its snapshot; other callers fall back to the database.
+func (s eventDecoder) replacedStateEvent(roomID id.RoomID, eventID id.EventID) *database.Event {
+	if s.byID != nil {
+		return s.byID[eventID]
+	}
+	if s.Service == nil {
+		return nil
+	}
+	var ev *database.Event
+	if s.eventCache != nil {
+		s.mu.Lock()
+		ev = s.eventCache.GetByID(eventID)
+		s.mu.Unlock()
+	}
+	if ev == nil && s.client != nil && s.client.DB != nil {
+		ev, _ = s.client.DB.Event.GetByID(context.Background(), roomID, eventID)
+	}
+	return ev
 }
 
 func serverACLChange(content, prev []byte) *state.ServerACLChange {
