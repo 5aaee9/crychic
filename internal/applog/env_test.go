@@ -6,7 +6,7 @@ package applog
 import (
 	"archive/zip"
 	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"runtime"
 	"runtime/debug"
 	"strings"

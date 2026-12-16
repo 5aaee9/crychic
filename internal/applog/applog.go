@@ -9,7 +9,9 @@ import (
 	"archive/zip"
 	"bufio"
 	"database/sql"
-	"encoding/json"
+	jsonv1 "encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -291,7 +293,7 @@ func storagePath(path string) string {
 func (d Diagnostics) WriteZip(w io.Writer) error {
 	zw := zip.NewWriter(w)
 	red := exportRedactor(d.Redact)
-	raw, err := json.MarshalIndent(d.Info, "", "  ")
+	raw, err := json.Marshal(d.Info, jsontext.WithIndent("  "), json.Deterministic(true), jsonv1.FormatDurationAsNano(true))
 	if err != nil {
 		return err
 	}
@@ -316,7 +318,7 @@ func (d Diagnostics) WriteZip(w io.Writer) error {
 		}
 	}
 	if d.Storage != nil {
-		raw, err := json.MarshalIndent(d.Storage, "", "  ")
+		raw, err := json.Marshal(d.Storage, jsontext.WithIndent("  "), json.Deterministic(true), jsonv1.FormatDurationAsNano(true))
 		if err != nil {
 			return err
 		}

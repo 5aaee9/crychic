@@ -26,7 +26,7 @@ type AppBuildInfo struct {
 	Version     string `json:"version"`
 	Build       string `json:"build,omitempty"`
 	Commit      string `json:"commit,omitempty"`
-	Development bool   `json:"development,omitempty"`
+	Development bool   `json:"development,omitzero"`
 	GoVersion   string `json:"go_version"`
 	Platform    string `json:"platform"`
 	BuildTags   string `json:"build_tags,omitempty"`
@@ -51,10 +51,10 @@ type RuntimeLib struct {
 type DisplaySnapshot struct {
 	Width       int     `json:"width"`
 	Height      int     `json:"height"`
-	Scale       float32 `json:"scale,omitempty"`
-	RefreshRate float64 `json:"refresh_rate,omitempty"`
-	Main        bool    `json:"main,omitempty"`
-	HDR         bool    `json:"hdr,omitempty"`
+	Scale       float32 `json:"scale,omitzero"`
+	RefreshRate float64 `json:"refresh_rate,omitzero"`
+	Main        bool    `json:"main,omitzero"`
+	HDR         bool    `json:"hdr,omitzero"`
 }
 
 // SystemSnapshot holds sanitized OS, hardware, desktop, and display information.
@@ -64,17 +64,17 @@ type SystemSnapshot struct {
 	Distro        string            `json:"distro,omitempty"`
 	Kernel        string            `json:"kernel,omitempty"`
 	DeviceModel   string            `json:"device_model,omitempty"`
-	CPUCores      int               `json:"cpu_cores,omitempty"`
-	MemoryGiB     float32           `json:"memory_gib,omitempty"`
+	CPUCores      int               `json:"cpu_cores,omitzero"`
+	MemoryGiB     float32           `json:"memory_gib,omitzero"`
 	Desktop       string            `json:"desktop,omitempty"`
 	SessionType   string            `json:"session_type,omitempty"`
 	DisplayServer string            `json:"display_server,omitempty"`
 	GDKBackend    string            `json:"gdk_backend,omitempty"`
 	GSKRenderer   string            `json:"gsk_renderer,omitempty"`
-	SupportsGPU   *bool             `json:"supports_gpu,omitempty"`
-	PixelRatio    float32           `json:"pixel_ratio,omitempty"`
-	WindowWidth   int               `json:"window_width,omitempty"`
-	WindowHeight  int               `json:"window_height,omitempty"`
+	SupportsGPU   *bool             `json:"supports_gpu,omitzero"`
+	PixelRatio    float32           `json:"pixel_ratio,omitzero"`
+	WindowWidth   int               `json:"window_width,omitzero"`
+	WindowHeight  int               `json:"window_height,omitzero"`
 	Displays      []DisplaySnapshot `json:"displays,omitempty"`
 }
 
@@ -104,7 +104,7 @@ type UISnapshot struct {
 	ColorScheme string `json:"color_scheme,omitempty"`
 	Contrast    string `json:"contrast,omitempty"`
 	Accent      string `json:"accent,omitempty"`
-	Dark        *bool  `json:"dark,omitempty"`
+	Dark        *bool  `json:"dark,omitzero"`
 	Language    string `json:"language,omitempty"`
 	Locale      string `json:"locale,omitempty"`
 }

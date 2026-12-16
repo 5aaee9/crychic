@@ -7,7 +7,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/v2"
 	"io"
 	"log"
 	"os"
