@@ -37,10 +37,11 @@ writeShellApplication {
   text = ''
     if [ "$#" -eq 0 ]; then
       echo "usage: crychic-headless COMMAND [ARG...]" >&2
-      echo "env: CRYCHIC_HEADLESS_SIZE (default 1280x800), CRYCHIC_VNC_PORT (default 5900)" >&2
+      echo "env: CRYCHIC_HEADLESS_SIZE (default 1280x800), CRYCHIC_VNC_ADDR (default 127.0.0.1), CRYCHIC_VNC_PORT (default 5900)" >&2
       exit 2
     fi
     size=''${CRYCHIC_HEADLESS_SIZE:-1280x800}
+    vnc_addr=''${CRYCHIC_VNC_ADDR:-127.0.0.1}
     vnc_port=''${CRYCHIC_VNC_PORT:-5900}
 
     if [ -z "''${XDG_RUNTIME_DIR:-}" ]; then
@@ -76,7 +77,7 @@ writeShellApplication {
     xwayland disable
     default_border none
     output HEADLESS-1 mode $size scale 1
-    exec wayvnc 127.0.0.1 $vnc_port
+    exec wayvnc $vnc_addr $vnc_port
     exec bash $session/ready $session/env
     EOF
 
@@ -100,7 +101,7 @@ writeShellApplication {
     fi
     # shellcheck source=/dev/null
     . "$session/env"
-    echo "crychic-headless: $size on $WAYLAND_DISPLAY, VNC on 127.0.0.1:$vnc_port" >&2
+    echo "crychic-headless: $size on $WAYLAND_DISPLAY, VNC on $vnc_addr:$vnc_port" >&2
 
     status=0
     "$@" || status=$?

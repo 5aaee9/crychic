@@ -32,6 +32,7 @@
         checks = "dev";
         devShells = "dev";
         formatter = "dev";
+        vmTests = "dev";
       };
 
       partitions.dev = {

@@ -1,14 +1,23 @@
-{ inputs, ... }:
+{ inputs, lib, ... }:
 {
   imports = [
     inputs.treefmt-nix.flakeModule
     inputs.git-hooks.flakeModule
+    # Per-system NixOS VM scenarios, kept out of checks because they need KVM.
+    {
+      transposition.vmTests = { };
+      perSystem.options.vmTests = lib.mkOption {
+        type = lib.types.lazyAttrsOf lib.types.raw;
+        default = { };
+      };
+    }
   ];
 
   perSystem =
     { config, pkgs, ... }:
     let
       inherit (config.packages) crychic;
+      crychic-headless = pkgs.callPackage ./debug.nix { };
     in
     {
       treefmt = {
@@ -73,6 +82,15 @@
             '';
       };
 
+      vmTests = pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (
+        let
+          mkCrychicVM = pkgs.callPackage ./vm { inherit crychic crychic-headless; };
+        in
+        {
+          default = mkCrychicVM { name = "default"; };
+        }
+      );
+
       pre-commit.settings.hooks = {
         treefmt = {
           enable = true;
@@ -102,7 +120,7 @@
             config.treefmt.build.wrapper
           ]
           ++ crychic.runtimeLibs
-          ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ (pkgs.callPackage ./debug.nix { }) ]
+          ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ crychic-headless ]
           ++ config.pre-commit.settings.enabledPackages;
 
         CGO_ENABLED = "0";
