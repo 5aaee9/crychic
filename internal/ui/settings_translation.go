@@ -202,6 +202,7 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 func (s *settingsState) translationServicePage(cx *core.Scope) core.Node {
 	a := s.app
 	activeProvider := core.NewMemo(cx, a.defaultTranslationProvider)
+	offlineInventoryRev := core.NewSignal(cx, 0)
 
 	providerItems := make([]core.Node, 0, 12)
 	for groupIdx, group := range availableTranslationProviderGroups() {
@@ -275,15 +276,27 @@ func (s *settingsState) translationServicePage(cx *core.Scope) core.Node {
 								),
 								core.Dynamic(func(rowCx *core.Scope) core.Node {
 									id := activeProvider.Get()
-									if isConfigurableTranslationProvider(a.savedTranslationProviderPrefs(id).Kind) {
+									kind := a.savedTranslationProviderPrefs(id).Kind
+									if isConfigurableTranslationProvider(kind) {
 										return core.Group{}
 									}
-									return core.Group{
-										core.View{
+									hairline := func() core.Node {
+										return core.View{
 											StyleFunc: func() core.Style {
 												return core.Style{Height: core.Pt(1), Background: a.roles().Hairline}
 											},
-										},
+										}
+									}
+									if kind == providers.OfflineID {
+										return core.Group{
+											hairline(),
+											s.translationOfflineTestRows(rowCx, offlineInventoryRev),
+											hairline(),
+											s.translationOfflineModelSourceRows(rowCx),
+										}
+									}
+									return core.Group{
+										hairline(),
 										s.translationZeroConfigTestRow(rowCx, id),
 									}
 								}),
@@ -294,7 +307,7 @@ func (s *settingsState) translationServicePage(cx *core.Scope) core.Node {
 						id := activeProvider.Get()
 						prefs := a.savedTranslationProviderPrefs(id)
 						if prefs.Kind == providers.OfflineID {
-							return s.translationOfflineModelsSection(cfgCx)
+							return s.translationOfflineModelsSection(cfgCx, offlineInventoryRev)
 						}
 						if !isConfigurableTranslationProvider(prefs.Kind) {
 							return core.Group{}

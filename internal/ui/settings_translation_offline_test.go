@@ -5,6 +5,7 @@ package ui
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -14,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/nsgo-dev/nsgo/core"
@@ -172,9 +174,11 @@ func TestTranslationSettingsOfflineModelsInstallSearchRepairAndRemove(t *testing
 		t.Fatal("extra language da should be hidden before expanding all languages")
 	}
 
-	// Zero-config connection test reports missing model before download.
-	ui.Press("id:translation-zero-config-test")
-	settleTranslation(t, ui, "text:Please download the translation model")
+	// Offline Translation shows Test model instead of Test connection.
+	if ui.Exists("id:translation-zero-config-test") {
+		t.Fatal("offline translation should not show Test connection row")
+	}
+	ui.Find("id:offline-test-toggle")
 
 	// Install Japanese bidirectional pack.
 	ui.Press("id:offline-model-download-ja")
@@ -283,4 +287,182 @@ func TestMessageTranslationNonModelErrorHidesOpenSettingsButton(t *testing.T) {
 	if ui.Exists("id:translation-error-open-settings") {
 		t.Fatal("non-model translation error should not show Open settings button")
 	}
+}
+
+func TestTranslationSettingsOfflineModelSourceExpander(t *testing.T) {
+	srv := makeOfflineTestServer(t)
+	modelsDir := t.TempDir()
+	rt := offline.NewRuntime(offline.RuntimeConfig{ModelsDir: modelsDir})
+	t.Cleanup(rt.Close)
+	cat := offline.NewCatalog(offline.CatalogConfig{
+		Root:              modelsDir,
+		Client:            srv.Client(),
+		RecordsURL:        srv.URL + "/records",
+		AttachmentBaseURL: srv.URL + "/cdn/",
+		OnChange:          rt.Reset,
+	})
+
+	prefs := config.DefaultPreferences()
+	prefs.Translation.Enabled = true
+	prefs.Translation.DefaultProvider = providers.GoogleWebID
+	app := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), loggedInStoreForI18nTest())
+	app.SetOfflineTranslation(cat, rt)
+
+	ui := nsgotest.Start(t, app.Root, nsgotest.Size(1000, 760))
+	app.openSettingsTab("translation")
+	ui.Settle()
+	ui.Press("id:translation-service-row")
+	ui.Settle()
+
+	if ui.Exists("id:offline-model-source-toggle") {
+		t.Fatal("model source row should be hidden when another provider is selected")
+	}
+
+	ui.Press("id:translation-default-provider")
+	ui.Settle()
+	ui.Press("text:Offline Translation")
+	ui.Settle()
+
+	ui.Find("id:offline-model-source-toggle")
+	ui.Find("text:Model source")
+	ui.Find("text:Mozilla Firefox (MPL-2.0)")
+	if ui.Exists("id:offline-model-source-project") {
+		t.Fatal("model source details should start collapsed")
+	}
+
+	ui.Press("id:offline-model-source-toggle")
+	ui.Settle()
+
+	ui.Find("id:offline-model-source-project")
+	ui.Find("text:Mozilla Firefox Translations")
+	ui.Find("id:offline-model-source-license")
+	ui.Find("text:License")
+	ui.Find("id:offline-model-source-model-server")
+	ui.Find("text:firefox-settings-attachments.cdn.mozilla.net")
+	ui.Find("id:offline-model-source-catalog-server")
+	ui.Find("text:firefox.settings.services.mozilla.com")
+
+	ui.Press("id:offline-model-source-copy-model-server")
+	ui.Settle()
+	if got := ui.Clipboard; got != "firefox-settings-attachments.cdn.mozilla.net" {
+		t.Fatalf("model server clipboard = %q, want firefox-settings-attachments.cdn.mozilla.net", got)
+	}
+
+	ui.Press("id:offline-model-source-copy-catalog-server")
+	ui.Settle()
+	if got := ui.Clipboard; got != "firefox.settings.services.mozilla.com" {
+		t.Fatalf("catalog server clipboard = %q, want firefox.settings.services.mozilla.com", got)
+	}
+
+	ui.Press("id:offline-model-source-toggle")
+	ui.Settle()
+	if ui.Exists("id:offline-model-source-project") {
+		t.Fatal("model source details should collapse when toggled again")
+	}
+}
+
+type stubOfflineTestProvider struct {
+	translate func(context.Context, translation.Request) (translation.Result, error)
+}
+
+func (p stubOfflineTestProvider) ID() string { return providers.OfflineID }
+
+func (p stubOfflineTestProvider) Availability(context.Context, translation.LanguagePair) translation.Availability {
+	return translation.Availability{Status: translation.Available}
+}
+
+func (p stubOfflineTestProvider) Translate(ctx context.Context, req translation.Request) (translation.Result, error) {
+	return p.translate(ctx, req)
+}
+
+func TestTranslationSettingsOfflineTestModelPlayground(t *testing.T) {
+	origDebounce := offlineTestDebounce
+	origProvider := newOfflineTestProvider
+	offlineTestDebounce = 15 * time.Millisecond
+	t.Cleanup(func() {
+		offlineTestDebounce = origDebounce
+		newOfflineTestProvider = origProvider
+	})
+
+	newOfflineTestProvider = func(*offline.Catalog, *offline.Runtime) translation.Provider {
+		return stubOfflineTestProvider{
+			translate: func(_ context.Context, req translation.Request) (translation.Result, error) {
+				if req.Segments[0].Text == "missing" {
+					return translation.Result{}, &translation.Error{Kind: translation.ErrorModelRequired}
+				}
+				src := req.Languages.Source
+				if src == "" {
+					src = "en"
+				}
+				out := string(src) + "->" + string(req.Languages.Target) + ":" + req.Segments[0].Text
+				return translation.Result{
+					Languages: translation.LanguagePair{Source: src, Target: req.Languages.Target},
+					Segments:  []translation.TranslatedSegment{{Text: out, SourceLanguage: src}},
+				}, nil
+			},
+		}
+	}
+
+	srv := makeOfflineTestServer(t)
+	modelsDir := t.TempDir()
+	rt := offline.NewRuntime(offline.RuntimeConfig{ModelsDir: modelsDir})
+	t.Cleanup(rt.Close)
+	cat := offline.NewCatalog(offline.CatalogConfig{
+		Root:              modelsDir,
+		Client:            srv.Client(),
+		RecordsURL:        srv.URL + "/records",
+		AttachmentBaseURL: srv.URL + "/cdn/",
+		OnChange:          rt.Reset,
+	})
+
+	prefs := config.DefaultPreferences()
+	prefs.Translation.Enabled = true
+	prefs.Translation.DefaultProvider = providers.OfflineID
+	prefs.Translation.TargetLanguage = "ja"
+	app := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), loggedInStoreForI18nTest())
+	app.SetOfflineTranslation(cat, rt)
+
+	ui := nsgotest.Start(t, app.Root, nsgotest.Size(1000, 760))
+	app.openSettingsTab("translation")
+	ui.Settle()
+	ui.Press("id:translation-service-row")
+	ui.Settle()
+
+	settleTranslation(t, ui, "id:offline-model-download-ja")
+
+	// Expand Test model before installing Japanese: target falls back to English.
+	ui.Press("id:offline-test-toggle")
+	ui.Settle()
+	ui.Find("id:offline-test-panel")
+
+	// Install Japanese and verify it becomes available in the target picker live.
+	ui.Press("id:offline-model-download-ja")
+	settleTranslation(t, ui, "id:offline-model-remove-ja")
+
+	// Live-as-you-type translates automatically from English into Japanese (the preferred target, now installed).
+	if ui.Exists("text:Auto-detect") {
+		t.Fatal("test model source picker should not show Auto-detect")
+	}
+	ui.Type("id:offline-test-input", "Hello")
+	settleTranslation(t, ui, "text:en->ja:Hello")
+
+	// Copy button copies translated output.
+	ui.Press("id:offline-test-copy")
+	ui.Settle()
+	if got := ui.Clipboard; got != "en->ja:Hello" {
+		t.Fatalf("clipboard = %q, want en->ja:Hello", got)
+	}
+
+	// Swap flips detected English <-> Japanese and re-translates immediately.
+	ui.Press("id:offline-test-swap")
+	settleTranslation(t, ui, "text:ja->en:Hello")
+
+	// Error state renders inline.
+	ui.Press("id:offline-test-clear")
+	ui.Settle()
+	if ui.Exists("id:offline-test-output") {
+		t.Fatal("clearing input should clear translated output")
+	}
+	ui.Type("id:offline-test-input", "missing")
+	settleTranslation(t, ui, "text:Please download the translation model")
 }
