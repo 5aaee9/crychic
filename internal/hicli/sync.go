@@ -909,7 +909,8 @@ func (h *HiClient) fillPrevContent(ctx context.Context, evt *event.Event) error 
 		replacesState, err := h.DB.Event.GetByID(ctx, evt.RoomID, evt.Unsigned.ReplacesState)
 		if err != nil {
 			return fmt.Errorf("failed to get prev content for %s from %s: %w", evt.ID, evt.Unsigned.ReplacesState, err)
-		} else if replacesState != nil {
+		} else if replacesState != nil && replacesState.Type == evt.Type.Type &&
+			replacesState.StateKey != nil && *replacesState.StateKey == *evt.StateKey {
 			evt.Unsigned.PrevContent = &event.Content{VeryRaw: replacesState.Content}
 		}
 	}
