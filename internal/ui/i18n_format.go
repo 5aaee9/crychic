@@ -490,7 +490,14 @@ func formatMessageBodyText(msgs locales.Messages, m *state.Message) string {
 	return m.Body
 }
 
+// localizePreviewText replaces spoiler markers in preview text with the
+// active locale's label.
+func localizePreviewText(msgs locales.Messages, text string) string {
+	return state.ReplacePreviewTokens(text, msgs.PreviewSpoiler())
+}
+
 func formatMessagePreview(msgs locales.Messages, p state.MessagePreview) (sender, text string) {
+	defer func() { text = localizePreviewText(msgs, text) }()
 	if p.SenderSelf {
 		sender = msgs.PreviewYou()
 	} else {
@@ -583,7 +590,8 @@ func formatReplySenderName(msgs locales.Messages, ref *state.ReplyRef) string {
 	return msgs.PreviewReply()
 }
 
-func formatReplyRefSnippet(msgs locales.Messages, ref *state.ReplyRef) string {
+func formatReplyRefSnippet(msgs locales.Messages, ref *state.ReplyRef) (snippet string) {
+	defer func() { snippet = localizePreviewText(msgs, snippet) }()
 	if ref == nil {
 		return ""
 	}
@@ -633,7 +641,7 @@ func formatPinnedSnippet(msgs locales.Messages, pm state.PinnedMessage) string {
 		return text
 	}
 	if pm.Snippet != "" {
-		return pm.Snippet
+		return localizePreviewText(msgs, pm.Snippet)
 	}
 	return msgs.PreviewMessage()
 }

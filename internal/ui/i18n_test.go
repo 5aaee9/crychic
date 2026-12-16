@@ -301,6 +301,28 @@ func TestLocalizedRedactionAndDecryptionAndPreviews(t *testing.T) {
 		t.Fatalf("zh loading pin = %q", got)
 	}
 
+	spoilerText := "before " + state.PreviewSpoilerToken + " after"
+	if s, txt := formatMessagePreview(en, state.MessagePreview{Kind: state.PreviewText, SenderName: "Alice", Text: spoilerText}); s != "Alice" || txt != "before [Spoiler] after" {
+		t.Fatalf("en spoiler preview = (%q, %q)", s, txt)
+	}
+	if s, txt := formatMessagePreview(zh, state.MessagePreview{Kind: state.PreviewText, SenderName: "Alice", Text: spoilerText}); s != "Alice" || txt != "before [剧透] after" {
+		t.Fatalf("zh spoiler preview = (%q, %q)", s, txt)
+	}
+	if got := formatReplyRefSnippet(en, &state.ReplyRef{Resolved: true, Snippet: spoilerText}); got != "before [Spoiler] after" {
+		t.Fatalf("en spoiler reply = %q", got)
+	}
+	if got := formatReplyRefSnippet(zh, &state.ReplyRef{Resolved: true, Snippet: spoilerText}); got != "before [剧透] after" {
+		t.Fatalf("zh spoiler reply = %q", got)
+	}
+	if got := formatPinnedSnippet(zh, state.PinnedMessage{Preview: state.MessagePreview{}, Snippet: spoilerText}); got != "before [剧透] after" {
+		t.Fatalf("zh spoiler pin = %q", got)
+	}
+	literal := "before " + state.PreviewSpoilerToken + " after"
+	escaped := state.PreviewPlainText(literal, "")
+	if got := localizePreviewText(en, escaped); got != literal {
+		t.Fatalf("literal token preview = %q, want %q", got, literal)
+	}
+
 	// Unsupported event placeholders
 	unsupMsg := &state.Message{UnsupportedType: "m.poll.start"}
 	if got := formatMessageBodyText(en, unsupMsg); got != "Unsupported message (m.poll.start)" {

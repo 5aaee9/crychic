@@ -1102,6 +1102,7 @@ previewReply: 回覆
 previewOriginalMessage: 原訊息
 previewSenderColon: "{sender}："
 previewEmote: "* {who} {body}"
+previewSpoiler: "[劇透]"
 
 # Member roles & room metadata
 memberRoleAdmins: 管理員

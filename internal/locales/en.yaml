@@ -1264,6 +1264,7 @@ previewReply: Reply
 previewOriginalMessage: Original message
 previewSenderColon: "{sender}: "
 previewEmote: "* {who} {body}"
+previewSpoiler: "[Spoiler]"
 
 # Member roles & room metadata
 memberRoleAdmins: Admins
