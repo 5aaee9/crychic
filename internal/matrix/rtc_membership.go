@@ -252,7 +252,10 @@ func (s *Service) BeginCall(ctx context.Context, roomID id.RoomID) (*CallSession
 	if !sup.Available() && len(members) == 0 {
 		slot = roomStateSlot()
 	}
-	if !sup.Available() && slot.eventType != rtcwire.RoomStateEvent {
+	// compat(msc4354): without sticky events, this device can still join a
+	// sticky call by sending plain memberships, which Crychic peers accept.
+	joinsWithoutSticky := slices.Equal(sup.Missing, []RTCFeature{RTCFeatureStickyEvents})
+	if !sup.Available() && !joinsWithoutSticky && slot.eventType != rtcwire.RoomStateEvent {
 		return nil, &RTCUnavailableError{Missing: sup.Missing}
 	}
 
@@ -543,7 +546,14 @@ type serviceSignaler struct {
 }
 
 func (g serviceSignaler) sendMember(ctx context.Context, roomID id.RoomID, content rtcwire.Membership) error {
-	eventID, err := g.s.SendStickyEvent(ctx, roomID, g.memberType, &content, callMemberSticky)
+	var eventID id.EventID
+	var err error
+	if g.s.serverSticky() {
+		eventID, err = g.s.SendStickyEvent(ctx, roomID, g.memberType, &content, callMemberSticky)
+	} else {
+		// compat(msc4354): peers count a plain membership as sticky for callMemberSticky.
+		eventID, err = g.s.sendPlainMessage(ctx, roomID, g.memberType, &content)
+	}
 	if err == nil && content.Member.Membership == rtcwire.Joined {
 		g.session.memberEvent = eventID
 	}

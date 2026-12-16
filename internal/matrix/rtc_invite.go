@@ -13,8 +13,6 @@ import (
 
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
-
-	"crychic/internal/msc"
 )
 
 const (
@@ -221,16 +219,27 @@ func (s *Service) DeclineCall(ctx context.Context, roomID id.RoomID, inviteID id
 }
 
 func (s *Service) sendCallAction(ctx context.Context, roomID id.RoomID, kind string, content any) error {
-	if s.client.Client.SpecVersions.Supports(msc.StickyEventsFeature) {
-		_, err := s.SendStickyEvent(ctx, roomID, kind, content, callInviteSticky)
-		return err
+	var err error
+	if s.serverSticky() {
+		_, err = s.SendStickyEvent(ctx, roomID, kind, content, callInviteSticky)
+	} else {
+		_, err = s.sendPlainMessage(ctx, roomID, kind, content)
 	}
+	return err
+}
+
+// sendPlainMessage sends a message event, encrypted in an encrypted room,
+// where a homeserver without sticky events cannot send a sticky one.
+func (s *Service) sendPlainMessage(ctx context.Context, roomID id.RoomID, kind string, content any) (id.EventID, error) {
 	typ, payload, err := s.encryptForRoom(ctx, roomID, event.Type{Type: kind, Class: event.MessageEventType}, content)
 	if err != nil {
-		return err
+		return "", err
 	}
-	_, err = s.client.Client.SendMessageEvent(ctx, roomID, typ, payload)
-	return err
+	resp, err := s.client.Client.SendMessageEvent(ctx, roomID, typ, payload)
+	if err != nil {
+		return "", err
+	}
+	return resp.EventID, nil
 }
 
 func callAction(e *database.Event) bool {
