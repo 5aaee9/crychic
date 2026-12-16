@@ -978,8 +978,8 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 											{
 												Content: msgs.PreviewSenderColon(previewSender),
 												Style: core.Style{
-													FontWeight: core.FontWeightMedium,
-													Color:      p.TextSecondary,
+													FontWeight: core.FontWeightSemibold,
+													Color:      p.Text,
 												},
 											},
 											{
