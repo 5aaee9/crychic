@@ -191,8 +191,8 @@ func (h *HiClient) archiveLeftRoom(ctx context.Context, rid id.RoomID, left *mau
 	// A limited leave chunk must not clear the previously cached timeline.
 	timeline := left.Timeline
 	timeline.Limited = false
-	if len(timeline.Events) > 0 || len(left.State.Events) > 0 {
-		if err = h.processStateAndTimeline(ctx, room, &left.State, &mautrix.SyncEventsList{}, &timeline, &left.Summary, nil, nil, nil, false); err != nil {
+	if len(timeline.Events) > 0 || len(left.State.Events) > 0 || (left.StateAfter != nil && len(left.StateAfter.Events) > 0) {
+		if err = h.processStateAndTimeline(ctx, room, &left.State, left.StateAfter, &mautrix.SyncEventsList{}, &timeline, &left.Summary, nil, nil, nil, false); err != nil {
 			return nil, err
 		}
 	}

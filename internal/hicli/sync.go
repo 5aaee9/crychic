@@ -502,6 +502,7 @@ func (h *HiClient) processSyncJoinedRoom(ctx context.Context, roomID id.RoomID, 
 		ctx,
 		existingRoomData,
 		&room.State,
+		room.StateAfter,
 		&room.Sticky,
 		&room.Timeline,
 		&room.Summary,
@@ -1036,6 +1037,10 @@ func (h *HiClient) processStateAndTimeline(
 	ctx context.Context,
 	room *database.Room,
 	state *mautrix.SyncEventsList,
+	// stateAfter is the state at the end of the timeline. When the server sends
+	// it (MSC4222 or sliding sync), it replaces state, and state events in the
+	// timeline are history that must not change the current state.
+	stateAfter *mautrix.SyncEventsList,
 	sticky *mautrix.SyncEventsList,
 	timeline *mautrix.SyncTimeline,
 	summary *mautrix.LazyLoadSummary,
@@ -1076,8 +1081,16 @@ func (h *HiClient) processStateAndTimeline(
 		OrderChanged: spaceOrderChanged,
 		IsNewRoom:    isNewRoom,
 	}
+	stateEvents := state.Events
+	useStateAfter := stateAfter != nil
+	if useStateAfter {
+		stateEvents = stateAfter.Events
+	}
 	decryptionQueue := make(map[id.SessionID]*database.SessionRequest)
-	allNewEvents := make([]*database.Event, 0, len(state.Events)+len(sticky.Events)+len(timeline.Events))
+	allNewEvents := make([]*database.Event, 0, len(stateEvents)+len(sticky.Events)+len(timeline.Events))
+	// With state_after, a new state event usually comes both as state and in
+	// the timeline. Store it once and reuse the row the second time.
+	processedEvents := make(map[id.EventID]*database.Event, len(stateEvents)+len(sticky.Events)+len(timeline.Events))
 	addedEvents := make(map[database.EventRowID]int)
 	newNotifications := make([]*jsoncmd.SyncNotification, 0)
 	var recalculatePreviewEvent, unreadMessagesWereMaybeRedacted bool
@@ -1127,11 +1140,18 @@ func (h *HiClient) processStateAndTimeline(
 		return nil
 	}
 	megolmSessionDiscarded := false
-	processNewEvent := func(evt *event.Event, isTimeline, isUnread bool) (database.EventRowID, error) {
+	processNewEvent := func(evt *event.Event, isTimeline, isUnread, isCurrentState bool) (database.EventRowID, error) {
 		evt.RoomID = room.ID
-		dbEvt, err := h.processEvent(ctx, evt, summary, decryptionQueue, false)
-		if err != nil {
-			return -1, err
+		dbEvt, seen := processedEvents[evt.ID]
+		if !seen {
+			var err error
+			dbEvt, err = h.processEvent(ctx, evt, summary, decryptionQueue, false)
+			if err != nil {
+				return -1, err
+			}
+			if evt.ID != "" {
+				processedEvents[evt.ID] = dbEvt
+			}
 		}
 		if isUnread {
 			if dbEvt.UnreadType.Is(database.UnreadTypeNotify) && h.firstSyncReceived {
@@ -1150,26 +1170,37 @@ func (h *HiClient) processStateAndTimeline(
 			var membership event.Membership
 			if evt.Type == event.StateMember {
 				membership = event.Membership(gjson.GetBytes(evt.Content.VeryRaw, "membership").Str)
-				if summary != nil && slices.Contains(summary.Heroes, id.UserID(*evt.StateKey)) {
-					heroesChanged = true
-				}
+				// A membership change in the timeline still happened even when
+				// it is no longer the current state, so check it either way.
 				if !megolmSessionDiscarded && room.EncryptionEvent != nil {
 					megolmSessionDiscarded = h.maybeDiscardOutboundSession(ctx, membership, evt)
 				}
-				if evt.GetStateKey() == h.Account.UserID.String() {
-					go h.maybeUpdateOwnProfile(evt.Content.VeryRaw)
+				if isCurrentState {
+					if summary != nil && slices.Contains(summary.Heroes, id.UserID(*evt.StateKey)) {
+						heroesChanged = true
+					}
+					if evt.GetStateKey() == h.Account.UserID.String() {
+						go h.maybeUpdateOwnProfile(evt.Content.VeryRaw)
+					}
 				}
-			} else if evt.Type == event.StateElementFunctionalMembers {
+			} else if evt.Type == event.StateElementFunctionalMembers && isCurrentState {
 				heroesChanged = true
 			}
-			err = h.DB.CurrentState.Set(ctx, room.ID, evt.Type, *evt.StateKey, dbEvt.RowID, membership)
-			if err != nil {
-				return -1, fmt.Errorf("failed to save current state event ID %s for %s/%s: %w", evt.ID, evt.Type.Type, *evt.StateKey, err)
+			if isCurrentState {
+				err := h.DB.CurrentState.Set(ctx, room.ID, evt.Type, *evt.StateKey, dbEvt.RowID, membership)
+				if err != nil {
+					return -1, fmt.Errorf("failed to save current state event ID %s for %s/%s: %w", evt.ID, evt.Type.Type, *evt.StateKey, err)
+				}
+				processImportantEvent(ctx, evt, room, updatedRoom, dbEvt.RowID, sdc)
 			}
-			processImportantEvent(ctx, evt, room, updatedRoom, dbEvt.RowID, sdc)
+		}
+		if seen {
+			// Already listed, and its redaction or relation target already added.
+			return dbEvt.RowID, nil
 		}
 		addedEvents[dbEvt.RowID] = len(allNewEvents)
 		allNewEvents = append(allNewEvents, dbEvt)
+		var err error
 		if evt.Type == event.EventRedaction && evt.Redacts != "" {
 			err = processRedaction(evt)
 			if err != nil {
@@ -1195,9 +1226,9 @@ func (h *HiClient) processStateAndTimeline(
 		}
 		changedState[evtType][stateKey] = rowID
 	}
-	for _, evt := range state.Events {
+	for _, evt := range stateEvents {
 		evt.Type.Class = event.StateEventType
-		rowID, err := processNewEvent(evt, false, false)
+		rowID, err := processNewEvent(evt, false, false, true)
 		if err != nil {
 			return err
 		}
@@ -1208,7 +1239,7 @@ func (h *HiClient) processStateAndTimeline(
 	newStickyRows := make([]database.EventRowID, len(sticky.Events))
 	for i, evt := range sticky.Events {
 		evt.Type.Class = event.MessageEventType
-		rowID, err := processNewEvent(evt, false, false)
+		rowID, err := processNewEvent(evt, false, false, !useStateAfter)
 		if err != nil {
 			return err
 		}
@@ -1269,11 +1300,11 @@ func (h *HiClient) processStateAndTimeline(
 			} else {
 				evt.Type.Class = event.MessageEventType
 			}
-			timelineIDs[i], err = processNewEvent(evt, true, i > readUpToIndex)
+			timelineIDs[i], err = processNewEvent(evt, true, i > readUpToIndex, !useStateAfter)
 			if err != nil {
 				return err
 			}
-			if evt.StateKey != nil && !evt.Unsigned.ElementSoftFailed {
+			if evt.StateKey != nil && !evt.Unsigned.ElementSoftFailed && !useStateAfter {
 				setNewState(evt.Type, *evt.StateKey, timelineIDs[i])
 			}
 		}
