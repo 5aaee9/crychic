@@ -107,6 +107,67 @@ func TestModerationCapsCanNotifyRoom(t *testing.T) {
 	}
 }
 
+func TestGetUserDetailsInRoomAndHasRoomRole(t *testing.T) {
+	rid := id.RoomID("!room:example.org")
+	joined := id.UserID("@bob:example.org")
+	left := id.UserID("@carol:example.org")
+	banned := id.UserID("@dave:example.org")
+	outsider := id.UserID("@eve:example.org")
+
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Room"}
+		s.Members[rid] = []state.Member{{UserID: joined, DisplayName: "Bob", PowerLevel: 50}}
+	})
+	svc := &Service{
+		store: st,
+		memberNames: map[id.RoomID]map[id.UserID]memberMeta{
+			rid: {
+				joined: {DisplayName: "Bob", Membership: string(event.MembershipJoin)},
+				left:   {DisplayName: "Carol", Membership: string(event.MembershipLeave)},
+				banned: {DisplayName: "Dave", Membership: string(event.MembershipBan)},
+			},
+		},
+		powerLevels: map[id.RoomID]*event.PowerLevelsEventContent{
+			rid: {Users: map[id.UserID]int{"@me:example.org": 100, joined: 50}},
+		},
+	}
+
+	if got := svc.RoomMembership(rid, joined); got != event.MembershipJoin {
+		t.Fatalf("joined membership = %q, want join", got)
+	}
+	if got := svc.RoomMembership(rid, left); got != event.MembershipLeave {
+		t.Fatalf("left membership = %q, want leave", got)
+	}
+	if got := svc.RoomMembership(rid, banned); got != event.MembershipBan {
+		t.Fatalf("banned membership = %q, want ban", got)
+	}
+	if got := svc.RoomMembership(rid, outsider); got != "" {
+		t.Fatalf("outsider membership = %q, want empty", got)
+	}
+
+	inDetails := svc.GetUserDetails(context.Background(), joined, rid)
+	if !inDetails.InRoom || inDetails.IsBanned || !inDetails.HasRoomRole || inDetails.PowerLevel != 50 {
+		t.Fatalf("joined user details = %+v, want InRoom=true IsBanned=false HasRoomRole=true PowerLevel=50", inDetails)
+	}
+
+	leftDetails := svc.GetUserDetails(context.Background(), left, rid)
+	if leftDetails.InRoom || leftDetails.IsBanned || leftDetails.HasRoomRole {
+		t.Fatalf("left user details = %+v, want InRoom=false IsBanned=false HasRoomRole=false", leftDetails)
+	}
+
+	bannedDetails := svc.GetUserDetails(context.Background(), banned, rid)
+	if bannedDetails.InRoom || !bannedDetails.IsBanned || bannedDetails.HasRoomRole {
+		t.Fatalf("banned user details = %+v, want InRoom=false IsBanned=true HasRoomRole=false", bannedDetails)
+	}
+
+	outDetails := svc.GetUserDetails(context.Background(), outsider, rid)
+	if outDetails.InRoom || outDetails.IsBanned || outDetails.HasRoomRole {
+		t.Fatalf("outsider details = %+v, want InRoom=false IsBanned=false HasRoomRole=false", outDetails)
+	}
+}
+
 func TestSyncMemberJoinUpdatesMemberListCache(t *testing.T) {
 	rid := id.RoomID("!join-sync:example.org")
 	st := state.NewStore()

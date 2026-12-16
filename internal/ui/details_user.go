@@ -836,11 +836,11 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 							}))
 						}
 
-						// Power-level gated moderation controls when viewing another member in a room.
+						// Power-level gated moderation controls when viewing another user in a room context.
 						if d.RoomID != "" && !d.IsSelf && a.matrix != nil {
 							caps := a.roomModerationCaps(d.RoomID)
 							var modRows []core.Node
-							if !d.IsCreator && caps.CanChangeUserLevel(d.PowerLevel) {
+							if d.InRoom && !d.IsCreator && caps.CanChangeUserLevel(d.PowerLevel) {
 								roleBusy := core.NewSignal(cx, false)
 								muteBusy := core.NewSignal(cx, false)
 
@@ -960,7 +960,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									},
 								))
 							}
-							if caps.CanKickUser(d.PowerLevel) {
+							if d.InRoom && caps.CanKickUser(d.PowerLevel) {
 								modRows = append(modRows, a.adwActionRowFunc(
 									cx,
 									func() string { return locales.UserKickFromRoom(cx) },
@@ -974,7 +974,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									func() { a.openModerationConfirm(d.RoomID, d.UserID, d.DisplayName, "kick") },
 								))
 							}
-							if caps.CanBanUser(d.PowerLevel) {
+							if !d.IsBanned && caps.CanBanUser(d.PowerLevel) {
 								modRows = append(modRows, a.adwActionRowFunc(
 									cx,
 									func() string { return locales.UserBanFromRoom(cx) },

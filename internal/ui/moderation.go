@@ -14,6 +14,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
@@ -66,6 +67,14 @@ func (a *App) memberIsCreator(roomID id.RoomID, userID id.UserID) bool {
 	}
 	_ = a.rev.Get()
 	return a.matrix.IsRoomCreator(context.Background(), roomID, userID)
+}
+
+func (a *App) memberRoomMembership(roomID id.RoomID, userID id.UserID) event.Membership {
+	if a.matrix == nil || roomID == "" || userID == "" {
+		return ""
+	}
+	_ = a.rev.Get()
+	return a.matrix.RoomMembership(roomID, userID)
 }
 
 func (a *App) openPowerLevelDialog(roomID id.RoomID, userID id.UserID, displayName string, currentLevel, initialLevel int, isSelf bool) {

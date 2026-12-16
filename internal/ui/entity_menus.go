@@ -13,6 +13,7 @@ import (
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
@@ -437,161 +438,63 @@ func (a *App) adwUserContextMenu(cx *core.Scope, style core.Style, userID func()
 				})
 			},
 		},
-		core.Show{
-			When: func() bool {
-				uid := userID()
-				if uid == "" || a.isSelfUser(uid) || roomID == nil {
-					return false
-				}
-				rid := roomID()
-				if rid == "" {
-					return false
-				}
-				caps := a.roomModerationCaps(rid)
-				targetLvl := a.memberPowerLevel(rid, uid)
-				canEditPL := !a.memberIsCreator(rid, uid) && caps.CanChangeUserLevel(targetLvl)
-				return canEditPL || caps.CanKickUser(targetLvl) || caps.CanBanUser(targetLvl)
-			},
-			Then: func(cx *core.Scope) core.Node {
-				return a.adwContextMenuSeparator()
-			},
-		},
-		core.Show{
-			When: func() bool {
-				uid := userID()
-				if uid == "" || a.isSelfUser(uid) || roomID == nil {
-					return false
-				}
-				rid := roomID()
-				if rid == "" || a.memberIsCreator(rid, uid) {
-					return false
-				}
-				return a.roomModerationCaps(rid).CanChangeUserLevel(a.memberPowerLevel(rid, uid)) && !a.memberIsMuted(rid, uid)
-			},
-			Then: func(cx *core.Scope) core.Node {
-				return a.adwContextMenuItemFunc(lucide.MessageSquareOff, func() string { return locales.UserMuteInRoom(cx) }, func() {
-					if uid := userID(); uid != "" && roomID != nil {
-						rid := roomID()
-						name := string(uid)
-						if a.matrix != nil {
-							if ud := a.matrix.GetUserDetails(context.Background(), uid, rid); ud != nil && ud.DisplayName != "" {
-								name = ud.DisplayName
-							}
-						}
-						a.muteOrUnmuteMember(cx, rid, uid, name, true, nil)
+		core.Dynamic(func(cx *core.Scope) core.Node {
+			uid := userID()
+			if uid == "" || a.isSelfUser(uid) || roomID == nil {
+				return core.Group{}
+			}
+			rid := roomID()
+			if rid == "" {
+				return core.Group{}
+			}
+			membership := a.memberRoomMembership(rid, uid)
+			inRoom := membership == event.MembershipJoin
+			isBanned := membership == event.MembershipBan
+			caps := a.roomModerationCaps(rid)
+			targetLvl := a.memberPowerLevel(rid, uid)
+			canEditPL := inRoom && !a.memberIsCreator(rid, uid) && caps.CanChangeUserLevel(targetLvl)
+			canKick := inRoom && caps.CanKickUser(targetLvl)
+			canBan := !isBanned && caps.CanBanUser(targetLvl)
+			if !canEditPL && !canKick && !canBan {
+				return core.Group{}
+			}
+			resolveName := func() string {
+				name := string(uid)
+				if a.matrix != nil {
+					if ud := a.matrix.GetUserDetails(context.Background(), uid, rid); ud != nil && ud.DisplayName != "" {
+						name = ud.DisplayName
 					}
-				})
-			},
-		},
-		core.Show{
-			When: func() bool {
-				uid := userID()
-				if uid == "" || a.isSelfUser(uid) || roomID == nil {
-					return false
 				}
-				rid := roomID()
-				if rid == "" || a.memberIsCreator(rid, uid) {
-					return false
+				return name
+			}
+			items := core.Group{a.adwContextMenuSeparator()}
+			if canEditPL {
+				if a.memberIsMuted(rid, uid) {
+					items = append(items, a.adwContextMenuItemFunc(lucide.MessageSquare, func() string { return locales.UserUnmuteInRoom(cx) }, func() {
+						a.muteOrUnmuteMember(cx, rid, uid, resolveName(), false, nil)
+					}))
+				} else {
+					items = append(items, a.adwContextMenuItemFunc(lucide.MessageSquareOff, func() string { return locales.UserMuteInRoom(cx) }, func() {
+						a.muteOrUnmuteMember(cx, rid, uid, resolveName(), true, nil)
+					}))
 				}
-				return a.roomModerationCaps(rid).CanChangeUserLevel(a.memberPowerLevel(rid, uid)) && a.memberIsMuted(rid, uid)
-			},
-			Then: func(cx *core.Scope) core.Node {
-				return a.adwContextMenuItemFunc(lucide.MessageSquare, func() string { return locales.UserUnmuteInRoom(cx) }, func() {
-					if uid := userID(); uid != "" && roomID != nil {
-						rid := roomID()
-						name := string(uid)
-						if a.matrix != nil {
-							if ud := a.matrix.GetUserDetails(context.Background(), uid, rid); ud != nil && ud.DisplayName != "" {
-								name = ud.DisplayName
-							}
-						}
-						a.muteOrUnmuteMember(cx, rid, uid, name, false, nil)
-					}
-				})
-			},
-		},
-		core.Show{
-			When: func() bool {
-				uid := userID()
-				if uid == "" || a.isSelfUser(uid) || roomID == nil {
-					return false
-				}
-				rid := roomID()
-				if rid == "" || a.memberIsCreator(rid, uid) {
-					return false
-				}
-				return a.roomModerationCaps(rid).CanChangeUserLevel(a.memberPowerLevel(rid, uid))
-			},
-			Then: func(cx *core.Scope) core.Node {
-				return a.adwContextMenuItemFunc(lucide.ShieldCog, func() string { return locales.UserChangePowerLevel(cx) }, func() {
-					if uid := userID(); uid != "" && roomID != nil {
-						rid := roomID()
-						name := string(uid)
-						lvl := a.memberPowerLevel(rid, uid)
-						if a.matrix != nil {
-							if ud := a.matrix.GetUserDetails(context.Background(), uid, rid); ud != nil && ud.DisplayName != "" {
-								name = ud.DisplayName
-							}
-						}
-						a.openPowerLevelDialog(rid, uid, name, lvl, lvl, false)
-					}
-				})
-			},
-		},
-		core.Show{
-			When: func() bool {
-				uid := userID()
-				if uid == "" || a.isSelfUser(uid) || roomID == nil {
-					return false
-				}
-				rid := roomID()
-				if rid == "" {
-					return false
-				}
-				return a.roomModerationCaps(rid).CanKickUser(a.memberPowerLevel(rid, uid))
-			},
-			Then: func(cx *core.Scope) core.Node {
-				return a.adwContextMenuDestructiveItemFunc(lucide.UserMinus, func() string { return locales.UserKickFromRoom(cx) }, func() {
-					if uid := userID(); uid != "" && roomID != nil {
-						rid := roomID()
-						name := string(uid)
-						if a.matrix != nil {
-							if ud := a.matrix.GetUserDetails(context.Background(), uid, rid); ud != nil && ud.DisplayName != "" {
-								name = ud.DisplayName
-							}
-						}
-						a.openModerationConfirm(rid, uid, name, "kick")
-					}
-				})
-			},
-		},
-		core.Show{
-			When: func() bool {
-				uid := userID()
-				if uid == "" || a.isSelfUser(uid) || roomID == nil {
-					return false
-				}
-				rid := roomID()
-				if rid == "" {
-					return false
-				}
-				return a.roomModerationCaps(rid).CanBanUser(a.memberPowerLevel(rid, uid))
-			},
-			Then: func(cx *core.Scope) core.Node {
-				return a.adwContextMenuDestructiveItemFunc(lucide.Ban, func() string { return locales.UserBanFromRoom(cx) }, func() {
-					if uid := userID(); uid != "" && roomID != nil {
-						rid := roomID()
-						name := string(uid)
-						if a.matrix != nil {
-							if ud := a.matrix.GetUserDetails(context.Background(), uid, rid); ud != nil && ud.DisplayName != "" {
-								name = ud.DisplayName
-							}
-						}
-						a.openModerationConfirm(rid, uid, name, "ban")
-					}
-				})
-			},
-		},
+				items = append(items, a.adwContextMenuItemFunc(lucide.ShieldCog, func() string { return locales.UserChangePowerLevel(cx) }, func() {
+					lvl := a.memberPowerLevel(rid, uid)
+					a.openPowerLevelDialog(rid, uid, resolveName(), lvl, lvl, false)
+				}))
+			}
+			if canKick {
+				items = append(items, a.adwContextMenuDestructiveItemFunc(lucide.UserMinus, func() string { return locales.UserKickFromRoom(cx) }, func() {
+					a.openModerationConfirm(rid, uid, resolveName(), "kick")
+				}))
+			}
+			if canBan {
+				items = append(items, a.adwContextMenuDestructiveItemFunc(lucide.Ban, func() string { return locales.UserBanFromRoom(cx) }, func() {
+					a.openModerationConfirm(rid, uid, resolveName(), "ban")
+				}))
+			}
+			return items
+		}),
 	)
 }
 

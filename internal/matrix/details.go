@@ -439,6 +439,8 @@ type UserDetails struct {
 	AvatarMXC   id.ContentURIString
 	ColorIndex  int
 	Presence    state.PresenceState
+	InRoom      bool
+	IsBanned    bool
 	HasRoomRole bool
 	PowerLevel  int
 	IsCreator   bool
@@ -446,6 +448,41 @@ type UserDetails struct {
 	ExistingDM  id.RoomID
 	IsSelf      bool
 	TimeZone    string
+}
+
+// RoomMembership returns userID's cached membership in roomID (e.g.
+// event.MembershipJoin, event.MembershipBan, event.MembershipLeave), or ""
+// when the user has no membership state in the room.
+func (s *Service) RoomMembership(roomID id.RoomID, userID id.UserID) event.Membership {
+	if s == nil || roomID == "" || userID == "" {
+		return ""
+	}
+	s.mu.Lock()
+	metaMap := s.memberNames[roomID]
+	if meta, ok := metaMap[userID]; ok {
+		s.mu.Unlock()
+		return event.Membership(meta.Membership)
+	}
+	hasMap := len(metaMap) > 0
+	s.mu.Unlock()
+	if hasMap {
+		return ""
+	}
+	if s.store != nil {
+		var joined bool
+		s.store.WithRLock(func(st *state.Store) {
+			for _, m := range st.Members[roomID] {
+				if m.UserID == userID {
+					joined = true
+					break
+				}
+			}
+		})
+		if joined {
+			return event.MembershipJoin
+		}
+	}
+	return ""
 }
 
 // GetUserDetails gathers known details for userID (optionally in roomID) from
@@ -487,6 +524,7 @@ func (s *Service) GetUserDetails(ctx context.Context, userID id.UserID, roomID i
 					d.PowerLevel = m.PowerLevel
 					d.IsCreator = m.IsCreator
 					d.IsMuted = m.IsMuted
+					d.InRoom = true
 					d.HasRoomRole = true
 					break
 				}
@@ -564,11 +602,18 @@ func (s *Service) GetUserDetails(ctx context.Context, userID id.UserID, roomID i
 	}
 
 	if roomID != "" {
-		if pl := s.roomPowerLevels(ctx, roomID); pl != nil {
-			d.PowerLevel = pl.GetUserLevel(userID)
-			d.IsCreator = isRoomCreator(pl, userID)
-			d.IsMuted = isPowerLevelMuted(pl, s.isRoomEncrypted(ctx, roomID), userID)
-			d.HasRoomRole = true
+		membership := s.RoomMembership(roomID, userID)
+		if !d.InRoom {
+			d.InRoom = membership == event.MembershipJoin
+		}
+		d.IsBanned = membership == event.MembershipBan
+		if d.InRoom {
+			if pl := s.roomPowerLevels(ctx, roomID); pl != nil {
+				d.PowerLevel = pl.GetUserLevel(userID)
+				d.IsCreator = isRoomCreator(pl, userID)
+				d.IsMuted = isPowerLevelMuted(pl, s.isRoomEncrypted(ctx, roomID), userID)
+				d.HasRoomRole = true
+			}
 		}
 	}
 	if tz, ok := s.cachedUserTimeZone(userID); ok {
