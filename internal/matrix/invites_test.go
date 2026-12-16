@@ -139,6 +139,32 @@ func TestConvertInviteNameFallbacks(t *testing.T) {
 	}
 }
 
+// MSC4311: the stripped create event says what kind of room an invite is for,
+// also when the room ID carries no server name. Servers older than spec v1.16
+// may leave it out, and the invite then reads as a plain room.
+func TestConvertInviteCreateEvent(t *testing.T) {
+	const roomID = id.RoomID("!s5bSnmYcB7fAj0cKcKWqcGhNXMw8wpvA1UAH8C8qvXY")
+	member := `{"type":"m.room.member","state_key":"@me:example.org","sender":"@bob:example.org","content":{"membership":"invite"}}`
+	tests := []struct {
+		name          string
+		state         string
+		space, policy bool
+	}{
+		{"space", `[{"type":"m.room.create","state_key":"","sender":"@bob:example.org","content":{"room_version":"12","type":"m.space"}},` + member + `]`, true, false},
+		{"policy list", `[{"type":"m.room.create","state_key":"","sender":"@bob:example.org","content":{"room_version":"12","type":"m.policy"}},` + member + `]`, false, true},
+		{"room", `[{"type":"m.room.create","state_key":"","sender":"@bob:example.org","content":{"room_version":"12"}},` + member + `]`, false, false},
+		{"no create event", `[` + member + `]`, false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := convertInvite(invitedRoom(t, roomID, tt.state), inviteSelf)
+			if got.IsSpace != tt.space || got.IsPolicy != tt.policy || got.Inviter != "@bob:example.org" || got.Name != string(roomID) {
+				t.Fatalf("got IsSpace=%v IsPolicy=%v Inviter=%q Name=%q", got.IsSpace, got.IsPolicy, got.Inviter, got.Name)
+			}
+		})
+	}
+}
+
 func TestApplyInvitesLockedLifecycle(t *testing.T) {
 	const member = `[{"type":"m.room.member","state_key":"@me:example.org","sender":"@bob:example.org","content":{"membership":"invite"}}]`
 	st := state.NewStore()

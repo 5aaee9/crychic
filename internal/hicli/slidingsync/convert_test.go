@@ -4,6 +4,7 @@ import (
 	"encoding/json/v2"
 	"testing"
 
+	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
@@ -68,5 +69,75 @@ func TestToRespSync(t *testing.T) {
 	}
 	if len(out.ToDevice.Events) != 1 || out.DeviceOTKCount.SignedCurve25519 != 5 || len(out.DeviceLists.Changed) != 1 || len(out.AccountData.Events) != 1 {
 		t.Error("extensions not mapped")
+	}
+}
+
+// MSC4311 makes m.room.create a required stripped state event, because room
+// IDs from MSC4291 room versions carry no server name. The invite mapping must
+// carry it through unchanged in both response shapes.
+func TestToRespSyncKeepsStrippedCreateEvent(t *testing.T) {
+	const (
+		invite = id.RoomID("!s5bSnmYcB7fAj0cKcKWqcGhNXMw8wpvA1UAH8C8qvXY")
+		legacy = id.RoomID("!u:x")
+	)
+	stable := []byte(`{"pos": "p", "rooms": {
+		"!s5bSnmYcB7fAj0cKcKWqcGhNXMw8wpvA1UAH8C8qvXY": {"membership": "invite", "stripped_state": [
+			{"type": "m.room.create", "state_key": "", "sender": "@a:x", "content": {"room_version": "12", "type": "m.space"}},
+			{"type": "m.room.member", "state_key": "@me:x", "sender": "@a:x", "content": {"membership": "invite"}}
+		]}
+	}}`)
+	unstable := []byte(`{"pos": "p", "rooms": {
+		"!u:x": {"invite_state": [
+			{"type": "m.room.create", "state_key": "", "sender": "@a:x", "content": {"room_version": "10", "type": "m.space"}},
+			{"type": "m.room.member", "state_key": "@me:x", "sender": "@a:x", "content": {"membership": "invite"}}
+		]}
+	}}`)
+	var resp, unstableResp Response
+	if err := json.Unmarshal(stable, &resp); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(unstable, &unstableResp); err != nil {
+		t.Fatal(err)
+	}
+	if err := normalizeUnstableResponse(unstable, &unstableResp, "@me:x"); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := ToRespSync(&resp, "")
+	unstableOut, _ := ToRespSync(&unstableResp, "")
+
+	tests := []struct {
+		name    string
+		room    *mautrix.SyncInvitedRoom
+		version string
+		space   bool
+	}{
+		{"invite", out.Rooms.Invite[invite], "12", true},
+		{"unstable invite_state", unstableOut.Rooms.Invite[legacy], "10", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.room == nil {
+				t.Fatal("room not mapped to an invite")
+			}
+			var create *event.Event
+			for _, evt := range tt.room.BestState() {
+				if evt.Type == event.StateCreate && evt.GetStateKey() == "" {
+					create = evt
+				}
+			}
+			if create == nil {
+				t.Fatal("m.room.create missing from stripped state")
+			}
+			var content struct {
+				RoomVersion string         `json:"room_version"`
+				Type        event.RoomType `json:"type"`
+			}
+			if err := json.Unmarshal(create.Content.VeryRaw, &content); err != nil {
+				t.Fatal(err)
+			}
+			if content.RoomVersion != tt.version || (content.Type == event.RoomTypeSpace) != tt.space || create.Sender != "@a:x" {
+				t.Errorf("create event = %s from %s", create.Content.VeryRaw, create.Sender)
+			}
+		})
 	}
 }
