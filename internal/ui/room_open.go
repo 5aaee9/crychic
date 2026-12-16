@@ -64,6 +64,32 @@ func (a *App) openRoom(roomID id.RoomID) {
 	})
 }
 
+// openReplacementRoom follows a room upgrade to its replacement room rep. A
+// room the user is in, or has left, opens as usual and an invite opens its
+// invite page. Any other replacement opens as a preview whose summary and
+// join go through via, the servers the upgrade names, since the user's
+// server may not be in the new room yet.
+func (a *App) openReplacementRoom(cx *core.Scope, rep id.RoomID, via []string) {
+	if rep == "" {
+		return
+	}
+	known, invited := false, false
+	if a.store != nil {
+		a.store.WithRLock(func(st *state.Store) {
+			known = st.TimelineRoomLocked(rep) != nil
+			_, invited = st.Invites[rep]
+		})
+	}
+	switch {
+	case known:
+		a.openRoom(rep)
+	case invited:
+		a.navigateInvite(rep)
+	default:
+		a.openUnjoinedDetails(cx, string(rep), via)
+	}
+}
+
 // bindRoomOpen opens the room being opened once its timeline is in memory.
 func (a *App) bindRoomOpen(cx *core.Scope) {
 	cx.Effect(func() {

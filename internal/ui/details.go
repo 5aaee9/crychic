@@ -187,14 +187,14 @@ func (a *App) openUnjoinedDetails(cx *core.Scope, target string, via []string) {
 	a.detailsPage.Set(detailsPageMain)
 	a.detailsRoom.Set(key)
 
-	if a.matrix == nil || cx == nil {
+	getSummary := a.roomSummaryFunc()
+	if getSummary == nil || cx == nil {
 		return
 	}
-	svc := a.matrix
 	go func() {
 		reqCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		summary, err := svc.GetRoomSummary(reqCtx, target, via)
+		summary, err := getSummary(reqCtx, target, via)
 		if err != nil || summary == nil {
 			return
 		}
@@ -212,6 +212,16 @@ func (a *App) openUnjoinedDetails(cx *core.Scope, target string, via []string) {
 			a.detailsData.Set(next)
 		})
 	}()
+}
+
+func (a *App) roomSummaryFunc() func(context.Context, string, []string) (*state.SpaceChildRoom, error) {
+	if a.roomSummaryFn != nil {
+		return a.roomSummaryFn
+	}
+	if a.matrix != nil {
+		return a.matrix.GetRoomSummary
+	}
+	return nil
 }
 
 func clamp01(v float32) float32 {
@@ -245,6 +255,9 @@ func (a *App) detailsTopic(cx *core.Scope, topic string) core.Node {
 }
 
 func (a *App) detailsDialog(cx *core.Scope) core.Node {
+	// dialogCx outlives the body, which rebuilds whenever the shown details
+	// change, so work started from the body that must outlast it posts here.
+	dialogCx := cx
 	joining := core.NewSignal(cx, false)
 	rejoining := core.NewSignal(cx, false)
 	// knockOnly is set once joining a knock_restricted room was refused, so
@@ -836,9 +849,10 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					}
 					if d.TombstoneReplacement != "" {
 						rep := d.TombstoneReplacement
+						via := slices.Clone(d.TombstoneVia)
 						tombChildren = append(tombChildren, a.adwCompactButton(cx, func() string { return locales.DetailsOpenNewRoom(cx) }, adwButtonRegular, func() {
 							closePopup()
-							a.openRoom(rep)
+							a.openReplacementRoom(dialogCx, rep, via)
 						}))
 					}
 					sections = append(sections, core.View{
