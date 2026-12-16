@@ -36,7 +36,7 @@ type ProxyPrefs struct {
 	Mode         ProxyMode   `json:"mode,omitempty"`
 	Scheme       ProxyScheme `json:"scheme,omitempty"`
 	Host         string      `json:"host,omitempty"`
-	Port         int         `json:"port,omitempty"`
+	Port         int         `json:"port,omitzero"`
 	Username     string      `json:"username,omitempty"`
 	CredentialID string      `json:"credential_id,omitempty"`
 	Bypass       []string    `json:"bypass,omitempty"`

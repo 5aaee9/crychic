@@ -6,7 +6,8 @@ package config
 import (
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
@@ -141,7 +142,7 @@ func SaveAccountRegistry(configDir string, reg AccountRegistry) error {
 	if err := os.MkdirAll(configDir, 0o700); err != nil {
 		return err
 	}
-	raw, err := json.MarshalIndent(reg, "", "  ")
+	raw, err := json.Marshal(reg, jsontext.WithIndent("  "), json.Deterministic(true))
 	if err != nil {
 		return err
 	}

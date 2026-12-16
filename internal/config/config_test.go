@@ -4,6 +4,7 @@
 package config
 
 import (
+	jsonv1 "encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -299,5 +300,36 @@ func TestFormatFontStacks(t *testing.T) {
 	}
 	if got := FormatMonoFontStack("JetBrains Mono"); got != `"JetBrains Mono", monospace` {
 		t.Errorf("FormatMonoFontStack(JetBrains Mono) = %q", got)
+	}
+}
+
+func TestLoadPreferencesRejectsInvalidJSON(t *testing.T) {
+	for _, raw := range []string{
+		"{\"auto_away_minutes\":9,\"auto_away_minutes\":7}",
+		"{\"auto_away_minutes\":9,\"language\":\"\xff\"}",
+	} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, prefsFile), []byte(raw), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if got := LoadPreferences(dir); got.AutoAwayMinutes != DefaultPreferences().AutoAwayMinutes {
+			t.Fatalf("partially accepted invalid preferences: %d", got.AutoAwayMinutes)
+		}
+	}
+}
+
+func TestLoadPreferencesWrittenByJSONV1(t *testing.T) {
+	dir := t.TempDir()
+	prefs := DefaultPreferences()
+	prefs.AutoAwayMinutes = 0
+	raw, err := jsonv1.Marshal(prefs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, prefsFile), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadPreferences(dir); got.AutoAwayMinutes != 0 {
+		t.Fatalf("legacy preferences lost setting: %d", got.AutoAwayMinutes)
 	}
 }

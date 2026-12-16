@@ -20,7 +20,7 @@ const (
 )
 
 type TranslationPrefs struct {
-	Enabled         bool                   `json:"enabled,omitempty"`
+	Enabled         bool                   `json:"enabled,omitzero"`
 	DisplayMode     TranslationDisplayMode `json:"display_mode,omitempty"`
 	DefaultProvider string                 `json:"default_provider,omitempty"`
 	// TargetLanguage is a BCP 47 tag, or empty to follow the interface language.
@@ -28,7 +28,7 @@ type TranslationPrefs struct {
 	Providers      []TranslationProviderPrefs `json:"providers,omitempty"`
 	CacheEnabled   bool                       `json:"cache_enabled"`
 	// CacheRetentionSeconds is zero to use the built-in retention period.
-	CacheRetentionSeconds int `json:"cache_retention_seconds,omitempty"`
+	CacheRetentionSeconds int `json:"cache_retention_seconds,omitzero"`
 	// Rooms holds per-room language overrides and auto-translation preferences keyed by room ID.
 	Rooms map[string]RoomTranslationPrefs `json:"rooms,omitempty"`
 }
@@ -41,13 +41,13 @@ type RoomTranslationPrefs struct {
 	// SendTargetLanguage is a BCP 47 tag for outgoing draft translation in this room.
 	SendTargetLanguage string `json:"send_target_language,omitempty"`
 	// AutoTranslate automatically translates visible messages in this room.
-	AutoTranslate bool `json:"auto_translate,omitempty"`
+	AutoTranslate bool `json:"auto_translate,omitzero"`
 }
 
 type TranslationProviderPrefs struct {
 	ID      string `json:"id"`
 	Kind    string `json:"kind"`
-	Enabled bool   `json:"enabled,omitempty"`
+	Enabled bool   `json:"enabled,omitzero"`
 	// Endpoint is a public base URL. Authentication belongs in secure storage.
 	Endpoint     string `json:"endpoint,omitempty"`
 	Model        string `json:"model,omitempty"`
@@ -60,11 +60,11 @@ type TranslationProviderPrefs struct {
 	ResourceID string `json:"resource_id,omitempty"`
 	// QueryTokenID references an optional DeepLX query token in secure storage.
 	QueryTokenID   string  `json:"query_token_id,omitempty"`
-	Temperature    float64 `json:"temperature,omitempty"`
-	MaxTokens      int     `json:"max_tokens,omitempty"`
-	ContextLength  int     `json:"context_length,omitempty"`
-	TimeoutSeconds int     `json:"timeout_seconds,omitempty"`
-	Stream         bool    `json:"stream,omitempty"`
+	Temperature    float64 `json:"temperature,omitzero"`
+	MaxTokens      int     `json:"max_tokens,omitzero"`
+	ContextLength  int     `json:"context_length,omitzero"`
+	TimeoutSeconds int     `json:"timeout_seconds,omitzero"`
+	Stream         bool    `json:"stream,omitzero"`
 	// HeaderCredentials maps additional HTTP header names to secure storage references.
 	HeaderCredentials map[string]string `json:"header_credentials,omitempty"`
 }

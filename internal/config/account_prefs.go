@@ -4,7 +4,8 @@
 package config
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"maps"
 	"os"
 	"path/filepath"
@@ -18,14 +19,14 @@ var saveAccountPrefsMu sync.Mutex
 
 type AccountPreferences struct {
 	LastSpace                    string                          `json:"last_space,omitempty"`
-	HomeHideSpaceRooms           bool                            `json:"home_hide_space_rooms,omitempty"`
+	HomeHideSpaceRooms           bool                            `json:"home_hide_space_rooms,omitzero"`
 	RoomSort                     RoomSort                        `json:"room_sort,omitempty"`
 	RoomFilter                   RoomFilter                      `json:"room_filter,omitzero"`
 	RoomFilterOrder              []string                        `json:"room_filter_order,omitempty"`
-	RoomsCollapsed               bool                            `json:"rooms_collapsed,omitempty"`
-	LowPriorityCollapsed         bool                            `json:"low_priority_collapsed,omitempty"`
-	LeftRoomsExpanded            bool                            `json:"left_rooms_expanded,omitempty"`
-	NotJoinedExpanded            bool                            `json:"not_joined_expanded,omitempty"`
+	RoomsCollapsed               bool                            `json:"rooms_collapsed,omitzero"`
+	LowPriorityCollapsed         bool                            `json:"low_priority_collapsed,omitzero"`
+	LeftRoomsExpanded            bool                            `json:"left_rooms_expanded,omitzero"`
+	NotJoinedExpanded            bool                            `json:"not_joined_expanded,omitzero"`
 	CollapsedSubSpaces           []string                        `json:"collapsed_sub_spaces,omitempty"`
 	CollapsedTags                []string                        `json:"collapsed_tags,omitempty"`
 	LastStickerPack              string                          `json:"last_sticker_pack,omitempty"`
@@ -40,11 +41,11 @@ type AccountPreferences struct {
 	TranslationRooms             map[string]RoomTranslationPrefs `json:"translation_rooms,omitempty"`
 	PresenceMode                 PresenceMode                    `json:"presence_mode,omitempty"`
 	AutoAwayMinutes              int                             `json:"auto_away_minutes"`
-	PrivateReadReceipts          bool                            `json:"private_read_receipts,omitempty"`
-	DisableTypingNotifications   bool                            `json:"disable_typing_notifications,omitempty"`
-	DisableURLPreviews           bool                            `json:"disable_url_previews,omitempty"`
-	URLPreviewsInEncrypted       bool                            `json:"url_previews_in_encrypted,omitempty"`
-	NeverSendToUnverifiedDevices bool                            `json:"never_send_to_unverified_devices,omitempty"`
+	PrivateReadReceipts          bool                            `json:"private_read_receipts,omitzero"`
+	DisableTypingNotifications   bool                            `json:"disable_typing_notifications,omitzero"`
+	DisableURLPreviews           bool                            `json:"disable_url_previews,omitzero"`
+	URLPreviewsInEncrypted       bool                            `json:"url_previews_in_encrypted,omitzero"`
+	NeverSendToUnverifiedDevices bool                            `json:"never_send_to_unverified_devices,omitzero"`
 }
 
 func DefaultAccountPreferences() AccountPreferences {
@@ -136,7 +137,7 @@ func SaveAccountPreferences(dir string, prefs AccountPreferences) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	raw, err := json.MarshalIndent(prefs, "", "  ")
+	raw, err := json.Marshal(prefs, jsontext.WithIndent("  "), json.Deterministic(true))
 	if err != nil {
 		return err
 	}

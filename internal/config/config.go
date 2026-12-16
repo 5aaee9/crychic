@@ -4,7 +4,8 @@
 package config
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"maps"
@@ -122,9 +123,9 @@ const (
 
 // RoomFilter narrows the rooms listed in the room sidebar.
 type RoomFilter struct {
-	UnreadOnly   bool     `json:"unread_only,omitempty"`
-	MentionsOnly bool     `json:"mentions_only,omitempty"`
-	HideMuted    bool     `json:"hide_muted,omitempty"`
+	UnreadOnly   bool     `json:"unread_only,omitzero"`
+	MentionsOnly bool     `json:"mentions_only,omitzero"`
+	HideMuted    bool     `json:"hide_muted,omitzero"`
 	Kind         RoomKind `json:"kind,omitempty"`
 }
 
@@ -172,9 +173,9 @@ type RecentCustomItem struct {
 	Body      string `json:"body,omitempty"`
 	URL       string `json:"url"`
 	MIME      string `json:"mime,omitempty"`
-	Width     int    `json:"width,omitempty"`
-	Height    int    `json:"height,omitempty"`
-	Size      int64  `json:"size,omitempty"`
+	Width     int    `json:"width,omitzero"`
+	Height    int    `json:"height,omitzero"`
+	Size      int64  `json:"size,omitzero"`
 	PackRoom  string `json:"pack_room,omitempty"`
 	PackKey   string `json:"pack_key,omitempty"`
 	PackName  string `json:"pack_name,omitempty"`
@@ -189,8 +190,8 @@ type HiddenStickerPack struct {
 
 // Preferences holds user-configurable UI and client settings.
 type Preferences struct {
-	ChatTextScale  int `json:"chat_text_scale,omitempty"`
-	ChatImageScale int `json:"chat_image_scale,omitempty"`
+	ChatTextScale  int `json:"chat_text_scale,omitzero"`
+	ChatImageScale int `json:"chat_image_scale,omitzero"`
 	// FontFamily, ChatFontFamily, and MonoFontFamily name optional system font
 	// families for the interface, chat messages/composer, and monospace text.
 	// Empty strings use the platform default (or FontFamily for ChatFontFamily).
@@ -214,30 +215,30 @@ type Preferences struct {
 	SendKey SendKeyMode `json:"send_key,omitempty"`
 	// LogLevel is a zerolog level name, or "" for info.
 	LogLevel             string `json:"log_level,omitempty"`
-	MediaCacheMB         int    `json:"media_cache_mb,omitempty"`
-	MediaCacheMaxAgeDays int    `json:"media_cache_max_age_days,omitempty"`
-	HistoryMaxAgeDays    int    `json:"history_max_age_days,omitempty"`
-	MemoryCacheMB        int    `json:"memory_cache_mb,omitempty"`
-	MemoryCacheItems     int    `json:"memory_cache_items,omitempty"`
-	MemoryLimitEnabled   bool   `json:"memory_limit_enabled,omitempty"`
-	MemoryLimitMB        int    `json:"memory_limit_mb,omitempty"`
+	MediaCacheMB         int    `json:"media_cache_mb,omitzero"`
+	MediaCacheMaxAgeDays int    `json:"media_cache_max_age_days,omitzero"`
+	HistoryMaxAgeDays    int    `json:"history_max_age_days,omitzero"`
+	MemoryCacheMB        int    `json:"memory_cache_mb,omitzero"`
+	MemoryCacheItems     int    `json:"memory_cache_items,omitzero"`
+	MemoryLimitEnabled   bool   `json:"memory_limit_enabled,omitzero"`
+	MemoryLimitMB        int    `json:"memory_limit_mb,omitzero"`
 	// Set to keep memory while the app is idle; the zero value gives it back.
-	NoIdleReclaim bool `json:"no_idle_reclaim,omitempty"`
+	NoIdleReclaim bool `json:"no_idle_reclaim,omitzero"`
 	// KeepSentMedia keeps a copy of each sent file in the media cache.
-	KeepSentMedia     bool   `json:"keep_sent_media,omitempty"`
+	KeepSentMedia     bool   `json:"keep_sent_media,omitzero"`
 	ShowMembers       bool   `json:"show_members"`
 	WindowWidth       int    `json:"window_width"`
 	WindowHeight      int    `json:"window_height"`
-	WindowX           int    `json:"window_x,omitempty"`
-	WindowY           int    `json:"window_y,omitempty"`
-	WindowPlaced      bool   `json:"window_placed,omitempty"`
-	WindowMaximized   bool   `json:"window_maximized,omitempty"`
-	LeftSidebarWidth  int    `json:"left_sidebar_width,omitempty"`
-	RightSidebarWidth int    `json:"right_sidebar_width,omitempty"`
+	WindowX           int    `json:"window_x,omitzero"`
+	WindowY           int    `json:"window_y,omitzero"`
+	WindowPlaced      bool   `json:"window_placed,omitzero"`
+	WindowMaximized   bool   `json:"window_maximized,omitzero"`
+	LeftSidebarWidth  int    `json:"left_sidebar_width,omitzero"`
+	RightSidebarWidth int    `json:"right_sidebar_width,omitzero"`
 	LastHomeserver    string `json:"last_homeserver,omitempty"`
 	LastSpace         string `json:"last_space,omitempty"`
 	// HomeHideSpaceRooms leaves rooms that belong to a space out of Home.
-	HomeHideSpaceRooms bool       `json:"home_hide_space_rooms,omitempty"`
+	HomeHideSpaceRooms bool       `json:"home_hide_space_rooms,omitzero"`
 	RoomSort           RoomSort   `json:"room_sort,omitempty"`
 	RoomFilter         RoomFilter `json:"room_filter,omitzero"`
 	// Calls holds the call audio settings.
@@ -245,10 +246,10 @@ type Preferences struct {
 	// RoomHeaderActions orders the room header's toolbar buttons.
 	RoomHeaderActions []string `json:"room_header_actions,omitempty"`
 	// RoomsCollapsed, LowPriorityCollapsed and NotJoinedExpanded keep room sidebar sections folded or unfolded.
-	RoomsCollapsed       bool `json:"rooms_collapsed,omitempty"`
-	LowPriorityCollapsed bool `json:"low_priority_collapsed,omitempty"`
-	LeftRoomsExpanded    bool `json:"left_rooms_expanded,omitempty"`
-	NotJoinedExpanded    bool `json:"not_joined_expanded,omitempty"`
+	RoomsCollapsed       bool `json:"rooms_collapsed,omitzero"`
+	LowPriorityCollapsed bool `json:"low_priority_collapsed,omitzero"`
+	LeftRoomsExpanded    bool `json:"left_rooms_expanded,omitzero"`
+	NotJoinedExpanded    bool `json:"not_joined_expanded,omitzero"`
 	// CollapsedSubSpaces lists the sub-spaces whose room sidebar group is collapsed.
 	CollapsedSubSpaces []string `json:"collapsed_sub_spaces,omitempty"`
 	// CollapsedTags lists the user-defined room tags whose room sidebar section is collapsed.
@@ -272,24 +273,24 @@ type Preferences struct {
 	Translation         TranslationPrefs  `json:"translation"`
 	// DeveloperMode is on by default; tapping Version in About five times toggles it.
 	DeveloperMode              bool         `json:"developer_mode"`
-	ShowMessageProperties      bool         `json:"show_message_properties,omitempty"`
+	ShowMessageProperties      bool         `json:"show_message_properties,omitzero"`
 	PresenceMode               PresenceMode `json:"presence_mode,omitempty"`
 	AutoAwayMinutes            int          `json:"auto_away_minutes"`
-	PrivateReadReceipts        bool         `json:"private_read_receipts,omitempty"`
-	DisableTypingNotifications bool         `json:"disable_typing_notifications,omitempty"`
+	PrivateReadReceipts        bool         `json:"private_read_receipts,omitzero"`
+	DisableTypingNotifications bool         `json:"disable_typing_notifications,omitzero"`
 	// DisableURLPreviews stops asking the homeserver to preview links;
 	// URLPreviewsInEncrypted also asks for links from encrypted rooms.
-	DisableURLPreviews     bool `json:"disable_url_previews,omitempty"`
-	URLPreviewsInEncrypted bool `json:"url_previews_in_encrypted,omitempty"`
+	DisableURLPreviews     bool `json:"disable_url_previews,omitzero"`
+	URLPreviewsInEncrypted bool `json:"url_previews_in_encrypted,omitzero"`
 	// NeverSendToUnverifiedDevices withholds room keys from devices their
 	// owner has not cross-signed (MSC4153).
-	NeverSendToUnverifiedDevices bool `json:"never_send_to_unverified_devices,omitempty"`
+	NeverSendToUnverifiedDevices bool `json:"never_send_to_unverified_devices,omitzero"`
 	// KeepIdentifiersInReports exports diagnostics and crash reports without
 	// replacing identifiers and the home directory.
-	KeepIdentifiersInReports bool `json:"keep_identifiers_in_reports,omitempty"`
+	KeepIdentifiersInReports bool `json:"keep_identifiers_in_reports,omitzero"`
 	// HideBackgroundAccountUnreadBadge hides the combined unread count pill for
 	// background accounts on the sidebar account switcher trigger.
-	HideBackgroundAccountUnreadBadge bool `json:"hide_background_account_unread_badge,omitempty"`
+	HideBackgroundAccountUnreadBadge bool `json:"hide_background_account_unread_badge,omitzero"`
 }
 
 // Clone returns a deep copy of p safe to pass to background goroutines.
@@ -402,14 +403,14 @@ type CallPrefs struct {
 	InputDevice  string `json:"input_device,omitempty"`
 	OutputDevice string `json:"output_device,omitempty"`
 	// Set to skip the platform's voice processing; the zero value keeps it on.
-	NoEchoCancellation bool `json:"no_echo_cancellation,omitempty"`
-	NoNoiseSuppression bool `json:"no_noise_suppression,omitempty"`
-	NoAutoGain         bool `json:"no_auto_gain,omitempty"`
+	NoEchoCancellation bool `json:"no_echo_cancellation,omitzero"`
+	NoNoiseSuppression bool `json:"no_noise_suppression,omitzero"`
+	NoAutoGain         bool `json:"no_auto_gain,omitzero"`
 	// PushToTalk sends audio only while PushToTalkKey is held.
-	PushToTalk    bool   `json:"push_to_talk,omitempty"`
+	PushToTalk    bool   `json:"push_to_talk,omitzero"`
 	PushToTalkKey string `json:"push_to_talk_key,omitempty"`
 	// SilentRingtone keeps incoming calls from ringing.
-	SilentRingtone bool `json:"silent_ringtone,omitempty"`
+	SilentRingtone bool `json:"silent_ringtone,omitzero"`
 }
 
 func DefaultPreferences() Preferences {
@@ -457,7 +458,9 @@ func LoadPreferences(dir string) Preferences {
 	if err != nil {
 		return prefs
 	}
-	_ = json.Unmarshal(raw, &prefs)
+	if err := json.Unmarshal(raw, &prefs); err != nil {
+		return DefaultPreferences()
+	}
 	if prefs.Appearance == "" {
 		switch prefs.Theme {
 		case ThemeLatte:
@@ -563,7 +566,7 @@ func SavePreferences(dir string, prefs Preferences) error {
 	savePrefsMu.Lock()
 	defer savePrefsMu.Unlock()
 
-	raw, err := json.MarshalIndent(prefs, "", "  ")
+	raw, err := json.Marshal(prefs, jsontext.WithIndent("  "), json.Deterministic(true))
 	if err != nil {
 		return err
 	}
