@@ -81,7 +81,7 @@ func TestKeyBackupPrefsResolve(t *testing.T) {
 
 func TestBuildKeyBackupFlagKeepsOtherFields(t *testing.T) {
 	got := buildKeyBackupFlag([]byte(`{"enabled":true,"future":{"n":1}}`), keyBackupEnabledKey, false)
-	raw, _ := json.Marshal(got)
+	raw, _ := json.Marshal(got, json.Deterministic(true))
 	if string(raw) != `{"enabled":false,"future":{"n":1}}` {
 		t.Fatalf("got %s", raw)
 	}

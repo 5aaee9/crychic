@@ -202,6 +202,9 @@ func TestImagePackExportCanBeImported(t *testing.T) {
 		t.Fatal(err)
 	}
 	published, err := staged.publishContent(map[string]string{"media/0001.gif": "mxc://example.org/uploaded"})
+	if err == nil {
+		err = published.Canonicalize()
+	}
 	if err != nil || string(published) != `{"images":{"wave":{"info":{"is_animated":true},"url":"mxc://example.org/uploaded"}}}` {
 		t.Fatalf("round trip %s: %v", published, err)
 	}
