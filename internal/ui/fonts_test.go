@@ -56,7 +56,7 @@ func TestCustomFontsInheritanceAndOverrides(t *testing.T) {
 
 	checkFonts := func(step, wantUI, wantChat, wantMono string) {
 		t.Helper()
-		if got := app.Find("text:Outer Space").TextStyle.Font.Family; got != wantUI {
+		if got := app.Find("text:Home").TextStyle.Font.Family; got != wantUI {
 			t.Errorf("%s: UI text font = %q, want %q", step, got, wantUI)
 		}
 		if got := app.Find("text:Hello inline_code").TextStyle.Font.Family; got != wantChat {

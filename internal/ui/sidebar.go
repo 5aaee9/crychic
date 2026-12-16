@@ -158,6 +158,10 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 						Style: core.Style{Direction: core.Row, Gap: 2},
 						Children: []core.Node{
 							a.sidebarAddButton(cx),
+							withTestID(
+								a.adwIconButtonFunc(cx, lucide.Search, func() string { return locales.SidebarSearch(cx) }, nil, a.openGlobalSearch),
+								"sidebar-search",
+							),
 							a.sidebarViewMenu(cx),
 							core.Show{
 								When: func() bool {
@@ -176,9 +180,9 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 				},
 			},
 
-			a.sidebarViewChipRow(cx),
+			a.sidebarFilterPillRow(cx),
 
-			// Scrollable quick actions + room sections. A press on the blank space
+			// Scrollable room sections. A press on the blank space
 			// below them leaves the open room.
 			core.View{
 				TestID:  "room-sidebar-list",
@@ -192,8 +196,6 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 							core.View{
 								Style: core.Style{Padding: core.Edges{Left: 10, Top: 6, Right: 10, Bottom: 12}, Gap: 2},
 								Children: []core.Node{
-									a.quickNavRow(cx, lucide.Search, func() string { return locales.SidebarSearch(cx) }, a.openGlobalSearch),
-
 									a.inviteSidebarSection(cx),
 
 									// Pinned rows: server notices, then favourites. They stay visible, so they have no header to collapse.
@@ -407,88 +409,15 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 	}
 }
 
-func (a *App) quickNavRow(cx *core.Scope, svg func() *core.SVG, label func() string, onPress func()) core.Node {
-	return core.View{
-		OnPress: func(core.PressEvent) { onPress() },
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				Direction:    core.Row,
-				AlignItems:   core.AlignCenter,
-				Gap:          10,
-				Padding:      edgesXY(10, 7),
-				CornerRadius: 8,
-				Hover:        &core.Style{Background: p.Hover},
-			}
-		},
-		Children: []core.Node{
-			core.Icon{
-				SVG: svg(),
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 15, Color: a.roles().TextMuted}
-				},
-			},
-			core.Text{
-				ContentFunc: label,
-				StyleFunc: func() core.Style {
-					return core.Style{
-						FontSize:   13.5,
-						FontWeight: core.FontWeightMedium,
-						Color:      a.roles().TextMuted,
-					}
-				},
-			},
-		},
-	}
-}
-
-// sidebarViewMenu holds the room order and the filters under section headings.
+// sidebarViewMenu holds the room sort order options.
 func (a *App) sidebarViewMenu(cx *core.Scope) core.Node {
-	label := func() string { return locales.SidebarViewOptions(cx) }
-	inHome := func() bool { return a.selectedSpace.Get() == state.SpaceIDHome }
-	check := func(label func() string, get func(config.RoomFilter) bool, set func(*config.RoomFilter, bool)) core.Node {
-		return a.adwContextMenuCheckItemFunc(label, func() bool { return get(a.roomFilter.Get()) }, func() {
-			f := a.roomFilter.Get()
-			set(&f, !get(f))
-			a.setRoomFilter(f)
-		})
-	}
-	kind := func(k config.RoomKind, label func() string) core.Node {
-		return a.adwContextMenuRadioItemFunc(nil, label, func() bool { return a.roomFilter.Get().Kind == k }, func() {
-			f := a.roomFilter.Get()
-			f.Kind = k
-			a.setRoomFilter(f)
-		})
-	}
-	return a.adwDropdownMenu(core.Style{}, core.AlignEnd, label, "sidebar-view", a.sidebarMenuTrigger(lucide.SlidersHorizontal, label),
+	label := func() string { return locales.SidebarSort(cx) }
+	return a.adwDropdownMenu(core.Style{}, core.AlignEnd, label, "sidebar-view", a.sidebarMenuTrigger(lucide.ArrowUpDown, label),
 		a.adwContextMenuHeading(func() string { return locales.SidebarSort(cx) }),
 		a.roomSortItem(cx, config.RoomSortActivity, func() string { return locales.SidebarSortActivity(cx) }),
 		a.roomSortItem(cx, config.RoomSortUnreadFirst, func() string { return locales.SidebarSortUnreadFirst(cx) }),
 		a.roomSortItem(cx, config.RoomSortName, func() string { return locales.SidebarSortName(cx) }),
 		a.roomSortItem(cx, config.RoomSortSpace, func() string { return locales.SidebarSortSpace(cx) }),
-		a.adwContextMenuSeparator(),
-		a.adwContextMenuHeading(func() string { return locales.SidebarShow(cx) }),
-		check(func() string { return locales.SidebarUnreadOnly(cx) },
-			func(f config.RoomFilter) bool { return f.UnreadOnly }, func(f *config.RoomFilter, v bool) { f.UnreadOnly = v }),
-		check(func() string { return locales.SidebarMentionsOnly(cx) },
-			func(f config.RoomFilter) bool { return f.MentionsOnly }, func(f *config.RoomFilter, v bool) { f.MentionsOnly = v }),
-		check(func() string { return locales.SidebarHideMuted(cx) },
-			func(f config.RoomFilter) bool { return f.HideMuted }, func(f *config.RoomFilter, v bool) { f.HideMuted = v }),
-		core.Show{
-			When: inHome,
-			Then: func(cx *core.Scope) core.Node {
-				return core.View{
-					Children: []core.Node{
-						a.adwContextMenuSeparator(),
-						a.adwContextMenuHeading(func() string { return locales.SidebarConversations(cx) }),
-						kind(config.RoomKindAll, func() string { return locales.SidebarKindAll(cx) }),
-						kind(config.RoomKindDirect, func() string { return locales.SidebarKindDirect(cx) }),
-						kind(config.RoomKindGroup, func() string { return locales.SidebarKindGroup(cx) }),
-						a.adwContextMenuCheckItemFunc(func() string { return locales.SidebarShowSpaceRooms(cx) }, func() bool { return !a.homeHideSpaceRooms.Get() }, a.toggleHomeSpaceRooms),
-					},
-				}
-			},
-		},
 	)
 }
 
@@ -496,94 +425,134 @@ func (a *App) toggleHomeSpaceRooms() {
 	a.saveAccountPrefs(func(p *config.AccountPreferences) { p.HomeHideSpaceRooms = !p.HomeHideSpaceRooms })
 }
 
-// sidebarViewChip is an active sort or filter shown under the sidebar header.
-type sidebarViewChip struct {
-	key   string
-	label func(*core.Scope) string
-	clear func(*App)
+// sidebarFilterPill is one toggleable filter pill shown above the room list.
+type sidebarFilterPill struct {
+	key    string
+	label  func(*core.Scope) string
+	active func() bool
+	toggle func()
 }
 
-// sidebarViewChips lists what currently changes the room list, so it shows
-// without opening the menu. The default order adds no chip.
-func (a *App) sidebarViewChips() []sidebarViewChip {
-	var out []sidebarViewChip
-	resetSort := func(a *App) { a.setRoomSort(config.RoomSortActivity) }
-	switch a.roomSort.Get() {
-	case config.RoomSortUnreadFirst:
-		out = append(out, sidebarViewChip{"sort", locales.SidebarSortUnreadFirst, resetSort})
-	case config.RoomSortName:
-		out = append(out, sidebarViewChip{"sort", locales.SidebarChipSortName, resetSort})
-	case config.RoomSortSpace:
-		out = append(out, sidebarViewChip{"sort", locales.SidebarChipSortSpace, resetSort})
-	}
-	f := a.roomFilter.Get()
-	filter := func(key string, on bool, label func(*core.Scope) string, clear func(*config.RoomFilter)) {
-		if on {
-			out = append(out, sidebarViewChip{key, label, func(a *App) {
-				f := a.roomFilter.Get()
-				clear(&f)
-				a.setRoomFilter(f)
-			}})
+// sidebarFilterPillRow renders the horizontally scrollable row of filter pills
+// above the room list.
+func (a *App) sidebarFilterPillRow(cx *core.Scope) core.Node {
+	toggleFilter := func(fn func(*config.RoomFilter)) func() {
+		return func() {
+			f := a.roomFilter.Get()
+			fn(&f)
+			a.setRoomFilter(f)
 		}
 	}
-	filter("unread", f.UnreadOnly, locales.SidebarChipUnread, func(f *config.RoomFilter) { f.UnreadOnly = false })
-	filter("mentions", f.MentionsOnly, locales.SidebarChipMentions, func(f *config.RoomFilter) { f.MentionsOnly = false })
-	filter("muted", f.HideMuted, locales.SidebarChipHideMuted, func(f *config.RoomFilter) { f.HideMuted = false })
-	if a.selectedSpace.Get() == state.SpaceIDHome {
-		clearKind := func(f *config.RoomFilter) { f.Kind = config.RoomKindAll }
-		filter("direct", f.Kind == config.RoomKindDirect, locales.SidebarKindDirect, clearKind)
-		filter("group", f.Kind == config.RoomKindGroup, locales.SidebarKindGroup, clearKind)
-		if a.homeHideSpaceRooms.Get() {
-			out = append(out, sidebarViewChip{"space-rooms", locales.SidebarChipNoSpaceRooms, func(a *App) { a.toggleHomeSpaceRooms() }})
+	pills := func() []sidebarFilterPill {
+		out := []sidebarFilterPill{
+			{
+				key:    "unread",
+				label:  locales.SidebarChipUnread,
+				active: func() bool { return a.roomFilter.Get().UnreadOnly },
+				toggle: toggleFilter(func(f *config.RoomFilter) { f.UnreadOnly = !f.UnreadOnly }),
+			},
+			{
+				key:    "mentions",
+				label:  locales.SidebarChipMentions,
+				active: func() bool { return a.roomFilter.Get().MentionsOnly },
+				toggle: toggleFilter(func(f *config.RoomFilter) { f.MentionsOnly = !f.MentionsOnly }),
+			},
+			{
+				key:    "muted",
+				label:  locales.SidebarChipHideMuted,
+				active: func() bool { return a.roomFilter.Get().HideMuted },
+				toggle: toggleFilter(func(f *config.RoomFilter) { f.HideMuted = !f.HideMuted }),
+			},
 		}
+		if a.selectedSpace.Get() == state.SpaceIDHome {
+			out = append(out,
+				sidebarFilterPill{
+					key:    "groups",
+					label:  locales.SidebarChipGroups,
+					active: func() bool { return a.roomFilter.Get().Kind == config.RoomKindGroup },
+					toggle: toggleFilter(func(f *config.RoomFilter) {
+						if f.Kind == config.RoomKindGroup {
+							f.Kind = config.RoomKindAll
+						} else {
+							f.Kind = config.RoomKindGroup
+						}
+					}),
+				},
+				sidebarFilterPill{
+					key:    "space-rooms",
+					label:  locales.SidebarChipNoSpaceRooms,
+					active: a.homeHideSpaceRooms.Get,
+					toggle: a.toggleHomeSpaceRooms,
+				},
+			)
+		}
+		return out
 	}
-	return out
-}
 
-// sidebarViewChipRow shows the active sort and filters as chips that clear
-// them on press.
-func (a *App) sidebarViewChipRow(cx *core.Scope) core.Node {
-	chips := a.sidebarViewChips
-	return core.Show{
-		When: func() bool { return len(chips()) > 0 },
-		Then: func(cx *core.Scope) core.Node {
-			return core.View{
-				Style: core.Style{Direction: core.Row, Wrap: core.Wrap, Gap: 6, Padding: core.Edges{Left: 14, Top: 8, Right: 14}},
+	return core.Scroll{
+		Horizontal:    true,
+		HideIndicator: true,
+		NoShrink:      true,
+		Style:         core.Style{FlexShrink: core.NoShrink},
+		Children: []core.Node{
+			core.View{
+				Style: core.Style{
+					Direction:  core.Row,
+					AlignItems: core.AlignCenter,
+					Gap:        6,
+					Padding:    core.Edges{Left: 10, Top: 6, Right: 10, Bottom: 4},
+				},
 				Children: []core.Node{
-					core.Each(chips, func(c sidebarViewChip) string { return c.key }, func(cx *core.Scope, item func() sidebarViewChip, _ func() int) core.Node {
-						text := func() string { return item().label(cx) }
+					core.Each(pills, func(p sidebarFilterPill) string { return p.key }, func(cx *core.Scope, item func() sidebarFilterPill, _ func() int) core.Node {
+						pill := item()
+						text := func() string { return pill.label(cx) }
 						return core.View{
-							TestID:    "sidebar-chip-" + item().key,
-							LabelFunc: func() string { return locales.SidebarClearChip(cx, text()) },
-							Tooltip:   a.tooltipFunc(func() string { return locales.SidebarClearChip(cx, text()) }),
-							OnPress:   func(core.PressEvent) { item().clear(a) },
+							TestID:    "sidebar-filter-" + pill.key,
+							Role:      core.RoleButton,
+							LabelFunc: text,
+							OnPress:   func(core.PressEvent) { pill.toggle() },
 							StyleFunc: func() core.Style {
 								p := a.roles()
+								bg := p.Fill
+								hover := p.Hover
+								if pill.active() {
+									bg = p.Selection
+									hover = p.Selection
+								}
 								return core.Style{
 									Direction:    core.Row,
 									AlignItems:   core.AlignCenter,
-									Gap:          4,
-									Padding:      core.Edges{Left: 10, Top: 3, Right: 6, Bottom: 3},
+									FlexShrink:   core.NoShrink,
+									Padding:      edgesXY(12, 5),
 									CornerRadius: 999,
-									Background:   p.Fill,
-									Hover:        &core.Style{Background: p.Hover},
+									Cursor:       core.CursorPointer,
+									Background:   bg,
+									Hover:        &core.Style{Background: hover},
+									Active:       &core.Style{Background: p.Active},
 								}
 							},
 							Children: []core.Node{
 								core.Text{
 									ContentFunc: text,
 									MaxLines:    1,
-									StyleFunc:   func() core.Style { return core.Style{FontSize: 12.5, Color: a.roles().Text} },
-								},
-								core.Icon{
-									SVG:       lucide.X(),
-									StyleFunc: func() core.Style { return core.Style{FontSize: 12, Color: a.roles().TextSecondary} },
+									StyleFunc: func() core.Style {
+										p := a.roles()
+										c := p.TextSecondary
+										if pill.active() {
+											c = p.Text
+										}
+										return core.Style{
+											FontSize:   12.5,
+											FontWeight: core.FontWeightMedium,
+											Color:      c,
+										}
+									},
 								},
 							},
 						}
 					}),
 				},
-			}
+			},
 		},
 	}
 }

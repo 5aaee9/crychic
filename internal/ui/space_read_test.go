@@ -98,7 +98,7 @@ func TestSpaceRailMarkAsRead(t *testing.T) {
 
 func TestSpaceRailMarkAsReadHomeAndDMs(t *testing.T) {
 	rt := newRailTest(t, 1)
-	rt.app.RightClick("label:Outer Space")
+	rt.app.RightClick("label:Home")
 	rt.app.Settle()
 	if !rt.app.Find("label:Mark as Read").Props.Disabled {
 		t.Fatal("read Home icon enabled Mark as Read")
@@ -123,7 +123,7 @@ func TestSpaceRailMarkAsReadHomeAndDMs(t *testing.T) {
 		label string
 		space id.RoomID
 	}{
-		{"Outer Space", state.SpaceIDHome},
+		{"Home", state.SpaceIDHome},
 		{"Direct Messages", state.SpaceIDDMs},
 	} {
 		rt.app.RightClick("label:" + tc.label)

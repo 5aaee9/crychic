@@ -198,7 +198,7 @@ appResizeRoomSidebar: Resize room sidebar
 appResizeRightSidebar: Resize right sidebar
 
 # Spaces, rail & sidebar
-spaceHome: Outer Space
+spaceHome: Home
 spaceDMs: Direct Messages
 spaceRailAdd: Add space
 spaceRailJoin: Join Room or Space
@@ -222,8 +222,9 @@ sidebarChipSortName: By name
 sidebarChipSortSpace: Space order
 sidebarChipUnread: Unread
 sidebarChipMentions: Mentions
-sidebarChipHideMuted: No muted
-sidebarChipNoSpaceRooms: No space rooms
+sidebarChipHideMuted: Not muted
+sidebarChipGroups: Groups
+sidebarChipNoSpaceRooms: Outer Space
 sidebarClearChip:
   message: "Clear {name}"
   description: Accessible label of a chip under the room sidebar header that turns off the sort or filter it names.

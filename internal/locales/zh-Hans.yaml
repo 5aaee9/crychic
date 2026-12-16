@@ -119,8 +119,9 @@ sidebarChipSortName: 按名称
 sidebarChipSortSpace: 空间顺序
 sidebarChipUnread: 未读
 sidebarChipMentions: 提及我
-sidebarChipHideMuted: 隐藏静音
-sidebarChipNoSpaceRooms: 不含空间房间
+sidebarChipHideMuted: 未静音
+sidebarChipGroups: 群聊
+sidebarChipNoSpaceRooms: 空间外
 sidebarClearChip: 清除{name}
 sidebarSortActivity: 按最近活跃排序
 sidebarSortUnreadFirst: 未读优先

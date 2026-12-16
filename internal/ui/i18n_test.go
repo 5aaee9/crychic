@@ -46,7 +46,7 @@ func TestLanguageSettingLiveSwitchAndPersist(t *testing.T) {
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680), nsgotest.Environment(core.Environment{Locale: "en-US"}))
 	// Sidebar chrome starts in English.
-	requireTexts(t, app, "Outer Space", "Search")
+	requireTexts(t, app, "Home", "Unread")
 
 	a.openSettingsTab("general")
 	app.Advance(0)
@@ -60,7 +60,7 @@ func TestLanguageSettingLiveSwitchAndPersist(t *testing.T) {
 	app.Advance(0)
 
 	// Open settings dialog and underlying sidebar both update live without closing.
-	requireTexts(t, app, "语言", "简体中文", "主页", "搜索")
+	requireTexts(t, app, "语言", "简体中文", "主页", "未读")
 
 	a.prefsStore.Flush()
 	if got := config.LoadPreferences(cfgDir).Language; got != "zh-Hans" {
@@ -73,7 +73,7 @@ func TestLanguageSettingLiveSwitchAndPersist(t *testing.T) {
 	app.Press("text:跟随系统")
 	app.Advance(0)
 
-	requireTexts(t, app, "Language", "Follow system", "Outer Space")
+	requireTexts(t, app, "Language", "Follow system", "Home")
 	a.prefsStore.Flush()
 	if got := config.LoadPreferences(cfgDir).Language; got != "" {
 		t.Fatalf("persisted Language after reset = %q, want empty", got)

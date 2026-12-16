@@ -100,7 +100,7 @@ func (rt *railTest) apply(spaceID id.RoomID, toIndex int) {
 // order is the rail's labels top to bottom.
 func (rt *railTest) order() []string {
 	rt.t.Helper()
-	labels := []string{"Outer Space", "Direct Messages", "Space invite: Invited"}
+	labels := []string{"Home", "Direct Messages", "Space invite: Invited"}
 	for _, sp := range railSpaces {
 		if rt.app.Exists("label:" + sp.name) {
 			labels = append(labels, sp.name)
@@ -122,7 +122,7 @@ func (rt *railTest) order() []string {
 func (rt *railTest) wantOrder(want ...string) {
 	rt.t.Helper()
 	got := rt.order()
-	full := append([]string{"Outer Space", "Direct Messages", "Space invite: Invited"}, want...)
+	full := append([]string{"Home", "Direct Messages", "Space invite: Invited"}, want...)
 	if !slices.Equal(got, full) {
 		rt.t.Fatalf("rail %v, want %v", got, full)
 	}
@@ -162,7 +162,7 @@ func (rt *railTest) moveTo(f *nsgotest.Finger, at *core.Point, end core.Point) {
 func TestSpaceRailDragReorders(t *testing.T) {
 	rt := newRailTest(t, 4)
 	rt.wantOrder("Alpha", "Beta", "Gamma", "Delta")
-	homeBefore := rt.app.Find("label:Outer Space").WindowFrame()
+	homeBefore := rt.app.Find("label:Home").WindowFrame()
 	inviteBefore := rt.app.Find("label:Space invite: Invited").WindowFrame()
 
 	f := rt.drag("label:Alpha", "label:Beta", "label:Gamma")
@@ -179,7 +179,7 @@ func TestSpaceRailDragReorders(t *testing.T) {
 	if rt.app.Exists("space-rail-drag-preview") {
 		t.Fatal("preview stayed after the drop")
 	}
-	if rt.app.Find("label:Outer Space").WindowFrame() != homeBefore || rt.app.Find("label:Space invite: Invited").WindowFrame() != inviteBefore {
+	if rt.app.Find("label:Home").WindowFrame() != homeBefore || rt.app.Find("label:Space invite: Invited").WindowFrame() != inviteBefore {
 		t.Fatal("Home or the space invite moved")
 	}
 
@@ -249,7 +249,7 @@ func TestSpaceRailCancelRestores(t *testing.T) {
 	rt.wantOrder("Alpha", "Beta", "Gamma", "Delta")
 
 	// Home, DMs and the invite take no drop, and nor does the chat.
-	for _, onto := range []string{"label:Outer Space", "label:Direct Messages", "label:Space invite: Invited", "chat-composer"} {
+	for _, onto := range []string{"label:Home", "label:Direct Messages", "label:Space invite: Invited", "chat-composer"} {
 		f = rt.drag("label:Beta", "label:Alpha", onto)
 		f.Lift()
 		rt.app.Settle()
@@ -267,7 +267,7 @@ func TestSpaceRailCancelRestores(t *testing.T) {
 
 func TestSpaceRailFixedItemsDoNotDrag(t *testing.T) {
 	rt := newRailTest(t, 4)
-	for _, from := range []string{"label:Outer Space", "label:Direct Messages", "label:Space invite: Invited"} {
+	for _, from := range []string{"label:Home", "label:Direct Messages", "label:Space invite: Invited"} {
 		f := rt.drag(from, "label:Beta", "label:Gamma")
 		if rt.app.Exists("space-rail-drag-preview") {
 			t.Fatalf("%s started a drag", from)
