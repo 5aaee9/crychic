@@ -57,6 +57,7 @@ type modalState struct {
 	blockInviteRoom        *core.Signal[id.RoomID]
 	inviteListOpen         *core.Signal[bool]
 	msgPropsData           *core.Signal[*matrix.MessageSource]
+	userPropsID            *core.Signal[id.UserID]
 	// stateChangeTarget is the status whose state change list is open.
 	stateChangeTarget *core.Signal[*state.Message]
 	sourceDoc         *core.Signal[*sourceDoc]
@@ -113,6 +114,7 @@ func newModalState(cx *core.Scope) modalState {
 	a.blockInviteRoom = core.NewSignal[id.RoomID](cx, "")
 	a.inviteListOpen = core.NewSignal(cx, false)
 	a.msgPropsData = core.NewSignal[*matrix.MessageSource](cx, nil)
+	a.userPropsID = core.NewSignal[id.UserID](cx, "")
 	a.stateChangeTarget = core.NewSignal[*state.Message](cx, nil)
 	a.sourceDoc = core.NewSignal[*sourceDoc](cx, nil)
 	a.serverDetailsName = core.NewSignal(cx, "")
@@ -189,6 +191,7 @@ func (a *App) accountDialogs(cx *core.Scope) core.Node {
 		a.endPollDialog(cx),
 		a.forwardDialog(cx),
 		a.messagePropertiesDialog(cx),
+		a.userPropertiesDialog(cx),
 		a.stateChangeDialog(cx),
 		a.sourceDialog(cx),
 		a.saveCustomEmojiDialog(cx),

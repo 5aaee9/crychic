@@ -358,6 +358,7 @@ roomLabel: "Room {name}"
 roomMessageLabel: "Message in {name}"
 roomClickToJoin: "{target}\nClick to join"
 userDetails: User Details
+userProperties: Properties
 userDirectChat: Direct Chat
 userMention: Mention
 mentionRoomDescription:
@@ -2149,6 +2150,7 @@ modalSharedTo:
   message: "Sent to {room}"
   description: Toast after sharing a file to a chat room; room is the room name.
 modalMsgPropsTitle: Message Properties
+modalUserPropsTitle: User Properties
 modalEventID: Event ID
 modalCopiedEventID: Copied event ID
 modalSender: Sender

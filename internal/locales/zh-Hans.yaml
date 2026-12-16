@@ -250,6 +250,7 @@ roomLabel: "房间 {name}"
 roomMessageLabel: "{name} 中的消息"
 roomClickToJoin: "{target}\n点击加入"
 userDetails: 用户详情
+userProperties: 属性
 userDirectChat: 私聊
 userMention: 提及
 mentionRoomDescription: 通知此房间所有人
@@ -1947,6 +1948,7 @@ modalShareNoRooms: 没有可以分享到的房间
 modalShareButton: 发送
 modalSharedTo: "已发送至 {room}"
 modalMsgPropsTitle: 消息属性
+modalUserPropsTitle: 用户属性
 modalEventID: 事件 ID
 modalCopiedEventID: 已复制事件 ID
 modalSender: 发送者

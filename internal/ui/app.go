@@ -215,6 +215,7 @@ type App struct {
 	getOwnTimeZoneFn       func(ctx context.Context) (string, error)
 	setOwnTimeZoneFn       func(ctx context.Context, tz string) error
 	getUserBioFn           func(ctx context.Context, userID id.UserID) (matrix.UserBio, error)
+	getUserPropertiesFn    func(ctx context.Context, userID id.UserID) (string, error)
 	getOwnBioFn            func(ctx context.Context) (matrix.UserBio, error)
 	setOwnBioFn            func(ctx context.Context, bio string) error
 	detectSystemTimeZoneFn func() string
@@ -341,6 +342,16 @@ func (a *App) getUserBio(ctx context.Context, svc *matrix.Service, userID id.Use
 		return matrix.UserBio{}, matrix.ErrClientUnavailable
 	}
 	return svc.GetUserBio(ctx, userID)
+}
+
+func (a *App) getUserProperties(ctx context.Context, svc *matrix.Service, userID id.UserID) (string, error) {
+	if a.getUserPropertiesFn != nil {
+		return a.getUserPropertiesFn(ctx, userID)
+	}
+	if svc == nil {
+		return "", matrix.ErrClientUnavailable
+	}
+	return svc.GetUserProperties(ctx, userID)
 }
 
 func (a *App) getOwnBio(ctx context.Context, svc *matrix.Service) (matrix.UserBio, error) {
