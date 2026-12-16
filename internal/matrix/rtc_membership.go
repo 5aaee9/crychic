@@ -78,6 +78,8 @@ type CallSession struct {
 	UserID             id.UserID
 	DeviceID           id.DeviceID
 	SFU                CallSFU
+	// FullMesh is set when this device publishes over MSC4575 full mesh.
+	FullMesh bool
 
 	sig      callSignaler
 	maxDelay time.Duration
@@ -102,7 +104,7 @@ const (
 )
 
 func (c *CallSession) joinContent() rtcwire.Membership {
-	return rtcwire.Join(c.slot.id, c.MemberID, c.UserID, c.DeviceID, c.SFU.URL, c.SFU.ServerName, false)
+	return rtcwire.Join(c.slot.id, c.MemberID, c.UserID, c.DeviceID, c.SFU.URL, c.SFU.ServerName, c.FullMesh)
 }
 func (c *CallSession) leaveContent(code string) rtcwire.Membership {
 	return rtcwire.Leave(c.slot.id, c.MemberID, code)
@@ -110,7 +112,7 @@ func (c *CallSession) leaveContent(code string) rtcwire.Membership {
 
 // armLeave schedules the delayed leave, handing it to the homeserver when it can.
 func (c *CallSession) armLeave(ctx context.Context) error {
-	if !c.UsesRoomState() && c.SFU.ServerName == "" {
+	if !c.UsesRoomState() && c.SFU.URL != "" && c.SFU.ServerName == "" {
 		delay := callDelegatedLeaveDelay
 		if c.maxDelay > 0 {
 			delay = min(delay, c.maxDelay)
@@ -276,10 +278,12 @@ func (s *Service) BeginCall(ctx context.Context, roomID id.RoomID) (*CallSession
 				err = nil
 			}
 		}
+		if errors.Is(err, ErrNoRTCTransport) {
+			// MSC4575 needs no call server: publish only over full mesh.
+			s.log.Info().Stringer("room_id", roomID).Str("slot_id", slot.id).Bool("slot_exists", slot.exists).Int("members", len(members)).Msg("No call server, joining over full mesh only")
+			sfu, err = CallSFU{}, nil
+		}
 		if err != nil {
-			if errors.Is(err, ErrNoRTCTransport) {
-				s.log.Warn().Stringer("room_id", roomID).Str("slot_id", slot.id).Bool("slot_exists", slot.exists).Int("members", len(members)).Int("own_services", len(ownServices)).Msg("No call transport available for sticky call")
-			}
 			return nil, err
 		}
 	}
@@ -350,6 +354,7 @@ func (s *Service) BeginCall(ctx context.Context, roomID id.RoomID) (*CallSession
 		UserID:             s.selfUserID(),
 		DeviceID:           s.client.Client.DeviceID,
 		SFU:                sfu,
+		FullMesh:           slot.eventType != rtcwire.RoomStateEvent,
 
 		maxDelay: sup.Delayed.MaxDelay,
 		now:      time.Now,
@@ -460,6 +465,9 @@ func memberSFU(sender id.UserID, t rtcwire.PublishedTransport) CallSFU {
 }
 
 func (c *CallSession) UsesRoomState() bool { return c.slot.eventType == rtcwire.RoomStateEvent }
+
+// HasSFU reports whether this device publishes on a LiveKit SFU.
+func (c *CallSession) HasSFU() bool { return c.SFU.URL != "" || c.SFU.ServiceURL != "" }
 
 // SFUKey identifies an SFU target using the endpoint this session authenticates against.
 func (c *CallSession) SFUKey(sfu CallSFU) string {

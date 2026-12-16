@@ -1,0 +1,65 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package rtc
+
+import (
+	"context"
+	"time"
+
+	"github.com/pion/webrtc/v4"
+	"maunium.net/go/mautrix"
+
+	"crychic/internal/matrix"
+	"crychic/internal/matrix/rtcwire"
+)
+
+// meshLeaveWait bounds how long leaving waits for the full mesh close messages.
+const meshLeaveWait = time.Second
+
+// callMeshSignaler signals a call's full mesh connections over Matrix.
+type callMeshSignaler struct{ k *call }
+
+func (s callMeshSignaler) members() []matrix.CallMember { return s.k.svc.CallMembers(s.k.roomID) }
+
+func (s callMeshSignaler) peerFor(ctx context.Context, memberID string) (matrix.MeshPeer, error) {
+	return s.k.svc.MeshPeerFor(ctx, s.k.session, memberID)
+}
+
+func (s callMeshSignaler) send(ctx context.Context, peer matrix.MeshPeer, kind rtcwire.MeshKind, msg rtcwire.MeshMessage) error {
+	return s.k.svc.SendMesh(ctx, s.k.session, peer, kind, msg)
+}
+
+func (s callMeshSignaler) turn(ctx context.Context) (*mautrix.RespTurnServer, error) {
+	return s.k.svc.TurnServers(ctx)
+}
+
+// wantMesh reports whether to receive m over full mesh: only when it publishes
+// full mesh and its audio cannot come from the SFU this device is on, so that
+// no member is heard twice.
+func (k *call) wantMesh(m matrix.CallMember) bool {
+	return k.mesh != nil && m.FullMesh && (!k.session.HasSFU() || k.session.SFUKey(m.SFU) == "")
+}
+
+// meshTrack plays a member's microphone that arrived over full mesh. DTLS
+// encrypts it end to end, so it has no frame encryption to remove.
+func (k *call) meshTrack(identity string, track *webrtc.TrackRemote) {
+	eng := k.engine()
+	if eng == nil {
+		return
+	}
+	s, err := newRemoteStream(identity, nil)
+	if err != nil {
+		k.log().Warn().Err(err).Str("identity", identity).Msg("Failed to create remote call audio stream")
+		return
+	}
+	eng.removeStream(identity)
+	eng.addStream(s)
+	go readTrack(track, s.push)
+}
+
+func (k *call) meshGone(identity string) {
+	if eng := k.engine(); eng != nil {
+		eng.removeStream(identity)
+	}
+}

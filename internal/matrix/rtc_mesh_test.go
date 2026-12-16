@@ -5,15 +5,100 @@ package matrix
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
 	"testing"
 	"time"
 
+	"go.mau.fi/util/jsontime"
+	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/matrix/rtcwire"
+	"crychic/internal/state"
 )
+
+// Without any call server, a sticky call is joined over full mesh alone.
+func TestBeginCallJoinsOverFullMeshWithoutCallServer(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/messages"):
+			io.WriteString(w, `{"chunk":[],"start":"s"}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	s := newHicliTestService(t, http.NotFoundHandler())
+	hsURL, _ := url.Parse(srv.URL)
+	s.client.Client.Client = srv.Client()
+	s.client.Client.HomeserverURL = hsURL
+	s.client.Client.SpecVersions = &mautrix.RespVersions{
+		Versions:         []mautrix.SpecVersion{mautrix.SpecV119},
+		UnstableFeatures: map[string]bool{"org.matrix.msc4143.stable": true, "org.matrix.msc4195.stable": true},
+	}
+	s.serverCaps.DelayedEvents = DelayedEventsSupport{API: DelayedEventsStable, MaxDelay: time.Hour}
+	self := id.UserID("@carol:" + strings.TrimPrefix(srv.URL, "https://"))
+	const caller = id.UserID("@alice:hsa.example")
+	const room = id.RoomID("!call:hsa.example")
+	s.client.Client.UserID = self
+	s.client.Client.DeviceID = "CAROL"
+	s.store.WithLock(func(st *state.Store) {
+		st.Account.UserID = self
+		st.Rooms[room] = &state.Room{ID: room, Name: "Call"}
+	})
+	ctx, db := t.Context(), s.client.DB
+	if err := db.Room.Exec(ctx, "INSERT INTO room (room_id) VALUES ($1)", room); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Truncate(time.Millisecond)
+	for _, user := range []id.UserID{self, caller} {
+		key := string(user)
+		row, err := db.Event.Upsert(ctx, &database.Event{
+			RoomID: room, ID: id.EventID("$join-" + key), Sender: user, Type: event.StateMember.Type, StateKey: &key,
+			Timestamp: jsontime.UM(now), Content: []byte(`{"membership":"join"}`), Unsigned: []byte("{}"),
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.CurrentState.Set(ctx, room, event.StateMember, key, row, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The caller publishes only over full mesh.
+	raw, err := json.Marshal(rtcwire.Join(rtcwire.ElementSlot, "alice-member", caller, "ALICE", "", "", true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Event.Upsert(ctx, &database.Event{
+		RoomID: room, ID: "$alice-member", Sender: caller, Type: rtcwire.Unstable.Member,
+		Timestamp: jsontime.UM(now.Add(-time.Minute)), Content: raw, Unsigned: []byte("{}"), StickyDuration: jsontime.MS(time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	c, err := s.BeginCall(ctx, room)
+	if err != nil {
+		t.Fatalf("BeginCall: %v", err)
+	}
+	if c.UsesRoomState() || c.slot.id != rtcwire.ElementSlot || !c.FullMesh || c.HasSFU() {
+		t.Fatalf("got roomState=%v slot=%q mesh=%v sfu=%+v, want a full mesh only sticky call", c.UsesRoomState(), c.slot.id, c.FullMesh, c.SFU)
+	}
+	content := c.joinContent()
+	if _, ok := content.LiveKitTransport(); ok {
+		t.Fatalf("published a call server: %+v", content.Transports)
+	}
+	if d, ok := content.FullMeshDevice(); !ok || d != "CAROL" {
+		t.Fatalf("full mesh device = %q, %v", d, ok)
+	}
+}
 
 func meshTestService(t *testing.T) (*Service, *CallSession) {
 	t.Helper()

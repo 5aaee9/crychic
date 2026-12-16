@@ -339,6 +339,8 @@ type call struct {
 	track   *lksdk.LocalTrack
 	pub     *lksdk.LocalTrackPublication
 	publish *sfuConn
+	// mesh is set, under audioMu, before the call starts when this device publishes over full mesh.
+	mesh *mesh
 
 	mu          sync.Mutex
 	conns       map[string]*sfuConn
@@ -368,6 +370,17 @@ func (k *call) start(cx *core.Scope, prefs AudioPrefs) error {
 	}
 	k.session = sess
 	k.ctl.update(func(st *state.ActiveCall) { st.LocalMemberID = sess.MemberID })
+	if sess.FullMesh {
+		m, err := newMesh(k.ctx, k.log(), callMeshSignaler{k}, sess.MemberID, k.wantMesh, k.meshTrack, k.meshGone, meshOptions{})
+		if err != nil {
+			return err
+		}
+		k.audioMu.Lock()
+		k.mesh = m
+		k.audioMu.Unlock()
+		// Subscribes may come in as soon as the membership is out.
+		k.svc.SetMeshHandler(m.signal)
+	}
 	beginDur := time.Since(began)
 	mark := time.Now()
 	if err := k.openAudio(cx, prefs); err != nil {
@@ -376,7 +389,8 @@ func (k *call) start(cx *core.Scope, prefs AudioPrefs) error {
 	audioDur := time.Since(mark)
 	k.setMuted(prefs.PushToTalk)
 	var ownKey0 []byte
-	if k.encrypted {
+	// Full mesh media needs no keys of its own: DTLS encrypts it end to end.
+	if k.encrypted && sess.HasSFU() {
 		ownKey0 = newMediaKey(matrix.CallKeyLength)
 		_ = k.own.set(0, ownKey0)
 		k.own.use(0)
@@ -390,32 +404,18 @@ func (k *call) start(cx *core.Scope, prefs AudioPrefs) error {
 			k.syncState(k.started.Load())
 		}
 	})
-	// Like compat(element-call), announce the membership while the SFU connects, so peers
-	// see this device and share their keys by the time its audio arrives. The
-	// membership may carry the endpoint the token resolved, so it waits for the token.
-	var announceDur time.Duration
-	announced := make(chan error, 1)
-	announcing := false
-	mark = time.Now()
-	connectErr := k.connectPublish(func() {
-		announcing = true
-		go func() {
-			began := time.Now()
-			err := sess.Announce(k.ctx)
-			announceDur = time.Since(began)
-			if err == nil && k.encrypted && len(ownKey0) > 0 {
-				k.sendInitialKey(ownKey0)
-			}
-			announced <- err
-		}()
-	})
-	connectDur := time.Since(mark)
-	var announceErr error
-	if announcing {
-		// Even after a failed connect, wait so teardown knows whether to send the leave.
-		announceErr = <-announced
+	var announceDur, connectDur time.Duration
+	if sess.HasSFU() {
+		announceDur, connectDur, err = k.connectAndAnnounce(ownKey0)
+	} else {
+		mark = time.Now()
+		err = sess.Announce(k.ctx)
+		announceDur = time.Since(mark)
+		if err == nil && k.sendStarted.CompareAndSwap(false, true) {
+			go k.sendLoop()
+		}
 	}
-	if err := errors.Join(connectErr, announceErr); err != nil {
+	if err != nil {
 		return err
 	}
 	k.log().Info().Stringer("room_id", k.roomID).
@@ -436,6 +436,35 @@ func (k *call) start(cx *core.Scope, prefs AudioPrefs) error {
 	k.sync()
 	go k.statusLoop()
 	return nil
+}
+
+// connectAndAnnounce connects to the SFU and, like compat(element-call),
+// announces the membership while it connects, so peers see this device and
+// share their keys by the time its audio arrives. The membership may carry the
+// endpoint the token resolved, so it waits for the token.
+func (k *call) connectAndAnnounce(ownKey0 []byte) (announceDur, connectDur time.Duration, err error) {
+	announced := make(chan error, 1)
+	announcing := false
+	mark := time.Now()
+	connectErr := k.connectPublish(func() {
+		announcing = true
+		go func() {
+			began := time.Now()
+			err := k.session.Announce(k.ctx)
+			announceDur = time.Since(began)
+			if err == nil && k.encrypted && len(ownKey0) > 0 {
+				k.sendInitialKey(ownKey0)
+			}
+			announced <- err
+		}()
+	})
+	connectDur = time.Since(mark)
+	var announceErr error
+	if announcing {
+		// Even after a failed connect, wait so teardown knows whether to send the leave.
+		announceErr = <-announced
+	}
+	return announceDur, connectDur, errors.Join(connectErr, announceErr)
 }
 
 // openVoice opens the session on cx's goroutine, which registers cleanup and may ask for mic permission.
@@ -567,9 +596,13 @@ func (k *call) setMuted(muted bool) {
 	if k.voice != nil {
 		k.voice.SetMuted(muted)
 	}
+	m := k.mesh
 	k.audioMu.Unlock()
 	if k.pub != nil {
 		k.pub.SetMuted(muted)
+	}
+	if m != nil {
+		m.setMuted(muted)
 	}
 }
 
@@ -690,6 +723,9 @@ func (k *call) sendLoop() {
 			if track != nil {
 				_ = track.WriteSample(media.Sample{Data: pkt, Duration: frameDuration}, nil)
 			}
+			if k.mesh != nil {
+				k.mesh.write(pkt)
+			}
 		}
 	}
 }
@@ -711,6 +747,9 @@ func (k *call) syncState(full bool) {
 		for _, id := range k.memberIdentities(m.UserID, m.DeviceID, m.MemberID) {
 			members[id] = m
 		}
+		if k.wantMesh(m) {
+			members[meshIdentity(m.MemberID)] = m
+		}
 	}
 	k.mu.Lock()
 	changed := !mapKeysEqual(members, k.members)
@@ -720,7 +759,7 @@ func (k *call) syncState(full bool) {
 	if full {
 		for _, m := range members {
 			key := k.session.SFUKey(m.SFU)
-			if key == "" || k.connecting[key] {
+			if key == "" || k.connecting[key] || k.wantMesh(m) {
 				continue
 			}
 			if _, ok := k.conns[key]; !ok {
@@ -740,6 +779,9 @@ func (k *call) syncState(full bool) {
 	for _, sfu := range connect {
 		go k.connectSubscriber(sfu)
 	}
+	if full && k.mesh != nil {
+		k.mesh.sync()
+	}
 	if k.encrypted {
 		for _, key := range k.svc.CallKeys(k.ctx, k.roomID) {
 			ids := k.memberIdentities(key.UserID, key.DeviceID, key.MemberID)
@@ -755,7 +797,7 @@ func (k *call) syncState(full bool) {
 				k.log().Info().Stringer("user_id", key.UserID).Str("member_id", key.MemberID).Int("key_index", key.Index).Strs("identities", ids).Msg("Loaded peer call media key")
 			}
 		}
-		if full && changed {
+		if full && changed && k.session.HasSFU() {
 			k.scheduleRotation()
 		}
 	}
@@ -824,6 +866,7 @@ func (k *call) logStartDiagnostics() {
 		Bool("encrypted", k.encrypted).
 		Str("member_id", k.session.MemberID).
 		Str("sfu", k.session.SFUKey(k.session.SFU)).
+		Bool("full_mesh", k.session.FullMesh).
 		Int("member_identities", len(ids)).
 		Strs("identities", ids).
 		Msg("Starting call media session")
@@ -1213,6 +1256,11 @@ func (k *call) statusLoop() {
 // teardown stops the media and leaves the call with reason code.
 func (k *call) teardown(code string) {
 	defer k.ctl.trackLeave()()
+	if k.mesh != nil {
+		// Close the full mesh connections while their worker still runs.
+		k.svc.SetMeshHandler(nil)
+		k.mesh.shutdown(meshLeaveWait)
+	}
 	k.cancel()
 	k.svc.SetCallObserver(nil)
 	k.audioMu.Lock()
