@@ -381,7 +381,7 @@ func TestStorageStatsExport(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	pools := map[string]sql.DBStats{filepath.Join(root, "account-a", "storage-stats.db"): {OpenConnections: 1}}
+	pools := map[string]sql.DBStats{filepath.Join(root, "account-a", "storage-stats.db"): {OpenConnections: 1, WaitDuration: 1500 * time.Microsecond}}
 	stats := StorageStats(pools)
 	for _, want := range []string{"account-a/storage-stats.db", "account-b/storage-stats.db"} {
 		if !slices.ContainsFunc(stats.Driver.Files, func(f sqlite.FileStats) bool { return f.Path == want }) {
@@ -403,8 +403,23 @@ func TestStorageStatsExport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.ContainsFunc(zr.File, func(f *zip.File) bool { return f.Name == "storage.json" }) {
-		t.Fatal("no storage.json in the export")
+	f, err := zr.Open("storage.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var report struct {
+		Pools map[string]struct{ WaitDuration string }
+	}
+	if err := json.Unmarshal(raw, &report); err != nil {
+		t.Fatal(err)
+	}
+	if got := report.Pools["account-a/storage-stats.db"].WaitDuration; got != "1.5ms" {
+		t.Fatalf("exported wait duration = %q, want 1.5ms", got)
 	}
 }
 
