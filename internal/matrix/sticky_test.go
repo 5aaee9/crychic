@@ -201,9 +201,9 @@ func TestStickySyncTracksMembershipsWithoutStickyObject(t *testing.T) {
 	now := stickyNow
 	s := newStickyTestService(&now)
 	plain := stickyDBEvent(1, "$plain", now.Add(-10*time.Minute), 0, `{}`)
-	plain.Content = json.RawMessage(`{"msc4354_sticky_key":"carol-device"}`)
+	plain.Content = jsontext.Value(`{"msc4354_sticky_key":"carol-device"}`)
 	encrypted := stickyDBEvent(2, "$encrypted", now, 0, `{}`)
-	encrypted.Type, encrypted.Content = event.EventEncrypted.Type, json.RawMessage(`{}`)
+	encrypted.Type, encrypted.Content = event.EventEncrypted.Type, jsontext.Value(`{}`)
 	s.applyStickySync(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{stickyRoom: {
 		Events:   []*database.Event{plain, encrypted},
 		Timeline: []database.TimelineRowTuple{{Timeline: 10, Event: 1}, {Timeline: 11, Event: 2}},
@@ -217,7 +217,7 @@ func TestStickySyncTracksMembershipsWithoutStickyObject(t *testing.T) {
 	}
 
 	// Only decryption shows the encrypted event is a membership.
-	encrypted.DecryptedType, encrypted.Decrypted = "org.matrix.msc4143.rtc.member", json.RawMessage(`{"msc4354_sticky_key":"dave-device"}`)
+	encrypted.DecryptedType, encrypted.Decrypted = "org.matrix.msc4143.rtc.member", jsontext.Value(`{"msc4354_sticky_key":"dave-device"}`)
 	s.stickyDecrypted(encrypted)
 	got, _ = s.StickyEvents(context.Background(), stickyRoom)
 	if !slices.Equal(stickyIDs(got), []id.EventID{"$plain", "$encrypted"}) {
