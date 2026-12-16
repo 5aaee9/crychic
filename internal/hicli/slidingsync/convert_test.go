@@ -43,7 +43,7 @@ func TestToRespSync(t *testing.T) {
 		t.Errorf("next_batch = %q", out.NextBatch)
 	}
 	j := out.Rooms.Join["!j:x"]
-	if j == nil || len(j.State.Events) != 1 || !j.Timeline.Limited || j.Timeline.PrevBatch != "pb" || len(j.Timeline.Events) != 1 {
+	if j == nil || len(j.State.Events) != 0 || j.StateAfter == nil || len(j.StateAfter.Events) != 1 || !j.Timeline.Limited || j.Timeline.PrevBatch != "pb" || len(j.Timeline.Events) != 1 {
 		t.Fatalf("joined room = %+v", j)
 	}
 	if len(j.Summary.Heroes) != 1 || *j.Summary.JoinedMemberCount != 2 {

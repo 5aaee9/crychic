@@ -27,6 +27,10 @@ func ToRespSync(resp *Response, nextBatch string) (out *mautrix.RespSync, stubs 
 			}
 			stubs[roomID] = roomStubs
 		}
+		// required_state holds the changes up to the end of the timeline, like
+		// state_after in /v3/sync (MSC4222), so state events in the timeline
+		// must not be applied on top of it.
+		stateAfter := &mautrix.SyncEventsList{Events: state}
 		timeline := mautrix.SyncTimeline{
 			SyncEventsList: mautrix.SyncEventsList{Events: room.Timeline},
 			// An expanded timeline repeats already stored events with older ones
@@ -41,15 +45,15 @@ func ToRespSync(resp *Response, nextBatch string) (out *mautrix.RespSync, stubs 
 			}
 		case event.MembershipLeave, event.MembershipBan:
 			out.Rooms.Leave[roomID] = &mautrix.SyncLeftRoom{
-				Summary:  room.summary(),
-				State:    mautrix.SyncEventsList{Events: state},
-				Timeline: timeline,
+				Summary:    room.summary(),
+				StateAfter: stateAfter,
+				Timeline:   timeline,
 			}
 		default:
 			out.Rooms.Join[roomID] = &mautrix.SyncJoinedRoom{
-				Summary:  room.summary(),
-				State:    mautrix.SyncEventsList{Events: state},
-				Timeline: timeline,
+				Summary:    room.summary(),
+				StateAfter: stateAfter,
+				Timeline:   timeline,
 			}
 		}
 	}
