@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -116,6 +117,7 @@ func (a *App) serverInfoPage(cx *core.Scope, v *serverInfoView) core.Node {
 						a.serverOverviewGroup(cx, info),
 						core.Dynamic(func(cx *core.Scope) core.Node { return a.serverProtocolGroup(cx, info.Versions, v) }),
 						a.serverCapabilitiesGroup(cx, info),
+						a.serverRTCGroup(cx, info),
 						a.serverAuthGroup(cx, info.Auth),
 						a.serverSupportGroup(cx, info.Support),
 						a.serverEndpointsGroup(cx, info.Endpoints),
@@ -339,6 +341,61 @@ func (a *App) serverCapabilitiesGroup(cx *core.Scope, info *matrix.ServerInfo) c
 		a.serverValueRow(cx, func() string { return locales.SettingsServerChangeThreePID(cx) }, allowed(func(c *matrix.ServerCapabilityInfo) bool { return c.ThreePIDChanges })),
 		a.serverValueRow(cx, func() string { return locales.SettingsServerAutoForgetOnLeave(cx) }, enabled(func(c *matrix.ServerCapabilityInfo) bool { return c.ForgetForcedUponLeave })),
 	)
+}
+
+func (a *App) serverRTCGroup(cx *core.Scope, info *matrix.ServerInfo) core.Node {
+	rtc := info.RTC
+	status := func(known, enabled bool) func() string {
+		return func() string {
+			if !known {
+				return locales.SettingsServerUnknown(cx)
+			}
+			if enabled {
+				return locales.SettingsServerEnabled(cx)
+			}
+			return locales.SettingsServerNotAdvertised(cx)
+		}
+	}
+	signaling := func() string {
+		if info.Versions == nil {
+			return locales.SettingsServerUnknown(cx)
+		}
+		switch rtc.Support.API {
+		case matrix.RTCStable:
+			return locales.SettingsServerStandard(cx)
+		case matrix.RTCUnstable:
+			return locales.SettingsServerExperimental(cx)
+		default:
+			return locales.SettingsServerNotAdvertised(cx)
+		}
+	}
+	rows := []core.Node{
+		a.serverValueRow(cx, func() string { return locales.SettingsServerSignaling(cx) }, signaling),
+		a.serverValueRow(cx, func() string { return locales.DetailsStickyEvents(cx) }, status(info.Versions != nil, !slices.Contains(rtc.Support.Missing, matrix.RTCFeatureStickyEvents))),
+	}
+	if !info.Remote {
+		rows = append(rows, a.serverValueRow(cx, func() string { return locales.SettingsServerDelayed(cx) }, status(info.Capabilities != nil && info.Versions != nil, rtc.Support.Delayed.Available())))
+		if rtc.Support.API != matrix.RTCUnsupported {
+			rows = append(rows, a.serverValueRow(cx, func() string { return locales.SettingsServerCallMedia(cx) }, func() string {
+				if !rtc.MediaChecked {
+					return locales.SettingsServerUnknown(cx)
+				}
+				if len(rtc.Media) == 0 {
+					return locales.SettingsServerNone(cx)
+				}
+				return locales.SettingsServerDiscovered(cx)
+			}))
+		}
+	}
+	if info.Discovery != nil || len(rtc.Legacy) > 0 {
+		rows = append(rows, a.serverValueRow(cx, func() string { return locales.SettingsServerLegacyMedia(cx) }, func() string {
+			if len(rtc.Legacy) > 0 {
+				return locales.SettingsServerDiscovered(cx)
+			}
+			return locales.SettingsServerNotAdvertised(cx)
+		}))
+	}
+	return a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsServerGroupCalls(cx) }, nil, rows...)
 }
 
 func (a *App) serverAuthGroup(cx *core.Scope, auth *matrix.ServerAuth) core.Node {

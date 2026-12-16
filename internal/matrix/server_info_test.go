@@ -420,3 +420,49 @@ func TestCompareRoomVersions(t *testing.T) {
 		t.Fatalf("sorted = %v, want %v", got, want)
 	}
 }
+
+func TestServerCallDiscovery(t *testing.T) {
+	const path = "/_matrix/client/unstable/org.matrix.msc4143/rtc/transports"
+	routes := map[string]string{
+		"/.well-known/matrix/client":      `{"m.homeserver":{"base_url":"{base}"},"org.matrix.msc4143.rtc_foci":[{"type":"livekit","livekit_service_url":"https://voice.example.org"}]}`,
+		"/_matrix/client/versions":        `{"versions":["v1.19"],"unstable_features":{"org.matrix.msc4143":true,"org.matrix.msc4354":true,"org.matrix.msc4140":true}}`,
+		"/_matrix/client/v3/capabilities": `{"capabilities":{}}`,
+		path:                              `{"rtc_transports":[{"type":"livekit","url":"wss://voice.example.org"}]}`,
+	}
+	s, ep, requested := newServerInfoTestService(t, routes, nil)
+	remote, err := s.fetchRemoteServerInfo(t.Context(), ep, "example.org")
+	if err != nil || remote.RTC.Support.API != RTCUnstable || !slices.Equal(remote.RTC.Legacy, []string{"https://voice.example.org"}) {
+		t.Fatalf("public discovery: %+v %v", remote.RTC, err)
+	}
+	if _, ok := requested.Load(path); ok {
+		t.Fatal("remote query tried authenticated transports")
+	}
+	local, err := s.fetchServerInfo(t.Context(), ep)
+	if err != nil || !local.RTC.Support.Available() || !local.RTC.MediaChecked || !slices.Equal(local.RTC.Media, []string{"wss://voice.example.org"}) {
+		t.Fatalf("account discovery: %+v %v", local.RTC, err)
+	}
+	if !slices.ContainsFunc(local.Endpoints, func(e ServerEndpoint) bool { return e.Path == path && e.Status == 200 }) {
+		t.Fatal("missing transports response")
+	}
+}
+
+func TestServerCallDiscoveryUnavailable(t *testing.T) {
+	for _, tc := range []struct {
+		body    string
+		checked bool
+	}{{"500", false}, {`{"transports":[]}`, true}} {
+		s, ep, _ := newServerInfoTestService(t, map[string]string{"/_matrix/client/versions": `{"versions":["v1.19"],"unstable_features":{"org.matrix.msc4143.stable":true,"org.matrix.msc4195.stable":true,"org.matrix.msc4354":true}}`, "/_matrix/client/v1/rtc/transports": tc.body}, nil)
+		info, err := s.fetchServerInfo(t.Context(), ep)
+		if err != nil || info.RTC.Support.API != RTCStable || info.RTC.MediaChecked != tc.checked || len(info.RTC.Media) != 0 {
+			t.Fatalf("%s: %+v %v", tc.body, info.RTC, err)
+		}
+	}
+}
+
+func TestMixedCallDiscovery(t *testing.T) {
+	s, ep, _ := newServerInfoTestService(t, map[string]string{"/_matrix/client/versions": `{"versions":["v1.19"],"unstable_features":{"org.matrix.msc4143.stable":true,"org.matrix.msc4195.stable":true,"org.matrix.msc4354":true}}`, "/_matrix/client/v1/rtc/transports": mixedLiveKitResponse}, nil)
+	info, err := s.fetchServerInfo(t.Context(), ep)
+	if err != nil || !slices.Equal(info.RTC.Media, []string{"wss://matrix.example.org/livekit-server"}) || !slices.Equal(info.RTC.Legacy, []string{"https://matrix.example.org/livekit-jwt-service"}) {
+		t.Fatalf("%+v %v", info.RTC, err)
+	}
+}

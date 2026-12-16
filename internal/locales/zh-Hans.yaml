@@ -689,6 +689,15 @@ settingsServerGroupProtocol: 协议
 settingsServerSpecVersions: 规范版本
 settingsServerUnstableFeatures: 实验性功能
 settingsServerFeatureCount: "{count, plural, other {# 项}}"
+settingsServerGroupCalls: 语音通话
+settingsServerSignaling: 通话信令
+settingsServerDelayed: 延迟事件
+settingsServerCallMedia: 媒体服务
+settingsServerLegacyMedia: 旧版媒体服务
+settingsServerStandard: 标准
+settingsServerExperimental: 实验性
+settingsServerNotAdvertised: 未声明
+settingsServerDiscovered: 已发现
 settingsServerGroupCapabilities: 能力
 settingsServerDefaultRoomVersion: 默认房间版本
 settingsServerStableRoomVersions: 稳定房间版本

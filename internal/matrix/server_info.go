@@ -25,6 +25,7 @@ import (
 	"maunium.net/go/mautrix/federation"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/hicli"
 	"crychic/internal/netproxy"
 )
 
@@ -45,6 +46,7 @@ type ServerInfo struct {
 	Software       *ServerSoftware
 	Versions       *ServerVersions
 	Capabilities   *ServerCapabilityInfo
+	RTC            ServerRTC
 	Auth           *ServerAuth
 	Support        *ServerSupport
 	// Endpoints lists every response the parts above came from, in a fixed order.
@@ -87,6 +89,13 @@ func (e *ServerEndpoint) record(resp *http.Response, body []byte, err error) {
 	if err != nil {
 		e.Err = err.Error()
 	}
+}
+
+type ServerRTC struct {
+	Support      RTCSupport
+	Media        []string
+	MediaChecked bool
+	Legacy       []string
 }
 
 // ServerDiscovery is the server name's .well-known/matrix/client document.
@@ -443,14 +452,15 @@ func (s *Service) collectServerInfo(ctx context.Context, ep serverInfoEndpoints,
 		wg sync.WaitGroup
 		// Each group keeps its slots in call order, so the list stays stable
 		// although the requests finish in any order.
-		clientEPs, wellKnownEPs, federationEPs []*ServerEndpoint
+		clientEPs, rtcEPs, wellKnownEPs, federationEPs []*ServerEndpoint
 
 		versions   *mautrix.RespVersions
 		caps       *mautrix.RespCapabilities
 		media      *mautrix.RespMediaConfig
 		fedVersion *federation.RespServerVersion
-		wkClient   mautrix.ClientWellKnown
+		wkClient   clientWellKnown
 		wkSupport  wellKnownSupport
+		endpoints  callEndpoints
 	)
 	reserve := func(group *[]*ServerEndpoint, rawURL string) pendingEndpoint {
 		p := pendingEndpoint{ServerEndpoint: newServerEndpoint(rawURL), url: rawURL}
@@ -478,6 +488,7 @@ func (s *Service) collectServerInfo(ctx context.Context, ep serverInfoEndpoints,
 	}
 	if serverName != "" {
 		clientDiscovery := wellKnown("client", &wkClient, func() {
+			info.RTC.Legacy = wkClient.RTC.services()
 			info.Discovery = &ServerDiscovery{IdentityServer: strings.TrimRight(wkClient.IdentityServer.BaseURL, "/")}
 		})
 		if cli == nil {
@@ -518,7 +529,32 @@ func (s *Service) collectServerInfo(ctx context.Context, ep serverInfoEndpoints,
 			p := reserve(&clientEPs, cli.BuildClientURL(path...))
 			run(part, func(ctx context.Context) error { return getClientJSON(ctx, cli, p, dst) })
 		}
-		clientPart("versions", &versions, "versions")
+		versionEP := reserve(&clientEPs, cli.BuildClientURL("versions"))
+		// The transport route depends on the fresh version response, not on the
+		// cached account. Share its deadline while other server probes run.
+		run("versions", func(ctx context.Context) error {
+			if err := getClientJSON(ctx, cli, versionEP, &versions); err != nil {
+				versions = nil
+				return err
+			}
+			if info.Remote || versions == nil {
+				return nil
+			}
+			endpoint, err := hicli.RTCTransportsURL(cli, versions)
+			if errors.Is(err, hicli.ErrMatrixRTCUnsupported) {
+				return nil
+			}
+			if err != nil {
+				return err
+			}
+			var resp hicli.RTCTransportsResponse
+			if err := getClientJSON(ctx, cli, reserve(&rtcEPs, endpoint), &resp); err != nil {
+				return err
+			}
+			info.RTC.MediaChecked = resp.Transports != nil || resp.Legacy != nil
+			endpoints = liveKitEndpoints(resp.Parsed())
+			return nil
+		})
 		if !info.Remote {
 			clientPart("capabilities", &caps, "v3", "capabilities")
 			clientPart("media_config", &media, "v1", "media", "config")
@@ -530,7 +566,15 @@ func (s *Service) collectServerInfo(ctx context.Context, ep serverInfoEndpoints,
 		})
 	}
 	wg.Wait()
+	info.RTC.Media = endpoints.media
+	for _, svc := range endpoints.services {
+		if !slices.Contains(info.RTC.Legacy, svc) {
+			info.RTC.Legacy = append(info.RTC.Legacy, svc)
+		}
+	}
+	parsed := parseServerCapabilities(caps, media, versions)
 	if versions != nil {
+		info.RTC.Support = parseRTCSupport(versions, parsed.DelayedEvents)
 		if !info.Remote && cli != nil {
 			// Keep the client's view current, as mautrix's Versions call does.
 			cli.SpecVersions = versions
@@ -538,12 +582,12 @@ func (s *Service) collectServerInfo(ctx context.Context, ep serverInfoEndpoints,
 		info.Versions = serverVersionsFrom(versions)
 	}
 	if caps != nil {
-		info.Capabilities = serverCapabilityInfoFrom(caps, media, versions)
+		info.Capabilities = serverCapabilityInfoFrom(caps, parsed)
 	}
 	if fedVersion != nil && fedVersion.Server.Name != "" {
 		info.Software = &ServerSoftware{Name: fedVersion.Server.Name, Version: fedVersion.Server.Version}
 	}
-	for _, group := range [][]*ServerEndpoint{clientEPs, wellKnownEPs, federationEPs} {
+	for _, group := range [][]*ServerEndpoint{clientEPs, rtcEPs, wellKnownEPs, federationEPs} {
 		for _, e := range group {
 			info.Endpoints = append(info.Endpoints, *e)
 		}
@@ -589,8 +633,7 @@ func serverVersionsFrom(resp *mautrix.RespVersions) *ServerVersions {
 	return out
 }
 
-func serverCapabilityInfoFrom(caps *mautrix.RespCapabilities, media *mautrix.RespMediaConfig, versions *mautrix.RespVersions) *ServerCapabilityInfo {
-	parsed := parseServerCapabilities(caps, media, versions)
+func serverCapabilityInfoFrom(caps *mautrix.RespCapabilities, parsed ServerCapabilities) *ServerCapabilityInfo {
 	var c mautrix.Capabilities
 	if caps != nil && caps.Capabilities != nil {
 		c = *caps.Capabilities
@@ -680,6 +723,21 @@ func fetchServerAuth(ctx context.Context, cli *mautrix.Client, login, oauth pend
 // getWellKnown decodes a .well-known/matrix document into dst, or only
 // records it when dst is nil. A server without one answers 404, which leaves
 // dst untouched without error.
+// clientWellKnown is .well-known/matrix/client with its call services. Both
+// parts decode the whole document, so RTCDiscovery's UnmarshalJSON does not
+// hide the standard fields.
+type clientWellKnown struct {
+	mautrix.ClientWellKnown
+	RTC RTCDiscovery
+}
+
+func (w *clientWellKnown) UnmarshalJSON(raw []byte) error {
+	if err := json.Unmarshal(raw, &w.ClientWellKnown); err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, &w.RTC)
+}
+
 func getWellKnown(ctx context.Context, ep serverInfoEndpoints, p pendingEndpoint, dst any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.url, nil)
 	if err != nil {

@@ -835,6 +835,15 @@ settingsServerUnstableFeatures: Unstable Features
 settingsServerFeatureCount:
   message: "{count, plural, one {# feature} other {# features}}"
   description: Number of unstable protocol features the homeserver enables.
+settingsServerGroupCalls: Voice Calls
+settingsServerSignaling: Call Signaling
+settingsServerDelayed: Delayed Events
+settingsServerCallMedia: Media Service
+settingsServerLegacyMedia: Legacy Media Service
+settingsServerStandard: Standard
+settingsServerExperimental: Experimental
+settingsServerNotAdvertised: Not advertised
+settingsServerDiscovered: Discovered
 settingsServerGroupCapabilities: Capabilities
 settingsServerDefaultRoomVersion: Default Room Version
 settingsServerStableRoomVersions: Stable Room Versions

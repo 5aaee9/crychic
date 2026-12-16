@@ -54,6 +54,7 @@ func TestServerSettingsShowsDetails(t *testing.T) {
 				Spec:             []string{"v1.12", "v1.11"},
 				UnstableFeatures: []string{"org.matrix.msc3916", "org.matrix.msc4133"},
 			},
+			RTC: matrix.ServerRTC{Support: matrix.RTCSupport{API: matrix.RTCUnstable}, MediaChecked: true, Media: []string{"wss://media.example.org"}},
 			Capabilities: &matrix.ServerCapabilityInfo{
 				DefaultRoomVersion: "10",
 				RoomVersions:       []matrix.ServerRoomVersion{{Version: "9", Stable: true}, {Version: "10", Stable: true}, {Version: "org.matrix.msc4289", Stable: false}},
@@ -82,7 +83,7 @@ func TestServerSettingsShowsDetails(t *testing.T) {
 
 	requireTexts(t, app,
 		"example.org", "https://matrix.example.org", "Connection Security", "HTTPS · Certificate not yet verified", "None",
-		"v1.12", "2 features",
+		"v1.12", "2 features", "Voice Calls", "Call Signaling", "Experimental", "Media Service", "Discovered", "Sticky Events", "Delayed Events",
 		"10", "9, 10", "org.matrix.msc4289", "100.0 MB",
 		"OAuth 2.0 · Password", "https://auth.example.org/account",
 		"Administrator", "@admin:example.org", "org.example.abuse", "abuse@example.org", "https://example.org/help",
@@ -155,9 +156,9 @@ func TestServerSettingsUnknownParts(t *testing.T) {
 
 	// Federation address, software, identity server, spec versions,
 	// features, default room version, stable room versions, upload limit,
-	// four permissions, forget-on-leave, sign-in methods and contacts.
-	if got := len(app.Query("text:Unknown")); got != 15 {
-		t.Fatalf("Unknown values = %d, want 15; texts %v", got, app.Texts())
+	// four permissions, forget-on-leave, three call features, sign-in methods and contacts.
+	if got := len(app.Query("text:Unknown")); got != 18 {
+		t.Fatalf("Unknown values = %d, want 18; texts %v", got, app.Texts())
 	}
 	if got := len(app.Query("text:Manage Account")); got != 0 {
 		t.Fatalf("Manage Account rows = %d, want 0", got)
