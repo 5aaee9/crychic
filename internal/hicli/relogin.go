@@ -87,6 +87,10 @@ func (h *HiClient) Relogin(ctx context.Context, tok ReloginToken) error {
 		return err
 	}
 	defer h.dispatchCurrentState()
+	log := zerolog.Ctx(ctx)
+	if err := h.ensureOwnDeviceKeys(ctx); err != nil {
+		log.Warn().Err(err).Msg("Failed to check device keys after signing in again")
+	}
 	state, err := h.checkIsCurrentDeviceVerified(ctx, false)
 	if err != nil {
 		return err
@@ -142,5 +146,32 @@ func (h *HiClient) installReloginToken(ctx context.Context, tok ReloginToken) er
 	}
 	h.Account = &next
 	h.Client.OAuthSetTokens(next.ClientID, next.RefreshToken, next.AccessToken, tok.Expiry)
+	return nil
+}
+
+// ensureOwnDeviceKeys uploads the device keys again when the server dropped
+// them, which it does when the old session was fully logged out, and signs
+// the device again when this client holds the self-signing key.
+func (h *HiClient) ensureOwnDeviceKeys(ctx context.Context) error {
+	acc := h.Account
+	resp, err := h.Client.QueryKeys(ctx, &mautrix.ReqQueryKeys{
+		DeviceKeys: mautrix.DeviceKeysRequest{acc.UserID: {acc.DeviceID}},
+	})
+	if err != nil {
+		return err
+	}
+	if _, ok := resp.DeviceKeys[acc.UserID][acc.DeviceID]; ok {
+		return nil
+	}
+	zerolog.Ctx(ctx).Info().Msg("Server lost this device's keys, uploading them again")
+	h.Crypto.GetAccount().Shared = false
+	if err := h.Crypto.ShareKeys(ctx, 0); err != nil {
+		return fmt.Errorf("upload device keys: %w", err)
+	}
+	if h.Crypto.CrossSigningKeys != nil {
+		if err := h.Crypto.SignOwnDevice(ctx, h.Crypto.OwnIdentity()); err != nil {
+			return fmt.Errorf("sign own device: %w", err)
+		}
+	}
 	return nil
 }
