@@ -26,7 +26,9 @@ type Relation struct {
 
 // relatesTo builds the m.relates_to and m.mentions content of rel. The
 // replied-to sender is mentioned so they get notified in group rooms; hicli
-// drops the own user from mentions. A thread
+// drops the own user from mentions. Per MSC4142 that sender is the only
+// mention a reply adds: the replied-to message's own mentions are not carried
+// over, and mentions written in the reply are merged without duplicates. A thread
 // message that replies to nothing carries an is_falling_back reply to the
 // thread's latest event, so clients without threads still show context.
 func (s *Service) relatesTo(roomID id.RoomID, rel Relation) (*event.RelatesTo, *event.Mentions) {
