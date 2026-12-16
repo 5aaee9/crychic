@@ -284,3 +284,226 @@ func eventIDStrings(ids []id.EventID) []string {
 	}
 	return out
 }
+
+// focusedPagedHomeserver serves one /context response and a scripted set of
+// /messages pages keyed by "dir:from", so tests can follow pagination tokens
+// across several pages.
+type focusedPagedHomeserver struct {
+	mu           sync.Mutex
+	context      map[string]any
+	pages        map[string]map[string]any
+	messageCalls []string
+}
+
+func (f *focusedPagedHomeserver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	if r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/context/") {
+		_ = json.NewEncoder(w).Encode(f.context)
+		return
+	}
+	if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/messages") {
+		key := r.URL.Query().Get("dir") + ":" + r.URL.Query().Get("from")
+		f.mu.Lock()
+		f.messageCalls = append(f.messageCalls, key)
+		page, ok := f.pages[key]
+		f.mu.Unlock()
+		if !ok {
+			page = map[string]any{"start": r.URL.Query().Get("from"), "chunk": []map[string]any{}}
+		}
+		_ = json.NewEncoder(w).Encode(page)
+		return
+	}
+	w.WriteHeader(http.StatusNotFound)
+	_, _ = w.Write([]byte(`{"errcode":"M_UNRECOGNIZED","error":"unexpected"}`))
+}
+
+func (f *focusedPagedHomeserver) calls() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.messageCalls...)
+}
+
+func focusedTestMessage(eventID id.EventID, offsetSec int) map[string]any {
+	return map[string]any{
+		"type":             "m.room.message",
+		"event_id":         eventID,
+		"room_id":          paginateRoom,
+		"sender":           "@bob:example.org",
+		"origin_server_ts": time.UnixMilli(1700000000000).Add(time.Duration(offsetSec) * time.Second).UnixMilli(),
+		"content":          map[string]any{"msgtype": "m.text", "body": string(eventID)},
+	}
+}
+
+// focusedTestReaction is an event the timeline does not render on its own.
+func focusedTestReaction(eventID, target id.EventID, offsetSec int) map[string]any {
+	return map[string]any{
+		"type":             "m.reaction",
+		"event_id":         eventID,
+		"room_id":          paginateRoom,
+		"sender":           "@bob:example.org",
+		"origin_server_ts": time.UnixMilli(1700000000000).Add(time.Duration(offsetSec) * time.Second).UnixMilli(),
+		"content": map[string]any{"m.relates_to": map[string]any{
+			"rel_type": "m.annotation", "event_id": target, "key": "👍",
+		}},
+	}
+}
+
+func focusedHistoryBounds(svc *Service) (start, end state.HistoryStart, startTok, endTok string) {
+	svc.store.WithRLock(func(st *state.Store) {
+		if ft := st.FocusedTimelines[paginateRoom]; ft != nil {
+			start, end, startTok, endTok = ft.HistoryStart, ft.HistoryEnd, ft.StartToken, ft.EndToken
+		}
+	})
+	return
+}
+
+func TestFocusedPaginationFollowsTokensAcrossPages(t *testing.T) {
+	hs := &focusedPagedHomeserver{
+		context: map[string]any{
+			"start":         "b1",
+			"end":           "f1",
+			"events_before": []map[string]any{focusedTestMessage("$c4", 4)},
+			"event":         focusedTestMessage("$c5", 5),
+			"events_after":  []map[string]any{focusedTestMessage("$c6", 6)},
+		},
+		pages: map[string]map[string]any{
+			// Backward pages are newest first.
+			"b:b1": {"start": "b1", "end": "b2", "chunk": []map[string]any{focusedTestMessage("$c3", 3)}},
+			"b:b2": {"start": "b2", "end": "b3", "chunk": []map[string]any{focusedTestMessage("$c2", 2)}},
+			"b:b3": {"start": "b3", "chunk": []map[string]any{focusedTestMessage("$c1", 1)}},
+			// Forward pages are oldest first.
+			"f:f1": {"start": "f1", "end": "f2", "chunk": []map[string]any{focusedTestMessage("$c7", 7)}},
+			"f:f2": {"start": "f2", "end": "f3", "chunk": []map[string]any{focusedTestMessage("$c8", 8)}},
+		},
+	}
+	svc := newFocusedTestService(t, hs)
+	ctx := context.Background()
+
+	if resolved, ok := svc.FocusMessage(ctx, paginateRoom, "$c5"); !ok || resolved != "$c5" {
+		t.Fatalf("FocusMessage = (%q, %v), want ($c5, true)", resolved, ok)
+	}
+
+	// Each call loads one page and saves the next token for the following call.
+	for i, want := range []struct {
+		ids      string
+		startTok string
+		start    state.HistoryStart
+	}{
+		{"$c3,$c4,$c5,$c6", "b2", state.HistoryMore},
+		{"$c2,$c3,$c4,$c5,$c6", "b3", state.HistoryMore},
+		{"$c1,$c2,$c3,$c4,$c5,$c6", "", state.HistoryReached},
+	} {
+		if err := svc.PaginateFocusedOlder(ctx, paginateRoom); err != nil {
+			t.Fatalf("PaginateFocusedOlder #%d: %v", i+1, err)
+		}
+		if got := strings.Join(eventIDStrings(focusedEventIDs(svc)), ","); got != want.ids {
+			t.Fatalf("after older #%d = %s, want %s", i+1, got, want.ids)
+		}
+		if start, _, startTok, _ := focusedHistoryBounds(svc); start != want.start || startTok != want.startTok {
+			t.Fatalf("after older #%d start = (%v, %q), want (%v, %q)", i+1, start, startTok, want.start, want.startTok)
+		}
+	}
+
+	for i, want := range []struct {
+		ids    string
+		endTok string
+		end    state.HistoryStart
+	}{
+		{"$c1,$c2,$c3,$c4,$c5,$c6,$c7", "f2", state.HistoryMore},
+		{"$c1,$c2,$c3,$c4,$c5,$c6,$c7,$c8", "f3", state.HistoryMore},
+		// f3 is unscripted: an empty page means no newer events.
+		{"$c1,$c2,$c3,$c4,$c5,$c6,$c7,$c8", "", state.HistoryReached},
+	} {
+		if err := svc.PaginateFocusedNewer(ctx, paginateRoom); err != nil {
+			t.Fatalf("PaginateFocusedNewer #%d: %v", i+1, err)
+		}
+		if got := strings.Join(eventIDStrings(focusedEventIDs(svc)), ","); got != want.ids {
+			t.Fatalf("after newer #%d = %s, want %s", i+1, got, want.ids)
+		}
+		if _, end, _, endTok := focusedHistoryBounds(svc); end != want.end || endTok != want.endTok {
+			t.Fatalf("after newer #%d end = (%v, %q), want (%v, %q)", i+1, end, endTok, want.end, want.endTok)
+		}
+	}
+
+	wantCalls := "b:b1,b:b2,b:b3,f:f1,f:f2,f:f3"
+	// Both ends are reached, so further calls must not hit the server.
+	if err := svc.PaginateFocusedOlder(ctx, paginateRoom); err != nil {
+		t.Fatalf("PaginateFocusedOlder after start: %v", err)
+	}
+	if err := svc.PaginateFocusedNewer(ctx, paginateRoom); err != nil {
+		t.Fatalf("PaginateFocusedNewer after end: %v", err)
+	}
+	if got := strings.Join(hs.calls(), ","); got != wantCalls {
+		t.Fatalf("/messages calls = %s, want %s", got, wantCalls)
+	}
+}
+
+func TestFocusedPaginationSkipsPagesWithNothingRendered(t *testing.T) {
+	hs := &focusedPagedHomeserver{
+		context: map[string]any{
+			"start": "b1",
+			"end":   "f1",
+			"event": focusedTestMessage("$c5", 5),
+		},
+		pages: map[string]map[string]any{
+			"b:b1": {"start": "b1", "end": "b2", "chunk": []map[string]any{focusedTestReaction("$r4", "$c5", 4)}},
+			"b:b2": {"start": "b2", "end": "b3", "chunk": []map[string]any{focusedTestMessage("$c3", 3)}},
+			"f:f1": {"start": "f1", "end": "f2", "chunk": []map[string]any{focusedTestReaction("$r6", "$c5", 6)}},
+			"f:f2": {"start": "f2", "end": "f3", "chunk": []map[string]any{focusedTestMessage("$c7", 7)}},
+		},
+	}
+	svc := newFocusedTestService(t, hs)
+	ctx := context.Background()
+
+	if _, ok := svc.FocusMessage(ctx, paginateRoom, "$c5"); !ok {
+		t.Fatal("FocusMessage failed")
+	}
+	// One call keeps following tokens past a page that renders nothing.
+	if err := svc.PaginateFocusedOlder(ctx, paginateRoom); err != nil {
+		t.Fatalf("PaginateFocusedOlder: %v", err)
+	}
+	if err := svc.PaginateFocusedNewer(ctx, paginateRoom); err != nil {
+		t.Fatalf("PaginateFocusedNewer: %v", err)
+	}
+	if got, want := strings.Join(eventIDStrings(focusedEventIDs(svc)), ","), "$c3,$c5,$c7"; got != want {
+		t.Fatalf("focused messages = %s, want %s", got, want)
+	}
+	if got, want := strings.Join(hs.calls(), ","), "b:b1,b:b2,f:f1,f:f2"; got != want {
+		t.Fatalf("/messages calls = %s, want %s", got, want)
+	}
+	start, end, startTok, endTok := focusedHistoryBounds(svc)
+	if start != state.HistoryMore || startTok != "b3" || end != state.HistoryMore || endTok != "f3" {
+		t.Fatalf("bounds = (%v %q, %v %q), want (More b3, More f3)", start, startTok, end, endTok)
+	}
+}
+
+func TestPromoteFocusedToLiveAfterForwardPaginationReachesLive(t *testing.T) {
+	hs := &focusedContextHomeserver{}
+	svc := newFocusedTestService(t, hs)
+	ctx := context.Background()
+
+	if _, ok := svc.FocusMessage(ctx, paginateRoom, "$m5"); !ok {
+		t.Fatal("FocusMessage failed")
+	}
+	// Live end not reached yet: stay in the focused timeline.
+	if switched, _ := svc.PromoteFocusedToLive(paginateRoom, "$m5"); switched {
+		t.Fatal("promoted before forward pagination reached live")
+	}
+
+	if err := svc.PaginateFocusedNewer(ctx, paginateRoom); err != nil {
+		t.Fatalf("PaginateFocusedNewer: %v", err)
+	}
+	// The top visible event must exist in live to switch without a jump.
+	if switched, _ := svc.PromoteFocusedToLive(paginateRoom, "$m6"); switched {
+		t.Fatal("promoted while the top event is only in the focused timeline")
+	}
+	switched, caughtUp := svc.PromoteFocusedToLive(paginateRoom, "$m9")
+	if !switched || !caughtUp {
+		t.Fatalf("PromoteFocusedToLive = (%v, %v), want (true, true)", switched, caughtUp)
+	}
+	svc.store.WithRLock(func(st *state.Store) {
+		if st.FocusedTimelines[paginateRoom] != nil {
+			t.Fatal("focused timeline still installed after promotion")
+		}
+	})
+}
