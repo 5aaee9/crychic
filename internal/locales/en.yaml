@@ -973,6 +973,8 @@ settingsDevMemoryMetricStateValue: "{rooms, plural, one {# room} other {# rooms}
 settingsDevMemoryMetricOffline: Offline translation engine
 settingsDevMemoryOfflineLoaded: Loaded
 settingsDevMemoryOfflineUnloaded: Unloaded
+settingsDevIdleReclaim: Free Memory When Idle
+settingsDevIdleReclaimDesc: Return unused memory to the system while the window is in the background or left alone, except during calls.
 settingsDevEnableMemoryLimit: Enable Go Heap Limit
 settingsDevMemoryLimitDesc: This may hurt responsiveness. Go normally lets the heap grow to 2x live size between collections to keep things smooth, and this limit is soft. Only use it if you closely watch system memory. Use at your own risk!
 settingsDevMemoryLimit: Set Go Heap Limit

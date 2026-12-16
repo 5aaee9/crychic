@@ -105,6 +105,8 @@ type App struct {
 	memoryCacheMB                    *core.Signal[int]
 	memoryCacheItems                 *core.Signal[int]
 	memoryLimitEnabled               *core.Signal[bool]
+	idleReclaimEnabled               *core.Signal[bool]
+	reclaim                          idleReclaim
 	memoryLimitMB                    *core.Signal[int]
 	notifyPermission                 *core.Signal[core.NotificationPermission]
 	developerMode                    *core.Signal[bool]
@@ -939,6 +941,8 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.memoryLimitEnabled = core.NewSignal(cx, prefs.MemoryLimitEnabled)
 	a.memoryLimitMB = core.NewSignal(cx, prefs.MemoryLimitMB)
 	applyGoMemoryLimit(prefs.MemoryLimitEnabled, prefs.MemoryLimitMB)
+	a.idleReclaimEnabled = core.NewSignal(cx, !prefs.NoIdleReclaim)
+	a.watchIdleReclaim(cx)
 	a.notifyPermission = core.NewSignal(cx, core.NotificationsNotAsked)
 	a.roomPendingRev = core.NewSignal(cx, uint64(0))
 	a.spaceReadRev = core.NewSignal(cx, uint64(0))

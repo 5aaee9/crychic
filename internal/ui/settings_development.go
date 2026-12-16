@@ -495,6 +495,14 @@ func (s *settingsState) mediaMemoryGroup(cx *core.Scope) core.Node {
 		s.memoryDetailsRow(cx, mon),
 		s.app.adwSwitchRowFunc(
 			cx,
+			func() string { return locales.SettingsDevIdleReclaim(cx) },
+			func() string { return locales.SettingsDevIdleReclaimDesc(cx) },
+			s.app.idleReclaimEnabled.Get,
+			nil,
+			s.app.setIdleReclaim,
+		),
+		s.app.adwSwitchRowFunc(
+			cx,
 			func() string { return locales.SettingsDevEnableMemoryLimit(cx) },
 			func() string { return locales.SettingsDevMemoryLimitDesc(cx) },
 			s.app.memoryLimitEnabled.Get,

@@ -221,6 +221,8 @@ type Preferences struct {
 	MemoryCacheItems     int    `json:"memory_cache_items,omitempty"`
 	MemoryLimitEnabled   bool   `json:"memory_limit_enabled,omitempty"`
 	MemoryLimitMB        int    `json:"memory_limit_mb,omitempty"`
+	// Set to keep memory while the app is idle; the zero value gives it back.
+	NoIdleReclaim bool `json:"no_idle_reclaim,omitempty"`
 	// KeepSentMedia keeps a copy of each sent file in the media cache.
 	KeepSentMedia     bool   `json:"keep_sent_media,omitempty"`
 	ShowMembers       bool   `json:"show_members"`

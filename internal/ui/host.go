@@ -199,6 +199,15 @@ func (a *App) setMemoryLimitEnabled(on bool) {
 	a.prefsStore.Save(func(p *config.Preferences) { p.MemoryLimitEnabled = on })
 }
 
+// setIdleReclaim turns giving memory back while the app is idle on or off.
+func (a *App) setIdleReclaim(on bool) {
+	if a.idleReclaimEnabled.GetUntracked() == on {
+		return
+	}
+	a.idleReclaimEnabled.Set(on)
+	a.prefsStore.Save(func(p *config.Preferences) { p.NoIdleReclaim = !on })
+}
+
 // setMemoryLimitMB sets the Go runtime soft memory limit in megabytes.
 func (a *App) setMemoryLimitMB(mb int) {
 	mb = min(max(mb, config.MinMemoryLimitMB), config.MaxMemoryLimitMB)

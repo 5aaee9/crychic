@@ -815,6 +815,8 @@ settingsDevMemoryMetricStateValue: "{rooms} 个房间 · {messages} 条消息"
 settingsDevMemoryMetricOffline: 离线翻译引擎
 settingsDevMemoryOfflineLoaded: 已加载
 settingsDevMemoryOfflineUnloaded: 已卸载
+settingsDevIdleReclaim: 空闲时释放内存
+settingsDevIdleReclaimDesc: 窗口在后台或无人操作时，将未使用的内存归还系统，通话期间除外。
 settingsDevEnableMemoryLimit: 启用 Go 堆上限
 settingsDevMemoryLimitDesc: 这可能影响使用体验。Go 通常会让堆增长到存活大小的 2 倍以保持流畅，且此限制是软限制。除非你非常谨慎地关注系统内存指标，否则不要启用。风险自负！
 settingsDevMemoryLimit: 设置 Go 堆上限

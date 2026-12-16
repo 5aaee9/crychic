@@ -31,6 +31,9 @@ func (a *App) noteInput() {
 	if a.activity.idle && a.activity.wake != nil {
 		a.activity.wake()
 	}
+	if a.reclaim.parked && a.reclaim.wake != nil {
+		a.reclaim.wake()
+	}
 }
 
 func (a *App) setPresencePrefs(mode config.PresenceMode, autoAwayMinutes int) {
