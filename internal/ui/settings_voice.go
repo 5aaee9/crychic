@@ -12,6 +12,7 @@ import (
 	"github.com/nsgo-dev/nsgo/audio/voice"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/microphone"
+	"github.com/rs/zerolog/log"
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
@@ -36,49 +37,52 @@ func (s *settingsState) voicePage(cx *core.Scope) core.Node {
 		}
 		return id
 	}
-	inputs := func() map[string]string {
+	inputs := func(*core.Scope) map[string]string {
 		out := map[string]string{}
 		for _, d := range microphone.Devices() {
 			out[d.ID] = d.Name
 		}
 		return out
 	}
-	outputs := func() map[string]string {
+	outputs := func(cx *core.Scope) map[string]string {
 		out := map[string]string{}
 		for _, d := range audio.OutputDevices(cx) {
 			out[d.ID] = d.Name
 		}
 		return out
 	}
-	deviceItems := func(names map[string]string, current func() string, set func(string)) []core.Node {
-		items := []core.Node{a.adwContextMenuRadioItemFunc(nil, func() string { return locales.CallSystemDefault(cx) },
-			func() bool { return current() == "" }, func() { set("") })}
-		ids := make([]string, 0, len(names))
-		for id := range names {
-			ids = append(ids, id)
-		}
-		slices.Sort(ids)
-		for _, id := range ids {
-			name := names[id]
-			items = append(items, a.adwContextMenuRadioItemFunc(nil, func() string { return name },
-				func() bool { return current() == id }, func() { set(id) }))
-		}
-		return items
+	// deviceRow reads the device list in its own scope, so a device change
+	// rebuilds only this row and not the page with the running mic test.
+	deviceRow := func(title func() string, testID string, devices func(*core.Scope) map[string]string, current func() string, set func(string)) core.Node {
+		return core.Dynamic(func(cx *core.Scope) core.Node {
+			names := devices(cx)
+			items := []core.Node{a.adwContextMenuRadioItemFunc(nil, func() string { return locales.CallSystemDefault(cx) },
+				func() bool { return current() == "" }, func() { set("") })}
+			ids := make([]string, 0, len(names))
+			for id := range names {
+				ids = append(ids, id)
+			}
+			slices.Sort(ids)
+			for _, id := range ids {
+				name := names[id]
+				items = append(items, a.adwContextMenuRadioItemFunc(nil, func() string { return name },
+					func() bool { return current() == id }, func() { set(id) }))
+			}
+			return a.adwComboRowFunc(cx, title, func() string { return deviceName(current(), names) }, nil, testID, items...)
+		})
 	}
 	return core.View{
 		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
 		Children: []core.Node{
 			a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsVoiceDevices(cx) }, nil,
-				a.adwComboRowFunc(cx, func() string { return locales.CallMicrophone(cx) },
-					func() string { return deviceName(prefs().InputDevice, inputs()) }, nil, "voice-input",
-					deviceItems(inputs(), func() string { return prefs().InputDevice }, func(id string) {
+				deviceRow(func() string { return locales.CallMicrophone(cx) }, "voice-input", inputs,
+					func() string { return prefs().InputDevice }, func(id string) {
 						update(func(p *config.CallPrefs) { p.InputDevice = id })
-					})...),
-				a.adwComboRowFunc(cx, func() string { return locales.CallSpeaker(cx) },
-					func() string { return deviceName(prefs().OutputDevice, outputs()) }, nil, "voice-output",
-					deviceItems(outputs(), func() string { return prefs().OutputDevice }, func(id string) {
+					}),
+				deviceRow(func() string { return locales.CallSpeaker(cx) }, "voice-output", outputs,
+					func() string { return prefs().OutputDevice }, func(id string) {
 						update(func(p *config.CallPrefs) { p.OutputDevice = id })
-					})...),
+					}),
 				s.micTestRow(cx),
 			),
 			a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsVoiceProcessing(cx) }, nil,
@@ -159,10 +163,12 @@ func (s *settingsState) micTestRow(cx *core.Scope) core.Node {
 			},
 		})
 		if err != nil {
+			log.Warn().Err(err).Msg("Failed to open microphone test")
 			a.showToast(locales.CallFailedAudio(cx))
 			return
 		}
 		if err := ss.Start(); err != nil {
+			log.Warn().Err(err).Msg("Failed to start microphone test")
 			ss.Close()
 			a.showToast(locales.CallFailedAudio(cx))
 			return
