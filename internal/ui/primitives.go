@@ -27,22 +27,23 @@ import (
 
 // lightboxTarget holds the image currently open in the full-size preview dialog.
 type lightboxTarget struct {
-	EventID      id.EventID
-	RoomID       id.RoomID
-	UploadID     int    // > 0 when previewing a pending composer image upload
-	LocalPath    string // local file path when previewing a pending upload
-	Data         []byte // in-memory image bytes (e.g. image pack import preview)
-	DataKey      string // cache key for Data
-	ReadOnly     bool   // hide edit and message-sender chrome
-	Gallery      []*lightboxTarget
-	GalleryIndex int
-	MXC          id.ContentURIString
-	EncFile      *event.EncryptedFileInfo
-	Caption      string
-	Filename     string
-	MIME         string
-	IsSticker    bool
-	IsVideo      bool
+	EventID          id.EventID
+	RoomID           id.RoomID
+	UploadID         int    // > 0 when previewing a pending composer image upload
+	LocalPath        string // local file path when previewing a pending upload
+	Data             []byte // in-memory image bytes (e.g. image pack import preview)
+	DataKey          string // cache key for Data
+	ReadOnly         bool   // hide edit and message-sender chrome
+	Gallery          []*lightboxTarget
+	GalleryIndex     int
+	MXC              id.ContentURIString
+	EncFile          *event.EncryptedFileInfo
+	Caption          string
+	FormattedCaption string
+	Filename         string
+	MIME             string
+	IsSticker        bool
+	IsVideo          bool
 	// Thumb names the picture the timeline shows for the message, which
 	// stands in while the viewer loads its own.
 	Thumb           matrix.MediaRef
@@ -62,25 +63,26 @@ func lightboxTargetFromMessage(m *state.Message) *lightboxTarget {
 		return nil
 	}
 	return &lightboxTarget{
-		EventID:         m.EventID,
-		RoomID:          m.RoomID,
-		MXC:             m.MediaMXC,
-		EncFile:         m.MediaFile,
-		Caption:         m.Body,
-		Filename:        m.MediaFilename,
-		MIME:            m.MediaMime,
-		IsSticker:       m.IsSticker,
-		IsVideo:         m.IsVideo(),
-		Thumb:           matrix.MessageMediaRef(m, inlineImageMaxEdge),
-		Size:            m.MediaSize,
-		Width:           m.MediaWidth,
-		Height:          m.MediaHeight,
-		Sender:          m.Sender,
-		SenderName:      m.SenderName,
-		SenderAbbr:      m.SenderAbbr,
-		SenderAvatarMXC: m.SenderAvatarMXC,
-		SenderColorIdx:  m.SenderColorIdx,
-		Timestamp:       m.Timestamp,
+		EventID:          m.EventID,
+		RoomID:           m.RoomID,
+		MXC:              m.MediaMXC,
+		EncFile:          m.MediaFile,
+		Caption:          m.Body,
+		FormattedCaption: m.FormattedBody,
+		Filename:         m.MediaFilename,
+		MIME:             m.MediaMime,
+		IsSticker:        m.IsSticker,
+		IsVideo:          m.IsVideo(),
+		Thumb:            matrix.MessageMediaRef(m, inlineImageMaxEdge),
+		Size:             m.MediaSize,
+		Width:            m.MediaWidth,
+		Height:           m.MediaHeight,
+		Sender:           m.Sender,
+		SenderName:       m.SenderName,
+		SenderAbbr:       m.SenderAbbr,
+		SenderAvatarMXC:  m.SenderAvatarMXC,
+		SenderColorIdx:   m.SenderColorIdx,
+		Timestamp:        m.Timestamp,
 	}
 }
 

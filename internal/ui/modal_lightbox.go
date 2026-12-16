@@ -13,11 +13,12 @@ import (
 	"math"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/base"
+	"github.com/nsgo-dev/nsgo/base/textview"
+	"github.com/nsgo-dev/nsgo/base/textview/highlight"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
@@ -42,12 +43,10 @@ func (a *App) lightboxPicture(key string, mi *matrix.MediaImage) lightboxPixels 
 }
 
 func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
-	const lightboxMaxEdge = 1600
 	isVideo := func() bool {
 		t := a.lightbox.Get()
 		return t != nil && t.IsVideo
 	}
-	showOriginal := core.NewSignal(cx, false)
 	zoomScale := core.NewSignal[float32](cx, 1.0)
 	panX := core.NewSignal[core.Points](cx, 0)
 	panY := core.NewSignal[core.Points](cx, 0)
@@ -144,36 +143,33 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		}
 		return matrix.MediaRef{MXC: t.MXC, File: t.EncFile, MIME: t.MIME, Use: use, Size: size}, true
 	}
-	previewProgress := core.NewSignal(cx, mediaProgress{})
 	origProgress := core.NewSignal(cx, mediaProgress{})
-	fetchPixels := func(progress *core.Signal[mediaProgress]) func(context.Context, matrix.MediaRef, core.ResourceInfo) (lightboxPixels, error) {
-		return func(ctx context.Context, ref matrix.MediaRef, _ core.ResourceInfo) (lightboxPixels, error) {
-			cx.Post(func() { progress.Set(mediaProgress{}) })
-			mi, err := a.matrix.Media().FetchWithProgress(ctx, ref, func(done, total int64) {
-				cx.Post(func() { progress.Set(mediaProgress{done, total}) })
-			})
-			if err != nil || mi == nil {
-				return lightboxPixels{}, err
-			}
-			return a.lightboxPicture(string(ref.MXC), mi), nil
-		}
-	}
-	previewRes := core.NewResource(cx, func() (matrix.MediaRef, bool) {
-		return lightboxRef(matrix.MediaPreview, lightboxMaxEdge)
-	}, fetchPixels(previewProgress))
 	origRes := core.NewResource(cx, func() (matrix.MediaRef, bool) {
-		if !showOriginal.Get() {
-			return matrix.MediaRef{}, false
-		}
 		return lightboxRef(matrix.MediaOriginal, 0)
-	}, fetchPixels(origProgress))
+	}, func(ctx context.Context, ref matrix.MediaRef, _ core.ResourceInfo) (lightboxPixels, error) {
+		var expectedSize int64
+		if t := a.lightbox.GetUntracked(); t != nil && t.MXC == ref.MXC {
+			expectedSize = t.Size
+		}
+		cx.Post(func() { origProgress.Set(mediaProgress{total: expectedSize}) })
+		mi, err := a.matrix.Media().FetchWithProgress(ctx, ref, func(done, total int64) {
+			if total <= 0 && expectedSize > 0 {
+				total = expectedSize
+			}
+			cx.Post(func() { origProgress.Set(mediaProgress{done, total}) })
+		})
+		if err != nil || mi == nil {
+			return lightboxPixels{}, err
+		}
+		return a.lightboxPicture(string(ref.MXC), mi), nil
+	})
 	// A resource keeps its last value after its source goes away, and these
 	// pixels are kept nowhere else: drop them once the lightbox closes.
 	cx.Effect(func() {
 		if a.lightbox.Get() == nil {
 			dataRes.Mutate(lightboxPixels{})
-			previewRes.Mutate(lightboxPixels{})
 			origRes.Mutate(lightboxPixels{})
+			origProgress.Set(mediaProgress{})
 		}
 	})
 
@@ -202,16 +198,10 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		if t.MXC == "" || a.matrix == nil {
 			return nil, 0
 		}
-		if showOriginal.Get() {
-			if p, ok := origRes.Get(); ok && p.key == string(t.MXC) && p.img != nil {
-				return p.img, 2
-			}
+		if p, ok := origRes.Get(); ok && p.key == string(t.MXC) && p.img != nil {
+			return p.img, 2
 		}
-		// The previous image's pixels stay in the resource while the next loads.
-		if p, ok := previewRes.Get(); ok && p.key == string(t.MXC) && p.img != nil {
-			return p.img, 1
-		}
-		// Fallback to already-decoded inline preview while high-res loads.
+		// Fallback to already-decoded inline preview while the original loads.
 		if mi := a.matrix.Media().Peek(t.Thumb); mi != nil && mi.RGBA != nil {
 			return mi.RGBA, 1
 		}
@@ -237,7 +227,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			}
 			return nil
 		}
-		if p, ok := previewRes.Get(); ok && p.key == string(t.MXC) && p.vector != nil {
+		if p, ok := origRes.Get(); ok && p.key == string(t.MXC) && p.vector != nil {
 			return p.vector
 		}
 		if a.matrix == nil {
@@ -266,12 +256,10 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 				return nil
 			}
 			return dataRes.Err()
-		case showOriginal.Get() && !origRes.Loading() && origRes.Err() != nil:
-			return origRes.Err()
-		case previewRes.Loading():
+		case origRes.Loading():
 			return nil
 		}
-		return previewRes.Err()
+		return origRes.Err()
 	}
 
 	currentPixels := func() (*image.RGBA, uint64) {
@@ -641,14 +629,12 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			return
 		}
 		resetEditor()
-		showOriginal.Set(false)
 		applyTransform(1.0, 0, 0, false)
 		a.lightbox.Set(target)
 	}
 
 	closeLightbox := func() {
 		resetEditor()
-		showOriginal.Set(false)
 		applyTransform(1.0, 0, 0, false)
 		a.lightbox.Set(nil)
 	}
@@ -754,77 +740,6 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 						a.adwIconButtonFunc(cx, lucide.ZoomIn, func() string { return locales.ModalZoomIn(cx) }, nil, func() {
 							setZoom(zoomScale.Get()*1.35, nil, true)
 						}),
-					}
-				},
-			},
-			// Original resolution toggle (remote raster images only, hidden while editing)
-			core.Show{
-				When: func() bool {
-					t := a.lightbox.Get()
-					return !editing.Get() && t != nil && !t.IsVideo && t.LocalPath == "" && len(t.Data) == 0 && t.MXC != "" && currentVector() == nil
-				},
-				Then: func(cx *core.Scope) core.Node {
-					return core.View{
-						LabelFunc: func() string { return locales.ModalOriginalResLabel(cx) },
-						Tooltip:   a.tooltipFunc(func() string { return locales.ModalOriginalResTooltip(cx) }),
-						OnPress: func(core.PressEvent) {
-							showOriginal.Set(true)
-						},
-						StyleFunc: func() core.Style {
-							p := a.roles()
-							bg := core.Transparent
-							if showOriginal.Get() {
-								bg = p.Active
-							}
-							return core.Style{
-								Height:       core.Pt(28),
-								Padding:      edgesXY(9, 0),
-								CornerRadius: 7,
-								Direction:    core.Row,
-								AlignItems:   core.AlignCenter,
-								Gap:          5,
-								Background:   bg,
-								Hover:        &core.Style{Background: p.Hover},
-							}
-						},
-						Children: []core.Node{
-							core.Show{
-								When: func() bool { return showOriginal.Get() && origRes.Loading() },
-								Then: func(cx *core.Scope) core.Node {
-									return a.mediaProgressRing(origProgress.Get, 13, 1.8, func() core.Color { return a.roles().Accent })
-								},
-							},
-							core.Text{
-								ContentFunc: func() string {
-									if showOriginal.Get() {
-										if rgba, ver := currentPixels(); rgba != nil && ver == 2 {
-											// The upload's own size: what shows is bounded.
-											w, h := rgba.Bounds().Dx(), rgba.Bounds().Dy()
-											if t := a.lightbox.Get(); t != nil && t.Width > 0 && t.Height > 0 {
-												w, h = t.Width, t.Height
-											}
-											return locales.ModalOriginalWithDim(cx, strconv.Itoa(w), strconv.Itoa(h))
-										}
-										if origRes.Loading() {
-											return locales.ModalLoading(cx)
-										}
-									}
-									return locales.ModalOriginal(cx)
-								},
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									c := p.TextSecondary
-									if showOriginal.Get() {
-										c = p.Text
-									}
-									return core.Style{
-										FontSize:   12,
-										FontWeight: core.FontWeightMedium,
-										Color:      c,
-									}
-								},
-							},
-						},
 					}
 				},
 			},
@@ -1436,9 +1351,42 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 																		})
 																	},
 																	Else: func(*core.Scope) core.Node {
-																		return a.mediaProgressRing(previewProgress.Get, 28, 2.5, func() core.Color { return a.roles().Accent })
+																		return a.mediaProgressRing(origProgress.Get, 28, 2.5, func() core.Color { return a.roles().Accent })
 																	},
 																}
+															},
+														}
+													},
+												},
+												// Determinate progress ring overlay while the original image downloads over a cached thumbnail.
+												core.Show{
+													When: func() bool {
+														if !origRes.Loading() {
+															return false
+														}
+														px, _ := currentPixels()
+														return px != nil || currentVector() != nil
+													},
+													Then: func(*core.Scope) core.Node {
+														return core.View{
+															TestID: "lightbox-original-progress",
+															StyleFunc: func() core.Style {
+																p := a.roles()
+																return core.Style{
+																	Position:       core.Absolute,
+																	Width:          core.Pt(44),
+																	Height:         core.Pt(44),
+																	CornerRadius:   999,
+																	Background:     p.Popover,
+																	BorderWidth:    1,
+																	BorderColor:    p.Border,
+																	AlignItems:     core.AlignCenter,
+																	JustifyContent: core.JustifyCenter,
+																	PointerEvents:  core.PointerEventsNone,
+																}
+															},
+															Children: []core.Node{
+																a.mediaProgressRing(origProgress.Get, 24, 2.5, func() core.Color { return a.roles().Accent }),
 															},
 														}
 													},
@@ -1592,17 +1540,69 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			core.Show{
 				When: func() bool {
 					t := a.lightbox.Get()
-					return t != nil && !t.ReadOnly && t.LocalPath == "" && len(t.Data) == 0 && (t.SenderName != "" || strings.TrimSpace(t.Caption) != "")
+					return t != nil && !t.ReadOnly && t.LocalPath == "" && len(t.Data) == 0 && (t.SenderName != "" || strings.TrimSpace(t.Caption) != "" || strings.TrimSpace(t.FormattedCaption) != "")
 				},
 				Then: func(cx *core.Scope) core.Node {
+					captionHighlighter := highlight.New(cx)
+					hoveredLink := core.NewSignal(cx, "")
+					openSenderDetails := func() {
+						if t := a.lightbox.Get(); t != nil && t.Sender != "" {
+							a.openUserDetails(cx, t.Sender, t.RoomID)
+						}
+					}
+					jumpToOriginal := func() {
+						t := a.lightbox.Get()
+						if t == nil || t.EventID == "" {
+							return
+						}
+						rid, eid := t.RoomID, t.EventID
+						closeLightbox()
+						a.jumpToMessage(rid, eid)
+					}
+					captionMsg := func() *state.Message {
+						t := a.lightbox.Get()
+						if t == nil {
+							return nil
+						}
+						return &state.Message{
+							EventID:       t.EventID,
+							RoomID:        t.RoomID,
+							Sender:        t.Sender,
+							SenderName:    t.SenderName,
+							Body:          strings.TrimSpace(t.Caption),
+							FormattedBody: t.FormattedCaption,
+						}
+					}
+					hasCaption := func() bool {
+						t := a.lightbox.Get()
+						if t == nil {
+							return false
+						}
+						if strings.TrimSpace(t.FormattedCaption) != "" {
+							return true
+						}
+						body := strings.TrimSpace(t.Caption)
+						filename := strings.TrimSpace(t.Filename)
+						return body != "" && filename != "" && body != filename
+					}
+					var (
+						cachedReady, cachedFormatted bool
+						cachedSrc                    string
+						cachedBG, cachedText         core.Color
+						cachedDoc                    textview.Document
+					)
 					return core.View{
 						StyleFunc: func() core.Style {
 							p := a.roles()
+							align := core.AlignCenter
+							if hasCaption() {
+								align = core.AlignStart
+							}
 							return core.Style{
 								FlexShrink:  core.NoShrink,
 								Direction:   core.Row,
-								AlignItems:  core.AlignStart,
-								Gap:         10,
+								AlignItems:  align,
+								Gap:         12,
 								Padding:     edgesXY(16, 10),
 								Background:  p.Sidebar,
 								Borders:     core.Edges{Top: 1},
@@ -1611,13 +1611,13 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 						},
 						Children: []core.Node{
 							core.View{
-								OnPress: func(core.PressEvent) {
-									if t := a.lightbox.Get(); t != nil && t.Sender != "" {
-										closeLightbox()
-										a.openUserDetails(cx, t.Sender, t.RoomID)
-									}
+								OnPress: func(core.PressEvent) { openSenderDetails() },
+								Style: core.Style{
+									CornerRadius: 999,
+									Cursor:       core.CursorPointer,
+									FlexShrink:   core.NoShrink,
+									Hover:        &core.Style{Opacity: core.Alpha(0.88)},
 								},
-								Style: core.Style{CornerRadius: 999, Hover: &core.Style{Opacity: core.Alpha(0.88)}},
 								Children: []core.Node{
 									a.adwAvatar(
 										cx,
@@ -1639,139 +1639,147 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 											}
 											return 0
 										},
-										28, 999, 11.5,
+										36, 999, 14,
 									),
 								},
 							},
 							core.View{
-								LabelFunc: func() string { return locales.ChatJumpToMessage(cx) },
-								Tooltip:   a.tooltipFunc(func() string { return locales.ModalJumpToMsgChat(cx) }),
-								OnPress: func(core.PressEvent) {
-									t := a.lightbox.Get()
-									if t == nil || t.EventID == "" {
-										return
-									}
-									rid, eid := t.RoomID, t.EventID
-									closeLightbox()
-									a.jumpToMessage(rid, eid)
-								},
-								StyleFunc: func() core.Style {
-									return core.Style{
-										FlexGrow:     1,
-										MinWidth:     core.Pt(0),
-										Direction:    core.Row,
-										AlignItems:   core.AlignCenter,
-										Gap:          10,
-										Padding:      edgesXY(8, 4),
-										CornerRadius: 8,
-										Cursor:       core.CursorPointer,
-										Hover:        &core.Style{Background: a.roles().Hover},
-									}
-								},
+								Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 2},
 								Children: []core.Node{
 									core.View{
-										Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 2},
+										Style: core.Style{
+											Direction:  core.Row,
+											AlignItems: core.AlignCenter,
+											Gap:        8,
+											MinWidth:   core.Pt(0),
+										},
 										Children: []core.Node{
 											core.View{
-												Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8},
+												TestID: "lightbox-sender-pill",
+												Role:   core.RoleButton,
+												LabelFunc: func() string {
+													if t := a.lightbox.Get(); t != nil {
+														return t.SenderName
+													}
+													return ""
+												},
+												OnPress: func(core.PressEvent) { openSenderDetails() },
+												StyleFunc: func() core.Style {
+													return core.Style{
+														FlexShrink:   core.Shrink(1),
+														MinWidth:     core.Pt(0),
+														CornerRadius: 4,
+														Cursor:       core.CursorPointer,
+														Hover:        &core.Style{Opacity: core.Alpha(0.82)},
+													}
+												},
 												Children: []core.Node{
-													a.adwUserPill(cx, adwUserPillOptions{
-														UserID: func() id.UserID {
-															if t := a.lightbox.Get(); t != nil {
-																return t.Sender
-															}
-															return ""
-														},
-														RoomID: func() id.RoomID {
-															if t := a.lightbox.Get(); t != nil {
-																return t.RoomID
-															}
-															return ""
-														},
-														FallbackName: func() string {
+													core.Text{
+														ContentFunc: func() string {
 															if t := a.lightbox.Get(); t != nil {
 																return t.SenderName
 															}
 															return ""
 														},
-														FallbackAbbr: func() string {
-															if t := a.lightbox.Get(); t != nil {
-																return t.SenderAbbr
-															}
-															return ""
-														},
-														FallbackMXC: func() id.ContentURIString {
-															if t := a.lightbox.Get(); t != nil {
-																return t.SenderAvatarMXC
-															}
-															return ""
-														},
-														FallbackColor: func() int {
-															if t := a.lightbox.Get(); t != nil {
-																return t.SenderColorIdx
-															}
-															return 0
-														},
-														TestID: "lightbox-sender-pill",
-													}),
-													core.Text{
-														ContentFunc: func() string {
-															if t := a.lightbox.Get(); t != nil && !t.Timestamp.IsZero() {
-																return locales.DateMonthDayTime(cx, t.Timestamp.Local())
-															}
-															return ""
-														},
+														MaxLines:      1,
+														EllipsizeMode: core.EllipsizeTail,
 														StyleFunc: func() core.Style {
-															return core.Style{FontSize: 11.5, Color: a.roles().TextSubtle}
+															idx := 0
+															if t := a.lightbox.Get(); t != nil {
+																idx = t.SenderColorIdx
+															}
+															return core.Style{
+																FontSize:   a.chatTextPt(14),
+																FontWeight: core.FontWeightBold,
+																Color:      a.roles().IdentityColor(idx),
+															}
 														},
 													},
 												},
 											},
-											core.Show{
-												When: func() bool {
-													t := a.lightbox.Get()
-													if t == nil {
-														return false
+											core.Text{
+												ContentFunc: func() string {
+													if t := a.lightbox.Get(); t != nil && !t.Timestamp.IsZero() {
+														return locales.DateMonthDayTime(cx, t.Timestamp.Local())
 													}
-													body := strings.TrimSpace(t.Caption)
-													return body != "" && body != strings.TrimSpace(t.Filename)
+													return ""
 												},
-												Then: func(cx *core.Scope) core.Node {
-													return core.Text{
-														ContentFunc: func() string {
-															if t := a.lightbox.Get(); t != nil {
-																return strings.TrimSpace(t.Caption)
-															}
-															return ""
-														},
-														MaxLines: 3,
-														StyleFunc: func() core.Style {
-															p := a.roles()
-															return core.Style{
-																FontSize:   13,
-																LineHeight: 19,
-																Color:      p.Text,
-															}
-														},
+												MaxLines: 1,
+												StyleFunc: func() core.Style {
+													return core.Style{
+														FontSize:   a.chatTextPt(11.5),
+														Color:      a.roles().TextSubtle,
+														AutoMargin: core.SideLeft,
+														FlexShrink: core.NoShrink,
 													}
 												},
 											},
 										},
 									},
 									core.Show{
-										When: func() bool {
-											t := a.lightbox.Get()
-											return t != nil && t.EventID != ""
-										},
-										Then: func(cx *core.Scope) core.Node {
-											return core.Icon{
-												SVG: lucide.ArrowUpRight(),
-												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 15, Color: a.roles().TextMuted}
+										When: hasCaption,
+										Then: func(capCx *core.Scope) core.Node {
+											return core.Scroll{
+												Style: core.Style{MaxHeight: core.Pt(88)},
+												Children: []core.Node{
+													textview.TextView{
+														TestID: "lightbox-caption",
+														DocumentFunc: func() textview.Document {
+															t := a.lightbox.Get()
+															if t == nil {
+																return textview.Document{}
+															}
+															formatted := strings.TrimSpace(t.FormattedCaption) != ""
+															src := strings.TrimSpace(t.Caption)
+															if formatted {
+																src = t.FormattedCaption
+															}
+															p := a.roles()
+															if cachedReady && cachedFormatted == formatted && cachedSrc == src && cachedBG == p.Sidebar && cachedText == p.Text {
+																return cachedDoc
+															}
+															if formatted {
+																cachedDoc = readableDocumentColors(rewriteDocumentLinks(textview.ParseHTML(src)), p.Sidebar, p.Text)
+															} else {
+																cachedDoc = rewriteDocumentLinks(plainTextLinksDocument(src))
+															}
+															cachedReady, cachedFormatted, cachedSrc = true, formatted, src
+															cachedBG, cachedText = p.Sidebar, p.Text
+															return cachedDoc
+														},
+														CustomSpan: func(c textview.Custom) core.Span {
+															return a.linkCustomSpan(capCx, c, captionMsg, hoveredLink)
+														},
+														SpoilerTooltip: func(reason string) core.Node {
+															return a.tooltipFunc(func() string { return reason })
+														},
+														Selectable:        true,
+														OpenLinks:         true,
+														Highlighter:       captionHighlighter,
+														CodeBlockMaxLines: 4,
+														StyleOf: func(part textview.Part) core.Style {
+															return a.messageTextViewStyle(part, captionMsg(), a.chatTextScaleFactor())
+														},
+													},
 												},
 											}
 										},
 									},
+								},
+							},
+							core.Show{
+								When: func() bool {
+									t := a.lightbox.Get()
+									return t != nil && t.EventID != ""
+								},
+								Then: func(btnCx *core.Scope) core.Node {
+									return a.adwIconButtonFunc(
+										btnCx,
+										lucide.ArrowUpRight,
+										func() string { return locales.ChatJumpToMessage(btnCx) },
+										nil,
+										jumpToOriginal,
+									)
 								},
 							},
 						},
