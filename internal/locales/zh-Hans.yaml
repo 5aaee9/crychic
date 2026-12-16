@@ -1567,6 +1567,7 @@ detailsSaveChanges: 保存更改
 detailsStartingDM: 正在发起私聊…
 detailsStartDMFailed: "无法发起私聊：{err}"
 detailsUserUnavailable: 暂无用户详情。
+detailsProfileUnavailable: 无法获取个人资料
 detailsPresenceOnline: 在线
 detailsPresenceIdle: 离开
 detailsPresenceOffline: 离线

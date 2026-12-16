@@ -8,6 +8,7 @@ import (
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
+	"errors"
 	"strconv"
 	"strings"
 	"time"
@@ -135,6 +136,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 	tzUser := core.NewSignal[id.UserID](cx, "")
 	userBio := core.NewSignal(cx, matrix.UserBio{})
 	bioUser := core.NewSignal[id.UserID](cx, "")
+	profileUnavailable := core.NewSignal(cx, false)
 	clockNow := core.NewSignal(cx, a.now())
 	resettingTOFU := core.NewSignal(cx, false)
 	devicesExpanded := core.NewSignal(cx, false)
@@ -207,6 +209,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 			tzUser.Set("")
 			userBio.Set(matrix.UserBio{})
 			bioUser.Set("")
+			profileUnavailable.Set(false)
 			userBanner.Set("")
 			bannerUser.Set("")
 			return
@@ -260,6 +263,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 		}
 		if bioUser.GetUntracked() != uid {
 			bioUser.Set(uid)
+			profileUnavailable.Set(false)
 			var initialBio matrix.UserBio
 			if isSelfUser(uid) && a.store != nil {
 				a.store.WithRLock(func(st *state.Store) {
@@ -275,9 +279,14 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 						if a.userDetailsID.GetUntracked() != uid {
 							return
 						}
-						if err == nil {
-							userBio.Set(bio)
+						if err != nil {
+							if !errors.Is(err, matrix.ErrClientUnavailable) {
+								profileUnavailable.Set(true)
+							}
+							return
 						}
+						profileUnavailable.Set(false)
+						userBio.Set(bio)
 					})
 				}()
 			}
@@ -522,6 +531,20 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 						heroMeta := []core.Node{
 							a.adwProfileName(func() string { return d.DisplayName }),
 							a.adwProfileAddressLine(a.adwMatrixIDHandle(string(uid)), a.adwProfilePresence(a.userPresenceLabel(cx, uid), a.userPresenceDot(uid))),
+							core.Show{
+								When: func() bool {
+									return profileUnavailable.Get() && !d.InRoom && d.DisplayName == string(d.UserID) && d.AvatarMXC == ""
+								},
+								Then: func(cx *core.Scope) core.Node {
+									return core.Text{
+										TestID:      "user-details-profile-unavailable",
+										ContentFunc: func() string { return locales.DetailsProfileUnavailable(cx) },
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: 12.5, Color: a.roles().TextMuted}
+										},
+									}
+								},
+							},
 							core.Show{
 								When: func() bool {
 									b := userBio.Get()

@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -83,6 +84,41 @@ func TestUserDetailsDialogBioDisplay(t *testing.T) {
 	}
 	if len(app.Query("id:user-details-bio")) != 0 {
 		t.Fatal("expected bio row hidden for empty bio")
+	}
+}
+
+func TestUserDetailsProfileUnavailableNotice(t *testing.T) {
+	st := loggedInStoreForI18nTest()
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.getUserBioFn = func(_ context.Context, _ id.UserID) (matrix.UserBio, error) {
+		return matrix.UserBio{}, errors.New("M_NOT_FOUND")
+	}
+
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680), nsgotest.Environment(core.Environment{Locale: "en-US"}))
+
+	// Unknown user with no local profile shows the muted Profile unavailable note.
+	a.userDetailsData.Set(&matrix.UserDetails{
+		UserID:      "@ghost:dead.invalid",
+		DisplayName: "@ghost:dead.invalid",
+		Abbr:        "G",
+	})
+	a.userDetailsID.Set("@ghost:dead.invalid")
+	waitUntil(t, app, "profile unavailable note shown", func() bool {
+		return app.Exists("id:user-details-profile-unavailable")
+	})
+	requireTexts(t, app, "Profile unavailable")
+
+	// Known room member with local profile hides the note even if remote profile lookup fails.
+	a.userDetailsData.Set(&matrix.UserDetails{
+		UserID:      "@bob:example.org",
+		DisplayName: "Bob",
+		Abbr:        "B",
+		InRoom:      true,
+	})
+	a.userDetailsID.Set("@bob:example.org")
+	app.Settle()
+	if app.Exists("id:user-details-profile-unavailable") {
+		t.Fatal("expected Profile unavailable hidden for known room member")
 	}
 }
 

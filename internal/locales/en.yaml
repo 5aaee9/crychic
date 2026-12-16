@@ -1729,6 +1729,7 @@ detailsSaveChanges: Save Changes
 detailsStartingDM: Starting direct chat...
 detailsStartDMFailed: "Could not start chat: {err}"
 detailsUserUnavailable: No user details available.
+detailsProfileUnavailable: Profile unavailable
 detailsPresenceOnline: Online
 detailsPresenceIdle: Idle
 detailsPresenceOffline: Offline
