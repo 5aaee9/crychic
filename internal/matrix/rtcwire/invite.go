@@ -4,7 +4,8 @@
 package rtcwire
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"time"
 
 	"maunium.net/go/mautrix/event"
@@ -58,16 +59,17 @@ func (c Invite) Withdrawn() bool {
 	return c.StickyKey != "" && c.RelatesTo == nil && c.SlotID == "" && c.Lifetime == 0 && c.Mentions == nil
 }
 
-func ParseInvite(raw json.RawMessage) (Invite, bool) {
-	var c Invite
+func ParseInvite(raw jsontext.Value) (Invite, bool) {
+	type plainInvite Invite
+	var c plainInvite
 	// Zero is valid for both fields, but only a withdrawal can omit them.
 	wire := struct {
-		*Invite
+		*plainInvite
 		SenderTS *int64 `json:"sender_ts"`
 		Lifetime *int64 `json:"lifetime"`
-	}{Invite: &c}
+	}{plainInvite: &c}
 	if json.Unmarshal(raw, &wire) != nil || !normalizeNotificationKey(&c.StickyKey, unstableStickyKey(raw)) {
-		return c, false
+		return Invite(c), false
 	}
 	if wire.SenderTS != nil {
 		c.SenderTS = *wire.SenderTS
@@ -76,22 +78,22 @@ func ParseInvite(raw json.RawMessage) (Invite, bool) {
 		c.Lifetime = *wire.Lifetime
 	}
 	if c.SenderTS < 0 || c.Lifetime < 0 {
-		return c, false
+		return Invite(c), false
 	}
-	if c.Withdrawn() {
-		return c, true
+	if Invite(c).Withdrawn() {
+		return Invite(c), true
 	}
 	if wire.SenderTS == nil || wire.Lifetime == nil || c.Mentions == nil || (!c.Mentions.Room && len(c.Mentions.UserIDs) == 0) {
-		return c, false
+		return Invite(c), false
 	}
 	if c.RelatesTo != nil && (c.RelatesTo.Type != event.RelReference || c.RelatesTo.EventID == "") {
-		return c, false
+		return Invite(c), false
 	}
 	// Only the referenced membership can establish a legacy notification's slot.
 	if c.SlotID == "" {
-		return c, c.RelatesTo != nil
+		return Invite(c), c.RelatesTo != nil
 	}
-	return c, c.StickyKey == "" || c.StickyKey == c.SlotID
+	return Invite(c), c.StickyKey == "" || c.StickyKey == c.SlotID
 }
 
 // Decline is the content of an MSC4075 decline.
@@ -112,7 +114,7 @@ func (c Decline) MarshalJSON() ([]byte, error) {
 	return withUnstableStickyKey(wire(c), c.StickyKey)
 }
 
-func ParseDecline(raw json.RawMessage) (Decline, bool) {
+func ParseDecline(raw jsontext.Value) (Decline, bool) {
 	var c Decline
 	if json.Unmarshal(raw, &c) != nil || c.RelatesTo.Type != event.RelReference || c.RelatesTo.EventID == "" || !normalizeNotificationKey(&c.StickyKey, unstableStickyKey(raw)) {
 		return c, false

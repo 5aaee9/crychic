@@ -5,8 +5,8 @@ package rtcwire
 
 import (
 	"cmp"
-	"encoding/json"
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"math"
 	"strings"
@@ -80,7 +80,7 @@ func ParseRoomState(sender, stateKey string, originMS, nowMS int64, content []by
 		return nil
 	}
 	var envelope struct {
-		Memberships []json.RawMessage `json:"memberships"`
+		Memberships []jsontext.Value `json:"memberships"`
 	}
 	if json.Unmarshal(content, &envelope) != nil {
 		return nil
@@ -92,7 +92,7 @@ func ParseRoomState(sender, stateKey string, originMS, nowMS int64, content []by
 			return nil
 		}
 	} else {
-		entries = []json.RawMessage{content}
+		entries = []jsontext.Value{content}
 	}
 	var out []Member
 	for _, raw := range entries {
@@ -166,7 +166,7 @@ func IsRoomStateLeave(sender, stateKey string, content []byte) bool {
 	if !strings.HasPrefix(sender, "@") || strings.IndexByte(sender, ':') < 2 || strings.HasSuffix(sender, ":") {
 		return false
 	}
-	var obj map[string]json.RawMessage
+	var obj map[string]jsontext.Value
 	if json.Unmarshal(content, &obj) != nil {
 		return false
 	}
@@ -175,7 +175,7 @@ func IsRoomStateLeave(sender, stateKey string, content []byte) bool {
 	}
 	if stateKey == sender {
 		var envelope struct {
-			Memberships []json.RawMessage `json:"memberships"`
+			Memberships []jsontext.Value `json:"memberships"`
 		}
 		return json.Unmarshal(content, &envelope) == nil && envelope.Memberships != nil && len(envelope.Memberships) == 0
 	}

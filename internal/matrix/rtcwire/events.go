@@ -4,7 +4,8 @@
 package rtcwire
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"slices"
 	"strings"
@@ -156,7 +157,7 @@ func withUnstableStickyKey(v any, key string) ([]byte, error) {
 }
 
 // unstableStickyKey reads the sticky key under MSC4354's unstable name.
-func unstableStickyKey(raw json.RawMessage) string {
+func unstableStickyKey(raw jsontext.Value) string {
 	return gjson.GetBytes(raw, msc.StickyKey.Unstable).Str
 }
 
@@ -170,7 +171,7 @@ func rtcStickyKey(stable, unstable string) string {
 	return stable
 }
 
-func ParseMember(raw json.RawMessage) (Membership, bool) {
+func ParseMember(raw jsontext.Value) (Membership, bool) {
 	var c Membership
 	if json.Unmarshal(raw, &c) != nil {
 		return c, false
@@ -224,8 +225,8 @@ type MediaKey struct {
 
 func (k *MediaKey) UnmarshalJSON(raw []byte) error {
 	var v struct {
-		Key   string
-		Index *uint8
+		Key   string `json:"key"`
+		Index *uint8 `json:"index"`
 	}
 	if err := json.Unmarshal(raw, &v); err != nil {
 		return err
@@ -265,12 +266,12 @@ type EncryptionKey struct {
 	Session  *KeySession `json:"session,omitempty"`
 }
 
-func ParseEncryptionKey(sender id.UserID, raw json.RawMessage) (EncryptionKey, bool) {
+func ParseEncryptionKey(sender id.UserID, raw jsontext.Value) (EncryptionKey, bool) {
 	var c EncryptionKey
 	var wire struct {
 		*EncryptionKey
-		Device id.DeviceID     `json:"device_id"`
-		Legacy json.RawMessage `json:"keys"`
+		Device id.DeviceID    `json:"device_id"`
+		Legacy jsontext.Value `json:"keys"`
 	}
 	wire.EncryptionKey = &c
 	if json.Unmarshal(raw, &wire) != nil || c.RoomID == "" {

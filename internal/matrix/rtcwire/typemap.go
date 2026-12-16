@@ -4,7 +4,7 @@
 package rtcwire
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"reflect"
 
 	"maunium.net/go/mautrix/event"
@@ -16,7 +16,7 @@ import (
 // unknown type. These events are parsed from raw content by this package, so
 // they register as raw JSON.
 func init() {
-	raw := reflect.TypeFor[json.RawMessage]()
+	raw := reflect.TypeFor[jsontext.Value]()
 	for _, name := range []msc.Name{msc.RTCMember, msc.RTCInvite, msc.RTCDecline} {
 		for _, form := range name.Reads() {
 			event.TypeMap[event.Type{Type: form, Class: event.MessageEventType}] = raw

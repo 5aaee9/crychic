@@ -4,8 +4,8 @@
 package rtcwire
 
 import (
-	"encoding/json"
-	jsonv2 "encoding/json/v2"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"maunium.net/go/mautrix/event"
 	"testing"
 )
@@ -73,11 +73,11 @@ func TestEncryptionKeyWireTimestamp(t *testing.T) {
 	for _, kind := range []string{Stable.EncryptionKey, Unstable.EncryptionKey} {
 		t.Run(kind, func(t *testing.T) {
 			key := NewEncryptionKey(kind, "!r:x", "m", "DEV", MediaKey{Key: "AQIDBA", Index: 0})
-			raw, err := jsonv2.Marshal(&event.Content{Parsed: &key})
+			raw, err := json.Marshal(&event.Content{Parsed: &key})
 			if err != nil {
 				t.Fatal(err)
 			}
-			var fields map[string]json.RawMessage
+			var fields map[string]jsontext.Value
 			if err := json.Unmarshal(raw, &fields); err != nil {
 				t.Fatal(err)
 			}
