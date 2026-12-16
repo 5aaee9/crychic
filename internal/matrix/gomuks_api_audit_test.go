@@ -129,6 +129,7 @@ func TestGomuksAPIAudit(t *testing.T) {
 		"SendEvent":                      {skipped, "client_send.go calls HiClient.Send directly"},
 		"SendMessage":                    {skipped, "client_send.go passes typed message content to HiClient.SendMessage"},
 		"SendMessageAndWait":             {used, "client_send.go waits for the homeserver to accept an edit"},
+		"SendRawMessageAndWait":          {used, "edit_media.go sends raw media caption edits"},
 		"SendStickyEvent":                {used, "sticky_send.go"},
 		"SendToDevice":                   {skipped, "Verification and crypto own to-device messages"},
 		"SetAccountData":                 {skipped, "account_data.go sends typed data via mautrix"},

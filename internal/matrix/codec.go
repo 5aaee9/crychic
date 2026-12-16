@@ -40,6 +40,16 @@ type editContent struct {
 	content       gjson.Result
 }
 
+func editContentFromNewContent(nc gjson.Result) editContent {
+	return editContent{
+		content:       nc,
+		Body:          extractFallbackText(nc),
+		FormattedBody: formattedBody(nc),
+		MsgType:       nc.Get("msgtype").Str,
+		LinkPreview:   parseBundledLinkPreview([]byte(nc.Raw)),
+	}
+}
+
 func extractEditNewContent(ev *database.Event) (editContent, bool) {
 	if ev == nil {
 		return editContent{}, false
@@ -52,13 +62,7 @@ func extractEditNewContent(ev *database.Event) (editContent, bool) {
 	if !nc.Exists() || !nc.IsObject() {
 		return editContent{}, false
 	}
-	return editContent{
-		content:       nc,
-		Body:          extractFallbackText(nc),
-		FormattedBody: formattedBody(nc),
-		MsgType:       nc.Get("msgtype").Str,
-		LinkPreview:   parseBundledLinkPreview([]byte(nc.Raw)),
-	}, true
+	return editContentFromNewContent(nc), true
 }
 
 func trimMessageReplyFallback(msg *state.Message) {
@@ -78,6 +82,11 @@ func (ec editContent) applyTo(msg *state.Message) {
 		trimMessageReplyFallback(msg)
 	}
 	wasGallery := state.IsGalleryType(msg.MsgType)
+	if !wasGallery && ec.content.Exists() {
+		if filename := ec.content.Get("filename"); filename.Type == gjson.String && filename.Str != "" {
+			msg.MediaFilename = filename.Str
+		}
+	}
 	if ec.MsgType != "" {
 		msg.MsgType = ec.MsgType
 	}

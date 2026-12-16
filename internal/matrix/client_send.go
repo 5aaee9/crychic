@@ -52,7 +52,12 @@ func (s *Service) buildTextMessage(ctx context.Context, roomID id.RoomID, text s
 	}
 
 	relatesTo, mentions := s.relatesTo(roomID, rel)
+	return s.renderTextContent(ctx, roomID, text, formatted), relatesTo, mentions
+}
 
+// renderTextContent builds the text content for text and media caption
+// messages, without any relation or mentions of a reply.
+func (s *Service) renderTextContent(ctx context.Context, roomID id.RoomID, text string, formatted bool) *event.MessageEventContent {
 	var packs []state.CustomEmojiPack
 	if formatted && strings.Contains(text, ":") {
 		packs = s.GetCustomEmojiPacks(ctx, roomID)
@@ -61,7 +66,7 @@ func (s *Service) buildTextMessage(ctx context.Context, roomID id.RoomID, text s
 	if formatted && strings.Contains(text, "@") {
 		members = s.roomMembersSnapshot(roomID)
 	}
-	return BuildTextContentFull(text, formatted, packs, members), relatesTo, mentions
+	return BuildTextContentFull(text, formatted, packs, members)
 }
 
 // Finish prebuilt messages like hicli.SendMessage, excluding the sender
@@ -439,15 +444,7 @@ func (s *Service) EditMessage(ctx context.Context, roomID id.RoomID, targetEvent
 	if strings.HasPrefix(string(targetEventID), "~") {
 		return errors.New("message is still sending")
 	}
-	var packs []state.CustomEmojiPack
-	if formatted && strings.Contains(newText, ":") {
-		packs = s.GetCustomEmojiPacks(ctx, roomID)
-	}
-	var members []state.Member
-	if formatted && strings.Contains(newText, "@") {
-		members = s.roomMembersSnapshot(roomID)
-	}
-	content := BuildTextContentFull(newText, formatted, packs, members)
+	content := s.renderTextContent(ctx, roomID, newText, formatted)
 	relatesTo := &event.RelatesTo{
 		Type:    event.RelReplace,
 		EventID: targetEventID,
