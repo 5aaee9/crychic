@@ -8,12 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"runtime"
-	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
 
 	bergamot "github.com/AvrovaDonz2026/bergamot-go"
+
+	"crychic/internal/memstat"
 )
 
 const (
@@ -85,10 +86,7 @@ func NewRuntime(cfg RuntimeConfig) *Runtime {
 	}
 	onIdleUnload := cfg.onIdleUnload
 	if onIdleUnload == nil {
-		onIdleUnload = func() {
-			runtime.GC()
-			debug.FreeOSMemory()
-		}
+		onIdleUnload = func() { memstat.Reclaim() }
 	}
 	return &Runtime{
 		modelsDir:    cfg.ModelsDir,

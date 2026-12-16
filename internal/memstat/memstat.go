@@ -8,8 +8,10 @@ package memstat
 import (
 	"math"
 	"runtime"
+	"runtime/debug"
 	"runtime/metrics"
 	"sync"
+	"sync/atomic"
 )
 
 // ProcessMemory holds OS-reported physical memory figures for the current
@@ -151,9 +153,41 @@ var metricNames = [mCount]string{
 	mGoMemLimit:       "/gc/gomemlimit:bytes",
 }
 
-// TrimNativeHeap asks the platform C allocator to return unused retained
-// memory to the OS when supported (glibc malloc_trim(0) on Linux).
-func TrimNativeHeap() bool { return trimNativeHeap() }
+var reclaiming atomic.Bool
+
+// Reclaim collects garbage and returns the free Go heap and, where the C
+// allocator can (glibc's malloc_trim on Linux), its free memory to the OS.
+// It blocks for a full collection, so call it off the UI's goroutines; it
+// does nothing while another call runs.
+func Reclaim() bool {
+	if !reclaiming.CompareAndSwap(false, true) {
+		return false
+	}
+	defer reclaiming.Store(false)
+	debug.FreeOSMemory()
+	trimNativeHeap()
+	return true
+}
+
+// ReclaimableHeap estimates what Reclaim gives back of the Go heap: the
+// memory it keeps resident beyond its live objects.
+func ReclaimableHeap() uint64 {
+	samples := []metrics.Sample{
+		{Name: metricNames[mHeapObjects]},
+		{Name: metricNames[mHeapUnused]},
+		{Name: metricNames[mHeapFree]},
+		{Name: metricNames[mHeapLive]},
+	}
+	metrics.Read(samples)
+	var resident uint64
+	for _, s := range samples[:3] {
+		resident += s.Value.Uint64()
+	}
+	if live := samples[3].Value.Uint64(); resident > live {
+		return resident - live
+	}
+	return 0
+}
 
 // Sampler reuses its runtime/metrics sample slice across reads to avoid
 // per-tick heap allocations.

@@ -5,8 +5,6 @@ package ui
 
 import (
 	"math"
-	"runtime"
-	"runtime/debug"
 	"slices"
 	"strconv"
 	"sync/atomic"
@@ -164,9 +162,7 @@ func (m *memoryMonitor) freeMemory() {
 	m.freeing.Set(true)
 	appMem := m.app.collectAppMemory()
 	go func() {
-		runtime.GC()
-		debug.FreeOSMemory()
-		memstat.TrimNativeHeap()
+		memstat.Reclaim()
 		next := m.sampler.Sample(appMem)
 		if m.disposed.Load() {
 			return

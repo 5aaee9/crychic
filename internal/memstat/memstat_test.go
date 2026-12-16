@@ -62,5 +62,5 @@ func TestSamplerSample(t *testing.T) {
 	if runtime.GOOS == "linux" && !snap.Process.Available {
 		t.Fatalf("expected Linux process memory to be available: %+v", snap.Process)
 	}
-	_ = TrimNativeHeap()
+	_ = Reclaim()
 }
