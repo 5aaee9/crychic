@@ -117,6 +117,8 @@ type PublishedTransport struct {
 	Type       string `json:"type"`
 	URL        string `json:"url,omitempty"`
 	ServerName string `json:"server_name,omitempty"`
+	// DeviceID is the publishing device of a full mesh transport.
+	DeviceID id.DeviceID `json:"device_id,omitempty"`
 }
 
 type Transports struct {
@@ -326,20 +328,26 @@ var (
 	LiveKitLegacy = msc.LiveKitTransport.Unstable
 )
 
-func Join(slotID, memberID string, userID id.UserID, deviceID id.DeviceID, url, server string) Membership {
+// Join is a membership that publishes on the LiveKit SFU at url, unless url is
+// empty, and over full mesh from deviceID when fullMesh is set.
+func Join(slotID, memberID string, userID id.UserID, deviceID id.DeviceID, url, server string, fullMesh bool) Membership {
+	t := &Transports{CanSubscribe: []string{LiveKit, LiveKitLegacy, FullMesh}}
+	if url != "" {
+		// Also publish the legacy livekit type: clients that only know it use the first transport.
+		t.Published = append(t.Published,
+			PublishedTransport{Type: LiveKit, URL: url, ServerName: server},
+			PublishedTransport{Type: LiveKitLegacy, URL: url, ServerName: server},
+		)
+	}
+	if fullMesh {
+		t.Published = append(t.Published, PublishedTransport{Type: FullMesh, DeviceID: deviceID})
+	}
 	return Membership{
 		SlotID:      slotID,
 		Member:      IdentityClaim{ID: memberID, Membership: Joined, UserID: userID, DeviceID: deviceID},
 		Application: &Application{Type: ApplicationCall, Intent: IntentAudio, CallIntent: ElementAudio, Capabilities: []string{msc.RenderAudio.WriteForm()}},
-		// Also publish the legacy livekit type: clients that only know it use the first transport.
-		Transports: &Transports{
-			Published: []PublishedTransport{
-				{Type: LiveKit, URL: url, ServerName: server},
-				{Type: LiveKitLegacy, URL: url, ServerName: server},
-			},
-			CanSubscribe: []string{LiveKit, LiveKitLegacy},
-		},
-		StickyKey: memberID,
+		Transports:  t,
+		StickyKey:   memberID,
 	}
 }
 

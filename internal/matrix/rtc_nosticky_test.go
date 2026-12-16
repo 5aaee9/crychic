@@ -85,7 +85,7 @@ func TestBeginCallJoinsStickyCallWithoutStickyEvents(t *testing.T) {
 		}
 	}
 	// The sticky object was set by hsa and kept by this homeserver, without a remaining time.
-	raw, err := json.Marshal(rtcwire.Join(rtcwire.ElementSlot, "alice-member", caller, "ALICE", "wss://lk.hsa.example", "hsa.example"))
+	raw, err := json.Marshal(rtcwire.Join(rtcwire.ElementSlot, "alice-member", caller, "ALICE", "wss://lk.hsa.example", "hsa.example", false))
 	if err != nil {
 		t.Fatal(err)
 	}

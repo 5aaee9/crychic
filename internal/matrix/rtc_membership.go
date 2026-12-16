@@ -102,7 +102,7 @@ const (
 )
 
 func (c *CallSession) joinContent() rtcwire.Membership {
-	return rtcwire.Join(c.slot.id, c.MemberID, c.UserID, c.DeviceID, c.SFU.URL, c.SFU.ServerName)
+	return rtcwire.Join(c.slot.id, c.MemberID, c.UserID, c.DeviceID, c.SFU.URL, c.SFU.ServerName, false)
 }
 func (c *CallSession) leaveContent(code string) rtcwire.Membership {
 	return rtcwire.Leave(c.slot.id, c.MemberID, code)
