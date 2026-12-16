@@ -378,13 +378,23 @@ func TestMultiAccountDuplicateLoginRejected(t *testing.T) {
 func TestMultiAccountLogoutSwitchesToRemainingAndThenLogin(t *testing.T) {
 	a, mgr, _, sessB, drv := newMultiAccountTestApp(t)
 
-	// Open switcher and perform 2-step logout of Alice.
+	// Open switcher and confirm logging Alice out of this device.
 	drv.Press("id:account-switcher-trigger")
 	drv.Settle()
 	drv.Press("id:account-switcher-logout")
 	drv.Settle()
-	drv.Find("id:account-switcher-logout-cancel")
+	drv.Find("id:logout-account-pill")
+	drv.Find("text:Log out \uFFFC from this device?")
+	drv.Press("id:logout-cancel")
+	drv.Settle()
+	if a.logoutOpen.Get() || mgr.AccountCount() != 2 {
+		t.Fatal("cancelling logout should keep the account signed in")
+	}
+	drv.Press("id:account-switcher-trigger")
+	drv.Settle()
 	drv.Press("id:account-switcher-logout")
+	drv.Settle()
+	drv.Press("id:logout-confirm")
 
 	waitUntil(t, drv, "switched to Bob after Alice logged out", func() bool {
 		return !a.loggingOut.Get() && a.activeAccountKey() == sessB.ID && mgr.AccountCount() == 1
@@ -397,7 +407,7 @@ func TestMultiAccountLogoutSwitchesToRemainingAndThenLogin(t *testing.T) {
 	drv.Settle()
 	drv.Press("id:account-switcher-logout")
 	drv.Settle()
-	drv.Press("id:account-switcher-logout")
+	drv.Press("id:logout-confirm")
 
 	waitUntil(t, drv, "all accounts logged out and login screen shown", func() bool {
 		return !a.loggingOut.Get() && mgr.AccountCount() == 0 && mgr.PendingSession() != nil
@@ -406,6 +416,49 @@ func TestMultiAccountLogoutSwitchesToRemainingAndThenLogin(t *testing.T) {
 	if len(a.drafts) != 0 || len(a.workspaces) != 0 {
 		t.Fatal("login retained signed-out workspaces")
 	}
+}
+
+func TestSettingsLogoutConfirmsAccountFromThisDevice(t *testing.T) {
+	a, mgr, _, sessB, drv := newMultiAccountTestApp(t)
+
+	a.openSettingsTab("general")
+	drv.Settle()
+	drv.Press(`role:dialog >> text:"Log Out"`)
+	drv.Settle()
+	pill := drv.Find("id:logout-account-pill")
+	desc := drv.Find("text:Log out \uFFFC from this device?")
+	pillX, descX := pill.Bounds().Origin.X, desc.Bounds().Origin.X
+	if pillX <= descX {
+		t.Fatal("account pill should stay inline after the leading text")
+	}
+	a.bumpAccountRev()
+	drv.Settle()
+	if got := drv.Find("id:logout-account-pill").Bounds().Origin.X; got != pillX {
+		t.Fatalf("account pill moved from %.1f to %.1f after account refresh", pillX, got)
+	}
+	if got := drv.Find("text:Log out \uFFFC from this device?").Bounds().Origin.X; got != descX {
+		t.Fatalf("sentence moved from %.1f to %.1f after account refresh", descX, got)
+	}
+	if !slices.Contains(drv.Texts(), "Alice") {
+		t.Fatal("confirmation should name the account being logged out")
+	}
+
+	drv.Press("id:logout-cancel")
+	drv.Settle()
+	if a.logoutOpen.Get() || mgr.AccountCount() != 2 {
+		t.Fatal("cancelling logout should keep settings and the account open")
+	}
+
+	drv.Press(`role:dialog >> text:"Log Out"`)
+	drv.Settle()
+	drv.Press("id:logout-confirm")
+	waitUntil(t, drv, "switched to Bob after settings logout", func() bool {
+		return !a.loggingOut.Get() && a.activeAccountKey() == sessB.ID && mgr.AccountCount() == 1
+	})
+	if a.logoutOpen.Get() || a.settingsOpen.Get() {
+		t.Fatal("logout dialog and settings should close")
+	}
+	drv.Find("text:Beta Room")
 }
 
 func TestMultiAccountNotificationRoutingAndBadgeAggregation(t *testing.T) {

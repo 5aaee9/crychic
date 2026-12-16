@@ -1233,7 +1233,7 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 				}),
 				a.adwContextMenuSeparator(),
 				a.adwContextMenuDestructiveItemFunc(lucide.LogOut, func() string { return locales.CommonLogOut(cx) }, func() {
-					a.logOut(cx, nil)
+					a.logoutOpen.Set(true)
 				}),
 			),
 			// Action buttons: Downloads manager, Settings

@@ -128,6 +128,8 @@ commonUnavailable: Unavailable
 commonCalculating: Calculating...
 commonLogOut: Log Out
 commonLoggedOut: Logged out
+logoutConfirmTitle: Log Out?
+logoutConfirmDesc: "Log out {user} from this device?"
 authPassword: Password
 authBrowser: Confirm in Browser
 authBrowserDesc: Return here when done
@@ -528,8 +530,6 @@ settingsTabDevices: Devices
 settingsTabServer: Server
 settingsTabDevelopment: Development
 settingsTabAbout: About
-settingsConfirmLogOut: Confirm Log Out
-settingsCancelLogOut: Cancel log out
 settingsChangeAvatar: Change avatar
 settingsRemoveAvatar: Remove avatar
 settingsDisplayName: Display name

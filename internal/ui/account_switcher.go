@@ -86,9 +86,7 @@ func (a *App) accountUnreadPill(testID string, counts func() (total int, highlig
 // is handled by the surrounding context menu in userBar.
 func (a *App) userAccountChip(cx *core.Scope) core.Node {
 	open := core.NewSignal(cx, false)
-	confirmLogout := core.NewSignal(cx, false)
 	closePopover := func() {
-		confirmLogout.Set(false)
 		open.Set(false)
 	}
 
@@ -248,9 +246,6 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 	return base.Popover{
 		Open: open.Get,
 		OnOpenChange: func(v bool, _ base.Reason) {
-			if !v {
-				confirmLogout.Set(false)
-			}
 			open.Set(v)
 		},
 		Placement:     core.PlaceTop,
@@ -302,14 +297,14 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 			core.Show{
 				When: open.Get,
 				Then: func(popCx *core.Scope) core.Node {
-					return a.accountSwitcherContent(popCx, confirmLogout, closePopover)
+					return a.accountSwitcherContent(popCx, closePopover)
 				},
 			},
 		},
 	}
 }
 
-func (a *App) accountSwitcherContent(cx *core.Scope, confirmLogout *core.Signal[bool], closePopover func()) core.Node {
+func (a *App) accountSwitcherContent(cx *core.Scope, closePopover func()) core.Node {
 	itemsFn := func() []matrix.AccountSummary {
 		if a.accounts != nil {
 			return a.accountSummaries()
@@ -419,46 +414,16 @@ func (a *App) accountSwitcherContent(cx *core.Scope, confirmLogout *core.Signal[
 			},
 		),
 		divider(),
-		core.View{
-			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4},
-			Children: []core.Node{
-				core.View{
-					Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)},
-					Children: []core.Node{
-						actionRow(
-							"account-switcher-logout",
-							lucide.LogOut,
-							func() string {
-								if confirmLogout.Get() {
-									return locales.SettingsConfirmLogOut(cx)
-								}
-								return locales.CommonLogOut(cx)
-							},
-							true,
-							func() {
-								if !confirmLogout.Get() {
-									confirmLogout.Set(true)
-									return
-								}
-								closePopover()
-								a.logOut(cx, nil)
-							},
-						),
-					},
-				},
-				core.Show{
-					When: confirmLogout.Get,
-					Then: func(cx *core.Scope) core.Node {
-						return withTestID(
-							a.adwIconButtonFunc(cx, lucide.X, func() string { return locales.SettingsCancelLogOut(cx) }, nil, func() {
-								confirmLogout.Set(false)
-							}),
-							"account-switcher-logout-cancel",
-						)
-					},
-				},
+		actionRow(
+			"account-switcher-logout",
+			lucide.LogOut,
+			func() string { return locales.CommonLogOut(cx) },
+			true,
+			func() {
+				closePopover()
+				a.logoutOpen.Set(true)
 			},
-		},
+		),
 	)
 
 	children := []core.Node{

@@ -213,7 +213,6 @@ type settingsState struct {
 	savingBlockInvites   *core.Signal[bool]
 	pendingBlockInvites  *core.Signal[*bool]
 	serverView           *serverInfoView
-	confirmLogout        *core.Signal[bool]
 	compactShowPage      *core.Signal[bool]
 	subpages             *core.Signal[[]string]
 	matrixEncryptionOpen *core.Signal[bool]
@@ -246,7 +245,6 @@ func newSettingsState(cx *core.Scope, a *App) *settingsState {
 		savingBlockInvites:   core.NewSignal(cx, false),
 		pendingBlockInvites:  core.NewSignal[*bool](cx, nil),
 		serverView:           newServerInfoView(cx),
-		confirmLogout:        core.NewSignal(cx, false),
 		compactShowPage:      core.NewSignal(cx, false),
 		subpages:             core.NewSignalFunc(cx, []string(nil), nil),
 		matrixEncryptionOpen: core.NewSignal(cx, false),
@@ -645,7 +643,6 @@ func (s *settingsState) installEffects() {
 		// discard drafts or refetch the profile.
 		s.cx.Untrack(func() {
 			s.editingName.Set(false)
-			s.confirmLogout.Set(false)
 			s.compactShowPage.Set(false)
 			s.syncProfileInputs()
 			s.refreshOwnTimeZone()
@@ -938,33 +935,16 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 					},
 				},
 			},
-			// Bottom-left destructive Log Out (2-step confirmation)
+			// Bottom-left destructive Log Out
 			core.View{
 				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
 				Children: []core.Node{
 					core.View{
 						Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0)},
 						Children: []core.Node{
-							s.app.adwCompactButtonBusy(s.cx, func() string {
-								if s.confirmLogout.Get() {
-									return locales.SettingsConfirmLogOut(s.cx)
-								}
-								return locales.CommonLogOut(s.cx)
-							}, adwButtonDestructive, nil, s.app.loggingOut.Get, func() {
-								if !s.confirmLogout.Get() {
-									s.confirmLogout.Set(true)
-									return
-								}
-								s.app.logOut(s.cx, s.closePopup)
+							s.app.adwCompactButtonBusy(s.cx, func() string { return locales.CommonLogOut(s.cx) }, adwButtonDestructive, nil, s.app.loggingOut.Get, func() {
+								s.app.logoutOpen.Set(true)
 							}),
-						},
-					},
-					core.Show{
-						When: s.confirmLogout.Get,
-						Then: func(cx *core.Scope) core.Node {
-							return s.app.adwIconButtonFunc(s.cx, lucide.X, func() string { return locales.SettingsCancelLogOut(s.cx) }, nil, func() {
-								s.confirmLogout.Set(false)
-							})
 						},
 					},
 				},
@@ -1337,7 +1317,6 @@ func (s *settingsState) closePopup() {
 	s.editingName.Set(false)
 	s.timeZoneErr.Set("")
 	s.timeZoneDirty = false
-	s.confirmLogout.Set(false)
 	s.compactShowPage.Set(false)
 	s.app.settingsOpen.Set(false)
 }
