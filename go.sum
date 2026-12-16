@@ -54,8 +54,8 @@ github.com/containerd/errdefs/pkg v0.3.0 h1:9IKJ06FvyNlexW690DXuQNx2KA2cUJXx151X
 github.com/containerd/errdefs/pkg v0.3.0/go.mod h1:NJw6s9HwNuRhnjJhM7pylWwMyAkmCQvQ4GpJHEqRLVk=
 github.com/crychic-dev/mautrix-go v0.0.0-20261215193108-857044321fe4 h1:f30Uy6z7fkVYlXB/+yVGO3l4HDUXuP6FEdciJ/M/1RI=
 github.com/crychic-dev/mautrix-go v0.0.0-20261215193108-857044321fe4/go.mod h1:YIiQIvg31OejDhSZiIn2ec0k5CeM+CWRF1dbpb1ER5A=
-github.com/crychic-dev/nsgo v0.0.0-20261216155647-b9cbb9a163cb h1:M96LP8szolUZm1VIAcIlfcEyB8M0heW8yuntK+G8JEY=
-github.com/crychic-dev/nsgo v0.0.0-20261216155647-b9cbb9a163cb/go.mod h1:12ea6ItohoiW+ZDByt7kTMzXOgzckNtuacrbPLm56Us=
+github.com/crychic-dev/nsgo v0.0.0-20261216174244-e55b1b5e4462 h1:G8um5MOYVU/ttW5dVjR61Omsim8Ft0IQmvWwKabc+g4=
+github.com/crychic-dev/nsgo v0.0.0-20261216174244-e55b1b5e4462/go.mod h1:12ea6ItohoiW+ZDByt7kTMzXOgzckNtuacrbPLm56Us=
 github.com/davecgh/go-spew v1.1.0/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.1/go.mod h1:J7Y8YcW2NihsgmVo/mv3lAwl/skON4iLHjSsI+c5H38=
 github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc h1:U9qPSI2PIWSS1VwoXQT9A3Wy9MM3WgvqSxFWenqJduM=
