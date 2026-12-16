@@ -47,25 +47,40 @@ func TestRoomDetailsSubpages(t *testing.T) {
 	})
 	app.Settle()
 
-	// The main page lists the subpages instead of their rows.
-	for _, hidden := range []string{"text:#d:example.org", "text:History Visibility", "text:Room Version"} {
+	// Tags, Addresses, and Room Version / Your Role are shown inline on the main page.
+	app.Find("role:dialog >> text:#d:example.org")
+	app.Find("role:dialog >> text:" + string(room))
+	app.Find("role:dialog >> text:Room Version")
+	app.Find("role:dialog >> text:Public")
+
+	// Access & Privacy stays in a subpage; Advanced is hidden while developer mode is off.
+	a.setDeveloperMode(false)
+	app.Settle()
+	for _, hidden := range []string{"text:History Visibility", "text:Advanced"} {
 		if app.Exists("role:dialog >> " + hidden) {
 			t.Fatalf("%s shown on the main page", hidden)
 		}
 	}
-	app.Find("role:dialog >> text:Public")
 
-	// Every address is listed without a fold.
-	app.Press("role:dialog >> text:Addresses")
-	app.Settle()
-	app.Find("role:dialog >> text:#d:example.org")
-	app.Find("role:dialog >> text:" + string(room))
-
-	app.Press("role:dialog >> label:Back")
-	app.Settle()
 	app.Press("role:dialog >> text:Access & Privacy")
 	app.Settle()
 	app.Find("role:dialog >> text:History Visibility")
+
+	app.Press("role:dialog >> label:Back")
+	app.Settle()
+	app.Find("role:dialog >> text:Room Version")
+
+	// Enabling developer mode exposes Advanced with the developer source rows.
+	a.setDeveloperMode(true)
+	app.Settle()
+	app.Press("role:dialog >> text:Advanced")
+	app.Settle()
+	app.Find("role:dialog >> text:Servers")
+	app.Find("role:dialog >> text:Room State")
+	app.Find("role:dialog >> text:Sticky Events")
+	if app.Exists("role:dialog >> text:Room Version") {
+		t.Fatal("Room Version should stay outside of Advanced")
+	}
 
 	// Opening details on a page starts there.
 	a.detailsRoom.Set("")
@@ -75,7 +90,7 @@ func TestRoomDetailsSubpages(t *testing.T) {
 		a.detailsData.Set(details)
 	})
 	app.Settle()
-	app.Find("role:dialog >> text:Room Version")
+	app.Find("role:dialog >> text:Room State")
 }
 
 func TestRoomDetailsTagsPage(t *testing.T) {
@@ -97,11 +112,9 @@ func TestRoomDetailsTagsPage(t *testing.T) {
 	})
 	app.Settle()
 
-	// The nav row summarises the room's own tags.
+	// Every tag in use (including ones on other rooms) and New Tag are shown inline on the main page.
+	app.Find("role:dialog >> text:Tags")
 	app.Find("role:dialog >> text:work")
-	app.Press("role:dialog >> text:Tags")
-	app.Settle()
-	// Every tag in use is offered, including ones on other rooms.
 	app.Find("role:dialog >> text:art")
 	app.Find("role:dialog >> text:New Tag")
 }

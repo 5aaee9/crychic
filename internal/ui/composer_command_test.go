@@ -91,13 +91,13 @@ func TestCommandResultToastAndUpgradeRoom(t *testing.T) {
 		t.Fatalf("timeline len changed from %d to %d for local notice", beforeCount, afterCount)
 	}
 
-	// OpenUpgradeRoom opens room details on the Advanced page.
+	// OpenUpgradeRoom opens room details on the main page where Room Version lives.
 	a.applyCommandResult(rootCx, rid, matrix.CommandResult{Handled: true, OpenUpgradeRoom: true})
 	app.Advance(0)
 	if got := a.detailsRoom.Get(); got != rid {
 		t.Fatalf("detailsRoom = %q, want %q", got, rid)
 	}
-	if got := a.detailsPage.Get(); got != detailsPageAdvanced {
-		t.Fatalf("detailsPage = %v, want detailsPageAdvanced", got)
+	if got := a.detailsPage.Get(); got != detailsPageMain {
+		t.Fatalf("detailsPage = %v, want detailsPageMain", got)
 	}
 }

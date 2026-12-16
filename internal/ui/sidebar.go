@@ -1139,7 +1139,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 		a.adwRoomToggleMenuItem(cx, roomIDFn, roomLowPriorityToggle),
 		a.adwContextMenuItemFunc(lucide.Tag, func() string { return locales.RoomTagsMenu(cx) }, func() {
 			if rid := item().ID; rid != "" {
-				a.openDetailsPage(cx, rid, detailsPageTags)
+				a.openDetails(cx, rid)
 			}
 		}),
 		a.adwContextMenuSeparator(),

@@ -1046,19 +1046,16 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						))
 					}
 				}
-				// Rarely changed settings each get a subpage behind one list.
-				var navRows []core.Node
+				// Inline sections: Tags, Addresses, Sticker Packs (when <= 5), and Technical & Membership Details.
 				if d.ID != "" && !d.Unjoined && !isLeft {
-					roomID := d.ID
-					pages[detailsPageTags] = a.roomTagsPage(cx, roomID)
-					navRows = append(navRows, a.detailsNavRow(cx, detailsPageTags, func() string { return roomTagNames(a.roomUserTags(roomID)) }))
+					sections = append(sections, a.roomTagsGroup(cx, d.ID))
 				}
 				if len(idRows) > 0 {
-					pages[detailsPageAddresses] = []core.Node{a.adwPreferencesGroupFunc(cx, nil, nil, idRows...)}
-					navRows = append(navRows, a.detailsNavRow(cx, detailsPageAddresses, nil))
+					sections = append(sections, a.adwPreferencesGroupFunc(cx, func() string { return locales.DetailsAddresses(cx) }, nil, idRows...))
 				}
 
 				// 6. Access & Privacy (interactive controls first, deduplicated with read-only fields)
+				var staticNavRows []core.Node
 				var accessRows []core.Node
 				if rs.joinRuleRow != nil {
 					accessRows = append(accessRows, rs.joinRuleRow)
@@ -1101,7 +1098,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					if d.JoinRule != "" {
 						subtitle = func() string { return formatJoinRuleLabel(locales.For(cx), d.JoinRule) }
 					}
-					navRows = append(navRows, a.detailsNavRow(cx, detailsPageAccess, subtitle))
+					staticNavRows = append(staticNavRows, a.detailsNavRow(cx, detailsPageAccess, subtitle))
 				}
 				hasPermissionsPage := d.ID != "" && !d.Unjoined && (a.matrix != nil || (a.roomSettingsHooks != nil && a.roomSettingsHooks.getPowerLevels != nil))
 				if hasPermissionsPage {
@@ -1110,9 +1107,12 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						pl := d.YourPowerLevel
 						subtitle = func() string { return formatPowerLevelRole(locales.For(cx), pl) }
 					}
-					navRows = append(navRows, a.detailsNavRow(cx, detailsPagePermissions, subtitle))
+					staticNavRows = append(staticNavRows, a.detailsNavRow(cx, detailsPagePermissions, subtitle))
 				}
 
+				const inlineStickerPackLimit = 5
+				var stickerPacks func() []matrix.RoomEmotePackStatus
+				hasStickersSubpage := func() bool { return false }
 				if a.matrix != nil && !d.Unjoined && !isLeft {
 					service := a.matrix
 					packList := core.NewMemoFunc(cx, func() []matrix.RoomEmotePackStatus {
@@ -1123,15 +1123,10 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						_ = a.rev.Get()
 						return service.CanImportImagePack(context.Background(), d.ID)
 					})
-					if count := len(packList.Get()); count > 0 || canWrite.Get() {
-						var subtitle func() string
-						if count > 0 {
-							subtitle = func() string { return locales.DetailsPackCount(cx, count) }
-						}
-						navRows = append(navRows, a.detailsNavRow(cx, detailsPageStickers, subtitle))
-					}
-					pages[detailsPageStickers] = []core.Node{core.Dynamic(func(cx *core.Scope) core.Node {
-						packs, canImport := packList.Get(), canWrite.Get()
+					stickerPacks = packList.Get
+					hasStickersSubpage = func() bool { return len(packList.Get()) > inlineStickerPackLimit }
+
+					buildStickerPackGroup := func(cx *core.Scope, packs []matrix.RoomEmotePackStatus, canImport bool, title func() string) core.Node {
 						if len(packs) == 0 && !canImport {
 							return nil
 						}
@@ -1272,7 +1267,19 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 								},
 							))
 						}
-						return a.adwPreferencesGroupFunc(cx, nil, nil, packRows...)
+						return a.adwPreferencesGroupFunc(cx, title, nil, packRows...)
+					}
+
+					sections = append(sections, core.Dynamic(func(cx *core.Scope) core.Node {
+						packs, canImport := packList.Get(), canWrite.Get()
+						if len(packs) > inlineStickerPackLimit || (len(packs) == 0 && !canImport) {
+							return nil
+						}
+						return buildStickerPackGroup(cx, packs, canImport, func() string { return locales.DetailsCustomEmojiPacks(cx) })
+					}))
+
+					pages[detailsPageStickers] = []core.Node{core.Dynamic(func(cx *core.Scope) core.Node {
+						return buildStickerPackGroup(cx, packList.Get(), canWrite.Get(), nil)
 					})}
 				}
 
@@ -1316,24 +1323,31 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						return locales.DetailsVersionValue(cx, v)
 					}, rs.upgradeButton, nil))
 				}
-				var advanced []core.Node
 				if len(metaRows) > 0 {
-					advanced = append(advanced, a.adwPreferencesGroupFunc(cx, nil, nil, metaRows...))
+					sections = append(sections, a.adwPreferencesGroupFunc(cx, nil, nil, metaRows...))
+				}
+				hasAdvancedPage := func() bool {
+					return d.ID != "" && !d.Unjoined && a.developerMode.Get()
 				}
 				if d.ID != "" && !d.Unjoined {
 					roomID := d.ID
-					advanced = append(advanced, core.Show{
-						When: a.developerMode.Get,
-						Then: func(cx *core.Scope) core.Node { return a.roomSourceRows(cx, roomID) },
-					})
+					pages[detailsPageAdvanced] = []core.Node{a.roomSourceRows(cx, roomID)}
 				}
-				if len(advanced) > 0 {
-					pages[detailsPageAdvanced] = advanced
-					navRows = append(navRows, a.detailsNavRow(cx, detailsPageAdvanced, nil))
-				}
-				if len(navRows) > 0 {
-					sections = append(sections, a.adwPreferencesGroupFunc(cx, nil, nil, navRows...))
-				}
+				sections = append(sections, core.Dynamic(func(cx *core.Scope) core.Node {
+					rows := make([]core.Node, 0, len(staticNavRows)+2)
+					rows = append(rows, staticNavRows...)
+					if hasStickersSubpage() {
+						count := len(stickerPacks())
+						rows = append(rows, a.detailsNavRow(cx, detailsPageStickers, func() string { return locales.DetailsPackCount(cx, count) }))
+					}
+					if hasAdvancedPage() {
+						rows = append(rows, a.detailsNavRow(cx, detailsPageAdvanced, nil))
+					}
+					if len(rows) == 0 {
+						return nil
+					}
+					return a.adwPreferencesGroupFunc(cx, nil, nil, rows...)
+				}))
 				if d.ID != "" && !isLeft {
 					roomID := d.ID
 					isSpace := d.IsSpace
@@ -1355,6 +1369,12 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					page := a.detailsPage.Get()
 					if page == detailsPagePermissions && hasPermissionsPage {
 						return a.roomPermissionsSubpage(cx, d.ID, d.IsSpace)
+					}
+					if page == detailsPageAdvanced && !hasAdvancedPage() {
+						page = detailsPageMain
+					}
+					if page == detailsPageStickers && !hasStickersSubpage() {
+						page = detailsPageMain
 					}
 					if content, ok := pages[page]; ok {
 						return a.detailsSubpage(cx, page, d.IsSpace, content)

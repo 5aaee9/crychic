@@ -86,12 +86,20 @@ func TestRoomDetailsListsServersAndState(t *testing.T) {
 	app.Settle()
 
 	a.setDeveloperMode(false)
-	openDetails()
-	if app.Exists(`role:dialog >> text:"Room State"`) {
-		t.Fatal("room source rows shown with developer mode off")
+	a.postToRoot(func(*core.Scope) {
+		a.detailsData.Set(&matrix.RoomDetails{ID: room, Name: "Room", Abbr: "R"})
+		a.detailsRoom.Set(room)
+	})
+	app.Settle()
+	if app.Exists(`role:dialog >> text:"Advanced"`) || app.Exists(`role:dialog >> text:"Room State"`) {
+		t.Fatal("Advanced / room source rows shown with developer mode off")
 	}
 
-	// Back returns to the main page, and reopening starts there.
+	// Re-enabling developer mode shows Advanced; Back returns to the main page, and reopening starts there.
+	a.setDeveloperMode(true)
+	app.Settle()
+	app.Press(`role:dialog >> text:"Advanced"`)
+	app.Settle()
 	app.Press(`role:dialog >> label:Back`)
 	app.Settle()
 	if a.detailsPage.Get() != detailsPageMain || !app.Exists(`role:dialog >> text:"Advanced"`) {

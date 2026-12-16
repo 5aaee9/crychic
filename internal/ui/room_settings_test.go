@@ -90,8 +90,8 @@ func TestRoomDetailsNameAndTopicSaveInPlaceWithoutFooterButton(t *testing.T) {
 
 	// Name and Topic are edited on their own page, behind the header's Edit button.
 	app.Find("role:dialog Details >> text:Old Topic")
-	if app.Exists("role:dialog Details >> role:textbox") {
-		t.Fatal("expected no edit fields on the main details page")
+	if app.Exists("role:dialog Details >> text:Room Name") {
+		t.Fatal("expected no Name/Topic edit fields on the main details page")
 	}
 	app.Press("role:dialog Details >> label:Edit Room")
 	app.Settle()

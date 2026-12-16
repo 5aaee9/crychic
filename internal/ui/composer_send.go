@@ -213,7 +213,7 @@ func (a *App) applyCommandResult(cx *core.Scope, rid id.RoomID, res matrix.Comma
 		a.showToast(res.LocalNotice)
 	}
 	if res.OpenUpgradeRoom && rid != "" {
-		a.openDetailsPage(cx, rid, detailsPageAdvanced)
+		a.openDetails(cx, rid)
 	}
 	if res.JoinedRoom != "" {
 		a.navigateRoom(res.JoinedRoom)
