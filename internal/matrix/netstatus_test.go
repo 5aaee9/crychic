@@ -17,6 +17,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"crychic/internal/backoff"
 	"crychic/internal/config"
 	"crychic/internal/netproxy"
 	"crychic/internal/state"
@@ -240,13 +241,11 @@ func TestProbeInternet(t *testing.T) {
 	}
 }
 
-func TestRetryDelay(t *testing.T) {
-	for n, want := range map[int]time.Duration{1: time.Second, 2: 2 * time.Second, 5: 16 * time.Second, 6: retryMax, 50: retryMax} {
-		for range 20 {
-			if got := retryDelay(n); got < want*8/10 || got > want*12/10 {
-				t.Fatalf("retryDelay(%d) = %v, want %v ± 20%%", n, got, want)
-			}
-		}
+// The first failure waits the base delay, not twice it.
+func TestRetryDelayStartsAtBase(t *testing.T) {
+	first, base := retryDelay(1), backoff.Background.Min
+	if first < base*8/10 || first > base*12/10 {
+		t.Fatalf("retryDelay(1) = %v, want about %v", first, base)
 	}
 }
 

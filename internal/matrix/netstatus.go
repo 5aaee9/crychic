@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"math/rand/v2"
 	"net"
 	"net/http"
 	"strconv"
@@ -19,6 +18,7 @@ import (
 	"go.mau.fi/util/exsync"
 	"maunium.net/go/mautrix"
 
+	"crychic/internal/backoff"
 	"crychic/internal/netfault"
 	"crychic/internal/netproxy"
 	"crychic/internal/state"
@@ -773,18 +773,11 @@ func (s *Service) startClient(ctx context.Context) error {
 	return nil
 }
 
-// retryDelay is the wait before the attempt after the nth failure in a row:
-// doubling from a second up to half a minute, spread by a fifth either way
-// so clients do not all return at once after an outage.
+// retryDelay is the wait before the attempt after the nth failure in a row,
+// on the shared policy for loops that keep the client current.
 func retryDelay(n int) time.Duration {
-	d := retryMax
-	if n < 6 {
-		d = time.Second << (n - 1)
-	}
-	return time.Duration(float64(d) * (0.8 + 0.4*rand.Float64()))
+	return backoff.Background.Delay(n - 1)
 }
-
-const retryMax = 30 * time.Second
 
 // SetNetworkOnline takes the system's word on whether a network route
 // exists: without one the account is offline at once, and with one again it
