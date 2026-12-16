@@ -65,6 +65,17 @@ func TestFuduSelectsLastEvent(t *testing.T) {
 	if eventID, ok := svc.lastFuduEvent(roomID, root); !ok || eventID != "$reply" {
 		t.Fatalf("thread event = %q, ok=%v; want $reply", eventID, ok)
 	}
+
+	// An empty or unloaded thread must not fall back to the main timeline.
+	if eventID, ok := svc.lastFuduEvent(roomID, "$missing-thread"); ok || eventID != "" {
+		t.Fatalf("unloaded thread event = %q, ok=%v; want none", eventID, ok)
+	}
+	svc.store.WithLock(func(st *state.Store) {
+		st.OpenThreadLocked(roomID, "$empty-thread")
+	})
+	if eventID, ok := svc.lastFuduEvent(roomID, "$empty-thread"); ok || eventID != "" {
+		t.Fatalf("empty thread event = %q, ok=%v; want none", eventID, ok)
+	}
 }
 
 func putFuduTestEvent(svc *Service, rowID database.EventRowID, ev *database.Event) {

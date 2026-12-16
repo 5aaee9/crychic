@@ -4,6 +4,7 @@
 package matrix
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"strings"
@@ -21,6 +22,9 @@ const msgTypeSticker = "m.sticker"
 // room, reading the open thread's timeline when thread is set. Status changes,
 // redactions, pending messages and other message types are skipped.
 func (s *Service) lastFuduEvent(roomID id.RoomID, thread id.EventID) (id.EventID, bool) {
+	if s.store == nil {
+		return "", false
+	}
 	var eventID id.EventID
 	s.store.WithRLock(func(st *state.Store) {
 		var messages []*state.Message
@@ -28,8 +32,7 @@ func (s *Service) lastFuduEvent(roomID id.RoomID, thread id.EventID) (id.EventID
 			if tt := st.ThreadTimelines[roomID]; tt != nil && tt.RootID == thread {
 				messages = tt.Messages
 			}
-		}
-		if messages == nil {
+		} else {
 			messages = st.ActiveTimelineLocked(roomID)
 		}
 		for i := len(messages) - 1; i >= 0; i-- {
@@ -58,19 +61,41 @@ func repeatableMessage(m *state.Message) bool {
 }
 
 // fuduContent loads eventID's raw content for /fudu, using the latest edit's
-// m.new_content when the message was edited. It returns the event type to
-// resend the content with.
-func (s *Service) fuduContent(ctx context.Context, roomID id.RoomID, eventID id.EventID) (event.Type, json.RawMessage, bool) {
+// m.new_content when the message was edited. It strips original relations and
+// mentions, applies the current reply/thread relation, and returns the event
+// type and JSON payload to send.
+func (s *Service) fuduContent(
+	ctx context.Context,
+	roomID id.RoomID,
+	eventID id.EventID,
+	relatesTo *event.RelatesTo,
+	mentions *event.Mentions,
+) (event.Type, json.RawMessage, bool) {
 	ev := s.fuduSourceEvent(ctx, roomID, eventID)
 	if ev == nil || ev.RoomID != roomID || ev.RedactedBy != "" {
 		return event.Type{}, nil, false
 	}
 	rawType := ev.Type
-	content := json.RawMessage(ev.Content)
+	rawContent := ev.Content
 	if ev.DecryptedType != "" {
 		rawType = ev.DecryptedType
-		content = json.RawMessage(ev.Decrypted)
+		rawContent = ev.Decrypted
 	}
+	var evtType event.Type
+	switch rawType {
+	case event.EventMessage.Type:
+		evtType = event.EventMessage
+	case event.EventSticker.Type:
+		evtType = event.EventSticker
+	default:
+		return event.Type{}, nil, false
+	}
+
+	orig := unmarshalJSONObject(rawContent)
+	if orig == nil {
+		return event.Type{}, nil, false
+	}
+	fields := orig
 	if edit := s.lastEditOf(ev); edit != nil {
 		editContent := edit.Content
 		if edit.DecryptedType != "" {
@@ -79,21 +104,75 @@ func (s *Service) fuduContent(ctx context.Context, roomID id.RoomID, eventID id.
 		var parsed struct {
 			NewContent json.RawMessage `json:"m.new_content"`
 		}
-		if json.Unmarshal(editContent, &parsed) == nil && len(parsed.NewContent) > 0 && string(parsed.NewContent) != "null" {
-			content = parsed.NewContent
+		if json.Unmarshal(editContent, &parsed) == nil {
+			if edited := unmarshalJSONObject(parsed.NewContent); edited != nil {
+				fields = edited
+			}
 		}
 	}
-	if len(content) == 0 || string(content) == "null" {
+
+	hadReply := hasReplyRelation(orig["m.relates_to"])
+	delete(fields, "m.relates_to")
+	delete(fields, "m.mentions")
+	delete(fields, "m.new_content")
+	if evtType == event.EventMessage && hadReply {
+		if _, err := stripReplyFallback(fields); err != nil {
+			return event.Type{}, nil, false
+		}
+	}
+
+	if relatesTo != nil {
+		rawRel, err := marshalVerbatim(relatesTo)
+		if err != nil {
+			return event.Type{}, nil, false
+		}
+		fields["m.relates_to"] = rawRel
+	}
+	var outMentions event.Mentions
+	if mentions != nil {
+		self := s.selfUserID()
+		for _, userID := range mentions.UserIDs {
+			if userID != "" && userID != self {
+				outMentions.Add(userID)
+			}
+		}
+		outMentions.Room = mentions.Room
+	}
+	if len(outMentions.UserIDs) > 0 || outMentions.Room {
+		rawMentions, err := marshalVerbatim(outMentions)
+		if err != nil {
+			return event.Type{}, nil, false
+		}
+		fields["m.mentions"] = rawMentions
+	} else if evtType == event.EventMessage {
+		fields["m.mentions"] = json.RawMessage(`{}`)
+	}
+
+	out, err := marshalVerbatim(fields)
+	if err != nil {
 		return event.Type{}, nil, false
 	}
-	switch rawType {
-	case event.EventMessage.Type:
-		return event.EventMessage, content, true
-	case event.EventSticker.Type:
-		return event.EventSticker, content, true
-	default:
-		return event.Type{}, nil, false
+	return evtType, out, true
+}
+
+func unmarshalJSONObject(raw []byte) map[string]json.RawMessage {
+	raw = bytes.TrimSpace(raw)
+	if len(raw) == 0 || raw[0] != '{' {
+		return nil
 	}
+	var obj map[string]json.RawMessage
+	if json.Unmarshal(raw, &obj) != nil || obj == nil {
+		return nil
+	}
+	return obj
+}
+
+func hasReplyRelation(raw json.RawMessage) bool {
+	rel := unmarshalJSONObject(raw)
+	if rel == nil {
+		return false
+	}
+	return unmarshalJSONObject(rel["m.in_reply_to"]) != nil
 }
 
 func (s *Service) fuduSourceEvent(ctx context.Context, roomID id.RoomID, eventID id.EventID) *database.Event {

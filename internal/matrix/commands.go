@@ -291,7 +291,7 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 			return nil, ErrNothingToRepeat
 		}
 		return prepared(func(ctx context.Context) (CommandResult, error) {
-			evtType, content, ok := s.fuduContent(ctx, roomID, eventID)
+			evtType, content, ok := s.fuduContent(ctx, roomID, eventID, relatesTo, mentions)
 			if !ok {
 				return CommandResult{}, ErrNothingToRepeat
 			}
