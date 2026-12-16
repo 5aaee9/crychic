@@ -81,13 +81,24 @@
             '';
       };
 
+      # One per file in vm/scenarios, which may use the node modules in vm/nodes.
       vmTests = pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (
         let
           mkCrychicVM = pkgs.callPackage ./vm { inherit crychic; };
+          nodes = pkgs.lib.mapAttrs' (
+            file: _:
+            pkgs.lib.nameValuePair (pkgs.lib.removeSuffix ".nix" file) (import (./vm/nodes + "/${file}"))
+          ) (builtins.readDir ./vm/nodes);
         in
-        {
-          default = mkCrychicVM { name = "default"; };
-        }
+        pkgs.lib.mapAttrs' (
+          file: _:
+          let
+            name = pkgs.lib.removeSuffix ".nix" file;
+          in
+          pkgs.lib.nameValuePair name (
+            mkCrychicVM ({ inherit name; } // import (./vm/scenarios + "/${file}") { inherit nodes; })
+          )
+        ) (builtins.readDir ./vm/scenarios)
       );
 
       apps = pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {

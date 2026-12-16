@@ -97,6 +97,7 @@ in
 
   environment.systemPackages = [
     pkgs.git
+    pkgs.grim
     (pkgs.writeShellApplication {
       name = "crychic-env";
       text = ''
