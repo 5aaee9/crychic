@@ -508,6 +508,12 @@ func notificationText(msgs locales.Messages, n matrix.Notification, showContent 
 	if title == "" {
 		title = string(n.RoomID)
 	}
+	if n.IsCall {
+		if showContent && n.Sender != "" && !n.IsDM {
+			return title, msgs.NotifCallFrom(n.Sender)
+		}
+		return title, msgs.NotifIncomingCall()
+	}
 	if n.IsInvite {
 		switch {
 		case !showContent:

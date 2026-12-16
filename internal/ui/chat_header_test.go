@@ -12,7 +12,7 @@ import (
 
 func TestNormalizeHeaderActions(t *testing.T) {
 	got := normalizeHeaderActions([]string{"members", "bogus", "search", "members"})
-	want := []headerAction{headerMembers, headerSearch, headerJumpDate, headerTranslate, headerThreads, headerAttachments}
+	want := []headerAction{headerMembers, headerSearch, headerJumpDate, headerTranslate, headerCall, headerThreads, headerAttachments}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}

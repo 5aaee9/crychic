@@ -29,9 +29,10 @@ const (
 	headerMembers     headerAction = "members"
 	headerAttachments headerAction = "attachments"
 	headerTranslate   headerAction = "translate"
+	headerCall        headerAction = "call"
 )
 
-var defaultHeaderActions = []headerAction{headerJumpDate, headerSearch, headerTranslate, headerThreads, headerMembers, headerAttachments}
+var defaultHeaderActions = []headerAction{headerJumpDate, headerSearch, headerTranslate, headerCall, headerThreads, headerMembers, headerAttachments}
 
 // Room header geometry shared by its styles and the fold computation.
 const (
@@ -126,6 +127,8 @@ func (act headerAction) icon() *core.SVG {
 		return lucide.Users()
 	case headerTranslate:
 		return lucide.Languages()
+	case headerCall:
+		return lucide.Phone()
 	default:
 		return lucide.Paperclip()
 	}
@@ -145,6 +148,8 @@ func (act headerAction) labelIn(msgs locales.Messages) string {
 		return msgs.MembersTitle()
 	case headerTranslate:
 		return msgs.TranslationRoomAction()
+	case headerCall:
+		return msgs.CallHeaderAction()
 	default:
 		return msgs.AttachTitle()
 	}
@@ -313,8 +318,9 @@ func (a *App) chatHeaderActions(cx *core.Scope, barWidth func() core.Points) cor
 	}
 	t.available = core.NewMemoFunc(cx, func() []headerAction {
 		threads := a.threadsSupported() && !a.isSelectedRoomLeft()
+		left := a.isSelectedRoomLeft()
 		return slices.DeleteFunc(slices.Clone(a.headerActions.Get()), func(act headerAction) bool {
-			return act == headerThreads && !threads
+			return act == headerThreads && !threads || act == headerCall && left
 		})
 	}, slices.Equal[[]headerAction])
 	t.shown = core.NewMemo(cx, func() int {
@@ -443,6 +449,12 @@ func (t *headerToolbar) slot(cx *core.Scope, act headerAction, inMenu bool) core
 			func() { a.openRoomMessageSearch(a.selectedRoom.Get()) })
 	case act == headerTranslate:
 		content = a.roomTranslationButton(cx, t.translate)
+	case act == headerCall:
+		btn := a.adwIconButtonFunc(cx, func() *core.SVG { return act.icon() }, func() string { return a.callActionLabel(cx) },
+			func() bool { return a.inCallHere(a.selectedRoom.Get()) },
+			func() { a.handleHeaderCallAction(cx, a.selectedRoom.Get()) })
+		btn.TestID = "chat-header-call"
+		content = btn
 	default:
 		pane := string(act)
 		content = a.adwIconButtonFunc(cx, func() *core.SVG { return act.icon() }, func() string { return act.label(cx) },
@@ -534,6 +546,9 @@ func (t *headerToolbar) menuItem(cx *core.Scope, act headerAction) core.Node {
 	}
 	if act == headerSearch {
 		return a.adwContextMenuItemFunc(icon, text, func() { a.openRoomMessageSearch(a.selectedRoom.Get()) })
+	}
+	if act == headerCall {
+		return a.adwContextMenuItemFunc(icon, func() string { return a.callActionLabel(cx) }, func() { a.handleHeaderCallAction(cx, a.selectedRoom.Get()) })
 	}
 	if act == headerTranslate {
 		return a.adwContextMenuCheckedItemFunc(core.RoleMenuItemCheckbox, icon, text,

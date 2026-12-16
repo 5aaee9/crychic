@@ -264,6 +264,7 @@ type App struct {
 	transferState
 	diagState
 	feedbackState
+	callUIState
 	translationState
 	mediaState
 }
@@ -979,6 +980,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	})
 	a.toastLimit = core.NewSignal(cx, matrix.UserLimit{})
 	a.toastText = core.NewSignal(cx, "")
+	a.initCalls(cx)
 	a.exitReport = core.NewSignal(cx, a.exitReportAtStart)
 	a.diagnosticsExporting = core.NewSignal(cx, false)
 	a.loggingOut = core.NewSignal(cx, false)
@@ -1132,6 +1134,8 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					a.verificationDialog(cx),
 					a.messageExportOverlay(cx),
 					a.toastOverlay(cx),
+					a.incomingCallOverlay(cx),
+					a.callSwitchDialog(cx),
 					a.diagnosticBanner(cx),
 					a.simulationBanner(cx),
 				},
@@ -1281,6 +1285,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 						a.roomSidebar(cx),
 					},
 				},
+				a.callBar(cx),
 				a.userBar(cx),
 			},
 		}

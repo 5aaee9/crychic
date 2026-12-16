@@ -927,6 +927,7 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 									return s
 								},
 							},
+							a.roomCallIndicator(cx, func() id.RoomID { return item().ID }),
 							core.Show{
 								When: func() bool { return !item().SortingTimestamp.IsZero() },
 								Then: func(cx *core.Scope) core.Node {

@@ -186,32 +186,53 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 		},
 		Children: []core.Node{
 			a.chatHeaderBar(cx, currentRoom),
-			a.serverNoticeBanner(cx),
-			a.knockRequestsBanner(cx),
-			a.pinnedMessageBar(cx),
-			a.chatTimeline(cx, newMessagesCount, newMsgSenders),
-			core.Show{
-				When: func() bool { return !a.isSelectedRoomLeft() },
-				Then: func(*core.Scope) core.Node { return a.chatTypingStrip(typingText) },
-			},
-			core.Show{
-				When: a.hasSelectedMessages,
-				Then: a.messageSelectionBar,
-			},
-			core.Show{
-				When: func() bool { return !a.hasSelectedMessages() && a.isSelectedRoomLeft() },
-				Then: a.leftRoomBanner,
-			},
+			a.compactChatCallBar(cx),
+			a.roomCallStage(cx),
+			a.callStageResizeHandle(cx),
+			// Keep chat timeline and composer mounted while the call stage is
+			// expanded so scroll position and draft text survive stage toggles.
 			core.View{
 				StyleFunc: func() core.Style {
-					st := core.Style{FlexShrink: core.NoShrink}
-					if a.hasSelectedMessages() || a.isSelectedRoomLeft() {
+					st := core.Style{
+						FlexGrow:  1,
+						MinHeight: core.Pt(0),
+						Direction: core.Column,
+					}
+					if a.callStageExpandedInRoom(a.selectedRoom.Get()) {
 						st.Display = core.DisplayNone
 					}
 					return st
 				},
 				Children: []core.Node{
-					a.chatComposer(cx, a.composer, currentRoom, canSend, sendCurrent),
+					a.roomCallBanner(cx),
+					a.serverNoticeBanner(cx),
+					a.knockRequestsBanner(cx),
+					a.pinnedMessageBar(cx),
+					a.chatTimeline(cx, newMessagesCount, newMsgSenders),
+					core.Show{
+						When: func() bool { return !a.isSelectedRoomLeft() },
+						Then: func(*core.Scope) core.Node { return a.chatTypingStrip(typingText) },
+					},
+					core.Show{
+						When: a.hasSelectedMessages,
+						Then: a.messageSelectionBar,
+					},
+					core.Show{
+						When: func() bool { return !a.hasSelectedMessages() && a.isSelectedRoomLeft() },
+						Then: a.leftRoomBanner,
+					},
+					core.View{
+						StyleFunc: func() core.Style {
+							st := core.Style{FlexShrink: core.NoShrink}
+							if a.hasSelectedMessages() || a.isSelectedRoomLeft() {
+								st.Display = core.DisplayNone
+							}
+							return st
+						},
+						Children: []core.Node{
+							a.chatComposer(cx, a.composer, currentRoom, canSend, sendCurrent),
+						},
+					},
 				},
 			},
 		},

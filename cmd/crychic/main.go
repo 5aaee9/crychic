@@ -23,6 +23,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/rs/zerolog"
+	zlog "github.com/rs/zerolog/log"
 
 	"crychic"
 	"crychic/internal/applog"
@@ -65,6 +66,7 @@ func main() {
 	// Fall back to log when callers pass a context without a logger, so
 	// hicli and mautrix zerolog.Ctx(ctx) diagnostics are not dropped.
 	zerolog.DefaultContextLogger = &log
+	zlog.Logger = log
 	applog.RouteStdlib(log)
 	if levelErr != nil {
 		log.Warn().Err(levelErr).Msg("Ignoring invalid log level")

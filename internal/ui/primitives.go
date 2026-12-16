@@ -287,10 +287,14 @@ func formatSidebarTimestampAt(msgs locales.Messages, t, now time.Time) string {
 }
 
 func (a *App) adwIconButtonFunc(cx *core.Scope, svg func() *core.SVG, tip func() string, active func() bool, onPress func()) core.View {
+	var press func(core.PressEvent)
+	if onPress != nil {
+		press = func(core.PressEvent) { onPress() }
+	}
 	return core.View{
 		LabelFunc: tip,
 		Tooltip:   a.tooltipFunc(tip),
-		OnPress:   func(core.PressEvent) { onPress() },
+		OnPress:   press,
 		StyleFunc: func() core.Style {
 			p := a.roles()
 			bg := core.Transparent
@@ -310,7 +314,7 @@ func (a *App) adwIconButtonFunc(cx *core.Scope, svg func() *core.SVG, tip func()
 		},
 		Children: []core.Node{
 			core.Icon{
-				SVG: svg(),
+				SVGFunc: svg,
 				StyleFunc: func() core.Style {
 					p := a.roles()
 					c := p.TextSecondary

@@ -69,6 +69,8 @@ notifEncryptedMessage: 加密消息
 notifSenderMessage: "{sender}：{body}"
 notifActionMarkRead: 标为已读
 notifNewInvitation: 新邀请
+notifIncomingCall: 来电
+notifCallFrom: "{sender} 发起了通话"
 notifInviteDirect: 邀请你私聊
 notifInviteSpaceFrom: "{sender} 邀请你加入此空间"
 notifInviteSpace: 空间邀请
@@ -2276,3 +2278,66 @@ accountErrDuplicate: 该账号已登录
 accountErrNotFound: 未找到账号
 accountErrPendingNotReady: 账号登录尚未完成
 loginAddAccountTitle: 添加账号
+
+# Calls
+callHeaderAction: 通话
+callStart: 发起通话
+callJoin: 加入通话
+callInCall: 通话中
+callLeave: 离开通话
+callMute: 静音
+callUnmute: 取消静音
+callDevices: 音频设备
+callMicrophone: 麦克风
+callSpeaker: 扬声器
+callSystemDefault: 系统默认
+callSettings: 通话设置
+callConnecting: 正在连接…
+callReconnecting: 正在重新连接…
+callRinging: 正在呼叫…
+callDeclinedBy: "{name} 拒绝了通话"
+callMembers: "{count, plural, other {# 人在通话中}}"
+callIncoming: 来电
+callIncomingFrom: "{sender} 发起了通话"
+callAnswer: 接听
+callDecline: 拒接
+callDismiss: 关闭
+callOpenRoom: 打开房间
+callFailedServer: "你的服务器无法承载通话。缺少：{features}"
+callFeatureRTC: 通话
+callFeatureSticky: 持续的通话状态
+callFeatureDelayed: 断线自动离开
+callFailedNoSFU: 你的服务器未提供通话服务
+callFailedNotEnabled: 此房间未开启通话
+callFailedAudio: 无法使用麦克风
+callFailedConnection: 与通话的连接已断开
+callNoEchoCancel: 没有回声消除，建议使用耳机
+callUnknownStreams: 通话中有不是房间成员的人
+callQualityGood: 连接良好
+callQualityFair: 连接不稳定
+callQualityPoor: 连接很差
+callPushToTalkHint: "按住 {key} 说话"
+callSwitchTitle: 切换通话？
+callSwitchBody: "你将离开 {room} 中的通话。"
+callSwitchConfirm: 切换
+callShowStage: 展开通话
+callHideStage: 收起通话
+callExpandStage: 放大通话视图
+callRestoreStage: 与聊天分屏显示
+callResizeStage: 调整通话区域高度
+callLayoutGrid: 网格视图
+callLayoutSpotlight: 聚焦视图
+callPin: 固定画面
+callUnpin: 取消固定
+callScreenShareBadge: 屏幕共享
+callYou: 你
+callNotices: 通话提示
+callCameraOn: 开启摄像头
+callCameraOff: 关闭摄像头
+callScreenShareStart: 共享屏幕
+callScreenShareStop: 停止共享
+callParticipantsTitle: 通话成员
+callSwitchAndAnswer: 切换并接听
+callMuteRingtone: 静音此次来电
+callVideoIncoming: 视频来电
+callVideoIncomingFrom: "{sender} 发起了视频通话"

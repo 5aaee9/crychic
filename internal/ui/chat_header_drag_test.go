@@ -23,7 +23,10 @@ func newHeaderTestApp(t *testing.T, width core.Points) (*App, *nsgotest.App) {
 		s.Account = state.AccountState{Initialized: true, LoggedIn: true, Verified: true, UserID: "@me:example.org"}
 		s.Rooms[rid] = &state.Room{ID: rid, Name: "A room with a rather long name", Topic: "Topic"}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	prefs := config.DefaultPreferences()
+	// The call action is not in these prefs, so it is appended last and stays out of the way.
+	prefs.RoomHeaderActions = []string{"jump_date", "search", "translate", "threads", "members", "attachments"}
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(width, 600), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux}))
 	app.Settle()
@@ -93,7 +96,7 @@ func TestHeaderDragAcrossOverflow(t *testing.T) {
 }
 
 func withoutThreads(order []headerAction) []headerAction {
-	return slices.DeleteFunc(slices.Clone(order), func(act headerAction) bool { return act == headerThreads })
+	return slices.DeleteFunc(slices.Clone(order), func(act headerAction) bool { return act == headerThreads || act == headerCall })
 }
 
 func TestHeaderDragPreviewIsButtonSized(t *testing.T) {

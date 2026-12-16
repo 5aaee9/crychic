@@ -1,0 +1,499 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package ui
+
+import (
+	"testing"
+	"time"
+
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
+	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/config"
+	"crychic/internal/locales"
+	"crychic/internal/state"
+)
+
+func newCallTestApp(t *testing.T, setup func(st *state.Store)) (*App, *nsgotest.App) {
+	t.Helper()
+	rid := id.RoomID("!call:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account = state.AccountState{Initialized: true, LoggedIn: true, Verified: true, UserID: "@me:example.org", DisplayName: "Me"}
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Standup"}
+		if setup != nil {
+			setup(s)
+		}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1200, 700), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux}))
+	app.Settle()
+	return a, app
+}
+
+func TestRoomCallBannerAndIndicator(t *testing.T) {
+	_, app := newCallTestApp(t, func(s *state.Store) {
+		s.Calls["!call:example.org"] = state.RoomCall{Slot: state.CallSlotOpen, Participants: []state.CallParticipant{
+			{UserID: "@a:example.org", MemberID: "a1", Name: "Alice", JoinedAt: time.Now()},
+			{UserID: "@b:example.org", MemberID: "b1", Name: "Bob", JoinedAt: time.Now()},
+		}}
+	})
+	if !app.Exists("room-call-banner") {
+		t.Fatal("no call banner")
+	}
+	if !app.Exists("text:2 in call") {
+		t.Fatal("banner does not count the members")
+	}
+	if !app.Exists("label:Join call") {
+		t.Fatal("no way to join")
+	}
+}
+
+func TestNoCallBannerWithoutMembers(t *testing.T) {
+	_, app := newCallTestApp(t, func(s *state.Store) {
+		s.Calls["!call:example.org"] = state.RoomCall{Slot: state.CallSlotOpen}
+	})
+	if app.Exists("room-call-banner") {
+		t.Fatal("banner for an empty call")
+	}
+}
+
+func TestIncomingCallCard(t *testing.T) {
+	_, app := newCallTestApp(t, func(s *state.Store) {
+		s.IncomingCalls["!call:example.org"] = state.IncomingCall{
+			RoomID: "!call:example.org", InviteID: "$i", Sender: "@a:example.org", Name: "Alice",
+			RoomName: "Standup", Until: time.Now().Add(time.Minute),
+		}
+	})
+	if !app.Exists("incoming-call") || !app.Exists("text:Alice started a call") {
+		t.Fatal("no incoming call card")
+	}
+	if !app.Exists("label:Answer") || !app.Exists("label:Decline") {
+		t.Fatal("card lacks its actions")
+	}
+}
+
+func TestCallBarShowsFailure(t *testing.T) {
+	a, app := newCallTestApp(t, nil)
+	app.Post(func() {
+		a.activeCall.Set(state.ActiveCall{RoomID: "!call:example.org", RoomName: "Standup", Phase: state.CallFailed, Failure: state.CallFailureServer, Missing: []string{"sticky"}})
+	})
+	app.Settle()
+	if !app.Exists("call-bar") {
+		t.Fatal("no call bar")
+	}
+	want := locales.In("en").CallFailedServer(locales.In("en").CallFeatureSticky())
+	if !app.Exists("text:" + want) {
+		t.Fatalf("failure not shown, want %q", want)
+	}
+}
+
+func TestCallBarRunningAndNoticesPopover(t *testing.T) {
+	a, app := newCallTestApp(t, nil)
+	app.Post(func() {
+		a.activeCall.Set(state.ActiveCall{
+			RoomID:           "!call:example.org",
+			RoomName:         "Standup",
+			Phase:            state.CallConnected,
+			StartedAt:        time.Now(),
+			EchoCancellation: false,
+			UnknownStreams:   1,
+			Capabilities:     state.CallCapabilities{Audio: true},
+		})
+	})
+	app.Settle()
+	// While the stage is open in the active call room, controls live only in the stage (no duplicate sidebar call-bar).
+	if app.Exists("id:call-bar") {
+		t.Fatal("sidebar call-bar should hide while the room call stage is open")
+	}
+	for _, sel := range []string{"id:call-stage >> label:Mute", "id:call-stage-leave", "id:call-stage-devices", "id:call-stage-notices", "id:chat-header-call"} {
+		if !app.Exists(sel) {
+			t.Fatalf("running call stage lacks %s", sel)
+		}
+	}
+	// Warnings live inside the notices popover so the stage and dock do not shift vertically.
+	if app.Exists("text:No echo cancellation, use headphones") {
+		t.Fatal("call notices should stay collapsed inside the notices popover until opened")
+	}
+	app.Press("id:call-stage-notices")
+	app.Settle()
+	if !app.Exists("text:No echo cancellation, use headphones") {
+		t.Fatal("notices popover did not show missing echo cancellation warning")
+	}
+	if !app.Exists("text:Someone in this call is not a room member") {
+		t.Fatal("notices popover did not show unknown stream warning")
+	}
+
+	// Collapsing the stage brings back the sidebar call dock with its single set of controls.
+	app.Press("id:call-stage-collapse")
+	app.Settle()
+	for _, sel := range []string{"id:call-bar >> label:Mute", "id:call-dock-leave", "id:call-devices", "id:call-dock-notices"} {
+		if !app.Exists(sel) {
+			t.Fatalf("collapsed sidebar call dock lacks %s", sel)
+		}
+	}
+}
+
+func TestCallScopePrefersRoot(t *testing.T) {
+	a, _ := newCallTestApp(t, nil)
+	if a.rootCx == nil {
+		t.Fatal("rootCx not set")
+	}
+	transient := &core.Scope{}
+	if got := a.callScope(transient); got != a.rootCx {
+		t.Fatal("callScope did not return rootCx")
+	}
+	if got := a.callScope(nil); got != a.rootCx {
+		t.Fatal("callScope(nil) did not return rootCx")
+	}
+}
+
+func TestFormatCallDuration(t *testing.T) {
+	for d, want := range map[time.Duration]string{-time.Second: "0:00", 5 * time.Second: "0:05", 75 * time.Second: "1:15", time.Hour + 2*time.Second: "1:00:02"} {
+		if got := formatCallDuration(d); got != want {
+			t.Errorf("%v: %s", d, got)
+		}
+	}
+}
+
+func TestHeaderCallButtonTogglesStageAndBanner(t *testing.T) {
+	a, app := newCallTestApp(t, func(s *state.Store) {
+		s.Calls["!call:example.org"] = state.RoomCall{Slot: state.CallSlotOpen, Participants: []state.CallParticipant{
+			{UserID: "@me:example.org", MemberID: "me1", Name: "Me", Own: true, JoinedAt: time.Now()},
+		}}
+	})
+	app.Post(func() {
+		a.activeCall.Set(state.ActiveCall{
+			RoomID:        "!call:example.org",
+			RoomName:      "Standup",
+			LocalMemberID: "me1",
+			Phase:         state.CallConnected,
+			StartedAt:     time.Now(),
+		})
+	})
+	app.Settle()
+	if !app.Exists("id:call-stage") {
+		t.Fatal("stage should be open by default when joining a call")
+	}
+	if app.Exists("id:room-call-banner") {
+		t.Fatal("room-call-banner should hide while stage is open")
+	}
+
+	// Pressing header button collapses stage and reveals banner with Show call.
+	app.Press("id:chat-header-call")
+	app.Settle()
+	if a.callStage.GetUntracked() != callStageCollapsed {
+		t.Fatalf("stage = %v, want collapsed", a.callStage.GetUntracked())
+	}
+	if app.Exists("id:call-stage") {
+		t.Fatal("stage should hide when collapsed")
+	}
+	if !app.Exists("id:room-call-banner") {
+		t.Fatal("room-call-banner should show when stage is collapsed")
+	}
+
+	// Pressing header button again reopens the docked stage.
+	app.Press("id:chat-header-call")
+	app.Settle()
+	if a.callStage.GetUntracked() != callStageDocked || !app.Exists("id:call-stage") {
+		t.Fatal("stage did not reopen when pressing header call button")
+	}
+}
+
+func TestCompactCallHidesDuplicateRoomBannerAndBar(t *testing.T) {
+	rid := id.RoomID("!call:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account = state.AccountState{Initialized: true, LoggedIn: true, Verified: true, UserID: "@me:example.org"}
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Standup"}
+		s.Calls[rid] = state.RoomCall{Slot: state.CallSlotOpen, Participants: []state.CallParticipant{
+			{UserID: "@a:example.org", MemberID: "a1", Name: "Alice", JoinedAt: time.Now()},
+		}}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(500, 700), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux}))
+	app.Post(func() { a.selectRoom(rid) })
+	app.Settle()
+	if !app.Exists("room-call-banner") {
+		t.Fatal("compact room should show room-call-banner before joining")
+	}
+	app.Post(func() {
+		a.activeCall.Set(state.ActiveCall{RoomID: rid, RoomName: "Standup", Phase: state.CallConnected, StartedAt: time.Now()})
+	})
+	app.Settle()
+	// Stage is visible in compact room: neither duplicate call-bar nor room-call-banner should stack above it.
+	if !app.Exists("id:call-stage") {
+		t.Fatal("compact room should show call-stage when joined")
+	}
+	if app.Exists("id:room-call-banner") {
+		t.Fatal("compact room should not show room-call-banner while stage is open")
+	}
+	if app.Exists("id:call-bar") {
+		t.Fatal("compact room should not stack call-bar above an already visible call-stage")
+	}
+	// Collapsing the stage in compact mode surfaces the single-row compact call strip.
+	app.Press("id:call-stage-collapse")
+	app.Settle()
+	if !app.Exists("id:call-bar") {
+		t.Fatal("collapsing stage in compact mode should show compact call-bar")
+	}
+	if app.Exists("id:room-call-banner") {
+		t.Fatal("compact mode should not stack room-call-banner under compact call-bar")
+	}
+}
+
+func TestCallDevicesMenuRefreshesOnOpen(t *testing.T) {
+	mic := &nsgotest.Microphone{
+		Devices: []nsgotest.MicrophoneDevice{{ID: "mic-1", Name: "Built-in Mic"}},
+	}
+	rid := id.RoomID("!call:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account = state.AccountState{Initialized: true, LoggedIn: true, Verified: true, UserID: "@me:example.org"}
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Standup"}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root,
+		nsgotest.Size(1200, 700),
+		nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux}),
+		nsgotest.MicrophoneInput(mic),
+	)
+	app.Post(func() {
+		a.activeCall.Set(state.ActiveCall{RoomID: rid, RoomName: "Standup", Phase: state.CallConnected, StartedAt: time.Now()})
+	})
+	app.Settle()
+
+	mic.SetDevices([]nsgotest.MicrophoneDevice{
+		{ID: "mic-1", Name: "Built-in Mic"},
+		{ID: "mic-2", Name: "USB Headset"},
+	})
+	app.Press("id:call-stage-devices")
+	app.Settle()
+	if !app.Exists("text:USB Headset") {
+		t.Fatal("audio devices menu did not refresh newly plugged microphone on open")
+	}
+}
+
+func TestCallStageGridSpotlightPinAndExpand(t *testing.T) {
+	a, app := newCallTestApp(t, func(s *state.Store) {
+		s.Calls["!call:example.org"] = state.RoomCall{Slot: state.CallSlotOpen, Participants: []state.CallParticipant{
+			{UserID: "@me:example.org", MemberID: "me1", Name: "Me", Own: true, JoinedAt: time.Now()},
+			{UserID: "@a:example.org", MemberID: "a1", Name: "Alice", JoinedAt: time.Now()},
+			{UserID: "@b:example.org", MemberID: "b1", Name: "Bob", JoinedAt: time.Now()},
+		}}
+	})
+	app.Post(func() {
+		a.activeCall.Set(state.ActiveCall{
+			RoomID:        "!call:example.org",
+			RoomName:      "Standup",
+			LocalMemberID: "me1",
+			Phase:         state.CallConnected,
+			StartedAt:     time.Now(),
+		})
+	})
+	app.Settle()
+
+	if !app.Exists("id:call-stage-grid") {
+		t.Fatal("multi-participant voice call should start in grid view")
+	}
+	if !app.Exists("id:call-stage-resize") {
+		t.Fatal("docked call stage should expose vertical resize handle")
+	}
+
+	// Clicking a participant tile pins it into spotlight + filmstrip.
+	app.Press("id:call-tile-member:a1")
+	app.Settle()
+	if !app.Exists("id:call-stage-spotlight") || !app.Exists("id:call-stage-filmstrip") {
+		t.Fatal("pinning a tile should switch to spotlight with filmstrip")
+	}
+
+	// Layout toggle switches back to grid and clears pin.
+	app.Press("id:call-stage-layout-toggle")
+	app.Settle()
+	if !app.Exists("id:call-stage-grid") {
+		t.Fatal("layout toggle should return to grid view")
+	}
+
+	// Expanding stage hides resize handle while keeping composer mounted.
+	app.Press("id:call-stage-expand")
+	app.Settle()
+	if a.callStage.GetUntracked() != callStageExpanded {
+		t.Fatal("expand button did not expand call stage")
+	}
+	if app.Exists("id:call-stage-resize") {
+		t.Fatal("expanded stage should hide the split resize handle")
+	}
+	app.Press("id:call-stage-expand")
+	app.Settle()
+	if a.callStage.GetUntracked() != callStageDocked || !app.Exists("id:call-stage-resize") {
+		t.Fatal("pressing expand again did not restore docked split view")
+	}
+}
+
+func TestCallScreenShareAutoSpotlightAndDockPreview(t *testing.T) {
+	otherRoom := id.RoomID("!other:example.org")
+	a, app := newCallTestApp(t, func(s *state.Store) {
+		s.Rooms[otherRoom] = &state.Room{ID: otherRoom, Name: "General"}
+		s.Calls["!call:example.org"] = state.RoomCall{Slot: state.CallSlotOpen, Participants: []state.CallParticipant{
+			{UserID: "@me:example.org", MemberID: "me1", Name: "Me", Own: true, JoinedAt: time.Now()},
+			{UserID: "@a:example.org", MemberID: "a1", Name: "Alice", JoinedAt: time.Now()},
+		}}
+	})
+	app.Post(func() {
+		a.activeCall.Set(state.ActiveCall{
+			RoomID:        "!call:example.org",
+			RoomName:      "Standup",
+			LocalMemberID: "me1",
+			Phase:         state.CallConnected,
+			StartedAt:     time.Now(),
+			Capabilities:  state.CallCapabilities{Audio: true, Video: true, ScreenShare: true},
+			Streams: []state.CallStream{
+				{ID: "scr-1", MemberID: "a1", Kind: state.CallStreamScreen, Width: 1920, Height: 1080, Encrypted: true},
+			},
+		})
+	})
+	app.Settle()
+
+	if !app.Exists("id:call-stage-spotlight") {
+		t.Fatal("active screen share should automatically spotlight")
+	}
+	if !app.Exists("id:call-tile-stream:scr-1") {
+		t.Fatal("screen share should create a dedicated stream tile")
+	}
+	if !app.Exists("id:call-stage-controls >> id:call-camera-toggle") || !app.Exists("id:call-stage-controls >> id:call-screenshare-toggle") {
+		t.Fatal("video and screen-share controls should appear when capabilities advertise them")
+	}
+	if app.Exists("id:call-dock-preview") {
+		t.Fatal("dock preview should stay hidden while already viewing the room stage")
+	}
+
+	// Switch to another room: dock preview appears, and pressing it jumps back to the call room.
+	app.Post(func() { a.selectRoom(otherRoom) })
+	app.Settle()
+	if !app.Exists("id:call-dock-preview") {
+		t.Fatal("sidebar dock should show mini stream preview when browsing another room")
+	}
+	app.Press("id:call-dock-preview")
+	app.Settle()
+	if got := a.selectedRoom.GetUntracked(); got != "!call:example.org" {
+		t.Fatalf("pressing dock preview selected %q, want call room", got)
+	}
+	if !app.Exists("id:call-stage") {
+		t.Fatal("pressing dock preview should show call stage")
+	}
+}
+
+func TestActiveCallEqualAndVideoStreams(t *testing.T) {
+	base := state.ActiveCall{
+		RoomID:       "!call:example.org",
+		Phase:        state.CallConnected,
+		Capabilities: state.CallCapabilities{Audio: true},
+	}
+	withMutedStream := base
+	withMutedStream.Streams = []state.CallStream{{ID: "s1", MemberID: "a1", Kind: state.CallStreamCamera, Muted: true}}
+	if activeCallEqual(base, withMutedStream) {
+		t.Fatal("activeCallEqual ignored Streams change")
+	}
+	if withMutedStream.HasVideoStreams() {
+		t.Fatal("muted stream should not count as active video stream")
+	}
+	withLiveScreen := base
+	withLiveScreen.Streams = []state.CallStream{{ID: "s2", MemberID: "a1", Kind: state.CallStreamScreen}}
+	if !withLiveScreen.HasVideoStreams() {
+		t.Fatal("live screen stream should report HasVideoStreams")
+	}
+}
+
+func TestRoomCallBannerOverflowAndParticipantsPopover(t *testing.T) {
+	_, app := newCallTestApp(t, func(s *state.Store) {
+		participants := make([]state.CallParticipant, 8)
+		for i := range participants {
+			name := []string{"Alice", "Bob", "Carol", "Dave", "Eve", "Frank", "Grace", "Heidi"}[i]
+			participants[i] = state.CallParticipant{
+				UserID:   id.UserID("@" + name + ":example.org"),
+				MemberID: name,
+				Name:     name,
+				JoinedAt: time.Now(),
+			}
+		}
+		s.Calls["!call:example.org"] = state.RoomCall{Slot: state.CallSlotOpen, Participants: participants}
+	})
+	if !app.Exists("id:call-banner-overflow") || !app.Exists("text:+2") {
+		t.Fatal("banner should show +2 overflow pill when more than 6 members are in call")
+	}
+	app.Press("id:call-banner-summary")
+	app.Settle()
+	if !app.Exists("text:Grace") || !app.Exists("text:Heidi") {
+		t.Fatal("participants popover did not list overflow members")
+	}
+}
+
+func TestIncomingCallVideoMuteAndSwitchAnswer(t *testing.T) {
+	otherRoom := id.RoomID("!other:example.org")
+	a, app := newCallTestApp(t, func(s *state.Store) {
+		s.Rooms[otherRoom] = &state.Room{ID: otherRoom, Name: "Design"}
+		s.IncomingCalls[otherRoom] = state.IncomingCall{
+			RoomID:   otherRoom,
+			InviteID: "$vid",
+			Sender:   "@a:example.org",
+			Name:     "Alice",
+			RoomName: "Design",
+			HasVideo: true,
+			Ring:     true,
+			Until:    time.Now().Add(time.Minute),
+		}
+	})
+	if !app.Exists("text:Alice started a video call") {
+		t.Fatal("video incoming call card did not show video copy")
+	}
+	if !a.shouldRing() {
+		t.Fatal("ringing incoming call should trigger shouldRing")
+	}
+	app.Press("id:incoming-call-mute")
+	app.Settle()
+	if a.shouldRing() {
+		t.Fatal("silencing incoming invite did not stop shouldRing")
+	}
+
+	// While another call is active, the incoming card offers Switch and answer directly.
+	app.Post(func() {
+		a.activeCall.Set(state.ActiveCall{RoomID: "!call:example.org", RoomName: "Standup", Phase: state.CallConnected, StartedAt: time.Now()})
+	})
+	app.Settle()
+	if !app.Exists("label:Switch and answer") {
+		t.Fatal("incoming call card while in another call should show Switch and answer")
+	}
+}
+
+func TestComputeCallGridBounds(t *testing.T) {
+	for _, tc := range []struct {
+		count       int
+		w, h        core.Points
+		hasVideo    bool
+		wantMinCols int
+	}{
+		{1, 640, 260, false, 1},
+		{2, 640, 260, false, 2},
+		{4, 640, 320, false, 2},
+		{6, 800, 400, true, 3},
+		{12, 360, 240, false, 1},
+	} {
+		cols, tileW, tileH := computeCallGrid(tc.count, tc.w, tc.h, tc.hasVideo)
+		if cols < tc.wantMinCols {
+			t.Errorf("count=%d (%vx%v): cols=%d < %d", tc.count, tc.w, tc.h, cols, tc.wantMinCols)
+		}
+		if tileW < callMinTileW || tileH < callMinTileH {
+			t.Errorf("count=%d: tile %vx%v below min %vx%v", tc.count, tileW, tileH, callMinTileW, callMinTileH)
+		}
+		totalW := core.Points(cols)*tileW + core.Points(cols-1)*callGridGap
+		availW := tc.w - 2*callStagePadX
+		if availW >= callMinTileW && totalW > availW+1 {
+			t.Errorf("count=%d: total row width %v exceeds avail %v", tc.count, totalW, availW)
+		}
+	}
+}

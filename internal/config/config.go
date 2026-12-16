@@ -238,6 +238,8 @@ type Preferences struct {
 	HomeHideSpaceRooms bool       `json:"home_hide_space_rooms,omitempty"`
 	RoomSort           RoomSort   `json:"room_sort,omitempty"`
 	RoomFilter         RoomFilter `json:"room_filter,omitzero"`
+	// Calls holds the call audio settings.
+	Calls CallPrefs `json:"calls,omitzero"`
 	// RoomHeaderActions orders the room header's toolbar buttons.
 	RoomHeaderActions []string `json:"room_header_actions,omitempty"`
 	// RoomsCollapsed, LowPriorityCollapsed and NotJoinedExpanded keep room sidebar sections folded or unfolded.
@@ -392,6 +394,22 @@ func FormatMonoFontStack(mono string) string {
 }
 
 // DefaultPreferences returns sensible defaults matching Catppuccin + system appearance.
+// CallPrefs are the call audio settings; the zero value is the default.
+type CallPrefs struct {
+	// InputDevice and OutputDevice are device IDs, "" for the system's.
+	InputDevice  string `json:"input_device,omitempty"`
+	OutputDevice string `json:"output_device,omitempty"`
+	// Set to skip the platform's voice processing; the zero value keeps it on.
+	NoEchoCancellation bool `json:"no_echo_cancellation,omitempty"`
+	NoNoiseSuppression bool `json:"no_noise_suppression,omitempty"`
+	NoAutoGain         bool `json:"no_auto_gain,omitempty"`
+	// PushToTalk sends audio only while PushToTalkKey is held.
+	PushToTalk    bool   `json:"push_to_talk,omitempty"`
+	PushToTalkKey string `json:"push_to_talk_key,omitempty"`
+	// SilentRingtone keeps incoming calls from ringing.
+	SilentRingtone bool `json:"silent_ringtone,omitempty"`
+}
+
 func DefaultPreferences() Preferences {
 	return Preferences{
 		ChatTextScale:        DefaultChatTextScale,

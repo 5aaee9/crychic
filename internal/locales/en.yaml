@@ -155,6 +155,12 @@ notifActionMarkRead:
 notifNewInvitation:
   message: New invitation
   description: Invite notification body when content is hidden.
+notifIncomingCall:
+  message: Incoming call
+  description: Notification body for an invite to a call.
+notifCallFrom:
+  message: "{sender} started a call"
+  description: Notification body for an invite to a group room's call.
 notifInviteDirect:
   message: Invited you to chat
   description: Invite notification body for a direct chat invite.
@@ -2492,3 +2498,66 @@ accountErrDuplicate: This account is already signed in
 accountErrNotFound: Account not found
 accountErrPendingNotReady: Account sign-in is not complete
 loginAddAccountTitle: Add account
+
+# Calls
+callHeaderAction: Call
+callStart: Start call
+callJoin: Join call
+callInCall: In call
+callLeave: Leave call
+callMute: Mute
+callUnmute: Unmute
+callDevices: Audio devices
+callMicrophone: Microphone
+callSpeaker: Speaker
+callSystemDefault: System default
+callSettings: Call settings
+callConnecting: Connecting…
+callReconnecting: Reconnecting…
+callRinging: Ringing…
+callDeclinedBy: "{name} declined"
+callMembers: "{count, plural, one {# in call} other {# in call}}"
+callIncoming: Incoming call
+callIncomingFrom: "{sender} started a call"
+callAnswer: Answer
+callDecline: Decline
+callDismiss: Dismiss
+callOpenRoom: Open room
+callFailedServer: "Your server cannot host calls. Missing: {features}"
+callFeatureRTC: calls
+callFeatureSticky: lasting call state
+callFeatureDelayed: leaving on disconnect
+callFailedNoSFU: Your server offers no call service
+callFailedNotEnabled: Calls are turned off in this room
+callFailedAudio: The microphone is not available
+callFailedConnection: Lost the connection to the call
+callNoEchoCancel: No echo cancellation, use headphones
+callUnknownStreams: Someone in this call is not a room member
+callQualityGood: Good connection
+callQualityFair: Unstable connection
+callQualityPoor: Poor connection
+callPushToTalkHint: "Hold {key} to talk"
+callSwitchTitle: Switch calls?
+callSwitchBody: "You will leave the call in {room}."
+callSwitchConfirm: Switch
+callShowStage: Show call
+callHideStage: Collapse call
+callExpandStage: Expand call view
+callRestoreStage: Split with chat
+callResizeStage: Resize call area
+callLayoutGrid: Grid view
+callLayoutSpotlight: Spotlight view
+callPin: Pin
+callUnpin: Unpin
+callScreenShareBadge: Screen
+callYou: You
+callNotices: Call notices
+callCameraOn: Turn on camera
+callCameraOff: Turn off camera
+callScreenShareStart: Share screen
+callScreenShareStop: Stop sharing
+callParticipantsTitle: In call
+callSwitchAndAnswer: Switch and answer
+callMuteRingtone: Silence ringtone
+callVideoIncoming: Incoming video call
+callVideoIncomingFrom: "{sender} started a video call"

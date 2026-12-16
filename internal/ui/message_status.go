@@ -175,6 +175,10 @@ func (a *App) statusLineNode(cx *core.Scope, m *state.Message, roomIDFn func() i
 		}
 	}
 
+	if m.StatusKind == state.StatusCallStarted {
+		rowNode = a.callStartedRow(cx, rowNode, roomIDFn)
+	}
+
 	if m.EventID == "" {
 		return rowNode
 	}
