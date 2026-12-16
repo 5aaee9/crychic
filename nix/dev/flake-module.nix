@@ -17,7 +17,6 @@
     { config, pkgs, ... }:
     let
       inherit (config.packages) crychic;
-      crychic-headless = pkgs.callPackage ./debug.nix { };
     in
     {
       treefmt = {
@@ -128,7 +127,6 @@
             config.treefmt.build.wrapper
           ]
           ++ crychic.runtimeLibs
-          ++ pkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ crychic-headless ]
           ++ config.pre-commit.settings.enabledPackages;
 
         CGO_ENABLED = "0";
