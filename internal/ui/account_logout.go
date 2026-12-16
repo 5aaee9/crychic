@@ -82,10 +82,6 @@ func (a *App) logoutAccountPill(cx *core.Scope) core.Node {
 // logoutDialog confirms logging the active account out of this device.
 func (a *App) logoutDialog(cx *core.Scope) core.Node {
 	accountPill := a.logoutAccountPill(cx)
-	logoutSpans := spliceTemplateSpans(
-		locales.For(cx).LogoutConfirmDesc(pillTokenA),
-		pillSlot{Token: pillTokenA, Text: a.currentLogoutAccount().name, Pill: accountPill},
-	)
 	closeDialog := func() {
 		if a.loggingOut.Get() {
 			return
@@ -116,7 +112,12 @@ func (a *App) logoutDialog(cx *core.Scope) core.Node {
 				Style: core.Style{Padding: core.All(16), Gap: 10},
 				Children: []core.Node{
 					core.Text{
-						Spans: logoutSpans,
+						SpansFunc: func() []core.Span {
+							return spliceTemplateSpans(
+								locales.LogoutConfirmDesc(cx, pillTokenA),
+								pillSlot{Token: pillTokenA, Text: a.currentLogoutAccount().name, Pill: accountPill},
+							)
+						},
 						StyleFunc: func() core.Style {
 							return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.roles().Text}
 						},

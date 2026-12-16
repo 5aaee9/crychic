@@ -443,6 +443,14 @@ func TestSettingsLogoutConfirmsAccountFromThisDevice(t *testing.T) {
 		t.Fatal("confirmation should name the account being logged out")
 	}
 
+	// Switching interface language updates the logout dialog description live without restart.
+	drv.SetEnvironment(core.Environment{Locale: "zh-Hans"})
+	drv.Settle()
+	drv.Find("text:要在这台设备上退出登录 \uFFFC 吗？")
+	drv.SetEnvironment(core.Environment{Locale: "en"})
+	drv.Settle()
+	drv.Find("text:Log out \uFFFC from this device?")
+
 	drv.Press("id:logout-cancel")
 	drv.Settle()
 	if a.logoutOpen.Get() || mgr.AccountCount() != 2 {
