@@ -5,8 +5,8 @@ package matrix
 
 import (
 	"cmp"
-	"encoding/json/jsontext"
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"maps"
 	"slices"
