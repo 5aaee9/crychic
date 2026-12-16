@@ -77,6 +77,18 @@ func (h *HiClient) reloginWith(ctx context.Context, req *mautrix.ReqLogin) error
 	return h.Relogin(ctx, ReloginToken{AccessToken: resp.AccessToken})
 }
 
+// ReloginClient returns a client without a session for the stored account's
+// homeserver. The OAuth steps of signing in again run on it, so registering
+// a client does not replace this client's OAuth client ID before Relogin
+// accepts the new token.
+func (h *HiClient) ReloginClient() (*mautrix.Client, error) {
+	acc := h.Account
+	if acc == nil {
+		return nil, ErrReloginNoAccount
+	}
+	return h.tempClient(acc.HomeserverURL)
+}
+
 // Relogin puts a fresh token on the stored session and keeps its device,
 // keys and local history. A token for another user or device is revoked and
 // refused. Starting sync again is left to the caller.

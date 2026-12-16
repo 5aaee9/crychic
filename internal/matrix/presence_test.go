@@ -4,6 +4,7 @@
 package matrix
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -359,6 +360,55 @@ func TestSlidingPresenceLoopAndOfflineMode(t *testing.T) {
 	s.pollSlidingPresence(t.Context())
 	if selfPuts.Load() != putsBefore || selfGets.Load() != getsBefore+1 {
 		t.Fatalf("offline mode: puts %d->%d, selfGets %d->%d", putsBefore, selfPuts.Load(), getsBefore, selfGets.Load())
+	}
+}
+
+func TestEndedSessionPausesPresence(t *testing.T) {
+	const (
+		self   = id.UserID("@me:example.org")
+		dmPeer = id.UserID("@alice:example.org")
+	)
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"presence":"online"}`))
+	}))
+	defer srv.Close()
+
+	s := newPresenceTestService(t, srv.URL, self, config.PresenceAutomatic, true)
+	s.presencePollInterval = 10 * time.Millisecond
+	s.store.WithLock(func(st *state.Store) {
+		st.Rooms["!dm:example.org"] = &state.Room{ID: "!dm:example.org", DMUserID: dmPeer}
+	})
+	s.mu.Lock()
+	s.activeRoom = "!dm:example.org"
+	s.mu.Unlock()
+	s.SetSessionExpiredHandler(func(context.Context, id.UserID) error { return nil })
+	s.startPresence(t.Context())
+
+	if err := s.handleSessionExpired(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	// Let a poll already in flight finish before counting.
+	time.Sleep(30 * time.Millisecond)
+	before := requests.Load()
+	s.SetIdle(true)
+	s.startPresence(t.Context())
+	time.Sleep(50 * time.Millisecond)
+	if n := requests.Load() - before; n != 0 {
+		t.Fatalf("%d presence requests with an ended session", n)
+	}
+
+	// Signing in again resumes polling.
+	s.sessionEnded.Store(false)
+	s.startPresence(t.Context())
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && requests.Load() == before {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if requests.Load() == before {
+		t.Fatal("presence did not resume after signing in again")
 	}
 }
 

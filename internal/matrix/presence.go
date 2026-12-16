@@ -76,7 +76,7 @@ func (s *Service) presenceInterval() time.Duration {
 // deliver m.presence events (own online keepalive is handled by hicli).
 // compat(synapse)
 func (s *Service) startPresence(ctx context.Context) {
-	if s.client == nil || s.client.Client == nil || !s.client.IsLoggedIn() {
+	if s.client == nil || s.client.Client == nil || !s.client.IsLoggedIn() || s.sessionEnded.Load() {
 		return
 	}
 	if s.usesSlidingSync() {
@@ -89,7 +89,7 @@ func (s *Service) startPresence(ctx context.Context) {
 }
 
 func (s *Service) pollSlidingPresence(ctx context.Context) {
-	if !s.usesSlidingSync() || s.isPresenceUnsupported() || !s.client.IsLoggedIn() {
+	if !s.usesSlidingSync() || s.isPresenceUnsupported() || !s.client.IsLoggedIn() || s.sessionEnded.Load() {
 		return
 	}
 	if s.net != nil && s.net.systemOffline.Load() {
@@ -114,7 +114,7 @@ func (s *Service) pollSlidingPresence(ctx context.Context) {
 }
 
 func (s *Service) startPresenceLoop() {
-	if !s.usesSlidingSync() || s.isPresenceUnsupported() || s.client == nil || !s.client.IsLoggedIn() {
+	if !s.usesSlidingSync() || s.isPresenceUnsupported() || s.client == nil || !s.client.IsLoggedIn() || s.sessionEnded.Load() {
 		return
 	}
 	s.presencePollMu.Lock()
@@ -142,6 +142,20 @@ func (s *Service) startPresenceLoop() {
 			s.pollSlidingPresence(ctx)
 		}
 	}()
+}
+
+// pausePresence stops presence traffic while the server has ended the
+// session; Start resumes it after signing in again. It does not wait for the
+// poll loop, because the session can end from inside a poll.
+func (s *Service) pausePresence() {
+	s.presencePollMu.Lock()
+	cancel := s.presencePollCancel
+	s.presencePollCancel, s.presencePollDone = nil, nil
+	s.presencePollMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	s.stopPresenceRetry(false)
 }
 
 func (s *Service) stopPresenceLoop() {
@@ -192,7 +206,7 @@ func (s *Service) schedulePresenceRetry(delay time.Duration) {
 // sync request carries it too, but the explicit update shows it right away
 // instead of after the current long poll ends.
 func (s *Service) refreshPresence() {
-	if s.client == nil || s.client.Client == nil || !s.client.IsLoggedIn() || s.isPresenceUnsupported() {
+	if s.client == nil || s.client.Client == nil || !s.client.IsLoggedIn() || s.isPresenceUnsupported() || s.sessionEnded.Load() {
 		return
 	}
 	next := s.desiredPresence()

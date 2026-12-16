@@ -164,6 +164,7 @@ func (s *Service) LogoutAndClose(ctx context.Context) error {
 		return nil
 	}
 	defer s.loggingOut.Store(false)
+	s.stopped.Store(true)
 	s.unsubscribePrefs()
 	s.shutdownAndRevoke(ctx)
 	if err := deletePickleKey(s.dirs.Data, s.secrets); err != nil {

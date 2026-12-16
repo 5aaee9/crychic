@@ -60,6 +60,11 @@ type Service struct {
 	// sessionEnded is set when the server stops accepting this account's
 	// token; the account keeps its data until the user signs in again.
 	sessionEnded atomic.Bool
+	// stopped is set by Stop and LogoutAndClose; Start refuses afterwards.
+	stopped atomic.Bool
+	// onRestart starts the service again after signing in again, under the
+	// lifecycle of whoever owns it. Guarded by mu.
+	onRestart func()
 
 	media    *MediaManager
 	verifier *verifier
@@ -344,6 +349,15 @@ func (s *Service) SetSessionExpiredHandler(fn func(context.Context, id.UserID) e
 	s.onSessionExpired = fn
 	s.mu.Unlock()
 }
+
+// SetRestartHandler sets how the service starts again after signing in
+// again, so the start runs under its owner's lifecycle.
+func (s *Service) SetRestartHandler(fn func()) {
+	s.mu.Lock()
+	s.onRestart = fn
+	s.mu.Unlock()
+}
+
 func (s *Service) handleSessionExpired(ctx context.Context) error {
 	var userID id.UserID
 	if s.client != nil && s.client.Account != nil {
@@ -362,6 +376,7 @@ func (s *Service) handleSessionExpired(ctx context.Context) error {
 		return nil
 	}
 	s.log.Warn().Msg("Server ended the session, keeping local data until the user signs in again")
+	s.pausePresence()
 	s.notify()
 	return fn(ctx, userID)
 }

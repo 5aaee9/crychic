@@ -277,6 +277,17 @@ func TestAccountManagerNotificationRoutingAndTotalBadge(t *testing.T) {
 	}
 }
 
+func TestAccountManagerReloginAfterStopDoesNotStart(t *testing.T) {
+	m, _ := loadedAccounts(t)
+	b := m.Session("b")
+	m.FlushAndStop()
+	b.Service.finishRelogin(t.Context())
+	b.started.Wait()
+	if err := b.Service.Start(t.Context()); !errors.Is(err, ErrServiceStopped) {
+		t.Fatalf("Start() after Stop = %v, want ErrServiceStopped", err)
+	}
+}
+
 func TestAccountManagerSessionExpiredKeepsAccount(t *testing.T) {
 	m, _ := loadedAccounts(t)
 	b := m.Session("b")

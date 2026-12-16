@@ -225,16 +225,20 @@ func (s *Service) LoginBrowser(ctx context.Context, info *LoginInfo, copyFn func
 	if info == nil {
 		return errors.New("missing homeserver info")
 	}
+	return s.browserSignIn(ctx, info, copyFn, openURL, newSessionTarget{s})
+}
+
+func (s *Service) browserSignIn(ctx context.Context, info *LoginInfo, copyFn func(acceptLang string) AuthCallbackCopy, openURL func(string), target signInTarget) error {
 	if info.SupportsOAuth {
-		return s.loginOAuthBrowser(ctx, info, copyFn, openURL)
+		return s.loginOAuthBrowser(ctx, info, copyFn, openURL, target)
 	}
 	if info.SupportsSSO {
-		return s.loginSSOBrowser(ctx, info, copyFn, openURL)
+		return s.loginSSOBrowser(ctx, info, copyFn, openURL, target)
 	}
 	return ErrAuthBrowserUnsupported
 }
 
-func (s *Service) loginOAuthBrowser(ctx context.Context, info *LoginInfo, copyFn func(acceptLang string) AuthCallbackCopy, openURL func(string)) error {
+func (s *Service) loginOAuthBrowser(ctx context.Context, info *LoginInfo, copyFn func(acceptLang string) AuthCallbackCopy, openURL func(string), target signInTarget) error {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return fmt.Errorf("start local callback server: %w", err)
@@ -255,23 +259,17 @@ func (s *Service) loginOAuthBrowser(ctx context.Context, info *LoginInfo, copyFn
 	clientMetadata.RedirectURIs = []string{registeredRedirectURI}
 	clientMetadata.GrantTypes = []oauth.GrantType{oauth.GrantTypeAuthorizationCode, oauth.GrantTypeRefreshToken}
 	clientMetadata.ResponseTypes = []oauth.ResponseType{oauth.ResponseTypeCode}
-	clientMeta, err := s.client.API.OAuthRegisterClient(ctx, &jsoncmd.OAuthRegisterClientParams{
-		HomeserverURL:  info.HomeserverURL,
-		ClientMetadata: clientMetadata,
-	})
+	clientMeta, err := target.registerClient(ctx, info.HomeserverURL, clientMetadata)
 	if err != nil {
 		return fmt.Errorf("register client: %w", err)
 	}
 
-	authResp, err := s.client.API.OAuthGetAuthorizationURL(ctx, &jsoncmd.OAuthGetAuthorizationURLParams{
-		HomeserverURL: info.HomeserverURL,
-		GetAuthorizationURLParams: oauth.GetAuthorizationURLParams{
-			RedirectURI:  redirectURI,
-			Scopes:       newDeviceScopes(),
-			UserIDHint:   info.userIDHint(),
-			ClientID:     clientMeta.ClientID,
-			ResponseMode: oauth.ResponseModeQuery,
-		},
+	authResp, err := target.authorizationURL(ctx, info.HomeserverURL, oauth.GetAuthorizationURLParams{
+		RedirectURI:  redirectURI,
+		Scopes:       target.scopes(),
+		UserIDHint:   info.userIDHint(),
+		ClientID:     clientMeta.ClientID,
+		ResponseMode: oauth.ResponseModeQuery,
 	})
 	if err != nil {
 		return fmt.Errorf("get authorization URL: %w", err)
@@ -347,26 +345,22 @@ func (s *Service) loginOAuthBrowser(ctx context.Context, info *LoginInfo, copyFn
 
 		exCtx, exCancel := context.WithTimeout(s.log.WithContext(ctx), 30*time.Second)
 		defer exCancel()
-		if err := s.client.API.OAuthExchangeToken(exCtx, &jsoncmd.OAuthExchangeTokenParams{
-			HomeserverURL: info.HomeserverURL,
-			ExchangeTokenParams: oauth.ExchangeTokenParams{
-				CodeVerifier:     authResp.CodeVerifier,
-				RedirectURI:      redirectURI,
-				Code:             res.code,
-				ClientID:         clientMeta.ClientID,
-				StoreCredentials: true,
-			},
+		if err := target.exchange(exCtx, info.HomeserverURL, oauth.ExchangeTokenParams{
+			CodeVerifier: authResp.CodeVerifier,
+			RedirectURI:  redirectURI,
+			Code:         res.code,
+			ClientID:     clientMeta.ClientID,
 		}); err != nil {
 			s.log.Error().Err(err).Msg("OAuth token exchange failed")
 			return fmt.Errorf("exchange token: %w", err)
 		}
 		s.log.Info().Bool("logged_in", s.client.IsLoggedIn()).Bool("verified", s.client.VerificationState.IsVerified).Msg("OAuth login completed")
-		s.finishLogin()
+		target.finish(ctx)
 		return nil
 	}
 }
 
-func (s *Service) loginSSOBrowser(ctx context.Context, info *LoginInfo, copyFn func(acceptLang string) AuthCallbackCopy, openURL func(string)) error {
+func (s *Service) loginSSOBrowser(ctx context.Context, info *LoginInfo, copyFn func(acceptLang string) AuthCallbackCopy, openURL func(string), target signInTarget) error {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return fmt.Errorf("start local callback server: %w", err)
@@ -430,18 +424,12 @@ func (s *Service) loginSSOBrowser(ctx context.Context, info *LoginInfo, copyFn f
 		}()
 		exCtx, exCancel := context.WithTimeout(s.log.WithContext(ctx), 30*time.Second)
 		defer exCancel()
-		if err := s.client.API.LoginCustom(exCtx, &jsoncmd.LoginCustomParams{
-			HomeserverURL: info.HomeserverURL,
-			Request: &mautrix.ReqLogin{
-				Type:  mautrix.AuthTypeToken,
-				Token: res.token,
-			},
-		}); err != nil {
+		if err := target.loginToken(exCtx, info.HomeserverURL, res.token); err != nil {
 			s.log.Error().Err(err).Msg("SSO login failed")
 			return fmt.Errorf("complete SSO login: %w", err)
 		}
 		s.log.Info().Bool("logged_in", s.client.IsLoggedIn()).Bool("verified", s.client.VerificationState.IsVerified).Msg("SSO login completed")
-		s.finishLogin()
+		target.finish(ctx)
 		return nil
 	}
 }

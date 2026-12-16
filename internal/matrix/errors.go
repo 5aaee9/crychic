@@ -21,6 +21,7 @@ var (
 	ErrAccountNotFound        = errors.New("account not found")
 	ErrPendingAccountNotReady = errors.New("account sign-in is not complete")
 	ErrClientUnavailable      = errors.New("client unavailable")
+	ErrServiceStopped         = errors.New("account service stopped")
 	ErrNoRoomSelected         = errors.New("no room selected")
 	ErrCryptoStoreUnavailable = errors.New("encryption store unavailable")
 	ErrAuthEnterHomeserver    = errors.New("enter a homeserver address")

@@ -92,6 +92,7 @@ type AccountManager struct {
 	registry         config.AccountRegistry
 	pending          *AccountSession
 	stopped          bool
+	run              context.Context
 	cancel           context.CancelFunc
 	unsub            func()
 	wg               sync.WaitGroup
@@ -297,6 +298,7 @@ func (m *AccountManager) openSession(ctx context.Context, accountID string, migr
 
 func (m *AccountManager) attach(s *AccountSession) {
 	s.Service.SetNotificationHandler(accountNotifications{m, s})
+	s.Service.SetRestartHandler(func() { m.restart(s) })
 	s.Service.SetSessionExpiredHandler(func(_ context.Context, user id.UserID) error {
 		// The account and its data stay; the user is asked to sign in again.
 		// hicli may be calling from sync itself, so notify on another goroutine.
@@ -347,21 +349,40 @@ func (m *AccountManager) Start(ctx context.Context) {
 	if m.cancel != nil || m.stopped {
 		return
 	}
-	run, cancel := context.WithCancel(ctx)
-	m.cancel = cancel
+	m.run, m.cancel = context.WithCancel(ctx)
 	for _, s := range m.sessions {
 		// Login already starts sync for accounts committed before manager startup.
-		if !s.restored {
-			continue
+		if s.restored {
+			m.startLocked(s)
 		}
-		start, cancelStart := context.WithCancel(run)
-		s.cancelStart = cancelStart
-		s.started.Go(func() {
-			if err := s.Service.Start(start); err != nil {
-				m.log.Error().Err(err).Str("account", s.ID).Msg("Failed to start account")
-			}
-		})
 	}
+}
+
+// startLocked starts s under the manager's run context and s.started, so
+// destroy and FlushAndStop cancel and wait for it.
+func (m *AccountManager) startLocked(s *AccountSession) {
+	start, cancelStart := context.WithCancel(m.run)
+	if prev := s.cancelStart; prev != nil {
+		s.cancelStart = func() { prev(); cancelStart() }
+	} else {
+		s.cancelStart = cancelStart
+	}
+	s.started.Go(func() {
+		if err := s.Service.Start(start); err != nil {
+			m.log.Error().Err(err).Str("account", s.ID).Msg("Failed to start account")
+		}
+	})
+}
+
+// restart starts s again after it signed in again. Accounts already removed
+// or a manager that is stopping or not yet started are left alone.
+func (m *AccountManager) restart(s *AccountSession) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.stopped || m.run == nil || !slices.Contains(m.sessions, s) {
+		return
+	}
+	m.startLocked(s)
 }
 
 func (m *AccountManager) Sessions() []*AccountSession {

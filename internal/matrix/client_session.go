@@ -258,6 +258,9 @@ func (s *Service) prewarmVisibleAvatars(ctx context.Context) {
 
 // Start begins network operations (server version check, verification check, live sync).
 func (s *Service) Start(ctx context.Context) error {
+	if s.stopped.Load() {
+		return ErrServiceStopped
+	}
 	s.seedInitialPresence()
 	s.preloadStoredCrossSigningSecrets(ctx)
 	if err := s.startClient(ctx); err != nil {
@@ -464,6 +467,7 @@ func (s *Service) loadInitialFromDB(ctx context.Context) {
 
 // Stop gracefully flushes pending read positions, stops sync loops, and closes the database.
 func (s *Service) Stop() {
+	s.stopped.Store(true)
 	s.unsubscribePrefs()
 	s.FlushReadPositions()
 	s.stopScheduledCheck()
