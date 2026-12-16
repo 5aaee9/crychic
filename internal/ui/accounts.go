@@ -224,6 +224,7 @@ type accountPreferenceState struct {
 	urlPreviewsInEncrypted     *core.Memo[bool]
 	neverSendUnverified        *core.Memo[bool]
 	roomFilter                 *core.Memo[config.RoomFilter]
+	roomFilterOrder            *core.Memo[[]string]
 	roomSort                   *core.Memo[config.RoomSort]
 	roomCollapsed              *core.Memo[bool]
 	unjoinedCollapsed          *core.Memo[bool]
@@ -248,6 +249,7 @@ func (a *App) initAccountPrefs(cx *core.Scope) {
 	a.neverSendUnverified = core.NewMemo(cx, func() bool { return a.accountSnapshot.Get().NeverSendToUnverifiedDevices })
 	a.homeHideSpaceRooms = core.NewMemo(cx, func() bool { return a.accountSnapshot.Get().HomeHideSpaceRooms })
 	a.roomFilter = core.NewMemo(cx, func() config.RoomFilter { return a.accountSnapshot.Get().RoomFilter })
+	a.roomFilterOrder = core.NewMemoFunc(cx, func() []string { return a.accountSnapshot.Get().RoomFilterOrder }, slices.Equal)
 	a.roomSort = core.NewMemo(cx, func() config.RoomSort { return a.accountSnapshot.Get().RoomSort })
 	a.roomCollapsed = core.NewMemo(cx, func() bool { return a.accountSnapshot.Get().RoomsCollapsed })
 	a.unjoinedCollapsed = core.NewMemo(cx, func() bool { return !a.accountSnapshot.Get().NotJoinedExpanded })

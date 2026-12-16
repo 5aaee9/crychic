@@ -593,6 +593,16 @@ func TestViewChipsShowAndClearFilters(t *testing.T) {
 		t.Fatal("pressing Groups pill again should restore all rooms")
 	}
 
+	// Dragging a filter chip reorders the strip and persists RoomFilterOrder.
+	headerDrag(app, "id:sidebar-filter-mentions", "id:sidebar-filter-unread")
+	wantOrder := []string{"mentions", "unread", "muted", "groups", "space-rooms"}
+	if got := a.accountPrefs().Get().RoomFilterOrder; !slices.Equal(got, wantOrder) {
+		t.Fatalf("saved RoomFilterOrder = %v, want %v", got, wantOrder)
+	}
+	if app.Find("id:sidebar-filter-mentions").WindowFrame().Origin.X >= app.Find("id:sidebar-filter-unread").WindowFrame().Origin.X {
+		t.Fatal("expected Mentions chip to move left of Unread after drag")
+	}
+
 	// Home-only filter pills hide outside Home while global filter pills remain.
 	a.selectSpace(state.SpaceIDDMs)
 	app.Advance(0)

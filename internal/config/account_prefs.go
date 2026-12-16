@@ -21,6 +21,7 @@ type AccountPreferences struct {
 	HomeHideSpaceRooms           bool                            `json:"home_hide_space_rooms,omitempty"`
 	RoomSort                     RoomSort                        `json:"room_sort,omitempty"`
 	RoomFilter                   RoomFilter                      `json:"room_filter,omitzero"`
+	RoomFilterOrder              []string                        `json:"room_filter_order,omitempty"`
 	RoomsCollapsed               bool                            `json:"rooms_collapsed,omitempty"`
 	LowPriorityCollapsed         bool                            `json:"low_priority_collapsed,omitempty"`
 	LeftRoomsExpanded            bool                            `json:"left_rooms_expanded,omitempty"`
@@ -51,6 +52,7 @@ func DefaultAccountPreferences() AccountPreferences {
 }
 
 func (p AccountPreferences) Clone() AccountPreferences {
+	p.RoomFilterOrder = slices.Clone(p.RoomFilterOrder)
 	p.CollapsedSubSpaces = slices.Clone(p.CollapsedSubSpaces)
 	p.CollapsedTags = slices.Clone(p.CollapsedTags)
 	p.HiddenStickerPacks = slices.Clone(p.HiddenStickerPacks)

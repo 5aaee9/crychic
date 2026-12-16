@@ -4,9 +4,11 @@
 package ui
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 
+	"github.com/nsgo-dev/nsgo/base/dragdrop"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
@@ -425,7 +427,11 @@ func (a *App) toggleHomeSpaceRooms() {
 	a.saveAccountPrefs(func(p *config.AccountPreferences) { p.HomeHideSpaceRooms = !p.HomeHideSpaceRooms })
 }
 
-// sidebarFilterPill is one toggleable filter pill shown above the room list.
+// sidebarFilterDragData identifies a dragged sidebar filter chip so no other
+// drop target accepts it.
+type sidebarFilterDragData string
+
+// sidebarFilterPill is one toggleable filter chip shown above the room list.
 type sidebarFilterPill struct {
 	key    string
 	label  func(*core.Scope) string
@@ -433,8 +439,13 @@ type sidebarFilterPill struct {
 	toggle func()
 }
 
-// sidebarFilterPillRow renders the horizontally scrollable row of filter pills
-// above the room list.
+func (a *App) setRoomFilterOrder(order []string) {
+	a.saveAccountPrefs(func(p *config.AccountPreferences) { p.RoomFilterOrder = slices.Clone(order) })
+}
+
+// sidebarFilterPillRow renders the horizontally scrollable, reorderable row of
+// filter chips above the room list, inset from the sidebar borders with soft
+// fade gradients on clipped edges.
 func (a *App) sidebarFilterPillRow(cx *core.Scope) core.Node {
 	toggleFilter := func(fn func(*config.RoomFilter)) func() {
 		return func() {
@@ -443,7 +454,17 @@ func (a *App) sidebarFilterPillRow(cx *core.Scope) core.Node {
 			a.setRoomFilter(f)
 		}
 	}
-	pills := func() []sidebarFilterPill {
+
+	dragOrder := core.NewSignalFunc(cx, []string(nil), slices.Equal)
+	dragging := core.NewSignal(cx, "")
+	var beforeOrder []string
+	var dragFrom int
+
+	scrollX := core.NewSignal[core.Points](cx, 0)
+	viewportW := core.NewSignal[core.Points](cx, 0)
+	contentW := core.NewSignal[core.Points](cx, 0)
+
+	allPills := func() []sidebarFilterPill {
 		out := []sidebarFilterPill{
 			{
 				key:    "unread",
@@ -489,72 +510,291 @@ func (a *App) sidebarFilterPillRow(cx *core.Scope) core.Node {
 		return out
 	}
 
-	return core.Scroll{
-		Horizontal:    true,
-		HideIndicator: true,
-		NoShrink:      true,
-		Style:         core.Style{FlexShrink: core.NoShrink},
-		Children: []core.Node{
-			core.View{
-				Style: core.Style{
-					Direction:  core.Row,
-					AlignItems: core.AlignCenter,
-					Gap:        6,
-					Padding:    core.Edges{Left: 10, Top: 6, Right: 10, Bottom: 4},
-				},
-				Children: []core.Node{
-					core.Each(pills, func(p sidebarFilterPill) string { return p.key }, func(cx *core.Scope, item func() sidebarFilterPill, _ func() int) core.Node {
-						pill := item()
-						text := func() string { return pill.label(cx) }
-						return core.View{
-							TestID:    "sidebar-filter-" + pill.key,
-							Role:      core.RoleButton,
-							LabelFunc: text,
-							OnPress:   func(core.PressEvent) { pill.toggle() },
-							StyleFunc: func() core.Style {
-								p := a.roles()
-								bg := p.Fill
-								hover := p.Hover
-								if pill.active() {
-									bg = p.Selection
-									hover = p.Selection
-								}
-								return core.Style{
-									Direction:    core.Row,
-									AlignItems:   core.AlignCenter,
-									FlexShrink:   core.NoShrink,
-									Padding:      edgesXY(12, 5),
-									CornerRadius: 999,
-									Cursor:       core.CursorPointer,
-									Background:   bg,
-									Hover:        &core.Style{Background: hover},
-									Active:       &core.Style{Background: p.Active},
-								}
-							},
-							Children: []core.Node{
-								core.Text{
-									ContentFunc: text,
-									MaxLines:    1,
-									StyleFunc: func() core.Style {
-										p := a.roles()
-										c := p.TextSecondary
-										if pill.active() {
-											c = p.Text
-										}
-										return core.Style{
-											FontSize:   12.5,
-											FontWeight: core.FontWeightMedium,
-											Color:      c,
-										}
-									},
-								},
-							},
+	sortByOrder := func(base []sidebarFilterPill, order []string) []sidebarFilterPill {
+		if len(order) == 0 {
+			return base
+		}
+		rank := make(map[string]int, len(order))
+		for i, k := range order {
+			rank[k] = i
+		}
+		out := slices.Clone(base)
+		slices.SortStableFunc(out, func(x, y sidebarFilterPill) int {
+			rx, okx := rank[x.key]
+			ry, oky := rank[y.key]
+			switch {
+			case okx && oky:
+				return cmp.Compare(rx, ry)
+			case okx:
+				return -1
+			case oky:
+				return 1
+			}
+			return 0
+		})
+		return out
+	}
+
+	pills := func() []sidebarFilterPill {
+		base := allPills()
+		order := dragOrder.Get()
+		if order == nil && a.roomFilterOrder != nil {
+			order = a.roomFilterOrder.Get()
+		}
+		return sortByOrder(base, order)
+	}
+
+	shownKeys := func() []string {
+		var keys []string
+		for _, p := range core.Untracked(cx, pills) {
+			keys = append(keys, p.key)
+		}
+		return keys
+	}
+
+	mergeFullOrder := func(visible []string) []string {
+		var prev []string
+		if a.roomFilterOrder != nil {
+			prev = a.roomFilterOrder.GetUntracked()
+		}
+		out := slices.Clone(visible)
+		for _, k := range prev {
+			if !slices.Contains(out, k) {
+				out = append(out, k)
+			}
+		}
+		return out
+	}
+
+	startDrag := func(key string) {
+		beforeOrder = dragOrder.GetUntracked()
+		keys := shownKeys()
+		dragFrom = slices.Index(keys, key)
+		dragOrder.Set(keys)
+		dragging.Set(key)
+	}
+
+	enterDrag := func(to string) {
+		key := dragging.GetUntracked()
+		if key == "" || key == to {
+			return
+		}
+		order := slices.Clone(dragOrder.GetUntracked())
+		from, at := slices.Index(order, key), slices.Index(order, to)
+		if from < 0 || at < 0 {
+			return
+		}
+		order = slices.Insert(slices.Delete(order, from, from+1), at, key)
+		dragOrder.Set(order)
+	}
+
+	dropDrag := func() {
+		key := dragging.GetUntracked()
+		if key == "" {
+			return
+		}
+		order := dragOrder.GetUntracked()
+		to := slices.Index(order, key)
+		dragging.Set("")
+		dragOrder.Set(nil)
+		beforeOrder = nil
+		if to < 0 || to == dragFrom {
+			return
+		}
+		a.setRoomFilterOrder(mergeFullOrder(order))
+	}
+
+	endDrag := func() {
+		if dragging.GetUntracked() == "" {
+			return
+		}
+		dragging.Set("")
+		dragOrder.Set(beforeOrder)
+		beforeOrder = nil
+	}
+
+	acceptDrag := func(data any) bool {
+		_, ok := data.(sidebarFilterDragData)
+		return ok
+	}
+
+	chipVisual := func(cx *core.Scope, pill sidebarFilterPill, interactive bool) core.Node {
+		text := func() string { return pill.label(cx) }
+		v := core.View{
+			StyleFunc: func() core.Style {
+				p := a.roles()
+				bg := p.Fill
+				hover := p.Hover
+				if pill.active() {
+					bg = p.Selection
+					hover = p.Selection
+				}
+				st := core.Style{
+					Direction:    core.Row,
+					AlignItems:   core.AlignCenter,
+					FlexShrink:   core.NoShrink,
+					Padding:      edgesXY(10, 5),
+					CornerRadius: 8,
+					Background:   bg,
+				}
+				if interactive {
+					st.Cursor = core.CursorPointer
+					st.Hover = &core.Style{Background: hover}
+					st.Active = &core.Style{Background: p.Active}
+				}
+				return st
+			},
+			Children: []core.Node{
+				core.Text{
+					ContentFunc: text,
+					MaxLines:    1,
+					StyleFunc: func() core.Style {
+						p := a.roles()
+						c := p.TextSecondary
+						if pill.active() {
+							c = p.Text
 						}
-					}),
+						return core.Style{
+							FontSize:   12.5,
+							FontWeight: core.FontWeightMedium,
+							Color:      c,
+						}
+					},
+				},
+			},
+		}
+		if interactive {
+			v.TestID = "sidebar-filter-" + pill.key
+			v.Role = core.RoleButton
+			v.LabelFunc = text
+			v.OnPress = func(core.PressEvent) { pill.toggle() }
+		}
+		return v
+	}
+
+	return dragdrop.Area{Children: []core.Node{core.View{
+		Style: core.Style{
+			Position:   core.Relative,
+			FlexShrink: core.NoShrink,
+			Margin:     core.Edges{Left: 10, Top: 6, Right: 10, Bottom: 4},
+			Overflow:   core.Hidden,
+		},
+		Children: []core.Node{
+			core.Scroll{
+				Horizontal:    true,
+				HideIndicator: true,
+				NoShrink:      true,
+				OnLayout: func(b core.Bounds) {
+					viewportW.Set(b.Size.Width)
+				},
+				OnScroll: func(e core.ScrollEvent) {
+					scrollX.Set(e.Offset.X)
+					if e.Size.Width > 0 {
+						viewportW.Set(e.Size.Width)
+					}
+					if e.ContentSize.Width > 0 {
+						contentW.Set(e.ContentSize.Width)
+					}
+				},
+				Style: core.Style{FlexShrink: core.NoShrink},
+				Children: []core.Node{
+					core.View{
+						OnLayout: func(b core.Bounds) {
+							contentW.Set(b.Size.Width)
+						},
+						Style: core.Style{
+							Direction:  core.Row,
+							AlignItems: core.AlignCenter,
+							Gap:        6,
+						},
+						Children: []core.Node{
+							core.Each(pills, func(p sidebarFilterPill) string { return p.key }, func(cx *core.Scope, item func() sidebarFilterPill, _ func() int) core.Node {
+								pill := item()
+								key := pill.key
+								return dragdrop.Target{
+									View: core.View{
+										Style: core.Style{FlexShrink: core.NoShrink},
+										Children: []core.Node{
+											dragdrop.Source{
+												View: core.View{
+													StyleFunc: func() core.Style {
+														if dragging.Get() == key {
+															return core.Style{Opacity: core.Alpha(0.35), FlexShrink: core.NoShrink}
+														}
+														return core.Style{FlexShrink: core.NoShrink}
+													},
+													Children: []core.Node{
+														core.View{
+															StyleFunc: func() core.Style {
+																if dragging.Get() != "" {
+																	return core.Style{PointerEvents: core.PointerEventsNone}
+																}
+																return core.Style{}
+															},
+															Children: []core.Node{chipVisual(cx, pill, true)},
+														},
+													},
+												},
+												Data:    func() any { return sidebarFilterDragData(key) },
+												Preview: func(any) core.Node { return chipVisual(cx, pill, false) },
+												OnStart: func(any) { startDrag(key) },
+												OnEnd:   func(dragdrop.Result) { endDrag() },
+											},
+										},
+									},
+									Accept:  acceptDrag,
+									OnEnter: func(dragdrop.Event) { enterDrag(key) },
+									OnDrop:  func(dragdrop.Event) { dropDrag() },
+								}
+							}),
+						},
+					},
+				},
+			},
+			core.Show{
+				When: func() bool { return scrollX.Get() > 1 },
+				Then: func(*core.Scope) core.Node {
+					return core.View{
+						StyleFunc: func() core.Style {
+							bg := a.roles().Sidebar
+							return core.Style{
+								Position:      core.Absolute,
+								Left:          core.Pt(0),
+								Top:           core.Pt(0),
+								Bottom:        core.Pt(0),
+								Width:         core.Pt(20),
+								PointerEvents: core.PointerEventsNone,
+								Gradients:     []core.Gradient{core.LinearGradient(90, bg, core.Transparent)},
+							}
+						},
+					}
+				},
+			},
+			core.Show{
+				When: func() bool {
+					vw := viewportW.Get()
+					cw := contentW.Get()
+					return vw > 0 && cw > vw+scrollX.Get()+1
+				},
+				Then: func(*core.Scope) core.Node {
+					return core.View{
+						StyleFunc: func() core.Style {
+							bg := a.roles().Sidebar
+							return core.Style{
+								Position:      core.Absolute,
+								Right:         core.Pt(0),
+								Top:           core.Pt(0),
+								Bottom:        core.Pt(0),
+								Width:         core.Pt(24),
+								PointerEvents: core.PointerEventsNone,
+								Gradients:     []core.Gradient{core.LinearGradient(90, core.Transparent, bg)},
+							}
+						},
+					}
 				},
 			},
 		},
-	}
+	}}}
 }
 
 // sidebarMenuTrigger is the icon button that opens a sidebar header menu.
