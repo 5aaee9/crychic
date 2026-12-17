@@ -84,6 +84,7 @@ type Controller struct {
 	leaving chan struct{}
 	leavers int
 	cuesOff atomic.Bool
+	mix peerMix
 }
 
 // trackLeave records a teardown in progress; call the result when it is done.
@@ -258,6 +259,13 @@ func (c *Controller) SetMuted(muted bool) {
 		c.update(func(st *state.ActiveCall) { st.Muted = muted })
 	}
 }
+
+// SetPeerVolume sets how loud user plays in this and later calls, 1 being
+// unchanged and 0 silent.
+func (c *Controller) SetPeerVolume(user id.UserID, volume float32) { c.mix.setVolume(user, volume) }
+
+// SetPeerAutoLevel turns balancing the loudness of other members on or off.
+func (c *Controller) SetPeerAutoLevel(on bool) { c.mix.noAutoLevel.Store(!on) }
 
 // SetPushToTalk switches between voice activity and push to talk.
 func (c *Controller) SetPushToTalk(on bool) {
@@ -1121,6 +1129,7 @@ func (k *call) trackSubscribed(conn *sfuConn, identity string, encrypted bool, t
 		}
 	}
 	s.ring, s.conn = ring, conn
+	s.peer.Store(k.peerOf(identity))
 	matched := k.isMember(identity, conn.url)
 	evt := k.log().Info()
 	if !matched {
@@ -1139,6 +1148,7 @@ func (k *call) trackSubscribed(conn *sfuConn, identity string, encrypted bool, t
 				if loggedDrop && !loggedRecovered {
 					loggedRecovered = true
 					k.log().Info().Str("identity", identity).Str("sfu", conn.url).Msg("Remote audio participant matched a call member")
+					s.peer.Store(k.peerOf(identity))
 				}
 				s.push(p)
 				return
@@ -1156,6 +1166,17 @@ func (k *call) isMember(identity, connKey string) bool {
 	defer k.mu.Unlock()
 	m, ok := k.members[identity]
 	return ok && k.session.SFUKey(m.SFU) == connKey
+}
+
+// peerOf returns the volume of identity's sender, or nil while it matches no member.
+func (k *call) peerOf(identity string) *peerGain {
+	k.mu.Lock()
+	m, ok := k.members[identity]
+	k.mu.Unlock()
+	if !ok {
+		return nil
+	}
+	return k.ctl.mix.peer(m.UserID)
 }
 
 func (k *call) trackUnsubscribed(identity string) {

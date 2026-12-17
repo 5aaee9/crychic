@@ -54,6 +54,7 @@ func (k *call) meshTrack(identity string, track *webrtc.TrackRemote) {
 		k.log().Warn().Err(err).Str("identity", identity).Msg("Failed to create remote call audio stream")
 		return
 	}
+	s.peer.Store(k.peerOf(identity))
 	eng.removeStream(identity)
 	eng.addStream(s)
 	go readTrack(track, s.push)

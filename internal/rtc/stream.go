@@ -43,6 +43,13 @@ type remoteStream struct {
 	loggedDecryptOK  bool
 	loggedDecryptErr bool
 	onDecrypt        func(err error)
+	leveler          leveler
+	// applied is the gain the last frame ended on, so the next one ramps from it.
+	applied float32
+	started bool
+
+	// peer is the sender's volume, set once the stream matches a call member.
+	peer atomic.Pointer[peerGain]
 
 	level                                                                                   atomic.Uint32
 	encrypted                                                                               bool
@@ -160,10 +167,28 @@ func (s *remoteStream) decode(packet []byte, fec bool, mix []float32) {
 		return
 	}
 	n *= opus.Channels
-	for i, v := range s.pcm[:n] {
-		mix[i] += v
+	pcm := s.pcm[:n]
+	level := rms(pcm)
+	s.level.Store(math.Float32bits(level))
+	volume, autoLevel := s.peer.Load().gain()
+	gain := volume
+	if autoLevel {
+		gain *= s.leveler.next(level)
+	} else {
+		s.leveler = leveler{}
 	}
-	s.level.Store(math.Float32bits(rms(s.pcm[:n])))
+	from := s.applied
+	if !s.started {
+		from, s.started = gain, true
+	}
+	s.applied = gain
+	if from == 0 && gain == 0 {
+		return
+	}
+	step := (gain - from) / float32(n)
+	for i, v := range pcm {
+		mix[i] += v * (from + step*float32(i+1))
+	}
 }
 
 type remoteStreamStats struct {

@@ -91,7 +91,7 @@ func (e *engine) onRender(buf []float32) int {
 			e.cue.CompareAndSwap(p, nil)
 		}
 		for i, v := range e.mixFrame {
-			e.mixFrame[i] = max(-1, min(1, v))
+			e.mixFrame[i] = softLimit(v)
 		}
 		if e.renRes != nil {
 			e.renOut = e.renRes.process(e.mixFrame, e.renOut)
