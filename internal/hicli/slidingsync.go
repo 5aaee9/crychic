@@ -42,10 +42,8 @@ var slidingLazyWildcardState = func() []slidingsync.StateMatcher {
 	anyKey := []event.Type{
 		event.StateSpaceChild, event.StateSpaceParent, event.StateElementFunctionalMembers,
 		event.StateMSC4391BotCommand, event.StateThirdPartyInvite,
-		event.StateBridge, event.StateHalfShotBridge, StateCallMember,
-		{Type: msc.RTCSlot.Stable, Class: event.StateEventType}, {Type: msc.RTCSlot.Unstable, Class: event.StateEventType},
-		{Type: msc.RoomImagePack.Stable, Class: event.StateEventType},
-		{Type: msc.RoomImagePack.Unstable, Class: event.StateEventType},
+		event.StateBridge, event.StateHalfShotBridge,
+		event.StatePolicyUser, event.StatePolicyRoom, event.StatePolicyServer,
 	}
 	emptyKey := []event.Type{
 		event.StateCreate, event.StateRoomName, event.StateRoomAvatar, event.StateTopic,
@@ -53,12 +51,36 @@ var slidingLazyWildcardState = func() []slidingsync.StateMatcher {
 		event.StateHistoryVisibility, event.StateGuestAccess, event.StateEncryption,
 		event.StateTombstone, event.StatePinnedEvents, event.StateServerACL,
 	}
-	matchers := make([]slidingsync.StateMatcher, 0, len(anyKey)+len(emptyKey))
+	var matchers []slidingsync.StateMatcher
+	type tuple struct {
+		typ    string
+		hasKey bool
+		key    string
+	}
+	seen := make(map[tuple]bool)
+	add := func(t string, shape msc.RoomState) {
+		m := slidingsync.StateMatcher{Type: &t}
+		k := tuple{typ: t}
+		if shape == msc.RoomStateEmptyKey {
+			m.StateKey = ptr.Ptr("")
+			k.hasKey = true
+			k.key = *m.StateKey
+		}
+		if !seen[k] {
+			seen[k] = true
+			matchers = append(matchers, m)
+		}
+	}
 	for _, t := range anyKey {
-		matchers = append(matchers, slidingsync.StateMatcher{Type: &t.Type})
+		add(t.Type, msc.RoomStateAnyKey)
 	}
 	for _, t := range emptyKey {
-		matchers = append(matchers, slidingsync.StateMatcher{Type: &t.Type, StateKey: ptr.Ptr("")})
+		add(t.Type, msc.RoomStateEmptyKey)
+	}
+	for _, n := range msc.RoomStates() {
+		for _, form := range n.Reads() {
+			add(form, n.RoomState)
+		}
 	}
 	return matchers
 }()
