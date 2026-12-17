@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"maunium.net/go/mautrix"
+
+	"crychic/internal/state"
 )
 
 // loginTokenServer answers POST /_matrix/client/v1/login/get_token like a
@@ -177,4 +179,119 @@ func TestParseServerCapabilitiesGetLoginToken(t *testing.T) {
 	if parseServerCapabilities(nil, nil, nil).CanGetLoginToken {
 		t.Fatal("login codes should not be offered when the server lists no capabilities")
 	}
+}
+
+// loginTokenHomeserver is a legacy-login homeserver whose GET /login lists
+// flows and whose POST /login accepts only the m.login.token "good-token".
+func loginTokenHomeserver(t *testing.T, flows string, logins *[]map[string]any) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if writeMinimalPostLoginStub(w, r) {
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Path == "/_matrix/client/v3/login" && r.Method == http.MethodGet:
+			_, _ = w.Write([]byte(flows))
+		case r.URL.Path == "/_matrix/client/v3/login" && r.Method == http.MethodPost:
+			var body map[string]any
+			_ = json.UnmarshalRead(r.Body, &body)
+			*logins = append(*logins, body)
+			if body["type"] != "m.login.token" || body["token"] != "good-token" {
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = w.Write([]byte(`{"errcode":"M_FORBIDDEN","error":"Invalid login token"}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{"user_id":"@alice:example.org","device_id":"NEWDEV","access_token":"new-access"}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func TestDiscoverAndGetFlowsLoginToken(t *testing.T) {
+	tests := []struct {
+		name  string
+		flows string
+		want  bool
+	}{
+		{"get_login_token", `{"flows":[{"type":"m.login.password"},{"type":"m.login.token","get_login_token":true}]}`, true},
+		{"token only", `{"flows":[{"type":"m.login.token","get_login_token":true}]}`, true},
+		// An m.login.token flow alone is how SSO finishes; it says nothing
+		// about tokens from another device.
+		{"sso token", `{"flows":[{"type":"m.login.sso"},{"type":"m.login.token"}]}`, false},
+		{"flag off", `{"flows":[{"type":"m.login.password"},{"type":"m.login.token","get_login_token":false}]}`, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var logins []map[string]any
+			srv := loginTokenHomeserver(t, tt.flows, &logins)
+			svc, _ := newRegisterTestService(t)
+			info, err := svc.DiscoverAndGetFlows(t.Context(), srv.URL)
+			if err != nil {
+				t.Fatalf("DiscoverAndGetFlows: %v", err)
+			}
+			if info.SupportsLoginToken != tt.want {
+				t.Fatalf("SupportsLoginToken = %v, want %v (info %+v)", info.SupportsLoginToken, tt.want, info)
+			}
+		})
+	}
+}
+
+func TestLoginWithToken(t *testing.T) {
+	flows := `{"flows":[{"type":"m.login.password"},{"type":"m.login.token","get_login_token":true}]}`
+
+	t.Run("signs in", func(t *testing.T) {
+		var logins []map[string]any
+		srv := loginTokenHomeserver(t, flows, &logins)
+		svc, store := newRegisterTestService(t)
+		info, err := svc.DiscoverAndGetFlows(t.Context(), srv.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.LoginWithToken(t.Context(), info, "  good-token\n"); err != nil {
+			t.Fatalf("LoginWithToken: %v", err)
+		}
+		if len(logins) != 1 || logins[0]["token"] != "good-token" || logins[0]["initial_device_display_name"] == nil {
+			t.Fatalf("login bodies = %v", logins)
+		}
+		var acc state.AccountState
+		store.WithRLock(func(st *state.Store) { acc = st.Account })
+		if !acc.LoggedIn || acc.UserID != "@alice:example.org" || acc.DeviceID != "NEWDEV" {
+			t.Fatalf("account = %+v, want signed in as the new device", acc)
+		}
+	})
+
+	t.Run("refused token", func(t *testing.T) {
+		var logins []map[string]any
+		srv := loginTokenHomeserver(t, flows, &logins)
+		svc, store := newRegisterTestService(t)
+		info, err := svc.DiscoverAndGetFlows(t.Context(), srv.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := svc.LoginWithToken(t.Context(), info, "used-token"); !errors.Is(err, ErrLoginTokenInvalid) {
+			t.Fatalf("err = %v, want ErrLoginTokenInvalid", err)
+		}
+		var acc state.AccountState
+		store.WithRLock(func(st *state.Store) { acc = st.Account })
+		if acc.LoggedIn {
+			t.Fatal("a refused token must not sign in")
+		}
+	})
+
+	t.Run("checked before any request", func(t *testing.T) {
+		svc, _ := newRegisterTestService(t)
+		if err := svc.LoginWithToken(t.Context(), &LoginInfo{HomeserverURL: "http://127.0.0.1:1", SupportsPassword: true}, "tok"); !errors.Is(err, ErrLoginTokenUnsupported) {
+			t.Fatalf("unsupported server: err = %v", err)
+		}
+		if err := svc.LoginWithToken(t.Context(), nil, "tok"); !errors.Is(err, ErrLoginTokenUnsupported) {
+			t.Fatalf("nil info: err = %v", err)
+		}
+		if err := svc.LoginWithToken(t.Context(), &LoginInfo{HomeserverURL: "http://127.0.0.1:1", SupportsLoginToken: true}, " \t"); !errors.Is(err, ErrLoginTokenEmpty) {
+			t.Fatalf("blank token: err = %v", err)
+		}
+	})
 }

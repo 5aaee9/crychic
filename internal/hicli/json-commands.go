@@ -12,6 +12,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -686,7 +687,7 @@ func (h *JSONAPI) GetLoginFlows(ctx context.Context, params *jsoncmd.GetLoginFlo
 		return nil, err
 	}
 	serverMeta, _ := cli.OAuthGetServerMetadata(ctx)
-	flows, err := cli.GetLoginFlows(ctx)
+	flows, getLoginToken, err := getLoginFlows(ctx, cli)
 	if err != nil && (!errors.Is(err, mautrix.MUnrecognized) || serverMeta == nil) {
 		return nil, err
 	}
@@ -702,7 +703,36 @@ func (h *JSONAPI) GetLoginFlows(ctx context.Context, params *jsoncmd.GetLoginFlo
 	return &jsoncmd.LoginFlowsResponse{
 		RespLoginFlows: flows,
 		OAuth:          serverMeta,
+		GetLoginToken:  getLoginToken,
 	}, err
+}
+
+// loginFlow is a GET /login flow with the get_login_token field of
+// m.login.token, which mautrix.LoginFlow leaves out.
+type loginFlow struct {
+	Type          mautrix.AuthType `json:"type"`
+	GetLoginToken bool             `json:"get_login_token,omitempty"`
+}
+
+// getLoginFlows is mautrix.Client.GetLoginFlows that also reports whether
+// the m.login.token flow advertises POST /login/get_token.
+func getLoginFlows(ctx context.Context, cli *mautrix.Client) (*mautrix.RespLoginFlows, bool, error) {
+	var resp *struct {
+		Flows []loginFlow `json:"flows"`
+	}
+	_, err := cli.MakeRequest(ctx, http.MethodGet, cli.BuildClientURL("v3", "login"), nil, &resp)
+	if err != nil || resp == nil {
+		return nil, false, err
+	}
+	flows := &mautrix.RespLoginFlows{Flows: make([]mautrix.LoginFlow, 0, len(resp.Flows))}
+	getLoginToken := false
+	for _, f := range resp.Flows {
+		flows.Flows = append(flows.Flows, mautrix.LoginFlow{Type: f.Type})
+		if f.Type == mautrix.AuthTypeToken && f.GetLoginToken {
+			getLoginToken = true
+		}
+	}
+	return flows, getLoginToken, nil
 }
 
 func (h *JSONAPI) GetVersions(_ context.Context) (*mautrix.RespVersions, error) {

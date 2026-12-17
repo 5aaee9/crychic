@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"maunium.net/go/mautrix"
@@ -20,6 +21,14 @@ var (
 	// ErrLoginTokenRateLimited means the server refused another login token
 	// so soon after the last one.
 	ErrLoginTokenRateLimited = errors.New("too many login codes requested, try again later")
+	// ErrLoginTokenUnsupported means the homeserver does not offer logging in
+	// with a token created on another device.
+	ErrLoginTokenUnsupported = errors.New("this homeserver does not support login codes")
+	// ErrLoginTokenEmpty means no login token was entered.
+	ErrLoginTokenEmpty = errors.New("enter a login code")
+	// ErrLoginTokenInvalid means the server refused the token: it was
+	// mistyped, already used, or expired.
+	ErrLoginTokenInvalid = errors.New("the login code is wrong, used, or expired")
 )
 
 // LoginToken is a single-use m.login.token that signs another device in to
@@ -96,4 +105,26 @@ func classifyLoginTokenError(err error) error {
 		return ErrLoginTokenUnavailable
 	}
 	return err
+}
+
+// LoginWithToken signs in to a new session with a token another device
+// created (the m.login.token flow).
+func (s *Service) LoginWithToken(ctx context.Context, info *LoginInfo, token string) error {
+	if info == nil || !info.SupportsLoginToken {
+		return ErrLoginTokenUnsupported
+	}
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return ErrLoginTokenEmpty
+	}
+	target := newSessionTarget{s}
+	if err := target.loginToken(s.log.WithContext(ctx), info.HomeserverURL, token); err != nil {
+		// The spec answers 403 M_FORBIDDEN for a token it does not accept.
+		if errors.Is(err, mautrix.MForbidden) {
+			return ErrLoginTokenInvalid
+		}
+		return err
+	}
+	target.finish(ctx)
+	return nil
 }

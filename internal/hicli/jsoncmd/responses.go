@@ -97,6 +97,10 @@ type RecoveryKeyResponse struct {
 type LoginFlowsResponse struct {
 	*mautrix.RespLoginFlows
 	OAuth *oauth.ServerMetadata `json:"oauth,omitempty"`
+	// GetLoginToken is true when the m.login.token flow says the server
+	// supports POST /login/get_token, so a signed-in device can create a
+	// token for this login.
+	GetLoginToken bool `json:"get_login_token,omitempty"`
 }
 
 type DownloadMediaResponse struct {

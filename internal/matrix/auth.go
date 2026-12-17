@@ -38,6 +38,9 @@ type LoginInfo struct {
 	// SupportsRegister reports whether the server accepts /_matrix/client/v3/register
 	// account creation.
 	SupportsRegister bool
+	// SupportsLoginToken reports whether a signed-in device can create a
+	// login token for this login: the m.login.token flow says get_login_token.
+	SupportsLoginToken bool
 }
 
 // SupportsBrowser reports whether the server supports OAuth 2.0 or SSO browser login.
@@ -156,6 +159,7 @@ func (s *Service) DiscoverAndGetFlows(ctx context.Context, raw string) (*LoginIn
 		SupportsOAuth:         resp.OAuth != nil,
 		SupportsOAuthRegister: supportsOAuthRegister(resp.OAuth),
 		SupportsDeviceCode:    supportsDeviceCode(resp.OAuth),
+		SupportsLoginToken:    resp.GetLoginToken,
 	}
 	if resp.RespLoginFlows != nil {
 		for _, f := range resp.Flows {
@@ -169,7 +173,7 @@ func (s *Service) DiscoverAndGetFlows(ctx context.Context, raw string) (*LoginIn
 			}
 		}
 	}
-	if !info.SupportsOAuth && !info.SupportsSSO && !info.SupportsPassword {
+	if !info.SupportsOAuth && !info.SupportsSSO && !info.SupportsPassword && !info.SupportsLoginToken {
 		return nil, &AuthServerError{Kind: AuthServerNoLoginMethod, Server: serverName}
 	}
 	if !info.SupportsOAuthRegister || info.SupportsPassword {
