@@ -99,19 +99,23 @@ func (a *App) spaceRail(cx *core.Scope) core.Node {
 						When: func() bool { return len(matrixSpacesFn()) > 0 },
 						Then: drag.list,
 					},
-					a.spaceRailAddMenu(cx),
+					a.spaceRailActionButtons(cx),
 				},
 			},
 		},
 	}}}
 }
 
-// spaceRailAddMenu offers to create a space or to find one to join.
-func (a *App) spaceRailAddMenu(cx *core.Scope) core.Node {
-	label := func() string { return locales.SpaceRailAdd(cx) }
-	return a.adwDropdownMenu(core.Style{}, core.AlignStart, label, "space-rail-add",
-		core.View{
-			Tooltip: a.tooltipFunc(label),
+// spaceRailActionButtons places direct Create Space and Join Room or Space
+// buttons at the bottom of the space rail.
+func (a *App) spaceRailActionButtons(cx *core.Scope) core.Node {
+	railBtn := func(testID string, svg func() *core.SVG, label func() string, onPress func()) core.Node {
+		return core.View{
+			TestID:    testID,
+			Role:      core.RoleButton,
+			LabelFunc: label,
+			Tooltip:   a.tooltipFunc(label),
+			OnPress:   func(core.PressEvent) { onPress() },
 			StyleFunc: func() core.Style {
 				p := a.roles()
 				return core.Style{
@@ -121,28 +125,41 @@ func (a *App) spaceRailAddMenu(cx *core.Scope) core.Node {
 					Background:     core.Transparent,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
+					Cursor:         core.CursorPointer,
 					Hover:          &core.Style{Background: p.Hover},
+					Active:         &core.Style{Background: p.Active},
 				}
 			},
 			Children: []core.Node{
 				core.Icon{
-					SVG: lucide.Plus(),
+					SVG: svg(),
 					StyleFunc: func() core.Style {
 						return core.Style{FontSize: 18, Color: a.roles().TextMuted}
 					},
 				},
 			},
-		},
+		}
+	}
+
+	return core.Group{
 		core.Show{
 			When: func() bool { return !a.isGuestAccount() },
 			Then: func(cx *core.Scope) core.Node {
-				return a.adwContextMenuItemFunc(lucide.FolderPlus, func() string { return locales.CreateSpaceTitle(cx) }, func() {
-					a.openCreateRoom(createRoomTarget{Space: true})
-				})
+				return railBtn(
+					"space-rail-create",
+					lucide.FolderPlus,
+					func() string { return locales.CreateSpaceTitle(cx) },
+					func() { a.openCreateRoom(createRoomTarget{Space: true}) },
+				)
 			},
 		},
-		a.adwContextMenuItemFunc(lucide.Compass, func() string { return locales.SpaceRailJoin(cx) }, a.openRoomDirectory),
-	)
+		railBtn(
+			"space-rail-join",
+			lucide.Compass,
+			func() string { return locales.SpaceRailJoin(cx) },
+			a.openRoomDirectory,
+		),
+	}
 }
 
 // virtualSpaceRailButton wraps Home or DMs with its rail menu.
@@ -243,8 +260,12 @@ func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node
 					sp := item()
 					active := isSelected()
 					bg := core.Transparent
-					if sp.Kind != state.SpaceMatrix && active {
-						bg = p.Active
+					if sp.Kind != state.SpaceMatrix {
+						if active {
+							bg = p.Selection
+						} else {
+							bg = p.Hover
+						}
 					}
 					st := core.Style{
 						Width:          core.Pt(40),
@@ -254,12 +275,13 @@ func (a *App) spaceRailButton(cx *core.Scope, item func() state.Space) core.Node
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
 						Position:       core.Relative,
+						Cursor:         core.CursorPointer,
 					}
 					if !active {
 						if sp.Kind == state.SpaceMatrix {
 							st.Hover = &core.Style{Opacity: core.Alpha(0.9)}
 						} else {
-							st.Hover = &core.Style{Background: p.Hover}
+							st.Hover = &core.Style{Background: p.Active}
 						}
 					}
 					return st

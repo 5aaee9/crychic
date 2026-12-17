@@ -28,9 +28,17 @@ func TestCreateSpaceFromRail(t *testing.T) {
 				return "!space:example.org", nil
 			}
 			driver.Settle()
-			driver.Press("id:space-rail-add")
-			driver.Settle()
-			driver.Press("text:New Space")
+			// Home is selected (Selection background) and DMs is unselected (subtle Hover background).
+			if got := driver.Find("label:Home").Style.Background; got != app.roles().Selection {
+				t.Fatalf("selected Home background = %v, want %v", got, app.roles().Selection)
+			}
+			if got := driver.Find("label:Direct Messages").Style.Background; got != app.roles().Hover {
+				t.Fatalf("unselected DMs background = %v, want %v", got, app.roles().Hover)
+			}
+			if got := driver.Find("id:space-rail-join").Style.Background; got != core.Transparent {
+				t.Fatalf("space-rail-join background = %v, want transparent", got)
+			}
+			driver.Press("id:space-rail-create")
 			driver.Settle()
 			if n := len(driver.Query("role:dialog New Space >> role:switch")); n != 1 {
 				t.Fatalf("space form has %d switches, want only Anyone Can Join", n)
