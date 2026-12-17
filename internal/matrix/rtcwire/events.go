@@ -9,10 +9,8 @@ import (
 	"errors"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/tidwall/gjson"
-	"github.com/tidwall/sjson"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/msc"
@@ -21,14 +19,13 @@ import (
 // The m.call application from MSC4196 runs in a single slot per room.
 const (
 	ApplicationCall = "m.call"
-	// FIXME: MSC4196 says m.call#room, but matrix-js-sdk and Element Call only know m.call#ROOM.
+	// SpecSlot is the slot ID MSC4196 gives the m.call application.
+	SpecSlot = "m.call#room"
+	// ElementSlot is the slot ID matrix-js-sdk uses instead, which is only read.
 	// compat(element-call)
 	ElementSlot = "m.call#ROOM"
-	SpecSlot    = "m.call#room"
 
 	IntentAudio = "m.audio"
-	// ElementAudio is the intent matrix-js-sdk reads from m.call.intent.
-	ElementAudio = "audio"
 
 	SlotOpen   = "open"
 	SlotClosed = "closed"
@@ -76,8 +73,6 @@ type Application struct {
 	Type         string   `json:"type"`
 	Intent       string   `json:"intent,omitempty"`
 	Capabilities []string `json:"capabilities,omitempty"`
-	// CallIntent is the intent matrix-js-sdk reads (m.call.intent).
-	CallIntent string `json:"m.call.intent,omitempty"`
 }
 
 type SlotEncryption struct {
@@ -105,7 +100,7 @@ func (c Slot) OpenFor(app string, roomEncrypted bool) bool {
 type IdentityClaim struct {
 	ID         string `json:"id"`
 	Membership string `json:"membership"`
-	// user_id and device_id are not in MatrixRTC, but matrix-js-sdk rejects members without them.
+	// user_id and device_id are matrix-js-sdk additions that MatrixRTC does not define; they are only read.
 	UserID   id.UserID   `json:"user_id,omitempty"`
 	DeviceID id.DeviceID `json:"device_id,omitempty"`
 }
@@ -136,22 +131,8 @@ type Membership struct {
 	Application      *Application         `json:"application,omitempty"`
 	Transports       *Transports          `json:"transports,omitempty"`
 	LeaveReason      *LeaveReason         `json:"leave_reason,omitempty"`
-	// StickyKey is also written under MSC4354's unstable name, which matrix-js-sdk reads.
+	// StickyKey is also read under MSC4354's unstable name, which matrix-js-sdk writes.
 	StickyKey string `json:"sticky_key"`
-}
-
-func (c Membership) MarshalJSON() ([]byte, error) {
-	type wire Membership
-	return withUnstableStickyKey(wire(c), c.StickyKey)
-}
-
-// withUnstableStickyKey marshals v and adds key under MSC4354's unstable name.
-func withUnstableStickyKey(v any, key string) ([]byte, error) {
-	raw, err := json.Marshal(v)
-	if err != nil || key == "" {
-		return raw, err
-	}
-	return sjson.SetBytes(raw, msc.StickyKey.Unstable, key)
 }
 
 // unstableStickyKey reads the sticky key under MSC4354's unstable name.
@@ -242,26 +223,14 @@ type KeySender struct {
 	ClaimedDeviceID id.DeviceID `json:"claimed_device_id"`
 }
 
-// KeySession identifies the room-wide call in legacy io.element.call.encryption_keys messages.
-type KeySession struct {
-	Application string `json:"application"`
-	CallID      string `json:"call_id"`
-	Scope       string `json:"scope"`
-}
-
-// EncryptionKey is an m.rtc.encryption_key; Keys, Member, DeviceID, CallID,
-// SentTS, and Session are the older Element Call / js-sdk names.
+// EncryptionKey is an m.rtc.encryption_key. Member, and the keys and device_id
+// that ParseEncryptionKey reads, are matrix-js-sdk's names and are only read.
 // compat(element-call)
 type EncryptionKey struct {
-	RoomID   id.RoomID   `json:"room_id"`
-	MemberID string      `json:"member_id"`
-	MediaKey MediaKey    `json:"media_key"`
-	Keys     *MediaKey   `json:"keys,omitempty"`
-	Member   *KeySender  `json:"member,omitempty"`
-	DeviceID id.DeviceID `json:"device_id,omitempty"`
-	CallID   *string     `json:"call_id,omitempty"`
-	SentTS   int64       `json:"sent_ts,omitzero"`
-	Session  *KeySession `json:"session,omitempty"`
+	RoomID   id.RoomID  `json:"room_id"`
+	MemberID string     `json:"member_id"`
+	MediaKey MediaKey   `json:"media_key"`
+	Member   *KeySender `json:"member,omitempty"`
 }
 
 // Identity is the member ID that matrix-js-sdk derives for a device.
@@ -321,8 +290,8 @@ func ParseEncryptionKey(sender id.UserID, raw jsontext.Value) (EncryptionKey, bo
 	return c, c.MemberID != "" && c.MediaKey.Key != ""
 }
 
-// LiveKit is the MSC4195 transport type, and LiveKitLegacy the type the
-// reference implementations still publish.
+// LiveKit is the MSC4195 transport type, and LiveKitLegacy the type
+// matrix-js-sdk still publishes, which is only read.
 var (
 	LiveKit       = msc.LiveKitTransport.Stable
 	LiveKitLegacy = msc.LiveKitTransport.Unstable
@@ -330,26 +299,22 @@ var (
 
 // Join is a membership that publishes on the LiveKit SFU at url, unless url is
 // empty, and over full mesh from deviceID when fullMesh is set.
-func Join(slotID, memberID string, userID id.UserID, deviceID id.DeviceID, url, server string, fullMesh bool) Membership {
-	canSub := []string{LiveKit, LiveKitLegacy}
+func Join(slotID, memberID string, deviceID id.DeviceID, url, server string, fullMesh bool) Membership {
+	canSub := []string{LiveKit}
 	if fullMesh {
 		canSub = append(canSub, FullMesh)
 	}
 	t := &Transports{CanSubscribe: canSub}
 	if url != "" {
-		// Also publish the legacy livekit type: clients that only know it use the first transport.
-		t.Published = append(t.Published,
-			PublishedTransport{Type: LiveKit, URL: url, ServerName: server},
-			PublishedTransport{Type: LiveKitLegacy, URL: url, ServerName: server},
-		)
+		t.Published = append(t.Published, PublishedTransport{Type: LiveKit, URL: url, ServerName: server})
 	}
 	if fullMesh {
 		t.Published = append(t.Published, PublishedTransport{Type: FullMesh, DeviceID: deviceID})
 	}
 	return Membership{
 		SlotID:      slotID,
-		Member:      IdentityClaim{ID: memberID, Membership: Joined, UserID: userID, DeviceID: deviceID},
-		Application: &Application{Type: ApplicationCall, Intent: IntentAudio, CallIntent: ElementAudio, Capabilities: []string{msc.RenderAudio.WriteForm()}},
+		Member:      IdentityClaim{ID: memberID, Membership: Joined},
+		Application: &Application{Type: ApplicationCall, Intent: IntentAudio, Capabilities: []string{msc.RenderAudio.WriteForm()}},
 		Transports:  t,
 		StickyKey:   memberID,
 	}
@@ -364,41 +329,7 @@ func Leave(slotID, memberID, code string) Membership {
 	}
 }
 
-// MemberType follows the oldest participant. EC 0.30 still opens an unstable
-// slot, but consumes only stable membership events.
-func MemberType(first string) string {
-	if first == Unstable.Member {
-		return first
-	}
-	return Stable.Member
-}
-
-func KeyType(memberType, slot string) string {
-	if memberType == Stable.Member || slot == SpecSlot {
-		return Stable.EncryptionKey
-	}
-	return Unstable.EncryptionKey
-}
-
-func paddedBase64(b64 string) string {
-	unpadded := strings.TrimRight(b64, "=")
-	if rem := len(unpadded) % 4; rem != 0 {
-		return unpadded + strings.Repeat("=", 4-rem)
-	}
-	return unpadded
-}
-
-func NewEncryptionKey(kind string, room id.RoomID, member string, device id.DeviceID, key MediaKey) EncryptionKey {
-	c := EncryptionKey{RoomID: room, MemberID: member, MediaKey: key, Member: &KeySender{ClaimedDeviceID: device}}
-	if kind == Unstable.EncryptionKey {
-		legacyKey := MediaKey{Key: paddedBase64(key.Key), Index: key.Index}
-		emptyCallID := ""
-		c.Keys = &legacyKey
-		c.Member.ID = member
-		c.DeviceID = device
-		c.CallID = &emptyCallID
-		c.SentTS = time.Now().UnixMilli()
-		c.Session = &KeySession{Application: ApplicationCall, CallID: "", Scope: "m.room"}
-	}
-	return c
+// NewEncryptionKey shares key, the media key of member in room.
+func NewEncryptionKey(room id.RoomID, member string, key MediaKey) EncryptionKey {
+	return EncryptionKey{RoomID: room, MemberID: member, MediaKey: key}
 }

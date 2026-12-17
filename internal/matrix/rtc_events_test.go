@@ -7,7 +7,6 @@ import (
 	"crychic/internal/matrix/rtcwire"
 	"encoding/json/jsontext"
 
-	"encoding/json/v2"
 	"testing"
 	"time"
 
@@ -47,21 +46,6 @@ func TestRTCMemberElementCallCompat(t *testing.T) {
 	}
 	if _, ok := rtcwire.ParseMember(jsontext.Value(`{"slot_id":"m.call#ROOM","member":{"id":"m1","membership":"leave"},"sticky_key":"m1","msc4354_sticky_key":"m2"}`)); ok {
 		t.Error("conflicting sticky keys accepted")
-	}
-
-	c := &CallSession{slot: callSlotState{id: rtcwire.ElementSlot}, MemberID: "m1", UserID: "@me:x", DeviceID: "DEV", SFU: CallSFU{URL: "wss://sfu"}}
-	var got map[string]any
-	raw, _ := json.Marshal(c.joinContent())
-	_ = json.Unmarshal(raw, &got)
-	member := got["member"].(map[string]any)
-	app := got["application"].(map[string]any)
-	// matrix-js-sdk's checkRtcMembershipData requirements.
-	if got["slot_id"] != "m.call#ROOM" || member["user_id"] != "@me:x" || member["device_id"] != "DEV" ||
-		got["msc4354_sticky_key"] != "m1" || got["sticky_key"] != "m1" || app["m.call.intent"] != "audio" {
-		t.Errorf("join content %s", raw)
-	}
-	if back, ok := rtcwire.ParseMember(raw); !ok || !back.CanSubscribeLiveKit() {
-		t.Errorf("own join content does not parse: %s", raw)
 	}
 }
 

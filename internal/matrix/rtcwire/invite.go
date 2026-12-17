@@ -12,47 +12,29 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
-const (
-	Ring   = "ring"
-	Notify = "notification"
-)
+// Ring is the matrix-js-sdk notification type that rings.
+const Ring = "ring"
 
-// Invite carries both MSC4075 slot targeting and Element notification fields.
+// Invite is an MSC4075 invite. RelatesTo and NotificationType are
+// matrix-js-sdk notification fields and are only read.
 // compat(element-call)
 type Invite struct {
 	RelatesTo        *event.RelatesTo `json:"m.relates_to,omitempty"`
 	SlotID           string           `json:"slot_id,omitempty"`
-	SenderTS         int64            `json:"sender_ts"`
-	Lifetime         int64            `json:"lifetime"`
+	SenderTS         int64            `json:"sender_ts,omitzero"`
+	Lifetime         int64            `json:"lifetime,omitzero"`
 	Mentions         *event.Mentions  `json:"m.mentions,omitempty"`
 	StickyKey        string           `json:"sticky_key"`
-	NotificationType string           `json:"notification_type"`
-	CallIntent       string           `json:"m.call.intent,omitempty"`
+	NotificationType string           `json:"notification_type,omitempty"`
 }
 
+// NewInvite invites mentions to the call in slotID, or withdraws this
+// sender's invite when mentions is nil.
 func NewInvite(slotID string, mentions *event.Mentions, now time.Time) Invite {
-	c := Invite{
-		SenderTS: now.UnixMilli(), StickyKey: slotID,
-		NotificationType: Notify,
-	}
-	// FIXME: Ruma rejects key-only withdrawals. Replace the same sticky entry
-	// with an already expired, silent notification without any mentions.
 	if mentions == nil {
-		return c
+		return Invite{StickyKey: slotID}
 	}
-	c.SlotID = slotID
-	c.Mentions = mentions
-	c.Lifetime = (90 * time.Second).Milliseconds()
-	c.CallIntent = "audio"
-	if !mentions.Room {
-		c.NotificationType = Ring
-	}
-	return c
-}
-
-func (c Invite) MarshalJSON() ([]byte, error) {
-	type wire Invite
-	return withUnstableStickyKey(wire(c), c.StickyKey)
+	return Invite{SlotID: slotID, SenderTS: now.UnixMilli(), Lifetime: (90 * time.Second).Milliseconds(), Mentions: mentions, StickyKey: slotID}
 }
 
 func (c Invite) Withdrawn() bool {
@@ -107,11 +89,6 @@ func NewDecline(eventID id.EventID) Decline {
 		RelatesTo: event.RelatesTo{Type: event.RelReference, EventID: eventID},
 		StickyKey: string(eventID),
 	}
-}
-
-func (c Decline) MarshalJSON() ([]byte, error) {
-	type wire Decline
-	return withUnstableStickyKey(wire(c), c.StickyKey)
 }
 
 func ParseDecline(raw jsontext.Value) (Decline, bool) {

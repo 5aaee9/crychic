@@ -103,9 +103,9 @@ func (s *Service) withCallSlot(initial []*event.Event, encrypted bool) []*event.
 	}
 	content := &rtcwire.Slot{Status: rtcwire.SlotOpen, Application: &rtcwire.Application{Type: rtcwire.ApplicationCall}}
 	if encrypted {
-		content.Encryption = &rtcwire.SlotEncryption{Type: rtcwire.Unstable.PerMember}
+		content.Encryption = &rtcwire.SlotEncryption{Type: rtcwire.Stable.PerMember}
 	}
-	return append(initial, stateEvent(event.Type{Type: rtcwire.Unstable.Slot, Class: event.StateEventType}, rtcwire.ElementSlot, content))
+	return append(initial, stateEvent(event.Type{Type: rtcwire.Stable.Slot, Class: event.StateEventType}, rtcwire.SpecSlot, content))
 }
 
 func stateEvent(typ event.Type, stateKey string, content any) *event.Event {

@@ -189,14 +189,6 @@ func (s *Service) InviteToCall(ctx context.Context, c *CallSession) error {
 
 func (s *Service) sendCallNotification(ctx context.Context, c *CallSession, mentions *event.Mentions) error {
 	content := rtcwire.NewInvite(c.slot.id, mentions, time.Now())
-	if mentions != nil {
-		c.mu.Lock()
-		parent := c.memberEvent
-		c.mu.Unlock()
-		if parent != "" {
-			content.RelatesTo = &event.RelatesTo{Type: event.RelReference, EventID: parent}
-		}
-	}
 	return s.sendCallAction(ctx, c.RoomID, rtcwire.InviteType, &content)
 }
 

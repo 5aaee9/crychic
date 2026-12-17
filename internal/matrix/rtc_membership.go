@@ -68,15 +68,14 @@ type callSignaler interface {
 
 // CallSession is this device's membership in a room's call.
 type CallSession struct {
-	memberEvent id.EventID
-	SlotClosed  chan struct{}
-	closedOnce  sync.Once
-	slot        callSlotState
-	RoomID      id.RoomID
-	MemberID    string
-	UserID      id.UserID
-	DeviceID    id.DeviceID
-	SFU         CallSFU
+	SlotClosed chan struct{}
+	closedOnce sync.Once
+	slot       callSlotState
+	RoomID     id.RoomID
+	MemberID   string
+	UserID     id.UserID
+	DeviceID   id.DeviceID
+	SFU        CallSFU
 	// FullMesh is set when this device publishes over MSC4575 full mesh.
 	FullMesh bool
 	// FullMeshRelayOnly forces full mesh peer connections through TURN relays.
@@ -107,7 +106,7 @@ const (
 )
 
 func (c *CallSession) joinContent() rtcwire.Membership {
-	return rtcwire.Join(c.slot.id, c.MemberID, c.UserID, c.DeviceID, c.SFU.URL, c.SFU.ServerName, c.FullMesh)
+	return rtcwire.Join(c.slot.id, c.MemberID, c.DeviceID, c.SFU.URL, c.SFU.ServerName, c.FullMesh)
 }
 func (c *CallSession) leaveContent(code string) rtcwire.Membership {
 	return rtcwire.Leave(c.slot.id, c.MemberID, code)
@@ -356,7 +355,7 @@ func (s *Service) BeginCallWithRoute(ctx context.Context, roomID id.RoomID, rout
 		}
 	}
 	if !slot.open {
-		slot = callSlotState{id: rtcwire.ElementSlot, eventType: rtcwire.Unstable.Slot, exists: true, open: true}
+		slot = callSlotState{id: rtcwire.SpecSlot, eventType: rtcwire.Stable.Slot, exists: true, open: true}
 		if err := s.openCallSlot(ctx, roomID, encrypted); err != nil {
 			return nil, err
 		}
@@ -377,11 +376,7 @@ func (s *Service) BeginCallWithRoute(ctx context.Context, roomID id.RoomID, rout
 		maxDelay: sup.Delayed.MaxDelay,
 		now:      time.Now,
 	}
-	memberType := rtcwire.Stable.Member
-	if len(members) > 0 {
-		memberType = rtcwire.MemberType(members[0].Event.Type)
-	}
-	c.sig = serviceSignaler{s: s, memberType: memberType, delayed: sup.Delayed.API, session: c}
+	c.sig = serviceSignaler{s: s, delayed: sup.Delayed.API}
 	s.callMu.Lock()
 	defer s.callMu.Unlock()
 	if s.call != nil {
@@ -477,11 +472,11 @@ func (s *Service) ActiveCall() *CallSession {
 
 // CanEnableCalls reports whether the user may turn calls on in roomID.
 func (s *Service) CanEnableCalls(ctx context.Context, roomID id.RoomID) bool {
-	return s.canSendState(ctx, roomID, event.Type{Type: rtcwire.Unstable.Slot, Class: event.StateEventType})
+	return s.canSendState(ctx, roomID, event.Type{Type: rtcwire.Stable.Slot, Class: event.StateEventType})
 }
 
 func (s *Service) openCallSlot(ctx context.Context, roomID id.RoomID, encrypted bool) error {
-	types := rtcwire.Unstable
+	types := rtcwire.Stable
 	slotType := event.Type{Type: types.Slot, Class: event.StateEventType}
 	if !s.canSendState(ctx, roomID, slotType) {
 		return ErrCallsNotEnabled
@@ -490,7 +485,7 @@ func (s *Service) openCallSlot(ctx context.Context, roomID id.RoomID, encrypted 
 	if encrypted {
 		content.Encryption = &rtcwire.SlotEncryption{Type: types.PerMember}
 	}
-	_, err := s.client.Client.SendStateEvent(ctx, roomID, slotType, rtcwire.ElementSlot, &content)
+	_, err := s.client.Client.SendStateEvent(ctx, roomID, slotType, rtcwire.SpecSlot, &content)
 	return err
 }
 
@@ -536,23 +531,17 @@ func (s *Service) CallToken(ctx context.Context, c *CallSession, sfu CallSFU) (s
 }
 
 type serviceSignaler struct {
-	session    *CallSession
-	memberType string
-	s          *Service
-
+	s       *Service
 	delayed DelayedEventsAPI
 }
 
 func (g serviceSignaler) sendMember(ctx context.Context, roomID id.RoomID, content rtcwire.Membership) error {
-	eventID, err := g.s.SendStickyEvent(ctx, roomID, g.memberType, &content, callMemberSticky)
-	if err == nil && content.Member.Membership == rtcwire.Joined {
-		g.session.memberEvent = eventID
-	}
+	_, err := g.s.SendStickyEvent(ctx, roomID, rtcwire.Stable.Member, &content, callMemberSticky)
 	return err
 }
 
 func (g serviceSignaler) scheduleLeave(ctx context.Context, roomID id.RoomID, content rtcwire.Membership, delay time.Duration) (id.DelayID, error) {
-	evtType, payload, err := g.s.encryptForRoom(ctx, roomID, event.Type{Type: g.memberType, Class: event.MessageEventType}, &content)
+	evtType, payload, err := g.s.encryptForRoom(ctx, roomID, event.Type{Type: rtcwire.Stable.Member, Class: event.MessageEventType}, &content)
 	if err != nil {
 		return "", err
 	}

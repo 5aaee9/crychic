@@ -279,7 +279,8 @@ var ErrNoCallKeyRecipients = errors.New("no call member devices to share the key
 // SendCallKey sends only to authenticated devices of this session's members.
 func (s *Service) SendCallKey(ctx context.Context, c *CallSession, key []byte, index int) error {
 	mediaKey := rtcwire.MediaKey{Key: base64.RawStdEncoding.EncodeToString(key), Index: index}
-	batches := make(map[string]*mautrix.ReqSendToDevice)
+	batch := &mautrix.ReqSendToDevice{Messages: map[id.UserID]map[id.DeviceID]*event.Content{}}
+	recipients := 0
 	for _, m := range s.rtc.get(c.RoomID) {
 		if m.Content.SlotID != c.slot.id || m.Content.Member.ID == c.MemberID {
 			continue
@@ -301,33 +302,21 @@ func (s *Service) SendCallKey(ctx context.Context, c *CallSession, key []byte, i
 			s.log.Warn().Stringer("room_id", c.RoomID).Stringer("user_id", m.Event.Sender).Str("member_id", m.Content.Member.ID).Str("reason", "device_id_mismatch").Msg("Skipping call key recipient")
 			continue
 		}
-		kind := rtcwire.KeyType(m.Event.Type, m.Content.SlotID)
-		if batches[kind] == nil {
-			batches[kind] = &mautrix.ReqSendToDevice{Messages: map[id.UserID]map[id.DeviceID]*event.Content{}}
+		if batch.Messages[d.UserID] == nil {
+			batch.Messages[d.UserID] = map[id.DeviceID]*event.Content{}
 		}
-		messages := batches[kind].Messages
-		if messages[d.UserID] == nil {
-			messages[d.UserID] = map[id.DeviceID]*event.Content{}
-		}
-		content := rtcwire.NewEncryptionKey(kind, c.RoomID, c.MemberID, c.DeviceID, mediaKey)
-		messages[d.UserID][d.DeviceID] = &event.Content{Parsed: &content}
+		content := rtcwire.NewEncryptionKey(c.RoomID, c.MemberID, mediaKey)
+		batch.Messages[d.UserID][d.DeviceID] = &event.Content{Parsed: &content}
+		recipients++
 	}
-	if len(batches) == 0 {
+	if recipients == 0 {
 		return ErrNoCallKeyRecipients
 	}
-	var result error
-	for kind, batch := range batches {
-		recipients := 0
-		for _, devs := range batch.Messages {
-			recipients += len(devs)
-		}
-		_, err := s.client.SendToDevice(ctx, event.Type{Type: kind, Class: event.ToDeviceEventType}, batch, true)
-		if err != nil {
-			s.log.Warn().Err(err).Stringer("room_id", c.RoomID).Str("event_type", kind).Int("key_index", index).Int("recipients", recipients).Msg("Failed to send call media key to-device")
-		} else {
-			s.log.Info().Stringer("room_id", c.RoomID).Str("event_type", kind).Int("key_index", index).Int("recipients", recipients).Msg("Sent call media key to-device")
-		}
-		result = errors.Join(result, err)
+	_, err := s.client.SendToDevice(ctx, event.Type{Type: rtcwire.Stable.EncryptionKey, Class: event.ToDeviceEventType}, batch, true)
+	if err != nil {
+		s.log.Warn().Err(err).Stringer("room_id", c.RoomID).Int("key_index", index).Int("recipients", recipients).Msg("Failed to send call media key to-device")
+		return err
 	}
-	return result
+	s.log.Info().Stringer("room_id", c.RoomID).Int("key_index", index).Int("recipients", recipients).Msg("Sent call media key to-device")
+	return nil
 }

@@ -14,25 +14,21 @@ import (
 )
 
 func TestInvite(t *testing.T) {
-	for _, tc := range []struct {
-		mentions *event.Mentions
-		kind     string
-		lifetime int64
-	}{
-		{&event.Mentions{UserIDs: []id.UserID{"@a:x"}}, "ring", 90000},
-		{&event.Mentions{Room: true}, "notification", 90000},
-		{nil, "notification", 0},
-	} {
-		raw, err := json.Marshal(NewInvite("slot", tc.mentions, time.UnixMilli(123)))
+	for _, mentions := range []*event.Mentions{{UserIDs: []id.UserID{"@a:x"}}, {Room: true}} {
+		raw, err := json.Marshal(NewInvite("slot", mentions, time.UnixMilli(123)))
 		if err != nil {
 			t.Fatal(err)
 		}
 		c, ok := ParseInvite(raw)
-		if !ok || c.NotificationType != tc.kind || c.Lifetime != tc.lifetime || c.SenderTS != 123 || c.Withdrawn() != (tc.mentions == nil) || !bytes.Contains(raw, []byte(`"msc4354_sticky_key":"slot"`)) {
-			t.Errorf("unexpected notification: %s", raw)
+		if !ok || c.SlotID != "slot" || c.Lifetime != 90000 || c.SenderTS != 123 || c.Withdrawn() || bytes.Contains(raw, []byte("msc4354_sticky_key")) || bytes.Contains(raw, []byte("notification_type")) {
+			t.Errorf("unexpected invite: %s", raw)
 		}
 	}
-	if c, ok := ParseInvite([]byte(`{"sticky_key":"slot"}`)); !ok || !c.Withdrawn() {
+	raw, _ := json.Marshal(NewInvite("slot", nil, time.UnixMilli(123)))
+	if string(raw) != `{"sticky_key":"slot"}` {
+		t.Errorf("withdrawal = %s, want key only", raw)
+	}
+	if c, ok := ParseInvite(raw); !ok || !c.Withdrawn() {
 		t.Error("key-only withdrawal rejected")
 	}
 }

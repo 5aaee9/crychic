@@ -4,6 +4,7 @@
 package rtcwire
 
 import (
+	"bytes"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"maunium.net/go/mautrix/event"
@@ -19,18 +20,41 @@ func TestElementSticky2025(t *testing.T) {
 	}
 }
 
-func TestLegacyEncryptionKeyFields(t *testing.T) {
-	msg := NewEncryptionKey(Unstable.EncryptionKey, "!r:x", "@a:x:DEV", "DEV", MediaKey{Key: "AQIDBA", Index: 2})
-	if msg.Keys == nil || msg.Keys.Key != "AQIDBA==" || msg.DeviceID != "DEV" || msg.CallID == nil || *msg.CallID != "" || msg.Session == nil || msg.Session.Application != ApplicationCall {
-		t.Fatalf("legacy key: %+v", msg)
-	}
-	raw, err := json.Marshal(msg)
+func TestJoinWritesOnlyMatrixRTC(t *testing.T) {
+	raw, err := json.Marshal(Join(SpecSlot, "m", "DEV", "wss://sfu", "", false))
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, field := range []string{"msc4354_sticky_key", "user_id", "device_id", "m.call.intent", `"livekit"`} {
+		if bytes.Contains(raw, []byte(field)) {
+			t.Errorf("join writes %s: %s", field, raw)
+		}
+	}
+	if c, ok := ParseMember(raw); !ok || c.StickyKey != "m" || !c.CanSubscribeLiveKit() {
+		t.Fatalf("join does not parse: %s", raw)
+	}
+}
+
+func TestEncryptionKeyWire(t *testing.T) {
+	key := NewEncryptionKey("!r:x", "m", MediaKey{Key: "AQIDBA", Index: 2})
+	raw, err := json.Marshal(&event.Content{Parsed: &key})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields map[string]jsontext.Value
+	if err := json.Unmarshal(raw, &fields); err != nil || len(fields) != 3 {
+		t.Fatalf("fields outside m.rtc.encryption_key: %s", raw)
+	}
 	got, ok := ParseEncryptionKey("@a:x", raw)
-	if !ok || got.MemberID != "@a:x:DEV" || got.MediaKey.Index != 2 {
+	if !ok || got.MemberID != "m" || got.MediaKey != (MediaKey{Key: "AQIDBA", Index: 2}) {
 		t.Fatalf("roundtrip: %+v %v", got, ok)
+	}
+}
+
+func TestElementEncryptionKey(t *testing.T) {
+	c, ok := ParseEncryptionKey("@a:x", []byte(`{"room_id":"!r:x","device_id":"DEV","keys":{"key":"AQIDBA==","index":2},"member":{"id":"@a:x:DEV","claimed_device_id":"DEV"},"call_id":"","sent_ts":1}`))
+	if !ok || c.MemberID != "@a:x:DEV" || c.MediaKey.Index != 2 || c.Member.ClaimedDeviceID != "DEV" {
+		t.Fatalf("element key: %+v %v", c, ok)
 	}
 }
 
@@ -41,17 +65,7 @@ func TestPreStickyKeyHistory(t *testing.T) {
 	}
 }
 
-func TestMemberAndKeyDialects(t *testing.T) {
-	for _, tc := range []struct{ first, slot, member, key string }{
-		{"", ElementSlot, Stable.Member, Stable.EncryptionKey},
-		{Unstable.Member, ElementSlot, Unstable.Member, Unstable.EncryptionKey},
-		{Stable.Member, ElementSlot, Stable.Member, Stable.EncryptionKey},
-		{Unstable.Member, SpecSlot, Unstable.Member, Stable.EncryptionKey},
-	} {
-		if MemberType(tc.first) != tc.member || KeyType(tc.member, tc.slot) != tc.key {
-			t.Errorf("wrong dialect for %+v", tc)
-		}
-	}
+func TestConflictingEncryptionKeys(t *testing.T) {
 	for _, raw := range []string{
 		`{"room_id":"!r:x","member_id":"m","media_key":{"key":"a"}}`,
 		`{"room_id":"!r:x","member_id":"m","member":{"id":"other"},"media_key":{"key":"a","index":1}}`,
@@ -60,28 +74,5 @@ func TestMemberAndKeyDialects(t *testing.T) {
 		if _, ok := ParseEncryptionKey("@a:x", []byte(raw)); ok {
 			t.Errorf("accepted conflicting key: %s", raw)
 		}
-	}
-}
-
-func TestEncryptionKeyWireTimestamp(t *testing.T) {
-	for _, kind := range []string{Stable.EncryptionKey, Unstable.EncryptionKey} {
-		t.Run(kind, func(t *testing.T) {
-			key := NewEncryptionKey(kind, "!r:x", "m", "DEV", MediaKey{Key: "AQIDBA", Index: 0})
-			raw, err := json.Marshal(&event.Content{Parsed: &key})
-			if err != nil {
-				t.Fatal(err)
-			}
-			var fields map[string]jsontext.Value
-			if err := json.Unmarshal(raw, &fields); err != nil {
-				t.Fatal(err)
-			}
-			ts, present := fields["sent_ts"]
-			if kind == Stable.EncryptionKey && present {
-				t.Fatalf("stable key contains legacy timestamp: %s", raw)
-			}
-			if kind == Unstable.EncryptionKey && (!present || string(ts) == "0") {
-				t.Fatalf("legacy key missing timestamp: %s", raw)
-			}
-		})
 	}
 }

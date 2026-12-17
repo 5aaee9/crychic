@@ -5,7 +5,6 @@ package matrix
 
 import (
 	"context"
-	"crychic/internal/matrix/rtcwire"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -179,7 +178,7 @@ func TestCreateRoomOpensCallSlot(t *testing.T) {
 		public, encrypted bool
 		want              string
 	}{
-		{false, true, `{"status":"open","application":{"type":"m.call"},"encryption":{"type":"org.matrix.msc4143.per_member"}}`},
+		{false, true, `{"status":"open","application":{"type":"m.call"},"encryption":{"type":"m.per_member"}}`},
 		{false, false, `{"status":"open","application":{"type":"m.call"}}`},
 		{true, false, ""},
 	} {
@@ -200,7 +199,7 @@ func TestCreateRoomOpensCallSlot(t *testing.T) {
 		}
 		var got string
 		for _, st := range request.InitialState {
-			if st.Type == "org.matrix.msc4143.rtc.slot" && st.StateKey == rtcwire.ElementSlot {
+			if st.Type == "m.rtc.slot" && st.StateKey == "m.call#room" {
 				got = string(st.Content)
 			}
 		}

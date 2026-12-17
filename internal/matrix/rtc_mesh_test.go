@@ -98,7 +98,7 @@ func runBeginCallMeshFixture(t *testing.T, f beginCallMeshFixture) (*CallSession
 	if f.peerHasSFU {
 		peerSFUURL = "wss://sfu.example"
 	}
-	raw, err := json.Marshal(rtcwire.Join(rtcwire.ElementSlot, "alice-member", caller, "ALICE", peerSFUURL, "", !f.peerNoMesh))
+	raw, err := json.Marshal(rtcwire.Join(rtcwire.ElementSlot, "alice-member", "ALICE", peerSFUURL, "", !f.peerNoMesh))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -221,7 +221,7 @@ func meshMessage(c *CallSession, from string) rtcwire.MeshMessage {
 func TestAcceptMeshChecksSession(t *testing.T) {
 	s, c := meshTestService(t)
 	ctx := t.Context()
-	raw, _ := json.Marshal(rtcwire.Join(c.slot.id, "bob-member", "@bob:x", "BOB", "", "", true))
+	raw, _ := json.Marshal(rtcwire.Join(c.slot.id, "bob-member", "BOB", "", "", true))
 	var bob rtcwire.Membership
 	if err := json.Unmarshal(raw, &bob); err != nil {
 		t.Fatal(err)
