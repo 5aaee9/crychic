@@ -194,6 +194,38 @@ func (h *HiClient) maybeDiscardOutboundSession(ctx context.Context, newMembershi
 	return true
 }
 
+// maybeDiscardOutboundSessionForHistory drops the room's outbound megolm
+// session when evt, an m.room.history_visibility event, disagrees with the
+// session's shared_history flag. Keys of a session are shared with later
+// members (MSC3061) according to that flag, so a session must not outlive a
+// change of it. A session without the flag is dropped too, since it cannot be
+// checked.
+func (h *HiClient) maybeDiscardOutboundSessionForHistory(ctx context.Context, evt *event.Event) bool {
+	log := zerolog.Ctx(ctx).With().Stringer("room_id", evt.RoomID).Logger()
+	session, err := h.CryptoStore.GetOutboundGroupSession(ctx, evt.RoomID)
+	if err != nil {
+		log.Warn().Err(err).Msg("Failed to get outbound group session to check history visibility")
+		return false
+	} else if session == nil {
+		return false
+	}
+	visibility := event.HistoryVisibility(gjson.GetBytes(evt.Content.VeryRaw, "history_visibility").Str)
+	shared := visibility.SharedHistory()
+	if session.SharedHistory != nil && *session.SharedHistory == shared {
+		return false
+	}
+	log.Debug().
+		Any("prev_shared_history", session.SharedHistory).
+		Stringer("new_history_visibility", visibility).
+		Msg("History visibility changed, invalidating group session in room")
+	err = h.CryptoStore.RemoveOutboundGroupSession(ctx, evt.RoomID)
+	if err != nil {
+		log.Warn().Err(err).Msg("Failed to invalidate outbound group session")
+		return false
+	}
+	return true
+}
+
 func (h *HiClient) postProcessSyncResponse(ctx context.Context, resp *mautrix.RespSync, since string) {
 	syncCtx, ok := ctx.Value(syncContextKey).(*syncContext)
 	if h.syncCryptoEnabled() {
@@ -1196,6 +1228,12 @@ func (h *HiClient) processStateAndTimeline(
 					if evt.GetStateKey() == h.Account.UserID.String() {
 						go h.maybeUpdateOwnProfile(evt.Content.VeryRaw)
 					}
+				}
+			} else if evt.Type == event.StateHistoryVisibility && evt.GetStateKey() == "" {
+				// Like memberships, a change in the timeline counts even when
+				// a later event changed it back.
+				if !megolmSessionDiscarded && room.EncryptionEvent != nil {
+					megolmSessionDiscarded = h.maybeDiscardOutboundSessionForHistory(ctx, evt)
 				}
 			} else if evt.Type == event.StateElementFunctionalMembers && isCurrentState {
 				heroesChanged = true
