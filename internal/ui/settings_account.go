@@ -31,69 +31,108 @@ func (s *settingsState) refreshAccountTab() {
 func (s *settingsState) accountPage(cx *core.Scope) core.Node {
 	a := s.app
 	acc := a.account
-	return core.View{
-		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
-		Children: []core.Node{
-			core.Show{
-				When: func() bool { return acc.loading.Get() && a.accountVia() == nil },
-				Then: func(cx *core.Scope) core.Node {
-					return core.View{
-						Style: core.Style{Padding: core.All(32), AlignItems: core.AlignCenter},
-						Children: []core.Node{
-							nsui.Spinner{Size: 22, LineWidth: 2.5, Tint: func() core.Color { return a.roles().Accent }},
-						},
-					}
+	return core.Show{
+		When: a.isGuestAccount,
+		Then: func(cx *core.Scope) core.Node {
+			return core.View{
+				Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
+				Children: []core.Node{
+					a.adwPreferencesGroupFunc(cx, nil, nil,
+						withTestID(
+							a.adwActionRowFunc(
+								cx,
+								func() string { return locales.GuestUpgradeTitle(cx) },
+								func() string { return locales.GuestAccountRowSubtitle(cx) },
+								a.adwCompactButton(cx, func() string { return locales.GuestUpgradeAction(cx) }, adwButtonSuggested, func() {
+									a.guestUpgradeOpen.Set(true)
+								}),
+								func() { a.guestUpgradeOpen.Set(true) },
+							),
+							"settings-guest-upgrade-row",
+						),
+						withTestID(
+							a.adwActionRowFunc(
+								cx,
+								func() string { return locales.SettingsTabServer(cx) },
+								func() string { return s.accountSnapshot().UserID.Homeserver() },
+								adwRowTrailingIcon(core.Icon{
+									SVG:       lucide.ChevronRight(),
+									StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: a.roles().TextSecondary} },
+								}),
+								func() { s.pushSubpage("server") },
+							),
+							"settings-server-row",
+						),
+					),
 				},
-			},
-			core.Show{
-				When: func() bool { return acc.err.Get() != "" },
-				Then: func(cx *core.Scope) core.Node {
-					return core.Text{
-						ContentFunc: acc.err.Get,
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.roles().Danger}
-						},
-					}
-				},
-			},
-			a.adwPreferencesGroupFunc(cx, nil, nil,
-				withTestID(
-					a.adwActionRowFunc(
-						cx,
-						func() string { return locales.SettingsTabDevices(cx) },
-						func() string {
-							if list := a.ownDevices.list.Get(); list != nil {
-								return locales.SettingsDevicesInactiveCount(cx, len(*list))
+			}
+		},
+		Else: func(cx *core.Scope) core.Node {
+			return core.View{
+				Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
+				Children: []core.Node{
+					core.Show{
+						When: func() bool { return acc.loading.Get() && a.accountVia() == nil },
+						Then: func(cx *core.Scope) core.Node {
+							return core.View{
+								Style: core.Style{Padding: core.All(32), AlignItems: core.AlignCenter},
+								Children: []core.Node{
+									nsui.Spinner{Size: 22, LineWidth: 2.5, Tint: func() core.Color { return a.roles().Accent }},
+								},
 							}
-							return ""
 						},
-						adwRowTrailingIcon(core.Icon{
-							SVG:       lucide.ChevronRight(),
-							StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: a.roles().TextSecondary} },
-						}),
-						func() { s.pushSubpage("devices") },
+					},
+					core.Show{
+						When: func() bool { return acc.err.Get() != "" },
+						Then: func(cx *core.Scope) core.Node {
+							return core.Text{
+								ContentFunc: acc.err.Get,
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: 13, Color: a.roles().Danger}
+								},
+							}
+						},
+					},
+					a.adwPreferencesGroupFunc(cx, nil, nil,
+						withTestID(
+							a.adwActionRowFunc(
+								cx,
+								func() string { return locales.SettingsTabDevices(cx) },
+								func() string {
+									if list := a.ownDevices.list.Get(); list != nil {
+										return locales.SettingsDevicesInactiveCount(cx, len(*list))
+									}
+									return ""
+								},
+								adwRowTrailingIcon(core.Icon{
+									SVG:       lucide.ChevronRight(),
+									StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: a.roles().TextSecondary} },
+								}),
+								func() { s.pushSubpage("devices") },
+							),
+							"settings-devices-row",
+						),
+						withTestID(
+							a.adwActionRowFunc(
+								cx,
+								func() string { return locales.SettingsTabServer(cx) },
+								func() string { return s.accountSnapshot().UserID.Homeserver() },
+								adwRowTrailingIcon(core.Icon{
+									SVG:       lucide.ChevronRight(),
+									StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: a.roles().TextSecondary} },
+								}),
+								func() { s.pushSubpage("server") },
+							),
+							"settings-server-row",
+						),
 					),
-					"settings-devices-row",
-				),
-				withTestID(
-					a.adwActionRowFunc(
-						cx,
-						func() string { return locales.SettingsTabServer(cx) },
-						func() string { return s.accountSnapshot().UserID.Homeserver() },
-						adwRowTrailingIcon(core.Icon{
-							SVG:       lucide.ChevronRight(),
-							StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: a.roles().TextSecondary} },
-						}),
-						func() { s.pushSubpage("server") },
-					),
-					"settings-server-row",
-				),
-			),
-			a.accountPageGroup(cx),
-			a.passwordGroup(cx),
-			a.threePIDGroups(cx),
-			a.logoutAllGroup(cx),
-			a.deactivateGroup(cx),
+					a.accountPageGroup(cx),
+					a.passwordGroup(cx),
+					a.threePIDGroups(cx),
+					a.logoutAllGroup(cx),
+					a.deactivateGroup(cx),
+				},
+			}
 		},
 	}
 }

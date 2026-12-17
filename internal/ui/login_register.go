@@ -33,6 +33,7 @@ type loginAuthService interface {
 	RegisterBrowser(ctx context.Context, info *matrix.LoginInfo, copyFn func(acceptLang string) matrix.AuthCallbackCopy, openURL func(string)) error
 	CheckUsernameAvailable(ctx context.Context, homeserverURL, username string) error
 	Register(ctx context.Context, req matrix.RegisterRequest) error
+	RegisterGuest(ctx context.Context, homeserverURL string) error
 	Verify(ctx context.Context, recoveryKey string) error
 }
 

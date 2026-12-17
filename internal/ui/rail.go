@@ -133,9 +133,14 @@ func (a *App) spaceRailAddMenu(cx *core.Scope) core.Node {
 				},
 			},
 		},
-		a.adwContextMenuItemFunc(lucide.FolderPlus, func() string { return locales.CreateSpaceTitle(cx) }, func() {
-			a.openCreateRoom(createRoomTarget{Space: true})
-		}),
+		core.Show{
+			When: func() bool { return !a.isGuestAccount() },
+			Then: func(cx *core.Scope) core.Node {
+				return a.adwContextMenuItemFunc(lucide.FolderPlus, func() string { return locales.CreateSpaceTitle(cx) }, func() {
+					a.openCreateRoom(createRoomTarget{Space: true})
+				})
+			},
+		},
 		a.adwContextMenuItemFunc(lucide.Compass, func() string { return locales.SpaceRailJoin(cx) }, a.openRoomDirectory),
 	)
 }

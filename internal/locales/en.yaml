@@ -415,6 +415,17 @@ loginPassword: Password
 loginLogIn: Log In
 loginCreateAccount: Create Account
 loginLogInInstead: Log In Instead
+loginContinueAsGuest: Continue as Guest
+loginGuestSignedIn: Signed in as guest
+guestBadge: Guest
+guestBannerMessage: You are browsing as a guest. Some features are unavailable.
+guestUpgradeAction: Upgrade Account
+guestUpgradeTitle: Upgrade Guest Account
+guestUpgradeSubtitle: "Choose a username and password on {server} to keep your rooms and unlock all features."
+guestUpgradeConfirmPassword: Confirm Password
+guestUpgradePasswordMismatch: Passwords do not match.
+guestUpgradeSuccess: Account upgraded.
+guestAccountRowSubtitle: Upgrade to keep your rooms and unlock encryption, profile editing, and room creation.
 registerCreateAccountOn: "Create Account on {server}"
 registerContinueInBrowser: Create Account in Browser
 registerAccountCreated: Account created
@@ -1402,6 +1413,9 @@ errUsernameExclusive: This username is reserved
 errRegisterRateLimited: Too many requests. Try again later.
 errRegisterTokenRequired: Enter a registration token.
 errRegisterNoSupportedFlow: This homeserver requires a registration step that cannot be completed here.
+errGuestAccessForbidden: Guest accounts cannot perform this action.
+errGuestRegistrationUnsupported: This homeserver does not allow guest access.
+errNotGuestAccount: This account is already registered.
 errLoginTokenUnavailable: This account cannot create login codes.
 errLoginTokenRateLimited: Too many codes requested. Try again later.
 errLoginTokenInvalid: This code is wrong, already used, or expired.

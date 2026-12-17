@@ -1134,6 +1134,12 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.ErrRegisterTokenRequired()
 	case errors.Is(err, matrix.ErrRegisterNoSupportedFlow):
 		return msgs.ErrRegisterNoSupportedFlow()
+	case matrix.IsGuestAccessForbidden(err):
+		return msgs.ErrGuestAccessForbidden()
+	case errors.Is(err, matrix.ErrGuestRegistrationUnsupported):
+		return msgs.ErrGuestRegistrationUnsupported()
+	case errors.Is(err, matrix.ErrNotGuestAccount):
+		return msgs.ErrNotGuestAccount()
 	case errors.Is(err, matrix.ErrRoomNameRequired):
 		return msgs.CreateRoomNameRequired()
 	case errors.Is(err, matrix.ErrRoomCreationUncertain):

@@ -303,6 +303,17 @@ loginPassword: 密碼
 loginLogIn: 登入
 loginCreateAccount: 建立賬號
 loginLogInInstead: 改為登入
+loginContinueAsGuest: 以訪客身分繼續
+loginGuestSignedIn: 已以訪客身分登入
+guestBadge: 訪客
+guestBannerMessage: 目前為訪客模式，部分功能無法使用。
+guestUpgradeAction: 升級為正式賬號
+guestUpgradeTitle: 升級訪客賬號
+guestUpgradeSubtitle: "在 {server} 上設定使用者名稱與密碼，以保留已加入的房間並解鎖全部功能。"
+guestUpgradeConfirmPassword: 確認密碼
+guestUpgradePasswordMismatch: 兩次輸入的密碼不一致。
+guestUpgradeSuccess: 已升級為正式賬號。
+guestAccountRowSubtitle: 升級後可保留目前房間，並解鎖加密、個人資料編輯與建立房間等功能。
 registerCreateAccountOn: "在 {server} 建立賬號"
 registerContinueInBrowser: 在瀏覽器中建立賬號
 registerAccountCreated: 賬號已建立
@@ -1244,6 +1255,9 @@ errUsernameExclusive: 該使用者名稱已被保留
 errRegisterRateLimited: 請求過於頻繁，請稍後重試。
 errRegisterTokenRequired: 請輸入註冊令牌。
 errRegisterNoSupportedFlow: 此主伺服器需要無法在此完成的註冊步驟。
+errGuestAccessForbidden: 訪客賬號無法執行此操作。
+errGuestRegistrationUnsupported: 此主伺服器不允許訪客存取。
+errNotGuestAccount: 目前賬號已是正式賬號。
 errLoginTokenUnavailable: 此賬號無法建立登入碼。
 errLoginTokenRateLimited: 請求登入碼過於頻繁，請稍後重試。
 errLoginTokenInvalid: 登入碼有誤、已使用或已過期。

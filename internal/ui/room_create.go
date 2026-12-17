@@ -30,6 +30,9 @@ type createRoomTarget struct {
 // creation is running or waiting to be opened, the dialog shows that one
 // instead, so its outcome is not lost.
 func (a *App) openCreateRoom(target createRoomTarget) {
+	if a.isGuestAccount() {
+		return
+	}
 	if !a.createRoomPending.GetUntracked() && a.createRoomTarget.GetUntracked() != target {
 		a.createRoomTarget.Set(target)
 	}
@@ -57,28 +60,33 @@ func (a *App) sidebarAddButton(cx *core.Scope) core.Node {
 		return sid
 	})
 	return core.Show{
-		When: func() bool { return space.Get() != "" },
+		When: func() bool { return !a.isGuestAccount() },
 		Then: func(cx *core.Scope) core.Node {
-			label := func() string { return locales.SidebarAddToSpace(cx) }
-			in := func(target createRoomTarget) func() {
-				return func() {
-					target.Parent = core.Untracked(cx, space.Get)
-					a.openCreateRoom(target)
-				}
+			return core.Show{
+				When: func() bool { return space.Get() != "" },
+				Then: func(cx *core.Scope) core.Node {
+					label := func() string { return locales.SidebarAddToSpace(cx) }
+					in := func(target createRoomTarget) func() {
+						return func() {
+							target.Parent = core.Untracked(cx, space.Get)
+							a.openCreateRoom(target)
+						}
+					}
+					return a.adwDropdownMenu(core.Style{}, core.AlignEnd, label, "sidebar-add", a.sidebarMenuTrigger(lucide.Plus, label),
+						a.adwContextMenuItemFunc(lucide.MessageSquarePlus, func() string { return locales.CreateRoomTitle(cx) }, in(createRoomTarget{})),
+						a.adwContextMenuItemFunc(lucide.FolderPlus, func() string { return locales.CreateSubspaceTitle(cx) }, in(createRoomTarget{Space: true})),
+						a.adwContextMenuSeparator(),
+						a.adwContextMenuItemFunc(lucide.ListPlus, func() string { return locales.SpaceAddRoomsTitle(cx) }, func() {
+							a.spaceLinkTarget.Set(spaceLinkTarget{Space: core.Untracked(cx, space.Get)})
+						}),
+					)
+				},
+				Else: func(cx *core.Scope) core.Node {
+					return a.adwIconButtonFunc(cx, lucide.Plus, func() string { return locales.CreateRoomTitle(cx) }, nil, func() {
+						a.openCreateRoom(createRoomTarget{})
+					})
+				},
 			}
-			return a.adwDropdownMenu(core.Style{}, core.AlignEnd, label, "sidebar-add", a.sidebarMenuTrigger(lucide.Plus, label),
-				a.adwContextMenuItemFunc(lucide.MessageSquarePlus, func() string { return locales.CreateRoomTitle(cx) }, in(createRoomTarget{})),
-				a.adwContextMenuItemFunc(lucide.FolderPlus, func() string { return locales.CreateSubspaceTitle(cx) }, in(createRoomTarget{Space: true})),
-				a.adwContextMenuSeparator(),
-				a.adwContextMenuItemFunc(lucide.ListPlus, func() string { return locales.SpaceAddRoomsTitle(cx) }, func() {
-					a.spaceLinkTarget.Set(spaceLinkTarget{Space: core.Untracked(cx, space.Get)})
-				}),
-			)
-		},
-		Else: func(cx *core.Scope) core.Node {
-			return a.adwIconButtonFunc(cx, lucide.Plus, func() string { return locales.CreateRoomTitle(cx) }, nil, func() {
-				a.openCreateRoom(createRoomTarget{})
-			})
 		},
 	}
 }

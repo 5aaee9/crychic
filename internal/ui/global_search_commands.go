@@ -42,9 +42,14 @@ func matchPaletteActions(actions []paletteAction, text string) []paletteAction {
 // paletteCommands are the app's actions the palette runs: those of the app,
 // then those of the open room.
 func (a *App) paletteCommands(cx *core.Scope) []paletteAction {
-	acts := []paletteAction{
-		namedAction(cx, "new-room", locales.Messages.CreateRoomTitle, lucide.Plus, func() { a.openCreateRoom(createRoomTarget{}) }),
-		namedAction(cx, "new-space", locales.Messages.CreateSpaceTitle, lucide.LayoutGrid, func() { a.openCreateRoom(createRoomTarget{Space: true}) }),
+	var acts []paletteAction
+	if !a.isGuestAccount() {
+		acts = append(acts,
+			namedAction(cx, "new-room", locales.Messages.CreateRoomTitle, lucide.Plus, func() { a.openCreateRoom(createRoomTarget{}) }),
+			namedAction(cx, "new-space", locales.Messages.CreateSpaceTitle, lucide.LayoutGrid, func() { a.openCreateRoom(createRoomTarget{Space: true}) }),
+		)
+	}
+	acts = append(acts,
 		namedAction(cx, "join", locales.Messages.SpaceRailJoin, lucide.Compass, a.openRoomDirectory),
 		namedAction(cx, "theme", locales.Messages.ThemeSwitchMenu, lucide.SunMoon, func() { a.toggleTheme(cx) }),
 		namedAction(cx, "downloads", locales.Messages.SidebarDownloads, lucide.Download, func() { a.downloadsOpen.Set(true) }),
@@ -54,7 +59,7 @@ func (a *App) paletteCommands(cx *core.Scope) []paletteAction {
 				a.showToast(locales.SidebarCopiedMatrixID(cx))
 			}
 		}),
-	}
+	)
 	if !a.notificationsBlocked() {
 		on := a.notifyPrefs.Get().Enabled
 		act := namedAction(cx, "notifications", locales.Messages.SettingsNotifShow, lucide.Bell, func() { a.switchNotifications(cx, !on) })

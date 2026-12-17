@@ -40,6 +40,8 @@ type modalState struct {
 	loginTokenOpen *core.Signal[bool]
 	// reloginOpen is true while the sign-in-again dialog is open.
 	reloginOpen *core.Signal[bool]
+	// guestUpgradeOpen is true while the guest account upgrade dialog is open.
+	guestUpgradeOpen *core.Signal[bool]
 	// deactivateOpen is true while the account deactivation dialog is open.
 	deactivateOpen *core.Signal[bool]
 	// logoutOpen is true while the dialog confirming logout from this device is open.
@@ -154,6 +156,7 @@ func newModalState(cx *core.Scope) modalState {
 	a.changePasswordOpen = core.NewSignal(cx, false)
 	a.loginTokenOpen = core.NewSignal(cx, false)
 	a.reloginOpen = core.NewSignal(cx, false)
+	a.guestUpgradeOpen = core.NewSignal(cx, false)
 	a.deactivateOpen = core.NewSignal(cx, false)
 	a.logoutOpen = core.NewSignal(cx, false)
 	a.logoutAllOpen = core.NewSignal(cx, false)
@@ -208,6 +211,7 @@ func (a *App) accountDialogs(cx *core.Scope) core.Node {
 		a.changePasswordDialog(cx),
 		a.loginTokenDialog(cx),
 		a.reloginDialog(cx),
+		a.guestUpgradeDialog(cx),
 		a.addThreePIDDialog(cx),
 		a.removeThreePIDDialog(cx),
 		a.bindThreePIDDialog(cx),

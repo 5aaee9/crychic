@@ -246,6 +246,32 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 		}()
 	}
 
+	doGuestLogin := func() {
+		info := loginInfo.Get()
+		svc := a.loginAuthService()
+		if info == nil || busy.Get() || isWaiting() || svc == nil {
+			return
+		}
+		busy.Set(true)
+		errMsg.Set("")
+		go func() {
+			err := svc.RegisterGuest(context.Background(), info.HomeserverURL)
+			cx.Post(func() {
+				busy.Set(false)
+				if err != nil {
+					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
+					return
+				}
+				if a.prefsStore != nil {
+					a.prefsStore.Update(func(p *config.Preferences) {
+						p.LastHomeserver = info.HomeserverURL
+					})
+				}
+				a.showToast(locales.LoginGuestSignedIn(cx))
+			})
+		}()
+	}
+
 	doTokenLogin := func() {
 		info := loginInfo.Get()
 		svc := a.loginAuthService()
@@ -783,6 +809,16 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 														},
 													})
 												}
+
+												children = append(children, core.View{
+													Style: core.Style{AlignItems: core.AlignCenter},
+													Children: []core.Node{
+														withTestID(
+															a.adwCompactButton(cx, func() string { return locales.LoginContinueAsGuest(cx) }, adwButtonFlat, doGuestLogin),
+															"login-continue-guest",
+														),
+													},
+												})
 
 												return core.View{
 													Style:    core.Style{Gap: 18},

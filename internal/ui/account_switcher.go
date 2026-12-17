@@ -186,15 +186,25 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 			core.View{
 				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)},
 				Children: []core.Node{
-					core.Text{
-						ContentFunc: displayName,
-						MaxLines:    1,
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FontSize:   13.5,
-								FontWeight: core.FontWeightBold,
-								Color:      a.roles().Text,
-							}
+					core.View{
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, MinWidth: core.Pt(0)},
+						Children: []core.Node{
+							core.Text{
+								ContentFunc: displayName,
+								MaxLines:    1,
+								StyleFunc: func() core.Style {
+									return core.Style{
+										MinWidth:   core.Pt(0),
+										FontSize:   13.5,
+										FontWeight: core.FontWeightBold,
+										Color:      a.roles().Text,
+									}
+								},
+							},
+							core.Show{
+								When: a.isGuestAccount,
+								Then: func(cx *core.Scope) core.Node { return a.guestBadgePill(cx) },
+							},
 						},
 					},
 					core.Text{
@@ -403,16 +413,33 @@ func (a *App) accountSwitcherContent(cx *core.Scope, closePopover func()) core.N
 		))
 	}
 	footer = append(footer,
-		actionRow(
-			"account-switcher-profile",
-			lucide.User,
-			func() string { return locales.SidebarEditProfile(cx) },
-			false,
-			func() {
-				closePopover()
-				a.openSettingsTab("profile")
+		core.Show{
+			When: a.isGuestAccount,
+			Then: func(cx *core.Scope) core.Node {
+				return actionRow(
+					"account-switcher-upgrade",
+					lucide.UserCheck,
+					func() string { return locales.GuestUpgradeAction(cx) },
+					false,
+					func() {
+						closePopover()
+						a.guestUpgradeOpen.Set(true)
+					},
+				)
 			},
-		),
+			Else: func(cx *core.Scope) core.Node {
+				return actionRow(
+					"account-switcher-profile",
+					lucide.User,
+					func() string { return locales.SidebarEditProfile(cx) },
+					false,
+					func() {
+						closePopover()
+						a.openSettingsTab("profile")
+					},
+				)
+			},
+		},
 		divider(),
 		actionRow(
 			"account-switcher-logout",
@@ -540,15 +567,25 @@ func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSumma
 			core.View{
 				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 1},
 				Children: []core.Node{
-					core.Text{
-						ContentFunc: displayName,
-						MaxLines:    1,
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FontSize:   13.5,
-								FontWeight: core.FontWeightSemibold,
-								Color:      a.roles().Text,
-							}
+					core.View{
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, MinWidth: core.Pt(0)},
+						Children: []core.Node{
+							core.Text{
+								ContentFunc: displayName,
+								MaxLines:    1,
+								StyleFunc: func() core.Style {
+									return core.Style{
+										MinWidth:   core.Pt(0),
+										FontSize:   13.5,
+										FontWeight: core.FontWeightSemibold,
+										Color:      a.roles().Text,
+									}
+								},
+							},
+							core.Show{
+								When: func() bool { return item().IsGuest },
+								Then: func(cx *core.Scope) core.Node { return a.guestBadgePill(cx) },
+							},
 						},
 					},
 					core.Text{

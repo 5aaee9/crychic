@@ -23,11 +23,12 @@ import (
 type fakeLoginAuth struct {
 	mu sync.Mutex
 
-	discoverFn func(ctx context.Context, raw string) (*matrix.LoginInfo, error)
-	availFn    func(ctx context.Context, homeserverURL, username string) error
-	registerFn func(ctx context.Context, req matrix.RegisterRequest) error
-	regBrowser func(ctx context.Context, info *matrix.LoginInfo, copyFn func(string) matrix.AuthCallbackCopy, openURL func(string)) error
-	tokenFn    func(ctx context.Context, info *matrix.LoginInfo, token string) error
+	discoverFn      func(ctx context.Context, raw string) (*matrix.LoginInfo, error)
+	availFn         func(ctx context.Context, homeserverURL, username string) error
+	registerFn      func(ctx context.Context, req matrix.RegisterRequest) error
+	registerGuestFn func(ctx context.Context, homeserverURL string) error
+	regBrowser      func(ctx context.Context, info *matrix.LoginInfo, copyFn func(string) matrix.AuthCallbackCopy, openURL func(string)) error
+	tokenFn         func(ctx context.Context, info *matrix.LoginInfo, token string) error
 
 	availCalls    []string
 	registerCalls []matrix.RegisterRequest
@@ -84,6 +85,13 @@ func (f *fakeLoginAuth) Register(ctx context.Context, req matrix.RegisterRequest
 	f.mu.Unlock()
 	if fn != nil {
 		return fn(ctx, req)
+	}
+	return nil
+}
+
+func (f *fakeLoginAuth) RegisterGuest(ctx context.Context, homeserverURL string) error {
+	if f.registerGuestFn != nil {
+		return f.registerGuestFn(ctx, homeserverURL)
 	}
 	return nil
 }

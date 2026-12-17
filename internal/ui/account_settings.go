@@ -334,7 +334,18 @@ func (s *settingsState) setBlockInvites(on bool) {
 
 func (s *settingsState) serverCaps() matrix.ServerCapabilities {
 	_ = s.app.rev.Get()
-	return s.app.serverCapabilities()
+	caps := s.app.serverCapabilities()
+	if s.app.isGuestAccount() {
+		caps.CanSetDisplayName = false
+		caps.CanSetAvatar = false
+		caps.CanSetBanner = false
+		caps.CanSetBio = false
+		caps.CanSetTimeZone = false
+		caps.CanChangePassword = false
+		caps.CanChangeThreePIDs = false
+		caps.CanGetLoginToken = false
+	}
+	return caps
 }
 
 func (s *settingsState) resolveTarget(tab string) (section, subpage string) {

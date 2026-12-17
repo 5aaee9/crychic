@@ -240,6 +240,7 @@ type App struct {
 	startDeviceVerificationFn func(ctx context.Context) error
 	accountManagementFn       func(ctx context.Context) (*matrix.AccountManagement, error)
 	deleteOwnDevicesFn        func(ctx context.Context, deviceIDs []id.DeviceID, auth *matrix.UIAuth) error
+	upgradeGuestFn            func(ctx context.Context, req matrix.RegisterRequest) error
 
 	// botCommandsFn replaces matrix.Service.BotCommands in tests.
 	botCommandsFn         func(id.RoomID) []matrix.BotCommand

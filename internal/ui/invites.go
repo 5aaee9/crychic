@@ -230,6 +230,7 @@ func (a *App) mainPane(cx *core.Scope) core.Node {
 	return core.View{
 		Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Column, Position: core.Relative},
 		Children: []core.Node{
+			a.guestUpgradeBanner(cx),
 			core.View{
 				StyleFunc: func() core.Style {
 					vis := core.VisibilityVisible

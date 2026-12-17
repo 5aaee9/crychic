@@ -303,6 +303,17 @@ loginPassword: 密码
 loginLogIn: 登录
 loginCreateAccount: 创建账号
 loginLogInInstead: 改为登录
+loginContinueAsGuest: 以访客身份继续
+loginGuestSignedIn: 已以访客身份登录
+guestBadge: 访客
+guestBannerMessage: 当前为访客模式，部分功能不可用。
+guestUpgradeAction: 升级为正式账号
+guestUpgradeTitle: 升级访客账号
+guestUpgradeSubtitle: "在 {server} 上设置用户名和密码，以保留已加入的房间并解锁全部功能。"
+guestUpgradeConfirmPassword: 确认密码
+guestUpgradePasswordMismatch: 两次输入的密码不一致。
+guestUpgradeSuccess: 已升级为正式账号。
+guestAccountRowSubtitle: 升级后可保留当前房间，并解锁加密、个人资料编辑与创建房间等功能。
 registerCreateAccountOn: "在 {server} 创建账号"
 registerContinueInBrowser: 在浏览器中创建账号
 registerAccountCreated: 账号已创建
@@ -1244,6 +1255,9 @@ errUsernameExclusive: 该用户名已被保留
 errRegisterRateLimited: 请求过于频繁，请稍后重试。
 errRegisterTokenRequired: 请输入注册令牌。
 errRegisterNoSupportedFlow: 此主服务器需要无法在此完成的注册步骤。
+errGuestAccessForbidden: 访客账号无法执行此操作。
+errGuestRegistrationUnsupported: 此主服务器不允许访客访问。
+errNotGuestAccount: 当前账号已是正式账号。
 errLoginTokenUnavailable: 此账号无法创建登录码。
 errLoginTokenRateLimited: 请求登录码过于频繁，请稍后重试。
 errLoginTokenInvalid: 登录码有误、已使用或已过期。

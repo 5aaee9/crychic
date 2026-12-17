@@ -15,9 +15,16 @@ func (s *settingsState) privacyPage(pageCx *core.Scope) core.Node {
 	return core.View{
 		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
 		Children: []core.Node{
-			s.roomKeysGroup(pageCx),
-			s.recoveryGroup(pageCx),
-			s.securityStatusGroup(pageCx),
+			core.Show{
+				When: func() bool { return !s.app.isGuestAccount() },
+				Then: func(cx *core.Scope) core.Node {
+					return core.Group{
+						s.roomKeysGroup(cx),
+						s.recoveryGroup(cx),
+						s.securityStatusGroup(cx),
+					}
+				},
+			},
 			s.app.adwPreferencesGroupFunc(pageCx, func() string { return locales.SettingsPrivacyGroupActivity(pageCx) }, nil,
 				s.app.adwSwitchRowFunc(
 					pageCx,
@@ -39,16 +46,21 @@ func (s *settingsState) privacyPage(pageCx *core.Scope) core.Node {
 			s.app.adwPreferencesGroupFunc(pageCx, func() string { return locales.SettingsPrivacyGroupMedia(pageCx) }, nil,
 				s.app.mediaPreviewSettingRows(pageCx, s.accountSnapshot)...,
 			),
-			s.app.adwPreferencesGroupFunc(pageCx, func() string { return locales.SettingsPrivacyGroupEncryption(pageCx) }, nil,
-				s.app.adwSwitchRowFunc(
-					pageCx,
-					func() string { return locales.SettingsPrivacyNeverSendUnverified(pageCx) },
-					func() string { return locales.SettingsPrivacyNeverSendUnverifiedDesc(pageCx) },
-					s.app.neverSendUnverified.Get,
-					nil,
-					s.app.setNeverSendToUnverified,
-				),
-			),
+			core.Show{
+				When: func() bool { return !s.app.isGuestAccount() },
+				Then: func(cx *core.Scope) core.Node {
+					return s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsPrivacyGroupEncryption(cx) }, nil,
+						s.app.adwSwitchRowFunc(
+							cx,
+							func() string { return locales.SettingsPrivacyNeverSendUnverified(cx) },
+							func() string { return locales.SettingsPrivacyNeverSendUnverifiedDesc(cx) },
+							s.app.neverSendUnverified.Get,
+							nil,
+							s.app.setNeverSendToUnverified,
+						),
+					)
+				},
+			},
 			s.app.adwPreferencesGroupFunc(pageCx, func() string { return locales.SettingsPrivacyGroupLinks(pageCx) }, nil,
 				s.app.adwSwitchRowFunc(
 					pageCx,
