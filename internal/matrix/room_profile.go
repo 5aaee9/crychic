@@ -231,7 +231,7 @@ func (s *Service) updateOwnRoomProfile(ctx context.Context, roomID id.RoomID, di
 		return ErrNotLoggedIn
 	}
 
-	// Synapse restores account defaults for omitted fields.
+	// Synapse restores account defaults for omitted fields. // compat(synapse)
 	content := map[string]any{"displayname": nil, "avatar_url": nil}
 	if s.client.DB != nil {
 		if evt, err := s.client.DB.CurrentState.Get(ctx, roomID, event.StateMember, string(self)); err == nil && evt != nil && len(evt.Content) > 0 {
