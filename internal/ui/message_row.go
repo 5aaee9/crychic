@@ -779,6 +779,76 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		},
 	}
 	receiptsRow := a.readReceiptsPopover(cx, msgAt, receiptsStack)
+	showTrailingMeta := func() bool {
+		m := msgAt()
+		if m == nil || a.hasSelectedMessages() {
+			return false
+		}
+		if len(m.Receipts) > 0 {
+			return true
+		}
+		if isCompact() && ((m.IsPending && m.SendError == "" && !m.IsRedacted) || updatingAt() || (m.IsEdited && !m.IsRedacted)) {
+			return true
+		}
+		if m.KeySharedBy != "" && !m.IsRedacted && (isCompact() || emoteReplacesHeader(m)) {
+			return true
+		}
+		if showInsecureDevice(true) {
+			return true
+		}
+		if vis, _ := translatedBadgeState(true); vis {
+			return true
+		}
+		return false
+	}
+	trailingMeta := core.Show{
+		When: showTrailingMeta,
+		Then: func(*core.Scope) core.Node {
+			return core.View{
+				Style: core.Style{
+					Direction:  core.Row,
+					AlignItems: core.AlignEnd,
+					FlexShrink: core.NoShrink,
+					Gap:        12,
+				},
+				Children: []core.Node{
+					core.Show{
+						When: func() bool {
+							m := msgAt()
+							return m != nil && m.IsPending && m.SendError == "" && !m.IsRedacted && isCompact()
+						},
+						Then: func(*core.Scope) core.Node {
+							return sendingBadge(false)
+						},
+					},
+					core.Show{When: func() bool { return updatingAt() && isCompact() }, Then: updatingBadge},
+					core.Show{
+						When: func() bool {
+							m := msgAt()
+							return m != nil && m.IsEdited && !m.IsRedacted && isCompact()
+						},
+						Then: func(*core.Scope) core.Node {
+							return editedBadge()
+						},
+					},
+					sharedKeyBadge(true),
+					core.Show{
+						When: func() bool { return showInsecureDevice(true) },
+						Then: func(*core.Scope) core.Node {
+							return insecureDeviceBadge()
+						},
+					},
+					core.Show{
+						When: func() bool { vis, _ := translatedBadgeState(true); return vis },
+						Then: func(*core.Scope) core.Node {
+							return translatedBadge(true)
+						},
+					},
+					receiptsRow,
+				},
+			}
+		},
+	}
 
 	const (
 		customReactionMaxEdge = 64
@@ -950,6 +1020,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 
 	// Inline image, sticker or video thumbnail block (zero layout shift via
 	// precomputed aspect-ratio box)
+	contentWidth := core.NewSignal(cx, core.Points(0))
 	isInlineMedia := func(m *state.Message) bool { return isImageMessage(m) || m.IsVideo() }
 	inlineImageNode := core.Show{
 		When: func() bool { return isInlineMedia(msgAt()) },
@@ -964,6 +1035,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			}, nil)
 
 			return core.View{
+				TestID: "message-media",
 				LabelFunc: func() string {
 					if !shown() {
 						return locales.MediaShowHidden(cx)
@@ -995,7 +1067,11 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					bg := p.Card
 					bw := core.Points(1)
 					if m != nil {
-						w, h = inlineImageBoxSizeScaled(m.MediaWidth, m.MediaHeight, m.IsSticker, a.chatImageScaleFactor(), availableWidth())
+						avail := availableWidth()
+						if colW := contentWidth.Get(); colW > 0 && (avail == 0 || colW < avail) {
+							avail = colW
+						}
+						w, h = inlineImageBoxSizeScaled(m.MediaWidth, m.MediaHeight, m.IsSticker, a.chatImageScaleFactor(), avail)
 						if m.IsSticker && shown() {
 							bg = core.Transparent
 							bw = 0
@@ -1231,7 +1307,11 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						StyleFunc: func() core.Style {
 							w, h := core.Points(240), core.Points(160)
 							if m := msgAt(); isLocationMessage(m) {
-								w, h = inlineImageBoxSizeScaled(m.Location.ThumbWidth, m.Location.ThumbHeight, false, a.chatImageScaleFactor(), availableWidth())
+								avail := availableWidth()
+								if colW := contentWidth.Get(); colW > 0 && (avail == 0 || colW < avail) {
+									avail = colW
+								}
+								w, h = inlineImageBoxSizeScaled(m.Location.ThumbWidth, m.Location.ThumbHeight, false, a.chatImageScaleFactor(), avail)
 							}
 							p := a.roles()
 							return core.Style{
@@ -1827,271 +1907,245 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								},
 							},
 							forwardNode,
-							// Inline image / sticker or file attachment (when applicable)
-							a.inlineGallery(msgAt, slot.inThread, availableWidth),
-							inlineImageNode,
-							attachmentNode,
-							core.Show{
-								When: func() bool { return isVoiceMessage(msgAt()) },
-								Then: func(cx *core.Scope) core.Node { return a.voiceMessageCard(cx, msgAt) },
-							},
-							locationNode,
-							a.pollCard(msgAt),
-							serverNoticeNode,
-							a.messageCautionsNode(cx, msgAt),
-							// Body + Read Receipts
 							core.View{
 								Style: core.Style{
-									Direction:      core.Row,
-									AlignItems:     core.AlignEnd,
-									JustifyContent: core.JustifySpaceBetween,
-									Gap:            12,
+									Direction:  core.Row,
+									AlignItems: core.AlignEnd,
+									Gap:        12,
 								},
 								Children: []core.Node{
-									core.Show{
-										When: func() bool { return showMessageBodyText(msgAt()) },
-										Then: func(cx *core.Scope) core.Node {
-											return core.Show{
-												When: func() bool {
-													m := msgAt()
-													if cur, ok := activeReplacement(); ok {
-														return isEmoteMessage(m) || cur.Format == translation.TextHTML || plainTextHasLink(cur.Text)
-													}
-													return usesRichMessageBody(m)
-												},
+									core.View{
+										OnLayout: func(b core.Bounds) {
+											if contentWidth.GetUntracked() != b.Size.Width {
+												contentWidth.Set(b.Size.Width)
+											}
+										},
+										Style: core.Style{
+											Direction: core.Column,
+											FlexGrow:  1,
+											MinWidth:  core.Pt(0),
+											Gap:       2,
+										},
+										Children: []core.Node{
+											// Inline image / sticker or file attachment (when applicable)
+											a.inlineGallery(msgAt, slot.inThread, availableWidth),
+											inlineImageNode,
+											attachmentNode,
+											core.Show{
+												When: func() bool { return isVoiceMessage(msgAt()) },
+												Then: func(cx *core.Scope) core.Node { return a.voiceMessageCard(cx, msgAt) },
+											},
+											locationNode,
+											a.pollCard(msgAt),
+											serverNoticeNode,
+											a.messageCautionsNode(cx, msgAt),
+											core.Show{
+												When: func() bool { return showMessageBodyText(msgAt()) },
 												Then: func(cx *core.Scope) core.Node {
-													var cachedDocReady bool
-													var cachedDocFormatted bool
-													var cachedDocSrc string
-													var cachedDocEmote string
-													var cachedDocActor emoteActor
-													var cachedDocBG, cachedDocText core.Color
-													var cachedDoc textview.Document
-													return textview.TextView{
-														TestID: "message-body",
-														DocumentFunc: func() textview.Document {
-															m := msgAt()
-															if m == nil {
-																return textview.Document{}
-															}
-															formatted := isFormattedMessage(m)
-															src := m.Body
-															if formatted {
-																src = m.FormattedBody
-															}
-															if cur, ok := activeReplacement(); ok {
-																formatted = cur.Format == translation.TextHTML
-																src = cur.Text
-															}
-															emote := ""
-															var actor emoteActor
-															if isEmoteMessage(m) {
-																emote = locales.MsgEmote(cx, pillTokenA, emoteActionToken)
-																actor = messageEmoteActor(locales.For(cx), m)
-															}
-															p := a.roles()
-															if cachedDocReady && cachedDocFormatted == formatted && cachedDocSrc == src && cachedDocEmote == emote && cachedDocActor == actor &&
-																cachedDocBG == p.View && cachedDocText == p.Text {
-																return cachedDoc
-															}
-															if formatted {
-																cachedDoc = readableDocumentColors(rewriteDocumentLinks(textview.ParseHTML(src)), p.View, p.Text)
-															} else {
-																cachedDoc = rewriteDocumentLinks(plainTextLinksDocument(src))
-															}
-															if emote != "" {
-																cachedDoc = emoteDocument(emote, actor, cachedDoc)
-															}
-															cachedDocReady = true
-															cachedDocFormatted = formatted
-															cachedDocSrc = src
-															cachedDocEmote = emote
-															cachedDocActor = actor
-															cachedDocBG, cachedDocText = p.View, p.Text
-															return cachedDoc
-														},
-														CustomSpan: func(c textview.Custom) core.Span {
-															return a.linkCustomSpan(cx, c, msgAt, hoveredLink)
-														},
-														SpoilerTooltip: func(reason string) core.Node {
-															return a.tooltipFunc(func() string { return reason })
-														},
-														Selectable: true,
-														OnTextSelection: func(sel core.TextSelection) {
-															selectedText.Set(sel.Text)
-														},
-														OpenLinks:         true,
-														Highlighter:       highlighter,
-														CodeBlockMaxLines: messageCodeBlockMaxLines,
-														StyleOf: func(part textview.Part) core.Style {
-															return a.messageTextViewStyle(part, msgAt(), a.chatTextScaleFactor())
-														},
-													}
-												},
-												Else: func(cx *core.Scope) core.Node {
 													return core.Show{
 														When: func() bool {
 															m := msgAt()
-															return m != nil && m.IsRedacted
-														},
-														Then: func(redCx *core.Scope) core.Node {
-															redactorPill := a.adwUserPill(redCx, adwUserPillOptions{
-																TextScale: a.chatTextScaleFactor,
-																UserID: func() id.UserID {
-																	if m := msgAt(); m != nil {
-																		return m.RedactedBySender
-																	}
-																	return ""
-																},
-																RoomID: msgRoomIDFn,
-																FallbackName: func() string {
-																	if m := msgAt(); m != nil {
-																		return m.RedactedByName
-																	}
-																	return ""
-																},
-															})
-															senderPill := a.adwUserPill(redCx, adwUserPillOptions{
-																TextScale: a.chatTextScaleFactor,
-																UserID:    senderIDFn,
-																RoomID:    msgRoomIDFn,
-																FallbackName: func() string {
-																	if m := msgAt(); m != nil {
-																		return m.SenderName
-																	}
-																	return ""
-																},
-															})
-															return core.View{
-																Style: core.Style{
-																	FlexGrow:   1,
-																	MinWidth:   core.Pt(0),
-																	Direction:  core.Row,
-																	AlignItems: core.AlignCenter,
-																	Gap:        6,
-																},
-																Children: []core.Node{
-																	core.Icon{
-																		SVG: lucide.Trash(),
-																		StyleFunc: func() core.Style {
-																			return core.Style{
-																				FontSize:   a.chatTextPt(13),
-																				Color:      a.roles().TextSubtle,
-																				FlexShrink: core.NoShrink,
-																			}
-																		},
-																	},
-																	core.Text{
-																		SpansFunc: func() []core.Span {
-																			return buildRedactedSpans(locales.For(redCx), msgAt(), redactorPill, senderPill)
-																		},
-																		StyleFunc: func() core.Style {
-																			return core.Style{
-																				FlexGrow:   1,
-																				MinWidth:   core.Pt(0),
-																				FontSize:   a.chatTextPt(13.5),
-																				LineHeight: a.chatTextPt(20),
-																				FontStyle:  core.FontStyleItalic,
-																				Color:      a.roles().TextSubtle,
-																			}
-																		},
-																	},
-																},
+															if cur, ok := activeReplacement(); ok {
+																return isEmoteMessage(m) || cur.Format == translation.TextHTML || plainTextHasLink(cur.Text)
 															}
+															return usesRichMessageBody(m)
 														},
-														Else: func(bodyCx *core.Scope) core.Node {
-															return core.View{
+														Then: func(cx *core.Scope) core.Node {
+															var cachedDocReady bool
+															var cachedDocFormatted bool
+															var cachedDocSrc string
+															var cachedDocEmote string
+															var cachedDocActor emoteActor
+															var cachedDocBG, cachedDocText core.Color
+															var cachedDoc textview.Document
+															return textview.TextView{
+																TestID: "message-body",
+																DocumentFunc: func() textview.Document {
+																	m := msgAt()
+																	if m == nil {
+																		return textview.Document{}
+																	}
+																	formatted := isFormattedMessage(m)
+																	src := m.Body
+																	if formatted {
+																		src = m.FormattedBody
+																	}
+																	if cur, ok := activeReplacement(); ok {
+																		formatted = cur.Format == translation.TextHTML
+																		src = cur.Text
+																	}
+																	emote := ""
+																	var actor emoteActor
+																	if isEmoteMessage(m) {
+																		emote = locales.MsgEmote(cx, pillTokenA, emoteActionToken)
+																		actor = messageEmoteActor(locales.For(cx), m)
+																	}
+																	p := a.roles()
+																	if cachedDocReady && cachedDocFormatted == formatted && cachedDocSrc == src && cachedDocEmote == emote && cachedDocActor == actor &&
+																		cachedDocBG == p.View && cachedDocText == p.Text {
+																		return cachedDoc
+																	}
+																	if formatted {
+																		cachedDoc = readableDocumentColors(rewriteDocumentLinks(textview.ParseHTML(src)), p.View, p.Text)
+																	} else {
+																		cachedDoc = rewriteDocumentLinks(plainTextLinksDocument(src))
+																	}
+																	if emote != "" {
+																		cachedDoc = emoteDocument(emote, actor, cachedDoc)
+																	}
+																	cachedDocReady = true
+																	cachedDocFormatted = formatted
+																	cachedDocSrc = src
+																	cachedDocEmote = emote
+																	cachedDocActor = actor
+																	cachedDocBG, cachedDocText = p.View, p.Text
+																	return cachedDoc
+																},
+																CustomSpan: func(c textview.Custom) core.Span {
+																	return a.linkCustomSpan(cx, c, msgAt, hoveredLink)
+																},
+																SpoilerTooltip: func(reason string) core.Node {
+																	return a.tooltipFunc(func() string { return reason })
+																},
 																Selectable: true,
 																OnTextSelection: func(sel core.TextSelection) {
 																	selectedText.Set(sel.Text)
 																},
-																Style: core.Style{
-																	FlexGrow: 1,
-																	MinWidth: core.Pt(0),
+																OpenLinks:         true,
+																Highlighter:       highlighter,
+																CodeBlockMaxLines: messageCodeBlockMaxLines,
+																StyleOf: func(part textview.Part) core.Style {
+																	return a.messageTextViewStyle(part, msgAt(), a.chatTextScaleFactor())
 																},
-																Children: []core.Node{
-																	core.Text{
-																		TestID: "message-body",
-																		ContentFunc: func() string {
-																			if cur, ok := activeReplacement(); ok {
-																				return cur.Text
-																			}
+															}
+														},
+														Else: func(cx *core.Scope) core.Node {
+															return core.Show{
+																When: func() bool {
+																	m := msgAt()
+																	return m != nil && m.IsRedacted
+																},
+																Then: func(redCx *core.Scope) core.Node {
+																	redactorPill := a.adwUserPill(redCx, adwUserPillOptions{
+																		TextScale: a.chatTextScaleFactor,
+																		UserID: func() id.UserID {
 																			if m := msgAt(); m != nil {
-																				return formatMessageBodyText(locales.For(bodyCx), m)
+																				return m.RedactedBySender
 																			}
 																			return ""
 																		},
-																		Selectable: core.SelectableOn,
-																		StyleFunc: func() core.Style {
-																			p := a.roles()
-																			c := p.Text
+																		RoomID: msgRoomIDFn,
+																		FallbackName: func() string {
 																			if m := msgAt(); m != nil {
-																				if m.DecryptionError != "" || m.UnsupportedType != "" || m.Unrenderable {
-																					c = p.TextSubtle
-																				}
+																				return m.RedactedByName
 																			}
-																			return core.Style{
-																				FlexGrow:       1,
-																				FontSize:       a.chatTextPt(14),
-																				LineHeight:     a.chatTextPt(21),
-																				FontStyle:      noticeFontStyle(msgAt()),
-																				Color:          c,
-																				SelectionColor: p.Selection,
-																				Opacity:        messageBodyOpacity(msgAt()),
-																			}
+																			return ""
 																		},
-																	},
+																	})
+																	senderPill := a.adwUserPill(redCx, adwUserPillOptions{
+																		TextScale: a.chatTextScaleFactor,
+																		UserID:    senderIDFn,
+																		RoomID:    msgRoomIDFn,
+																		FallbackName: func() string {
+																			if m := msgAt(); m != nil {
+																				return m.SenderName
+																			}
+																			return ""
+																		},
+																	})
+																	return core.View{
+																		Style: core.Style{
+																			FlexGrow:   1,
+																			MinWidth:   core.Pt(0),
+																			Direction:  core.Row,
+																			AlignItems: core.AlignCenter,
+																			Gap:        6,
+																		},
+																		Children: []core.Node{
+																			core.Icon{
+																				SVG: lucide.Trash(),
+																				StyleFunc: func() core.Style {
+																					return core.Style{
+																						FontSize:   a.chatTextPt(13),
+																						Color:      a.roles().TextSubtle,
+																						FlexShrink: core.NoShrink,
+																					}
+																				},
+																			},
+																			core.Text{
+																				SpansFunc: func() []core.Span {
+																					return buildRedactedSpans(locales.For(redCx), msgAt(), redactorPill, senderPill)
+																				},
+																				StyleFunc: func() core.Style {
+																					return core.Style{
+																						FlexGrow:   1,
+																						MinWidth:   core.Pt(0),
+																						FontSize:   a.chatTextPt(13.5),
+																						LineHeight: a.chatTextPt(20),
+																						FontStyle:  core.FontStyleItalic,
+																						Color:      a.roles().TextSubtle,
+																					}
+																				},
+																			},
+																		},
+																	}
+																},
+																Else: func(bodyCx *core.Scope) core.Node {
+																	return core.View{
+																		Selectable: true,
+																		OnTextSelection: func(sel core.TextSelection) {
+																			selectedText.Set(sel.Text)
+																		},
+																		Style: core.Style{
+																			FlexGrow: 1,
+																			MinWidth: core.Pt(0),
+																		},
+																		Children: []core.Node{
+																			core.Text{
+																				TestID: "message-body",
+																				ContentFunc: func() string {
+																					if cur, ok := activeReplacement(); ok {
+																						return cur.Text
+																					}
+																					if m := msgAt(); m != nil {
+																						return formatMessageBodyText(locales.For(bodyCx), m)
+																					}
+																					return ""
+																				},
+																				Selectable: core.SelectableOn,
+																				StyleFunc: func() core.Style {
+																					p := a.roles()
+																					c := p.Text
+																					if m := msgAt(); m != nil {
+																						if m.DecryptionError != "" || m.UnsupportedType != "" || m.Unrenderable {
+																							c = p.TextSubtle
+																						}
+																					}
+																					return core.Style{
+																						FlexGrow:       1,
+																						FontSize:       a.chatTextPt(14),
+																						LineHeight:     a.chatTextPt(21),
+																						FontStyle:      noticeFontStyle(msgAt()),
+																						Color:          c,
+																						SelectionColor: p.Selection,
+																						Opacity:        messageBodyOpacity(msgAt()),
+																					}
+																				},
+																			},
+																		},
+																	}
 																},
 															}
 														},
 													}
 												},
-											}
+											},
+											a.linkPreviewCard(cx, msgAt),
 										},
 									},
-									core.Show{
-										When: func() bool { return !a.hasSelectedMessages() },
-										Then: func(*core.Scope) core.Node {
-											return core.Group{
-												core.Show{
-													When: func() bool {
-														m := msgAt()
-														return m != nil && m.IsPending && m.SendError == "" && !m.IsRedacted && isCompact()
-													},
-													Then: func(*core.Scope) core.Node {
-														return sendingBadge(false)
-													},
-												},
-												core.Show{When: func() bool { return updatingAt() && isCompact() }, Then: updatingBadge},
-												core.Show{
-													When: func() bool {
-														m := msgAt()
-														return m != nil && m.IsEdited && !m.IsRedacted && isCompact()
-													},
-													Then: func(*core.Scope) core.Node {
-														return editedBadge()
-													},
-												},
-												sharedKeyBadge(true),
-												core.Show{
-													When: func() bool { return showInsecureDevice(true) },
-													Then: func(*core.Scope) core.Node {
-														return insecureDeviceBadge()
-													},
-												},
-												core.Show{
-													When: func() bool { vis, _ := translatedBadgeState(true); return vis },
-													Then: func(*core.Scope) core.Node {
-														return translatedBadge(true)
-													},
-												},
-												receiptsRow,
-											}
-										},
-									},
+									trailingMeta,
 								},
 							},
-							a.linkPreviewCard(cx, msgAt),
 							a.messageTranslationStatusRow(cx, msgAt, transValue),
 							sendErrorBar,
 							decryptRetryBar,

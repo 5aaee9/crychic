@@ -66,7 +66,6 @@ func (a *App) readReceiptsPopover(cx *core.Scope, msgAt func() *state.Message, s
 			},
 			StyleFunc: func() core.Style {
 				return core.Style{
-					AutoMargin:    core.SideLeft,
 					Padding:       edgesXY(3, 2),
 					CornerRadius:  999,
 					Cursor:        core.CursorPointer,
