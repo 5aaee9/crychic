@@ -133,14 +133,16 @@ func (r ExtensionsRequest) MarshalJSONTo(enc *jsontext.Encoder) error {
 		return err
 	}
 	if r.StickyEvents != nil {
-		var fields map[string]jsontext.Value
+		fields := map[string]jsontext.Value{}
 		if err = json.Unmarshal(raw, &fields); err != nil {
 			return err
 		}
+		sticky, err := json.Marshal(r.StickyEvents)
+		if err != nil {
+			return err
+		}
 		for _, key := range msc.SlidingStickyEvents.Writes() {
-			if fields[key], err = json.Marshal(r.StickyEvents); err != nil {
-				return err
-			}
+			fields[key] = sticky
 		}
 		if raw, err = json.Marshal(fields); err != nil {
 			return err
