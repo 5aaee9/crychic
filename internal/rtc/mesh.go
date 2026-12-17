@@ -99,11 +99,14 @@ type meshConn struct {
 // mesh runs this device's MSC4575 full mesh connections: it publishes the
 // microphone to members that subscribe, and subscribes to the members it wants.
 type mesh struct {
-	log   *zerolog.Logger
-	sig   meshSignaler
-	self  string
-	api   *webrtc.API
-	track *webrtc.TrackLocalStaticSample
+	*rtpGetters
+	statsMu    sync.RWMutex
+	statsPeers map[*webrtc.PeerConnection]meshPeerRef
+	log        *zerolog.Logger
+	sig        meshSignaler
+	self       string
+	api        *webrtc.API
+	track      *webrtc.TrackLocalStaticSample
 	// want reports whether to receive a member over full mesh.
 	want      func(matrix.CallMember) bool
 	onTrack   func(identity string, track *webrtc.TrackRemote)
@@ -148,6 +151,12 @@ func newMesh(parent context.Context, log *zerolog.Logger, sig meshSignaler, self
 		return nil, err
 	}
 	reg := &interceptor.Registry{}
+	getters := new(rtpGetters)
+	factory, err := getters.statsFactory()
+	if err != nil {
+		return nil, err
+	}
+	reg.Add(factory)
 	if err := webrtc.RegisterDefaultInterceptors(me, reg); err != nil {
 		return nil, err
 	}
@@ -164,6 +173,7 @@ func newMesh(parent context.Context, log *zerolog.Logger, sig meshSignaler, self
 	}
 	ctx, cancel := context.WithCancel(parent)
 	m := &mesh{
+		rtpGetters: getters, statsPeers: make(map[*webrtc.PeerConnection]meshPeerRef),
 		log: log, sig: sig, self: self, want: want, onTrack: onTrack, onGone: onGone,
 		relayOnly: opts.relayOnly, onActive: opts.onActive,
 		api:   webrtc.NewAPI(webrtc.WithMediaEngine(me), webrtc.WithSettingEngine(se), webrtc.WithInterceptorRegistry(reg)),
@@ -431,6 +441,9 @@ func (m *mesh) close(c *meshConn, notify bool, reason string) {
 	}
 	if c.pc != nil {
 		pc := c.pc
+		m.statsMu.Lock()
+		delete(m.statsPeers, pc)
+		m.statsMu.Unlock()
 		go func() { _ = pc.Close() }()
 	}
 }
@@ -562,6 +575,9 @@ func (m *mesh) newPeerConnection(c *meshConn) error {
 		return err
 	}
 	c.pc = pc
+	m.statsMu.Lock()
+	m.statsPeers[pc] = meshPeerRef{c.peer.MemberID, c.peer.UserID, c.role, pc}
+	m.statsMu.Unlock()
 	pc.OnICECandidate(func(cand *webrtc.ICECandidate) {
 		m.do(func() { m.localCandidate(c, cand) })
 	})

@@ -7,15 +7,17 @@ import (
 	"crypto/rand"
 	"fmt"
 	"sync"
+	"sync/atomic"
 
 	lksdk "github.com/livekit/server-sdk-go/v2"
 )
 
 // keyRing holds a member's frame keys by their 0-255 index.
 type keyRing struct {
-	mu      sync.RWMutex
-	keys    [256][]byte
-	current uint32
+	mu       sync.RWMutex
+	keys     [256][]byte
+	current  uint32
+	lastUsed atomic.Int32
 }
 
 // set derives the AES key for raw media key material under index.
@@ -42,7 +44,12 @@ func (r *keyRing) GetKey(index uint32) ([]byte, error) {
 	if index > 255 || r.keys[index] == nil {
 		return nil, fmt.Errorf("no call key at index %d", index)
 	}
+	r.lastUsed.Store(int32(index) + 1)
 	return r.keys[index], nil
+}
+
+func (r *keyRing) lastKeyIndex() int {
+	return int(r.lastUsed.Load()) - 1
 }
 
 func (r *keyRing) CurrentKeyIndex() uint32 {

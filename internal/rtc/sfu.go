@@ -12,6 +12,7 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/livekit/protocol/livekit"
 	lksdk "github.com/livekit/server-sdk-go/v2"
+	"github.com/pion/interceptor"
 	"github.com/pion/rtp"
 	"github.com/pion/webrtc/v4"
 
@@ -39,12 +40,18 @@ type sfuEvents struct {
 
 // sfuConn is the connection to one LiveKit SFU of the call.
 type sfuConn struct {
+	rtpGetters
+	host string
 	url  string
 	room *lksdk.Room
 }
 
 func connectSFU(ctx context.Context, url, endpoint, token string, ev sfuEvents) (*sfuConn, error) {
-	c := &sfuConn{url: url}
+	c := &sfuConn{url: url, host: sfuHostFromURL(endpoint)}
+	factory, err := c.statsFactory()
+	if err != nil {
+		return nil, err
+	}
 	cb := lksdk.NewRoomCallback()
 	cb.OnTrackSubscribed = func(track *webrtc.TrackRemote, pub *lksdk.RemoteTrackPublication, rp *lksdk.RemoteParticipant) {
 		if track.Kind() != webrtc.RTPCodecTypeAudio {
@@ -70,7 +77,8 @@ func connectSFU(ctx context.Context, url, endpoint, token string, ev sfuEvents) 
 	c.room = lksdk.NewRoom(cb)
 	ctx, cancel := context.WithTimeout(ctx, sfuConnectTimeout)
 	defer cancel()
-	if err := c.room.JoinWithContextAndToken(ctx, endpoint, token, sfuConnectOptions(netproxy.Default())...); err != nil {
+	opts := append(sfuConnectOptions(netproxy.Default()), lksdk.WithInterceptors([]interceptor.Factory{factory}), lksdk.WithIncludeDefaultInterceptors(true))
+	if err := c.room.JoinWithContextAndToken(ctx, endpoint, token, opts...); err != nil {
 		return nil, err
 	}
 	return c, nil

@@ -121,6 +121,15 @@ func (e *engine) removeStream(identity string) {
 
 func (e *engine) LocalLevel() float32 { return math.Float32frombits(e.localLevel.Load()) }
 
+func (e *engine) streamSnapshots() []remoteStreamStats {
+	streams := *e.streams.Load()
+	snapshots := make([]remoteStreamStats, len(streams))
+	for i, s := range streams {
+		snapshots[i] = s.statsSnapshot()
+	}
+	return snapshots
+}
+
 func (e *engine) levels() map[string]float32 {
 	out := map[string]float32{}
 	for _, s := range *e.streams.Load() {

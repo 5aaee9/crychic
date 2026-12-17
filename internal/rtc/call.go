@@ -316,11 +316,13 @@ func (c *Controller) SetDevices(cx *core.Scope, prefs AudioPrefs) error {
 
 // call is one running call.
 type call struct {
-	ctl    *Controller
-	svc    *matrix.Service
-	roomID id.RoomID
-	ctx    context.Context
-	cancel context.CancelFunc
+	stats      callStatsCollector
+	audioPrefs AudioPrefs
+	ctl        *Controller
+	svc        *matrix.Service
+	roomID     id.RoomID
+	ctx        context.Context
+	cancel     context.CancelFunc
 
 	session   *matrix.CallSession
 	self      id.UserID
@@ -445,6 +447,7 @@ func (k *call) start(cx *core.Scope, prefs AudioPrefs) error {
 	k.started.Store(true)
 	k.sync()
 	go k.statusLoop()
+	go k.statsLoop()
 	return nil
 }
 
@@ -589,6 +592,7 @@ func (k *call) openAudio(cx *core.Scope, prefs AudioPrefs) error {
 	eng = next
 	k.eng = next
 	k.voice = sess
+	k.audioPrefs = prefs
 	sess.SetMuted(k.muted)
 	if err := sess.Start(); err != nil {
 		return err
@@ -1083,6 +1087,7 @@ func (k *call) trackSubscribed(conn *sfuConn, identity string, encrypted bool, t
 			}()
 		}
 	}
+	s.ring, s.conn = ring, conn
 	matched := k.isMember(identity, conn.url)
 	evt := k.log().Info()
 	if !matched {

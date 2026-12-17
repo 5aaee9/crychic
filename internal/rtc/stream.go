@@ -44,7 +44,14 @@ type remoteStream struct {
 	loggedDecryptErr bool
 	onDecrypt        func(err error)
 
-	level atomic.Uint32
+	level                                                                                   atomic.Uint32
+	encrypted                                                                               bool
+	ring                                                                                    *keyRing
+	conn                                                                                    *sfuConn
+	ssrc                                                                                    atomic.Uint32
+	packetsReceived, bytesReceived, fecRecovered, plcConcealed, jitterResets, decryptErrors atomic.Uint64
+	bufferedPackets                                                                         atomic.Int64
+	decryptOK                                                                               atomic.Bool
 }
 
 func newRemoteStream(identity string, decrypt frameDecryptor) (*remoteStream, error) {
@@ -54,10 +61,10 @@ func newRemoteStream(identity string, decrypt frameDecryptor) (*remoteStream, er
 	}
 	return &remoteStream{
 		identity: identity,
-		decrypt:  decrypt,
-		jb:       jitterbuffer.New(jitterbuffer.WithMinimumPacketCount(jitterStartPackets)),
-		dec:      dec,
-		pcm:      make([]float32, opus.FrameSize),
+		decrypt:  decrypt, encrypted: decrypt != nil,
+		jb:  jitterbuffer.New(jitterbuffer.WithMinimumPacketCount(jitterStartPackets)),
+		dec: dec,
+		pcm: make([]float32, opus.FrameSize),
 	}, nil
 }
 
@@ -65,6 +72,10 @@ func (s *remoteStream) push(p *rtp.Packet) {
 	s.mu.Lock()
 	jb := s.jb
 	s.mu.Unlock()
+	s.ssrc.Store(p.SSRC)
+	s.packetsReceived.Add(1)
+	s.bytesReceived.Add(uint64(len(p.Payload)))
+	s.bufferedPackets.Add(1)
 	jb.Push(p)
 }
 
@@ -75,12 +86,15 @@ func (s *remoteStream) payload(p *rtp.Packet) (frame []byte, ok bool) {
 	}
 	frame, err := s.decrypt.DecryptFrame(p.Payload)
 	if err != nil {
+		s.decryptErrors.Add(1)
+		s.decryptOK.Store(false)
 		if s.onDecrypt != nil && !s.loggedDecryptErr {
 			s.loggedDecryptErr = true
 			s.onDecrypt(err)
 		}
 		return nil, false
 	}
+	s.decryptOK.Store(true)
 	if s.onDecrypt != nil && !s.loggedDecryptOK {
 		s.loggedDecryptOK = true
 		s.onDecrypt(nil)
@@ -102,6 +116,8 @@ func (s *remoteStream) next(mix []float32) {
 		s.misses++
 		if s.misses >= jitterGiveUp {
 			s.mu.Lock()
+			s.jitterResets.Add(1)
+			s.bufferedPackets.Store(0)
 			s.jb = jitterbuffer.New(jitterbuffer.WithMinimumPacketCount(jitterStartPackets))
 			s.mu.Unlock()
 			s.misses = 0
@@ -114,13 +130,22 @@ func (s *remoteStream) next(mix []float32) {
 		if following, err := jb.PeekAtSequence(head + 1); err == nil {
 			fec, _ = s.payload(following)
 		}
+		if len(fec) > 0 {
+			s.fecRecovered.Add(1)
+		} else {
+			s.plcConcealed.Add(1)
+		}
 		s.decode(fec, len(fec) > 0, mix)
 		return
 	}
 	s.misses = 0
+	if s.bufferedPackets.Add(-1) < 0 {
+		s.bufferedPackets.CompareAndSwap(-1, 0)
+	}
 	frame, ok := s.payload(pkt)
 	switch {
 	case !ok:
+		s.plcConcealed.Add(1)
 		s.decode(nil, false, mix)
 	case frame == nil:
 		s.level.Store(0)
@@ -139,6 +164,21 @@ func (s *remoteStream) decode(packet []byte, fec bool, mix []float32) {
 		mix[i] += v
 	}
 	s.level.Store(math.Float32bits(rms(s.pcm[:n])))
+}
+
+type remoteStreamStats struct {
+	peer   CallPeerStreamStats
+	stream *remoteStream
+	ssrc   uint32
+	bytes  uint64
+}
+
+func (s *remoteStream) statsSnapshot() remoteStreamStats {
+	return remoteStreamStats{stream: s, ssrc: s.ssrc.Load(), bytes: s.bytesReceived.Load(), peer: CallPeerStreamStats{
+		Identity: s.identity, Encrypted: s.encrypted, KeyIndex: -1, AudioLevel: s.Level(),
+		PacketsReceived: s.packetsReceived.Load(), FECRecovered: s.fecRecovered.Load(), PLCConcealed: s.plcConcealed.Load(), JitterResets: s.jitterResets.Load(),
+		DecryptOK: s.decryptOK.Load(), DecryptErrors: s.decryptErrors.Load(), JitterBufferMs: float64(max(0, s.bufferedPackets.Load()) * frameDuration.Milliseconds()),
+	}}
 }
 
 func (s *remoteStream) Level() float32 { return math.Float32frombits(s.level.Load()) }
