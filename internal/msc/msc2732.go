@@ -9,7 +9,7 @@ import (
 	"crychic/internal/spec"
 )
 
-var MSC2732 = register(Proposal{Number: 2732, Title: "Olm fallback keys", Status: Released, Spec: mautrix.SpecV12}).amends(spec.E2EEKeyDistribution)
+var MSC2732 = register(Proposal{Number: 2732, Title: "Olm fallback keys", Status: Released, Spec: mautrix.SpecV12}).amends(spec.E2EEKeyDistribution).uses("HandleOTKCountsAndFallbackKeys")
 
 // FallbackKeys is the key-upload field holding the fallback key that
 // clients claim when one-time keys run out.

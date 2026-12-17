@@ -313,7 +313,7 @@ func (s *Service) processPolledSync(ctx context.Context, resp *mautrix.RespSync)
 			mach.HandleToDeviceEvent(ctx, evt)
 		}
 	}
-	mach.HandleOTKCounts(ctx, &resp.DeviceOTKCount)
+	mach.HandleOTKCountsAndFallbackKeys(ctx, &resp.DeviceOTKCount, resp.FallbackKeys)
 	mach.MarkOlmHashSavePoint(ctx)
 }
 

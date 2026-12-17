@@ -242,9 +242,10 @@ func (h *HiClient) maybeDiscardOutboundSessionForHistory(ctx context.Context, ev
 }
 
 func (h *HiClient) postProcessSyncResponse(ctx context.Context, resp *mautrix.RespSync, since string) {
+
 	syncCtx, ok := ctx.Value(syncContextKey).(*syncContext)
 	if h.syncCryptoEnabled() {
-		h.Crypto.HandleOTKCounts(ctx, &resp.DeviceOTKCount)
+		h.Crypto.HandleOTKCountsAndFallbackKeys(ctx, &resp.DeviceOTKCount, resp.FallbackKeys)
 		go h.asyncPostProcessSyncResponse(ctx, resp)
 		if !ok || syncCtx.shouldWakeupRequestQueue {
 			h.WakeupRequestQueue()

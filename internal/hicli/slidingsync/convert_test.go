@@ -141,3 +141,32 @@ func TestToRespSyncKeepsStrippedCreateEvent(t *testing.T) {
 		})
 	}
 }
+
+// ToRespSync keeps the difference between an empty list, which asks for a
+// new fallback key, and a missing field, which says nothing.
+func TestToRespSyncFallbackKeyTypes(t *testing.T) {
+	for _, tc := range []struct {
+		extensions string
+		want       []id.KeyAlgorithm
+	}{
+		{`{"e2ee":{"device_unused_fallback_key_types":[]}}`, []id.KeyAlgorithm{}},
+		{`{"e2ee":{"device_unused_fallback_key_types":["signed_curve25519"]}}`, []id.KeyAlgorithm{id.KeyAlgorithmSignedCurve25519}},
+		{`{"e2ee":{}}`, nil},
+		{`{}`, nil},
+	} {
+		var resp Response
+		if err := json.Unmarshal([]byte(`{"pos":"p","extensions":`+tc.extensions+`}`), &resp); err != nil {
+			t.Fatal(err)
+		}
+		out, _ := ToRespSync(&resp, "")
+		if (out.FallbackKeys == nil) != (tc.want == nil) || len(out.FallbackKeys) != len(tc.want) {
+			t.Errorf("%s: fallback key types = %#v, want %#v", tc.extensions, out.FallbackKeys, tc.want)
+			continue
+		}
+		for i := range tc.want {
+			if out.FallbackKeys[i] != tc.want[i] {
+				t.Errorf("%s: fallback key types = %v, want %v", tc.extensions, out.FallbackKeys, tc.want)
+			}
+		}
+	}
+}
