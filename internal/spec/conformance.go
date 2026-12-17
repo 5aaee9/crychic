@@ -11,7 +11,7 @@ var conformance = map[*Section]Review{
 	APIStandards:         implemented("mautrix"),
 	WebBrowserClients:    notApplicable("asks servers for CORS headers that browser clients need; Crychic is a native app"),
 	ServerDiscovery:      implemented("internal/matrix/auth.go"),
-	ClientAuthentication: implemented("internal/matrix/auth.go, internal/matrix/auth_devicecode.go"),
+	ClientAuthentication: implemented("internal/matrix/auth.go, internal/matrix/auth_devicecode.go, internal/matrix/login_token.go"),
 	Capabilities:         implemented("internal/matrix/capabilities.go"),
 	Filtering:            implemented("internal/hicli/syncwrap.go"),
 	Events:               implemented("internal/hicli/sync.go, internal/hicli/paginate.go, internal/matrix/client_send.go"),
