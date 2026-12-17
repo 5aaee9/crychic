@@ -101,7 +101,27 @@
         ) (builtins.readDir ./vm/scenarios)
       );
 
-      apps = pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+      apps = {
+        matrix-drift = {
+          type = "app";
+          program = pkgs.lib.getExe (
+            pkgs.writeShellApplication {
+              name = "matrix-drift";
+              runtimeInputs = [
+                pkgs.go
+                pkgs.gh
+              ];
+              text = ''
+                export MATRIX_SPEC_MAIN=${inputs.matrix-spec-main}
+                export CGO_ENABLED=0 GOTOOLCHAIN=auto
+                exec go run ./internal/msc/internal/drift "$@"
+              '';
+            }
+          );
+          meta.description = "Compare the Matrix spec and MSC registry with upstream";
+        };
+      }
+      // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
         vm = {
           type = "app";
           program = pkgs.lib.getExe (pkgs.callPackage ./vm/cli.nix { });
