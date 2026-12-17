@@ -197,9 +197,12 @@ func (s *Service) fetchServerCapabilities(ctx context.Context) {
 			s.log.Warn().Err(err).Msg("Failed to fetch server versions")
 		}
 	}
-	media, err := s.client.Client.GetMediaConfig(ctx)
-	if err != nil {
-		s.log.Warn().Err(err).Msg("Failed to fetch media config, upload limit unknown")
+	var media *mautrix.RespMediaConfig
+	if !s.IsGuest() {
+		media, err = s.client.Client.GetMediaConfig(ctx)
+		if err != nil {
+			s.log.Warn().Err(err).Msg("Failed to fetch media config, upload limit unknown")
+		}
 	}
 	sc := parseServerCapabilities(caps, media, s.client.Client.SpecVersions)
 	s.mu.Lock()

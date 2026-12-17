@@ -107,9 +107,10 @@ func TestGuestLoadAndSync(t *testing.T) {
 			w.Write([]byte(`{"versions":["v1.1","v1.11"],"unstable_features":{"org.matrix.simplified_msc3575":true}}`))
 		case "/_matrix/client/v3/account/whoami":
 			http.NotFound(w, r)
-		case "/_matrix/client/v3/user/@guest:test/filter":
-			w.Write([]byte(`{"filter_id":"1"}`))
 		case "/_matrix/client/v3/sync":
+			if filter := r.URL.Query().Get("filter"); len(filter) == 0 || filter[0] != '{' {
+				t.Error("expected inline guest filter")
+			}
 			if count.Add(1) == 1 {
 				w.Write([]byte(`{"next_batch":"s1","device_lists":{"changed":["@a:test"]},"to_device":{"events":[{"type":"m.room.encrypted","content":{}}]}}`))
 				return

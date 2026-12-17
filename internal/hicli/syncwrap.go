@@ -8,6 +8,7 @@ package hicli
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"slices"
@@ -217,10 +218,15 @@ type hiStore HiClient
 
 var _ mautrix.SyncStore = (*hiStore)(nil)
 
-// Filter ID save and load are intentionally no-ops: we want to recreate filters when restarting syncing
-
 func (h *hiStore) SaveFilterID(_ context.Context, _ id.UserID, _ string) error { return nil }
-func (h *hiStore) LoadFilterID(_ context.Context, _ id.UserID) (string, error) { return "", nil }
+func (h *hiStore) LoadFilterID(_ context.Context, userID id.UserID) (string, error) {
+	if (*HiClient)(h).IsGuest() {
+		// Synapse denies guest filter uploads but accepts inline filters on /sync.
+		data, err := json.Marshal((*HiClient)(h).Client.Syncer.GetFilterJSON(userID))
+		return string(data), err
+	}
+	return "", nil
+}
 
 func (h *hiStore) SaveNextBatch(ctx context.Context, userID id.UserID, nextBatchToken string) error {
 	// This is intentionally a no-op: we don't want to save the next batch before processing the sync

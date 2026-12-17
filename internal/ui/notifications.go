@@ -378,7 +378,7 @@ func (a *App) syncDeviceNotifications(cx *core.Scope) {
 		var ready bool
 		var deviceID id.DeviceID
 		st.WithRLock(func(s *state.Store) {
-			ready = s.Account.LoggedIn && s.Account.SyncStatus == state.SyncOK
+			ready = s.Account.LoggedIn && !s.Account.IsGuest && s.Account.SyncStatus == state.SyncOK
 			deviceID = s.Account.DeviceID
 		})
 		if !ready || deviceID == "" || synced[key] == deviceID {
@@ -421,7 +421,7 @@ func (a *App) setNotificationsEnabled(cx *core.Scope, enabled bool) {
 	next := a.accountPrefs().Get().Notifications
 	next.Enabled = enabled
 	a.setNotificationPrefs(next)
-	if a.matrix == nil {
+	if a.matrix == nil || a.isGuestAccount() {
 		return
 	}
 	svc := a.matrix
