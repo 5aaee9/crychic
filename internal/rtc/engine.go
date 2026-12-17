@@ -36,6 +36,7 @@ type engine struct {
 	renRes   *resampler
 
 	localLevel atomic.Uint32
+	cue        atomic.Pointer[cuePlayer]
 }
 
 func newEngine(rate, channels int, out chan []byte) (*engine, error) {
@@ -86,6 +87,9 @@ func (e *engine) onRender(buf []float32) int {
 		for _, s := range *e.streams.Load() {
 			s.next(e.mixFrame)
 		}
+		if p := e.cue.Load(); p != nil && p.mix(e.mixFrame) {
+			e.cue.CompareAndSwap(p, nil)
+		}
 		for i, v := range e.mixFrame {
 			e.mixFrame[i] = max(-1, min(1, v))
 		}
@@ -103,6 +107,9 @@ func (e *engine) onRender(buf []float32) int {
 	e.renOut = append(e.renOut[:0], e.renOut[frames:]...)
 	return frames
 }
+
+// playCue plays c over the call audio, replacing any cue still playing.
+func (e *engine) playCue(c Cue) { e.cue.Store(newCuePlayer(c)) }
 
 func (e *engine) addStream(s *remoteStream) {
 	e.mu.Lock()
