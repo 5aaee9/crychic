@@ -329,7 +329,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 			for _, rid := range syncEvt.LeftRooms {
 				delete(s.loadedRooms, rid)
 				s.roomLRU.Remove(rid)
-				delete(s.memberNames, rid)
+				s.dropMemberNamesLocked(rid)
 				delete(s.thirdPartyInvites, rid)
 				delete(s.exchangedThirdPartyTokens, rid)
 				delete(s.powerLevels, rid)
@@ -982,10 +982,7 @@ func (s *Service) buildMembersWithEncryptionLocked(roomID id.RoomID, encrypted b
 		if meta.Membership == "leave" || meta.Membership == "ban" || meta.Membership == "knock" {
 			continue
 		}
-		name := meta.DisplayName
-		if name == "" {
-			name = string(uid)
-		}
+		name := s.memberLabelLocked(roomID, uid, meta)
 		level := 0
 		if pl != nil {
 			level = pl.GetUserLevel(uid)
@@ -1040,30 +1037,37 @@ func (s *Service) prepareRoomState(roomID id.RoomID, evts []*database.Event) fun
 }
 
 func (s *Service) backfillTimelineProfilesLocked(st *state.Store, roomID id.RoomID) {
-	if len(st.Timelines[roomID]) == 0 && st.FocusedTimelines[roomID] == nil {
-		return
-	}
 	s.mu.Lock()
 	metaMap := s.memberNames[roomID]
 	if len(metaMap) == 0 {
 		s.mu.Unlock()
 		return
 	}
-	// Snapshot to avoid holding s.mu while mutating timeline.
-	snap := make(map[id.UserID]memberMeta, len(metaMap))
+	// Snapshot to avoid holding s.mu while mutating timeline. A name is the
+	// member's label, so a clash that another member's join, leave or rename
+	// starts or ends shows on every message they sent.
+	type profile struct {
+		name   string
+		avatar id.ContentURIString
+	}
+	snap := make(map[id.UserID]profile, len(metaMap))
 	for uid, meta := range metaMap {
-		snap[uid] = meta
+		p := profile{avatar: meta.AvatarMXC}
+		if meta.DisplayName != "" {
+			p.name = s.memberLabelLocked(roomID, uid, meta)
+		}
+		snap[uid] = p
 	}
 	s.mu.Unlock()
 
-	st.ForEachRoomTimelineLocked(roomID, func(timeline []*state.Message) bool {
+	timelineChanged := st.ForEachRoomTimelineLocked(roomID, func(timeline []*state.Message) bool {
 		changed := false
 		for _, msg := range timeline {
 			if msg == nil {
 				continue
 			}
-			if meta, ok := snap[msg.Sender]; ok {
-				name := meta.DisplayName
+			if p, ok := snap[msg.Sender]; ok {
+				name := p.name
 				if name == "" {
 					name = string(msg.Sender)
 				}
@@ -1072,14 +1076,14 @@ func (s *Service) backfillTimelineProfilesLocked(st *state.Store, roomID id.Room
 					msg.SenderAbbr = state.AbbrFor(name)
 					changed = true
 				}
-				if msg.SenderAvatarMXC != meta.AvatarMXC {
-					msg.SenderAvatarMXC = meta.AvatarMXC
+				if msg.SenderAvatarMXC != p.avatar {
+					msg.SenderAvatarMXC = p.avatar
 					changed = true
 				}
 			}
 			if msg.ReplyTo != nil && msg.ReplyTo.Sender != "" {
-				if meta, ok := snap[msg.ReplyTo.Sender]; ok {
-					name := meta.DisplayName
+				if p, ok := snap[msg.ReplyTo.Sender]; ok {
+					name := p.name
 					if name == "" {
 						name = string(msg.ReplyTo.Sender)
 					}
@@ -1088,23 +1092,44 @@ func (s *Service) backfillTimelineProfilesLocked(st *state.Store, roomID id.Room
 						msg.ReplyTo.SenderAbbr = state.AbbrFor(name)
 						changed = true
 					}
-					if msg.ReplyTo.SenderAvatarMXC != meta.AvatarMXC {
-						msg.ReplyTo.SenderAvatarMXC = meta.AvatarMXC
+					if msg.ReplyTo.SenderAvatarMXC != p.avatar {
+						msg.ReplyTo.SenderAvatarMXC = p.avatar
 						changed = true
 					}
+				}
+			}
+			if msg.IsStatus && msg.StatusTarget != "" && msg.StatusTargetName != "" {
+				if p, ok := snap[msg.StatusTarget]; ok && p.name != "" && msg.StatusTargetName != p.name {
+					msg.StatusTargetName = p.name
+					changed = true
+				}
+			}
+			if msg.RedactedBySender != "" && msg.RedactedByName != "" {
+				if p, ok := snap[msg.RedactedBySender]; ok && p.name != "" && msg.RedactedByName != p.name {
+					msg.RedactedByName = p.name
+					changed = true
 				}
 			}
 		}
 		return changed
 	})
+	if timelineChanged {
+		updateRoomPreviewFromTimelineLocked(st, roomID)
+	}
+	pins := st.PinnedMessages[roomID]
+	for i := range pins {
+		if p, ok := snap[pins[i].Sender]; ok && p.name != "" && pins[i].SenderName != "" && pins[i].SenderName != p.name {
+			pins[i].SenderName = p.name
+		}
+	}
 	receiptChanged := false
 	for uid, rc := range st.ReadReceipts[roomID] {
-		meta, ok := snap[uid]
+		p, ok := snap[uid]
 		if !ok {
 			continue
 		}
 		updated := false
-		name := meta.DisplayName
+		name := p.name
 		if name == "" {
 			name = string(uid)
 		}
@@ -1113,8 +1138,8 @@ func (s *Service) backfillTimelineProfilesLocked(st *state.Store, roomID id.Room
 			rc.Abbr = state.AbbrFor(name)
 			updated = true
 		}
-		if rc.AvatarMXC != meta.AvatarMXC {
-			rc.AvatarMXC = meta.AvatarMXC
+		if rc.AvatarMXC != p.avatar {
+			rc.AvatarMXC = p.avatar
 			updated = true
 		}
 		if updated {

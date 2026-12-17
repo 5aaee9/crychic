@@ -121,7 +121,7 @@ func (s *Service) clearMemoryCaches() {
 	clear(s.loadedRooms)
 	clear(s.paginating)
 	s.roomLRU.Clear()
-	clear(s.memberNames)
+	s.clearMemberNamesLocked()
 	clear(s.thirdPartyInvites)
 	clear(s.exchangedThirdPartyTokens)
 	clear(s.powerLevels)
@@ -200,9 +200,6 @@ func (s *Service) cacheStateEventLocked(roomID id.RoomID, ev *database.Event) {
 		}
 		uid := id.UserID(*ev.StateKey)
 		membership := gjson.GetBytes(ev.Content, "membership").Str
-		if s.memberNames[roomID] == nil {
-			s.memberNames[roomID] = make(map[id.UserID]memberMeta)
-		}
 		prev := s.memberNames[roomID][uid]
 		meta := memberMeta{
 			DisplayName: gjson.GetBytes(ev.Content, "displayname").Str,
@@ -220,7 +217,7 @@ func (s *Service) cacheStateEventLocked(roomID id.RoomID, ev *database.Event) {
 				meta.AvatarMXC = prev.AvatarMXC
 			}
 		}
-		s.memberNames[roomID][uid] = meta
+		s.setMemberMetaLocked(roomID, uid, meta)
 	case event.StateCreate.Type:
 		if createEvt := parseCreateEvent(roomID, ev); createEvt != nil {
 			if s.createEvents == nil {
@@ -258,10 +255,8 @@ func (s *Service) cacheStateEventLocked(roomID id.RoomID, ev *database.Event) {
 func (s *Service) resolveMemberName(roomID id.RoomID, uid id.UserID) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if m, ok := s.memberNames[roomID]; ok {
-		if meta, ok := m[uid]; ok && meta.DisplayName != "" {
-			return meta.DisplayName
-		}
+	if meta, ok := s.memberNames[roomID][uid]; ok {
+		return s.memberLabelLocked(roomID, uid, meta)
 	}
 	return string(uid)
 }

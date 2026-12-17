@@ -156,17 +156,20 @@ type Service struct {
 	// mesh routes MSC4575 full mesh signals to the call.
 	mesh meshState
 
-	mu                        sync.Mutex
-	initialLoaded             bool
-	preferredSpace            id.RoomID
-	activeSpace               id.RoomID
-	activeRoom                id.RoomID
-	loadedRooms               map[id.RoomID]bool
-	paginationQueue           map[id.RoomID][]paginationWaiter
-	paginating                map[id.RoomID]bool
-	focusedPaginating         map[focusedPaginateKey]bool
-	roomLRU                   *roomLRU
-	memberNames               map[id.RoomID]map[id.UserID]memberMeta
+	mu                sync.Mutex
+	initialLoaded     bool
+	preferredSpace    id.RoomID
+	activeSpace       id.RoomID
+	activeRoom        id.RoomID
+	loadedRooms       map[id.RoomID]bool
+	paginationQueue   map[id.RoomID][]paginationWaiter
+	paginating        map[id.RoomID]bool
+	focusedPaginating map[focusedPaginateKey]bool
+	roomLRU           *roomLRU
+	memberNames       map[id.RoomID]map[id.UserID]memberMeta
+	// memberNameKeys counts joined and invited members by folded display
+	// name, for the clash check in member_names.go.
+	memberNameKeys            map[id.RoomID]map[string]int
 	thirdPartyInvites         map[id.RoomID]map[string]PendingThirdPartyInvite
 	exchangedThirdPartyTokens map[id.RoomID]map[string]struct{}
 	powerLevels               map[id.RoomID]*event.PowerLevelsEventContent

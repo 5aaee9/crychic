@@ -297,18 +297,12 @@ func (s *Service) applyOwnRoomProfileLocal(roomID id.RoomID, self id.UserID, dis
 	}
 
 	s.mu.Lock()
-	if s.memberNames == nil {
-		s.memberNames = make(map[id.RoomID]map[id.UserID]memberMeta)
-	}
 	hadMembers := len(s.memberNames[roomID]) > 0
-	if s.memberNames[roomID] == nil {
-		s.memberNames[roomID] = make(map[id.UserID]memberMeta)
-	}
-	s.memberNames[roomID][self] = memberMeta{
+	s.setMemberMetaLocked(roomID, self, memberMeta{
 		DisplayName: displayName,
 		AvatarMXC:   avatarMXC,
 		Membership:  string(event.MembershipJoin),
-	}
+	})
 	var rebuilt []state.Member
 	if hadMembers {
 		rebuilt = s.buildMembersWithEncryptionLocked(roomID, storeEncrypted)
