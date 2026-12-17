@@ -153,9 +153,9 @@ func TestBeginCallDirectCallPolicies(t *testing.T) {
 	if err != nil || !c.FullMesh || !c.FullMeshRelayOnly || c.InitialTurn == nil || len(c.InitialTurn.URIs) == 0 {
 		t.Fatalf("relay with turn: c=%+v err=%v", c, err)
 	}
-	// In a DM where the peer publishes only full mesh, default settings connect over full mesh too.
+	// In a DM where the peer publishes only full mesh, join over full mesh without dialing local SFU.
 	c, err = runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: true, withSFU: true})
-	if err != nil || !c.HasSFU() || !c.FullMesh {
+	if err != nil || c.HasSFU() || !c.FullMesh {
 		t.Fatalf("dm peer mesh-only with local sfu: c=%+v err=%v", c, err)
 	}
 	// With SFU available and peer also on SFU, default AllowAlongside=false keeps full mesh off.

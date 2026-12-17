@@ -327,11 +327,12 @@ func (s *Service) BeginCallWithRoute(ctx context.Context, roomID id.RoomID, rout
 			return nil
 		}
 		forceDirect := route == CallRouteDirect || route == CallRouteRelayed
-		if forceDirect || (allowDirect && directPrefs.PreferDirect && !hasSFUOnlyMember(members)) {
+		meshOnlyCall := route != CallRouteServer && allowDirect && allMembersMeshOnly(members)
+		if forceDirect || meshOnlyCall || (allowDirect && directPrefs.PreferDirect && !hasSFUOnlyMember(members)) {
 			if err := requireTurn(); err != nil {
 				return nil, err
 			}
-			s.log.Info().Stringer("room_id", roomID).Str("slot_id", slot.id).Bool("slot_exists", slot.exists).Int("members", len(members)).Bool("relay_only", fullMeshRelayOnly).Msg("Preferring direct calls, joining over full mesh only")
+			s.log.Info().Stringer("room_id", roomID).Str("slot_id", slot.id).Bool("slot_exists", slot.exists).Int("members", len(members)).Bool("relay_only", fullMeshRelayOnly).Msg("Joining call over full mesh only")
 			fullMesh = true
 		} else {
 			sfu, err = s.pickCallSFU(ctx, members)
@@ -520,6 +521,20 @@ func hasSFUOnlyMember(members []rtcMember) bool {
 		}
 	}
 	return false
+}
+
+func allMembersMeshOnly(members []rtcMember) bool {
+	if len(members) == 0 {
+		return false
+	}
+	for _, m := range members {
+		_, hasLK := m.Content.LiveKitTransport()
+		_, hasMesh := m.Content.FullMeshDevice()
+		if !hasMesh || hasLK {
+			return false
+		}
+	}
+	return true
 }
 
 func hasMeshOnlyMember(members []rtcMember) bool {
