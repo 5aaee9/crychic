@@ -9,4 +9,4 @@ var MSC3401 = register(Proposal{Number: 3401, Title: "Native Group VoIP Signalli
 
 // CallMember is the room state event type of a call membership in the
 // dialect Element Call and Element X still write.
-var CallMember = MSC3401.define(Name{Unstable: "org.matrix.msc3401.call.member"})
+var CallMember = MSC3401.define(Name{RoomState: RoomStateAnyKey, Unstable: "org.matrix.msc3401.call.member"})

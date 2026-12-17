@@ -88,7 +88,8 @@ func (p *Proposal) feature(flag string) mautrix.UnstableFeature {
 // Vendor is an implementation whose own extensions, defined by no MSC,
 // Crychic reads or writes.
 type Vendor struct {
-	Name string
+	names []Name
+	Name  string
 	// Tracker is the vendor's issue tracker, as owner/repo.
 	Tracker string
 
@@ -113,6 +114,7 @@ func (v *Vendor) uses(names ...string) *Vendor {
 // unstable form.
 func (v *Vendor) define(n Name) Name {
 	n.Vendor = v
+	v.names = append(v.names, n)
 	return n
 }
 
@@ -141,16 +143,48 @@ const (
 	WriteBoth
 )
 
+// RoomState describes whether a Name is a room state event type and its
+// state_key shape, so sliding sync can subscribe to every MSC room state
+// Crychic reads without maintaining a separate list by hand.
+type RoomState uint8
+
+const (
+	RoomStateNone RoomState = iota
+	RoomStateEmptyKey
+	RoomStateAnyKey
+)
+
+func RoomStates() []Name {
+	var states []Name
+	collect := func(names []Name) {
+		for _, n := range names {
+			if n.RoomState != RoomStateNone {
+				states = append(states, n)
+			}
+		}
+	}
+	for _, p := range All() {
+		collect(p.names)
+	}
+	ordered := slices.Clone(vendors)
+	slices.SortFunc(ordered, func(a, b *Vendor) int { return cmp.Compare(a.Name, b.Name) })
+	for _, v := range ordered {
+		collect(v.names)
+	}
+	return states
+}
+
 // Name is an identifier a proposal or vendor defines, such as an event type,
 // a content, unsigned, capability or profile field key, an error code or an
 // endpoint prefix. Either form is empty when its origin defines none. Exactly
 // one of MSC and Vendor is set.
 type Name struct {
-	MSC      *Proposal
-	Vendor   *Vendor
-	Stable   string
-	Unstable string
-	Write    Write
+	RoomState RoomState
+	MSC       *Proposal
+	Vendor    *Vendor
+	Stable    string
+	Unstable  string
+	Write     Write
 	// Keep is a compat ref, like those of compat(...) comments, for keeping
 	// the unstable form once the proposal is at or below spec.Floor, because
 	// other implementations still use it.

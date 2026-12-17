@@ -16,7 +16,7 @@ var (
 	// RoomPolicy is the state event type naming a room's policy server.
 	// Rooms set up before the proposal was released carry the unstable
 	// form.
-	RoomPolicy = MSC4284.define(Name{Stable: event.StateRoomPolicy.Type, Unstable: "org.matrix.msc4284.policy", Write: WriteStable})
+	RoomPolicy = MSC4284.define(Name{RoomState: RoomStateEmptyKey, Stable: event.StateRoomPolicy.Type, Unstable: "org.matrix.msc4284.policy", Write: WriteStable})
 	// PolicyServerDiscovery is the well-known suffix where a policy server
 	// publishes its signing key.
 	PolicyServerDiscovery = MSC4284.define(Name{Stable: ".well-known/matrix/policy_server", Unstable: ".well-known/matrix/org.matrix.msc4284.policy_server"})

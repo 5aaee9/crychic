@@ -15,7 +15,7 @@ var MSC2545 = register(Proposal{Number: 2545, Title: "Image Packs (Emoticons & S
 var (
 	// RoomImagePack is the state event type of an image pack published in
 	// a room.
-	RoomImagePack = MSC2545.define(Name{Stable: event.StateImagePack.Type, Unstable: event.StateUnstableImagePack.Type, Write: WriteStable})
+	RoomImagePack = MSC2545.define(Name{RoomState: RoomStateAnyKey, Stable: event.StateImagePack.Type, Unstable: event.StateUnstableImagePack.Type, Write: WriteStable})
 	// UserImagePack is the account data type of the user's own image pack.
 	// The spec defines none, so Crychic uses the one other clients share.
 	UserImagePack = MSC2545.define(Name{Unstable: "im.ponies.user_emotes", Write: WriteUnstable})

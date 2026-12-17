@@ -10,6 +10,19 @@ import (
 	"crychic/internal/spec"
 )
 
+func TestRoomStates(t *testing.T) {
+	want := map[Name]RoomState{RoomImagePack: RoomStateAnyKey, CallMember: RoomStateAnyKey, RTCSlot: RoomStateAnyKey, RoomBanner: RoomStateEmptyKey, RoomPolicy: RoomStateEmptyKey}
+	for _, n := range RoomStates() {
+		if key, ok := want[n]; !ok || key != n.RoomState || len(n.Reads()) == 0 {
+			t.Errorf("unexpected room state: %+v", n)
+		}
+		delete(want, n)
+	}
+	if len(want) > 0 {
+		t.Errorf("missing room states: %v", want)
+	}
+}
+
 func TestNameForms(t *testing.T) {
 	both := Name{Stable: "m.x", Unstable: "org.example.x", Write: WriteBoth}
 	if got := both.Reads(); !slices.Equal(got, []string{"m.x", "org.example.x"}) {
