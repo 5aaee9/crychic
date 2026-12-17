@@ -82,6 +82,7 @@ type Controller struct {
 	// leaving is closed once every call being torn down has sent its leave.
 	leaving chan struct{}
 	leavers int
+	cuesOff atomic.Bool
 }
 
 // trackLeave records a teardown in progress; call the result when it is done.
@@ -124,6 +125,9 @@ func (c *Controller) waitLeaves(limit time.Duration) bool {
 func NewController(log zerolog.Logger) *Controller {
 	return &Controller{log: log}
 }
+
+// SetCues turns the join and leave sounds on or off, also mid-call.
+func (c *Controller) SetCues(on bool) { c.cuesOff.Store(!on) }
 
 // OnChange sets the state listener, called on background goroutines.
 func (c *Controller) OnChange(fn func(state.ActiveCall)) {
@@ -356,6 +360,7 @@ type call struct {
 	rings       map[string]*keyRing
 	streamCount map[string]int
 	members     map[string]matrix.CallMember
+	cues        memberCues
 	own         keyRing
 	ownIndex    int
 	rotate      *time.Timer
@@ -767,6 +772,15 @@ func (k *call) syncState(full bool) {
 	changed := !mapKeysEqual(members, k.members)
 	k.members = members
 	endAlone := full && k.othersLeftLocked()
+	var joined, leaving bool
+	if full {
+		users := make(map[id.UserID]bool, len(members))
+		for _, m := range members {
+			users[m.UserID] = true
+		}
+		joined = k.cues.update(users, time.Now())
+		leaving = k.cues.leaving()
+	}
 	var connect []matrix.CallSFU
 	if full {
 		for _, m := range members {
@@ -786,6 +800,12 @@ func (k *call) syncState(full bool) {
 		k.log().Info().Stringer("room_id", k.roomID).Msg("Leaving the direct call: everyone else left")
 		go k.end(matrix.LeaveReasonLeave)
 		return
+	}
+	if joined {
+		k.playCue(CueJoin)
+	}
+	if leaving {
+		time.AfterFunc(cueLeaveGrace, k.settleLeaveCues)
 	}
 
 	for _, sfu := range connect {
@@ -810,6 +830,28 @@ func (k *call) syncState(full bool) {
 	}
 	if full {
 		k.countUnknown()
+	}
+}
+
+// settleLeaveCues plays the leave cue for members still gone after the grace period.
+func (k *call) settleLeaveCues() {
+	if k.ctx.Err() != nil {
+		return
+	}
+	k.mu.Lock()
+	left := k.cues.due(time.Now())
+	k.mu.Unlock()
+	if left {
+		k.playCue(CueLeave)
+	}
+}
+
+func (k *call) playCue(c Cue) {
+	if k.ctl.cuesOff.Load() {
+		return
+	}
+	if eng := k.engine(); eng != nil {
+		eng.playCue(c)
 	}
 }
 

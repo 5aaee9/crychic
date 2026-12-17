@@ -5,6 +5,9 @@ package rtc
 
 import (
 	"math"
+	"time"
+
+	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/rtc/opus"
 )
@@ -52,4 +55,61 @@ func (p *cuePlayer) mix(buf []float32) bool {
 		p.pos++
 	}
 	return p.pos >= cueLength
+}
+
+const (
+	// cueLeaveGrace absorbs a member dropping and rejoining, as on reconnect.
+	cueLeaveGrace = 2 * time.Second
+	// cueMaxPeers silences cues in calls with more other users than this.
+	cueMaxPeers = 8
+)
+
+// memberCues decides which membership changes deserve a cue, counting users
+// rather than their devices.
+type memberCues struct {
+	users  map[id.UserID]bool
+	leftAt map[id.UserID]time.Time
+}
+
+// update takes the users now in the call and reports whether one joined. The
+// first update only records who is already there.
+func (m *memberCues) update(users map[id.UserID]bool, now time.Time) (joined bool) {
+	prev := m.users
+	m.users = users
+	if prev == nil {
+		return false
+	}
+	if m.leftAt == nil {
+		m.leftAt = map[id.UserID]time.Time{}
+	}
+	for u := range users {
+		if prev[u] {
+			continue
+		}
+		if _, back := m.leftAt[u]; back {
+			delete(m.leftAt, u)
+		} else {
+			joined = true
+		}
+	}
+	for u := range prev {
+		if !users[u] {
+			m.leftAt[u] = now
+		}
+	}
+	return joined && len(users) <= cueMaxPeers
+}
+
+// leaving reports whether a leave waits for its grace period.
+func (m *memberCues) leaving() bool { return len(m.leftAt) > 0 }
+
+// due settles leaves older than the grace period and reports whether any did.
+func (m *memberCues) due(now time.Time) (left bool) {
+	for u, at := range m.leftAt {
+		if now.Sub(at) >= cueLeaveGrace {
+			delete(m.leftAt, u)
+			left = true
+		}
+	}
+	return left && len(m.users) <= cueMaxPeers
 }
