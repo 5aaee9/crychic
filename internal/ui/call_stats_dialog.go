@@ -19,17 +19,6 @@ import (
 	"crychic/internal/state"
 )
 
-func callSignalingText(cx *core.Scope, mode rtc.CallSignalingMode) string {
-	switch mode {
-	case rtc.CallSignalingSticky:
-		return locales.CallStatsSignalingSticky(cx)
-	case rtc.CallSignalingRoomState:
-		return locales.CallStatsSignalingRoomState(cx)
-	default:
-		return "-"
-	}
-}
-
 func callPeerTransportStateText(cx *core.Scope, st rtc.PeerTransportState) string {
 	switch st {
 	case rtc.PeerTransportConnected:
@@ -306,9 +295,6 @@ func (a *App) callStatsDialogBody(cx *core.Scope) core.Node {
 				return t
 			}
 			return "-"
-		}),
-		a.callStatsInfoRow(cx, func() string { return locales.CallStatsSignaling(cx) }, func() string {
-			return callSignalingText(cx, stats().Connection.Signaling)
 		}),
 		a.callStatsInfoRow(cx, func() string { return locales.CallStatsEncryption(cx) }, func() string {
 			c := stats().Connection

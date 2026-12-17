@@ -118,9 +118,9 @@ func TestBeginCallJoinsOverFullMeshWithoutCallServer(t *testing.T) {
 	if err != nil {
 		t.Fatalf("BeginCall: %v", err)
 	}
-	if c.UsesRoomState() || c.slot.id != rtcwire.ElementSlot || !c.FullMesh || c.FullMeshRelayOnly || c.HasSFU() {
-		t.Fatalf("got roomState=%v slot=%q mesh=%v relay=%v sfu=%+v, want a full mesh only sticky call",
-			c.UsesRoomState(), c.slot.id, c.FullMesh, c.FullMeshRelayOnly, c.SFU)
+	if c.slot.id != rtcwire.ElementSlot || !c.FullMesh || c.FullMeshRelayOnly || c.HasSFU() {
+		t.Fatalf("got slot=%q mesh=%v relay=%v sfu=%+v, want a full mesh only call",
+			c.slot.id, c.FullMesh, c.FullMeshRelayOnly, c.SFU)
 	}
 	content := c.joinContent()
 	if _, ok := content.LiveKitTransport(); ok {

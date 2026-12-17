@@ -44,7 +44,6 @@ func sampleSFUCallStats() rtc.CallStats {
 		},
 		Connection: rtc.CallConnectionStats{
 			Topology:        rtc.CallTopologySFU,
-			Signaling:       rtc.CallSignalingSticky,
 			Encryption:      rtc.CallEncryptionE2EE,
 			LocalKeyIndex:   2,
 			ProxyActive:     true,
@@ -203,7 +202,6 @@ func TestCallStatsPopoverCompactAndRelayedMesh(t *testing.T) {
 			},
 			Connection: rtc.CallConnectionStats{
 				Topology:        rtc.CallTopologyFullMesh,
-				Signaling:       rtc.CallSignalingSticky,
 				Encryption:      rtc.CallEncryptionDTLS,
 				LocalKeyIndex:   -1,
 				RelayOnly:       true,
@@ -346,7 +344,6 @@ func TestCallStatsDialogDetailsAndAutoClose(t *testing.T) {
 		"id:call-stats-dialog",
 		"text:Call status & performance",
 		"text:Avg 35 ms · Peak 54 ms · Jitter 4 ms",
-		"text:Sticky events",
 		"text:End-to-end encrypted · Key #2",
 		"text:TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256 · SRTP_AEAD_AES_128_GCM",
 		"text:sfu.example.org (us-west)",

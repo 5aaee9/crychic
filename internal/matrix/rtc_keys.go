@@ -238,18 +238,6 @@ func (s *Service) crossSignedDevice(ctx context.Context, d *id.Device) bool {
 
 // memberSenderKey binds a membership to the device that may send its media keys.
 func (s *Service) memberSenderKey(ctx context.Context, roomID id.RoomID, m rtcMember) id.SenderKey {
-	if m.Event.Type == rtcwire.RoomStateEvent {
-		// Room state is not Megolm-encrypted. Bind the claim to the room sender's
-		// cross-signed device; incoming media keys must independently pass Olm.
-		d, err := s.client.CryptoStore.GetDevice(ctx, m.Event.Sender, m.Content.Member.DeviceID)
-		if (err != nil || d == nil || !s.crossSignedDevice(ctx, d)) && s.refreshCallUserKeys(ctx, m.Event.Sender) {
-			d, err = s.client.CryptoStore.GetDevice(ctx, m.Event.Sender, m.Content.Member.DeviceID)
-		}
-		if err != nil || d == nil || !s.crossSignedDevice(ctx, d) {
-			return ""
-		}
-		return d.IdentityKey
-	}
 	if m.Event.MegolmSessionID == "" {
 		return ""
 	}
@@ -274,17 +262,6 @@ func verifiedCallKeys(received []receivedCallKey, members []rtcMember, senderKey
 			continue
 		}
 		i := slices.IndexFunc(members, func(m rtcMember) bool { return m.Content.Member.ID == k.memberID })
-		if i < 0 {
-			// compat(element-call): pre-sticky Element Call may send a per-session UUID in member.id while
-			// room state uses user:device; bind by authenticated Olm sender and device key.
-			i = slices.IndexFunc(members, func(m rtcMember) bool {
-				if m.Event.Type != rtcwire.RoomStateEvent || m.Event.Sender != k.sender {
-					return false
-				}
-				sk := senderKeyOf(m)
-				return sk != "" && sk == k.senderKey
-			})
-		}
 		if i < 0 || members[i].Event.Sender != k.sender {
 			continue
 		}

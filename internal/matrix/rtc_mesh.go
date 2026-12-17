@@ -220,7 +220,7 @@ func (s *Service) routeMesh(ctx context.Context, p pendingMesh) {
 // acceptMesh applies MSC4575's checks against the current call and memberships.
 func (s *Service) acceptMesh(ctx context.Context, p pendingMesh, refresh bool) (MeshSignal, string) {
 	c := s.ActiveCall()
-	if c == nil || c.UsesRoomState() || !c.FullMesh || p.msg.RoomID != c.RoomID || p.msg.SlotID != c.slot.id || p.msg.TargetMemberID != c.MemberID {
+	if c == nil || !c.FullMesh || p.msg.RoomID != c.RoomID || p.msg.SlotID != c.slot.id || p.msg.TargetMemberID != c.MemberID {
 		return MeshSignal{}, "not_in_session"
 	}
 	m, ok := s.sessionMember(c, p.msg.MemberID)

@@ -69,7 +69,7 @@ func IsEncryptionKey(t string) bool {
 
 // IsSignaling marks events that stay out of the timeline.
 func IsSignaling(t string) bool {
-	return IsMember(t) || t == DeclineType || t == RoomStateEvent
+	return IsMember(t) || t == DeclineType
 }
 
 type Application struct {
@@ -111,7 +111,6 @@ type IdentityClaim struct {
 }
 
 type PublishedTransport struct {
-	LegacyURL  string `json:"livekit_service_url,omitempty"`
 	Type       string `json:"type"`
 	URL        string `json:"url,omitempty"`
 	ServerName string `json:"server_name,omitempty"`
@@ -204,7 +203,7 @@ func (c Membership) LiveKitTransport() (PublishedTransport, bool) {
 		return PublishedTransport{}, false
 	}
 	for _, t := range c.Transports.Published {
-		if (t.Type == LiveKit || t.Type == LiveKitLegacy) && (t.URL != "" || t.LegacyURL != "") {
+		if (t.Type == LiveKit || t.Type == LiveKitLegacy) && t.URL != "" {
 			t.Type = LiveKit
 			return t, true
 		}
@@ -264,6 +263,9 @@ type EncryptionKey struct {
 	SentTS   int64       `json:"sent_ts,omitzero"`
 	Session  *KeySession `json:"session,omitempty"`
 }
+
+// Identity is the member ID that matrix-js-sdk derives for a device.
+func Identity(sender, device string) string { return sender + ":" + device }
 
 func ParseEncryptionKey(sender id.UserID, raw jsontext.Value) (EncryptionKey, bool) {
 	var c EncryptionKey

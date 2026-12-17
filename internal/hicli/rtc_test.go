@@ -23,11 +23,11 @@ import (
 func TestParseRTCTransports(t *testing.T) {
 	var spec, legacy RTCTransportsResponse
 	_ = json.Unmarshal([]byte(`{"transports":[{"type":"m.livekit","url":"wss://a"},{"type":"m.livekit"}]}`), &spec)
-	_ = json.Unmarshal([]byte(`{"rtc_transports":[{"type":"livekit","livekit_service_url":"https://b"}]}`), &legacy)
+	_ = json.Unmarshal([]byte(`{"rtc_transports":[{"type":"livekit","url":"wss://b"},{"type":"livekit","livekit_service_url":"https://c"}]}`), &legacy)
 	if got := spec.Parsed(); !slices.Equal(got, []jsoncmd.RTCTransport{{Type: "m.livekit", URL: "wss://a"}}) {
 		t.Errorf("spec: %+v", got)
 	}
-	if got := legacy.Parsed(); !slices.Equal(got, []jsoncmd.RTCTransport{{Type: "m.livekit", ServiceURL: "https://b"}}) {
+	if got := legacy.Parsed(); !slices.Equal(got, []jsoncmd.RTCTransport{{Type: "m.livekit", URL: "wss://b"}}) {
 		t.Errorf("legacy: %+v", got)
 	}
 }

@@ -33,20 +33,6 @@ func (h *HiClient) getInitialSyncRoom(ctx context.Context, room *database.Room) 
 			syncRoom.AccountData[event.Type{Type: data.Type, Class: event.AccountDataEventType}] = data
 		}
 	}
-	callMembers, err := h.DB.CurrentState.GetByType(ctx, room.ID, StateCallMember)
-	if err != nil {
-		zerolog.Ctx(ctx).Err(err).Stringer("room_id", room.ID).Msg("Failed to get call members")
-		if ctx.Err() != nil {
-			return nil
-		}
-	} else if len(callMembers) > 0 {
-		syncRoom.Events = append(syncRoom.Events, callMembers...)
-		keys := make(map[string]database.EventRowID, len(callMembers))
-		for _, evt := range callMembers {
-			keys[*evt.StateKey] = evt.RowID
-		}
-		syncRoom.State[StateCallMember] = keys
-	}
 	// Incremental syncs do not redeliver sticky events, so calls in progress
 	// are restored from the ones stored earlier.
 	sticky, err := h.DB.Event.GetActiveSticky(ctx, room.ID)

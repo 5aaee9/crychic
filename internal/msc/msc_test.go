@@ -11,7 +11,7 @@ import (
 )
 
 func TestRoomStates(t *testing.T) {
-	want := map[Name]RoomState{RoomImagePack: RoomStateAnyKey, CallMember: RoomStateAnyKey, RTCSlot: RoomStateAnyKey, RoomBanner: RoomStateEmptyKey, RoomPolicy: RoomStateEmptyKey}
+	want := map[Name]RoomState{RoomImagePack: RoomStateAnyKey, RTCSlot: RoomStateAnyKey, RoomBanner: RoomStateEmptyKey, RoomPolicy: RoomStateEmptyKey}
 	for _, n := range RoomStates() {
 		if key, ok := want[n]; !ok || key != n.RoomState || len(n.Reads()) == 0 {
 			t.Errorf("unexpected room state: %+v", n)

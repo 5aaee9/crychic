@@ -58,7 +58,7 @@ func TestSlidingRequestCoversRoomStates(t *testing.T) {
 		for _, tuple := range [][2]string{
 			{"m.room.banner", ""}, {"page.codeberg.everypizza.room.banner", ""}, {"m.room.policy", ""}, {"org.matrix.msc4284.policy", ""},
 			{"m.policy.rule.user", "*"}, {"m.policy.rule.room", "*"}, {"m.policy.rule.server", "*"}, {"m.room.member", "$LAZY"}, {"m.room.member", "$ME"},
-			{"m.rtc.slot", "*"}, {"org.matrix.msc4143.rtc.slot", "*"}, {"org.matrix.msc3401.call.member", "*"}, {"m.room.image_pack", "*"}, {"im.ponies.room_emotes", "*"},
+			{"m.rtc.slot", "*"}, {"org.matrix.msc4143.rtc.slot", "*"}, {"m.room.image_pack", "*"}, {"im.ponies.room_emotes", "*"},
 		} {
 			if !slices.Contains(cfg.Required, tuple) {
 				t.Errorf("%s missing %q", name, tuple)

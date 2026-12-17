@@ -176,12 +176,10 @@ func TestSlidingSyncCoversConsumedStateEvents(t *testing.T) {
 			switch source {
 			case "rtcwire.Unstable.Slot", "rtcwire.Stable.Slot":
 				source = "msc.RTCSlot"
-			case "rtcwire.RoomStateEvent":
-				source = "msc.CallMember"
 			case "types.Slot", "typ":
 				source = map[string]string{
 					"internal/matrix/rtc_membership.go:openCallSlot:types.Slot": "msc.RTCSlot",
-					"internal/matrix/rtc_session.go:roomCallSlotState:typ":      "msc.RTCSlot",
+					"internal/matrix/rtc_session.go:roomCallSlot:typ":           "msc.RTCSlot",
 					"internal/matrix/banner.go:roomBannerType:typ":              "msc.RoomBanner",
 					"internal/matrix/policy_server.go:RoomPolicyServer:typ":     "msc.RoomPolicy",
 				}[id]
@@ -248,7 +246,7 @@ func TestSlidingSyncCoversConsumedStateEvents(t *testing.T) {
 func checkMSCState(t *testing.T, where, source string) {
 	t.Helper()
 	name, _, _ := strings.Cut(strings.TrimPrefix(source, "msc."), ".")
-	n, ok := map[string]msc.Name{"RTCSlot": msc.RTCSlot, "RoomPolicy": msc.RoomPolicy, "RoomBanner": msc.RoomBanner, "CallMember": msc.CallMember, "RoomImagePack": msc.RoomImagePack}[name]
+	n, ok := map[string]msc.Name{"RTCSlot": msc.RTCSlot, "RoomPolicy": msc.RoomPolicy, "RoomBanner": msc.RoomBanner, "RoomImagePack": msc.RoomImagePack}[name]
 	if !strings.HasPrefix(source, "msc.") || !ok || !slices.Contains(msc.RoomStates(), n) {
 		t.Errorf("%s: audit state source %q and declare its msc.RoomState", where, source)
 		return

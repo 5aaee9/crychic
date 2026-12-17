@@ -671,7 +671,7 @@ func (k *call) connectPublish(onToken func()) error {
 		k.mu.Unlock()
 	}()
 	began := time.Now()
-	endpoint, token, err := k.svc.CallToken(k.ctx, k.session, k.session.SFU)
+	token, err := k.svc.CallToken(k.ctx, k.session, k.session.SFU)
 	if err != nil {
 		return err
 	}
@@ -680,7 +680,7 @@ func (k *call) connectPublish(onToken func()) error {
 		onToken()
 	}
 	mark := time.Now()
-	conn, err := connectSFU(k.ctx, pubKey, endpoint, token, k.events())
+	conn, err := connectSFU(k.ctx, pubKey, k.session.SFU.URL, token, k.events())
 	if err != nil {
 		return err
 	}
@@ -758,9 +758,7 @@ func (k *call) syncState(full bool) {
 		if m.MemberID == k.session.MemberID {
 			continue
 		}
-		for _, id := range k.memberIdentities(m.UserID, m.DeviceID, m.MemberID) {
-			members[id] = m
-		}
+		members[participantIdentity(m.UserID, m.MemberID)] = m
 		if k.wantMesh(m) {
 			members[meshIdentity(m.MemberID)] = m
 		}
@@ -798,17 +796,12 @@ func (k *call) syncState(full bool) {
 	}
 	if k.encrypted {
 		for _, key := range k.svc.CallKeys(k.ctx, k.roomID) {
-			ids := k.memberIdentities(key.UserID, key.DeviceID, key.MemberID)
-			installed := false
-			for _, id := range ids {
-				r := k.ring(id)
-				if !r.hasKey(key.Index) {
-					installed = true
-				}
-				_ = r.set(key.Index, key.Key)
-			}
+			identity := participantIdentity(key.UserID, key.MemberID)
+			r := k.ring(identity)
+			installed := !r.hasKey(key.Index)
+			_ = r.set(key.Index, key.Key)
 			if installed {
-				k.log().Info().Stringer("user_id", key.UserID).Str("member_id", key.MemberID).Int("key_index", key.Index).Strs("identities", ids).Msg("Loaded peer call media key")
+				k.log().Info().Stringer("user_id", key.UserID).Str("member_id", key.MemberID).Int("key_index", key.Index).Str("identity", identity).Msg("Loaded peer call media key")
 			}
 		}
 		if full && changed && k.session.HasSFU() {
@@ -863,10 +856,6 @@ func (k *call) pruneRingsLocked(members map[string]matrix.CallMember) {
 }
 
 func (k *call) logStartDiagnostics() {
-	mode := "sticky"
-	if k.session.UsesRoomState() {
-		mode = "room_state"
-	}
 	k.mu.Lock()
 	ids := make([]string, 0, len(k.members))
 	for id := range k.members {
@@ -876,7 +865,6 @@ func (k *call) logStartDiagnostics() {
 	slices.Sort(ids)
 	k.log().Info().
 		Stringer("room_id", k.roomID).
-		Str("mode", mode).
 		Bool("encrypted", k.encrypted).
 		Str("member_id", k.session.MemberID).
 		Str("sfu", k.session.SFUKey(k.session.SFU)).
@@ -1007,12 +995,12 @@ func (k *call) connectSubscriber(sfu matrix.CallSFU) {
 		delete(k.connecting, key)
 		k.mu.Unlock()
 	}()
-	endpoint, token, err := k.svc.CallToken(k.ctx, k.session, sfu)
+	token, err := k.svc.CallToken(k.ctx, k.session, sfu)
 	if err != nil {
 		k.log().Warn().Err(err).Str("sfu", key).Msg("No token for a member's call server")
 		return
 	}
-	conn, err := connectSFU(k.ctx, key, endpoint, token, k.events())
+	conn, err := connectSFU(k.ctx, key, sfu.URL, token, k.events())
 	if err != nil {
 		k.log().Warn().Err(err).Str("sfu", key).Msg("Failed to connect to a member's call server")
 		return
@@ -1134,12 +1122,12 @@ func (k *call) countUnknown() {
 	if k.ctx.Err() != nil {
 		return
 	}
-	ownIDs := k.memberIdentities(k.self, k.session.DeviceID, k.session.MemberID)
+	ownID := participantIdentity(k.self, k.session.MemberID)
 	k.mu.Lock()
 	var ids []string
 	for _, c := range k.conns {
 		for _, identity := range c.identities() {
-			if _, ok := k.members[identity]; !ok && !slices.Contains(ownIDs, identity) {
+			if _, ok := k.members[identity]; !ok && identity != ownID {
 				ids = append(ids, identity)
 			}
 		}

@@ -188,14 +188,7 @@ func (s *Service) InviteToCall(ctx context.Context, c *CallSession) error {
 }
 
 func (s *Service) sendCallNotification(ctx context.Context, c *CallSession, mentions *event.Mentions) error {
-	slotID := c.slot.id
-	if c.UsesRoomState() {
-		if mentions == nil {
-			return nil
-		} // The empty state event ends ringing on Room State clients.
-		slotID = rtcwire.ElementSlot
-	}
-	content := rtcwire.NewInvite(slotID, mentions, time.Now())
+	content := rtcwire.NewInvite(c.slot.id, mentions, time.Now())
 	if mentions != nil {
 		c.mu.Lock()
 		parent := c.memberEvent

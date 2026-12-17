@@ -904,7 +904,6 @@ settingsServerGroupCalls: Voice Calls
 settingsServerSignaling: Call Signaling
 settingsServerDelayed: Delayed Events
 settingsServerCallMedia: Media Service
-settingsServerLegacyMedia: Legacy Media Service
 settingsServerStandard: Standard
 settingsServerExperimental: Experimental
 settingsServerNotAdvertised: Not advertised
@@ -2777,9 +2776,6 @@ callStatsGroupAudio: Audio pipeline
 callStatsGroupPeers: Participants
 callStatsAvgPeak: "Avg {avg} · Peak {peak}"
 callStatsTopology: Topology
-callStatsSignaling: Signaling
-callStatsSignalingSticky: Sticky events
-callStatsSignalingRoomState: Room state
 callStatsEncryption: Encryption
 callStatsKeyIndex: "Key #{index}"
 callStatsTransport: Transport

@@ -24,14 +24,6 @@ const (
 	CallTopologyHybrid
 )
 
-type CallSignalingMode uint8
-
-const (
-	CallSignalingUnknown CallSignalingMode = iota
-	CallSignalingSticky
-	CallSignalingRoomState
-)
-
 type CallEncryptionMode uint8
 
 const (
@@ -85,7 +77,6 @@ type CallNetworkStats struct {
 
 type CallConnectionStats struct {
 	Topology                        CallTopology
-	Signaling                       CallSignalingMode
 	Encryption                      CallEncryptionMode
 	LocalKeyIndex                   int
 	ProxyActive, RelayOnly          bool
@@ -309,10 +300,6 @@ func (k *call) sampleStats(now time.Time) {
 	})
 	s := &CallStats{Active: true, SampledAt: now, Audio: a}
 	c, n := &s.Connection, &s.Network
-	c.Signaling = CallSignalingSticky
-	if k.session.UsesRoomState() {
-		c.Signaling = CallSignalingRoomState
-	}
 	c.LocalKeyIndex = -1
 	hasSFU := k.session.HasSFU() || len(conns) > 0
 	if hasSFU {

@@ -7,7 +7,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"slices"
+	"strings"
 
 	"maunium.net/go/mautrix"
 
@@ -84,44 +86,41 @@ var ErrRTCUnsupported = errors.New("this homeserver does not support calls")
 // ErrNoRTCTransport means the homeserver offers no SFU to publish on.
 var ErrNoRTCTransport = errors.New("this homeserver does not offer a call server")
 
-type callEndpoints struct{ media, services []string }
-
-func liveKitEndpoints(transports []jsoncmd.RTCTransport) callEndpoints {
-	var out callEndpoints
+// liveKitURLs lists the WebSocket URLs of the m.livekit transports.
+func liveKitURLs(transports []jsoncmd.RTCTransport) []string {
+	var out []string
 	for _, t := range transports {
-		if t.Type != rtcwire.LiveKit {
-			continue
-		}
-		if (validLegacyURL(t.URL, "wss") || validLegacyURL(t.URL, "ws")) && !slices.Contains(out.media, t.URL) {
-			out.media = append(out.media, t.URL)
-		}
-		if validLegacyURL(t.ServiceURL, "https") && !slices.Contains(out.services, t.ServiceURL) {
-			out.services = append(out.services, t.ServiceURL)
+		if t.Type == rtcwire.LiveKit && (validURL(t.URL, "wss") || validURL(t.URL, "ws")) && !slices.Contains(out, t.URL) {
+			out = append(out, t.URL)
 		}
 	}
 	return out
 }
-func (s *Service) rtcEndpoints(ctx context.Context) (callEndpoints, error) {
+
+func validURL(raw, scheme string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && u != nil && u.Scheme == scheme && u.Hostname() != "" && u.User == nil && !strings.ContainsAny(raw, "?#\\")
+}
+
+// RTCTransports returns the LiveKit SFU URLs the homeserver offers.
+func (s *Service) RTCTransports(ctx context.Context) ([]string, error) {
 	if s.client == nil || s.client.API == nil {
-		return callEndpoints{}, ErrClientUnavailable
+		return nil, ErrClientUnavailable
 	}
 	resp, err := s.client.API.GetRTCTransports(ctx)
 	switch {
 	case errors.Is(err, hicli.ErrMatrixRTCUnsupported):
-		return callEndpoints{}, ErrRTCUnsupported
+		return nil, ErrRTCUnsupported
 	case errors.Is(err, mautrix.MUnrecognized) || isHTTPStatus(err, http.StatusNotFound):
-		return callEndpoints{}, ErrNoRTCTransport
+		return nil, ErrNoRTCTransport
 	case err != nil:
-		return callEndpoints{}, err
+		return nil, err
 	}
-	return liveKitEndpoints(resp.Transports), nil
-}
-func (s *Service) RTCTransports(ctx context.Context) ([]string, error) {
-	endpoints, err := s.rtcEndpoints(ctx)
-	if err == nil && len(endpoints.media) == 0 {
+	urls := liveKitURLs(resp.Transports)
+	if len(urls) == 0 {
 		return nil, ErrNoRTCTransport
 	}
-	return endpoints.media, err
+	return urls, nil
 }
 
 // LiveKitToken returns a LiveKit JWT for the SFU at req.URL.

@@ -7,11 +7,9 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/matrix/rtcwire"
 
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -57,7 +55,6 @@ func (e *RTCUnavailableError) Unwrap() error { return ErrRTCUnsupported }
 // CallSFU is a LiveKit SFU and the homeserver that issues tokens for it.
 type CallSFU struct {
 	URL        string
-	ServiceURL string
 	ServerName string
 }
 
@@ -71,18 +68,15 @@ type callSignaler interface {
 
 // CallSession is this device's membership in a room's call.
 type CallSession struct {
-	legacyServices     []string
-	publishURL         string
-	roomFocusSelection string
-	memberEvent        id.EventID
-	SlotClosed         chan struct{}
-	closedOnce         sync.Once
-	slot               callSlotState
-	RoomID             id.RoomID
-	MemberID           string
-	UserID             id.UserID
-	DeviceID           id.DeviceID
-	SFU                CallSFU
+	memberEvent id.EventID
+	SlotClosed  chan struct{}
+	closedOnce  sync.Once
+	slot        callSlotState
+	RoomID      id.RoomID
+	MemberID    string
+	UserID      id.UserID
+	DeviceID    id.DeviceID
+	SFU         CallSFU
 	// FullMesh is set when this device publishes over MSC4575 full mesh.
 	FullMesh bool
 	// FullMeshRelayOnly forces full mesh peer connections through TURN relays.
@@ -121,7 +115,7 @@ func (c *CallSession) leaveContent(code string) rtcwire.Membership {
 
 // armLeave schedules the delayed leave, handing it to the homeserver when it can.
 func (c *CallSession) armLeave(ctx context.Context) error {
-	if !c.UsesRoomState() && c.SFU.URL != "" && c.SFU.ServerName == "" {
+	if c.SFU.URL != "" && c.SFU.ServerName == "" {
 		delay := callDelegatedLeaveDelay
 		if c.maxDelay > 0 {
 			delay = min(delay, c.maxDelay)
@@ -259,7 +253,7 @@ func (s *Service) BeginCall(ctx context.Context, roomID id.RoomID) (*CallSession
 // BeginCallWithRoute opens the call slot using route to override the default transport policy.
 func (s *Service) BeginCallWithRoute(ctx context.Context, roomID id.RoomID, route CallRoute) (*CallSession, error) {
 	sup := s.RTCSupport()
-	if !sup.Delayed.Available() {
+	if !sup.Available() {
 		return nil, &RTCUnavailableError{Missing: sup.Missing}
 	}
 	s.callMu.Lock()
@@ -277,161 +271,91 @@ func (s *Service) BeginCallWithRoute(ctx context.Context, roomID id.RoomID, rout
 	if slot.exists && !slot.open {
 		return nil, ErrCallsNotEnabled
 	}
-	if !sup.Available() && len(members) == 0 {
-		slot = roomStateSlot()
-	}
-	if !sup.Available() && slot.eventType != rtcwire.RoomStateEvent {
-		return nil, &RTCUnavailableError{Missing: sup.Missing}
-	}
 
 	var (
 		sfu               CallSFU
-		ownServices       []string
-		focusSelection    string
-		haveOwnServices   bool
-		ownServicesErr    error
 		fullMesh          bool
 		fullMeshRelayOnly bool
 		initialTurn       *mautrix.RespTurnServer
 	)
-	if slot.eventType != rtcwire.RoomStateEvent {
-		directPrefs := s.directCallPrefs()
-		isDM := s.RoomDMUser(roomID) != ""
-		allowDirect := directPrefs.AllowsRoom(isDM)
-		relayOnly := directPrefs.RelayOnly
-		switch route {
-		case CallRouteServer:
-			allowDirect = false
-		case CallRouteDirect:
-			allowDirect = true
-			relayOnly = false
-		case CallRouteRelayed:
-			allowDirect = true
-			relayOnly = true
-		}
-		requireTurn := func() error {
-			if !relayOnly {
-				return nil
-			}
-			turnResp, turnErr := s.TurnServers(ctx)
-			if turnErr != nil || turnResp == nil || len(turnResp.URIs) == 0 {
-				s.log.Warn().Err(turnErr).Stringer("room_id", roomID).Msg("Relay-only direct calls enabled, but homeserver returned no TURN servers")
-				return ErrDirectCallRelayUnavailable
-			}
-			initialTurn = turnResp
-			fullMeshRelayOnly = true
+	directPrefs := s.directCallPrefs()
+	isDM := s.RoomDMUser(roomID) != ""
+	allowDirect := directPrefs.AllowsRoom(isDM)
+	relayOnly := directPrefs.RelayOnly
+	switch route {
+	case CallRouteServer:
+		allowDirect = false
+	case CallRouteDirect:
+		allowDirect = true
+		relayOnly = false
+	case CallRouteRelayed:
+		allowDirect = true
+		relayOnly = true
+	}
+	requireTurn := func() error {
+		if !relayOnly {
 			return nil
 		}
-		forceDirect := route == CallRouteDirect || route == CallRouteRelayed
-		meshOnlyCall := route != CallRouteServer && allowDirect && allMembersMeshOnly(members)
-		if forceDirect || meshOnlyCall || (allowDirect && directPrefs.PreferDirect && !hasSFUOnlyMember(members)) {
+		turnResp, turnErr := s.TurnServers(ctx)
+		if turnErr != nil || turnResp == nil || len(turnResp.URIs) == 0 {
+			s.log.Warn().Err(turnErr).Stringer("room_id", roomID).Msg("Relay-only direct calls enabled, but homeserver returned no TURN servers")
+			return ErrDirectCallRelayUnavailable
+		}
+		initialTurn = turnResp
+		fullMeshRelayOnly = true
+		return nil
+	}
+	forceDirect := route == CallRouteDirect || route == CallRouteRelayed
+	meshOnlyCall := route != CallRouteServer && allowDirect && allMembersMeshOnly(members)
+	if forceDirect || meshOnlyCall || (allowDirect && directPrefs.PreferDirect && !hasSFUOnlyMember(members)) {
+		if err := requireTurn(); err != nil {
+			return nil, err
+		}
+		s.log.Info().Stringer("room_id", roomID).Str("slot_id", slot.id).Bool("slot_exists", slot.exists).Int("members", len(members)).Bool("relay_only", fullMeshRelayOnly).Msg("Joining call over full mesh only")
+		fullMesh = true
+	} else {
+		sfu, err = s.pickCallSFU(ctx, members)
+		if errors.Is(err, ErrNoRTCTransport) {
+			if route == CallRouteServer {
+				return nil, ErrNoRTCTransport
+			}
+			if !allowDirect {
+				return nil, ErrDirectCallsDisabled
+			}
 			if err := requireTurn(); err != nil {
 				return nil, err
 			}
-			s.log.Info().Stringer("room_id", roomID).Str("slot_id", slot.id).Bool("slot_exists", slot.exists).Int("members", len(members)).Bool("relay_only", fullMeshRelayOnly).Msg("Joining call over full mesh only")
+			// MSC4575 needs no call server: publish only over full mesh.
+			s.log.Info().Stringer("room_id", roomID).Str("slot_id", slot.id).Bool("slot_exists", slot.exists).Int("members", len(members)).Bool("relay_only", fullMeshRelayOnly).Msg("No call server, joining over full mesh only")
+			sfu, err = CallSFU{}, nil
 			fullMesh = true
-		} else {
-			sfu, err = s.pickCallSFU(ctx, members)
-			if errors.Is(err, ErrNoRTCTransport) && len(members) == 0 {
-				ownServices, ownServicesErr = s.legacyServices(ctx)
-				haveOwnServices = true
-				if len(ownServices) > 0 {
-					slot = roomStateSlot()
-					err = nil
-				}
-			}
-			if errors.Is(err, ErrNoRTCTransport) {
-				if route == CallRouteServer {
-					return nil, ErrNoRTCTransport
-				}
-				if !allowDirect {
-					return nil, ErrDirectCallsDisabled
-				}
+		} else if err == nil && allowDirect {
+			dmPeerMeshOnly := isDM && hasMeshOnlyMember(members)
+			if dmPeerMeshOnly {
 				if err := requireTurn(); err != nil {
 					return nil, err
 				}
-				// MSC4575 needs no call server: publish only over full mesh.
-				s.log.Info().Stringer("room_id", roomID).Str("slot_id", slot.id).Bool("slot_exists", slot.exists).Int("members", len(members)).Bool("relay_only", fullMeshRelayOnly).Msg("No call server, joining over full mesh only")
-				sfu, err = CallSFU{}, nil
 				fullMesh = true
-			} else if err == nil && slot.eventType != rtcwire.RoomStateEvent && allowDirect {
-				dmPeerMeshOnly := isDM && hasMeshOnlyMember(members)
-				if dmPeerMeshOnly {
-					if err := requireTurn(); err != nil {
-						return nil, err
-					}
-					fullMesh = true
-				} else if directPrefs.AllowAlongside || directPrefs.PreferDirect {
-					if relayOnly {
-						turnResp, turnErr := s.TurnServers(ctx)
-						if turnErr != nil || turnResp == nil || len(turnResp.URIs) == 0 {
-							s.log.Info().Err(turnErr).Stringer("room_id", roomID).Msg("Skipping full mesh alongside SFU: relay-only enabled but homeserver returned no TURN servers")
-						} else {
-							fullMesh = true
-							fullMeshRelayOnly = true
-							initialTurn = turnResp
-						}
+			} else if directPrefs.AllowAlongside || directPrefs.PreferDirect {
+				if relayOnly {
+					turnResp, turnErr := s.TurnServers(ctx)
+					if turnErr != nil || turnResp == nil || len(turnResp.URIs) == 0 {
+						s.log.Info().Err(turnErr).Stringer("room_id", roomID).Msg("Skipping full mesh alongside SFU: relay-only enabled but homeserver returned no TURN servers")
 					} else {
 						fullMesh = true
+						fullMeshRelayOnly = true
+						initialTurn = turnResp
 					}
+				} else {
+					fullMesh = true
 				}
 			}
-			if err != nil {
-				return nil, err
-			}
+		}
+		if err != nil {
+			return nil, err
 		}
 	}
-	if slot.eventType == rtcwire.RoomStateEvent {
-		if !haveOwnServices {
-			ownServices, ownServicesErr = s.legacyServices(ctx)
-		}
-		var ownMedia []string
-		if sup.API != RTCUnsupported {
-			ownMedia, _ = s.RTCTransports(ctx)
-		}
-		focusSelection = rtcwire.FocusSelectionMultiSFU
-		selfHS := s.selfUserID().Homeserver()
-		if len(members) > 0 {
-			t, ok := members[0].Content.LiveKitTransport()
-			if !ok {
-				return nil, errors.New("call member has no media transport")
-			}
-			peerSFU := memberSFU(members[0].Event.Sender, t)
-			peerHasService := validLegacyURL(t.LegacyURL, "https")
-			peerHasMedia := validMediaURL(t.URL, peerSFU.ServerName == "" || peerSFU.ServerName == selfHS)
-			if !members[0].RoomStateMultiSFU {
-				// oldest_membership requires every peer to publish on the oldest member's SFU.
-				focusSelection = rtcwire.FocusSelectionOldest
-				if !peerHasService && !peerHasMedia {
-					return nil, errRemoteCallService
-				}
-				sfu = peerSFU
-			} else if peerHasService && slices.Contains(ownServices, t.LegacyURL) {
-				sfu = CallSFU{ServiceURL: t.LegacyURL, URL: t.URL}
-			} else if !peerHasService && peerHasMedia && len(ownMedia) > 0 {
-				sfu = CallSFU{URL: ownMedia[0]}
-			} else if len(ownServices) > 0 {
-				sfu = CallSFU{ServiceURL: ownServices[0]}
-			} else if len(ownMedia) > 0 {
-				sfu = CallSFU{URL: ownMedia[0]}
-			} else if peerHasService || peerHasMedia {
-				sfu = peerSFU
-			} else {
-				s.log.Warn().Stringer("room_id", roomID).Int("members", len(members)).Int("own_services", len(ownServices)).Int("own_media", len(ownMedia)).Msg("No call transport available for room-state call")
-				return nil, cmp.Or(ownServicesErr, ErrNoRTCTransport)
-			}
-		} else {
-			switch {
-			case len(ownServices) > 0:
-				sfu = CallSFU{ServiceURL: ownServices[0]}
-			case len(ownMedia) > 0:
-				sfu = CallSFU{URL: ownMedia[0]}
-			default:
-				s.log.Warn().Stringer("room_id", roomID).Int("own_services", len(ownServices)).Int("own_media", len(ownMedia)).Msg("No call transport available for new room-state call")
-				return nil, cmp.Or(ownServicesErr, ErrNoRTCTransport)
-			}
-		}
-	} else if !slot.open {
+	if !slot.open {
 		slot = callSlotState{id: rtcwire.ElementSlot, eventType: rtcwire.Unstable.Slot, exists: true, open: true}
 		if err := s.openCallSlot(ctx, roomID, encrypted); err != nil {
 			return nil, err
@@ -439,32 +363,25 @@ func (s *Service) BeginCallWithRoute(ctx context.Context, roomID id.RoomID, rout
 	}
 
 	c := &CallSession{
-		legacyServices:     ownServices,
-		roomFocusSelection: focusSelection,
-		SlotClosed:         make(chan struct{}),
-		slot:               slot,
-		RoomID:             roomID,
-		MemberID:           random.String(callMemberIDLength),
-		UserID:             s.selfUserID(),
-		DeviceID:           s.client.Client.DeviceID,
-		SFU:                sfu,
-		FullMesh:           fullMesh,
-		FullMeshRelayOnly:  fullMeshRelayOnly,
-		InitialTurn:        initialTurn,
+		SlotClosed:        make(chan struct{}),
+		slot:              slot,
+		RoomID:            roomID,
+		MemberID:          random.String(callMemberIDLength),
+		UserID:            s.selfUserID(),
+		DeviceID:          s.client.Client.DeviceID,
+		SFU:               sfu,
+		FullMesh:          fullMesh,
+		FullMeshRelayOnly: fullMeshRelayOnly,
+		InitialTurn:       initialTurn,
 
 		maxDelay: sup.Delayed.MaxDelay,
 		now:      time.Now,
 	}
-	if c.UsesRoomState() {
-		c.MemberID = rtcwire.Identity(string(c.UserID), string(c.DeviceID))
-		c.sig = newRoomSignaler(s, c, sup.Delayed.API)
-	} else {
-		memberType := rtcwire.Stable.Member
-		if len(members) > 0 {
-			memberType = rtcwire.MemberType(members[0].Event.Type)
-		}
-		c.sig = serviceSignaler{s: s, memberType: memberType, delayed: sup.Delayed.API, session: c}
+	memberType := rtcwire.Stable.Member
+	if len(members) > 0 {
+		memberType = rtcwire.MemberType(members[0].Event.Type)
 	}
+	c.sig = serviceSignaler{s: s, memberType: memberType, delayed: sup.Delayed.API, session: c}
 	s.callMu.Lock()
 	defer s.callMu.Unlock()
 	if s.call != nil {
@@ -600,88 +517,22 @@ func memberSFU(sender id.UserID, t rtcwire.PublishedTransport) CallSFU {
 	if server == "" {
 		server = sender.Homeserver()
 	}
-	return CallSFU{URL: t.URL, ServiceURL: t.LegacyURL, ServerName: server}
+	return CallSFU{URL: t.URL, ServerName: server}
 }
-
-func (c *CallSession) UsesRoomState() bool { return c.slot.eventType == rtcwire.RoomStateEvent }
 
 // HasSFU reports whether this device publishes on a LiveKit SFU.
-func (c *CallSession) HasSFU() bool { return c.SFU.URL != "" || c.SFU.ServiceURL != "" }
+func (c *CallSession) HasSFU() bool { return c.SFU.URL != "" }
 
-// SFUKey identifies an SFU target using the endpoint this session authenticates against.
-func (c *CallSession) SFUKey(sfu CallSFU) string {
-	if c.UsesRoomState() {
-		return strings.TrimRight(cmp.Or(sfu.ServiceURL, sfu.URL), "/")
-	}
-	return strings.TrimRight(cmp.Or(sfu.URL, sfu.ServiceURL), "/")
-}
+// SFUKey identifies an SFU by its URL.
+func (c *CallSession) SFUKey(sfu CallSFU) string { return strings.TrimRight(sfu.URL, "/") }
 
-var errRemoteCallService = errors.New("remote call service has no usable LiveKit endpoint")
-
-// trustedCallServices lists legacy HTTPS JWT services trusted for this call:
-// own account discovery plus services advertised by currently joined call members.
-func (s *Service) trustedCallServices(c *CallSession) []string {
-	trusted := make([]string, 0, len(c.legacyServices)+1)
-	add := func(raw string) {
-		if validLegacyURL(raw, "https") && !slices.Contains(trusted, raw) {
-			trusted = append(trusted, raw)
-		}
-	}
-	for _, raw := range c.legacyServices {
-		add(raw)
-	}
-	add(c.SFU.ServiceURL)
-	for _, m := range s.rtc.get(c.RoomID) {
-		if c.UsesRoomState() && m.Event.Type != rtcwire.RoomStateEvent {
-			continue
-		}
-		if t, ok := m.Content.LiveKitTransport(); ok {
-			add(t.LegacyURL)
-		}
-	}
-	return trusted
-}
-
-func validMediaURL(raw string, allowPlainWS bool) bool {
-	return validLegacyURL(raw, "wss") || allowPlainWS && validLegacyURL(raw, "ws")
-}
-
-// CallToken returns the connection endpoint separately from the advertised service.
-func (s *Service) CallToken(ctx context.Context, c *CallSession, sfu CallSFU) (string, string, error) {
-	slot := c.slot.id
+// CallToken asks the homeserver for a LiveKit token for sfu.
+func (s *Service) CallToken(ctx context.Context, c *CallSession, sfu CallSFU) (string, error) {
 	server := sfu.ServerName
 	if server == c.UserID.Homeserver() {
 		server = ""
 	}
-	if c.UsesRoomState() {
-		if sfu.ServiceURL != "" {
-			publicOnly := !slices.Contains(c.legacyServices, sfu.ServiceURL)
-			endpoint, token, err := s.LegacyLiveKitToken(ctx, c.RoomID, sfu.ServiceURL, s.trustedCallServices(c), publicOnly)
-			if err != nil {
-				return "", "", err
-			}
-			if c.SFUKey(sfu) == c.SFUKey(c.SFU) {
-				c.mu.Lock()
-				c.publishURL = endpoint
-				c.mu.Unlock()
-			}
-			return endpoint, token, nil
-		}
-		if !validMediaURL(sfu.URL, server == "") {
-			return "", "", errRemoteCallService
-		}
-		slot = rtcwire.ElementSlot
-	} else if sfu.URL == "" && sfu.ServiceURL != "" {
-		publicOnly := !slices.Contains(c.legacyServices, sfu.ServiceURL)
-		return s.LegacyLiveKitToken(ctx, c.RoomID, sfu.ServiceURL, s.trustedCallServices(c), publicOnly)
-	}
-	token, err := s.LiveKitToken(ctx, &mautrix.ReqRTCLivekitGetToken{ServerName: server, URL: sfu.URL, RoomID: c.RoomID, SlotID: slot, MemberID: c.MemberID})
-	if err == nil && c.UsesRoomState() && c.SFUKey(sfu) == c.SFUKey(c.SFU) {
-		c.mu.Lock()
-		c.publishURL = sfu.URL
-		c.mu.Unlock()
-	}
-	return sfu.URL, token, err
+	return s.LiveKitToken(ctx, &mautrix.ReqRTCLivekitGetToken{ServerName: server, URL: sfu.URL, RoomID: c.RoomID, SlotID: c.slot.id, MemberID: c.MemberID})
 }
 
 type serviceSignaler struct {

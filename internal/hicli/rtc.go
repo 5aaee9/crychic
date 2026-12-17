@@ -25,10 +25,6 @@ import (
 	"crychic/internal/msc"
 )
 
-// StateCallMember is the room state type of call memberships in Element's dialect.
-// compat(element-call)
-var StateCallMember = event.Type{Type: msc.CallMember.Unstable, Class: event.StateEventType}
-
 // ErrMatrixRTCUnsupported means the homeserver advertises no MatrixRTC.
 var ErrMatrixRTCUnsupported = errors.New("server does not advertise MatrixRTC support")
 
@@ -64,7 +60,7 @@ func (resp RTCTransportsResponse) Parsed() []jsoncmd.RTCTransport {
 		if t.Type == msc.LiveKitTransport.Unstable {
 			t.Type = msc.LiveKitTransport.Stable
 		}
-		if t.Type == "" || (t.URL == "" && t.ServiceURL == "") {
+		if t.Type == "" || t.URL == "" {
 			continue
 		}
 		out = append(out, t)

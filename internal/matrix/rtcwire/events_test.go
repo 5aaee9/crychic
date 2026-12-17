@@ -12,16 +12,10 @@ import (
 
 func TestElementSticky2025(t *testing.T) {
 	// matrix-rust-rtc compat/element_call.rs LEGACY_JOIN
-	c, ok := ParseMember([]byte(`{"application":{"type":"m.call","m.call.intent":"video"},"slot_id":"m.call#ROOM","rtc_transports":[{"type":"livekit","livekit_service_url":"https://mrtc.example.io"}],"member":{"device_id":"D","user_id":"@alice:example.io","id":"a"},"versions":[],"msc4354_sticky_key":"a"}`))
+	c, ok := ParseMember([]byte(`{"application":{"type":"m.call","m.call.intent":"video"},"slot_id":"m.call#ROOM","rtc_transports":[{"type":"livekit","url":"wss://mrtc.example.io"}],"member":{"device_id":"D","user_id":"@alice:example.io","id":"a"},"versions":[],"msc4354_sticky_key":"a"}`))
 	tr, found := c.LiveKitTransport()
-	if !ok || !found || tr.LegacyURL != "https://mrtc.example.io" || tr.URL != "" || !c.CanSubscribeLiveKit() || c.Member.Membership != Joined {
+	if !ok || !found || tr.URL != "wss://mrtc.example.io" || !c.CanSubscribeLiveKit() || c.Member.Membership != Joined {
 		t.Fatalf("legacy join: %+v", c)
-	}
-	// Transitional dual-field transport retains both media URL and legacy JWT service.
-	dual, ok := ParseMember([]byte(`{"application":{"type":"m.call"},"slot_id":"m.call#ROOM","transports":{"published":[{"type":"livekit","url":"wss://media.example","livekit_service_url":"https://jwt.example"}]},"member":{"id":"a","membership":"join"},"sticky_key":"a"}`))
-	dtr, found := dual.LiveKitTransport()
-	if !ok || !found || dtr.URL != "wss://media.example" || dtr.LegacyURL != "https://jwt.example" {
-		t.Fatalf("dual transport: %+v %+v", dual, dtr)
 	}
 }
 

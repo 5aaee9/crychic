@@ -123,8 +123,7 @@ type GetProfileResponse struct {
 type RTCTransport struct {
 	Type string `json:"type"`
 	// URL is the SFU's WebSocket URL for m.livekit.
-	URL        string `json:"url,omitempty"`
-	ServiceURL string `json:"livekit_service_url,omitempty"`
+	URL string `json:"url,omitempty"`
 }
 
 type RespRTCTransports struct {

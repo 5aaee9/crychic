@@ -24,9 +24,8 @@ import (
 
 // rtcMember is an m.rtc.member event considered joined to a room's call.
 type rtcMember struct {
-	Event             StickyEvent
-	Content           rtcwire.Membership
-	RoomStateMultiSFU bool
+	Event   StickyEvent
+	Content rtcwire.Membership
 }
 
 // callSlotState reads a room's m.call slot.
@@ -161,7 +160,7 @@ func rtcSyncRooms(syncEvt *jsoncmd.SyncComplete, tracked func(id.RoomID) bool) [
 			if evt == nil {
 				continue
 			}
-			touched = evt.Type == rtcwire.RoomStateEvent || callAction(evt) || evt.StickyDuration.Duration > 0 || rtcwire.IsSlot(evt.Type) ||
+			touched = callAction(evt) || evt.StickyDuration.Duration > 0 || rtcwire.IsSlot(evt.Type) ||
 				known && (evt.Type == event.StateMember.Type || evt.Type == event.StateEncryption.Type)
 		}
 		if touched {
@@ -173,14 +172,10 @@ func rtcSyncRooms(syncEvt *jsoncmd.SyncComplete, tracked func(id.RoomID) bool) [
 }
 
 // A slot's state key is opaque. Never let an open sibling authorize a closed slot.
+// A running call never switches signaling or media identities on sync.
 func (s *Service) roomCallSlot(ctx context.Context, roomID id.RoomID, encrypted bool, evts []StickyEvent) (callSlotState, []rtcMember) {
-	slot, members, _ := s.roomCallSlotState(ctx, roomID, encrypted, evts)
-	return slot, members
-}
-
-func (s *Service) roomCallSlotState(ctx context.Context, roomID id.RoomID, encrypted bool, evts []StickyEvent) (callSlotState, []rtcMember, map[id.UserID]time.Time) {
 	active := s.ActiveCall()
-	pinnedSticky := active != nil && active.RoomID == roomID && !active.UsesRoomState()
+	pinned := active != nil && active.RoomID == roomID
 	inRoom := func(uid id.UserID) bool { return s.isJoinedMember(ctx, roomID, uid) }
 	var selected callSlotState
 	var members []rtcMember
@@ -193,12 +188,12 @@ func (s *Service) roomCallSlotState(ctx context.Context, roomID id.RoomID, encry
 		}
 	}
 	for _, slotID := range []string{rtcwire.ElementSlot, rtcwire.SpecSlot} {
-		if pinnedSticky && active.slot.id != slotID {
+		if pinned && active.slot.id != slotID {
 			continue
 		}
 		foundState := false
 		for _, typ := range []string{rtcwire.Stable.Slot, rtcwire.Unstable.Slot} {
-			if pinnedSticky && active.slot.eventType != "" && active.slot.eventType != typ {
+			if pinned && active.slot.eventType != "" && active.slot.eventType != typ {
 				continue
 			}
 			evt, err := s.client.DB.CurrentState.Get(ctx, roomID, event.Type{Type: typ, Class: event.StateEventType}, slotID)
@@ -218,24 +213,12 @@ func (s *Service) roomCallSlotState(ctx context.Context, roomID id.RoomID, encry
 			implicit := callSlotState{id: slotID, open: true}
 			if joined := joinedCallMembers(evts, implicit, encrypted, inRoom); len(joined) > 0 {
 				consider(implicit, joined)
-			} else if pinnedSticky && active.slot.eventType == "" {
+			} else if pinned && active.slot.eventType == "" {
 				selected = implicit
 			}
 		}
 	}
-	// A running call never switches signaling or media identities on sync.
-	if active != nil && active.RoomID == roomID && !active.UsesRoomState() {
-		return selected, members, nil
-	}
-	legacy, leftAt, err := s.roomStateCall(ctx, roomID)
-	if err != nil {
-		s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to read room call members")
-		return selected, members, nil
-	}
-	if active != nil && active.RoomID == roomID || len(legacy) > 0 && len(members) == 0 {
-		return roomStateSlot(), legacy, leftAt
-	}
-	return selected, members, leftAt
+	return selected, members
 }
 
 func (s *Service) isJoinedMember(ctx context.Context, roomID id.RoomID, userID id.UserID) bool {
@@ -302,7 +285,7 @@ func (s *Service) refreshRoomCall(ctx context.Context, roomID id.RoomID) {
 		s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to read call memberships")
 		return
 	}
-	slot, members, roomStateLeaves := s.roomCallSlotState(ctx, roomID, encrypted, evts)
+	slot, members := s.roomCallSlot(ctx, roomID, encrypted, evts)
 	s.rtc.set(roomID, members)
 	s.retryHeldMesh(ctx, roomID)
 	if slot.exists && !slot.open {
@@ -313,25 +296,7 @@ func (s *Service) refreshRoomCall(ctx context.Context, roomID id.RoomID) {
 
 	now := s.sticky.clock()
 	evts = append(evts, s.rtc.actions.active(roomID, now)...)
-	target := slot.id
-	cur := CurrentStickyValues(evts)
-	if slot.eventType == rtcwire.RoomStateEvent {
-		target = rtcwire.ElementSlot
-		for k, e := range cur {
-			if rtcwire.IsMember(e.Type) {
-				delete(cur, k)
-			}
-		}
-	}
-	acts := collectRTCActs(cur, now, target, encrypted, members...)
-	for sender, at := range roomStateLeaves {
-		if at.After(acts.leftAt[sender]) {
-			acts.leftAt[sender] = at
-		}
-	}
-	if slot.eventType == rtcwire.RoomStateEvent {
-		acts.invites = slices.DeleteFunc(acts.invites, func(i callInvite) bool { return !acts.joined[i.Event.Sender] })
-	}
+	acts := collectRTCActs(CurrentStickyValues(evts), now, slot.id, encrypted, members...)
 	if !slot.open {
 		acts.invites = nil
 	}
@@ -515,8 +480,4 @@ func (s *Service) refreshCallsAfterDecrypt(ctx context.Context, roomID id.RoomID
 		s.trackCallActions(roomID, evts)
 		s.refreshRoomCall(ctx, roomID)
 	}
-}
-
-func roomStateSlot() callSlotState {
-	return callSlotState{eventType: rtcwire.RoomStateEvent, exists: true, open: true}
 }

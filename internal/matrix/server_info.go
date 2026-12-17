@@ -96,7 +96,6 @@ type ServerRTC struct {
 	Support      RTCSupport
 	Media        []string
 	MediaChecked bool
-	Legacy       []string
 }
 
 // ServerDiscovery is the server name's .well-known/matrix/client document.
@@ -459,9 +458,8 @@ func (s *Service) collectServerInfo(ctx context.Context, ep serverInfoEndpoints,
 		caps       *mautrix.RespCapabilities
 		media      *mautrix.RespMediaConfig
 		fedVersion *federation.RespServerVersion
-		wkClient   clientWellKnown
+		wkClient   mautrix.ClientWellKnown
 		wkSupport  wellKnownSupport
-		endpoints  callEndpoints
 	)
 	reserve := func(group *[]*ServerEndpoint, rawURL string) pendingEndpoint {
 		p := pendingEndpoint{ServerEndpoint: newServerEndpoint(rawURL), url: rawURL}
@@ -489,7 +487,6 @@ func (s *Service) collectServerInfo(ctx context.Context, ep serverInfoEndpoints,
 	}
 	if serverName != "" {
 		clientDiscovery := wellKnown("client", &wkClient, func() {
-			info.RTC.Legacy = wkClient.RTC.services()
 			info.Discovery = &ServerDiscovery{IdentityServer: strings.TrimRight(wkClient.IdentityServer.BaseURL, "/")}
 		})
 		if cli == nil {
@@ -553,7 +550,7 @@ func (s *Service) collectServerInfo(ctx context.Context, ep serverInfoEndpoints,
 				return err
 			}
 			info.RTC.MediaChecked = resp.Transports != nil || resp.Legacy != nil
-			endpoints = liveKitEndpoints(resp.Parsed())
+			info.RTC.Media = liveKitURLs(resp.Parsed())
 			return nil
 		})
 		if !info.Remote {
@@ -567,12 +564,6 @@ func (s *Service) collectServerInfo(ctx context.Context, ep serverInfoEndpoints,
 		})
 	}
 	wg.Wait()
-	info.RTC.Media = endpoints.media
-	for _, svc := range endpoints.services {
-		if !slices.Contains(info.RTC.Legacy, svc) {
-			info.RTC.Legacy = append(info.RTC.Legacy, svc)
-		}
-	}
 	parsed := parseServerCapabilities(caps, media, versions)
 	if versions != nil {
 		info.RTC.Support = parseRTCSupport(versions, parsed.DelayedEvents)
@@ -724,21 +715,6 @@ func fetchServerAuth(ctx context.Context, cli *mautrix.Client, login, oauth pend
 // getWellKnown decodes a .well-known/matrix document into dst, or only
 // records it when dst is nil. A server without one answers 404, which leaves
 // dst untouched without error.
-// clientWellKnown is .well-known/matrix/client with its call services. Both
-// parts decode the whole document, so RTCDiscovery's UnmarshalJSON does not
-// hide the standard fields.
-type clientWellKnown struct {
-	mautrix.ClientWellKnown
-	RTC RTCDiscovery
-}
-
-func (w *clientWellKnown) UnmarshalJSON(raw []byte) error {
-	if err := json.Unmarshal(raw, &w.ClientWellKnown); err != nil {
-		return err
-	}
-	return json.Unmarshal(raw, &w.RTC)
-}
-
 func getWellKnown(ctx context.Context, ep serverInfoEndpoints, p pendingEndpoint, dst any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, p.url, nil)
 	if err != nil {

@@ -59,32 +59,6 @@ func TestCallKeyRequiresOlm(t *testing.T) {
 	}
 }
 
-func TestVerifiedCallKeysRoomStateFallback(t *testing.T) {
-	members := []rtcMember{
-		{
-			Event:   StickyEvent{Sender: "@alice:x", Type: rtcwire.RoomStateEvent},
-			Content: rtcwire.Membership{Member: rtcwire.IdentityClaim{ID: "@alice:x:DEV1", DeviceID: "DEV1"}},
-		},
-	}
-	keyOf := func(m rtcMember) id.SenderKey {
-		if m.Content.Member.DeviceID == "DEV1" {
-			return "curveAlice"
-		}
-		return ""
-	}
-	received := []receivedCallKey{
-		// Pre-sticky Element Call sends a per-session UUID in member.id.
-		{sender: "@alice:x", senderKey: "curveAlice", memberID: "41065006-uuid", index: 0, key: []byte{7}},
-		// Wrong device key and empty key must never match.
-		{sender: "@alice:x", senderKey: "curveOther", memberID: "41065006-uuid", index: 1, key: []byte{8}},
-		{sender: "@alice:x", senderKey: "", memberID: "@alice:x:DEV1", index: 2, key: []byte{9}},
-	}
-	got := verifiedCallKeys(received, members, keyOf)
-	if len(got) != 1 || got[0].MemberID != "@alice:x:DEV1" || got[0].DeviceID != "DEV1" || got[0].Key[0] != 7 {
-		t.Fatalf("room-state fallback: %+v", got)
-	}
-}
-
 func TestCallKeyStoreClearResetsFetchCooldown(t *testing.T) {
 	var st callKeyStore
 	st.keyFetched = map[id.UserID]time.Time{"@alice:x": time.Now()}

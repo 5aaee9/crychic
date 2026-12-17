@@ -754,7 +754,6 @@ settingsServerGroupCalls: 语音通话
 settingsServerSignaling: 通话信令
 settingsServerDelayed: 延迟事件
 settingsServerCallMedia: 媒体服务
-settingsServerLegacyMedia: 旧版媒体服务
 settingsServerStandard: 标准
 settingsServerExperimental: 实验性
 settingsServerNotAdvertised: 未声明
@@ -2553,9 +2552,6 @@ callStatsGroupAudio: 音频管线
 callStatsGroupPeers: 成员流明细
 callStatsAvgPeak: "平均 {avg} · 峰值 {peak}"
 callStatsTopology: 连接模式
-callStatsSignaling: 信令模式
-callStatsSignalingSticky: 持久事件
-callStatsSignalingRoomState: 房间状态
 callStatsEncryption: 媒体加密
 callStatsKeyIndex: "密钥 #{index}"
 callStatsTransport: 传输路径

@@ -387,14 +387,6 @@ func (a *App) serverRTCGroup(cx *core.Scope, info *matrix.ServerInfo) core.Node 
 			}))
 		}
 	}
-	if info.Discovery != nil || len(rtc.Legacy) > 0 {
-		rows = append(rows, a.serverValueRow(cx, func() string { return locales.SettingsServerLegacyMedia(cx) }, func() string {
-			if len(rtc.Legacy) > 0 {
-				return locales.SettingsServerDiscovered(cx)
-			}
-			return locales.SettingsServerNotAdvertised(cx)
-		}))
-	}
 	return a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsServerGroupCalls(cx) }, nil, rows...)
 }
 
