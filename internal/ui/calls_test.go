@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -202,6 +203,53 @@ func TestHeaderCallButtonTogglesStageAndBanner(t *testing.T) {
 	app.Settle()
 	if a.callStage.GetUntracked() != callStageDocked || !app.Exists("id:call-stage") {
 		t.Fatal("stage did not reopen when pressing header call button")
+	}
+}
+
+func TestHeaderCallButtonHiddenWithoutServerSupport(t *testing.T) {
+	rid := id.RoomID("!call:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account = state.AccountState{Initialized: true, LoggedIn: true, Verified: true, UserID: "@me:example.org", DisplayName: "Me"}
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Standup"}
+	})
+	prefs := config.DefaultPreferences()
+	prefs.RoomHeaderActions = []string{"call", "jump_date", "search", "translate", "threads", "members", "attachments"}
+	support := matrix.RTCSupport{Missing: []matrix.RTCFeature{
+		matrix.RTCFeatureMatrixRTC,
+		matrix.RTCFeatureStickyEvents,
+		matrix.RTCFeatureDelayedEvents,
+	}}
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), st)
+	a.rtcSupportFn = func() matrix.RTCSupport { return support }
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(500, 700), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux}))
+	app.Settle()
+
+	if app.Exists("id:chat-header-call") {
+		t.Fatal("call action shown without call support")
+	}
+	if !slices.Contains(a.headerActions.Get(), headerCall) {
+		t.Fatal("call action dropped from saved header order")
+	}
+	if !app.Exists("chat-header-more") {
+		t.Fatal("header lacks overflow menu at this width")
+	}
+	app.Press("chat-header-more")
+	app.Settle()
+	if app.Exists("role:menu >> text:Start call") {
+		t.Fatal("overflow menu offers a call without call support")
+	}
+	app.Press("chat-header-more")
+	app.Settle()
+
+	app.Post(func() {
+		support = matrix.RTCSupport{API: matrix.RTCStable}
+		a.rev.Update(func(n uint64) uint64 { return n + 1 })
+	})
+	app.Settle()
+	if !app.Exists("id:chat-header-call") {
+		t.Fatal("call action did not appear after call support loaded")
 	}
 }
 
