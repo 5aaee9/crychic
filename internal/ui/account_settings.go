@@ -127,6 +127,15 @@ func (a *App) setDirectCallPolicy(policy config.DirectCallPolicy) {
 	})
 }
 
+func (a *App) setDirectCallPreferDirect(on bool) {
+	if a.directCalls == nil {
+		return
+	}
+	a.saveAccountPrefs(func(p *config.AccountPreferences) {
+		p.DirectCalls.PreferDirect = on
+	})
+}
+
 func (a *App) setDirectCallAlongside(on bool) {
 	if a.directCalls == nil {
 		return

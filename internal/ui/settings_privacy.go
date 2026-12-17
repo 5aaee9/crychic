@@ -97,6 +97,17 @@ func (s *settingsState) privacyPage(pageCx *core.Scope) core.Node {
 				}),
 				s.app.adwSwitchRowFunc(
 					pageCx,
+					func() string { return locales.SettingsPrivacyDirectCallsPrefer(pageCx) },
+					func() string { return locales.SettingsPrivacyDirectCallsPreferDesc(pageCx) },
+					func() bool {
+						p := s.app.directCalls.Get()
+						return p.Policy != config.DirectCallOff && p.PreferDirect
+					},
+					func() bool { return s.app.directCalls.Get().Policy == config.DirectCallOff },
+					s.app.setDirectCallPreferDirect,
+				),
+				s.app.adwSwitchRowFunc(
+					pageCx,
 					func() string { return locales.SettingsPrivacyDirectCallsAlongside(pageCx) },
 					func() string { return locales.SettingsPrivacyDirectCallsAlongsideDesc(pageCx) },
 					func() bool {

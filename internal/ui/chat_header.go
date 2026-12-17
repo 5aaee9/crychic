@@ -14,6 +14,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
+	"crychic/internal/matrix"
 	"crychic/internal/state"
 	"crychic/internal/theme"
 )
@@ -464,10 +465,32 @@ func (t *headerToolbar) slot(cx *core.Scope, act headerAction, inMenu bool) core
 			content = a.withThreadsUnreadDot(content)
 		}
 	}
-	content = a.adwContextMenu(core.Style{}, nil, content,
+	menuItems := []core.Node{
 		a.adwContextMenuItemFunc(lucide.ArrowLeftToLine, func() string { return locales.ChatHeaderMoveToStart(cx) }, func() { t.moveToEdge(act, false) }),
 		a.adwContextMenuItemFunc(lucide.ArrowRightToLine, func() string { return locales.ChatHeaderMoveToEnd(cx) }, func() { t.moveToEdge(act, true) }),
-	)
+	}
+	if act == headerCall {
+		menuItems = append([]core.Node{
+			core.Show{
+				When: func() bool { return !a.inCallHere(a.selectedRoom.Get()) },
+				Then: func(cx *core.Scope) core.Node {
+					return core.Group{
+						a.adwContextMenuItemFunc(lucide.Server, func() string { return locales.CallRouteServer(cx) }, func() {
+							a.startCallWithRoute(cx, a.selectedRoom.Get(), matrix.CallRouteServer)
+						}),
+						a.adwContextMenuItemFunc(lucide.Globe, func() string { return locales.CallRouteDirect(cx) }, func() {
+							a.startCallWithRoute(cx, a.selectedRoom.Get(), matrix.CallRouteDirect)
+						}),
+						a.adwContextMenuItemFunc(lucide.Shield, func() string { return locales.CallRouteRelayed(cx) }, func() {
+							a.startCallWithRoute(cx, a.selectedRoom.Get(), matrix.CallRouteRelayed)
+						}),
+						a.adwContextMenuSeparator(),
+					}
+				},
+			},
+		}, menuItems...)
+	}
+	content = a.adwContextMenu(core.Style{}, nil, content, menuItems...)
 	return t.target(act, core.View{Children: []core.Node{
 		dragdrop.Source{
 			View: core.View{

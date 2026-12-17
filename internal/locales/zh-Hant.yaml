@@ -562,6 +562,8 @@ settingsPrivacyDirectCalls: 允許點對點通話
 settingsPrivacyDirectCallsOff: 關閉
 settingsPrivacyDirectCallsDM: 僅私聊
 settingsPrivacyDirectCallsAll: 所有房間
+settingsPrivacyDirectCallsPrefer: 優先使用點對點通話
+settingsPrivacyDirectCallsPreferDesc: 即使有通話伺服器也優先走點對點連線，除非通話中有僅支援通話伺服器的成員
 settingsPrivacyDirectCallsAlongside: 有通話伺服器時也允許
 settingsPrivacyDirectCallsAlongsideDesc: 通話伺服器可用時也接受點對點連線，以便沒有通話伺服器的成員加入
 settingsPrivacyDirectCallsRelay: 始終透過中繼連線
@@ -2427,6 +2429,9 @@ callNoEchoCancel: 沒有回聲消除，建議使用耳機
 callUnknownStreams: 通話中有不是房間成員的人
 callDirectNotice: 點對點通話。其他參與者可以看到你的 IP 位址。
 callRelayedNotice: 點對點通話，已透過中繼伺服器轉發以隱藏你的 IP 位址。
+callRouteServer: 透過通話伺服器通話
+callRouteDirect: 點對點直連通話
+callRouteRelayed: 透過中繼點對點通話
 callQualityGood: 連線良好
 callQualityFair: 連線不穩定
 callQualityPoor: 連線很差

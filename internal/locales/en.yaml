@@ -684,6 +684,8 @@ settingsPrivacyDirectCalls: Allow Direct Calls
 settingsPrivacyDirectCallsOff: Off
 settingsPrivacyDirectCallsDM: Direct Chats
 settingsPrivacyDirectCallsAll: All Rooms
+settingsPrivacyDirectCallsPrefer: Prefer Direct Calls
+settingsPrivacyDirectCallsPreferDesc: Use peer-to-peer even when a call server is available, unless someone in the call requires a call server
 settingsPrivacyDirectCallsAlongside: Allow Alongside Call Server
 settingsPrivacyDirectCallsAlongsideDesc: Also accept direct connections when a call server is available so people without one can join
 settingsPrivacyDirectCallsRelay: Always Relay Direct Calls
@@ -2651,6 +2653,9 @@ callNoEchoCancel: No echo cancellation, use headphones
 callUnknownStreams: Someone in this call is not a room member
 callDirectNotice: Peer-to-peer call. Other participants can see your IP address.
 callRelayedNotice: Peer-to-peer call routed through a relay server to hide your IP address.
+callRouteServer: Call via Call Server
+callRouteDirect: Call Peer-to-Peer
+callRouteRelayed: Call via Relay
 callQualityGood: Good connection
 callQualityFair: Unstable connection
 callQualityPoor: Poor connection

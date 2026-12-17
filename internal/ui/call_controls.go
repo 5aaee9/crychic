@@ -113,7 +113,8 @@ func (a *App) callNoticesButton(cx *core.Scope, testID string) core.Node {
 				StyleFunc: func() core.Style {
 					p := a.roles()
 					c := p.TextSecondary
-					if a.activeCall.Get().UnknownStreams > 0 {
+					st := a.activeCall.Get()
+					if st.UnknownStreams > 0 || st.DirectCall == state.DirectCallDirect {
 						c = p.Warning
 					}
 					return core.Style{FontSize: 14, Color: c}
@@ -167,7 +168,7 @@ func (a *App) callNoticesButton(cx *core.Scope, testID string) core.Node {
 					core.Show{
 						When: func() bool { return a.activeCall.Get().DirectCall == state.DirectCallDirect },
 						Then: func(cx *core.Scope) core.Node {
-							return noticeRow(lucide.Globe, func() string { return locales.CallDirectNotice(cx) }, false)
+							return noticeRow(lucide.Globe, func() string { return locales.CallDirectNotice(cx) }, true)
 						},
 					},
 					core.Show{

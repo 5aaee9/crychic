@@ -193,7 +193,10 @@ func TestDirectCallPrivacySettings(t *testing.T) {
 	a.openSettingsTab("privacy")
 	app.Settle()
 
-	const alongside, relay = "label:Allow Alongside Call Server", "label:Always Relay Direct Calls"
+	const prefer, alongside, relay = "label:Prefer Direct Calls", "label:Allow Alongside Call Server", "label:Always Relay Direct Calls"
+	if sw := app.Find(prefer); sw.Props.Checked || sw.Props.Disabled {
+		t.Fatalf("prefer switch = checked %v disabled %v, want off and enabled", sw.Props.Checked, sw.Props.Disabled)
+	}
 	if sw := app.Find(alongside); sw.Props.Checked || sw.Props.Disabled {
 		t.Fatalf("alongside switch = checked %v disabled %v, want off and enabled", sw.Props.Checked, sw.Props.Disabled)
 	}
@@ -201,12 +204,13 @@ func TestDirectCallPrivacySettings(t *testing.T) {
 		t.Fatalf("relay switch = checked %v disabled %v, want off and enabled", sw.Props.Checked, sw.Props.Disabled)
 	}
 
+	app.Press(prefer)
 	app.Press(alongside)
 	app.Press(relay)
 	app.Settle()
 	got := a.accountPrefs().Get().DirectCalls
-	if got.Policy != config.DirectCallDirectChats || !got.AllowAlongside || !got.RelayOnly {
-		t.Fatalf("saved direct calls = %+v, want dm+alongside+relay", got)
+	if got.Policy != config.DirectCallDirectChats || !got.PreferDirect || !got.AllowAlongside || !got.RelayOnly {
+		t.Fatalf("saved direct calls = %+v, want dm+prefer+alongside+relay", got)
 	}
 
 	app.Press("text:Off")

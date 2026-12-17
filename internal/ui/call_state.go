@@ -62,7 +62,8 @@ type callUIState struct {
 	callTick   *core.Signal[time.Time]
 	callPrefs  *core.Signal[config.CallPrefs]
 	// callSwitch is the room the user wants to join while a call runs elsewhere.
-	callSwitch *core.Signal[id.RoomID]
+	callSwitch      *core.Signal[id.RoomID]
+	callSwitchRoute *core.Signal[matrix.CallRoute]
 	// callStage controls collapsed, docked split, or expanded full-pane stage.
 	callStage             *core.Signal[callStageMode]
 	callLayout            *core.Signal[callLayoutMode]
@@ -81,6 +82,7 @@ func (a *App) initCalls(cx *core.Scope) {
 	a.activeCall = core.NewSignalFunc(cx, state.ActiveCall{}, activeCallEqual)
 	a.callTick = core.NewSignal(cx, time.Now())
 	a.callSwitch = core.NewSignal[id.RoomID](cx, "")
+	a.callSwitchRoute = core.NewSignal(cx, matrix.CallRouteDefault)
 	a.callStage = core.NewSignal(cx, callStageDocked)
 	a.callLayout = core.NewSignal(cx, callLayoutAuto)
 	a.callPinnedTile = core.NewSignal(cx, "")
@@ -368,25 +370,35 @@ func (a *App) handleHeaderCallAction(cx *core.Scope, roomID id.RoomID) {
 
 // startCall joins or starts roomID's call, asking first when another call is running.
 func (a *App) startCall(cx *core.Scope, roomID id.RoomID) {
+	a.startCallWithRoute(cx, roomID, matrix.CallRouteDefault)
+}
+
+// startCallWithRoute joins or starts roomID's call using an explicit transport route.
+func (a *App) startCallWithRoute(cx *core.Scope, roomID id.RoomID, route matrix.CallRoute) {
 	if roomID == "" || a.matrix == nil || a.inCallHere(roomID) {
 		return
 	}
 	if a.activeCall.Get().Active() {
+		a.callSwitchRoute.Set(route)
 		a.callSwitch.Set(roomID)
 		return
 	}
-	a.joinCall(cx, roomID)
+	a.joinCallWithRoute(cx, roomID, route)
 }
 
 // switchCallNow leaves the current call and joins target without prompting.
 func (a *App) switchCallNow(cx *core.Scope, target id.RoomID) {
+	a.switchCallWithRouteNow(cx, target, matrix.CallRouteDefault)
+}
+
+func (a *App) switchCallWithRouteNow(cx *core.Scope, target id.RoomID, route matrix.CallRoute) {
 	if target == "" {
 		return
 	}
 	root := a.callScope(cx)
 	go func() {
 		a.calls.Leave()
-		root.Post(func() { a.joinCall(root, target) })
+		root.Post(func() { a.joinCallWithRoute(root, target, route) })
 	}()
 }
 
@@ -403,6 +415,10 @@ func (a *App) callScope(fallback *core.Scope) *core.Scope {
 }
 
 func (a *App) joinCall(cx *core.Scope, roomID id.RoomID) {
+	a.joinCallWithRoute(cx, roomID, matrix.CallRouteDefault)
+}
+
+func (a *App) joinCallWithRoute(cx *core.Scope, roomID id.RoomID, route matrix.CallRoute) {
 	root := a.callScope(cx)
 	svc := a.matrix
 	if failure, missing := rtc.Availability(root, svc); failure != state.CallFailureNone {
@@ -411,6 +427,7 @@ func (a *App) joinCall(cx *core.Scope, roomID id.RoomID) {
 	}
 	a.calls.Dismiss()
 	account, name, prefs := a.activeAccountKey(), a.roomName(roomID), a.audioPrefs()
+	prefs.Route = route
 	go func() {
 		if err := a.calls.Join(root, svc, account, roomID, name, prefs); err != nil && !errors.Is(err, context.Canceled) {
 			log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to join call")
