@@ -15,6 +15,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
+	"crychic/internal/state"
 )
 
 const maxPeerVolume = 2
@@ -119,6 +120,45 @@ func (a *App) callPeerMutedIcon(cx *core.Scope, user func() id.UserID, size core
 				LabelFunc: func() string { return locales.CallPeerMuted(cx) },
 				StyleFunc: func() core.Style {
 					return core.Style{FontSize: size, Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
+				},
+			}
+		},
+	}
+}
+
+// callReceiveHealthText says why a member's audio does not reach this device,
+// or "" when it does.
+func callReceiveHealthText(cx *core.Scope, h state.CallReceiveHealth) string {
+	switch h {
+	case state.CallReceiveNoTrack:
+		return locales.CallReceiveNoTrack(cx)
+	case state.CallReceiveNoPackets:
+		return locales.CallReceiveNoPackets(cx)
+	case state.CallReceiveNoKey:
+		return locales.CallReceiveNoKey(cx)
+	case state.CallReceiveDecryptFailing:
+		return locales.CallReceiveDecryptFailing(cx)
+	}
+	return ""
+}
+
+// callReceiveHealthIcon marks a member whose audio does not reach this device.
+func (a *App) callReceiveHealthIcon(cx *core.Scope, memberID func() string, size core.Points) core.Node {
+	text := func() string { return callReceiveHealthText(cx, a.activeCall.Get().ReceiveHealth[memberID()]) }
+	return core.Show{
+		When: func() bool { return a.activeCall.Get().ReceiveHealth[memberID()] != state.CallReceiveOK },
+		Then: func(*core.Scope) core.Node {
+			return core.View{
+				Tooltip: a.tooltipFunc(text),
+				Style:   core.Style{FlexShrink: core.NoShrink},
+				Children: []core.Node{
+					core.Icon{
+						SVG:       lucide.TriangleAlert(),
+						LabelFunc: text,
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: size, Color: a.roles().Warning}
+						},
+					},
 				},
 			}
 		},

@@ -539,6 +539,7 @@ func (a *App) callAudioParticipantView(cx *core.Scope, item func() callTile, den
 						},
 					},
 					a.callPeerMutedIcon(cx, user, 12),
+					a.callReceiveHealthIcon(cx, func() string { return item().MemberID }, 12),
 				},
 			},
 		},
@@ -696,6 +697,12 @@ func (a *App) callMediaTileView(cx *core.Scope, item func() callTile, style func
 								},
 							},
 							a.callPeerMutedIcon(cx, user, 12),
+							a.callReceiveHealthIcon(cx, func() string {
+								if t := item(); t.Kind != callTileScreen {
+									return t.MemberID
+								}
+								return ""
+							}, 12),
 						},
 					},
 					core.Show{

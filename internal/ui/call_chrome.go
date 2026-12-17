@@ -236,6 +236,7 @@ func (a *App) callParticipantsPopover(cx *core.Scope, roomID func() id.RoomID, t
 												},
 											},
 											a.callPeerMutedIcon(cx, user, 13),
+											a.callReceiveHealthIcon(cx, func() string { return item().MemberID }, 13),
 										},
 									})
 								}),

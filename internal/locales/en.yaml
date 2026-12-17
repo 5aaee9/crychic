@@ -2740,6 +2740,12 @@ callPeerMute: Mute for Me
 callPeerVolume: Volume
 callPeerMuted: Muted for you
 callUnknownStreams: Someone in this call is not a room member
+callReceiveNoTrack: Not receiving this person's audio
+callReceiveNoPackets: This person's audio is connected but nothing arrives
+callReceiveNoKey: Waiting for this person's encryption key
+callReceiveDecryptFailing: Can't decrypt this person's audio
+callSendNotPublished: Your microphone is not connected to the call
+callSendUnconfirmed: Your audio is not reaching the call
 callDirectNotice: Peer-to-peer call. Other participants can see your IP address.
 callRelayedNotice: Peer-to-peer call routed through a relay server to hide your IP address.
 callRouteServer: Call via Call Server

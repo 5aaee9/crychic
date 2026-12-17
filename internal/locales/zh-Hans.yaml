@@ -2512,6 +2512,12 @@ callPeerMute: 静音此人
 callPeerVolume: 音量
 callPeerMuted: 已被你静音
 callUnknownStreams: 通话中有不是房间成员的人
+callReceiveNoTrack: 没有收到此人的音频
+callReceiveNoPackets: 此人的音频已接通，但没有收到数据
+callReceiveNoKey: 正在等待此人的加密密钥
+callReceiveDecryptFailing: 无法解密此人的音频
+callSendNotPublished: 你的麦克风没有接入通话
+callSendUnconfirmed: 你的音频没有送达通话
 callDirectNotice: 点对点通话。其他参与者可以看到你的 IP 地址。
 callRelayedNotice: 点对点通话，已通过中继服务器转发以隐藏你的 IP 地址。
 callRouteServer: 通过通话服务器通话

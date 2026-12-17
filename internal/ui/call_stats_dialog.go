@@ -599,6 +599,9 @@ func (a *App) callStatsPeerRow(cx *core.Scope, item func() rtc.CallPeerStreamSta
 
 	securityStatus := func() (text string, warn bool) {
 		ps := item()
+		if h := a.activeCall.Get().ReceiveHealth[ps.MemberID]; h == state.CallReceiveNoPackets {
+			return callReceiveHealthText(cx, h), true
+		}
 		switch {
 		case ps.DecryptErrors > 0:
 			return locales.CallStatsDecryptErrors(cx, int(ps.DecryptErrors)), true

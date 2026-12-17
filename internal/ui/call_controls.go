@@ -38,7 +38,7 @@ func (a *App) callHasNotices() bool {
 	if !st.Active() {
 		return false
 	}
-	return st.UnknownStreams > 0 || st.DirectCall != state.DirectCallNone || (st.Phase == state.CallConnected && !st.EchoCancellation) || st.PushToTalk
+	return st.UnknownStreams > 0 || st.SendHealth != state.CallSendOK || st.DirectCall != state.DirectCallNone || (st.Phase == state.CallConnected && !st.EchoCancellation) || st.PushToTalk
 }
 
 func (a *App) callNoticeSummary(cx *core.Scope) string {
@@ -46,6 +46,9 @@ func (a *App) callNoticeSummary(cx *core.Scope) string {
 	var parts []string
 	if st.UnknownStreams > 0 {
 		parts = append(parts, locales.CallUnknownStreams(cx))
+	}
+	if text := callSendHealthText(cx, st.SendHealth); text != "" {
+		parts = append(parts, text)
 	}
 	switch st.DirectCall {
 	case state.DirectCallDirect:
@@ -125,6 +128,8 @@ func (a *App) callNoticesButton(cx *core.Scope, testID string) core.Node {
 					switch {
 					case st.UnknownStreams > 0:
 						return lucide.ShieldAlert()
+					case st.SendHealth != state.CallSendOK:
+						return lucide.MicOff()
 					case st.DirectCall == state.DirectCallDirect:
 						return lucide.Globe()
 					case st.DirectCall == state.DirectCallRelayed:
@@ -139,7 +144,7 @@ func (a *App) callNoticesButton(cx *core.Scope, testID string) core.Node {
 					p := a.roles()
 					c := p.TextSecondary
 					st := a.activeCall.Get()
-					if st.UnknownStreams > 0 || st.DirectCall == state.DirectCallDirect {
+					if st.UnknownStreams > 0 || st.SendHealth != state.CallSendOK || st.DirectCall == state.DirectCallDirect {
 						c = p.Warning
 					}
 					return core.Style{FontSize: 14, Color: c}
@@ -188,6 +193,12 @@ func (a *App) callNoticesButton(cx *core.Scope, testID string) core.Node {
 						When: func() bool { return a.activeCall.Get().UnknownStreams > 0 },
 						Then: func(cx *core.Scope) core.Node {
 							return noticeRow(lucide.ShieldAlert, func() string { return locales.CallUnknownStreams(cx) }, true)
+						},
+					},
+					core.Show{
+						When: func() bool { return a.activeCall.Get().SendHealth != state.CallSendOK },
+						Then: func(cx *core.Scope) core.Node {
+							return noticeRow(lucide.MicOff, func() string { return callSendHealthText(cx, a.activeCall.Get().SendHealth) }, true)
 						},
 					},
 					core.Show{
@@ -509,4 +520,16 @@ func (a *App) callDevicesDropdown(cx *core.Scope, align core.Align, testID strin
 		open.Set(v)
 	}
 	return menu
+}
+
+// callSendHealthText says why this device's audio does not reach the call, or
+// "" when it does.
+func callSendHealthText(cx *core.Scope, h state.CallSendHealth) string {
+	switch h {
+	case state.CallSendNotPublished:
+		return locales.CallSendNotPublished(cx)
+	case state.CallSendUnconfirmed:
+		return locales.CallSendUnconfirmed(cx)
+	}
+	return ""
 }
