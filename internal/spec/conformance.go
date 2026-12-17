@@ -15,7 +15,7 @@ var conformance = map[*Section]Review{
 	Capabilities:         implemented("internal/matrix/capabilities.go"),
 	Filtering:            implemented("internal/hicli/syncwrap.go"),
 	Events:               implemented("internal/hicli/sync.go, internal/hicli/paginate.go, internal/matrix/client_send.go"),
-	Rooms:                implemented("internal/matrix/room_create.go, internal/matrix/room_settings.go, internal/matrix/directory.go"),
+	Rooms:                implemented("internal/matrix/room_create.go, internal/matrix/room_settings.go, internal/matrix/room_profile.go, internal/matrix/directory.go"),
 	UserData:             implemented("internal/matrix/directory.go, internal/matrix/account.go"),
 
 	InstantMessaging:      implemented("internal/matrix/client_send.go, internal/matrix/codec.go"),
