@@ -4,8 +4,6 @@
 package ui
 
 import (
-	"runtime"
-
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
 
@@ -47,9 +45,37 @@ func (a *App) InstallTray(cx *core.Scope) {
 	}
 	// A tray host looks an icon name up in its own theme, which lacks the
 	// app's icon until it is installed, so every platform gets pixels.
-	opts.Icon = assets.TrayIcon
-	if runtime.GOOS == "darwin" {
+	switch cx.Env().OS() {
+	case core.OSMacOS:
 		opts.Icon, opts.Template = assets.TrayTemplateIcon, true
+	case core.OSLinux:
+		// Draw the monochrome symbol through a tray view so nsgo adapts its
+		// color to the panel's light/dark appearance and rasterizes it cleanly
+		// at each StatusNotifierItem icon size.
+		opts.View = func(cx *core.Scope) core.Node {
+			return core.View{
+				Style: core.Style{
+					Width:          core.Pt(22),
+					Height:         core.Pt(22),
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+				},
+				Children: []core.Node{
+					core.Icon{
+						SVG: assets.TraySymbol(),
+						StyleFunc: func() core.Style {
+							c := core.RGB(0x000000)
+							if cx.Dark() {
+								c = core.RGB(0xffffff)
+							}
+							return core.Style{Width: core.Pt(18), Height: core.Pt(18), Color: c}
+						},
+					},
+				},
+			}
+		}
+	default:
+		opts.Icon = assets.TrayIcon
 	}
 	tray := desktop.NewTray(cx, opts)
 

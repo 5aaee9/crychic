@@ -12,8 +12,7 @@ import (
 )
 
 // TrayIcon is the full-color tray icon, rendered from
-// logo/linux/hicolor/scalable/apps/crychic.svg at 64 px, the largest pixmap
-// a Linux tray publishes.
+// logo/linux/hicolor/scalable/apps/crychic.svg at 64 px.
 //
 //go:embed logo/tray/crychic-color.png
 var TrayIcon []byte
@@ -23,6 +22,9 @@ var TrayIcon []byte
 //
 //go:embed logo/tray/crychic-tray.png
 var TrayTemplateIcon []byte
+
+//go:embed logo/tray/crychic-tray.svg
+var traySymbolSVG []byte
 
 //go:embed logo/crychic.svg
 var appLogoSVG []byte
@@ -55,11 +57,17 @@ var (
 	cacheAppLogo    lazySVG
 	cacheHouseSolid lazySVG
 	cacheUsersSolid lazySVG
+	cacheTraySymbol lazySVG
 )
 
 // AppLogo returns the full-color Crychic application logo with its rounded background.
 func AppLogo() *core.SVG {
 	return cacheAppLogo.get(appLogoSVG)
+}
+
+// TraySymbol returns the monochrome tray icon SVG painted with currentColor.
+func TraySymbol() *core.SVG {
+	return cacheTraySymbol.get(traySymbolSVG)
 }
 
 // HouseSolid returns the filled variant of the Home rail icon.
