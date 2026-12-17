@@ -209,6 +209,7 @@ type App struct {
 	scheduleTextFn         func(ctx context.Context, roomID id.RoomID, text string, rel matrix.Relation, previews []*event.BeeperLinkPreview, at time.Time) error
 	scheduledActionFn      func(ctx context.Context, action scheduledAction, roomID id.RoomID, delayID id.DelayID) error
 	serverCapsFn           func() matrix.ServerCapabilities
+	rtcSupportFn           func() matrix.RTCSupport
 	leaveRoomFn            func(ctx context.Context, roomID id.RoomID) error
 	leaveAndForgetRoomFn   func(ctx context.Context, roomID id.RoomID) error
 	forgetRoomFn           func(ctx context.Context, roomID id.RoomID) error

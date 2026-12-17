@@ -212,6 +212,15 @@ func (a *App) inCallHere(roomID id.RoomID) bool {
 	return st.Active() && st.RoomID == roomID && st.AccountKey == a.activeAccountKey()
 }
 
+// callsSupported reports whether the homeserver advertises what calls need.
+func (a *App) callsSupported() bool {
+	_ = a.rev.Get()
+	if a.rtcSupportFn != nil {
+		return a.rtcSupportFn().Available()
+	}
+	return a.matrix != nil && a.matrix.RTCSupport().Available()
+}
+
 // callStageVisible reports whether the active call's stage is open for roomID.
 func (a *App) callStageVisible(roomID id.RoomID) bool {
 	return a.inCallHere(roomID) && a.callStage != nil && a.callStage.Get() != callStageCollapsed

@@ -12,6 +12,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
 
@@ -27,6 +28,7 @@ func newHeaderTestApp(t *testing.T, width core.Points) (*App, *nsgotest.App) {
 	// The call action is not in these prefs, so it is appended last and stays out of the way.
 	prefs.RoomHeaderActions = []string{"jump_date", "search", "translate", "threads", "members", "attachments"}
 	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), st)
+	a.rtcSupportFn = func() matrix.RTCSupport { return matrix.RTCSupport{API: matrix.RTCStable} }
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(width, 600), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux}))
 	app.Settle()
