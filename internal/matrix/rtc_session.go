@@ -495,7 +495,9 @@ func (s *Service) refreshCallsAfterSync(ctx context.Context, syncEvt *jsoncmd.Sy
 			_, inIncoming := st.IncomingCalls[roomID]
 			ok = inCalls || inIncoming
 		})
-		return ok
+		// A membership or encryption change can admit sticky members that
+		// were filtered out before the room had any call state.
+		return ok || s.sticky.has(roomID)
 	}
 	for _, roomID := range rtcSyncRooms(syncEvt, tracked) {
 		if sr := syncEvt.Rooms[roomID]; sr != nil {

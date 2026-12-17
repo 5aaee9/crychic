@@ -4,12 +4,18 @@
 package matrix
 
 import (
+	"crychic/internal/hicli/database"
+	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/matrix/rtcwire"
+	"crychic/internal/state"
 
 	"encoding/json/v2"
+	"net/http"
 	"testing"
 	"time"
 
+	"go.mau.fi/util/jsontime"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
 
@@ -73,4 +79,47 @@ func TestRTCTrackerExpiry(t *testing.T) {
 	tr.schedule(stickyRoom, time.Now().Add(20*time.Millisecond), func() { t.Error("cleared timer fired") })
 	tr.clear()
 	time.Sleep(40 * time.Millisecond)
+}
+
+func TestMemberJoinAdmitsEarlierStickyCall(t *testing.T) {
+	s := newHicliTestService(t, http.NotFoundHandler())
+	ctx, db, room := t.Context(), s.client.DB, id.RoomID("!late:x")
+	now := time.Now()
+	if err := db.Room.Exec(ctx, "INSERT INTO room (room_id, room_type, sorting_timestamp) VALUES ($1, '', $2)", room, now.UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	join := callMemberEvent("$call", "@a:x", "a1", rtcwire.Joined, now.Add(-time.Minute), false)
+	if _, err := db.Event.Upsert(ctx, &database.Event{
+		RoomID: room, ID: join.EventID, Sender: join.Sender, Type: join.Type, Timestamp: jsontime.UM(join.Timestamp),
+		Content: join.Content, Unsigned: []byte(`{"msc4354_sticky_duration_ttl_ms":3540000}`), StickyDuration: jsontime.MS(time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	participants := func() int {
+		var n int
+		s.store.WithRLock(func(st *state.Store) { n = len(st.Calls[room].Participants) })
+		return n
+	}
+	s.loadInitialFromDB(ctx)
+	if participants() != 0 {
+		t.Fatal("admitted a sender whose membership is unknown")
+	}
+
+	key := "@a:x"
+	member := &database.Event{RoomID: room, ID: "$m", Sender: "@a:x", Type: event.StateMember.Type, StateKey: &key, Timestamp: jsontime.UM(now), Content: []byte(`{"membership":"join"}`), Unsigned: []byte("{}")}
+	row, err := db.Event.Upsert(ctx, member)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.CurrentState.Set(ctx, room, event.StateMember, key, row, "join"); err != nil {
+		t.Fatal(err)
+	}
+	member.RowID = row
+	s.refreshCallsAfterSync(ctx, &jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{room: {
+		Events: []*database.Event{member},
+		State:  map[event.Type]map[string]database.EventRowID{event.StateMember: {key: row}},
+	}}})
+	if participants() != 1 {
+		t.Fatal("membership change did not admit the sticky call member")
+	}
 }

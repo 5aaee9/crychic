@@ -216,6 +216,12 @@ func (t *stickyTracker) put(e StickyEvent) {
 	room[e.EventID] = e
 }
 
+func (t *stickyTracker) has(roomID id.RoomID) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return len(t.rooms[roomID]) > 0
+}
+
 func (t *stickyTracker) remove(roomID id.RoomID, eventID id.EventID) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
