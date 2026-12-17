@@ -744,6 +744,7 @@ func (h *HiClient) actuallySend(
 func (h *HiClient) Encrypt(ctx context.Context, room *database.Room, evtType event.Type, content any) (encrypted *event.EncryptedEventContent, err error) {
 	h.encryptLock.Lock()
 	defer h.encryptLock.Unlock()
+	h.refreshMembersBeforeEncrypt(ctx, room)
 	encrypted, err = h.Crypto.EncryptMegolmEvent(ctx, room.ID, evtType, content)
 	if errors.Is(err, crypto.ErrSessionExpired) || errors.Is(err, crypto.ErrNoGroupSession) || errors.Is(err, crypto.ErrSessionNotShared) {
 		if err = h.shareGroupSession(ctx, room); err != nil {
@@ -758,16 +759,34 @@ func (h *HiClient) Encrypt(ctx context.Context, room *database.Room, evtType eve
 func (h *HiClient) EnsureGroupSessionShared(ctx context.Context, roomID id.RoomID) error {
 	h.encryptLock.Lock()
 	defer h.encryptLock.Unlock()
+	roomMeta, err := h.DB.Room.GetJoined(ctx, roomID)
+	if err != nil {
+		return fmt.Errorf("failed to get room metadata: %w", err)
+	} else if roomMeta == nil {
+		return fmt.Errorf("unknown room")
+	}
+	h.refreshMembersBeforeEncrypt(ctx, roomMeta)
 	if session, err := h.CryptoStore.GetOutboundGroupSession(ctx, roomID); err != nil {
 		return fmt.Errorf("failed to get previous outbound group session: %w", err)
 	} else if session != nil && session.Shared && !session.Expired() {
 		return nil
-	} else if roomMeta, err := h.DB.Room.GetJoined(ctx, roomID); err != nil {
-		return fmt.Errorf("failed to get room metadata: %w", err)
-	} else if roomMeta == nil {
-		return fmt.Errorf("unknown room")
-	} else {
-		return h.shareGroupSession(ctx, roomMeta)
+	}
+	return h.shareGroupSession(ctx, roomMeta)
+}
+
+// refreshMembersBeforeEncrypt fetches a stale member list before the current
+// outbound session is used again, so a leave hidden by a sync gap rotates it.
+// A failed fetch does not stop the send: the room stays stale and the next
+// send tries again.
+func (h *HiClient) refreshMembersBeforeEncrypt(ctx context.Context, room *database.Room) {
+	if !room.HasMemberList {
+		// No session can have been shared yet; sharing loads the full list.
+		return
+	}
+	if err := h.loadMembers(ctx, room); err != nil {
+		zerolog.Ctx(ctx).Warn().Err(err).
+			Stringer("room_id", room.ID).
+			Msg("Failed to refresh member list after a sync gap, using the stored one")
 	}
 }
 
@@ -783,31 +802,81 @@ func (h *HiClient) SendToDevice(ctx context.Context, evtType event.Type, content
 	return h.Client.SendToDevice(ctx, evtType, content)
 }
 
+// loadMembers makes sure the stored member list is complete before keys are
+// shared. The first call fetches the full list. After a sync gap marked it
+// stale, it is fetched again and replaces stored entries that are older; a
+// changed membership other than join may hide a join and a leave in the gap,
+// so it drops the outbound session (spec v1.19, "Megolm session rotation").
+// On failure the room stays stale and the next call tries again.
 func (h *HiClient) loadMembers(ctx context.Context, room *database.Room) error {
-	if room.HasMemberList {
+	stale, err := h.DB.Room.IsMemberListStale(ctx, room.ID)
+	if err != nil {
+		return fmt.Errorf("failed to check if member list is stale: %w", err)
+	}
+	if room.HasMemberList && !stale {
 		return nil
 	}
+	refresh := room.HasMemberList
 	resp, err := h.Client.Members(ctx, room.ID)
 	if err != nil {
 		return fmt.Errorf("failed to get room member list: %w", err)
 	}
+	rotate := false
 	err = h.DB.DoTxn(ctx, nil, func(ctx context.Context) error {
-		entries := make([]*database.CurrentStateEntry, len(resp.Chunk))
-		for i, evt := range resp.Chunk {
+		entries := make([]*database.CurrentStateEntry, 0, len(resp.Chunk))
+		for _, evt := range resp.Chunk {
+			if evt.StateKey == nil {
+				continue
+			}
+			evt.RoomID = room.ID
+			membershipStr, _ := evt.Content.Raw["membership"].(string)
+			membership := event.Membership(membershipStr)
+			if refresh {
+				existing, err := h.DB.CurrentState.Get(ctx, room.ID, event.StateMember, *evt.StateKey)
+				if err != nil {
+					return err
+				} else if existing != nil && (existing.ID == evt.ID || existing.Timestamp.UnixMilli() > evt.Timestamp) {
+					// Unchanged, or sync already stored something newer.
+					continue
+				}
+			}
 			dbEvt, err := h.processEvent(ctx, evt, nil, nil, true)
 			if err != nil {
 				return err
 			}
-			membershipStr, _ := evt.Content.Raw["membership"].(string)
-			entries[i] = &database.CurrentStateEntry{
-				EventType:  evt.Type,
-				StateKey:   *evt.StateKey,
-				EventRowID: dbEvt.RowID,
-				Membership: event.Membership(membershipStr),
+			if !refresh {
+				entries = append(entries, &database.CurrentStateEntry{
+					EventType:  evt.Type,
+					StateKey:   *evt.StateKey,
+					EventRowID: dbEvt.RowID,
+					Membership: membership,
+				})
+				continue
+			}
+			err = h.DB.CurrentState.Set(ctx, room.ID, event.StateMember, *evt.StateKey, dbEvt.RowID, membership)
+			if err != nil {
+				return err
+			}
+			if membership != event.MembershipJoin {
+				zerolog.Ctx(ctx).Debug().
+					Stringer("room_id", room.ID).
+					Str("user_id", *evt.StateKey).
+					Str("new_membership", string(membership)).
+					Msg("Member list refetched after a sync gap shows a changed membership")
+				rotate = true
 			}
 		}
-		err := h.DB.CurrentState.AddMany(ctx, room.ID, false, entries)
-		if err != nil {
+		if len(entries) > 0 {
+			if err := h.DB.CurrentState.AddMany(ctx, room.ID, false, entries); err != nil {
+				return err
+			}
+		}
+		if rotate && room.EncryptionEvent != nil {
+			if err := h.CryptoStore.RemoveOutboundGroupSession(ctx, room.ID); err != nil {
+				return fmt.Errorf("failed to invalidate outbound group session: %w", err)
+			}
+		}
+		if err := h.DB.Room.ClearMemberListStale(ctx, room.ID); err != nil {
 			return err
 		}
 		return h.DB.Room.Update(ctx, &database.Room{
@@ -818,13 +887,19 @@ func (h *HiClient) loadMembers(ctx context.Context, room *database.Room) error {
 	if err != nil {
 		return fmt.Errorf("failed to process room member list: %w", err)
 	}
+	room.HasMemberList = true
 	return nil
 }
 
 func (h *HiClient) shareGroupSession(ctx context.Context, room *database.Room) error {
+	hadMemberList := room.HasMemberList
 	err := h.loadMembers(ctx, room)
-	if err != nil {
+	if err != nil && !hadMemberList {
 		return err
+	} else if err != nil {
+		zerolog.Ctx(ctx).Warn().Err(err).
+			Stringer("room_id", room.ID).
+			Msg("Failed to refresh member list after a sync gap, sharing with the stored one")
 	}
 	shareToInvited := h.shouldShareKeysToInvitedUsers(ctx, room.ID)
 	var users []id.UserID

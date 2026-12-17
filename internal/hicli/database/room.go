@@ -178,6 +178,25 @@ func (rq *RoomQuery) SetPrevBatch(ctx context.Context, roomID id.RoomID, prevBat
 	return rq.Exec(ctx, setRoomPrevBatchQuery, roomID, prevBatch)
 }
 
+// MarkMemberListStale records that the stored member list may miss changes,
+// for example after a limited sync with lazy-loaded members, so it is fetched
+// again before the next key share.
+func (rq *RoomQuery) MarkMemberListStale(ctx context.Context, roomID id.RoomID) error {
+	return rq.Exec(ctx, "UPDATE room SET member_list_stale=true WHERE room_id=$1", roomID)
+}
+
+func (rq *RoomQuery) IsMemberListStale(ctx context.Context, roomID id.RoomID) (stale bool, err error) {
+	err = rq.GetDB().QueryRow(ctx, "SELECT member_list_stale FROM room WHERE room_id=$1", roomID).Scan(&stale)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return
+}
+
+func (rq *RoomQuery) ClearMemberListStale(ctx context.Context, roomID id.RoomID) error {
+	return rq.Exec(ctx, "UPDATE room SET member_list_stale=false WHERE room_id=$1", roomID)
+}
+
 func (rq *RoomQuery) BumpModTimestamp(ctx context.Context, roomIDs ...id.RoomID) error {
 	if len(roomIDs) == 0 {
 		return nil

@@ -1451,6 +1451,15 @@ func (h *HiClient) processStateAndTimeline(
 	if timeline.PrevBatch != "" && (room.PrevBatch == "" || timeline.Limited) {
 		updatedRoom.PrevBatch = timeline.PrevBatch
 	}
+	if timeline.Limited && room.HasMemberList && (room.EncryptionEvent != nil || updatedRoom.EncryptionEvent != nil) {
+		// Lazy-loaded members only cover the senders in the returned timeline,
+		// so the gap may hide joins and leaves of everyone else. Fetch the
+		// member list again before the next key share.
+		err = h.DB.Room.MarkMemberListStale(ctx, room.ID)
+		if err != nil {
+			return fmt.Errorf("failed to mark member list stale: %w", err)
+		}
+	}
 	roomChanged, syncRoomChanged := updatedRoom.CheckChangesAndCopyInto(room)
 	if roomChanged {
 		err = h.DB.Room.Update(ctx, updatedRoom)
