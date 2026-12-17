@@ -61,6 +61,7 @@ type AudioPrefs struct {
 	DisableNoiseSuppression bool
 	DisableAutoGainControl  bool
 	PushToTalk              bool
+	Route                   matrix.CallRoute
 }
 
 var opusCapability = webrtc.RTPCodecCapability{
@@ -369,7 +370,7 @@ func (k *call) start(cx *core.Scope, prefs AudioPrefs) error {
 	k.self = k.svc.SelfUserID()
 	k.dm = k.svc.RoomDMUser(k.roomID) != ""
 	began := time.Now()
-	sess, err := k.svc.BeginCall(k.ctx, k.roomID)
+	sess, err := k.svc.BeginCallWithRoute(k.ctx, k.roomID, prefs.Route)
 	if err != nil {
 		return err
 	}

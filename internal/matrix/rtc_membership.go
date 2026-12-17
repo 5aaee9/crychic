@@ -238,8 +238,26 @@ func (c *CallSession) Leave(ctx context.Context, code string) error {
 	return err
 }
 
+// CallRoute chooses how a single call connects, overriding account defaults when set.
+type CallRoute uint8
+
+const (
+	CallRouteDefault CallRoute = iota
+	// CallRouteServer forces connecting through a call server (SFU) only.
+	CallRouteServer
+	// CallRouteDirect forces a direct peer-to-peer full mesh connection.
+	CallRouteDirect
+	// CallRouteRelayed forces a peer-to-peer full mesh connection through TURN relays.
+	CallRouteRelayed
+)
+
 // BeginCall opens the call slot when the user may, and returns this device's session.
 func (s *Service) BeginCall(ctx context.Context, roomID id.RoomID) (*CallSession, error) {
+	return s.BeginCallWithRoute(ctx, roomID, CallRouteDefault)
+}
+
+// BeginCallWithRoute opens the call slot using route to override the default transport policy.
+func (s *Service) BeginCallWithRoute(ctx context.Context, roomID id.RoomID, route CallRoute) (*CallSession, error) {
 	sup := s.RTCSupport()
 	if !sup.Delayed.Available() {
 		return nil, &RTCUnavailableError{Missing: sup.Missing}
@@ -282,49 +300,88 @@ func (s *Service) BeginCall(ctx context.Context, roomID id.RoomID) (*CallSession
 	)
 	if slot.eventType != rtcwire.RoomStateEvent {
 		directPrefs := s.directCallPrefs()
-		allowDirect := directPrefs.AllowsRoom(s.RoomDMUser(roomID) != "")
-		sfu, err = s.pickCallSFU(ctx, members)
-		if errors.Is(err, ErrNoRTCTransport) && len(members) == 0 {
-			ownServices, ownServicesErr = s.legacyServices(ctx)
-			haveOwnServices = true
-			if len(ownServices) > 0 {
-				slot = roomStateSlot()
-				err = nil
-			}
+		isDM := s.RoomDMUser(roomID) != ""
+		allowDirect := directPrefs.AllowsRoom(isDM)
+		relayOnly := directPrefs.RelayOnly
+		switch route {
+		case CallRouteServer:
+			allowDirect = false
+		case CallRouteDirect:
+			allowDirect = true
+			relayOnly = false
+		case CallRouteRelayed:
+			allowDirect = true
+			relayOnly = true
 		}
-		if errors.Is(err, ErrNoRTCTransport) {
-			if !allowDirect {
-				return nil, ErrDirectCallsDisabled
+		requireTurn := func() error {
+			if !relayOnly {
+				return nil
 			}
-			if directPrefs.RelayOnly {
-				turnResp, turnErr := s.TurnServers(ctx)
-				if turnErr != nil || turnResp == nil || len(turnResp.URIs) == 0 {
-					s.log.Warn().Err(turnErr).Stringer("room_id", roomID).Msg("Relay-only direct calls enabled, but homeserver returned no TURN servers")
-					return nil, ErrDirectCallRelayUnavailable
-				}
-				initialTurn = turnResp
-				fullMeshRelayOnly = true
+			turnResp, turnErr := s.TurnServers(ctx)
+			if turnErr != nil || turnResp == nil || len(turnResp.URIs) == 0 {
+				s.log.Warn().Err(turnErr).Stringer("room_id", roomID).Msg("Relay-only direct calls enabled, but homeserver returned no TURN servers")
+				return ErrDirectCallRelayUnavailable
 			}
-			// MSC4575 needs no call server: publish only over full mesh.
-			s.log.Info().Stringer("room_id", roomID).Str("slot_id", slot.id).Bool("slot_exists", slot.exists).Int("members", len(members)).Bool("relay_only", fullMeshRelayOnly).Msg("No call server, joining over full mesh only")
-			sfu, err = CallSFU{}, nil
+			initialTurn = turnResp
+			fullMeshRelayOnly = true
+			return nil
+		}
+		forceDirect := route == CallRouteDirect || route == CallRouteRelayed
+		if forceDirect || (allowDirect && directPrefs.PreferDirect && !hasSFUOnlyMember(members)) {
+			if err := requireTurn(); err != nil {
+				return nil, err
+			}
+			s.log.Info().Stringer("room_id", roomID).Str("slot_id", slot.id).Bool("slot_exists", slot.exists).Int("members", len(members)).Bool("relay_only", fullMeshRelayOnly).Msg("Preferring direct calls, joining over full mesh only")
 			fullMesh = true
-		} else if err == nil && slot.eventType != rtcwire.RoomStateEvent && allowDirect && directPrefs.AllowAlongside {
-			if directPrefs.RelayOnly {
-				turnResp, turnErr := s.TurnServers(ctx)
-				if turnErr != nil || turnResp == nil || len(turnResp.URIs) == 0 {
-					s.log.Info().Err(turnErr).Stringer("room_id", roomID).Msg("Skipping full mesh alongside SFU: relay-only enabled but homeserver returned no TURN servers")
-				} else {
-					fullMesh = true
-					fullMeshRelayOnly = true
-					initialTurn = turnResp
+		} else {
+			sfu, err = s.pickCallSFU(ctx, members)
+			if errors.Is(err, ErrNoRTCTransport) && len(members) == 0 {
+				ownServices, ownServicesErr = s.legacyServices(ctx)
+				haveOwnServices = true
+				if len(ownServices) > 0 {
+					slot = roomStateSlot()
+					err = nil
 				}
-			} else {
-				fullMesh = true
 			}
-		}
-		if err != nil {
-			return nil, err
+			if errors.Is(err, ErrNoRTCTransport) {
+				if route == CallRouteServer {
+					return nil, ErrNoRTCTransport
+				}
+				if !allowDirect {
+					return nil, ErrDirectCallsDisabled
+				}
+				if err := requireTurn(); err != nil {
+					return nil, err
+				}
+				// MSC4575 needs no call server: publish only over full mesh.
+				s.log.Info().Stringer("room_id", roomID).Str("slot_id", slot.id).Bool("slot_exists", slot.exists).Int("members", len(members)).Bool("relay_only", fullMeshRelayOnly).Msg("No call server, joining over full mesh only")
+				sfu, err = CallSFU{}, nil
+				fullMesh = true
+			} else if err == nil && slot.eventType != rtcwire.RoomStateEvent && allowDirect {
+				dmPeerMeshOnly := isDM && hasMeshOnlyMember(members)
+				if dmPeerMeshOnly {
+					if err := requireTurn(); err != nil {
+						return nil, err
+					}
+					fullMesh = true
+				} else if directPrefs.AllowAlongside || directPrefs.PreferDirect {
+					if relayOnly {
+						turnResp, turnErr := s.TurnServers(ctx)
+						if turnErr != nil || turnResp == nil || len(turnResp.URIs) == 0 {
+							s.log.Info().Err(turnErr).Stringer("room_id", roomID).Msg("Skipping full mesh alongside SFU: relay-only enabled but homeserver returned no TURN servers")
+						} else {
+							fullMesh = true
+							fullMeshRelayOnly = true
+							initialTurn = turnResp
+						}
+					} else {
+						fullMesh = true
+					}
+				}
+			}
+			if err != nil {
+				return nil, err
+			}
 		}
 	}
 	if slot.eventType == rtcwire.RoomStateEvent {
@@ -452,6 +509,28 @@ func (s *Service) leaveCallOnExit() {
 	if err := s.EndCall(ctx, LeaveReasonLeave); err != nil {
 		s.log.Warn().Err(err).Msg("Failed to leave the call on exit")
 	}
+}
+
+func hasSFUOnlyMember(members []rtcMember) bool {
+	for _, m := range members {
+		_, hasLK := m.Content.LiveKitTransport()
+		_, hasMesh := m.Content.FullMeshDevice()
+		if hasLK && !hasMesh {
+			return true
+		}
+	}
+	return false
+}
+
+func hasMeshOnlyMember(members []rtcMember) bool {
+	for _, m := range members {
+		_, hasLK := m.Content.LiveKitTransport()
+		_, hasMesh := m.Content.FullMeshDevice()
+		if hasMesh && !hasLK {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) directCallPrefs() config.DirectCallPrefs {

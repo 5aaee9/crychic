@@ -31,6 +31,7 @@ const (
 // peer-to-peer connections must be relayed through the homeserver's TURN server.
 type DirectCallPrefs struct {
 	Policy         DirectCallPolicy `json:"policy,omitempty"`
+	PreferDirect   bool             `json:"prefer_direct,omitzero"`
 	AllowAlongside bool             `json:"allow_alongside,omitzero"`
 	RelayOnly      bool             `json:"relay_only,omitzero"`
 }

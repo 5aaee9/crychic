@@ -28,10 +28,13 @@ import (
 )
 
 type beginCallMeshFixture struct {
-	withSFU  bool
-	withTurn bool
-	isDM     bool
-	prefs    config.DirectCallPrefs
+	withSFU    bool
+	withTurn   bool
+	isDM       bool
+	peerHasSFU bool
+	peerNoMesh bool
+	route      CallRoute
+	prefs      config.DirectCallPrefs
 }
 
 func runBeginCallMeshFixture(t *testing.T, f beginCallMeshFixture) (*CallSession, error) {
@@ -91,8 +94,11 @@ func runBeginCallMeshFixture(t *testing.T, f beginCallMeshFixture) (*CallSession
 			t.Fatal(err)
 		}
 	}
-	// The caller publishes only over full mesh.
-	raw, err := json.Marshal(rtcwire.Join(rtcwire.ElementSlot, "alice-member", caller, "ALICE", "", "", true))
+	peerSFUURL := ""
+	if f.peerHasSFU {
+		peerSFUURL = "wss://sfu.example"
+	}
+	raw, err := json.Marshal(rtcwire.Join(rtcwire.ElementSlot, "alice-member", caller, "ALICE", peerSFUURL, "", !f.peerNoMesh))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +109,7 @@ func runBeginCallMeshFixture(t *testing.T, f beginCallMeshFixture) (*CallSession
 		t.Fatal(err)
 	}
 
-	return s.BeginCall(ctx, room)
+	return s.BeginCallWithRoute(ctx, room, f.route)
 }
 
 // Without any call server, a sticky direct chat call joins over full mesh under default settings.
@@ -147,20 +153,56 @@ func TestBeginCallDirectCallPolicies(t *testing.T) {
 	if err != nil || !c.FullMesh || !c.FullMeshRelayOnly || c.InitialTurn == nil || len(c.InitialTurn.URIs) == 0 {
 		t.Fatalf("relay with turn: c=%+v err=%v", c, err)
 	}
-	// With SFU available, default AllowAlongside=false keeps full mesh off.
+	// In a DM where the peer publishes only full mesh, default settings connect over full mesh too.
 	c, err = runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: true, withSFU: true})
+	if err != nil || !c.HasSFU() || !c.FullMesh {
+		t.Fatalf("dm peer mesh-only with local sfu: c=%+v err=%v", c, err)
+	}
+	// With SFU available and peer also on SFU, default AllowAlongside=false keeps full mesh off.
+	c, err = runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: true, withSFU: true, peerHasSFU: true})
 	if err != nil || !c.HasSFU() || c.FullMesh || c.joinContent().CanSubscribeFullMesh() {
 		t.Fatalf("sfu default: c=%+v err=%v", c, err)
 	}
 	// With SFU and AllowAlongside=true, full mesh is published alongside SFU.
-	c, err = runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: true, withSFU: true, prefs: config.DirectCallPrefs{AllowAlongside: true}})
+	c, err = runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: true, withSFU: true, peerHasSFU: true, prefs: config.DirectCallPrefs{AllowAlongside: true}})
 	if err != nil || !c.HasSFU() || !c.FullMesh {
 		t.Fatalf("sfu alongside: c=%+v err=%v", c, err)
 	}
 	// With SFU, AllowAlongside=true, and RelayOnly=true but no TURN, skips full mesh without failing SFU.
-	c, err = runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: true, withSFU: true, prefs: config.DirectCallPrefs{AllowAlongside: true, RelayOnly: true}})
+	c, err = runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: true, withSFU: true, peerHasSFU: true, prefs: config.DirectCallPrefs{AllowAlongside: true, RelayOnly: true}})
 	if err != nil || !c.HasSFU() || c.FullMesh {
 		t.Fatalf("sfu alongside relay no turn: c=%+v err=%v", c, err)
+	}
+	// PreferDirect skips SFU when no peer is SFU-only.
+	c, err = runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: true, withSFU: true, peerHasSFU: true, prefs: config.DirectCallPrefs{PreferDirect: true}})
+	if err != nil || c.HasSFU() || !c.FullMesh {
+		t.Fatalf("prefer direct: c=%+v err=%v", c, err)
+	}
+	// PreferDirect falls back to SFU (alongside full mesh) when an existing peer is SFU-only.
+	c, err = runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: true, withSFU: true, peerHasSFU: true, peerNoMesh: true, prefs: config.DirectCallPrefs{PreferDirect: true}})
+	if err != nil || !c.HasSFU() || !c.FullMesh {
+		t.Fatalf("prefer direct with sfu-only peer: c=%+v err=%v", c, err)
+	}
+	// Explicit CallRouteDirect overrides group policy and skips SFU.
+	c, err = runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: false, withSFU: true, peerHasSFU: true, route: CallRouteDirect, prefs: config.DirectCallPrefs{Policy: config.DirectCallOff}})
+	if err != nil || c.HasSFU() || !c.FullMesh || c.FullMeshRelayOnly {
+		t.Fatalf("route direct override: c=%+v err=%v", c, err)
+	}
+	// Explicit CallRouteRelayed requires TURN even when RelayOnly is off in prefs.
+	if _, err := runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: true, withSFU: true, route: CallRouteRelayed}); !errors.Is(err, ErrDirectCallRelayUnavailable) {
+		t.Fatalf("route relayed without turn: err = %v, want ErrDirectCallRelayUnavailable", err)
+	}
+	c, err = runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: true, withSFU: true, withTurn: true, route: CallRouteRelayed})
+	if err != nil || c.HasSFU() || !c.FullMesh || !c.FullMeshRelayOnly {
+		t.Fatalf("route relayed with turn: c=%+v err=%v", c, err)
+	}
+	// Explicit CallRouteServer forces SFU only and fails with ErrNoRTCTransport when no SFU exists.
+	if _, err := runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: true, route: CallRouteServer}); !errors.Is(err, ErrNoRTCTransport) {
+		t.Fatalf("route server without sfu: err = %v, want ErrNoRTCTransport", err)
+	}
+	c, err = runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: true, withSFU: true, route: CallRouteServer, prefs: config.DirectCallPrefs{PreferDirect: true, AllowAlongside: true}})
+	if err != nil || !c.HasSFU() || c.FullMesh {
+		t.Fatalf("route server with sfu: c=%+v err=%v", c, err)
 	}
 }
 

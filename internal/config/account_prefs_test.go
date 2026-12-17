@@ -97,12 +97,12 @@ func TestAccountPreferencesRoundTrip(t *testing.T) {
 	p.AutoAwayMinutes = 99
 	p.RoomSort = "invalid"
 	p.RoomFilter.Kind = "invalid"
-	p.DirectCalls = DirectCallPrefs{Policy: "invalid", AllowAlongside: true, RelayOnly: true}
+	p.DirectCalls = DirectCallPrefs{Policy: "invalid", PreferDirect: true, AllowAlongside: true, RelayOnly: true}
 	p.TranslationRooms = map[string]RoomTranslationPrefs{"": {AutoTranslate: true}, "empty": {TargetLanguage: " "}, "auto": {AutoTranslate: true}, "room": {SourceLanguage: " en ", TargetLanguage: " fr ", SendTargetLanguage: " de "}}
 	got := roundTrip()
 	want := map[string]RoomTranslationPrefs{"auto": {AutoTranslate: true}, "room": {SourceLanguage: "en", TargetLanguage: "fr", SendTargetLanguage: "de"}}
 	if got.PresenceMode != PresenceAutomatic || got.AutoAwayMinutes != 5 || got.RoomSort != RoomSortActivity || got.RoomFilter.Kind != RoomKindAll ||
-		got.DirectCalls.Policy != DirectCallDirectChats || !got.DirectCalls.AllowAlongside || !got.DirectCalls.RelayOnly ||
+		got.DirectCalls.Policy != DirectCallDirectChats || !got.DirectCalls.PreferDirect || !got.DirectCalls.AllowAlongside || !got.DirectCalls.RelayOnly ||
 		!reflect.DeepEqual(got.TranslationRooms, want) {
 		t.Fatalf("normalized: %+v", got)
 	}
