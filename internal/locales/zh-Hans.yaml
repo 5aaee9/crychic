@@ -2489,6 +2489,22 @@ callFailedAudio: 无法使用麦克风
 callFailedDirectDisabled: 没有可用的通话服务器，且此房间已禁用点对点通话
 callFailedNoRelay: 你的服务器未提供点对点通话中继服务
 callFailedConnection: 与通话的连接已断开
+callFailedJoin: 无法加入通话
+callFailedHomeserver: 无法通过你的服务器建立通话
+callFailedToken: "无法从 {host} 获取加入通话的许可"
+callFailedCallServer: "无法连接通话服务器 {host}"
+callFailedMedia: "已连接 {host}，但音频无法传输，网络可能拦截了通话"
+callFailedAnnounce: 你的服务器未接受加入通话
+callFailedAudioBusy: 麦克风正被其他应用使用
+callFailedAudioDevice: 所选音频设备未连接
+callFailedBecause: "{failure}（{cause}）"
+callCauseUnreachable: 无法访问
+callCauseTimeout: 无响应
+callCauseCertificate: 证书不可信
+callCauseProxy: 代理连接失败
+callCauseRefused: 被拒绝
+callCauseRateLimited: 请求过于频繁
+callCauseServerError: 服务器出错
 callNoEchoCancel: 没有回声消除，建议使用耳机
 callUnknownStreams: 通话中有不是房间成员的人
 callDirectNotice: 点对点通话。其他参与者可以看到你的 IP 地址。

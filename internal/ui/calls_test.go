@@ -586,13 +586,18 @@ func TestDirectCallNoticesAndFailures(t *testing.T) {
 
 	for _, tc := range []struct {
 		failure state.CallFailure
+		cause   state.CallCause
+		host    string
 		want    string
 	}{
-		{state.CallFailureDirectDisabled, en.CallFailedDirectDisabled()},
-		{state.CallFailureNoRelay, en.CallFailedNoRelay()},
+		{state.CallFailureDirectDisabled, state.CallCauseUnknown, "", en.CallFailedDirectDisabled()},
+		{state.CallFailureNoRelay, state.CallCauseUnknown, "", en.CallFailedNoRelay()},
+		{state.CallFailureToken, state.CallCauseRefused, "jwt.example.org", en.CallFailedBecause(en.CallFailedToken("jwt.example.org"), en.CallCauseRefused())},
+		{state.CallFailureCallServer, state.CallCauseUnknown, "sfu.example.org", en.CallFailedCallServer("sfu.example.org")},
+		{state.CallFailureMedia, state.CallCauseTimeout, "sfu.example.org", en.CallFailedMedia("sfu.example.org")},
 	} {
 		app.Post(func() {
-			a.activeCall.Set(state.ActiveCall{RoomID: "!call:example.org", RoomName: "Standup", Phase: state.CallFailed, Failure: tc.failure})
+			a.activeCall.Set(state.ActiveCall{RoomID: "!call:example.org", RoomName: "Standup", Phase: state.CallFailed, Failure: tc.failure, FailureCause: tc.cause, FailureHost: tc.host})
 		})
 		app.Settle()
 		if !app.Exists("text:" + tc.want) {

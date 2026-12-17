@@ -521,13 +521,27 @@ func (c *CallSession) HasSFU() bool { return c.SFU.URL != "" }
 // SFUKey identifies an SFU by its URL.
 func (c *CallSession) SFUKey(sfu CallSFU) string { return strings.TrimRight(sfu.URL, "/") }
 
+// CallTokenError is a failed request for a call server token.
+type CallTokenError struct {
+	// Issuer is the homeserver asked for the token.
+	Issuer string
+	Err    error
+}
+
+func (e *CallTokenError) Error() string { return "call token from " + e.Issuer + ": " + e.Err.Error() }
+func (e *CallTokenError) Unwrap() error { return e.Err }
+
 // CallToken asks the homeserver for a LiveKit token for sfu.
 func (s *Service) CallToken(ctx context.Context, c *CallSession, sfu CallSFU) (string, error) {
 	server := sfu.ServerName
 	if server == c.UserID.Homeserver() {
 		server = ""
 	}
-	return s.LiveKitToken(ctx, &mautrix.ReqRTCLivekitGetToken{ServerName: server, URL: sfu.URL, RoomID: c.RoomID, SlotID: c.slot.id, MemberID: c.MemberID})
+	token, err := s.LiveKitToken(ctx, &mautrix.ReqRTCLivekitGetToken{ServerName: server, URL: sfu.URL, RoomID: c.RoomID, SlotID: c.slot.id, MemberID: c.MemberID})
+	if err != nil {
+		return "", &CallTokenError{Issuer: c.UserID.Homeserver(), Err: err}
+	}
+	return token, nil
 }
 
 type serviceSignaler struct {

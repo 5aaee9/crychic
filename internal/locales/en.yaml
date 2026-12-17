@@ -2713,6 +2713,22 @@ callFailedAudio: The microphone is not available
 callFailedDirectDisabled: No call server available and direct calls are turned off for this room
 callFailedNoRelay: Your server has no relay server for direct calls
 callFailedConnection: Lost the connection to the call
+callFailedJoin: Could not join the call
+callFailedHomeserver: Could not set up the call through your server
+callFailedToken: "Could not get permission to join from {host}"
+callFailedCallServer: "Could not connect to the call server {host}"
+callFailedMedia: "Connected to {host}, but no audio gets through. The network may be blocking calls"
+callFailedAnnounce: Your server did not accept joining the call
+callFailedAudioBusy: The microphone is in use by another app
+callFailedAudioDevice: The selected audio device is not connected
+callFailedBecause: "{failure} ({cause})"
+callCauseUnreachable: unreachable
+callCauseTimeout: not responding
+callCauseCertificate: certificate not trusted
+callCauseProxy: proxy connection failed
+callCauseRefused: refused
+callCauseRateLimited: too many requests
+callCauseServerError: server error
 callNoEchoCancel: No echo cancellation, use headphones
 callUnknownStreams: Someone in this call is not a room member
 callDirectNotice: Peer-to-peer call. Other participants can see your IP address.

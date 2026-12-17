@@ -438,7 +438,7 @@ func (a *App) joinCallWithRoute(cx *core.Scope, roomID id.RoomID, route matrix.C
 	root := a.callScope(cx)
 	svc := a.matrix
 	if failure, missing := rtc.Availability(root, svc); failure != state.CallFailureNone {
-		a.showToast(a.callFailureText(locales.For(root), failure, featureNames(missing)))
+		a.showToast(a.callFailureText(locales.For(root), state.ActiveCall{Failure: failure, Missing: featureNames(missing)}))
 		return
 	}
 	a.calls.Dismiss()
@@ -461,11 +461,11 @@ func featureNames(missing []matrix.RTCFeature) []string {
 	return out
 }
 
-func (a *App) callFailureText(msgs locales.Messages, f state.CallFailure, missing []string) string {
-	switch f {
+func (a *App) callFailureText(msgs locales.Messages, st state.ActiveCall) string {
+	switch st.Failure {
 	case state.CallFailureServer:
 		var names []string
-		for _, m := range missing {
+		for _, m := range st.Missing {
 			switch m {
 			case "sticky":
 				names = append(names, msgs.CallFeatureSticky())
@@ -486,9 +486,49 @@ func (a *App) callFailureText(msgs locales.Messages, f state.CallFailure, missin
 		return msgs.CallFailedDirectDisabled()
 	case state.CallFailureNoRelay:
 		return msgs.CallFailedNoRelay()
+	case state.CallFailureJoin:
+		return withCallCause(msgs, msgs.CallFailedJoin(), st.FailureCause)
+	case state.CallFailureHomeserver:
+		return withCallCause(msgs, msgs.CallFailedHomeserver(), st.FailureCause)
+	case state.CallFailureToken:
+		return withCallCause(msgs, msgs.CallFailedToken(st.FailureHost), st.FailureCause)
+	case state.CallFailureCallServer:
+		return withCallCause(msgs, msgs.CallFailedCallServer(st.FailureHost), st.FailureCause)
+	case state.CallFailureMedia:
+		return msgs.CallFailedMedia(st.FailureHost)
+	case state.CallFailureAnnounce:
+		return withCallCause(msgs, msgs.CallFailedAnnounce(), st.FailureCause)
+	case state.CallFailureAudioBusy:
+		return msgs.CallFailedAudioBusy()
+	case state.CallFailureAudioDevice:
+		return msgs.CallFailedAudioDevice()
 	default:
 		return msgs.CallFailedConnection()
 	}
+}
+
+// withCallCause appends the network cause of a failure when one is known.
+func withCallCause(msgs locales.Messages, failure string, c state.CallCause) string {
+	var cause string
+	switch c {
+	case state.CallCauseUnreachable:
+		cause = msgs.CallCauseUnreachable()
+	case state.CallCauseTimeout:
+		cause = msgs.CallCauseTimeout()
+	case state.CallCauseCertificate:
+		cause = msgs.CallCauseCertificate()
+	case state.CallCauseProxy:
+		cause = msgs.CallCauseProxy()
+	case state.CallCauseRefused:
+		cause = msgs.CallCauseRefused()
+	case state.CallCauseRateLimited:
+		cause = msgs.CallCauseRateLimited()
+	case state.CallCauseServerError:
+		cause = msgs.CallCauseServerError()
+	default:
+		return failure
+	}
+	return msgs.CallFailedBecause(failure, cause)
 }
 
 // openCallRoom shows the room of the active call, switching accounts when needed,
@@ -528,7 +568,7 @@ func (a *App) callStatusText(msgs locales.Messages) string {
 	case state.CallReconnecting:
 		return msgs.CallReconnecting()
 	case state.CallFailed:
-		return a.callFailureText(msgs, st.Failure, st.Missing)
+		return a.callFailureText(msgs, st)
 	}
 	if st.AccountKey == a.activeAccountKey() {
 		rc := a.roomCall(st.RoomID)

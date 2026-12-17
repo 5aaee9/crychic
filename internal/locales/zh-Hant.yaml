@@ -2489,6 +2489,22 @@ callFailedAudio: 無法使用麥克風
 callFailedDirectDisabled: 沒有可用的通話伺服器，且此房間已停用點對點通話
 callFailedNoRelay: 你的伺服器未提供點對點通話中繼服務
 callFailedConnection: 與通話的連線已斷開
+callFailedJoin: 無法加入通話
+callFailedHomeserver: 無法透過你的伺服器建立通話
+callFailedToken: "無法從 {host} 取得加入通話的許可"
+callFailedCallServer: "無法連線通話伺服器 {host}"
+callFailedMedia: "已連線 {host}，但音訊無法傳輸，網路可能攔截了通話"
+callFailedAnnounce: 你的伺服器未接受加入通話
+callFailedAudioBusy: 麥克風正被其他應用使用
+callFailedAudioDevice: 所選音訊裝置未連接
+callFailedBecause: "{failure}（{cause}）"
+callCauseUnreachable: 無法存取
+callCauseTimeout: 無回應
+callCauseCertificate: 憑證不受信任
+callCauseProxy: 代理連線失敗
+callCauseRefused: 被拒絕
+callCauseRateLimited: 請求過於頻繁
+callCauseServerError: 伺服器出錯
 callNoEchoCancel: 沒有回聲消除，建議使用耳機
 callUnknownStreams: 通話中有不是房間成員的人
 callDirectNotice: 點對點通話。其他參與者可以看到你的 IP 位址。

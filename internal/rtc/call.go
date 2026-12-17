@@ -165,26 +165,6 @@ func Availability(cx *core.Scope, svc *matrix.Service) (state.CallFailure, []mat
 	return state.CallFailureNone, nil
 }
 
-func failureOf(err error) state.CallFailure {
-	var unavailable *matrix.RTCUnavailableError
-	switch {
-	case errors.As(err, &unavailable):
-		return state.CallFailureServer
-	case errors.Is(err, matrix.ErrNoRTCTransport):
-		return state.CallFailureNoSFU
-	case errors.Is(err, matrix.ErrDirectCallsDisabled):
-		return state.CallFailureDirectDisabled
-	case errors.Is(err, matrix.ErrDirectCallRelayUnavailable):
-		return state.CallFailureNoRelay
-	case errors.Is(err, matrix.ErrCallsNotEnabled):
-		return state.CallFailureNotEnabled
-	case errors.Is(err, voice.ErrDenied), errors.Is(err, voice.ErrUnsupported):
-		return state.CallFailureAudio
-	default:
-		return state.CallFailureConnection
-	}
-}
-
 // Join starts this device's call in roomID; it blocks, so run it off the UI thread.
 func (c *Controller) Join(cx *core.Scope, svc *matrix.Service, accountKey string, roomID id.RoomID, roomName string, prefs AudioPrefs) error {
 	c.mu.Lock()
@@ -224,16 +204,7 @@ func (c *Controller) Join(cx *core.Scope, svc *matrix.Service, accountKey string
 		}
 		c.mu.Unlock()
 		if stillCurrent {
-			var missing []string
-			var unavailable *matrix.RTCUnavailableError
-			if errors.As(err, &unavailable) {
-				for _, f := range unavailable.Missing {
-					missing = append(missing, FeatureKey(f))
-				}
-			}
-			c.update(func(st *state.ActiveCall) {
-				st.Phase, st.Failure, st.Missing = state.CallFailed, failureOf(err), missing
-			})
+			c.update(func(st *state.ActiveCall) { setFailure(st, err) })
 		}
 		return err
 	}
@@ -381,7 +352,7 @@ func (k *call) start(cx *core.Scope, prefs AudioPrefs) error {
 	began := time.Now()
 	sess, err := k.svc.BeginCallWithRoute(k.ctx, k.roomID, prefs.Route)
 	if err != nil {
-		return err
+		return failAt(state.CallFailureHomeserver, "", err)
 	}
 	k.session = sess
 	k.ctl.update(func(st *state.ActiveCall) { st.LocalMemberID = sess.MemberID })
@@ -428,7 +399,7 @@ func (k *call) start(cx *core.Scope, prefs AudioPrefs) error {
 		announceDur, connectDur, err = k.connectAndAnnounce(ownKey0)
 	} else {
 		mark = time.Now()
-		err = sess.Announce(k.ctx)
+		err = failAt(state.CallFailureAnnounce, "", sess.Announce(k.ctx))
 		announceDur = time.Since(mark)
 		if err == nil && k.sendStarted.CompareAndSwap(false, true) {
 			go k.sendLoop()
@@ -476,7 +447,7 @@ func (k *call) connectAndAnnounce(ownKey0 []byte) (announceDur, connectDur time.
 			if err == nil && k.encrypted && len(ownKey0) > 0 {
 				k.sendInitialKey(ownKey0)
 			}
-			announced <- err
+			announced <- failAt(state.CallFailureAnnounce, "", err)
 		}()
 	})
 	connectDur = time.Since(mark)
@@ -691,7 +662,7 @@ func (k *call) connectPublish(onToken func()) error {
 	mark := time.Now()
 	conn, err := connectSFU(k.ctx, pubKey, k.session.SFU.URL, token, k.events())
 	if err != nil {
-		return err
+		return sfuFailAt(k.session.SFU.URL, err)
 	}
 	connectDur := time.Since(mark)
 	mark = time.Now()
@@ -718,7 +689,7 @@ func (k *call) connectPublish(onToken func()) error {
 	})
 	if err != nil {
 		conn.close()
-		return err
+		return sfuFailAt(k.session.SFU.URL, err)
 	}
 	k.mu.Lock()
 	k.publish, k.track, k.pub = conn, track, pub

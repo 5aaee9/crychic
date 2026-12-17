@@ -110,7 +110,39 @@ const (
 	CallFailureDirectDisabled
 	// CallFailureNoRelay: relay-only direct calls are enabled, but the homeserver provides no TURN server.
 	CallFailureNoRelay
+	// CallFailureConnection: the call was up and its connection could not be restored.
 	CallFailureConnection
+	// CallFailureJoin: joining failed in a way no other failure names.
+	CallFailureJoin
+	// CallFailureHomeserver: the homeserver could not set the call up.
+	CallFailureHomeserver
+	// CallFailureToken: FailureHost did not hand out a call server token.
+	CallFailureToken
+	// CallFailureCallServer: the call server at FailureHost could not be connected to.
+	CallFailureCallServer
+	// CallFailureMedia: the call server at FailureHost answered, but no audio got through.
+	CallFailureMedia
+	// CallFailureAnnounce: the homeserver did not take this device's call membership.
+	CallFailureAnnounce
+	// CallFailureAudioBusy: another app holds the microphone.
+	CallFailureAudioBusy
+	// CallFailureAudioDevice: the chosen audio device is not connected.
+	CallFailureAudioDevice
+)
+
+// CallCause narrows a call failure down to what went wrong on the network.
+type CallCause uint8
+
+const (
+	CallCauseUnknown CallCause = iota
+	CallCauseUnreachable
+	CallCauseTimeout
+	CallCauseCertificate
+	CallCauseProxy
+	// CallCauseRefused: the server rejected the request (HTTP 401 or 403).
+	CallCauseRefused
+	CallCauseRateLimited
+	CallCauseServerError
 )
 
 // DirectCallMode reports whether the active call uses peer-to-peer media.
@@ -134,6 +166,9 @@ type ActiveCall struct {
 	Failure       CallFailure
 	// Missing lists the homeserver features absent for CallFailureServer.
 	Missing      []string
+	FailureCause CallCause
+	// FailureHost names the server a failure happened at, when that is not the homeserver.
+	FailureHost  string
 	StartedAt    time.Time
 	Encrypted    bool
 	Capabilities CallCapabilities

@@ -419,7 +419,7 @@ func (a *App) callStatsPopoverContent(cx *core.Scope, open *core.Signal[bool]) c
 								ContentFunc: func() string {
 									st := a.activeCall.Get()
 									if st.Phase == state.CallFailed {
-										return a.callFailureText(locales.For(cx), st.Failure, st.Missing)
+										return a.callFailureText(locales.For(cx), st)
 									}
 									return callHeaderSubtitle(cx, stats())
 								},
