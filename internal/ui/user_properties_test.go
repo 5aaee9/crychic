@@ -102,6 +102,49 @@ func TestUserPropertiesMenuAndDialog(t *testing.T) {
 	app.Advance(0)
 }
 
+func TestUserDetailsPropertiesRow(t *testing.T) {
+	a, app := newUserPropertiesTestApp(t)
+	const source = "{\n  \"displayname\": \"Alice\"\n}"
+	a.getUserPropertiesFn = func(_ context.Context, uid id.UserID) (string, error) {
+		if uid != "@alice:example.org" {
+			t.Errorf("properties requested for %q, want @alice:example.org", uid)
+		}
+		return source, nil
+	}
+
+	openTestUserDetails(a, app, &matrix.UserDetails{
+		UserID:      "@alice:example.org",
+		DisplayName: "Alice",
+		Abbr:        "AL",
+	})
+
+	a.setDeveloperMode(false)
+	app.Advance(0)
+	if slices.Contains(app.Texts(), "Properties") {
+		t.Fatalf("expected Properties row hidden when developer mode is off: %v", app.Texts())
+	}
+
+	a.setDeveloperMode(true)
+	app.Advance(0)
+	if len(app.Query("text:Properties")) != 1 {
+		t.Fatalf("expected Properties row in Profile section")
+	}
+	app.Press("text:Properties")
+	app.Advance(0)
+	waitUntil(t, app, "user properties shown", func() bool {
+		return len(app.Query("text:User Properties")) == 1 && slices.Contains(app.Texts(), source)
+	})
+	if a.userPropsID.Get() != "@alice:example.org" || a.userDetailsID.Get() != "" {
+		t.Fatalf("properties=%q details=%q, want properties open and details replaced", a.userPropsID.Get(), a.userDetailsID.Get())
+	}
+
+	app.Key("escape")
+	app.Advance(0)
+	if a.userPropsID.Get() != "" || a.userDetailsID.Get() != "" {
+		t.Fatalf("escape: properties=%q details=%q, want both closed", a.userPropsID.Get(), a.userDetailsID.Get())
+	}
+}
+
 func TestUserPropertiesDialogError(t *testing.T) {
 	a, app := newUserPropertiesTestApp(t)
 	a.setDeveloperMode(true)
