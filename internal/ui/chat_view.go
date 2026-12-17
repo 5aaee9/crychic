@@ -3103,9 +3103,6 @@ func (v *chatView) SnapshotActiveAnchor() {
 	v.mu.Lock()
 	rid := v.roomID
 	v.mu.Unlock()
-	if rid == "" && v.host != nil && v.host.chatSelectedRoomSignal() != nil {
-		rid = v.host.chatSelectedRoomSignal().GetUntracked()
-	}
 	if rid != "" {
 		v.snapshotRoomAnchor(rid, true)
 	}
