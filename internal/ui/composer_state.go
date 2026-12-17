@@ -31,6 +31,10 @@ type composerState struct {
 	// commandWarning is why the draft did not run as a slash command; nil
 	// once the draft changes.
 	commandWarning *core.Signal[*commandWarning]
+	// emoteChoice is a :shortcode: in the draft that several images answer
+	// to, waiting for the user to pick one before the draft is sent; nil
+	// once the draft changes.
+	emoteChoice *core.Signal[*emoteChoice]
 	// Draft translation state for the current composer text.
 	translating         *core.Signal[bool]
 	translationOriginal *core.Signal[string]
@@ -41,6 +45,14 @@ type composerState struct {
 	// input, and recorder the one running; nil while idle.
 	voice    *core.Signal[*voiceView]
 	recorder *voiceRecorder
+}
+
+// emoteChoice holds the send that stopped at an ambiguous :shortcode:.
+type emoteChoice struct {
+	text      string
+	formatted bool
+	onSent    func(id.RoomID)
+	choice    matrix.EmoteChoice
 }
 
 // commandWarning holds a slash command draft that failed local validation.
@@ -64,6 +76,7 @@ func newComposerState(cx *core.Scope) *composerState {
 
 		dismissedPreview:    core.NewSignal(cx, ""),
 		commandWarning:      core.NewSignal[*commandWarning](cx, nil),
+		emoteChoice:         core.NewSignal[*emoteChoice](cx, nil),
 		translating:         core.NewSignal(cx, false),
 		translationOriginal: core.NewSignal(cx, ""),
 		translationResult:   core.NewSignal(cx, ""),

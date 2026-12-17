@@ -1,0 +1,126 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package ui
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"crychic/internal/matrix"
+)
+
+func TestComposerAsksWhichImageAnAmbiguousShortcodeMeans(t *testing.T) {
+	packs := sameNamedWavePacks()
+	a, app, spy := emoteChoiceTestApp(t, packs)
+	index := matrix.NewEmoteIndex(packs)
+
+	app.Type("text:Message Emotes", "hi :wave: and :bark: again :wave:")
+	app.Key("enter")
+	spy.assertNone(t, app)
+	if got := a.composer.text.Get(); got != "hi :wave: and :bark: again :wave:" {
+		t.Fatalf("draft changed while waiting for a choice: %q", got)
+	}
+	app.Find("id:composer-emote-choice")
+	app.Find("text:Choose the image to send for :wave:")
+	var labels []string
+	for _, n := range app.Query("id:composer-emote-choice-option") {
+		labels = append(labels, n.Props.Label)
+	}
+	want := []string{"Cats · Cat Club", "Cats · Cat Corner", "Dogs"}
+	if !slices.Equal(labels, want) {
+		t.Fatalf("options = %v, want %v", labels, want)
+	}
+
+	// Choosing the second Cats pack fixes every :wave: and moves on to :bark:.
+	app.Press("label:Cats · Cat Corner")
+	app.Advance(0)
+	spy.assertNone(t, app)
+	corner := index.TokenFor(packs[1], packs[1].Emojis[0])
+	if !strings.HasPrefix(corner, "wave/cats~") {
+		t.Fatalf("token for the second Cats pack = %q", corner)
+	}
+	if got, want := a.composer.text.Get(), "hi :"+corner+": and :bark: again :"+corner+":"; got != want {
+		t.Fatalf("draft after first choice = %q, want %q", got, want)
+	}
+	app.Find("text:Choose the image to send for :bark:")
+
+	app.Press("label:Birds")
+	got := spy.next(t)
+	if want := "hi :" + corner + ": and :bark/birds: again :" + corner + ":"; got.text != want || !got.formatted {
+		t.Fatalf("sent %+v, want formatted %q", got, want)
+	}
+	if a.composer.text.Get() != "" || a.composer.emoteChoice.Get() != nil {
+		t.Fatalf("composer not cleared after send: %q, %+v", a.composer.text.Get(), a.composer.emoteChoice.Get())
+	}
+	if len(app.Query("id:composer-emote-choice")) != 0 {
+		t.Fatal("choice bar still shown after send")
+	}
+}
+
+func TestComposerEmoteChoiceGoesAwayWhenDraftChangesOrIsDismissed(t *testing.T) {
+	a, app, spy := emoteChoiceTestApp(t, sameNamedWavePacks())
+
+	app.Type("text:Message Emotes", ":wave:")
+	app.Key("enter")
+	spy.assertNone(t, app)
+	app.Find("id:composer-emote-choice")
+	app.Press("id:composer-emote-choice-dismiss")
+	app.Advance(0)
+	if len(app.Query("id:composer-emote-choice")) != 0 || a.composer.text.Get() != ":wave:" {
+		t.Fatalf("dismiss left bar=%d draft=%q", len(app.Query("id:composer-emote-choice")), a.composer.text.Get())
+	}
+
+	app.Key("enter")
+	spy.assertNone(t, app)
+	app.Find("id:composer-emote-choice")
+	a.composer.text.Set(":wave/dogs:")
+	app.Advance(0)
+	if len(app.Query("id:composer-emote-choice")) != 0 {
+		t.Fatal("choice bar outlived the draft it was for")
+	}
+	app.Focus("text::wave/dogs:")
+	app.Key("enter")
+	if got := spy.next(t); got.text != ":wave/dogs:" {
+		t.Fatalf("sent %+v", got)
+	}
+
+	// Plain text sends skip the check: nothing turns into an image there.
+	app.Type("text:Message Emotes", ":wave:")
+	app.Key("ctrl+enter")
+	if got := spy.next(t); got.text != ":wave:" || got.formatted {
+		t.Fatalf("plain send = %+v", got)
+	}
+}
+
+func TestDraftRendersEmotes(t *testing.T) {
+	for text, want := range map[string]bool{
+		"hello :wave:":         true,
+		"//topic :wave:":       true,
+		"/me waves :wave:":     true,
+		"/NOTICE :wave:":       true,
+		"/topic :wave:":        false,
+		"/nick :wave:":         false,
+		"/me\n:wave: on a new": true,
+	} {
+		if got := draftRendersEmotes(text); got != want {
+			t.Errorf("draftRendersEmotes(%q) = %v, want %v", text, got, want)
+		}
+	}
+}
+
+func TestEmoteCandidateLabels(t *testing.T) {
+	got := emoteCandidateLabels([]matrix.EmoteCandidate{
+		{PackName: "Cats", RoomName: "Cat Club"},
+		{PackName: "Cats", RoomName: "Cat Corner"},
+		{PackName: "Personal"},
+		{PackName: "Dogs", RoomName: "Dog Room"},
+		{PackName: "Same", RoomName: "Same"},
+		{PackName: "Same", RoomName: "Other"},
+	})
+	want := []string{"Cats · Cat Club", "Cats · Cat Corner", "Personal", "Dogs", "Same", "Same · Other"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("labels = %v, want %v", got, want)
+	}
+}

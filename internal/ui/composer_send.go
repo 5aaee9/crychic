@@ -49,6 +49,9 @@ func (a *App) sendComposer(cx *core.Scope, cs *composerState, formatted bool, on
 	if rid == "" || mode == gallerySending {
 		return
 	}
+	if a.stopAtEmoteChoice(cs, rid, text, formatted, onSent) {
+		return
+	}
 	if edit := cs.editing.Get(); edit != nil {
 		if a.matrix == nil || (!edit.IsMediaCaption && text == "") {
 			return
@@ -235,4 +238,42 @@ func (a *App) recordComposerSend(rid id.RoomID, text string, count int, formatte
 		"upload_count": count,
 		"formatted":    formatted,
 	})
+}
+
+// stopAtEmoteChoice holds a formatted draft back when one of its :shortcode:
+// tokens names images from several packs, and asks which one to send:
+// Matrix 1.19 asks clients not to pick one on their own.
+func (a *App) stopAtEmoteChoice(cs *composerState, rid id.RoomID, text string, formatted bool, onSent func(id.RoomID)) bool {
+	if !formatted || !strings.Contains(text, ":") || !draftRendersEmotes(text) {
+		cs.emoteChoice.Set(nil)
+		return false
+	}
+	choices := matrix.NewEmoteIndex(a.customEmojiPacks(rid)).AmbiguousTokens(text)
+	if len(choices) == 0 {
+		cs.emoteChoice.Set(nil)
+		return false
+	}
+	cs.emoteChoice.Set(&emoteChoice{text: text, formatted: formatted, onSent: onSent, choice: choices[0]})
+	return true
+}
+
+// draftRendersEmotes reports whether text is sent as a formatted message:
+// any text but a slash command other than /me and /notice.
+func draftRendersEmotes(text string) bool {
+	name, _, isCommand := matrix.ParseSlashCommand(text)
+	return !isCommand || name == "me" || name == "notice"
+}
+
+// chooseEmote puts cand's own token in place of the ambiguous one in cs's
+// draft and carries on with the send the choice held back.
+func (a *App) chooseEmote(cx *core.Scope, cs *composerState, cand matrix.EmoteCandidate) {
+	pending := cs.emoteChoice.Get()
+	if pending == nil {
+		return
+	}
+	rid := a.composerTargetOf(cs).Room
+	index := matrix.NewEmoteIndex(a.customEmojiPacks(rid))
+	cs.emoteChoice.Set(nil)
+	cs.text.Set(index.ReplaceEmoteToken(cs.text.Get(), pending.choice.Token, cand.Token))
+	a.sendComposer(cx, cs, pending.formatted, pending.onSent)
 }

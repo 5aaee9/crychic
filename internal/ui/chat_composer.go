@@ -63,10 +63,14 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 		if w := cs.commandWarning.GetUntracked(); w != nil && w.text != text {
 			cs.commandWarning.Set(nil)
 		}
+		if c := cs.emoteChoice.GetUntracked(); c != nil && c.text != text {
+			cs.emoteChoice.Set(nil)
+		}
 	})
 	cx.Effect(func() {
 		_ = a.selectedRoom.Get()
 		cs.commandWarning.Set(nil)
+		cs.emoteChoice.Set(nil)
 		cx.Untrack(cs.leaveVoice)
 	})
 	cx.Cleanup(cs.leaveVoice)
@@ -115,6 +119,10 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 	})
 	cx.OnKeyWith("escape", core.KeyOptions{When: core.KeyAlways, FocusWithin: composerInputRef}, func() {
 		if !composerFocused.Get() || suggest.Open() {
+			return
+		}
+		if cs.emoteChoice.Get() != nil {
+			cs.emoteChoice.Set(nil)
 			return
 		}
 		if cs.editing.Get() != nil {
@@ -548,6 +556,9 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 							}
 						},
 					},
+
+					// Which image an ambiguous :shortcode: in the draft means.
+					a.composerEmoteChoiceBar(cx, cs),
 
 					// Expanded upward area for active/pending file & image uploads
 					a.composerTranslationBanner(cx, cs),
