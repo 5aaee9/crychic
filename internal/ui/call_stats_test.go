@@ -263,9 +263,14 @@ func TestCallStatsPopoverFailedHidesNetworkMetrics(t *testing.T) {
 
 	app.Press("id:call-dock-stats")
 	app.Settle()
-	want := locales.In("en").CallFailedNoSFU()
-	if !app.Exists("id:call-stats-popover") || !app.Exists("text:"+want) {
-		t.Fatalf("failed stats popover missing %q", want)
+	en := locales.In("en")
+	for _, want := range []string{en.CallFailed(), en.CallFailedNoSFU()} {
+		if !app.Exists("id:call-stats-popover") || !app.Exists("text:"+want) {
+			t.Fatalf("failed stats popover missing %q", want)
+		}
+	}
+	if app.Exists("text:" + en.CallFailedConnection()) {
+		t.Fatal("failed stats popover should not report a lost connection for a missing call server")
 	}
 	if app.Exists("text:Bitrate") {
 		t.Fatal("failed stats popover should hide stale network metrics")

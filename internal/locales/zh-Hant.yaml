@@ -2478,6 +2478,7 @@ callAnswer: 接聽
 callDecline: 拒接
 callDismiss: 關閉
 callOpenRoom: 開啟房間
+callFailed: 通話失敗
 callFailedServer: "你的伺服器無法承載通話。缺少：{features}"
 callFeatureRTC: 通話
 callFeatureSticky: 持續的通話狀態

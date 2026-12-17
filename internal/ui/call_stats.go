@@ -57,7 +57,7 @@ func callPhaseTitle(cx *core.Scope, st state.ActiveCall) string {
 	case state.CallReconnecting:
 		return msgs.CallReconnecting()
 	case state.CallFailed:
-		return msgs.CallFailedConnection()
+		return msgs.CallFailed()
 	default:
 		switch st.Quality {
 		case state.CallQualityFair:

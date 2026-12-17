@@ -2702,6 +2702,7 @@ callAnswer: Answer
 callDecline: Decline
 callDismiss: Dismiss
 callOpenRoom: Open room
+callFailed: Call failed
 callFailedServer: "Your server cannot host calls. Missing: {features}"
 callFeatureRTC: calls
 callFeatureSticky: lasting call state
