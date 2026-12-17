@@ -261,8 +261,10 @@ func (s *Service) Start(ctx context.Context) error {
 	if s.stopped.Load() {
 		return ErrServiceStopped
 	}
-	s.seedInitialPresence()
-	s.preloadStoredCrossSigningSecrets(ctx)
+	if !s.IsGuest() {
+		s.seedInitialPresence()
+		s.preloadStoredCrossSigningSecrets(ctx)
+	}
 	if err := s.startClient(ctx); err != nil {
 		if errors.Is(err, mautrix.MUnknownToken) || errors.Is(err, mautrix.ErrOAuthInvalidGrant) {
 			s.log.Warn().Err(err).Msg("Stored session token is no longer valid")
@@ -282,7 +284,9 @@ func (s *Service) Start(ctx context.Context) error {
 			if !loaded {
 				s.loadInitialFromDB(ctx)
 			}
-			s.startPresence(ctx)
+			if !s.IsGuest() {
+				s.startPresence(ctx)
+			}
 		}()
 		go s.fetchServerCapabilities(ctx)
 	}
@@ -421,11 +425,15 @@ func (s *Service) ClearMediaCache(ctx context.Context) error {
 
 func (s *Service) reloadSession(ctx context.Context) {
 	s.loadInitialFromDB(ctx)
-	s.startPresence(ctx)
+	if !s.IsGuest() {
+		s.startPresence(ctx)
+	}
 }
 
 func (s *Service) loadInitialFromDB(ctx context.Context) {
-	s.loadIgnoredUserList(ctx)
+	if !s.IsGuest() {
+		s.loadIgnoredUserList(ctx)
+	}
 	// Local positions load first so synced read markers merge into them.
 	s.loadReadPositions(ctx)
 	s.loadURLPreviews(ctx)
@@ -433,11 +441,13 @@ func (s *Service) loadInitialFromDB(ctx context.Context) {
 	for batch := range s.client.GetInitialSync(ctx, 64, 0) {
 		s.applySyncComplete(batch)
 	}
-	s.loadInvitePermissionConfig(ctx)
-	s.loadIdentityServerConfig(ctx)
-	s.loadRecentEmoji(ctx)
-	s.loadMediaPreviewConfig(ctx)
-	s.loadKeyBackupPref(ctx)
+	if !s.IsGuest() {
+		s.loadInvitePermissionConfig(ctx)
+		s.loadIdentityServerConfig(ctx)
+		s.loadRecentEmoji(ctx)
+		s.loadMediaPreviewConfig(ctx)
+		s.loadKeyBackupPref(ctx)
+	}
 	s.loadRevealedMedia(ctx)
 	go s.fetchServerCapabilities(ctx)
 	s.mu.Lock()
@@ -484,7 +494,9 @@ func (s *Service) Stop() {
 	s.callKeys.clear()
 	if s.client != nil {
 		s.client.PauseSync()
-		s.publishOffline(context.Background())
+		if !s.IsGuest() {
+			s.publishOffline(context.Background())
+		}
 		s.client.Stop()
 	}
 	if s.net != nil {

@@ -110,11 +110,15 @@ func (s *Service) shutdownAndRevoke(ctx context.Context) {
 	s.resetLinkPreviewPrefetch()
 	if cli := s.client; cli != nil {
 		cli.PauseSync()
-		s.publishOffline(ctx)
+		if !cli.IsGuest() {
+			s.publishOffline(ctx)
+		}
 		cli.Stop()
-		deleteDeviceNotificationSettings(ctx, cli, s.log)
+		if !cli.IsGuest() {
+			deleteDeviceNotificationSettings(ctx, cli, s.log)
+		}
 		revokeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		if cli.Account != nil && cli.Account.RefreshToken != "" {
+		if !cli.IsGuest() && cli.Account != nil && cli.Account.RefreshToken != "" {
 			_ = cli.Client.OAuthRevokeToken(revokeCtx)
 		} else if cli.Client != nil && cli.Client.AccessToken != "" {
 			_, _ = cli.Client.Logout(revokeCtx)

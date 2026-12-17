@@ -10,6 +10,7 @@ import (
 
 	"maunium.net/go/mautrix"
 
+	"crychic/internal/hicli"
 	"crychic/internal/msc"
 )
 
@@ -17,41 +18,44 @@ var ErrUserLimitExceeded = mautrix.RespError{ErrCode: msc.UserLimitExceeded.Read
 
 // Sentinel errors for common client-side failures that the UI localizes.
 var (
-	ErrDuplicateAccount        = errors.New("this account is already signed in")
-	ErrAccountNotFound         = errors.New("account not found")
-	ErrPendingAccountNotReady  = errors.New("account sign-in is not complete")
-	ErrClientUnavailable       = errors.New("client unavailable")
-	ErrServiceStopped          = errors.New("account service stopped")
-	ErrNoRoomSelected          = errors.New("no room selected")
-	ErrCryptoStoreUnavailable  = errors.New("encryption store unavailable")
-	ErrAuthEnterHomeserver     = errors.New("enter a homeserver address")
-	ErrAuthBrowserUnsupported  = errors.New("homeserver does not support browser login")
-	ErrAuthDeviceUnsupported   = errors.New("this homeserver does not support logging in with another device")
-	ErrRegisterUnsupported     = errors.New("this homeserver does not allow account registration")
-	ErrUsernameInUse           = errors.New("this username is already taken")
-	ErrUsernameInvalid         = errors.New("this username is not valid")
-	ErrUsernameExclusive       = errors.New("this username is reserved")
-	ErrRegisterRateLimited     = errors.New("too many requests, try again later")
-	ErrRegisterTokenRequired   = errors.New("enter a registration token")
-	ErrRegisterNoSupportedFlow = errors.New("this homeserver requires a registration step that is not supported")
-	ErrNotLoggedIn             = errors.New("not logged in")
-	ErrVerifyInProgress        = errors.New("a verification is already in progress")
-	ErrVerifyNoRequest         = errors.New("no verification request to accept")
-	ErrVerifyNothingConfirm    = errors.New("nothing to confirm")
-	ErrVerifyEmojiUnavailable  = errors.New("emoji comparison is not available")
-	ErrNotifyRulesNotLoaded    = errors.New("notification rules not loaded yet")
-	ErrNotifyKeywordSlash      = errors.New("keywords cannot contain slashes")
-	ErrReportUnsupported       = errors.New("this homeserver does not support this kind of report")
-	ErrInviteBlocked           = errors.New("this user has blocked room invites")
-	ErrInvalidTimeZone         = errors.New("invalid time zone")
-	ErrBioUnsupported          = errors.New("this homeserver does not support profile biographies")
-	ErrTimeZoneUnsupported     = errors.New("this homeserver does not support profile time zones")
-	ErrBannerUnsupported       = errors.New("this homeserver does not support profile banners")
-	ErrMediaTooLarge           = errors.New("file is larger than the media cache allows")
-	ErrImageTooLarge           = errors.New("picture has too many pixels to show")
-	ErrMediaBackoff            = errors.New("media fetch in backoff")
-	ErrIgnoreSelf              = errors.New("you cannot ignore yourself")
-	ErrDirectoryTimeout        = errors.New("the room directory did not respond")
+	ErrGuestAccessForbidden         = errors.New("guest accounts cannot perform this action")
+	ErrGuestRegistrationUnsupported = errors.New("this homeserver does not allow guest access")
+	ErrNotGuestAccount              = errors.New("current account is not a guest account")
+	ErrDuplicateAccount             = errors.New("this account is already signed in")
+	ErrAccountNotFound              = errors.New("account not found")
+	ErrPendingAccountNotReady       = errors.New("account sign-in is not complete")
+	ErrClientUnavailable            = errors.New("client unavailable")
+	ErrServiceStopped               = errors.New("account service stopped")
+	ErrNoRoomSelected               = errors.New("no room selected")
+	ErrCryptoStoreUnavailable       = errors.New("encryption store unavailable")
+	ErrAuthEnterHomeserver          = errors.New("enter a homeserver address")
+	ErrAuthBrowserUnsupported       = errors.New("homeserver does not support browser login")
+	ErrAuthDeviceUnsupported        = errors.New("this homeserver does not support logging in with another device")
+	ErrRegisterUnsupported          = errors.New("this homeserver does not allow account registration")
+	ErrUsernameInUse                = errors.New("this username is already taken")
+	ErrUsernameInvalid              = errors.New("this username is not valid")
+	ErrUsernameExclusive            = errors.New("this username is reserved")
+	ErrRegisterRateLimited          = errors.New("too many requests, try again later")
+	ErrRegisterTokenRequired        = errors.New("enter a registration token")
+	ErrRegisterNoSupportedFlow      = errors.New("this homeserver requires a registration step that is not supported")
+	ErrNotLoggedIn                  = errors.New("not logged in")
+	ErrVerifyInProgress             = errors.New("a verification is already in progress")
+	ErrVerifyNoRequest              = errors.New("no verification request to accept")
+	ErrVerifyNothingConfirm         = errors.New("nothing to confirm")
+	ErrVerifyEmojiUnavailable       = errors.New("emoji comparison is not available")
+	ErrNotifyRulesNotLoaded         = errors.New("notification rules not loaded yet")
+	ErrNotifyKeywordSlash           = errors.New("keywords cannot contain slashes")
+	ErrReportUnsupported            = errors.New("this homeserver does not support this kind of report")
+	ErrInviteBlocked                = errors.New("this user has blocked room invites")
+	ErrInvalidTimeZone              = errors.New("invalid time zone")
+	ErrBioUnsupported               = errors.New("this homeserver does not support profile biographies")
+	ErrTimeZoneUnsupported          = errors.New("this homeserver does not support profile time zones")
+	ErrBannerUnsupported            = errors.New("this homeserver does not support profile banners")
+	ErrMediaTooLarge                = errors.New("file is larger than the media cache allows")
+	ErrImageTooLarge                = errors.New("picture has too many pixels to show")
+	ErrMediaBackoff                 = errors.New("media fetch in backoff")
+	ErrIgnoreSelf                   = errors.New("you cannot ignore yourself")
+	ErrDirectoryTimeout             = errors.New("the room directory did not respond")
 	// ErrCannotLeaveServerNoticeRoom maps M_CANNOT_LEAVE_SERVER_NOTICE_ROOM.
 	ErrCannotLeaveServerNoticeRoom = errors.New("the server notices room cannot be left")
 	ErrJumpDateNoMessages          = errors.New("no messages found around this date")
@@ -229,4 +233,16 @@ func UserLimitDetails(err error) UserLimit {
 	uri, _ := resp.ExtraData["info_uri"].(string)
 	upgrade, _ := resp.ExtraData["can_upgrade"].(bool)
 	return UserLimit{InfoURI: uri, CanUpgrade: upgrade}
+}
+
+func IsGuestAccessForbidden(err error) bool {
+	var he mautrix.HTTPError
+	return errors.Is(err, ErrGuestAccessForbidden) || errors.Is(err, hicli.MGuestAccessForbidden) || errors.As(err, &he) && he.RespError != nil && he.RespError.ErrCode == hicli.MGuestAccessForbidden.ErrCode
+}
+
+func classifyGuestError(err error) error {
+	if IsGuestAccessForbidden(err) {
+		return fmt.Errorf("%w: %w", ErrGuestAccessForbidden, err)
+	}
+	return err
 }

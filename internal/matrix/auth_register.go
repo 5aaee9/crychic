@@ -300,13 +300,25 @@ func registerAccount(ctx context.Context, cli *mautrix.Client, deviceDisplayName
 // responses even when errcode is populated (mautrix.Client.Register drops UIAA
 // state whenever RespError is non-nil).
 func registerPost(ctx context.Context, cli *mautrix.Client, req *mautrix.ReqRegister[any]) (*mautrix.RespRegister, *mautrix.RespUserInteractive, error) {
+	kind := ""
+	if cli.AccessToken != "" {
+		kind = "user"
+	}
+	return registerPostKind(ctx, cli, kind, req)
+}
+
+func registerPostKind(ctx context.Context, cli *mautrix.Client, kind string, req any) (*mautrix.RespRegister, *mautrix.RespUserInteractive, error) {
+	endpoint := cli.BuildClientURL("v3", "register")
+	if kind != "" {
+		endpoint += "?kind=" + kind
+	}
 	var resp mautrix.RespRegister
 	content, err := cli.MakeFullRequest(ctx, mautrix.FullRequest{
 		Method:           http.MethodPost,
-		URL:              cli.BuildClientURL("v3", "register"),
+		URL:              endpoint,
 		RequestJSON:      req,
 		ResponseJSON:     &resp,
-		SensitiveContent: len(req.Password) > 0,
+		SensitiveContent: true,
 	})
 	if err == nil {
 		return &resp, nil, nil
@@ -548,4 +560,60 @@ func registerFallbackURL(cli *mautrix.Client, uia *mautrix.RespUserInteractive, 
 func isHTTPURL(raw string) bool {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	return err == nil && u != nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != ""
+}
+
+func (s *Service) IsGuest() bool { return s != nil && s.client.IsGuest() }
+
+func (s *Service) RegisterGuest(ctx context.Context, homeserverURL string) error {
+	if s.client == nil {
+		return ErrClientUnavailable
+	}
+	homeserverURL = strings.TrimSpace(homeserverURL)
+	cli, err := s.tempClient(homeserverURL)
+	if err != nil {
+		return ErrAuthEnterHomeserver
+	}
+	resp, uia, err := registerPostKind(ctx, cli, "guest", struct{}{})
+	var he mautrix.HTTPError
+	switch {
+	case errors.Is(err, mautrix.MLimitExceeded):
+		return ErrRegisterRateLimited
+	case uia != nil || IsGuestAccessForbidden(err) || errors.Is(err, mautrix.MForbidden) || errors.Is(err, mautrix.MUnrecognized) || errors.As(err, &he) && he.IsStatus(http.StatusNotFound):
+		return ErrGuestRegistrationUnsupported
+	case err != nil:
+		return err
+	}
+	if err = s.client.CompleteGuestRegister(s.log.WithContext(ctx), homeserverURL, resp); err != nil {
+		return err
+	}
+	s.finishLogin()
+	go s.client.Sync()
+	return nil
+}
+
+func (s *Service) UpgradeGuest(ctx context.Context, req RegisterRequest) error {
+	if !s.IsGuest() {
+		return ErrNotGuestAccount
+	}
+	hs := s.client.Account.HomeserverURL
+	if supplied := strings.TrimSpace(req.HomeserverURL); supplied != "" && strings.TrimRight(supplied, "/") != strings.TrimRight(hs, "/") {
+		return ErrAuthEnterHomeserver
+	}
+	cli, err := s.tempClient(hs)
+	if err != nil {
+		return ErrAuthEnterHomeserver
+	}
+	cli.AccessToken = s.client.Client.AccessToken
+	transport := *cli.Client
+	transport.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	cli.Client = &transport
+	resp, err := registerAccount(ctx, cli, s.client.InitialDeviceDisplayName, req)
+	if err != nil {
+		return classifyGuestError(err)
+	}
+	if err = s.client.CompleteGuestUpgrade(s.log.WithContext(ctx), resp); err != nil {
+		return err
+	}
+	s.finishLogin()
+	return nil
 }

@@ -969,7 +969,7 @@ func stickyEnvelope(duration time.Duration) map[string]any {
 func (s *Service) JoinRoom(ctx context.Context, roomIDOrAlias string, via []string) (id.RoomID, error) {
 	resp, err := s.client.Client.JoinRoom(ctx, strings.TrimSpace(roomIDOrAlias), &mautrix.ReqJoinRoom{Via: via})
 	if err != nil {
-		return "", err
+		return "", classifyGuestError(err)
 	}
 	return resp.RoomID, nil
 }

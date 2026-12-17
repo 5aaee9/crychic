@@ -118,6 +118,7 @@ func (s *Service) createRoom(ctx context.Context, request *mautrix.ReqCreateRoom
 	}
 	response, err := s.client.API.CreateRoom(ctx, request)
 	if err != nil {
+		err = classifyGuestError(err)
 		var httpError mautrix.HTTPError
 		if errors.As(err, &httpError) && httpError.RespError != nil && httpError.Response != nil {
 			status := httpError.Response.StatusCode
