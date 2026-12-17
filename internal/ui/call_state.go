@@ -74,7 +74,9 @@ type callUIState struct {
 	callMutedInvites *core.Signal[map[id.EventID]bool]
 	// callRenderStream is an optional hook for rendering live camera/screen streams.
 	callRenderStream func(cx *core.Scope, stream state.CallStream) core.Node
-	ringer           *audio.Output
+	// callStatsOverride replaces calls.Stats() in UI tests.
+	callStatsOverride func() rtc.CallStats
+	ringer            *audio.Output
 }
 
 func (a *App) initCalls(cx *core.Scope) {

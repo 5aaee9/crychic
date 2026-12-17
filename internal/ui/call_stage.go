@@ -315,10 +315,6 @@ func (a *App) renderCallStreamSurface(cx *core.Scope, stream state.CallStream) c
 }
 
 func (a *App) callStageHeader(cx *core.Scope, roomID func() id.RoomID, tiles func() []callTile) core.Node {
-	degraded := func() bool {
-		q := a.activeCall.Get().Quality
-		return q == state.CallQualityFair || q == state.CallQualityPoor
-	}
 	showLayoutToggle := func() bool {
 		return len(tiles()) > 1 && (a.activeCall.Get().HasVideoStreams() || a.callPinnedTile.Get() != "" || a.callLayout.Get() == callLayoutSpotlight)
 	}
@@ -335,27 +331,11 @@ func (a *App) callStageHeader(cx *core.Scope, roomID func() id.RoomID, tiles fun
 			}
 		},
 		Children: []core.Node{
-			// Quiet status line: duration + member count, surfacing signal or notices only when needed.
+			// Quiet status line: permanent signal button + duration + member count + optional notices.
 			core.View{
 				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, FlexGrow: 1, MinWidth: core.Pt(0)},
 				Children: []core.Node{
-					core.Show{
-						When: degraded,
-						Then: func(cx *core.Scope) core.Node {
-							return core.Icon{
-								SVGFunc:   a.callQualityIcon,
-								LabelFunc: func() string { return a.callQualityText(locales.For(cx)) },
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									c := p.TextMuted
-									if a.activeCall.Get().Quality == state.CallQualityPoor {
-										c = p.Warning
-									}
-									return core.Style{FontSize: 14, Color: c, FlexShrink: core.NoShrink}
-								},
-							}
-						},
-					},
+					a.callStatsButton(cx, core.PlaceBottom, core.AlignStart, "call-stage-stats"),
 					core.Text{
 						TestID:      "call-stage-status",
 						ContentFunc: func() string { return a.callStatusText(locales.For(cx)) },

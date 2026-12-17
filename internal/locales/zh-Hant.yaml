@@ -2491,6 +2491,36 @@ callSwitchAndAnswer: 切換並接聽
 callMuteRingtone: 靜音此次來電
 callVideoIncoming: 影片來電
 callVideoIncomingFrom: "{sender} 發起了視訊通話"
+callStatsTitle: 通話狀態
+callStatsDetails: 詳細統計…
+callStatsTopologySFU: 媒體伺服器
+callStatsTopologyMesh: 點對點
+callStatsTopologyHybrid: 伺服器 + 點對點
+callStatsEncryptionE2EE: 端對端加密
+callStatsEncryptionDTLS: 加密傳輸
+callStatsEncryptionNone: 未加密
+callStatsBitrate: 位元率
+callStatsPacketLoss: 封包遺失率
+callStatsJitter: 抖動
+callStatsJitterShort: "抖動 {value}"
+callStatsConnection: 連線
+callStatsAudio: 音訊
+callStatsViaProxy: 經由代理
+callStatsRelayed: 中繼
+callStatsDirect: 直連
+callStatsCandHost: 直連
+callStatsCandSrflx: NAT 反射
+callStatsCandPrflx: 對端反射
+callStatsCandRelay: 中繼
+callStatsDropsCount: "{count, plural, other {# 次掉幀}}"
+callStatsUnderrunsCount: "{count, plural, other {# 次欠載}}"
+callStatsAudioMono: 單聲道
+callStatsAudioStereo: 立體聲
+callStatsAEC: 回聲消除
+callStatsNS: 降噪
+callStatsAGC: 自動增益
+callStatsOff: 關閉
+callStatsOn: 開啟
 settingsTabVoice: 語音
 settingsVoiceDevices: 裝置
 settingsVoiceMicTest: 測試麥克風

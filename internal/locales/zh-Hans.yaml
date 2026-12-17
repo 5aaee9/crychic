@@ -2491,6 +2491,36 @@ callSwitchAndAnswer: 切换并接听
 callMuteRingtone: 静音此次来电
 callVideoIncoming: 视频来电
 callVideoIncomingFrom: "{sender} 发起了视频通话"
+callStatsTitle: 通话状态
+callStatsDetails: 详细统计…
+callStatsTopologySFU: 媒体服务器
+callStatsTopologyMesh: 点对点
+callStatsTopologyHybrid: 服务器 + 点对点
+callStatsEncryptionE2EE: 端到端加密
+callStatsEncryptionDTLS: 加密传输
+callStatsEncryptionNone: 未加密
+callStatsBitrate: 码率
+callStatsPacketLoss: 丢包率
+callStatsJitter: 抖动
+callStatsJitterShort: "抖动 {value}"
+callStatsConnection: 连接
+callStatsAudio: 音频
+callStatsViaProxy: 经由代理
+callStatsRelayed: 中继
+callStatsDirect: 直连
+callStatsCandHost: 直连
+callStatsCandSrflx: NAT 反射
+callStatsCandPrflx: 对端反射
+callStatsCandRelay: 中继
+callStatsDropsCount: "{count, plural, other {# 次丢帧}}"
+callStatsUnderrunsCount: "{count, plural, other {# 次欠载}}"
+callStatsAudioMono: 单声道
+callStatsAudioStereo: 立体声
+callStatsAEC: 回声消除
+callStatsNS: 降噪
+callStatsAGC: 自动增益
+callStatsOff: 关闭
+callStatsOn: 开启
 settingsTabVoice: 语音
 settingsVoiceDevices: 设备
 settingsVoiceMicTest: 测试麦克风

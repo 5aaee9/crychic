@@ -5,7 +5,6 @@ package ui
 
 import (
 	"github.com/nsgo-dev/nsgo/core"
-	"github.com/nsgo-dev/nsgo/icons/lucide"
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
@@ -89,10 +88,11 @@ func (a *App) sidebarCallDock(cx *core.Scope, failed func() bool) core.Node {
 			}
 		},
 		Children: []core.Node{
-			// Top row: room/status summary + quiet notices trigger (when applicable).
+			// Top row: signal status trigger + room/status summary + quiet notices trigger.
 			core.View{
 				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4},
 				Children: []core.Node{
+					a.callStatsButton(cx, core.PlaceTop, core.AlignStart, "call-dock-stats"),
 					core.View{
 						LabelFunc: func() string { return locales.CallOpenRoom(cx) },
 						Tooltip:   a.tooltipFunc(func() string { return locales.CallOpenRoom(cx) }),
@@ -107,23 +107,6 @@ func (a *App) sidebarCallDock(cx *core.Scope, failed func() bool) core.Node {
 							}
 						},
 						Children: []core.Node{
-							core.Icon{
-								SVGFunc: func() *core.SVG {
-									if failed() {
-										return lucide.TriangleAlert()
-									}
-									return a.callQualityIcon()
-								},
-								LabelFunc: func() string { return a.callQualityText(locales.For(cx)) },
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									c := p.TextSecondary
-									if failed() {
-										c = p.Danger
-									}
-									return core.Style{FontSize: 15, Color: c, FlexShrink: core.NoShrink}
-								},
-							},
 							core.View{
 								Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 1},
 								Children: []core.Node{
@@ -219,6 +202,7 @@ func (a *App) compactCallStrip(cx *core.Scope, failed func() bool) core.Node {
 			}
 		},
 		Children: []core.Node{
+			a.callStatsButton(cx, core.PlaceBottom, core.AlignStart, "call-compact-stats"),
 			core.View{
 				LabelFunc: func() string { return locales.CallOpenRoom(cx) },
 				OnPress:   func(core.PressEvent) { a.openCallRoom() },
@@ -232,22 +216,6 @@ func (a *App) compactCallStrip(cx *core.Scope, failed func() bool) core.Node {
 					}
 				},
 				Children: []core.Node{
-					core.Icon{
-						SVGFunc: func() *core.SVG {
-							if failed() {
-								return lucide.TriangleAlert()
-							}
-							return a.callQualityIcon()
-						},
-						StyleFunc: func() core.Style {
-							p := a.roles()
-							c := p.TextSecondary
-							if failed() {
-								c = p.Danger
-							}
-							return core.Style{FontSize: 15, Color: c, FlexShrink: core.NoShrink}
-						},
-					},
 					core.View{
 						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 1},
 						Children: []core.Node{

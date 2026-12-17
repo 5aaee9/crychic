@@ -2715,6 +2715,36 @@ callSwitchAndAnswer: Switch and answer
 callMuteRingtone: Silence ringtone
 callVideoIncoming: Incoming video call
 callVideoIncomingFrom: "{sender} started a video call"
+callStatsTitle: Call status
+callStatsDetails: Details…
+callStatsTopologySFU: Call server
+callStatsTopologyMesh: Peer-to-peer
+callStatsTopologyHybrid: Server + Peer-to-peer
+callStatsEncryptionE2EE: End-to-end encrypted
+callStatsEncryptionDTLS: Encrypted transport
+callStatsEncryptionNone: Unencrypted
+callStatsBitrate: Bitrate
+callStatsPacketLoss: Packet loss
+callStatsJitter: Jitter
+callStatsJitterShort: "Jitter {value}"
+callStatsConnection: Connection
+callStatsAudio: Audio
+callStatsViaProxy: Via proxy
+callStatsRelayed: Relayed
+callStatsDirect: Direct
+callStatsCandHost: Direct
+callStatsCandSrflx: NAT
+callStatsCandPrflx: Peer NAT
+callStatsCandRelay: Relay
+callStatsDropsCount: "{count, plural, one {# drop} other {# drops}}"
+callStatsUnderrunsCount: "{count, plural, one {# underrun} other {# underruns}}"
+callStatsAudioMono: Mono
+callStatsAudioStereo: Stereo
+callStatsAEC: AEC
+callStatsNS: NS
+callStatsAGC: AGC
+callStatsOff: Off
+callStatsOn: On
 settingsTabVoice: Voice
 settingsVoiceDevices: Devices
 settingsVoiceMicTest: Test microphone
