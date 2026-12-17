@@ -2138,6 +2138,13 @@ detailsKnockNeeded: "{target} only accepts requests to join"
 detailsWithdrawKnock: Withdraw Request
 detailsKnockWithdrawn: "Withdrew the request to join {target}"
 detailsWithdrawKnockFailed: "Could not withdraw the request: {err}"
+detailsHistory: Messages
+detailsHistoryLoading: Loading messages…
+detailsHistoryMembersOnly: Only members can read the messages here
+detailsHistoryLoadFailed: Could not load messages
+detailsHistoryEmpty: No messages to show
+detailsHistoryEarlier: Show Earlier Messages
+detailsHistoryEarlierFailed: Could not load earlier messages
 modalSearchFailed: "Search failed: {err}"
 modalSearchTabLocal: Local
 modalSearchTabServer: Server

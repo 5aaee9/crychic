@@ -21,6 +21,7 @@ const (
 	detailsPagePermissions detailsPage = "permissions"
 	detailsPageStickers    detailsPage = "stickers"
 	detailsPageAdvanced    detailsPage = "advanced"
+	detailsPageHistory     detailsPage = "history"
 )
 
 func (p detailsPage) title(cx *core.Scope, isSpace bool) string {
@@ -40,6 +41,8 @@ func (p detailsPage) title(cx *core.Scope, isSpace bool) string {
 		return locales.DetailsCustomEmojiPacks(cx)
 	case detailsPageAdvanced:
 		return locales.DetailsAdvanced(cx)
+	case detailsPageHistory:
+		return locales.DetailsHistory(cx)
 	}
 	return ""
 }

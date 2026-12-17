@@ -1944,6 +1944,13 @@ detailsKnockNeeded: "{target} 只接受加入請求"
 detailsWithdrawKnock: 撤回請求
 detailsKnockWithdrawn: "已撤回加入 {target} 的請求"
 detailsWithdrawKnockFailed: "無法撤回請求：{err}"
+detailsHistory: 訊息
+detailsHistoryLoading: 正在載入訊息…
+detailsHistoryMembersOnly: 只有成員能檢視這裡的訊息
+detailsHistoryLoadFailed: 無法載入訊息
+detailsHistoryEmpty: 沒有可顯示的訊息
+detailsHistoryEarlier: 顯示更早的訊息
+detailsHistoryEarlierFailed: 無法載入更早的訊息
 modalSearchFailed: "搜尋失敗：{err}"
 modalSearchTabLocal: 本地
 modalSearchTabServer: 伺服器

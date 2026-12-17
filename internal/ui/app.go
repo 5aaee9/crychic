@@ -191,6 +191,8 @@ type App struct {
 	mediaPreviewHook       mediaPreviewPolicy
 	mutualRoomsFn          func(ctx context.Context, userID id.UserID) (*matrix.MutualRoomsResult, error)
 	roomSummaryFn          func(ctx context.Context, target string, via []string) (*state.SpaceChildRoom, error)
+	// historyPreviewFn replaces matrix.Service.PreviewRoomHistory in tests.
+	historyPreviewFn func(ctx context.Context, roomID id.RoomID, from string) (*matrix.HistoryPreview, error)
 	// adminWhoisFn replaces matrix.Service.AdminWhois in tests.
 	adminWhoisFn     func(ctx context.Context, userID id.UserID) ([]matrix.WhoisSession, bool, error)
 	jumpToDateFn     func(ctx context.Context, roomID id.RoomID, day time.Time) (id.EventID, error)

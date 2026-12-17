@@ -78,6 +78,9 @@ func roomDetailsFromSpaceChild(ch state.SpaceChildRoom) *matrix.RoomDetails {
 		JoinTarget:     target,
 		JoinVia:        slices.Clone(ch.Via),
 		Membership:     ch.Membership,
+
+		WorldReadable:      ch.WorldReadable,
+		WorldReadableKnown: ch.WorldReadableKnown,
 	}
 }
 
@@ -268,6 +271,8 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 	ps := newProfileScroll(cx)
 	// dmBanner is the other person's profile banner in a one-to-one DM.
 	dmBanner := core.NewSignal[id.ContentURIString](cx, "")
+	// history reads the messages of an unjoined room that anyone may read.
+	history := a.newHistoryPreviewController(cx)
 	var scrollRef core.Ref
 
 	getDetails := func() *matrix.RoomDetails {
@@ -532,6 +537,42 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 		a.rejoinLeftRoom(cx, d.ID, name, d.IsSpace, rejoining, closePopup)
 	}
 
+	// joinAction joins an unjoined room, asks to join it, or withdraws the
+	// request; the messages page repeats it below the messages.
+	joinAction := core.Show{
+		When: func() bool {
+			d := getDetails()
+			return d != nil && d.Unjoined
+		},
+		Then: func(cx *core.Scope) core.Node {
+			return core.Show{
+				When: func() bool { return knockPending(getDetails()) },
+				Then: func(cx *core.Scope) core.Node {
+					return core.View{
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10},
+						Children: []core.Node{
+							core.Text{
+								ContentFunc: func() string { return locales.DetailsKnockSent(cx) },
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: 13, Color: a.roles().TextMuted}
+								},
+							},
+							a.adwCompactButtonBusy(cx, func() string { return locales.DetailsWithdrawKnock(cx) }, adwButtonRegular, nil, withdrawing.Get, doWithdrawKnock),
+						},
+					}
+				},
+				Else: func(cx *core.Scope) core.Node {
+					return a.adwCompactButtonBusy(cx, func() string {
+						if knockMode(getDetails()) {
+							return locales.DetailsRequestToJoin(cx)
+						}
+						return locales.ModalJoinButton(cx)
+					}, adwButtonSuggested, nil, joining.Get, doJoin)
+				},
+			}
+		},
+	}
+
 	// Actions sit right of the avatar, below the banner.
 	roomActions := []core.Node{
 		core.Show{
@@ -575,39 +616,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 				return a.adwCompactButtonBusy(cx, func() string { return locales.RoomRejoin(cx) }, adwButtonRegular, nil, rejoining.Get, doRejoin)
 			},
 		},
-		core.Show{
-			When: func() bool {
-				d := getDetails()
-				return d != nil && d.Unjoined
-			},
-			Then: func(cx *core.Scope) core.Node {
-				return core.Show{
-					When: func() bool { return knockPending(getDetails()) },
-					Then: func(cx *core.Scope) core.Node {
-						return core.View{
-							Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10},
-							Children: []core.Node{
-								core.Text{
-									ContentFunc: func() string { return locales.DetailsKnockSent(cx) },
-									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 13, Color: a.roles().TextMuted}
-									},
-								},
-								a.adwCompactButtonBusy(cx, func() string { return locales.DetailsWithdrawKnock(cx) }, adwButtonRegular, nil, withdrawing.Get, doWithdrawKnock),
-							},
-						}
-					},
-					Else: func(cx *core.Scope) core.Node {
-						return a.adwCompactButtonBusy(cx, func() string {
-							if knockMode(getDetails()) {
-								return locales.DetailsRequestToJoin(cx)
-							}
-							return locales.ModalJoinButton(cx)
-						}, adwButtonSuggested, nil, joining.Get, doJoin)
-					},
-				}
-			},
-		},
+		joinAction,
 	}
 
 	return a.adwPopup(cx, adwPopupSpec{
@@ -909,6 +918,12 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 							func() string { return locales.DetailsKnockMessagePlaceholder(cx) },
 							knockReason, false, doKnock),
 					))
+				}
+
+				// An unjoined room whose history anyone may read shows its
+				// messages before the user decides to join.
+				if d.Unjoined && !d.IsSpace {
+					sections = append(sections, a.historyPreviewRow(cx, history))
 				}
 
 				if !d.IsSpace && !d.Unjoined && !isLeft {
@@ -1433,6 +1448,12 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						page = detailsPageMain
 					}
 					if page == detailsPageStickers && !hasStickersSubpage() {
+						page = detailsPageMain
+					}
+					if page == detailsPageHistory {
+						if h := history.state.Get(); d.Unjoined && h != nil && h.Phase == historyPreviewReady && len(h.Messages) > 0 {
+							return a.detailsSubpageWithFooter(cx, page, d.IsSpace, a.historyPreviewPage(cx, history), a.historyPreviewFooter(joinAction))
+						}
 						page = detailsPageMain
 					}
 					if content, ok := pages[page]; ok {
