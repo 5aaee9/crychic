@@ -24,7 +24,7 @@ var logLevelChoices = []zerolog.Level{zerolog.TraceLevel, zerolog.DebugLevel, ze
 func (s *settingsState) developmentSettingsModified() bool {
 	a := s.app
 	defaults := config.DefaultPreferences()
-	if a.showMessageProperties != nil && a.showMessageProperties.Get() != defaults.ShowMessageProperties {
+	if a.showProperties != nil && a.showProperties.Get() != defaults.ShowProperties {
 		return true
 	}
 	if a.logLevel != nil && a.logLevel.Get() != zerolog.InfoLevel {
@@ -51,7 +51,7 @@ func (s *settingsState) developmentSettingsModified() bool {
 // resetDevelopmentSettings restores every development setting to its default.
 func (a *App) resetDevelopmentSettings() {
 	defaults := config.DefaultPreferences()
-	a.setShowMessageProperties(defaults.ShowMessageProperties)
+	a.setShowProperties(defaults.ShowProperties)
 	if a.logLevel != nil {
 		a.logLevel.Set(zerolog.InfoLevel)
 	}
@@ -79,11 +79,11 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 			s.app.adwPreferencesGroupFunc(pageCx, func() string { return locales.SettingsDevGroupTools(pageCx) }, nil,
 				s.app.adwSwitchRowFunc(
 					pageCx,
-					func() string { return locales.SettingsDevShowMessageProperties(pageCx) },
+					func() string { return locales.SettingsDevShowProperties(pageCx) },
 					nil,
-					s.app.showMessageProperties.Get,
+					s.app.showProperties.Get,
 					nil,
-					s.app.setShowMessageProperties,
+					s.app.setShowProperties,
 				),
 			),
 			s.app.adwPreferencesGroupFunc(pageCx, func() string { return locales.SettingsAboutGroupDiagnostics(pageCx) }, nil,

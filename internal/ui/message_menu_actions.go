@@ -268,7 +268,7 @@ func (a *App) moreMenuEntry(target messageMenuTarget) messageMenuEntry {
 			ID: "properties", Icon: lucide.Info, Label: locales.MsgProperties,
 			When: func() bool {
 				m := msgAt()
-				return a.canShowMessageProperties() && m != nil && m.EventID != "" && a.previewFor(m.RoomID) == nil
+				return a.canShowProperties() && m != nil && m.EventID != "" && a.previewFor(m.RoomID) == nil
 			},
 			OnSelect: func(*core.Scope) { a.openMessageProperties(msgAt()) },
 		},

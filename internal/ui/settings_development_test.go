@@ -29,7 +29,7 @@ func TestDeveloperResetRestoresDefaults(t *testing.T) {
 	a := NewApp(config.Dirs{Config: dir}, config.NewPrefsStore(dir, developerPrefs()), loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux, Idiom: core.IdiomDesktop}))
 
-	a.setShowMessageProperties(true)
+	a.setShowProperties(true)
 	a.setLogLevel(zerolog.DebugLevel)
 	a.setNetFault(netfault.Config{Connection: netfault.ConnectionSlow})
 	a.setMemoryLimitEnabled(true)
@@ -45,8 +45,8 @@ func TestDeveloperResetRestoresDefaults(t *testing.T) {
 	app.Press("id:settings-dev-reset")
 	app.Settle()
 	defaults := config.DefaultPreferences()
-	if a.showMessageProperties.GetUntracked() != defaults.ShowMessageProperties {
-		t.Fatal("show message properties was not reset")
+	if a.showProperties.GetUntracked() != defaults.ShowProperties {
+		t.Fatal("show properties was not reset")
 	}
 	if got := a.logLevel.GetUntracked(); got != zerolog.InfoLevel || zerolog.GlobalLevel() != zerolog.InfoLevel {
 		t.Fatalf("log level = %v (global %v), want info", got, zerolog.GlobalLevel())
@@ -74,7 +74,7 @@ func TestDeveloperResetRestoresDefaults(t *testing.T) {
 	}
 	a.prefsStore.Flush()
 	got := config.LoadPreferences(dir)
-	if got.ShowMessageProperties || got.LogLevel != "" || got.MemoryLimitEnabled ||
+	if got.ShowProperties || got.LogLevel != "" || got.MemoryLimitEnabled ||
 		got.MemoryLimitMB != defaults.MemoryLimitMB || got.MemoryCacheMB != defaults.MemoryCacheMB || got.MemoryCacheItems != defaults.MemoryCacheItems {
 		t.Fatalf("saved development settings not reset: %+v", got)
 	}

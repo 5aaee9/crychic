@@ -633,7 +633,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 						rows[len(rows)-1] = core.View{
 							Children: []core.Node{rows[len(rows)-1], tzRow},
 						}
-						if a.developerMode != nil && a.developerMode.Get() {
+						if a.canShowProperties() {
 							rows = append(rows, a.adwActionRowFunc(
 								cx,
 								func() string { return locales.UserProperties(cx) },

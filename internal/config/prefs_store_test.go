@@ -97,20 +97,22 @@ func TestPrefsStoreWriteKeepsNewestSnapshot(t *testing.T) {
 	}
 }
 
-func TestLoadPreferencesShowMessageProperties(t *testing.T) {
+func TestLoadPreferencesShowProperties(t *testing.T) {
 	for _, tc := range []struct {
 		raw  string
 		want bool
 	}{
 		{`{}`, false},
+		{`{"show_properties":true}`, true},
 		{`{"show_message_properties":true}`, true},
+		{`{"show_properties":false,"show_message_properties":true}`, false},
 	} {
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, "preferences.json"), []byte(tc.raw), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if got := LoadPreferences(dir).ShowMessageProperties; got != tc.want {
-			t.Fatalf("%s: ShowMessageProperties = %v, want %v", tc.raw, got, tc.want)
+		if got := LoadPreferences(dir).ShowProperties; got != tc.want {
+			t.Fatalf("%s: ShowProperties = %v, want %v", tc.raw, got, tc.want)
 		}
 	}
 }

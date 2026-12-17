@@ -112,7 +112,7 @@ type App struct {
 	memoryLimitMB                    *core.Signal[int]
 	notifyPermission                 *core.Signal[core.NotificationPermission]
 	developerMode                    *core.Signal[bool]
-	showMessageProperties            *core.Signal[bool]
+	showProperties                   *core.Signal[bool]
 	netFault                         *core.Signal[netfault.Config]
 	logLevel                         *core.Signal[zerolog.Level]
 	keepIdentifiersInReports         *core.Signal[bool]
@@ -1013,7 +1013,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.pendingRev = core.NewSignal(cx, uint64(0))
 	a.messageOpsRev = core.NewSignal(cx, uint64(0))
 	a.developerMode = core.NewSignal(cx, prefs.DeveloperMode)
-	a.showMessageProperties = core.NewSignal(cx, prefs.ShowMessageProperties)
+	a.showProperties = core.NewSignal(cx, prefs.ShowProperties)
 	a.netFault = core.NewSignal(cx, netfault.Get())
 	a.logLevel = core.NewSignal(cx, zerolog.GlobalLevel())
 	a.keepIdentifiersInReports = core.NewSignal(cx, prefs.KeepIdentifiersInReports)

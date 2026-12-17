@@ -357,7 +357,7 @@ func (a *App) adwUserContextMenu(cx *core.Scope, style core.Style, userID func()
 		}),
 		core.Show{
 			When: func() bool {
-				return a.developerMode != nil && a.developerMode.Get() && userID() != ""
+				return a.canShowProperties() && userID() != ""
 			},
 			Then: func(cx *core.Scope) core.Node {
 				return a.adwContextMenuItemFunc(lucide.Info, func() string { return locales.UserProperties(cx) }, func() {

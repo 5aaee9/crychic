@@ -56,22 +56,23 @@ func TestUserPropertiesMenuAndDialog(t *testing.T) {
 		return source, nil
 	}
 
-	a.setDeveloperMode(false)
+	a.setDeveloperMode(true)
+	a.setShowProperties(false)
 	app.Advance(0)
 	app.RightClick("label:View user details >> nth=0")
 	app.Advance(0)
 	if len(app.Query("label:Properties")) != 0 {
-		t.Fatalf("expected Properties hidden when developer mode is off")
+		t.Fatalf("expected Properties hidden when properties toggle is off")
 	}
 	app.Key("escape")
 	app.Advance(0)
 
-	a.setDeveloperMode(true)
+	a.setShowProperties(true)
 	app.Advance(0)
 	app.RightClick("label:View user details >> nth=0")
 	app.Advance(0)
 	if len(app.Query("label:User Details")) != 1 || len(app.Query("label:Properties")) != 1 {
-		t.Fatalf("expected Properties in user context menu when developer mode is on")
+		t.Fatalf("expected Properties in user context menu when developer mode and properties toggle are on")
 	}
 	app.Press("label:Properties")
 	app.Advance(0)
@@ -93,6 +94,18 @@ func TestUserPropertiesMenuAndDialog(t *testing.T) {
 		t.Fatalf("user properties dialog still open after Close: %q", a.userPropsID.Get())
 	}
 
+	a.setDeveloperMode(false)
+	app.Advance(0)
+	app.RightClick("label:View user details >> nth=0")
+	app.Advance(0)
+	if len(app.Query("label:Properties")) != 0 {
+		t.Fatalf("expected Properties hidden when developer mode is off")
+	}
+	app.Key("escape")
+	app.Advance(0)
+
+	a.setDeveloperMode(true)
+	app.Advance(0)
 	app.RightClick("label:View user details >> nth=1")
 	app.Advance(0)
 	if len(app.Query("label:Properties")) != 1 {
@@ -117,6 +130,19 @@ func TestUserDetailsPropertiesRow(t *testing.T) {
 		DisplayName: "Alice",
 		Abbr:        "AL",
 	})
+
+	a.setDeveloperMode(true)
+	a.setShowProperties(false)
+	app.Advance(0)
+	if slices.Contains(app.Texts(), "Properties") {
+		t.Fatalf("expected Properties row hidden when properties toggle is off: %v", app.Texts())
+	}
+
+	a.setShowProperties(true)
+	app.Advance(0)
+	if len(app.Query("text:Properties")) != 1 {
+		t.Fatalf("expected Properties row in Profile section")
+	}
 
 	a.setDeveloperMode(false)
 	app.Advance(0)
@@ -148,6 +174,7 @@ func TestUserDetailsPropertiesRow(t *testing.T) {
 func TestUserPropertiesDialogError(t *testing.T) {
 	a, app := newUserPropertiesTestApp(t)
 	a.setDeveloperMode(true)
+	a.setShowProperties(true)
 	a.getUserPropertiesFn = func(context.Context, id.UserID) (string, error) {
 		return "", matrix.ErrClientUnavailable
 	}

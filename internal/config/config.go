@@ -285,7 +285,7 @@ type Preferences struct {
 	Translation         TranslationPrefs  `json:"translation"`
 	// DeveloperMode is on by default; tapping Version in About five times toggles it.
 	DeveloperMode              bool         `json:"developer_mode"`
-	ShowMessageProperties      bool         `json:"show_message_properties,omitzero"`
+	ShowProperties             bool         `json:"show_properties,omitzero"`
 	PresenceMode               PresenceMode `json:"presence_mode,omitempty"`
 	AutoAwayMinutes            int          `json:"auto_away_minutes"`
 	PrivateReadReceipts        bool         `json:"private_read_receipts,omitzero"`
@@ -505,6 +505,13 @@ func LoadPreferences(dir string) Preferences {
 	}
 	if err := json.Unmarshal(raw, &prefs); err != nil {
 		return DefaultPreferences()
+	}
+	var legacy struct {
+		ShowProperties        *bool `json:"show_properties"`
+		ShowMessageProperties *bool `json:"show_message_properties"`
+	}
+	if json.Unmarshal(raw, &legacy) == nil && legacy.ShowProperties == nil && legacy.ShowMessageProperties != nil {
+		prefs.ShowProperties = *legacy.ShowMessageProperties
 	}
 	if prefs.Appearance == "" {
 		switch prefs.Theme {

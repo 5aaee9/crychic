@@ -855,7 +855,7 @@ settingsAboutAckUser: "感谢用户 {user} 的支持，希望你能找到心目�
 settingsAboutAckThanks: "感谢各位的支持与贡献！"
 settingsDevGroupTools: 开发者工具
 settingsDevReset: 重置开发者设置
-settingsDevShowMessageProperties: 在右键菜单中显示消息属性
+settingsDevShowProperties: 显示消息属性和用户属性
 settingsDevModeOff: 你已被逐出开发者模式！
 settingsDevModeOn: 你重新进入开发者模式了！
 settingsDevDiagnosticEnter: 重启到诊断模式

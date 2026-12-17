@@ -47,19 +47,19 @@ func (a *App) setLogLevel(level zerolog.Level) {
 	})
 }
 
-func (a *App) setShowMessageProperties(on bool) {
-	if a.showMessageProperties == nil {
+func (a *App) setShowProperties(on bool) {
+	if a.showProperties == nil {
 		return
 	}
-	a.showMessageProperties.Set(on)
+	a.showProperties.Set(on)
 	a.prefsStore.Save(func(p *config.Preferences) {
-		p.ShowMessageProperties = on
+		p.ShowProperties = on
 	})
 }
 
-func (a *App) canShowMessageProperties() bool {
+func (a *App) canShowProperties() bool {
 	return a.developerMode != nil && a.developerMode.Get() &&
-		a.showMessageProperties != nil && a.showMessageProperties.Get()
+		a.showProperties != nil && a.showProperties.Get()
 }
 
 func (a *App) setPrivateReadReceipts(on bool) {
