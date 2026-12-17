@@ -197,7 +197,7 @@ func bareMatrixRefAt(s string) (MatrixTextSegment, bool) {
 }
 
 func formatRoomMentionLink(alias string) string {
-	href := "https://matrix.to/#/" + alias
+	href := id.RoomAlias(alias).URI().MatrixToURL()
 	return `<a href="` + html.EscapeString(href) + `">` + html.EscapeString(alias) + `</a>`
 }
 

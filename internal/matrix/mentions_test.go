@@ -146,10 +146,10 @@ func TestSplitBareRoomAliasesAndMarkdown(t *testing.T) {
 	if c.Format != event.FormatHTML {
 		t.Fatalf("expected HTML format for room alias, got %q", c.Format)
 	}
-	if !strings.Contains(c.FormattedBody, `<a href="https://matrix.to/#/#general_chat:foo.bar">#general_chat:foo.bar</a>`) {
+	if !strings.Contains(c.FormattedBody, `<a href="https://matrix.to/#/%23general_chat:foo.bar">#general_chat:foo.bar</a>`) {
 		t.Fatalf("unexpected formatted body: %q", c.FormattedBody)
 	}
-	if strings.Contains(c.FormattedBody, `https://matrix.to/#/#code:foo.bar`) {
+	if strings.Contains(c.FormattedBody, `code:foo.bar"`) {
 		t.Fatalf("code span room alias must not be linkified: %q", c.FormattedBody)
 	}
 }
