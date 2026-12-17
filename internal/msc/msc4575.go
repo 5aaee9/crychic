@@ -3,7 +3,9 @@
 
 package msc
 
-var MSC4575 = register(Proposal{Number: 4575, Title: "Full mesh transport for MatrixRTC", Status: Open})
+import "crychic/internal/spec"
+
+var MSC4575 = register(Proposal{Number: 4575, Title: "Full mesh transport for MatrixRTC", Status: Open}).amends(spec.MatrixRTC)
 
 var (
 	// RTCFullMesh is the transport type of peer-to-peer call media.
