@@ -1307,6 +1307,7 @@ cmdUsageUserReason: "<@user:server> [reason]"
 cmdUsageUserLevel: "<@user:server> [level]"
 cmdUsageText: "<text>"
 cmdUsageName: "<name>"
+cmdUsageOptMXC: "[mxc://...]"
 cmdDescMe: Send an action message
 cmdDescNotice: Send a notice message
 cmdDescPlain: Send an unformatted plain-text message
@@ -1331,6 +1332,7 @@ cmdDescTopic: Set this room's topic
 cmdDescRoomName: Set this room's name
 cmdDescNick: Change your global display name
 cmdDescMyRoomNick: Change your display name in this room
+cmdDescMyRoomAvatar: Change your avatar in this room
 cmdDescDiscardSession: Reset outbound encryption session for this room
 cmdDescUpgradeRoom: Open room version upgrade
 cmdDescAliasAdd: Add a room alias to this room
@@ -1357,7 +1359,8 @@ cmdFeedbackPowerLevelReset: "Reset {target}'s power level to default"
 cmdFeedbackTopicUpdated: Room topic updated
 cmdFeedbackRoomNameUpdated: Room name updated
 cmdFeedbackDisplayNameUpdated: Display name updated
-cmdFeedbackRoomDisplayNameUpdated: Room display name updated
+cmdFeedbackRoomDisplayNameUpdated: Your display name in this room updated
+cmdFeedbackRoomAvatarUpdated: Your avatar in this room updated
 cmdFeedbackOutboundSessionReset: Outbound encryption session reset
 
 # Common client-side errors
@@ -1757,6 +1760,17 @@ detailsCustomEmojiPacks: Sticker Packs
 detailsPackCount:
   message: "{count, plural, one {# pack} other {# packs}}"
 detailsYourRole: Your Role
+detailsYourProfile: Your Profile
+roomProfileChooseAvatar: Choose Your Avatar for This Room
+roomProfileNameUpdateFailed: "Could not update display name: {err}"
+roomProfileAvatarRemoved: Your avatar in this room removed
+roomProfileAvatarUpdateFailed: "Could not update your avatar in this room: {err}"
+roomProfileAvatarRemoveFailed: "Could not remove your avatar in this room: {err}"
+roomProfileUseAccount: Use Account Profile
+roomProfileMatchesAccount: Matches your account
+roomProfileApply: Apply
+roomProfileResetToast: Room profile updated from account
+roomProfileResetFailed: "Could not update room profile: {err}"
 detailsCreator: Creator
 detailsCreatorLabel: "Creator {name}"
 detailsCreated: Created

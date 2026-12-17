@@ -1149,6 +1149,7 @@ cmdUsageUserReason: "<@使用者:伺服器> [原因]"
 cmdUsageUserLevel: "<@使用者:伺服器> [等級]"
 cmdUsageText: "<文本>"
 cmdUsageName: "<名稱>"
+cmdUsageOptMXC: "[mxc://...]"
 cmdDescMe: 傳送動作訊息
 cmdDescNotice: 傳送通知訊息
 cmdDescPlain: 傳送無格式純文本訊息
@@ -1173,6 +1174,7 @@ cmdDescTopic: 設定此房間的主題
 cmdDescRoomName: 設定此房間的名稱
 cmdDescNick: 更改全域性顯示名稱
 cmdDescMyRoomNick: 更改在此房間中的顯示名稱
+cmdDescMyRoomAvatar: 更改在此房間中的頭像
 cmdDescDiscardSession: 重置此房間的傳送加密會話
 cmdDescUpgradeRoom: 開啟房間版本升級
 cmdDescAliasAdd: 為此房間新增地址別名
@@ -1199,7 +1201,8 @@ cmdFeedbackPowerLevelReset: "已將 {target} 的許可權等級恢復為預設"
 cmdFeedbackTopicUpdated: 房間主題已更新
 cmdFeedbackRoomNameUpdated: 房間名稱已更新
 cmdFeedbackDisplayNameUpdated: 顯示名稱已更新
-cmdFeedbackRoomDisplayNameUpdated: 房間顯示名稱已更新
+cmdFeedbackRoomDisplayNameUpdated: 你在此房間的顯示名稱已更新
+cmdFeedbackRoomAvatarUpdated: 你在此房間的頭像已更新
 cmdFeedbackOutboundSessionReset: 已重置傳送加密會話
 
 # Common client-side errors
@@ -1595,6 +1598,17 @@ detailsCustomEmojiPacks: 貼紙包
 detailsPackCount:
   message: "{count, plural, other {# 個貼紙包}}"
 detailsYourRole: 你的角色
+detailsYourProfile: 你的資料
+roomProfileChooseAvatar: 選擇房間內頭像
+roomProfileNameUpdateFailed: "無法更新顯示名稱：{err}"
+roomProfileAvatarRemoved: 你在此房間的頭像已移除
+roomProfileAvatarUpdateFailed: "無法更新你在此房間的頭像：{err}"
+roomProfileAvatarRemoveFailed: "無法移除你在此房間的頭像：{err}"
+roomProfileUseAccount: 使用帳號資料
+roomProfileMatchesAccount: 與帳號一致
+roomProfileApply: 套用
+roomProfileResetToast: 已同步為帳號資料
+roomProfileResetFailed: "無法更新房間資料：{err}"
 detailsCreator: 建立者
 detailsCreatorLabel: "建立者 {name}"
 detailsCreated: 建立時間

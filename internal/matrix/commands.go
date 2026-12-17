@@ -53,6 +53,7 @@ var SlashCommands = []SlashCommand{
 	{Name: "roomname", TakesArgs: true},
 	{Name: "nick", TakesArgs: true},
 	{Name: "myroomnick", TakesArgs: true},
+	{Name: "myroomavatar", TakesArgs: true},
 	{Name: "discardsession", TakesArgs: false},
 	{Name: "upgraderoom", TakesArgs: false},
 }
@@ -94,6 +95,7 @@ const (
 	CmdFeedbackRoomNameUpdated
 	CmdFeedbackDisplayNameUpdated
 	CmdFeedbackRoomDisplayNameUpdated
+	CmdFeedbackRoomAvatarUpdated
 	CmdFeedbackOutboundSessionReset
 )
 
@@ -107,6 +109,7 @@ type CommandResult struct {
 	JoinedRoom      id.RoomID
 	LeftRoom        bool
 	OpenUpgradeRoom bool
+	PickRoomAvatar  bool
 	LocalNotice     string
 }
 
@@ -466,25 +469,36 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 			return CommandResult{FeedbackKind: CmdFeedbackDisplayNameUpdated}, nil
 		})
 	case "myroomnick":
+		if roomID == "" {
+			return nil, ErrNoRoomSelected
+		}
 		if args == "" {
 			return usage()
 		}
 		return prepared(func(ctx context.Context) (CommandResult, error) {
-			self := s.selfUserID()
-			var member event.MemberEventContent
-			if s.client.ClientStore != nil {
-				if existing, err := s.client.ClientStore.GetMember(ctx, roomID, self); err == nil && existing != nil {
-					member = *existing
-				}
-			}
-			if member.Membership == "" {
-				member.Membership = event.MembershipJoin
-			}
-			member.Displayname = args
-			if _, err := s.client.SetState(ctx, roomID, event.StateMember, string(self), &member); err != nil {
+			if err := s.SetOwnRoomDisplayName(ctx, roomID, args); err != nil {
 				return CommandResult{}, err
 			}
 			return CommandResult{FeedbackKind: CmdFeedbackRoomDisplayNameUpdated}, nil
+		})
+	case "myroomavatar":
+		if roomID == "" {
+			return nil, ErrNoRoomSelected
+		}
+		if args == "" {
+			return prepared(func(context.Context) (CommandResult, error) {
+				return CommandResult{PickRoomAvatar: true}, nil
+			})
+		}
+		mxc, ok := parseRoomAvatarURI(args)
+		if !ok {
+			return usage()
+		}
+		return prepared(func(ctx context.Context) (CommandResult, error) {
+			if err := s.SetOwnRoomAvatarURL(ctx, roomID, mxc); err != nil {
+				return CommandResult{}, err
+			}
+			return CommandResult{FeedbackKind: CmdFeedbackRoomAvatarUpdated}, nil
 		})
 	case "discardsession":
 		return prepared(func(ctx context.Context) (CommandResult, error) {

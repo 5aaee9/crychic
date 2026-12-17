@@ -1149,6 +1149,7 @@ cmdUsageUserReason: "<@用户:服务器> [原因]"
 cmdUsageUserLevel: "<@用户:服务器> [等级]"
 cmdUsageText: "<文本>"
 cmdUsageName: "<名称>"
+cmdUsageOptMXC: "[mxc://...]"
 cmdDescMe: 发送动作消息
 cmdDescNotice: 发送通知消息
 cmdDescPlain: 发送无格式纯文本消息
@@ -1173,6 +1174,7 @@ cmdDescTopic: 设置此房间的主题
 cmdDescRoomName: 设置此房间的名称
 cmdDescNick: 更改全局显示名称
 cmdDescMyRoomNick: 更改在此房间中的显示名称
+cmdDescMyRoomAvatar: 更改在此房间中的头像
 cmdDescDiscardSession: 重置此房间的发送加密会话
 cmdDescUpgradeRoom: 打开房间版本升级
 cmdDescAliasAdd: 为此房间添加地址别名
@@ -1199,7 +1201,8 @@ cmdFeedbackPowerLevelReset: "已将 {target} 的权限等级恢复为默认"
 cmdFeedbackTopicUpdated: 房间主题已更新
 cmdFeedbackRoomNameUpdated: 房间名称已更新
 cmdFeedbackDisplayNameUpdated: 显示名称已更新
-cmdFeedbackRoomDisplayNameUpdated: 房间显示名称已更新
+cmdFeedbackRoomDisplayNameUpdated: 你在此房间的显示名称已更新
+cmdFeedbackRoomAvatarUpdated: 你在此房间的头像已更新
 cmdFeedbackOutboundSessionReset: 已重置发送加密会话
 
 # Common client-side errors
@@ -1595,6 +1598,17 @@ detailsCustomEmojiPacks: 贴纸包
 detailsPackCount:
   message: "{count, plural, other {# 个贴纸包}}"
 detailsYourRole: 你的角色
+detailsYourProfile: 你的资料
+roomProfileChooseAvatar: 选择房间内头像
+roomProfileNameUpdateFailed: "无法更新显示名称：{err}"
+roomProfileAvatarRemoved: 你在此房间的头像已移除
+roomProfileAvatarUpdateFailed: "无法更新你在此房间的头像：{err}"
+roomProfileAvatarRemoveFailed: "无法移除你在此房间的头像：{err}"
+roomProfileUseAccount: 使用账号资料
+roomProfileMatchesAccount: 与账号一致
+roomProfileApply: 应用
+roomProfileResetToast: 已同步为账号资料
+roomProfileResetFailed: "无法更新房间资料：{err}"
 detailsCreator: 创建者
 detailsCreatorLabel: "创建者 {name}"
 detailsCreated: 创建时间

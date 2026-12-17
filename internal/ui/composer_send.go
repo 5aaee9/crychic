@@ -221,6 +221,9 @@ func (a *App) applyCommandResult(cx *core.Scope, rid id.RoomID, res matrix.Comma
 	if res.OpenUpgradeRoom && rid != "" {
 		a.openDetails(cx, rid)
 	}
+	if res.PickRoomAvatar && rid != "" {
+		a.pickOwnRoomAvatar(cx, rid, nil, nil)
+	}
 	if res.JoinedRoom != "" {
 		a.navigateRoom(res.JoinedRoom)
 	}

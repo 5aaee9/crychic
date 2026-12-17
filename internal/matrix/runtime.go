@@ -209,13 +209,16 @@ func (s *Service) cacheStateEventLocked(roomID id.RoomID, ev *database.Event) {
 			AvatarMXC:   id.ContentURIString(gjson.GetBytes(ev.Content, "avatar_url").Str),
 			Membership:  membership,
 		}
-		// On leave/ban, preserve previous display name and avatar for rendering
-		// historical messages while excluding the user from active room members.
-		if meta.DisplayName == "" {
-			meta.DisplayName = prev.DisplayName
-		}
-		if meta.AvatarMXC == "" {
-			meta.AvatarMXC = prev.AvatarMXC
+		// Preserve previous display name and avatar unless an active join event
+		// explicitly replaces the member's profile (so clearing a display name
+		// or avatar takes effect while leave/ban/invite keep historical info).
+		if membership != string(event.MembershipJoin) {
+			if meta.DisplayName == "" {
+				meta.DisplayName = prev.DisplayName
+			}
+			if meta.AvatarMXC == "" {
+				meta.AvatarMXC = prev.AvatarMXC
+			}
 		}
 		s.memberNames[roomID][uid] = meta
 	case event.StateCreate.Type:

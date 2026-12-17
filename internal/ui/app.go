@@ -177,6 +177,7 @@ type App struct {
 	setRoomNotifyLevelFn   func(ctx context.Context, roomID id.RoomID, level state.RoomNotifyLevel) error
 	roomToggleRemoteFn     func(ctx context.Context, roomID id.RoomID, t roomToggle, on bool) error
 	roomSettingsHooks      *roomSettingsTestHooks
+	roomProfileHooks       *roomProfileTestHooks
 	knockHooks             *knockTestHooks
 	thirdPartyInviteHooks  *thirdPartyInviteTestHooks
 	inviteTargetFn         func(ctx context.Context, roomID id.RoomID, target, locale string) error

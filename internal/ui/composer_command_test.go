@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"context"
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -59,6 +60,14 @@ func TestComposerCommandWarningKeepsDraft(t *testing.T) {
 	if a.composer.text.Get() != "/upgraderoom extra" || !warning() || len(rec.calls) != 0 {
 		t.Fatal("upgraderoom usage error cleared draft or sent message")
 	}
+
+	a.composer.text.Set("/myroomavatar https://example.org/not-mxc.png")
+	app.Settle()
+	app.Press("label:Send message")
+	app.Settle()
+	if a.composer.text.Get() != "/myroomavatar https://example.org/not-mxc.png" || !warning() || len(rec.calls) != 0 {
+		t.Fatal("myroomavatar usage error cleared draft or sent message")
+	}
 }
 
 func TestCommandResultToastAndUpgradeRoom(t *testing.T) {
@@ -100,4 +109,20 @@ func TestCommandResultToastAndUpgradeRoom(t *testing.T) {
 	if got := a.detailsPage.Get(); got != detailsPageMain {
 		t.Fatalf("detailsPage = %v, want detailsPageMain", got)
 	}
+
+	// PickRoomAvatar opens the file picker and uploads the chosen room avatar.
+	var uploadedPath string
+	a.roomProfileHooks = &roomProfileTestHooks{
+		pickFile: func(cb func([]core.File, error)) {
+			cb([]core.File{{Path: "/tmp/room-avatar.png", Name: "room-avatar.png", MIME: "image/png"}}, nil)
+		},
+		setAvatar: func(_ context.Context, _ id.RoomID, filePath, _, _ string) (id.ContentURIString, error) {
+			uploadedPath = filePath
+			return "mxc://example.org/picked", nil
+		},
+	}
+	a.applyCommandResult(rootCx, rid, matrix.CommandResult{Handled: true, PickRoomAvatar: true})
+	waitUntil(t, app, "myroomavatar picker uploaded", func() bool {
+		return a.toastText.Get() == "Your avatar in this room updated" && uploadedPath == "/tmp/room-avatar.png"
+	})
 }

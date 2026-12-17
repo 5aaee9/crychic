@@ -1099,6 +1099,14 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 
 				// 6. Access & Privacy (interactive controls first, deduplicated with read-only fields)
 				var staticNavRows []core.Node
+				hasRoomProfilePage := !d.Unjoined && !isLeft && a.hasRoomProfile(d.ID)
+				if hasRoomProfilePage {
+					roomID := d.ID
+					staticNavRows = append(staticNavRows, a.detailsNavRow(cx, detailsPageProfile, func() string {
+						_ = a.rev.Get()
+						return a.ownRoomProfile(roomID).EffectiveDisplayName()
+					}))
+				}
 				var accessRows []core.Node
 				if rs.joinRuleRow != nil {
 					accessRows = append(accessRows, rs.joinRuleRow)
@@ -1415,6 +1423,9 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 
 				return core.Dynamic(func(cx *core.Scope) core.Node {
 					page := a.detailsPage.Get()
+					if page == detailsPageProfile && hasRoomProfilePage {
+						return a.roomProfileSubpage(cx, d.ID, d.IsSpace)
+					}
 					if page == detailsPagePermissions && hasPermissionsPage {
 						return a.roomPermissionsSubpage(cx, d.ID, d.IsSpace)
 					}

@@ -16,6 +16,7 @@ type detailsPage string
 const (
 	detailsPageMain        detailsPage = ""
 	detailsPageEdit        detailsPage = "edit"
+	detailsPageProfile     detailsPage = "profile"
 	detailsPageAccess      detailsPage = "access"
 	detailsPagePermissions detailsPage = "permissions"
 	detailsPageStickers    detailsPage = "stickers"
@@ -29,6 +30,8 @@ func (p detailsPage) title(cx *core.Scope, isSpace bool) string {
 			return locales.DetailsEditSpace(cx)
 		}
 		return locales.DetailsEditRoom(cx)
+	case detailsPageProfile:
+		return locales.DetailsYourProfile(cx)
 	case detailsPageAccess:
 		return locales.DetailsAccessPrivacy(cx)
 	case detailsPagePermissions:

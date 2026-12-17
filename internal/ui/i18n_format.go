@@ -943,6 +943,8 @@ func formatSlashCommandMeta(msgs locales.Messages, name string) (usage, desc str
 		return msgs.CmdUsageName(), msgs.CmdDescNick()
 	case "myroomnick":
 		return msgs.CmdUsageName(), msgs.CmdDescMyRoomNick()
+	case "myroomavatar":
+		return msgs.CmdUsageOptMXC(), msgs.CmdDescMyRoomAvatar()
 	case "discardsession":
 		return "", msgs.CmdDescDiscardSession()
 	case "upgraderoom":
@@ -1022,6 +1024,8 @@ func formatCommandFeedback(msgs locales.Messages, res matrix.CommandResult) stri
 		return msgs.CmdFeedbackDisplayNameUpdated()
 	case matrix.CmdFeedbackRoomDisplayNameUpdated:
 		return msgs.CmdFeedbackRoomDisplayNameUpdated()
+	case matrix.CmdFeedbackRoomAvatarUpdated:
+		return msgs.CmdFeedbackRoomAvatarUpdated()
 	case matrix.CmdFeedbackOutboundSessionReset:
 		return msgs.CmdFeedbackOutboundSessionReset()
 	default:

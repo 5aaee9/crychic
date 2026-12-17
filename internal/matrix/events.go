@@ -1063,24 +1063,32 @@ func (s *Service) backfillTimelineProfilesLocked(st *state.Store, roomID id.Room
 				continue
 			}
 			if meta, ok := snap[msg.Sender]; ok {
-				if meta.DisplayName != "" && msg.SenderName != meta.DisplayName {
-					msg.SenderName = meta.DisplayName
-					msg.SenderAbbr = state.AbbrFor(meta.DisplayName)
+				name := meta.DisplayName
+				if name == "" {
+					name = string(msg.Sender)
+				}
+				if msg.SenderName != name {
+					msg.SenderName = name
+					msg.SenderAbbr = state.AbbrFor(name)
 					changed = true
 				}
-				if meta.AvatarMXC != "" && msg.SenderAvatarMXC != meta.AvatarMXC {
+				if msg.SenderAvatarMXC != meta.AvatarMXC {
 					msg.SenderAvatarMXC = meta.AvatarMXC
 					changed = true
 				}
 			}
 			if msg.ReplyTo != nil && msg.ReplyTo.Sender != "" {
 				if meta, ok := snap[msg.ReplyTo.Sender]; ok {
-					if meta.DisplayName != "" && msg.ReplyTo.SenderName != meta.DisplayName {
-						msg.ReplyTo.SenderName = meta.DisplayName
-						msg.ReplyTo.SenderAbbr = state.AbbrFor(meta.DisplayName)
+					name := meta.DisplayName
+					if name == "" {
+						name = string(msg.ReplyTo.Sender)
+					}
+					if msg.ReplyTo.SenderName != name {
+						msg.ReplyTo.SenderName = name
+						msg.ReplyTo.SenderAbbr = state.AbbrFor(name)
 						changed = true
 					}
-					if meta.AvatarMXC != "" && msg.ReplyTo.SenderAvatarMXC != meta.AvatarMXC {
+					if msg.ReplyTo.SenderAvatarMXC != meta.AvatarMXC {
 						msg.ReplyTo.SenderAvatarMXC = meta.AvatarMXC
 						changed = true
 					}
@@ -1096,12 +1104,16 @@ func (s *Service) backfillTimelineProfilesLocked(st *state.Store, roomID id.Room
 			continue
 		}
 		updated := false
-		if meta.DisplayName != "" && rc.Display != meta.DisplayName {
-			rc.Display = meta.DisplayName
-			rc.Abbr = state.AbbrFor(meta.DisplayName)
+		name := meta.DisplayName
+		if name == "" {
+			name = string(uid)
+		}
+		if rc.Display != name {
+			rc.Display = name
+			rc.Abbr = state.AbbrFor(name)
 			updated = true
 		}
-		if meta.AvatarMXC != "" && rc.AvatarMXC != meta.AvatarMXC {
+		if rc.AvatarMXC != meta.AvatarMXC {
 			rc.AvatarMXC = meta.AvatarMXC
 			updated = true
 		}
