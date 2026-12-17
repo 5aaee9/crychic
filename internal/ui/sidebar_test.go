@@ -593,6 +593,14 @@ func TestViewChipsShowAndClearFilters(t *testing.T) {
 		t.Fatal("pressing Groups pill again should restore all rooms")
 	}
 
+	// Dragging a selected filter chip keeps its selection background after drop.
+	selectedBg := app.Find("id:sidebar-filter-unread").Style.Background
+	headerDrag(app, "id:sidebar-filter-unread", "id:sidebar-filter-muted")
+	if got := app.Find("id:sidebar-filter-unread").Style.Background; got != selectedBg {
+		t.Fatalf("selected unread chip background after drag = %v, want %v (p.Selection=%v, p.Active=%v, p.Fill=%v)", got, selectedBg, a.roles().Selection, a.roles().Active, a.roles().Fill)
+	}
+	headerDrag(app, "id:sidebar-filter-unread", "id:sidebar-filter-mentions")
+
 	// Dragging a filter chip reorders the strip and persists RoomFilterOrder.
 	headerDrag(app, "id:sidebar-filter-mentions", "id:sidebar-filter-unread")
 	wantOrder := []string{"mentions", "unread", "muted", "groups", "space-rooms"}

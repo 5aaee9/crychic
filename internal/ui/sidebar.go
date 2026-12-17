@@ -640,7 +640,6 @@ func (a *App) sidebarFilterPillRow(cx *core.Scope) core.Node {
 				if interactive {
 					st.Cursor = core.CursorPointer
 					st.Hover = &core.Style{Background: hover}
-					st.Active = &core.Style{Background: p.Active}
 				}
 				return st
 			},
