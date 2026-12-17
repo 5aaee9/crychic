@@ -127,9 +127,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 	threadAt := func() *state.ThreadSummary { return slot.sig.Get().Thread }
 	threadUnreadAt := func() state.UnreadCounts { return slot.sig.Get().ThreadUnread }
 
-	retrySendAction := func() { a.retryFailedMessage(cx, msgAt()) }
-	cancelSendAction := func() { a.cancelSending(cx, msgAt()) }
-	rerequestKeyAction := func() { a.rerequestMessageKey(cx, msgAt()) }
+	retrySendAction := func() { a.retryFailedMessage(msgAt()) }
+	cancelSendAction := func() { a.cancelSending(msgAt()) }
+	rerequestKeyAction := func() { a.rerequestMessageKey(msgAt()) }
 
 	updatingAt := func() bool {
 		m := msgAt()
@@ -836,7 +836,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								return locales.MsgReactionCount(cx, r.Key, strconv.Itoa(r.Count))
 							},
 							OnPress: func(core.PressEvent) {
-								a.toggleMessageReaction(cx, msgAt(), item().Key)
+								a.toggleMessageReaction(msgAt(), item().Key)
 							},
 							StyleFunc: func() core.Style {
 								p := a.roles()

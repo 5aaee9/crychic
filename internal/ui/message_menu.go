@@ -516,7 +516,7 @@ func (a *App) adwUnifiedMessageContextMenu(
 	trigger core.Node,
 	target messageMenuTarget,
 ) core.Node {
-	reactWith := func(key string) { a.toggleMessageReaction(cx, target.Message(), key) }
+	reactWith := func(key string) { a.toggleMessageReaction(target.Message(), key) }
 	return a.adwMessageContextMenu(
 		cx,
 		style,
@@ -731,7 +731,7 @@ func (a *App) adwReactionPillContextMenu(
 				return locales.ReactionAdd(cx)
 			},
 			func() {
-				a.toggleMessageReaction(cx, msgAt(), reactionAt().Key)
+				a.toggleMessageReaction(msgAt(), reactionAt().Key)
 			},
 		),
 		// Custom mxc:// reaction pack actions

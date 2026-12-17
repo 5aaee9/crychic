@@ -178,6 +178,7 @@ type App struct {
 	reactionDetailsFn      func(roomID id.RoomID, eventID id.EventID, key string) matrix.ReactionDetails
 	setRoomNotifyLevelFn   func(ctx context.Context, roomID id.RoomID, level state.RoomNotifyLevel) error
 	roomToggleRemoteFn     func(ctx context.Context, roomID id.RoomID, t roomToggle, on bool) error
+	pinMessageFn           func(ctx context.Context, roomID id.RoomID, eventID id.EventID, pin bool) error
 	roomSettingsHooks      *roomSettingsTestHooks
 	roomProfileHooks       *roomProfileTestHooks
 	knockHooks             *knockTestHooks

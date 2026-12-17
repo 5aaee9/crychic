@@ -52,7 +52,7 @@ func (a *App) pinnedMessagesDialog(cx *core.Scope) core.Node {
 							var trailing core.Node
 							if canPin {
 								trailing = a.adwIconButtonFunc(cx, lucide.PinOff, func() string { return locales.ModalUnpinMessage(cx) }, nil, func() {
-									a.togglePinMessage(cx, rid, item.EventID)
+									a.togglePinMessage(rid, item.EventID)
 								})
 							}
 							rows = append(rows, core.View{

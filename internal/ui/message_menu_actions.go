@@ -22,17 +22,17 @@ func (a *App) unsentMenuEntries(msgAt func() *state.Message) []messageMenuEntry 
 		menuItemEntry(messageMenuAction{
 			ID: "retry-send", Icon: lucide.RotateCw, Label: locales.MsgRetrySend,
 			When:     func() bool { m := msgAt(); return m != nil && m.SendError != "" && m.TransactionID != "" },
-			OnSelect: func(cx *core.Scope) { a.retryFailedMessage(cx, msgAt()) },
+			OnSelect: func(*core.Scope) { a.retryFailedMessage(msgAt()) },
 		}),
 		menuItemEntry(messageMenuAction{
 			ID: "cancel-send", Icon: lucide.X, Label: locales.MsgCancelSend, Destructive: true,
 			When:     func() bool { return canCancelSending(msgAt()) },
-			OnSelect: func(cx *core.Scope) { a.cancelSending(cx, msgAt()) },
+			OnSelect: func(*core.Scope) { a.cancelSending(msgAt()) },
 		}),
 	}
 }
 
-func (a *App) retryFailedMessage(cx *core.Scope, m *state.Message) {
+func (a *App) retryFailedMessage(m *state.Message) {
 	if m == nil || m.SendError == "" || m.TransactionID == "" || a.matrix == nil {
 		return
 	}
@@ -45,10 +45,13 @@ func (a *App) retryFailedMessage(cx *core.Scope, m *state.Message) {
 	svc := a.matrix
 	go func() {
 		err := svc.ResendMessage(context.Background(), roomID, txnID)
-		cx.Post(func() {
+		a.postToRoot(func(rootCx *core.Scope) {
+			if svc != a.matrix {
+				return
+			}
 			end()
 			if err != nil {
-				a.showErrorToast(err, locales.MsgRetryFailed(cx, formatMatrixError(locales.For(cx), err)))
+				a.showErrorToast(err, locales.MsgRetryFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))
 			}
 		})
 	}()
@@ -62,11 +65,11 @@ func (a *App) rerequestKeyMenuEntry(msgAt func() *state.Message) messageMenuEntr
 	return menuItemEntry(messageMenuAction{
 		ID: "rerequest-key", Icon: lucide.RotateCw, Label: locales.MsgRerequestKey,
 		When:     func() bool { m := msgAt(); return canRerequestKey(m) && a.previewFor(m.RoomID) == nil },
-		OnSelect: func(cx *core.Scope) { a.rerequestMessageKey(cx, msgAt()) },
+		OnSelect: func(*core.Scope) { a.rerequestMessageKey(msgAt()) },
 	})
 }
 
-func (a *App) rerequestMessageKey(cx *core.Scope, m *state.Message) {
+func (a *App) rerequestMessageKey(m *state.Message) {
 	if !canRerequestKey(m) || (a.matrix == nil && a.rerequestSessionFn == nil) {
 		return
 	}
@@ -79,16 +82,16 @@ func (a *App) rerequestMessageKey(cx *core.Scope, m *state.Message) {
 	svc := a.matrix
 	go func() {
 		err := a.rerequestSession(context.Background(), svc, roomID, sessionID, sender)
-		cx.Post(func() {
+		a.postToRoot(func(rootCx *core.Scope) {
 			if svc != a.matrix {
 				return
 			}
 			end()
 			if err != nil {
-				a.showErrorToast(err, locales.MsgRerequestKeyFailed(cx, formatMatrixError(locales.For(cx), err)))
+				a.showErrorToast(err, locales.MsgRerequestKeyFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))
 				return
 			}
-			a.showToast(locales.MsgKeyRerequested(cx))
+			a.showToast(locales.MsgKeyRerequested(rootCx))
 		})
 	}()
 }
@@ -97,7 +100,7 @@ func canCancelSending(m *state.Message) bool {
 	return m != nil && m.IsPending && m.TransactionID != ""
 }
 
-func (a *App) cancelSending(cx *core.Scope, m *state.Message) {
+func (a *App) cancelSending(m *state.Message) {
 	if !canCancelSending(m) || a.matrix == nil {
 		return
 	}
@@ -105,7 +108,12 @@ func (a *App) cancelSending(cx *core.Scope, m *state.Message) {
 	svc := a.matrix
 	go func() {
 		if err := svc.CancelSending(context.Background(), txnID); err != nil {
-			cx.Post(func() { a.showErrorToast(err, locales.MsgCancelFailed(cx, formatMatrixError(locales.For(cx), err))) })
+			a.postToRoot(func(rootCx *core.Scope) {
+				if svc != a.matrix {
+					return
+				}
+				a.showErrorToast(err, locales.MsgCancelFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))
+			})
 		}
 	}()
 }
@@ -250,9 +258,9 @@ func (a *App) moreMenuEntry(target messageMenuTarget) messageMenuEntry {
 				m := msgAt()
 				return target.Kind != messageMenuReplySnippet && m != nil && !m.IsRedacted && !m.IsPending && m.EventID != "" && !a.isReadOnlyRoom(m.RoomID) && a.canPinInRoom(m.RoomID)
 			},
-			OnSelect: func(cx *core.Scope) {
+			OnSelect: func(*core.Scope) {
 				if m := msgAt(); m != nil {
-					a.togglePinMessage(cx, m.RoomID, m.EventID)
+					a.togglePinMessage(m.RoomID, m.EventID)
 				}
 			},
 		},

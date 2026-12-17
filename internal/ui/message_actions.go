@@ -235,7 +235,7 @@ func (a *App) withPendingReactions(evt id.EventID, reactions []state.Reaction) [
 	return out
 }
 
-func (a *App) toggleMessageReaction(cx *core.Scope, m *state.Message, key string) {
+func (a *App) toggleMessageReaction(m *state.Message, key string) {
 	if m == nil || key == "" || a.isReadOnlyRoom(m.RoomID) {
 		return
 	}
@@ -249,10 +249,13 @@ func (a *App) toggleMessageReaction(cx *core.Scope, m *state.Message, key string
 		svc := a.matrix
 		go func() {
 			err := svc.ToggleReaction(context.Background(), roomID, evtID, key)
-			cx.Post(func() {
+			a.postToRoot(func(rootCx *core.Scope) {
+				if svc != a.matrix {
+					return
+				}
 				end()
 				if err != nil {
-					a.showErrorToast(err, locales.MsgReactionUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
+					a.showErrorToast(err, locales.MsgReactionUpdateFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))
 				}
 			})
 		}()

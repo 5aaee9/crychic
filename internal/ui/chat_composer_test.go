@@ -220,6 +220,78 @@ func TestPinnedMessageBarCycleAndHide(t *testing.T) {
 	}
 }
 
+func TestPinFromContextMenuClearsUpdatingOpAfterMenuCloses(t *testing.T) {
+	t0 := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	rid := id.RoomID("!pin-op:example.org")
+	evtID := id.EventID("$sent1")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "PinOpRoom"}
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID:    evtID,
+			RoomID:     rid,
+			Sender:     "@me:example.org",
+			SenderName: "Me",
+			Body:       "Pin me after sending",
+			Timestamp:  t0,
+		})
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+
+	started := make(chan bool, 1)
+	release := make(chan struct{})
+	a.pinMessageFn = func(_ context.Context, roomID id.RoomID, eventID id.EventID, pin bool) error {
+		if roomID != rid || eventID != evtID {
+			t.Errorf("pinMessageFn(%q, %q, %v), want (%q, %q, true)", roomID, eventID, pin, rid, evtID)
+		}
+		started <- pin
+		<-release
+		return nil
+	}
+
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 640), nsgotest.Environment(core.Environment{Locale: "en-US"}))
+	app.Advance(0)
+
+	app.RightClick("text:Pin me after sending")
+	app.Advance(0)
+	app.Hover("label:More")
+	app.Advance(0)
+	app.Press("label:Pin")
+	app.Advance(200 * time.Millisecond)
+
+	select {
+	case pin := <-started:
+		if !pin {
+			t.Fatal("expected pin=true")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for pinMessageFn")
+	}
+
+	if !a.messageOpRunning(pinOp(evtID)) {
+		t.Fatal("expected pin op to be running while request is in flight")
+	}
+
+	close(release)
+	for range 20 {
+		app.Advance(10 * time.Millisecond)
+		if !a.messageOpRunning(pinOp(evtID)) {
+			break
+		}
+	}
+	if a.messageOpRunning(pinOp(evtID)) {
+		t.Fatal("pin op stayed running after request completed and context menu closed")
+	}
+	if got := a.toastText.Get(); got != "Message pinned" {
+		t.Fatalf("toast = %q, want %q", got, "Message pinned")
+	}
+}
+
 func TestInlineStatusMessageRendersPillsAndWraps(t *testing.T) {
 	rid := id.RoomID("!status-ui:example.org")
 	now := time.Now()

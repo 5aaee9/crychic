@@ -1393,33 +1393,39 @@ func (a *App) canPinInRoom(roomID id.RoomID) bool {
 	return a.matrix.CanPinMessages(context.Background(), roomID)
 }
 
-func (a *App) togglePinMessage(cx *core.Scope, roomID id.RoomID, eventID id.EventID) {
+func (a *App) togglePinMessage(roomID id.RoomID, eventID id.EventID) {
 	if roomID == "" || eventID == "" {
 		return
 	}
 	pinned := a.isMessagePinned(roomID, eventID)
-	if a.matrix == nil || a.messageOpRunning(pinOp(eventID)) {
+	remote := a.pinMessageFn
+	svc := a.matrix
+	if (svc == nil && remote == nil) || a.messageOpRunning(pinOp(eventID)) {
 		return
 	}
 	end := a.beginMessageOp(pinOp(eventID))
-	svc := a.matrix
 	go func() {
 		var err error
-		if pinned {
+		if remote != nil {
+			err = remote(context.Background(), roomID, eventID, !pinned)
+		} else if pinned {
 			err = svc.UnpinMessage(context.Background(), roomID, eventID)
 		} else {
 			err = svc.PinMessage(context.Background(), roomID, eventID)
 		}
-		cx.Post(func() {
+		a.postToRoot(func(rootCx *core.Scope) {
+			if svc != a.matrix {
+				return
+			}
 			end()
 			if err != nil {
-				a.showErrorToast(err, locales.ChatPinUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
+				a.showErrorToast(err, locales.ChatPinUpdateFailed(rootCx, formatMatrixError(locales.For(rootCx), err)))
 				return
 			}
 			if pinned {
-				a.showToast(locales.ChatMessageUnpinned(cx))
+				a.showToast(locales.ChatMessageUnpinned(rootCx))
 			} else {
-				a.showToast(locales.ChatMessagePinned(cx))
+				a.showToast(locales.ChatMessagePinned(rootCx))
 			}
 		})
 	}()
