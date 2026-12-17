@@ -214,13 +214,20 @@ func TestTranslationSettingsAppleTranslate(t *testing.T) {
 	if got := app.prefsStore.Get().Translation.DefaultProvider; got != providers.AppleTranslateID {
 		t.Fatalf("default provider = %q, want %s", got, providers.AppleTranslateID)
 	}
-	if ui.Exists("id:translation-save-service") || ui.Exists("id:translation-prepare-language") {
-		t.Fatal("Apple Translate should be a zero-config backend without extra rows")
+	if ui.Exists("id:translation-save-service") || ui.Exists("id:translation-prepare-language") || ui.Exists("id:translation-service-info-toggle") {
+		t.Fatal("Apple Translate should be a zero-config backend without extra rows or service info")
 	}
-	ui.Find("id:translation-zero-config-test")
+	ui.Find("text:Test translation")
+	ui.Find("id:translation-test-panel")
 
-	ui.Press("id:translation-zero-config-test")
-	settleTranslation(t, ui, "text:Connected")
+	ui.Type("id:translation-test-input", "Hello")
+	ui.Settle()
+	if ui.Exists("id:translation-test-output") {
+		t.Fatal("typing should not auto-translate")
+	}
+	ui.Press("id:translation-test-run")
+	settleTranslation(t, ui, "text:Bonjour")
+	ui.Find("id:translation-test-latency")
 
 	// Back on Translation root page, the service row names the active provider.
 	ui.Press("label:Back")

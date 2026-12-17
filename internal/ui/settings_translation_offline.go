@@ -6,14 +6,12 @@ package ui
 import (
 	"cmp"
 	"context"
-	"errors"
 	"maps"
 	"math"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -689,12 +687,9 @@ func (s *settingsState) translationOfflineModelsSection(cx *core.Scope, inventor
 	)
 }
 
-var (
-	offlineTestDebounce    = 220 * time.Millisecond
-	newOfflineTestProvider = func(cat *offline.Catalog, rt *offline.Runtime) translation.Provider {
-		return providers.NewOffline(cat, rt)
-	}
-)
+var newOfflineTestProvider = func(cat *offline.Catalog, rt *offline.Runtime) translation.Provider {
+	return providers.NewOffline(cat, rt)
+}
 
 func offlineInstalledLanguages(cat *offline.Catalog) []string {
 	out := []string{offline.PivotLanguage}
@@ -760,494 +755,6 @@ func defaultOfflineTestSource(target string, installed []string) string {
 	return offline.PivotLanguage
 }
 
-func offlineTestErrorMessage(cx *core.Scope, err error) string {
-	var failure *translation.Error
-	if errors.As(err, &failure) {
-		switch failure.Kind {
-		case translation.ErrorModelRequired:
-			return locales.TranslationModel(cx)
-		case translation.ErrorUnsupportedLanguage:
-			return locales.TranslationLanguageUnsupported(cx)
-		case translation.ErrorUnavailable:
-			return locales.TranslationUnavailable(cx)
-		}
-	}
-	return locales.TranslationFailed(cx)
-}
-
-func (s *settingsState) translationOfflineTestRows(cx *core.Scope, inventoryRev *core.Signal[int]) core.Node {
-	a := s.app
-	expanded := core.NewSignal(cx, false)
-	inputSig := core.NewSignal(cx, "")
-	sourceSig := core.NewSignal(cx, "")
-	targetSig := core.NewSignal(cx, "")
-	translatingSig := core.NewSignal(cx, false)
-	resultSig := core.NewSignal(cx, "")
-	errMsgSig := core.NewSignal(cx, "")
-
-	var debounceTimer *time.Timer
-	var cancel context.CancelFunc
-	var version uint64
-	alive := true
-
-	cx.Cleanup(func() {
-		alive = false
-		if debounceTimer != nil {
-			debounceTimer.Stop()
-			debounceTimer = nil
-		}
-		if cancel != nil {
-			cancel()
-			cancel = nil
-		}
-	})
-
-	installedTracked := func() []string {
-		if inventoryRev != nil {
-			_ = inventoryRev.Get()
-		}
-		return offlineInstalledLanguages(a.offlineCatalog)
-	}
-	installedUntracked := func() []string {
-		return offlineInstalledLanguages(a.offlineCatalog)
-	}
-
-	effectiveTarget := func(installed []string, raw string) string {
-		if raw != "" && slices.Contains(installed, raw) {
-			return raw
-		}
-		return defaultOfflineTestTarget(a.translationTarget(cx), installed)
-	}
-	effectiveSource := func(installed []string, raw, target string) string {
-		if raw != "" && slices.Contains(installed, raw) {
-			return raw
-		}
-		return defaultOfflineTestSource(target, installed)
-	}
-
-	clearOutput := func() {
-		translatingSig.Set(false)
-		resultSig.Set("")
-		errMsgSig.Set("")
-	}
-
-	runTranslate := func(text string, immediate bool) {
-		if debounceTimer != nil {
-			debounceTimer.Stop()
-			debounceTimer = nil
-		}
-		if cancel != nil {
-			cancel()
-			cancel = nil
-		}
-		version++
-		mine := version
-
-		trimmed := strings.TrimSpace(text)
-		if trimmed == "" {
-			clearOutput()
-			return
-		}
-
-		launch := func() {
-			if !alive || mine != version {
-				return
-			}
-			installed := installedUntracked()
-			tgt := effectiveTarget(installed, targetSig.GetUntracked())
-			src := effectiveSource(installed, sourceSig.GetUntracked(), tgt)
-			provider := newOfflineTestProvider(a.offlineCatalog, a.offlineRuntime)
-			ctx, stop := context.WithTimeout(context.Background(), 15*time.Second)
-			cancel = stop
-			translatingSig.Set(true)
-			errMsgSig.Set("")
-
-			go func() {
-				defer stop()
-				res, err := provider.Translate(ctx, translation.Request{
-					Languages: translation.LanguagePair{
-						Source: translation.Language(src),
-						Target: translation.Language(tgt),
-					},
-					Format:   translation.TextPlain,
-					Segments: []translation.Segment{{Text: text}},
-				})
-				canceled := ctx.Err() != nil
-				cx.Post(func() {
-					if !alive || mine != version {
-						return
-					}
-					cancel = nil
-					translatingSig.Set(false)
-					if err != nil {
-						if canceled {
-							return
-						}
-						resultSig.Set("")
-						errMsgSig.Set(offlineTestErrorMessage(cx, err))
-						return
-					}
-					var out string
-					if len(res.Segments) > 0 {
-						out = res.Segments[0].Text
-					}
-					resultSig.Set(out)
-					errMsgSig.Set("")
-				})
-			}()
-		}
-
-		if immediate || offlineTestDebounce <= 0 {
-			launch()
-			return
-		}
-		debounceTimer = time.AfterFunc(offlineTestDebounce, func() {
-			cx.Post(launch)
-		})
-	}
-
-	hairline := func() core.Node {
-		return core.View{
-			StyleFunc: func() core.Style {
-				return core.Style{Height: core.Pt(1), Background: a.roles().Hairline}
-			},
-		}
-	}
-
-	langChip := func(testID string, a11yLabel, valueLabel func() string, items ...core.Node) core.Node {
-		return a.adwDropdownMenu(
-			core.Style{FlexShrink: core.Shrink(1)},
-			core.AlignStart,
-			a11yLabel,
-			testID,
-			core.View{
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						Direction:      core.Row,
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifySpaceBetween,
-						MinHeight:      core.Pt(32),
-						Padding:        edgesXY(10, 5),
-						Gap:            6,
-						CornerRadius:   8,
-						Background:     p.Fill,
-						Cursor:         core.CursorPointer,
-						Hover:          &core.Style{Background: p.Hover},
-						Active:         &core.Style{Background: p.Active},
-					}
-				},
-				Children: []core.Node{
-					core.Text{
-						ContentFunc: valueLabel,
-						MaxLines:    1,
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FontSize:   13,
-								FontWeight: core.FontWeightMedium,
-								Color:      a.roles().Text,
-							}
-						},
-					},
-					core.Icon{
-						SVG: lucide.ChevronDown(),
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
-						},
-					},
-				},
-			},
-			items...,
-		)
-	}
-
-	return core.Group{
-		withTestID(
-			a.adwActionRowFunc(
-				cx,
-				func() string { return locales.TranslationOfflineTestModel(cx) },
-				nil,
-				adwRowTrailingIcon(core.Icon{
-					SVGFunc: func() *core.SVG {
-						if expanded.Get() {
-							return lucide.ChevronUp()
-						}
-						return lucide.ChevronDown()
-					},
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 15, Color: a.roles().TextSecondary}
-					},
-				}),
-				func() { expanded.Set(!expanded.GetUntracked()) },
-			),
-			"offline-test-toggle",
-		),
-		core.Show{
-			When: expanded.Get,
-			Then: func(panelCx *core.Scope) core.Node {
-				return core.Group{
-					hairline(),
-					core.View{
-						TestID: "offline-test-panel",
-						Style: core.Style{
-							Padding: edgesXY(14, 12),
-							Gap:     10,
-						},
-						Children: []core.Node{
-							core.Dynamic(func(barCx *core.Scope) core.Node {
-								installed := installedTracked()
-
-								sourceItems := make([]core.Node, 0, len(installed))
-								for _, code := range installed {
-									c := code
-									sourceItems = append(sourceItems, a.adwContextMenuRadioItemFunc(
-										nil,
-										func() string { return offlineLanguageLabel(c) },
-										func() bool {
-											tgt := effectiveTarget(installed, targetSig.Get())
-											return effectiveSource(installed, sourceSig.Get(), tgt) == c
-										},
-										func() {
-											sourceSig.Set(c)
-											runTranslate(inputSig.GetUntracked(), true)
-										},
-									))
-								}
-
-								targetItems := make([]core.Node, 0, len(installed))
-								for _, code := range installed {
-									c := code
-									targetItems = append(targetItems, a.adwContextMenuRadioItemFunc(
-										nil,
-										func() string { return offlineLanguageLabel(c) },
-										func() bool { return effectiveTarget(installed, targetSig.Get()) == c },
-										func() {
-											targetSig.Set(c)
-											runTranslate(inputSig.GetUntracked(), true)
-										},
-									))
-								}
-
-								return core.View{
-									Style: core.Style{
-										Direction:  core.Row,
-										Wrap:       core.Wrap,
-										AlignItems: core.AlignCenter,
-										ColumnGap:  6,
-										RowGap:     6,
-									},
-									Children: []core.Node{
-										langChip(
-											"offline-test-source",
-											func() string { return locales.TranslationSource(barCx) },
-											func() string {
-												tgt := effectiveTarget(installed, targetSig.Get())
-												return offlineLanguageLabel(effectiveSource(installed, sourceSig.Get(), tgt))
-											},
-											sourceItems...,
-										),
-										withTestID(
-											a.adwIconButtonFunc(
-												barCx,
-												lucide.ArrowLeftRight,
-												func() string { return locales.TranslationOfflineSwapLanguages(barCx) },
-												func() bool {
-													tgt := effectiveTarget(installed, targetSig.Get())
-													src := effectiveSource(installed, sourceSig.Get(), tgt)
-													return src == tgt
-												},
-												func() {
-													tgt := effectiveTarget(installed, targetSig.GetUntracked())
-													src := effectiveSource(installed, sourceSig.GetUntracked(), tgt)
-													if src == tgt {
-														return
-													}
-													sourceSig.Set(tgt)
-													targetSig.Set(src)
-													runTranslate(inputSig.GetUntracked(), true)
-												},
-											),
-											"offline-test-swap",
-										),
-										langChip(
-											"offline-test-target",
-											func() string { return locales.TranslationTarget(barCx) },
-											func() string {
-												return offlineLanguageLabel(effectiveTarget(installed, targetSig.Get()))
-											},
-											targetItems...,
-										),
-									},
-								}
-							}),
-							core.View{
-								StyleFunc: func() core.Style {
-									p := a.roles()
-									return core.Style{
-										Direction:    core.Row,
-										AlignItems:   core.AlignCenter,
-										Background:   p.Fill,
-										CornerRadius: 8,
-										BorderWidth:  1,
-										BorderColor:  p.Border,
-										Padding:      core.Edges{Left: 10, Right: 6, Top: 4, Bottom: 4},
-										Gap:          6,
-									}
-								},
-								Children: []core.Node{
-									core.Input{
-										TestID:          "offline-test-input",
-										Value:           inputSig.Get,
-										PlaceholderFunc: func() string { return locales.TranslationOfflineTestPlaceholder(panelCx) },
-										OnChange: func(v string) {
-											inputSig.Set(v)
-											runTranslate(v, false)
-										},
-										OnSubmit: func(v string) {
-											runTranslate(v, true)
-										},
-										StyleFunc: func() core.Style {
-											return core.Style{
-												FlexGrow:   1,
-												FlexShrink: core.Shrink(1),
-												MinWidth:   core.Pt(0),
-												Height:     core.Pt(26),
-												FontSize:   13.5,
-												Color:      a.roles().Text,
-											}
-										},
-									},
-									core.View{
-										Style: core.Style{
-											Width:          core.Pt(26),
-											Height:         core.Pt(26),
-											AlignItems:     core.AlignCenter,
-											JustifyContent: core.JustifyCenter,
-											FlexShrink:     core.NoShrink,
-										},
-										Children: []core.Node{
-											core.Show{
-												When: translatingSig.Get,
-												Then: func(*core.Scope) core.Node {
-													return nsui.Spinner{
-														Size:      14,
-														LineWidth: 2,
-														Tint:      func() core.Color { return a.roles().Accent },
-													}
-												},
-												Else: func(clearCx *core.Scope) core.Node {
-													return core.Show{
-														When: func() bool { return inputSig.Get() != "" },
-														Then: func(btnCx *core.Scope) core.Node {
-															return core.View{
-																TestID:    "offline-test-clear",
-																LabelFunc: func() string { return locales.TranslationOfflineClearInput(btnCx) },
-																OnPress: func(core.PressEvent) {
-																	inputSig.Set("")
-																	runTranslate("", true)
-																},
-																StyleFunc: func() core.Style {
-																	p := a.roles()
-																	return core.Style{
-																		Width:          core.Pt(24),
-																		Height:         core.Pt(24),
-																		CornerRadius:   6,
-																		AlignItems:     core.AlignCenter,
-																		JustifyContent: core.JustifyCenter,
-																		Cursor:         core.CursorPointer,
-																		Hover:          &core.Style{Background: p.Hover},
-																		Active:         &core.Style{Background: p.Active},
-																	}
-																},
-																Children: []core.Node{
-																	core.Icon{
-																		SVG: lucide.X(),
-																		StyleFunc: func() core.Style {
-																			return core.Style{FontSize: 13, Color: a.roles().TextSecondary}
-																		},
-																	},
-																},
-															}
-														},
-													}
-												},
-											},
-										},
-									},
-								},
-							},
-							core.Show{
-								When: func() bool { return resultSig.Get() != "" || errMsgSig.Get() != "" },
-								Then: func(outCx *core.Scope) core.Node {
-									return core.View{
-										StyleFunc: func() core.Style {
-											return core.Style{
-												Direction:    core.Row,
-												AlignItems:   core.AlignCenter,
-												Background:   a.roles().Fill,
-												CornerRadius: 8,
-												Padding:      core.Edges{Left: 12, Right: 8, Top: 8, Bottom: 8},
-												Gap:          8,
-											}
-										},
-										Children: []core.Node{
-											core.View{
-												Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2},
-												Children: []core.Node{
-													core.Show{
-														When: func() bool { return errMsgSig.Get() != "" },
-														Then: func(*core.Scope) core.Node {
-															return core.Text{
-																TestID:      "offline-test-error",
-																ContentFunc: errMsgSig.Get,
-																StyleFunc: func() core.Style {
-																	return core.Style{FontSize: 12.5, Color: a.roles().TextMuted}
-																},
-															}
-														},
-														Else: func(*core.Scope) core.Node {
-															return core.Text{
-																TestID:      "offline-test-output",
-																ContentFunc: resultSig.Get,
-																Selectable:  core.SelectableOn,
-																StyleFunc: func() core.Style {
-																	return core.Style{FontSize: 14, Color: a.roles().Text}
-																},
-															}
-														},
-													},
-												},
-											},
-											core.Show{
-												When: func() bool { return errMsgSig.Get() == "" && resultSig.Get() != "" },
-												Then: func(copyCx *core.Scope) core.Node {
-													return withTestID(
-														a.adwIconButtonFunc(
-															copyCx,
-															lucide.Copy,
-															func() string { return locales.TranslationOfflineCopyResult(copyCx) },
-															nil,
-															func() {
-																copyCx.SetClipboard(resultSig.GetUntracked())
-																a.showToast(locales.TranslationOfflineCopiedResult(copyCx))
-															},
-														),
-														"offline-test-copy",
-													)
-												},
-											},
-										},
-									}
-								},
-							},
-						},
-					},
-				}
-			},
-		},
-	}
-}
-
 const (
 	offlineModelProjectURL = "https://www.mozilla.org/firefox/features/translate/"
 	offlineModelLicenseID  = "MPL-2.0"
@@ -1262,9 +769,8 @@ func offlineSourceHost(rawURL string) string {
 	return u.Host
 }
 
-func (s *settingsState) translationOfflineModelSourceRows(cx *core.Scope) core.Node {
+func (s *settingsState) translationOfflineServiceInfoDetails(detailCx *core.Scope) core.Node {
 	a := s.app
-	expanded := core.NewSignal(cx, false)
 	modelHost := offlineSourceHost(offline.DefaultAttachmentBaseURL)
 	catalogHost := offlineSourceHost(offline.DefaultRecordsURL)
 
@@ -1282,95 +788,68 @@ func (s *settingsState) translationOfflineModelSourceRows(cx *core.Scope) core.N
 	}
 
 	return core.Group{
+		hairline(),
 		withTestID(
 			a.adwActionRowFunc(
-				cx,
-				func() string { return locales.TranslationOfflineModelSource(cx) },
-				func() string { return locales.TranslationOfflineModelSourceSummary(cx) },
-				adwRowTrailingIcon(core.Icon{
-					SVGFunc: func() *core.SVG {
-						if expanded.Get() {
-							return lucide.ChevronUp()
-						}
-						return lucide.ChevronDown()
-					},
-					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 15, Color: a.roles().TextSecondary}
-					},
-				}),
-				func() { expanded.Set(!expanded.GetUntracked()) },
+				detailCx,
+				func() string { return locales.TranslationOfflineModelProject(detailCx) },
+				func() string { return locales.TranslationOfflineModelProjectName(detailCx) },
+				a.adwExternalLinkIcon(),
+				func() { detailCx.OpenURL(offlineModelProjectURL, nil) },
 			),
-			"offline-model-source-toggle",
+			"offline-model-source-project",
 		),
-		core.Show{
-			When: expanded.Get,
-			Then: func(detailCx *core.Scope) core.Node {
-				return core.Group{
-					hairline(),
-					withTestID(
-						a.adwActionRowFunc(
-							detailCx,
-							func() string { return locales.TranslationOfflineModelProject(detailCx) },
-							func() string { return locales.TranslationOfflineModelProjectName(detailCx) },
-							a.adwExternalLinkIcon(),
-							func() { detailCx.OpenURL(offlineModelProjectURL, nil) },
-						),
-						"offline-model-source-project",
+		hairline(),
+		withTestID(
+			a.adwActionRowFunc(
+				detailCx,
+				func() string { return locales.TranslationOfflineModelLicense(detailCx) },
+				func() string { return offlineModelLicenseID },
+				a.adwExternalLinkIcon(),
+				func() { detailCx.OpenURL(offlineModelLicenseURL, nil) },
+			),
+			"offline-model-source-license",
+		),
+		hairline(),
+		withTestID(
+			a.adwMonoActionRowFunc(
+				detailCx,
+				func() string { return locales.TranslationOfflineModelServer(detailCx) },
+				func() string { return modelHost },
+				withTestID(
+					a.adwIconButtonFunc(
+						detailCx,
+						lucide.Copy,
+						func() string { return locales.TranslationOfflineCopyServer(detailCx) },
+						nil,
+						func() { copyHost(detailCx, modelHost) },
 					),
-					hairline(),
-					withTestID(
-						a.adwActionRowFunc(
-							detailCx,
-							func() string { return locales.TranslationOfflineModelLicense(detailCx) },
-							func() string { return offlineModelLicenseID },
-							a.adwExternalLinkIcon(),
-							func() { detailCx.OpenURL(offlineModelLicenseURL, nil) },
-						),
-						"offline-model-source-license",
+					"offline-model-source-copy-model-server",
+				),
+				nil,
+			),
+			"offline-model-source-model-server",
+		),
+		hairline(),
+		withTestID(
+			a.adwMonoActionRowFunc(
+				detailCx,
+				func() string { return locales.TranslationOfflineCatalogServer(detailCx) },
+				func() string { return catalogHost },
+				withTestID(
+					a.adwIconButtonFunc(
+						detailCx,
+						lucide.Copy,
+						func() string { return locales.TranslationOfflineCopyServer(detailCx) },
+						nil,
+						func() { copyHost(detailCx, catalogHost) },
 					),
-					hairline(),
-					withTestID(
-						a.adwMonoActionRowFunc(
-							detailCx,
-							func() string { return locales.TranslationOfflineModelServer(detailCx) },
-							func() string { return modelHost },
-							withTestID(
-								a.adwIconButtonFunc(
-									detailCx,
-									lucide.Copy,
-									func() string { return locales.TranslationOfflineCopyServer(detailCx) },
-									nil,
-									func() { copyHost(detailCx, modelHost) },
-								),
-								"offline-model-source-copy-model-server",
-							),
-							nil,
-						),
-						"offline-model-source-model-server",
-					),
-					hairline(),
-					withTestID(
-						a.adwMonoActionRowFunc(
-							detailCx,
-							func() string { return locales.TranslationOfflineCatalogServer(detailCx) },
-							func() string { return catalogHost },
-							withTestID(
-								a.adwIconButtonFunc(
-									detailCx,
-									lucide.Copy,
-									func() string { return locales.TranslationOfflineCopyServer(detailCx) },
-									nil,
-									func() { copyHost(detailCx, catalogHost) },
-								),
-								"offline-model-source-copy-catalog-server",
-							),
-							nil,
-						),
-						"offline-model-source-catalog-server",
-					),
-				}
-			},
-		},
+					"offline-model-source-copy-catalog-server",
+				),
+				nil,
+			),
+			"offline-model-source-catalog-server",
+		),
 	}
 }
 

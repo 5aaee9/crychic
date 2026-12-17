@@ -16,7 +16,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/klauspost/compress/zstd"
 	"github.com/nsgo-dev/nsgo/core"
@@ -175,11 +174,11 @@ func TestTranslationSettingsOfflineModelsInstallSearchRepairAndRemove(t *testing
 		t.Fatal("extra language da should be hidden before expanding all languages")
 	}
 
-	// Offline Translation shows Test model instead of Test connection.
+	// Offline Translation shows the Test translation panel instead of Test connection.
 	if ui.Exists("id:translation-zero-config-test") {
 		t.Fatal("offline translation should not show Test connection row")
 	}
-	ui.Find("id:offline-test-toggle")
+	ui.Find("id:translation-test-panel")
 
 	// Install Japanese bidirectional pack.
 	ui.Press("id:offline-model-download-ja")
@@ -315,23 +314,42 @@ func TestTranslationSettingsOfflineModelSourceExpander(t *testing.T) {
 	ui.Press("id:translation-service-row")
 	ui.Settle()
 
-	if ui.Exists("id:offline-model-source-toggle") {
-		t.Fatal("model source row should be hidden when another provider is selected")
+	// Online provider shows Translation service info with documentation and EULA links.
+	ui.Find("id:translation-service-info-toggle")
+	ui.Find("text:Translation service info")
+	if ui.Exists("id:translation-service-info-docs") {
+		t.Fatal("service info details should start collapsed")
+	}
+	ui.Press("id:translation-service-info-toggle")
+	ui.Settle()
+	ui.Find("id:translation-service-info-docs")
+	ui.Find("text:Documentation")
+	ui.Find("id:translation-service-info-eula")
+	ui.Find("text:EULA")
+
+	// Local/custom LLM providers without docs or EULA hide the service info block.
+	ui.Press("id:translation-default-provider")
+	ui.Settle()
+	ui.Press("text:Ollama")
+	ui.Settle()
+	if ui.Exists("id:translation-service-info-toggle") {
+		t.Fatal("service info row should be hidden when provider has no info")
 	}
 
+	// Offline provider shows Mozilla Firefox info.
 	ui.Press("id:translation-default-provider")
 	ui.Settle()
 	ui.Press("text:Offline Translation")
 	ui.Settle()
 
-	ui.Find("id:offline-model-source-toggle")
-	ui.Find("text:Model source")
+	ui.Find("id:translation-service-info-toggle")
+	ui.Find("text:Translation service info")
 	ui.Find("text:Mozilla Firefox (MPL-2.0)")
 	if ui.Exists("id:offline-model-source-project") {
-		t.Fatal("model source details should start collapsed")
+		t.Fatal("service info details should start collapsed")
 	}
 
-	ui.Press("id:offline-model-source-toggle")
+	ui.Press("id:translation-service-info-toggle")
 	ui.Settle()
 
 	ui.Find("id:offline-model-source-project")
@@ -355,10 +373,10 @@ func TestTranslationSettingsOfflineModelSourceExpander(t *testing.T) {
 		t.Fatalf("catalog server clipboard = %q, want firefox.settings.services.mozilla.com", got)
 	}
 
-	ui.Press("id:offline-model-source-toggle")
+	ui.Press("id:translation-service-info-toggle")
 	ui.Settle()
 	if ui.Exists("id:offline-model-source-project") {
-		t.Fatal("model source details should collapse when toggled again")
+		t.Fatal("service info details should collapse when toggled again")
 	}
 }
 
@@ -377,17 +395,16 @@ func (p stubOfflineTestProvider) Translate(ctx context.Context, req translation.
 }
 
 func TestTranslationSettingsOfflineTestModelPlayground(t *testing.T) {
-	origDebounce := offlineTestDebounce
 	origProvider := newOfflineTestProvider
-	offlineTestDebounce = 15 * time.Millisecond
 	t.Cleanup(func() {
-		offlineTestDebounce = origDebounce
 		newOfflineTestProvider = origProvider
 	})
 
+	calls := 0
 	newOfflineTestProvider = func(*offline.Catalog, *offline.Runtime) translation.Provider {
 		return stubOfflineTestProvider{
 			translate: func(_ context.Context, req translation.Request) (translation.Result, error) {
+				calls++
 				if req.Segments[0].Text == "missing" {
 					return translation.Result{}, &translation.Error{Kind: translation.ErrorModelRequired}
 				}
@@ -431,39 +448,53 @@ func TestTranslationSettingsOfflineTestModelPlayground(t *testing.T) {
 
 	settleTranslation(t, ui, "id:offline-model-download-ja")
 
-	// Expand Test model before installing Japanese: target falls back to English.
-	ui.Press("id:offline-test-toggle")
-	ui.Settle()
-	ui.Find("id:offline-test-panel")
+	// Test translation section is visible directly without expanding a row.
+	ui.Find("text:Test translation")
+	ui.Find("id:translation-test-panel")
 
 	// Install Japanese and verify it becomes available in the target picker live.
 	ui.Press("id:offline-model-download-ja")
 	settleTranslation(t, ui, "id:offline-model-remove-ja")
 
-	// Live-as-you-type translates automatically from English into Japanese (the preferred target, now installed).
+	// Typing should NOT auto-translate.
 	if ui.Exists("text:Auto-detect") {
-		t.Fatal("test model source picker should not show Auto-detect")
+		t.Fatal("offline test source picker should not show Auto-detect")
 	}
-	ui.Type("id:offline-test-input", "Hello")
+	ui.Type("id:translation-test-input", "Hello")
+	ui.Settle()
+	if calls != 0 || ui.Exists("id:translation-test-output") {
+		t.Fatalf("typing should not auto-translate (calls=%d)", calls)
+	}
+
+	// Clicking the translate icon button runs translation and displays latency.
+	ui.Press("id:translation-test-run")
 	settleTranslation(t, ui, "text:en->ja:Hello")
+	ui.Find("id:translation-test-latency")
 
 	// Copy button copies translated output.
-	ui.Press("id:offline-test-copy")
+	ui.Press("id:translation-test-copy")
 	ui.Settle()
 	if got := ui.Clipboard; got != "en->ja:Hello" {
 		t.Fatalf("clipboard = %q, want en->ja:Hello", got)
 	}
 
-	// Swap flips detected English <-> Japanese and re-translates immediately.
-	ui.Press("id:offline-test-swap")
+	// Swap flips English <-> Japanese without auto-translating until the button is pressed.
+	callsBeforeSwap := calls
+	ui.Press("id:translation-test-swap")
+	ui.Settle()
+	if calls != callsBeforeSwap {
+		t.Fatalf("swapping languages should not auto-translate (calls=%d, before=%d)", calls, callsBeforeSwap)
+	}
+	ui.Press("id:translation-test-run")
 	settleTranslation(t, ui, "text:ja->en:Hello")
 
-	// Error state renders inline.
-	ui.Press("id:offline-test-clear")
+	// Error state renders inline after pressing translate.
+	ui.Press("id:translation-test-clear")
 	ui.Settle()
-	if ui.Exists("id:offline-test-output") {
+	if ui.Exists("id:translation-test-output") {
 		t.Fatal("clearing input should clear translated output")
 	}
-	ui.Type("id:offline-test-input", "missing")
+	ui.Type("id:translation-test-input", "missing")
+	ui.Press("id:translation-test-run")
 	settleTranslation(t, ui, "text:Please download the translation model")
 }
