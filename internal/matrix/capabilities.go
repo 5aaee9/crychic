@@ -32,6 +32,10 @@ type ServerCapabilities struct {
 	CanChangePassword bool
 	// CanChangeThreePIDs is m.3pid_changes, which defaults to true.
 	CanChangeThreePIDs bool
+	// CanGetLoginToken is m.get_login_token: the account may create tokens
+	// that sign another device in. Unlike the other booleans it defaults to
+	// false, as the spec says clients assume it is off when not listed.
+	CanGetLoginToken bool
 	// DefaultRoomVersion is empty when the server does not advertise
 	// m.room_versions. The spec fallback ("1" as the only stable version)
 	// would turn every upgrade offer into a downgrade, so none is offered.
@@ -98,6 +102,8 @@ func parseServerCapabilities(caps *mautrix.RespCapabilities, media *mautrix.Resp
 	c := caps.Capabilities
 	out.CanChangePassword = c.ChangePassword.IsEnabled()
 	out.CanChangeThreePIDs = c.ThreePIDChanges.IsEnabled()
+	// Not IsEnabled: mautrix treats an absent capability as enabled.
+	out.CanGetLoginToken = c.GetLoginToken != nil && c.GetLoginToken.Enabled
 	out.DelayedEvents = parseDelayedEventsSupport(c.Custom, versions)
 	// m.profile_fields supersedes the deprecated m.set_displayname and m.set_avatar_url.
 	if pf, ok := parseProfileFields(customCapability(c.Custom, msc.ProfileFieldsCapability)); ok {
