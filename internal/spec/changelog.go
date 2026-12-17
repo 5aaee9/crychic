@@ -34,6 +34,8 @@ const (
 	Implemented Disposition = iota + 1
 	// NotApplicable means the change asks nothing of a client.
 	NotApplicable
+	// Partial means Crychic does some of what the change says.
+	Partial
 	// Missing means Crychic does not follow the change yet.
 	Missing
 )
@@ -41,13 +43,14 @@ const (
 // Review is how Crychic handles one change.
 type Review struct {
 	Disposition Disposition
-	// Ref backs the disposition: the commit or library that implements the
-	// change, why it does not apply, or what is missing.
+	// Ref backs the disposition: the commit, files or library that do the
+	// work, why it does not apply, or what is missing.
 	Ref string
 }
 
 func implemented(ref string) Review   { return Review{Implemented, ref} }
 func notApplicable(why string) Review { return Review{NotApplicable, why} }
+func partial(what string) Review      { return Review{Partial, what} }
 func missing(what string) Review      { return Review{Missing, what} }
 
 // Reviewed returns how Crychic handles c.
@@ -77,7 +80,7 @@ var reviews = map[ChangeKey]Review{
 	{clientServerAPI, 2347}: notApplicable("describes the formats the spec already used"),
 	{clientServerAPI, 2348}: notApplicable("reorders the error code list"),
 	{clientServerAPI, 2351}: notApplicable("typos"),
-	{clientServerAPI, 2352}: implemented("28cd2472, 5469d420"),
+	{clientServerAPI, 2352}: implemented("28cd2472, internal/ui/details.go, internal/matrix/details.go"),
 	{clientServerAPI, 2371}: notApplicable("Crychic already decrypts m.room.encrypted wherever messages appear"),
 	{clientServerAPI, 2372}: implemented("938955a8"),
 	{clientServerAPI, 2377}: notApplicable("Crychic keeps mxc URIs opaque and never builds a path from one"),
@@ -103,6 +106,6 @@ var reviews = map[ChangeKey]Review{
 
 	{appendicesAPI, 2368}: notApplicable("rewrites the grammar without changing canonical JSON"),
 	{appendicesAPI, 2369}: notApplicable("typos"),
-	{appendicesAPI, 2395}: implemented("adfe0827"),
+	{appendicesAPI, 2395}: implemented("internal/matrix/mentions.go"),
 	{appendicesAPI, 2398}: implemented("mautrix crypto/attachment"),
 }

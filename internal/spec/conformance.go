@@ -1,0 +1,39 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package spec
+
+// conformance is how Crychic implements each top-level Client-Server
+// section a desktop client must: the core sections and the modules the
+// Desktop feature profile requires. A Ref may name the files that do the
+// work; tests check they exist.
+var conformance = map[*Section]Review{
+	APIStandards:         implemented("mautrix"),
+	WebBrowserClients:    notApplicable("asks servers for CORS headers that browser clients need; Crychic is a native app"),
+	ServerDiscovery:      implemented("internal/matrix/auth.go"),
+	ClientAuthentication: implemented("internal/matrix/auth.go, internal/matrix/auth_devicecode.go"),
+	Capabilities:         implemented("internal/matrix/capabilities.go"),
+	Filtering:            implemented("internal/hicli/syncwrap.go"),
+	Events:               implemented("internal/hicli/sync.go, internal/hicli/paginate.go, internal/matrix/client_send.go"),
+	Rooms:                implemented("internal/matrix/room_create.go, internal/matrix/room_settings.go, internal/matrix/directory.go"),
+	UserData:             implemented("internal/matrix/directory.go, internal/matrix/account.go"),
+
+	InstantMessaging:      implemented("internal/matrix/client_send.go, internal/matrix/codec.go"),
+	VoIP:                  partial("internal/matrix/codec.go shows m.call.* events, but calls run only over MatrixRTC in internal/rtc; Crychic cannot place or answer a 1:1 m.call.invite call"),
+	TypingNotifications:   implemented("internal/matrix/client_typing_search.go"),
+	Receipts:              implemented("internal/matrix/readpos.go"),
+	Presence:              implemented("internal/matrix/client_presence.go"),
+	ContentRepository:     implemented("internal/matrix/client_send.go, internal/matrix/media_download.go"),
+	RoomHistoryVisibility: implemented("internal/matrix/shared_history.go"),
+	DirectMessaging:       implemented("internal/hicli/direct.go"),
+	IgnoringUsers:         implemented("internal/matrix/ignored_users.go"),
+	UserAndRoomMentions:   implemented("internal/matrix/mentions.go"),
+	RoomUpgrades:          implemented("internal/matrix/room_settings.go, internal/matrix/details.go"),
+}
+
+// Conformance returns how Crychic implements s, for the sections a desktop
+// client must implement.
+func Conformance(s *Section) (Review, bool) {
+	r, ok := conformance[s]
+	return r, ok
+}
