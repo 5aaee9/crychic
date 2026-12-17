@@ -629,6 +629,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 									return 0
 								},
 								LabelFormat: func(name string) string { return locales.MsgRepliedUserLabel(cx, name) },
+								Opacity:     replyUserPillOpacity,
 							})
 						},
 					},

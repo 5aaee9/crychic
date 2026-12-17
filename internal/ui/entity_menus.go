@@ -509,6 +509,7 @@ type adwUserPillOptions struct {
 	FallbackColor func() int
 	LabelFormat   func(name string) string
 	TestID        string
+	Opacity       float32 // optional resting opacity (0 = full); hover restores 1.0
 }
 
 const (
@@ -518,6 +519,7 @@ const (
 	entityPillCapsuleRadius = core.Points(999)
 	entityPillSpaceRadius   = core.Points(6) // concentric with 16pt space icon (radius 4)
 	spacePillAvatarRadius   = core.Points(4)
+	replyUserPillOpacity    = float32(0.85)
 )
 
 type adwEntityPillOptions struct {
@@ -530,6 +532,7 @@ type adwEntityPillOptions struct {
 	RoundedRect func() bool // rounded rectangle matching small space icon instead of capsule
 	Leading     core.Node
 	Trailing    core.Node
+	Opacity     float32
 }
 
 // adwEntityPill renders the shared interactive pill chrome used by user, room,
@@ -551,7 +554,8 @@ func (a *App) adwEntityPill(opts adwEntityPillOptions) core.Node {
 			if opts.RoundedRect != nil && opts.RoundedRect() {
 				radius = entityPillSpaceRadius
 			}
-			return core.Style{
+			hover := core.Style{Background: p.FillStrong}
+			st := core.Style{
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
 				Gap:          4,
@@ -561,8 +565,13 @@ func (a *App) adwEntityPill(opts adwEntityPillOptions) core.Node {
 				Overflow:     core.Hidden,
 				Background:   p.Fill,
 				Cursor:       core.CursorPointer,
-				Hover:        &core.Style{Background: p.FillStrong},
 			}
+			if opts.Opacity > 0 && opts.Opacity < 1 {
+				st.Opacity = core.Alpha(opts.Opacity)
+				hover.Opacity = core.Alpha(1)
+			}
+			st.Hover = &hover
+			return st
 		},
 		Children: []core.Node{
 			core.View{
@@ -708,6 +717,7 @@ func (a *App) adwUserPill(cx *core.Scope, opts adwUserPillOptions) core.Node {
 	pill := a.adwEntityPill(adwEntityPillOptions{
 		TextScale: opts.TextScale,
 		TestID:    opts.TestID,
+		Opacity:   opts.Opacity,
 		LabelFunc: func() string {
 			_, name, _, _, _ := resolveUser()
 			if opts.LabelFormat != nil {

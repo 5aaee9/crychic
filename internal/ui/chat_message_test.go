@@ -851,9 +851,19 @@ func TestReplyPreviewUnifiedUserPill(t *testing.T) {
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	app.Advance(0)
 
-	// Replied user pill is separate from the jump-to-message snippet control.
-	if len(app.Query("label:Replied user Alice")) != 1 {
+	// Replied user pill is separate from the jump-to-message snippet control,
+	// and rests at subtle opacity so usernames with emoji stay quiet.
+	replyPills := app.Query("label:Replied user Alice")
+	if len(replyPills) != 1 {
 		t.Fatalf("expected 1 Replied user Alice pill")
+	}
+	if got := replyPills[0].Style.Opacity; got != replyUserPillOpacity {
+		t.Fatalf("expected replied user pill Opacity=%v, got %v", replyUserPillOpacity, got)
+	}
+	app.Hover("label:Replied user Alice")
+	app.Advance(0)
+	if got := app.Find("label:Replied user Alice").Style.Opacity; got != 1 {
+		t.Fatalf("expected hovered replied user pill Opacity=1, got %v", got)
 	}
 	if len(app.Query("label:Jump to replied message")) != 1 {
 		t.Fatalf("expected 1 Jump to replied message control")
