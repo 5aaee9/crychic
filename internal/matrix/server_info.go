@@ -27,6 +27,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli"
+	"crychic/internal/msc"
 	"crychic/internal/netproxy"
 )
 
@@ -114,6 +115,8 @@ type ServerSoftware struct {
 type ServerVersions struct {
 	Spec             []string
 	UnstableFeatures []string
+	// SlidingSync says whether hicli syncs with MSC4186 on this server.
+	SlidingSync bool
 }
 
 type ServerRoomVersion struct {
@@ -612,7 +615,7 @@ func serverVersionsFrom(resp *mautrix.RespVersions) *ServerVersions {
 		}
 		return 0
 	})
-	out := &ServerVersions{Spec: make([]string, 0, len(spec))}
+	out := &ServerVersions{Spec: make([]string, 0, len(spec)), SlidingSync: resp.Supports(msc.SlidingSyncFeature)}
 	for _, v := range spec {
 		out.Spec = append(out.Spec, v.String())
 	}

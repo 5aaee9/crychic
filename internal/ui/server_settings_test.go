@@ -17,7 +17,6 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/matrix"
-	"crychic/internal/msc"
 	"crychic/internal/state"
 )
 
@@ -159,7 +158,7 @@ func TestServerSettingsFindings(t *testing.T) {
 			Endpoints:     []matrix.ServerEndpoint{{Path: "/_matrix/client/versions", Status: 200, Body: versions}},
 		}
 		if healthy.Load() {
-			info.Versions.UnstableFeatures = []string{msc.SlidingSyncFeature.UnstableFlag}
+			info.Versions.SlidingSync = true
 			info.RTC = matrix.ServerRTC{Support: matrix.RTCSupport{API: matrix.RTCStable}}
 		}
 		return info, nil

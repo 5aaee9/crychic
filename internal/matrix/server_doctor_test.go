@@ -6,12 +6,9 @@ package matrix
 import (
 	"slices"
 	"testing"
-
-	"crychic/internal/msc"
 )
 
 func TestDiagnoseServer(t *testing.T) {
-	sliding := []string{msc.SlidingSyncFeature.UnstableFlag}
 	endpoints := []ServerEndpoint{
 		{Path: "/_matrix/client/versions"},
 		{Path: "/_matrix/client/v3/capabilities"},
@@ -33,7 +30,7 @@ func TestDiagnoseServer(t *testing.T) {
 	}{
 		{
 			name: "healthy",
-			info: ServerInfo{Versions: &ServerVersions{UnstableFeatures: sliding}, Capabilities: &ServerCapabilityInfo{}, RTC: healthyRTC, Endpoints: endpoints},
+			info: ServerInfo{Versions: &ServerVersions{SlidingSync: true}, Capabilities: &ServerCapabilityInfo{}, RTC: healthyRTC, Endpoints: endpoints},
 		},
 		{
 			name: "unanswered parts prove nothing",
@@ -51,7 +48,7 @@ func TestDiagnoseServer(t *testing.T) {
 		{
 			name: "calls degraded, unavailable first",
 			info: ServerInfo{
-				Versions:     &ServerVersions{UnstableFeatures: sliding},
+				Versions:     &ServerVersions{SlidingSync: true},
 				Capabilities: &ServerCapabilityInfo{},
 				RTC: ServerRTC{
 					Support:      RTCSupport{API: RTCUnstable, Missing: []RTCFeature{RTCFeatureStickyEvents, RTCFeatureDelayedEvents}},
@@ -65,7 +62,7 @@ func TestDiagnoseServer(t *testing.T) {
 			name: "remote skips account-only checks",
 			info: ServerInfo{
 				Remote:   true,
-				Versions: &ServerVersions{UnstableFeatures: sliding},
+				Versions: &ServerVersions{SlidingSync: true},
 				RTC:      ServerRTC{Support: RTCSupport{API: RTCStable, Missing: []RTCFeature{RTCFeatureDelayedEvents}}},
 			},
 		},

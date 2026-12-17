@@ -6,8 +6,6 @@ package matrix
 import (
 	"slices"
 	"strings"
-
-	"crychic/internal/msc"
 )
 
 // ServerFeature is a Crychic feature a server problem affects.
@@ -82,7 +80,7 @@ func DiagnoseServer(info *ServerInfo) []ServerFinding {
 				add(ServerFeatureCalls, ServerFindingDegraded, CauseNoDelayedEvents, info.endpointIndex("/capabilities"))
 			}
 		}
-		if !slices.Contains(info.Versions.UnstableFeatures, msc.SlidingSyncFeature.UnstableFlag) {
+		if !info.Versions.SlidingSync {
 			add(ServerFeatureSync, ServerFindingDegraded, CauseNoSlidingSync, versionsEP)
 		}
 	}
