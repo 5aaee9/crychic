@@ -327,6 +327,9 @@ loginDeviceCodeDesc: 掃描二維碼，或開啟連結並輸入驗證碼。
 loginDeviceCodeQRLabel: 登入二維碼
 loginCopyCode: 複製驗證碼
 loginCopiedCode: 已複製驗證碼
+loginUseToken: 使用登入碼
+loginTokenEntryDesc: 在已登入的裝置上取得登入碼，然後在這裡輸入。
+loginTokenLabel: 登入碼
 loginOpenInBrowser: 在瀏覽器中開啟
 loginWaitingApproval: 等待確認
 loginOpenOnThisDevice: 在當前裝置開啟
@@ -1245,6 +1248,9 @@ errRegisterTokenRequired: 請輸入註冊令牌。
 errRegisterNoSupportedFlow: 此主伺服器需要無法在此完成的註冊步驟。
 errLoginTokenUnavailable: 此賬號無法建立登入碼。
 errLoginTokenRateLimited: 請求登入碼過於頻繁，請稍後重試。
+errLoginTokenInvalid: 登入碼有誤、已使用或已過期。
+errLoginTokenEmpty: 請輸入登入碼。
+errLoginTokenUnsupported: 此主伺服器不支援登入碼。
 errNotLoggedIn: 尚未登入
 errUploadTooLarge: "檔案過大（{size}），上限為 {limit}"
 errMediaTooLarge: 超過媒體快取上限

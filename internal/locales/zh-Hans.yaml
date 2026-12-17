@@ -327,6 +327,9 @@ loginDeviceCodeDesc: 扫描二维码，或打开链接并输入验证码。
 loginDeviceCodeQRLabel: 登录二维码
 loginCopyCode: 复制验证码
 loginCopiedCode: 已复制验证码
+loginUseToken: 使用登录码
+loginTokenEntryDesc: 在已登录的设备上获取登录码，然后在这里输入。
+loginTokenLabel: 登录码
 loginOpenInBrowser: 在浏览器中打开
 loginWaitingApproval: 等待确认
 loginOpenOnThisDevice: 在当前设备打开
@@ -1245,6 +1248,9 @@ errRegisterTokenRequired: 请输入注册令牌。
 errRegisterNoSupportedFlow: 此主服务器需要无法在此完成的注册步骤。
 errLoginTokenUnavailable: 此账号无法创建登录码。
 errLoginTokenRateLimited: 请求登录码过于频繁，请稍后重试。
+errLoginTokenInvalid: 登录码有误、已使用或已过期。
+errLoginTokenEmpty: 请输入登录码。
+errLoginTokenUnsupported: 此主服务器不支持登录码。
 errNotLoggedIn: 尚未登录
 errUploadTooLarge: "文件过大（{size}），上限为 {limit}"
 errMediaTooLarge: 超过媒体缓存上限

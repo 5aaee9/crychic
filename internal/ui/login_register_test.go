@@ -27,6 +27,7 @@ type fakeLoginAuth struct {
 	availFn    func(ctx context.Context, homeserverURL, username string) error
 	registerFn func(ctx context.Context, req matrix.RegisterRequest) error
 	regBrowser func(ctx context.Context, info *matrix.LoginInfo, copyFn func(string) matrix.AuthCallbackCopy, openURL func(string)) error
+	tokenFn    func(ctx context.Context, info *matrix.LoginInfo, token string) error
 
 	availCalls    []string
 	registerCalls []matrix.RegisterRequest
@@ -48,6 +49,13 @@ func (f *fakeLoginAuth) LoginBrowser(context.Context, *matrix.LoginInfo, func(st
 }
 
 func (f *fakeLoginAuth) LoginDeviceCode(context.Context, *matrix.LoginInfo, func(matrix.DeviceCode)) error {
+	return nil
+}
+
+func (f *fakeLoginAuth) LoginWithToken(ctx context.Context, info *matrix.LoginInfo, token string) error {
+	if f.tokenFn != nil {
+		return f.tokenFn(ctx, info, token)
+	}
 	return nil
 }
 

@@ -29,6 +29,7 @@ type loginAuthService interface {
 	Login(ctx context.Context, homeserver, username, password string) error
 	LoginBrowser(ctx context.Context, info *matrix.LoginInfo, copyFn func(acceptLang string) matrix.AuthCallbackCopy, openURL func(string)) error
 	LoginDeviceCode(ctx context.Context, info *matrix.LoginInfo, onCode func(matrix.DeviceCode)) error
+	LoginWithToken(ctx context.Context, info *matrix.LoginInfo, token string) error
 	RegisterBrowser(ctx context.Context, info *matrix.LoginInfo, copyFn func(acceptLang string) matrix.AuthCallbackCopy, openURL func(string)) error
 	CheckUsernameAvailable(ctx context.Context, homeserverURL, username string) error
 	Register(ctx context.Context, req matrix.RegisterRequest) error

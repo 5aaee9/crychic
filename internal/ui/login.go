@@ -48,6 +48,8 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 	waitingDevice := core.NewSignal(cx, false)
 	deviceCode := core.NewSignal[*matrix.DeviceCode](cx, nil)
 	registerMode := core.NewSignal(cx, false)
+	tokenMode := core.NewSignal(cx, false)
+	loginCode := core.NewSignal(cx, "")
 	errMsg := core.NewSignal(cx, "")
 	reg := newRegisterController(cx, a, loginInfo, registerMode, busy, errMsg)
 
@@ -88,6 +90,8 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 					return
 				}
 				registerMode.Set(false)
+				tokenMode.Set(false)
+				loginCode.Set("")
 				reg.reset()
 				loginInfo.Set(info)
 				if info.PrefillUser != "" {
@@ -242,6 +246,37 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 		}()
 	}
 
+	doTokenLogin := func() {
+		info := loginInfo.Get()
+		svc := a.loginAuthService()
+		if info == nil || busy.Get() || isWaiting() || svc == nil {
+			return
+		}
+		code := strings.TrimSpace(loginCode.Get())
+		if code == "" {
+			errMsg.Set(locales.ErrLoginTokenEmpty(cx))
+			return
+		}
+		busy.Set(true)
+		errMsg.Set("")
+		go func() {
+			err := svc.LoginWithToken(context.Background(), info, code)
+			cx.Post(func() {
+				busy.Set(false)
+				if err != nil {
+					errMsg.Set(a.inlineMatrixError(locales.For(cx), err))
+					return
+				}
+				if a.prefsStore != nil {
+					a.prefsStore.Update(func(p *config.Preferences) {
+						p.LastHomeserver = info.HomeserverURL
+					})
+				}
+				a.showToast(locales.LoginSignedIn(cx))
+			})
+		}()
+	}
+
 	doVerify := func() {
 		svc := a.loginAuthService()
 		if busy.Get() || svc == nil {
@@ -345,9 +380,17 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 												registerMode.Set(false)
 												return
 											}
+											if info := loginInfo.Get(); info != nil && tokenMode.Get() && !info.LoginTokenOnly() {
+												tokenMode.Set(false)
+												loginCode.Set("")
+												errMsg.Set("")
+												return
+											}
 											if loginInfo.Get() != nil {
 												stopLoginWait()
 												reg.reset()
+												tokenMode.Set(false)
+												loginCode.Set("")
 												loginInfo.Set(nil)
 												return
 											}
@@ -628,6 +671,14 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 													},
 												})
 
+												if tokenMode.Get() || info.LoginTokenOnly() {
+													children = append(children, a.loginTokenEntry(cx, loginCode, busy.Get, doTokenLogin))
+													return core.View{
+														Style:    core.Style{Gap: 18},
+														Children: children,
+													}
+												}
+
 												if info.SupportsBrowser() {
 													methods := []core.Node{
 														a.loginMethodButton(func() string { return locales.LoginContinueInBrowser(cx) }, func() string { return locales.LoginWaitingForBrowser(cx) }, waitingBrowser.Get, adwButtonSuggested, doBrowserLogin),
@@ -698,6 +749,22 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 															},
 														},
 													)
+												}
+
+												if info.SupportsLoginToken {
+													children = append(children, core.View{
+														Style: core.Style{AlignItems: core.AlignCenter},
+														Children: []core.Node{
+															withTestID(
+																a.adwCompactButton(cx, func() string { return locales.LoginUseToken(cx) }, adwButtonFlat, func() {
+																	stopLoginWait()
+																	errMsg.Set("")
+																	tokenMode.Set(true)
+																}),
+																"login-use-token",
+															),
+														},
+													})
 												}
 
 												if info.SupportsRegistration() {

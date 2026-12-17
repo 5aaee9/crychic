@@ -439,6 +439,9 @@ loginDeviceCodeDesc: Scan the code, or open the link and enter the code.
 loginDeviceCodeQRLabel: Login code
 loginCopyCode: Copy code
 loginCopiedCode: Copied code
+loginUseToken: Use a Login Code
+loginTokenEntryDesc: On a device where you're already logged in, get a login code and enter it here.
+loginTokenLabel: Login Code
 loginOpenInBrowser: Open in browser
 loginWaitingApproval: Waiting for approval
 loginOpenOnThisDevice: Open on This Device
@@ -1403,6 +1406,9 @@ errRegisterTokenRequired: Enter a registration token.
 errRegisterNoSupportedFlow: This homeserver requires a registration step that cannot be completed here.
 errLoginTokenUnavailable: This account cannot create login codes.
 errLoginTokenRateLimited: Too many codes requested. Try again later.
+errLoginTokenInvalid: This code is wrong, already used, or expired.
+errLoginTokenEmpty: Enter the login code.
+errLoginTokenUnsupported: This homeserver does not accept login codes.
 errNotLoggedIn: Not logged in
 errUploadTooLarge: "File is {size}, over the {limit} upload limit"
 errMediaTooLarge: Larger than the media cache limit

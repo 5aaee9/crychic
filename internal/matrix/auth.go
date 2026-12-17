@@ -48,6 +48,12 @@ func (l *LoginInfo) SupportsBrowser() bool {
 	return l != nil && (l.SupportsOAuth || l.SupportsSSO)
 }
 
+// LoginTokenOnly reports whether a code from another device is the only way
+// this server offers to log in.
+func (l *LoginInfo) LoginTokenOnly() bool {
+	return l != nil && l.SupportsLoginToken && !l.SupportsPassword && !l.SupportsBrowser()
+}
+
 // SupportsRegistration reports whether the server allows creating a new account
 // via OAuth 2.0 (prompt=create) or /_matrix/client/v3/register.
 func (l *LoginInfo) SupportsRegistration() bool {
