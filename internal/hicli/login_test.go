@@ -10,7 +10,9 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/liustack/sqlite"
 	"github.com/rs/zerolog"
@@ -93,5 +95,65 @@ func TestCompleteRegisterResolvesMissingDeviceID(t *testing.T) {
 		AccessToken: "tok2",
 	}); err == nil {
 		t.Fatal("expected error when already logged in")
+	}
+}
+
+func TestGuestLoadAndSync(t *testing.T) {
+	var count atomic.Int32
+	denied := make(chan struct{}, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/_matrix/client/versions":
+			w.Write([]byte(`{"versions":["v1.1","v1.11"],"unstable_features":{"org.matrix.simplified_msc3575":true}}`))
+		case "/_matrix/client/v3/account/whoami":
+			http.NotFound(w, r)
+		case "/_matrix/client/v3/user/@guest:test/filter":
+			w.Write([]byte(`{"filter_id":"1"}`))
+		case "/_matrix/client/v3/sync":
+			if count.Add(1) == 1 {
+				w.Write([]byte(`{"next_batch":"s1","device_lists":{"changed":["@a:test"]},"to_device":{"events":[{"type":"m.room.encrypted","content":{}}]}}`))
+				return
+			}
+			w.WriteHeader(403)
+			w.Write([]byte(`{"errcode":"M_GUEST_ACCESS_FORBIDDEN"}`))
+			select {
+			case denied <- struct{}{}:
+			default:
+			}
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	h := newUnauthenticatedTestClient(t)
+	ctx := t.Context()
+	if err := h.CompleteGuestRegister(ctx, srv.URL, &mautrix.RespRegister{UserID: "@guest:test", AccessToken: "guest"}); err != nil {
+		t.Fatal(err)
+	}
+	h.Account = nil
+	h.Client.ClearCredentials()
+	h.VerificationState.IsVerified = false
+	h.Crypto = nil
+	if err := h.Load(ctx, "@guest:test"); err != nil {
+		t.Fatal(err)
+	}
+	if !h.IsGuest() || !h.VerificationState.IsVerified || h.useSlidingSync() || h.Client.AccessToken != "guest" {
+		t.Fatal("guest not restored")
+	}
+	if err := h.Start(ctx); err != nil {
+		t.Fatal(err)
+	}
+	defer h.PauseSync()
+	select {
+	case <-denied:
+	case <-time.After(4 * time.Second):
+		t.Fatal("no incremental sync")
+	}
+	for deadline := time.Now().Add(time.Second); h.IsSyncing() && time.Now().Before(deadline); {
+		time.Sleep(time.Millisecond)
+	}
+	if h.IsSyncing() || count.Load() != 2 || !h.IsGuest() {
+		t.Fatal("guest sync did not stop cleanly")
 	}
 }

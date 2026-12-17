@@ -19,6 +19,7 @@ import (
 	"maunium.net/go/mautrix/oauth"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/hicli/jsoncmd"
 )
 
 var DefaultInitialDeviceDisplayName = "mautrix hiclient"
@@ -157,6 +158,13 @@ func (h *HiClient) Login(ctx context.Context, req *mautrix.ReqLogin) error {
 // CompleteRegister stores the credentials returned by /_matrix/client/v3/register
 // and runs the same post-login initialization as Login.
 func (h *HiClient) CompleteRegister(ctx context.Context, homeserverURL string, resp *mautrix.RespRegister) error {
+	return h.completeRegistration(ctx, homeserverURL, resp, false)
+}
+func (h *HiClient) IsGuest() bool { return h != nil && h.Account != nil && h.Account.IsGuest }
+func (h *HiClient) CompleteGuestRegister(ctx context.Context, homeserverURL string, resp *mautrix.RespRegister) error {
+	return h.completeRegistration(ctx, homeserverURL, resp, true)
+}
+func (h *HiClient) completeRegistration(ctx context.Context, homeserverURL string, resp *mautrix.RespRegister, guest bool) error {
 	h.loginLock.Lock()
 	defer h.loginLock.Unlock()
 	if h.IsLoggedIn() {
@@ -171,19 +179,45 @@ func (h *HiClient) CompleteRegister(ctx context.Context, homeserverURL string, r
 	if err := h.CheckServerVersions(ctx); err != nil {
 		return err
 	}
+	return h.finishRegistration(ctx, resp, guest)
+}
+func (h *HiClient) CompleteGuestUpgrade(ctx context.Context, resp *mautrix.RespRegister) error {
+	h.loginLock.Lock()
+	defer h.loginLock.Unlock()
+	if !h.IsGuest() {
+		return fmt.Errorf("not a guest account")
+	}
+	if resp == nil || resp.UserID == "" || resp.AccessToken == "" {
+		return fmt.Errorf("incomplete registration response")
+	}
+	old := h.Account
+	h.PauseSync()
+	h.syncLock.Lock()
+	defer h.syncLock.Unlock()
+	err := h.finishRegistration(ctx, resp, false)
+	if h.Account == old {
+		h.Client.SetCredentials(old.UserID, old.AccessToken)
+		h.Client.DeviceID = old.DeviceID
+	}
+	h.ResumeSync()
+	return err
+}
+func (h *HiClient) finishRegistration(ctx context.Context, resp *mautrix.RespRegister, guest bool) error {
 	h.Client.SetCredentials(resp.UserID, resp.AccessToken)
 	deviceID := resp.DeviceID
 	if deviceID == "" {
 		whoami, err := h.Client.Whoami(ctx)
-		if err != nil {
+		if err != nil && !guest {
 			h.Client.ClearCredentials()
 			return fmt.Errorf("whoami after register: %w", err)
 		}
-		if whoami == nil || whoami.DeviceID == "" {
+		if !guest && (whoami == nil || whoami.DeviceID == "") {
 			h.Client.ClearCredentials()
 			return fmt.Errorf("registration response missing device_id")
 		}
-		deviceID = whoami.DeviceID
+		if whoami != nil {
+			deviceID = whoami.DeviceID
+		}
 	}
 	h.Client.DeviceID = deviceID
 	acc := &database.Account{
@@ -196,13 +230,39 @@ func (h *HiClient) CompleteRegister(ctx context.Context, homeserverURL string, r
 	if resp.ExpiresInMS > 0 {
 		acc.Expiry = jsontime.UM(time.Now().Add(time.Duration(resp.ExpiresInMS) * time.Millisecond))
 	}
+	if guest {
+		acc.IsGuest = true
+		return h.postGuestLogin(ctx, acc)
+	}
+	if h.IsGuest() && h.Account.UserID == acc.UserID {
+		acc.NextBatch = h.Account.NextBatch
+	}
 	return h.postLogin(ctx, acc)
 }
-
-func (h *HiClient) postLogin(ctx context.Context, acc *database.Account) error {
+func (h *HiClient) postGuestLogin(ctx context.Context, acc *database.Account) error {
 	if err := h.DB.Account.Put(ctx, acc); err != nil {
+		h.Client.ClearCredentials()
 		return err
 	}
+	h.Account = acc
+	h.VerificationState = jsoncmd.VerificationState{IsVerified: true, StateChecked: true}
+	h.dispatchCurrentState()
+	return nil
+}
+func (h *HiClient) postLogin(ctx context.Context, acc *database.Account) error {
+	if h.IsGuest() && h.Account.UserID != acc.UserID {
+		if err := h.DB.DoTxn(ctx, nil, func(ctx context.Context) error {
+			if err := h.DB.Account.Put(ctx, acc); err != nil {
+				return err
+			}
+			return h.DB.Account.Delete(ctx, h.Account.UserID)
+		}); err != nil {
+			return err
+		}
+	} else if err := h.DB.Account.Put(ctx, acc); err != nil {
+		return err
+	}
+	h.VerificationState = jsoncmd.VerificationState{}
 	defer h.dispatchCurrentState()
 	h.Account = acc
 	h.Client.UserID = acc.UserID

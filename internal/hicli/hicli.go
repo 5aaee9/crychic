@@ -346,6 +346,10 @@ func (h *HiClient) Load(ctx context.Context, userID id.UserID) error {
 		if err != nil {
 			return err
 		}
+		if account.IsGuest {
+			h.VerificationState = jsoncmd.VerificationState{IsVerified: true, StateChecked: true}
+			return nil
+		}
 		err = h.Crypto.Load(ctx)
 		if err != nil {
 			return fmt.Errorf("failed to load olm machine: %w", err)
@@ -383,14 +387,19 @@ func (h *HiClient) Start(ctx context.Context) error {
 			return err
 		}
 
-		h.VerificationState, err = h.checkIsCurrentDeviceVerified(ctx, false)
-		if err != nil {
-			return err
+		if h.IsGuest() {
+			h.VerificationState = jsoncmd.VerificationState{IsVerified: true, StateChecked: true}
+		} else {
+			h.VerificationState, err = h.checkIsCurrentDeviceVerified(ctx, false)
+			if err != nil {
+				return err
+			}
+			h.VerificationState.StateChecked = true
+			zerolog.Ctx(ctx).Debug().
+				Any("verification_state", h.VerificationState).
+				Msg("Checked current device verification status")
+			go h.loadOwnProfile(ctx)
 		}
-		h.VerificationState.StateChecked = true
-		zerolog.Ctx(ctx).Debug().
-			Any("verification_state", h.VerificationState).
-			Msg("Checked current device verification status")
 
 		if h.VerificationState.IsVerified {
 			h.sendInitSyncToClients = false
@@ -398,7 +407,6 @@ func (h *HiClient) Start(ctx context.Context) error {
 		} else {
 			h.sendInitSyncToClients = true
 		}
-		go h.loadOwnProfile(ctx)
 	} else {
 		h.sendInitSyncToClients = true
 	}
@@ -408,6 +416,7 @@ func (h *HiClient) Start(ctx context.Context) error {
 }
 
 var ErrFailedToCheckServerVersions = errors.New("failed to check server versions")
+var MGuestAccessForbidden = mautrix.RespError{ErrCode: "M_GUEST_ACCESS_FORBIDDEN"}
 var ErrOutdatedServer = errors.New("homeserver is outdated")
 var MinimumSpecVersion = spec.Floor
 
@@ -518,12 +527,18 @@ func (h *HiClient) Sync() {
 	// or nothing (Retry now, finishing verification) would start it again.
 	// A newer Sync has already swapped in its own cancel func and keeps it.
 	defer h.cancelSyncCtx.CompareAndSwap(&cancel, nil)
-	go supervise.Loop(h.Log.WithContext(ctx), "key request queue", backoff.Background, h.RunRequestQueue)
-	go h.LoadPushRules(h.Log.WithContext(ctx))
+	if h.syncCryptoEnabled() {
+		go supervise.Loop(h.Log.WithContext(ctx), "key request queue", backoff.Background, h.RunRequestQueue)
+		go h.LoadPushRules(h.Log.WithContext(ctx))
+	}
 	ctx = log.WithContext(ctx)
 	log.Info().Msg("Starting syncing")
 	err := h.runSync(ctx)
 	if err != nil && ctx.Err() == nil {
+		if h.IsGuest() && errors.Is(err, MGuestAccessForbidden) {
+			h.SyncStatus.Store(syncWaiting)
+			return
+		}
 		h.markSyncErrored(err, true)
 		log.Err(err).Msg("Fatal error in syncer")
 		if (errors.Is(err, mautrix.MUnknownToken) || errors.Is(err, mautrix.ErrOAuthInvalidGrant)) && h.LogoutFunc != nil {

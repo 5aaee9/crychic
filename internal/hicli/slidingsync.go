@@ -86,6 +86,9 @@ var slidingLazyWildcardState = func() []slidingsync.StateMatcher {
 }()
 
 func (h *HiClient) useSlidingSync() bool {
+	if h.IsGuest() {
+		return false
+	}
 	return h.Client.SpecVersions.Supports(msc.SlidingSyncFeature)
 }
 

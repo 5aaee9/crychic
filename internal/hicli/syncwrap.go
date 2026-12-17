@@ -164,6 +164,9 @@ func busyRetryDelay(attempt int) time.Duration { return busyRetry.Delay(attempt)
 func (h *hiSyncer) OnFailedSync(_ *mautrix.RespSync, err error) (time.Duration, error) {
 	h.updatePresence()
 	c := h.HiClient
+	if c.IsGuest() && errors.Is(err, MGuestAccessForbidden) {
+		return 0, err
+	}
 	if errors.Is(err, mautrix.MUnknownToken) || errors.Is(err, mautrix.ErrOAuthInvalidGrant) {
 		if c.SyncHooks.Failed != nil {
 			c.SyncHooks.Failed(true)

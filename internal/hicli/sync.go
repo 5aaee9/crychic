@@ -82,6 +82,9 @@ func (h *HiClient) markSyncOK() {
 }
 
 func (h *HiClient) preProcessSyncResponse(ctx context.Context, resp *mautrix.RespSync) (hasEncrypted bool) {
+	if !h.syncCryptoEnabled() {
+		return false
+	}
 	log := zerolog.Ctx(ctx)
 	listenToDevice := h.ToDeviceInSync.Load()
 	var syncTD []*jsoncmd.SyncToDevice
@@ -149,7 +152,11 @@ func (h *HiClient) preProcessSyncResponse(ctx context.Context, resp *mautrix.Res
 	return
 }
 
+func (h *HiClient) syncCryptoEnabled() bool { return !h.IsGuest() && h.Crypto != nil }
 func (h *HiClient) maybeDiscardOutboundSession(ctx context.Context, newMembership event.Membership, evt *event.Event) bool {
+	if !h.syncCryptoEnabled() {
+		return false
+	}
 	var prevMembership event.Membership = "unknown"
 	if evt.Unsigned.PrevContent != nil {
 		prevMembership = event.Membership(gjson.GetBytes(evt.Unsigned.PrevContent.VeryRaw, "membership").Str)
@@ -188,11 +195,13 @@ func (h *HiClient) maybeDiscardOutboundSession(ctx context.Context, newMembershi
 }
 
 func (h *HiClient) postProcessSyncResponse(ctx context.Context, resp *mautrix.RespSync, since string) {
-	h.Crypto.HandleOTKCounts(ctx, &resp.DeviceOTKCount)
-	go h.asyncPostProcessSyncResponse(ctx, resp)
 	syncCtx, ok := ctx.Value(syncContextKey).(*syncContext)
-	if !ok || syncCtx.shouldWakeupRequestQueue {
-		h.WakeupRequestQueue()
+	if h.syncCryptoEnabled() {
+		h.Crypto.HandleOTKCounts(ctx, &resp.DeviceOTKCount)
+		go h.asyncPostProcessSyncResponse(ctx, resp)
+		if !ok || syncCtx.shouldWakeupRequestQueue {
+			h.WakeupRequestQueue()
+		}
 	}
 	if !h.firstSyncReceived {
 		h.firstSyncReceived = true
@@ -266,7 +275,7 @@ func (h *HiClient) asyncPostProcessSyncResponse(ctx context.Context, resp *mautr
 
 func (h *HiClient) processSyncResponse(ctx context.Context, resp *mautrix.RespSync, since string, meta *slidingSyncMeta) error {
 	syncCtx, _ := ctx.Value(syncContextKey).(*syncContext)
-	if len(resp.DeviceLists.Changed) > 0 {
+	if h.syncCryptoEnabled() && len(resp.DeviceLists.Changed) > 0 {
 		zerolog.Ctx(ctx).Debug().
 			Array("users", exzerolog.ArrayOfStringers(resp.DeviceLists.Changed)).
 			Msg("Marking changed device lists for tracked users as outdated")
@@ -538,9 +547,11 @@ func (h *HiClient) processSyncLeftRoom(ctx context.Context, roomID id.RoomID, ro
 	if err != nil {
 		return fmt.Errorf("failed to delete invited room: %w", err)
 	}
-	err = h.CryptoStore.RemoveOutboundGroupSession(ctx, roomID)
-	if err != nil {
-		return fmt.Errorf("failed to remove outbound group session: %w", err)
+	if h.syncCryptoEnabled() {
+		err = h.CryptoStore.RemoveOutboundGroupSession(ctx, roomID)
+		if err != nil {
+			return fmt.Errorf("failed to remove outbound group session: %w", err)
+		}
 	}
 	syncCtx, ok := ctx.Value(syncContextKey).(*syncContext)
 	if ok {
@@ -971,7 +982,7 @@ func (h *HiClient) processEvent(
 	}
 	var decryptionErr error
 	var decryptedMautrixEvt *event.Event
-	if evt.Type == event.EventEncrypted && (dbEvt.RedactedBy == "" || len(dbEvt.Content) > 2) {
+	if h.syncCryptoEnabled() && evt.Type == event.EventEncrypted && (dbEvt.RedactedBy == "" || len(dbEvt.Content) > 2) {
 		decryptedMautrixEvt, decryptionErr = h.decryptEventInto(ctx, evt, dbEvt)
 	} else if evt.Type == event.EventRedaction {
 		if evt.Redacts != "" && gjson.GetBytes(evt.Content.VeryRaw, "redacts").Str != evt.Redacts.String() {
