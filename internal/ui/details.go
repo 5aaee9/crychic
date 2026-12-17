@@ -5,7 +5,6 @@ package ui
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -16,7 +15,6 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
-	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -35,7 +33,9 @@ func (a *App) openDetailsPage(cx *core.Scope, roomID id.RoomID, page detailsPage
 		return
 	}
 	var details *matrix.RoomDetails
-	if a.matrix != nil {
+	if p := a.previewFor(roomID); p != nil {
+		details = p.details.GetUntracked()
+	} else if a.matrix != nil {
 		details = a.matrix.GetRoomDetails(context.Background(), roomID)
 	}
 	a.detailsData.Set(details)
@@ -84,8 +84,7 @@ func roomDetailsFromSpaceChild(ch state.SpaceChildRoom) *matrix.RoomDetails {
 	}
 }
 
-// openUnjoinedRoomDetails opens the immersive room details card for an
-// unjoined room whose metadata is already known (e.g. from space hierarchy).
+// Spaces have no message timeline and open directly in details.
 func (a *App) openUnjoinedRoomDetails(cx *core.Scope, ch state.SpaceChildRoom) {
 	if a.detailsRoom == nil {
 		return
@@ -101,38 +100,40 @@ func (a *App) openUnjoinedRoomDetails(cx *core.Scope, ch state.SpaceChildRoom) {
 	a.detailsData.Set(d)
 	a.detailsPage.Set(detailsPageMain)
 	a.detailsRoom.Set(key)
-	if matrix.JoinRuleAllowsKnock(d.JoinRule) {
-		a.loadUnjoinedMembership(cx, key, d.JoinTarget, d.JoinVia)
+	if d.Membership == "" && matrix.JoinRuleAllowsKnock(d.JoinRule) {
+		a.loadUnjoinedMembership(key, d.JoinTarget, d.JoinVia)
 	}
 }
 
 // loadUnjoinedMembership fills in the user's own membership of the unjoined
 // room shown under key, so a pending request to join shows as such. Space
 // hierarchy metadata does not carry it.
-func (a *App) loadUnjoinedMembership(cx *core.Scope, key id.RoomID, target string, via []string) {
-	if a.matrix == nil || cx == nil {
+func (a *App) loadUnjoinedMembership(key id.RoomID, target string, via []string) {
+	get := a.roomSummaryFunc()
+	if get == nil {
 		return
 	}
-	via = slices.Clone(via)
-	svc := a.matrix
+	p := a.previewFor(key)
+	original := a.detailsData.GetUntracked()
+	if p != nil {
+		original = p.details.GetUntracked()
+	}
 	go func() {
-		reqCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		summary, err := svc.GetRoomSummary(reqCtx, target, via)
+		summary, err := get(ctx, target, via)
 		if err != nil || summary == nil || summary.Membership == "" {
 			return
 		}
-		cx.Post(func() {
-			cur := a.detailsData.GetUntracked()
-			if a.detailsRoom.GetUntracked() != key || cur == nil || !cur.Unjoined {
+		a.postToRoot(func(*core.Scope) {
+			if p != nil {
+				if p.ctx.Err() != nil || p.details.GetUntracked() != original || p.join.busy.GetUntracked() {
+					return
+				}
+			} else if a.detailsData.GetUntracked() != original {
 				return
 			}
-			next := *cur
-			next.Membership = summary.Membership
-			if next.ID == "" {
-				next.ID = summary.ID
-			}
-			a.detailsData.Set(&next)
+			a.setUnjoinedMembership(key, summary.ID, summary.Membership)
 		})
 	}()
 }
@@ -140,81 +141,22 @@ func (a *App) loadUnjoinedMembership(cx *core.Scope, key id.RoomID, target strin
 // setUnjoinedMembership records the user's own membership of the unjoined
 // room shown under key after they knocked on it or withdrew the request.
 func (a *App) setUnjoinedMembership(key, roomID id.RoomID, membership event.Membership) {
-	cur := a.detailsData.GetUntracked()
-	if a.detailsRoom.GetUntracked() != key || cur == nil || !cur.Unjoined {
+	data := a.detailsData
+	if p := a.previewFor(key); p != nil {
+		data = p.details
+	} else if a.detailsRoom.GetUntracked() != key {
+		return
+	}
+	cur := data.GetUntracked()
+	if cur == nil || !cur.Unjoined {
 		return
 	}
 	next := *cur
 	next.Membership = membership
-	if next.ID == "" {
+	if roomID != "" {
 		next.ID = roomID
 	}
-	a.detailsData.Set(&next)
-}
-
-// openUnjoinedDetails opens the immersive room details card for an unjoined
-// room or space referenced by room ID or alias (e.g. from a pill). If cached
-// space hierarchy metadata exists it renders immediately; otherwise it shows
-// what is known and enriches in place via GetRoomSummary.
-func (a *App) openUnjoinedDetails(cx *core.Scope, target string, via []string) {
-	target = strings.TrimSpace(target)
-	if target == "" || a.detailsRoom == nil {
-		return
-	}
-	if a.store != nil {
-		if ch, ok := a.store.FindSpaceChildRoom(target); ok {
-			if len(ch.Via) == 0 && len(via) > 0 {
-				ch.Via = via
-			}
-			a.openUnjoinedRoomDetails(cx, ch)
-			return
-		}
-	}
-	var roomID id.RoomID
-	var alias id.RoomAlias
-	if strings.HasPrefix(target, "!") {
-		roomID = id.RoomID(target)
-	} else if strings.HasPrefix(target, "#") {
-		alias = id.RoomAlias(target)
-	}
-	d := roomDetailsFromSpaceChild(state.SpaceChildRoom{
-		ID:             roomID,
-		CanonicalAlias: alias,
-		Name:           target,
-		Abbr:           state.AbbrFor(target),
-		ColorIndex:     state.ColorIndexFor(target),
-		Via:            via,
-	})
-	key := id.RoomID(target)
-	a.detailsData.Set(d)
-	a.detailsPage.Set(detailsPageMain)
-	a.detailsRoom.Set(key)
-
-	getSummary := a.roomSummaryFunc()
-	if getSummary == nil || cx == nil {
-		return
-	}
-	go func() {
-		reqCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		summary, err := getSummary(reqCtx, target, via)
-		if err != nil || summary == nil {
-			return
-		}
-		cx.Post(func() {
-			if a.detailsRoom.GetUntracked() != key {
-				return
-			}
-			next := roomDetailsFromSpaceChild(*summary)
-			if next.JoinTarget == "" {
-				next.JoinTarget = target
-			}
-			if len(next.JoinVia) == 0 {
-				next.JoinVia = slices.Clone(via)
-			}
-			a.detailsData.Set(next)
-		})
-	}()
+	data.Set(&next)
 }
 
 func (a *App) roomSummaryFunc() func(context.Context, string, []string) (*state.SpaceChildRoom, error) {
@@ -261,21 +203,23 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 	// dialogCx outlives the body, which rebuilds whenever the shown details
 	// change, so work started from the body that must outlast it posts here.
 	dialogCx := cx
-	joining := core.NewSignal(cx, false)
 	rejoining := core.NewSignal(cx, false)
-	// knockOnly is set once joining a knock_restricted room was refused, so
-	// the user can ask to join instead.
-	knockOnly := core.NewSignal(cx, false)
-	knockReason := core.NewSignal(cx, "")
-	withdrawing := core.NewSignal(cx, false)
+	dialogJoin := core.NewSignal(cx, newRoomJoin(cx))
+	joinState := func() *roomJoin {
+		if p := a.previewFor(a.detailsRoom.Get()); p != nil {
+			return p.join
+		}
+		return dialogJoin.Get()
+	}
 	ps := newProfileScroll(cx)
 	// dmBanner is the other person's profile banner in a one-to-one DM.
 	dmBanner := core.NewSignal[id.ContentURIString](cx, "")
-	// history reads the messages of an unjoined room that anyone may read.
-	history := a.newHistoryPreviewController(cx)
 	var scrollRef core.Ref
 
 	getDetails := func() *matrix.RoomDetails {
+		if p := a.previewFor(a.detailsRoom.Get()); p != nil {
+			return p.details.Get()
+		}
 		return a.detailsData.Get()
 	}
 
@@ -321,11 +265,8 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 	cx.Effect(func() {
 		_ = a.detailsRoom.Get()
 		ps.reset()
-		joining.Set(false)
 		rejoining.Set(false)
-		knockOnly.Set(false)
-		knockReason.Set("")
-		withdrawing.Set(false)
+		dialogJoin.Set(newRoomJoin(cx))
 	})
 	cx.Effect(func() {
 		_ = a.detailsPage.Get()
@@ -356,19 +297,6 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 		}()
 	})
 
-	// knockPending reports whether the user's request to join d waits for an
-	// answer.
-	knockPending := func(d *matrix.RoomDetails) bool {
-		return d != nil && d.Unjoined && d.Membership == event.MembershipKnock
-	}
-	// knockMode reports whether d takes a request to join instead of a join.
-	knockMode := func(d *matrix.RoomDetails) bool {
-		if d == nil || !d.Unjoined || d.Membership == event.MembershipInvite || knockPending(d) {
-			return false
-		}
-		return d.JoinRule == event.JoinRuleKnock || (d.JoinRule == event.JoinRuleKnockRestricted && knockOnly.Get())
-	}
-
 	refreshDetails := func() {
 		if a.matrix == nil {
 			return
@@ -387,127 +315,10 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 	}
 
 	closePopup := func() {
-		joining.Set(false)
 		rejoining.Set(false)
-		withdrawing.Set(false)
 		ps.reset()
 		a.detailsPage.Set(detailsPageMain)
 		a.detailsRoom.Set("")
-	}
-
-	joinTarget := func(d *matrix.RoomDetails) string {
-		if d.JoinTarget != "" {
-			return d.JoinTarget
-		}
-		if d.CanonicalAlias != "" {
-			return string(d.CanonicalAlias)
-		}
-		return string(d.ID)
-	}
-
-	doKnock := func() {
-		d := getDetails()
-		if !knockMode(d) || a.matrix == nil || joining.Get() {
-			return
-		}
-		target := joinTarget(d)
-		if target == "" {
-			return
-		}
-		via := slices.Clone(d.JoinVia)
-		key := a.detailsRoom.Get()
-		displayName := d.Name
-		if displayName == "" {
-			displayName = target
-		}
-		reason := knockReason.Get()
-		joining.Set(true)
-		svc := a.matrix
-		go func() {
-			rid, err := svc.KnockRoom(context.Background(), target, via, reason)
-			cx.Post(func() {
-				joining.Set(false)
-				if err != nil {
-					a.showErrorToast(err, formatMatrixError(locales.For(cx), err))
-					return
-				}
-				knockReason.Set("")
-				a.setUnjoinedMembership(key, rid, event.MembershipKnock)
-				a.showToast(locales.DetailsKnockSentToast(cx, displayName))
-			})
-		}()
-	}
-
-	doWithdrawKnock := func() {
-		d := getDetails()
-		if !knockPending(d) || d.ID == "" || a.matrix == nil || withdrawing.Get() {
-			return
-		}
-		rid := d.ID
-		key := a.detailsRoom.Get()
-		displayName := d.Name
-		withdrawing.Set(true)
-		svc := a.matrix
-		go func() {
-			err := svc.WithdrawKnock(context.Background(), rid)
-			cx.Post(func() {
-				withdrawing.Set(false)
-				if err != nil {
-					a.showErrorToast(err, locales.DetailsWithdrawKnockFailed(cx, formatMatrixError(locales.For(cx), err)))
-					return
-				}
-				a.setUnjoinedMembership(key, rid, event.MembershipLeave)
-				a.showToast(locales.DetailsKnockWithdrawn(cx, displayName))
-			})
-		}()
-	}
-
-	doJoin := func() {
-		d := getDetails()
-		if d == nil || !d.Unjoined || a.matrix == nil || joining.Get() {
-			return
-		}
-		if knockMode(d) {
-			doKnock()
-			return
-		}
-		target := joinTarget(d)
-		if target == "" {
-			return
-		}
-		knockRestricted := d.JoinRule == event.JoinRuleKnockRestricted
-		via := slices.Clone(d.JoinVia)
-		isSpace := d.IsSpace
-		displayName := d.Name
-		if displayName == "" {
-			displayName = target
-		}
-		joining.Set(true)
-		svc := a.matrix
-		go func() {
-			rid, err := svc.JoinRoom(context.Background(), target, via)
-			cx.Post(func() {
-				joining.Set(false)
-				if err != nil {
-					// knock_restricted lets in members of the allowed rooms;
-					// everyone else has to ask.
-					if knockRestricted && errors.Is(err, mautrix.MForbidden) {
-						knockOnly.Set(true)
-						a.showToast(locales.DetailsKnockNeeded(cx, displayName))
-						return
-					}
-					a.showErrorToast(err, formatMatrixError(locales.For(cx), err))
-					return
-				}
-				closePopup()
-				if isSpace {
-					a.navigateSpace(rid)
-				} else {
-					a.navigateRoom(rid)
-				}
-				a.showToast(locales.ModalJoinedTarget(cx, displayName))
-			})
-		}()
 	}
 
 	openLeave := func() {
@@ -535,42 +346,6 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 		}
 		name, _, _ := liveIdentity(d)
 		a.rejoinLeftRoom(cx, d.ID, name, d.IsSpace, rejoining, closePopup)
-	}
-
-	// joinAction joins an unjoined room, asks to join it, or withdraws the
-	// request; the messages page repeats it below the messages.
-	joinAction := core.Show{
-		When: func() bool {
-			d := getDetails()
-			return d != nil && d.Unjoined
-		},
-		Then: func(cx *core.Scope) core.Node {
-			return core.Show{
-				When: func() bool { return knockPending(getDetails()) },
-				Then: func(cx *core.Scope) core.Node {
-					return core.View{
-						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10},
-						Children: []core.Node{
-							core.Text{
-								ContentFunc: func() string { return locales.DetailsKnockSent(cx) },
-								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13, Color: a.roles().TextMuted}
-								},
-							},
-							a.adwCompactButtonBusy(cx, func() string { return locales.DetailsWithdrawKnock(cx) }, adwButtonRegular, nil, withdrawing.Get, doWithdrawKnock),
-						},
-					}
-				},
-				Else: func(cx *core.Scope) core.Node {
-					return a.adwCompactButtonBusy(cx, func() string {
-						if knockMode(getDetails()) {
-							return locales.DetailsRequestToJoin(cx)
-						}
-						return locales.ModalJoinButton(cx)
-					}, adwButtonSuggested, nil, joining.Get, doJoin)
-				},
-			}
-		},
 	}
 
 	// Actions sit right of the avatar, below the banner.
@@ -616,7 +391,10 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 				return a.adwCompactButtonBusy(cx, func() string { return locales.RoomRejoin(cx) }, adwButtonRegular, nil, rejoining.Get, doRejoin)
 			},
 		},
-		joinAction,
+		core.Show{
+			When: func() bool { d := getDetails(); return d != nil && d.Unjoined },
+			Then: func(cx *core.Scope) core.Node { return a.roomJoinButton(cx, joinState(), getDetails) },
+		},
 	}
 
 	return a.adwPopup(cx, adwPopupSpec{
@@ -911,21 +689,11 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 				}
 
 				// A request to join can carry a message for the moderators.
-				if knockMode(d) {
-					sections = append(sections, a.adwPreferencesGroupFunc(cx, nil, nil,
-						a.adwEntryRowFunc(cx,
-							func() string { return locales.DetailsKnockMessage(cx) },
-							func() string { return locales.DetailsKnockMessagePlaceholder(cx) },
-							knockReason, false, doKnock),
-					))
+				if d.Unjoined {
+					if j := joinState(); j.knockMode(d) {
+						sections = append(sections, a.knockEntry(cx, j, getDetails))
+					}
 				}
-
-				// An unjoined room whose history anyone may read shows its
-				// messages before the user decides to join.
-				if d.Unjoined && !d.IsSpace {
-					sections = append(sections, a.historyPreviewRow(cx, history))
-				}
-
 				if !d.IsSpace && !d.Unjoined && !isLeft {
 					sections = append(sections, a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsTabNotifications(cx) }, nil, a.adwRoomNotifyRows(cx, d.ID)...))
 					sections = append(sections, a.adwPreferencesGroupFunc(cx, nil, nil, a.roomMediaPreviewRow(cx, d.ID)))
@@ -1448,12 +1216,6 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						page = detailsPageMain
 					}
 					if page == detailsPageStickers && !hasStickersSubpage() {
-						page = detailsPageMain
-					}
-					if page == detailsPageHistory {
-						if h := history.state.Get(); d.Unjoined && h != nil && h.Phase == historyPreviewReady && len(h.Messages) > 0 {
-							return a.detailsSubpageWithFooter(cx, page, d.IsSpace, a.historyPreviewPage(cx, history), a.historyPreviewFooter(joinAction))
-						}
 						page = detailsPageMain
 					}
 					if content, ok := pages[page]; ok {

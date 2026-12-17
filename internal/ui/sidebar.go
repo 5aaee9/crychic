@@ -912,8 +912,8 @@ func (a *App) subSpaceHeader(cx *core.Scope, space func() state.Room, collapsed 
 }
 
 func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) core.Node {
-	openJoin := func() {
-		a.openUnjoinedRoomDetails(cx, item())
+	openPreview := func() {
+		a.openUnjoinedRoom(cx, item())
 	}
 	// Rows are keyed by room ID, so the room stays a space or not.
 	isSpace := core.Untracked(cx, func() bool { return item().IsSpace })
@@ -934,9 +934,14 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) 
 			}
 			return ""
 		}),
-		OnPress: func(core.PressEvent) { openJoin() },
+		OnPress: func(core.PressEvent) { openPreview() },
 		StyleFunc: func() core.Style {
+			bg := core.Transparent
+			if a.listSelectedRoom() == item().ID {
+				bg = a.roles().Active
+			}
 			return core.Style{
+				Background:   bg,
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
 				Gap:          9,
@@ -974,12 +979,12 @@ func (a *App) unjoinedRoomRow(cx *core.Scope, item func() state.SpaceChildRoom) 
 		core.Style{},
 		nil,
 		row,
-		a.adwContextMenuItemFunc(lucide.Plus, func() string {
+		a.adwContextMenuItemFunc(lucide.ArrowUpRight, func() string {
 			if isSpace {
-				return locales.SpaceJoin(cx)
+				return locales.SpaceOpen(cx)
 			}
-			return locales.RoomJoin(cx)
-		}, openJoin),
+			return locales.RoomOpen(cx)
+		}, openPreview),
 		a.adwContextMenuSeparator(),
 		core.Show{
 			When: func() bool { return item().CanonicalAlias != "" },

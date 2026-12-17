@@ -239,8 +239,6 @@ spaceMarkReadPartial: "有 {count} 个房间无法标为已读"
 spaceMarkReadFailed: "无法标为已读：{err}"
 roomOpen: 打开房间
 roomDetails: 房间详情
-roomJoin: 加入房间
-spaceJoin: 加入空间
 roomLeave: 离开房间
 roomCopyAddress: 复制地址
 roomCopiedAddress: 已复制地址
@@ -1944,13 +1942,12 @@ detailsKnockNeeded: "{target} 只接受加入请求"
 detailsWithdrawKnock: 撤回请求
 detailsKnockWithdrawn: "已撤回加入 {target} 的请求"
 detailsWithdrawKnockFailed: "无法撤回请求：{err}"
-detailsHistory: 消息
-detailsHistoryLoading: 正在加载消息…
-detailsHistoryMembersOnly: 只有成员能查看这里的消息
-detailsHistoryLoadFailed: 无法加载消息
-detailsHistoryEmpty: 没有可显示的消息
-detailsHistoryEarlier: 显示更早的消息
-detailsHistoryEarlierFailed: 无法加载更早的消息
+previewBannerNotJoined: 你尚未加入此房间
+previewHistoryLoading: 正在加载消息…
+previewHistoryMembersOnly: 只有成员能查看这里的消息
+previewHistoryLoadFailed: 无法加载消息
+previewHistoryEmpty: 没有可显示的消息
+previewHistoryRetryEarlier: 重新加载更早的消息
 modalSearchFailed: "搜索失败：{err}"
 modalSearchTabLocal: 本地
 modalSearchTabServer: 服务器
@@ -2027,7 +2024,6 @@ globalSearchPeopleFailed: "无法搜索用户：{err}"
 globalSearchPublic: 公开房间
 globalSearchNoPublic: 没有找到公开房间
 globalSearchPublicFailed: "无法加载公开房间：{err}"
-globalSearchJoinFailed: "无法加入 {room}：{err}"
 globalSearchModeAll: 全部
 globalSearchScopeCommands: 命令
 globalSearchRecent: 最近

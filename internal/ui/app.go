@@ -122,6 +122,7 @@ type App struct {
 	mobilePane                       *core.Signal[string] // "rooms" or "chat" (used when logical width < 720)
 	selectedSpace                    *core.Signal[id.RoomID]
 	selectedRoom                     *core.Signal[id.RoomID]
+	previewRoom                      *core.Signal[*roomPreview]
 	selectedInvite                   *core.Signal[id.RoomID] // invite shown in place of the selected room
 	rightPane                        *core.Signal[string]    // inline right sidebar: "", "members", "attachments", "thread", "threads"
 	rightPopup                       *core.Signal[string]    // explicit narrow-window popup: "", "members", "attachments"
@@ -519,7 +520,9 @@ func (a *App) windowTitle() string {
 			title = appTitle + " - " + inv.Name
 			return
 		}
-		if r := st.TimelineRoomLocked(roomID); r != nil && r.Name != "" {
+		if p := a.previewFor(roomID); p != nil {
+			title = appTitle + " - " + p.details.Get().Name
+		} else if r := st.TimelineRoomLocked(roomID); r != nil && r.Name != "" {
 			title = appTitle + " - " + r.Name
 		}
 	})
@@ -763,12 +766,20 @@ func (a *App) syncUIOnStateChange() {
 	}
 	if a.selectedRoom != nil {
 		if rid := a.selectedRoom.GetUntracked(); rid != "" {
+			preview := a.previewFor(rid)
+			if preview != nil && preview.details.GetUntracked().ID != "" {
+				rid = preview.details.GetUntracked().ID
+			}
 			var joined, left bool
 			a.store.WithRLock(func(st *state.Store) {
 				joined = st.Rooms[rid] != nil
 				left = st.LeftRooms[rid] != nil
 			})
 			switch {
+			case preview != nil:
+				if (joined || left) && a.selectedInvite.GetUntracked() == "" && a.pendingRoom.GetUntracked() == "" {
+					a.selectRoom(rid)
+				}
 			case !joined && !left:
 				a.cleanupForgottenRoomUI(rid)
 			case left:
@@ -821,11 +832,12 @@ func (a *App) deselectRoom() {
 	}
 	a.prof.Record(uiprof.ActorUser, "user.deselect_room", string(prev), nil)
 	a.closeThread()
-	if !a.isLeftRoom(prev) {
+	if !a.isReadOnlyRoom(prev) {
 		a.drafts[prev] = a.composer.text.Get()
 	}
 	a.chatView.SnapshotAndLeaveRoom(prev, "")
 	a.selectedRoom.Set("")
+	a.setPreview(nil)
 	a.composer.clearDraftTranslation()
 	a.composer.text.Set("")
 	a.composer.replyTo.Set(nil)
@@ -840,32 +852,38 @@ func (a *App) deselectRoom() {
 }
 
 func (a *App) selectRoom(roomID id.RoomID) {
+	a.showRoom(roomID, nil)
+}
+
+func (a *App) showRoom(roomID id.RoomID, preview *roomPreview) {
 	if roomID == "" {
 		return
 	}
 	a.cancelOpenRoom()
 	a.selectedInvite.Set("")
-	a.closeRoomNotification(roomID)
+	if preview == nil {
+		a.closeRoomNotification(roomID)
+	}
 	prev := a.selectedRoom.Get()
 	a.prof.Record(uiprof.ActorUser, "user.select_room", string(roomID), map[string]any{
 		"from_room": string(prev),
 		"to_room":   string(roomID),
 	})
-	if prev == roomID {
+	if prev == roomID && a.previewFor(prev) == preview {
 		if a.isCompact() {
 			a.mobilePane.Set("chat")
 		}
 		return
 	}
 	a.closeThread()
-	if prev != "" && !a.isLeftRoom(prev) {
+	if prev != "" && !a.isReadOnlyRoom(prev) {
 		a.drafts[prev] = a.composer.text.Get()
 	}
 	a.chatView.SnapshotAndLeaveRoom(prev, roomID)
 
 	left := a.isLeftRoom(roomID)
 	nextDraft := ""
-	if !left {
+	if !left && preview == nil {
 		nextDraft = a.drafts[roomID]
 		if a.matrix == nil {
 			if svc := a.localMatrix(); svc != nil {
@@ -879,6 +897,7 @@ func (a *App) selectRoom(roomID id.RoomID) {
 	}
 
 	applySignals := func() {
+		a.setPreview(preview)
 		a.selectedRoom.Set(roomID)
 		a.composer.clearDraftTranslation()
 		a.composer.text.Set(nextDraft)
@@ -899,6 +918,10 @@ func (a *App) selectRoom(roomID id.RoomID) {
 	}
 
 	if a.matrix != nil {
+		if preview != nil {
+			a.matrix.SetActiveRoom("")
+			return
+		}
 		a.matrix.SetActiveRoom(roomID)
 		if !left {
 			a.matrix.MarkRoomEnteredRead(context.Background(), roomID)
@@ -981,6 +1004,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	}
 	a.selectedSpace = core.NewSignal(cx, initialSpace)
 	a.selectedRoom = core.NewSignal(cx, initialRoom)
+	a.previewRoom = core.NewSignal[*roomPreview](cx, nil)
 	a.pendingRoom = core.NewSignal[id.RoomID](cx, "")
 	a.selectedInvite = core.NewSignal[id.RoomID](cx, "")
 	a.rightPane = core.NewSignal(cx, initialRightPane)
@@ -1003,6 +1027,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.batchDelete = core.NewSignal(cx, batchDeleteProgress{})
 	cx.Effect(func() {
 		_ = a.selectedRoom.Get()
+		_ = a.previewRoom.Get()
 		cx.Untrack(a.clearMessageSelection)
 	})
 	a.toastLimit = core.NewSignal(cx, matrix.UserLimit{})
@@ -1093,7 +1118,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 			// rendering and exact text-selection / context-menu hit testing).
 			core.View{
 				OnFileDragEnter: func() {
-					if a.selectedRoom.GetUntracked() != "" {
+					if a.selectedRoom.GetUntracked() != "" && !a.isSelectedRoomReadOnly() {
 						a.fileDragOver.Set(true)
 					}
 				},
@@ -1102,7 +1127,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 				},
 				OnFileDrop: func(uris []string) {
 					a.fileDragOver.Set(false)
-					if rid := a.selectedRoom.GetUntracked(); rid != "" {
+					if rid := a.selectedRoom.GetUntracked(); rid != "" && !a.isReadOnlyRoom(rid) {
 						a.enqueueDroppedURIs(cx, composerTarget{Room: rid}, uris)
 					}
 				},
@@ -1188,7 +1213,7 @@ func (a *App) rightSidebarOpen() bool {
 	if a.rightPane == nil || a.rightPane.Get() == "" || !a.isWide() {
 		return false
 	}
-	if a.selectedRoom == nil || a.selectedRoom.Get() == "" {
+	if a.selectedRoom == nil || a.selectedRoom.Get() == "" || a.isSelectedRoomPreview() {
 		return false
 	}
 	return a.selectedInvite == nil || a.selectedInvite.Get() == ""

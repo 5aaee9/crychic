@@ -318,6 +318,9 @@ func (a *App) chatHeaderActions(cx *core.Scope, barWidth func() core.Points) cor
 		dropBefore: core.NewSignal[headerAction](cx, ""),
 	}
 	t.available = core.NewMemoFunc(cx, func() []headerAction {
+		if a.isSelectedRoomPreview() {
+			return nil
+		}
 		threads := a.threadsSupported() && !a.isSelectedRoomLeft()
 		left := a.isSelectedRoomLeft()
 		return slices.DeleteFunc(slices.Clone(a.headerActions.Get()), func(act headerAction) bool {

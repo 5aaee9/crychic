@@ -242,22 +242,22 @@ func TestSidebarUnjoinedSpaceRooms(t *testing.T) {
 	app.Advance(0)
 	app.Find("text:Off-Topic")
 
-	// Right-clicking exposes Join Room, Copy Address, and Copy Room ID.
+	// Right-clicking exposes Open Room, Copy Address, and Copy Room ID.
 	app.RightClick("text:Off-Topic")
 	app.Advance(0)
-	app.Find("label:Join Room")
+	app.Find("label:Open Room")
 	app.Find("label:Copy Address")
 	app.Find("label:Copy Room ID")
 	app.Key("escape")
 	app.Advance(0)
 
-	// Clicking opens the immersive Room Details card in unjoined mode with the topic and Join button.
+	// The title opens details without leaving the preview.
 	app.Press("text:Off-Topic")
 	app.Advance(0)
-	d := a.detailsData.Get()
-	if d == nil || !d.Unjoined {
-		t.Fatalf("expected clicking unjoined room to open unjoined details card, got %+v", d)
-	}
+	d := requireRoomPreview(t, a, unjoinedID)
+	app.Find("id:preview-room-banner >> text:Join")
+	app.Press("label:Room details")
+	app.Advance(0)
 	if d.JoinTarget != "#offtopic:example.org" {
 		t.Fatalf("details.JoinTarget = %q, want #offtopic:example.org", d.JoinTarget)
 	}
@@ -275,7 +275,7 @@ func TestSidebarUnjoinedSpaceRooms(t *testing.T) {
 	// An unjoined sub-space is listed too and opens as a space.
 	app.RightClick("text:Guild Hall")
 	app.Advance(0)
-	app.Find("label:Join Space")
+	app.Find("label:Open Space")
 	app.Find("label:Copy Space ID")
 	app.Key("escape")
 	app.Advance(0)

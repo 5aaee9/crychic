@@ -1078,7 +1078,7 @@ func (v *chatView) resetForRoom(nextRoomID id.RoomID, publish bool) {
 // to another room, publishing the empty window is skipped because the room
 // selection immediately installs and publishes the destination timeline.
 func (v *chatView) SnapshotAndLeaveRoom(prevRoomID, nextRoomID id.RoomID) {
-	if prevRoomID != "" {
+	if prevRoomID != "" && (v.host == nil || v.host.previewFor(prevRoomID) == nil) {
 		v.snapshotRoomAnchor(prevRoomID, false)
 		v.FlushAsync()
 		v.clearFocusedTimeline(prevRoomID)
@@ -1171,6 +1171,14 @@ func (v *chatView) SyncFromStore(cx *core.Scope) {
 		return
 	}
 
+	if p := v.host.previewFor(rid); p != nil {
+		h := p.history.Get()
+		src := chatTimelineSource{RoomID: rid, Rev: h.rev, Raw: h.messages, HasMoreOlder: h.older != "" && h.err == nil}
+		if stampFromSource(src) != prevStamp {
+			cx.Untrack(func() { v.ApplyModel(cx, buildChatTimelineModel(src)) })
+		}
+		return
+	}
 	var src chatTimelineSource
 	var stamp chatSourceStamp
 	var divider chatUnreadDivider
@@ -1557,6 +1565,12 @@ type chatRestorePlan struct {
 func (v *chatView) planOneShotRestore(cx *core.Scope, rid id.RoomID, model *chatTimelineModel) chatRestorePlan {
 	if v.host == nil || v.host.chatStore() == nil || model == nil || model.Len() == 0 {
 		return chatRestorePlan{kind: restoreNone}
+	}
+	if v.host.previewFor(rid) != nil {
+		return chatRestorePlan{
+			kind: restoreImmediate, branch: "preview", extra: map[string]any{},
+			pin: chatPinTarget{end: true, followOnSettle: true},
+		}
 	}
 	var pos state.ReadPosition
 	var hasPos bool
@@ -3025,7 +3039,7 @@ func (v *chatView) focusedContinuesReading(roomID id.RoomID) bool {
 }
 
 func (v *chatView) markRoomReadUpTo(roomID id.RoomID, msg *state.Message, atBottom bool) {
-	if v.host == nil || v.host.chatStore() == nil || roomID == "" || msg == nil || msg.EventID == "" {
+	if v.host == nil || v.host.chatStore() == nil || roomID == "" || msg == nil || msg.EventID == "" || v.host.previewFor(roomID) != nil {
 		return
 	}
 	svc := v.host.chatLocalMatrix()
@@ -3047,7 +3061,7 @@ func (v *chatView) markRoomReadUpTo(roomID id.RoomID, msg *state.Message, atBott
 }
 
 func (v *chatView) setScrollAnchor(roomID id.RoomID, anchorID id.EventID, offset float32, immediate bool) bool {
-	if v.host == nil || roomID == "" {
+	if v.host == nil || roomID == "" || v.host.previewFor(roomID) != nil {
 		return false
 	}
 	if svc := v.host.chatLocalMatrix(); svc != nil {
@@ -3156,7 +3170,7 @@ func (a *App) jumpToMessage(roomID id.RoomID, eventID id.EventID) {
 // jumpToMessageFrom shows eventID and records fromEventID as the jump-back
 // origin when navigating within the main timeline.
 func (a *App) jumpToMessageFrom(roomID id.RoomID, eventID, fromEventID id.EventID) {
-	if a.matrix == nil || roomID == "" || eventID == "" {
+	if a.matrix == nil || roomID == "" || eventID == "" || a.previewFor(roomID) != nil {
 		a.chatView.JumpToMessageFrom(roomID, eventID, fromEventID)
 		return
 	}

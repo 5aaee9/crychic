@@ -870,7 +870,7 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 			return
 		}
 		if r.target != "" {
-			a.openUnjoinedDetails(cx, r.target, opts.Via)
+			a.openUnjoinedTarget(cx, r.target, opts.Via)
 		}
 	}
 	openRoom := func() { openTarget(false) }
@@ -1102,7 +1102,7 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 			},
 			Else: func(menuCx *core.Scope) core.Node {
 				return core.Group{
-					a.adwContextMenuItemFunc(lucide.Plus, func() string { return locales.RoomJoin(menuCx) }, openRoom),
+					a.adwContextMenuItemFunc(lucide.ArrowUpRight, func() string { return locales.RoomOpen(menuCx) }, openRoom),
 					a.adwContextMenuSeparator(),
 					a.adwContextMenuItemFunc(
 						lucide.Copy,

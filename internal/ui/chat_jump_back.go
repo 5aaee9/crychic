@@ -311,6 +311,10 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 	if req.targetID == "" || v.host == nil || roomID == "" {
 		return
 	}
+	preview := v.host.previewFor(roomID)
+	if preview != nil {
+		roomID = preview.key
+	}
 	if v.host.chatSelectedRoomSignal() != nil && v.host.chatSelectedRoomSignal().Get() != roomID {
 		v.host.navigateRoom(roomID)
 	}
@@ -331,25 +335,31 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 		var switchedFromFocused bool
 
 		var needClearFocused bool
-		v.host.chatStore().WithRLock(func(st *state.Store) {
-			if ft := st.FocusedTimelines[roomID]; ft != nil {
-				if state.MessageIndexInSlice(ft.Messages, target) >= 0 {
-					session = ft.Session
-					src, _ = readRoomSourceLocked(st, roomID)
-					src.Raw = slices.Clone(ft.Messages)
-					found = true
-					return
+		if preview != nil {
+			v.mu.Lock()
+			found = v.roomID == roomID && v.model != nil && v.model.IndexByEventID(target) >= 0
+			v.mu.Unlock()
+		} else {
+			v.host.chatStore().WithRLock(func(st *state.Store) {
+				if ft := st.FocusedTimelines[roomID]; ft != nil {
+					if state.MessageIndexInSlice(ft.Messages, target) >= 0 {
+						session = ft.Session
+						src, _ = readRoomSourceLocked(st, roomID)
+						src.Raw = slices.Clone(ft.Messages)
+						found = true
+						return
+					}
 				}
-			}
-			live := st.Timelines[roomID]
-			if state.MessageIndexInSlice(live, target) >= 0 {
-				needClearFocused = st.FocusedTimelines[roomID] != nil
-				session = 0
-				src, _ = readRoomSourceLocked(st, roomID)
-				src.Raw = slices.Clone(live)
-				found = true
-			}
-		})
+				live := st.Timelines[roomID]
+				if state.MessageIndexInSlice(live, target) >= 0 {
+					needClearFocused = st.FocusedTimelines[roomID] != nil
+					session = 0
+					src, _ = readRoomSourceLocked(st, roomID)
+					src.Raw = slices.Clone(live)
+					found = true
+				}
+			})
+		}
 		if needClearFocused {
 			switchedFromFocused = v.clearFocusedTimeline(roomID)
 			v.host.chatStore().WithRLock(func(st *state.Store) {
@@ -436,6 +446,10 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 		return
 	}
 	postCx := v.rootScope(nil)
+	if preview != nil {
+		v.host.showToast(locales.ChatOrigMsgNotLoaded(postCx))
+		return
+	}
 	focusFn := v.focusMessageFn
 	if focusFn == nil {
 		if svc := v.host.chatMatrix(); svc != nil {

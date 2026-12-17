@@ -115,7 +115,7 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 			voted := func(answerID string) bool { return slices.Contains(own(), answerID) }
 			canVote := func() bool {
 				m := msgAt()
-				return a.matrix != nil && isPollMessage(m) && !a.isLeftRoom(m.RoomID) && !m.Poll.Ended && !m.IsPending &&
+				return a.matrix != nil && isPollMessage(m) && !a.isReadOnlyRoom(m.RoomID) && !m.Poll.Ended && !m.IsPending &&
 					m.EventID != "" && !strings.HasPrefix(string(m.EventID), "~")
 			}
 			canEnd := core.NewMemo(cx, func() bool {

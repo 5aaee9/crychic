@@ -85,6 +85,10 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 	currentRoom := func() state.Room {
 		_ = a.rev.Get()
 		rid := a.selectedRoom.Get()
+		if p := a.previewFor(rid); p != nil {
+			d := p.details.Get()
+			return state.Room{ID: rid, Name: d.Name, Abbr: d.Abbr, ColorIndex: d.ColorIndex, AvatarMXC: d.AvatarMXC, Topic: d.Topic, IsEncrypted: d.IsEncrypted, CanonicalAlias: d.CanonicalAlias}
+		}
 		var out state.Room
 		a.store.WithRLock(func(st *state.Store) {
 			if r := st.TimelineRoomLocked(rid); r != nil {
@@ -126,6 +130,13 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 
 	a.chatView.BindSignals(cx)
 	a.chatView.SetOnLoadMoreAtStart(func(rid id.RoomID) {
+		if p := a.previewFor(rid); p != nil {
+			h := p.history.GetUntracked()
+			if h.older != "" && h.err == nil {
+				a.loadPreviewPage(p)
+			}
+			return
+		}
 		if a.matrix == nil {
 			return
 		}
@@ -207,7 +218,7 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 					a.pinnedMessageBar(cx),
 					a.chatTimeline(cx, newMessagesCount, newMsgSenders),
 					core.Show{
-						When: func() bool { return !a.isSelectedRoomLeft() },
+						When: func() bool { return !a.isSelectedRoomReadOnly() },
 						Then: func(*core.Scope) core.Node { return a.chatTypingStrip(typingText) },
 					},
 					core.Show{
@@ -218,10 +229,11 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 						When: func() bool { return !a.hasSelectedMessages() && a.isSelectedRoomLeft() },
 						Then: a.leftRoomBanner,
 					},
+					core.Show{When: func() bool { return !a.hasSelectedMessages() && a.isSelectedRoomPreview() }, Then: a.previewRoomBanner},
 					core.View{
 						StyleFunc: func() core.Style {
 							st := core.Style{FlexShrink: core.NoShrink}
-							if a.hasSelectedMessages() || a.isSelectedRoomLeft() {
+							if a.hasSelectedMessages() || a.isSelectedRoomReadOnly() {
 								st.Display = core.DisplayNone
 							}
 							return st
@@ -577,7 +589,7 @@ func (a *App) chatTimeline(
 				},
 				Children: []core.Node{
 					core.Show{
-						When: showEmpty,
+						When: func() bool { return !a.isSelectedRoomPreview() && showEmpty() },
 						Then: func(emptyCx *core.Scope) core.Node {
 							return a.adwStatusPageFunc(emptyCx, lucide.MessageCircle, func() string { return locales.ChatNoMessagesTitle(emptyCx) }, func() string { return locales.ChatNoMessagesDesc(emptyCx) })
 						},
@@ -601,8 +613,14 @@ func (a *App) chatTimeline(
 							core.Show{
 								When: func() bool { return !a.chatView.IsEmpty() },
 								Then: func(hdrCx *core.Scope) core.Node {
+									failed := func() bool { p := a.previewFor(a.selectedRoom.Get()); return p != nil && p.history.Get().err != nil }
 									hasMore := a.chatView.HasMoreOlder
-									showLoading := roomDelay(hdrCx, hasMore)
+									showLoading := roomDelay(hdrCx, func() bool {
+										if p := a.previewFor(a.selectedRoom.Get()); p != nil {
+											return p.history.Get().loading
+										}
+										return hasMore()
+									})
 									return core.View{
 										NoScrollAnchor: true,
 										Style: core.Style{
@@ -615,6 +633,16 @@ func (a *App) chatTimeline(
 											FlexShrink:     core.NoShrink,
 										},
 										Children: []core.Node{
+											core.Show{
+												When: failed,
+												Then: func(cx *core.Scope) core.Node {
+													return a.adwCompactButton(cx, func() string { return locales.PreviewHistoryRetryEarlier(cx) }, adwButtonRegular, func() {
+														if p := a.previewFor(a.selectedRoom.Get()); p != nil {
+															a.loadPreviewPage(p)
+														}
+													})
+												},
+											},
 											core.Show{
 												When: showLoading,
 												Then: func(*core.Scope) core.Node {
@@ -632,6 +660,9 @@ func (a *App) chatTimeline(
 															return ""
 														}
 														return locales.ChatLoadingEarlier(cx)
+													}
+													if failed() {
+														return ""
 													}
 													return locales.ChatNoEarlier(cx)
 												},
@@ -718,6 +749,9 @@ func (a *App) chatTimeline(
 					},
 				},
 			},
+			core.Show{When: func() bool { return a.isSelectedRoomPreview() && a.chatView.IsEmpty() }, Then: func(cx *core.Scope) core.Node {
+				return core.View{Style: core.Style{Position: core.Absolute, Left: core.Pt(0), Right: core.Pt(0), Top: core.Pt(0), Bottom: core.Pt(0)}, Children: []core.Node{a.previewTimelineStatus(cx)}}
+			}},
 			a.chatDayPillView(cx),
 			a.chatNewMessagesPill(cx, a.chatView.IsFocused, newMessagesCount, newMsgSenders),
 		},

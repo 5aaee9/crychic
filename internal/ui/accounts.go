@@ -305,10 +305,14 @@ func (a *App) leaveWorkspace(accountID string) {
 	w.pane = a.rightPane.GetUntracked()
 	w.translatedRooms = a.roomTranslateSession.GetUntracked()
 	if w.room != "" {
-		if !a.isLeftRoom(w.room) {
+		if !a.isReadOnlyRoom(w.room) {
 			w.drafts[w.room] = a.composer.text.GetUntracked()
 		}
 		a.chatView.SnapshotAndLeaveRoom(w.room, "")
+		if a.previewFor(w.room) != nil {
+			w.room = ""
+			a.setPreview(nil)
+		}
 	}
 	a.workspaces[accountID] = w
 }

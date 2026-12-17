@@ -281,19 +281,27 @@ func (a *App) handleMessageRowMouseEnter(cx *core.Scope, roomID id.RoomID, evID 
 	}
 }
 
+func (a *App) withSelectionTimeline(roomID id.RoomID, read func([]*state.Message)) {
+	if p := a.previewFor(roomID); p != nil {
+		read(p.history.GetUntracked().messages)
+		return
+	}
+	a.store.WithRLock(func(st *state.Store) {
+		if ft := st.FocusedTimelines[roomID]; ft != nil {
+			read(ft.Messages)
+		} else {
+			read(st.Timelines[roomID])
+		}
+	})
+}
+
 func (a *App) applySelectionDragRange(roomID id.RoomID, toID id.EventID) {
 	fromID := a.selectAnchor
 	if roomID == "" || fromID == "" || toID == "" || a.selectedMsgs == nil || a.store == nil {
 		return
 	}
 	var rangeIDs []id.EventID
-	a.store.WithRLock(func(st *state.Store) {
-		var tl []*state.Message
-		if ft := st.FocusedTimelines[roomID]; ft != nil {
-			tl = ft.Messages
-		} else {
-			tl = st.Timelines[roomID]
-		}
+	a.withSelectionTimeline(roomID, func(tl []*state.Message) {
 		fromIdx, toIdx := -1, -1
 		for i, m := range tl {
 			if m == nil || m.EventID == "" {
@@ -355,13 +363,7 @@ func (a *App) selectedMessagesChronological(roomID id.RoomID) []*state.Message {
 		return nil
 	}
 	var out []*state.Message
-	a.store.WithRLock(func(st *state.Store) {
-		var tl []*state.Message
-		if ft := st.FocusedTimelines[roomID]; ft != nil {
-			tl = ft.Messages
-		} else {
-			tl = st.Timelines[roomID]
-		}
+	a.withSelectionTimeline(roomID, func(tl []*state.Message) {
 		for _, m := range tl {
 			if m != nil && m.EventID != "" && sel[m.EventID] {
 				cp := *m

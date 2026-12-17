@@ -61,7 +61,7 @@ func canRerequestKey(m *state.Message) bool {
 func (a *App) rerequestKeyMenuEntry(msgAt func() *state.Message) messageMenuEntry {
 	return menuItemEntry(messageMenuAction{
 		ID: "rerequest-key", Icon: lucide.RotateCw, Label: locales.MsgRerequestKey,
-		When:     func() bool { return canRerequestKey(msgAt()) },
+		When:     func() bool { m := msgAt(); return canRerequestKey(m) && a.previewFor(m.RoomID) == nil },
 		OnSelect: func(cx *core.Scope) { a.rerequestMessageKey(cx, msgAt()) },
 	})
 }
@@ -174,7 +174,7 @@ func (a *App) interactionMenuEntries(target messageMenuTarget) []messageMenuEntr
 		ID: "reply", Icon: lucide.Reply, Label: locales.MsgReply,
 		When: func() bool {
 			m := msgAt()
-			return m == nil || !a.isLeftRoom(m.RoomID)
+			return m == nil || !a.isReadOnlyRoom(m.RoomID)
 		},
 		OnSelect: func(*core.Scope) { m := msgAt(); a.startReplyToMessage(composer(m), m) },
 	}
@@ -182,7 +182,7 @@ func (a *App) interactionMenuEntries(target messageMenuTarget) []messageMenuEntr
 		ID: "reply-in-thread", Icon: lucide.MessageSquareText, Label: locales.MsgReplyInThread,
 		When: func() bool {
 			m := msgAt()
-			return !snippet && !target.InThread && isRealPersistableEvent(m) && m.ThreadRoot == "" && !m.IsRedacted && !a.isLeftRoom(m.RoomID)
+			return !snippet && !target.InThread && isRealPersistableEvent(m) && m.ThreadRoot == "" && !m.IsRedacted && !a.isReadOnlyRoom(m.RoomID)
 		},
 		OnSelect: func(*core.Scope) {
 			if m := msgAt(); m != nil {
@@ -248,7 +248,7 @@ func (a *App) moreMenuEntry(target messageMenuTarget) messageMenuEntry {
 			},
 			When: func() bool {
 				m := msgAt()
-				return target.Kind != messageMenuReplySnippet && m != nil && !m.IsRedacted && !m.IsPending && m.EventID != "" && !a.isLeftRoom(m.RoomID) && a.canPinInRoom(m.RoomID)
+				return target.Kind != messageMenuReplySnippet && m != nil && !m.IsRedacted && !m.IsPending && m.EventID != "" && !a.isReadOnlyRoom(m.RoomID) && a.canPinInRoom(m.RoomID)
 			},
 			OnSelect: func(cx *core.Scope) {
 				if m := msgAt(); m != nil {
@@ -258,12 +258,15 @@ func (a *App) moreMenuEntry(target messageMenuTarget) messageMenuEntry {
 		},
 		messageMenuAction{
 			ID: "properties", Icon: lucide.Info, Label: locales.MsgProperties,
-			When:     func() bool { m := msgAt(); return a.canShowMessageProperties() && m != nil && m.EventID != "" },
+			When: func() bool {
+				m := msgAt()
+				return a.canShowMessageProperties() && m != nil && m.EventID != "" && a.previewFor(m.RoomID) == nil
+			},
 			OnSelect: func(*core.Scope) { a.openMessageProperties(msgAt()) },
 		},
 		messageMenuAction{
 			ID: "report", Icon: lucide.Flag, Label: locales.ReportMessage,
-			When:     func() bool { m := msgAt(); return (m == nil || !a.isLeftRoom(m.RoomID)) && a.canReportMessage(m) },
+			When:     func() bool { m := msgAt(); return (m == nil || !a.isReadOnlyRoom(m.RoomID)) && a.canReportMessage(m) },
 			OnSelect: func(*core.Scope) { a.openReportMessage(msgAt()) },
 		})
 }
@@ -493,7 +496,7 @@ func (a *App) stickerPackMenuEntry(msgAt func() *state.Message, details func() m
 				if joined {
 					a.openRoom(rid)
 				} else {
-					a.openUnjoinedDetails(cx, string(rid), d.SourcePack.Via)
+					a.openUnjoinedTarget(cx, string(rid), d.SourcePack.Via)
 				}
 			},
 		})

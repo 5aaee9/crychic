@@ -5,7 +5,6 @@ package ui
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -14,7 +13,6 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
-	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
@@ -265,8 +263,6 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 	people := core.NewSignal[*[]matrix.DirectoryUser](cx, nil)
 	peopleStatus := core.NewSignal(cx, paletteStatus{})
 	preview := core.NewSignalFunc(cx, palettePreview{}, nil)
-	// joining is the ID of the row being joined.
-	joining := core.NewSignal(cx, "")
 	dirFetch := &paletteFetch{cx: cx}
 	peopleFetch := &paletteFetch{cx: cx}
 	targetFetch := &paletteFetch{cx: cx}
@@ -447,57 +443,12 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		network.Set(matrix.DirectoryNetworkFilter{})
 		networks.Set(nil)
 		preview.Set(palettePreview{})
-		joining.Set("")
 	}
 	directoryVia := func() []string {
 		if srv := server.GetUntracked(); srv != "" {
 			return []string{srv}
 		}
 		return nil
-	}
-	// join joins target through the server whose directory is searched,
-	// showing progress on the row rowID.
-	join := func(rowID, target, name string, isSpace bool) {
-		if joining.GetUntracked() != "" || a.matrix == nil {
-			return
-		}
-		joining.Set(rowID)
-		via := directoryVia()
-		svc := a.matrix
-		go func() {
-			rid, err := svc.JoinRoom(context.Background(), target, via)
-			// A room that takes requests to join refuses the join itself:
-			// show its details, where the user can ask to join.
-			knock := false
-			if errors.Is(err, mautrix.MForbidden) {
-				reqCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-				summary, sumErr := svc.GetRoomSummary(reqCtx, target, via)
-				cancel()
-				knock = sumErr == nil && summary != nil && matrix.JoinRuleAllowsKnock(summary.JoinRule)
-			}
-			cx.Post(func() {
-				if joining.GetUntracked() != rowID {
-					return
-				}
-				joining.Set("")
-				if knock {
-					closeDialog()
-					a.openUnjoinedDetails(cx, target, via)
-					return
-				}
-				if err != nil {
-					a.showErrorToast(err, locales.GlobalSearchJoinFailed(cx, name, formatMatrixError(locales.For(cx), err)))
-					return
-				}
-				closeDialog()
-				if isSpace {
-					a.navigateSpace(rid)
-				} else {
-					a.navigateRoom(rid)
-				}
-				a.showToast(locales.ModalJoinedTarget(cx, name))
-			})
-		}()
 	}
 	scopeScroll := new(core.Ref)
 	addScope := func(ref searchScopeRef) {
@@ -589,7 +540,7 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		out := make([]base.CommandItem, 0, len(rows))
 		for _, r := range rows {
 			byID[r.id()] = r
-			out = append(out, a.paletteItem(cx, r, joining.Get))
+			out = append(out, a.paletteItem(cx, r))
 		}
 		rowsByID = byID
 		return out
@@ -623,24 +574,28 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 				}
 				return
 			}
-			target := string(d.RoomID)
-			if d.Alias != "" {
-				target = string(d.Alias)
-			}
-			if matrix.JoinRuleAllowsKnock(d.JoinRule) {
-				via := directoryVia()
-				closeDialog()
-				a.openUnjoinedDetails(cx, target, via)
-				return
-			}
-			join(itemID, target, publicRoomName(d), d.IsSpace)
+			via := directoryVia()
+			closeDialog()
+			a.openUnjoinedRoom(cx, state.SpaceChildRoom{
+				ID: d.RoomID, CanonicalAlias: d.Alias, Name: d.Name, Topic: d.Topic,
+				AvatarMXC: d.AvatarMXC, NumJoinedMembers: d.Members, JoinRule: d.JoinRule,
+				IsSpace: d.IsSpace, Via: via, WorldReadable: d.WorldReadable, WorldReadableKnown: true,
+			})
 		case paletteTargetRow:
 			via := r.target.via
 			if len(via) == 0 && mode() == paletteRooms {
 				via = directoryVia()
 			}
 			closeDialog()
-			a.openUnjoinedDetails(cx, r.target.room, via)
+			if r.preview != nil && r.preview.ID != "" {
+				ch := *r.preview
+				if len(ch.Via) == 0 {
+					ch.Via = via
+				}
+				a.openUnjoinedRoom(cx, ch)
+			} else {
+				a.openUnjoinedTarget(cx, r.target.room, via)
+			}
 		case paletteFilterRow:
 			p := parsed.GetUntracked()
 			if e := p.msg.editing; e != nil {
@@ -999,9 +954,7 @@ func paletteHeading(cx *core.Scope, s paletteSection) string {
 	return ""
 }
 
-// paletteItem is the palette's item for r. joining is the ID of the row
-// being joined.
-func (a *App) paletteItem(cx *core.Scope, r paletteRow, joining func() string) base.CommandItem {
+func (a *App) paletteItem(cx *core.Scope, r paletteRow) base.CommandItem {
 	item := base.CommandItem{ID: r.id(), Group: paletteHeading(cx, r.section)}
 	avatar := func(mxc id.ContentURIString, abbr string, color int, square bool) core.Node {
 		radius := core.Points(999)
@@ -1037,8 +990,6 @@ func (a *App) paletteItem(cx *core.Scope, r paletteRow, joining func() string) b
 		}
 		item.Description = join(space, string(d.Alias), locales.MembersCount(cx, d.Members))
 		item.Leading = avatar(d.AvatarMXC, state.AbbrFor(item.Label), state.ColorIndexFor(string(d.RoomID)), d.IsSpace)
-		rowID := item.ID
-		item.Trailing = a.paletteJoinSlot(func() bool { return joining() == rowID })
 	case paletteTargetRow:
 		item.Label = r.target.room
 		item.Description = locales.GlobalSearchRoomAddress(cx)
@@ -1142,27 +1093,6 @@ func (a *App) paletteCheck(on bool) core.Node {
 						StyleFunc: func() core.Style {
 							return core.Style{FontSize: 15, Color: a.roles().Text}
 						},
-					}
-				},
-			},
-		},
-	}
-}
-
-// paletteJoinSlot is the end of a row that can be joined, which keeps its
-// width so a join in progress moves nothing.
-func (a *App) paletteJoinSlot(joining func() bool) core.Node {
-	return core.View{
-		Style: core.Style{Width: core.Pt(18), Height: core.Pt(18), FlexShrink: core.NoShrink, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
-		Children: []core.Node{
-			core.Show{
-				When: joining,
-				Then: func(*core.Scope) core.Node {
-					return nsui.ProgressRing{
-						Indeterminate: func() bool { return true },
-						Size:          16,
-						LineWidth:     1.8,
-						Tint:          func() core.Color { return a.roles().TextSubtle },
 					}
 				},
 			},

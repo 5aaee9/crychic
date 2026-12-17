@@ -36,10 +36,7 @@ func TestRoomUpgradePreviewsUnjoinedReplacementThroughVia(t *testing.T) {
 	a, app := newMutualRoomsUITestApp(t, "en-US")
 	openUpgradedRoomDetails(a, app, rep)
 
-	if got := a.detailsRoom.Get(); got != rep {
-		t.Fatalf("detailsRoom = %q, want the replacement %q", got, rep)
-	}
-	d := a.detailsData.Get()
+	d := requireRoomPreview(t, a, rep)
 	if d == nil || !d.Unjoined {
 		t.Fatalf("details = %+v, want an unjoined preview", d)
 	}
@@ -48,9 +45,6 @@ func TestRoomUpgradePreviewsUnjoinedReplacementThroughVia(t *testing.T) {
 	}
 	if want := []string{"upgrader.example"}; !slices.Equal(d.JoinVia, want) {
 		t.Fatalf("JoinVia = %v, want %v", d.JoinVia, want)
-	}
-	if got := a.selectedRoom.Get(); got != "!r1:example.org" {
-		t.Fatalf("selectedRoom = %q, want the open room kept", got)
 	}
 }
 
@@ -65,8 +59,7 @@ func TestRoomUpgradePreviewLoadsReplacementSummary(t *testing.T) {
 	openUpgradedRoomDetails(a, app, rep)
 
 	waitUntil(t, app, "the replacement summary", func() bool {
-		d := a.detailsData.Get()
-		return d != nil && d.Name == "Alpha 2"
+		return requireRoomPreview(t, a, rep).Name == "Alpha 2"
 	})
 	if want := []string{"upgrader.example"}; !slices.Equal(gotVia, want) {
 		t.Fatalf("summary via = %v, want %v", gotVia, want)
@@ -118,10 +111,7 @@ func TestRoomUpgradePreviewsUnjoinedPredecessorThroughVia(t *testing.T) {
 	app.Press("text:Open Previous Room")
 	app.Advance(0)
 
-	d := a.detailsData.Get()
-	if a.detailsRoom.Get() != pred || d == nil || !d.Unjoined {
-		t.Fatalf("details of %q = %+v, want an unjoined preview of %q", a.detailsRoom.Get(), d, pred)
-	}
+	d := requireRoomPreview(t, a, pred)
 	if want := []string{"upgrader.example"}; !slices.Equal(d.JoinVia, want) {
 		t.Fatalf("JoinVia = %v, want %v", d.JoinVia, want)
 	}

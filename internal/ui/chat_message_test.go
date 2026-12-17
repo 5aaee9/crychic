@@ -1087,16 +1087,16 @@ func TestRoomAndSpacePillsRenderAndInteractive(t *testing.T) {
 		t.Fatalf("expected clicking Space Community pill to select space %q, got %q", spRoom, got)
 	}
 
-	// 3. Unjoined #unjoined:bar.org renders as a pill; clicking opens unjoined room details card.
+	// 3. Unjoined #unjoined:bar.org renders as a pill; clicking opens a preview.
 	if len(app.Query("label:Room #unjoined:bar.org")) != 1 {
 		t.Fatalf("expected 1 Room #unjoined:bar.org pill")
 	}
 	app.Press("label:Room #unjoined:bar.org")
 	app.Advance(0)
-	if d := a.detailsData.Get(); d == nil || !d.Unjoined || d.JoinTarget != "#unjoined:bar.org" {
-		t.Fatalf("expected clicking unjoined room pill to open unjoined details for #unjoined:bar.org, got %+v", d)
+	if d := requireRoomPreview(t, a, "#unjoined:bar.org"); d.JoinTarget != "#unjoined:bar.org" {
+		t.Fatalf("expected clicking unjoined room pill to open a preview for #unjoined:bar.org, got %+v", d)
 	}
-	a.detailsRoom.Set("")
+	a.selectRoom(curRoom)
 	app.Advance(0)
 
 	// 4. Left-clicking the joined Room General pill selects !general:foo.bar.
@@ -1252,14 +1252,14 @@ func TestMatrixEventLinksRenderAsPills(t *testing.T) {
 	}
 	app.Press("label:Message in " + v12Room)
 	app.Advance(0)
-	d := a.detailsData.Get()
-	if d == nil || !d.Unjoined || d.JoinTarget != v12Room {
-		t.Fatalf("expected unjoined message pill to open unjoined details for %q, got %+v", v12Room, d)
+	d := requireRoomPreview(t, a, id.RoomID(v12Room))
+	if d.JoinTarget != v12Room {
+		t.Fatalf("expected unjoined message pill to open a preview for %q, got %+v", v12Room, d)
 	}
 	if got := d.JoinVia; len(got) != 2 || got[0] != "unredacted.org" || got[1] != "chat.lomia.uk" {
 		t.Fatalf("expected unjoined details via servers from the link, got %q", got)
 	}
-	a.detailsRoom.Set("")
+	a.selectRoom(curRoom)
 	app.Advance(0)
 
 	if len(app.Query("label:Message in General")) != 1 {

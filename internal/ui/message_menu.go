@@ -230,7 +230,7 @@ func (a *App) adwMessageContextMenu(
 		core.Show{
 			When: func() bool {
 				m := msgAt()
-				if m != nil && a.isLeftRoom(m.RoomID) {
+				if m != nil && a.isReadOnlyRoom(m.RoomID) {
 					return false
 				}
 				return m == nil || m.SendError == ""
@@ -807,7 +807,7 @@ func (a *App) adwReactionPillContextMenu(
 					if joined {
 						a.openRoom(rid)
 					} else {
-						a.openUnjoinedDetails(cx, string(rid), d.SourcePack.Via)
+						a.openUnjoinedTarget(cx, string(rid), d.SourcePack.Via)
 					}
 				})
 			},

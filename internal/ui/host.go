@@ -32,6 +32,7 @@ type chatHost interface {
 	chatInitialRoom() id.RoomID
 	chatMobilePaneSignal() *core.Signal[string]
 	chatInviteOpen() bool
+	previewFor(id.RoomID) *roomPreview
 	chatRootScope() *core.Scope
 	isCompact() bool
 	showToast(msg string)

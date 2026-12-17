@@ -38,7 +38,7 @@ type powerLevelEditTarget struct {
 }
 
 func (a *App) roomModerationCaps(roomID id.RoomID) matrix.RoomModerationCaps {
-	if a.matrix == nil || roomID == "" || a.isLeftRoom(roomID) {
+	if a.matrix == nil || roomID == "" || a.isReadOnlyRoom(roomID) {
 		return matrix.RoomModerationCaps{}
 	}
 	_ = a.rev.Get()

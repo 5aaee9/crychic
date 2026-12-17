@@ -21,7 +21,7 @@ import (
 // openThread shows the thread at root in roomID: in the right sidebar on wide
 // windows, else in place of the chat.
 func (a *App) openThread(roomID id.RoomID, root id.EventID) {
-	if roomID == "" || root == "" {
+	if roomID == "" || root == "" || a.isReadOnlyRoom(roomID) {
 		return
 	}
 	if a.selectedRoom.GetUntracked() != roomID {

@@ -347,8 +347,6 @@ spaceMarkReadPartial: "{count, plural, one {Could not mark # room as read} other
 spaceMarkReadFailed: "Could not mark as read: {err}"
 roomOpen: Open Room
 roomDetails: Room Details
-roomJoin: Join Room
-spaceJoin: Join Space
 roomLeave: Leave Room
 roomCopyAddress: Copy Address
 roomCopiedAddress: Copied address
@@ -2138,13 +2136,12 @@ detailsKnockNeeded: "{target} only accepts requests to join"
 detailsWithdrawKnock: Withdraw Request
 detailsKnockWithdrawn: "Withdrew the request to join {target}"
 detailsWithdrawKnockFailed: "Could not withdraw the request: {err}"
-detailsHistory: Messages
-detailsHistoryLoading: Loading messages…
-detailsHistoryMembersOnly: Only members can read the messages here
-detailsHistoryLoadFailed: Could not load messages
-detailsHistoryEmpty: No messages to show
-detailsHistoryEarlier: Show Earlier Messages
-detailsHistoryEarlierFailed: Could not load earlier messages
+previewBannerNotJoined: You have not joined this room
+previewHistoryLoading: Loading messages…
+previewHistoryMembersOnly: Only members can read the messages here
+previewHistoryLoadFailed: Could not load messages
+previewHistoryEmpty: No messages to show
+previewHistoryRetryEarlier: Retry Loading Earlier Messages
 modalSearchFailed: "Search failed: {err}"
 modalSearchTabLocal: Local
 modalSearchTabServer: Server
@@ -2221,7 +2218,6 @@ globalSearchPeopleFailed: "Couldn't search people: {err}"
 globalSearchPublic: Public rooms
 globalSearchNoPublic: No public rooms found
 globalSearchPublicFailed: "Couldn't load public rooms: {err}"
-globalSearchJoinFailed: "Couldn't join {room}: {err}"
 globalSearchModeAll: All
 globalSearchScopeCommands: Commands
 globalSearchRecent: Recent

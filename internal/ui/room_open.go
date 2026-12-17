@@ -31,7 +31,11 @@ func (a *App) listSelectedRoom() id.RoomID {
 			return rid
 		}
 	}
-	return a.selectedRoom.Get()
+	rid := a.selectedRoom.Get()
+	if p := a.previewFor(rid); p != nil && p.details.Get().ID != "" {
+		return p.details.Get().ID
+	}
+	return rid
 }
 
 // openRoom opens roomID picked from the room list. While its timeline is
@@ -73,21 +77,7 @@ func (a *App) openUpgradeRoom(cx *core.Scope, rep id.RoomID, via []string) {
 	if rep == "" {
 		return
 	}
-	known, invited := false, false
-	if a.store != nil {
-		a.store.WithRLock(func(st *state.Store) {
-			known = st.TimelineRoomLocked(rep) != nil
-			_, invited = st.Invites[rep]
-		})
-	}
-	switch {
-	case known:
-		a.openRoom(rep)
-	case invited:
-		a.navigateInvite(rep)
-	default:
-		a.openUnjoinedDetails(cx, string(rep), via)
-	}
+	a.openUnjoinedTarget(cx, string(rep), via)
 }
 
 // bindRoomOpen opens the room being opened once its timeline is in memory.
@@ -114,7 +104,7 @@ func (a *App) finishOpenRoom(reason string) {
 // requestComposerFocus focuses the main composer input once the selected room
 // is shown, so picking a room from the sidebar lets the user type right away.
 func (a *App) requestComposerFocus() {
-	if a.composerFocus == nil || a.selectedRoom.GetUntracked() == "" || a.isSelectedRoomLeft() {
+	if a.composerFocus == nil || a.selectedRoom.GetUntracked() == "" || a.isSelectedRoomReadOnly() {
 		return
 	}
 	a.composerFocus.Update(func(n uint64) uint64 { return n + 1 })
