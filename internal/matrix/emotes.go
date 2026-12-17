@@ -21,8 +21,8 @@ import (
 )
 
 var (
-	accountDataImagePack      = event.Type{Type: msc.UserImagePack.Stable, Class: event.AccountDataEventType}
 	accountDataUserEmotes     = event.Type{Type: msc.UserImagePack.Unstable, Class: event.AccountDataEventType}
+	accountDataLegacyPack     = event.Type{Type: msc.LegacyUserImagePack.Unstable, Class: event.AccountDataEventType}
 	accountDataImagePackRooms = event.Type{Type: msc.ImagePackRooms.Stable, Class: event.AccountDataEventType}
 	accountDataEmoteRooms     = event.Type{Type: msc.ImagePackRooms.Unstable, Class: event.AccountDataEventType}
 

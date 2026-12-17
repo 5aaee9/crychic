@@ -97,11 +97,11 @@ func roomImagePackEvents(events []*database.Event) map[roomImagePackKey]*databas
 	return packs
 }
 
-func (s *Service) cachedImagePackAccountData(ctx context.Context, stable, legacy event.Type) jsontext.Value {
+func (s *Service) cachedImagePackAccountData(ctx context.Context, current, legacy event.Type) jsontext.Value {
 	if s.client.Account == nil {
 		return nil
 	}
-	for _, typ := range []event.Type{stable, legacy} {
+	for _, typ := range []event.Type{current, legacy} {
 		if data, err := s.client.DB.AccountData.GetGlobal(ctx, s.client.Account.UserID, typ); err == nil && data != nil && len(data.Content) > 0 {
 			return data.Content
 		}
@@ -145,7 +145,7 @@ func (s *Service) getImagePacksForUsage(ctx context.Context, roomID id.RoomID, u
 	for _, item := range s.subscribedImagePackEvents(ctx) {
 		appendPack(item.key, item.event)
 	}
-	if raw := s.cachedImagePackAccountData(ctx, accountDataImagePack, accountDataUserEmotes); len(raw) != 0 {
+	if raw := s.cachedImagePackAccountData(ctx, accountDataUserEmotes, accountDataLegacyPack); len(raw) != 0 {
 		if personal := s.imagePacks.parse(raw, usage).pack("user", "Personal", "", usage); personal != nil {
 			packs = append(packs, *personal)
 		}

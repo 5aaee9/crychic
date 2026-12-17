@@ -365,7 +365,7 @@ func (s *Service) imagePackMXCs(ctx context.Context) map[id.ContentURIString]boo
 		}
 	}
 	if s.client.Account != nil {
-		add(s.cachedImagePackAccountData(ctx, accountDataImagePack, accountDataUserEmotes))
+		add(s.cachedImagePackAccountData(ctx, accountDataUserEmotes, accountDataLegacyPack))
 	}
 	rows, err := s.client.DB.Query(ctx, `
 		SELECT e.content FROM current_state cs JOIN event e ON e.rowid = cs.event_rowid

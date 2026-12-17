@@ -18,27 +18,25 @@ import (
 	"testing"
 )
 
-func TestPersonalImageCollectionWritesOnlyActiveAccountData(t *testing.T) {
-	for _, profile := range []string{"stable", "legacy", "new"} {
+func TestPersonalImageCollectionWritesOnlyTheSharedType(t *testing.T) {
+	// The spec defines no account data for a user's own pack, so Crychic
+	// writes im.ponies.user_emotes and moves a pack it kept in m.image_pack.
+	const typ = "im.ponies.user_emotes"
+	for _, profile := range []string{"shared", "legacy", "new"} {
 		t.Run(profile, func(t *testing.T) {
 			data := map[string]string{}
-			typ := accountDataUserEmotes.Type
 			switch profile {
-			case "stable":
-				typ = accountDataImagePack.Type
-				data[accountDataUserEmotes.Type] = `{"images":{"old":{"url":"mxc://example.org/old"}}}`
-			case "new":
-				// MSC2545 is in Matrix v1.19, so a new pack uses the stable type.
-				typ = "m.image_pack"
-			}
-			if profile != "new" {
+			case "shared":
 				data[typ] = `{"images":{},"extension":123}`
+				data["m.image_pack"] = `{"images":{"old":{"url":"mxc://example.org/old"}}}`
+			case "legacy":
+				data["m.image_pack"] = `{"images":{},"extension":123}`
 			}
 			puts := 0
 			service := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				key := path.Base(r.URL.Path)
-				if key != accountDataImagePack.Type && key != accountDataUserEmotes.Type {
+				if key != accountDataLegacyPack.Type && key != accountDataUserEmotes.Type {
 					t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
 					w.WriteHeader(400)
 					return
@@ -148,10 +146,10 @@ func TestSavePersonalImageFile(t *testing.T) {
 				}
 				w.WriteHeader(http.StatusNotFound)
 				io.WriteString(w, `{"errcode":"M_NOT_FOUND"}`)
-			case r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/m.image_pack"):
+			case r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/im.ponies.user_emotes"):
 				puts++
 				b, _ := io.ReadAll(r.Body)
-				accountData["m.image_pack"] = string(b)
+				accountData["im.ponies.user_emotes"] = string(b)
 				io.WriteString(w, `{}`)
 			default:
 				t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
@@ -170,7 +168,7 @@ func TestSavePersonalImageFile(t *testing.T) {
 		if uploads != 1 || puts != 1 || uploadedType != "image/gif" {
 			t.Fatalf("uploads=%d puts=%d mime=%q", uploads, puts, uploadedType)
 		}
-		pack := ParseImagePackForUsage([]byte(accountData["m.image_pack"]), "user", "Personal", ImagePackUsageSticker)
+		pack := ParseImagePackForUsage([]byte(accountData["im.ponies.user_emotes"]), "user", "Personal", ImagePackUsageSticker)
 		if pack == nil || len(pack.Emojis) != 1 || pack.Emojis[0].Shortcode != "🥺" || pack.Emojis[0].URL != "mxc://example.org/uploaded1" {
 			t.Fatalf("saved pack=%+v", pack)
 		}

@@ -15,7 +15,6 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
-	"crychic/internal/msc"
 	"crychic/internal/state"
 )
 
@@ -25,7 +24,7 @@ func (s *Service) PersonalImages(ctx context.Context) []state.CustomEmoji {
 	if s == nil || s.client == nil || s.client.DB == nil || s.client.Account == nil {
 		return nil
 	}
-	raw := s.cachedImagePackAccountData(ctx, accountDataImagePack, accountDataUserEmotes)
+	raw := s.cachedImagePackAccountData(ctx, accountDataUserEmotes, accountDataLegacyPack)
 	if p := ParseImagePackForUsage(raw, personalImagePackID, "", ""); p != nil {
 		return p.Emojis
 	}
@@ -134,12 +133,13 @@ func (s *Service) RemovePersonalImage(ctx context.Context, code string) error {
 	})
 }
 
+// loadPersonalImages reads the user's own image pack, from the legacy type
+// when the current one is not set yet, and returns the type to write it to.
 func (s *Service) loadPersonalImages(ctx context.Context) (event.Type, map[string]any, map[string]any, error) {
 	var raw jsontext.Value
-	typ := event.Type{Type: msc.UserImagePack.Preferred(), Class: event.AccountDataEventType}
-	for _, form := range msc.UserImagePack.Reads() {
-		candidate := event.Type{Type: form, Class: event.AccountDataEventType}
-		err := s.client.Client.GetAccountData(ctx, candidate.Type, &raw)
+	typ := accountDataUserEmotes
+	for _, form := range []event.Type{accountDataUserEmotes, accountDataLegacyPack} {
+		err := s.client.Client.GetAccountData(ctx, form.Type, &raw)
 		if errors.Is(err, mautrix.MNotFound) {
 			raw = nil
 			continue
@@ -147,7 +147,6 @@ func (s *Service) loadPersonalImages(ctx context.Context) (event.Type, map[strin
 		if err != nil {
 			return typ, nil, nil, err
 		}
-		typ = candidate
 		break
 	}
 	doc := make(map[string]any)

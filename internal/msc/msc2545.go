@@ -17,9 +17,12 @@ var (
 	// a room.
 	RoomImagePack = MSC2545.define(Name{Stable: event.StateImagePack.Type, Unstable: event.StateUnstableImagePack.Type, Write: WriteStable})
 	// UserImagePack is the account data type of the user's own image pack.
-	// Crychic updates the form the account already has, and creates the
-	// written one when it has none.
-	UserImagePack = MSC2545.define(Name{Stable: "m.image_pack", Unstable: "im.ponies.user_emotes", Write: WriteStable})
+	// The spec defines none, so Crychic uses the one other clients share.
+	UserImagePack = MSC2545.define(Name{Unstable: "im.ponies.user_emotes", Write: WriteUnstable})
+	// LegacyUserImagePack is where Crychic used to keep the user's own image
+	// pack. It is read only until the next change moves the pack to
+	// UserImagePack.
+	LegacyUserImagePack = MSC2545.define(Name{Unstable: "m.image_pack", Write: WriteNone})
 	// ImagePackRooms is the account data type naming the room image packs
 	// the user has enabled everywhere.
 	ImagePackRooms = MSC2545.define(Name{Stable: event.AccountDataImagePackRooms.Type, Unstable: event.AccountDataUnstableImagePackRooms.Type, Write: WriteStable})
