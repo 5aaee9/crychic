@@ -27,7 +27,7 @@ func TestGuestRegistrationErrors(t *testing.T) {
 		code   string
 		status int
 		want   error
-	}{{"M_FORBIDDEN", 403, ErrGuestRegistrationUnsupported}, {"M_GUEST_ACCESS_FORBIDDEN", 403, ErrGuestRegistrationUnsupported}, {"M_UNRECOGNIZED", 400, ErrGuestRegistrationUnsupported}, {"M_NOT_FOUND", 404, ErrGuestRegistrationUnsupported}, {"M_LIMIT_EXCEEDED", 429, ErrRegisterRateLimited}} {
+	}{{"M_FORBIDDEN", 403, ErrGuestRegistrationUnsupported}, {"M_GUEST_ACCESS_FORBIDDEN", 403, ErrGuestRegistrationUnsupported}, {"M_UNKNOWN", 403, ErrGuestRegistrationUnsupported}, {"M_UNRECOGNIZED", 400, ErrGuestRegistrationUnsupported}, {"M_NOT_FOUND", 404, ErrGuestRegistrationUnsupported}, {"M_LIMIT_EXCEEDED", 429, ErrRegisterRateLimited}} {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(tc.status)
 			io.WriteString(w, `{"errcode":"`+tc.code+`"}`)

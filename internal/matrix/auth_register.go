@@ -587,7 +587,7 @@ func (s *Service) RegisterGuest(ctx context.Context, homeserverURL string) error
 	switch {
 	case errors.Is(err, mautrix.MLimitExceeded):
 		return ErrRegisterRateLimited
-	case uia != nil || IsGuestAccessForbidden(err) || errors.Is(err, mautrix.MForbidden) || errors.Is(err, mautrix.MUnrecognized) || errors.As(err, &he) && he.IsStatus(http.StatusNotFound):
+	case uia != nil || IsGuestAccessForbidden(err) || errors.Is(err, mautrix.MForbidden) || errors.Is(err, mautrix.MUnrecognized) || errors.As(err, &he) && (he.IsStatus(http.StatusForbidden) || he.IsStatus(http.StatusNotFound)):
 		return ErrGuestRegistrationUnsupported
 	case err != nil:
 		return err
