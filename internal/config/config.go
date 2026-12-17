@@ -407,6 +407,8 @@ type CallPrefs struct {
 	NoEchoCancellation bool `json:"no_echo_cancellation,omitzero"`
 	NoNoiseSuppression bool `json:"no_noise_suppression,omitzero"`
 	NoAutoGain         bool `json:"no_auto_gain,omitzero"`
+	// NoPeerLevelling leaves other members at the loudness they send.
+	NoPeerLevelling bool `json:"no_peer_levelling,omitzero"`
 	// PushToTalk sends audio only while PushToTalkKey is held.
 	PushToTalk    bool   `json:"push_to_talk,omitzero"`
 	PushToTalkKey string `json:"push_to_talk_key,omitempty"`

@@ -153,6 +153,7 @@ func (a *App) initCalls(cx *core.Scope) {
 		}
 	})
 	cx.Effect(func() { a.syncRinger(cx, a.shouldRing()) })
+	cx.Effect(func() { a.calls.SetPeerAutoLevel(!a.callPrefs.Get().NoPeerLevelling) })
 }
 
 // activeCallEqual ignores the mic level, which changes too often to redraw on.

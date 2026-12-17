@@ -2836,6 +2836,7 @@ settingsVoiceProcessing: Voice processing
 settingsVoiceEcho: Echo cancellation
 settingsVoiceNoise: Noise suppression
 settingsVoiceGain: Automatic gain
+settingsVoicePeerLevel: Even out other people's volume
 settingsVoiceRingtone: Ring for incoming calls
 settingsVoiceCues: Join and leave sounds
 settingsVoiceInputMode: Transmit

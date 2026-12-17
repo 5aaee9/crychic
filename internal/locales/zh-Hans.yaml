@@ -2612,6 +2612,7 @@ settingsVoiceProcessing: 语音处理
 settingsVoiceEcho: 回声消除
 settingsVoiceNoise: 降噪
 settingsVoiceGain: 自动增益
+settingsVoicePeerLevel: 自动平衡他人音量
 settingsVoiceRingtone: 来电响铃
 settingsVoiceCues: 加入和离开提示音
 settingsVoiceInputMode: 发送方式

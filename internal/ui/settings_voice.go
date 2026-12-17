@@ -91,6 +91,9 @@ func (s *settingsState) voicePage(cx *core.Scope) core.Node {
 				a.adwSwitchRowFunc(cx, func() string { return locales.SettingsVoiceGain(cx) }, nil,
 					func() bool { return !prefs().NoAutoGain }, nil,
 					func(on bool) { update(func(p *config.CallPrefs) { p.NoAutoGain = !on }) }),
+				a.adwSwitchRowFunc(cx, func() string { return locales.SettingsVoicePeerLevel(cx) }, nil,
+					func() bool { return !prefs().NoPeerLevelling }, nil,
+					func(on bool) { update(func(p *config.CallPrefs) { p.NoPeerLevelling = !on }) }),
 			),
 			a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsVoiceInputMode(cx) }, nil,
 				a.adwInlineToggleRow(cx, func() string { return locales.SettingsVoiceInputMode(cx) }, []adwToggleOption{
