@@ -63,14 +63,20 @@ func TestDeveloperResetRestoresDefaults(t *testing.T) {
 	if got := debug.SetMemoryLimit(-1); got != defaultGoMemoryLimit {
 		t.Fatalf("runtime memory limit = %d, want %d", got, defaultGoMemoryLimit)
 	}
+	requireTexts(t, app, "2 GB")
+	if !app.Find("id:settings-dev-reset").Props.Disabled {
+		t.Fatal("reset still enabled after restoring defaults")
+	}
+	a.openSettingsTab("about")
+	app.Settle()
+	if got := a.memoryLimitMB.GetUntracked(); got != defaults.MemoryLimitMB {
+		t.Fatalf("memory limit reverted after leaving tab = %d, want %d", got, defaults.MemoryLimitMB)
+	}
 	a.prefsStore.Flush()
 	got := config.LoadPreferences(dir)
 	if got.ShowMessageProperties || got.LogLevel != "" || got.MemoryLimitEnabled ||
 		got.MemoryLimitMB != defaults.MemoryLimitMB || got.MemoryCacheMB != defaults.MemoryCacheMB || got.MemoryCacheItems != defaults.MemoryCacheItems {
 		t.Fatalf("saved development settings not reset: %+v", got)
-	}
-	if !app.Find("id:settings-dev-reset").Props.Disabled {
-		t.Fatal("reset still enabled after restoring defaults")
 	}
 }
 

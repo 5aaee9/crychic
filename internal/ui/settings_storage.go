@@ -5,7 +5,6 @@ package ui
 
 import (
 	"context"
-	"math"
 	"slices"
 	"time"
 
@@ -289,61 +288,20 @@ func mediaCacheLimitStop(mb int) int {
 // cacheLimitRow sets the media cache limit with a slider.
 func (s *settingsState) cacheLimitRow(cx *core.Scope) core.Node {
 	a := s.app
-	title := func() string { return locales.SettingsStorageCacheLimit(cx) }
-	pending := a.mediaCacheMB.GetUntracked()
-	shown := core.NewSignal(cx, pending)
-	commit := func() bool {
-		if pending == a.mediaCacheMB.GetUntracked() {
-			return false
-		}
-		a.setMediaCacheMB(pending)
-		return true
-	}
-	// Leaving the page mid-drag still keeps the last stop.
-	cx.Cleanup(func() { commit() })
-	stopTimer := func() bool { return false }
-	label := func(v float64) string { return s.formatCacheLimit(mediaCacheLimits[int(math.Round(v))]) }
-	return a.settingsAnchor(cx, title, core.View{
-		Style: core.Style{Padding: edgesXY(14, 8)},
-		Children: []core.Node{
-			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
-				core.Text{ContentFunc: title, StyleFunc: func() core.Style {
-					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.roles().Text}
-				}},
-				core.Text{
-					ContentFunc: func() string { return s.formatCacheLimit(shown.Get()) },
-					StyleFunc: func() core.Style {
-						return core.Style{TextAlign: core.TextAlignRight, FontSize: 13.5, FontVariant: core.FontTabularNums, Color: a.roles().TextSecondary}
-					},
-				},
-			}},
-			nsui.Slider{
-				TestID:    "storage-cache-limit",
-				Min:       0,
-				Max:       float64(len(mediaCacheLimits) - 1),
-				Step:      1,
-				LabelFunc: title,
-				ValueText: label,
-				Value:     func() float64 { return float64(mediaCacheLimitStop(shown.Get())) },
-				OnChange: func(v float64) {
-					mb := mediaCacheLimits[int(math.Round(v))]
-					if mb == pending {
-						return
-					}
-					pending = mb
-					shown.Set(mb)
-					stopTimer()
-					stopTimer = cx.AfterFunc(mediaCacheLimitSettle, func() {
-						if commit() {
-							// A lower limit evicts in the background.
-							s.refreshStats()
-							s.cx.AfterFunc(time.Second, s.refreshStats)
-						}
-					})
-				},
-			},
+	return s.settledSliderRow(cx, settledSliderRowConfig{
+		testID:    "storage-cache-limit",
+		title:     func() string { return locales.SettingsStorageCacheLimit(cx) },
+		source:    a.mediaCacheMB,
+		stops:     mediaCacheLimits,
+		stopIndex: mediaCacheLimitStop,
+		settle:    mediaCacheLimitSettle,
+		onCommit:  a.setMediaCacheMB,
+		onSettle: func() {
+			// A lower limit evicts in the background.
+			s.refreshStats()
+			s.cx.AfterFunc(time.Second, s.refreshStats)
 		},
-	}, true)
+	})
 }
 
 var mediaCacheMaxAges = []int{7, 30, 90, 365, config.MediaCacheAgeUnlimited}

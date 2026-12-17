@@ -4,7 +4,6 @@
 package ui
 
 import (
-	"math"
 	"strconv"
 	"time"
 
@@ -372,65 +371,16 @@ func memoryLimitStop(mb int) int {
 // memoryLimitRow sets the Go runtime soft memory limit with a slider.
 func (s *settingsState) memoryLimitRow(cx *core.Scope) core.Node {
 	a := s.app
-	title := func() string { return locales.SettingsDevMemoryLimit(cx) }
-	enabled := func() bool { return a.memoryLimitEnabled.Get() }
-	pending := a.memoryLimitMB.GetUntracked()
-	shown := core.NewSignal(cx, pending)
-	commit := func() bool {
-		if pending == a.memoryLimitMB.GetUntracked() {
-			return false
-		}
-		a.setMemoryLimitMB(pending)
-		return true
-	}
-	// Leaving the page mid-drag still keeps the last stop.
-	cx.Cleanup(func() { commit() })
-	stopTimer := func() bool { return false }
-	label := func(v float64) string { return s.formatCacheLimit(memoryLimitStops[int(math.Round(v))]) }
-	dim := func() core.Opacity {
-		if enabled() {
-			return core.Alpha(1)
-		}
-		return core.Alpha(0.45)
-	}
-	return a.settingsAnchor(cx, title, core.View{
-		Style: core.Style{Padding: edgesXY(14, 8)},
-		Children: []core.Node{
-			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
-				core.Text{ContentFunc: title, StyleFunc: func() core.Style {
-					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.roles().Text, Opacity: dim()}
-				}},
-				core.Text{
-					ContentFunc: func() string { return s.formatCacheLimit(shown.Get()) },
-					StyleFunc: func() core.Style {
-						return core.Style{TextAlign: core.TextAlignRight, FontSize: 13.5, FontVariant: core.FontTabularNums, Color: a.roles().TextSecondary, Opacity: dim()}
-					},
-				},
-			}},
-			nsui.Slider{
-				TestID:    "settings-memory-limit",
-				Min:       0,
-				Max:       float64(len(memoryLimitStops) - 1),
-				Step:      1,
-				LabelFunc: title,
-				ValueText: label,
-				Value:     func() float64 { return float64(memoryLimitStop(shown.Get())) },
-				Disabled:  func() bool { return !enabled() },
-				OnChange: func(v float64) {
-					mb := memoryLimitStops[int(math.Round(v))]
-					if mb == pending {
-						return
-					}
-					pending = mb
-					shown.Set(mb)
-					stopTimer()
-					stopTimer = cx.AfterFunc(memoryLimitSettle, func() {
-						commit()
-					})
-				},
-			},
-		},
-	}, true)
+	return s.settledSliderRow(cx, settledSliderRowConfig{
+		testID:    "settings-memory-limit",
+		title:     func() string { return locales.SettingsDevMemoryLimit(cx) },
+		source:    a.memoryLimitMB,
+		stops:     memoryLimitStops,
+		stopIndex: memoryLimitStop,
+		settle:    memoryLimitSettle,
+		disabled:  func() bool { return !a.memoryLimitEnabled.Get() },
+		onCommit:  a.setMemoryLimitMB,
+	})
 }
 
 // mediaMemoryGroup sets the in-memory media cache and the Go runtime memory

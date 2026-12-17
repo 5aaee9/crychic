@@ -6,6 +6,7 @@ package ui
 import (
 	"context"
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -679,6 +680,109 @@ func (s *settingsState) formatCacheLimit(mb int) string {
 		return fmt.Sprintf("%d GB", mb/1024)
 	}
 	return fmt.Sprintf("%d MB", mb)
+}
+
+type settledSliderRowConfig struct {
+	testID    string
+	title     func() string
+	source    *core.Signal[int]
+	stops     []int
+	stopIndex func(int) int
+	settle    time.Duration
+	disabled  func() bool
+	onCommit  func(int)
+	onSettle  func()
+}
+
+// settledSliderRow renders a stop-based slider that shows drag changes at once,
+// waits for the settle window before committing, tracks external updates to
+// source, and commits only an un-superseded user drag on unmount.
+func (s *settingsState) settledSliderRow(cx *core.Scope, cfg settledSliderRowConfig) core.Node {
+	a := s.app
+	lastCommitted := cfg.source.GetUntracked()
+	pending := lastCommitted
+	dirty := false
+	shown := core.NewSignal(cx, pending)
+	stopTimer := func() bool { return false }
+
+	commit := func() bool {
+		stopTimer()
+		if !dirty {
+			return false
+		}
+		dirty = false
+		cur := cfg.source.GetUntracked()
+		if cur != lastCommitted || pending == cur {
+			lastCommitted = cur
+			return false
+		}
+		lastCommitted = pending
+		cfg.onCommit(pending)
+		return true
+	}
+
+	cx.Effect(func() {
+		v := cfg.source.Get()
+		if v == lastCommitted {
+			return
+		}
+		lastCommitted = v
+		stopTimer()
+		dirty = false
+		pending = v
+		shown.Set(v)
+	})
+
+	// Leaving the page mid-drag still keeps the last stop.
+	cx.Cleanup(func() { commit() })
+	label := func(v float64) string { return s.formatCacheLimit(cfg.stops[int(math.Round(v))]) }
+	dim := func() core.Opacity {
+		if cfg.disabled != nil && cfg.disabled() {
+			return core.Alpha(0.45)
+		}
+		return core.Alpha(1)
+	}
+	return a.settingsAnchor(cx, cfg.title, core.View{
+		Style: core.Style{Padding: edgesXY(14, 8)},
+		Children: []core.Node{
+			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
+				core.Text{ContentFunc: cfg.title, StyleFunc: func() core.Style {
+					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.roles().Text, Opacity: dim()}
+				}},
+				core.Text{
+					ContentFunc: func() string { return s.formatCacheLimit(shown.Get()) },
+					StyleFunc: func() core.Style {
+						return core.Style{TextAlign: core.TextAlignRight, FontSize: 13.5, FontVariant: core.FontTabularNums, Color: a.roles().TextSecondary, Opacity: dim()}
+					},
+				},
+			}},
+			nsui.Slider{
+				TestID:    cfg.testID,
+				Min:       0,
+				Max:       float64(len(cfg.stops) - 1),
+				Step:      1,
+				LabelFunc: cfg.title,
+				ValueText: label,
+				Value:     func() float64 { return float64(cfg.stopIndex(shown.Get())) },
+				Disabled:  cfg.disabled,
+				OnChange: func(v float64) {
+					mb := cfg.stops[int(math.Round(v))]
+					if mb == pending {
+						return
+					}
+					pending = mb
+					dirty = true
+					shown.Set(mb)
+					stopTimer()
+					stopTimer = cx.AfterFunc(cfg.settle, func() {
+						if commit() && cfg.onSettle != nil {
+							cfg.onSettle()
+						}
+					})
+				},
+			},
+		},
+	}, true)
 }
 
 func (s *settingsState) installEffects() {
