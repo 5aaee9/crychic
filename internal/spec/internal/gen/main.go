@@ -343,6 +343,7 @@ func main() {
 		files[file] = append(files[file], s)
 	}
 	write("versions_gen.go", fmt.Sprintf("// Target is the spec release Crychic conforms to: the one the dev shell's\n// MATRIX_SPEC holds. Raise it by moving that input to a newer tag.\nvar Target = release(%q)\n\n// Next is the release the spec's main branch is preparing.\nvar Next = release(%q)\n", "1."+strconv.Itoa(target), next))
+	write("changelog_gen.go", changelog(targetRoot, target))
 	names := map[string]string{"client-server-api": "client_server", "server-server-api": "server_server", "appendices": "appendices", "olm-megolm": "olm_megolm", "rooms": "room_versions"}
 	for file, ss := range files {
 		var b bytes.Buffer
@@ -366,6 +367,56 @@ func main() {
 		b.WriteString(")\n")
 		write(names[file]+"_gen.go", b.String())
 	}
+}
+
+// reviewedAPIs are the changelog sections whose documents the tree covers.
+var reviewedAPIs = []string{"Client-Server API", "Server-Server API", "Room Versions", "Olm & Megolm", "Appendices"}
+
+var (
+	changeLine = regexp.MustCompile(`^- (.*?)\s*\(((?:\[#\d+\]\([^)]*\)(?:, )?)+)\)\s*$`)
+	changePR   = regexp.MustCompile(`\[#(\d+)\]`)
+	mdLink     = regexp.MustCompile(`\[([^\]]*)\]\([^)]*\)`)
+	mscRef     = regexp.MustCompile(`\bMSC(\d+)\b`)
+)
+
+// changelog writes the entries of the target release's changelog in the
+// reviewed sections.
+func changelog(root string, target int) string {
+	data, err := os.ReadFile(filepath.Join(root, "content", "changelog", "v1."+strconv.Itoa(target)+".md"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	var b bytes.Buffer
+	b.WriteString("// targetChanges is Target's changelog, without the sections of APIs\n// Crychic does not use.\nvar targetChanges = []Change{\n")
+	api, category := "", ""
+	for _, line := range strings.Split(string(data), "\n") {
+		switch {
+		case strings.HasPrefix(line, "## "):
+			api = strings.TrimPrefix(line, "## ")
+		case strings.HasPrefix(line, "**") && strings.HasSuffix(line, "**"):
+			category = strings.Trim(line, "*")
+		case strings.HasPrefix(line, "- ") && slices.Contains(reviewedAPIs, api):
+			m := changeLine.FindStringSubmatch(line)
+			if m == nil {
+				log.Fatalf("changelog entry without pull requests: %s", line)
+			}
+			text := mdLink.ReplaceAllString(m[1], "$1")
+			var prs, mscs []string
+			for _, pr := range changePR.FindAllStringSubmatch(m[2], -1) {
+				prs = append(prs, pr[1])
+			}
+			for _, msc := range mscRef.FindAllStringSubmatch(text, -1) {
+				mscs = append(mscs, msc[1])
+			}
+			fmt.Fprintf(&b, "\t{API: %q, Category: %q, Text: %q, PRs: []int{%s}", api, category, text, strings.Join(prs, ", "))
+			if len(mscs) > 0 {
+				fmt.Fprintf(&b, ", MSCs: []int{%s}", strings.Join(mscs, ", "))
+			}
+			b.WriteString("},\n")
+		}
+	}
+	b.WriteString("}\n")
+	return b.String()
 }
 
 func write(name, body string) {

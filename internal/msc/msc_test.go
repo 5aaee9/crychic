@@ -98,6 +98,25 @@ func TestFloorLeavesNoFallbacks(t *testing.T) {
 	}
 }
 
+func TestTargetChangelogProposals(t *testing.T) {
+	byNumber := map[int]*Proposal{}
+	for _, p := range All() {
+		byNumber[p.Number] = p
+	}
+	for _, c := range spec.TargetChanges() {
+		for _, n := range c.MSCs {
+			p := byNumber[n]
+			r, _ := spec.Reviewed(c)
+			switch {
+			case p == nil && r.Disposition == spec.Implemented:
+				t.Errorf("MSC%d is in %s and Crychic implements it: register it", n, spec.Target)
+			case p != nil && (p.Status != Released || p.Spec != spec.Target):
+				t.Errorf("%s is in %s: set Status Released and Spec to it", p, spec.Target)
+			}
+		}
+	}
+}
+
 func TestProposals(t *testing.T) {
 	seen := map[int]bool{}
 	for _, p := range All() {

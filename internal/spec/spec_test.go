@@ -11,6 +11,25 @@ func TestVersions(t *testing.T) {
 	}
 }
 
+func TestTargetChangesReviewed(t *testing.T) {
+	seen := map[ChangeKey]bool{}
+	for _, c := range TargetChanges() {
+		seen[c.Key()] = true
+		r, ok := Reviewed(c)
+		switch {
+		case !ok:
+			t.Errorf("%s #%d %q: add a review to reviews in changelog.go", c.API, c.PRs[0], c.Text)
+		case r.Ref == "":
+			t.Errorf("%s #%d: the review needs a Ref", c.API, c.PRs[0])
+		}
+	}
+	for k := range reviews {
+		if !seen[k] {
+			t.Errorf("%s #%d is not in %s's changelog: remove its review", k.API, k.PR, Target)
+		}
+	}
+}
+
 func TestSections(t *testing.T) {
 	for _, s := range All() {
 		if s.Since.GreaterThan(Next) {
