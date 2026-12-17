@@ -253,6 +253,9 @@ func (h *HiClient) slidingRequest(cursors slidingsync.Cursors, immediate bool, l
 			Typing:      &slidingsync.ExtensionToggle{Enabled: true},
 		},
 	}
+	if h.Client.SpecVersions.Supports(msc.StickyEventsFeature) {
+		req.Extensions.StickyEvents = &slidingsync.ExtensionToggle{Enabled: true}
+	}
 	if !immediate {
 		req.Timeout = int(slidingPollTimeout.Milliseconds())
 	}

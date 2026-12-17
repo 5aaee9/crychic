@@ -8,6 +8,8 @@ import (
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/msc"
 )
 
 type Request struct {
@@ -120,6 +122,31 @@ type ExtensionsRequest struct {
 	AccountData *ExtensionToggle `json:"account_data,omitzero"`
 	Receipts    *ExtensionToggle `json:"receipts,omitzero"`
 	Typing      *ExtensionToggle `json:"typing,omitzero"`
+	// StickyEvents is written under its msc.SlidingStickyEvents name.
+	StickyEvents *ExtensionToggle `json:"-"`
+}
+
+func (r ExtensionsRequest) MarshalJSONTo(enc *jsontext.Encoder) error {
+	type plain ExtensionsRequest
+	raw, err := json.Marshal(plain(r))
+	if err != nil {
+		return err
+	}
+	if r.StickyEvents != nil {
+		var fields map[string]jsontext.Value
+		if err = json.Unmarshal(raw, &fields); err != nil {
+			return err
+		}
+		for _, key := range msc.SlidingStickyEvents.Writes() {
+			if fields[key], err = json.Marshal(r.StickyEvents); err != nil {
+				return err
+			}
+		}
+		if raw, err = json.Marshal(fields); err != nil {
+			return err
+		}
+	}
+	return enc.WriteValue(raw)
 }
 
 type ExtensionToggle struct {
@@ -138,6 +165,8 @@ type ExtensionsResponse struct {
 	AccountData *AccountDataResponse `json:"account_data,omitzero"`
 	Receipts    *RoomEventsResponse  `json:"receipts,omitzero"`
 	Typing      *RoomEventsResponse  `json:"typing,omitzero"`
+	// StickyEvents is read by readStickyEvents from its msc.SlidingStickyEvents name.
+	StickyEvents map[id.RoomID][]*event.Event `json:"-"`
 }
 
 type ToDeviceResponse struct {

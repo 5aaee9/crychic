@@ -63,3 +63,31 @@ func TestSyncUnknownPos(t *testing.T) {
 		t.Errorf("body = %v", gotBody)
 	}
 }
+
+func TestSyncStickyEventsExtension(t *testing.T) {
+	var gotBody map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(body, &gotBody)
+		_, _ = w.Write([]byte(`{"pos":"p2","extensions":{"org.matrix.msc4354.sticky_events":{"rooms":{"!r:x":{"events":[
+			{"event_id":"$s","sender":"@b:x","type":"m.rtc.member","origin_server_ts":1,"content":{},"msc4354_sticky":{"duration_ms":60000}}
+		]}}}}}`))
+	}))
+	defer srv.Close()
+	cli, err := mautrix.NewClient(srv.URL, "@a:x", "tok")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := (&Conn{Client: cli}).Sync(context.Background(), &Request{Extensions: &ExtensionsRequest{StickyEvents: &ExtensionToggle{Enabled: true}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ext, _ := gotBody["extensions"].(map[string]any)
+	if toggle, _ := ext["org.matrix.msc4354.sticky_events"].(map[string]any); toggle["enabled"] != true || len(ext) != 1 {
+		t.Fatalf("extensions = %v", ext)
+	}
+	out, _ := ToRespSync(resp, "")
+	if room := out.Rooms.Join["!r:x"]; room == nil || len(room.Sticky.Events) != 1 || room.Sticky.Events[0].ID != "$s" {
+		t.Fatalf("sticky events not delivered: %+v", room)
+	}
+}

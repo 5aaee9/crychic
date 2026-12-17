@@ -74,6 +74,11 @@ func ToRespSync(resp *Response, nextBatch string) (out *mautrix.RespSync, stubs 
 			}
 		}
 	}
+	for roomID, evts := range ext.StickyEvents {
+		if room := joinedRoom(out, roomID); room != nil {
+			room.Sticky.Events = append(room.Sticky.Events, evts...)
+		}
+	}
 	addEphemeral(out, ext.Receipts, event.EphemeralEventReceipt)
 	addEphemeral(out, ext.Typing, event.EphemeralEventTyping)
 	return out, stubs

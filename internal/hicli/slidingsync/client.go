@@ -7,7 +7,10 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix"
+	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/msc"
 )
@@ -59,5 +62,33 @@ func (c *Conn) Sync(ctx context.Context, req *Request) (*Response, error) {
 	if err = normalizeUnstableResponse(data, &resp, c.Client.UserID); err != nil {
 		return nil, err
 	}
+	if resp.Extensions.StickyEvents, err = readStickyEvents(data); err != nil {
+		return nil, err
+	}
 	return &resp, nil
+}
+
+// readStickyEvents reads the sticky events extension, which a struct tag
+// cannot name because its key depends on the proposal's form.
+func readStickyEvents(data []byte) (map[id.RoomID][]*event.Event, error) {
+	for _, key := range msc.SlidingStickyEvents.Reads() {
+		ext := gjson.GetBytes(data, "extensions."+gjson.Escape(key)+".rooms")
+		if !ext.Exists() {
+			continue
+		}
+		var rooms map[id.RoomID]struct {
+			Events []*event.Event `json:"events"`
+		}
+		if err := json.Unmarshal([]byte(ext.Raw), &rooms); err != nil {
+			return nil, err
+		}
+		out := make(map[id.RoomID][]*event.Event, len(rooms))
+		for roomID, room := range rooms {
+			if len(room.Events) > 0 {
+				out[roomID] = room.Events
+			}
+		}
+		return out, nil
+	}
+	return nil, nil
 }
