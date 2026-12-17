@@ -30,7 +30,7 @@ const sfuConnectTimeout = 15 * time.Second
 
 // sfuEvents is what a connection reports back to its call.
 type sfuEvents struct {
-	trackSubscribed   func(conn *sfuConn, identity string, encrypted bool, track *webrtc.TrackRemote)
+	trackSubscribed   func(conn *sfuConn, identity string, encrypted bool, muted func() bool, track *webrtc.TrackRemote)
 	trackUnsubscribed func(identity string)
 	participantsSeen  func()
 	quality           func(livekit.ConnectionQuality)
@@ -58,7 +58,7 @@ func connectSFU(ctx context.Context, url, endpoint, token string, ev sfuEvents) 
 			return
 		}
 		encrypted := pub.TrackInfo() != nil && pub.TrackInfo().Encryption != livekit.Encryption_NONE
-		ev.trackSubscribed(c, rp.Identity(), encrypted, track)
+		ev.trackSubscribed(c, rp.Identity(), encrypted, pub.IsMuted, track)
 	}
 	cb.OnTrackUnsubscribed = func(_ *webrtc.TrackRemote, _ *lksdk.RemoteTrackPublication, rp *lksdk.RemoteParticipant) {
 		ev.trackUnsubscribed(rp.Identity())

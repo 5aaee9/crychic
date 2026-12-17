@@ -169,7 +169,8 @@ func activeCallEqual(x, y state.ActiveCall) bool {
 		x.InputDevice == y.InputDevice && x.OutputDevice == y.OutputDevice &&
 		x.EchoCancellation == y.EchoCancellation && x.NoiseSuppression == y.NoiseSuppression &&
 		maps.Equal(x.Speaking, y.Speaking) && slices.Equal(x.Streams, y.Streams) &&
-		x.Quality == y.Quality && x.UnknownStreams == y.UnknownStreams && x.DirectCall == y.DirectCall
+		x.Quality == y.Quality && x.UnknownStreams == y.UnknownStreams && x.DirectCall == y.DirectCall &&
+		maps.Equal(x.ReceiveHealth, y.ReceiveHealth) && x.SendHealth == y.SendHealth
 }
 
 func (a *App) pushToTalkKey() string {

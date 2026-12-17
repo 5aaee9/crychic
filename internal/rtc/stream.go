@@ -51,10 +51,12 @@ type remoteStream struct {
 	// peer is the sender's volume, set once the stream matches a call member.
 	peer atomic.Pointer[peerGain]
 
-	level                                                                                   atomic.Uint32
-	encrypted                                                                               bool
-	ring                                                                                    *keyRing
-	conn                                                                                    *sfuConn
+	level     atomic.Uint32
+	encrypted bool
+	ring      *keyRing
+	conn      *sfuConn
+	// muted reports whether the sender muted the track; nil when it cannot say.
+	muted                                                                                   func() bool
 	ssrc                                                                                    atomic.Uint32
 	packetsReceived, bytesReceived, fecRecovered, plcConcealed, jitterResets, decryptErrors atomic.Uint64
 	bufferedPackets                                                                         atomic.Int64

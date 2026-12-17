@@ -234,6 +234,7 @@ type callStatsCollector struct {
 	rtt, rx, tx, rxLoss, txLoss history
 	streams                     map[*remoteStream]streamCounters
 	transports                  map[*webrtc.PeerConnection]transportSample
+	health                      healthTracker
 }
 
 func (c *callStatsCollector) record(s *CallStats) {
@@ -362,6 +363,7 @@ func (k *call) sampleStats(now time.Time) {
 		}
 		return t
 	}
+	var ownSent, ownAcked uint64
 	subscribers := make(map[*sfuConn]transportSample)
 	indices := make(map[*sfuConn]int)
 	for _, conn := range conns {
@@ -374,6 +376,9 @@ func (k *call) sampleStats(now time.Time) {
 			sub = inspect(local.GetSubscriberPeerConnection(), &conn.rtpGetters)
 		}
 		subscribers[conn] = sub
+		if conn == pub {
+			ownSent, ownAcked = ownSent+publisher.sent, ownAcked+publisher.acked
+		}
 		t := sub
 		if conn == pub && publisher.protocol != TransportProtocolUnknown {
 			t = publisher
@@ -398,8 +403,11 @@ func (k *call) sampleStats(now time.Time) {
 	if m != nil {
 		for _, ref := range m.peerRefs() {
 			t := inspect(ref.pc, m.rtpGetters)
-			if ref.role == meshSubscriber {
+			switch ref.role {
+			case meshSubscriber:
 				meshSubs[meshIdentity(ref.memberID)] = t
+			case meshPublisher:
+				ownSent, ownAcked = ownSent+t.sent, ownAcked+t.acked
 			}
 		}
 	}
@@ -416,6 +424,7 @@ func (k *call) sampleStats(now time.Time) {
 	}
 	var aggregate reception
 	streams := make(map[*remoteStream]streamCounters)
+	var healthStreams []streamHealthInput
 	for _, snap := range eng.streamSnapshots() {
 		p, stream := snap.peer, snap.stream
 		member := members[p.Identity]
@@ -467,8 +476,10 @@ func (k *call) sampleStats(now time.Time) {
 		s.Audio.JitterResets += p.JitterResets
 		s.Audio.DecryptErrors += p.DecryptErrors
 		s.Peers = append(s.Peers, p)
+		healthStreams = append(healthStreams, streamHealthInput{stream: stream, peer: p})
 	}
 	collector.streams = streams
+	k.recordHealth(now, members, healthStreams, pub != nil || m != nil, ownSent, ownAcked)
 	n.RxLossPct, n.HasRxLoss = aggregate.loss()
 	slices.SortFunc(s.Peers, func(a, b CallPeerStreamStats) int {
 		return cmp.Or(cmp.Compare(a.MemberID, b.MemberID), cmp.Compare(a.Identity, b.Identity))

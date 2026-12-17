@@ -1099,7 +1099,7 @@ func (k *call) rotateKey() {
 	time.AfterFunc(keyRotationDelay, func() { k.own.use(index) })
 }
 
-func (k *call) trackSubscribed(conn *sfuConn, identity string, encrypted bool, track *webrtc.TrackRemote) {
+func (k *call) trackSubscribed(conn *sfuConn, identity string, encrypted bool, muted func() bool, track *webrtc.TrackRemote) {
 	if k.encrypted && !encrypted {
 		k.log().Warn().Str("identity", identity).Msg("Ignoring an unencrypted stream in an encrypted call")
 		return
@@ -1133,7 +1133,7 @@ func (k *call) trackSubscribed(conn *sfuConn, identity string, encrypted bool, t
 			}()
 		}
 	}
-	s.ring, s.conn = ring, conn
+	s.ring, s.conn, s.muted = ring, conn, muted
 	s.peer.Store(k.peerOf(identity))
 	matched := k.isMember(identity, conn.url)
 	evt := k.log().Info()

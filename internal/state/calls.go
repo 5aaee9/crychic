@@ -93,6 +93,34 @@ const (
 	CallQualityPoor
 )
 
+// CallReceiveHealth says how far a member's audio got towards this device.
+// The values are ordered from least to most progress; CallReceiveOK is also
+// used while a member is still settling in.
+type CallReceiveHealth uint8
+
+const (
+	CallReceiveOK CallReceiveHealth = iota
+	// CallReceiveNoTrack: no audio track from the member was subscribed.
+	CallReceiveNoTrack
+	// CallReceiveNoPackets: the track is subscribed but carries no packets.
+	CallReceiveNoPackets
+	// CallReceiveNoKey: packets arrive but the member's media key has not.
+	CallReceiveNoKey
+	// CallReceiveDecryptFailing: packets and a key arrive but no frame decrypts.
+	CallReceiveDecryptFailing
+)
+
+// CallSendHealth says whether this device's audio reaches the call.
+type CallSendHealth uint8
+
+const (
+	CallSendOK CallSendHealth = iota
+	// CallSendNotPublished: the microphone track is not published.
+	CallSendNotPublished
+	// CallSendUnconfirmed: audio is sent but no receiver reports getting it.
+	CallSendUnconfirmed
+)
+
 // CallFailure says why a call could not start or went down.
 type CallFailure uint8
 
@@ -195,6 +223,9 @@ type ActiveCall struct {
 	// UnknownStreams counts SFU participants that match no member.
 	UnknownStreams int
 	DirectCall     DirectCallMode
+	// ReceiveHealth holds the members whose audio does not reach this device.
+	ReceiveHealth map[string]CallReceiveHealth
+	SendHealth    CallSendHealth
 }
 
 // Active reports whether a call is starting or running.

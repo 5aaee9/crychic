@@ -100,9 +100,11 @@ type transportSample struct {
 	dtls, srtp    string
 	state         PeerTransportState
 	sent          uint64
-	hasFeedback   bool
-	fractionLost  float64
-	feedbackRTT   float64
+	// acked counts sent packets the receiver reported getting.
+	acked        uint64
+	hasFeedback  bool
+	fractionLost float64
+	feedbackRTT  float64
 }
 
 func parseWebRTCStats(report webrtc.StatsReport) transportSample {
@@ -169,6 +171,7 @@ func inspectPC(pc *webrtc.PeerConnection, g *rtpGetters) transportSample {
 		outbound := s.OutboundRTPStreamStats
 		feedback := s.RemoteInboundRTPStreamStats
 		t.sent += uint64(outbound.PacketsSent)
+		t.acked += feedback.PacketsReceived
 		if t.tx == 0 {
 			t.tx = uint64(outbound.BytesSent)
 		}
