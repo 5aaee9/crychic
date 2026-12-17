@@ -129,6 +129,8 @@ sidebarSortName: 按名稱排序
 sidebarSortSpace: 按空間順序
 sidebarShowSpaceRooms: 顯示空間內的房間
 sidebarSearch: 搜尋
+sidebarHideSpaces: 隱藏空間列
+sidebarShowSpaces: 顯示空間列
 sidebarRooms: 房間
 sidebarNotJoined: 未加入
 sidebarNotJoinedEmpty: 沒有其他房間

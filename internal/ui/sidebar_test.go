@@ -8,6 +8,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -665,5 +666,91 @@ func TestSidebarMoveRoomInSpace(t *testing.T) {
 	app.Press("label:Move Down")
 	if got := <-moved; got != 1 {
 		t.Fatalf("delta = %d, want 1", got)
+	}
+}
+
+func TestSidebarCollapseSpaceRailPersists(t *testing.T) {
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@alice:example.org"
+		s.Account.DisplayName = "Alice"
+		s.Account.SyncStatus = "ok"
+		s.Rooms["!r:example.org"] = &state.Room{ID: "!r:example.org", Name: "General", Abbr: "G"}
+		s.Rooms["!sp:example.org"] = &state.Room{ID: "!sp:example.org", Name: "Team", Abbr: "T", IsSpace: true}
+		s.RebuildSpacesLocked()
+	})
+	prefsDir := t.TempDir()
+	prefs := config.NewPrefsStore(prefsDir, config.DefaultPreferences())
+
+	a := NewApp(config.Dirs{}, prefs, st)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720))
+	app.Settle()
+
+	toggle := app.Find("id:sidebar-toggle-rail")
+	homeTitle := app.Find("text:Home")
+	if toggle.WindowFrame().Origin.X >= homeTitle.WindowFrame().Origin.X {
+		t.Fatalf("expected toggle button (x=%.1f) to the left of Home (x=%.1f)", toggle.WindowFrame().Origin.X, homeTitle.WindowFrame().Origin.X)
+	}
+	if w := app.Find("id:space-rail-container").Frame.Size.Width; w != spaceRailWidth {
+		t.Fatalf("initial space rail width = %.1f, want %.1f", w, spaceRailWidth)
+	}
+	initialRoomW := app.Find("id:room-sidebar-list").Frame.Size.Width
+	initialChatX := app.Find("id:chat-timeline-scroll").WindowFrame().Origin.X
+	if got := toggle.Style.Background; got != core.Transparent {
+		t.Fatalf("uncollapsed toggle background = %v, want transparent", got)
+	}
+
+	// Matrix spaces hide the rail toggle while uncollapsed; Home and DMs show it.
+	a.selectSpace("!sp:example.org")
+	app.Settle()
+	if app.Exists("id:sidebar-toggle-rail") {
+		t.Fatal("expected space rail toggle to be hidden on a Matrix space while uncollapsed")
+	}
+	a.selectSpace(state.SpaceIDDMs)
+	app.Settle()
+	app.Find("id:sidebar-toggle-rail")
+	a.selectSpace(state.SpaceIDHome)
+	app.Settle()
+
+	// Collapsing hides the rail, expands the room list leftward without moving
+	// the chat pane, selects the toggle button, and persists.
+	app.Press("id:sidebar-toggle-rail")
+	app.Advance(300 * time.Millisecond)
+	if app.Exists("id:space-rail-container") {
+		t.Fatal("expected space rail to be hidden when collapsed")
+	}
+	collapsedList := app.Find("id:room-sidebar-list")
+	if x := collapsedList.WindowFrame().Origin.X; x != 0 {
+		t.Fatalf("collapsed room sidebar X = %.1f, want 0", x)
+	}
+	if gotW, wantW := collapsedList.Frame.Size.Width, initialRoomW+spaceRailWidth; gotW != wantW {
+		t.Fatalf("collapsed room sidebar width = %.1f, want %.1f", gotW, wantW)
+	}
+	if chatX := app.Find("id:chat-timeline-scroll").WindowFrame().Origin.X; chatX != initialChatX {
+		t.Fatalf("chat pane shifted from X=%.1f to X=%.1f on space rail collapse", initialChatX, chatX)
+	}
+	if got := app.Find("id:sidebar-toggle-rail").Style.Background; got != a.roles().Active {
+		t.Fatalf("collapsed toggle background = %v, want %v", got, a.roles().Active)
+	}
+	if !prefs.Get().SpaceRailCollapsed {
+		t.Fatal("expected SpaceRailCollapsed to be persisted as true")
+	}
+
+	// A fresh App loaded from the same prefs starts collapsed with the button selected.
+	prefs.Flush()
+	reloaded := config.NewPrefsStore(prefsDir, config.LoadPreferences(prefsDir))
+	a2 := NewApp(config.Dirs{}, reloaded, st)
+	app2 := nsgotest.Start(t, a2.Root, nsgotest.Size(1100, 720))
+	app2.Settle()
+	if app2.Exists("id:space-rail-container") {
+		t.Fatal("expected reloaded space rail to start hidden")
+	}
+	if x := app2.Find("id:room-sidebar-list").WindowFrame().Origin.X; x != 0 {
+		t.Fatalf("reloaded collapsed room sidebar X = %.1f, want 0", x)
+	}
+	if got := app2.Find("id:sidebar-toggle-rail").Style.Background; got != a2.roles().Active {
+		t.Fatalf("reloaded collapsed toggle background = %v, want %v", got, a2.roles().Active)
 	}
 }

@@ -55,55 +55,57 @@ func (a *App) spaceRail(cx *core.Scope) core.Node {
 	}
 	matrixSpacesFn := drag.shown
 
-	return dragdrop.Area{Children: []core.Node{core.Scroll{
-		StyleFunc: func() core.Style {
-			p := a.roles()
-			return core.Style{
-				Width:       core.Pt(60),
-				Background:  p.Rail,
-				Borders:     core.Edges{Right: 1},
-				BorderColor: p.Hairline,
-			}
-		},
-		Children: []core.Node{
-			core.View{
-				Style: core.Style{
-					Padding:    edgesXY(0, 10),
-					Gap:        8,
-					AlignItems: core.AlignCenter,
-				},
-				Children: []core.Node{
-					core.Each(virtualSpacesFn, func(sp state.Space) id.RoomID { return sp.ID }, func(cx *core.Scope, item func() state.Space, _ func() int) core.Node {
-						return a.virtualSpaceRailButton(cx, item)
-					}),
-					// Subtle divider after Home + DMs when spaces or space invites follow
-					core.Show{
-						When: func() bool { return len(spaceInvitesFn()) > 0 || len(matrixSpacesFn()) > 0 },
-						Then: func(cx *core.Scope) core.Node {
-							return core.View{
-								StyleFunc: func() core.Style {
-									return core.Style{
-										Width:      core.Pt(24),
-										Height:     core.Pt(1),
-										Background: a.roles().Border,
-										Margin:     edgesXY(0, 2),
-									}
-								},
-							}
+	return dragdrop.Area{
+		Children: []core.Node{core.Scroll{
+			StyleFunc: func() core.Style {
+				p := a.roles()
+				return core.Style{
+					Width:       core.Pt(60),
+					Height:      core.Pct(100),
+					Background:  p.Rail,
+					Borders:     core.Edges{Right: 1},
+					BorderColor: p.Hairline,
+				}
+			},
+			Children: []core.Node{
+				core.View{
+					Style: core.Style{
+						Padding:    edgesXY(0, 10),
+						Gap:        8,
+						AlignItems: core.AlignCenter,
+					},
+					Children: []core.Node{
+						core.Each(virtualSpacesFn, func(sp state.Space) id.RoomID { return sp.ID }, func(cx *core.Scope, item func() state.Space, _ func() int) core.Node {
+							return a.virtualSpaceRailButton(cx, item)
+						}),
+						// Subtle divider after Home + DMs when spaces or space invites follow
+						core.Show{
+							When: func() bool { return len(spaceInvitesFn()) > 0 || len(matrixSpacesFn()) > 0 },
+							Then: func(cx *core.Scope) core.Node {
+								return core.View{
+									StyleFunc: func() core.Style {
+										return core.Style{
+											Width:      core.Pt(24),
+											Height:     core.Pt(1),
+											Background: a.roles().Border,
+											Margin:     edgesXY(0, 2),
+										}
+									},
+								}
+							},
 						},
+						core.Each(spaceInvitesFn, func(inv state.Invite) id.RoomID { return inv.RoomID }, func(cx *core.Scope, item func() state.Invite, _ func() int) core.Node {
+							return a.spaceInviteRailButton(cx, item)
+						}),
+						core.Show{
+							When: func() bool { return len(matrixSpacesFn()) > 0 },
+							Then: drag.list,
+						},
+						a.spaceRailActionButtons(cx),
 					},
-					core.Each(spaceInvitesFn, func(inv state.Invite) id.RoomID { return inv.RoomID }, func(cx *core.Scope, item func() state.Invite, _ func() int) core.Node {
-						return a.spaceInviteRailButton(cx, item)
-					}),
-					core.Show{
-						When: func() bool { return len(matrixSpacesFn()) > 0 },
-						Then: drag.list,
-					},
-					a.spaceRailActionButtons(cx),
 				},
 			},
-		},
-	}}}
+		}}}
 }
 
 // spaceRailActionButtons places direct Create Space and Join Room or Space

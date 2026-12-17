@@ -127,6 +127,7 @@ type App struct {
 	rightPane                        *core.Signal[string]    // inline right sidebar: "", "members", "attachments", "thread", "threads"
 	rightPopup                       *core.Signal[string]    // explicit narrow-window popup: "", "members", "attachments"
 	leftRoomWidth                    *core.Signal[core.Points]
+	spaceRailCollapsed               *core.Signal[bool]
 	rightSidebarWidth                *core.Signal[core.Points]
 	inviteCollapsed                  *core.Signal[bool]
 	// headerActions mirrors prefs.RoomHeaderActions.
@@ -1012,6 +1013,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.rightPane = core.NewSignal(cx, initialRightPane)
 	a.rightPopup = core.NewSignal(cx, "")
 	a.leftRoomWidth = core.NewSignal(cx, core.Points(prefs.LeftSidebarWidth))
+	a.spaceRailCollapsed = core.NewSignal(cx, prefs.SpaceRailCollapsed)
 	a.rightSidebarWidth = core.NewSignal(cx, core.Points(prefs.RightSidebarWidth))
 	a.inviteCollapsed = core.NewSignal(cx, false)
 	a.headerActions = core.NewSignalFunc(cx, normalizeHeaderActions(prefs.RoomHeaderActions), slices.Equal[[]headerAction])
@@ -1221,6 +1223,23 @@ func (a *App) rightSidebarOpen() bool {
 	return a.selectedInvite == nil || a.selectedInvite.Get() == ""
 }
 
+func (a *App) isSpaceRailCollapsed() bool {
+	return a.spaceRailCollapsed != nil && a.spaceRailCollapsed.Get()
+}
+
+func (a *App) toggleSpaceRailCollapsed() {
+	if a.spaceRailCollapsed == nil {
+		return
+	}
+	next := !a.spaceRailCollapsed.GetUntracked()
+	a.spaceRailCollapsed.Set(next)
+	if a.prefsStore != nil {
+		a.prefsStore.Save(func(p *config.Preferences) {
+			p.SpaceRailCollapsed = next
+		})
+	}
+}
+
 func (a *App) clampedLeftRoomWidth() core.Points {
 	w := defaultLeftRoomWidth
 	if a.leftRoomWidth != nil {
@@ -1347,7 +1366,35 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 						MinHeight: core.Pt(0),
 					},
 					Children: []core.Node{
-						a.spaceRail(cx),
+						core.View{
+							TestID: "space-rail-container",
+							StyleFunc: func() core.Style {
+								collapsed := a.isSpaceRailCollapsed()
+								w := spaceRailWidth
+								op := core.Alpha(1)
+								pe := core.PointerEventsAuto
+								if collapsed {
+									w = 0
+									op = core.Alpha(0)
+									pe = core.PointerEventsNone
+								}
+								return core.Style{
+									Direction:     core.Row,
+									Width:         core.Pt(w),
+									FlexShrink:    core.NoShrink,
+									Height:        core.Pct(100),
+									Overflow:      core.Hidden,
+									Opacity:       op,
+									PointerEvents: pe,
+									Transition: core.Transition{
+										Duration:   220 * time.Millisecond,
+										Easing:     snappyCurve,
+										Properties: core.TransitionLayout | core.TransitionOpacity,
+									},
+								}
+							},
+							Children: []core.Node{a.spaceRail(cx)},
+						},
 						a.roomSidebar(cx),
 					},
 				},

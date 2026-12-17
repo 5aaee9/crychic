@@ -234,6 +234,8 @@ sidebarSortName: Sort by name
 sidebarSortSpace: Space order
 sidebarShowSpaceRooms: Show rooms from spaces
 sidebarSearch: Search
+sidebarHideSpaces: Hide spaces
+sidebarShowSpaces: Show spaces
 sidebarRooms: Rooms
 sidebarNotJoined: Not Joined
 sidebarNotJoinedEmpty: No other rooms

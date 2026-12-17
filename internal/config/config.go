@@ -225,18 +225,19 @@ type Preferences struct {
 	// Set to keep memory while the app is idle; the zero value gives it back.
 	NoIdleReclaim bool `json:"no_idle_reclaim,omitzero"`
 	// KeepSentMedia keeps a copy of each sent file in the media cache.
-	KeepSentMedia     bool   `json:"keep_sent_media,omitzero"`
-	ShowMembers       bool   `json:"show_members"`
-	WindowWidth       int    `json:"window_width"`
-	WindowHeight      int    `json:"window_height"`
-	WindowX           int    `json:"window_x,omitzero"`
-	WindowY           int    `json:"window_y,omitzero"`
-	WindowPlaced      bool   `json:"window_placed,omitzero"`
-	WindowMaximized   bool   `json:"window_maximized,omitzero"`
-	LeftSidebarWidth  int    `json:"left_sidebar_width,omitzero"`
-	RightSidebarWidth int    `json:"right_sidebar_width,omitzero"`
-	LastHomeserver    string `json:"last_homeserver,omitempty"`
-	LastSpace         string `json:"last_space,omitempty"`
+	KeepSentMedia      bool   `json:"keep_sent_media,omitzero"`
+	ShowMembers        bool   `json:"show_members"`
+	WindowWidth        int    `json:"window_width"`
+	WindowHeight       int    `json:"window_height"`
+	WindowX            int    `json:"window_x,omitzero"`
+	WindowY            int    `json:"window_y,omitzero"`
+	WindowPlaced       bool   `json:"window_placed,omitzero"`
+	WindowMaximized    bool   `json:"window_maximized,omitzero"`
+	LeftSidebarWidth   int    `json:"left_sidebar_width,omitzero"`
+	SpaceRailCollapsed bool   `json:"space_rail_collapsed,omitzero"`
+	RightSidebarWidth  int    `json:"right_sidebar_width,omitzero"`
+	LastHomeserver     string `json:"last_homeserver,omitempty"`
+	LastSpace          string `json:"last_space,omitempty"`
 	// HomeHideSpaceRooms leaves rooms that belong to a space out of Home.
 	HomeHideSpaceRooms bool       `json:"home_hide_space_rooms,omitzero"`
 	RoomSort           RoomSort   `json:"room_sort,omitempty"`

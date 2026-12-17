@@ -95,6 +95,10 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 	}, nil)
 	leftRoomsFn := leftRooms.Get
 
+	showRailToggle := func() bool {
+		return !isMatrixSpace() || a.isSpaceRailCollapsed()
+	}
+
 	return core.View{
 		StyleFunc: func() core.Style {
 			return core.Style{
@@ -109,18 +113,43 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 			core.View{
 				StyleFunc: func() core.Style {
 					p := a.roles()
+					padLeft := core.Points(14)
+					if showRailToggle() {
+						padLeft = 8
+					}
 					return core.Style{
 						Height:         core.Pt(48),
 						Direction:      core.Row,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifySpaceBetween,
-						Padding:        core.Edges{Left: 14, Right: 8},
+						Padding:        core.Edges{Left: padLeft, Right: 8},
+						Gap:            6,
 						Borders:        core.Edges{Bottom: 1},
 						BorderColor:    p.Hairline,
 						Position:       core.Relative,
 					}
 				},
 				Children: []core.Node{
+					core.Show{
+						When: showRailToggle,
+						Then: func(cx *core.Scope) core.Node {
+							return withTestID(
+								a.adwIconButtonFunc(
+									cx,
+									lucide.PanelLeft,
+									func() string {
+										if a.isSpaceRailCollapsed() {
+											return locales.SidebarShowSpaces(cx)
+										}
+										return locales.SidebarHideSpaces(cx)
+									},
+									a.isSpaceRailCollapsed,
+									a.toggleSpaceRailCollapsed,
+								),
+								"sidebar-toggle-rail",
+							)
+						},
+					},
 					core.View{
 						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Column},
 						Children: []core.Node{
