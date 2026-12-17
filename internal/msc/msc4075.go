@@ -14,4 +14,6 @@ var (
 	// RTCDecline is the event type that declines an invite. Its unstable form
 	// comes from MSC4310, which this proposal absorbed.
 	RTCDecline = MSC4075.define(Name{Stable: "m.rtc.decline", Unstable: "org.matrix.msc4310.rtc.decline"})
+	// CallIntent is the content key of a call's intent, such as audio only.
+	CallIntent = MSC4075.define(Name{Stable: "m.call.intent", Write: WriteStable})
 )

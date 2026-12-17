@@ -30,11 +30,10 @@ const (
 	// ElementAudio is the intent matrix-js-sdk reads from m.call.intent.
 	ElementAudio = "audio"
 
-	RenderAudio = "m.render_audio"
-	SlotOpen    = "open"
-	SlotClosed  = "closed"
-	Joined      = "join"
-	Left        = "leave"
+	SlotOpen   = "open"
+	SlotClosed = "closed"
+	Joined     = "join"
+	Left       = "leave"
 )
 
 // Types are the event and to-device types of one MatrixRTC dialect.
@@ -320,17 +319,18 @@ func ParseEncryptionKey(sender id.UserID, raw jsontext.Value) (EncryptionKey, bo
 	return c, c.MemberID != "" && c.MediaKey.Key != ""
 }
 
-// LiveKit is the MSC4195 transport type.
-const LiveKit = "m.livekit"
-
-// LiveKitLegacy is the type the reference implementations still publish.
-const LiveKitLegacy = "livekit"
+// LiveKit is the MSC4195 transport type, and LiveKitLegacy the type the
+// reference implementations still publish.
+var (
+	LiveKit       = msc.LiveKitTransport.Stable
+	LiveKitLegacy = msc.LiveKitTransport.Unstable
+)
 
 func Join(slotID, memberID string, userID id.UserID, deviceID id.DeviceID, url, server string) Membership {
 	return Membership{
 		SlotID:      slotID,
 		Member:      IdentityClaim{ID: memberID, Membership: Joined, UserID: userID, DeviceID: deviceID},
-		Application: &Application{Type: ApplicationCall, Intent: IntentAudio, CallIntent: ElementAudio, Capabilities: []string{RenderAudio}},
+		Application: &Application{Type: ApplicationCall, Intent: IntentAudio, CallIntent: ElementAudio, Capabilities: []string{msc.RenderAudio.WriteForm()}},
 		// Also publish the legacy livekit type: clients that only know it use the first transport.
 		Transports: &Transports{
 			Published: []PublishedTransport{

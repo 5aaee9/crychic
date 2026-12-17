@@ -32,11 +32,6 @@ var StateCallMember = event.Type{Type: msc.CallMember.Unstable, Class: event.Sta
 // ErrMatrixRTCUnsupported means the homeserver advertises no MatrixRTC.
 var ErrMatrixRTCUnsupported = errors.New("server does not advertise MatrixRTC support")
 
-const (
-	transportLiveKit       = "m.livekit"
-	transportLiveKitLegacy = "livekit"
-)
-
 // rtcPath uses the stable v1 API when the server has it, else the MSC prefix.
 func rtcPath(cli *mautrix.Client, versions *mautrix.RespVersions, stable bool, unstablePrefix string, path ...any) (string, error) {
 	switch {
@@ -66,8 +61,8 @@ func (resp RTCTransportsResponse) Parsed() []jsoncmd.RTCTransport {
 		if json.Unmarshal(item, &t) != nil {
 			continue
 		}
-		if t.Type == transportLiveKitLegacy {
-			t.Type = transportLiveKit
+		if t.Type == msc.LiveKitTransport.Unstable {
+			t.Type = msc.LiveKitTransport.Stable
 		}
 		if t.Type == "" || (t.URL == "" && t.ServiceURL == "") {
 			continue

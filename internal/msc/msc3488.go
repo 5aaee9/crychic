@@ -12,4 +12,6 @@ var (
 	Location = MSC3488.define(Name{Stable: "m.location", Unstable: "org.matrix.msc3488.location"})
 	// Asset is the content block saying what a location belongs to.
 	Asset = MSC3488.define(Name{Stable: "m.asset", Unstable: "org.matrix.msc3488.asset"})
+	// PinAsset is the asset type of a location other than the sender's own.
+	PinAsset = MSC3488.define(Name{Stable: "m.pin", Write: WriteNone})
 )

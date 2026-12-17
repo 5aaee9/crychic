@@ -9,6 +9,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
@@ -134,7 +135,7 @@ func ParseRoomState(sender, stateKey string, originMS, nowMS int64, content []by
 			m.MultiSFU = true
 		}
 		for _, f := range data.Preferred {
-			if (f.Type == "livekit" || f.Type == "m.livekit") && (f.ServiceURL != "" || f.URL != "") {
+			if slices.Contains(msc.LiveKitTransport.Reads(), f.Type) && (f.ServiceURL != "" || f.URL != "") {
 				m.Preferred = f
 				break
 			}

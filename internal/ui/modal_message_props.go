@@ -35,7 +35,7 @@ func fallbackStatusEventType(kind state.StatusKind) string {
 		state.StatusCallFailed:
 		return "m.call.hangup"
 	default:
-		return "m.room.state"
+		return ""
 	}
 }
 

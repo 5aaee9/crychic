@@ -36,7 +36,7 @@ func parseLocation(raw []byte, msgType, body string) *state.Location {
 		Latitude:  lat,
 		Longitude: lon,
 		// MSC3488: a missing asset type means the sender's own location.
-		Self:        extensibleField(raw, msc.Asset).Get("type").Str != "m.pin",
+		Self:        extensibleField(raw, msc.Asset).Get("type").Str != msc.PinAsset.ReadForm(),
 		Description: strings.TrimSpace(ext.Get("description").Str),
 		ThumbMXC:    id.ContentURIString(gjson.GetBytes(raw, "info.thumbnail_url").Str),
 		ThumbMime:   gjson.GetBytes(raw, "info.thumbnail_info.mimetype").Str,
