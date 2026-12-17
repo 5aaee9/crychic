@@ -4,8 +4,9 @@ on:
   push:
     tags: ["v*"]
 
+# The Crychic GitHub App publishes the release.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -14,9 +15,14 @@ jobs:
   release:
     runs-on: ubuntu-latest
     env:
-      GH_TOKEN: ${{ github.token }}
       TAG: ${{ github.ref_name }}
     steps:
+      - uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          client-id: ${{ vars.APP_CLIENT_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
       - uses: actions/checkout@v7
         with:
           # git-cliff needs the full history and tags.
@@ -52,6 +58,8 @@ jobs:
       # Immutable releases lock assets once a release is published, so upload
       # everything to a draft first and publish last.
       - name: Publish release
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           gh() { nix run --inputs-from . nixpkgs#gh -- "$@"; }
           if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
