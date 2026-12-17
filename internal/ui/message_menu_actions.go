@@ -220,10 +220,13 @@ func (a *App) moreMenuEntry(target messageMenuTarget) messageMenuEntry {
 	return menuSubmenuEntry("more", lucide.Ellipsis, locales.MsgMenuMore,
 		messageMenuAction{
 			ID: "copy-message-link", Icon: lucide.Link, Label: locales.MsgCopyMessageLink,
-			When: func() bool { m := msgAt(); return m != nil && matrix.FormatMessageLink(m.RoomID, m.EventID) != "" },
+			When: func() bool {
+				m := msgAt()
+				return m != nil && a.matrix.MessageLink(m.RoomID, m.EventID, m.Sender) != ""
+			},
 			OnSelect: func(cx *core.Scope) {
 				if m := msgAt(); m != nil {
-					if link := matrix.FormatMessageLink(m.RoomID, m.EventID); link != "" {
+					if link := a.matrix.MessageLink(m.RoomID, m.EventID, m.Sender); link != "" {
 						cx.SetClipboard(link)
 						a.showToast(locales.MsgCopiedMessageLink(cx))
 					}

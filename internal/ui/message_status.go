@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"crychic/internal/locales"
-	"crychic/internal/matrix"
 	"crychic/internal/state"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -200,7 +199,7 @@ func (a *App) statusLineNode(cx *core.Scope, m *state.Message, roomIDFn func() i
 				if rid == "" {
 					rid = roomIDFn()
 				}
-				return matrix.FormatMessageLink(rid, msgCopy.EventID) != ""
+				return a.matrix.MessageLink(rid, msgCopy.EventID, msgCopy.Sender) != ""
 			},
 			Then: func(menuCx *core.Scope) core.Node {
 				return a.adwContextMenuItemFunc(lucide.Link, func() string { return locales.MsgCopyMessageLink(menuCx) }, func() {
@@ -208,7 +207,7 @@ func (a *App) statusLineNode(cx *core.Scope, m *state.Message, roomIDFn func() i
 					if rid == "" {
 						rid = roomIDFn()
 					}
-					if link := matrix.FormatMessageLink(rid, msgCopy.EventID); link != "" {
+					if link := a.matrix.MessageLink(rid, msgCopy.EventID, msgCopy.Sender); link != "" {
 						menuCx.SetClipboard(link)
 						a.showToast(locales.MsgCopiedMessageLink(menuCx))
 					}

@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -679,21 +678,18 @@ func (s *Service) OpenOrCreateDM(ctx context.Context, userID id.UserID) (id.Room
 	return resp.RoomID, nil
 }
 
-// FormatMessageLink returns a standard matrix.to permalink for an event in a room.
-func FormatMessageLink(roomID id.RoomID, eventID id.EventID) string {
+// MessageLink is a matrix.to permalink to eventID, sent by sender in
+// roomID, routed through servers that can lead to the room. It is empty for
+// a local echo, which has no event ID yet.
+func (s *Service) MessageLink(roomID id.RoomID, eventID id.EventID, sender id.UserID) string {
 	if roomID == "" || eventID == "" || strings.HasPrefix(string(eventID), "~") {
 		return ""
 	}
-	escRoom := strings.ReplaceAll(url.PathEscape(string(roomID)), "%21", "!")
-	escEvent := url.PathEscape(string(eventID))
-	link := "https://matrix.to/#/" + escRoom + "/" + escEvent
-	if idx := strings.IndexByte(string(roomID), ':'); idx >= 0 && idx+1 < len(roomID) {
-		server := string(roomID[idx+1:])
-		if server != "" {
-			link += "?via=" + url.QueryEscape(server)
-		}
-	}
-	return link
+	return messageLink(roomID, eventID, roomVia(s.selfUserID(), sender, s.roomMembersSnapshot(roomID)))
+}
+
+func messageLink(roomID id.RoomID, eventID id.EventID, via []string) string {
+	return roomID.EventURI(eventID, via...).MatrixToURL()
 }
 
 // MessageSource holds inspectable metadata and pretty-printed event JSON for
@@ -769,7 +765,7 @@ func (s *Service) GetMessageSource(ctx context.Context, roomID id.RoomID, eventI
 		Timestamp:    ev.Timestamp.Time,
 		Encrypted:    ev.Type == event.EventEncrypted.Type,
 		SessionID:    sessionID,
-		MatrixToLink: FormatMessageLink(ev.RoomID, ev.ID),
+		MatrixToLink: s.MessageLink(ev.RoomID, ev.ID, ev.Sender),
 	}
 
 	// Build a clean full event envelope for OriginalJSON and (if encrypted) DecryptedJSON.

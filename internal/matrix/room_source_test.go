@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/state"
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix/id"
 )
@@ -49,7 +50,7 @@ func TestRoomSourceFrom(t *testing.T) {
 }
 
 func TestMessageSourceShowsStateKey(t *testing.T) {
-	s := &Service{eventCache: newEventLRU(8)}
+	s := &Service{store: state.NewStore(), eventCache: newEventLRU(8)}
 	stateKey := ""
 	s.eventCache.Put(1, &database.Event{
 		RowID: 1, ID: "$name", RoomID: "!room:x.org", Sender: "@alice:x.org", Type: "m.room.name",
@@ -62,7 +63,7 @@ func TestMessageSourceShowsStateKey(t *testing.T) {
 }
 
 func TestMessageSourceShowsStickyDuration(t *testing.T) {
-	s := &Service{eventCache: newEventLRU(8)}
+	s := &Service{store: state.NewStore(), eventCache: newEventLRU(8)}
 	s.eventCache.Put(1, &database.Event{
 		RowID: 1, ID: "$member", RoomID: "!room:x.org", Sender: "@alice:x.org", Type: "m.room.encrypted",
 		DecryptedType: "m.rtc.member", Content: jsontext.Value(`{"algorithm":"m.megolm.v1.aes-sha2"}`),
@@ -86,7 +87,7 @@ func TestMessageSourceShowsStickyDuration(t *testing.T) {
 }
 
 func TestMessageSourceRedactedStripsContentAndDecryptedPayload(t *testing.T) {
-	s := &Service{eventCache: newEventLRU(16)}
+	s := &Service{store: state.NewStore(), eventCache: newEventLRU(16)}
 	ts := jsontime.UM(time.UnixMilli(1700000000000))
 	redTs := jsontime.UM(time.UnixMilli(1700000005000))
 	stateKey := "@bob:x.org"
@@ -185,7 +186,7 @@ func TestMessageSourceRedactedStripsContentAndDecryptedPayload(t *testing.T) {
 }
 
 func TestMessageSourceShowsLatestEdit(t *testing.T) {
-	s := &Service{eventCache: newEventLRU(16)}
+	s := &Service{store: state.NewStore(), eventCache: newEventLRU(16)}
 	s.eventCache.Put(1, &database.Event{
 		RowID: 1, ID: "$plain", RoomID: "!room:x.org", Sender: "@alice:x.org", Type: "m.room.message",
 		Content:       jsontext.Value(`{"msgtype":"m.text","body":"OLD","m.relates_to":{"m.in_reply_to":{"event_id":"$parent"}}}`),

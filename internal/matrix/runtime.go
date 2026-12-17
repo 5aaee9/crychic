@@ -171,6 +171,9 @@ func (s *Service) notify() {
 
 func (s *Service) selfUserID() id.UserID {
 	var uid id.UserID
+	if s == nil {
+		return uid
+	}
 	s.store.WithRLock(func(st *state.Store) {
 		uid = st.Account.UserID
 	})

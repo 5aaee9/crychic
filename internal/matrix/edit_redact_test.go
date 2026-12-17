@@ -54,13 +54,15 @@ func TestEditContentReplacesLinkPreview(t *testing.T) {
 	}
 }
 
-func TestFormatMessageLink(t *testing.T) {
-	got := FormatMessageLink("!abc:example.org", "$evt123")
-	want := "https://matrix.to/#/!abc:example.org/$evt123?via=example.org"
+func TestMessageLink(t *testing.T) {
+	// A room version 12 room ID names no server, so via is all that routes the link.
+	got := messageLink("!abc", "$evt123", []string{"a.org", "b.org"})
+	want := "https://matrix.to/#/%21abc/$evt123?via=a.org&via=b.org"
 	if got != want {
-		t.Fatalf("FormatMessageLink = %q, want %q", got, want)
+		t.Fatalf("messageLink = %q, want %q", got, want)
 	}
-	if pending := FormatMessageLink("!abc:example.org", "~hicli-1"); pending != "" {
+	var s *Service
+	if pending := s.MessageLink("!abc:example.org", "~hicli-1", ""); pending != "" {
 		t.Fatalf("expected empty link for pending local echo, got %q", pending)
 	}
 }

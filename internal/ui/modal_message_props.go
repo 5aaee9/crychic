@@ -87,7 +87,7 @@ func (a *App) openMessageProperties(m *state.Message) {
 			EventType:    evtType,
 			Timestamp:    m.Timestamp,
 			OriginalJSON: string(b),
-			MatrixToLink: matrix.FormatMessageLink(m.RoomID, m.EventID),
+			MatrixToLink: a.matrix.MessageLink(m.RoomID, m.EventID, m.Sender),
 		}
 	}
 	src.KeySharedBy = m.KeySharedBy
