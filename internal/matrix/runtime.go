@@ -4,7 +4,6 @@
 package matrix
 
 import (
-	"context"
 	"crychic/internal/hicli/database"
 	"encoding/json/v2"
 	"github.com/tidwall/gjson"
@@ -55,9 +54,6 @@ func (s *Service) SetActiveRoom(roomID id.RoomID) {
 			subscriptions = []id.RoomID{roomID}
 		}
 		cli.SetSlidingSubscriptions(subscriptions)
-		if len(subscriptions) > 0 {
-			go s.backfillCallMemberships(s.log.WithContext(context.Background()), roomID)
-		}
 	}
 }
 

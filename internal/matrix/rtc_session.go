@@ -97,29 +97,6 @@ type rtcTracker struct {
 	mu      sync.Mutex
 	members map[id.RoomID][]rtcMember
 	expiry  map[id.RoomID]*time.Timer
-	// backfilled marks rooms whose memberships were read back this session.
-	backfilled map[id.RoomID]bool
-}
-
-// startBackfill claims the room's membership backfill, once per session.
-func (t *rtcTracker) startBackfill(roomID id.RoomID) bool {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if t.backfilled[roomID] {
-		return false
-	}
-	if t.backfilled == nil {
-		t.backfilled = make(map[id.RoomID]bool)
-	}
-	t.backfilled[roomID] = true
-	return true
-}
-
-// failBackfill lets a later call retry the room's backfill.
-func (t *rtcTracker) failBackfill(roomID id.RoomID) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	delete(t.backfilled, roomID)
 }
 
 func (t *rtcTracker) set(roomID id.RoomID, members []rtcMember) {
@@ -164,7 +141,7 @@ func (t *rtcTracker) clear() {
 	for _, timer := range t.expiry {
 		timer.Stop()
 	}
-	t.members, t.expiry, t.backfilled = nil, nil, nil
+	t.members, t.expiry = nil, nil
 	t.actions.clear()
 }
 
@@ -184,7 +161,7 @@ func rtcSyncRooms(syncEvt *jsoncmd.SyncComplete, tracked func(id.RoomID) bool) [
 			if evt == nil {
 				continue
 			}
-			touched = evt.Type == rtcwire.RoomStateEvent || callAction(evt) || stickyDurationOf(evt) > 0 || rtcwire.IsSlot(evt.Type) ||
+			touched = evt.Type == rtcwire.RoomStateEvent || callAction(evt) || evt.StickyDuration.Duration > 0 || rtcwire.IsSlot(evt.Type) ||
 				known && (evt.Type == event.StateMember.Type || evt.Type == event.StateEncryption.Type)
 		}
 		if touched {
@@ -531,7 +508,7 @@ func (s *Service) refreshCallsAfterSync(ctx context.Context, syncEvt *jsoncmd.Sy
 // refreshCallsAfterDecrypt recomputes rooms whose sticky events were just decrypted.
 func (s *Service) refreshCallsAfterDecrypt(ctx context.Context, roomID id.RoomID, evts []*database.Event) {
 	if slices.ContainsFunc(evts, func(evt *database.Event) bool {
-		return callAction(evt) || evt != nil && stickyDurationOf(evt) > 0
+		return callAction(evt) || evt != nil && evt.StickyDuration.Duration > 0
 	}) {
 		s.trackCallActions(roomID, evts)
 		s.refreshRoomCall(ctx, roomID)

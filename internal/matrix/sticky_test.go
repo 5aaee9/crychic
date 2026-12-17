@@ -35,11 +35,10 @@ func TestStickyUntil(t *testing.T) {
 	sent := stickyNow.Add(-2 * time.Minute)
 	ttl := func(ms int64) string { return `{"msc4354_sticky_duration_ttl_ms":` + strconv.FormatInt(ms, 10) + `}` }
 	cases := []struct {
-		name           string
-		evt            *database.Event
-		fresh          bool
-		noServerSticky bool
-		want           time.Time
+		name  string
+		evt   *database.Event
+		fresh bool
+		want  time.Time
 	}{
 		{
 			name:  "fresh uses the remaining time",
@@ -86,44 +85,6 @@ func TestStickyUntil(t *testing.T) {
 			fresh: true,
 		},
 		{
-			name:           "homeserver without sticky events counts from the origin timestamp",
-			evt:            stickyDBEvent(1, "$a", sent, 10*time.Minute, `{}`),
-			fresh:          true,
-			noServerSticky: true,
-			want:           sent.Add(10 * time.Minute),
-		},
-		{
-			name:           "homeserver without sticky events still drops spam",
-			evt:            stickyDBEvent(1, "$a", sent, 10*time.Minute, `{"io.element.synapse.policy_server_spammy":true}`),
-			fresh:          true,
-			noServerSticky: true,
-		},
-		{
-			name:  "membership that lost its sticky object lasts the recommended hour",
-			evt:   stickyDBEvent(1, "$a", sent, 0, `{}`),
-			fresh: true,
-			want:  sent.Add(callMemberSticky),
-		},
-		{
-			name: "encrypted membership that lost its sticky object",
-			evt: func() *database.Event {
-				evt := stickyDBEvent(1, "$a", sent, 0, `{}`)
-				evt.Type, evt.DecryptedType = "m.room.encrypted", "org.matrix.msc4143.rtc.member"
-				return evt
-			}(),
-			fresh: true,
-			want:  sent.Add(callMemberSticky),
-		},
-		{
-			name: "membership state event is not sticky",
-			evt: func() *database.Event {
-				evt := stickyDBEvent(1, "$a", sent, 0, `{}`)
-				evt.StateKey = new("")
-				return evt
-			}(),
-			fresh: true,
-		},
-		{
 			name: "soft-failed",
 			evt:  stickyDBEvent(1, "$a", sent, 10*time.Minute, `{"msc4354_sticky_duration_ttl_ms":600000,"io.element.synapse.soft_failed":true}`), fresh: true,
 		},
@@ -143,7 +104,7 @@ func TestStickyUntil(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := stickyUntil(tc.evt, stickyNow, tc.fresh, !tc.noServerSticky); !got.Equal(tc.want) {
+			if got := stickyUntil(tc.evt, stickyNow, tc.fresh); !got.Equal(tc.want) {
 				t.Fatalf("stickyUntil = %v, want %v", got, tc.want)
 			}
 		})
@@ -194,37 +155,6 @@ func TestStickySyncTracksStickySectionAndTimeline(t *testing.T) {
 	now = now.Add(5 * time.Minute)
 	if got, _ := s.StickyEvents(context.Background(), stickyRoom); len(got) != 0 {
 		t.Fatalf("sticky events after expiry = %v, want none", stickyIDs(got))
-	}
-}
-
-func TestStickySyncTracksMembershipsWithoutStickyObject(t *testing.T) {
-	now := stickyNow
-	s := newStickyTestService(&now)
-	plain := stickyDBEvent(1, "$plain", now.Add(-10*time.Minute), 0, `{}`)
-	plain.Content = jsontext.Value(`{"msc4354_sticky_key":"carol-device"}`)
-	encrypted := stickyDBEvent(2, "$encrypted", now, 0, `{}`)
-	encrypted.Type, encrypted.Content = event.EventEncrypted.Type, jsontext.Value(`{}`)
-	s.applyStickySync(&jsoncmd.SyncComplete{Rooms: map[id.RoomID]*jsoncmd.SyncRoom{stickyRoom: {
-		Events:   []*database.Event{plain, encrypted},
-		Timeline: []database.TimelineRowTuple{{Timeline: 10, Event: 1}, {Timeline: 11, Event: 2}},
-	}}})
-	got, _ := s.StickyEvents(context.Background(), stickyRoom)
-	if !slices.Equal(stickyIDs(got), []id.EventID{"$plain"}) {
-		t.Fatalf("sticky events = %v, want [$plain]", stickyIDs(got))
-	}
-	if e := got[0]; e.StickyKey != "carol-device" || e.Duration != callMemberSticky || !e.ExpiresAt.Equal(now.Add(50*time.Minute)) {
-		t.Fatalf("sticky event = %+v", e)
-	}
-
-	// Only decryption shows the encrypted event is a membership.
-	encrypted.DecryptedType, encrypted.Decrypted = "org.matrix.msc4143.rtc.member", jsontext.Value(`{"msc4354_sticky_key":"dave-device"}`)
-	s.stickyDecrypted(encrypted)
-	got, _ = s.StickyEvents(context.Background(), stickyRoom)
-	if !slices.Equal(stickyIDs(got), []id.EventID{"$plain", "$encrypted"}) {
-		t.Fatalf("sticky events after decryption = %v, want [$plain $encrypted]", stickyIDs(got))
-	}
-	if e := got[1]; e.StickyKey != "dave-device" || !e.ExpiresAt.Equal(now.Add(callMemberSticky)) {
-		t.Fatalf("decrypted sticky event = %+v", e)
 	}
 }
 

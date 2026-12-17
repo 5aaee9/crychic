@@ -90,7 +90,7 @@ func (s *Service) handleEvent(raw any) {
 		polls := make(map[id.RoomID]map[id.EventID]struct{})
 		for _, dbEvt := range evt.Events {
 			s.ingestDecryptedEvent(evt.RoomID, dbEvt)
-			s.stickyDecrypted(dbEvt)
+			s.sticky.decrypted(dbEvt)
 			if root := threadRootOf(dbEvt); root != "" {
 				roots[root] = struct{}{}
 			}

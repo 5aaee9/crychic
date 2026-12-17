@@ -60,7 +60,7 @@ func runBeginCallMeshFixture(t *testing.T, f beginCallMeshFixture) (*CallSession
 	s.client.Client.HomeserverURL = hsURL
 	s.client.Client.SpecVersions = &mautrix.RespVersions{
 		Versions:         []mautrix.SpecVersion{mautrix.SpecV119},
-		UnstableFeatures: map[string]bool{"org.matrix.msc4143.stable": true, "org.matrix.msc4195.stable": true},
+		UnstableFeatures: map[string]bool{"org.matrix.msc4143.stable": true, "org.matrix.msc4195.stable": true, "org.matrix.msc4354": true},
 	}
 	s.serverCaps.DelayedEvents = DelayedEventsSupport{API: DelayedEventsStable, MaxDelay: time.Hour}
 	self := id.UserID("@carol:" + strings.TrimPrefix(srv.URL, "https://"))
@@ -104,7 +104,7 @@ func runBeginCallMeshFixture(t *testing.T, f beginCallMeshFixture) (*CallSession
 	}
 	if _, err := db.Event.Upsert(ctx, &database.Event{
 		RoomID: room, ID: "$alice-member", Sender: caller, Type: rtcwire.Unstable.Member,
-		Timestamp: jsontime.UM(now.Add(-time.Minute)), Content: raw, Unsigned: []byte("{}"), StickyDuration: jsontime.MS(time.Hour),
+		Timestamp: jsontime.UM(now.Add(-time.Minute)), Content: raw, Unsigned: []byte(`{"msc4354_sticky_duration_ttl_ms":3540000}`), StickyDuration: jsontime.MS(time.Hour),
 	}); err != nil {
 		t.Fatal(err)
 	}

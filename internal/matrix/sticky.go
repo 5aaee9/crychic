@@ -14,7 +14,6 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
-	"crychic/internal/matrix/rtcwire"
 	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -48,29 +47,9 @@ type StickyEvent struct {
 	ExpiresAt time.Time
 }
 
-// stickyDurationOf is the sticky duration evt asked for. A homeserver without
-// MSC4354 drops the duration of the events it sends, so a MatrixRTC membership
-// that arrives as a plain message event is counted with the duration
-// MatrixRTC recommends, and its sender renews it as if it were sticky.
-// compat(msc4354)
-func stickyDurationOf(evt *database.Event) time.Duration {
-	if evt.StickyDuration.Duration > 0 {
-		return evt.StickyDuration.Duration
-	}
-	if evt.StateKey == nil && rtcwire.IsMember(cmp.Or(evt.DecryptedType, evt.Type)) {
-		return callMemberSticky
-	}
-	return 0
-}
-
 // stickyUntil reports when evt stops being sticky, or the zero time when it
 // is not sticky: it has no sticky duration, is redacted, soft-failed or
 // classified as spam, or its homeserver no longer counts it as sticky.
-//
-// serverSticky says whether the account's homeserver supports MSC4354. When
-// it does not, or the event lost its sticky object on the way, no homeserver
-// reports a remaining time, and the clock runs from the earlier of its
-// origin_server_ts and receivedAt, which bounds a sender that lies about it.
 //
 // fresh means evt came in the sync handled at receivedAt, whose unsigned
 // remaining time MSC4354 makes authoritative for clients: the homeserver
@@ -79,11 +58,11 @@ func stickyDurationOf(evt *database.Event) time.Duration {
 // whenever it arrived, so for it the remaining time only says the homeserver
 // counted it as sticky then, and the clock is restarted from the earlier of
 // its origin_server_ts and receivedAt, which bounds the homeserver's own.
-func stickyUntil(evt *database.Event, receivedAt time.Time, fresh, serverSticky bool) time.Time {
+func stickyUntil(evt *database.Event, receivedAt time.Time, fresh bool) time.Time {
 	if evt == nil || evt.RedactedBy != "" {
 		return time.Time{}
 	}
-	duration := stickyDurationOf(evt)
+	duration := evt.StickyDuration.Duration
 	if duration <= 0 {
 		return time.Time{}
 	}
@@ -100,13 +79,6 @@ func stickyUntil(evt *database.Event, receivedAt time.Time, fresh, serverSticky 
 	if softFailed || spammy {
 		return time.Time{}
 	}
-	start := evt.Timestamp.Time
-	if receivedAt.Before(start) {
-		start = receivedAt
-	}
-	if !serverSticky || evt.StickyDuration.Duration <= 0 {
-		return start.Add(min(duration, event.MaxStickyDuration))
-	}
 	// The homeserver omits the remaining time once the event is no longer
 	// sticky, so its absence means expired, not unknown.
 	if remaining <= 0 {
@@ -114,6 +86,10 @@ func stickyUntil(evt *database.Event, receivedAt time.Time, fresh, serverSticky 
 	}
 	if fresh {
 		return receivedAt.Add(min(remaining, event.MaxStickyDuration))
+	}
+	start := evt.Timestamp.Time
+	if receivedAt.Before(start) {
+		start = receivedAt
 	}
 	return start.Add(min(duration, event.MaxStickyDuration))
 }
@@ -130,7 +106,7 @@ func stickyEventFrom(evt *database.Event, until time.Time) StickyEvent {
 		Content:         stickyContentOf(evt),
 		MegolmSessionID: evt.MegolmSessionID,
 		Timestamp:       evt.Timestamp.Time,
-		Duration:        min(stickyDurationOf(evt), event.MaxStickyDuration),
+		Duration:        min(evt.StickyDuration.Duration, event.MaxStickyDuration),
 		ExpiresAt:       until,
 	}
 }
@@ -269,18 +245,6 @@ func (t *stickyTracker) decrypted(evt *database.Event) {
 	}
 }
 
-// stickyDecrypted updates a tracked event once it is decrypted, and starts
-// tracking a membership whose sticky duration only its decrypted type reveals.
-func (s *Service) stickyDecrypted(evt *database.Event) {
-	if evt == nil {
-		return
-	}
-	s.sticky.decrypted(evt)
-	if evt.StickyDuration.Duration <= 0 && stickyDurationOf(evt) > 0 {
-		s.sticky.put(stickyEventFrom(evt, stickyUntil(evt, s.sticky.clock(), false, s.serverSticky())))
-	}
-}
-
 // serverSticky reports whether the account's homeserver supports MSC4354.
 // Before /versions is known, it assumes so, which keeps the strict path.
 func (s *Service) serverSticky() bool {
@@ -369,7 +333,6 @@ func (s *Service) applyStickySync(syncEvt *jsoncmd.SyncComplete) {
 		s.sticky.dropRoom(roomID)
 	}
 	receivedAt := s.sticky.clock()
-	serverSticky := s.serverSticky()
 	for roomID, sr := range syncEvt.Rooms {
 		if sr == nil {
 			continue
@@ -381,8 +344,8 @@ func (s *Service) applyStickySync(syncEvt *jsoncmd.SyncComplete) {
 			}
 		}
 		track := func(rowID database.EventRowID) {
-			if evt := byRow[rowID]; evt != nil && stickyDurationOf(evt) > 0 {
-				s.sticky.put(stickyEventFrom(evt, stickyUntil(evt, receivedAt, true, serverSticky)))
+			if evt := byRow[rowID]; evt != nil && evt.StickyDuration.Duration > 0 {
+				s.sticky.put(stickyEventFrom(evt, stickyUntil(evt, receivedAt, true)))
 			}
 		}
 		for _, rowID := range sr.Sticky {
@@ -421,17 +384,10 @@ func (s *Service) StickyEvents(ctx context.Context, roomID id.RoomID) ([]StickyE
 		if err != nil {
 			return nil, err
 		}
-		// compat(msc4354): memberships sent through a homeserver without sticky events.
-		plain, err := s.client.DB.Event.GetRecentMessagesOfTypes(ctx, roomID, event.MaxStickyDuration, rtcwire.MemberTypes()...)
-		if err != nil {
-			return nil, err
-		}
-		dbEvts = append(dbEvts, plain...)
 		now := s.sticky.clock()
-		serverSticky := s.serverSticky()
 		seeded := make([]StickyEvent, 0, len(dbEvts))
 		for _, evt := range dbEvts {
-			if until := stickyUntil(evt, now, false, serverSticky); !until.IsZero() {
+			if until := stickyUntil(evt, now, false); !until.IsZero() {
 				seeded = append(seeded, stickyEventFrom(evt, until))
 			}
 		}

@@ -60,8 +60,6 @@ func IsMember(t string) bool {
 	return t == Stable.Member || t == Unstable.Member
 }
 
-// MemberTypes lists both spellings of the membership event type.
-func MemberTypes() []string { return []string{Stable.Member, Unstable.Member} }
 func IsPerMember(t string) bool {
 	return t == Stable.PerMember || t == Unstable.PerMember
 }
