@@ -17,6 +17,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/matrix"
+	"crychic/internal/msc"
 	"crychic/internal/state"
 )
 
@@ -144,6 +145,43 @@ func TestServerSettingsVisibleWithoutDeveloperMode(t *testing.T) {
 	app.Press("label:Back")
 	app.Settle()
 	app.Find("id:settings-server-row")
+}
+
+func TestServerSettingsFindings(t *testing.T) {
+	versions := "{\n  \"versions\": [\"v1.12\"]\n}"
+	healthy := atomic.Bool{}
+	a, app := newServerSettingsTestApp(t, func(context.Context, string) (matrix.ServerInfo, error) {
+		info := matrix.ServerInfo{
+			ServerName:    "example.org",
+			HomeserverURL: "https://matrix.example.org",
+			Versions:      &matrix.ServerVersions{},
+			RTC:           matrix.ServerRTC{Support: matrix.RTCSupport{Missing: []matrix.RTCFeature{matrix.RTCFeatureMatrixRTC}}},
+			Endpoints:     []matrix.ServerEndpoint{{Path: "/_matrix/client/versions", Status: 200, Body: versions}},
+		}
+		if healthy.Load() {
+			info.Versions.UnstableFeatures = []string{msc.SlidingSyncFeature.UnstableFlag}
+			info.RTC = matrix.ServerRTC{Support: matrix.RTCSupport{API: matrix.RTCStable}}
+		}
+		return info, nil
+	})
+
+	a.openSettingsTab("server")
+	waitUntil(t, app, "server details loaded", func() bool { return slices.Contains(app.Texts(), "example.org") })
+	requireTexts(t, app, "Possible Issues", "Calls unavailable", "The server does not offer call signaling", "Slower sync")
+	app.Press("text:Calls unavailable")
+	app.Settle()
+	if d := a.sourceDoc.Get(); d == nil || d.Body != versions {
+		t.Fatalf("source dialog = %+v, want the /versions response", d)
+	}
+	a.sourceDoc.Set(nil)
+	app.Settle()
+
+	healthy.Store(true)
+	app.Press("label:Refresh server details")
+	waitUntil(t, app, "no findings", func() bool { return slices.Contains(app.Texts(), "No issues found") })
+	if slices.Contains(app.Texts(), "Calls unavailable") {
+		t.Fatal("stale finding after refresh")
+	}
 }
 
 func TestServerSettingsUnknownParts(t *testing.T) {

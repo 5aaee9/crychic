@@ -881,6 +881,20 @@ detailsAccountSuspended: Account suspended
 detailsAccountUnsuspended: Account no longer suspended
 detailsAccountModerationFailed: "Could not change the account: {err}"
 settingsServerRefresh: Refresh server details
+settingsServerGroupFindings: Possible Issues
+settingsServerNoFindings: No issues found
+settingsServerFindingCallsUnavailable: Calls unavailable
+settingsServerFindingCallsDegraded: Calls may be unreliable
+settingsServerFindingSyncDegraded: Slower sync
+settingsServerFindingConnectionUntrusted: Connection not trusted
+settingsServerFindingConnectionUnencrypted: Connection not encrypted
+settingsServerCauseNoCallSignaling: The server does not offer call signaling
+settingsServerCauseNoCallMedia: The server names no call media service
+settingsServerCauseNoStickyEvents: Some other apps may not see you in a call
+settingsServerCauseNoDelayedEvents: If you drop out, others may still see you in the call
+settingsServerCauseNoSlidingSync: The server does not offer fast sync
+settingsServerCausePlainHTTP: Messages and passwords are sent unencrypted
+settingsServerCauseCertificateError: The server certificate could not be verified
 settingsServerGroupOverview: Overview
 settingsServerConnection: Connection Security
 settingsServerConnectionPlain: Unencrypted (HTTP)
