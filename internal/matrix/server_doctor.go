@@ -24,8 +24,7 @@ type ServerFindingCause uint8
 const (
 	// CauseNoCallSignaling: /versions advertises no MatrixRTC.
 	CauseNoCallSignaling ServerFindingCause = iota + 1
-	// CauseNoCallMedia: neither the transports endpoint nor discovery names
-	// a media service.
+	// CauseNoCallMedia: the transports endpoint names no media service.
 	CauseNoCallMedia
 	// CauseNoStickyEvents: call memberships go out as plain state, which
 	// some other clients do not read.
@@ -73,7 +72,7 @@ func DiagnoseServer(info *ServerInfo) []ServerFinding {
 		if rtc.API == RTCUnsupported {
 			add(ServerFeatureCalls, ServerFindingUnavailable, CauseNoCallSignaling, versionsEP)
 		} else {
-			if !info.Remote && info.RTC.MediaChecked && len(info.RTC.Media) == 0 && len(info.RTC.Legacy) == 0 {
+			if !info.Remote && info.RTC.MediaChecked && len(info.RTC.Media) == 0 {
 				add(ServerFeatureCalls, ServerFindingUnavailable, CauseNoCallMedia, info.endpointIndex("/transports"))
 			}
 			if slices.Contains(rtc.Missing, RTCFeatureStickyEvents) {

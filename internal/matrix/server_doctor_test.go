@@ -62,14 +62,6 @@ func TestDiagnoseServer(t *testing.T) {
 			want: []got{{CauseNoCallMedia, 2}, {CauseNoStickyEvents, 0}, {CauseNoDelayedEvents, 1}},
 		},
 		{
-			name: "legacy media counts as media",
-			info: ServerInfo{
-				Versions:     &ServerVersions{UnstableFeatures: sliding},
-				Capabilities: &ServerCapabilityInfo{},
-				RTC:          ServerRTC{Support: healthyRTC.Support, MediaChecked: true, Legacy: []string{"https://jwt"}},
-			},
-		},
-		{
 			name: "remote skips account-only checks",
 			info: ServerInfo{
 				Remote:   true,
