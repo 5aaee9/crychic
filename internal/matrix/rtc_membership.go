@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -93,6 +94,8 @@ type CallSession struct {
 	delayID   id.DelayID
 	delegated bool
 	joinedAt  time.Time
+	// superseded are this device's earlier member IDs in the slot, left behind by a crash.
+	superseded []string
 	// pendingToken is the token fetched while choosing a borrowed SFU, used by the first connect.
 	pendingToken atomic.Pointer[string]
 	stop         chan struct{}
@@ -168,7 +171,15 @@ func (c *CallSession) announceLocked(ctx context.Context) error {
 	}
 	c.joinedAt = c.now()
 	c.announced = true
+	c.leaveSupersededLocked(ctx)
 	return nil
+}
+
+// leaveSupersededLocked ends this device's earlier memberships, keeping the ones that failed for the next tick.
+func (c *CallSession) leaveSupersededLocked(ctx context.Context) {
+	c.superseded = slices.DeleteFunc(c.superseded, func(memberID string) bool {
+		return c.sig.sendMember(ctx, c.RoomID, rtcwire.Leave(c.slot.id, memberID, LeaveReasonDelayedLeave)) == nil
+	})
 }
 
 func (c *CallSession) keepAlive(stop, done chan struct{}) {
@@ -198,6 +209,7 @@ func (c *CallSession) tickLocked(ctx context.Context) {
 			return
 		}
 	}
+	c.leaveSupersededLocked(ctx)
 	if c.now().Sub(c.joinedAt) >= callMemberSticky-callMemberRenewEarly {
 		if c.sig.sendMember(ctx, c.RoomID, c.joinContent()) == nil {
 			c.joinedAt = c.now()
@@ -395,8 +407,9 @@ func (s *Service) BeginCallWithRoute(ctx context.Context, roomID id.RoomID, rout
 		FullMeshRelayOnly: fullMeshRelayOnly,
 		InitialTurn:       initialTurn,
 
-		maxDelay: sup.Delayed.MaxDelay,
-		now:      time.Now,
+		superseded: s.ownDeviceMembers(ctx, roomID, members),
+		maxDelay:   sup.Delayed.MaxDelay,
+		now:        time.Now,
 	}
 	if borrowedToken != "" {
 		c.pendingToken.Store(&borrowedToken)
@@ -628,4 +641,33 @@ func (g serviceSignaler) updateLeave(ctx context.Context, delayID id.DelayID, ac
 
 func (g serviceSignaler) delegateLeave(ctx context.Context, req *mautrix.ReqRTCLivekitDelegateDelayedLeave) error {
 	return g.s.delegateDelayedLeave(ctx, req)
+}
+
+// ownDeviceMembers lists the member IDs this device already holds in members.
+func (s *Service) ownDeviceMembers(ctx context.Context, roomID id.RoomID, members []rtcMember) []string {
+	return deviceMembers(members, s.selfUserID(), s.client.Client.DeviceID, func(m rtcMember) bool {
+		// Only encrypted members reach here, so crypto is loaded.
+		return s.memberSenderKey(ctx, roomID, m) == s.client.Crypto.OwnIdentity().IdentityKey
+	})
+}
+
+// deviceMembers identifies a device by its Megolm sender key in encrypted
+// rooms, and by the device it claims otherwise.
+func deviceMembers(members []rtcMember, user id.UserID, device id.DeviceID, sentByDevice func(rtcMember) bool) []string {
+	var out []string
+	for _, m := range members {
+		if m.Event.Sender != user {
+			continue
+		}
+		var same bool
+		if m.Event.MegolmSessionID != "" {
+			same = sentByDevice(m)
+		} else {
+			same = device != "" && eventDevice(m.Content) == device
+		}
+		if same {
+			out = append(out, m.Content.Member.ID)
+		}
+	}
+	return out
 }

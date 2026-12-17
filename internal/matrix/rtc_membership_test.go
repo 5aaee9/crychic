@@ -25,10 +25,19 @@ type fakeSignaler struct {
 	restartErr  error
 	sendErr     error
 	delays      int
+	// leaveFails fails leaves for these member IDs.
+	leaveFails map[string]bool
 }
 
 func (f *fakeSignaler) sendMember(_ context.Context, _ id.RoomID, c rtcwire.Membership) error {
 	f.log = append(f.log, "member "+c.Member.Membership)
+	if c.Member.Membership == rtcwire.Left && c.Member.ID != "m1" {
+		f.log[len(f.log)-1] += " " + c.Member.ID
+		if f.leaveFails[c.Member.ID] {
+			return errors.New("offline")
+		}
+		return nil
+	}
 	if c.Member.Membership == rtcwire.Left {
 		return f.sendErr
 	}
@@ -122,6 +131,48 @@ func TestCallLeaveFallsBackToDelayedLeave(t *testing.T) {
 	}
 	if got := sig.log[len(sig.log)-1]; got != "send d1" {
 		t.Fatalf("last %q", got)
+	}
+}
+
+func TestCallLeavesSupersededMembers(t *testing.T) {
+	now := stickyNow
+	sig := &fakeSignaler{leaveFails: map[string]bool{"old2": true}}
+	c := newTestCall(sig, CallSFU{URL: "wss://remote", ServerName: "o"}, &now)
+	c.superseded = []string{"old1", "old2"}
+	if err := c.announceLocked(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	sig.leaveFails = nil
+	c.tickLocked(t.Context())
+	c.tickLocked(t.Context())
+	want := []string{
+		"schedule delayed_leave 20s", "member join", "member leave old1", "member leave old2",
+		"restart d1", "member leave old2",
+		"restart d1",
+	}
+	if !slices.Equal(sig.log, want) {
+		t.Fatalf("got %q\nwant %q", sig.log, want)
+	}
+}
+
+func TestDeviceMembersMatchesOnlyThisDevice(t *testing.T) {
+	member := func(sender id.UserID, memberID string, device id.DeviceID, session id.SessionID) rtcMember {
+		return rtcMember{
+			Event:   StickyEvent{Sender: sender, MegolmSessionID: session},
+			Content: rtcwire.Membership{Member: rtcwire.IdentityClaim{ID: memberID, DeviceID: device}},
+		}
+	}
+	members := []rtcMember{
+		member("@a:x", "plain-same", "DEV", ""),
+		member("@a:x", "plain-other", "OTHER", ""),
+		member("@b:x", "other-user", "DEV", ""),
+		member("@a:x", "enc-same", "", "s-own"),
+		// An encrypted claim is ignored in favour of the Megolm sender.
+		member("@a:x", "enc-other", "DEV", "s-other"),
+	}
+	got := deviceMembers(members, "@a:x", "DEV", func(m rtcMember) bool { return m.Event.MegolmSessionID == "s-own" })
+	if want := []string{"plain-same", "enc-same"}; !slices.Equal(got, want) {
+		t.Fatalf("got %q want %q", got, want)
 	}
 }
 
