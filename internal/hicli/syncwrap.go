@@ -222,6 +222,7 @@ func (h *hiStore) SaveFilterID(_ context.Context, _ id.UserID, _ string) error {
 func (h *hiStore) LoadFilterID(_ context.Context, userID id.UserID) (string, error) {
 	if (*HiClient)(h).IsGuest() {
 		// Synapse denies guest filter uploads but accepts inline filters on /sync.
+		// compat(synapse)
 		data, err := json.Marshal((*HiClient)(h).Client.Syncer.GetFilterJSON(userID))
 		return string(data), err
 	}

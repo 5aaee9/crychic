@@ -971,6 +971,7 @@ func (s *Service) JoinRoom(ctx context.Context, roomIDOrAlias string, via []stri
 	resp, err := s.client.Client.JoinRoom(ctx, strings.TrimSpace(roomIDOrAlias), &mautrix.ReqJoinRoom{Via: via})
 	if err != nil {
 		// Synapse uses M_FORBIDDEN for guest joins, including rooms that disallow guests.
+		// compat(synapse)
 		if s.IsGuest() && errors.Is(err, mautrix.MForbidden) {
 			return "", errors.Join(ErrGuestAccessForbidden, err)
 		}
