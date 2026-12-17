@@ -142,6 +142,9 @@
 
         CGO_ENABLED = "0";
         GOTOOLCHAIN = "auto";
+        MATRIX_SPEC = inputs.matrix-spec-target;
+        MATRIX_SPEC_MAIN = inputs.matrix-spec-main;
+        MATRIX_SPEC_PROPOSALS = inputs.matrix-spec-proposals;
 
         shellHook = ''
           ${config.pre-commit.installationScript}
