@@ -1676,6 +1676,8 @@ detailsCountSubSpaces:
 detailsViewMembers: View members
 detailsRoomUpgraded: This room has been upgraded.
 detailsOpenNewRoom: Open New Room
+detailsRoomContinues: This room continues an earlier room.
+detailsOpenPreviousRoom: Open Previous Room
 detailsPrimaryBadge: Primary
 detailsSetPrimaryAddress: Set as primary address
 detailsCopyAddress: Copy address

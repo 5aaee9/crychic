@@ -64,6 +64,11 @@ type RoomDetails struct {
 	// TombstoneVia lists servers to join TombstoneReplacement through: the
 	// server of the tombstone's sender, as the spec asks for room upgrades.
 	TombstoneVia []string
+	// Predecessor is the room this one was upgraded from, and
+	// PredecessorVia the server of the create event's sender to join it
+	// through.
+	Predecessor    id.RoomID
+	PredecessorVia []string
 
 	// PolicyServer is the server name of the room's MSC4284 policy server,
 	// empty when the room has none.
@@ -234,6 +239,10 @@ func (s *Service) GetRoomDetails(ctx context.Context, roomID id.RoomID) *RoomDet
 					}
 					if c.Type == event.RoomTypeSpace {
 						d.IsSpace = true
+					}
+					if p := c.GetPredecessor(); p.RoomID != "" {
+						d.Predecessor = p.RoomID
+						d.PredecessorVia = upgradeVia(evt.Sender)
 					}
 				}
 				if !evt.Timestamp.IsZero() {

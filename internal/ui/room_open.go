@@ -64,12 +64,12 @@ func (a *App) openRoom(roomID id.RoomID) {
 	})
 }
 
-// openReplacementRoom follows a room upgrade to its replacement room rep. A
-// room the user is in, or has left, opens as usual and an invite opens its
-// invite page. Any other replacement opens as a preview whose summary and
-// join go through via, the servers the upgrade names, since the user's
-// server may not be in the new room yet.
-func (a *App) openReplacementRoom(cx *core.Scope, rep id.RoomID, via []string) {
+// openUpgradeRoom follows a room upgrade, either way, to rep: the
+// replacement room or the predecessor. A room the user is in, or has left,
+// opens as usual and an invite opens its invite page. Any other room opens as
+// a preview whose summary and join go through via, the server of whoever
+// sent the upgrade's event, since the user's server may not be in it.
+func (a *App) openUpgradeRoom(cx *core.Scope, rep id.RoomID, via []string) {
 	if rep == "" {
 		return
 	}

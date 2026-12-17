@@ -68,3 +68,38 @@ func TestGetRoomDetailsTombstoneVia(t *testing.T) {
 		t.Fatalf("TombstoneVia = %v, want %v", d.TombstoneVia, want)
 	}
 }
+
+func TestGetRoomDetailsPredecessorVia(t *testing.T) {
+	const (
+		oldRoom = id.RoomID("!old:example.org")
+		newRoom = id.RoomID("!AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdefg")
+	)
+	svc := newHicliTestService(t, http.NotFoundHandler())
+	svc.store.WithLock(func(st *state.Store) {
+		st.Account.UserID = inviteSelf
+		st.Rooms[newRoom] = &state.Room{ID: newRoom, Name: "New"}
+	})
+	ctx := context.Background()
+	key := ""
+	_ = svc.client.DB.Room.Exec(ctx, "INSERT OR IGNORE INTO room (room_id) VALUES ($1)", newRoom)
+	row, err := svc.client.DB.Event.Upsert(ctx, &database.Event{
+		RoomID: newRoom, ID: "$create", Sender: "@mod:upgrader.example",
+		Type: event.StateCreate.Type, StateKey: &key, Timestamp: jsontime.UnixMilliNow(),
+		Content:  jsontext.Value(`{"room_version":"12","predecessor":{"room_id":"` + string(oldRoom) + `"}}`),
+		Unsigned: jsontext.Value("{}"),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.client.DB.CurrentState.Set(ctx, newRoom, event.StateCreate, key, row, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	d := svc.GetRoomDetails(ctx, newRoom)
+	if d.Predecessor != oldRoom {
+		t.Fatalf("Predecessor = %q, want %q", d.Predecessor, oldRoom)
+	}
+	if want := []string{"upgrader.example"}; !slices.Equal(d.PredecessorVia, want) {
+		t.Fatalf("PredecessorVia = %v, want %v", d.PredecessorVia, want)
+	}
+}

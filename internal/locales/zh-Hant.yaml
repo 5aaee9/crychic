@@ -1497,6 +1497,8 @@ detailsCountSubSpaces:
 detailsViewMembers: 檢視成員
 detailsRoomUpgraded: 此房間已升級。
 detailsOpenNewRoom: 開啟新房間
+detailsRoomContinues: 此房間由早先的房間升級而來。
+detailsOpenPreviousRoom: 開啟舊房間
 detailsPrimaryBadge: 主地址
 detailsSetPrimaryAddress: 設為主地址
 detailsCopyAddress: 複製地址

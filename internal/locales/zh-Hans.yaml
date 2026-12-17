@@ -1514,6 +1514,8 @@ detailsCountSubSpaces:
 detailsViewMembers: 查看成员
 detailsRoomUpgraded: 此房间已升级。
 detailsOpenNewRoom: 打开新房间
+detailsRoomContinues: 此房间由早先的房间升级而来。
+detailsOpenPreviousRoom: 打开旧房间
 detailsPrimaryBadge: 主地址
 detailsSetPrimaryAddress: 设为主地址
 detailsCopyAddress: 复制地址

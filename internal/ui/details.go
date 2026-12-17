@@ -852,7 +852,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						via := slices.Clone(d.TombstoneVia)
 						tombChildren = append(tombChildren, a.adwCompactButton(cx, func() string { return locales.DetailsOpenNewRoom(cx) }, adwButtonRegular, func() {
 							closePopup()
-							a.openReplacementRoom(dialogCx, rep, via)
+							a.openUpgradeRoom(dialogCx, rep, via)
 						}))
 					}
 					sections = append(sections, core.View{
@@ -869,6 +869,35 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 							}
 						},
 						Children: tombChildren,
+					})
+				}
+
+				// The room this one was upgraded from.
+				if d.Predecessor != "" {
+					pred := d.Predecessor
+					via := slices.Clone(d.PredecessorVia)
+					sections = append(sections, core.View{
+						StyleFunc: func() core.Style {
+							return core.Style{
+								Padding:      edgesXY(12, 10),
+								CornerRadius: 10,
+								Background:   a.roles().Card,
+								Gap:          8,
+								AlignItems:   core.AlignStart,
+							}
+						},
+						Children: []core.Node{
+							core.Text{
+								ContentFunc: func() string { return locales.DetailsRoomContinues(cx) },
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: 13, Color: a.roles().Text}
+								},
+							},
+							a.adwCompactButton(cx, func() string { return locales.DetailsOpenPreviousRoom(cx) }, adwButtonRegular, func() {
+								closePopup()
+								a.openUpgradeRoom(dialogCx, pred, via)
+							}),
+						},
 					})
 				}
 

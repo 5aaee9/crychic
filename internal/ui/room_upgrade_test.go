@@ -102,3 +102,27 @@ func TestRoomUpgradeOpensInvitedReplacement(t *testing.T) {
 		t.Fatalf("detailsRoom = %q, want the details closed", got)
 	}
 }
+
+func TestRoomUpgradePreviewsUnjoinedPredecessorThroughVia(t *testing.T) {
+	const pred = id.RoomID("!old:example.org")
+	a, app := newMutualRoomsUITestApp(t, "en-US")
+	a.detailsData.Set(&matrix.RoomDetails{
+		ID:             "!r1:example.org",
+		Name:           "Alpha",
+		Abbr:           "A",
+		Predecessor:    pred,
+		PredecessorVia: []string{"upgrader.example"},
+	})
+	a.detailsRoom.Set("!r1:example.org")
+	app.Advance(0)
+	app.Press("text:Open Previous Room")
+	app.Advance(0)
+
+	d := a.detailsData.Get()
+	if a.detailsRoom.Get() != pred || d == nil || !d.Unjoined {
+		t.Fatalf("details of %q = %+v, want an unjoined preview of %q", a.detailsRoom.Get(), d, pred)
+	}
+	if want := []string{"upgrader.example"}; !slices.Equal(d.JoinVia, want) {
+		t.Fatalf("JoinVia = %v, want %v", d.JoinVia, want)
+	}
+}
