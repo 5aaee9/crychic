@@ -582,7 +582,7 @@ func (s *Service) GetUserDetails(ctx context.Context, userID id.UserID, roomID i
 			if r.IsSpace {
 				continue
 			}
-			if r.DMUserID == userID && d.ExistingDM == "" {
+			if r.IsDirect() && r.DMUserID == userID && d.ExistingDM == "" {
 				d.ExistingDM = r.ID
 			}
 		}
@@ -668,7 +668,7 @@ func (s *Service) OpenOrCreateDM(ctx context.Context, userID id.UserID) (id.Room
 	var existing id.RoomID
 	s.store.WithRLock(func(st *state.Store) {
 		for _, r := range st.Rooms {
-			if !r.IsSpace && r.DMUserID == userID {
+			if !r.IsSpace && r.IsDirect() && r.DMUserID == userID {
 				existing = r.ID
 				break
 			}

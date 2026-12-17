@@ -404,3 +404,78 @@ func TestRoomSettingsMultilineTopicEditAndClear(t *testing.T) {
 		return len(savedTopics) == 2 && savedTopics[1] == ""
 	})
 }
+
+func TestPrivateMessageHeaderOpensUserCardWithManageRoomEntry(t *testing.T) {
+	dm := id.RoomID("!dm:example.org")
+	groupDM := id.RoomID("!groupdm:example.org")
+	bob := id.UserID("@bob:example.org")
+
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@alice:example.org"
+		s.Account.DisplayName = "Alice"
+		s.Account.SyncStatus = "ok"
+		s.Rooms[dm] = &state.Room{ID: dm, Name: "Bob", Abbr: "B", DMUserID: bob, MemberCount: 2}
+		s.Rooms[groupDM] = &state.Room{ID: groupDM, Name: "Bob & Carol", Abbr: "B", DMUserID: bob, MemberCount: 3}
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom(dm)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700))
+	app.Advance(0)
+
+	// Clicking the header title in a 2-person DM opens the peer's user card.
+	app.Press("label:User Details")
+	app.Settle()
+	if got := a.userDetailsID.Get(); got != bob {
+		t.Fatalf("userDetailsID = %q, want %q", got, bob)
+	}
+	if got := a.detailsRoom.Get(); got != "" {
+		t.Fatalf("detailsRoom = %q, want empty while user card is open", got)
+	}
+
+	// Populate user details (no matrix service in unit test) and verify the
+	// "Manage room with <pill>" entry sits above Profile and opens Room Details.
+	a.postToRoot(func(*core.Scope) {
+		a.userDetailsData.Set(&matrix.UserDetails{
+			UserID:      bob,
+			RoomID:      dm,
+			DisplayName: "Bob",
+			Abbr:        "B",
+		})
+	})
+	app.Settle()
+
+	manageRow := app.Find("id:user-details-manage-dm-room")
+	profileHeading := app.Find(`role:dialog "User Details" >> text:Profile`)
+	if manageRow.WindowFrame().Origin.Y >= profileHeading.WindowFrame().Origin.Y {
+		t.Fatalf("expected Manage room row (y=%.1f) above Profile (y=%.1f)", manageRow.WindowFrame().Origin.Y, profileHeading.WindowFrame().Origin.Y)
+	}
+
+	app.Press("id:user-details-manage-dm-room")
+	app.Settle()
+	if got := a.userDetailsID.Get(); got != "" {
+		t.Fatalf("userDetailsID = %q, want empty after opening room details", got)
+	}
+	if got := a.detailsRoom.Get(); got != dm {
+		t.Fatalf("detailsRoom = %q, want %q", got, dm)
+	}
+
+	// A room with 3 members (even if tagged in m.direct) opens Room Details directly.
+	app.Key("escape")
+	app.Settle()
+	a.postToRoot(func(*core.Scope) {
+		a.openRoom(groupDM)
+	})
+	app.Settle()
+	app.Press("label:Room details")
+	app.Settle()
+	if got := a.userDetailsID.Get(); got != "" {
+		t.Fatalf("3-member room should not open user card, got %q", got)
+	}
+	if got := a.detailsRoom.Get(); got != groupDM {
+		t.Fatalf("detailsRoom = %q, want %q", got, groupDM)
+	}
+}

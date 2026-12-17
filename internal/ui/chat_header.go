@@ -207,11 +207,22 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 		}
 	}
 	return core.View{
-		LabelFunc: func() string { return locales.ChatRoomDetails(cx) },
-		OnPress: func(core.PressEvent) {
-			if rid := a.selectedRoom.Get(); rid != "" {
-				a.openDetails(cx, rid)
+		LabelFunc: func() string {
+			if currentRoom().IsDirect() {
+				return locales.UserDetails(cx)
 			}
+			return locales.ChatRoomDetails(cx)
+		},
+		OnPress: func(core.PressEvent) {
+			r := currentRoom()
+			if r.ID == "" {
+				return
+			}
+			if r.IsDirect() {
+				a.openUserDetails(cx, r.DMUserID, r.ID)
+				return
+			}
+			a.openDetails(cx, r.ID)
 		},
 		StyleFunc: func() core.Style {
 			return core.Style{

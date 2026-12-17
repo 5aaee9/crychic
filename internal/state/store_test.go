@@ -772,6 +772,32 @@ func TestRoomGroupsFilter(t *testing.T) {
 	}
 }
 
+func TestDirectMessageRequiresMDirectAndAtMostTwoMembers(t *testing.T) {
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Rooms["!dm2:example.org"] = &state.Room{ID: "!dm2:example.org", Name: "Alice", DMUserID: "@alice:example.org", MemberCount: 2}
+		s.Rooms["!dm3:example.org"] = &state.Room{ID: "!dm3:example.org", Name: "Alice & Carol", DMUserID: "@alice:example.org", MemberCount: 3}
+		s.Rooms["!grp2:example.org"] = &state.Room{ID: "!grp2:example.org", Name: "Two-person Group", MemberCount: 2}
+		s.RebuildSpacesLocked()
+	})
+	ids := func(space id.RoomID, f state.RoomFilter) []id.RoomID {
+		var out []id.RoomID
+		for _, r := range st.RoomGroupsForSpace(space, f, state.RoomOrderName).Rooms {
+			out = append(out, r.ID)
+		}
+		return out
+	}
+	if got, want := ids(state.SpaceIDDMs, state.RoomFilter{}), []id.RoomID{"!dm2:example.org"}; !slices.Equal(got, want) {
+		t.Fatalf("DMs space = %v, want %v", got, want)
+	}
+	if got, want := ids(state.SpaceIDHome, state.RoomFilter{Kind: state.RoomKindDirect}), []id.RoomID{"!dm2:example.org"}; !slices.Equal(got, want) {
+		t.Fatalf("direct filter = %v, want %v", got, want)
+	}
+	if got, want := ids(state.SpaceIDHome, state.RoomFilter{Kind: state.RoomKindGroup}), []id.RoomID{"!dm3:example.org", "!grp2:example.org"}; !slices.Equal(got, want) {
+		t.Fatalf("group filter = %v, want %v", got, want)
+	}
+}
+
 // The local echo a send returns can land after the sent event replaced it.
 func TestUpsertKeepsSentMessageOverLateLocalEcho(t *testing.T) {
 	st := state.NewStore()

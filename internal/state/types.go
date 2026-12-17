@@ -147,6 +147,13 @@ type Room struct {
 	HasSpaceOrder bool
 }
 
+// IsDirect reports whether r is a two-person private message room: tagged in
+// m.direct (DMUserID != ""), not a server notices room, and containing at most
+// two people (MemberCount == 0 before the summary loads).
+func (r Room) IsDirect() bool {
+	return r.DMUserID != "" && !r.IsServerNotice() && r.MemberCount <= 2
+}
+
 // IsUnread reports whether the room shows as unread: it has unread messages
 // or notifications, or the user marked it unread.
 func (r *Room) IsUnread() bool {

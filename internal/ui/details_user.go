@@ -655,9 +655,117 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 								}
 							},
 						}))
-						groups := []core.Node{
-							a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsTabProfile(cx) }, nil, rows...),
+						var manageDMRoomID id.RoomID
+						if d.RoomID != "" && !d.IsSelf && a.store != nil {
+							a.store.WithRLock(func(st *state.Store) {
+								if r := st.TimelineRoomLocked(d.RoomID); r != nil && r.IsDirect() && r.DMUserID == d.UserID {
+									manageDMRoomID = r.ID
+								}
+							})
 						}
+
+						var groups []core.Node
+						if manageDMRoomID != "" {
+							dmRoom := manageDMRoomID
+							dmUserName := displayName
+							dmUserAbbr := d.Abbr
+							dmUserMXC := d.AvatarMXC
+							dmUserColor := d.ColorIndex
+							pillVisual := core.View{
+								Style: core.Style{
+									PointerEvents: core.PointerEventsNone,
+									FlexShrink:    core.Shrink(1),
+								},
+								Children: []core.Node{
+									a.adwEntityPill(adwEntityPillOptions{
+										TextFunc: func() string { return dmUserName },
+										Leading: a.adwAvatar(
+											cx,
+											func() id.ContentURIString { return dmUserMXC },
+											func() string { return dmUserAbbr },
+											func() int { return dmUserColor },
+											entityPillAvatarSize,
+											entityPillCapsuleRadius,
+											8,
+										),
+									}),
+								},
+							}
+							manageRow := core.View{
+								TestID:    "user-details-manage-dm-room",
+								Role:      core.RoleButton,
+								LabelFunc: func() string { return locales.DetailsManageRoomWith(cx, dmUserName) },
+								OnPress: func(core.PressEvent) {
+									closePopup()
+									a.openDetails(cx, dmRoom)
+								},
+								StyleFunc: func() core.Style {
+									p := a.roles()
+									return core.Style{
+										Direction:      core.Row,
+										AlignItems:     core.AlignCenter,
+										JustifyContent: core.JustifySpaceBetween,
+										MinHeight:      core.Pt(48),
+										Padding:        edgesXY(14, 10),
+										Gap:            10,
+										Cursor:         core.CursorPointer,
+										Hover:          &core.Style{Background: p.Hover},
+										Active:         &core.Style{Background: p.Active},
+									}
+								},
+								Children: []core.Node{
+									core.Dynamic(func(cx *core.Scope) core.Node {
+										tmpl := locales.DetailsManageRoomWith(cx, pillTokenA)
+										before, after, found := strings.Cut(tmpl, pillTokenA)
+										textNode := func(s string) core.Node {
+											return core.Text{
+												Content: s,
+												StyleFunc: func() core.Style {
+													return core.Style{
+														FontSize:   14,
+														FontWeight: core.FontWeightMedium,
+														Color:      a.roles().Text,
+													}
+												},
+											}
+										}
+										var inline []core.Node
+										if s := strings.TrimSpace(before); s != "" {
+											inline = append(inline, textNode(s))
+										}
+										if found {
+											inline = append(inline, pillVisual)
+										}
+										if s := strings.TrimSpace(after); s != "" {
+											inline = append(inline, textNode(s))
+										}
+										return core.View{
+											Style: core.Style{
+												Direction:  core.Row,
+												Wrap:       core.Wrap,
+												AlignItems: core.AlignCenter,
+												FlexGrow:   1,
+												FlexShrink: core.Shrink(1),
+												MinWidth:   core.Pt(0),
+												ColumnGap:  6,
+												RowGap:     4,
+											},
+											Children: inline,
+										}
+									}),
+									adwRowTrailingIcon(core.Icon{
+										SVG: lucide.ChevronRight(),
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: 15, Color: a.roles().TextSecondary}
+										},
+									}),
+								},
+							}
+							groups = append(groups, a.adwPreferencesGroupFunc(cx, nil, nil, manageRow))
+						}
+						groups = append(groups,
+							a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsTabProfile(cx) }, nil, rows...),
+						)
 
 						// Mutual rooms section (MSC2666 / Matrix v1.19) for non-self users.
 						if !d.IsSelf && hasMutualRoomsSource() {

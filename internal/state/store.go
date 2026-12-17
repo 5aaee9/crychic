@@ -292,7 +292,7 @@ func (s *Store) inHomeLocked(r *Room, inAnySpace map[id.RoomID]struct{}) bool {
 
 // isDMsRoom reports whether r is listed under Direct Messages.
 func isDMsRoom(r *Room) bool {
-	return r.DMUserID != "" && !r.IsServerNotice()
+	return r != nil && r.IsDirect()
 }
 
 // joinedSpaceLocked reports whether roomID is a space the user has joined.

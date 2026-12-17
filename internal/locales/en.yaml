@@ -1709,6 +1709,7 @@ detailsAddTag: Add Tag
 detailsTagTooLong: Tag name is too long
 detailsEditRoom: Edit Room
 detailsEditSpace: Edit Space
+detailsManageRoomWith: "Manage room with {user}"
 detailsUnavailable: No details available.
 detailsLeaveFailed: "Could not leave: {err}"
 detailsLeftSpace: "Left space {name}"
