@@ -157,6 +157,27 @@ type Name struct {
 	Keep string
 }
 
+// Section is the spec section that defines n's stable form: the first of
+// the sections its proposal amends whose top-level section names it in
+// spec.Target, since a module's definitions often sit outside the
+// subsection a change is about. It is nil for a vendor name and until the
+// proposal is in spec.Target.
+func (n Name) Section() *spec.Section {
+	if n.MSC == nil || n.Stable == "" || n.MSC.Status != Released || n.MSC.Spec.GreaterThan(spec.Target) {
+		return nil
+	}
+	for _, s := range n.MSC.amended {
+		root := s
+		for root.Parent != nil {
+			root = root.Parent
+		}
+		if root.Names(n.Stable) {
+			return s
+		}
+	}
+	return nil
+}
+
 // Reads lists the forms to read, in order of precedence: the stable form
 // first, as it is what the spec settles on.
 func (n Name) Reads() []string {

@@ -9,7 +9,7 @@ import (
 	"crychic/internal/spec"
 )
 
-var MSC4323 = register(Proposal{Number: 4323, Title: "User suspension & locking endpoints", Status: Released, Spec: mautrix.SpecV118}).amends(spec.ClientAuthenticationAccountModeration)
+var MSC4323 = register(Proposal{Number: 4323, Title: "User suspension & locking endpoints", Status: Released, Spec: mautrix.SpecV118}).amends(spec.ClientAuthenticationAccountModeration, spec.ServerAdministration)
 
 var (
 	// AccountModerationFeature is the unstable versions flag of the
