@@ -5,6 +5,7 @@ package ui
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/audio"
@@ -38,6 +39,30 @@ func (a *App) callHasNotices() bool {
 		return false
 	}
 	return st.UnknownStreams > 0 || st.DirectCall != state.DirectCallNone || (st.Phase == state.CallConnected && !st.EchoCancellation) || st.PushToTalk
+}
+
+func (a *App) callNoticeSummary(cx *core.Scope) string {
+	st := a.activeCall.Get()
+	var parts []string
+	if st.UnknownStreams > 0 {
+		parts = append(parts, locales.CallUnknownStreams(cx))
+	}
+	switch st.DirectCall {
+	case state.DirectCallDirect:
+		parts = append(parts, locales.CallDirectNotice(cx))
+	case state.DirectCallRelayed:
+		parts = append(parts, locales.CallRelayedNotice(cx))
+	}
+	if st.Phase == state.CallConnected && !st.EchoCancellation {
+		parts = append(parts, locales.CallNoEchoCancel(cx))
+	}
+	if st.PushToTalk {
+		parts = append(parts, locales.CallPushToTalkHint(cx, keyLabel(a.pushToTalkKey())))
+	}
+	if len(parts) == 0 {
+		return locales.CallNotices(cx)
+	}
+	return strings.Join(parts, "\n")
 }
 
 // callNoticesButton renders a quiet .flat icon button that opens a popover with
@@ -74,7 +99,7 @@ func (a *App) callNoticesButton(cx *core.Scope, testID string) core.Node {
 	trigger := core.View{
 		TestID:    testID,
 		LabelFunc: label,
-		Tooltip:   a.tooltipFunc(label),
+		Tooltip:   a.tooltipFunc(func() string { return a.callNoticeSummary(cx) }),
 		StyleFunc: func() core.Style {
 			p := a.roles()
 			bg := core.Transparent
