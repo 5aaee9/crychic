@@ -881,6 +881,7 @@ func (c MatrixTrustChain) DeviceTrust() id.TrustState {
 
 // AccountState summarizes the authenticated Matrix session.
 type AccountState struct {
+	IsGuest             bool
 	Initialized         bool
 	LoggedIn            bool
 	Verified            bool // Workspace is available, including while restoring a previous session.

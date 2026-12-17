@@ -27,6 +27,7 @@ func (h *HiClient) State() *jsoncmd.ClientState {
 	if acc := h.Account; acc != nil {
 		state.IsLoggedIn = true
 		state.UserID = acc.UserID
+		state.IsGuest = acc.IsGuest
 		state.DeviceID = acc.DeviceID
 		state.HomeserverURL = acc.HomeserverURL
 		state.IsVerified = h.VerificationState.IsVerified

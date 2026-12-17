@@ -26,6 +26,7 @@ func (s *Service) storeLocalAccount(acc *database.Account) {
 		st.Account.Initialized = true
 		st.Account.LoggedIn = true
 		st.Account.UserID = acc.UserID
+		st.Account.IsGuest = acc.IsGuest
 		st.Account.DeviceID = acc.DeviceID
 		st.Account.HomeserverURL = acc.HomeserverURL
 		if acc.DisplayName != "" {

@@ -35,6 +35,7 @@ type AccountNotificationHandler interface {
 }
 
 type AccountSummary struct {
+	IsGuest          bool
 	ID               string
 	UserID           id.UserID
 	HomeserverURL    string
@@ -74,6 +75,7 @@ func (s *AccountSession) entry() config.AccountEntry {
 	a := s.account()
 	return config.AccountEntry{
 		ID:            s.ID,
+		IsGuest:       a.IsGuest,
 		UserID:        string(a.UserID),
 		HomeserverURL: a.HomeserverURL,
 		DisplayName:   a.DisplayName,
@@ -446,6 +448,7 @@ func (m *AccountManager) Summaries() []AccountSummary {
 			a := st.Account
 			v = AccountSummary{
 				ID:            s.ID,
+				IsGuest:       a.IsGuest,
 				UserID:        a.UserID,
 				HomeserverURL: a.HomeserverURL,
 				DisplayName:   a.DisplayName,

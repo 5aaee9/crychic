@@ -168,6 +168,7 @@ type VerificationState struct {
 }
 
 type ClientState struct {
+	IsGuest           bool              `json:"is_guest,omitempty"`
 	Initialized       bool              `json:"is_initialized"`
 	IsLoggedIn        bool              `json:"is_logged_in"`
 	IsVerified        bool              `json:"is_verified"`

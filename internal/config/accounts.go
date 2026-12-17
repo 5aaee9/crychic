@@ -25,6 +25,7 @@ const (
 var saveAccountsMu sync.Mutex
 
 type AccountEntry struct {
+	IsGuest       bool   `json:"is_guest,omitempty"`
 	ID            string `json:"id"`
 	UserID        string `json:"user_id,omitempty"`
 	HomeserverURL string `json:"homeserver_url,omitempty"`

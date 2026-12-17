@@ -59,7 +59,7 @@ func TestAccountDirs(t *testing.T) {
 
 func TestAccountRegistry(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "config")
-	a := AccountEntry{ID: "a", UserID: "@a:test", DisplayName: "Alice", HomeserverURL: "https://test", AvatarMXC: "mxc://test/a"}
+	a := AccountEntry{IsGuest: true, ID: "a", UserID: "@a:test", DisplayName: "Alice", HomeserverURL: "https://test", AvatarMXC: "mxc://test/a"}
 	reg := AccountRegistry{Version: 9, ActiveAccountID: "gone", Accounts: []AccountEntry{{ID: ".."}, a, {ID: "a"}, {ID: "b"}}}
 	if err := SaveAccountRegistry(dir, reg); err != nil {
 		t.Fatal(err)

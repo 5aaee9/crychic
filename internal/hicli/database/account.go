@@ -20,7 +20,7 @@ import (
 const (
 	getAccountsQuery = `
 		SELECT user_id, device_id, access_token, homeserver_url, next_batch,
-		       client_id, refresh_token, expiry, displayname, avatar_url, sliding_pos, sliding_to_device_since
+		       client_id, refresh_token, expiry, displayname, avatar_url, sliding_pos, sliding_to_device_since, is_guest
 		FROM account
 	`
 	getAccountQuery        = getAccountsQuery + ` WHERE user_id = $1`
@@ -31,10 +31,10 @@ const (
 	upsertAccountQuery     = `
 		INSERT INTO account (
 			user_id, device_id, access_token, homeserver_url, next_batch,
-			client_id, refresh_token, expiry, displayname, avatar_url, sliding_pos, sliding_to_device_since
+			client_id, refresh_token, expiry, displayname, avatar_url, sliding_pos, sliding_to_device_since, is_guest
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) ON CONFLICT (user_id)
-			DO UPDATE SET device_id = excluded.device_id,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) ON CONFLICT (user_id)
+			DO UPDATE SET is_guest=excluded.is_guest, device_id = excluded.device_id,
 			              access_token = excluded.access_token,
 			              homeserver_url = excluded.homeserver_url,
 			              next_batch = excluded.next_batch,
@@ -142,6 +142,7 @@ func (aq *AccountQuery) Put(ctx context.Context, account *Account) error {
 }
 
 type Account struct {
+	IsGuest              bool        `json:"is_guest,omitempty"`
 	UserID               id.UserID   `json:"user_id,omitempty"`
 	DeviceID             id.DeviceID `json:"device_id,omitempty"`
 	AccessToken          string      `json:"access_token,omitempty"`
@@ -161,13 +162,17 @@ type Account struct {
 func (a *Account) Scan(row dbutil.Scannable) (*Account, error) {
 	return dbutil.ValueOrErr(a, row.Scan(
 		&a.UserID, &a.DeviceID, &a.AccessToken, &a.HomeserverURL, &a.NextBatch,
-		&a.ClientID, &a.RefreshToken, &a.Expiry, &a.DisplayName, &a.AvatarURL, &a.SlidingPos, &a.SlidingToDeviceSince,
+		&a.ClientID, &a.RefreshToken, &a.Expiry, &a.DisplayName, &a.AvatarURL, &a.SlidingPos, &a.SlidingToDeviceSince, &a.IsGuest,
 	))
 }
 
 func (a *Account) sqlVariables() []any {
 	return []any{
 		a.UserID, a.DeviceID, a.AccessToken, a.HomeserverURL, a.NextBatch,
-		a.ClientID, a.RefreshToken, a.Expiry, a.DisplayName, &a.AvatarURL, a.SlidingPos, a.SlidingToDeviceSince,
+		a.ClientID, a.RefreshToken, a.Expiry, a.DisplayName, &a.AvatarURL, a.SlidingPos, a.SlidingToDeviceSince, a.IsGuest,
 	}
+}
+
+func (aq *AccountQuery) Delete(ctx context.Context, userID id.UserID) error {
+	return aq.Exec(ctx, "DELETE FROM account WHERE user_id=$1", userID)
 }

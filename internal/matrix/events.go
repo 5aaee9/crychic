@@ -45,6 +45,7 @@ func (s *Service) handleEvent(raw any) {
 			st.Account.TrustChain = chain
 			st.Account.HasSSSS = evt.VerificationState.HasSSSS
 			st.Account.UserID = evt.UserID
+			st.Account.IsGuest = evt.IsGuest
 			st.Account.DeviceID = evt.DeviceID
 			st.Account.HomeserverURL = evt.HomeserverURL
 			if evt.Displayname != "" {
