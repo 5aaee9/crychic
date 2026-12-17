@@ -38,6 +38,8 @@ const (
 	Partial
 	// Missing means Crychic does not follow the change yet.
 	Missing
+	// WontImplement means Crychic intentionally does not implement the feature.
+	WontImplement
 )
 
 // Review is how Crychic handles one change.
@@ -52,6 +54,7 @@ func implemented(ref string) Review   { return Review{Implemented, ref} }
 func notApplicable(why string) Review { return Review{NotApplicable, why} }
 func partial(what string) Review      { return Review{Partial, what} }
 func missing(what string) Review      { return Review{Missing, what} }
+func wontImplement(why string) Review { return Review{WontImplement, why} }
 
 // Reviewed returns how Crychic handles c.
 func Reviewed(c Change) (Review, bool) {

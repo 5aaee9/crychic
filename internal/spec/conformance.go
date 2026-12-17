@@ -19,7 +19,7 @@ var conformance = map[*Section]Review{
 	UserData:             implemented("internal/matrix/directory.go, internal/matrix/account.go"),
 
 	InstantMessaging:      implemented("internal/matrix/client_send.go, internal/matrix/codec.go"),
-	VoIP:                  partial("internal/matrix/codec.go shows m.call.* events, but calls run only over MatrixRTC in internal/rtc; Crychic cannot place or answer a 1:1 m.call.invite call"),
+	VoIP:                  wontImplement("calls run only over MatrixRTC (LiveKit and MSC4575 full mesh) in internal/rtc; legacy 1:1 m.call.* VoIP signalling is intentionally not implemented (internal/matrix/codec.go only renders m.call.* events in the timeline)"),
 	TypingNotifications:   implemented("internal/matrix/client_typing_search.go"),
 	Receipts:              implemented("internal/matrix/readpos.go"),
 	Presence:              implemented("internal/matrix/client_presence.go"),
