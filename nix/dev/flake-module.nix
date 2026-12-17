@@ -35,6 +35,32 @@
       };
 
       checks = {
+        # internal/spec/*_gen.go must match what the locked spec inputs generate.
+        spec-generated =
+          pkgs.runCommand "crychic-spec-generated-check"
+            {
+              nativeBuildInputs = [ config.packages.crychic-unwrapped.go ];
+              src = lib.fileset.toSource {
+                root = ../..;
+                fileset = lib.fileset.unions [
+                  ../../go.mod
+                  ../../internal/spec
+                ];
+              };
+              MATRIX_SPEC = inputs.matrix-spec-target;
+              MATRIX_SPEC_MAIN = inputs.matrix-spec-main;
+            }
+            ''
+              cp -r --no-preserve=mode "$src" work
+              cd work/internal/spec
+              export HOME="$TMPDIR" GOCACHE="$TMPDIR/go-cache" GOPROXY=off GOTOOLCHAIN=local CGO_ENABLED=0
+              go run ./internal/gen
+              if ! diff -ru "$src/internal/spec" .; then
+                echo "internal/spec is stale: run go generate ./internal/spec in the dev shell" >&2
+                exit 1
+              fi
+              touch "$out"
+            '';
         go = pkgs.callPackage ./go-check.nix { inherit (config.packages) crychic-unwrapped; } {
           name = "crychic-go-check";
           nativeBuildInputs = [
