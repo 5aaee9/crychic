@@ -153,9 +153,19 @@ func (h *HiClient) preProcessSyncResponse(ctx context.Context, resp *mautrix.Res
 }
 
 func (h *HiClient) syncCryptoEnabled() bool { return !h.IsGuest() && h.Crypto != nil }
-func (h *HiClient) maybeDiscardOutboundSession(ctx context.Context, newMembership event.Membership, evt *event.Event) bool {
+
+// maybeDiscardOutboundSession drops the room's outbound Megolm session when a
+// membership change means someone may hold its keys after leaving. gap is set
+// when the event came in a limited sync: the omitted events may have let the
+// user join and leave again, so any membership other than join counts as a
+// leave even when it matches the previous one (spec v1.19, "Megolm session
+// rotation").
+func (h *HiClient) maybeDiscardOutboundSession(ctx context.Context, newMembership event.Membership, evt *event.Event, gap bool) bool {
 	if !h.syncCryptoEnabled() {
 		return false
+	}
+	if gap && newMembership != event.MembershipJoin {
+		return h.discardOutboundSession(ctx, evt, "", newMembership, true)
 	}
 	var prevMembership event.Membership = "unknown"
 	if evt.Unsigned.PrevContent != nil {
@@ -180,11 +190,16 @@ func (h *HiClient) maybeDiscardOutboundSession(ctx context.Context, newMembershi
 		(prevMembership == event.MembershipLeave && newMembership == event.MembershipBan) {
 		return false
 	}
+	return h.discardOutboundSession(ctx, evt, prevMembership, newMembership, false)
+}
+
+func (h *HiClient) discardOutboundSession(ctx context.Context, evt *event.Event, prevMembership, newMembership event.Membership, gap bool) bool {
 	zerolog.Ctx(ctx).Debug().
 		Stringer("room_id", evt.RoomID).
 		Str("user_id", evt.GetStateKey()).
 		Str("prev_membership", string(prevMembership)).
 		Str("new_membership", string(newMembership)).
+		Bool("limited_sync", gap).
 		Msg("Got membership state change, invalidating group session in room")
 	err := h.CryptoStore.RemoveOutboundGroupSession(ctx, evt.RoomID)
 	if err != nil {
@@ -1219,7 +1234,7 @@ func (h *HiClient) processStateAndTimeline(
 				// A membership change in the timeline still happened even when
 				// it is no longer the current state, so check it either way.
 				if !megolmSessionDiscarded && room.EncryptionEvent != nil {
-					megolmSessionDiscarded = h.maybeDiscardOutboundSession(ctx, membership, evt)
+					megolmSessionDiscarded = h.maybeDiscardOutboundSession(ctx, membership, evt, timeline.Limited)
 				}
 				if isCurrentState {
 					if summary != nil && slices.Contains(summary.Heroes, id.UserID(*evt.StateKey)) {
