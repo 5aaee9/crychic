@@ -120,6 +120,7 @@ sidebarChipSortSpace: 空間順序
 sidebarChipUnread: 未讀
 sidebarChipMentions: 提及我
 sidebarChipHideMuted: 隱藏靜音
+sidebarChipGroups: 群聊
 sidebarChipNoSpaceRooms: 不含空間房間
 sidebarClearChip: 清除{name}
 sidebarSortActivity: 按最近活躍排序
@@ -920,6 +921,20 @@ statusImagePackUpdatedGeneric: "{actor} 更新了貼紙包"
 statusImagePackRemoved: "{actor} 移除了貼紙包“{value}”"
 statusImagePackRemovedGeneric: "{actor} 移除了貼紙包"
 statusGenericUpdated: "{actor} 更新了 {value}"
+statusPolicyServerSet: "{actor} 將策略伺服器設為 {value}"
+statusPolicyServerRemoved: "{actor} 關閉了策略伺服器"
+statusPolicyBanUser: "{actor} 新增了封禁規則，封禁匹配 {entity} 的使用者"
+statusPolicyBanUserReason: "{actor} 新增了封禁規則，封禁匹配 {entity} 的使用者（{reason}）"
+statusPolicyBanRoom: "{actor} 新增了封禁規則，封禁匹配 {entity} 的房間"
+statusPolicyBanRoomReason: "{actor} 新增了封禁規則，封禁匹配 {entity} 的房間（{reason}）"
+statusPolicyBanServer: "{actor} 新增了封禁規則，封禁匹配 {entity} 的伺服器"
+statusPolicyBanServerReason: "{actor} 新增了封禁規則，封禁匹配 {entity} 的伺服器（{reason}）"
+statusPolicyRuleUser: "{actor} 更新了匹配 {entity} 的使用者規則"
+statusPolicyRuleRoom: "{actor} 更新了匹配 {entity} 的房間規則"
+statusPolicyRuleServer: "{actor} 更新了匹配 {entity} 的伺服器規則"
+statusPolicyRuleRemovedUser: "{actor} 移除了匹配 {entity} 的使用者規則"
+statusPolicyRuleRemovedRoom: "{actor} 移除了匹配 {entity} 的房間規則"
+statusPolicyRuleRemovedServer: "{actor} 移除了匹配 {entity} 的伺服器規則"
 statusServerACLBlocked: "{actor} 封禁了 {count} 個伺服器"
 statusServerACLUnblocked: "{actor} 解封了 {count} 個伺服器"
 statusServerACLBlockedUnblocked: "{actor} 封禁了 {blocked} 個伺服器，解封了 {unblocked} 個伺服器"
@@ -1360,6 +1375,7 @@ reactionCopied: 已複製回應
 modInviteTitle: 邀請加入房間
 modInviteDesc: 輸入要邀請加入此房間的 Matrix ID 或郵箱地址。
 modInviteTargetLabel: Matrix ID 或郵箱地址
+modInviteHistoryShared: 對方可能可以讀到此房間之前的訊息
 modInviteEmptyErr: 請輸入要邀請的 Matrix ID 或郵箱地址。
 modInviteNeedsIdentityServer: 請在隱私設定中連線身份伺服器後再通過郵箱邀請。
 modInviteOpenPrivacy: 隱私設定
@@ -1389,6 +1405,7 @@ modUnban: 解除封禁
 modUnbanFailed: "無法解除封禁：{err}"
 modKnockRequestsTitle: 加入請求
 modNoKnockRequests: 暫無加入此房間的請求。
+modKnockHistoryShared: 你批准的人可能可以讀到此房間之前的訊息
 modApproveKnock: 批准
 modDenyKnock: 拒絕
 modKnockApproved: "已批准 {user} 的加入請求"
@@ -1516,6 +1533,15 @@ detailsGuestAccess: 訪客訪問
 detailsFederation: 聯邦
 detailsFederationEnabled: 已啟用
 detailsFederationDisabled: 已停用（僅本地伺服器）
+detailsPolicyServer: 策略伺服器
+policyServerPlaceholder: example.org
+policyServerTurnOff: 關閉策略伺服器
+policyServerSet: "已將策略伺服器設為 {server}"
+policyServerRemoved: 已關閉策略伺服器
+policyServerInvalidName: "請輸入伺服器名稱，例如 example.org"
+policyServerNotFound: "{server} 不是策略伺服器"
+policyServerSetFailed: "無法設定策略伺服器：{err}"
+policyServerRemoveFailed: "無法關閉策略伺服器：{err}"
 detailsAccessPrivacy: 訪問與隱私
 detailsPermissions: 許可權
 permGroupActions: 操作許可權
@@ -1569,6 +1595,7 @@ detailsSaveChanges: 儲存更改
 detailsStartingDM: 正在發起私聊…
 detailsStartDMFailed: "無法發起私聊：{err}"
 detailsUserUnavailable: 暫無使用者詳情。
+detailsProfileUnavailable: 無法獲取個人資料
 detailsPresenceOnline: 線上
 detailsPresenceIdle: 離開
 detailsPresenceOffline: 離線
@@ -1681,8 +1708,10 @@ chatJumpToReplied: 跳轉到被回覆的訊息
 chatJumpToMessage: 跳轉到訊息
 chatCancelReply: 取消回覆
 chatDismissWarning: 忽略
+chatHistorySharedHint: 你在這裡傳送的訊息可能會分享給之後受邀的成員
 chatJumpToEdited: 跳轉到正在編輯的訊息
 chatEditingMessage: "正在編輯訊息：{body}"
+chatEditingCaption: "正在編輯說明：{body}"
 chatCancelEdit: 取消編輯
 chatCancelEditTooltip: 取消編輯（Esc）
 chatAttachTooltip: 新增
