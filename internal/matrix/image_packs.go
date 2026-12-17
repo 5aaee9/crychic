@@ -136,7 +136,7 @@ func (s *Service) getImagePacksForUsage(ctx context.Context, roomID id.RoomID, u
 		name, avatar := s.imagePackRoomDisplay(key.roomID)
 		pack := s.imagePacks.parse(evt.Content, usage).pack("room:"+string(key.roomID)+"\x00"+key.stateKey, name, avatar, usage)
 		if pack != nil {
-			pack.RoomID, pack.StateKey = key.roomID, key.stateKey
+			pack.RoomID, pack.StateKey, pack.RoomName = key.roomID, key.stateKey, name
 			packs = append(packs, *pack)
 		}
 	}

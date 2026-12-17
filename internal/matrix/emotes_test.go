@@ -162,12 +162,10 @@ func TestBuildTextContentWithEmotes(t *testing.T) {
 			},
 		},
 	}
-	if got := QualifiedEmojiShortcode(dupPacks[1], "11"); got != "suzume_11" {
-		t.Fatalf("QualifiedEmojiShortcode = %q, want %q", got, "suzume_11")
+	if got := NewEmoteIndex(dupPacks).TokenFor(dupPacks[1], dupPacks[1].Emojis[0]); got != "11/suzume" {
+		t.Fatalf("TokenFor = %q, want %q", got, "11/suzume")
 	}
-	if got := QualifiedEmojiShortcode(dupPacks[1], "suzume_11"); got != "suzume_11" {
-		t.Fatalf("QualifiedEmojiShortcode should not double-prefix, got %q", got)
-	}
+	// Drafts from before pack-qualified tokens used Pack_shortcode.
 	disambig := BuildTextContentFull(":cats_11: :suzume_11:", true, dupPacks, nil)
 	if !strings.Contains(disambig.FormattedBody, `src="mxc://example.org/cats11"`) ||
 		!strings.Contains(disambig.FormattedBody, `src="mxc://example.org/suzume11"`) {

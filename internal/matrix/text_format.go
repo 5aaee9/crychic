@@ -32,7 +32,7 @@ func BuildTextContentFull(text string, formatted bool, packs []state.CustomEmoji
 			Body:    text,
 		}
 	}
-	emotes := CustomEmojiMap(packs)
+	emotes := NewEmoteIndex(packs)
 	bodyOut := text
 	mdInput := text
 	var replacements []emotePlaceholder
@@ -278,31 +278,6 @@ func ParseImagePackRooms(raw jsontext.Value) map[id.RoomID][]string {
 	return out
 }
 
-// CustomEmojiMap builds a shortcode -> CustomEmoji lookup table from packs,
-// giving earlier packs priority on shortcode collisions.
-func CustomEmojiMap(packs []state.CustomEmojiPack) map[string]state.CustomEmoji {
-	if len(packs) == 0 {
-		return nil
-	}
-	out := make(map[string]state.CustomEmoji)
-	for _, pack := range packs {
-		for _, em := range pack.Emojis {
-			if em.Shortcode == "" || !validPackMXC(em.URL) {
-				continue
-			}
-			if q := QualifiedEmojiShortcode(pack, em.Shortcode); q != "" {
-				if _, exists := out[q]; !exists {
-					out[q] = em
-				}
-			}
-			if _, exists := out[em.Shortcode]; !exists {
-				out[em.Shortcode] = em
-			}
-		}
-	}
-	return out
-}
-
 type emotePlaceholder struct {
 	token   string
 	imgHTML string
@@ -338,16 +313,18 @@ func isDefaultShortcodeAfterNeighbor(b byte) bool {
 // ExpandDefaultEmojiShortcodes translates standard Unicode :shortcode: tokens
 // outside Markdown code spans while leaving shortcodes claimed by packs intact.
 func ExpandDefaultEmojiShortcodes(text string, packs []state.CustomEmojiPack) string {
-	bodyOut, _, _ := expandInlineEmojisForMarkdown(text, CustomEmojiMap(packs))
+	bodyOut, _, _ := expandInlineEmojisForMarkdown(text, NewEmoteIndex(packs))
 	return bodyOut
 }
 
 // expandInlineEmojisForMarkdown expands :shortcode: tokens outside Markdown
 // backtick code spans/fences. Custom MSC2545 emotes take precedence and become
-// alphanumeric placeholders in mdOut (while keeping :shortcode: in bodyOut) so
-// underscores inside shortcodes are never mangled into <em> tags; unmatched
-// standard Unicode shortcodes translate to their Unicode glyph in both outputs.
-func expandInlineEmojisForMarkdown(text string, emotes map[string]state.CustomEmoji) (bodyOut, mdOut string, reps []emotePlaceholder) {
+// alphanumeric placeholders in mdOut (with the image's own :shortcode: in
+// bodyOut) so underscores inside shortcodes are never mangled into <em> tags.
+// A token several images answer to stays as typed: Matrix 1.19 asks clients
+// not to pick one. Unclaimed standard Unicode shortcodes translate to their
+// Unicode glyph in both outputs.
+func expandInlineEmojisForMarkdown(text string, emotes *EmoteIndex) (bodyOut, mdOut string, reps []emotePlaceholder) {
 	if !strings.Contains(text, ":") {
 		return text, text, nil
 	}
@@ -378,21 +355,29 @@ func expandInlineEmojisForMarkdown(text string, emotes map[string]state.CustomEm
 			continue
 		}
 		if inCodeTicks == 0 && text[i] == ':' {
-			j := i + 1
-			for j < n && text[j] != ':' && text[j] != '`' && text[j] != ' ' && text[j] != '\t' && text[j] != '\n' && text[j] != '\r' {
-				j++
-			}
-			if j < n && text[j] == ':' && j > i+1 {
+			if j := emoteTokenEnd(text, i); j > 0 {
 				sc := text[i+1 : j]
-				if em, ok := emotes[sc]; ok {
+				if em, ok := emotes.Resolve(sc); ok {
 					tok := fmt.Sprintf("CRYCHICEMOTE%dX", len(reps))
 					for strings.Contains(text, tok) {
 						tok += "Z"
 					}
 					reps = append(reps, emotePlaceholder{token: tok, imgHTML: formatCustomEmoteImgTag(sc, em)})
-					bodyBuf.WriteString(text[i : j+1])
+					if plain := typeableShortcode(em.Shortcode); plain != sc {
+						bodyBuf.WriteString(":" + plain + ":")
+						changedBody = true
+					} else {
+						bodyBuf.WriteString(text[i : j+1])
+					}
 					mdBuf.WriteString(tok)
 					prevWasEmoji = true
+					i = j + 1
+					continue
+				}
+				if emotes.Claims(sc) {
+					bodyBuf.WriteString(text[i : j+1])
+					mdBuf.WriteString(text[i : j+1])
+					prevWasEmoji = false
 					i = j + 1
 					continue
 				}
@@ -492,20 +477,4 @@ func sanitizePackShortcodePrefix(raw string) string {
 		}
 	}
 	return strings.Trim(b.String(), "_")
-}
-
-// QualifiedEmojiShortcode adds a readable pack prefix for search and legacy drafts.
-func QualifiedEmojiShortcode(pack state.CustomEmojiPack, shortcode string) string {
-	sc := SanitizeEmojiShortcode(shortcode)
-	if sc == "" {
-		return ""
-	}
-	prefix := sanitizePackShortcodePrefix(pack.Name)
-	if prefix == "" {
-		return sc
-	}
-	if strings.HasPrefix(strings.ToLower(sc), strings.ToLower(prefix)+"_") {
-		return sc
-	}
-	return prefix + "_" + sc
 }

@@ -300,6 +300,7 @@ type CustomEmojiPack struct {
 	AvatarMXC id.ContentURIString
 	RoomID    id.RoomID // non-empty for room state packs
 	StateKey  string    // state_key for room state packs
+	RoomName  string    // display name of RoomID, for telling same-named packs apart
 	Emojis    []CustomEmoji
 }
 

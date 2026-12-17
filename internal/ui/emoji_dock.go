@@ -159,7 +159,11 @@ func (a *App) composerPickerOptions(cx *core.Scope, cs *composerState, done func
 			finish()
 		},
 		OnSelectCustom: func(pack state.CustomEmojiPack, em state.CustomEmoji) {
-			cs.text.Set(appendComposerCustomEmoji(cs.text.Get(), matrix.QualifiedEmojiShortcode(pack, em.Shortcode)))
+			token := matrix.NewEmoteIndex(a.customEmojiPacks(a.selectedRoom.Get())).TokenFor(pack, em)
+			if token == "" {
+				token = matrix.SanitizeEmojiShortcode(em.Shortcode)
+			}
+			cs.text.Set(appendComposerCustomEmoji(cs.text.Get(), token))
 			finish()
 		},
 		OnSelectSticker: func(pack state.CustomEmojiPack, em state.CustomEmoji) {

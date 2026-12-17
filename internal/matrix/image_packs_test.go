@@ -206,8 +206,15 @@ func TestImagePackSendMetadataAndShortcodeDisambiguation(t *testing.T) {
 	pack.RoomID = "!first:example.org"
 	other := state.CustomEmojiPack{RoomID: "!second:example.org", Name: "Dogs", Emojis: []state.CustomEmoji{{Shortcode: "wave", URL: "mxc://example.org/dog"}}}
 	packs := []state.CustomEmojiPack{*pack, other}
-	body := BuildTextContentFull(":wave: :Dogs_wave:", true, packs, nil)
+	body := BuildTextContentFull(":wave: :wave/cats: :Dogs_wave:", true, packs, nil)
 	if !strings.Contains(body.FormattedBody, `src="mxc://example.org/cat"`) || !strings.Contains(body.FormattedBody, `src="mxc://example.org/dog"`) {
 		t.Fatalf("shortcode resolution failed: %s", body.FormattedBody)
+	}
+	// Both packs have :wave:, so it names no image on its own.
+	if strings.Count(body.FormattedBody, "data-mx-emoticon") != 2 || !strings.HasPrefix(body.FormattedBody, ":wave: <img") {
+		t.Fatalf("ambiguous :wave: was resolved: %s", body.FormattedBody)
+	}
+	if body.Body != ":wave: :wave: :wave:" {
+		t.Fatalf("body = %q, want each image's own shortcode", body.Body)
 	}
 }

@@ -34,7 +34,7 @@ func equalPickerPacks(a, b []state.CustomEmojiPack) bool {
 }
 
 func equalPickerPack(a, b state.CustomEmojiPack) bool {
-	return a.ID == b.ID && a.Name == b.Name && a.AvatarMXC == b.AvatarMXC && a.RoomID == b.RoomID && a.StateKey == b.StateKey && slices.Equal(a.Emojis, b.Emojis)
+	return a.ID == b.ID && a.Name == b.Name && a.AvatarMXC == b.AvatarMXC && a.RoomID == b.RoomID && a.StateKey == b.StateKey && a.RoomName == b.RoomName && slices.Equal(a.Emojis, b.Emojis)
 }
 
 func equalPickerRows(a, b []pickerGridRow) bool {

@@ -24,13 +24,21 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 		}
 		return ""
 	}
-	inlinePacks := core.NewMemoFunc(cx, func() []state.CustomEmojiPack {
+	// allInlinePacks includes packs hidden from the picker: a draft's
+	// :shortcode: still resolves against them when it is sent.
+	allInlinePacks := core.NewMemoFunc(cx, func() []state.CustomEmojiPack {
 		_ = a.rev.Get()
 		if !opts.AllowCustomPacks {
 			return nil
 		}
-		return a.visiblePickerPacks(a.customEmojiPacks(roomID()))
+		return a.customEmojiPacks(roomID())
 	}, equalPickerPacks)
+	inlinePacks := core.NewMemoFunc(cx, func() []state.CustomEmojiPack {
+		return a.visiblePickerPacks(allInlinePacks.Get())
+	}, equalPickerPacks)
+	inlineIndex := core.NewMemoFunc(cx, func() *matrix.EmoteIndex {
+		return matrix.NewEmoteIndex(allInlinePacks.Get())
+	}, nil)
 	stickerPacks := core.NewMemoFunc(cx, func() []state.CustomEmojiPack {
 		_ = a.rev.Get()
 		if !opts.AllowStickers {
@@ -265,7 +273,9 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 				return ""
 			}
 			if opts.OnSelectCustom != nil {
-				return ":" + matrix.QualifiedEmojiShortcode(pack, em.Shortcode) + ":"
+				if token := inlineIndex.Get().TokenFor(pack, em); token != "" {
+					return ":" + token + ":"
+				}
 			}
 			return ":" + em.Shortcode + ":"
 		}
