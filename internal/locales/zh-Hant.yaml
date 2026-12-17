@@ -2521,6 +2521,43 @@ callStatsNS: 降噪
 callStatsAGC: 自動增益
 callStatsOff: 關閉
 callStatsOn: 開啟
+callStatsDialogTitle: 通話狀態與效能
+callStatsGroupNetwork: 網路與趨勢
+callStatsGroupConnection: 連線與加密
+callStatsGroupServers: 媒體伺服器
+callStatsGroupAudio: 音訊管線
+callStatsGroupPeers: 成員串流明細
+callStatsAvgPeak: "平均 {avg} · 峰值 {peak}"
+callStatsTopology: 連線模式
+callStatsSignaling: 訊令模式
+callStatsSignalingSticky: 持久事件
+callStatsSignalingRoomState: 房間狀態
+callStatsEncryption: 媒體加密
+callStatsKeyIndex: "金鑰 #{index}"
+callStatsTransport: 傳輸路徑
+callStatsProxy: 代理
+callStatsProxyActive: 已啟用
+callStatsProxyDirect: 未使用
+callStatsCipher: 傳輸套件
+callStatsPublishing: 發佈中
+callStatsSubscribing: 訂閱中
+callStatsStreamsCount: "{count, plural, other {# 路串流}}"
+callStatsAudioFormat: 格式與編碼
+callStatsAudioDevices: 音訊裝置
+callStatsAudioProcessing: 語音處理
+callStatsAudioHealth: 緩衝與恢復
+callStatsAudioLatency: 音訊延遲
+callStatsAudioCounters: "擷取掉幀 {drops} · 播放欠載 {underruns}"
+callStatsRecoveryCounters: "FEC 恢復 {fec} · PLC 補償 {plc} · 重置 {resets}"
+callStatsNoPeers: 尚無遠端媒體串流
+callStatsBuffer: "緩衝 {value}"
+callStatsWaitingKey: 等待金鑰
+callStatsDecryptErrors: "{count, plural, other {# 幀解密失敗}}"
+callStatsStateConnected: 已連線
+callStatsStateConnecting: 連線中
+callStatsStateReconnecting: 重連中
+callStatsStateDisconnected: 已斷開
+callStatsStateFailed: 連線失敗
 settingsTabVoice: 語音
 settingsVoiceDevices: 裝置
 settingsVoiceMicTest: 測試麥克風

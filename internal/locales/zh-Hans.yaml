@@ -2521,6 +2521,43 @@ callStatsNS: 降噪
 callStatsAGC: 自动增益
 callStatsOff: 关闭
 callStatsOn: 开启
+callStatsDialogTitle: 通话状态与性能
+callStatsGroupNetwork: 网络与趋势
+callStatsGroupConnection: 连接与加密
+callStatsGroupServers: 媒体服务器
+callStatsGroupAudio: 音频管线
+callStatsGroupPeers: 成员流明细
+callStatsAvgPeak: "平均 {avg} · 峰值 {peak}"
+callStatsTopology: 连接模式
+callStatsSignaling: 信令模式
+callStatsSignalingSticky: 持久事件
+callStatsSignalingRoomState: 房间状态
+callStatsEncryption: 媒体加密
+callStatsKeyIndex: "密钥 #{index}"
+callStatsTransport: 传输路径
+callStatsProxy: 代理
+callStatsProxyActive: 已启用
+callStatsProxyDirect: 未使用
+callStatsCipher: 传输套件
+callStatsPublishing: 发布中
+callStatsSubscribing: 订阅中
+callStatsStreamsCount: "{count, plural, other {# 路流}}"
+callStatsAudioFormat: 格式与编码
+callStatsAudioDevices: 音频设备
+callStatsAudioProcessing: 语音处理
+callStatsAudioHealth: 缓冲与恢复
+callStatsAudioLatency: 音频延迟
+callStatsAudioCounters: "采集丢帧 {drops} · 播放欠载 {underruns}"
+callStatsRecoveryCounters: "FEC 恢复 {fec} · PLC 补偿 {plc} · 重置 {resets}"
+callStatsNoPeers: 暂无远端媒体流
+callStatsBuffer: "缓冲 {value}"
+callStatsWaitingKey: 等待密钥
+callStatsDecryptErrors: "{count, plural, other {# 帧解密失败}}"
+callStatsStateConnected: 已连接
+callStatsStateConnecting: 连接中
+callStatsStateReconnecting: 重连中
+callStatsStateDisconnected: 已断开
+callStatsStateFailed: 连接失败
 settingsTabVoice: 语音
 settingsVoiceDevices: 设备
 settingsVoiceMicTest: 测试麦克风

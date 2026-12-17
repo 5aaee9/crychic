@@ -114,6 +114,9 @@ func (a *App) initCalls(cx *core.Scope) {
 			a.callPinnedTile.Set("")
 			a.callLayout.Set(callLayoutAuto)
 			a.callStageHeightCustom.Set(false)
+			if a.callStatsOpen != nil {
+				a.callStatsOpen.Set(false)
+			}
 		}
 		prevRoom = st.RoomID
 		prevActive = active

@@ -2745,6 +2745,43 @@ callStatsNS: NS
 callStatsAGC: AGC
 callStatsOff: Off
 callStatsOn: On
+callStatsDialogTitle: Call status & performance
+callStatsGroupNetwork: Network
+callStatsGroupConnection: Connection & security
+callStatsGroupServers: Call servers
+callStatsGroupAudio: Audio pipeline
+callStatsGroupPeers: Participants
+callStatsAvgPeak: "Avg {avg} · Peak {peak}"
+callStatsTopology: Topology
+callStatsSignaling: Signaling
+callStatsSignalingSticky: Sticky events
+callStatsSignalingRoomState: Room state
+callStatsEncryption: Encryption
+callStatsKeyIndex: "Key #{index}"
+callStatsTransport: Transport
+callStatsProxy: Proxy
+callStatsProxyActive: Active
+callStatsProxyDirect: Not used
+callStatsCipher: Transport cipher
+callStatsPublishing: Publishing
+callStatsSubscribing: Subscribing
+callStatsStreamsCount: "{count, plural, one {# stream} other {# streams}}"
+callStatsAudioFormat: Format & codec
+callStatsAudioDevices: Devices
+callStatsAudioProcessing: Voice processing
+callStatsAudioHealth: Buffer & recovery
+callStatsAudioLatency: Audio latency
+callStatsAudioCounters: "Drops {drops} · Underruns {underruns}"
+callStatsRecoveryCounters: "FEC {fec} · PLC {plc} · Resets {resets}"
+callStatsNoPeers: No remote media streams yet
+callStatsBuffer: "Buffer {value}"
+callStatsWaitingKey: Waiting for key
+callStatsDecryptErrors: "{count, plural, one {# decrypt error} other {# decrypt errors}}"
+callStatsStateConnected: Connected
+callStatsStateConnecting: Connecting
+callStatsStateReconnecting: Reconnecting
+callStatsStateDisconnected: Disconnected
+callStatsStateFailed: Failed
 settingsTabVoice: Voice
 settingsVoiceDevices: Devices
 settingsVoiceMicTest: Test microphone

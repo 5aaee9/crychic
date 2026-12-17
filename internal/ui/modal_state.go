@@ -66,6 +66,7 @@ type modalState struct {
 	sourceDoc         *core.Signal[*sourceDoc]
 	// serverDetailsName is the remote server whose details are open.
 	serverDetailsName        *core.Signal[string]
+	callStatsOpen            *core.Signal[bool]
 	roomSourceTarget         *core.Signal[*roomSourceTarget]
 	lightbox                 *core.Signal[*lightboxTarget]
 	detailsRoom              *core.Signal[id.RoomID]
@@ -121,6 +122,7 @@ func newModalState(cx *core.Scope) modalState {
 	a.stateChangeTarget = core.NewSignal[*state.Message](cx, nil)
 	a.sourceDoc = core.NewSignal[*sourceDoc](cx, nil)
 	a.serverDetailsName = core.NewSignal(cx, "")
+	a.callStatsOpen = core.NewSignal(cx, false)
 	a.roomSourceTarget = core.NewSignal[*roomSourceTarget](cx, nil)
 	a.lightbox = core.NewSignal[*lightboxTarget](cx, nil)
 	a.detailsRoom = core.NewSignal[id.RoomID](cx, "")
@@ -201,6 +203,7 @@ func (a *App) accountDialogs(cx *core.Scope) core.Node {
 		a.saveCustomEmojiDialog(cx),
 		a.userDetailsDialog(cx),
 		a.serverDetailsDialog(cx),
+		a.callStatsDialog(cx),
 		a.imageLightboxDialog(cx),
 		a.changePasswordDialog(cx),
 		a.loginTokenDialog(cx),

@@ -273,3 +273,111 @@ func TestCallStatsPopoverFailedHidesNetworkMetrics(t *testing.T) {
 		t.Fatal("failed stats popover should hide stale network metrics")
 	}
 }
+
+func TestCallStatsDialogDetailsAndAutoClose(t *testing.T) {
+	a, app := newCallTestApp(t, func(s *state.Store) {
+		s.Calls["!call:example.org"] = state.RoomCall{
+			Slot: state.CallSlotOpen,
+			Participants: []state.CallParticipant{
+				{UserID: "@me:example.org", MemberID: "me1", Name: "Me", Own: true, JoinedAt: time.Now()},
+				{UserID: "@a:example.org", MemberID: "a1", Name: "Alice", JoinedAt: time.Now()},
+				{UserID: "@b:example.org", MemberID: "b1", Name: "Bob", JoinedAt: time.Now()},
+			},
+		}
+	})
+	a.callStatsOverride = func() rtc.CallStats {
+		s := sampleSFUCallStats()
+		s.Connection.SFUs = append(s.Connection.SFUs, rtc.SFUConnStats{
+			Host:            "sfu2.example.net",
+			Region:          "eu-central",
+			Publishing:      false,
+			State:           rtc.PeerTransportConnected,
+			HasRTT:          true,
+			RTTMs:           75,
+			Protocol:        rtc.TransportProtocolTCP,
+			LocalCandidate:  rtc.ICECandidateRelay,
+			RemoteCandidate: rtc.ICECandidateHost,
+			RemoteStreams:   1,
+		})
+		s.Peers = append(s.Peers, rtc.CallPeerStreamStats{
+			MemberID:       "b1",
+			UserID:         "@b:example.org",
+			Identity:       "mesh:b1",
+			ViaMesh:        false,
+			SFUHost:        "sfu2.example.net",
+			State:          rtc.PeerTransportConnected,
+			RxBitrateBps:   28_000,
+			HasLoss:        true,
+			RxLossPct:      3.2,
+			HasJitter:      true,
+			JitterMs:       9,
+			JitterBufferMs: 80,
+			Encrypted:      true,
+			HasKey:         false,
+			KeyIndex:       -1,
+			DecryptErrors:  0,
+		})
+		return s
+	}
+
+	app.Post(func() {
+		a.activeCall.Set(state.ActiveCall{
+			RoomID:           "!call:example.org",
+			RoomName:         "Standup",
+			LocalMemberID:    "me1",
+			Phase:            state.CallConnected,
+			StartedAt:        time.Now(),
+			Quality:          state.CallQualityGood,
+			EchoCancellation: true,
+			Capabilities:     state.CallCapabilities{Audio: true},
+		})
+	})
+	app.Settle()
+
+	app.Press("id:call-stage-stats")
+	app.Settle()
+	if !app.Exists("id:call-stats-open-details") {
+		t.Fatal("popover missing Details action row")
+	}
+	app.Press("id:call-stats-open-details")
+	app.Settle()
+
+	for _, sel := range []string{
+		"id:call-stats-dialog",
+		"text:Call status & performance",
+		"text:Avg 35 ms · Peak 54 ms · Jitter 4 ms",
+		"text:Sticky events",
+		"text:End-to-end encrypted · Key #2",
+		"text:TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256 · SRTP_AEAD_AES_128_GCM",
+		"text:sfu.example.org (us-west)",
+		"text:sfu2.example.net (eu-central)",
+		"text:48 kHz · Mono · 20 ms · Opus (32 kbps)",
+		"text:USB Mic -> Studio Headphones",
+		"text:AEC: On · NS: On · AGC: Off",
+		"text:18 ms",
+		"text:Drops 2 · Underruns 1",
+		"text:FEC 3 · PLC 1 · Resets 0",
+		"text:Alice",
+		"text:End-to-end encrypted · Key #4",
+		"text:Bob",
+		"text:Waiting for key",
+	} {
+		if !app.Exists(sel) {
+			t.Fatalf("call stats dialog missing %s", sel)
+		}
+	}
+
+	// Raw internal backend identifiers must never leak into user-facing UI.
+	if app.Exists("text:linux-pulse-raw") {
+		t.Fatal("call stats dialog leaked internal audio backend identifier")
+	}
+
+	// Ending the call closes the details dialog automatically.
+	app.Post(func() {
+		a.activeCall.Set(state.ActiveCall{})
+	})
+	app.Settle()
+	if a.callStatsOpen.GetUntracked() || app.Exists("id:call-stats-dialog") {
+		t.Fatal("call stats dialog should close automatically when call ends")
+	}
+}

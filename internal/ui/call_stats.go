@@ -384,7 +384,7 @@ func (a *App) useLiveCallStats(cx *core.Scope) func() rtc.CallStats {
 	return snap.Get
 }
 
-func (a *App) callStatsPopoverContent(cx *core.Scope, _ *core.Signal[bool]) core.Node {
+func (a *App) callStatsPopoverContent(cx *core.Scope, open *core.Signal[bool]) core.Node {
 	stats := a.useLiveCallStats(cx)
 	p := a.roles
 
@@ -495,7 +495,9 @@ func (a *App) callStatsPopoverContent(cx *core.Scope, _ *core.Signal[bool]) core
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string { return locales.CallStatsPacketLoss(cx) },
-						StyleFunc:   func() core.Style { return core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: p().TextSecondary} },
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: p().TextSecondary}
+						},
 					},
 					core.Text{
 						ContentFunc: func() string {
@@ -544,7 +546,9 @@ func (a *App) callStatsPopoverContent(cx *core.Scope, _ *core.Signal[bool]) core
 					return lucide.Network()
 				}
 			},
-			StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: p().TextSecondary, FlexShrink: core.NoShrink} },
+			StyleFunc: func() core.Style {
+				return core.Style{FontSize: 15, Color: p().TextSecondary, FlexShrink: core.NoShrink}
+			},
 		},
 		func() string {
 			c := stats().Connection
@@ -561,11 +565,31 @@ func (a *App) callStatsPopoverContent(cx *core.Scope, _ *core.Signal[bool]) core
 
 	audioRow := a.callStatsSummaryRow(cx,
 		core.Icon{
-			SVG:       lucide.AudioLines(),
-			StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: p().TextSecondary, FlexShrink: core.NoShrink} },
+			SVG: lucide.AudioLines(),
+			StyleFunc: func() core.Style {
+				return core.Style{FontSize: 15, Color: p().TextSecondary, FlexShrink: core.NoShrink}
+			},
 		},
 		func() string { return callAudioFormatTitle(cx, stats().Audio) },
 		func() string { return callAudioSummarySubtitle(cx, stats().Audio) },
+	)
+
+	detailsRow := withTestID(
+		a.adwActionRowFunc(cx,
+			func() string { return locales.CallStatsDetails(cx) },
+			nil,
+			adwRowTrailingIcon(core.Icon{
+				SVG:       lucide.ChevronRight(),
+				StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: p().TextSecondary} },
+			}),
+			func() {
+				open.Set(false)
+				if a.callStatsOpen != nil {
+					a.callStatsOpen.Set(true)
+				}
+			},
+		),
+		"call-stats-open-details",
 	)
 
 	return core.View{
@@ -583,6 +607,17 @@ func (a *App) callStatsPopoverContent(cx *core.Scope, _ *core.Signal[bool]) core
 							connRow,
 							hairline(a),
 							audioRow,
+						},
+					}
+				},
+			},
+			core.Show{
+				When: func() bool { return a.activeCall.Get().Active() },
+				Then: func(cx *core.Scope) core.Node {
+					return core.View{
+						Children: []core.Node{
+							hairline(a),
+							detailsRow,
 						},
 					}
 				},
@@ -616,7 +651,9 @@ func (a *App) callStatsSummaryRow(_ *core.Scope, icon core.Node, title, subtitle
 							return core.Text{
 								ContentFunc: subtitle,
 								MaxLines:    1,
-								StyleFunc:   func() core.Style { return core.Style{FontSize: 11.5, Color: p().TextMuted, FontVariant: core.FontTabularNums} },
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: 11.5, Color: p().TextMuted, FontVariant: core.FontTabularNums}
+								},
 							}
 						},
 					},
@@ -650,7 +687,9 @@ func (a *App) callStatsMetric(
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: label,
-						StyleFunc:   func() core.Style { return core.Style{FontSize: 12.5, FontWeight: core.FontWeightMedium, Color: p().TextSecondary} },
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: 12.5, FontWeight: core.FontWeightMedium, Color: p().TextSecondary}
+						},
 					},
 					core.View{
 						Style: core.Style{Direction: core.Row, AlignItems: core.AlignBaseline, Gap: 6, FlexShrink: core.NoShrink},
@@ -661,14 +700,18 @@ func (a *App) callStatsMetric(
 									return core.Text{
 										ContentFunc: sub,
 										MaxLines:    1,
-										StyleFunc:   func() core.Style { return core.Style{FontSize: 11.5, Color: p().TextMuted, FontVariant: core.FontTabularNums} },
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: 11.5, Color: p().TextMuted, FontVariant: core.FontTabularNums}
+										},
 									}
 								},
 							},
 							core.Text{
 								ContentFunc: value,
 								MaxLines:    1,
-								StyleFunc:   func() core.Style { return core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, Color: p().Text, FontVariant: core.FontTabularNums} },
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, Color: p().Text, FontVariant: core.FontTabularNums}
+								},
 							},
 						},
 					},
