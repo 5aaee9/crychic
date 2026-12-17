@@ -4,6 +4,7 @@
 package matrix
 
 import (
+	"crychic/internal/config"
 	"crychic/internal/matrix/rtcwire"
 
 	"cmp"
@@ -38,6 +39,10 @@ var (
 	ErrCallsNotEnabled = errors.New("calls are not turned on in this room")
 	// ErrAlreadyInCall means this account is already in a call.
 	ErrAlreadyInCall = errors.New("already in a call")
+	// ErrDirectCallsDisabled means no call server is available and peer-to-peer calls are disallowed for this room.
+	ErrDirectCallsDisabled = errors.New("direct calls are disabled for this room")
+	// ErrDirectCallRelayUnavailable means relay-only direct calls are enabled, but the homeserver returned no TURN servers.
+	ErrDirectCallRelayUnavailable = errors.New("homeserver offers no relay server for direct calls")
 )
 
 // RTCUnavailableError says which homeserver features calls are missing.
@@ -80,6 +85,10 @@ type CallSession struct {
 	SFU                CallSFU
 	// FullMesh is set when this device publishes over MSC4575 full mesh.
 	FullMesh bool
+	// FullMeshRelayOnly forces full mesh peer connections through TURN relays.
+	FullMeshRelayOnly bool
+	// InitialTurn holds TURN credentials prefetched during BeginCall when relay-only is enabled.
+	InitialTurn *mautrix.RespTurnServer
 
 	sig      callSignaler
 	maxDelay time.Duration
@@ -262,13 +271,18 @@ func (s *Service) BeginCall(ctx context.Context, roomID id.RoomID) (*CallSession
 	}
 
 	var (
-		sfu             CallSFU
-		ownServices     []string
-		focusSelection  string
-		haveOwnServices bool
-		ownServicesErr  error
+		sfu               CallSFU
+		ownServices       []string
+		focusSelection    string
+		haveOwnServices   bool
+		ownServicesErr    error
+		fullMesh          bool
+		fullMeshRelayOnly bool
+		initialTurn       *mautrix.RespTurnServer
 	)
 	if slot.eventType != rtcwire.RoomStateEvent {
+		directPrefs := s.directCallPrefs()
+		allowDirect := directPrefs.AllowsRoom(s.RoomDMUser(roomID) != "")
 		sfu, err = s.pickCallSFU(ctx, members)
 		if errors.Is(err, ErrNoRTCTransport) && len(members) == 0 {
 			ownServices, ownServicesErr = s.legacyServices(ctx)
@@ -279,9 +293,35 @@ func (s *Service) BeginCall(ctx context.Context, roomID id.RoomID) (*CallSession
 			}
 		}
 		if errors.Is(err, ErrNoRTCTransport) {
+			if !allowDirect {
+				return nil, ErrDirectCallsDisabled
+			}
+			if directPrefs.RelayOnly {
+				turnResp, turnErr := s.TurnServers(ctx)
+				if turnErr != nil || turnResp == nil || len(turnResp.URIs) == 0 {
+					s.log.Warn().Err(turnErr).Stringer("room_id", roomID).Msg("Relay-only direct calls enabled, but homeserver returned no TURN servers")
+					return nil, ErrDirectCallRelayUnavailable
+				}
+				initialTurn = turnResp
+				fullMeshRelayOnly = true
+			}
 			// MSC4575 needs no call server: publish only over full mesh.
-			s.log.Info().Stringer("room_id", roomID).Str("slot_id", slot.id).Bool("slot_exists", slot.exists).Int("members", len(members)).Msg("No call server, joining over full mesh only")
+			s.log.Info().Stringer("room_id", roomID).Str("slot_id", slot.id).Bool("slot_exists", slot.exists).Int("members", len(members)).Bool("relay_only", fullMeshRelayOnly).Msg("No call server, joining over full mesh only")
 			sfu, err = CallSFU{}, nil
+			fullMesh = true
+		} else if err == nil && slot.eventType != rtcwire.RoomStateEvent && allowDirect && directPrefs.AllowAlongside {
+			if directPrefs.RelayOnly {
+				turnResp, turnErr := s.TurnServers(ctx)
+				if turnErr != nil || turnResp == nil || len(turnResp.URIs) == 0 {
+					s.log.Info().Err(turnErr).Stringer("room_id", roomID).Msg("Skipping full mesh alongside SFU: relay-only enabled but homeserver returned no TURN servers")
+				} else {
+					fullMesh = true
+					fullMeshRelayOnly = true
+					initialTurn = turnResp
+				}
+			} else {
+				fullMesh = true
+			}
 		}
 		if err != nil {
 			return nil, err
@@ -354,7 +394,9 @@ func (s *Service) BeginCall(ctx context.Context, roomID id.RoomID) (*CallSession
 		UserID:             s.selfUserID(),
 		DeviceID:           s.client.Client.DeviceID,
 		SFU:                sfu,
-		FullMesh:           slot.eventType != rtcwire.RoomStateEvent,
+		FullMesh:           fullMesh,
+		FullMeshRelayOnly:  fullMeshRelayOnly,
+		InitialTurn:        initialTurn,
 
 		maxDelay: sup.Delayed.MaxDelay,
 		now:      time.Now,
@@ -410,6 +452,13 @@ func (s *Service) leaveCallOnExit() {
 	if err := s.EndCall(ctx, LeaveReasonLeave); err != nil {
 		s.log.Warn().Err(err).Msg("Failed to leave the call on exit")
 	}
+}
+
+func (s *Service) directCallPrefs() config.DirectCallPrefs {
+	if s.prefs == nil {
+		return config.DirectCallPrefs{}
+	}
+	return s.prefs.Get().DirectCalls
 }
 
 // ActiveCall returns the call this account is in, or nil.

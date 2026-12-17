@@ -18,18 +18,32 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"errors"
+
+	"crychic/internal/config"
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/matrix/rtcwire"
 	"crychic/internal/state"
 )
 
-// Without any call server, a sticky call is joined over full mesh alone.
-func TestBeginCallJoinsOverFullMeshWithoutCallServer(t *testing.T) {
+type beginCallMeshFixture struct {
+	withSFU  bool
+	withTurn bool
+	isDM     bool
+	prefs    config.DirectCallPrefs
+}
+
+func runBeginCallMeshFixture(t *testing.T, f beginCallMeshFixture) (*CallSession, error) {
+	t.Helper()
 	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.HasSuffix(r.URL.Path, "/messages"):
 			io.WriteString(w, `{"chunk":[],"start":"s"}`)
+		case strings.HasSuffix(r.URL.Path, "/voip/turnServer") && f.withTurn:
+			io.WriteString(w, `{"uris":["turns:turn.example:5349"],"username":"u","password":"p","ttl":600}`)
+		case strings.HasSuffix(r.URL.Path, "/rtc/transports") && f.withSFU:
+			io.WriteString(w, `{"rtc_transports":[{"type":"livekit","url":"wss://sfu.example"}]}`)
 		default:
 			http.NotFound(w, r)
 		}
@@ -37,6 +51,7 @@ func TestBeginCallJoinsOverFullMeshWithoutCallServer(t *testing.T) {
 	defer srv.Close()
 
 	s := newHicliTestService(t, http.NotFoundHandler())
+	s.prefs = config.NewAccountPrefsStore("", config.AccountPreferences{DirectCalls: f.prefs})
 	hsURL, _ := url.Parse(srv.URL)
 	s.client.Client.Client = srv.Client()
 	s.client.Client.HomeserverURL = hsURL
@@ -50,9 +65,13 @@ func TestBeginCallJoinsOverFullMeshWithoutCallServer(t *testing.T) {
 	const room = id.RoomID("!call:hsa.example")
 	s.client.Client.UserID = self
 	s.client.Client.DeviceID = "CAROL"
+	dmUser := id.UserID("")
+	if f.isDM {
+		dmUser = caller
+	}
 	s.store.WithLock(func(st *state.Store) {
 		st.Account.UserID = self
-		st.Rooms[room] = &state.Room{ID: room, Name: "Call"}
+		st.Rooms[room] = &state.Room{ID: room, Name: "Call", DMUserID: dmUser}
 	})
 	ctx, db := t.Context(), s.client.DB
 	if err := db.Room.Exec(ctx, "INSERT INTO room (room_id) VALUES ($1)", room); err != nil {
@@ -84,12 +103,18 @@ func TestBeginCallJoinsOverFullMeshWithoutCallServer(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	c, err := s.BeginCall(ctx, room)
+	return s.BeginCall(ctx, room)
+}
+
+// Without any call server, a sticky direct chat call joins over full mesh under default settings.
+func TestBeginCallJoinsOverFullMeshWithoutCallServer(t *testing.T) {
+	c, err := runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: true})
 	if err != nil {
 		t.Fatalf("BeginCall: %v", err)
 	}
-	if c.UsesRoomState() || c.slot.id != rtcwire.ElementSlot || !c.FullMesh || c.HasSFU() {
-		t.Fatalf("got roomState=%v slot=%q mesh=%v sfu=%+v, want a full mesh only sticky call", c.UsesRoomState(), c.slot.id, c.FullMesh, c.SFU)
+	if c.UsesRoomState() || c.slot.id != rtcwire.ElementSlot || !c.FullMesh || c.FullMeshRelayOnly || c.HasSFU() {
+		t.Fatalf("got roomState=%v slot=%q mesh=%v relay=%v sfu=%+v, want a full mesh only sticky call",
+			c.UsesRoomState(), c.slot.id, c.FullMesh, c.FullMeshRelayOnly, c.SFU)
 	}
 	content := c.joinContent()
 	if _, ok := content.LiveKitTransport(); ok {
@@ -100,10 +125,49 @@ func TestBeginCallJoinsOverFullMeshWithoutCallServer(t *testing.T) {
 	}
 }
 
+func TestBeginCallDirectCallPolicies(t *testing.T) {
+	// Group room with default policy (direct chats only) refuses full mesh fallback.
+	if _, err := runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: false}); !errors.Is(err, ErrDirectCallsDisabled) {
+		t.Fatalf("group default: err = %v, want ErrDirectCallsDisabled", err)
+	}
+	// Policy off refuses even in direct chats.
+	if _, err := runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: true, prefs: config.DirectCallPrefs{Policy: config.DirectCallOff}}); !errors.Is(err, ErrDirectCallsDisabled) {
+		t.Fatalf("dm off: err = %v, want ErrDirectCallsDisabled", err)
+	}
+	// Policy all allows full mesh in group rooms.
+	if c, err := runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: false, prefs: config.DirectCallPrefs{Policy: config.DirectCallAllRooms}}); err != nil || !c.FullMesh {
+		t.Fatalf("group all: c=%+v err=%v", c, err)
+	}
+	// Relay-only without TURN refuses instead of falling back to direct ICE.
+	if _, err := runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: true, prefs: config.DirectCallPrefs{RelayOnly: true}}); !errors.Is(err, ErrDirectCallRelayUnavailable) {
+		t.Fatalf("relay without turn: err = %v, want ErrDirectCallRelayUnavailable", err)
+	}
+	// Relay-only with TURN prefetches credentials and marks session relay-only.
+	c, err := runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: true, withTurn: true, prefs: config.DirectCallPrefs{RelayOnly: true}})
+	if err != nil || !c.FullMesh || !c.FullMeshRelayOnly || c.InitialTurn == nil || len(c.InitialTurn.URIs) == 0 {
+		t.Fatalf("relay with turn: c=%+v err=%v", c, err)
+	}
+	// With SFU available, default AllowAlongside=false keeps full mesh off.
+	c, err = runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: true, withSFU: true})
+	if err != nil || !c.HasSFU() || c.FullMesh || c.joinContent().CanSubscribeFullMesh() {
+		t.Fatalf("sfu default: c=%+v err=%v", c, err)
+	}
+	// With SFU and AllowAlongside=true, full mesh is published alongside SFU.
+	c, err = runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: true, withSFU: true, prefs: config.DirectCallPrefs{AllowAlongside: true}})
+	if err != nil || !c.HasSFU() || !c.FullMesh {
+		t.Fatalf("sfu alongside: c=%+v err=%v", c, err)
+	}
+	// With SFU, AllowAlongside=true, and RelayOnly=true but no TURN, skips full mesh without failing SFU.
+	c, err = runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: true, withSFU: true, prefs: config.DirectCallPrefs{AllowAlongside: true, RelayOnly: true}})
+	if err != nil || !c.HasSFU() || c.FullMesh {
+		t.Fatalf("sfu alongside relay no turn: c=%+v err=%v", c, err)
+	}
+}
+
 func meshTestService(t *testing.T) (*Service, *CallSession) {
 	t.Helper()
 	s := newHicliTestService(t, http.NotFoundHandler())
-	c := &CallSession{RoomID: "!room:x", MemberID: "me", UserID: "@me:x", DeviceID: "ME", slot: callSlotState{id: rtcwire.ElementSlot, eventType: rtcwire.Unstable.Member, exists: true, open: true}}
+	c := &CallSession{RoomID: "!room:x", MemberID: "me", UserID: "@me:x", DeviceID: "ME", FullMesh: true, slot: callSlotState{id: rtcwire.ElementSlot, eventType: rtcwire.Unstable.Member, exists: true, open: true}}
 	s.call = c
 	return s, c
 }
@@ -141,8 +205,12 @@ func TestAcceptMeshChecksSession(t *testing.T) {
 		}
 	}
 
-	s.call = nil
+	c.FullMesh = false
 	p := pendingMesh{sender: "@bob:x", kind: rtcwire.MeshSubscribe, msg: meshMessage(c, "bob-member")}
+	if _, reason := s.acceptMesh(ctx, p, false); reason != "not_in_session" {
+		t.Fatalf("with full mesh off: %q", reason)
+	}
+	s.call = nil
 	if _, reason := s.acceptMesh(ctx, p, false); reason != "not_in_session" {
 		t.Fatalf("without a call: %q", reason)
 	}

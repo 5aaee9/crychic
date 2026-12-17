@@ -17,6 +17,36 @@ const accountPrefsFile = "preferences.json"
 
 var saveAccountPrefsMu sync.Mutex
 
+// DirectCallPolicy chooses which rooms may use peer-to-peer call media.
+// The zero value allows peer-to-peer calls only in direct chats.
+type DirectCallPolicy string
+
+const (
+	DirectCallDirectChats DirectCallPolicy = ""
+	DirectCallOff         DirectCallPolicy = "off"
+	DirectCallAllRooms    DirectCallPolicy = "all"
+)
+
+// DirectCallPrefs controls when calls may connect peer-to-peer and whether
+// peer-to-peer connections must be relayed through the homeserver's TURN server.
+type DirectCallPrefs struct {
+	Policy         DirectCallPolicy `json:"policy,omitempty"`
+	AllowAlongside bool             `json:"allow_alongside,omitzero"`
+	RelayOnly      bool             `json:"relay_only,omitzero"`
+}
+
+// AllowsRoom reports whether peer-to-peer calls are allowed in a room.
+func (p DirectCallPrefs) AllowsRoom(isDM bool) bool {
+	switch p.Policy {
+	case DirectCallOff:
+		return false
+	case DirectCallAllRooms:
+		return true
+	default:
+		return isDM
+	}
+}
+
 type AccountPreferences struct {
 	LastSpace                    string                          `json:"last_space,omitempty"`
 	HomeHideSpaceRooms           bool                            `json:"home_hide_space_rooms,omitzero"`
@@ -46,6 +76,7 @@ type AccountPreferences struct {
 	DisableURLPreviews           bool                            `json:"disable_url_previews,omitzero"`
 	URLPreviewsInEncrypted       bool                            `json:"url_previews_in_encrypted,omitzero"`
 	NeverSendToUnverifiedDevices bool                            `json:"never_send_to_unverified_devices,omitzero"`
+	DirectCalls                  DirectCallPrefs                 `json:"direct_calls,omitzero"`
 }
 
 func DefaultAccountPreferences() AccountPreferences {
@@ -77,6 +108,11 @@ func (p *AccountPreferences) normalizeLoaded() {
 	case RoomKindAll, RoomKindDirect, RoomKindGroup:
 	default:
 		p.RoomFilter.Kind = RoomKindAll
+	}
+	switch p.DirectCalls.Policy {
+	case DirectCallDirectChats, DirectCallOff, DirectCallAllRooms:
+	default:
+		p.DirectCalls.Policy = DirectCallDirectChats
 	}
 	p.TranslationRooms = normalizeTranslationRooms(p.TranslationRooms)
 }

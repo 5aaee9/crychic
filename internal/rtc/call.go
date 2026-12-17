@@ -166,6 +166,10 @@ func failureOf(err error) state.CallFailure {
 		return state.CallFailureServer
 	case errors.Is(err, matrix.ErrNoRTCTransport):
 		return state.CallFailureNoSFU
+	case errors.Is(err, matrix.ErrDirectCallsDisabled):
+		return state.CallFailureDirectDisabled
+	case errors.Is(err, matrix.ErrDirectCallRelayUnavailable):
+		return state.CallFailureNoRelay
 	case errors.Is(err, matrix.ErrCallsNotEnabled):
 		return state.CallFailureNotEnabled
 	case errors.Is(err, voice.ErrDenied), errors.Is(err, voice.ErrUnsupported):
@@ -326,6 +330,7 @@ type call struct {
 	endingAlone bool
 	started     atomic.Bool
 	sendStarted atomic.Bool
+	meshActive  atomic.Bool
 	// sendKeyFn replaces SendCallKey in tests.
 	sendKeyFn func(ctx context.Context, key []byte, index int) error
 
@@ -371,7 +376,11 @@ func (k *call) start(cx *core.Scope, prefs AudioPrefs) error {
 	k.session = sess
 	k.ctl.update(func(st *state.ActiveCall) { st.LocalMemberID = sess.MemberID })
 	if sess.FullMesh {
-		m, err := newMesh(k.ctx, k.log(), callMeshSignaler{k}, sess.MemberID, k.wantMesh, k.meshTrack, k.meshGone, meshOptions{})
+		m, err := newMesh(k.ctx, k.log(), callMeshSignaler{k}, sess.MemberID, k.wantMesh, k.meshTrack, k.meshGone, meshOptions{
+			relayOnly:   sess.FullMeshRelayOnly,
+			initialTurn: sess.InitialTurn,
+			onActive:    k.meshActiveChanged,
+		})
 		if err != nil {
 			return err
 		}
@@ -423,7 +432,7 @@ func (k *call) start(cx *core.Scope, prefs AudioPrefs) error {
 		Dur("connect_sfu", connectDur).Dur("announce", announceDur).
 		Dur("total", time.Since(began)).Msg("Joined call")
 	k.ctl.update(func(st *state.ActiveCall) {
-		st.Phase, st.StartedAt, st.Encrypted = state.CallConnected, time.Now(), k.encrypted
+		st.Phase, st.StartedAt, st.Encrypted, st.DirectCall = state.CallConnected, time.Now(), k.encrypted, k.directCallMode(k.meshActive.Load())
 	})
 	if len(k.svc.CallMembers(k.roomID)) <= 1 {
 		if err := k.svc.InviteToCall(k.ctx, k.session); err != nil {

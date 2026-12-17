@@ -12,6 +12,7 @@ import (
 
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/rtcwire"
+	"crychic/internal/state"
 )
 
 // meshLeaveWait bounds how long leaving waits for the full mesh close messages.
@@ -62,4 +63,27 @@ func (k *call) meshGone(identity string) {
 	if eng := k.engine(); eng != nil {
 		eng.removeStream(identity)
 	}
+}
+
+func (k *call) directCallMode(meshActive bool) state.DirectCallMode {
+	if k.session == nil || !k.session.FullMesh {
+		return state.DirectCallNone
+	}
+	if k.session.HasSFU() && !meshActive {
+		return state.DirectCallNone
+	}
+	if k.session.FullMeshRelayOnly {
+		return state.DirectCallRelayed
+	}
+	return state.DirectCallDirect
+}
+
+func (k *call) meshActiveChanged(active bool) {
+	k.meshActive.Store(active)
+	mode := k.directCallMode(active)
+	k.ctl.update(func(st *state.ActiveCall) {
+		if st.Active() {
+			st.DirectCall = mode
+		}
+	})
 }

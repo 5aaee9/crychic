@@ -331,7 +331,11 @@ var (
 // Join is a membership that publishes on the LiveKit SFU at url, unless url is
 // empty, and over full mesh from deviceID when fullMesh is set.
 func Join(slotID, memberID string, userID id.UserID, deviceID id.DeviceID, url, server string, fullMesh bool) Membership {
-	t := &Transports{CanSubscribe: []string{LiveKit, LiveKitLegacy, FullMesh}}
+	canSub := []string{LiveKit, LiveKitLegacy}
+	if fullMesh {
+		canSub = append(canSub, FullMesh)
+	}
+	t := &Transports{CanSubscribe: canSub}
 	if url != "" {
 		// Also publish the legacy livekit type: clients that only know it use the first transport.
 		t.Published = append(t.Published,

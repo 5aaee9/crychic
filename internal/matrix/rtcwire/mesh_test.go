@@ -56,8 +56,8 @@ func TestJoinTransports(t *testing.T) {
 		t.Fatalf("mesh only: %+v", meshOnly.Transports)
 	}
 	sfuOnly := Join(SpecSlot, "m", "@a:x", "DEV", "wss://sfu", "x", false)
-	if _, mesh := sfuOnly.FullMeshDevice(); mesh {
-		t.Fatalf("SFU only publishes full mesh: %+v", sfuOnly.Transports)
+	if _, mesh := sfuOnly.FullMeshDevice(); mesh || sfuOnly.CanSubscribeFullMesh() {
+		t.Fatalf("SFU only advertises full mesh: %+v", sfuOnly.Transports)
 	}
 }
 

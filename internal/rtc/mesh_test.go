@@ -223,3 +223,55 @@ func TestMeshRefusesUnknownConnection(t *testing.T) {
 		}
 	})
 }
+
+func TestMeshRelayOnlyPolicyAndActiveCallback(t *testing.T) {
+	n := &meshNet{meshes: map[string]*mesh{}, sent: map[rtcwire.MeshKind]int{}}
+	log := zerolog.Nop()
+
+	// Relay-only with no TURN servers refuses to open a peer connection.
+	noTurn, err := newMesh(t.Context(), &log, meshTestSig{net: n, self: "a"}, "a",
+		func(cm matrix.CallMember) bool { return cm.FullMesh }, nil, nil,
+		meshOptions{relayOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { noTurn.shutdown(time.Second) })
+	var pcErr error
+	inspect(t, noTurn, func() {
+		pcErr = noTurn.newPeerConnection(&meshConn{role: meshPublisher, peer: n.peer("b"), id: "c1"})
+	})
+	if pcErr == nil {
+		t.Fatal("relay-only mesh created a PeerConnection without TURN servers")
+	}
+
+	// Relay-only with prefetched TURN uses ICETransportPolicyRelay and reports active transitions.
+	var activeEvents []bool
+	withTurn, err := newMesh(t.Context(), &log, meshTestSig{net: n, self: "a"}, "a",
+		func(cm matrix.CallMember) bool { return cm.FullMesh }, nil, nil,
+		meshOptions{
+			relayOnly:   true,
+			initialTurn: &mautrix.RespTurnServer{URIs: []string{"turns:turn.example:5349"}, Username: "u", Password: "p", TTL: 600},
+			onActive:    func(on bool) { activeEvents = append(activeEvents, on) },
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { withTurn.shutdown(time.Second) })
+	var policy webrtc.ICETransportPolicy
+	inspect(t, withTurn, func() {
+		c := &meshConn{role: meshPublisher, peer: n.peer("b"), id: "c2"}
+		if err := withTurn.newPeerConnection(c); err != nil {
+			t.Fatalf("newPeerConnection: %v", err)
+		}
+		policy = c.pc.GetConfiguration().ICETransportPolicy
+		_ = c.pc.Close()
+		withTurn.subscribe(n.peer("b"))
+		withTurn.close(withTurn.subs["b"], false, "")
+	})
+	if policy != webrtc.ICETransportPolicyRelay {
+		t.Fatalf("ICETransportPolicy = %v, want Relay", policy)
+	}
+	if len(activeEvents) != 2 || !activeEvents[0] || activeEvents[1] {
+		t.Fatalf("activeEvents = %v, want [true false]", activeEvents)
+	}
+}

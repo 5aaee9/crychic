@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json/v2"
+	"errors"
 	"sync"
 	"time"
 
@@ -104,9 +105,11 @@ type mesh struct {
 	api   *webrtc.API
 	track *webrtc.TrackLocalStaticSample
 	// want reports whether to receive a member over full mesh.
-	want    func(matrix.CallMember) bool
-	onTrack func(identity string, track *webrtc.TrackRemote)
-	onGone  func(identity string)
+	want      func(matrix.CallMember) bool
+	onTrack   func(identity string, track *webrtc.TrackRemote)
+	onGone    func(identity string)
+	relayOnly bool
+	onActive  func(bool)
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -128,10 +131,14 @@ type mesh struct {
 	ice         []webrtc.ICEServer
 	iceUntil    time.Time
 	iceFetching bool
+	active      bool
 }
 
 type meshOptions struct {
-	settings func(*webrtc.SettingEngine)
+	settings    func(*webrtc.SettingEngine)
+	relayOnly   bool
+	initialTurn *mautrix.RespTurnServer
+	onActive    func(bool)
 }
 
 func newMesh(parent context.Context, log *zerolog.Logger, sig meshSignaler, self string, want func(matrix.CallMember) bool,
@@ -158,15 +165,21 @@ func newMesh(parent context.Context, log *zerolog.Logger, sig meshSignaler, self
 	ctx, cancel := context.WithCancel(parent)
 	m := &mesh{
 		log: log, sig: sig, self: self, want: want, onTrack: onTrack, onGone: onGone,
+		relayOnly: opts.relayOnly, onActive: opts.onActive,
 		api:   webrtc.NewAPI(webrtc.WithMediaEngine(me), webrtc.WithSettingEngine(se), webrtc.WithInterceptorRegistry(reg)),
 		track: track, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1),
 		pubs: map[string]*meshConn{}, subs: map[string]*meshConn{}, peers: map[string]matrix.MeshPeer{},
 		resolving: map[string]bool{}, retry: map[string]int{}, notBefore: map[string]time.Time{},
 		outSeq: map[string]int64{}, inbox: map[string]*meshInbox{},
 	}
+	if opts.initialTurn != nil {
+		m.setTurn(opts.initialTurn, nil)
+	}
 	go m.run()
-	// Fetch TURN credentials before the first connection needs them.
-	m.do(func() { m.iceServers() })
+	if opts.initialTurn == nil {
+		// Fetch TURN credentials before the first connection needs them.
+		m.do(func() { m.iceServers() })
+	}
 	return m, nil
 }
 
@@ -344,9 +357,21 @@ func newConnectionID() string {
 	return string(b)
 }
 
+func (m *mesh) reportActive() {
+	active := len(m.pubs) > 0 || len(m.subs) > 0
+	if active == m.active {
+		return
+	}
+	m.active = active
+	if m.onActive != nil {
+		m.onActive(active)
+	}
+}
+
 func (m *mesh) subscribe(peer matrix.MeshPeer) {
 	c := &meshConn{role: meshSubscriber, peer: peer, id: newConnectionID(), playing: map[string]bool{}}
 	m.subs[peer.MemberID] = c
+	m.reportActive()
 	m.log.Info().Stringer("user_id", peer.UserID).Str("member_id", peer.MemberID).Msg("Subscribing to a call member over full mesh")
 	m.sendSignal(c, rtcwire.MeshSubscribe, rtcwire.MeshMessage{})
 	m.deadline(c, meshOfferTimeout, "no offer")
@@ -400,6 +425,7 @@ func (m *mesh) close(c *meshConn, notify bool, reason string) {
 			m.onGone(meshIdentity(c.peer.MemberID))
 		}
 	}
+	m.reportActive()
 	if notify {
 		m.sendSignal(c, rtcwire.MeshClose, rtcwire.MeshMessage{Reason: reason})
 	}
@@ -523,7 +549,15 @@ func (m *mesh) setTurn(resp *mautrix.RespTurnServer, err error) {
 
 // newPeerConnection creates c's connection and its control channel.
 func (m *mesh) newPeerConnection(c *meshConn) error {
-	pc, err := m.api.NewPeerConnection(webrtc.Configuration{ICEServers: m.iceServers()})
+	ice := m.iceServers()
+	cfg := webrtc.Configuration{ICEServers: ice}
+	if m.relayOnly {
+		if len(ice) == 0 {
+			return errors.New("no relay server available for direct call")
+		}
+		cfg.ICETransportPolicy = webrtc.ICETransportPolicyRelay
+	}
+	pc, err := m.api.NewPeerConnection(cfg)
 	if err != nil {
 		return err
 	}
@@ -585,6 +619,7 @@ func (m *mesh) accept(sig matrix.MeshSignal) {
 		return
 	}
 	m.pubs[from] = c
+	m.reportActive()
 	if err := m.newPeerConnection(c); err != nil {
 		m.fail(c, err.Error())
 		return

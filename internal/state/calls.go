@@ -106,7 +106,22 @@ const (
 	CallFailureNotEnabled
 	// CallFailureAudio: the platform has no voice audio, or the microphone was refused.
 	CallFailureAudio
+	// CallFailureDirectDisabled: no call server is available and peer-to-peer calls are disallowed for this room.
+	CallFailureDirectDisabled
+	// CallFailureNoRelay: relay-only direct calls are enabled, but the homeserver provides no TURN server.
+	CallFailureNoRelay
 	CallFailureConnection
+)
+
+// DirectCallMode reports whether the active call uses peer-to-peer media.
+type DirectCallMode uint8
+
+const (
+	DirectCallNone DirectCallMode = iota
+	// DirectCallDirect means peer-to-peer media connects directly (peers may see IP addresses).
+	DirectCallDirect
+	// DirectCallRelayed means peer-to-peer media is forced through a TURN relay.
+	DirectCallRelayed
 )
 
 // ActiveCall is this device's call, across accounts.
@@ -144,6 +159,7 @@ type ActiveCall struct {
 	Quality CallQuality
 	// UnknownStreams counts SFU participants that match no member.
 	UnknownStreams int
+	DirectCall     DirectCallMode
 }
 
 // Active reports whether a call is starting or running.
