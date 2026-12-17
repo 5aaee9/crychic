@@ -57,6 +57,7 @@ type roomSettingsSections struct {
 	caps            matrix.RoomSettingsCaps
 	editRows        []core.Node
 	joinRuleRow     core.Node
+	guestAccessRow  core.Node
 	directoryRow    core.Node
 	aliasAddRow     core.Node
 	setPrimaryAlias func(id.RoomAlias)
@@ -72,6 +73,8 @@ type roomSettingsTestHooks struct {
 	updatePowerLevels func(ctx context.Context, roomID id.RoomID, patch matrix.RoomPowerLevelsPatch) error
 	setPolicyServer   func(ctx context.Context, roomID id.RoomID, server string) (matrix.RoomPolicyServer, error)
 	unsetPolicyServer func(ctx context.Context, roomID id.RoomID) error
+	getGuestAccess    func(id.RoomID) event.GuestAccess
+	setGuestAccess    func(ctx context.Context, roomID id.RoomID, access event.GuestAccess) error
 }
 
 func (a *App) buildRoomSettingsSections(
@@ -123,6 +126,21 @@ func (a *App) buildRoomSettingsSections(
 	}
 	joinRule := core.NewSignal(cx, initialJoinRule)
 	savingRule := core.NewSignal(cx, false)
+
+	initialGuestAccess := event.GuestAccessForbidden
+	if a.roomSettingsHooks != nil && a.roomSettingsHooks.getGuestAccess != nil {
+		if ga := a.roomSettingsHooks.getGuestAccess(rid); ga != "" {
+			initialGuestAccess = ga
+		}
+	} else if a.matrix != nil {
+		if ga := a.matrix.GetRoomGuestAccess(context.Background(), rid); ga != "" {
+			initialGuestAccess = ga
+		}
+	} else if d.GuestAccess != "" {
+		initialGuestAccess = d.GuestAccess
+	}
+	guestAccess := core.NewSignal(cx, initialGuestAccess)
+	savingGuestAccess := core.NewSignal(cx, false)
 
 	dirLoaded := core.NewSignal(cx, false)
 	dirPublic := core.NewSignal(cx, false)
@@ -464,6 +482,77 @@ func (a *App) buildRoomSettingsSections(
 						},
 						core.Show{
 							When: savingRule.Get,
+							Then: func(cx *core.Scope) core.Node {
+								return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }}
+							},
+						},
+					},
+				},
+				a.adwToggleGroup(cx, opts...),
+			},
+		}
+	}
+
+	if caps.CanEditGuestAccess && !privateChat {
+		type guestChoice struct {
+			label  func(*core.Scope) string
+			access event.GuestAccess
+		}
+		choices := []guestChoice{
+			{label: locales.GuestAccessAllowed, access: event.GuestAccessCanJoin},
+			{label: locales.GuestAccessForbidden, access: event.GuestAccessForbidden},
+		}
+		opts := make([]adwToggleOption, 0, len(choices))
+		for _, ch := range choices {
+			choice := ch
+			opts = append(opts, adwToggleOption{
+				LabelFunc: func() string { return choice.label(cx) },
+				Active:    func() bool { return guestAccess.Get() == choice.access },
+				OnPress: func() {
+					if savingGuestAccess.Get() || guestAccess.Get() == choice.access {
+						return
+					}
+					var setFn func(context.Context, id.RoomID, event.GuestAccess) error
+					if a.roomSettingsHooks != nil && a.roomSettingsHooks.setGuestAccess != nil {
+						setFn = a.roomSettingsHooks.setGuestAccess
+					} else if a.matrix != nil {
+						setFn = a.matrix.SetRoomGuestAccess
+					}
+					if setFn == nil {
+						return
+					}
+					savingGuestAccess.Set(true)
+					go func() {
+						err := setFn(context.Background(), rid, choice.access)
+						cx.Post(func() {
+							savingGuestAccess.Set(false)
+							if err != nil {
+								a.showErrorToast(err, locales.RoomSettingsGuestAccessFailed(cx, formatMatrixError(locales.For(cx), err)))
+								return
+							}
+							guestAccess.Set(choice.access)
+							d.GuestAccess = choice.access
+							a.showToast(locales.RoomSettingsGuestAccessSet(cx, choice.label(cx)))
+						})
+					}()
+				},
+			})
+		}
+		res.guestAccessRow = core.View{
+			TestID: "room-settings-guest-access",
+			Style:  core.Style{Padding: edgesXY(14, 12), Gap: 8},
+			Children: []core.Node{
+				core.View{
+					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween},
+					Children: []core.Node{
+						core.Text{
+							ContentFunc: func() string { return locales.DetailsGuestAccess(cx) },
+							StyleFunc: func() core.Style {
+								return core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.roles().Text}
+							},
+						},
+						core.Show{
+							When: savingGuestAccess.Get,
 							Then: func(cx *core.Scope) core.Node {
 								return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }}
 							},

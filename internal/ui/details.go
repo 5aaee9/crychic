@@ -914,7 +914,9 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					hv := d.HistoryVisibility
 					accessRows = append(accessRows, a.adwActionRowFunc(cx, func() string { return locales.DetailsHistoryVisibility(cx) }, func() string { return formatHistoryVisibilityLabel(locales.For(cx), hv) }, nil, nil))
 				}
-				if ga := d.GuestAccess; ga != "" && formatGuestAccessLabel(locales.For(cx), ga) != "" {
+				if rs.guestAccessRow != nil {
+					accessRows = append(accessRows, rs.guestAccessRow)
+				} else if ga := d.GuestAccess; ga != "" && formatGuestAccessLabel(locales.For(cx), ga) != "" {
 					accessRows = append(accessRows, a.adwActionRowFunc(cx, func() string { return locales.DetailsGuestAccess(cx) }, func() string { return formatGuestAccessLabel(locales.For(cx), ga) }, nil, nil))
 				}
 				if d.HasFederateFlag {

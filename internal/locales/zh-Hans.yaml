@@ -1481,6 +1481,8 @@ roomSettingsJoinPublic: 公开
 roomSettingsJoinRestricted: 受限
 roomSettingsJoinRuleFailed: "无法更新加入权限：{err}"
 roomSettingsJoinRuleSet: "已将加入权限设为{rule}"
+roomSettingsGuestAccessFailed: "无法更新访客访问：{err}"
+roomSettingsGuestAccessSet: "已将访客访问设为{access}"
 roomSettingsPublicDirectory: 公开目录
 roomSettingsDirChecking: 正在检查目录状态…
 roomSettingsDirListed: 已列在主服务器的公开目录中

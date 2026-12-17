@@ -1639,6 +1639,8 @@ roomSettingsJoinPublic: Public
 roomSettingsJoinRestricted: Restricted
 roomSettingsJoinRuleFailed: "Could not update join rule: {err}"
 roomSettingsJoinRuleSet: "Join rule set to {rule}"
+roomSettingsGuestAccessFailed: "Could not update guest access: {err}"
+roomSettingsGuestAccessSet: "Guest access set to {access}"
 roomSettingsPublicDirectory: Public Directory
 roomSettingsDirChecking: Checking directory status...
 roomSettingsDirListed: Listed in your homeserver's public directory

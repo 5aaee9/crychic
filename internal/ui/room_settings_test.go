@@ -10,6 +10,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
@@ -221,4 +222,67 @@ func TestOneToOneDMHidesRoomEditWhileGroupDMAllowsIt(t *testing.T) {
 	app.Find("role:dialog Details >> text:Avatar")
 	app.Find("role:dialog Details >> text:Name")
 	app.Find("role:dialog Details >> text:Topic")
+}
+
+func TestRoomDetailsGuestAccessToggle(t *testing.T) {
+	const room = id.RoomID("!guest-toggle:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@alice:example.org"
+		s.Account.DisplayName = "Alice"
+		s.Account.SyncStatus = "ok"
+		s.Rooms[room] = &state.Room{ID: room, Name: "Lobby", Abbr: "L"}
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	var mu sync.Mutex
+	var saved []event.GuestAccess
+	a.roomSettingsHooks = &roomSettingsTestHooks{
+		caps: func(id.RoomID) matrix.RoomSettingsCaps {
+			return matrix.RoomSettingsCaps{CanEditGuestAccess: true}
+		},
+		getGuestAccess: func(id.RoomID) event.GuestAccess {
+			return event.GuestAccessForbidden
+		},
+		setGuestAccess: func(_ context.Context, _ id.RoomID, access event.GuestAccess) error {
+			mu.Lock()
+			saved = append(saved, access)
+			mu.Unlock()
+			return nil
+		},
+	}
+
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700))
+	app.Advance(0)
+
+	a.postToRoot(func(*core.Scope) {
+		a.detailsData.Set(&matrix.RoomDetails{
+			ID:          room,
+			Name:        "Lobby",
+			Abbr:        "L",
+			GuestAccess: event.GuestAccessForbidden,
+		})
+		a.detailsRoom.Set(room)
+	})
+	app.Settle()
+
+	app.Press("role:dialog Details >> text:Access & Privacy")
+	app.Settle()
+
+	app.Find("id:room-settings-guest-access")
+	app.Press("id:room-settings-guest-access >> text:Allowed")
+	waitUntil(t, app, "guest access allowed", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(saved) == 1 && saved[0] == event.GuestAccessCanJoin
+	})
+
+	app.Press("id:room-settings-guest-access >> text:Not allowed")
+	waitUntil(t, app, "guest access forbidden", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(saved) == 2 && saved[1] == event.GuestAccessForbidden
+	})
 }
