@@ -4,11 +4,27 @@
 package pollwire
 
 import (
+	"encoding/json/jsontext"
+	"reflect"
+
 	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix/event"
 
 	"crychic/internal/msc"
 )
+
+// Megolm calls ParseRaw before we read the poll JSON. Keep native parsers
+// where available and accept the remaining forms as raw content.
+func init() {
+	for _, name := range []msc.Name{msc.PollStart, msc.PollResponse, msc.PollEnd} {
+		for _, form := range name.Reads() {
+			typ := event.Type{Type: form, Class: event.MessageEventType}
+			if _, ok := event.TypeMap[typ]; !ok {
+				event.TypeMap[typ] = reflect.TypeFor[jsontext.Value]()
+			}
+		}
+	}
+}
 
 func StartBlock(evtType string, raw []byte) gjson.Result {
 	key := startKey(evtType)

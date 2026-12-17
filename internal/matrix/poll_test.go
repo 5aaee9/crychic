@@ -24,6 +24,28 @@ import (
 	"crychic/internal/state"
 )
 
+func TestDecryptedPollContent(t *testing.T) {
+	for _, name := range []msc.Name{msc.PollStart, msc.PollResponse, msc.PollEnd} {
+		for _, form := range name.Reads() {
+			t.Run(form, func(t *testing.T) {
+				raw := `{}`
+				related := isPollResponseType(form) || isPollEndType(form)
+				if related {
+					raw = `{"m.relates_to":{"rel_type":"m.reference","event_id":"$poll"}}`
+				}
+				content := event.Content{VeryRaw: []byte(raw)}
+				if err := content.ParseRaw(event.Type{Type: form, Class: event.MessageEventType}); err != nil {
+					t.Fatal(err)
+				}
+				ev := &database.Event{Type: event.EventEncrypted.Type, DecryptedType: form, Decrypted: content.VeryRaw}
+				if related && pollTargetOf(ev) != "$poll" {
+					t.Fatal("lost poll reference")
+				}
+			})
+		}
+	}
+}
+
 const unstablePollContent = `{
 	"org.matrix.msc3381.poll.start": {
 		"kind": "org.matrix.msc3381.poll.disclosed",
