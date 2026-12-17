@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/hicli/pollwire"
 	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -22,10 +23,6 @@ import (
 // maxPollAnswers is how many answers MSC3381 keeps of a poll.
 const maxPollAnswers = 20
 
-func isPollStartType(t string) bool {
-	return t == msc.PollStart.Stable || t == msc.PollStart.Unstable
-}
-
 func isPollResponseType(t string) bool {
 	return t == msc.PollResponse.Stable || t == msc.PollResponse.Unstable
 }
@@ -34,42 +31,15 @@ func isPollEndType(t string) bool {
 	return t == msc.PollEnd.Stable || t == msc.PollEnd.Unstable
 }
 
-// pollText reads an MSC1767 text block: the text/plain body of m.text, or
-// the unstable org.matrix.msc1767 forms.
-func pollText(obj gjson.Result) string {
-	if r := obj.Get(gjson.Escape(msc.ExtensibleText.Stable)); r.IsArray() {
-		if t := firstExtensibleText(r); t != "" {
-			return t
-		}
-	}
-	if r := obj.Get(gjson.Escape(msc.PlainText.Unstable)); r.Type == gjson.String && r.Str != "" {
-		return r.Str
-	}
-	if r := obj.Get(gjson.Escape(msc.ExtensibleText.Unstable)); r.IsArray() {
-		if t := firstExtensibleText(r); t != "" {
-			return t
-		}
-	}
-	return obj.Get("body").Str
-}
-
 // parsePollStart reads the poll of a poll start event, with no votes, or nil
 // when evtType is no poll start or the poll offers no answers.
 func parsePollStart(evtType string, raw []byte) *state.Poll {
-	var block gjson.Result
-	switch evtType {
-	case msc.PollStart.Stable:
-		block = gjson.GetBytes(raw, gjson.Escape(msc.PollContent.Stable))
-	case msc.PollStart.Unstable:
-		block = gjson.GetBytes(raw, gjson.Escape(msc.PollContent.Unstable))
-	default:
-		return nil
-	}
+	block := pollwire.StartBlock(evtType, raw)
 	if !block.IsObject() {
 		return nil
 	}
 	poll := &state.Poll{
-		Question: strings.TrimSpace(pollText(block.Get("question"))),
+		Question: strings.TrimSpace(pollwire.Text(block.Get("question"))),
 		Stable:   evtType == msc.PollStart.Stable,
 	}
 	seen := make(map[string]bool)
@@ -85,7 +55,7 @@ func parsePollStart(evtType string, raw []byte) *state.Poll {
 			continue
 		}
 		seen[answerID] = true
-		poll.Answers = append(poll.Answers, state.PollAnswer{ID: answerID, Text: strings.TrimSpace(pollText(a))})
+		poll.Answers = append(poll.Answers, state.PollAnswer{ID: answerID, Text: strings.TrimSpace(pollwire.Text(a))})
 	}
 	if len(poll.Answers) == 0 {
 		return nil

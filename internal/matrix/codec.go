@@ -15,6 +15,7 @@ import (
 
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
+	"crychic/internal/hicli/pollwire"
 	"github.com/tidwall/gjson"
 	"go.mau.fi/util/ptr"
 	"maunium.net/go/mautrix/event"
@@ -709,32 +710,12 @@ func extractFallbackText(content gjson.Result) string {
 			return v.Str
 		}
 		if v.IsArray() {
-			if text := firstExtensibleText(v); text != "" {
+			if text := pollwire.FirstExtensibleText(v); text != "" {
 				return text
 			}
 		}
 	}
 	return ""
-}
-
-func firstExtensibleText(arr gjson.Result) string {
-	var fallback string
-	arr.ForEach(func(_, item gjson.Result) bool {
-		body := item.Get("body")
-		if body.Type != gjson.String || body.Str == "" {
-			return true
-		}
-		mime := item.Get("mimetype").Str
-		if mime == "" || mime == "text/plain" {
-			fallback = body.Str
-			return false
-		}
-		if fallback == "" {
-			fallback = body.Str
-		}
-		return true
-	})
-	return fallback
 }
 
 type parsedEventContent struct {

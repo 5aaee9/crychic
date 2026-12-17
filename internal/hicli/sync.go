@@ -33,6 +33,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/hicli/pollwire"
 	"crychic/internal/msc"
 	"crychic/internal/netfault"
 )
@@ -755,12 +756,13 @@ func (h *HiClient) generatePreviewText(content *event.MessageEventContent) strin
 	return text
 }
 
-func (h *HiClient) calculatePollStartLocalContent(ctx context.Context, dbEvt *database.Event, evt *event.Event) (*database.LocalContent, []id.ContentURI) {
-	content, ok := evt.Content.Parsed.(*event.PollStartEventContent)
-	if !ok {
-		return dbEvt.LocalContent, nil
+func pollStartLocalContent(dbEvt *database.Event, evt *event.Event) *database.LocalContent {
+	block := pollwire.StartBlock(evt.Type.Type, evt.Content.VeryRaw)
+	text := strings.TrimSpace(pollwire.Text(block.Get("question")))
+	if text == "" {
+		return dbEvt.LocalContent
 	}
-	question := "Poll: " + content.PollStart.Question.GetText()
+	question := "Poll: " + text
 	if len(question) > 400 {
 		question = question[:350] + " […]"
 	}
@@ -768,17 +770,17 @@ func (h *HiClient) calculatePollStartLocalContent(ctx context.Context, dbEvt *da
 		PreviewText: question,
 		HTMLVersion: CurrentHTMLSanitizerVersion,
 		PushRuleID:  dbEvt.LocalContent.GetPushRuleID(),
-	}, nil
+	}
 }
 
 func (h *HiClient) calculateLocalContent(ctx context.Context, dbEvt *database.Event, evt *event.Event) (*database.LocalContent, []id.ContentURI) {
-	if evt.Type != event.EventMessage && evt.Type != event.EventSticker && evt.Type != event.EventUnstablePollStart {
+	if pollwire.IsStart(evt.Type) {
+		return pollStartLocalContent(dbEvt, evt), nil
+	}
+	if evt.Type != event.EventMessage && evt.Type != event.EventSticker {
 		return dbEvt.LocalContent, nil
 	}
 	_ = evt.Content.ParseRaw(evt.Type)
-	if evt.Type == event.EventUnstablePollStart {
-		return h.calculatePollStartLocalContent(ctx, dbEvt, evt)
-	}
 	content, ok := evt.Content.Parsed.(*event.MessageEventContent)
 	if !ok {
 		return dbEvt.LocalContent, nil
@@ -862,7 +864,7 @@ const CurrentHTMLSanitizerVersion = 17
 
 func (h *HiClient) ReprocessExistingEvent(ctx context.Context, evt *database.Event) {
 	evtType := evt.GetType()
-	if (evtType != event.EventMessage && evtType != event.EventSticker && evtType != event.EventUnstablePollStart) ||
+	if !database.IsPreviewType(evtType) ||
 		(evt.LocalContent != nil && evt.LocalContent.HTMLVersion >= CurrentHTMLSanitizerVersion) {
 		return
 	}

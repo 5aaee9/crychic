@@ -26,6 +26,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/cmdspec"
+	"crychic/internal/hicli/pollwire"
 	"crychic/internal/msc"
 )
 
@@ -788,24 +789,19 @@ func (e *Event) sqlVariables() []any {
 	}
 }
 
+func IsPreviewType(t event.Type) bool {
+	return t == event.EventMessage || t == event.EventSticker || pollwire.IsStart(t)
+}
+
 func (e *Event) GetNonPushUnreadType() UnreadType {
-	if e.RelationType == event.RelReplace || e.RedactedBy != "" {
-		return UnreadTypeNone
-	}
-	switch e.GetType() {
-	case event.EventMessage, event.EventSticker, event.EventUnstablePollStart:
+	if e.CanUseForPreview() {
 		return UnreadTypeNormal
 	}
 	return UnreadTypeNone
 }
 
 func (e *Event) CanUseForPreview() bool {
-	switch e.GetType() {
-	case event.EventMessage, event.EventSticker, event.EventUnstablePollStart:
-		return e.RelationType != event.RelReplace && e.RedactedBy == ""
-	default:
-		return false
-	}
+	return e.RelationType != event.RelReplace && e.RedactedBy == "" && IsPreviewType(e.GetType())
 }
 
 func MakeFakeEvent(roomID id.RoomID, html string) *Event {
