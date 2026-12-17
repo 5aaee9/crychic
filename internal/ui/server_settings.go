@@ -115,7 +115,7 @@ func (a *App) serverInfoPage(cx *core.Scope, v *serverInfoView) core.Node {
 				return core.View{
 					Style: core.Style{Gap: 18},
 					Children: []core.Node{
-						core.Dynamic(func(cx *core.Scope) core.Node { return a.serverFindingsGroup(cx, info) }),
+						a.serverFindingsGroup(cx, info),
 						a.serverOverviewGroup(cx, info),
 						core.Dynamic(func(cx *core.Scope) core.Node { return a.serverProtocolGroup(cx, info.Versions, v) }),
 						a.serverCapabilitiesGroup(cx, info),
@@ -131,29 +131,29 @@ func (a *App) serverInfoPage(cx *core.Scope, v *serverInfoView) core.Node {
 }
 
 // serverFindingsGroup lists what the server's answers suggest will be
-// missing or unreliable. It is left out when /versions went unanswered,
-// since nothing then supports "no issues found".
+// missing or unreliable, one row per affected feature. A healthy server
+// shows nothing, since the groups below already describe it.
 func (a *App) serverFindingsGroup(cx *core.Scope, info *matrix.ServerInfo) core.Node {
-	if info.Versions == nil {
+	findings := matrix.DiagnoseServer(info)
+	if len(findings) == 0 {
 		return core.Group{}
 	}
-	conn := matrix.HomeserverTLSUnknown
-	if !info.Remote {
-		_ = a.rev.Get()
-		conn = a.matrix.HomeserverConnectionStatus(info.HomeserverURL)
-	}
-	findings := matrix.DiagnoseServer(info, conn)
-	title := func() string { return locales.SettingsServerGroupFindings(cx) }
-	if len(findings) == 0 {
-		return a.adwPreferencesGroupFunc(cx, title, nil,
-			a.adwActionRowFunc(cx, func() string { return locales.SettingsServerNoFindings(cx) }, nil, nil, nil))
-	}
-	rows := make([]core.Node, 0, len(findings))
-	for _, f := range findings {
+	var rows []core.Node
+	for len(findings) > 0 {
+		n := 1
+		for n < len(findings) && findings[n].Feature == findings[0].Feature && findings[n].Severity == findings[0].Severity {
+			n++
+		}
+		group := findings[:n]
+		findings = findings[n:]
+		causes := make([]matrix.ServerFindingCause, len(group))
+		for i, f := range group {
+			causes[i] = f.Cause
+		}
 		var suffix core.Node
 		var onPress func()
-		if f.Endpoint >= 0 {
-			e := info.Endpoints[f.Endpoint]
+		if i := group[0].Endpoint; i >= 0 {
+			e := info.Endpoints[i]
 			source := cmp.Or(e.Body, e.Err)
 			suffix = adwRowTrailingIcon(core.Icon{
 				SVG: lucide.ChevronRight(),
@@ -163,29 +163,30 @@ func (a *App) serverFindingsGroup(cx *core.Scope, info *matrix.ServerInfo) core.
 			})
 			onPress = func() { a.openSource(e.Path, source) }
 		}
+		first := group[0]
 		rows = append(rows, a.adwActionRowFunc(cx,
-			func() string { return serverFindingTitle(cx, f) },
-			func() string { return serverFindingCause(cx, f.Cause) },
+			func() string { return serverFindingTitle(cx, first) },
+			func() string {
+				lines := make([]string, len(causes))
+				for i, c := range causes {
+					lines[i] = serverFindingCause(cx, c)
+				}
+				return strings.Join(lines, "\n")
+			},
 			suffix, onPress))
 	}
-	return a.adwPreferencesGroupFunc(cx, title, nil, rows...)
+	return a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsServerGroupFindings(cx) }, nil, rows...)
 }
 
 func serverFindingTitle(cx *core.Scope, f matrix.ServerFinding) string {
-	unavailable := f.Severity == matrix.ServerFindingUnavailable
 	switch f.Feature {
 	case matrix.ServerFeatureCalls:
-		if unavailable {
+		if f.Severity == matrix.ServerFindingUnavailable {
 			return locales.SettingsServerFindingCallsUnavailable(cx)
 		}
 		return locales.SettingsServerFindingCallsDegraded(cx)
 	case matrix.ServerFeatureSync:
 		return locales.SettingsServerFindingSyncDegraded(cx)
-	case matrix.ServerFeatureConnection:
-		if unavailable {
-			return locales.SettingsServerFindingConnectionUntrusted(cx)
-		}
-		return locales.SettingsServerFindingConnectionUnencrypted(cx)
 	}
 	return ""
 }
@@ -202,10 +203,6 @@ func serverFindingCause(cx *core.Scope, c matrix.ServerFindingCause) string {
 		return locales.SettingsServerCauseNoDelayedEvents(cx)
 	case matrix.CauseNoSlidingSync:
 		return locales.SettingsServerCauseNoSlidingSync(cx)
-	case matrix.CausePlainHTTP:
-		return locales.SettingsServerCausePlainHTTP(cx)
-	case matrix.CauseCertificateError:
-		return locales.SettingsServerCauseCertificateError(cx)
 	}
 	return ""
 }

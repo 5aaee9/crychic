@@ -16,7 +16,6 @@ type ServerFeature uint8
 const (
 	ServerFeatureCalls ServerFeature = iota + 1
 	ServerFeatureSync
-	ServerFeatureConnection
 )
 
 // ServerFindingCause is why a feature is affected.
@@ -36,8 +35,6 @@ const (
 	CauseNoDelayedEvents
 	// CauseNoSlidingSync: sync falls back to the slower full sync.
 	CauseNoSlidingSync
-	CausePlainHTTP
-	CauseCertificateError
 )
 
 // ServerFindingSeverity orders findings: an unavailable feature before a
@@ -61,9 +58,8 @@ type ServerFinding struct {
 
 // DiagnoseServer lists what info shows will be missing or unreliable,
 // unavailable features first. A part the server did not answer yields no
-// finding, since its absence proves nothing. conn applies only to the
-// account's own server.
-func DiagnoseServer(info *ServerInfo, conn HomeserverTLSStatus) []ServerFinding {
+// finding, since its absence proves nothing.
+func DiagnoseServer(info *ServerInfo) []ServerFinding {
 	if info == nil {
 		return nil
 	}
@@ -71,14 +67,6 @@ func DiagnoseServer(info *ServerInfo, conn HomeserverTLSStatus) []ServerFinding 
 	var out []ServerFinding
 	add := func(f ServerFeature, s ServerFindingSeverity, c ServerFindingCause, ep int) {
 		out = append(out, ServerFinding{Feature: f, Severity: s, Cause: c, Endpoint: ep})
-	}
-	if !info.Remote {
-		switch conn {
-		case HomeserverPlainHTTP:
-			add(ServerFeatureConnection, ServerFindingDegraded, CausePlainHTTP, -1)
-		case HomeserverTLSCertificateError:
-			add(ServerFeatureConnection, ServerFindingUnavailable, CauseCertificateError, -1)
-		}
 	}
 	if info.Versions != nil {
 		rtc := info.RTC.Support

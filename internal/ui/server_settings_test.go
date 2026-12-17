@@ -178,10 +178,7 @@ func TestServerSettingsFindings(t *testing.T) {
 
 	healthy.Store(true)
 	app.Press("label:Refresh server details")
-	waitUntil(t, app, "no findings", func() bool { return slices.Contains(app.Texts(), "No issues found") })
-	if slices.Contains(app.Texts(), "Calls unavailable") {
-		t.Fatal("stale finding after refresh")
-	}
+	waitUntil(t, app, "findings cleared", func() bool { return !slices.Contains(app.Texts(), "Possible Issues") })
 }
 
 func TestServerSettingsUnknownParts(t *testing.T) {

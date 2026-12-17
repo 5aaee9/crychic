@@ -29,13 +29,11 @@ func TestDiagnoseServer(t *testing.T) {
 	tests := []struct {
 		name string
 		info ServerInfo
-		conn HomeserverTLSStatus
 		want []got
 	}{
 		{
 			name: "healthy",
 			info: ServerInfo{Versions: &ServerVersions{UnstableFeatures: sliding}, Capabilities: &ServerCapabilityInfo{}, RTC: healthyRTC, Endpoints: endpoints},
-			conn: HomeserverTLSVerified,
 		},
 		{
 			name: "unanswered parts prove nothing",
@@ -61,8 +59,7 @@ func TestDiagnoseServer(t *testing.T) {
 				},
 				Endpoints: endpoints,
 			},
-			conn: HomeserverPlainHTTP,
-			want: []got{{CauseNoCallMedia, 2}, {CausePlainHTTP, -1}, {CauseNoStickyEvents, 0}, {CauseNoDelayedEvents, 1}},
+			want: []got{{CauseNoCallMedia, 2}, {CauseNoStickyEvents, 0}, {CauseNoDelayedEvents, 1}},
 		},
 		{
 			name: "legacy media counts as media",
@@ -79,13 +76,12 @@ func TestDiagnoseServer(t *testing.T) {
 				Versions: &ServerVersions{UnstableFeatures: sliding},
 				RTC:      ServerRTC{Support: RTCSupport{API: RTCStable, Missing: []RTCFeature{RTCFeatureDelayedEvents}}},
 			},
-			conn: HomeserverTLSCertificateError,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var gotList []got
-			for _, f := range DiagnoseServer(&tt.info, tt.conn) {
+			for _, f := range DiagnoseServer(&tt.info) {
 				gotList = append(gotList, got{f.Cause, f.Endpoint})
 			}
 			if !slices.Equal(gotList, tt.want) {
