@@ -686,6 +686,15 @@ settingsDevicesInactiveCount: "{count, plural, other {# 台设备}}"
 deviceSessionID: 会话 ID
 deviceCopySessionID: 复制会话 ID
 deviceCopiedSessionID: 已复制会话 ID
+loginTokenAction: 在其他设备上登录
+loginTokenActionDesc: 为新设备获取一次性登录码
+loginTokenDesc: 在另一台设备的登录页输入此登录码。登录码只能使用一次。
+loginTokenGet: 获取登录码
+loginTokenGetNew: 获取新登录码
+loginTokenCopy: 复制登录码
+loginTokenCopied: 已复制登录码
+loginTokenExpiresIn: "{time} 后过期"
+loginTokenExpired: 此登录码已过期
 deviceVerification: 验证状态
 deviceLastActivity: 最近活动
 deviceLastIP: IP 地址
@@ -1234,6 +1243,8 @@ errUsernameExclusive: 该用户名已被保留
 errRegisterRateLimited: 请求过于频繁，请稍后重试。
 errRegisterTokenRequired: 请输入注册令牌。
 errRegisterNoSupportedFlow: 此主服务器需要无法在此完成的注册步骤。
+errLoginTokenUnavailable: 此账号无法创建登录码。
+errLoginTokenRateLimited: 请求登录码过于频繁，请稍后重试。
 errNotLoggedIn: 尚未登录
 errUploadTooLarge: "文件过大（{size}），上限为 {limit}"
 errMediaTooLarge: 超过媒体缓存上限

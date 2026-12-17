@@ -241,6 +241,7 @@ type App struct {
 	// botCommandsFn replaces matrix.Service.BotCommands in tests.
 	botCommandsFn         func(id.RoomID) []matrix.BotCommand
 	changePasswordFn      func(ctx context.Context, newPassword string, logoutDevices bool, auth *matrix.UIAuth) error
+	generateLoginTokenFn  func(ctx context.Context, auth *matrix.UIAuth) (matrix.LoginToken, error)
 	reloginOverride       reloginService
 	loginAuthOverride     loginAuthService
 	registerAvailDebounce time.Duration

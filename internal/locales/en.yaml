@@ -832,6 +832,15 @@ settingsDevicesInactiveCount:
 deviceSessionID: Session ID
 deviceCopySessionID: Copy session ID
 deviceCopiedSessionID: Copied session ID
+loginTokenAction: Log In on Another Device
+loginTokenActionDesc: Get a one-time code for a new device
+loginTokenDesc: Enter this code on the other device's login page. It works once.
+loginTokenGet: Get Code
+loginTokenGetNew: Get New Code
+loginTokenCopy: Copy login code
+loginTokenCopied: Copied login code
+loginTokenExpiresIn: "Expires in {time}"
+loginTokenExpired: This code has expired
 deviceVerification: Verification
 deviceLastActivity: Last Activity
 deviceLastIP: IP Address
@@ -1392,6 +1401,8 @@ errUsernameExclusive: This username is reserved
 errRegisterRateLimited: Too many requests. Try again later.
 errRegisterTokenRequired: Enter a registration token.
 errRegisterNoSupportedFlow: This homeserver requires a registration step that cannot be completed here.
+errLoginTokenUnavailable: This account cannot create login codes.
+errLoginTokenRateLimited: Too many codes requested. Try again later.
 errNotLoggedIn: Not logged in
 errUploadTooLarge: "File is {size}, over the {limit} upload limit"
 errMediaTooLarge: Larger than the media cache limit

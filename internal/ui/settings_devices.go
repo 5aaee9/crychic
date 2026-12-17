@@ -20,6 +20,7 @@ func (s *settingsState) devicesPage(cx *core.Scope) core.Node {
 	return core.View{
 		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 14},
 		Children: []core.Node{
+			a.loginTokenGroup(cx),
 			core.Dynamic(func(cx *core.Scope) core.Node {
 				listPtr := d.list.Get()
 				if d.loading.Get() && listPtr == nil {

@@ -1111,6 +1111,10 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.ErrAuthDeviceUnsupported()
 	case errors.Is(err, matrix.ErrRegisterUnsupported):
 		return msgs.ErrRegisterUnsupported()
+	case errors.Is(err, matrix.ErrLoginTokenUnavailable):
+		return msgs.ErrLoginTokenUnavailable()
+	case errors.Is(err, matrix.ErrLoginTokenRateLimited):
+		return msgs.ErrLoginTokenRateLimited()
 	case errors.Is(err, matrix.ErrUsernameInUse):
 		return msgs.ErrUsernameInUse()
 	case errors.Is(err, matrix.ErrUsernameInvalid):

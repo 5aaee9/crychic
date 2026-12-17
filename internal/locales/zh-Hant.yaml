@@ -686,6 +686,15 @@ settingsDevicesInactiveCount: "{count, plural, other {# 臺裝置}}"
 deviceSessionID: 會話 ID
 deviceCopySessionID: 複製會話 ID
 deviceCopiedSessionID: 已複製會話 ID
+loginTokenAction: 在其他裝置上登入
+loginTokenActionDesc: 為新裝置取得一次性登入碼
+loginTokenDesc: 在另一台裝置的登入頁輸入此登入碼。登入碼只能使用一次。
+loginTokenGet: 取得登入碼
+loginTokenGetNew: 取得新登入碼
+loginTokenCopy: 複製登入碼
+loginTokenCopied: 已複製登入碼
+loginTokenExpiresIn: "{time} 後過期"
+loginTokenExpired: 此登入碼已過期
 deviceVerification: 驗證狀態
 deviceLastActivity: 最近活動
 deviceLastIP: IP 地址
@@ -1234,6 +1243,8 @@ errUsernameExclusive: 該使用者名稱已被保留
 errRegisterRateLimited: 請求過於頻繁，請稍後重試。
 errRegisterTokenRequired: 請輸入註冊令牌。
 errRegisterNoSupportedFlow: 此主伺服器需要無法在此完成的註冊步驟。
+errLoginTokenUnavailable: 此賬號無法建立登入碼。
+errLoginTokenRateLimited: 請求登入碼過於頻繁，請稍後重試。
 errNotLoggedIn: 尚未登入
 errUploadTooLarge: "檔案過大（{size}），上限為 {limit}"
 errMediaTooLarge: 超過媒體快取上限
