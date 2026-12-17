@@ -661,7 +661,7 @@ func (h *JSONAPI) GenerateRecoveryKey(params *jsoncmd.GenerateRecoveryKeyParams)
 	return &jsoncmd.RecoveryKeyResponse{
 		RecoveryKey:      key.RecoveryKey(),
 		PassphraseMeta:   key.Metadata.Passphrase,
-		CrossSigningKeys: keys.Seeds(),
+		CrossSigningKeys: *keys.Seeds(),
 	}, nil
 }
 

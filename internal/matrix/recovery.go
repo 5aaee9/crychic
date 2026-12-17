@@ -113,7 +113,7 @@ func localRecoverySecrets(keys *crypto.CrossSigningKeysCache, backupKey *backup.
 		keys.SelfSigningKey == nil || keys.UserSigningKey == nil || backupKey == nil {
 		return recoverySecrets{}, ErrRecoverySecretsMissing
 	}
-	return recoverySecrets{crossSigning: keys.Seeds(), backupKey: backupKey}, nil
+	return recoverySecrets{crossSigning: *keys.Seeds(), backupKey: backupKey}, nil
 }
 
 // recordRecoveryKeySet tells the UI that the account now has a recovery key.

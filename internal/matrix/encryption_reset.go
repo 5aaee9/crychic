@@ -57,7 +57,7 @@ func NewEncryptionReset() (*EncryptionReset, error) {
 }
 
 func (r *EncryptionReset) secrets() recoverySecrets {
-	return recoverySecrets{crossSigning: r.identity.Seeds(), backupKey: r.backupKey}
+	return recoverySecrets{crossSigning: *r.identity.Seeds(), backupKey: r.backupKey}
 }
 
 // ResetEncryption replaces the account's cross-signing keys and key backup
@@ -175,7 +175,7 @@ func publishIdentity(ctx context.Context, mach *crypto.OlmMachine, keys *crypto.
 			return fmt.Errorf("store %s key signature: %w", k.usage, err)
 		}
 	}
-	return mach.ImportCrossSigningKeys(keys.Seeds())
+	return mach.ImportCrossSigningKeys(*keys.Seeds())
 }
 
 // createKeyBackup starts a key backup version for backupKey, signed by the
