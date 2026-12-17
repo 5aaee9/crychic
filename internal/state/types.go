@@ -83,6 +83,10 @@ type SpaceChildRoom struct {
 	Via              []string
 	// Membership is the user's own membership, when the room summary gives it.
 	Membership event.Membership
+	// WorldReadable reports that anyone may read the room's history without
+	// joining. WorldReadableKnown is false when no summary said either way.
+	WorldReadable      bool
+	WorldReadableKnown bool
 }
 
 // RoomNotifyLevel is a room's notification setting, kept in the account's push rules.

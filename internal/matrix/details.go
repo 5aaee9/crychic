@@ -86,6 +86,10 @@ type RoomDetails struct {
 	// Membership is the user's own membership in an unjoined room, such as
 	// knock while a request to join waits for an answer.
 	Membership event.Membership
+	// WorldReadable reports that an unjoined room lets anyone read its
+	// history; WorldReadableKnown is false until a summary said either way.
+	WorldReadable      bool
+	WorldReadableKnown bool
 }
 
 func (s *Service) applyPendingRoomDetails(roomID id.RoomID, d *RoomDetails) {

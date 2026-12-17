@@ -863,6 +863,26 @@ type eventDecoder struct {
 	*Service
 	edits      map[database.EventRowID]*database.Event
 	redactions map[id.EventID]*database.Event
+	// members names senders in a room the user is not in, whose members the
+	// Service does not track. Nil falls back to the Service.
+	members map[id.UserID]memberMeta
+}
+
+func (s eventDecoder) resolveMemberName(roomID id.RoomID, uid id.UserID) string {
+	if m, ok := s.members[uid]; ok && m.DisplayName != "" {
+		return m.DisplayName
+	}
+	if s.members != nil {
+		return string(uid)
+	}
+	return s.Service.resolveMemberName(roomID, uid)
+}
+
+func (s eventDecoder) resolveMemberAvatar(roomID id.RoomID, uid id.UserID) id.ContentURIString {
+	if s.members != nil {
+		return s.members[uid].AvatarMXC
+	}
+	return s.Service.resolveMemberAvatar(roomID, uid)
 }
 
 func (s *Service) convertEvent(ev *database.Event) *state.Message {
@@ -1104,7 +1124,13 @@ func (s eventDecoder) buildReplyRefFromEvent(ev *database.Event) *state.ReplyRef
 	if ev == nil {
 		return nil
 	}
-	return s.replyRefWithEdit(ev, s.lastEditOf(ev))
+	ref := s.replyRefWithEdit(ev, s.lastEditOf(ev))
+	if ref != nil && s.members != nil {
+		ref.SenderName = s.resolveMemberName(ev.RoomID, ev.Sender)
+		ref.SenderAbbr = state.AbbrFor(ref.SenderName)
+		ref.SenderAvatarMXC = s.resolveMemberAvatar(ev.RoomID, ev.Sender)
+	}
+	return ref
 }
 
 func (s *Service) replyRefWithEdit(ev, edit *database.Event) *state.ReplyRef {
