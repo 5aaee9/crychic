@@ -6,6 +6,7 @@ package rtcwire
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"slices"
 
 	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix/id"
@@ -17,7 +18,7 @@ import (
 var FullMesh = msc.RTCFullMesh.WriteForm()
 
 // IsFullMesh reports either spelling of the full mesh transport type.
-func IsFullMesh(t string) bool { return t == msc.RTCFullMesh.Stable || t == msc.RTCFullMesh.Unstable }
+func IsFullMesh(t string) bool { return slices.Contains(msc.RTCFullMesh.Reads(), t) }
 
 // MeshControlLabel is the label of a full mesh connection's control channel.
 var MeshControlLabel = msc.RTCMeshControl.WriteForm()
@@ -96,8 +97,7 @@ func (k MeshKind) String() string { return k.name().ReadForm() }
 // MeshKindOf maps a to-device event type, under either spelling, to its kind.
 func MeshKindOf(t string) (MeshKind, bool) {
 	for k := MeshSubscribe; k <= MeshClose; k++ {
-		n := k.name()
-		if t == n.Stable || t == n.Unstable {
+		if slices.Contains(k.name().Reads(), t) {
 			return k, true
 		}
 	}
