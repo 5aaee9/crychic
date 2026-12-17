@@ -6,7 +6,10 @@ package matrix
 import (
 	"context"
 	"encoding/json/v2"
+	"io"
+	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"crychic/internal/hicli/database"
@@ -77,5 +80,51 @@ func TestGetRoomDetailsPendingJoinRuleAndAliasOverrides(t *testing.T) {
 	}
 	if _, ok := svc.canonicalAliases[room]; ok {
 		t.Fatal("expected canonicalAliases override cleared on synced canonical_alias state event")
+	}
+}
+
+func TestRoomGuestAccess(t *testing.T) {
+	ctx := t.Context()
+	const room = "!guest:example.org"
+	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body event.GuestAccessEventContent
+		if r.Method != "PUT" || !strings.HasSuffix(strings.TrimSuffix(r.URL.Path, "/"), room+"/state/m.room.guest_access") || json.UnmarshalRead(r.Body, &body) != nil || body.GuestAccess != "can_join" {
+			t.Errorf("unexpected %s %s %+v", r.Method, r.URL.Path, body)
+		}
+		io.WriteString(w, "{}")
+	}))
+	if svc.GetRoomGuestAccess(ctx, room) != "forbidden" {
+		t.Fatal("missing state allowed guests")
+	}
+	db := svc.client.DB
+	if err := db.Room.Exec(ctx, "INSERT INTO room (room_id) VALUES ($1)", room); err != nil {
+		t.Fatal(err)
+	}
+	key := ""
+	row, err := db.Event.Upsert(ctx, &database.Event{RoomID: room, ID: "$guest", Sender: inviteSelf, Type: event.StateGuestAccess.Type, StateKey: &key, Content: []byte(`{"guest_access":"can_join"}`), Unsigned: []byte("{}")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.CurrentState.Set(ctx, room, event.StateGuestAccess, key, row, ""); err != nil {
+		t.Fatal(err)
+	}
+	if svc.GetRoomGuestAccess(ctx, room) != "can_join" {
+		t.Fatal("stored access ignored")
+	}
+	svc.store.WithLock(func(st *state.Store) { st.Account.UserID = inviteSelf })
+	pl := &event.PowerLevelsEventContent{Events: map[string]int{"m.room.guest_access": 0}}
+	svc.powerLevels = map[id.RoomID]*event.PowerLevelsEventContent{room: pl}
+	if caps := svc.GetRoomSettingsCaps(ctx, room); !caps.CanEditGuestAccess || !caps.CanEditAny() {
+		t.Fatal(caps)
+	}
+	pl.Events["m.room.guest_access"] = 1
+	if svc.GetRoomSettingsCaps(ctx, room).CanEditGuestAccess {
+		t.Fatal("ignored power threshold")
+	}
+	if svc.SetRoomGuestAccess(ctx, room, "public") == nil {
+		t.Fatal("accepted invalid guest access")
+	}
+	if err = svc.SetRoomGuestAccess(ctx, room, "can_join"); err != nil {
+		t.Fatal(err)
 	}
 }

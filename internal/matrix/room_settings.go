@@ -26,6 +26,7 @@ type RoomSettingsCaps struct {
 	CanEditAvatar      bool
 	CanEditBanner      bool
 	CanEditJoinRule    bool
+	CanEditGuestAccess bool
 	CanEditAliases     bool
 	CanEditVisibility  bool
 	CanEditPowerLevels bool
@@ -38,7 +39,7 @@ type RoomSettingsCaps struct {
 // CanEditAny reports whether the current user can change any room setting.
 func (c RoomSettingsCaps) CanEditAny() bool {
 	return c.CanEditName || c.CanEditTopic || c.CanEditAvatar ||
-		c.CanEditJoinRule || c.CanEditAliases || c.CanEditVisibility ||
+		c.CanEditJoinRule || c.CanEditGuestAccess || c.CanEditAliases || c.CanEditVisibility ||
 		c.CanEditPowerLevels || c.CanUpgrade || c.CanSetPolicyServer
 }
 
@@ -68,6 +69,7 @@ func (s *Service) GetRoomSettingsCaps(ctx context.Context, roomID id.RoomID) Roo
 		CanEditTopic:       canState(event.StateTopic),
 		CanEditAvatar:      canState(event.StateRoomAvatar),
 		CanEditBanner:      canEditBanner,
+		CanEditGuestAccess: canState(event.StateGuestAccess),
 		CanEditJoinRule:    canState(event.StateJoinRules),
 		CanEditAliases:     canState(event.StateCanonicalAlias),
 		CanEditVisibility:  canState(event.StateCanonicalAlias),
@@ -387,4 +389,31 @@ func removeAliasFromSlice(list []id.RoomAlias, target id.RoomAlias) []id.RoomAli
 		}
 	}
 	return out
+}
+
+func (s *Service) GetRoomGuestAccess(ctx context.Context, roomID id.RoomID) event.GuestAccess {
+	if roomID == "" {
+		return ""
+	}
+	var c event.GuestAccessEventContent
+	if s.client != nil && s.client.DB != nil {
+		evt, err := s.client.DB.CurrentState.Get(ctx, roomID, event.StateGuestAccess, "")
+		if err == nil && evt != nil && json.Unmarshal(evt.Content, &c) == nil && c.GuestAccess != "" {
+			return c.GuestAccess
+		}
+	}
+	return event.GuestAccessForbidden
+}
+func (s *Service) SetRoomGuestAccess(ctx context.Context, roomID id.RoomID, access event.GuestAccess) error {
+	if s.client == nil || s.client.Client == nil || roomID == "" {
+		return ErrClientUnavailable
+	}
+	if access != event.GuestAccessCanJoin && access != event.GuestAccessForbidden {
+		return fmt.Errorf("invalid guest access %q", access)
+	}
+	if _, err := s.client.Client.SendStateEvent(ctx, roomID, event.StateGuestAccess, "", &event.GuestAccessEventContent{GuestAccess: access}); err != nil {
+		return err
+	}
+	s.notify()
+	return nil
 }
