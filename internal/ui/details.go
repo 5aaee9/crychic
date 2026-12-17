@@ -926,7 +926,7 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						))
 					}
 				}
-				// Inline sections: Tags, Addresses, Sticker Packs (when <= 5), and Technical & Membership Details.
+				// Inline sections: Tags, Addresses, Sticker Packs (inline or subpage row), and Technical & Membership Details.
 				if d.ID != "" && !d.Unjoined && !isLeft {
 					sections = append(sections, a.roomTagsGroup(cx, d.ID))
 				}
@@ -1006,7 +1006,6 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 				}
 
 				const inlineStickerPackLimit = 5
-				var stickerPacks func() []matrix.RoomEmotePackStatus
 				hasStickersSubpage := func() bool { return false }
 				if a.matrix != nil && !d.Unjoined && !isLeft {
 					service := a.matrix
@@ -1018,7 +1017,6 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						_ = a.rev.Get()
 						return service.CanImportImagePack(context.Background(), d.ID)
 					})
-					stickerPacks = packList.Get
 					hasStickersSubpage = func() bool { return len(packList.Get()) > inlineStickerPackLimit }
 
 					buildStickerPackGroup := func(cx *core.Scope, packs []matrix.RoomEmotePackStatus, canImport bool, title func() string) core.Node {
@@ -1167,7 +1165,13 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 
 					sections = append(sections, core.Dynamic(func(cx *core.Scope) core.Node {
 						packs, canImport := packList.Get(), canWrite.Get()
-						if len(packs) > inlineStickerPackLimit || (len(packs) == 0 && !canImport) {
+						if len(packs) > inlineStickerPackLimit {
+							count := len(packs)
+							return a.adwPreferencesGroupFunc(cx, nil, nil,
+								a.detailsNavRow(cx, detailsPageStickers, func() string { return locales.DetailsPackCount(cx, count) }),
+							)
+						}
+						if len(packs) == 0 && !canImport {
 							return nil
 						}
 						return buildStickerPackGroup(cx, packs, canImport, func() string { return locales.DetailsCustomEmojiPacks(cx) })
@@ -1229,12 +1233,8 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					pages[detailsPageAdvanced] = []core.Node{a.roomSourceRows(cx, roomID)}
 				}
 				sections = append(sections, core.Dynamic(func(cx *core.Scope) core.Node {
-					rows := make([]core.Node, 0, len(staticNavRows)+2)
+					rows := make([]core.Node, 0, len(staticNavRows)+1)
 					rows = append(rows, staticNavRows...)
-					if hasStickersSubpage() {
-						count := len(stickerPacks())
-						rows = append(rows, a.detailsNavRow(cx, detailsPageStickers, func() string { return locales.DetailsPackCount(cx, count) }))
-					}
 					if hasAdvancedPage() {
 						rows = append(rows, a.detailsNavRow(cx, detailsPageAdvanced, nil))
 					}
