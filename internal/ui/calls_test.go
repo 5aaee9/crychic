@@ -497,3 +497,56 @@ func TestComputeCallGridBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestDirectCallNoticesAndFailures(t *testing.T) {
+	a, app := newCallTestApp(t, nil)
+	en := locales.In("en")
+
+	app.Post(func() {
+		a.activeCall.Set(state.ActiveCall{
+			RoomID:           "!call:example.org",
+			RoomName:         "Standup",
+			Phase:            state.CallConnected,
+			StartedAt:        time.Now(),
+			EchoCancellation: true,
+			DirectCall:       state.DirectCallDirect,
+		})
+	})
+	app.Settle()
+	app.Press("id:call-stage-notices")
+	app.Settle()
+	if !app.Exists("text:" + en.CallDirectNotice()) {
+		t.Fatalf("notices popover missing direct call notice %q", en.CallDirectNotice())
+	}
+
+	app.Post(func() {
+		a.activeCall.Set(state.ActiveCall{
+			RoomID:           "!call:example.org",
+			RoomName:         "Standup",
+			Phase:            state.CallConnected,
+			StartedAt:        time.Now(),
+			EchoCancellation: true,
+			DirectCall:       state.DirectCallRelayed,
+		})
+	})
+	app.Settle()
+	if !app.Exists("text:" + en.CallRelayedNotice()) {
+		t.Fatalf("notices popover missing relayed call notice %q", en.CallRelayedNotice())
+	}
+
+	for _, tc := range []struct {
+		failure state.CallFailure
+		want    string
+	}{
+		{state.CallFailureDirectDisabled, en.CallFailedDirectDisabled()},
+		{state.CallFailureNoRelay, en.CallFailedNoRelay()},
+	} {
+		app.Post(func() {
+			a.activeCall.Set(state.ActiveCall{RoomID: "!call:example.org", RoomName: "Standup", Phase: state.CallFailed, Failure: tc.failure})
+		})
+		app.Settle()
+		if !app.Exists("text:" + tc.want) {
+			t.Fatalf("failure %v not shown, want %q", tc.failure, tc.want)
+		}
+	}
+}

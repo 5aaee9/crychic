@@ -118,6 +118,33 @@ func (a *App) setNeverSendToUnverified(on bool) {
 	})
 }
 
+func (a *App) setDirectCallPolicy(policy config.DirectCallPolicy) {
+	if a.directCalls == nil {
+		return
+	}
+	a.saveAccountPrefs(func(p *config.AccountPreferences) {
+		p.DirectCalls.Policy = policy
+	})
+}
+
+func (a *App) setDirectCallAlongside(on bool) {
+	if a.directCalls == nil {
+		return
+	}
+	a.saveAccountPrefs(func(p *config.AccountPreferences) {
+		p.DirectCalls.AllowAlongside = on
+	})
+}
+
+func (a *App) setDirectCallRelayOnly(on bool) {
+	if a.directCalls == nil {
+		return
+	}
+	a.saveAccountPrefs(func(p *config.AccountPreferences) {
+		p.DirectCalls.RelayOnly = on
+	})
+}
+
 func (a *App) setURLPreviews(on bool) {
 	if a.disableURLPreviews == nil {
 		return

@@ -227,6 +227,7 @@ type accountPreferenceState struct {
 	disableURLPreviews         *core.Memo[bool]
 	urlPreviewsInEncrypted     *core.Memo[bool]
 	neverSendUnverified        *core.Memo[bool]
+	directCalls                *core.Memo[config.DirectCallPrefs]
 	roomFilter                 *core.Memo[config.RoomFilter]
 	roomFilterOrder            *core.Memo[[]string]
 	roomSort                   *core.Memo[config.RoomSort]
@@ -251,6 +252,7 @@ func (a *App) initAccountPrefs(cx *core.Scope) {
 	a.disableURLPreviews = core.NewMemo(cx, func() bool { return a.accountSnapshot.Get().DisableURLPreviews })
 	a.urlPreviewsInEncrypted = core.NewMemo(cx, func() bool { return a.accountSnapshot.Get().URLPreviewsInEncrypted })
 	a.neverSendUnverified = core.NewMemo(cx, func() bool { return a.accountSnapshot.Get().NeverSendToUnverifiedDevices })
+	a.directCalls = core.NewMemo(cx, func() config.DirectCallPrefs { return a.accountSnapshot.Get().DirectCalls })
 	a.homeHideSpaceRooms = core.NewMemo(cx, func() bool { return a.accountSnapshot.Get().HomeHideSpaceRooms })
 	a.roomFilter = core.NewMemo(cx, func() config.RoomFilter { return a.accountSnapshot.Get().RoomFilter })
 	a.roomFilterOrder = core.NewMemoFunc(cx, func() []string { return a.accountSnapshot.Get().RoomFilterOrder }, slices.Equal)

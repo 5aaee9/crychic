@@ -678,6 +678,16 @@ settingsPrivacyURLPreviewsDesc: Your server fetches a summary of links in messag
 settingsPrivacyURLPreviewsUnavailable: Your server does not provide link previews
 settingsPrivacyURLPreviewsEncrypted: Previews in Encrypted Rooms
 settingsPrivacyURLPreviewsEncryptedDesc: Your server will see links from encrypted messages
+settingsPrivacyGroupDirectCalls: Direct Calls
+settingsPrivacyDirectCallsDesc: Peer-to-peer calls connect directly when no call server is available and may reveal your IP address to other participants.
+settingsPrivacyDirectCalls: Allow Direct Calls
+settingsPrivacyDirectCallsOff: Off
+settingsPrivacyDirectCallsDM: Direct Chats
+settingsPrivacyDirectCallsAll: All Rooms
+settingsPrivacyDirectCallsAlongside: Allow Alongside Call Server
+settingsPrivacyDirectCallsAlongsideDesc: Also accept direct connections when a call server is available so people without one can join
+settingsPrivacyDirectCallsRelay: Always Relay Direct Calls
+settingsPrivacyDirectCallsRelayDesc: Route direct calls through your server's relay to hide your IP address. Direct calls fail if your server offers no relay.
 settingsMediaPreviews: Show Media Previews
 settingsMediaPreviewOn: Always
 settingsMediaPreviewPrivate: Private Rooms
@@ -2634,9 +2644,13 @@ callFeatureDelayed: leaving on disconnect
 callFailedNoSFU: Your server offers no call service
 callFailedNotEnabled: Calls are turned off in this room
 callFailedAudio: The microphone is not available
+callFailedDirectDisabled: No call server available and direct calls are turned off for this room
+callFailedNoRelay: Your server has no relay server for direct calls
 callFailedConnection: Lost the connection to the call
 callNoEchoCancel: No echo cancellation, use headphones
 callUnknownStreams: Someone in this call is not a room member
+callDirectNotice: Peer-to-peer call. Other participants can see your IP address.
+callRelayedNotice: Peer-to-peer call routed through a relay server to hide your IP address.
 callQualityGood: Good connection
 callQualityFair: Unstable connection
 callQualityPoor: Poor connection

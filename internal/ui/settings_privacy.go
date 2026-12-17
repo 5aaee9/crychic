@@ -7,6 +7,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 
+	"crychic/internal/config"
 	"crychic/internal/locales"
 )
 
@@ -71,6 +72,50 @@ func (s *settingsState) privacyPage(pageCx *core.Scope) core.Node {
 					},
 					func() bool { return !s.app.previewURLEnabled.Get() || s.app.disableURLPreviews.Get() },
 					s.app.setURLPreviewsInEncrypted,
+				),
+			),
+			s.app.adwPreferencesGroupFunc(
+				pageCx,
+				func() string { return locales.SettingsPrivacyGroupDirectCalls(pageCx) },
+				func() string { return locales.SettingsPrivacyDirectCallsDesc(pageCx) },
+				s.app.adwTitledToggleRow(pageCx, func() string { return locales.SettingsPrivacyDirectCalls(pageCx) }, []adwToggleOption{
+					{
+						LabelFunc: func() string { return locales.SettingsPrivacyDirectCallsOff(pageCx) },
+						Active:    func() bool { return s.app.directCalls.Get().Policy == config.DirectCallOff },
+						OnPress:   func() { s.app.setDirectCallPolicy(config.DirectCallOff) },
+					},
+					{
+						LabelFunc: func() string { return locales.SettingsPrivacyDirectCallsDM(pageCx) },
+						Active:    func() bool { return s.app.directCalls.Get().Policy == config.DirectCallDirectChats },
+						OnPress:   func() { s.app.setDirectCallPolicy(config.DirectCallDirectChats) },
+					},
+					{
+						LabelFunc: func() string { return locales.SettingsPrivacyDirectCallsAll(pageCx) },
+						Active:    func() bool { return s.app.directCalls.Get().Policy == config.DirectCallAllRooms },
+						OnPress:   func() { s.app.setDirectCallPolicy(config.DirectCallAllRooms) },
+					},
+				}),
+				s.app.adwSwitchRowFunc(
+					pageCx,
+					func() string { return locales.SettingsPrivacyDirectCallsAlongside(pageCx) },
+					func() string { return locales.SettingsPrivacyDirectCallsAlongsideDesc(pageCx) },
+					func() bool {
+						p := s.app.directCalls.Get()
+						return p.Policy != config.DirectCallOff && p.AllowAlongside
+					},
+					func() bool { return s.app.directCalls.Get().Policy == config.DirectCallOff },
+					s.app.setDirectCallAlongside,
+				),
+				s.app.adwSwitchRowFunc(
+					pageCx,
+					func() string { return locales.SettingsPrivacyDirectCallsRelay(pageCx) },
+					func() string { return locales.SettingsPrivacyDirectCallsRelayDesc(pageCx) },
+					func() bool {
+						p := s.app.directCalls.Get()
+						return p.Policy != config.DirectCallOff && p.RelayOnly
+					},
+					func() bool { return s.app.directCalls.Get().Policy == config.DirectCallOff },
+					s.app.setDirectCallRelayOnly,
 				),
 			),
 			s.app.adwPreferencesGroupFunc(pageCx, func() string { return locales.SettingsPrivacyGroupInvites(pageCx) }, nil,

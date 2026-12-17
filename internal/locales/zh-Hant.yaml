@@ -556,6 +556,16 @@ settingsPrivacyURLPreviewsDesc: 由伺服器獲取訊息中連結的摘要
 settingsPrivacyURLPreviewsUnavailable: 你的伺服器不提供連結預覽
 settingsPrivacyURLPreviewsEncrypted: 加密房間中的預覽
 settingsPrivacyURLPreviewsEncryptedDesc: 伺服器將能看到加密訊息中的連結
+settingsPrivacyGroupDirectCalls: 點對點通話
+settingsPrivacyDirectCallsDesc: 沒有可用通話伺服器時使用點對點連線，其他參與者可能會看到你的 IP 位址。
+settingsPrivacyDirectCalls: 允許點對點通話
+settingsPrivacyDirectCallsOff: 關閉
+settingsPrivacyDirectCallsDM: 僅私聊
+settingsPrivacyDirectCallsAll: 所有房間
+settingsPrivacyDirectCallsAlongside: 有通話伺服器時也允許
+settingsPrivacyDirectCallsAlongsideDesc: 通話伺服器可用時也接受點對點連線，以便沒有通話伺服器的成員加入
+settingsPrivacyDirectCallsRelay: 始終透過中繼連線
+settingsPrivacyDirectCallsRelayDesc: 透過伺服器的中繼轉發點對點通話以隱藏你的 IP 位址；若伺服器未提供中繼，點對點通話將失敗
 settingsMediaPreviews: 顯示媒體預覽
 settingsMediaPreviewOn: 總是
 settingsMediaPreviewPrivate: 私有房間
@@ -2410,9 +2420,13 @@ callFeatureDelayed: 斷線自動離開
 callFailedNoSFU: 你的伺服器未提供通話服務
 callFailedNotEnabled: 此房間未開啟通話
 callFailedAudio: 無法使用麥克風
+callFailedDirectDisabled: 沒有可用的通話伺服器，且此房間已停用點對點通話
+callFailedNoRelay: 你的伺服器未提供點對點通話中繼服務
 callFailedConnection: 與通話的連線已斷開
 callNoEchoCancel: 沒有回聲消除，建議使用耳機
 callUnknownStreams: 通話中有不是房間成員的人
+callDirectNotice: 點對點通話。其他參與者可以看到你的 IP 位址。
+callRelayedNotice: 點對點通話，已透過中繼伺服器轉發以隱藏你的 IP 位址。
 callQualityGood: 連線良好
 callQualityFair: 連線不穩定
 callQualityPoor: 連線很差

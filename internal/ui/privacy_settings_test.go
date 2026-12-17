@@ -180,3 +180,56 @@ func TestLinkPreviewSettingsFollowServerAndMasterSwitch(t *testing.T) {
 		t.Fatal("missing server-disabled explanation")
 	}
 }
+
+func TestDirectCallPrivacySettings(t *testing.T) {
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account = state.AccountState{Initialized: true, LoggedIn: true, Verified: true, UserID: "@me:example.org", SyncStatus: "ok"}
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700))
+	app.Advance(0)
+	a.openSettingsTab("privacy")
+	app.Settle()
+
+	const alongside, relay = "label:Allow Alongside Call Server", "label:Always Relay Direct Calls"
+	if sw := app.Find(alongside); sw.Props.Checked || sw.Props.Disabled {
+		t.Fatalf("alongside switch = checked %v disabled %v, want off and enabled", sw.Props.Checked, sw.Props.Disabled)
+	}
+	if sw := app.Find(relay); sw.Props.Checked || sw.Props.Disabled {
+		t.Fatalf("relay switch = checked %v disabled %v, want off and enabled", sw.Props.Checked, sw.Props.Disabled)
+	}
+
+	app.Press(alongside)
+	app.Press(relay)
+	app.Settle()
+	got := a.accountPrefs().Get().DirectCalls
+	if got.Policy != config.DirectCallDirectChats || !got.AllowAlongside || !got.RelayOnly {
+		t.Fatalf("saved direct calls = %+v, want dm+alongside+relay", got)
+	}
+
+	app.Press("text:Off")
+	app.Settle()
+	if got := a.accountPrefs().Get().DirectCalls; got.Policy != config.DirectCallOff {
+		t.Fatalf("policy = %q, want off", got.Policy)
+	}
+	if sw := app.Find(alongside); sw.Props.Checked || !sw.Props.Disabled {
+		t.Fatalf("alongside switch when off = checked %v disabled %v, want unchecked and disabled", sw.Props.Checked, sw.Props.Disabled)
+	}
+	if sw := app.Find(relay); sw.Props.Checked || !sw.Props.Disabled {
+		t.Fatalf("relay switch when off = checked %v disabled %v, want unchecked and disabled", sw.Props.Checked, sw.Props.Disabled)
+	}
+
+	app.Press("text:All Rooms")
+	app.Settle()
+	if got := a.accountPrefs().Get().DirectCalls; got.Policy != config.DirectCallAllRooms || !got.AllowAlongside || !got.RelayOnly {
+		t.Fatalf("policy after All Rooms = %+v, want all+alongside+relay", got)
+	}
+	if sw := app.Find(alongside); !sw.Props.Checked || sw.Props.Disabled {
+		t.Fatalf("alongside switch when all = checked %v disabled %v, want checked and enabled", sw.Props.Checked, sw.Props.Disabled)
+	}
+	if sw := app.Find(relay); !sw.Props.Checked || sw.Props.Disabled {
+		t.Fatalf("relay switch when all = checked %v disabled %v, want checked and enabled", sw.Props.Checked, sw.Props.Disabled)
+	}
+}

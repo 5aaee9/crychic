@@ -37,7 +37,7 @@ func (a *App) callHasNotices() bool {
 	if !st.Active() {
 		return false
 	}
-	return st.UnknownStreams > 0 || (st.Phase == state.CallConnected && !st.EchoCancellation) || st.PushToTalk
+	return st.UnknownStreams > 0 || st.DirectCall != state.DirectCallNone || (st.Phase == state.CallConnected && !st.EchoCancellation) || st.PushToTalk
 }
 
 // callNoticesButton renders a quiet .flat icon button that opens a popover with
@@ -100,6 +100,10 @@ func (a *App) callNoticesButton(cx *core.Scope, testID string) core.Node {
 					switch {
 					case st.UnknownStreams > 0:
 						return lucide.ShieldAlert()
+					case st.DirectCall == state.DirectCallDirect:
+						return lucide.Globe()
+					case st.DirectCall == state.DirectCallRelayed:
+						return lucide.Shield()
 					case st.Phase == state.CallConnected && !st.EchoCancellation:
 						return lucide.Headphones()
 					default:
@@ -158,6 +162,18 @@ func (a *App) callNoticesButton(cx *core.Scope, testID string) core.Node {
 						When: func() bool { return a.activeCall.Get().UnknownStreams > 0 },
 						Then: func(cx *core.Scope) core.Node {
 							return noticeRow(lucide.ShieldAlert, func() string { return locales.CallUnknownStreams(cx) }, true)
+						},
+					},
+					core.Show{
+						When: func() bool { return a.activeCall.Get().DirectCall == state.DirectCallDirect },
+						Then: func(cx *core.Scope) core.Node {
+							return noticeRow(lucide.Globe, func() string { return locales.CallDirectNotice(cx) }, false)
+						},
+					},
+					core.Show{
+						When: func() bool { return a.activeCall.Get().DirectCall == state.DirectCallRelayed },
+						Then: func(cx *core.Scope) core.Node {
+							return noticeRow(lucide.Shield, func() string { return locales.CallRelayedNotice(cx) }, false)
 						},
 					},
 					core.Show{

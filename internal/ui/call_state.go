@@ -158,7 +158,7 @@ func activeCallEqual(x, y state.ActiveCall) bool {
 		x.InputDevice == y.InputDevice && x.OutputDevice == y.OutputDevice &&
 		x.EchoCancellation == y.EchoCancellation && x.NoiseSuppression == y.NoiseSuppression &&
 		maps.Equal(x.Speaking, y.Speaking) && slices.Equal(x.Streams, y.Streams) &&
-		x.Quality == y.Quality && x.UnknownStreams == y.UnknownStreams
+		x.Quality == y.Quality && x.UnknownStreams == y.UnknownStreams && x.DirectCall == y.DirectCall
 }
 
 func (a *App) pushToTalkKey() string {
@@ -449,6 +449,10 @@ func (a *App) callFailureText(msgs locales.Messages, f state.CallFailure, missin
 		return msgs.CallFailedNotEnabled()
 	case state.CallFailureAudio:
 		return msgs.CallFailedAudio()
+	case state.CallFailureDirectDisabled:
+		return msgs.CallFailedDirectDisabled()
+	case state.CallFailureNoRelay:
+		return msgs.CallFailedNoRelay()
 	default:
 		return msgs.CallFailedConnection()
 	}
