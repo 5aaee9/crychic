@@ -297,7 +297,9 @@ func protectUserMentionsForMarkdown(text string, members []state.Member) (out st
 	memberNames := make(map[id.UserID]string, len(members))
 	for _, m := range members {
 		if m.UserID != "" {
-			memberNames[m.UserID] = m.DisplayName
+			// Other clients label the pill themselves, so it carries the
+			// name without the user ID that disambiguation adds.
+			memberNames[m.UserID] = state.NameBesideUserID(m.DisplayName, m.UserID)
 		}
 	}
 

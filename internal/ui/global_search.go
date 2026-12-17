@@ -41,7 +41,7 @@ func localPeopleMatching(st *state.Store, query string, limit int) []matrix.Dire
 			}
 			name := strings.ToLower(m.DisplayName)
 			uid := strings.ToLower(string(m.UserID))
-			u := matrix.DirectoryUser{UserID: m.UserID, DisplayName: m.DisplayName, AvatarMXC: m.AvatarMXC}
+			u := matrix.DirectoryUser{UserID: m.UserID, DisplayName: state.NameBesideUserID(m.DisplayName, m.UserID), AvatarMXC: m.AvatarMXC}
 			switch {
 			case strings.HasPrefix(name, q), strings.HasPrefix(uid, q), strings.HasPrefix(strings.TrimPrefix(uid, "@"), q):
 				prefix = append(prefix, u)

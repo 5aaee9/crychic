@@ -243,6 +243,25 @@ func TestLocalPeopleMatching(t *testing.T) {
 	}
 }
 
+// A disambiguated member is listed under their own name, since the row shows
+// their user ID beneath it.
+func TestLocalPeopleMatchingDropsAddedUserID(t *testing.T) {
+	st := state.NewStore()
+	st.Members["!a:x.org"] = []state.Member{
+		{UserID: "@alice:x.org", DisplayName: "Alice (@alice:x.org)"},
+		{UserID: "@mallory:x.org", DisplayName: "Alice (@mallory:x.org)"},
+	}
+	got := localPeopleMatching(st, "alice", 10)
+	if len(got) != 2 {
+		t.Fatalf("matches = %v", got)
+	}
+	for _, u := range got {
+		if u.DisplayName != "Alice" {
+			t.Errorf("%s listed as %q, want Alice", u.UserID, u.DisplayName)
+		}
+	}
+}
+
 func TestGlobalSearchPalette(t *testing.T) {
 	t0 := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
 	st := state.NewStore()

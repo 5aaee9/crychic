@@ -742,8 +742,8 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 					for _, cand := range candidates {
 						m := cand
 						memberItems = append(memberItems, a.adwContextMenuItemFunc(nil, func() string {
-							if m.DisplayName != "" && m.DisplayName != string(m.UserID) {
-								return m.DisplayName + " (" + string(m.UserID) + ")"
+							if name := state.NameBesideUserID(m.DisplayName, m.UserID); name != "" && name != string(m.UserID) {
+								return name + " (" + string(m.UserID) + ")"
 							}
 							return string(m.UserID)
 						}, func() { addUserOverride(m.UserID, m.PowerLevel) }))

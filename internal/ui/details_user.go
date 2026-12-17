@@ -528,8 +528,14 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 						}
 
 						uid := d.UserID
+						name := state.NameBesideUserID(d.DisplayName, uid)
 						heroMeta := []core.Node{
-							a.adwProfileName(func() string { return d.DisplayName }),
+							core.Show{
+								When: func() bool { return name != "" && name != string(uid) },
+								Then: func(*core.Scope) core.Node {
+									return a.adwProfileName(func() string { return name })
+								},
+							},
 							a.adwProfileAddressLine(a.adwMatrixIDHandle(string(uid)), a.adwProfilePresence(a.userPresenceLabel(cx, uid), a.userPresenceDot(uid))),
 							core.Show{
 								When: func() bool {

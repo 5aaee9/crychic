@@ -172,7 +172,8 @@ func (a *App) mentionSuggestItems(cx *core.Scope, roomID id.RoomID, query string
 		matched = matched[:maxMentionResults]
 	}
 	for _, m := range matched {
-		name := m.DisplayName
+		// The user ID shows beneath the name.
+		name := state.NameBesideUserID(m.DisplayName, m.UserID)
 		if name == "" {
 			name = string(m.UserID)
 		}

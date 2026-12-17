@@ -913,3 +913,20 @@ func TestRoomGroupsUserTags(t *testing.T) {
 		t.Fatalf("favourites = %v, rooms = %v", g.Favourites, g.Rooms)
 	}
 }
+
+func TestNameBesideUserID(t *testing.T) {
+	const uid = id.UserID("@alice:example.org")
+	cases := map[string]string{
+		"Alice (@alice:example.org)": "Alice",
+		"Alice":                      "Alice",
+		"Alice (@bob:example.org)":   "Alice (@bob:example.org)",
+		"@bob:x (@alice:example.org) (@alice:example.org)": "@bob:x (@alice:example.org)",
+		" (@alice:example.org)":                            " (@alice:example.org)",
+		"@alice:example.org":                               "@alice:example.org",
+	}
+	for in, want := range cases {
+		if got := state.NameBesideUserID(in, uid); got != want {
+			t.Errorf("NameBesideUserID(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

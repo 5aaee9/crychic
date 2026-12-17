@@ -394,6 +394,7 @@ type pillSlot struct {
 // names can impersonate.
 func userWithIDSpans(msgs locales.Messages, template func(user string) string, uid id.UserID, name string, pill core.Node) []core.Span {
 	slot := pillTokenA
+	name = state.NameBesideUserID(name, uid)
 	if name != "" && name != string(uid) {
 		slot = msgs.UserNameWithID(pillTokenA, string(uid))
 	} else {

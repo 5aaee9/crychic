@@ -1432,3 +1432,15 @@ func (s *Store) SyncTimelineReceiptsLocked(roomID id.RoomID) {
 		s.TimelineRev[roomID]++
 	}
 }
+
+// NameBesideUserID is name without the user ID that disambiguation appends,
+// for places that show uid next to the name themselves.
+func NameBesideUserID(name string, uid id.UserID) string {
+	if uid == "" {
+		return name
+	}
+	if trimmed, ok := strings.CutSuffix(name, " ("+string(uid)+")"); ok && trimmed != "" {
+		return trimmed
+	}
+	return name
+}

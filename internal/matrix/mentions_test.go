@@ -171,3 +171,13 @@ func TestSplitBareUserIDs(t *testing.T) {
 		t.Fatalf("segments lost text: %q", text.String())
 	}
 }
+
+// A pill carries the member's own name, not the user ID that disambiguation
+// adds to it.
+func TestBuildTextContentMentionOfDisambiguatedMember(t *testing.T) {
+	members := []state.Member{{UserID: "@alice:example.org", DisplayName: "Alice (@alice:example.org)"}}
+	c := BuildTextContentFull("hi @alice:example.org", true, nil, members)
+	if !strings.Contains(c.FormattedBody, `<a href="https://matrix.to/#/@alice:example.org">Alice</a>`) {
+		t.Fatalf("unexpected formatted body: %q", c.FormattedBody)
+	}
+}

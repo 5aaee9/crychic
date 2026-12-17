@@ -456,7 +456,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					a.store.WithRLock(func(st *state.Store) {
 						for _, member := range st.Members[m.RoomID] {
 							if member.UserID == m.KeySharedBy && member.DisplayName != "" {
-								name = locales.UserNameWithID(cx, member.DisplayName, name)
+								name = locales.UserNameWithID(cx, state.NameBesideUserID(member.DisplayName, member.UserID), name)
 								break
 							}
 						}
