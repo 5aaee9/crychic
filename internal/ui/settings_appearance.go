@@ -164,6 +164,17 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 					}),
 					"settings-send-key",
 				),
+				withTestID(
+					s.app.adwSwitchRowFunc(
+						cx,
+						func() string { return locales.SettingsNameDisambiguation(cx) },
+						func() string { return locales.SettingsNameDisambiguationDesc(cx) },
+						s.app.nameDisambiguation.Get,
+						nil,
+						s.app.setNameDisambiguation,
+					),
+					"settings-name-disambiguation",
+				),
 			),
 		},
 	}

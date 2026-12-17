@@ -416,6 +416,8 @@ settingsGroupChat: 聊天
 settingsSendKey: 发送快捷键
 settingsSendKeyEnter: Enter
 settingsSendKeyShiftEnter: Shift+Enter
+settingsNameDisambiguation: 区分重名用户
+settingsNameDisambiguationDesc: 名字与其他成员相同时，在旁边显示用户 ID
 settingsTabInterface: 界面
 settingsFonts: 字体
 settingsFontInterface: 界面字体

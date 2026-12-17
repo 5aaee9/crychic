@@ -4,6 +4,7 @@ import (
 	"strings"
 	"unicode"
 
+	"crychic/internal/state"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/unicode/norm"
 	"maunium.net/go/mautrix/event"
@@ -101,7 +102,8 @@ func nameAlwaysNeedsUserID(name string) bool {
 // memberLabel is the name to show for uid: their display name, with their
 // user ID beside it when the name is ambiguous, or the user ID when they have
 // no name. others is how many other joined or invited members have a name that
-// folds the same.
+// folds the same; pass 0 to ignore clashes. A name that can pass for a user ID
+// or reorders itself keeps the user ID regardless.
 func memberLabel(uid id.UserID, name string, others int) string {
 	if memberNameKey(name) == "" {
 		return string(uid)
@@ -182,11 +184,40 @@ func (s *Service) clearMemberNamesLocked() {
 // s.mu must be held.
 func (s *Service) memberLabelLocked(roomID id.RoomID, uid id.UserID, meta memberMeta) string {
 	others := 0
-	if key := memberNameKey(meta.DisplayName); key != "" {
+	if key := memberNameKey(meta.DisplayName); key != "" && !s.noNameDisambiguation.Load() {
 		others = s.memberNameKeys[roomID][key]
 		if countsTowardNameClash(meta.Membership) {
 			others--
 		}
 	}
 	return memberLabel(uid, meta.DisplayName, max(others, 0))
+}
+
+// SetNameDisambiguation sets whether a display name that another member of
+// the room shares shows the user ID beside it, and relabels loaded rooms.
+func (s *Service) SetNameDisambiguation(on bool) {
+	if s == nil || s.noNameDisambiguation.Swap(!on) == !on || s.store == nil {
+		return
+	}
+	s.mu.Lock()
+	rooms := make([]id.RoomID, 0, len(s.memberNames))
+	for roomID := range s.memberNames {
+		rooms = append(rooms, roomID)
+	}
+	s.mu.Unlock()
+	s.store.WithLock(func(st *state.Store) {
+		for _, roomID := range rooms {
+			encrypted := false
+			if r := st.Rooms[roomID]; r != nil {
+				encrypted = r.IsEncrypted
+			}
+			s.mu.Lock()
+			members := s.buildMembersWithEncryptionLocked(roomID, encrypted)
+			s.mu.Unlock()
+			st.Members[roomID] = members
+			st.MembersRev[roomID]++
+			s.backfillTimelineProfilesLocked(st, roomID)
+		}
+	})
+	s.notify()
 }

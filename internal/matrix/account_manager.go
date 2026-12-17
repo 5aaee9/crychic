@@ -229,6 +229,11 @@ func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
 				s.Service.SetHistoryMaxAge(config.HistoryMaxAge(p.HistoryMaxAgeDays))
 			}
 		}
+		if p.NoNameDisambiguation != previous.NoNameDisambiguation {
+			for _, s := range m.allLocked() {
+				s.Service.SetNameDisambiguation(!p.NoNameDisambiguation)
+			}
+		}
 		if p.KeepSentMedia != previous.KeepSentMedia {
 			for _, s := range m.allLocked() {
 				s.Service.SetKeepSentMedia(p.KeepSentMedia)
@@ -287,6 +292,7 @@ func (m *AccountManager) openSession(ctx context.Context, accountID string, migr
 	s.Service = svc
 	svc.SetAccountPrefsStore(s.Prefs)
 	svc.SetKeepSentMedia(global.KeepSentMedia)
+	svc.SetNameDisambiguation(!global.NoNameDisambiguation)
 	svc.SetHistoryMaxAge(config.HistoryMaxAge(global.HistoryMaxAgeDays))
 	svc.SetPreferredSpace(id.RoomID(p.LastSpace))
 	if !pending {

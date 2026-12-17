@@ -251,3 +251,40 @@ func TestMemberNamesDropRoom(t *testing.T) {
 		t.Fatalf("after reload = %q, want Alice", got)
 	}
 }
+
+// Turning disambiguation off drops the user ID a shared name gets, on the
+// member list and loaded messages alike, but keeps it on a name posing as a
+// user ID.
+func TestSetNameDisambiguationRelabels(t *testing.T) {
+	svc, rid := newMemberNamesService(t)
+	alice := id.UserID("@alice:example.org")
+	ingestMembers(svc, rid,
+		memberEvent(alice, 1, `{"membership":"join","displayname":"Alice"}`),
+		memberEvent("@a2:example.org", 2, `{"membership":"join","displayname":"Alice"}`),
+		memberEvent("@spoof:example.org", 3, `{"membership":"join","displayname":"@bob:example.org"}`),
+	)
+	svc.store.WithLock(func(st *state.Store) {
+		st.Timelines[rid] = []*state.Message{{EventID: "$hello", RoomID: rid, Sender: alice, SenderName: "Alice (@alice:example.org)"}}
+	})
+
+	check := func(step, aliceWant string) {
+		t.Helper()
+		got := memberLabels(svc, rid)
+		if got[alice] != aliceWant {
+			t.Errorf("%s: member %q, want %q", step, got[alice], aliceWant)
+		}
+		if want := "@bob:example.org (@spoof:example.org)"; got["@spoof:example.org"] != want {
+			t.Errorf("%s: spoofing member %q, want %q", step, got["@spoof:example.org"], want)
+		}
+		svc.store.WithRLock(func(st *state.Store) {
+			if got := st.Timelines[rid][0].SenderName; got != aliceWant {
+				t.Errorf("%s: sender %q, want %q", step, got, aliceWant)
+			}
+		})
+	}
+
+	svc.SetNameDisambiguation(false)
+	check("off", "Alice")
+	svc.SetNameDisambiguation(true)
+	check("on", "Alice (@alice:example.org)")
+}

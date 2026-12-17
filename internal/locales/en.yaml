@@ -536,6 +536,12 @@ settingsSendKeyEnter:
 settingsSendKeyShiftEnter:
   message: Shift+Enter
   description: Option to send messages with the Shift+Enter shortcut.
+settingsNameDisambiguation:
+  message: Tell apart duplicate names
+  description: Switch row title in General settings; when on, a display name shared by several room members shows the user ID beside it.
+settingsNameDisambiguationDesc:
+  message: Show the user ID beside a name that another member also uses
+  description: Subtitle of the duplicate-name switch in General settings.
 settingsTabInterface: Interface
 settingsFonts: Fonts
 settingsFontInterface: Interface Font

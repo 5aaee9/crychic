@@ -105,6 +105,7 @@ var settingsEntries = []settingsEntry{
 	{tab: "general", label: locales.Messages.SettingsTabGeneral},
 	{tab: "general", label: locales.Messages.Language, anchor: locales.Messages.Language},
 	{tab: "general", label: locales.Messages.SettingsSendKey, anchor: locales.Messages.SettingsSendKey},
+	{tab: "general", label: locales.Messages.SettingsNameDisambiguation, anchor: locales.Messages.SettingsNameDisambiguation},
 	{tab: "interface", label: locales.Messages.SettingsTabInterface},
 	{tab: "interface", label: locales.Messages.AppearanceMode, anchor: locales.Messages.AppearanceMode},
 	{tab: "interface", label: locales.Messages.AppearanceColorScheme, anchor: locales.Messages.AppearanceColorScheme},

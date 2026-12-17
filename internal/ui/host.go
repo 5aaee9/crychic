@@ -364,6 +364,17 @@ func (a *App) setSendKey(mode config.SendKeyMode) {
 	}
 }
 
+func (a *App) setNameDisambiguation(on bool) {
+	if a.nameDisambiguation.GetUntracked() == on {
+		return
+	}
+	a.nameDisambiguation.Set(on)
+	if a.accounts == nil && a.matrix != nil {
+		a.matrix.SetNameDisambiguation(on)
+	}
+	a.prefsStore.Save(func(p *config.Preferences) { p.NoNameDisambiguation = !on })
+}
+
 func (a *App) toggleRightPane(pane string) {
 	if pane != "thread" {
 		a.closeThread()

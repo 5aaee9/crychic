@@ -102,6 +102,9 @@ type Service struct {
 	// lastNeverSendUnverified tracks the applied key-sharing preference so
 	// outbound session rotation runs only on change, not on every Save.
 	lastNeverSendUnverified atomic.Bool
+	// noNameDisambiguation drops the user ID that a shared display name
+	// would otherwise get.
+	noNameDisambiguation atomic.Bool
 
 	readSaveMu        sync.Mutex
 	pendingReadPos    map[id.RoomID]state.ReadPosition

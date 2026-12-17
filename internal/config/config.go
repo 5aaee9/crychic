@@ -213,6 +213,9 @@ type Preferences struct {
 	Language string `json:"language,omitempty"`
 	// SendKey chooses whether Enter or Shift+Enter sends a composer message.
 	SendKey SendKeyMode `json:"send_key,omitempty"`
+	// NoNameDisambiguation stops showing the user ID beside a display name
+	// that another member of the room shares.
+	NoNameDisambiguation bool `json:"no_name_disambiguation,omitzero"`
 	// LogLevel is a zerolog level name, or "" for info.
 	LogLevel             string `json:"log_level,omitempty"`
 	MediaCacheMB         int    `json:"media_cache_mb,omitzero"`

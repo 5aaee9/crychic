@@ -86,6 +86,7 @@ type App struct {
 	shownRoles                       *core.Memo[theme.Roles]
 	language                         *core.Signal[string]
 	sendKey                          *core.Signal[config.SendKeyMode]
+	nameDisambiguation               *core.Signal[bool]
 	chatTextScale                    *core.Signal[int]
 	chatImageScale                   *core.Signal[int]
 	uiFontFamily                     *core.Signal[string]
@@ -499,6 +500,7 @@ func (a *App) BindMatrix(svc *matrix.Service) {
 			p := a.prefsStore.Get()
 			svc.SetMediaMemoryLimits(p.MemoryCacheItems, int64(p.MemoryCacheMB)<<20)
 			svc.SetKeepSentMedia(p.KeepSentMedia)
+			svc.SetNameDisambiguation(!p.NoNameDisambiguation)
 		}
 		if a.selectedSpace != nil {
 			a.selectedSpace.Set(svc.ActiveSpace())
@@ -963,6 +965,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 
 	a.language = core.NewSignal(cx, prefs.Language)
 	a.sendKey = core.NewSignal(cx, prefs.SendKey)
+	a.nameDisambiguation = core.NewSignal(cx, !prefs.NoNameDisambiguation)
 	a.chatTextScale = core.NewSignal(cx, prefs.ChatTextScale)
 	a.chatImageScale = core.NewSignal(cx, prefs.ChatImageScale)
 	a.uiFontFamily = core.NewSignal(cx, prefs.FontFamily)
