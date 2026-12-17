@@ -51,13 +51,25 @@ func (s *Service) DeviceNotificationsSilenced(ctx context.Context) (silenced, kn
 	if deviceID == "" {
 		return false, false
 	}
-	for _, evtType := range localNotificationSettingsTypes(msc.LocalNotificationSettings.Reads(), deviceID) {
-		ad, err := s.client.DB.AccountData.GetGlobal(ctx, userID, evtType)
-		if err != nil || ad == nil {
-			continue
+	types := localNotificationSettingsTypes(msc.LocalNotificationSettings.Reads(), deviceID)
+	return s.deviceNotificationSetting(ctx, userID, types, nil)
+}
+
+func (s *Service) deviceNotificationSetting(ctx context.Context, userID id.UserID, types []event.Type, delta map[event.Type]*database.AccountData) (bool, bool) {
+	for _, typ := range types {
+		ad, ok := delta[typ]
+		if !ok {
+			var err error
+			ad, err = s.client.DB.AccountData.GetGlobal(ctx, userID, typ)
+			if err != nil {
+				s.log.Debug().Err(err).Msg("Failed to read device notification settings")
+				return false, false
+			}
 		}
-		if silenced, ok := parseLocalNotificationSettings(ad); ok {
-			return silenced, true
+		if ad != nil {
+			if silenced, ok := parseLocalNotificationSettings(ad); ok {
+				return silenced, true
+			}
 		}
 	}
 	return false, false
@@ -84,20 +96,22 @@ func (s *Service) SetDeviceNotificationsSilenced(ctx context.Context, silenced b
 // dispatchDeviceNotificationSettings applies a change of this device's
 // silencing in a sync's account data directly to the shared preferences store.
 func (s *Service) dispatchDeviceNotificationSettings(accountData map[event.Type]*database.AccountData) {
-	_, deviceID := s.ownDevice()
+	userID, deviceID := s.ownDevice()
 	if s.prefs == nil || deviceID == "" || len(accountData) == 0 {
 		return
 	}
-	for _, evtType := range localNotificationSettingsTypes(msc.LocalNotificationSettings.Reads(), deviceID) {
-		for t, ad := range accountData {
-			if t.Type != evtType.Type || ad == nil {
-				continue
-			}
-			if silenced, ok := parseLocalNotificationSettings(ad); ok {
-				s.prefs.SetNotificationsEnabled(!silenced)
-				return
-			}
+	types := localNotificationSettingsTypes(msc.LocalNotificationSettings.Reads(), deviceID)
+	for _, typ := range types {
+		if _, ok := accountData[typ]; !ok {
+			continue
 		}
+		// A delta may contain only the fallback even when a stable setting exists.
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if silenced, known := s.deviceNotificationSetting(ctx, userID, types, accountData); known {
+			s.prefs.SetNotificationsEnabled(!silenced)
+		}
+		return
 	}
 }
 

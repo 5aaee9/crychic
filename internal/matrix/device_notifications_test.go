@@ -5,7 +5,7 @@ package matrix
 
 import (
 	"encoding/json/jsontext"
-	"slices"
+	"net/http"
 	"testing"
 
 	"crychic/internal/hicli"
@@ -35,17 +35,24 @@ func TestParseLocalNotificationSettings(t *testing.T) {
 	}
 }
 
-func TestLocalNotificationSettingsTypes(t *testing.T) {
-	want := []string{"m.local_notification_settings.ABCDEF", "org.matrix.msc3890.local_notification_settings.ABCDEF"}
-	for _, forms := range [][]string{msc.LocalNotificationSettings.Reads(), msc.LocalNotificationSettings.Writes()} {
-		types := localNotificationSettingsTypes(forms, "ABCDEF")
-		got := make([]string, len(types))
-		for i, typ := range types {
-			got[i] = typ.Type
-		}
-		if !slices.Equal(got, want) {
-			t.Errorf("types = %q, want %q", got, want)
-		}
+func TestDeviceNotificationDeltaRespectsStoredStableSetting(t *testing.T) {
+	s := newHicliTestService(t, http.NotFoundHandler())
+	s.client.Account.DeviceID = "DEV1"
+	ps := config.NewAccountPrefsStore("", config.DefaultAccountPreferences())
+	s.prefs = ps
+	stable := event.Type{Type: "m.local_notification_settings.DEV1", Class: event.AccountDataEventType}
+	legacy := event.Type{Type: "org.matrix.msc3890.local_notification_settings.DEV1", Class: event.AccountDataEventType}
+	delta := map[event.Type]*database.AccountData{legacy: {Content: jsontext.Value(`{"is_silenced":true}`)}}
+	s.dispatchDeviceNotificationSettings(delta)
+	if ps.Get().Notifications.Enabled {
+		t.Fatal("ignored legacy setting without a stable preference")
+	}
+	if _, err := s.client.DB.AccountData.Put(t.Context(), inviteSelf, stable, jsontext.Value(`{"is_silenced":false}`)); err != nil {
+		t.Fatal(err)
+	}
+	s.dispatchDeviceNotificationSettings(delta)
+	if !ps.Get().Notifications.Enabled {
+		t.Fatal("legacy delta overrode explicit stable false")
 	}
 }
 
