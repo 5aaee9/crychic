@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.mau.fi/util/random"
@@ -92,8 +93,10 @@ type CallSession struct {
 	delayID   id.DelayID
 	delegated bool
 	joinedAt  time.Time
-	stop      chan struct{}
-	done      chan struct{}
+	// pendingToken is the token fetched while choosing a borrowed SFU, used by the first connect.
+	pendingToken atomic.Pointer[string]
+	stop         chan struct{}
+	done         chan struct{}
 }
 
 // Leave reason codes from MatrixRTC and MSC4196.
@@ -273,6 +276,7 @@ func (s *Service) BeginCallWithRoute(ctx context.Context, roomID id.RoomID, rout
 
 	var (
 		sfu               CallSFU
+		sfuCandidates     []CallSFU
 		fullMesh          bool
 		fullMeshRelayOnly bool
 		initialTurn       *mautrix.RespTurnServer
@@ -313,7 +317,10 @@ func (s *Service) BeginCallWithRoute(ctx context.Context, roomID id.RoomID, rout
 		s.log.Info().Stringer("room_id", roomID).Str("slot_id", slot.id).Bool("slot_exists", slot.exists).Int("members", len(members)).Bool("relay_only", fullMeshRelayOnly).Msg("Joining call over full mesh only")
 		fullMesh = true
 	} else {
-		sfu, err = s.pickCallSFU(ctx, members)
+		sfuCandidates, err = s.callSFUCandidates(ctx, members)
+		if len(sfuCandidates) > 0 {
+			sfu = sfuCandidates[0]
+		}
 		if errors.Is(err, ErrNoRTCTransport) {
 			if route == CallRouteServer {
 				return nil, ErrNoRTCTransport
@@ -361,11 +368,26 @@ func (s *Service) BeginCallWithRoute(ctx context.Context, roomID id.RoomID, rout
 		}
 	}
 
+	memberID := random.String(callMemberIDLength)
+	var borrowedToken string
+	if sfu.ServerName != "" {
+		sfu, borrowedToken, err = firstUsableSFU(ctx, sfuCandidates, func(cand CallSFU) (string, error) {
+			token, err := s.LiveKitToken(ctx, &mautrix.ReqRTCLivekitGetToken{ServerName: cand.ServerName, URL: cand.URL, RoomID: roomID, SlotID: slot.id, MemberID: memberID})
+			if err != nil {
+				s.log.Warn().Err(err).Str("sfu", cand.URL).Str("server_name", cand.ServerName).Msg("Homeserver refused a token for a borrowed call server")
+			}
+			return token, err
+		})
+		if err != nil {
+			return nil, &CallTokenError{Issuer: s.selfUserID().Homeserver(), Err: err}
+		}
+	}
+
 	c := &CallSession{
 		SlotClosed:        make(chan struct{}),
 		slot:              slot,
 		RoomID:            roomID,
-		MemberID:          random.String(callMemberIDLength),
+		MemberID:          memberID,
 		UserID:            s.selfUserID(),
 		DeviceID:          s.client.Client.DeviceID,
 		SFU:               sfu,
@@ -375,6 +397,9 @@ func (s *Service) BeginCallWithRoute(ctx context.Context, roomID id.RoomID, rout
 
 		maxDelay: sup.Delayed.MaxDelay,
 		now:      time.Now,
+	}
+	if borrowedToken != "" {
+		c.pendingToken.Store(&borrowedToken)
 	}
 	c.sig = serviceSignaler{s: s, delayed: sup.Delayed.API}
 	s.callMu.Lock()
@@ -489,21 +514,50 @@ func (s *Service) openCallSlot(ctx context.Context, roomID id.RoomID, encrypted 
 	return err
 }
 
-// pickCallSFU prefers the homeserver's own SFU, else the first one offered.
-func (s *Service) pickCallSFU(ctx context.Context, members []rtcMember) (CallSFU, error) {
+// callSFUCandidates returns the homeserver's own SFU, else every distinct SFU
+// the members publish on, which MSC4195 lets this device borrow.
+func (s *Service) callSFUCandidates(ctx context.Context, members []rtcMember) ([]CallSFU, error) {
 	transports, err := s.RTCTransports(ctx)
 	if err == nil {
-		return CallSFU{URL: transports[0]}, nil
+		return []CallSFU{{URL: transports[0]}}, nil
 	}
 	if !errors.Is(err, ErrNoRTCTransport) {
-		return CallSFU{}, err
+		return nil, err
 	}
+	var out []CallSFU
+	seen := map[string]bool{}
 	for _, m := range members {
-		if t, ok := m.Content.LiveKitTransport(); ok {
-			return memberSFU(m.Event.Sender, t), nil
+		t, ok := m.Content.LiveKitTransport()
+		if !ok {
+			continue
+		}
+		sfu := memberSFU(m.Event.Sender, t)
+		if key := strings.TrimRight(sfu.URL, "/"); !seen[key] {
+			seen[key] = true
+			out = append(out, sfu)
 		}
 	}
-	return CallSFU{}, ErrNoRTCTransport
+	if len(out) == 0 {
+		return nil, ErrNoRTCTransport
+	}
+	return out, nil
+}
+
+// firstUsableSFU returns the first borrowed SFU whose homeserver issues a token,
+// since a remote homeserver may refuse to let other servers' users publish.
+func firstUsableSFU(ctx context.Context, cands []CallSFU, token func(CallSFU) (string, error)) (CallSFU, string, error) {
+	var errs []error
+	for _, cand := range cands {
+		t, err := token(cand)
+		if err == nil {
+			return cand, t, nil
+		}
+		if ctx.Err() != nil {
+			return CallSFU{}, "", err
+		}
+		errs = append(errs, err)
+	}
+	return CallSFU{}, "", errors.Join(errs...)
 }
 
 // memberSFU is the SFU a member publishes on and the homeserver that issues its tokens.
@@ -533,6 +587,11 @@ func (e *CallTokenError) Unwrap() error { return e.Err }
 
 // CallToken asks the homeserver for a LiveKit token for sfu.
 func (s *Service) CallToken(ctx context.Context, c *CallSession, sfu CallSFU) (string, error) {
+	if sfu == c.SFU {
+		if t := c.pendingToken.Swap(nil); t != nil {
+			return *t, nil
+		}
+	}
 	server := sfu.ServerName
 	if server == c.UserID.Homeserver() {
 		server = ""

@@ -148,3 +148,32 @@ func TestCallMemberContent(t *testing.T) {
 		t.Fatalf("server name %+v", got)
 	}
 }
+
+func TestFirstUsableSFUSkipsRefusingServers(t *testing.T) {
+	cands := []CallSFU{{URL: "wss://a", ServerName: "a.example"}, {URL: "wss://b", ServerName: "b.example"}}
+	var asked []string
+	sfu, token, err := firstUsableSFU(t.Context(), cands, func(c CallSFU) (string, error) {
+		asked = append(asked, c.ServerName)
+		if c.ServerName == "a.example" {
+			return "", mautrix.MForbidden
+		}
+		return "jwt-b", nil
+	})
+	if err != nil || sfu != cands[1] || token != "jwt-b" || !slices.Equal(asked, []string{"a.example", "b.example"}) {
+		t.Fatalf("got %v %q %v, asked %q", sfu, token, err, asked)
+	}
+}
+
+func TestFirstUsableSFUStopsWhenCanceled(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cands := []CallSFU{{URL: "wss://a", ServerName: "a.example"}, {URL: "wss://b", ServerName: "b.example"}}
+	calls := 0
+	_, _, err := firstUsableSFU(ctx, cands, func(CallSFU) (string, error) {
+		calls++
+		cancel()
+		return "", context.Canceled
+	})
+	if err == nil || calls != 1 {
+		t.Fatalf("got %v after %d calls", err, calls)
+	}
+}
