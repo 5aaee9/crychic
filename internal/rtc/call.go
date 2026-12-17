@@ -830,11 +830,16 @@ func (k *call) settleLeaveCues() {
 }
 
 // playLeaveCue plays this device's own leave cue on its own output, since the
-// call audio is already closed.
+// call audio is already closed. The output is opened on cx's goroutine because
+// it registers with the reactive graph; teardown runs on another goroutine.
 func (k *call) playLeaveCue(cx *core.Scope, device string) {
 	if k.ctl.cuesOff.Load() || cx == nil || cx.Disposed() {
 		return
 	}
+	cx.Post(func() { k.openLeaveCue(cx, device) })
+}
+
+func (k *call) openLeaveCue(cx *core.Scope, device string) {
 	p := newCuePlayer(CueLeave)
 	out, err := audio.NewOutput(cx, audio.OutputConfig{
 		SampleRate: cueRate,
