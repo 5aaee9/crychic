@@ -1751,7 +1751,6 @@ chatJumpToReplied: 跳转到被回复的消息
 chatJumpToMessage: 跳转到消息
 chatCancelReply: 取消回复
 chatDismissWarning: 忽略
-chatHistorySharedHint: 你在这里发送的消息可能会分享给之后受邀的成员
 chatJumpToEdited: 跳转到正在编辑的消息
 chatEditingMessage: "正在编辑消息：{body}"
 chatEditingCaption: "正在编辑说明：{body}"
