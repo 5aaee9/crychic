@@ -439,7 +439,9 @@ func (s *Service) loadInitialFromDB(ctx context.Context) {
 	s.loadURLPreviews(ctx)
 	s.loadScheduledMessages(ctx)
 	for batch := range s.client.GetInitialSync(ctx, 64, 0) {
+		s.applyStickySync(batch)
 		s.applySyncComplete(batch)
+		s.refreshCallsAfterSync(ctx, batch)
 	}
 	if !s.IsGuest() {
 		s.loadInvitePermissionConfig(ctx)

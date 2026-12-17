@@ -456,3 +456,34 @@ func TestStickyMembersWithoutSlotStateEvent(t *testing.T) {
 		t.Fatalf("closed slot admitted members: slot=%+v members=%d", slot, len(members))
 	}
 }
+
+func TestLoadRestoresStickyCall(t *testing.T) {
+	s := newHicliTestService(t, http.NotFoundHandler())
+	ctx, db, room := t.Context(), s.client.DB, id.RoomID("!stored:x")
+	now := time.Now()
+	if err := db.Room.Exec(ctx, "INSERT INTO room (room_id, room_type, sorting_timestamp) VALUES ($1, '', $2)", room, now.UnixMilli()); err != nil {
+		t.Fatal(err)
+	}
+	key := "@a:x"
+	row, err := db.Event.Upsert(ctx, &database.Event{RoomID: room, ID: "$m", Sender: "@a:x", Type: event.StateMember.Type, StateKey: &key, Timestamp: jsontime.UM(now), Content: []byte(`{"membership":"join"}`), Unsigned: []byte("{}")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.CurrentState.Set(ctx, room, event.StateMember, key, row, "join"); err != nil {
+		t.Fatal(err)
+	}
+	join := callMemberEvent("$call", "@a:x", "a1", rtcwire.Joined, now.Add(-time.Minute), false)
+	if _, err = db.Event.Upsert(ctx, &database.Event{
+		RoomID: room, ID: join.EventID, Sender: join.Sender, Type: join.Type, Timestamp: jsontime.UM(join.Timestamp),
+		Content: join.Content, Unsigned: []byte(`{"msc4354_sticky_duration_ttl_ms":3540000}`), StickyDuration: jsontime.MS(time.Hour),
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	s.loadInitialFromDB(ctx)
+	var call state.RoomCall
+	s.store.WithRLock(func(st *state.Store) { call = st.Calls[room] })
+	if len(call.Participants) != 1 || call.Participants[0].UserID != "@a:x" {
+		t.Fatalf("stored call not restored: %+v", call)
+	}
+}
