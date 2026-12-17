@@ -253,7 +253,9 @@ func TestMediaFilesShareTheLRUBudget(t *testing.T) {
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		if stats, err := st.Stats(ctx); err == nil && stats.MediaBytes <= 100 {
-			break
+			if _, err := os.Stat(oldest); os.IsNotExist(err) {
+				break
+			}
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
@@ -350,7 +352,9 @@ func TestMediaCacheMaxAgeEvictionAndDisable(t *testing.T) {
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
 		if stats, err := st.Stats(ctx); err == nil && stats.MediaCount == 0 {
-			break
+			if _, err := os.Stat(oldFile); os.IsNotExist(err) {
+				break
+			}
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
