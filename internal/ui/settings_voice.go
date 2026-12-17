@@ -106,6 +106,9 @@ func (s *settingsState) voicePage(cx *core.Scope) core.Node {
 				a.adwSwitchRowFunc(cx, func() string { return locales.SettingsVoiceRingtone(cx) }, nil,
 					func() bool { return !prefs().SilentRingtone }, nil,
 					func(on bool) { update(func(p *config.CallPrefs) { p.SilentRingtone = !on }) }),
+				a.adwSwitchRowFunc(cx, func() string { return locales.SettingsVoiceCues(cx) }, nil,
+					func() bool { return !prefs().SilentCallCues }, nil,
+					func(on bool) { update(func(p *config.CallPrefs) { p.SilentCallCues = !on }) }),
 			),
 		},
 	}

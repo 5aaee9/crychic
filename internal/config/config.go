@@ -412,6 +412,8 @@ type CallPrefs struct {
 	PushToTalkKey string `json:"push_to_talk_key,omitempty"`
 	// SilentRingtone keeps incoming calls from ringing.
 	SilentRingtone bool `json:"silent_ringtone,omitzero"`
+	// SilentCallCues keeps join and leave sounds out of calls.
+	SilentCallCues bool `json:"silent_call_cues,omitzero"`
 }
 
 func DefaultPreferences() Preferences {

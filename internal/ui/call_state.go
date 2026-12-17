@@ -96,6 +96,7 @@ func (a *App) initCalls(cx *core.Scope) {
 		prefs = a.prefsStore.Get().Calls
 	}
 	a.callPrefs = core.NewSignal(cx, prefs)
+	a.calls.SetCues(!prefs.SilentCallCues)
 	a.calls.OnChange(func(st state.ActiveCall) {
 		cx.Post(func() { a.activeCall.Set(st) })
 	})
@@ -179,6 +180,7 @@ func (a *App) setCallPrefs(fn func(p *config.CallPrefs)) {
 	next := a.callPrefs.Get()
 	fn(&next)
 	a.callPrefs.Set(next)
+	a.calls.SetCues(!next.SilentCallCues)
 	if a.prefsStore != nil {
 		a.prefsStore.Save(func(p *config.Preferences) { p.Calls = next })
 	}

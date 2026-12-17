@@ -2820,6 +2820,7 @@ settingsVoiceEcho: Echo cancellation
 settingsVoiceNoise: Noise suppression
 settingsVoiceGain: Automatic gain
 settingsVoiceRingtone: Ring for incoming calls
+settingsVoiceCues: Join and leave sounds
 settingsVoiceInputMode: Transmit
 settingsVoiceActivity: Voice activity
 settingsVoicePushToTalk: Push to talk

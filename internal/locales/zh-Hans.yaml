@@ -2596,6 +2596,7 @@ settingsVoiceEcho: 回声消除
 settingsVoiceNoise: 降噪
 settingsVoiceGain: 自动增益
 settingsVoiceRingtone: 来电响铃
+settingsVoiceCues: 加入和离开提示音
 settingsVoiceInputMode: 发送方式
 settingsVoiceActivity: 语音激活
 settingsVoicePushToTalk: 按键说话
