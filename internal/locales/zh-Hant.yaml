@@ -739,8 +739,8 @@ settingsServerFindingCallsDegraded: 通話可能不穩定
 settingsServerFindingSyncDegraded: 同步較慢
 settingsServerCauseNoCallSignaling: 伺服器不提供通話信令
 settingsServerCauseNoCallMedia: 伺服器未提供通話媒體服務
-settingsServerCauseNoStickyEvents: 部分其他應用程式可能看不到你在通話中
-settingsServerCauseNoDelayedEvents: 斷線後，其他人可能仍看到你在通話中
+settingsServerCauseNoStickyEvents: 伺服器不提供粘性事件
+settingsServerCauseNoDelayedEvents: 伺服器不提供延遲事件
 settingsServerCauseNoSlidingSync: 伺服器不提供快速同步
 settingsServerGroupOverview: 概覽
 settingsServerConnection: 連線安全

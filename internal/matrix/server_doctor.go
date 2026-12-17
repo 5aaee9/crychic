@@ -24,11 +24,9 @@ const (
 	CauseNoCallSignaling ServerFindingCause = iota + 1
 	// CauseNoCallMedia: the transports endpoint names no media service.
 	CauseNoCallMedia
-	// CauseNoStickyEvents: call memberships go out as plain state, which
-	// some other clients do not read.
+	// CauseNoStickyEvents: call memberships need sticky events.
 	CauseNoStickyEvents
-	// CauseNoDelayedEvents: a membership is not withdrawn when this device
-	// drops off without leaving.
+	// CauseNoDelayedEvents: joining needs a delayed leave.
 	CauseNoDelayedEvents
 	// CauseNoSlidingSync: sync falls back to the slower full sync.
 	CauseNoSlidingSync
@@ -74,10 +72,10 @@ func DiagnoseServer(info *ServerInfo) []ServerFinding {
 				add(ServerFeatureCalls, ServerFindingUnavailable, CauseNoCallMedia, info.endpointIndex("/transports"))
 			}
 			if slices.Contains(rtc.Missing, RTCFeatureStickyEvents) {
-				add(ServerFeatureCalls, ServerFindingDegraded, CauseNoStickyEvents, versionsEP)
+				add(ServerFeatureCalls, ServerFindingUnavailable, CauseNoStickyEvents, versionsEP)
 			}
 			if !info.Remote && info.Capabilities != nil && !rtc.Delayed.Available() {
-				add(ServerFeatureCalls, ServerFindingDegraded, CauseNoDelayedEvents, info.endpointIndex("/capabilities"))
+				add(ServerFeatureCalls, ServerFindingUnavailable, CauseNoDelayedEvents, info.endpointIndex("/capabilities"))
 			}
 		}
 		if !info.Versions.SlidingSync {

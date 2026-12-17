@@ -46,7 +46,7 @@ func TestDiagnoseServer(t *testing.T) {
 			want: []got{{CauseNoCallSignaling, 0}, {CauseNoSlidingSync, 0}},
 		},
 		{
-			name: "calls degraded, unavailable first",
+			name: "every missing call feature is unavailable",
 			info: ServerInfo{
 				Versions:     &ServerVersions{SlidingSync: true},
 				Capabilities: &ServerCapabilityInfo{},

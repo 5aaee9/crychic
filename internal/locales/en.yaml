@@ -887,8 +887,8 @@ settingsServerFindingCallsDegraded: Calls may be unreliable
 settingsServerFindingSyncDegraded: Slower sync
 settingsServerCauseNoCallSignaling: The server does not offer call signaling
 settingsServerCauseNoCallMedia: The server names no call media service
-settingsServerCauseNoStickyEvents: Some other apps may not see you in a call
-settingsServerCauseNoDelayedEvents: If you drop out, others may still see you in the call
+settingsServerCauseNoStickyEvents: The server does not offer sticky events
+settingsServerCauseNoDelayedEvents: The server does not offer delayed events
 settingsServerCauseNoSlidingSync: The server does not offer fast sync
 settingsServerGroupOverview: Overview
 settingsServerConnection: Connection Security
