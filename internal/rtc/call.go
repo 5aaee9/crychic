@@ -84,7 +84,7 @@ type Controller struct {
 	leaving chan struct{}
 	leavers int
 	cuesOff atomic.Bool
-	mix peerMix
+	mix     peerMix
 }
 
 // trackLeave records a teardown in progress; call the result when it is done.
