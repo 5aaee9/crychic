@@ -13,6 +13,7 @@ import (
 
 	"github.com/livekit/protocol/livekit"
 	lksdk "github.com/livekit/server-sdk-go/v2"
+	"github.com/nsgo-dev/nsgo/audio"
 	"github.com/nsgo-dev/nsgo/audio/voice"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/pion/rtp"
@@ -342,6 +343,7 @@ type call struct {
 	sendKeyFn func(ctx context.Context, key []byte, index int) error
 
 	audioMu sync.Mutex
+	cx      *core.Scope
 	voice   *voice.Session
 	eng     *engine
 	muted   bool
@@ -450,6 +452,7 @@ func (k *call) start(cx *core.Scope, prefs AudioPrefs) error {
 		}
 	}
 	k.started.Store(true)
+	k.playCue(CueJoin)
 	k.sync()
 	go k.statusLoop()
 	go k.statsLoop()
@@ -597,6 +600,7 @@ func (k *call) openAudio(cx *core.Scope, prefs AudioPrefs) error {
 	eng = next
 	k.eng = next
 	k.voice = sess
+	k.cx = cx
 	k.audioPrefs = prefs
 	sess.SetMuted(k.muted)
 	if err := sess.Start(); err != nil {
@@ -844,6 +848,34 @@ func (k *call) settleLeaveCues() {
 	if left {
 		k.playCue(CueLeave)
 	}
+}
+
+// playLeaveCue plays this device's own leave cue on its own output, since the
+// call audio is already closed.
+func (k *call) playLeaveCue(cx *core.Scope, device string) {
+	if k.ctl.cuesOff.Load() || cx == nil || cx.Disposed() {
+		return
+	}
+	p := newCuePlayer(CueLeave)
+	out, err := audio.NewOutput(cx, audio.OutputConfig{
+		SampleRate: cueRate,
+		Channels:   1,
+		Device:     device,
+		Render: func(buf []float32) int {
+			clear(buf)
+			p.mix(buf)
+			return len(buf)
+		},
+	})
+	if err != nil {
+		k.log().Debug().Err(err).Msg("Cannot play the leave cue")
+		return
+	}
+	if err := out.Start(); err != nil {
+		out.Close()
+		return
+	}
+	time.AfterFunc(cueOutputHold, out.Close)
 }
 
 func (k *call) playCue(c Cue) {
@@ -1314,7 +1346,11 @@ func (k *call) teardown(code string) {
 		k.voice = nil
 	}
 	k.eng = nil
+	cx, device := k.cx, k.audioPrefs.OutputDevice
 	k.audioMu.Unlock()
+	if k.started.Load() {
+		k.playLeaveCue(cx, device)
+	}
 	k.mu.Lock()
 	if k.rotate != nil {
 		k.rotate.Stop()

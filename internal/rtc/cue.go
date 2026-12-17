@@ -60,6 +60,9 @@ func (p *cuePlayer) mix(buf []float32) bool {
 const (
 	// cueLeaveGrace absorbs a member dropping and rejoining, as on reconnect.
 	cueLeaveGrace = 2 * time.Second
+	// cueOutputHold keeps a standalone cue output open past the cue's end,
+	// covering the device's start-up latency.
+	cueOutputHold = 500 * time.Millisecond
 	// cueMaxPeers silences cues in calls with more other users than this.
 	cueMaxPeers = 8
 )
