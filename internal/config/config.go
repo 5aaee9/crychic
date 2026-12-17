@@ -244,6 +244,8 @@ type Preferences struct {
 	RoomFilter         RoomFilter `json:"room_filter,omitzero"`
 	// Calls holds the call audio settings.
 	Calls CallPrefs `json:"calls,omitzero"`
+	// CallPeers holds the call volume of users adjusted on this device, by user ID.
+	CallPeers map[string]PeerAudio `json:"call_peers,omitempty"`
 	// RoomHeaderActions orders the room header's toolbar buttons.
 	RoomHeaderActions []string `json:"room_header_actions,omitempty"`
 	// RoomsCollapsed, LowPriorityCollapsed and NotJoinedExpanded keep room sidebar sections folded or unfolded.
@@ -319,6 +321,7 @@ func (p Preferences) Clone() Preferences {
 	if p.Notifications.Rooms != nil {
 		p.Notifications.Rooms = maps.Clone(p.Notifications.Rooms)
 	}
+	p.CallPeers = maps.Clone(p.CallPeers)
 	return p
 }
 
@@ -416,6 +419,24 @@ type CallPrefs struct {
 	SilentRingtone bool `json:"silent_ringtone,omitzero"`
 	// SilentCallCues keeps join and leave sounds out of calls.
 	SilentCallCues bool `json:"silent_call_cues,omitzero"`
+}
+
+// PeerAudio is how loud one user plays in calls on this device.
+type PeerAudio struct {
+	// Volume scales the user's voice, 1 being unchanged.
+	Volume float32 `json:"volume"`
+	Muted  bool    `json:"muted,omitzero"`
+}
+
+// DefaultPeerAudio is the setting of a user nobody has adjusted.
+var DefaultPeerAudio = PeerAudio{Volume: 1}
+
+// Gain is the volume the user plays at.
+func (p PeerAudio) Gain() float32 {
+	if p.Muted {
+		return 0
+	}
+	return p.Volume
 }
 
 func DefaultPreferences() Preferences {

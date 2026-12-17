@@ -2730,6 +2730,9 @@ callCauseRefused: refused
 callCauseRateLimited: too many requests
 callCauseServerError: server error
 callNoEchoCancel: No echo cancellation, use headphones
+callPeerMute: Mute for Me
+callPeerVolume: Volume
+callPeerMuted: Muted for you
 callUnknownStreams: Someone in this call is not a room member
 callDirectNotice: Peer-to-peer call. Other participants can see your IP address.
 callRelayedNotice: Peer-to-peer call routed through a relay server to hide your IP address.

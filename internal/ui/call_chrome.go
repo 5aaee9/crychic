@@ -179,7 +179,8 @@ func (a *App) callParticipantsPopover(cx *core.Scope, roomID func() id.RoomID, t
 							core.Each(members, func(p state.CallParticipant) string { return p.MemberID },
 								func(cx *core.Scope, item func() state.CallParticipant, _ func() int) core.Node {
 									level := speakingRing(cx, func() bool { return a.activeCall.Get().Speaking[item().MemberID] })
-									return core.View{
+									user := func() id.UserID { return item().UserID }
+									return a.callPeerAudioMenu(cx, user, core.Untracked(cx, item).Own, nil, core.View{
 										Style: core.Style{
 											Direction:  core.Row,
 											AlignItems: core.AlignCenter,
@@ -234,8 +235,9 @@ func (a *App) callParticipantsPopover(cx *core.Scope, roomID func() id.RoomID, t
 													return core.Icon{SVG: lucide.MicOff(), StyleFunc: func() core.Style { return core.Style{FontSize: 13, Color: a.roles().TextSecondary} }}
 												},
 											},
+											a.callPeerMutedIcon(cx, user, 13),
 										},
-									}
+									})
 								}),
 						},
 					},

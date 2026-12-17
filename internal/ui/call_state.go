@@ -61,6 +61,7 @@ type callUIState struct {
 	activeCall *core.Signal[state.ActiveCall]
 	callTick   *core.Signal[time.Time]
 	callPrefs  *core.Signal[config.CallPrefs]
+	callPeers  *core.Signal[map[string]config.PeerAudio]
 	// callSwitch is the room the user wants to join while a call runs elsewhere.
 	callSwitch      *core.Signal[id.RoomID]
 	callSwitchRoute *core.Signal[matrix.CallRoute]
@@ -97,6 +98,7 @@ func (a *App) initCalls(cx *core.Scope) {
 	}
 	a.callPrefs = core.NewSignal(cx, prefs)
 	a.calls.SetCues(!prefs.SilentCallCues)
+	a.initPeerAudio(cx)
 	a.calls.OnChange(func(st state.ActiveCall) {
 		cx.Post(func() { a.activeCall.Set(st) })
 	})

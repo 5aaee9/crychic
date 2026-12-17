@@ -2506,6 +2506,9 @@ callCauseRefused: 被拒絕
 callCauseRateLimited: 請求過於頻繁
 callCauseServerError: 伺服器出錯
 callNoEchoCancel: 沒有回聲消除，建議使用耳機
+callPeerMute: 靜音此人
+callPeerVolume: 音量
+callPeerMuted: 已被你靜音
 callUnknownStreams: 通話中有不是房間成員的人
 callDirectNotice: 點對點通話。其他參與者可以看到你的 IP 位址。
 callRelayedNotice: 點對點通話，已透過中繼伺服器轉發以隱藏你的 IP 位址。

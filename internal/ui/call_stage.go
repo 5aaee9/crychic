@@ -447,7 +447,8 @@ func (a *App) callAudioParticipantView(cx *core.Scope, item func() callTile, den
 	})
 	tileLabel := func() string { return a.callTileDisplayName(cx, item()) }
 
-	return core.View{
+	user := func() id.UserID { return item().UserID }
+	return a.callPeerAudioMenu(cx, user, core.Untracked(cx, item).Own, nil, core.View{
 		TestID:    "call-tile-" + core.Untracked(cx, item).ID,
 		LabelFunc: tileLabel,
 		OnPress: func(e core.PressEvent) {
@@ -537,10 +538,11 @@ func (a *App) callAudioParticipantView(cx *core.Scope, item func() callTile, den
 							}
 						},
 					},
+					a.callPeerMutedIcon(cx, user, 12),
 				},
 			},
 		},
-	}
+	})
 }
 
 // callMediaTileView renders a borderless rounded surface for video, screen share,
@@ -564,8 +566,10 @@ func (a *App) callMediaTileView(cx *core.Scope, item func() callTile, style func
 		avatarFont = 13
 	}
 
-	return core.View{
-		TestID:    "call-tile-" + core.Untracked(cx, item).ID,
+	user := func() id.UserID { return item().UserID }
+	t0 := core.Untracked(cx, item)
+	return a.callPeerAudioMenu(cx, user, t0.Own || t0.Kind == callTileScreen, style, core.View{
+		TestID:    "call-tile-" + t0.ID,
 		LabelFunc: tileLabel,
 		OnMouseEnter: func(core.MouseEvent) {
 			hovered.Set(true)
@@ -691,6 +695,7 @@ func (a *App) callMediaTileView(cx *core.Scope, item func() callTile, style func
 									}
 								},
 							},
+							a.callPeerMutedIcon(cx, user, 12),
 						},
 					},
 					core.Show{
@@ -744,7 +749,7 @@ func (a *App) callMediaTileView(cx *core.Scope, item func() callTile, style func
 				},
 			},
 		},
-	}
+	})
 }
 
 // roomCallStage renders the active call's interactive stage inside its room.
