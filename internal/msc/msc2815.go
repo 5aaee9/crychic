@@ -3,8 +3,12 @@
 
 package msc
 
-import "maunium.net/go/mautrix"
+import (
+	"maunium.net/go/mautrix"
 
-var MSC2815 = register(Proposal{Number: 2815, Title: "Proposal to allow room moderators to view redacted event content", Status: Open}).uses("GetUnredactedEventContent")
+	"crychic/internal/spec"
+)
+
+var MSC2815 = register(Proposal{Number: 2815, Title: "Proposal to allow room moderators to view redacted event content", Status: Open}).amends(spec.EventsRedactions).uses("GetUnredactedEventContent")
 
 var ViewRedactedContentFeature = MSC2815.adopt(mautrix.FeatureViewRedactedContent)

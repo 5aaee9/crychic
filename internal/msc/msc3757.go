@@ -3,7 +3,9 @@
 
 package msc
 
-var MSC3757 = register(Proposal{Number: 3757, Title: "Restricting who can overwrite a state event", Status: Abandoned})
+import "crychic/internal/spec"
+
+var MSC3757 = register(Proposal{Number: 3757, Title: "Restricting who can overwrite a state event", Status: Abandoned}).amends(spec.RoomsPermissions)
 
 // OwnedStateRoomVersion prefixes the experimental room versions in which a
 // state key starting with a user ID belongs to that user.

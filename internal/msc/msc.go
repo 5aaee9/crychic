@@ -14,6 +14,8 @@ import (
 	"strconv"
 
 	"maunium.net/go/mautrix"
+
+	"crychic/internal/spec"
 )
 
 // Status is how far a proposal has come.
@@ -32,10 +34,6 @@ const (
 	Abandoned
 )
 
-// Floor is the oldest spec release Crychic supports: it refuses homeservers
-// that do not advertise it.
-var Floor = mautrix.SpecV11
-
 // Proposal is an MSC Crychic implements.
 type Proposal struct {
 	Number int
@@ -44,6 +42,7 @@ type Proposal struct {
 	// Spec is the first spec release with the proposal, set when Released.
 	Spec mautrix.SpecVersion
 
+	amended  []*spec.Section
 	names    []Name
 	features []mautrix.UnstableFeature
 	mautrix  []string
@@ -63,6 +62,12 @@ func All() []*Proposal {
 	out := slices.Clone(proposals)
 	slices.SortFunc(out, func(a, b *Proposal) int { return cmp.Compare(a.Number, b.Number) })
 	return out
+}
+
+// amends records the spec sections p changes or adds to.
+func (p *Proposal) amends(sections ...*spec.Section) *Proposal {
+	p.amended = append(p.amended, sections...)
+	return p
 }
 
 // define declares n as one of p's names.
@@ -147,7 +152,7 @@ type Name struct {
 	Unstable string
 	Write    Write
 	// Keep is a compat ref, like those of compat(...) comments, for keeping
-	// the unstable form once the proposal is at or below Floor, because
+	// the unstable form once the proposal is at or below spec.Floor, because
 	// other implementations still use it.
 	Keep string
 }

@@ -3,9 +3,13 @@
 
 package msc
 
-import "maunium.net/go/mautrix"
+import (
+	"maunium.net/go/mautrix"
 
-var MSC4287 = register(Proposal{Number: 4287, Title: "Sharing key backup preference between clients", Status: Released, Spec: mautrix.SpecV119})
+	"crychic/internal/spec"
+)
+
+var MSC4287 = register(Proposal{Number: 4287, Title: "Sharing key backup preference between clients", Status: Released, Spec: mautrix.SpecV119}).amends(spec.E2EESharingKeysBetweenDevices)
 
 // KeyBackup is the global account data type holding the key backup choice.
 // The unstable form, which Element clients use, records the opposite:

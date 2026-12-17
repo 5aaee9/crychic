@@ -3,6 +3,10 @@
 
 package msc
 
-import "maunium.net/go/mautrix"
+import (
+	"maunium.net/go/mautrix"
 
-var MSC4142 = register(Proposal{Number: 4142, Title: "Remove unintentional intentional mentions in replies", Status: Released, Spec: mautrix.SpecV116})
+	"crychic/internal/spec"
+)
+
+var MSC4142 = register(Proposal{Number: 4142, Title: "Remove unintentional intentional mentions in replies", Status: Released, Spec: mautrix.SpecV116}).amends(spec.UserAndRoomMentions, spec.RichRepliesMentioningTheRepliedToUser)

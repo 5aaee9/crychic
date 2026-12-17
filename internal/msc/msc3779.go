@@ -3,7 +3,9 @@
 
 package msc
 
-var MSC3779 = register(Proposal{Number: 3779, Title: "\"Owned\" State Events", Status: Abandoned})
+import "crychic/internal/spec"
+
+var MSC3779 = register(Proposal{Number: 3779, Title: "\"Owned\" State Events", Status: Abandoned}).amends(spec.RoomsPermissions)
 
 // UserStateRoomVersion prefixes the experimental room versions in which a
 // state key equal to a user ID belongs to that user.

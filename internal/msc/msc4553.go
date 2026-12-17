@@ -3,7 +3,9 @@
 
 package msc
 
-var MSC4553 = register(Proposal{Number: 4553, Title: "Forwarded messages", Status: Open})
+import "crychic/internal/spec"
+
+var MSC4553 = register(Proposal{Number: 4553, Title: "Forwarded messages", Status: Open}).amends(spec.InstantMessaging)
 
 // Forwarded is the content key of a forward's object.
 var Forwarded = MSC4553.define(Name{Stable: "m.forwarded", Unstable: "org.matrix.msc4553.forwarded", Write: WriteUnstable})

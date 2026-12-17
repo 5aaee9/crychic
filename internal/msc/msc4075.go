@@ -3,7 +3,9 @@
 
 package msc
 
-var MSC4075 = register(Proposal{Number: 4075, Title: "MatrixRTC invites and notifications", Status: Open})
+import "crychic/internal/spec"
+
+var MSC4075 = register(Proposal{Number: 4075, Title: "MatrixRTC invites and notifications", Status: Open}).amends(spec.MatrixRTC)
 
 var (
 	// RTCInvite is the event type that invites to a call. Its unstable form

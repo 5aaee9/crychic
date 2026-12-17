@@ -3,8 +3,12 @@
 
 package msc
 
-import "maunium.net/go/mautrix"
+import (
+	"maunium.net/go/mautrix"
 
-var MSC4356 = register(Proposal{Number: 4356, Title: "Recently used emoji", Status: Released, Spec: mautrix.SpecV118})
+	"crychic/internal/spec"
+)
+
+var MSC4356 = register(Proposal{Number: 4356, Title: "Recently used emoji", Status: Released, Spec: mautrix.SpecV118}).amends(spec.RecentlyUsedEmoji)
 
 var RecentEmoji = MSC4356.define(Name{Stable: "m.recent_emoji", Write: WriteStable})

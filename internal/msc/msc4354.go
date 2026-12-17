@@ -3,7 +3,9 @@
 
 package msc
 
-var MSC4354 = register(Proposal{Number: 4354, Title: "Sticky Events", Status: Unreleased})
+import "crychic/internal/spec"
+
+var MSC4354 = register(Proposal{Number: 4354, Title: "Sticky Events", Status: Unreleased}).amends(spec.StickyEvents)
 
 var (
 	// StickyObject is the event key of the sticky object.

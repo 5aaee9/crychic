@@ -3,9 +3,13 @@
 
 package msc
 
-import "maunium.net/go/mautrix"
+import (
+	"maunium.net/go/mautrix"
 
-var MSC3765 = register(Proposal{Number: 3765, Title: "Rich text in room topics", Status: Released, Spec: mautrix.SpecV115})
+	"crychic/internal/spec"
+)
+
+var MSC3765 = register(Proposal{Number: 3765, Title: "Rich text in room topics", Status: Released, Spec: mautrix.SpecV115}).amends(spec.InstantMessaging)
 
 // RichRoomTopic is the extensible content block of an m.room.topic event.
 var RichRoomTopic = MSC3765.define(Name{Stable: "m.topic", Write: WriteNone})

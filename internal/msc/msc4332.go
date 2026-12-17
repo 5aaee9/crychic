@@ -3,4 +3,6 @@
 
 package msc
 
-var MSC4332 = register(Proposal{Number: 4332, Title: "In-room bot commands", Status: Open})
+import "crychic/internal/spec"
+
+var MSC4332 = register(Proposal{Number: 4332, Title: "In-room bot commands", Status: Open}).amends(spec.InstantMessaging)

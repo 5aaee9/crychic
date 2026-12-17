@@ -3,7 +3,9 @@
 
 package msc
 
-var MSC4278 = register(Proposal{Number: 4278, Title: "Media preview controls", Status: Unreleased})
+import "crychic/internal/spec"
+
+var MSC4278 = register(Proposal{Number: 4278, Title: "Media preview controls", Status: Unreleased}).amends(spec.MediaPreviewConfiguration)
 
 // Element still reads the unstable account data type.
 // compat(element)

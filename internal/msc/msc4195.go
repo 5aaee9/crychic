@@ -3,7 +3,9 @@
 
 package msc
 
-var MSC4195 = register(Proposal{Number: 4195, Title: "LiveKit transport for MatrixRTC", Status: Accepted})
+import "crychic/internal/spec"
+
+var MSC4195 = register(Proposal{Number: 4195, Title: "LiveKit transport for MatrixRTC", Status: Accepted}).amends(spec.MatrixRTC)
 
 var (
 	// LiveKitEndpoint is the unstable endpoint prefix.

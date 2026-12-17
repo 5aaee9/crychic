@@ -6,9 +6,11 @@ package msc
 import (
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
+
+	"crychic/internal/spec"
 )
 
-var MSC4284 = register(Proposal{Number: 4284, Title: "Policy Servers", Status: Released, Spec: mautrix.SpecV118})
+var MSC4284 = register(Proposal{Number: 4284, Title: "Policy Servers", Status: Released, Spec: mautrix.SpecV118}).amends(spec.PolicyServers)
 
 var (
 	// RoomPolicy is the state event type naming a room's policy server.

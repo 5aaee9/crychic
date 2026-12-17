@@ -3,9 +3,13 @@
 
 package msc
 
-import "maunium.net/go/mautrix"
+import (
+	"maunium.net/go/mautrix"
 
-var MSC4323 = register(Proposal{Number: 4323, Title: "User suspension & locking endpoints", Status: Released, Spec: mautrix.SpecV118})
+	"crychic/internal/spec"
+)
+
+var MSC4323 = register(Proposal{Number: 4323, Title: "User suspension & locking endpoints", Status: Released, Spec: mautrix.SpecV118}).amends(spec.ClientAuthenticationAccountModeration)
 
 var (
 	// AccountModerationFeature is the unstable versions flag of the

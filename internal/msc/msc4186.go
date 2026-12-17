@@ -3,7 +3,9 @@
 
 package msc
 
-var MSC4186 = register(Proposal{Number: 4186, Title: "Simplified Sliding Sync", Status: Accepted})
+import "crychic/internal/spec"
+
+var MSC4186 = register(Proposal{Number: 4186, Title: "Simplified Sliding Sync", Status: Accepted}).amends(spec.EventsSyncing)
 
 // SlidingSyncEndpoint is the unstable endpoint prefix, which servers also
 // advertise as a /versions flag. When a spec release contains MSC4186, set

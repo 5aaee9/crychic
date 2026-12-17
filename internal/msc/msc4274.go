@@ -3,9 +3,13 @@
 
 package msc
 
-import "maunium.net/go/mautrix/event"
+import (
+	"maunium.net/go/mautrix/event"
 
-var MSC4274 = register(Proposal{Number: 4274, Title: "Inline media galleries via msgtypes", Status: Open}).
+	"crychic/internal/spec"
+)
+
+var MSC4274 = register(Proposal{Number: 4274, Title: "Inline media galleries via msgtypes", Status: Open}).amends(spec.InstantMessaging).
 	uses("MsgUnstableGallery", "UnstableGalleryItems", "UnstableGalleryItemType")
 
 // Gallery is the msgtype of a message carrying several media items. Crychic

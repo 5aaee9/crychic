@@ -3,6 +3,10 @@
 
 package msc
 
-import "maunium.net/go/mautrix"
+import (
+	"maunium.net/go/mautrix"
 
-var MSC4191 = register(Proposal{Number: 4191, Title: "Account management for OAuth 2.0 API", Status: Released, Spec: mautrix.SpecV118}).uses("AccountManagementURI", "AccountManagementActionsSupported", "AccountManagementAction", "AccountManagementActionDeviceList", "AccountManagementActionDeviceDelete", "AccountManagementActionDeviceView")
+	"crychic/internal/spec"
+)
+
+var MSC4191 = register(Proposal{Number: 4191, Title: "Account management for OAuth 2.0 API", Status: Released, Spec: mautrix.SpecV118}).amends(spec.ClientAuthenticationOAuth20API).uses("AccountManagementURI", "AccountManagementActionsSupported", "AccountManagementAction", "AccountManagementActionDeviceList", "AccountManagementActionDeviceDelete", "AccountManagementActionDeviceView")

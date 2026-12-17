@@ -3,6 +3,10 @@
 
 package msc
 
-import "maunium.net/go/mautrix"
+import (
+	"maunium.net/go/mautrix"
 
-var MSC4151 = register(Proposal{Number: 4151, Title: "Reporting rooms (Client-Server API)", Status: Released, Spec: mautrix.SpecV113})
+	"crychic/internal/spec"
+)
+
+var MSC4151 = register(Proposal{Number: 4151, Title: "Reporting rooms (Client-Server API)", Status: Released, Spec: mautrix.SpecV113}).amends(spec.ReportingContent)

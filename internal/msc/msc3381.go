@@ -3,9 +3,13 @@
 
 package msc
 
-import "maunium.net/go/mautrix/event"
+import (
+	"maunium.net/go/mautrix/event"
 
-var MSC3381 = register(Proposal{Number: 3381, Title: "Polls (mk II)", Status: Accepted}).uses("EventUnstablePollStart", "EventUnstablePollResponse", "EventUnstablePollEnd")
+	"crychic/internal/spec"
+)
+
+var MSC3381 = register(Proposal{Number: 3381, Title: "Polls (mk II)", Status: Accepted}).amends(spec.InstantMessaging).uses("EventUnstablePollStart", "EventUnstablePollResponse", "EventUnstablePollEnd")
 
 // Poll event types. Senders use the unstable types in current room versions
 // and the stable ones only where extensible events are supported. The

@@ -3,9 +3,13 @@
 
 package msc
 
-import "maunium.net/go/mautrix"
+import (
+	"maunium.net/go/mautrix"
 
-var MSC4143 = register(Proposal{Number: 4143, Title: "MatrixRTC – Real-time communication over Matrix", Status: Unreleased})
+	"crychic/internal/spec"
+)
+
+var MSC4143 = register(Proposal{Number: 4143, Title: "MatrixRTC – Real-time communication over Matrix", Status: Unreleased}).amends(spec.MatrixRTCCoreFramework)
 
 var (
 	// RTCSlot is the room state event type that opens a room's call slot.

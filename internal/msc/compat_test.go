@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"crychic/internal/spec"
 )
 
 // vendorName matches the Matrix implementations whose behaviour Crychic
@@ -65,8 +67,8 @@ func TestCompatTags(t *testing.T) {
 				switch {
 				case p == nil:
 					t.Errorf("%s: compat(%s) names an MSC missing from internal/msc; register it", pos, ref)
-				case p.Status == Released && !p.Spec.GreaterThan(Floor):
-					t.Errorf("%s: compat(%s) works around %s, which every supported homeserver has (Floor %s); remove the workaround", pos, ref, p, Floor)
+				case p.Status == Released && !p.Spec.GreaterThan(spec.Floor):
+					t.Errorf("%s: compat(%s) works around %s, which every supported homeserver has (Floor %s); remove the workaround", pos, ref, p, spec.Floor)
 				}
 			}
 		}

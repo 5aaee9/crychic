@@ -3,9 +3,13 @@
 
 package msc
 
-import "maunium.net/go/mautrix"
+import (
+	"maunium.net/go/mautrix"
 
-var MSC4380 = register(Proposal{Number: 4380, Title: "Invite blocking", Status: Released, Spec: mautrix.SpecV118})
+	"crychic/internal/spec"
+)
+
+var MSC4380 = register(Proposal{Number: 4380, Title: "Invite blocking", Status: Released, Spec: mautrix.SpecV118}).amends(spec.InvitePermission)
 
 var InvitePermissionConfig = MSC4380.define(Name{Stable: "m.invite_permission_config", Write: WriteStable})
 

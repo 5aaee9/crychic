@@ -3,7 +3,9 @@
 
 package msc
 
-var MSC3890 = register(Proposal{Number: 3890, Title: "Remotely silence local notifications", Status: Open})
+import "crychic/internal/spec"
+
+var MSC3890 = register(Proposal{Number: 3890, Title: "Remotely silence local notifications", Status: Open}).amends(spec.PushNotifications)
 
 // LocalNotificationSettings prefixes the global account data type that
 // holds a device's notification switch; the device ID follows it.

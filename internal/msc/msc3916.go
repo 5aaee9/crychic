@@ -3,9 +3,13 @@
 
 package msc
 
-import "maunium.net/go/mautrix"
+import (
+	"maunium.net/go/mautrix"
 
-var MSC3916 = register(Proposal{Number: 3916, Title: "Authentication for media", Status: Released, Spec: mautrix.SpecV111})
+	"crychic/internal/spec"
+)
+
+var MSC3916 = register(Proposal{Number: 3916, Title: "Authentication for media", Status: Released, Spec: mautrix.SpecV111}).amends(spec.ContentRepository)
 
 // AuthenticatedMediaFeature is the versions flag of the authenticated
 // media endpoints under the client API.

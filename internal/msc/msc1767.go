@@ -3,7 +3,9 @@
 
 package msc
 
-var MSC1767 = register(Proposal{Number: 1767, Title: "Extensible event types & fallback in Matrix (v2)", Status: Accepted}).uses("MSC1767Message", "MSC1767Audio")
+import "crychic/internal/spec"
+
+var MSC1767 = register(Proposal{Number: 1767, Title: "Extensible event types & fallback in Matrix (v2)", Status: Accepted}).amends(spec.Events).uses("MSC1767Message", "MSC1767Audio")
 
 var (
 	// ExtensibleText is the content key of a list of text representations,

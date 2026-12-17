@@ -3,4 +3,6 @@
 
 package msc
 
-var MSC4293 = register(Proposal{Number: 4293, Title: "Redact on kick/ban", Status: Open}).uses("MSC4293RedactEvents")
+import "crychic/internal/spec"
+
+var MSC4293 = register(Proposal{Number: 4293, Title: "Redact on kick/ban", Status: Open}).amends(spec.RoomsRoomMembership).uses("MSC4293RedactEvents")

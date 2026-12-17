@@ -3,9 +3,13 @@
 
 package msc
 
-import "maunium.net/go/mautrix"
+import (
+	"maunium.net/go/mautrix"
 
-var MSC4133 = register(Proposal{Number: 4133, Title: "Extending User Profile API with Key:Value Pairs", Status: Released, Spec: mautrix.SpecV116})
+	"crychic/internal/spec"
+)
+
+var MSC4133 = register(Proposal{Number: 4133, Title: "Extending User Profile API with Key:Value Pairs", Status: Released, Spec: mautrix.SpecV116}).amends(spec.UserDataProfiles, spec.CapabilitiesMProfileFieldsCapability)
 
 // ProfileFieldsCapability is the capability that says which profile fields
 // the account may set.

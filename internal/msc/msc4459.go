@@ -3,7 +3,9 @@
 
 package msc
 
-var MSC4459 = register(Proposal{Number: 4459, Title: "Image pack references", Status: Open})
+import "crychic/internal/spec"
+
+var MSC4459 = register(Proposal{Number: 4459, Title: "Image pack references", Status: Open}).amends(spec.ImagePacks)
 
 // ImageSourcePacks is the content key mapping the MXC URIs an event uses to
 // the room image packs they come from.

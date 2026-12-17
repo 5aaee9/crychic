@@ -3,5 +3,7 @@
 
 package msc
 
-var MSC4391 = register(Proposal{Number: 4391, Title: "Simplified in-room bot commands", Status: Open}).
+import "crychic/internal/spec"
+
+var MSC4391 = register(Proposal{Number: 4391, Title: "Simplified in-room bot commands", Status: Open}).amends(spec.InstantMessaging).
 	uses("StateMSC4391BotCommand", "MSC4391BotCommandInput", "MSC4391BotCommand")

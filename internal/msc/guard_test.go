@@ -15,6 +15,8 @@ import (
 	"testing"
 
 	"maunium.net/go/mautrix"
+
+	"crychic/internal/spec"
 )
 
 // mscIdentifier matches proposal-prefixed identifiers such as
@@ -66,7 +68,8 @@ func namespacedIdentifiers(lit string) []string {
 	return idents
 }
 
-// sourceFile is a non-test Go file of the module outside this package.
+// sourceFile is a non-test Go file of the module outside this package and
+// internal/spec.
 type sourceFile struct {
 	rel  string
 	fset *token.FileSet
@@ -83,7 +86,7 @@ func moduleSources(t *testing.T) []sourceFile {
 		}
 		rel, _ := filepath.Rel(root, path)
 		if d.IsDir() {
-			if rel != "." && (strings.HasPrefix(d.Name(), ".") || rel == "refs" || rel == "result" || rel == filepath.Join("internal", "msc")) {
+			if rel != "." && (strings.HasPrefix(d.Name(), ".") || rel == "refs" || rel == "result" || rel == filepath.Join("internal", "msc") || rel == filepath.Join("internal", "spec")) {
 				return filepath.SkipDir
 			}
 			return nil
@@ -179,8 +182,8 @@ func TestSpecChecksAboveFloor(t *testing.T) {
 			if !ok || pkg.Name != "mautrix" || m == nil {
 				return true
 			}
-			if v := mautrix.MustParseSpecVersion("v1." + m[1]); !v.GreaterThan(Floor) {
-				t.Errorf("%s: every supported homeserver advertises %s (msc.Floor %s), so this check always passes; remove it", src.fset.Position(sel.Pos()), v, Floor)
+			if v := mautrix.MustParseSpecVersion("v1." + m[1]); !v.GreaterThan(spec.Floor) {
+				t.Errorf("%s: every supported homeserver advertises %s (spec.Floor %s), so this check always passes; remove it", src.fset.Position(sel.Pos()), v, spec.Floor)
 			}
 			return true
 		})

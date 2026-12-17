@@ -3,7 +3,9 @@
 
 package msc
 
-var MSC3245 = register(Proposal{Number: 3245, Title: "Voice messages (using extensible events)", Status: Open}).uses("MSC3245Voice")
+import "crychic/internal/spec"
+
+var MSC3245 = register(Proposal{Number: 3245, Title: "Voice messages (using extensible events)", Status: Open}).amends(spec.InstantMessaging).uses("MSC3245Voice")
 
 // Voice is the content key whose presence marks an m.audio message as a
 // voice message.

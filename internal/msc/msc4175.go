@@ -3,8 +3,12 @@
 
 package msc
 
-import "maunium.net/go/mautrix"
+import (
+	"maunium.net/go/mautrix"
 
-var MSC4175 = register(Proposal{Number: 4175, Title: "Profile field for user time zone", Status: Released, Spec: mautrix.SpecV116})
+	"crychic/internal/spec"
+)
+
+var MSC4175 = register(Proposal{Number: 4175, Title: "Profile field for user time zone", Status: Released, Spec: mautrix.SpecV116}).amends(spec.UserDataProfiles)
 
 var ProfileTimeZone = MSC4175.define(Name{Stable: "m.tz", Write: WriteStable})

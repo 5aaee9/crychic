@@ -3,6 +3,10 @@
 
 package msc
 
-import "maunium.net/go/mautrix"
+import (
+	"maunium.net/go/mautrix"
 
-var MSC4313 = register(Proposal{Number: 4313, Title: "Require HTML `<ol>` `start` Attribute support", Status: Released, Spec: mautrix.SpecV118})
+	"crychic/internal/spec"
+)
+
+var MSC4313 = register(Proposal{Number: 4313, Title: "Require HTML `<ol>` `start` Attribute support", Status: Released, Spec: mautrix.SpecV118}).amends(spec.InstantMessaging)

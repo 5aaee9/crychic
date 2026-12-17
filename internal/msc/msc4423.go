@@ -3,6 +3,10 @@
 
 package msc
 
-import "maunium.net/go/mautrix"
+import (
+	"maunium.net/go/mautrix"
 
-var MSC4423 = register(Proposal{Number: 4423, Title: "Undefine order of room directory", Status: Released, Spec: mautrix.SpecV119})
+	"crychic/internal/spec"
+)
+
+var MSC4423 = register(Proposal{Number: 4423, Title: "Undefine order of room directory", Status: Released, Spec: mautrix.SpecV119}).amends(spec.RoomsPublishedRoomDirectory)

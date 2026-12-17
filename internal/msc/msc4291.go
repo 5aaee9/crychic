@@ -3,6 +3,10 @@
 
 package msc
 
-import "maunium.net/go/mautrix"
+import (
+	"maunium.net/go/mautrix"
 
-var MSC4291 = register(Proposal{Number: 4291, Title: "Room IDs as hashes of the create event", Status: Released, Spec: mautrix.SpecV116})
+	"crychic/internal/spec"
+)
+
+var MSC4291 = register(Proposal{Number: 4291, Title: "Room IDs as hashes of the create event", Status: Released, Spec: mautrix.SpecV116}).amends(spec.RoomV12ClientConsiderations)

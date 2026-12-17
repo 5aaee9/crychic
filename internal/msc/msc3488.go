@@ -3,7 +3,9 @@
 
 package msc
 
-var MSC3488 = register(Proposal{Number: 3488, Title: "Extending events with location data", Status: Open})
+import "crychic/internal/spec"
+
+var MSC3488 = register(Proposal{Number: 3488, Title: "Extending events with location data", Status: Open}).amends(spec.InstantMessaging)
 
 var (
 	// Location is the content block of a shared location.

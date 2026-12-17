@@ -3,4 +3,6 @@
 
 package msc
 
-var MSC2346 = register(Proposal{Number: 2346, Title: "Bridge information state event", Status: Open}).uses("StateHalfShotBridge")
+import "crychic/internal/spec"
+
+var MSC2346 = register(Proposal{Number: 2346, Title: "Bridge information state event", Status: Open}).amends(spec.Rooms).uses("StateHalfShotBridge")

@@ -3,10 +3,10 @@
 
 package msc
 
-import "maunium.net/go/mautrix"
+import (
+	"maunium.net/go/mautrix"
 
-var MSC2191 = register(Proposal{Number: 2191, Title: "Markup for mathematical messages", Status: Released, Spec: mautrix.SpecV111})
+	"crychic/internal/spec"
+)
 
-// MathsFormats advertises the math formatting feature derived from HTML
-// in message bodies.
-var MathsFormats = MSC2191.define(Name{Stable: "math", Write: WriteNone})
+var MSC2191 = register(Proposal{Number: 2191, Title: "Markup for mathematical messages", Status: Released, Spec: mautrix.SpecV111}).amends(spec.InstantMessaging)

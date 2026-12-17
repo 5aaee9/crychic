@@ -3,4 +3,6 @@
 
 package msc
 
-var MSC4385 = register(Proposal{Number: 4385, Title: "Pushing secrets to other devices", Status: Open}).uses("PushSecretToDevice", "SecretPushEventContent")
+import "crychic/internal/spec"
+
+var MSC4385 = register(Proposal{Number: 4385, Title: "Pushing secrets to other devices", Status: Open}).amends(spec.SecretsSharing).uses("PushSecretToDevice", "SecretPushEventContent")

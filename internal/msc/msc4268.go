@@ -3,8 +3,12 @@
 
 package msc
 
-import "maunium.net/go/mautrix"
+import (
+	"maunium.net/go/mautrix"
 
-var MSC4268 = register(Proposal{Number: 4268, Title: "Sharing room keys for past messages", Status: Released, Spec: mautrix.SpecV119}).uses(
+	"crychic/internal/spec"
+)
+
+var MSC4268 = register(Proposal{Number: 4268, Title: "Sharing room keys for past messages", Status: Released, Spec: mautrix.SpecV119}).amends(spec.E2EESharingKeysBetweenUsers).uses(
 	"KeySourceBundle", "SharedHistory", "RoomKeyBundle", "OnRoomKeyBundle", "RoomKeyBundleEventContent", "DownloadRoomKeyBundle", "ImportRoomKeyBundleFrom", "SendRoomKeyBundle", "ErrNoEligibleBundleDevices",
 )

@@ -3,7 +3,11 @@
 
 package msc
 
-import "maunium.net/go/mautrix"
+import (
+	"maunium.net/go/mautrix"
 
-var MSC3266 = register(Proposal{Number: 3266, Title: "Room summary API", Status: Released, Spec: mautrix.SpecV115}).
+	"crychic/internal/spec"
+)
+
+var MSC3266 = register(Proposal{Number: 3266, Title: "Room summary API", Status: Released, Spec: mautrix.SpecV115}).amends(spec.RoomsRoomSummaries).
 	uses("UnstableEncryption", "UnstableRoomVersion", "UnstableRoomVersionOld")

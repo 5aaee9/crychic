@@ -40,7 +40,7 @@ import (
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/hicli/slidingsync"
-	"crychic/internal/msc"
+	"crychic/internal/spec"
 )
 
 type HiClient struct {
@@ -409,7 +409,7 @@ func (h *HiClient) Start(ctx context.Context) error {
 
 var ErrFailedToCheckServerVersions = errors.New("failed to check server versions")
 var ErrOutdatedServer = errors.New("homeserver is outdated")
-var MinimumSpecVersion = msc.Floor
+var MinimumSpecVersion = spec.Floor
 
 func (h *HiClient) CheckServerVersions(ctx context.Context) error {
 	if h.Client.SpecVersions != nil {

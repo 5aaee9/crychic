@@ -3,6 +3,10 @@
 
 package msc
 
-import "maunium.net/go/mautrix"
+import (
+	"maunium.net/go/mautrix"
 
-var MSC3970 = register(Proposal{Number: 3970, Title: "Scope transaction IDs to devices", Status: Released, Spec: mautrix.SpecV17})
+	"crychic/internal/spec"
+)
+
+var MSC3970 = register(Proposal{Number: 3970, Title: "Scope transaction IDs to devices", Status: Released, Spec: mautrix.SpecV17}).amends(spec.APIStandardsTransactionIdentifiers)

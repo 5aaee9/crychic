@@ -3,9 +3,13 @@
 
 package msc
 
-import "maunium.net/go/mautrix"
+import (
+	"maunium.net/go/mautrix"
 
-var MSC4140 = register(Proposal{Number: 4140, Title: "Cancellable delayed events", Status: Unreleased}).uses("UnstableDelay", "UnstableDelayID")
+	"crychic/internal/spec"
+)
+
+var MSC4140 = register(Proposal{Number: 4140, Title: "Cancellable delayed events", Status: Unreleased}).amends(spec.DelayedEvents).uses("UnstableDelay", "UnstableDelayID")
 
 const delayedEventsPrefix = "org.matrix.msc4140"
 

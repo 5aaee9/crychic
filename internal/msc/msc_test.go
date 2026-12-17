@@ -6,6 +6,8 @@ package msc
 import (
 	"slices"
 	"testing"
+
+	"crychic/internal/spec"
 )
 
 func TestNameForms(t *testing.T) {
@@ -77,21 +79,21 @@ func TestNameForms(t *testing.T) {
 
 func TestFloorLeavesNoFallbacks(t *testing.T) {
 	for _, p := range All() {
-		if p.Status != Released || p.Spec.GreaterThan(Floor) {
+		if p.Status != Released || p.Spec.GreaterThan(spec.Floor) {
 			continue
 		}
 		for _, n := range p.names {
 			if n.Unstable != "" && n.Keep == "" {
-				t.Errorf("%s is in %s, which every supported homeserver has (Floor %s): remove the unstable form %q and the code that falls back to it, or set Keep to why other implementations still need it", p, p.Spec, Floor, n.Unstable)
+				t.Errorf("%s is in %s, which every supported homeserver has (Floor %s): remove the unstable form %q and the code that falls back to it, or set Keep to why other implementations still need it", p, p.Spec, spec.Floor, n.Unstable)
 			}
 		}
 		for _, name := range p.mautrix {
 			if markedMautrixName.MatchString(name) {
-				t.Errorf("%s is in %s, which every supported homeserver has (Floor %s): move off mautrix's %s and remove the fallback", p, p.Spec, Floor, name)
+				t.Errorf("%s is in %s, which every supported homeserver has (Floor %s): move off mautrix's %s and remove the fallback", p, p.Spec, spec.Floor, name)
 			}
 		}
 		for _, f := range p.features {
-			t.Errorf("%s is in %s, which every supported homeserver has (Floor %s): remove the /versions check for %q", p, p.Spec, Floor, f.UnstableFlag)
+			t.Errorf("%s is in %s, which every supported homeserver has (Floor %s): remove the /versions check for %q", p, p.Spec, spec.Floor, f.UnstableFlag)
 		}
 	}
 }
@@ -108,6 +110,14 @@ func TestProposals(t *testing.T) {
 		}
 		if released := p.Status == Released; released == p.Spec.IsEmpty() {
 			t.Errorf("%s: status %d with spec %q", p, p.Status, p.Spec)
+		}
+		if len(p.amended) == 0 {
+			t.Errorf("%s: name the spec sections it amends with amends", p)
+		}
+		for _, s := range p.amended {
+			if p.Status == Released && s.Since.GreaterThan(p.Spec) {
+				t.Errorf("%s is in %s, but the section %q it amends came in %s", p, p.Spec, s.Title, s.Since)
+			}
 		}
 	}
 }

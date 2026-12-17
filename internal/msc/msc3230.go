@@ -3,9 +3,13 @@
 
 package msc
 
-import "maunium.net/go/mautrix/event"
+import (
+	"maunium.net/go/mautrix/event"
 
-var MSC3230 = register(Proposal{Number: 3230, Title: "Spaces top level order", Status: Open})
+	"crychic/internal/spec"
+)
+
+var MSC3230 = register(Proposal{Number: 3230, Title: "Spaces top level order", Status: Open}).amends(spec.Spaces)
 
 // SpaceOrder is the room account data type that orders top-level spaces.
 var SpaceOrder = MSC3230.define(Name{Stable: "m.space_order", Unstable: event.AccountDataSpaceOrder.Type, Write: WriteUnstable})
