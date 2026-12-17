@@ -35,13 +35,19 @@ const (
 // them off, and encrypted rooms are opted in separately because the server
 // would learn links it otherwise cannot read.
 func (s *Service) URLPreviewsAllowed(roomID id.RoomID) bool {
-	var encrypted bool
-	if s.store != nil {
-		s.store.WithRLock(func(st *state.Store) {
-			if r := st.Rooms[roomID]; r != nil {
-				encrypted = r.IsEncrypted
-			}
-		})
+	// An unjoined preview has no trusted local encryption state. Never
+	// send its links to the server, even before the summary arrives.
+	if s.store == nil {
+		return false
+	}
+	var known, encrypted bool
+	s.store.WithRLock(func(st *state.Store) {
+		if r := st.TimelineRoomLocked(roomID); r != nil {
+			known, encrypted = true, r.IsEncrypted
+		}
+	})
+	if !known {
+		return false
 	}
 	var prefs config.AccountPreferences
 	if s.prefs != nil {

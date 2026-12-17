@@ -144,6 +144,19 @@ func TestParseBundledLinkPreviewEncryptedImage(t *testing.T) {
 	}
 }
 
+func TestURLPreviewRequiresKnownEncryptionState(t *testing.T) {
+	st := state.NewStore()
+	svc := &Service{store: st, serverCaps: defaultServerCapabilities()}
+	st.Rooms["!joined:test"] = &state.Room{}
+	st.LeftRooms["!left:test"] = &state.LeftRoom{Room: state.Room{IsEncrypted: true}}
+	if svc.URLPreviewsAllowed("!preview:test") || svc.URLPreviewsAllowed("!left:test") {
+		t.Fatal("must not send URLs from unknown or encrypted rooms")
+	}
+	if !svc.URLPreviewsAllowed("!joined:test") {
+		t.Fatal("expected previews for a known unencrypted room")
+	}
+}
+
 func TestURLPreviewsAllowed(t *testing.T) {
 	on := ServerCapabilities{PreviewURLEnabled: true}
 	tests := []struct {
