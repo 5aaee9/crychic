@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/event"
@@ -284,5 +285,122 @@ func TestRoomDetailsGuestAccessToggle(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		return len(saved) == 2 && saved[1] == event.GuestAccessForbidden
+	})
+}
+
+func TestRoomDetailsRichTopicMSC3765(t *testing.T) {
+	// Verify MSC3765 heading and list flattening produces plain paragraphs.
+	doc := normalizeTopicDocument(textview.ParseHTML(`<h1>Big</h1><ul><li>One</li><li>Two</li></ul><p>All about <b>pizza</b> | <a href="https://recipes.pizza.net">Recipes</a></p>`))
+	for _, blk := range doc.Blocks {
+		switch blk.(type) {
+		case textview.Heading, textview.List:
+			t.Fatalf("expected heading/list to be flattened, got %T", blk)
+		}
+	}
+
+	room := id.RoomID("!richtopic:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@alice:example.org"
+		s.Account.DisplayName = "Alice"
+		s.Account.SyncStatus = "ok"
+		s.Rooms[room] = &state.Room{
+			ID:        room,
+			Name:      "Pizza",
+			Abbr:      "P",
+			Topic:     "All about **pizza** | [Recipes](https://recipes.pizza.net)",
+			TopicHTML: `All about <b>pizza</b> | <a href="https://recipes.pizza.net">Recipes</a>`,
+		}
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom(room)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700))
+	app.Advance(0)
+
+	// Chat header subtitle strips HTML instead of showing raw Markdown.
+	app.Find("text:All about pizza | Recipes")
+
+	a.postToRoot(func(*core.Scope) {
+		a.detailsData.Set(&matrix.RoomDetails{
+			ID:        room,
+			Name:      "Pizza",
+			Abbr:      "P",
+			Topic:     "All about **pizza** | [Recipes](https://recipes.pizza.net)",
+			TopicHTML: `All about <b>pizza</b> | <a href="https://recipes.pizza.net">Recipes</a>`,
+		})
+		a.detailsRoom.Set(room)
+	})
+	app.Settle()
+
+	app.Find("id:details-topic")
+	app.Find("role:dialog Details >> text:Recipes")
+}
+
+func TestRoomSettingsMultilineTopicEditAndClear(t *testing.T) {
+	room := id.RoomID("!multiline:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@alice:example.org"
+		s.Account.DisplayName = "Alice"
+		s.Account.SyncStatus = "ok"
+		s.Rooms[room] = &state.Room{ID: room, Name: "Lounge", Abbr: "L", Topic: "Line 1"}
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	var mu sync.Mutex
+	var savedTopics []string
+	a.roomSettingsHooks = &roomSettingsTestHooks{
+		caps: func(id.RoomID) matrix.RoomSettingsCaps {
+			return matrix.RoomSettingsCaps{CanEditTopic: true}
+		},
+		setRoomTopic: func(_ context.Context, _ id.RoomID, topic string) error {
+			mu.Lock()
+			savedTopics = append(savedTopics, topic)
+			mu.Unlock()
+			preview := matrix.RoomTopicFromInput(topic)
+			st.WithLock(func(s *state.Store) {
+				if r := s.Rooms[room]; r != nil {
+					r.Topic = preview.Plain
+					r.TopicHTML = preview.HTML
+				}
+			})
+			return nil
+		},
+	}
+
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700))
+	app.Advance(0)
+
+	a.postToRoot(func(*core.Scope) {
+		a.detailsData.Set(&matrix.RoomDetails{ID: room, Name: "Lounge", Abbr: "L", Topic: "Line 1"})
+		a.detailsRoom.Set(room)
+	})
+	app.Settle()
+
+	app.Press("role:dialog Details >> label:Edit Room")
+	app.Settle()
+
+	app.Find("id:room-settings-topic-input")
+	app.Type("id:room-settings-topic-input", "\nLine 2")
+	app.Settle()
+
+	app.Press("id:room-settings-save-topic")
+	waitUntil(t, app, "multiline topic saved", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(savedTopics) == 1 && savedTopics[0] == "Line 1\nLine 2"
+	})
+
+	// Clear button clears the saved topic.
+	app.Press("id:room-settings-clear-topic")
+	waitUntil(t, app, "topic cleared", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return len(savedTopics) == 2 && savedTopics[1] == ""
 	})
 }

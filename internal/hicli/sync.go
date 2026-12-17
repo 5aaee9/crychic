@@ -1797,7 +1797,16 @@ func processImportantEvent(
 	case event.StateTopic:
 		content, ok := evt.Content.Parsed.(*event.TopicEventContent)
 		if ok {
-			updatedRoom.Topic = &content.Topic
+			topic := content.Topic
+			if topic == "" && content.ExtensibleTopic != nil {
+				for _, rep := range content.ExtensibleTopic.Text {
+					if (rep.MimeType == "" || rep.MimeType == "text/plain") && rep.Body != "" {
+						topic = rep.Body
+						break
+					}
+				}
+			}
+			updatedRoom.Topic = &topic
 		}
 	case event.StateBridge, event.StateHalfShotBridge:
 		updatedRoom.Bridge, _ = evt.Content.Parsed.(*event.BridgeEventContent)

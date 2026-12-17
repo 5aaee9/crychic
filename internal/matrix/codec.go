@@ -237,6 +237,9 @@ func (s *Service) convertRoom(r *database.Room, prev *state.Room) *state.Room {
 	out.Abbr = state.AbbrFor(out.Name)
 	if r.Topic != nil {
 		out.Topic = *r.Topic
+		if prev != nil && prev.Topic == out.Topic {
+			out.TopicHTML = prev.TopicHTML
+		}
 	}
 	if r.Avatar != nil && !r.Avatar.IsEmpty() {
 		out.AvatarMXC = r.Avatar.CUString()
@@ -498,7 +501,7 @@ func (s eventDecoder) convertStateEvent(ev *database.Event) *state.Message {
 			value = name
 		}
 	case event.StateTopic.Type:
-		topic := strings.TrimSpace(gjson.GetBytes(raw, "topic").Str)
+		topic := ParseRoomTopic(raw).Plain
 		if topic == "" {
 			kind = state.StatusTopicRemoved
 		} else {

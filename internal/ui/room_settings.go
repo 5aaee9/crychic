@@ -202,11 +202,16 @@ func (a *App) buildRoomSettingsSections(
 	}
 
 	hasTopicChanges := func() bool {
-		return caps.CanEditTopic && strings.TrimSpace(topicInput.Get()) != savedTopic.Get()
+		return caps.CanEditTopic && strings.TrimSpace(topicInput.Get()) != strings.TrimSpace(savedTopic.Get())
 	}
 
-	saveTopic := func() {
-		if savingTopic.Get() || !hasTopicChanges() {
+	saveTopicValue := func(raw string) {
+		if savingTopic.Get() || !caps.CanEditTopic {
+			return
+		}
+		newTopic := strings.TrimSpace(raw)
+		if newTopic == strings.TrimSpace(savedTopic.Get()) {
+			topicInput.Set(newTopic)
 			return
 		}
 		var setTopicFn func(context.Context, id.RoomID, string) error
@@ -218,7 +223,6 @@ func (a *App) buildRoomSettingsSections(
 		if setTopicFn == nil {
 			return
 		}
-		newTopic := strings.TrimSpace(topicInput.Get())
 		savingTopic.Set(true)
 		go func() {
 			err := setTopicFn(context.Background(), rid, newTopic)
@@ -228,13 +232,18 @@ func (a *App) buildRoomSettingsSections(
 					a.showErrorToast(err, locales.RoomSettingsSaveFailed(cx, formatMatrixError(locales.For(cx), err)))
 					return
 				}
+				preview := matrix.RoomTopicFromInput(newTopic)
 				savedTopic.Set(newTopic)
 				topicInput.Set(newTopic)
-				d.Topic = newTopic
+				d.Topic = preview.Plain
+				d.TopicHTML = preview.HTML
 				a.showToast(locales.RoomSettingsSaved(cx))
 			})
 		}()
 	}
+
+	saveTopic := func() { saveTopicValue(topicInput.Get()) }
+	clearTopic := func() { saveTopicValue("") }
 
 	pickAvatar := func() {
 		if uploadingAvatar.Get() || a.matrix == nil {
@@ -415,18 +424,110 @@ func (a *App) buildRoomSettingsSections(
 		))
 	}
 	if caps.CanEditTopic {
-		res.editRows = append(res.editRows, a.adwEntryRowWithSuffixFunc(
-			cx,
-			func() string { return locales.RoomSettingsTopicLabel(cx) },
-			func() string {
-				if isSpace {
-					return locales.RoomSettingsSpaceTopicPlaceholder(cx)
+		topicInputRef := new(core.Ref)
+		res.editRows = append(res.editRows, core.View{
+			NoFocus: true,
+			OnPress: func(core.PressEvent) { topicInputRef.Focus() },
+			StyleFunc: func() core.Style {
+				return core.Style{
+					Padding: core.Edges{Left: 14, Right: 10, Top: 8, Bottom: 8},
+					Gap:     4,
+					Hover:   &core.Style{Background: a.roles().Hover},
 				}
-				return locales.RoomSettingsRoomTopicPlaceholder(cx)
 			},
-			topicInput, false, saveTopic,
-			a.adwEntrySaveSuffix("room-settings-save-topic", hasTopicChanges, savingTopic.Get, saveTopic),
-		))
+			Children: []core.Node{
+				core.Text{
+					ContentFunc: func() string { return locales.RoomSettingsTopicLabel(cx) },
+					MaxLines:    1,
+					StyleFunc: func() core.Style {
+						return core.Style{
+							FontSize:   11.5,
+							FontWeight: core.FontWeightMedium,
+							Color:      a.roles().TextMuted,
+						}
+					},
+				},
+				core.View{
+					Style: core.Style{
+						Direction:  core.Row,
+						AlignItems: core.AlignCenter,
+						Gap:        8,
+					},
+					Children: []core.Node{
+						core.Input{
+							Ref:            topicInputRef,
+							TestID:         "room-settings-topic-input",
+							Value:          topicInput.Get,
+							Multiline:      true,
+							SubmitBehavior: core.SubmitBehaviorNewline,
+							PlaceholderFunc: func() string {
+								if isSpace {
+									return locales.RoomSettingsSpaceTopicPlaceholder(cx)
+								}
+								return locales.RoomSettingsRoomTopicPlaceholder(cx)
+							},
+							OnChange: topicInput.Set,
+							StyleFunc: func() core.Style {
+								return core.Style{
+									FlexGrow:   1,
+									FlexShrink: core.Shrink(1),
+									FlexBasis:  core.Pt(0),
+									MinWidth:   core.Pt(0),
+									MinHeight:  core.Pt(42),
+									MaxHeight:  core.Pt(112),
+									FontSize:   13.5,
+									LineHeight: 19,
+									Color:      a.roles().Text,
+								}
+							},
+						},
+						core.Show{
+							When: savingTopic.Get,
+							Then: func(cx *core.Scope) core.Node {
+								return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }})
+							},
+							Else: func(cx *core.Scope) core.Node {
+								return core.View{
+									Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2, FlexShrink: core.NoShrink},
+									Children: []core.Node{
+										core.Show{
+											When: hasTopicChanges,
+											Then: func(cx *core.Scope) core.Node {
+												return withTestID(
+													a.adwIconButtonFunc(
+														cx,
+														lucide.Check,
+														func() string { return locales.DetailsSaveChanges(cx) },
+														nil,
+														saveTopic,
+													),
+													"room-settings-save-topic",
+												)
+											},
+										},
+										core.Show{
+											When: func() bool { return strings.TrimSpace(savedTopic.Get()) != "" },
+											Then: func(cx *core.Scope) core.Node {
+												return withTestID(
+													a.adwIconButtonFunc(
+														cx,
+														lucide.X,
+														func() string { return locales.CommonClear(cx) },
+														nil,
+														clearTopic,
+													),
+													"room-settings-clear-topic",
+												)
+											},
+										},
+									},
+								}
+							},
+						},
+					},
+				},
+			},
+		})
 	}
 	// 2. Editable Who Can Join segmented exclusive toggle group (replaces read-only Who Can Join)
 	if caps.CanEditJoinRule {

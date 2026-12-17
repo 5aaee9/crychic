@@ -125,20 +125,21 @@ func (s *Service) SetRoomName(ctx context.Context, roomID id.RoomID, name string
 	return nil
 }
 
-// SetRoomTopic updates a room's m.room.topic state event.
+// SetRoomTopic updates a room's m.room.topic state event (including MSC3765
+// rich text when the topic contains Markdown formatting).
 func (s *Service) SetRoomTopic(ctx context.Context, roomID id.RoomID, topic string) error {
 	if s.client == nil || s.client.Client == nil || roomID == "" {
 		return ErrClientUnavailable
 	}
-	trimmed := strings.TrimSpace(topic)
-	if _, err := s.client.Client.SendStateEvent(ctx, roomID, event.StateTopic, "", &event.TopicEventContent{
-		Topic: trimmed,
-	}); err != nil {
+	content := BuildTopicEventContent(topic)
+	if _, err := s.client.Client.SendStateEvent(ctx, roomID, event.StateTopic, "", content); err != nil {
 		return err
 	}
+	preview := RoomTopicFromInput(topic)
 	s.store.WithLock(func(st *state.Store) {
 		if r := st.Rooms[roomID]; r != nil {
-			r.Topic = trimmed
+			r.Topic = preview.Plain
+			r.TopicHTML = preview.HTML
 		}
 	})
 	s.notify()

@@ -179,10 +179,52 @@ func clamp01(v float32) float32 {
 	return v
 }
 
-// detailsTopic renders a room or space topic under the details header, with
-// Markdown and links as in messages.
+// normalizeTopicBlocks flattens headings and lists into regular paragraphs per
+// MSC3765 so room topics stay compact and cannot abuse oversized formatting.
+func normalizeTopicBlocks(blocks []textview.Block) []textview.Block {
+	if len(blocks) == 0 {
+		return blocks
+	}
+	out := make([]textview.Block, 0, len(blocks))
+	for _, blk := range blocks {
+		switch b := blk.(type) {
+		case textview.Heading:
+			out = append(out, textview.Paragraph{Content: b.Content})
+		case textview.List:
+			for _, item := range b.Items {
+				out = append(out, normalizeTopicBlocks(item.Children)...)
+			}
+		case textview.Blockquote:
+			b.Children = normalizeTopicBlocks(b.Children)
+			out = append(out, b)
+		default:
+			out = append(out, blk)
+		}
+	}
+	return out
+}
+
+func normalizeTopicDocument(doc textview.Document) textview.Document {
+	doc.Blocks = normalizeTopicBlocks(doc.Blocks)
+	return doc
+}
+
+// detailsTopic renders a plain or Markdown room or space topic under the
+// details header, with links and pills as in messages.
 func (a *App) detailsTopic(cx *core.Scope, topic string) core.Node {
-	doc := rewriteDocumentLinks(textview.ParseWith(topic, textview.Options{NoHTML: true}))
+	return a.detailsRichTopic(cx, matrix.RoomTopic{Plain: topic})
+}
+
+// detailsRichTopic renders an MSC3765 room or space topic (preferring its HTML
+// representation when present, falling back to Markdown/plain text).
+func (a *App) detailsRichTopic(cx *core.Scope, topic matrix.RoomTopic) core.Node {
+	p := a.roles()
+	var doc textview.Document
+	if strings.TrimSpace(topic.HTML) != "" {
+		doc = readableDocumentColors(rewriteDocumentLinks(normalizeTopicDocument(textview.ParseHTML(topic.HTML))), p.View, p.Text)
+	} else {
+		doc = rewriteDocumentLinks(normalizeTopicDocument(textview.ParseWith(topic.Plain, textview.Options{NoHTML: true})))
+	}
 	hoveredLink := core.NewSignal(cx, "")
 	return a.adwLinkContextMenu(cx, textview.TextView{
 		Document: doc,
@@ -249,17 +291,29 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 	}
 
 	// liveTopic follows topic changes, including the user's own edits.
-	liveTopic := func(d *matrix.RoomDetails) string {
-		topic := d.Topic
+	liveTopic := func(d *matrix.RoomDetails) matrix.RoomTopic {
+		out := matrix.RoomTopic{
+			Plain: strings.TrimSpace(d.Topic),
+			HTML:  strings.TrimSpace(d.TopicHTML),
+		}
 		if !d.Unjoined && d.ID != "" && a.store != nil {
 			_ = a.rev.Get()
 			a.store.WithRLock(func(st *state.Store) {
-				if r := st.TimelineRoomLocked(d.ID); r != nil && r.Topic != "" {
-					topic = r.Topic
+				if r := st.TimelineRoomLocked(d.ID); r != nil {
+					storePlain := strings.TrimSpace(r.Topic)
+					storeHTML := strings.TrimSpace(r.TopicHTML)
+					if storePlain != "" || storeHTML != "" {
+						if storePlain != out.Plain {
+							out.Plain = storePlain
+							out.HTML = storeHTML
+						} else if storeHTML != "" {
+							out.HTML = storeHTML
+						}
+					}
 				}
 			})
 		}
-		return strings.TrimSpace(topic)
+		return out
 	}
 
 	cx.Effect(func() {
@@ -529,14 +583,14 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 					stats = append(stats, locales.MembersCount(cx, d.JoinedMembers))
 				}
 
-				topic := core.NewMemo(cx, func() string { return liveTopic(d) })
+				topic := core.NewMemo(cx, func() matrix.RoomTopic { return liveTopic(d) })
 				heroMeta := []core.Node{
 					a.adwProfileName(func() string { name, _, _ := liveIdentity(d); return name }),
 					primarySub,
 					// The topic reads as the room's bio, above its members.
 					core.Dynamic(func(cx *core.Scope) core.Node {
-						if t := topic.Get(); t != "" {
-							return a.profileAbout(cx, "details-topic", a.detailsTopic(cx, t))
+						if t := topic.Get(); !t.Empty() {
+							return a.profileAbout(cx, "details-topic", a.detailsRichTopic(cx, t))
 						}
 						return nil
 					}),

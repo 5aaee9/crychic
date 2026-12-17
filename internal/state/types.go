@@ -112,6 +112,7 @@ type Room struct {
 	Name           string
 	Abbr           string
 	Topic          string
+	TopicHTML      string
 	AvatarMXC      id.ContentURIString
 	DMUserID       id.UserID
 	IsSpace        bool

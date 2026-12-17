@@ -251,7 +251,50 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 											},
 										},
 										a.adwEntryRowFunc(cx, func() string { return locales.RoomSettingsNameLabel(cx) }, nil, name, false, submit),
-										a.adwEntryRowFunc(cx, func() string { return locales.RoomSettingsTopicLabel(cx) }, nil, topic, false, submit),
+										func() core.Node {
+											topicRef := new(core.Ref)
+											return core.View{
+												NoFocus: true,
+												OnPress: func(core.PressEvent) { topicRef.Focus() },
+												StyleFunc: func() core.Style {
+													return core.Style{
+														Padding: core.Edges{Left: 14, Right: 14, Top: 8, Bottom: 8},
+														Gap:     4,
+														Hover:   &core.Style{Background: a.roles().Hover},
+													}
+												},
+												Children: []core.Node{
+													core.Text{
+														ContentFunc: func() string { return locales.RoomSettingsTopicLabel(cx) },
+														MaxLines:    1,
+														StyleFunc: func() core.Style {
+															return core.Style{
+																FontSize:   11.5,
+																FontWeight: core.FontWeightMedium,
+																Color:      a.roles().TextMuted,
+															}
+														},
+													},
+													core.Input{
+														Ref:            topicRef,
+														Value:          topic.Get,
+														Multiline:      true,
+														SubmitBehavior: core.SubmitBehaviorNewline,
+														OnChange:       topic.Set,
+														StyleFunc: func() core.Style {
+															return core.Style{
+																MinWidth:   core.Pt(0),
+																MinHeight:  core.Pt(42),
+																MaxHeight:  core.Pt(96),
+																FontSize:   13.5,
+																LineHeight: 19,
+																Color:      a.roles().Text,
+															}
+														},
+													},
+												},
+											}
+										}(),
 										a.adwSwitchRowFunc(cx, func() string { return locales.CreateRoomPublic(cx) }, func() string {
 											if parent() == "" {
 												return ""

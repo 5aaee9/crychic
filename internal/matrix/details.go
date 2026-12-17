@@ -32,6 +32,7 @@ type RoomDetails struct {
 	Name      string
 	Abbr      string
 	Topic     string
+	TopicHTML string
 	AvatarMXC id.ContentURIString
 	// BannerMXC is the MSC4221 banner of a joined room or space.
 	BannerMXC  id.ContentURIString
@@ -128,6 +129,7 @@ func (s *Service) GetRoomDetails(ctx context.Context, roomID id.RoomID) *RoomDet
 			d.Name = r.Name
 			d.Abbr = r.Abbr
 			d.Topic = r.Topic
+			d.TopicHTML = r.TopicHTML
 			d.AvatarMXC = r.AvatarMXC
 			d.CanonicalAlias = r.CanonicalAlias
 			d.ColorIndex = r.ColorIndex
@@ -266,10 +268,13 @@ func (s *Service) GetRoomDetails(ctx context.Context, roomID id.RoomID) *RoomDet
 					}
 				}
 			case event.StateTopic.Type:
-				if !hasStoreRoom {
-					var c event.TopicEventContent
-					if json.Unmarshal(evt.Content, &c) == nil && c.Topic != "" {
-						d.Topic = c.Topic
+				if evt.StateKey == nil || *evt.StateKey == "" {
+					parsed := ParseRoomTopic(evt.Content)
+					if (!hasStoreRoom || d.Topic == "") && parsed.Plain != "" {
+						d.Topic = parsed.Plain
+					}
+					if parsed.HTML != "" && d.TopicHTML == "" {
+						d.TopicHTML = parsed.HTML
 					}
 				}
 			case event.StateJoinRules.Type:

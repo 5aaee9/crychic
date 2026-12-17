@@ -272,11 +272,17 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 						},
 					},
 					core.Show{
-						When: func() bool { return formatRoomSubtitle(currentRoom().Topic) != "" },
+						When: func() bool {
+							r := currentRoom()
+							return formatRoomSubtitle(matrix.TopicSubtitle(r.Topic, r.TopicHTML)) != ""
+						},
 						Then: func(cx *core.Scope) core.Node {
 							return core.Text{
-								ContentFunc: func() string { return formatRoomSubtitle(currentRoom().Topic) },
-								MaxLines:    1,
+								ContentFunc: func() string {
+									r := currentRoom()
+									return formatRoomSubtitle(matrix.TopicSubtitle(r.Topic, r.TopicHTML))
+								},
+								MaxLines: 1,
 								StyleFunc: func() core.Style {
 									return core.Style{FontSize: headerSubSize, Color: a.roles().TextMuted}
 								},

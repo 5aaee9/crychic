@@ -135,7 +135,7 @@ func convertInvite(ir *database.InvitedRoom, self id.UserID) state.Invite {
 		case event.StateCanonicalAlias.Type:
 			inv.CanonicalAlias = id.RoomAlias(gjson.GetBytes(raw, "alias").Str)
 		case event.StateTopic.Type:
-			inv.Topic = gjson.GetBytes(raw, "topic").Str
+			inv.Topic = ParseRoomTopic(raw).Plain
 		case event.StateRoomAvatar.Type:
 			inv.AvatarMXC = id.ContentURIString(gjson.GetBytes(raw, "url").Str)
 		case event.StateEncryption.Type:
