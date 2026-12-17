@@ -322,6 +322,7 @@ func newHicliTestService(t *testing.T, hs http.Handler) *Service {
 	if err != nil {
 		t.Fatalf("new client: %v", err)
 	}
+	cli.Syncer = svc.client.Client.Syncer
 	svc.client.Client = cli
 	svc.client.Account = &database.Account{UserID: inviteSelf}
 	return svc

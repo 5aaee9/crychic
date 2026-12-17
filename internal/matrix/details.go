@@ -221,7 +221,9 @@ func (s *Service) GetRoomDetails(ctx context.Context, roomID id.RoomID) *RoomDet
 			}
 			switch evt.Type {
 			case msc.RoomBanner.Stable, msc.RoomBanner.Unstable:
-				banners[evt.Type] = roomBannerFromContent(evt.Content)
+				if evt.StateKey != nil && *evt.StateKey == "" {
+					banners[evt.Type] = roomBannerFromContent(evt.Content)
+				}
 			case event.StateCreate.Type:
 				var c event.CreateEventContent
 				if json.Unmarshal(evt.Content, &c) == nil {
