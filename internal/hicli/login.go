@@ -190,6 +190,9 @@ func (h *HiClient) CompleteGuestUpgrade(ctx context.Context, resp *mautrix.RespR
 	if resp == nil || resp.UserID == "" || resp.AccessToken == "" {
 		return fmt.Errorf("incomplete registration response")
 	}
+	if resp.UserID != h.Account.UserID {
+		return fmt.Errorf("guest upgrade returned a different user ID")
+	}
 	old := h.Account
 	h.PauseSync()
 	h.syncLock.Lock()
@@ -250,16 +253,7 @@ func (h *HiClient) postGuestLogin(ctx context.Context, acc *database.Account) er
 	return nil
 }
 func (h *HiClient) postLogin(ctx context.Context, acc *database.Account) error {
-	if h.IsGuest() && h.Account.UserID != acc.UserID {
-		if err := h.DB.DoTxn(ctx, nil, func(ctx context.Context) error {
-			if err := h.DB.Account.Put(ctx, acc); err != nil {
-				return err
-			}
-			return h.DB.Account.Delete(ctx, h.Account.UserID)
-		}); err != nil {
-			return err
-		}
-	} else if err := h.DB.Account.Put(ctx, acc); err != nil {
+	if err := h.DB.Account.Put(ctx, acc); err != nil {
 		return err
 	}
 	h.VerificationState = jsoncmd.VerificationState{}

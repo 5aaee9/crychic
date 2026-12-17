@@ -172,7 +172,3 @@ func (a *Account) sqlVariables() []any {
 		a.ClientID, a.RefreshToken, a.Expiry, a.DisplayName, &a.AvatarURL, a.SlidingPos, a.SlidingToDeviceSince, a.IsGuest,
 	}
 }
-
-func (aq *AccountQuery) Delete(ctx context.Context, userID id.UserID) error {
-	return aq.Exec(ctx, "DELETE FROM account WHERE user_id=$1", userID)
-}

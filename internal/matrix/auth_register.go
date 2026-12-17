@@ -254,6 +254,10 @@ func (s *Service) Register(ctx context.Context, req RegisterRequest) error {
 }
 
 func registerAccount(ctx context.Context, cli *mautrix.Client, deviceDisplayName string, req RegisterRequest) (*mautrix.RespRegister, error) {
+	return registerWithGuestToken(ctx, cli, deviceDisplayName, req, "")
+}
+
+func registerWithGuestToken(ctx context.Context, cli *mautrix.Client, deviceDisplayName string, req RegisterRequest, guestToken string) (*mautrix.RespRegister, error) {
 	username := strings.TrimSpace(req.Username)
 	if username == "" {
 		return nil, ErrUsernameInvalid
@@ -271,7 +275,16 @@ func registerAccount(ctx context.Context, cli *mautrix.Client, deviceDisplayName
 			InitialDeviceDisplayName: deviceDisplayName,
 			Auth:                     curAuth.authData(),
 		}
-		resp, uia, err := registerPost(ctx, cli, body)
+		kind := ""
+		var payload any = body
+		if guestToken != "" {
+			kind = "user"
+			payload = struct {
+				*mautrix.ReqRegister[any]
+				GuestToken string `json:"guest_access_token"`
+			}{body, guestToken}
+		}
+		resp, uia, err := registerPostKind(ctx, cli, kind, payload)
 		if err != nil {
 			return nil, classifyRegisterError(err)
 		}
@@ -300,11 +313,7 @@ func registerAccount(ctx context.Context, cli *mautrix.Client, deviceDisplayName
 // responses even when errcode is populated (mautrix.Client.Register drops UIAA
 // state whenever RespError is non-nil).
 func registerPost(ctx context.Context, cli *mautrix.Client, req *mautrix.ReqRegister[any]) (*mautrix.RespRegister, *mautrix.RespUserInteractive, error) {
-	kind := ""
-	if cli.AccessToken != "" {
-		kind = "user"
-	}
-	return registerPostKind(ctx, cli, kind, req)
+	return registerPostKind(ctx, cli, "", req)
 }
 
 func registerPostKind(ctx context.Context, cli *mautrix.Client, kind string, req any) (*mautrix.RespRegister, *mautrix.RespUserInteractive, error) {
@@ -603,11 +612,15 @@ func (s *Service) UpgradeGuest(ctx context.Context, req RegisterRequest) error {
 	if err != nil {
 		return ErrAuthEnterHomeserver
 	}
-	cli.AccessToken = s.client.Client.AccessToken
+	localpart, _, err := s.client.Account.UserID.Parse()
+	if err != nil || s.client.Client.AccessToken == "" {
+		return ErrNotGuestAccount
+	}
+	req.Username = localpart
 	transport := *cli.Client
 	transport.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	cli.Client = &transport
-	resp, err := registerAccount(ctx, cli, s.client.InitialDeviceDisplayName, req)
+	resp, err := registerWithGuestToken(ctx, cli, s.client.InitialDeviceDisplayName, req, s.client.Client.AccessToken)
 	if err != nil {
 		return classifyGuestError(err)
 	}

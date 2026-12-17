@@ -53,6 +53,9 @@ func TestGuestJoinAndLogout(t *testing.T) {
 		case strings.HasSuffix(r.URL.Path, "/logout"):
 			revoked.Store(true)
 			guestDenied(w)
+		case strings.HasSuffix(r.URL.Path, "/join/!closed:test"):
+			w.WriteHeader(http.StatusForbidden)
+			io.WriteString(w, `{"errcode":"M_FORBIDDEN","error":"Guest access not allowed"}`)
 		case strings.HasSuffix(r.URL.Path, "/join/!open:test"):
 			io.WriteString(w, `{"room_id":"!open:test"}`)
 		case strings.HasSuffix(r.URL.Path, "/versions"):
@@ -84,10 +87,7 @@ func TestGuestJoinAndLogout(t *testing.T) {
 func TestGuestUpgrade(t *testing.T) {
 	for _, stage := range []string{"m.login.dummy", "m.login.terms", "m.login.registration_token"} {
 		t.Run(stage, func(t *testing.T) {
-			fullID := "@full:test"
-			if stage == "m.login.terms" {
-				fullID = "@g:test"
-			}
+			fullID := "@g:test"
 			var uploaded atomic.Bool
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if strings.HasSuffix(r.URL.Path, "/keys/upload") {
@@ -104,14 +104,19 @@ func TestGuestUpgrade(t *testing.T) {
 					io.WriteString(w, `{"user_id":"@g:test","device_id":"G","access_token":"g"}`)
 					return
 				}
-				if r.Header.Get("Authorization") != "Bearer g" || r.URL.Query().Get("kind") != "user" {
-					t.Error("missing guest authorization or kind")
+				if r.Header.Get("Authorization") != "" || r.URL.Query().Get("kind") != "user" {
+					t.Error("unexpected authorization or kind")
 				}
 				var body struct {
-					Auth map[string]any `json:"auth"`
+					Username   string         `json:"username"`
+					GuestToken string         `json:"guest_access_token"`
+					Auth       map[string]any `json:"auth"`
 				}
 				if err := json.UnmarshalRead(r.Body, &body); err != nil {
 					t.Error(err)
+				}
+				if body.Username != "g" || body.GuestToken != "g" {
+					t.Error("missing original guest identity")
 				}
 				if body.Auth == nil {
 					w.WriteHeader(401)
@@ -179,7 +184,7 @@ func TestGuestUpgrade(t *testing.T) {
 				t.Fatal(err)
 			}
 			check(false, fullID)
-			if old, err := s.client.DB.Account.Get(ctx, "@g:test"); err != nil || (fullID != "@g:test" && old != nil) || !uploaded.Load() || s.IsGuest() {
+			if !uploaded.Load() || s.IsGuest() {
 				t.Fatalf("upgrade incomplete: %v", err)
 			}
 		})

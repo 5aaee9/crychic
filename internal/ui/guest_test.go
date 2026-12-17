@@ -97,7 +97,6 @@ func TestGuestWorkspaceRestrictionsAndUpgradeFlow(t *testing.T) {
 		}
 		st.WithLock(func(s *state.Store) {
 			s.Account.IsGuest = false
-			s.Account.UserID = "@alice:example.org"
 			s.Account.DisplayName = "Alice"
 		})
 		a.NotifyStateChanged()
@@ -139,7 +138,6 @@ func TestGuestWorkspaceRestrictionsAndUpgradeFlow(t *testing.T) {
 	// Upgrade flow through banner -> password mismatch -> UIAA token -> success.
 	app.Press("id:guest-banner-upgrade")
 	app.Settle()
-	app.Type("id:guest-upgrade-username >> role:textbox", "alice")
 	app.Type("id:guest-upgrade-password >> role:textbox", "secret-123")
 	app.Type("id:guest-upgrade-confirm >> role:textbox", "different")
 	app.Press("id:guest-upgrade-submit")
@@ -152,7 +150,6 @@ func TestGuestWorkspaceRestrictionsAndUpgradeFlow(t *testing.T) {
 	app.Settle()
 	app.Press("id:guest-banner-upgrade")
 	app.Settle()
-	app.Type("id:guest-upgrade-username >> role:textbox", "alice")
 	app.Type("id:guest-upgrade-password >> role:textbox", "secret-123")
 	app.Type("id:guest-upgrade-confirm >> role:textbox", "secret-123")
 	app.Press("id:guest-upgrade-submit")
@@ -169,8 +166,8 @@ func TestGuestWorkspaceRestrictionsAndUpgradeFlow(t *testing.T) {
 	if len(reqs) != 2 {
 		t.Fatalf("upgrade calls = %d, want 2", len(reqs))
 	}
-	if reqs[1].Username != "alice" || reqs[1].Auth == nil || reqs[1].Auth.Token != "tok-abc" || reqs[1].Auth.Stage != matrix.AuthTypeRegistrationToken {
-		t.Fatalf("second upgrade req = %+v", reqs[1])
+	if reqs[1].Auth == nil || reqs[1].Auth.Token != "tok-abc" || reqs[1].Auth.Stage != matrix.AuthTypeRegistrationToken {
+		t.Fatal("incorrect upgrade UIAA response")
 	}
 }
 

@@ -421,7 +421,7 @@ guestBadge: Guest
 guestBannerMessage: You are browsing as a guest. Some features are unavailable.
 guestUpgradeAction: Upgrade Account
 guestUpgradeTitle: Upgrade Guest Account
-guestUpgradeSubtitle: "Choose a username and password on {server} to keep your rooms and unlock all features."
+guestUpgradeSubtitle: "Set a password for {user} to keep your rooms."
 guestUpgradeConfirmPassword: Confirm Password
 guestUpgradePasswordMismatch: Passwords do not match.
 guestUpgradeSuccess: Account upgraded.

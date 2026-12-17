@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -969,6 +970,10 @@ func stickyEnvelope(duration time.Duration) map[string]any {
 func (s *Service) JoinRoom(ctx context.Context, roomIDOrAlias string, via []string) (id.RoomID, error) {
 	resp, err := s.client.Client.JoinRoom(ctx, strings.TrimSpace(roomIDOrAlias), &mautrix.ReqJoinRoom{Via: via})
 	if err != nil {
+		// Synapse uses M_FORBIDDEN for guest joins, including rooms that disallow guests.
+		if s.IsGuest() && errors.Is(err, mautrix.MForbidden) {
+			return "", errors.Join(ErrGuestAccessForbidden, err)
+		}
 		return "", classifyGuestError(err)
 	}
 	return resp.RoomID, nil

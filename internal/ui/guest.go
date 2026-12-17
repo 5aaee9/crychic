@@ -110,7 +110,6 @@ func (a *App) guestUpgradeBanner(cx *core.Scope) core.Node {
 // guestUpgradeDialog upgrades the active guest session to a registered account
 // on the same homeserver, handling UIAA stages when required.
 func (a *App) guestUpgradeDialog(cx *core.Scope) core.Node {
-	username := core.NewSignal(cx, "")
 	password := core.NewSignal(cx, "")
 	confirmPassword := core.NewSignal(cx, "")
 	token := core.NewSignal(cx, "")
@@ -133,7 +132,6 @@ func (a *App) guestUpgradeDialog(cx *core.Scope) core.Node {
 	reset := func() {
 		attempt++
 		stopReq()
-		username.Set("")
 		password.Set("")
 		confirmPassword.Set("")
 		token.Set("")
@@ -175,12 +173,11 @@ func (a *App) guestUpgradeDialog(cx *core.Scope) core.Node {
 			return
 		}
 
-		user := strings.TrimSpace(username.Get())
 		pass := password.Get()
 		stage := uia.Get()
 		var auth *matrix.RegisterUIAuth
 		if stage == nil {
-			if user == "" || pass == "" {
+			if pass == "" {
 				errText.Set(locales.RegisterErrEnterCredentials(cx))
 				return
 			}
@@ -207,7 +204,6 @@ func (a *App) guestUpgradeDialog(cx *core.Scope) core.Node {
 		errText.Set("")
 
 		req := matrix.RegisterRequest{
-			Username: user,
 			Password: pass,
 			Auth:     auth,
 		}
@@ -280,14 +276,10 @@ func (a *App) guestUpgradeDialog(cx *core.Scope) core.Node {
 								Style: core.Style{Gap: 12},
 								Children: []core.Node{
 									core.Text{
-										ContentFunc: func() string { return locales.GuestUpgradeSubtitle(cx, serverName()) },
+										ContentFunc: func() string { return locales.GuestUpgradeSubtitle(cx, string(a.ownUserID())) },
 										StyleFunc:   secondary,
 									},
 									a.adwBoxedList(cx,
-										withTestID(
-											a.adwEntryRowFunc(cx, func() string { return locales.LoginUsername(cx) }, func() string { return "alice" }, username, false, submit),
-											"guest-upgrade-username",
-										),
 										withTestID(
 											a.adwEntryRowFunc(cx, func() string { return locales.LoginPassword(cx) }, nil, password, true, submit),
 											"guest-upgrade-password",

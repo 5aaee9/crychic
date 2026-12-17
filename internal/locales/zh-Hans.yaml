@@ -309,7 +309,7 @@ guestBadge: 访客
 guestBannerMessage: 当前为访客模式，部分功能不可用。
 guestUpgradeAction: 升级为正式账号
 guestUpgradeTitle: 升级访客账号
-guestUpgradeSubtitle: "在 {server} 上设置用户名和密码，以保留已加入的房间并解锁全部功能。"
+guestUpgradeSubtitle: "为 {user} 设置密码，保留已加入的房间。"
 guestUpgradeConfirmPassword: 确认密码
 guestUpgradePasswordMismatch: 两次输入的密码不一致。
 guestUpgradeSuccess: 已升级为正式账号。
