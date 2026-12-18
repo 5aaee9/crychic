@@ -47,7 +47,7 @@
     };
 
     subPackages = [ "cmd/crychic" ];
-    # Tests cover internal/... and run once in checks.go instead of per target.
+    # Tests cover internal/... and run once in checks.go-test instead of per target.
     doCheck = false;
     tags = [
       "goolm"

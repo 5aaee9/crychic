@@ -19,10 +19,12 @@ linters:
     - forcetypeassert
   settings:
     govet:
-      disable-all: true
       enable:
         - nilness
         - nilfunc
+      disable:
+        # x/tools inline analyzer fails on //go:fix inline generic calls (ptr.Ptr) with inferred type args.
+        - inline
     staticcheck:
       checks:
         - "SA*"

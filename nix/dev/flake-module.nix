@@ -86,17 +86,21 @@
               fi
               touch "$out"
             '';
-        go = pkgs.callPackage ./checks/go.nix { inherit (config.packages) crychic-unwrapped; } {
-          name = "crychic-go-check";
+        go-lint = pkgs.callPackage ./checks/go.nix { inherit (config.packages) crychic-unwrapped; } {
+          name = "crychic-go-lint-check";
           nativeBuildInputs = [
             pkgs.golangci-lint
             devApps.nilaway
           ];
           checkCommand = ''
             export GOLANGCI_LINT_CACHE="$TMPDIR/golangci-lint-cache"
-            go vet -mod=vendor -tags "$GO_TAGS" ./...
             golangci-lint run --config ${../../.golangci.yml} --modules-download-mode=vendor ./...
             GOFLAGS="-mod=vendor -tags=$GO_TAGS" nilaway -test=false -include-pkgs=crychic -exclude-pkgs=crychic/internal/locales ./...
+          '';
+        };
+        go-test = pkgs.callPackage ./checks/go.nix { inherit (config.packages) crychic-unwrapped; } {
+          name = "crychic-go-test-check";
+          checkCommand = ''
             go test -mod=vendor -tags "$GO_TAGS" ./...
           '';
         };

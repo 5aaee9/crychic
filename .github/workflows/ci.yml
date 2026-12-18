@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  check:
+  check-flake:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -26,7 +26,42 @@ jobs:
         with:
           name: crychic
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      - run: nix flake check --print-build-logs
+      - run: |
+          checks_raw=$(nix eval --raw .#checks.x86_64-linux --apply 'attrs: builtins.concatStringsSep "\n" (map (n: ".#checks.x86_64-linux.${n}") (builtins.filter (n: n != "go-lint" && n != "go-test") (builtins.attrNames attrs)))')
+          test -n "$checks_raw"
+          mapfile -t checks <<< "$checks_raw"
+          nix build --print-build-logs --no-link "${checks[@]}"
+          nix flake check --no-build
+
+  check-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: wimpysworld/nothing-but-nix@v12
+      - uses: NixOS/nix-installer-action@v1
+        with:
+          extra-conf: |
+            experimental-features = nix-command flakes
+      - uses: cachix/cachix-action@v18
+        with:
+          name: crychic
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - run: nix build --print-build-logs --no-link .#checks.x86_64-linux.go-lint
+
+  check-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: wimpysworld/nothing-but-nix@v12
+      - uses: NixOS/nix-installer-action@v1
+        with:
+          extra-conf: |
+            experimental-features = nix-command flakes
+      - uses: cachix/cachix-action@v18
+        with:
+          name: crychic
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - run: nix build --print-build-logs --no-link .#checks.x86_64-linux.go-test
 
   build:
     if: github.event_name == 'pull_request'
@@ -111,7 +146,7 @@ jobs:
   canary:
     outputs:
       linux_repos: ${{ steps.channel.outputs.canary == 'true' }}
-    needs: [check, dist-linux, dist-windows, dist-darwin]
+    needs: [check-flake, check-lint, check-test, dist-linux, dist-windows, dist-darwin]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     # Only the newest waiting build publishes; skipped commits are older anyway.
