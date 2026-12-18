@@ -88,6 +88,7 @@ func savedAccounts(t *testing.T, m *AccountManager) config.AccountRegistry {
 }
 
 func TestAccountManagerMigratesSingleAccountAndLoadsLocal(t *testing.T) {
+	t.Parallel()
 	d := accountTestDirs(t)
 	keys := &testSecrets{}
 	seedStoredAccount(t, d, "@alice:example.org", keys)
@@ -116,6 +117,7 @@ func TestAccountManagerMigratesSingleAccountAndLoadsLocal(t *testing.T) {
 }
 
 func TestAccountManagerDropsEmptyMigration(t *testing.T) {
+	t.Parallel()
 	d := accountTestDirs(t)
 	keys := &testSecrets{}
 	seedStoredAccount(t, d, "", keys)
@@ -130,6 +132,7 @@ func TestAccountManagerDropsEmptyMigration(t *testing.T) {
 }
 
 func TestAccountManagerLoadsMultipleAccountsAndSwitches(t *testing.T) {
+	t.Parallel()
 	m, _ := loadedAccounts(t)
 	if m.AccountCount() != 2 || m.ActiveAccountID() != "a" || !m.HasUserID("@b:example.org") {
 		t.Fatal("missing account")
@@ -172,6 +175,7 @@ func checkAccountRemoved(t *testing.T, s *AccountSession) {
 }
 
 func TestAccountManagerBeginCommitAndCancelPendingAccount(t *testing.T) {
+	t.Parallel()
 	m, _ := loadedAccounts(t)
 	ctx := t.Context()
 	begin := func() *AccountSession {
@@ -215,6 +219,7 @@ func TestAccountManagerBeginCommitAndCancelPendingAccount(t *testing.T) {
 }
 
 func TestAccountManagerLogoutFallbackAndCleanup(t *testing.T) {
+	t.Parallel()
 	m, keys := loadedAccounts(t)
 	a, b := m.Session("a"), m.Session("b")
 	var switched bool
@@ -246,6 +251,7 @@ func (r *accountNotificationRecorder) OnAccountNotificationsDismissed(key string
 }
 
 func TestAccountManagerNotificationRoutingAndTotalBadge(t *testing.T) {
+	t.Parallel()
 	m, _ := loadedAccounts(t)
 	r := &accountNotificationRecorder{}
 	m.SetNotificationHandler(r)
@@ -279,6 +285,7 @@ func TestAccountManagerNotificationRoutingAndTotalBadge(t *testing.T) {
 }
 
 func TestAccountManagerReloginAfterStopDoesNotStart(t *testing.T) {
+	t.Parallel()
 	m, _ := loadedAccounts(t)
 	b := m.Session("b")
 	m.FlushAndStop()
@@ -290,6 +297,7 @@ func TestAccountManagerReloginAfterStopDoesNotStart(t *testing.T) {
 }
 
 func TestAccountManagerSessionExpiredKeepsAccount(t *testing.T) {
+	t.Parallel()
 	m, _ := loadedAccounts(t)
 	b := m.Session("b")
 	done := make(chan bool, 1)

@@ -58,6 +58,7 @@ func newKnockService(t *testing.T) (*Service, *knockRequestLog) {
 }
 
 func TestKnockRoomSendsReasonAndVia(t *testing.T) {
+	t.Parallel()
 	svc, log := newKnockService(t)
 	rid, err := svc.KnockRoom(context.Background(), " !r:example.org ", []string{"example.org"}, "  Hi, I am Alice  ")
 	if err != nil {
@@ -79,6 +80,7 @@ func TestKnockRoomSendsReasonAndVia(t *testing.T) {
 }
 
 func TestKnockRoomOmitsEmptyReason(t *testing.T) {
+	t.Parallel()
 	svc, log := newKnockService(t)
 	if _, err := svc.KnockRoom(context.Background(), "!r:example.org", nil, "   "); err != nil {
 		t.Fatalf("knock: %v", err)
@@ -89,6 +91,7 @@ func TestKnockRoomOmitsEmptyReason(t *testing.T) {
 }
 
 func TestAnswerKnocks(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	svc, log := newKnockService(t)
 	if _, err := svc.AcceptKnock(ctx, "!r:example.org", "@alice:example.org"); err != nil {
@@ -127,6 +130,7 @@ func memberEvent(userID id.UserID, ts int64, content string) *database.Event {
 }
 
 func TestKnockRequestsFromMembers(t *testing.T) {
+	t.Parallel()
 	got := knockRequestsFromMembers([]*database.Event{
 		nil,
 		memberEvent("@joined:example.org", 1, `{"membership":"join","displayname":"Joined"}`),
@@ -155,6 +159,7 @@ func TestKnockRequestsFromMembers(t *testing.T) {
 }
 
 func TestBuildMembersSkipsKnocks(t *testing.T) {
+	t.Parallel()
 	const roomID = id.RoomID("!r:example.org")
 	s := &Service{memberNames: map[id.RoomID]map[id.UserID]memberMeta{
 		roomID: {
@@ -181,6 +186,7 @@ func TestBuildMembersSkipsKnocks(t *testing.T) {
 }
 
 func TestJoinRuleAllowsKnock(t *testing.T) {
+	t.Parallel()
 	for rule, want := range map[event.JoinRule]bool{
 		event.JoinRuleKnock:           true,
 		event.JoinRuleKnockRestricted: true,

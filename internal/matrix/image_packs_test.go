@@ -22,6 +22,7 @@ import (
 )
 
 func TestImagePackSources(t *testing.T) {
+	t.Parallel()
 	svc := newHicliTestService(t, http.NotFoundHandler())
 	ctx := t.Context()
 	current, parent, root, unseen, enabled := id.RoomID("!chat:example.org"), id.RoomID("!parent:example.org"), id.RoomID("!root:example.org"), id.RoomID("!notjoined:example.org"), id.RoomID("!enabled:example.org")
@@ -98,6 +99,7 @@ func TestImagePackSources(t *testing.T) {
 }
 
 func TestImagePackParsesFollowSourceChanges(t *testing.T) {
+	t.Parallel()
 	svc := newHicliTestService(t, http.NotFoundHandler())
 	ctx := t.Context()
 	room := id.RoomID("!chat:example.org")
@@ -145,6 +147,7 @@ func TestImagePackParsesFollowSourceChanges(t *testing.T) {
 }
 
 func TestImagePackWatchMigratesServerReferences(t *testing.T) {
+	t.Parallel()
 	var written []byte
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -190,6 +193,7 @@ func TestImagePackWatchMigratesServerReferences(t *testing.T) {
 }
 
 func TestImagePackSendMetadataAndShortcodeDisambiguation(t *testing.T) {
+	t.Parallel()
 	pack := ParseImagePackForUsage(jsontext.Value(`{"images":{"wave":{"url":"mxc://example.org/cat","body":"Waving cat","info":{"w":24,"mimetype":"image/gif","is_animated":true,"nested":{"value":1}}},"alias":{"url":"mxc://example.org/cat"}}}`), "cats", "Cats", "sticker")
 	if pack == nil || len(pack.Emojis) != 2 {
 		t.Fatalf("aliases lost: %+v", pack)

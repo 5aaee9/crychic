@@ -46,6 +46,7 @@ func accountModerationServer(t *testing.T, flag string, status int, reply string
 }
 
 func TestGetAccountModerationStable(t *testing.T) {
+	t.Parallel()
 	cli, reqs := accountModerationServer(t, msc.AccountModerationStableFeature.UnstableFlag, http.StatusOK, `{"locked":true,"suspended":false}`)
 	status, ok, err := getAccountModeration(context.Background(), cli, "@bob:example.org")
 	if err != nil || !ok {
@@ -69,6 +70,7 @@ func TestGetAccountModerationStable(t *testing.T) {
 }
 
 func TestGetAccountModerationUnstable(t *testing.T) {
+	t.Parallel()
 	cli, reqs := accountModerationServer(t, msc.AccountModerationFeature.UnstableFlag, http.StatusOK, `{"suspended":true}`)
 	status, ok, err := getAccountModeration(context.Background(), cli, "@bob:example.org")
 	if err != nil || !ok || status.Locked || !status.Suspended {
@@ -80,6 +82,7 @@ func TestGetAccountModerationUnstable(t *testing.T) {
 }
 
 func TestGetAccountModerationUnadvertised(t *testing.T) {
+	t.Parallel()
 	cli, reqs := accountModerationServer(t, "", http.StatusOK, `{}`)
 	if _, ok, err := getAccountModeration(context.Background(), cli, "@bob:example.org"); ok || err != nil {
 		t.Fatalf("ok = %v, err = %v", ok, err)
@@ -90,6 +93,7 @@ func TestGetAccountModerationUnadvertised(t *testing.T) {
 }
 
 func TestGetAccountModerationNotAdmin(t *testing.T) {
+	t.Parallel()
 	for name, reply := range map[string]string{
 		"forbidden": `{"errcode":"M_FORBIDDEN","error":"not an admin"}`,
 		"remote":    `{"errcode":"M_INVALID_PARAM","error":"not local"}`,
@@ -108,6 +112,7 @@ func TestGetAccountModerationNotAdmin(t *testing.T) {
 }
 
 func TestSetAccountModeration(t *testing.T) {
+	t.Parallel()
 	cli, reqs := accountModerationServer(t, msc.AccountModerationStableFeature.UnstableFlag, http.StatusOK, `{}`)
 	ctx := context.Background()
 	if err := setAccountModeration(ctx, cli, accountLock, "@bob:example.org", false); err != nil {

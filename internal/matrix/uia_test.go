@@ -11,6 +11,7 @@ import (
 )
 
 func TestNewUIARequiredErrorFallbackStage(t *testing.T) {
+	t.Parallel()
 	err := newUIARequiredError(&mautrix.RespUserInteractive{
 		Session:   "S",
 		Flows:     []mautrix.UIAFlow{{Stages: []mautrix.AuthType{mautrix.AuthTypeSSO, "m.login.terms"}}},
@@ -22,6 +23,7 @@ func TestNewUIARequiredErrorFallbackStage(t *testing.T) {
 }
 
 func TestUIAuthDataAfterBrowserStage(t *testing.T) {
+	t.Parallel()
 	raw, err := json.Marshal((&UIAuth{Session: "S"}).authData("@alice:example.org"))
 	if err != nil {
 		t.Fatal(err)

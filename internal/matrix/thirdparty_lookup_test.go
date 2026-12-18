@@ -14,6 +14,7 @@ import (
 )
 
 func TestLookupFields(t *testing.T) {
+	t.Parallel()
 	types := map[string]thirdPartyFieldType{
 		"domain":  {Regexp: `[a-z.]+`},
 		"channel": {Regexp: `#[^\s]+`},
@@ -35,6 +36,7 @@ func TestLookupFields(t *testing.T) {
 }
 
 func TestSearchBridgedRooms(t *testing.T) {
+	t.Parallel()
 	var gotQuery string
 	svc := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -82,6 +84,7 @@ func TestSearchBridgedRooms(t *testing.T) {
 }
 
 func TestSearchBridgedRoomsUnsupported(t *testing.T) {
+	t.Parallel()
 	svc := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = io.WriteString(w, `{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}`)
@@ -96,6 +99,7 @@ func TestSearchBridgedRoomsUnsupported(t *testing.T) {
 }
 
 func TestSearchBridgedUsers(t *testing.T) {
+	t.Parallel()
 	var asked []string
 	svc := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

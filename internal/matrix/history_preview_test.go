@@ -61,6 +61,7 @@ const historyPreviewPage = `{
 }`
 
 func TestPreviewRoomHistoryReadsWithoutJoining(t *testing.T) {
+	t.Parallel()
 	var gotPath string
 	var gotQuery url.Values
 	requests := 0
@@ -125,6 +126,7 @@ func TestPreviewRoomHistoryReadsWithoutJoining(t *testing.T) {
 }
 
 func TestPreviewRoomHistoryUnknownSenderFallsBackToID(t *testing.T) {
+	t.Parallel()
 	svc := newHistoryPreviewService(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"start":"a","chunk":[
 			{"type":"m.room.message","event_id":"$1","sender":"@carol:example.org","origin_server_ts":1,"content":{"msgtype":"m.text","body":"hey"}}
@@ -147,6 +149,7 @@ func TestPreviewRoomHistoryUnknownSenderFallsBackToID(t *testing.T) {
 }
 
 func TestPreviewRoomHistoryDenied(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		status int
@@ -175,6 +178,7 @@ func TestPreviewRoomHistoryDenied(t *testing.T) {
 }
 
 func TestPreviewRoomHistoryNeedsLogin(t *testing.T) {
+	t.Parallel()
 	var svc *Service
 	if _, err := svc.PreviewRoomHistory(context.Background(), "!room:example.org", ""); !errors.Is(err, ErrNotLoggedIn) {
 		t.Fatalf("err = %v", err)
@@ -186,6 +190,7 @@ func TestPreviewRoomHistoryNeedsLogin(t *testing.T) {
 }
 
 func TestHistoryPreviewAllowed(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		worldReadable, known, want bool
 	}{
@@ -200,6 +205,7 @@ func TestHistoryPreviewAllowed(t *testing.T) {
 }
 
 func TestGetRoomSummaryKeepsWorldReadable(t *testing.T) {
+	t.Parallel()
 	for _, readable := range []bool{true, false} {
 		svc := newHistoryPreviewService(t, func(w http.ResponseWriter, r *http.Request) {
 			_ = json.NewEncoder(w).Encode(map[string]any{

@@ -46,6 +46,7 @@ func invitedRoom(t *testing.T, roomID id.RoomID, stateJSON string) *database.Inv
 }
 
 func TestConvertInviteReadsStrippedState(t *testing.T) {
+	t.Parallel()
 	ir := invitedRoom(t, "!space:example.org", `[
 		{"type":"m.room.create","state_key":"","sender":"@bob:example.org","content":{"type":"m.space"}},
 		{"type":"m.room.name","state_key":"","sender":"@bob:example.org","content":{"name":"Book Club"}},
@@ -84,6 +85,7 @@ func TestConvertInviteReadsStrippedState(t *testing.T) {
 }
 
 func TestConvertInviteNameFallbacks(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		state     string
@@ -143,6 +145,7 @@ func TestConvertInviteNameFallbacks(t *testing.T) {
 // also when the room ID carries no server name. Servers older than spec v1.16
 // may leave it out, and the invite then reads as a plain room.
 func TestConvertInviteCreateEvent(t *testing.T) {
+	t.Parallel()
 	const roomID = id.RoomID("!s5bSnmYcB7fAj0cKcKWqcGhNXMw8wpvA1UAH8C8qvXY")
 	member := `{"type":"m.room.member","state_key":"@me:example.org","sender":"@bob:example.org","content":{"membership":"invite"}}`
 	tests := []struct {
@@ -166,6 +169,7 @@ func TestConvertInviteCreateEvent(t *testing.T) {
 }
 
 func TestApplyInvitesLockedLifecycle(t *testing.T) {
+	t.Parallel()
 	const member = `[{"type":"m.room.member","state_key":"@me:example.org","sender":"@bob:example.org","content":{"membership":"invite"}}]`
 	st := state.NewStore()
 	st.Account.UserID = inviteSelf
@@ -200,6 +204,7 @@ func TestApplyInvitesLockedLifecycle(t *testing.T) {
 }
 
 func TestApplySyncCompleteStoresInvites(t *testing.T) {
+	t.Parallel()
 	s := &Service{store: state.NewStore()}
 	s.store.WithLock(func(st *state.Store) { st.Account.UserID = inviteSelf })
 	s.applySyncComplete(&jsoncmd.SyncComplete{InvitedRooms: []*database.InvitedRoom{
@@ -342,6 +347,7 @@ func assertInviteGone(t *testing.T, svc *Service) {
 }
 
 func TestAcceptInviteJoinsRoom(t *testing.T) {
+	t.Parallel()
 	hs := &fakeHomeserver{}
 	svc := newInviteService(t, hs)
 	if err := svc.AcceptInvite(context.Background(), "!r:example.org"); err != nil {
@@ -353,6 +359,7 @@ func TestAcceptInviteJoinsRoom(t *testing.T) {
 }
 
 func TestRejectInvite(t *testing.T) {
+	t.Parallel()
 	for _, tt := range []struct {
 		name      string
 		leaveCode int
@@ -375,6 +382,7 @@ func TestRejectInvite(t *testing.T) {
 }
 
 func TestRejectInviteAndIgnoreInviter(t *testing.T) {
+	t.Parallel()
 	const listPath = "/_matrix/client/v3/user/@me:example.org/account_data/m.ignored_user_list"
 	for _, tt := range []struct {
 		name     string
@@ -416,6 +424,7 @@ func TestRejectInviteAndIgnoreInviter(t *testing.T) {
 }
 
 func TestRejectInviteAndIgnoreInviterKeepsInviteOnIgnoreFailure(t *testing.T) {
+	t.Parallel()
 	hs := &fakeHomeserver{ignored: `not json`}
 	svc := newInviteService(t, hs)
 	if err := svc.RejectInviteAndIgnoreInviter(context.Background(), "!r:example.org"); err == nil {

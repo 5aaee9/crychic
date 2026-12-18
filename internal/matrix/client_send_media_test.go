@@ -20,6 +20,7 @@ import (
 // A caption is rendered as a text message is, with mention links and the
 // mentions they add, while the filename keeps its own field.
 func TestSendMediaCaptionRendersLikeText(t *testing.T) {
+	t.Parallel()
 	const roomID id.RoomID = "!r:example.org"
 	bodies := make(chan string, 4)
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

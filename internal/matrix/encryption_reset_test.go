@@ -68,6 +68,7 @@ func deviceSigningServer(t *testing.T, browserStage bool, bodies *[]map[string]a
 }
 
 func TestPublishIdentityAsksForPassword(t *testing.T) {
+	t.Parallel()
 	var bodies []map[string]any
 	mach := deviceSigningServer(t, false, &bodies)
 	r, err := NewEncryptionReset()
@@ -110,6 +111,7 @@ func TestPublishIdentityAsksForPassword(t *testing.T) {
 }
 
 func TestPublishIdentitySignsKeys(t *testing.T) {
+	t.Parallel()
 	var bodies []map[string]any
 	mach := deviceSigningServer(t, false, &bodies)
 	r, err := NewEncryptionReset()
@@ -146,6 +148,7 @@ func TestPublishIdentitySignsKeys(t *testing.T) {
 }
 
 func TestPublishIdentityBrowserStage(t *testing.T) {
+	t.Parallel()
 	var bodies []map[string]any
 	mach := deviceSigningServer(t, true, &bodies)
 	r, err := NewEncryptionReset()
@@ -168,6 +171,7 @@ func TestPublishIdentityBrowserStage(t *testing.T) {
 }
 
 func TestCreateKeyBackupSignsAuthData(t *testing.T) {
+	t.Parallel()
 	var got mautrix.ReqRoomKeysVersionCreate[backup.MegolmAuthData]
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.URL.Path != "/_matrix/client/v3/room_keys/version" {
@@ -205,6 +209,7 @@ func TestCreateKeyBackupSignsAuthData(t *testing.T) {
 }
 
 func TestStoreLocalSecrets(t *testing.T) {
+	t.Parallel()
 	store := crypto.NewMemoryStore(nil)
 	r, err := NewEncryptionReset()
 	if err != nil {

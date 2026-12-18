@@ -39,6 +39,7 @@ func newScheduledTestService(t *testing.T, support DelayedEventsSupport, respond
 }
 
 func TestScheduledDBRoundTrip(t *testing.T) {
+	t.Parallel()
 	db, _ := openMatrixTestDB(t, t.TempDir()+"/matrix.db")
 	ctx := context.Background()
 	sendAt := time.UnixMilli(1800000000123)
@@ -83,6 +84,7 @@ func TestScheduledDBRoundTrip(t *testing.T) {
 }
 
 func TestScheduledDBNilIsNoop(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	if err := saveScheduledDB(ctx, nil, state.ScheduledMessage{DelayID: "a", RoomID: "!r:x"}); err != nil {
 		t.Error(err)
@@ -96,6 +98,7 @@ func TestScheduledDBNilIsNoop(t *testing.T) {
 }
 
 func TestComposeMessageContent(t *testing.T) {
+	t.Parallel()
 	base := &event.MessageEventContent{
 		MsgType:  event.MsgText,
 		Body:     "hi @alice",
@@ -127,6 +130,7 @@ func TestComposeMessageContent(t *testing.T) {
 }
 
 func TestScheduleTextChecksBeforeSending(t *testing.T) {
+	t.Parallel()
 	limited := DelayedEventsSupport{API: DelayedEventsStable, MaxDelay: time.Hour, MaxScheduled: 10}
 	tests := []struct {
 		name    string
@@ -155,6 +159,7 @@ func TestScheduleTextChecksBeforeSending(t *testing.T) {
 }
 
 func TestScheduleMessageRecordsIt(t *testing.T) {
+	t.Parallel()
 	support := DelayedEventsSupport{API: DelayedEventsStable, MaxDelay: time.Hour, MaxScheduled: 10}
 	svc, reqs := newScheduledTestService(t, support, func(w http.ResponseWriter, _ delayedRequest) {
 		_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]string{"delay_id": "syd_new"})
@@ -194,6 +199,7 @@ func TestScheduleMessageRecordsIt(t *testing.T) {
 }
 
 func TestScheduleMessageFailureRecordsNothing(t *testing.T) {
+	t.Parallel()
 	support := DelayedEventsSupport{API: DelayedEventsStable, MaxDelay: time.Hour, MaxScheduled: 10}
 	svc, _ := newScheduledTestService(t, support, func(w http.ResponseWriter, _ delayedRequest) {
 		w.Header().Set("Retry-After", "60")

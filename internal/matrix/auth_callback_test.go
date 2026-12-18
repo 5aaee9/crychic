@@ -10,6 +10,7 @@ import (
 )
 
 func TestWriteCallbackHTMLInjectedCopy(t *testing.T) {
+	t.Parallel()
 	t.Run("uses injected copy and Accept-Language", func(t *testing.T) {
 		req := httptest.NewRequest("GET", "/callback", nil)
 		req.Header.Set("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")

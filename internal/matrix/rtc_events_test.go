@@ -16,6 +16,7 @@ import (
 )
 
 func TestParseRTCMember(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		raw string
 		ok  bool
@@ -39,6 +40,7 @@ func TestParseRTCMember(t *testing.T) {
 }
 
 func TestRTCMemberElementCallCompat(t *testing.T) {
+	t.Parallel()
 	// What matrix-js-sdk's StickyEventMembershipManager sends.
 	ec, ok := rtcwire.ParseMember(jsontext.Value(`{"application":{"type":"m.call","intent":"m.audio","m.call.intent":"audio"},"slot_id":"m.call#ROOM","transports":{"published":[{"type":"livekit","url":"wss://sfu"},{"type":"m.livekit","url":"wss://sfu"}],"can_subscribe":["livekit","m.livekit"]},"member":{"device_id":"DEV","user_id":"@a:x","id":"m1","membership":"join"},"msc4354_sticky_key":"m1"}`))
 	if !ok || !rtcwire.IsCallSlot(ec.SlotID) || ec.StickyKey != "m1" {
@@ -50,6 +52,7 @@ func TestRTCMemberElementCallCompat(t *testing.T) {
 }
 
 func TestParseRTCEncryptionKey(t *testing.T) {
+	t.Parallel()
 	for raw, want := range map[string]bool{
 		`{"room_id":"!r:x","member_id":"m","media_key":{"index":0,"key":"AAAA"},"keys":{"index":0,"key":"AAAA"},"member":{"id":"m","claimed_device_id":"D"}}`: true,
 		// Older matrix-js-sdk versions.
@@ -64,6 +67,7 @@ func TestParseRTCEncryptionKey(t *testing.T) {
 }
 
 func TestSlotOpenFor(t *testing.T) {
+	t.Parallel()
 	open := rtcwire.Slot{Status: rtcwire.SlotOpen, Application: &rtcwire.Application{Type: rtcwire.ApplicationCall}}
 	enc := open
 	enc.Encryption = &rtcwire.SlotEncryption{Type: "org.matrix.msc4143.per_member"}
@@ -79,6 +83,7 @@ func TestSlotOpenFor(t *testing.T) {
 }
 
 func TestParseRTCInviteAndDecline(t *testing.T) {
+	t.Parallel()
 	for raw, ok := range map[string]bool{
 		`{"slot_id":"m.call#room","sender_ts":1,"lifetime":90000,"m.mentions":{"user_ids":["@a:x"]},"sticky_key":"m.call#room"}`: true,
 		`{"slot_id":"m.call#room","sender_ts":1,"lifetime":90000,"m.mentions":{"room":true},"sticky_key":"m.call#room"}`:         true,
@@ -99,6 +104,7 @@ func TestParseRTCInviteAndDecline(t *testing.T) {
 }
 
 func TestRTCEventsHiddenFromTimeline(t *testing.T) {
+	t.Parallel()
 	for _, typ := range []string{rtcwire.Stable.Member, rtcwire.Unstable.Member, rtcwire.DeclineType, rtcwire.InviteType} {
 		if !isHiddenTimelineEvent(&database.Event{}, typ, []byte(`{}`)) {
 			t.Errorf("%s shown", typ)
@@ -114,6 +120,7 @@ func TestRTCEventsHiddenFromTimeline(t *testing.T) {
 }
 
 func TestSlotStatusEvents(t *testing.T) {
+	t.Parallel()
 	s := &Service{}
 	key := rtcwire.ElementSlot
 	for raw, want := range map[string]state.StatusKind{

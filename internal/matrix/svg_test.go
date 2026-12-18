@@ -34,6 +34,7 @@ func gzipBytes(t *testing.T, data []byte) []byte {
 }
 
 func TestLooksLikeSVG(t *testing.T) {
+	t.Parallel()
 	yes := []string{
 		testSVG,
 		"\xef\xbb\xbf<svg/>",
@@ -60,6 +61,7 @@ func TestLooksLikeSVG(t *testing.T) {
 }
 
 func TestDecodeMediaKeepsSVGDocuments(t *testing.T) {
+	t.Parallel()
 	for name, data := range map[string][]byte{"svg": []byte(testSVG), "svgz": gzipBytes(t, []byte(testSVG))} {
 		mi, err := decodeMedia(context.Background(), data, 64, true, true)
 		if err != nil {
@@ -72,6 +74,7 @@ func TestDecodeMediaKeepsSVGDocuments(t *testing.T) {
 }
 
 func TestDecodeMediaRefusesInflatedSVGBomb(t *testing.T) {
+	t.Parallel()
 	doc := append([]byte("<svg>"), bytes.Repeat([]byte(" "), maxSVGBytes)...)
 	if _, err := decodeMedia(context.Background(), gzipBytes(t, doc), 0, false, true); !errors.Is(err, errSVGTooLarge) {
 		t.Fatalf("decodeMedia(bomb) err = %v, want errSVGTooLarge", err)
@@ -79,6 +82,7 @@ func TestDecodeMediaRefusesInflatedSVGBomb(t *testing.T) {
 }
 
 func TestSVGIntrinsicSize(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		doc  string
 		w, h int
@@ -98,6 +102,7 @@ func TestSVGIntrinsicSize(t *testing.T) {
 }
 
 func TestSniffMIMETellsSVGFromXML(t *testing.T) {
+	t.Parallel()
 	if got := SniffMIME([]byte("<?xml version=\"1.0\"?>" + testSVG)); got != svgMIME {
 		t.Fatalf("SniffMIME(svg) = %q, want %q", got, svgMIME)
 	}
@@ -110,6 +115,7 @@ func TestSniffMIMETellsSVGFromXML(t *testing.T) {
 }
 
 func TestLocalSVGPreviewAndUploadMIME(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "drawing")
 	if err := os.WriteFile(path, []byte(testSVG), 0o600); err != nil {
 		t.Fatal(err)
@@ -129,6 +135,7 @@ func TestLocalSVGPreviewAndUploadMIME(t *testing.T) {
 }
 
 func TestSVGMediaRefsFetchTheUpload(t *testing.T) {
+	t.Parallel()
 	const mxc = id.ContentURIString("mxc://example.org/v")
 	inline := MediaRef{MXC: mxc, MIME: "image/svg+xml", Use: MediaInline, Size: 720}.request()
 	if inline.source != sourceOriginal || !inline.keep {
@@ -141,6 +148,7 @@ func TestSVGMediaRefsFetchTheUpload(t *testing.T) {
 }
 
 func TestFetchSVGWithoutMIMEFallsBackToDownload(t *testing.T) {
+	t.Parallel()
 	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/thumbnail/") {
 			w.WriteHeader(http.StatusNotFound)
@@ -159,6 +167,7 @@ func TestFetchSVGWithoutMIMEFallsBackToDownload(t *testing.T) {
 }
 
 func TestUploadSVGRecordsSizeAndPrefillsTimeline(t *testing.T) {
+	t.Parallel()
 	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
 		if !strings.Contains(r.URL.Path, "/upload") {
 			w.WriteHeader(http.StatusNotFound)

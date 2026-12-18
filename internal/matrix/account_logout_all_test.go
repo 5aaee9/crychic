@@ -14,6 +14,7 @@ import (
 )
 
 func TestLogoutAll(t *testing.T) {
+	t.Parallel()
 	var method, path, token string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		method, path, token = r.Method, r.URL.Path, r.Header.Get("Authorization")
@@ -34,6 +35,7 @@ func TestLogoutAll(t *testing.T) {
 }
 
 func TestLogoutAllFails(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusForbidden)

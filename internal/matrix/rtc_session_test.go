@@ -32,6 +32,7 @@ func callMemberEvent(evtID id.EventID, sender id.UserID, memberID, membership st
 }
 
 func TestJoinedCallMembers(t *testing.T) {
+	t.Parallel()
 	open := callSlotState{id: rtcwire.ElementSlot, exists: true, open: true}
 	everyone := func(id.UserID) bool { return true }
 	t0 := stickyNow
@@ -68,6 +69,7 @@ func TestJoinedCallMembers(t *testing.T) {
 }
 
 func TestRTCTrackerExpiry(t *testing.T) {
+	t.Parallel()
 	var tr rtcTracker
 	fired := make(chan struct{}, 1)
 	tr.schedule(stickyRoom, time.Now().Add(10*time.Millisecond), func() { fired <- struct{}{} })
@@ -82,6 +84,7 @@ func TestRTCTrackerExpiry(t *testing.T) {
 }
 
 func TestMemberJoinAdmitsEarlierStickyCall(t *testing.T) {
+	t.Parallel()
 	s := newHicliTestService(t, http.NotFoundHandler())
 	ctx, db, room := t.Context(), s.client.DB, id.RoomID("!late:x")
 	now := time.Now()

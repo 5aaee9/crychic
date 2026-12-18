@@ -56,6 +56,7 @@ func checkFallback(t *testing.T, name string, got map[string]any, want map[strin
 }
 
 func TestForwardFallbackMSCExamples(t *testing.T) {
+	t.Parallel()
 	alice := &state.Forward{Sender: "@alice:example.org", RoomID: "!source:example.org", EventID: "$original:example.org"}
 	via := forwardLabels{Via: []string{"example.org"}}
 
@@ -110,6 +111,7 @@ func TestForwardFallbackMSCExamples(t *testing.T) {
 }
 
 func TestForwardFallbackHeaderVariants(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name     string
 		fw       state.Forward
@@ -130,6 +132,7 @@ func TestForwardFallbackHeaderVariants(t *testing.T) {
 }
 
 func TestForwardFallbackEscapes(t *testing.T) {
+	t.Parallel()
 	got := fallbackOf(t, event.EventMessage.Type, `{"msgtype":"m.text","body":"a < b\n& c"}`, &state.Forward{}, forwardLabels{})
 	checkFallback(t, "plain text", got, map[string]string{
 		"body":           "Forwarded message\na < b\n& c",
@@ -150,6 +153,7 @@ func TestForwardFallbackEscapes(t *testing.T) {
 }
 
 func TestForwardFallbackMediaCaption(t *testing.T) {
+	t.Parallel()
 	got := fallbackOf(t, event.EventMessage.Type, `{"msgtype":"m.image","body":"look *here*","filename":"a.png",`+
 		`"format":"org.matrix.custom.html","formatted_body":"look <em>here</em>","url":"mxc://x.org/a"}`, &state.Forward{}, forwardLabels{})
 	checkFallback(t, "caption", got, map[string]string{
@@ -167,6 +171,7 @@ func TestForwardFallbackMediaCaption(t *testing.T) {
 }
 
 func TestForwardFallbackKeepsOtherTypes(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, evtType, content string }{
 		{"sticker", event.EventSticker.Type, `{"body":"cat","info":{},"url":"mxc://x.org/cat"}`},
 		{"location", event.EventMessage.Type, `{"msgtype":"m.location","body":"here","geo_uri":"geo:1,2","format":"org.matrix.custom.html","formatted_body":"<b>here</b>"}`},
@@ -184,6 +189,7 @@ func TestForwardFallbackKeepsOtherTypes(t *testing.T) {
 }
 
 func TestForwardFallbackTextWithoutBody(t *testing.T) {
+	t.Parallel()
 	got := fallbackOf(t, event.EventMessage.Type, `{"msgtype":"m.notice","body":""}`, &state.Forward{}, forwardLabels{})
 	checkFallback(t, "empty notice", got, map[string]string{
 		"msgtype":        "m.notice",
@@ -193,6 +199,7 @@ func TestForwardFallbackTextWithoutBody(t *testing.T) {
 }
 
 func TestRoomVia(t *testing.T) {
+	t.Parallel()
 	member := func(uid string, pl int) state.Member { return state.Member{UserID: id.UserID(uid), PowerLevel: pl} }
 	for _, tc := range []struct {
 		name    string

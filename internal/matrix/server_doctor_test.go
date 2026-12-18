@@ -9,6 +9,7 @@ import (
 )
 
 func TestDiagnoseServer(t *testing.T) {
+	t.Parallel()
 	endpoints := []ServerEndpoint{
 		{Path: "/_matrix/client/versions"},
 		{Path: "/_matrix/client/v3/capabilities"},

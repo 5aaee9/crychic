@@ -131,6 +131,7 @@ func focusedEventIDs(svc *Service) []id.EventID {
 }
 
 func TestFocusMessageLoadsContextAndPaginatesBothDirections(t *testing.T) {
+	t.Parallel()
 	hs := &focusedContextHomeserver{}
 	svc := newFocusedTestService(t, hs)
 	ctx := context.Background()
@@ -189,6 +190,7 @@ func TestFocusMessageLoadsContextAndPaginatesBothDirections(t *testing.T) {
 }
 
 func TestFocusMessageInLiveClearsFocusedAndSkipsContext(t *testing.T) {
+	t.Parallel()
 	hs := &focusedContextHomeserver{}
 	svc := newFocusedTestService(t, hs)
 	ctx := context.Background()
@@ -214,6 +216,7 @@ func TestFocusMessageInLiveClearsFocusedAndSkipsContext(t *testing.T) {
 }
 
 func TestFocusMessageCancelledDoesNotInstallFocusedTimeline(t *testing.T) {
+	t.Parallel()
 	hs := &focusedContextHomeserver{}
 	svc := newFocusedTestService(t, hs)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -230,6 +233,7 @@ func TestFocusMessageCancelledDoesNotInstallFocusedTimeline(t *testing.T) {
 }
 
 func TestFocusedTimelineDecryptionAndReactionIsolation(t *testing.T) {
+	t.Parallel()
 	hs := &focusedContextHomeserver{}
 	svc := newFocusedTestService(t, hs)
 
@@ -358,6 +362,7 @@ func focusedHistoryBounds(svc *Service) (start, end state.HistoryStart, startTok
 }
 
 func TestFocusedPaginationFollowsTokensAcrossPages(t *testing.T) {
+	t.Parallel()
 	hs := &focusedPagedHomeserver{
 		context: map[string]any{
 			"start":         "b1",
@@ -439,6 +444,7 @@ func TestFocusedPaginationFollowsTokensAcrossPages(t *testing.T) {
 }
 
 func TestFocusedPaginationSkipsPagesWithNothingRendered(t *testing.T) {
+	t.Parallel()
 	hs := &focusedPagedHomeserver{
 		context: map[string]any{
 			"start": "b1",
@@ -478,6 +484,7 @@ func TestFocusedPaginationSkipsPagesWithNothingRendered(t *testing.T) {
 }
 
 func TestPromoteFocusedToLiveAfterForwardPaginationReachesLive(t *testing.T) {
+	t.Parallel()
 	hs := &focusedContextHomeserver{}
 	svc := newFocusedTestService(t, hs)
 	ctx := context.Background()

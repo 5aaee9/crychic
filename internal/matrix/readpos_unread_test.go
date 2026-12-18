@@ -18,6 +18,7 @@ import (
 )
 
 func TestAdvanceReadPositionAtBottomClearsHighlights(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!r:example.org")
 	msg := &state.Message{EventID: "$e", RoomID: rid}
 	st := state.NewStore()
@@ -35,6 +36,7 @@ func TestAdvanceReadPositionAtBottomClearsHighlights(t *testing.T) {
 }
 
 func TestMarkRoomEnteredReadKeepsThreadUnread(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!r:example.org")
 	st := state.NewStore()
 	st.WithLock(func(s *state.Store) {
@@ -53,6 +55,7 @@ func TestMarkRoomEnteredReadKeepsThreadUnread(t *testing.T) {
 }
 
 func TestSyncFullyReadMarkerAdvancesReadPosition(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!r:example.org")
 	t0 := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	st := state.NewStore()

@@ -88,6 +88,7 @@ func recordSpaceReadRequest(r *http.Request) (spaceReadRequest, bool) {
 }
 
 func TestMarkSpaceReadMarksJoinedRoomsInSpaceAndSubspaces(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	var (
 		mu   sync.Mutex
@@ -196,6 +197,7 @@ func TestMarkSpaceReadMarksJoinedRoomsInSpaceAndSubspaces(t *testing.T) {
 }
 
 func TestMarkSpaceReadMarksHomeAndDMs(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -261,6 +263,7 @@ func TestMarkSpaceReadMarksHomeAndDMs(t *testing.T) {
 }
 
 func TestSetRoomMarkedUnreadMarksFixedEventAndWaits(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	started := make(chan struct{}, 1)
 	release := make(chan struct{})
@@ -319,6 +322,7 @@ func TestSetRoomMarkedUnreadMarksFixedEventAndWaits(t *testing.T) {
 }
 
 func TestMarkSpaceReadKeepsMessagesArrivingDuringRequestUnread(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	started := make(chan struct{}, 1)
 	release := make(chan struct{})
@@ -394,6 +398,7 @@ func TestMarkSpaceReadKeepsMessagesArrivingDuringRequestUnread(t *testing.T) {
 }
 
 func TestMarkSpaceReadReportsPartialFailure(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	var (
 		mu   sync.Mutex
@@ -468,6 +473,7 @@ func TestMarkSpaceReadReportsPartialFailure(t *testing.T) {
 }
 
 func TestMarkSpaceReadUsesPrivateReceipts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	bodies := make(chan map[string]any, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

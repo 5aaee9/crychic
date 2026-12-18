@@ -43,6 +43,7 @@ func defaultRuleset() *pushrules.PushRuleset {
 }
 
 func TestAccountNotifySettingsReadsDefaults(t *testing.T) {
+	t.Parallel()
 	got := accountNotifySettings(defaultRuleset())
 	want := AccountNotifySettings{
 		GroupsAll: true, DMsAll: true, UserMentions: true, RoomMentions: true, Invites: true,
@@ -57,6 +58,7 @@ func TestAccountNotifySettingsReadsDefaults(t *testing.T) {
 }
 
 func TestAccountNotifyChangesNothingWhenUnchanged(t *testing.T) {
+	t.Parallel()
 	rs := defaultRuleset()
 	if changes := accountNotifyChanges(rs, accountNotifySettings(rs)); len(changes) != 0 {
 		for _, c := range changes {
@@ -75,6 +77,7 @@ func changedRules(changes []pushRuleChange) []string {
 }
 
 func TestAccountNotifyChanges(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		edit func(*AccountNotifySettings)
@@ -104,6 +107,7 @@ func TestAccountNotifyChanges(t *testing.T) {
 }
 
 func TestAccountNotifyChangesRoundTrip(t *testing.T) {
+	t.Parallel()
 	rs := defaultRuleset()
 	next := accountNotifySettings(rs)
 	next.GroupsAll, next.SoundDMs, next.UserMentions = false, false, false
@@ -122,6 +126,7 @@ func TestAccountNotifyChangesRoundTrip(t *testing.T) {
 }
 
 func TestValidNotifyKeyword(t *testing.T) {
+	t.Parallel()
 	for kw, want := range map[string]bool{"crychic": true, "": false, "a/b": false, "a\\b": false} {
 		if got := ValidNotifyKeyword(kw); got != want {
 			t.Errorf("ValidNotifyKeyword(%q) = %v, want %v", kw, got, want)

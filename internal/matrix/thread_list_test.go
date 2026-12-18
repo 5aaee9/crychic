@@ -71,6 +71,7 @@ func (h *threadHomeserver) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func TestOpenThreadLoadsRootAndReplies(t *testing.T) {
+	t.Parallel()
 	hs := &threadHomeserver{}
 	svc := newFocusedTestService(t, hs)
 	ctx := context.Background()
@@ -114,6 +115,7 @@ func TestOpenThreadLoadsRootAndReplies(t *testing.T) {
 }
 
 func TestListThreadsUsesServerAggregation(t *testing.T) {
+	t.Parallel()
 	svc := newFocusedTestService(t, &threadHomeserver{})
 	page, err := svc.ListThreads(context.Background(), paginateRoom, false, "")
 	if err != nil {

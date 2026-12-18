@@ -33,6 +33,7 @@ func replacingEvent(evID id.EventID, typ, stateKey, sender, content, unsigned st
 }
 
 func TestMemberDiffFromReplacesState(t *testing.T) {
+	t.Parallel()
 	const alice = "@alice:example.org"
 	s := replacesStateService(
 		replacingEvent("$join", event.StateMember.Type, alice, alice, `{"membership":"join","displayname":"Alice"}`, `{}`),
@@ -59,6 +60,7 @@ func TestMemberDiffFromReplacesState(t *testing.T) {
 }
 
 func TestPrevContentWinsOverReplacesState(t *testing.T) {
+	t.Parallel()
 	const alice = "@alice:example.org"
 	s := replacesStateService(
 		replacingEvent("$join", event.StateMember.Type, alice, alice, `{"membership":"join","displayname":"Stale"}`, `{}`),
@@ -72,6 +74,7 @@ func TestPrevContentWinsOverReplacesState(t *testing.T) {
 }
 
 func TestReplacesStateMustMatchSlot(t *testing.T) {
+	t.Parallel()
 	const alice = "@alice:example.org"
 	s := replacesStateService(
 		replacingEvent("$other", event.StateMember.Type, "@bob:example.org", alice, `{"membership":"join","displayname":"Bob"}`, `{}`),
@@ -87,6 +90,7 @@ func TestReplacesStateMustMatchSlot(t *testing.T) {
 }
 
 func TestOtherStateDiffsFromReplacesState(t *testing.T) {
+	t.Parallel()
 	const alice = "@alice:example.org"
 	s := replacesStateService(
 		replacingEvent("$3pid", event.StateThirdPartyInvite.Type, "tok", alice, `{"display_name":"Bob"}`, `{}`),
@@ -111,6 +115,7 @@ func TestOtherStateDiffsFromReplacesState(t *testing.T) {
 }
 
 func TestSyncDecoderSnapshotsReplacedState(t *testing.T) {
+	t.Parallel()
 	const alice = "@alice:example.org"
 	cached := replacingEvent("$join", event.StateMember.Type, alice, alice, `{"membership":"join","displayname":"Alice"}`, `{}`)
 	cached.RowID = 1

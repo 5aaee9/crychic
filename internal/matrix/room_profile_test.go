@@ -102,6 +102,7 @@ func newRoomProfileTestService(t *testing.T, self id.UserID, rid id.RoomID, acco
 }
 
 func TestOwnRoomProfileUpdateClearAndReset(t *testing.T) {
+	t.Parallel()
 	const (
 		self = id.UserID("@alice:example.org")
 		rid  = id.RoomID("!room:example.org")
@@ -207,6 +208,7 @@ func TestOwnRoomProfileUpdateClearAndReset(t *testing.T) {
 }
 
 func TestCacheStateEventJoinedClearsEmptyProfileWhileLeavePreserves(t *testing.T) {
+	t.Parallel()
 	const (
 		alice = id.UserID("@alice:example.org")
 		bob   = id.UserID("@bob:example.org")
@@ -242,6 +244,7 @@ func TestCacheStateEventJoinedClearsEmptyProfileWhileLeavePreserves(t *testing.T
 }
 
 func TestSlashMyRoomNickAndMyRoomAvatar(t *testing.T) {
+	t.Parallel()
 	const (
 		self = id.UserID("@alice:example.org")
 		rid  = id.RoomID("!cmd:example.org")

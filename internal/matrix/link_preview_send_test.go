@@ -13,6 +13,7 @@ import (
 )
 
 func TestRehostPreviewImageEncryptsAndCaches(t *testing.T) {
+	t.Parallel()
 	png := encodeTestPNG(t, 4, 3)
 	var uploads [][]byte
 	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {

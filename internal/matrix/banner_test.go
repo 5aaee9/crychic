@@ -20,6 +20,7 @@ import (
 )
 
 func TestExtractBannerFromProfile(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name  string
 		extra map[string]any
@@ -47,6 +48,7 @@ func TestExtractBannerFromProfile(t *testing.T) {
 }
 
 func TestRoomBannerFromContent(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		raw  string
 		want id.ContentURIString
@@ -64,6 +66,7 @@ func TestRoomBannerFromContent(t *testing.T) {
 }
 
 func TestClearOwnBannerClearsEveryKey(t *testing.T) {
+	t.Parallel()
 	var requests []string
 	svc, _ := tzTestService(t, func(w http.ResponseWriter, r *http.Request) {
 		requests = append(requests, r.Method+" "+r.URL.Path)
@@ -84,6 +87,7 @@ func TestClearOwnBannerClearsEveryKey(t *testing.T) {
 }
 
 func TestClearRoomBannerClearsSetTypes(t *testing.T) {
+	t.Parallel()
 	var cleared []string
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPut {
@@ -110,6 +114,7 @@ func TestClearRoomBannerClearsSetTypes(t *testing.T) {
 }
 
 func TestSendStickerNamesSourcePack(t *testing.T) {
+	t.Parallel()
 	sent := make(chan []byte, 1)
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/send/m.sticker/") {

@@ -29,6 +29,7 @@ import (
 )
 
 func TestParseToDeviceVerificationRequest(t *testing.T) {
+	t.Parallel()
 	raw := []byte(`{"transaction_id":"txn1","from_device":"PHONE","methods":["m.sas.v1"],"timestamp":1}`)
 	evt, err := parseToDeviceEvent("@me:example.org", event.Type{Type: "m.key.verification.request"}, raw)
 	if err != nil {
@@ -44,6 +45,7 @@ func TestParseToDeviceVerificationRequest(t *testing.T) {
 }
 
 func TestVerificationCallbacksOnlyTouchShownTransaction(t *testing.T) {
+	t.Parallel()
 	s, _ := newVerificationTestService(t, nil)
 	cb := s.verifier
 	ctx := context.Background()
@@ -68,6 +70,7 @@ func TestVerificationCallbacksOnlyTouchShownTransaction(t *testing.T) {
 }
 
 func TestVerificationAcceptedElsewhereClearsState(t *testing.T) {
+	t.Parallel()
 	s := &Service{store: state.NewStore()}
 	s.setVerification(state.Verification{TxnID: "t", Phase: state.VerificationIncoming, Incoming: true})
 	(&verifier{service: s}).VerificationCancelled(context.Background(), "t", event.VerificationCancelCodeAccepted, "")
@@ -77,6 +80,7 @@ func TestVerificationAcceptedElsewhereClearsState(t *testing.T) {
 }
 
 func TestCrossSigningSecretAcceptsUnpaddedBase64(t *testing.T) {
+	t.Parallel()
 	key, err := olm.NewPKSigning()
 	if err != nil {
 		t.Fatal(err)
@@ -104,6 +108,7 @@ func TestCrossSigningSecretAcceptsUnpaddedBase64(t *testing.T) {
 }
 
 func TestQRCodeScannedAsksForConfirmation(t *testing.T) {
+	t.Parallel()
 	s := &Service{store: state.NewStore()}
 	s.setVerification(state.Verification{TxnID: "t", Phase: state.VerificationShowQR, QRCode: []byte("MATRIX")})
 	(&verifier{service: s}).QRCodeScanned(context.Background(), "t")
@@ -202,6 +207,7 @@ func seedReadyQRTransaction(t *testing.T, s *Service, txnID id.VerificationTrans
 }
 
 func TestPeerSASStartLeavesQRCodeScreen(t *testing.T) {
+	t.Parallel()
 	s, _ := newVerificationTestService(t, nil)
 	const txnID = id.VerificationTransactionID("txn-peer-sas")
 	seedReadyQRTransaction(t, s, txnID, verificationhelper.VerificationStateReady)
@@ -222,6 +228,7 @@ func TestPeerSASStartLeavesQRCodeScreen(t *testing.T) {
 }
 
 func TestStartEmojiVerificationToleratesPeerAlreadyStartedSAS(t *testing.T) {
+	t.Parallel()
 	s, _ := newVerificationTestService(t, nil)
 	const txnID = id.VerificationTransactionID("txn-race")
 	seedReadyQRTransaction(t, s, txnID, verificationhelper.VerificationStateSASAccepted)
@@ -235,6 +242,7 @@ func TestStartEmojiVerificationToleratesPeerAlreadyStartedSAS(t *testing.T) {
 }
 
 func TestInvalidPeerSASStartDoesNotOverrideCancelled(t *testing.T) {
+	t.Parallel()
 	s, _ := newVerificationTestService(t, nil)
 	const txnID = id.VerificationTransactionID("txn-bad-device")
 	seedReadyQRTransaction(t, s, txnID, verificationhelper.VerificationStateReady)
@@ -335,6 +343,7 @@ func parseSecretRequestBody(t *testing.T, r *http.Request) *event.SecretRequestE
 }
 
 func TestRequestSecretRetriesAfterTimeout(t *testing.T) {
+	t.Parallel()
 	ssk, err := olm.NewPKSigning()
 	if err != nil {
 		t.Fatal(err)
@@ -380,6 +389,7 @@ func TestRequestSecretRetriesAfterTimeout(t *testing.T) {
 }
 
 func TestRequestSecretTimesOutAfterTotalBudget(t *testing.T) {
+	t.Parallel()
 	ssk, err := olm.NewPKSigning()
 	if err != nil {
 		t.Fatal(err)
@@ -411,6 +421,7 @@ func TestRequestSecretTimesOutAfterTotalBudget(t *testing.T) {
 }
 
 func TestRequestSecretAcceptsPushedSecretImmediately(t *testing.T) {
+	t.Parallel()
 	ssk, err := olm.NewPKSigning()
 	if err != nil {
 		t.Fatal(err)
@@ -464,6 +475,7 @@ func TestRequestSecretAcceptsPushedSecretImmediately(t *testing.T) {
 }
 
 func TestHandleSecretPushRejectsMismatchedKey(t *testing.T) {
+	t.Parallel()
 	wantKey, err := olm.NewPKSigning()
 	if err != nil {
 		t.Fatal(err)

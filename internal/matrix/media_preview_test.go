@@ -23,6 +23,7 @@ import (
 )
 
 func TestParseMediaPreviewConfig(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		raw  string
 		want state.MediaPreviewConfig
@@ -44,6 +45,7 @@ func TestParseMediaPreviewConfig(t *testing.T) {
 }
 
 func TestShouldShowMediaPreviewResolution(t *testing.T) {
+	t.Parallel()
 	const room = id.RoomID("!r:example.org")
 	tests := []struct {
 		name   string
@@ -81,6 +83,7 @@ func TestShouldShowMediaPreviewResolution(t *testing.T) {
 }
 
 func TestShouldShowMediaPreviewPrefersPendingJoinRule(t *testing.T) {
+	t.Parallel()
 	const room = id.RoomID("!r:example.org")
 	svc := &Service{
 		store:            state.NewStore(),
@@ -95,6 +98,7 @@ func TestShouldShowMediaPreviewPrefersPendingJoinRule(t *testing.T) {
 }
 
 func TestShouldShowInviteAvatars(t *testing.T) {
+	t.Parallel()
 	for v, want := range map[state.MediaPreviewValue]bool{
 		state.MediaPreviewUnset: true,
 		state.MediaPreviewOn:    true,
@@ -109,6 +113,7 @@ func TestShouldShowInviteAvatars(t *testing.T) {
 }
 
 func TestBuildMediaPreviewConfigPreservesUnknownKeys(t *testing.T) {
+	t.Parallel()
 	got := buildMediaPreviewConfig([]byte(`{"invite_avatars":"off","future":{"a":1}}`), mediaPreviewsKey, state.MediaPreviewPrivate)
 	if string(got["media_previews"]) != `"private"` || string(got["invite_avatars"]) != `"off"` || string(got["future"]) != `{"a":1}` {
 		t.Fatalf("set: %v", got)
@@ -123,6 +128,7 @@ func TestBuildMediaPreviewConfigPreservesUnknownKeys(t *testing.T) {
 }
 
 func TestMediaPreviewWritesPreserveUnknownKeys(t *testing.T) {
+	t.Parallel()
 	const room = id.RoomID("!r:example.org")
 	var mu sync.Mutex
 	stored := map[string]string{}
@@ -204,6 +210,7 @@ func TestMediaPreviewWritesPreserveUnknownKeys(t *testing.T) {
 }
 
 func TestMediaPreviewSyncAndLocalDB(t *testing.T) {
+	t.Parallel()
 	const room = id.RoomID("!r:example.org")
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, "{}")
@@ -263,6 +270,7 @@ func TestMediaPreviewSyncAndLocalDB(t *testing.T) {
 }
 
 func TestRevealMediaPersists(t *testing.T) {
+	t.Parallel()
 	const room = id.RoomID("!r:example.org")
 	const evID = id.EventID("$img")
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

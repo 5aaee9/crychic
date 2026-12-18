@@ -18,6 +18,7 @@ import (
 )
 
 func TestParseForwardKeyOrder(t *testing.T) {
+	t.Parallel()
 	msgType := event.EventMessage.Type
 	for _, tc := range []struct {
 		name, raw  string
@@ -43,6 +44,7 @@ func TestParseForwardKeyOrder(t *testing.T) {
 }
 
 func TestParseForwardAttribution(t *testing.T) {
+	t.Parallel()
 	fw, _ := parseForward(event.EventMessage.Type, []byte(`{"m.forwarded":{
 		"event_id":"$orig:x.org","room_id":"!v12room","room_name":"  Meeting\n Announcements ",
 		"sender":"@alice:x.org","origin_server_ts":1722451200000}}`))
@@ -76,6 +78,7 @@ func TestParseForwardAttribution(t *testing.T) {
 }
 
 func TestParseForwardFamedlyCarriesNoContent(t *testing.T) {
+	t.Parallel()
 	fw, content := parseForward(event.EventMessage.Type, []byte(`{"msgtype":"m.text","body":"fallback",
 		"com.famedly.app.forwarded":{"sender":"@a:x.org","content":{"msgtype":"m.text","body":"original"}}}`))
 	if fw == nil || fw.Sender != "@a:x.org" || content != nil {
@@ -84,6 +87,7 @@ func TestParseForwardFamedlyCarriesNoContent(t *testing.T) {
 }
 
 func TestValidForwardContent(t *testing.T) {
+	t.Parallel()
 	msg, sticker := event.EventMessage.Type, event.EventSticker.Type
 	encFile := `{"url":"mxc://x.org/enc","key":{"kty":"oct","alg":"A256CTR","ext":true,"k":"a","key_ops":["encrypt","decrypt"]},"iv":"b","hashes":{"sha256":"c"},"v":"v2"}`
 	for _, tc := range []struct {
@@ -124,6 +128,7 @@ func newForwardTestService(rid id.RoomID) *Service {
 }
 
 func TestConvertEventForwardRendersContent(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!fwd:x.org")
 	s := newForwardTestService(rid)
 	msg := s.convertEvent(&database.Event{
@@ -148,6 +153,7 @@ func TestConvertEventForwardRendersContent(t *testing.T) {
 }
 
 func TestConvertEventForwardInvalidContentRendersFallback(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!fwd:x.org")
 	s := newForwardTestService(rid)
 	msg := s.convertEvent(&database.Event{
@@ -166,6 +172,7 @@ func TestConvertEventForwardInvalidContentRendersFallback(t *testing.T) {
 }
 
 func TestConvertEventForwardMedia(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!fwd:x.org")
 	s := newForwardTestService(rid)
 	msg := s.convertEvent(&database.Event{
@@ -183,6 +190,7 @@ func TestConvertEventForwardMedia(t *testing.T) {
 }
 
 func TestConvertEventForwardIgnoresNestedRelations(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!fwd:x.org")
 	s := newForwardTestService(rid)
 	msg := s.convertEvent(&database.Event{
@@ -204,6 +212,7 @@ func TestConvertEventForwardIgnoresNestedRelations(t *testing.T) {
 }
 
 func TestConvertEventForwardKeepsItsOwnReply(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!fwd:x.org")
 	s := newForwardTestService(rid)
 	msg := s.convertEvent(&database.Event{
@@ -222,6 +231,7 @@ func TestConvertEventForwardKeepsItsOwnReply(t *testing.T) {
 }
 
 func TestReplyToForwardShowsForwardedContent(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!fwd:x.org")
 	s := newForwardTestService(rid)
 	s.eventCache.Put(1, &database.Event{
@@ -241,6 +251,7 @@ func TestReplyToForwardShowsForwardedContent(t *testing.T) {
 }
 
 func TestRedactionClearsForward(t *testing.T) {
+	t.Parallel()
 	m := &state.Message{Forward: &state.Forward{Sender: "@alice:x.org"}}
 	m.MarkRedacted("@bob:x.org", "Bob", "")
 	if m.Forward != nil {
@@ -249,6 +260,7 @@ func TestRedactionClearsForward(t *testing.T) {
 }
 
 func TestForwardVia(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		m    *state.Message
@@ -275,6 +287,7 @@ func forwardEvent(rid id.RoomID) *database.Event {
 }
 
 func TestForwardIgnoresEditsOnLoad(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!fwd:x.org")
 	s := newForwardTestService(rid)
 	s.eventCache.Put(2, &database.Event{
@@ -299,6 +312,7 @@ func TestForwardIgnoresEditsOnLoad(t *testing.T) {
 }
 
 func TestForwardIgnoresLiveEdits(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!fwd-sync:x.org")
 	st := state.NewStore()
 	svc := &Service{
@@ -327,6 +341,7 @@ func TestForwardIgnoresLiveEdits(t *testing.T) {
 }
 
 func TestBuildMessagePreviewForwardedEmote(t *testing.T) {
+	t.Parallel()
 	self := id.UserID("@me:x.org")
 	m := &state.Message{
 		Sender: "@bob:x.org", SenderName: "Bob", MsgType: string(event.MsgEmote), Body: "waves",

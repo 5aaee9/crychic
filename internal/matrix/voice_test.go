@@ -23,6 +23,7 @@ import (
 )
 
 func TestMarkVoiceWritesElementShape(t *testing.T) {
+	t.Parallel()
 	content := &event.MessageEventContent{MsgType: event.MsgFile, Body: voiceFilename, Info: &event.FileInfo{MimeType: "application/ogg"}}
 	markVoice(content, voicemsg.Result{Duration: 2500 * time.Millisecond, Waveform: []int{0, 512, 1024}})
 	raw, err := json.Marshal(content)
@@ -45,6 +46,7 @@ func TestMarkVoiceWritesElementShape(t *testing.T) {
 }
 
 func TestApplyMessageMediaReadsVoice(t *testing.T) {
+	t.Parallel()
 	// As Element Web sends one: no info.duration, only the audio block's.
 	content := gjson.Parse(`{
 		"msgtype": "m.audio", "body": "Voice message",
@@ -74,6 +76,7 @@ func TestApplyMessageMediaReadsVoice(t *testing.T) {
 }
 
 func TestPlayableAudioFileDecodesOggOnce(t *testing.T) {
+	t.Parallel()
 	var ogg bytes.Buffer
 	enc, err := voicemsg.NewEncoder(&ogg)
 	if err != nil {

@@ -10,6 +10,7 @@ import (
 )
 
 func TestDeactivateAccountUIA(t *testing.T) {
+	t.Parallel()
 	var bodies []map[string]any
 	cli := uiaServer(t, &bodies)
 	ctx := context.Background()
@@ -35,6 +36,7 @@ func TestDeactivateAccountUIA(t *testing.T) {
 }
 
 func TestDeactivateAccountKeepsData(t *testing.T) {
+	t.Parallel()
 	var bodies []map[string]any
 	cli := uiaServer(t, &bodies)
 	_ = deactivateAccount(context.Background(), cli, "@alice:example.org", false, nil)

@@ -14,6 +14,7 @@ import (
 )
 
 func TestParseSlashCommand(t *testing.T) {
+	t.Parallel()
 	if name, args, ok := ParseSlashCommand("/me waves hello"); !ok || name != "me" || args != "waves hello" {
 		t.Fatalf("got (%q, %q, %v)", name, args, ok)
 	}
@@ -29,6 +30,7 @@ func TestParseSlashCommand(t *testing.T) {
 }
 
 func TestRelatesTo(t *testing.T) {
+	t.Parallel()
 	s := &Service{store: state.NewStore()}
 	rid := id.RoomID("!r:example.org")
 	bob := &state.ReplyRef{EventID: "$orig", Sender: "@bob:example.org"}
@@ -65,6 +67,7 @@ func TestRelatesTo(t *testing.T) {
 }
 
 func TestBuildHTMLContent(t *testing.T) {
+	t.Parallel()
 	html := "<b>bold</b>\n<a href=\"https://matrix.to/#/@alice:example.org\">Alice</a> *not md*"
 	c := BuildHTMLContent(html)
 	if c.MsgType != event.MsgText || c.Format != event.FormatHTML {
@@ -87,6 +90,7 @@ func TestBuildHTMLContent(t *testing.T) {
 }
 
 func TestParseRawMessageContent(t *testing.T) {
+	t.Parallel()
 	raw := "{\n  \"body\": \"测试\",\n  \"m.mentions\": {},\n  \"msgtype\": \"m.notice\"\n}"
 	got, err := ParseRawMessageContent(raw)
 	if err != nil {
@@ -102,6 +106,7 @@ func TestParseRawMessageContent(t *testing.T) {
 	}
 }
 func TestSlashCommandsPowerLevelsAndMute(t *testing.T) {
+	t.Parallel()
 	admin := id.UserID("@admin:example.org")
 	bob := id.UserID("@bob:example.org")
 	initial := `{"users":{"@admin:example.org":100},"users_default":0,"events_default":0,"events":{"m.room.power_levels":100}}`
@@ -164,6 +169,7 @@ func TestSlashCommandsPowerLevelsAndMute(t *testing.T) {
 }
 
 func TestSlashMembershipTargets(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		action, target string
 		body           map[string]string

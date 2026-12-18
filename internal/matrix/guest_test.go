@@ -22,6 +22,7 @@ func guestDenied(w http.ResponseWriter) {
 }
 
 func TestGuestRegistrationErrors(t *testing.T) {
+	t.Parallel()
 	s, _ := newRegisterTestService(t)
 	for _, tc := range []struct {
 		code   string
@@ -41,6 +42,7 @@ func TestGuestRegistrationErrors(t *testing.T) {
 }
 
 func TestGuestJoinAndLogout(t *testing.T) {
+	t.Parallel()
 	var revoked atomic.Bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
@@ -85,6 +87,7 @@ func TestGuestJoinAndLogout(t *testing.T) {
 }
 
 func TestGuestUpgrade(t *testing.T) {
+	t.Parallel()
 	for _, stage := range []string{"m.login.dummy", "m.login.terms", "m.login.registration_token"} {
 		t.Run(stage, func(t *testing.T) {
 			fullID := "@g:test"

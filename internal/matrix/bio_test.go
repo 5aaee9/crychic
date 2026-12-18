@@ -18,6 +18,7 @@ import (
 )
 
 func TestBiographySharesProfileWithTimeZone(t *testing.T) {
+	t.Parallel()
 	var hits atomic.Int32
 	svc, st := tzTestService(t, func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
@@ -56,6 +57,7 @@ func TestBiographySharesProfileWithTimeZone(t *testing.T) {
 }
 
 func TestSetAndClearOwnBio(t *testing.T) {
+	t.Parallel()
 	const prefix = "/_matrix/client/v3/profile/@alice:example.org/"
 	var requests []string
 	var profile map[string]event.ExtensibleTextContainer
@@ -106,6 +108,7 @@ func TestSetAndClearOwnBio(t *testing.T) {
 }
 
 func TestBioErrors(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		code int
 		body string

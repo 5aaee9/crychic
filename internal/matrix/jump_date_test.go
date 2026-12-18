@@ -92,6 +92,7 @@ func focusedTarget(svc *Service) id.EventID {
 }
 
 func TestJumpToDateFocusesForwardFromLocalMidnight(t *testing.T) {
+	t.Parallel()
 	hs := &jumpDateHomeserver{byDir: map[string]id.EventID{"f": "$m5"}}
 	svc := newFocusedTestService(t, hs)
 	loc := time.FixedZone("UTC+9", 9*3600)
@@ -111,6 +112,7 @@ func TestJumpToDateFocusesForwardFromLocalMidnight(t *testing.T) {
 }
 
 func TestJumpToDateFallsBackBackwardFromEndOfDay(t *testing.T) {
+	t.Parallel()
 	hs := &jumpDateHomeserver{byDir: map[string]id.EventID{"b": "$m5"}}
 	svc := newFocusedTestService(t, hs)
 	day := time.Date(2026, 3, 14, 0, 0, 0, 0, time.UTC)
@@ -126,6 +128,7 @@ func TestJumpToDateFallsBackBackwardFromEndOfDay(t *testing.T) {
 }
 
 func TestJumpToDateUnrenderedTargetLandsOnNextMessage(t *testing.T) {
+	t.Parallel()
 	hs := &jumpDateHomeserver{
 		byDir: map[string]id.EventID{"f": "$r1"},
 		contextEvent: map[string]any{
@@ -153,6 +156,7 @@ func TestJumpToDateUnrenderedTargetLandsOnNextMessage(t *testing.T) {
 }
 
 func TestJumpToDateErrors(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name   string
 		hs     *jumpDateHomeserver

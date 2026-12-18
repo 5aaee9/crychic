@@ -21,6 +21,7 @@ import (
 )
 
 func TestCreateRoomRequest(t *testing.T) {
+	t.Parallel()
 	for _, public := range []bool{false, true} {
 		for _, encrypted := range []bool{false, true} {
 			t.Run(map[bool]string{false: "invite", true: "public"}[public]+map[bool]string{false: "-plain", true: "-encrypted"}[encrypted], func(t *testing.T) {
@@ -90,6 +91,7 @@ func TestCreateRoomRequest(t *testing.T) {
 }
 
 func TestCreateRoomErrorOutcomes(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name      string
 		status    int
@@ -126,6 +128,7 @@ func TestCreateRoomErrorOutcomes(t *testing.T) {
 }
 
 func TestCreateRoomValidation(t *testing.T) {
+	t.Parallel()
 	var service *Service
 	if _, err := service.CreateRoom(context.Background(), CreateRoomOptions{Name: "  "}); !errors.Is(err, ErrRoomNameRequired) {
 		t.Fatalf("empty name error=%v", err)
@@ -136,6 +139,7 @@ func TestCreateRoomValidation(t *testing.T) {
 }
 
 func TestCreateSpaceRequest(t *testing.T) {
+	t.Parallel()
 	for _, public := range []bool{false, true} {
 		t.Run(map[bool]string{false: "private", true: "public"}[public], func(t *testing.T) {
 			var request map[string]jsontext.Value
@@ -174,6 +178,7 @@ func TestCreateSpaceRequest(t *testing.T) {
 }
 
 func TestCreateRoomOpensCallSlot(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		public, encrypted bool
 		want              string

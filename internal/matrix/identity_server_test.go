@@ -29,6 +29,7 @@ import (
 )
 
 func TestIdentityServerURL(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ raw, base, host string }{
 		{" Example.ORG ", "https://example.org", "example.org"},
 		{"HTTPS://EXAMPLE.org:8448/Id///", "https://example.org:8448/Id", "example.org:8448"},
@@ -49,6 +50,7 @@ func TestIdentityServerURL(t *testing.T) {
 }
 
 func TestIdentityServerAccountData(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		raw  string
 		mode state.IdentityServerMode
@@ -70,6 +72,7 @@ func TestIdentityServerAccountData(t *testing.T) {
 }
 
 func TestIdentityServerFlow(t *testing.T) {
+	t.Parallel()
 	for _, flow := range []string{"connect", "terms", "refresh"} {
 		t.Run(flow, func(t *testing.T) {
 			var openID, register, ping, accounts, logout atomic.Int32
@@ -217,6 +220,7 @@ func TestIdentityServerFlow(t *testing.T) {
 }
 
 func TestIdentityServerSync(t *testing.T) {
+	t.Parallel()
 	svc := &Service{store: state.NewStore(), identityToken: &identityTokenCache{baseURL: "https://old"}}
 	svc.store.IdentityServer = state.IdentityServerState{Mode: state.IdentityServerConfigured, BaseURL: "https://old", SuggestedURL: "https://suggested"}
 	svc.store.WithLock(func(st *state.Store) {
@@ -228,6 +232,7 @@ func TestIdentityServerSync(t *testing.T) {
 }
 
 func TestIdentityServerLogout(t *testing.T) {
+	t.Parallel()
 	var called atomic.Bool
 	is := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "POST" && r.URL.Path == "/_matrix/identity/v2/account/logout" && r.Header.Get("Authorization") == "Bearer identity" {

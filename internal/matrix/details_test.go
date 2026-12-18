@@ -9,6 +9,7 @@ import (
 )
 
 func TestUserRoomTag(t *testing.T) {
+	t.Parallel()
 	if tag, ok := UserRoomTag("  work "); !ok || tag != "u.work" {
 		t.Fatalf("UserRoomTag(work) = %q, %v", tag, ok)
 	}

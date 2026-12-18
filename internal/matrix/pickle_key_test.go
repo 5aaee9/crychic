@@ -15,6 +15,7 @@ import (
 )
 
 func TestPickleKeyExisting(t *testing.T) {
+	t.Parallel()
 	key := bytes.Repeat([]byte{0xab}, 32)
 	for _, tc := range []struct {
 		name  string
@@ -50,6 +51,7 @@ func TestPickleKeyExisting(t *testing.T) {
 }
 
 func TestPickleKeyReadFailure(t *testing.T) {
+	t.Parallel()
 	path := t.TempDir()
 	if _, _, err := loadOrCreatePickleKey(path, nil, zerolog.Nop()); err == nil {
 		t.Fatal("accepted a directory as a key")
@@ -57,6 +59,7 @@ func TestPickleKeyReadFailure(t *testing.T) {
 }
 
 func TestPickleKeyConcurrentCreation(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "pickle.key")
 	const count = 16
 	keys := make([][]byte, count)

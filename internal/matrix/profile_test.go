@@ -16,6 +16,7 @@ import (
 )
 
 func TestGetUserProperties(t *testing.T) {
+	t.Parallel()
 	svc, _ := tzTestService(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/_matrix/client/v3/profile/@bob:example.org" {
 			t.Errorf("unexpected request: %s", r.URL)
@@ -48,6 +49,7 @@ func TestGetUserProperties(t *testing.T) {
 }
 
 func TestGetUserPropertiesErrors(t *testing.T) {
+	t.Parallel()
 	svc, _ := tzTestService(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = io.WriteString(w, `{"errcode":"M_NOT_FOUND","error":"Not found"}`)

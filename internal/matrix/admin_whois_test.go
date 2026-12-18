@@ -31,6 +31,7 @@ func whoisServer(t *testing.T, status int, reply string) (*mautrix.Client, *stri
 }
 
 func TestAdminWhois(t *testing.T) {
+	t.Parallel()
 	cli, path := whoisServer(t, http.StatusOK, `{"user_id":"@bob:example.org","devices":{
 		"OLD":{"sessions":[{"connections":[{"ip":"10.0.0.1","last_seen":1000,"user_agent":"a"}]}]},
 		"NEW":{"sessions":[
@@ -63,6 +64,7 @@ func TestAdminWhois(t *testing.T) {
 }
 
 func TestAdminWhoisNotAdmin(t *testing.T) {
+	t.Parallel()
 	cli, _ := whoisServer(t, http.StatusForbidden, `{"errcode":"M_FORBIDDEN","error":"You are not a server admin"}`)
 	if sessions, ok, err := adminWhois(context.Background(), cli, "@bob:example.org"); ok || err != nil || sessions != nil {
 		t.Fatalf("sessions = %v, ok = %v, err = %v", sessions, ok, err)

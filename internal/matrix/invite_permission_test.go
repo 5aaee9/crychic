@@ -25,6 +25,7 @@ import (
 )
 
 func TestParseInvitePermissionConfig(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		raw  string
@@ -52,6 +53,7 @@ func TestParseInvitePermissionConfig(t *testing.T) {
 }
 
 func TestSetBlockInvitesPreservesUnknownFieldsAndOmitsDefaultAction(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var stored []byte
 	var putBodies []string
@@ -173,6 +175,7 @@ func TestSetBlockInvitesPreservesUnknownFieldsAndOmitsDefaultAction(t *testing.T
 }
 
 func TestSetBlockInvitesErrorDoesNotMutateStore(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 		_, _ = io.WriteString(w, `{"errcode":"M_UNKNOWN","error":"boom"}`)
@@ -197,6 +200,7 @@ func TestSetBlockInvitesErrorDoesNotMutateStore(t *testing.T) {
 }
 
 func TestInvitePermissionSyncAndLocalDBLoad(t *testing.T) {
+	t.Parallel()
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.WriteString(w, "{}")
@@ -260,6 +264,7 @@ func TestInvitePermissionSyncAndLocalDBLoad(t *testing.T) {
 }
 
 func TestInviteBlockedErrorMapping(t *testing.T) {
+	t.Parallel()
 	inviteBlockedHandler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = io.WriteString(w, `{"errcode":"M_INVITE_BLOCKED","error":"User blocks invites"}`)

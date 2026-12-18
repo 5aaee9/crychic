@@ -32,6 +32,7 @@ func thirdPartyEvent(token, content string, ts int64) *database.Event {
 }
 
 func TestThirdPartyInviteStatus(t *testing.T) {
+	t.Parallel()
 	s := &Service{}
 	for _, tc := range []struct {
 		content, unsigned string
@@ -62,6 +63,7 @@ func TestThirdPartyInviteStatus(t *testing.T) {
 }
 
 func TestPendingThirdPartyInvites(t *testing.T) {
+	t.Parallel()
 	s := &Service{memberNames: make(map[id.RoomID]map[id.UserID]memberMeta)}
 	cache := func(ev *database.Event) {
 		s.mu.Lock()
@@ -97,6 +99,7 @@ func TestPendingThirdPartyInvites(t *testing.T) {
 }
 
 func TestThirdPartyInviteClearState(t *testing.T) {
+	t.Parallel()
 	s := newHicliTestService(t, http.NotFoundHandler())
 	key := "@bob:example.org"
 	s.mu.Lock()
@@ -112,6 +115,7 @@ func TestThirdPartyInviteClearState(t *testing.T) {
 }
 
 func TestRevokeThirdPartyInvite(t *testing.T) {
+	t.Parallel()
 	s := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
 		if r.Method != "PUT" || r.URL.Path != "/_matrix/client/v3/rooms/!room:example.org/state/m.room.third_party_invite/token" || err != nil || strings.TrimSpace(string(body)) != "{}" {
@@ -134,6 +138,7 @@ func TestRevokeThirdPartyInvite(t *testing.T) {
 }
 
 func TestNormalizeEmailAddress(t *testing.T) {
+	t.Parallel()
 	for raw, want := range map[string]string{
 		"":                      "",
 		"@alice:example.org":    "",
@@ -157,6 +162,7 @@ func TestNormalizeEmailAddress(t *testing.T) {
 }
 
 func TestInviteByEmailPrerequisites(t *testing.T) {
+	t.Parallel()
 	s := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		t.Errorf("unexpected HS request %s", r.URL)
 		http.NotFound(w, r)
@@ -225,6 +231,7 @@ func membershipTestService(t *testing.T, action string, want map[string]string, 
 }
 
 func TestInviteByEmail(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		status   int
 		response string
@@ -244,6 +251,7 @@ func TestInviteByEmail(t *testing.T) {
 }
 
 func TestInviteTarget(t *testing.T) {
+	t.Parallel()
 	for target, body := range map[string]map[string]string{" @bob:example.org ": {"user_id": "@bob:example.org"}, " bob@Example.org ": emailInviteBody()} {
 		t.Run(target, func(t *testing.T) {
 			s := membershipTestService(t, "invite", body, 200, "{}")

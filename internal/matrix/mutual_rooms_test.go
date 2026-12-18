@@ -49,6 +49,7 @@ func newMutualRoomsTestService(t *testing.T, handler http.HandlerFunc, spec *mau
 }
 
 func TestGetMutualRoomsPaginationDedupAndResolution(t *testing.T) {
+	t.Parallel()
 	type reqRecord struct {
 		path    string
 		userID  string
@@ -188,6 +189,7 @@ func TestGetMutualRoomsPaginationDedupAndResolution(t *testing.T) {
 }
 
 func TestGetMutualRoomsUnstableEndpoint(t *testing.T) {
+	t.Parallel()
 	var gotPath string
 	spec := &mautrix.RespVersions{
 		UnstableFeatures: map[string]bool{
@@ -218,6 +220,7 @@ func TestGetMutualRoomsUnstableEndpoint(t *testing.T) {
 }
 
 func TestGetMutualRoomsSelfAndEmptyGuards(t *testing.T) {
+	t.Parallel()
 	var hits atomic.Int32
 	svc := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
@@ -245,6 +248,7 @@ func TestGetMutualRoomsSelfAndEmptyGuards(t *testing.T) {
 }
 
 func TestGetMutualRoomsPaginationLoopGuards(t *testing.T) {
+	t.Parallel()
 	t.Run("repeated next_batch stops immediately", func(t *testing.T) {
 		var calls atomic.Int32
 		svc := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
@@ -293,6 +297,7 @@ func TestGetMutualRoomsPaginationLoopGuards(t *testing.T) {
 }
 
 func TestGetMutualRoomsFallbackWhenUnsupported(t *testing.T) {
+	t.Parallel()
 	seedLocal := func(s *state.Store) {
 		s.Rooms["!space:example.org"] = &state.Room{ID: "!space:example.org", Name: "Space", IsSpace: true}
 		s.Rooms["!shared:example.org"] = &state.Room{ID: "!shared:example.org", Name: "Engineering", IsEncrypted: true}
@@ -376,6 +381,7 @@ func TestGetMutualRoomsFallbackWhenUnsupported(t *testing.T) {
 }
 
 func TestGetMutualRoomsPropagatesOtherErrors(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		status int
@@ -406,6 +412,7 @@ func TestGetMutualRoomsPropagatesOtherErrors(t *testing.T) {
 }
 
 func TestGetMutualRoomsDBFallbackAndMetadata(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	sqlDB, db := openSearchDB(t)
 

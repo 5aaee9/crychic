@@ -11,6 +11,7 @@ import (
 )
 
 func TestBuildTextContent(t *testing.T) {
+	t.Parallel()
 	// Formatted Markdown produces org.matrix.custom.html + raw body.
 	md := BuildTextContentFull("**bold** and `code`", true, nil, nil)
 	if md.MsgType != event.MsgText {

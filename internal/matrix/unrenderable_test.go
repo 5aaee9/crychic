@@ -14,6 +14,7 @@ import (
 )
 
 func TestUnrenderableText(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		msgType   string
@@ -50,6 +51,7 @@ func TestUnrenderableText(t *testing.T) {
 }
 
 func TestConvertEventUnrenderable(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!unrender:example.org")
 	s := &Service{
 		memberNames: map[id.RoomID]map[id.UserID]memberMeta{

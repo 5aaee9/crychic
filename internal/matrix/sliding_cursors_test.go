@@ -8,6 +8,7 @@ import (
 )
 
 func TestMigrateSlidingCursors(t *testing.T) {
+	t.Parallel()
 	s := newHicliTestService(t, nil)
 	ctx := t.Context()
 	a := s.client.Account

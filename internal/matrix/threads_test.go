@@ -43,6 +43,7 @@ func storeThreadEvent(t *testing.T, db *database.Database, evtID id.EventID, sen
 }
 
 func TestReplyTargetOf(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name      string
 		relatesTo string
@@ -69,6 +70,7 @@ func TestReplyTargetOf(t *testing.T) {
 }
 
 func TestLatestMainMessageRowID(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	sqlDB, db := openSearchDB(t)
 	root := storeThreadEvent(t, db, "$root", "@alice:example.org", "", 1000, false)
@@ -119,6 +121,7 @@ func TestLatestMainMessageRowID(t *testing.T) {
 }
 
 func TestQueryThreadAggregates(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	sqlDB, db := openSearchDB(t)
 	const (

@@ -114,6 +114,7 @@ func runBeginCallMeshFixture(t *testing.T, f beginCallMeshFixture) (*CallSession
 
 // Without any call server, a sticky direct chat call joins over full mesh under default settings.
 func TestBeginCallJoinsOverFullMeshWithoutCallServer(t *testing.T) {
+	t.Parallel()
 	c, err := runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: true})
 	if err != nil {
 		t.Fatalf("BeginCall: %v", err)
@@ -132,6 +133,7 @@ func TestBeginCallJoinsOverFullMeshWithoutCallServer(t *testing.T) {
 }
 
 func TestBeginCallDirectCallPolicies(t *testing.T) {
+	t.Parallel()
 	// Group room with default policy (direct chats only) refuses full mesh fallback.
 	if _, err := runBeginCallMeshFixture(t, beginCallMeshFixture{isDM: false}); !errors.Is(err, ErrDirectCallsDisabled) {
 		t.Fatalf("group default: err = %v, want ErrDirectCallsDisabled", err)
@@ -219,6 +221,7 @@ func meshMessage(c *CallSession, from string) rtcwire.MeshMessage {
 }
 
 func TestAcceptMeshChecksSession(t *testing.T) {
+	t.Parallel()
 	s, c := meshTestService(t)
 	ctx := t.Context()
 	raw, _ := json.Marshal(rtcwire.Join(c.slot.id, "bob-member", "BOB", "", "", true))
@@ -259,6 +262,7 @@ func TestAcceptMeshChecksSession(t *testing.T) {
 }
 
 func TestMeshSignalsMustBeEncrypted(t *testing.T) {
+	t.Parallel()
 	s, c := meshTestService(t)
 	var got []MeshSignal
 	s.SetMeshHandler(func(sig MeshSignal) { got = append(got, sig) })
@@ -283,6 +287,7 @@ func TestMeshSignalsMustBeEncrypted(t *testing.T) {
 }
 
 func TestHeldMeshSubscribes(t *testing.T) {
+	t.Parallel()
 	s, c := meshTestService(t)
 	start := time.Now()
 	for i := range meshPendingMax + 5 {

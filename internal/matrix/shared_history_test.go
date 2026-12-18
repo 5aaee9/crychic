@@ -19,6 +19,7 @@ import (
 )
 
 func TestRoomHistorySharing(t *testing.T) {
+	t.Parallel()
 	const room = id.RoomID("!r:example.org")
 	tests := []struct {
 		name      string
@@ -54,6 +55,7 @@ func TestRoomHistorySharing(t *testing.T) {
 }
 
 func TestRoomHistorySharingFollowsDBAndSync(t *testing.T) {
+	t.Parallel()
 	const room = id.RoomID("!r:example.org")
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, "{}")

@@ -13,6 +13,7 @@ import (
 )
 
 func TestExtractEditNewContent(t *testing.T) {
+	t.Parallel()
 	ev := &database.Event{
 		RoomID: id.RoomID("!r:ex"),
 		Decrypted: []byte(`{
@@ -36,6 +37,7 @@ func TestExtractEditNewContent(t *testing.T) {
 }
 
 func TestEditContentReplacesLinkPreview(t *testing.T) {
+	t.Parallel()
 	msg := &state.Message{
 		MsgType:     "m.text",
 		Body:        "https://old.example",
@@ -55,6 +57,7 @@ func TestEditContentReplacesLinkPreview(t *testing.T) {
 }
 
 func TestMessageLink(t *testing.T) {
+	t.Parallel()
 	// A room version 12 room ID names no server, so via is all that routes the link.
 	got := messageLink("!abc", "$evt123", []string{"a.org", "b.org"})
 	want := "https://matrix.to/#/%21abc/$evt123?via=a.org&via=b.org"

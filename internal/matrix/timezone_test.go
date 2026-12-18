@@ -23,6 +23,7 @@ import (
 )
 
 func TestParseTimeZone(t *testing.T) {
+	t.Parallel()
 	valid := []string{
 		"UTC",
 		"Etc/UTC",
@@ -62,6 +63,7 @@ func TestParseTimeZone(t *testing.T) {
 }
 
 func TestFormatUTCOffset(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		sec  int
 		want string
@@ -81,6 +83,7 @@ func TestFormatUTCOffset(t *testing.T) {
 }
 
 func TestDetectSystemTimeZone(t *testing.T) {
+	t.Parallel()
 	noEval := func(string) (string, error) { return "", errors.New("no symlink") }
 	noRead := func(string) ([]byte, error) { return nil, errors.New("no file") }
 
@@ -188,6 +191,7 @@ func tzTestService(t *testing.T, handler http.HandlerFunc, versions *mautrix.Res
 }
 
 func TestGetUserTimeZoneCacheAndValidation(t *testing.T) {
+	t.Parallel()
 	var hits atomic.Int32
 	svc, _ := tzTestService(t, func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
@@ -250,6 +254,7 @@ func TestGetUserTimeZoneCacheAndValidation(t *testing.T) {
 }
 
 func TestOwnTimeZoneGetSetDelete(t *testing.T) {
+	t.Parallel()
 	var lastMethod, lastPath string
 	var lastBody map[string]any
 	currentTZ := "Europe/London"
@@ -332,6 +337,7 @@ func TestOwnTimeZoneGetSetDelete(t *testing.T) {
 }
 
 func TestSetOwnTimeZoneUnstableMSC4133Endpoint(t *testing.T) {
+	t.Parallel()
 	var gotPath string
 	unstable := &mautrix.RespVersions{
 		Versions:         []mautrix.SpecVersion{mautrix.SpecV115},
@@ -352,6 +358,7 @@ func TestSetOwnTimeZoneUnstableMSC4133Endpoint(t *testing.T) {
 }
 
 func TestTimeZoneErrorClassification(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		status      int
@@ -385,6 +392,7 @@ func TestTimeZoneErrorClassification(t *testing.T) {
 }
 
 func TestSearchTimeZones(t *testing.T) {
+	t.Parallel()
 	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
 
 	// Every listed zone must be accepted by ParseTimeZone (backed by embedded tzdata).

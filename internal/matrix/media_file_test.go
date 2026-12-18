@@ -41,6 +41,7 @@ func newCachedMediaManager(t *testing.T, maxBytes int64, handler http.HandlerFun
 }
 
 func TestMediaFileDownloadsOnceIntoTheCache(t *testing.T) {
+	t.Parallel()
 	video := bytes.Repeat([]byte("frame"), 1000)
 	var requests atomic.Int32
 	mm, _ := newCachedMediaManager(t, 1<<20, func(w http.ResponseWriter, r *http.Request) {
@@ -87,6 +88,7 @@ func TestMediaFileDownloadsOnceIntoTheCache(t *testing.T) {
 }
 
 func TestMediaFileDecryptsAndChecksTheHash(t *testing.T) {
+	t.Parallel()
 	plain := bytes.Repeat([]byte("secret frame "), 500)
 	enc := attachment.NewEncryptedFile()
 	cipher := enc.Encrypt(plain)
@@ -129,6 +131,7 @@ func TestMediaFileDecryptsAndChecksTheHash(t *testing.T) {
 }
 
 func TestMediaFileRefusesFilesOverTheCacheBudget(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	mm, _ := newCachedMediaManager(t, 100, func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
@@ -147,6 +150,7 @@ func TestMediaFileRefusesFilesOverTheCacheBudget(t *testing.T) {
 }
 
 func TestStreamSourceOnlyForPlainUploads(t *testing.T) {
+	t.Parallel()
 	var probes atomic.Int32
 	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
 		probes.Add(1)
@@ -174,6 +178,7 @@ func TestStreamSourceOnlyForPlainUploads(t *testing.T) {
 
 // Synapse answers a range request with the whole file, which players cannot stream.
 func TestStreamSourceNeedsByteRanges(t *testing.T) {
+	t.Parallel()
 	var probes atomic.Int32
 	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
 		probes.Add(1)
@@ -190,6 +195,7 @@ func TestStreamSourceNeedsByteRanges(t *testing.T) {
 }
 
 func TestStreamSourceDisabledWhenProxyActiveOrConflicting(t *testing.T) {
+	t.Parallel()
 	var probes atomic.Int32
 	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
 		probes.Add(1)
@@ -234,6 +240,7 @@ func TestStreamSourceDisabledWhenProxyActiveOrConflicting(t *testing.T) {
 }
 
 func TestSaveAttachmentAsReplacesTheChosenFile(t *testing.T) {
+	t.Parallel()
 	body := []byte("attachment body")
 	fail := false
 	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
@@ -269,6 +276,7 @@ func TestSaveAttachmentAsReplacesTheChosenFile(t *testing.T) {
 }
 
 func TestFetchBoundedBytesEnforcesCap(t *testing.T) {
+	t.Parallel()
 	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/_matrix/client/v1/media/download/example.org/ok":

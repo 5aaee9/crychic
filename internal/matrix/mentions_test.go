@@ -14,6 +14,7 @@ import (
 )
 
 func TestParseMatrixLink(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		url  string
 		want MatrixLink
@@ -56,6 +57,7 @@ func TestParseMatrixLink(t *testing.T) {
 }
 
 func TestBuildTextContentWithMentions(t *testing.T) {
+	t.Parallel()
 	members := []state.Member{
 		{UserID: "@alice_1:example.org", DisplayName: "Alice"},
 	}
@@ -78,6 +80,7 @@ func TestBuildTextContentWithMentions(t *testing.T) {
 }
 
 func TestBuildTextContentRoomMention(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		text string
 		want bool
@@ -102,6 +105,7 @@ func TestBuildTextContentRoomMention(t *testing.T) {
 }
 
 func TestSplitBareMatrixRefsURIs(t *testing.T) {
+	t.Parallel()
 	segs := SplitBareMatrixRefs("See matrix:r/nixos-zhcn:nichi.co, (matrix:u/alice:example.org) and matrix:roomid/abc:example.org?via=example.org. Jump matrix:roomid/abc:example.org/e/evt. Not matrix:roomid/abc:example.org/x/evt or xmatrix:r/x:y")
 	var got []string
 	var text strings.Builder
@@ -131,6 +135,7 @@ func TestSplitBareMatrixRefsURIs(t *testing.T) {
 }
 
 func TestSplitBareRoomAliasesAndMarkdown(t *testing.T) {
+	t.Parallel()
 	segs := SplitBareMatrixRefs("Join #general_chat:foo.bar, or (#space:example.org)!")
 	var aliases []string
 	for _, s := range segs {
@@ -155,6 +160,7 @@ func TestSplitBareRoomAliasesAndMarkdown(t *testing.T) {
 }
 
 func TestSplitBareUserIDs(t *testing.T) {
+	t.Parallel()
 	segs := SplitBareMatrixRefs("ask @alice_b:example.org, (@bob:example.org:8448). Not mail@x:y or a@")
 	var users []string
 	var text strings.Builder
@@ -175,6 +181,7 @@ func TestSplitBareUserIDs(t *testing.T) {
 // A pill carries the member's own name, not the user ID that disambiguation
 // adds to it.
 func TestBuildTextContentMentionOfDisambiguatedMember(t *testing.T) {
+	t.Parallel()
 	members := []state.Member{{UserID: "@alice:example.org", DisplayName: "Alice (@alice:example.org)"}}
 	c := BuildTextContentFull("hi @alice:example.org", true, nil, members)
 	if !strings.Contains(c.FormattedBody, `<a href="https://matrix.to/#/@alice:example.org">Alice</a>`) {

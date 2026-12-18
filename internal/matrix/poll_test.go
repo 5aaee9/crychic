@@ -25,6 +25,7 @@ import (
 )
 
 func TestDecryptedPollContent(t *testing.T) {
+	t.Parallel()
 	for _, name := range []msc.Name{msc.PollStart, msc.PollResponse, msc.PollEnd} {
 		for _, form := range name.Reads() {
 			t.Run(form, func(t *testing.T) {
@@ -62,6 +63,7 @@ const unstablePollContent = `{
 }`
 
 func TestParsePollStart(t *testing.T) {
+	t.Parallel()
 	poll := parsePollStart(event.EventUnstablePollStart.Type, []byte(unstablePollContent))
 	if poll == nil {
 		t.Fatal("unstable poll not parsed")
@@ -150,6 +152,7 @@ func votesOf(p *state.Poll) map[string]int {
 }
 
 func TestCountPollVotes(t *testing.T) {
+	t.Parallel()
 	const (
 		creator = id.UserID("@alice:example.org")
 		bob     = id.UserID("@bob:example.org")
@@ -251,6 +254,7 @@ func mapsEqual(a, b map[string]int) bool {
 }
 
 func TestPollWinning(t *testing.T) {
+	t.Parallel()
 	p := &state.Poll{Answers: []state.PollAnswer{{ID: "a", Votes: 2}, {ID: "b", Votes: 2}, {ID: "c"}}, Voters: 3}
 	if p.Winning("a") {
 		t.Fatal("an open poll has a winner")
@@ -262,6 +266,7 @@ func TestPollWinning(t *testing.T) {
 }
 
 func TestConvertEventCountsPollVotes(t *testing.T) {
+	t.Parallel()
 	svc := newHicliTestService(t, &fakeHomeserver{})
 	svc.store.WithLock(func(st *state.Store) { st.Account.UserID = inviteSelf })
 	ctx := context.Background()
@@ -337,6 +342,7 @@ func TestConvertEventCountsPollVotes(t *testing.T) {
 }
 
 func TestPollTargetOf(t *testing.T) {
+	t.Parallel()
 	enc := &database.Event{
 		Type: event.EventEncrypted.Type, DecryptedType: event.EventUnstablePollEnd.Type,
 		Decrypted: []byte(`{"m.relates_to":{"rel_type":"m.reference","event_id":"$p"}}`),
@@ -350,6 +356,7 @@ func TestPollTargetOf(t *testing.T) {
 }
 
 func TestVoteAndEndPoll(t *testing.T) {
+	t.Parallel()
 	sends := make(chan [2]string, 8)
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -447,6 +454,7 @@ func TestVoteAndEndPoll(t *testing.T) {
 }
 
 func TestPollEndFallback(t *testing.T) {
+	t.Parallel()
 	p := &state.Poll{Answers: []state.PollAnswer{{ID: "a", Text: "A", Votes: 1}, {ID: "b", Text: "B"}}, Voters: 1}
 	if got := pollEndFallback(p); got != "The poll has ended. Top answer: A" {
 		t.Fatalf("fallback = %q", got)
@@ -457,6 +465,7 @@ func TestPollEndFallback(t *testing.T) {
 }
 
 func TestPollDraftClean(t *testing.T) {
+	t.Parallel()
 	d, ok := PollDraft{Question: " Lunch? ", Answers: []string{" Sushi ", "", "  ", "Pizza"}, MaxSelections: 5}.Clean()
 	if !ok || d.Question != "Lunch?" || !slices.Equal(d.Answers, []string{"Sushi", "Pizza"}) || d.MaxSelections != 2 {
 		t.Fatalf("Clean() = %+v, %v", d, ok)
@@ -481,6 +490,7 @@ func TestPollDraftClean(t *testing.T) {
 }
 
 func TestSendPoll(t *testing.T) {
+	t.Parallel()
 	sends := make(chan [2]string, 2)
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

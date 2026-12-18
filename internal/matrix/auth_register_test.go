@@ -84,6 +84,7 @@ func writeMinimalPostLoginStub(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func TestDiscoverAndGetFlowsRegistration(t *testing.T) {
+	t.Parallel()
 	t.Run("oauth prompt create skips legacy register probe", func(t *testing.T) {
 		var registerProbed atomic.Bool
 		var srv *httptest.Server
@@ -247,6 +248,7 @@ func TestDiscoverAndGetFlowsRegistration(t *testing.T) {
 }
 
 func TestRegisterBrowserPromptCreate(t *testing.T) {
+	t.Parallel()
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if writeMinimalPostLoginStub(w, r) {
@@ -335,6 +337,7 @@ func TestRegisterBrowserPromptCreate(t *testing.T) {
 }
 
 func TestCheckUsernameAvailable(t *testing.T) {
+	t.Parallel()
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
@@ -399,6 +402,7 @@ func TestCheckUsernameAvailable(t *testing.T) {
 }
 
 func TestRegisterDummyEndToEnd(t *testing.T) {
+	t.Parallel()
 	var bodies []map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if writeMinimalPostLoginStub(w, r) {
@@ -451,6 +455,7 @@ func TestRegisterDummyEndToEnd(t *testing.T) {
 }
 
 func TestRegisterMultiStageTokenTermsAndDummy(t *testing.T) {
+	t.Parallel()
 	completed := map[string]bool{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -592,6 +597,7 @@ func TestRegisterMultiStageTokenTermsAndDummy(t *testing.T) {
 }
 
 func TestRegisterBrowserFallbackStage(t *testing.T) {
+	t.Parallel()
 	var browserDone atomic.Bool
 	var authBodies []map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -656,6 +662,7 @@ func TestRegisterBrowserFallbackStage(t *testing.T) {
 }
 
 func TestSelectRegisterFlowAndErrors(t *testing.T) {
+	t.Parallel()
 	t.Run("prefers dummy over recaptcha", func(t *testing.T) {
 		_, stage, _, ok := selectRegisterFlow([]mautrix.UIAFlow{
 			{Stages: []mautrix.AuthType{mautrix.AuthTypeReCAPTCHA, AuthTypeTerms}},

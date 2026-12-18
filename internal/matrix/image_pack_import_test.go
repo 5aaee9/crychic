@@ -72,6 +72,7 @@ func allowImagePackImport(t *testing.T, svc *Service) {
 }
 
 func TestImagePackImportPublishesAfterUpload(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name    string
 		replace bool
@@ -186,6 +187,7 @@ func TestImagePackImportPublishesAfterUpload(t *testing.T) {
 }
 
 func TestImagePackExportCanBeImported(t *testing.T) {
+	t.Parallel()
 	original := jsontext.Value(`{"images":{"wave":{"url":"mxc://example.org/wave","info":{"is_animated":true}}}}`)
 	data, err := exportImagePackZIP(t.Context(), original, func(context.Context, id.ContentURIString, *event.EncryptedFileInfo) ([]byte, string, error) {
 		return []byte("GIF89a"), "image/gif", nil
@@ -220,6 +222,7 @@ func TestImagePackExportCanBeImported(t *testing.T) {
 }
 
 func TestImagePackImportChecksStateEventPermission(t *testing.T) {
+	t.Parallel()
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { t.Errorf("unexpected %s %s", r.Method, r.URL.Path) }))
 	allowImagePackImport(t, svc)
 	svc.powerLevels[packImportRoom].SetUserLevel(inviteSelf, 59)
@@ -229,6 +232,7 @@ func TestImagePackImportChecksStateEventPermission(t *testing.T) {
 }
 
 func TestImagePackImportRejectsInvalidZIP(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name, manifest string
 		files          map[string]string

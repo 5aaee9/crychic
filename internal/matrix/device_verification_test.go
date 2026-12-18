@@ -17,6 +17,7 @@ import (
 )
 
 func TestOwnTrustChainOfflineAndAfterKeyRotation(t *testing.T) {
+	t.Parallel()
 	service, err := NewService(config.Dirs{Data: t.TempDir()}, zerolog.Nop(), state.NewStore(), nil, nil)
 	if err != nil {
 		t.Fatal(err)

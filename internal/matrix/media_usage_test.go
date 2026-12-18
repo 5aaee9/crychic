@@ -18,6 +18,7 @@ import (
 )
 
 func TestMXCFromCacheKey(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		key    string
 		mxc    id.ContentURIString
@@ -41,6 +42,7 @@ func TestMXCFromCacheKey(t *testing.T) {
 }
 
 func TestMediaCacheUsageSortsByKindAndRoom(t *testing.T) {
+	t.Parallel()
 	svc := newHicliTestService(t, http.NotFoundHandler())
 	ctx := t.Context()
 	db := svc.client.DB

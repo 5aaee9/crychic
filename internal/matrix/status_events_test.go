@@ -15,6 +15,7 @@ import (
 )
 
 func TestConvertStateEventAndPreview(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!status:example.org")
 	s := &Service{
 		memberNames: map[id.RoomID]map[id.UserID]memberMeta{

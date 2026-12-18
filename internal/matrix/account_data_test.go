@@ -16,6 +16,7 @@ import (
 )
 
 func TestUpdateAccountData(t *testing.T) {
+	t.Parallel()
 	var getStatus int
 	var getBody, putBody string
 	puts := 0

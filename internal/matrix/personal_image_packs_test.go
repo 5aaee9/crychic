@@ -19,6 +19,7 @@ import (
 )
 
 func TestPersonalImageCollectionWritesOnlyTheSharedType(t *testing.T) {
+	t.Parallel()
 	// The spec defines no account data for a user's own pack, so Crychic
 	// writes im.ponies.user_emotes and moves a pack it kept in m.image_pack.
 	const typ = "im.ponies.user_emotes"
@@ -96,6 +97,7 @@ func TestPersonalImageCollectionWritesOnlyTheSharedType(t *testing.T) {
 }
 
 func TestPersonalImageShortcodeValidation(t *testing.T) {
+	t.Parallel()
 	svc := newHicliTestService(t, http.NotFoundHandler())
 	for _, good := range []string{"🥺", "可爱_cat", "blob-cat_01", "+1"} {
 		if !validImagePackShortcode(good) {
@@ -114,6 +116,7 @@ func TestPersonalImageShortcodeValidation(t *testing.T) {
 }
 
 func TestSavePersonalImageFile(t *testing.T) {
+	t.Parallel()
 	// 1x1 animated WebP (RIFF + WEBPVP8X with animation flag + ANIM + ANMF + VP8L).
 	webpData, err := base64.StdEncoding.DecodeString("UklGRkQAAABXRUJQVlA4WAoAAAAQAAAAAAAAAAAAQU5JTQYAAAD/////AABBTk1GHgAAAAAAAAABAAEAAAAAAAAAEAAQAAAAAABWUDggAAAQAA==")
 	if err != nil {

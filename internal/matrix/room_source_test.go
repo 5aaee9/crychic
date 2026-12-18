@@ -18,6 +18,7 @@ import (
 )
 
 func TestRoomSourceFrom(t *testing.T) {
+	t.Parallel()
 	state := func(typ, stateKey, content string) *database.Event {
 		return &database.Event{ID: id.EventID("$" + typ + stateKey), Type: typ, StateKey: &stateKey, Content: jsontext.Value(content)}
 	}
@@ -50,6 +51,7 @@ func TestRoomSourceFrom(t *testing.T) {
 }
 
 func TestMessageSourceShowsStateKey(t *testing.T) {
+	t.Parallel()
 	s := &Service{store: state.NewStore(), eventCache: newEventLRU(8)}
 	stateKey := ""
 	s.eventCache.Put(1, &database.Event{
@@ -63,6 +65,7 @@ func TestMessageSourceShowsStateKey(t *testing.T) {
 }
 
 func TestMessageSourceShowsStickyDuration(t *testing.T) {
+	t.Parallel()
 	s := &Service{store: state.NewStore(), eventCache: newEventLRU(8)}
 	s.eventCache.Put(1, &database.Event{
 		RowID: 1, ID: "$member", RoomID: "!room:x.org", Sender: "@alice:x.org", Type: "m.room.encrypted",
@@ -87,6 +90,7 @@ func TestMessageSourceShowsStickyDuration(t *testing.T) {
 }
 
 func TestMessageSourceRedactedStripsContentAndDecryptedPayload(t *testing.T) {
+	t.Parallel()
 	s := &Service{store: state.NewStore(), eventCache: newEventLRU(16)}
 	ts := jsontime.UM(time.UnixMilli(1700000000000))
 	redTs := jsontime.UM(time.UnixMilli(1700000005000))
@@ -186,6 +190,7 @@ func TestMessageSourceRedactedStripsContentAndDecryptedPayload(t *testing.T) {
 }
 
 func TestMessageSourceShowsLatestEdit(t *testing.T) {
+	t.Parallel()
 	s := &Service{store: state.NewStore(), eventCache: newEventLRU(16)}
 	s.eventCache.Put(1, &database.Event{
 		RowID: 1, ID: "$plain", RoomID: "!room:x.org", Sender: "@alice:x.org", Type: "m.room.message",

@@ -100,6 +100,7 @@ func newServerInfoTestService(t *testing.T, routes map[string]string, fedErr err
 }
 
 func TestClientWellKnownFollowsHTTPSRedirect(t *testing.T) {
+	t.Parallel()
 	mux := http.NewServeMux()
 	mux.Handle("/.well-known/matrix/client", http.RedirectHandler("/discovery", http.StatusTemporaryRedirect))
 	mux.HandleFunc("/discovery", func(w http.ResponseWriter, r *http.Request) {
@@ -121,6 +122,7 @@ func TestClientWellKnownFollowsHTTPSRedirect(t *testing.T) {
 }
 
 func TestFetchServerInfoComplete(t *testing.T) {
+	t.Parallel()
 	routes := map[string]string{
 		"/_matrix/client/versions": `{"versions":["r0.6.1","v1.12","v1.1"],"unstable_features":{"org.matrix.msc3916":true,"org.matrix.msc2666":false,"fi.mau.msc2815":true}}`,
 		"/_matrix/client/v3/capabilities": `{"capabilities":{
@@ -216,6 +218,7 @@ func TestFetchServerInfoComplete(t *testing.T) {
 // A failing endpoint leaves only its own part unknown (nil), while a missing
 // .well-known document means the server has none (empty, non-nil).
 func TestFetchServerInfoPartialFailure(t *testing.T) {
+	t.Parallel()
 	routes := map[string]string{
 		"/_matrix/client/versions":        `{"versions":["v1.11"]}`,
 		"/_matrix/client/v3/capabilities": "500",
@@ -263,6 +266,7 @@ func TestFetchServerInfoPartialFailure(t *testing.T) {
 // A remote server is found through its discovery document and asked only
 // what needs no account there.
 func TestFetchRemoteServerInfo(t *testing.T) {
+	t.Parallel()
 	routes := map[string]string{
 		"/.well-known/matrix/client":      `{"m.homeserver":{"base_url":"{base}/"}}`,
 		"/_matrix/client/versions":        `{"versions":["v1.12"]}`,
@@ -315,6 +319,7 @@ func TestFetchRemoteServerInfo(t *testing.T) {
 }
 
 func TestPublicHTTPClientRejectsLocalAddresses(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("ok"))
 	}))
@@ -338,6 +343,7 @@ func TestPublicHTTPClientRejectsLocalAddresses(t *testing.T) {
 }
 
 func TestPublicHTTPClientRevokesOldProxyOnSwitch(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }))
 	defer srv.Close()
 	router := testProxyRouter()
@@ -356,12 +362,14 @@ func TestPublicHTTPClientRevokesOldProxyOnSwitch(t *testing.T) {
 }
 
 func TestFetchServerInfoWithoutClient(t *testing.T) {
+	t.Parallel()
 	if _, err := (&Service{}).FetchServerInfo(context.Background()); !errors.Is(err, ErrClientUnavailable) {
 		t.Fatalf("err = %v, want ErrClientUnavailable", err)
 	}
 }
 
 func TestFederationEndpointsRouteThroughProxyWithoutLeak(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var connectTargets []string
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -413,6 +421,7 @@ func TestFederationEndpointsRouteThroughProxyWithoutLeak(t *testing.T) {
 }
 
 func TestCompareRoomVersions(t *testing.T) {
+	t.Parallel()
 	got := []string{"org.matrix.hydra.11", "10", "9", "01", "1", "a"}
 	slices.SortFunc(got, compareRoomVersions)
 	want := []string{"1", "9", "10", "01", "a", "org.matrix.hydra.11"}
@@ -422,6 +431,7 @@ func TestCompareRoomVersions(t *testing.T) {
 }
 
 func TestServerCallDiscovery(t *testing.T) {
+	t.Parallel()
 	const path = "/_matrix/client/unstable/org.matrix.msc4143/rtc/transports"
 	routes := map[string]string{
 		"/.well-known/matrix/client":      `{"m.homeserver":{"base_url":"{base}"}}`,
@@ -447,6 +457,7 @@ func TestServerCallDiscovery(t *testing.T) {
 }
 
 func TestServerCallDiscoveryUnavailable(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		body    string
 		checked bool

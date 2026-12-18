@@ -17,6 +17,7 @@ import (
 )
 
 func TestLeaveCancelsScheduled(t *testing.T) {
+	t.Parallel()
 	cancelled := make(chan struct{}, 1)
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/delayed_events/syd_a/cancel") {
@@ -44,6 +45,7 @@ func TestLeaveCancelsScheduled(t *testing.T) {
 }
 
 func TestLeaveAndForgetRoomFailureKeepsHistory(t *testing.T) {
+	t.Parallel()
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasSuffix(r.URL.Path, "/forget") {
 			writeMatrixError(w, http.StatusForbidden, "M_FORBIDDEN", "denied")
@@ -81,6 +83,7 @@ func TestLeaveAndForgetRoomFailureKeepsHistory(t *testing.T) {
 }
 
 func TestLeaveAndForget(t *testing.T) {
+	t.Parallel()
 	for _, forced := range []bool{false, true} {
 		var forget atomic.Int32
 		svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

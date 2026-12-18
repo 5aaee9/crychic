@@ -37,6 +37,7 @@ func insertTestRoomEvent(t *testing.T, svc *Service, ev *database.Event, inTimel
 }
 
 func TestHistoryCacheUsageAndClearRoom(t *testing.T) {
+	t.Parallel()
 	svc := newHicliTestService(t, http.NotFoundHandler())
 	ctx := t.Context()
 	db := svc.client.DB
@@ -160,6 +161,7 @@ func TestHistoryCacheUsageAndClearRoom(t *testing.T) {
 }
 
 func TestPruneHistoryOlderThanKeepsMin50RelationsAndLeftRooms(t *testing.T) {
+	t.Parallel()
 	svc := newHicliTestService(t, http.NotFoundHandler())
 	ctx := t.Context()
 	db := svc.client.DB
@@ -307,6 +309,7 @@ func TestPruneHistoryOlderThanKeepsMin50RelationsAndLeftRooms(t *testing.T) {
 }
 
 func TestPaginateServerResolvesPrevBatchPrunedViaContext(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var contextCalls int
 	var messagesFrom []string

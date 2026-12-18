@@ -52,6 +52,7 @@ func makeTestGIF(t *testing.T, frames int) []byte {
 }
 
 func TestIsAnimatedImage(t *testing.T) {
+	t.Parallel()
 	if !isAnimatedImage(makeTestGIF(t, 2)) {
 		t.Fatal("expected 2-frame GIF to be detected as animated")
 	}
@@ -106,6 +107,7 @@ func TestIsAnimatedImage(t *testing.T) {
 }
 
 func TestMediaManagerPeekAnimatedAndStatic(t *testing.T) {
+	t.Parallel()
 	mm := NewMediaManager(nil, nil)
 	mxc := id.ContentURIString("mxc://example.org/anim1")
 	raw := makeTestGIF(t, 2)
@@ -148,6 +150,7 @@ func newServedMediaManager(t *testing.T, handler http.HandlerFunc) *MediaManager
 }
 
 func TestUploadMediaSerializesIsAnimated(t *testing.T) {
+	t.Parallel()
 	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.Copy(io.Discard, r.Body)
 		_, _ = w.Write([]byte(`{"content_uri":"mxc://example.org/u"}`))
@@ -186,6 +189,7 @@ func encodeTestPNG(t *testing.T, w, h int) []byte {
 }
 
 func TestFetchFallsBackToDownloadWhenThumbnailUnsupported(t *testing.T) {
+	t.Parallel()
 	raw := encodeTestPNG(t, 200, 100)
 	var paths []string
 	var mu sync.Mutex
@@ -222,6 +226,7 @@ func TestFetchFallsBackToDownloadWhenThumbnailUnsupported(t *testing.T) {
 }
 
 func TestFetchMissingMediaDownloadsOnceThenBacksOff(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
@@ -244,6 +249,7 @@ func TestFetchMissingMediaDownloadsOnceThenBacksOff(t *testing.T) {
 }
 
 func TestFetchUnreachableRemoteSkipsDownload(t *testing.T) {
+	t.Parallel()
 	var requests atomic.Int32
 	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
 		requests.Add(1)
@@ -258,6 +264,7 @@ func TestFetchUnreachableRemoteSkipsDownload(t *testing.T) {
 }
 
 func TestFetchAnimatedInlineImageSharesOneOriginalDownload(t *testing.T) {
+	t.Parallel()
 	raw := makeTestGIF(t, 2)
 	var requests atomic.Int32
 	release := make(chan struct{})
@@ -298,6 +305,7 @@ func TestFetchAnimatedInlineImageSharesOneOriginalDownload(t *testing.T) {
 }
 
 func TestFetchWithProgressReportsToEverySharedCaller(t *testing.T) {
+	t.Parallel()
 	raw := encodeTestPNG(t, 64, 64)
 	release := make(chan struct{})
 	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
@@ -347,6 +355,7 @@ func TestFetchWithProgressReportsToEverySharedCaller(t *testing.T) {
 }
 
 func TestMediaRefChoosesSourceAndRetention(t *testing.T) {
+	t.Parallel()
 	const mxc = id.ContentURIString("mxc://example.org/p")
 	tests := []struct {
 		name     string
@@ -391,6 +400,7 @@ func TestMediaRefChoosesSourceAndRetention(t *testing.T) {
 }
 
 func TestDecodeRefusesPicturesOverTheAreaLimit(t *testing.T) {
+	t.Parallel()
 	// A PNG header declares its size, so a huge one costs a few bytes.
 	huge := encodeTestPNG(t, 1, 1)
 	binary.BigEndian.PutUint32(huge[16:], 20000)
@@ -405,6 +415,7 @@ func TestDecodeRefusesPicturesOverTheAreaLimit(t *testing.T) {
 }
 
 func TestDecodeScalesDownKeepingColorAndAspect(t *testing.T) {
+	t.Parallel()
 	src := image.NewRGBA(image.Rect(0, 0, 3000, 1500))
 	for i := range src.Pix {
 		src.Pix[i] = [4]byte{0x20, 0x80, 0xc0, 0xff}[i%4]
@@ -426,6 +437,7 @@ func TestDecodeScalesDownKeepingColorAndAspect(t *testing.T) {
 }
 
 func TestAreaScaleAveragesFineDetail(t *testing.T) {
+	t.Parallel()
 	// One-pixel black and white columns at a ratio between 1 and 2, where
 	// point-sampling scalers alias into stripes.
 	src := image.NewRGBA(image.Rect(0, 0, 1401, 3))
@@ -447,6 +459,7 @@ func TestAreaScaleAveragesFineDetail(t *testing.T) {
 }
 
 func TestMakeThumbnail(t *testing.T) {
+	t.Parallel()
 	// Noise, so the PNG is as large as a photo's.
 	photo := image.NewRGBA(image.Rect(0, 0, 1600, 1200))
 	rng := rand.New(rand.NewPCG(1, 2))
@@ -476,6 +489,7 @@ func TestMakeThumbnail(t *testing.T) {
 }
 
 func TestUploadThumbnailPlainAndEncrypted(t *testing.T) {
+	t.Parallel()
 	var types []string
 	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
 		types = append(types, r.Header.Get("Content-Type"))
@@ -524,6 +538,7 @@ func encodeTestBMP32(w, h int, c color.RGBA) []byte {
 }
 
 func TestDecodeBMP32AndLightboxFetch(t *testing.T) {
+	t.Parallel()
 	raw := encodeTestBMP32(1000, 500, color.RGBA{0x12, 0x34, 0x56, 0xff})
 	got, err := decodeAndScaleToRGBA(raw, 400)
 	if err != nil {
@@ -558,6 +573,7 @@ func TestDecodeBMP32AndLightboxFetch(t *testing.T) {
 }
 
 func TestDecodeFailurePreservesErrorAndAvoidsBackoffMasking(t *testing.T) {
+	t.Parallel()
 	var hits atomic.Int32
 	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
@@ -616,6 +632,7 @@ func TestDecodeFailurePreservesErrorAndAvoidsBackoffMasking(t *testing.T) {
 }
 
 func TestUploadMediaKeepsSentFile(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.Contains(r.URL.Path, "/upload") {
 			t.Errorf("unexpected request %s", r.URL.Path)
@@ -674,6 +691,7 @@ func TestUploadMediaKeepsSentFile(t *testing.T) {
 }
 
 func TestUploadMediaEarlyServerResponseNoRace(t *testing.T) {
+	t.Parallel()
 	// Reply before reading the body so net/http's writeLoop is still reading
 	// the encrypted stream when UploadMedia returns and closes it.
 	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
@@ -697,6 +715,7 @@ func TestUploadMediaEarlyServerResponseNoRace(t *testing.T) {
 }
 
 func TestSentPictureServesEveryUseLocally(t *testing.T) {
+	t.Parallel()
 	var uploads atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.Contains(r.URL.Path, "/upload") {
@@ -779,6 +798,7 @@ func (mi *MediaImage) size(t *testing.T) (int, int) {
 }
 
 func TestInvalidateOriginalClearsBackoffAndDiskCache(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store, err := cache.Open(filepath.Join(t.TempDir(), "cache.db"), 8<<20)
 	if err != nil {
@@ -837,6 +857,7 @@ func TestInvalidateOriginalClearsBackoffAndDiskCache(t *testing.T) {
 }
 
 func TestInvalidateMediaFileRemovesCachedFile(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	store, err := cache.Open(filepath.Join(t.TempDir(), "cache.db"), 8<<20)
 	if err != nil {

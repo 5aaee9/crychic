@@ -23,6 +23,7 @@ import (
 )
 
 func TestBeginCallWithoutCallServer(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name           string
 		transportsBody string
@@ -89,6 +90,7 @@ func TestBeginCallWithoutCallServer(t *testing.T) {
 }
 
 func TestStickyMembersWithoutSlotStateEvent(t *testing.T) {
+	t.Parallel()
 	s := newHicliTestService(t, http.NotFoundHandler())
 	ctx, db, room := t.Context(), s.client.DB, id.RoomID("!noslot:x")
 	if err := db.Room.Exec(ctx, "INSERT INTO room (room_id) VALUES ($1)", room); err != nil {
@@ -125,6 +127,7 @@ func TestStickyMembersWithoutSlotStateEvent(t *testing.T) {
 }
 
 func TestLoadRestoresStickyCall(t *testing.T) {
+	t.Parallel()
 	s := newHicliTestService(t, http.NotFoundHandler())
 	ctx, db, room := t.Context(), s.client.DB, id.RoomID("!stored:x")
 	now := time.Now()

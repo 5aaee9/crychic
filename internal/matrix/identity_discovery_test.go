@@ -26,6 +26,7 @@ import (
 const aliceHash = "4kenr7N9drpCJ4AfalmlGQVsOn3o2RHjkADUpXJWZUc"
 
 func TestThreePIDHash(t *testing.T) {
+	t.Parallel()
 	if got := HashThreePID(ThreePIDEmail, "alice@example.com", "matrixrocks"); got != aliceHash {
 		t.Errorf("hash = %q", got)
 	}
@@ -69,6 +70,7 @@ func discoveryService(t *testing.T, handler http.HandlerFunc) *Service {
 }
 
 func TestLookupThreePIDs(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"cache", "refresh", "persistent", "none", "terms"} {
 		t.Run(mode, func(t *testing.T) {
 			var details, lookups atomic.Int32
@@ -169,6 +171,7 @@ func TestLookupThreePIDs(t *testing.T) {
 }
 
 func TestIdentityValidation(t *testing.T) {
+	t.Parallel()
 	var phoneSecret atomic.Value
 	s := discoveryService(t, func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]any
@@ -247,6 +250,7 @@ func TestIdentityValidation(t *testing.T) {
 }
 
 func TestIdentityBindUnbind(t *testing.T) {
+	t.Parallel()
 	s := discoveryService(t, func(w http.ResponseWriter, r *http.Request) {
 		var body map[string]string
 		if err := json.UnmarshalRead(r.Body, &body); err != nil {
@@ -286,6 +290,7 @@ func TestIdentityBindUnbind(t *testing.T) {
 }
 
 func TestIdentityHTTPClientWithoutBoundRouter(t *testing.T) {
+	t.Parallel()
 	s := &Service{}
 	req, err := http.NewRequest(http.MethodGet, "https://example.invalid/.well-known/matrix/client", nil)
 	if err != nil {

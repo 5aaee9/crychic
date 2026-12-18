@@ -12,6 +12,7 @@ import (
 )
 
 func TestDirectoryNetworks(t *testing.T) {
+	t.Parallel()
 	svc := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet || r.URL.Path != "/_matrix/client/v3/thirdparty/protocols" {
 			t.Errorf("request = %s %s", r.Method, r.URL.Path)
@@ -44,6 +45,7 @@ func TestDirectoryNetworks(t *testing.T) {
 }
 
 func TestDirectoryNetworksUnsupported(t *testing.T) {
+	t.Parallel()
 	for name, body := range map[string]string{
 		"M_UNRECOGNIZED": `{"errcode":"M_UNRECOGNIZED","error":"Unrecognized request"}`,
 		"bare 404":       "404 page not found",

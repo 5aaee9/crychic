@@ -19,6 +19,7 @@ import (
 const testPolicyKey = "Lo2kWbr9ZSwJr5Ol+DJ9TkCWyoaHfwFJ2+1iOXmIgVQ"
 
 func TestParseRoomPolicy(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		raw  string
@@ -41,6 +42,7 @@ func TestParseRoomPolicy(t *testing.T) {
 }
 
 func TestNormalizePolicyServerName(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{
 		"policy.example.org":           "policy.example.org",
 		"  Policy.Example.org ":        "policy.example.org",
@@ -70,6 +72,7 @@ func TestNormalizePolicyServerName(t *testing.T) {
 }
 
 func TestParseEd25519Key(t *testing.T) {
+	t.Parallel()
 	if key, ok := parseEd25519Key(testPolicyKey + "="); !ok || key != testPolicyKey {
 		t.Errorf("padded key = %q, %v", key, ok)
 	}
@@ -110,6 +113,7 @@ func policyDiscoveryServer(t *testing.T, docs map[string]string, status int) (po
 }
 
 func TestPolicyServerDiscovery(t *testing.T) {
+	t.Parallel()
 	stable := "/" + msc.PolicyServerDiscovery.Stable
 	unstable := "/" + msc.PolicyServerDiscovery.Unstable
 	doc := `{"public_keys":{"ed25519":"` + testPolicyKey + `"}}`
@@ -140,6 +144,7 @@ func TestPolicyServerDiscovery(t *testing.T) {
 }
 
 func TestDiscoverPolicyServerRejectsBadName(t *testing.T) {
+	t.Parallel()
 	s := &Service{policyDiscovery: &policyServerDiscovery{url: func(string, string) string {
 		t.Fatal("looked up a bad server name")
 		return ""
@@ -150,6 +155,7 @@ func TestDiscoverPolicyServerRejectsBadName(t *testing.T) {
 }
 
 func TestRoomPolicyWritesStable(t *testing.T) {
+	t.Parallel()
 	if got := roomPolicyType().Type; got != "m.room.policy" {
 		t.Fatalf("roomPolicyType = %q", got)
 	}

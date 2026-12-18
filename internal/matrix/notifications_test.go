@@ -62,6 +62,7 @@ func testQueue(wait time.Duration) (*notificationQueue, *recordedNotifications) 
 const testRoom = id.RoomID("!a:example.org")
 
 func TestNotificationQueueShowsHeldNotificationOnDecryption(t *testing.T) {
+	t.Parallel()
 	q, rec := testQueue(time.Hour)
 	q.hold(7, Notification{RoomID: testRoom, Encrypted: true, Sound: true})
 	q.release(testRoom, 7, func(n *Notification) bool {
@@ -74,6 +75,7 @@ func TestNotificationQueueShowsHeldNotificationOnDecryption(t *testing.T) {
 }
 
 func TestNotificationQueueShowsHeldNotificationAfterWait(t *testing.T) {
+	t.Parallel()
 	q, rec := testQueue(10 * time.Millisecond)
 	q.hold(7, Notification{RoomID: testRoom, Encrypted: true})
 	if n := rec.next(t); !n.Encrypted {
@@ -84,6 +86,7 @@ func TestNotificationQueueShowsHeldNotificationAfterWait(t *testing.T) {
 }
 
 func TestNotificationQueueDropsHeldNotificationForNewerOne(t *testing.T) {
+	t.Parallel()
 	q, rec := testQueue(10 * time.Millisecond)
 	q.hold(7, Notification{RoomID: testRoom, Encrypted: true})
 	q.show(Notification{RoomID: testRoom, Text: "newer"})
@@ -95,6 +98,7 @@ func TestNotificationQueueDropsHeldNotificationForNewerOne(t *testing.T) {
 }
 
 func TestNotificationQueueDismissDropsHeldNotification(t *testing.T) {
+	t.Parallel()
 	q, rec := testQueue(10 * time.Millisecond)
 	q.hold(7, Notification{RoomID: testRoom, Encrypted: true})
 	q.dismiss(testRoom)
@@ -105,6 +109,7 @@ func TestNotificationQueueDismissDropsHeldNotification(t *testing.T) {
 }
 
 func TestNotificationQueueDropsHeldNotificationWithoutPreview(t *testing.T) {
+	t.Parallel()
 	q, rec := testQueue(time.Hour)
 	q.hold(7, Notification{RoomID: testRoom, Encrypted: true})
 	q.release(testRoom, 7, func(*Notification) bool { return false })
@@ -112,6 +117,7 @@ func TestNotificationQueueDropsHeldNotificationWithoutPreview(t *testing.T) {
 }
 
 func TestSyncDispatchesInviteNotifications(t *testing.T) {
+	t.Parallel()
 	q, rec := testQueue(time.Hour)
 	svc := &Service{
 		store:         state.NewStore(),
@@ -197,6 +203,7 @@ func TestSyncDispatchesInviteNotifications(t *testing.T) {
 }
 
 func TestInviteNotifyActionPushRules(t *testing.T) {
+	t.Parallel()
 	if notify, sound := inviteNotifyAction(nil); !notify || !sound {
 		t.Fatalf("nil ruleset = (%v, %v), want (true, true)", notify, sound)
 	}
@@ -225,6 +232,7 @@ func TestInviteNotifyActionPushRules(t *testing.T) {
 }
 
 func TestRejectInviteDismissesNotification(t *testing.T) {
+	t.Parallel()
 	hs := &fakeHomeserver{}
 	svc := newInviteService(t, hs)
 	rec := newRecordedNotifications()
@@ -244,6 +252,7 @@ func TestRejectInviteDismissesNotification(t *testing.T) {
 }
 
 func TestDispatchNotificationsRespectsPrefsStoreOverrides(t *testing.T) {
+	t.Parallel()
 	q, rec := testQueue(time.Hour)
 	prefs := config.DefaultAccountPreferences()
 	prefs.Notifications.Rooms = map[string]config.RoomNotifyOverride{
@@ -295,6 +304,7 @@ func TestDispatchNotificationsRespectsPrefsStoreOverrides(t *testing.T) {
 }
 
 func TestNotificationPictureFollowsEncryptionAndMediaPreviews(t *testing.T) {
+	t.Parallel()
 	const plain, secret = id.RoomID("!plain:example.org"), id.RoomID("!secret:example.org")
 	st := state.NewStore()
 	st.WithLock(func(s *state.Store) {
@@ -335,6 +345,7 @@ func TestNotificationPictureFollowsEncryptionAndMediaPreviews(t *testing.T) {
 }
 
 func TestDispatchNotificationsNotifiesFollowedThreadsOnly(t *testing.T) {
+	t.Parallel()
 	q, rec := testQueue(time.Hour)
 	st := state.NewStore()
 	st.WithLock(func(s *state.Store) {

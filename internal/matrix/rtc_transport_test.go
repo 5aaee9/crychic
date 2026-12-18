@@ -43,6 +43,7 @@ func stableRTCVersions() *mautrix.RespVersions {
 }
 
 func TestParseRTCSupport(t *testing.T) {
+	t.Parallel()
 	unstable := &mautrix.RespVersions{
 		Versions:         []mautrix.SpecVersion{mautrix.SpecV119},
 		UnstableFeatures: map[string]bool{"org.matrix.msc4143": true, "org.matrix.msc4354": true},
@@ -80,6 +81,7 @@ func TestParseRTCSupport(t *testing.T) {
 }
 
 func TestRTCTransportsAndToken(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/_matrix/client/v1/rtc/transports" {
 			_, _ = w.Write([]byte(`{"transports":[{"type":"m.livekit","url":"wss://sfu"},{"type":"org.example","url":"x"}]}`))

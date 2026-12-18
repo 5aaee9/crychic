@@ -20,6 +20,7 @@ import (
 )
 
 func TestUpgradeRoomRequestAdditionalCreators(t *testing.T) {
+	t.Parallel()
 	create := &event.CreateEventContent{AdditionalCreators: []id.UserID{"@bob:example.org"}}
 
 	body, err := json.Marshal(upgradeRoomRequest("12", create))
@@ -44,6 +45,7 @@ func TestUpgradeRoomRequestAdditionalCreators(t *testing.T) {
 }
 
 func TestGetRoomDetailsPendingJoinRuleAndAliasOverrides(t *testing.T) {
+	t.Parallel()
 	const room = id.RoomID("!room:example.org")
 	st := state.NewStore()
 	st.WithLock(func(s *state.Store) {
@@ -84,6 +86,7 @@ func TestGetRoomDetailsPendingJoinRuleAndAliasOverrides(t *testing.T) {
 }
 
 func TestRoomGuestAccess(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	const room = "!guest:example.org"
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

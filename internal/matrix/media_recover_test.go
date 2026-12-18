@@ -9,6 +9,7 @@ import (
 )
 
 func TestClearTransientMediaFailures(t *testing.T) {
+	t.Parallel()
 	mm := NewMediaManager(nil, nil)
 	mm.markNetworkFailed("offline", transientBackoff)
 	mm.markFailed("missing", permanentBackoff)
@@ -26,6 +27,7 @@ func TestClearTransientMediaFailures(t *testing.T) {
 }
 
 func TestNoteSyncOKReportsRecovery(t *testing.T) {
+	t.Parallel()
 	m := newNetMeter()
 	defer m.stop()
 	if m.noteSyncOK() {

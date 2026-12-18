@@ -27,6 +27,7 @@ import (
 )
 
 func TestParseRecentEmojiPrunesInvalidAndKeepsUnknown(t *testing.T) {
+	t.Parallel()
 	raw := `{
 		"future": {"k": 1},
 		"recent_emoji": [
@@ -58,6 +59,7 @@ func TestParseRecentEmojiPrunesInvalidAndKeepsUnknown(t *testing.T) {
 }
 
 func TestRecentEmojiWithUsesOrderingAndCounters(t *testing.T) {
+	t.Parallel()
 	c := parseRecentEmoji([]byte(`{"recent_emoji":[
 		{"emoji":"🚀","total":3},
 		{"emoji":"x-future","total":7,"extra":true},
@@ -88,6 +90,7 @@ func TestRecentEmojiWithUsesOrderingAndCounters(t *testing.T) {
 }
 
 func TestRecentEmojiWithUsesCapsLength(t *testing.T) {
+	t.Parallel()
 	var c recentEmojiContent
 	var uses []string
 	for i := range maxRecentEmoji + 5 {
@@ -159,6 +162,7 @@ func accountRecentEmoji(svc *Service) []string {
 }
 
 func TestRecordEmojiUseCoalescesAndMergesRemoteContent(t *testing.T) {
+	t.Parallel()
 	hs := &recentEmojiServer{}
 	svc := newRecentEmojiTestService(t, hs)
 
@@ -213,6 +217,7 @@ func TestRecordEmojiUseCoalescesAndMergesRemoteContent(t *testing.T) {
 }
 
 func TestFlushRecentEmojiFailureKeepsUses(t *testing.T) {
+	t.Parallel()
 	hs := &recentEmojiServer{fail: true}
 	svc := newRecentEmojiTestService(t, hs)
 	svc.RecordEmojiUse("👍")
@@ -235,6 +240,7 @@ func TestFlushRecentEmojiFailureKeepsUses(t *testing.T) {
 }
 
 func TestRecordEmojiUseDebouncedWrite(t *testing.T) {
+	t.Parallel()
 	hs := &recentEmojiServer{}
 	svc := newRecentEmojiTestService(t, hs)
 	svc.recentEmojiDebounce = 20 * time.Millisecond
@@ -262,6 +268,7 @@ func TestRecordEmojiUseDebouncedWrite(t *testing.T) {
 }
 
 func TestRecentEmojiLocalDBLoadAndClearState(t *testing.T) {
+	t.Parallel()
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, "{}")
 	}))

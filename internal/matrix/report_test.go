@@ -38,6 +38,7 @@ func reportTestService(t *testing.T, status int, respBody string) (*Service, *re
 }
 
 func TestReportRequests(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		run      func(*Service) error
@@ -77,6 +78,7 @@ func TestReportRequests(t *testing.T) {
 }
 
 func TestReportErrorClassification(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name        string
 		status      int

@@ -6,6 +6,7 @@ package matrix
 import "testing"
 
 func TestParseOSRelease(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		data, wantName, wantVersion string
 	}{

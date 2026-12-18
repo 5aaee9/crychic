@@ -12,6 +12,7 @@ import (
 )
 
 func TestParseGeoURI(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		uri      string
 		lat, lon float64
@@ -39,6 +40,7 @@ func TestParseGeoURI(t *testing.T) {
 }
 
 func TestParseLocation(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		raw  string
@@ -97,6 +99,7 @@ func TestParseLocation(t *testing.T) {
 }
 
 func TestParseLocationEncryptedThumbnail(t *testing.T) {
+	t.Parallel()
 	raw := `{"msgtype":"m.location","body":"x","geo_uri":"geo:1,2","info":{"thumbnail_file":{"url":"mxc://a/enc","v":"v2","key":{"k":"abc"},"iv":"iv","hashes":{"sha256":"h"}}}}`
 	loc := parseLocation([]byte(raw), "m.location", "x")
 	if loc == nil || loc.ThumbFile == nil || loc.ThumbMXC != "mxc://a/enc" {
@@ -105,6 +108,7 @@ func TestParseLocationEncryptedThumbnail(t *testing.T) {
 }
 
 func TestBuildMessagePreviewLocation(t *testing.T) {
+	t.Parallel()
 	msg := &state.Message{MsgType: "m.location", Body: "geo:1,2", Location: &state.Location{Description: "Office"}}
 	p := BuildMessagePreview(msg, "", true)
 	if p.Kind != state.PreviewLocation || p.Text != "Office" {

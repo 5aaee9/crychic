@@ -11,6 +11,7 @@ import (
 )
 
 func TestParseDelayedEventsSupport(t *testing.T) {
+	t.Parallel()
 	flags := func(names ...string) *mautrix.RespVersions {
 		v := &mautrix.RespVersions{UnstableFeatures: map[string]bool{}}
 		for _, n := range names {
@@ -52,6 +53,7 @@ func TestParseDelayedEventsSupport(t *testing.T) {
 }
 
 func TestParseDelayedEventsSupportWithoutCapabilities(t *testing.T) {
+	t.Parallel()
 	versions := &mautrix.RespVersions{UnstableFeatures: map[string]bool{"org.matrix.msc4140": true}}
 	if got := parseServerCapabilities(nil, nil, versions).DelayedEvents; got.API != DelayedEventsLegacy {
 		t.Fatalf("API = %v, want legacy", got.API)
@@ -62,6 +64,7 @@ func TestParseDelayedEventsSupportWithoutCapabilities(t *testing.T) {
 }
 
 func TestDelayedEventsSupportAllowsDelay(t *testing.T) {
+	t.Parallel()
 	limited := DelayedEventsSupport{API: DelayedEventsStable, MaxDelay: time.Hour, MaxScheduled: 1}
 	legacy := DelayedEventsSupport{API: DelayedEventsLegacy}
 	tests := []struct {

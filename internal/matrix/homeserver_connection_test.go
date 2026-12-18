@@ -19,6 +19,7 @@ import (
 )
 
 func TestHomeserverConnectionObservesMatrixTLS(t *testing.T) {
+	t.Parallel()
 	const versionsPath = "/_matrix/client/versions"
 	for _, test := range []struct {
 		name     string

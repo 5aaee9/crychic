@@ -15,6 +15,7 @@ import (
 )
 
 func TestVerifiedCallKeys(t *testing.T) {
+	t.Parallel()
 	members := []rtcMember{
 		{Event: StickyEvent{Sender: "@a:x", MegolmSessionID: "s1"}, Content: rtcwire.Membership{Member: rtcwire.IdentityClaim{ID: "ma"}}},
 	}
@@ -37,6 +38,7 @@ func TestVerifiedCallKeys(t *testing.T) {
 }
 
 func TestCallKeyStoreReplacesAndExpires(t *testing.T) {
+	t.Parallel()
 	var st callKeyStore
 	t0 := time.Now()
 	st.add(receivedCallKey{roomID: "!r", sender: "@a:x", memberID: "m", index: 0, key: []byte{1}, at: t0})
@@ -51,6 +53,7 @@ func TestCallKeyStoreReplacesAndExpires(t *testing.T) {
 }
 
 func TestCallKeyRequiresOlm(t *testing.T) {
+	t.Parallel()
 	s := &Service{}
 	raw, _ := json.Marshal(rtcwire.EncryptionKey{RoomID: "!r", MemberID: "m", MediaKey: rtcwire.MediaKey{Key: "AQID", Index: 0}})
 	s.handleCallKey(t.Context(), &jsoncmd.SyncToDevice{Sender: "@a:x", Content: raw})
@@ -60,6 +63,7 @@ func TestCallKeyRequiresOlm(t *testing.T) {
 }
 
 func TestCallKeyStoreClearResetsFetchCooldown(t *testing.T) {
+	t.Parallel()
 	var st callKeyStore
 	st.keyFetched = map[id.UserID]time.Time{"@alice:x": time.Now()}
 	st.clear()

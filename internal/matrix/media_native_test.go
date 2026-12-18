@@ -76,6 +76,7 @@ func encodeTestTIFF(w, h int, c color.RGBA) []byte {
 }
 
 func TestNativeFirstDecodesFormatGoCannot(t *testing.T) {
+	t.Parallel()
 	raw := encodeTestTIFF(32, 16, color.RGBA{0x33, 0x77, 0xbb, 0xff})
 	if _, _, err := image.DecodeConfig(bytes.NewReader(raw)); !errors.Is(err, image.ErrFormat) {
 		t.Fatalf("Go image.DecodeConfig(tiff) = %v, want image.ErrFormat", err)

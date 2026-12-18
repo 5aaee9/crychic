@@ -17,6 +17,7 @@ import (
 )
 
 func TestDecryptedGallery(t *testing.T) {
+	t.Parallel()
 	msg := (&Service{}).convertEvent(&database.Event{
 		ID: "$gallery", RoomID: "!r:example.org", Sender: "@alice:example.org",
 		Type: event.EventEncrypted.Type, DecryptedType: event.EventMessage.Type,
@@ -47,6 +48,7 @@ func TestDecryptedGallery(t *testing.T) {
 }
 
 func TestGallerySkipsInvalidItemsButDoesNotForwardThem(t *testing.T) {
+	t.Parallel()
 	const content = `{"msgtype":"m.gallery","body":"","itemtypes":[
 		{"itemtype":"m.image","body":"first","url":"mxc://ex/a"},
 		{"itemtype":"m.gallery","body":"nested","url":"mxc://ex/b"},
@@ -65,6 +67,7 @@ func TestGallerySkipsInvalidItemsButDoesNotForwardThem(t *testing.T) {
 }
 
 func TestForwardedGallery(t *testing.T) {
+	t.Parallel()
 	msg := (&Service{}).convertEvent(&database.Event{Type: event.EventMessage.Type,
 		Content: []byte(`{"msgtype":"m.text","body":"fallback","m.forwarded":{"content":{
 			"msgtype":"m.gallery","body":"","itemtypes":[{"itemtype":"m.image","body":"photo","url":"mxc://ex/photo"}]
@@ -76,6 +79,7 @@ func TestForwardedGallery(t *testing.T) {
 }
 
 func TestGallerySyncEditAndRedaction(t *testing.T) {
+	t.Parallel()
 	const room id.RoomID = "!r:example.org"
 	svc := &Service{
 		store: state.NewStore(), eventCache: newEventLRU(8), roomLRU: newRoomLRU(8),

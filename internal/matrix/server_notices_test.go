@@ -19,6 +19,7 @@ import (
 )
 
 func TestParseServerNotice(t *testing.T) {
+	t.Parallel()
 	raw := []byte(`{"msgtype":"m.server_notice","body":"Limit reached","server_notice_type":"m.server_notice.usage_limit_reached","admin_contact":"mailto:admin@example.org","limit_type":"monthly_active_user"}`)
 	got := parseServerNotice(raw, "m.server_notice")
 	want := state.ServerNotice{Type: "m.server_notice.usage_limit_reached", AdminContact: "mailto:admin@example.org", LimitType: "monthly_active_user"}
@@ -31,6 +32,7 @@ func TestParseServerNotice(t *testing.T) {
 }
 
 func TestPinnedFromMessageKeepsServerNotice(t *testing.T) {
+	t.Parallel()
 	notice := &state.ServerNotice{Type: "m.server_notice.usage_limit_reached", LimitType: "monthly_active_user"}
 	pm := pinnedFromMessage(&state.Message{EventID: "$n", MsgType: "m.server_notice", Body: "Limit reached", ServerNotice: notice})
 	if pm.ServerNotice != notice || pm.Body != "Limit reached" {
@@ -45,6 +47,7 @@ func TestPinnedFromMessageKeepsServerNotice(t *testing.T) {
 }
 
 func TestServerNoticeTagFollowsSync(t *testing.T) {
+	t.Parallel()
 	const roomID = id.RoomID("!notices:example.org")
 	s := &Service{store: state.NewStore()}
 	sync := func(tags string) {
@@ -80,6 +83,7 @@ func TestServerNoticeTagFollowsSync(t *testing.T) {
 }
 
 func TestCannotLeaveServerNoticeRoom(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	hs := &fakeHomeserver{leaveCode: http.StatusForbidden, leaveErr: "M_CANNOT_LEAVE_SERVER_NOTICE_ROOM"}
 	svc := newInviteService(t, hs)

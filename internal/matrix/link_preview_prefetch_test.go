@@ -24,6 +24,7 @@ import (
 )
 
 func TestSyncPrefetchesLinkPreviewsCardsWouldShow(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	var fetched []string
 	hs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -95,6 +96,7 @@ func TestSyncPrefetchesLinkPreviewsCardsWouldShow(t *testing.T) {
 }
 
 func TestLinkPreviewPrefetchQueueDropsOldestWhenFull(t *testing.T) {
+	t.Parallel()
 	svc := &Service{}
 	p := &svc.linkPreviewPrefetch
 	// A started context with no workers left keeps the queue still.

@@ -45,6 +45,7 @@ func oauthErrorPoller(t *testing.T, codes ...string) func(context.Context) error
 }
 
 func TestPollDeviceCode(t *testing.T) {
+	t.Parallel()
 	otherErr := errors.New("network down")
 	tests := []struct {
 		name      string
@@ -140,6 +141,7 @@ func TestPollDeviceCode(t *testing.T) {
 }
 
 func TestSupportsDeviceCode(t *testing.T) {
+	t.Parallel()
 	full := &oauth.ServerMetadata{
 		DeviceAuthorizationEndpoint: "https://auth.example.org/device",
 		GrantTypesSupported:         []oauth.GrantType{oauth.GrantTypeAuthorizationCode, oauth.GrantTypeDeviceCode},

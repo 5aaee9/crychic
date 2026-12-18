@@ -14,6 +14,7 @@ import (
 var masUserAgentRegex = regexp.MustCompile(`^(?P<name>[^/]+)/(?P<version>[^ ]+) \((?P<segments>.+)\)$`)
 
 func TestFormatUserAgentParsesAsMASNativeClient(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name          string
 		platform      platformInfo

@@ -68,6 +68,7 @@ func newTestCall(sig *fakeSignaler, sfu CallSFU, now *time.Time) *CallSession {
 }
 
 func TestCallMembershipDelegated(t *testing.T) {
+	t.Parallel()
 	now := stickyNow
 	sig := &fakeSignaler{}
 	c := newTestCall(sig, CallSFU{URL: "wss://own"}, &now)
@@ -85,6 +86,7 @@ func TestCallMembershipDelegated(t *testing.T) {
 }
 
 func TestCallMembershipClientRestarts(t *testing.T) {
+	t.Parallel()
 	now := stickyNow
 	sig := &fakeSignaler{delegateErr: errors.New("M_UNRECOGNIZED")}
 	c := newTestCall(sig, CallSFU{URL: "wss://own"}, &now)
@@ -106,6 +108,7 @@ func TestCallMembershipClientRestarts(t *testing.T) {
 }
 
 func TestCallMembershipRemoteSFUAndRejoin(t *testing.T) {
+	t.Parallel()
 	now := stickyNow
 	sig := &fakeSignaler{}
 	c := newTestCall(sig, CallSFU{URL: "wss://remote", ServerName: "other.example"}, &now)
@@ -122,6 +125,7 @@ func TestCallMembershipRemoteSFUAndRejoin(t *testing.T) {
 }
 
 func TestCallLeaveFallsBackToDelayedLeave(t *testing.T) {
+	t.Parallel()
 	now := stickyNow
 	sig := &fakeSignaler{sendErr: errors.New("offline")}
 	c := newTestCall(sig, CallSFU{URL: "wss://remote", ServerName: "o"}, &now)
@@ -135,6 +139,7 @@ func TestCallLeaveFallsBackToDelayedLeave(t *testing.T) {
 }
 
 func TestCallLeavesSupersededMembers(t *testing.T) {
+	t.Parallel()
 	now := stickyNow
 	sig := &fakeSignaler{leaveFails: map[string]bool{"old2": true}}
 	c := newTestCall(sig, CallSFU{URL: "wss://remote", ServerName: "o"}, &now)
@@ -156,6 +161,7 @@ func TestCallLeavesSupersededMembers(t *testing.T) {
 }
 
 func TestDeviceMembersMatchesOnlyThisDevice(t *testing.T) {
+	t.Parallel()
 	member := func(sender id.UserID, memberID string, device id.DeviceID, session id.SessionID) rtcMember {
 		return rtcMember{
 			Event:   StickyEvent{Sender: sender, MegolmSessionID: session},
@@ -186,6 +192,7 @@ func mustJSON(t *testing.T, v any) []byte {
 }
 
 func TestCallMemberContent(t *testing.T) {
+	t.Parallel()
 	c := &CallSession{slot: callSlotState{id: rtcwire.SpecSlot}, MemberID: "m1", SFU: CallSFU{URL: "wss://sfu", ServerName: "o.example"}}
 	j := c.joinContent()
 	if _, ok := rtcwire.ParseMember(mustJSON(t, j)); !ok || j.SlotID != rtcwire.SpecSlot || j.Transports.Published[0].ServerName != "o.example" {
@@ -201,6 +208,7 @@ func TestCallMemberContent(t *testing.T) {
 }
 
 func TestFirstUsableSFUSkipsRefusingServers(t *testing.T) {
+	t.Parallel()
 	cands := []CallSFU{{URL: "wss://a", ServerName: "a.example"}, {URL: "wss://b", ServerName: "b.example"}}
 	var asked []string
 	sfu, token, err := firstUsableSFU(t.Context(), cands, func(c CallSFU) (string, error) {
@@ -216,6 +224,7 @@ func TestFirstUsableSFUSkipsRefusingServers(t *testing.T) {
 }
 
 func TestFirstUsableSFUStopsWhenCanceled(t *testing.T) {
+	t.Parallel()
 	ctx, cancel := context.WithCancel(t.Context())
 	cands := []CallSFU{{URL: "wss://a", ServerName: "a.example"}, {URL: "wss://b", ServerName: "b.example"}}
 	calls := 0

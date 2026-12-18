@@ -139,6 +139,7 @@ func waitPaginationQueue(t *testing.T, svc *Service, n int) {
 }
 
 func TestPaginationSharesHistorySearchPage(t *testing.T) {
+	t.Parallel()
 	for _, anchor := range []bool{false, true} {
 		t.Run(map[bool]string{false: "scroll", true: "anchor"}[anchor], func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -180,6 +181,7 @@ func TestPaginationSharesHistorySearchPage(t *testing.T) {
 }
 
 func TestRoomPaginationPriorityAndCancellation(t *testing.T) {
+	t.Parallel()
 	svc := newUnrenderedTailService(t, &unrenderedTailHomeserver{})
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
@@ -221,6 +223,7 @@ func TestRoomPaginationPriorityAndCancellation(t *testing.T) {
 // Each history request must continue below every event already fetched, not
 // below the oldest rendered message.
 func TestPaginateOlderPassesUnrenderedTail(t *testing.T) {
+	t.Parallel()
 	hs := &unrenderedTailHomeserver{}
 	svc := newUnrenderedTailService(t, hs)
 
@@ -237,6 +240,7 @@ func TestPaginateOlderPassesUnrenderedTail(t *testing.T) {
 // The chat list asks for older history once per new earliest row, so a single
 // call must keep going until an older message is rendered.
 func TestPaginateOlderContinuesPastUnrenderedPage(t *testing.T) {
+	t.Parallel()
 	hs := &unrenderedTailHomeserver{reactionOnly: true}
 	svc := newUnrenderedTailService(t, hs)
 
@@ -249,6 +253,7 @@ func TestPaginateOlderContinuesPastUnrenderedPage(t *testing.T) {
 }
 
 func TestLoadMessageContextPassesUnrenderedTail(t *testing.T) {
+	t.Parallel()
 	hs := &unrenderedTailHomeserver{}
 	svc := newUnrenderedTailService(t, hs)
 
@@ -261,6 +266,7 @@ func TestLoadMessageContextPassesUnrenderedTail(t *testing.T) {
 // above the loaded in-memory window must still paginate, and room metadata
 // refreshes from sync must not overwrite HistoryStart or LoadingOlder.
 func TestPaginateOlderReadsLocalDBWhenPrevBatchComplete(t *testing.T) {
+	t.Parallel()
 	hs := &unrenderedTailHomeserver{}
 	svc := newHicliTestService(t, hs)
 	ctx := context.Background()
@@ -353,6 +359,7 @@ func TestPaginateOlderReadsLocalDBWhenPrevBatchComplete(t *testing.T) {
 }
 
 func TestTrimTimelineHeadResetsHistoryStart(t *testing.T) {
+	t.Parallel()
 	st := state.NewStore()
 	st.WithLock(func(s *state.Store) {
 		s.Rooms[paginateRoom] = &state.Room{
@@ -410,6 +417,7 @@ func newCachedRoomService(t *testing.T, hs *unrenderedTailHomeserver) *Service {
 	return svc
 }
 func TestRoomEntryPublishesPinsAndCachedTimelineTogether(t *testing.T) {
+	t.Parallel()
 	svc := newCachedRoomService(t, &unrenderedTailHomeserver{})
 	ctx := context.Background()
 	db := svc.client.DB

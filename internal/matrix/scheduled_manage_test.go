@@ -37,6 +37,7 @@ func scheduledLeft(t *testing.T, svc *Service) int {
 }
 
 func TestFinishScheduled(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		cancel   bool
@@ -90,6 +91,7 @@ func TestFinishScheduled(t *testing.T) {
 }
 
 func TestDismissScheduled(t *testing.T) {
+	t.Parallel()
 	svc, reqs := newScheduledTestService(t, DelayedEventsSupport{}, func(w http.ResponseWriter, _ delayedRequest) {
 		t.Error("unexpected request")
 	})

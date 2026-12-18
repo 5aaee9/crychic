@@ -25,6 +25,7 @@ import (
 )
 
 func TestRoomV12CreatorHasFullSettingsAndModerationCaps(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!L42uoIR1BIvVmmpOrk2K-b0Dtta4pJY_z0Z3e61Wy_o")
 	creator := id.UserID("@aleksana:example.org")
 	other := id.UserID("@bob:example.org")
@@ -80,6 +81,7 @@ func TestRoomV12CreatorHasFullSettingsAndModerationCaps(t *testing.T) {
 }
 
 func TestModerationCapsCanNotifyRoom(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!notify:example.org")
 	self := id.UserID("@me:example.org")
 	st := state.NewStore()
@@ -108,6 +110,7 @@ func TestModerationCapsCanNotifyRoom(t *testing.T) {
 }
 
 func TestGetUserDetailsInRoomAndHasRoomRole(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!room:example.org")
 	joined := id.UserID("@bob:example.org")
 	left := id.UserID("@carol:example.org")
@@ -169,6 +172,7 @@ func TestGetUserDetailsInRoomAndHasRoomRole(t *testing.T) {
 }
 
 func TestSyncMemberJoinUpdatesMemberListCache(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!join-sync:example.org")
 	st := state.NewStore()
 	st.WithLock(func(s *state.Store) {
@@ -317,6 +321,7 @@ func newPowerLevelTestHarness(t *testing.T, initialJSON string, encrypted bool, 
 }
 
 func TestPowerLevelsPreservesUnknownKeysAndUpdatesMembers(t *testing.T) {
+	t.Parallel()
 	admin := id.UserID("@admin:example.org")
 	bob := id.UserID("@bob:example.org")
 	initial := `{
@@ -402,6 +407,7 @@ func TestPowerLevelsPreservesUnknownKeysAndUpdatesMembers(t *testing.T) {
 }
 
 func TestMuteUnmuteEncryptedAndReadOnlyRooms(t *testing.T) {
+	t.Parallel()
 	admin := id.UserID("@admin:example.org")
 	bob := id.UserID("@bob:example.org")
 
@@ -445,6 +451,7 @@ func TestMuteUnmuteEncryptedAndReadOnlyRooms(t *testing.T) {
 }
 
 func TestPowerLevelsFailedGetFailsClosed(t *testing.T) {
+	t.Parallel()
 	admin := id.UserID("@admin:example.org")
 	bob := id.UserID("@bob:example.org")
 	initial := `{"users":{"@admin:example.org":100},"events":{"m.room.power_levels":100}}`
@@ -463,6 +470,7 @@ func TestPowerLevelsFailedGetFailsClosed(t *testing.T) {
 }
 
 func TestPowerLevelsFailedPutLeavesCacheUnchanged(t *testing.T) {
+	t.Parallel()
 	admin := id.UserID("@admin:example.org")
 	bob := id.UserID("@bob:example.org")
 	rid := id.RoomID("!putfail:example.org")
@@ -512,6 +520,7 @@ func TestPowerLevelsFailedPutLeavesCacheUnchanged(t *testing.T) {
 }
 
 func TestUpdateRoomPowerLevelsAtomicZeroAndV12Creators(t *testing.T) {
+	t.Parallel()
 	creator := id.UserID("@creator:example.org")
 	coCreator := id.UserID("@co:example.org")
 	admin := id.UserID("@admin:example.org")

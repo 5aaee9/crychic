@@ -11,6 +11,7 @@ import (
 )
 
 func TestMemberLabel(t *testing.T) {
+	t.Parallel()
 	const uid = id.UserID("@alice:example.org")
 	cases := []struct {
 		name   string
@@ -40,6 +41,7 @@ func TestMemberLabel(t *testing.T) {
 }
 
 func TestMemberNameKeyFoldsLookAlikes(t *testing.T) {
+	t.Parallel()
 	same := []string{"Alice", "alice", "ALICE", "Alicé", "Ａｌｉｃｅ", "Al\u200bice", " Alice ", "A l i c e", "Alice\u202e"}
 	for _, name := range same {
 		if got := memberNameKey(name); got != memberNameKey("Alice") {
@@ -86,6 +88,7 @@ func memberLabels(svc *Service, roomID id.RoomID) map[id.UserID]string {
 // or asks to join gets the user ID beside a name a current member has, but
 // does not make that member's name ambiguous.
 func TestMemberNamesClashAmongJoinedAndInvited(t *testing.T) {
+	t.Parallel()
 	svc, rid := newMemberNamesService(t)
 	ingestMembers(svc, rid,
 		memberEvent("@a1:example.org", 1, `{"membership":"join","displayname":"Alice"}`),
@@ -131,6 +134,7 @@ func TestMemberNamesClashAmongJoinedAndInvited(t *testing.T) {
 // already shown: messages, replies, status rows, redactions, pins, receipts
 // and the room's preview.
 func TestMemberNamesFollowJoinsLeavesAndRenames(t *testing.T) {
+	t.Parallel()
 	svc, rid := newMemberNamesService(t)
 	alice := id.UserID("@alice:example.org")
 	carol := id.UserID("@carol:example.org")
@@ -212,6 +216,7 @@ func TestMemberNamesFollowJoinsLeavesAndRenames(t *testing.T) {
 // A joined member who drops their name shows their user ID and no longer
 // holds the old name against anyone.
 func TestMemberNamesDroppedNameFreesIt(t *testing.T) {
+	t.Parallel()
 	svc, rid := newMemberNamesService(t)
 	ingestMembers(svc, rid,
 		memberEvent("@a1:example.org", 1, `{"membership":"join","displayname":"Alice"}`),
@@ -226,6 +231,7 @@ func TestMemberNamesDroppedNameFreesIt(t *testing.T) {
 
 // Leaving keeps the old name for history, as before.
 func TestMemberNamesLeaveKeepsName(t *testing.T) {
+	t.Parallel()
 	svc, rid := newMemberNamesService(t)
 	ingestMembers(svc, rid,
 		memberEvent("@a1:example.org", 1, `{"membership":"join","displayname":"Alice"}`),
@@ -238,6 +244,7 @@ func TestMemberNamesLeaveKeepsName(t *testing.T) {
 
 // Forgetting a room's members forgets its name counts too.
 func TestMemberNamesDropRoom(t *testing.T) {
+	t.Parallel()
 	svc, rid := newMemberNamesService(t)
 	ingestMembers(svc, rid,
 		memberEvent("@a1:example.org", 1, `{"membership":"join","displayname":"Alice"}`),
@@ -256,6 +263,7 @@ func TestMemberNamesDropRoom(t *testing.T) {
 // member list and loaded messages alike, but keeps it on a name posing as a
 // user ID.
 func TestSetNameDisambiguationRelabels(t *testing.T) {
+	t.Parallel()
 	svc, rid := newMemberNamesService(t)
 	alice := id.UserID("@alice:example.org")
 	ingestMembers(svc, rid,
@@ -292,6 +300,7 @@ func TestSetNameDisambiguationRelabels(t *testing.T) {
 // A room where every name is unique keeps its member list and messages when
 // the setting flips, since no label there depends on it.
 func TestSetNameDisambiguationSkipsRoomsWithoutClash(t *testing.T) {
+	t.Parallel()
 	svc, rid := newMemberNamesService(t)
 	ingestMembers(svc, rid,
 		memberEvent("@alice:example.org", 1, `{"membership":"join","displayname":"Alice"}`),

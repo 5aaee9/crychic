@@ -26,6 +26,7 @@ import (
 )
 
 func TestExportRoomImagePackZIP(t *testing.T) {
+	t.Parallel()
 	gif, err := base64.StdEncoding.DecodeString("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
 	if err != nil {
 		t.Fatal(err)
@@ -120,6 +121,7 @@ func TestExportRoomImagePackZIP(t *testing.T) {
 }
 
 func TestExportImagePackEncryptedThumbnail(t *testing.T) {
+	t.Parallel()
 	file := event.EncryptedFileInfo{EncryptedFile: *attachment.NewEncryptedFile(), URL: "mxc://example.org/thumb"}
 	file.EncryptInPlace([]byte("test payload"))
 	enc, err := json.Marshal(file)
@@ -147,6 +149,7 @@ func TestExportImagePackEncryptedThumbnail(t *testing.T) {
 }
 
 func TestExportImagePackInvalidBeforeMediaFetch(t *testing.T) {
+	t.Parallel()
 	for _, raw := range []string{
 		`{"images":null}`,
 		`{"images":{"bad:key":{"url":"mxc://example.org/image"}}}`,
@@ -163,6 +166,7 @@ func TestExportImagePackInvalidBeforeMediaFetch(t *testing.T) {
 }
 
 func TestExportImagePackMissingMediaReturnsNoZIP(t *testing.T) {
+	t.Parallel()
 	missing := errors.New("missing media")
 	data, err := exportImagePackZIP(t.Context(), jsontext.Value(`{"images":{"a":{"url":"mxc://example.org/a"},"b":{"url":"mxc://example.org/b"}}}`), func(_ context.Context, uri id.ContentURIString, _ *event.EncryptedFileInfo) ([]byte, string, error) {
 		if uri == "mxc://example.org/b" {

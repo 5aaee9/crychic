@@ -53,6 +53,7 @@ func storeMessage(t *testing.T, db *database.Database, room id.RoomID, n int, bo
 }
 
 func TestEnrichSearchHitsResolvesSelfFromAccount(t *testing.T) {
+	t.Parallel()
 	st := state.NewStore()
 	st.WithLock(func(s *state.Store) {
 		s.Account.UserID = "@me:example.org"
@@ -73,6 +74,7 @@ func TestEnrichSearchHitsResolvesSelfFromAccount(t *testing.T) {
 }
 
 func TestSearchLocalPagination(t *testing.T) {
+	t.Parallel()
 	svc := newHicliTestService(t, http.NotFoundHandler())
 	const room = id.RoomID("!a:example.org")
 	db := svc.client.DB
@@ -109,6 +111,7 @@ func TestSearchLocalPagination(t *testing.T) {
 }
 
 func TestSearchOffsetPagination(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	sqlDB, db := openSearchDB(t)
 	room := id.RoomID("!a:example.org")
@@ -140,6 +143,7 @@ func TestSearchOffsetPagination(t *testing.T) {
 }
 
 func TestSearchIndex(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	sqlDB, db := openSearchDB(t)
 
@@ -191,6 +195,7 @@ func TestSearchIndex(t *testing.T) {
 }
 
 func TestSearchAndMentionScopes(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	raw, db := openSearchDB(t)
 	const a, b, c, left = "!a:example.org", "!b:example.org", "!c:example.org", "!left:example.org"
@@ -239,6 +244,7 @@ func TestSearchAndMentionScopes(t *testing.T) {
 }
 
 func TestSearchFTSTokenizerMatchesGomuks(t *testing.T) {
+	t.Parallel()
 	// crychic_search tokenizes words as gomuks' event_search does, so a word
 	// query means the same in both.
 	sqlDB, _ := openSearchDB(t)
@@ -259,6 +265,7 @@ func TestSearchFTSTokenizerMatchesGomuks(t *testing.T) {
 }
 
 func TestClientSchemaUpgrade(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"fresh", "legacy", "missing trigger", "no index"} {
 		t.Run(mode, func(t *testing.T) {
 			raw, db := openSearchDB(t)
@@ -327,6 +334,7 @@ func TestClientSchemaUpgrade(t *testing.T) {
 }
 
 func TestSearchIndexesLatestEdit(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	sqlDB, db := openSearchDB(t)
 	const room = id.RoomID("!a:example.org")
@@ -386,6 +394,7 @@ func TestSearchIndexesLatestEdit(t *testing.T) {
 }
 
 func TestEnrichSearchHitsIsolatesPerRoomProfiles(t *testing.T) {
+	t.Parallel()
 	const uid = "@alice:example.org"
 	st := state.NewStore()
 	st.Members["!a:example.org"] = []state.Member{{UserID: uid, DisplayName: "Alice", AvatarMXC: "mxc://a"}}
@@ -409,6 +418,7 @@ func TestEnrichSearchHitsIsolatesPerRoomProfiles(t *testing.T) {
 }
 
 func TestSearchProfileSharesUserProfileCache(t *testing.T) {
+	t.Parallel()
 	const uid = "@bob:example.org"
 	var calls atomic.Int32
 	s := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
@@ -437,6 +447,7 @@ func TestSearchProfileSharesUserProfileCache(t *testing.T) {
 }
 
 func TestSetOwnDisplayNameUpdatesDirectoryCache(t *testing.T) {
+	t.Parallel()
 	s := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "{}") }, nil, nil)
 	uid := s.ownUserID()
 	if err := s.SetOwnDisplayName(t.Context(), "First"); err != nil {

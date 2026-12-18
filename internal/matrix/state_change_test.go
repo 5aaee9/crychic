@@ -24,6 +24,7 @@ func stateChangeEvent(typ, content, unsigned string) *database.Event {
 }
 
 func TestServerACLChange(t *testing.T) {
+	t.Parallel()
 	s := &Service{}
 	m := s.convertEvent(stateChangeEvent(event.StateServerACL.Type,
 		`{"allow":["*"],"deny":["evil.org","*.spam.net"],"allow_ip_literals":false}`,
@@ -46,6 +47,7 @@ func TestServerACLChange(t *testing.T) {
 }
 
 func TestPowerLevelChange(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!r:example.org")
 	s := &Service{memberNames: map[id.RoomID]map[id.UserID]memberMeta{
 		rid: {"@bob:example.org": {DisplayName: "Bob", Membership: "join"}},

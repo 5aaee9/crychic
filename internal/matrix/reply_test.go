@@ -15,6 +15,7 @@ import (
 )
 
 func TestReplyToEditedTargetShowsNewContent(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!reply:example.org")
 	s := &Service{eventCache: newEventLRU(8)}
 	s.eventCache.Put(1, &database.Event{
@@ -41,6 +42,7 @@ func TestReplyToEditedTargetShowsNewContent(t *testing.T) {
 }
 
 func TestSyncRefreshesRepliesToUnloadedTarget(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!reply-sync:example.org")
 	st := state.NewStore()
 	st.WithLock(func(s *state.Store) {

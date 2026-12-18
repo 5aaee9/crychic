@@ -87,6 +87,7 @@ func newVerificationPushTest(t *testing.T) (*Service, *crypto.OlmAccount, <-chan
 }
 
 func TestPushVerificationSecrets(t *testing.T) {
+	t.Parallel()
 	svc, peer, sent := newVerificationPushTest(t)
 	mach := svc.client.Crypto
 	ctx := t.Context()
@@ -139,6 +140,7 @@ func checkSecretPushes(t *testing.T, mach *crypto.OlmMachine, peer *crypto.OlmAc
 }
 
 func TestPushVerificationSecretsSkipsStaleKeys(t *testing.T) {
+	t.Parallel()
 	svc, peer, sent := newVerificationPushTest(t)
 	mach := svc.client.Crypto
 	ctx := t.Context()
@@ -161,6 +163,7 @@ func TestPushVerificationSecretsSkipsStaleKeys(t *testing.T) {
 }
 
 func TestVerificationDonePushesOnce(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		method event.VerificationMethod
 		phase  verificationhelper.VerificationState
@@ -198,6 +201,7 @@ func TestVerificationDonePushesOnce(t *testing.T) {
 }
 
 func TestVerificationDoneIgnoresUnrelatedAndCancelled(t *testing.T) {
+	t.Parallel()
 	svc, _, sent := newVerificationPushTest(t)
 	ctx := t.Context()
 	svc.setVerification(state.Verification{TxnID: "shown", DeviceID: "PEER", Phase: state.VerificationConfirmed})
@@ -214,6 +218,7 @@ func TestVerificationDoneIgnoresUnrelatedAndCancelled(t *testing.T) {
 }
 
 func TestVerificationDoneOnUnverifiedDeviceFetchesKeys(t *testing.T) {
+	t.Parallel()
 	svc, _ := newVerificationTestService(t, func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasSuffix(r.URL.Path, "/keys/query") {
 			t.Errorf("unexpected request from unverified device: %s", r.URL.Path)
@@ -250,6 +255,7 @@ func (started blockedSecretPush) RoundTrip(req *http.Request) (*http.Response, e
 }
 
 func TestVerificationPushStopsWithSession(t *testing.T) {
+	t.Parallel()
 	svc, _, _ := newVerificationPushTest(t)
 	started := make(blockedSecretPush, 1)
 	svc.client.Client.Client = &http.Client{Transport: started}

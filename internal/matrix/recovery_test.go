@@ -88,6 +88,7 @@ func testRecoverySecrets(t *testing.T) recoverySecrets {
 }
 
 func TestNewRecoveryKeyRoundTrips(t *testing.T) {
+	t.Parallel()
 	key, err := NewRecoveryKey()
 	if err != nil {
 		t.Fatal(err)
@@ -102,6 +103,7 @@ func TestNewRecoveryKeyRoundTrips(t *testing.T) {
 }
 
 func TestStoreRecoverySecrets(t *testing.T) {
+	t.Parallel()
 	ads, cli := newAccountDataServer(t)
 	key, err := NewRecoveryKey()
 	if err != nil {
@@ -136,6 +138,7 @@ func TestStoreRecoverySecrets(t *testing.T) {
 }
 
 func TestStoreRecoverySecretsLeavesDefaultOnFailure(t *testing.T) {
+	t.Parallel()
 	ads, cli := newAccountDataServer(t)
 	ads.failType = event.AccountDataMegolmBackupKey.Type
 	key, err := NewRecoveryKey()
@@ -156,6 +159,7 @@ func TestStoreRecoverySecretsLeavesDefaultOnFailure(t *testing.T) {
 }
 
 func TestLocalRecoverySecrets(t *testing.T) {
+	t.Parallel()
 	secrets := testRecoverySecrets(t)
 	full, err := secrets.crossSigning.Decode()
 	if err != nil {

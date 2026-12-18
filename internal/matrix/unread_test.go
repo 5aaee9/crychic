@@ -20,6 +20,7 @@ import (
 )
 
 func TestQueryUnreadByThread(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	sqlDB, db := openSearchDB(t)
 	const (
@@ -119,6 +120,7 @@ func TestQueryUnreadByThread(t *testing.T) {
 }
 
 func TestQueryUnreadGap(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	sqlDB, db := openSearchDB(t)
 	const (
@@ -159,6 +161,7 @@ func TestQueryUnreadGap(t *testing.T) {
 }
 
 func TestFollowedThreads(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	sqlDB, db := openSearchDB(t)
 	const (
@@ -206,6 +209,7 @@ func TestFollowedThreads(t *testing.T) {
 }
 
 func TestQueryUnreadMentions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	sqlDB, db := openSearchDB(t)
 	const (

@@ -29,6 +29,7 @@ import (
 var accountDataSpaceOrderStable = event.Type{Type: "m.space_order", Class: event.AccountDataEventType}
 
 func TestParseSpaceOrder(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		raw   string
 		order string
@@ -61,6 +62,7 @@ func TestParseSpaceOrder(t *testing.T) {
 }
 
 func TestBuildSpaceOrderKeepsOtherFields(t *testing.T) {
+	t.Parallel()
 	got, _ := json.Marshal(buildSpaceOrder([]byte(`{"order":"a","future":{"n":1}}`), "b"), json.Deterministic(true))
 	if string(got) != `{"future":{"n":1},"order":"b"}` {
 		t.Fatalf("got %s", got)
@@ -99,6 +101,7 @@ func railSpaceIDs(svc *Service) []id.RoomID {
 }
 
 func TestSpaceOrderSync(t *testing.T) {
+	t.Parallel()
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, "{}")
 	}))
@@ -270,6 +273,7 @@ func assertMatchesServer(t *testing.T, svc *Service, srv *spaceOrderServer) {
 }
 
 func TestReorderTopLevelSpace(t *testing.T) {
+	t.Parallel()
 	const (
 		a = id.RoomID("!a:example.org")
 		b = id.RoomID("!b:example.org")
@@ -331,6 +335,7 @@ func TestReorderTopLevelSpace(t *testing.T) {
 }
 
 func TestReorderTopLevelSpaceRollsBack(t *testing.T) {
+	t.Parallel()
 	const (
 		a = id.RoomID("!a:example.org")
 		b = id.RoomID("!b:example.org")

@@ -38,6 +38,7 @@ func newTestForwardSource(evtType, content string) forwardSource {
 }
 
 func TestBuildForwardCopiesContent(t *testing.T) {
+	t.Parallel()
 	msg, sticker := event.EventMessage.Type, event.EventSticker.Type
 	for _, tc := range []struct{ name, evtType, content string }{
 		{"text", msg, `{"msgtype":"m.text","body":"a <b> & c","format":"org.matrix.custom.html","formatted_body":"a &lt;b&gt; &amp; c"}`},
@@ -59,6 +60,7 @@ func TestBuildForwardCopiesContent(t *testing.T) {
 }
 
 func TestBuildForwardObject(t *testing.T) {
+	t.Parallel()
 	src := newTestForwardSource(event.EventMessage.Type, `{"msgtype":"m.text","body":"hi"}`)
 	src.RoomName = "Meeting Announcements"
 	src.RoomAvatar = "mxc://x.org/avatar"
@@ -81,6 +83,7 @@ func TestBuildForwardObject(t *testing.T) {
 }
 
 func TestBuildForwardTopLevel(t *testing.T) {
+	t.Parallel()
 	src := newTestForwardSource(event.EventMessage.Type, `{"msgtype":"m.text","body":"hi",`+
 		`"m.relates_to":{"rel_type":"m.thread","event_id":"$root:x.org"},"m.mentions":{"user_ids":["@bob:x.org"]},`+
 		`"m.new_content":{"msgtype":"m.text","body":"stale"}}`)
@@ -104,6 +107,7 @@ func TestBuildForwardTopLevel(t *testing.T) {
 }
 
 func TestBuildForwardAppliesEdit(t *testing.T) {
+	t.Parallel()
 	src := newTestForwardSource(event.EventMessage.Type,
 		`{"msgtype":"m.text","body":"> <@bob:x.org> q\n\nold","m.relates_to":{"m.in_reply_to":{"event_id":"$q:x.org"}}}`)
 	src.IsReply = true
@@ -116,6 +120,7 @@ func TestBuildForwardAppliesEdit(t *testing.T) {
 }
 
 func TestBuildForwardStripsReplyFallback(t *testing.T) {
+	t.Parallel()
 	src := newTestForwardSource(event.EventMessage.Type, `{"msgtype":"m.text",`+
 		`"body":"> <@bob:x.org> question\n\nanswer","format":"org.matrix.custom.html",`+
 		`"formatted_body":"<mx-reply><blockquote>question</blockquote></mx-reply>answer",`+
@@ -139,6 +144,7 @@ func TestBuildForwardStripsReplyFallback(t *testing.T) {
 }
 
 func TestBuildForwardCopiesForwardObject(t *testing.T) {
+	t.Parallel()
 	const obj = `{"sender":"@alice:x.org","room_id":"!orig:x.org","event_id":"$orig:x.org","org.example":[1,2],` +
 		`"content":{"msgtype":"m.emote","body":"waves"}}`
 	for _, key := range forwardKeyNames[:2] {
@@ -162,6 +168,7 @@ func TestBuildForwardCopiesForwardObject(t *testing.T) {
 }
 
 func TestBuildForwardReplacesInvalidContent(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, key, obj string }{
 		{"missing", "m.forwarded", `{"sender":42,"room_name":"Room"}`},
 		{"invalid", "org.matrix.msc4553.forwarded", `{"sender":42,"room_name":"Room","content":{"msgtype":"m.text"}}`},
@@ -185,6 +192,7 @@ func TestBuildForwardReplacesInvalidContent(t *testing.T) {
 }
 
 func TestBuildForwardRejectsInvalidContent(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, evtType, content string }{
 		{"no body", event.EventMessage.Type, `{"msgtype":"m.text"}`},
 		{"image without media", event.EventMessage.Type, `{"msgtype":"m.image","body":"a.png"}`},
@@ -203,6 +211,7 @@ func TestBuildForwardRejectsInvalidContent(t *testing.T) {
 }
 
 func TestBuildForwardRoundTrip(t *testing.T) {
+	t.Parallel()
 	for _, content := range []string{
 		`{"msgtype":"m.text","body":"hi"}`,
 		`{"msgtype":"m.text","body":"fallback","m.forwarded":{"content":{"msgtype":"m.notice","body":"orig"}}}`,
@@ -234,6 +243,7 @@ func jsonEqual(t *testing.T, got jsontext.Value, want string) bool {
 }
 
 func TestForwardSourceOf(t *testing.T) {
+	t.Parallel()
 	name, avatar := "Meeting Announcements", id.MustParseContentURI("mxc://x.org/avatar")
 	room := &database.Room{Name: &name, NameQuality: database.NameQualityExplicit, Avatar: &avatar, ExplicitAvatar: true}
 	ev := &database.Event{
@@ -273,6 +283,7 @@ func TestForwardSourceOf(t *testing.T) {
 }
 
 func TestForwardSourceOfRejects(t *testing.T) {
+	t.Parallel()
 	sk := ""
 	msg := func(f func(*database.Event)) *database.Event {
 		ev := &database.Event{ID: "$e", RoomID: "!r", Type: event.EventMessage.Type, Content: []byte(`{"msgtype":"m.text","body":"x"}`)}
@@ -293,6 +304,7 @@ func TestForwardSourceOfRejects(t *testing.T) {
 }
 
 func TestLoadForwardSourceFromCache(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!fwd:x.org")
 	s := newForwardTestService(rid)
 	s.eventCache.Put(1, &database.Event{RowID: 1, ID: "$e", RoomID: rid, Sender: "@alice:x.org", Type: event.EventSticker.Type,

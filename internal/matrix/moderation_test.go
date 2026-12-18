@@ -11,6 +11,7 @@ import (
 )
 
 func TestBanUserRedactionHint(t *testing.T) {
+	t.Parallel()
 	var body map[string]any
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || r.URL.Path != "/_matrix/client/v3/rooms/!r:example.org/ban" {

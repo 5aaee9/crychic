@@ -14,6 +14,7 @@ import (
 )
 
 func TestChangePasswordUIA(t *testing.T) {
+	t.Parallel()
 	var bodies []map[string]any
 	cli := uiaServer(t, &bodies)
 	ctx := context.Background()
@@ -43,6 +44,7 @@ func TestChangePasswordUIA(t *testing.T) {
 }
 
 func TestChangePasswordWeak(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/_matrix/client/v3/account/password" {
 			t.Errorf("path = %s", r.URL.Path)

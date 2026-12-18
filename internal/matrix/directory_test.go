@@ -21,6 +21,7 @@ import (
 )
 
 func TestSearchRoomDirectory(t *testing.T) {
+	t.Parallel()
 	var gotServer string
 	var gotBody map[string]any
 	svc := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
@@ -63,6 +64,7 @@ func TestSearchRoomDirectory(t *testing.T) {
 }
 
 func TestSearchRoomDirectoryOwnServerAndRepeatedToken(t *testing.T) {
+	t.Parallel()
 	var rawQuery string
 	svc := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
 		rawQuery = r.URL.RawQuery
@@ -83,6 +85,7 @@ func TestSearchRoomDirectoryOwnServerAndRepeatedToken(t *testing.T) {
 }
 
 func TestLookupUser(t *testing.T) {
+	t.Parallel()
 	svc := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/_matrix/client/v3/profile/@bob:other.org" {
 			t.Errorf("path = %s", r.URL.Path)
@@ -98,6 +101,7 @@ func TestLookupUser(t *testing.T) {
 }
 
 func TestSearchRoomDirectoryKind(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		kind DirectoryKind
 		want string
@@ -130,6 +134,7 @@ func TestSearchRoomDirectoryKind(t *testing.T) {
 }
 
 func TestSearchRoomDirectoryPassesServerErrors(t *testing.T) {
+	t.Parallel()
 	svc := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
 		_, _ = io.WriteString(w, `{"errcode":"M_FORBIDDEN","error":"Directory is private"}`)
@@ -141,6 +146,7 @@ func TestSearchRoomDirectoryPassesServerErrors(t *testing.T) {
 }
 
 func TestSearchRoomDirectoryTimeout(t *testing.T) {
+	t.Parallel()
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 	svc := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
@@ -157,6 +163,7 @@ func TestSearchRoomDirectoryTimeout(t *testing.T) {
 }
 
 func TestSearchUserDirectory(t *testing.T) {
+	t.Parallel()
 	var gotBody map[string]any
 	svc := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/_matrix/client/v3/user_directory/search" {
@@ -188,6 +195,7 @@ func TestSearchUserDirectory(t *testing.T) {
 }
 
 func TestSearchUserDirectoryEmptyQuerySkipsRequest(t *testing.T) {
+	t.Parallel()
 	svc := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
 		t.Error("unexpected request")
 	}, nil, nil)

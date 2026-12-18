@@ -57,6 +57,7 @@ func writeMatrixError(w http.ResponseWriter, status int, code, msg string) {
 }
 
 func TestScheduleDelayedEventPaths(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name      string
 		api       DelayedEventsAPI
@@ -114,6 +115,7 @@ func TestScheduleDelayedEventPaths(t *testing.T) {
 }
 
 func TestScheduleDelayedEventRejectsWithoutCalling(t *testing.T) {
+	t.Parallel()
 	cli, reqs := newDelayedEventsTestClient(t, func(w http.ResponseWriter, _ delayedRequest) {
 		t.Error("unexpected request")
 	})
@@ -130,6 +132,7 @@ func TestScheduleDelayedEventRejectsWithoutCalling(t *testing.T) {
 }
 
 func TestScheduleDelayedEventErrors(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		status int
@@ -163,6 +166,7 @@ func TestScheduleDelayedEventErrors(t *testing.T) {
 }
 
 func TestScheduleDelayedEventMissingDelayID(t *testing.T) {
+	t.Parallel()
 	cli, _ := newDelayedEventsTestClient(t, func(w http.ResponseWriter, _ delayedRequest) {
 		_, _ = io.WriteString(w, `{}`)
 	})
@@ -172,6 +176,7 @@ func TestScheduleDelayedEventMissingDelayID(t *testing.T) {
 }
 
 func TestUpdateDelayedEventPaths(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		api      DelayedEventsAPI
 		wantPath string
@@ -197,6 +202,7 @@ func TestUpdateDelayedEventPaths(t *testing.T) {
 }
 
 func TestUpdateDelayedEventErrors(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		status int
@@ -225,6 +231,7 @@ func TestUpdateDelayedEventErrors(t *testing.T) {
 }
 
 func TestLookupDelayedEvent(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		resp string
@@ -266,6 +273,7 @@ func TestLookupDelayedEvent(t *testing.T) {
 }
 
 func TestLookupDelayedEventFailed(t *testing.T) {
+	t.Parallel()
 	cli, _ := newDelayedEventsTestClient(t, func(w http.ResponseWriter, _ delayedRequest) {
 		_, _ = io.WriteString(w, `{"delay_id":"syd_abc","finalised":{"error":{"errcode":"M_FORBIDDEN","error":"no power"},"finalised_ts":5}}`)
 	})
@@ -279,6 +287,7 @@ func TestLookupDelayedEventFailed(t *testing.T) {
 }
 
 func TestLookupDelayedEventLegacy(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name    string
 		resp    string
@@ -318,6 +327,7 @@ func TestLookupDelayedEventLegacy(t *testing.T) {
 }
 
 func TestDelayedEventsCallsNeedDelayID(t *testing.T) {
+	t.Parallel()
 	cli, _ := newDelayedEventsTestClient(t, func(w http.ResponseWriter, _ delayedRequest) {
 		t.Error("unexpected request")
 	})
@@ -331,6 +341,7 @@ func TestDelayedEventsCallsNeedDelayID(t *testing.T) {
 }
 
 func TestScheduleStickyDelayedEvent(t *testing.T) {
+	t.Parallel()
 	cli, reqs := newDelayedEventsTestClient(t, func(w http.ResponseWriter, _ delayedRequest) {
 		_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]string{"delay_id": "d"})
 	})

@@ -41,6 +41,7 @@ func threePIDServer(t *testing.T, handle func(w http.ResponseWriter, r recorded)
 }
 
 func TestThreePIDsList(t *testing.T) {
+	t.Parallel()
 	cli, _ := threePIDServer(t, func(w http.ResponseWriter, _ recorded) {
 		_, _ = w.Write([]byte(`{"threepids":[{"medium":"email","address":"a@example.org","added_at":1,"validated_at":1},{"medium":"msisdn","address":"447700900000"},{"medium":"carrier-pigeon","address":"x"}]}`))
 	})
@@ -52,6 +53,7 @@ func TestThreePIDsList(t *testing.T) {
 }
 
 func TestRequestEmailValidation(t *testing.T) {
+	t.Parallel()
 	cli, reqs := threePIDServer(t, func(w http.ResponseWriter, _ recorded) {
 		_, _ = w.Write([]byte(`{"sid":"S1"}`))
 	})
@@ -66,6 +68,7 @@ func TestRequestEmailValidation(t *testing.T) {
 }
 
 func TestRequestPhoneValidation(t *testing.T) {
+	t.Parallel()
 	cli, reqs := threePIDServer(t, func(w http.ResponseWriter, _ recorded) {
 		_, _ = w.Write([]byte(`{"sid":"S2","submit_url":"https://id.example.org/submit"}`))
 	})
@@ -86,6 +89,7 @@ func TestRequestPhoneValidation(t *testing.T) {
 }
 
 func TestRequestValidationErrors(t *testing.T) {
+	t.Parallel()
 	for code, want := range map[string]error{
 		"M_THREEPID_IN_USE":               ErrThreePIDInUse,
 		"M_THREEPID_DENIED":               ErrThreePIDDenied,
@@ -102,6 +106,7 @@ func TestRequestValidationErrors(t *testing.T) {
 }
 
 func TestSubmitPhoneCode(t *testing.T) {
+	t.Parallel()
 	var gotAuth string
 	var gotBody map[string]string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -134,6 +139,7 @@ func TestSubmitPhoneCode(t *testing.T) {
 }
 
 func TestAddThreePIDUIA(t *testing.T) {
+	t.Parallel()
 	var bodies []map[string]any
 	cli := uiaServer(t, &bodies)
 	ctx := context.Background()
@@ -156,6 +162,7 @@ func TestAddThreePIDUIA(t *testing.T) {
 }
 
 func TestAddThreePIDNotValidated(t *testing.T) {
+	t.Parallel()
 	cli, _ := threePIDServer(t, func(w http.ResponseWriter, _ recorded) {
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = w.Write([]byte(`{"errcode":"M_THREEPID_AUTH_FAILED","error":"No validated 3pid session found"}`))
@@ -167,6 +174,7 @@ func TestAddThreePIDNotValidated(t *testing.T) {
 }
 
 func TestDeleteThreePID(t *testing.T) {
+	t.Parallel()
 	cli, reqs := threePIDServer(t, func(w http.ResponseWriter, _ recorded) {
 		_, _ = w.Write([]byte(`{"id_server_unbind_result":"no-support"}`))
 	})

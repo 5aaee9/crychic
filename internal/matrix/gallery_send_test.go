@@ -31,6 +31,7 @@ func galleryUploads() []*UploadedMedia {
 }
 
 func TestGallerySendRoundTrip(t *testing.T) {
+	t.Parallel()
 	const roomID id.RoomID = "!r:example.org"
 	svc := &Service{store: state.NewStore(), eventCache: newEventLRU(8)}
 	gallery := Gallery{Items: galleryUploads(), Caption: "**trip**", Formatted: true,
@@ -69,6 +70,7 @@ func TestGallerySendRoundTrip(t *testing.T) {
 }
 
 func TestSendGalleryRetryKeepsOneEvent(t *testing.T) {
+	t.Parallel()
 	const roomID id.RoomID = "!r:example.org"
 	type request struct {
 		path string
@@ -176,6 +178,7 @@ func TestSendGalleryRetryKeepsOneEvent(t *testing.T) {
 }
 
 func TestGallerySendEmptyCaptionAndLimits(t *testing.T) {
+	t.Parallel()
 	const roomID id.RoomID = "!r:example.org"
 	store := state.NewStore()
 	svc := NewLocalService(store)

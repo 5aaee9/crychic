@@ -18,6 +18,7 @@ import (
 )
 
 func TestCancelSending(t *testing.T) {
+	t.Parallel()
 	const roomID id.RoomID = "!r:example.org"
 	started := make(chan struct{}, 2)
 	var sends atomic.Int32

@@ -44,6 +44,7 @@ func loadKey(t *testing.T, path string, store secretstore.Store) ([]byte, bool, 
 }
 
 func TestDeletePickleKeyRemovesKeyWithoutCreatingSecretsID(t *testing.T) {
+	t.Parallel()
 	d := t.TempDir()
 	s := &testSecrets{}
 	if err := deletePickleKey(d, s); err != nil {
@@ -62,6 +63,7 @@ func TestDeletePickleKeyRemovesKeyWithoutCreatingSecretsID(t *testing.T) {
 }
 
 func TestSecurePickleKeyMigrationRetry(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "pickle.key")
 	key := bytes.Repeat([]byte{0xab}, 32)
 	if err := os.WriteFile(path, key, 0o600); err != nil {
@@ -101,6 +103,7 @@ func TestSecurePickleKeyMigrationRetry(t *testing.T) {
 }
 
 func TestSecurePickleKeyUnavailableKeepsFile(t *testing.T) {
+	t.Parallel()
 	for _, store := range []*testSecrets{
 		{readErr: core.ErrSecretsUnavailable},
 		{writeErr: core.ErrSecretsUnavailable},
@@ -125,6 +128,7 @@ func TestSecurePickleKeyUnavailableKeepsFile(t *testing.T) {
 }
 
 func TestSecurePickleKeyUnavailableKeepsMissingKeyAnError(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "matrix.db"), []byte("existing database"), 0o600); err != nil {
 		t.Fatal(err)
@@ -139,6 +143,7 @@ func TestSecurePickleKeyUnavailableKeepsMissingKeyAnError(t *testing.T) {
 }
 
 func TestSecurePickleKeyCreateFailure(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "pickle.key")
 	if _, _, err := loadKey(t, path, &testSecrets{writeErr: errors.New("dismissed")}); err == nil {
 		t.Fatal("expected create failure")
@@ -149,6 +154,7 @@ func TestSecurePickleKeyCreateFailure(t *testing.T) {
 }
 
 func TestSecurePickleKeyProfileIsolationAndMove(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	first := filepath.Join(root, "first")
 	second := filepath.Join(root, "second")
@@ -180,6 +186,7 @@ func TestSecurePickleKeyProfileIsolationAndMove(t *testing.T) {
 }
 
 func TestSecurePickleKeyFailurePreservesData(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "pickle.key")
 	store := &testSecrets{readErr: errors.New("unavailable")}

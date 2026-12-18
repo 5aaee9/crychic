@@ -56,6 +56,7 @@ func loginTokenServer(t *testing.T, bodies *[]map[string]any, answer func(w http
 }
 
 func TestGenerateLoginTokenUIA(t *testing.T) {
+	t.Parallel()
 	var bodies []map[string]any
 	cli := loginTokenServer(t, &bodies, func(w http.ResponseWriter) {
 		_, _ = w.Write([]byte(`{"login_token":"tok-123","expires_in_ms":120000}`))
@@ -101,6 +102,7 @@ func TestGenerateLoginTokenUIA(t *testing.T) {
 }
 
 func TestGenerateLoginTokenErrors(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name   string
 		status int
@@ -129,6 +131,7 @@ func TestGenerateLoginTokenErrors(t *testing.T) {
 }
 
 func TestGenerateLoginTokenIncompleteResponse(t *testing.T) {
+	t.Parallel()
 	for _, body := range []string{`{"expires_in_ms":120000}`, `{"login_token":"tok"}`, `{"login_token":"tok","expires_in_ms":0}`} {
 		var bodies []map[string]any
 		cli := loginTokenServer(t, &bodies, func(w http.ResponseWriter) { _, _ = w.Write([]byte(body)) })
@@ -140,6 +143,7 @@ func TestGenerateLoginTokenIncompleteResponse(t *testing.T) {
 }
 
 func TestLoginTokenRemaining(t *testing.T) {
+	t.Parallel()
 	start := time.Date(2026, 12, 17, 6, 0, 0, 0, time.UTC)
 	tok := LoginToken{Token: "tok", ExpiresAt: start.Add(time.Minute)}
 	if got := tok.Remaining(start.Add(15 * time.Second)); got != 45*time.Second {
@@ -157,6 +161,7 @@ func TestLoginTokenRemaining(t *testing.T) {
 }
 
 func TestParseServerCapabilitiesGetLoginToken(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		raw  string
@@ -212,6 +217,7 @@ func loginTokenHomeserver(t *testing.T, flows string, logins *[]map[string]any) 
 }
 
 func TestDiscoverAndGetFlowsLoginToken(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name  string
 		flows string
@@ -241,6 +247,7 @@ func TestDiscoverAndGetFlowsLoginToken(t *testing.T) {
 }
 
 func TestLoginWithToken(t *testing.T) {
+	t.Parallel()
 	flows := `{"flows":[{"type":"m.login.password"},{"type":"m.login.token","get_login_token":true}]}`
 
 	t.Run("signs in", func(t *testing.T) {

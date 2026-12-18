@@ -47,6 +47,7 @@ func uiaServer(t *testing.T, bodies *[]map[string]any) *mautrix.Client {
 }
 
 func TestDeleteDevicesUIA(t *testing.T) {
+	t.Parallel()
 	var bodies []map[string]any
 	cli := uiaServer(t, &bodies)
 	ctx := context.Background()

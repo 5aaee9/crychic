@@ -16,6 +16,7 @@ import (
 )
 
 func TestAccountManagementURL(t *testing.T) {
+	t.Parallel()
 	mgmt := &AccountManagement{
 		URI:     "https://auth.example.org/account?lang=en",
 		Actions: []oauth.AccountManagementAction{oauth.AccountManagementActionProfile, oauth.AccountManagementActionAccountDeactivate},
@@ -47,6 +48,7 @@ func TestAccountManagementURL(t *testing.T) {
 }
 
 func TestAccountManagementDeviceURL(t *testing.T) {
+	t.Parallel()
 	all := []oauth.AccountManagementAction{oauth.AccountManagementActionDeviceList, oauth.AccountManagementActionDeviceDelete, oauth.AccountManagementActionDeviceView}
 	tests := []struct {
 		name     string
@@ -70,6 +72,7 @@ func TestAccountManagementDeviceURL(t *testing.T) {
 }
 
 func TestAccountManagementWithoutOAuth(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusNotFound)

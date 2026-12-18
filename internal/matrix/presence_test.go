@@ -27,6 +27,7 @@ import (
 )
 
 func TestPresenceFor(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		mode config.PresenceMode
 		idle bool
@@ -45,6 +46,7 @@ func TestPresenceFor(t *testing.T) {
 }
 
 func TestApplyPresenceLocked(t *testing.T) {
+	t.Parallel()
 	const alice = id.UserID("@alice:example.org")
 	st := state.NewStore()
 
@@ -72,6 +74,7 @@ func TestApplyPresenceLocked(t *testing.T) {
 }
 
 func TestSyncAppliesIdleToNextSync(t *testing.T) {
+	t.Parallel()
 	s, err := NewService(config.Dirs{Data: t.TempDir()}, zerolog.Nop(), state.NewStore(), nil, func() {})
 	if err != nil {
 		t.Fatal(err)
@@ -91,6 +94,7 @@ func TestSyncAppliesIdleToNextSync(t *testing.T) {
 }
 
 func TestSetAccountPrefsStoreSeedsInitialSyncPresence(t *testing.T) {
+	t.Parallel()
 	cli := &mautrix.Client{SyncPresence: event.PresenceOnline}
 	s := &Service{client: &hicli.HiClient{Client: cli}}
 	prefs := config.DefaultAccountPreferences()
@@ -146,6 +150,7 @@ func newPresenceTestService(t *testing.T, serverURL string, self id.UserID, mode
 }
 
 func TestFetchPresenceErrorHandling(t *testing.T) {
+	t.Parallel()
 	const (
 		self      = id.UserID("@me:example.org")
 		missing   = id.UserID("@missing:remote.org")
@@ -220,6 +225,7 @@ func TestFetchPresenceErrorHandling(t *testing.T) {
 }
 
 func TestPublishPresenceFallbackAndRollback(t *testing.T) {
+	t.Parallel()
 	const self = id.UserID("@me:example.org")
 	var (
 		mu       sync.Mutex
@@ -280,6 +286,7 @@ func TestPublishPresenceFallbackAndRollback(t *testing.T) {
 }
 
 func TestSlidingPresenceLoopAndOfflineMode(t *testing.T) {
+	t.Parallel()
 	const (
 		self   = id.UserID("@me:example.org")
 		dmPeer = id.UserID("@alice:example.org")
@@ -364,6 +371,7 @@ func TestSlidingPresenceLoopAndOfflineMode(t *testing.T) {
 }
 
 func TestEndedSessionPausesPresence(t *testing.T) {
+	t.Parallel()
 	const (
 		self   = id.UserID("@me:example.org")
 		dmPeer = id.UserID("@alice:example.org")
@@ -413,6 +421,7 @@ func TestEndedSessionPausesPresence(t *testing.T) {
 }
 
 func TestIngestPresenceStampsTTLAndSurvivesClearState(t *testing.T) {
+	t.Parallel()
 	const self = id.UserID("@me:example.org")
 	var gets atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -465,6 +474,7 @@ func TestIngestPresenceStampsTTLAndSurvivesClearState(t *testing.T) {
 }
 
 func TestRefreshPresenceRateLimitConverges(t *testing.T) {
+	t.Parallel()
 	const self = id.UserID("@me:example.org")
 	var (
 		mu       sync.Mutex
@@ -526,6 +536,7 @@ func TestRefreshPresenceRateLimitConverges(t *testing.T) {
 }
 
 func TestPublishOfflineNoRetryAndSkipsCooldownOrOffline(t *testing.T) {
+	t.Parallel()
 	const self = id.UserID("@me:example.org")
 	var puts atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -34,6 +34,7 @@ func (r *stickySendRecorder) ServeHTTP(w http.ResponseWriter, req *http.Request)
 }
 
 func TestSendStickyEvent(t *testing.T) {
+	t.Parallel()
 	rec := &stickySendRecorder{}
 	svc := newHicliTestService(t, rec)
 	svc.client.Client.SpecVersions = &mautrix.RespVersions{UnstableFeatures: map[string]bool{"org.matrix.msc4354": true}}
@@ -65,6 +66,7 @@ func TestSendStickyEvent(t *testing.T) {
 }
 
 func TestSendStickyEventRefusesBeforeSending(t *testing.T) {
+	t.Parallel()
 	rec := &stickySendRecorder{}
 	svc := newHicliTestService(t, rec)
 	ctx := context.Background()

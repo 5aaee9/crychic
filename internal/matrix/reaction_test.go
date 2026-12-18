@@ -13,6 +13,7 @@ import (
 )
 
 func TestApplyLocalReactionDeltaLocked(t *testing.T) {
+	t.Parallel()
 	st := state.NewStore()
 	rid := id.RoomID("!react:example.org")
 	evtID := id.EventID("$msg1")
@@ -56,6 +57,7 @@ func TestApplyLocalReactionDeltaLocked(t *testing.T) {
 }
 
 func TestConvertEventReactions(t *testing.T) {
+	t.Parallel()
 	ev := &database.Event{
 		Reactions: map[string]int{
 			"🚀": 2,

@@ -16,6 +16,7 @@ import (
 )
 
 func TestConvertCallEvents(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!call:example.org")
 	s := &Service{
 		memberNames: map[id.RoomID]map[id.UserID]memberMeta{
@@ -170,6 +171,7 @@ m=audio 9 UDP
 }
 
 func TestIgnoreCallSignalingEvents(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!call:example.org")
 	s := &Service{}
 	ignored := []string{
@@ -204,6 +206,7 @@ func TestIgnoreCallSignalingEvents(t *testing.T) {
 }
 
 func TestRedactedCallEventAndDecryptedSignalingCleanup(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!call:example.org")
 	st := state.NewStore()
 	s := &Service{

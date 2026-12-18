@@ -6,6 +6,7 @@ package matrix
 import "testing"
 
 func TestMediaManagerMemoryStatsAndClear(t *testing.T) {
+	t.Parallel()
 	mm := NewMediaManager(nil, nil)
 	mm.SetMemoryLimits(10, 4096)
 	mm.storeMem("a", &MediaImage{Still: make([]byte, 512)})

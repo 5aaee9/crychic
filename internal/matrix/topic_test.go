@@ -10,6 +10,7 @@ import (
 )
 
 func TestParseRoomTopicMSC3765(t *testing.T) {
+	t.Parallel()
 	t.Run("stable m.topic prefers first understood html", func(t *testing.T) {
 		raw := []byte(`{
 			"topic": "All about **pizza** | [Recipes](https://recipes.pizza.net)",
@@ -89,6 +90,7 @@ func TestParseRoomTopicMSC3765(t *testing.T) {
 }
 
 func TestBuildTopicEventContent(t *testing.T) {
+	t.Parallel()
 	c := BuildTopicEventContent("Hello **world**\nSecond line")
 	if c.Topic != "Hello **world**\nSecond line" {
 		t.Fatalf("Topic = %q", c.Topic)

@@ -25,6 +25,7 @@ import (
 )
 
 func TestGomuksCommandCatalog(t *testing.T) {
+	t.Parallel()
 	want := []string{"alias add", "alias del", "converttodm", "converttoroom", "poll", "powerlevel", "raw", "rawstate", "redact", "unencryptedraw"}
 	var names []string
 	for _, cmd := range GomuksCommands() {
@@ -39,6 +40,7 @@ func TestGomuksCommandCatalog(t *testing.T) {
 }
 
 func TestGomuksArguments(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ input, name, key, value string }{
 		{"/alias add here", "alias add", "name", "here"},
 		{"/alias create here", "alias add", "name", "here"},
@@ -82,6 +84,7 @@ func TestGomuksArguments(t *testing.T) {
 }
 
 func TestUpgradeRoomCommand(t *testing.T) {
+	t.Parallel()
 	svc := newHicliTestService(t, http.NotFoundHandler())
 	const bot id.UserID = "@bot:example.org"
 	setTestMembership(svc, bot, event.MembershipJoin)
@@ -101,6 +104,7 @@ func TestUpgradeRoomCommand(t *testing.T) {
 }
 
 func TestGomuksReplyNoticeStaysLocal(t *testing.T) {
+	t.Parallel()
 	const path = "/_matrix/client/v3/directory/room/#new:example.org"
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPut || r.URL.Path != path {
@@ -125,6 +129,7 @@ func TestGomuksReplyNoticeStaysLocal(t *testing.T) {
 }
 
 func TestGomuksRedactUsesEventID(t *testing.T) {
+	t.Parallel()
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var request struct {
 			Reason string `json:"reason"`
@@ -143,6 +148,7 @@ func TestGomuksRedactUsesEventID(t *testing.T) {
 }
 
 func TestGomuksPowerLevelMissingState(t *testing.T) {
+	t.Parallel()
 	svc := newHicliTestService(t, http.NotFoundHandler())
 	if _, err := svc.ExecuteSlashCommand(t.Context(), testBotRoom, "/powerlevel invite 10", Relation{}); err == nil {
 		t.Fatal("accepted power level change with missing local state")
@@ -150,6 +156,7 @@ func TestGomuksPowerLevelMissingState(t *testing.T) {
 }
 
 func TestGomuksPollIsDisclosed(t *testing.T) {
+	t.Parallel()
 	sent := make(chan []byte, 1)
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/send/") {
@@ -175,6 +182,7 @@ func TestGomuksPollIsDisclosed(t *testing.T) {
 }
 
 func TestGomuksCommandPrecedenceAndLocalEcho(t *testing.T) {
+	t.Parallel()
 	const bot id.UserID = "@bot:example.org"
 	for _, tc := range []struct{ text, eventType, bot string }{
 		{`/raw m.room.message {"msgtype":"m.text","body":"hi"}`, "m.room.message", ""},

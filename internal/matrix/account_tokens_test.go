@@ -39,6 +39,7 @@ func openMatrixTestDB(t *testing.T, path string) (*sql.DB, *database.Database) {
 }
 
 func TestEncryptedAccountTokensMigrationRefreshRestart(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "matrix.db")
 	raw, db := openMatrixTestDB(t, path)
@@ -122,6 +123,7 @@ func TestEncryptedAccountTokensMigrationRefreshRestart(t *testing.T) {
 }
 
 func TestEncryptedAccountTokensCleanupRetry(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "matrix.db")
 	raw, db := openMatrixTestDB(t, path)
@@ -135,6 +137,10 @@ func TestEncryptedAccountTokensCleanupRetry(t *testing.T) {
 	}
 	var count int
 	if err := reader.QueryRow("SELECT count(*) FROM account").Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	// Fail the intentionally blocked checkpoint right away instead of waiting out the default 5s busy_timeout.
+	if _, err := raw.Exec("PRAGMA busy_timeout(0)"); err != nil {
 		t.Fatal(err)
 	}
 	key := bytes.Repeat([]byte{4}, 32)
@@ -157,6 +163,7 @@ func TestEncryptedAccountTokensCleanupRetry(t *testing.T) {
 }
 
 func TestEncryptedAccountTokensFailedRefresh(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	raw, db := openMatrixTestDB(t, filepath.Join(t.TempDir(), "matrix.db"))
 	key := bytes.Repeat([]byte{5}, 32)

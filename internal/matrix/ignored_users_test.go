@@ -31,6 +31,7 @@ const (
 )
 
 func TestBuildIgnoredUserList(t *testing.T) {
+	t.Parallel()
 	existing := []byte(`{"ignored_users":{"@spam:example.org":{"note":"x"}},"extra":1}`)
 
 	content, users, changed, err := buildIgnoredUserList(existing, "@bob:example.org", true)
@@ -75,6 +76,7 @@ func TestBuildIgnoredUserList(t *testing.T) {
 }
 
 func TestParseIgnoredUsers(t *testing.T) {
+	t.Parallel()
 	if got := parseIgnoredUsers([]byte(`{"ignored_users":{"@b:x":{},"@a:x":{}}}`)); !slices.Equal(got, []id.UserID{"@a:x", "@b:x"}) {
 		t.Fatalf("parse = %v", got)
 	}
@@ -173,6 +175,7 @@ func visibleTimelineEventIDs(svc *Service) []id.EventID {
 }
 
 func TestIgnoreUserHidesMessagesAndUnignoreRestoresThem(t *testing.T) {
+	t.Parallel()
 	hs := &ignoreHomeserver{list: `{"ignored_users":{"@spam:example.org":{"k":1}},"extra":true}`}
 	svc := newIgnoreService(t, hs)
 	all := []id.EventID{"$carolfirst", "$bobmsg", "$bobtopic", "$carolmsg"}
@@ -240,6 +243,7 @@ func TestIgnoreUserHidesMessagesAndUnignoreRestoresThem(t *testing.T) {
 }
 
 func TestIgnoreUserRejectsSelf(t *testing.T) {
+	t.Parallel()
 	hs := &ignoreHomeserver{}
 	svc := newIgnoreService(t, hs)
 	if err := svc.IgnoreUser(context.Background(), inviteSelf); !errors.Is(err, ErrIgnoreSelf) {
@@ -251,6 +255,7 @@ func TestIgnoreUserRejectsSelf(t *testing.T) {
 }
 
 func TestIgnoredUserListSync(t *testing.T) {
+	t.Parallel()
 	svc := newIgnoreService(t, &ignoreHomeserver{})
 	sync := func(content string) {
 		svc.applySyncComplete(&jsoncmd.SyncComplete{
@@ -280,6 +285,7 @@ func TestIgnoredUserListSync(t *testing.T) {
 }
 
 func TestLoadIgnoredUserListFiltersInitialTimeline(t *testing.T) {
+	t.Parallel()
 	svc := newHicliTestService(t, &ignoreHomeserver{})
 	ctx := context.Background()
 	if _, err := svc.client.DB.AccountData.Put(ctx, inviteSelf, event.AccountDataIgnoredUserList, jsontext.Value(`{"ignored_users":{"@bob:example.org":{}}}`)); err != nil {
@@ -297,6 +303,7 @@ func TestLoadIgnoredUserListFiltersInitialTimeline(t *testing.T) {
 }
 
 func TestIgnoredEventFetch(t *testing.T) {
+	t.Parallel()
 	for code, sender := range map[string]id.UserID{msc.SenderIgnored.Stable: "@bob:example.org", msc.SenderIgnored.Unstable: ""} {
 		t.Run(code, func(t *testing.T) {
 

@@ -17,6 +17,7 @@ import (
 )
 
 func TestEditMessageWaitsForServer(t *testing.T) {
+	t.Parallel()
 	const roomID id.RoomID = "!edit:example.org"
 	for _, tt := range []struct {
 		name    string

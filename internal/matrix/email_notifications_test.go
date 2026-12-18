@@ -42,6 +42,7 @@ func pushersServer(t *testing.T, list string, bodies *[]map[string]any) *mautrix
 }
 
 func TestEmailNotificationAddresses(t *testing.T) {
+	t.Parallel()
 	cli := pushersServer(t, `{"pushers":[
 		{"kind":"email","app_id":"m.email","pushkey":"alice@example.org","data":{},"lang":"en","app_display_name":"","device_display_name":""},
 		{"kind":"http","app_id":"im.example.app","pushkey":"tok","data":{"url":"https://push.example.org"},"lang":"en","app_display_name":"","device_display_name":""}
@@ -56,6 +57,7 @@ func TestEmailNotificationAddresses(t *testing.T) {
 }
 
 func TestSetEmailNotifications(t *testing.T) {
+	t.Parallel()
 	var bodies []map[string]any
 	cli := pushersServer(t, `{"pushers":[]}`, &bodies)
 	ctx := context.Background()

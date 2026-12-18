@@ -19,6 +19,7 @@ import (
 )
 
 func TestUpgradeVia(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		sender id.UserID
 		want   []string
@@ -35,6 +36,7 @@ func TestUpgradeVia(t *testing.T) {
 }
 
 func TestGetRoomDetailsTombstoneVia(t *testing.T) {
+	t.Parallel()
 	const (
 		oldRoom = id.RoomID("!old:example.org")
 		newRoom = id.RoomID("!AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdefg")
@@ -70,6 +72,7 @@ func TestGetRoomDetailsTombstoneVia(t *testing.T) {
 }
 
 func TestGetRoomDetailsPredecessorVia(t *testing.T) {
+	t.Parallel()
 	const (
 		oldRoom = id.RoomID("!old:example.org")
 		newRoom = id.RoomID("!AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcdefg")

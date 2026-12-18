@@ -15,6 +15,7 @@ import (
 )
 
 func TestParseImagePack(t *testing.T) {
+	t.Parallel()
 	raw := jsontext.Value(`{
 		"pack": {
 			"display_name": "Pony Emotes",
@@ -62,6 +63,7 @@ func TestParseImagePack(t *testing.T) {
 }
 
 func TestParseImagePackFallbackNameAndEmpty(t *testing.T) {
+	t.Parallel()
 	if p := ParseImagePackForUsage(jsontext.Value(`{"images":{}}`), "id", "Fallback", "emoticon"); p != nil {
 		t.Fatalf("expected nil for empty pack, got %+v", p)
 	}
@@ -80,6 +82,7 @@ func TestParseImagePackFallbackNameAndEmpty(t *testing.T) {
 }
 
 func TestParseImagePackRooms(t *testing.T) {
+	t.Parallel()
 	raw := jsontext.Value(`{
 		"rooms": {
 			"!roomA:example.org": {"": {}, "extra": {}},
@@ -97,6 +100,7 @@ func TestParseImagePackRooms(t *testing.T) {
 }
 
 func TestBuildTextContentWithEmotes(t *testing.T) {
+	t.Parallel()
 	packs := []state.CustomEmojiPack{
 		{
 			ID:   "room:test",
@@ -174,6 +178,7 @@ func TestBuildTextContentWithEmotes(t *testing.T) {
 }
 
 func TestParseImageSourcePackMSC4459(t *testing.T) {
+	t.Parallel()
 	stable := jsontext.Value(`{
 		"m.relates_to": {"rel_type": "m.annotation", "event_id": "$e1", "key": "mxc://example.org/cat"},
 		"m.image_source_packs": {
@@ -210,6 +215,7 @@ func TestParseImageSourcePackMSC4459(t *testing.T) {
 }
 
 func TestParseStickerPack(t *testing.T) {
+	t.Parallel()
 	raw := jsontext.Value(`{
 		"pack": {"display_name": "Cat Stickers", "usage": ["sticker"]},
 		"images": {
@@ -253,6 +259,7 @@ func TestParseStickerPack(t *testing.T) {
 	}
 }
 func TestBuildTextContentWithDefaultEmojiShortcodes(t *testing.T) {
+	t.Parallel()
 	// Plain text with default shortcodes stays plain m.text (no forced HTML).
 	plainCases := []struct {
 		in   string

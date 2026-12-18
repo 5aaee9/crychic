@@ -34,6 +34,7 @@ func pduSize(t *testing.T, roomID id.RoomID, content map[string]jsontext.Value) 
 }
 
 func TestCheckForwardSizeUnencrypted(t *testing.T) {
+	t.Parallel()
 	roomID := id.RoomID("!room:x.org")
 	limit := maxPDUSize - pduOverhead
 	fits := limit - pduSize(t, roomID, forwardSizeContent(0))
@@ -46,6 +47,7 @@ func TestCheckForwardSizeUnencrypted(t *testing.T) {
 }
 
 func TestCheckForwardSizeEncrypted(t *testing.T) {
+	t.Parallel()
 	roomID := id.RoomID("!room:x.org")
 	// Base64 grows the ciphertext by a third, so content that fits in an
 	// unencrypted room can be too large for an encrypted one.
@@ -61,6 +63,7 @@ func TestCheckForwardSizeEncrypted(t *testing.T) {
 }
 
 func TestMegolmContentSize(t *testing.T) {
+	t.Parallel()
 	// 16 bytes pad to 32, giving 1+6+1+1+32+8+64 = 113 bytes, 151 in base64.
 	if got := megolmContentSize(16); got != 151 {
 		t.Fatalf("size = %d, want 151", got)

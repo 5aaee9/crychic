@@ -24,6 +24,7 @@ import (
 )
 
 func TestReadPositionsDBRoundTrip(t *testing.T) {
+	t.Parallel()
 	db, _ := openMatrixTestDB(t, t.TempDir()+"/matrix.db")
 	ctx := context.Background()
 
@@ -71,6 +72,7 @@ func TestReadPositionsDBRoundTrip(t *testing.T) {
 }
 
 func TestEarliestTimelineRowIDIncludesNegative(t *testing.T) {
+	t.Parallel()
 	msgs := []*state.Message{
 		{EventID: "$a", TimelineRowID: -42},
 		{EventID: "$b", TimelineRowID: -5},
@@ -87,6 +89,7 @@ func TestEarliestTimelineRowIDIncludesNegative(t *testing.T) {
 }
 
 func TestServiceQueueAndFlushReadPositions(t *testing.T) {
+	t.Parallel()
 	db, _ := openMatrixTestDB(t, t.TempDir()+"/matrix.db")
 	ctx := context.Background()
 
@@ -114,6 +117,7 @@ func TestServiceQueueAndFlushReadPositions(t *testing.T) {
 }
 
 func TestMarkReadUsesConfiguredReceiptType(t *testing.T) {
+	t.Parallel()
 	if got := (&Service{}).readReceiptType(); got != event.ReceiptTypeRead {
 		t.Fatalf("nil prefs readReceiptType = %q, want %q", got, event.ReceiptTypeRead)
 	}
@@ -187,6 +191,7 @@ func TestMarkReadUsesConfiguredReceiptType(t *testing.T) {
 }
 
 func TestApplyReceiptsLockedHandlesPrivateReceipts(t *testing.T) {
+	t.Parallel()
 	const roomID = id.RoomID("!room:example.org")
 	const ownUser = id.UserID("@me:example.org")
 	const otherUser = id.UserID("@alice:example.org")
@@ -211,6 +216,7 @@ func TestApplyReceiptsLockedHandlesPrivateReceipts(t *testing.T) {
 }
 
 func TestSetTypingRespectsPrivacyPreference(t *testing.T) {
+	t.Parallel()
 	type typingReq struct {
 		Typing  bool  `json:"typing"`
 		Timeout int64 `json:"timeout"`

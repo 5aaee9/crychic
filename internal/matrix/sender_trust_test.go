@@ -14,6 +14,7 @@ import (
 )
 
 func TestKeyShareThresholdsFollowPreference(t *testing.T) {
+	t.Parallel()
 	if got := sendKeysMinTrustFor(false); got != id.TrustStateUnset {
 		t.Errorf("off send = %v, want unset", got)
 	}
@@ -32,6 +33,7 @@ func TestKeyShareThresholdsFollowPreference(t *testing.T) {
 }
 
 func TestSendKeysMinTrustExcludesNonCrossSignedDevices(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		state id.TrustState
 		send  bool
@@ -53,6 +55,7 @@ func TestSendKeysMinTrustExcludesNonCrossSignedDevices(t *testing.T) {
 }
 
 func TestInsecureSenderTrust(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		state    id.TrustState
 		insecure bool
@@ -73,6 +76,7 @@ func TestInsecureSenderTrust(t *testing.T) {
 }
 
 func TestSenderTrustCacheInvalidatesOnlyChangedUsers(t *testing.T) {
+	t.Parallel()
 	c := make(senderTrustCache)
 	c.put("@alice:example.org", roomSession{session: "s1"}, sessionTrust{insecure: true})
 	c.put("@alice:example.org", roomSession{session: "s2"}, sessionTrust{insecure: false})
@@ -91,6 +95,7 @@ func TestSenderTrustCacheInvalidatesOnlyChangedUsers(t *testing.T) {
 }
 
 func TestApplySessionTrustUpdatesOnlyChangedRows(t *testing.T) {
+	t.Parallel()
 	msgs := []*state.Message{
 		{RowID: 1, SenderDeviceInsecure: true},
 		{RowID: 2, SenderDeviceInsecure: true},
@@ -109,6 +114,7 @@ func TestApplySessionTrustUpdatesOnlyChangedRows(t *testing.T) {
 }
 
 func TestSessionOriginKey(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name      string
 		chain     []string
@@ -129,6 +135,7 @@ func TestSessionOriginKey(t *testing.T) {
 }
 
 func TestBundleSender(t *testing.T) {
+	t.Parallel()
 	sess := &crypto.InboundGroupSession{SourceUser: "@alice:example.org", SharedHistory: new(true)}
 	for _, source := range []id.KeySource{id.KeySourceBundle, id.KeySourceForward, id.KeySourceBackup, id.KeySourceDirect, id.KeySourceImport} {
 		sess.KeySource = source

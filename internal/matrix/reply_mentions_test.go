@@ -15,6 +15,7 @@ import (
 // of the replied-to message, once each, and nothing from the replied-to
 // message's own m.mentions.
 func TestReplyMentionsFollowMSC4142(t *testing.T) {
+	t.Parallel()
 	const (
 		self  = id.UserID("@me:example.org")
 		bob   = id.UserID("@bob:example.org")

@@ -13,6 +13,7 @@ import (
 )
 
 func TestPolicyServerStatus(t *testing.T) {
+	t.Parallel()
 	kind, value := policyServerStatus([]byte(`{"via":"policy.example.org","public_keys":{"ed25519":"` + testPolicyKey + `"}}`))
 	if kind != state.StatusPolicyServerSet || value != "policy.example.org" {
 		t.Errorf("set = %v, %q", kind, value)
@@ -23,6 +24,7 @@ func TestPolicyServerStatus(t *testing.T) {
 }
 
 func TestPolicyRuleStatus(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name      string
 		typ       string
@@ -61,6 +63,7 @@ func TestPolicyRuleStatus(t *testing.T) {
 }
 
 func TestRoomPolicyStatusFromBothForms(t *testing.T) {
+	t.Parallel()
 	for _, typ := range msc.RoomPolicy.Reads() {
 		key := ""
 		ev := &database.Event{Type: typ, StateKey: &key, Content: json.RawMessage(`{"via":"policy.example.org"}`), Sender: "@a:x"}
@@ -71,6 +74,7 @@ func TestRoomPolicyStatusFromBothForms(t *testing.T) {
 }
 
 func TestPolicyRuleStatusEvent(t *testing.T) {
+	t.Parallel()
 	key := "rule:@spam:example.org"
 	ev := &database.Event{
 		Type:     "m.policy.rule.user",

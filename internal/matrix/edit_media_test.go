@@ -68,6 +68,7 @@ func putCaptionTestEvent(t *testing.T, svc *Service, roomID id.RoomID, ev *datab
 }
 
 func TestEditMediaCaptionPreservesMedia(t *testing.T) {
+	t.Parallel()
 	const roomID id.RoomID = "!caption:example.org"
 	requests := make(chan string, 1)
 	svc := newCaptionEditTestService(t, requests, http.StatusOK)
@@ -107,6 +108,7 @@ func TestEditMediaCaptionPreservesMedia(t *testing.T) {
 }
 
 func TestEditMediaCaptionGalleryKeepsItems(t *testing.T) {
+	t.Parallel()
 	const roomID id.RoomID = "!gallerycaption:example.org"
 	requests := make(chan string, 2)
 	svc := newCaptionEditTestService(t, requests, http.StatusOK)
@@ -150,6 +152,7 @@ func TestEditMediaCaptionGalleryKeepsItems(t *testing.T) {
 }
 
 func TestEditMediaCaptionClearsCaption(t *testing.T) {
+	t.Parallel()
 	const roomID id.RoomID = "!clearcaption:example.org"
 	requests := make(chan string, 1)
 	svc := newCaptionEditTestService(t, requests, http.StatusOK)
@@ -178,6 +181,7 @@ func TestEditMediaCaptionClearsCaption(t *testing.T) {
 }
 
 func TestEditMediaCaptionRejectedKeepsOriginal(t *testing.T) {
+	t.Parallel()
 	const roomID id.RoomID = "!rejectcaption:example.org"
 	requests := make(chan string, 1)
 	svc := newCaptionEditTestService(t, requests, http.StatusForbidden)
@@ -203,6 +207,7 @@ func TestEditMediaCaptionRejectedKeepsOriginal(t *testing.T) {
 }
 
 func TestEditMediaCaptionRequiresOriginal(t *testing.T) {
+	t.Parallel()
 	const roomID id.RoomID = "!missingcaption:example.org"
 	requests := make(chan string, 1)
 	svc := newCaptionEditTestService(t, requests, http.StatusOK)
@@ -220,6 +225,7 @@ func TestEditMediaCaptionRequiresOriginal(t *testing.T) {
 }
 
 func TestConvertEventEditedMediaCaptionKeepsMedia(t *testing.T) {
+	t.Parallel()
 	const roomID id.RoomID = "!receivedcaption:example.org"
 	svc := &Service{eventCache: newEventLRU(4)}
 	original := &database.Event{
@@ -240,6 +246,7 @@ func TestConvertEventEditedMediaCaptionKeepsMedia(t *testing.T) {
 }
 
 func TestEditMediaCaptionAddsCaption(t *testing.T) {
+	t.Parallel()
 	for _, legacy := range []bool{false, true} {
 		name := "modern"
 		if legacy {

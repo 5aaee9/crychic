@@ -22,6 +22,7 @@ import (
 )
 
 func TestFuduSelectsLastEvent(t *testing.T) {
+	t.Parallel()
 	roomID := id.RoomID("!room:example.org")
 	self := id.UserID("@me:example.org")
 	alice := id.UserID("@alice:example.org")
@@ -86,6 +87,7 @@ func putFuduTestEvent(svc *Service, rowID database.EventRowID, ev *database.Even
 }
 
 func TestFuduCommand(t *testing.T) {
+	t.Parallel()
 	roomID := id.RoomID("!room:example.org")
 	self := id.UserID("@me:example.org")
 	alice := id.UserID("@alice:example.org")
@@ -172,6 +174,7 @@ func mustFuduJSONField(t *testing.T, raw jsontext.Value, key string) jsontext.Va
 }
 
 func TestFuduRepeatsSticker(t *testing.T) {
+	t.Parallel()
 	roomID := id.RoomID("!room:example.org")
 	self := id.UserID("@me:example.org")
 	alice := id.UserID("@alice:example.org")
@@ -227,6 +230,7 @@ func TestFuduRepeatsSticker(t *testing.T) {
 }
 
 func TestFuduUsesEditedContent(t *testing.T) {
+	t.Parallel()
 	roomID := id.RoomID("!room:example.org")
 	self := id.UserID("@me:example.org")
 	sent := make(chan map[string]jsontext.Value, 1)

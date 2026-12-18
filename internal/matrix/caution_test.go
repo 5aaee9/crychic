@@ -6,6 +6,7 @@ package matrix
 import "testing"
 
 func TestCautions(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		html string

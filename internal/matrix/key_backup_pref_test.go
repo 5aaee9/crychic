@@ -29,6 +29,7 @@ var (
 )
 
 func TestParseKeyBackup(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		raw          string
 		stable, flag state.KeyBackupPreference
@@ -58,6 +59,7 @@ func TestParseKeyBackup(t *testing.T) {
 }
 
 func TestKeyBackupPrefsResolve(t *testing.T) {
+	t.Parallel()
 	const (
 		unset = state.KeyBackupUnset
 		on    = state.KeyBackupOn
@@ -80,6 +82,7 @@ func TestKeyBackupPrefsResolve(t *testing.T) {
 }
 
 func TestBuildKeyBackupFlagKeepsOtherFields(t *testing.T) {
+	t.Parallel()
 	got := buildKeyBackupFlag([]byte(`{"enabled":true,"future":{"n":1}}`), keyBackupEnabledKey, false)
 	raw, _ := json.Marshal(got, json.Deterministic(true))
 	if string(raw) != `{"enabled":false,"future":{"n":1}}` {
@@ -93,6 +96,7 @@ func TestBuildKeyBackupFlagKeepsOtherFields(t *testing.T) {
 }
 
 func TestSetKeyBackupPrefWritesBothEvents(t *testing.T) {
+	t.Parallel()
 	var mu sync.Mutex
 	stored := map[string]string{
 		accountDataKeyBackupDisabled.Type: `{"disabled":true,"extra":"kept"}`,
@@ -192,6 +196,7 @@ func TestSetKeyBackupPrefWritesBothEvents(t *testing.T) {
 }
 
 func TestKeyBackupPrefSyncAndLocalDBLoad(t *testing.T) {
+	t.Parallel()
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, "{}")
 	}))

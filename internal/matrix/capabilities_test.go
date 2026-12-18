@@ -21,6 +21,7 @@ func parseCapsJSON(t *testing.T, raw string) *mautrix.RespCapabilities {
 }
 
 func TestForgetForcedUponLeave(t *testing.T) {
+	t.Parallel()
 	for raw, want := range map[string]bool{`{}`: false, `{"m.forget_forced_upon_leave":{}}`: false, `{"m.forget_forced_upon_leave":{"enabled":false}}`: false, `{"m.forget_forced_upon_leave":{"enabled":true}}`: true} {
 		caps := parseCapsJSON(t, `{"capabilities":`+raw+"}")
 		if got := serverCapabilityInfoFrom(caps, parseServerCapabilities(caps, nil, nil)).ForgetForcedUponLeave; got != want {
@@ -30,6 +31,7 @@ func TestForgetForcedUponLeave(t *testing.T) {
 }
 
 func TestParseServerCapabilitiesProfile(t *testing.T) {
+	t.Parallel()
 	v115 := &mautrix.RespVersions{Versions: []mautrix.SpecVersion{mautrix.SpecV115}}
 	v116 := &mautrix.RespVersions{Versions: []mautrix.SpecVersion{mautrix.SpecV116}}
 	msc4133 := &mautrix.RespVersions{
@@ -73,6 +75,7 @@ func TestParseServerCapabilitiesProfile(t *testing.T) {
 }
 
 func TestBiographyProfileCapability(t *testing.T) {
+	t.Parallel()
 	versions := &mautrix.RespVersions{Versions: []mautrix.SpecVersion{mautrix.SpecV116}}
 	for _, tc := range []struct {
 		caps string
@@ -89,6 +92,7 @@ func TestBiographyProfileCapability(t *testing.T) {
 }
 
 func TestParseServerCapabilitiesChangePassword(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		raw  string
@@ -111,6 +115,7 @@ func TestParseServerCapabilitiesChangePassword(t *testing.T) {
 }
 
 func TestParseServerCapabilitiesThreePIDChanges(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		raw  string
@@ -132,6 +137,7 @@ func TestParseServerCapabilitiesThreePIDChanges(t *testing.T) {
 }
 
 func TestParseServerCapabilitiesUploadLimit(t *testing.T) {
+	t.Parallel()
 	caps := parseCapsJSON(t, `{"capabilities":{}}`)
 	if got := parseServerCapabilities(caps, &mautrix.RespMediaConfig{UploadSize: 50_000_000}, nil); got.UploadSizeLimit != 50_000_000 {
 		t.Fatalf("UploadSizeLimit = %d", got.UploadSizeLimit)
@@ -142,6 +148,7 @@ func TestParseServerCapabilitiesUploadLimit(t *testing.T) {
 }
 
 func TestRoomUpgradeTarget(t *testing.T) {
+	t.Parallel()
 	caps := parseServerCapabilities(parseCapsJSON(t, `{"capabilities":{"m.room_versions":{"default":"11","available":{"9":"stable","10":"stable","11":"stable","12":"stable","org.example.custom":"unstable","13":"future-stable"}}}}`), nil, nil)
 	tests := []struct {
 		current string
@@ -172,6 +179,7 @@ func TestRoomUpgradeTarget(t *testing.T) {
 }
 
 func TestUploadLimit(t *testing.T) {
+	t.Parallel()
 	m := &MediaManager{}
 	m.setUploadSizeLimit(1024)
 	if limit := m.uploadLimit(); limit != 1024 {

@@ -17,6 +17,7 @@ import (
 )
 
 func TestConvertEventUnsupportedAndFallbackText(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!unsup:example.org")
 	s := &Service{
 		memberNames: map[id.RoomID]map[id.UserID]memberMeta{
@@ -179,6 +180,7 @@ func TestConvertEventUnsupportedAndFallbackText(t *testing.T) {
 }
 
 func TestReplyAndFocusUnsupportedEvent(t *testing.T) {
+	t.Parallel()
 	rid := paginateRoom
 	s := &Service{
 		eventCache: newEventLRU(16),
@@ -245,6 +247,7 @@ func TestReplyAndFocusUnsupportedEvent(t *testing.T) {
 }
 
 func TestIngestDecryptedEventRemovesHiddenFromAllTimelines(t *testing.T) {
+	t.Parallel()
 	rid := id.RoomID("!dec:example.org")
 	st := state.NewStore()
 	s := &Service{store: st}

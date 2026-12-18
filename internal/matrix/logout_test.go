@@ -19,6 +19,7 @@ import (
 )
 
 func TestLogoutWipesStoredAccountAcrossRestart(t *testing.T) {
+	t.Parallel()
 	tmp := t.TempDir()
 	dirs := config.Dirs{
 		Data:  filepath.Join(tmp, "data"),

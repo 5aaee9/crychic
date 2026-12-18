@@ -15,6 +15,7 @@ import (
 )
 
 func TestTranslationRequestFromEvent(t *testing.T) {
+	t.Parallel()
 	service := &Service{eventCache: newEventLRU(8)}
 	languages := translation.LanguagePair{Source: "en", Target: "zh-Hant"}
 	for _, sample := range []struct {
@@ -47,6 +48,7 @@ func TestTranslationRequestFromEvent(t *testing.T) {
 }
 
 func TestTranslationRequestEditedReply(t *testing.T) {
+	t.Parallel()
 	service := &Service{eventCache: newEventLRU(8)}
 	original := &database.Event{
 		RoomID: "!room:x.org", ID: "$message", Type: event.EventMessage.Type,
@@ -75,6 +77,7 @@ func TestTranslationRequestEditedReply(t *testing.T) {
 }
 
 func TestTranslationSkipsUnavailableMessages(t *testing.T) {
+	t.Parallel()
 	for _, message := range []state.Message{{IsRedacted: true}, {IsPending: true}, {DecryptionError: "unavailable"}} {
 		message.RoomID, message.EventID, message.Body = "!room:x.org", "$message", "text"
 		if _, _, ok := BuildTranslationRequest(&message, translation.LanguagePair{Target: "ja"}); ok {
@@ -84,6 +87,7 @@ func TestTranslationSkipsUnavailableMessages(t *testing.T) {
 }
 
 func TestTranslationSkipsStickerAndFilenameOnlyMedia(t *testing.T) {
+	t.Parallel()
 	skipped := []state.Message{
 		// Sticker bodies are shortcodes or filenames, not message text.
 		{IsSticker: true, Body: ":wave:"},
@@ -110,6 +114,7 @@ func TestTranslationSkipsStickerAndFilenameOnlyMedia(t *testing.T) {
 }
 
 func TestProtectDraftForTranslation(t *testing.T) {
+	t.Parallel()
 	draft := "Ask @alice:example.org in #general:example.org about `fmt.Println()` :party_cat: and [docs](https://example.com/a?x=1) at 10:30:00"
 	protected := ProtectDraftForTranslation(draft)
 	if !protected.HasTranslatableText() {

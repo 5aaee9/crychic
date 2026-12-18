@@ -25,6 +25,7 @@ import (
 )
 
 func TestMediaManagerLRUAndByteBound(t *testing.T) {
+	t.Parallel()
 	mm := NewMediaManager(nil, nil)
 	mm.mem = newMemPool(3, 1024)
 
@@ -62,6 +63,7 @@ func TestMediaManagerLRUAndByteBound(t *testing.T) {
 }
 
 func TestFetchAvatarKeepsRequestedSize(t *testing.T) {
+	t.Parallel()
 	store, err := cache.Open(filepath.Join(t.TempDir(), "cache.db"), 0)
 	if err != nil {
 		t.Fatal(err)
@@ -89,6 +91,7 @@ func TestFetchAvatarKeepsRequestedSize(t *testing.T) {
 }
 
 func TestLightboxImagesStayOutOfMemoryCache(t *testing.T) {
+	t.Parallel()
 	store, err := cache.Open(filepath.Join(t.TempDir(), "cache.db"), 0)
 	if err != nil {
 		t.Fatal(err)
@@ -128,6 +131,7 @@ func TestLightboxImagesStayOutOfMemoryCache(t *testing.T) {
 }
 
 func TestBackoffForHTTPStatus(t *testing.T) {
+	t.Parallel()
 	if d := backoffForHTTPStatus(http.StatusNotFound, ""); d != permanentBackoff {
 		t.Fatalf("404 backoff = %v, want %v", d, permanentBackoff)
 	}
@@ -155,6 +159,7 @@ func TestBackoffForHTTPStatus(t *testing.T) {
 }
 
 func TestEventLRU(t *testing.T) {
+	t.Parallel()
 	c := newEventLRU(2)
 	e1 := &database.Event{RowID: 1, ID: "$e1"}
 	e2 := &database.Event{RowID: 2, ID: "$e2"}
@@ -174,6 +179,7 @@ func TestEventLRU(t *testing.T) {
 }
 
 func TestReplyFallbackAndSnippet(t *testing.T) {
+	t.Parallel()
 	raw := "> <@alice:example.org> First line\n> Second line\n\nMy actual reply"
 	sender, snippet := parseReplyFallback(raw)
 	if sender != "@alice:example.org" {
@@ -185,6 +191,7 @@ func TestReplyFallbackAndSnippet(t *testing.T) {
 }
 
 func TestRoomLRUPinnedProtection(t *testing.T) {
+	t.Parallel()
 	r := newRoomLRU(2)
 	r1 := id.RoomID("!r1:example.org")
 	r2 := id.RoomID("!r2:example.org")
@@ -204,6 +211,7 @@ func TestRoomLRUPinnedProtection(t *testing.T) {
 }
 
 func TestEvictInactiveRoomsRespectsExplicitActiveRoom(t *testing.T) {
+	t.Parallel()
 	st := state.NewStore()
 	active := id.RoomID("!active:example.org")
 	inactive := id.RoomID("!inactive:example.org")
@@ -232,6 +240,7 @@ func TestEvictInactiveRoomsRespectsExplicitActiveRoom(t *testing.T) {
 }
 
 func TestSanitizeFilename(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		in   string
 		want string
@@ -252,6 +261,7 @@ func TestSanitizeFilename(t *testing.T) {
 }
 
 func TestDecodeLocalMediaAndMIME(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	imgPath := filepath.Join(dir, "sample.png")
 	src := image.NewRGBA(image.Rect(0, 0, 200, 100))

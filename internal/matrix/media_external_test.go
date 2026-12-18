@@ -31,6 +31,7 @@ func testPNGBytes(t *testing.T) []byte {
 }
 
 func TestFetchExternalCachesRasterAndSkipsNetwork(t *testing.T) {
+	t.Parallel()
 	pngData := testPNGBytes(t)
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -88,6 +89,7 @@ func TestFetchExternalCachesRasterAndSkipsNetwork(t *testing.T) {
 }
 
 func TestFetchExternalCachesSVG(t *testing.T) {
+	t.Parallel()
 	svgData := []byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="#000"/></svg>`)
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -120,6 +122,7 @@ func TestFetchExternalCachesSVG(t *testing.T) {
 }
 
 func TestFetchExternalSlowBackoffAndRecovery(t *testing.T) {
+	t.Parallel()
 	pngData := testPNGBytes(t)
 	var failReq atomic.Bool
 	failReq.Store(true)
@@ -186,6 +189,7 @@ func TestFetchExternalSlowBackoffAndRecovery(t *testing.T) {
 }
 
 func TestFetchExternalRejectsNonImage(t *testing.T) {
+	t.Parallel()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html")
 		_, _ = w.Write([]byte("<html>not an image</html>"))

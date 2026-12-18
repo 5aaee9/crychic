@@ -48,6 +48,7 @@ func banCommand() *cmdschema.EventContent {
 }
 
 func TestParseBotCommandDescription(t *testing.T) {
+	t.Parallel()
 	const bot = id.UserID("@bot:example.org")
 	ban := banCommand()
 	dup := &cmdschema.EventContent{Command: "dup", Parameters: []*cmdschema.Parameter{
@@ -107,6 +108,7 @@ func setTestMembership(s *Service, user id.UserID, membership event.Membership) 
 }
 
 func TestBotCommandsFollowRoomState(t *testing.T) {
+	t.Parallel()
 	const alpha, beta = id.UserID("@alpha:example.org"), id.UserID("@beta:example.org")
 	s := newBotCommandTestService()
 	ban := banCommand()
@@ -150,6 +152,7 @@ func TestBotCommandsFollowRoomState(t *testing.T) {
 }
 
 func TestBotCommandsIgnoreHistoricalState(t *testing.T) {
+	t.Parallel()
 	const bot = id.UserID("@bot:example.org")
 	s := newBotCommandTestService()
 	s.store = state.NewStore()
@@ -172,6 +175,7 @@ func TestBotCommandsIgnoreHistoricalState(t *testing.T) {
 }
 
 func TestBotCommandRedactionTargetsCurrentEvent(t *testing.T) {
+	t.Parallel()
 	const bot = id.UserID("@bot:example.org")
 	s := newBotCommandTestService()
 	cmd := &cmdschema.EventContent{Command: "gif"}
@@ -189,6 +193,7 @@ func TestBotCommandRedactionTargetsCurrentEvent(t *testing.T) {
 }
 
 func TestBotCommandAliases(t *testing.T) {
+	t.Parallel()
 	const bot = id.UserID("@bot:example.org")
 	cmd := BotCommand{Bot: bot, EventContent: &cmdschema.EventContent{Command: "room", Aliases: []string{"rooms", "room list"}}}
 	for _, input := range []string{"/rooms", "/room list", "/rooms@bot:example.org"} {
@@ -211,6 +216,7 @@ func TestBotCommandAliases(t *testing.T) {
 }
 
 func TestBotCommandNamedOptions(t *testing.T) {
+	t.Parallel()
 	const bot = id.UserID("@bot:example.org")
 	cmd := BotCommand{Bot: bot, EventContent: &cmdschema.EventContent{Command: "search", Parameters: []*cmdschema.Parameter{
 		{Key: "query", Schema: cmdschema.PrimitiveTypeString.Schema()},
@@ -260,6 +266,7 @@ func TestBotCommandNamedOptions(t *testing.T) {
 }
 
 func TestExplicitMultiwordBotCommandPrecedesBuiltin(t *testing.T) {
+	t.Parallel()
 	const bot = id.UserID("@bot:example.org")
 	s := newBotCommandTestService()
 	s.store = state.NewStore()
@@ -280,6 +287,7 @@ func TestExplicitMultiwordBotCommandPrecedesBuiltin(t *testing.T) {
 }
 
 func TestBotCommandSendPreservesRelation(t *testing.T) {
+	t.Parallel()
 	const bot = id.UserID("@bot:example.org")
 	for _, thread := range []id.EventID{"", "$thread"} {
 		t.Run(string(thread), func(t *testing.T) {
@@ -335,6 +343,7 @@ func TestBotCommandSendPreservesRelation(t *testing.T) {
 }
 
 func TestBotCommandSyncUsesStateIndex(t *testing.T) {
+	t.Parallel()
 	const bot = id.UserID("@bot:example.org")
 	s := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	cmd := &cmdschema.EventContent{Command: "gif", Description: event.MakeExtensibleText("current")}
@@ -367,6 +376,7 @@ func TestBotCommandSyncUsesStateIndex(t *testing.T) {
 }
 
 func TestMatchBotCommand(t *testing.T) {
+	t.Parallel()
 	const alpha, beta = id.UserID("@alpha:example.org"), id.UserID("@beta:example.org")
 	ban := BotCommand{Bot: alpha, EventContent: banCommand()}
 	rooms := BotCommand{Bot: alpha, EventContent: &cmdschema.EventContent{Command: "rooms", Parameters: []*cmdschema.Parameter{
@@ -460,6 +470,7 @@ func TestMatchBotCommand(t *testing.T) {
 }
 
 func TestPrepareSlashCommandValidatesLocally(t *testing.T) {
+	t.Parallel()
 	const bot = id.UserID("@bot:example.org")
 	s := newBotCommandTestService()
 	setTestMembership(s, bot, event.MembershipJoin)

@@ -26,6 +26,7 @@ import (
 const testKeyRoom id.RoomID = "!room:example.org"
 
 func TestRerequestSession(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	svc := newHicliTestService(t, http.NotFoundHandler())
 	if err := svc.client.DB.Room.CreateRow(ctx, testKeyRoom); err != nil {
@@ -132,6 +133,7 @@ func exportTestKeys(t *testing.T, passphrase string) ([]byte, id.SessionID) {
 }
 
 func TestRoomKeysRoundTrip(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data, sid := exportTestKeys(t, "correct horse")
 	// Hand-copied files often use CRLF and lose the final newline.
@@ -148,6 +150,7 @@ func TestRoomKeysRoundTrip(t *testing.T) {
 }
 
 func TestExportRoomKeysEmpty(t *testing.T) {
+	t.Parallel()
 	_, err := exportRoomKeys(context.Background(), crypto.NewMemoryStore(nil), "pass")
 	if !errors.Is(err, ErrNoRoomKeys) {
 		t.Fatalf("err = %v, want ErrNoRoomKeys", err)
@@ -155,6 +158,7 @@ func TestExportRoomKeysEmpty(t *testing.T) {
 }
 
 func TestImportRoomKeysWrongPassphrase(t *testing.T) {
+	t.Parallel()
 	data, _ := exportTestKeys(t, "right")
 	_, _, err := importRoomKeys(context.Background(), newTestKeyMachine(), "wrong", data)
 	if !errors.Is(err, ErrKeyFilePassphrase) {
@@ -167,6 +171,7 @@ func armorKeyFile(raw []byte) []byte {
 }
 
 func TestImportRoomKeysRejectsMalformedFiles(t *testing.T) {
+	t.Parallel()
 	data, _ := exportTestKeys(t, "pass")
 	raw, err := base64.StdEncoding.DecodeString(string(bytes.TrimSuffix(bytes.TrimPrefix(data, []byte(keyFilePrefix)), []byte(keyFileSuffix))))
 	if err != nil {

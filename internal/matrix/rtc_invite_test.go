@@ -29,6 +29,7 @@ func declineEvent(evtID id.EventID, sender id.UserID, invite id.EventID, sent ti
 }
 
 func TestIncomingInvite(t *testing.T) {
+	t.Parallel()
 	const me, bob = id.UserID("@me:x"), id.UserID("@bob:x")
 	t0 := stickyNow
 	noRoom := func(id.UserID) bool { return false }
@@ -80,6 +81,7 @@ func TestIncomingInvite(t *testing.T) {
 }
 
 func TestOutgoingInvite(t *testing.T) {
+	t.Parallel()
 	const me, bob = id.UserID("@me:x"), id.UserID("@bob:x")
 	t0 := stickyNow
 	invite := inviteEvent("$i", me, t0, event.Mentions{UserIDs: []id.UserID{bob}})
@@ -102,6 +104,7 @@ func TestOutgoingInvite(t *testing.T) {
 }
 
 func TestPublishIncomingCall(t *testing.T) {
+	t.Parallel()
 	rec := newRecordedNotifications()
 	s := &Service{store: state.NewStore(), notifications: newNotificationQueue()}
 	s.SetNotificationHandler(rec)
@@ -136,6 +139,7 @@ func TestPublishIncomingCall(t *testing.T) {
 }
 
 func TestCallInviteStatusLine(t *testing.T) {
+	t.Parallel()
 	s := &Service{store: state.NewStore()}
 	raw, _ := json.Marshal(rtcwire.Invite{SlotID: rtcwire.ElementSlot, SenderTS: 1, Lifetime: 90_000, Mentions: &event.Mentions{Room: true}, StickyKey: rtcwire.ElementSlot})
 	m := s.convertEvent(&database.Event{ID: "$i", Type: rtcwire.InviteType, Content: raw, Sender: "@a:x"})
@@ -148,6 +152,7 @@ func TestCallInviteStatusLine(t *testing.T) {
 }
 
 func TestReferenceInviteRequiresCurrentSenderMembership(t *testing.T) {
+	t.Parallel()
 	now := stickyNow
 	c := rtcwire.NewInvite("", &event.Mentions{Room: true}, now)
 	c.RelatesTo = &event.RelatesTo{Type: event.RelReference, EventID: "$join"}

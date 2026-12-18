@@ -17,6 +17,7 @@ import (
 )
 
 func TestParseLocalNotificationSettings(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		content      string
 		silenced, ok bool
@@ -36,6 +37,7 @@ func TestParseLocalNotificationSettings(t *testing.T) {
 }
 
 func TestDeviceNotificationDeltaRespectsStoredStableSetting(t *testing.T) {
+	t.Parallel()
 	s := newHicliTestService(t, http.NotFoundHandler())
 	s.client.Account.DeviceID = "DEV1"
 	ps := config.NewAccountPrefsStore("", config.DefaultAccountPreferences())
@@ -57,6 +59,7 @@ func TestDeviceNotificationDeltaRespectsStoredStableSetting(t *testing.T) {
 }
 
 func TestDispatchDeviceNotificationSettingsUpdatesPrefsStore(t *testing.T) {
+	t.Parallel()
 	ps := config.NewAccountPrefsStore("", config.DefaultAccountPreferences())
 	svc := &Service{
 		prefs: ps,

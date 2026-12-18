@@ -32,6 +32,7 @@ func stickyDBEvent(row database.EventRowID, evtID id.EventID, sent time.Time, du
 }
 
 func TestStickyUntil(t *testing.T) {
+	t.Parallel()
 	sent := stickyNow.Add(-2 * time.Minute)
 	ttl := func(ms int64) string { return `{"msc4354_sticky_duration_ttl_ms":` + strconv.FormatInt(ms, 10) + `}` }
 	cases := []struct {
@@ -126,6 +127,7 @@ func newStickyTestService(now *time.Time) *Service {
 }
 
 func TestStickySyncTracksStickySectionAndTimeline(t *testing.T) {
+	t.Parallel()
 	now := stickyNow
 	s := newStickyTestService(&now)
 	ttl := `{"msc4354_sticky_duration_ttl_ms":300000}`
@@ -159,6 +161,7 @@ func TestStickySyncTracksStickySectionAndTimeline(t *testing.T) {
 }
 
 func TestStickySyncForgetsRedactedAndLeftRooms(t *testing.T) {
+	t.Parallel()
 	now := stickyNow
 	s := newStickyTestService(&now)
 	ttl := `{"msc4354_sticky_duration_ttl_ms":300000}`
@@ -200,6 +203,7 @@ func TestStickySyncForgetsRedactedAndLeftRooms(t *testing.T) {
 }
 
 func TestStickyEventsHideIgnoredAndFollowDecryption(t *testing.T) {
+	t.Parallel()
 	now := stickyNow
 	s := newStickyTestService(&now)
 	ttl := `{"msc4354_sticky_duration_ttl_ms":300000}`
@@ -226,6 +230,7 @@ func TestStickyEventsHideIgnoredAndFollowDecryption(t *testing.T) {
 }
 
 func TestStickySeedKeepsLiveEventsAndYieldsToRedactions(t *testing.T) {
+	t.Parallel()
 	now := stickyNow
 	var tr stickyTracker
 	tr.now = func() time.Time { return now }
@@ -262,6 +267,7 @@ func TestStickySeedKeepsLiveEventsAndYieldsToRedactions(t *testing.T) {
 }
 
 func TestStickyEventsReadBackEarlierEventsFromDatabase(t *testing.T) {
+	t.Parallel()
 	svc := newHicliTestService(t, http.NotFoundHandler())
 	ctx := context.Background()
 	if err := svc.client.DB.Room.CreateRow(ctx, stickyRoom); err != nil {
@@ -296,6 +302,7 @@ func TestStickyEventsReadBackEarlierEventsFromDatabase(t *testing.T) {
 }
 
 func TestStickyKeyOf(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		evt  database.Event
@@ -318,6 +325,7 @@ func TestStickyKeyOf(t *testing.T) {
 }
 
 func TestCurrentStickyValues(t *testing.T) {
+	t.Parallel()
 	at := func(evtID id.EventID, sender id.UserID, key string, sent time.Duration, duration time.Duration) StickyEvent {
 		return StickyEvent{
 			RoomID: stickyRoom, EventID: evtID, Sender: sender, Type: "m.rtc.member", StickyKey: key,
@@ -357,6 +365,7 @@ func TestCurrentStickyValues(t *testing.T) {
 }
 
 func TestStickyDecryptionFillsInStickyKey(t *testing.T) {
+	t.Parallel()
 	now := stickyNow
 	s := newStickyTestService(&now)
 	enc := stickyDBEvent(1, "$enc", now, 5*time.Minute, `{"msc4354_sticky_duration_ttl_ms":300000}`)
@@ -374,6 +383,7 @@ func TestStickyDecryptionFillsInStickyKey(t *testing.T) {
 }
 
 func TestRoomSourceListsStickyEvents(t *testing.T) {
+	t.Parallel()
 	svc := newHicliTestService(t, http.NotFoundHandler())
 	ctx := context.Background()
 	if err := svc.client.DB.Room.CreateRow(ctx, stickyRoom); err != nil {

@@ -30,6 +30,7 @@ func candidateTokens(cands []EmoteCandidate) []string {
 }
 
 func TestEmoteIndexPlainShortcodes(t *testing.T) {
+	t.Parallel()
 	packs := []state.CustomEmojiPack{
 		emotePack("a", "Cats", "!cats:example.org", "", emote("blobcat", "mxc://example.org/blobcat")),
 		// The same image under the same shortcode in a second pack is not a conflict.
@@ -49,6 +50,7 @@ func TestEmoteIndexPlainShortcodes(t *testing.T) {
 }
 
 func TestEmoteIndexSameShortcodeInSeveralPacks(t *testing.T) {
+	t.Parallel()
 	packs := []state.CustomEmojiPack{
 		emotePack("a", "Cats", "!cats:example.org", "", emote("wave", "mxc://example.org/cat")),
 		emotePack("user", "Personal", "", "", emote("wave", "mxc://example.org/mine")),
@@ -101,6 +103,7 @@ func TestEmoteIndexSameShortcodeInSeveralPacks(t *testing.T) {
 }
 
 func TestEmoteIndexSameShortcodeAndPackName(t *testing.T) {
+	t.Parallel()
 	packs := []state.CustomEmojiPack{
 		emotePack("a", "Cats", "!one:example.org", "", emote("wave", "mxc://example.org/one")),
 		emotePack("b", "cats", "!two:example.org", "", emote("wave", "mxc://example.org/two")),
@@ -150,6 +153,7 @@ func TestEmoteIndexSameShortcodeAndPackName(t *testing.T) {
 }
 
 func TestEmoteIndexLegacyPackPrefix(t *testing.T) {
+	t.Parallel()
 	packs := []state.CustomEmojiPack{
 		emotePack("a", "Cats", "!cats:example.org", "", emote("wave", "mxc://example.org/cat")),
 		emotePack("b", "Other", "!other:example.org", "", emote("Cats_wave", "mxc://example.org/real")),
@@ -170,6 +174,7 @@ func TestEmoteIndexLegacyPackPrefix(t *testing.T) {
 }
 
 func TestEmoteIndexTypeableShortcodesAndSlugs(t *testing.T) {
+	t.Parallel()
 	packs := []state.CustomEmojiPack{
 		emotePack("a", "猫猫 Pack", "!a:example.org", "", emote("my cat", "mxc://example.org/a")),
 		emotePack("b", "🐱", "!b:example.org", "", emote("my_cat", "mxc://example.org/b")),
@@ -186,6 +191,7 @@ func TestEmoteIndexTypeableShortcodesAndSlugs(t *testing.T) {
 }
 
 func TestEmoteIndexAmbiguousTokensAndReplace(t *testing.T) {
+	t.Parallel()
 	packs := []state.CustomEmojiPack{
 		emotePack("a", "Cats", "!cats:example.org", "", emote("wave", "mxc://example.org/cat"), emote("blob", "mxc://example.org/blob")),
 		emotePack("b", "Dogs", "!dogs:example.org", "", emote("wave", "mxc://example.org/dog"), emote("bark", "mxc://example.org/bark1")),
@@ -211,6 +217,7 @@ func TestEmoteIndexAmbiguousTokensAndReplace(t *testing.T) {
 }
 
 func TestBuildTextContentLeavesAmbiguousEmoteAsText(t *testing.T) {
+	t.Parallel()
 	packs := []state.CustomEmojiPack{
 		emotePack("a", "Cats", "!cats:example.org", "", emote("wave", "mxc://example.org/cat")),
 		emotePack("b", "Cats", "!more:example.org", "", emote("wave", "mxc://example.org/cat2")),

@@ -15,6 +15,7 @@ import (
 )
 
 func TestCheckScheduled(t *testing.T) {
+	t.Parallel()
 	later := time.Now().Add(time.Hour).Truncate(time.Millisecond)
 	tests := []struct {
 		name       string
@@ -89,6 +90,7 @@ func TestCheckScheduled(t *testing.T) {
 }
 
 func TestCheckScheduledWaitsForCapabilities(t *testing.T) {
+	t.Parallel()
 	svc, reqs := newScheduledTestService(t, DelayedEventsSupport{}, func(w http.ResponseWriter, _ delayedRequest) {
 		t.Error("unexpected request")
 	})
@@ -112,6 +114,7 @@ func TestCheckScheduledWaitsForCapabilities(t *testing.T) {
 }
 
 func TestArmScheduledCheck(t *testing.T) {
+	t.Parallel()
 	svc, _ := newScheduledTestService(t, DelayedEventsSupport{}, func(w http.ResponseWriter, _ delayedRequest) {})
 	armed := func() bool {
 		svc.scheduledMu.Lock()

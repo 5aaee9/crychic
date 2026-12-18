@@ -23,6 +23,7 @@ import (
 )
 
 func TestRoomNotifyLevel(t *testing.T) {
+	t.Parallel()
 	const room = id.RoomID("!a:example.org")
 	const other = id.RoomID("!b:example.org")
 	notify := pushrules.PushActionArray{{Action: pushrules.ActionNotify}}
@@ -73,6 +74,7 @@ func TestRoomNotifyLevel(t *testing.T) {
 }
 
 func TestSetRoomNotifyLevelReloadsPushRulesSurvivesSync(t *testing.T) {
+	t.Parallel()
 	const room = id.RoomID("!a:example.org")
 
 	var mu sync.Mutex

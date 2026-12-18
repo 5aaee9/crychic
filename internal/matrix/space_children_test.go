@@ -107,6 +107,7 @@ func initialStateOf(t *testing.T, request map[string]jsontext.Value) map[string]
 }
 
 func TestCreateRoomInSpace(t *testing.T) {
+	t.Parallel()
 	for _, test := range []struct {
 		name          string
 		options       CreateRoomOptions
@@ -153,6 +154,7 @@ func TestCreateRoomInSpace(t *testing.T) {
 }
 
 func TestCreateRoomInSpaceRefusals(t *testing.T) {
+	t.Parallel()
 	t.Run("no permission", func(t *testing.T) {
 		hs := &spaceTestServer{}
 		svc := newSpaceTestService(t, hs, 0)
@@ -174,6 +176,7 @@ func TestCreateRoomInSpaceRefusals(t *testing.T) {
 }
 
 func TestAddSpaceChild(t *testing.T) {
+	t.Parallel()
 	hs := &spaceTestServer{}
 	svc := newSpaceTestService(t, hs, 50)
 	if !svc.CanEditSpaceChildren(context.Background(), testSpace) {
@@ -232,6 +235,7 @@ func setChildParent(t *testing.T, svc *Service, space id.RoomID) {
 }
 
 func TestAddSpaceChildAdmitsMembers(t *testing.T) {
+	t.Parallel()
 	const otherAllow = `{"room_id":"!other:example.org","type":"m.room_membership"}`
 	const spaceAllow = `{"room_id":"!space:example.org","type":"m.room_membership"}`
 	for _, test := range []struct {
@@ -281,6 +285,7 @@ func TestAddSpaceChildAdmitsMembers(t *testing.T) {
 }
 
 func TestAddSpaceChildSetsParent(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	hs := &spaceTestServer{}
 	svc := newSpaceTestService(t, hs, 50)
@@ -314,6 +319,7 @@ func TestAddSpaceChildSetsParent(t *testing.T) {
 }
 
 func TestRemoveSpaceChild(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	hs := &spaceTestServer{}
 	svc := newSpaceTestService(t, hs, 50)
@@ -349,6 +355,7 @@ func TestRemoveSpaceChild(t *testing.T) {
 }
 
 func TestMoveSpaceChild(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	hs := &spaceTestServer{}
 	svc := newSpaceTestService(t, hs, 50)
@@ -399,6 +406,7 @@ func TestMoveSpaceChild(t *testing.T) {
 }
 
 func TestRemoveSpaceChildRevokesMembers(t *testing.T) {
+	t.Parallel()
 	const otherAllow = `{"room_id":"!other:example.org","type":"m.room_membership"}`
 	const spaceAllow = `{"room_id":"!space:example.org","type":"m.room_membership"}`
 	for _, test := range []struct {

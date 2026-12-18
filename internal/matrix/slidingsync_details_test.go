@@ -18,6 +18,7 @@ import (
 )
 
 func TestSlidingRoomDetails(t *testing.T) {
+	t.Parallel()
 	var cleared atomic.Bool
 	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPut && strings.HasSuffix(r.URL.Path, "/state/m.room.banner/") {

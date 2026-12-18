@@ -19,6 +19,7 @@ import (
 )
 
 func TestParseServerCapabilitiesPreviewURL(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		raw  string
@@ -41,6 +42,7 @@ func TestParseServerCapabilitiesPreviewURL(t *testing.T) {
 }
 
 func TestIsPreviewMiss(t *testing.T) {
+	t.Parallel()
 	status := func(code int, errcode string) error {
 		e := mautrix.HTTPError{Response: &http.Response{StatusCode: code}}
 		if errcode != "" {
@@ -70,6 +72,7 @@ func TestIsPreviewMiss(t *testing.T) {
 }
 
 func TestURLPreviewsPersist(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	db, _ := openMatrixTestDB(t, t.TempDir()+"/matrix.db")
 	now := time.Now()
@@ -105,6 +108,7 @@ func TestURLPreviewsPersist(t *testing.T) {
 }
 
 func TestParseBundledLinkPreview(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name string
 		raw  string
@@ -137,6 +141,7 @@ func TestParseBundledLinkPreview(t *testing.T) {
 }
 
 func TestParseBundledLinkPreviewEncryptedImage(t *testing.T) {
+	t.Parallel()
 	raw := `{"com.beeper.linkpreviews":[{"matched_url":"https://example.org","og:title":"T","og:image":"mxc://s/plain","beeper:image:encryption":{"url":"mxc://s/enc","v":"v2","key":{"kty":"oct","alg":"A256CTR","ext":true,"k":"a2V5","key_ops":["encrypt","decrypt"]},"iv":"aXY","hashes":{"sha256":"aGFzaA"}}}]}`
 	got := parseBundledLinkPreview([]byte(raw))
 	if got == nil || got.ImageFile == nil || got.ImageMXC != "mxc://s/enc" {
@@ -145,6 +150,7 @@ func TestParseBundledLinkPreviewEncryptedImage(t *testing.T) {
 }
 
 func TestURLPreviewRequiresKnownEncryptionState(t *testing.T) {
+	t.Parallel()
 	st := state.NewStore()
 	svc := &Service{store: st, serverCaps: defaultServerCapabilities()}
 	st.Rooms["!joined:test"] = &state.Room{}
@@ -158,6 +164,7 @@ func TestURLPreviewRequiresKnownEncryptionState(t *testing.T) {
 }
 
 func TestURLPreviewsAllowed(t *testing.T) {
+	t.Parallel()
 	on := ServerCapabilities{PreviewURLEnabled: true}
 	tests := []struct {
 		name      string
@@ -182,6 +189,7 @@ func TestURLPreviewsAllowed(t *testing.T) {
 }
 
 func TestPreviewCandidateURL(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		msgType, body, want string
 	}{
@@ -199,6 +207,7 @@ func TestPreviewCandidateURL(t *testing.T) {
 }
 
 func TestLinkPreviewFromEvent(t *testing.T) {
+	t.Parallel()
 	if got := linkPreviewFromEvent(&event.LinkPreview{ImageURL: "mxc://a/b"}, "https://x"); got != nil {
 		t.Fatalf("image-only preview = %+v, want nil", got)
 	}

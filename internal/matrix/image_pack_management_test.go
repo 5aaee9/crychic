@@ -16,6 +16,7 @@ import (
 )
 
 func TestImagePackDelete(t *testing.T) {
+	t.Parallel()
 	const source id.RoomID = "!source:example.org"
 	original := previousPack
 	var sourceWrites int
