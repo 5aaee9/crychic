@@ -1,0 +1,9 @@
+cask "crychic" do
+  version "@version@"
+  sha256 "@hash@"
+  url "@url@-darwin-aarch64.dmg"
+  name "Crychic"
+  homepage "@repo@"
+  depends_on arch: :arm64
+  app "Crychic.app"
+end

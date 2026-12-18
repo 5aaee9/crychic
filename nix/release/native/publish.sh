@@ -46,13 +46,17 @@ done
 aws_r2() { aws --endpoint-url "${R2_ENDPOINT:?}" "$@"; }
 bucket=s3://${R2_BUCKET:?}
 put() { aws_r2 s3 cp --only-show-errors --cache-control no-cache "$1" "$bucket/${1%%/*}/$branch/${1#*/}"; }
-for repo in apt rpm arch; do
+repos=(apt rpm arch scoop slackware)
+if [[ -n ${xbps_signer:-} ]]; then repos+=(xbps); fi
+for repo in "${repos[@]}"; do
+  identity=$key
+  if [[ $repo == xbps ]]; then identity=$xbps_signer; fi
   marker=$repo/$branch/build
   found=$(aws_r2 s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix "$marker" --query 'Contents[0].Key' --no-paginate --output text)
   if [[ $found == "$marker" ]]; then
     aws_r2 s3 cp "$bucket/$marker" previous
     read -r last signer <previous
-    [[ $signer == "$key" ]] || {
+    [[ $signer == "$identity" ]] || {
       echo "$repo signing key changed" >&2; exit 1
     }
     if ! printf '%s\n' "$last" "$build" | sort -VC; then
@@ -60,7 +64,16 @@ for repo in apt rpm arch; do
       continue
     fi
   fi
-  if [[ $repo == apt ]]; then
+  if [[ $repo == scoop ]]; then
+    if [[ $branch == canary ]]; then
+      for file in scoop/*.exe; do put "$file"; done
+    fi
+    put scoop/crychic.json
+  elif [[ $repo == slackware ]]; then
+    for file in slackware/GPG-KEY slackware/*.txz* slackware/*.txt slackware/PACKAGES.TXT slackware/CHECKSUMS.md5{.asc,}; do put "$file"; done
+  elif [[ $repo == xbps ]]; then
+    for file in xbps/*.xbps* xbps/*-repodata; do put "$file"; done
+  elif [[ $repo == apt ]]; then
     for file in apt/crychic.gpg apt/pool/* apt/by-hash/*/* apt/Packages.gz apt/Packages apt/InRelease apt/crychic.sources; do put "$file"; done
   elif [[ $repo == arch ]]; then
     for file in arch/crychic.asc arch/*/*.pkg.tar.gz*; do put "$file"; done
@@ -74,6 +87,6 @@ for repo in apt rpm arch; do
     put rpm/repodata/repomd.xml
     put rpm/crychic.repo
   fi
-  echo "$build $key" >"$repo/build"
+  echo "$build $identity" >"$repo/build"
   put "$repo/build"
 done

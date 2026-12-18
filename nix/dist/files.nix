@@ -2,10 +2,14 @@
   lib,
   runCommand,
   zstd,
+  callPackage,
   distribution,
 }:
 
 let
+  inherit (distribution.x86_64-linux) unwrapped;
+  repositories = callPackage ./repositories.nix { inherit distribution; };
+  stable = callPackage ./stable.nix { inherit distribution; };
   filesFor =
     target:
     let
@@ -68,7 +72,30 @@ let
   files = lib.concatMap filesFor (lib.attrValues distribution);
 in
 {
-  entries = map (item: { inherit (item) name path; }) files;
+  inherit repositories;
+  entries =
+    map (item: { inherit (item) name path; }) files
+    ++ lib.optionals (unwrapped.versionInfo.channel == "") (
+      map
+        (name: {
+          inherit name;
+          path = "${
+            if name == "crychic.rb" || lib.hasSuffix ".ebuild" name then stable else repositories
+          }/${name}";
+        })
+        (
+          [
+            "crychic.json"
+            "crychic.rb"
+            "crychic-bin-${unwrapped.version}.ebuild"
+            "crychic-${unwrapped.version}-x86_64-1.txz"
+          ]
+          ++ map (arch: "crychic-${unwrapped.version}_1.${arch}.xbps") [
+            "x86_64"
+            "aarch64"
+          ]
+        )
+    );
   updates = map (item: {
     file = item.name;
     target = item.updateTarget;

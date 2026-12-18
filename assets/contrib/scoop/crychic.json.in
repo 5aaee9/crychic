@@ -1,0 +1,11 @@
+{
+  "version": "@version@",
+  "homepage": "@repo@",
+  "license": "AGPL-3.0-or-later",
+  "architecture": {
+    "64bit": {"url": "@url@-windows-x86_64.exe#/crychic.exe", "hash": "@win64@"},
+    "arm64": {"url": "@url@-windows-aarch64.exe#/crychic.exe", "hash": "@winArm@"}
+  },
+  "bin": "crychic.exe",
+  "shortcuts": [["crychic.exe", "Crychic"]]
+}

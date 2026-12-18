@@ -3,6 +3,8 @@ name: Publish Linux repositories
 on:
   workflow_call:
     secrets:
+      XBPS_PRIVATE_KEY:
+        required: false
       GPG_PRIVATE_KEY:
         required: true
       GPG_PASSPHRASE:
@@ -41,6 +43,7 @@ jobs:
       - run: nix run --print-build-logs .#${{ matrix.publisher }} -- --print-path > publisher
       - name: Publish signed repositories
         env:
+          XBPS_PRIVATE_KEY: ${{ matrix.publisher == 'native-release' && secrets.XBPS_PRIVATE_KEY || '' }}
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}

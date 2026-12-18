@@ -126,6 +126,7 @@ jobs:
     if: needs.release.outputs.linux_repos == 'true'
     uses: ./.github/workflows/linux-repos.yml
     secrets:
+      XBPS_PRIVATE_KEY: ${{ secrets.XBPS_PRIVATE_KEY }}
       GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
       GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}

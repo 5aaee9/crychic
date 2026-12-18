@@ -13,6 +13,11 @@
   rpm,
   crychic-unwrapped,
   distribution,
+  repositories,
+  xbps,
+  openssl,
+  gnutar,
+  xz,
 }:
 let
   inherit (crychic-unwrapped) versionInfo;
@@ -34,6 +39,10 @@ writeShellApplication {
     gnupg
     gzip
     pacman
+    xbps
+    openssl
+    gnutar
+    xz
     rpm
   ];
   text = ''
@@ -44,6 +53,7 @@ writeShellApplication {
     [[ $# == 1 && $1 == publish ]] || exit 2
     branch=${branch}
     build=${versionInfo.buildNumber}
+    export -n XBPS_PRIVATE_KEY
     work=$(mktemp -d)
     trap 'rm -rf -- "$work"' EXIT
     cd "$work"
@@ -61,6 +71,16 @@ writeShellApplication {
     install -m644 ${distribution.aarch64-linux.rpm}/crychic.rpm "rpm/packages/crychic-$build.aarch64.rpm"
     install -m644 ${distribution.x86_64-linux.pacman}/crychic.pkg.tar.gz arch/x86_64/${pkgFile "x86_64"}
     install -m644 ${distribution.aarch64-linux.pacman}/crychic.pkg.tar.gz arch/aarch64/${pkgFile "aarch64"}
+    mkdir scoop slackware xbps
+    cp ${repositories}/crychic.json scoop/
+    ${lib.optionalString (branch == "canary") "cp ${repositories}/*.exe scoop/"}
+    cp ${repositories}/*.xbps xbps/
+    cp ${repositories}/*.txz slackware/
+    if [[ -n ''${XBPS_PRIVATE_KEY:-} ]]; then
+      (umask 077; printf '%s\n' "$XBPS_PRIVATE_KEY" >xbps.pem)
+    fi
+    unset XBPS_PRIVATE_KEY
+    ${builtins.readFile ./indexes.sh}
     ${builtins.readFile ./publish.sh}
   '';
 }
