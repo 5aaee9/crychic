@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/msc"
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -103,6 +104,27 @@ func TestBuildForwardTopLevel(t *testing.T) {
 	var inner map[string]jsontext.Value
 	if err := json.Unmarshal(b.Inner, &inner); err != nil || inner["m.relates_to"] == nil || inner["m.mentions"] == nil {
 		t.Fatalf("content = %s, want its relation and mentions kept", b.Inner)
+	}
+}
+
+func TestBuildForwardDropsPerMessageProfile(t *testing.T) {
+	content := `{"msgtype":"m.text","body":"Persona: hi",` +
+		`"m.per_message_profile":{"id":"persona","displayname":"Persona","has_fallback":true},` +
+		`"com.beeper.per_message_profile":{"id":"legacy","displayname":"Legacy"}}`
+	src := newTestForwardSource(event.EventMessage.Type, content)
+	src.NewContent = jsontext.Value(`{"msgtype":"m.text","body":"Persona: edited",` +
+		`"m.per_message_profile":{"id":"persona","displayname":"Persona","has_fallback":true}}`)
+	b := mustBuildForward(t, src)
+	for _, k := range msc.PerMessageProfile.Reads() {
+		if _, ok := b.Top[k]; ok {
+			t.Errorf("top level has %s", k)
+		}
+	}
+	// The original content inside the forward object keeps the profile it was
+	// sent with.
+	var inner map[string]jsontext.Value
+	if err := json.Unmarshal(b.Inner, &inner); err != nil || len(inner["m.per_message_profile"]) == 0 {
+		t.Fatalf("inner content lost its profile: %s", b.Inner)
 	}
 }
 

@@ -205,14 +205,18 @@ func stripReplyFallback(content map[string]jsontext.Value) (stripped bool, err e
 }
 
 // topLevel is the top-level content of a forward of inner with forward
-// object fwd: inner without its relations, mentions, edit and forward keys,
-// with empty mentions of its own and fwd under each written forward key.
+// object fwd: inner without its relations, mentions, edit, per-message
+// profile and forward keys, with empty mentions of its own and fwd under each
+// written forward key. A per-message profile belongs to the original message
+// inside the forward object and must not become the forwarder's own profile.
 func topLevel(inner, fwd jsontext.Value) (map[string]jsontext.Value, error) {
 	top := make(map[string]jsontext.Value)
 	if err := json.Unmarshal(inner, &top); err != nil {
 		return nil, err
 	}
-	for _, k := range append([]string{"m.relates_to", "m.mentions", "m.new_content"}, forwardKeyNames...) {
+	keys := append([]string{"m.relates_to", "m.mentions", "m.new_content"}, forwardKeyNames...)
+	keys = append(keys, msc.PerMessageProfile.Reads()...)
+	for _, k := range keys {
 		delete(top, k)
 	}
 	top["m.mentions"] = jsontext.Value(`{}`)
