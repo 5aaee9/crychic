@@ -103,33 +103,6 @@
               appstreamcli validate --no-net ${config.packages.crychic-unwrapped.metainfo}/share/metainfo/*.metainfo.xml
               touch $out
             '';
-        arch-pkgbuild =
-          let
-            dummyTarball =
-              arch:
-              pkgs.runCommand "crychic-dummy-tarball-${arch}" { } ''
-                mkdir -p $out
-                echo "${arch}" > $out/crychic.tar.gz
-              '';
-            pkgbuild = config.packages.crychic-pkgbuild.override {
-              tarballX86_64 = dummyTarball "x86_64";
-              tarballAarch64 = dummyTarball "aarch64";
-            };
-          in
-          pkgs.runCommand "crychic-arch-pkgbuild-check"
-            {
-              nativeBuildInputs = [ pkgs.pacman ];
-            }
-            ''
-              for dir in ${pkgbuild} ${config.packages.crychic-source-pkgbuild} ${config.packages.crychic-git-pkgbuild}; do
-                test -s "$dir/PKGBUILD"
-                test -s "$dir/.SRCINFO"
-                install -m644 "$dir/PKGBUILD" PKGBUILD
-                makepkg --config ${pkgs.pacman}/etc/makepkg.conf \
-                  -p PKGBUILD --printsrcinfo | diff -u "$dir/.SRCINFO" -
-              done
-              touch $out
-            '';
       };
 
       # One per file in vm/scenarios, which may use the node modules in vm/nodes.

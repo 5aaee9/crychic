@@ -56,8 +56,7 @@ jobs:
             .#crychic-deb-aarch64-linux \
             .#crychic-tarball-aarch64-linux \
             .#crychic-pacman-x86_64-linux \
-            .#crychic-pacman-aarch64-linux \
-            .#crychic-pkgbuild
+            .#crychic-pacman-aarch64-linux
       - name: Check signed APT and RPM installation
         run: |
           CHECK_OUTPUT="$RUNNER_TEMP/repos" nix run .#native-release -- check

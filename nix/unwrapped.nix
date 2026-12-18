@@ -166,7 +166,6 @@
 
       metainfoID = "moe.crychic.crychic";
 
-      # Dependencies of the Arch packages: the AUR PKGBUILDs and the direct package.
       archDependencies = {
         depends = [
           "cairo"
