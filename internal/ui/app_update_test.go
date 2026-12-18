@@ -6,6 +6,7 @@ package ui
 import (
 	"testing"
 
+	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/nsgo-dev/nsgo/updater"
@@ -14,7 +15,8 @@ import (
 )
 
 func offerUpdate(a *App) {
-	a.update.offer.Set(&updater.Update{Release: updater.Release{Version: "canary-20270101.000000-aaaaaaa"}, Size: 23 << 20})
+	r := updater.Release{Version: "canary-20270101.000000-aaaaaaa", Notes: updater.Notes{Markdown: "### Features\n- **ui:** One\n- Two\n- Three\n- Four\n- Five\n- Six\n- Seven\n"}}
+	a.update.offer.Set(&updater.Update{Release: r, Releases: []updater.Release{r}, Size: 23 << 20})
 }
 
 // A found update marks the downloads button without stretching its icon and heads the downloads list.
@@ -62,4 +64,37 @@ func TestFoundUpdateIsListedWithDownloads(t *testing.T) {
 	if app.Exists(`id:downloads-update >> text:"0 B"`) {
 		t.Fatal("page-only update rendered 0 B")
 	}
+}
+
+func TestTruncateNotesDocument(t *testing.T) {
+	doc := textview.ParseWith("### Features\n\n- One\n- Two\n- Three\n\n### Fixes\n\n- Four\n", textview.Options{NoHTML: true})
+	short, truncated := truncateNotesDocument(doc, 5)
+	if !truncated {
+		t.Fatal("expected truncation")
+	}
+	// Cutoff lands right on the second heading; orphan heading must be dropped.
+	if got := len(short.Blocks); got != 2 {
+		t.Fatalf("kept blocks = %d, want 2 (no orphan heading)", got)
+	}
+}
+
+// The details close Downloads (no stacked modals), render Markdown notes, and fold long notes until asked.
+func TestUpdateDetailsFoldLongNotes(t *testing.T) {
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900), nsgotest.Idiom(core.IdiomDesktop))
+	offerUpdate(a)
+	a.downloadsOpen.Set(true)
+	app.Settle()
+	app.Press("id:downloads-update")
+	app.Settle()
+	if a.downloadsOpen.GetUntracked() {
+		t.Fatal("downloads dialog stayed open under update details")
+	}
+	app.Find(`role:dialog >> text:"canary-20270101.000000-aaaaaaa"`)
+	if app.Exists(`text:"Six"`) {
+		t.Fatal("long notes shown unfolded")
+	}
+	app.Press(`text:"Show All"`)
+	app.Settle()
+	app.Find(`text:"Seven"`)
 }

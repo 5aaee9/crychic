@@ -2889,3 +2889,7 @@ updateRowAvailable: "{size} · Update available"
 updateDownload: Download
 updateInstalling: Installing…
 updateReadyRow: Downloaded · Restart to finish
+updateDetailsTitle: Update Available
+updateDetailsCurrent: "Current {current}"
+updateLater: Later
+updateShowAll: Show All

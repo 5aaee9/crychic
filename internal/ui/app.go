@@ -1193,6 +1193,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					}),
 					a.loginProxyDialog(cx),
 					a.downloadsDialog(cx),
+					a.updateDetailsDialog(cx),
 					a.verificationDialog(cx),
 					a.messageExportOverlay(cx),
 					a.toastOverlay(cx),

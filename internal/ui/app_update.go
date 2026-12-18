@@ -5,8 +5,12 @@ package ui
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/base"
+	"github.com/nsgo-dev/nsgo/base/textview"
+	"github.com/nsgo-dev/nsgo/base/textview/highlight"
 	"github.com/nsgo-dev/nsgo/core"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"github.com/nsgo-dev/nsgo/updater"
@@ -31,14 +35,26 @@ type updateState struct {
 	// checking is a check in flight; upToDate says the last manual one found nothing.
 	checking, upToDate *core.Signal[bool]
 	autoCheck          *core.Signal[bool]
+	// detailOpen shows the offer's details, with its notes.
+	detailOpen, notesExpanded *core.Signal[bool]
+	notesLoading              *core.Signal[bool]
+	notesMarkdown             *core.Signal[string]
+	notesOffer                *updater.Update
+	// restartAsk asks to restart into the downloaded update.
+	restartAsk *core.Signal[bool]
 }
 
 func (a *App) initUpdates(cx *core.Scope, prefs config.Preferences) {
 	a.update = updateState{
-		offer:     core.NewSignal[*updater.Update](cx, nil),
-		checking:  core.NewSignal(cx, false),
-		upToDate:  core.NewSignal(cx, false),
-		autoCheck: core.NewSignal(cx, !prefs.NoUpdateChecks),
+		offer:         core.NewSignal[*updater.Update](cx, nil),
+		checking:      core.NewSignal(cx, false),
+		upToDate:      core.NewSignal(cx, false),
+		autoCheck:     core.NewSignal(cx, !prefs.NoUpdateChecks),
+		detailOpen:    core.NewSignal(cx, false),
+		notesExpanded: core.NewSignal(cx, false),
+		notesLoading:  core.NewSignal(cx, false),
+		notesMarkdown: core.NewSignal(cx, ""),
+		restartAsk:    core.NewSignal(cx, false),
 	}
 	if !a.updatesSelf(cx) {
 		return
@@ -75,6 +91,9 @@ func (a *App) checkForUpdate(cx *core.Scope, background bool) {
 		switch {
 		case u.Found():
 			a.update.offer.Set(&u)
+			if !background {
+				a.openUpdateDetails(cx)
+			}
 		case background:
 		case u.Err != nil:
 			a.showToast(locales.UpdateCheckFailed(cx))
@@ -110,7 +129,9 @@ func (a *App) downloadUpdate(cx *core.Scope) {
 	updater.Download(cx, *u, func(err error) {
 		if err != nil {
 			a.showToast(locales.UpdateDownloadFailed(cx))
+			return
 		}
+		a.update.restartAsk.Set(true)
 	})
 }
 
@@ -281,4 +302,413 @@ func (a *App) updateWaiting(cx *core.Scope) bool {
 		return true
 	}
 	return false
+}
+
+// updateNotesShown is how many note blocks/list items the details show before Show All.
+const updateNotesShown = 6
+
+// combineUpdateNotesMarkdown joins per-release Markdown newest first, adding a
+// version heading before each section when several releases are included.
+func combineUpdateNotesMarkdown(releases []updater.Release, sections []string) string {
+	var parts []string
+	for i, md := range sections {
+		md = strings.TrimSpace(md)
+		if md == "" {
+			continue
+		}
+		if len(releases) > 1 && i < len(releases) && releases[i].Version != "" {
+			md = "## " + releases[i].Version + "\n\n" + md
+		}
+		parts = append(parts, md)
+	}
+	return strings.Join(parts, "\n\n")
+}
+
+// truncateNotesDocument caps a parsed release notes document at maxItems
+// headings, paragraphs, and list items, dropping any orphan trailing heading.
+func truncateNotesDocument(doc textview.Document, maxItems int) (textview.Document, bool) {
+	if maxItems <= 0 {
+		return doc, false
+	}
+	var kept []textview.Block
+	count := 0
+	for i, blk := range doc.Blocks {
+		if count >= maxItems {
+			return textview.Document{Blocks: kept}, true
+		}
+		if list, ok := blk.(textview.List); ok {
+			rem := maxItems - count
+			if len(list.Items) > rem {
+				short := list
+				short.Items = list.Items[:rem]
+				kept = append(kept, short)
+				return textview.Document{Blocks: kept}, true
+			}
+			kept = append(kept, list)
+			count += len(list.Items)
+			continue
+		}
+		kept = append(kept, blk)
+		count++
+		if _, isHeading := blk.(textview.Heading); isHeading && count == maxItems && i+1 < len(doc.Blocks) {
+			kept = kept[:len(kept)-1]
+			return textview.Document{Blocks: kept}, true
+		}
+	}
+	return doc, false
+}
+
+// loadUpdateNotes reads the notes of the releases since the running one, newest first.
+func (a *App) loadUpdateNotes(cx *core.Scope, u *updater.Update) {
+	if a.update.notesOffer == u {
+		return
+	}
+	a.update.notesOffer = u
+	a.update.notesMarkdown.Set("")
+	releases := u.Releases
+	if len(releases) == 0 {
+		a.update.notesLoading.Set(false)
+		return
+	}
+	a.update.notesLoading.Set(true)
+	sections := make([]string, len(releases))
+	left := len(releases)
+	for i, r := range releases {
+		updater.LoadNotes(cx, r.Notes, func(markdown string, _ error) {
+			sections[i] = markdown
+			if left--; left == 0 && a.update.offer.GetUntracked() == u {
+				a.update.notesLoading.Set(false)
+				a.update.notesMarkdown.Set(combineUpdateNotesMarkdown(releases, sections))
+			}
+		})
+	}
+}
+
+func (a *App) openUpdateDetails(cx *core.Scope) {
+	u := a.update.offer.GetUntracked()
+	if u == nil {
+		return
+	}
+	a.downloadsOpen.Set(false)
+	if a.update.notesOffer != u {
+		a.update.notesExpanded.Set(false)
+	}
+	a.loadUpdateNotes(cx, u)
+	a.update.detailOpen.Set(true)
+}
+
+func (a *App) updateNotesTextViewStyle(part textview.Part) core.Style {
+	p := a.roles()
+	switch part {
+	case textview.PartRoot:
+		return core.Style{
+			FlexGrow:       1,
+			MinWidth:       core.Pt(0),
+			FontSize:       13,
+			LineHeight:     19,
+			Color:          p.Text,
+			Gap:            6,
+			SelectionColor: p.Selection,
+		}
+	case textview.PartHeading:
+		return core.Style{FontWeight: core.FontWeightBold, Color: p.Text, Margin: core.Edges{Top: 4}}
+	case textview.PartHeading1, textview.PartHeading2:
+		return core.Style{FontSize: 13.5, LineHeight: 19, FontWeight: core.FontWeightBold}
+	case textview.PartHeading3, textview.PartHeading4, textview.PartHeading5, textview.PartHeading6:
+		return core.Style{FontSize: 13, LineHeight: 18, FontWeight: core.FontWeightSemibold, Color: p.TextSecondary}
+	case textview.PartList:
+		return core.Style{Gap: 4}
+	default:
+		return a.messageTextViewStyle(part, nil, 0.93)
+	}
+}
+
+// updateDetailsDialog shows what an update brings: the new version first, then its metadata and notes.
+func (a *App) updateDetailsDialog(cx *core.Scope) core.Node {
+	closeDialog := func() { a.update.detailOpen.Set(false) }
+	offer := func() updater.Update {
+		if u := a.update.offer.Get(); u != nil {
+			return *u
+		}
+		return updater.Update{}
+	}
+	type parsedNotes struct {
+		full      textview.Document
+		short     textview.Document
+		truncated bool
+	}
+	notesDoc := core.NewMemoFunc(cx, func() parsedNotes {
+		md := a.update.notesMarkdown.Get()
+		if md == "" {
+			return parsedNotes{}
+		}
+		full := rewriteDocumentLinks(textview.ParseWith(md, textview.Options{NoHTML: true}))
+		short, truncated := truncateNotesDocument(full, updateNotesShown)
+		return parsedNotes{full: full, short: short, truncated: truncated}
+	}, func(a, b parsedNotes) bool { return false })
+
+	metaLine := func() string {
+		u := offer()
+		parts := []string{locales.UpdateDetailsCurrent(cx, crychic.Version)}
+		if u.Size > 0 {
+			parts = append(parts, formatByteSize(u.Size))
+		}
+		if !u.Published.IsZero() {
+			parts = append(parts, locales.DateYearMonthDay(cx, u.Published.Local()))
+		}
+		return strings.Join(parts, " · ")
+	}
+
+	hoveredLink := core.NewSignal(cx, "")
+	notesHighlighter := highlight.New(cx)
+
+	return a.adwPopup(cx, adwPopupSpec{
+		Open: func() bool { return a.update.detailOpen.Get() && a.update.offer.Get() != nil },
+		OnOpenChange: func(open bool, _ base.Reason) {
+			if !open {
+				closeDialog()
+			}
+		},
+		TitleFunc: func() string {
+			if a.updatePhase(cx) == updater.PhaseReady {
+				return locales.UpdateReadyTitle(cx)
+			}
+			return locales.UpdateDetailsTitle(cx)
+		},
+		Width: 440,
+		Body: []core.Node{
+			// Pinned version hero
+			core.View{
+				Style: core.Style{
+					Direction: core.Row, AlignItems: core.AlignCenter, Gap: 14,
+					Padding:    core.Edges{Left: 20, Top: 16, Right: 20, Bottom: 14},
+					FlexShrink: core.NoShrink,
+				},
+				Children: []core.Node{
+					core.SVGView{
+						SVG:   assets.AppLogo(),
+						Style: core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: core.NoShrink},
+					},
+					core.View{
+						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 4},
+						Children: []core.Node{
+							core.Text{
+								ContentFunc:   func() string { return offer().Version },
+								MaxLines:      2,
+								EllipsizeMode: core.EllipsizeTail,
+								Selectable:    core.SelectableOn,
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: 16.5, FontWeight: core.FontWeightBold, Color: a.roles().Text}
+								},
+							},
+							core.Text{
+								ContentFunc: metaLine,
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: 12, Color: a.roles().TextMuted, FontVariant: core.FontTabularNums}
+								},
+							},
+						},
+					},
+				},
+			},
+			// Release notes card (scrollable when expanded)
+			core.Show{
+				When: func() bool { return a.update.notesLoading.Get() || a.update.notesMarkdown.Get() != "" },
+				Then: func(cx *core.Scope) core.Node {
+					return core.View{
+						Style: core.Style{Padding: core.Edges{Left: 20, Right: 20, Bottom: 16}, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
+						Children: []core.Node{
+							core.View{
+								StyleFunc: func() core.Style {
+									p := a.roles()
+									return core.Style{
+										Background:   p.Card,
+										BorderWidth:  1,
+										BorderColor:  p.Border,
+										CornerRadius: 10,
+										Overflow:     core.Hidden,
+										MinHeight:    core.Pt(56),
+									}
+								},
+								Children: []core.Node{
+									core.Show{
+										When: a.update.notesLoading.Get,
+										Then: func(cx *core.Scope) core.Node {
+											return core.View{
+												Style: core.Style{
+													Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+													Gap: 8, MinHeight: core.Pt(56), Padding: edgesXY(14, 12),
+												},
+												Children: []core.Node{
+													nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.roles().TextMuted }},
+													core.Text{
+														ContentFunc: func() string { return locales.ModalLoading(cx) },
+														StyleFunc:   func() core.Style { return core.Style{FontSize: 12.5, Color: a.roles().TextMuted} },
+													},
+												},
+											}
+										},
+										Else: func(cx *core.Scope) core.Node {
+											return core.Scroll{
+												Style: core.Style{MaxHeight: core.Pt(280)},
+												Children: []core.Node{
+													core.View{
+														Style: core.Style{Padding: edgesXY(14, 12), Gap: 8},
+														Children: []core.Node{
+															a.adwLinkContextMenu(cx, textview.TextView{
+																DocumentFunc: func() textview.Document {
+																	pn := notesDoc.Get()
+																	if !a.update.notesExpanded.Get() && pn.truncated {
+																		return pn.short
+																	}
+																	return pn.full
+																},
+																CustomSpan: func(c textview.Custom) core.Span {
+																	return a.linkCustomSpan(cx, c, nil, hoveredLink)
+																},
+																Selectable:        true,
+																OpenLinks:         true,
+																Highlighter:       notesHighlighter,
+																CodeBlockMaxLines: 8,
+																StyleOf:           a.updateNotesTextViewStyle,
+															}, hoveredLink),
+															core.Show{
+																When: func() bool {
+																	return !a.update.notesExpanded.Get() && notesDoc.Get().truncated
+																},
+																Then: func(cx *core.Scope) core.Node {
+																	return core.View{
+																		Style: core.Style{AlignItems: core.AlignStart},
+																		Children: []core.Node{
+																			base.Button{
+																				LabelFunc: func() string { return locales.UpdateShowAll(cx) },
+																				OnPress:   func(core.PressEvent) { a.update.notesExpanded.Set(true) },
+																				StyleFunc: func() core.Style {
+																					return core.Style{
+																						Padding:      edgesXY(0, 2),
+																						CornerRadius: 4,
+																						Cursor:       core.CursorPointer,
+																						FocusVisible: nsui.FocusRing(cx, 2),
+																					}
+																				},
+																				Children: []core.Node{
+																					core.Text{
+																						ContentFunc: func() string { return locales.UpdateShowAll(cx) },
+																						StyleFunc: func() core.Style {
+																							return core.Style{
+																								FontSize:   12.5,
+																								FontWeight: core.FontWeightSemibold,
+																								Color:      a.roles().Accent,
+																								Hover:      &core.Style{TextDecoration: core.TextDecorationUnderline},
+																							}
+																						},
+																					},
+																				},
+																			},
+																		},
+																	}
+																},
+															},
+														},
+													},
+												},
+											}
+										},
+									},
+								},
+							},
+						},
+					}
+				},
+			},
+		},
+		Footer: []core.Node{
+			a.adwCompactButton(cx, func() string { return locales.UpdateLater(cx) }, adwButtonRegular, closeDialog),
+			core.Show{
+				When: func() bool {
+					p := a.updatePhase(cx)
+					return p == updater.PhaseReady || p == updater.PhaseInstalling
+				},
+				Then: func(cx *core.Scope) core.Node {
+					return a.adwCompactButtonBusy(cx, func() string { return locales.UpdateRestartNow(cx) }, adwButtonSuggested,
+						func() bool { return a.updatePhase(cx) == updater.PhaseInstalling },
+						func() bool { return a.updatePhase(cx) == updater.PhaseInstalling },
+						func() {
+							closeDialog()
+							a.restartToUpdate(cx)
+						})
+				},
+				Else: func(cx *core.Scope) core.Node {
+					return a.adwCompactButtonBusy(cx, func() string { return locales.UpdateDownload(cx) }, adwButtonSuggested,
+						func() bool {
+							if a.updatePhase(cx) == updater.PhaseDownloading {
+								return true
+							}
+							u := offer()
+							return u.Size <= 0 && u.Page == ""
+						},
+						func() bool { return a.updatePhase(cx) == updater.PhaseDownloading },
+						func() {
+							u := a.update.offer.GetUntracked()
+							if u == nil {
+								return
+							}
+							closeDialog()
+							if u.Size > 0 {
+								a.downloadUpdate(cx)
+								a.downloadsOpen.Set(true)
+							} else if u.Page != "" {
+								cx.OpenURL(u.Page, nil)
+							}
+						})
+				},
+			},
+		},
+	})
+}
+
+// installUpdateOnQuit leaves the downloaded update to install as Crychic quits.
+func (a *App) installUpdateOnQuit(cx *core.Scope) {
+	a.update.restartAsk.Set(false)
+	updater.InstallOnQuit(cx)
+}
+
+func (a *App) restartToUpdate(cx *core.Scope) {
+	a.update.restartAsk.Set(false)
+	updater.Install(cx, func(err error) {
+		if err != nil {
+			a.showToast(locales.UpdateInstallFailed(cx))
+		}
+	})
+}
+
+// updateRestartDialog asks to restart once the update downloaded; a call in progress defers it until it ends.
+func (a *App) updateRestartDialog(cx *core.Scope) core.Node {
+	return a.adwPopup(cx, adwPopupSpec{
+		Open: func() bool { return a.update.restartAsk.Get() && !a.activeCall.Get().Active() },
+		OnOpenChange: func(open bool, _ base.Reason) {
+			if !open {
+				a.installUpdateOnQuit(cx)
+			}
+		},
+		TitleFunc: func() string { return locales.UpdateReadyTitle(cx) },
+		Width:     380,
+		Body: []core.Node{
+			core.View{
+				Style: core.Style{Padding: core.All(16)},
+				Children: []core.Node{
+					core.Text{
+						ContentFunc: func() string {
+							return locales.UpdateReadyBody(cx, updater.Status(cx).Available.Version)
+						},
+						StyleFunc: func() core.Style { return core.Style{FontSize: 13.5, Color: a.roles().Text} },
+					},
+				},
+			},
+		},
+		Footer: []core.Node{
+			a.adwCompactButton(cx, func() string { return locales.UpdateInstallOnQuit(cx) }, adwButtonRegular, func() { a.installUpdateOnQuit(cx) }),
+			a.adwCompactButton(cx, func() string { return locales.UpdateRestartNow(cx) }, adwButtonSuggested, func() { a.restartToUpdate(cx) }),
+		},
+	})
 }

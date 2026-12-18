@@ -147,7 +147,13 @@ func (s *settingsState) updateChannelGroup(cx *core.Scope) core.Node {
 					})
 				},
 			},
-			func() { a.checkForUpdate(cx, false) },
+			func() {
+				if a.update.offer.GetUntracked() != nil {
+					a.openUpdateDetails(cx)
+					return
+				}
+				a.checkForUpdate(cx, false)
+			},
 		), "settings-update-check"),
 	)
 }

@@ -2661,3 +2661,7 @@ updateRowAvailable: "{size} · 有可用更新"
 updateDownload: 下载
 updateInstalling: 正在安装…
 updateReadyRow: 已下载 · 重启后完成更新
+updateDetailsTitle: 有可用更新
+updateDetailsCurrent: "当前 {current}"
+updateLater: 稍后
+updateShowAll: 显示全部
