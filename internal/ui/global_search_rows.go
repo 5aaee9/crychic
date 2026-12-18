@@ -349,7 +349,7 @@ func paletteRows(in paletteInput) []paletteRow {
 
 	case paletteRooms:
 		addTargetRoom()
-		matched := in.rooms
+		var matched []state.Room
 		if in.text != "" {
 			matched = matchRooms(slices.Clone(in.rooms), in.text)
 		} else {
