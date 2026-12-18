@@ -1018,6 +1018,8 @@ func TestPseudoLocaleCoversInvitesAndNotificationSettings(t *testing.T) {
 		// Log level names match the --log-level values and stay untranslated.
 		"trace": true, "debug": true, "info": true, "warn": true, "error": true,
 	}
+	// The version is data: development builds show VERSION's "canary".
+	fixture[crychic.Version] = true
 	if crychic.Commit != "" {
 		fixture[crychic.Commit] = true
 	}

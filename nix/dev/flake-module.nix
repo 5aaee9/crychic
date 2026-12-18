@@ -35,6 +35,7 @@
       };
 
       checks = {
+        versions = pkgs.callPackage ./version-check.nix { };
         # internal/spec/*_gen.go must match what the locked spec inputs generate.
         spec-generated =
           pkgs.runCommand "crychic-spec-generated-check"

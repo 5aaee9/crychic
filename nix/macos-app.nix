@@ -17,7 +17,8 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
   ];
 
   infoPlist = pkgsBuildBuild.replaceVars ../assets/contrib/macos/Info.plist.in {
-    inherit (finalAttrs.passthru.unwrapped) appID version;
+    inherit (finalAttrs.passthru.unwrapped) appID;
+    inherit (finalAttrs.passthru.unwrapped.versionInfo) shortVersion buildNumber;
     inherit (finalAttrs.passthru) developmentRegion;
     localizations = finalAttrs.passthru.localizationsPlist;
   };

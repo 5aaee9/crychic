@@ -6,8 +6,8 @@
 	<key>CFBundleIdentifier</key><string>@appID@</string>
 	<key>CFBundleName</key><string>Crychic</string>
 	<key>CFBundlePackageType</key><string>APPL</string>
-	<key>CFBundleShortVersionString</key><string>@version@</string>
-	<key>CFBundleVersion</key><string>@version@</string>
+	<key>CFBundleShortVersionString</key><string>@shortVersion@</string>
+	<key>CFBundleVersion</key><string>@buildNumber@</string>
 	<key>CFBundleDevelopmentRegion</key><string>@developmentRegion@</string>
 	<key>CFBundleLocalizations</key>
 	<array>

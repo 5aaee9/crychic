@@ -27,13 +27,13 @@
               ./unwrapped.nix
               {
                 forDistribution = true;
-                commit = self.shortRev or self.dirtyShortRev or "";
+                inherit (self) sourceInfo;
               }
           );
 
       packages = {
         crychic-unwrapped = pkgs.callPackage ./unwrapped.nix {
-          commit = self.shortRev or self.dirtyShortRev or "";
+          inherit (self) sourceInfo;
         };
         crychic = pkgs.callPackage ./package.nix { inherit (config.packages) crychic-unwrapped; };
         crychic-pkgbuild = pkgs.callPackage ./arch-pkgbuild.nix {

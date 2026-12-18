@@ -4,6 +4,7 @@
 package crychic
 
 import (
+	"cmp"
 	_ "embed"
 	"runtime/debug"
 	"strings"
@@ -23,8 +24,11 @@ var rawLicense string
 //go:embed go.mod
 var GoMod string
 
-// Version is the application version loaded from VERSION.
-var Version = strings.TrimSpace(rawVersion)
+// buildVersion is the version Nix derives from VERSION and the commit.
+var buildVersion string
+
+// Version is the application version: the linked-in one, else VERSION.
+var Version = cmp.Or(buildVersion, strings.TrimSpace(rawVersion))
 
 // License is the full AGPL-3.0-or-later license text loaded from LICENSE.
 var License = strings.TrimSpace(rawLicense)

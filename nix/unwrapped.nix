@@ -7,7 +7,8 @@
   libglycin,
   # Release build: no store references, runs outside Nix.
   forDistribution ? false,
-  commit ? "",
+  # The flake's Git metadata: lastModifiedDate, shortRev, dirtyShortRev.
+  sourceInfo ? { },
 }:
 
 # CGO is off, so Go cross-compiles without a C toolchain.
@@ -17,7 +18,7 @@
 })
   (finalAttrs: {
     pname = "crychic-unwrapped";
-    version = lib.trim (builtins.readFile ../VERSION);
+    inherit (finalAttrs.passthru.versionInfo) version;
 
     __structuredAttrs = true;
 
@@ -40,6 +41,11 @@
     };
 
     vendorHash = "sha256-DfiXJERv/2h95GoLxFeeRLOAUsKh/wE3hdAYpLGgJkY=";
+    # Named after go.sum, not the version, which changes every commit: a changed
+    # go.sum refetches and fails on a stale vendorHash instead of reusing old modules.
+    overrideModAttrs = _: {
+      name = "crychic-go-modules-${builtins.substring 0 12 (builtins.hashFile "sha256" ../go.sum)}";
+    };
 
     subPackages = [ "cmd/crychic" ];
     # Tests cover internal/... and run once in checks.go instead of per target.
@@ -55,11 +61,14 @@
       "-X github.com/nsgo-dev/nsgo/core.appName=Crychic"
       "-X github.com/nsgo-dev/nsgo/core.appID=${finalAttrs.passthru.appID}"
       "-X github.com/nsgo-dev/nsgo/core.appVersion=${finalAttrs.version}"
-      "-X github.com/nsgo-dev/nsgo/core.appBuild=${finalAttrs.version}"
+      "-X github.com/nsgo-dev/nsgo/core.appBuild=${finalAttrs.passthru.versionInfo.buildNumber}"
       "-X github.com/nsgo-dev/nsgo/core.appRelease=1"
+      "-X crychic.buildVersion=${finalAttrs.version}"
       "-X github.com/nsgo-dev/nsgo/internal/backend.singleInstance=strict"
     ]
-    ++ lib.optionals (commit != "") [ "-X crychic.buildCommit=${commit}" ]
+    ++ lib.optionals (sourceInfo ? shortRev || sourceInfo ? dirtyShortRev) [
+      "-X crychic.buildCommit=${sourceInfo.shortRev or sourceInfo.dirtyShortRev}"
+    ]
     # Release builds run with the system's glycin, whose version this one is not.
     ++ lib.optionals (!forDistribution && stdenvNoCC.hostPlatform.isLinux) [
       "-X crychic/internal/applog.glycinVersion=${libglycin.version}"
@@ -124,6 +133,11 @@
     allowedReferences = if forDistribution then [ ] else null;
 
     passthru = {
+      versionInfo = import ./version.nix {
+        version = lib.trim (builtins.readFile ../VERSION);
+        lastModifiedDate = sourceInfo.lastModifiedDate or null;
+        shortRev = sourceInfo.shortRev or null;
+      };
       appID = "crychic.moe";
 
       # The pinned nsgo for the build platform. It depends only on the vendored
@@ -179,9 +193,7 @@
             ];
             rc = pkgsBuildBuild.replaceVars ../assets/contrib/windows/crychic.rc.in {
               inherit (finalAttrs) version;
-              versionParts = lib.concatStringsSep "," (
-                lib.take 4 (lib.splitVersion finalAttrs.version ++ lib.replicate 4 "0")
-              );
+              versionParts = finalAttrs.passthru.versionInfo.windowsVersion;
             };
           }
           ''

@@ -33,7 +33,7 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
     (cd $root && find usr -type f -exec md5sum {} + | sort -k 2 > DEBIAN/md5sums)
     # Debian and Go name these architectures alike.
     substitute ${../assets/contrib/debian/control.in} $root/DEBIAN/control \
-      --subst-var-by version ${finalAttrs.version} \
+      --subst-var-by version ${finalAttrs.passthru.unwrapped.versionInfo.debianVersion} \
       --subst-var-by architecture ${stdenvNoCC.hostPlatform.go.GOARCH} \
       --subst-var-by installedSize $(du -sk --exclude=DEBIAN $root | cut -f1) \
       --subst-var-by description "${finalAttrs.passthru.unwrapped.meta.description}"

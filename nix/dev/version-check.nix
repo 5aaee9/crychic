@@ -1,0 +1,59 @@
+{
+  lib,
+  runCommand,
+  dpkg,
+}:
+let
+  parse =
+    version: lastModifiedDate:
+    import ../version.nix {
+      inherit version lastModifiedDate;
+      shortRev = "3fb3e75";
+    };
+  # Channels interleave: only the commit time orders builds.
+  ordered = [
+    (parse "0.2.0" "20261231235959")
+    (parse "canary" "20270101000000")
+    (parse "0.3.0-beta.1" "20270105093005")
+    (parse "canary" "20270105093006")
+    (parse "0.2.1" "20270210000000")
+    (parse "0.3.0" "20271218143005")
+  ];
+  invalid = [
+    "0.1.0-canary.1"
+    "v0.1.0"
+    "0.1"
+    "01.0.0"
+    "0.1.0-beta.0"
+    "0.1.0-rc.1"
+    "Canary"
+    ""
+  ];
+  # CFBundleVersion and CFBundleShortVersionString: one to three integers, which macOS compares.
+  appleVersion = v: builtins.match "[0-9]+([.][0-9]+){0,2}" v != null;
+  windowsParts = v: map lib.toInt (lib.splitString "," v.windowsVersion);
+  compare =
+    a: b:
+    assert builtins.compareVersions a.buildNumber b.buildNumber < 0;
+    assert lib.versionOlder (lib.replaceStrings [ "," ] [ "." ] a.windowsVersion) (
+      lib.replaceStrings [ "," ] [ "." ] b.windowsVersion
+    );
+    "dpkg --compare-versions ${a.debianVersion} lt ${b.debianVersion}\n";
+  canary = lib.elemAt ordered 1;
+  beta = lib.elemAt ordered 2;
+  dirty = import ../version.nix { version = "0.3.0"; };
+in
+assert lib.all (v: !(builtins.tryEval (parse v "20270101000000")).success) invalid;
+assert canary.version == "canary-20270101.000000-3fb3e75" && canary.buildNumber == "2027.101.0";
+assert beta.buildNumber == "2027.105.93005" && beta.windowsVersion == "2027,105,930,5";
+assert beta.channel == "beta" && beta.shortVersion == "0.3.0";
+assert lib.all (v: lib.all (n: n <= 65535) (windowsParts v)) ordered;
+assert lib.all (v: appleVersion v.buildNumber && appleVersion v.shortVersion) (
+  ordered ++ [ dirty ]
+);
+assert dirty.development && dirty.buildNumber == "0" && !(lib.last ordered).development;
+runCommand "crychic-version-check" { nativeBuildInputs = [ dpkg ]; } (
+  lib.concatMapStrings (v: "dpkg --validate-version ${v.debianVersion}\n") (ordered ++ [ dirty ])
+  + lib.concatStrings (lib.zipListsWith compare ordered (builtins.tail ordered))
+  + "touch $out"
+)

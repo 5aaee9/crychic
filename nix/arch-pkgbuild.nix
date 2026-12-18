@@ -41,7 +41,7 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
   '';
 
   passthru = {
-    pkgver = lib.replaceStrings [ "-" "+" ] [ "_" "_" ] finalAttrs.version;
+    pkgver = crychic-unwrapped.versionInfo.archVersion;
 
     depends = [
       "cairo"
