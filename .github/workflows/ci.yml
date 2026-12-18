@@ -26,12 +26,7 @@ jobs:
         with:
           name: crychic
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      - run: |
-          checks_raw=$(nix eval --raw .#checks.x86_64-linux --apply 'attrs: builtins.concatStringsSep "\n" (map (n: ".#checks.x86_64-linux.${n}") (builtins.attrNames attrs))')
-          test -n "$checks_raw"
-          mapfile -t checks <<< "$checks_raw"
-          nix build --print-build-logs --no-link "${checks[@]}"
-          nix flake check --no-build
+      - run: nix flake check --print-build-logs
 
   build:
     if: github.event_name == 'pull_request'
