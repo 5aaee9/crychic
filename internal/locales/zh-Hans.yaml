@@ -2050,6 +2050,8 @@ editorBrushSmall: 细画笔
 editorBrushMedium: 中等画笔
 editorBrushLarge: 粗画笔
 editorToolDraw: 涂鸦
+editorToolBlur: 模糊
+editorToolMosaic: 马赛克
 editorToolCrop: 裁剪
 editorRotateLeft: 向左旋转
 editorRotateRight: 向右旋转

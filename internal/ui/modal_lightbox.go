@@ -10,6 +10,7 @@ import (
 	"crychic/internal/state"
 	"fmt"
 	"image"
+	"image/color"
 	"math"
 	"os"
 	"path/filepath"
@@ -83,6 +84,8 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		pinchStartY     core.Points
 		editImg         *image.RGBA
 		undoStack       []*image.RGBA
+		strokeSrc       *image.RGBA
+		mosaicCache     map[image.Point]color.RGBA
 		drawPrevX       int
 		drawPrevY       int
 		drawHasPrev     bool
@@ -98,6 +101,8 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		cropRectStage.Set(core.Bounds{})
 		editImg = nil
 		undoStack = nil
+		strokeSrc = nil
+		mosaicCache = nil
 		undoCount.Set(0)
 		drawHasPrev = false
 	}
@@ -1155,6 +1160,24 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 					}
 				},
 			},
+			// Cancel / Done actions in edit mode (sits in the title bar to the left of Close)
+			core.Show{
+				When: editing.Get,
+				Then: func(cx *core.Scope) core.Node {
+					return core.View{
+						Style: core.Style{
+							Direction:  core.Row,
+							AlignItems: core.AlignCenter,
+							Gap:        6,
+							Margin:     core.Edges{Left: 6},
+						},
+						Children: []core.Node{
+							a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, resetEditor),
+							a.adwCompactButton(cx, func() string { return locales.EditorDone(cx) }, adwButtonSuggested, saveEditedImage),
+						},
+					}
+				},
+			},
 		},
 		Body: []core.Node{
 			// Image Editor Toolbar (visible when editing: Draw, Crop, Rotate, Colors, Undo, Cancel, Done)
@@ -1279,7 +1302,9 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 							LabelFunc: func() string { return lblFn(cx) },
 							Tooltip:   a.tooltipFunc(func() string { return lblFn(cx) }),
 							OnPress: func(core.PressEvent) {
-								activeTool.Set(editorToolDraw)
+								if t := activeTool.Get(); t != editorToolDraw && t != editorToolBlur && t != editorToolMosaic {
+									activeTool.Set(editorToolDraw)
+								}
 								brushIdx.Set(idx)
 							},
 							StyleFunc: func() core.Style {
@@ -1319,78 +1344,87 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 						StyleFunc: func() core.Style {
 							p := a.roles()
 							return core.Style{
-								Direction:      core.Row,
-								Wrap:           core.Wrap,
-								AlignItems:     core.AlignCenter,
-								JustifyContent: core.JustifySpaceBetween,
-								Padding:        edgesXY(12, 8),
-								Gap:            8,
-								Background:     p.Sidebar,
-								Borders:        core.Edges{Bottom: 1},
-								BorderColor:    p.Hairline,
+								Direction:   core.Row,
+								Wrap:        core.Wrap,
+								AlignItems:  core.AlignCenter,
+								Padding:     edgesXY(12, 8),
+								Gap:         6,
+								Background:  p.Sidebar,
+								Borders:     core.Edges{Bottom: 1},
+								BorderColor: p.Hairline,
 							}
 						},
 						Children: []core.Node{
-							core.View{
-								Style: core.Style{
-									Direction:  core.Row,
-									Wrap:       core.Wrap,
-									AlignItems: core.AlignCenter,
-									Gap:        6,
-								},
-								Children: []core.Node{
-									toolBtn(lucide.Pencil, func() string { return locales.EditorToolDraw(cx) }, func() bool { return activeTool.Get() == editorToolDraw }, func() {
-										activeTool.Set(editorToolDraw)
-										cropActive.Set(false)
-										cropRectStage.Set(core.Bounds{})
-									}),
-									toolBtn(lucide.Crop, func() string { return locales.EditorToolCrop(cx) }, func() bool { return activeTool.Get() == editorToolCrop }, func() {
-										activeTool.Set(editorToolCrop)
-									}),
-									a.adwIconButtonFunc(cx, lucide.RotateCcw, func() string { return locales.EditorRotateLeft(cx) }, nil, func() { doRotate(false) }),
-									a.adwIconButtonFunc(cx, lucide.RotateCw, func() string { return locales.EditorRotateRight(cx) }, nil, func() { doRotate(true) }),
-									core.Show{
-										When: func() bool { return undoCount.Get() > 0 },
-										Then: func(cx *core.Scope) core.Node {
-											return a.adwIconButtonFunc(cx, lucide.Undo2, func() string { return locales.EditorUndo(cx) }, nil, doUndo)
-										},
-									},
-									core.Show{
-										When: func() bool { return activeTool.Get() == editorToolDraw },
-										Then: func(*core.Scope) core.Node {
-											return core.View{
-												Style: core.Style{
-													Direction:  core.Row,
-													AlignItems: core.AlignCenter,
-													Gap:        6,
-													Margin:     core.Edges{Left: 6},
-												},
-												Children: append(swatches, brushBtns...),
-											}
-										},
-									},
-									core.Show{
-										When: func() bool { return activeTool.Get() == editorToolCrop && cropActive.Get() },
-										Then: func(cx *core.Scope) core.Node {
-											return core.View{
-												Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Margin: core.Edges{Left: 6}},
-												Children: []core.Node{
-													a.adwCompactButton(cx, func() string { return locales.EditorApplyCrop(cx) }, adwButtonSuggested, doApplyCrop),
-													a.adwCompactButton(cx, func() string { return locales.CommonClear(cx) }, adwButtonRegular, func() {
-														cropActive.Set(false)
-														cropRectStage.Set(core.Bounds{})
-													}),
-												},
-											}
-										},
-									},
+							toolBtn(lucide.Pencil, func() string { return locales.EditorToolDraw(cx) }, func() bool { return activeTool.Get() == editorToolDraw }, func() {
+								activeTool.Set(editorToolDraw)
+								cropActive.Set(false)
+								cropRectStage.Set(core.Bounds{})
+							}),
+							toolBtn(lucide.Droplet, func() string { return locales.EditorToolBlur(cx) }, func() bool { return activeTool.Get() == editorToolBlur }, func() {
+								activeTool.Set(editorToolBlur)
+								cropActive.Set(false)
+								cropRectStage.Set(core.Bounds{})
+							}),
+							toolBtn(lucide.Grid3x3, func() string { return locales.EditorToolMosaic(cx) }, func() bool { return activeTool.Get() == editorToolMosaic }, func() {
+								activeTool.Set(editorToolMosaic)
+								cropActive.Set(false)
+								cropRectStage.Set(core.Bounds{})
+							}),
+							toolBtn(lucide.Crop, func() string { return locales.EditorToolCrop(cx) }, func() bool { return activeTool.Get() == editorToolCrop }, func() {
+								activeTool.Set(editorToolCrop)
+							}),
+							a.adwIconButtonFunc(cx, lucide.RotateCcw, func() string { return locales.EditorRotateLeft(cx) }, nil, func() { doRotate(false) }),
+							a.adwIconButtonFunc(cx, lucide.RotateCw, func() string { return locales.EditorRotateRight(cx) }, nil, func() { doRotate(true) }),
+							core.Show{
+								When: func() bool { return undoCount.Get() > 0 },
+								Then: func(cx *core.Scope) core.Node {
+									return a.adwIconButtonFunc(cx, lucide.Undo2, func() string { return locales.EditorUndo(cx) }, nil, doUndo)
 								},
 							},
-							core.View{
-								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
-								Children: []core.Node{
-									a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, resetEditor),
-									a.adwCompactButton(cx, func() string { return locales.EditorDone(cx) }, adwButtonSuggested, saveEditedImage),
+							core.Show{
+								When: func() bool { return activeTool.Get() == editorToolDraw },
+								Then: func(*core.Scope) core.Node {
+									return core.View{
+										Style: core.Style{
+											Direction:  core.Row,
+											AlignItems: core.AlignCenter,
+											Gap:        6,
+											Margin:     core.Edges{Left: 6},
+										},
+										Children: swatches,
+									}
+								},
+							},
+							core.Show{
+								When: func() bool {
+									t := activeTool.Get()
+									return t == editorToolDraw || t == editorToolBlur || t == editorToolMosaic
+								},
+								Then: func(*core.Scope) core.Node {
+									return core.View{
+										Style: core.Style{
+											Direction:  core.Row,
+											AlignItems: core.AlignCenter,
+											Gap:        6,
+											Margin:     core.Edges{Left: 6},
+										},
+										Children: brushBtns,
+									}
+								},
+							},
+							core.Show{
+								When: func() bool { return activeTool.Get() == editorToolCrop && cropActive.Get() },
+								Then: func(cx *core.Scope) core.Node {
+									return core.View{
+										Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Margin: core.Edges{Left: 6}},
+										Children: []core.Node{
+											a.adwCompactButton(cx, func() string { return locales.EditorApplyCrop(cx) }, adwButtonSuggested, doApplyCrop),
+											a.adwCompactButton(cx, func() string { return locales.CommonClear(cx) }, adwButtonRegular, func() {
+												cropActive.Set(false)
+												cropRectStage.Set(core.Bounds{})
+											}),
+										},
+									}
 								},
 							},
 						},
@@ -1459,29 +1493,54 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 												return
 											}
 											switch activeTool.Get() {
-											case editorToolDraw:
+											case editorToolDraw, editorToolBlur, editorToolMosaic:
+												tool := activeTool.Get()
 												px, py := stagePointToImagePixel(ux, uy, rx, ry, rw, rh, b.Dx(), b.Dy())
 												col := editorColorSwatches[colorIdx.Get()].RGBA
 												rad := brushRadiusForImage(editImg)
+												applyStroke := func(x0, y0, x1, y1 int) {
+													switch tool {
+													case editorToolDraw:
+														drawBrushSegment(editImg, x0, y0, x1, y1, col, rad)
+													case editorToolBlur:
+														effRad := max(6, rad*3)
+														blurK := min(28, max(3, effRad/2))
+														drawBlurSegment(editImg, strokeSrc, x0, y0, x1, y1, effRad, blurK)
+													case editorToolMosaic:
+														effRad := max(6, rad*3)
+														blockSize := max(4, effRad/2)
+														drawMosaicSegment(editImg, strokeSrc, x0, y0, x1, y1, effRad, blockSize, mosaicCache)
+													}
+												}
 												switch ev.Phase {
 												case core.GestureBegan:
 													pushUndo()
-													drawBrushSegment(editImg, px, py, px, py, col, rad)
+													if len(undoStack) > 0 {
+														strokeSrc = undoStack[len(undoStack)-1]
+													}
+													if tool == editorToolMosaic {
+														mosaicCache = make(map[image.Point]color.RGBA)
+													} else {
+														mosaicCache = nil
+													}
+													applyStroke(px, py, px, py)
 													drawPrevX, drawPrevY, drawHasPrev = px, py, true
 													editVer.Update(func(v uint64) uint64 { return v + 1 })
 												case core.GestureChanged:
 													if !drawHasPrev {
 														drawPrevX, drawPrevY, drawHasPrev = px, py, true
 													}
-													drawBrushSegment(editImg, drawPrevX, drawPrevY, px, py, col, rad)
+													applyStroke(drawPrevX, drawPrevY, px, py)
 													drawPrevX, drawPrevY = px, py
 													editVer.Update(func(v uint64) uint64 { return v + 1 })
 												case core.GestureEnded:
 													if drawHasPrev {
-														drawBrushSegment(editImg, drawPrevX, drawPrevY, px, py, col, rad)
+														applyStroke(drawPrevX, drawPrevY, px, py)
 														editVer.Update(func(v uint64) uint64 { return v + 1 })
 													}
 													drawHasPrev = false
+													strokeSrc = nil
+													mosaicCache = nil
 												}
 											case editorToolCrop:
 												clampPt := func(x, y float32) core.Point {

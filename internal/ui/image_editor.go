@@ -17,6 +17,8 @@ type editorTool uint8
 const (
 	editorToolNone editorTool = iota
 	editorToolDraw
+	editorToolBlur
+	editorToolMosaic
 	editorToolCrop
 )
 
@@ -150,6 +152,219 @@ func drawBrushSegment(img *image.RGBA, x0, y0, x1, y1 int, col color.RGBA, radiu
 		px := int(math.Round(float64(x0) + dx*t))
 		py := int(math.Round(float64(y0) + dy*t))
 		stampDisc(img, px, py, col, radius)
+	}
+}
+
+func distSqToSegment(px, py, x0, y0, x1, y1 int) float64 {
+	dx := float64(x1 - x0)
+	dy := float64(y1 - y0)
+	l2 := dx*dx + dy*dy
+	if l2 == 0 {
+		ex := float64(px - x0)
+		ey := float64(py - y0)
+		return ex*ex + ey*ey
+	}
+	t := ((float64(px-x0) * dx) + (float64(py-y0) * dy)) / l2
+	if t < 0 {
+		t = 0
+	} else if t > 1 {
+		t = 1
+	}
+	cx := float64(x0) + t*dx
+	cy := float64(y0) + t*dy
+	ex := float64(px) - cx
+	ey := float64(py) - cy
+	return ex*ex + ey*ey
+}
+
+// boxBlurRGBA applies a fast separable O(W*H) box blur of half-width k to src.
+func boxBlurRGBA(src *image.RGBA, k int) *image.RGBA {
+	if src == nil {
+		return image.NewRGBA(image.Rectangle{})
+	}
+	b := src.Bounds()
+	w, h := b.Dx(), b.Dy()
+	if w <= 0 || h <= 0 || k < 1 {
+		dst := image.NewRGBA(image.Rect(0, 0, max(w, 0), max(h, 0)))
+		draw.Draw(dst, dst.Bounds(), src, b.Min, draw.Src)
+		return dst
+	}
+	tmp := image.NewRGBA(image.Rect(0, 0, w, h))
+	dst := image.NewRGBA(image.Rect(0, 0, w, h))
+	diam := 2*k + 1
+
+	// Horizontal pass: src -> tmp.
+	for y := 0; y < h; y++ {
+		var sr, sg, sb, sa int
+		for dx := -k; dx <= k; dx++ {
+			sx := min(max(dx, 0), w-1)
+			o := src.PixOffset(b.Min.X+sx, b.Min.Y+y)
+			sr += int(src.Pix[o])
+			sg += int(src.Pix[o+1])
+			sb += int(src.Pix[o+2])
+			sa += int(src.Pix[o+3])
+		}
+		for x := 0; x < w; x++ {
+			do := tmp.PixOffset(x, y)
+			tmp.Pix[do] = uint8(sr / diam)
+			tmp.Pix[do+1] = uint8(sg / diam)
+			tmp.Pix[do+2] = uint8(sb / diam)
+			tmp.Pix[do+3] = uint8(sa / diam)
+
+			addX := min(x+k+1, w-1)
+			remX := max(x-k, 0)
+			ao := src.PixOffset(b.Min.X+addX, b.Min.Y+y)
+			ro := src.PixOffset(b.Min.X+remX, b.Min.Y+y)
+			sr += int(src.Pix[ao]) - int(src.Pix[ro])
+			sg += int(src.Pix[ao+1]) - int(src.Pix[ro+1])
+			sb += int(src.Pix[ao+2]) - int(src.Pix[ro+2])
+			sa += int(src.Pix[ao+3]) - int(src.Pix[ro+3])
+		}
+	}
+
+	// Vertical pass: tmp -> dst.
+	for x := 0; x < w; x++ {
+		var sr, sg, sb, sa int
+		for dy := -k; dy <= k; dy++ {
+			sy := min(max(dy, 0), h-1)
+			o := tmp.PixOffset(x, sy)
+			sr += int(tmp.Pix[o])
+			sg += int(tmp.Pix[o+1])
+			sb += int(tmp.Pix[o+2])
+			sa += int(tmp.Pix[o+3])
+		}
+		for y := 0; y < h; y++ {
+			do := dst.PixOffset(x, y)
+			dst.Pix[do] = uint8(sr / diam)
+			dst.Pix[do+1] = uint8(sg / diam)
+			dst.Pix[do+2] = uint8(sb / diam)
+			dst.Pix[do+3] = uint8(sa / diam)
+
+			addY := min(y+k+1, h-1)
+			remY := max(y-k, 0)
+			ao := tmp.PixOffset(x, addY)
+			ro := tmp.PixOffset(x, remY)
+			sr += int(tmp.Pix[ao]) - int(tmp.Pix[ro])
+			sg += int(tmp.Pix[ao+1]) - int(tmp.Pix[ro+1])
+			sb += int(tmp.Pix[ao+2]) - int(tmp.Pix[ro+2])
+			sa += int(tmp.Pix[ao+3]) - int(tmp.Pix[ro+3])
+		}
+	}
+	return dst
+}
+
+// drawBlurSegment blurs pixels from src along the capsule (x0,y0)-(x1,y1) of
+// the given brush radius and writes them into dst.
+func drawBlurSegment(dst, src *image.RGBA, x0, y0, x1, y1, radius, blurRadius int) {
+	if dst == nil {
+		return
+	}
+	if src == nil {
+		src = dst
+	}
+	if radius < 1 {
+		radius = 1
+	}
+	if blurRadius < 2 {
+		blurRadius = 2
+	}
+	b := dst.Bounds()
+	minX := max(b.Min.X, min(x0, x1)-radius)
+	maxX := min(b.Max.X-1, max(x0, x1)+radius)
+	minY := max(b.Min.Y, min(y0, y1)-radius)
+	maxY := min(b.Max.Y-1, max(y0, y1)+radius)
+	if minX > maxX || minY > maxY {
+		return
+	}
+	margin := blurRadius * 2
+	workRect := image.Rect(
+		max(b.Min.X, minX-margin),
+		max(b.Min.Y, minY-margin),
+		min(b.Max.X, maxX+1+margin),
+		min(b.Max.Y, maxY+1+margin),
+	)
+	region := image.NewRGBA(image.Rect(0, 0, workRect.Dx(), workRect.Dy()))
+	draw.Draw(region, region.Bounds(), src, workRect.Min, draw.Src)
+	// Two box-blur passes approximate a smooth Gaussian blur while staying O(W*H).
+	blurred := boxBlurRGBA(boxBlurRGBA(region, blurRadius), blurRadius)
+
+	r2 := float64(radius * radius)
+	for y := minY; y <= maxY; y++ {
+		for x := minX; x <= maxX; x++ {
+			if distSqToSegment(x, y, x0, y0, x1, y1) <= r2 {
+				so := blurred.PixOffset(x-workRect.Min.X, y-workRect.Min.Y)
+				do := dst.PixOffset(x, y)
+				copy(dst.Pix[do:do+4], blurred.Pix[so:so+4])
+			}
+		}
+	}
+}
+
+// drawMosaicSegment pixelates pixels from src along the capsule (x0,y0)-(x1,y1)
+// onto a fixed blockSize grid and writes them into dst.
+func drawMosaicSegment(dst, src *image.RGBA, x0, y0, x1, y1, radius, blockSize int, cache map[image.Point]color.RGBA) {
+	if dst == nil {
+		return
+	}
+	if src == nil {
+		src = dst
+	}
+	if radius < 1 {
+		radius = 1
+	}
+	if blockSize < 2 {
+		blockSize = 2
+	}
+	b := dst.Bounds()
+	minX := max(b.Min.X, min(x0, x1)-radius)
+	maxX := min(b.Max.X-1, max(x0, x1)+radius)
+	minY := max(b.Min.Y, min(y0, y1)-radius)
+	maxY := min(b.Max.Y-1, max(y0, y1)+radius)
+	if minX > maxX || minY > maxY {
+		return
+	}
+	r2 := float64(radius * radius)
+	for y := minY; y <= maxY; y++ {
+		for x := minX; x <= maxX; x++ {
+			if distSqToSegment(x, y, x0, y0, x1, y1) > r2 {
+				continue
+			}
+			cell := image.Point{X: (x - b.Min.X) / blockSize, Y: (y - b.Min.Y) / blockSize}
+			col, ok := cache[cell]
+			if !ok {
+				cx0 := b.Min.X + cell.X*blockSize
+				cy0 := b.Min.Y + cell.Y*blockSize
+				cx1 := min(b.Max.X, cx0+blockSize)
+				cy1 := min(b.Max.Y, cy0+blockSize)
+				var sr, sg, sb, sa, n int
+				for cy := cy0; cy < cy1; cy++ {
+					for cx := cx0; cx < cx1; cx++ {
+						o := src.PixOffset(cx, cy)
+						sr += int(src.Pix[o])
+						sg += int(src.Pix[o+1])
+						sb += int(src.Pix[o+2])
+						sa += int(src.Pix[o+3])
+						n++
+					}
+				}
+				if n > 0 {
+					col = color.RGBA{
+						R: uint8(sr / n),
+						G: uint8(sg / n),
+						B: uint8(sb / n),
+						A: uint8(sa / n),
+					}
+				}
+				if cache != nil {
+					cache[cell] = col
+				}
+			}
+			do := dst.PixOffset(x, y)
+			dst.Pix[do] = col.R
+			dst.Pix[do+1] = col.G
+			dst.Pix[do+2] = col.B
+			dst.Pix[do+3] = col.A
+		}
 	}
 }
 

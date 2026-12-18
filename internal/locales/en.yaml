@@ -2248,6 +2248,8 @@ editorBrushSmall: Small brush
 editorBrushMedium: Medium brush
 editorBrushLarge: Large brush
 editorToolDraw: Draw
+editorToolBlur: Blur
+editorToolMosaic: Mosaic
 editorToolCrop: Crop
 editorRotateLeft: Rotate left
 editorRotateRight: Rotate right
