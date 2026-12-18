@@ -140,3 +140,97 @@ func TestLocalUploadPreviewAndEditor(t *testing.T) {
 		t.Fatalf("expected rotated upload dimensions 20x40, got %dx%d", decoded.Bounds().Dx(), decoded.Bounds().Dy())
 	}
 }
+
+func TestLightboxEditDoneRefreshesAndSendStagesToComposer(t *testing.T) {
+	rid := id.RoomID("!imgsend:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "PhotoRoom"}
+	})
+
+	img := image.NewRGBA(image.Rect(0, 0, 40, 20))
+	pngBytes, err := encodeRGBAPNG(img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	imgPath := filepath.Join(t.TempDir(), "photo.png")
+	if err := os.WriteFile(imgPath, pngBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680))
+	app.Advance(0)
+
+	// Open another user's photo in normal lightbox view.
+	a.lightbox.Set(&lightboxTarget{
+		LocalPath:  imgPath,
+		Filename:   "photo.png",
+		MIME:       "image/png",
+		RoomID:     rid,
+		EventID:    "$orig",
+		SenderName: "Alice",
+		Caption:    "Original caption",
+	})
+	app.Advance(0)
+
+	// In normal view, Send icon sits after Save icon.
+	saveBtn := app.Find("label:Save image").WindowFrame()
+	sendBtn := app.Find("id:lightbox-send-image").WindowFrame()
+	if sendBtn.Origin.X <= saveBtn.Origin.X {
+		t.Fatalf("expected Send button %+v after Save button %+v", sendBtn, saveBtn)
+	}
+
+	// Edit mode rotates 40x20 -> 20x40; clicking Done refreshes the lightbox in
+	// normal view, clears original message metadata, and keeps Save + Send visible.
+	app.WaitFor("label:Edit image", 2*time.Second)
+	app.Press("label:Edit image")
+	app.Advance(0)
+	if len(app.Query("id:lightbox-send-image")) != 0 {
+		t.Fatal("expected Send button hidden while editing")
+	}
+	app.Press("label:Rotate right")
+	app.Advance(0)
+	app.Press("text:Done")
+	app.Advance(0)
+
+	if len(app.Query("id:image-editor-toolbar")) != 0 {
+		t.Fatal("expected editor toolbar hidden after Done")
+	}
+	lt := a.lightbox.Get()
+	if lt == nil || len(lt.Data) == 0 {
+		t.Fatalf("expected lightbox refreshed with edited bytes, got %+v", lt)
+	}
+	if lt.EventID != "" || lt.SenderName != "" || lt.Caption != "" {
+		t.Fatalf("expected original message metadata cleared after Done, got event=%q sender=%q caption=%q", lt.EventID, lt.SenderName, lt.Caption)
+	}
+	app.Find("label:Save image")
+	app.Find("id:lightbox-send-image")
+
+	// Clicking Send stages the edited 20x40 image in the composer and closes the lightbox.
+	app.Press("id:lightbox-send-image")
+	app.Advance(0)
+	if a.lightbox.Get() != nil {
+		t.Fatal("expected lightbox closed after clicking Send")
+	}
+	a.ulMu.RLock()
+	if len(a.uploads) != 1 {
+		a.ulMu.RUnlock()
+		t.Fatalf("expected 1 staged upload after Send, got %d", len(a.uploads))
+	}
+	stagedPath := a.uploads[0].Path
+	a.ulMu.RUnlock()
+	defer os.Remove(stagedPath)
+
+	mi, err := matrix.DecodeLocalMedia(stagedPath, 0)
+	if err != nil {
+		t.Fatalf("decode staged image: %v", err)
+	}
+	if mi.RGBA.Bounds().Dx() != 20 || mi.RGBA.Bounds().Dy() != 40 {
+		t.Fatalf("staged image dimensions = %dx%d, want 20x40", mi.RGBA.Bounds().Dx(), mi.RGBA.Bounds().Dy())
+	}
+}

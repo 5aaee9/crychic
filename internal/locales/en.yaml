@@ -2234,6 +2234,8 @@ modalSavingImage: Saving image
 modalSaveVideo: Save video
 modalSavingVideo: Saving video
 modalSaveImage: Save image
+modalSendImage: Send image
+modalAddedImageToComposer: Added image to composer
 modalRefreshMedia: Refresh
 modalColorLabel: "Color {name}"
 editorColorRed: Red

@@ -89,6 +89,8 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		cropAnchor      core.Point
 	)
 
+	var applyTransform func(scale float32, x, y core.Points, animated bool)
+
 	resetEditor := func() {
 		editing.Set(false)
 		activeTool.Set(editorToolDraw)
@@ -444,26 +446,36 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			a.showToast(locales.ModalEncodeImageFailed(cx))
 			return
 		}
-		rid := t.RoomID
-		if rid == "" {
-			rid = a.selectedRoom.Get()
-		}
 		name := t.Filename
 		if name == "" {
 			name = "edited-image.png"
 		} else if ext := filepath.Ext(name); strings.ToLower(ext) != ".png" {
 			name = strings.TrimSuffix(name, ext) + ".png"
 		}
+		editedRGBA := cloneRGBA(editImg)
+		editVer.Update(func(v uint64) uint64 { return v + 1 })
+		dataKey := fmt.Sprintf("edited-%d", editVer.GetUntracked())
+		next := *t
+		next.MXC = ""
+		next.Thumb = matrix.MediaRef{}
+		next.EncFile = nil
+		next.LocalPath = ""
+		next.Data = pngBytes
+		next.DataKey = dataKey
+		next.MIME = "image/png"
+		next.Filename = name
+		next.EventID = ""
+		next.SenderName = ""
+		next.SenderAbbr = ""
+		next.SenderAvatarMXC = ""
+		next.SenderColorIdx = 0
+		next.Timestamp = time.Time{}
+		next.Caption = ""
+		next.FormattedCaption = ""
+		dataRes.Mutate(lightboxPixels{key: dataKey, img: editedRGBA})
 		resetEditor()
-		a.lightbox.Set(nil)
-		if rid != "" {
-			a.enqueuePastedFiles(cx, composerTarget{Room: rid}, []core.PastedFile{{
-				Name: name,
-				MIME: "image/png",
-				Data: pngBytes,
-			}})
-			a.showToast(locales.ModalAddedEditedImage(cx))
-		}
+		applyTransform(1.0, 0, 0, false)
+		a.lightbox.Set(&next)
 	}
 
 	dlState := func() (downloadItem, bool) {
@@ -481,6 +493,25 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		if t == nil || copyingImage.GetUntracked() {
 			return
 		}
+		if len(t.Data) > 0 {
+			imgBytes, isSVG, err := normalizeClipboardImageBytes(t.Data, t.MIME)
+			if err != nil {
+				a.showErrorToast(err, locales.AttachCopyImageFailed(cx, formatMatrixError(locales.For(cx), err)))
+				return
+			}
+			if isSVG {
+				cx.WriteClipboardItems([]core.ClipboardItem{{
+					Representations: []core.ClipboardRepresentation{
+						{Type: "image/svg+xml", Data: imgBytes},
+						{Type: "text/plain", Data: imgBytes},
+					},
+				}})
+			} else {
+				cx.SetClipboardImage(imgBytes)
+			}
+			a.showToast(locales.AttachCopiedImage(cx))
+			return
+		}
 		if t.LocalPath == "" && t.MXC == "" {
 			return
 		}
@@ -493,6 +524,97 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			func() { copyingImage.Set(true) },
 			func() { copyingImage.Set(false) },
 		)
+	}
+
+	sendingImage := core.NewSignal(cx, false)
+
+	sendImageToComposer := func() {
+		t := a.lightbox.Get()
+		if t == nil || t.IsVideo || t.UploadID != 0 || t.ReadOnly || sendingImage.GetUntracked() {
+			return
+		}
+		rid := t.RoomID
+		if rid == "" {
+			rid = a.selectedRoom.Get()
+		}
+		if rid == "" || a.isReadOnlyRoom(rid) {
+			return
+		}
+		name := t.Filename
+		if name == "" {
+			name = "image.png"
+		}
+		mime := t.MIME
+		if mime == "" {
+			mime = "image/png"
+		}
+		stageBytes := func(data []byte, fileName, fileMIME string) {
+			if len(data) == 0 {
+				return
+			}
+			if fileMIME == "" {
+				fileMIME = "image/png"
+			}
+			resetEditor()
+			applyTransform(1.0, 0, 0, false)
+			a.lightbox.Set(nil)
+			a.enqueuePastedFiles(cx, composerTarget{Room: rid}, []core.PastedFile{{
+				Name: fileName,
+				MIME: fileMIME,
+				Data: data,
+			}})
+			a.showToast(locales.ModalAddedImageToComposer(cx))
+		}
+		if len(t.Data) > 0 {
+			stageBytes(t.Data, name, mime)
+			return
+		}
+		if t.LocalPath != "" {
+			localPath := t.LocalPath
+			sendingImage.Set(true)
+			go func() {
+				data, err := os.ReadFile(localPath)
+				cx.Post(func() {
+					sendingImage.Set(false)
+					if err != nil {
+						a.showErrorToast(err, locales.ModalEditSaveFailed(cx, formatMatrixError(locales.For(cx), err)))
+						return
+					}
+					stageBytes(data, name, mime)
+				})
+			}()
+			return
+		}
+		if t.MXC != "" && a.matrix != nil {
+			mxc, encFile := t.MXC, t.EncFile
+			svc := a.matrix
+			sendingImage.Set(true)
+			go func() {
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				defer cancel()
+				raw, fetchedMIME, err := svc.Media().FetchOriginalBytes(ctx, mxc, encFile)
+				if fetchedMIME == "" {
+					fetchedMIME = mime
+				}
+				cx.Post(func() {
+					sendingImage.Set(false)
+					if err != nil {
+						a.showErrorToast(err, locales.ModalEditSaveFailed(cx, formatMatrixError(locales.For(cx), err)))
+						return
+					}
+					stageBytes(raw, name, fetchedMIME)
+				})
+			}()
+			return
+		}
+		if px, _ := basePixels(); px != nil {
+			pngBytes, err := encodeRGBAPNG(px)
+			if err != nil {
+				a.showToast(locales.ModalEncodeImageFailed(cx))
+				return
+			}
+			stageBytes(pngBytes, name, "image/png")
+		}
 	}
 
 	saveOrReveal := func() {
@@ -510,6 +632,16 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			name = "image.png"
 		}
 		if t.MXC == "" {
+			if len(t.Data) > 0 {
+				cx.SaveFile(core.SaveOptions{Name: name, Data: t.Data}, func(saved bool, path string, err error) {
+					if err != nil {
+						a.showErrorToast(err, locales.ModalEditSaveFailed(cx, formatMatrixError(locales.For(cx), err)))
+					} else if saved {
+						a.showToast(locales.DlSavedToast(cx, filepath.Base(path)))
+					}
+				})
+				return
+			}
 			if t.LocalPath == "" {
 				return
 			}
@@ -590,7 +722,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		return x, y
 	}
 
-	applyTransform := func(scale float32, x, y core.Points, animated bool) {
+	applyTransform = func(scale float32, x, y core.Points, animated bool) {
 		zoomScale.Set(scale)
 		panX.Set(x)
 		panY.Set(y)
@@ -834,7 +966,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			core.Show{
 				When: func() bool {
 					t := a.lightbox.Get()
-					return !editing.Get() && t != nil && (t.LocalPath != "" || t.MXC != "")
+					return !editing.Get() && t != nil && (t.LocalPath != "" || t.MXC != "" || len(t.Data) > 0)
 				},
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{
@@ -878,7 +1010,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			core.Show{
 				When: func() bool {
 					t := a.lightbox.Get()
-					return !editing.Get() && t != nil && (t.MXC != "" || (t.LocalPath != "" && t.UploadID == 0))
+					return !editing.Get() && t != nil && (t.MXC != "" || ((t.LocalPath != "" || len(t.Data) > 0) && t.UploadID == 0))
 				},
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{
@@ -960,6 +1092,61 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 												c = p.Success
 											}
 											return core.Style{FontSize: 16, Color: c}
+										},
+									}
+								},
+							},
+						},
+					}
+				},
+			},
+			// Send image to composer button (hidden while editing, for videos, pending uploads, or read-only rooms)
+			core.Show{
+				When: func() bool {
+					t := a.lightbox.Get()
+					if editing.Get() || isVideo() || t == nil || t.UploadID != 0 || t.ReadOnly {
+						return false
+					}
+					rid := t.RoomID
+					if rid == "" {
+						rid = a.selectedRoom.Get()
+					}
+					if rid == "" || a.isReadOnlyRoom(rid) {
+						return false
+					}
+					return len(t.Data) > 0 || t.LocalPath != "" || t.MXC != ""
+				},
+				Then: func(cx *core.Scope) core.Node {
+					return core.View{
+						TestID:    "lightbox-send-image",
+						LabelFunc: func() string { return locales.ModalSendImage(cx) },
+						Tooltip:   a.tooltipFunc(func() string { return locales.ModalSendImage(cx) }),
+						OnPress:   func(core.PressEvent) { sendImageToComposer() },
+						StyleFunc: func() core.Style {
+							return core.Style{
+								Width:          core.Pt(32),
+								Height:         core.Pt(32),
+								CornerRadius:   7,
+								AlignItems:     core.AlignCenter,
+								JustifyContent: core.JustifyCenter,
+								Hover:          &core.Style{Background: a.roles().Hover},
+							}
+						},
+						Children: []core.Node{
+							core.Show{
+								When: sendingImage.Get,
+								Then: func(cx *core.Scope) core.Node {
+									return nsui.Spinner{
+										Size:      15,
+										LineWidth: 2,
+										Tint:      func() core.Color { return a.roles().Accent },
+									}
+								},
+								Else: func(cx *core.Scope) core.Node {
+									return core.Icon{
+										SVG: lucide.Send(),
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: 16, Color: a.roles().TextSecondary}
 										},
 									}
 								},

@@ -2036,6 +2036,8 @@ modalSavingImage: 正在儲存圖片
 modalSaveVideo: 儲存影片
 modalSavingVideo: 正在儲存影片
 modalSaveImage: 儲存圖片
+modalSendImage: 傳送圖片
+modalAddedImageToComposer: 已將圖片新增到輸入框
 modalRefreshMedia: 重新載入
 modalColorLabel: "顏色：{name}"
 editorColorRed: 紅色
