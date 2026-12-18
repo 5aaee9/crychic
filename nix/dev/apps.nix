@@ -1,14 +1,17 @@
 {
   tools,
-  goModules,
-  matrix-spec-main,
+  inputs,
 }:
 
 rec {
   inherit (tools) nsgo;
-  nilaway = tools.callPackage ./pkgs/nilaway/package.nix { inherit goModules; };
+  nilaway = tools.callPackage ./pkgs/nilaway/package.nix {
+    inherit (tools.crychic-unwrapped) goModules;
+  };
   vm = tools.callPackage ./vm/cli.nix { };
-  matrix-drift = tools.callPackage ./pkgs/matrix-drift/package.nix { inherit matrix-spec-main; };
+  matrix-drift = tools.callPackage ./pkgs/matrix-drift/package.nix {
+    inherit (inputs) matrix-spec-main;
+  };
 
   update-nilaway = nilaway.updateScript;
   update-nsgo = tools.nsgo.updateScript;

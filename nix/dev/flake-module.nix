@@ -18,7 +18,7 @@
       config,
       pkgs,
       distribution,
-      crychicTools,
+      releaseApps,
       devApps,
       ...
     }:
@@ -45,11 +45,11 @@
         versions = pkgs.callPackage ./checks/version.nix { };
         publish-feed = pkgs.callPackage ./checks/publish-feed.nix {
           inherit (config.packages) crychic-unwrapped;
-          inherit (crychicTools) publish-feed;
+          inherit (releaseApps) publish-feed;
         };
         update-manifest = pkgs.callPackage ./checks/update-manifest.nix {
           inherit (config.packages) crychic-unwrapped;
-          inherit (crychicTools) sign-updates;
+          inherit (releaseApps) sign-updates;
           inherit distribution;
         };
         # internal/spec/*_gen.go must match what the locked spec inputs generate.
