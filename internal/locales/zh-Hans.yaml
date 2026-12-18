@@ -819,6 +819,17 @@ settingsUpdateAutomatic: 自动检查
 settingsUpdateCheck: 检查更新
 settingsUpdateAvailable: "{version} 可用"
 settingsUpdateLastChecked: "上次检查：{time}"
+settingsUpdateDevelopment: 开发版
+settingsUpdateDevelopmentDesc: 开发版不会自动更新。
+settingsUpdateManagedBy: "由 {manager} 管理"
+settingsUpdateManagedBySystem: 由软件包管理器管理
+settingsUpdateGuideNix: 更新安装 Crychic 的 flake 输入、channel 或 profile。
+settingsUpdateGuideFlatpak: 在软件中心更新，或运行 flatpak update。
+settingsUpdateGuideHomebrew: 运行 brew upgrade 更新。
+settingsUpdateGuideSnap: Snap 会自动更新。
+settingsUpdateGuideSystem: 使用系统的软件包管理器更新。
+settingsUpdateUnavailable: 无法自动更新
+settingsUpdateUnavailableDesc: 请从发布页面下载新版本。
 settingsAboutLicense: 许可证
 settingsAboutThirdPartyLicenses: 第三方许可证
 settingsAboutCopyLicense: 复制许可证

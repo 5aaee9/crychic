@@ -411,3 +411,19 @@ func TestAboutPageThanksInternalTestersInGroup(t *testing.T) {
 		})
 	}
 }
+
+// Every copy says how it updates: a development build never does, and an official one the test host updates offers its channel.
+func TestAboutPageSaysHowThisCopyUpdates(t *testing.T) {
+	for channel, want := range map[string]string{"": "settings-update-development", "canary": "settings-update-check"} {
+		t.Run(want, func(t *testing.T) {
+			prev := crychic.Channel
+			crychic.Channel = channel
+			t.Cleanup(func() { crychic.Channel = prev })
+			a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), loggedInStoreForI18nTest())
+			app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900))
+			a.openSettingsTab("about")
+			app.Settle()
+			app.Find("id:" + want)
+		})
+	}
+}
