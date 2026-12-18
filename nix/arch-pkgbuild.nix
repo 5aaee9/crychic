@@ -103,10 +103,11 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
         template = ../assets/contrib/arch/PKGBUILD.source.in;
         extraVars = "";
         extraSubs = ''
-          --subst-var-by pkgverHeader ${lib.escapeShellArg "pkgname=crychic
+          --subst-var-by pkgverHeader ${lib.escapeShellArg "pkgname=crychic-src
 _pkgver=${finalAttrs.version}
 pkgver=${finalAttrs.passthru.pkgver}"} \
-          --subst-var-by providesConflicts "@EMPTY_LINE@" \
+          --subst-var-by providesConflicts ${lib.escapeShellArg "provides=('crychic')
+conflicts=('crychic')"} \
           --subst-var-by source 'git+$url.git#tag=v$_pkgver' \
           --subst-var-by pkgverFunc ""
         '';
