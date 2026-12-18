@@ -13,7 +13,6 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
-	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
@@ -189,7 +188,7 @@ func (a *App) resolvePreview(p *roomPreview, prev id.RoomID) {
 			}
 			if err != nil || ch == nil || ch.ID == "" {
 				if d.ID == "" {
-					if errors.Is(err, mautrix.MForbidden) {
+					if matrix.IsForbidden(err) {
 						err = matrix.ErrHistoryPreviewDenied
 					} else if err == nil {
 						err = matrix.ErrNotLoggedIn

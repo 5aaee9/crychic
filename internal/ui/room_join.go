@@ -5,11 +5,9 @@ package ui
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
-	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 
 	"crychic/internal/locales"
@@ -110,7 +108,7 @@ func (a *App) submitRoomJoin(j *roomJoin, d *matrix.RoomDetails) {
 			}
 			j.busy.Set(false)
 			if err != nil {
-				if !withdraw && !knock && d.JoinRule == event.JoinRuleKnockRestricted && errors.Is(err, mautrix.MForbidden) {
+				if !withdraw && !knock && d.JoinRule == event.JoinRuleKnockRestricted && matrix.IsForbidden(err) {
 					j.knockOnly.Set(true)
 					a.showToast(locales.DetailsKnockNeeded(cx, name))
 					return

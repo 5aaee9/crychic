@@ -12,7 +12,6 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"maunium.net/go/mautrix"
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
@@ -317,12 +316,12 @@ func TestRegisterMultiStageUIAAFlow(t *testing.T) {
 			case matrix.AuthTypeTerms:
 				return &matrix.RegisterUIARequiredError{
 					Session:     sessionID,
-					NextStage:   mautrix.AuthType("m.login.recaptcha"),
+					NextStage:   matrix.AuthType("m.login.recaptcha"),
 					StageIndex:  3,
 					StageCount:  3,
 					FallbackURL: fallbackURL,
 				}
-			case mautrix.AuthType("m.login.recaptcha"):
+			case matrix.AuthType("m.login.recaptcha"):
 				return nil
 			default:
 				return matrix.ErrRegisterNoSupportedFlow
@@ -403,7 +402,7 @@ func TestRegisterMultiStageUIAAFlow(t *testing.T) {
 	if calls[3].Auth == nil || calls[3].Auth.Stage != matrix.AuthTypeTerms {
 		t.Fatalf("call[3].Auth = %+v", calls[3].Auth)
 	}
-	if calls[4].Auth == nil || calls[4].Auth.Stage != mautrix.AuthType("m.login.recaptcha") {
+	if calls[4].Auth == nil || calls[4].Auth.Stage != matrix.AuthType("m.login.recaptcha") {
 		t.Fatalf("call[4].Auth = %+v", calls[4].Auth)
 	}
 }

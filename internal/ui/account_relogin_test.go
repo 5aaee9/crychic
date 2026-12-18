@@ -15,7 +15,6 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/connstate"
-	"crychic/internal/hicli"
 	"crychic/internal/matrix"
 )
 
@@ -52,7 +51,7 @@ const reloginDialogSel = "role:dialog Sign In Again"
 func TestReloginWithPassword(t *testing.T) {
 	fake := &fakeRelogin{
 		info: &matrix.LoginInfo{SupportsPassword: true, SupportsSSO: true},
-		err:  hicli.ErrReloginOtherDevice,
+		err:  matrix.ErrReloginOtherDevice,
 	}
 	a, app := newAccountTestApp(t, func(a *App) { a.reloginOverride = fake })
 	a.reloginOpen.Set(true)

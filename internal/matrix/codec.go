@@ -616,8 +616,8 @@ func (s eventDecoder) convertStateEvent(ev *database.Event) *state.Message {
 	senderName := s.resolveMemberName(ev.RoomID, ev.Sender)
 	return &state.Message{
 		EventID:          ev.ID,
-		RowID:            ev.RowID,
-		TimelineRowID:    ev.TimelineRowID,
+		RowID:            state.EventRowID(ev.RowID),
+		TimelineRowID:    state.TimelineRowID(ev.TimelineRowID),
 		RoomID:           ev.RoomID,
 		Sender:           ev.Sender,
 		SenderName:       senderName,
@@ -916,8 +916,8 @@ func (s eventDecoder) convertEvent(ev *database.Event) *state.Message {
 		return &state.Message{
 			EventID:         ev.ID,
 			RoomID:          ev.RoomID,
-			RowID:           ev.RowID,
-			TimelineRowID:   ev.TimelineRowID,
+			RowID:           state.EventRowID(ev.RowID),
+			TimelineRowID:   state.TimelineRowID(ev.TimelineRowID),
 			Sender:          ev.Sender,
 			SenderName:      senderName,
 			SenderAbbr:      state.AbbrFor(senderName),
@@ -940,8 +940,8 @@ func (s eventDecoder) convertEvent(ev *database.Event) *state.Message {
 	senderName := s.resolveMemberName(ev.RoomID, ev.Sender)
 	msg := &state.Message{
 		EventID:         ev.ID,
-		RowID:           ev.RowID,
-		TimelineRowID:   ev.TimelineRowID,
+		RowID:           state.EventRowID(ev.RowID),
+		TimelineRowID:   state.TimelineRowID(ev.TimelineRowID),
 		TransactionID:   ev.TransactionID,
 		RoomID:          ev.RoomID,
 		Sender:          ev.Sender,

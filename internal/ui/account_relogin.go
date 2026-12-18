@@ -12,7 +12,6 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
 
-	"crychic/internal/hicli"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 )
@@ -42,9 +41,9 @@ func (a *App) sessionEnded() bool {
 // reloginErrorText explains why signing in again failed.
 func (a *App) reloginErrorText(cx *core.Scope, err error) string {
 	switch {
-	case errors.Is(err, hicli.ErrReloginOtherDevice):
+	case errors.Is(err, matrix.ErrReloginOtherDevice):
 		return locales.ReloginOtherDevice(cx)
-	case errors.Is(err, hicli.ErrReloginOtherUser):
+	case errors.Is(err, matrix.ErrReloginOtherUser):
 		return locales.ReloginOtherUser(cx, string(a.ownUserID()))
 	}
 	return a.inlineMatrixError(locales.For(cx), err)

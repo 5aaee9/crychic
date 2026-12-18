@@ -8,8 +8,6 @@ import (
 	"slices"
 	"testing"
 
-	"maunium.net/go/mautrix/oauth"
-
 	"crychic/internal/matrix"
 )
 
@@ -22,7 +20,7 @@ func managedAt(mgmt *matrix.AccountManagement) func(*App) {
 func TestAccountPageOpensManagement(t *testing.T) {
 	a, app := newAccountTestApp(t, managedAt(&matrix.AccountManagement{
 		URI:     "https://auth.example.org/account",
-		Actions: []oauth.AccountManagementAction{oauth.AccountManagementActionProfile, oauth.AccountManagementActionAccountDeactivate},
+		Actions: []matrix.AccountManagementAction{matrix.AccountManagementActionProfile, matrix.AccountManagementActionAccountDeactivate},
 	}))
 	waitUntil(t, app, "account checked", func() bool { return a.accountVia() != nil })
 	requireTexts(t, app, "Manage Account", "auth.example.org", "Deactivate Account")

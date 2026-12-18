@@ -6,13 +6,11 @@ package ui
 import (
 	"context"
 	"errors"
-	"net/http"
 	"slices"
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"maunium.net/go/mautrix"
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
@@ -24,18 +22,11 @@ func TestFormatMatrixErrorInviteBlocked(t *testing.T) {
 	en := locales.In("en")
 	zh := locales.In("zh-Hans")
 
-	rawHTTP := mautrix.HTTPError{
-		Response:  &http.Response{StatusCode: http.StatusForbidden},
-		RespError: &mautrix.RespError{ErrCode: "M_INVITE_BLOCKED", Err: "User blocks invites", StatusCode: http.StatusForbidden},
+	if got := formatMatrixError(en, matrix.ErrInviteBlocked); got != "This user has blocked room invites" {
+		t.Fatalf("en formatMatrixError = %q", got)
 	}
-
-	for _, err := range []error{matrix.ErrInviteBlocked, rawHTTP} {
-		if got := formatMatrixError(en, err); got != "This user has blocked room invites" {
-			t.Fatalf("en formatMatrixError(%T) = %q", err, got)
-		}
-		if got := formatMatrixError(zh, err); got != "该用户已屏蔽房间邀请" {
-			t.Fatalf("zh formatMatrixError(%T) = %q", err, got)
-		}
+	if got := formatMatrixError(zh, matrix.ErrInviteBlocked); got != "该用户已屏蔽房间邀请" {
+		t.Fatalf("zh formatMatrixError = %q", got)
 	}
 }
 

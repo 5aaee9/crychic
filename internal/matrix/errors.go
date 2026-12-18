@@ -229,12 +229,31 @@ func (e *CommandError) Error() string {
 
 func (e *CommandError) Unwrap() error { return e.Err }
 
+// IsForbidden reports whether err is a Matrix M_FORBIDDEN error.
+func IsForbidden(err error) bool {
+	return errors.Is(err, mautrix.MForbidden)
+}
+
 type UserLimit struct {
 	InfoURI    string
 	CanUpgrade bool
 }
 
+// UserLimitError represents an M_USER_LIMIT_EXCEEDED error with structured details.
+type UserLimitError struct {
+	InfoURI    string
+	CanUpgrade bool
+}
+
+func (e UserLimitError) Error() string { return ErrUserLimitExceeded.Error() }
+
+func (e UserLimitError) Unwrap() error { return ErrUserLimitExceeded }
+
 func UserLimitDetails(err error) UserLimit {
+	var limitErr UserLimitError
+	if errors.As(err, &limitErr) {
+		return UserLimit{InfoURI: limitErr.InfoURI, CanUpgrade: limitErr.CanUpgrade}
+	}
 	var resp mautrix.RespError
 	var ptr *mautrix.RespError
 	if errors.As(err, &ptr) && ptr != nil {

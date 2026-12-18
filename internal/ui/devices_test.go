@@ -12,7 +12,6 @@ import (
 
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/id"
-	"maunium.net/go/mautrix/oauth"
 
 	"crychic/internal/config"
 	"crychic/internal/matrix"
@@ -236,7 +235,7 @@ func TestDeviceSignOutOpensAccountManagement(t *testing.T) {
 		a.accountManagementFn = func(context.Context) (*matrix.AccountManagement, error) {
 			return &matrix.AccountManagement{
 				URI:     "https://auth.example.org/account",
-				Actions: []oauth.AccountManagementAction{oauth.AccountManagementActionDeviceDelete, oauth.AccountManagementActionDeviceList},
+				Actions: []matrix.AccountManagementAction{matrix.AccountManagementActionDeviceDelete, matrix.AccountManagementActionDeviceList},
 			}, nil
 		}
 		a.deleteOwnDevicesFn = func(context.Context, []id.DeviceID, *matrix.UIAuth) error {

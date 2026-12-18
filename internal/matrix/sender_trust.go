@@ -179,7 +179,7 @@ func (s *Service) refreshSenderTrust(ctx context.Context, users []id.UserID) {
 	collect := func(roomID id.RoomID, msgs []*state.Message) {
 		for _, m := range msgs {
 			if affected[m.Sender] && m.RowID != 0 && !m.IsRedacted {
-				rowIDs = append(rowIDs, m.RowID)
+				rowIDs = append(rowIDs, database.EventRowID(m.RowID))
 				rooms[roomID] = true
 			}
 		}
@@ -224,7 +224,7 @@ func (s *Service) refreshSenderTrust(ctx context.Context, users []id.UserID) {
 func applySessionTrust(msgs []*state.Message, next map[database.EventRowID]sessionTrust) bool {
 	changed := false
 	for _, m := range msgs {
-		if v, ok := next[m.RowID]; ok && (m.SenderDeviceInsecure != v.insecure || m.KeySharedBy != v.sharedBy) {
+		if v, ok := next[database.EventRowID(m.RowID)]; ok && (m.SenderDeviceInsecure != v.insecure || m.KeySharedBy != v.sharedBy) {
 			m.SenderDeviceInsecure = v.insecure
 			m.KeySharedBy = v.sharedBy
 			changed = true

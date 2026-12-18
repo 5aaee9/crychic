@@ -8,7 +8,6 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
-	"maunium.net/go/mautrix/oauth"
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
@@ -28,7 +27,7 @@ func (a *App) accountPageMgmt() *matrix.AccountManagement {
 // numbers and deactivate the account. A server that names no page leaves
 // nothing to open, which the tab says instead of staying empty.
 func (a *App) accountPageGroup(cx *core.Scope) core.Node {
-	open := func(action oauth.AccountManagementAction) {
+	open := func(action matrix.AccountManagementAction) {
 		if mgmt := a.accountPageMgmt(); mgmt != nil {
 			if u := mgmt.URL(action, nil); u != "" {
 				cx.OpenURL(u, nil)
@@ -67,17 +66,17 @@ func (a *App) accountPageGroup(cx *core.Scope) core.Node {
 								return ""
 							},
 							a.adwExternalLinkIcon(),
-							func() { open(oauth.AccountManagementActionProfile) }), "account-manage"),
+							func() { open(matrix.AccountManagementActionProfile) }), "account-manage"),
 						core.Show{
 							When: func() bool {
 								mgmt := a.accountPageMgmt()
-								return mgmt != nil && mgmt.Supports(oauth.AccountManagementActionAccountDeactivate)
+								return mgmt != nil && mgmt.Supports(matrix.AccountManagementActionAccountDeactivate)
 							},
 							Then: func(cx *core.Scope) core.Node {
 								return withTestID(a.adwActionRowFunc(cx,
 									func() string { return locales.AccountDeactivate(cx) }, nil,
 									a.adwExternalLinkIcon(),
-									func() { open(oauth.AccountManagementActionAccountDeactivate) }), "account-deactivate-page")
+									func() { open(matrix.AccountManagementActionAccountDeactivate) }), "account-deactivate-page")
 							},
 						})
 				},

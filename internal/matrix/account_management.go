@@ -13,6 +13,18 @@ import (
 	"maunium.net/go/mautrix/oauth"
 )
 
+// AccountManagementAction identifies an action on an OAuth 2.0 account
+// management page (MSC4191).
+type AccountManagementAction = oauth.AccountManagementAction
+
+const (
+	AccountManagementActionProfile           = oauth.AccountManagementActionProfile
+	AccountManagementActionAccountDeactivate = oauth.AccountManagementActionAccountDeactivate
+	AccountManagementActionDeviceList        = oauth.AccountManagementActionDeviceList
+	AccountManagementActionDeviceDelete      = oauth.AccountManagementActionDeviceDelete
+	AccountManagementActionDeviceView        = oauth.AccountManagementActionDeviceView
+)
+
 // AccountManagement is the OAuth 2.0 account management page of a homeserver
 // (MSC4191). Servers that support the OAuth 2.0 API manage the account there,
 // such as signing devices out, changing the password or deactivating the
@@ -20,7 +32,7 @@ import (
 type AccountManagement struct {
 	// URI is empty when the server supports OAuth 2.0 but names no page.
 	URI     string
-	Actions []oauth.AccountManagementAction
+	Actions []AccountManagementAction
 }
 
 // AccountManagement returns the server's account management page, or nil

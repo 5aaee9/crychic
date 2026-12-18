@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/nsgo-dev/nsgo/nsgotest"
-	"maunium.net/go/mautrix"
 
 	"crychic/internal/config"
 	"crychic/internal/matrix"
@@ -119,7 +118,7 @@ func TestVerifyDeviceSetsUpEncryption(t *testing.T) {
 func TestVerifyDeviceResetAsksInBrowser(t *testing.T) {
 	_, app := startUnverifiedApp(t, nsgotest.Size(900, 640), nil, func(a *App) {
 		a.resetEncryptionFn = func(context.Context, *matrix.EncryptionReset, *matrix.UIAuth) error {
-			return &matrix.UIARequiredError{Session: "S", NextStage: mautrix.AuthTypeOAuth, ApprovalURL: "https://auth.example.org/account"}
+			return &matrix.UIARequiredError{Session: "S", NextStage: matrix.AuthTypeOAuth, ApprovalURL: "https://auth.example.org/account"}
 		}
 	})
 	app.Press("text:Reset Encryption")

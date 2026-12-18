@@ -325,7 +325,7 @@ func TestPaginateOlderReadsLocalDBWhenPrevBatchComplete(t *testing.T) {
 		st.UpsertMessageLocked(paginateRoom, &state.Message{
 			EventID:       paginateNewest,
 			RoomID:        paginateRoom,
-			TimelineRowID: tuples[1].Timeline,
+			TimelineRowID: state.TimelineRowID(tuples[1].Timeline),
 			Timestamp:     base,
 			Body:          "newest",
 		})

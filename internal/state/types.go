@@ -12,7 +12,6 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
-	"crychic/internal/hicli/database"
 	"crychic/internal/msc"
 )
 
@@ -503,11 +502,17 @@ type MediaItem struct {
 	ThumbMIME     string
 }
 
+// EventRowID and TimelineRowID are opaque monotonic local row identifiers
+// assigned by the Matrix storage engine.
+type EventRowID int64
+
+type TimelineRowID int64
+
 // Message represents a single timeline item in a room.
 type Message struct {
 	EventID         id.EventID
-	RowID           database.EventRowID
-	TimelineRowID   database.TimelineRowID
+	RowID           EventRowID
+	TimelineRowID   TimelineRowID
 	TransactionID   string
 	RoomID          id.RoomID
 	Sender          id.UserID

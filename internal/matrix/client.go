@@ -31,6 +31,11 @@ import (
 	"crychic/internal/state"
 )
 
+// OpenDB opens a Matrix SQLite database with the functions its schema requires.
+func OpenDB(dsn string) (*sql.DB, error) {
+	return sqlite.Open(dsn, database.SearchTextFunction())
+}
+
 // Service manages Matrix synchronization, encryption, and actions for the UI state.
 type Service struct {
 	dirs             config.Dirs
@@ -272,7 +277,7 @@ func (s *Service) openClient(ctx context.Context, secrets secretstore.Store) err
 	}
 	dbPath := filepath.Join(s.dirs.Data, "matrix.db")
 	dsn := fmt.Sprintf("file:%s?_pragma=foreign_keys(ON)&_pragma=synchronous(NORMAL)&_pragma=journal_size_limit(67108864)", dbPath)
-	sqlDB, err := sqlite.Open(dsn, database.SearchTextFunction())
+	sqlDB, err := OpenDB(dsn)
 	if err != nil {
 		return fmt.Errorf("open matrix sqlite db: %w", err)
 	}

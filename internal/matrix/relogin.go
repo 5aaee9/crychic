@@ -15,9 +15,16 @@ import (
 	"crychic/internal/hicli/jsoncmd"
 )
 
-// ErrReloginUnavailable means the account holds no stored session to sign
-// in to again, so a normal sign-in is needed.
-var ErrReloginUnavailable = errors.New("no stored session to sign in to again")
+// Relogin errors exposed to the UI.
+var (
+	// ErrReloginUnavailable means the account holds no stored session to sign
+	// in to again, so a normal sign-in is needed.
+	ErrReloginUnavailable = errors.New("no stored session to sign in to again")
+	// ErrReloginOtherUser means the new token belongs to another account.
+	ErrReloginOtherUser = hicli.ErrReloginOtherUser
+	// ErrReloginOtherDevice means the server opened a different device.
+	ErrReloginOtherDevice = hicli.ErrReloginOtherDevice
+)
 
 // signInTarget is where a browser sign-in's result goes: a new session, or a
 // fresh token for the device this account already has.

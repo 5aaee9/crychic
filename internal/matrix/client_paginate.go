@@ -209,9 +209,12 @@ func earliestTimelineRowID(msgs []*state.Message) (database.TimelineRowID, bool)
 	var minID database.TimelineRowID
 	var found bool
 	for _, m := range msgs {
-		if m != nil && m.TimelineRowID != 0 && (!found || m.TimelineRowID < minID) {
-			minID = m.TimelineRowID
-			found = true
+		if m != nil && m.TimelineRowID != 0 {
+			id := database.TimelineRowID(m.TimelineRowID)
+			if !found || id < minID {
+				minID = id
+				found = true
+			}
 		}
 	}
 	return minID, found

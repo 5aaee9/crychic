@@ -5,9 +5,8 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"testing"
-
-	"maunium.net/go/mautrix"
 
 	"crychic/internal/matrix"
 )
@@ -18,7 +17,7 @@ func TestAccountLogoutAll(t *testing.T) {
 		a.logoutAllFn = func(context.Context) error {
 			calls++
 			if calls == 1 {
-				return mautrix.MForbidden
+				return errors.New("forbidden")
 			}
 			return nil
 		}

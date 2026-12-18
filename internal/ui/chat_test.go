@@ -14,7 +14,6 @@ import (
 	"testing"
 	"time"
 
-	"crychic/internal/hicli/database"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/rs/zerolog"
@@ -1000,7 +999,7 @@ func TestDragHoldsOlderHistoryUntilRelease(t *testing.T) {
 		for i := from; i < to; i++ {
 			msgs = append(msgs, &state.Message{
 				EventID:       id.EventID(fmt.Sprintf("$m%d", i)),
-				TimelineRowID: database.TimelineRowID(i - 50),
+				TimelineRowID: state.TimelineRowID(i - 50),
 				RoomID:        rid,
 				Sender:        "@alice:example.org",
 				SenderName:    "Alice",
@@ -1078,7 +1077,7 @@ func TestPaginateOlderKeepsVisibleMessageAnchored(t *testing.T) {
 		for i := 40; i < 70; i++ {
 			s.Timelines[rid] = append(s.Timelines[rid], &state.Message{
 				EventID:       id.EventID(fmt.Sprintf("$m%d", i)),
-				TimelineRowID: database.TimelineRowID(i - 50), // -10 .. +19
+				TimelineRowID: state.TimelineRowID(i - 50), // -10 .. +19
 				RoomID:        rid,
 				Sender:        "@alice:example.org",
 				SenderName:    "Alice",
@@ -1115,7 +1114,7 @@ func TestPaginateOlderKeepsVisibleMessageAnchored(t *testing.T) {
 		for i := 0; i < 40; i++ {
 			s.UpsertMessageLocked(rid, &state.Message{
 				EventID:       id.EventID(fmt.Sprintf("$m%d", i)),
-				TimelineRowID: database.TimelineRowID(i - 50),
+				TimelineRowID: state.TimelineRowID(i - 50),
 				RoomID:        rid,
 				Sender:        "@alice:example.org",
 				SenderName:    "Alice",
@@ -1152,7 +1151,7 @@ func TestPaginateOlderKeepsVisibleMessageAnchored(t *testing.T) {
 				rowID := baseIdx + i - 50
 				msg := &state.Message{
 					EventID:       id.EventID(fmt.Sprintf("$p%d_%d", page, i)),
-					TimelineRowID: database.TimelineRowID(rowID),
+					TimelineRowID: state.TimelineRowID(rowID),
 					RoomID:        rid,
 					Sender:        "@alice:example.org",
 					SenderName:    "Alice",

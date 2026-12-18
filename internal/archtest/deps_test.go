@@ -23,9 +23,38 @@ var forbidden = map[string][]string{
 	"netfault":  {"hicli", "matrix", "ui"},
 	"netproxy":  {"hicli", "matrix", "ui"},
 	"connstate": {"state", "hicli", "matrix", "ui"},
-	"state":     {"matrix", "ui"},
+	"state":     {"hicli", "matrix", "ui"},
 	"hicli":     {"matrix", "ui"},
 	"matrix":    {"ui"},
+}
+
+// forbiddenDirect lists exact packages or prefixes (ending in "/") that a
+// package's production and test code must never import directly.
+var forbiddenDirect = map[string][]string{
+	"state": {
+		mod + "hicli",
+		mod + "hicli/",
+		"maunium.net/go/mautrix",
+		"maunium.net/go/mautrix/oauth",
+	},
+	"ui": {
+		mod + "hicli",
+		mod + "hicli/",
+		"maunium.net/go/mautrix",
+		"maunium.net/go/mautrix/oauth",
+	},
+}
+
+func buildTags() string {
+	// List with the tags this test was built with, so build-tagged files count.
+	if bi, ok := debug.ReadBuildInfo(); ok {
+		for _, s := range bi.Settings {
+			if s.Key == "-tags" {
+				return s.Value
+			}
+		}
+	}
+	return ""
 }
 
 func TestDependenciesPointDown(t *testing.T) {
@@ -33,27 +62,50 @@ func TestDependenciesPointDown(t *testing.T) {
 	if err != nil {
 		t.Skip("go tool not found")
 	}
-	// List with the tags this test was built with, so build-tagged files count.
-	var tags string
-	if bi, ok := debug.ReadBuildInfo(); ok {
-		for _, s := range bi.Settings {
-			if s.Key == "-tags" {
-				tags = s.Value
-			}
-		}
-	}
+	tags := buildTags()
 	for pkg, banned := range forbidden {
 		out, err := exec.Command(goBin, "list", "-tags", tags, "-deps", mod+pkg).Output()
 		if err != nil {
 			t.Fatalf("go list %s: %v", pkg, err)
 		}
-		deps := map[string]bool{}
+		var deps []string
 		for _, line := range strings.Split(string(out), "\n") {
-			deps[strings.TrimSpace(line)] = true
+			if p := strings.TrimSpace(line); p != "" {
+				deps = append(deps, p)
+			}
 		}
 		for _, b := range banned {
-			if deps[mod+b] {
-				t.Errorf("%s depends on %s, but dependencies must point downward", pkg, b)
+			prefix := mod + b + "/"
+			for _, d := range deps {
+				if d == mod+b || strings.HasPrefix(d, prefix) {
+					t.Errorf("%s depends on %s, but dependencies must point downward", pkg, d)
+				}
+			}
+		}
+	}
+}
+
+func TestDirectImportBoundaries(t *testing.T) {
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("go tool not found")
+	}
+	tags := buildTags()
+	const tmpl = "{{range .Imports}}{{.}}\n{{end}}{{range .TestImports}}{{.}}\n{{end}}{{range .XTestImports}}{{.}}\n{{end}}"
+	for pkg, banned := range forbiddenDirect {
+		out, err := exec.Command(goBin, "list", "-tags", tags, "-f", tmpl, mod+pkg).Output()
+		if err != nil {
+			t.Fatalf("go list %s: %v", pkg, err)
+		}
+		for _, line := range strings.Split(string(out), "\n") {
+			imp := strings.TrimSpace(line)
+			if imp == "" {
+				continue
+			}
+			for _, rule := range banned {
+				if strings.HasSuffix(rule, "/") && strings.HasPrefix(imp, rule) || imp == rule {
+					t.Errorf("%s directly imports forbidden package %s", pkg, imp)
+				}
 			}
 		}
 	}

@@ -14,6 +14,12 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
+// AuthType identifies a Matrix user-interactive authentication stage.
+type AuthType = mautrix.AuthType
+
+// AuthTypeOAuth is the OAuth 2.0 UIA approval stage.
+const AuthTypeOAuth = mautrix.AuthTypeOAuth
+
 // UIAuth answers the server's user-interactive authentication. Password is
 // empty after the user completed Stage in the browser, which leaves only
 // the session to send.

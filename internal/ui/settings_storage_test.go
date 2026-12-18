@@ -9,13 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/liustack/sqlite"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/rs/zerolog"
 
 	"crychic/internal/config"
-	"crychic/internal/hicli/database"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
@@ -126,7 +124,7 @@ func TestStorageHistoryClearConfirmAndPerChat(t *testing.T) {
 	t.Cleanup(svc.Stop)
 	a.matrix = svc
 
-	db, err := sqlite.Open("file:"+filepath.Join(dataDir, "matrix.db"), database.SearchTextFunction())
+	db, err := matrix.OpenDB("file:" + filepath.Join(dataDir, "matrix.db"))
 	if err != nil {
 		t.Fatal(err)
 	}

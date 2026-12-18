@@ -4,19 +4,19 @@
 package ui
 
 import (
-	"maunium.net/go/mautrix"
 	"testing"
+
+	"crychic/internal/matrix"
 )
 
 func TestUserLimitAction(t *testing.T) {
 	a, app := exitReportApp(t)
-	data := map[string]any{"info_uri": "https://example.org/quota"}
-	err := mautrix.HTTPError{RespError: &mautrix.RespError{ErrCode: "M_USER_LIMIT_EXCEEDED", ExtraData: data}}
+	err := matrix.UserLimitError{InfoURI: "https://example.org/quota"}
 	for _, label := range []string{"Learn more", "Upgrade"} {
 		a.showErrorToast(err, "Limit reached")
 		app.Advance(0)
 		app.Find("text:" + label)
-		data["can_upgrade"] = true
+		err.CanUpgrade = true
 	}
 	a.showToast("Copied")
 	app.Advance(0)
@@ -24,7 +24,7 @@ func TestUserLimitAction(t *testing.T) {
 		t.Fatal("stale action")
 	}
 	for _, uri := range []string{"file:///tmp/test", "javascript:alert(1)", "https:opaque", "//example.org", ""} {
-		data["info_uri"] = uri
+		err.InfoURI = uri
 		if limitAction(err).InfoURI != "" {
 			t.Errorf("accepted %q", uri)
 		}
