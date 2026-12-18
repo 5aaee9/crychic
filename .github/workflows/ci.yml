@@ -73,8 +73,8 @@ jobs:
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
       - run: |
           nix build --print-build-logs --no-link \
-            .#crychic-unwrapped-x86_64-windows \
-            .#crychic-unwrapped-aarch64-windows
+            .#crychic-setup-x86_64-windows \
+            .#crychic-setup-aarch64-windows
 
   dist-darwin:
     if: github.event_name == 'push'

@@ -40,7 +40,7 @@
       ];
     };
 
-    vendorHash = "sha256-K8kejGMA1O5fbQYbvqJXwL7hvMviAr5LtsbGjoXIXHY=";
+    vendorHash = "sha256-0G/uiGWyYG5t++r+edEU+AIXSo7i/2Jy4WsiVgCZjIE=";
     # Named after go.sum, not the version, which changes every commit: a changed
     # go.sum refetches and fails on a stale vendorHash instead of reusing old modules.
     overrideModAttrs = _: {
@@ -218,26 +218,34 @@
             install -Dm644 "$file" "$out/share/metainfo/${finalAttrs.passthru.metainfoID}.metainfo.xml"
           '';
 
-      # Icon and version resources for go build to link in.
-      windowsResources =
-        pkgsBuildBuild.runCommand "crychic-windows-resources"
+      windowsIcon =
+        pkgsBuildBuild.runCommand "crychic.ico"
           {
             nativeBuildInputs = with pkgsBuildBuild; [
               librsvg
               icoutils
-              llvm
             ];
-            rc = pkgsBuildBuild.replaceVars ../assets/contrib/windows/crychic.rc.in {
-              inherit (finalAttrs) version;
-              versionParts = finalAttrs.passthru.versionInfo.windowsVersion;
-            };
           }
           ''
             # nsgo's icon sizes; Windows takes PNG only at 256.
             for size in 16 20 24 32 40 48 64 256; do
               rsvg-convert -w $size -h $size ${../assets/logo/windows/crychic.svg} -o icon-$size.png
             done
-            icotool -c -o crychic.ico icon-{16,20,24,32,40,48,64}.png -r icon-256.png
+            icotool -c -o $out icon-{16,20,24,32,40,48,64}.png -r icon-256.png
+          '';
+
+      # Icon and version resources for go build to link in.
+      windowsResources =
+        pkgsBuildBuild.runCommand "crychic-windows-resources"
+          {
+            nativeBuildInputs = [ pkgsBuildBuild.llvm ];
+            rc = pkgsBuildBuild.replaceVars ../assets/contrib/windows/crychic.rc.in {
+              inherit (finalAttrs) version;
+              versionParts = finalAttrs.passthru.versionInfo.windowsVersion;
+            };
+          }
+          ''
+            ln -s ${finalAttrs.passthru.windowsIcon} crychic.ico
             llvm-windres --no-preprocess --target=${stdenvNoCC.hostPlatform.config} \
               -O coff "$rc" $out
           '';
@@ -247,6 +255,7 @@
       deb = callPackage ./debian-package.nix { crychic-unwrapped = finalAttrs.finalPackage; };
       tarball = callPackage ./linux-tarball.nix { crychic-unwrapped = finalAttrs.finalPackage; };
       pacman = callPackage ./arch-package.nix { crychic-unwrapped = finalAttrs.finalPackage; };
+      setup = callPackage ./windows-installer.nix { crychic-unwrapped = finalAttrs.finalPackage; };
 
       releasePrefix = "crychic-${finalAttrs.version}-${stdenvNoCC.hostPlatform.parsed.kernel.name}-${stdenvNoCC.hostPlatform.parsed.cpu.name}";
 
@@ -274,6 +283,10 @@
             }
           ];
           windows = [
+            {
+              name = "${finalAttrs.passthru.releasePrefix}-setup.exe";
+              path = "${finalAttrs.passthru.setup}/crychic-setup.exe";
+            }
             {
               name = "${finalAttrs.passthru.releasePrefix}.exe";
               path = "${finalAttrs.finalPackage}/bin/crychic.exe";

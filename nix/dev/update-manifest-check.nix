@@ -35,7 +35,7 @@ runCommand "crychic-update-manifest-check"
   ''
     mkdir assets
     export prefix=crychic-${unwrapped.version}
-    for file in "$prefix"-{linux-{x86_64,aarch64}.{deb,pkg.tar.gz},darwin-aarch64.dmg}; do
+    for file in "$prefix"-{linux-{x86_64,aarch64}.{deb,pkg.tar.gz},windows-{x86_64,aarch64}-setup.exe,darwin-aarch64.dmg}; do
       echo "$file" > "assets/$file"
     done
     for file in "$prefix"-windows-{x86_64,aarch64}.exe; do
@@ -51,11 +51,17 @@ runCommand "crychic-update-manifest-check"
       .build == "${unwrapped.versionInfo.buildNumber}" and
       (.channel // "") == "${unwrapped.versionInfo.channel}" and
       (.targets | length) == 5 and
-      .targets.windows_x64[0].url == (strenv(prefix) + "-windows-x86_64.exe.zst") and
-      .targets.windows_x64[0].kind == "exe" and
-      .targets.windows_x64[0].encoding == "zstd" and
-      .targets.windows_arm64[0].url == (strenv(prefix) + "-windows-aarch64.exe.zst") and
-      .targets.windows_arm64[0].kind == "exe" and
+      .targets.windows_x64[0].url == (strenv(prefix) + "-windows-x86_64-setup.exe") and
+      .targets.windows_x64[0].kind == "setup" and
+      (.targets.windows_x64[0].encoding // "") == "" and
+      .targets.windows_x64[1].url == (strenv(prefix) + "-windows-x86_64.exe.zst") and
+      .targets.windows_x64[1].kind == "exe" and
+      .targets.windows_x64[1].encoding == "zstd" and
+      .targets.windows_arm64[0].url == (strenv(prefix) + "-windows-aarch64-setup.exe") and
+      .targets.windows_arm64[0].kind == "setup" and
+      (.targets.windows_arm64[0].encoding // "") == "" and
+      .targets.windows_arm64[1].url == (strenv(prefix) + "-windows-aarch64.exe.zst") and
+      .targets.windows_arm64[1].kind == "exe" and
       .targets.linux_x64[0].url == (strenv(prefix) + "-linux-x86_64.deb") and
       .targets.linux_x64[0].kind == "deb" and
       .targets.linux_arm64[0].url == (strenv(prefix) + "-linux-aarch64.deb") and

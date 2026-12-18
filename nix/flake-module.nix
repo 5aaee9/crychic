@@ -78,6 +78,9 @@
           "crychic-tarball-${crossSystem}" = unwrapped.tarball;
           "crychic-pacman-${crossSystem}" = unwrapped.pacman;
         }
+        // lib.optionalAttrs unwrapped.stdenv.hostPlatform.isWindows {
+          "crychic-setup-${crossSystem}" = unwrapped.setup;
+        }
       ) distribution;
 
       overlayAttrs = {

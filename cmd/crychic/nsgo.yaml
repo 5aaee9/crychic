@@ -6,6 +6,8 @@ apple:
   info:
     # Localized by the catalogs' message of the same key.
     NSMicrophoneUsageDescription: Crychic uses the microphone for voice calls and voice messages.
+windows:
+  publisher: Crychic Contributors
 i18n:
   dir: ../../internal/locales
   source: en
