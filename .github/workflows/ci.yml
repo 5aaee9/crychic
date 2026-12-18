@@ -39,6 +39,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: wimpysworld/nothing-but-nix@v12
+        with:
+          # Cleave removes Docker, which the APT and RPM repository checks need.
+          hatchet-protocol: carve
       - uses: NixOS/nix-installer-action@v1
         with:
           extra-conf: |
