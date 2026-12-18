@@ -32,6 +32,10 @@
           );
 
       packages = {
+        sign-updates = pkgs.callPackage ./sign-updates.nix {
+          inherit distribution;
+          inherit (config.packages) crychic-unwrapped;
+        };
         crychic-unwrapped = pkgs.callPackage ./unwrapped.nix {
           inherit (self) sourceInfo;
         };

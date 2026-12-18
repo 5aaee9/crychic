@@ -14,7 +14,12 @@
   ];
 
   perSystem =
-    { config, pkgs, ... }:
+    {
+      config,
+      pkgs,
+      distribution,
+      ...
+    }:
     let
       inherit (config.packages) crychic;
     in
@@ -36,6 +41,10 @@
 
       checks = {
         versions = pkgs.callPackage ./version-check.nix { };
+        update-manifest = pkgs.callPackage ./update-manifest-check.nix {
+          inherit (config.packages) sign-updates crychic-unwrapped;
+          inherit distribution;
+        };
         # internal/spec/*_gen.go must match what the locked spec inputs generate.
         spec-generated =
           pkgs.runCommand "crychic-spec-generated-check"
