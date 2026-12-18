@@ -14,6 +14,8 @@ concurrency:
 
 jobs:
   check-flake:
+    outputs:
+      canary: ${{ steps.channel.outputs.canary }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -32,6 +34,13 @@ jobs:
           mapfile -t checks <<< "$checks_raw"
           nix build --print-build-logs --no-link "${checks[@]}"
           nix flake check --no-build
+      # Release preparation commits set VERSION to a release; they publish no Canary.
+      - name: Check this is a Canary build
+        id: channel
+        if: github.event_name == 'push'
+        run: |
+          channel=$(nix eval --raw .#crychic-unwrapped.versionInfo.channel)
+          echo "canary=$([ "$channel" = canary ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
   check-lint:
     runs-on: ubuntu-latest
@@ -148,10 +157,8 @@ jobs:
   # Every push to main publishes a Canary build from the packages the dist jobs
   # just pushed to the binary cache.
   canary:
-    outputs:
-      linux_repos: ${{ steps.channel.outputs.canary == 'true' }}
     needs: [check-flake, check-lint, check-test, dist-linux, dist-windows, dist-darwin]
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && needs.check-flake.outputs.canary == 'true'
     runs-on: ubuntu-latest
     # Only the newest waiting build publishes; skipped commits are older anyway.
     concurrency:
@@ -167,16 +174,8 @@ jobs:
         with:
           name: crychic
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      # Release preparation commits set VERSION to a release; they publish no Canary.
-      - name: Check this is a Canary build
-        id: channel
-        run: |
-          channel=$(nix eval --raw .#crychic-unwrapped.versionInfo.channel)
-          echo "canary=$([ "$channel" = canary ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-      - if: steps.channel.outputs.canary == 'true'
-        run: nix run --print-build-logs .#canary-release -- --print-path > publisher
+      - run: nix run --print-build-logs .#canary-release -- --print-path > publisher
       - name: Publish Canary release
-        if: steps.channel.outputs.canary == 'true'
         env:
           FEEDS: https://updates.crychic.moe
           NSGO_UPDATES_KEY: ${{ secrets.NSGO_UPDATES_KEY }}
@@ -190,8 +189,8 @@ jobs:
           "$(cat publisher)" publish notes.md "${{ github.server_url }}/${{ github.repository }}/commit/$(git rev-parse HEAD)"
 
   linux_repos:
-    needs: canary
-    if: needs.canary.outputs.linux_repos == 'true'
+    needs: [check-flake, check-lint, check-test, dist-linux, dist-windows, dist-darwin]
+    if: github.event_name == 'push' && needs.check-flake.outputs.canary == 'true'
     uses: ./.github/workflows/linux-repos.yml
     secrets:
       XBPS_PRIVATE_KEY: ${{ secrets.XBPS_PRIVATE_KEY }}
