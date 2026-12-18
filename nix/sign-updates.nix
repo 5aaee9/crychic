@@ -5,12 +5,63 @@
   distribution,
   crychic-unwrapped,
 }:
+let
+  artifacts = [
+    {
+      target = "linux_x64:appimage";
+      file = "${distribution.x86_64-linux.releasePrefix}.AppImage";
+    }
+    {
+      target = "linux_arm64:appimage";
+      file = "${distribution.aarch64-linux.releasePrefix}.AppImage";
+    }
+    {
+      target = "linux_x64:deb";
+      file = "${distribution.x86_64-linux.releasePrefix}.deb";
+    }
+    {
+      target = "linux_arm64:deb";
+      file = "${distribution.aarch64-linux.releasePrefix}.deb";
+    }
+    {
+      target = "linux_x64:pacman";
+      file = "${distribution.x86_64-linux.releasePrefix}.pkg.tar.gz";
+    }
+    {
+      target = "linux_arm64:pacman";
+      file = "${distribution.aarch64-linux.releasePrefix}.pkg.tar.gz";
+    }
+    {
+      target = "windows_x64:setup";
+      file = "${distribution.x86_64-windows.releasePrefix}-setup.exe";
+    }
+    {
+      target = "windows_x64:exe";
+      file = "${distribution.x86_64-windows.releasePrefix}.exe.zst";
+    }
+    {
+      target = "windows_arm64:setup";
+      file = "${distribution.aarch64-windows.releasePrefix}-setup.exe";
+    }
+    {
+      target = "windows_arm64:exe";
+      file = "${distribution.aarch64-windows.releasePrefix}.exe.zst";
+    }
+    {
+      target = "macos_arm64:dmg";
+      file = "${distribution.aarch64-darwin.releasePrefix}.dmg";
+    }
+  ];
+in
 writeShellApplication {
   name = "sign-updates";
   runtimeInputs = [
     coreutils
     crychic-unwrapped.nsgo
   ];
+  derivationArgs.passthru = {
+    inherit artifacts;
+  };
   text = ''
     if [[ $# != 3 ]]; then
       echo 'usage: sign-updates ASSETS NOTES.md HTTPS_RELEASE_PAGE' >&2
@@ -34,17 +85,10 @@ writeShellApplication {
       ln -s -- "$assets/$2" "$stage/$2"
       packages+=("$1=$stage/$2")
     }
-    add linux_x64:appimage ${distribution.x86_64-linux.releasePrefix}.AppImage
-    add linux_arm64:appimage ${distribution.aarch64-linux.releasePrefix}.AppImage
-    add linux_x64:deb ${distribution.x86_64-linux.releasePrefix}.deb
-    add linux_arm64:deb ${distribution.aarch64-linux.releasePrefix}.deb
-    add linux_x64:pacman ${distribution.x86_64-linux.releasePrefix}.pkg.tar.gz
-    add linux_arm64:pacman ${distribution.aarch64-linux.releasePrefix}.pkg.tar.gz
-    add windows_x64:setup ${distribution.x86_64-windows.releasePrefix}-setup.exe
-    add windows_x64:exe ${distribution.x86_64-windows.releasePrefix}.exe.zst
-    add windows_arm64:setup ${distribution.aarch64-windows.releasePrefix}-setup.exe
-    add windows_arm64:exe ${distribution.aarch64-windows.releasePrefix}.exe.zst
-    add macos_arm64:dmg ${distribution.aarch64-darwin.releasePrefix}.dmg
+    ${lib.concatMapStringsSep "
+    " (
+      a: "add ${lib.escapeShellArg a.target} ${lib.escapeShellArg a.file}"
+    ) artifacts}
 
     manifest="$stage/nsgo-update.yaml"
     nsgo sign updates -o "$manifest" -name Crychic \
