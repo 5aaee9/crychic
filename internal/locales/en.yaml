@@ -970,6 +970,15 @@ settingsServerRoleSecurity: Security Contact
 settingsServerSupportPage: Support Page
 settingsAboutVersion: Version
 settingsAboutCommit: Commit
+settingsUpdates: Updates
+settingsUpdateChannel: Update Channel
+settingsUpdateChannelStable: Stable
+settingsUpdateChannelBeta: Beta
+settingsUpdateChannelCanary: Canary
+settingsUpdateAutomatic: Check Automatically
+settingsUpdateCheck: Check for Updates
+settingsUpdateAvailable: "Version {version} is available"
+settingsUpdateLastChecked: "Last checked {time}"
 settingsAboutLicense: License
 settingsAboutThirdPartyLicenses: Third-Party Licenses
 settingsAboutCopyLicense: Copy License

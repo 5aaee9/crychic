@@ -12,6 +12,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"github.com/nsgo-dev/nsgo/updater"
 	"maunium.net/go/mautrix/id"
 
 	"crychic"
@@ -600,6 +601,10 @@ func (s *settingsState) aboutPage(pageCx *core.Scope) core.Node {
 				licenseRow,
 				discussionsRow,
 			),
+			core.Show{
+				When: func() bool { return updater.Status(pageCx).Capability.Channels },
+				Then: s.updatesGroup,
+			},
 			acknowledgments,
 		},
 	}

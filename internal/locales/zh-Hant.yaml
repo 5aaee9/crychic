@@ -808,6 +808,15 @@ settingsServerRoleSecurity: 安全聯絡人
 settingsServerSupportPage: 支援頁面
 settingsAboutVersion: 版本
 settingsAboutCommit: 提交
+settingsUpdates: 更新
+settingsUpdateChannel: 更新頻道
+settingsUpdateChannelStable: 穩定版
+settingsUpdateChannelBeta: 測試版
+settingsUpdateChannelCanary: Canary
+settingsUpdateAutomatic: 自動檢查
+settingsUpdateCheck: 檢查更新
+settingsUpdateAvailable: "{version} 可用"
+settingsUpdateLastChecked: "上次檢查：{time}"
 settingsAboutLicense: 許可證
 settingsAboutThirdPartyLicenses: 第三方許可證
 settingsAboutCopyLicense: 複製許可證
