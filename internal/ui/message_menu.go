@@ -60,8 +60,10 @@ func (a *App) messageReactionMenuBar(
 			StyleFunc: func() core.Style {
 				p := a.roles()
 				bg := core.Transparent
+				hover := p.Hover
 				if k := keyAt(); k != "" && messageHasOwnReaction(msgAt(), k) {
-					bg = p.Active
+					bg = p.Selection
+					hover = p.Selection
 				}
 				return core.Style{
 					Width:          core.Pt(quickTileSize),
@@ -73,7 +75,7 @@ func (a *App) messageReactionMenuBar(
 					JustifyContent: core.JustifyCenter,
 					FlexShrink:     core.NoShrink,
 					Cursor:         core.CursorPointer,
-					Hover:          &core.Style{Background: p.Hover},
+					Hover:          &core.Style{Background: hover},
 				}
 			},
 			Children: []core.Node{

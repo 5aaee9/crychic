@@ -1439,6 +1439,52 @@ func TestReactionPillMenuFollowsScrollAndClosesOutOfSight(t *testing.T) {
 	}
 }
 
+func TestOwnReactionUsesSelectionBackground(t *testing.T) {
+	t0 := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	rid := id.RoomID("!reactbg:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "ReactBG"}
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID:    "$rbg1",
+			RoomID:     rid,
+			Sender:     "@alice:example.org",
+			SenderName: "Alice",
+			Body:       "Reaction highlight",
+			Timestamp:  t0,
+			Reactions: []state.Reaction{
+				{Key: "👍", Count: 2, Reacted: true},
+				{Key: "👎", Count: 1, Reacted: false},
+			},
+		})
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+	app.Advance(0)
+
+	roles := a.roles()
+	if got := app.Find("label:Reaction 👍 2").Style.Background; got != roles.Selection {
+		t.Fatalf("own reaction pill background = %v, want %v", got, roles.Selection)
+	}
+	if got := app.Find("label:Reaction 👎 1").Style.Background; got != roles.Card {
+		t.Fatalf("other reaction pill background = %v, want %v", got, roles.Card)
+	}
+
+	app.RightClick("text:Reaction highlight")
+	app.Advance(0)
+	if got := app.Find("label:React 👍").Style.Background; got != roles.Selection {
+		t.Fatalf("own quick-reaction tile background = %v, want %v", got, roles.Selection)
+	}
+	if got := app.Find("label:React 👎").Style.Background; got != core.Transparent {
+		t.Fatalf("unreacted quick-reaction tile background = %v, want transparent", got)
+	}
+}
+
 func TestSidebarRoomRowShowsPreviewSenderAndText(t *testing.T) {
 	rid1 := id.RoomID("!r1:example.org")
 	rid2 := id.RoomID("!r2:example.org")

@@ -910,12 +910,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							},
 							StyleFunc: func() core.Style {
 								p := a.roles()
-								r := item()
 								bg := p.Card
-								bc := p.Border
-								if r.Reacted {
-									bg = p.Active
-									bc = p.Border
+								if item().Reacted {
+									bg = p.Selection
 								}
 								return core.Style{
 									Direction:    core.Row,
@@ -930,7 +927,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 									Overflow:     core.Hidden,
 									Background:   bg,
 									BorderWidth:  1,
-									BorderColor:  bc,
+									BorderColor:  p.Border,
 									Hover:        &core.Style{Opacity: core.Alpha(0.88)},
 								}
 							},
