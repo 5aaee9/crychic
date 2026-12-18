@@ -324,6 +324,15 @@ func (m *MediaManager) CachedMediaFile(ctx context.Context, ref FileRef) (string
 	return path, ok && err == nil
 }
 
+// InvalidateMediaFile removes any locally cached file for mxc so the next
+// MediaFile call downloads it again.
+func (m *MediaManager) InvalidateMediaFile(ctx context.Context, mxc id.ContentURIString, encFile *event.EncryptedFileInfo) {
+	if m == nil || m.cache == nil || mxc == "" {
+		return
+	}
+	_, _ = m.cache.DeleteMedia(ctx, []string{mediaFileKey(mxc, encFile)})
+}
+
 // StreamSource returns the URL and request headers a player streams the
 // upload ref names from. An encrypted upload has none: its hash covers the
 // whole file, so nothing may play before all of it is checked. Neither has

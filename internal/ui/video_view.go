@@ -129,12 +129,19 @@ type videoDownload struct {
 	total      int64
 }
 
+// videoStageControl bridges videoStage loading state and manual refresh to
+// the surrounding lightbox chrome.
+type videoStageControl struct {
+	loading *core.Signal[bool]
+	refresh func()
+}
+
 // videoStage plays the media viewer's video. An unencrypted video streams
 // from the homeserver where the player can authenticate; otherwise, or when
 // streaming fails, it plays from a local copy in the media cache, with its
 // thumbnail and the copy's progress shown until the copy is whole.
 // openExternally hands the video to another app when it cannot play.
-func (a *App) videoStage(cx *core.Scope, onLayout func(core.Bounds), openExternally func()) core.Node {
+func (a *App) videoStage(cx *core.Scope, onLayout func(core.Bounds), openExternally func(), ctrl *videoStageControl) core.Node {
 	target := func() *lightboxTarget {
 		if t := a.lightbox.Get(); t != nil && t.IsVideo && t.MXC != "" {
 			return t
@@ -165,9 +172,12 @@ func (a *App) videoStage(cx *core.Scope, onLayout func(core.Bounds), openExterna
 				stream: videoHeadersSupported && streamFailed.Get() != t.MXC,
 			}, true
 		},
-		func(ctx context.Context, load videoLoad, _ core.ResourceInfo) (videoSource, error) {
+		func(ctx context.Context, load videoLoad, info core.ResourceInfo) (videoSource, error) {
 			media := a.matrix.Media()
 			mxc := load.ref.MXC
+			if info.Refetching {
+				media.InvalidateMediaFile(ctx, mxc, load.ref.File)
+			}
 			if path, ok := media.CachedMediaFile(ctx, load.ref); ok {
 				return videoSource{mxc: mxc, path: path}, nil
 			}
@@ -211,6 +221,31 @@ func (a *App) videoStage(cx *core.Scope, onLayout func(core.Bounds), openExterna
 		}
 		return min(float32(d.downloaded)*100/float32(d.total), 100), true
 	}
+	refreshVideo := func() {
+		if target() == nil || fileRes.Loading() {
+			return
+		}
+		cx.Batch(func() {
+			streamFailed.Set("")
+			playFailed.Set("")
+			download.Set(videoDownload{})
+			fileRes.Mutate(videoSource{})
+			fileRes.Refetch()
+		})
+	}
+	if ctrl != nil {
+		if ctrl.loading != nil {
+			cx.Effect(func() { ctrl.loading.Set(fileRes.Loading()) })
+		}
+		ctrl.refresh = refreshVideo
+		cx.Cleanup(func() {
+			if ctrl.loading != nil {
+				ctrl.loading.Set(false)
+			}
+			ctrl.refresh = nil
+		})
+	}
+
 	thumb := a.trackMedia(cx, func() matrix.MediaRef {
 		if t := target(); t != nil {
 			return t.Thumb
@@ -235,7 +270,7 @@ func (a *App) videoStage(cx *core.Scope, onLayout func(core.Bounds), openExterna
 			core.Show{
 				When: func() bool {
 					_, ok := source()
-					return ok && !failed()
+					return ok && !failed() && !fileRes.Loading()
 				},
 				Then: func(*core.Scope) core.Node {
 					// A stream and a local copy mount apart: a video copies its
@@ -282,7 +317,13 @@ func (a *App) videoStage(cx *core.Scope, onLayout func(core.Bounds), openExterna
 									a.adwStatusPageFunc(cx, lucide.VideoOff, func() string { return locales.ModalVideoFailed(cx) }, func() string {
 										return formatMatrixError(locales.For(cx), downloadErr())
 									}),
-									a.adwCompactButton(cx, func() string { return locales.AttachOpenInAppLower(cx) }, adwButtonRegular, openExternally),
+									core.View{
+										Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8},
+										Children: []core.Node{
+											a.adwCompactButton(cx, func() string { return locales.CommonRetry(cx) }, adwButtonRegular, refreshVideo),
+											a.adwCompactButton(cx, func() string { return locales.AttachOpenInAppLower(cx) }, adwButtonRegular, openExternally),
+										},
+									},
 								},
 							}
 						},

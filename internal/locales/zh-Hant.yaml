@@ -2028,6 +2028,7 @@ modalSavingImage: 正在儲存圖片
 modalSaveVideo: 儲存影片
 modalSavingVideo: 正在儲存影片
 modalSaveImage: 儲存圖片
+modalRefreshMedia: 重新載入
 modalColorLabel: "顏色：{name}"
 editorColorRed: 紅色
 editorColorYellow: 黃色

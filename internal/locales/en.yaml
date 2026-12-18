@@ -2226,6 +2226,7 @@ modalSavingImage: Saving image
 modalSaveVideo: Save video
 modalSavingVideo: Saving video
 modalSaveImage: Save image
+modalRefreshMedia: Refresh
 modalColorLabel: "Color {name}"
 editorColorRed: Red
 editorColorYellow: Yellow

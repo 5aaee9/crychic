@@ -4,16 +4,25 @@
 package ui
 
 import (
+	"bytes"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"crychic/internal/hicli/database"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/cache"
 	"crychic/internal/config"
+	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
 
@@ -141,6 +150,90 @@ func TestLightboxPrevNextButtons(t *testing.T) {
 	if cur := a.lightbox.Get(); cur == nil || cur.EventID != "$2" {
 		t.Fatalf("after next: got %+v, want $2", cur)
 	}
+}
+
+func TestLightboxRefreshAndRetryLocalImage(t *testing.T) {
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@test:example.org"
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 760))
+	app.Advance(0)
+
+	imgPath := filepath.Join(t.TempDir(), "pic.png")
+	a.lightbox.Set(&lightboxTarget{
+		LocalPath: imgPath,
+		Caption:   "pic.png",
+	})
+	waitUntil(t, app, "image failure page with Retry button", func() bool {
+		return app.Exists("text:Can't show this picture") && app.Exists("text:Retry") && app.Exists("label:Refresh")
+	})
+
+	var buf bytes.Buffer
+	img := image.NewRGBA(image.Rect(0, 0, 8, 8))
+	img.SetRGBA(0, 0, color.RGBA{R: 255, A: 255})
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(imgPath, buf.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	app.Press("role:button >> text:Retry")
+	waitUntil(t, app, "image loaded after Retry", func() bool {
+		return !app.Exists("text:Can't show this picture") && app.Exists("label:Edit image")
+	})
+
+	// Header Refresh re-reads the local image and renders the updated file.
+	if err := os.Remove(imgPath); err != nil {
+		t.Fatal(err)
+	}
+	app.Press("label:Refresh")
+	waitUntil(t, app, "image failure page after Refresh on removed file", func() bool {
+		return app.Exists("text:Can't show this picture") && app.Exists("text:Retry")
+	})
+}
+
+func TestLightboxVideoFailureShowsRetryButton(t *testing.T) {
+	st := state.NewStore()
+	rid := id.RoomID("!test:example.org")
+	vid := &state.Message{
+		EventID: "$v1", RoomID: rid, MsgType: "m.video", MediaMXC: "mxc://ex/vid", Body: "clip.mp4", SenderName: "Bob",
+	}
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@test:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Test Room"}
+		s.Timelines[rid] = []*state.Message{vid}
+	})
+	store, err := cache.Open(filepath.Join(t.TempDir(), "cache.db"), 8<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 760))
+	svc, err := matrix.NewService(config.Dirs{Data: t.TempDir()}, zerolog.Nop(), st, store, a.NotifyStateChanged)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(svc.Stop)
+	app.Post(func() { a.BindMatrix(svc) })
+	app.Settle()
+
+	a.lightbox.Set(lightboxTargetFromMessage(vid))
+	waitUntil(t, app, "video failure page with Retry button", func() bool {
+		return app.Exists("text:Can't play this video") && app.Exists("text:Retry") && app.Exists("text:Open in another app") && app.Exists("label:Refresh")
+	})
+	app.Press("role:button >> text:Retry")
+	waitUntil(t, app, "video failure page remains after Retry while logged out", func() bool {
+		return app.Exists("text:Can't play this video") && app.Exists("text:Retry") && app.Exists("label:Refresh")
+	})
 }
 
 func TestSidebarResizeHandles(t *testing.T) {

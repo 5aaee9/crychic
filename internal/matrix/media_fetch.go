@@ -14,6 +14,7 @@ import (
 	"slices"
 	"time"
 
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
 
@@ -53,6 +54,23 @@ func (m *MediaManager) FetchWithProgress(ctx context.Context, ref MediaRef, onPr
 		}()
 	}
 	return m.fetch(ctx, req)
+}
+
+// InvalidateOriginal clears any negative-cache backoff, in-flight deduplication,
+// and disk-cached original bytes for mxc so the next MediaOriginal fetch
+// requests a fresh copy from the homeserver.
+func (m *MediaManager) InvalidateOriginal(ctx context.Context, mxc id.ContentURIString, encFile *event.EncryptedFileInfo) {
+	if m == nil || mxc == "" {
+		return
+	}
+	req := originalRequest(mxc, encFile)
+	m.mu.Lock()
+	delete(m.failed, req.memKey)
+	m.mu.Unlock()
+	m.group.Forget(req.memKey)
+	if m.cache != nil {
+		_, _ = m.cache.DeleteMedia(ctx, []string{req.diskKey})
+	}
 }
 
 // reportProgress tells key's watchers how far its download is.

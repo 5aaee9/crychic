@@ -750,3 +750,101 @@ func (mi *MediaImage) size(t *testing.T) (int, int) {
 	}
 	return w, h
 }
+
+func TestInvalidateOriginalClearsBackoffAndDiskCache(t *testing.T) {
+	ctx := context.Background()
+	store, err := cache.Open(filepath.Join(t.TempDir(), "cache.db"), 8<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	var hits atomic.Int32
+	var serveValid atomic.Bool
+	raw := encodeTestPNG(t, 12, 8)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		if !serveValid.Load() {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		_, _ = w.Write(raw)
+	}))
+	defer srv.Close()
+	cli, err := mautrix.NewClient(srv.URL, "@me:example.org", "token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mm := NewMediaManager(&fakeMediaSession{cli: cli}, store)
+
+	mxc := id.ContentURIString("mxc://example.org/retry-orig")
+	ref := MediaRef{MXC: mxc, Use: MediaOriginal}
+	if _, err := mm.Fetch(ctx, ref); err == nil {
+		t.Fatal("initial Fetch succeeded, want error")
+	}
+	if _, err := mm.Fetch(ctx, ref); !errors.Is(err, ErrMediaBackoff) {
+		t.Fatalf("second Fetch err = %v, want ErrMediaBackoff", err)
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("hits before invalidate = %d, want 1", hits.Load())
+	}
+
+	// Also seed corrupt disk bytes for the original key to verify InvalidateOriginal clears L2.
+	if err := store.PutMedia(ctx, mediaOrigDiskKey(mxc, false), "image/png", []byte("corrupt")); err != nil {
+		t.Fatal(err)
+	}
+	serveValid.Store(true)
+	mm.InvalidateOriginal(ctx, mxc, nil)
+
+	mi, err := mm.Fetch(ctx, ref)
+	if err != nil || mi == nil || mi.RGBA == nil {
+		t.Fatalf("Fetch after InvalidateOriginal = %+v, %v; want decoded RGBA", mi, err)
+	}
+	if mi.RGBA.Bounds().Dx() != 12 || mi.RGBA.Bounds().Dy() != 8 {
+		t.Fatalf("decoded bounds = %v, want 12x8", mi.RGBA.Bounds())
+	}
+	if hits.Load() != 2 {
+		t.Fatalf("hits after InvalidateOriginal = %d, want 2", hits.Load())
+	}
+}
+
+func TestInvalidateMediaFileRemovesCachedFile(t *testing.T) {
+	ctx := context.Background()
+	store, err := cache.Open(filepath.Join(t.TempDir(), "cache.db"), 8<<20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Content-Type", "video/mp4")
+		_, _ = w.Write([]byte("video-bytes"))
+	}))
+	defer srv.Close()
+	cli, err := mautrix.NewClient(srv.URL, "@me:example.org", "token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mm := NewMediaManager(&fakeMediaSession{cli: cli}, store)
+
+	ref := FileRef{MXC: "mxc://example.org/vid", Name: "clip.mp4", MIME: "video/mp4"}
+	if _, err := mm.MediaFile(ctx, ref, nil); err != nil {
+		t.Fatalf("first MediaFile: %v", err)
+	}
+	if _, ok := mm.CachedMediaFile(ctx, ref); !ok {
+		t.Fatal("expected CachedMediaFile hit after download")
+	}
+	mm.InvalidateMediaFile(ctx, ref.MXC, ref.File)
+	if _, ok := mm.CachedMediaFile(ctx, ref); ok {
+		t.Fatal("CachedMediaFile still hit after InvalidateMediaFile")
+	}
+	if _, err := mm.MediaFile(ctx, ref, nil); err != nil {
+		t.Fatalf("MediaFile after InvalidateMediaFile: %v", err)
+	}
+	if hits.Load() != 2 {
+		t.Fatalf("hits = %d, want 2", hits.Load())
+	}
+}

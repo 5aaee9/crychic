@@ -146,7 +146,10 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 	origProgress := core.NewSignal(cx, mediaProgress{})
 	origRes := core.NewResource(cx, func() (matrix.MediaRef, bool) {
 		return lightboxRef(matrix.MediaOriginal, 0)
-	}, func(ctx context.Context, ref matrix.MediaRef, _ core.ResourceInfo) (lightboxPixels, error) {
+	}, func(ctx context.Context, ref matrix.MediaRef, info core.ResourceInfo) (lightboxPixels, error) {
+		if info.Refetching {
+			a.matrix.Media().InvalidateOriginal(ctx, ref.MXC, ref.File)
+		}
 		var expectedSize int64
 		if t := a.lightbox.GetUntracked(); t != nil && t.MXC == ref.MXC {
 			expectedSize = t.Size
@@ -260,6 +263,68 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			return nil
 		}
 		return origRes.Err()
+	}
+
+	videoCtrl := &videoStageControl{loading: core.NewSignal(cx, false)}
+
+	isMediaLoading := func() bool {
+		t := a.lightbox.Get()
+		if t == nil {
+			return false
+		}
+		if t.IsVideo {
+			return videoCtrl.loading.Get()
+		}
+		switch {
+		case t.LocalPath != "":
+			return localRes.Loading()
+		case len(t.Data) > 0:
+			return dataRes.Loading()
+		case t.MXC != "":
+			return origRes.Loading()
+		default:
+			return false
+		}
+	}
+
+	refreshMedia := func() {
+		t := a.lightbox.Get()
+		if t == nil {
+			return
+		}
+		if t.IsVideo {
+			if videoCtrl.refresh != nil {
+				videoCtrl.refresh()
+			}
+			return
+		}
+		switch {
+		case t.LocalPath != "":
+			if localRes.Loading() {
+				return
+			}
+			cx.Batch(func() {
+				localRes.Mutate(lightboxPixels{})
+				localRes.Refetch()
+			})
+		case len(t.Data) > 0:
+			if dataRes.Loading() {
+				return
+			}
+			cx.Batch(func() {
+				dataRes.Mutate(lightboxPixels{})
+				dataRes.Refetch()
+			})
+		case t.MXC != "":
+			if origRes.Loading() {
+				return
+			}
+			cx.Batch(func() {
+				origProgress.Set(mediaProgress{total: t.Size})
+				origRes.Mutate(lightboxPixels{})
+				origRes.Refetch()
+			})
+		}
 	}
 
 	currentPixels := func() (*image.RGBA, uint64) {
@@ -743,6 +808,28 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 					}
 				},
 			},
+			// Refresh / retry media button (hidden while editing or for in-memory bytes)
+			core.Show{
+				When: func() bool {
+					t := a.lightbox.Get()
+					return !editing.Get() && t != nil && (t.LocalPath != "" || t.MXC != "")
+				},
+				Then: func(cx *core.Scope) core.Node {
+					return core.Show{
+						When: isMediaLoading,
+						Then: func(cx *core.Scope) core.Node {
+							return adwRowTrailingIcon(nsui.Spinner{
+								Size:      15,
+								LineWidth: 2,
+								Tint:      func() core.Color { return a.roles().Accent },
+							})
+						},
+						Else: func(cx *core.Scope) core.Node {
+							return a.adwIconButtonFunc(cx, lucide.RefreshCw, func() string { return locales.ModalRefreshMedia(cx) }, nil, refreshMedia)
+						},
+					}
+				},
+			},
 			// Copy image to clipboard button (hidden while editing)
 			core.Show{
 				When: func() bool {
@@ -1144,7 +1231,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 						core.Show{
 							When: isVideo,
 							Then: func(cx *core.Scope) core.Node {
-								return a.videoStage(cx, onStageLayout, openExternally)
+								return a.videoStage(cx, onStageLayout, openExternally, videoCtrl)
 							},
 							Else: func(cx *core.Scope) core.Node {
 								return core.View{
@@ -1346,9 +1433,15 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 																return core.Show{
 																	When: func() bool { return pictureErr() != nil },
 																	Then: func(cx *core.Scope) core.Node {
-																		return a.adwStatusPageFunc(cx, lucide.ImageOff, func() string { return locales.ModalImageFailed(cx) }, func() string {
-																			return formatMatrixError(locales.For(cx), pictureErr())
-																		})
+																		return core.View{
+																			Style: core.Style{AlignItems: core.AlignCenter, Gap: 12, Padding: core.All(24)},
+																			Children: []core.Node{
+																				a.adwStatusPageFunc(cx, lucide.ImageOff, func() string { return locales.ModalImageFailed(cx) }, func() string {
+																					return formatMatrixError(locales.For(cx), pictureErr())
+																				}),
+																				a.adwCompactButton(cx, func() string { return locales.CommonRetry(cx) }, adwButtonRegular, refreshMedia),
+																			},
+																		}
 																	},
 																	Else: func(*core.Scope) core.Node {
 																		return a.mediaProgressRing(origProgress.Get, 28, 2.5, func() core.Color { return a.roles().Accent })
