@@ -18,6 +18,7 @@
       config,
       pkgs,
       distribution,
+      crychicTools,
       ...
     }:
     let
@@ -42,10 +43,12 @@
       checks = {
         versions = pkgs.callPackage ./version-check.nix { };
         publish-feed = pkgs.callPackage ./publish-feed-check.nix {
-          inherit (config.packages) publish-feed crychic-unwrapped;
+          inherit (config.packages) crychic-unwrapped;
+          inherit (crychicTools) publish-feed;
         };
         update-manifest = pkgs.callPackage ./update-manifest-check.nix {
-          inherit (config.packages) sign-updates crychic-unwrapped;
+          inherit (config.packages) crychic-unwrapped;
+          inherit (crychicTools) sign-updates;
           inherit distribution;
         };
         # internal/spec/*_gen.go must match what the locked spec inputs generate.
@@ -78,7 +81,7 @@
           name = "crychic-go-check";
           nativeBuildInputs = [
             pkgs.golangci-lint
-            config.packages.nilaway
+            crychicTools.nilaway
           ];
           checkCommand = ''
             export GOLANGCI_LINT_CACHE="$TMPDIR/golangci-lint-cache"
@@ -124,34 +127,6 @@
           )
         ) (builtins.readDir ./vm/scenarios)
       );
-
-      apps = {
-        matrix-drift = {
-          type = "app";
-          program = pkgs.lib.getExe (
-            pkgs.writeShellApplication {
-              name = "matrix-drift";
-              runtimeInputs = [
-                pkgs.go
-                pkgs.gh
-              ];
-              text = ''
-                export MATRIX_SPEC_MAIN=${inputs.matrix-spec-main}
-                export CGO_ENABLED=0 GOTOOLCHAIN=auto
-                exec go run ./internal/msc/internal/drift "$@"
-              '';
-            }
-          );
-          meta.description = "Compare the Matrix spec and MSC registry with upstream";
-        };
-      }
-      // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-        vm = {
-          type = "app";
-          program = pkgs.lib.getExe (pkgs.callPackage ./vm/cli.nix { });
-          meta.description = "Run Crychic scenarios in NixOS VMs";
-        };
-      };
 
       pre-commit.settings.hooks = {
         treefmt = {

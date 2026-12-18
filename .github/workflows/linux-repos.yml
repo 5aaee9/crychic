@@ -38,7 +38,7 @@ jobs:
       - uses: cachix/cachix-action@v18
         with:
           name: crychic
-      - run: nix build --print-build-logs -o publisher .#${{ matrix.publisher }}
+      - run: nix run --print-build-logs .#${{ matrix.publisher }} -- --print-path > publisher
       - name: Publish signed repositories
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
@@ -48,4 +48,4 @@ jobs:
           AWS_DEFAULT_REGION: auto
           R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
           R2_BUCKET: ${{ vars.R2_BUCKET }}
-        run: publisher/bin/${{ matrix.publisher }} publish
+        run: '"$(cat publisher)" publish'

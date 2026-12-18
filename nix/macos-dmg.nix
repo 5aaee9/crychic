@@ -1,6 +1,7 @@
 {
   pkgsBuildBuild,
   crychic-app,
+  libdmg-hfsplus,
 }:
 
 pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
@@ -10,7 +11,7 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
   __structuredAttrs = true;
 
   nativeBuildInputs = [
-    (pkgsBuildBuild.callPackage ./pkgs/libdmg-hfsplus/package.nix { })
+    libdmg-hfsplus
     pkgsBuildBuild.hfsprogs
     pkgsBuildBuild.libfaketime
   ];

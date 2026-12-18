@@ -30,6 +30,10 @@ writeShellApplication {
     publish-flatpak
   ];
   text = ''
+    if [[ $# == 1 && $1 == --print-path ]]; then
+      echo "$0"
+      exit 0
+    fi
     if [[ $# != 1 || ! $1 =~ ^publish$ ]]; then
       echo 'usage: flatpak-release publish' >&2
       exit 2

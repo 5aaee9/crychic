@@ -37,11 +37,11 @@ jobs:
         run: nix develop --command go generate ./internal/spec
       - name: Update Go modules
         run: |
-          nix run .#nsgo.updateScript
+          nix run .#update-nsgo
           fork=github.com/crychic-dev/mautrix-go
           version=$(nix develop --command go list -m -f '{{.Version}}' "$fork@crychic")
           nix develop --command go mod edit -replace="maunium.net/go/mautrix=$fork@${version:?}"
-          nix run .#nilaway.updateScript
+          nix run .#update-nilaway
           nix develop --command go get -u ./...
           nix develop --command go mod tidy
           nix run nixpkgs#nix-update -- --flake --version=skip crychic-unwrapped
@@ -50,8 +50,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          nix run .#appimage-type2-runtime.updateScript
-          nix run .#libdmg-hfsplus.updateScript
+          nix run .#update-appimage-type2-runtime
+          nix run .#update-libdmg-hfsplus
       - uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ steps.app-token.outputs.token }}

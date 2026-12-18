@@ -40,6 +40,10 @@ writeShellApplication {
     rpm
   ];
   text = ''
+    if [[ $# == 1 && $1 == --print-path ]]; then
+      echo "$0"
+      exit 0
+    fi
     [[ $# == 1 && $1 == publish ]] || exit 2
     branch=${branch}
     build=${versionInfo.buildNumber}

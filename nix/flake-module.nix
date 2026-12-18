@@ -1,10 +1,11 @@
-{ self, lib, ... }:
+{ self, lib, ... }@top:
 {
   perSystem =
     {
       config,
       pkgs,
       distribution,
+      crychicTools,
       ...
     }:
     {
@@ -28,42 +29,70 @@
               {
                 forDistribution = true;
                 inherit (self) sourceInfo;
+                inherit (crychicTools) libdmg-hfsplus;
               }
           );
 
+      _module.args.crychicTools = import ./tools.nix {
+        inherit pkgs distribution;
+        inherit (config) packages;
+      };
+
+      apps =
+        lib.mapAttrs
+          (_: package: {
+            type = "app";
+            program = lib.getExe package;
+          })
+          (
+            {
+              inherit (crychicTools)
+                nsgo
+                nilaway
+                publish-feed
+                sign-updates
+                ;
+              update-nsgo = crychicTools.nsgo.updateScript;
+              update-nilaway = crychicTools.nilaway.updateScript;
+              update-libdmg-hfsplus = crychicTools.libdmg-hfsplus.updateScript;
+            }
+            // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+              inherit (crychicTools) native-release flatpak-release publish-flatpak;
+              update-appimage-type2-runtime = crychicTools.appimage-type2-runtime.updateScript;
+            }
+          )
+        // {
+          matrix-drift = {
+            type = "app";
+            program = pkgs.lib.getExe (
+              pkgs.writeShellApplication {
+                name = "matrix-drift";
+                runtimeInputs = [
+                  pkgs.go
+                  pkgs.gh
+                ];
+                text = ''
+                  export MATRIX_SPEC_MAIN=${top.config.partitions.dev.extraInputs.matrix-spec-main}
+                  export CGO_ENABLED=0 GOTOOLCHAIN=auto
+                  exec go run ./internal/msc/internal/drift "$@"
+                '';
+              }
+            );
+            meta.description = "Compare the Matrix spec and MSC registry with upstream";
+          };
+        }
+        // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          vm = {
+            type = "app";
+            program = pkgs.lib.getExe (pkgs.callPackage ./dev/vm/cli.nix { });
+            meta.description = "Run Crychic scenarios in NixOS VMs";
+          };
+        };
+
       packages = {
-        nsgo = config.packages.crychic-unwrapped.nsgo;
-        nilaway = pkgs.callPackage ./pkgs/nilaway/package.nix {
-          inherit (config.packages.crychic-unwrapped) goModules;
-        };
-        libdmg-hfsplus = pkgs.callPackage ./pkgs/libdmg-hfsplus/package.nix { };
-        native-release = pkgs.callPackage ./native-release.nix {
-          inherit (config.packages)
-            crychic-unwrapped
-            crychic-deb-x86_64-linux
-            crychic-deb-aarch64-linux
-            crychic-rpm-x86_64-linux
-            crychic-rpm-aarch64-linux
-            crychic-pacman-x86_64-linux
-            crychic-pacman-aarch64-linux
-            ;
-        };
-        publish-flatpak = pkgs.callPackage ./publish-flatpak.nix { };
-        flatpak-release = pkgs.callPackage ./flatpak-release.nix {
-          inherit (config.packages)
-            publish-flatpak
-            crychic-unwrapped
-            crychic-flatpak-x86_64-linux
-            crychic-flatpak-aarch64-linux
-            ;
-        };
-        publish-feed = pkgs.callPackage ./publish-feed.nix { inherit (config.packages) crychic-unwrapped; };
-        sign-updates = pkgs.callPackage ./sign-updates.nix {
-          inherit distribution;
-          inherit (config.packages) crychic-unwrapped;
-        };
         crychic-unwrapped = pkgs.callPackage ./unwrapped.nix {
           inherit (self) sourceInfo;
+          inherit (crychicTools) libdmg-hfsplus;
         };
         crychic = pkgs.callPackage ./package.nix { inherit (config.packages) crychic-unwrapped; };
         default = config.packages.crychic;
@@ -82,9 +111,6 @@
               ]
         );
       }
-      // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-        appimage-type2-runtime = pkgs.callPackage ./pkgs/appimage-type2-runtime/package.nix { };
-      }
       // lib.mapAttrs' (crossSystem: lib.nameValuePair "crychic-unwrapped-${crossSystem}") distribution
       // lib.concatMapAttrs (
         crossSystem: unwrapped:
@@ -94,7 +120,7 @@
         }
         // lib.optionalAttrs unwrapped.stdenv.hostPlatform.isLinux {
           "crychic-flatpak-${crossSystem}" = pkgs.callPackage ./flatpak.nix { inherit unwrapped; };
-          "crychic-appimage-${crossSystem}" = pkgs.callPackage ./appimage.nix {
+          "crychic-appimage-${crossSystem}" = crychicTools.callPackage ./appimage.nix {
             inherit unwrapped;
             inherit (self.packages.${crossSystem}) crychic;
           };

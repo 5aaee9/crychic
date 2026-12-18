@@ -4,6 +4,7 @@
   buildGoLatestModule,
   pkgsBuildBuild,
   callPackage,
+  libdmg-hfsplus,
   libglycin,
   # Release build: no store references, runs outside Nix.
   forDistribution ? false,
@@ -215,7 +216,10 @@
           '';
 
       app = callPackage ./macos-app.nix { crychic-unwrapped = finalAttrs.finalPackage; };
-      dmg = callPackage ./macos-dmg.nix { crychic-app = finalAttrs.passthru.app; };
+      dmg = callPackage ./macos-dmg.nix {
+        inherit libdmg-hfsplus;
+        crychic-app = finalAttrs.passthru.app;
+      };
       deb = callPackage ./debian-package.nix { crychic-unwrapped = finalAttrs.finalPackage; };
       tarball = callPackage ./linux-tarball.nix { crychic-unwrapped = finalAttrs.finalPackage; };
       pacman = callPackage ./arch-package.nix { crychic-unwrapped = finalAttrs.finalPackage; };

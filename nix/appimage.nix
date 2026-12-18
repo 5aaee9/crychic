@@ -4,7 +4,7 @@
   nukeReferences,
   pax-utils,
   patchelf,
-  callPackage,
+  appimage-type2-runtime,
   stdenvNoCC,
   squashfsTools,
   unwrapped,
@@ -23,7 +23,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   passthru = {
     inherit unwrapped;
-    runtime = callPackage ./pkgs/appimage-type2-runtime/package.nix {
+    runtime = appimage-type2-runtime.override {
       arch = finalAttrs.passthru.unwrapped.stdenv.hostPlatform.parsed.cpu.name;
     };
   };
