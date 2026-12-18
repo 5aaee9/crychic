@@ -2,13 +2,13 @@
 
 [English](nixos.md) · [简体中文](nixos.zh-Hans.md)
 
-不安裝直接試用：
+無需安裝即可執行：
 
 ```sh
 nix run github:crychic-dev/crychic
 ```
 
-安裝時新增 flake input 並使用 `inputs.crychic.packages.${system}.crychic`，或套用 `inputs.crychic.overlays.default`。預編譯的二進位檔在 `crychic.cachix.org`，首次使用 flake 時會詢問是否啟用。
+安裝時新增 flake input 並使用 `inputs.crychic.packages.${system}.crychic`，或啟用 overlay `inputs.crychic.overlays.default`。預編譯的二進位檔位於 `crychic.cachix.org`，首次使用該 flake 時 Nix 會提示是否啟用。
 
 ## 更新
 
@@ -22,4 +22,4 @@ nix flake update crychic
 
 ## 解除安裝
 
-從配置中刪除 input 和軟體包，然後重新建置。
+從設定中刪除 input 和套件，然後重新建置。

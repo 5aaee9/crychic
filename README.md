@@ -15,7 +15,7 @@
 
 ## Installation
 
-- Linux: [Flatpak](docs/install/flatpak.md), [Debian / Ubuntu](docs/install/debian.md), [Arch Linux](docs/install/arch.md), [NixOS / Nix](docs/install/nixos.md), [Other](docs/install/linux.md)
+- Linux: [Flatpak](docs/install/flatpak.md), [Debian / Ubuntu](docs/install/debian.md), [Arch Linux](docs/install/arch.md), [Fedora / openSUSE](docs/install/rpm.md), [NixOS / Nix](docs/install/nixos.md), [Other](docs/install/linux.md)
 - [macOS](docs/install/macos.md)
 - [Windows](docs/install/windows.md)
 

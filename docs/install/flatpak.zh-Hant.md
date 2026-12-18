@@ -12,7 +12,7 @@ Flathub 執行環境會自動新增。
 
 在軟體中心更新，或執行 `flatpak update`。
 
-要用測試版或 Canary，改裝對應分支：
+如需測試版或 Canary，安裝對應分支：
 
 ```sh
 flatpak install --user https://updates.crychic.moe/flatpak/beta.flatpakref

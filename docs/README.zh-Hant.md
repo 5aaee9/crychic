@@ -15,7 +15,7 @@
 
 ## 安裝
 
-- Linux：[Flatpak](install/flatpak.zh-Hant.md)、[Debian / Ubuntu](install/debian.zh-Hant.md)、[Arch Linux](install/arch.zh-Hant.md)、[NixOS / Nix](install/nixos.zh-Hant.md)、[其他](install/linux.zh-Hant.md)
+- Linux：[Flatpak](install/flatpak.zh-Hant.md)、[Debian / Ubuntu](install/debian.zh-Hant.md)、[Arch Linux](install/arch.zh-Hant.md)、[Fedora / openSUSE](install/rpm.zh-Hant.md)、[NixOS / Nix](install/nixos.zh-Hant.md)、[其他](install/linux.zh-Hant.md)
 - [macOS](install/macos.zh-Hant.md)
 - [Windows](install/windows.zh-Hant.md)
 
