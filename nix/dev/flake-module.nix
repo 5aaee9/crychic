@@ -41,6 +41,9 @@
 
       checks = {
         versions = pkgs.callPackage ./version-check.nix { };
+        publish-feed = pkgs.callPackage ./publish-feed-check.nix {
+          inherit (config.packages) publish-feed crychic-unwrapped;
+        };
         update-manifest = pkgs.callPackage ./update-manifest-check.nix {
           inherit (config.packages) sign-updates crychic-unwrapped;
           inherit distribution;
