@@ -186,7 +186,7 @@ func (s *Service) LoadLocal(ctx context.Context) error {
 			return fmt.Errorf("load account: %w", err)
 		}
 		s.preloadStoredCrossSigningSecrets(ctx)
-		if s.client.Crypto.CrossSigningKeys == nil || s.client.KeyBackupKey == nil {
+		if !s.client.HasLoadedPrivateKeys() {
 			return fmt.Errorf("load account: %w", err)
 		}
 	}
@@ -313,9 +313,7 @@ func (s *Service) SetAccountPrefsStore(ps *config.AccountPrefsStore) {
 			s.clearActiveTyping()
 		}
 		prev := s.lastNeverSendUnverified.Swap(p.NeverSendToUnverifiedDevices)
-		if s.client != nil && s.client.Crypto != nil {
-			applySendKeysTrust(s.client.Crypto, p.NeverSendToUnverifiedDevices)
-		}
+		s.applySendKeysTrust(p.NeverSendToUnverifiedDevices)
 		if prev != p.NeverSendToUnverifiedDevices {
 			go func() {
 				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

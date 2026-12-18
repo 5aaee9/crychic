@@ -41,11 +41,13 @@ func shareKeysMinTrustFor(neverUnverified bool) id.TrustState {
 	return id.TrustStateCrossSignedTOFU
 }
 
-// applySendKeysTrust sets both mautrix key-sharing thresholds from the
-// preference in one place so the subscribe path cannot drift from startup.
-func applySendKeysTrust(c *crypto.OlmMachine, neverUnverified bool) {
-	c.SendKeysMinTrust = sendKeysMinTrustFor(neverUnverified)
-	c.ShareKeysMinTrust = shareKeysMinTrustFor(neverUnverified)
+// applySendKeysTrust sets both key-sharing thresholds from the preference in
+// one place so the subscribe path cannot drift from startup.
+func (s *Service) applySendKeysTrust(neverUnverified bool) {
+	if s.client == nil {
+		return
+	}
+	s.client.SetSendKeysTrust(sendKeysMinTrustFor(neverUnverified), shareKeysMinTrustFor(neverUnverified))
 }
 
 // rotateOutboundSessionsForTrustChange drops stored outbound Megolm

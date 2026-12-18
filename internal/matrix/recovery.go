@@ -84,14 +84,15 @@ func storeRecoverySecrets(ctx context.Context, mach *ssss.Machine, key *Recovery
 // device verified by a client that keeps the master key to itself does not;
 // it gets ErrRecoverySecretsMissing and can reset encryption instead.
 func (s *Service) ChangeRecoveryKey(ctx context.Context, key *RecoveryKey) error {
-	if s.client == nil || s.client.Crypto == nil {
+	if s.client == nil || s.client.SSSSMachine() == nil {
 		return ErrClientUnavailable
 	}
-	secrets, err := localRecoverySecrets(s.client.Crypto.CrossSigningKeys, s.client.KeyBackupKey)
+	keys, backupKey := s.client.LocalRecoverySecrets()
+	secrets, err := localRecoverySecrets(keys, backupKey)
 	if err != nil {
 		return err
 	}
-	if err = storeRecoverySecrets(ctx, s.client.Crypto.SSSS, key, secrets); err != nil {
+	if err = storeRecoverySecrets(ctx, s.client.SSSSMachine(), key, secrets); err != nil {
 		return err
 	}
 	s.recordRecoveryKeySet()
@@ -101,10 +102,11 @@ func (s *Service) ChangeRecoveryKey(ctx context.Context, key *RecoveryKey) error
 // CanChangeRecoveryKey reports whether ChangeRecoveryKey can work: this
 // device holds every secret the recovery key stores.
 func (s *Service) CanChangeRecoveryKey() bool {
-	if s.client == nil || s.client.Crypto == nil {
+	if s.client == nil {
 		return false
 	}
-	_, err := localRecoverySecrets(s.client.Crypto.CrossSigningKeys, s.client.KeyBackupKey)
+	keys, backupKey := s.client.LocalRecoverySecrets()
+	_, err := localRecoverySecrets(keys, backupKey)
 	return err == nil
 }
 
@@ -118,7 +120,7 @@ func localRecoverySecrets(keys *crypto.CrossSigningKeysCache, backupKey *backup.
 
 // recordRecoveryKeySet tells the UI that the account now has a recovery key.
 func (s *Service) recordRecoveryKeySet() {
-	s.client.VerificationState.HasSSSS = true
+	s.client.MarkHasRecoveryKey()
 	s.store.WithLock(func(st *state.Store) {
 		st.Account.HasSSSS = true
 	})

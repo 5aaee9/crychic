@@ -13,21 +13,13 @@ import (
 	"time"
 
 	"maunium.net/go/mautrix"
+	"maunium.net/go/mautrix/crypto"
 	"maunium.net/go/mautrix/crypto/verificationhelper"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/hicli"
 	"crychic/internal/state"
-)
-
-// toDevicePollFilter limits a /sync response to to-device events, device list
-// changes and one-time key counts. Room IDs allow no wildcard, so an empty
-// rooms list excludes all rooms; mautrix.RoomFilter would omit it.
-const toDevicePollFilter = `{"presence":{"not_types":["*"]},"account_data":{"not_types":["*"]},"room":{"rooms":[]}}`
-
-const (
-	toDevicePollTimeout    = 30 * time.Second
-	toDevicePollMaxBackoff = 30 * time.Second
 )
 
 // lockedVerificationStore serializes access to the in-memory transaction store
@@ -115,7 +107,7 @@ func (s *Service) initVerification(ctx context.Context) error {
 	s.client.ToDeviceInSync.Store(true)
 	v.pushCtx, v.cancelPushes = context.WithCancel(s.log.WithContext(context.Background()))
 	s.verifier = v
-	s.client.Crypto.SecretPushReceiver = s.handleSecretPush
+	s.client.SetSecretPushReceiver(s.handleSecretPush)
 	return nil
 }
 
@@ -256,65 +248,14 @@ func (s *Service) stopToDevicePoll() {
 	<-done
 }
 
-// runToDevicePoll long-polls /sync for to-device events only. The since token
-// stays in memory: persisting it would make hicli's first real sync skip rooms.
+// runToDevicePoll long-polls /sync for to-device events only via hicli.
 func (s *Service) runToDevicePoll(ctx context.Context) {
-	log := s.log.With().Str("component", "to_device_poll").Logger()
-	log.Info().Msg("Polling to-device events while unverified")
-	defer log.Info().Msg("Stopped polling to-device events")
-	since := ""
-	backoff := time.Second
-	for ctx.Err() == nil {
-		resp, err := s.client.Client.FullSyncRequest(ctx, mautrix.ReqSync{
-			Timeout:     int(toDevicePollTimeout.Milliseconds()),
-			Since:       since,
-			FilterID:    toDevicePollFilter,
-			SetPresence: event.PresenceOffline,
-		})
-		if err != nil {
-			if ctx.Err() != nil {
-				return
-			}
-			if errors.Is(err, mautrix.MUnknownToken) {
-				log.Err(err).Msg("Access token rejected, stopping to-device poll")
-				return
-			}
-			log.Warn().Err(err).Dur("retry_in", backoff).Msg("To-device poll failed")
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(backoff):
-			}
-			backoff = min(backoff*2, toDevicePollMaxBackoff)
-			continue
-		}
-		backoff = time.Second
-		since = resp.NextBatch
-		s.processPolledSync(ctx, resp)
-	}
-}
-
-func (s *Service) processPolledSync(ctx context.Context, resp *mautrix.RespSync) {
-	mach := s.client.Crypto
-	mach.HandleDeviceLists(ctx, &resp.DeviceLists, "")
-	for _, evt := range resp.ToDevice.Events {
-		evt.Type.Class = event.ToDeviceEventType
-		if err := evt.Content.ParseRaw(evt.Type); err != nil && !errors.Is(err, event.ErrContentAlreadyParsed) {
-			continue
-		}
-		switch {
-		case evt.Type == event.ToDeviceEncrypted:
-			if decrypted := mach.HandleEncryptedEvent(ctx, evt); decrypted != nil {
-				s.routeToDevice(ctx, decrypted.Sender, decrypted.Type, decrypted.Content.VeryRaw)
-			}
-		case isVerificationEventType(evt.Type):
-			s.dispatchVerificationEvent(ctx, evt)
-		default:
-			mach.HandleToDeviceEvent(ctx, evt)
-		}
-	}
-	mach.HandleOTKCountsAndFallbackKeys(ctx, &resp.DeviceOTKCount, resp.FallbackKeys)
-	mach.MarkOlmHashSavePoint(ctx)
+	s.client.PollToDeviceEvents(ctx, hicli.ToDevicePollHandlers{
+		OnDecrypted: func(ctx context.Context, decrypted *crypto.DecryptedOlmEvent) {
+			s.routeToDevice(ctx, decrypted.Sender, decrypted.Type, decrypted.Content.VeryRaw)
+		},
+		OnVerification: s.dispatchVerificationEvent,
+	})
 }
 
 // StartSelfVerification asks the user's other devices to verify this device.

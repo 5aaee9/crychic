@@ -304,7 +304,7 @@ func (s *Service) openClient(ctx context.Context, secrets secretstore.Store) err
 	)
 	bindClientProxy(s.client.Client.Client, netproxy.Default().Proxy)
 	s.client.InitialDeviceDisplayName = "Crychic Desktop"
-	applySendKeysTrust(s.client.Crypto, s.prefs.Get().NeverSendToUnverifiedDevices)
+	s.applySendKeysTrust(s.prefs.Get().NeverSendToUnverifiedDevices)
 	s.client.LogoutFunc = s.handleSessionExpired
 	s.client.Client.UserAgent = userAgent()
 	s.observeHomeserverTLS(s.client.Client)

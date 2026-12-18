@@ -22,6 +22,8 @@ import (
 	"maunium.net/go/mautrix/crypto/olm"
 	"maunium.net/go/mautrix/crypto/ssss"
 	"maunium.net/go/mautrix/event"
+
+	"crychic/internal/hicli"
 )
 
 // accountDataServer records account data PUTs in order. failType makes the
@@ -160,7 +162,7 @@ func TestLocalRecoverySecrets(t *testing.T) {
 		t.Fatal(err)
 	}
 	publicOnly := full
-	publicOnly.MasterKey = publicOnlySigningKey{pub: full.MasterKey.PublicKey()}
+	publicOnly.MasterKey = hicli.PublicOnlySigningKey(full.MasterKey.PublicKey())
 
 	tests := []struct {
 		name      string

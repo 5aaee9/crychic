@@ -76,20 +76,6 @@ func TestVerificationAcceptedElsewhereClearsState(t *testing.T) {
 	}
 }
 
-func TestToDevicePollFilterExcludesAllRooms(t *testing.T) {
-	var f mautrix.Filter
-	if err := json.Unmarshal([]byte(toDevicePollFilter), &f); err != nil {
-		t.Fatal(err)
-	}
-	if f.Room == nil || f.Room.Rooms == nil || len(f.Room.Rooms) != 0 {
-		t.Fatalf("room filter must list no rooms: %+v", f.Room)
-	}
-	// Servers validate room IDs in the room filter and reject wildcards.
-	if len(f.Room.NotRooms) != 0 {
-		t.Fatalf("room filter must not use not_rooms: %v", f.Room.NotRooms)
-	}
-}
-
 func TestCrossSigningSecretAcceptsUnpaddedBase64(t *testing.T) {
 	key, err := olm.NewPKSigning()
 	if err != nil {
