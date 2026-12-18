@@ -27,6 +27,24 @@ const (
 	DirectCallAllRooms    DirectCallPolicy = "all"
 )
 
+// IgnoredMessageMode controls how messages from ignored users appear in timelines.
+// The zero value hides them completely.
+type IgnoredMessageMode string
+
+const (
+	IgnoredMessagesHide        IgnoredMessageMode = ""
+	IgnoredMessagesPlaceholder IgnoredMessageMode = "placeholder"
+	IgnoredMessagesWithSender  IgnoredMessageMode = "sender"
+)
+
+func (m IgnoredMessageMode) ShowsPlaceholder() bool {
+	return m == IgnoredMessagesPlaceholder || m == IgnoredMessagesWithSender
+}
+
+func (m IgnoredMessageMode) ShowsSender() bool {
+	return m == IgnoredMessagesWithSender
+}
+
 // DirectCallPrefs controls when calls may connect peer-to-peer and whether
 // peer-to-peer connections must be relayed through the homeserver's TURN server.
 type DirectCallPrefs struct {
@@ -89,6 +107,7 @@ type AccountPreferences struct {
 	PresenceMode                 PresenceMode                    `json:"presence_mode,omitempty"`
 	AutoAwayMinutes              int                             `json:"auto_away_minutes"`
 	PrivateReadReceipts          bool                            `json:"private_read_receipts,omitzero"`
+	IgnoredMessages              IgnoredMessageMode              `json:"ignored_messages,omitempty"`
 	DisableTypingNotifications   bool                            `json:"disable_typing_notifications,omitzero"`
 	DisableURLPreviews           bool                            `json:"disable_url_previews,omitzero"`
 	URLPreviewsInEncrypted       bool                            `json:"url_previews_in_encrypted,omitzero"`
@@ -163,6 +182,11 @@ func (p *AccountPreferences) normalizeLoaded() {
 	case DirectCallDirectChats, DirectCallOff, DirectCallAllRooms:
 	default:
 		p.DirectCalls.Policy = DirectCallDirectChats
+	}
+	switch p.IgnoredMessages {
+	case IgnoredMessagesHide, IgnoredMessagesPlaceholder, IgnoredMessagesWithSender:
+	default:
+		p.IgnoredMessages = IgnoredMessagesHide
 	}
 	p.TranslationRooms = normalizeTranslationRooms(p.TranslationRooms)
 }

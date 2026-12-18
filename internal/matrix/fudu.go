@@ -50,7 +50,7 @@ func repeatableMessage(m *state.Message) bool {
 	if m == nil || m.Sender == "" || m.EventID == "" {
 		return false
 	}
-	if m.IsPending || m.IsStatus || m.IsRedacted || m.DecryptionError != "" ||
+	if m.IsPending || m.IsStatus || m.IsIgnored || m.IsRedacted || m.DecryptionError != "" ||
 		m.UnsupportedType != "" || m.Unrenderable || m.Forward != nil {
 		return false
 	}

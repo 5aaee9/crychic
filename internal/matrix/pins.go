@@ -137,7 +137,9 @@ func (s *Service) preparePins(ctx context.Context, roomID id.RoomID, rawIDs []id
 
 func pinnedFromMessage(m *state.Message) state.PinnedMessage {
 	preview := BuildMessagePreview(m, "", true)
-	if !preview.HasContent() {
+	if m.IsIgnored {
+		preview = state.MessagePreview{Kind: state.PreviewIgnored}
+	} else if !preview.HasContent() {
 		preview = state.MessagePreview{Kind: state.PreviewMessage}
 	}
 	pm := state.PinnedMessage{
@@ -161,10 +163,16 @@ func (s *Service) resolveMissingPinnedEvents(roomID id.RoomID, ids []id.EventID)
 	changed := false
 	for _, eid := range ids {
 		ev, err := s.client.GetEvent(ctx, roomID, eid)
-		if err != nil || ev == nil {
-			continue
+		var m *state.Message
+		if sender, ok := IgnoredSender(err); ok {
+			var senderName string
+			if sender != "" {
+				senderName = s.resolveMemberName(roomID, sender)
+			}
+			m = &state.Message{EventID: eid, Sender: sender, SenderName: senderName, IsIgnored: true}
+		} else if err == nil {
+			m = s.convertEvent(ev)
 		}
-		m := s.convertEvent(ev)
 		if m == nil {
 			continue
 		}

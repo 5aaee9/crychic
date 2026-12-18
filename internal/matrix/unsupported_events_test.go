@@ -228,9 +228,9 @@ func TestReplyAndFocusUnsupportedEvent(t *testing.T) {
 		},
 	}
 	svc := newFocusedTestService(t, hs)
-	resolved, ok := svc.FocusMessage(context.Background(), rid, "$poll_ctx")
-	if !ok || resolved != "$poll_ctx" {
-		t.Fatalf("FocusMessage = (%q, %v), want ($poll_ctx, true)", resolved, ok)
+	resolved, focusErr := svc.FocusMessage(context.Background(), rid, "$poll_ctx")
+	if focusErr != nil || resolved != "$poll_ctx" {
+		t.Fatalf("FocusMessage = (%q, %v), want ($poll_ctx, nil)", resolved, focusErr)
 	}
 	svc.store.WithRLock(func(st *state.Store) {
 		ft := st.FocusedTimelines[rid]

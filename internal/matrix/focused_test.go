@@ -135,9 +135,9 @@ func TestFocusMessageLoadsContextAndPaginatesBothDirections(t *testing.T) {
 	svc := newFocusedTestService(t, hs)
 	ctx := context.Background()
 
-	resolved, ok := svc.FocusMessage(ctx, paginateRoom, "$m5")
-	if !ok || resolved != "$m5" {
-		t.Fatalf("FocusMessage = (%q, %v), want ($m5, true)", resolved, ok)
+	resolved, focusErr := svc.FocusMessage(ctx, paginateRoom, "$m5")
+	if focusErr != nil || resolved != "$m5" {
+		t.Fatalf("FocusMessage = (%q, %v), want ($m5, nil)", resolved, focusErr)
 	}
 
 	wantInitial := []id.EventID{"$m3", "$m4", "$m5", "$m6", "$m7"}
@@ -193,12 +193,12 @@ func TestFocusMessageInLiveClearsFocusedAndSkipsContext(t *testing.T) {
 	svc := newFocusedTestService(t, hs)
 	ctx := context.Background()
 
-	if _, ok := svc.FocusMessage(ctx, paginateRoom, "$m5"); !ok {
+	if _, focusErr := svc.FocusMessage(ctx, paginateRoom, "$m5"); focusErr != nil {
 		t.Fatal("initial FocusMessage failed")
 	}
-	resolved, ok := svc.FocusMessage(ctx, paginateRoom, "$m10")
-	if !ok || resolved != "$m10" {
-		t.Fatalf("FocusMessage on live event = (%q, %v), want ($m10, true)", resolved, ok)
+	resolved, focusErr := svc.FocusMessage(ctx, paginateRoom, "$m10")
+	if focusErr != nil || resolved != "$m10" {
+		t.Fatalf("FocusMessage on live event = (%q, %v), want ($m10, nil)", resolved, focusErr)
 	}
 	hs.mu.Lock()
 	calls := hs.contextCalls
@@ -219,8 +219,8 @@ func TestFocusMessageCancelledDoesNotInstallFocusedTimeline(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
-	if _, ok := svc.FocusMessage(ctx, paginateRoom, "$m5"); ok {
-		t.Fatal("expected cancelled FocusMessage to return false")
+	if _, focusErr := svc.FocusMessage(ctx, paginateRoom, "$m5"); focusErr == nil {
+		t.Fatal("expected cancelled FocusMessage to return an error")
 	}
 	svc.store.WithRLock(func(st *state.Store) {
 		if st.FocusedTimelines[paginateRoom] != nil {
@@ -379,8 +379,8 @@ func TestFocusedPaginationFollowsTokensAcrossPages(t *testing.T) {
 	svc := newFocusedTestService(t, hs)
 	ctx := context.Background()
 
-	if resolved, ok := svc.FocusMessage(ctx, paginateRoom, "$c5"); !ok || resolved != "$c5" {
-		t.Fatalf("FocusMessage = (%q, %v), want ($c5, true)", resolved, ok)
+	if resolved, focusErr := svc.FocusMessage(ctx, paginateRoom, "$c5"); focusErr != nil || resolved != "$c5" {
+		t.Fatalf("FocusMessage = (%q, %v), want ($c5, nil)", resolved, focusErr)
 	}
 
 	// Each call loads one page and saves the next token for the following call.
@@ -455,7 +455,7 @@ func TestFocusedPaginationSkipsPagesWithNothingRendered(t *testing.T) {
 	svc := newFocusedTestService(t, hs)
 	ctx := context.Background()
 
-	if _, ok := svc.FocusMessage(ctx, paginateRoom, "$c5"); !ok {
+	if _, focusErr := svc.FocusMessage(ctx, paginateRoom, "$c5"); focusErr != nil {
 		t.Fatal("FocusMessage failed")
 	}
 	// One call keeps following tokens past a page that renders nothing.
@@ -482,7 +482,7 @@ func TestPromoteFocusedToLiveAfterForwardPaginationReachesLive(t *testing.T) {
 	svc := newFocusedTestService(t, hs)
 	ctx := context.Background()
 
-	if _, ok := svc.FocusMessage(ctx, paginateRoom, "$m5"); !ok {
+	if _, focusErr := svc.FocusMessage(ctx, paginateRoom, "$m5"); focusErr != nil {
 		t.Fatal("FocusMessage failed")
 	}
 	// Live end not reached yet: stay in the focused timeline.

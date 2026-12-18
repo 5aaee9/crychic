@@ -165,6 +165,7 @@ var settingsEntries = []settingsEntry{
 	{tab: "privacy", label: locales.Messages.SettingsPrivacyDirectCallsRelay, anchor: locales.Messages.SettingsPrivacyDirectCallsRelay},
 	{tab: "privacy", label: locales.Messages.SettingsPrivacyBlockInvites, anchor: locales.Messages.SettingsPrivacyBlockInvites},
 	{tab: "privacy", label: locales.Messages.SettingsPrivacyGroupIgnored, anchor: locales.Messages.SettingsPrivacyGroupIgnored},
+	{tab: "privacy", label: locales.Messages.SettingsPrivacyIgnoredMessages, anchor: locales.Messages.SettingsPrivacyIgnoredMessages},
 	{tab: "privacy", label: locales.Messages.SettingsPrivacyRedactReports, anchor: locales.Messages.SettingsPrivacyRedactReports},
 
 	{tab: "storage", label: locales.Messages.SettingsTabStorage},

@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
 )
 
 // replySnippetMaxRunes caps a reply preview, which shows one line anyway.
@@ -35,8 +36,15 @@ func ReplySnippet(body string, isRedacted bool) string {
 	return snippet
 }
 
+func IgnoredReply(eventID id.EventID, sender id.UserID) *ReplyRef {
+	return &ReplyRef{EventID: eventID, Sender: sender, Resolved: true, IsIgnored: true}
+}
+
 // ReplyRefFromMessage summarizes target as the message a reply points to.
 func ReplyRefFromMessage(target *Message) *ReplyRef {
+	if target.IsIgnored {
+		return IgnoredReply(target.EventID, target.Sender)
+	}
 	snippet := ReplySnippet(target.Body, target.IsRedacted)
 	if target.Location != nil {
 		snippet = target.Location.Description

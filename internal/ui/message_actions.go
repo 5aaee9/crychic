@@ -101,7 +101,7 @@ func (a *App) lastEditableMessage(roomID id.RoomID, thread id.EventID) *state.Me
 }
 
 func (a *App) canDeleteMessage(m *state.Message) bool {
-	if m == nil || m.IsRedacted || m.IsPending || m.EventID == "" || a.isReadOnlyRoom(m.RoomID) {
+	if m == nil || m.IsIgnored || m.IsRedacted || m.IsPending || m.EventID == "" || a.isReadOnlyRoom(m.RoomID) {
 		return false
 	}
 	uid := a.selfUserID()
@@ -112,7 +112,7 @@ func (a *App) canDeleteMessage(m *state.Message) bool {
 }
 
 func (a *App) startReplyToMessage(cs *composerState, m *state.Message) {
-	if m == nil {
+	if m == nil || m.IsIgnored {
 		return
 	}
 	snippet := ""
@@ -248,7 +248,7 @@ func (a *App) withPendingReactions(evt id.EventID, reactions []state.Reaction) [
 }
 
 func (a *App) toggleMessageReaction(m *state.Message, key string) {
-	if m == nil || key == "" || a.isReadOnlyRoom(m.RoomID) {
+	if m == nil || m.IsIgnored || key == "" || a.isReadOnlyRoom(m.RoomID) {
 		return
 	}
 	if !messageHasOwnReaction(m, key) {
@@ -305,6 +305,7 @@ func (a *App) resolveReplyTargetMessage(roomID id.RoomID, ref *state.ReplyRef) (
 	}
 	return &state.Message{
 		EventID:         ref.EventID,
+		IsIgnored:       ref.IsIgnored,
 		RoomID:          roomID,
 		Sender:          ref.Sender,
 		SenderName:      ref.SenderName,

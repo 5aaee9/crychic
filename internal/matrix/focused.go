@@ -114,17 +114,15 @@ func spliceLiveOverlapLocked(focusedMsgs, live []*state.Message, minIdx int) ([]
 
 // FocusMessage loads an event and its surrounding context via /context and
 // installs a detached FocusedTimeline for roomID when the event is not already
-// in the room's live timeline. Returns the resolved target event ID and true on
-// success.
-func (s *Service) FocusMessage(ctx context.Context, roomID id.RoomID, targetEventID id.EventID) (id.EventID, bool) {
+// in the room's live timeline.
+func (s *Service) FocusMessage(ctx context.Context, roomID id.RoomID, targetEventID id.EventID) (id.EventID, error) {
 	if s == nil || s.client == nil || !s.client.IsLoggedIn() || roomID == "" || targetEventID == "" {
-		return "", false
+		return "", ErrClientUnavailable
 	}
 	if root := s.threadRootOfEventID(ctx, roomID, targetEventID); root != "" {
 		targetEventID = root
 	}
-	resolved, err := s.focusEvent(ctx, roomID, targetEventID, false)
-	return resolved, err == nil
+	return s.focusEvent(ctx, roomID, targetEventID, false)
 }
 
 // FocusReadMarker is FocusMessage for a read marker, which may point at an

@@ -217,7 +217,7 @@ func TestJumpBackAcrossFocusedTimelinesAndFailureDoesNotPush(t *testing.T) {
 	}
 
 	var sessionSeq atomic.Uint64
-	a.chatView.focusMessageFn = func(_ context.Context, roomID id.RoomID, target id.EventID) (id.EventID, bool) {
+	a.chatView.focusMessageFn = func(_ context.Context, roomID id.RoomID, target id.EventID) (id.EventID, error) {
 		switch target {
 		case "$oldA5":
 			st.WithLock(func(s *state.Store) {
@@ -228,7 +228,7 @@ func TestJumpBackAcrossFocusedTimelinesAndFailureDoesNotPush(t *testing.T) {
 					Rev:           1,
 				}
 			})
-			return target, true
+			return target, nil
 		case "$oldB3":
 			st.WithLock(func(s *state.Store) {
 				s.FocusedTimelines[roomID] = &state.FocusedTimeline{
@@ -238,9 +238,9 @@ func TestJumpBackAcrossFocusedTimelinesAndFailureDoesNotPush(t *testing.T) {
 					Rev:           1,
 				}
 			})
-			return target, true
+			return target, nil
 		default:
-			return "", false
+			return "", fmt.Errorf("unknown target %s", target)
 		}
 	}
 

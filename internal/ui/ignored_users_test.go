@@ -11,6 +11,8 @@ import (
 
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/config"
+	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
@@ -113,5 +115,47 @@ func TestPrivacySettingsIgnoredUsersUnignore(t *testing.T) {
 	})
 	if !slices.Equal(calls, []id.UserID{"@spam:example.org", "@spam:example.org"}) {
 		t.Fatalf("calls = %v, want one call per completed press", calls)
+	}
+}
+
+func TestIgnoredMessageVisibility(t *testing.T) {
+	a, app, _, _, rows := newJumpBackTestApp(t, 3, 900, 600, func(_ *state.Store, _ id.RoomID, rows []*state.Message) {
+		rows[1].Sender = "@spam:example.org"
+		rows[1].SenderName = "Spammer"
+		rows[1].SenderAbbr = "S"
+		rows[1].Body = ""
+		rows[1].IsIgnored = true
+	})
+	m := rows[1]
+	msgs := locales.In("en")
+	if a.chatView.model.IndexByEventID(m.EventID) >= 0 {
+		t.Fatal("ignored message visible by default")
+	}
+
+	a.saveAccountPrefs(func(p *config.AccountPreferences) { p.IgnoredMessages = config.IgnoredMessagesPlaceholder })
+	waitForCondition(t, app, "anonymous placeholder", func() bool {
+		idx := a.chatView.model.IndexByEventID(m.EventID)
+		return idx >= 0 && a.chatView.model.Rows[idx].Kind == chatRowIgnored && slices.Contains(app.Texts(), msgs.MsgIgnored())
+	})
+	if slices.Contains(app.Texts(), "Spammer") {
+		t.Fatal("anonymous placeholder leaked sender name")
+	}
+
+	a.saveAccountPrefs(func(p *config.AccountPreferences) { p.IgnoredMessages = config.IgnoredMessagesWithSender })
+	waitForCondition(t, app, "placeholder with sender", func() bool {
+		idx := a.chatView.model.IndexByEventID(m.EventID)
+		texts := app.Texts()
+		return idx >= 0 && a.chatView.model.Rows[idx].Kind == chatRowMessage &&
+			slices.Contains(texts, msgs.MsgIgnored()) && slices.Contains(texts, "Spammer")
+	})
+
+	a.saveAccountPrefs(func(p *config.AccountPreferences) { p.IgnoredMessages = config.IgnoredMessagesHide })
+	waitForCondition(t, app, "placeholder hidden", func() bool { return a.chatView.model.IndexByEventID(m.EventID) < 0 })
+
+	if got := formatReplyRefSnippet(msgs, state.ReplyRefFromMessage(m)); got != msgs.MsgIgnored() {
+		t.Fatalf("reply: %q", got)
+	}
+	if sections := a.buildMessageMenuSections(messageMenuTarget{Message: func() *state.Message { return m }}); len(sections) != 0 {
+		t.Fatal("ignored message has actions")
 	}
 }

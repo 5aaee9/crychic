@@ -47,7 +47,7 @@ type forwardRequest struct {
 // canForwardMessage reports whether m is a sent message or sticker that can
 // be read, so its content can be forwarded.
 func canForwardMessage(m *state.Message) bool {
-	return isRealPersistableEvent(m) && m.SendError == "" && !m.IsRedacted && m.DecryptionError == "" && !m.IsStatus && m.UnsupportedType == ""
+	return isRealPersistableEvent(m) && m.SendError == "" && !m.IsIgnored && !m.IsRedacted && m.DecryptionError == "" && !m.IsStatus && m.UnsupportedType == ""
 }
 
 func forwardEventType(m *state.Message) string {

@@ -21,6 +21,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/msc"
 	"crychic/internal/state"
 )
 
@@ -159,11 +160,13 @@ func newIgnoreService(t *testing.T, hs http.Handler) *Service {
 	return svc
 }
 
-func timelineEventIDs(svc *Service) []id.EventID {
+func visibleTimelineEventIDs(svc *Service) []id.EventID {
 	var out []id.EventID
 	svc.store.WithRLock(func(st *state.Store) {
 		for _, m := range st.Timelines[ignoreRoom] {
-			out = append(out, m.EventID)
+			if !m.IsIgnored {
+				out = append(out, m.EventID)
+			}
 		}
 	})
 	return out
@@ -173,14 +176,20 @@ func TestIgnoreUserHidesMessagesAndUnignoreRestoresThem(t *testing.T) {
 	hs := &ignoreHomeserver{list: `{"ignored_users":{"@spam:example.org":{"k":1}},"extra":true}`}
 	svc := newIgnoreService(t, hs)
 	all := []id.EventID{"$carolfirst", "$bobmsg", "$bobtopic", "$carolmsg"}
-	if got := timelineEventIDs(svc); !slices.Equal(got, all) {
+	if got := visibleTimelineEventIDs(svc); !slices.Equal(got, all) {
 		t.Fatalf("initial timeline = %v", got)
 	}
 
+	svc.store.WithLock(func(st *state.Store) {
+		bob := st.Timelines[ignoreRoom][1]
+		reply := &state.Message{EventID: "$reply", ReplyTo: state.ReplyRefFromMessage(bob)}
+		st.FocusedTimelines[ignoreRoom] = &state.FocusedTimeline{Messages: []*state.Message{bob, reply}}
+		st.ThreadTimelines[ignoreRoom] = &state.ThreadTimeline{RootID: bob.EventID, Messages: []*state.Message{bob}}
+	})
 	if err := svc.IgnoreUser(context.Background(), "@bob:example.org"); err != nil {
 		t.Fatalf("ignore: %v", err)
 	}
-	if got := timelineEventIDs(svc); !slices.Equal(got, []id.EventID{"$carolfirst", "$bobtopic", "$carolmsg"}) {
+	if got := visibleTimelineEventIDs(svc); !slices.Equal(got, []id.EventID{"$carolfirst", "$bobtopic", "$carolmsg"}) {
 		t.Fatalf("timeline after ignore = %v, want state event and other users kept", got)
 	}
 	var put map[string]jsontext.Value
@@ -194,6 +203,14 @@ func TestIgnoreUserHidesMessagesAndUnignoreRestoresThem(t *testing.T) {
 		if !slices.Equal(st.Account.IgnoredUsers, []id.UserID{"@bob:example.org", "@spam:example.org"}) {
 			t.Fatalf("store ignored = %v", st.Account.IgnoredUsers)
 		}
+		for _, m := range []*state.Message{st.Timelines[ignoreRoom][1], st.FocusedTimelines[ignoreRoom].Messages[0], st.ThreadTimelines[ignoreRoom].Messages[0]} {
+			if !m.IsIgnored || m.Body != "" || m.EventID != "$bobmsg" || m.SenderName == "" || m.SenderAbbr == "" {
+				t.Fatalf("not masked: %+v", m)
+			}
+		}
+		if ref := st.FocusedTimelines[ignoreRoom].Messages[1].ReplyTo; !ref.IsIgnored || ref.Snippet != "" {
+			t.Fatalf("reply leaked: %+v", ref)
+		}
 	})
 
 	// New events from an ignored user arriving through pagination stay hidden.
@@ -202,16 +219,21 @@ func TestIgnoreUserHidesMessagesAndUnignoreRestoresThem(t *testing.T) {
 		t.Fatalf("paginate: %v", err)
 	}
 	svc.ingestPagination(ignoreRoom, resp)
-	if slices.Contains(timelineEventIDs(svc), "$bobmsg") {
+	if slices.Contains(visibleTimelineEventIDs(svc), "$bobmsg") {
 		t.Fatal("ignored message came back through pagination")
 	}
 
 	if err := svc.UnignoreUser(context.Background(), "@bob:example.org"); err != nil {
 		t.Fatalf("unignore: %v", err)
 	}
-	if got := timelineEventIDs(svc); !slices.Equal(got, all) {
+	if got := visibleTimelineEventIDs(svc); !slices.Equal(got, all) {
 		t.Fatalf("timeline after unignore = %v, want %v", got, all)
 	}
+	svc.store.WithRLock(func(st *state.Store) {
+		if st.ThreadTimelines[ignoreRoom].Messages[0].Body != "hi" || st.FocusedTimelines[ignoreRoom].Messages[1].ReplyTo.Snippet != "hi" {
+			t.Fatal("detached messages not restored")
+		}
+	})
 	if got := parseIgnoredUsers([]byte(hs.list)); !slices.Equal(got, []id.UserID{"@spam:example.org"}) {
 		t.Fatalf("server list after unignore = %v", got)
 	}
@@ -238,13 +260,13 @@ func TestIgnoredUserListSync(t *testing.T) {
 		})
 	}
 	sync(`{"ignored_users":{"@bob:example.org":{}}}`)
-	if got := timelineEventIDs(svc); slices.Contains(got, "$bobmsg") {
+	if got := visibleTimelineEventIDs(svc); slices.Contains(got, "$bobmsg") {
 		t.Fatalf("timeline after synced ignore = %v", got)
 	}
 
 	sync(`{"ignored_users":{}}`)
 	deadline := time.Now().Add(5 * time.Second)
-	for !slices.Contains(timelineEventIDs(svc), "$bobmsg") {
+	for !slices.Contains(visibleTimelineEventIDs(svc), "$bobmsg") {
 		if time.Now().After(deadline) {
 			t.Fatal("message not restored after synced unignore")
 		}
@@ -272,4 +294,51 @@ func TestLoadIgnoredUserListFiltersInitialTimeline(t *testing.T) {
 			t.Fatalf("store ignored = %v", st.Account.IgnoredUsers)
 		}
 	})
+}
+
+func TestIgnoredEventFetch(t *testing.T) {
+	for code, sender := range map[string]id.UserID{msc.SenderIgnored.Stable: "@bob:example.org", msc.SenderIgnored.Unstable: ""} {
+		t.Run(code, func(t *testing.T) {
+
+			svc := newIgnoreService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusNotFound)
+				resp := map[string]string{"errcode": code, "error": "ignored"}
+				if sender != "" {
+					resp["sender"] = string(sender)
+				}
+				_ = json.MarshalWrite(w, resp)
+			}))
+			const target id.EventID = "$missing"
+			svc.store.WithLock(func(st *state.Store) {
+				st.PinnedMessages[ignoreRoom] = []state.PinnedMessage{{EventID: target, Preview: state.MessagePreview{Kind: state.PreviewLoadingPinned}}}
+				st.Timelines[ignoreRoom][0].ReplyTo = &state.ReplyRef{EventID: target, Snippet: "fallback"}
+			})
+			_, err := svc.FocusMessage(context.Background(), ignoreRoom, target)
+			if _, ok := IgnoredSender(err); !ok {
+				t.Fatalf("focus error: %v", err)
+			}
+			svc.resolveMissingPinnedEvents(ignoreRoom, []id.EventID{target})
+			svc.store.WithRLock(func(st *state.Store) {
+				if p := st.PinnedMessages[ignoreRoom][0]; p.Preview.Kind != state.PreviewIgnored || !p.Resolved {
+					t.Fatalf("pin: %+v", p)
+				}
+			})
+			svc.resolvePendingRepliesAsync(ignoreRoom, []id.EventID{target})
+			deadline := time.Now().Add(3 * time.Second)
+			for {
+				var ref state.ReplyRef
+				svc.store.WithRLock(func(st *state.Store) {
+					ref = *st.Timelines[ignoreRoom][0].ReplyTo
+				})
+				if ref.Resolved && ref.IsIgnored && ref.Sender == sender && ref.Snippet == "" {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatalf("reply: %+v", ref)
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+		})
+	}
 }

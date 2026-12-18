@@ -296,7 +296,7 @@ func previewUserName(name string, uid id.UserID) string {
 // BuildMessagePreview builds a locale-independent structured preview for a
 // message. The UI formats it in the active locale.
 func BuildMessagePreview(msg *state.Message, selfUser id.UserID, isDM bool) state.MessagePreview {
-	if msg == nil {
+	if msg == nil || msg.IsIgnored {
 		return state.MessagePreview{}
 	}
 	if msg.IsStatus {
@@ -377,12 +377,14 @@ func updateRoomPreviewFromTimelineLocked(st *state.Store, roomID id.RoomID) bool
 	if len(tl) == 0 {
 		return false
 	}
-	last := tl[len(tl)-1]
-	if last == nil {
-		return false
+	for i := len(tl) - 1; i >= 0; i-- {
+		if last := tl[i]; last != nil && !last.IsIgnored {
+			r.Preview = BuildMessagePreview(last, st.Account.UserID, r.DMUserID != "")
+			return r.Preview.HasContent()
+		}
 	}
-	r.Preview = BuildMessagePreview(last, st.Account.UserID, r.DMUserID != "")
-	return r.Preview.HasContent()
+	r.Preview = state.MessagePreview{}
+	return false
 }
 
 func (s *Service) convertStateEvent(ev *database.Event) *state.Message {
@@ -906,12 +908,25 @@ func (s eventDecoder) convertEvent(ev *database.Event) *state.Message {
 	if ev.StateKey != nil {
 		return s.convertStateEvent(ev)
 	}
-	if s.isIgnoredSender(ev.Sender) {
-		return nil
-	}
-
 	if isHiddenTimelineEvent(ev, evtType, raw) {
 		return nil
+	}
+	if s.isIgnoredSender(ev.Sender) {
+		senderName := s.resolveMemberName(ev.RoomID, ev.Sender)
+		return &state.Message{
+			EventID:         ev.ID,
+			RoomID:          ev.RoomID,
+			RowID:           ev.RowID,
+			TimelineRowID:   ev.TimelineRowID,
+			Sender:          ev.Sender,
+			SenderName:      senderName,
+			SenderAbbr:      state.AbbrFor(senderName),
+			SenderAvatarMXC: s.resolveMemberAvatar(ev.RoomID, ev.Sender),
+			SenderColorIdx:  state.ColorIndexFor(string(ev.Sender)),
+			Timestamp:       ev.Timestamp.Time,
+			ThreadRoot:      threadRootOf(ev),
+			IsIgnored:       true,
+		}
 	}
 	isCall := isTimelineCallEventType(evtType)
 
@@ -1029,7 +1044,9 @@ func (s eventDecoder) convertEvent(ev *database.Event) *state.Message {
 				ColorIndex: state.ColorIndexFor(string(replyID)),
 				Resolved:   false,
 			}
-			if fbSender != "" {
+			if s.isIgnoredSender(fbSender) {
+				ref = state.IgnoredReply(replyID, fbSender)
+			} else if fbSender != "" {
 				name := s.resolveMemberName(ev.RoomID, fbSender)
 				ref.SenderName = name
 				ref.SenderAbbr = state.AbbrFor(name)
@@ -1128,7 +1145,7 @@ func (s eventDecoder) buildReplyRefFromEvent(ev *database.Event) *state.ReplyRef
 		return nil
 	}
 	ref := s.replyRefWithEdit(ev, s.lastEditOf(ev))
-	if ref != nil && s.members != nil {
+	if ref != nil && !ref.IsIgnored && s.members != nil {
 		ref.SenderName = s.resolveMemberName(ev.RoomID, ev.Sender)
 		ref.SenderAbbr = state.AbbrFor(ref.SenderName)
 		ref.SenderAvatarMXC = s.resolveMemberAvatar(ev.RoomID, ev.Sender)
@@ -1137,6 +1154,9 @@ func (s eventDecoder) buildReplyRefFromEvent(ev *database.Event) *state.ReplyRef
 }
 
 func (s *Service) replyRefWithEdit(ev, edit *database.Event) *state.ReplyRef {
+	if ev.StateKey == nil && s.isIgnoredSender(ev.Sender) {
+		return state.IgnoredReply(ev.ID, ev.Sender)
+	}
 	raw := ev.Content
 	evtType := ev.Type
 	if ev.DecryptedType != "" {

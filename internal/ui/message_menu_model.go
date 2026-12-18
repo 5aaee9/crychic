@@ -183,7 +183,7 @@ type messageMenuTarget struct {
 // Build on popup mount, tracking changes to the target and its send state.
 func (a *App) buildMessageMenuSections(target messageMenuTarget) []messageMenuSection {
 	msg := target.Message()
-	if msg == nil {
+	if msg == nil || msg.IsIgnored {
 		return nil
 	}
 	target.Kind = resolveMessageMenuKind(target.Kind, msg)

@@ -1205,7 +1205,7 @@ func (s *Store) ForEachRoomTimelineLocked(roomID id.RoomID, fn func([]*Message) 
 // PreserveResolvedMessageFields copies already-resolved sender profile, reply,
 // receipt, and reaction fields from existing onto incoming when missing.
 func PreserveResolvedMessageFields(existing, incoming *Message) {
-	if existing == nil || incoming == nil {
+	if existing == nil || incoming == nil || incoming.IsIgnored {
 		return
 	}
 	if (incoming.SenderName == "" || incoming.SenderName == string(incoming.Sender)) &&

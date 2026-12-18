@@ -521,6 +521,61 @@ func (a *App) statusMessageRow(cx *core.Scope, snapAt func() chatRowSnapshot) co
 	}
 }
 
+func (a *App) ignoredMessageRow(cx *core.Scope, snapAt func() chatRowSnapshot) core.Node {
+	var tip core.Node
+	if m := snapAt().Msg; m != nil && !m.Timestamp.IsZero() {
+		ts := m.Timestamp.Local()
+		tip = a.tooltipFunc(func() string { return locales.DateTimeFull(cx, ts) })
+	}
+	return core.View{
+		TestID:  "ignored-message-row",
+		Tooltip: tip,
+		Style: core.Style{
+			Width:          core.Pct(100),
+			Padding:        core.Edges{Left: 24, Right: 24, Top: 5, Bottom: 5},
+			AlignItems:     core.AlignCenter,
+			JustifyContent: core.JustifyCenter,
+		},
+		Children: []core.Node{
+			core.View{
+				Style: core.Style{
+					MaxWidth:       core.Pct(100),
+					Direction:      core.Row,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+					Gap:            6,
+				},
+				Children: []core.Node{
+					core.Icon{
+						SVG: lucide.EyeOff(),
+						StyleFunc: func() core.Style {
+							return core.Style{
+								FontSize:   a.chatTextPt(13),
+								Color:      a.roles().TextSubtle,
+								FlexShrink: core.NoShrink,
+							}
+						},
+					},
+					core.Text{
+						ContentFunc: func() string { return locales.MsgIgnored(cx) },
+						StyleFunc: func() core.Style {
+							return core.Style{
+								FlexShrink: core.Shrink(1),
+								MinWidth:   core.Pt(0),
+								FontSize:   a.chatTextPt(12.5),
+								LineHeight: a.chatTextPt(20),
+								FontStyle:  core.FontStyleItalic,
+								Color:      a.roles().TextSubtle,
+								TextAlign:  core.TextAlignCenter,
+							}
+						},
+					},
+				},
+			},
+		},
+	}
+}
+
 // dayDividerRow separates days in the timeline in the unread divider's style,
 // in neutral colors: solid rules around the day named as the date pill names
 // it (Today, Yesterday, or the date).

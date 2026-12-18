@@ -11,6 +11,7 @@ import (
 
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/config"
 	"crychic/internal/state"
 )
 
@@ -25,6 +26,7 @@ const (
 
 	chatStatusKeyPrefix      = "status:"
 	chatStatusGroupKeyPrefix = "status-group:"
+	chatIgnoredKeyPrefix     = "ignored:"
 	chatUnreadDividerKey     = "unread-divider"
 	chatDayDividerKeyPrefix  = "day:"
 )
@@ -36,6 +38,7 @@ const (
 	chatRowMessage chatRowKind = iota
 	chatRowStatus
 	chatRowStatusGroup
+	chatRowIgnored
 	chatRowUnreadDivider
 	chatRowDayDivider
 )
@@ -50,6 +53,7 @@ type chatUnreadDivider struct {
 
 // chatTimelineSource is the raw store snapshot fed into buildChatTimelineModel.
 type chatTimelineSource struct {
+	IgnoredMode    config.IgnoredMessageMode
 	RoomID         id.RoomID
 	FocusedSession uint64
 	FocusTargetID  id.EventID
@@ -164,6 +168,12 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 		Source:           src,
 		UnreadDividerRow: -1,
 	}
+	if !src.IgnoredMode.ShowsPlaceholder() {
+		ignored := func(m *state.Message) bool { return m != nil && m.IsIgnored }
+		if slices.ContainsFunc(src.Raw, ignored) {
+			src.Raw = slices.DeleteFunc(slices.Clone(src.Raw), ignored)
+		}
+	}
 	raw := src.Raw
 	if len(raw) == 0 {
 		m.KeyToRow = make(map[string]int)
@@ -183,7 +193,7 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 	rows := make([]chatRow, 0, len(raw))
 	keyToRow := make(map[string]int, len(raw))
 	eventToRow := make(map[id.EventID]int, len(raw))
-	replyTargets := loadedReplyTargets(raw)
+	replyTargets := loadedReplyTargets(m.Source.Raw)
 
 	var prevSender id.UserID
 	var prevTS time.Time
@@ -338,6 +348,39 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 			continue
 		}
 
+		if cur.IsIgnored && !src.IgnoredMode.ShowsSender() {
+			prevSender, prevTS, headIdx = "", time.Time{}, -1
+			rowIdx := len(rows)
+			var realID id.EventID
+			var readMsg *state.Message
+			if isRealPersistableEvent(cur) {
+				realID = cur.EventID
+				readMsg = cur
+			}
+			key := chatMessageKey(cur)
+			if key != "" {
+				key = chatIgnoredKeyPrefix + key
+			}
+			row := chatRow{
+				Key:           key,
+				Kind:          chatRowIgnored,
+				Msg:           cur,
+				GroupHead:     -1,
+				AnchorEventID: realID,
+				ReadEventID:   realID,
+				ReadMsg:       readMsg,
+			}
+			rows = append(rows, row)
+			if row.Key != "" {
+				keyToRow[row.Key] = rowIdx
+			}
+			if cur.EventID != "" {
+				eventToRow[cur.EventID] = rowIdx
+			}
+			i++
+			continue
+		}
+
 		rowIdx := len(rows)
 		compact := false
 		groupHead := rowIdx
@@ -384,7 +427,7 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 				row.Reply = state.ReplyRefFromMessage(target)
 			}
 		}
-		if sum, ok := src.Threads[cur.EventID]; ok && cur.EventID != "" {
+		if sum, ok := src.Threads[cur.EventID]; ok && cur.EventID != "" && !cur.IsIgnored {
 			row.Thread = &sum
 			row.ThreadUnread = src.ThreadUnread[cur.EventID]
 			// The summary sits under the root, so the next message starts a new group.
@@ -650,6 +693,7 @@ func messageSnapshotsEqual(a, b *state.Message) bool {
 		a.IsSticker != b.IsSticker ||
 		a.IsEdited != b.IsEdited ||
 		!a.EditedAt.Equal(b.EditedAt) ||
+		a.IsIgnored != b.IsIgnored ||
 		a.IsRedacted != b.IsRedacted ||
 		a.RedactedBySender != b.RedactedBySender ||
 		a.RedactedByName != b.RedactedByName ||

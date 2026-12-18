@@ -5,6 +5,7 @@ package ui
 
 import (
 	"crychic/internal/locales"
+	"crychic/internal/state"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
@@ -88,7 +89,9 @@ func (a *App) pinnedMessagesDialog(cx *core.Scope) core.Node {
 												},
 												Children: []core.Node{
 													core.Show{
-														When: func() bool { return item.Sender != "" },
+														When: func() bool {
+															return item.Sender != "" && (item.Preview.Kind != state.PreviewIgnored || a.chatIgnoredMessagesMode().ShowsSender())
+														},
 														Then: func(cx *core.Scope) core.Node {
 															return a.adwUserPill(cx, adwUserPillOptions{
 																UserID:       func() id.UserID { return item.Sender },

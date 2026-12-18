@@ -9,10 +9,25 @@ import (
 	"net/http"
 
 	"maunium.net/go/mautrix"
+	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli"
 	"crychic/internal/msc"
 )
+
+// IgnoredSender recognizes MSC4406 even if the server omits the sender.
+func IgnoredSender(err error) (id.UserID, bool) {
+	var httpErr mautrix.HTTPError
+	if !errors.As(err, &httpErr) || httpErr.RespError == nil {
+		return "", false
+	}
+	resp := httpErr.RespError
+	if resp.ErrCode != msc.SenderIgnored.Stable && resp.ErrCode != msc.SenderIgnored.Unstable {
+		return "", false
+	}
+	sender, _ := resp.ExtraData["sender"].(string)
+	return id.UserID(sender), true
+}
 
 var ErrUserLimitExceeded = mautrix.RespError{ErrCode: msc.UserLimitExceeded.ReadForm()}
 

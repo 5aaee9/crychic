@@ -114,7 +114,7 @@ func (s *Service) dispatchNotifications(evt *jsoncmd.SyncComplete, addedInvites 
 		var order []id.EventID
 		picks := make(map[id.EventID]*pick)
 		for _, sn := range sr.Notifications {
-			if sn == nil || sn.Event == nil || !s.prefs.AcceptsNotification(string(roomID), sn.Highlight) {
+			if sn == nil || sn.Event == nil || s.isIgnoredSender(sn.Event.Sender) || !s.prefs.AcceptsNotification(string(roomID), sn.Highlight) {
 				continue
 			}
 			// Sticky events carry call state, announced by publishIncomingCall.
@@ -170,6 +170,9 @@ func (s *Service) releaseDecryptedNotifications(roomID id.RoomID, evts []*databa
 			continue
 		}
 		s.notifications.release(roomID, ev.RowID, func(n *Notification) bool {
+			if s.isIgnoredSender(ev.Sender) {
+				return false
+			}
 			built := s.buildNotification(roomID, ev)
 			if built.Encrypted || (!built.Preview.HasContent() && built.Text == "") {
 				return false
@@ -219,7 +222,7 @@ func (s *Service) buildNotification(roomID id.RoomID, ev *database.Event) Notifi
 		self = st.Account.UserID
 	})
 	msg := s.convertEvent(ev)
-	if msg == nil {
+	if msg == nil || msg.IsIgnored {
 		return n
 	}
 	n.AvatarMXC = msg.SenderAvatarMXC

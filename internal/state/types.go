@@ -335,6 +335,7 @@ const (
 	PreviewEmote
 	PreviewMessage
 	PreviewLoadingPinned
+	PreviewIgnored
 	PreviewLocation
 	PreviewGallery
 	PreviewUnsupported
@@ -381,6 +382,7 @@ type ReplyRef struct {
 	Snippet         string
 	MsgType         string
 	IsSticker       bool
+	IsIgnored       bool
 	IsRedacted      bool
 	UnsupportedType string
 	// Unrenderable marks a target whose text shows nothing (Message.Unrenderable).
@@ -557,6 +559,7 @@ type Message struct {
 	Receipts         []Receipt
 	IsEdited         bool
 	EditedAt         time.Time
+	IsIgnored        bool
 	IsRedacted       bool
 	RedactedBySender id.UserID
 	RedactedByName   string
@@ -629,7 +632,7 @@ func (msg *Message) SetMedia(media MediaItem) {
 // AcceptsEdits reports whether m.replace edits apply to m. MSC4553 forwards,
 // polls and unsupported placeholder events cannot be edited.
 func (m *Message) AcceptsEdits() bool {
-	return !m.IsRedacted && m.Forward == nil && m.Poll == nil && m.UnsupportedType == ""
+	return !m.IsIgnored && !m.IsRedacted && m.Forward == nil && m.Poll == nil && m.UnsupportedType == ""
 }
 
 // MarkRedacted applies a redaction by sender (shown as senderName) to m,

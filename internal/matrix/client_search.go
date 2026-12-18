@@ -162,7 +162,7 @@ func (s *Service) eventsToSearchHits(ctx context.Context, evts []*database.Event
 				continue
 			}
 			msg := s.convertEvent(evt)
-			if msg == nil {
+			if msg == nil || msg.IsIgnored {
 				continue
 			}
 			rname := string(evt.RoomID)

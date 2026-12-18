@@ -38,7 +38,9 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/config"
 	"crychic/internal/locales"
+	"crychic/internal/matrix"
 	"crychic/internal/state"
 	"crychic/internal/uiprof"
 )
@@ -158,6 +160,7 @@ type chatPageState struct {
 // chatSourceStamp identifies the store state last compiled into chatView.model
 // so unrelated App.rev updates skip model reconstruction in O(1).
 type chatSourceStamp struct {
+	ignoredMode    config.IgnoredMessageMode
 	valid          bool
 	roomID         id.RoomID
 	focusedSession uint64
@@ -171,6 +174,7 @@ type chatSourceStamp struct {
 func stampFromSource(src chatTimelineSource) chatSourceStamp {
 	return chatSourceStamp{
 		valid:          true,
+		ignoredMode:    src.IgnoredMode,
 		roomID:         src.RoomID,
 		focusedSession: src.FocusedSession,
 		rev:            src.Rev,
@@ -278,7 +282,7 @@ type chatView struct {
 	// Optional hooks used in tests to simulate async history loads without Matrix.
 	loadMessageContextFn func(ctx context.Context, roomID id.RoomID, target id.EventID) bool
 	focusReadMarkerFn    func(ctx context.Context, roomID id.RoomID, marker id.EventID) (id.EventID, bool)
-	focusMessageFn       func(ctx context.Context, roomID id.RoomID, target id.EventID) (id.EventID, bool)
+	focusMessageFn       func(ctx context.Context, roomID id.RoomID, target id.EventID) (id.EventID, error)
 
 	// Reactive signals owned and mutated exclusively on the UI thread.
 	bindCx            *core.Scope
@@ -1324,9 +1328,10 @@ func (v *chatView) SyncFromStore(cx *core.Scope) {
 		return
 	}
 
+	ignoredMode := v.host.chatIgnoredMessagesMode()
 	if p := v.host.previewFor(rid); p != nil {
 		h := p.history.Get()
-		src := chatTimelineSource{RoomID: rid, Rev: h.rev, Raw: h.messages, HasMoreOlder: h.older != "" && h.err == nil}
+		src := chatTimelineSource{RoomID: rid, Rev: h.rev, IgnoredMode: ignoredMode, Raw: h.messages, HasMoreOlder: h.older != "" && h.err == nil}
 		if stampFromSource(src) != prevStamp {
 			cx.Untrack(func() { v.ApplyModel(cx, buildChatTimelineModel(src)) })
 		}
@@ -1339,6 +1344,7 @@ func (v *chatView) SyncFromStore(cx *core.Scope) {
 	unchanged := false
 	v.host.chatStore().WithRLock(func(st *state.Store) {
 		src, stamp = readRoomSourceLocked(st, rid)
+		stamp.ignoredMode = ignoredMode
 		if needDivider && len(st.Timelines[rid]) > 0 {
 			divider, froze = unreadDividerLocked(st, rid), true
 		}
@@ -1393,6 +1399,7 @@ func unreadDividerLocked(st *state.Store, rid id.RoomID) chatUnreadDivider {
 // buildModel compiles src with the unread divider frozen for its room.
 func (v *chatView) buildModel(src chatTimelineSource) *chatTimelineModel {
 	if v.host != nil {
+		src.IgnoredMode = v.host.chatIgnoredMessagesMode()
 		if svc := v.host.chatMatrix(); svc != nil {
 			src.URLPreviews = svc.URLPreviewsAllowed(src.RoomID)
 		}
@@ -3438,9 +3445,13 @@ func (a *App) jumpToMessageFrom(roomID id.RoomID, eventID, fromEventID id.EventI
 	a.scopeMu.RUnlock()
 	svc := a.matrix
 	go func() {
-		root := svc.ThreadRootOf(context.Background(), roomID, eventID)
+		root, err := svc.ThreadRootOf(context.Background(), roomID, eventID)
 		post := func() {
 			if a.matrix != svc {
+				return
+			}
+			if _, ignored := matrix.IgnoredSender(err); ignored {
+				a.showToast(locales.MsgIgnored(cx))
 				return
 			}
 			if root == "" {

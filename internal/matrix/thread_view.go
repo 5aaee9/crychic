@@ -95,7 +95,8 @@ func (s *Service) OpenThread(ctx context.Context, roomID id.RoomID, rootID id.Ev
 	}()
 
 	var local []*database.Event
-	if root, err := s.client.GetEvent(ctx, roomID, rootID); err == nil && root != nil {
+	root, rootErr := s.client.GetEvent(ctx, roomID, rootID)
+	if rootErr == nil && root != nil {
 		local = append(local, root)
 	}
 	if s.client.DB != nil {
@@ -110,7 +111,11 @@ func (s *Service) OpenThread(ctx context.Context, roomID id.RoomID, rootID id.Ev
 	if !s.client.IsLoggedIn() {
 		return nil
 	}
-	return s.paginateThread(ctx, roomID, session, rootID, "")
+	err := s.paginateThread(ctx, roomID, session, rootID, "")
+	if _, ignored := IgnoredSender(rootErr); ignored {
+		return rootErr
+	}
+	return err
 }
 
 // PaginateThreadOlder loads the next older page of roomID's open thread.
@@ -191,15 +196,15 @@ func (s *Service) applyThreadPage(roomID id.RoomID, session uint64, evts []*data
 
 // ThreadRootOf returns the root of the thread evtID belongs to, or "" when
 // it is in the main timeline; it may fetch the event from the server.
-func (s *Service) ThreadRootOf(ctx context.Context, roomID id.RoomID, evtID id.EventID) id.EventID {
+func (s *Service) ThreadRootOf(ctx context.Context, roomID id.RoomID, evtID id.EventID) (id.EventID, error) {
 	if root := s.threadRootOfEventID(ctx, roomID, evtID); root != "" || s.client == nil || !s.client.IsLoggedIn() {
-		return root
+		return root, nil
 	}
 	ev, err := s.client.GetEvent(ctx, roomID, evtID)
 	if err != nil {
-		return ""
+		return "", err
 	}
-	return threadRootOf(ev)
+	return threadRootOf(ev), nil
 }
 
 // CloseThread drops roomID's open thread.

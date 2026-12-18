@@ -562,6 +562,11 @@ identityTermsTitle: 身份服务器条款
 identityTermsDesc: "请阅读并同意 {server} 的服务条款以继续。"
 identityTermsAgree: 同意
 settingsPrivacyGroupIgnored: 已屏蔽的用户
+settingsPrivacyIgnoredMessages: 已屏蔽用户的消息
+settingsPrivacyIgnoredMessagesHide: 隐藏
+settingsPrivacyIgnoredMessagesPlaceholder: 匿名占位
+settingsPrivacyIgnoredMessagesSender: 显示发送者
+msgIgnored: 该消息来自已屏蔽的用户
 settingsPrivacyNoIgnored: 没有已屏蔽的用户
 settingsPrivacyGroupReports: 报告
 settingsPrivacyRedactReports: 匿名化导出的报告

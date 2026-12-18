@@ -39,6 +39,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 	switch slot.sig.GetUntracked().Kind {
 	case chatRowStatus, chatRowStatusGroup:
 		return a.statusMessageRow(cx, snapAt)
+	case chatRowIgnored:
+		return a.ignoredMessageRow(cx, snapAt)
 	case chatRowUnreadDivider:
 		return a.unreadDividerRow(cx)
 	case chatRowDayDivider:
@@ -51,7 +53,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			return messageTranslation{}, false
 		}
 		m := msgAt()
-		if m == nil || m.IsRedacted || m.DecryptionError != "" || m.IsPending || !showMessageBodyText(m) {
+		if m == nil || m.IsIgnored || m.IsRedacted || m.DecryptionError != "" || m.IsPending || !showMessageBodyText(m) {
 			return messageTranslation{}, false
 		}
 		cur := transValue()
@@ -543,7 +545,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 
 	reactionsFn := func() []state.Reaction {
 		m := msgAt()
-		if m == nil {
+		if m == nil || m.IsIgnored {
 			return nil
 		}
 		return a.withPendingReactions(m.EventID, m.Reactions)
@@ -587,7 +589,10 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					core.Show{
 						When: func() bool {
 							m := msgAt()
-							return m != nil && m.ReplyTo != nil && m.ReplyTo.Sender != ""
+							if m == nil || m.ReplyTo == nil || m.ReplyTo.Sender == "" {
+								return false
+							}
+							return !m.ReplyTo.IsIgnored || a.chatIgnoredMessagesMode().ShowsSender()
 						},
 						Then: func(cx *core.Scope) core.Node {
 							return a.adwUserPill(cx, adwUserPillOptions{
@@ -643,6 +648,10 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							Tooltip:   a.tooltipFunc(func() string { return locales.ChatJumpToMessage(cx) }),
 							OnPress: func(core.PressEvent) {
 								if m := msgAt(); m != nil && m.ReplyTo != nil && m.ReplyTo.EventID != "" {
+									if m.ReplyTo.IsIgnored && !a.chatIgnoredMessagesMode().ShowsPlaceholder() {
+										a.showToast(locales.MsgIgnored(cx))
+										return
+									}
 									var from id.EventID
 									if !slot.inThread {
 										from = m.EventID
@@ -2071,7 +2080,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 															return core.Show{
 																When: func() bool {
 																	m := msgAt()
-																	return m != nil && m.IsRedacted
+																	return m != nil && (m.IsIgnored || m.IsRedacted)
 																},
 																Then: func(redCx *core.Scope) core.Node {
 																	redactorPill := a.adwUserPill(redCx, adwUserPillOptions{
@@ -2111,7 +2120,12 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																		},
 																		Children: []core.Node{
 																			core.Icon{
-																				SVG: lucide.Trash(),
+																				SVGFunc: func() *core.SVG {
+																					if m := msgAt(); m != nil && m.IsIgnored {
+																						return lucide.EyeOff()
+																					}
+																					return lucide.Trash()
+																				},
 																				StyleFunc: func() core.Style {
 																					return core.Style{
 																						FontSize:   a.chatTextPt(13),
@@ -2122,6 +2136,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																			},
 																			core.Text{
 																				SpansFunc: func() []core.Span {
+																					if m := msgAt(); m != nil && m.IsIgnored {
+																						return []core.Span{{Content: locales.MsgIgnored(redCx)}}
+																					}
 																					return buildRedactedSpans(locales.For(redCx), msgAt(), redactorPill, senderPill)
 																				},
 																				StyleFunc: func() core.Style {

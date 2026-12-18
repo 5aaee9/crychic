@@ -562,6 +562,11 @@ identityTermsTitle: 身份伺服器條款
 identityTermsDesc: "請閱讀並同意 {server} 的服務條款以繼續。"
 identityTermsAgree: 同意
 settingsPrivacyGroupIgnored: 已遮蔽的使用者
+settingsPrivacyIgnoredMessages: 已遮蔽使用者的訊息
+settingsPrivacyIgnoredMessagesHide: 隱藏
+settingsPrivacyIgnoredMessagesPlaceholder: 匿名預留位置
+settingsPrivacyIgnoredMessagesSender: 顯示傳送者
+msgIgnored: 此訊息來自已遮蔽的使用者
 settingsPrivacyNoIgnored: 沒有已遮蔽的使用者
 settingsPrivacyGroupReports: 報告
 settingsPrivacyRedactReports: 匿名化匯出的報告

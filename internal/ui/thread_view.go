@@ -14,7 +14,9 @@ import (
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/config"
 	"crychic/internal/locales"
+	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
 
@@ -41,7 +43,16 @@ func (a *App) openThread(roomID id.RoomID, root id.EventID) {
 	a.threadRoot.Set(root)
 	a.rightPane.Set("thread")
 	if a.matrix != nil {
-		go a.matrix.OpenThread(context.Background(), roomID, root)
+		svc := a.matrix
+		go func() {
+			if _, ignored := matrix.IgnoredSender(svc.OpenThread(context.Background(), roomID, root)); ignored {
+				a.postToRoot(func(cx *core.Scope) {
+					if a.matrix == svc && a.threadRoot.Get() == root {
+						a.showToast(locales.MsgIgnored(cx))
+					}
+				})
+			}
+		}()
 	}
 }
 
@@ -193,6 +204,7 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 		}
 	}
 	var lastSession, lastRev uint64
+	var lastIgnoredMode config.IgnoredMessageMode
 	var lastRead id.EventID
 	// markRead sends a thread receipt for the newest reply while the user is
 	// at the end of the thread.
@@ -219,6 +231,7 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 		rid := a.selectedRoom.Get()
 		root := a.threadRoot.Get()
 		var msgs []*state.Message
+		ignoredMode := a.chatIgnoredMessagesMode()
 		var session, rev uint64
 		var loading, more bool
 		a.store.WithRLock(func(st *state.Store) {
@@ -234,17 +247,18 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 		cx.Untrack(func() {
 			loadingOlder.Set(loading)
 			hasOlder.Set(more)
-			if session == lastSession && rev == lastRev {
+			if session == lastSession && rev == lastRev && ignoredMode == lastIgnoredMode {
 				return
 			}
 			fresh := session != lastSession
 			lastSession, lastRev = session, rev
+			lastIgnoredMode = ignoredMode
 			if fresh {
 				clear(rowSlots)
 				clear(heads)
 				lastRead = ""
 			}
-			model := buildChatTimelineModel(chatTimelineSource{RoomID: rid, Raw: msgs})
+			model := buildChatTimelineModel(chatTimelineSource{RoomID: rid, Raw: msgs, IgnoredMode: ignoredMode})
 			var next []threadGroup
 			for i, row := range model.Rows {
 				snap := snapshotChatRow(row)

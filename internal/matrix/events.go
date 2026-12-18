@@ -301,6 +301,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 	var forgotten []id.RoomID
 	var scheduled []state.ScheduledMessage
 	s.store.WithLock(func(st *state.Store) {
+		unignored = applyIgnoredUserListLocked(s, st, syncEvt.AccountData)
 		archived := make(map[id.RoomID]bool, len(syncEvt.ArchivedRooms))
 		for _, r := range syncEvt.ArchivedRooms {
 			archived[r.ID] = true
@@ -546,7 +547,7 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 				if !updateRoomPreviewFromTimelineLocked(st, roomID) && sr.Meta != nil && sr.Meta.PreviewEventRowID != 0 {
 					ev := decoder.rows[sr.Meta.PreviewEventRowID]
 					if ev != nil && threadRootOf(ev) == "" {
-						if msg := decoder.convertEvent(ev); msg != nil {
+						if msg := decoder.convertEvent(ev); msg != nil && !msg.IsIgnored {
 							r.Preview = BuildMessagePreview(msg, st.Account.UserID, r.DMUserID != "")
 						}
 					} else {
@@ -561,6 +562,9 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 				st.ForEachRoomTimelineLocked(roomID, func(msgs []*state.Message) bool {
 					changed := false
 					for _, editEv := range edits {
+						if s.isIgnoredSender(editEv.Sender) {
+							continue
+						}
 						targetID := editEv.RelatesTo
 						if targetID == "" {
 							raw := editEv.Content
@@ -634,7 +638,6 @@ func (s *Service) applySyncComplete(syncEvt *jsoncmd.SyncComplete) (addedInvites
 		applyInvitePermissionConfigLocked(st, syncEvt.AccountData)
 		applyIdentityServerAccountDataLocked(s, st, syncEvt.AccountData)
 		s.applyRecentEmojiLocked(st, syncEvt.AccountData)
-		unignored = applyIgnoredUserListLocked(s, st, syncEvt.AccountData)
 		if hasGlobalPreview {
 			st.Account.MediaPreview = globalPreview
 		}
@@ -758,7 +761,7 @@ func (s *Service) resolveMissingRoomPreviews(missingPreviewRows map[database.Eve
 		if !ok {
 			rid = ev.RoomID
 		}
-		if msg := s.convertEvent(ev); msg != nil {
+		if msg := s.convertEvent(ev); msg != nil && !msg.IsIgnored {
 			updates = append(updates, previewUpdate{roomID: rid, msg: msg})
 		}
 	}
@@ -834,7 +837,7 @@ func (s *Service) applySyncReactionAndRedactionUpdates(
 				st.ForEachRoomTimelineLocked(roomID, func(msgs []*state.Message) bool {
 					changed := false
 					for _, msg := range msgs {
-						if info, ok := ids[msg.EventID]; ok && !msg.IsRedacted {
+						if info, ok := ids[msg.EventID]; ok && !msg.IsIgnored && !msg.IsRedacted {
 							redactorName := ""
 							if info.sender != "" {
 								redactorName = s.resolveMemberName(roomID, info.sender)
@@ -890,7 +893,7 @@ func (s *Service) refreshMessageReactions(ctx context.Context, roomID id.RoomID,
 			changed := false
 			for _, msg := range msgs {
 				next, ok := byID[msg.EventID]
-				if !ok {
+				if !ok || msg.IsIgnored {
 					continue
 				}
 				if !slices.Equal(msg.Reactions, next) {
@@ -1092,7 +1095,7 @@ func (s *Service) backfillTimelineProfilesLocked(st *state.Store, roomID id.Room
 					changed = true
 				}
 			}
-			if msg.ReplyTo != nil && msg.ReplyTo.Sender != "" {
+			if msg.ReplyTo != nil && !msg.ReplyTo.IsIgnored && msg.ReplyTo.Sender != "" {
 				if p, ok := snap[msg.ReplyTo.Sender]; ok {
 					name := p.name
 					if name == "" {
@@ -1415,6 +1418,11 @@ func (s *Service) resolvePendingRepliesAsync(roomID id.RoomID, eventIDs []id.Eve
 			ev, err := s.client.GetEvent(ctx, roomID, eid)
 			s.mu.Lock()
 			delete(s.replyFetching, eid)
+			if sender, ok := IgnoredSender(err); ok {
+				s.mu.Unlock()
+				resolved[eid] = state.IgnoredReply(eid, sender)
+				continue
+			}
 			if err != nil || ev == nil {
 				if len(s.replyMisses) >= 512 {
 					clear(s.replyMisses)
@@ -1438,8 +1446,12 @@ func (s *Service) resolvePendingRepliesAsync(roomID id.RoomID, eventIDs []id.Eve
 				for _, m := range msgs {
 					if m != nil && m.ReplyTo != nil && !m.ReplyTo.Resolved {
 						if ref, ok := resolved[m.ReplyTo.EventID]; ok {
-							cp := *ref
-							m.ReplyTo = &cp
+							if s.isIgnoredSender(ref.Sender) {
+								m.ReplyTo = state.IgnoredReply(ref.EventID, ref.Sender)
+							} else {
+								cp := *ref
+								m.ReplyTo = &cp
+							}
 							changed = true
 						}
 					}

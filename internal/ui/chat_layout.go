@@ -192,6 +192,8 @@ func (l *chatLayout) estimateChatRowHeight(r chatRow) core.Points {
 	switch r.Kind {
 	case chatRowStatusGroup:
 		return pt(36)
+	case chatRowIgnored:
+		return 14 + pt(20)
 	case chatRowUnreadDivider:
 		return pt(chatUnreadDividerHeight)
 	case chatRowDayDivider:

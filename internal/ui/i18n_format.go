@@ -472,6 +472,9 @@ func formatMessageBodyText(msgs locales.Messages, m *state.Message) string {
 	if m == nil {
 		return ""
 	}
+	if m.IsIgnored {
+		return msgs.MsgIgnored()
+	}
 	if m.IsRedacted {
 		return formatRedactedMessage(msgs, m)
 	}
@@ -552,6 +555,8 @@ func formatMessagePreview(msgs locales.Messages, p state.MessagePreview) (sender
 		return sender, msgs.PreviewPoll(p.Text)
 	case state.PreviewMessage:
 		return sender, msgs.PreviewMessage()
+	case state.PreviewIgnored:
+		return "", msgs.MsgIgnored()
 	case state.PreviewLoadingPinned:
 		return "", msgs.PreviewLoadingPinned()
 	case state.PreviewText:
@@ -581,6 +586,9 @@ func formatReplySenderName(msgs locales.Messages, ref *state.ReplyRef) string {
 func formatReplyRefSnippet(msgs locales.Messages, ref *state.ReplyRef) string {
 	if ref == nil {
 		return ""
+	}
+	if ref.IsIgnored {
+		return msgs.MsgIgnored()
 	}
 	if ref.IsRedacted {
 		return msgs.MsgDeletedGeneric()

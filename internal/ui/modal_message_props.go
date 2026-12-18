@@ -40,7 +40,7 @@ func fallbackStatusEventType(kind state.StatusKind) string {
 }
 
 func (a *App) openMessageProperties(m *state.Message) {
-	if m == nil {
+	if m == nil || m.IsIgnored {
 		return
 	}
 	var src *matrix.MessageSource

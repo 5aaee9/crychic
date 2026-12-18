@@ -19,7 +19,7 @@ import (
 // BuildTranslationRequest snapshots the displayed content, after reply and edit
 // processing. Only Matrix HTML populates FormattedBody during decoding.
 func BuildTranslationRequest(message *state.Message, languages translation.LanguagePair) (translation.MessageRef, translation.Request, bool) {
-	if message == nil || message.IsRedacted || message.IsPending || message.DecryptionError != "" ||
+	if message == nil || message.IsIgnored || message.IsRedacted || message.IsPending || message.DecryptionError != "" ||
 		message.RoomID == "" || message.EventID == "" || message.IsSticker ||
 		(message.MediaMXC != "" && message.MediaFilename != "" && message.Body == message.MediaFilename &&
 			strings.TrimSpace(message.FormattedBody) == "") {

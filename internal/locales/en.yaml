@@ -688,6 +688,11 @@ identityTermsTitle: Identity Server Terms
 identityTermsDesc: "Review and accept the terms of {server} to continue."
 identityTermsAgree: Agree
 settingsPrivacyGroupIgnored: Ignored Users
+settingsPrivacyIgnoredMessages: Ignored messages
+settingsPrivacyIgnoredMessagesHide: Hide
+settingsPrivacyIgnoredMessagesPlaceholder: Placeholder
+settingsPrivacyIgnoredMessagesSender: Show sender
+msgIgnored: This message is from an ignored user
 settingsPrivacyNoIgnored: No ignored users
 settingsPrivacyGroupReports: Reports
 settingsPrivacyRedactReports: Anonymize Exported Reports

@@ -328,13 +328,14 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 	seq := v.jumpSeq
 	v.mu.Unlock()
 
+	postCx := v.rootScope(nil)
 	scrollIfPresent := func(target id.EventID, animateSameContext bool) bool {
 		var session uint64
 		var src chatTimelineSource
 		var found bool
 		var switchedFromFocused bool
 
-		var needClearFocused bool
+		var needClearFocused, ignored bool
 		if preview != nil {
 			v.mu.Lock()
 			found = v.roomID == roomID && v.model != nil && v.model.IndexByEventID(target) >= 0
@@ -342,7 +343,8 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 		} else {
 			v.host.chatStore().WithRLock(func(st *state.Store) {
 				if ft := st.FocusedTimelines[roomID]; ft != nil {
-					if state.MessageIndexInSlice(ft.Messages, target) >= 0 {
+					if idx := state.MessageIndexInSlice(ft.Messages, target); idx >= 0 {
+						ignored = ft.Messages[idx].IsIgnored
 						session = ft.Session
 						src, _ = readRoomSourceLocked(st, roomID)
 						src.Raw = slices.Clone(ft.Messages)
@@ -351,7 +353,8 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 					}
 				}
 				live := st.Timelines[roomID]
-				if state.MessageIndexInSlice(live, target) >= 0 {
+				if idx := state.MessageIndexInSlice(live, target); idx >= 0 {
+					ignored = live[idx].IsIgnored
 					needClearFocused = st.FocusedTimelines[roomID] != nil
 					session = 0
 					src, _ = readRoomSourceLocked(st, roomID)
@@ -359,6 +362,10 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 					found = true
 				}
 			})
+		}
+		if ignored && !v.host.chatIgnoredMessagesMode().ShowsPlaceholder() {
+			v.host.showToast(locales.MsgIgnored(postCx))
+			return true
 		}
 		if needClearFocused {
 			switchedFromFocused = v.clearFocusedTimeline(roomID)
@@ -396,7 +403,7 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 			v.lastSeenTailID = model.LatestReal.EventID
 		}
 		if model != currentModel {
-			v.lastStamp = stampFromSource(src)
+			v.lastStamp = stampFromSource(model.Source)
 		}
 		v.mu.Unlock()
 
@@ -445,7 +452,6 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 	if scrollIfPresent(req.targetID, true) {
 		return
 	}
-	postCx := v.rootScope(nil)
 	if preview != nil {
 		v.host.showToast(locales.ChatOrigMsgNotLoaded(postCx))
 		return
@@ -477,7 +483,7 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 
 	go func() {
 		defer cancel()
-		resolvedID, found := focusFn(jumpCtx, roomID, req.targetID)
+		resolvedID, err := focusFn(jumpCtx, roomID, req.targetID)
 		if postCx == nil {
 			return
 		}
@@ -491,7 +497,11 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 			if !stillCurrent || v.host.chatSelectedRoomSignal() == nil || v.host.chatSelectedRoomSignal().Get() != roomID {
 				return
 			}
-			if found && scrollIfPresent(resolvedID, false) {
+			if _, ignored := matrix.IgnoredSender(err); ignored {
+				v.host.showToast(locales.MsgIgnored(postCx))
+				return
+			}
+			if err == nil && scrollIfPresent(resolvedID, false) {
 				return
 			}
 			v.host.showToast(locales.ChatOrigMsgNotFound(postCx))

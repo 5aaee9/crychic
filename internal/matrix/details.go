@@ -764,7 +764,7 @@ func (s *Service) GetMessageSource(ctx context.Context, roomID id.RoomID, eventI
 	if ev == nil && s.client != nil && s.client.DB != nil {
 		ev, _ = s.client.DB.Event.GetByID(ctx, roomID, eventID)
 	}
-	if ev == nil {
+	if ev == nil || (ev.StateKey == nil && s.isIgnoredSender(ev.Sender)) {
 		return nil
 	}
 

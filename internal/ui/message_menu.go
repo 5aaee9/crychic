@@ -254,6 +254,9 @@ func (a *App) adwMessageContextMenu(
 		OnOpenChange: func(open bool, r base.Reason) {
 			if open {
 				m := msgAt()
+				if m != nil && m.IsIgnored {
+					return
+				}
 				selectionMenu.Set(a.hasSelectedMessages() && m != nil && a.isMessageSelected(m.EventID))
 			}
 			menuOpen.Set(open)

@@ -219,6 +219,7 @@ type accountPreferenceState struct {
 	presenceMode               *core.Memo[config.PresenceMode]
 	autoAwayMinutes            *core.Memo[int]
 	privateReadReceipts        *core.Memo[bool]
+	ignoredMessagesMode        *core.Memo[config.IgnoredMessageMode]
 	disableTypingNotifications *core.Memo[bool]
 	disableURLPreviews         *core.Memo[bool]
 	urlPreviewsInEncrypted     *core.Memo[bool]
@@ -244,6 +245,7 @@ func (a *App) initAccountPrefs(cx *core.Scope) {
 	a.presenceMode = core.NewMemo(cx, func() config.PresenceMode { return a.accountSnapshot.Get().PresenceMode })
 	a.autoAwayMinutes = core.NewMemo(cx, func() int { return a.accountSnapshot.Get().AutoAwayMinutes })
 	a.privateReadReceipts = core.NewMemo(cx, func() bool { return a.accountSnapshot.Get().PrivateReadReceipts })
+	a.ignoredMessagesMode = core.NewMemo(cx, func() config.IgnoredMessageMode { return a.accountSnapshot.Get().IgnoredMessages })
 	a.disableTypingNotifications = core.NewMemo(cx, func() bool { return a.accountSnapshot.Get().DisableTypingNotifications })
 	a.disableURLPreviews = core.NewMemo(cx, func() bool { return a.accountSnapshot.Get().DisableURLPreviews })
 	a.urlPreviewsInEncrypted = core.NewMemo(cx, func() bool { return a.accountSnapshot.Get().URLPreviewsInEncrypted })

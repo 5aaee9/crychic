@@ -20,6 +20,7 @@ import (
 
 // chatHost is the narrow UI contract chatView needs from the hosting shell.
 type chatHost interface {
+	chatIgnoredMessagesMode() config.IgnoredMessageMode
 	chatStore() *state.Store
 	// chatMatrix returns the bound Matrix service for homeserver-backed
 	// operations, or nil in local-only mode.
@@ -41,6 +42,12 @@ type chatHost interface {
 	noteInput()
 }
 
+func (a *App) chatIgnoredMessagesMode() config.IgnoredMessageMode {
+	if a.ignoredMessagesMode == nil {
+		return config.IgnoredMessagesHide
+	}
+	return a.ignoredMessagesMode.Get()
+}
 func (a *App) chatStore() *state.Store     { return a.store }
 func (a *App) chatMatrix() *matrix.Service { return a.matrix }
 

@@ -12,6 +12,7 @@ import (
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/state"
 )
@@ -218,12 +219,35 @@ func (a *App) ignoredUsersGroup(cx *core.Scope) core.Node {
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		users := a.ignoredUsers()
 		title := func() string { return locales.SettingsPrivacyGroupIgnored(cx) }
+		rows := []core.Node{a.adwTitledToggleRow(cx,
+			func() string { return locales.SettingsPrivacyIgnoredMessages(cx) },
+			[]adwToggleOption{
+				{
+					LabelFunc: func() string { return locales.SettingsPrivacyIgnoredMessagesHide(cx) },
+					Active:    func() bool { return a.chatIgnoredMessagesMode() == config.IgnoredMessagesHide },
+					OnPress: func() {
+						a.saveAccountPrefs(func(p *config.AccountPreferences) { p.IgnoredMessages = config.IgnoredMessagesHide })
+					},
+				},
+				{
+					LabelFunc: func() string { return locales.SettingsPrivacyIgnoredMessagesPlaceholder(cx) },
+					Active:    func() bool { return a.chatIgnoredMessagesMode() == config.IgnoredMessagesPlaceholder },
+					OnPress: func() {
+						a.saveAccountPrefs(func(p *config.AccountPreferences) { p.IgnoredMessages = config.IgnoredMessagesPlaceholder })
+					},
+				},
+				{
+					LabelFunc: func() string { return locales.SettingsPrivacyIgnoredMessagesSender(cx) },
+					Active:    func() bool { return a.chatIgnoredMessagesMode() == config.IgnoredMessagesWithSender },
+					OnPress: func() {
+						a.saveAccountPrefs(func(p *config.AccountPreferences) { p.IgnoredMessages = config.IgnoredMessagesWithSender })
+					},
+				},
+			},
+		)}
 		if len(users) == 0 {
-			return a.adwPreferencesGroupFunc(cx, title, nil,
-				a.adwActionRowFunc(cx, func() string { return locales.SettingsPrivacyNoIgnored(cx) }, nil, nil, nil),
-			)
+			rows = append(rows, a.adwActionRowFunc(cx, func() string { return locales.SettingsPrivacyNoIgnored(cx) }, nil, nil, nil))
 		}
-		rows := make([]core.Node, 0, len(users))
 		for _, uid := range users {
 			rows = append(rows, a.ignoredUserRow(cx, uid))
 		}
