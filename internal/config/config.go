@@ -258,6 +258,9 @@ type Preferences struct {
 	NotJoinedExpanded    bool `json:"not_joined_expanded,omitzero"`
 	// CollapsedSubSpaces lists the sub-spaces whose room sidebar group is collapsed.
 	CollapsedSubSpaces []string `json:"collapsed_sub_spaces,omitempty"`
+	// UpdateChannelSet records that the update channel was initialized from
+	// the first official build, so later builds keep the user's choice.
+	UpdateChannelSet bool `json:"update_channel_set,omitzero"`
 	// CollapsedTags lists the user-defined room tags whose room sidebar section is collapsed.
 	CollapsedTags     []string `json:"collapsed_tags,omitempty"`
 	LastEmojiCategory string   `json:"last_emoji_category,omitempty"`

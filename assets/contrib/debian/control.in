@@ -6,4 +6,5 @@ Installed-Size: @installedSize@
 Depends: libgtk-4-1 (>= 4.14)
 Section: net
 Priority: optional
+NSGo-Channel: direct
 Description: @description@

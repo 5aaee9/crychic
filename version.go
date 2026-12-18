@@ -30,6 +30,12 @@ var buildVersion string
 // Version is the application version: the linked-in one, else VERSION.
 var Version = cmp.Or(buildVersion, strings.TrimSpace(rawVersion))
 
+// buildChannel is release, beta or canary in official builds.
+var buildChannel string
+
+// Channel is the release channel of an official build, "" for a development build.
+var Channel = buildChannel
+
 // License is the full AGPL-3.0-or-later license text loaded from LICENSE.
 var License = strings.TrimSpace(rawLicense)
 

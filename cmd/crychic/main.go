@@ -36,6 +36,7 @@ import (
 	"crychic/internal/translation/offline"
 	"crychic/internal/ui"
 	"crychic/internal/uiprof"
+	"crychic/internal/update"
 )
 
 func main() {
@@ -84,6 +85,11 @@ func main() {
 		startupWG   sync.WaitGroup
 		stopStartup context.CancelFunc
 	)
+
+	updates, err := update.Configure()
+	if err != nil {
+		log.Error().Err(err).Msg("Failed to configure updates")
+	}
 
 	// nsgo.Run claims the app first (nsgo.yaml's single_instance: strict), so
 	// a launch that hands off to the running copy, or quits beside it, never
@@ -172,6 +178,9 @@ func main() {
 		prefsStore.SetErrorHandler(func(err error) {
 			log.Warn().Err(err).Msg("Failed to save preferences")
 		})
+		if updates {
+			update.SubscribeOnce(cx, prefsStore)
+		}
 
 		secrets := cx.Secrets()
 		secrets.Service = "crychic.moe"

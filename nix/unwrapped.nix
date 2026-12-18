@@ -66,6 +66,15 @@
       "-X crychic.buildVersion=${finalAttrs.version}"
       "-X github.com/nsgo-dev/nsgo/internal/backend.singleInstance=strict"
     ]
+    # Only builds of a clean commit update themselves.
+    ++ lib.optionals (!finalAttrs.passthru.versionInfo.development) [
+      "-X crychic.buildChannel=${
+        if finalAttrs.passthru.versionInfo.channel == "" then
+          "release"
+        else
+          finalAttrs.passthru.versionInfo.channel
+      }"
+    ]
     ++ lib.optionals (sourceInfo ? shortRev || sourceInfo ? dirtyShortRev) [
       "-X crychic.buildCommit=${sourceInfo.shortRev or sourceInfo.dirtyShortRev}"
     ]
