@@ -1,4 +1,5 @@
 {
+  lib,
   writeShellApplication,
   replaceVars,
   awscli2,
@@ -28,6 +29,7 @@ let
 in
 writeShellApplication {
   name = "native-release";
+  meta.platforms = lib.platforms.linux;
   runtimeInputs = [
     awscli2
     apt

@@ -35,6 +35,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   passthru.updateScript = writeShellApplication {
     name = "update-appimage-type2-runtime";
+    meta.platforms = finalAttrs.meta.platforms;
     runtimeInputs = [
       gh
       jq

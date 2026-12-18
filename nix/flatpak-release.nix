@@ -1,4 +1,5 @@
 {
+  lib,
   writeShellApplication,
   awscli2,
   coreutils,
@@ -18,6 +19,7 @@ let
 in
 writeShellApplication {
   name = "flatpak-release";
+  meta.platforms = lib.platforms.linux;
   runtimeInputs = [
     awscli2
     coreutils

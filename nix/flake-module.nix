@@ -6,6 +6,7 @@
       pkgs,
       distribution,
       crychicTools,
+      devApps,
       ...
     }:
     {
@@ -38,56 +39,33 @@
         inherit (config) packages;
       };
 
+      _module.args.devApps = import ./dev/apps.nix {
+        tools = crychicTools;
+        inherit (config.packages.crychic-unwrapped) goModules;
+        inherit (top.config.partitions.dev.extraInputs) matrix-spec-main;
+      };
+
       apps =
         lib.mapAttrs
           (_: package: {
             type = "app";
             program = lib.getExe package;
+            meta.description = package.meta.description or package.name;
           })
           (
-            {
-              inherit (crychicTools)
-                nsgo
-                nilaway
-                publish-feed
-                sign-updates
-                ;
-              update-nsgo = crychicTools.nsgo.updateScript;
-              update-nilaway = crychicTools.nilaway.updateScript;
-              update-libdmg-hfsplus = crychicTools.libdmg-hfsplus.updateScript;
-            }
-            // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-              inherit (crychicTools) native-release flatpak-release publish-flatpak;
-              update-appimage-type2-runtime = crychicTools.appimage-type2-runtime.updateScript;
-            }
-          )
-        // {
-          matrix-drift = {
-            type = "app";
-            program = pkgs.lib.getExe (
-              pkgs.writeShellApplication {
-                name = "matrix-drift";
-                runtimeInputs = [
-                  pkgs.go
-                  pkgs.gh
-                ];
-                text = ''
-                  export MATRIX_SPEC_MAIN=${top.config.partitions.dev.extraInputs.matrix-spec-main}
-                  export CGO_ENABLED=0 GOTOOLCHAIN=auto
-                  exec go run ./internal/msc/internal/drift "$@"
-                '';
+            lib.filterAttrs (_: lib.meta.availableOn pkgs.stdenv.hostPlatform) (
+              {
+                inherit (crychicTools)
+                  native-release
+                  flatpak-release
+                  publish-flatpak
+                  publish-feed
+                  sign-updates
+                  ;
               }
-            );
-            meta.description = "Compare the Matrix spec and MSC registry with upstream";
-          };
-        }
-        // pkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-          vm = {
-            type = "app";
-            program = pkgs.lib.getExe (pkgs.callPackage ./dev/vm/cli.nix { });
-            meta.description = "Run Crychic scenarios in NixOS VMs";
-          };
-        };
+              // devApps
+            )
+          );
 
       packages = {
         crychic-unwrapped = pkgs.callPackage ./unwrapped.nix {
@@ -114,24 +92,27 @@
       // lib.mapAttrs' (crossSystem: lib.nameValuePair "crychic-unwrapped-${crossSystem}") distribution
       // lib.concatMapAttrs (
         crossSystem: unwrapped:
-        lib.optionalAttrs unwrapped.stdenv.hostPlatform.isDarwin {
-          "crychic-app-${crossSystem}" = unwrapped.app;
-          "crychic-dmg-${crossSystem}" = unwrapped.dmg;
-        }
-        // lib.optionalAttrs unwrapped.stdenv.hostPlatform.isLinux {
-          "crychic-flatpak-${crossSystem}" = pkgs.callPackage ./flatpak.nix { inherit unwrapped; };
-          "crychic-appimage-${crossSystem}" = crychicTools.callPackage ./appimage.nix {
-            inherit unwrapped;
-            inherit (self.packages.${crossSystem}) crychic;
+        {
+          darwin = {
+            "crychic-app-${crossSystem}" = unwrapped.app;
+            "crychic-dmg-${crossSystem}" = unwrapped.dmg;
           };
-          "crychic-deb-${crossSystem}" = unwrapped.deb;
-          "crychic-rpm-${crossSystem}" = pkgs.callPackage ./rpm-package.nix { inherit unwrapped; };
-          "crychic-tarball-${crossSystem}" = unwrapped.tarball;
-          "crychic-pacman-${crossSystem}" = unwrapped.pacman;
+          linux = {
+            "crychic-flatpak-${crossSystem}" = pkgs.callPackage ./flatpak.nix { inherit unwrapped; };
+            "crychic-appimage-${crossSystem}" = crychicTools.callPackage ./appimage.nix {
+              inherit unwrapped;
+              inherit (self.packages.${crossSystem}) crychic;
+            };
+            "crychic-deb-${crossSystem}" = unwrapped.deb;
+            "crychic-rpm-${crossSystem}" = pkgs.callPackage ./rpm-package.nix { inherit unwrapped; };
+            "crychic-tarball-${crossSystem}" = unwrapped.tarball;
+            "crychic-pacman-${crossSystem}" = unwrapped.pacman;
+          };
+          windows = {
+            "crychic-setup-${crossSystem}" = unwrapped.setup;
+          };
         }
-        // lib.optionalAttrs unwrapped.stdenv.hostPlatform.isWindows {
-          "crychic-setup-${crossSystem}" = unwrapped.setup;
-        }
+        .${unwrapped.stdenv.hostPlatform.parsed.kernel.name}
       ) distribution;
 
       overlayAttrs = {

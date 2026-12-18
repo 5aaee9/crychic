@@ -1,4 +1,5 @@
 {
+  lib,
   writeShellApplication,
   coreutils,
   flatpak,
@@ -10,6 +11,7 @@
 }:
 writeShellApplication {
   name = "publish-flatpak";
+  meta.platforms = lib.platforms.linux;
   runtimeEnv.GDK_PIXBUF_MODULE_FILE = "${librsvg}/lib/gdk-pixbuf-2.0/2.10.0/loaders.cache";
   runtimeInputs = [
     coreutils

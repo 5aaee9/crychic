@@ -1,21 +1,27 @@
 {
-  stdenvNoCC,
+  lib,
+  buildGoLatestModule,
   go_latest,
   goModules,
   writeShellApplication,
 }:
 
-stdenvNoCC.mkDerivation (finalAttrs: {
+buildGoLatestModule (finalAttrs: {
   name = "nilaway";
-  nativeBuildInputs = [ go_latest ];
-  buildCommand = ''
-    mkdir src && cd src
-    cp ${../../../go.mod} go.mod
-    cp ${../../../go.sum} go.sum
+  src = lib.fileset.toSource {
+    root = ../../../..;
+    fileset = lib.fileset.unions [
+      ../../../../go.mod
+      ../../../../go.sum
+    ];
+  };
+  vendorHash = null;
+  postConfigure = ''
     ln -s ${goModules} vendor
-    HOME=$TMPDIR GOCACHE=$TMPDIR/go-cache CGO_ENABLED=0 \
-      go build -mod=vendor -trimpath -o $out/bin/nilaway ${finalAttrs.passthru.source.module}/cmd/nilaway
   '';
+  subPackages = [ "vendor/${finalAttrs.passthru.source.module}/cmd/nilaway" ];
+  env.CGO_ENABLED = "0";
+  doCheck = false;
 
   passthru.source = {
     module = "go.uber.org/nilaway";

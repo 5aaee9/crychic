@@ -19,6 +19,7 @@
       pkgs,
       distribution,
       crychicTools,
+      devApps,
       ...
     }:
     let
@@ -81,7 +82,7 @@
           name = "crychic-go-check";
           nativeBuildInputs = [
             pkgs.golangci-lint
-            crychicTools.nilaway
+            devApps.nilaway
           ];
           checkCommand = ''
             export GOLANGCI_LINT_CACHE="$TMPDIR/golangci-lint-cache"

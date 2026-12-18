@@ -6,9 +6,7 @@
 
 pkgs.lib.makeScope pkgs.newScope (self: {
   inherit (packages.crychic-unwrapped) nsgo;
-  nilaway = self.callPackage ./pkgs/nilaway/package.nix {
-    inherit (packages.crychic-unwrapped) goModules;
-  };
+
   libdmg-hfsplus = self.callPackage ./pkgs/libdmg-hfsplus/package.nix { };
   appimage-type2-runtime = self.callPackage ./pkgs/appimage-type2-runtime/package.nix { };
 
