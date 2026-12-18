@@ -175,7 +175,7 @@ func matchedName(cmd BotCommand, input string) (name string, named bool, args st
 		if explicit {
 			rest = strings.TrimPrefix(rest, cmd.Bot.String())
 		}
-		if rest == "" || strings.ContainsAny(rest[:1], " \t\n") {
+		if rest == "" || rest[0] == ' ' || rest[0] == '\t' || rest[0] == '\n' {
 			name, named, args = candidate, explicit, strings.TrimSpace(rest)
 		}
 	}

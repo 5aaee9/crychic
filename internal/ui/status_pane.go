@@ -54,6 +54,8 @@ func connIcon(s connstate.State) *core.SVG {
 		return lucide.CloudOff()
 	case connstate.ServerError:
 		return lucide.ServerCrash()
+	case connstate.LocalError:
+		return lucide.TriangleAlert()
 	case connstate.AccountError:
 		return lucide.UserX()
 	default:
@@ -73,6 +75,8 @@ func connTitle(cx *core.Scope, s connstate.State) string {
 		return locales.ConnOffline(cx)
 	case connstate.ServerError:
 		return locales.ConnServerError(cx)
+	case connstate.LocalError:
+		return locales.ConnLocalError(cx)
 	case connstate.AccountError:
 		return locales.ConnAccountError(cx)
 	default:
@@ -88,6 +92,8 @@ func connProblemText(cx *core.Scope, s connstate.State, p connstate.Problem) str
 		return locales.ConnProblemCaptivePortal(cx)
 	case connstate.ProblemProxy:
 		return locales.ConnProblemProxy(cx)
+	case connstate.ProblemLocal:
+		return locales.ConnProblemLocal(cx)
 	case connstate.ProblemCertificate:
 		return locales.ConnProblemCertificate(cx)
 	case connstate.ProblemRateLimited:
@@ -299,7 +305,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() con
 			core.Show{
 				When: func() bool {
 					s := conn()
-					return s == connstate.Offline || s == connstate.ServerError
+					return s == connstate.Offline || s == connstate.ServerError || s == connstate.LocalError
 				},
 				Then: func(cx *core.Scope) core.Node { return a.connRetry(cx, st, now.Get) },
 			},
@@ -542,7 +548,7 @@ func (a *App) connStateIcon(cx *core.Scope, conn func() connstate.State, bright 
 					s := conn()
 					c := p.TextSecondary
 					switch {
-					case s == connstate.AccountError || s == connstate.ServerError:
+					case s == connstate.AccountError || s == connstate.ServerError || s == connstate.LocalError:
 						c = p.Danger
 					case s == connstate.Offline:
 						c = p.Warning

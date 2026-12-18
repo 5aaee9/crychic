@@ -182,6 +182,7 @@ connCatchingUp: 正在同步
 connOnline: 已同步
 connOffline: 離線
 connServerError: 伺服器異常
+connLocalError: 同步異常
 connAccountError: 已登出
 connProblemNoNetwork: 無法訪問伺服器
 connProblemTimeout: 伺服器無響應
@@ -192,6 +193,7 @@ connProblemAccountSuspended: 賬號已停用
 connProblemSessionEnded: 伺服器結束了會話
 connProblemCaptivePortal: 需要登入此網路
 connProblemProxy: 代理連線失敗
+connProblemLocal: 無法儲存同步資料
 connRetryIn: "{seconds, plural, other {# 秒}}"
 connCatchingUpRooms: "{count, plural, other {# 個房間}}"
 connRetryNow: 重試

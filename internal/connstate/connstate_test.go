@@ -26,6 +26,9 @@ func TestClassify(t *testing.T) {
 		{`failed to refresh access token: invalid_grant (HTTP 400): token revoked`, AccountError, ProblemSessionEnded},
 		{`M_USER_LOCKED (HTTP 401): This account has been locked`, AccountError, ProblemAccountLocked},
 		{`M_USER_SUSPENDED (HTTP 403): This account has been suspended`, AccountError, ProblemAccountSuspended},
+		{`failed to process joined room !guWgGxaUbfqJsBtwTr:gnome.org: failed to save event $7fT9aaahMsPIyl6KpI2-Aqs_YezB2qKYVbhBvUVwtm4: sql: converting argument $11 type: jsontext: invalid UTF-8 within "/preview_text" after offset 3288`, LocalError, ProblemLocal},
+		{`failed to save next_batch: sqlite: database is locked`, LocalError, ProblemLocal},
+		{`failed to save room data: no space left on device`, LocalError, ProblemLocal},
 		{`something nobody has seen before`, ServerError, ProblemUnknown},
 	}
 	for _, c := range cases {
@@ -33,5 +36,8 @@ func TestClassify(t *testing.T) {
 		if state != c.state || problem != c.problem {
 			t.Errorf("Classify(%q) = %v, %v; want %v, %v", c.text, state, problem, c.state, c.problem)
 		}
+	}
+	if !LocalError.Trouble() {
+		t.Error("LocalError.Trouble() = false, want true")
 	}
 }

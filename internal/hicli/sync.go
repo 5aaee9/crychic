@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/rs/zerolog"
 	"github.com/tidwall/gjson"
@@ -780,11 +781,31 @@ func (h *HiClient) cacheMedia(ctx context.Context, evt *event.Event, rowID datab
 	}
 }
 
-func (h *HiClient) generatePreviewText(content *event.MessageEventContent) string {
-	text := content.Body
-	if len(text) > 400 {
-		text = text[:350] + " […]"
+const (
+	previewMaxRunes      = 400
+	previewTruncateRunes = 350
+)
+
+func truncatePreviewText(s string) string {
+	if len(s) <= previewMaxRunes {
+		return s
 	}
+	cut := -1
+	count := 0
+	for i := range s {
+		if count == previewTruncateRunes {
+			cut = i
+		}
+		count++
+		if count > previewMaxRunes {
+			return s[:cut] + " […]"
+		}
+	}
+	return s
+}
+
+func (h *HiClient) generatePreviewText(content *event.MessageEventContent) string {
+	text := truncatePreviewText(content.Body)
 	if strings.Contains(content.FormattedBody, "data-mx-spoiler") {
 		text = "<message contains spoilers>"
 	}
@@ -805,8 +826,8 @@ func (h *HiClient) generatePreviewText(content *event.MessageEventContent) strin
 			text = "Sent a video"
 		case event.MsgFile:
 			text = "Sent a file"
-			if content.GetFileName() != "" && len(content.GetFileName()) < 100 {
-				text += ": " + content.GetFileName()
+			if fileName := content.GetFileName(); fileName != "" && utf8.RuneCountInString(fileName) < 100 {
+				text += ": " + fileName
 			}
 		case event.MsgUnstableGallery:
 			text = "Sent a gallery"
@@ -821,10 +842,7 @@ func pollStartLocalContent(dbEvt *database.Event, evt *event.Event) *database.Lo
 	if text == "" {
 		return dbEvt.LocalContent
 	}
-	question := "Poll: " + text
-	if len(question) > 400 {
-		question = question[:350] + " […]"
-	}
+	question := truncatePreviewText("Poll: " + text)
 	return &database.LocalContent{
 		PreviewText: question,
 		HTMLVersion: CurrentHTMLSanitizerVersion,

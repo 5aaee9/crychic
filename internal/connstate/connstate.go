@@ -23,11 +23,12 @@ const (
 	Offline
 	ServerError
 	AccountError
+	LocalError
 )
 
 // Trouble reports whether the state needs the user's attention.
 func (c State) Trouble() bool {
-	return c == Offline || c == ServerError || c == AccountError
+	return c == Offline || c == ServerError || c == AccountError || c == LocalError
 }
 
 // Problem narrows a failing state down to its cause.
@@ -47,6 +48,7 @@ const (
 	// ProblemCaptivePortal: the network wants the user to sign in first.
 	ProblemCaptivePortal
 	ProblemProxy
+	ProblemLocal
 )
 
 // Classify maps a sync error to the state and cause the user cares
@@ -79,6 +81,12 @@ func Classify(text string) (State, Problem) {
 	case has("no such host", "connection refused", "network is unreachable", "no route to host",
 		"connection reset", "dial tcp", "dial udp", "EOF", "server misbehaving", "broken pipe"):
 		return Offline, ProblemNoNetwork
+	case has("sql:", "SQLITE_", "sqlite:", "database is locked", "database is full",
+		"database disk image is malformed", "disk I/O error", "no space left on device",
+		"failed to process joined room", "failed to process invited room", "failed to process left room",
+		"failed to save ", "failed to begin transaction", "failed to commit transaction",
+		"failed to mark changed device lists"):
+		return LocalError, ProblemLocal
 	case has("HTTP 5", "M_UNKNOWN", "invalid character", "failed to parse", "unexpected end of JSON"):
 		return ServerError, ProblemServerDown
 	}

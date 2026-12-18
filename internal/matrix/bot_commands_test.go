@@ -451,7 +451,7 @@ func TestMatchBotCommand(t *testing.T) {
 		}
 	})
 	t.Run("no match", func(t *testing.T) {
-		for _, input := range []string{"/banana", "/kick @a:example.org", "/gif@gamma:example.org"} {
+		for _, input := range []string{"/banana", "/ban测试", "/kick @a:example.org", "/gif@gamma:example.org"} {
 			if content, err := matchBotCommand(cmds, input); content != nil || err != nil {
 				t.Fatalf("%q matched: %v, %v", input, content, err)
 			}

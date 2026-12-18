@@ -182,6 +182,7 @@ connCatchingUp: 正在同步
 connOnline: 已同步
 connOffline: 离线
 connServerError: 服务器异常
+connLocalError: 同步异常
 connAccountError: 已登出
 connProblemNoNetwork: 无法访问服务器
 connProblemTimeout: 服务器无响应
@@ -192,6 +193,7 @@ connProblemAccountSuspended: 账号已停用
 connProblemSessionEnded: 服务器结束了会话
 connProblemCaptivePortal: 需要登录此网络
 connProblemProxy: 代理连接失败
+connProblemLocal: 无法保存同步数据
 connRetryIn: "{seconds, plural, other {# 秒}}"
 connCatchingUpRooms: "{count, plural, other {# 个房间}}"
 connRetryNow: 重试

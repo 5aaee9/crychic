@@ -106,3 +106,31 @@ func TestStatusPanelDirectConnectionRow(t *testing.T) {
 		t.Fatal("expected Proxy label to be hidden when using direct connection")
 	}
 }
+
+func TestStatusPanelLocalSyncError(t *testing.T) {
+	origStarted := appStarted
+	appStarted = time.Now().Add(-time.Minute)
+	t.Cleanup(func() { appStarted = origStarted })
+
+	st := loggedInStoreForI18nTest()
+	st.WithLock(func(s *state.Store) {
+		s.Account.HomeserverURL = "https://matrix.example.org"
+		s.Account.SyncStatus = "erroring"
+		s.Account.SyncError = `failed to process joined room !r:example.org: failed to save event $e: sql: converting argument $11 type: jsontext: invalid UTF-8 within "/preview_text"`
+	})
+
+	svc := matrix.NewLocalService(st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.matrix = svc
+
+	ui := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 720), nsgotest.Environment(core.Environment{Locale: "en-US"}))
+	ui.Settle()
+
+	ui.Press("id:conn-status")
+	ui.Settle()
+	ui.Find("text:Sync problem")
+	ui.Find("text:Could not save synced data")
+	if ui.Exists("text:Server problem") {
+		t.Fatal("local sync error reported as Server problem")
+	}
+}
