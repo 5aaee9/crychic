@@ -4,8 +4,11 @@
 package update
 
 import (
+	"errors"
+	"os/exec"
 	"testing"
 
+	"github.com/nsgo-dev/nsgo/updater"
 	"github.com/nsgo-dev/nsgo/updater/updatekey"
 )
 
@@ -25,6 +28,33 @@ func TestConfigOnlyForOfficialSignedBuilds(t *testing.T) {
 	} {
 		if _, got := Config(tc.channel, tc.keys); got != tc.want {
 			t.Errorf("Config(%q, %d keys) enabled = %v, want %v", tc.channel, len(tc.keys), got, tc.want)
+		}
+	}
+}
+
+func TestPolicy(t *testing.T) {
+	t.Cleanup(func() { lookPath = exec.LookPath })
+	direct := updater.Origin{Kind: updater.OriginPackage, Manager: "dpkg", Package: "crychic", Direct: true}
+	for _, tc := range []struct {
+		name   string
+		origin updater.Origin
+		pkexec bool
+		want   updater.Action
+	}{
+		{"probe failed without owner", updater.Origin{Kind: updater.OriginUnknown}, true, updater.ActionPage},
+		{"probe failed with owner", updater.Origin{Kind: updater.OriginUnknown, Manager: "dpkg", Package: "crychic"}, true, updater.ActionNone},
+		{"direct deb", direct, true, updater.ActionPackage},
+		{"direct deb without pkexec", direct, false, updater.ActionPage},
+		{"unmarked pacman", updater.Origin{Kind: updater.OriginPackage, Manager: "pacman", Package: "crychic-bin"}, true, updater.ActionNone},
+	} {
+		lookPath = func(string) (string, error) {
+			if tc.pkexec {
+				return "/usr/bin/pkexec", nil
+			}
+			return "", errors.New("not found")
+		}
+		if got := policy(tc.origin); got != tc.want {
+			t.Errorf("%s: policy = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }

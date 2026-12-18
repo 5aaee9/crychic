@@ -6,6 +6,7 @@ package update
 
 import (
 	"net/http"
+	"os/exec"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/updater"
@@ -46,12 +47,32 @@ func Config(channel string, keys []string) (updater.Config, bool) {
 		},
 		Keys:    keys,
 		Mirrors: []string{mirror},
+		Policy:  policy,
 		// Beta also reads the release feed, whose releases follow their betas.
 		// Canary reads only main's builds.
 		Channels: map[string][]string{"beta": {""}, "canary": {}},
 		// No Schedule: Crychic checks on its own and shows its own interface,
 		// where the updater's schedule would show NSGo's alerts.
 	}, true
+}
+
+// lookPath is replaced in tests.
+var lookPath = exec.LookPath
+
+// policy keeps NSGo's default, except that a copy keeps hearing of releases
+// when the package manager probes failed without naming an owner, and a
+// direct package offers the page where pkexec, which installs it, is missing.
+func policy(o updater.Origin) updater.Action {
+	if o.Kind == updater.OriginUnknown && o.Manager == "" {
+		return updater.ActionPage
+	}
+	action := updater.DefaultPolicy(o)
+	if action == updater.ActionPackage && (o.Manager == "dpkg" || o.Manager == "pacman") {
+		if _, err := lookPath("pkexec"); err != nil {
+			return updater.ActionPage
+		}
+	}
+	return action
 }
 
 // Configure must run before nsgo.Run.
