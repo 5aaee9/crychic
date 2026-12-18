@@ -76,6 +76,7 @@
         // lib.optionalAttrs unwrapped.stdenv.hostPlatform.isLinux {
           "crychic-deb-${crossSystem}" = unwrapped.deb;
           "crychic-tarball-${crossSystem}" = unwrapped.tarball;
+          "crychic-pacman-${crossSystem}" = unwrapped.pacman;
         }
       ) distribution;
 

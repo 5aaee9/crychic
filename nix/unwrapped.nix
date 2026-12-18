@@ -246,6 +246,7 @@
       dmg = callPackage ./macos-dmg.nix { crychic-app = finalAttrs.passthru.app; };
       deb = callPackage ./debian-package.nix { crychic-unwrapped = finalAttrs.finalPackage; };
       tarball = callPackage ./linux-tarball.nix { crychic-unwrapped = finalAttrs.finalPackage; };
+      pacman = callPackage ./arch-package.nix { crychic-unwrapped = finalAttrs.finalPackage; };
 
       releasePrefix = "crychic-${finalAttrs.version}-${stdenvNoCC.hostPlatform.parsed.kernel.name}-${stdenvNoCC.hostPlatform.parsed.cpu.name}";
 
@@ -266,6 +267,10 @@
             {
               name = "${finalAttrs.passthru.releasePrefix}.tar.gz";
               path = "${finalAttrs.passthru.tarball}/crychic.tar.gz";
+            }
+            {
+              name = "${finalAttrs.passthru.releasePrefix}.pkg.tar.gz";
+              path = "${finalAttrs.passthru.pacman}/crychic.pkg.tar.gz";
             }
           ];
           windows = [
