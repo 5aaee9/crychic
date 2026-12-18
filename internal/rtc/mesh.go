@@ -114,8 +114,9 @@ type mesh struct {
 	relayOnly bool
 	onActive  func(bool)
 
-	ctx    context.Context
-	cancel context.CancelFunc
+	ctx     context.Context
+	cancel  context.CancelFunc
+	stopped chan struct{}
 
 	qmu   sync.Mutex
 	queue []func()
@@ -177,7 +178,7 @@ func newMesh(parent context.Context, log *zerolog.Logger, sig meshSignaler, self
 		log: log, sig: sig, self: self, want: want, onTrack: onTrack, onGone: onGone,
 		relayOnly: opts.relayOnly, onActive: opts.onActive,
 		api:   webrtc.NewAPI(webrtc.WithMediaEngine(me), webrtc.WithSettingEngine(se), webrtc.WithInterceptorRegistry(reg)),
-		track: track, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1),
+		track: track, ctx: ctx, cancel: cancel, stopped: make(chan struct{}), wake: make(chan struct{}, 1),
 		pubs: map[string]*meshConn{}, subs: map[string]*meshConn{}, peers: map[string]matrix.MeshPeer{},
 		resolving: map[string]bool{}, retry: map[string]int{}, notBefore: map[string]time.Time{},
 		outSeq: map[string]int64{}, inbox: map[string]*meshInbox{},
@@ -210,6 +211,7 @@ func (m *mesh) do(fn func()) {
 }
 
 func (m *mesh) run() {
+	defer close(m.stopped)
 	for {
 		select {
 		case <-m.ctx.Done():
@@ -464,6 +466,7 @@ func (m *mesh) shutdown(limit time.Duration) {
 	var sends []func()
 	select {
 	case sends = <-done:
+	case <-m.stopped:
 	case <-time.After(limit):
 	}
 	m.cancel()
