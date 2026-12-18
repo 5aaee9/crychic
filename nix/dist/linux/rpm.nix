@@ -3,6 +3,7 @@
   rpm,
   dpkg,
   unwrapped,
+  deb,
 }:
 let
   target = unwrapped.stdenv.hostPlatform.parsed.cpu.name;
@@ -19,7 +20,7 @@ runCommand "crychic-${unwrapped.version}-rpm"
     substitute ${../../../assets/contrib/rpm/crychic.spec.in} crychic.spec \
       --subst-var-by version ${unwrapped.versionInfo.debianVersion} \
       --subst-var-by description "${unwrapped.meta.description}" \
-      --subst-var-by deb ${unwrapped.deb}
+      --subst-var-by deb ${deb}
     rpmbuild --define "_dbpath $PWD/db" --define "_tmppath $TMPDIR" --define "_rpmformat 4" --define "_topdir $PWD" --target ${target} -bb crychic.spec
     install -Dm644 RPMS/${target}/*.rpm "$out/crychic.rpm"
   ''

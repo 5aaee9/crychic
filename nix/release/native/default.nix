@@ -12,12 +12,7 @@
   pacman,
   rpm,
   crychic-unwrapped,
-  crychic-deb-x86_64-linux,
-  crychic-deb-aarch64-linux,
-  crychic-rpm-x86_64-linux,
-  crychic-rpm-aarch64-linux,
-  crychic-pacman-x86_64-linux,
-  crychic-pacman-aarch64-linux,
+  distribution,
 }:
 let
   inherit (crychic-unwrapped) versionInfo;
@@ -60,12 +55,12 @@ writeShellApplication {
     cp ${sources} apt/crychic.sources
     cp ${repo} rpm/crychic.repo
     cp ${pacmanConf} arch/crychic.conf
-    cp ${crychic-deb-x86_64-linux}/crychic.deb "apt/pool/crychic-$build-amd64.deb"
-    cp ${crychic-deb-aarch64-linux}/crychic.deb "apt/pool/crychic-$build-arm64.deb"
-    install -m644 ${crychic-rpm-x86_64-linux}/crychic.rpm "rpm/packages/crychic-$build.x86_64.rpm"
-    install -m644 ${crychic-rpm-aarch64-linux}/crychic.rpm "rpm/packages/crychic-$build.aarch64.rpm"
-    install -m644 ${crychic-pacman-x86_64-linux}/crychic.pkg.tar.gz arch/x86_64/${pkgFile "x86_64"}
-    install -m644 ${crychic-pacman-aarch64-linux}/crychic.pkg.tar.gz arch/aarch64/${pkgFile "aarch64"}
+    cp ${distribution.x86_64-linux.deb}/crychic.deb "apt/pool/crychic-$build-amd64.deb"
+    cp ${distribution.aarch64-linux.deb}/crychic.deb "apt/pool/crychic-$build-arm64.deb"
+    install -m644 ${distribution.x86_64-linux.rpm}/crychic.rpm "rpm/packages/crychic-$build.x86_64.rpm"
+    install -m644 ${distribution.aarch64-linux.rpm}/crychic.rpm "rpm/packages/crychic-$build.aarch64.rpm"
+    install -m644 ${distribution.x86_64-linux.pacman}/crychic.pkg.tar.gz arch/x86_64/${pkgFile "x86_64"}
+    install -m644 ${distribution.aarch64-linux.pacman}/crychic.pkg.tar.gz arch/aarch64/${pkgFile "aarch64"}
     ${builtins.readFile ./publish.sh}
   '';
 }

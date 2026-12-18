@@ -2,57 +2,9 @@
   lib,
   writeShellApplication,
   coreutils,
-  distribution,
+  releaseFiles,
   crychic-unwrapped,
 }:
-let
-  artifacts = [
-    {
-      target = "linux_x64:appimage";
-      file = "${distribution.x86_64-linux.releasePrefix}.AppImage";
-    }
-    {
-      target = "linux_arm64:appimage";
-      file = "${distribution.aarch64-linux.releasePrefix}.AppImage";
-    }
-    {
-      target = "linux_x64:deb";
-      file = "${distribution.x86_64-linux.releasePrefix}.deb";
-    }
-    {
-      target = "linux_arm64:deb";
-      file = "${distribution.aarch64-linux.releasePrefix}.deb";
-    }
-    {
-      target = "linux_x64:pacman";
-      file = "${distribution.x86_64-linux.releasePrefix}.pkg.tar.gz";
-    }
-    {
-      target = "linux_arm64:pacman";
-      file = "${distribution.aarch64-linux.releasePrefix}.pkg.tar.gz";
-    }
-    {
-      target = "windows_x64:setup";
-      file = "${distribution.x86_64-windows.releasePrefix}-setup.exe";
-    }
-    {
-      target = "windows_x64:exe";
-      file = "${distribution.x86_64-windows.releasePrefix}.exe.zst";
-    }
-    {
-      target = "windows_arm64:setup";
-      file = "${distribution.aarch64-windows.releasePrefix}-setup.exe";
-    }
-    {
-      target = "windows_arm64:exe";
-      file = "${distribution.aarch64-windows.releasePrefix}.exe.zst";
-    }
-    {
-      target = "macos_arm64:dmg";
-      file = "${distribution.aarch64-darwin.releasePrefix}.dmg";
-    }
-  ];
-in
 writeShellApplication {
   name = "sign-updates";
   runtimeInputs = [
@@ -60,7 +12,7 @@ writeShellApplication {
     crychic-unwrapped.nsgo
   ];
   derivationArgs.passthru = {
-    inherit artifacts;
+    artifacts = releaseFiles.updates;
   };
   text = ''
     if [[ $# != 3 ]]; then
@@ -88,7 +40,7 @@ writeShellApplication {
     ${lib.concatMapStringsSep "
     " (
       a: "add ${lib.escapeShellArg a.target} ${lib.escapeShellArg a.file}"
-    ) artifacts}
+    ) releaseFiles.updates}
 
     manifest="$stage/nsgo-update.yaml"
     nsgo sign updates -o "$manifest" -name Crychic \

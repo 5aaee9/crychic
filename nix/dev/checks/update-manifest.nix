@@ -3,6 +3,7 @@
   runCommand,
   sign-updates,
   distribution,
+  releaseFiles,
   yq-go,
   zstd,
   crychic-unwrapped,
@@ -20,7 +21,9 @@ let
   unwrapped = release crychic-unwrapped;
   sign = sign-updates.override {
     crychic-unwrapped = unwrapped;
-    distribution = lib.mapAttrs (_: release) distribution;
+    releaseFiles = releaseFiles.override {
+      distribution = lib.mapAttrs (_: target: { unwrapped = release target.unwrapped; }) distribution;
+    };
   };
   files = map (a: a.file) sign.artifacts;
 in

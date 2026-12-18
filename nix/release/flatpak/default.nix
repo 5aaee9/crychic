@@ -11,8 +11,7 @@
   ostree,
   publish-flatpak,
   crychic-unwrapped,
-  crychic-flatpak-x86_64-linux,
-  crychic-flatpak-aarch64-linux,
+  distribution,
 }:
 let
   inherit (crychic-unwrapped) versionInfo metainfoID;
@@ -51,7 +50,7 @@ writeShellApplication {
     mkdir -m700 gpg
 
     export_trees() {
-      publish-flatpak repo "$branch" "$key" ${crychic-flatpak-x86_64-linux} ${crychic-flatpak-aarch64-linux}
+      publish-flatpak repo "$branch" "$key" ${distribution.x86_64-linux.flatpak} ${distribution.aarch64-linux.flatpak}
     }
     verify() {
       local arch ref

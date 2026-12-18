@@ -3,8 +3,6 @@
   stdenvNoCC,
   buildGoLatestModule,
   pkgsBuildBuild,
-  callPackage,
-  libdmg-hfsplus,
   libglycin,
   # Release build: no store references, runs outside Nix.
   forDistribution ? false,
@@ -162,18 +160,6 @@
         target = stdenvNoCC.hostPlatform.config;
       };
 
-      app = callPackage ../../dist/darwin/app.nix { crychic-unwrapped = finalAttrs.finalPackage; };
-      dmg = callPackage ../../dist/darwin/dmg.nix {
-        inherit libdmg-hfsplus;
-        crychic-app = finalAttrs.passthru.app;
-      };
-      deb = callPackage ../../dist/linux/deb.nix { crychic-unwrapped = finalAttrs.finalPackage; };
-      tarball = callPackage ../../dist/linux/tarball.nix { crychic-unwrapped = finalAttrs.finalPackage; };
-      pacman = callPackage ../../dist/linux/pacman.nix { crychic-unwrapped = finalAttrs.finalPackage; };
-      setup = callPackage ../../dist/windows/installer.nix {
-        crychic-unwrapped = finalAttrs.finalPackage;
-      };
-
       appID = "crychic.moe";
 
       inherit (finalAttrs.passthru.linuxFiles finalAttrs.passthru.appID) desktopItem metainfo;
@@ -183,52 +169,6 @@
       };
 
       releasePrefix = "crychic-${finalAttrs.version}-${stdenvNoCC.hostPlatform.parsed.kernel.name}-${stdenvNoCC.hostPlatform.parsed.cpu.name}";
-
-      # The updater downloads the portable executable compressed. A single
-      # thread keeps the output the same on every builder.
-      exeUpdate = pkgsBuildBuild.runCommand "${finalAttrs.passthru.releasePrefix}.exe.zst" {
-        nativeBuildInputs = [ pkgsBuildBuild.zstd ];
-      } "zstd -19 --single-thread -q ${finalAttrs.finalPackage}/bin/crychic.exe -o $out";
-
-      # This platform's release files, as linkFarm entries.
-      releases =
-        {
-          linux = [
-            {
-              name = "${finalAttrs.passthru.releasePrefix}.deb";
-              path = "${finalAttrs.passthru.deb}/crychic.deb";
-            }
-            {
-              name = "${finalAttrs.passthru.releasePrefix}.tar.gz";
-              path = "${finalAttrs.passthru.tarball}/crychic.tar.gz";
-            }
-            {
-              name = "${finalAttrs.passthru.releasePrefix}.pkg.tar.gz";
-              path = "${finalAttrs.passthru.pacman}/crychic.pkg.tar.gz";
-            }
-          ];
-          windows = [
-            {
-              name = "${finalAttrs.passthru.releasePrefix}-setup.exe";
-              path = "${finalAttrs.passthru.setup}/crychic-setup.exe";
-            }
-            {
-              name = "${finalAttrs.passthru.releasePrefix}.exe";
-              path = "${finalAttrs.finalPackage}/bin/crychic.exe";
-            }
-            {
-              name = "${finalAttrs.passthru.releasePrefix}.exe.zst";
-              path = finalAttrs.passthru.exeUpdate;
-            }
-          ];
-          darwin = [
-            {
-              name = "${finalAttrs.passthru.releasePrefix}.dmg";
-              path = "${finalAttrs.passthru.dmg}/Crychic.dmg";
-            }
-          ];
-        }
-        .${stdenvNoCC.hostPlatform.parsed.kernel.name};
     };
 
     meta = {

@@ -2,6 +2,7 @@
   lib,
   stdenvNoCC,
   crychic-unwrapped,
+  crychic-app,
   makeWrapper,
   copyDesktopItems,
   gtk4,
@@ -78,7 +79,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   ''
   + lib.optionalString stdenvNoCC.hostPlatform.isDarwin ''
     mkdir -p $out/Applications $out/bin
-    cp -a ${finalAttrs.passthru.unwrapped.app}/Applications/Crychic.app $out/Applications/Crychic.app
+    cp -a ${crychic-app}/Applications/Crychic.app $out/Applications/Crychic.app
 
     cat > $out/bin/crychic << EOF
     #!${stdenvNoCC.shell}

@@ -3,6 +3,7 @@
   stdenvNoCC,
   pkgsBuildBuild,
   crychic-unwrapped,
+  tarball,
 }:
 
 pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
@@ -19,7 +20,7 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
 
   buildCommand = ''
     mkdir -p root/usr
-    tar -xzf ${finalAttrs.passthru.unwrapped.tarball}/crychic.tar.gz -C root/usr --strip-components=1
+    tar -xzf ${tarball}/crychic.tar.gz -C root/usr --strip-components=1
     cd root
 
     packager=$(sed -n 's/^Maintainer: //p' ${../../../assets/contrib/debian/control.in})
