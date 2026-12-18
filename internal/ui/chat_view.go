@@ -3,6 +3,30 @@
 
 package ui
 
+// Scroll stability invariants for chatView:
+//
+//  1. Bottom-follow ("managed"): when resting within chatAtBottomThreshold of
+//     the live bottom (not in focused history), own messages and focused
+//     incoming messages (< chatAutoFollowMaxUnread) animate to the new bottom,
+//     and layout/scale changes keep the bottom pinned.
+//  2. Anchored reading ("free"): everywhere else, the topmost visible message's
+//     upper border (TopAnchor) stays fixed across prepends, appends, edits,
+//     reactions, previews, translations, and resizes; growth above it pushes
+//     content upward, and growth at or below it pushes content downward.
+//  3. User motion wins: while dragging or coasting in momentum (motion != 0),
+//     never issue programmatic ScrollTo, and defer store splices and async row
+//     expansions (translations, link previews) until motion settles, then flush
+//     in one anchored batch.
+//  4. Scrollbar stability: while user motion is active, freeze totalHSig so row
+//     measurements along the drag/glide path never slip the thumb. Background
+//     pagination (OnLoadMoreAtStart) still starts immediately, and its splice +
+//     totalHSig unfreeze apply once motion settles.
+//  5. Persistence across room switches, focus changes, and restarts: anchored
+//     rooms restore their exact saved (ScrollAnchorID, ScrollAnchorOffset);
+//     managed rooms advance to the bottom when < chatAutoFollowMaxUnread new
+//     messages arrived, and otherwise hold at the original bottom position
+//     (last-read message / unread divider pinned at viewPos 1.0).
+
 import (
 	"context"
 	"maps"
@@ -27,9 +51,6 @@ const (
 	// chatEmptyTopLoadKey dedups the older-history request of a window that
 	// renders no rows yet, such as a page holding only thread replies.
 	chatEmptyTopLoadKey = "empty-top-load"
-	// chatUnreadDividerViewPos places the unread divider a quarter down the
-	// viewport, keeping a few read messages above it as context.
-	chatUnreadDividerViewPos = 0.25
 )
 
 // chatScrollMode is the single mutually exclusive scroll state of a chatView.
@@ -42,12 +63,10 @@ const (
 	chatModeFreeScroll chatScrollMode = iota
 	// chatModeFollowBottom rests at the live timeline bottom and auto-follows
 	// incoming messages, resizes, and row height changes. Valid only when
-	// focusedSession == 0 and !userDragging.
+	// focusedSession == 0 and motion == 0.
 	chatModeFollowBottom
 	// chatModePinned holds an instant programmatic scroll target across
-	// timeline splices and row height changes until the user takes over. A
-	// pin that follows the bottom hands over to chatModeFollowBottom once
-	// visible rows finish measuring.
+	// timeline splices and row height changes until the user takes over.
 	chatModePinned
 	// chatModeAnimatingJump tracks a smooth programmatic jump (<= 2 viewports)
 	// without unmounting the current window or flashing the bottom pill.
@@ -55,6 +74,14 @@ const (
 	// chatModePageScroll tracks an in-flight Page Up / Page Down animation so
 	// repeated key presses step from the in-flight target instead of mid-flight.
 	chatModePageScroll
+)
+
+// chatMotionMask tracks active user scroll motion (drag and/or momentum).
+type chatMotionMask uint8
+
+const (
+	motionDragging chatMotionMask = 1 << iota
+	motionMomentum
 )
 
 // chatPinTarget describes the destination of chatModePinned or chatModeAnimatingJump.
@@ -190,7 +217,7 @@ type chatView struct {
 	focusedSession   uint64
 	roomGen          uint64
 	restored         bool
-	userDragging     bool
+	motion           chatMotionMask
 	userMoved        bool
 	viewportReady    bool
 	pendingRestore   bool
@@ -249,13 +276,13 @@ type chatView struct {
 	focusedSig        *core.Signal[bool]
 	awayFromBottomSig *core.Signal[bool]
 	jumpBackTopSig    *core.Signal[chatJumpBackTop]
-	// dragHeldSig is true while a pointer or finger holds the scroll view.
-	// Store changes wait for its release: growing the content mid-drag would
-	// move the scroll bar thumb away from the pointer that holds it.
-	dragHeldSig *core.Signal[bool]
-	dayPill     *chatDayPill
-	groupSlots  map[string]*chatGroupSlot
-	rowSlots    map[string]*chatRowSlot
+	// motionHeldSig is true while a pointer drag or scroll momentum is active.
+	// Store splices and async row expansions (translations, link previews) wait
+	// until motion settles so nothing fights drag or momentum velocity.
+	motionHeldSig *core.Signal[bool]
+	dayPill       *chatDayPill
+	groupSlots    map[string]*chatGroupSlot
+	rowSlots      map[string]*chatRowSlot
 }
 
 func newChatView(host chatHost) *chatView {
@@ -297,7 +324,7 @@ func (v *chatView) ResetForAccountSwitch() {
 	v.roomID = ""
 	v.focusedSession = 0
 	v.restored = false
-	v.userDragging = false
+	v.motion = 0
 	v.userMoved = false
 	v.viewportReady = false
 	v.pendingRestore = false
@@ -325,6 +352,7 @@ func (v *chatView) ResetForAccountSwitch() {
 	v.groupSlots = make(map[string]*chatGroupSlot)
 	v.rowSlots = make(map[string]*chatRowSlot)
 	v.mu.Unlock()
+	v.syncMotionHeld(false)
 	if cancel != nil {
 		cancel()
 	}
@@ -345,7 +373,7 @@ func (v *chatView) BindSignals(cx *core.Scope) {
 	v.focusedSig = core.NewSignal(cx, false)
 	v.awayFromBottomSig = core.NewSignal(cx, false)
 	v.jumpBackTopSig = core.NewSignal(cx, chatJumpBackTop{})
-	v.dragHeldSig = core.NewSignal(cx, false)
+	v.motionHeldSig = core.NewSignal(cx, false)
 	v.dayPill = newChatDayPill(cx)
 	v.groupSlots = make(map[string]*chatGroupSlot)
 	v.rowSlots = make(map[string]*chatRowSlot)
@@ -487,8 +515,29 @@ func (v *chatView) isChatFocused(cx *core.Scope, roomID id.RoomID) bool {
 	return true
 }
 
+// IsMotionHeld reports whether user drag or scroll momentum is currently
+// active. Callers inside reactive effects read this to defer store splices and
+// async height expansions until motion settles.
+func (v *chatView) IsMotionHeld() bool {
+	if v == nil || v.motionHeldSig == nil {
+		return false
+	}
+	return v.motionHeldSig.Get()
+}
+
+func (v *chatView) isMotionActiveLocked() bool {
+	return v.motion != 0
+}
+
+func (v *chatView) captureAnchorLocked(keepBottom bool) (key string, screenY core.Points, ok bool) {
+	if (v.mode != chatModePinned && !keepBottom) || v.mode == chatModeAnimatingJump {
+		return v.layout.TopAnchor(v.scrollY)
+	}
+	return "", 0, false
+}
+
 func (v *chatView) isFollowBottomLocked() bool {
-	if v.focusedSession != 0 || v.userDragging {
+	if v.focusedSession != 0 || v.isMotionActiveLocked() {
 		return false
 	}
 	switch v.mode {
@@ -550,7 +599,7 @@ func (v *chatView) resetRoomStateLocked(nextRoomID id.RoomID) {
 	v.roomID = nextRoomID
 	v.focusedSession = 0
 	v.restored = false
-	v.userDragging = false
+	v.motion = 0
 	v.userMoved = false
 	v.pendingRestore = false
 	v.lastSeenTailID = ""
@@ -610,7 +659,7 @@ func (v *chatView) targetForPinLocked() (core.Points, bool) {
 // chatModeFollowBottom. Other pins hold, so rows that change height after
 // measuring, such as a link preview loading, cannot move the target.
 func (v *chatView) settlePinLocked() {
-	if v.mode != chatModePinned || !v.pin.followOnSettle || v.focusedSession != 0 || v.userDragging {
+	if v.mode != chatModePinned || !v.pin.followOnSettle || v.focusedSession != 0 || v.motion != 0 {
 		return
 	}
 	v.mode = chatModeFollowBottom
@@ -652,21 +701,47 @@ type chatLayoutReconcile struct {
 	deferRetarget     bool
 }
 
+func (v *chatView) abortProgrammaticScrollLocked() {
+	v.hasExpectedY = false
+	v.needsSync = false
+	v.rowFlushWantScroll, v.rowFlushWantRetarget = false, false
+	v.syncSeq++
+}
+
+func (v *chatView) finishMotion(held bool) {
+	v.syncMotionHeld(held)
+	if !held && v.totalHSig != nil {
+		v.mu.Lock()
+		stale := v.totalHSig.GetUntracked() != v.layout.TotalHeight()
+		v.mu.Unlock()
+		if stale {
+			v.publishWindow()
+		}
+	}
+}
+
 func (v *chatView) reconcileScrollAfterLayoutLocked(opts chatLayoutReconcile) (anchorShift core.Points, scrollTo *core.Points, scrollToAnim, scheduleRetarget bool) {
-	switch v.mode {
-	case chatModeAnimatingJump:
+	shiftAnchor := func() core.Points {
 		if opts.hasAnchor {
 			if idx := v.model.IndexByKey(opts.anchorKey); idx >= 0 {
 				newY := v.layout.ClampY(v.layout.OffsetAt(idx) - opts.anchorScreenY)
 				if shift := newY - v.scrollY; math.Abs(float64(shift)) >= float64(chatHeightEpsilon) {
-					anchorShift = shift
 					v.scrollY = newY
-					v.anim.shift(shift)
+					return shift
 				}
 			}
 		} else if opts.clampIfNoAnchor {
 			v.scrollY = v.layout.ClampY(v.scrollY)
 		}
+		return 0
+	}
+	if v.isMotionActiveLocked() {
+		return shiftAnchor(), nil, false, false
+	}
+	switch v.mode {
+	case chatModeAnimatingJump:
+		anchorShift = shiftAnchor()
+		v.anim.shift(anchorShift)
 		if target, ok := v.targetForPinLocked(); ok && math.Abs(float64(target-v.anim.targetY)) > 2 {
 			if opts.deferRetarget {
 				scheduleRetarget = true
@@ -712,17 +787,11 @@ func (v *chatView) reconcileScrollAfterLayoutLocked(opts chatLayoutReconcile) (a
 			} else {
 				v.scrollY = nextY
 			}
-		} else if opts.hasAnchor {
-			if idx := v.model.IndexByKey(opts.anchorKey); idx >= 0 {
-				newY := v.layout.ClampY(v.layout.OffsetAt(idx) - opts.anchorScreenY)
-				if shift := newY - v.scrollY; math.Abs(float64(shift)) >= float64(chatHeightEpsilon) {
-					anchorShift = shift
-					v.scrollY = newY
-					v.setExpectedYLocked(newY)
-				}
+		} else {
+			anchorShift = shiftAnchor()
+			if anchorShift != 0 {
+				v.setExpectedYLocked(v.scrollY)
 			}
-		} else if opts.clampIfNoAnchor {
-			v.scrollY = v.layout.ClampY(v.scrollY)
 		}
 	}
 	return anchorShift, scrollTo, scrollToAnim, scheduleRetarget
@@ -836,6 +905,7 @@ func (v *chatView) publishWindow() {
 	// Fast path: when the immutable model and mounted range [first..last] are
 	// unchanged (intra-window scroll or row measurement), skip groupMountedRows,
 	// snapshot cloning, and slot sweeps; only update spacer/height/status signals.
+	freezeTotal := v.motion != 0 && totalSig != nil && totalSig.GetUntracked() > 0
 	if v.pubValid && v.pubModel == m && v.pubFirst == first && v.pubLast == last && v.pubCx == cx {
 		v.mu.Unlock()
 		if prof != nil {
@@ -846,7 +916,7 @@ func (v *chatView) publishWindow() {
 		}
 		cx.Untrack(func() {
 			topChg := topSig != nil && topSig.GetUntracked() != topSpacer
-			totalChg := totalSig != nil && totalSig.GetUntracked() != totalH
+			totalChg := !freezeTotal && totalSig != nil && totalSig.GetUntracked() != totalH
 			focusedChg := focusedSig != nil && focusedSig.GetUntracked() != focused
 			awayChg := awaySig != nil && awaySig.GetUntracked() != away
 			if !topChg && !totalChg && !focusedChg && !awayChg {
@@ -975,7 +1045,7 @@ func (v *chatView) publishWindow() {
 			if topSig != nil && topSig.GetUntracked() != topSpacer {
 				topSig.Set(topSpacer)
 			}
-			if totalSig != nil && totalSig.GetUntracked() != totalH {
+			if !freezeTotal && totalSig != nil && totalSig.GetUntracked() != totalH {
 				totalSig.Set(totalH)
 			}
 			if emptySig != nil && emptySig.GetUntracked() != empty {
@@ -1066,6 +1136,7 @@ func (v *chatView) resetForRoom(nextRoomID id.RoomID, publish bool) {
 	v.dividerRoom, v.divider = "", chatUnreadDivider{}
 	prof := v.prof
 	v.mu.Unlock()
+	v.syncMotionHeld(false)
 	prof.OnRoomReset(string(nextRoomID))
 	v.syncJumpBackTop()
 	if publish {
@@ -1160,7 +1231,7 @@ func (v *chatView) SyncFromStore(cx *core.Scope) {
 	if !hasSelectedSig {
 		rid = v.host.chatInitialRoom()
 	}
-	held := v.dragHeldSig != nil && v.dragHeldSig.Get()
+	held := v.IsMotionHeld()
 
 	v.mu.Lock()
 	prevStamp := v.lastStamp
@@ -1339,13 +1410,13 @@ func (v *chatView) ApplyModel(cx *core.Scope, model *chatTimelineModel) {
 	gen := v.roomGen
 	restored := v.restored
 	follow := v.isFollowBottomLocked()
-	dragging := v.userDragging
+	inMotion := v.motion != 0
 	prevTailID := v.lastSeenTailID
 	vpReady := v.viewportReady
 	if !restored && !vpReady {
 		v.pendingRestore = true
 	}
-	keepBottom := restored && follow && !dragging && (prevTailID == "" || tailID == prevTailID || ownTail)
+	keepBottom := restored && follow && !inMotion && (prevTailID == "" || tailID == prevTailID || ownTail)
 	v.lastStamp = stampFromSource(model.Source)
 	v.mu.Unlock()
 
@@ -1376,10 +1447,10 @@ func (v *chatView) ApplyModel(cx *core.Scope, model *chatTimelineModel) {
 		return
 	}
 	v.lastSeenTailID = tailID
-	follow, dragging = v.isFollowBottomLocked(), v.userDragging
+	follow, inMotion = v.isFollowBottomLocked(), v.motion != 0
 	v.mu.Unlock()
 
-	if follow && !dragging && v.isChatFocused(cx, rid) {
+	if follow && !inMotion && v.isChatFocused(cx, rid) {
 		v.applyUnreadAutoFollow(cx, gen, rid)
 	}
 }
@@ -1421,8 +1492,8 @@ func (v *chatView) installModelWith(model *chatTimelineModel, opts chatInstallOp
 	var anchorKey string
 	var anchorScreenY core.Points
 	hasAnchor := false
-	if opts.initialPin == nil && sameTimeline && ((v.mode != chatModePinned && !opts.keepBottom) || v.mode == chatModeAnimatingJump) {
-		anchorKey, anchorScreenY, hasAnchor = v.layout.TopAnchor(v.scrollY)
+	if opts.initialPin == nil && sameTimeline {
+		anchorKey, anchorScreenY, hasAnchor = v.captureAnchorLocked(opts.keepBottom)
 	}
 
 	v.model = model
@@ -1654,7 +1725,7 @@ func (v *chatView) buildImmediateRestorePlan(
 			branch:       "unread_divider",
 			unread:       unread,
 			extra:        map[string]any{"divider_idx": model.UnreadDividerRow},
-			pin:          chatPinTarget{rowHint: model.UnreadDividerRow, viewPos: chatUnreadDividerViewPos},
+			pin:          chatPinTarget{rowHint: model.UnreadDividerRow, viewPos: 1.0},
 			setUserMoved: true,
 		}
 	case unread >= chatAutoFollowMaxUnread && lastReadIdx >= 0:
@@ -1742,7 +1813,7 @@ func (v *chatView) commitRestorePlan(cx *core.Scope, gen uint64, rid id.RoomID, 
 		v.clearFocusedTimeline(rid)
 	}
 	v.mu.Lock()
-	if v.roomGen != gen || v.restored || v.userDragging || v.markerFocusPending {
+	if v.roomGen != gen || v.restored || v.motion != 0 || v.markerFocusPending {
 		v.mu.Unlock()
 		return false
 	}
@@ -1810,7 +1881,7 @@ func (v *chatView) focusReadMarkerAsync(cx *core.Scope, gen uint64, rid id.RoomI
 		v.mu.Unlock()
 		return true
 	}
-	if v.roomGen != gen || v.restored || v.userDragging {
+	if v.roomGen != gen || v.restored || v.motion != 0 {
 		v.mu.Unlock()
 		return false
 	}
@@ -1891,7 +1962,8 @@ func (v *chatView) withMarkerDivider(model *chatTimelineModel, resolved id.Event
 }
 
 // dividerPinTarget returns the pin targeting model's unread divider, or
-// resolved when model has none, at the reading position.
+// resolved when model has none, at the bottom edge of the viewport so the
+// last read message stays in its original bottom position.
 func dividerPinTarget(model *chatTimelineModel, resolved id.EventID) *chatPinTarget {
 	idx := model.UnreadDividerRow
 	if idx < 0 {
@@ -1900,7 +1972,7 @@ func dividerPinTarget(model *chatTimelineModel, resolved id.EventID) *chatPinTar
 	if idx < 0 {
 		return nil
 	}
-	return &chatPinTarget{rowHint: idx, viewPos: chatUnreadDividerViewPos}
+	return &chatPinTarget{rowHint: idx, viewPos: 1.0}
 }
 
 func (v *chatView) loadAnchorContextAsync(cx *core.Scope, gen uint64, rid id.RoomID, anchorTarget id.EventID) {
@@ -1931,7 +2003,7 @@ func (v *chatView) loadAnchorContextAsync(cx *core.Scope, gen uint64, rid id.Roo
 			if v.anchorLoadingGen == gen {
 				v.anchorLoadingGen = 0
 			}
-			stillWaiting := v.roomGen == gen && !v.restored && !v.userDragging
+			stillWaiting := v.roomGen == gen && !v.restored && v.motion == 0
 			v.mu.Unlock()
 			if !stillWaiting || v.host == nil || v.host.chatStore() == nil {
 				return
@@ -1966,7 +2038,7 @@ func (v *chatView) loadAnchorContextAsync(cx *core.Scope, gen uint64, rid id.Roo
 			}
 			if model.Len() > 0 {
 				v.mu.Lock()
-				if v.roomGen != gen || v.restored || v.userDragging {
+				if v.roomGen != gen || v.restored || v.motion != 0 {
 					v.mu.Unlock()
 					return
 				}
@@ -2018,7 +2090,7 @@ func (v *chatView) OnFocusRegained(cx *core.Scope, rid id.RoomID) {
 	}
 	v.mu.Lock()
 	gen := v.roomGen
-	ok := v.roomID == rid && v.focusedSession == 0 && v.restored && v.isFollowBottomLocked() && !v.userDragging
+	ok := v.roomID == rid && v.focusedSession == 0 && v.restored && v.isFollowBottomLocked() && v.motion == 0
 	v.mu.Unlock()
 	if ok {
 		v.applyUnreadAutoFollow(cx, gen, rid)
@@ -2046,8 +2118,8 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 	var anchorKey string
 	var anchorScreenY core.Points
 	hasAnchor := false
-	if !needRestore && v.model.Len() > 0 && ((v.mode != chatModePinned && !keepBottom) || v.mode == chatModeAnimatingJump) {
-		anchorKey, anchorScreenY, hasAnchor = v.layout.TopAnchor(v.scrollY)
+	if !needRestore && v.model.Len() > 0 {
+		anchorKey, anchorScreenY, hasAnchor = v.captureAnchorLocked(keepBottom)
 	}
 
 	_, sizeChanged := v.layout.SetViewport(b.Size.Width, b.Size.Height)
@@ -2146,12 +2218,7 @@ func (v *chatView) reflow(update func(*chatLayout) bool) {
 
 	v.mu.Lock()
 	keepBottom := v.restored && v.isFollowBottomLocked()
-	var anchorKey string
-	var anchorScreenY core.Points
-	hasAnchor := false
-	if (v.mode != chatModePinned && !keepBottom) || v.mode == chatModeAnimatingJump {
-		anchorKey, anchorScreenY, hasAnchor = v.layout.TopAnchor(v.scrollY)
-	}
+	anchorKey, anchorScreenY, hasAnchor := v.captureAnchorLocked(keepBottom)
 	if !update(v.layout) || v.model.Len() == 0 {
 		v.mu.Unlock()
 		return
@@ -2218,14 +2285,9 @@ func (v *chatView) recordRowLayout(key string, originY, h core.Points, batched b
 	}
 
 	keepBottom := v.restored && v.isFollowBottomLocked()
-	var anchorKey string
-	var anchorScreenY core.Points
-	hasAnchor := false
-	if (v.mode != chatModePinned && !keepBottom) || v.mode == chatModeAnimatingJump {
-		anchorKey, anchorScreenY, hasAnchor = v.layout.TopAnchor(v.scrollY)
-		if hasAnchor && v.model.IndexByKey(anchorKey) <= idx {
-			hasAnchor = false
-		}
+	anchorKey, anchorScreenY, hasAnchor := v.captureAnchorLocked(keepBottom)
+	if hasAnchor && v.model.IndexByKey(anchorKey) <= idx {
+		hasAnchor = false
 	}
 
 	v.layout.MeasureRow(key, h)
@@ -2302,7 +2364,7 @@ func (v *chatView) flushRowMeasurements(caller string) {
 	roomID, prof := v.roomID, v.prof
 	var scrollTo *core.Points
 	var scrollToAnim bool
-	if v.model.Len() > 0 {
+	if v.model.Len() > 0 && !v.isMotionActiveLocked() {
 		switch {
 		case v.mode == chatModeAnimatingJump:
 			if target, ok := v.targetForPinLocked(); ok && (wantRetarget || math.Abs(float64(target-v.anim.targetY)) > 2) {
@@ -2411,15 +2473,13 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 			v.mode = chatModeFreeScroll
 			v.pin = chatPinTarget{}
 			v.anim = chatAnimState{}
-			v.hasExpectedY, v.needsSync, v.userMoved = false, false, true
-			v.rowFlushWantScroll, v.rowFlushWantRetarget = false, false
-			v.syncSeq++
+			v.userMoved = true
+			v.abortProgrammaticScrollLocked()
 			v.noteUserScroll()
 		}
 	default:
-		v.hasExpectedY, v.needsSync, v.userMoved = false, false, true
-		v.rowFlushWantScroll, v.rowFlushWantRetarget = false, false
-		v.syncSeq++
+		v.userMoved = true
+		v.abortProgrammaticScrollLocked()
 		v.noteUserScroll()
 		v.scrollY = v.layout.ClampY(ev.Offset.Y)
 		if v.mode == chatModePinned {
@@ -2557,14 +2617,25 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 func (v *chatView) OnMomentumStart() {
 	v.mu.Lock()
 	rid := v.roomID
+	v.motion |= motionMomentum
+	v.abortProgrammaticScrollLocked()
+	if v.mode == chatModePinned || v.mode == chatModeAnimatingJump {
+		v.mode = chatModeFreeScroll
+		v.pin = chatPinTarget{}
+		v.anim = chatAnimState{}
+	}
 	v.mu.Unlock()
+	v.syncMotionHeld(true)
 	v.prof.Record(uiprof.ActorUser, "user.momentum_start", string(rid), nil)
 }
 
 func (v *chatView) OnMomentumEnd() {
 	v.mu.Lock()
 	rid := v.roomID
+	v.motion &^= motionMomentum
+	held := v.motion != 0
 	v.mu.Unlock()
+	v.finishMotion(held)
 	v.prof.Record(uiprof.ActorUser, "user.momentum_end", string(rid), nil)
 }
 
@@ -2579,7 +2650,7 @@ func (v *chatView) noteUserScroll() {
 func (v *chatView) OnDragStart(roomID id.RoomID) {
 	v.prof.Record(uiprof.ActorUser, "user.drag_start", string(roomID), nil)
 	v.mu.Lock()
-	v.userDragging = true
+	v.motion = motionDragging
 	v.userMoved = true
 	v.noteUserScroll()
 	v.restored = true
@@ -2587,40 +2658,41 @@ func (v *chatView) OnDragStart(roomID id.RoomID) {
 	v.pin = chatPinTarget{}
 	v.anim = chatAnimState{}
 	v.page = chatPageState{}
-	v.hasExpectedY = false
-	v.needsSync = false
-	v.rowFlushWantScroll, v.rowFlushWantRetarget = false, false
-	v.syncSeq++
+	v.abortProgrammaticScrollLocked()
 	v.cancelJumpLocked()
 	if v.roomID == "" && roomID != "" {
 		v.roomID = roomID
 	}
 	v.mu.Unlock()
-	v.setDragHeld(true)
+	v.syncMotionHeld(true)
 }
 
-// OnDragEnd releases the store changes held back during the drag.
+// OnDragEnd releases the drag freeze (unless momentum has already taken over).
 func (v *chatView) OnDragEnd(roomID id.RoomID, ev core.ScrollEvent) {
 	v.prof.Record(uiprof.ActorUser, "user.drag_end", string(roomID), map[string]any{
 		"offset_y":  float32(ev.Offset.Y),
 		"content_h": float32(ev.ContentSize.Height),
 		"stale":     ev.Stale,
 	})
-	v.setDragHeld(false)
+	v.mu.Lock()
+	v.motion &^= motionDragging
+	held := v.motion != 0
+	v.mu.Unlock()
+	v.finishMotion(held)
 }
 
-func (v *chatView) setDragHeld(held bool) {
-	if v.dragHeldSig != nil {
-		v.dragHeldSig.Set(held)
+func (v *chatView) syncMotionHeld(held bool) {
+	if v.motionHeldSig != nil && v.motionHeldSig.GetUntracked() != held {
+		v.motionHeldSig.Set(held)
 	}
 }
 
-// OnScrollEnd clears dragging, finalizes any interrupted scroll animation,
-// snapshots the top-visible anchor, and flushes to SQLite.
+// OnScrollEnd clears drag/momentum guards, unfreezes content height, finalizes
+// any interrupted scroll animation, snapshots the top-visible anchor, and
+// flushes to SQLite.
 func (v *chatView) OnScrollEnd() {
-	v.setDragHeld(false)
 	v.mu.Lock()
-	v.userDragging = false
+	v.motion = 0
 	rid := v.roomID
 	switch v.mode {
 	case chatModeAnimatingJump:
@@ -2661,6 +2733,7 @@ func (v *chatView) OnScrollEnd() {
 	}
 	v.mu.Unlock()
 
+	v.finishMotion(false)
 	v.syncJumpBackTop()
 	v.syncAwayFromBottom()
 	v.prof.Record(uiprof.ActorUser, "user.scroll_end", string(rid), nil)
@@ -2685,10 +2758,7 @@ func (v *chatView) PageScroll(cx *core.Scope, dir int) {
 	rid, prof := v.roomID, v.prof
 	v.restored = true
 	v.userMoved = true
-	v.hasExpectedY = false
-	v.needsSync = false
-	v.rowFlushWantScroll, v.rowFlushWantRetarget = false, false
-	v.syncSeq++
+	v.abortProgrammaticScrollLocked()
 	v.cancelJumpLocked()
 	if v.model.Len() == 0 || v.layout.viewportH <= 0 {
 		if dir < 0 {
@@ -2744,10 +2814,7 @@ func (v *chatView) NudgeScroll(deltaY core.Points) bool {
 	}
 	v.restored = true
 	v.userMoved = true
-	v.hasExpectedY = false
-	v.needsSync = false
-	v.rowFlushWantScroll, v.rowFlushWantRetarget = false, false
-	v.syncSeq++
+	v.abortProgrammaticScrollLocked()
 	v.cancelJumpLocked()
 	target := v.layout.ClampY(v.scrollY + deltaY)
 	moves := math.Abs(float64(target-v.scrollY)) > 0.5

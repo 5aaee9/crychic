@@ -564,7 +564,7 @@ func (a *App) bindRowTranslation(cx *core.Scope, msgAt func() *state.Message) fu
 	displayed := core.NewSignal(cx, messageTranslation{})
 	cx.Effect(func() {
 		current := sourceValue()
-		held := a.chatView != nil && a.chatView.dragHeldSig != nil && a.chatView.dragHeldSig.Get()
+		held := a.chatView != nil && a.chatView.IsMotionHeld()
 		if !held || current.Hidden {
 			displayed.Set(current)
 		}

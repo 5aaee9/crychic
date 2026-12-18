@@ -102,6 +102,22 @@ func (a *App) linkPreviewCard(cx *core.Scope, msgAt func() *state.Message) core.
 			return a.matrix.URLPreview(ctx, k.room, k.url)
 		},
 	)
+	// Async fetched previews wait while the user is actively dragging or
+	// coasting in momentum so a newly loaded card never shifts rows mid-glide.
+	// Bundled and already-cached previews are reserved on frame 1 and show
+	// immediately.
+	displayedFetched := core.NewSignal[*state.LinkPreview](cx, nil)
+	cx.Effect(func() {
+		p, ok := fetched.Get()
+		held := a.chatView != nil && a.chatView.IsMotionHeld()
+		if !ok {
+			displayedFetched.Set(nil)
+			return
+		}
+		if !held || p == nil {
+			displayedFetched.Set(p)
+		}
+	})
 	previewAt := func() *state.LinkPreview {
 		m := msgAt()
 		if p := linkPreviewOf(m); p != nil {
@@ -111,14 +127,12 @@ func (a *App) linkPreviewCard(cx *core.Scope, msgAt func() *state.Message) core.
 		if !ok {
 			return nil
 		}
-		if p, ok := fetched.Get(); ok {
-			if p != nil && p.URL == k.url {
-				return p
-			}
-			return nil
+		if p := displayedFetched.Get(); p != nil && p.URL == k.url {
+			return p
 		}
-		// The fetch has not reported yet; a cached preview shows on the first
-		// frame instead of growing the row a frame later.
+		// The fetch has not reported yet (or is held during scroll motion);
+		// a cached preview shows on the first frame instead of growing the row
+		// a frame later.
 		return a.matrix.PeekURLPreview(k.url)
 	}
 	return core.Show{

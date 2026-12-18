@@ -251,7 +251,7 @@ func TestMessageTranslationWaitsForDragRelease(t *testing.T) {
 	app, ui, translator, message := newTranslationTestApp(t)
 	app.translateMessage(app.rootCx, message, false)
 	<-translator.calls
-	app.chatView.dragHeldSig.Set(true)
+	app.chatView.motionHeldSig.Set(true)
 	ui.Settle()
 	translator.results <- "Bonjour after drag"
 	deadline := time.Now().Add(time.Second)
@@ -266,7 +266,7 @@ func TestMessageTranslationWaitsForDragRelease(t *testing.T) {
 	if ui.Exists("text:Bonjour after drag") {
 		t.Fatal("translation resized a row during active dragging")
 	}
-	app.chatView.dragHeldSig.Set(false)
+	app.chatView.motionHeldSig.Set(false)
 	ui.Settle()
 	ui.Find("text:Bonjour after drag")
 }

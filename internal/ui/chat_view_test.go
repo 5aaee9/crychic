@@ -786,7 +786,7 @@ func TestChatViewPinHoldsTargetWhenRowsGrowAfterMeasuring(t *testing.T) {
 	cv.mu.Unlock()
 
 	const target = 40
-	cv.ScrollToIndexAt(target, chatUnreadDividerViewPos, 0, false, false)
+	cv.ScrollToIndexAt(target, 0.25, 0, false, false)
 	screenY := func() core.Points {
 		cv.mu.Lock()
 		defer cv.mu.Unlock()
@@ -1159,7 +1159,7 @@ func TestChatViewFirstCommitLandsOnMeasuredTargetWithoutSecondFrameJump(t *testi
 			expectedTarget: func(v *chatView) core.Points {
 				idx := v.model.UnreadDividerRow
 				free := v.layout.viewportH - v.layout.RowHeight(idx)
-				return v.layout.ClampY(v.layout.OffsetAt(idx) - core.Points(chatUnreadDividerViewPos)*free)
+				return v.layout.ClampY(v.layout.OffsetAt(idx) - free)
 			},
 		},
 	}
@@ -1392,5 +1392,163 @@ func TestChatViewAsyncRestoreSetsOffsetSoPlatformClampIsNoUserScroll(t *testing.
 	cv.OnScroll(root, core.ScrollEvent{Offset: core.Point{Y: y}, ContentSize: core.Size{Height: totalH}, Size: core.Size{Width: 800, Height: 600}})
 	if cv.IsRestored() {
 		t.Fatal("the platform's report cancelled the pending restore as a user scroll")
+	}
+}
+
+func TestChatViewMomentumDefersStoreSplicesAndSuppressesScrollTo(t *testing.T) {
+	t0 := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
+	rid := id.RoomID("!momentum:example.org")
+	raw := make([]*state.Message, 60)
+	for i := range raw {
+		raw[i] = &state.Message{
+			EventID:    id.EventID(fmt.Sprintf("$mm%d", i)),
+			RoomID:     rid,
+			Sender:     "@alice:example.org",
+			SenderName: "Alice",
+			Timestamp:  t0.Add(time.Duration(i) * 5 * time.Minute),
+			Body:       fmt.Sprintf("momentum msg %d", i),
+		}
+	}
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Momentum", HistoryStart: state.HistoryReached}
+		s.Timelines[rid] = raw
+		s.TimelineRev[rid] = 1
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+	app.Settle()
+
+	// Scroll to the middle, then begin momentum coasting.
+	a.chatView.ScrollToIndexAt(30, 0, 0, false, false)
+	app.Settle()
+	a.chatView.OnMomentumStart()
+	app.Advance(0)
+
+	if !a.chatView.IsMotionHeld() {
+		t.Fatal("expected IsMotionHeld() during momentum")
+	}
+	beforeScrolls := len(app.Find("id:chat-timeline-scroll").Scrolls)
+	beforeLen := a.chatView.model.Len()
+
+	// Capture top reading anchor before momentum ends, then release momentum.
+	_, anchorID, anchorOff, ok := a.chatView.TopPosition()
+	if !ok || anchorID == "" {
+		t.Fatal("missing top anchor before momentum end")
+	}
+
+	// Prepend older history and append a live message during momentum: both must wait.
+	st.WithLock(func(s *state.Store) {
+		older := []*state.Message{
+			{EventID: "$older1", RoomID: rid, Sender: "@bob:example.org", SenderName: "Bob", Timestamp: t0.Add(-10 * time.Minute), Body: "older 1"},
+			{EventID: "$older2", RoomID: rid, Sender: "@bob:example.org", SenderName: "Bob", Timestamp: t0.Add(-5 * time.Minute), Body: "older 2"},
+		}
+		newer := &state.Message{EventID: "$newer1", RoomID: rid, Sender: "@bob:example.org", SenderName: "Bob", Timestamp: t0.Add(305 * time.Minute), Body: "newer 1"}
+		s.Timelines[rid] = append(older, append(s.Timelines[rid], newer)...)
+		s.TimelineRev[rid]++
+	})
+	a.NotifyStateChanged()
+	app.Advance(0)
+
+	if got := a.chatView.model.Len(); got != beforeLen {
+		t.Fatalf("model spliced mid-momentum: len=%d, want %d", got, beforeLen)
+	}
+	if got := len(app.Find("id:chat-timeline-scroll").Scrolls); got != beforeScrolls {
+		t.Fatalf("programmatic ScrollTo fired during momentum: %d -> %d", beforeScrolls, got)
+	}
+
+	a.chatView.OnMomentumEnd()
+	app.Settle()
+
+	if a.chatView.IsMotionHeld() {
+		t.Fatal("IsMotionHeld() stayed true after OnMomentumEnd")
+	}
+	if got := a.chatView.model.Len(); got != beforeLen+3 {
+		t.Fatalf("deferred splices did not flush after momentum: len=%d, want %d", got, beforeLen+3)
+	}
+	_, afterID, afterOff, ok := a.chatView.TopPosition()
+	if !ok || afterID != anchorID || math.Abs(float64(afterOff-anchorOff)) > 1 {
+		t.Fatalf("reading anchor moved after momentum flush: (%q, %.1f) -> (%q, %.1f)", anchorID, anchorOff, afterID, afterOff)
+	}
+
+	// Also verify a row measurement mid-momentum never issues programmatic ScrollTo.
+	a.chatView.OnMomentumStart()
+	scrollsBeforeMeasure := len(app.Find("id:chat-timeline-scroll").Scrolls)
+	a.chatView.OnRowMeasured("$mm25", 0, 220)
+	app.Advance(0)
+	if got := len(app.Find("id:chat-timeline-scroll").Scrolls); got != scrollsBeforeMeasure {
+		t.Fatalf("row measurement fired ScrollTo during momentum: %d -> %d", scrollsBeforeMeasure, got)
+	}
+	a.chatView.OnMomentumEnd()
+}
+
+func TestChatViewScrollbarDragFreezesTotalHeightAndPaginatesInBackground(t *testing.T) {
+	t0 := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
+	rid := id.RoomID("!dragfreeze:example.org")
+	raw := make([]*state.Message, 80)
+	for i := range raw {
+		raw[i] = &state.Message{
+			EventID:    id.EventID(fmt.Sprintf("$df%d", i)),
+			RoomID:     rid,
+			Sender:     "@alice:example.org",
+			SenderName: "Alice",
+			Timestamp:  t0.Add(time.Duration(i) * 5 * time.Minute),
+			Body:       fmt.Sprintf("drag msg %d", i),
+		}
+	}
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "DragFreeze", HistoryStart: state.HistoryMore}
+		s.Timelines[rid] = raw
+		s.TimelineRev[rid] = 1
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+	app.Settle()
+	loadCalls := 0
+	a.chatView.SetOnLoadMoreAtStart(func(id.RoomID) { loadCalls++ })
+
+	frozenTotal := a.chatView.totalHSig.GetUntracked()
+	if frozenTotal <= 0 {
+		t.Fatal("expected positive initial totalHSig")
+	}
+
+	// Start dragging the scrollbar thumb and move near the top.
+	a.chatView.OnDragStart(rid)
+	a.chatView.OnScroll(nil, core.ScrollEvent{
+		Offset:      core.Point{Y: 20},
+		ContentSize: core.Size{Width: 600, Height: frozenTotal},
+		Size:        core.Size{Width: 600, Height: 500},
+	})
+	app.Advance(0)
+
+	// Background pagination starts during drag.
+	if loadCalls == 0 {
+		t.Fatal("expected OnLoadMoreAtStart to trigger in background while dragging near top")
+	}
+
+	// Row height measurements during drag must NOT mutate totalHSig (no thumb slip).
+	a.chatView.OnRowMeasured("$df2", 0, 260)
+	app.Advance(0)
+	if got := a.chatView.totalHSig.GetUntracked(); got != frozenTotal {
+		t.Fatalf("totalHSig mutated during scrollbar drag: %.1f -> %.1f", frozenTotal, got)
+	}
+
+	// Releasing the drag unfreezes totalHSig to the updated Fenwick total height.
+	a.chatView.OnDragEnd(rid, core.ScrollEvent{Offset: core.Point{Y: 20}, ContentSize: core.Size{Height: frozenTotal}, Size: core.Size{Height: 500}})
+	app.Advance(0)
+	wantTotal := a.chatView.layout.TotalHeight()
+	if got := a.chatView.totalHSig.GetUntracked(); got != wantTotal || wantTotal == frozenTotal {
+		t.Fatalf("totalHSig did not unfreeze after drag end: got %.1f, want %.1f (frozen %.1f)", got, wantTotal, frozenTotal)
 	}
 }
