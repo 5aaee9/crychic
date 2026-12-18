@@ -29,7 +29,7 @@ jobs:
           name: crychic
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
       - run: |
-          checks_raw=$(nix eval --raw .#checks.x86_64-linux --apply 'attrs: builtins.concatStringsSep "\n" (map (n: ".#checks.x86_64-linux.${n}") (builtins.filter (n: n != "go-lint" && n != "go-test") (builtins.attrNames attrs)))')
+          checks_raw=$(nix eval --raw .#checks.x86_64-linux --apply 'attrs: builtins.concatStringsSep "\n" (map (n: ".#checks.x86_64-linux.${n}") (builtins.filter (n: n != "go-lint" && n != "go-test-ui" && n != "go-test-core") (builtins.attrNames attrs)))')
           test -n "$checks_raw"
           mapfile -t checks <<< "$checks_raw"
           nix build --print-build-logs --no-link "${checks[@]}"
@@ -57,7 +57,7 @@ jobs:
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
       - run: nix build --print-build-logs --no-link .#checks.x86_64-linux.go-lint
 
-  check-test:
+  check-test-ui:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -70,7 +70,22 @@ jobs:
         with:
           name: crychic
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      - run: nix build --print-build-logs --no-link .#checks.x86_64-linux.go-test
+      - run: nix build --print-build-logs --no-link .#checks.x86_64-linux.go-test-ui
+
+  check-test-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: wimpysworld/nothing-but-nix@v12
+      - uses: NixOS/nix-installer-action@v1
+        with:
+          extra-conf: |
+            experimental-features = nix-command flakes
+      - uses: cachix/cachix-action@v18
+        with:
+          name: crychic
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - run: nix build --print-build-logs --no-link .#checks.x86_64-linux.go-test-core
 
   build:
     if: github.event_name == 'pull_request'
@@ -157,7 +172,7 @@ jobs:
   # Every push to main publishes a Canary build from the packages the dist jobs
   # just pushed to the binary cache.
   canary:
-    needs: [check-flake, check-lint, check-test, dist-linux, dist-windows, dist-darwin]
+    needs: [check-flake, check-lint, check-test-ui, check-test-core, dist-linux, dist-windows, dist-darwin]
     if: github.event_name == 'push' && needs.check-flake.outputs.canary == 'true'
     runs-on: ubuntu-latest
     # Only the newest waiting build publishes; skipped commits are older anyway.
@@ -189,7 +204,7 @@ jobs:
           "$(cat publisher)" publish notes.md "${{ github.server_url }}/${{ github.repository }}/commit/$(git rev-parse HEAD)"
 
   linux_repos:
-    needs: [check-flake, check-lint, check-test, dist-linux, dist-windows, dist-darwin]
+    needs: [check-flake, check-lint, check-test-ui, check-test-core, dist-linux, dist-windows, dist-darwin]
     if: github.event_name == 'push' && needs.check-flake.outputs.canary == 'true'
     uses: ./.github/workflows/linux-repos.yml
     secrets:
