@@ -17,6 +17,10 @@ import (
 
 const feedBase = "https://updates.crychic.moe/"
 
+// mirror serves the GitHub release packages from R2 through Cloudflare's
+// cache; a Cloudflare rewrite rule maps each mirrored URL to its object.
+const mirror = feedBase + "m/"
+
 // publicKeys verify the feeds. The secret key is in CI, and split 2-of-3
 // among the maintainers for recovery.
 var publicKeys = []string{
@@ -40,7 +44,8 @@ func Config(channel string, keys []string) (updater.Config, bool) {
 			"beta":   feedBase + "beta.yaml",
 			"canary": feedBase + "canary.yaml",
 		},
-		Keys: keys,
+		Keys:    keys,
+		Mirrors: []string{mirror},
 		// Beta also reads the release feed, whose releases follow their betas.
 		// Canary reads only main's builds.
 		Channels: map[string][]string{"beta": {""}, "canary": {}},
