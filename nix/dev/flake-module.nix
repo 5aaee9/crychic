@@ -32,6 +32,13 @@
         programs = {
           nixfmt.enable = true;
           gofmt.enable = true;
+          shfmt = {
+            enable = true;
+            indent_size = 2;
+          };
+          ruff-check.enable = true;
+          ruff-format.enable = true;
+          taplo.enable = true;
         };
         settings.global.excludes = [
           "refs/**"
@@ -131,6 +138,17 @@
       );
 
       pre-commit.settings.hooks = {
+        check-added-large-files.enable = true;
+        check-case-conflicts.enable = true;
+        check-symlinks.enable = true;
+        detect-private-keys.enable = true;
+        end-of-file-fixer.enable = true;
+        trim-trailing-whitespace = {
+          enable = true;
+          args = [ "--markdown-linebreak-ext=md" ];
+        };
+        shellcheck.enable = true;
+        check-yaml.enable = true;
         treefmt = {
           enable = true;
           package = config.treefmt.build.wrapper;

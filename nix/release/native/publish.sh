@@ -1,8 +1,10 @@
+# shellcheck shell=bash
+: "${key:?}" "${work:?}" "${branch:?}" "${build:?}"
 gpg --export "$key" >apt/crychic.gpg
 gpg --armor --export "$key" >rpm/crychic.asc
 cp rpm/crychic.asc arch/crychic.asc
 (
-  cd apt
+  cd apt || exit
   apt-ftparchive packages pool >Packages
   gzip -n -c Packages >Packages.gz
   apt-ftparchive -o APT::FTPArchive::Release::Acquire-By-Hash=yes release . >../Release
@@ -50,7 +52,9 @@ for repo in apt rpm arch; do
   if [[ $found == "$marker" ]]; then
     aws_r2 s3 cp "$bucket/$marker" previous
     read -r last signer <previous
-    [[ $signer == "$key" ]] || { echo "$repo signing key changed" >&2; exit 1; }
+    [[ $signer == "$key" ]] || {
+      echo "$repo signing key changed" >&2; exit 1
+    }
     if ! printf '%s\n' "$last" "$build" | sort -VC; then
       echo "Skipping older $repo $branch build $build"
       continue

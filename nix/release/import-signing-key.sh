@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 : "${GPG_PRIVATE_KEY:?}" "${GPG_PASSPHRASE:?}"
 export -n GPG_PRIVATE_KEY GPG_PASSPHRASE
 echo allow-preset-passphrase >gpg/gpg-agent.conf

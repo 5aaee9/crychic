@@ -17,17 +17,17 @@ trim = true
 conventional_commits = true
 filter_unconventional = true
 commit_parsers = [
-    { message = "^feat", group = "<!-- 0 -->Features" },
-    { message = "^fix", group = "<!-- 1 -->Bug Fixes" },
-    { message = "^perf", group = "<!-- 2 -->Performance" },
-    { message = "^refactor", group = "<!-- 3 -->Refactor" },
-    { message = "^style", group = "<!-- 4 -->Styling" },
-    { message = "^doc", group = "<!-- 5 -->Documentation" },
-    { message = "^test", group = "<!-- 6 -->Testing" },
-    { message = "^build", group = "<!-- 7 -->Build" },
-    { message = "^ci", group = "<!-- 8 -->CI" },
-    { message = "^chore", group = "<!-- 9 -->Miscellaneous" },
-    { message = "^revert", group = "<!-- 10 -->Revert" },
+  { message = "^feat", group = "<!-- 0 -->Features" },
+  { message = "^fix", group = "<!-- 1 -->Bug Fixes" },
+  { message = "^perf", group = "<!-- 2 -->Performance" },
+  { message = "^refactor", group = "<!-- 3 -->Refactor" },
+  { message = "^style", group = "<!-- 4 -->Styling" },
+  { message = "^doc", group = "<!-- 5 -->Documentation" },
+  { message = "^test", group = "<!-- 6 -->Testing" },
+  { message = "^build", group = "<!-- 7 -->Build" },
+  { message = "^ci", group = "<!-- 8 -->CI" },
+  { message = "^chore", group = "<!-- 9 -->Miscellaneous" },
+  { message = "^revert", group = "<!-- 10 -->Revert" },
 ]
 filter_commits = true
 sort_commits = "oldest"
