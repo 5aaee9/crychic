@@ -7,7 +7,6 @@
   libglycin,
   # Release build: no store references, runs outside Nix.
   forDistribution ? false,
-  appID ? "crychic.moe",
   # The flake's Git metadata: lastModifiedDate, shortRev, dirtyShortRev.
   sourceInfo ? { },
 }:
@@ -148,7 +147,6 @@
         lastModifiedDate = sourceInfo.lastModifiedDate or null;
         shortRev = sourceInfo.shortRev or null;
       };
-      inherit appID;
 
       # The pinned nsgo for the build platform. It depends only on the vendored
       # modules, so every target and source change reuses one build.
@@ -195,30 +193,6 @@
         ];
       };
 
-      desktopItem =
-        pkgsBuildBuild.runCommand "${finalAttrs.passthru.appID}.desktop"
-          {
-            file = pkgsBuildBuild.replaceVars ../assets/contrib/linux/crychic.moe.desktop.in {
-              inherit (finalAttrs.passthru) appID;
-              description = finalAttrs.meta.description;
-            };
-          }
-          ''
-            install -Dm644 "$file" "$out/share/applications/${finalAttrs.passthru.appID}.desktop"
-          '';
-
-      metainfo =
-        pkgsBuildBuild.runCommand "${finalAttrs.passthru.metainfoID}.metainfo.xml"
-          {
-            file = pkgsBuildBuild.replaceVars ../assets/contrib/linux/moe.crychic.crychic.metainfo.xml.in {
-              inherit (finalAttrs.passthru) appID metainfoID;
-              description = finalAttrs.meta.description;
-            };
-          }
-          ''
-            install -Dm644 "$file" "$out/share/metainfo/${finalAttrs.passthru.metainfoID}.metainfo.xml"
-          '';
-
       windowsIcon =
         pkgsBuildBuild.runCommand "crychic.ico"
           {
@@ -257,6 +231,52 @@
       tarball = callPackage ./linux-tarball.nix { crychic-unwrapped = finalAttrs.finalPackage; };
       pacman = callPackage ./arch-package.nix { crychic-unwrapped = finalAttrs.finalPackage; };
       setup = callPackage ./windows-installer.nix { crychic-unwrapped = finalAttrs.finalPackage; };
+
+      appID = "crychic.moe";
+
+      inherit (finalAttrs.passthru.linuxFiles finalAttrs.passthru.appID) desktopItem metainfo;
+
+      linuxFiles = appID: rec {
+        desktopItem =
+          pkgsBuildBuild.runCommand "${appID}.desktop"
+            {
+              file = pkgsBuildBuild.replaceVars ../assets/contrib/linux/crychic.moe.desktop.in {
+                inherit appID;
+                description = finalAttrs.meta.description;
+              };
+            }
+            ''
+              install -Dm644 "$file" "$out/share/applications/${appID}.desktop"
+            '';
+
+        metainfo =
+          pkgsBuildBuild.runCommand "${finalAttrs.passthru.metainfoID}.metainfo.xml"
+            {
+              file = pkgsBuildBuild.replaceVars ../assets/contrib/linux/moe.crychic.crychic.metainfo.xml.in {
+                inherit appID;
+                inherit (finalAttrs.passthru) metainfoID;
+                description = finalAttrs.meta.description;
+              };
+            }
+            ''
+              install -Dm644 "$file" "$out/share/metainfo/${finalAttrs.passthru.metainfoID}.metainfo.xml"
+            '';
+
+        install = ''
+          install -Dm755 ${lib.getExe finalAttrs.finalPackage} "$root/bin/crychic"
+          install -Dm644 -t "$root/share/applications" \
+            ${desktopItem}/share/applications/*.desktop
+          install -Dm644 -t "$root/share/metainfo" \
+            ${metainfo}/share/metainfo/*.metainfo.xml
+          install -Dm644 ${../assets/logo/linux/hicolor/scalable/apps/crychic.svg} \
+            "$root/share/icons/hicolor/scalable/apps/${appID}.svg"
+          install -Dm644 ${../assets/logo/linux/hicolor/symbolic/apps/crychic-symbolic.svg} \
+            "$root/share/icons/hicolor/symbolic/apps/${appID}-symbolic.svg"
+          install -Dm644 ${../LICENSE} "$root/share/licenses/crychic/LICENSE"
+          install -Dm644 ${finalAttrs.finalPackage}/share/licenses/crychic/THIRD_PARTY_NOTICES.txt \
+            "$root/share/licenses/crychic/THIRD_PARTY_NOTICES.txt"
+        '';
+      };
 
       releasePrefix = "crychic-${finalAttrs.version}-${stdenvNoCC.hostPlatform.parsed.kernel.name}-${stdenvNoCC.hostPlatform.parsed.cpu.name}";
 
