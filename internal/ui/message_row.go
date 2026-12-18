@@ -1691,12 +1691,15 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 	// on mouse-down before MenuItem.OnSelect runs on mouse-up.
 	menuSelection := core.NewSignal(cx, "")
 
+	rowHovered := core.NewSignal(cx, false)
 	rowMouseEnter := func(e core.MouseEvent) {
+		rowHovered.Set(true)
 		if m := msgAt(); m != nil && m.EventID != "" {
 			a.handleMessageRowMouseEnter(cx, m.RoomID, m.EventID, e)
 		}
 	}
 	rowMouseLeave := func(e core.MouseEvent) {
+		rowHovered.Set(false)
 		if m := msgAt(); m != nil && m.EventID != "" {
 			a.handleMessageRowMouseLeave(m.RoomID, m.EventID, e)
 		}
@@ -1772,7 +1775,51 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					core.View{
 						Style: core.Style{
 							Width:      core.Pt(messageAvatarSize),
+							Position:   core.Relative,
 							FlexShrink: core.NoShrink,
+						},
+						Children: []core.Node{
+							core.Show{
+								When: func() bool {
+									m := msgAt()
+									return isCompact() && rowHovered.Get() && !a.hasSelectedMessages() && m != nil && !m.Timestamp.IsZero()
+								},
+								Then: func(tsCx *core.Scope) core.Node {
+									return core.View{
+										PointerEvents: core.PointerEventsNone,
+										StyleFunc: func() core.Style {
+											return core.Style{
+												Position:       core.Absolute,
+												Top:            core.Pt(0),
+												Right:          core.Pt(0),
+												Width:          core.Pt(messageAvatarSize + messageRowPadLeft - 4),
+												Height:         core.Pt(a.chatTextPt(21)),
+												AlignItems:     core.AlignEnd,
+												JustifyContent: core.JustifyCenter,
+											}
+										},
+										Children: []core.Node{
+											core.Text{
+												ContentFunc: func() string {
+													if m := msgAt(); m != nil && !m.Timestamp.IsZero() {
+														return locales.TimeShort(tsCx, m.Timestamp.Local())
+													}
+													return ""
+												},
+												MaxLines: 1,
+												StyleFunc: func() core.Style {
+													return core.Style{
+														FontSize:    min(a.chatTextPt(10.5), 12),
+														FontVariant: core.FontTabularNums,
+														Color:       a.roles().TextSubtle,
+														TextAlign:   core.TextAlignRight,
+													}
+												},
+											},
+										},
+									}
+								},
+							},
 						},
 					},
 					core.View{

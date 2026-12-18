@@ -576,20 +576,20 @@ func TestCompactMessageGrouping(t *testing.T) {
 	rid := id.RoomID("!group:example.org")
 
 	msgs := []*state.Message{
-		// Group 1 (Alice, starts at t0)
+		// Group 1 (Alice): each consecutive pair is < 2m apart, even though $m3 is > 2m after $m0
 		{EventID: "$m0", RoomID: rid, Sender: alice, Timestamp: t0, Body: "a0"},
-		{EventID: "$m1", RoomID: rid, Sender: alice, Timestamp: t0.Add(45 * time.Second), Body: "a1"},
-		{EventID: "$m2", RoomID: rid, Sender: alice, Timestamp: t0.Add(2 * time.Minute), Body: "a2"},
-		// > 2 minutes from first message (t0) even though only 10s after $m2 -> starts Group 2
-		{EventID: "$m3", RoomID: rid, Sender: alice, Timestamp: t0.Add(2*time.Minute + 10*time.Second), Body: "a3"},
-		{EventID: "$m4", RoomID: rid, Sender: alice, Timestamp: t0.Add(3 * time.Minute), Body: "a4"},
+		{EventID: "$m1", RoomID: rid, Sender: alice, Timestamp: t0.Add(90 * time.Second), Body: "a1"},
+		{EventID: "$m2", RoomID: rid, Sender: alice, Timestamp: t0.Add(3 * time.Minute), Body: "a2"},
+		// >= 2 minutes after previous message ($m2) -> starts Group 2
+		{EventID: "$m3", RoomID: rid, Sender: alice, Timestamp: t0.Add(5 * time.Minute), Body: "a3"},
+		{EventID: "$m4", RoomID: rid, Sender: alice, Timestamp: t0.Add(5*time.Minute + 50*time.Second), Body: "a4"},
 		// Reply breaks the group so the curved reply spine anchors to an avatar;
 		// the next message within 2m of the reply collapses under it.
-		{EventID: "$m5", RoomID: rid, Sender: alice, Timestamp: t0.Add(3*time.Minute + 20*time.Second), Body: "a5", ReplyTo: &state.ReplyRef{EventID: "$m0", SenderName: "Alice", Snippet: "a0"}},
-		{EventID: "$m6", RoomID: rid, Sender: alice, Timestamp: t0.Add(3*time.Minute + 40*time.Second), Body: "a6"},
+		{EventID: "$m5", RoomID: rid, Sender: alice, Timestamp: t0.Add(6*time.Minute + 10*time.Second), Body: "a5", ReplyTo: &state.ReplyRef{EventID: "$m0", SenderName: "Alice", Snippet: "a0"}},
+		{EventID: "$m6", RoomID: rid, Sender: alice, Timestamp: t0.Add(6*time.Minute + 30*time.Second), Body: "a6"},
 		// Different sender breaks the group
-		{EventID: "$m7", RoomID: rid, Sender: bob, Timestamp: t0.Add(3*time.Minute + 50*time.Second), Body: "b0"},
-		{EventID: "$m8", RoomID: rid, Sender: bob, Timestamp: t0.Add(4*time.Minute + 10*time.Second), Body: "b1"},
+		{EventID: "$m7", RoomID: rid, Sender: bob, Timestamp: t0.Add(6*time.Minute + 40*time.Second), Body: "b0"},
+		{EventID: "$m8", RoomID: rid, Sender: bob, Timestamp: t0.Add(7 * time.Minute), Body: "b1"},
 	}
 
 	want := []bool{false, true, true, false, true, false, true, false, true}
@@ -813,9 +813,9 @@ func TestCompactMessageRenderingAndNoInlineActionButtons(t *testing.T) {
 		s.Account.Verified = true
 		s.Account.UserID = "@me:example.org"
 		s.Rooms[rid] = &state.Room{ID: rid, Name: "Compact"}
-		// 3 messages within 2 minutes of first -> 1 head + 2 collapsed,
-		// then 4th message at +2m10s -> new head.
-		offsets := []time.Duration{0, 45 * time.Second, 90 * time.Second, 2*time.Minute + 10*time.Second}
+		// 3 messages chained < 2m apart -> 1 head + 2 collapsed (even though msg 2 is 2m10s after msg 0),
+		// then 4th message at +4m20s (2m10s after msg 2) -> new head.
+		offsets := []time.Duration{0, 80 * time.Second, 2*time.Minute + 10*time.Second, 4*time.Minute + 20*time.Second}
 		for i, off := range offsets {
 			s.UpsertMessageLocked(rid, &state.Message{
 				EventID:    id.EventID(fmt.Sprintf("$c%d", i)),
@@ -865,6 +865,75 @@ func TestCompactMessageRenderingAndNoInlineActionButtons(t *testing.T) {
 	app.Advance(0)
 	if replies := app.Query("label:Reply"); len(replies) != 1 {
 		t.Fatalf("expected message context menu Reply item after right-clicking header area, got %d", len(replies))
+	}
+}
+
+func TestCompactMessageHoverTimestamp(t *testing.T) {
+	t0 := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	t1 := t0.Add(80 * time.Second)
+	rid := id.RoomID("!compacthover:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "CompactHover"}
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID:    "$h0",
+			RoomID:     rid,
+			Sender:     "@alice:example.org",
+			SenderName: "Alice",
+			SenderAbbr: "A",
+			Body:       "Head message",
+			Timestamp:  t0,
+		})
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID:    "$h1",
+			RoomID:     rid,
+			Sender:     "@alice:example.org",
+			SenderName: "Alice",
+			SenderAbbr: "A",
+			Body:       "Collapsed follow-up",
+			Timestamp:  t1,
+		})
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux, Idiom: core.IdiomDesktop}))
+	app.Advance(0)
+
+	compactTS := locales.In("en").TimeShort(t1.Local())
+	if got := app.Query("text:" + compactTS); len(got) != 0 {
+		t.Fatalf("compact timestamp visible before hover: %d", len(got))
+	}
+
+	bodyBefore := app.Find("text:Collapsed follow-up").WindowFrame()
+	app.Hover("text:Collapsed follow-up")
+	app.Advance(0)
+
+	matches := app.Query("text:" + compactTS)
+	if len(matches) != 1 {
+		t.Fatalf("expected 1 compact hover timestamp %q, got %d", compactTS, len(matches))
+	}
+	tsFrame := matches[0].WindowFrame()
+	bodyAfter := app.Find("text:Collapsed follow-up").WindowFrame()
+	if bodyAfter != bodyBefore {
+		t.Fatalf("hover timestamp shifted body from %+v to %+v", bodyBefore, bodyAfter)
+	}
+	if tsFrame.Origin.X+tsFrame.Size.Width > bodyAfter.Origin.X {
+		t.Fatalf("hover timestamp (%+v) did not stay in left gutter before body (%+v)", tsFrame, bodyAfter)
+	}
+
+	// Moving hover to the head row hides the compact timestamp and does not duplicate the head timestamp.
+	headTS := locales.In("en").TimeShort(t0.Local())
+	app.Hover("text:Head message")
+	app.Advance(0)
+	if got := app.Query("text:" + compactTS); len(got) != 0 {
+		t.Fatalf("compact timestamp remained visible after mouse leave: %d", len(got))
+	}
+	if got := app.Query("text:" + headTS); len(got) != 1 {
+		t.Fatalf("head row showed %d timestamps on hover, want 1", len(got))
 	}
 }
 

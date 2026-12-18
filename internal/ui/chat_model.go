@@ -15,8 +15,8 @@ import (
 )
 
 const (
-	// chatGroupWindow is the maximum time from the head message of a continuous
-	// same-sender group within which subsequent messages collapse under it.
+	// chatGroupWindow is the maximum interval between two consecutive messages
+	// from the same sender to visually collapse into one group.
 	chatGroupWindow = 2 * time.Minute
 
 	// chatStatusGroupThreshold is the maximum number of consecutive room status
@@ -144,16 +144,16 @@ func isRealPersistableEvent(m *state.Message) bool {
 }
 
 // canCompactChatMessage reports whether cur can visually collapse under a
-// preceding same-sender group head (headSender, headTS). Replies never compact.
-func canCompactChatMessage(cur *state.Message, headSender id.UserID, headTS time.Time) bool {
-	if cur == nil || cur.IsStatus || cur.ReplyTo != nil || cur.Sender == "" || headSender == "" || cur.Sender != headSender {
+// preceding same-sender message (prevSender, prevTS). Replies never compact.
+func canCompactChatMessage(cur *state.Message, prevSender id.UserID, prevTS time.Time) bool {
+	if cur == nil || cur.IsStatus || cur.ReplyTo != nil || cur.Sender == "" || prevSender == "" || cur.Sender != prevSender {
 		return false
 	}
-	if headTS.IsZero() || cur.Timestamp.IsZero() {
+	if prevTS.IsZero() || cur.Timestamp.IsZero() {
 		return false
 	}
-	d := cur.Timestamp.Sub(headTS)
-	return d >= 0 && d <= chatGroupWindow
+	d := cur.Timestamp.Sub(prevTS)
+	return d >= 0 && d < chatGroupWindow
 }
 
 // buildChatTimelineModel compiles raw Matrix messages into a single immutable
@@ -185,8 +185,8 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 	eventToRow := make(map[id.EventID]int, len(raw))
 	replyTargets := loadedReplyTargets(raw)
 
-	var headSender id.UserID
-	var headTS time.Time
+	var prevSender id.UserID
+	var prevTS time.Time
 	headIdx := -1
 	dividerAt := unreadDividerRawIndex(src)
 	dayMarks := dayDividerMarks(src)
@@ -204,13 +204,13 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 			key := chatDayDividerKeyPrefix + strconv.FormatInt(day.Unix(), 10)
 			keyToRow[key] = len(rows)
 			rows = append(rows, chatRow{Key: key, Kind: chatRowDayDivider, GroupHead: -1})
-			headSender, headTS, headIdx = "", time.Time{}, -1
+			prevSender, prevTS, headIdx = "", time.Time{}, -1
 		}
 		if i == dividerAt && m.UnreadDividerRow < 0 {
 			m.UnreadDividerRow = len(rows)
 			rows = append(rows, chatRow{Key: chatUnreadDividerKey, Kind: chatRowUnreadDivider, GroupHead: -1})
 			keyToRow[chatUnreadDividerKey] = m.UnreadDividerRow
-			headSender, headTS, headIdx = "", time.Time{}, -1
+			prevSender, prevTS, headIdx = "", time.Time{}, -1
 		}
 		cur := raw[i]
 		if cur == nil {
@@ -218,8 +218,8 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 			continue
 		}
 		if cur.IsStatus {
-			headSender = ""
-			headTS = time.Time{}
+			prevSender = ""
+			prevTS = time.Time{}
 			headIdx = -1
 
 			// Call lifecycle events stay individually visible so missed or active
@@ -342,23 +342,24 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 		compact := false
 		groupHead := rowIdx
 		if cur.Sender != "" && !cur.Timestamp.IsZero() {
-			compact = canCompactChatMessage(cur, headSender, headTS)
+			compact = canCompactChatMessage(cur, prevSender, prevTS)
 			if compact {
 				groupHead = headIdx
+				prevTS = cur.Timestamp
 			} else {
-				headSender = cur.Sender
-				headTS = cur.Timestamp
+				prevSender = cur.Sender
+				prevTS = cur.Timestamp
 				headIdx = rowIdx
 				groupHead = rowIdx
 				// An emote head that names its sender shows no header, so follow-ups start
 				// their own group to keep the sender name visible.
 				if emoteReplacesHeader(cur) {
-					headSender = ""
+					prevSender = ""
 				}
 			}
 		} else {
-			headSender = ""
-			headTS = time.Time{}
+			prevSender = ""
+			prevTS = time.Time{}
 			headIdx = -1
 		}
 
@@ -387,7 +388,7 @@ func buildChatTimelineModel(src chatTimelineSource) *chatTimelineModel {
 			row.Thread = &sum
 			row.ThreadUnread = src.ThreadUnread[cur.EventID]
 			// The summary sits under the root, so the next message starts a new group.
-			headSender, headTS, headIdx = "", time.Time{}, -1
+			prevSender, prevTS, headIdx = "", time.Time{}, -1
 		}
 		rows = append(rows, row)
 		if row.Key != "" {

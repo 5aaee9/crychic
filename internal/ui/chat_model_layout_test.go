@@ -29,19 +29,19 @@ func TestBuildChatTimelineModelCompactionAndStatusGroups(t *testing.T) {
 		{EventID: "$s2", RoomID: rid, Sender: alice, Timestamp: t0.Add(time.Second), IsStatus: true, StatusKind: state.StatusEncryptionEnabled},
 		{EventID: "$s3", RoomID: rid, Sender: alice, Timestamp: t0.Add(2 * time.Second), IsStatus: true, StatusKind: state.StatusMemberInvited},
 		{EventID: "$s4", RoomID: rid, Sender: bob, Timestamp: t0.Add(3 * time.Second), IsStatus: true, StatusKind: state.StatusMemberJoined},
-		// Normal message group: 2 compact follow-ups within 2 min, then reply breaks group, then >2 min breaks group.
+		// Normal message group: chained follow-ups < 2 min apart stay grouped, >= 2 min gap breaks group, reply breaks group.
 		{EventID: "$m0", RoomID: rid, Sender: alice, SenderName: "Alice", Timestamp: t0.Add(time.Minute), Body: "zero"},
 		{EventID: "$m1", RoomID: rid, Sender: alice, SenderName: "Alice", Timestamp: t0.Add(2 * time.Minute), Body: "one"},
-		{EventID: "$m2", RoomID: rid, Sender: alice, SenderName: "Alice", Timestamp: t0.Add(3 * time.Minute), Body: "two"},
-		{EventID: "$m3", RoomID: rid, Sender: alice, SenderName: "Alice", Timestamp: t0.Add(3*time.Minute + time.Second), Body: "three-exceeds-2m-from-head"},
-		{EventID: "$m4", RoomID: rid, Sender: alice, SenderName: "Alice", Timestamp: t0.Add(3*time.Minute + 2*time.Second), Body: "four-reply", ReplyTo: &state.ReplyRef{EventID: "$m0"}},
-		{EventID: "$m5", RoomID: rid, Sender: alice, SenderName: "Alice", Timestamp: t0.Add(3*time.Minute + 3*time.Second), Body: "five-under-reply"},
+		{EventID: "$m2", RoomID: rid, Sender: alice, SenderName: "Alice", Timestamp: t0.Add(3*time.Minute + 30*time.Second), Body: "two-chains-past-2m-from-head"},
+		{EventID: "$m3", RoomID: rid, Sender: alice, SenderName: "Alice", Timestamp: t0.Add(5*time.Minute + 30*time.Second), Body: "three-2m-after-prev"},
+		{EventID: "$m4", RoomID: rid, Sender: alice, SenderName: "Alice", Timestamp: t0.Add(5*time.Minute + 32*time.Second), Body: "four-reply", ReplyTo: &state.ReplyRef{EventID: "$m0"}},
+		{EventID: "$m5", RoomID: rid, Sender: alice, SenderName: "Alice", Timestamp: t0.Add(5*time.Minute + 33*time.Second), Body: "five-under-reply"},
 		// 3 consecutive status events stay uncollapsed.
-		{EventID: "$t1", RoomID: rid, Sender: bob, Timestamp: t0.Add(4 * time.Minute), IsStatus: true, StatusKind: state.StatusTopicChanged},
-		{EventID: "$t2", RoomID: rid, Sender: bob, Timestamp: t0.Add(4*time.Minute + time.Second), IsStatus: true, StatusKind: state.StatusRoomNameChanged},
-		{EventID: "$t3", RoomID: rid, Sender: bob, Timestamp: t0.Add(4*time.Minute + 2*time.Second), IsStatus: true, StatusKind: state.StatusAvatarChanged},
+		{EventID: "$t1", RoomID: rid, Sender: bob, Timestamp: t0.Add(6 * time.Minute), IsStatus: true, StatusKind: state.StatusTopicChanged},
+		{EventID: "$t2", RoomID: rid, Sender: bob, Timestamp: t0.Add(6*time.Minute + time.Second), IsStatus: true, StatusKind: state.StatusRoomNameChanged},
+		{EventID: "$t3", RoomID: rid, Sender: bob, Timestamp: t0.Add(6*time.Minute + 2*time.Second), IsStatus: true, StatusKind: state.StatusAvatarChanged},
 		// Pending message with transaction ID.
-		{EventID: "~local1", TransactionID: "tx1", RoomID: rid, Sender: bob, SenderName: "Bob", Timestamp: t0.Add(5 * time.Minute), Body: "sending", IsPending: true},
+		{EventID: "~local1", TransactionID: "tx1", RoomID: rid, Sender: bob, SenderName: "Bob", Timestamp: t0.Add(7 * time.Minute), Body: "sending", IsPending: true},
 	}
 
 	m := buildChatTimelineModel(chatTimelineSource{RoomID: rid, Raw: raw})
