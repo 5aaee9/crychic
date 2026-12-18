@@ -332,20 +332,32 @@ func (h *HiClient) SignOwnDevice(ctx context.Context) error {
 	return h.Crypto.SignOwnDevice(ctx, h.Crypto.OwnIdentity())
 }
 
+func (h *HiClient) cryptoStore() crypto.Store {
+	if h.CryptoStore != nil {
+		return h.CryptoStore
+	}
+	if h.Crypto != nil {
+		return h.Crypto.CryptoStore
+	}
+	return nil
+}
+
 // GetStoredSecret reads a secret from hicli's crypto store.
 func (h *HiClient) GetStoredSecret(ctx context.Context, name id.Secret) (string, error) {
-	if h.CryptoStore == nil {
+	store := h.cryptoStore()
+	if store == nil {
 		return "", ErrCryptoStoreUnavailable
 	}
-	return h.CryptoStore.GetSecret(ctx, name)
+	return store.GetSecret(ctx, name)
 }
 
 // PutStoredSecret stores a secret in hicli's crypto store.
 func (h *HiClient) PutStoredSecret(ctx context.Context, name id.Secret, value string) error {
-	if h.CryptoStore == nil {
+	store := h.cryptoStore()
+	if store == nil {
 		return ErrCryptoStoreUnavailable
 	}
-	return h.CryptoStore.PutSecret(ctx, name, value)
+	return store.PutSecret(ctx, name, value)
 }
 
 // RequestSecret requests a secret from the user's other verified devices via
