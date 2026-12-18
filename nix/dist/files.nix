@@ -1,7 +1,5 @@
 {
   lib,
-  runCommand,
-  zstd,
   callPackage,
   distribution,
 }:
@@ -17,10 +15,6 @@ let
       os = if platform.isDarwin then "macos" else platform.parsed.kernel.name;
       arch = if platform.isAarch64 then "arm64" else "x64";
       inherit (target) unwrapped;
-      # One thread keeps the compressed portable executable reproducible.
-      exeUpdate = runCommand "${unwrapped.releasePrefix}.exe.zst" {
-        nativeBuildInputs = [ zstd ];
-      } "zstd -19 --single-thread -q ${unwrapped}/bin/crychic.exe -o $out";
     in
     {
       linux = [
@@ -57,7 +51,7 @@ let
         {
           name = "${unwrapped.releasePrefix}.exe.zst";
           updateTarget = "${os}_${arch}:exe";
-          path = exeUpdate;
+          path = target.exe-zst;
         }
       ];
       darwin = [

@@ -82,6 +82,9 @@ jobs:
   dist-linux:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [x86_64, aarch64]
     steps:
       - uses: actions/checkout@v7
       - uses: wimpysworld/nothing-but-nix@v12
@@ -95,18 +98,19 @@ jobs:
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
       - run: |
           nix build --print-build-logs --no-link \
-            .#crychic-appimage-x86_64-linux \
-            .#crychic-appimage-aarch64-linux \
-            .#crychic-deb-x86_64-linux \
-            .#crychic-tarball-x86_64-linux \
-            .#crychic-deb-aarch64-linux \
-            .#crychic-tarball-aarch64-linux \
-            .#crychic-pacman-x86_64-linux \
-            .#crychic-pacman-aarch64-linux
+            .#crychic-appimage-${{ matrix.arch }}-linux \
+            .#crychic-deb-${{ matrix.arch }}-linux \
+            .#crychic-rpm-${{ matrix.arch }}-linux \
+            .#crychic-tarball-${{ matrix.arch }}-linux \
+            .#crychic-pacman-${{ matrix.arch }}-linux \
+            .#crychic-flatpak-${{ matrix.arch }}-linux
 
   dist-windows:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        arch: [x86_64, aarch64]
     steps:
       - uses: actions/checkout@v7
       - uses: wimpysworld/nothing-but-nix@v12
@@ -120,8 +124,8 @@ jobs:
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
       - run: |
           nix build --print-build-logs --no-link \
-            .#crychic-setup-x86_64-windows \
-            .#crychic-setup-aarch64-windows
+            .#crychic-setup-${{ matrix.arch }}-windows \
+            .#crychic-exe-zst-${{ matrix.arch }}-windows
 
   dist-darwin:
     if: github.event_name == 'push'
