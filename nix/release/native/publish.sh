@@ -46,24 +46,25 @@ done
 aws_r2() { aws --endpoint-url "${R2_ENDPOINT:?}" "$@"; }
 bucket=s3://${R2_BUCKET:?}
 put() { aws_r2 s3 cp --only-show-errors --cache-control no-cache "$1" "$bucket/${1%%/*}/$branch/${1#*/}"; }
-repos=(apt rpm arch scoop slackware)
-if [[ -n ${xbps_signer:-} ]]; then repos+=(xbps); fi
-for repo in "${repos[@]}"; do
-  identity=$key
+publish_repo() {
+  local repo=$1 marker found last signer
+  local identity=$key
   if [[ $repo == xbps ]]; then identity=$xbps_signer; fi
   marker=$repo/$branch/build
   found=$(aws_r2 s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix "$marker" --query 'Contents[0].Key' --no-paginate --output text)
   if [[ $found == "$marker" ]]; then
-    aws_r2 s3 cp "$bucket/$marker" previous
-    read -r last signer <previous
+    aws_r2 s3 cp --only-show-errors "$bucket/$marker" "previous-$repo"
+    read -r last signer <"previous-$repo"
     [[ $signer == "$identity" ]] || {
-      echo "$repo signing key changed" >&2; exit 1
+      echo "$repo signing key changed" >&2
+      return 1
     }
     if ! printf '%s\n' "$last" "$build" | sort -VC; then
       echo "Skipping older $repo $branch build $build"
-      continue
+      return 0
     fi
   fi
+  # Upload packages and metadata first so indexes never point to missing files.
   if [[ $repo == scoop ]]; then
     if [[ $branch == canary ]]; then
       for file in scoop/*.exe; do put "$file"; done
@@ -74,19 +75,32 @@ for repo in "${repos[@]}"; do
   elif [[ $repo == xbps ]]; then
     for file in xbps/*.xbps* xbps/*-repodata; do put "$file"; done
   elif [[ $repo == apt ]]; then
-    for file in apt/crychic.gpg apt/pool/* apt/by-hash/*/* apt/Packages.gz apt/Packages apt/InRelease apt/crychic.sources; do put "$file"; done
+    aws_r2 s3 cp --recursive --only-show-errors --cache-control no-cache \
+      apt "$bucket/apt/$branch" --exclude "InRelease"
+    put apt/InRelease
   elif [[ $repo == arch ]]; then
-    for file in arch/crychic.asc arch/*/*.pkg.tar.gz*; do put "$file"; done
-    for file in arch/*/crychic.*; do put "$file"; done
-    put arch/crychic.conf
+    aws_r2 s3 cp --recursive --only-show-errors --cache-control no-cache \
+      arch "$bucket/arch/$branch" --exclude "*/crychic.db*" --exclude "*/crychic.files*"
+    aws_r2 s3 cp --recursive --only-show-errors --cache-control no-cache \
+      arch "$bucket/arch/$branch" --exclude "*" --include "*/crychic.db*" --include "*/crychic.files*"
   else
-    for file in rpm/crychic.asc rpm/packages/* rpm/repodata/*; do
-      if [[ $file != rpm/repodata/repomd.xml* ]]; then put "$file"; fi
-    done
+    aws_r2 s3 cp --recursive --only-show-errors --cache-control no-cache \
+      rpm "$bucket/rpm/$branch" --exclude "repodata/repomd.xml*"
     put rpm/repodata/repomd.xml.asc
     put rpm/repodata/repomd.xml
-    put rpm/crychic.repo
   fi
   echo "$build $identity" >"$repo/build"
   put "$repo/build"
+}
+pids=()
+repos=(apt rpm arch scoop slackware)
+if [[ -n ${xbps_signer:-} ]]; then repos+=(xbps); fi
+for repo in "${repos[@]}"; do
+  publish_repo "$repo" &
+  pids+=("$!")
 done
+status=0
+for pid in "${pids[@]}"; do
+  wait "$pid" || status=1
+done
+((status == 0))
