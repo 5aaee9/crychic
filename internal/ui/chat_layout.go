@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"maps"
 	"math"
 	"strings"
 	"unicode/utf8"
@@ -63,6 +64,7 @@ type chatWindow struct {
 type chatLayout struct {
 	textScale, imageScale float32
 	messageGroupGap       core.Points
+	contentEpoch          uint64
 	model                 *chatTimelineModel
 	viewportW             core.Points
 	viewportH             core.Points
@@ -93,6 +95,51 @@ func newChatLayout() *chatLayout {
 		winFirst:        -1,
 		winLast:         -1,
 	}
+}
+
+// layoutCacheKey identifies the geometry and typography parameters under which
+// cached row heights remain valid across room switches.
+type layoutCacheKey struct {
+	viewportW       core.Points
+	textScale       float32
+	imageScale      float32
+	messageGroupGap core.Points
+	contentEpoch    uint64
+}
+
+func (a layoutCacheKey) matches(b layoutCacheKey) bool {
+	if a.viewportW <= 0 || b.viewportW <= 0 {
+		return false
+	}
+	return math.Abs(float64(a.viewportW-b.viewportW)) <= float64(chatWidthResetDelta) &&
+		a.textScale == b.textScale &&
+		a.imageScale == b.imageScale &&
+		a.messageGroupGap == b.messageGroupGap &&
+		a.contentEpoch == b.contentEpoch
+}
+
+func (l *chatLayout) cacheKey() layoutCacheKey {
+	return layoutCacheKey{
+		viewportW:       l.viewportW,
+		textScale:       l.textScale,
+		imageScale:      l.imageScale,
+		messageGroupGap: l.messageGroupGap,
+		contentEpoch:    l.contentEpoch,
+	}
+}
+
+func (l *chatLayout) ExportHeights() (layoutCacheKey, map[string]core.Points) {
+	if len(l.heights) == 0 || l.viewportW <= 0 {
+		return layoutCacheKey{}, nil
+	}
+	return l.cacheKey(), maps.Clone(l.heights)
+}
+
+func (l *chatLayout) ImportHeights(key layoutCacheKey, heights map[string]core.Points) {
+	if len(heights) == 0 || !l.cacheKey().matches(key) {
+		return
+	}
+	l.heights = maps.Clone(heights)
 }
 
 // Reset clears per-room cached heights, window bounds, and group boxes while
@@ -223,7 +270,7 @@ func (l *chatLayout) estimateChatRowHeight(r chatRow) core.Points {
 		}
 		for {
 			para, rest, more := strings.Cut(body, "\n")
-			lines += max(1, (utf8.RuneCountInString(para)+charsPerLine-1)/charsPerLine)
+			lines += max(1, (estimatedTextColumns(para)+charsPerLine-1)/charsPerLine)
 			if !more {
 				break
 			}
@@ -244,6 +291,32 @@ func (l *chatLayout) estimateChatRowHeight(r chatRow) core.Points {
 		h += pt(threadSummaryRowHeight)
 	}
 	return max(h, minH)
+}
+
+// estimatedTextColumns approximates visual column width without allocating,
+// counting wide CJK, fullwidth, and emoji runes as 2 narrow columns.
+func estimatedTextColumns(s string) int {
+	cols := 0
+	for _, r := range s {
+		if isWideEstimateRune(r) {
+			cols += 2
+		} else {
+			cols++
+		}
+	}
+	return cols
+}
+
+func isWideEstimateRune(r rune) bool {
+	return (r >= 0x1100 && r <= 0x115F) || // Hangul Jamo
+		(r >= 0x2E80 && r <= 0xA4CF) || // CJK Radicals..Yi
+		(r >= 0xAC00 && r <= 0xD7A3) || // Hangul Syllables
+		(r >= 0xF900 && r <= 0xFAFF) || // CJK Compatibility Ideographs
+		(r >= 0xFE10 && r <= 0xFE6F) || // Vertical / Small forms
+		(r >= 0xFF00 && r <= 0xFF60) || // Fullwidth ASCII / punctuation
+		(r >= 0xFFE0 && r <= 0xFFE6) || // Fullwidth symbols
+		(r >= 0x1F000 && r <= 0x1FAFF) || // Emoji
+		(r >= 0x20000 && r <= 0x3FFFD) // CJK Extensions B..I
 }
 
 func (l *chatLayout) padBottom() core.Points {

@@ -601,7 +601,7 @@ func (a *App) chatTimeline(
 					// bottomSpacer into blank space via AnchorContent.
 					core.View{
 						StyleFunc: func() core.Style {
-							return core.Style{
+							st := core.Style{
 								Width:      core.Pct(100),
 								MinHeight:  core.Pt(a.chatView.totalHSig.Get()),
 								Direction:  core.Column,
@@ -609,6 +609,10 @@ func (a *App) chatTimeline(
 								Position:   core.Relative,
 								FontFamily: a.effectiveChatFontFamily(),
 							}
+							if !a.chatView.IsRestoredSig() {
+								st.Opacity = core.Alpha(0)
+							}
+							return st
 						},
 						Children: []core.Node{
 							core.Show{

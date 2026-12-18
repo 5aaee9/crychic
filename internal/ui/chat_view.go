@@ -51,7 +51,16 @@ const (
 	// chatEmptyTopLoadKey dedups the older-history request of a window that
 	// renders no rows yet, such as a page holding only thread replies.
 	chatEmptyTopLoadKey = "empty-top-load"
+	// chatRoomHeightCacheLimit caps how many rooms keep their measured row
+	// heights across room switches so re-entering a recent room lands on the
+	// exact pixel on frame 1.
+	chatRoomHeightCacheLimit = 24
 )
+
+type chatRoomHeightCache struct {
+	key     layoutCacheKey
+	heights map[string]core.Points
+}
 
 // chatScrollMode is the single mutually exclusive scroll state of a chatView.
 type chatScrollMode uint8
@@ -218,6 +227,7 @@ type chatView struct {
 	roomGen          uint64
 	restored         bool
 	motion           chatMotionMask
+	motionSeq        uint64
 	userMoved        bool
 	viewportReady    bool
 	pendingRestore   bool
@@ -258,6 +268,9 @@ type chatView struct {
 
 	jumpBack []chatJumpBackEntry
 
+	roomHeights     map[id.RoomID]chatRoomHeightCache
+	roomHeightOrder []id.RoomID
+
 	// Optional hooks used in tests to simulate async history loads without Matrix.
 	loadMessageContextFn func(ctx context.Context, roomID id.RoomID, target id.EventID) bool
 	focusReadMarkerFn    func(ctx context.Context, roomID id.RoomID, marker id.EventID) (id.EventID, bool)
@@ -275,6 +288,7 @@ type chatView struct {
 	hasEndFooterSig   *core.Signal[bool]
 	focusedSig        *core.Signal[bool]
 	awayFromBottomSig *core.Signal[bool]
+	restoredSig       *core.Signal[bool]
 	jumpBackTopSig    *core.Signal[chatJumpBackTop]
 	// motionHeldSig is true while a pointer drag or scroll momentum is active.
 	// Store splices and async row expansions (translations, link previews) wait
@@ -349,6 +363,8 @@ func (v *chatView) ResetForAccountSwitch() {
 	v.lastLoadStartKey = ""
 	v.lastLoadEndKey = ""
 	v.jumpBack = nil
+	v.roomHeights = nil
+	v.roomHeightOrder = nil
 	v.groupSlots = make(map[string]*chatGroupSlot)
 	v.rowSlots = make(map[string]*chatRowSlot)
 	v.mu.Unlock()
@@ -372,6 +388,7 @@ func (v *chatView) BindSignals(cx *core.Scope) {
 	v.hasEndFooterSig = core.NewSignal(cx, false)
 	v.focusedSig = core.NewSignal(cx, false)
 	v.awayFromBottomSig = core.NewSignal(cx, false)
+	v.restoredSig = core.NewSignal(cx, true)
 	v.jumpBackTopSig = core.NewSignal(cx, chatJumpBackTop{})
 	v.motionHeldSig = core.NewSignal(cx, false)
 	v.dayPill = newChatDayPill(cx)
@@ -460,6 +477,16 @@ func (v *chatView) IsAwayFromBottom() bool {
 		return false
 	}
 	return v.awayFromBottomSig.Get()
+}
+
+// IsRestoredSig reports reactively whether the active room has finished its
+// initial scroll restore (or has no messages to restore). Used to avoid
+// flashing wrong messages at Y=0 while an async restore loads.
+func (v *chatView) IsRestoredSig() bool {
+	if v == nil || v.restoredSig == nil {
+		return true
+	}
+	return v.restoredSig.Get()
 }
 
 func (v *chatView) SetOnLoadMoreAtStart(fn func(id.RoomID)) {
@@ -594,12 +621,46 @@ func (v *chatView) cancelJumpLocked() {
 	}
 }
 
+func (v *chatView) saveRoomHeightsLocked() {
+	if v.roomID == "" || v.focusedSession != 0 {
+		return
+	}
+	key, heights := v.layout.ExportHeights()
+	if len(heights) == 0 {
+		return
+	}
+	if v.roomHeights == nil {
+		v.roomHeights = make(map[id.RoomID]chatRoomHeightCache)
+	}
+	v.roomHeights[v.roomID] = chatRoomHeightCache{key: key, heights: heights}
+	if idx := slices.Index(v.roomHeightOrder, v.roomID); idx >= 0 {
+		v.roomHeightOrder = append(v.roomHeightOrder[:idx], v.roomHeightOrder[idx+1:]...)
+	}
+	v.roomHeightOrder = append(v.roomHeightOrder, v.roomID)
+	for len(v.roomHeightOrder) > chatRoomHeightCacheLimit {
+		evict := v.roomHeightOrder[0]
+		v.roomHeightOrder = v.roomHeightOrder[1:]
+		delete(v.roomHeights, evict)
+	}
+}
+
+func (v *chatView) restoreRoomHeightsLocked(rid id.RoomID) {
+	if rid == "" || v.focusedSession != 0 || len(v.roomHeights) == 0 {
+		return
+	}
+	if cached, ok := v.roomHeights[rid]; ok {
+		v.layout.ImportHeights(cached.key, cached.heights)
+	}
+}
+
 func (v *chatView) resetRoomStateLocked(nextRoomID id.RoomID) {
+	v.saveRoomHeightsLocked()
 	v.roomGen++
 	v.roomID = nextRoomID
 	v.focusedSession = 0
 	v.restored = false
 	v.motion = 0
+	v.motionSeq++
 	v.userMoved = false
 	v.pendingRestore = false
 	v.lastSeenTailID = ""
@@ -608,6 +669,7 @@ func (v *chatView) resetRoomStateLocked(nextRoomID id.RoomID) {
 	v.clearJumpBackLocked()
 
 	v.layout.Reset()
+	v.restoreRoomHeightsLocked(nextRoomID)
 	v.model = nil
 	v.pubValid = false
 	v.pubModel = nil
@@ -894,12 +956,14 @@ func (v *chatView) publishWindow() {
 	totalH := v.layout.TotalHeight()
 	focused := v.focusedSession != 0
 	away := v.computeAwayFromBottomLocked()
+	restoredVis := m.Len() == 0 || v.restored
 
 	cx := v.bindCx
 	topSig := v.topSpacerSig
 	totalSig := v.totalHSig
 	focusedSig := v.focusedSig
 	awaySig := v.awayFromBottomSig
+	restoredSig := v.restoredSig
 	prof := v.prof
 
 	// Fast path: when the immutable model and mounted range [first..last] are
@@ -919,7 +983,8 @@ func (v *chatView) publishWindow() {
 			totalChg := !freezeTotal && totalSig != nil && totalSig.GetUntracked() != totalH
 			focusedChg := focusedSig != nil && focusedSig.GetUntracked() != focused
 			awayChg := awaySig != nil && awaySig.GetUntracked() != away
-			if !topChg && !totalChg && !focusedChg && !awayChg {
+			restoredChg := restoredSig != nil && restoredSig.GetUntracked() != restoredVis
+			if !topChg && !totalChg && !focusedChg && !awayChg && !restoredChg {
 				return
 			}
 			cx.Batch(func() {
@@ -934,6 +999,9 @@ func (v *chatView) publishWindow() {
 				}
 				if awayChg {
 					awaySig.Set(away)
+				}
+				if restoredChg {
+					restoredSig.Set(restoredVis)
 				}
 			})
 		})
@@ -1062,6 +1130,9 @@ func (v *chatView) publishWindow() {
 			}
 			if awaySig != nil && awaySig.GetUntracked() != away {
 				awaySig.Set(away)
+			}
+			if restoredSig != nil && restoredSig.GetUntracked() != restoredVis {
+				restoredSig.Set(restoredVis)
 			}
 			if groupsSig != nil && !slices.Equal(groupsSig.GetUntracked(), groupItems) {
 				groupsSig.Set(groupItems)
@@ -2189,6 +2260,7 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 // while preserving the current scroll anchor or bottom-follow state.
 func (v *chatView) OnLanguageChanged() {
 	v.reflow(func(l *chatLayout) bool {
+		l.contentEpoch++
 		l.InvalidateUnmountedHeights()
 		return true
 	})
@@ -2198,6 +2270,7 @@ func (v *chatView) OnLanguageChanged() {
 // while preserving the current scroll anchor or bottom-follow state.
 func (v *chatView) OnFontChanged() {
 	v.reflow(func(l *chatLayout) bool {
+		l.contentEpoch++
 		l.InvalidateUnmountedHeights()
 		return true
 	})
@@ -2618,6 +2691,7 @@ func (v *chatView) OnMomentumStart() {
 	v.mu.Lock()
 	rid := v.roomID
 	v.motion |= motionMomentum
+	v.motionSeq++
 	v.abortProgrammaticScrollLocked()
 	if v.mode == chatModePinned || v.mode == chatModeAnimatingJump {
 		v.mode = chatModeFreeScroll
@@ -2633,6 +2707,7 @@ func (v *chatView) OnMomentumEnd() {
 	v.mu.Lock()
 	rid := v.roomID
 	v.motion &^= motionMomentum
+	v.motionSeq++
 	held := v.motion != 0
 	v.mu.Unlock()
 	v.finishMotion(held)
@@ -2651,6 +2726,7 @@ func (v *chatView) OnDragStart(roomID id.RoomID) {
 	v.prof.Record(uiprof.ActorUser, "user.drag_start", string(roomID), nil)
 	v.mu.Lock()
 	v.motion = motionDragging
+	v.motionSeq++
 	v.userMoved = true
 	v.noteUserScroll()
 	v.restored = true
@@ -2667,7 +2743,9 @@ func (v *chatView) OnDragStart(roomID id.RoomID) {
 	v.syncMotionHeld(true)
 }
 
-// OnDragEnd releases the drag freeze (unless momentum has already taken over).
+// OnDragEnd clears the drag bit and defers releasing the motion hold by one
+// UI turn so an immediate OnMomentumStart fling never causes a 1-frame flicker
+// that flushes deferred splices at the start of the glide.
 func (v *chatView) OnDragEnd(roomID id.RoomID, ev core.ScrollEvent) {
 	v.prof.Record(uiprof.ActorUser, "user.drag_end", string(roomID), map[string]any{
 		"offset_y":  float32(ev.Offset.Y),
@@ -2676,9 +2754,26 @@ func (v *chatView) OnDragEnd(roomID id.RoomID, ev core.ScrollEvent) {
 	})
 	v.mu.Lock()
 	v.motion &^= motionDragging
+	v.motionSeq++
+	seq := v.motionSeq
 	held := v.motion != 0
+	post := v.postFn
 	v.mu.Unlock()
-	v.finishMotion(held)
+	if held {
+		return
+	}
+	if post == nil {
+		v.finishMotion(false)
+		return
+	}
+	post(func() {
+		v.mu.Lock()
+		stillIdle := v.motionSeq == seq && v.motion == 0
+		v.mu.Unlock()
+		if stillIdle {
+			v.finishMotion(false)
+		}
+	})
 }
 
 func (v *chatView) syncMotionHeld(held bool) {
@@ -2693,6 +2788,7 @@ func (v *chatView) syncMotionHeld(held bool) {
 func (v *chatView) OnScrollEnd() {
 	v.mu.Lock()
 	v.motion = 0
+	v.motionSeq++
 	rid := v.roomID
 	switch v.mode {
 	case chatModeAnimatingJump:

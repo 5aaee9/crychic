@@ -1552,3 +1552,127 @@ func TestChatViewScrollbarDragFreezesTotalHeightAndPaginatesInBackground(t *test
 		t.Fatalf("totalHSig did not unfreeze after drag end: got %.1f, want %.1f (frozen %.1f)", got, wantTotal, frozenTotal)
 	}
 }
+
+func TestChatViewDragEndIntoMomentumStaysHeld(t *testing.T) {
+	t0 := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
+	rid := id.RoomID("!fling:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Fling", HistoryStart: state.HistoryReached}
+		for i := range 30 {
+			s.Timelines[rid] = append(s.Timelines[rid], &state.Message{
+				EventID:    id.EventID(fmt.Sprintf("$fl%d", i)),
+				RoomID:     rid,
+				Sender:     "@alice:example.org",
+				SenderName: "Alice",
+				Timestamp:  t0.Add(time.Duration(i) * 5 * time.Minute),
+				Body:       fmt.Sprintf("fling msg %d", i),
+			})
+		}
+		s.TimelineRev[rid] = 1
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+	app.Settle()
+
+	beforeLen := a.chatView.model.Len()
+	a.chatView.OnDragStart(rid)
+	st.WithLock(func(s *state.Store) {
+		s.Timelines[rid] = append(s.Timelines[rid], &state.Message{
+			EventID:    "$fl_new",
+			RoomID:     rid,
+			Sender:     "@bob:example.org",
+			SenderName: "Bob",
+			Timestamp:  t0.Add(200 * time.Minute),
+			Body:       "arrived during drag",
+		})
+		s.TimelineRev[rid]++
+	})
+	a.NotifyStateChanged()
+	// Fling: OnDragEnd followed immediately by OnMomentumStart must never flicker
+	// motionHeldSig to false or flush deferred splices mid-glide.
+	a.chatView.OnDragEnd(rid, core.ScrollEvent{})
+	a.chatView.OnMomentumStart()
+	app.Advance(0)
+
+	if !a.chatView.IsMotionHeld() {
+		t.Fatal("motionHeldSig flickered off between OnDragEnd and OnMomentumStart")
+	}
+	if got := a.chatView.model.Len(); got != beforeLen {
+		t.Fatalf("deferred splice flushed during drag->momentum handoff: len=%d, want %d", got, beforeLen)
+	}
+
+	a.chatView.OnMomentumEnd()
+	app.Settle()
+	if got := a.chatView.model.Len(); got != beforeLen+1 {
+		t.Fatalf("deferred splice did not flush after OnMomentumEnd: len=%d, want %d", got, beforeLen+1)
+	}
+}
+
+func TestChatViewRoomSwitchCachesMeasuredHeightsAndCJKWeights(t *testing.T) {
+	t0 := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
+	roomA := id.RoomID("!cacheA:example.org")
+	roomB := id.RoomID("!cacheB:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[roomA] = &state.Room{ID: roomA, Name: "Room A", HistoryStart: state.HistoryReached}
+		s.Rooms[roomB] = &state.Room{ID: roomB, Name: "Room B", HistoryStart: state.HistoryReached}
+		for i := range 20 {
+			s.Timelines[roomA] = append(s.Timelines[roomA], &state.Message{
+				EventID:    id.EventID(fmt.Sprintf("$a%d", i)),
+				RoomID:     roomA,
+				Sender:     "@alice:example.org",
+				SenderName: "Alice",
+				Timestamp:  t0.Add(time.Duration(i) * 5 * time.Minute),
+				Body:       fmt.Sprintf("Room A message %d", i),
+			})
+			s.Timelines[roomB] = append(s.Timelines[roomB], &state.Message{
+				EventID:    id.EventID(fmt.Sprintf("$b%d", i)),
+				RoomID:     roomB,
+				Sender:     "@bob:example.org",
+				SenderName: "Bob",
+				Timestamp:  t0.Add(time.Duration(i) * 5 * time.Minute),
+				Body:       fmt.Sprintf("Room B message %d", i),
+			})
+		}
+		s.TimelineRev[roomA] = 1
+		s.TimelineRev[roomB] = 1
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom(roomA)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+	app.Settle()
+
+	// Record a distinctive measured height for a row in Room A, switch to Room B, then back to Room A.
+	a.chatView.OnRowMeasured("$a19", 0, 142)
+	a.selectRoom(roomB)
+	app.Settle()
+	a.selectRoom(roomA)
+	app.Advance(0)
+
+	a.chatView.mu.Lock()
+	cachedH, ok := a.chatView.roomHeights[roomA].heights["$a19"]
+	a.chatView.mu.Unlock()
+	if !ok || cachedH != 142 {
+		t.Fatalf("Room A height cache missing $a19=142: ok=%v got=%v", ok, cachedH)
+	}
+
+	// Verify CJK wide runes count as 2 columns in height estimation.
+	l := newChatLayout()
+	l.SetViewport(400, 600)
+	asciiRow := chatRow{Kind: chatRowMessage, Msg: &state.Message{Body: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}
+	cjkRow := chatRow{Kind: chatRowMessage, Msg: &state.Message{Body: "中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文中文"}}
+	if l.estimateChatRowHeight(cjkRow) <= l.estimateChatRowHeight(asciiRow) {
+		t.Fatalf("expected CJK row estimate (%.1f) > same-rune-count ASCII estimate (%.1f)",
+			l.estimateChatRowHeight(cjkRow), l.estimateChatRowHeight(asciiRow))
+	}
+}
