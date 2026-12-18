@@ -15,7 +15,7 @@ concurrency:
 jobs:
   release:
     outputs:
-      flatpak: ${{ steps.feed.outputs.publish == 'true' }}
+      linux_repos: ${{ steps.feed.outputs.publish == 'true' }}
     runs-on: ubuntu-latest
     env:
       TAG: ${{ github.ref_name }}
@@ -121,10 +121,10 @@ jobs:
             aws s3 cp --cache-control 'public, max-age=60' feed.yaml "$bucket/$FEED.yaml"
           fi
 
-  flatpak:
+  linux_repos:
     needs: release
-    if: needs.release.outputs.flatpak == 'true'
-    uses: ./.github/workflows/flatpak.yml
+    if: needs.release.outputs.linux_repos == 'true'
+    uses: ./.github/workflows/linux-repos.yml
     secrets:
       GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
       GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}

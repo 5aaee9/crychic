@@ -1,4 +1,4 @@
-name: Publish Flatpak
+name: Publish Linux repositories
 
 on:
   workflow_call:
@@ -19,9 +19,13 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        publisher: [flatpak-release, native-release]
     # All branches share a signed index. A queued tag must not be displaced.
     concurrency:
-      group: flatpak-repository
+      group: ${{ matrix.publisher }}-repository
       queue: max
     steps:
       - uses: actions/checkout@v7
@@ -34,8 +38,8 @@ jobs:
       - uses: cachix/cachix-action@v18
         with:
           name: crychic
-      - run: nix build --print-build-logs -o publisher .#flatpak-release
-      - name: Publish signed Flatpak repository
+      - run: nix build --print-build-logs -o publisher .#${{ matrix.publisher }}
+      - name: Publish signed repositories
         env:
           GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
@@ -44,4 +48,4 @@ jobs:
           AWS_DEFAULT_REGION: auto
           R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
           R2_BUCKET: ${{ vars.R2_BUCKET }}
-        run: publisher/bin/flatpak-release publish
+        run: publisher/bin/${{ matrix.publisher }} publish

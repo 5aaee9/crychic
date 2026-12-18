@@ -1,0 +1,65 @@
+gpg --export "$key" >apt/crychic.gpg
+gpg --armor --export "$key" >rpm/crychic.asc
+(
+  cd apt
+  apt-ftparchive packages pool >Packages
+  gzip -n -c Packages >Packages.gz
+  apt-ftparchive -o APT::FTPArchive::Release::Acquire-By-Hash=yes release . >../Release
+  for bits in 256 512; do
+    mkdir -p "by-hash/SHA$bits"
+    for file in Packages Packages.gz; do
+      sum=$("sha${bits}sum" "$file")
+      ln "$file" "by-hash/SHA$bits/${sum%% *}"
+    done
+  done
+  gpg --batch -u "$key" --clearsign -o InRelease ../Release
+  gpg --verify InRelease
+)
+
+rpmsign --define "_openpgp_sign_id $key" --addsign rpm/packages/*.rpm
+rpmkeys --dbpath "$work/db" --import rpm/crychic.asc
+rpmkeys --dbpath "$work/db" --checksig rpm/packages/*.rpm
+# Re-signing a retry changes the package checksum. Keep old indexes usable.
+for file in rpm/packages/*.rpm; do
+  sum=$(sha256sum "$file")
+  mv "$file" "${file%.rpm}-${sum%% *}.rpm"
+done
+createrepo_c rpm
+gpg --batch -u "$key" --armor --detach-sign rpm/repodata/repomd.xml
+gpg --verify rpm/repodata/repomd.xml.asc rpm/repodata/repomd.xml
+if [[ $1 == check ]]; then
+  if [[ -n ${CHECK_OUTPUT:-} ]]; then
+    mkdir "$CHECK_OUTPUT"
+    cp -R apt rpm "$CHECK_OUTPUT/"
+  fi
+  exit 0
+fi
+
+aws_r2() { aws --endpoint-url "${R2_ENDPOINT:?}" "$@"; }
+bucket=s3://${R2_BUCKET:?}
+put() { aws_r2 s3 cp --only-show-errors --cache-control no-cache "$1" "$bucket/${1%%/*}/$branch/${1#*/}"; }
+for repo in apt rpm; do
+  marker=$repo/$branch/build
+  found=$(aws_r2 s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix "$marker" --query 'Contents[0].Key' --no-paginate --output text)
+  if [[ $found == "$marker" ]]; then
+    aws_r2 s3 cp "$bucket/$marker" previous
+    read -r last signer <previous
+    [[ $signer == "$key" ]] || { echo "$repo signing key changed" >&2; exit 1; }
+    if ! printf '%s\n' "$last" "$build" | sort -VC; then
+      echo "Skipping older $repo $branch build $build"
+      continue
+    fi
+  fi
+  if [[ $repo == apt ]]; then
+    for file in apt/crychic.gpg apt/pool/* apt/by-hash/*/* apt/Packages.gz apt/Packages apt/InRelease apt/crychic.sources; do put "$file"; done
+  else
+    for file in rpm/crychic.asc rpm/packages/* rpm/repodata/*; do
+      if [[ $file != rpm/repodata/repomd.xml* ]]; then put "$file"; fi
+    done
+    put rpm/repodata/repomd.xml.asc
+    put rpm/repodata/repomd.xml
+    put rpm/crychic.repo
+  fi
+  echo "$build $key" >"$repo/build"
+  put "$repo/build"
+done

@@ -58,6 +58,21 @@ jobs:
             .#crychic-pacman-x86_64-linux \
             .#crychic-pacman-aarch64-linux \
             .#crychic-pkgbuild
+      - name: Check signed APT and RPM installation
+        run: |
+          CHECK_OUTPUT="$RUNNER_TEMP/repos" nix run .#native-release -- check
+          docker run --rm -v "$RUNNER_TEMP/repos/apt:/repo:ro" ubuntu:24.04 sh -ec '
+            cp /repo/crychic.gpg /etc/apt/keyrings/
+            sed "s|^URIs: .*|URIs: file:/repo/|" /repo/crychic.sources >/etc/apt/sources.list.d/crychic.sources
+            apt-get update --error-on=any
+            DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends crychic
+            test -x /usr/bin/crychic
+          '
+          docker run --rm -v "$RUNNER_TEMP/repos/rpm:/repo:ro" fedora:44 sh -ec '
+            sed "s|https://updates.crychic.moe/rpm/[^/]*/|file:///repo/|g" /repo/crychic.repo >/etc/yum.repos.d/crychic.repo
+            dnf install -y crychic
+            test -x /usr/bin/crychic
+          '
       - name: Check signed Flatpak installation and update
         run: nix run .#flatpak-release -- check
 
@@ -102,7 +117,7 @@ jobs:
   # just pushed to the binary cache.
   canary:
     outputs:
-      flatpak: ${{ steps.channel.outputs.canary == 'true' }}
+      linux_repos: ${{ steps.channel.outputs.canary == 'true' }}
     needs: [check, dist-linux, dist-windows, dist-darwin]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -174,10 +189,10 @@ jobs:
             fi
           done
 
-  flatpak:
+  linux_repos:
     needs: canary
-    if: needs.canary.outputs.flatpak == 'true'
-    uses: ./.github/workflows/flatpak.yml
+    if: needs.canary.outputs.linux_repos == 'true'
+    uses: ./.github/workflows/linux-repos.yml
     secrets:
       GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
       GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}

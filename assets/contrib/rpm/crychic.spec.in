@@ -1,0 +1,19 @@
+Name: crychic
+Version: @version@
+Release: 1
+Summary: @description@
+License: AGPL-3.0-or-later
+Requires: gtk4 >= 4.14
+AutoReqProv: no
+%global debug_package %{nil}
+%global __os_install_post %{nil}
+%description
+@description@
+%install
+dpkg-deb -x @deb@/crychic.deb %{buildroot}
+%files
+/usr/bin/crychic
+/usr/share/applications/*.desktop
+/usr/share/metainfo/*.xml
+/usr/share/icons/hicolor/*/apps/*.svg
+/usr/share/doc/crychic

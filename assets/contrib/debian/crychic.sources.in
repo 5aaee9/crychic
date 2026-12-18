@@ -1,0 +1,5 @@
+Types: deb
+URIs: https://updates.crychic.moe/apt/@branch@/
+Suites: ./
+Architectures: amd64 arm64
+Signed-By: /etc/apt/keyrings/crychic.gpg

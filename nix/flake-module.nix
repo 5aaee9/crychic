@@ -32,6 +32,15 @@
           );
 
       packages = {
+        native-release = pkgs.callPackage ./native-release.nix {
+          inherit (config.packages)
+            crychic-unwrapped
+            crychic-deb-x86_64-linux
+            crychic-deb-aarch64-linux
+            crychic-rpm-x86_64-linux
+            crychic-rpm-aarch64-linux
+            ;
+        };
         publish-flatpak = pkgs.callPackage ./publish-flatpak.nix { };
         flatpak-release = pkgs.callPackage ./flatpak-release.nix {
           inherit (config.packages)
@@ -99,6 +108,7 @@
             inherit (self.packages.${crossSystem}) crychic;
           };
           "crychic-deb-${crossSystem}" = unwrapped.deb;
+          "crychic-rpm-${crossSystem}" = pkgs.callPackage ./rpm-package.nix { inherit unwrapped; };
           "crychic-tarball-${crossSystem}" = unwrapped.tarball;
           "crychic-pacman-${crossSystem}" = unwrapped.pacman;
         }
