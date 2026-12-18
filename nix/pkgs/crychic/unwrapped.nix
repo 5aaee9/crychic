@@ -157,63 +157,10 @@
 
       metainfoID = "moe.crychic.crychic";
 
-      archDependencies = {
-        depends = [
-          "cairo"
-          "fontconfig"
-          "glib2"
-          "gtk4>=4.14"
-          "hicolor-icon-theme"
-          "libepoxy"
-          "libglvnd"
-          "pango"
-        ];
-
-        optdepends = [
-          "alsa-lib: audio output"
-          "glycin: sandboxed image decoding"
-          "gst-libav: H.264 and AAC video decoding"
-          "gst-plugins-bad: GstPlay video playback backend"
-          "gst-plugins-base: core video playback plugins"
-          "gst-plugins-good: common media demuxers and decoders"
-          "gstreamer: video playback and notification sounds"
-          "icu: select Chinese and Japanese text word by word"
-          "org.freedesktop.secrets: store login credentials in the system keyring"
-          "xdg-desktop-portal: native file chooser and system settings integration"
-        ];
+      windowsResources = pkgsBuildBuild.callPackage ./windows.nix {
+        inherit (finalAttrs.passthru) versionInfo;
+        target = stdenvNoCC.hostPlatform.config;
       };
-
-      windowsIcon =
-        pkgsBuildBuild.runCommand "crychic.ico"
-          {
-            nativeBuildInputs = with pkgsBuildBuild; [
-              librsvg
-              icoutils
-            ];
-          }
-          ''
-            # nsgo's icon sizes; Windows takes PNG only at 256.
-            for size in 16 20 24 32 40 48 64 256; do
-              rsvg-convert -w $size -h $size ${../../../assets/logo/windows/crychic.svg} -o icon-$size.png
-            done
-            icotool -c -o $out icon-{16,20,24,32,40,48,64}.png -r icon-256.png
-          '';
-
-      # Icon and version resources for go build to link in.
-      windowsResources =
-        pkgsBuildBuild.runCommand "crychic-windows-resources"
-          {
-            nativeBuildInputs = [ pkgsBuildBuild.llvm ];
-            rc = pkgsBuildBuild.replaceVars ../../../assets/contrib/windows/crychic.rc.in {
-              inherit (finalAttrs) version;
-              versionParts = finalAttrs.passthru.versionInfo.windowsVersion;
-            };
-          }
-          ''
-            ln -s ${finalAttrs.passthru.windowsIcon} crychic.ico
-            llvm-windres --no-preprocess --target=${stdenvNoCC.hostPlatform.config} \
-              -O coff "$rc" $out
-          '';
 
       app = callPackage ../../dist/darwin/app.nix { crychic-unwrapped = finalAttrs.finalPackage; };
       dmg = callPackage ../../dist/darwin/dmg.nix {
@@ -231,48 +178,8 @@
 
       inherit (finalAttrs.passthru.linuxFiles finalAttrs.passthru.appID) desktopItem metainfo;
 
-      linuxFiles = appID: rec {
-        desktopItem =
-          pkgsBuildBuild.runCommand "${appID}.desktop"
-            {
-              file = pkgsBuildBuild.replaceVars ../../../assets/contrib/linux/crychic.moe.desktop.in {
-                inherit appID;
-                description = finalAttrs.meta.description;
-              };
-            }
-            ''
-              install -Dm644 "$file" "$out/share/applications/${appID}.desktop"
-            '';
-
-        metainfo =
-          pkgsBuildBuild.runCommand "${finalAttrs.passthru.metainfoID}.metainfo.xml"
-            {
-              file =
-                pkgsBuildBuild.replaceVars ../../../assets/contrib/linux/moe.crychic.crychic.metainfo.xml.in
-                  {
-                    inherit appID;
-                    inherit (finalAttrs.passthru) metainfoID;
-                    description = finalAttrs.meta.description;
-                  };
-            }
-            ''
-              install -Dm644 "$file" "$out/share/metainfo/${finalAttrs.passthru.metainfoID}.metainfo.xml"
-            '';
-
-        install = ''
-          install -Dm755 ${lib.getExe finalAttrs.finalPackage} "$root/bin/crychic"
-          install -Dm644 -t "$root/share/applications" \
-            ${desktopItem}/share/applications/*.desktop
-          install -Dm644 -t "$root/share/metainfo" \
-            ${metainfo}/share/metainfo/*.metainfo.xml
-          install -Dm644 ${../../../assets/logo/linux/hicolor/scalable/apps/crychic.svg} \
-            "$root/share/icons/hicolor/scalable/apps/${appID}.svg"
-          install -Dm644 ${../../../assets/logo/linux/hicolor/symbolic/apps/crychic-symbolic.svg} \
-            "$root/share/icons/hicolor/symbolic/apps/${appID}-symbolic.svg"
-          install -Dm644 ${../../../LICENSE} "$root/share/licenses/crychic/LICENSE"
-          install -Dm644 ${finalAttrs.finalPackage}/share/licenses/crychic/THIRD_PARTY_NOTICES.txt \
-            "$root/share/licenses/crychic/THIRD_PARTY_NOTICES.txt"
-        '';
+      linuxFiles = pkgsBuildBuild.callPackage ./linux.nix {
+        unwrapped = finalAttrs.finalPackage;
       };
 
       releasePrefix = "crychic-${finalAttrs.version}-${stdenvNoCC.hostPlatform.parsed.kernel.name}-${stdenvNoCC.hostPlatform.parsed.cpu.name}";

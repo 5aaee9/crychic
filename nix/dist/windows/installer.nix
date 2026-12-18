@@ -36,7 +36,7 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
       -from payload \
       -exe crychic.exe \
       -version ${finalAttrs.version} \
-      -icon ${finalAttrs.passthru.unwrapped.windowsIcon} \
+      -icon ${finalAttrs.passthru.unwrapped.windowsResources.icon} \
       -o "$out/crychic-setup.exe" \
       ${finalAttrs.passthru.nsgoConfig}/cmd/crychic
   '';

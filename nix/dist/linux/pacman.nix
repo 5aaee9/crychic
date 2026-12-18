@@ -46,6 +46,32 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
   passthru = {
     unwrapped = crychic-unwrapped;
     arch = stdenvNoCC.hostPlatform.parsed.cpu.name;
+    archDependencies = {
+      depends = [
+        "cairo"
+        "fontconfig"
+        "glib2"
+        "gtk4>=4.14"
+        "hicolor-icon-theme"
+        "libepoxy"
+        "libglvnd"
+        "pango"
+      ];
+
+      optdepends = [
+        "alsa-lib: audio output"
+        "glycin: sandboxed image decoding"
+        "gst-libav: H.264 and AAC video decoding"
+        "gst-plugins-bad: GstPlay video playback backend"
+        "gst-plugins-base: core video playback plugins"
+        "gst-plugins-good: common media demuxers and decoders"
+        "gstreamer: video playback and notification sounds"
+        "icu: select Chinese and Japanese text word by word"
+        "org.freedesktop.secrets: store login credentials in the system keyring"
+        "xdg-desktop-portal: native file chooser and system settings integration"
+      ];
+    };
+
     # The updater installs the next release through pacman only for a package
     # carrying xdata nsgo-channel=direct, which AUR builds of the same files lack.
     pkginfo = lib.concatStringsSep "\n" (
@@ -63,8 +89,8 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
         "arch = ${finalAttrs.passthru.arch}"
         "license = AGPL-3.0-or-later"
       ]
-      ++ map (d: "depend = ${d}") finalAttrs.passthru.unwrapped.archDependencies.depends
-      ++ map (d: "optdepend = ${d}") finalAttrs.passthru.unwrapped.archDependencies.optdepends
+      ++ map (d: "depend = ${d}") finalAttrs.passthru.archDependencies.depends
+      ++ map (d: "optdepend = ${d}") finalAttrs.passthru.archDependencies.optdepends
     );
   };
 })
