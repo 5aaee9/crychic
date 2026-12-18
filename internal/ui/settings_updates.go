@@ -42,6 +42,12 @@ func updateManagerGuide(cx *core.Scope, manager string) string {
 		return locales.SettingsUpdateGuideHomebrew(cx)
 	case "Snap":
 		return locales.SettingsUpdateGuideSnap(cx)
+	case "dpkg":
+		return locales.SettingsUpdateGuideDpkg(cx)
+	case "pacman":
+		return locales.SettingsUpdateGuidePacman(cx)
+	case "rpm":
+		return locales.SettingsUpdateGuideRpm(cx)
 	}
 	return locales.SettingsUpdateGuideSystem(cx)
 }

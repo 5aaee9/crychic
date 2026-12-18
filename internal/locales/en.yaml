@@ -989,6 +989,9 @@ settingsUpdateGuideNix: Update the flake input, channel or profile that installs
 settingsUpdateGuideFlatpak: Update it from your software center, or run flatpak update.
 settingsUpdateGuideHomebrew: Run brew upgrade to update it.
 settingsUpdateGuideSnap: Snap updates it automatically.
+settingsUpdateGuideDpkg: Run sudo apt upgrade to update it.
+settingsUpdateGuidePacman: Run sudo pacman -Syu, or your AUR helper, to update it.
+settingsUpdateGuideRpm: Run sudo dnf upgrade or sudo zypper update to update it.
 settingsUpdateGuideSystem: Update it with your system's package manager.
 settingsUpdateUnavailable: Automatic Updates Unavailable
 settingsUpdateUnavailableDesc: Download new versions from the releases page.

@@ -827,6 +827,9 @@ settingsUpdateGuideNix: 更新安装 Crychic 的 flake 输入、channel 或 prof
 settingsUpdateGuideFlatpak: 在软件中心更新，或运行 flatpak update。
 settingsUpdateGuideHomebrew: 运行 brew upgrade 更新。
 settingsUpdateGuideSnap: Snap 会自动更新。
+settingsUpdateGuideDpkg: 运行 sudo apt upgrade 更新。
+settingsUpdateGuidePacman: 运行 sudo pacman -Syu 或 AUR 助手更新。
+settingsUpdateGuideRpm: 运行 sudo dnf upgrade 或 sudo zypper update 更新。
 settingsUpdateGuideSystem: 使用系统的软件包管理器更新。
 settingsUpdateUnavailable: 无法自动更新
 settingsUpdateUnavailableDesc: 请从发布页面下载新版本。
