@@ -25,6 +25,7 @@ func newRedesignedSearchTestApp(t *testing.T) (*App, *nsgotest.App, *state.Store
 		s.Account.LoggedIn = true
 		s.Account.Verified = true
 		s.Account.UserID = "@me:example.org"
+		s.Account.DisplayName = "Me"
 		s.Rooms["!space:example.org"] = &state.Room{
 			ID: "!space:example.org", Name: "Engineering", IsSpace: true, SortingTimestamp: now,
 		}
@@ -381,6 +382,18 @@ func TestPaletteMessageMoreRowLoadingAndEmptyStates(t *testing.T) {
 	if len(rows) != 1 || rows[0].kind != paletteStatusRow {
 		t.Fatalf("rows = %+v, want empty status row", rows)
 	}
+}
+
+func TestGlobalSearchFindsSelfInUsers(t *testing.T) {
+	a, app, _ := newRedesignedSearchTestApp(t)
+
+	a.openGlobalSearch()
+	app.Advance(0)
+	app.Type("id:global-search-input", "@")
+	app.Advance(0)
+	app.Type("id:global-search-input", "Me")
+	app.Advance(0)
+	app.Find("id:global-search >> text:@me:example.org")
 }
 
 func TestGlobalSearchBlankOpenEndedDoesNotSearchMessages(t *testing.T) {

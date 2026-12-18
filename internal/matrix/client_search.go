@@ -63,7 +63,7 @@ func (s *Service) SearchLocalPage(ctx context.Context, query string, roomIDs []i
 		return page, err
 	}
 	slices.SortFunc(evts, func(a, b *database.Event) int { return b.Timestamp.Compare(a.Timestamp.Time) })
-	page.Hits = s.eventsToSearchHits(evts)
+	page.Hits = s.eventsToSearchHits(ctx, evts)
 	if len(ids) >= localSearchPageSize {
 		page.NextCursor = strconv.Itoa(offset + localSearchPageSize)
 	}
@@ -111,7 +111,7 @@ func (s *Service) SearchServerFiltered(ctx context.Context, query string, roomID
 			return evt == nil || evt.Sender != sender
 		})
 	}
-	page := &ServerSearchPage{Hits: s.eventsToSearchHits(evts)}
+	page := &ServerSearchPage{Hits: s.eventsToSearchHits(ctx, evts)}
 	// A server that repeats the token it was given would page forever.
 	if resp.NextBatch != nextBatch {
 		page.NextBatch = resp.NextBatch
@@ -129,7 +129,7 @@ func (s *Service) GetRecentMentions(ctx context.Context, roomIDs []id.RoomID) ([
 	if err != nil {
 		return nil, err
 	}
-	return s.eventsToSearchHits(resp.Events), nil
+	return s.eventsToSearchHits(ctx, resp.Events), nil
 }
 
 // serverMentionPages caps how many pages ServerMentions reads in one call
@@ -157,7 +157,7 @@ func (s *Service) ServerMentions(ctx context.Context, roomIDs []id.RoomID, from 
 				return evt == nil || !slices.Contains(roomIDs, evt.RoomID)
 			})
 		}
-		page.Hits = append(page.Hits, s.eventsToSearchHits(evts)...)
+		page.Hits = append(page.Hits, s.eventsToSearchHits(ctx, evts)...)
 		next = resp.NextBatch
 		if next == "" || len(page.Hits) > 0 {
 			break
@@ -167,7 +167,7 @@ func (s *Service) ServerMentions(ctx context.Context, roomIDs []id.RoomID, from 
 	return page, nil
 }
 
-func (s *Service) eventsToSearchHits(evts []*database.Event) []state.SearchHit {
+func (s *Service) eventsToSearchHits(ctx context.Context, evts []*database.Event) []state.SearchHit {
 	hits := make([]state.SearchHit, 0, len(evts))
 	s.store.WithRLock(func(st *state.Store) {
 		for _, evt := range evts {
@@ -190,6 +190,7 @@ func (s *Service) eventsToSearchHits(evts []*database.Event) []state.SearchHit {
 				RoomID:          evt.RoomID,
 				RoomName:        rname,
 				EventID:         evt.ID,
+				Sender:          msg.Sender,
 				SenderName:      msg.SenderName,
 				SenderAbbr:      msg.SenderAbbr,
 				SenderAvatarMXC: msg.SenderAvatarMXC,
@@ -199,5 +200,5 @@ func (s *Service) eventsToSearchHits(evts []*database.Event) []state.SearchHit {
 			})
 		}
 	})
-	return hits
+	return s.enrichSearchHits(ctx, hits)
 }

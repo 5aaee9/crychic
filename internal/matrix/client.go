@@ -197,6 +197,8 @@ type Service struct {
 	serverCaps             ServerCapabilities
 	senderInsecure         senderTrustCache
 	userProfiles           *lruCache[id.UserID, userProfile]
+	searchUsers            *lruCache[id.UserID, DirectoryUser]
+	searchUserGroup        singleflight.Group
 	// knownBanners keeps each user's last fetched banner past the profile
 	// TTL, so a profile shows it at once while it is fetched again.
 	knownBanners     *lruCache[id.UserID, id.ContentURIString]
@@ -241,6 +243,7 @@ func NewService(dirs config.Dirs, log zerolog.Logger, store *state.Store, cacheS
 		serverCaps:             defaultServerCapabilities(),
 		senderInsecure:         make(senderTrustCache),
 		userProfiles:           newTTLCache[id.UserID, userProfile](userProfileCacheMax, userProfileCacheTTL),
+		searchUsers:            newTTLCache[id.UserID, DirectoryUser](512, 5*time.Minute),
 		linkPreviews:           newTTLCache[string, *state.LinkPreview](linkPreviewCacheMax, linkPreviewCacheTTL),
 	}
 	svc.readSaveDebouncer = newDebouncer(&svc.readSaveMu)

@@ -26,37 +26,41 @@ const globalSearchDebounce = 300 * time.Millisecond
 
 // localPeopleMatching lists members matching query, those starting with it
 // first. When roomIDs is non-empty, only members of those rooms are searched
-// (and an empty query lists them alphabetically).
+// (and an empty query lists them alphabetically). The signed-in user is
+// included so they can find themselves in search.
 func localPeopleMatching(st *state.Store, query string, limit int) []matrix.DirectoryUser {
-	return roomMembersMatching(st, nil, query, limit, false)
+	return roomMembersMatching(st, nil, query, limit)
 }
 
-func roomMembersMatching(st *state.Store, roomIDs []id.RoomID, query string, limit int, includeSelf bool) []matrix.DirectoryUser {
+func roomMembersMatching(st *state.Store, roomIDs []id.RoomID, query string, limit int) []matrix.DirectoryUser {
 	q := strings.ToLower(strings.TrimSpace(query))
 	if q == "" && len(roomIDs) == 0 {
 		return nil
 	}
 	seen := make(map[id.UserID]bool)
 	var prefix, other []matrix.DirectoryUser
+	visitMember := func(uid id.UserID, name string, avatar id.ContentURIString) {
+		if uid == "" || seen[uid] {
+			return
+		}
+		lowerName := strings.ToLower(name)
+		uidLower := strings.ToLower(string(uid))
+		u := matrix.DirectoryUser{UserID: uid, DisplayName: state.NameBesideUserID(name, uid), AvatarMXC: avatar}
+		switch {
+		case q == "":
+			prefix = append(prefix, u)
+		case strings.HasPrefix(lowerName, q), strings.HasPrefix(uidLower, q), strings.HasPrefix(strings.TrimPrefix(uidLower, "@"), q):
+			prefix = append(prefix, u)
+		case strings.Contains(lowerName, q), strings.Contains(uidLower, q):
+			other = append(other, u)
+		default:
+			return
+		}
+		seen[uid] = true
+	}
 	visit := func(members []state.Member) {
 		for _, m := range members {
-			if m.UserID == "" || (!includeSelf && m.UserID == st.Account.UserID) || seen[m.UserID] {
-				continue
-			}
-			name := strings.ToLower(m.DisplayName)
-			uid := strings.ToLower(string(m.UserID))
-			u := matrix.DirectoryUser{UserID: m.UserID, DisplayName: state.NameBesideUserID(m.DisplayName, m.UserID), AvatarMXC: m.AvatarMXC}
-			switch {
-			case q == "":
-				prefix = append(prefix, u)
-			case strings.HasPrefix(name, q), strings.HasPrefix(uid, q), strings.HasPrefix(strings.TrimPrefix(uid, "@"), q):
-				prefix = append(prefix, u)
-			case strings.Contains(name, q), strings.Contains(uid, q):
-				other = append(other, u)
-			default:
-				continue
-			}
-			seen[m.UserID] = true
+			visitMember(m.UserID, m.DisplayName, m.AvatarMXC)
 		}
 	}
 	if len(roomIDs) > 0 {
@@ -68,6 +72,7 @@ func roomMembersMatching(st *state.Store, roomIDs []id.RoomID, query string, lim
 			visit(members)
 		}
 	}
+	visitMember(st.Account.UserID, st.Account.DisplayName, st.Account.AvatarMXC)
 	byName := func(x, y matrix.DirectoryUser) int {
 		if c := strings.Compare(strings.ToLower(x.DisplayName), strings.ToLower(y.DisplayName)); c != 0 {
 			return c
@@ -676,10 +681,10 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 			case hasRoom:
 				rb, _ := blocksRoom(blks)
 				if !hasUser {
-					localUsers = roomMembersMatching(st, []id.RoomID{rb.roomID}, text, 20, true)
+					localUsers = roomMembersMatching(st, []id.RoomID{rb.roomID}, text, 20)
 				}
 			case hasSpace && m == palettePeople:
-				localUsers = roomMembersMatching(st, spaceRoomList, text, 20, true)
+				localUsers = roomMembersMatching(st, spaceRoomList, text, 20)
 			case m == palettePeople || (m == paletteAll && len(blks) == 0 && text != ""):
 				localUsers = localPeopleMatching(st, text, 20)
 			}

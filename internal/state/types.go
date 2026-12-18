@@ -1043,6 +1043,7 @@ type SearchHit struct {
 	RoomID          id.RoomID
 	RoomName        string
 	EventID         id.EventID
+	Sender          id.UserID
 	SenderName      string
 	SenderAbbr      string
 	SenderAvatarMXC id.ContentURIString

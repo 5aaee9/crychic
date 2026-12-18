@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/state"
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix/id"
 )
@@ -47,6 +48,26 @@ func storeMessage(t *testing.T, db *database.Database, room id.RoomID, n int, bo
 		t.Fatal(err)
 	}
 	return rowID
+}
+
+func TestEnrichSearchHitsResolvesSelfFromAccount(t *testing.T) {
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.UserID = "@me:example.org"
+		s.Account.DisplayName = "Alice"
+		s.Account.AvatarMXC = "mxc://example.org/me"
+	})
+	svc := &Service{store: st}
+	hits := svc.enrichSearchHits(context.Background(), []state.SearchHit{{
+		RoomID:     "!r:example.org",
+		Sender:     "@me:example.org",
+		SenderName: "@me:example.org",
+		SenderAbbr: "@",
+		Body:       "hi",
+	}})
+	if len(hits) != 1 || hits[0].SenderName != "Alice" || hits[0].SenderAbbr != "A" || hits[0].SenderAvatarMXC != "mxc://example.org/me" {
+		t.Fatalf("enriched hit = %+v, want Alice with avatar", hits[0])
+	}
 }
 
 func TestSearchOffsetPagination(t *testing.T) {
