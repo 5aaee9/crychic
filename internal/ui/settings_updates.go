@@ -6,6 +6,7 @@ package ui
 import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	nsui "github.com/nsgo-dev/nsgo/ui"
 	"github.com/nsgo-dev/nsgo/updater"
 
 	"crychic"
@@ -92,6 +93,7 @@ func (s *settingsState) updatesGroup(cx *core.Scope) core.Node {
 
 // updateChannelGroup is for copies that update themselves from a feed.
 func (s *settingsState) updateChannelGroup(cx *core.Scope) core.Node {
+	a := s.app
 	items := make([]core.Node, 0, len(updateChannels))
 	for _, channel := range updateChannels {
 		items = append(items, s.app.adwContextMenuRadioItemFunc(
@@ -112,29 +114,40 @@ func (s *settingsState) updateChannelGroup(cx *core.Scope) core.Node {
 		s.app.adwSwitchRowFunc(cx,
 			func() string { return locales.SettingsUpdateAutomatic(cx) },
 			nil,
-			func() bool { return updater.Status(cx).AutomaticChecks },
+			a.update.autoCheck.Get,
 			nil,
-			func(on bool) { updater.SetAutomaticChecks(cx, on) },
+			a.setUpdateAutoCheck,
 		),
 		withTestID(s.app.adwActionRowFunc(cx,
 			func() string { return locales.SettingsUpdateCheck(cx) },
 			func() string {
-				st := updater.Status(cx)
-				switch {
-				case st.Available.Version != "":
-					return locales.SettingsUpdateAvailable(cx, st.Available.Version)
+				switch u, st := a.update.offer.Get(), updater.Status(cx); {
+				case a.update.checking.Get():
+					return locales.UpdateChecking(cx)
+				case u != nil:
+					return locales.SettingsUpdateAvailable(cx, u.Version)
+				case a.update.upToDate.Get():
+					return locales.UpdateUpToDate(cx)
 				case !st.LastCheck.IsZero():
 					return locales.SettingsUpdateLastChecked(cx, locales.DateMonthDayTime(cx, st.LastCheck.Local()))
 				}
 				return ""
 			},
-			adwRowTrailingIcon(core.Icon{
-				SVG: lucide.RotateCw(),
-				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 15, Color: s.app.roles().TextSecondary}
+			core.Show{
+				When: a.update.checking.Get,
+				Then: func(cx *core.Scope) core.Node {
+					return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }})
 				},
-			}),
-			func() { updater.Check(cx) },
+				Else: func(cx *core.Scope) core.Node {
+					return adwRowTrailingIcon(core.Icon{
+						SVG: lucide.RotateCw(),
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: 15, Color: a.roles().TextSecondary}
+						},
+					})
+				},
+			},
+			func() { a.checkForUpdate(cx, false) },
 		), "settings-update-check"),
 	)
 }

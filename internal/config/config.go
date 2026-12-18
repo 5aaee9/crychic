@@ -258,6 +258,8 @@ type Preferences struct {
 	NotJoinedExpanded    bool `json:"not_joined_expanded,omitzero"`
 	// CollapsedSubSpaces lists the sub-spaces whose room sidebar group is collapsed.
 	CollapsedSubSpaces []string `json:"collapsed_sub_spaces,omitempty"`
+	// NoUpdateChecks stops the daily check for updates.
+	NoUpdateChecks bool `json:"no_update_checks,omitzero"`
 	// UpdateChannelSet records that the update channel was initialized from
 	// the first official build, so later builds keep the user's choice.
 	UpdateChannelSet bool `json:"update_channel_set,omitzero"`

@@ -2881,3 +2881,6 @@ settingsVoiceActivity: Voice activity
 settingsVoicePushToTalk: Push to talk
 settingsVoicePTTKey: Push to talk key
 settingsVoicePTTKeyPress: Press a key
+updateCheckFailed: Could not check for updates
+updateChecking: Checking…
+updateUpToDate: Up to date

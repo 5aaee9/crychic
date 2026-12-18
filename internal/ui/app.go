@@ -281,6 +281,7 @@ type App struct {
 	loginProxyOpen   *core.Signal[bool]
 	loginProxyTarget *core.Signal[string]
 	downloadsOpen    *core.Signal[bool]
+	update           updateState
 	imagePackUploads *core.Signal[map[imagePackUploadKey]*imagePackUpload]
 	modalState
 	modalRev *core.Signal[uint64]
@@ -1041,6 +1042,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.toastLimit = core.NewSignal(cx, matrix.UserLimit{})
 	a.toastText = core.NewSignal(cx, "")
 	a.initCalls(cx)
+	a.initUpdates(cx, prefs)
 	a.exitReport = core.NewSignal(cx, a.exitReportAtStart)
 	a.diagnosticsExporting = core.NewSignal(cx, false)
 	a.loggingOut = core.NewSignal(cx, false)

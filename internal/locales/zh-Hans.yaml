@@ -2653,3 +2653,6 @@ settingsVoiceActivity: 语音激活
 settingsVoicePushToTalk: 按键说话
 settingsVoicePTTKey: 按键说话快捷键
 settingsVoicePTTKeyPress: 请按下一个键
+updateCheckFailed: 无法检查更新
+updateChecking: 正在检查…
+updateUpToDate: 已是最新版本
