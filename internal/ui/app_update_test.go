@@ -12,6 +12,7 @@ import (
 	"github.com/nsgo-dev/nsgo/updater"
 
 	"crychic/internal/config"
+	"crychic/internal/state"
 )
 
 func offerUpdate(a *App) {
@@ -97,4 +98,34 @@ func TestUpdateDetailsFoldLongNotes(t *testing.T) {
 	app.Press(`text:"Show All"`)
 	app.Settle()
 	app.Find(`text:"Seven"`)
+}
+
+// The restart prompt waits for calls to end, renders cleanly with or without a version, and closes without silently scheduling install-on-quit.
+func TestUpdateRestartWaitsForCall(t *testing.T) {
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900), nsgotest.Idiom(core.IdiomDesktop))
+	a.activeCall.Set(state.ActiveCall{Phase: state.CallConnected})
+	a.update.restartAsk.Set(true)
+	app.Settle()
+	if app.Exists(`text:"Restart Now"`) {
+		t.Fatal("asked to restart during a call")
+	}
+	a.activeCall.Set(state.ActiveCall{})
+	app.Settle()
+	app.Find(`role:dialog >> text:"Restart Crychic to finish updating."`)
+	app.Press(`role:dialog >> label:"Close"`)
+	app.Settle()
+	if a.update.restartAsk.GetUntracked() || app.Exists(`text:"Restart Now"`) {
+		t.Fatal("restart dialog stayed open after Close")
+	}
+
+	offerUpdate(a)
+	a.update.restartAsk.Set(true)
+	app.Settle()
+	app.Find(`role:dialog >> text:"canary-20270101.000000-aaaaaaa"`)
+	app.Press(`text:"Install on Quit"`)
+	app.Settle()
+	if a.update.restartAsk.GetUntracked() || app.Exists(`text:"Restart Now"`) {
+		t.Fatal("still asking after Install on Quit")
+	}
 }

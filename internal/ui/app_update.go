@@ -79,6 +79,18 @@ func (a *App) setUpdateAutoCheck(on bool) {
 	a.prefsStore.Save(func(p *config.Preferences) { p.NoUpdateChecks = !on })
 }
 
+func (a *App) setUpdateChannel(cx *core.Scope, channel string) {
+	if updater.Status(cx).Channel == channel {
+		return
+	}
+	updater.SetChannel(cx, channel)
+	a.update.offer.Set(nil)
+	a.update.upToDate.Set(false)
+	a.update.notesOffer = nil
+	a.update.notesLoading.Set(false)
+	a.update.notesMarkdown.Set("")
+}
+
 // checkForUpdate finds a newer release; a manual check also says when there is none or it failed.
 func (a *App) checkForUpdate(cx *core.Scope, background bool) {
 	if a.update.checking.GetUntracked() {
@@ -633,10 +645,7 @@ func (a *App) updateDetailsDialog(cx *core.Scope) core.Node {
 					return a.adwCompactButtonBusy(cx, func() string { return locales.UpdateRestartNow(cx) }, adwButtonSuggested,
 						func() bool { return a.updatePhase(cx) == updater.PhaseInstalling },
 						func() bool { return a.updatePhase(cx) == updater.PhaseInstalling },
-						func() {
-							closeDialog()
-							a.restartToUpdate(cx)
-						})
+						func() { a.restartToUpdate(cx) })
 				},
 				Else: func(cx *core.Scope) core.Node {
 					return a.adwCompactButtonBusy(cx, func() string { return locales.UpdateDownload(cx) }, adwButtonSuggested,
@@ -674,41 +683,79 @@ func (a *App) installUpdateOnQuit(cx *core.Scope) {
 }
 
 func (a *App) restartToUpdate(cx *core.Scope) {
-	a.update.restartAsk.Set(false)
+	if a.updatePhase(cx) == updater.PhaseInstalling {
+		return
+	}
 	updater.Install(cx, func(err error) {
 		if err != nil {
 			a.showToast(locales.UpdateInstallFailed(cx))
+			return
 		}
+		a.update.restartAsk.Set(false)
+		a.update.detailOpen.Set(false)
 	})
 }
 
 // updateRestartDialog asks to restart once the update downloaded; a call in progress defers it until it ends.
 func (a *App) updateRestartDialog(cx *core.Scope) core.Node {
+	installing := func() bool { return a.updatePhase(cx) == updater.PhaseInstalling }
 	return a.adwPopup(cx, adwPopupSpec{
 		Open: func() bool { return a.update.restartAsk.Get() && !a.activeCall.Get().Active() },
 		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				a.installUpdateOnQuit(cx)
+			if !open && !installing() {
+				a.update.restartAsk.Set(false)
 			}
 		},
 		TitleFunc: func() string { return locales.UpdateReadyTitle(cx) },
-		Width:     380,
+		Width:     400,
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.All(16)},
+				Style: core.Style{
+					Direction:  core.Row,
+					AlignItems: core.AlignCenter,
+					Gap:        14,
+					Padding:    core.Edges{Left: 20, Top: 16, Right: 20, Bottom: 16},
+				},
 				Children: []core.Node{
-					core.Text{
-						ContentFunc: func() string {
-							return locales.UpdateReadyBody(cx, updater.Status(cx).Available.Version)
+					core.SVGView{
+						SVG:   assets.AppLogo(),
+						Style: core.Style{Width: core.Pt(44), Height: core.Pt(44), FlexShrink: core.NoShrink},
+					},
+					core.View{
+						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 4},
+						Children: []core.Node{
+							core.Show{
+								When: func() bool { return a.updateVersion(cx) != "" },
+								Then: func(cx *core.Scope) core.Node {
+									return core.Text{
+										ContentFunc:   func() string { return a.updateVersion(cx) },
+										MaxLines:      2,
+										EllipsizeMode: core.EllipsizeTail,
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: 15, FontWeight: core.FontWeightBold, Color: a.roles().Text}
+										},
+									}
+								},
+							},
+							core.Text{
+								ContentFunc: func() string { return locales.UpdateReadyBody(cx) },
+								StyleFunc: func() core.Style {
+									p := a.roles()
+									c := p.Text
+									if a.updateVersion(cx) != "" {
+										c = p.TextSecondary
+									}
+									return core.Style{FontSize: 13, LineHeight: 19, Color: c}
+								},
+							},
 						},
-						StyleFunc: func() core.Style { return core.Style{FontSize: 13.5, Color: a.roles().Text} },
 					},
 				},
 			},
 		},
 		Footer: []core.Node{
-			a.adwCompactButton(cx, func() string { return locales.UpdateInstallOnQuit(cx) }, adwButtonRegular, func() { a.installUpdateOnQuit(cx) }),
-			a.adwCompactButton(cx, func() string { return locales.UpdateRestartNow(cx) }, adwButtonSuggested, func() { a.restartToUpdate(cx) }),
+			a.adwCompactButtonDisabled(cx, func() string { return locales.UpdateInstallOnQuit(cx) }, adwButtonRegular, installing, func() { a.installUpdateOnQuit(cx) }),
+			a.adwCompactButtonBusy(cx, func() string { return locales.UpdateRestartNow(cx) }, adwButtonSuggested, installing, installing, func() { a.restartToUpdate(cx) }),
 		},
 	})
 }

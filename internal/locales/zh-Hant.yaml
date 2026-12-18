@@ -2665,3 +2665,9 @@ updateDetailsTitle: 有可用更新
 updateDetailsCurrent: "目前 {current}"
 updateLater: 稍後
 updateShowAll: 顯示全部
+updateInstallFailed: 無法安裝更新
+updateReadyTitle: 更新已就緒
+updateReadyBody: 重新啟動 Crychic 以完成更新。
+updateInstallOnQuit: 結束時安裝
+updateRestartNow: 立即重新啟動
+updateRestart: 重新啟動

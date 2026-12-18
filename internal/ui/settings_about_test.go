@@ -427,3 +427,27 @@ func TestAboutPageSaysHowThisCopyUpdates(t *testing.T) {
 		})
 	}
 }
+
+// About's update row matches its action when an update is offered and clears stale offers on channel switches.
+func TestAboutUpdateRowMatchesOfferAndChannelSwitch(t *testing.T) {
+	prev := crychic.Channel
+	crychic.Channel = "canary"
+	t.Cleanup(func() { crychic.Channel = prev })
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900))
+	a.openSettingsTab("about")
+	offerUpdate(a)
+	app.Settle()
+
+	app.Find(`id:settings-update-check >> text:"Update Available"`)
+	app.Find(`id:settings-update-check >> text:"canary-20270101.000000-aaaaaaa · 23.0 MB"`)
+
+	app.Press("id:settings-update-channel")
+	app.Settle()
+	app.Press(`role:menuitemradio >> text:"Beta"`)
+	app.Settle()
+	if a.update.offer.GetUntracked() != nil {
+		t.Fatal("stale offer survived channel switch")
+	}
+	app.Find(`id:settings-update-check >> text:"Check for Updates"`)
+}

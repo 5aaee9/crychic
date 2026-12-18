@@ -2893,3 +2893,9 @@ updateDetailsTitle: Update Available
 updateDetailsCurrent: "Current {current}"
 updateLater: Later
 updateShowAll: Show All
+updateInstallFailed: Could not install the update
+updateReadyTitle: Update Ready
+updateReadyBody: Restart Crychic to finish updating.
+updateInstallOnQuit: Install on Quit
+updateRestartNow: Restart Now
+updateRestart: Restart
