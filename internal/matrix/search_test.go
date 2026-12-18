@@ -9,6 +9,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -70,13 +71,49 @@ func TestEnrichSearchHitsResolvesSelfFromAccount(t *testing.T) {
 	}
 }
 
+func TestSearchLocalPagination(t *testing.T) {
+	svc := newHicliTestService(t, http.NotFoundHandler())
+	const room = id.RoomID("!a:example.org")
+	db := svc.client.DB
+	if err := db.Room.CreateRow(t.Context(), room); err != nil {
+		t.Fatal(err)
+	}
+	check := func(from, next string, want ...id.EventID) string {
+		t.Helper()
+		page, err := svc.searchLocalPage(t.Context(), "needle", []id.RoomID{room}, "", from, 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []id.EventID
+		for _, hit := range page.Hits {
+			got = append(got, hit.EventID)
+		}
+		if !slices.Equal(got, want) || page.NextBatch != next {
+			t.Fatalf("from %q: got %v, next %q; want %v, next %q", from, got, page.NextBatch, want, next)
+		}
+		return page.NextBatch
+	}
+	storeMessage(t, db, room, 1, "needle")
+	storeMessage(t, db, room, 2, "needle")
+	check("", "", "$2:example.org", "$1:example.org")
+	storeMessage(t, db, room, 3, "needle")
+	if _, err := svc.sqlDB.Exec("UPDATE event SET timestamp = 1000 WHERE room_id = ?", room); err != nil {
+		t.Fatal(err)
+	}
+	next := check("", "2", "$3:example.org", "$2:example.org")
+	check(next, "", "$1:example.org")
+	for _, invalid := range []string{"bad", "-1"} {
+		check(invalid, "2", "$3:example.org", "$2:example.org")
+	}
+}
+
 func TestSearchOffsetPagination(t *testing.T) {
 	ctx := context.Background()
 	sqlDB, db := openSearchDB(t)
 	room := id.RoomID("!a:example.org")
 	idsAt := func(offset int) []database.EventRowID {
 		t.Helper()
-		ids, err := searchEventRowIDsFiltered(ctx, sqlDB, "needle", []id.RoomID{room}, "", 2, offset)
+		ids, err := searchEventRowIDs(ctx, sqlDB, "needle", []id.RoomID{room}, "", 2, offset)
 		if err != nil {
 			t.Fatalf("offset %d: %v", offset, err)
 		}
@@ -116,7 +153,7 @@ func TestSearchIndex(t *testing.T) {
 
 	search := func(query string, rooms []id.RoomID) []database.EventRowID {
 		t.Helper()
-		ids, err := searchEventRowIDs(ctx, sqlDB, query, rooms, 50)
+		ids, err := searchEventRowIDs(ctx, sqlDB, query, rooms, "", 50, 0)
 		if err != nil {
 			t.Fatalf("search %q: %v", query, err)
 		}
@@ -179,7 +216,7 @@ func TestSearchAndMentionScopes(t *testing.T) {
 		{[]id.RoomID{a, c}, []database.EventRowID{rows[2], rows[0]}},
 		{[]id.RoomID{b, left}, []database.EventRowID{rows[3], rows[1]}},
 	} {
-		got, err := searchEventRowIDs(ctx, raw, "needle", tc.rooms, 50)
+		got, err := searchEventRowIDs(ctx, raw, "needle", tc.rooms, "", 50, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -273,7 +310,7 @@ func TestClientSchemaUpgrade(t *testing.T) {
 				if err := raw.QueryRow("SELECT fetched_at FROM crychic_url_previews WHERE url='example'").Scan(&at); err != nil || at != 123 {
 					t.Fatalf("preview timestamp = %d, err = %v", at, err)
 				}
-				ids, err := searchEventRowIDs(ctx, raw, "京大", nil, 10)
+				ids, err := searchEventRowIDs(ctx, raw, "京大", nil, "", 10, 0)
 				if err != nil || !slices.Equal(ids, []database.EventRowID{row}) {
 					t.Fatalf("index after upgrade = %v, err = %v", ids, err)
 				}
@@ -294,7 +331,7 @@ func TestSearchIndexesLatestEdit(t *testing.T) {
 	const room = id.RoomID("!a:example.org")
 	search := func(query string) []database.EventRowID {
 		t.Helper()
-		ids, err := searchEventRowIDs(ctx, sqlDB, query, nil, 50)
+		ids, err := searchEventRowIDs(ctx, sqlDB, query, nil, "", 50, 0)
 		if err != nil {
 			t.Fatalf("search %q: %v", query, err)
 		}

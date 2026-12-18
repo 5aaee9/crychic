@@ -4,6 +4,7 @@
 package matrix
 
 import (
+	"cmp"
 	"context"
 	"crychic/internal/state"
 	"slices"
@@ -22,73 +23,58 @@ const (
 	recentMentionsLimit  = 50
 )
 
-// SearchLocal runs a fast local search across synced messages.
-func (s *Service) SearchLocal(ctx context.Context, query string, roomIDs []id.RoomID) ([]state.SearchHit, error) {
-	return s.SearchLocalFiltered(ctx, query, roomIDs, "")
+// SearchPage is one page of message search results. NextBatch is empty on the
+// last page.
+type SearchPage struct {
+	Hits      []state.SearchHit
+	NextBatch string
 }
 
-// LocalSearchPage is one page of a local message search. NextCursor is empty
-// on the last page.
-type LocalSearchPage struct {
-	Hits       []state.SearchHit
-	NextCursor string
+// SearchLocal searches synced messages, newest first.
+func (s *Service) SearchLocal(ctx context.Context, query string, roomIDs []id.RoomID, sender id.UserID, nextBatch string) (*SearchPage, error) {
+	return s.searchLocalPage(ctx, query, roomIDs, sender, nextBatch, localSearchPageSize)
 }
 
-// SearchLocalFiltered runs a fast local search across synced messages,
-// optionally restricted to roomIDs and/or sender.
-func (s *Service) SearchLocalFiltered(ctx context.Context, query string, roomIDs []id.RoomID, sender id.UserID) ([]state.SearchHit, error) {
-	page, err := s.SearchLocalPage(ctx, query, roomIDs, sender, 0)
-	if err != nil {
-		return nil, err
-	}
-	return page.Hits, nil
-}
-
-// SearchLocalPage returns one page of locally stored messages matching query,
-// newest first, starting at offset, optionally restricted to roomIDs and/or sender.
-func (s *Service) SearchLocalPage(ctx context.Context, query string, roomIDs []id.RoomID, sender id.UserID, offset int) (*LocalSearchPage, error) {
-	page := &LocalSearchPage{}
+func (s *Service) searchLocalPage(ctx context.Context, query string, roomIDs []id.RoomID, sender id.UserID, nextBatch string, pageSize int) (*SearchPage, error) {
+	page := &SearchPage{}
 	if s.client == nil || s.sqlDB == nil {
 		return page, nil
 	}
-	if offset < 0 {
+	offset, err := strconv.Atoi(nextBatch)
+	if err != nil || offset < 0 {
 		offset = 0
 	}
-	ids, err := searchEventRowIDsFiltered(ctx, s.sqlDB, query, roomIDs, sender, localSearchPageSize, offset)
+	ids, err := searchEventRowIDs(ctx, s.sqlDB, query, roomIDs, sender, pageSize+1, offset)
 	if err != nil || len(ids) == 0 {
 		return page, err
+	}
+	hasMore := len(ids) > pageSize
+	if hasMore {
+		ids = ids[:pageSize]
 	}
 	evts, err := s.client.DB.Event.GetByRowIDs(ctx, ids...)
 	if err != nil {
 		return page, err
 	}
-	slices.SortFunc(evts, func(a, b *database.Event) int { return b.Timestamp.Compare(a.Timestamp.Time) })
+	slices.SortFunc(evts, func(a, b *database.Event) int {
+		if c := b.Timestamp.Compare(a.Timestamp.Time); c != 0 {
+			return c
+		}
+		return cmp.Compare(b.RowID, a.RowID)
+	})
 	page.Hits = s.eventsToSearchHits(ctx, evts)
-	if len(ids) >= localSearchPageSize {
-		page.NextCursor = strconv.Itoa(offset + localSearchPageSize)
+	if hasMore {
+		page.NextBatch = strconv.Itoa(offset + pageSize)
 	}
 	return page, nil
 }
 
-// ServerSearchPage is one page of a server-side message search. NextBatch is
-// empty on the last page.
-type ServerSearchPage struct {
-	Hits      []state.SearchHit
-	NextBatch string
-}
-
-// SearchServer searches the messages of unencrypted rooms on the homeserver,
-// newest first, continuing from nextBatch.
-func (s *Service) SearchServer(ctx context.Context, query string, roomIDs []id.RoomID, nextBatch string) (*ServerSearchPage, error) {
-	return s.SearchServerFiltered(ctx, query, roomIDs, "", nextBatch)
-}
-
-// SearchServerFiltered searches unencrypted room messages on the homeserver,
+// SearchServer searches unencrypted room messages on the homeserver,
 // optionally restricted to roomIDs and/or sender.
-func (s *Service) SearchServerFiltered(ctx context.Context, query string, roomIDs []id.RoomID, sender id.UserID, nextBatch string) (*ServerSearchPage, error) {
+func (s *Service) SearchServer(ctx context.Context, query string, roomIDs []id.RoomID, sender id.UserID, nextBatch string) (*SearchPage, error) {
 	query = strings.TrimSpace(query)
 	if query == "" || s.client == nil || s.client.API == nil {
-		return &ServerSearchPage{}, nil
+		return &SearchPage{}, nil
 	}
 	var senders []id.UserID
 	if sender != "" {
@@ -106,12 +92,13 @@ func (s *Service) SearchServerFiltered(ctx context.Context, query string, roomID
 		return nil, err
 	}
 	evts := resp.Events
+	// Guard against homeservers that ignore filter.senders.
 	if sender != "" {
 		evts = slices.DeleteFunc(slices.Clone(evts), func(evt *database.Event) bool {
 			return evt == nil || evt.Sender != sender
 		})
 	}
-	page := &ServerSearchPage{Hits: s.eventsToSearchHits(ctx, evts)}
+	page := &SearchPage{Hits: s.eventsToSearchHits(ctx, evts)}
 	// A server that repeats the token it was given would page forever.
 	if resp.NextBatch != nextBatch {
 		page.NextBatch = resp.NextBatch
@@ -140,8 +127,8 @@ const serverMentionPages = 5
 // homeserver recorded them, newest first, continuing from from. It also
 // covers history this device never synced. With roomIDs only mentions in
 // those rooms are kept.
-func (s *Service) ServerMentions(ctx context.Context, roomIDs []id.RoomID, from string) (*ServerSearchPage, error) {
-	page := &ServerSearchPage{}
+func (s *Service) ServerMentions(ctx context.Context, roomIDs []id.RoomID, from string) (*SearchPage, error) {
+	page := &SearchPage{}
 	if s.client == nil {
 		return page, nil
 	}

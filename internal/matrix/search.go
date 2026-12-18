@@ -17,11 +17,7 @@ import (
 // every word and every run of Chinese, Japanese or Korean in query, in roomIDs
 // or, when empty, in any joined room. When sender is non-empty, only messages
 // from sender are returned (and an empty query lists their newest messages).
-func searchEventRowIDs(ctx context.Context, db *sql.DB, query string, roomIDs []id.RoomID, limit int) ([]database.EventRowID, error) {
-	return searchEventRowIDsFiltered(ctx, db, query, roomIDs, "", limit, 0)
-}
-
-func searchEventRowIDsFiltered(ctx context.Context, db *sql.DB, query string, roomIDs []id.RoomID, sender id.UserID, limit, offset int) ([]database.EventRowID, error) {
+func searchEventRowIDs(ctx context.Context, db *sql.DB, query string, roomIDs []id.RoomID, sender id.UserID, limit, offset int) ([]database.EventRowID, error) {
 	if offset < 0 {
 		offset = 0
 	}
@@ -51,7 +47,7 @@ func searchEventRowIDsFiltered(ctx context.Context, db *sql.DB, query string, ro
 	}
 	filter, args := database.SearchRoomFilter(roomIDs, args)
 	q += " AND " + filter
-	q += ` ORDER BY timestamp DESC LIMIT ? OFFSET ?`
+	q += ` ORDER BY timestamp DESC, rowid DESC LIMIT ? OFFSET ?`
 	args = append(args, limit, offset)
 	rows, err := db.QueryContext(ctx, q, args...)
 	if err != nil {

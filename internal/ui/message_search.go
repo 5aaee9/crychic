@@ -5,7 +5,6 @@ package ui
 
 import (
 	"context"
-	"strconv"
 	"strings"
 	"time"
 
@@ -68,25 +67,11 @@ func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, sender
 		m.loading.Set(true)
 		svc := a.matrix
 		go func() {
-			var hits []state.SearchHit
-			var next string
-			var err error
-			switch {
-			case q != "" && onServer:
-				page, e := svc.SearchServerFiltered(ctx, q, roomIDs, fromSender, from)
-				if err = e; page != nil {
-					hits, next = page.Hits, page.NextBatch
-				}
-			default:
-				offset := 0
-				if from != "" {
-					offset, _ = strconv.Atoi(from)
-				}
-				page, e := svc.SearchLocalPage(ctx, q, roomIDs, fromSender, offset)
-				if err = e; page != nil {
-					hits, next = page.Hits, page.NextCursor
-				}
+			search := svc.SearchLocal
+			if q != "" && onServer {
+				search = svc.SearchServer
 			}
+			page, err := search(ctx, q, roomIDs, fromSender, from)
 			cx.Post(func() {
 				if gen != myGen {
 					return
@@ -97,6 +82,7 @@ func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, sender
 					return
 				}
 				m.errText.Set("")
+				hits, next := page.Hits, page.NextBatch
 				if from != "" {
 					hits = append(append([]state.SearchHit(nil), m.hits.GetUntracked()...), hits...)
 				}
