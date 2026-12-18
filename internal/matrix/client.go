@@ -294,7 +294,6 @@ func (s *Service) openClient(ctx context.Context, secrets secretstore.Store) err
 	s.historyPrune.open()
 	s.linkPreviewPrefetch.open()
 
-	hicli.DefaultInitialDeviceDisplayName = "Crychic Desktop"
 	s.client = hicli.New(
 		rawDB,
 		nil,
