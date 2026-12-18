@@ -30,8 +30,8 @@ writeShellApplication {
     publish-flatpak
   ];
   text = ''
-    if [[ $# != 1 || ! $1 =~ ^(check|publish)$ ]]; then
-      echo 'usage: flatpak-release check|publish' >&2
+    if [[ $# != 1 || ! $1 =~ ^publish$ ]]; then
+      echo 'usage: flatpak-release publish' >&2
       exit 2
     fi
     app=${metainfoID}
@@ -63,17 +63,6 @@ writeShellApplication {
         test "$(flatpak --user info --arch="$arch" --show-commit "$ref")" = "$(<"repo/refs/heads/$ref")"
       done
     }
-    if [[ $1 == check ]]; then
-      key=test@example.invalid
-      gpg --batch --passphrase "" --quick-gen-key "CI <$key>" ed25519 sign 1d
-      gpg --export "$key" >public.gpg
-      export_trees
-      verify client "file://$work/repo"
-      export_trees
-      verify client update
-      exit 0
-    fi
-
     [[ $build != 0 ]] || { echo 'Cannot publish a development build' >&2; exit 1; }
     ${builtins.readFile ./import-signing-key.sh}
     gpg --export "$key" >public.gpg

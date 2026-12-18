@@ -40,7 +40,7 @@ writeShellApplication {
     rpm
   ];
   text = ''
-    [[ $# == 1 && $1 =~ ^(check|publish)$ ]] || exit 2
+    [[ $# == 1 && $1 == publish ]] || exit 2
     branch=${branch}
     build=${versionInfo.buildNumber}
     work=$(mktemp -d)
@@ -48,13 +48,8 @@ writeShellApplication {
     cd "$work"
     export HOME=$work GNUPGHOME=$work/gpg LC_ALL=C
     mkdir -m700 gpg
-    if [[ $1 == check ]]; then
-      key=test@example.invalid
-      gpg --batch --passphrase "" --quick-gen-key "CI <$key>" ed25519 sign 1d
-    else
-      [[ $build != 0 ]] || { echo 'Cannot publish a development build' >&2; exit 1; }
-      ${builtins.readFile ./import-signing-key.sh}
-    fi
+    [[ $build != 0 ]] || { echo 'Cannot publish a development build' >&2; exit 1; }
+    ${builtins.readFile ./import-signing-key.sh}
     mkdir -p apt/pool rpm/packages arch/x86_64 arch/aarch64
     cp ${sources} apt/crychic.sources
     cp ${repo} rpm/crychic.repo

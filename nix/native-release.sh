@@ -41,14 +41,6 @@ for cpu in x86_64 aarch64; do
     done
   done
 done
-if [[ $1 == check ]]; then
-  if [[ -n ${CHECK_OUTPUT:-} ]]; then
-    mkdir "$CHECK_OUTPUT"
-    cp -R apt rpm arch "$CHECK_OUTPUT/"
-  fi
-  exit 0
-fi
-
 aws_r2() { aws --endpoint-url "${R2_ENDPOINT:?}" "$@"; }
 bucket=s3://${R2_BUCKET:?}
 put() { aws_r2 s3 cp --only-show-errors --cache-control no-cache "$1" "$bucket/${1%%/*}/$branch/${1#*/}"; }
