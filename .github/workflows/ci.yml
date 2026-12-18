@@ -53,6 +53,8 @@ jobs:
             .#crychic-tarball-x86_64-linux \
             .#crychic-deb-aarch64-linux \
             .#crychic-tarball-aarch64-linux \
+            .#crychic-pacman-x86_64-linux \
+            .#crychic-pacman-aarch64-linux \
             .#crychic-pkgbuild
 
   dist-windows:
