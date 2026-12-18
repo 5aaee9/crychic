@@ -2,6 +2,7 @@
 {
   perSystem =
     {
+      config,
       pkgs,
       distribution,
       crychicPkgs,
@@ -29,6 +30,7 @@
         releaseApps = import ./release {
           tools = crychicPkgs;
           inherit distribution releaseFiles;
+          inherit (config.packages) dist;
         };
 
         devApps = import ./dev/apps.nix {

@@ -2,6 +2,7 @@
   tools,
   distribution,
   releaseFiles,
+  dist,
 }:
 
 rec {
@@ -13,4 +14,5 @@ rec {
   flatpak-release = tools.callPackage ./flatpak { inherit distribution publish-flatpak; };
   publish-feed = tools.callPackage ./publish-feed.nix { };
   sign-updates = tools.callPackage ./sign-updates.nix { inherit releaseFiles; };
+  canary-release = tools.callPackage ./canary.nix { inherit sign-updates publish-feed dist; };
 }

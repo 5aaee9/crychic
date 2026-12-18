@@ -156,12 +156,8 @@ jobs:
     # Only the newest waiting build publishes; skipped commits are older anyway.
     concurrency:
       group: canary-feed
-    env:
-      FEEDS: https://updates.crychic.moe
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
       - uses: wimpysworld/nothing-but-nix@v12
       - uses: NixOS/nix-installer-action@v1
         with:
@@ -171,55 +167,27 @@ jobs:
         with:
           name: crychic
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-
       # Release preparation commits set VERSION to a release; they publish no Canary.
       - name: Check this is a Canary build
         id: channel
         run: |
           channel=$(nix eval --raw .#crychic-unwrapped.versionInfo.channel)
           echo "canary=$([ "$channel" = canary ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          echo "VERSION_NAME=$(nix eval --raw .#crychic-unwrapped.version)" >> "$GITHUB_ENV"
-
-      - name: Build release files
-        if: steps.channel.outputs.canary == 'true'
-        run: |
-          nix build --print-build-logs .#dist
-          mkdir release-files
-          cp -L result/* release-files/
-          git log -1 --format='%s' > notes.md
-
-      - name: Sign update manifest
+      - if: steps.channel.outputs.canary == 'true'
+        run: nix run --print-build-logs .#canary-release -- --print-path > publisher
+      - name: Publish Canary release
         if: steps.channel.outputs.canary == 'true'
         env:
+          FEEDS: https://updates.crychic.moe
           NSGO_UPDATES_KEY: ${{ secrets.NSGO_UPDATES_KEY }}
-        run: |
-          nix run .#sign-updates -- release-files notes.md "${{ github.server_url }}/${{ github.repository }}/commit/$(git rev-parse HEAD)"
-          (cd release-files && sha256sum -- * > SHA256SUMS)
-          nix run .#publish-feed -- "$FEEDS/canary.yaml" release-files/nsgo-update.yaml \
-            "$FEEDS/canary/$VERSION_NAME/nsgo-update.yaml" canary.yaml
-
-      # Packages first, so the feed never names a missing file.
-      - name: Upload to R2
-        if: steps.channel.outputs.canary == 'true'
-        env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           AWS_DEFAULT_REGION: auto
+          R2_ENDPOINT: ${{ vars.R2_ENDPOINT }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
         run: |
-          aws() { nix run --inputs-from . nixpkgs#awscli2 -- --endpoint-url "${{ vars.R2_ENDPOINT }}" "$@"; }
-          bucket="s3://${{ vars.R2_BUCKET }}"
-          aws s3 cp --recursive --cache-control 'public, max-age=31536000, immutable' \
-            release-files "$bucket/canary/$VERSION_NAME/"
-          aws s3 cp --cache-control 'public, max-age=60' canary.yaml "$bucket/canary.yaml"
-          # Drop the builds the feed no longer lists.
-          listed=$(nix run --inputs-from . nixpkgs#yq-go -- '(.releases // [.]) | .[].targets[][].url' canary.yaml |
-            sed -n "s|^$FEEDS/canary/\([^/]*\)/.*|\1|p" | sort -u)
-          grep -qxF -- "$VERSION_NAME" <<< "$listed"
-          aws s3 ls "$bucket/canary/" | sed -n 's|^ *PRE \(.*\)/$|\1|p' | while read -r version; do
-            if ! grep -qxF -- "$version" <<< "$listed"; then
-              aws s3 rm --recursive "$bucket/canary/$version/"
-            fi
-          done
+          git log -1 --format='%s' > notes.md
+          "$(cat publisher)" publish notes.md "${{ github.server_url }}/${{ github.repository }}/commit/$(git rev-parse HEAD)"
 
   linux_repos:
     needs: canary
