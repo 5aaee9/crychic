@@ -4,7 +4,7 @@
   nukeReferences,
   pax-utils,
   patchelf,
-  fetchurl,
+  callPackage,
   runCommand,
   squashfsTools,
   unwrapped,
@@ -12,15 +12,8 @@
 }:
 let
   inherit (unwrapped) appID;
-  arch = unwrapped.stdenv.hostPlatform.parsed.cpu.name;
-  runtime = fetchurl {
-    url = "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-${arch}";
-    hash =
-      {
-        x86_64 = "sha256-L8qLRDySUQ8Ug6iD9gBhrQm0a5eLJjHIB82HOkfsJg0=";
-        aarch64 = "sha256-AMvfz5F8xsD/bTNH1Z4Moff0Wm3xpCig1tinhmTYdEQ=";
-      }
-      .${arch};
+  runtime = callPackage ./pkgs/appimage-type2-runtime/package.nix {
+    arch = unwrapped.stdenv.hostPlatform.parsed.cpu.name;
   };
 in
 runCommand "${unwrapped.releasePrefix}.AppImage"
@@ -112,6 +105,6 @@ runCommand "${unwrapped.releasePrefix}.AppImage"
       --replace-fail '</component>' '<releases><release version="${unwrapped.version}"/></releases></component>'
     mksquashfs AppDir app.squashfs -noappend -all-root -comp gzip -no-progress
     mkdir "$out"
-    cat ${runtime} app.squashfs > "$out/crychic.AppImage"
+    cat ${lib.getExe runtime} app.squashfs > "$out/crychic.AppImage"
     chmod +x "$out/crychic.AppImage"
   ''

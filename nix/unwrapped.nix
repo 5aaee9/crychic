@@ -150,18 +150,8 @@
 
       # The pinned nsgo for the build platform. It depends only on the vendored
       # modules, so every target and source change reuses one build.
-      nsgo = pkgsBuildBuild.stdenvNoCC.mkDerivation {
-        name = "nsgo";
-        nativeBuildInputs = [ pkgsBuildBuild.go_latest ];
-        buildCommand = ''
-          mkdir src && cd src
-          cp ${../go.mod} go.mod
-          cp ${../go.sum} go.sum
-          cp -r ${finalAttrs.goModules} vendor
-          HOME=$TMPDIR GOCACHE=$TMPDIR/go-cache CGO_ENABLED=0 \
-            go build -mod=vendor -trimpath -o $out/bin/nsgo github.com/nsgo-dev/nsgo/cmd/nsgo
-        '';
-        meta.mainProgram = "nsgo";
+      nsgo = pkgsBuildBuild.callPackage ./pkgs/nsgo/package.nix {
+        inherit (finalAttrs) goModules;
       };
 
       metainfoID = "moe.crychic.crychic";

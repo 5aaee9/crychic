@@ -78,7 +78,7 @@
           name = "crychic-go-check";
           nativeBuildInputs = [
             pkgs.golangci-lint
-            (pkgs.callPackage ./nilaway.nix { inherit (config.packages) crychic-unwrapped; })
+            config.packages.nilaway
           ];
           checkCommand = ''
             export GOLANGCI_LINT_CACHE="$TMPDIR/golangci-lint-cache"

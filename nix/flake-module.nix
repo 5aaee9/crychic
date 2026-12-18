@@ -32,6 +32,11 @@
           );
 
       packages = {
+        nsgo = config.packages.crychic-unwrapped.nsgo;
+        nilaway = pkgs.callPackage ./pkgs/nilaway/package.nix {
+          inherit (config.packages.crychic-unwrapped) goModules;
+        };
+        libdmg-hfsplus = pkgs.callPackage ./pkgs/libdmg-hfsplus/package.nix { };
         native-release = pkgs.callPackage ./native-release.nix {
           inherit (config.packages)
             crychic-unwrapped
@@ -76,6 +81,9 @@
                 "aarch64-linux"
               ]
         );
+      }
+      // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+        appimage-type2-runtime = pkgs.callPackage ./pkgs/appimage-type2-runtime/package.nix { };
       }
       // lib.mapAttrs' (crossSystem: lib.nameValuePair "crychic-unwrapped-${crossSystem}") distribution
       // lib.concatMapAttrs (

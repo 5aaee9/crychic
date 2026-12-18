@@ -10,7 +10,7 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
   __structuredAttrs = true;
 
   nativeBuildInputs = [
-    (pkgsBuildBuild.callPackage ./libdmg-hfsplus.nix { })
+    (pkgsBuildBuild.callPackage ./pkgs/libdmg-hfsplus/package.nix { })
     pkgsBuildBuild.hfsprogs
     pkgsBuildBuild.libfaketime
   ];
