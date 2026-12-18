@@ -532,6 +532,7 @@ func (a *App) chatTimeline(
 		return delayedIndicator(owner, func() bool { a.selectedRoom.Get(); return condition() })
 	}
 	showEmpty := roomDelay(cx, a.chatView.IsEmpty)
+	showRestoring := roomDelay(cx, func() bool { return !a.chatView.IsRestoredSig() && !a.chatView.IsEmpty() })
 	var timelineH core.Points
 	return core.View{
 		OnLayout: func(b core.Bounds) { timelineH = b.Size.Height },
@@ -593,6 +594,30 @@ func (a *App) chatTimeline(
 						When: func() bool { return !a.isSelectedRoomPreview() && showEmpty() },
 						Then: func(emptyCx *core.Scope) core.Node {
 							return a.adwStatusPageFunc(emptyCx, lucide.MessageCircle, func() string { return locales.ChatNoMessagesTitle(emptyCx) }, func() string { return locales.ChatNoMessagesDesc(emptyCx) })
+						},
+					},
+					core.Show{
+						When: showRestoring,
+						Then: func(*core.Scope) core.Node {
+							return core.View{
+								PointerEvents: core.PointerEventsNone,
+								Style: core.Style{
+									Position:       core.Absolute,
+									Top:            core.Pt(0),
+									Right:          core.Pt(0),
+									Bottom:         core.Pt(0),
+									Left:           core.Pt(0),
+									AlignItems:     core.AlignCenter,
+									JustifyContent: core.JustifyCenter,
+								},
+								Children: []core.Node{
+									nsui.Spinner{
+										Size:      22,
+										LineWidth: 2.2,
+										Tint:      func() core.Color { return a.roles().TextMuted },
+									},
+								},
+							}
 						},
 					},
 					// Content wrapper with MinHeight = totalH (no bottomSpacer!)

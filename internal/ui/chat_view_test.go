@@ -1676,3 +1676,89 @@ func TestChatViewRoomSwitchCachesMeasuredHeightsAndCJKWeights(t *testing.T) {
 			l.estimateChatRowHeight(cjkRow), l.estimateChatRowHeight(asciiRow))
 	}
 }
+
+func TestChatViewOutOfWindowAnchorUsesContextFocusAndHidesScrollbar(t *testing.T) {
+	t0 := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
+	rid := id.RoomID("!anchorctx:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "AnchorCtx"}
+		for i := range 25 {
+			s.Timelines[rid] = append(s.Timelines[rid], &state.Message{
+				EventID:    id.EventID(fmt.Sprintf("$live%d", i)),
+				RoomID:     rid,
+				Sender:     "@bob:example.org",
+				SenderName: "Bob",
+				Timestamp:  t0.Add(time.Hour + time.Duration(i)*time.Minute),
+				Body:       fmt.Sprintf("live %d", i),
+			})
+		}
+		s.ReadPositions[rid] = state.ReadPosition{
+			EventID:            "$old10",
+			Timestamp:          t0.Add(10 * time.Minute),
+			ScrollAnchorID:     "$old10",
+			ScrollAnchorOffset: 14,
+		}
+		s.TimelineRev[rid] = 1
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	release := make(chan struct{})
+	var requested id.EventID
+	a.chatView.focusReadMarkerFn = func(_ context.Context, roomID id.RoomID, target id.EventID) (id.EventID, bool) {
+		requested = target
+		<-release
+		var msgs []*state.Message
+		for i := range 30 {
+			msgs = append(msgs, &state.Message{
+				EventID:    id.EventID(fmt.Sprintf("$old%d", i)),
+				RoomID:     roomID,
+				Sender:     "@alice:example.org",
+				SenderName: "Alice",
+				Timestamp:  t0.Add(time.Duration(i) * time.Minute),
+				Body:       fmt.Sprintf("old %d", i),
+			})
+		}
+		st.WithLock(func(s *state.Store) {
+			s.SetFocusedTimelineLocked(roomID, &state.FocusedTimeline{
+				TargetEventID: target,
+				Messages:      msgs,
+				HistoryStart:  state.HistoryReached,
+				HistoryEnd:    state.HistoryMore,
+			})
+		})
+		a.NotifyStateChanged()
+		return target, true
+	}
+
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+	app.Advance(0)
+
+	// While waiting for /context, totalHSig must stay 0 (no crawling scrollbar) and restoredSig false.
+	if a.chatView.IsRestoredSig() {
+		t.Fatal("expected IsRestoredSig() == false while anchor /context is loading")
+	}
+	if got := a.chatView.totalHSig.GetUntracked(); got != 0 {
+		t.Fatalf("totalHSig = %.1f while restoring, want 0", got)
+	}
+
+	close(release)
+	waitRestored(t, app, a.chatView)
+
+	if requested != "$old10" {
+		t.Fatalf("context focus requested %q, want $old10", requested)
+	}
+	if !a.chatView.IsRestoredSig() || !a.chatView.IsFocused() {
+		t.Fatalf("expected restored focused timeline, restored=%v focused=%v", a.chatView.IsRestoredSig(), a.chatView.IsFocused())
+	}
+	if got := a.highlightedEvent.Get(); got != "" {
+		t.Fatalf("saved anchor restore should not highlight %q like a jump", got)
+	}
+	if _, evID, off, ok := a.chatView.TopPosition(); !ok || evID != "$old10" || math.Abs(float64(off-14)) > 2 {
+		t.Fatalf("restored top position = (%q, %.1f, ok=%v), want ($old10, 14, true)", evID, off, ok)
+	}
+}
