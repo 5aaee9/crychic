@@ -26,8 +26,10 @@ func legacyAccountPrefsFixture() Preferences {
 }
 
 func mutateAccountCollections(p AccountPreferences) {
-	p.CollapsedSubSpaces[0] = ""
-	p.CollapsedTags[0] = ""
+	sec := p.SpaceSections["space"]
+	sec.CollapsedSubSpaces[0] = ""
+	sec.CollapsedTags[0] = ""
+	delete(p.SpaceSections, "space")
 	p.HiddenStickerPacks[0].RoomID = ""
 	p.RecentStickers[0].URL = ""
 	p.RecentInlineEmoji[0].URL = ""
@@ -63,8 +65,13 @@ func TestExtractAccountPreferences(t *testing.T) {
 	got := ExtractAccountPreferences(legacy)
 	want := AccountPreferences{
 		LastSpace: "space", HomeHideSpaceRooms: true, RoomSort: RoomSortSpace, RoomFilter: RoomFilter{Kind: RoomKindGroup},
-		RoomsCollapsed: true, LowPriorityCollapsed: true, LeftRoomsExpanded: true, NotJoinedExpanded: true,
-		CollapsedSubSpaces: []string{"sub"}, CollapsedTags: []string{"tag"}, LastStickerPack: "pack", LastInlinePack: "inline",
+		SpaceSections: map[string]SpaceSectionPrefs{
+			"space": {
+				RoomsCollapsed: true, LowPriorityCollapsed: true, LeftRoomsExpanded: true, NotJoinedExpanded: true,
+				CollapsedSubSpaces: []string{"sub"}, CollapsedTags: []string{"tag"},
+			},
+		},
+		LastStickerPack: "pack", LastInlinePack: "inline",
 		HiddenStickerPacks: []HiddenStickerPack{{RoomID: "hidden"}}, RecentStickers: []RecentCustomItem{{URL: "sticker"}}, RecentInlineEmoji: []RecentCustomItem{{URL: "emoji"}}, RecentReactions: []string{"yes"},
 		DirectoryServers: []string{"server"}, LastDirectoryServer: "server",
 		Notifications: NotificationPrefs{Sound: true, Rooms: map[string]RoomNotifyOverride{"room": RoomNotifyOff}},

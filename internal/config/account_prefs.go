@@ -48,18 +48,34 @@ func (p DirectCallPrefs) AllowsRoom(isDM bool) bool {
 	}
 }
 
+// SpaceSectionPrefs holds the sidebar group collapse/expand state for one space.
+type SpaceSectionPrefs struct {
+	RoomsCollapsed       bool     `json:"rooms_collapsed,omitzero"`
+	LowPriorityCollapsed bool     `json:"low_priority_collapsed,omitzero"`
+	LeftRoomsExpanded    bool     `json:"left_rooms_expanded,omitzero"`
+	NotJoinedExpanded    bool     `json:"not_joined_expanded,omitzero"`
+	CollapsedSubSpaces   []string `json:"collapsed_sub_spaces,omitempty"`
+	CollapsedTags        []string `json:"collapsed_tags,omitempty"`
+}
+
+func (s SpaceSectionPrefs) IsZero() bool {
+	return !s.RoomsCollapsed && !s.LowPriorityCollapsed && !s.LeftRoomsExpanded &&
+		!s.NotJoinedExpanded && len(s.CollapsedSubSpaces) == 0 && len(s.CollapsedTags) == 0
+}
+
+func (s SpaceSectionPrefs) Clone() SpaceSectionPrefs {
+	s.CollapsedSubSpaces = slices.Clone(s.CollapsedSubSpaces)
+	s.CollapsedTags = slices.Clone(s.CollapsedTags)
+	return s
+}
+
 type AccountPreferences struct {
 	LastSpace                    string                          `json:"last_space,omitempty"`
 	HomeHideSpaceRooms           bool                            `json:"home_hide_space_rooms,omitzero"`
 	RoomSort                     RoomSort                        `json:"room_sort,omitempty"`
 	RoomFilter                   RoomFilter                      `json:"room_filter,omitzero"`
 	RoomFilterOrder              []string                        `json:"room_filter_order,omitempty"`
-	RoomsCollapsed               bool                            `json:"rooms_collapsed,omitzero"`
-	LowPriorityCollapsed         bool                            `json:"low_priority_collapsed,omitzero"`
-	LeftRoomsExpanded            bool                            `json:"left_rooms_expanded,omitzero"`
-	NotJoinedExpanded            bool                            `json:"not_joined_expanded,omitzero"`
-	CollapsedSubSpaces           []string                        `json:"collapsed_sub_spaces,omitempty"`
-	CollapsedTags                []string                        `json:"collapsed_tags,omitempty"`
+	SpaceSections                map[string]SpaceSectionPrefs    `json:"space_sections,omitempty"`
 	LastStickerPack              string                          `json:"last_sticker_pack,omitempty"`
 	LastInlinePack               string                          `json:"last_inline_pack,omitempty"`
 	HiddenStickerPacks           []HiddenStickerPack             `json:"hidden_sticker_packs,omitempty"`
@@ -84,10 +100,43 @@ func DefaultAccountPreferences() AccountPreferences {
 	return AccountPreferences{Notifications: NotificationPrefs{Enabled: true, ShowContent: true, Sound: true}, AutoAwayMinutes: 5, PresenceMode: PresenceAutomatic}
 }
 
+func (p AccountPreferences) SpaceSection(spaceID string) SpaceSectionPrefs {
+	if spaceID == "" || len(p.SpaceSections) == 0 {
+		return SpaceSectionPrefs{}
+	}
+	return p.SpaceSections[spaceID]
+}
+
+func (p *AccountPreferences) UpdateSpaceSection(spaceID string, fn func(*SpaceSectionPrefs)) {
+	if spaceID == "" || fn == nil {
+		return
+	}
+	cur := p.SpaceSection(spaceID).Clone()
+	fn(&cur)
+	if cur.IsZero() {
+		delete(p.SpaceSections, spaceID)
+		if len(p.SpaceSections) == 0 {
+			p.SpaceSections = nil
+		}
+		return
+	}
+	if p.SpaceSections == nil {
+		p.SpaceSections = make(map[string]SpaceSectionPrefs)
+	}
+	p.SpaceSections[spaceID] = cur
+}
+
 func (p AccountPreferences) Clone() AccountPreferences {
 	p.RoomFilterOrder = slices.Clone(p.RoomFilterOrder)
-	p.CollapsedSubSpaces = slices.Clone(p.CollapsedSubSpaces)
-	p.CollapsedTags = slices.Clone(p.CollapsedTags)
+	if len(p.SpaceSections) > 0 {
+		cloned := make(map[string]SpaceSectionPrefs, len(p.SpaceSections))
+		for k, v := range p.SpaceSections {
+			cloned[k] = v.Clone()
+		}
+		p.SpaceSections = cloned
+	} else {
+		p.SpaceSections = nil
+	}
 	p.HiddenStickerPacks = slices.Clone(p.HiddenStickerPacks)
 	p.RecentStickers = slices.Clone(p.RecentStickers)
 	p.RecentInlineEmoji = slices.Clone(p.RecentInlineEmoji)
@@ -124,12 +173,6 @@ func ExtractAccountPreferences(legacy Preferences) AccountPreferences {
 		HomeHideSpaceRooms:           legacy.HomeHideSpaceRooms,
 		RoomSort:                     legacy.RoomSort,
 		RoomFilter:                   legacy.RoomFilter,
-		RoomsCollapsed:               legacy.RoomsCollapsed,
-		LowPriorityCollapsed:         legacy.LowPriorityCollapsed,
-		LeftRoomsExpanded:            legacy.LeftRoomsExpanded,
-		NotJoinedExpanded:            legacy.NotJoinedExpanded,
-		CollapsedSubSpaces:           legacy.CollapsedSubSpaces,
-		CollapsedTags:                legacy.CollapsedTags,
 		LastStickerPack:              legacy.LastStickerPack,
 		LastInlinePack:               legacy.LastInlinePack,
 		HiddenStickerPacks:           legacy.HiddenStickerPacks,
@@ -148,6 +191,20 @@ func ExtractAccountPreferences(legacy Preferences) AccountPreferences {
 		URLPreviewsInEncrypted:       legacy.URLPreviewsInEncrypted,
 		NeverSendToUnverifiedDevices: legacy.NeverSendToUnverifiedDevices,
 	}.Clone()
+	if legacySec := (SpaceSectionPrefs{
+		RoomsCollapsed:       legacy.RoomsCollapsed,
+		LowPriorityCollapsed: legacy.LowPriorityCollapsed,
+		LeftRoomsExpanded:    legacy.LeftRoomsExpanded,
+		NotJoinedExpanded:    legacy.NotJoinedExpanded,
+		CollapsedSubSpaces:   slices.Clone(legacy.CollapsedSubSpaces),
+		CollapsedTags:        slices.Clone(legacy.CollapsedTags),
+	}); !legacySec.IsZero() {
+		targetSpace := legacy.LastSpace
+		if targetSpace == "" {
+			targetSpace = "__crychic_home__"
+		}
+		p.SpaceSections = map[string]SpaceSectionPrefs{targetSpace: legacySec}
+	}
 	p.normalizeLoaded()
 	return p
 }

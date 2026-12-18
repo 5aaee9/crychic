@@ -99,13 +99,13 @@ func TestSidebarGroupsRoomsBySubSpace(t *testing.T) {
 	if len(app.Query("text:Quest Board")) != 0 || len(app.Query("text:Vault Chat")) != 0 {
 		t.Fatal("expected the sub-space group rows hidden when collapsed")
 	}
-	if got := a.accountPrefs().Get().CollapsedSubSpaces; !slices.Equal(got, []string{string(guild)}) {
+	if got := a.accountPrefs().Get().SpaceSection(string(parent)).CollapsedSubSpaces; !slices.Equal(got, []string{string(guild)}) {
 		t.Fatalf("CollapsedSubSpaces = %v, want [%s]", got, guild)
 	}
 
 	app.Press("text:Guild Hall")
 	app.Advance(0)
-	if got := a.accountPrefs().Get().CollapsedSubSpaces; len(app.Query("text:Quest Board")) != 1 || len(got) != 0 {
+	if got := a.accountPrefs().Get().SpaceSection(string(parent)).CollapsedSubSpaces; len(app.Query("text:Quest Board")) != 1 || len(got) != 0 {
 		t.Fatalf("expected the group expanded again, prefs = %v", got)
 	}
 
@@ -231,8 +231,8 @@ func TestSidebarUnjoinedSpaceRooms(t *testing.T) {
 	app.Press("text:Not Joined")
 	app.Advance(0)
 	app.Find("text:Off-Topic")
-	if !a.accountPrefs().Get().NotJoinedExpanded {
-		t.Fatal("expected the unfolded Not Joined section saved")
+	if !a.accountPrefs().Get().SpaceSection(string(spaceID)).NotJoinedExpanded {
+		t.Fatal("expected the unfolded Not Joined section saved for space")
 	}
 	app.Press("text:Not Joined")
 	app.Advance(0)
@@ -436,9 +436,85 @@ func TestSidebarUserTagSection(t *testing.T) {
 	if app.Exists("text:Desk") {
 		t.Fatal("collapsed tag section still lists its rooms")
 	}
-	if got := a.accountPrefs().Get().CollapsedTags; !slices.Equal(got, []string{"u.work"}) {
+	if got := a.accountPrefs().Get().SpaceSection(string(state.SpaceIDHome)).CollapsedTags; !slices.Equal(got, []string{"u.work"}) {
 		t.Fatalf("CollapsedTags = %v", got)
 	}
+}
+
+func TestSidebarSectionCollapseScopedPerSpace(t *testing.T) {
+	const (
+		spaceA   = id.RoomID("!spaceA:example.org")
+		spaceB   = id.RoomID("!spaceB:example.org")
+		roomA    = id.RoomID("!roomA:example.org")
+		roomB    = id.RoomID("!roomB:example.org")
+		lowA     = id.RoomID("!lowA:example.org")
+		lowB     = id.RoomID("!lowB:example.org")
+		unjoinA  = id.RoomID("!unjoinA:example.org")
+		unjoinB  = id.RoomID("!unjoinB:example.org")
+		tagRoomA = id.RoomID("!tagA:example.org")
+		tagRoomB = id.RoomID("!tagB:example.org")
+	)
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[spaceA] = &state.Room{ID: spaceA, Name: "Alpha", IsSpace: true}
+		s.Rooms[spaceB] = &state.Room{ID: spaceB, Name: "Beta", IsSpace: true}
+		s.Rooms[roomA] = &state.Room{ID: roomA, Name: "Alpha Chat"}
+		s.Rooms[roomB] = &state.Room{ID: roomB, Name: "Beta Chat"}
+		s.Rooms[lowA] = &state.Room{ID: lowA, Name: "Alpha Quiet", Tags: event.Tags{event.RoomTagLowPriority: {}}}
+		s.Rooms[lowB] = &state.Room{ID: lowB, Name: "Beta Quiet", Tags: event.Tags{event.RoomTagLowPriority: {}}}
+		s.Rooms[tagRoomA] = &state.Room{ID: tagRoomA, Name: "Alpha Work", Tags: event.Tags{"u.work": {}}}
+		s.Rooms[tagRoomB] = &state.Room{ID: tagRoomB, Name: "Beta Work", Tags: event.Tags{"u.work": {}}}
+		s.SpaceEdges[spaceA] = []id.RoomID{roomA, lowA, tagRoomA}
+		s.SpaceEdges[spaceB] = []id.RoomID{roomB, lowB, tagRoomB}
+		s.SpaceHierarchy[spaceA] = []state.SpaceChildRoom{{ID: unjoinA, Name: "Alpha Unjoined"}}
+		s.SpaceHierarchy[spaceB] = []state.SpaceChildRoom{{ID: unjoinB, Name: "Beta Unjoined"}}
+		s.RebuildSpacesLocked()
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 700))
+
+	// In Space A: collapse Rooms, Low Priority, and tag "work"; expand Not Joined.
+	a.selectSpace(spaceA)
+	app.Advance(0)
+	app.Find("text:Alpha Chat")
+	app.Find("text:Alpha Quiet")
+	app.Find("text:Alpha Work")
+	if app.Exists("text:Alpha Unjoined") {
+		t.Fatal("Not Joined should start collapsed in Space A")
+	}
+
+	app.Press("text:Rooms")
+	app.Press("text:Low Priority")
+	app.Press("text:work")
+	app.Press("text:Not Joined")
+	app.Advance(0)
+
+	if app.Exists("text:Alpha Chat") || app.Exists("text:Alpha Quiet") || app.Exists("text:Alpha Work") {
+		t.Fatal("expected Rooms, Low Priority, and work tag collapsed in Space A")
+	}
+	app.Find("text:Alpha Unjoined")
+
+	// Switch to Space B: every section must still have its independent default state.
+	a.selectSpace(spaceB)
+	app.Advance(0)
+	app.Find("text:Beta Chat")
+	app.Find("text:Beta Quiet")
+	app.Find("text:Beta Work")
+	if app.Exists("text:Beta Unjoined") {
+		t.Fatal("expanding Not Joined in Space A must not expand Not Joined in Space B")
+	}
+
+	// Switch back to Space A: Space A's saved collapse/expand state must persist.
+	a.selectSpace(spaceA)
+	app.Advance(0)
+	if app.Exists("text:Alpha Chat") || app.Exists("text:Alpha Quiet") || app.Exists("text:Alpha Work") {
+		t.Fatal("Space A collapsed sections should remain collapsed on return")
+	}
+	app.Find("text:Alpha Unjoined")
 }
 
 func TestLeaveOpenRoom(t *testing.T) {

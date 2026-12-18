@@ -647,46 +647,59 @@ func (a *App) reorderTopLevelSpaceThen(spaceID id.RoomID, toIndex int, done func
 	}()
 }
 
-// setSubSpaceCollapsed collapses or expands a sub-space group in the room
-// sidebar and remembers the choice across restarts.
-func (a *App) setSubSpaceCollapsed(spaceID id.RoomID, collapsed bool) {
-	list := slices.DeleteFunc(slices.Clone(a.collapsedSubSpaces.Get()), func(s string) bool { return s == string(spaceID) })
-	if collapsed {
-		list = append(list, string(spaceID))
-		slices.Sort(list)
+func (a *App) updateSelectedSpaceSection(fn func(*config.SpaceSectionPrefs)) {
+	if a.selectedSpace == nil {
+		return
+	}
+	sid := string(a.selectedSpace.GetUntracked())
+	if sid == "" {
+		return
 	}
 	a.saveAccountPrefs(func(p *config.AccountPreferences) {
-		p.CollapsedSubSpaces = slices.Clone(list)
+		p.UpdateSpaceSection(sid, fn)
 	})
 }
 
-// setTagCollapsed collapses or expands a user tag section in the room sidebar
-// and remembers the choice across restarts.
+// setSubSpaceCollapsed collapses or expands a sub-space group in the active
+// space's sidebar and remembers the choice across restarts.
+func (a *App) setSubSpaceCollapsed(spaceID id.RoomID, collapsed bool) {
+	a.updateSelectedSpaceSection(func(sec *config.SpaceSectionPrefs) {
+		list := slices.DeleteFunc(slices.Clone(sec.CollapsedSubSpaces), func(s string) bool { return s == string(spaceID) })
+		if collapsed {
+			list = append(list, string(spaceID))
+			slices.Sort(list)
+		}
+		sec.CollapsedSubSpaces = list
+	})
+}
+
+// setTagCollapsed collapses or expands a user tag section in the active space's
+// sidebar and remembers the choice across restarts.
 func (a *App) setTagCollapsed(tag event.RoomTag, collapsed bool) {
-	list := slices.DeleteFunc(slices.Clone(a.collapsedTags.Get()), func(s string) bool { return s == string(tag) })
-	if collapsed {
-		list = append(list, string(tag))
-		slices.Sort(list)
-	}
-	a.saveAccountPrefs(func(p *config.AccountPreferences) {
-		p.CollapsedTags = slices.Clone(list)
+	a.updateSelectedSpaceSection(func(sec *config.SpaceSectionPrefs) {
+		list := slices.DeleteFunc(slices.Clone(sec.CollapsedTags), func(s string) bool { return s == string(tag) })
+		if collapsed {
+			list = append(list, string(tag))
+			slices.Sort(list)
+		}
+		sec.CollapsedTags = list
 	})
 }
 
 func (a *App) setRoomsCollapsed(c bool) {
-	a.saveAccountPrefs(func(p *config.AccountPreferences) { p.RoomsCollapsed = c })
+	a.updateSelectedSpaceSection(func(sec *config.SpaceSectionPrefs) { sec.RoomsCollapsed = c })
 }
 
 func (a *App) setLowPriorityCollapsed(c bool) {
-	a.saveAccountPrefs(func(p *config.AccountPreferences) { p.LowPriorityCollapsed = c })
+	a.updateSelectedSpaceSection(func(sec *config.SpaceSectionPrefs) { sec.LowPriorityCollapsed = c })
 }
 
 func (a *App) setNotJoinedCollapsed(c bool) {
-	a.saveAccountPrefs(func(p *config.AccountPreferences) { p.NotJoinedExpanded = !c })
+	a.updateSelectedSpaceSection(func(sec *config.SpaceSectionPrefs) { sec.NotJoinedExpanded = !c })
 }
 
 func (a *App) setLeftRoomsCollapsed(c bool) {
-	a.saveAccountPrefs(func(p *config.AccountPreferences) { p.LeftRoomsExpanded = !c })
+	a.updateSelectedSpaceSection(func(sec *config.SpaceSectionPrefs) { sec.LeftRoomsExpanded = !c })
 }
 
 func (a *App) isLeftRoom(roomID id.RoomID) bool {

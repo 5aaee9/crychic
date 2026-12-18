@@ -253,12 +253,19 @@ func (a *App) initAccountPrefs(cx *core.Scope) {
 	a.roomFilter = core.NewMemo(cx, func() config.RoomFilter { return a.accountSnapshot.Get().RoomFilter })
 	a.roomFilterOrder = core.NewMemoFunc(cx, func() []string { return a.accountSnapshot.Get().RoomFilterOrder }, slices.Equal)
 	a.roomSort = core.NewMemo(cx, func() config.RoomSort { return a.accountSnapshot.Get().RoomSort })
-	a.roomCollapsed = core.NewMemo(cx, func() bool { return a.accountSnapshot.Get().RoomsCollapsed })
-	a.unjoinedCollapsed = core.NewMemo(cx, func() bool { return !a.accountSnapshot.Get().NotJoinedExpanded })
-	a.lowPrioCollapsed = core.NewMemo(cx, func() bool { return a.accountSnapshot.Get().LowPriorityCollapsed })
-	a.leftRoomsCollapsed = core.NewMemo(cx, func() bool { return !a.accountSnapshot.Get().LeftRoomsExpanded })
-	a.collapsedSubSpaces = core.NewMemoFunc(cx, func() []string { return a.accountSnapshot.Get().CollapsedSubSpaces }, slices.Equal[[]string])
-	a.collapsedTags = core.NewMemoFunc(cx, func() []string { return a.accountSnapshot.Get().CollapsedTags }, slices.Equal[[]string])
+	spaceSection := func() config.SpaceSectionPrefs {
+		var sid id.RoomID
+		if a.selectedSpace != nil {
+			sid = a.selectedSpace.Get()
+		}
+		return a.accountSnapshot.Get().SpaceSection(string(sid))
+	}
+	a.roomCollapsed = core.NewMemo(cx, func() bool { return spaceSection().RoomsCollapsed })
+	a.unjoinedCollapsed = core.NewMemo(cx, func() bool { return !spaceSection().NotJoinedExpanded })
+	a.lowPrioCollapsed = core.NewMemo(cx, func() bool { return spaceSection().LowPriorityCollapsed })
+	a.leftRoomsCollapsed = core.NewMemo(cx, func() bool { return !spaceSection().LeftRoomsExpanded })
+	a.collapsedSubSpaces = core.NewMemoFunc(cx, func() []string { return spaceSection().CollapsedSubSpaces }, slices.Equal[[]string])
+	a.collapsedTags = core.NewMemoFunc(cx, func() []string { return spaceSection().CollapsedTags }, slices.Equal[[]string])
 }
 
 func (a *App) subscribeAccountPrefs() {
