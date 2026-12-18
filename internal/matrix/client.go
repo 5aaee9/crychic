@@ -339,14 +339,14 @@ func (s *Service) openClient(ctx context.Context, secrets secretstore.Store) err
 	for _, c := range s.media.clients() {
 		s.net.meterClient(c)
 	}
-	if err := s.client.DB.Upgrade(ctx); err != nil {
+	if err := s.client.UpgradeDatabases(ctx); err != nil {
 		_ = sqlDB.Close()
 		s.sqlDB = nil
-		return fmt.Errorf("upgrade client db: %w", err)
+		return err
 	}
 	protection := LocalCredentialProtectionDisabled
 	if secure {
-		if err := s.client.DB.Account.EncryptTokens(ctx, pickleKey); err != nil {
+		if err := s.client.EncryptAccountTokens(ctx, pickleKey); err != nil {
 			_ = sqlDB.Close()
 			s.sqlDB = nil
 			return fmt.Errorf("protect account tokens: %w", err)

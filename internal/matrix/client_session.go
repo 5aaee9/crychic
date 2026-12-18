@@ -146,26 +146,22 @@ func (s *Service) migrateSlidingCursors(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if a := s.client.Account; a != nil && a.SlidingPos == "" && a.SlidingToDeviceSince == "" {
+	if s.client.Account != nil {
 		var cursors slidingsync.Cursors
 		if err := json.Unmarshal(data, &cursors); err != nil {
 			return err
 		}
-		if err := s.client.DB.Account.PutSlidingCursors(ctx, a.UserID, cursors.Pos, cursors.ToDeviceSince); err != nil {
+		if err := s.client.RestoreSlidingCursors(ctx, cursors.Pos, cursors.ToDeviceSince); err != nil {
 			return err
 		}
-		a.SlidingPos, a.SlidingToDeviceSince = cursors.Pos, cursors.ToDeviceSince
 	}
 	return os.Remove(path)
 }
 
 // LoadLocal restores the local session before the startup page opens the workspace.
 func (s *Service) LoadLocal(ctx context.Context) error {
-	if err := s.client.DB.Upgrade(ctx); err != nil {
-		return fmt.Errorf("upgrade client db: %w", err)
-	}
-	if err := s.client.CryptoStore.DB.Upgrade(ctx); err != nil {
-		return fmt.Errorf("upgrade crypto db: %w", err)
+	if err := s.client.UpgradeDatabases(ctx); err != nil {
+		return err
 	}
 
 	userID, err := s.client.DB.Account.GetFirstUserID(ctx)

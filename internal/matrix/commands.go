@@ -502,10 +502,7 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 		})
 	case "discardsession":
 		return prepared(func(ctx context.Context) (CommandResult, error) {
-			if s.client.CryptoStore == nil {
-				return CommandResult{}, ErrCryptoStoreUnavailable
-			}
-			if err := s.client.CryptoStore.RemoveOutboundGroupSession(ctx, roomID); err != nil {
+			if err := s.client.DiscardOutboundGroupSession(ctx, roomID); err != nil {
 				return CommandResult{}, err
 			}
 			return CommandResult{FeedbackKind: CmdFeedbackOutboundSessionReset}, nil

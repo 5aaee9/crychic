@@ -567,14 +567,12 @@ func (s *Service) startVerifiedSession(ctx context.Context) error {
 // discardUnverifiedSyncToken forces the next sync to be a full one. A token
 // saved while unverified comes from a sync without rooms.
 func (s *Service) discardUnverifiedSyncToken(ctx context.Context) error {
-	acc := s.client.Account
-	if acc == nil || acc.NextBatch == "" || s.client.VerificationState.IsVerified || s.client.IsSyncing() {
-		return nil
-	}
-	s.log.Info().Msg("Discarding sync token saved while unverified")
-	if err := s.client.DB.Account.PutNextBatch(ctx, acc.UserID, ""); err != nil {
+	cleared, err := s.client.ClearUnverifiedNextBatch(ctx)
+	if err != nil {
 		return fmt.Errorf("clear sync token: %w", err)
 	}
-	acc.NextBatch = ""
+	if cleared {
+		s.log.Info().Msg("Discarding sync token saved while unverified")
+	}
 	return nil
 }

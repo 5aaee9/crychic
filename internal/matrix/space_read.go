@@ -10,8 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"go.mau.fi/util/jsontime"
-	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -289,32 +287,20 @@ func (s *Service) latestRoomEvent(ctx context.Context, roomID id.RoomID) (roomRe
 // remains unread.
 func (s *Service) sendRoomRead(ctx context.Context, target roomReadTarget) roomReadOutcome {
 	typ := s.readReceiptType()
-	out := roomReadOutcome{receiptType: typ, receiptOK: true, markedUnreadOK: true}
-	if target.event.id != "" {
-		content := &mautrix.ReqSetReadMarkers{FullyRead: target.event.id}
-		switch typ {
-		case event.ReceiptTypeReadPrivate:
-			content.ReadPrivate = target.event.id
-		default:
-			content.Read = target.event.id
-		}
-		if err := s.client.Client.SetReadMarkers(ctx, target.roomID, content); err != nil {
+	receiptOK, markedUnreadOK, err := s.client.MarkRoomReadState(ctx, target.roomID, target.event.id, typ, target.markedUnread)
+	if err != nil {
+		if !receiptOK {
 			s.log.Warn().Err(err).Stringer("room_id", target.roomID).Msg("Failed to mark a room read")
-			out.receiptOK = false
-			out.markedUnreadOK = false
-			out.err = err
-			return out
-		}
-	}
-	if target.markedUnread {
-		if err := s.client.Client.SetRoomAccountData(ctx, target.roomID,
-			event.AccountDataMarkedUnread.Type, &event.MarkedUnreadEventContent{Unread: false}); err != nil {
+		} else {
 			s.log.Warn().Err(err).Stringer("room_id", target.roomID).Msg("Failed to clear the marked-unread flag")
-			out.markedUnreadOK = false
-			out.err = err
 		}
 	}
-	return out
+	return roomReadOutcome{
+		receiptType:    typ,
+		receiptOK:      receiptOK,
+		markedUnreadOK: markedUnreadOK,
+		err:            err,
+	}
 }
 
 // recordLocalRoomReceipt records our outgoing read receipt in the local
@@ -322,32 +308,8 @@ func (s *Service) sendRoomRead(ctx context.Context, target roomReadTarget) roomR
 // server just accepted. A receipt that would move an existing local read
 // position backward is not written.
 func (s *Service) recordLocalRoomReceipt(ctx context.Context, target roomReadTarget, typ event.ReceiptType) error {
-	self := s.selfUserID()
-	if self == "" {
-		return errors.New("no signed-in user")
-	}
-	var existingRow int64
-	err := s.sqlDB.QueryRowContext(ctx, `SELECT COALESCE(MAX(t.rowid), 0)
-		FROM receipt rc
-		LEFT JOIN event e ON e.room_id = rc.room_id AND e.event_id = rc.event_id
-		LEFT JOIN timeline t ON t.room_id = rc.room_id AND t.event_rowid = e.rowid
-		WHERE rc.room_id = ? AND rc.user_id = ? AND rc.thread_id = ''
-			AND rc.receipt_type IN (?, ?)`,
-		target.roomID, self, event.ReceiptTypeRead, event.ReceiptTypeReadPrivate).Scan(&existingRow)
-	if err != nil {
+	if err := s.client.RecordLocalReceipt(ctx, target.roomID, s.selfUserID(), target.event.id, target.event.row, typ); err != nil {
 		return err
-	}
-	if existingRow <= int64(target.event.row) {
-		rec := &database.Receipt{
-			RoomID:      target.roomID,
-			UserID:      self,
-			ReceiptType: typ,
-			EventID:     target.event.id,
-			Timestamp:   jsontime.UnixMilliNow(),
-		}
-		if err := s.client.DB.Receipt.Put(ctx, rec); err != nil {
-			return err
-		}
 	}
 
 	var (

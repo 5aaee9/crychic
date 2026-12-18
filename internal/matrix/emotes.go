@@ -16,6 +16,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/msc"
 	"crychic/internal/state"
 )
@@ -224,8 +225,8 @@ func (s *Service) SubscribeToRoomPack(ctx context.Context, ref ImageSourcePackRe
 		_, joined = st.Rooms[ref.RoomID]
 	})
 	if !joined {
-		req := &mautrix.ReqJoinRoom{Via: ref.Via}
-		if _, err := s.client.Client.JoinRoom(ctx, string(ref.RoomID), req); err != nil {
+		req := &jsoncmd.JoinRoomParams{RoomIDOrAlias: string(ref.RoomID), Via: ref.Via}
+		if _, err := s.client.API.JoinRoom(ctx, req); err != nil {
 			return fmt.Errorf("join pack room: %w", err)
 		}
 	}

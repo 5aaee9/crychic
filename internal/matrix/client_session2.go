@@ -83,9 +83,6 @@ func (s *Service) Logout(ctx context.Context) error {
 	if err := s.openClient(ctx, s.secrets); err != nil {
 		s.log.Error().Err(err).Msg("Failed to reinitialize matrix client after logout")
 	} else {
-		if err := s.client.CryptoStore.DB.Upgrade(ctx); err != nil {
-			s.log.Error().Err(err).Msg("Failed to upgrade fresh crypto db after logout")
-		}
 		if err := s.client.Start(ctx); err != nil {
 			s.log.Error().Err(err).Msg("Failed to start fresh client after logout")
 		}

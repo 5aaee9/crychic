@@ -1,0 +1,190 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package hicli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"go.mau.fi/util/jsontime"
+	"maunium.net/go/mautrix"
+	"maunium.net/go/mautrix/event"
+	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/hicli/database"
+)
+
+// ErrCryptoStoreUnavailable means the crypto store is not initialized.
+var ErrCryptoStoreUnavailable = errors.New("encryption store unavailable")
+
+// UpgradeDatabases upgrades both the client event database and crypto database.
+func (h *HiClient) UpgradeDatabases(ctx context.Context) error {
+	if h.DB != nil {
+		if err := h.DB.Upgrade(ctx); err != nil {
+			return fmt.Errorf("upgrade client db: %w", err)
+		}
+	}
+	if h.CryptoStore != nil && h.CryptoStore.DB != nil {
+		if err := h.CryptoStore.DB.Upgrade(ctx); err != nil {
+			return fmt.Errorf("upgrade crypto db: %w", err)
+		}
+	}
+	return nil
+}
+
+// EncryptAccountTokens encrypts stored account access and refresh tokens with key.
+func (h *HiClient) EncryptAccountTokens(ctx context.Context, key []byte) error {
+	if h.DB == nil {
+		return errors.New("client database unavailable")
+	}
+	return h.DB.Account.EncryptTokens(ctx, key)
+}
+
+// RestoreSlidingCursors persists migrated sliding sync cursors when the stored
+// account does not have any yet, keeping h.Account in sync with the database.
+func (h *HiClient) RestoreSlidingCursors(ctx context.Context, pos, toDeviceSince string) error {
+	a := h.Account
+	if a == nil || a.SlidingPos != "" || a.SlidingToDeviceSince != "" {
+		return nil
+	}
+	if err := h.DB.Account.PutSlidingCursors(ctx, a.UserID, pos, toDeviceSince); err != nil {
+		return err
+	}
+	a.SlidingPos, a.SlidingToDeviceSince = pos, toDeviceSince
+	return nil
+}
+
+// ClearUnverifiedNextBatch discards a stored v3 sync token saved while the
+// device is still unverified and not actively syncing.
+func (h *HiClient) ClearUnverifiedNextBatch(ctx context.Context) (bool, error) {
+	acc := h.Account
+	if acc == nil || acc.NextBatch == "" || h.VerificationState.IsVerified || h.IsSyncing() {
+		return false, nil
+	}
+	if err := h.DB.Account.PutNextBatch(ctx, acc.UserID, ""); err != nil {
+		return false, err
+	}
+	acc.NextBatch = ""
+	return true, nil
+}
+
+// DiscardOutboundGroupSession drops roomID's outbound Megolm session under
+// encryptLock so the next send creates a fresh session.
+func (h *HiClient) DiscardOutboundGroupSession(ctx context.Context, roomID id.RoomID) error {
+	if h.CryptoStore == nil {
+		return ErrCryptoStoreUnavailable
+	}
+	h.encryptLock.Lock()
+	defer h.encryptLock.Unlock()
+	return h.CryptoStore.RemoveOutboundGroupSession(ctx, roomID)
+}
+
+// RotateSharedOutboundGroupSessions drops every shared, unexpired outbound
+// Megolm session across encrypted rooms so future sends share keys under new
+// trust thresholds.
+func (h *HiClient) RotateSharedOutboundGroupSessions(ctx context.Context) (int, error) {
+	if h.CryptoStore == nil || h.DB == nil {
+		return 0, nil
+	}
+	rooms, err := h.DB.Room.GetAllChangedSince(ctx, 0)
+	if err != nil {
+		return 0, err
+	}
+	var rotated int
+	for _, room := range rooms {
+		if room == nil || room.EncryptionEvent == nil || room.ID == "" {
+			continue
+		}
+		func() {
+			h.encryptLock.Lock()
+			defer h.encryptLock.Unlock()
+			session, err := h.CryptoStore.GetOutboundGroupSession(ctx, room.ID)
+			if err != nil {
+				h.Log.Warn().Err(err).Stringer("room_id", room.ID).Msg("Failed to load outbound session for rotation")
+				return
+			}
+			if session == nil || !session.Shared || session.Expired() {
+				return
+			}
+			if err := h.CryptoStore.RemoveOutboundGroupSession(ctx, room.ID); err != nil {
+				h.Log.Warn().Err(err).Stringer("room_id", room.ID).Msg("Failed to rotate outbound session")
+				return
+			}
+			rotated++
+		}()
+	}
+	return rotated, nil
+}
+
+// MarkRoomReadState sends read markers for eventID (when non-empty) and clears
+// m.marked_unread (when clearMarkedUnread is true), reporting each step's
+// outcome separately so callers can keep partial-failure state accurate.
+func (h *HiClient) MarkRoomReadState(
+	ctx context.Context,
+	roomID id.RoomID,
+	eventID id.EventID,
+	receiptType event.ReceiptType,
+	clearMarkedUnread bool,
+) (receiptOK, markedUnreadOK bool, err error) {
+	receiptOK, markedUnreadOK = true, true
+	if eventID != "" {
+		content := &mautrix.ReqSetReadMarkers{FullyRead: eventID}
+		switch receiptType {
+		case event.ReceiptTypeReadPrivate:
+			content.ReadPrivate = eventID
+		default:
+			content.Read = eventID
+		}
+		if err = h.Client.SetReadMarkers(ctx, roomID, content); err != nil {
+			return false, false, err
+		}
+	}
+	if clearMarkedUnread {
+		if err = h.Client.SetRoomAccountData(ctx, roomID,
+			event.AccountDataMarkedUnread.Type, &event.MarkedUnreadEventContent{Unread: false}); err != nil {
+			return receiptOK, false, err
+		}
+	}
+	return receiptOK, markedUnreadOK, nil
+}
+
+// RecordLocalReceipt stores userID's outgoing read receipt in hicli's local
+// receipt table unless a newer timeline row already has a recorded receipt.
+func (h *HiClient) RecordLocalReceipt(
+	ctx context.Context,
+	roomID id.RoomID,
+	userID id.UserID,
+	eventID id.EventID,
+	timelineRow database.TimelineRowID,
+	receiptType event.ReceiptType,
+) error {
+	if userID == "" && h.Account != nil {
+		userID = h.Account.UserID
+	}
+	if userID == "" {
+		return errors.New("no signed-in user")
+	}
+	var existingRow int64
+	err := h.DB.QueryRow(ctx, `SELECT COALESCE(MAX(t.rowid), 0)
+		FROM receipt rc
+		LEFT JOIN event e ON e.room_id = rc.room_id AND e.event_id = rc.event_id
+		LEFT JOIN timeline t ON t.room_id = rc.room_id AND t.event_rowid = e.rowid
+		WHERE rc.room_id = ? AND rc.user_id = ? AND rc.thread_id = ''
+			AND rc.receipt_type IN (?, ?)`,
+		roomID, userID, event.ReceiptTypeRead, event.ReceiptTypeReadPrivate).Scan(&existingRow)
+	if err != nil {
+		return err
+	}
+	if existingRow > int64(timelineRow) {
+		return nil
+	}
+	return h.DB.Receipt.Put(ctx, &database.Receipt{
+		RoomID:      roomID,
+		UserID:      userID,
+		ReceiptType: receiptType,
+		EventID:     eventID,
+		Timestamp:   jsontime.UnixMilliNow(),
+	})
+}

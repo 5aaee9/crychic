@@ -42,7 +42,7 @@ var (
 	ErrClientUnavailable            = errors.New("client unavailable")
 	ErrServiceStopped               = errors.New("account service stopped")
 	ErrNoRoomSelected               = errors.New("no room selected")
-	ErrCryptoStoreUnavailable       = errors.New("encryption store unavailable")
+	ErrCryptoStoreUnavailable       = hicli.ErrCryptoStoreUnavailable
 	ErrAuthEnterHomeserver          = errors.New("enter a homeserver address")
 	ErrAuthBrowserUnsupported       = errors.New("homeserver does not support browser login")
 	ErrAuthDeviceUnsupported        = errors.New("this homeserver does not support logging in with another device")

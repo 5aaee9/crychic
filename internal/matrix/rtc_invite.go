@@ -214,7 +214,9 @@ func (s *Service) sendCallAction(ctx context.Context, roomID id.RoomID, kind str
 }
 
 // sendPlainMessage sends a message event, encrypted in an encrypted room,
-// where a homeserver without sticky events cannot send a sticky one.
+// where a homeserver without sticky events cannot send a sticky one. It sends
+// directly after hicli.Encrypt rather than via hicli.Send so ephemeral call
+// signals do not create local timeline echoes or enter the message send queue.
 func (s *Service) sendPlainMessage(ctx context.Context, roomID id.RoomID, kind string, content any) (id.EventID, error) {
 	typ, payload, err := s.encryptForRoom(ctx, roomID, event.Type{Type: kind, Class: event.MessageEventType}, content)
 	if err != nil {

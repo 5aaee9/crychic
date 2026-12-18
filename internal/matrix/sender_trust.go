@@ -54,32 +54,13 @@ func applySendKeysTrust(c *crypto.OlmMachine, neverUnverified bool) {
 // old threshold would otherwise keep withholding keys indefinitely, since
 // ShareGroupSession short-circuits on shared, unexpired sessions.
 func (s *Service) rotateOutboundSessionsForTrustChange(ctx context.Context) {
-	if s.client == nil || s.client.CryptoStore == nil || s.client.DB == nil {
+	if s.client == nil {
 		return
 	}
-	rooms, err := s.client.DB.Room.GetAllChangedSince(ctx, 0)
+	rotated, err := s.client.RotateSharedOutboundGroupSessions(ctx)
 	if err != nil {
 		s.log.Warn().Err(err).Msg("Failed to list rooms for outbound session rotation")
 		return
-	}
-	var rotated int
-	for _, room := range rooms {
-		if room == nil || room.EncryptionEvent == nil || room.ID == "" {
-			continue
-		}
-		session, err := s.client.CryptoStore.GetOutboundGroupSession(ctx, room.ID)
-		if err != nil {
-			s.log.Warn().Err(err).Str("room_id", string(room.ID)).Msg("Failed to load outbound session for rotation")
-			continue
-		}
-		if session == nil || !session.Shared || session.Expired() {
-			continue
-		}
-		if err := s.client.CryptoStore.RemoveOutboundGroupSession(ctx, room.ID); err != nil {
-			s.log.Warn().Err(err).Str("room_id", string(room.ID)).Msg("Failed to rotate outbound session")
-			continue
-		}
-		rotated++
 	}
 	if rotated > 0 {
 		s.log.Info().Int("rooms", rotated).Msg("Rotated outbound sessions after key-sharing preference change")

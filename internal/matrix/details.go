@@ -973,7 +973,10 @@ func stickyEnvelope(duration time.Duration) map[string]any {
 // JoinRoom joins a room by ID or #alias:server, through the via servers when
 // given.
 func (s *Service) JoinRoom(ctx context.Context, roomIDOrAlias string, via []string) (id.RoomID, error) {
-	resp, err := s.client.Client.JoinRoom(ctx, strings.TrimSpace(roomIDOrAlias), &mautrix.ReqJoinRoom{Via: via})
+	resp, err := s.client.API.JoinRoom(ctx, &jsoncmd.JoinRoomParams{
+		RoomIDOrAlias: strings.TrimSpace(roomIDOrAlias),
+		Via:           via,
+	})
 	if err != nil {
 		// Synapse uses M_FORBIDDEN for guest joins, including rooms that disallow guests.
 		// compat(synapse)
