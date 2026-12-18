@@ -7,6 +7,7 @@
   libglycin,
   # Release build: no store references, runs outside Nix.
   forDistribution ? false,
+  appID ? "crychic.moe",
   # The flake's Git metadata: lastModifiedDate, shortRev, dirtyShortRev.
   sourceInfo ? { },
 }:
@@ -147,7 +148,7 @@
         lastModifiedDate = sourceInfo.lastModifiedDate or null;
         shortRev = sourceInfo.shortRev or null;
       };
-      appID = "crychic.moe";
+      inherit appID;
 
       # The pinned nsgo for the build platform. It depends only on the vendored
       # modules, so every target and source change reuses one build.
