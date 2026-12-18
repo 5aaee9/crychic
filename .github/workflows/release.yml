@@ -50,8 +50,8 @@ jobs:
       - name: Build release files
         run: |
           nix build --print-build-logs .#dist
-          mkdir assets
-          cp -L result/* assets/
+          mkdir release-files
+          cp -L result/* release-files/
 
       - name: Generate release notes
         run: nix run --inputs-from . nixpkgs#git-cliff -- --current --strip all --output notes.md
@@ -62,12 +62,12 @@ jobs:
           NSGO_UPDATES_KEY: ${{ secrets.NSGO_UPDATES_KEY }}
           RELEASES: ${{ github.server_url }}/${{ github.repository }}/releases
         run: |
-          nix run .#sign-updates -- assets notes.md "$RELEASES/tag/$TAG"
-          (cd assets && sha256sum -- * > SHA256SUMS)
+          nix run .#sign-updates -- release-files notes.md "$RELEASES/tag/$TAG"
+          (cd release-files && sha256sum -- * > SHA256SUMS)
           channel=$(nix eval --raw .#crychic-unwrapped.versionInfo.channel)
           feed=${channel:-release}
           status=0
-          nix run .#publish-feed -- "$FEEDS/$feed.yaml" assets/nsgo-update.yaml \
+          nix run .#publish-feed -- "$FEEDS/$feed.yaml" release-files/nsgo-update.yaml \
             "$RELEASES/download/$TAG/nsgo-update.yaml" feed.yaml || status=$?
           case $status in
             0) echo "FEED=$feed" >> "$GITHUB_ENV" ;;
@@ -97,7 +97,7 @@ jobs:
             # shellcheck disable=SC2086
             gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file notes.md $RELEASE_FLAGS
           fi
-          gh release upload "$TAG" assets/* --clobber
+          gh release upload "$TAG" release-files/* --clobber
           gh release edit "$TAG" --draft=false
 
       - name: Upload feed to R2

@@ -42,17 +42,17 @@ jobs:
       - name: Build release files
         run: |
           nix build --print-build-logs .#dist
-          mkdir assets
-          cp -L result/* assets/
+          mkdir release-files
+          cp -L result/* release-files/
           git log -1 --format='%s' > notes.md
 
       - name: Sign update manifest
         env:
           NSGO_UPDATES_KEY: ${{ secrets.NSGO_UPDATES_KEY }}
         run: |
-          nix run .#sign-updates -- assets notes.md "${{ github.server_url }}/${{ github.repository }}/commit/$(git rev-parse HEAD)"
-          (cd assets && sha256sum -- * > SHA256SUMS)
-          nix run .#publish-feed -- "$FEEDS/canary.yaml" assets/nsgo-update.yaml \
+          nix run .#sign-updates -- release-files notes.md "${{ github.server_url }}/${{ github.repository }}/commit/$(git rev-parse HEAD)"
+          (cd release-files && sha256sum -- * > SHA256SUMS)
+          nix run .#publish-feed -- "$FEEDS/canary.yaml" release-files/nsgo-update.yaml \
             "$FEEDS/canary/$VERSION_NAME/nsgo-update.yaml" canary.yaml
 
       # Packages first, so the feed never names a missing file.
@@ -65,7 +65,7 @@ jobs:
           aws() { nix run --inputs-from . nixpkgs#awscli2 -- --endpoint-url "${{ vars.R2_ENDPOINT }}" "$@"; }
           bucket="s3://${{ vars.R2_BUCKET }}"
           aws s3 cp --recursive --cache-control 'public, max-age=31536000, immutable' \
-            assets "$bucket/canary/$VERSION_NAME/"
+            release-files "$bucket/canary/$VERSION_NAME/"
           aws s3 cp --cache-control 'public, max-age=60' canary.yaml "$bucket/canary.yaml"
           # Drop the builds the feed no longer lists.
           listed=$(nix run --inputs-from . nixpkgs#yq-go -- '(.releases // [.]) | .[].targets[][].url' canary.yaml |
