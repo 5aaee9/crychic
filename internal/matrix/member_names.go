@@ -193,18 +193,36 @@ func (s *Service) memberLabelLocked(roomID id.RoomID, uid id.UserID, meta member
 	return memberLabel(uid, meta.DisplayName, max(others, 0))
 }
 
+// hasNameClash reports whether two members of a room share a folded name,
+// the only case the disambiguation setting changes a label.
+func hasNameClash(counts map[string]int) bool {
+	for _, n := range counts {
+		if n > 1 {
+			return true
+		}
+	}
+	return false
+}
+
 // SetNameDisambiguation sets whether a display name that another member of
-// the room shares shows the user ID beside it, and relabels loaded rooms.
+// the room shares shows the user ID beside it, and relabels the loaded rooms
+// where a name is shared. It walks every member of those rooms, so callers on
+// the UI thread run it in the background.
 func (s *Service) SetNameDisambiguation(on bool) {
 	if s == nil || s.noNameDisambiguation.Swap(!on) == !on || s.store == nil {
 		return
 	}
 	s.mu.Lock()
-	rooms := make([]id.RoomID, 0, len(s.memberNames))
-	for roomID := range s.memberNames {
-		rooms = append(rooms, roomID)
+	var rooms []id.RoomID
+	for roomID, counts := range s.memberNameKeys {
+		if hasNameClash(counts) {
+			rooms = append(rooms, roomID)
+		}
 	}
 	s.mu.Unlock()
+	if len(rooms) == 0 {
+		return
+	}
 	s.store.WithLock(func(st *state.Store) {
 		for _, roomID := range rooms {
 			encrypted := false

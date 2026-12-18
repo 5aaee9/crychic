@@ -231,7 +231,7 @@ func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
 		}
 		if p.NoNameDisambiguation != previous.NoNameDisambiguation {
 			for _, s := range m.allLocked() {
-				s.Service.SetNameDisambiguation(!p.NoNameDisambiguation)
+				go s.Service.SetNameDisambiguation(!p.NoNameDisambiguation)
 			}
 		}
 		if p.KeepSentMedia != previous.KeepSentMedia {

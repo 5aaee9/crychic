@@ -288,3 +288,23 @@ func TestSetNameDisambiguationRelabels(t *testing.T) {
 	svc.SetNameDisambiguation(true)
 	check("on", "Alice (@alice:example.org)")
 }
+
+// A room where every name is unique keeps its member list and messages when
+// the setting flips, since no label there depends on it.
+func TestSetNameDisambiguationSkipsRoomsWithoutClash(t *testing.T) {
+	svc, rid := newMemberNamesService(t)
+	ingestMembers(svc, rid,
+		memberEvent("@alice:example.org", 1, `{"membership":"join","displayname":"Alice"}`),
+		memberEvent("@bob:example.org", 2, `{"membership":"join","displayname":"Bob"}`),
+	)
+	var before uint64
+	svc.store.WithRLock(func(st *state.Store) { before = st.MembersRev[rid] })
+
+	svc.SetNameDisambiguation(false)
+
+	svc.store.WithRLock(func(st *state.Store) {
+		if got := st.MembersRev[rid]; got != before {
+			t.Errorf("MembersRev = %d, want %d", got, before)
+		}
+	})
+}

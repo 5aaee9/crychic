@@ -370,7 +370,7 @@ func (a *App) setNameDisambiguation(on bool) {
 	}
 	a.nameDisambiguation.Set(on)
 	if a.accounts == nil && a.matrix != nil {
-		a.matrix.SetNameDisambiguation(on)
+		go a.matrix.SetNameDisambiguation(on)
 	}
 	a.prefsStore.Save(func(p *config.Preferences) { p.NoNameDisambiguation = !on })
 }
