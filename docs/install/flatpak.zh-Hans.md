@@ -1,0 +1,26 @@
+# Flatpak
+
+[English](flatpak.md) · [繁體中文](flatpak.zh-Hant.md)
+
+```sh
+flatpak install --user https://updates.crychic.moe/flatpak/stable.flatpakref
+```
+
+Flathub 运行时会自动添加。
+
+## 更新
+
+在软件中心更新，或运行 `flatpak update`。
+
+要用测试版或 Canary，改装对应分支：
+
+```sh
+flatpak install --user https://updates.crychic.moe/flatpak/beta.flatpakref
+flatpak install --user https://updates.crychic.moe/flatpak/canary.flatpakref
+```
+
+## 卸载
+
+```sh
+flatpak uninstall --user moe.crychic.crychic
+```

@@ -9,7 +9,15 @@
 ![Platform](https://img.shields.io/badge/platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey)
 [![License](https://img.shields.io/github/license/crychic-dev/crychic)](LICENSE)
 
+[简体中文](docs/README.zh-Hans.md) · [繁體中文](docs/README.zh-Hant.md)
+
 </div>
+
+## Installation
+
+- Linux: [Flatpak](docs/install/flatpak.md), [Debian / Ubuntu](docs/install/debian.md), [Arch Linux](docs/install/arch.md), [NixOS / Nix](docs/install/nixos.md), [Other](docs/install/linux.md)
+- [macOS](docs/install/macos.md)
+- [Windows](docs/install/windows.md)
 
 ## License
 
