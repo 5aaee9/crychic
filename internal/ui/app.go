@@ -164,6 +164,9 @@ type App struct {
 	dismissedPinMu  sync.Mutex
 	dismissedPinRev *core.Signal[uint64]
 
+	mentionCursorRoom id.RoomID
+	mentionCursorID   id.EventID
+
 	roomNotifyPending map[id.RoomID]pendingRoomNotify
 	// pendingOps counts in-flight room and rail actions per account; pendingRev
 	// bumps when it or roomNotifyPending changes.

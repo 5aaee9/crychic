@@ -22,13 +22,55 @@ import (
 	"crychic/internal/uiprof"
 )
 
-const maxNewMsgAvatars = 6
+const (
+	maxNewMsgAvatars  = 6
+	maxMentionAvatars = 4
+)
 
 type newMsgSender struct {
 	UserID     id.UserID
 	Abbr       string
 	AvatarMXC  id.ContentURIString
 	ColorIndex int
+}
+
+func unreadMentionSenders(mentions []state.UnreadMention, limit int) []newMsgSender {
+	if len(mentions) == 0 || limit <= 0 {
+		return nil
+	}
+	seen := make(map[id.UserID]struct{}, limit)
+	out := make([]newMsgSender, 0, min(len(mentions), limit))
+	for _, m := range mentions {
+		if m.Sender == "" {
+			continue
+		}
+		if _, dup := seen[m.Sender]; dup {
+			continue
+		}
+		seen[m.Sender] = struct{}{}
+		abbr := m.SenderAbbr
+		if abbr == "" {
+			name := m.SenderName
+			if name == "" {
+				name = string(m.Sender)
+			}
+			abbr = state.AbbrFor(name)
+		}
+		colorIdx := m.SenderColorIdx
+		if colorIdx == 0 && m.SenderName == "" && m.SenderAbbr == "" {
+			colorIdx = state.ColorIndexFor(string(m.Sender))
+		}
+		out = append(out, newMsgSender{
+			UserID:     m.Sender,
+			Abbr:       abbr,
+			AvatarMXC:  m.SenderAvatarMXC,
+			ColorIndex: colorIdx,
+		})
+		if len(out) >= limit {
+			break
+		}
+	}
+	return out
 }
 
 func recentUnreadSenders(msgs []*state.Message, lastReadIdx int, selfID id.UserID, limit int) []newMsgSender {
@@ -128,6 +170,19 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 		return out
 	}
 
+	unreadMentions := func() []state.UnreadMention {
+		_ = a.rev.Get()
+		rid := a.selectedRoom.Get()
+		if rid == "" || a.previewFor(rid) != nil {
+			return nil
+		}
+		var out []state.UnreadMention
+		a.store.WithRLock(func(st *state.Store) {
+			out = st.UnreadMentionsLocked(rid)
+		})
+		return out
+	}
+
 	a.chatView.BindSignals(cx)
 	a.chatView.SetOnLoadMoreAtStart(func(rid id.RoomID) {
 		if p := a.previewFor(rid); p != nil {
@@ -216,7 +271,7 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 					a.serverNoticeBanner(cx),
 					a.knockRequestsBanner(cx),
 					a.pinnedMessageBar(cx),
-					a.chatTimeline(cx, newMessagesCount, newMsgSenders),
+					a.chatTimeline(cx, newMessagesCount, newMsgSenders, unreadMentions),
 					core.Show{
 						When: func() bool { return !a.isSelectedRoomReadOnly() },
 						Then: func(*core.Scope) core.Node { return a.chatTypingStrip(typingText) },
@@ -521,6 +576,7 @@ func (a *App) chatTimeline(
 	cx *core.Scope,
 	newMessagesCount func() int,
 	newMsgSenders func() []newMsgSender,
+	unreadMentions func() []state.UnreadMention,
 ) core.Node {
 	highlighter := highlight.New(cx)
 	// Back comes after open menus, popovers and dialogs, which take it first.
@@ -783,7 +839,7 @@ func (a *App) chatTimeline(
 				return core.View{Style: core.Style{Position: core.Absolute, Left: core.Pt(0), Right: core.Pt(0), Top: core.Pt(0), Bottom: core.Pt(0)}, Children: []core.Node{a.previewTimelineStatus(cx)}}
 			}},
 			a.chatDayPillView(cx),
-			a.chatNewMessagesPill(cx, a.chatView.IsFocused, newMessagesCount, newMsgSenders),
+			a.chatNewMessagesPill(cx, a.chatView.IsFocused, newMessagesCount, newMsgSenders, unreadMentions),
 		},
 	}
 }
@@ -863,11 +919,93 @@ func (a *App) handleChatBackMouseButton(e core.MouseButtonEvent) bool {
 	return a.chatView.JumpBack()
 }
 
-func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMessagesCount func() int, newMsgSenders func() []newMsgSender) core.Node {
+func (a *App) jumpToNextUnreadMention(rid id.RoomID, mentions []state.UnreadMention) {
+	if rid == "" || len(mentions) == 0 {
+		return
+	}
+	targetIdx := 0
+	if a.mentionCursorRoom == rid && a.mentionCursorID != "" {
+		for i, m := range mentions {
+			if m.EventID == a.mentionCursorID {
+				targetIdx = (i + 1) % len(mentions)
+				break
+			}
+		}
+	}
+	target := mentions[targetIdx]
+	a.mentionCursorRoom = rid
+	a.mentionCursorID = target.EventID
+	a.prof.Record(uiprof.ActorUser, "user.click_mentions_pill", string(rid), map[string]any{
+		"event_id":    string(target.EventID),
+		"thread_root": string(target.ThreadRoot),
+		"unread":      len(mentions),
+	})
+	if target.ThreadRoot != "" {
+		a.openThread(rid, target.ThreadRoot)
+		a.highlightMessage(target.EventID)
+		return
+	}
+	a.chatView.JumpToMessage(rid, target.EventID)
+}
+
+func (a *App) chatPillAvatarStack(senders func() []newMsgSender, maxAvatars int) core.Node {
+	return core.View{
+		Style: core.Style{
+			Direction:  core.Row,
+			AlignItems: core.AlignCenter,
+		},
+		Children: []core.Node{
+			core.Each(senders, func(s newMsgSender) id.UserID { return s.UserID }, func(itemCx *core.Scope, item func() newMsgSender, idxFn func() int) core.Node {
+				return core.View{
+					StyleFunc: func() core.Style {
+						p := a.roles()
+						idx := idxFn()
+						marginLeft := core.Points(0)
+						if idx > 0 {
+							marginLeft = -10
+						}
+						return core.Style{
+							Position:     core.Relative,
+							ZIndex:       maxAvatars - idx,
+							Width:        core.Pt(23),
+							Height:       core.Pt(23),
+							CornerRadius: 999,
+							BorderWidth:  1.5,
+							BorderColor:  p.Accent,
+							Margin:       core.Edges{Left: marginLeft},
+							Overflow:     core.Hidden,
+						}
+					},
+					Children: []core.Node{
+						a.adwAvatar(
+							itemCx,
+							func() id.ContentURIString { return item().AvatarMXC },
+							func() string { return item().Abbr },
+							func() int { return item().ColorIndex },
+							20, 999, 10,
+						),
+					},
+				}
+			}),
+		},
+	}
+}
+
+func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMessagesCount func() int, newMsgSenders func() []newMsgSender, unreadMentions func() []state.UnreadMention) core.Node {
 	hasUnread := func() bool { return newMessagesCount() > 0 }
+	hasMentions := func() bool { return len(unreadMentions()) > 0 }
+	mentionSenders := func() []newMsgSender { return unreadMentionSenders(unreadMentions(), maxMentionAvatars) }
+	showMentionCount := func() bool {
+		mentions := unreadMentions()
+		if len(mentions) == 0 {
+			return false
+		}
+		return len(mentions) > len(unreadMentionSenders(mentions, maxMentionAvatars))
+	}
 	showBottomPill := func() bool { return isFocused() || hasUnread() || a.chatView.IsAwayFromBottom() }
+	bottomUsesAccent := func() bool { return hasUnread() && !hasMentions() }
 	return core.Show{
-		When: func() bool { return a.chatView.CanJumpBack() || showBottomPill() },
+		When: func() bool { return a.chatView.CanJumpBack() || hasMentions() || showBottomPill() },
 		Then: func(pillCx *core.Scope) core.Node {
 			return core.View{
 				Style: core.Style{
@@ -941,9 +1079,79 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 						},
 					},
 					core.Show{
+						When: hasMentions,
+						Then: func(mentionCx *core.Scope) core.Node {
+							mentionTooltip := func() string {
+								return locales.ChatJumpToMention(cx, len(unreadMentions()))
+							}
+							return core.View{
+								TestID:    "chat-mentions-pill",
+								LabelFunc: mentionTooltip,
+								Tooltip:   a.tooltipFunc(mentionTooltip),
+								OnPress: func(core.PressEvent) {
+									if rid := a.selectedRoom.Get(); rid != "" {
+										a.jumpToNextUnreadMention(rid, unreadMentions())
+									}
+								},
+								StyleFunc: func() core.Style {
+									p := a.roles()
+									return core.Style{
+										Height:         core.Pt(36),
+										Padding:        edgesXY(13, 0),
+										CornerRadius:   999,
+										Background:     p.Accent,
+										Direction:      core.Row,
+										AlignItems:     core.AlignCenter,
+										JustifyContent: core.JustifyCenter,
+										Gap:            7,
+										Cursor:         core.CursorPointer,
+										Shadows:        []core.BoxShadow{{Offset: core.Point{Y: 4}, Blur: 14, Color: p.Shadow}},
+										Hover:          &core.Style{Opacity: core.Alpha(0.92)},
+										Active:         &core.Style{Opacity: core.Alpha(0.84)},
+									}
+								},
+								Children: []core.Node{
+									core.Icon{
+										SVG: lucide.AtSign(),
+										StyleFunc: func() core.Style {
+											return core.Style{
+												FontSize: 14,
+												Color:    a.roles().OnAccent,
+											}
+										},
+									},
+									core.Show{
+										When: func() bool { return len(mentionSenders()) > 0 },
+										Then: func(*core.Scope) core.Node {
+											return a.chatPillAvatarStack(mentionSenders, maxMentionAvatars)
+										},
+									},
+									core.Show{
+										When: showMentionCount,
+										Then: func(*core.Scope) core.Node {
+											return core.Text{
+												TestID:      "chat-mentions-pill-count",
+												ContentFunc: func() string { return strconv.Itoa(len(unreadMentions())) },
+												MaxLines:    1,
+												StyleFunc: func() core.Style {
+													return core.Style{
+														FontSize:   13,
+														FontWeight: core.FontWeightBold,
+														Color:      a.roles().OnAccent,
+													}
+												},
+											}
+										},
+									},
+								},
+							}
+						},
+					},
+					core.Show{
 						When: showBottomPill,
 						Then: func(bottomCx *core.Scope) core.Node {
 							return core.View{
+								TestID: "chat-new-messages-pill",
 								LabelFunc: func() string {
 									if hasUnread() {
 										return locales.ChatJumpToNew(cx)
@@ -974,7 +1182,7 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 									bc := p.Border
 									hover := &core.Style{Background: p.Fill}
 									active := &core.Style{Background: p.FillStrong}
-									if hasUnread() {
+									if bottomUsesAccent() {
 										bg = p.Accent
 										bw = 0
 										bc = core.Transparent
@@ -1004,7 +1212,7 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 										StyleFunc: func() core.Style {
 											p := a.roles()
 											c := p.TextSecondary
-											if hasUnread() {
+											if bottomUsesAccent() {
 												c = p.OnAccent
 											}
 											return core.Style{
@@ -1013,48 +1221,14 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 											}
 										},
 									},
-									// Half-overlapped avatars of up to 6 recent active users (only when unread > 0)
+									// Half-overlapped avatars of up to 6 recent active users (only when unread > 0 and no @ pill)
 									core.Show{
-										When: func() bool { return hasUnread() && len(newMsgSenders()) > 0 },
-										Then: func(avCx *core.Scope) core.Node {
+										When: func() bool { return bottomUsesAccent() && len(newMsgSenders()) > 0 },
+										Then: func(*core.Scope) core.Node {
 											return core.View{
-												Style: core.Style{
-													Direction:  core.Row,
-													AlignItems: core.AlignCenter,
-												},
+												TestID: "chat-new-messages-avatars",
 												Children: []core.Node{
-													core.Each(newMsgSenders, func(s newMsgSender) id.UserID { return s.UserID }, func(itemCx *core.Scope, item func() newMsgSender, idxFn func() int) core.Node {
-														return core.View{
-															StyleFunc: func() core.Style {
-																p := a.roles()
-																idx := idxFn()
-																marginLeft := core.Points(0)
-																if idx > 0 {
-																	marginLeft = -10
-																}
-																return core.Style{
-																	Position:     core.Relative,
-																	ZIndex:       maxNewMsgAvatars - idx,
-																	Width:        core.Pt(23),
-																	Height:       core.Pt(23),
-																	CornerRadius: 999,
-																	BorderWidth:  1.5,
-																	BorderColor:  p.Accent,
-																	Margin:       core.Edges{Left: marginLeft},
-																	Overflow:     core.Hidden,
-																}
-															},
-															Children: []core.Node{
-																a.adwAvatar(
-																	itemCx,
-																	func() id.ContentURIString { return item().AvatarMXC },
-																	func() string { return item().Abbr },
-																	func() int { return item().ColorIndex },
-																	20, 999, 10,
-																),
-															},
-														}
-													}),
+													a.chatPillAvatarStack(newMsgSenders, maxNewMsgAvatars),
 												},
 											}
 										},
@@ -1072,7 +1246,7 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 										MaxLines: 1,
 										StyleFunc: func() core.Style {
 											p := a.roles()
-											if hasUnread() {
+											if bottomUsesAccent() {
 												return core.Style{
 													FontSize:   13,
 													FontWeight: core.FontWeightBold,

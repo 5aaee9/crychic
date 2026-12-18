@@ -798,6 +798,136 @@ func TestScrollAnchorRestoredAcrossRoomSwitch(t *testing.T) {
 	}
 }
 
+func TestChatMentionsPillLayoutAvatarsAndIteration(t *testing.T) {
+	st := state.NewStore()
+	rid := id.RoomID("!mentions-ui:example.org")
+	base := time.Date(2026, 12, 18, 10, 0, 0, 0, time.UTC)
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{
+			ID:                 rid,
+			Name:               "Mentions Room",
+			UnreadMessages:     15,
+			UnreadMainMessages: 15,
+			UnreadHighlights:   2,
+			UnreadMentions:     2,
+		}
+		for i := range 50 {
+			sender := id.UserID("@alice:example.org")
+			name := "Alice"
+			if i%2 == 1 {
+				sender = "@bob:example.org"
+				name = "Bob"
+			}
+			s.Timelines[rid] = append(s.Timelines[rid], &state.Message{
+				EventID:    id.EventID(fmt.Sprintf("$m%d", i)),
+				RoomID:     rid,
+				Sender:     sender,
+				SenderName: name,
+				Timestamp:  base.Add(time.Duration(i) * time.Minute),
+				Body:       fmt.Sprintf("Message %d", i),
+			})
+		}
+		// User read up to $m34; 15 unread messages remain ($m35..$m49).
+		s.ReadPositions[rid] = state.ReadPosition{
+			EventID:        "$m34",
+			Timestamp:      base.Add(34 * time.Minute),
+			ScrollAnchorID: "$m10",
+		}
+		// 2 mentions from 2 distinct senders -> avatars cover all mentions, so no count label.
+		s.SetUnreadMentionsLocked(rid, []state.UnreadMention{
+			{EventID: "$m36", Sender: "@alice:example.org", SenderName: "Alice", SenderAbbr: "A", Timestamp: base.Add(36 * time.Minute)},
+			{EventID: "$m45", Sender: "@bob:example.org", SenderName: "Bob", SenderAbbr: "B", Timestamp: base.Add(45 * time.Minute)},
+		})
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 640))
+	app.Advance(0)
+
+	mentionsPill := app.Find("id:chat-mentions-pill")
+	newMsgPill := app.Find("id:chat-new-messages-pill")
+	if mentionsPill.Frame.Origin.X >= newMsgPill.Frame.Origin.X {
+		t.Fatalf("@ pill %+v should sit to the left of new messages pill %+v", mentionsPill.Frame, newMsgPill.Frame)
+	}
+	p := a.roles()
+	if got := mentionsPill.Style.Background; got != p.Accent {
+		t.Fatalf("@ pill background = %v, want Accent %v", got, p.Accent)
+	}
+	if got := newMsgPill.Style.Background; got != p.Popover {
+		t.Fatalf("new messages pill background while @ pill visible = %v, want Popover %v", got, p.Popover)
+	}
+	if len(app.Query("id:chat-new-messages-avatars")) > 0 {
+		t.Fatal("expected new messages pill avatars hidden while @ pill is visible")
+	}
+	if len(app.Query("id:chat-mentions-pill-count")) > 0 {
+		t.Fatal("expected @ pill count hidden when every mention has its own avatar")
+	}
+
+	// Clicking @ pill iterates chronologically: $m36 -> $m45 -> wraps to $m36.
+	app.Press("id:chat-mentions-pill")
+	app.Advance(0)
+	if got := a.highlightedEvent.Get(); got != "$m36" {
+		t.Fatalf("first click highlighted = %q, want $m36", got)
+	}
+	if !a.chatView.CanJumpBack() {
+		t.Fatal("expected jump-back pill available after jumping to mention")
+	}
+	app.Press("id:chat-mentions-pill")
+	app.Advance(0)
+	if got := a.highlightedEvent.Get(); got != "$m45" {
+		t.Fatalf("second click highlighted = %q, want $m45", got)
+	}
+
+	// Same sender mentioning multiple times -> count must show (2 mentions > 1 avatar).
+	st.WithLock(func(s *state.Store) {
+		s.SetUnreadMentionsLocked(rid, []state.UnreadMention{
+			{EventID: "$m36", Sender: "@alice:example.org", SenderName: "Alice", SenderAbbr: "A", Timestamp: base.Add(36 * time.Minute)},
+			{EventID: "$m40", Sender: "@alice:example.org", SenderName: "Alice", SenderAbbr: "A", Timestamp: base.Add(40 * time.Minute)},
+		})
+	})
+	a.NotifyStateChanged()
+	app.Advance(0)
+	if countNode := app.Find("id:chat-mentions-pill-count"); countNode.Text != "2" {
+		t.Fatalf("count text for 2 mentions from 1 sender = %q, want 2", countNode.Text)
+	}
+
+	// Thread mention opens the thread drawer and highlights the mention event.
+	st.WithLock(func(s *state.Store) {
+		s.SetUnreadMentionsLocked(rid, []state.UnreadMention{
+			{EventID: "$t1", ThreadRoot: "$m35", Sender: "@bob:example.org", SenderName: "Bob", SenderAbbr: "B", Timestamp: base.Add(46 * time.Minute)},
+		})
+	})
+	a.NotifyStateChanged()
+	app.Advance(0)
+	app.Press("id:chat-mentions-pill")
+	app.Advance(0)
+	if got := a.threadRoot.Get(); got != "$m35" {
+		t.Fatalf("threadRoot = %q, want $m35", got)
+	}
+	if got := a.highlightedEvent.Get(); got != "$t1" {
+		t.Fatalf("thread mention highlighted = %q, want $t1", got)
+	}
+
+	// Clearing mentions restores accent + avatars on the new messages pill.
+	st.WithLock(func(s *state.Store) {
+		s.SetUnreadMentionsLocked(rid, nil)
+	})
+	a.NotifyStateChanged()
+	app.Advance(0)
+	if len(app.Query("id:chat-mentions-pill")) > 0 {
+		t.Fatal("expected @ pill hidden once mentions clear")
+	}
+	newMsgPill = app.Find("id:chat-new-messages-pill")
+	if got := newMsgPill.Style.Background; got != p.Accent {
+		t.Fatalf("new messages pill background after mentions clear = %v, want Accent %v", got, p.Accent)
+	}
+	app.Find("id:chat-new-messages-avatars")
+}
+
 func TestHydrationWaitsForSavedAnchor(t *testing.T) {
 	st := state.NewStore()
 	rid := id.RoomID("!hyd:example.org")

@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 
 	"crychic/internal/hicli/database"
 	"maunium.net/go/mautrix"
@@ -145,6 +146,89 @@ func queryUnreadGap(ctx context.Context, db *sql.DB, roomID id.RoomID, self id.U
 	return g, err
 }
 
+// unreadMentionsQuery lists unread highlight/mention events (matching
+// UnreadTypeHighlight | UnreadTypeMention = 20) in chronological timeline order.
+const unreadMentionsQuery = `
+	WITH own AS (
+		SELECT th, MAX(upto) AS upto FROM (
+			SELECT CASE
+					WHEN rc.thread_id <> '' THEN rc.thread_id
+					WHEN e.relation_type = 'm.thread' THEN e.relates_to
+					ELSE ''
+				END AS th,
+				t.rowid AS upto
+			FROM receipt rc
+			JOIN event e ON e.room_id = rc.room_id AND e.event_id = rc.event_id
+			JOIN timeline t ON t.event_rowid = e.rowid
+			WHERE rc.room_id = ?1 AND rc.user_id = ?2 AND rc.receipt_type IN ('m.read', 'm.read.private')
+			UNION ALL
+			SELECT CASE WHEN e.relation_type = 'm.thread' THEN e.relates_to ELSE 'main' END,
+				t.rowid
+			FROM timeline t JOIN event e ON e.rowid = t.event_rowid
+			WHERE t.room_id = ?1 AND e.sender = ?2 AND e.state_key IS NULL
+				AND COALESCE(e.relation_type, '') IN ('', 'm.thread')
+		)
+		GROUP BY th
+	),
+	base AS (
+		SELECT (SELECT upto FROM own WHERE th = '') AS all_upto,
+			(SELECT upto FROM own WHERE th = 'main') AS main_upto,
+			CASE WHEN EXISTS (SELECT 1 FROM own WHERE th IN ('', 'main'))
+				THEN (SELECT MIN(upto) FROM own) ELSE 0 END AS floor
+	),
+	pending AS (
+		SELECT CASE WHEN e.relation_type = 'm.thread' THEN e.relates_to ELSE 'main' END AS th,
+			t.rowid AS pos, e.event_id, e.sender, e.timestamp
+		FROM timeline t JOIN event e ON e.rowid = t.event_rowid
+		WHERE t.room_id = ?1 AND t.rowid > (SELECT floor FROM base)
+			AND (e.unread_type & 20) <> 0 AND e.redacted_by IS NULL
+	)
+	SELECT p.event_id, CASE WHEN p.th = 'main' THEN '' ELSE p.th END, p.sender, p.timestamp
+	FROM pending p
+	CROSS JOIN base b
+	LEFT JOIN own o ON o.th = p.th
+	WHERE EXISTS (SELECT 1 FROM own)
+		AND p.pos > MAX(COALESCE(b.all_upto, 0), COALESCE(o.upto, b.main_upto, 0))
+	ORDER BY p.pos ASC`
+
+const unreadGapMentionsQuery = `
+	SELECT e.event_id,
+		CASE WHEN e.relation_type = 'm.thread' THEN COALESCE(e.relates_to, '') ELSE '' END,
+		e.sender, e.timestamp
+	FROM timeline t JOIN event e ON e.rowid = t.event_rowid
+	WHERE t.room_id = ?1 AND (e.unread_type & 20) <> 0 AND e.redacted_by IS NULL AND e.sender <> ?2
+	ORDER BY t.rowid ASC`
+
+func queryUnreadMentions(ctx context.Context, db *sql.DB, roomID id.RoomID, self id.UserID, gapFallback bool) ([]state.UnreadMention, error) {
+	if db == nil || self == "" {
+		return nil, nil
+	}
+	q := unreadMentionsQuery
+	if gapFallback {
+		q = unreadGapMentionsQuery
+	}
+	rows, err := db.QueryContext(ctx, q, roomID, self)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []state.UnreadMention
+	for rows.Next() {
+		var evID, threadRoot, sender string
+		var tsMs int64
+		if err := rows.Scan(&evID, &threadRoot, &sender, &tsMs); err != nil {
+			return nil, err
+		}
+		out = append(out, state.UnreadMention{
+			EventID:    id.EventID(evID),
+			ThreadRoot: id.EventID(threadRoot),
+			Sender:     id.UserID(sender),
+			Timestamp:  time.UnixMilli(tsMs),
+		})
+	}
+	return out, rows.Err()
+}
+
 // historySearchLimit bounds how many older events are fetched per room to find
 // the read position; beyond it the badge keeps the stored count as a lower bound.
 const historySearchLimit = 1000
@@ -174,6 +258,7 @@ func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 		main       int
 		threads    map[id.EventID]state.UnreadCounts
 		followed   map[id.EventID]bool
+		mentions   []state.UnreadMention
 		lowerBound bool
 	}
 	results := make([]result, 0, len(rooms))
@@ -184,6 +269,7 @@ func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 			continue
 		}
 		res := result{room: roomID, threads: make(map[id.EventID]state.UnreadCounts)}
+		gapFallback := false
 		if len(byThread) == 0 || previewMissing[roomID] {
 			gap, err := queryUnreadGap(ctx, s.sqlDB, roomID, self)
 			searched := s.historySearch.searched(roomID)
@@ -201,6 +287,7 @@ func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 				// count as a lower bound while older history is missing.
 				res.total, res.main = gap.stored, gap.stored.Messages
 				res.lowerBound = gap.moreBefore
+				gapFallback = true
 				if gap.moreBefore && !searched && gap.stored.Messages < historySearchLimit {
 					s.queueHistorySearch(roomID)
 				}
@@ -218,6 +305,21 @@ func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 		for root := range res.followed {
 			res.total = res.total.Add(res.threads[root])
 		}
+		if res.total.Highlights > 0 || res.total.Mentions > 0 {
+			mentions, err := queryUnreadMentions(ctx, s.sqlDB, roomID, self, gapFallback)
+			if err != nil {
+				s.log.Warn().Err(err).Stringer("room_id", roomID).Msg("Failed to list unread mentions")
+			} else {
+				for i := range mentions {
+					name := s.resolveMemberName(roomID, mentions[i].Sender)
+					mentions[i].SenderName = name
+					mentions[i].SenderAbbr = state.AbbrFor(name)
+					mentions[i].SenderAvatarMXC = s.resolveMemberAvatar(roomID, mentions[i].Sender)
+					mentions[i].SenderColorIdx = state.ColorIndexFor(string(mentions[i].Sender))
+				}
+				res.mentions = mentions
+			}
+		}
 		results = append(results, res)
 	}
 	s.store.WithLock(func(st *state.Store) {
@@ -231,6 +333,7 @@ func (s *Service) refreshUnreadCounts(ctx context.Context, rooms []id.RoomID) {
 				r.UnreadLowerBound = res.lowerBound
 			}
 			st.SetThreadUnreadLocked(res.room, res.threads, res.followed)
+			st.SetUnreadMentionsLocked(res.room, res.mentions)
 		}
 		st.RebuildSpacesLocked()
 	})

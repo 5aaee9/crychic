@@ -204,3 +204,73 @@ func TestFollowedThreads(t *testing.T) {
 		t.Fatalf("followed = %v, want %v", got, want)
 	}
 }
+
+func TestQueryUnreadMentions(t *testing.T) {
+	ctx := context.Background()
+	sqlDB, db := openSearchDB(t)
+	const (
+		room  = id.RoomID("!mentions:example.org")
+		self  = id.UserID("@me:example.org")
+		alice = id.UserID("@alice:example.org")
+		bob   = id.UserID("@bob:example.org")
+	)
+	if _, err := sqlDB.Exec(`INSERT INTO room (room_id) VALUES (?)`, room); err != nil {
+		t.Fatal(err)
+	}
+	t0 := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	seq := 0
+	add := func(evtID, root id.EventID, sender id.UserID, ut database.UnreadType) {
+		t.Helper()
+		seq++
+		evt := &database.Event{
+			RoomID: room, ID: evtID, Sender: sender, Type: "m.room.message",
+			Timestamp: jsontime.UM(t0.Add(time.Duration(seq) * time.Minute)),
+			Content:   jsontext.Value(`{"msgtype":"m.text","body":"x"}`),
+			Unsigned:  jsontext.Value("{}"), UnreadType: ut,
+		}
+		if root != "" {
+			evt.RelatesTo, evt.RelationType = root, event.RelThread
+		}
+		rowID, err := db.Event.Upsert(ctx, evt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sqlDB.Exec(`INSERT INTO timeline (room_id, event_rowid) VALUES (?, ?)`, room, rowID); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("$read_mention", "", alice, database.UnreadTypeNormal|database.UnreadTypeHighlight|database.UnreadTypeMention)
+	add("$m_plain", "", alice, database.UnreadTypeNormal)
+	add("$m_hl", "", alice, database.UnreadTypeNormal|database.UnreadTypeHighlight)
+	add("$root", "", bob, database.UnreadTypeNormal)
+	add("$t_mention", "$root", bob, database.UnreadTypeNormal|database.UnreadTypeMention)
+	add("$m_both", "", bob, database.UnreadTypeNormal|database.UnreadTypeHighlight|database.UnreadTypeMention)
+
+	if _, err := sqlDB.Exec(`INSERT INTO receipt (room_id, user_id, receipt_type, thread_id, event_id, timestamp) VALUES (?, ?, 'm.read', 'main', '$read_mention', 0)`, room, self); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := queryUnreadMentions(ctx, sqlDB, room, self, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 {
+		t.Fatalf("len(got) = %d (%+v), want 3", len(got), got)
+	}
+	wantIDs := []id.EventID{"$m_hl", "$t_mention", "$m_both"}
+	wantRoots := []id.EventID{"", "$root", ""}
+	for i := range wantIDs {
+		if got[i].EventID != wantIDs[i] || got[i].ThreadRoot != wantRoots[i] {
+			t.Fatalf("got[%d] = (%q, root=%q), want (%q, root=%q)", i, got[i].EventID, got[i].ThreadRoot, wantIDs[i], wantRoots[i])
+		}
+	}
+
+	// Gap fallback returns all stored mentions from others in chronological order.
+	gapGot, err := queryUnreadMentions(ctx, sqlDB, room, self, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(gapGot) != 4 || gapGot[0].EventID != "$read_mention" || gapGot[3].EventID != "$m_both" {
+		t.Fatalf("gapFallback got = %+v, want 4 mentions starting with $read_mention", gapGot)
+	}
+}

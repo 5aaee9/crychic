@@ -1791,6 +1791,8 @@ chatLoadingEarlier: 正在載入更早的訊息…
 chatLoadingNewer: 正在載入更新的訊息…
 chatNoEarlier: 沒有更早的訊息了
 chatJumpToNew: 跳轉到新訊息
+chatJumpToMention:
+  message: "{count, plural, =1 {跳轉到提及} other {跳轉到下一則提及（{count} 則未讀）}}"
 chatJumpToLatest: 跳轉到最新訊息
 chatGoToBottom: 回到底部
 chatJumpBack: 返回

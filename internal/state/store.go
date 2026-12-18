@@ -69,6 +69,9 @@ type Store struct {
 	// FollowedThreads holds the roots of ThreadUnread whose counts the room's
 	// own counts include: threads the user took part in or is mentioned in.
 	FollowedThreads map[id.RoomID]map[id.EventID]bool
+	// UnreadMentions holds, per room, unread messages that mention, reply to,
+	// or highlight the user, in chronological order (oldest first).
+	UnreadMentions map[id.RoomID][]UnreadMention
 
 	// Per-room messages the homeserver holds to send later, in send order.
 	Scheduled map[id.RoomID][]ScheduledMessage
@@ -109,6 +112,7 @@ func NewStore() *Store {
 		ThreadsRev:       make(map[id.RoomID]uint64),
 		ThreadUnread:     make(map[id.RoomID]map[id.EventID]UnreadCounts),
 		FollowedThreads:  make(map[id.RoomID]map[id.EventID]bool),
+		UnreadMentions:   make(map[id.RoomID][]UnreadMention),
 		Scheduled:        make(map[id.RoomID][]ScheduledMessage),
 		Calls:            make(map[id.RoomID]RoomCall),
 		IncomingCalls:    make(map[id.RoomID]IncomingCall),
@@ -203,6 +207,7 @@ func (s *Store) Clear() {
 	s.ThreadsRev = make(map[id.RoomID]uint64)
 	s.ThreadUnread = make(map[id.RoomID]map[id.EventID]UnreadCounts)
 	s.FollowedThreads = make(map[id.RoomID]map[id.EventID]bool)
+	s.UnreadMentions = make(map[id.RoomID][]UnreadMention)
 	s.Scheduled = make(map[id.RoomID][]ScheduledMessage)
 	s.Calls = make(map[id.RoomID]RoomCall)
 	s.IncomingCalls = make(map[id.RoomID]IncomingCall)
@@ -1018,6 +1023,49 @@ func (s *Store) FollowedThreadUnreadLocked(roomID id.RoomID) UnreadCounts {
 	return sum
 }
 
+// SetUnreadMentionsLocked replaces the unread mention list of roomID.
+func (s *Store) SetUnreadMentionsLocked(roomID id.RoomID, mentions []UnreadMention) {
+	if len(mentions) == 0 {
+		delete(s.UnreadMentions, roomID)
+		return
+	}
+	s.UnreadMentions[roomID] = mentions
+}
+
+// UnreadMentionsLocked returns roomID's unread mentions in chronological order,
+// filtering out main-timeline mentions already at or before the effective read
+// position in memory.
+func (s *Store) UnreadMentionsLocked(roomID id.RoomID) []UnreadMention {
+	raw := s.UnreadMentions[roomID]
+	if len(raw) == 0 {
+		return nil
+	}
+	_, lastReadIdx := s.UnreadCountAfterReadLocked(roomID)
+	pos := s.ReadPositions[roomID]
+	hasTimeline := len(s.Timelines[roomID]) > 0
+	var out []UnreadMention
+	for _, m := range raw {
+		if m.EventID == "" {
+			continue
+		}
+		if m.ThreadRoot == "" {
+			if hasTimeline {
+				if idx := s.MessageIndexLocked(roomID, m.EventID); idx >= 0 {
+					if lastReadIdx >= 0 && idx <= lastReadIdx {
+						continue
+					}
+				} else if !pos.Timestamp.IsZero() && !m.Timestamp.IsZero() && !m.Timestamp.After(pos.Timestamp) {
+					continue
+				}
+			} else if !pos.Timestamp.IsZero() && !m.Timestamp.IsZero() && !m.Timestamp.After(pos.Timestamp) {
+				continue
+			}
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
 // ReadMainTimelineLocked clears roomID's marked unread flag and the unread
 // counts of its main timeline, keeping its threads' counts, and reports
 // whether anything changed.
@@ -1026,8 +1074,26 @@ func (s *Store) ReadMainTimelineLocked(roomID id.RoomID) bool {
 	if r == nil {
 		return false
 	}
+	prunedMentions := false
+	if existing := s.UnreadMentions[roomID]; len(existing) > 0 {
+		kept := existing[:0:0]
+		for _, m := range existing {
+			if m.ThreadRoot != "" {
+				kept = append(kept, m)
+			} else {
+				prunedMentions = true
+			}
+		}
+		if prunedMentions {
+			if len(kept) == 0 {
+				delete(s.UnreadMentions, roomID)
+			} else {
+				s.UnreadMentions[roomID] = kept
+			}
+		}
+	}
 	threads := s.FollowedThreadUnreadLocked(roomID)
-	if !r.MarkedUnread && r.UnreadMainMessages == 0 && !r.UnreadLowerBound &&
+	if !prunedMentions && !r.MarkedUnread && r.UnreadMainMessages == 0 && !r.UnreadLowerBound &&
 		(UnreadCounts{r.UnreadMessages, r.UnreadNotifs, r.UnreadHighlights, r.UnreadMentions}) == threads {
 		return false
 	}

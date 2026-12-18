@@ -408,6 +408,19 @@ func (c UnreadCounts) Add(o UnreadCounts) UnreadCounts {
 	}
 }
 
+// UnreadMention identifies an unread message in a room that mentions, replies
+// to, or highlights the user (matching the room list's @ indicator).
+type UnreadMention struct {
+	EventID         id.EventID
+	ThreadRoot      id.EventID
+	Sender          id.UserID
+	SenderName      string
+	SenderAbbr      string
+	SenderAvatarMXC id.ContentURIString
+	SenderColorIdx  int
+	Timestamp       time.Time
+}
+
 // ThreadSummary aggregates the known replies of a thread root.
 type ThreadSummary struct {
 	Count int

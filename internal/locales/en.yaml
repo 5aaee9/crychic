@@ -1959,6 +1959,8 @@ chatLoadingEarlier: Loading earlier messages…
 chatLoadingNewer: Loading newer messages…
 chatNoEarlier: No earlier messages
 chatJumpToNew: Jump to new messages
+chatJumpToMention:
+  message: "{count, plural, one {Jump to mention} other {Jump to next mention ({count} unread)}}"
 chatJumpToLatest: Jump to latest messages
 chatGoToBottom: Go to bottom
 chatJumpBack: Back
