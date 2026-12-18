@@ -825,11 +825,11 @@ settingsAboutCopyLicense: 複製許可證
 settingsAboutCopiedLicense: 已複製許可證
 settingsAboutDiscussions: 交流群
 settingsAboutAckDevs: "主要開發者：{dev1}、{dev2}。"
-settingsAboutAckUI: "Crychic 使用 {nsgo} 作為介面框架。我們與上游緊密合作，力求提供出色的使用體驗，衷心感謝維護者 {oneo} 和 {houko} 及時審查併合並了我們提交的大量拉取請求。"
-settingsAboutAckMatrix: "我們也以 {gomuks} 作為 Matrix 狀態管理的基礎，並藉助 {mautrix} 補足其尚未實現的部分 Matrix 規範。"
-settingsAboutAckInspiration: "在開發過程中，我們借鑑了 {telegram}、{sable}、{fractal} 和 {element} 的諸多互動設計，讓應用對使用者更加友好。"
-settingsAboutAckInternalTester: "我們感謝我們的內部測試成員 {user} 對我們的支援和建議，希望你能找到你心目中最好的Matrix體驗！"
-settingsAboutAckUser: "我們感謝我們的使用者 {user} 對我們的支援，希望你能找到你心目中最好的Matrix體驗！"
+settingsAboutAckUI: "Crychic 使用 {nsgo} 作為介面框架。我們與上游緊密合作，力求提供出色的使用體驗，衷心感謝維護者 {oneo} 和 {houko} 及時審查並合併了大量拉取請求。"
+settingsAboutAckMatrix: "此外，Matrix 狀態管理基於 {gomuks}，並藉助 {mautrix} 補足其尚未實現的部分 Matrix 規範。"
+settingsAboutAckInspiration: "在開發過程中，借鑑了 {telegram}、{sable}、{fractal} 和 {element} 的諸多互動設計，讓應用對使用者更加友好。"
+settingsAboutAckInternalTester: "感謝內部測試成員 {user} 的支援和建議，希望你能找到心目中最好的 Matrix 體驗！"
+settingsAboutAckUser: "感謝使用者 {user} 的支援，希望你能找到心目中最好的 Matrix 體驗！"
 settingsAboutAckThanks: "感謝各位的支援與貢獻！"
 settingsDevGroupTools: 開發者工具
 settingsDevReset: 重置開發者設定
