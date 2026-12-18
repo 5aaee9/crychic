@@ -305,3 +305,35 @@ func assertTimeZoneStatusInline(t *testing.T, app *nsgotest.App, selector string
 		t.Fatalf("%s overlaps the input: status=%+v input=%+v", selector, status, input)
 	}
 }
+
+func TestSettingsProfileInputKeepsFocusAcrossStateUpdates(t *testing.T) {
+	st := loggedInStoreForI18nTest()
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.serverCapsFn = func() matrix.ServerCapabilities {
+		return matrix.ServerCapabilities{Loaded: true, CanSetDisplayName: true, CanSetAvatar: true, CanSetTimeZone: true}
+	}
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680))
+	a.openSettingsTab("profile")
+	app.Advance(0)
+
+	app.Press("id:settings-timezone-input")
+	app.Advance(0)
+	if !app.Find("id:settings-timezone-input").Focused {
+		t.Fatal("expected timezone input focused after press")
+	}
+	app.Type("id:settings-timezone-input", "Asia/")
+	app.Advance(0)
+
+	// Unrelated background sync events bump a.rev; the profile page must not
+	// remount or drop input focus.
+	a.NotifyStateChanged()
+	app.Advance(0)
+
+	got := app.Find("id:settings-timezone-input")
+	if !got.Focused {
+		t.Fatal("timezone input lost focus after NotifyStateChanged")
+	}
+	if got.Text != "Asia/" {
+		t.Fatalf("timezone input text = %q, want %q", got.Text, "Asia/")
+	}
+}

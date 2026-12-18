@@ -1260,15 +1260,19 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 				Children: []core.Node{
 					core.Dynamic(func(cx *core.Scope) core.Node {
 						sec := s.activeSection()
-						for _, secDef := range settingsSections {
-							if secDef.key == sec {
-								if secDef.page == nil {
-									return nil
+						var page core.Node
+						cx.Untrack(func() {
+							for _, secDef := range settingsSections {
+								if secDef.key == sec {
+									if secDef.page != nil {
+										page = secDef.page(s, cx)
+									}
+									return
 								}
-								return secDef.page(s, cx)
 							}
-						}
-						return s.profilePage(cx)
+							page = s.profilePage(cx)
+						})
+						return page
 					}),
 				},
 			},
@@ -1502,23 +1506,31 @@ func (a *App) settingsDialog(cx *core.Scope) core.Node {
 		Immersive: true,
 		Body: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
-				if isCompact.Get() {
-					if s.compactShowPage.Get() {
-						return s.buildContentPane(cx, true)
+				compact := isCompact.Get()
+				showPage := compact && s.compactShowPage.Get()
+				var body core.Node
+				cx.Untrack(func() {
+					if compact {
+						if showPage {
+							body = s.buildContentPane(cx, true)
+						} else {
+							body = s.buildSidebar(cx, true)
+						}
+						return
 					}
-					return s.buildSidebar(cx, true)
-				}
-				return core.View{
-					Style: core.Style{
-						FlexGrow:  1,
-						MinHeight: core.Pt(0),
-						Direction: core.Row,
-					},
-					Children: []core.Node{
-						s.buildSidebar(cx, false),
-						s.buildContentPane(cx, false),
-					},
-				}
+					body = core.View{
+						Style: core.Style{
+							FlexGrow:  1,
+							MinHeight: core.Pt(0),
+							Direction: core.Row,
+						},
+						Children: []core.Node{
+							s.buildSidebar(cx, false),
+							s.buildContentPane(cx, false),
+						},
+					}
+				})
+				return body
 			}),
 		},
 	})

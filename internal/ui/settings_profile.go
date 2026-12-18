@@ -18,7 +18,8 @@ import (
 )
 
 func (s *settingsState) profilePage(cx *core.Scope) core.Node {
-	acc := s.accountSnapshot()
+	var acc state.AccountState
+	s.app.store.WithRLock(func(st *state.Store) { acc = st.Account })
 	uidStr := string(acc.UserID)
 	devStr := string(acc.DeviceID)
 
