@@ -228,6 +228,7 @@
       app = callPackage ./macos-app.nix { crychic-unwrapped = finalAttrs.finalPackage; };
       dmg = callPackage ./macos-dmg.nix { crychic-app = finalAttrs.passthru.app; };
       deb = callPackage ./debian-package.nix { crychic-unwrapped = finalAttrs.finalPackage; };
+      appimage = pkgsBuildBuild.callPackage ./appimage.nix { unwrapped = finalAttrs.finalPackage; };
       tarball = callPackage ./linux-tarball.nix { crychic-unwrapped = finalAttrs.finalPackage; };
       pacman = callPackage ./arch-package.nix { crychic-unwrapped = finalAttrs.finalPackage; };
       setup = callPackage ./windows-installer.nix { crychic-unwrapped = finalAttrs.finalPackage; };
