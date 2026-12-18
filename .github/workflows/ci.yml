@@ -30,8 +30,24 @@ jobs:
           checks_raw=$(nix eval --raw .#checks.x86_64-linux --apply 'attrs: builtins.concatStringsSep "\n" (map (n: ".#checks.x86_64-linux.${n}") (builtins.attrNames attrs))')
           test -n "$checks_raw"
           mapfile -t checks <<< "$checks_raw"
-          nix build --print-build-logs --no-link "${checks[@]}" .#crychic
+          nix build --print-build-logs --no-link "${checks[@]}"
           nix flake check --no-build
+
+  build:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: wimpysworld/nothing-but-nix@v12
+      - uses: NixOS/nix-installer-action@v1
+        with:
+          extra-conf: |
+            experimental-features = nix-command flakes
+      - uses: cachix/cachix-action@v18
+        with:
+          name: crychic
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+      - run: nix build --print-build-logs --no-link .#crychic
 
   dist-linux:
     if: github.event_name == 'push'
