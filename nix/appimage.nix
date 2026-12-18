@@ -5,30 +5,32 @@
   pax-utils,
   patchelf,
   callPackage,
-  runCommand,
+  stdenvNoCC,
   squashfsTools,
   unwrapped,
   xkeyboard-config,
 }:
-let
-  inherit (unwrapped) appID;
-  runtime = callPackage ./pkgs/appimage-type2-runtime/package.nix {
-    arch = unwrapped.stdenv.hostPlatform.parsed.cpu.name;
+
+stdenvNoCC.mkDerivation (finalAttrs: {
+  name = "${finalAttrs.passthru.unwrapped.releasePrefix}.AppImage";
+  nativeBuildInputs = [
+    squashfsTools
+    pax-utils
+    patchelf
+    nukeReferences
+  ];
+  allowedReferences = [ ];
+
+  passthru = {
+    inherit unwrapped;
+    runtime = callPackage ./pkgs/appimage-type2-runtime/package.nix {
+      arch = finalAttrs.passthru.unwrapped.stdenv.hostPlatform.parsed.cpu.name;
+    };
   };
-in
-runCommand "${unwrapped.releasePrefix}.AppImage"
-  {
-    nativeBuildInputs = [
-      squashfsTools
-      pax-utils
-      patchelf
-      nukeReferences
-    ];
-    allowedReferences = [ ];
-  }
-  ''
+
+  buildCommand = ''
     root=AppDir/usr
-    ${(unwrapped.linuxFiles appID).install}
+    ${(finalAttrs.passthru.unwrapped.linuxFiles finalAttrs.passthru.unwrapped.appID).install}
     libdir=$root/lib
     plugins=$libdir/gstreamer-1.0
     mkdir -p "$plugins"
@@ -93,18 +95,19 @@ runCommand "${unwrapped.releasePrefix}.AppImage"
     done < needed
     nuke-refs "$libdir"/*.so* "$plugins"/*.so
     install -m755 ${./appimage-run.sh} AppDir/AppRun
-    ln -s usr/share/applications/${appID}.desktop AppDir/${appID}.desktop
-    ln -s usr/share/icons/hicolor/scalable/apps/${appID}.svg AppDir/${appID}.svg
-    ln -s ${appID}.svg AppDir/.DirIcon
+    ln -s usr/share/applications/${finalAttrs.passthru.unwrapped.appID}.desktop AppDir/${finalAttrs.passthru.unwrapped.appID}.desktop
+    ln -s usr/share/icons/hicolor/scalable/apps/${finalAttrs.passthru.unwrapped.appID}.svg AppDir/${finalAttrs.passthru.unwrapped.appID}.svg
+    ln -s ${finalAttrs.passthru.unwrapped.appID}.svg AppDir/.DirIcon
 
     # nsgo verifies gzip SquashFS and looks up the release by the running app ID.
-    meta="$root/share/metainfo/${appID}.metainfo.xml"
-    mv "$root/share/metainfo/${unwrapped.metainfoID}.metainfo.xml" "$meta"
+    meta="$root/share/metainfo/${finalAttrs.passthru.unwrapped.appID}.metainfo.xml"
+    mv "$root/share/metainfo/${finalAttrs.passthru.unwrapped.metainfoID}.metainfo.xml" "$meta"
     substituteInPlace "$meta" \
-      --replace-fail '<id>${unwrapped.metainfoID}</id>' '<id>${appID}</id>' \
-      --replace-fail '</component>' '<releases><release version="${unwrapped.version}"/></releases></component>'
+      --replace-fail '<id>${finalAttrs.passthru.unwrapped.metainfoID}</id>' '<id>${finalAttrs.passthru.unwrapped.appID}</id>' \
+      --replace-fail '</component>' '<releases><release version="${finalAttrs.passthru.unwrapped.version}"/></releases></component>'
     mksquashfs AppDir app.squashfs -noappend -all-root -comp gzip -no-progress
     mkdir "$out"
-    cat ${lib.getExe runtime} app.squashfs > "$out/crychic.AppImage"
+    cat ${lib.getExe finalAttrs.passthru.runtime} app.squashfs > "$out/crychic.AppImage"
     chmod +x "$out/crychic.AppImage"
-  ''
+  '';
+})
