@@ -35,7 +35,7 @@ runCommand "crychic-update-manifest-check"
   ''
     mkdir assets
     export prefix=crychic-${unwrapped.version}
-    for file in "$prefix"-{linux-{x86_64,aarch64}.{deb,pkg.tar.gz},windows-{x86_64,aarch64}-setup.exe,darwin-aarch64.dmg}; do
+    for file in "$prefix"-{linux-{x86_64,aarch64}.{AppImage,deb,pkg.tar.gz},windows-{x86_64,aarch64}-setup.exe,darwin-aarch64.dmg}; do
       echo "$file" > "assets/$file"
     done
     for file in "$prefix"-windows-{x86_64,aarch64}.exe; do
@@ -62,14 +62,18 @@ runCommand "crychic-update-manifest-check"
       (.targets.windows_arm64[0].encoding // "") == "" and
       .targets.windows_arm64[1].url == (strenv(prefix) + "-windows-aarch64.exe.zst") and
       .targets.windows_arm64[1].kind == "exe" and
-      .targets.linux_x64[0].url == (strenv(prefix) + "-linux-x86_64.deb") and
-      .targets.linux_x64[0].kind == "deb" and
-      .targets.linux_arm64[0].url == (strenv(prefix) + "-linux-aarch64.deb") and
-      .targets.linux_arm64[0].kind == "deb" and
-      .targets.linux_x64[1].url == (strenv(prefix) + "-linux-x86_64.pkg.tar.gz") and
-      .targets.linux_x64[1].kind == "pacman" and
-      .targets.linux_arm64[1].url == (strenv(prefix) + "-linux-aarch64.pkg.tar.gz") and
-      .targets.linux_arm64[1].kind == "pacman" and
+      .targets.linux_x64[0].url == (strenv(prefix) + "-linux-x86_64.AppImage") and
+      .targets.linux_x64[0].kind == "appimage" and
+      .targets.linux_arm64[0].url == (strenv(prefix) + "-linux-aarch64.AppImage") and
+      .targets.linux_arm64[0].kind == "appimage" and
+      .targets.linux_x64[1].url == (strenv(prefix) + "-linux-x86_64.deb") and
+      .targets.linux_x64[1].kind == "deb" and
+      .targets.linux_arm64[1].url == (strenv(prefix) + "-linux-aarch64.deb") and
+      .targets.linux_arm64[1].kind == "deb" and
+      .targets.linux_x64[2].url == (strenv(prefix) + "-linux-x86_64.pkg.tar.gz") and
+      .targets.linux_x64[2].kind == "pacman" and
+      .targets.linux_arm64[2].url == (strenv(prefix) + "-linux-aarch64.pkg.tar.gz") and
+      .targets.linux_arm64[2].kind == "pacman" and
       .targets.macos_arm64[0].url == (strenv(prefix) + "-darwin-aarch64.dmg") and
       .targets.macos_arm64[0].kind == "dmg"
     ' nsgo-update.yaml
