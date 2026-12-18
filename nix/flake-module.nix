@@ -59,6 +59,16 @@
 
         dist = pkgs.linkFarm "crychic-${config.packages.crychic-unwrapped.version}-dist" (
           lib.concatMap (unwrapped: unwrapped.releases) (lib.attrValues distribution)
+          ++
+            map
+              (system: {
+                name = "${distribution.${system}.releasePrefix}.AppImage";
+                path = "${config.packages."crychic-appimage-${system}"}/crychic.AppImage";
+              })
+              [
+                "x86_64-linux"
+                "aarch64-linux"
+              ]
           ++ [
             {
               name = "PKGBUILD";

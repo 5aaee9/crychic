@@ -49,6 +49,8 @@ jobs:
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
       - run: |
           nix build --print-build-logs --no-link \
+            .#crychic-appimage-x86_64-linux \
+            .#crychic-appimage-aarch64-linux \
             .#crychic-deb-x86_64-linux \
             .#crychic-tarball-x86_64-linux \
             .#crychic-deb-aarch64-linux \

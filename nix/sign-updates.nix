@@ -34,6 +34,8 @@ writeShellApplication {
       ln -s -- "$assets/$2" "$stage/$2"
       packages+=("$1=$stage/$2")
     }
+    add linux_x64:appimage ${distribution.x86_64-linux.releasePrefix}.AppImage
+    add linux_arm64:appimage ${distribution.aarch64-linux.releasePrefix}.AppImage
     add linux_x64:deb ${distribution.x86_64-linux.releasePrefix}.deb
     add linux_arm64:deb ${distribution.aarch64-linux.releasePrefix}.deb
     add linux_x64:pacman ${distribution.x86_64-linux.releasePrefix}.pkg.tar.gz
