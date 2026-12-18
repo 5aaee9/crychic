@@ -43,29 +43,7 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
   passthru = {
     pkgver = crychic-unwrapped.versionInfo.archVersion;
 
-    depends = [
-      "cairo"
-      "fontconfig"
-      "glib2"
-      "gtk4>=4.14"
-      "hicolor-icon-theme"
-      "libepoxy"
-      "libglvnd"
-      "pango"
-    ];
-
-    optdepends = [
-      "alsa-lib: audio output"
-      "glycin: sandboxed image decoding"
-      "gst-libav: H.264 and AAC video decoding"
-      "gst-plugins-bad: GstPlay video playback backend"
-      "gst-plugins-base: core video playback plugins"
-      "gst-plugins-good: common media demuxers and decoders"
-      "gstreamer: video playback and notification sounds"
-      "icu: select Chinese and Japanese text word by word"
-      "org.freedesktop.secrets: store login credentials in the system keyring"
-      "xdg-desktop-portal: native file chooser and system settings integration"
-    ];
+    inherit (crychic-unwrapped.archDependencies) depends optdepends;
 
     formatArrayItems = items: lib.concatMapStringsSep "\n" (item: "  '${item}'") items;
     dependsBlock = finalAttrs.passthru.formatArrayItems finalAttrs.passthru.depends;

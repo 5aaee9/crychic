@@ -167,6 +167,33 @@
 
       metainfoID = "moe.crychic.crychic";
 
+      # Dependencies of the Arch packages: the AUR PKGBUILDs and the direct package.
+      archDependencies = {
+        depends = [
+          "cairo"
+          "fontconfig"
+          "glib2"
+          "gtk4>=4.14"
+          "hicolor-icon-theme"
+          "libepoxy"
+          "libglvnd"
+          "pango"
+        ];
+
+        optdepends = [
+          "alsa-lib: audio output"
+          "glycin: sandboxed image decoding"
+          "gst-libav: H.264 and AAC video decoding"
+          "gst-plugins-bad: GstPlay video playback backend"
+          "gst-plugins-base: core video playback plugins"
+          "gst-plugins-good: common media demuxers and decoders"
+          "gstreamer: video playback and notification sounds"
+          "icu: select Chinese and Japanese text word by word"
+          "org.freedesktop.secrets: store login credentials in the system keyring"
+          "xdg-desktop-portal: native file chooser and system settings integration"
+        ];
+      };
+
       desktopItem =
         pkgsBuildBuild.runCommand "${finalAttrs.passthru.appID}.desktop"
           {
