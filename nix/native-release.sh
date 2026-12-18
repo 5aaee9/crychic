@@ -1,5 +1,6 @@
 gpg --export "$key" >apt/crychic.gpg
 gpg --armor --export "$key" >rpm/crychic.asc
+cp rpm/crychic.asc arch/crychic.asc
 (
   cd apt
   apt-ftparchive packages pool >Packages
@@ -27,10 +28,23 @@ done
 createrepo_c rpm
 gpg --batch -u "$key" --armor --detach-sign rpm/repodata/repomd.xml
 gpg --verify rpm/repodata/repomd.xml.asc rpm/repodata/repomd.xml
+for cpu in x86_64 aarch64; do
+  for file in "arch/$cpu"/*.pkg.tar.gz; do
+    gpg --batch -u "$key" --detach-sign -o "$file.sig" "$file"
+  done
+  # R2 has no symlinks, so the database names repo-add links are uploaded as files.
+  repo-add --sign --key "$key" "arch/$cpu/crychic.db.tar.gz" "arch/$cpu"/*.pkg.tar.gz
+  for db in db files; do
+    for ext in '' .sig; do
+      rm "arch/$cpu/crychic.$db$ext"
+      cp "arch/$cpu/crychic.$db.tar.gz$ext" "arch/$cpu/crychic.$db$ext"
+    done
+  done
+done
 if [[ $1 == check ]]; then
   if [[ -n ${CHECK_OUTPUT:-} ]]; then
     mkdir "$CHECK_OUTPUT"
-    cp -R apt rpm "$CHECK_OUTPUT/"
+    cp -R apt rpm arch "$CHECK_OUTPUT/"
   fi
   exit 0
 fi
@@ -38,7 +52,7 @@ fi
 aws_r2() { aws --endpoint-url "${R2_ENDPOINT:?}" "$@"; }
 bucket=s3://${R2_BUCKET:?}
 put() { aws_r2 s3 cp --only-show-errors --cache-control no-cache "$1" "$bucket/${1%%/*}/$branch/${1#*/}"; }
-for repo in apt rpm; do
+for repo in apt rpm arch; do
   marker=$repo/$branch/build
   found=$(aws_r2 s3api list-objects-v2 --bucket "$R2_BUCKET" --prefix "$marker" --query 'Contents[0].Key' --no-paginate --output text)
   if [[ $found == "$marker" ]]; then
@@ -52,6 +66,10 @@ for repo in apt rpm; do
   fi
   if [[ $repo == apt ]]; then
     for file in apt/crychic.gpg apt/pool/* apt/by-hash/*/* apt/Packages.gz apt/Packages apt/InRelease apt/crychic.sources; do put "$file"; done
+  elif [[ $repo == arch ]]; then
+    for file in arch/crychic.asc arch/*/*.pkg.tar.gz*; do put "$file"; done
+    for file in arch/*/crychic.*; do put "$file"; done
+    put arch/crychic.conf
   else
     for file in rpm/crychic.asc rpm/packages/* rpm/repodata/*; do
       if [[ $file != rpm/repodata/repomd.xml* ]]; then put "$file"; fi

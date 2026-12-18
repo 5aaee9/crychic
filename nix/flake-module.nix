@@ -39,6 +39,8 @@
             crychic-deb-aarch64-linux
             crychic-rpm-x86_64-linux
             crychic-rpm-aarch64-linux
+            crychic-pacman-x86_64-linux
+            crychic-pacman-aarch64-linux
             ;
         };
         publish-flatpak = pkgs.callPackage ./publish-flatpak.nix { };
