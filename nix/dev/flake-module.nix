@@ -42,12 +42,12 @@
       };
 
       checks = {
-        versions = pkgs.callPackage ./version-check.nix { };
-        publish-feed = pkgs.callPackage ./publish-feed-check.nix {
+        versions = pkgs.callPackage ./checks/version.nix { };
+        publish-feed = pkgs.callPackage ./checks/publish-feed.nix {
           inherit (config.packages) crychic-unwrapped;
           inherit (crychicTools) publish-feed;
         };
-        update-manifest = pkgs.callPackage ./update-manifest-check.nix {
+        update-manifest = pkgs.callPackage ./checks/update-manifest.nix {
           inherit (config.packages) crychic-unwrapped;
           inherit (crychicTools) sign-updates;
           inherit distribution;
@@ -78,7 +78,7 @@
               fi
               touch "$out"
             '';
-        go = pkgs.callPackage ./go-check.nix { inherit (config.packages) crychic-unwrapped; } {
+        go = pkgs.callPackage ./checks/go.nix { inherit (config.packages) crychic-unwrapped; } {
           name = "crychic-go-check";
           nativeBuildInputs = [
             pkgs.golangci-lint

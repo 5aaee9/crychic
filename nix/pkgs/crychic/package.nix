@@ -38,8 +38,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   __structuredAttrs = true;
 
   src = lib.fileset.toSource {
-    root = ../.;
-    fileset = ../assets/logo/linux;
+    root = ../../..;
+    fileset = ../../../assets/logo/linux;
   };
 
   nativeBuildInputs = lib.optionals stdenvNoCC.hostPlatform.isLinux [
@@ -57,7 +57,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   installPhase = ''
     runHook preInstall
-    install -Dm644 ${../LICENSE} $out/share/licenses/crychic/LICENSE
+    install -Dm644 ${../../../LICENSE} $out/share/licenses/crychic/LICENSE
     install -Dm644 ${finalAttrs.passthru.unwrapped}/share/licenses/crychic/THIRD_PARTY_NOTICES.txt \
       $out/share/licenses/crychic/THIRD_PARTY_NOTICES.txt
   ''

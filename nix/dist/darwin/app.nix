@@ -16,7 +16,7 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
     rcodesign
   ];
 
-  infoPlist = pkgsBuildBuild.replaceVars ../assets/contrib/macos/Info.plist.in {
+  infoPlist = pkgsBuildBuild.replaceVars ../../../assets/contrib/macos/Info.plist.in {
     inherit (finalAttrs.passthru.unwrapped) appID;
     inherit (finalAttrs.passthru.unwrapped.versionInfo) shortVersion buildNumber;
     inherit (finalAttrs.passthru) developmentRegion;
@@ -30,7 +30,7 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
 
     # The darwin icon carries its own squircle.
     for size in 16 32 48 128 256 512 1024; do
-      rsvg-convert -w $size -h $size ${../assets/logo/darwin/crychic.svg} -o icon-$size.png
+      rsvg-convert -w $size -h $size ${../../../assets/logo/darwin/crychic.svg} -o icon-$size.png
     done
     mkdir -p $app/Contents/Resources
     install -Dm644 ${finalAttrs.passthru.unwrapped}/share/licenses/crychic/THIRD_PARTY_NOTICES.txt \
@@ -52,7 +52,7 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
         map (lib.removeSuffix ".yaml") (
           lib.attrNames (
             lib.filterAttrs (name: type: type == "regular" && lib.hasSuffix ".yaml" name) (
-              builtins.readDir ../internal/locales
+              builtins.readDir ../../../internal/locales
             )
           )
         )

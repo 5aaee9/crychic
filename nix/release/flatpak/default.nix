@@ -70,7 +70,7 @@ writeShellApplication {
       done
     }
     [[ $build != 0 ]] || { echo 'Cannot publish a development build' >&2; exit 1; }
-    ${builtins.readFile ./import-signing-key.sh}
+    ${builtins.readFile ../import-signing-key.sh}
     gpg --export "$key" >public.gpg
 
     remote="s3://''${R2_BUCKET:?}/flatpak"

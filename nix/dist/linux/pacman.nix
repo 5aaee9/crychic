@@ -22,7 +22,7 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
     tar -xzf ${finalAttrs.passthru.unwrapped.tarball}/crychic.tar.gz -C root/usr --strip-components=1
     cd root
 
-    packager=$(sed -n 's/^Maintainer: //p' ${../assets/contrib/debian/control.in})
+    packager=$(sed -n 's/^Maintainer: //p' ${../../../assets/contrib/debian/control.in})
     size=$(du -sb usr | cut -f1)
     printf '%s\n' "$pkginfo" > .PKGINFO
     substituteInPlace .PKGINFO \

@@ -16,7 +16,7 @@ runCommand "crychic-${unwrapped.version}-rpm"
   }
   ''
     export HOME=$PWD
-    substitute ${../assets/contrib/rpm/crychic.spec.in} crychic.spec \
+    substitute ${../../../assets/contrib/rpm/crychic.spec.in} crychic.spec \
       --subst-var-by version ${unwrapped.versionInfo.debianVersion} \
       --subst-var-by description "${unwrapped.meta.description}" \
       --subst-var-by deb ${unwrapped.deb}

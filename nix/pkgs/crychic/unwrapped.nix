@@ -24,20 +24,20 @@
     __structuredAttrs = true;
 
     src = lib.fileset.toSource {
-      root = ../.;
+      root = ../../..;
       fileset = lib.fileset.unions [
-        ../LICENSE
-        ../VERSION
-        ../version.go
-        ../cmd
-        ../internal
-        ../go.mod
-        ../go.sum
-        ../assets/assets.go
-        ../assets/icons
-        ../assets/logo/crychic.svg
-        ../assets/logo/tray
-        ../assets/schemes/example.crychic_theme.yaml
+        ../../../LICENSE
+        ../../../VERSION
+        ../../../version.go
+        ../../../cmd
+        ../../../internal
+        ../../../go.mod
+        ../../../go.sum
+        ../../../assets/assets.go
+        ../../../assets/icons
+        ../../../assets/logo/crychic.svg
+        ../../../assets/logo/tray
+        ../../../assets/schemes/example.crychic_theme.yaml
       ];
     };
 
@@ -45,7 +45,7 @@
     # Named after go.sum, not the version, which changes every commit: a changed
     # go.sum refetches and fails on a stale vendorHash instead of reusing old modules.
     overrideModAttrs = _: {
-      name = "crychic-go-modules-${builtins.substring 0 12 (builtins.hashFile "sha256" ../go.sum)}";
+      name = "crychic-go-modules-${builtins.substring 0 12 (builtins.hashFile "sha256" ../../../go.sum)}";
     };
 
     subPackages = [ "cmd/crychic" ];
@@ -143,15 +143,15 @@
     allowedReferences = if forDistribution then [ ] else null;
 
     passthru = {
-      versionInfo = import ./version.nix {
-        version = lib.trim (builtins.readFile ../VERSION);
+      versionInfo = import ../../lib/version.nix {
+        version = lib.trim (builtins.readFile ../../../VERSION);
         lastModifiedDate = sourceInfo.lastModifiedDate or null;
         shortRev = sourceInfo.shortRev or null;
       };
 
       # The pinned nsgo for the build platform. It depends only on the vendored
       # modules, so every target and source change reuses one build.
-      nsgo = pkgsBuildBuild.callPackage ./pkgs/nsgo/package.nix {
+      nsgo = pkgsBuildBuild.callPackage ../nsgo/package.nix {
         inherit (finalAttrs) goModules;
       };
 
@@ -194,7 +194,7 @@
           ''
             # nsgo's icon sizes; Windows takes PNG only at 256.
             for size in 16 20 24 32 40 48 64 256; do
-              rsvg-convert -w $size -h $size ${../assets/logo/windows/crychic.svg} -o icon-$size.png
+              rsvg-convert -w $size -h $size ${../../../assets/logo/windows/crychic.svg} -o icon-$size.png
             done
             icotool -c -o $out icon-{16,20,24,32,40,48,64}.png -r icon-256.png
           '';
@@ -204,7 +204,7 @@
         pkgsBuildBuild.runCommand "crychic-windows-resources"
           {
             nativeBuildInputs = [ pkgsBuildBuild.llvm ];
-            rc = pkgsBuildBuild.replaceVars ../assets/contrib/windows/crychic.rc.in {
+            rc = pkgsBuildBuild.replaceVars ../../../assets/contrib/windows/crychic.rc.in {
               inherit (finalAttrs) version;
               versionParts = finalAttrs.passthru.versionInfo.windowsVersion;
             };
@@ -215,15 +215,17 @@
               -O coff "$rc" $out
           '';
 
-      app = callPackage ./macos-app.nix { crychic-unwrapped = finalAttrs.finalPackage; };
-      dmg = callPackage ./macos-dmg.nix {
+      app = callPackage ../../dist/darwin/app.nix { crychic-unwrapped = finalAttrs.finalPackage; };
+      dmg = callPackage ../../dist/darwin/dmg.nix {
         inherit libdmg-hfsplus;
         crychic-app = finalAttrs.passthru.app;
       };
-      deb = callPackage ./debian-package.nix { crychic-unwrapped = finalAttrs.finalPackage; };
-      tarball = callPackage ./linux-tarball.nix { crychic-unwrapped = finalAttrs.finalPackage; };
-      pacman = callPackage ./arch-package.nix { crychic-unwrapped = finalAttrs.finalPackage; };
-      setup = callPackage ./windows-installer.nix { crychic-unwrapped = finalAttrs.finalPackage; };
+      deb = callPackage ../../dist/linux/deb.nix { crychic-unwrapped = finalAttrs.finalPackage; };
+      tarball = callPackage ../../dist/linux/tarball.nix { crychic-unwrapped = finalAttrs.finalPackage; };
+      pacman = callPackage ../../dist/linux/pacman.nix { crychic-unwrapped = finalAttrs.finalPackage; };
+      setup = callPackage ../../dist/windows/installer.nix {
+        crychic-unwrapped = finalAttrs.finalPackage;
+      };
 
       appID = "crychic.moe";
 
@@ -233,7 +235,7 @@
         desktopItem =
           pkgsBuildBuild.runCommand "${appID}.desktop"
             {
-              file = pkgsBuildBuild.replaceVars ../assets/contrib/linux/crychic.moe.desktop.in {
+              file = pkgsBuildBuild.replaceVars ../../../assets/contrib/linux/crychic.moe.desktop.in {
                 inherit appID;
                 description = finalAttrs.meta.description;
               };
@@ -245,11 +247,13 @@
         metainfo =
           pkgsBuildBuild.runCommand "${finalAttrs.passthru.metainfoID}.metainfo.xml"
             {
-              file = pkgsBuildBuild.replaceVars ../assets/contrib/linux/moe.crychic.crychic.metainfo.xml.in {
-                inherit appID;
-                inherit (finalAttrs.passthru) metainfoID;
-                description = finalAttrs.meta.description;
-              };
+              file =
+                pkgsBuildBuild.replaceVars ../../../assets/contrib/linux/moe.crychic.crychic.metainfo.xml.in
+                  {
+                    inherit appID;
+                    inherit (finalAttrs.passthru) metainfoID;
+                    description = finalAttrs.meta.description;
+                  };
             }
             ''
               install -Dm644 "$file" "$out/share/metainfo/${finalAttrs.passthru.metainfoID}.metainfo.xml"
@@ -261,11 +265,11 @@
             ${desktopItem}/share/applications/*.desktop
           install -Dm644 -t "$root/share/metainfo" \
             ${metainfo}/share/metainfo/*.metainfo.xml
-          install -Dm644 ${../assets/logo/linux/hicolor/scalable/apps/crychic.svg} \
+          install -Dm644 ${../../../assets/logo/linux/hicolor/scalable/apps/crychic.svg} \
             "$root/share/icons/hicolor/scalable/apps/${appID}.svg"
-          install -Dm644 ${../assets/logo/linux/hicolor/symbolic/apps/crychic-symbolic.svg} \
+          install -Dm644 ${../../../assets/logo/linux/hicolor/symbolic/apps/crychic-symbolic.svg} \
             "$root/share/icons/hicolor/symbolic/apps/${appID}-symbolic.svg"
-          install -Dm644 ${../LICENSE} "$root/share/licenses/crychic/LICENSE"
+          install -Dm644 ${../../../LICENSE} "$root/share/licenses/crychic/LICENSE"
           install -Dm644 ${finalAttrs.finalPackage}/share/licenses/crychic/THIRD_PARTY_NOTICES.txt \
             "$root/share/licenses/crychic/THIRD_PARTY_NOTICES.txt"
         '';

@@ -6,7 +6,7 @@
 let
   parse =
     version: lastModifiedDate:
-    import ../version.nix {
+    import ../../lib/version.nix {
       inherit version lastModifiedDate;
       shortRev = "3fb3e75";
     };
@@ -41,7 +41,7 @@ let
     "dpkg --compare-versions ${a.debianVersion} lt ${b.debianVersion}\n";
   canary = lib.elemAt ordered 1;
   beta = lib.elemAt ordered 2;
-  dirty = import ../version.nix { version = "0.3.0"; };
+  dirty = import ../../lib/version.nix { version = "0.3.0"; };
 in
 assert lib.all (v: !(builtins.tryEval (parse v "20270101000000")).success) invalid;
 assert canary.version == "canary-20270101.000000-3fb3e75" && canary.buildNumber == "2027.101.0";

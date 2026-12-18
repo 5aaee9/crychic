@@ -26,7 +26,7 @@
               localSystem = pkgs.stdenv.buildPlatform;
               inherit crossSystem;
             }).callPackage
-              ./unwrapped.nix
+              ./pkgs/crychic/unwrapped.nix
               {
                 forDistribution = true;
                 inherit (self) sourceInfo;
@@ -34,7 +34,7 @@
               }
           );
 
-      _module.args.crychicTools = import ./tools.nix {
+      _module.args.crychicTools = import ./pkgs/default.nix {
         inherit pkgs distribution;
         inherit (config) packages;
       };
@@ -68,11 +68,13 @@
           );
 
       packages = {
-        crychic-unwrapped = pkgs.callPackage ./unwrapped.nix {
+        crychic-unwrapped = pkgs.callPackage ./pkgs/crychic/unwrapped.nix {
           inherit (self) sourceInfo;
           inherit (crychicTools) libdmg-hfsplus;
         };
-        crychic = pkgs.callPackage ./package.nix { inherit (config.packages) crychic-unwrapped; };
+        crychic = pkgs.callPackage ./pkgs/crychic/package.nix {
+          inherit (config.packages) crychic-unwrapped;
+        };
         default = config.packages.crychic;
 
         dist = pkgs.linkFarm "crychic-${config.packages.crychic-unwrapped.version}-dist" (
@@ -98,13 +100,13 @@
             "crychic-dmg-${crossSystem}" = unwrapped.dmg;
           };
           linux = {
-            "crychic-flatpak-${crossSystem}" = pkgs.callPackage ./flatpak.nix { inherit unwrapped; };
-            "crychic-appimage-${crossSystem}" = crychicTools.callPackage ./appimage.nix {
+            "crychic-flatpak-${crossSystem}" = pkgs.callPackage ./dist/linux/flatpak.nix { inherit unwrapped; };
+            "crychic-appimage-${crossSystem}" = crychicTools.callPackage ./dist/linux/appimage.nix {
               inherit unwrapped;
               inherit (self.packages.${crossSystem}) crychic;
             };
             "crychic-deb-${crossSystem}" = unwrapped.deb;
-            "crychic-rpm-${crossSystem}" = pkgs.callPackage ./rpm-package.nix { inherit unwrapped; };
+            "crychic-rpm-${crossSystem}" = pkgs.callPackage ./dist/linux/rpm.nix { inherit unwrapped; };
             "crychic-tarball-${crossSystem}" = unwrapped.tarball;
             "crychic-pacman-${crossSystem}" = unwrapped.pacman;
           };

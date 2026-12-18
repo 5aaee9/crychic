@@ -22,7 +22,7 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
   buildCommand = ''
     mkdir -p payload "$out"
     install -m644 ${finalAttrs.passthru.unwrapped}/bin/crychic.exe payload/crychic.exe
-    install -m644 ${../LICENSE} payload/LICENSE
+    install -m644 ${../../../LICENSE} payload/LICENSE
     install -m644 ${finalAttrs.passthru.unwrapped}/share/licenses/crychic/THIRD_PARTY_NOTICES.txt \
       payload/THIRD_PARTY_NOTICES.txt
 
@@ -45,10 +45,10 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
     unwrapped = crychic-unwrapped;
     target = "windows_${if stdenvNoCC.hostPlatform.isAarch64 then "arm64" else "x64"}";
     nsgoConfig = lib.fileset.toSource {
-      root = ../.;
+      root = ../../..;
       fileset = lib.fileset.unions [
-        ../cmd/crychic/nsgo.yaml
-        ../internal/locales
+        ../../../cmd/crychic/nsgo.yaml
+        ../../../internal/locales
       ];
     };
   };
