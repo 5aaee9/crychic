@@ -8,14 +8,16 @@ on:
 permissions:
   contents: read
 
+# Releases and Canary builds rewrite the feeds one at a time.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: update-feeds
 
 jobs:
   release:
     runs-on: ubuntu-latest
     env:
       TAG: ${{ github.ref_name }}
+      FEEDS: https://updates.crychic.moe
     steps:
       - uses: actions/create-github-app-token@v3
         id: app-token
@@ -50,10 +52,33 @@ jobs:
           nix build --print-build-logs .#dist
           mkdir assets
           cp -L result/* assets/
-          (cd assets && sha256sum -- * > SHA256SUMS)
 
       - name: Generate release notes
         run: nix run --inputs-from . nixpkgs#git-cliff -- --current --strip all --output notes.md
+
+      # Exit 3: an older version line, released without being offered as an update.
+      - name: Sign update manifest
+        env:
+          NSGO_UPDATES_KEY: ${{ secrets.NSGO_UPDATES_KEY }}
+          RELEASES: ${{ github.server_url }}/${{ github.repository }}/releases
+        run: |
+          nix run .#sign-updates -- assets notes.md "$RELEASES/tag/$TAG"
+          (cd assets && sha256sum -- * > SHA256SUMS)
+          channel=$(nix eval --raw .#crychic-unwrapped.versionInfo.channel)
+          feed=${channel:-release}
+          status=0
+          nix run .#publish-feed -- "$FEEDS/$feed.yaml" assets/nsgo-update.yaml \
+            "$RELEASES/download/$TAG/nsgo-update.yaml" feed.yaml || status=$?
+          case $status in
+            0) echo "FEED=$feed" >> "$GITHUB_ENV" ;;
+            3) echo "::notice::$TAG stays out of the $feed feed" ;;
+            *) exit "$status" ;;
+          esac
+          if [ "$channel" = beta ]; then
+            echo "RELEASE_FLAGS=--prerelease --latest=false" >> "$GITHUB_ENV"
+          elif [ $status = 3 ]; then
+            echo "RELEASE_FLAGS=--latest=false" >> "$GITHUB_ENV"
+          fi
 
       # Immutable releases lock assets once a release is published, so upload
       # everything to a draft first and publish last.
@@ -69,7 +94,18 @@ jobs:
             fi
             gh release edit "$TAG" --notes-file notes.md
           else
-            gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file notes.md
+            # shellcheck disable=SC2086
+            gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file notes.md $RELEASE_FLAGS
           fi
           gh release upload "$TAG" assets/* --clobber
           gh release edit "$TAG" --draft=false
+
+      - name: Upload feed to R2
+        if: env.FEED != ''
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          aws() { nix run --inputs-from . nixpkgs#awscli2 -- --endpoint-url "${{ vars.R2_ENDPOINT }}" "$@"; }
+          aws s3 cp --cache-control 'public, max-age=60' feed.yaml "s3://${{ vars.R2_BUCKET }}/$FEED.yaml"
