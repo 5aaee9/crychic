@@ -104,12 +104,24 @@
               touch $out
             '';
         arch-pkgbuild =
+          let
+            dummyTarball =
+              arch:
+              pkgs.runCommand "crychic-dummy-tarball-${arch}" { } ''
+                mkdir -p $out
+                echo "${arch}" > $out/crychic.tar.gz
+              '';
+            pkgbuild = config.packages.crychic-pkgbuild.override {
+              tarballX86_64 = dummyTarball "x86_64";
+              tarballAarch64 = dummyTarball "aarch64";
+            };
+          in
           pkgs.runCommand "crychic-arch-pkgbuild-check"
             {
               nativeBuildInputs = [ pkgs.pacman ];
             }
             ''
-              for dir in ${config.packages.crychic-pkgbuild} ${config.packages.crychic-source-pkgbuild} ${config.packages.crychic-git-pkgbuild}; do
+              for dir in ${pkgbuild} ${config.packages.crychic-source-pkgbuild} ${config.packages.crychic-git-pkgbuild}; do
                 test -s "$dir/PKGBUILD"
                 test -s "$dir/.SRCINFO"
                 install -m644 "$dir/PKGBUILD" PKGBUILD

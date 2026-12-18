@@ -26,7 +26,12 @@ jobs:
         with:
           name: crychic
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      - run: nix flake check --print-build-logs
+      - run: |
+          checks_raw=$(nix eval --raw .#checks.x86_64-linux --apply 'attrs: builtins.concatStringsSep "\n" (map (n: ".#checks.x86_64-linux.${n}") (builtins.attrNames attrs))')
+          test -n "$checks_raw"
+          mapfile -t checks <<< "$checks_raw"
+          nix build --print-build-logs --no-link "${checks[@]}" .#crychic
+          nix flake check --no-build
 
   dist-linux:
     if: github.event_name == 'push'
@@ -47,7 +52,8 @@ jobs:
             .#crychic-deb-x86_64-linux \
             .#crychic-tarball-x86_64-linux \
             .#crychic-deb-aarch64-linux \
-            .#crychic-tarball-aarch64-linux
+            .#crychic-tarball-aarch64-linux \
+            .#crychic-pkgbuild
 
   dist-windows:
     if: github.event_name == 'push'
