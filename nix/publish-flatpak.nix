@@ -54,7 +54,7 @@ writeShellApplication {
     # Keep both refs and their signed summary together, even on export failure.
     if [[ -d $repo ]]; then cp -a --reflink=auto -- "$repo" "$stage"; fi
     for arch in x86_64 aarch64; do
-      flatpak build-export --arch="$arch" --no-update-summary "''${sign[@]}" "$stage" "$work/$arch" "$branch"
+      flatpak build-export --disable-sandbox --arch="$arch" --no-update-summary "''${sign[@]}" "$stage" "$work/$arch" "$branch"
     done
     flatpak build-update-repo --prune --prune-depth=2 --default-branch=stable "''${sign[@]}" "$stage"
     ostree fsck --repo="$stage"
