@@ -77,7 +77,8 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
         if git describe --long --tags --abbrev=7 --match 'v*' >/dev/null 2>&1; then
           git describe --long --tags --abbrev=7 --match 'v*' | sed 's/^v//;s/\([^-]*-g\)/r\1/;s/-/./g'
         else
-          printf '%s.r%s.g%s' "$(tr -d '[:space:]' < VERSION | tr '+-' '__')" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+          # main's VERSION is canary; epoch 1 keeps 0.rN above the 0.1.0.rN builds before it.
+          printf '0.r%s.g%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
         fi
       }
     '';
@@ -116,7 +117,8 @@ pkgver=${finalAttrs.passthru.pkgver}"} \
         extraVars = "";
         extraSubs = ''
           --subst-var-by pkgverHeader ${lib.escapeShellArg "pkgname=crychic-git
-pkgver=${finalAttrs.passthru.pkgver}"} \
+pkgver=${finalAttrs.passthru.pkgver}
+epoch=1"} \
           --subst-var-by providesConflicts ${lib.escapeShellArg "provides=('crychic')
 conflicts=('crychic')"} \
           --subst-var-by source 'git+$url.git' \
