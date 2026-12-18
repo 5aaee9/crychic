@@ -309,11 +309,16 @@ func paletteRows(in paletteInput) []paletteRow {
 		for _, h := range in.hits {
 			rows = append(rows, paletteRow{kind: paletteHitRow, section: paletteSectionMessages, hit: h})
 		}
-		if in.hitsNext && !in.messages.loading && in.messages.err == "" {
-			rows = append(rows, paletteRow{kind: paletteMoreRow, section: paletteSectionMessages})
+		if in.messages.err != "" {
+			rows = append(rows, paletteRow{kind: paletteStatusRow, section: paletteSectionMessages, status: in.messages})
+			return
 		}
-		if showEmpty || in.messages.loading || in.messages.err != "" {
-			status(paletteSectionMessages, in.messages, showEmpty && len(in.hits) == 0)
+		if in.hitsNext {
+			rows = append(rows, paletteRow{kind: paletteMoreRow, section: paletteSectionMessages, status: in.messages})
+			return
+		}
+		if len(in.hits) == 0 && (in.messages.loading || showEmpty) {
+			rows = append(rows, paletteRow{kind: paletteStatusRow, section: paletteSectionMessages, status: in.messages})
 		}
 	}
 

@@ -337,6 +337,52 @@ func TestGlobalSearchDirectRoomShowsRoomWithName(t *testing.T) {
 	app.Find("id:global-search-block-room:!dm:example.org >> text:Room with Bob")
 }
 
+func TestPaletteMessageMoreRowLoadingAndEmptyStates(t *testing.T) {
+	roomBlock := []paletteBlock{{kind: paletteBlockRoom, roomID: "!r:ex"}}
+	// While loading next page, keep Show more row (with loading status) and do
+	// not append a duplicate loading status row.
+	rows := paletteRows(paletteInput{
+		mode:     paletteAll,
+		blocks:   roomBlock,
+		text:     "hi",
+		hits:     []state.SearchHit{{EventID: "$1", RoomID: "!r:ex", Body: "hi"}},
+		hitsNext: true,
+		messages: paletteStatus{loading: true},
+	})
+	last := rows[len(rows)-1]
+	if last.kind != paletteMoreRow || last.section != paletteSectionMessages || !last.status.loading {
+		t.Fatalf("last row = %+v, want loading paletteMoreRow", last)
+	}
+	for _, r := range rows[:len(rows)-1] {
+		if r.kind == paletteStatusRow {
+			t.Fatalf("unexpected status row while loading more: %+v", r)
+		}
+	}
+
+	// Empty hits with a next page must not show "No matching messages" yet.
+	rows = paletteRows(paletteInput{
+		mode:     paletteAll,
+		blocks:   roomBlock,
+		text:     "hi",
+		hitsNext: true,
+		messages: paletteStatus{loading: true},
+	})
+	if len(rows) != 1 || rows[0].kind != paletteMoreRow {
+		t.Fatalf("rows = %+v, want only loading more row", rows)
+	}
+
+	// Finished with no hits and no next page shows the empty status.
+	rows = paletteRows(paletteInput{
+		mode:     paletteAll,
+		blocks:   roomBlock,
+		text:     "hi",
+		messages: paletteStatus{},
+	})
+	if len(rows) != 1 || rows[0].kind != paletteStatusRow {
+		t.Fatalf("rows = %+v, want empty status row", rows)
+	}
+}
+
 func TestGlobalSearchBlankOpenEndedDoesNotSearchMessages(t *testing.T) {
 	rows := paletteRows(paletteInput{
 		mode:  paletteAll,

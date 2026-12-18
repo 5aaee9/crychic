@@ -7,6 +7,7 @@ import (
 	"context"
 	"crychic/internal/state"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 
 const (
 	serverSearchPageSize = 50
+	localSearchPageSize  = 50
 	recentMentionsLimit  = 50
 )
 
@@ -25,31 +27,47 @@ func (s *Service) SearchLocal(ctx context.Context, query string, roomIDs []id.Ro
 	return s.SearchLocalFiltered(ctx, query, roomIDs, "")
 }
 
+// LocalSearchPage is one page of a local message search. NextCursor is empty
+// on the last page.
+type LocalSearchPage struct {
+	Hits       []state.SearchHit
+	NextCursor string
+}
+
 // SearchLocalFiltered runs a fast local search across synced messages,
 // optionally restricted to roomIDs and/or sender.
 func (s *Service) SearchLocalFiltered(ctx context.Context, query string, roomIDs []id.RoomID, sender id.UserID) ([]state.SearchHit, error) {
-	evts, err := s.searchEvents(ctx, query, roomIDs, sender, 50)
+	page, err := s.SearchLocalPage(ctx, query, roomIDs, sender, 0)
 	if err != nil {
 		return nil, err
 	}
-	return s.eventsToSearchHits(evts), nil
+	return page.Hits, nil
 }
 
-// searchEvents loads the newest stored messages matching query, newest first.
-func (s *Service) searchEvents(ctx context.Context, query string, roomIDs []id.RoomID, sender id.UserID, limit int) ([]*database.Event, error) {
+// SearchLocalPage returns one page of locally stored messages matching query,
+// newest first, starting at offset, optionally restricted to roomIDs and/or sender.
+func (s *Service) SearchLocalPage(ctx context.Context, query string, roomIDs []id.RoomID, sender id.UserID, offset int) (*LocalSearchPage, error) {
+	page := &LocalSearchPage{}
 	if s.client == nil || s.sqlDB == nil {
-		return nil, nil
+		return page, nil
 	}
-	ids, err := searchEventRowIDsFiltered(ctx, s.sqlDB, query, roomIDs, sender, limit)
+	if offset < 0 {
+		offset = 0
+	}
+	ids, err := searchEventRowIDsFiltered(ctx, s.sqlDB, query, roomIDs, sender, localSearchPageSize, offset)
 	if err != nil || len(ids) == 0 {
-		return nil, err
+		return page, err
 	}
 	evts, err := s.client.DB.Event.GetByRowIDs(ctx, ids...)
 	if err != nil {
-		return nil, err
+		return page, err
 	}
 	slices.SortFunc(evts, func(a, b *database.Event) int { return b.Timestamp.Compare(a.Timestamp.Time) })
-	return evts, nil
+	page.Hits = s.eventsToSearchHits(evts)
+	if len(ids) >= localSearchPageSize {
+		page.NextCursor = strconv.Itoa(offset + localSearchPageSize)
+	}
+	return page, nil
 }
 
 // ServerSearchPage is one page of a server-side message search. NextBatch is

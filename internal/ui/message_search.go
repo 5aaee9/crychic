@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"time"
 
@@ -77,7 +78,14 @@ func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, sender
 					hits, next = page.Hits, page.NextBatch
 				}
 			default:
-				hits, err = svc.SearchLocalFiltered(ctx, q, roomIDs, fromSender)
+				offset := 0
+				if from != "" {
+					offset, _ = strconv.Atoi(from)
+				}
+				page, e := svc.SearchLocalPage(ctx, q, roomIDs, fromSender, offset)
+				if err = e; page != nil {
+					hits, next = page.Hits, page.NextCursor
+				}
 			}
 			cx.Post(func() {
 				if gen != myGen {
@@ -145,7 +153,7 @@ func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, sender
 	return m
 }
 
-// more loads the server's next page of hits.
+// more loads the next page of hits.
 func (m *messageSearch) more() {
 	if from := m.next.GetUntracked(); from != "" && !m.loading.GetUntracked() && m.run != nil {
 		m.run(from)

@@ -1005,6 +1005,13 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 				return core.Func(func(cx *core.Scope) core.Node {
 					return a.searchHitRow(cx, func() state.SearchHit { return hit }, func() bool { return len(msgScope.Get().rooms) != 1 })
 				})
+			case paletteMoreRow:
+				if r.section == paletteSectionMessages {
+					return core.View{
+						OnLayout: func(core.Bounds) { messages.more() },
+						Children: []core.Node{a.paletteRowContent(e)},
+					}
+				}
 			}
 			return a.paletteRowContent(e)
 		},
@@ -1676,6 +1683,14 @@ func (a *App) paletteItem(cx *core.Scope, r paletteRow) base.CommandItem {
 	case paletteMoreRow:
 		item.Label = locales.GlobalSearchShowMore(cx)
 		item.Icon = lucide.ChevronDown()
+		if r.status.loading {
+			item.Disabled = true
+			item.Trailing = nsui.Spinner{
+				Size:      14,
+				LineWidth: 2,
+				Tint:      func() core.Color { return a.roles().TextMuted },
+			}
+		}
 	case paletteStatusRow:
 		item.Label = paletteStatusText(cx, r)
 		item.Disabled = true

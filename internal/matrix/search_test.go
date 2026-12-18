@@ -49,6 +49,37 @@ func storeMessage(t *testing.T, db *database.Database, room id.RoomID, n int, bo
 	return rowID
 }
 
+func TestSearchOffsetPagination(t *testing.T) {
+	ctx := context.Background()
+	sqlDB, db := openSearchDB(t)
+	room := id.RoomID("!a:example.org")
+	idsAt := func(offset int) []database.EventRowID {
+		t.Helper()
+		ids, err := searchEventRowIDsFiltered(ctx, sqlDB, "needle", []id.RoomID{room}, "", 2, offset)
+		if err != nil {
+			t.Fatalf("offset %d: %v", offset, err)
+		}
+		return ids
+	}
+	var stored []database.EventRowID
+	for i := 1; i <= 5; i++ {
+		stored = append(stored, storeMessage(t, db, room, i, "pagination needle"))
+	}
+	// Rows are returned newest first (stored[4] down to stored[0]).
+	if got := idsAt(0); !slices.Equal(got, []database.EventRowID{stored[4], stored[3]}) {
+		t.Fatalf("offset 0 = %v, want %v", got, []database.EventRowID{stored[4], stored[3]})
+	}
+	if got := idsAt(2); !slices.Equal(got, []database.EventRowID{stored[2], stored[1]}) {
+		t.Fatalf("offset 2 = %v, want %v", got, []database.EventRowID{stored[2], stored[1]})
+	}
+	if got := idsAt(4); !slices.Equal(got, []database.EventRowID{stored[0]}) {
+		t.Fatalf("offset 4 = %v, want %v", got, []database.EventRowID{stored[0]})
+	}
+	if got := idsAt(5); len(got) != 0 {
+		t.Fatalf("offset 5 = %v, want empty", got)
+	}
+}
+
 func TestSearchIndex(t *testing.T) {
 	ctx := context.Background()
 	sqlDB, db := openSearchDB(t)
