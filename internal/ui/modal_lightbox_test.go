@@ -1,0 +1,340 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package ui
+
+import (
+	"image"
+	"image/color"
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/nsgotest"
+	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/config"
+	"crychic/internal/state"
+)
+
+func newLightboxFullscreenApp(t *testing.T, env core.Environment, opts ...nsgotest.Option) (*App, *nsgotest.App, *state.Message) {
+	t.Helper()
+	st := state.NewStore()
+	rid := id.RoomID("!test:example.org")
+	imgMsg := &state.Message{
+		EventID:    "$img1",
+		RoomID:     rid,
+		MsgType:    "m.image",
+		MediaMXC:   "mxc://ex/1",
+		Body:       "Sunset photo",
+		Sender:     "@alice:example.org",
+		SenderName: "Alice",
+		Timestamp:  time.Now(),
+	}
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@test:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Test Room"}
+		s.Timelines[rid] = []*state.Message{imgMsg}
+	})
+	prefs := config.DefaultPreferences()
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), st)
+	a.SetInitialRoom(rid)
+
+	opts = append(opts, nsgotest.Size(1200, 800), nsgotest.Environment(env))
+	app := nsgotest.Start(t, a.Root, opts...)
+	return a, app, imgMsg
+}
+
+func fullScreenRequests(reqs []nsgotest.WindowRequest) []bool {
+	var out []bool
+	for _, r := range reqs {
+		if r.Action == nsgotest.WindowSetFullScreen {
+			out = append(out, r.On)
+		}
+	}
+	return out
+}
+
+func TestLightboxFullscreenResizeMotion(t *testing.T) {
+	a, app, msg := newLightboxFullscreenApp(t, core.Environment{OS: core.OSLinux, CanFullScreen: true}, nsgotest.ManualFrames())
+	a.lightbox.Set(lightboxTargetFromMessage(msg))
+	app.Advance(time.Second)
+	dialog := func() *nsgotest.View { return app.Find("role:dialog Image Preview") }
+	start := dialog().Frame.Size.Width
+	app.Key("f")
+	app.Advance(60 * time.Millisecond)
+	mid := dialog().ShownFrame.Size.Width
+	if mid <= start || mid >= 1200 {
+		t.Fatalf("entry jumped from %v to %v", start, mid)
+	}
+	app.Resize(1600, 1000)
+	if got := dialog().ShownFrame.Size.Width; got != mid {
+		t.Fatalf("resize interrupted motion: %v -> %v", mid, got)
+	}
+	app.Advance(time.Second)
+	app.Key("escape")
+	app.Advance(60 * time.Millisecond)
+	if got := dialog().ShownFrame.Size.Width; got >= 1600 || got <= dialog().Frame.Size.Width {
+		t.Fatalf("exit skipped intermediate width: %v", got)
+	}
+	app.Advance(time.Second)
+	app.Resize(900, 700)
+	if d := dialog(); d.ShownFrame != d.Frame {
+		t.Fatalf("manual resize lagged: %v vs %v", d.ShownFrame, d.Frame)
+	}
+}
+
+func TestLightboxFullscreenButtonAndLayout(t *testing.T) {
+	env := core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop, CanFullScreen: true}
+	a, app, imgMsg := newLightboxFullscreenApp(t, env)
+
+	a.lightbox.Set(lightboxTargetFromMessage(imgMsg))
+	app.Advance(0)
+
+	dlg := app.Find("role:dialog Image Preview")
+	if dlg.Frame.Size.Width >= 1200 || dlg.Frame.Size.Height >= 800 {
+		t.Fatalf("normal lightbox should be bounded below window size, got %+v", dlg.Frame)
+	}
+	if !app.Exists("label:Fullscreen") || !app.Exists("id:lightbox-sender-pill") {
+		t.Fatalf("expected Fullscreen button and bottom message bar in normal mode")
+	}
+	if app.Exists("id:lightbox-fullscreen-controls") {
+		t.Fatalf("floating fullscreen controls should be hidden in normal mode")
+	}
+
+	app.Press("label:Fullscreen")
+	app.Advance(0)
+
+	if got := fullScreenRequests(app.Window); len(got) != 1 || !got[0] {
+		t.Fatalf("WindowSetFullScreen requests = %v, want [true]", got)
+	}
+	dlg = app.Find("role:dialog Image Preview")
+	if dlg.Frame.Origin.X != 0 || dlg.Frame.Origin.Y != 0 || dlg.Frame.Size.Width != 1200 || dlg.Frame.Size.Height != 800 {
+		t.Fatalf("fullscreen lightbox frame = %+v, want 0,0 1200x800", dlg.Frame)
+	}
+	if app.Exists("label:Fullscreen") || app.Exists("label:Zoom in") || app.Exists("id:lightbox-sender-pill") {
+		t.Fatalf("header controls and bottom message bar should be hidden in fullscreen")
+	}
+	if !app.Exists("id:lightbox-fullscreen-controls") || !app.Exists("id:lightbox-exit-fullscreen") {
+		t.Fatalf("expected floating fullscreen controls in fullscreen mode")
+	}
+
+	app.Press("id:lightbox-exit-fullscreen")
+	app.Advance(0)
+
+	if got := fullScreenRequests(app.Window); len(got) != 2 || got[1] {
+		t.Fatalf("WindowSetFullScreen requests after exit = %v, want [true false]", got)
+	}
+	if app.Exists("id:lightbox-fullscreen-controls") {
+		t.Fatalf("floating fullscreen controls should hide after exiting fullscreen")
+	}
+	if !app.Exists("label:Fullscreen") || !app.Exists("id:lightbox-sender-pill") {
+		t.Fatalf("header and bottom message bar should return after exiting fullscreen")
+	}
+	dlg = app.Find("role:dialog Image Preview")
+	if dlg.Frame.Size.Width >= 1200 || dlg.Frame.Size.Height >= 800 {
+		t.Fatalf("restored lightbox should be bounded again, got %+v", dlg.Frame)
+	}
+}
+
+func TestLightboxFullscreenShortcutsAndEscapeOrder(t *testing.T) {
+	env := core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop, CanFullScreen: true}
+	a, app, imgMsg := newLightboxFullscreenApp(t, env)
+
+	a.lightbox.Set(lightboxTargetFromMessage(imgMsg))
+	app.Advance(0)
+
+	app.Key("f")
+	app.Advance(0)
+	if !app.Exists("id:lightbox-fullscreen-controls") {
+		t.Fatalf("expected f to enter fullscreen")
+	}
+
+	// First Escape exits fullscreen without closing the lightbox.
+	app.Key("escape")
+	app.Advance(0)
+	if a.lightbox.Get() == nil {
+		t.Fatalf("first Escape in fullscreen should not close lightbox")
+	}
+	if app.Exists("id:lightbox-fullscreen-controls") {
+		t.Fatalf("first Escape should exit fullscreen")
+	}
+
+	// F11 toggles fullscreen on and off.
+	app.Key("f11")
+	app.Advance(0)
+	if !app.Exists("id:lightbox-fullscreen-controls") {
+		t.Fatalf("expected F11 to enter fullscreen")
+	}
+	app.Key("f11")
+	app.Advance(0)
+	if app.Exists("id:lightbox-fullscreen-controls") {
+		t.Fatalf("expected second F11 to exit fullscreen")
+	}
+
+	// Escape outside fullscreen closes the lightbox.
+	app.Key("escape")
+	app.Advance(0)
+	if a.lightbox.Get() != nil {
+		t.Fatalf("Escape outside fullscreen should close lightbox")
+	}
+
+	want := []bool{true, false, true, false}
+	if got := fullScreenRequests(app.Window); len(got) != len(want) {
+		t.Fatalf("WindowSetFullScreen requests = %v, want %v", got, want)
+	} else {
+		for i := range want {
+			if got[i] != want[i] {
+				t.Fatalf("WindowSetFullScreen requests = %v, want %v", got, want)
+			}
+		}
+	}
+}
+
+func TestLightboxFullscreenPreservesPreexistingOSFullScreen(t *testing.T) {
+	env := core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop, CanFullScreen: true, FullScreen: true}
+	a, app, imgMsg := newLightboxFullscreenApp(t, env)
+
+	a.lightbox.Set(lightboxTargetFromMessage(imgMsg))
+	app.Advance(0)
+
+	app.Press("label:Fullscreen")
+	app.Advance(0)
+	if !app.Exists("id:lightbox-fullscreen-controls") {
+		t.Fatalf("expected fullscreen layout even when window was already OS fullscreen")
+	}
+	app.Press("id:lightbox-exit-fullscreen")
+	app.Advance(0)
+	if app.Exists("id:lightbox-fullscreen-controls") {
+		t.Fatalf("expected exit fullscreen to restore normal lightbox")
+	}
+	if got := fullScreenRequests(app.Window); len(got) != 0 {
+		t.Fatalf("should not alter preexisting OS fullscreen state, got %v", got)
+	}
+}
+
+func TestLightboxFullscreenSyncsExternalOSExit(t *testing.T) {
+	env := core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop, CanFullScreen: true}
+	a, app, imgMsg := newLightboxFullscreenApp(t, env)
+
+	a.lightbox.Set(lightboxTargetFromMessage(imgMsg))
+	app.Advance(0)
+
+	app.Press("label:Fullscreen")
+	app.Advance(0)
+
+	// Simulate OS entering fullscreen, then user exiting via window manager.
+	env.FullScreen = true
+	app.SetEnvironment(env)
+	app.Advance(0)
+	if !app.Exists("id:lightbox-fullscreen-controls") {
+		t.Fatalf("lightbox should stay fullscreen once OS enters fullscreen")
+	}
+
+	env.FullScreen = false
+	app.SetEnvironment(env)
+	app.Advance(0)
+	if app.Exists("id:lightbox-fullscreen-controls") {
+		t.Fatalf("lightbox should exit fullscreen when OS leaves fullscreen externally")
+	}
+	if !app.Exists("label:Fullscreen") {
+		t.Fatalf("header should be restored after external OS fullscreen exit")
+	}
+	if got := fullScreenRequests(app.Window); len(got) != 1 || !got[0] {
+		t.Fatalf("external OS exit should not emit redundant SetFullScreen(false), got %v", got)
+	}
+}
+
+func TestLightboxFullscreenCloseRestoresOSFullScreen(t *testing.T) {
+	env := core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop, CanFullScreen: true}
+	a, app, imgMsg := newLightboxFullscreenApp(t, env)
+
+	a.lightbox.Set(lightboxTargetFromMessage(imgMsg))
+	app.Advance(0)
+
+	app.Press("label:Fullscreen")
+	app.Advance(0)
+	app.Press("id:lightbox-fullscreen-controls >> label:Close")
+	app.Advance(0)
+
+	if a.lightbox.Get() != nil {
+		t.Fatalf("expected floating Close to close lightbox")
+	}
+	if got := fullScreenRequests(app.Window); len(got) != 2 || !got[0] || got[1] {
+		t.Fatalf("closing fullscreen lightbox should restore OS fullscreen, got %v", got)
+	}
+}
+
+func TestLightboxFullscreenFallbackWithoutOSFullScreen(t *testing.T) {
+	env := core.Environment{OS: core.OSWeb, CanFullScreen: false}
+	a, app, imgMsg := newLightboxFullscreenApp(t, env)
+
+	a.lightbox.Set(lightboxTargetFromMessage(imgMsg))
+	app.Advance(0)
+
+	app.Press("label:Fullscreen")
+	app.Advance(0)
+
+	dlg := app.Find("role:dialog Image Preview")
+	if dlg.Frame.Size.Width != 1200 || dlg.Frame.Size.Height != 800 {
+		t.Fatalf("fallback fullscreen should still fill window, got %+v", dlg.Frame)
+	}
+	if got := fullScreenRequests(app.Window); len(got) != 0 {
+		t.Fatalf("should not emit WindowSetFullScreen when CanFullScreen is false, got %v", got)
+	}
+	app.Key("escape")
+	app.Advance(0)
+	if a.lightbox.Get() == nil || app.Exists("id:lightbox-fullscreen-controls") {
+		t.Fatalf("Escape should exit fallback fullscreen while keeping lightbox open")
+	}
+}
+
+func TestLightboxFullscreenDisabledWhileEditing(t *testing.T) {
+	env := core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop, CanFullScreen: true}
+	a, app, _ := newLightboxFullscreenApp(t, env)
+
+	imgPath := filepath.Join(t.TempDir(), "sample.png")
+	img := image.NewRGBA(image.Rect(0, 0, 16, 16))
+	for y := 0; y < 16; y++ {
+		for x := 0; x < 16; x++ {
+			img.SetRGBA(x, y, color.RGBA{R: 100, G: 150, B: 200, A: 255})
+		}
+	}
+	f, err := os.Create(imgPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := png.Encode(f, img); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	a.lightbox.Set(&lightboxTarget{LocalPath: imgPath, Filename: "sample.png"})
+	waitUntil(t, app, "edit button visible", func() bool { return app.Exists("label:Edit image") })
+
+	app.Press("label:Edit image")
+	app.Advance(0)
+
+	if app.Exists("label:Fullscreen") {
+		t.Fatalf("Fullscreen button should be hidden in edit mode")
+	}
+	app.Key("f")
+	app.Key("f11")
+	app.Advance(0)
+	if !app.Exists("id:image-editor-toolbar") {
+		t.Fatalf("edit toolbar should remain visible after f/f11")
+	}
+	if app.Exists("id:lightbox-fullscreen-controls") {
+		t.Fatalf("f/f11 should not enter fullscreen in edit mode")
+	}
+	if got := fullScreenRequests(app.Window); len(got) != 0 {
+		t.Fatalf("edit mode should not emit WindowSetFullScreen, got %v", got)
+	}
+}

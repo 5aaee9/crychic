@@ -21,6 +21,7 @@ import (
 	"github.com/nsgo-dev/nsgo/base/textview"
 	"github.com/nsgo-dev/nsgo/base/textview/highlight"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
@@ -65,6 +66,35 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 	animScale := core.NewAnimatedValue(cx, 1.0)
 	animPanX := core.NewAnimatedValue(cx, 0)
 	animPanY := core.NewAnimatedValue(cx, 0)
+
+	fullscreen := core.NewSignal(cx, false)
+	var (
+		enteredOSFullScreen bool
+		sawOSFullScreen     bool
+		stopRetarget        func() bool
+	)
+	lightboxFullscreenSpring := core.LayoutTransition{
+		Curve:        core.LayoutSpring,
+		Response:     260 * time.Millisecond,
+		DampingRatio: 1,
+	}
+	lightboxFullscreenCreate := core.LayoutTransition{
+		Curve:    core.LayoutEaseOut,
+		Property: core.LayoutOpacity,
+		Duration: 160 * time.Millisecond,
+	}
+	lightboxFullscreenDelete := core.LayoutTransition{
+		Curve:    core.LayoutEaseOut,
+		Property: core.LayoutOpacity,
+		Duration: 140 * time.Millisecond,
+	}
+	captionHighlighter := highlight.New(cx)
+	var (
+		captionCachedReady, captionCachedFormatted bool
+		captionCachedSrc                           string
+		captionCachedBG, captionCachedText         core.Color
+		captionCachedDoc                           textview.Document
+	)
 
 	// Image editor state (crop, draw with colors, rotate 90°, undo)
 	editing := core.NewSignal(cx, false)
@@ -835,7 +865,131 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		a.lightbox.Set(target)
 	}
 
+	const fsResizeRetargetWindow = 400 * time.Millisecond
+	stopResizeAnimation := func() {
+		if stopRetarget != nil {
+			stopRetarget()
+			stopRetarget = nil
+		}
+	}
+	animateFullscreenToggle := func() {
+		stopResizeAnimation()
+		// The button or shortcut scope disappears as soon as the layout switches.
+		cx.Run(func() {
+			stopRetarget = cx.AfterFunc(fsResizeRetargetWindow, func() { stopRetarget = nil })
+		})
+		cx.AnimateLayout(core.LayoutAnimation{
+			Create: &lightboxFullscreenCreate,
+			Update: &lightboxFullscreenSpring,
+			Delete: &lightboxFullscreenDelete,
+		})
+	}
+
+	enterFullscreen := func() {
+		if a.lightbox.GetUntracked() == nil || editing.GetUntracked() || fullscreen.GetUntracked() {
+			return
+		}
+		animateFullscreenToggle()
+		fullscreen.Set(true)
+		if desktop.CanFullScreen(cx) && !desktop.FullScreen(cx) {
+			enteredOSFullScreen = true
+			sawOSFullScreen = false
+			desktop.SetFullScreen(cx, true)
+		}
+	}
+
+	exitFullscreenAnimated := func(animate bool) {
+		if animate && fullscreen.GetUntracked() {
+			animateFullscreenToggle()
+		} else {
+			stopResizeAnimation()
+		}
+		fullscreen.Set(false)
+		if enteredOSFullScreen {
+			enteredOSFullScreen = false
+			sawOSFullScreen = false
+			desktop.SetFullScreen(cx, false)
+		}
+	}
+	exitFullscreen := func() { exitFullscreenAnimated(true) }
+
+	toggleFullscreen := func() {
+		if fullscreen.GetUntracked() {
+			exitFullscreen()
+			return
+		}
+		enterFullscreen()
+	}
+
+	desktop.OnFullScreenError(cx, func(error) {
+		enteredOSFullScreen = false
+		sawOSFullScreen = false
+	})
+
+	// Sync lightbox fullscreen when the user or WM leaves OS fullscreen externally.
+	cx.Effect(func() {
+		osFS := desktop.FullScreen(cx)
+		if !fullscreen.GetUntracked() {
+			return
+		}
+		if osFS {
+			sawOSFullScreen = true
+			return
+		}
+		if enteredOSFullScreen && sawOSFullScreen {
+			enteredOSFullScreen = false
+			sawOSFullScreen = false
+			animateFullscreenToggle()
+			fullscreen.Set(false)
+		}
+	})
+
+	// Retarget the running fullscreen spring smoothly when the async OS window resize arrives.
+	lastWinSize := cx.Env().Window()
+	cx.Effect(func() {
+		win := cx.Env().Window()
+		if win == lastWinSize {
+			return
+		}
+		lastWinSize = win
+		if a.lightbox.GetUntracked() != nil && stopRetarget != nil {
+			cx.AnimateLayout(core.LayoutAnimation{Update: &lightboxFullscreenSpring})
+		}
+	})
+
+	// Restore OS fullscreen and release cached caption doc when lightbox closes.
+	cx.Effect(func() {
+		if a.lightbox.Get() == nil {
+			exitFullscreenAnimated(false)
+			captionCachedReady = false
+			captionCachedSrc = ""
+			captionCachedDoc = textview.Document{}
+		}
+	})
+
+	cx.Cleanup(func() {
+		if enteredOSFullScreen {
+			enteredOSFullScreen = false
+			sawOSFullScreen = false
+			desktop.SetFullScreen(cx, false)
+		}
+	})
+
+	// Keep zoomed pan offsets within bounds when the stage resizes (e.g. toggling fullscreen).
+	cx.Effect(func() {
+		_ = stageSize.Get()
+		cx.Untrack(func() {
+			if s := zoomScale.GetUntracked(); s > 1.0 {
+				nx, ny := clampPan(s, panX.GetUntracked(), panY.GetUntracked())
+				if nx != panX.GetUntracked() || ny != panY.GetUntracked() {
+					applyTransform(s, nx, ny, false)
+				}
+			}
+		})
+	})
+
 	closeLightbox := func() {
+		exitFullscreenAnimated(false)
 		resetEditor()
 		applyTransform(1.0, 0, 0, false)
 		a.lightbox.Set(nil)
@@ -879,7 +1033,8 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			}
 			return locales.ModalImageTitle(cx)
 		},
-		SizeFunc: lightboxSize,
+		SizeFunc:   lightboxSize,
+		FullScreen: fullscreen.Get,
 		HeaderExtra: []core.Node{
 			// Edit button (enters crop / draw / rotate editor)
 			core.Show{
@@ -1160,6 +1315,15 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 					}
 				},
 			},
+			// Fullscreen toggle button (hidden while editing)
+			core.Show{
+				When: func() bool {
+					return !editing.Get() && a.lightbox.Get() != nil
+				},
+				Then: func(cx *core.Scope) core.Node {
+					return a.adwIconButtonFunc(cx, lucide.Maximize2, func() string { return locales.ModalEnterFullscreen(cx) }, nil, enterFullscreen)
+				},
+			},
 			// Cancel / Done actions in edit mode (sits in the title bar to the left of Close)
 			core.Show{
 				When: editing.Get,
@@ -1180,6 +1344,17 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			},
 		},
 		Body: []core.Node{
+			core.Func(func(modalCx *core.Scope) core.Node {
+				modalCx.OnKey("f", toggleFullscreen)
+				modalCx.OnKeyWith("f11", core.KeyOptions{When: core.KeyAlways}, toggleFullscreen)
+				return core.Show{
+					When: fullscreen.Get,
+					Then: func(fsCx *core.Scope) core.Node {
+						fsCx.OnKeyWith("escape", core.KeyOptions{When: core.KeyAlways}, exitFullscreen)
+						return nil
+					},
+				}
+			}),
 			// Image Editor Toolbar (visible when editing: Draw, Crop, Rotate, Colors, Undo, Cancel, Done)
 			core.Show{
 				When: editing.Get,
@@ -1627,18 +1802,24 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 									},
 									Children: []core.Node{
 										core.View{
-											Style: core.Style{
-												Width:          core.Pct(100),
-												Height:         core.Pct(100),
-												Position:       core.Relative,
-												Padding:        core.All(12),
-												AlignItems:     core.AlignCenter,
-												JustifyContent: core.JustifyCenter,
-												Animated: &core.AnimatedStyle{
-													TranslateX: animPanX,
-													TranslateY: animPanY,
-													Scale:      animScale,
-												},
+											StyleFunc: func() core.Style {
+												pad := core.All(12)
+												if fullscreen.Get() {
+													pad = core.All(0)
+												}
+												return core.Style{
+													Width:          core.Pct(100),
+													Height:         core.Pct(100),
+													Position:       core.Relative,
+													Padding:        pad,
+													AlignItems:     core.AlignCenter,
+													JustifyContent: core.JustifyCenter,
+													Animated: &core.AnimatedStyle{
+														TranslateX: animPanX,
+														TranslateY: animPanY,
+														Scale:      animScale,
+													},
+												}
 											},
 											Children: []core.Node{
 												core.Show{
@@ -1775,14 +1956,11 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 									},
 									StyleFunc: func() core.Style {
 										p := a.roles()
-										top := stageSize.Get().Height/2 - 18
-										if top < 8 {
-											top = 8
-										}
 										return core.Style{
 											Position:       core.Absolute,
 											Left:           core.Pt(12),
-											Top:            core.Pt(top),
+											Top:            core.Pct(50),
+											Transform:      core.Transform{TranslateY: -18},
 											ZIndex:         10,
 											Width:          core.Pt(36),
 											Height:         core.Pt(36),
@@ -1824,14 +2002,11 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 									},
 									StyleFunc: func() core.Style {
 										p := a.roles()
-										top := stageSize.Get().Height/2 - 18
-										if top < 8 {
-											top = 8
-										}
 										return core.Style{
 											Position:       core.Absolute,
 											Right:          core.Pt(12),
-											Top:            core.Pt(top),
+											Top:            core.Pct(50),
+											Transform:      core.Transform{TranslateY: -18},
 											ZIndex:         10,
 											Width:          core.Pt(36),
 											Height:         core.Pt(36),
@@ -1856,6 +2031,70 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 								}
 							},
 						},
+						// Top-right floating controls in fullscreen mode
+						core.Show{
+							When: fullscreen.Get,
+							Then: func(cx *core.Scope) core.Node {
+								return core.View{
+									TestID: "lightbox-fullscreen-controls",
+									Style: core.Style{
+										Position:   core.Absolute,
+										Top:        core.Pt(12),
+										Right:      core.Pt(12),
+										ZIndex:     20,
+										Direction:  core.Row,
+										AlignItems: core.AlignCenter,
+										Gap:        8,
+									},
+									Children: []core.Node{
+										core.View{
+											TestID:    "lightbox-exit-fullscreen",
+											Role:      core.RoleButton,
+											LabelFunc: func() string { return locales.ModalExitFullscreen(cx) },
+											Tooltip:   a.tooltipFunc(func() string { return locales.ModalExitFullscreen(cx) }),
+											OnPress:   func(core.PressEvent) { exitFullscreen() },
+											StyleFunc: func() core.Style {
+												p := a.roles()
+												return core.Style{
+													Width:          core.Pt(32),
+													Height:         core.Pt(32),
+													CornerRadius:   8,
+													Background:     p.Fill,
+													FlexShrink:     core.NoShrink,
+													AlignItems:     core.AlignCenter,
+													JustifyContent: core.JustifyCenter,
+													Hover:          &core.Style{Background: p.Hover},
+													Active:         &core.Style{Background: p.Active},
+												}
+											},
+											Children: []core.Node{
+												core.Icon{
+													SVG: lucide.Minimize2(),
+													StyleFunc: func() core.Style {
+														return core.Style{FontSize: 15, Color: a.roles().Text}
+													},
+												},
+											},
+										},
+										a.adwCloseButton(cx, closeLightbox),
+									},
+								}
+							},
+						},
+					},
+				},
+				core.Show{
+					When: func() bool { return !editing.Get() },
+					Then: func(cx *core.Scope) core.Node {
+						return core.Show{
+							When: fullscreen.Get,
+							Then: func(cx *core.Scope) core.Node {
+								return a.adwContextMenuItemFunc(lucide.Minimize2, func() string { return locales.ModalExitFullscreen(cx) }, exitFullscreen)
+							},
+							Else: func(cx *core.Scope) core.Node {
+								return a.adwContextMenuItemFunc(lucide.Maximize2, func() string { return locales.ModalEnterFullscreen(cx) }, enterFullscreen)
+							},
+						}
 					},
 				},
 				a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.AttachCopyImage(cx) }, copyImage),
@@ -1879,10 +2118,9 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			core.Show{
 				When: func() bool {
 					t := a.lightbox.Get()
-					return t != nil && !t.ReadOnly && t.LocalPath == "" && len(t.Data) == 0 && (t.SenderName != "" || strings.TrimSpace(t.Caption) != "" || strings.TrimSpace(t.FormattedCaption) != "")
+					return !fullscreen.Get() && t != nil && !t.ReadOnly && t.LocalPath == "" && len(t.Data) == 0 && (t.SenderName != "" || strings.TrimSpace(t.Caption) != "" || strings.TrimSpace(t.FormattedCaption) != "")
 				},
 				Then: func(cx *core.Scope) core.Node {
-					captionHighlighter := highlight.New(cx)
 					hoveredLink := core.NewSignal(cx, "")
 					openSenderDetails := func() {
 						if t := a.lightbox.Get(); t != nil && t.Sender != "" {
@@ -1924,12 +2162,6 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 						filename := strings.TrimSpace(t.Filename)
 						return body != "" && filename != "" && body != filename
 					}
-					var (
-						cachedReady, cachedFormatted bool
-						cachedSrc                    string
-						cachedBG, cachedText         core.Color
-						cachedDoc                    textview.Document
-					)
 					return core.View{
 						StyleFunc: func() core.Style {
 							p := a.roles()
@@ -2074,17 +2306,17 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 																src = t.FormattedCaption
 															}
 															p := a.roles()
-															if cachedReady && cachedFormatted == formatted && cachedSrc == src && cachedBG == p.Sidebar && cachedText == p.Text {
-																return cachedDoc
+															if captionCachedReady && captionCachedFormatted == formatted && captionCachedSrc == src && captionCachedBG == p.Sidebar && captionCachedText == p.Text {
+																return captionCachedDoc
 															}
 															if formatted {
-																cachedDoc = readableDocumentColors(rewriteDocumentLinks(textview.ParseHTML(src)), p.Sidebar, p.Text)
+																captionCachedDoc = readableDocumentColors(rewriteDocumentLinks(textview.ParseHTML(src)), p.Sidebar, p.Text)
 															} else {
-																cachedDoc = rewriteDocumentLinks(plainTextLinksDocument(src))
+																captionCachedDoc = rewriteDocumentLinks(plainTextLinksDocument(src))
 															}
-															cachedReady, cachedFormatted, cachedSrc = true, formatted, src
-															cachedBG, cachedText = p.Sidebar, p.Text
-															return cachedDoc
+															captionCachedReady, captionCachedFormatted, captionCachedSrc = true, formatted, src
+															captionCachedBG, captionCachedText = p.Sidebar, p.Text
+															return captionCachedDoc
 														},
 														CustomSpan: func(c textview.Custom) core.Span {
 															return a.linkCustomSpan(capCx, c, captionMsg, hoveredLink)

@@ -2231,6 +2231,8 @@ modalZoomOut: Zoom out
 modalResetZoom: Reset zoom
 modalResetZoomTitle: Reset Zoom
 modalZoomIn: Zoom in
+modalEnterFullscreen: Fullscreen
+modalExitFullscreen: Exit fullscreen
 modalOriginalResLabel: Original resolution
 modalOriginalResTooltip: Load full original resolution
 modalOriginalWithDim: "Original ({w}x{h})"

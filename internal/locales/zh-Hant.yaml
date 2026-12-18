@@ -2033,6 +2033,8 @@ modalZoomOut: 縮小
 modalResetZoom: 重置縮放
 modalResetZoomTitle: 重置縮放
 modalZoomIn: 放大
+modalEnterFullscreen: 全螢幕
+modalExitFullscreen: 退出全螢幕
 modalOriginalResLabel: 原始解析度
 modalOriginalResTooltip: 載入完整原始解析度
 modalOriginalWithDim: "原圖（{w}×{h}）"

@@ -340,6 +340,7 @@ type adwPopupSpec struct {
 	Width         core.Points
 	Height        core.Points
 	SizeFunc      func(win core.Size) (core.Points, core.Points)
+	FullScreen    func() bool
 	Immersive     bool
 	HeaderExtra   []core.Node
 	Overlay       []core.Node
@@ -396,45 +397,51 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 		headerRight = append(headerRight, spec.HeaderExtra...)
 		headerRight = append(headerRight, a.adwCloseButton(cx, closeDialog))
 
-		children = make([]core.Node, 0, 1+len(spec.Body)+1)
-		children = append(children,
-			core.View{
-				StyleFunc: func() core.Style {
-					p := a.roles()
-					return core.Style{
-						Height:         core.Pt(48),
-						FlexShrink:     core.NoShrink,
-						Direction:      core.Row,
-						AlignItems:     core.AlignCenter,
-						JustifyContent: core.JustifySpaceBetween,
-						Padding:        core.Edges{Left: 16, Right: 8},
-						Gap:            8,
-						Borders:        core.Edges{Bottom: 1},
-						BorderColor:    p.Hairline,
-					}
+		headerBar := core.View{
+			StyleFunc: func() core.Style {
+				p := a.roles()
+				return core.Style{
+					Height:         core.Pt(48),
+					FlexShrink:     core.NoShrink,
+					Direction:      core.Row,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifySpaceBetween,
+					Padding:        core.Edges{Left: 16, Right: 8},
+					Gap:            8,
+					Borders:        core.Edges{Bottom: 1},
+					BorderColor:    p.Hairline,
+				}
+			},
+			Children: []core.Node{
+				core.Text{
+					Content:     spec.Title,
+					ContentFunc: spec.TitleFunc,
+					MaxLines:    1,
+					StyleFunc: func() core.Style {
+						return core.Style{
+							FlexGrow:   1,
+							MinWidth:   core.Pt(0),
+							FontSize:   14.5,
+							FontWeight: core.FontWeightBold,
+							Color:      a.roles().Text,
+						}
+					},
 				},
-				Children: []core.Node{
-					core.Text{
-						Content:     spec.Title,
-						ContentFunc: spec.TitleFunc,
-						MaxLines:    1,
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FlexGrow:   1,
-								MinWidth:   core.Pt(0),
-								FontSize:   14.5,
-								FontWeight: core.FontWeightBold,
-								Color:      a.roles().Text,
-							}
-						},
-					},
-					core.View{
-						Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexShrink: core.NoShrink},
-						Children: headerRight,
-					},
+				core.View{
+					Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexShrink: core.NoShrink},
+					Children: headerRight,
 				},
 			},
-		)
+		}
+		children = make([]core.Node, 0, 1+len(spec.Body)+1)
+		if spec.FullScreen != nil {
+			children = append(children, core.Show{
+				When: func() bool { return !spec.FullScreen() },
+				Then: func(*core.Scope) core.Node { return headerBar },
+			})
+		} else {
+			children = append(children, headerBar)
+		}
 		children = append(children, spec.Body...)
 	}
 	if len(spec.Footer) > 0 {
@@ -479,19 +486,30 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 		},
 		BackdropStartingStyle: core.Style{Opacity: core.Alpha(0)},
 		BackdropEndingStyle:   core.Style{Opacity: core.Alpha(0)},
-		LayerStyle: core.Style{
-			AlignItems:     core.AlignCenter,
-			JustifyContent: core.JustifyCenter,
-			Padding:        core.All(24),
-		},
-		PopupStyle: core.Style{
-			Overflow: core.Hidden,
-			Transition: core.Transition{
-				Duration:   200 * time.Millisecond,
-				Easing:     snappyCurve,
-				Properties: core.TransitionOpacity | core.TransitionTransform,
-			},
-		},
+		LayerStyle: func() core.Style {
+			s := core.Style{
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifyCenter,
+			}
+			if spec.FullScreen == nil {
+				s.Padding = core.All(24)
+			}
+			return s
+		}(),
+		PopupStyle: func() core.Style {
+			props := core.TransitionOpacity | core.TransitionTransform
+			if spec.FullScreen != nil {
+				props |= core.TransitionBorder | core.TransitionShadow | core.TransitionBackground
+			}
+			return core.Style{
+				Overflow: core.Hidden,
+				Transition: core.Transition{
+					Duration:   200 * time.Millisecond,
+					Easing:     snappyCurve,
+					Properties: props,
+				},
+			}
+		}(),
 		StartingStyle: core.Style{
 			Opacity:   core.Alpha(0),
 			Transform: core.Transform{Scale: 0.92, TranslateY: 14},
@@ -502,6 +520,21 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 		},
 		PopupStyleFunc: func() core.Style {
 			p := a.roles()
+			if spec.FullScreen != nil && spec.FullScreen() {
+				return core.Style{
+					Width:        core.Pct(100),
+					Height:       core.Pct(100),
+					FlexShrink:   core.NoShrink,
+					Direction:    core.Column,
+					CornerRadius: 0,
+					BorderCurve:  core.BorderCurveContinuous,
+					BorderWidth:  0,
+					Background:   p.Rail,
+					BorderColor:  core.Transparent,
+					Color:        p.Text,
+					Shadows:      []core.BoxShadow{{Color: core.Transparent}},
+				}
+			}
 			win := cx.Env().Window()
 			maxW := max(core.Points(240), win.Width-48)
 			maxH := max(core.Points(200), win.Height-48)
