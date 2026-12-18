@@ -32,6 +32,7 @@
           );
 
       packages = {
+        publish-flatpak = pkgs.callPackage ./publish-flatpak.nix { };
         publish-feed = pkgs.callPackage ./publish-feed.nix { inherit (config.packages) crychic-unwrapped; };
         sign-updates = pkgs.callPackage ./sign-updates.nix {
           inherit distribution;
