@@ -337,3 +337,71 @@ func TestSettingsProfileInputKeepsFocusAcrossStateUpdates(t *testing.T) {
 		t.Fatalf("timezone input text = %q, want %q", got.Text, "Asia/")
 	}
 }
+
+func TestSettingsTimeZoneAutocomplete(t *testing.T) {
+	st := loggedInStoreForI18nTest()
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a.nowFn = func() time.Time { return time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC) }
+	a.serverCapsFn = func() matrix.ServerCapabilities {
+		return matrix.ServerCapabilities{Loaded: true, CanSetDisplayName: true, CanSetAvatar: true, CanSetTimeZone: true}
+	}
+	var saved []string
+	a.setOwnTimeZoneFn = func(_ context.Context, tz string) error {
+		saved = append(saved, tz)
+		return nil
+	}
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680))
+	a.openSettingsTab("profile")
+	app.Advance(0)
+
+	// Typing a partial city opens the completion overlay with matching options.
+	app.Type("id:settings-timezone-input", "tok")
+	app.Advance(0)
+	app.Find("id:settings-timezone-suggest")
+	app.Find("id:settings-timezone-suggest >> text:Asia/Tokyo")
+	app.Find("id:settings-timezone-suggest >> text:UTC+9")
+
+	// Enter accepts the highlighted completion without submitting yet, and closes the popup.
+	app.Key("enter")
+	app.Advance(0)
+	if len(app.Query("id:settings-timezone-suggest")) > 0 {
+		t.Fatal("expected completion popup closed after accepting option")
+	}
+	got := app.Find("id:settings-timezone-input")
+	if got.Text != "Asia/Tokyo" {
+		t.Fatalf("input text after Enter = %q, want Asia/Tokyo", got.Text)
+	}
+	if !got.Focused {
+		t.Fatal("expected input to remain focused after accepting completion")
+	}
+	if len(saved) != 0 {
+		t.Fatalf("accepting completion should not submit yet, got saves=%v", saved)
+	}
+
+	// Escape dismisses the popup without closing the settings dialog.
+	app.Key("ctrl+a")
+	app.Type("id:settings-timezone-input", "asia/s")
+	app.Advance(0)
+	app.Find("id:settings-timezone-suggest")
+	app.Key("escape")
+	app.Advance(0)
+	if len(app.Query("id:settings-timezone-suggest")) > 0 {
+		t.Fatal("expected completion popup dismissed on Escape")
+	}
+	if !a.settingsOpen.Get() {
+		t.Fatal("Escape dismissing completion popup should not close settings dialog")
+	}
+
+	// Clicking an option fills the input and dismisses the popup.
+	app.Key("ctrl+a")
+	app.Type("id:settings-timezone-input", "new york")
+	app.Advance(0)
+	app.Press("id:settings-timezone-suggest >> role:option America/New_York")
+	app.Advance(0)
+	if got := app.Find("id:settings-timezone-input").Text; got != "America/New_York" {
+		t.Fatalf("input text after click = %q, want America/New_York", got)
+	}
+	if len(app.Query("id:settings-timezone-suggest")) > 0 {
+		t.Fatal("expected completion popup closed after clicking option")
+	}
+}

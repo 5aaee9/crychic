@@ -383,3 +383,51 @@ func TestTimeZoneErrorClassification(t *testing.T) {
 		})
 	}
 }
+
+func TestSearchTimeZones(t *testing.T) {
+	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
+
+	// Every listed zone must be accepted by ParseTimeZone (backed by embedded tzdata).
+	for _, name := range ianaTimeZones {
+		if _, ok := ParseTimeZone(name); !ok {
+			t.Fatalf("ianaTimeZones entry %q rejected by ParseTimeZone", name)
+		}
+	}
+
+	// City prefix match ranks Tokyo first.
+	got := SearchTimeZones("tok", now, 8)
+	if len(got) == 0 || got[0].Name != "Asia/Tokyo" || got[0].Offset != "UTC+9" {
+		t.Fatalf("SearchTimeZones(\"tok\") = %+v, want Asia/Tokyo (UTC+9) first", got)
+	}
+
+	// Spaces match underscores ("new york" -> "America/New_York").
+	got = SearchTimeZones("new york", now, 8)
+	if len(got) == 0 || got[0].Name != "America/New_York" || got[0].Offset != "UTC-5" {
+		t.Fatalf("SearchTimeZones(\"new york\") = %+v, want America/New_York (UTC-5) first", got)
+	}
+
+	// Area prefix match.
+	got = SearchTimeZones("asia/sh", now, 8)
+	if len(got) == 0 || got[0].Name != "Asia/Shanghai" || got[0].Offset != "UTC+8" {
+		t.Fatalf("SearchTimeZones(\"asia/sh\") = %+v, want Asia/Shanghai (UTC+8) first", got)
+	}
+
+	// UTC offset match.
+	got = SearchTimeZones("UTC+9", now, 8)
+	if len(got) == 0 {
+		t.Fatal("SearchTimeZones(\"UTC+9\") returned no matches")
+	}
+	for _, opt := range got {
+		if opt.Offset != "UTC+9" && opt.Offset != "UTC+9:30" {
+			t.Fatalf("SearchTimeZones(\"UTC+9\") returned unexpected offset %+v", opt)
+		}
+	}
+
+	// Empty or unmatched query returns nil.
+	if got := SearchTimeZones("   ", now, 8); len(got) != 0 {
+		t.Fatalf("SearchTimeZones(blank) = %+v, want nil", got)
+	}
+	if got := SearchTimeZones("Not/Valid", now, 8); len(got) != 0 {
+		t.Fatalf("SearchTimeZones(Not/Valid) = %+v, want nil", got)
+	}
+}

@@ -5,6 +5,7 @@ package ui
 
 import (
 	"strings"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -381,6 +382,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 					}
 				}
 				timeZoneRow := func(cx *core.Scope) core.Node {
+					rowRef := new(core.Ref)
 					inputRef := new(core.Ref)
 					sysTZ := s.app.detectSystemTimeZone()
 					placeholder := func() string {
@@ -389,7 +391,182 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 						}
 						return "Europe/London"
 					}
+					tzFocused := core.NewSignal(cx, false)
+					tzDismissed := core.NewSignal(cx, false)
+					tzComposing := core.NewSignal(cx, false)
+					tzHighlight := core.NewSignal(cx, 0)
+					tzOptions := core.NewMemoFunc(cx, func() []matrix.TimeZoneOption {
+						if !tzFocused.Get() || tzDismissed.Get() {
+							return nil
+						}
+						q := strings.TrimSpace(s.timeZoneInput.Get())
+						if q == "" {
+							return nil
+						}
+						opts := matrix.SearchTimeZones(q, s.app.now(), 8)
+						if len(opts) == 1 && strings.EqualFold(opts[0].Name, q) {
+							return nil
+						}
+						return opts
+					}, nil)
+					tzSuggestShown := func() bool { return len(tzOptions.Get()) > 0 }
+					cx.Effect(func() {
+						_ = tzOptions.Get()
+						cx.Untrack(func() { tzHighlight.Set(0) })
+					})
+					stepTZHighlight := func(delta int) {
+						opts := tzOptions.GetUntracked()
+						if len(opts) == 0 {
+							return
+						}
+						next := (tzHighlight.GetUntracked() + delta) % len(opts)
+						if next < 0 {
+							next += len(opts)
+						}
+						tzHighlight.Set(next)
+					}
+					acceptTZAt := func(idx int) {
+						opts := tzOptions.GetUntracked()
+						if idx < 0 || idx >= len(opts) {
+							return
+						}
+						s.timeZoneDirty = true
+						s.timeZoneErr.Set("")
+						s.timeZoneInput.Set(opts[idx].Name)
+						tzDismissed.Set(true)
+						inputRef.Focus()
+					}
+					tzKeys := core.Show{
+						When: func() bool { return tzSuggestShown() && !tzComposing.Get() },
+						Then: func(keyCx *core.Scope) core.Node {
+							keyCx.OnKeyWith("tab", core.KeyOptions{When: core.KeyAlways, Repeat: true}, func() { stepTZHighlight(1) })
+							keyCx.OnKeyWith("shift+tab", core.KeyOptions{When: core.KeyAlways, Repeat: true}, func() { stepTZHighlight(-1) })
+							keyCx.OnKeyWith("down", core.KeyOptions{When: core.KeyAlways, Repeat: true}, func() { stepTZHighlight(1) })
+							keyCx.OnKeyWith("up", core.KeyOptions{When: core.KeyAlways, Repeat: true}, func() { stepTZHighlight(-1) })
+							keyCx.OnKeyWith("enter", core.KeyOptions{When: core.KeyAlways}, func() { acceptTZAt(tzHighlight.GetUntracked()) })
+							keyCx.OnKeyWith("escape", core.KeyOptions{When: core.KeyAlways}, func() { tzDismissed.Set(true) })
+							return nil
+						},
+					}
+					tzPopup := core.Show{
+						When: tzSuggestShown,
+						Then: func(popCx *core.Scope) core.Node {
+							return core.Overlay{
+								Anchor:     rowRef,
+								Placement:  core.PlaceBottom,
+								Align:      core.AlignStart,
+								Offset:     4,
+								Margin:     8,
+								HoldToRoom: true,
+								TestID:     "settings-timezone-suggest",
+								Role:       core.RoleListbox,
+								StyleFunc: func() core.Style {
+									p := s.app.roles()
+									return core.Style{
+										Width:        core.Pt(320),
+										MaxHeight:    core.Pt(248),
+										Padding:      core.All(5),
+										CornerRadius: 10,
+										Background:   p.Popover,
+										BorderWidth:  1,
+										BorderColor:  p.Border,
+										Overflow:     core.Hidden,
+										Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
+										Transition: core.Transition{
+											Duration:   120 * time.Millisecond,
+											Easing:     snappyCurve,
+											Properties: core.TransitionOpacity | core.TransitionTransform,
+										},
+									}
+								},
+								Children: []core.Node{
+									core.Scroll{
+										Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
+										Behavior: core.ScrollBehavior{KeyboardShouldPersistTaps: core.KeyboardTapsHandled},
+										Children: []core.Node{
+											core.Each(
+												tzOptions.Get,
+												func(it matrix.TimeZoneOption) string { return it.Name },
+												func(itemCx *core.Scope, itemFn func() matrix.TimeZoneOption, idxFn func() int) core.Node {
+													var optRef core.Ref
+													itemCx.Effect(func() {
+														if tzHighlight.Get() == idxFn() {
+															optRef.Reveal(core.RevealOptions{Vertical: core.ScrollAlignNearest})
+														}
+													})
+													desktop := core.Untracked(itemCx, itemCx.Env().Desktop)
+													downed := false
+													return core.View{
+														Ref:       &optRef,
+														LabelFunc: func() string { return itemFn().Name },
+														Role:      core.RoleOption,
+														NoFocus:   true,
+														OnPressDown: func(core.PressEvent) {
+															if desktop {
+																downed = true
+																acceptTZAt(idxFn())
+															}
+														},
+														OnPress: func(core.PressEvent) {
+															if !downed {
+																acceptTZAt(idxFn())
+															}
+															downed = false
+														},
+														StyleFunc: func() core.Style {
+															p := s.app.roles()
+															bg := core.Transparent
+															if tzHighlight.Get() == idxFn() {
+																bg = p.Active
+															}
+															return core.Style{
+																Direction:      core.Row,
+																AlignItems:     core.AlignCenter,
+																JustifyContent: core.JustifySpaceBetween,
+																Gap:            10,
+																Padding:        edgesXY(10, 6),
+																CornerRadius:   7,
+																Background:     bg,
+																Cursor:         core.CursorPointer,
+																Hover:          &core.Style{Background: p.Hover},
+															}
+														},
+														Children: []core.Node{
+															core.Text{
+																ContentFunc: func() string { return itemFn().Name },
+																MaxLines:    1,
+																StyleFunc: func() core.Style {
+																	return core.Style{
+																		FontSize:   13,
+																		FontWeight: core.FontWeightMedium,
+																		Color:      s.app.roles().Text,
+																		FlexShrink: core.Shrink(1),
+																	}
+																},
+															},
+															core.Text{
+																ContentFunc: func() string { return itemFn().Offset },
+																MaxLines:    1,
+																StyleFunc: func() core.Style {
+																	return core.Style{
+																		FontSize:   12,
+																		Color:      s.app.roles().TextMuted,
+																		FlexShrink: core.NoShrink,
+																	}
+																},
+															},
+														},
+													}
+												},
+											),
+										},
+									},
+								},
+							}
+						},
+					}
 					return core.View{
+						Ref:     rowRef,
 						NoFocus: true,
 						OnPress: func(core.PressEvent) { inputRef.Focus() },
 						StyleFunc: func() core.Style {
@@ -399,6 +576,8 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 							}
 						},
 						Children: []core.Node{
+							tzKeys,
+							tzPopup,
 							core.View{
 								Style: core.Style{
 									Direction:  core.Row,
@@ -424,9 +603,20 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 												TestID:          "settings-timezone-input",
 												Value:           s.timeZoneInput.Get,
 												PlaceholderFunc: placeholder,
+												OnFocus: func() {
+													tzFocused.Set(true)
+													tzDismissed.Set(false)
+												},
+												OnBlur: func() {
+													tzFocused.Set(false)
+												},
+												OnCompositionChange: func(c core.Composition) {
+													tzComposing.Set(c.Composing)
+												},
 												OnChange: func(v string) {
 													s.timeZoneDirty = true
 													s.timeZoneErr.Set("")
+													tzDismissed.Set(false)
 													s.timeZoneInput.Set(v)
 												},
 												OnSubmit: func(string) { s.saveTimeZone(s.timeZoneInput.Get()) },
