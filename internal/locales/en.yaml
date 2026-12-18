@@ -563,6 +563,9 @@ settingsChat: Chat
 settingsChatTextScale: Text Scale
 settingsChatImageScale: Image Scale
 settingsChatResetScale: Reset to 100%
+settingsChatMessageGroupGap: Message Group Spacing
+settingsChatMessageGroupGapValue: "{points} pt"
+settingsChatResetMessageGroupGap: Reset to 14 pt
 settingsSidebar: Sidebar
 settingsBackgroundAccountUnreadBadge: Background Account Unread Badge
 settingsBackgroundAccountUnreadBadgeDesc: Show combined unread count for other signed-in accounts on the account switcher

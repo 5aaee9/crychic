@@ -19,11 +19,23 @@ import (
 // places each group's avatar over the row gutter.
 const (
 	messageRowPadLeft      = core.Points(20)
-	messageRowPadTop       = core.Points(8)
+	messageRowPadTop       = core.Points(4)
 	messageRowPadBottom    = core.Points(2)
 	messageAvatarSize      = core.Points(36)
 	messageAvatarMarginTop = core.Points(2)
 )
+
+// messageRowHeadSpacing splits a group's configured top spacing into outer
+// margin (outside the row's hover/selection highlight) and balanced inner top
+// padding inside the head row.
+func messageRowHeadSpacing(gap core.Points) (marginTop, padTop core.Points) {
+	if gap < 0 {
+		gap = 0
+	}
+	padTop = min(messageRowPadTop, gap)
+	marginTop = gap - padTop
+	return marginTop, padTop
+}
 
 // messageRow builds a reusable virtualized list cell once and binds all fields
 // reactively so scrolling and history pagination never tear down rows or jump.

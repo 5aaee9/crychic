@@ -205,3 +205,92 @@ func TestChatScaleThread(t *testing.T) {
 		t.Fatalf("thread followed bottom after manual scroll: %v", gap())
 	}
 }
+
+func TestChatMessageGroupGapControlAndLayout(t *testing.T) {
+	dir := t.TempDir()
+	t0 := time.Date(2026, 12, 18, 12, 0, 0, 0, time.UTC)
+	rid := id.RoomID("!groupgap:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "GroupGap"}
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID:    "$g1",
+			RoomID:     rid,
+			Sender:     "@alice:example.org",
+			SenderName: "Alice",
+			Body:       "First group",
+			Timestamp:  t0,
+		})
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID:    "$g2",
+			RoomID:     rid,
+			Sender:     "@bob:example.org",
+			SenderName: "Bob",
+			Body:       "Second group",
+			Timestamp:  t0.Add(time.Minute),
+		})
+	})
+
+	a := NewApp(config.Dirs{Config: dir}, config.NewPrefsStore(dir, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1024, 720), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux, Idiom: core.IdiomDesktop}))
+	app.Settle()
+
+	scroll := app.Find("id:chat-timeline-scroll")
+	groupDelta := func() core.Points {
+		return app.Find("text:Bob").WindowFrame().Origin.Y - app.Find("text:Alice").WindowFrame().Origin.Y
+	}
+	checkBobAvatar := func(when string) {
+		t.Helper()
+		nameY := app.Find("text:Bob").WindowFrame().Origin.Y
+		avatar := app.FindMounted("id:sticky-avatar:$g2")
+		avatarY := avatar.WindowFrame().Origin.Y + scroll.StickyShift(avatar.ID)
+		if want := nameY + messageAvatarMarginTop; avatarY < want-1 || avatarY > want+1 {
+			t.Fatalf("%s: Bob avatar y=%.1f, want %.1f", when, avatarY, want)
+		}
+	}
+
+	dDefault := groupDelta()
+	checkBobAvatar("default 14pt")
+
+	a.setChatMessageGroupGap(24)
+	app.Settle()
+	if got := groupDelta() - dDefault; got < 9 || got > 11 {
+		t.Fatalf("delta increase from 14pt to 24pt = %.1f, want ~10", got)
+	}
+	checkBobAvatar("24pt")
+
+	a.setChatMessageGroupGap(0)
+	app.Settle()
+	if got := dDefault - groupDelta(); got < 13 || got > 15 {
+		t.Fatalf("delta decrease from 14pt to 0pt = %.1f, want ~14", got)
+	}
+	checkBobAvatar("0pt")
+
+	// Verify slider + reset + persistence in Appearance settings.
+	a.openSettingsTab("interface")
+	app.Advance(0)
+	const slider = "id:settings-chat-message-group-gap-thumb"
+	const reset = "id:settings-chat-message-group-gap-reset"
+	requireTexts(t, app, "0 pt")
+	if app.Find(reset).Props.Disabled {
+		t.Fatal("reset disabled at 0 pt")
+	}
+	a.prefsStore.Flush()
+	if got := config.LoadPreferences(dir).ChatMessageGroupGap; got != 0 {
+		t.Fatalf("persisted 0 pt gap = %d, want 0", got)
+	}
+	app.Focus(slider)
+	app.Key("right")
+	app.Advance(0)
+	requireTexts(t, app, "2 pt")
+	app.Press(reset)
+	app.Advance(0)
+	if a.chatMessageGroupGapVal() != config.DefaultChatMessageGroupGap || !app.Find(reset).Props.Disabled {
+		t.Fatalf("reset failed: gap=%d disabled=%v", a.chatMessageGroupGapVal(), app.Find(reset).Props.Disabled)
+	}
+	a.prefsStore.Flush()
+}

@@ -2135,6 +2135,10 @@ func (v *chatView) OnScaleChanged(textScale, imageScale float32) {
 	v.reflow(func(l *chatLayout) bool { return l.SetScales(textScale, imageScale) })
 }
 
+func (v *chatView) OnMessageGroupGapChanged(gap core.Points) {
+	v.reflow(func(l *chatLayout) bool { return l.SetMessageGroupGap(gap) })
+}
+
 func (v *chatView) reflow(update func(*chatLayout) bool) {
 	var scrollTo *core.Points
 	var scrollToAnim bool

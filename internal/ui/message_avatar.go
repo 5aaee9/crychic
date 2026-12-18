@@ -50,7 +50,7 @@ func (a *App) messageSenderAvatar(cx *core.Scope, headFn func() chatHeadSnapshot
 // sticks while scrolling through tall message groups.
 func (a *App) messageGroupAvatarGutter(
 	cx *core.Scope,
-	avatarTop *core.Signal[core.Points],
+	avatarTop func() core.Points,
 	stickyKey string,
 	headFn func() chatHeadSnapshot,
 ) core.Node {
@@ -69,7 +69,7 @@ func (a *App) messageGroupAvatarGutter(
 		StyleFunc: func() core.Style {
 			st := core.Style{
 				Position:      core.Absolute,
-				Top:           core.Pt(avatarTop.Get()),
+				Top:           core.Pt(avatarTop()),
 				Bottom:        core.Pt(messageRowPadBottom),
 				Left:          core.Pt(messageRowPadLeft),
 				Width:         core.Pt(messageAvatarSize),

@@ -6,6 +6,7 @@ package ui
 import (
 	"fmt"
 	"math"
+	"strconv"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -53,6 +54,15 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 				s.chatScaleRow(cx, "settings-chat-image-scale", func() string { return locales.SettingsChatImageScale(cx) },
 					config.MinChatImageScale, config.MaxChatImageScale, config.ChatImageScaleStep,
 					s.app.chatImageScalePct, s.app.setChatImageScale),
+				s.chatSliderRow(cx, "settings-chat-message-group-gap",
+					func() string { return locales.SettingsChatMessageGroupGap(cx) },
+					func() string { return locales.SettingsChatResetMessageGroupGap(cx) },
+					config.MinChatMessageGroupGap, config.MaxChatMessageGroupGap, config.ChatMessageGroupGapStep,
+					config.DefaultChatMessageGroupGap,
+					func(v float64) string {
+						return locales.SettingsChatMessageGroupGapValue(cx, strconv.Itoa(int(math.Round(v))))
+					},
+					s.app.chatMessageGroupGapVal, s.app.setChatMessageGroupGap),
 			),
 			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsSidebar(cx) }, nil,
 				withTestID(
@@ -181,12 +191,30 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 }
 
 func (s *settingsState) chatScaleRow(cx *core.Scope, id string, title func() string, lo, hi, step int, value func() int, set func(int)) core.Node {
+	return s.chatSliderRow(
+		cx, id, title,
+		func() string { return locales.SettingsChatResetScale(cx) },
+		lo, hi, step, 100,
+		func(v float64) string { return fmt.Sprintf("%d%%", int(math.Round(v))) },
+		value, set,
+	)
+}
+
+func (s *settingsState) chatSliderRow(
+	cx *core.Scope,
+	id string,
+	title func() string,
+	resetLabel func() string,
+	lo, hi, step, def int,
+	format func(float64) string,
+	value func() int,
+	set func(int),
+) core.Node {
 	a := s.app
-	reset := a.adwIconButtonFunc(cx, lucide.RotateCcw, func() string { return locales.SettingsChatResetScale(cx) }, nil, func() { set(100) })
+	reset := a.adwIconButtonFunc(cx, lucide.RotateCcw, resetLabel, nil, func() { set(def) })
 	reset.TestID = id + "-reset"
 	reset.Role = core.RoleButton
-	reset.Disabled = func() bool { return value() == 100 }
-	percent := func(v float64) string { return fmt.Sprintf("%d%%", int(math.Round(v))) }
+	reset.Disabled = func() bool { return value() == def }
 	return a.settingsAnchor(cx, title, core.View{
 		Style: core.Style{Padding: edgesXY(14, 8)},
 		Children: []core.Node{
@@ -194,7 +222,7 @@ func (s *settingsState) chatScaleRow(cx *core.Scope, id string, title func() str
 				core.Text{ContentFunc: title, StyleFunc: func() core.Style {
 					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.roles().Text}
 				}},
-				core.Text{ContentFunc: func() string { return percent(float64(value())) }, StyleFunc: func() core.Style {
+				core.Text{ContentFunc: func() string { return format(float64(value())) }, StyleFunc: func() core.Style {
 					return core.Style{MinWidth: core.Pt(44), TextAlign: core.TextAlignRight, FontSize: 13.5, FontVariant: core.FontTabularNums, Color: a.roles().TextSecondary}
 				}},
 				reset,
@@ -205,7 +233,7 @@ func (s *settingsState) chatScaleRow(cx *core.Scope, id string, title func() str
 				Max:       float64(hi),
 				Step:      float64(step),
 				LabelFunc: title,
-				ValueText: percent,
+				ValueText: format,
 				Value:     func() float64 { return float64(value()) },
 				OnChange:  func(v float64) { set(int(math.Round(v))) },
 			},

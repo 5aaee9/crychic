@@ -549,6 +549,30 @@ func (a *App) setChatImageScale(pct int) {
 	a.prefsStore.Save(func(p *config.Preferences) { p.ChatImageScale = pct })
 }
 
+func (a *App) chatMessageGroupGapVal() int {
+	if a.chatMessageGroupGap == nil {
+		return config.DefaultChatMessageGroupGap
+	}
+	return a.chatMessageGroupGap.Get()
+}
+
+func (a *App) chatMessageGroupGapPt() core.Points {
+	return core.Points(a.chatMessageGroupGapVal())
+}
+
+func (a *App) setChatMessageGroupGap(pt int) {
+	pt = config.NormalizeChatMessageGroupGap(pt)
+	if a.chatMessageGroupGap.GetUntracked() == pt {
+		return
+	}
+	a.chatMessageGroupGap.Set(pt)
+	a.prefsStore.Save(func(p *config.Preferences) { p.ChatMessageGroupGap = pt })
+}
+
+func (a *App) messageRowHeadSpacing() (marginTop, padTop core.Points) {
+	return messageRowHeadSpacing(a.chatMessageGroupGapPt())
+}
+
 func (a *App) uiFontFamilyName() string {
 	if a.uiFontFamily == nil {
 		return ""

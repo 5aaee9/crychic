@@ -370,7 +370,12 @@ func (a *App) threadMessageGroup(
 	highlighter textview.Highlighter,
 ) core.Node {
 	groupKey := item().Key
-	avatarTop := core.NewSignal(cx, messageRowPadTop+messageAvatarMarginTop)
+	_, initPadTop := messageRowHeadSpacing(a.chatMessageGroupGapPt())
+	headBodyY := core.NewSignal(cx, initPadTop)
+	avatarTop := func() core.Points {
+		marginTop, _ := a.messageRowHeadSpacing()
+		return marginTop + headBodyY.Get() + messageAvatarMarginTop
+	}
 	headFn := func() chatHeadSnapshot {
 		if sig := heads[groupKey]; sig != nil {
 			return sig.Get()
@@ -389,8 +394,8 @@ func (a *App) threadMessageGroup(
 					if rowKey != groupKey {
 						return
 					}
-					if top := y + messageAvatarMarginTop; avatarTop.GetUntracked() != top {
-						avatarTop.Set(top)
+					if headBodyY.GetUntracked() != y {
+						headBodyY.Set(y)
 					}
 				})
 			}),

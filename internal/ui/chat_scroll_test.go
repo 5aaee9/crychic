@@ -792,7 +792,7 @@ func TestTimelineStaysAlignedWhenMembersPaneNarrowsIt(t *testing.T) {
 			v.mu.Lock()
 			offset := v.layout.OffsetAt(v.model.IndexByKey(g.key))
 			v.mu.Unlock()
-			if laidOut := nameY - viewportTop + scrollY - messageRowPadTop; math.Abs(float64(offset-laidOut)) > 1 {
+			if laidOut := nameY - viewportTop + scrollY - a.chatMessageGroupGapPt(); math.Abs(float64(offset-laidOut)) > 1 {
 				t.Errorf("%s: list places %s at %.1f, laid out at %.1f", when, g.key, offset, laidOut)
 			}
 		}

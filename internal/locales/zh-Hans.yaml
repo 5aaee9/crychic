@@ -439,6 +439,9 @@ settingsChat: 聊天
 settingsChatTextScale: 文字缩放
 settingsChatImageScale: 图片缩放
 settingsChatResetScale: 重置为 100%
+settingsChatMessageGroupGap: 消息组间距
+settingsChatMessageGroupGapValue: "{points} pt"
+settingsChatResetMessageGroupGap: 重置为 14 pt
 settingsSidebar: 侧栏
 settingsBackgroundAccountUnreadBadge: 后台账号未读角标
 settingsBackgroundAccountUnreadBadgeDesc: 在账号切换器上显示其他已登录账号的合并未读数

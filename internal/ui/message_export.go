@@ -517,7 +517,12 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 					})
 				}
 
-				avatarTop := core.NewSignal(ovCx, messageRowPadTop+messageAvatarMarginTop)
+				_, initPadTop := messageRowHeadSpacing(a.chatMessageGroupGapPt())
+				headBodyY := core.NewSignal(ovCx, initPadTop)
+				avatarTop := func() core.Points {
+					marginTop, _ := a.messageRowHeadSpacing()
+					return marginTop + headBodyY.Get() + messageAvatarMarginTop
+				}
 				head := g.Head
 				headFn := func() chatHeadSnapshot { return head }
 
@@ -530,8 +535,8 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 						if rowKey != head.HeadKey {
 							return
 						}
-						if top := y + messageAvatarMarginTop; avatarTop.GetUntracked() != top {
-							avatarTop.Set(top)
+						if headBodyY.GetUntracked() != y {
+							headBodyY.Set(y)
 						}
 					}
 					rowNodes = append(rowNodes, a.messageRow(ovCx, rowSlot, highlighter, onHeadBodyLayout))

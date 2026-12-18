@@ -11,6 +11,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/config"
 	"crychic/internal/state"
 )
 
@@ -27,7 +28,6 @@ const (
 	chatLoadMoreScreens     = core.Points(1.5)
 	chatWidthResetDelta     = core.Points(2)
 	chatHeightEpsilon       = core.Points(0.5)
-	chatMinEstimatedHeight  = core.Points(44)
 	chatMinCompactHeight    = core.Points(24)
 	chatUnreadDividerHeight = core.Points(32)
 	chatDayDividerHeight    = core.Points(32)
@@ -62,6 +62,7 @@ type chatWindow struct {
 // locking or signal side effects; its owning chatView serializes all access.
 type chatLayout struct {
 	textScale, imageScale float32
+	messageGroupGap       core.Points
 	model                 *chatTimelineModel
 	viewportW             core.Points
 	viewportH             core.Points
@@ -83,13 +84,14 @@ type chatLayout struct {
 
 func newChatLayout() *chatLayout {
 	return &chatLayout{
-		textScale:  1,
-		imageScale: 1,
-		heights:    make(map[string]core.Points),
-		rowCompact: make(map[string]bool),
-		rowGroup:   make(map[string]string),
-		winFirst:   -1,
-		winLast:    -1,
+		textScale:       1,
+		imageScale:      1,
+		messageGroupGap: core.Points(config.DefaultChatMessageGroupGap),
+		heights:         make(map[string]core.Points),
+		rowCompact:      make(map[string]bool),
+		rowGroup:        make(map[string]string),
+		winFirst:        -1,
+		winLast:         -1,
 	}
 }
 
@@ -111,6 +113,15 @@ func (l *chatLayout) SetScales(textScale, imageScale float32) bool {
 		return false
 	}
 	l.textScale, l.imageScale = textScale, imageScale
+	l.InvalidateUnmountedHeights()
+	return true
+}
+
+func (l *chatLayout) SetMessageGroupGap(gap core.Points) bool {
+	if l.messageGroupGap == gap {
+		return false
+	}
+	l.messageGroupGap = gap
 	l.InvalidateUnmountedHeights()
 	return true
 }
@@ -139,15 +150,15 @@ func (l *chatLayout) estimateChatRowHeight(r chatRow) core.Points {
 	case chatRowDayDivider:
 		return pt(chatDayDividerHeight)
 	}
-	minH := max(chatMinEstimatedHeight, pt(chatMinEstimatedHeight))
-	baseH := pt(32)
+	minH := l.messageGroupGap + messageRowPadBottom + max(core.Points(34), pt(34))
+	baseH := l.messageGroupGap + messageRowPadBottom + pt(22)
 	m := r.Msg
 	switch {
 	case r.Compact:
 		minH = pt(chatMinCompactHeight)
 		baseH = 4
 	case emoteReplacesHeader(m):
-		baseH = messageRowPadTop + messageRowPadBottom
+		baseH = l.messageGroupGap + messageRowPadBottom
 	}
 	if m == nil {
 		return minH

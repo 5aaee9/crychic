@@ -225,7 +225,7 @@ func TestMemoryLimitPreferences(t *testing.T) {
 func TestChatScalePreferences(t *testing.T) {
 	dir := t.TempDir()
 	p := DefaultPreferences()
-	if p.ChatTextScale != 100 || p.ChatImageScale != 100 {
+	if p.ChatTextScale != 100 || p.ChatImageScale != 100 || p.ChatMessageGroupGap != 14 {
 		t.Fatal("unexpected chat scale defaults")
 	}
 	for _, tc := range []struct{ text, image, wantText, wantImage int }{
@@ -238,6 +238,17 @@ func TestChatScalePreferences(t *testing.T) {
 		got := LoadPreferences(dir)
 		if got.ChatTextScale != tc.wantText || got.ChatImageScale != tc.wantImage {
 			t.Errorf("%+v: got %d, %d", tc, got.ChatTextScale, got.ChatImageScale)
+		}
+	}
+	for _, tc := range []struct{ gap, want int }{
+		{0, 0}, {-5, 0}, {1, 2}, {13, 14}, {14, 14}, {20, 20}, {99, 32},
+	} {
+		p.ChatMessageGroupGap = tc.gap
+		if err := SavePreferences(dir, p); err != nil {
+			t.Fatal(err)
+		}
+		if got := LoadPreferences(dir).ChatMessageGroupGap; got != tc.want {
+			t.Errorf("gap %d: got %d, want %d", tc.gap, got, tc.want)
 		}
 	}
 }

@@ -251,12 +251,13 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 func (a *App) bindChatAutoFollowEffects(cx *core.Scope) {
 	firstScale := true
 	cx.Effect(func() {
-		text, image := a.chatTextScaleFactor(), a.chatImageScaleFactor()
+		text, image, gap := a.chatTextScaleFactor(), a.chatImageScaleFactor(), a.chatMessageGroupGapPt()
 		if firstScale {
 			firstScale = false
 			return
 		}
 		a.chatView.OnScaleChanged(text, image)
+		a.chatView.OnMessageGroupGapChanged(gap)
 	})
 	cx.Effect(func() {
 		a.chatView.SyncFromStore(cx)
@@ -765,10 +766,15 @@ func (a *App) chatTimeline(
 func (a *App) chatMessageGroup(cx *core.Scope, itemFn func() chatGroupItem, highlighter textview.Highlighter) core.Node {
 	groupKey := itemFn().Key
 	slot := a.chatView.BindGroupSlot(cx, groupKey)
-	// avatarTop is where the head row shows its avatar, below any reply
-	// preview. Until the head row lays out, the group's head is above the
-	// mounted window, where the avatar pins anyway.
-	avatarTop := core.NewSignal(cx, messageRowPadTop+messageAvatarMarginTop)
+	// headBodyY is where the head row's body begins inside its rowView, below
+	// any reply preview. Combining it reactively with the head row's outer
+	// margin keeps the avatar aligned when the group spacing setting changes.
+	_, initPadTop := messageRowHeadSpacing(a.chatMessageGroupGapPt())
+	headBodyY := core.NewSignal(cx, initPadTop)
+	avatarTop := func() core.Points {
+		marginTop, _ := a.messageRowHeadSpacing()
+		return marginTop + headBodyY.Get() + messageAvatarMarginTop
+	}
 	headFn := func() chatHeadSnapshot { return slot.headSig.Get() }
 	var group core.Ref
 	return core.View{
@@ -791,8 +797,8 @@ func (a *App) chatMessageGroup(cx *core.Scope, itemFn func() chatGroupItem, high
 						if rowKey != slot.headSig.GetUntracked().HeadKey {
 							return
 						}
-						if top := y + messageAvatarMarginTop; avatarTop.GetUntracked() != top {
-							avatarTop.Set(top)
+						if headBodyY.GetUntracked() != y {
+							headBodyY.Set(y)
 						}
 					}
 					return core.View{

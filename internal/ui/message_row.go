@@ -1726,13 +1726,17 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			} else if m := msgAt(); m != nil && m.EventID != "" && a.highlightedEvent != nil && a.highlightedEvent.Get() == m.EventID {
 				bg = p.Active
 			}
-			pad := core.Edges{Left: messageRowPadLeft, Right: messageRowPadRight, Top: messageRowPadTop, Bottom: messageRowPadBottom}
+			var margin core.Edges
+			pad := core.Edges{Left: messageRowPadLeft, Right: messageRowPadRight, Bottom: messageRowPadBottom}
 			if isCompact() {
 				pad.Top = 2
+			} else {
+				margin.Top, pad.Top = a.messageRowHeadSpacing()
 			}
 			return core.Style{
 				Width:      core.Pct(100),
 				Position:   core.Relative,
+				Margin:     margin,
 				Padding:    pad,
 				Background: bg,
 				Hover:      &core.Style{Background: hoverBG},

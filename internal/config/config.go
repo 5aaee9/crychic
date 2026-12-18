@@ -190,8 +190,9 @@ type HiddenStickerPack struct {
 
 // Preferences holds user-configurable UI and client settings.
 type Preferences struct {
-	ChatTextScale  int `json:"chat_text_scale,omitzero"`
-	ChatImageScale int `json:"chat_image_scale,omitzero"`
+	ChatTextScale       int `json:"chat_text_scale,omitzero"`
+	ChatImageScale      int `json:"chat_image_scale,omitzero"`
+	ChatMessageGroupGap int `json:"chat_message_group_gap"`
 	// FontFamily, ChatFontFamily, and MonoFontFamily name optional system font
 	// families for the interface, chat messages/composer, and monospace text.
 	// Empty strings use the platform default (or FontFamily for ChatFontFamily).
@@ -334,14 +335,18 @@ func (p Preferences) Clone() Preferences {
 }
 
 const (
-	DefaultChatTextScale  = 100
-	MinChatTextScale      = 75
-	MaxChatTextScale      = 150
-	ChatTextScaleStep     = 5
-	DefaultChatImageScale = 100
-	MinChatImageScale     = 50
-	MaxChatImageScale     = 200
-	ChatImageScaleStep    = 10
+	DefaultChatTextScale       = 100
+	MinChatTextScale           = 75
+	MaxChatTextScale           = 150
+	ChatTextScaleStep          = 5
+	DefaultChatImageScale      = 100
+	MinChatImageScale          = 50
+	MaxChatImageScale          = 200
+	ChatImageScaleStep         = 10
+	DefaultChatMessageGroupGap = 14
+	MinChatMessageGroupGap     = 0
+	MaxChatMessageGroupGap     = 32
+	ChatMessageGroupGapStep    = 2
 )
 
 func normalizeChatScale(v, fallback, lo, hi, step int) int {
@@ -358,6 +363,11 @@ func NormalizeChatTextScale(v int) int {
 
 func NormalizeChatImageScale(v int) int {
 	return normalizeChatScale(v, DefaultChatImageScale, MinChatImageScale, MaxChatImageScale, ChatImageScaleStep)
+}
+
+func NormalizeChatMessageGroupGap(v int) int {
+	v = min(MaxChatMessageGroupGap, max(MinChatMessageGroupGap, v))
+	return MinChatMessageGroupGap + (v-MinChatMessageGroupGap+ChatMessageGroupGapStep/2)/ChatMessageGroupGapStep*ChatMessageGroupGapStep
 }
 
 // NormalizeFontFamily trims a single system font family name, returning "" when
@@ -451,6 +461,7 @@ func DefaultPreferences() Preferences {
 	return Preferences{
 		ChatTextScale:        DefaultChatTextScale,
 		ChatImageScale:       DefaultChatImageScale,
+		ChatMessageGroupGap:  DefaultChatMessageGroupGap,
 		Appearance:           AppearanceSystem,
 		Accent:               AccentDefault,
 		MediaCacheMB:         1024, // 1 GB global media cache limit
@@ -525,6 +536,7 @@ func LoadPreferences(dir string) Preferences {
 	}
 	prefs.ChatTextScale = NormalizeChatTextScale(prefs.ChatTextScale)
 	prefs.ChatImageScale = NormalizeChatImageScale(prefs.ChatImageScale)
+	prefs.ChatMessageGroupGap = NormalizeChatMessageGroupGap(prefs.ChatMessageGroupGap)
 	prefs.FontFamily = NormalizeFontFamily(prefs.FontFamily)
 	prefs.ChatFontFamily = NormalizeFontFamily(prefs.ChatFontFamily)
 	prefs.MonoFontFamily = NormalizeFontFamily(prefs.MonoFontFamily)

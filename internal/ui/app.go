@@ -89,6 +89,7 @@ type App struct {
 	nameDisambiguation               *core.Signal[bool]
 	chatTextScale                    *core.Signal[int]
 	chatImageScale                   *core.Signal[int]
+	chatMessageGroupGap              *core.Signal[int]
 	uiFontFamily                     *core.Signal[string]
 	chatFontFamily                   *core.Signal[string]
 	monoFontFamily                   *core.Signal[string]
@@ -969,10 +970,12 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.nameDisambiguation = core.NewSignal(cx, !prefs.NoNameDisambiguation)
 	a.chatTextScale = core.NewSignal(cx, prefs.ChatTextScale)
 	a.chatImageScale = core.NewSignal(cx, prefs.ChatImageScale)
+	a.chatMessageGroupGap = core.NewSignal(cx, prefs.ChatMessageGroupGap)
 	a.uiFontFamily = core.NewSignal(cx, prefs.FontFamily)
 	a.chatFontFamily = core.NewSignal(cx, prefs.ChatFontFamily)
 	a.monoFontFamily = core.NewSignal(cx, prefs.MonoFontFamily)
 	a.chatView.OnScaleChanged(float32(prefs.ChatTextScale)/100, float32(prefs.ChatImageScale)/100)
+	a.chatView.OnMessageGroupGapChanged(core.Points(prefs.ChatMessageGroupGap))
 	a.proxyPrefs = core.NewSignalFunc(cx, prefs.Proxy.Clone(), config.ProxyPrefs.Equal)
 	a.proxyRouteRev = core.NewSignal(cx, uint64(0))
 	a.initAccountPrefs(cx)
