@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"crychic/internal/hicli/jsoncmd"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -223,12 +222,8 @@ func (s *Service) SearchUserDirectory(ctx context.Context, query string) (*UserD
 // LookupUser fetches the profile of userID, who may share no room with the
 // user and so be missing from the user directory.
 func (s *Service) LookupUser(ctx context.Context, userID id.UserID) (DirectoryUser, error) {
-	if s.client == nil || s.client.API == nil || s.client.Client == nil || s.client.Account == nil {
+	if s == nil || userID == "" || s.client == nil || s.client.API == nil || s.client.Client == nil || s.client.Account == nil {
 		return DirectoryUser{}, ErrClientUnavailable
 	}
-	resp, err := s.client.API.GetProfile(ctx, &jsoncmd.GetProfileParams{UserID: userID})
-	if err != nil {
-		return DirectoryUser{}, err
-	}
-	return DirectoryUser{UserID: userID, DisplayName: resp.Profile.DisplayName, AvatarMXC: resp.Profile.AvatarURL.CUString()}, nil
+	return s.lookupCachedUser(ctx, userID)
 }

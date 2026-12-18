@@ -172,6 +172,8 @@ func (s *Service) RefreshOwnAccountProfile(ctx context.Context) (OwnRoomProfile,
 
 	var accName string
 	var accAvatar id.ContentURIString
+	s.ownProfileMu.Lock()
+	defer s.ownProfileMu.Unlock()
 	resp, err := s.client.Client.GetProfile(ctx, self)
 	if err != nil {
 		if !errors.Is(err, mautrix.MNotFound) {
@@ -196,6 +198,7 @@ func (s *Service) RefreshOwnAccountProfile(ctx context.Context) (OwnRoomProfile,
 		})
 	}
 
+	s.storeProfile(self, userProfile{displayName: &accName, avatarMXC: &accAvatar})
 	s.notify()
 	return OwnRoomProfile{
 		UserID:             self,

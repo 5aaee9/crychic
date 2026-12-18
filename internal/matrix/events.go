@@ -55,6 +55,16 @@ func (s *Service) handleEvent(raw any) {
 			}
 			st.Account.AvatarMXC = evt.AvatarURL
 		})
+		if evt.UserID != "" && (evt.Displayname != "" || evt.AvatarURL != "") {
+			var upd userProfile
+			if name := evt.Displayname; name != "" {
+				upd.displayName = &name
+			}
+			if avatar := evt.AvatarURL; avatar != "" {
+				upd.avatarMXC = &avatar
+			}
+			s.storeProfile(evt.UserID, upd)
+		}
 		s.notify()
 		s.syncToDevicePollState()
 

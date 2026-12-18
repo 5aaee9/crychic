@@ -58,6 +58,8 @@ func (s *Service) SetOwnDisplayName(ctx context.Context, name string) error {
 		return ErrClientUnavailable
 	}
 	trimmed := strings.TrimSpace(name)
+	s.ownProfileMu.Lock()
+	defer s.ownProfileMu.Unlock()
 	if err := s.client.Client.SetDisplayName(ctx, trimmed); err != nil {
 		return err
 	}
@@ -68,6 +70,7 @@ func (s *Service) SetOwnDisplayName(ctx context.Context, name string) error {
 			st.Account.DisplayName = string(st.Account.UserID)
 		}
 	})
+	s.storeProfile(s.ownUserID(), userProfile{displayName: &trimmed})
 	s.notify()
 	return nil
 }
@@ -85,12 +88,16 @@ func (s *Service) SetOwnAvatar(ctx context.Context, filePath, filename, mimeHint
 	if err != nil {
 		return fmt.Errorf("parse uploaded avatar URI: %w", err)
 	}
+	s.ownProfileMu.Lock()
+	defer s.ownProfileMu.Unlock()
 	if err := s.client.Client.SetAvatarURL(ctx, parsed); err != nil {
 		return err
 	}
 	s.store.WithLock(func(st *state.Store) {
 		st.Account.AvatarMXC = uploaded.MXC
 	})
+	mxc := uploaded.MXC
+	s.storeProfile(s.ownUserID(), userProfile{avatarMXC: &mxc})
 	s.notify()
 	return nil
 }
@@ -100,12 +107,16 @@ func (s *Service) ClearOwnAvatar(ctx context.Context) error {
 	if s.client == nil || s.client.Client == nil {
 		return ErrClientUnavailable
 	}
+	s.ownProfileMu.Lock()
+	defer s.ownProfileMu.Unlock()
 	if err := s.client.Client.SetAvatarURL(ctx, id.ContentURI{}); err != nil {
 		return err
 	}
 	s.store.WithLock(func(st *state.Store) {
 		st.Account.AvatarMXC = ""
 	})
+	empty := id.ContentURIString("")
+	s.storeProfile(s.ownUserID(), userProfile{avatarMXC: &empty})
 	s.notify()
 	return nil
 }

@@ -4,6 +4,7 @@
 package matrix
 
 import (
+	"cmp"
 	"context"
 	"sync"
 	"time"
@@ -18,125 +19,154 @@ import (
 const (
 	searchProfileWorkers = 4
 	searchProfileTimeout = 3 * time.Second
-	searchUserCacheSize  = 512
-	searchUserCacheTTL   = 5 * time.Minute
 )
 
-// enrichSearchHits fills sender display names and avatars missing from decoded
-// search hits (for example when a room's member state is not loaded) from the
-// local account/member data or the homeserver's user profile endpoint.
+type roomSenderKey struct {
+	roomID id.RoomID
+	userID id.UserID
+}
+
+type profileNeeds struct{ needName, needAvatar bool }
+
+func (n profileNeeds) missing(u DirectoryUser) profileNeeds {
+	return profileNeeds{needName: n.needName && u.DisplayName == "", needAvatar: n.needAvatar && u.AvatarMXC == ""}
+}
+
+func hitNeedsName(h state.SearchHit) bool {
+	return h.SenderName == "" || h.SenderName == string(h.Sender)
+}
+func hitNeedsAvatar(h state.SearchHit) bool { return h.SenderAvatarMXC == "" }
+
+func fillProfile(u, fallback DirectoryUser) DirectoryUser {
+	u.UserID = cmp.Or(u.UserID, fallback.UserID)
+	u.DisplayName = cmp.Or(u.DisplayName, fallback.DisplayName)
+	u.AvatarMXC = cmp.Or(u.AvatarMXC, fallback.AvatarMXC)
+	return u
+}
+
 func (s *Service) enrichSearchHits(ctx context.Context, hits []state.SearchHit) []state.SearchHit {
-	if s == nil || len(hits) == 0 {
+	if s == nil {
 		return hits
 	}
-	roomFor := make(map[id.UserID]id.RoomID)
-	var order []id.UserID
+	roomNeeds := make(map[roomSenderKey]profileNeeds)
+	var order []roomSenderKey
 	for _, h := range hits {
-		if h.Sender == "" {
+		if h.Sender == "" || !hitNeedsName(h) && !hitNeedsAvatar(h) {
 			continue
 		}
-		if h.SenderAvatarMXC != "" && h.SenderName != "" && h.SenderName != string(h.Sender) {
-			continue
+		k := roomSenderKey{h.RoomID, h.Sender}
+		n, seen := roomNeeds[k]
+		if !seen {
+			order = append(order, k)
 		}
-		if _, seen := roomFor[h.Sender]; !seen {
-			roomFor[h.Sender] = h.RoomID
-			order = append(order, h.Sender)
-		} else if roomFor[h.Sender] == "" {
-			roomFor[h.Sender] = h.RoomID
-		}
+		n.needName = n.needName || hitNeedsName(h)
+		n.needAvatar = n.needAvatar || hitNeedsAvatar(h)
+		roomNeeds[k] = n
 	}
 	if len(order) == 0 {
 		return hits
 	}
 
-	resolved := make(map[id.UserID]DirectoryUser, len(order))
+	var self DirectoryUser
+	roomResolved := make(map[roomSenderKey]DirectoryUser, len(order))
 	if s.store != nil {
 		s.store.WithRLock(func(st *state.Store) {
-			selfID := st.Account.UserID
-			for _, uid := range order {
-				if uid == selfID && (st.Account.DisplayName != "" || st.Account.AvatarMXC != "") {
-					resolved[uid] = DirectoryUser{UserID: uid, DisplayName: st.Account.DisplayName, AvatarMXC: st.Account.AvatarMXC}
-					continue
-				}
-				rid := roomFor[uid]
-				for _, m := range st.Members[rid] {
-					if m.UserID == uid && (m.DisplayName != "" || m.AvatarMXC != "") {
-						resolved[uid] = DirectoryUser{UserID: uid, DisplayName: m.DisplayName, AvatarMXC: m.AvatarMXC}
+			self = DirectoryUser{UserID: st.Account.UserID, DisplayName: st.Account.DisplayName, AvatarMXC: st.Account.AvatarMXC}
+			if self.DisplayName == string(self.UserID) {
+				self.DisplayName = ""
+			}
+			for _, k := range order {
+				for _, m := range st.Members[k.roomID] {
+					if m.UserID == k.userID {
+						roomResolved[k] = DirectoryUser{UserID: m.UserID, DisplayName: m.DisplayName, AvatarMXC: m.AvatarMXC}
 						break
 					}
 				}
 			}
 		})
 	}
-	for _, uid := range order {
-		if _, ok := resolved[uid]; ok {
+
+	globalNeeds := make(map[id.UserID]profileNeeds)
+	var users []id.UserID
+	for _, k := range order {
+		missing := roomNeeds[k].missing(roomResolved[k])
+		if missing != (profileNeeds{}) && k.roomID != "" {
+			if u, ok := s.memberFromDB(ctx, k.roomID, k.userID); ok {
+				roomResolved[k] = fillProfile(roomResolved[k], u)
+				missing = missing.missing(u)
+			}
+		}
+		if missing == (profileNeeds{}) {
 			continue
 		}
-		if u, ok := s.memberFromDB(ctx, roomFor[uid], uid); ok {
-			resolved[uid] = u
+		n, seen := globalNeeds[k.userID]
+		if !seen {
+			users = append(users, k.userID)
 		}
+		n.needName = n.needName || missing.needName
+		n.needAvatar = n.needAvatar || missing.needAvatar
+		globalNeeds[k.userID] = n
 	}
 
+	globalResolved := make(map[id.UserID]DirectoryUser, len(users))
 	var needNetwork []id.UserID
-	for _, uid := range order {
-		if _, ok := resolved[uid]; ok {
-			continue
+	for _, uid := range users {
+		if uid == self.UserID {
+			globalResolved[uid] = self
+			if globalNeeds[uid].missing(self) == (profileNeeds{}) {
+				continue
+			}
 		}
-		if u, ok := s.cachedSearchUser(uid); ok {
-			resolved[uid] = u
+		if u, ok := s.cachedDirectoryUser(uid); ok {
+			globalResolved[uid] = fillProfile(globalResolved[uid], u)
 			continue
 		}
 		needNetwork = append(needNetwork, uid)
 	}
-	if len(needNetwork) > 0 && s.client != nil && s.client.API != nil {
-		nctx, cancel := context.WithTimeout(ctx, searchProfileTimeout)
-		defer cancel()
-		type profileResult struct {
-			uid id.UserID
-			u   DirectoryUser
-			ok  bool
-		}
-		results := make(chan profileResult, len(needNetwork))
-		sem := make(chan struct{}, searchProfileWorkers)
-		var wg sync.WaitGroup
-		for _, uid := range needNetwork {
-			wg.Add(1)
-			go func(uid id.UserID) {
-				defer wg.Done()
-				sem <- struct{}{}
-				defer func() { <-sem }()
-				u, err := s.lookupSearchUser(nctx, uid)
-				if err == nil {
-					results <- profileResult{uid: uid, u: u, ok: true}
-				} else {
-					results <- profileResult{uid: uid}
-				}
-			}(uid)
-		}
-		wg.Wait()
-		close(results)
-		for r := range results {
-			if r.ok {
-				resolved[r.uid] = r.u
-			}
-		}
-	}
+	s.resolveSearchProfiles(ctx, needNetwork, globalResolved)
 
 	for i := range hits {
 		h := &hits[i]
-		u, ok := resolved[h.Sender]
-		if !ok {
-			continue
-		}
-		if u.DisplayName != "" {
+		u := fillProfile(roomResolved[roomSenderKey{h.RoomID, h.Sender}], globalResolved[h.Sender])
+		if hitNeedsName(*h) && u.DisplayName != "" {
 			h.SenderName = u.DisplayName
 			h.SenderAbbr = state.AbbrFor(u.DisplayName)
 		}
-		if u.AvatarMXC != "" {
+		if hitNeedsAvatar(*h) && u.AvatarMXC != "" {
 			h.SenderAvatarMXC = u.AvatarMXC
 		}
 	}
 	return hits
+}
+
+func (s *Service) resolveSearchProfiles(ctx context.Context, users []id.UserID, resolved map[id.UserID]DirectoryUser) {
+	if len(users) == 0 || s.client == nil || s.client.API == nil || s.client.Client == nil || s.client.Account == nil {
+		return
+	}
+	nctx, cancel := context.WithTimeout(ctx, searchProfileTimeout)
+	defer cancel()
+	jobs := make(chan id.UserID, len(users))
+	for _, uid := range users {
+		jobs <- uid
+	}
+	close(jobs)
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	for range min(len(users), searchProfileWorkers) {
+		wg.Go(func() {
+			for uid := range jobs {
+				if nctx.Err() != nil {
+					return
+				}
+				if u, err := s.lookupCachedUser(nctx, uid); err == nil {
+					mu.Lock()
+					resolved[uid] = fillProfile(resolved[uid], u)
+					mu.Unlock()
+				}
+			}
+		})
+	}
+	wg.Wait()
 }
 
 func (s *Service) memberFromDB(ctx context.Context, roomID id.RoomID, uid id.UserID) (DirectoryUser, bool) {
@@ -150,47 +180,10 @@ func (s *Service) memberFromDB(ctx context.Context, roomID id.RoomID, uid id.Use
 	name := gjson.GetBytes(ev.Content, "displayname").Str
 	avatar := id.ContentURIString(gjson.GetBytes(ev.Content, "avatar_url").Str)
 	if name == "" && avatar == "" {
-		return DirectoryUser{UserID: uid}, true
+		return DirectoryUser{}, false
 	}
 	s.mu.Lock()
 	s.cacheStateEventLocked(roomID, ev)
 	s.mu.Unlock()
 	return DirectoryUser{UserID: uid, DisplayName: name, AvatarMXC: avatar}, true
-}
-
-func (s *Service) cachedSearchUser(uid id.UserID) (DirectoryUser, bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.searchUsers == nil {
-		return DirectoryUser{}, false
-	}
-	u, ok := s.searchUsers.get(uid)
-	return u, ok
-}
-
-func (s *Service) lookupSearchUser(ctx context.Context, uid id.UserID) (DirectoryUser, error) {
-	if u, ok := s.cachedSearchUser(uid); ok {
-		return u, nil
-	}
-	v, err, _ := s.searchUserGroup.Do(string(uid), func() (any, error) {
-		if u, ok := s.cachedSearchUser(uid); ok {
-			return u, nil
-		}
-		u, err := s.LookupUser(ctx, uid)
-		if err != nil {
-			return DirectoryUser{}, err
-		}
-		s.mu.Lock()
-		if s.searchUsers == nil {
-			s.searchUsers = newTTLCache[id.UserID, DirectoryUser](searchUserCacheSize, searchUserCacheTTL)
-		}
-		s.searchUsers.put(uid, u, 0)
-		s.mu.Unlock()
-		return u, nil
-	})
-	if err != nil {
-		return DirectoryUser{}, err
-	}
-	u, _ := v.(DirectoryUser)
-	return u, nil
 }

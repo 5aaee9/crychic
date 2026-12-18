@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -382,4 +383,75 @@ func TestSearchIndexesLatestEdit(t *testing.T) {
 		t.Fatal(err)
 	}
 	expect("edit decrypted", map[string][]database.EventRowID{"gamma": nil, "beta": {enc}, "上海": {enc}})
+}
+
+func TestEnrichSearchHitsIsolatesPerRoomProfiles(t *testing.T) {
+	const uid = "@alice:example.org"
+	st := state.NewStore()
+	st.Members["!a:example.org"] = []state.Member{{UserID: uid, DisplayName: "Alice", AvatarMXC: "mxc://a"}}
+	st.Members["!b:example.org"] = []state.Member{{UserID: uid, DisplayName: "Alice B", AvatarMXC: "mxc://b"}}
+	s := &Service{store: st}
+	hits := s.enrichSearchHits(t.Context(), []state.SearchHit{
+		{RoomID: "!a:example.org", Sender: uid},
+		{RoomID: "!b:example.org", Sender: uid},
+		{RoomID: "!c:example.org", Sender: uid, SenderName: "Alice C", SenderAvatarMXC: "mxc://c"},
+		{RoomID: "!a:example.org", Sender: uid, SenderName: "Original"},
+		{RoomID: "!b:example.org", Sender: uid, SenderAvatarMXC: "mxc://original"},
+	})
+	for i, want := range []struct {
+		name   string
+		avatar id.ContentURIString
+	}{{"Alice", "mxc://a"}, {"Alice B", "mxc://b"}, {"Alice C", "mxc://c"}, {"Original", "mxc://a"}, {"Alice B", "mxc://original"}} {
+		if h := hits[i]; h.SenderName != want.name || h.SenderAvatarMXC != want.avatar {
+			t.Errorf("hit %d = %+v, want %+v", i, h, want)
+		}
+	}
+}
+
+func TestSearchProfileSharesUserProfileCache(t *testing.T) {
+	const uid = "@bob:example.org"
+	var calls atomic.Int32
+	s := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/_matrix/client/v3/profile/"+uid {
+			t.Errorf("path = %s", r.URL.Path)
+		}
+		calls.Add(1)
+		fmt.Fprint(w, `{"displayname":"Bob","avatar_url":"mxc://example.org/b"}`)
+	}, nil, nil)
+	h := s.enrichSearchHits(t.Context(), []state.SearchHit{{Sender: uid}})[0]
+	if h.SenderName != "Bob" || h.SenderAvatarMXC != "mxc://example.org/b" || calls.Load() != 1 {
+		t.Fatalf("hit = %+v, calls = %d", h, calls.Load())
+	}
+	check := func(want int32) {
+		t.Helper()
+		u, err := s.LookupUser(t.Context(), uid)
+		if err != nil || u.DisplayName != "Bob" || calls.Load() != want {
+			t.Fatalf("user = %+v, err = %v, calls = %d, want %d", u, err, calls.Load(), want)
+		}
+	}
+	check(1)
+	s.roomLRU = newRoomLRU(maxLoadedRoomsInMemory)
+	s.eventCache = newEventLRU(maxCachedEvents)
+	s.clearMemoryCaches()
+	check(2)
+}
+
+func TestSetOwnDisplayNameUpdatesDirectoryCache(t *testing.T) {
+	s := newMutualRoomsTestService(t, func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "{}") }, nil, nil)
+	uid := s.ownUserID()
+	if err := s.SetOwnDisplayName(t.Context(), "First"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.cachedDirectoryUser(uid); ok {
+		t.Fatal("cache hit with unknown avatar")
+	}
+	if err := s.ClearOwnAvatar(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetOwnDisplayName(t.Context(), " New "); err != nil {
+		t.Fatal(err)
+	}
+	if u, ok := s.cachedDirectoryUser(uid); !ok || u.DisplayName != "New" {
+		t.Fatalf("cached user = %+v, ok = %v", u, ok)
+	}
 }

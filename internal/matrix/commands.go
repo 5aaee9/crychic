@@ -463,7 +463,7 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 			return usage()
 		}
 		return prepared(func(ctx context.Context) (CommandResult, error) {
-			if err := s.client.Client.SetDisplayName(ctx, args); err != nil {
+			if err := s.SetOwnDisplayName(ctx, args); err != nil {
 				return CommandResult{}, err
 			}
 			return CommandResult{FeedbackKind: CmdFeedbackDisplayNameUpdated}, nil

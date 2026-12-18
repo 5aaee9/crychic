@@ -17,15 +17,16 @@ import (
 
 const (
 	userProfileCacheTTL = 5 * time.Minute
-	userProfileCacheMax = 256
+	userProfileCacheMax = 512
 )
 
-// A field is nil only when still unknown, e.g. after writing the other
-// field before the first profile fetch. A GET resolves both, even if empty.
+// Nil means unknown; a fetched field may be empty.
 type userProfile struct {
-	timeZone *string
-	bio      *UserBio
-	banner   *id.ContentURIString
+	displayName *string
+	avatarMXC   *id.ContentURIString
+	timeZone    *string
+	bio         *UserBio
+	banner      *id.ContentURIString
 }
 
 func (s *Service) cachedProfile(userID id.UserID) userProfile {
@@ -55,13 +56,19 @@ func (s *Service) fetchProfile(ctx context.Context, userID id.UserID) (userProfi
 		if err != nil {
 			return nil, err
 		}
-		tz := extractTimeZoneFromProfile(resp.Profile)
-		bio := UserBio{}
-		if resp.Bio != nil {
+		var displayName, tz string
+		var avatarMXC, banner id.ContentURIString
+		var bio UserBio
+		if resp != nil && resp.Profile != nil {
+			displayName = resp.Profile.DisplayName
+			avatarMXC = resp.Profile.AvatarURL.CUString()
+			tz = extractTimeZoneFromProfile(resp.Profile)
+			banner = extractBannerFromProfile(resp.Profile)
+		}
+		if resp != nil && resp.Bio != nil {
 			bio = userBio(resp.Bio.HTML, resp.Bio.EditSource)
 		}
-		banner := extractBannerFromProfile(resp.Profile)
-		profile := userProfile{timeZone: &tz, bio: &bio, banner: &banner}
+		profile := userProfile{displayName: &displayName, avatarMXC: &avatarMXC, timeZone: &tz, bio: &bio, banner: &banner}
 		s.storeProfile(userID, profile)
 		return profile, nil
 	})
@@ -129,6 +136,12 @@ func (s *Service) storeProfile(userID id.UserID, update userProfile) {
 		s.userProfiles = newTTLCache[id.UserID, userProfile](userProfileCacheMax, userProfileCacheTTL)
 	}
 	profile, _ := s.userProfiles.get(userID)
+	if update.displayName != nil {
+		profile.displayName = update.displayName
+	}
+	if update.avatarMXC != nil {
+		profile.avatarMXC = update.avatarMXC
+	}
 	if update.timeZone != nil {
 		profile.timeZone = update.timeZone
 	}
@@ -165,4 +178,23 @@ func (s *Service) storeProfile(userID id.UserID, update userProfile) {
 	if changed {
 		s.notify()
 	}
+}
+
+func (s *Service) cachedDirectoryUser(userID id.UserID) (DirectoryUser, bool) {
+	p := s.cachedProfile(userID)
+	if p.displayName == nil || p.avatarMXC == nil {
+		return DirectoryUser{}, false
+	}
+	return DirectoryUser{UserID: userID, DisplayName: *p.displayName, AvatarMXC: *p.avatarMXC}, true
+}
+
+func (s *Service) lookupCachedUser(ctx context.Context, userID id.UserID) (DirectoryUser, error) {
+	if u, ok := s.cachedDirectoryUser(userID); ok {
+		return u, nil
+	}
+	p, err := s.fetchProfile(ctx, userID)
+	if err != nil {
+		return DirectoryUser{}, err
+	}
+	return DirectoryUser{UserID: userID, DisplayName: *p.displayName, AvatarMXC: *p.avatarMXC}, nil
 }
