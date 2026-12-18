@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 
-# Releases and Canary builds rewrite the feeds one at a time.
+# Releases rewrite the feeds one at a time.
 concurrency:
   group: update-feeds
 

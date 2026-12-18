@@ -42,46 +42,12 @@ jobs:
         with:
           name: crychic
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      - name: Build Linux packages
-        id: build
-        run: |
-          version=$(nix eval --raw .#crychic-unwrapped.version)
-          outs_raw=$(nix build --print-build-logs --no-link --print-out-paths \
+      - run: |
+          nix build --print-build-logs --no-link \
             .#crychic-deb-x86_64-linux \
             .#crychic-tarball-x86_64-linux \
             .#crychic-deb-aarch64-linux \
-            .#crychic-tarball-aarch64-linux)
-          mapfile -t outs <<< "$outs_raw"
-          mkdir artifacts
-          cp -L "${outs[0]}/crychic.deb" "artifacts/crychic-${version}-linux-x86_64.deb"
-          cp -L "${outs[1]}/crychic.tar.gz" "artifacts/crychic-${version}-linux-x86_64.tar.gz"
-          cp -L "${outs[2]}/crychic.deb" "artifacts/crychic-${version}-linux-aarch64.deb"
-          cp -L "${outs[3]}/crychic.tar.gz" "artifacts/crychic-${version}-linux-aarch64.tar.gz"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: crychic-${{ steps.build.outputs.version }}-linux-x86_64.deb
-          path: artifacts/crychic-${{ steps.build.outputs.version }}-linux-x86_64.deb
-          archive: false
-          retention-days: 3
-      - uses: actions/upload-artifact@v7
-        with:
-          name: crychic-${{ steps.build.outputs.version }}-linux-x86_64.tar.gz
-          path: artifacts/crychic-${{ steps.build.outputs.version }}-linux-x86_64.tar.gz
-          archive: false
-          retention-days: 3
-      - uses: actions/upload-artifact@v7
-        with:
-          name: crychic-${{ steps.build.outputs.version }}-linux-aarch64.deb
-          path: artifacts/crychic-${{ steps.build.outputs.version }}-linux-aarch64.deb
-          archive: false
-          retention-days: 3
-      - uses: actions/upload-artifact@v7
-        with:
-          name: crychic-${{ steps.build.outputs.version }}-linux-aarch64.tar.gz
-          path: artifacts/crychic-${{ steps.build.outputs.version }}-linux-aarch64.tar.gz
-          archive: false
-          retention-days: 3
+            .#crychic-tarball-aarch64-linux
 
   dist-windows:
     if: github.event_name == 'push'
@@ -97,28 +63,10 @@ jobs:
         with:
           name: crychic
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      - name: Build Windows binaries
-        id: build
-        run: |
-          version=$(nix eval --raw .#crychic-unwrapped.version)
-          outs_raw=$(nix build --print-build-logs --no-link --print-out-paths \
+      - run: |
+          nix build --print-build-logs --no-link \
             .#crychic-unwrapped-x86_64-windows \
-            .#crychic-unwrapped-aarch64-windows)
-          mapfile -t outs <<< "$outs_raw"
-          mkdir artifacts
-          cp -L "${outs[0]}/bin/crychic.exe" "artifacts/crychic-${version}-windows-x86_64.exe"
-          cp -L "${outs[1]}/bin/crychic.exe" "artifacts/crychic-${version}-windows-aarch64.exe"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: crychic-${{ steps.build.outputs.version }}-windows-x86_64.exe
-          path: artifacts/crychic-${{ steps.build.outputs.version }}-windows-x86_64.exe
-          retention-days: 3
-      - uses: actions/upload-artifact@v7
-        with:
-          name: crychic-${{ steps.build.outputs.version }}-windows-aarch64.exe
-          path: artifacts/crychic-${{ steps.build.outputs.version }}-windows-aarch64.exe
-          retention-days: 3
+            .#crychic-unwrapped-aarch64-windows
 
   dist-darwin:
     if: github.event_name == 'push'
@@ -134,17 +82,80 @@ jobs:
         with:
           name: crychic
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      - name: Build macOS DMG
-        id: build
-        run: |
-          version=$(nix eval --raw .#crychic-unwrapped.version)
-          out=$(nix build --print-build-logs --no-link --print-out-paths .#crychic-dmg-aarch64-darwin)
-          mkdir artifacts
-          cp -L "$out/Crychic.dmg" "artifacts/crychic-${version}-darwin-aarch64.dmg"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v7
+      - run: |
+          nix build --print-build-logs --no-link \
+            .#crychic-dmg-aarch64-darwin
+
+  # Every push to main publishes a Canary build from the packages the dist jobs
+  # just pushed to the binary cache.
+  canary:
+    needs: [check, dist-linux, dist-windows, dist-darwin]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    # Only the newest waiting build publishes; skipped commits are older anyway.
+    concurrency:
+      group: canary-feed
+    env:
+      FEEDS: https://updates.crychic.moe
+    steps:
+      - uses: actions/checkout@v7
         with:
-          name: crychic-${{ steps.build.outputs.version }}-darwin-aarch64.dmg
-          path: artifacts/crychic-${{ steps.build.outputs.version }}-darwin-aarch64.dmg
-          archive: false
-          retention-days: 3
+          fetch-depth: 0
+      - uses: wimpysworld/nothing-but-nix@v12
+      - uses: NixOS/nix-installer-action@v1
+        with:
+          extra-conf: |
+            experimental-features = nix-command flakes
+      - uses: cachix/cachix-action@v18
+        with:
+          name: crychic
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+
+      # Release preparation commits set VERSION to a release; they publish no Canary.
+      - name: Check this is a Canary build
+        id: channel
+        run: |
+          channel=$(nix eval --raw .#crychic-unwrapped.versionInfo.channel)
+          echo "canary=$([ "$channel" = canary ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "VERSION_NAME=$(nix eval --raw .#crychic-unwrapped.version)" >> "$GITHUB_ENV"
+
+      - name: Build release files
+        if: steps.channel.outputs.canary == 'true'
+        run: |
+          nix build --print-build-logs .#dist
+          mkdir release-files
+          cp -L result/* release-files/
+          git log -1 --format='%s' > notes.md
+
+      - name: Sign update manifest
+        if: steps.channel.outputs.canary == 'true'
+        env:
+          NSGO_UPDATES_KEY: ${{ secrets.NSGO_UPDATES_KEY }}
+        run: |
+          nix run .#sign-updates -- release-files notes.md "${{ github.server_url }}/${{ github.repository }}/commit/$(git rev-parse HEAD)"
+          (cd release-files && sha256sum -- * > SHA256SUMS)
+          nix run .#publish-feed -- "$FEEDS/canary.yaml" release-files/nsgo-update.yaml \
+            "$FEEDS/canary/$VERSION_NAME/nsgo-update.yaml" canary.yaml
+
+      # Packages first, so the feed never names a missing file.
+      - name: Upload to R2
+        if: steps.channel.outputs.canary == 'true'
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          aws() { nix run --inputs-from . nixpkgs#awscli2 -- --endpoint-url "${{ vars.R2_ENDPOINT }}" "$@"; }
+          bucket="s3://${{ vars.R2_BUCKET }}"
+          aws s3 cp --recursive --cache-control 'public, max-age=31536000, immutable' \
+            release-files "$bucket/canary/$VERSION_NAME/"
+          aws s3 cp --cache-control 'public, max-age=60' canary.yaml "$bucket/canary.yaml"
+          # Drop the builds the feed no longer lists.
+          listed=$(nix run --inputs-from . nixpkgs#yq-go -- '(.releases // [.]) | .[].targets[][].url' canary.yaml |
+            sed -n "s|^$FEEDS/canary/\([^/]*\)/.*|\1|p" | sort -u)
+          grep -qxF -- "$VERSION_NAME" <<< "$listed"
+          aws s3 ls "$bucket/canary/" | sed -n 's|^ *PRE \(.*\)/$|\1|p' | while read -r version; do
+            if ! grep -qxF -- "$version" <<< "$listed"; then
+              aws s3 rm --recursive "$bucket/canary/$version/"
+            fi
+          done
