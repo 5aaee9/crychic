@@ -3,7 +3,11 @@
 
 package update
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/nsgo-dev/nsgo/updater/updatekey"
+)
 
 func TestConfigOnlyForOfficialSignedBuilds(t *testing.T) {
 	keys := []string{"key"}
@@ -21,6 +25,15 @@ func TestConfigOnlyForOfficialSignedBuilds(t *testing.T) {
 	} {
 		if _, got := Config(tc.channel, tc.keys); got != tc.want {
 			t.Errorf("Config(%q, %d keys) enabled = %v, want %v", tc.channel, len(tc.keys), got, tc.want)
+		}
+	}
+}
+
+// A malformed key would leave every official build unable to verify its feed.
+func TestPublicKeysParse(t *testing.T) {
+	for _, k := range publicKeys {
+		if _, err := updatekey.ParsePublic(k); err != nil {
+			t.Error(err)
 		}
 	}
 }
