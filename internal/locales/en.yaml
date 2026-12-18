@@ -2303,6 +2303,17 @@ globalSearchFilter: Filter
 globalSearchServer: Server
 globalSearchAddServer: Add server…
 globalSearchMessageSource: Search in
+globalSearchPublicRoomsAction: Search public rooms…
+globalSearchPublicBadge: Public
+globalSearchTipServers: "Tip: Manage search servers in"
+globalSearchHintOr: or
+globalSearchHintTabFilter: to filter
+globalSearchRoomPlaceholder: Search messages or members
+globalSearchUserPlaceholder: Search rooms or messages
+settingsSearchServers: Search Servers
+settingsSearchServersDefault: Homeserver
+settingsSearchServersAdd: Add server
+settingsSearchServersInvalid: Enter a valid server name (e.g. matrix.org)
 modalForwardTitleCount:
   message: "{count, plural, one {Forward # Message} other {Forward # Messages}}"
 modalForwardSearchPlaceholder: Search rooms

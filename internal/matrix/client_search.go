@@ -22,7 +22,13 @@ const (
 
 // SearchLocal runs a fast local search across synced messages.
 func (s *Service) SearchLocal(ctx context.Context, query string, roomIDs []id.RoomID) ([]state.SearchHit, error) {
-	evts, err := s.searchEvents(ctx, query, roomIDs, 50)
+	return s.SearchLocalFiltered(ctx, query, roomIDs, "")
+}
+
+// SearchLocalFiltered runs a fast local search across synced messages,
+// optionally restricted to roomIDs and/or sender.
+func (s *Service) SearchLocalFiltered(ctx context.Context, query string, roomIDs []id.RoomID, sender id.UserID) ([]state.SearchHit, error) {
+	evts, err := s.searchEvents(ctx, query, roomIDs, sender, 50)
 	if err != nil {
 		return nil, err
 	}
@@ -30,11 +36,11 @@ func (s *Service) SearchLocal(ctx context.Context, query string, roomIDs []id.Ro
 }
 
 // searchEvents loads the newest stored messages matching query, newest first.
-func (s *Service) searchEvents(ctx context.Context, query string, roomIDs []id.RoomID, limit int) ([]*database.Event, error) {
+func (s *Service) searchEvents(ctx context.Context, query string, roomIDs []id.RoomID, sender id.UserID, limit int) ([]*database.Event, error) {
 	if s.client == nil || s.sqlDB == nil {
 		return nil, nil
 	}
-	ids, err := searchEventRowIDs(ctx, s.sqlDB, query, roomIDs, limit)
+	ids, err := searchEventRowIDsFiltered(ctx, s.sqlDB, query, roomIDs, sender, limit)
 	if err != nil || len(ids) == 0 {
 		return nil, err
 	}
@@ -56,13 +62,24 @@ type ServerSearchPage struct {
 // SearchServer searches the messages of unencrypted rooms on the homeserver,
 // newest first, continuing from nextBatch.
 func (s *Service) SearchServer(ctx context.Context, query string, roomIDs []id.RoomID, nextBatch string) (*ServerSearchPage, error) {
+	return s.SearchServerFiltered(ctx, query, roomIDs, "", nextBatch)
+}
+
+// SearchServerFiltered searches unencrypted room messages on the homeserver,
+// optionally restricted to roomIDs and/or sender.
+func (s *Service) SearchServerFiltered(ctx context.Context, query string, roomIDs []id.RoomID, sender id.UserID, nextBatch string) (*ServerSearchPage, error) {
 	query = strings.TrimSpace(query)
 	if query == "" || s.client == nil || s.client.API == nil {
 		return &ServerSearchPage{}, nil
 	}
+	var senders []id.UserID
+	if sender != "" {
+		senders = []id.UserID{sender}
+	}
 	resp, err := s.client.API.SearchServer(ctx, &jsoncmd.SearchServerParams{
 		SearchTerm: query,
 		RoomIDs:    roomIDs,
+		Senders:    senders,
 		Limit:      serverSearchPageSize,
 		SortByTime: true,
 		NextBatch:  nextBatch,
@@ -70,7 +87,13 @@ func (s *Service) SearchServer(ctx context.Context, query string, roomIDs []id.R
 	if err != nil {
 		return nil, err
 	}
-	page := &ServerSearchPage{Hits: s.eventsToSearchHits(resp.Events)}
+	evts := resp.Events
+	if sender != "" {
+		evts = slices.DeleteFunc(slices.Clone(evts), func(evt *database.Event) bool {
+			return evt == nil || evt.Sender != sender
+		})
+	}
+	page := &ServerSearchPage{Hits: s.eventsToSearchHits(evts)}
 	// A server that repeats the token it was given would page forever.
 	if resp.NextBatch != nextBatch {
 		page.NextBatch = resp.NextBatch

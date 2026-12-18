@@ -4,9 +4,12 @@
 package ui
 
 import (
+	"context"
+
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
 	"crychic/internal/state"
@@ -37,6 +40,190 @@ func matchPaletteActions(actions []paletteAction, text string) []paletteAction {
 		out[i] = byID[it.ID]
 	}
 	return out
+}
+
+// paletteCommandsFor returns commands scoped to the nearest target in blocks,
+// or app-wide + current-room commands when blocks is empty.
+func (a *App) paletteCommandsFor(cx *core.Scope, blocks []paletteBlock, clearCommandPrefix func()) []paletteAction {
+	if len(blocks) == 0 {
+		return a.paletteCommands(cx)
+	}
+	nearest := blocks[len(blocks)-1]
+	switch nearest.kind {
+	case paletteBlockUser:
+		var ctxRoom id.RoomID
+		if rb, ok := blocksRoom(blocks); ok {
+			ctxRoom = rb.roomID
+		}
+		return a.paletteUserCommands(cx, nearest, ctxRoom, clearCommandPrefix)
+	case paletteBlockRoom:
+		return a.paletteRoomCommands(cx, nearest.roomID, clearCommandPrefix)
+	case paletteBlockSpace:
+		return a.paletteSpaceCommands(cx, nearest.roomID)
+	}
+	return a.paletteCommands(cx)
+}
+
+func (a *App) paletteUserCommands(cx *core.Scope, target paletteBlock, ctxRoom id.RoomID, clearCommandPrefix func()) []paletteAction {
+	uid := target.userID
+	self := a.selfUserID()
+	acts := []paletteAction{
+		namedAction(cx, "user-profile", locales.Messages.UserDetails, lucide.User, func() {
+			a.openUserDetails(cx, uid, ctxRoom)
+		}),
+	}
+	if clearCommandPrefix != nil {
+		searchAct := namedAction(cx, "user-search-msgs", locales.Messages.GlobalSearchScopeMessages, lucide.Search, clearCommandPrefix)
+		searchAct.keepOpen = true
+		acts = append(acts, searchAct)
+	}
+	if uid != self && !a.isGuestAccount() {
+		acts = append(acts, namedAction(cx, "user-dm", locales.Messages.DetailsDirectMessage, lucide.MessageSquare, func() {
+			var existing id.RoomID
+			a.store.WithRLock(func(st *state.Store) {
+				for rid, r := range st.Rooms {
+					if r != nil && r.IsDirect() && r.DMUserID == uid {
+						existing = rid
+						break
+					}
+				}
+			})
+			if existing != "" {
+				a.navigateRoom(existing)
+				return
+			}
+			svc := a.matrix
+			if svc == nil {
+				return
+			}
+			go func() {
+				rid, err := svc.OpenOrCreateDM(context.Background(), uid)
+				a.postToRoot(func(rootCx *core.Scope) {
+					if err != nil {
+						a.showErrorToast(err, formatMatrixError(locales.For(rootCx), err))
+						return
+					}
+					if rid != "" {
+						a.navigateRoom(rid)
+					}
+				})
+			}()
+		}))
+	}
+	acts = append(acts, namedAction(cx, "user-copy-id", locales.Messages.UserCopyID, lucide.Copy, func() {
+		cx.SetClipboard(string(uid))
+		a.showToast(locales.UserCopiedID(cx))
+	}))
+	if ctxRoom != "" && uid != self && !a.isReadOnlyRoom(ctxRoom) {
+		acts = append(acts,
+			namedAction(cx, "user-kick", locales.Messages.UserKickFromRoom, lucide.UserMinus, func() {
+				a.openModerationConfirm(ctxRoom, uid, target.label, "kick")
+			}),
+			namedAction(cx, "user-ban", locales.Messages.UserBanFromRoom, lucide.Ban, func() {
+				a.openModerationConfirm(ctxRoom, uid, target.label, "ban")
+			}),
+		)
+	}
+	return acts
+}
+
+func (a *App) paletteRoomCommands(cx *core.Scope, rid id.RoomID, clearCommandPrefix func()) []paletteAction {
+	var room state.Room
+	var joined, left bool
+	a.store.WithRLock(func(st *state.Store) {
+		if r := st.Rooms[rid]; r != nil {
+			room, joined = *r, true
+		} else if lr := st.LeftRooms[rid]; lr != nil {
+			room, left = lr.Room, true
+		}
+	})
+	var acts []paletteAction
+	if clearCommandPrefix != nil {
+		searchAct := namedAction(cx, "room-search-msgs", headerSearch.labelIn, headerSearch.icon, clearCommandPrefix)
+		searchAct.keepOpen = true
+		acts = append(acts, searchAct)
+	}
+	if joined {
+		pane := func(act headerAction) paletteAction {
+			return namedAction(cx, "room-pane-"+string(act), act.labelIn, act.icon, func() {
+				a.navigateRoom(rid)
+				a.openRightPane(string(act))
+			})
+		}
+		if a.threadsSupported() {
+			acts = append(acts, pane(headerThreads))
+		}
+		acts = append(acts,
+			pane(headerMembers),
+			pane(headerAttachments),
+			namedAction(cx, "room-pinned", locales.Messages.ChatAllPinned, lucide.Pin, func() {
+				a.navigateRoom(rid)
+				a.pinnedOpen.Set(true)
+			}),
+			namedAction(cx, "room-details", locales.Messages.RoomDetails, lucide.Info, func() {
+				a.openDetails(cx, rid)
+			}),
+		)
+	}
+	if room.CanonicalAlias != "" {
+		alias := string(room.CanonicalAlias)
+		acts = append(acts, namedAction(cx, "room-copy-alias", locales.Messages.RoomCopyAddress, lucide.Link, func() {
+			cx.SetClipboard(alias)
+			a.showToast(locales.RoomCopiedAddress(cx))
+		}))
+	}
+	acts = append(acts, namedAction(cx, "room-copy-id", locales.Messages.RoomCopyID, lucide.Copy, func() {
+		cx.SetClipboard(string(rid))
+		a.showToast(locales.RoomCopiedID(cx))
+	}))
+	if joined {
+		acts = append(acts, namedAction(cx, "room-leave", locales.Messages.RoomLeave, lucide.LogOut, func() {
+			a.leaveRoomTarget.Set(rid)
+		}))
+	} else if left {
+		acts = append(acts, namedAction(cx, "room-forget", locales.Messages.RoomForget, lucide.Trash, func() {
+			a.forgetRoomTarget.Set(rid)
+		}))
+	}
+	return acts
+}
+
+func (a *App) paletteSpaceCommands(cx *core.Scope, sid id.RoomID) []paletteAction {
+	var sp state.Room
+	a.store.WithRLock(func(st *state.Store) {
+		if r := st.Rooms[sid]; r != nil {
+			sp = *r
+		}
+	})
+	var acts []paletteAction
+	acts = append(acts, namedAction(cx, "space-details", locales.Messages.SpaceDetails, lucide.Info, func() {
+		a.openDetails(cx, sid)
+	}))
+	if !a.isGuestAccount() {
+		acts = append(acts, namedAction(cx, "space-new-room", locales.Messages.CreateRoomTitle, lucide.Plus, func() {
+			a.openCreateRoom(createRoomTarget{Parent: sid})
+		}))
+	}
+	acts = append(acts, namedAction(cx, "space-mark-read", locales.Messages.RoomMarkRead, lucide.CheckCheck, func() {
+		a.markSpaceRead(sid)
+	}))
+	if sp.CanonicalAlias != "" {
+		alias := string(sp.CanonicalAlias)
+		acts = append(acts, namedAction(cx, "space-copy-alias", locales.Messages.RoomCopyAddress, lucide.Link, func() {
+			cx.SetClipboard(alias)
+			a.showToast(locales.RoomCopiedAddress(cx))
+		}))
+	}
+	acts = append(acts,
+		namedAction(cx, "space-copy-id", locales.Messages.RoomCopyID, lucide.Copy, func() {
+			cx.SetClipboard(string(sid))
+			a.showToast(locales.RoomCopiedID(cx))
+		}),
+		namedAction(cx, "space-leave", locales.Messages.DetailsLeaveSpace, lucide.LogOut, func() {
+			a.leaveRoomTarget.Set(sid)
+		}),
+	)
+	return acts
 }
 
 // paletteCommands are the app's actions the palette runs: those of the app,
@@ -94,5 +281,5 @@ func (a *App) paletteCommands(cx *core.Scope) []paletteAction {
 	return acts
 }
 
-// openRoomDirectory opens the palette on the public room directory.
-func (a *App) openRoomDirectory() { a.openGlobalSearchIn(paletteRooms) }
+// openRoomDirectory opens the palette directly in public room directory mode.
+func (a *App) openRoomDirectory() { a.openGlobalSearchIn(palettePublicRooms) }

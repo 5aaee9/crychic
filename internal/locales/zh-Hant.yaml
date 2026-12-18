@@ -2105,6 +2105,17 @@ globalSearchFilter: 篩選
 globalSearchServer: 伺服器
 globalSearchAddServer: 新增伺服器…
 globalSearchMessageSource: 搜尋範圍
+globalSearchPublicRoomsAction: 搜尋公開房間…
+globalSearchPublicBadge: 公開
+globalSearchTipServers: 提示：管理搜尋伺服器請前往
+globalSearchHintOr: 或
+globalSearchHintTabFilter: 新增篩選
+globalSearchRoomPlaceholder: 搜尋訊息或成員
+globalSearchUserPlaceholder: 搜尋房間或訊息
+settingsSearchServers: 搜尋伺服器
+settingsSearchServersDefault: 主伺服器
+settingsSearchServersAdd: 新增伺服器
+settingsSearchServersInvalid: 請輸入有效的伺服器名稱（如 matrix.org）
 modalForwardTitleCount:
   message: "{count, plural, other {轉發 # 條訊息}}"
 modalForwardSearchPlaceholder: 搜尋房間

@@ -20,47 +20,30 @@ const (
 	paletteSpacesLimit  = 3
 	palettePeopleLimit  = 5
 	paletteActionsLimit = 5
-	// paletteJoinedLimit caps the joined rooms listed above the public
-	// rooms, so the directory stays in view.
-	paletteJoinedLimit = 8
+	paletteJoinedLimit  = 12
 )
 
-// paletteMode is what the search palette searches, picked by the query's
-// first character.
+// paletteMode is the active prefix mode in the search bar.
 type paletteMode int
 
 const (
 	paletteAll paletteMode = iota
 	paletteRooms
+	palettePublicRooms
 	palettePeople
 	paletteCommands
-	paletteMessages
 )
-
-var paletteModes = []paletteMode{paletteAll, paletteRooms, palettePeople, paletteCommands, paletteMessages}
 
 func (m paletteMode) prefix() string {
 	switch m {
-	case paletteRooms:
+	case paletteRooms, palettePublicRooms:
 		return "#"
 	case palettePeople:
 		return "@"
 	case paletteCommands:
-		return ">"
-	case paletteMessages:
-		return "?"
+		return "/"
 	}
 	return ""
-}
-
-func splitPalettePrefix(query string) (paletteMode, string) {
-	trimmed := strings.TrimLeft(query, " \t")
-	for _, m := range paletteModes[1:] {
-		if rest, ok := strings.CutPrefix(trimmed, m.prefix()); ok {
-			return m, strings.TrimLeft(rest, " \t")
-		}
-	}
-	return paletteAll, query
 }
 
 // paletteTarget is a room or a user a query names in full: by address, by
@@ -73,7 +56,7 @@ type paletteTarget struct {
 }
 
 func (m paletteMode) target(text string) (paletteTarget, bool) {
-	if m == paletteMessages || m == paletteCommands {
+	if m == paletteCommands {
 		return paletteTarget{}, false
 	}
 	target, ok := parsePaletteTarget(text)
@@ -111,9 +94,9 @@ func (t paletteTarget) key() string {
 func roomAddress(query string) string {
 	q := strings.TrimSpace(query)
 	switch {
-	case strings.HasPrefix(q, "#") && strings.Contains(q, ":") && !strings.ContainsAny(q, " 	"):
+	case strings.HasPrefix(q, "#") && strings.Contains(q, ":") && !strings.ContainsAny(q, " \t"):
 		return q
-	case strings.HasPrefix(q, "!") && len(q) > 1 && !strings.ContainsAny(q, " 	"):
+	case strings.HasPrefix(q, "!") && len(q) > 1 && !strings.ContainsAny(q, " \t"):
 		return q
 	}
 	return ""
@@ -141,7 +124,6 @@ const (
 	paletteSectionJoined
 	paletteSectionPublic
 	paletteSectionPeople
-	paletteSectionMentions
 	paletteSectionMessages
 	paletteSectionCommands
 	paletteSectionSettings
@@ -155,8 +137,6 @@ const (
 	palettePublicRow
 	// paletteTargetRow is a room named in full that the user has not joined.
 	paletteTargetRow
-	// paletteFilterRow completes an in-progress room: or space: message filter.
-	paletteFilterRow
 	paletteUserRow
 	paletteHitRow
 	paletteActionRow
@@ -167,7 +147,7 @@ const (
 	paletteStatusRow
 )
 
-// paletteAction is a command, a setting, or a search to narrow to.
+// paletteAction is a command, a setting, or an action row.
 type paletteAction struct {
 	id          string
 	label       string
@@ -179,7 +159,7 @@ type paletteAction struct {
 	// any other.
 	checked *bool
 	// keepOpen leaves the palette open, as for an action that changes its
-	// query.
+	// query or mode.
 	keepOpen bool
 	run      func()
 }
@@ -213,8 +193,6 @@ func (r paletteRow) id() string {
 		return "public:" + string(r.public.RoomID)
 	case paletteTargetRow:
 		return r.target.key()
-	case paletteFilterRow:
-		return "filter:" + string(r.room.ID)
 	case paletteUserRow:
 		return "user:" + string(r.user.UserID)
 	case paletteHitRow:
@@ -227,13 +205,23 @@ func (r paletteRow) id() string {
 	return "status:" + sectionKey(r.section)
 }
 
+func (r paletteRow) committableBlock() (paletteBlock, bool) {
+	switch r.kind {
+	case paletteRoomRow:
+		return paletteBlockFromRoom(r.room), true
+	case paletteUserRow:
+		return paletteBlockFromUser(r.user), true
+	}
+	return paletteBlock{}, false
+}
+
 func sectionKey(s paletteSection) string {
 	switch s {
 	case paletteSectionPublic:
 		return "public"
 	case paletteSectionPeople:
 		return "people"
-	case paletteSectionMentions, paletteSectionMessages:
+	case paletteSectionMessages:
 		return "messages"
 	}
 	return "results"
@@ -241,15 +229,13 @@ func sectionKey(s paletteSection) string {
 
 // paletteInput is what the palette knows for one query.
 type paletteInput struct {
-	mode   paletteMode
-	text   string
-	target *paletteTarget
-	// preview and targetUser describe target once they load.
+	blocks     []paletteBlock
+	mode       paletteMode
+	text       string
+	target     *paletteTarget
 	preview    *state.SpaceChildRoom
 	targetUser *matrix.DirectoryUser
 	rooms      []state.Room
-	leftRooms  []state.Room
-	msg        parsedMessageQuery
 	local      []matrix.DirectoryUser
 	found      []matrix.DirectoryUser
 	people     paletteStatus
@@ -259,10 +245,9 @@ type paletteInput struct {
 	hits       []state.SearchHit
 	hitsNext   bool
 	messages   paletteStatus
-	// commands and settings are the actions the text matches, best first.
-	commands, settings []paletteAction
-	// find narrows the search to another mode.
-	find []paletteAction
+	commands   []paletteAction
+	settings   []paletteAction
+	publicAct  *paletteAction
 }
 
 // paletteRows lists what the palette shows for in, under their sections in
@@ -298,17 +283,17 @@ func paletteRows(in paletteInput) []paletteRow {
 			rows = append(rows, paletteRow{kind: paletteStatusRow, section: section, status: st})
 		}
 	}
-	if t := in.target; t != nil && t.room != "" {
-		joined, ok := joinedRoomFor(in.rooms, t.room)
-		// An alias the room does not publish as its canonical one is known
-		// to be joined once its summary names the room.
-		if !ok && in.preview != nil && in.preview.ID != "" {
-			joined, ok = joinedRoomFor(in.rooms, string(in.preview.ID))
-		}
-		if ok {
-			addRoom(paletteSectionTarget, joined, *t)
-		} else {
-			rows = append(rows, paletteRow{kind: paletteTargetRow, section: paletteSectionTarget, target: *t, preview: in.preview})
+	addTargetRoom := func() {
+		if t := in.target; t != nil && t.room != "" {
+			joined, ok := joinedRoomFor(in.rooms, t.room)
+			if !ok && in.preview != nil && in.preview.ID != "" {
+				joined, ok = joinedRoomFor(in.rooms, string(in.preview.ID))
+			}
+			if ok {
+				addRoom(paletteSectionTarget, joined, *t)
+			} else {
+				rows = append(rows, paletteRow{kind: paletteTargetRow, section: paletteSectionTarget, target: *t, preview: in.preview})
+			}
 		}
 	}
 	addTargetUser := func() {
@@ -320,106 +305,28 @@ func paletteRows(in paletteInput) []paletteRow {
 			addUser(u)
 		}
 	}
-
-	if in.mode == paletteMessages || (in.mode == paletteAll && in.msg.hasFilters()) {
-		if e := in.msg.editing; e != nil {
-			section := paletteSectionRooms
-			var pool []state.Room
-			var leftSet map[id.RoomID]bool
-			if e.kind == messageFilterSpace {
-				section = paletteSectionSpaces
-				for _, r := range in.rooms {
-					if r.IsSpace {
-						pool = append(pool, r)
-					}
-				}
-			} else {
-				for _, r := range in.rooms {
-					if !r.IsSpace {
-						pool = append(pool, r)
-					}
-				}
-				if len(in.leftRooms) > 0 {
-					leftSet = make(map[id.RoomID]bool, len(in.leftRooms))
-					for _, r := range in.leftRooms {
-						if !r.IsSpace {
-							pool = append(pool, r)
-							leftSet[r.ID] = true
-						}
-					}
-				}
-			}
-			for i, r := range matchRooms(pool, e.value) {
-				if i == paletteJoinedLimit {
-					break
-				}
-				rows = append(rows, paletteRow{kind: paletteFilterRow, section: section, room: r, left: leftSet[r.ID]})
-			}
-			return rows
-		}
-		msgText := in.msg.text
-		if !in.msg.hasFilters() && msgText == "" {
-			msgText = in.text
-		}
-		section := paletteSectionMessages
-		if msgText == "" {
-			section = paletteSectionMentions
-		}
+	addMessages := func(showEmpty bool) {
 		for _, h := range in.hits {
-			rows = append(rows, paletteRow{kind: paletteHitRow, section: section, hit: h})
+			rows = append(rows, paletteRow{kind: paletteHitRow, section: paletteSectionMessages, hit: h})
 		}
 		if in.hitsNext && !in.messages.loading && in.messages.err == "" {
-			rows = append(rows, paletteRow{kind: paletteMoreRow, section: section})
+			rows = append(rows, paletteRow{kind: paletteMoreRow, section: paletteSectionMessages})
 		}
-		status(section, in.messages, len(in.hits) == 0)
-		return rows
+		if showEmpty || in.messages.loading || in.messages.err != "" {
+			status(paletteSectionMessages, in.messages, showEmpty && len(in.hits) == 0)
+		}
 	}
 
 	switch in.mode {
-	case paletteAll:
-		if in.text == "" {
-			n := 0
-			for _, r := range roomsMatching(in.rooms, "", func(id.RoomID) bool { return true }) {
-				if n == paletteRecentLimit {
-					break
-				}
-				addRoom(paletteSectionRecent, r, paletteTarget{})
-				n++
-			}
-			return rows
+	case paletteCommands:
+		addActions(paletteSectionCommands, in.commands, 0)
+		if len(in.blocks) == 0 {
+			addActions(paletteSectionSettings, in.settings, 0)
 		}
-		matched := matchRooms(slices.Clone(in.rooms), in.text)
-		var rooms, spaces int
-		for _, r := range matched {
-			if r.IsSpace && spaces < paletteSpacesLimit {
-				spaces++
-				addRoom(paletteSectionSpaces, r, paletteTarget{})
-			} else if !r.IsSpace && rooms < paletteRoomsLimit {
-				rooms++
-				addRoom(paletteSectionRooms, r, paletteTarget{})
-			}
-		}
-		// Spaces come after the rooms whatever matched first.
-		slices.SortStableFunc(rows, func(x, y paletteRow) int { return int(x.section) - int(y.section) })
-		addTargetUser()
-		for i, u := range in.local {
-			if i == palettePeopleLimit {
-				break
-			}
-			addUser(u)
-		}
-		addActions(paletteSectionCommands, in.commands, paletteActionsLimit)
-		addActions(paletteSectionSettings, in.settings, paletteActionsLimit)
-		addActions(paletteSectionFind, in.find, 0)
-	case paletteRooms:
-		if in.text != "" {
-			for i, r := range matchRooms(slices.Clone(in.rooms), in.text) {
-				if i == paletteJoinedLimit {
-					break
-				}
-				addRoom(paletteSectionJoined, r, paletteTarget{})
-			}
-		}
+		return rows
+
+	case palettePublicRooms:
+		addTargetRoom()
 		n := 0
 		for _, d := range in.public {
 			if listedRooms[d.RoomID] {
@@ -433,6 +340,34 @@ func paletteRows(in paletteInput) []paletteRow {
 			rows = append(rows, paletteRow{kind: paletteMoreRow, section: paletteSectionPublic})
 		}
 		status(paletteSectionPublic, in.directory, n == 0)
+		return rows
+
+	case paletteRooms:
+		addTargetRoom()
+		matched := in.rooms
+		if in.text != "" {
+			matched = matchRooms(slices.Clone(in.rooms), in.text)
+		} else {
+			matched = roomsMatching(in.rooms, "", func(id.RoomID) bool { return true })
+		}
+		var spaces, rooms int
+		for _, r := range matched {
+			if r.IsSpace {
+				if spaces < paletteJoinedLimit {
+					spaces++
+					addRoom(paletteSectionSpaces, r, paletteTarget{})
+				}
+			} else if rooms < paletteJoinedLimit {
+				rooms++
+				addRoom(paletteSectionRooms, r, paletteTarget{})
+			}
+		}
+		slices.SortStableFunc(rows, func(x, y paletteRow) int { return int(x.section) - int(y.section) })
+		if len(in.blocks) == 0 && in.publicAct != nil {
+			rows = append(rows, paletteRow{kind: paletteActionRow, section: paletteSectionFind, action: *in.publicAct})
+		}
+		return rows
+
 	case palettePeople:
 		addTargetUser()
 		for i, u := range in.local {
@@ -445,9 +380,106 @@ func paletteRows(in paletteInput) []paletteRow {
 			addUser(u)
 		}
 		status(paletteSectionPeople, in.people, in.text != "" && len(listedUsers) == 0)
-	case paletteCommands:
-		addActions(paletteSectionCommands, in.commands, 0)
-		addActions(paletteSectionSettings, in.settings, 0)
+		return rows
 	}
+
+	// paletteAll (no active prefix): behavior depends on committed context blocks.
+	hasRoom := blocksHaveKind(in.blocks, paletteBlockRoom)
+	hasSpace := blocksHaveKind(in.blocks, paletteBlockSpace)
+	hasUser := blocksHaveKind(in.blocks, paletteBlockUser)
+
+	switch {
+	case hasRoom && hasUser:
+		addMessages(true)
+		return rows
+
+	case hasRoom:
+		if in.text != "" {
+			for i, u := range in.local {
+				if i == palettePeopleLimit {
+					break
+				}
+				addUser(u)
+			}
+			addMessages(len(listedUsers) == 0)
+		} else {
+			for i, u := range in.local {
+				if i == palettePeopleLimit {
+					break
+				}
+				addUser(u)
+			}
+		}
+		return rows
+
+	case hasUser:
+		var matched []state.Room
+		if in.text != "" {
+			matched = matchRooms(slices.Clone(in.rooms), in.text)
+		} else {
+			matched = roomsMatching(in.rooms, "", func(id.RoomID) bool { return true })
+		}
+		for i, r := range matched {
+			if i == paletteRoomsLimit {
+				break
+			}
+			addRoom(paletteSectionRooms, r, paletteTarget{})
+		}
+		addMessages(len(listedRooms) == 0)
+		return rows
+
+	case hasSpace:
+		var matched []state.Room
+		if in.text != "" {
+			matched = matchRooms(slices.Clone(in.rooms), in.text)
+		} else {
+			matched = roomsMatching(in.rooms, "", func(id.RoomID) bool { return true })
+		}
+		for i, r := range matched {
+			if i == paletteRoomsLimit {
+				break
+			}
+			addRoom(paletteSectionRooms, r, paletteTarget{})
+		}
+		if in.text != "" {
+			addMessages(len(listedRooms) == 0)
+		}
+		return rows
+	}
+
+	// Blank open-ended search (no blocks, no prefix): rooms, spaces, users, commands, settings (NO messages).
+	addTargetRoom()
+	if in.text == "" {
+		n := 0
+		for _, r := range roomsMatching(in.rooms, "", func(id.RoomID) bool { return true }) {
+			if n == paletteRecentLimit {
+				break
+			}
+			addRoom(paletteSectionRecent, r, paletteTarget{})
+			n++
+		}
+		return rows
+	}
+	matched := matchRooms(slices.Clone(in.rooms), in.text)
+	var rooms, spaces int
+	for _, r := range matched {
+		if r.IsSpace && spaces < paletteSpacesLimit {
+			spaces++
+			addRoom(paletteSectionSpaces, r, paletteTarget{})
+		} else if !r.IsSpace && rooms < paletteRoomsLimit {
+			rooms++
+			addRoom(paletteSectionRooms, r, paletteTarget{})
+		}
+	}
+	slices.SortStableFunc(rows, func(x, y paletteRow) int { return int(x.section) - int(y.section) })
+	addTargetUser()
+	for i, u := range in.local {
+		if i == palettePeopleLimit {
+			break
+		}
+		addUser(u)
+	}
+	addActions(paletteSectionCommands, in.commands, paletteActionsLimit)
+	addActions(paletteSectionSettings, in.settings, paletteActionsLimit)
 	return rows
 }

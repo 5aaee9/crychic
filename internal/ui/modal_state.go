@@ -25,7 +25,7 @@ type modalState struct {
 	// spaceLinkTarget is what the open dialog adds to spaces.
 	spaceLinkTarget    *core.Signal[spaceLinkTarget]
 	globalSearchOpen   *core.Signal[bool]
-	globalSearchScopes *core.Signal[[]searchScopeRef]
+	globalSearchBlocks *core.Signal[[]paletteBlock]
 	globalSearchMode   *core.Signal[paletteMode]
 	globalSearchQuery  *core.Signal[string]
 	settingsOpen       *core.Signal[bool]
@@ -102,7 +102,7 @@ func newModalState(cx *core.Scope) modalState {
 	a.createRoomPending = core.NewSignal(cx, false)
 	a.spaceLinkTarget = core.NewSignal(cx, spaceLinkTarget{})
 	a.globalSearchOpen = core.NewSignal(cx, false)
-	a.globalSearchScopes = core.NewSignalFunc(cx, []searchScopeRef(nil), slices.Equal[[]searchScopeRef])
+	a.globalSearchBlocks = core.NewSignalFunc(cx, []paletteBlock(nil), slices.Equal[[]paletteBlock])
 	a.globalSearchMode = core.NewSignal(cx, paletteAll)
 	a.globalSearchQuery = core.NewSignal(cx, "")
 	a.settingsOpen = core.NewSignal(cx, false)

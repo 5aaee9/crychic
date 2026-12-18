@@ -722,17 +722,11 @@ func TestStage4ModalsAndPanesLocalized(t *testing.T) {
 	requireText("文件")
 	requireText("暂无媒体")
 
-	// Global search palette, room-scoped message mode.
+	// Global search palette, room-scoped context block.
 	a.openRoomMessageSearch(a.selectedRoom.Get())
 	app.Advance(0)
-	requireText("全部")
-	requireText("房间")
 	requireText("用户")
 	requireText("命令")
-	requireText("消息")
-	requireText("本地")
-	requireText("最近提及")
-	requireText("未找到最近提及。")
 	a.globalSearchOpen.Set(false)
 	app.Advance(0)
 
@@ -744,11 +738,10 @@ func TestStage4ModalsAndPanesLocalized(t *testing.T) {
 	a.downloadsOpen.Set(false)
 	app.Advance(0)
 
-	// Global search palette, room mode.
+	// Global search palette, # room mode -> public rooms action.
 	a.openGlobalSearchIn(paletteRooms)
 	app.Advance(0)
-	requireText("公开房间")
-	requireText("房间和空间")
+	requireText("搜索公开房间…")
 	a.globalSearchOpen.Set(false)
 	app.Advance(0)
 
@@ -944,8 +937,7 @@ func TestStage5PseudoLocaleAndNarrowLayout(t *testing.T) {
 	// Global search dialog under en-XA.
 	a.openGlobalSearchIn(paletteRooms)
 	app.Advance(0)
-	requireText(pseudo.GlobalSearchModeAll())
-	requireText(pseudo.GlobalSearchPublic())
+	requireText(pseudo.GlobalSearchPublicRoomsAction())
 	a.globalSearchOpen.Set(false)
 	app.Advance(0)
 

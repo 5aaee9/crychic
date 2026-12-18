@@ -37,7 +37,7 @@ type messageSearch struct {
 	stop func() bool
 }
 
-func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, query func() string, server func() bool, mentions func() bool) *messageSearch {
+func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, sender func() id.UserID, query func() string, server func() bool, active func() bool) *messageSearch {
 	m := &messageSearch{
 		hits:    core.NewSignalFunc[[]state.SearchHit](cx, nil, nil),
 		loading: core.NewSignal(cx, false),
@@ -54,7 +54,7 @@ func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, query 
 			cancel()
 		}
 	})
-	fetch := func(q string, roomIDs []id.RoomID, onServer bool, from string, myGen uint64) {
+	fetch := func(q string, roomIDs []id.RoomID, fromSender id.UserID, onServer bool, from string, myGen uint64) {
 		if a.matrix == nil {
 			m.loading.Set(false)
 			return
@@ -71,20 +71,13 @@ func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, query 
 			var next string
 			var err error
 			switch {
-			case q == "" && onServer:
-				page, e := svc.ServerMentions(ctx, roomIDs, from)
-				if err = e; page != nil {
-					hits, next = page.Hits, page.NextBatch
-				}
-			case q == "":
-				hits, err = svc.GetRecentMentions(ctx, roomIDs)
-			case onServer:
-				page, e := svc.SearchServer(ctx, q, roomIDs, from)
+			case q != "" && onServer:
+				page, e := svc.SearchServerFiltered(ctx, q, roomIDs, fromSender, from)
 				if err = e; page != nil {
 					hits, next = page.Hits, page.NextBatch
 				}
 			default:
-				hits, err = svc.SearchLocal(ctx, q, roomIDs)
+				hits, err = svc.SearchLocalFiltered(ctx, q, roomIDs, fromSender)
 			}
 			cx.Post(func() {
 				if gen != myGen {
@@ -105,10 +98,14 @@ func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, query 
 		}()
 	}
 	cx.Effect(func() {
+		isActive := active == nil || active()
 		q := strings.TrimSpace(query())
 		sc := scope()
+		var fromSender id.UserID
+		if sender != nil {
+			fromSender = sender()
+		}
 		onServer := server()
-		showMentions := q == "" && mentions != nil && mentions()
 		cx.Untrack(func() {
 			if m.stop != nil {
 				m.stop()
@@ -117,7 +114,7 @@ func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, query 
 			gen++
 			myGen := gen
 			m.next.Set("")
-			if (q == "" && !showMentions) || (sc.filtered && len(sc.rooms) == 0) {
+			if !isActive || (q == "" && fromSender == "") || (sc.filtered && len(sc.rooms) == 0) {
 				if cancel != nil {
 					cancel()
 					cancel = nil
@@ -129,7 +126,7 @@ func (a *App) newMessageSearch(cx *core.Scope, scope func() messageScope, query 
 				return
 			}
 			rooms := sc.rooms
-			m.run = func(from string) { fetch(q, rooms, onServer, from, myGen) }
+			m.run = func(from string) { fetch(q, rooms, fromSender, onServer, from, myGen) }
 			if q == "" {
 				m.run("")
 				return

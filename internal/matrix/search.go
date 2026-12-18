@@ -15,23 +15,37 @@ import (
 
 // searchEventRowIDs returns the newest messages, at most limit, that hold
 // every word and every run of Chinese, Japanese or Korean in query, in roomIDs
-// or, when empty, in any joined room.
+// or, when empty, in any joined room. When sender is non-empty, only messages
+// from sender are returned (and an empty query lists their newest messages).
 func searchEventRowIDs(ctx context.Context, db *sql.DB, query string, roomIDs []id.RoomID, limit int) ([]database.EventRowID, error) {
+	return searchEventRowIDsFiltered(ctx, db, query, roomIDs, "", limit)
+}
+
+func searchEventRowIDsFiltered(ctx context.Context, db *sql.DB, query string, roomIDs []id.RoomID, sender id.UserID, limit int) ([]database.EventRowID, error) {
 	match, cjk := database.MatchQuery(query)
-	if match == "" {
+	if match == "" && sender == "" {
 		return nil, nil
 	}
-	// A query of words alone may stand in gomuks' index, or, for a word
-	// written against CJK text without a space, only in crychic_search.
-	cond := `rowid IN (SELECT rowid FROM crychic_search WHERE crychic_search MATCH ?)`
-	args := []any{match}
-	if !cjk {
-		cond = `(` + cond + ` OR rowid IN (SELECT rowid FROM event_search WHERE event_search MATCH ?))`
-		args = append(args, match)
-	}
-	q := `SELECT rowid FROM event WHERE ` + cond + `
-		AND redacted_by IS NULL AND unsigned ->> ? IS NULL`
+	var args []any
+	q := `SELECT rowid FROM event WHERE redacted_by IS NULL AND unsigned ->> ? IS NULL`
 	args = append(args, msc.SoftFailed.Unstable)
+	if match != "" {
+		// A query of words alone may stand in gomuks' index, or, for a word
+		// written against CJK text without a space, only in crychic_search.
+		cond := `rowid IN (SELECT rowid FROM crychic_search WHERE crychic_search MATCH ?)`
+		args = append(args, match)
+		if !cjk {
+			cond = `(` + cond + ` OR rowid IN (SELECT rowid FROM event_search WHERE event_search MATCH ?))`
+			args = append(args, match)
+		}
+		q += " AND " + cond
+	} else {
+		q += ` AND state_key IS NULL AND type IN ('m.room.message', 'm.room.encrypted')`
+	}
+	if sender != "" {
+		q += ` AND sender = ?`
+		args = append(args, string(sender))
+	}
 	filter, args := database.SearchRoomFilter(roomIDs, args)
 	q += " AND " + filter
 	q += ` ORDER BY timestamp DESC LIMIT ?`

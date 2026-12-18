@@ -6,7 +6,9 @@ package ui
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -186,6 +188,118 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 					"settings-name-disambiguation",
 				),
 			),
+			s.searchServersGroup(cx),
+		},
+	}
+}
+
+const maxDirectoryServers = 8
+
+// validSearchServerName validates a Matrix server name (hostname[:port] or
+// [ipv6][:port]) for federated publicRooms queries, rejecting URLs, paths,
+// whitespace, and control characters.
+func validSearchServerName(raw string) (string, bool) {
+	s := strings.TrimSpace(raw)
+	if s == "" || len(s) > 255 {
+		return "", false
+	}
+	if strings.Contains(s, "://") || strings.Contains(s, "..") || strings.ContainsAny(s, "/?#@\\ \t\r\n") {
+		return "", false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c < 0x21 || c > 0x7e {
+			return "", false
+		}
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '-' || c == ':' || c == '[' || c == ']' {
+			continue
+		}
+		return "", false
+	}
+	return strings.ToLower(s), true
+}
+
+func (s *settingsState) searchServersGroup(cx *core.Scope) core.Node {
+	a := s.app
+	draft := core.NewSignal(cx, "")
+	errMsg := core.NewSignal(cx, "")
+	homeServer := func() string {
+		return strings.ToLower(strings.TrimSpace(a.selfUserID().Homeserver()))
+	}
+	serverList := core.NewMemoFunc(cx, func() []string {
+		return a.accountSnapshot.Get().DirectoryServers
+	}, slices.Equal[[]string])
+	addServer := func() {
+		raw := draft.GetUntracked()
+		if strings.TrimSpace(raw) == "" {
+			return
+		}
+		srv, ok := validSearchServerName(raw)
+		if !ok {
+			errMsg.Set(locales.SettingsSearchServersInvalid(cx))
+			return
+		}
+		errMsg.Set("")
+		if srv == homeServer() {
+			draft.Set("")
+			return
+		}
+		a.saveAccountPrefs(func(p *config.AccountPreferences) {
+			if slices.Contains(p.DirectoryServers, srv) || len(p.DirectoryServers) >= maxDirectoryServers {
+				return
+			}
+			p.DirectoryServers = append(p.DirectoryServers, srv)
+		})
+		draft.Set("")
+	}
+	removeServer := func(target string) {
+		a.saveAccountPrefs(func(p *config.AccountPreferences) {
+			p.DirectoryServers = slices.DeleteFunc(slices.Clone(p.DirectoryServers), func(v string) bool { return v == target })
+		})
+	}
+	return core.View{
+		Style: core.Style{Gap: 6},
+		Children: []core.Node{
+			core.Dynamic(func(grpCx *core.Scope) core.Node {
+				servers := serverList.Get()
+				var rows []core.Node
+				if home := homeServer(); home != "" {
+					rows = append(rows, a.adwActionRowFunc(
+						grpCx,
+						func() string { return home },
+						func() string { return locales.SettingsSearchServersDefault(grpCx) },
+						nil,
+						nil,
+					))
+				}
+				for _, srv := range servers {
+					host := srv
+					rows = append(rows, a.adwActionRowFunc(
+						grpCx,
+						func() string { return host },
+						nil,
+						a.adwIconButtonFunc(grpCx, lucide.Trash, func() string { return locales.GlobalSearchRemoveServer(grpCx, host) }, nil, func() {
+							removeServer(host)
+						}),
+						nil,
+					))
+				}
+				if len(servers) < maxDirectoryServers {
+					rows = append(rows, withTestID(
+						a.adwEntryRowFunc(
+							grpCx,
+							func() string { return locales.SettingsSearchServersAdd(grpCx) },
+							func() string { return "matrix.org" },
+							draft,
+							false,
+							addServer,
+						),
+						"settings-search-server-input",
+					))
+				}
+				return a.adwPreferencesGroupFunc(grpCx, func() string { return locales.SettingsSearchServers(grpCx) }, nil, rows...)
+			}),
+			a.inlineError(errMsg),
 		},
 	}
 }
