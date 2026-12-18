@@ -2095,6 +2095,7 @@ globalSearchSpaces: 空間
 globalSearchSpace: 空間
 globalSearchSettings: 設定
 globalSearchRoomAddress: 房間地址
+globalSearchRoomWith: "與 {name} 的房間"
 globalSearchFindPublic: "在公開房間中查詢“{query}”"
 globalSearchFindPeople: "在使用者目錄中查詢“{query}”"
 globalSearchFindMessages: "在訊息中查詢“{query}”"

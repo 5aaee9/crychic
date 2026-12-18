@@ -2095,6 +2095,7 @@ globalSearchSpaces: 空间
 globalSearchSpace: 空间
 globalSearchSettings: 设置
 globalSearchRoomAddress: 房间地址
+globalSearchRoomWith: "与 {name} 的房间"
 globalSearchFindPublic: "在公开房间中查找“{query}”"
 globalSearchFindPeople: "在用户目录中查找“{query}”"
 globalSearchFindMessages: "在消息中查找“{query}”"

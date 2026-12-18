@@ -31,6 +31,7 @@ type paletteBlock struct {
 	avatarMXC id.ContentURIString
 	colorIdx  int
 	isPublic  bool
+	direct    bool
 }
 
 func (b paletteBlock) key() string {
@@ -69,6 +70,7 @@ func paletteBlockFromRoom(r state.Room) paletteBlock {
 		avatarMXC: r.AvatarMXC,
 		colorIdx:  r.ColorIndex,
 		isPublic:  !r.IsSpace && !r.IsEncrypted && !r.IsDirect(),
+		direct:    r.IsDirect(),
 	}
 }
 

@@ -40,6 +40,10 @@ func newRedesignedSearchTestApp(t *testing.T) (*App, *nsgotest.App, *state.Store
 			ID: "!dm:example.org", Name: "Bob", DMUserID: "@bob:example.org", MemberCount: 2,
 			IsEncrypted: false, SortingTimestamp: now.Add(-3 * time.Minute),
 		}
+		s.Rooms["!groupdm:example.org"] = &state.Room{
+			ID: "!groupdm:example.org", Name: "Bob & Carol", DMUserID: "@bob:example.org", MemberCount: 3,
+			IsEncrypted: false, SortingTimestamp: now.Add(-4 * time.Minute),
+		}
 		s.SpaceEdges["!space:example.org"] = []id.RoomID{"!pub:example.org"}
 		s.Members["!pub:example.org"] = []state.Member{
 			{UserID: "@me:example.org", DisplayName: "Me"},
@@ -306,6 +310,31 @@ func TestGlobalSearchModFPreFillsCurrentRoomBlock(t *testing.T) {
 	if a.globalSearchOpen.Get() {
 		t.Fatal("second mod+f should toggle global search closed")
 	}
+}
+
+func TestGlobalSearchDirectRoomShowsRoomWithName(t *testing.T) {
+	a, app, _ := newRedesignedSearchTestApp(t)
+
+	// Open-ended search matches the DM room "Bob" and local user Bob; the room
+	// row must read "Room with Bob" so it is not confused with the user row.
+	a.openGlobalSearch()
+	app.Advance(0)
+	app.Type("id:global-search-input", "Bob")
+	app.Advance(0)
+	app.Find("id:global-search >> text:Room with Bob")
+	// A 3-member DM keeps its regular room name (not "Room with ...").
+	app.Find("id:global-search >> text:Bob & Carol")
+
+	// Committing the DM room block also displays "Room with Bob".
+	app.Key("escape")
+	app.Advance(0)
+	app.Type("id:global-search-input", "#")
+	app.Advance(0)
+	app.Type("id:global-search-input", "Bob")
+	app.Advance(0)
+	app.Key("tab")
+	app.Advance(0)
+	app.Find("id:global-search-block-room:!dm:example.org >> text:Room with Bob")
 }
 
 func TestGlobalSearchBlankOpenEndedDoesNotSearchMessages(t *testing.T) {

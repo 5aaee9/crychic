@@ -2293,6 +2293,7 @@ globalSearchSpaces: Spaces
 globalSearchSpace: Space
 globalSearchSettings: Settings
 globalSearchRoomAddress: Room address
+globalSearchRoomWith: "Room with {name}"
 globalSearchFindPublic: "Find “{query}” in public rooms"
 globalSearchFindPeople: "Find “{query}” in the user directory"
 globalSearchFindMessages: "Find “{query}” in messages"

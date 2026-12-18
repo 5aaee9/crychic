@@ -1184,6 +1184,12 @@ func (a *App) paletteContextBar(
 	return core.Show{
 		When: func() bool { return len(blocks()) > 0 || mode() != paletteAll },
 		Then: func(barCx *core.Scope) core.Node {
+			blockLabel := func(b paletteBlock) string {
+				if b.kind == paletteBlockRoom && b.direct && b.label != "" {
+					return locales.GlobalSearchRoomWith(cx, b.label)
+				}
+				return b.label
+			}
 			return core.View{
 				Style: core.Style{
 					Direction:  core.Row,
@@ -1202,7 +1208,7 @@ func (a *App) paletteContextBar(
 						}
 						return core.View{
 							TestID:  "global-search-block-" + item().key(),
-							Tooltip: a.tooltipFunc(func() string { return item().label }),
+							Tooltip: a.tooltipFunc(func() string { return blockLabel(item()) }),
 							StyleFunc: func() core.Style {
 								p := a.roles()
 								bg := p.Fill
@@ -1255,7 +1261,7 @@ func (a *App) paletteContextBar(
 									},
 								},
 								core.Text{
-									ContentFunc:   func() string { return item().label },
+									ContentFunc:   func() string { return blockLabel(item()) },
 									MaxLines:      1,
 									EllipsizeMode: core.EllipsizeTail,
 									StyleFunc: func() core.Style {
@@ -1611,6 +1617,9 @@ func (a *App) paletteItem(cx *core.Scope, r paletteRow) base.CommandItem {
 	switch r.kind {
 	case paletteRoomRow:
 		item.Label = r.room.Name
+		if r.room.IsDirect() && item.Label != "" {
+			item.Label = locales.GlobalSearchRoomWith(cx, item.Label)
+		}
 		if item.Label == "" {
 			item.Label = string(r.room.ID)
 		}
