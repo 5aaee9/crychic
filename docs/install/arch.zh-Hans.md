@@ -1,7 +1,5 @@
 # Arch Linux
 
-[English](arch.md) · [繁體中文](arch.zh-Hant.md)
-
 ## 软件源
 
 信任签名密钥，添加软件源，然后安装：

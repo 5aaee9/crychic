@@ -1,7 +1,5 @@
 # 其他 Linux
 
-[English](linux.md) · [繁體中文](linux.zh-Hant.md)
-
 从 [Releases](https://github.com/crychic-dev/crychic/releases) 下载。`<ver>` 为版本号，`<arch>` 为 `x86_64` 或 `aarch64`。
 
 ## AppImage

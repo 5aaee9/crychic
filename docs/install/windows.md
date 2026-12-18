@@ -1,7 +1,5 @@
 # Windows
 
-[简体中文](windows.zh-Hans.md) · [繁體中文](windows.zh-Hant.md)
-
 Download from [Releases](https://github.com/crychic-dev/crychic/releases). `<ver>` is the version, `<arch>` is `x86_64` or `aarch64` (ARM).
 
 Run `crychic-<ver>-windows-<arch>-setup.exe`. The plain `.exe` is a portable build.

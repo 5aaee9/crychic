@@ -1,7 +1,5 @@
 # Arch Linux
 
-[简体中文](arch.zh-Hans.md) · [繁體中文](arch.zh-Hant.md)
-
 ## Repository
 
 Trust the signing key, add the repository, then install:

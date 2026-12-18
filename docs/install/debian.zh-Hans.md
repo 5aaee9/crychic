@@ -1,7 +1,5 @@
 # Debian / Ubuntu
 
-[English](debian.md) · [繁體中文](debian.zh-Hant.md)
-
 ## 软件源
 
 ```sh

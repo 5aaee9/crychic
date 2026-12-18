@@ -1,7 +1,5 @@
 # Other Linux
 
-[简体中文](linux.zh-Hans.md) · [繁體中文](linux.zh-Hant.md)
-
 Download from [Releases](https://github.com/crychic-dev/crychic/releases). `<ver>` is the version, `<arch>` is `x86_64` or `aarch64`.
 
 ## AppImage

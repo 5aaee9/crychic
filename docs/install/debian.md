@@ -1,7 +1,5 @@
 # Debian / Ubuntu
 
-[简体中文](debian.zh-Hans.md) · [繁體中文](debian.zh-Hant.md)
-
 ## Repository
 
 ```sh

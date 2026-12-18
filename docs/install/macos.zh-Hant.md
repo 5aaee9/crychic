@@ -1,7 +1,5 @@
 # macOS
 
-[English](macos.md) · [简体中文](macos.zh-Hans.md)
-
 僅支援 Apple 晶片。從 [Releases](https://github.com/crychic-dev/crychic/releases) 下載 `crychic-<ver>-darwin-aarch64.dmg`，`<ver>` 為版本號。
 
 開啟 dmg，將 Crychic 拖入「應用程式」。此應用程式未經公證；若 macOS 阻止開啟，請執行：

@@ -1,7 +1,5 @@
 # Fedora / openSUSE
 
-[简体中文](rpm.zh-Hans.md) · [繁體中文](rpm.zh-Hant.md)
-
 Fedora:
 
 ```sh

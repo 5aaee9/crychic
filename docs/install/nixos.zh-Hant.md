@@ -1,7 +1,5 @@
 # NixOS / Nix
 
-[English](nixos.md) · [简体中文](nixos.zh-Hans.md)
-
 無需安裝即可執行：
 
 ```sh

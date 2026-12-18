@@ -1,7 +1,5 @@
 # Flatpak
 
-[简体中文](flatpak.zh-Hans.md) · [繁體中文](flatpak.zh-Hant.md)
-
 ```sh
 flatpak install --user https://updates.crychic.moe/flatpak/stable.flatpakref
 ```

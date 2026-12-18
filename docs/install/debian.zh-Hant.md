@@ -1,7 +1,5 @@
 # Debian / Ubuntu
 
-[English](debian.md) · [简体中文](debian.zh-Hans.md)
-
 ## 軟體庫
 
 ```sh

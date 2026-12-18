@@ -1,7 +1,5 @@
 # Windows
 
-[English](windows.md) · [繁體中文](windows.zh-Hant.md)
-
 从 [Releases](https://github.com/crychic-dev/crychic/releases) 下载。`<ver>` 为版本号，`<arch>` 为 `x86_64` 或 `aarch64`（ARM）。
 
 运行 `crychic-<ver>-windows-<arch>-setup.exe`。独立的 `.exe` 为便携版。

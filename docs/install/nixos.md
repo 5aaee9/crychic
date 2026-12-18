@@ -1,7 +1,5 @@
 # NixOS / Nix
 
-[简体中文](nixos.zh-Hans.md) · [繁體中文](nixos.zh-Hant.md)
-
 Run without installing:
 
 ```sh

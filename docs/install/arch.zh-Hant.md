@@ -1,7 +1,5 @@
 # Arch Linux
 
-[English](arch.md) · [简体中文](arch.zh-Hans.md)
-
 ## 軟體庫
 
 信任簽名金鑰，新增軟體庫，然後安裝：
