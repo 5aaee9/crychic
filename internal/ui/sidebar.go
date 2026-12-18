@@ -12,6 +12,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
+	"github.com/nsgo-dev/nsgo/updater"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -1486,8 +1487,19 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 					a.connStatusButton(cx),
 					// Downloads manager button (shows live ProgressRing while downloading)
 					core.View{
+						TestID:    "sidebar-downloads",
 						LabelFunc: func() string { return locales.SidebarDownloads(cx) },
-						Tooltip:   a.tooltipFunc(func() string { return locales.SidebarDownloads(cx) }),
+						Tooltip: a.tooltipFunc(func() string {
+							switch a.updatePhase(cx) {
+							case updater.PhaseReady:
+								return locales.UpdateReadyTitle(cx)
+							case updater.PhaseIdle:
+								if a.update.offer.Get() != nil {
+									return locales.UpdateDetailsTitle(cx)
+								}
+							}
+							return locales.SidebarDownloads(cx)
+						}),
 						OnPress: func(core.PressEvent) {
 							a.downloadsOpen.Set(!a.downloadsOpen.Get())
 						},
@@ -1504,6 +1516,7 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 								Background:     bg,
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
+								Cursor:         core.CursorPointer,
 								Hover:          &core.Style{Background: p.Hover},
 							}
 						},
@@ -1511,17 +1524,21 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 							core.Show{
 								When: func() bool {
 									active, _, _ := a.activeDownloadSummary()
-									return active > 0
+									return active > 0 || a.updatePhase(cx) == updater.PhaseDownloading
 								},
 								Then: func(cx *core.Scope) core.Node {
 									return nsui.ProgressRing{
 										Value: func() float32 {
-											_, pct, _ := a.activeDownloadSummary()
-											return pct
+											if active, pct, _ := a.activeDownloadSummary(); active > 0 {
+												return pct
+											}
+											return a.updateProgress(cx)
 										},
 										Indeterminate: func() bool {
-											_, _, ind := a.activeDownloadSummary()
-											return ind
+											if active, _, ind := a.activeDownloadSummary(); active > 0 {
+												return ind
+											}
+											return updater.Status(cx).Total <= 0
 										},
 										Size:      17,
 										LineWidth: 2.2,
@@ -1540,6 +1557,31 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 											return core.Style{FontSize: 16, Color: c}
 										},
 									}
+								},
+							},
+							core.Show{
+								When: func() bool {
+									active, _, _ := a.activeDownloadSummary()
+									return active == 0 && a.updateWaiting(cx)
+								},
+								Then: func(cx *core.Scope) core.Node {
+									return withTestID(core.View{
+										StyleFunc: func() core.Style {
+											p := a.roles()
+											return core.Style{
+												Position:      core.Absolute,
+												Top:           core.Pt(4),
+												Right:         core.Pt(4),
+												Width:         core.Pt(8),
+												Height:        core.Pt(8),
+												CornerRadius:  4,
+												Background:    p.Accent,
+												BorderWidth:   1.5,
+												BorderColor:   p.Rail,
+												PointerEvents: core.PointerEventsNone,
+											}
+										},
+									}, "sidebar-update-badge")
 								},
 							},
 						},

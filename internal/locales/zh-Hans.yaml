@@ -2656,3 +2656,8 @@ settingsVoicePTTKeyPress: 请按下一个键
 updateCheckFailed: 无法检查更新
 updateChecking: 正在检查…
 updateUpToDate: 已是最新版本
+updateDownloadFailed: 无法下载更新
+updateRowAvailable: "{size} · 有可用更新"
+updateDownload: 下载
+updateInstalling: 正在安装…
+updateReadyRow: 已下载 · 重启后完成更新

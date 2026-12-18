@@ -434,7 +434,7 @@ func (a *App) downloadsDialog(cx *core.Scope) core.Node {
 		Body: []core.Node{
 			// Scrollable download list or empty state
 			core.Show{
-				When: func() bool { return len(a.listDownloads()) > 0 },
+				When: func() bool { return len(a.listDownloads()) > 0 || a.updateListed(cx) },
 				Then: func(cx *core.Scope) core.Node {
 					return core.Scroll{
 						Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
@@ -442,6 +442,7 @@ func (a *App) downloadsDialog(cx *core.Scope) core.Node {
 							core.View{
 								Style: core.Style{Padding: core.All(12), Gap: 8},
 								Children: []core.Node{
+									core.Show{When: func() bool { return a.updateListed(cx) }, Then: a.updateRow},
 									core.Each(a.listDownloads, func(it downloadItem) string { return it.key() }, func(cx *core.Scope, item func() downloadItem, _ func() int) core.Node {
 										return a.downloadRow(cx, item)
 									}),

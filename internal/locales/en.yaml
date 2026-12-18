@@ -2884,3 +2884,8 @@ settingsVoicePTTKeyPress: Press a key
 updateCheckFailed: Could not check for updates
 updateChecking: Checking…
 updateUpToDate: Up to date
+updateDownloadFailed: Could not download the update
+updateRowAvailable: "{size} · Update available"
+updateDownload: Download
+updateInstalling: Installing…
+updateReadyRow: Downloaded · Restart to finish
