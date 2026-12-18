@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Matrix Space (#the_band:qaq.li)
+    url: https://matrix.to/#/#the_band:qaq.li
+    about: Discuss ideas, non-trivial PRs, or general questions before opening an issue.
+  - name: GitHub Discussions
+    url: https://github.com/crychic-dev/crychic/discussions
+    about: General discussion and questions.

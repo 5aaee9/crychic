@@ -1,0 +1,20 @@
+name: Feature Request
+description: Suggest a new capability or improvement.
+labels: ["type: feature"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A few notes before opening a feature request:
+        - Crychic is an opinionated project, so purely preference-based changes are generally not a good fit for the issue tracker.
+        - Even reasonable ideas may be declined based on project scope, design direction, or taste.
+        - Opening a request is a way to share an idea with us rather than a guarantee it will be scheduled or implemented.
+        - If you would like to chat about an idea first, feel free to drop by [#the_band:qaq.li](https://matrix.to/#/#the_band:qaq.li).
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: Proposal
+      description: What problem does this solve, or what would you like to see?
+    validations:
+      required: true

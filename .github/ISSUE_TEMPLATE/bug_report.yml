@@ -1,0 +1,33 @@
+name: Bug Report
+description: Report broken behavior, a crash, or a regression.
+labels: ["type: bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form is for bugs, crashes, or regressions rather than personal workflow or UI preferences.
+        Crychic is maintained in our own time and according to our own priorities, so while reports are helpful, filing one does not guarantee a fix or timeline.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened
+      description: Describe the observed behavior and what you expected instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Steps, logs, or screenshots if applicable.
+    validations:
+      required: false
+
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Crychic version, OS, and homeserver (if relevant).
+    validations:
+      required: false
