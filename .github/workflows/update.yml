@@ -37,6 +37,13 @@ jobs:
         run: nix develop --command go generate ./internal/spec
       - name: Update Go modules
         run: |
+          update_fork() {
+            local module=$1 fork=$2 version
+            version=$(nix develop --command go list -m -f '{{.Version}}' "$fork@crychic")
+            nix develop --command go mod edit -replace="$module=$fork@${version:?}"
+          }
+          update_fork github.com/nsgo-dev/nsgo github.com/crychic-dev/nsgo
+          update_fork maunium.net/go/mautrix github.com/crychic-dev/mautrix-go
           nix develop --command go get -u ./...
           nix develop --command go mod tidy
           nix run nixpkgs#nix-update -- --flake --version=skip crychic-unwrapped
