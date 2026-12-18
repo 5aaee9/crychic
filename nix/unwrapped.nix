@@ -40,7 +40,7 @@
       ];
     };
 
-    vendorHash = "sha256-DfiXJERv/2h95GoLxFeeRLOAUsKh/wE3hdAYpLGgJkY=";
+    vendorHash = "sha256-K8kejGMA1O5fbQYbvqJXwL7hvMviAr5LtsbGjoXIXHY=";
     # Named after go.sum, not the version, which changes every commit: a changed
     # go.sum refetches and fails on a stale vendorHash instead of reusing old modules.
     overrideModAttrs = _: {
@@ -222,6 +222,12 @@
 
       releasePrefix = "crychic-${finalAttrs.version}-${stdenvNoCC.hostPlatform.parsed.kernel.name}-${stdenvNoCC.hostPlatform.parsed.cpu.name}";
 
+      # The updater downloads the portable executable compressed. A single
+      # thread keeps the output the same on every builder.
+      exeUpdate = pkgsBuildBuild.runCommand "${finalAttrs.passthru.releasePrefix}.exe.zst" {
+        nativeBuildInputs = [ pkgsBuildBuild.zstd ];
+      } "zstd -19 --single-thread -q ${finalAttrs.finalPackage}/bin/crychic.exe -o $out";
+
       # This platform's release files, as linkFarm entries.
       releases =
         {
@@ -239,6 +245,10 @@
             {
               name = "${finalAttrs.passthru.releasePrefix}.exe";
               path = "${finalAttrs.finalPackage}/bin/crychic.exe";
+            }
+            {
+              name = "${finalAttrs.passthru.releasePrefix}.exe.zst";
+              path = finalAttrs.passthru.exeUpdate;
             }
           ];
           darwin = [

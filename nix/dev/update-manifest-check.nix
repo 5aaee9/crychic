@@ -4,6 +4,7 @@
   sign-updates,
   distribution,
   yq-go,
+  zstd,
   crychic-unwrapped,
 }:
 let
@@ -28,13 +29,17 @@ runCommand "crychic-update-manifest-check"
       sign
       unwrapped.nsgo
       yq-go
+      zstd
     ];
   }
   ''
     mkdir assets
     export prefix=crychic-${unwrapped.version}
-    for file in "$prefix"-{linux-{x86_64,aarch64}.deb,windows-{x86_64,aarch64}.exe,darwin-aarch64.dmg}; do
+    for file in "$prefix"-{linux-{x86_64,aarch64}.deb,darwin-aarch64.dmg}; do
       echo "$file" > "assets/$file"
+    done
+    for file in "$prefix"-windows-{x86_64,aarch64}.exe; do
+      echo "$file" | zstd -q -o "assets/$file.zst"
     done
     echo 'Release notes' > notes.md
     NSGO_UPDATES_KEY=$(nsgo keygen -hybrid | sed -n 's/^secret: //p')
@@ -46,9 +51,10 @@ runCommand "crychic-update-manifest-check"
       .build == "${unwrapped.versionInfo.buildNumber}" and
       (.channel // "") == "${unwrapped.versionInfo.channel}" and
       (.targets | length) == 5 and
-      .targets.windows_x64[0].url == (strenv(prefix) + "-windows-x86_64.exe") and
+      .targets.windows_x64[0].url == (strenv(prefix) + "-windows-x86_64.exe.zst") and
       .targets.windows_x64[0].kind == "exe" and
-      .targets.windows_arm64[0].url == (strenv(prefix) + "-windows-aarch64.exe") and
+      .targets.windows_x64[0].encoding == "zstd" and
+      .targets.windows_arm64[0].url == (strenv(prefix) + "-windows-aarch64.exe.zst") and
       .targets.windows_arm64[0].kind == "exe" and
       .targets.linux_x64[0].url == (strenv(prefix) + "-linux-x86_64.deb") and
       .targets.linux_x64[0].kind == "deb" and
@@ -58,7 +64,7 @@ runCommand "crychic-update-manifest-check"
       .targets.macos_arm64[0].kind == "dmg"
     ' nsgo-update.yaml
     cp nsgo-update.yaml original.yaml
-    mv "$prefix-windows-x86_64.exe" missing.exe
+    mv "$prefix-windows-x86_64.exe.zst" missing.exe.zst
     if sign-updates . ../notes.md https://example.org/release; then exit 1; fi
     cmp original.yaml nsgo-update.yaml
     touch "$out"
