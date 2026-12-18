@@ -6,11 +6,29 @@ package ui
 import (
 	"slices"
 
+	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
+
+// paletteRoomBlockLabel returns the display label for a room in search rows
+// and context blocks (a 2-member direct room is shown as "Room with <name>").
+func paletteRoomBlockLabel(cx *core.Scope, r state.Room) string {
+	label := r.Name
+	if label == "" {
+		label = string(r.CanonicalAlias)
+	}
+	if label == "" {
+		label = string(r.ID)
+	}
+	if r.IsDirect() && r.Name != "" {
+		return locales.GlobalSearchRoomWith(cx, r.Name)
+	}
+	return label
+}
 
 type paletteBlockKind uint8
 
@@ -70,7 +88,7 @@ func paletteBlockFromRoom(r state.Room) paletteBlock {
 		avatarMXC: r.AvatarMXC,
 		colorIdx:  r.ColorIndex,
 		isPublic:  !r.IsSpace && !r.IsEncrypted && !r.IsDirect(),
-		direct:    r.IsDirect(),
+		direct:    r.IsDirect() && r.Name != "",
 	}
 }
 

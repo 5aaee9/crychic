@@ -233,8 +233,8 @@ func (a *App) openPublicRoom(cx *core.Scope, d matrix.DirectoryRoom) {
 		return
 	}
 	var via []string
-	if _, srv, ok := strings.Cut(string(d.RoomID), ":"); ok && srv != "" {
-		via = []string{srv}
+	if d.Via != "" {
+		via = []string{d.Via}
 	}
 	a.openUnjoinedRoom(cx, state.SpaceChildRoom{
 		ID:                 d.RoomID,
@@ -342,9 +342,21 @@ func (a *App) searchPublicRoomsMultiServer(ctx context.Context, q string, server
 				continue
 			}
 			if prev, exists := byID[room.RoomID]; exists {
-				if room.Members > prev.Members || (prev.Name == "" && room.Name != "") {
-					byID[room.RoomID] = room
+				merged := prev
+				if room.Members > merged.Members || (merged.Name == "" && room.Name != "") {
+					merged = room
 				}
+				if prev.Joined || room.Joined {
+					merged.Joined = true
+				}
+				if merged.Via == "" {
+					if prev.Via != "" {
+						merged.Via = prev.Via
+					} else {
+						merged.Via = room.Via
+					}
+				}
+				byID[room.RoomID] = merged
 				continue
 			}
 			byID[room.RoomID] = room
@@ -824,6 +836,9 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 			}
 			if r.action.run != nil {
 				r.action.run()
+			}
+			if keep {
+				commandRef.Focus()
 			}
 		case paletteMoreRow:
 			if r.section == paletteSectionPublic {
@@ -1628,13 +1643,7 @@ func (a *App) paletteItem(cx *core.Scope, r paletteRow) base.CommandItem {
 	}
 	switch r.kind {
 	case paletteRoomRow:
-		item.Label = r.room.Name
-		if r.room.IsDirect() && item.Label != "" {
-			item.Label = locales.GlobalSearchRoomWith(cx, item.Label)
-		}
-		if item.Label == "" {
-			item.Label = string(r.room.ID)
-		}
+		item.Label = paletteRoomBlockLabel(cx, r.room)
 		item.Description = forwardRoomSubtitle(r.room)
 		if r.room.IsSpace {
 			item.Description = join(locales.GlobalSearchSpace(cx), string(r.room.CanonicalAlias))
@@ -1830,15 +1839,25 @@ func (a *App) ownServerName() string {
 	return strings.TrimSpace(a.selfUserID().Homeserver())
 }
 
-// mergeDirectoryRooms lists first then the rooms of rest it lacks.
+// mergeDirectoryRooms lists first then the rooms of rest it lacks, preserving
+// Joined and Via metadata when a duplicate appears later.
 func mergeDirectoryRooms(first, rest []matrix.DirectoryRoom) []matrix.DirectoryRoom {
 	if len(first) == 0 {
 		return rest
 	}
-	out := slices.Clone(first)
+	out := make([]matrix.DirectoryRoom, len(first))
+	copy(out, first)
 	for _, r := range rest {
-		if !slices.ContainsFunc(first, func(f matrix.DirectoryRoom) bool { return f.RoomID == r.RoomID }) {
+		idx := slices.IndexFunc(out, func(f matrix.DirectoryRoom) bool { return f.RoomID == r.RoomID })
+		if idx < 0 {
 			out = append(out, r)
+			continue
+		}
+		if r.Joined {
+			out[idx].Joined = true
+		}
+		if out[idx].Via == "" {
+			out[idx].Via = r.Via
 		}
 	}
 	return out

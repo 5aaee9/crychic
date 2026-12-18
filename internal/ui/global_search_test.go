@@ -271,6 +271,9 @@ func TestGlobalSearchPublicRoomsTipAndSettingsServers(t *testing.T) {
 	if a.globalSearchMode.Get() != palettePublicRooms {
 		t.Fatalf("mode = %v, want palettePublicRooms", a.globalSearchMode.Get())
 	}
+	if !app.Find("id:global-search-input").Focused {
+		t.Fatal("expected input focused after selecting keepOpen action")
+	}
 	app.Find("id:global-search-public-tip")
 	app.Press("id:global-search-manage-servers")
 	app.Advance(0)

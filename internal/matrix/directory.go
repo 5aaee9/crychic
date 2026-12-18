@@ -39,6 +39,9 @@ type DirectoryRoom struct {
 	IsSpace       bool
 	WorldReadable bool
 	Joined        bool
+	// Via names the server that listed the room when searched through a
+	// remote directory, empty for the user's own homeserver.
+	Via string
 }
 
 // DirectoryPage is one page of a room directory search. NextBatch is empty on
@@ -150,6 +153,7 @@ func (s *Service) SearchRoomDirectory(ctx context.Context, query, server string,
 				IsSpace:       r.RoomType == event.RoomTypeSpace,
 				WorldReadable: r.WorldReadable,
 				Joined:        joined,
+				Via:           srv,
 			})
 		}
 	})
@@ -186,8 +190,7 @@ type UserDirectoryResult struct {
 	Limited bool
 }
 
-// SearchUserDirectory searches the homeserver's user directory, leaving out
-// the user themself.
+// SearchUserDirectory searches the homeserver's user directory.
 func (s *Service) SearchUserDirectory(ctx context.Context, query string) (*UserDirectoryResult, error) {
 	query = strings.TrimSpace(query)
 	if query == "" {
@@ -205,7 +208,7 @@ func (s *Service) SearchUserDirectory(ctx context.Context, query string) (*UserD
 	}
 	res := &UserDirectoryResult{Limited: resp.Limited, Users: make([]DirectoryUser, 0, len(resp.Results))}
 	for _, u := range resp.Results {
-		if u == nil || u.UserID == "" || s.isSelfUserID(u.UserID) {
+		if u == nil || u.UserID == "" {
 			continue
 		}
 		res.Users = append(res.Users, DirectoryUser{

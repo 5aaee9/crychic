@@ -21,6 +21,13 @@ func TestMergeDirectoryRooms(t *testing.T) {
 	if got := mergeDirectoryRooms(nil, listed); !slices.Equal(got, listed) {
 		t.Fatalf("without bridged rooms the list stays: %+v", got)
 	}
+	// Duplicates from later pages keep Joined and fill an empty Via.
+	first := []matrix.DirectoryRoom{{RoomID: "!m", Via: "own.example"}}
+	second := []matrix.DirectoryRoom{{RoomID: "!m", Joined: true, Via: "remote.example"}}
+	got = mergeDirectoryRooms(first, second)
+	if len(got) != 1 || !got[0].Joined || got[0].Via != "own.example" {
+		t.Fatalf("merged duplicate = %+v, want Joined with original Via", got)
+	}
 }
 
 func TestMergeDirectoryUsers(t *testing.T) {

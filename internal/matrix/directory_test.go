@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -164,7 +165,7 @@ func TestSearchUserDirectory(t *testing.T) {
 		_ = json.UnmarshalRead(r.Body, &gotBody)
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, `{"limited":true,"results":[
-			{"user_id":"@me:example.org","display_name":"Me"},
+			{"user_id":"@me:example.org","displayname":"Me"},
 			{"user_id":"@alice:example.org","displayname":"Alice","avatar_url":"mxc://example.org/a"},
 			{"user_id":""}
 		]}`)
@@ -177,9 +178,12 @@ func TestSearchUserDirectory(t *testing.T) {
 	if gotBody["search_term"] != "ali" || gotBody["limit"] != float64(userDirectoryLimit) {
 		t.Errorf("body = %v", gotBody)
 	}
-	want := DirectoryUser{UserID: id.UserID("@alice:example.org"), DisplayName: "Alice", AvatarMXC: "mxc://example.org/a"}
-	if !res.Limited || len(res.Users) != 1 || res.Users[0] != want {
-		t.Fatalf("res = %+v", res)
+	want := []DirectoryUser{
+		{UserID: id.UserID("@me:example.org"), DisplayName: "Me"},
+		{UserID: id.UserID("@alice:example.org"), DisplayName: "Alice", AvatarMXC: "mxc://example.org/a"},
+	}
+	if !res.Limited || !slices.Equal(res.Users, want) {
+		t.Fatalf("res = %+v, want %+v", res, want)
 	}
 }
 
