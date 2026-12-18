@@ -1,5 +1,7 @@
 # Gentoo
 
+![Gentoo](https://img.shields.io/badge/Gentoo-555?logo=gentoo)
+
 需要本機 Overlay，路徑為 `/var/db/repos/local` (glibc, amd64 / arm64).
 
 從 [Releases](https://github.com/crychic-dev/crychic/releases/latest) 下載最新穩定版的 `crychic-bin-<ver>.ebuild`。 請依下載的檔名替換指令中的預留位置。

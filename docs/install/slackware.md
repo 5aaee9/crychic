@@ -1,5 +1,7 @@
 # Slackware
 
+![Slackware](https://img.shields.io/badge/Slackware-555?logo=slackware)
+
 x86_64, GTK ≥ 4.14.
 
 ## Repository

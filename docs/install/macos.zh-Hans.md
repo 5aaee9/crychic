@@ -1,5 +1,7 @@
 # macOS
 
+![macOS](https://img.shields.io/badge/macOS-555?logo=apple)
+
 仅支持 Apple 芯片。从 [Releases](https://github.com/crychic-dev/crychic/releases) 下载 `crychic-<ver>-darwin-aarch64.dmg`，`<ver>` 为版本号。
 
 打开 dmg，将 Crychic 拖入“应用程序”。应用未经公证；若 macOS 阻止打开，请运行：

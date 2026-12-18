@@ -1,5 +1,7 @@
 # Other Linux
 
+![Linux](https://img.shields.io/badge/Linux-555?logo=linux)
+
 Download from [Releases](https://github.com/crychic-dev/crychic/releases). `<ver>` is the version, `<arch>` is `x86_64` or `aarch64`.
 
 ## AppImage

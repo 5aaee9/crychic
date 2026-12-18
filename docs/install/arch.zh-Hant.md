@@ -1,5 +1,7 @@
 # Arch Linux
 
+![Arch Linux](https://img.shields.io/badge/Arch_Linux-555?logo=archlinux)
+
 ## 軟體庫
 
 信任簽名金鑰，新增軟體庫，然後安裝：

@@ -1,5 +1,7 @@
 # Gentoo
 
+![Gentoo](https://img.shields.io/badge/Gentoo-555?logo=gentoo)
+
 Requires a local overlay at `/var/db/repos/local` (glibc, amd64 / arm64).
 
 Download `crychic-bin-<ver>.ebuild` from the latest stable [Releases](https://github.com/crychic-dev/crychic/releases/latest) page. Replace the placeholders with the downloaded filename’s version and architecture.

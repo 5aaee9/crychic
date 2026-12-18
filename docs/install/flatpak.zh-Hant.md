@@ -1,5 +1,7 @@
 # Flatpak
 
+![Flatpak](https://img.shields.io/badge/Flatpak-555?logo=flatpak)
+
 ```sh
 flatpak install --user https://updates.crychic.moe/flatpak/stable.flatpakref
 ```

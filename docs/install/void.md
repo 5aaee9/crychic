@@ -1,5 +1,7 @@
 # Void Linux
 
+![Void Linux](https://img.shields.io/badge/Void_Linux-555?logo=voidlinux)
+
 glibc: `x86_64` / `aarch64`.
 
 ## Repository

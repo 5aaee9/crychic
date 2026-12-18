@@ -1,5 +1,7 @@
 # NixOS / Nix
 
+![NixOS](https://img.shields.io/badge/NixOS-555?logo=nixos)
+
 无需安装即可运行：
 
 ```sh

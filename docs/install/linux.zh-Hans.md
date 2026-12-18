@@ -1,5 +1,7 @@
 # 其他 Linux
 
+![Linux](https://img.shields.io/badge/Linux-555?logo=linux)
+
 从 [Releases](https://github.com/crychic-dev/crychic/releases) 下载。`<ver>` 为版本号，`<arch>` 为 `x86_64` 或 `aarch64`。
 
 ## AppImage

@@ -1,5 +1,7 @@
 # Arch Linux
 
+![Arch Linux](https://img.shields.io/badge/Arch_Linux-555?logo=archlinux)
+
 ## 软件源
 
 信任签名密钥，添加软件源，然后安装：

@@ -1,5 +1,7 @@
 # Debian / Ubuntu
 
+![Debian](https://img.shields.io/badge/Debian-555?logo=debian) ![Ubuntu](https://img.shields.io/badge/Ubuntu-555?logo=ubuntu)
+
 ## 軟體庫
 
 ```sh

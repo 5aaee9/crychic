@@ -1,5 +1,7 @@
 # Fedora / openSUSE
 
+![Fedora](https://img.shields.io/badge/Fedora-555?logo=fedora) ![openSUSE](https://img.shields.io/badge/openSUSE-555?logo=opensuse)
+
 Fedora:
 
 ```sh

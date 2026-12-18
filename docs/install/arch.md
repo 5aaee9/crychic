@@ -1,5 +1,7 @@
 # Arch Linux
 
+![Arch Linux](https://img.shields.io/badge/Arch_Linux-555?logo=archlinux)
+
 ## Repository
 
 Trust the signing key, add the repository, then install:
