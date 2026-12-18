@@ -1,0 +1,11 @@
+usage: crychic-vm [--instance NAME] COMMAND
+  up [SCENARIO] [--src DIR] [--data DIR]  start SCENARIO (default: default) from the flake in DIR
+  mcp [NODE]                              nsgo MCP on stdio; starts the default scenario if none runs
+  ssh NODE [COMMAND...]                   a root shell or COMMAND on NODE
+  vnc NODE [PORT]                         forward NODE's VNC to 127.0.0.1:PORT until interrupted
+  use [DIR]                               point nsgo MCP at DIR, a worktree inside the checkout
+                                          (default: the checkout), and stop the running server
+  status                                  the instances and their nodes
+  down                                    stop the instance
+The instance defaults to one per checkout: DIR, else the checkout of the current directory.
+env: CRYCHIC_VM_DATA keeps the app's data under DIR/NODE across runs

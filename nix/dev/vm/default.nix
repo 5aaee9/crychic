@@ -47,7 +47,7 @@ let
               for tag, p in paths.items():
                   m.succeed(f"mkdir -p {shlex.quote(p)} && mount --bind /mnt/{tag} {shlex.quote(p)}")
               m.succeed(f"mkdir -p /mnt/data/{m.name} /var/lib/crychic && mount --bind /mnt/data/{m.name} /var/lib/crychic")
-              m.succeed(f"cat > /run/crychic-vm.env <<'EOF'\n{env}EOF")
+              m.succeed(f"printf %s {shlex.quote(env)} > /run/crychic-vm.env")
         ''
         + setup
         + (
