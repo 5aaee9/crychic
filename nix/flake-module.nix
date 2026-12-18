@@ -76,7 +76,10 @@
         }
         // lib.optionalAttrs unwrapped.stdenv.hostPlatform.isLinux {
           "crychic-flatpak-${crossSystem}" = pkgs.callPackage ./flatpak.nix { inherit unwrapped; };
-          "crychic-appimage-${crossSystem}" = unwrapped.appimage;
+          "crychic-appimage-${crossSystem}" = pkgs.callPackage ./appimage.nix {
+            inherit unwrapped;
+            inherit (self.packages.${crossSystem}) crychic;
+          };
           "crychic-deb-${crossSystem}" = unwrapped.deb;
           "crychic-tarball-${crossSystem}" = unwrapped.tarball;
           "crychic-pacman-${crossSystem}" = unwrapped.pacman;
