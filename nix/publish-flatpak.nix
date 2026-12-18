@@ -56,7 +56,7 @@ writeShellApplication {
     for arch in x86_64 aarch64; do
       flatpak build-export --arch="$arch" --no-update-summary "''${sign[@]}" "$stage" "$work/$arch" "$branch"
     done
-    flatpak build-update-repo --default-branch=stable "''${sign[@]}" "$stage"
+    flatpak build-update-repo --prune --prune-depth=2 --default-branch=stable "''${sign[@]}" "$stage"
     ostree fsck --repo="$stage"
     if [[ -d $repo ]]; then
       mv -T --exchange --no-copy -- "$stage" "$repo"

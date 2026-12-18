@@ -1,5 +1,6 @@
 {
   runCommand,
+  appstream,
   unwrapped,
 }:
 
@@ -10,6 +11,10 @@ in
 runCommand "crychic-flatpak-${unwrapped.version}-${arch}" { } ''
   root="$out/files"
   ${(unwrapped.linuxFiles appID).install}
+  info="$root/share/app-info"
+  ${appstream}/bin/appstreamcli compose --prefix=/ --origin=${appID} --image-format=png \
+    --data-dir="$info/xmls" --icons-dir="$info/icons" "$root"
+  test -s "$info/xmls/${appID}.xml.gz"
   cat > "$out/metadata" <<'EOF'
   [Application]
   name=${appID}

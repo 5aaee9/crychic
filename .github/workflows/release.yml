@@ -14,6 +14,8 @@ concurrency:
 
 jobs:
   release:
+    outputs:
+      flatpak: ${{ steps.feed.outputs.publish == 'true' }}
     runs-on: ubuntu-latest
     env:
       TAG: ${{ github.ref_name }}
@@ -58,6 +60,7 @@ jobs:
 
       # Exit 3: an older version line, released without being offered as an update.
       - name: Sign update manifest
+        id: feed
         env:
           NSGO_UPDATES_KEY: ${{ secrets.NSGO_UPDATES_KEY }}
           RELEASES: ${{ github.server_url }}/${{ github.repository }}/releases
@@ -70,7 +73,10 @@ jobs:
           nix run .#publish-feed -- "$FEEDS/$feed.yaml" release-files/nsgo-update.yaml \
             "$RELEASES/download/$TAG/nsgo-update.yaml" feed.yaml || status=$?
           case $status in
-            0) echo "FEED=$feed" >> "$GITHUB_ENV" ;;
+            0)
+              echo "FEED=$feed" >> "$GITHUB_ENV"
+              echo "publish=true" >> "$GITHUB_OUTPUT"
+              ;;
             3) echo "::notice::$TAG stays out of the $feed feed" ;;
             *) exit "$status" ;;
           esac
@@ -114,3 +120,13 @@ jobs:
           if [ -n "$FEED" ]; then
             aws s3 cp --cache-control 'public, max-age=60' feed.yaml "$bucket/$FEED.yaml"
           fi
+
+  flatpak:
+    needs: release
+    if: needs.release.outputs.flatpak == 'true'
+    uses: ./.github/workflows/flatpak.yml
+    secrets:
+      GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+      GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}

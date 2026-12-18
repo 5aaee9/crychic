@@ -58,6 +58,8 @@ jobs:
             .#crychic-pacman-x86_64-linux \
             .#crychic-pacman-aarch64-linux \
             .#crychic-pkgbuild
+      - name: Check signed Flatpak installation and update
+        run: nix run .#flatpak-release -- check
 
   dist-windows:
     if: github.event_name == 'push'
@@ -99,6 +101,8 @@ jobs:
   # Every push to main publishes a Canary build from the packages the dist jobs
   # just pushed to the binary cache.
   canary:
+    outputs:
+      flatpak: ${{ steps.channel.outputs.canary == 'true' }}
     needs: [check, dist-linux, dist-windows, dist-darwin]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -169,3 +173,13 @@ jobs:
               aws s3 rm --recursive "$bucket/canary/$version/"
             fi
           done
+
+  flatpak:
+    needs: canary
+    if: needs.canary.outputs.flatpak == 'true'
+    uses: ./.github/workflows/flatpak.yml
+    secrets:
+      GPG_PRIVATE_KEY: ${{ secrets.GPG_PRIVATE_KEY }}
+      GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
