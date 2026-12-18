@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"time"
 
 	"crychic/internal/hicli/database"
@@ -17,10 +18,8 @@ import (
 	"crychic/internal/state"
 )
 
-// unreadByThreadQuery counts the unread events of a room per thread, "main"
-// for the main timeline. hicli's own counts ignore thread_id, so one thread's
-// receipt would clear every other thread.
-//
+const unreadMentionMask = database.UnreadTypeHighlight | database.UnreadTypeMention
+
 // An unthreaded receipt marks everything before it read, except that hicli
 // also files the user's own messages as unthreaded receipts, overwriting the
 // previous one; one on a thread event therefore only counts for that thread,
@@ -29,7 +28,7 @@ import (
 // timeline's read position.
 // Like hicli, a room without any receipt or message of the user has nothing
 // unread.
-const unreadByThreadQuery = `
+const unreadOwnAndBaseCTE = `
 	WITH own AS (
 		SELECT th, MAX(upto) AS upto FROM (
 			SELECT CASE
@@ -58,7 +57,21 @@ const unreadByThreadQuery = `
 			-- thread falls back to the start of the room.
 			CASE WHEN EXISTS (SELECT 1 FROM own WHERE th IN ('', 'main'))
 				THEN (SELECT MIN(upto) FROM own) ELSE 0 END AS floor
-	),
+	)`
+
+const unreadPendingWhere = `FROM pending p
+	CROSS JOIN base b
+	LEFT JOIN own o ON o.th = p.th
+	WHERE EXISTS (SELECT 1 FROM own)
+		AND p.pos > MAX(COALESCE(b.all_upto, 0), COALESCE(o.upto, b.main_upto, 0))`
+
+const unreadGapTimelineFrom = `FROM timeline t JOIN event e ON e.rowid = t.event_rowid
+	WHERE t.room_id = ?1 AND e.redacted_by IS NULL AND e.sender <> ?2`
+
+// unreadByThreadQuery counts the unread events of a room per thread, "main"
+// for the main timeline. hicli's own counts ignore thread_id, so one thread's
+// receipt would clear every other thread.
+var unreadByThreadQuery = fmt.Sprintf(`%s,
 	pending AS (
 		SELECT CASE WHEN e.relation_type = 'm.thread' THEN e.relates_to ELSE 'main' END AS th,
 			t.rowid AS pos, e.unread_type AS ut
@@ -67,13 +80,12 @@ const unreadByThreadQuery = `
 			AND e.unread_type > 0 AND e.redacted_by IS NULL
 	)
 	SELECT p.th,
-		SUM((p.ut & 1) <> 0), SUM((p.ut & 2) <> 0), SUM((p.ut & 4) <> 0), SUM((p.ut & 16) <> 0)
-	FROM pending p
-	CROSS JOIN base b
-	LEFT JOIN own o ON o.th = p.th
-	WHERE EXISTS (SELECT 1 FROM own)
-		AND p.pos > MAX(COALESCE(b.all_upto, 0), COALESCE(o.upto, b.main_upto, 0))
-	GROUP BY p.th`
+		SUM((p.ut & %d) <> 0), SUM((p.ut & %d) <> 0), SUM((p.ut & %d) <> 0), SUM((p.ut & %d) <> 0)
+	%s
+	GROUP BY p.th`,
+	unreadOwnAndBaseCTE,
+	database.UnreadTypeNormal, database.UnreadTypeNotify, database.UnreadTypeHighlight, database.UnreadTypeMention,
+	unreadPendingWhere)
 
 // queryUnreadByThread returns roomID's unread counts per thread root, with
 // the main timeline's under event.ReadReceiptThreadMain.
@@ -103,7 +115,7 @@ func queryUnreadByThread(ctx context.Context, db *sql.DB, roomID id.RoomID, self
 // as unreadByThreadQuery's "own"), whether the user has a read receipt at
 // all, whether older history can still be fetched, and the stored unread
 // events, which all follow the read position when it is not stored.
-const unreadGapQuery = `
+var unreadGapQuery = fmt.Sprintf(`
 	SELECT
 		EXISTS (
 			SELECT 1 FROM receipt rc
@@ -117,14 +129,11 @@ const unreadGapQuery = `
 		),
 		EXISTS (SELECT 1 FROM receipt WHERE room_id = ?1 AND user_id = ?2 AND receipt_type IN ('m.read', 'm.read.private')),
 		COALESCE((SELECT prev_batch FROM room WHERE room_id = ?1), '') NOT IN ('', ?3),
-		(SELECT COUNT(*) FROM timeline t JOIN event e ON e.rowid = t.event_rowid
-			WHERE t.room_id = ?1 AND e.unread_type > 0 AND e.redacted_by IS NULL AND e.sender <> ?2),
-		(SELECT COUNT(*) FROM timeline t JOIN event e ON e.rowid = t.event_rowid
-			WHERE t.room_id = ?1 AND (e.unread_type & 2) <> 0 AND e.redacted_by IS NULL AND e.sender <> ?2),
-		(SELECT COUNT(*) FROM timeline t JOIN event e ON e.rowid = t.event_rowid
-			WHERE t.room_id = ?1 AND (e.unread_type & 4) <> 0 AND e.redacted_by IS NULL AND e.sender <> ?2),
-		(SELECT COUNT(*) FROM timeline t JOIN event e ON e.rowid = t.event_rowid
-			WHERE t.room_id = ?1 AND (e.unread_type & 16) <> 0 AND e.redacted_by IS NULL AND e.sender <> ?2)`
+		(SELECT COUNT(*) %[1]s AND e.unread_type > 0),
+		(SELECT COUNT(*) %[1]s AND (e.unread_type & %[2]d) <> 0),
+		(SELECT COUNT(*) %[1]s AND (e.unread_type & %[3]d) <> 0),
+		(SELECT COUNT(*) %[1]s AND (e.unread_type & %[4]d) <> 0)`,
+	unreadGapTimelineFrom, database.UnreadTypeNotify, database.UnreadTypeHighlight, database.UnreadTypeMention)
 
 type unreadGap struct {
 	ownLocal   bool
@@ -146,58 +155,25 @@ func queryUnreadGap(ctx context.Context, db *sql.DB, roomID id.RoomID, self id.U
 	return g, err
 }
 
-// unreadMentionsQuery lists unread highlight/mention events (matching
-// UnreadTypeHighlight | UnreadTypeMention = 20) in chronological timeline order.
-const unreadMentionsQuery = `
-	WITH own AS (
-		SELECT th, MAX(upto) AS upto FROM (
-			SELECT CASE
-					WHEN rc.thread_id <> '' THEN rc.thread_id
-					WHEN e.relation_type = 'm.thread' THEN e.relates_to
-					ELSE ''
-				END AS th,
-				t.rowid AS upto
-			FROM receipt rc
-			JOIN event e ON e.room_id = rc.room_id AND e.event_id = rc.event_id
-			JOIN timeline t ON t.event_rowid = e.rowid
-			WHERE rc.room_id = ?1 AND rc.user_id = ?2 AND rc.receipt_type IN ('m.read', 'm.read.private')
-			UNION ALL
-			SELECT CASE WHEN e.relation_type = 'm.thread' THEN e.relates_to ELSE 'main' END,
-				t.rowid
-			FROM timeline t JOIN event e ON e.rowid = t.event_rowid
-			WHERE t.room_id = ?1 AND e.sender = ?2 AND e.state_key IS NULL
-				AND COALESCE(e.relation_type, '') IN ('', 'm.thread')
-		)
-		GROUP BY th
-	),
-	base AS (
-		SELECT (SELECT upto FROM own WHERE th = '') AS all_upto,
-			(SELECT upto FROM own WHERE th = 'main') AS main_upto,
-			CASE WHEN EXISTS (SELECT 1 FROM own WHERE th IN ('', 'main'))
-				THEN (SELECT MIN(upto) FROM own) ELSE 0 END AS floor
-	),
+// unreadMentionsQuery lists unread highlights and mentions in timeline order.
+var unreadMentionsQuery = fmt.Sprintf(`%s,
 	pending AS (
 		SELECT CASE WHEN e.relation_type = 'm.thread' THEN e.relates_to ELSE 'main' END AS th,
 			t.rowid AS pos, e.event_id, e.sender, e.timestamp
 		FROM timeline t JOIN event e ON e.rowid = t.event_rowid
 		WHERE t.room_id = ?1 AND t.rowid > (SELECT floor FROM base)
-			AND (e.unread_type & 20) <> 0 AND e.redacted_by IS NULL
+			AND (e.unread_type & %d) <> 0 AND e.redacted_by IS NULL
 	)
 	SELECT p.event_id, CASE WHEN p.th = 'main' THEN '' ELSE p.th END, p.sender, p.timestamp
-	FROM pending p
-	CROSS JOIN base b
-	LEFT JOIN own o ON o.th = p.th
-	WHERE EXISTS (SELECT 1 FROM own)
-		AND p.pos > MAX(COALESCE(b.all_upto, 0), COALESCE(o.upto, b.main_upto, 0))
-	ORDER BY p.pos ASC`
+	%s
+	ORDER BY p.pos ASC`, unreadOwnAndBaseCTE, unreadMentionMask, unreadPendingWhere)
 
-const unreadGapMentionsQuery = `
+var unreadGapMentionsQuery = fmt.Sprintf(`
 	SELECT e.event_id,
 		CASE WHEN e.relation_type = 'm.thread' THEN COALESCE(e.relates_to, '') ELSE '' END,
 		e.sender, e.timestamp
-	FROM timeline t JOIN event e ON e.rowid = t.event_rowid
-	WHERE t.room_id = ?1 AND (e.unread_type & 20) <> 0 AND e.redacted_by IS NULL AND e.sender <> ?2
-	ORDER BY t.rowid ASC`
+	%s AND (e.unread_type & %d) <> 0
+	ORDER BY t.rowid ASC`, unreadGapTimelineFrom, unreadMentionMask)
 
 func queryUnreadMentions(ctx context.Context, db *sql.DB, roomID id.RoomID, self id.UserID, gapFallback bool) ([]state.UnreadMention, error) {
 	if db == nil || self == "" {
