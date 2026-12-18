@@ -190,11 +190,13 @@ func (a *App) userAccountChip(cx *core.Scope) core.Node {
 						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, MinWidth: core.Pt(0)},
 						Children: []core.Node{
 							core.Text{
-								ContentFunc: displayName,
-								MaxLines:    1,
+								ContentFunc:   displayName,
+								MaxLines:      1,
+								EllipsizeMode: core.EllipsizeTail,
 								StyleFunc: func() core.Style {
 									return core.Style{
 										MinWidth:   core.Pt(0),
+										FlexShrink: core.Shrink(1),
 										FontSize:   13.5,
 										FontWeight: core.FontWeightBold,
 										Color:      a.roles().Text,
@@ -571,11 +573,13 @@ func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSumma
 						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, MinWidth: core.Pt(0)},
 						Children: []core.Node{
 							core.Text{
-								ContentFunc: displayName,
-								MaxLines:    1,
+								ContentFunc:   displayName,
+								MaxLines:      1,
+								EllipsizeMode: core.EllipsizeTail,
 								StyleFunc: func() core.Style {
 									return core.Style{
 										MinWidth:   core.Pt(0),
+										FlexShrink: core.Shrink(1),
 										FontSize:   13.5,
 										FontWeight: core.FontWeightSemibold,
 										Color:      a.roles().Text,

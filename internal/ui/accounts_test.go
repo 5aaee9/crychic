@@ -6,6 +6,7 @@ package ui
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -634,4 +635,63 @@ func TestMultiAccountMergedUnreadBadgeAndSettingsToggle(t *testing.T) {
 	drv.Settle()
 	drv.Find("id:account-switcher-row-" + sessB.ID + " >> text:3")
 	drv.Find("id:account-switcher-row-" + sessC.ID + " >> text:4")
+}
+
+func TestLongAccountNamesEllipsizeInSidebarChipAndSwitcher(t *testing.T) {
+	longName := strings.Repeat("Long Account Display Name ", 8)
+	longID := id.UserID("@" + strings.Repeat("long-account-localpart-", 8) + ":example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.Initialized = true
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.IsGuest = true
+		s.Account.UserID = longID
+		s.Account.DisplayName = longName
+		s.Account.HomeserverURL = "https://example.org"
+		s.Account.SyncStatus = state.SyncOK
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+	app.Settle()
+
+	assertEllipsized := func(label string, text *nsgotest.View, bounds core.Bounds) {
+		t.Helper()
+		if text.MaxLines != 1 || text.Ellipsize != core.EllipsizeTail {
+			t.Fatalf("%s MaxLines=%d Ellipsize=%v, want MaxLines=1 EllipsizeTail", label, text.MaxLines, text.Ellipsize)
+		}
+		win := text.WindowFrame()
+		if win.Size.Width <= 0 {
+			t.Fatalf("%s has no visible width: %+v", label, win)
+		}
+		if win.Origin.X+win.Size.Width > bounds.Origin.X+bounds.Size.Width+0.5 {
+			t.Fatalf("%s overflows its container: text=%+v container=%+v", label, win, bounds)
+		}
+	}
+
+	trigger := app.Find("id:account-switcher-trigger")
+	triggerWin := trigger.WindowFrame()
+	chipName := app.Find("id:account-switcher-trigger >> text:" + longName)
+	assertEllipsized("sidebar account name", chipName, triggerWin)
+	chipID := app.Find("id:account-switcher-trigger >> text:" + string(longID))
+	assertEllipsized("sidebar account ID", chipID, triggerWin)
+
+	badge := app.Find("id:account-switcher-trigger >> id:guest-badge")
+	badgeWin := badge.WindowFrame()
+	chipNameWin := chipName.WindowFrame()
+	if badgeWin.Size.Width <= 0 || badgeWin.Origin.X < chipNameWin.Origin.X+chipNameWin.Size.Width {
+		t.Fatalf("guest badge pushed out or overlapped by long account name: name=%+v badge=%+v", chipNameWin, badgeWin)
+	}
+	if badgeWin.Origin.X+badgeWin.Size.Width > triggerWin.Origin.X+triggerWin.Size.Width+0.5 {
+		t.Fatalf("guest badge pushed past account chip: badge=%+v trigger=%+v", badgeWin, triggerWin)
+	}
+
+	app.Press("id:account-switcher-trigger")
+	app.Settle()
+	row := app.Find("id:account-switcher-row-local")
+	rowWin := row.WindowFrame()
+	rowName := app.Find("id:account-switcher-row-local >> text:" + longName)
+	assertEllipsized("switcher account name", rowName, rowWin)
+	rowID := app.Find("id:account-switcher-row-local >> text:" + string(longID))
+	assertEllipsized("switcher account ID", rowID, rowWin)
 }
