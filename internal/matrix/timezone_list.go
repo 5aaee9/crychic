@@ -5,6 +5,7 @@ package matrix
 
 import (
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -12,6 +13,39 @@ import (
 type TimeZoneOption struct {
 	Name   string
 	Offset string
+}
+
+type timeZoneEntry struct {
+	name  string
+	lower string
+	leaf  string
+	load  func() *time.Location
+}
+
+var timeZoneEntries = sync.OnceValue(func() []timeZoneEntry {
+	entries := make([]timeZoneEntry, len(ianaTimeZones))
+	for i, name := range ianaTimeZones {
+		lower := strings.ToLower(name)
+		entries[i] = timeZoneEntry{
+			name:  name,
+			lower: lower,
+			leaf:  lower[strings.LastIndexByte(lower, '/')+1:],
+			load: sync.OnceValue(func() *time.Location {
+				loc, _ := ParseTimeZone(name)
+				return loc
+			}),
+		}
+	}
+	return entries
+})
+
+func (e timeZoneEntry) option(now time.Time) TimeZoneOption {
+	opt := TimeZoneOption{Name: e.name}
+	if loc := e.load(); loc != nil {
+		_, sec := now.In(loc).Zone()
+		opt.Offset = FormatUTCOffset(sec)
+	}
+	return opt
 }
 
 // SearchTimeZones returns up to limit canonical IANA time zones matching query.
@@ -25,53 +59,45 @@ func SearchTimeZones(query string, now time.Time, limit int) []TimeZoneOption {
 	qUnder := strings.ReplaceAll(q, " ", "_")
 	matchOffset := strings.HasPrefix(q, "utc") || strings.HasPrefix(q, "+") || strings.HasPrefix(q, "-")
 
-	var exact, leafPrefix, fullPrefix, substr, offsetMatch []TimeZoneOption
-	for _, name := range ianaTimeZones {
-		lower := strings.ToLower(name)
-		leaf := lower
-		if slash := strings.LastIndexByte(lower, '/'); slash >= 0 {
-			leaf = lower[slash+1:]
-		}
-		var bucket *[]TimeZoneOption
+	entries := timeZoneEntries()
+	matched := make([]bool, len(entries))
+	var exact, leafPrefix, fullPrefix, substr []int
+	for i, e := range entries {
 		switch {
-		case lower == qUnder:
-			bucket = &exact
-		case strings.HasPrefix(leaf, qUnder):
-			bucket = &leafPrefix
-		case strings.HasPrefix(lower, qUnder):
-			bucket = &fullPrefix
-		case strings.Contains(lower, qUnder):
-			bucket = &substr
+		case e.lower == qUnder:
+			exact = append(exact, i)
+		case strings.HasPrefix(e.leaf, qUnder):
+			leafPrefix = append(leafPrefix, i)
+		case strings.HasPrefix(e.lower, qUnder):
+			fullPrefix = append(fullPrefix, i)
+		case strings.Contains(e.lower, qUnder):
+			substr = append(substr, i)
+		default:
+			continue
 		}
-		var off string
-		if bucket == nil {
-			if !matchOffset {
-				continue
-			}
-			loc, ok := ParseTimeZone(name)
-			if !ok {
-				continue
-			}
-			_, sec := now.In(loc).Zone()
-			off = FormatUTCOffset(sec)
-			if !strings.Contains(strings.ToLower(off), q) {
-				continue
-			}
-			bucket = &offsetMatch
-		} else {
-			if loc, ok := ParseTimeZone(name); ok {
-				_, sec := now.In(loc).Zone()
-				off = FormatUTCOffset(sec)
-			}
-		}
-		*bucket = append(*bucket, TimeZoneOption{Name: name, Offset: off})
+		matched[i] = true
 	}
 
-	out := make([]TimeZoneOption, 0, limit)
-	for _, group := range [][]TimeZoneOption{exact, leafPrefix, fullPrefix, substr, offsetMatch} {
-		for _, item := range group {
-			out = append(out, item)
-			if len(out) >= limit {
+	out := make([]TimeZoneOption, 0, min(limit, len(entries)))
+	for _, group := range [][]int{exact, leafPrefix, fullPrefix, substr} {
+		for _, i := range group {
+			out = append(out, entries[i].option(now))
+			if len(out) == limit {
+				return out
+			}
+		}
+	}
+	if !matchOffset {
+		return out
+	}
+	for i, e := range entries {
+		if matched[i] {
+			continue
+		}
+		opt := e.option(now)
+		if strings.Contains(strings.ToLower(opt.Offset), q) {
+			out = append(out, opt)
+			if len(out) == limit {
 				return out
 			}
 		}

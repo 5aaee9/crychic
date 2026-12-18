@@ -406,6 +406,16 @@ func TestSearchTimeZones(t *testing.T) {
 		t.Fatalf("SearchTimeZones(\"new york\") = %+v, want America/New_York (UTC-5) first", got)
 	}
 
+	got = SearchTimeZones("new york", now.AddDate(0, 6, 0), 8)
+	if len(got) == 0 || got[0].Name != "America/New_York" || got[0].Offset != "UTC-4" {
+		t.Fatalf("July search = %+v, want America/New_York (UTC-4) first", got)
+	}
+
+	got = SearchTimeZones("UTC", now, 1)
+	if len(got) != 1 || got[0].Name != "UTC" {
+		t.Fatalf("UTC search with limit 1 = %+v, want only UTC", got)
+	}
+
 	// Area prefix match.
 	got = SearchTimeZones("asia/sh", now, 8)
 	if len(got) == 0 || got[0].Name != "Asia/Shanghai" || got[0].Offset != "UTC+8" {
