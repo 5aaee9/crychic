@@ -15,6 +15,7 @@ import (
 	"image/color"
 	"image/gif"
 	"image/png"
+	"io"
 	"math/rand/v2"
 	"net/http"
 	"net/http/httptest"
@@ -148,6 +149,7 @@ func newServedMediaManager(t *testing.T, handler http.HandlerFunc) *MediaManager
 
 func TestUploadMediaSerializesIsAnimated(t *testing.T) {
 	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
 		_, _ = w.Write([]byte(`{"content_uri":"mxc://example.org/u"}`))
 	})
 	upload := func(name string, data []byte) string {
@@ -620,6 +622,7 @@ func TestUploadMediaKeepsSentFile(t *testing.T) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
+		_, _ = io.Copy(io.Discard, r.Body)
 		_, _ = w.Write([]byte(`{"content_uri":"mxc://example.org/doc"}`))
 	}))
 	t.Cleanup(srv.Close)
@@ -670,6 +673,29 @@ func TestUploadMediaKeepsSentFile(t *testing.T) {
 	}
 }
 
+func TestUploadMediaEarlyServerResponseNoRace(t *testing.T) {
+	// Reply before reading the body so net/http's writeLoop is still reading
+	// the encrypted stream when UploadMedia returns and closes it.
+	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusRequestEntityTooLarge)
+		_, _ = w.Write([]byte(`{"errcode":"M_TOO_LARGE","error":"too large"}`))
+	})
+	path := filepath.Join(t.TempDir(), "blob.bin")
+	if err := os.WriteFile(path, bytes.Repeat([]byte("a"), 2<<20), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var progressCalls atomic.Int32
+	_, err := mm.UploadMedia(context.Background(), path, "blob.bin", "application/octet-stream", true, func(sent, total int64) {
+		progressCalls.Add(1)
+	})
+	if err == nil {
+		t.Fatal("expected upload error from 413 response")
+	}
+	if progressCalls.Load() == 0 {
+		t.Fatal("expected initial progress callback")
+	}
+}
+
 func TestSentPictureServesEveryUseLocally(t *testing.T) {
 	var uploads atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -678,6 +704,7 @@ func TestSentPictureServesEveryUseLocally(t *testing.T) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
+		_, _ = io.Copy(io.Discard, r.Body)
 		_, _ = fmt.Fprintf(w, `{"content_uri":"mxc://example.org/u%d"}`, uploads.Add(1))
 	}))
 	t.Cleanup(srv.Close)

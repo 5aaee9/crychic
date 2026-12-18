@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -116,6 +117,43 @@ func (p *progressReadSeekCloser) Seek(offset int64, whence int) (int64, error) {
 
 func (p *progressReadSeekCloser) Close() error {
 	return p.r.Close()
+}
+
+// lockedReadSeekCloser serializes Read, Seek, and Close on a streaming upload
+// body so Close cannot race with net/http's writeLoop after an early server
+// response or context cancellation.
+type lockedReadSeekCloser struct {
+	mu     sync.Mutex
+	r      io.ReadSeekCloser
+	closed bool
+}
+
+func (l *lockedReadSeekCloser) Read(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.closed {
+		return 0, io.ErrClosedPipe
+	}
+	return l.r.Read(p)
+}
+
+func (l *lockedReadSeekCloser) Seek(offset int64, whence int) (int64, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.closed {
+		return 0, io.ErrClosedPipe
+	}
+	return l.r.Seek(offset, whence)
+}
+
+func (l *lockedReadSeekCloser) Close() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.closed {
+		return nil
+	}
+	l.closed = true
+	return l.r.Close()
 }
 
 // detectUploadMIME determines the best MIME type for a local file using
@@ -314,9 +352,11 @@ func (m *MediaManager) uploadBytesWithProgress(ctx context.Context, data []byte,
 	}
 	request := &mautrix.ReqUploadMedia{ContentBytes: data, ContentType: contentType}
 	if onProgress != nil {
+		pr := &lockedReadSeekCloser{r: &progressReadSeekCloser{r: bytesReadSeekCloser{bytes.NewReader(data)}, total: int64(len(data)), cb: onProgress}}
+		defer func() { _ = pr.Close() }()
 		request.ContentBytes = nil
 		request.ContentLength = int64(len(data))
-		request.Content = &progressReadSeekCloser{r: bytesReadSeekCloser{bytes.NewReader(data)}, total: int64(len(data)), cb: onProgress}
+		request.Content = pr
 	}
 	resp, err := m.client.UploadMedia(ctx, request)
 	if err != nil {
@@ -475,6 +515,7 @@ func (m *MediaManager) UploadMedia(
 			cb:    onProgress,
 		}
 	}
+	reader = &lockedReadSeekCloser{r: reader}
 
 	resp, err := m.client.UploadMedia(ctx, &mautrix.ReqUploadMedia{
 		Content:       reader,
