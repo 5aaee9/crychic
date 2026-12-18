@@ -36,6 +36,8 @@ writeShellApplication {
     }
     add linux_x64:deb ${distribution.x86_64-linux.releasePrefix}.deb
     add linux_arm64:deb ${distribution.aarch64-linux.releasePrefix}.deb
+    add linux_x64:pacman ${distribution.x86_64-linux.releasePrefix}.pkg.tar.gz
+    add linux_arm64:pacman ${distribution.aarch64-linux.releasePrefix}.pkg.tar.gz
     add windows_x64:exe ${distribution.x86_64-windows.releasePrefix}.exe.zst
     add windows_arm64:exe ${distribution.aarch64-windows.releasePrefix}.exe.zst
     add macos_arm64:dmg ${distribution.aarch64-darwin.releasePrefix}.dmg
