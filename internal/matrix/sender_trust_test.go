@@ -13,22 +13,13 @@ import (
 	"crychic/internal/state"
 )
 
-func TestKeyShareThresholdsFollowPreference(t *testing.T) {
+func TestSendKeysMinTrustFollowsPreference(t *testing.T) {
 	t.Parallel()
 	if got := sendKeysMinTrustFor(false); got != id.TrustStateUnset {
 		t.Errorf("off send = %v, want unset", got)
 	}
 	if got := sendKeysMinTrustFor(true); got != id.TrustStateCrossSignedUntrusted {
 		t.Errorf("on send = %v, want cross-signed-untrusted", got)
-	}
-	if got := shareKeysMinTrustFor(false); got != id.TrustStateUnset {
-		t.Errorf("off share = %v, want unset", got)
-	}
-	if got := shareKeysMinTrustFor(true); got != id.TrustStateCrossSignedTOFU {
-		t.Errorf("on share = %v, want cross-signed-tofu", got)
-	}
-	if id.TrustStateUnset < shareKeysMinTrustFor(false) {
-		t.Error("off share threshold would still exclude unverified own devices")
 	}
 }
 

@@ -20,6 +20,22 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
+func TestSendKeysTrustPreservesKeyRequestPolicy(t *testing.T) {
+	h, ctx, _ := leftClient(t)
+	h.Crypto.Client = h.Client
+	peer := &id.Device{UserID: h.Client.UserID, DeviceID: "OTHER"}
+	for _, send := range []id.TrustState{id.TrustStateUnset, id.TrustStateCrossSignedUntrusted, id.TrustStateUnset} {
+		h.SetSendKeysTrust(send)
+		if h.Crypto.SendKeysMinTrust != send {
+			t.Fatalf("send threshold = %v, want %v", h.Crypto.SendKeysMinTrust, send)
+		}
+		rejection := h.Crypto.AllowKeyShare(ctx, peer, event.RequestedKeyInfo{})
+		if rejection == nil || rejection.Code != event.RoomKeyWithheldUnverified {
+			t.Fatalf("send=%v: expected unverified device rejection, got %v", send, rejection)
+		}
+	}
+}
+
 func TestVerificationSecretsAndPreload(t *testing.T) {
 	h, ctx, _ := leftClient(t)
 	h.Crypto.Client = h.Client
@@ -79,11 +95,6 @@ func TestVerificationSecretsAndPreload(t *testing.T) {
 	keys, gotBackup := h.LocalRecoverySecrets()
 	if keys == nil || gotBackup == nil || keys.MasterKey.PublicKey() != master.PublicKey() || len(keys.MasterKey.Seed()) != 0 {
 		t.Fatalf("unexpected preloaded recovery secrets: keys=%+v backup=%v", keys, gotBackup != nil)
-	}
-
-	h.SetSendKeysTrust(id.TrustStateCrossSignedUntrusted, id.TrustStateCrossSignedTOFU)
-	if h.Crypto.SendKeysMinTrust != id.TrustStateCrossSignedUntrusted || h.Crypto.ShareKeysMinTrust != id.TrustStateCrossSignedTOFU {
-		t.Fatalf("unexpected trust thresholds: send=%v share=%v", h.Crypto.SendKeysMinTrust, h.Crypto.ShareKeysMinTrust)
 	}
 
 	h.MarkHasRecoveryKey()

@@ -62,13 +62,13 @@ func (k publicOnlySigningKey) SignJSON(any) (string, error) {
 	return "", errors.New("master private key not available on this device")
 }
 
-// SetSendKeysTrust configures mautrix's Megolm send and share trust thresholds.
-func (h *HiClient) SetSendKeysTrust(sendMin, shareMin id.TrustState) {
+// SetSendKeysTrust only affects outbound sessions. Requests for historical
+// keys must retain mautrix's independent trust policy.
+func (h *HiClient) SetSendKeysTrust(sendMin id.TrustState) {
 	if h.Crypto == nil {
 		return
 	}
 	h.Crypto.SendKeysMinTrust = sendMin
-	h.Crypto.ShareKeysMinTrust = shareMin
 }
 
 // SetSecretPushReceiver registers the callback invoked when another device
