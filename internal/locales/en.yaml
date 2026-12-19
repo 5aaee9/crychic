@@ -2011,6 +2011,7 @@ chatEditingCaption: "Editing caption: {body}"
 chatCancelEdit: Cancel edit
 chatCancelEditTooltip: Cancel edit (Esc)
 chatAttachTooltip: Add
+NSCameraUsageDescription: Crychic uses the camera for video calls.
 NSMicrophoneUsageDescription:
   message: Crychic uses the microphone for voice calls and voice messages.
   description: Why the app asks for the microphone, shown in the system's permission prompt on macOS and iOS.
@@ -2853,6 +2854,8 @@ callUnpin: Unpin
 callScreenShareBadge: Screen
 callYou: You
 callNotices: Call notices
+callCameraFailed: Could not use the camera
+callScreenFailed: Could not share the screen
 callCameraOn: Turn on camera
 callCameraOff: Turn off camera
 callScreenShareStart: Share screen

@@ -42,13 +42,13 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     }; do
       for name in coreelements typefindfunctions playback app autodetect libav \
         audioconvert audiomixer audioparsers audioresample pulseaudio volume \
-        videoconvertscale videorate videoparsersbad subparse pbtypes rawparse \
+        pipewire video4linux2 videoconvertscale videorate videoparsersbad subparse pbtypes rawparse \
         isomp4 matroska ogg opus vorbis vpx wavparse id3demux; do
         plugin="$dir/libgst$name.so"
         if [[ -f $plugin ]]; then install -m755 "$plugin" "$plugins/"; fi
       done
     done
-    for name in coreelements playback isomp4 libav; do
+    for name in coreelements playback isomp4 libav pipewire video4linux2; do
       test -f "$plugins/libgst$name.so"
     done
 

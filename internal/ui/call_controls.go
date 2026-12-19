@@ -380,19 +380,27 @@ func (a *App) callCapabilityControls(cx *core.Scope) core.Node {
 				camOn := func() bool { return a.activeCall.Get().CameraOn }
 				btn := a.adwIconButtonFunc(cx,
 					func() *core.SVG {
+						if a.activeCall.Get().CameraPending {
+							return lucide.X()
+						}
 						if camOn() {
 							return lucide.Video()
 						}
 						return lucide.VideoOff()
 					},
 					func() string {
+						if a.activeCall.Get().CameraPending {
+							return locales.CommonCancel(cx)
+						}
 						if camOn() {
 							return locales.CallCameraOff(cx)
 						}
 						return locales.CallCameraOn(cx)
 					},
-					camOn,
-					nil,
+					camOn, func() {
+						msg := locales.CallCameraFailed(cx)
+						a.calls.ToggleVideo(state.CallStreamCamera, func() { a.showToast(msg) })
+					},
 				)
 				btn.TestID = "call-camera-toggle"
 				return btn
@@ -404,19 +412,27 @@ func (a *App) callCapabilityControls(cx *core.Scope) core.Node {
 				sharing := func() bool { return a.activeCall.Get().ScreenSharing }
 				btn := a.adwIconButtonFunc(cx,
 					func() *core.SVG {
+						if a.activeCall.Get().ScreenPending {
+							return lucide.X()
+						}
 						if sharing() {
 							return lucide.ScreenShareOff()
 						}
 						return lucide.ScreenShare()
 					},
 					func() string {
+						if a.activeCall.Get().ScreenPending {
+							return locales.CommonCancel(cx)
+						}
 						if sharing() {
 							return locales.CallScreenShareStop(cx)
 						}
 						return locales.CallScreenShareStart(cx)
 					},
-					sharing,
-					nil,
+					sharing, func() {
+						msg := locales.CallScreenFailed(cx)
+						a.calls.ToggleVideo(state.CallStreamScreen, func() { a.showToast(msg) })
+					},
 				)
 				btn.TestID = "call-screenshare-toggle"
 				return btn

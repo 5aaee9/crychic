@@ -203,10 +203,11 @@ type ActiveCall struct {
 
 	Muted bool
 	// PushToTalk transmits only while Talking.
-	PushToTalk    bool
-	Talking       bool
-	CameraOn      bool
-	ScreenSharing bool
+	PushToTalk                   bool
+	Talking                      bool
+	CameraPending, ScreenPending bool
+	CameraOn                     bool
+	ScreenSharing                bool
 
 	InputDevice  string
 	OutputDevice string

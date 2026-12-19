@@ -422,6 +422,9 @@ func (k *call) start(cx *core.Scope, prefs AudioPrefs) error {
 		Dur("connect_sfu", connectDur).Dur("announce", announceDur).
 		Dur("total", time.Since(began)).Msg("Joined call")
 	k.ctl.update(func(st *state.ActiveCall) {
+		if sess.HasSFU() {
+			st.Capabilities = videoCapabilities(cx)
+		}
 		st.Phase, st.StartedAt, st.Encrypted, st.DirectCall = state.CallConnected, time.Now(), k.encrypted, k.directCallMode(k.meshActive.Load())
 	})
 	if len(k.svc.CallMembers(k.roomID)) <= 1 {

@@ -5,6 +5,7 @@ single_instance: strict
 apple:
   info:
     # Localized by the catalogs' message of the same key.
+    NSCameraUsageDescription: Crychic uses the camera for video calls.
     NSMicrophoneUsageDescription: Crychic uses the microphone for voice calls and voice messages.
 windows:
   publisher: Crychic Contributors

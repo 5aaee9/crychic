@@ -23,7 +23,10 @@ import (
 // Frames stay outside ActiveCall. Stage and dock share one immutable snapshot.
 type videoFeeds struct {
 	sync.Mutex
-	feeds []*videoFeed
+	feeds  []*videoFeed
+	local  [2]*videoCapture
+	active bool
+	intent sync.Mutex
 }
 type videoFeed struct {
 	state.CallStream

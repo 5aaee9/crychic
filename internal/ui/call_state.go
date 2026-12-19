@@ -163,7 +163,7 @@ func activeCallEqual(x, y state.ActiveCall) bool {
 		slices.Equal(x.Missing, y.Missing) && x.StartedAt.Equal(y.StartedAt) &&
 		x.Encrypted == y.Encrypted && x.Capabilities == y.Capabilities &&
 		x.Muted == y.Muted && x.PushToTalk == y.PushToTalk && x.Talking == y.Talking &&
-		x.CameraOn == y.CameraOn && x.ScreenSharing == y.ScreenSharing &&
+		x.CameraPending == y.CameraPending && x.ScreenPending == y.ScreenPending && x.CameraOn == y.CameraOn && x.ScreenSharing == y.ScreenSharing &&
 		x.InputDevice == y.InputDevice && x.OutputDevice == y.OutputDevice &&
 		x.EchoCancellation == y.EchoCancellation && x.NoiseSuppression == y.NoiseSuppression &&
 		maps.Equal(x.Speaking, y.Speaking) && slices.Equal(x.Streams, y.Streams) &&

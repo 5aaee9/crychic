@@ -89,11 +89,13 @@ type CallSession struct {
 	maxDelay time.Duration
 	now      func() time.Time
 
-	mu        sync.Mutex
-	announced bool
-	delayID   id.DelayID
-	delegated bool
-	joinedAt  time.Time
+	mu            sync.Mutex
+	announced     bool
+	video         bool
+	intentPending bool
+	delayID       id.DelayID
+	delegated     bool
+	joinedAt      time.Time
 	// superseded are this device's earlier member IDs in the slot, left behind by a crash.
 	superseded []string
 	// pendingToken is the token fetched while choosing a borrowed SFU, used by the first connect.
@@ -112,8 +114,30 @@ const (
 )
 
 func (c *CallSession) joinContent() rtcwire.Membership {
-	return rtcwire.Join(c.slot.id, c.MemberID, c.DeviceID, c.SFU.URL, c.SFU.ServerName, c.FullMesh)
+	m := rtcwire.Join(c.slot.id, c.MemberID, c.DeviceID, c.SFU.URL, c.SFU.ServerName, c.FullMesh)
+	if c.video {
+		m.Application.Intent = rtcwire.IntentVideo
+	}
+	return m
 }
+
+// SetVideoIntent updates the existing sticky membership without rearming its delayed leave.
+func (c *CallSession) SetVideoIntent(ctx context.Context, on bool) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.stop == nil || c.video == on {
+		return nil
+	}
+	c.video = on
+	c.intentPending = true
+	if err := c.sig.sendMember(ctx, c.RoomID, c.joinContent()); err != nil {
+		return err
+	}
+	c.intentPending = false
+	c.joinedAt = c.now()
+	return nil
+}
+
 func (c *CallSession) leaveContent(code string) rtcwire.Membership {
 	return rtcwire.Leave(c.slot.id, c.MemberID, code)
 }
@@ -210,8 +234,9 @@ func (c *CallSession) tickLocked(ctx context.Context) {
 		}
 	}
 	c.leaveSupersededLocked(ctx)
-	if c.now().Sub(c.joinedAt) >= callMemberSticky-callMemberRenewEarly {
+	if c.intentPending || c.now().Sub(c.joinedAt) >= callMemberSticky-callMemberRenewEarly {
 		if c.sig.sendMember(ctx, c.RoomID, c.joinContent()) == nil {
+			c.intentPending = false
 			c.joinedAt = c.now()
 		}
 	}
