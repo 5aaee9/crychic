@@ -37,6 +37,7 @@ var (
 
 // allowedNamespaces are vendor namespaces that may appear anywhere.
 var allowedNamespaces = map[string]string{
+	"com.apple.":   "macOS file attributes, not Matrix",
 	"moe.crychic.": "Crychic's own local markers, never sent to other clients",
 	"org.gnome.":   "GSettings schemas, not Matrix",
 	"org.gtk.":     "GSettings schemas, not Matrix",

@@ -180,20 +180,28 @@ func (a *App) clearFinishedDownloads() {
 	a.bumpDownloads()
 }
 
-// openDownload hands a saved file another app can only show to that app. It
-// leaves the type to the system, since the sender declared the attachment's
-// MIME and could name a viewer for an unsafe file.
+// Leave the type to the system rather than trust the sender's MIME type.
 func (a *App) openDownload(cx *core.Scope, it downloadItem) {
 	if it.Status != downloadDone || it.Path == "" || !it.Openable {
 		return
 	}
-	cx.OpenFile(core.SharedFile{Path: it.Path}, func(opened bool, err error) {
-		if err != nil {
-			a.showErrorToast(err, locales.DlOpenFailed(cx, formatMatrixError(locales.For(cx), err)))
-		} else if !opened {
-			a.showToast(locales.DlNoAppAvailable(cx))
-		}
-	})
+	// Save As may have replaced the file since the download finished.
+	go func() {
+		openable := safeToOpen(it.Path)
+		cx.Post(func() {
+			if !openable {
+				a.revealSavedFile(cx, it.Path)
+				return
+			}
+			cx.OpenFile(core.SharedFile{Path: it.Path}, func(opened bool, err error) {
+				if err != nil {
+					a.showErrorToast(err, locales.DlOpenFailed(cx, formatMatrixError(locales.For(cx), err)))
+				} else if !opened {
+					a.showToast(locales.DlNoAppAvailable(cx))
+				}
+			})
+		})
+	}()
 }
 
 func (a *App) revealSavedFile(cx *core.Scope, path string) {

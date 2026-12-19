@@ -14,7 +14,9 @@ import (
 	"mime"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -245,7 +247,11 @@ func writeAttachment(dst string, r io.Reader, replace bool) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	n, err := io.Copy(out, r)
+	// Mark the empty file before any untrusted bytes become visible.
+	var n int64
+	if err = markDownloadedFile(out); err == nil {
+		n, err = io.Copy(out, r)
+	}
 	if closeErr := out.Close(); err == nil {
 		err = closeErr
 	}
@@ -560,15 +566,22 @@ func SanitizeFilename(name string) string {
 		if unicode.Is(unicode.Cf, r) || unicode.IsControl(r) {
 			return -1
 		}
+		if runtime.GOOS == "windows" && strings.ContainsRune(`<>:"|?*`, r) {
+			return '_'
+		}
 		return r
 	}, name)
 	name = strings.TrimSpace(name)
 	// Strip any path separators or traversal components.
 	name = strings.ReplaceAll(name, "\\", "/")
-	name = filepath.Base(name)
+	name = path.Base(name)
 	name = strings.Trim(name, ". ")
 	if name == "" || name == "." || name == "/" {
 		return "attachment"
+	}
+	if !filepath.IsLocal(name) {
+		// Windows also rejects reserved device names, even with extensions.
+		return "_" + name
 	}
 	return name
 }
