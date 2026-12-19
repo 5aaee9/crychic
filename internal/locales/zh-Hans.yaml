@@ -850,8 +850,8 @@ settingsAboutAckDevs: "主要开发者：{dev1}、{dev2}。"
 settingsAboutAckUI: "Crychic 使用 {nsgo} 作为界面框架。我们与上游紧密合作，力求提供出色的使用体验，衷心感谢维护者 {oneo} 和 {houko} 及时审查并合并了大量拉取请求。"
 settingsAboutAckMatrix: "此外，Matrix 状态管理基于 {gomuks}，并借助 {mautrix} 补足其尚未实现的部分 Matrix 规范。"
 settingsAboutAckInspiration: "在开发过程中，借鉴了 {telegram}、{sable}、{fractal} 和 {element} 的诸多交互设计，让应用对用户更加友好。"
-settingsAboutAckInternalTester: "感谢内部测试成员 {user} 的支持和建议，希望你能找到心目中最好的 Matrix 体验！"
-settingsAboutAckUser: "感谢用户 {user} 的支持，希望你能找到心目中最好的 Matrix 体验！"
+settingsAboutAckInternalTester: "感谢我们的内部测试用户 {user} 的支持与建议，希望你能找到心目中最好的 Matrix 体验！"
+settingsAboutAckUser: "感谢我们的用户 {user} 的支持，希望你能找到心目中最好的 Matrix 体验！"
 settingsAboutAckThanks: "感谢各位的支持与贡献！"
 settingsDevGroupTools: 开发者工具
 settingsDevReset: 重置开发者设置
