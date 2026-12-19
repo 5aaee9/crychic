@@ -6,6 +6,7 @@ package ui
 import (
 	"context"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -160,6 +161,11 @@ func TestUserDetailsPropertiesRow(t *testing.T) {
 	waitUntil(t, app, "user properties shown", func() bool {
 		return len(app.Query("text:User Properties")) == 1 && slices.Contains(app.Texts(), source)
 	})
+	if dialogs := app.Query("role:dialog User Properties"); len(dialogs) == 0 {
+		t.Fatal("user properties dialog missing")
+	} else if h := dialogs[len(dialogs)-1].Bounds().Size.Height; h >= 400 {
+		t.Fatalf("user properties dialog height = %.1fpt, want collapsed to content", h)
+	}
 	if a.userPropsID.Get() != "@alice:example.org" || a.userDetailsID.Get() != "" {
 		t.Fatalf("properties=%q details=%q, want properties open and details replaced", a.userPropsID.Get(), a.userDetailsID.Get())
 	}
@@ -168,6 +174,25 @@ func TestUserDetailsPropertiesRow(t *testing.T) {
 	app.Advance(0)
 	if a.userPropsID.Get() != "" || a.userDetailsID.Get() != "" {
 		t.Fatalf("escape: properties=%q details=%q, want both closed", a.userPropsID.Get(), a.userDetailsID.Get())
+	}
+}
+
+func TestUserPropertiesDialogHeightCaps(t *testing.T) {
+	a, app := newUserPropertiesTestApp(t)
+	app.Resize(900, 900)
+	source := "{\n" + strings.Repeat("  \"key\": \"value\",\n", 100) + "  \"last\": true\n}"
+	a.getUserPropertiesFn = func(context.Context, id.UserID) (string, error) { return source, nil }
+	a.openUserProperties("@alice:example.org")
+	app.Advance(0)
+	waitUntil(t, app, "user properties shown", func() bool {
+		return len(app.Query("text:User Properties")) == 1 && slices.Contains(app.Texts(), source)
+	})
+	dialogs := app.Query("role:dialog User Properties")
+	if len(dialogs) == 0 {
+		t.Fatal("user properties dialog missing")
+	}
+	if h := dialogs[len(dialogs)-1].Bounds().Size.Height; h > 560.5 {
+		t.Fatalf("user properties dialog height = %.1fpt, want at most 560pt", h)
 	}
 }
 

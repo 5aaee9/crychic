@@ -57,7 +57,7 @@ func (a *App) userPropertiesDialog(cx *core.Scope) core.Node {
 		},
 		TitleFunc: func() string { return locales.ModalUserPropsTitle(cx) },
 		Width:     580,
-		Height:    560,
+		MaxHeight: 560,
 		Body: []core.Node{
 			core.Scroll{
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},

@@ -339,6 +339,7 @@ type adwPopupSpec struct {
 	LabelFunc     func() string
 	Width         core.Points
 	Height        core.Points
+	MaxHeight     core.Points
 	SizeFunc      func(win core.Size) (core.Points, core.Points)
 	FullScreen    func() bool
 	Immersive     bool
@@ -538,6 +539,9 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 			win := cx.Env().Window()
 			maxW := max(core.Points(240), win.Width-48)
 			maxH := max(core.Points(200), win.Height-48)
+			if spec.MaxHeight > 0 && spec.MaxHeight < maxH {
+				maxH = spec.MaxHeight
+			}
 			w, h := spec.Width, spec.Height
 			if spec.SizeFunc != nil {
 				w, h = spec.SizeFunc(win)
