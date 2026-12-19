@@ -21,6 +21,7 @@ import (
 	"maunium.net/go/mautrix/id"
 	"maunium.net/go/mautrix/oauth"
 
+	"crychic/internal/hicli"
 	"crychic/internal/hicli/jsoncmd"
 )
 
@@ -109,6 +110,27 @@ func (s *Service) finishLogin() {
 	}
 }
 
+var ErrInsecureHomeserver = hicli.ErrInsecureHomeserver
+
+func NeedsHTTPConfirmation(raw string) bool {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	return err == nil && u.Scheme == "http" && !strings.EqualFold(u.Hostname(), "localhost") && !net.ParseIP(u.Hostname()).IsLoopback()
+}
+
+func resolveHomeserver(ctx context.Context, server string) (string, error) {
+	if IsWebURL(server) {
+		return strings.TrimRight(server, "/"), nil
+	}
+	wk, err := hicli.DiscoverClientAPI(ctx, server)
+	if errors.Is(err, ErrInsecureHomeserver) {
+		return "", ErrInsecureHomeserver
+	}
+	if err == nil && wk != nil && wk.Homeserver.BaseURL != "" {
+		return strings.TrimRight(wk.Homeserver.BaseURL, "/"), nil
+	}
+	return "https://" + strings.TrimRight(server, "/"), nil
+}
+
 // DiscoverAndGetFlows resolves a homeserver domain, URL, or Matrix ID (@user:server)
 // and queries the server for supported login flows (OAuth 2.0, SSO, Password).
 func (s *Service) DiscoverAndGetFlows(ctx context.Context, raw string) (*LoginInfo, error) {
@@ -121,7 +143,7 @@ func (s *Service) DiscoverAndGetFlows(ctx context.Context, raw string) (*LoginIn
 	serverName := input
 
 	// Support full Matrix IDs like @alice:matrix.org or alice:matrix.org
-	if !strings.HasPrefix(input, "http://") && !strings.HasPrefix(input, "https://") {
+	if !IsWebURL(input) {
 		if strings.HasPrefix(input, "@") {
 			local, domain, err := id.UserID(input).Parse()
 			if err == nil && domain != "" {
@@ -138,18 +160,16 @@ func (s *Service) DiscoverAndGetFlows(ctx context.Context, raw string) (*LoginIn
 		}
 	}
 
-	baseURL := serverName
-	if !strings.HasPrefix(baseURL, "http://") && !strings.HasPrefix(baseURL, "https://") {
-		if wk, err := mautrix.DiscoverClientAPI(ctx, serverName); err == nil && wk != nil && wk.Homeserver.BaseURL != "" {
-			baseURL = strings.TrimRight(wk.Homeserver.BaseURL, "/")
-		} else {
-			baseURL = "https://" + strings.TrimRight(serverName, "/")
-		}
-	} else {
-		baseURL = strings.TrimRight(baseURL, "/")
-		if u, err := url.Parse(baseURL); err == nil && u.Host != "" {
-			serverName = u.Host
-		}
+	if serverName != input && IsWebURL(serverName) {
+		return nil, ErrInsecureHomeserver
+	}
+	baseURL, err := resolveHomeserver(ctx, serverName)
+	if err != nil {
+		return nil, err
+	}
+	if IsWebURL(input) {
+		u, _ := url.Parse(input)
+		serverName = u.Host
 	}
 
 	resp, err := s.client.API.GetLoginFlows(ctx, &jsoncmd.GetLoginFlowsParams{

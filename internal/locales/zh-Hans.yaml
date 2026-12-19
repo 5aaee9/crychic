@@ -288,6 +288,10 @@ loginPresetMatrixOrg: 主要公共 Matrix 主服务器
 loginPresetMozilla: 由 Mozilla 运营的主服务器
 loginPresetCatgirlCloud: 注重隐私的公共主服务器
 loginPresetUnredactedOrg: 非营利隐私主服务器
+loginErrInsecureHomeserver: 服务器提供的地址不安全。请输入 HTTPS 地址。
+loginHTTPTitle: 连接未加密
+loginHTTPWarning: 同一网络中的其他人可能读取你的密码或接管你的账户。
+loginHTTPConnect: 仍然连接
 loginErrEnterHomeserver: 请输入主服务器地址。
 loginSignedIn: 已登录
 loginDeviceCodeExpired: 验证码已过期，请重试。

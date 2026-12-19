@@ -674,7 +674,7 @@ func (h *JSONAPI) DiscoverHomeserver(ctx context.Context, params *jsoncmd.Discov
 	if err != nil {
 		return nil, err
 	}
-	return mautrix.DiscoverClientAPI(ctx, homeserver)
+	return DiscoverClientAPI(ctx, homeserver)
 }
 
 func (h *JSONAPI) GetLoginFlows(ctx context.Context, params *jsoncmd.GetLoginFlowsParams) (*jsoncmd.LoginFlowsResponse, error) {

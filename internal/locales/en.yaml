@@ -400,6 +400,10 @@ loginPresetMatrixOrg: The main public Matrix homeserver
 loginPresetMozilla: Homeserver run by Mozilla
 loginPresetCatgirlCloud: Privacy-respecting public homeserver
 loginPresetUnredactedOrg: Non-profit privacy homeserver
+loginErrInsecureHomeserver: The server provided an insecure address. Enter an HTTPS address instead.
+loginHTTPTitle: Unencrypted Connection
+loginHTTPWarning: Other people on this network could read your password or take over your account.
+loginHTTPConnect: Connect Anyway
 loginErrEnterHomeserver: Enter a homeserver address.
 loginSignedIn: Signed in
 loginDeviceCodeExpired: The code expired. Try again.

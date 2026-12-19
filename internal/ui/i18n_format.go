@@ -1120,6 +1120,8 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.LoginDeviceCodeExpired()
 	case errors.Is(err, matrix.ErrDeviceCodeDenied):
 		return msgs.LoginDeviceCodeDenied()
+	case errors.Is(err, matrix.ErrInsecureHomeserver):
+		return msgs.LoginErrInsecureHomeserver()
 	case errors.Is(err, matrix.ErrAuthEnterHomeserver):
 		return msgs.LoginErrEnterHomeserver()
 	case errors.Is(err, matrix.ErrAuthBrowserUnsupported):

@@ -135,6 +135,32 @@ func advanceToLoginStep2(t *testing.T, app *nsgotest.App, preset string, waitTex
 	})
 }
 
+func TestHTTPLoginRequiresConfirmation(t *testing.T) {
+	const target = "http://hs:8008"
+	called := make(chan string, 1)
+	fake := &fakeLoginAuth{discoverFn: func(_ context.Context, raw string) (*matrix.LoginInfo, error) {
+		called <- raw
+		return &matrix.LoginInfo{HomeserverURL: raw, ServerName: "hs", SupportsPassword: true}, nil
+	}}
+	_, app := newLoginRegisterTestApp(t, fake, "en-US", 960)
+	app.Type("role:textbox", target)
+	app.Key("enter")
+	app.Advance(0)
+	requireTexts(t, app, "Unencrypted Connection")
+	app.Press("text:Cancel")
+	app.Advance(0)
+	if len(called) != 0 {
+		t.Fatal("contacted server without consent")
+	}
+	app.Press("label:Continue")
+	app.Advance(0)
+	app.Press("text:Connect Anyway")
+	waitUntil(t, app, "confirmed server discovery", func() bool { return len(called) > 0 })
+	if got := <-called; got != target {
+		t.Fatalf("discovered %q, want %q", got, target)
+	}
+}
+
 func TestLoginStep2ShowsCreateAccountOnlyWhenSupported(t *testing.T) {
 	t.Run("closed server hides Create Account", func(t *testing.T) {
 		fake := &fakeLoginAuth{

@@ -8,7 +8,9 @@ package hicli
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"time"
 
@@ -23,6 +25,38 @@ import (
 )
 
 var DefaultInitialDeviceDisplayName = "mautrix hiclient"
+
+var ErrInsecureHomeserver = errors.New("server-provided homeserver URL must use HTTPS")
+
+func checkHomeserverRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	prev := via[len(via)-1].URL
+	if req.URL.Scheme != "https" && (prev.Scheme != "http" || req.URL.Scheme != "http" || req.URL.Host != prev.Host) {
+		return ErrInsecureHomeserver
+	}
+	return nil
+}
+
+func secureHomeserverURL(raw string) (*url.URL, error) {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
+		return nil, ErrInsecureHomeserver
+	}
+	return u, nil
+}
+
+func DiscoverClientAPI(ctx context.Context, serverName string) (*mautrix.ClientWellKnown, error) {
+	client := &http.Client{Timeout: 30 * time.Second, CheckRedirect: checkHomeserverRedirect}
+	wk, err := mautrix.DiscoverClientAPIWithClient(ctx, client, serverName)
+	if err == nil && wk != nil && wk.Homeserver.BaseURL != "" {
+		if _, err = secureHomeserverURL(wk.Homeserver.BaseURL); err != nil {
+			return nil, err
+		}
+	}
+	return wk, err
+}
 
 func (h *HiClient) LoginPassword(ctx context.Context, homeserverURL, username, password string) error {
 	if err := h.ensureHomeserverURL(homeserverURL); err != nil {
@@ -142,10 +176,16 @@ func (h *HiClient) Login(ctx context.Context, req *mautrix.ReqLogin) error {
 	}
 	req.InitialDeviceDisplayName = h.InitialDeviceDisplayName
 	req.StoreCredentials = true
-	req.StoreHomeserverURL = true
+	// Validate the optional replacement before sending credentials to it.
+	req.StoreHomeserverURL = false
 	resp, err := h.Client.Login(ctx, req)
 	if err != nil {
 		return err
+	}
+	if resp.WellKnown != nil {
+		if u, err := secureHomeserverURL(resp.WellKnown.Homeserver.BaseURL); err == nil {
+			h.Client.HomeserverURL = u
+		}
 	}
 	return h.postLogin(ctx, &database.Account{
 		UserID:        resp.UserID,

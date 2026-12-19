@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 )
 
@@ -27,12 +26,9 @@ func (s *Service) Login(ctx context.Context, homeserver, username, password stri
 	if hs == "" {
 		return errors.New("homeserver URL is required")
 	}
-	if !strings.HasPrefix(hs, "http://") && !strings.HasPrefix(hs, "https://") {
-		if resp, err := mautrix.DiscoverClientAPI(ctx, hs); err == nil && resp != nil && resp.Homeserver.BaseURL != "" {
-			hs = resp.Homeserver.BaseURL
-		} else {
-			hs = "https://" + hs
-		}
+	hs, err := resolveHomeserver(ctx, hs)
+	if err != nil {
+		return err
 	}
 
 	if err := s.client.LoginPassword(ctx, hs, strings.TrimSpace(username), password); err != nil {

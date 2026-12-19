@@ -222,6 +222,7 @@ func New(rawDB, cryptoDB *dbutil.Database, log zerolog.Logger, pickleKey []byte,
 	c.Client = &mautrix.Client{
 		UserAgent: mautrix.DefaultUserAgent,
 		Client: &http.Client{
+			CheckRedirect: checkHomeserverRedirect,
 			Transport: &http.Transport{
 				DialContext: (&net.Dialer{Timeout: 10 * time.Second}).DialContext,
 				// This needs to be relatively high to allow initial syncs,
@@ -594,8 +595,9 @@ func (h *HiClient) ResetNetworkConnections() {
 		transportClone = &http.Transport{}
 	}
 	h.Client.Client = &http.Client{
-		Transport: transportClone,
-		Timeout:   oldClient.Timeout,
+		Transport:     transportClone,
+		Timeout:       oldClient.Timeout,
+		CheckRedirect: oldClient.CheckRedirect,
 	}
 	netfault.WrapClient(h.Client.Client)
 	oldClient.CloseIdleConnections()

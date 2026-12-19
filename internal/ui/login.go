@@ -32,6 +32,19 @@ var commonHomeservers = []presetHomeserver{
 	{Domain: "unredacted.org", Description: locales.LoginPresetUnredactedOrg},
 }
 
+func (a *App) httpLoginWarning(cx *core.Scope, target string, cancel, connect func()) core.Node {
+	return core.View{
+		Style: core.Style{Gap: 12},
+		Children: []core.Node{
+			a.adwStatusPageFunc(cx, lucide.LockOpen, func() string { return locales.LoginHTTPTitle(cx) }, func() string {
+				return target + "\n\n" + locales.LoginHTTPWarning(cx)
+			}),
+			a.adwPillButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, cancel),
+			a.adwPillButton(cx, func() string { return locales.LoginHTTPConnect(cx) }, adwButtonDestructive, connect),
+		},
+	}
+}
+
 func (a *App) loginView(cx *core.Scope) core.Node {
 	customServer := core.NewSignal(cx, "")
 	loginInfo := core.NewSignal[*matrix.LoginInfo](cx, nil)
@@ -66,7 +79,8 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 	}
 	cx.Cleanup(cancelLoginWait)
 
-	checkServer := func(slotKey, target string) {
+	pendingHTTP := core.NewSignal(cx, "")
+	discover := func(slotKey, target string) {
 		svc := a.loginAuthService()
 		if busy.Get() || svc == nil {
 			return
@@ -101,6 +115,16 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 				errMsg.Set("")
 			})
 		}()
+	}
+
+	checkServer := func(slotKey, target string) {
+		target = strings.TrimSpace(target)
+		if !busy.Get() && matrix.NeedsHTTPConfirmation(target) {
+			errMsg.Set("")
+			pendingHTTP.Set(target)
+			return
+		}
+		discover(slotKey, target)
 	}
 
 	// loginAttempt identifies the current browser or device login, so results
@@ -564,7 +588,7 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 												},
 											))
 
-											return core.View{
+											picker := core.View{
 												Style: core.Style{Gap: 20},
 												Children: []core.Node{
 													core.View{
@@ -650,6 +674,17 @@ func (a *App) loginView(cx *core.Scope) core.Node {
 													},
 													a.adwBoxedList(cx, rows...),
 												},
+											}
+											return core.Show{
+												When: func() bool { return pendingHTTP.Get() != "" },
+												Then: func(cx *core.Scope) core.Node {
+													return a.httpLoginWarning(cx, pendingHTTP.Get(), func() { pendingHTTP.Set("") }, func() {
+														target := pendingHTTP.Get()
+														pendingHTTP.Set("")
+														discover("__custom__", target)
+													})
+												},
+												Else: func(*core.Scope) core.Node { return picker },
 											}
 										},
 										// Step 2: Authentication methods detected from the server

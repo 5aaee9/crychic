@@ -6,6 +6,7 @@ package hicli
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -41,6 +42,37 @@ func newUnauthenticatedTestClient(t *testing.T) *HiClient {
 		t.Fatal(err)
 	}
 	return client
+}
+
+func TestHomeserverRedirectRejectsDowngrade(t *testing.T) {
+	plain := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("followed insecure redirect")
+	}))
+	defer plain.Close()
+	secure := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, plain.URL, http.StatusTemporaryRedirect)
+	}))
+	defer secure.Close()
+	client := newUnauthenticatedTestClient(t).Client.Client
+	client.Transport = secure.Client().Transport
+	resp, err := client.Post(secure.URL, "application/json", strings.NewReader("{}"))
+	if resp != nil {
+		resp.Body.Close()
+	}
+	if !errors.Is(err, ErrInsecureHomeserver) {
+		t.Fatalf("expected downgrade rejection, got %v", err)
+	}
+}
+
+func TestServerProvidedHomeserverURL(t *testing.T) {
+	for _, raw := range []string{"http://hs:8008", "http://localhost", "https:///missing", "//host"} {
+		if _, err := secureHomeserverURL(raw); err == nil {
+			t.Errorf("accepted %q", raw)
+		}
+	}
+	if _, err := secureHomeserverURL("https://example.org/matrix"); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestCompleteRegisterResolvesMissingDeviceID(t *testing.T) {
