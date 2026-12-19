@@ -66,7 +66,9 @@ jobs:
                   NSGO_UPDATES_KEY: ${{ secrets.NSGO_UPDATES_KEY }}
                   RELEASES: ${{ github.server_url }}/${{ github.repository }}/releases
               run: |
-                  nix run .#sign-updates -- release-files notes.md "$RELEASES/tag/$TAG"
+                  page="$RELEASES/tag/$TAG"
+                  echo "[View release notes]($page)" > update-notes.md
+                  nix run .#sign-updates -- release-files update-notes.md "$page"
                   (cd release-files && sha256sum -- * > SHA256SUMS)
                   channel=$(nix eval --raw .#crychic-unwrapped.versionInfo.channel)
                   feed=${channel:-release}
