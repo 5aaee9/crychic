@@ -4,7 +4,6 @@
 package config
 
 import (
-	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -14,11 +13,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 )
-
-var savePrefsMu sync.Mutex
 
 // ThemeMode is kept for migrating legacy preferences.json files.
 type ThemeMode string
@@ -496,15 +492,17 @@ func EnsureDirs(d Dirs) error {
 	return nil
 }
 
-// LoadPreferences reads preferences from disk, falling back to defaults.
-func LoadPreferences(dir string) Preferences {
+func readLegacyPreferences(dir string) (Preferences, error) {
 	prefs := DefaultPreferences()
 	raw, err := os.ReadFile(filepath.Join(dir, prefsFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return prefs, nil
+	}
 	if err != nil {
-		return prefs
+		return prefs, err
 	}
 	if err := json.Unmarshal(raw, &prefs); err != nil {
-		return DefaultPreferences()
+		return Preferences{}, err
 	}
 	var legacy struct {
 		ShowProperties        *bool `json:"show_properties"`
@@ -521,13 +519,20 @@ func LoadPreferences(dir string) Preferences {
 			prefs.Appearance = AppearanceDark
 		}
 	}
+	if prefs.ColorScheme != "" {
+		migrateColorScheme(&prefs)
+	}
+	normalizePreferences(&prefs)
+	return prefs, nil
+}
+
+// normalizePreferences brings each field into its allowed range, and applies
+// the rules between fields.
+func normalizePreferences(prefs *Preferences) {
 	switch prefs.Appearance {
 	case AppearanceSystem, AppearanceLight, AppearanceDark:
 	default:
 		prefs.Appearance = AppearanceSystem
-	}
-	if prefs.ColorScheme != "" {
-		migrateColorScheme(&prefs)
 	}
 	switch prefs.Contrast {
 	case ContrastStandard, ContrastSoft, ContrastHard:
@@ -537,7 +542,9 @@ func LoadPreferences(dir string) Preferences {
 	switch prefs.Accent {
 	case AccentDefault, AccentBlue, AccentLavender, AccentMauve, AccentPink, AccentRed, AccentPeach, AccentYellow, AccentGreen, AccentTeal, AccentSystem:
 	default:
-		if _, ok := prefs.Accent.Custom(); !ok {
+		if rgb, ok := prefs.Accent.Custom(); ok {
+			prefs.Accent = CustomAccent(rgb)
+		} else {
 			prefs.Accent = AccentDefault
 		}
 	}
@@ -590,7 +597,6 @@ func LoadPreferences(dir string) Preferences {
 		prefs.RightSidebarWidth = 318
 	}
 	prefs.PresenceMode, prefs.AutoAwayMinutes = normalizePresence(prefs.PresenceMode, prefs.AutoAwayMinutes)
-	return prefs
 }
 
 func normalizePresence(mode PresenceMode, minutes int) (PresenceMode, int) {
@@ -603,36 +609,6 @@ func normalizePresence(mode PresenceMode, minutes int) (PresenceMode, int) {
 		minutes = 5
 	}
 	return mode, minutes
-}
-
-// SavePreferences writes preferences atomically to disk.
-func SavePreferences(dir string, prefs Preferences) error {
-	if err := prefs.Proxy.Validate(); err != nil {
-		return err
-	}
-	if dir == "" {
-		return nil
-	}
-	if err := prefs.Translation.Validate(); err != nil {
-		return err
-	}
-	savePrefsMu.Lock()
-	defer savePrefsMu.Unlock()
-
-	raw, err := json.Marshal(prefs, jsontext.WithIndent("  "), json.Deterministic(true))
-	if err != nil {
-		return err
-	}
-	target := filepath.Join(dir, prefsFile)
-	tmp := target + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, target); err != nil {
-		_ = os.Remove(tmp)
-		return errors.Join(err)
-	}
-	return nil
 }
 
 // MediaCacheUnlimited is the MediaCacheMB that lifts the disk media cache

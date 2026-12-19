@@ -97,7 +97,7 @@ func TestRoomOfNotification(t *testing.T) {
 
 func TestNotificationPrefsMirrorExternalStoreUpdates(t *testing.T) {
 	st := state.NewStore()
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(800, 600))
 	app.Advance(0)
 
@@ -120,7 +120,7 @@ func TestNotificationsSettingsSurviveSync(t *testing.T) {
 		s.Account.SyncStatus = "ok"
 	})
 	prefs := config.DefaultPreferences()
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), st)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700))
 	app.NotificationPermission = core.NotificationsUnavailable
 
@@ -381,7 +381,7 @@ func TestRoomDetailsNotifyTogglesUpdateImmediately(t *testing.T) {
 		s.Account.SyncStatus = "ok"
 		s.Rooms[room] = &state.Room{ID: room, Name: "General", NotifyLevel: state.RoomNotifyDefault}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 
 	release := make(chan error)
 	var calledLevel state.RoomNotifyLevel
@@ -529,7 +529,7 @@ func TestUnreadBadgeFollowsPushRuleCounts(t *testing.T) {
 			if tt.override != config.RoomNotifyFollow {
 				prefs.Notifications.Rooms = map[string]config.RoomNotifyOverride{string(room): tt.override}
 			}
-			a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), state.NewStore())
+			a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), state.NewStore())
 			nsgotest.Start(t, a.Root, nsgotest.Size(800, 600)).Advance(0)
 			r := state.Room{ID: room, NotifyLevel: tt.level, UnreadMessages: 3, UnreadNotifs: tt.notifs, UnreadHighlights: tt.hls}
 			if got := a.unreadBadge(r); got != tt.want {

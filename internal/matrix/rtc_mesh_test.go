@@ -54,7 +54,7 @@ func runBeginCallMeshFixture(t *testing.T, f beginCallMeshFixture) (*CallSession
 	defer srv.Close()
 
 	s := newHicliTestService(t, http.NotFoundHandler())
-	s.prefs = config.NewAccountPrefsStore("", config.AccountPreferences{DirectCalls: f.prefs})
+	s.prefs = config.NewAccountPrefsStore(nil, "", config.AccountPreferences{DirectCalls: f.prefs})
 	hsURL, _ := url.Parse(srv.URL)
 	s.client.Client.Client = srv.Client()
 	s.client.Client.HomeserverURL = hsURL

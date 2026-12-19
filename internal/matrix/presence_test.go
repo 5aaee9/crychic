@@ -22,6 +22,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/config/configtest"
 	"crychic/internal/msc"
 	"crychic/internal/state"
 )
@@ -99,7 +100,7 @@ func TestSetAccountPrefsStoreSeedsInitialSyncPresence(t *testing.T) {
 	s := &Service{client: &hicli.HiClient{Client: cli}}
 	prefs := config.DefaultAccountPreferences()
 	prefs.PresenceMode = config.PresenceAway
-	ps := config.NewAccountPrefsStore(t.TempDir(), prefs)
+	ps := configtest.AccountPrefsStore(t, t.TempDir(), "acc", prefs)
 
 	s.SetAccountPrefsStore(ps)
 	if cli.SyncPresence != event.PresenceUnavailable {
@@ -128,7 +129,7 @@ func newPresenceTestService(t *testing.T, serverURL string, self id.UserID, mode
 	}
 	prefs := config.DefaultAccountPreferences()
 	prefs.PresenceMode = mode
-	prefsStore := config.NewAccountPrefsStore(t.TempDir(), prefs)
+	prefsStore := configtest.AccountPrefsStore(t, t.TempDir(), "acc", prefs)
 	st := state.NewStore()
 	st.Account.UserID = self
 	s := &Service{

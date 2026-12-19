@@ -36,7 +36,7 @@ func TestRoomDetailsNameAndTopicSaveInPlaceWithoutFooterButton(t *testing.T) {
 		}
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	var mu sync.Mutex
 	var savedNames []string
 	var savedTopics []string
@@ -170,7 +170,7 @@ func TestOneToOneDMHidesRoomEditWhileGroupDMAllowsIt(t *testing.T) {
 		}
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.roomSettingsHooks = &roomSettingsTestHooks{
 		caps: func(id.RoomID) matrix.RoomSettingsCaps {
 			return matrix.RoomSettingsCaps{
@@ -237,7 +237,7 @@ func TestRoomDetailsGuestAccessToggle(t *testing.T) {
 		s.Rooms[room] = &state.Room{ID: room, Name: "Lobby", Abbr: "L"}
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	var mu sync.Mutex
 	var saved []event.GuestAccess
 	a.roomSettingsHooks = &roomSettingsTestHooks{
@@ -315,7 +315,7 @@ func TestRoomDetailsRichTopicMSC3765(t *testing.T) {
 		}
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(room)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700))
 	app.Advance(0)
@@ -351,7 +351,7 @@ func TestRoomSettingsMultilineTopicEditAndClear(t *testing.T) {
 		s.Rooms[room] = &state.Room{ID: room, Name: "Lounge", Abbr: "L", Topic: "Line 1"}
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	var mu sync.Mutex
 	var savedTopics []string
 	a.roomSettingsHooks = &roomSettingsTestHooks{
@@ -421,7 +421,7 @@ func TestPrivateMessageHeaderOpensUserCardWithManageRoomEntry(t *testing.T) {
 		s.Rooms[groupDM] = &state.Room{ID: groupDM, Name: "Bob & Carol", Abbr: "B", DMUserID: bob, MemberCount: 3}
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(dm)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700))
 	app.Advance(0)

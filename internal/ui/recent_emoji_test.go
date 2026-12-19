@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"crychic/internal/config"
+	"crychic/internal/config/configtest"
 	"crychic/internal/state"
 )
 
@@ -34,7 +35,7 @@ func TestEmojisInText(t *testing.T) {
 func TestQuickReactionKeysMergesSyncedRecentEmoji(t *testing.T) {
 	a := &App{
 		store:      state.NewStore(),
-		prefsStore: config.NewPrefsStore(t.TempDir(), config.Preferences{RecentReactions: []string{"mxc://example.org/cat", "🚀"}}),
+		prefsStore: configtest.PrefsStore(t, t.TempDir(), config.Preferences{RecentReactions: []string{"mxc://example.org/cat", "🚀"}}),
 	}
 	a.store.WithLock(func(st *state.Store) {
 		st.Account.RecentEmoji = []string{"🦀", "x-future", "🚀", "🍕"}

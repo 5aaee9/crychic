@@ -4,18 +4,17 @@
 package config
 
 import (
+	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
-	"sync"
 )
 
 const accountPrefsFile = "preferences.json"
-
-var saveAccountPrefsMu sync.Mutex
 
 // DirectCallPolicy chooses which rooms may use peer-to-peer call media.
 // The zero value allows peer-to-peer calls only in direct chats.
@@ -233,93 +232,63 @@ func ExtractAccountPreferences(legacy Preferences) AccountPreferences {
 	return p
 }
 
-func LoadAccountPreferences(dir string) AccountPreferences {
-	p := DefaultAccountPreferences()
-	if dir == "" {
-		return p
-	}
-	raw, err := os.ReadFile(filepath.Join(dir, accountPrefsFile))
-	if err != nil || json.Unmarshal(raw, &p) != nil {
-		return DefaultAccountPreferences()
-	}
-	p.normalizeLoaded()
-	return p
-}
-
-func SaveAccountPreferences(dir string, prefs AccountPreferences) error {
-	if dir == "" {
-		return nil
-	}
-	saveAccountPrefsMu.Lock()
-	defer saveAccountPrefsMu.Unlock()
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	raw, err := json.Marshal(prefs, jsontext.WithIndent("  "), json.Deterministic(true))
-	if err != nil {
-		return err
-	}
-	target := filepath.Join(dir, accountPrefsFile)
-	tmp := target + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, target); err != nil {
-		_ = os.Remove(tmp)
-		return err
-	}
-	return nil
-}
-
-func LoadOrMigrateAccountPreferences(dir string, legacy Preferences) (AccountPreferences, bool, error) {
-	if dir == "" {
-		return ExtractAccountPreferences(legacy), false, nil
-	}
-	if _, err := os.Stat(filepath.Join(dir, accountPrefsFile)); err == nil {
-		return LoadAccountPreferences(dir), false, nil
-	} else if !os.IsNotExist(err) {
-		return AccountPreferences{}, false, err
-	}
-	p := ExtractAccountPreferences(legacy)
-	if err := SaveAccountPreferences(dir, p); err != nil {
-		return AccountPreferences{}, false, err
-	}
-	return p, true, nil
-}
-
-// AccountPrefsStore owns live AccountPreferences with thread-safe reads, sequenced atomic
-// persistence, and change subscriptions.
+// AccountPrefsStore owns one account's live AccountPreferences: thread-safe
+// reads, saving to the settings database, settings.json overrides, and change
+// subscriptions.
 type AccountPrefsStore struct {
-	dir string
-
-	mu      sync.RWMutex
-	prefs   AccountPreferences
-	seq     uint64
-	nextSub uint64
-	subs    map[uint64]func(AccountPreferences)
-	onErr   func(error)
-
-	writeMu sync.Mutex
-	written uint64
+	*layeredStore[AccountPreferences]
 }
 
-// NewAccountPrefsStore initializes a preference store backed by preferences.json in dir.
-func NewAccountPrefsStore(dir string, initial AccountPreferences) *AccountPrefsStore {
-	return &AccountPrefsStore{
-		dir:   dir,
-		prefs: initial.Clone(),
-		subs:  make(map[uint64]func(AccountPreferences)),
+// NewAccountPrefsStore holds initial for the account scope in db, writing
+// changes there; with a nil db, changes stay in memory.
+func NewAccountPrefsStore(db *SettingsDB, scope string, initial AccountPreferences) *AccountPrefsStore {
+	return &AccountPrefsStore{newLayeredStore(db, scope, accountSetting, DefaultAccountPreferences, AccountPreferences.Clone, initial)}
+}
+
+// OpenAccountPrefsStore loads the settings of the account accountID from db.
+// The first time, it moves them there from legacy: the account's older
+// preferences file, or a single-account install's device preferences.
+// warn receives saved values that no longer fit their setting.
+func OpenAccountPrefsStore(ctx context.Context, db *SettingsDB, accountID string, legacy func() (AccountPreferences, error), warn func(error)) (*AccountPrefsStore, error) {
+	if accountID == GlobalScope {
+		return nil, errors.New("an account needs an ID")
 	}
+	s := NewAccountPrefsStore(db, accountID, DefaultAccountPreferences())
+	var imported bool
+	var err error
+	if db != nil {
+		imported, err = db.Imported(ctx, accountID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if !imported {
+		p := DefaultAccountPreferences()
+		if legacy != nil {
+			p, err = legacy()
+			if err != nil {
+				return nil, err
+			}
+		}
+		if db == nil {
+			return NewAccountPrefsStore(nil, accountID, p), nil
+		}
+		rows := s.rowsOf(&p)
+		if err := db.Import(ctx, accountID, validRows(accountSetting, rows, warn)); err != nil {
+			return nil, err
+		}
+	}
+	s.setErrorHandler(warn)
+	err = s.load(ctx)
+	s.setErrorHandler(nil)
+	return s, err
 }
 
-// SetErrorHandler registers a callback invoked when background persistence fails.
+// SetErrorHandler registers a callback invoked when saving fails.
 func (s *AccountPrefsStore) SetErrorHandler(fn func(error)) {
-	if s == nil {
-		return
+	if s != nil {
+		s.setErrorHandler(fn)
 	}
-	s.mu.Lock()
-	s.onErr = fn
-	s.mu.Unlock()
 }
 
 // Get returns a deep copy of the current preferences.
@@ -327,60 +296,32 @@ func (s *AccountPrefsStore) Get() AccountPreferences {
 	if s == nil {
 		return DefaultAccountPreferences()
 	}
-	s.mu.RLock()
-	snap := s.prefs.Clone()
-	s.mu.RUnlock()
-	return snap
+	return s.get()
 }
 
-// Update mutates preferences in memory and notifies subscribers without
-// scheduling a disk write.
+// Update changes preferences in memory and notifies subscribers; the change
+// is saved with the next Save or Flush.
 func (s *AccountPrefsStore) Update(fn func(*AccountPreferences)) AccountPreferences {
 	if s == nil {
 		return DefaultAccountPreferences()
 	}
-	s.mu.Lock()
-	if fn != nil {
-		fn(&s.prefs)
-	}
-	snap := s.prefs.Clone()
-	subs := s.snapshotSubsLocked()
-	s.mu.Unlock()
-	notifyAccountSubs(subs, snap)
-	return snap
+	return s.update(fn)
 }
 
-// Save mutates preferences, schedules a sequenced atomic write to disk, and
-// notifies subscribers.
+// Save changes preferences, saves the change in the background, and notifies
+// subscribers.
 func (s *AccountPrefsStore) Save(fn func(*AccountPreferences)) AccountPreferences {
 	if s == nil {
 		return DefaultAccountPreferences()
 	}
-	s.mu.Lock()
-	if fn != nil {
-		fn(&s.prefs)
-	}
-	s.seq++
-	seq := s.seq
-	snap := s.prefs.Clone()
-	subs := s.snapshotSubsLocked()
-	s.mu.Unlock()
-	go s.write(seq, snap.Clone())
-	notifyAccountSubs(subs, snap)
-	return snap
+	return s.save(fn)
 }
 
-// Flush synchronously writes the latest preferences snapshot to disk.
+// Flush saves pending changes before returning.
 func (s *AccountPrefsStore) Flush() {
-	if s == nil {
-		return
+	if s != nil {
+		s.write()
 	}
-	s.mu.Lock()
-	s.seq++
-	seq := s.seq
-	snap := s.prefs.Clone()
-	s.mu.Unlock()
-	s.write(seq, snap)
 }
 
 // Subscribe registers fn to run on preference updates and returns an
@@ -389,16 +330,7 @@ func (s *AccountPrefsStore) Subscribe(fn func(AccountPreferences)) func() {
 	if s == nil || fn == nil {
 		return func() {}
 	}
-	s.mu.Lock()
-	s.nextSub++
-	id := s.nextSub
-	s.subs[id] = fn
-	s.mu.Unlock()
-	return func() {
-		s.mu.Lock()
-		delete(s.subs, id)
-		s.mu.Unlock()
-	}
+	return s.subscribe(fn)
 }
 
 // AcceptsNotification reports whether this device announces a message in
@@ -413,58 +345,73 @@ func (s *AccountPrefsStore) AcceptsNotification(roomID string, highlight bool) b
 	return AcceptsNotification(override, highlight)
 }
 
-// SetNotificationsEnabled updates Notifications.Enabled and persists if it
+// SetNotificationsEnabled updates Notifications.Enabled and saves it if it
 // changed. It reports whether the value changed.
 func (s *AccountPrefsStore) SetNotificationsEnabled(enabled bool) bool {
-	if s == nil {
+	if s == nil || s.Get().Notifications.Enabled == enabled {
 		return false
 	}
-	s.mu.Lock()
-	if s.prefs.Notifications.Enabled == enabled {
-		s.mu.Unlock()
+	_, subs, changed := s.change(func(p *AccountPreferences) { p.Notifications.Enabled = enabled })
+	if !changed {
 		return false
 	}
-	s.prefs.Notifications.Enabled = enabled
-	s.seq++
-	seq := s.seq
-	snap := s.prefs.Clone()
-	subs := s.snapshotSubsLocked()
-	s.mu.Unlock()
-	go s.write(seq, snap)
-	notifyAccountSubs(subs, snap)
+	go s.write()
+	notify(subs, s.get(), AccountPreferences.Clone)
 	return true
 }
 
-func (s *AccountPrefsStore) write(seq uint64, snap AccountPreferences) {
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	if seq <= s.written {
-		return
+// Source reports where the setting key's value comes from.
+func (s *AccountPrefsStore) Source(key string) SettingSource {
+	if s == nil {
+		return SourceDefault
 	}
-	s.written = seq
-	if err := SaveAccountPreferences(s.dir, snap); err != nil {
-		s.mu.RLock()
-		onErr := s.onErr
-		s.mu.RUnlock()
-		if onErr != nil {
-			onErr(err)
+	return s.source(key)
+}
+
+// Value reads the setting key.
+func (s *AccountPrefsStore) Value(key string) (jsontext.Value, bool) {
+	if s == nil {
+		return nil, false
+	}
+	return s.value(key)
+}
+
+// SetOverrides replaces the values settings.json sets for this account and
+// reports whether the preferences changed.
+func (s *AccountPrefsStore) SetOverrides(values map[string]jsontext.Value) bool {
+	if s == nil {
+		return false
+	}
+	return s.setOverrides(values)
+}
+
+// LegacyAccountSource reads what older versions kept for an account: the
+// preferences.json in its config directory accountConfig, or, for the
+// account a single-account install becomes (fromDevice), the account fields
+// of the device's preferences.json in deviceConfig.
+func LegacyAccountSource(accountConfig, deviceConfig string, fromDevice bool) func() (AccountPreferences, error) {
+	return func() (AccountPreferences, error) {
+		p := DefaultAccountPreferences()
+		if accountConfig != "" {
+			raw, err := os.ReadFile(filepath.Join(accountConfig, accountPrefsFile))
+			if err == nil {
+				if err := json.Unmarshal(raw, &p); err != nil {
+					return AccountPreferences{}, err
+				}
+				p.normalizeLoaded()
+				return p, nil
+			}
+			if !errors.Is(err, os.ErrNotExist) {
+				return p, err
+			}
 		}
-	}
-}
-
-func (s *AccountPrefsStore) snapshotSubsLocked() []func(AccountPreferences) {
-	if len(s.subs) == 0 {
-		return nil
-	}
-	out := make([]func(AccountPreferences), 0, len(s.subs))
-	for _, fn := range s.subs {
-		out = append(out, fn)
-	}
-	return out
-}
-
-func notifyAccountSubs(subs []func(AccountPreferences), snap AccountPreferences) {
-	for _, fn := range subs {
-		fn(snap.Clone())
+		if fromDevice {
+			device, err := readLegacyPreferences(deviceConfig)
+			if err != nil {
+				return p, err
+			}
+			return ExtractAccountPreferences(device), nil
+		}
+		return p, nil
 	}
 }

@@ -34,7 +34,7 @@ func TestRoomMenuToggleClearsPending(t *testing.T) {
 				s.Rooms[room] = &state.Room{ID: room, Name: "Lobby", UnreadMessages: 1}
 				s.RebuildSpacesLocked()
 			})
-			a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+			a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 			called := make(chan struct{}, 1)
 			release := make(chan struct{})
 			a.roomToggleRemoteFn = func(_ context.Context, roomID id.RoomID, _ roomToggle, on bool) error {

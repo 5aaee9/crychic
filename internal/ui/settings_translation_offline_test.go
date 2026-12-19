@@ -147,7 +147,7 @@ func TestTranslationSettingsOfflineModelsInstallSearchRepairAndRemove(t *testing
 	prefs := config.DefaultPreferences()
 	prefs.Translation.Enabled = true
 	prefs.Translation.TargetLanguage = "ja"
-	app := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), loggedInStoreForI18nTest())
+	app := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), loggedInStoreForI18nTest())
 	app.SetOfflineTranslation(cat, rt)
 
 	ui := nsgotest.Start(t, app.Root, nsgotest.Size(1000, 760))
@@ -305,7 +305,7 @@ func TestTranslationSettingsOfflineModelSourceExpander(t *testing.T) {
 	prefs := config.DefaultPreferences()
 	prefs.Translation.Enabled = true
 	prefs.Translation.DefaultProvider = providers.GoogleWebID
-	app := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), loggedInStoreForI18nTest())
+	app := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), loggedInStoreForI18nTest())
 	app.SetOfflineTranslation(cat, rt)
 
 	ui := nsgotest.Start(t, app.Root, nsgotest.Size(1000, 760))
@@ -437,7 +437,7 @@ func TestTranslationSettingsOfflineTestModelPlayground(t *testing.T) {
 	prefs.Translation.Enabled = true
 	prefs.Translation.DefaultProvider = providers.OfflineID
 	prefs.Translation.TargetLanguage = "ja"
-	app := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), loggedInStoreForI18nTest())
+	app := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), loggedInStoreForI18nTest())
 	app.SetOfflineTranslation(cat, rt)
 
 	ui := nsgotest.Start(t, app.Root, nsgotest.Size(1000, 760))

@@ -6,6 +6,8 @@ package config
 import (
 	// Use v1 to generate preferences written by older releases.
 	jsonv1 "encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"os"
 	"path/filepath"
 	"testing"
@@ -14,7 +16,7 @@ import (
 
 func TestPresencePreferencesLoad(t *testing.T) {
 	dir := t.TempDir()
-	if got := LoadPreferences(dir); got.PresenceMode != PresenceAutomatic || got.AutoAwayMinutes != 5 {
+	if got := mustReadLegacy(t, dir); got.PresenceMode != PresenceAutomatic || got.AutoAwayMinutes != 5 {
 		t.Fatalf("defaults = %q, %d", got.PresenceMode, got.AutoAwayMinutes)
 	}
 	for _, tc := range []struct {
@@ -28,7 +30,7 @@ func TestPresencePreferencesLoad(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "preferences.json"), []byte(tc.raw), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		got := LoadPreferences(dir)
+		got := mustReadLegacy(t, dir)
 		if got.PresenceMode != tc.mode || got.AutoAwayMinutes != tc.minutes {
 			t.Errorf("%s: got %q, %d", tc.raw, got.PresenceMode, got.AutoAwayMinutes)
 		}
@@ -43,10 +45,10 @@ func TestLanguagePreferenceRoundTrip(t *testing.T) {
 	}
 
 	prefs.Language = "zh-Hans"
-	if err := SavePreferences(dir, prefs); err != nil {
+	if err := writeLegacyPrefs(dir, prefs); err != nil {
 		t.Fatalf("SavePreferences: %v", err)
 	}
-	loaded := LoadPreferences(dir)
+	loaded := mustReadLegacy(t, dir)
 	if loaded.Language != "zh-Hans" {
 		t.Fatalf("loaded Language = %q, want zh-Hans", loaded.Language)
 	}
@@ -56,7 +58,7 @@ func TestLanguagePreferenceRoundTrip(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "preferences.json"), raw, 0o600); err != nil {
 		t.Fatalf("write raw prefs: %v", err)
 	}
-	loaded = LoadPreferences(dir)
+	loaded = mustReadLegacy(t, dir)
 	if loaded.Language != "en" {
 		t.Fatalf("trimmed Language = %q, want en", loaded.Language)
 	}
@@ -73,7 +75,7 @@ func TestPrivacyPreferencesDefaultsAndRoundTrip(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "preferences.json"), []byte(`{"theme":"mocha"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	loaded := LoadPreferences(dir)
+	loaded := mustReadLegacy(t, dir)
 	if loaded.PrivateReadReceipts || loaded.DisableTypingNotifications || loaded.KeepIdentifiersInReports {
 		t.Fatalf("legacy load privacy = (%v, %v), want (false, false)", loaded.PrivateReadReceipts, loaded.DisableTypingNotifications)
 	}
@@ -86,20 +88,20 @@ func TestPrivacyPreferencesDefaultsAndRoundTrip(t *testing.T) {
 		t.Fatalf("Clone() dropped privacy fields: %+v", cloned)
 	}
 
-	if err := SavePreferences(dir, prefs); err != nil {
+	if err := writeLegacyPrefs(dir, prefs); err != nil {
 		t.Fatalf("SavePreferences: %v", err)
 	}
-	loaded = LoadPreferences(dir)
+	loaded = mustReadLegacy(t, dir)
 	if !loaded.PrivateReadReceipts || !loaded.DisableTypingNotifications {
 		t.Fatalf("round-trip privacy = (%v, %v), want (true, true)", loaded.PrivateReadReceipts, loaded.DisableTypingNotifications)
 	}
 
 	prefs.PrivateReadReceipts = false
 	prefs.DisableTypingNotifications = false
-	if err := SavePreferences(dir, prefs); err != nil {
+	if err := writeLegacyPrefs(dir, prefs); err != nil {
 		t.Fatalf("SavePreferences reset: %v", err)
 	}
-	loaded = LoadPreferences(dir)
+	loaded = mustReadLegacy(t, dir)
 	if loaded.PrivateReadReceipts || loaded.DisableTypingNotifications || loaded.KeepIdentifiersInReports {
 		t.Fatalf("reset round-trip privacy = (%v, %v), want (false, false)", loaded.PrivateReadReceipts, loaded.DisableTypingNotifications)
 	}
@@ -107,16 +109,16 @@ func TestPrivacyPreferencesDefaultsAndRoundTrip(t *testing.T) {
 
 func TestSendKeyPreferenceLoad(t *testing.T) {
 	dir := t.TempDir()
-	if got := LoadPreferences(dir).SendKey; got != SendKeyEnter {
+	if got := mustReadLegacy(t, dir).SendKey; got != SendKeyEnter {
 		t.Fatalf("default SendKey = %q, want %q", got, SendKeyEnter)
 	}
 
 	prefs := DefaultPreferences()
 	prefs.SendKey = SendKeyShiftEnter
-	if err := SavePreferences(dir, prefs); err != nil {
+	if err := writeLegacyPrefs(dir, prefs); err != nil {
 		t.Fatalf("SavePreferences: %v", err)
 	}
-	if got := LoadPreferences(dir).SendKey; got != SendKeyShiftEnter {
+	if got := mustReadLegacy(t, dir).SendKey; got != SendKeyShiftEnter {
 		t.Fatalf("loaded SendKey = %q, want %q", got, SendKeyShiftEnter)
 	}
 
@@ -124,7 +126,7 @@ func TestSendKeyPreferenceLoad(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "preferences.json"), raw, 0o600); err != nil {
 		t.Fatalf("write raw prefs: %v", err)
 	}
-	if got := LoadPreferences(dir).SendKey; got != SendKeyEnter {
+	if got := mustReadLegacy(t, dir).SendKey; got != SendKeyEnter {
 		t.Fatalf("invalid SendKey = %q, want %q", got, SendKeyEnter)
 	}
 }
@@ -136,10 +138,10 @@ func TestMediaCachePreferenceLoad(t *testing.T) {
 		{2048, 2048}, {MediaCacheUnlimited, MediaCacheUnlimited}, {0, 1024}, {-2, 1024}, {99999, 1024},
 	} {
 		p.MediaCacheMB = tc.mb
-		if err := SavePreferences(dir, p); err != nil {
+		if err := writeLegacyPrefs(dir, p); err != nil {
 			t.Fatal(err)
 		}
-		if got := LoadPreferences(dir).MediaCacheMB; got != tc.want {
+		if got := mustReadLegacy(t, dir).MediaCacheMB; got != tc.want {
 			t.Errorf("MediaCacheMB %d loaded as %d, want %d", tc.mb, got, tc.want)
 		}
 	}
@@ -148,10 +150,10 @@ func TestMediaCachePreferenceLoad(t *testing.T) {
 		{0, DefaultMediaCacheMaxAgeDays}, {-2, DefaultMediaCacheMaxAgeDays}, {MaxMediaCacheMaxAgeDays + 1, DefaultMediaCacheMaxAgeDays},
 	} {
 		p.MediaCacheMaxAgeDays = tc.days
-		if err := SavePreferences(dir, p); err != nil {
+		if err := writeLegacyPrefs(dir, p); err != nil {
 			t.Fatal(err)
 		}
-		if got := LoadPreferences(dir).MediaCacheMaxAgeDays; got != tc.want {
+		if got := mustReadLegacy(t, dir).MediaCacheMaxAgeDays; got != tc.want {
 			t.Errorf("MediaCacheMaxAgeDays %d loaded as %d, want %d", tc.days, got, tc.want)
 		}
 	}
@@ -169,10 +171,10 @@ func TestMediaCachePreferenceLoad(t *testing.T) {
 		{0, DefaultHistoryMaxAgeDays}, {-2, DefaultHistoryMaxAgeDays}, {MaxHistoryMaxAgeDays + 1, DefaultHistoryMaxAgeDays},
 	} {
 		p.HistoryMaxAgeDays = tc.days
-		if err := SavePreferences(dir, p); err != nil {
+		if err := writeLegacyPrefs(dir, p); err != nil {
 			t.Fatal(err)
 		}
-		if got := LoadPreferences(dir).HistoryMaxAgeDays; got != tc.want {
+		if got := mustReadLegacy(t, dir).HistoryMaxAgeDays; got != tc.want {
 			t.Errorf("HistoryMaxAgeDays %d loaded as %d, want %d", tc.days, got, tc.want)
 		}
 	}
@@ -193,10 +195,10 @@ func TestMemoryLimitPreferences(t *testing.T) {
 	prefs := defaults
 	prefs.MemoryLimitEnabled = true
 	prefs.MemoryLimitMB = 256
-	if err := SavePreferences(dir, prefs); err != nil {
+	if err := writeLegacyPrefs(dir, prefs); err != nil {
 		t.Fatal(err)
 	}
-	loaded := LoadPreferences(dir)
+	loaded := mustReadLegacy(t, dir)
 	if !loaded.MemoryLimitEnabled || loaded.MemoryLimitMB != 256 {
 		t.Fatalf("loaded memory limit = (%v, %d), want (true, 256)", loaded.MemoryLimitEnabled, loaded.MemoryLimitMB)
 	}
@@ -205,19 +207,19 @@ func TestMemoryLimitPreferences(t *testing.T) {
 		{0, DefaultMemoryLimitMB}, {MinMemoryLimitMB - 1, DefaultMemoryLimitMB}, {MaxMemoryLimitMB + 1, DefaultMemoryLimitMB},
 	} {
 		prefs.MemoryLimitMB = tc.mb
-		if err := SavePreferences(dir, prefs); err != nil {
+		if err := writeLegacyPrefs(dir, prefs); err != nil {
 			t.Fatal(err)
 		}
-		if got := LoadPreferences(dir).MemoryLimitMB; got != tc.want {
+		if got := mustReadLegacy(t, dir).MemoryLimitMB; got != tc.want {
 			t.Errorf("MemoryLimitMB %d loaded as %d, want %d", tc.mb, got, tc.want)
 		}
 	}
 	prefs.MemoryCacheMB = 256
 	prefs.MemoryLimitMB = 128
-	if err := SavePreferences(dir, prefs); err != nil {
+	if err := writeLegacyPrefs(dir, prefs); err != nil {
 		t.Fatal(err)
 	}
-	if got := LoadPreferences(dir); got.MemoryCacheMB != 32 {
+	if got := mustReadLegacy(t, dir); got.MemoryCacheMB != 32 {
 		t.Fatalf("loaded in-memory media cache = %d, want 32 pinned by memory limit", got.MemoryCacheMB)
 	}
 }
@@ -232,10 +234,10 @@ func TestChatScalePreferences(t *testing.T) {
 		{125, 160, 125, 160}, {0, -1, 100, 100}, {-1, 0, 100, 100}, {1, 1, 75, 50}, {999, 999, 150, 200}, {102, 104, 100, 100}, {103, 105, 105, 110},
 	} {
 		p.ChatTextScale, p.ChatImageScale = tc.text, tc.image
-		if err := SavePreferences(dir, p); err != nil {
+		if err := writeLegacyPrefs(dir, p); err != nil {
 			t.Fatal(err)
 		}
-		got := LoadPreferences(dir)
+		got := mustReadLegacy(t, dir)
 		if got.ChatTextScale != tc.wantText || got.ChatImageScale != tc.wantImage {
 			t.Errorf("%+v: got %d, %d", tc, got.ChatTextScale, got.ChatImageScale)
 		}
@@ -244,10 +246,10 @@ func TestChatScalePreferences(t *testing.T) {
 		{0, 0}, {-5, 0}, {1, 2}, {13, 14}, {14, 14}, {20, 20}, {99, 32},
 	} {
 		p.ChatMessageGroupGap = tc.gap
-		if err := SavePreferences(dir, p); err != nil {
+		if err := writeLegacyPrefs(dir, p); err != nil {
 			t.Fatal(err)
 		}
-		if got := LoadPreferences(dir).ChatMessageGroupGap; got != tc.want {
+		if got := mustReadLegacy(t, dir).ChatMessageGroupGap; got != tc.want {
 			t.Errorf("gap %d: got %d, want %d", tc.gap, got, tc.want)
 		}
 	}
@@ -266,10 +268,10 @@ func TestFontFamilyPreferencesRoundTrip(t *testing.T) {
 	if cloned.FontFamily != p.FontFamily || cloned.ChatFontFamily != p.ChatFontFamily || cloned.MonoFontFamily != p.MonoFontFamily {
 		t.Fatalf("Clone() dropped font fields: %+v", cloned)
 	}
-	if err := SavePreferences(dir, p); err != nil {
+	if err := writeLegacyPrefs(dir, p); err != nil {
 		t.Fatalf("SavePreferences: %v", err)
 	}
-	got := LoadPreferences(dir)
+	got := mustReadLegacy(t, dir)
 	if got.FontFamily != "Inter" || got.ChatFontFamily != "Noto Serif CJK SC" || got.MonoFontFamily != "JetBrains Mono" {
 		t.Fatalf("loaded fonts = (%q, %q, %q)", got.FontFamily, got.ChatFontFamily, got.MonoFontFamily)
 	}
@@ -278,7 +280,7 @@ func TestFontFamilyPreferencesRoundTrip(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "preferences.json"), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got = LoadPreferences(dir)
+	got = mustReadLegacy(t, dir)
 	if got.FontFamily != "Inter" || got.ChatFontFamily != "" || got.MonoFontFamily != "" {
 		t.Fatalf("normalized fonts = (%q, %q, %q), want (Inter, empty, empty)", got.FontFamily, got.ChatFontFamily, got.MonoFontFamily)
 	}
@@ -324,8 +326,8 @@ func TestLoadPreferencesRejectsInvalidJSON(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, prefsFile), []byte(raw), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if got := LoadPreferences(dir); got.AutoAwayMinutes != DefaultPreferences().AutoAwayMinutes {
-			t.Fatalf("partially accepted invalid preferences: %d", got.AutoAwayMinutes)
+		if _, err := readLegacyPreferences(dir); err == nil {
+			t.Fatal("accepted invalid preferences")
 		}
 	}
 }
@@ -341,7 +343,17 @@ func TestLoadPreferencesWrittenByJSONV1(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, prefsFile), raw, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if got := LoadPreferences(dir); got.AutoAwayMinutes != 0 {
+	if got := mustReadLegacy(t, dir); got.AutoAwayMinutes != 0 {
 		t.Fatalf("legacy preferences lost setting: %d", got.AutoAwayMinutes)
 	}
+}
+
+// writeLegacyPrefs writes prefs as the preferences.json older versions kept
+// in dir.
+func writeLegacyPrefs(dir string, prefs Preferences) error {
+	raw, err := json.Marshal(prefs, jsontext.WithIndent("  "), json.Deterministic(true))
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, prefsFile), raw, 0o600)
 }

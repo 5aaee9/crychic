@@ -413,7 +413,7 @@ func NewApp(dirs config.Dirs, prefsStore *config.PrefsStore, store *state.Store)
 	a := &App{
 		dirs:              dirs,
 		prefsStore:        prefsStore,
-		accountPrefsStore: config.NewAccountPrefsStore("", initAccPrefs),
+		accountPrefsStore: config.NewAccountPrefsStore(nil, "", initAccPrefs),
 		workspaces:        make(map[string]*accountWorkspace),
 		accountWorkspace:  newAccountWorkspace(),
 		store:             store,

@@ -4,11 +4,12 @@
 package config
 
 import (
+	"context"
+	"encoding/json/v2"
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
-	"time"
 )
 
 func legacyAccountPrefsFixture() Preferences {
@@ -41,7 +42,7 @@ func mutateAccountCollections(p AccountPreferences) {
 
 func TestAccountPreferencesDefaultsAndClone(t *testing.T) {
 	want := AccountPreferences{Notifications: NotificationPrefs{Enabled: true, ShowContent: true, Sound: true}, AutoAwayMinutes: 5, PresenceMode: PresenceAutomatic}
-	for _, got := range []AccountPreferences{DefaultAccountPreferences(), LoadAccountPreferences(""), LoadAccountPreferences(t.TempDir())} {
+	for _, got := range []AccountPreferences{DefaultAccountPreferences(), mustReadLegacyAccount(t, ""), mustReadLegacyAccount(t, t.TempDir())} {
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("defaults: %+v", got)
 		}
@@ -87,26 +88,23 @@ func TestExtractAccountPreferences(t *testing.T) {
 	}
 }
 
-func TestAccountPreferencesRoundTrip(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "account")
+func TestAccountPreferencesNormalize(t *testing.T) {
 	p := ExtractAccountPreferences(legacyAccountPrefsFixture())
-	roundTrip := func() AccountPreferences {
-		t.Helper()
-		if err := SaveAccountPreferences(dir, p); err != nil {
-			t.Fatal(err)
-		}
-		return LoadAccountPreferences(dir)
-	}
-	if got := roundTrip(); !reflect.DeepEqual(got, p) {
-		t.Fatalf("round trip: %+v", got)
-	}
 	p.PresenceMode = "invalid"
 	p.AutoAwayMinutes = 99
 	p.RoomSort = "invalid"
 	p.RoomFilter.Kind = "invalid"
 	p.DirectCalls = DirectCallPrefs{Policy: "invalid", PreferDirect: true, AllowAlongside: true, RelayOnly: true}
 	p.TranslationRooms = map[string]RoomTranslationPrefs{"": {AutoTranslate: true}, "empty": {TargetLanguage: " "}, "auto": {AutoTranslate: true}, "room": {SourceLanguage: " en ", TargetLanguage: " fr ", SendTargetLanguage: " de "}}
-	got := roundTrip()
+	dir := t.TempDir()
+	raw, err := json.Marshal(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, accountPrefsFile), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := mustReadLegacyAccount(t, dir)
 	want := map[string]RoomTranslationPrefs{"auto": {AutoTranslate: true}, "room": {SourceLanguage: "en", TargetLanguage: "fr", SendTargetLanguage: "de"}}
 	if got.PresenceMode != PresenceAutomatic || got.AutoAwayMinutes != 5 || got.RoomSort != RoomSortActivity || got.RoomFilter.Kind != RoomKindAll ||
 		got.DirectCalls.Policy != DirectCallDirectChats || !got.DirectCalls.PreferDirect || !got.DirectCalls.AllowAlongside || !got.DirectCalls.RelayOnly ||
@@ -119,32 +117,45 @@ func TestAccountPreferencesRoundTrip(t *testing.T) {
 		!(DirectCallPrefs{Policy: DirectCallAllRooms}).AllowsRoom(false) {
 		t.Fatal("unexpected DirectCallPrefs.AllowsRoom")
 	}
-	delete(p.TranslationRooms, "auto")
-	delete(p.TranslationRooms, "room")
-	if roundTrip().TranslationRooms != nil {
-		t.Fatal("empty map retained")
-	}
 }
 
-func TestLoadOrMigrateAccountPreferences(t *testing.T) {
-	dir := t.TempDir()
+func TestOpenAccountPrefsStoreMovesLegacyPreferences(t *testing.T) {
+	ctx := context.Background()
+	db := openTestDB(t, t.TempDir())
 	legacy := legacyAccountPrefsFixture()
 	want := ExtractAccountPreferences(legacy)
-	for _, first := range []bool{true, false} {
-		got, migrated, err := LoadOrMigrateAccountPreferences(dir, legacy)
-		if err != nil || migrated != first || !reflect.DeepEqual(got, want) {
-			t.Fatalf("first=%v migrated=%v err=%v got=%+v", first, migrated, err, got)
-		}
-		legacy.LastSpace = "changed"
+	calls := 0
+	from := func() (AccountPreferences, error) {
+		calls++
+		return want, nil
 	}
-	if _, migrated, err := LoadOrMigrateAccountPreferences("", legacy); err != nil || migrated {
-		t.Fatalf("empty path: %v %v", migrated, err)
+	for range 2 {
+		s, err := OpenAccountPrefsStore(ctx, db, "acc1", from, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := s.Get(); !reflect.DeepEqual(got, want) {
+			t.Fatalf("got %+v, want %+v", got, want)
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("legacy preferences read %d times, want once", calls)
+	}
+	other, err := OpenAccountPrefsStore(ctx, db, "acc2", nil, nil)
+	if err != nil || !reflect.DeepEqual(other.Get(), DefaultAccountPreferences()) {
+		t.Fatalf("a new account starts at defaults: %+v, %v", other.Get(), err)
+	}
+	if err := db.DeleteScope(ctx, "acc1"); err != nil {
+		t.Fatal(err)
+	}
+	if rows, _ := db.Rows(ctx, "acc1"); len(rows) != 0 {
+		t.Fatalf("rows left after DeleteScope: %v", rows)
 	}
 }
 
 func TestAccountPrefsStore(t *testing.T) {
-	dir := t.TempDir()
-	s := NewAccountPrefsStore(dir, DefaultAccountPreferences())
+	db := openTestDB(t, t.TempDir())
+	s := NewAccountPrefsStore(db, "acc", DefaultAccountPreferences())
 	var updates []AccountPreferences
 	stop := s.Subscribe(func(p AccountPreferences) { updates = append(updates, p) })
 	s.Update(func(p *AccountPreferences) {
@@ -157,43 +168,18 @@ func TestAccountPrefsStore(t *testing.T) {
 	if s.SetNotificationsEnabled(true) || len(updates) != 1 {
 		t.Fatal("unchanged setting notified")
 	}
-	if _, err := os.Stat(filepath.Join(dir, accountPrefsFile)); !os.IsNotExist(err) {
-		t.Fatalf("unexpected write: %v", err)
-	}
 	if !s.SetNotificationsEnabled(false) || len(updates) != 2 || updates[1].Notifications.Enabled {
 		t.Fatal("missing notification change")
 	}
 	stop()
-	waitFor := func(want AccountPreferences) {
-		t.Helper()
-		deadline := time.Now().Add(3 * time.Second)
-		for !reflect.DeepEqual(LoadAccountPreferences(dir), want) {
-			if time.Now().After(deadline) {
-				t.Fatal("write timed out")
-			}
-			time.Sleep(time.Millisecond)
-		}
-	}
-	waitFor(s.Get())
-	saved := s.Save(func(p *AccountPreferences) { p.LastSpace = "saved" })
-	delete(saved.Notifications.Rooms, "off")
-	waitFor(s.Get())
 	s.Update(func(p *AccountPreferences) { p.LastSpace = "latest" })
 	s.Flush()
-	if len(updates) != 2 || LoadAccountPreferences(dir).LastSpace != "latest" {
-		t.Fatal("unsubscribe or flush failed")
+	got, err := OpenAccountPrefsStore(context.Background(), db, "acc", nil, nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestAccountPrefsStoreRejectsStaleWrite(t *testing.T) {
-	dir := t.TempDir()
-	s := NewAccountPrefsStore(dir, DefaultAccountPreferences())
-	stale := s.Save(func(p *AccountPreferences) { p.LastSpace = "old" })
-	s.Update(func(p *AccountPreferences) { p.LastSpace = "new" })
-	s.Flush()
-	s.write(1, stale)
-	if got := LoadAccountPreferences(dir).LastSpace; got != "new" {
-		t.Fatalf("stale write won: %q", got)
+	if p := got.Get(); len(updates) != 2 || p.LastSpace != "latest" || p.Notifications.Enabled || p.Notifications.Rooms["off"] != RoomNotifyOff {
+		t.Fatalf("unsubscribe or flush failed: %+v", p)
 	}
 }
 

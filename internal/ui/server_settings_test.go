@@ -34,7 +34,7 @@ func newServerSettingsTestApp(t *testing.T, fetch func(ctx context.Context, serv
 			SyncStatus:    "ok",
 		}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", developerPrefs()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, developerPrefs()), st)
 	a.fetchServerInfoFn = fetch
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900))
 	app.Advance(0)

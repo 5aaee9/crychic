@@ -19,7 +19,7 @@ func TestRoomPillLeftRoomAndRemoval(t *testing.T) {
 	const rid = "!old:example.org"
 	st := state.NewStore()
 	st.LeftRooms[rid] = &state.LeftRoom{Room: state.Room{ID: rid, Name: "Archive"}}
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	var opened id.RoomID
 	a.onSelectRoom = func(room id.RoomID) { opened = room }
 	removed := 0
@@ -37,7 +37,7 @@ func TestRoomPillLeftRoomAndRemoval(t *testing.T) {
 }
 
 func TestAdwButtonsFaceFillsBounds(t *testing.T) {
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), state.NewStore())
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		return core.View{
 			Style: core.Style{Direction: core.Column, AlignItems: core.AlignStart, Gap: 12},

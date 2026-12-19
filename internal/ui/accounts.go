@@ -43,9 +43,9 @@ func (a *App) accountPrefs() *config.AccountPrefsStore {
 		return a.accountPrefsStore
 	}
 	if a.prefsStore != nil {
-		return config.NewAccountPrefsStore("", config.ExtractAccountPreferences(a.prefsStore.Get()))
+		return config.NewAccountPrefsStore(nil, "", config.ExtractAccountPreferences(a.prefsStore.Get()))
 	}
-	return config.NewAccountPrefsStore("", config.DefaultAccountPreferences())
+	return config.NewAccountPrefsStore(nil, "", config.DefaultAccountPreferences())
 }
 
 func (a *App) activeAccountKey() string {

@@ -76,7 +76,7 @@ func TestCommandResultToastAndUpgradeRoom(t *testing.T) {
 	st.WithLock(func(s *state.Store) {
 		s.Rooms[rid] = &state.Room{ID: rid, Name: "UpgradeRoom"}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 
 	var rootCx *core.Scope

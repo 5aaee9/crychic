@@ -23,7 +23,7 @@ func newAccountTestApp(t *testing.T, setup ...func(*App)) (*App, *nsgotest.App) 
 	st.WithLock(func(s *state.Store) {
 		s.Account = state.AccountState{Initialized: true, LoggedIn: true, Verified: true, UserID: "@alice:example.org", SyncStatus: "ok"}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.accountManagementFn = func(context.Context) (*matrix.AccountManagement, error) { return nil, nil }
 	a.serverCapsFn = func() matrix.ServerCapabilities {
 		return matrix.ServerCapabilities{Loaded: true, CanChangePassword: true, CanChangeThreePIDs: true}

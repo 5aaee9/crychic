@@ -50,7 +50,7 @@ func newRoomOpenTestApp(t *testing.T) (*App, *state.Store, *nsgotest.App, chan i
 		s.Timelines[openTestReady] = openTestMessages(openTestReady, chatMinHydrationMsgCount)
 		s.RebuildSpacesLocked()
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(openTestOpen)
 	loads := make(chan id.RoomID, 8)
 	a.loadRoomFn = func(_ context.Context, rid id.RoomID) { loads <- rid }

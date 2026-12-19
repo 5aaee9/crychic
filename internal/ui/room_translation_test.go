@@ -12,6 +12,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/config/configtest"
 	"crychic/internal/state"
 )
 
@@ -32,7 +33,7 @@ func TestRoomTranslationPopoverTranslatesRoomAndSkipsOwnMessages(t *testing.T) {
 	prefs := config.DefaultPreferences()
 	prefs.Translation.Enabled = true
 	prefs.Translation.TargetLanguage = "en"
-	app := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), store)
+	app := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), store)
 	translator := &testMessageTranslator{calls: make(chan translationCall, 8), results: make(chan string, 8)}
 	app.translator = translator
 	app.SetInitialRoom(room)
@@ -150,7 +151,7 @@ func TestRoomTranslationAutoPersistsAndRestores(t *testing.T) {
 	prefs := config.DefaultPreferences()
 	prefs.Translation.Enabled = true
 	prefs.Translation.TargetLanguage = "en"
-	prefsStore := config.NewPrefsStore(dir, prefs)
+	prefsStore := configtest.PrefsStore(t, dir, prefs)
 	store := state.NewStore()
 	store.WithLock(func(st *state.Store) {
 		st.Account.LoggedIn = true
@@ -161,7 +162,7 @@ func TestRoomTranslationAutoPersistsAndRestores(t *testing.T) {
 	})
 	accDir := t.TempDir()
 	app1 := NewApp(config.Dirs{Config: dir}, prefsStore, store)
-	app1.accountPrefsStore = config.NewAccountPrefsStore(accDir, config.DefaultAccountPreferences())
+	app1.accountPrefsStore = configtest.AccountPrefsStore(t, accDir, "acc", config.DefaultAccountPreferences())
 	tr1 := &testMessageTranslator{calls: make(chan translationCall, 4), results: make(chan string, 4)}
 	app1.translator = tr1
 	app1.SetInitialRoom(room)
@@ -187,13 +188,13 @@ func TestRoomTranslationAutoPersistsAndRestores(t *testing.T) {
 	settleTranslation(t, ui1, "text:Hello")
 
 	// Session 2: reload preferences from disk and verify room auto-translates immediately.
-	reloaded := config.LoadPreferences(dir)
-	reloadedAcc := config.LoadAccountPreferences(accDir)
+	reloaded := configtest.LoadPreferences(t, dir)
+	reloadedAcc := configtest.LoadAccountPreferences(t, accDir, "acc")
 	if !reloadedAcc.TranslationRooms[string(room)].AutoTranslate {
 		t.Fatalf("reloaded room prefs = %+v, want AutoTranslate=true", reloadedAcc.TranslationRooms)
 	}
-	app2 := NewApp(config.Dirs{Config: dir}, config.NewPrefsStore(dir, reloaded), store)
-	app2.accountPrefsStore = config.NewAccountPrefsStore(accDir, reloadedAcc)
+	app2 := NewApp(config.Dirs{Config: dir}, configtest.PrefsStore(t, dir, reloaded), store)
+	app2.accountPrefsStore = configtest.AccountPrefsStore(t, accDir, "acc", reloadedAcc)
 	tr2 := &testMessageTranslator{calls: make(chan translationCall, 4), results: make(chan string, 4)}
 	app2.translator = tr2
 	app2.SetInitialRoom(room)
@@ -223,7 +224,7 @@ func TestRoomTranslationPopoverOpensSettingsWhenDisabled(t *testing.T) {
 	})
 	prefs := config.DefaultPreferences()
 	prefs.Translation.Enabled = false
-	app := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), store)
+	app := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), store)
 	app.SetInitialRoom(room)
 	ui := nsgotest.Start(t, app.Root, nsgotest.Size(1100, 700))
 	ui.Settle()
@@ -261,7 +262,7 @@ func TestRoomTranslationTranslatesOnlyVisibleViewport(t *testing.T) {
 	prefs := config.DefaultPreferences()
 	prefs.Translation.Enabled = true
 	prefs.Translation.TargetLanguage = "fr"
-	app := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), store)
+	app := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), store)
 	translator := &testMessageTranslator{calls: make(chan translationCall, 140), results: make(chan string, 140)}
 	app.translator = translator
 	app.SetInitialRoom(room)

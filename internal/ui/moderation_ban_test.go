@@ -17,7 +17,7 @@ import (
 
 func TestBanDialogHideMessagesToggle(t *testing.T) {
 	st := loggedInStoreForI18nTest()
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 
 	type banCall struct {
 		roomID       id.RoomID

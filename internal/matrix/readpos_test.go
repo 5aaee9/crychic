@@ -147,7 +147,7 @@ func TestMarkReadUsesConfiguredReceiptType(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ps := config.NewAccountPrefsStore("", config.DefaultAccountPreferences())
+	ps := config.NewAccountPrefsStore(nil, "", config.DefaultAccountPreferences())
 	svc := &Service{
 		prefs:        ps,
 		sentReceipts: make(map[receiptKey]id.EventID),
@@ -244,7 +244,7 @@ func TestSetTypingRespectsPrivacyPreference(t *testing.T) {
 	// When disabled from the start, neither typing=true nor typing=false sends a request.
 	disabledPrefs := config.DefaultAccountPreferences()
 	disabledPrefs.DisableTypingNotifications = true
-	psDisabled := config.NewAccountPrefsStore("", disabledPrefs)
+	psDisabled := config.NewAccountPrefsStore(nil, "", disabledPrefs)
 	svcDisabled := &Service{
 		client: &hicli.HiClient{
 			Client:  cli,
@@ -262,7 +262,7 @@ func TestSetTypingRespectsPrivacyPreference(t *testing.T) {
 
 	// When enabled, SetTyping(true) sends typing=true; disabling while active clears it once,
 	// and subsequent SetTyping calls send nothing.
-	ps := config.NewAccountPrefsStore("", config.DefaultAccountPreferences())
+	ps := config.NewAccountPrefsStore(nil, "", config.DefaultAccountPreferences())
 	svc := &Service{
 		client: &hicli.HiClient{
 			Client:  cli,

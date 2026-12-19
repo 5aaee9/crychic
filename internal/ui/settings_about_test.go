@@ -263,7 +263,7 @@ func TestAboutPageRendersLogoVersionAndAcknowledgmentPills(t *testing.T) {
 		"",
 	}, "\n"))
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), loggedInStoreForI18nTest())
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900))
 
 	a.openSettingsTab("about")
@@ -371,7 +371,7 @@ func TestAboutPageThanksInternalTestersInGroup(t *testing.T) {
 	for _, alias := range aboutInternalTestersAliases {
 		t.Run(alias, func(t *testing.T) {
 			st := loggedInStoreForI18nTest()
-			a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+			a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 			app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900), nsgotest.Environment(core.Environment{Locale: "zh-Hans"}))
 
 			a.openSettingsTab("about")
@@ -419,7 +419,7 @@ func TestAboutPageSaysHowThisCopyUpdates(t *testing.T) {
 			prev := crychic.Channel
 			crychic.Channel = channel
 			t.Cleanup(func() { crychic.Channel = prev })
-			a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), loggedInStoreForI18nTest())
+			a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
 			app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900))
 			a.openSettingsTab("about")
 			app.Settle()
@@ -433,7 +433,7 @@ func TestAboutUpdateRowMatchesOfferAndChannelSwitch(t *testing.T) {
 	prev := crychic.Channel
 	crychic.Channel = "canary"
 	t.Cleanup(func() { crychic.Channel = prev })
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), loggedInStoreForI18nTest())
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900))
 	a.openSettingsTab("about")
 	offerUpdate(a)

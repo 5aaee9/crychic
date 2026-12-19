@@ -15,6 +15,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
+	"crychic/internal/config/configtest"
 	"crychic/internal/netproxy"
 	"crychic/internal/secretstore/secretstoretest"
 	"crychic/internal/state"
@@ -53,7 +54,7 @@ func TestNetworkSettingsTabAndManualProxyFlow(t *testing.T) {
 		s.Account.HomeserverURL = "https://hs.example.org"
 	})
 
-	a := NewApp(config.Dirs{Config: cfgDir}, config.NewPrefsStore(cfgDir, prefs), st)
+	a := NewApp(config.Dirs{Config: cfgDir}, configtest.PrefsStore(t, cfgDir, prefs), st)
 	installTestProxyRouter(t, router)
 	a.SetProxySecrets(secrets)
 
@@ -125,7 +126,7 @@ func TestNetworkSettingsTabAndManualProxyFlow(t *testing.T) {
 	ui.Press("id:network-proxy-apply")
 	settleNetworkUI(t, ui, "text:Proxy settings applied")
 	a.prefsStore.Flush()
-	loaded := config.LoadPreferences(cfgDir).Proxy
+	loaded := configtest.LoadPreferences(t, cfgDir).Proxy
 	if loaded.Mode != config.ProxyModeManual || loaded.Scheme != config.ProxySchemeSOCKS5 || loaded.Host != "127.0.0.1" || loaded.Port != 1080 || loaded.CredentialID != config.ProxyCredentialID {
 		t.Fatalf("persisted proxy = %+v", loaded)
 	}
@@ -176,7 +177,7 @@ func TestNetworkSettingsValidationAndTestError(t *testing.T) {
 		netproxy.WithGetenv(func(string) string { return "" }),
 		netproxy.WithSystemDetector(func(context.Context) netproxy.SystemProxy { return netproxy.SystemProxy{} }),
 	)
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), loggedInStoreForI18nTest())
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
 	installTestProxyRouter(t, router)
 	a.testProxyConnFn = func(context.Context, config.ProxyPrefs, string, string) netproxy.TestResult {
 		return netproxy.TestResult{OK: false, StatusCode: 407, ErrKind: netproxy.TestErrProxyAuth}
@@ -213,7 +214,7 @@ func TestLoginProxyDialogAndTarget(t *testing.T) {
 	)
 	st := state.NewStore()
 	st.WithLock(func(s *state.Store) { s.Account.Initialized = true })
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	installTestProxyRouter(t, router)
 
 	var seenTarget string

@@ -31,7 +31,7 @@ func TestEditMediaCaptionContextMenu(t *testing.T) {
 		})
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	app.Advance(0)

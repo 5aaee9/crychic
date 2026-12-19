@@ -43,7 +43,7 @@ func TestStatusPanelProxyRowAndProblem(t *testing.T) {
 
 	installTestProxyRouter(t, router)
 	svc := matrix.NewLocalService(st)
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.matrix = svc
 
 	ui := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 720), nsgotest.Environment(core.Environment{Locale: "en-US"}))
@@ -92,7 +92,7 @@ func TestStatusPanelDirectConnectionRow(t *testing.T) {
 
 	installTestProxyRouter(t, router)
 	svc := matrix.NewLocalService(st)
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.matrix = svc
 
 	ui := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 720), nsgotest.Environment(core.Environment{Locale: "en-US"}))
@@ -120,7 +120,7 @@ func TestStatusPanelLocalSyncError(t *testing.T) {
 	})
 
 	svc := matrix.NewLocalService(st)
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.matrix = svc
 
 	ui := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 720), nsgotest.Environment(core.Environment{Locale: "en-US"}))

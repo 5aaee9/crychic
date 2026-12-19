@@ -25,7 +25,7 @@ func TestRoomDetailsSubpages(t *testing.T) {
 		s.Account.UserID = "@me:example.org"
 		s.Rooms[room] = &state.Room{ID: room, Name: "Pages"}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700))
 	app.Advance(0)
 
@@ -103,7 +103,7 @@ func TestRoomDetailsTagsPage(t *testing.T) {
 		s.Rooms[room] = &state.Room{ID: room, Name: "Desk", Tags: event.Tags{"u.work": {}, event.RoomTagFavourite: {}}}
 		s.Rooms["!other:example.org"] = &state.Room{ID: "!other:example.org", Name: "Other", Tags: event.Tags{"u.art": {}}}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700))
 	app.Advance(0)
 	a.postToRoot(func(cx *core.Scope) {

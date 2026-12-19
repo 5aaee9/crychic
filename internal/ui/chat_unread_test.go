@@ -104,7 +104,7 @@ func TestUnreadDividerStaysWhileReadingAndClearsOnReentry(t *testing.T) {
 		s.ReadPositions[rid] = state.ReadPosition{EventID: "$m9", Timestamp: t0.Add(9 * time.Minute)}
 		s.TimelineRev[rid] = 1
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	cv := newChatView(a)
 	cv.OnLayout(nil, core.Bounds{Size: core.Size{Width: 800, Height: 300}})
@@ -160,7 +160,7 @@ func newMarkerOutsideWindowApp(t *testing.T) (*App, *state.Store, id.RoomID, tim
 		s.ReadPositions[rid] = state.ReadPosition{EventID: "$f9", Timestamp: t0.Add(9 * time.Minute)}
 		s.TimelineRev[rid] = 1
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	return a, st, rid, t0
 }

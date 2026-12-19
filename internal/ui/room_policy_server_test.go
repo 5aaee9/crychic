@@ -29,7 +29,7 @@ func policyServerTestApp(t *testing.T, details *matrix.RoomDetails, hooks *roomS
 		s.Account.SyncStatus = "ok"
 		s.Rooms[details.ID] = &state.Room{ID: details.ID, Name: details.Name}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.roomSettingsHooks = hooks
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700))
 	app.Advance(0)

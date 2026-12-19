@@ -57,7 +57,7 @@ func newJumpBackTestApp(t *testing.T, count int, width, height core.Points, cust
 		}
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(width, height), nsgotest.Environment(core.Environment{Locale: "en-US"}))
 	for i := 0; i < 4; i++ {

@@ -17,6 +17,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
+	"crychic/internal/config/configtest"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
@@ -45,7 +46,7 @@ func TestSidebarSelectionKeepsRoomPositions(t *testing.T) {
 		s.Rooms["!lobby:example.org"] = &state.Room{ID: "!lobby:example.org", Name: "Lobby"}
 		s.RebuildSpacesLocked()
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1200, 720), nsgotest.TextEngine(tallerBoldFont{}))
 	const sidebar = "id:room-sidebar-list >> text:"
 	y := func(text string) core.Points { return app.Find(sidebar + text).Bounds().Origin.Y }
@@ -317,7 +318,7 @@ func TestStartupOpensNoRoom(t *testing.T) {
 		s.Rooms["!lobby:example.org"] = &state.Room{ID: "!lobby:example.org", Name: "Lobby"}
 		s.RebuildSpacesLocked()
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1200, 720))
 	a.NotifyStateChanged()
 	app.Advance(0)
@@ -339,7 +340,7 @@ func TestHomeListOptions(t *testing.T) {
 		s.SpaceEdges[space] = []id.RoomID{"!lobby:example.org"}
 		s.RebuildSpacesLocked()
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1200, 720))
 	app.Advance(0)
 
@@ -394,7 +395,7 @@ func TestHomeTimelineDividerAfterFavourites(t *testing.T) {
 		s.Rooms["!lobby:example.org"] = &state.Room{ID: "!lobby:example.org", Name: "Lobby"}
 		s.RebuildSpacesLocked()
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1200, 720))
 	app.Advance(0)
 	if app.Exists("id:home-timeline-divider") {
@@ -424,7 +425,7 @@ func TestSidebarUserTagSection(t *testing.T) {
 		s.Rooms["!desk:example.org"] = &state.Room{ID: "!desk:example.org", Name: "Desk", Tags: event.Tags{"u.work": {}}}
 		s.RebuildSpacesLocked()
 	})
-	prefs := config.NewPrefsStore("", config.DefaultPreferences())
+	prefs := config.NewPrefsStore(nil, config.DefaultPreferences())
 	a := NewApp(config.Dirs{}, prefs, st)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1200, 720))
 	app.Advance(0)
@@ -474,7 +475,7 @@ func TestSidebarSectionCollapseScopedPerSpace(t *testing.T) {
 		s.RebuildSpacesLocked()
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 700))
 
 	// In Space A: collapse Rooms, Low Priority, and tag "work"; expand Not Joined.
@@ -528,7 +529,7 @@ func TestLeaveOpenRoom(t *testing.T) {
 			s.Rooms[lobby] = &state.Room{ID: lobby, Name: "Lobby"}
 			s.RebuildSpacesLocked()
 		})
-		a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+		a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 		app := nsgotest.Start(t, a.Root, nsgotest.Size(w, 720))
 		app.Advance(0)
 		return a, app
@@ -633,7 +634,7 @@ func TestViewChipsShowAndClearFilters(t *testing.T) {
 		s.Rooms["!lobby:example.org"] = &state.Room{ID: "!lobby:example.org", Name: "Lobby"}
 		s.RebuildSpacesLocked()
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1200, 720))
 	app.Advance(0)
 	pickSort := func(label string) {
@@ -758,7 +759,7 @@ func TestSidebarCollapseSpaceRailPersists(t *testing.T) {
 		s.RebuildSpacesLocked()
 	})
 	prefsDir := t.TempDir()
-	prefs := config.NewPrefsStore(prefsDir, config.DefaultPreferences())
+	prefs := configtest.PrefsStore(t, prefsDir, config.DefaultPreferences())
 
 	a := NewApp(config.Dirs{}, prefs, st)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720))
@@ -816,7 +817,7 @@ func TestSidebarCollapseSpaceRailPersists(t *testing.T) {
 
 	// A fresh App loaded from the same prefs starts collapsed with the button selected.
 	prefs.Flush()
-	reloaded := config.NewPrefsStore(prefsDir, config.LoadPreferences(prefsDir))
+	reloaded := configtest.PrefsStore(t, prefsDir, configtest.LoadPreferences(t, prefsDir))
 	a2 := NewApp(config.Dirs{}, reloaded, st)
 	app2 := nsgotest.Start(t, a2.Root, nsgotest.Size(1100, 720))
 	app2.Settle()

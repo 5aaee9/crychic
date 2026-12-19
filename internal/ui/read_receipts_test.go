@@ -38,7 +38,7 @@ func newReadReceiptsLayoutApp(t *testing.T, width core.Points, msgs ...*state.Me
 		s.Timelines[rid] = msgs
 		s.TimelineRev[rid] = 1
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(width, 760))
 	app.Advance(0)

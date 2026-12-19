@@ -259,7 +259,7 @@ func TestDispatchNotificationsRespectsPrefsStoreOverrides(t *testing.T) {
 		"!muted:example.org":    config.RoomNotifyOff,
 		"!mentions:example.org": config.RoomNotifyMentions,
 	}
-	ps := config.NewAccountPrefsStore("", prefs)
+	ps := config.NewAccountPrefsStore(nil, "", prefs)
 	svc := &Service{
 		prefs:         ps,
 		store:         state.NewStore(),
@@ -354,7 +354,7 @@ func TestDispatchNotificationsNotifiesFollowedThreadsOnly(t *testing.T) {
 			map[id.EventID]bool{"$mine": true})
 	})
 	svc := &Service{
-		prefs:         config.NewAccountPrefsStore("", config.DefaultAccountPreferences()),
+		prefs:         config.NewAccountPrefsStore(nil, "", config.DefaultAccountPreferences()),
 		store:         st,
 		notifications: q,
 		roomLRU:       newRoomLRU(4),

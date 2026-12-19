@@ -59,7 +59,7 @@ func newRailTest(t *testing.T, spaces int) *railTest {
 		s.RebuildSpacesLocked()
 	})
 	rt := &railTest{t: t, st: st}
-	rt.a = NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	rt.a = NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	rt.a.SetInitialRoom("!lobby:example.org")
 	rt.a.reorderTopLevelSpaceFn = func(_ context.Context, spaceID id.RoomID, toIndex int) error {
 		rt.moves = append(rt.moves, railMove{spaceID, toIndex})

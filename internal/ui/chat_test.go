@@ -46,7 +46,7 @@ func TestComposerLayout(t *testing.T) {
 	prefs := config.DefaultPreferences()
 	prefs.WindowWidth = 900
 	prefs.WindowHeight = 600
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), st)
 	a.SetInitialRoom(rid)
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
@@ -129,7 +129,7 @@ func TestLightboxPrevNextButtons(t *testing.T) {
 		s.Timelines[rid] = []*state.Message{m1, m2, m3}
 	})
 	prefs := config.DefaultPreferences()
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), st)
 	a.SetInitialRoom(rid)
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 760))
@@ -158,7 +158,7 @@ func TestLightboxRefreshAndRetryLocalImage(t *testing.T) {
 		s.Account.Verified = true
 		s.Account.UserID = "@test:example.org"
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 760))
 	app.Advance(0)
 
@@ -214,7 +214,7 @@ func TestLightboxVideoFailureShowsRetryButton(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer store.Close()
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 760))
 	svc, err := matrix.NewService(config.Dirs{Data: t.TempDir()}, zerolog.Nop(), st, store, a.NotifyStateChanged)
@@ -247,7 +247,7 @@ func TestSidebarResizeHandles(t *testing.T) {
 	prefs := config.DefaultPreferences()
 	prefs.WindowWidth = 1200
 	prefs.WindowHeight = 700
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), st)
 	a.SetInitialRoom(rid)
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1200, 700))
@@ -317,7 +317,7 @@ func TestReplyClickableJumpsToMessage(t *testing.T) {
 		}
 	})
 	prefs := config.DefaultPreferences()
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), st)
 	a.SetInitialRoom(rid)
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
@@ -350,7 +350,7 @@ func TestLightboxMessageClickableJumpsToMessage(t *testing.T) {
 		s.Timelines[rid] = []*state.Message{imgMsg}
 	})
 	prefs := config.DefaultPreferences()
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), st)
 	a.SetInitialRoom(rid)
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700))
@@ -394,7 +394,7 @@ func TestNewMessagesPillButton(t *testing.T) {
 		}
 	})
 	prefs := config.DefaultPreferences()
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), st)
 	a.SetInitialRoom(rid)
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 640))
@@ -449,7 +449,7 @@ func TestAutoFollowWhenFewNewMessages(t *testing.T) {
 		}
 	})
 	prefs := config.DefaultPreferences()
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), st)
 	a.SetInitialRoom(rid)
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 640))
@@ -500,7 +500,7 @@ func TestRoomSwitchAutoReadNotifiesInSameCommit(t *testing.T) {
 		s.ReadPositions[roomB] = state.ReadPosition{EventID: "$b0", Timestamp: base.Add(40 * time.Second)}
 	})
 	prefs := config.DefaultPreferences()
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), st)
 	a.SetInitialRoom(roomB)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 640))
 	app.Advance(0)
@@ -549,7 +549,7 @@ func TestScrolledUpDoesNotAutoFollow(t *testing.T) {
 		}
 	})
 	prefs := config.DefaultPreferences()
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), st)
 	a.SetInitialRoom(rid)
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 640))
@@ -649,7 +649,7 @@ func TestUserScrollYieldsAutoTransitions(t *testing.T) {
 		}
 	})
 	prefs := config.DefaultPreferences()
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), st)
 	a.SetInitialRoom(rid)
 
 	// User begins scrolling before restore runs -> restore must not override user.
@@ -669,7 +669,7 @@ func TestUserScrollYieldsAutoTransitions(t *testing.T) {
 func TestUpwardWheelScrollCancelsAutoFollow(t *testing.T) {
 	st := state.NewStore()
 	rid := id.RoomID("!test:example.org")
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 
 	a.chatView.mu.Lock()
 	a.chatView.roomID = rid
@@ -702,7 +702,7 @@ func TestUpwardWheelScrollCancelsAutoFollow(t *testing.T) {
 func TestMeasurementShrinkDoesNotTriggerScrolledUp(t *testing.T) {
 	st := state.NewStore()
 	rid := id.RoomID("!measure:example.org")
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 
 	a.chatView.mu.Lock()
 	a.chatView.roomID = rid
@@ -769,7 +769,7 @@ func TestScrollAnchorRestoredAcrossRoomSwitch(t *testing.T) {
 		}
 	})
 	prefs := config.DefaultPreferences()
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), st)
 	a.SetInitialRoom(roomA)
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 640))
@@ -842,7 +842,7 @@ func TestChatMentionsPillLayoutAvatarsAndIteration(t *testing.T) {
 		})
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 640))
 	app.Advance(0)
@@ -952,7 +952,7 @@ func TestHydrationWaitsForSavedAnchor(t *testing.T) {
 		}
 	})
 	prefs := config.DefaultPreferences()
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), st)
 	a.SetInitialRoom(rid)
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 640))
@@ -1017,7 +1017,7 @@ func TestDragHoldsOlderHistoryUntilRelease(t *testing.T) {
 		s.Timelines[rid] = older(40, 70)
 		s.ReadPositions[rid] = state.ReadPosition{EventID: "$m69", Timestamp: base.Add(69 * time.Second)}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 640))
 	app.Advance(0)
@@ -1091,7 +1091,7 @@ func TestPaginateOlderKeepsVisibleMessageAnchored(t *testing.T) {
 		}
 	})
 	prefs := config.DefaultPreferences()
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), st)
 	a.SetInitialRoom(rid)
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 640))
@@ -1202,7 +1202,7 @@ func TestFlushSyncPreservesAnchorAfterRefTeardown(t *testing.T) {
 			Timestamp: base.Add(29 * time.Second),
 		}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 
 	// Populate chatView while UI Tree is unmounted (a.chatView.ref is zero).
 	a.chatView.OnLayout(nil, core.Bounds{Size: core.Size{Width: 600, Height: 400}})
@@ -1262,7 +1262,7 @@ func TestPositionPreservedAcrossAppRestart(t *testing.T) {
 			Timestamp: base.Add(39 * time.Second),
 		}
 	})
-	a1 := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st1)
+	a1 := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st1)
 	a1.SetInitialRoom(rid)
 	app1 := nsgotest.Start(t, a1.Root, nsgotest.Size(1000, 640))
 	app1.Advance(0)
@@ -1318,7 +1318,7 @@ func TestPositionPreservedAcrossAppRestart(t *testing.T) {
 			s.Timelines[rid] = []*state.Message{all[len(all)-1]}
 			s.ReadPositions[rid] = curPersisted
 		})
-		aN := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), stN)
+		aN := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), stN)
 		aN.SetInitialRoom(rid)
 		appN := nsgotest.Start(t, aN.Root, nsgotest.Size(1000, 640))
 		appN.Advance(0)
@@ -1452,7 +1452,7 @@ func TestStartupShowsMessagesAtBottomNotBlankTopSpacer(t *testing.T) {
 			Timestamp: base.Add(49 * time.Second),
 		}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 640))
 	app.Advance(0)
@@ -1511,7 +1511,7 @@ func TestTopHistoryStatusHeader(t *testing.T) {
 		}
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	app.Advance(0)

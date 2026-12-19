@@ -39,7 +39,7 @@ func galleryTestApp(t *testing.T, hidden bool) (*App, *nsgotest.App, *state.Mess
 		s.Rooms[msg.RoomID] = &state.Room{ID: msg.RoomID, Name: "Test room", HistoryStart: state.HistoryReached}
 		s.UpsertMessageLocked(msg.RoomID, msg)
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), store)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), store)
 	if hidden {
 		a.mediaPreviewHook = &fakeMediaPreview{notify: a.NotifyStateChanged}
 	}

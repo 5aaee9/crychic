@@ -17,6 +17,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/config/configtest"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
@@ -31,7 +32,7 @@ func TestComposerStickerTabRendersPacks(t *testing.T) {
 		s.Rooms[rid] = &state.Room{ID: rid, Name: "StickerRoom"}
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	a.stickerPacksFn = func(id.RoomID) []state.CustomEmojiPack {
 		return []state.CustomEmojiPack{
@@ -92,7 +93,7 @@ func TestStickerTimelineRightClickPackActions(t *testing.T) {
 		})
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	a.reactionDetailsFn = func(roomID id.RoomID, eventID id.EventID, key string) matrix.ReactionDetails {
 		return matrix.ReactionDetails{
@@ -174,7 +175,7 @@ func TestPinnedMessageBarCycleAndHide(t *testing.T) {
 		}
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 640))
 	app.Advance(0)
@@ -240,7 +241,7 @@ func TestPinFromContextMenuClearsUpdatingOpAfterMenuCloses(t *testing.T) {
 		})
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 
 	started := make(chan bool, 1)
@@ -355,7 +356,7 @@ func TestInlineStatusMessageRendersPillsAndWraps(t *testing.T) {
 		t.Fatalf("expected message after status event not to be compacted into previous sender group")
 	}
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(420, 600))
 	app.Advance(0)
@@ -394,7 +395,7 @@ func TestStatusGroupCollapsesMoreThanThreeAndToggles(t *testing.T) {
 		s.TimelineRev[rid] = 1
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(640, 600))
 	app.Advance(0)
@@ -441,7 +442,7 @@ func TestStickerPickerVirtualizesLargePacks(t *testing.T) {
 		s.Rooms[rid] = &state.Room{ID: rid, Name: "Stickers", Abbr: "S"}
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	a.stickerPacksFn = func(id.RoomID) []state.CustomEmojiPack {
 		return []state.CustomEmojiPack{
@@ -489,7 +490,7 @@ func TestStickerPickerScrollRecyclingShowsCorrectPacks(t *testing.T) {
 		s.Rooms[rid] = &state.Room{ID: rid, Name: "Stickers", Abbr: "S"}
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	a.stickerPacksFn = func(id.RoomID) []state.CustomEmojiPack {
 		return []state.CustomEmojiPack{
@@ -549,7 +550,7 @@ func TestRoomDetailsMembersRowShowsAvatarStackAndOpensMembers(t *testing.T) {
 		s.Members[rid] = members
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 700))
 	app.Advance(0)
@@ -602,7 +603,7 @@ func TestUpArrowEditsLastOwnMessage(t *testing.T) {
 		})
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	app.Advance(0)
@@ -672,7 +673,7 @@ func TestUpArrowEditsLastOwnMediaCaption(t *testing.T) {
 		})
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	app.Advance(0)
@@ -715,7 +716,7 @@ func TestPickerPackTabsRecentCapsAndFilter(t *testing.T) {
 		s.Rooms[rid] = &state.Room{ID: rid, Name: "Picker", Abbr: "P"}
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	a.stickerPacksFn = func(id.RoomID) []state.CustomEmojiPack {
 		return []state.CustomEmojiPack{
@@ -867,7 +868,7 @@ func TestReplyFocusesComposerInput(t *testing.T) {
 		})
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	app.Advance(0)
@@ -904,7 +905,7 @@ func TestPageKeysScrollTimeline(t *testing.T) {
 		}
 		s.ReadPositions[rid] = state.ReadPosition{EventID: "$p79", Timestamp: t0.Add(79 * time.Hour)}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1200, 700))
 	settle := func() {
@@ -1027,7 +1028,7 @@ func TestFocusedTimelinePillFooterAndReadIsolation(t *testing.T) {
 		}
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	app.Advance(0)
@@ -1138,7 +1139,7 @@ func TestFocusedTimelineSeamlessReturnToLivePreservesUnread(t *testing.T) {
 		})
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	app.Advance(0)
@@ -1186,7 +1187,7 @@ func TestGoToBottomAnimatedDoesNotFlashWindowOrPill(t *testing.T) {
 		}
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	for i := 0; i < 4; i++ {
@@ -1293,7 +1294,7 @@ func TestGoToBottomFarDistanceDowngradesToInstantJump(t *testing.T) {
 		}
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	for i := 0; i < 4; i++ {
@@ -1351,7 +1352,7 @@ func TestGoToBottomAnimatedYieldsToUserInterrupt(t *testing.T) {
 				Timestamp: t0.Add(59 * 3 * time.Minute),
 			}
 		})
-		a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+		a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 		a.SetInitialRoom(rid)
 		app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 		for i := 0; i < 4; i++ {
@@ -1470,7 +1471,7 @@ func TestJumpToMessageAnimatedPreservesWindowAndSyncsPill(t *testing.T) {
 		}
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	for i := 0; i < 4; i++ {
@@ -1565,7 +1566,7 @@ func TestGoToBottomAnimatedRowMeasurementRebasesAndRetargetsSmoothly(t *testing.
 		}
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	for i := 0; i < 4; i++ {
@@ -1644,7 +1645,7 @@ func TestVideoMessageOpensInMediaViewer(t *testing.T) {
 		s.Rooms[rid] = &state.Room{ID: rid, Name: "Test Room"}
 		s.Timelines[rid] = []*state.Message{img, vid}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 760))
 	app.Advance(0)
@@ -1750,7 +1751,7 @@ func TestComposerSendKeySetting(t *testing.T) {
 		})
 	})
 
-	prefsStore := config.NewPrefsStore(t.TempDir(), config.DefaultPreferences())
+	prefsStore := configtest.PrefsStore(t, t.TempDir(), config.DefaultPreferences())
 	a := NewApp(config.Dirs{}, prefsStore, st)
 	a.SetInitialRoom(rid)
 	spy := &sendKeySpy{calls: make(chan sendKeyCall, 8)}

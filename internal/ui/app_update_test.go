@@ -22,7 +22,7 @@ func offerUpdate(a *App) {
 
 // A found update marks the downloads button without stretching its icon and heads the downloads list.
 func TestFoundUpdateIsListedWithDownloads(t *testing.T) {
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), loggedInStoreForI18nTest())
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900), nsgotest.Idiom(core.IdiomDesktop))
 	app.Settle()
 	if app.Exists("id:sidebar-update-badge") {
@@ -81,7 +81,7 @@ func TestTruncateNotesDocument(t *testing.T) {
 
 // The details close Downloads (no stacked modals), render Markdown notes, and fold long notes until asked.
 func TestUpdateDetailsFoldLongNotes(t *testing.T) {
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), loggedInStoreForI18nTest())
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900), nsgotest.Idiom(core.IdiomDesktop))
 	offerUpdate(a)
 	a.downloadsOpen.Set(true)
@@ -102,7 +102,7 @@ func TestUpdateDetailsFoldLongNotes(t *testing.T) {
 
 // The restart prompt waits for calls to end, renders cleanly with or without a version, and closes without silently scheduling install-on-quit.
 func TestUpdateRestartWaitsForCall(t *testing.T) {
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), loggedInStoreForI18nTest())
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900), nsgotest.Idiom(core.IdiomDesktop))
 	a.activeCall.Set(state.ActiveCall{Phase: state.CallConnected})
 	a.update.restartAsk.Set(true)

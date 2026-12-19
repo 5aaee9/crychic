@@ -5,6 +5,7 @@ package matrix
 
 import (
 	"crychic/internal/config"
+	"crychic/internal/config/configtest"
 	"encoding/json/v2"
 	"errors"
 	"github.com/rs/zerolog"
@@ -136,7 +137,7 @@ func TestGuestUpgrade(t *testing.T) {
 			ctx := t.Context()
 			keys := &testSecrets{}
 			open := func() *AccountManager {
-				return NewAccountManager(d, config.NewPrefsStore(d.Config, config.LoadPreferences(d.Config)), zerolog.Nop(), keys)
+				return NewAccountManager(d, configtest.OpenPrefsStore(t, d), zerolog.Nop(), keys)
 			}
 			m := open()
 			defer func() { m.FlushAndStop() }()

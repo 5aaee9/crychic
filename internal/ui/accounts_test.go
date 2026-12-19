@@ -16,6 +16,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/config/configtest"
 	"crychic/internal/matrix"
 	"crychic/internal/secretstore/secretstoretest"
 	"crychic/internal/state"
@@ -28,7 +29,7 @@ func newMultiAccountTestApp(t *testing.T) (*App, *matrix.AccountManager, *matrix
 		t.Fatal(err)
 	}
 	prefs := config.DefaultPreferences()
-	prefsStore := config.NewPrefsStore(dirs.Config, prefs)
+	prefsStore := configtest.PrefsStore(t, dirs.Config, prefs)
 	secrets := &secretstoretest.Memory{}
 	mgr := matrix.NewAccountManager(dirs, prefsStore, zerolog.Nop(), secrets)
 	t.Cleanup(mgr.FlushAndStop)
@@ -651,7 +652,7 @@ func TestLongAccountNamesEllipsizeInSidebarChipAndSwitcher(t *testing.T) {
 		s.Account.HomeserverURL = "https://example.org"
 		s.Account.SyncStatus = state.SyncOK
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	app.Settle()
 

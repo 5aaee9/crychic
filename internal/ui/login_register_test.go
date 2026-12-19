@@ -14,6 +14,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
+	"crychic/internal/config/configtest"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
@@ -111,7 +112,7 @@ func newLoginRegisterTestApp(t *testing.T, fake *fakeLoginAuth, locale string, w
 	st.WithLock(func(s *state.Store) {
 		s.Account.Initialized = true
 	})
-	prefs := config.NewPrefsStore(t.TempDir(), config.DefaultPreferences())
+	prefs := configtest.PrefsStore(t, t.TempDir(), config.DefaultPreferences())
 	a := NewApp(config.Dirs{}, prefs, st)
 	a.loginAuthOverride = fake
 	a.registerAvailDebounce = 15 * time.Millisecond
@@ -535,7 +536,7 @@ func TestRegisterOAuthBrowserAndNarrowDualMode(t *testing.T) {
 }
 
 func TestRegisterErrorFormattingLocales(t *testing.T) {
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), state.NewStore())
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
 	en := locales.In("en")
 	zh := locales.In("zh-Hans")
 

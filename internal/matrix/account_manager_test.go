@@ -14,6 +14,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/config/configtest"
 	"crychic/internal/connstate"
 	"crychic/internal/hicli/database"
 	"crychic/internal/state"
@@ -67,7 +68,7 @@ func loadedAccounts(t *testing.T) (*AccountManager, *testSecrets) {
 	p := config.DefaultPreferences()
 	p.MemoryCacheMB = 64
 	p.MemoryCacheItems = 1024
-	m := NewAccountManager(d, config.NewPrefsStore(d.Config, p), zerolog.Nop(), keys)
+	m := NewAccountManager(d, configtest.PrefsStore(t, d.Data, p), zerolog.Nop(), keys)
 	t.Cleanup(m.FlushAndStop)
 	if err := m.LoadLocal(t.Context()); err != nil {
 		t.Fatal(err)
@@ -95,10 +96,8 @@ func TestAccountManagerMigratesSingleAccountAndLoadsLocal(t *testing.T) {
 	p := config.DefaultPreferences()
 	p.PrivateReadReceipts = true
 	p.MemoryCacheMB = 64
-	if err := config.SavePreferences(d.Config, p); err != nil {
-		t.Fatal(err)
-	}
-	m := NewAccountManager(d, config.NewPrefsStore(d.Config, config.LoadPreferences(d.Config)), zerolog.Nop(), keys)
+	configtest.WriteLegacyPreferences(t, d.Config, p)
+	m := NewAccountManager(d, configtest.OpenPrefsStore(t, d), zerolog.Nop(), keys)
 	defer m.FlushAndStop()
 	if err := m.LoadLocal(t.Context()); err != nil {
 		t.Fatal(err)
@@ -111,7 +110,7 @@ func TestAccountManagerMigratesSingleAccountAndLoadsLocal(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(d.Data, "accounts", s.ID, "matrix.db")); err != nil {
 		t.Fatal(err)
 	}
-	if !s.Prefs.Get().PrivateReadReceipts || !config.LoadAccountPreferences(s.Dirs.Config).PrivateReadReceipts || config.LoadPreferences(d.Config).MemoryCacheMB != 64 {
+	if !s.Prefs.Get().PrivateReadReceipts || !configtest.LoadAccountPreferences(t, d.Data, s.ID).PrivateReadReceipts || configtest.LoadPreferences(t, d.Data).MemoryCacheMB != 64 {
 		t.Fatal("preferences not preserved")
 	}
 }
@@ -121,7 +120,7 @@ func TestAccountManagerDropsEmptyMigration(t *testing.T) {
 	d := accountTestDirs(t)
 	keys := &testSecrets{}
 	seedStoredAccount(t, d, "", keys)
-	m := NewAccountManager(d, config.NewPrefsStore(d.Config, config.DefaultPreferences()), zerolog.Nop(), keys)
+	m := NewAccountManager(d, configtest.PrefsStore(t, d.Data, config.DefaultPreferences()), zerolog.Nop(), keys)
 	defer m.FlushAndStop()
 	if err := m.LoadLocal(t.Context()); err != nil {
 		t.Fatal(err)

@@ -29,7 +29,7 @@ func newCallTestApp(t *testing.T, setup func(st *state.Store)) (*App, *nsgotest.
 			setup(s)
 		}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.rtcSupportFn = func() matrix.RTCSupport { return matrix.RTCSupport{API: matrix.RTCStable} }
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1200, 700), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux}))
@@ -220,7 +220,7 @@ func TestHeaderCallButtonHiddenWithoutServerSupport(t *testing.T) {
 		matrix.RTCFeatureStickyEvents,
 		matrix.RTCFeatureDelayedEvents,
 	}}
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), st)
 	a.rtcSupportFn = func() matrix.RTCSupport { return support }
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(500, 700), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux}))
@@ -263,7 +263,7 @@ func TestCompactCallHidesDuplicateRoomBannerAndBar(t *testing.T) {
 			{UserID: "@a:example.org", MemberID: "a1", Name: "Alice", JoinedAt: time.Now()},
 		}}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(500, 700), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux}))
 	app.Post(func() { a.selectRoom(rid) })
@@ -306,7 +306,7 @@ func TestCallDevicesMenuRefreshesOnOpen(t *testing.T) {
 		s.Account = state.AccountState{Initialized: true, LoggedIn: true, Verified: true, UserID: "@me:example.org"}
 		s.Rooms[rid] = &state.Room{ID: rid, Name: "Standup"}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root,
 		nsgotest.Size(1200, 700),

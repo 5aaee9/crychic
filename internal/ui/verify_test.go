@@ -38,7 +38,7 @@ func startUnverifiedApp(t *testing.T, size nsgotest.Option, edit func(s *state.S
 			edit(s)
 		}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	if setup != nil {
 		setup(a)
 	}
@@ -196,7 +196,7 @@ func TestVerificationDialogInWorkspace(t *testing.T) {
 			DeviceName: "New Laptop",
 		}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 640))
 	app.Find("text:Verification Request")
 

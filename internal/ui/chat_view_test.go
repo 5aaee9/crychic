@@ -41,7 +41,7 @@ func TestChatViewAsyncAnchorRestoreWithCollapsedStatusGroupStaysAligned(t *testi
 		s.TimelineRev[rid] = 1
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	cv := newChatView(a)
 	cv.loadMessageContextFn = func(_ context.Context, roomID id.RoomID, target id.EventID) bool {
@@ -160,7 +160,7 @@ func TestChatViewFineGrainedRowSignalsIsolateSingleRowUpdate(t *testing.T) {
 		s.ReadPositions[rid] = state.ReadPosition{EventID: "$m5", Timestamp: t0.Add(5 * time.Minute)}
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	cv := newChatView(a)
 	runs := make(map[string]int)
@@ -287,7 +287,7 @@ func TestChatViewUnreadAutoFollowMapsLastReadThroughCollapsedStatusGroup(t *test
 		s.TimelineRev[rid] = 1
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	cv := newChatView(a)
 	cv.OnLayout(nil, core.Bounds{Size: core.Size{Width: 800, Height: 200}})
@@ -438,7 +438,7 @@ func TestChatViewLegacySyntheticAnchorNormalizesAndReadWatermarkUsesRealEventID(
 		s.TimelineRev[rid] = 1
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	cv := newChatView(a)
 	var requestedTarget id.EventID
@@ -531,7 +531,7 @@ func TestChatViewEndToEndAsyncAnchorWithCollapsedStatusGroupAvatarAlignment(t *t
 		s.TimelineRev[rid] = 1
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	a.chatView.loadMessageContextFn = func(_ context.Context, roomID id.RoomID, target id.EventID) bool {
 		if target != "$aleksana0" {
@@ -649,7 +649,7 @@ func TestChatViewEndToEndInPlaceEditAndReactionUpdateRenderedRow(t *testing.T) {
 		s.TimelineRev[rid] = 1
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	for i := 0; i < 3; i++ {
@@ -724,7 +724,7 @@ func TestChatViewEndToEndStatusGroupAnchorPersistsRealEventIDAcrossRoomSwitch(t 
 		s.TimelineRev[roomB] = 1
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(roomA)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 640))
 	for i := 0; i < 4; i++ {
@@ -892,7 +892,7 @@ func TestChatViewRoomSwitchPublishesRestoredWindowOnce(t *testing.T) {
 		s.TimelineRev[roomB] = 1
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(roomA)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	app.Advance(0)
@@ -1010,7 +1010,7 @@ func TestChatViewColdStartRestoresSynchronouslyInFirstCommit(t *testing.T) {
 				}
 			})
 
-			a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+			a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 			a.SetInitialRoom(rid)
 			// Do not call app.Advance: cold-start restore must finish inside the first Commit.
 			app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
@@ -1091,7 +1091,7 @@ func TestChatViewFirstCommitLandsOnMeasuredTargetWithoutSecondFrameJump(t *testi
 		}
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(roomStart)
 	// Cold start: verify first commit already lands at measured bottom before any Advance.
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
@@ -1284,7 +1284,7 @@ func TestChatViewPublishWindowFastPathUpdatesOffsetsWithoutRebuildingGroups(t *t
 		s.TimelineRev[rid] = 1
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	app.Advance(0)
@@ -1355,7 +1355,7 @@ func TestChatViewAsyncRestoreSetsOffsetSoPlatformClampIsNoUserScroll(t *testing.
 		s.ReadPositions[rid] = state.ReadPosition{EventID: "$m29", Timestamp: t0.Add(29 * time.Minute), ScrollAnchorID: "$older"}
 		s.TimelineRev[rid] = 1
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	cv := newChatView(a)
 	release := make(chan struct{})
@@ -1419,7 +1419,7 @@ func TestChatViewMomentumDefersStoreSplicesAndSuppressesScrollTo(t *testing.T) {
 		s.TimelineRev[rid] = 1
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	app.Settle()
@@ -1511,7 +1511,7 @@ func TestChatViewScrollbarDragFreezesTotalHeightAndPaginatesInBackground(t *test
 		s.TimelineRev[rid] = 1
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	app.Settle()
@@ -1575,7 +1575,7 @@ func TestChatViewDragEndIntoMomentumStaysHeld(t *testing.T) {
 		s.TimelineRev[rid] = 1
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	app.Settle()
@@ -1647,7 +1647,7 @@ func TestChatViewRoomSwitchCachesMeasuredHeightsAndCJKWeights(t *testing.T) {
 		s.TimelineRev[roomB] = 1
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(roomA)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	app.Settle()
@@ -1705,7 +1705,7 @@ func TestChatViewOutOfWindowAnchorUsesContextFocusAndHidesScrollbar(t *testing.T
 		s.TimelineRev[rid] = 1
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	release := make(chan struct{})
 	var requested id.EventID

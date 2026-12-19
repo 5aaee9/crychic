@@ -47,7 +47,7 @@ func newDraftTranslationTestApp(t *testing.T, roomID id.RoomID, prefs config.Tra
 	})
 	full := config.DefaultPreferences()
 	full.Translation = prefs
-	app := NewApp(config.Dirs{}, config.NewPrefsStore("", full), store)
+	app := NewApp(config.Dirs{}, config.NewPrefsStore(nil, full), store)
 	translator := &testMessageTranslator{calls: make(chan translationCall, 8), results: make(chan string, 8)}
 	rec := &draftComposerRecorder{}
 	app.translator = translator

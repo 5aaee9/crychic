@@ -23,7 +23,7 @@ func newSettingsSearchTestApp(t *testing.T) (*App, *nsgotest.App) {
 	})
 	prefs := config.DefaultPreferences()
 	prefs.DeveloperMode = true
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), st)
 	a.SetInitialRoom("!here:example.org")
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1024, 720))
 	app.Advance(0)

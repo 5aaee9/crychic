@@ -10,6 +10,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/config/configtest"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
@@ -24,7 +25,7 @@ func emoteChoiceTestApp(t *testing.T, packs []state.CustomEmojiPack) (*App, *nsg
 		s.Account.UserID = "@me:example.org"
 		s.Rooms[rid] = &state.Room{ID: rid, Name: "Emotes"}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore(t.TempDir(), config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, configtest.PrefsStore(t, t.TempDir(), config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	a.customEmojiPacksFn = func(id.RoomID) []state.CustomEmojiPack { return packs }
 	spy := &sendKeySpy{calls: make(chan sendKeyCall, 8)}

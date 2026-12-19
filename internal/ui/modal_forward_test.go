@@ -144,7 +144,7 @@ func newForwardTestApp(t *testing.T) (*App, *nsgotest.App) {
 			s.UpsertMessageLocked(rid, m)
 		}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	a.forwardSendableFn = func(_ context.Context, roomID id.RoomID, _ []string) bool {
 		return roomID != "!locked:example.org"

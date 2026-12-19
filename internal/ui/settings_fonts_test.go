@@ -12,6 +12,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
+	"crychic/internal/config/configtest"
 )
 
 func waitFontPicker(t *testing.T, app *nsgotest.App, desc string, cond func() bool) {
@@ -29,7 +30,7 @@ func waitFontPicker(t *testing.T, app *nsgotest.App, desc string, cond func() bo
 
 func TestSettingsFontPickerFlow(t *testing.T) {
 	dir := t.TempDir()
-	prefsStore := config.NewPrefsStore(dir, config.DefaultPreferences())
+	prefsStore := configtest.PrefsStore(t, dir, config.DefaultPreferences())
 	a := NewApp(config.Dirs{Config: dir}, prefsStore, loggedInStoreForI18nTest())
 
 	gate := make(chan struct{})
@@ -163,7 +164,7 @@ func TestSettingsFontPickerFlow(t *testing.T) {
 	app.Find("id:settings-font-mono-filter >> text:全部")
 
 	prefsStore.Flush()
-	saved := config.LoadPreferences(dir)
+	saved := configtest.LoadPreferences(t, dir)
 	if saved.FontFamily != "Inter" || saved.ChatFontFamily != "" || saved.MonoFontFamily != "JetBrains Mono" {
 		t.Fatalf("persisted fonts = (%q, %q, %q)", saved.FontFamily, saved.ChatFontFamily, saved.MonoFontFamily)
 	}
@@ -171,7 +172,7 @@ func TestSettingsFontPickerFlow(t *testing.T) {
 
 func TestSettingsFontPickerEmptySystemFonts(t *testing.T) {
 	dir := t.TempDir()
-	a := NewApp(config.Dirs{Config: dir}, config.NewPrefsStore(dir, config.DefaultPreferences()), loggedInStoreForI18nTest())
+	a := NewApp(config.Dirs{Config: dir}, configtest.PrefsStore(t, dir, config.DefaultPreferences()), loggedInStoreForI18nTest())
 	a.systemFontsLoader = func() []core.SystemFontFamily { return nil }
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1024, 720), nsgotest.Environment(core.Environment{

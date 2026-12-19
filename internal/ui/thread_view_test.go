@@ -13,7 +13,7 @@ import (
 )
 
 func TestThreadUploadsStayInTheirThread(t *testing.T) {
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), state.NewStore())
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
 	rid := id.RoomID("!r:example.org")
 	a.uploads = []*pendingUpload{
 		{ID: 1, RoomID: rid, Status: uploadDone},
@@ -37,7 +37,7 @@ func TestLastEditableMessageInThread(t *testing.T) {
 		s.OpenThreadLocked(rid, "$root")
 		s.UpsertMessageLocked(rid, &state.Message{EventID: "$reply", RoomID: rid, Sender: me, ThreadRoot: "$root", Body: "reply"})
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	if m := a.lastEditableMessage(rid, ""); m == nil || m.EventID != "$main" {
 		t.Fatalf("main composer edits %v, want $main", m)
 	}

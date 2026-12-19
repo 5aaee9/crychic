@@ -42,7 +42,7 @@ func TestPrivacySettingsBlockInvitesToggleAndSync(t *testing.T) {
 			SyncStatus:  "ok",
 		}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 
 	release := make(chan error)
 	var called []bool
@@ -135,7 +135,7 @@ func TestLinkPreviewSettingsFollowServerAndMasterSwitch(t *testing.T) {
 	st.WithLock(func(s *state.Store) {
 		s.Account = state.AccountState{Initialized: true, LoggedIn: true, Verified: true, UserID: "@me:example.org", SyncStatus: "ok"}
 	})
-	prefs := config.NewPrefsStore("", config.DefaultPreferences())
+	prefs := config.NewPrefsStore(nil, config.DefaultPreferences())
 	a := NewApp(config.Dirs{}, prefs, st)
 	caps := matrix.ServerCapabilities{Loaded: true, PreviewURLEnabled: true}
 	a.serverCapsFn = func() matrix.ServerCapabilities { return caps }
@@ -177,7 +177,7 @@ func TestDirectCallPrivacySettings(t *testing.T) {
 	st.WithLock(func(s *state.Store) {
 		s.Account = state.AccountState{Initialized: true, LoggedIn: true, Verified: true, UserID: "@me:example.org", SyncStatus: "ok"}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700))
 	app.Advance(0)

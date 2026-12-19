@@ -42,7 +42,7 @@ func newLightboxFullscreenApp(t *testing.T, env core.Environment, opts ...nsgote
 		s.Timelines[rid] = []*state.Message{imgMsg}
 	})
 	prefs := config.DefaultPreferences()
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), st)
 	a.SetInitialRoom(rid)
 
 	opts = append(opts, nsgotest.Size(1200, 800), nsgotest.Environment(env))

@@ -487,7 +487,7 @@ func TestMarkSpaceReadUsesPrivateReceipts(t *testing.T) {
 	svc := newSpaceReadTestService(t, srv.Config.Handler)
 	prefs := config.DefaultAccountPreferences()
 	prefs.PrivateReadReceipts = true
-	svc.prefs = config.NewAccountPrefsStore("", prefs)
+	svc.prefs = config.NewAccountPrefsStore(nil, "", prefs)
 
 	spaceID := id.RoomID("!space:example.org")
 	roomID := id.RoomID("!room:example.org")

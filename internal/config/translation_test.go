@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	"crychic/internal/secretstore/secretstoretest"
@@ -28,7 +29,7 @@ func TestLoadPreferencesTranslationDefaults(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(dir, "preferences.json"), []byte(test.raw), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			prefs := LoadPreferences(dir)
+			prefs := mustReadLegacy(t, dir)
 			want := TranslationPrefs{CacheEnabled: test.cacheEnabled}
 			if prefs.Language != "zh-Hans" || !reflect.DeepEqual(prefs.Translation, want) {
 				t.Fatalf("language = %q, translation = %+v; want zh-Hans, %+v", prefs.Language, prefs.Translation, want)
@@ -45,7 +46,8 @@ func TestTranslationPreferencesPersistReferencesAndIsolateSnapshots(t *testing.T
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	store := NewPrefsStore(dir, DefaultPreferences())
+	db := openTestDB(t, dir)
+	store := NewPrefsStore(db, DefaultPreferences())
 	unsubscribe := store.Subscribe(func(snapshot Preferences) {
 		snapshot.Translation.Providers[0].Model = "changed by subscriber"
 		snapshot.Translation.Providers[0].HeaderCredentials["X-Route"] = "changed"
@@ -58,7 +60,6 @@ func TestTranslationPreferencesPersistReferencesAndIsolateSnapshots(t *testing.T
 		TargetLanguage:        "zh-Hant",
 		CacheEnabled:          false,
 		CacheRetentionSeconds: 120,
-		Rooms:                 map[string]RoomTranslationPrefs{"!room:example.org": {SourceLanguage: "ja", TargetLanguage: "zh-Hans", SendTargetLanguage: "en", AutoTranslate: true}},
 		Providers: []TranslationProviderPrefs{{
 			ID: "workstation", Kind: "openai-compatible", Enabled: true,
 			Endpoint: "https://example.org/v1", Model: "translator", Region: "test-region", CredentialID: credentialID,
@@ -72,11 +73,11 @@ func TestTranslationPreferencesPersistReferencesAndIsolateSnapshots(t *testing.T
 	snapshot.Translation.Providers[0].Endpoint = "https://different.example.org"
 	snapshot.Translation.Providers[0].HeaderCredentials["X-Route"] = "snapshot-change"
 	store.Flush()
-	loaded := LoadPreferences(dir).Translation
+	loaded := reopenPrefs(t, db).Translation
 	if current := store.Get().Translation; !reflect.DeepEqual(current, want) || !reflect.DeepEqual(loaded, want) {
 		t.Fatalf("current = %+v, loaded = %+v; want %+v", current, loaded, want)
 	}
-	raw, err := os.ReadFile(filepath.Join(dir, "preferences.json"))
+	raw, err := os.ReadFile(filepath.Join(dir, settingsDBFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,29 +89,35 @@ func TestTranslationPreferencesPersistReferencesAndIsolateSnapshots(t *testing.T
 	}
 }
 
-func TestSavePreferencesRejectsCredentialBearingEndpoints(t *testing.T) {
-	dir := t.TempDir()
-	initial := DefaultPreferences()
-	initial.Language = "ja"
-	if err := SavePreferences(dir, initial); err != nil {
-		t.Fatal(err)
-	}
+func TestPrefsStoreRejectsCredentialBearingEndpoints(t *testing.T) {
+	db := openTestDB(t, t.TempDir())
+	store := NewPrefsStore(db, DefaultPreferences())
+	var errs []error
+	var mu sync.Mutex
+	store.SetErrorHandler(func(err error) {
+		mu.Lock()
+		errs = append(errs, err)
+		mu.Unlock()
+	})
 	for _, endpoint := range []string{
 		"https://user@example.org/translate",
 		"https://example.org/translate?token=synthetic-token",
 		"https://example.org/translate#synthetic-token",
 		"file:///tmp/translator",
 	} {
-		prefs := initial
-		prefs.Language = "fr"
-		prefs.Translation.Providers = []TranslationProviderPrefs{{Endpoint: endpoint}}
-		err := SavePreferences(dir, prefs)
-		if err == nil || strings.Contains(err.Error(), endpoint) || strings.Contains(err.Error(), "synthetic-") {
-			t.Fatalf("invalid endpoint must produce a redacted error")
+		store.Save(func(prefs *Preferences) {
+			prefs.Translation.Providers = []TranslationProviderPrefs{{Endpoint: endpoint}}
+		})
+		store.Flush()
+		setting, _ := LookupSetting("translation.providers")
+		raw, _ := marshalValue([]TranslationProviderPrefs{{Endpoint: endpoint}})
+		if err := setting.Validate(raw); err == nil || strings.Contains(err.Error(), endpoint) || strings.Contains(err.Error(), "synthetic-") {
+			t.Fatalf("invalid endpoint must produce a redacted error, got %v", err)
 		}
 	}
-	if got := LoadPreferences(dir).Language; got != initial.Language {
-		t.Fatalf("failed save changed existing preferences: language = %q", got)
+	waitFor(t, func() bool { mu.Lock(); defer mu.Unlock(); return len(errs) == 4 })
+	if got := reopenPrefs(t, db).Translation.Providers; len(got) != 0 {
+		t.Fatalf("an invalid endpoint was saved: %+v", got)
 	}
 }
 
@@ -120,7 +127,7 @@ func TestLoadPreferencesDisablesProviderWithInvalidEndpoint(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "preferences.json"), []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	prefs := LoadPreferences(dir).Translation
+	prefs := mustReadLegacy(t, dir).Translation
 	if prefs.DefaultProvider != "gateway" || prefs.CacheRetentionSeconds != 0 || len(prefs.Providers) != 1 {
 		t.Fatalf("unexpected loaded translation preferences")
 	}
@@ -131,7 +138,7 @@ func TestLoadPreferencesDisablesProviderWithInvalidEndpoint(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "preferences.json"), []byte(`{"translation":{"display_mode":"unknown"}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := LoadPreferences(dir).Translation.DisplayMode; got != TranslationDisplayReplace {
+	if got := mustReadLegacy(t, dir).Translation.DisplayMode; got != TranslationDisplayReplace {
 		t.Fatalf("unknown display_mode normalized to %q, want %q", got, TranslationDisplayReplace)
 	}
 }

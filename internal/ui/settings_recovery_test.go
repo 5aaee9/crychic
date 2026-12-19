@@ -30,7 +30,7 @@ func startSecurityTab(t *testing.T, hasRecoveryKey bool, setup func(a *App)) (*A
 			UserID:              "@me:example.org",
 		}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	if setup != nil {
 		setup(a)
 	}

@@ -13,6 +13,7 @@ import (
 	"github.com/rs/zerolog"
 
 	"crychic/internal/config"
+	"crychic/internal/config/configtest"
 	"crychic/internal/matrix"
 	"crychic/internal/memstat"
 	"crychic/internal/netfault"
@@ -26,7 +27,7 @@ func TestDeveloperResetRestoresDefaults(t *testing.T) {
 		applyGoMemoryLimit(false, 0)
 	})
 	dir := t.TempDir()
-	a := NewApp(config.Dirs{Config: dir}, config.NewPrefsStore(dir, developerPrefs()), loggedInStoreForI18nTest())
+	a := NewApp(config.Dirs{Config: dir}, configtest.PrefsStore(t, dir, developerPrefs()), loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux, Idiom: core.IdiomDesktop}))
 
 	a.setShowProperties(true)
@@ -73,7 +74,7 @@ func TestDeveloperResetRestoresDefaults(t *testing.T) {
 		t.Fatalf("memory limit reverted after leaving tab = %d, want %d", got, defaults.MemoryLimitMB)
 	}
 	a.prefsStore.Flush()
-	got := config.LoadPreferences(dir)
+	got := configtest.LoadPreferences(t, dir)
 	if got.ShowProperties || got.LogLevel != "" || got.MemoryLimitEnabled ||
 		got.MemoryLimitMB != defaults.MemoryLimitMB || got.MemoryCacheMB != defaults.MemoryCacheMB || got.MemoryCacheItems != defaults.MemoryCacheItems {
 		t.Fatalf("saved development settings not reset: %+v", got)
@@ -82,7 +83,7 @@ func TestDeveloperResetRestoresDefaults(t *testing.T) {
 
 func TestDeveloperSimulationControls(t *testing.T) {
 	t.Cleanup(func() { netfault.Set(netfault.Config{}) })
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), loggedInStoreForI18nTest())
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900))
 
 	a.openSettingsTab("development")
@@ -134,7 +135,7 @@ func TestDeveloperSimulationControls(t *testing.T) {
 func TestDeveloperMemoryLimitControls(t *testing.T) {
 	t.Cleanup(func() { applyGoMemoryLimit(false, 0) })
 	dir := t.TempDir()
-	a := NewApp(config.Dirs{Config: dir}, config.NewPrefsStore(dir, developerPrefs()), loggedInStoreForI18nTest())
+	a := NewApp(config.Dirs{Config: dir}, configtest.PrefsStore(t, dir, developerPrefs()), loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux, Idiom: core.IdiomDesktop}))
 
 	a.openSettingsTab("development")
@@ -237,14 +238,14 @@ func TestDeveloperMemoryLimitControls(t *testing.T) {
 		t.Fatalf("runtime memory limit = %d after disabling, want %d", got, defaultGoMemoryLimit)
 	}
 	a.prefsStore.Flush()
-	if got := config.LoadPreferences(dir); got.MemoryLimitEnabled || got.MemoryLimitMB != 256 || got.MemoryCacheMB != 128 {
+	if got := configtest.LoadPreferences(t, dir); got.MemoryLimitEnabled || got.MemoryLimitMB != 256 || got.MemoryCacheMB != 128 {
 		t.Fatalf("saved memory settings = enabled:%v limit:%d cache:%d", got.MemoryLimitEnabled, got.MemoryLimitMB, got.MemoryCacheMB)
 	}
 }
 
 func TestDeveloperMemoryVisualization(t *testing.T) {
 	dir := t.TempDir()
-	a := NewApp(config.Dirs{Config: dir}, config.NewPrefsStore(dir, developerPrefs()), loggedInStoreForI18nTest())
+	a := NewApp(config.Dirs{Config: dir}, configtest.PrefsStore(t, dir, developerPrefs()), loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux, Idiom: core.IdiomDesktop}))
 
 	a.openSettingsTab("development")
@@ -327,7 +328,7 @@ func TestMemoryHistoryFixedLengthAndSteppedCeiling(t *testing.T) {
 
 func TestMemoryPressureClearsRebuildableCaches(t *testing.T) {
 	dir := t.TempDir()
-	a := NewApp(config.Dirs{Config: dir}, config.NewPrefsStore(dir, developerPrefs()), loggedInStoreForI18nTest())
+	a := NewApp(config.Dirs{Config: dir}, configtest.PrefsStore(t, dir, developerPrefs()), loggedInStoreForI18nTest())
 	svgDoc := &matrix.MediaImage{SVG: []byte(testVectorSVG)}
 	if a.vectors.parse(svgDoc) == nil {
 		t.Fatal("expected SVG doc to parse")

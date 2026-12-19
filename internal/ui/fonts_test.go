@@ -13,6 +13,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/config/configtest"
 	"crychic/internal/state"
 )
 
@@ -39,7 +40,7 @@ func TestCustomFontsInheritanceAndOverrides(t *testing.T) {
 		s.UpsertMessageLocked(roomID, m)
 	})
 
-	prefsStore := config.NewPrefsStore(dir, config.DefaultPreferences())
+	prefsStore := configtest.PrefsStore(t, dir, config.DefaultPreferences())
 	a := NewApp(config.Dirs{Config: dir}, prefsStore, st)
 	a.initialRoom = roomID
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1024, 720), nsgotest.Environment(core.Environment{
@@ -98,14 +99,14 @@ func TestCustomFontsInheritanceAndOverrides(t *testing.T) {
 	}
 
 	prefsStore.Flush()
-	loaded := config.LoadPreferences(dir)
+	loaded := configtest.LoadPreferences(t, dir)
 	if loaded.FontFamily != "" || loaded.ChatFontFamily != "Literata" || loaded.MonoFontFamily != "JetBrains Mono" {
 		t.Fatalf("persisted fonts = (%q, %q, %q)", loaded.FontFamily, loaded.ChatFontFamily, loaded.MonoFontFamily)
 	}
 }
 
 func TestTopicInheritsUIFontNotChatFont(t *testing.T) {
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), state.NewStore())
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a.uiFontFamily = core.NewSignal(cx, "Inter")
 		a.chatFontFamily = core.NewSignal(cx, "Literata")

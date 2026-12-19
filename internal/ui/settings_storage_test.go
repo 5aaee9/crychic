@@ -26,7 +26,7 @@ func TestStoragePageListsKindsAndChats(t *testing.T) {
 		s.Account = state.AccountState{Initialized: true, LoggedIn: true, Verified: true, UserID: "@me:example.org"}
 		s.Rooms["!here:example.org"] = &state.Room{ID: "!here:example.org", Name: "Here"}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.matrix = matrix.NewLocalService(st)
 	t.Cleanup(func() { a.matrix = nil })
 	a.SetInitialRoom("!here:example.org")
@@ -116,7 +116,7 @@ func TestStorageHistoryClearConfirmAndPerChat(t *testing.T) {
 		s.Rooms["!b:example.org"] = &state.Room{ID: "!b:example.org", Name: "Beta"}
 	})
 	dataDir := t.TempDir()
-	a := NewApp(config.Dirs{Data: dataDir}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{Data: dataDir}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	svc, err := matrix.NewService(config.Dirs{Data: dataDir}, zerolog.Nop(), st, nil, a.NotifyStateChanged)
 	if err != nil {
 		t.Fatal(err)

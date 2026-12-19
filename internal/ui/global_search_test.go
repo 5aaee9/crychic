@@ -57,7 +57,7 @@ func newRedesignedSearchTestApp(t *testing.T) (*App, *nsgotest.App, *state.Store
 		}
 		s.RebuildSpacesLocked()
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom("!pub:example.org")
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720), nsgotest.Environment(core.Environment{Locale: "en-US"}))
 	app.Advance(0)

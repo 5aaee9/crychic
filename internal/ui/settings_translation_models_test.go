@@ -23,7 +23,7 @@ import (
 func TestTranslationSettingsSingleBackendAndTargetLanguage(t *testing.T) {
 	secrets := &secretstoretest.Memory{}
 	prefs := config.DefaultPreferences()
-	app := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), loggedInStoreForI18nTest())
+	app := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), loggedInStoreForI18nTest())
 	app.translationSecrets = secrets
 	ui := nsgotest.Start(t, app.Root, nsgotest.Size(1000, 760))
 	app.openSettingsTab("translation")
@@ -118,7 +118,7 @@ func TestTranslationModelSettingsSelectSaveAndProbe(t *testing.T) {
 	defer server.Close()
 	secrets := &secretstoretest.Memory{}
 	prefs := config.DefaultPreferences()
-	app := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), nil)
+	app := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), nil)
 	app.translationSecrets = secrets
 	initial := config.TranslationProviderPrefs{ID: providers.OllamaID, Kind: providers.OllamaID, Endpoint: server.URL}
 	ui := nsgotest.Start(t, func(cx *core.Scope) core.Node {
@@ -199,7 +199,7 @@ func TestTranslationSettingsAppleTranslate(t *testing.T) {
 	prefs := config.DefaultPreferences()
 	prefs.Translation.Enabled = true
 	prefs.Translation.TargetLanguage = "fr"
-	app := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), loggedInStoreForI18nTest())
+	app := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), loggedInStoreForI18nTest())
 	ui := nsgotest.Start(t, app.Root, nsgotest.Size(1000, 760))
 	app.openSettingsTab("translation")
 	ui.Settle()

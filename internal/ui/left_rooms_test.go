@@ -36,7 +36,7 @@ func newLeftRoomsTestApp(t *testing.T, seed func(*state.Store)) (*App, *state.St
 		}
 		s.RebuildSpacesLocked()
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1200, 760))
 	app.Advance(0)
 	return a, st, app

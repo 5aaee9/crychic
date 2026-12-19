@@ -23,7 +23,7 @@ func TestDeviceCodeStep(t *testing.T) {
 		ApprovalURL:     "https://account.example.org/link?user_code=WDJB-MJHT",
 	}
 	cancelled := false
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), state.NewStore())
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a.initThemeSignals(cx, a.prefsStore.Get())
 		return a.deviceCodeStep(cx, code, func() { cancelled = true })

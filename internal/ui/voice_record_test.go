@@ -17,6 +17,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/config/configtest"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
 	"crychic/internal/voicemsg"
@@ -72,7 +73,7 @@ func startVoiceApp(t *testing.T) (*App, *nsgotest.App, *nsgotest.Microphone, *vo
 		s.Account.UserID = "@me:example.org"
 		s.Rooms[rid] = &state.Room{ID: rid, Name: "VoiceRoom"}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore(t.TempDir(), config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, configtest.PrefsStore(t, t.TempDir(), config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	spy := &voiceSpy{dir: t.TempDir()}
 	a.voiceSendHook = spy
@@ -174,7 +175,7 @@ func TestVoiceMessagePlays(t *testing.T) {
 	})
 	wav := filepath.Join(t.TempDir(), "voice.wav")
 	var fetched []matrix.FileRef
-	a := NewApp(config.Dirs{}, config.NewPrefsStore(t.TempDir(), config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, configtest.PrefsStore(t, t.TempDir(), config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	a.voiceFileFn = func(_ context.Context, ref matrix.FileRef) (matrix.PlayableAudio, error) {
 		fetched = append(fetched, ref)
@@ -226,7 +227,7 @@ func TestVoiceMessageScrubDrag(t *testing.T) {
 		})
 	})
 	wav := filepath.Join(t.TempDir(), "scrub.wav")
-	a := NewApp(config.Dirs{}, config.NewPrefsStore(t.TempDir(), config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, configtest.PrefsStore(t, t.TempDir(), config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	a.voiceFileFn = func(_ context.Context, _ matrix.FileRef) (matrix.PlayableAudio, error) {
 		return matrix.PlayableAudio{Path: wav}, nil

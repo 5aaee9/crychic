@@ -72,7 +72,7 @@ func TestUnrenderableMessageShowsPlaceholder(t *testing.T) {
 		s.Rooms[rid] = &state.Room{ID: rid, Name: "Links"}
 		s.UpsertMessageLocked(rid, blank)
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680), nsgotest.Environment(core.Environment{Locale: "zh-Hans"}))
 	a.selectRoom(rid)
 	app.Advance(0)

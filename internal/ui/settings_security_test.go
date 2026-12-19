@@ -113,7 +113,7 @@ func TestMatrixEncryptionDetailsShowsTrustChain(t *testing.T) {
 					SelfSigningSignature: state.SignatureValid, DeviceSignature: state.SignatureMissing,
 				}
 			})
-			a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), store)
+			a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), store)
 			app := nsgotest.Start(t, a.Root, nsgotest.Size(test.width, 700))
 			a.openSettingsTab("privacy")
 			app.Settle()
@@ -144,7 +144,7 @@ func TestMatrixEncryptionDetailsShowsTrustChain(t *testing.T) {
 }
 
 func TestPrivacySecurityCompactNavigationAndScrolling(t *testing.T) {
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), loggedInStoreForI18nTest())
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(390, 700))
 	a.openSettingsTab("privacy")
 	app.Settle()

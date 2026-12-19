@@ -40,7 +40,7 @@ func TestDeviceNotificationDeltaRespectsStoredStableSetting(t *testing.T) {
 	t.Parallel()
 	s := newHicliTestService(t, http.NotFoundHandler())
 	s.client.Account.DeviceID = "DEV1"
-	ps := config.NewAccountPrefsStore("", config.DefaultAccountPreferences())
+	ps := config.NewAccountPrefsStore(nil, "", config.DefaultAccountPreferences())
 	s.prefs = ps
 	stable := event.Type{Type: "m.local_notification_settings.DEV1", Class: event.AccountDataEventType}
 	legacy := event.Type{Type: "org.matrix.msc3890.local_notification_settings.DEV1", Class: event.AccountDataEventType}
@@ -60,7 +60,7 @@ func TestDeviceNotificationDeltaRespectsStoredStableSetting(t *testing.T) {
 
 func TestDispatchDeviceNotificationSettingsUpdatesPrefsStore(t *testing.T) {
 	t.Parallel()
-	ps := config.NewAccountPrefsStore("", config.DefaultAccountPreferences())
+	ps := config.NewAccountPrefsStore(nil, "", config.DefaultAccountPreferences())
 	svc := &Service{
 		prefs: ps,
 		client: &hicli.HiClient{

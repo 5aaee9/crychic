@@ -71,7 +71,7 @@ func newTranslationTestApp(t *testing.T) (*App, *nsgotest.App, *testMessageTrans
 	prefs := config.DefaultPreferences()
 	prefs.Translation.Enabled = true
 	prefs.Translation.TargetLanguage = "fr"
-	app := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), store)
+	app := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), store)
 	translator := &testMessageTranslator{calls: make(chan translationCall, 8), results: make(chan string, 8)}
 	app.translator = translator
 	app.SetInitialRoom(room)
@@ -440,7 +440,7 @@ func TestMessageTranslationPersistentSQLiteCacheAndClearButton(t *testing.T) {
 	prefs.Translation.Providers = []config.TranslationProviderPrefs{{ID: "local-deeplx", Kind: providers.DeepLXID, Enabled: true, Endpoint: server.URL}}
 
 	// Session 1: translates via HTTP and persists to SQLite.
-	app1 := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), store)
+	app1 := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), store)
 	app1.SetTranslationCache(cache1)
 	app1.SetInitialRoom(room)
 	ui1 := nsgotest.Start(t, app1.Root, nsgotest.Size(1000, 700))
@@ -460,7 +460,7 @@ func TestMessageTranslationPersistentSQLiteCacheAndClearButton(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cache2.Close()
-	app2 := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), store)
+	app2 := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), store)
 	app2.SetTranslationCache(cache2)
 	app2.SetInitialRoom(room)
 	ui2 := nsgotest.Start(t, app2.Root, nsgotest.Size(1000, 700))
@@ -508,7 +508,7 @@ func TestMessageTranslationRichTextInPlaceReplacementAndCopy(t *testing.T) {
 	prefs := config.DefaultPreferences()
 	prefs.Translation.Enabled = true
 	prefs.Translation.TargetLanguage = "fr"
-	app := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), store)
+	app := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), store)
 	translator := &testMessageTranslator{calls: make(chan translationCall, 8), results: make(chan string, 8)}
 	app.translator = translator
 	app.SetInitialRoom(room)
@@ -580,7 +580,7 @@ func TestMessageTranslationEmoteInPlaceReplacement(t *testing.T) {
 	prefs := config.DefaultPreferences()
 	prefs.Translation.Enabled = true
 	prefs.Translation.TargetLanguage = "fr"
-	app := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), store)
+	app := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), store)
 	translator := &testMessageTranslator{calls: make(chan translationCall, 4), results: make(chan string, 4)}
 	app.translator = translator
 	app.SetInitialRoom(room)
@@ -650,7 +650,7 @@ func TestMessageTranslationBilingualRawMarkdownAndSharedCache(t *testing.T) {
 	prefs.Translation.Enabled = true
 	prefs.Translation.DisplayMode = config.TranslationDisplayBilingual
 	prefs.Translation.TargetLanguage = "fr"
-	app := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), store)
+	app := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), store)
 	translator := &testMessageTranslator{calls: make(chan translationCall, 8), results: make(chan string, 8)}
 	app.translator = translator
 	app.SetInitialRoom(room)

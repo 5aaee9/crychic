@@ -40,7 +40,7 @@ func TestLoginContinueAsGuestFlow(t *testing.T) {
 
 	st := state.NewStore()
 	st.WithLock(func(s *state.Store) { s.Account.Initialized = true })
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.loginAuthOverride = fake
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700))
@@ -82,7 +82,7 @@ func TestGuestWorkspaceRestrictionsAndUpgradeFlow(t *testing.T) {
 
 	var mu sync.Mutex
 	var reqs []matrix.RegisterRequest
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.upgradeGuestFn = func(_ context.Context, req matrix.RegisterRequest) error {
 		mu.Lock()
 		reqs = append(reqs, req)
@@ -172,7 +172,7 @@ func TestGuestWorkspaceRestrictionsAndUpgradeFlow(t *testing.T) {
 }
 
 func TestGuestErrorFormattingLocales(t *testing.T) {
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), state.NewStore())
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
 	en := locales.In("en")
 	zh := locales.In("zh-Hans")
 

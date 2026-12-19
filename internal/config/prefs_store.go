@@ -4,7 +4,10 @@
 package config
 
 import (
-	"sync"
+	"context"
+	"encoding/json/jsontext"
+	"errors"
+	"fmt"
 )
 
 // AcceptsNotification reports whether a device-level room override allows a
@@ -20,39 +23,78 @@ func AcceptsNotification(override RoomNotifyOverride, highlight bool) bool {
 	}
 }
 
-// PrefsStore owns live Preferences with thread-safe reads, sequenced atomic
-// persistence, and change subscriptions.
+// PrefsStore owns the device's live Preferences: thread-safe reads, saving
+// to the settings database, settings.json overrides, and change
+// subscriptions.
 type PrefsStore struct {
-	dir string
-
-	mu      sync.RWMutex
-	prefs   Preferences
-	seq     uint64
-	nextSub uint64
-	subs    map[uint64]func(Preferences)
-	onErr   func(error)
-
-	writeMu sync.Mutex
-	written uint64
+	*layeredStore[Preferences]
 }
 
-// NewPrefsStore initializes a preference store backed by preferences.json in dir.
-func NewPrefsStore(dir string, initial Preferences) *PrefsStore {
-	return &PrefsStore{
-		dir:   dir,
-		prefs: initial.Clone(),
-		subs:  make(map[uint64]func(Preferences)),
+// NewPrefsStore holds initial, writing changes to db; with a nil db,
+// changes stay in memory.
+func NewPrefsStore(db *SettingsDB, initial Preferences) *PrefsStore {
+	return &PrefsStore{newLayeredStore(db, GlobalScope, deviceSettings, DefaultPreferences, Preferences.Clone, initial)}
+}
+
+// OpenPrefsStore loads the device's settings from db. The first time, it
+// moves them there from the preferences.json older versions kept in
+// configDir, which stays as it was. warn receives saved values that no
+// longer fit their setting.
+func OpenPrefsStore(ctx context.Context, db *SettingsDB, configDir string, warn func(error)) (*PrefsStore, error) {
+	if db == nil {
+		return nil, errors.New("no settings database")
 	}
+	s := NewPrefsStore(db, DefaultPreferences())
+	imported, err := db.Imported(ctx, GlobalScope)
+	if err != nil {
+		return nil, err
+	}
+	if !imported {
+		p, err := readLegacyPreferences(configDir)
+		if err != nil {
+			return nil, fmt.Errorf("read legacy preferences: %w", err)
+		}
+		rows := s.rowsOf(&p)
+		if err := db.Import(ctx, GlobalScope, validRows(deviceSettings, rows, warn)); err != nil {
+			return nil, fmt.Errorf("move preferences: %w", err)
+		}
+	}
+	s.setErrorHandler(warn)
+	err = s.load(ctx)
+	s.setErrorHandler(nil)
+	if err == nil {
+		s.mu.Lock()
+		normalizePreferences(&s.prefs)
+		s.mu.Unlock()
+	}
+	return s, err
 }
 
-// SetErrorHandler registers a callback invoked when background persistence fails.
+// validRows keeps the rows that fit their setting, telling warn about the
+// others.
+func validRows(settings []Setting, rows map[string]jsontext.Value, warn func(error)) map[string]jsontext.Value {
+	out := make(map[string]jsontext.Value, len(rows))
+	for _, st := range settings {
+		raw, ok := rows[st.Key]
+		if !ok {
+			continue
+		}
+		if err := st.Validate(raw); err != nil {
+			if warn != nil {
+				warn(err)
+			}
+			continue
+		}
+		out[st.Key] = raw
+	}
+	return out
+}
+
+// SetErrorHandler registers a callback invoked when saving fails.
 func (s *PrefsStore) SetErrorHandler(fn func(error)) {
-	if s == nil {
-		return
+	if s != nil {
+		s.setErrorHandler(fn)
 	}
-	s.mu.Lock()
-	s.onErr = fn
-	s.mu.Unlock()
 }
 
 // Get returns a deep copy of the current preferences.
@@ -60,60 +102,33 @@ func (s *PrefsStore) Get() Preferences {
 	if s == nil {
 		return DefaultPreferences()
 	}
-	s.mu.RLock()
-	snap := s.prefs.Clone()
-	s.mu.RUnlock()
-	return snap
+	return s.get()
 }
 
-// Update mutates preferences in memory and notifies subscribers without
-// scheduling a disk write (for high-frequency state such as window frames).
+// Update changes preferences in memory and notifies subscribers without
+// saving (for high-frequency state such as window frames); the change is
+// saved with the next Save or Flush.
 func (s *PrefsStore) Update(fn func(*Preferences)) Preferences {
 	if s == nil {
 		return DefaultPreferences()
 	}
-	s.mu.Lock()
-	if fn != nil {
-		fn(&s.prefs)
-	}
-	snap := s.prefs.Clone()
-	subs := s.snapshotSubsLocked()
-	s.mu.Unlock()
-	notifySubs(subs, snap)
-	return snap
+	return s.update(fn)
 }
 
-// Save mutates preferences, schedules a sequenced atomic write to disk, and
-// notifies subscribers.
+// Save changes preferences, saves the change in the background, and notifies
+// subscribers.
 func (s *PrefsStore) Save(fn func(*Preferences)) Preferences {
 	if s == nil {
 		return DefaultPreferences()
 	}
-	s.mu.Lock()
-	if fn != nil {
-		fn(&s.prefs)
-	}
-	s.seq++
-	seq := s.seq
-	snap := s.prefs.Clone()
-	subs := s.snapshotSubsLocked()
-	s.mu.Unlock()
-	go s.write(seq, snap)
-	notifySubs(subs, snap)
-	return snap
+	return s.save(fn)
 }
 
-// Flush synchronously writes the latest preferences snapshot to disk.
+// Flush saves pending changes before returning.
 func (s *PrefsStore) Flush() {
-	if s == nil {
-		return
+	if s != nil {
+		s.write()
 	}
-	s.mu.Lock()
-	s.seq++
-	seq := s.seq
-	snap := s.prefs.Clone()
-	s.mu.Unlock()
-	s.write(seq, snap)
 }
 
 // Subscribe registers fn to run on preference updates and returns an
@@ -122,85 +137,39 @@ func (s *PrefsStore) Subscribe(fn func(Preferences)) func() {
 	if s == nil || fn == nil {
 		return func() {}
 	}
-	s.mu.Lock()
-	s.nextSub++
-	id := s.nextSub
-	s.subs[id] = fn
-	s.mu.Unlock()
-	return func() {
-		s.mu.Lock()
-		delete(s.subs, id)
-		s.mu.Unlock()
-	}
+	return s.subscribe(fn)
 }
 
-// AcceptsNotification reports whether this device announces a message in
-// roomID under the stored per-room notification overrides.
-func (s *PrefsStore) AcceptsNotification(roomID string, highlight bool) bool {
+// Source reports where the setting key's value comes from.
+func (s *PrefsStore) Source(key string) SettingSource {
 	if s == nil {
-		return true
+		return SourceDefault
 	}
-	s.mu.RLock()
-	var override RoomNotifyOverride
-	if s.prefs.Notifications.Rooms != nil {
-		override = s.prefs.Notifications.Rooms[roomID]
-	}
-	s.mu.RUnlock()
-	return AcceptsNotification(override, highlight)
+	return s.source(key)
 }
 
-// SetNotificationsEnabled updates Notifications.Enabled and persists if it
-// changed. It reports whether the value changed.
-func (s *PrefsStore) SetNotificationsEnabled(enabled bool) bool {
+// Value reads the setting key.
+func (s *PrefsStore) Value(key string) (jsontext.Value, bool) {
+	if s == nil {
+		return nil, false
+	}
+	return s.value(key)
+}
+
+// SetOverrides replaces the values settings.json sets for this device and
+// reports whether the preferences changed.
+func (s *PrefsStore) SetOverrides(values map[string]jsontext.Value) bool {
 	if s == nil {
 		return false
 	}
-	s.mu.Lock()
-	if s.prefs.Notifications.Enabled == enabled {
-		s.mu.Unlock()
-		return false
-	}
-	s.prefs.Notifications.Enabled = enabled
-	s.seq++
-	seq := s.seq
-	snap := s.prefs.Clone()
-	subs := s.snapshotSubsLocked()
-	s.mu.Unlock()
-	go s.write(seq, snap)
-	notifySubs(subs, snap)
-	return true
+	return s.setOverrides(values)
 }
 
-func (s *PrefsStore) write(seq uint64, snap Preferences) {
-	s.writeMu.Lock()
-	defer s.writeMu.Unlock()
-	if seq <= s.written {
-		return
-	}
-	s.written = seq
-	if err := SavePreferences(s.dir, snap); err != nil {
-		s.mu.RLock()
-		onErr := s.onErr
-		s.mu.RUnlock()
-		if onErr != nil {
-			onErr(err)
-		}
-	}
-}
-
-func (s *PrefsStore) snapshotSubsLocked() []func(Preferences) {
-	if len(s.subs) == 0 {
+// DB is the settings database s saves to, nil when it keeps changes in
+// memory.
+func (s *PrefsStore) DB() *SettingsDB {
+	if s == nil {
 		return nil
 	}
-	out := make([]func(Preferences), 0, len(s.subs))
-	for _, fn := range s.subs {
-		out = append(out, fn)
-	}
-	return out
-}
-
-func notifySubs(subs []func(Preferences), snap Preferences) {
-	for _, fn := range subs {
-		fn(snap.Clone())
-	}
+	return s.db
 }

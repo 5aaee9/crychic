@@ -93,7 +93,7 @@ func TestMigrateLegacyMovesEverything(t *testing.T) {
 			t.Errorf("%s = %q, want %q", name, got, want)
 		}
 	}
-	if got := LoadPreferences(d.Config).Language; got != "de" {
+	if got := mustReadLegacy(t, d.Config).Language; got != "de" {
 		t.Errorf("Language = %q after the move, want de", got)
 	}
 	for _, dir := range []string{old.Data, old.Config, old.Cache} {
@@ -148,7 +148,7 @@ func TestMigrateLegacyKeepsTheNewCopy(t *testing.T) {
 	if got := readFile(t, filepath.Join(old.Data, "matrix.db")); got != "db" {
 		t.Fatalf("the old matrix.db = %q, want it kept", got)
 	}
-	if got := LoadPreferences(d.Config).Language; got != "fr" {
+	if got := mustReadLegacy(t, d.Config).Language; got != "fr" {
 		t.Fatalf("Language = %q, want the new copy's", got)
 	}
 }
@@ -163,7 +163,7 @@ func TestMigrateLegacySharedDataAndConfig(t *testing.T) {
 	if err := MigrateLegacy(old, d, func(string, string) {}, func(err error) { t.Errorf("warning: %v", err) }); err != nil {
 		t.Fatal(err)
 	}
-	if got := LoadPreferences(d.Config).Language; got != "de" || readFile(t, filepath.Join(d.Data, "secrets.id")) != "id" {
+	if got := mustReadLegacy(t, d.Config).Language; got != "de" || readFile(t, filepath.Join(d.Data, "secrets.id")) != "id" {
 		t.Fatalf("Language = %q; the data did not arrive", got)
 	}
 	if exists(oldDir) {

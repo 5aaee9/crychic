@@ -30,7 +30,7 @@ func TestStartupProgressDelay(t *testing.T) {
 		{"slow success", nil, unlocking},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), state.NewStore())
+			a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
 			a.SetStartupPending()
 			app := nsgotest.Start(t, a.Root, nsgotest.Size(360, 720))
 			app.Advance(199 * time.Millisecond)
@@ -57,7 +57,7 @@ func TestStartupProgressDelay(t *testing.T) {
 }
 
 func TestStartupRetryAndReady(t *testing.T) {
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), state.NewStore())
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
 	a.SetStartupLoading()
 	attempts := 0
 	a.SetStartupRetry(func() { attempts++; a.SetStartupLoading() })

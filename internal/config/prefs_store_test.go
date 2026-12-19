@@ -4,6 +4,7 @@
 package config
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"testing"
@@ -30,8 +31,8 @@ func TestAcceptsNotification(t *testing.T) {
 }
 
 func TestPrefsStorePersistenceAndSubscriptions(t *testing.T) {
-	dir := t.TempDir()
-	ps := NewPrefsStore(dir, DefaultPreferences())
+	db := openTestDB(t, t.TempDir())
+	ps := NewPrefsStore(db, DefaultPreferences())
 
 	var observed []string
 	unsub := ps.Subscribe(func(p Preferences) {
@@ -45,10 +46,6 @@ func TestPrefsStorePersistenceAndSubscriptions(t *testing.T) {
 		p.Appearance = AppearanceLight
 		p.DarkScheme = "nord"
 		p.Accent = AccentMauve
-		p.Notifications.Rooms = map[string]RoomNotifyOverride{
-			"!muted:example.org":    RoomNotifyOff,
-			"!mentions:example.org": RoomNotifyMentions,
-		}
 	})
 	unsub()
 	ps.Save(func(p *Preferences) {
@@ -59,41 +56,21 @@ func TestPrefsStorePersistenceAndSubscriptions(t *testing.T) {
 	if len(observed) != 2 || observed[1] != "nord" {
 		t.Fatalf("observed schemes = %v, want [\"\" nord]", observed)
 	}
-	if ps.AcceptsNotification("!muted:example.org", true) {
-		t.Fatal("expected RoomNotifyOff to reject highlights")
-	}
-	if ps.AcceptsNotification("!mentions:example.org", false) || !ps.AcceptsNotification("!mentions:example.org", true) {
-		t.Fatal("expected RoomNotifyMentions to allow only highlights")
-	}
-	if !ps.AcceptsNotification("!other:example.org", false) {
-		t.Fatal("expected default room to accept notifications")
-	}
-
-	if !ps.SetNotificationsEnabled(false) {
-		t.Fatal("expected SetNotificationsEnabled(false) to report changed")
-	}
-	if ps.SetNotificationsEnabled(false) {
-		t.Fatal("expected repeated SetNotificationsEnabled(false) to be a no-op")
-	}
-	ps.Flush()
-
-	loaded := LoadPreferences(dir)
-	if loaded.Appearance != AppearanceLight || loaded.DarkScheme != "nord" || loaded.Accent != AccentMauve || loaded.Language != "zh-Hans" || loaded.WindowWidth != 1400 || loaded.Notifications.Enabled {
+	loaded := reopenPrefs(t, db)
+	if loaded.Appearance != AppearanceLight || loaded.DarkScheme != "nord" || loaded.Accent != AccentMauve || loaded.Language != "zh-Hans" || loaded.WindowWidth != 1400 {
 		t.Fatalf("reloaded prefs mismatch: %+v", loaded)
 	}
-}
-
-func TestPrefsStoreWriteKeepsNewestSnapshot(t *testing.T) {
-	dir := t.TempDir()
-	ps := NewPrefsStore(dir, DefaultPreferences())
-	newer, older := DefaultPreferences(), DefaultPreferences()
-	newer.WindowWidth, older.WindowWidth = 1500, 900
-
-	ps.write(2, newer)
-	ps.write(1, older)
-
-	if got := LoadPreferences(dir).WindowWidth; got != 1500 {
-		t.Fatalf("WindowWidth = %d, want 1500 from the newer snapshot", got)
+	rows, err := db.Rows(context.Background(), GlobalScope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 5 || string(rows["appearance.style"]) != `"light"` || string(rows["state.window.width"]) != `1400` {
+		t.Fatalf("stored rows = %v, want only the five changed settings", rows)
+	}
+	ps.Save(func(p *Preferences) { p.Appearance = AppearanceSystem })
+	ps.Flush()
+	if rows, _ := db.Rows(context.Background(), GlobalScope); rows["appearance.style"] != nil {
+		t.Fatalf("a setting back at its default stays stored: %v", rows)
 	}
 }
 
@@ -111,7 +88,7 @@ func TestLoadPreferencesShowProperties(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "preferences.json"), []byte(tc.raw), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if got := LoadPreferences(dir).ShowProperties; got != tc.want {
+		if got := mustReadLegacy(t, dir).ShowProperties; got != tc.want {
 			t.Fatalf("%s: ShowProperties = %v, want %v", tc.raw, got, tc.want)
 		}
 	}
@@ -131,7 +108,7 @@ func TestLoadPreferencesLegacyThemeMigration(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "preferences.json"), []byte(tc.raw), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		got := LoadPreferences(dir)
+		got := mustReadLegacy(t, dir)
 		if got.Appearance != tc.want {
 			t.Errorf("%s: Appearance = %q, want %q", tc.raw, got.Appearance, tc.want)
 		}
@@ -153,7 +130,7 @@ func TestLoadPreferencesLegacyColorSchemeMigration(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "preferences.json"), []byte(tc.raw), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		got := LoadPreferences(dir)
+		got := mustReadLegacy(t, dir)
 		if got.DarkScheme != tc.dark || got.LightScheme != tc.light || got.Contrast != tc.contrast || got.ColorScheme != "" {
 			t.Errorf("%s: dark=%q light=%q contrast=%q legacy=%q", tc.raw, got.DarkScheme, got.LightScheme, got.Contrast, got.ColorScheme)
 		}
@@ -174,7 +151,7 @@ func TestLoadPreferencesCustomAccent(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "preferences.json"), []byte(tc.raw), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if got := LoadPreferences(dir).Accent; got != tc.want {
+		if got := mustReadLegacy(t, dir).Accent; got != tc.want {
 			t.Errorf("%s: Accent = %q, want %q", tc.raw, got, tc.want)
 		}
 	}
@@ -192,7 +169,7 @@ func TestLoadPreferencesDeveloperModeDefaultsOn(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "preferences.json"), []byte(tc.raw), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if got := LoadPreferences(dir).DeveloperMode; got != tc.want {
+		if got := mustReadLegacy(t, dir).DeveloperMode; got != tc.want {
 			t.Fatalf("%s: DeveloperMode = %v, want %v", tc.raw, got, tc.want)
 		}
 	}

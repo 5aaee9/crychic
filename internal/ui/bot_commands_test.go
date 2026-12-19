@@ -68,7 +68,7 @@ func TestBotCommandSuggestions(t *testing.T) {
 			{UserID: beta, DisplayName: "Beta Bot", Abbr: "BB"},
 		}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	cmds := []matrix.BotCommand{
 		testBanCommand(alpha),
@@ -186,7 +186,7 @@ func TestLocalGomuksCommandsInAutocompleteAndErrors(t *testing.T) {
 	st.WithLock(func(s *state.Store) {
 		s.Rooms[rid] = &state.Room{ID: rid, Name: "CmdRoom"}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	app.Advance(0)

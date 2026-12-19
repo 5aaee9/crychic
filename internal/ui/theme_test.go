@@ -20,6 +20,7 @@ import (
 
 	"crychic/assets"
 	"crychic/internal/config"
+	"crychic/internal/config/configtest"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
 	"crychic/internal/theme"
@@ -117,7 +118,7 @@ func TestAppAppearanceSystemAndSchemeSwitching(t *testing.T) {
 	prefs.LightScheme, prefs.DarkScheme = "nord-light", "nord"
 	prefs.Accent = config.AccentGreen
 
-	ps := config.NewPrefsStore("", prefs)
+	ps := config.NewPrefsStore(nil, prefs)
 	a := NewApp(config.Dirs{}, ps, loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 700), nsgotest.Environment(core.Environment{Dark: false}))
 	// The first frame already shows the saved scheme.
@@ -169,7 +170,7 @@ func TestAppAppearanceSystemAndSchemeSwitching(t *testing.T) {
 
 func TestAppearanceSettingsControls(t *testing.T) {
 	dir := t.TempDir()
-	ps := config.NewPrefsStore(dir, config.DefaultPreferences())
+	ps := configtest.PrefsStore(t, dir, config.DefaultPreferences())
 	a := NewApp(config.Dirs{Config: dir}, ps, loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1180, 760), nsgotest.Environment(core.Environment{Dark: true}))
 	app.Advance(0)
@@ -223,14 +224,14 @@ func TestAppearanceSettingsControls(t *testing.T) {
 	}
 
 	ps.Flush()
-	loaded := config.LoadPreferences(dir)
+	loaded := configtest.LoadPreferences(t, dir)
 	if loaded.Appearance != config.AppearanceSystem || loaded.LightScheme != "gruvbox-light" || loaded.DarkScheme != "tokyo-night-storm" || loaded.Accent != config.AccentMauve {
 		t.Fatalf("reloaded prefs mismatch: %+v", loaded)
 	}
 }
 
 func TestSystemHighContrastHoldsHardBackgrounds(t *testing.T) {
-	ps := config.NewPrefsStore("", config.DefaultPreferences())
+	ps := config.NewPrefsStore(nil, config.DefaultPreferences())
 	a := NewApp(config.Dirs{}, ps, loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1180, 760), nsgotest.Environment(core.Environment{Dark: true, IncreaseContrast: true}))
 	app.Advance(0)
@@ -248,7 +249,7 @@ func TestSystemHighContrastHoldsHardBackgrounds(t *testing.T) {
 }
 
 func TestAccentSwatchesSkipTheSchemeOwnHue(t *testing.T) {
-	ps := config.NewPrefsStore("", config.DefaultPreferences())
+	ps := config.NewPrefsStore(nil, config.DefaultPreferences())
 	a := NewApp(config.Dirs{}, ps, loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1180, 760), nsgotest.Environment(core.Environment{Dark: true}))
 	app.Advance(0)
@@ -267,7 +268,7 @@ func TestAccentSwatchesSkipTheSchemeOwnHue(t *testing.T) {
 }
 
 func TestSystemAccentFollowsTheSystem(t *testing.T) {
-	ps := config.NewPrefsStore("", config.DefaultPreferences())
+	ps := config.NewPrefsStore(nil, config.DefaultPreferences())
 	a := NewApp(config.Dirs{}, ps, loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1180, 760), nsgotest.Environment(core.Environment{Dark: true}))
 	app.Advance(0)
@@ -300,7 +301,7 @@ func TestSystemAccentFollowsTheSystem(t *testing.T) {
 }
 
 func TestCustomAccentSwatch(t *testing.T) {
-	ps := config.NewPrefsStore("", config.DefaultPreferences())
+	ps := config.NewPrefsStore(nil, config.DefaultPreferences())
 	a := NewApp(config.Dirs{}, ps, loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1180, 760), nsgotest.Environment(core.Environment{Dark: true}))
 	app.Advance(0)
@@ -330,7 +331,7 @@ func TestCustomAccentSwatch(t *testing.T) {
 
 func TestImportAndRemoveColorScheme(t *testing.T) {
 	dir := t.TempDir()
-	ps := config.NewPrefsStore(dir, config.DefaultPreferences())
+	ps := configtest.PrefsStore(t, dir, config.DefaultPreferences())
 	a := NewApp(config.Dirs{Config: dir}, ps, loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1180, 760), nsgotest.Environment(core.Environment{Dark: true}))
 	app.Advance(0)
@@ -391,7 +392,7 @@ func TestImportAndRemoveColorScheme(t *testing.T) {
 
 func TestSaveExampleColorScheme(t *testing.T) {
 	dir := t.TempDir()
-	ps := config.NewPrefsStore(dir, config.DefaultPreferences())
+	ps := configtest.PrefsStore(t, dir, config.DefaultPreferences())
 	a := NewApp(config.Dirs{Config: dir}, ps, loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1180, 760))
 	app.Advance(0)
@@ -428,7 +429,7 @@ func TestSaveExampleColorScheme(t *testing.T) {
 
 func TestSchemeContextMenuExportAndShare(t *testing.T) {
 	dir := t.TempDir()
-	ps := config.NewPrefsStore(dir, config.DefaultPreferences())
+	ps := configtest.PrefsStore(t, dir, config.DefaultPreferences())
 	st := loggedInStoreForI18nTest()
 	rid := id.RoomID("!share:example.org")
 	st.WithLock(func(s *state.Store) {
@@ -518,7 +519,7 @@ func TestSchemeContextMenuExportAndShare(t *testing.T) {
 
 func TestImportSchemeFromChatAttachment(t *testing.T) {
 	dir := t.TempDir()
-	ps := config.NewPrefsStore(dir, config.DefaultPreferences())
+	ps := configtest.PrefsStore(t, dir, config.DefaultPreferences())
 	st := loggedInStoreForI18nTest()
 	rid := id.RoomID("!themes:example.org")
 	t0 := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
@@ -604,7 +605,7 @@ func TestImportSchemeFromChatAttachment(t *testing.T) {
 
 func TestImportSchemeLowContrastWarnsAndDoesNotApply(t *testing.T) {
 	dir := t.TempDir()
-	ps := config.NewPrefsStore(dir, config.DefaultPreferences())
+	ps := configtest.PrefsStore(t, dir, config.DefaultPreferences())
 	st := loggedInStoreForI18nTest()
 	rid := id.RoomID("!themes:example.org")
 	t0 := time.Date(2026, 12, 15, 11, 0, 0, 0, time.UTC)
@@ -653,7 +654,7 @@ func TestImportSchemeLowContrastWarnsAndDoesNotApply(t *testing.T) {
 
 func TestImportSchemeFromChatRejectsOversized(t *testing.T) {
 	dir := t.TempDir()
-	ps := config.NewPrefsStore(dir, config.DefaultPreferences())
+	ps := configtest.PrefsStore(t, dir, config.DefaultPreferences())
 	st := loggedInStoreForI18nTest()
 	rid := id.RoomID("!themes:example.org")
 	t0 := time.Date(2026, 12, 15, 11, 5, 0, 0, time.UTC)
@@ -712,7 +713,7 @@ func TestRolesForDistinguishesTailAndOverrides(t *testing.T) {
 
 func TestCustomBuiltinOverrideCoexistenceAndRevert(t *testing.T) {
 	dir := t.TempDir()
-	ps := config.NewPrefsStore(dir, config.DefaultPreferences())
+	ps := configtest.PrefsStore(t, dir, config.DefaultPreferences())
 	a := NewApp(config.Dirs{Config: dir}, ps, loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1180, 760), nsgotest.Environment(core.Environment{Dark: true}))
 	app.Advance(0)
@@ -778,7 +779,7 @@ variants:
 
 func TestImportSchemeMergesAppearancesForSameFamily(t *testing.T) {
 	dir := t.TempDir()
-	ps := config.NewPrefsStore(dir, config.DefaultPreferences())
+	ps := configtest.PrefsStore(t, dir, config.DefaultPreferences())
 	a := NewApp(config.Dirs{Config: dir}, ps, loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 640))
 	app.Advance(0)

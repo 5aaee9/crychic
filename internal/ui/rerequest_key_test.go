@@ -52,7 +52,7 @@ func TestUndecryptableMessageRerequestKeyUIAndMenu(t *testing.T) {
 		}
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 
 	type call struct {

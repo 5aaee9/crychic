@@ -19,6 +19,7 @@ import (
 
 	"crychic/internal/backoff"
 	"crychic/internal/config"
+	"crychic/internal/config/configtest"
 	"crychic/internal/connstate"
 	"crychic/internal/netproxy"
 	"crychic/internal/state"
@@ -342,7 +343,7 @@ func TestAccountManagerNetworkAndResumeRefreshProxyOnce(t *testing.T) {
 
 	base := t.TempDir()
 	dirs := config.Dirs{Config: base, Data: base, Cache: base, Logs: base}
-	mgr := NewAccountManager(dirs, config.NewPrefsStore(base, config.DefaultPreferences()), zerolog.Nop(), nil)
+	mgr := NewAccountManager(dirs, configtest.PrefsStore(t, base, config.DefaultPreferences()), zerolog.Nop(), nil)
 	t.Cleanup(mgr.FlushAndStop)
 
 	detectCalls.Store(0)

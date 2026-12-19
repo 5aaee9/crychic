@@ -77,6 +77,7 @@ func main() {
 		dirs        config.Dirs
 		prof        *uiprof.Recorder
 		profileRec  *profiling.Recorder
+		settingsDB  *config.SettingsDB
 		prefsStore  *config.PrefsStore
 		app         *ui.App
 		accounts    *matrix.AccountManager
@@ -140,7 +141,24 @@ func main() {
 			log.Debug().Msg("No old data to move")
 		}
 
-		prefs := config.LoadPreferences(dirs.Config)
+		settingsDB, err = config.OpenSettingsDB(dirs.Data)
+		if err != nil {
+			initErr = fmt.Errorf("open the settings: %w", err)
+			cx.Quit()
+			return
+		}
+		prefsStore, err = config.OpenPrefsStore(context.Background(), settingsDB, dirs.Config, func(err error) {
+			log.Warn().Err(err).Msg("Ignoring saved setting")
+		})
+		if err != nil {
+			initErr = fmt.Errorf("read the settings: %w", err)
+			cx.Quit()
+			return
+		}
+		prefsStore.SetErrorHandler(func(err error) {
+			log.Warn().Err(err).Msg("Failed to save preferences")
+		})
+		prefs := prefsStore.Get()
 		if levelOverride == "" && prefs.LogLevel != "" {
 			if saved, err := startLogLevel(prefs.LogLevel, diagnostic); err != nil {
 				log.Warn().Err(err).Msg("Ignoring invalid saved log level")
@@ -174,10 +192,6 @@ func main() {
 			}
 		}
 
-		prefsStore = config.NewPrefsStore(dirs.Config, prefs)
-		prefsStore.SetErrorHandler(func(err error) {
-			log.Warn().Err(err).Msg("Failed to save preferences")
-		})
 		if updates {
 			update.SubscribeOnce(cx, prefsStore)
 		}
@@ -284,6 +298,12 @@ func main() {
 	}
 	if accounts != nil {
 		accounts.FlushAndStop()
+	}
+	if prefsStore != nil {
+		prefsStore.Flush()
+	}
+	if err := settingsDB.Close(); err != nil {
+		log.Warn().Err(err).Msg("Failed to close the settings")
 	}
 	stopProfile := profileRec.Stop
 	if app != nil {

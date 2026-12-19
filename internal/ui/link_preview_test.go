@@ -34,7 +34,7 @@ func TestLinkPreviewCardRendersAndReservesHeight(t *testing.T) {
 		s.Rooms[rid] = &state.Room{ID: rid, Name: "Links"}
 		s.UpsertMessageLocked(rid, msg)
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	app.Advance(0)

@@ -56,7 +56,7 @@ func newDevicesTestApp(t *testing.T, setup ...func(*App)) (*App, *nsgotest.App) 
 	st.WithLock(func(s *state.Store) {
 		s.Account = state.AccountState{Initialized: true, LoggedIn: true, Verified: true, UserID: "@alice:example.org", SyncStatus: "ok"}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.nowFn = func() time.Time { return devicesTestNow }
 	a.getOwnDevicesFn = func(context.Context) ([]matrix.OwnDeviceInfo, error) { return devicesTestList(), nil }
 	a.accountManagementFn = func(context.Context) (*matrix.AccountManagement, error) { return nil, nil }

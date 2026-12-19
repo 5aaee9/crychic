@@ -191,7 +191,7 @@ func TestCallStatsPopoverCompactAndRelayedMesh(t *testing.T) {
 		s.Account = state.AccountState{Initialized: true, LoggedIn: true, Verified: true, UserID: "@me:example.org"}
 		s.Rooms[rid] = &state.Room{ID: rid, Name: "Standup"}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	a.callStatsOverride = func() rtc.CallStats {
 		return rtc.CallStats{

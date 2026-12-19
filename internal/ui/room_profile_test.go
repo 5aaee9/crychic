@@ -45,7 +45,7 @@ func TestRoomProfileSubpageEditAvatarAndReset(t *testing.T) {
 	var avatarClears int
 	var resets int
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.roomProfileHooks = &roomProfileTestHooks{
 		getProfile: func(id.RoomID) matrix.OwnRoomProfile {
 			mu.Lock()

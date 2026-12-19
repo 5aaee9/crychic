@@ -18,7 +18,7 @@ import (
 
 func startTrayApp(t *testing.T, permission core.NotificationPermission) (*App, *nsgotest.App) {
 	t.Helper()
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), state.NewStore())
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
 	env := core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop, Lifecycle: core.LifecycleActive}
 	app := nsgotest.StartApp(t, func(cx *core.Scope) {
 		nsgo.SetMainView(cx, a.Root)
@@ -89,7 +89,7 @@ func TestTrayIconByOS(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), state.NewStore())
+			a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
 			env := core.Environment{OS: tc.os, Idiom: core.IdiomDesktop, Lifecycle: core.LifecycleActive}
 			app := nsgotest.StartApp(t, func(cx *core.Scope) {
 				nsgo.SetMainView(cx, a.Root)

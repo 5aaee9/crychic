@@ -19,24 +19,28 @@ func TestProxyPreferences(t *testing.T) {
 	if clone.Proxy.Equal(p.Proxy) || p.Proxy.Bypass[0] != "localhost" {
 		t.Fatal("shared bypass")
 	}
-	if err := SavePreferences(dir, p); err != nil {
+	if err := writeLegacyPrefs(dir, p); err != nil {
 		t.Fatal(err)
 	}
 	p.Proxy.Host = "::1"
-	if got := LoadPreferences(dir).Proxy; !got.Equal(p.Proxy) {
+	if got := mustReadLegacy(t, dir).Proxy; !got.Equal(p.Proxy) {
 		t.Fatal(got)
 	}
 	for _, raw := range []string{`{"mode":"bad"}`, `{"mode":"manual","host":" x ","port":0,"scheme":"http"}`, `{"mode":"manual","scheme":"ftp"}`} {
 		if err := os.WriteFile(filepath.Join(dir, "preferences.json"), []byte(`{"proxy":`+raw+`}`), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if got := LoadPreferences(dir).Proxy; got.Mode != ProxyModeSystem || got.Validate() != nil {
+		if got := mustReadLegacy(t, dir).Proxy; got.Mode != ProxyModeSystem || got.Validate() != nil {
 			t.Fatal(got)
 		}
 	}
 	for _, h := range []string{"", "x:80", "[broken]", "http://x", "x/y", "x?", "x#", "u@x", "a b", "a\x00"} {
 		p.Proxy.Host = h
-		if SavePreferences(dir, p) == nil {
+		raw, err := marshalValue(p.Proxy)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if setting, _ := LookupSetting("network.proxy"); setting.Validate(raw) == nil {
 			t.Errorf("accepted %q", h)
 		}
 	}

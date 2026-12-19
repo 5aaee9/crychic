@@ -23,7 +23,7 @@ func TestSwitchingSettingsTabsSkipsProfileRefetch(t *testing.T) {
 		s.Account.LoggedIn = true
 		s.Account.UserID = "@me:example.org"
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	var fetches atomic.Int32
 	a.getOwnTimeZoneFn = func(context.Context) (string, error) {
 		fetches.Add(1)
@@ -53,7 +53,7 @@ func TestProfileOpensFromIdentityHeaderOnly(t *testing.T) {
 		s.Account.UserID = "@me:example.org"
 		s.Account.DisplayName = "Me"
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
 	a.openSettingsTab("appearance")
 	app.Settle()
@@ -72,7 +72,7 @@ func TestProfileOpensFromIdentityHeaderOnly(t *testing.T) {
 func TestVersionTapsToggleDeveloperMode(t *testing.T) {
 	prefs := config.DefaultPreferences()
 	prefs.DeveloperMode = false
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), loggedInStoreForI18nTest())
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900))
 
 	a.openSettingsTab("development")
@@ -123,7 +123,7 @@ func TestSettingsConsolidatedSubpageNavigation(t *testing.T) {
 	prefs := config.DefaultPreferences()
 	prefs.DeveloperMode = true
 	prefs.Translation.Enabled = true
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), loggedInStoreForI18nTest())
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), loggedInStoreForI18nTest())
 	a.getOwnDevicesFn = func(context.Context) ([]matrix.OwnDeviceInfo, error) {
 		return []matrix.OwnDeviceInfo{{DeviceID: "DEV1", DisplayName: "Laptop", IsCurrent: true}}, nil
 	}

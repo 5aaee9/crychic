@@ -115,7 +115,7 @@ func TestConnPaneOffersSignInAgain(t *testing.T) {
 	t.Cleanup(func() { appStarted = origStarted })
 
 	fake := &fakeRelogin{info: &matrix.LoginInfo{SupportsPassword: true}}
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), loggedInStoreForI18nTest())
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
 	a.connOverride = endedConn{}
 	a.reloginOverride = fake
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 720), nsgotest.Environment(core.Environment{Locale: "en-US"}))

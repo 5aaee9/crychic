@@ -74,7 +74,7 @@ func TestMemberListShowsMutedBadgeForNonDM(t *testing.T) {
 		s.MembersRev[room] = 1
 	})
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1280, 760))
 	app.Advance(0)
 
@@ -110,7 +110,7 @@ func TestRoomPermissionsSubpageReadOnly(t *testing.T) {
 		s.Account.UserID = "@member:example.org"
 		s.Rooms[room] = &state.Room{ID: room, Name: "ReadOnly"}
 	})
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.roomSettingsHooks = &roomSettingsTestHooks{
 		getPowerLevels: func(id.RoomID) matrix.RoomPowerLevelsSnapshot {
 			return matrix.RoomPowerLevelsSnapshot{
@@ -184,7 +184,7 @@ func TestRoomPermissionsSubpageDraftDiscardAndAtomicSave(t *testing.T) {
 	}
 	var savedPatches []matrix.RoomPowerLevelsPatch
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.roomSettingsHooks = &roomSettingsTestHooks{
 		getPowerLevels: func(id.RoomID) matrix.RoomPowerLevelsSnapshot {
 			mu.Lock()
@@ -286,7 +286,7 @@ func TestRoomPermissionsSubpageEventAndUserOverridesAndLocale(t *testing.T) {
 	var saved matrix.RoomPowerLevelsPatch
 	savedCount := 0
 
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.roomSettingsHooks = &roomSettingsTestHooks{
 		getPowerLevels: func(id.RoomID) matrix.RoomPowerLevelsSnapshot {
 			mu.Lock()

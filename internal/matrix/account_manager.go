@@ -173,6 +173,11 @@ func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
 	}
 	if found {
 		config.CleanupOrphanAccountDirs(m.baseDirs, reg, m.warn)
+		keep := make([]string, 0, len(reg.Accounts))
+		for _, a := range reg.Accounts {
+			keep = append(keep, a.ID)
+		}
+		m.warn(m.globalPrefs.DB().DeleteOtherAccounts(ctx, keep))
 	}
 	var sessions []*AccountSession
 	defer func() {
@@ -264,24 +269,26 @@ func (m *AccountManager) openSession(ctx context.Context, accountID string, migr
 		}()
 	}
 	global := m.globalPrefs.Get()
-	p := config.DefaultAccountPreferences()
-	if migrate {
-		p, _, err = config.LoadOrMigrateAccountPreferences(dirs.Config, global)
-		if err != nil {
-			return nil, err
-		}
-	} else if !pending {
-		p = config.LoadAccountPreferences(dirs.Config)
+	log := m.log.With().Str("account", accountID).Logger()
+	var legacy func() (config.AccountPreferences, error)
+	if !pending {
+		legacy = config.LegacyAccountSource(dirs.Config, m.baseDirs.Config, migrate)
 	}
+	prefs, err := config.OpenAccountPrefsStore(ctx, m.globalPrefs.DB(), accountID, legacy, func(err error) {
+		log.Warn().Err(err).Msg("Ignoring saved account setting")
+	})
+	if err != nil {
+		return nil, err
+	}
+	p := prefs.Get()
 	c, err := cache.Open(filepath.Join(dirs.Cache, "cache.db"), config.MediaCacheBytes(global.MediaCacheMB))
 	if err != nil {
 		return nil, err
 	}
 	c.SetMaxAge(config.MediaCacheMaxAge(global.MediaCacheMaxAgeDays))
-	log := m.log.With().Str("account", accountID).Logger()
 	s := &AccountSession{
 		ID: accountID, Dirs: dirs, Cache: c, Store: state.NewStore(),
-		Prefs: config.NewAccountPrefsStore(dirs.Config, p), restored: !pending,
+		Prefs: prefs, restored: !pending,
 	}
 	s.Prefs.SetErrorHandler(func(err error) { log.Error().Err(err).Msg("Failed to save account preferences") })
 	svc, err := NewService(dirs, log, s.Store, c, func() { m.changed(accountID) }, m.secrets)
@@ -581,7 +588,7 @@ func (m *AccountManager) BeginAddAccount(ctx context.Context) (*AccountSession, 
 	}
 	s, err := m.openSession(ctx, accountID, false, true)
 	if err != nil {
-		return nil, errors.Join(err, config.CleanupAccountDirs(m.baseDirs, accountID))
+		return nil, errors.Join(err, m.cleanupAccount(accountID))
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -678,7 +685,12 @@ func (m *AccountManager) destroy(ctx context.Context, s *AccountSession) error {
 	}
 	s.started.Wait()
 	s.Prefs.Flush()
-	return errors.Join(s.Service.LogoutAndClose(ctx), s.Cache.Close(), config.CleanupAccountDirs(m.baseDirs, s.ID))
+	return errors.Join(s.Service.LogoutAndClose(ctx), s.Cache.Close(), m.cleanupAccount(s.ID))
+}
+
+// cleanupAccount removes the files and settings of the account accountID.
+func (m *AccountManager) cleanupAccount(accountID string) error {
+	return errors.Join(config.CleanupAccountDirs(m.baseDirs, accountID), m.globalPrefs.DB().DeleteScope(context.Background(), accountID))
 }
 
 func (m *AccountManager) ApplyNetworkProxy() {
@@ -838,7 +850,7 @@ func (m *AccountManager) FlushAndStop() {
 	if pending != nil {
 		m.stop(pending)
 		m.warn(deletePickleKey(pending.Dirs.Data, m.secrets))
-		m.warn(config.CleanupAccountDirs(m.baseDirs, pending.ID))
+		m.warn(m.cleanupAccount(pending.ID))
 	}
 	for _, s := range sessions {
 		m.stop(s)

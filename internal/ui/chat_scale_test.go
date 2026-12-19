@@ -13,6 +13,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/config/configtest"
 	"crychic/internal/state"
 )
 
@@ -109,7 +110,7 @@ func TestChatScaleReflow(t *testing.T) {
 }
 
 func TestChatScaleTopic(t *testing.T) {
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), state.NewStore())
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
 	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
 		a.chatTextScale = core.NewSignal(cx, 100)
 		return core.View{Children: []core.Node{core.View{TestID: "topic", Children: []core.Node{a.detailsTopic(cx, "A **room** topic with more than one line of text to check wrapping.")}}}}
@@ -124,7 +125,7 @@ func TestChatScaleTopic(t *testing.T) {
 
 func TestChatScaleControls(t *testing.T) {
 	dir := t.TempDir()
-	a := NewApp(config.Dirs{Config: dir}, config.NewPrefsStore(dir, config.DefaultPreferences()), loggedInStoreForI18nTest())
+	a := NewApp(config.Dirs{Config: dir}, configtest.PrefsStore(t, dir, config.DefaultPreferences()), loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1024, 720), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux, Idiom: core.IdiomDesktop}))
 	a.openSettingsTab("interface")
 	app.Advance(0)
@@ -152,7 +153,7 @@ func TestChatScaleControls(t *testing.T) {
 	app.Advance(300 * time.Millisecond)
 	requireTexts(t, app, "200%")
 	a.prefsStore.Flush()
-	if p := config.LoadPreferences(dir); p.ChatTextScale != 105 || p.ChatImageScale != 200 {
+	if p := configtest.LoadPreferences(t, dir); p.ChatTextScale != 105 || p.ChatImageScale != 200 {
 		t.Fatalf("persisted scales: %d %d", p.ChatTextScale, p.ChatImageScale)
 	}
 	app.Drag(image, core.Point{X: -35}, core.Point{X: -60})
@@ -234,7 +235,7 @@ func TestChatMessageGroupGapControlAndLayout(t *testing.T) {
 		})
 	})
 
-	a := NewApp(config.Dirs{Config: dir}, config.NewPrefsStore(dir, config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{Config: dir}, configtest.PrefsStore(t, dir, config.DefaultPreferences()), st)
 	a.SetInitialRoom(rid)
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1024, 720), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux, Idiom: core.IdiomDesktop}))
 	app.Settle()
@@ -280,7 +281,7 @@ func TestChatMessageGroupGapControlAndLayout(t *testing.T) {
 		t.Fatal("reset disabled at 0 pt")
 	}
 	a.prefsStore.Flush()
-	if got := config.LoadPreferences(dir).ChatMessageGroupGap; got != 0 {
+	if got := configtest.LoadPreferences(t, dir).ChatMessageGroupGap; got != 0 {
 		t.Fatalf("persisted 0 pt gap = %d, want 0", got)
 	}
 	app.Focus(slider)

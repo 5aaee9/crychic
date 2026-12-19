@@ -33,7 +33,7 @@ func newInviteTestApp(t *testing.T, w, h int, seed func(s *state.Store)) (*App, 
 	prefs := config.DefaultPreferences()
 	prefs.WindowWidth = w
 	prefs.WindowHeight = h
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", prefs), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), st)
 	st.WithRLock(func(s *state.Store) {
 		for rid, r := range s.Rooms {
 			if !r.IsSpace {

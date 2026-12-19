@@ -34,7 +34,7 @@ func TestBioErrorI18n(t *testing.T) {
 
 func TestUserDetailsDialogBioDisplay(t *testing.T) {
 	st := loggedInStoreForI18nTest()
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 
 	ready := make(chan struct{})
 	a.getUserBioFn = func(_ context.Context, userID id.UserID) (matrix.UserBio, error) {
@@ -89,7 +89,7 @@ func TestUserDetailsDialogBioDisplay(t *testing.T) {
 
 func TestUserDetailsProfileUnavailableNotice(t *testing.T) {
 	st := loggedInStoreForI18nTest()
-	a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.getUserBioFn = func(_ context.Context, _ id.UserID) (matrix.UserBio, error) {
 		return matrix.UserBio{}, errors.New("M_NOT_FOUND")
 	}
@@ -125,7 +125,7 @@ func TestUserDetailsProfileUnavailableNotice(t *testing.T) {
 func TestAccountSettingsBioCapabilitiesAndEditFlow(t *testing.T) {
 	t.Run("hidden when capability disabled", func(t *testing.T) {
 		st := loggedInStoreForI18nTest()
-		a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+		a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 		a.serverCapsFn = func() matrix.ServerCapabilities {
 			return matrix.ServerCapabilities{Loaded: true, CanSetDisplayName: true, CanSetAvatar: true, CanSetBio: false}
 		}
@@ -140,7 +140,7 @@ func TestAccountSettingsBioCapabilitiesAndEditFlow(t *testing.T) {
 	t.Run("read-only when capability disabled with existing bio", func(t *testing.T) {
 		st := loggedInStoreForI18nTest()
 		st.WithLock(func(s *state.Store) { s.Account.Bio = "Read-only bio text" })
-		a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+		a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 		a.serverCapsFn = func() matrix.ServerCapabilities {
 			return matrix.ServerCapabilities{Loaded: true, CanSetDisplayName: true, CanSetAvatar: true, CanSetBio: false}
 		}
@@ -155,7 +155,7 @@ func TestAccountSettingsBioCapabilitiesAndEditFlow(t *testing.T) {
 
 	t.Run("editable flow and zero layout shift on error", func(t *testing.T) {
 		st := loggedInStoreForI18nTest()
-		a := NewApp(config.Dirs{}, config.NewPrefsStore("", config.DefaultPreferences()), st)
+		a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 		a.serverCapsFn = func() matrix.ServerCapabilities {
 			return matrix.ServerCapabilities{Loaded: true, CanSetDisplayName: true, CanSetAvatar: true, CanSetBio: true}
 		}
