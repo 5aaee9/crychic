@@ -16,6 +16,7 @@ func ToRespSync(resp *Response, nextBatch string) (out *mautrix.RespSync, stubs 
 		Rooms: mautrix.RespSyncRooms{
 			Join:   make(map[id.RoomID]*mautrix.SyncJoinedRoom),
 			Invite: make(map[id.RoomID]*mautrix.SyncInvitedRoom),
+			Knock:  make(map[id.RoomID]*mautrix.SyncKnockedRoom),
 			Leave:  make(map[id.RoomID]*mautrix.SyncLeftRoom),
 		},
 	}
@@ -39,8 +40,14 @@ func ToRespSync(resp *Response, nextBatch string) (out *mautrix.RespSync, stubs 
 			PrevBatch: room.PrevBatch,
 		}
 		switch room.Membership {
-		case event.MembershipInvite, event.MembershipKnock:
+		case event.MembershipInvite:
 			out.Rooms.Invite[roomID] = &mautrix.SyncInvitedRoom{
+				State: mautrix.SyncEventsList{Events: room.StrippedState},
+			}
+		case event.MembershipKnock:
+			// stripped_state of a knocked room is knock_state in /v3/sync, not
+			// an invite: nobody invited the user yet.
+			out.Rooms.Knock[roomID] = &mautrix.SyncKnockedRoom{
 				State: mautrix.SyncEventsList{Events: room.StrippedState},
 			}
 		case event.MembershipLeave, event.MembershipBan:
@@ -108,12 +115,15 @@ func splitStubs(evts []*event.Event) (state, stubs []*event.Event) {
 
 // joinedRoom returns the joined entry for roomID, creating an empty one when the
 // room only appears in extensions, as /v3/sync does for ephemeral-only updates.
-// Rooms that are invited or left in this response have no joined entry.
+// Rooms that are invited, knocked or left in this response have no joined entry.
 func joinedRoom(out *mautrix.RespSync, roomID id.RoomID) *mautrix.SyncJoinedRoom {
 	if room, ok := out.Rooms.Join[roomID]; ok {
 		return room
 	}
 	if _, ok := out.Rooms.Invite[roomID]; ok {
+		return nil
+	}
+	if _, ok := out.Rooms.Knock[roomID]; ok {
 		return nil
 	}
 	if _, ok := out.Rooms.Leave[roomID]; ok {

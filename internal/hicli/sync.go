@@ -374,6 +374,12 @@ func (h *HiClient) processSyncResponse(ctx context.Context, resp *mautrix.RespSy
 			return fmt.Errorf("failed to process invited room %s: %w", roomID, err)
 		}
 	}
+	for roomID := range resp.Rooms.Knock {
+		err = h.processSyncKnockedRoom(ctx, roomID)
+		if err != nil {
+			return fmt.Errorf("failed to process knocked room %s: %w", roomID, err)
+		}
+	}
 	for roomID, room := range resp.Rooms.Join {
 		err = h.processSyncJoinedRoom(ctx, roomID, room, meta)
 		if err != nil {
@@ -469,6 +475,43 @@ func (h *HiClient) processSyncInvitedRoom(ctx context.Context, roomID id.RoomID,
 	if ok {
 		syncCtx.evt.InvitedRooms = append(syncCtx.evt.InvitedRooms, ir)
 	}
+	return nil
+}
+
+// processSyncKnockedRoom handles a room the user asked to join. A pending knock
+// is not an invite, so it is not stored, but an invite row saved for the room
+// before sliding sync told knocks apart from invites is dropped, the same way a
+// revoked invite leaves.
+func (h *HiClient) processSyncKnockedRoom(ctx context.Context, roomID id.RoomID) error {
+	invite, err := h.DB.InvitedRoom.Get(ctx, roomID)
+	if err != nil {
+		return fmt.Errorf("failed to get invited room: %w", err)
+	} else if invite == nil {
+		return nil
+	}
+	if err = h.DB.InvitedRoom.Delete(ctx, roomID); err != nil {
+		return fmt.Errorf("failed to delete invited room: %w", err)
+	}
+	syncCtx, ok := ctx.Value(syncContextKey).(*syncContext)
+	if !ok {
+		return nil
+	}
+	room, err := h.DB.Room.Get(ctx, roomID)
+	if err != nil {
+		return fmt.Errorf("failed to get room data: %w", err)
+	}
+	if room != nil {
+		archived, err := h.DB.Room.IsArchived(ctx, roomID)
+		if err != nil {
+			return fmt.Errorf("failed to check archived room state: %w", err)
+		} else if !archived {
+			// A joined room has no invite to take back in clients.
+			return nil
+		}
+		room.Leave = h.leaveInfoForRoom(ctx, roomID)
+		syncCtx.evt.ArchivedRooms = append(syncCtx.evt.ArchivedRooms, room)
+	}
+	syncCtx.evt.LeftRooms = append(syncCtx.evt.LeftRooms, roomID)
 	return nil
 }
 

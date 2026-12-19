@@ -114,7 +114,7 @@ func (h *HiClient) addLeftSnapshot(ctx context.Context, resp *mautrix.RespSync) 
 		resp.Rooms.Leave = make(map[id.RoomID]*mautrix.SyncLeftRoom)
 	}
 	for rid, left := range snapshot.Rooms.Leave {
-		if resp.Rooms.Join[rid] == nil && resp.Rooms.Invite[rid] == nil && resp.Rooms.Leave[rid] == nil {
+		if resp.Rooms.Join[rid] == nil && resp.Rooms.Invite[rid] == nil && resp.Rooms.Knock[rid] == nil && resp.Rooms.Leave[rid] == nil {
 			resp.Rooms.Leave[rid] = left
 		}
 	}

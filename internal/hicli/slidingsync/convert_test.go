@@ -170,3 +170,47 @@ func TestToRespSyncFallbackKeyTypes(t *testing.T) {
 		}
 	}
 }
+
+// A knocked room's stripped_state is knock_state in /v3/sync. Mapping it to an
+// invite shows a pending request to join as an invite with no inviter.
+func TestToRespSyncKnockIsNotInvite(t *testing.T) {
+	stable := []byte(`{"pos": "p", "rooms": {
+		"!k:x": {"membership": "knock", "stripped_state": [
+			{"type": "m.room.name", "state_key": "", "sender": "@a:x", "content": {"name": "Club"}},
+			{"type": "m.room.member", "state_key": "@me:x", "sender": "@me:x", "content": {"membership": "knock"}}
+		]}
+	}, "extensions": {"account_data": {"rooms": {"!k:x": [{"type": "m.tag", "content": {}}]}}, "typing": {"rooms": {"!k:x": {"content": {"user_ids": []}}}}}}`)
+	// Synapse's unstable endpoint sends knock state as invite_state and no
+	// membership. compat(element-hq/synapse#20599)
+	unstable := []byte(`{"pos": "p", "rooms": {
+		"!k:x": {"invite_state": [
+			{"type": "m.room.name", "state_key": "", "sender": "@a:x", "content": {"name": "Club"}},
+			{"type": "m.room.member", "state_key": "@me:x", "sender": "@me:x", "content": {"membership": "knock"}}
+		]}
+	}}`)
+	var resp, unstableResp Response
+	if err := json.Unmarshal(stable, &resp); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(unstable, &unstableResp); err != nil {
+		t.Fatal(err)
+	}
+	if err := normalizeUnstableResponse(unstable, &unstableResp, "@me:x"); err != nil {
+		t.Fatal(err)
+	}
+	for name, r := range map[string]*Response{"stable": &resp, "unstable": &unstableResp} {
+		t.Run(name, func(t *testing.T) {
+			out, _ := ToRespSync(r, "")
+			if _, ok := out.Rooms.Invite["!k:x"]; ok {
+				t.Fatal("knocked room mapped to an invite")
+			}
+			if _, ok := out.Rooms.Join["!k:x"]; ok {
+				t.Fatal("extensions created a joined entry for the knocked room")
+			}
+			knock := out.Rooms.Knock["!k:x"]
+			if knock == nil || len(knock.BestState()) != 2 {
+				t.Fatalf("knocked room = %+v", knock)
+			}
+		})
+	}
+}
