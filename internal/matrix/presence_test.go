@@ -128,12 +128,13 @@ func newPresenceTestService(t *testing.T, serverURL string, self id.UserID, mode
 	}
 	prefs := config.DefaultAccountPreferences()
 	prefs.PresenceMode = mode
+	prefsStore := config.NewAccountPrefsStore(t.TempDir(), prefs)
 	st := state.NewStore()
 	st.Account.UserID = self
 	s := &Service{
 		client:           hc,
 		store:            st,
-		prefs:            config.NewAccountPrefsStore(t.TempDir(), prefs),
+		prefs:            prefsStore,
 		log:              zerolog.Nop(),
 		onChange:         func() {},
 		presenceFetched:  make(map[id.UserID]time.Time),
@@ -145,6 +146,7 @@ func newPresenceTestService(t *testing.T, serverURL string, self id.UserID, mode
 	t.Cleanup(func() {
 		s.stopPresenceLoop()
 		s.stopPresenceRetry(true)
+		prefsStore.Flush()
 	})
 	return s
 }
