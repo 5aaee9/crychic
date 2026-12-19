@@ -60,10 +60,21 @@ def wait(selector, gone=False):
     call("wait", selector, timeout_ms=25000, gone=gone)
 
 
+def press(selector):
+    # wait() returns on the Go graph batch before GTK drains layout; hover settles GTK first.
+    call("hover", selector)
+    call("press", selector)
+
+
+def type_text(selector, text, submit=False):
+    # Settle GTK layout before focusing/typing into a freshly mounted input.
+    call("hover", selector)
+    call("type", selector, text=text, submit=submit)
+
+
 def capture(theme):
-    call("press", "id:conn-status")
     try:
-        wait("text:Synced")
+        wait("label:Synced")
     except RuntimeError:
         for title in (
             "Offline",
@@ -73,13 +84,11 @@ def capture(theme):
             "Catching up",
         ):
             try:
-                call("wait", "text:" + title, timeout_ms=200)
+                call("wait", "label:" + title, timeout_ms=200)
             except RuntimeError:
                 continue
             raise RuntimeError(title)
         raise
-    call("key", "", key="Escape")
-    wait("text:Synced", gone=True)
     # The compositor presents the frame after the UI tree changes.
     time.sleep(0.5)
     subprocess.run(["grim", f"/tmp/{theme}.png"], check=True, timeout=10)
@@ -87,22 +96,22 @@ def capture(theme):
 
 def run():
     wait("role:textbox")
-    call("type", "role:textbox", text="http://hs:8008", submit=True)
+    type_text("role:textbox", "http://hs:8008", submit=True)
     wait("text:Username")
-    call("type", "role:textbox >> nth=0", text="alice")
-    call("type", "role:textbox >> nth=1", text="password", submit=True)
+    type_text("role:textbox >> nth=0", "alice")
+    type_text("role:textbox >> nth=1", "password", submit=True)
     for selector in ("id:recovery-begin", "id:recovery-continue"):
         wait(selector)
-        call("press", selector)
+        press(selector)
     wait("text:Thanks! I'll try it after lunch.")
-    call("press", "text:Crychic")
+    press("text:Crychic")
     wait("text:Count me in!")
     wait("text:Signed in", gone=True)
     capture("light")
-    call("press", "id:sidebar-search")
+    press("id:sidebar-search")
     wait("id:global-search-input")
     # "/" alone enters command mode; the query then leaves one row for Enter.
-    call("type", "id:global-search-input", text="/")
+    type_text("id:global-search-input", "/")
     call("type", "id:global-search-input", text="Switch Appearance", submit=True)
     wait("text:Appearance: Dark")
     wait("text:Appearance: Dark", gone=True)
