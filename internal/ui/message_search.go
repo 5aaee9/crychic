@@ -201,8 +201,9 @@ func (a *App) searchHitRow(cx *core.Scope, item func() state.SearchHit, withRoom
 						Children: header,
 					},
 					core.Text{
-						ContentFunc: func() string { return item().Body },
-						MaxLines:    2,
+						ContentFunc:   func() string { return item().Body },
+						MaxLines:      8,
+						EllipsizeMode: core.EllipsizeTail,
 						StyleFunc: func() core.Style {
 							return core.Style{FontSize: 13, Color: a.roles().TextSecondary}
 						},
