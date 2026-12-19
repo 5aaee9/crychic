@@ -129,13 +129,22 @@ func TestOpenAccountPrefsStoreMovesLegacyPreferences(t *testing.T) {
 		calls++
 		return want, nil
 	}
+	wantScalars := want.Clone()
+	wantScalars.Notifications.Rooms = nil
+	wantScalars.TranslationRooms = nil
+	wantScalars.SpaceSections = nil
 	for range 2 {
 		s, err := OpenAccountPrefsStore(ctx, db, "acc1", from, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := s.Get(); !reflect.DeepEqual(got, want) {
-			t.Fatalf("got %+v, want %+v", got, want)
+		if got := s.Get(); !reflect.DeepEqual(got, wantScalars) {
+			t.Fatalf("got %+v, want %+v", got, wantScalars)
+		}
+		if !reflect.DeepEqual(s.RoomNotifyOverrides(), want.Notifications.Rooms) ||
+			!reflect.DeepEqual(s.TranslationRooms(), want.TranslationRooms) ||
+			!reflect.DeepEqual(s.SpaceSection("space"), want.SpaceSection("space")) {
+			t.Fatalf("entry maps mismatch: notify=%v trans=%v space=%+v", s.RoomNotifyOverrides(), s.TranslationRooms(), s.SpaceSection("space"))
 		}
 	}
 	if calls != 1 {
@@ -151,6 +160,9 @@ func TestOpenAccountPrefsStoreMovesLegacyPreferences(t *testing.T) {
 	if rows, _ := db.Rows(ctx, "acc1"); len(rows) != 0 {
 		t.Fatalf("rows left after DeleteScope: %v", rows)
 	}
+	if entries, _ := db.Entries(ctx, "acc1"); len(entries) != 0 {
+		t.Fatalf("entries left after DeleteScope: %v", entries)
+	}
 }
 
 func TestAccountPrefsStore(t *testing.T) {
@@ -158,17 +170,16 @@ func TestAccountPrefsStore(t *testing.T) {
 	s := NewAccountPrefsStore(db, "acc", DefaultAccountPreferences())
 	var updates []AccountPreferences
 	stop := s.Subscribe(func(p AccountPreferences) { updates = append(updates, p) })
-	s.Update(func(p *AccountPreferences) {
-		p.Notifications.Rooms = map[string]RoomNotifyOverride{"mentions": RoomNotifyMentions, "off": RoomNotifyOff}
-	})
-	delete(s.Get().Notifications.Rooms, "off")
+	s.SetRoomNotifyOverride("mentions", RoomNotifyMentions)
+	s.SetRoomNotifyOverride("off", RoomNotifyOff)
+	delete(s.RoomNotifyOverrides(), "off")
 	if !s.AcceptsNotification("follow", false) || s.AcceptsNotification("mentions", false) || !s.AcceptsNotification("mentions", true) || s.AcceptsNotification("off", true) {
 		t.Fatal("unexpected room policy")
 	}
-	if s.SetNotificationsEnabled(true) || len(updates) != 1 {
+	if s.SetNotificationsEnabled(true) || len(updates) != 0 {
 		t.Fatal("unchanged setting notified")
 	}
-	if !s.SetNotificationsEnabled(false) || len(updates) != 2 || updates[1].Notifications.Enabled {
+	if !s.SetNotificationsEnabled(false) || len(updates) != 1 || updates[0].Notifications.Enabled {
 		t.Fatal("missing notification change")
 	}
 	stop()
@@ -178,8 +189,8 @@ func TestAccountPrefsStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p := got.Get(); len(updates) != 2 || p.LastSpace != "latest" || p.Notifications.Enabled || p.Notifications.Rooms["off"] != RoomNotifyOff {
-		t.Fatalf("unsubscribe or flush failed: %+v", p)
+	if p := got.Get(); len(updates) != 1 || p.LastSpace != "latest" || p.Notifications.Enabled || got.RoomNotifyOverride("off") != RoomNotifyOff {
+		t.Fatalf("unsubscribe or flush failed: %+v, off=%q", p, got.RoomNotifyOverride("off"))
 	}
 }
 

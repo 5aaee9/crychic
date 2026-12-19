@@ -7,6 +7,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -23,23 +24,77 @@ const settingsDBFile = "settings.db"
 // settings are in the scope named by its account ID.
 const GlobalScope = ""
 
+var settingsUpgradeV1 = dbutil.WrapUpgrade(0, 1, 1, "Create settings tables", dbutil.TxnModeOn, func(ctx context.Context, db *dbutil.Database) error {
+	_, err := db.Exec(ctx, `
+		CREATE TABLE setting (
+			scope TEXT NOT NULL,
+			key   TEXT NOT NULL,
+			value TEXT NOT NULL,
+			PRIMARY KEY (scope, key)
+		);
+		CREATE TABLE setting_import (
+			scope       TEXT PRIMARY KEY,
+			imported_at INTEGER NOT NULL
+		);
+	`)
+	return err
+})
+
 var settingsUpgrades = dbutil.BuildUpgradeTable().
-	With(dbutil.WrapUpgrade(0, 1, 1, "Create settings tables", dbutil.TxnModeOn, func(ctx context.Context, db *dbutil.Database) error {
-		_, err := db.Exec(ctx, `
-			CREATE TABLE setting (
-				scope TEXT NOT NULL,
-				key   TEXT NOT NULL,
-				value TEXT NOT NULL,
-				PRIMARY KEY (scope, key)
-			);
-			CREATE TABLE setting_import (
-				scope       TEXT PRIMARY KEY,
-				imported_at INTEGER NOT NULL
-			);
-		`)
-		return err
-	})).
+	With(settingsUpgradeV1).
+	With(dbutil.WrapUpgrade(1, 2, 1, "Store map settings per entry", dbutil.TxnModeOn, upgradeSettingsV2)).
 	Finish()
+
+func upgradeSettingsV2(ctx context.Context, db *dbutil.Database) error {
+	if _, err := db.Exec(ctx, `
+		CREATE TABLE setting_entry (
+			scope TEXT NOT NULL,
+			key   TEXT NOT NULL,
+			entry TEXT NOT NULL,
+			value TEXT NOT NULL,
+			PRIMARY KEY (scope, key, entry)
+		);
+	`); err != nil {
+		return err
+	}
+	rows, err := db.Query(ctx, `
+		SELECT scope, key, value FROM setting
+		WHERE key IN ('notifications.rooms', 'translation.rooms', 'state.sidebar.sections', 'state.call_peers')
+	`)
+	if err != nil {
+		return err
+	}
+	type oldRow struct{ scope, key, value string }
+	var old []oldRow
+	for rows.Next() {
+		var r oldRow
+		if err := rows.Scan(&r.scope, &r.key, &r.value); err != nil {
+			rows.Close()
+			return err
+		}
+		old = append(old, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, r := range old {
+		var entries map[string]jsontext.Value
+		if err := json.Unmarshal([]byte(r.value), &entries); err != nil || entries == nil {
+			continue
+		}
+		for entry, value := range entries {
+			if _, err := db.Exec(ctx, `INSERT INTO setting_entry (scope, key, entry, value) VALUES ($1, $2, $3, $4)
+				ON CONFLICT (scope, key, entry) DO UPDATE SET value = excluded.value`, r.scope, r.key, entry, string(value)); err != nil {
+				return err
+			}
+		}
+		if _, err := db.Exec(ctx, `DELETE FROM setting WHERE scope = $1 AND key = $2`, r.scope, r.key); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // SettingsDB keeps the settings that differ from their defaults, for this
 // device and for each account.
@@ -96,14 +151,49 @@ func (d *SettingsDB) Rows(ctx context.Context, scope string) (map[string]jsontex
 	return out, rows.Err()
 }
 
+// Entries reads the stored per-entry values of scope by setting key and entry key.
+func (d *SettingsDB) Entries(ctx context.Context, scope string) (map[string]map[string]jsontext.Value, error) {
+	rows, err := d.db.Query(ctx, `SELECT key, entry, value FROM setting_entry WHERE scope = $1`, scope)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]map[string]jsontext.Value{}
+	for rows.Next() {
+		var key, entry, value string
+		if err := rows.Scan(&key, &entry, &value); err != nil {
+			return nil, err
+		}
+		if out[key] == nil {
+			out[key] = map[string]jsontext.Value{}
+		}
+		out[key][entry] = jsontext.Value(value)
+	}
+	return out, rows.Err()
+}
+
 // Write stores the values in changes for scope; a nil value deletes the key,
 // which then takes its default.
 func (d *SettingsDB) Write(ctx context.Context, scope string, changes map[string]jsontext.Value) error {
-	if len(changes) == 0 {
+	return d.WriteBatch(ctx, scope, changes, nil)
+}
+
+// WriteEntries stores the per-entry values in changes for scope; a nil value
+// deletes that entry.
+func (d *SettingsDB) WriteEntries(ctx context.Context, scope string, changes map[string]map[string]jsontext.Value) error {
+	return d.WriteBatch(ctx, scope, nil, changes)
+}
+
+// WriteBatch stores scalar and per-entry changes for scope in one transaction.
+func (d *SettingsDB) WriteBatch(ctx context.Context, scope string, rows map[string]jsontext.Value, entries map[string]map[string]jsontext.Value) error {
+	if len(rows) == 0 && len(entries) == 0 {
 		return nil
 	}
 	return d.db.DoTxn(ctx, nil, func(ctx context.Context) error {
-		return d.writeTx(ctx, scope, changes)
+		if err := d.writeTx(ctx, scope, rows); err != nil {
+			return err
+		}
+		return d.writeEntriesTx(ctx, scope, entries)
 	})
 }
 
@@ -123,6 +213,24 @@ func (d *SettingsDB) writeTx(ctx context.Context, scope string, changes map[stri
 	return nil
 }
 
+func (d *SettingsDB) writeEntriesTx(ctx context.Context, scope string, changes map[string]map[string]jsontext.Value) error {
+	for key, entries := range changes {
+		for entry, value := range entries {
+			var err error
+			if value == nil {
+				_, err = d.db.Exec(ctx, `DELETE FROM setting_entry WHERE scope = $1 AND key = $2 AND entry = $3`, scope, key, entry)
+			} else {
+				_, err = d.db.Exec(ctx, `INSERT INTO setting_entry (scope, key, entry, value) VALUES ($1, $2, $3, $4)
+					ON CONFLICT (scope, key, entry) DO UPDATE SET value = excluded.value`, scope, key, entry, string(value))
+			}
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // Imported reports whether the older preferences file of scope was already
 // read into the database, or scope started in the database.
 func (d *SettingsDB) Imported(ctx context.Context, scope string) (bool, error) {
@@ -134,11 +242,14 @@ func (d *SettingsDB) Imported(ctx context.Context, scope string) (bool, error) {
 	return err == nil, err
 }
 
-// Import stores rows for scope and records that scope no longer reads its
-// older preferences file, at once.
-func (d *SettingsDB) Import(ctx context.Context, scope string, rows map[string]jsontext.Value) error {
+// Import stores rows and entries for scope and records that scope no longer
+// reads its older preferences file, at once.
+func (d *SettingsDB) Import(ctx context.Context, scope string, rows map[string]jsontext.Value, entries map[string]map[string]jsontext.Value) error {
 	return d.db.DoTxn(ctx, nil, func(ctx context.Context) error {
 		if err := d.writeTx(ctx, scope, rows); err != nil {
+			return err
+		}
+		if err := d.writeEntriesTx(ctx, scope, entries); err != nil {
 			return err
 		}
 		_, err := d.db.Exec(ctx, `INSERT INTO setting_import (scope, imported_at) VALUES ($1, $2)
@@ -156,6 +267,9 @@ func (d *SettingsDB) DeleteScope(ctx context.Context, scope string) error {
 		if _, err := d.db.Exec(ctx, `DELETE FROM setting WHERE scope = $1`, scope); err != nil {
 			return err
 		}
+		if _, err := d.db.Exec(ctx, `DELETE FROM setting_entry WHERE scope = $1`, scope); err != nil {
+			return err
+		}
 		_, err := d.db.Exec(ctx, `DELETE FROM setting_import WHERE scope = $1`, scope)
 		return err
 	})
@@ -170,7 +284,7 @@ func (d *SettingsDB) DeleteOtherAccounts(ctx context.Context, keep []string) err
 	for _, id := range keep {
 		scopes[id] = true
 	}
-	rows, err := d.db.Query(ctx, `SELECT scope FROM setting_import UNION SELECT scope FROM setting`)
+	rows, err := d.db.Query(ctx, `SELECT scope FROM setting_import UNION SELECT scope FROM setting UNION SELECT scope FROM setting_entry`)
 	if err != nil {
 		return err
 	}

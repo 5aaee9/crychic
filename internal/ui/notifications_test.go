@@ -467,7 +467,7 @@ func TestRoomDetailsNotifyTogglesUpdateImmediately(t *testing.T) {
 	if this = checkedOf(thisSel); !this[1] || this[0] {
 		t.Fatalf("after press This Device checked = %v, want Mentions checked", this)
 	}
-	if got := a.accountPrefs().Get().Notifications.Rooms[string(room)]; got != config.RoomNotifyMentions {
+	if got := a.accountPrefs().RoomNotifyOverride(string(room)); got != config.RoomNotifyMentions {
 		t.Fatalf("prefsStore override = %q, want %q", got, config.RoomNotifyMentions)
 	}
 }
@@ -525,11 +525,10 @@ func TestUnreadBadgeFollowsPushRuleCounts(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			prefs := config.DefaultPreferences()
+			a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
 			if tt.override != config.RoomNotifyFollow {
-				prefs.Notifications.Rooms = map[string]config.RoomNotifyOverride{string(room): tt.override}
+				a.accountPrefs().SetRoomNotifyOverride(string(room), tt.override)
 			}
-			a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), state.NewStore())
 			nsgotest.Start(t, a.Root, nsgotest.Size(800, 600)).Advance(0)
 			r := state.Room{ID: room, NotifyLevel: tt.level, UnreadMessages: 3, UnreadNotifs: tt.notifs, UnreadHighlights: tt.hls}
 			if got := a.unreadBadge(r); got != tt.want {

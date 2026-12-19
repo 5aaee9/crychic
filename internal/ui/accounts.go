@@ -213,7 +213,10 @@ func (a *App) bindSession(sess *matrix.AccountSession, restoreWorkspace bool) {
 type accountPreferenceState struct {
 	homeHideSpaceRooms         *core.Memo[bool]
 	accountPrefsUnsub          func()
+	accountEntryUnsub          func()
 	accountSnapshot            *core.Signal[config.AccountPreferences]
+	roomNotifyRev              *core.Signal[uint64]
+	spaceSectionRev            *core.Signal[uint64]
 	notifyPrefs                *core.Memo[config.NotificationPrefs]
 	recentReactions            *core.Memo[[]string]
 	presenceMode               *core.Memo[config.PresenceMode]
@@ -238,8 +241,15 @@ type accountPreferenceState struct {
 
 func (a *App) initAccountPrefs(cx *core.Scope) {
 	a.accountSnapshot = core.NewSignalFunc(cx, config.AccountPreferences{}, nil)
+	a.roomNotifyRev = core.NewSignal(cx, uint64(0))
+	a.spaceSectionRev = core.NewSignal(cx, uint64(0))
 	a.subscribeAccountPrefs()
-	cx.Cleanup(func() { a.accountPrefsUnsub() })
+	cx.Cleanup(func() {
+		a.accountPrefsUnsub()
+		if a.accountEntryUnsub != nil {
+			a.accountEntryUnsub()
+		}
+	})
 	a.notifyPrefs = core.NewMemoFunc(cx, func() config.NotificationPrefs { return a.accountSnapshot.Get().Notifications }, notificationPrefsEqual)
 	a.recentReactions = core.NewMemoFunc(cx, func() []string { return a.accountSnapshot.Get().RecentReactions }, slices.Equal[[]string])
 	a.presenceMode = core.NewMemo(cx, func() config.PresenceMode { return a.accountSnapshot.Get().PresenceMode })
@@ -256,11 +266,14 @@ func (a *App) initAccountPrefs(cx *core.Scope) {
 	a.roomFilterOrder = core.NewMemoFunc(cx, func() []string { return a.accountSnapshot.Get().RoomFilterOrder }, slices.Equal)
 	a.roomSort = core.NewMemo(cx, func() config.RoomSort { return a.accountSnapshot.Get().RoomSort })
 	spaceSection := func() config.SpaceSectionPrefs {
+		if a.spaceSectionRev != nil {
+			_ = a.spaceSectionRev.Get()
+		}
 		var sid id.RoomID
 		if a.selectedSpace != nil {
 			sid = a.selectedSpace.Get()
 		}
-		return a.accountSnapshot.Get().SpaceSection(string(sid))
+		return a.accountPrefs().SpaceSection(string(sid))
 	}
 	a.roomCollapsed = core.NewMemo(cx, func() bool { return spaceSection().RoomsCollapsed })
 	a.unjoinedCollapsed = core.NewMemo(cx, func() bool { return !spaceSection().NotJoinedExpanded })
@@ -274,6 +287,9 @@ func (a *App) subscribeAccountPrefs() {
 	if a.accountPrefsUnsub != nil {
 		a.accountPrefsUnsub()
 	}
+	if a.accountEntryUnsub != nil {
+		a.accountEntryUnsub()
+	}
 	ps := a.accountPrefs()
 	a.accountPrefsUnsub = ps.Subscribe(func(config.AccountPreferences) {
 		a.postToRoot(func(*core.Scope) {
@@ -283,7 +299,39 @@ func (a *App) subscribeAccountPrefs() {
 			}
 		})
 	})
+	a.accountEntryUnsub = ps.SubscribeEntry(func(key string) {
+		a.postToRoot(func(*core.Scope) {
+			if a.accountPrefsStore == ps {
+				a.publishAccountEntry(key)
+			}
+		})
+	})
 	a.publishAccountPrefs(ps.Get())
+	a.publishAccountEntry(config.SettingNotificationRooms)
+	a.publishAccountEntry(config.SettingSpaceSections)
+	a.publishAccountEntry(config.SettingTranslationRooms)
+}
+
+func (a *App) publishAccountEntry(key string) {
+	switch key {
+	case config.SettingNotificationRooms:
+		if a.roomNotifyRev != nil {
+			a.roomNotifyRev.Update(func(n uint64) uint64 { return n + 1 })
+		}
+	case config.SettingSpaceSections:
+		if a.spaceSectionRev != nil {
+			a.spaceSectionRev.Update(func(n uint64) uint64 { return n + 1 })
+		}
+	case config.SettingTranslationRooms:
+		if a.translationPrefs != nil {
+			rooms := a.accountPrefs().TranslationRooms()
+			effective := a.translationPrefs.GetUntracked()
+			if !maps.Equal(effective.Rooms, rooms) {
+				effective.Rooms = rooms
+				a.translationPrefs.Set(effective)
+			}
+		}
+	}
 }
 
 func (a *App) saveAccountPrefs(change func(*config.AccountPreferences)) {
@@ -298,13 +346,6 @@ func (a *App) publishAccountPrefs(next config.AccountPreferences) {
 	a.accountSnapshot.Set(next)
 	if prev.DisableURLPreviews != next.DisableURLPreviews || prev.URLPreviewsInEncrypted != next.URLPreviewsInEncrypted {
 		a.rev.Update(func(n uint64) uint64 { return n + 1 })
-	}
-	if a.translationPrefs != nil {
-		effective := a.translationPrefs.GetUntracked()
-		if !maps.Equal(effective.Rooms, next.TranslationRooms) {
-			effective.Rooms = next.TranslationRooms
-			a.translationPrefs.Set(effective)
-		}
 	}
 }
 
@@ -634,7 +675,7 @@ func (a *App) effectiveTranslationPrefs() config.TranslationPrefs {
 		global = a.prefsStore.Get().Translation
 	}
 	if ap := a.accountPrefs(); ap != nil {
-		global.Rooms = maps.Clone(ap.Get().TranslationRooms)
+		global.Rooms = ap.TranslationRooms()
 	}
 	return global
 }

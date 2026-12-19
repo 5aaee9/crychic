@@ -6,6 +6,7 @@ package config
 import (
 	"context"
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"maps"
@@ -36,14 +37,17 @@ type layeredStore[T any] struct {
 	defaults func() T
 	clone    func(T) T
 
-	mu        sync.RWMutex
-	prefs     T
-	rows      map[string]jsontext.Value
-	overrides map[string]jsontext.Value
-	pending   map[string]jsontext.Value
-	nextSub   uint64
-	subs      map[uint64]func(T)
-	onErr     func(error)
+	mu             sync.RWMutex
+	prefs          T
+	rows           map[string]jsontext.Value
+	entries        map[string]map[string]jsontext.Value
+	overrides      map[string]jsontext.Value
+	pending        map[string]jsontext.Value
+	pendingEntries map[string]map[string]jsontext.Value
+	nextSub        uint64
+	subs           map[uint64]func(T)
+	entrySubs      map[uint64]func(string)
+	onErr          func(error)
 
 	writeMu sync.Mutex
 }
@@ -51,28 +55,75 @@ type layeredStore[T any] struct {
 func newLayeredStore[T any](db *SettingsDB, scope string, settings []Setting, defaults func() T, clone func(T) T, initial T) *layeredStore[T] {
 	s := &layeredStore[T]{
 		db: db, scope: scope, settings: settings, defaults: defaults, clone: clone,
-		prefs: clone(initial),
-		subs:  make(map[uint64]func(T)),
+		prefs:     clone(initial),
+		subs:      make(map[uint64]func(T)),
+		entrySubs: make(map[uint64]func(string)),
 	}
-	s.rows = s.rowsOf(&s.prefs)
+	def := s.defaults()
+	s.rows, s.entries = splitSettings(s.settings, &def, &s.prefs, nil)
+	// Keep entry maps out of s.prefs so cloning and diffing scalar settings
+	// never touch unbounded maps.
+	for _, st := range s.settings {
+		if st.Entry && st.clear != nil {
+			st.clear(&s.prefs)
+		}
+	}
 	// The next write saves initial, as a snapshot of it would.
 	for key, v := range s.rows {
 		s.queue(key, v)
 	}
+	for key, m := range s.entries {
+		for entry, v := range m {
+			s.queueEntry(key, entry, v)
+		}
+	}
 	return s
 }
 
-// rowsOf gives the values of p that differ from the defaults.
-func (s *layeredStore[T]) rowsOf(p *T) map[string]jsontext.Value {
-	def := s.defaults()
+// splitSettings separates scalar rows from per-entry map rows in target,
+// keeping values that differ from def and fit their setting.
+func splitSettings(settings []Setting, def any, target any, warn func(error)) (map[string]jsontext.Value, map[string]map[string]jsontext.Value) {
 	rows := map[string]jsontext.Value{}
-	for _, st := range s.settings {
-		v := st.Value(p)
-		if v != nil && !SameValue(v, st.Value(&def)) {
-			rows[st.Key] = v
+	entries := map[string]map[string]jsontext.Value{}
+	for _, st := range settings {
+		v := st.Value(target)
+		if v == nil {
+			continue
 		}
+		if st.Entry {
+			var m map[string]jsontext.Value
+			if err := json.Unmarshal(v, &m); err != nil {
+				if warn != nil {
+					warn(wrongType(st.Key, err))
+				}
+				continue
+			}
+			for entry, raw := range m {
+				if err := st.ValidateEntry(entry, raw); err != nil {
+					if warn != nil {
+						warn(err)
+					}
+					continue
+				}
+				if entries[st.Key] == nil {
+					entries[st.Key] = map[string]jsontext.Value{}
+				}
+				entries[st.Key][entry] = raw
+			}
+			continue
+		}
+		if SameValue(v, st.Value(def)) {
+			continue
+		}
+		if err := st.Validate(v); err != nil {
+			if warn != nil {
+				warn(err)
+			}
+			continue
+		}
+		rows[st.Key] = v
 	}
-	return rows
+	return rows, entries
 }
 
 // build applies rows and overrides onto the defaults, skipping values that do
@@ -82,6 +133,9 @@ func (s *layeredStore[T]) build(base T, rows, overrides map[string]jsontext.Valu
 	def := s.defaults()
 	var errs []error
 	for _, st := range s.settings {
+		if st.Entry {
+			continue
+		}
 		raw, ok := overrides[st.Key]
 		if !ok {
 			raw, ok = rows[st.Key]
@@ -134,6 +188,9 @@ func (s *layeredStore[T]) change(fn func(*T)) (T, []func(T), bool) {
 	changed := false
 	var errs []error
 	for _, st := range s.settings {
+		if st.Entry {
+			continue
+		}
 		if reflect.DeepEqual(st.addr(&next), st.addr(&s.prefs)) {
 			continue
 		}
@@ -185,6 +242,19 @@ func (s *layeredStore[T]) queue(key string, v jsontext.Value) {
 	s.pending[key] = v
 }
 
+func (s *layeredStore[T]) queueEntry(key, entry string, v jsontext.Value) {
+	if s.db == nil {
+		return
+	}
+	if s.pendingEntries == nil {
+		s.pendingEntries = map[string]map[string]jsontext.Value{}
+	}
+	if s.pendingEntries[key] == nil {
+		s.pendingEntries[key] = map[string]jsontext.Value{}
+	}
+	s.pendingEntries[key][entry] = v
+}
+
 func (s *layeredStore[T]) update(fn func(*T)) T {
 	snap, subs, _ := s.change(fn)
 	notify(subs, snap, s.clone)
@@ -205,15 +275,24 @@ func (s *layeredStore[T]) write() {
 	s.mu.Lock()
 	batch := s.pending
 	s.pending = nil
+	entryBatch := s.pendingEntries
+	s.pendingEntries = nil
 	s.mu.Unlock()
-	if len(batch) == 0 || s.db == nil {
+	if (len(batch) == 0 && len(entryBatch) == 0) || s.db == nil {
 		return
 	}
-	if err := s.db.Write(context.Background(), s.scope, batch); err != nil {
+	if err := s.db.WriteBatch(context.Background(), s.scope, batch, entryBatch); err != nil {
 		s.mu.Lock()
 		for key, v := range batch {
 			if _, newer := s.pending[key]; !newer {
 				s.queue(key, v)
+			}
+		}
+		for key, entries := range entryBatch {
+			for entry, v := range entries {
+				if _, newer := s.pendingEntries[key][entry]; !newer {
+					s.queueEntry(key, entry, v)
+				}
 			}
 		}
 		s.mu.Unlock()
@@ -234,6 +313,19 @@ func (s *layeredStore[T]) subscribe(fn func(T)) func() {
 	}
 }
 
+func (s *layeredStore[T]) subscribeEntry(fn func(string)) func() {
+	s.mu.Lock()
+	s.nextSub++
+	id := s.nextSub
+	s.entrySubs[id] = fn
+	s.mu.Unlock()
+	return func() {
+		s.mu.Lock()
+		delete(s.entrySubs, id)
+		s.mu.Unlock()
+	}
+}
+
 func (s *layeredStore[T]) subsLocked() []func(T) {
 	if len(s.subs) == 0 {
 		return nil
@@ -245,10 +337,111 @@ func (s *layeredStore[T]) subsLocked() []func(T) {
 	return out
 }
 
+func (s *layeredStore[T]) entrySubsLocked() []func(string) {
+	if len(s.entrySubs) == 0 {
+		return nil
+	}
+	out := make([]func(string), 0, len(s.entrySubs))
+	for _, fn := range s.entrySubs {
+		out = append(out, fn)
+	}
+	return out
+}
+
 func notify[T any](subs []func(T), snap T, clone func(T) T) {
 	for _, fn := range subs {
 		fn(clone(snap))
 	}
+}
+
+func notifyEntry(subs []func(string), key string) {
+	for _, fn := range subs {
+		fn(key)
+	}
+}
+
+func decodeEntryMap[V any](raw map[string]jsontext.Value) map[string]V {
+	if len(raw) == 0 {
+		return nil
+	}
+	out := make(map[string]V, len(raw))
+	for entry, val := range raw {
+		var v V
+		if err := json.Unmarshal(val, &v); err == nil {
+			out[entry] = v
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+func writeEntry[P, V any](s *layeredStore[P], key, entry string, cache *map[string]V, val V, remove, save bool) bool {
+	st, ok := s.lookup(key)
+	if !ok || !st.Entry {
+		return false
+	}
+	var raw jsontext.Value
+	if !remove {
+		var err error
+		raw, err = marshalValue(val)
+		if err == nil {
+			err = st.ValidateEntry(entry, raw)
+		}
+		if err != nil {
+			s.report(err)
+			return false
+		}
+	}
+	s.mu.Lock()
+	var subs []func(string)
+	changed := false
+	if remove {
+		if cur := s.entries[key]; cur != nil {
+			if _, exists := cur[entry]; exists {
+				delete(cur, entry)
+				if len(cur) == 0 {
+					delete(s.entries, key)
+				}
+				delete(*cache, entry)
+				if len(*cache) == 0 {
+					*cache = nil
+				}
+				s.queueEntry(key, entry, nil)
+				changed = true
+			}
+		}
+	} else {
+		prev, exists := s.entries[key][entry]
+		if !exists || !SameValue(prev, raw) {
+			if s.entries == nil {
+				s.entries = map[string]map[string]jsontext.Value{}
+			}
+			if s.entries[key] == nil {
+				s.entries[key] = map[string]jsontext.Value{}
+			}
+			s.entries[key][entry] = raw
+			if *cache == nil {
+				*cache = map[string]V{}
+			}
+			(*cache)[entry] = val
+			s.queueEntry(key, entry, raw)
+			changed = true
+		}
+	}
+	if changed {
+		subs = s.entrySubsLocked()
+	}
+	s.mu.Unlock()
+	if !changed {
+		return false
+	}
+	if save {
+		go s.write()
+	}
+	notifyEntry(subs, key)
+	return true
 }
 
 // setOverrides replaces the settings.json layer with values, which must fit
@@ -291,6 +484,9 @@ func (s *layeredStore[T]) source(key string) SettingSource {
 	if _, ok := s.rows[key]; ok {
 		return SourceStored
 	}
+	if len(s.entries[key]) > 0 {
+		return SourceStored
+	}
 	return SourceDefault
 }
 
@@ -311,6 +507,13 @@ func (s *layeredStore[T]) value(key string) (jsontext.Value, bool) {
 	}
 	s.mu.RLock()
 	defer s.mu.RUnlock()
+	if st.Entry {
+		raw, err := marshalValue(s.entries[key])
+		if err != nil || string(raw) == "null" {
+			return jsontext.Value("{}"), true
+		}
+		return raw, true
+	}
 	return st.Value(&s.prefs), true
 }
 
@@ -323,6 +526,10 @@ func (s *layeredStore[T]) load(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	entries, err := s.db.Entries(ctx, s.scope)
+	if err != nil {
+		return err
+	}
 	s.mu.Lock()
 	p, errs := s.build(s.defaults(), rows, s.overrides)
 	for _, err := range errs {
@@ -332,11 +539,29 @@ func (s *layeredStore[T]) load(ctx context.Context) error {
 		}
 	}
 	for key := range rows {
-		if _, ok := s.lookup(key); !ok {
+		if st, ok := s.lookup(key); !ok || st.Entry {
 			delete(rows, key)
 		}
 	}
+	validEntries := map[string]map[string]jsontext.Value{}
+	for key, m := range entries {
+		st, ok := s.lookup(key)
+		if !ok || !st.Entry {
+			continue
+		}
+		for entry, raw := range m {
+			if err := st.ValidateEntry(entry, raw); err != nil {
+				errs = append(errs, err)
+				continue
+			}
+			if validEntries[key] == nil {
+				validEntries[key] = map[string]jsontext.Value{}
+			}
+			validEntries[key][entry] = raw
+		}
+	}
 	s.rows = rows
+	s.entries = validEntries
 	s.prefs = p
 	s.mu.Unlock()
 	if len(errs) > 0 {

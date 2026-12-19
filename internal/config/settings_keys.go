@@ -114,7 +114,7 @@ func deviceSettingList() []Setting {
 		stringsKey("state.room_header_actions", func(p *devPrefs) *[]string { return &p.RoomHeaderActions }, state),
 		stringKey("state.emoji.last_category", func(p *devPrefs) *string { return &p.LastEmojiCategory }, nil, state),
 		stringKey("state.emoji.last_tab", func(p *devPrefs) *string { return &p.LastPickerTab }, nil, state),
-		jsonKey("state.call_peers", func(p *devPrefs) *map[string]PeerAudio { return &p.CallPeers }, nil, state),
+		entryMapKey("state.call_peers", func(p *devPrefs) *map[string]PeerAudio { return &p.CallPeers }, nil, state),
 		boolKey("state.update_channel_set", func(p *devPrefs) *bool { return &p.UpdateChannelSet }, state),
 	})
 }
@@ -144,8 +144,8 @@ func accountSettingList() []Setting {
 		boolKey("notifications.enabled", func(p *accPrefs) *bool { return &p.Notifications.Enabled }),
 		boolKey("notifications.show_content", func(p *accPrefs) *bool { return &p.Notifications.ShowContent }),
 		boolKey("notifications.sound", func(p *accPrefs) *bool { return &p.Notifications.Sound }),
-		jsonKey("notifications.rooms", func(p *accPrefs) *map[string]RoomNotifyOverride { return &p.Notifications.Rooms }, checkRoomNotifyOverrides, fixed),
-		jsonKey("translation.rooms", func(p *accPrefs) *map[string]RoomTranslationPrefs { return &p.TranslationRooms }, nil, fixed),
+		entryMapKey("notifications.rooms", func(p *accPrefs) *map[string]RoomNotifyOverride { return &p.Notifications.Rooms }, checkRoomNotifyOverride, fixed),
+		entryMapKey("translation.rooms", func(p *accPrefs) *map[string]RoomTranslationPrefs { return &p.TranslationRooms }, nil, fixed),
 
 		boolKey("sidebar.home_hides_space_rooms", func(p *accPrefs) *bool { return &p.HomeHideSpaceRooms }, fixed),
 		enumKey("sidebar.sort", func(p *accPrefs) *RoomSort { return &p.RoomSort }, nil,
@@ -159,7 +159,7 @@ func accountSettingList() []Setting {
 		jsonKey("stickers.hidden_packs", func(p *accPrefs) *[]HiddenStickerPack { return &p.HiddenStickerPacks }, nil, fixed),
 
 		stringsKey("state.sidebar.filter_order", func(p *accPrefs) *[]string { return &p.RoomFilterOrder }, state),
-		jsonKey("state.sidebar.sections", func(p *accPrefs) *map[string]SpaceSectionPrefs { return &p.SpaceSections }, nil, state),
+		entryMapKey("state.sidebar.sections", func(p *accPrefs) *map[string]SpaceSectionPrefs { return &p.SpaceSections }, nil, state),
 		stringKey("state.last_space", func(p *accPrefs) *string { return &p.LastSpace }, nil, state),
 		stringKey("state.directory.last_server", func(p *accPrefs) *string { return &p.LastDirectoryServer }, nil, state),
 		stringKey("state.stickers.last_pack", func(p *accPrefs) *string { return &p.LastStickerPack }, nil, state),
@@ -170,16 +170,14 @@ func accountSettingList() []Setting {
 	})
 }
 
-func checkRoomNotifyOverrides(rooms map[string]RoomNotifyOverride) error {
-	for roomID, v := range rooms {
-		if roomID == "" {
-			return errors.New("empty room ID")
-		}
-		switch v {
-		case RoomNotifyFollow, RoomNotifyMentions, RoomNotifyOff:
-		default:
-			return errors.New("a room takes \"mentions\" or \"off\"")
-		}
+func checkRoomNotifyOverride(roomID string, v RoomNotifyOverride) error {
+	if roomID == "" {
+		return errors.New("empty room ID")
 	}
-	return nil
+	switch v {
+	case RoomNotifyFollow, RoomNotifyMentions, RoomNotifyOff:
+		return nil
+	default:
+		return errors.New("a room takes \"mentions\" or \"off\"")
+	}
 }

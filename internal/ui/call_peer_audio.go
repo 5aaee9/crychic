@@ -24,9 +24,18 @@ const maxPeerVolume = 2
 func (a *App) initPeerAudio(cx *core.Scope) {
 	var peers map[string]config.PeerAudio
 	if a.prefsStore != nil {
-		peers = a.prefsStore.Get().CallPeers
+		peers = a.prefsStore.CallPeers()
 	}
 	a.callPeers = core.NewSignalFunc(cx, peers, maps.Equal[map[string]config.PeerAudio, map[string]config.PeerAudio])
+	if a.prefsStore != nil {
+		cx.Cleanup(a.prefsStore.SubscribeEntry(func(key string) {
+			if key == config.SettingCallPeers {
+				a.postToRoot(func(*core.Scope) {
+					a.callPeers.Set(a.prefsStore.CallPeers())
+				})
+			}
+		}))
+	}
 	var applied map[string]config.PeerAudio
 	cx.Effect(func() {
 		next := a.callPeers.Get()
@@ -63,7 +72,7 @@ func (a *App) setPeerAudio(user id.UserID, fn func(p *config.PeerAudio)) {
 	}
 	a.callPeers.Set(next)
 	if a.prefsStore != nil {
-		a.prefsStore.Save(func(pr *config.Preferences) { pr.CallPeers = next })
+		a.prefsStore.SetCallPeer(string(user), p)
 	}
 }
 

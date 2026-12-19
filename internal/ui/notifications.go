@@ -5,7 +5,6 @@ package ui
 
 import (
 	"context"
-	"maps"
 	"strings"
 	"sync"
 	"time"
@@ -411,8 +410,7 @@ func (a *App) syncDeviceNotifications(cx *core.Scope) {
 func notificationPrefsEqual(a, b config.NotificationPrefs) bool {
 	return a.Enabled == b.Enabled &&
 		a.ShowContent == b.ShowContent &&
-		a.Sound == b.Sound &&
-		maps.Equal(a.Rooms, b.Rooms)
+		a.Sound == b.Sound
 }
 
 // setNotificationsEnabled turns this device's notifications on or off and
@@ -561,25 +559,16 @@ func (a *App) setNotificationPrefs(next config.NotificationPrefs) {
 }
 
 func (a *App) roomNotifyOverride(roomID id.RoomID) config.RoomNotifyOverride {
-	return a.notifyPrefs.Get().Rooms[string(roomID)]
+	if a.roomNotifyRev != nil {
+		_ = a.roomNotifyRev.Get()
+	}
+	return a.accountPrefs().RoomNotifyOverride(string(roomID))
 }
 
 func (a *App) setRoomNotifyOverride(roomID id.RoomID, override config.RoomNotifyOverride) {
-	next := a.accountPrefs().Get().Notifications
-	rooms := maps.Clone(next.Rooms)
-	if override == config.RoomNotifyFollow {
-		delete(rooms, string(roomID))
-	} else {
-		if rooms == nil {
-			rooms = make(map[string]config.RoomNotifyOverride)
-		}
-		rooms[string(roomID)] = override
+	if a.accountPrefs().SetRoomNotifyOverride(string(roomID), override) {
+		a.publishAccountEntry(config.SettingNotificationRooms)
 	}
-	if len(rooms) == 0 {
-		rooms = nil
-	}
-	next.Rooms = rooms
-	a.setNotificationPrefs(next)
 	if override == config.RoomNotifyOff {
 		a.closeRoomNotification(roomID)
 	}
@@ -643,9 +632,13 @@ func (a *App) showBadge(cx *core.Scope) {
 		if a.accounts != nil {
 			count = a.accounts.TotalBadgeCount()
 		} else if prefs.Enabled && a.store != nil {
+			if a.roomNotifyRev != nil {
+				_ = a.roomNotifyRev.Get()
+			}
+			rooms := a.accountPrefs().RoomNotifyOverrides()
 			a.store.WithRLock(func(st *state.Store) {
 				for roomID, r := range st.Rooms {
-					if !r.IsSpace && prefs.Rooms[string(roomID)] != config.RoomNotifyOff {
+					if !r.IsSpace && rooms[string(roomID)] != config.RoomNotifyOff {
 						count += r.UnreadHighlights
 					}
 				}

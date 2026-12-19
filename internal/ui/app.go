@@ -667,9 +667,9 @@ func (a *App) updateSelectedSpaceSection(fn func(*config.SpaceSectionPrefs)) {
 	if sid == "" {
 		return
 	}
-	a.saveAccountPrefs(func(p *config.AccountPreferences) {
-		p.UpdateSpaceSection(sid, fn)
-	})
+	if a.accountPrefs().UpdateSpaceSection(sid, fn) {
+		a.publishAccountEntry(config.SettingSpaceSections)
+	}
 }
 
 // setSubSpaceCollapsed collapses or expands a sub-space group in the active

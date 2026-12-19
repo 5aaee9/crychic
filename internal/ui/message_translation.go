@@ -260,22 +260,9 @@ func (a *App) saveRoomTranslationPrefs(roomID id.RoomID, roomPrefs config.RoomTr
 	if roomID == "" {
 		return
 	}
-	roomPrefs.SourceLanguage = strings.TrimSpace(roomPrefs.SourceLanguage)
-	roomPrefs.TargetLanguage = strings.TrimSpace(roomPrefs.TargetLanguage)
-	roomPrefs.SendTargetLanguage = strings.TrimSpace(roomPrefs.SendTargetLanguage)
-	a.saveAccountPrefs(func(prefs *config.AccountPreferences) {
-		if roomPrefs.SourceLanguage == "" && roomPrefs.TargetLanguage == "" && roomPrefs.SendTargetLanguage == "" && !roomPrefs.AutoTranslate {
-			delete(prefs.TranslationRooms, string(roomID))
-			if len(prefs.TranslationRooms) == 0 {
-				prefs.TranslationRooms = nil
-			}
-			return
-		}
-		if prefs.TranslationRooms == nil {
-			prefs.TranslationRooms = make(map[string]config.RoomTranslationPrefs)
-		}
-		prefs.TranslationRooms[string(roomID)] = roomPrefs
-	})
+	if a.accountPrefs().SetTranslationRoom(string(roomID), roomPrefs) {
+		a.publishAccountEntry(config.SettingTranslationRooms)
+	}
 }
 
 func (a *App) isRoomTranslationActive(roomID id.RoomID) bool {

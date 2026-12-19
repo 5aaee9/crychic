@@ -315,9 +315,7 @@ func TestAccountManagerNotificationRoutingAndTotalBadge(t *testing.T) {
 	if m.TotalBadgeCount() != 10 {
 		t.Fatal("missing highlights")
 	}
-	m.Session("b").Prefs.Update(func(p *config.AccountPreferences) {
-		p.Notifications.Rooms = map[string]config.RoomNotifyOverride{"!muted": config.RoomNotifyOff}
-	})
+	m.Session("b").Prefs.SetRoomNotifyOverride("!muted", config.RoomNotifyOff)
 	m.Session("a").Prefs.SetNotificationsEnabled(false)
 	if m.TotalBadgeCount() != 3 {
 		t.Fatalf("badge: %d", m.TotalBadgeCount())

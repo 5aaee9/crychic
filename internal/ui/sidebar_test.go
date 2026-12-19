@@ -100,13 +100,13 @@ func TestSidebarGroupsRoomsBySubSpace(t *testing.T) {
 	if len(app.Query("text:Quest Board")) != 0 || len(app.Query("text:Vault Chat")) != 0 {
 		t.Fatal("expected the sub-space group rows hidden when collapsed")
 	}
-	if got := a.accountPrefs().Get().SpaceSection(string(parent)).CollapsedSubSpaces; !slices.Equal(got, []string{string(guild)}) {
+	if got := a.accountPrefs().SpaceSection(string(parent)).CollapsedSubSpaces; !slices.Equal(got, []string{string(guild)}) {
 		t.Fatalf("CollapsedSubSpaces = %v, want [%s]", got, guild)
 	}
 
 	app.Press("text:Guild Hall")
 	app.Advance(0)
-	if got := a.accountPrefs().Get().SpaceSection(string(parent)).CollapsedSubSpaces; len(app.Query("text:Quest Board")) != 1 || len(got) != 0 {
+	if got := a.accountPrefs().SpaceSection(string(parent)).CollapsedSubSpaces; len(app.Query("text:Quest Board")) != 1 || len(got) != 0 {
 		t.Fatalf("expected the group expanded again, prefs = %v", got)
 	}
 
@@ -232,7 +232,7 @@ func TestSidebarUnjoinedSpaceRooms(t *testing.T) {
 	app.Press("text:Not Joined")
 	app.Advance(0)
 	app.Find("text:Off-Topic")
-	if !a.accountPrefs().Get().SpaceSection(string(spaceID)).NotJoinedExpanded {
+	if !a.accountPrefs().SpaceSection(string(spaceID)).NotJoinedExpanded {
 		t.Fatal("expected the unfolded Not Joined section saved for space")
 	}
 	app.Press("text:Not Joined")
@@ -437,7 +437,7 @@ func TestSidebarUserTagSection(t *testing.T) {
 	if app.Exists("text:Desk") {
 		t.Fatal("collapsed tag section still lists its rooms")
 	}
-	if got := a.accountPrefs().Get().SpaceSection(string(state.SpaceIDHome)).CollapsedTags; !slices.Equal(got, []string{"u.work"}) {
+	if got := a.accountPrefs().SpaceSection(string(state.SpaceIDHome)).CollapsedTags; !slices.Equal(got, []string{"u.work"}) {
 		t.Fatalf("CollapsedTags = %v", got)
 	}
 }

@@ -189,12 +189,15 @@ func TestRoomTranslationAutoPersistsAndRestores(t *testing.T) {
 
 	// Session 2: reload preferences from disk and verify room auto-translates immediately.
 	reloaded := configtest.LoadPreferences(t, dir)
-	reloadedAcc := configtest.LoadAccountPreferences(t, accDir, "acc")
-	if !reloadedAcc.TranslationRooms[string(room)].AutoTranslate {
-		t.Fatalf("reloaded room prefs = %+v, want AutoTranslate=true", reloadedAcc.TranslationRooms)
+	reloadedAcc, err := config.OpenAccountPrefsStore(t.Context(), configtest.DB(t, accDir), "acc", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reloadedAcc.TranslationRoom(string(room)).AutoTranslate {
+		t.Fatalf("reloaded room prefs = %+v, want AutoTranslate=true", reloadedAcc.TranslationRooms())
 	}
 	app2 := NewApp(config.Dirs{Config: dir}, configtest.PrefsStore(t, dir, reloaded), store)
-	app2.accountPrefsStore = configtest.AccountPrefsStore(t, accDir, "acc", reloadedAcc)
+	app2.accountPrefsStore = reloadedAcc
 	tr2 := &testMessageTranslator{calls: make(chan translationCall, 4), results: make(chan string, 4)}
 	app2.translator = tr2
 	app2.SetInitialRoom(room)

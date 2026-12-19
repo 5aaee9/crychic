@@ -120,9 +120,14 @@ type Setting struct {
 	Special  []int64
 	// Allowed lists the only values an int takes, when not empty.
 	Allowed []int64
+	// Entry stores each member of a JSON object setting as its own row in
+	// setting_entry instead of serializing the whole map into setting.
+	Entry bool
 
-	encode func(target any) (jsontext.Value, error)
-	decode func(target any, raw jsontext.Value) error
+	encode        func(target any) (jsontext.Value, error)
+	decode        func(target any, raw jsontext.Value) error
+	validateEntry func(entry string, raw jsontext.Value) error
+	clear         func(target any)
 	// addr returns a pointer to the field backing this setting.
 	addr func(target any) any
 }
@@ -169,6 +174,14 @@ func (s Setting) Validate(raw jsontext.Value) error {
 // fits s.
 func (s Setting) Set(target any, raw jsontext.Value) error {
 	return s.decode(target, raw)
+}
+
+// ValidateEntry reports whether raw fits one entry of an Entry setting.
+func (s Setting) ValidateEntry(entry string, raw jsontext.Value) error {
+	if s.validateEntry == nil {
+		return &SettingError{Key: s.Key, Kind: SettingInvalid, Err: errors.New("not an entry setting")}
+	}
+	return s.validateEntry(entry, raw)
 }
 
 // SameValue reports whether a and b are the same JSON value.
@@ -310,6 +323,39 @@ func stringsKey[P any](key string, ptr func(*P) *[]string, opts ...settingOption
 			}
 			return slices.Clone(v), nil
 		}, opts...)
+}
+
+func entryMapKey[P, V any](key string, ptr func(*P) *map[string]V, check func(string, V) error, opts ...settingOption) Setting {
+	validateOne := func(entry string, raw jsontext.Value) (V, error) {
+		var v V
+		if err := json.Unmarshal(raw, &v, json.RejectUnknownMembers(true)); err != nil {
+			return v, wrongType(key, err)
+		}
+		if check != nil {
+			if err := check(entry, v); err != nil {
+				return v, &SettingError{Key: key, Kind: SettingInvalid, Err: err}
+			}
+		}
+		return v, nil
+	}
+	s := jsonKey(key, ptr, func(m map[string]V) error {
+		if check == nil {
+			return nil
+		}
+		for entry, v := range m {
+			if err := check(entry, v); err != nil {
+				return err
+			}
+		}
+		return nil
+	}, opts...)
+	s.Entry = true
+	s.validateEntry = func(entry string, raw jsontext.Value) error {
+		_, err := validateOne(entry, raw)
+		return err
+	}
+	s.clear = func(target any) { *ptr(target.(*P)) = nil }
+	return s
 }
 
 func jsonKey[P, T any](key string, ptr func(*P) *T, check func(T) error, opts ...settingOption) Setting {

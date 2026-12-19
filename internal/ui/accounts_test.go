@@ -121,8 +121,8 @@ func TestMultiAccountPreferencesFollowActiveStore(t *testing.T) {
 	}
 	bob.Prefs.Update(func(p *config.AccountPreferences) {
 		p.RoomSort = config.RoomSortName
-		p.TranslationRooms = map[string]config.RoomTranslationPrefs{"!beta:example.org": {AutoTranslate: true}}
 	})
+	bob.Prefs.SetTranslationRoom("!beta:example.org", config.RoomTranslationPrefs{AutoTranslate: true})
 	drv.Settle()
 	if a.roomSort.Get() != config.RoomSortName || !a.translationPrefs.Get().Rooms["!beta:example.org"].AutoTranslate {
 		t.Fatal("active store changes did not reach the workspace")

@@ -8,7 +8,10 @@ import (
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
+	"maps"
 )
+
+const SettingCallPeers = "state.call_peers"
 
 // AcceptsNotification reports whether a device-level room override allows a
 // notification for a message; highlight indicates a mention.
@@ -28,12 +31,21 @@ func AcceptsNotification(override RoomNotifyOverride, highlight bool) bool {
 // subscriptions.
 type PrefsStore struct {
 	*layeredStore[Preferences]
+	callPeers map[string]PeerAudio
+}
+
+func (s *PrefsStore) syncEntryCaches() {
+	s.mu.Lock()
+	s.callPeers = decodeEntryMap[PeerAudio](s.entries[SettingCallPeers])
+	s.mu.Unlock()
 }
 
 // NewPrefsStore holds initial, writing changes to db; with a nil db,
 // changes stay in memory.
 func NewPrefsStore(db *SettingsDB, initial Preferences) *PrefsStore {
-	return &PrefsStore{newLayeredStore(db, GlobalScope, deviceSettings, DefaultPreferences, Preferences.Clone, initial)}
+	s := &PrefsStore{layeredStore: newLayeredStore(db, GlobalScope, deviceSettings, DefaultPreferences, Preferences.Clone, initial)}
+	s.syncEntryCaches()
+	return s
 }
 
 // OpenPrefsStore loads the device's settings from db. The first time, it
@@ -54,8 +66,9 @@ func OpenPrefsStore(ctx context.Context, db *SettingsDB, configDir string, warn 
 		if err != nil {
 			return nil, fmt.Errorf("read legacy preferences: %w", err)
 		}
-		rows := s.rowsOf(&p)
-		if err := db.Import(ctx, GlobalScope, validRows(deviceSettings, rows, warn)); err != nil {
+		def := DefaultPreferences()
+		rows, entries := splitSettings(deviceSettings, &def, &p, warn)
+		if err := db.Import(ctx, GlobalScope, rows, entries); err != nil {
 			return nil, fmt.Errorf("move preferences: %w", err)
 		}
 	}
@@ -66,28 +79,9 @@ func OpenPrefsStore(ctx context.Context, db *SettingsDB, configDir string, warn 
 		s.mu.Lock()
 		normalizePreferences(&s.prefs)
 		s.mu.Unlock()
+		s.syncEntryCaches()
 	}
 	return s, err
-}
-
-// validRows keeps the rows that fit their setting, telling warn about the
-// others.
-func validRows(settings []Setting, rows map[string]jsontext.Value, warn func(error)) map[string]jsontext.Value {
-	out := make(map[string]jsontext.Value, len(rows))
-	for _, st := range settings {
-		raw, ok := rows[st.Key]
-		if !ok {
-			continue
-		}
-		if err := st.Validate(raw); err != nil {
-			if warn != nil {
-				warn(err)
-			}
-			continue
-		}
-		out[st.Key] = raw
-	}
-	return out
 }
 
 // SetErrorHandler registers a callback invoked when saving fails.
@@ -138,6 +132,46 @@ func (s *PrefsStore) Subscribe(fn func(Preferences)) func() {
 		return func() {}
 	}
 	return s.subscribe(fn)
+}
+
+// SubscribeEntry registers fn to run when a per-entry setting key changes.
+func (s *PrefsStore) SubscribeEntry(fn func(key string)) func() {
+	if s == nil || fn == nil {
+		return func() {}
+	}
+	return s.subscribeEntry(fn)
+}
+
+// CallPeer returns the saved call audio adjustment for userID.
+func (s *PrefsStore) CallPeer(userID string) PeerAudio {
+	if s == nil {
+		return DefaultPeerAudio
+	}
+	s.mu.RLock()
+	p, ok := s.callPeers[userID]
+	s.mu.RUnlock()
+	if !ok {
+		return DefaultPeerAudio
+	}
+	return p
+}
+
+// CallPeers returns a copy of all saved call audio adjustments.
+func (s *PrefsStore) CallPeers() map[string]PeerAudio {
+	if s == nil {
+		return nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return maps.Clone(s.callPeers)
+}
+
+// SetCallPeer saves audio for userID, deleting the entry when it equals DefaultPeerAudio.
+func (s *PrefsStore) SetCallPeer(userID string, audio PeerAudio) bool {
+	if s == nil || userID == "" {
+		return false
+	}
+	return writeEntry(s.layeredStore, SettingCallPeers, userID, &s.callPeers, audio, audio == DefaultPeerAudio, true)
 }
 
 // Source reports where the setting key's value comes from.

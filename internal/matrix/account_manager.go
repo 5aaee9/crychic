@@ -531,13 +531,13 @@ func (m *AccountManager) Summaries() []AccountSummary {
 func (m *AccountManager) TotalBadgeCount() int {
 	total := 0
 	for _, s := range m.Sessions() {
-		p := s.Prefs.Get().Notifications
-		if !p.Enabled {
+		if !s.Prefs.Get().Notifications.Enabled {
 			continue
 		}
+		rooms := s.Prefs.RoomNotifyOverrides()
 		s.Store.WithRLock(func(st *state.Store) {
 			for room, r := range st.Rooms {
-				if !r.IsSpace && p.Rooms[string(room)] != config.RoomNotifyOff {
+				if !r.IsSpace && rooms[string(room)] != config.RoomNotifyOff {
 					total += r.UnreadHighlights
 				}
 			}

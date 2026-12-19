@@ -12,9 +12,16 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 )
 
-const accountPrefsFile = "preferences.json"
+const (
+	accountPrefsFile = "preferences.json"
+
+	SettingNotificationRooms = "notifications.rooms"
+	SettingTranslationRooms  = "translation.rooms"
+	SettingSpaceSections     = "state.sidebar.sections"
+)
 
 // DirectCallPolicy chooses which rooms may use peer-to-peer call media.
 // The zero value allows peer-to-peer calls only in direct chats.
@@ -237,12 +244,25 @@ func ExtractAccountPreferences(legacy Preferences) AccountPreferences {
 // subscriptions.
 type AccountPrefsStore struct {
 	*layeredStore[AccountPreferences]
+	notifyRooms      map[string]RoomNotifyOverride
+	translationRooms map[string]RoomTranslationPrefs
+	spaceSections    map[string]SpaceSectionPrefs
+}
+
+func (s *AccountPrefsStore) syncEntryCaches() {
+	s.mu.Lock()
+	s.notifyRooms = decodeEntryMap[RoomNotifyOverride](s.entries[SettingNotificationRooms])
+	s.translationRooms = decodeEntryMap[RoomTranslationPrefs](s.entries[SettingTranslationRooms])
+	s.spaceSections = decodeEntryMap[SpaceSectionPrefs](s.entries[SettingSpaceSections])
+	s.mu.Unlock()
 }
 
 // NewAccountPrefsStore holds initial for the account scope in db, writing
 // changes there; with a nil db, changes stay in memory.
 func NewAccountPrefsStore(db *SettingsDB, scope string, initial AccountPreferences) *AccountPrefsStore {
-	return &AccountPrefsStore{newLayeredStore(db, scope, accountSetting, DefaultAccountPreferences, AccountPreferences.Clone, initial)}
+	s := &AccountPrefsStore{layeredStore: newLayeredStore(db, scope, accountSetting, DefaultAccountPreferences, AccountPreferences.Clone, initial)}
+	s.syncEntryCaches()
+	return s
 }
 
 // OpenAccountPrefsStore loads the settings of the account accountID from db.
@@ -273,14 +293,18 @@ func OpenAccountPrefsStore(ctx context.Context, db *SettingsDB, accountID string
 		if db == nil {
 			return NewAccountPrefsStore(nil, accountID, p), nil
 		}
-		rows := s.rowsOf(&p)
-		if err := db.Import(ctx, accountID, validRows(accountSetting, rows, warn)); err != nil {
+		def := DefaultAccountPreferences()
+		rows, entries := splitSettings(accountSetting, &def, &p, warn)
+		if err := db.Import(ctx, accountID, rows, entries); err != nil {
 			return nil, err
 		}
 	}
 	s.setErrorHandler(warn)
 	err = s.load(ctx)
 	s.setErrorHandler(nil)
+	if err == nil {
+		s.syncEntryCaches()
+	}
 	return s, err
 }
 
@@ -333,16 +357,108 @@ func (s *AccountPrefsStore) Subscribe(fn func(AccountPreferences)) func() {
 	return s.subscribe(fn)
 }
 
+// SubscribeEntry registers fn to run when a per-entry setting key changes.
+func (s *AccountPrefsStore) SubscribeEntry(fn func(key string)) func() {
+	if s == nil || fn == nil {
+		return func() {}
+	}
+	return s.subscribeEntry(fn)
+}
+
+// RoomNotifyOverride returns this device's notification override for roomID.
+func (s *AccountPrefsStore) RoomNotifyOverride(roomID string) RoomNotifyOverride {
+	if s == nil {
+		return RoomNotifyFollow
+	}
+	s.mu.RLock()
+	override := s.notifyRooms[roomID]
+	s.mu.RUnlock()
+	return override
+}
+
+// RoomNotifyOverrides returns a copy of all per-room notification overrides.
+func (s *AccountPrefsStore) RoomNotifyOverrides() map[string]RoomNotifyOverride {
+	if s == nil {
+		return nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return maps.Clone(s.notifyRooms)
+}
+
+// SetRoomNotifyOverride saves override for roomID, deleting the entry when it
+// is RoomNotifyFollow.
+func (s *AccountPrefsStore) SetRoomNotifyOverride(roomID string, override RoomNotifyOverride) bool {
+	if s == nil || roomID == "" {
+		return false
+	}
+	return writeEntry(s.layeredStore, SettingNotificationRooms, roomID, &s.notifyRooms, override, override == RoomNotifyFollow, true)
+}
+
+// TranslationRoom returns the translation overrides for roomID.
+func (s *AccountPrefsStore) TranslationRoom(roomID string) RoomTranslationPrefs {
+	if s == nil {
+		return RoomTranslationPrefs{}
+	}
+	s.mu.RLock()
+	p := s.translationRooms[roomID]
+	s.mu.RUnlock()
+	return p
+}
+
+// TranslationRooms returns a copy of all per-room translation overrides.
+func (s *AccountPrefsStore) TranslationRooms() map[string]RoomTranslationPrefs {
+	if s == nil {
+		return nil
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return maps.Clone(s.translationRooms)
+}
+
+// SetTranslationRoom saves prefs for roomID, deleting the entry when empty.
+func (s *AccountPrefsStore) SetTranslationRoom(roomID string, prefs RoomTranslationPrefs) bool {
+	if s == nil || roomID == "" {
+		return false
+	}
+	prefs.SourceLanguage = strings.TrimSpace(prefs.SourceLanguage)
+	prefs.TargetLanguage = strings.TrimSpace(prefs.TargetLanguage)
+	prefs.SendTargetLanguage = strings.TrimSpace(prefs.SendTargetLanguage)
+	remove := prefs.SourceLanguage == "" && prefs.TargetLanguage == "" && prefs.SendTargetLanguage == "" && !prefs.AutoTranslate
+	return writeEntry(s.layeredStore, SettingTranslationRooms, roomID, &s.translationRooms, prefs, remove, true)
+}
+
+// SpaceSection returns a copy of the saved sidebar section state for spaceID.
+func (s *AccountPrefsStore) SpaceSection(spaceID string) SpaceSectionPrefs {
+	if s == nil || spaceID == "" {
+		return SpaceSectionPrefs{}
+	}
+	s.mu.RLock()
+	sec := s.spaceSections[spaceID].Clone()
+	s.mu.RUnlock()
+	return sec
+}
+
+// UpdateSpaceSection applies fn to the sidebar section state of spaceID and
+// saves only that entry.
+func (s *AccountPrefsStore) UpdateSpaceSection(spaceID string, fn func(*SpaceSectionPrefs)) bool {
+	if s == nil || spaceID == "" || fn == nil {
+		return false
+	}
+	s.mu.RLock()
+	cur := s.spaceSections[spaceID].Clone()
+	s.mu.RUnlock()
+	fn(&cur)
+	return writeEntry(s.layeredStore, SettingSpaceSections, spaceID, &s.spaceSections, cur, cur.IsZero(), true)
+}
+
 // AcceptsNotification reports whether this device announces a message in
 // roomID under the stored per-room notification overrides.
 func (s *AccountPrefsStore) AcceptsNotification(roomID string, highlight bool) bool {
 	if s == nil {
 		return true
 	}
-	s.mu.RLock()
-	override := s.prefs.Notifications.Rooms[roomID]
-	s.mu.RUnlock()
-	return AcceptsNotification(override, highlight)
+	return AcceptsNotification(s.RoomNotifyOverride(roomID), highlight)
 }
 
 // SetNotificationsEnabled updates Notifications.Enabled and saves it if it
