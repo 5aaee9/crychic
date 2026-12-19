@@ -253,7 +253,7 @@ roomLabel: "房间 {name}"
 roomMessageLabel: "{name} 中的消息"
 roomClickToJoin: "{target}\n点击加入"
 userDetails: 用户详情
-userProperties: 属性
+userProperties: 审查源码
 userDirectChat: 私聊
 userMention: 提及
 mentionRoomDescription: 通知此房间所有人
@@ -855,7 +855,8 @@ settingsAboutAckUser: "感谢用户 {user} 的支持，希望你能找到心目�
 settingsAboutAckThanks: "感谢各位的支持与贡献！"
 settingsDevGroupTools: 开发者工具
 settingsDevReset: 重置开发者设置
-settingsDevShowProperties: 显示消息属性和用户属性
+settingsDevShowProperties: 在右键菜单中显示审查源码
+settingsDevShowPropertiesDesc: 用于用户和消息的右键菜单
 settingsDevModeOff: 你已被逐出开发者模式！
 settingsDevModeOn: 你重新进入开发者模式了！
 settingsDevDiagnosticEnter: 重启到诊断模式
@@ -1934,7 +1935,7 @@ msgCopied: 已复制
 msgCopiedMessage: 已复制消息
 msgCopyMessageLink: 复制消息链接
 msgCopiedMessageLink: 已复制消息链接
-msgProperties: 属性
+msgProperties: 审查源码
 msgSelect: 选择
 msgSelectCount:
   message: "已选择 {count} 条"

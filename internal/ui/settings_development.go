@@ -80,7 +80,7 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 				s.app.adwSwitchRowFunc(
 					pageCx,
 					func() string { return locales.SettingsDevShowProperties(pageCx) },
-					nil,
+					func() string { return locales.SettingsDevShowPropertiesDesc(pageCx) },
 					s.app.showProperties.Get,
 					nil,
 					s.app.setShowProperties,

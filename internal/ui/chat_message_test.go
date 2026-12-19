@@ -626,19 +626,19 @@ func TestCopyMessageLinkAndPropertiesDialog(t *testing.T) {
 	if len(app.Query("label:Copy Message Link")) != 1 {
 		t.Fatalf("expected Copy Message Link in More submenu")
 	}
-	if len(app.Query("label:Properties")) != 0 {
-		t.Fatalf("expected Properties hidden in context menu by default")
+	if len(app.Query("label:Inspect Source")) != 0 {
+		t.Fatalf("expected Inspect Source hidden in context menu by default")
 	}
 	app.Key("escape")
 	app.Advance(0)
 	app.Key("escape")
 	app.Advance(0)
 
-	// Enable "Show message and user properties" via Development settings.
+	// Enable Inspect Source via Development settings.
 	a.openSettingsTab("development")
 	app.Advance(0)
-	app.Find("text:Show message and user properties")
-	app.Press("role:switch Show message and user properties")
+	app.Find("text:Show Inspect Source in right-click menu")
+	app.Press("role:switch Show Inspect Source in right-click menu")
 	app.Advance(0)
 	a.settingsOpen.Set(false)
 	app.Advance(0)
@@ -647,11 +647,11 @@ func TestCopyMessageLinkAndPropertiesDialog(t *testing.T) {
 	app.Advance(0)
 	app.Hover("label:More")
 	app.Advance(0)
-	if len(app.Query("label:Properties")) != 1 {
-		t.Fatalf("expected Properties in More submenu when enabled")
+	if len(app.Query("label:Inspect Source")) != 1 {
+		t.Fatalf("expected Inspect Source in More submenu when enabled")
 	}
 
-	app.Press("label:Properties")
+	app.Press("label:Inspect Source")
 	app.Advance(0)
 	if len(app.Query("text:Message Properties")) != 1 {
 		t.Fatalf("expected Message Properties dialog to open")
@@ -668,15 +668,15 @@ func TestCopyMessageLinkAndPropertiesDialog(t *testing.T) {
 		t.Fatalf("expected Close to dismiss Message Properties dialog")
 	}
 
-	// Disabling developer mode also hides Properties even when the toggle is on.
+	// Disabling developer mode also hides Inspect Source even when the toggle is on.
 	a.setDeveloperMode(false)
 	app.Advance(0)
 	app.RightClick("text:Inspect this message")
 	app.Advance(0)
 	app.Hover("label:More")
 	app.Advance(0)
-	if len(app.Query("label:Properties")) != 0 {
-		t.Fatalf("expected Properties hidden when developer mode is off")
+	if len(app.Query("label:Inspect Source")) != 0 {
+		t.Fatalf("expected Inspect Source hidden when developer mode is off")
 	}
 }
 
@@ -1009,7 +1009,7 @@ func TestReplySnippetContextMenuTargetsRepliedMessage(t *testing.T) {
 		t.Fatalf("expected Reply from replied snippet menu to target $orig, got %+v", r)
 	}
 
-	// Clicking Properties in the replied snippet context menu opens properties for $orig when enabled.
+	// Clicking Inspect Source in the replied snippet context menu opens properties for $orig when enabled.
 	a.setDeveloperMode(true)
 	a.setShowProperties(true)
 	app.Advance(0)
@@ -1017,10 +1017,10 @@ func TestReplySnippetContextMenuTargetsRepliedMessage(t *testing.T) {
 	app.Advance(0)
 	app.Hover("label:More")
 	app.Advance(0)
-	app.Press("label:Properties")
+	app.Press("label:Inspect Source")
 	app.Advance(0)
 	if p := a.msgPropsData.Get(); p == nil || p.EventID != "$orig" {
-		t.Fatalf("expected Properties from replied snippet menu to target $orig, got %+v", p)
+		t.Fatalf("expected Inspect Source from replied snippet menu to target $orig, got %+v", p)
 	}
 }
 

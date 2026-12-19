@@ -650,7 +650,7 @@ func TestStage4ChatTimelineAndMenusLocalized(t *testing.T) {
 	requireTexts(t, app, "Reply", "More")
 	app.Hover("label:More")
 	app.Advance(0)
-	requireTexts(t, app, "Properties")
+	requireTexts(t, app, "Inspect Source")
 	app.Key("escape")
 	app.Advance(0)
 	app.Key("escape")
@@ -675,7 +675,7 @@ func TestStage4ChatTimelineAndMenusLocalized(t *testing.T) {
 	requireTexts(t, app, "回复", "更多")
 	app.Hover("label:更多")
 	app.Advance(0)
-	requireTexts(t, app, "属性")
+	requireTexts(t, app, "审查源码")
 }
 
 func TestStage4ModalsAndPanesLocalized(t *testing.T) {

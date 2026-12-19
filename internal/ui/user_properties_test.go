@@ -62,8 +62,8 @@ func TestUserPropertiesMenuAndDialog(t *testing.T) {
 	app.Advance(0)
 	app.RightClick("label:View user details >> nth=0")
 	app.Advance(0)
-	if len(app.Query("label:Properties")) != 0 {
-		t.Fatalf("expected Properties hidden when properties toggle is off")
+	if len(app.Query("label:Inspect Source")) != 0 {
+		t.Fatalf("expected Inspect Source hidden when properties toggle is off")
 	}
 	app.Key("escape")
 	app.Advance(0)
@@ -72,10 +72,10 @@ func TestUserPropertiesMenuAndDialog(t *testing.T) {
 	app.Advance(0)
 	app.RightClick("label:View user details >> nth=0")
 	app.Advance(0)
-	if len(app.Query("label:User Details")) != 1 || len(app.Query("label:Properties")) != 1 {
-		t.Fatalf("expected Properties in user context menu when developer mode and properties toggle are on")
+	if len(app.Query("label:User Details")) != 1 || len(app.Query("label:Inspect Source")) != 1 {
+		t.Fatalf("expected Inspect Source in user context menu when developer mode and properties toggle are on")
 	}
-	app.Press("label:Properties")
+	app.Press("label:Inspect Source")
 	app.Advance(0)
 	waitUntil(t, app, "user properties shown", func() bool {
 		return len(app.Query("text:User Properties")) == 1 && slices.Contains(app.Texts(), source)
@@ -99,8 +99,8 @@ func TestUserPropertiesMenuAndDialog(t *testing.T) {
 	app.Advance(0)
 	app.RightClick("label:View user details >> nth=0")
 	app.Advance(0)
-	if len(app.Query("label:Properties")) != 0 {
-		t.Fatalf("expected Properties hidden when developer mode is off")
+	if len(app.Query("label:Inspect Source")) != 0 {
+		t.Fatalf("expected Inspect Source hidden when developer mode is off")
 	}
 	app.Key("escape")
 	app.Advance(0)
@@ -109,8 +109,8 @@ func TestUserPropertiesMenuAndDialog(t *testing.T) {
 	app.Advance(0)
 	app.RightClick("label:View user details >> nth=1")
 	app.Advance(0)
-	if len(app.Query("label:Properties")) != 1 {
-		t.Fatalf("expected Properties in sender name context menu")
+	if len(app.Query("label:Inspect Source")) != 1 {
+		t.Fatalf("expected Inspect Source in sender name context menu")
 	}
 	app.Key("escape")
 	app.Advance(0)
@@ -135,28 +135,28 @@ func TestUserDetailsPropertiesRow(t *testing.T) {
 	a.setDeveloperMode(true)
 	a.setShowProperties(false)
 	app.Advance(0)
-	if slices.Contains(app.Texts(), "Properties") {
-		t.Fatalf("expected Properties row hidden when properties toggle is off: %v", app.Texts())
+	if slices.Contains(app.Texts(), "Inspect Source") {
+		t.Fatalf("expected Inspect Source row hidden when properties toggle is off: %v", app.Texts())
 	}
 
 	a.setShowProperties(true)
 	app.Advance(0)
-	if len(app.Query("text:Properties")) != 1 {
-		t.Fatalf("expected Properties row in Profile section")
+	if len(app.Query("text:Inspect Source")) != 1 {
+		t.Fatalf("expected Inspect Source row in Profile section")
 	}
 
 	a.setDeveloperMode(false)
 	app.Advance(0)
-	if slices.Contains(app.Texts(), "Properties") {
-		t.Fatalf("expected Properties row hidden when developer mode is off: %v", app.Texts())
+	if slices.Contains(app.Texts(), "Inspect Source") {
+		t.Fatalf("expected Inspect Source row hidden when developer mode is off: %v", app.Texts())
 	}
 
 	a.setDeveloperMode(true)
 	app.Advance(0)
-	if len(app.Query("text:Properties")) != 1 {
-		t.Fatalf("expected Properties row in Profile section")
+	if len(app.Query("text:Inspect Source")) != 1 {
+		t.Fatalf("expected Inspect Source row in Profile section")
 	}
-	app.Press("text:Properties")
+	app.Press("text:Inspect Source")
 	app.Advance(0)
 	waitUntil(t, app, "user properties shown", func() bool {
 		return len(app.Query("text:User Properties")) == 1 && slices.Contains(app.Texts(), source)
@@ -205,7 +205,7 @@ func TestUserPropertiesDialogError(t *testing.T) {
 	}
 	app.RightClick("label:View user details >> nth=0")
 	app.Advance(0)
-	app.Press("label:Properties")
+	app.Press("label:Inspect Source")
 	app.Advance(0)
 	waitUntil(t, app, "user properties error", func() bool {
 		return len(app.Query("text:User Properties")) == 1 && slices.Contains(app.Texts(), "Client unavailable")
