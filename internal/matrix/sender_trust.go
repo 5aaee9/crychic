@@ -56,7 +56,7 @@ func (s *Service) rotateOutboundSessionsForTrustChange(ctx context.Context) {
 }
 
 type sessionTrust struct {
-	insecure bool
+	warning  state.TrustWarning
 	sharedBy id.UserID
 }
 
@@ -85,7 +85,7 @@ func (s *Service) messageTrust(ev *database.Event) sessionTrust {
 	info.sharedBy = bundleSender(sess)
 	trust, ok := resolveSessionTrust(ctx, mach, sess, ev.Sender)
 	if ok {
-		info.insecure = insecureSenderTrust(trust)
+		info.warning = senderTrustWarning(trust)
 		s.mu.Lock()
 		s.senderInsecure.put(ev.Sender, key, info)
 		s.mu.Unlock()
@@ -193,8 +193,8 @@ func (s *Service) refreshSenderTrust(ctx context.Context, users []id.UserID) {
 func applySessionTrust(msgs []*state.Message, next map[database.EventRowID]sessionTrust) bool {
 	changed := false
 	for _, m := range msgs {
-		if v, ok := next[database.EventRowID(m.RowID)]; ok && (m.SenderDeviceInsecure != v.insecure || m.KeySharedBy != v.sharedBy) {
-			m.SenderDeviceInsecure = v.insecure
+		if v, ok := next[database.EventRowID(m.RowID)]; ok && (m.SenderTrustWarning != v.warning || m.KeySharedBy != v.sharedBy) {
+			m.SenderTrustWarning = v.warning
 			m.KeySharedBy = v.sharedBy
 			changed = true
 		}
@@ -237,8 +237,13 @@ func sessionOriginKey(sess *crypto.InboundGroupSession) (id.SenderKey, bool) {
 	return id.SenderKey(chain[len(chain)-1]), true
 }
 
-// insecureSenderTrust treats key-backup sessions as secure: their trust
-// level only says the key came from backup, not anything about the sender.
-func insecureSenderTrust(t id.TrustState) bool {
-	return t != id.TrustStateBackup && t < sendKeysMinTrust
+func senderTrustWarning(t id.TrustState) state.TrustWarning {
+	switch {
+	case t == id.TrustStateBackup:
+		return state.UnconfirmedAuthenticity
+	case t < sendKeysMinTrust:
+		return state.UnverifiedSenderDevice
+	default:
+		return state.NoTrustWarning
+	}
 }

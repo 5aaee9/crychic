@@ -990,7 +990,7 @@ func (s eventDecoder) convertEvent(ev *database.Event) *state.Message {
 		return msg
 	}
 	trust := s.messageTrust(ev)
-	msg.SenderDeviceInsecure = trust.insecure
+	msg.SenderTrustWarning = trust.warning
 	msg.KeySharedBy = trust.sharedBy
 
 	if isCall {

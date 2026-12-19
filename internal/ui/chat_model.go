@@ -698,7 +698,7 @@ func messageSnapshotsEqual(a, b *state.Message) bool {
 		(a.PerMessageProfile == nil) != (b.PerMessageProfile == nil) ||
 		(a.PerMessageProfile != nil && *a.PerMessageProfile != *b.PerMessageProfile) ||
 		!a.Timestamp.Equal(b.Timestamp) ||
-		a.SenderDeviceInsecure != b.SenderDeviceInsecure || a.KeySharedBy != b.KeySharedBy ||
+		a.SenderTrustWarning != b.SenderTrustWarning || a.KeySharedBy != b.KeySharedBy ||
 		a.Body != b.Body ||
 		a.FormattedBody != b.FormattedBody ||
 		a.MsgType != b.MsgType ||

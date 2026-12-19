@@ -1988,6 +1988,7 @@ msgEdited: 已編輯
 msgEditedAt: "編輯於 {time}"
 msgKeysSharedBy: "金鑰由 {user} 分享"
 msgSenderDeviceInsecure: 由所有者未驗證的裝置傳送
+msgUnconfirmedAuthenticity: 此裝置無法確認這則訊息的真實性。
 msgRepliedUserLabel: "被回覆使用者 {name}"
 msgCustomReactionCount: "自定義回應 {count}"
 msgReactionCount: "回應 {emoji} {count}"

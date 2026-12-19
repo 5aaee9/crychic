@@ -2185,6 +2185,7 @@ msgEdited: Edited
 msgEditedAt: "Edited at {time}"
 msgKeysSharedBy: "Keys shared by {user}"
 msgSenderDeviceInsecure: Sent from a device its owner has not verified
+msgUnconfirmedAuthenticity: This device can’t confirm the authenticity of this message.
 msgRepliedUserLabel: "Replied user {name}"
 msgCustomReactionCount: "Custom reaction {count}"
 msgReactionCount: "Reaction {emoji} {count}"

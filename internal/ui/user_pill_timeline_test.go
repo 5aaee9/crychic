@@ -85,6 +85,16 @@ func TestTimelineNamesUsersWithPills(t *testing.T) {
 	}
 }
 
+func TestUnconfirmedMessageBadgeOpensSender(t *testing.T) {
+	msg := &state.Message{EventID: "$restored", Sender: "@alice:example.org", SenderName: "Alice", SenderTrustWarning: state.UnconfirmedAuthenticity, MsgType: "m.text", Body: "History"}
+	a, app := newUserPillTimelineApp(t, msg)
+	app.Press("label:This device can’t confirm the authenticity of this message.")
+	app.Advance(0)
+	if got := a.userDetailsID.Get(); got != msg.Sender {
+		t.Fatalf("badge opened %q", got)
+	}
+}
+
 func TestSharedKeySenderOpensDetails(t *testing.T) {
 	msg := &state.Message{EventID: "$shared", Sender: "@alice:example.org", SenderName: "Alice", KeySharedBy: "@bob:example.org", MsgType: "m.text", Body: "History"}
 	a, app := newUserPillTimelineApp(t, msg)

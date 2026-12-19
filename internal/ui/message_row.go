@@ -444,8 +444,20 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			},
 		}
 	}
-	insecureDeviceBadge := func() core.Node {
-		return trustBadge(lucide.ShieldAlert(), func() string { return locales.MsgSenderDeviceInsecure(cx) }, func(m *state.Message) id.UserID { return m.Sender })
+	senderTrustBadge := func() core.Node {
+		sender := func(m *state.Message) id.UserID { return m.Sender }
+		return core.Show{
+			When: func() bool {
+				m := msgAt()
+				return m != nil && m.SenderTrustWarning == state.UnconfirmedAuthenticity
+			},
+			Then: func(cx *core.Scope) core.Node {
+				return trustBadge(lucide.Lock(), func() string { return locales.MsgUnconfirmedAuthenticity(cx) }, sender)
+			},
+			Else: func(cx *core.Scope) core.Node {
+				return trustBadge(lucide.ShieldAlert(), func() string { return locales.MsgSenderDeviceInsecure(cx) }, sender)
+			},
+		}
 	}
 	sharedKeyBadge := func(inBody bool) core.Node {
 		return core.Show{When: func() bool {
@@ -469,9 +481,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			}, func(m *state.Message) id.UserID { return m.KeySharedBy })
 		}}
 	}
-	showInsecureDevice := func(inBody bool) bool {
+	showSenderTrust := func(inBody bool) bool {
 		m := msgAt()
-		return m != nil && m.SenderDeviceInsecure && !m.IsRedacted && (isCompact() || emoteReplacesHeader(m)) == inBody
+		return m != nil && m.SenderTrustWarning != state.NoTrustWarning && !m.IsRedacted && (isCompact() || emoteReplacesHeader(m)) == inBody
 	}
 
 	stickerDetailsSig := core.NewSignal[*matrix.ReactionDetails](cx, nil)
@@ -802,7 +814,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		if m.KeySharedBy != "" && !m.IsRedacted && (isCompact() || emoteReplacesHeader(m)) {
 			return true
 		}
-		if showInsecureDevice(true) {
+		if showSenderTrust(true) {
 			return true
 		}
 		if vis, _ := translatedBadgeState(true); vis {
@@ -842,9 +854,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					},
 					sharedKeyBadge(true),
 					core.Show{
-						When: func() bool { return showInsecureDevice(true) },
+						When: func() bool { return showSenderTrust(true) },
 						Then: func(*core.Scope) core.Node {
-							return insecureDeviceBadge()
+							return senderTrustBadge()
 						},
 					},
 					core.Show{
@@ -1966,9 +1978,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 														},
 														sharedKeyBadge(false),
 														core.Show{
-															When: func() bool { return showInsecureDevice(false) },
+															When: func() bool { return showSenderTrust(false) },
 															Then: func(*core.Scope) core.Node {
-																return insecureDeviceBadge()
+																return senderTrustBadge()
 															},
 														},
 														core.Show{

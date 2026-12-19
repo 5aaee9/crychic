@@ -45,23 +45,27 @@ func TestSendKeysMinTrustExcludesNonCrossSignedDevices(t *testing.T) {
 	}
 }
 
-func TestInsecureSenderTrust(t *testing.T) {
+func TestSenderTrustWarning(t *testing.T) {
 	t.Parallel()
-	cases := []struct {
-		state    id.TrustState
-		insecure bool
-	}{
-		{id.TrustStateBlacklisted, true},
-		{id.TrustStateDeviceKeyMismatch, true},
-		{id.TrustStateUnset, true},
-		{id.TrustStateBackup, false},
-		{id.TrustStateCrossSignedUntrusted, false},
-		{id.TrustStateCrossSignedTOFU, false},
-		{id.TrustStateVerified, false},
+	for _, source := range []id.KeySource{id.KeySourceBackup, id.KeySourceImport} {
+		trust, ok := resolveSessionTrust(t.Context(), nil, &crypto.InboundGroupSession{KeySource: source}, "@alice:example.org")
+		if !ok || senderTrustWarning(trust) != state.UnconfirmedAuthenticity {
+			t.Errorf("source %v: expected unconfirmed authenticity", source)
+		}
 	}
-	for _, tc := range cases {
-		if got := insecureSenderTrust(tc.state); got != tc.insecure {
-			t.Errorf("%s: insecure=%v, want %v", tc.state, got, tc.insecure)
+	for _, tc := range []struct {
+		trust id.TrustState
+		want  state.TrustWarning
+	}{
+		{id.TrustStateBlacklisted, state.UnverifiedSenderDevice},
+		{id.TrustStateDeviceKeyMismatch, state.UnverifiedSenderDevice},
+		{id.TrustStateUnset, state.UnverifiedSenderDevice},
+		{id.TrustStateCrossSignedUntrusted, state.NoTrustWarning},
+		{id.TrustStateCrossSignedTOFU, state.NoTrustWarning},
+		{id.TrustStateVerified, state.NoTrustWarning},
+	} {
+		if got := senderTrustWarning(tc.trust); got != tc.want {
+			t.Errorf("%s: warning=%v, want %v", tc.trust, got, tc.want)
 		}
 	}
 }
@@ -69,9 +73,9 @@ func TestInsecureSenderTrust(t *testing.T) {
 func TestSenderTrustCacheInvalidatesOnlyChangedUsers(t *testing.T) {
 	t.Parallel()
 	c := make(senderTrustCache)
-	c.put("@alice:example.org", roomSession{session: "s1"}, sessionTrust{insecure: true})
-	c.put("@alice:example.org", roomSession{session: "s2"}, sessionTrust{insecure: false})
-	c.put("@bob:example.org", roomSession{session: "s3"}, sessionTrust{insecure: true})
+	c.put("@alice:example.org", roomSession{session: "s1"}, sessionTrust{warning: state.UnconfirmedAuthenticity})
+	c.put("@alice:example.org", roomSession{session: "s2"}, sessionTrust{})
+	c.put("@bob:example.org", roomSession{session: "s3"}, sessionTrust{warning: state.UnconfirmedAuthenticity})
 
 	c.invalidate([]id.UserID{"@alice:example.org"})
 
@@ -80,24 +84,24 @@ func TestSenderTrustCacheInvalidatesOnlyChangedUsers(t *testing.T) {
 			t.Errorf("alice %s still cached", sid)
 		}
 	}
-	if v, ok := c.get("@bob:example.org", roomSession{session: "s3"}); !ok || !v.insecure {
-		t.Errorf("bob s3 = (%v, %v), want (true, true)", v, ok)
+	if v, ok := c.get("@bob:example.org", roomSession{session: "s3"}); !ok || v.warning != state.UnconfirmedAuthenticity {
+		t.Errorf("bob s3 = (%v, %v), want cached authenticity warning", v, ok)
 	}
 }
 
 func TestApplySessionTrustUpdatesOnlyChangedRows(t *testing.T) {
 	t.Parallel()
 	msgs := []*state.Message{
-		{RowID: 1, SenderDeviceInsecure: true},
-		{RowID: 2, SenderDeviceInsecure: true},
+		{RowID: 1, SenderTrustWarning: state.UnverifiedSenderDevice},
+		{RowID: 2, SenderTrustWarning: state.UnverifiedSenderDevice},
 		{RowID: 3},
 	}
-	next := map[database.EventRowID]sessionTrust{1: {sharedBy: "@bob:example.org"}, 2: {insecure: true}}
+	next := map[database.EventRowID]sessionTrust{1: {sharedBy: "@bob:example.org"}, 2: {warning: state.UnconfirmedAuthenticity}}
 	if !applySessionTrust(msgs, next) {
 		t.Fatal("expected a change")
 	}
-	if msgs[0].KeySharedBy != "@bob:example.org" || msgs[0].SenderDeviceInsecure || !msgs[1].SenderDeviceInsecure || msgs[2].SenderDeviceInsecure {
-		t.Errorf("unexpected flags: %v %v %v", msgs[0].SenderDeviceInsecure, msgs[1].SenderDeviceInsecure, msgs[2].SenderDeviceInsecure)
+	if msgs[0].KeySharedBy != "@bob:example.org" || msgs[0].SenderTrustWarning != state.NoTrustWarning || msgs[1].SenderTrustWarning != state.UnconfirmedAuthenticity || msgs[2].SenderTrustWarning != state.NoTrustWarning {
+		t.Errorf("unexpected flags: %v %v %v", msgs[0].SenderTrustWarning, msgs[1].SenderTrustWarning, msgs[2].SenderTrustWarning)
 	}
 	if applySessionTrust(msgs, next) {
 		t.Error("second apply reported a change")

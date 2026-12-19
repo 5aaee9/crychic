@@ -520,6 +520,14 @@ type PerMessageProfile struct {
 	HasFallback bool
 }
 
+type TrustWarning uint8
+
+const (
+	NoTrustWarning TrustWarning = iota
+	UnverifiedSenderDevice
+	UnconfirmedAuthenticity
+)
+
 // Message represents a single timeline item in a room.
 type Message struct {
 	EventID           id.EventID
@@ -594,17 +602,16 @@ type Message struct {
 	SendAborted     bool
 	DecryptionError string
 	MegolmSessionID id.SessionID
-	// SenderDeviceInsecure marks messages from a device its owner has not
-	// cross-signed (MSC4153).
-	SenderDeviceInsecure bool
-	KeySharedBy          id.UserID
-	IsStatus             bool
-	StatusKind           StatusKind
-	StatusTarget         id.UserID
-	StatusTargetName     string
-	StatusValue          string
-	StatusPrevValue      string
-	StatusReason         string
+	// SenderTrustWarning distinguishes device trust from missing provenance.
+	SenderTrustWarning TrustWarning
+	KeySharedBy        id.UserID
+	IsStatus           bool
+	StatusKind         StatusKind
+	StatusTarget       id.UserID
+	StatusTargetName   string
+	StatusValue        string
+	StatusPrevValue    string
+	StatusReason       string
 	// ServerACLChange and PowerLevelChange hold the structured change of the
 	// matching state events; nil for every other status.
 	ServerACLChange  *ServerACLChange
@@ -657,6 +664,7 @@ func (m *Message) AcceptsEdits() bool {
 // dropping what the redaction removed from the event.
 func (m *Message) MarkRedacted(sender id.UserID, senderName, reason string) {
 	m.IsRedacted = true
+	m.SenderTrustWarning = NoTrustWarning
 	m.KeySharedBy = ""
 	m.UnsupportedType = ""
 	m.Unrenderable = false
