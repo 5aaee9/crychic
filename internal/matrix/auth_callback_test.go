@@ -4,10 +4,101 @@
 package matrix
 
 import (
+	"context"
+	"errors"
+	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
+	"time"
+
+	"maunium.net/go/mautrix/oauth"
 )
+
+type callbackTarget struct{ signInTarget }
+
+func (callbackTarget) scopes() oauth.ScopeList { return nil }
+
+func (callbackTarget) registerClient(context.Context, string, oauth.ClientMetadata) (*oauth.ClientMetadata, error) {
+	return &oauth.ClientMetadata{}, nil
+}
+
+func (callbackTarget) authorizationURL(_ context.Context, _ string, params oauth.GetAuthorizationURLParams) (*oauth.AuthorizationCodeResponse, error) {
+	return &oauth.AuthorizationCodeResponse{URL: params.RedirectURI, State: "expected"}, nil
+}
+
+var errCallbackAccepted = errors.New("reached token exchange")
+
+func (callbackTarget) exchange(_ context.Context, _ string, params oauth.ExchangeTokenParams) error {
+	if params.Code != "valid" {
+		return errors.New("unexpected authorization code")
+	}
+	return errCallbackAccepted
+}
+
+func (callbackTarget) loginToken(_ context.Context, _, token string) error {
+	if token != "valid" {
+		return errors.New("unexpected login token")
+	}
+	return errCallbackAccepted
+}
+
+func TestBrowserCallbackIgnoresUnrelatedRequests(t *testing.T) {
+	for _, flow := range []string{"SSO", "OAuth", "OAuth cancellation"} {
+		t.Run(flow, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			visit := func(raw string) {
+				t.Helper()
+				req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				resp, err := http.DefaultClient.Do(req)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_ = resp.Body.Close()
+			}
+			info := &LoginInfo{HomeserverURL: "https://example.org", SupportsSSO: true, SupportsOAuth: flow != "SSO"}
+			open := func(raw string) {
+				if info.SupportsOAuth {
+					visit(raw + "?error=denied")
+					visit(raw + "?state=wrong&code=invalid")
+					visit(raw + "?state=expected")
+					if flow == "OAuth cancellation" {
+						visit(raw + "?state=expected&error=cancelled")
+					} else {
+						visit(raw + "?state=expected&code=valid")
+					}
+					return
+				}
+				sso, err := url.Parse(raw)
+				if err != nil {
+					t.Fatal(err)
+				}
+				redirect := sso.Query().Get("redirectUrl")
+				base, _, ok := strings.Cut(redirect, "/callback/")
+				if !ok {
+					t.Fatal("missing per-login callback path")
+				}
+				visit(base + "/callback?loginToken=invalid")
+				visit(base + "/callback/wrong?loginToken=invalid")
+				visit(redirect)
+				visit(redirect + "?loginToken=valid")
+			}
+			err := new(Service).browserSignIn(ctx, info, nil, open, callbackTarget{})
+			if flow == "OAuth cancellation" {
+				if err == nil || err.Error() != "cancelled" {
+					t.Fatalf("expected cancellation, got %v", err)
+				}
+			} else if !errors.Is(err, errCallbackAccepted) {
+				t.Fatalf("expected token exchange, got %v", err)
+			}
+		})
+	}
+}
 
 func TestWriteCallbackHTMLInjectedCopy(t *testing.T) {
 	t.Parallel()

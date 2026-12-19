@@ -5,6 +5,7 @@ package matrix
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"html"
@@ -334,6 +335,10 @@ func (s *Service) loginOAuthBrowser(ctx context.Context, info *LoginInfo, prompt
 	mux.HandleFunc("/callback", func(w http.ResponseWriter, r *http.Request) {
 		cb := resolveAuthCallbackCopy(copyFn, r)
 		q := r.URL.Query()
+		if len(q["state"]) != 1 || q.Get("state") == "" || q.Get("state") != authResp.State {
+			writeCallbackHTML(w, cb, false, cb.StateMismatch)
+			return
+		}
 		if errStr := q.Get("error"); errStr != "" {
 			desc := q.Get("error_description")
 			if desc == "" {
@@ -346,21 +351,9 @@ func (s *Service) loginOAuthBrowser(ctx context.Context, info *LoginInfo, prompt
 			}
 			return
 		}
-		if q.Get("state") != authResp.State {
-			writeCallbackHTML(w, cb, false, cb.StateMismatch)
-			select {
-			case resCh <- callbackResult{err: errors.New("state mismatch")}:
-			default:
-			}
-			return
-		}
 		code := q.Get("code")
 		if code == "" {
 			writeCallbackHTML(w, cb, false, cb.MissingCode)
-			select {
-			case resCh <- callbackResult{err: errors.New("missing authorization code")}:
-			default:
-			}
 			return
 		}
 		writeCallbackHTML(w, cb, true, cb.Success)
@@ -425,33 +418,25 @@ func (s *Service) loginSSOBrowser(ctx context.Context, info *LoginInfo, copyFn f
 		return fmt.Errorf("unexpected callback listener address %T", ln.Addr())
 	}
 	port := tcpAddr.Port
-	redirectURI := fmt.Sprintf("http://127.0.0.1:%d/callback", port)
+	callbackPath := "/callback/" + rand.Text()
+	redirectURI := fmt.Sprintf("http://127.0.0.1:%d%s", port, callbackPath)
 	ssoURL := fmt.Sprintf("%s/_matrix/client/v3/login/sso/redirect?redirectUrl=%s",
 		strings.TrimRight(info.HomeserverURL, "/"),
 		url.QueryEscape(redirectURI),
 	)
 
-	type callbackResult struct {
-		token string
-		err   error
-	}
-	resCh := make(chan callbackResult, 1)
-
+	tokens := make(chan string, 1)
 	mux := http.NewServeMux()
-	mux.HandleFunc("/callback", func(w http.ResponseWriter, r *http.Request) {
+	mux.HandleFunc(callbackPath, func(w http.ResponseWriter, r *http.Request) {
 		cb := resolveAuthCallbackCopy(copyFn, r)
 		token := r.URL.Query().Get("loginToken")
 		if token == "" {
 			writeCallbackHTML(w, cb, false, cb.MissingToken)
-			select {
-			case resCh <- callbackResult{err: errors.New("missing login token")}:
-			default:
-			}
 			return
 		}
 		writeCallbackHTML(w, cb, true, cb.Success)
 		select {
-		case resCh <- callbackResult{token: token}:
+		case tokens <- token:
 		default:
 		}
 	})
@@ -466,18 +451,14 @@ func (s *Service) loginSSOBrowser(ctx context.Context, info *LoginInfo, copyFn f
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
-	case res := <-resCh:
-		if res.err != nil {
-			s.log.Error().Err(res.err).Msg("SSO browser callback error")
-			return res.err
-		}
+	case token := <-tokens:
 		go func() {
 			time.Sleep(150 * time.Millisecond)
 			_ = srv.Close()
 		}()
 		exCtx, exCancel := context.WithTimeout(s.log.WithContext(ctx), 30*time.Second)
 		defer exCancel()
-		if err := target.loginToken(exCtx, info.HomeserverURL, res.token); err != nil {
+		if err := target.loginToken(exCtx, info.HomeserverURL, token); err != nil {
 			s.log.Error().Err(err).Msg("SSO login failed")
 			return fmt.Errorf("complete SSO login: %w", err)
 		}
