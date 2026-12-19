@@ -124,9 +124,6 @@ func (s *settingsState) voicePage(cx *core.Scope) core.Node {
 
 func (s *settingsState) setPushToTalk(on bool) {
 	s.app.setCallPrefs(func(p *config.CallPrefs) { p.PushToTalk = on })
-	if s.app.activeCall.Get().Active() {
-		go s.app.calls.SetPushToTalk(on)
-	}
 }
 
 // pushToTalkKeyRow shows the push to talk key and records a new one.

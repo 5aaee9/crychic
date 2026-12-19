@@ -181,12 +181,20 @@ func (a *App) pushToTalkKey() string {
 }
 
 func (a *App) setCallPrefs(fn func(p *config.CallPrefs)) {
-	next := a.callPrefs.Get()
+	next := a.callPrefs.GetUntracked()
 	fn(&next)
+	if a.prefsStore != nil {
+		next = a.prefsStore.Save(func(p *config.Preferences) { p.Calls = next }).Calls
+	}
+	a.applyCallPrefs(next)
+}
+
+func (a *App) applyCallPrefs(next config.CallPrefs) {
+	previous := a.callPrefs.GetUntracked()
 	a.callPrefs.Set(next)
 	a.calls.SetCues(!next.SilentCallCues)
-	if a.prefsStore != nil {
-		a.prefsStore.Save(func(p *config.Preferences) { p.Calls = next })
+	if previous.PushToTalk != next.PushToTalk && a.activeCall.GetUntracked().Active() {
+		go a.calls.SetPushToTalk(next.PushToTalk)
 	}
 }
 

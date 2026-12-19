@@ -270,8 +270,8 @@ func (c *Controller) SetPeerAutoLevel(on bool) { c.mix.noAutoLevel.Store(!on) }
 // SetPushToTalk switches between voice activity and push to talk.
 func (c *Controller) SetPushToTalk(on bool) {
 	if k := c.current(); k != nil {
-		k.setMuted(on)
-		c.update(func(st *state.ActiveCall) { st.PushToTalk, st.Talking, st.Muted = on, false, on })
+		k.setMuted(true)
+		c.update(func(st *state.ActiveCall) { st.PushToTalk, st.Talking, st.Muted = on, false, true })
 	}
 }
 

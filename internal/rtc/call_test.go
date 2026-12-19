@@ -243,3 +243,17 @@ func TestUnknownParticipantsNeedGrace(t *testing.T) {
 		t.Fatalf("returned: n=%d fresh=%v", n, fresh)
 	}
 }
+
+func TestLeavingPushToTalkKeepsMicrophoneMuted(t *testing.T) {
+	c := &Controller{call: &call{}}
+	c.SetPushToTalk(true)
+	c.SetTalking(true)
+	c.SetPushToTalk(false)
+	if st := c.State(); st.PushToTalk || st.Talking || !st.Muted || !c.call.muted {
+		t.Fatal("leaving push to talk did not mute the microphone")
+	}
+	c.SetMuted(false)
+	if c.State().Muted || c.call.muted {
+		t.Fatal("manual unmute failed")
+	}
+}

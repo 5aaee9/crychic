@@ -142,7 +142,7 @@ func (a *App) applyPrefs(cx *core.Scope, next config.Preferences) {
 		a.applyProxy(next.Proxy, password)
 	}
 	if a.callPrefs != nil && a.callPrefs.GetUntracked() != next.Calls && (next.Calls != last.Calls || a.anyOverridden("calls.")) {
-		a.setCallPrefs(func(p *config.CallPrefs) { *p = next.Calls })
+		a.applyCallPrefs(next.Calls)
 	}
 	if a.update.autoCheck != nil && moved("updates.check", next.NoUpdateChecks != last.NoUpdateChecks) && a.update.autoCheck.GetUntracked() == next.NoUpdateChecks {
 		a.setUpdateAutoCheck(!next.NoUpdateChecks)
