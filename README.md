@@ -13,6 +13,12 @@
 
 </div>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://updates.crychic.moe/screenshots/dark.webp">
+  <source media="(prefers-color-scheme: light)" srcset="https://updates.crychic.moe/screenshots/light.webp">
+  <img alt="Crychic" src="https://updates.crychic.moe/screenshots/light.webp">
+</picture>
+
 ## Installation
 
 - Linux: [Flatpak](docs/install/flatpak.md), [Debian / Ubuntu](docs/install/debian.md), [Arch Linux](docs/install/arch.md), [Fedora / openSUSE](docs/install/rpm.md), [NixOS / Nix](docs/install/nixos.md), [Gentoo](docs/install/gentoo.md), [Void Linux](docs/install/void.md), [Slackware](docs/install/slackware.md), [Other](docs/install/linux.md)

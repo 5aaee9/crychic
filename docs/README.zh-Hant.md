@@ -13,6 +13,12 @@
 
 </div>
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://updates.crychic.moe/screenshots/dark.webp">
+  <source media="(prefers-color-scheme: light)" srcset="https://updates.crychic.moe/screenshots/light.webp">
+  <img alt="Crychic" src="https://updates.crychic.moe/screenshots/light.webp">
+</picture>
+
 ## 安裝
 
 - Linux：[Flatpak](install/flatpak.zh-Hant.md)、[Debian / Ubuntu](install/debian.zh-Hant.md)、[Arch Linux](install/arch.zh-Hant.md)、[Fedora / openSUSE](install/rpm.zh-Hant.md)、[NixOS / Nix](install/nixos.zh-Hant.md)、[Gentoo](install/gentoo.zh-Hant.md)、[Void Linux](install/void.zh-Hant.md)、[Slackware](install/slackware.zh-Hant.md)、[其他](install/linux.zh-Hant.md)
