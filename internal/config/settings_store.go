@@ -422,10 +422,12 @@ func writeEntry[P, V any](s *layeredStore[P], key, entry string, cache *map[stri
 				s.entries[key] = map[string]jsontext.Value{}
 			}
 			s.entries[key][entry] = raw
-			if *cache == nil {
-				*cache = map[string]V{}
+			m := *cache
+			if m == nil {
+				m = map[string]V{}
+				*cache = m
 			}
-			(*cache)[entry] = val
+			m[entry] = val
 			s.queueEntry(key, entry, raw)
 			changed = true
 		}

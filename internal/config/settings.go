@@ -251,7 +251,13 @@ func field[P, T, W any](key string, kind SettingKind, ptr func(*P) *T, toWire fu
 		}
 		return marshalValue(toWire(*ptr(p)))
 	}
-	s.addr = func(target any) any { return ptr(target.(*P)) }
+	s.addr = func(target any) any {
+		p, ok := target.(*P)
+		if !ok {
+			panic(fmt.Sprintf("setting %s: wrong target %T", key, target))
+		}
+		return ptr(p)
+	}
 	s.decode = func(target any, raw jsontext.Value) error {
 		p, ok := target.(*P)
 		if !ok {
@@ -354,7 +360,13 @@ func entryMapKey[P, V any](key string, ptr func(*P) *map[string]V, check func(st
 		_, err := validateOne(entry, raw)
 		return err
 	}
-	s.clear = func(target any) { *ptr(target.(*P)) = nil }
+	s.clear = func(target any) {
+		p, ok := target.(*P)
+		if !ok {
+			panic(fmt.Sprintf("setting %s: wrong target %T", key, target))
+		}
+		*ptr(p) = nil
+	}
 	return s
 }
 
