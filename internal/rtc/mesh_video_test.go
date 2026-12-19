@@ -1,0 +1,84 @@
+// Copyright (C) 2026 Crychic Contributors
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+package rtc
+
+import (
+	"context"
+	"crychic/internal/matrix"
+	"crychic/internal/matrix/rtcwire"
+	"crychic/internal/state"
+	"github.com/rs/zerolog"
+	"testing"
+	"time"
+)
+
+func TestMeshVideoAndScreen(t *testing.T) {
+	n := &meshNet{meshes: map[string]*mesh{}, sent: map[rtcwire.MeshKind]int{}}
+	a, b := newMeshTestPeer(t, n, "a"), newMeshTestPeer(t, n, "b")
+	local := func(id string, m *mesh) *call {
+		c := NewController(zerolog.Nop())
+		k := &call{ctx: t.Context(), mesh: m, ctl: c, session: &matrix.CallSession{MemberID: id, FullMesh: true}, members: map[string]matrix.CallMember{meshIdentity("a"): {MemberID: "a"}}}
+		c.call = k
+		return k
+	}
+	sender, receiver := local("a", a.m), local("b", b.m)
+	inspect(t, b.m, func() {
+		b.m.onVideo = func(v *videoFeed, pli func()) { go receiver.receiveVideo(v, nil, pli) }
+		b.m.muteVideo = receiver.muteVideo
+	})
+	b.m.sync()
+	a.m.sync()
+	waitFor(t, "mesh connection", func() bool {
+		var up bool
+		inspect(t, a.m, func() { c := a.m.pubs["b"]; up = c != nil && c.switched })
+		return up
+	})
+	start := func(kind state.CallStreamKind, channel int) func() {
+		ctx, cancel := context.WithCancel(t.Context())
+		v := &videoCapture{kind: kind, ctx: ctx, cancel: cancel, frames: make(chan bgraFrame, 1)}
+		sender.video.Lock()
+		sender.video.local[kind] = v
+		sender.video.Unlock()
+		const w, h = 320, 180
+		f := bgraFrame{make([]byte, w*h*4), w, h, w * 4}
+		for i := channel; i < len(f.pixels); i += 4 {
+			f.pixels[i] = 255
+		}
+		v.offer(f)
+		done := make(chan error, 1)
+		go func() { done <- sender.sendVideo(v) }()
+		return func() {
+			cancel()
+			select {
+			case err := <-done:
+				if err != nil {
+					t.Fatal(err)
+				}
+			case <-time.After(2 * time.Second):
+				t.Fatal("encoder did not stop")
+			}
+		}
+	}
+	camera := start(state.CallStreamCamera, 2)
+	screen := start(state.CallStreamScreen, 0)
+	waitFor(t, "both decoded tracks", func() bool { return len(receiver.ctl.State().Streams) == 2 })
+	for _, s := range receiver.ctl.State().Streams {
+		read, release := receiver.ctl.WatchVideo(s.ID, make(chan struct{}, 1))
+		if read == nil {
+			t.Fatal("missing video")
+		}
+		color := read().RGBAAt(100, 100)
+		release()
+		if s.Kind == state.CallStreamCamera && color.R < 230 || s.Kind == state.CallStreamScreen && color.B < 230 {
+			t.Fatalf("wrong source %v: %v", s, color)
+		}
+	}
+	screen()
+	waitFor(t, "screen stop", func() bool {
+		streams := receiver.ctl.State().Streams
+		return len(streams) == 1 && streams[0].Kind == state.CallStreamCamera
+	})
+	camera()
+	waitFor(t, "camera stop", func() bool { return !receiver.ctl.State().HasVideoStreams() })
+}

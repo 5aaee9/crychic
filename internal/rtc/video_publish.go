@@ -250,6 +250,10 @@ func (k *call) sendVideo(v *videoCapture) error {
 				continue
 			}
 			if !v.ready {
+				if k.mesh != nil {
+					k.mesh.setVideo(v.kind, v)
+					defer k.mesh.setVideo(v.kind, nil)
+				}
 				k.addVideo(feed)
 				k.video.Lock()
 				v.ready = true
@@ -279,6 +283,11 @@ func (k *call) sendVideo(v *videoCapture) error {
 			if pub != nil {
 				if err := pub.track.WriteSample(sample, nil); err != nil {
 					return err
+				}
+			}
+			if k.mesh != nil {
+				if err := k.mesh.video[v.kind].track.WriteSample(sample); err != nil {
+					k.log().Warn().Err(err).Msg("Failed to send mesh video")
 				}
 			}
 			k.showFrame(feed, rgbaFrame(src))
