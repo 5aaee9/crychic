@@ -16,6 +16,33 @@ inputs.crychic.url = "github:crychic-dev/crychic/stable";
 
 安装时添加 flake input 并使用 `inputs.crychic.packages.${system}.crychic`，或启用 overlay `inputs.crychic.overlays.default`。预编译的二进制文件位于 `crychic.cachix.org`，首次使用该 flake 时 Nix 会提示是否启用。
 
+## 不使用 flakes
+
+`default.nix` 可构建软件包，适用于 channel 模式和 `nix-build`。它通过 `builtins.fetchGit` 从 Git 获取仓库，需要启用 flake 的 Nix。
+
+在配置中：
+
+```nix
+crychic = import (builtins.fetchGit {
+  url = "https://github.com/crychic-dev/crychic";
+  ref = "stable";
+}) { };
+```
+
+然后使用 `crychic.packages.${system}.crychic` 或 `crychic.overlays.default`。`stable` 可换成 `beta` 或 `main`。
+
+flake 的 `nixConfig` 在 flake 之外不生效，需要自行添加缓存。在 NixOS 配置中：
+
+```nix
+nix.settings.extra-substituters = [ "https://crychic.cachix.org" ];
+nix.settings.extra-trusted-public-keys = [
+  "crychic.cachix.org-1:4m+TnbPI+CZ0NxH4elwl8YWX/9HdtwnvxgDVUdrw0cI="
+];
+```
+
+或给 `nix-build` 传 `--option extra-substituters https://crychic.cachix.org --option extra-trusted-public-keys crychic.cachix.org-1:4m+TnbPI+CZ0NxH4elwl8YWX/9HdtwnvxgDVUdrw0cI=`。这些选项仅在 Nix 信任该用户时生效。
+
+
 ## 更新
 
 更新 flake input：
