@@ -86,10 +86,12 @@ func connTitle(cx *core.Scope, s connstate.State) string {
 
 // connProblemText is the cause under a state's title, only where the title
 // does not already say it.
-func connProblemText(cx *core.Scope, s connstate.State, p connstate.Problem) string {
+func connProblemText(cx *core.Scope, p connstate.Problem) string {
 	switch p {
-	case connstate.ProblemCaptivePortal:
-		return locales.ConnProblemCaptivePortal(cx)
+	case connstate.ProblemNoNetwork:
+		return locales.ConnProblemNoNetwork(cx)
+	case connstate.ProblemTimeout:
+		return locales.ConnProblemTimeout(cx)
 	case connstate.ProblemProxy:
 		return locales.ConnProblemProxy(cx)
 	case connstate.ProblemLocal:
@@ -104,15 +106,6 @@ func connProblemText(cx *core.Scope, s connstate.State, p connstate.Problem) str
 		return locales.ConnProblemAccountSuspended(cx)
 	case connstate.ProblemSessionEnded:
 		return locales.ConnProblemSessionEnded(cx)
-	}
-	// The internet works, so name how the server fails.
-	if s == connstate.ServerError {
-		switch p {
-		case connstate.ProblemNoNetwork:
-			return locales.ConnProblemNoNetwork(cx)
-		case connstate.ProblemTimeout:
-			return locales.ConnProblemTimeout(cx)
-		}
 	}
 	return ""
 }
@@ -269,7 +262,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() con
 		s := st()
 		switch {
 		case s.State.Trouble():
-			return connProblemText(cx, s.State, s.Problem)
+			return connProblemText(cx, s.Problem)
 		case s.State == connstate.CatchingUp && s.CatchUpRooms > 0:
 			return locales.ConnCatchingUpRooms(cx, s.CatchUpRooms)
 		}

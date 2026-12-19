@@ -39,10 +39,6 @@ func (s *Service) ApplyNetworkProxy() {
 			c.CloseIdleConnections()
 		}
 	}
-	if s.net != nil {
-		s.net.probeClient.CloseIdleConnections()
-		s.net.internet.Store(uint32(internetUnknown))
-	}
 	s.RetryNow()
 	s.notify()
 }

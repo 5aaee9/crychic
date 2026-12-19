@@ -298,7 +298,6 @@ connProblemRateLimited: Too many requests
 connProblemAccountLocked: Account locked
 connProblemAccountSuspended: Account suspended
 connProblemSessionEnded: Session ended by the server
-connProblemCaptivePortal: Sign in to this network
 connProblemProxy: Proxy connection failed
 connProblemLocal: Could not save synced data
 connRetryIn: "{seconds, plural, one {#s} other {#s}}"

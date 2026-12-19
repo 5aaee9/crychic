@@ -191,7 +191,6 @@ connProblemRateLimited: 请求过于频繁
 connProblemAccountLocked: 账号已锁定
 connProblemAccountSuspended: 账号已停用
 connProblemSessionEnded: 服务器结束了会话
-connProblemCaptivePortal: 需要登录此网络
 connProblemProxy: 代理连接失败
 connProblemLocal: 无法保存同步数据
 connRetryIn: "{seconds, plural, other {# 秒}}"

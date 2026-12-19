@@ -191,7 +191,6 @@ connProblemRateLimited: 請求過於頻繁
 connProblemAccountLocked: 賬號已鎖定
 connProblemAccountSuspended: 賬號已停用
 connProblemSessionEnded: 伺服器結束了會話
-connProblemCaptivePortal: 需要登入此網路
 connProblemProxy: 代理連線失敗
 connProblemLocal: 無法儲存同步資料
 connRetryIn: "{seconds, plural, other {# 秒}}"

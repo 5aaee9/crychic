@@ -76,11 +76,6 @@ type netMeter struct {
 	// syncDue is when the long poll in flight should have been answered, in
 	// Unix nanoseconds; 0 when none is.
 	syncDue atomic.Int64
-	// internet is what the last connectivity check found, while the server
-	// is unreachable; checking guards against overlapping checks.
-	internet    atomic.Uint32
-	checking    atomic.Bool
-	probeClient *http.Client
 	// wake cuts short the wait before the next sync attempt; done ends it
 	// when the client stops.
 	wake     chan struct{}
@@ -89,11 +84,7 @@ type netMeter struct {
 }
 
 func newNetMeter() *netMeter {
-	m := &netMeter{lastSample: time.Now(), wake: make(chan struct{}, 1), done: make(chan struct{})}
-	// A redirect is the portal's answer, not one to follow.
-	m.probeClient = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	m.meterClient(m.probeClient)
-	return m
+	return &netMeter{lastSample: time.Now(), wake: make(chan struct{}, 1), done: make(chan struct{})}
 }
 
 func (m *netMeter) stop() { m.doneOnce.Do(func() { close(m.done) }) }
@@ -198,7 +189,6 @@ func (m *netMeter) noteSyncOK() (recovered bool) {
 	if m.failures.Swap(0) > 0 {
 		recovered = true
 	}
-	m.internet.Store(uint32(internetUnknown))
 	return recovered
 }
 
@@ -329,15 +319,15 @@ func (s *Service) connState(acc state.AccountState) (connstate.State, connstate.
 	case s.net != nil && s.net.systemOffline.Load():
 		return connstate.Offline, connstate.ProblemNone
 	case s.net != nil && s.net.startFailure() != "":
-		return s.net.locate(connstate.Classify(s.net.startFailure()))
+		return connstate.Classify(s.net.startFailure())
 	case s.net != nil && s.net.syncOverdue():
-		return s.net.locate(connstate.Offline, connstate.ProblemTimeout)
+		return connstate.Offline, connstate.ProblemTimeout
 	case !acc.Initialized:
 		return connstate.Initializing, connstate.ProblemNone
 	case !acc.LoggedIn:
 		return connstate.AccountError, connstate.ProblemSessionEnded
 	case acc.SyncStatus.Failing():
-		return s.net.locate(connstate.Classify(acc.SyncError))
+		return connstate.Classify(acc.SyncError)
 	case s.net != nil && s.net.catchingUp.Load():
 		return connstate.CatchingUp, connstate.ProblemNone
 	case acc.SyncStatus == state.SyncOK:
@@ -490,7 +480,6 @@ func (s *Service) syncFailed(fatal bool) {
 	}
 	delay := s.net.failed()
 	s.notify()
-	s.net.checkInternet(s.notify)
 	// Wait here instead of in the sync loop, so Retry now can end it.
 	s.net.waitRetry(delay, s.client.IsSyncing)
 }
@@ -502,7 +491,6 @@ func (s *Service) startNetMeter() {
 		s.net.stop()
 	}
 	m := newNetMeter()
-	bindClientProxy(m.probeClient, netproxy.Default().Proxy)
 	s.net = m
 	cli := s.client.Client
 	m.meterClient(cli.Client)
@@ -565,7 +553,6 @@ func (m *netMeter) expect(wait time.Duration, notify func()) {
 	time.AfterFunc(wait, func() {
 		if m.syncDue.Load() == due {
 			notify()
-			m.checkInternet(notify)
 		}
 	})
 }
@@ -574,73 +561,6 @@ func (m *netMeter) expect(wait time.Duration, notify func()) {
 func (m *netMeter) syncOverdue() bool {
 	due := m.syncDue.Load()
 	return due != 0 && time.Now().UnixNano() > due
-}
-
-// internetState is what a connectivity check found.
-type internetState uint32
-
-const (
-	internetUnknown internetState = iota
-	internetUp
-	internetDown
-	internetPortal
-)
-
-// connectivityURL is GNOME's connectivity check, the one NetworkManager
-// uses. It is plain HTTP on purpose: a captive portal can only intercept
-// that.
-const (
-	connectivityURL  = "http://nmcheck.gnome.org/check_network_status.txt"
-	connectivityBody = "NetworkManager is online\n"
-)
-
-// checkInternet asks whether the internet is reachable, when the server is
-// not, and notifies with the answer.
-func (m *netMeter) checkInternet(notify func()) {
-	if !m.checking.CompareAndSwap(false, true) {
-		return
-	}
-	go func() {
-		defer m.checking.Store(false)
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancel()
-		found := probeInternet(ctx, m.probeClient, connectivityURL)
-		if internetState(m.internet.Swap(uint32(found))) != found {
-			notify()
-		}
-	}()
-}
-
-func probeInternet(ctx context.Context, c *http.Client, url string) internetState {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return internetUnknown
-	}
-	resp, err := c.Do(req)
-	if err != nil || resp == nil {
-		return internetDown
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 256))
-	if resp.StatusCode != http.StatusOK || string(body) != connectivityBody {
-		return internetPortal
-	}
-	return internetUp
-}
-
-// locate narrows down a failure to reach the server with the last
-// connectivity check: with the internet up, it is the server's problem.
-func (m *netMeter) locate(state connstate.State, problem connstate.Problem) (connstate.State, connstate.Problem) {
-	if m == nil || state != connstate.Offline || problem == connstate.ProblemProxy {
-		return state, problem
-	}
-	switch internetState(m.internet.Load()) {
-	case internetUp:
-		return connstate.ServerError, problem
-	case internetPortal:
-		return connstate.Offline, connstate.ProblemCaptivePortal
-	}
-	return state, problem
 }
 
 func (m *netMeter) startFailure() string {
@@ -673,7 +593,6 @@ func (s *Service) startClient(ctx context.Context) error {
 			delay := m.failed()
 			m.syncDue.Store(0)
 			s.notify()
-			m.checkInternet(s.notify)
 			// A new client or stopping closes done.
 			m.waitRetry(delay, nil)
 			select {
@@ -731,7 +650,6 @@ func (s *Service) setNetworkOnline(online, proxyChanged bool) {
 	}
 	s.notify()
 	if online {
-		s.net.internet.Store(uint32(internetUnknown))
 		s.RetryNow()
 	}
 }

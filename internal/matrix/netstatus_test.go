@@ -176,42 +176,6 @@ func TestNetMeterSyncDeadline(t *testing.T) {
 	}
 }
 
-func TestProbeInternet(t *testing.T) {
-	ok := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, connectivityBody)
-	}))
-	defer ok.Close()
-	portal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "http://login.example/", http.StatusFound)
-	}))
-	defer portal.Close()
-	down := httptest.NewServer(http.NotFoundHandler())
-	down.Close()
-
-	m := newNetMeter()
-	ctx := context.Background()
-	for _, c := range []struct {
-		url  string
-		want internetState
-	}{{ok.URL, internetUp}, {portal.URL, internetPortal}, {down.URL, internetDown}} {
-		if got := probeInternet(ctx, m.probeClient, c.url); got != c.want {
-			t.Errorf("probeInternet(%s) = %v, want %v", c.url, got, c.want)
-		}
-	}
-
-	m.internet.Store(uint32(internetUp))
-	if s, p := m.locate(connstate.Offline, connstate.ProblemProxy); s != connstate.Offline || p != connstate.ProblemProxy {
-		t.Errorf("proxy failure: %v, %v", s, p)
-	}
-	if s, p := m.locate(connstate.Offline, connstate.ProblemTimeout); s != connstate.ServerError || p != connstate.ProblemTimeout {
-		t.Errorf("internet up: %v, %v", s, p)
-	}
-	m.internet.Store(uint32(internetDown))
-	if s, p := m.locate(connstate.Offline, connstate.ProblemTimeout); s != connstate.Offline || p != connstate.ProblemTimeout {
-		t.Errorf("internet down: %v, %v", s, p)
-	}
-}
-
 // The first failure waits the base delay, not twice it.
 func TestRetryDelayStartsAtBase(t *testing.T) {
 	first, base := retryDelay(1), backoff.Background.Min
@@ -266,14 +230,10 @@ func TestApplyNetworkProxyHotSwitchesClient(t *testing.T) {
 		} else {
 			prefs = proxyPrefsFor(server(route))
 		}
-		s.net.internet.Store(uint32(internetUp))
 		router.Apply(prefs, "")
 		s.ApplyNetworkProxy()
-		if internetState(s.net.internet.Load()) != internetUnknown {
-			t.Fatal("stale connectivity result")
-		}
 		identityClient := s.identityHTTPClient()
-		for _, client := range append(s.media.clients(), s.client.Client.Client, s.net.probeClient, identityClient) {
+		for _, client := range append(s.media.clients(), s.client.Client.Client, identityClient) {
 			if route == "direct" && (client == s.media.publicClient || client == identityClient) {
 				continue
 			}
@@ -301,10 +261,15 @@ func TestNetworkChangeAndResume(t *testing.T) {
 	t.Cleanup(s.Stop)
 
 	s.net.failures.Store(4)
-	s.SetNetworkOnline(false)
-	if state, _ := s.ConnState(); state != connstate.Offline {
-		t.Fatalf("no route: %v, want offline", state)
+	s.net.syncDue.Store(time.Now().Add(-time.Second).UnixNano())
+	if got, problem := s.ConnState(); got != connstate.Offline || problem != connstate.ProblemTimeout {
+		t.Fatalf("overdue sync: %v, %v", got, problem)
 	}
+	s.SetNetworkOnline(false)
+	if got, problem := s.ConnState(); got != connstate.Offline || problem != connstate.ProblemNone {
+		t.Fatalf("no route should take precedence over timeout: %v, %v", got, problem)
+	}
+	s.net.syncDue.Store(0)
 	s.SetNetworkOnline(true)
 	if state, _ := s.ConnState(); state != connstate.Online {
 		t.Fatalf("route back: %v, want online", state)

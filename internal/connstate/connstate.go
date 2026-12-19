@@ -45,8 +45,6 @@ const (
 	ProblemAccountLocked
 	ProblemAccountSuspended
 	ProblemUnknown
-	// ProblemCaptivePortal: the network wants the user to sign in first.
-	ProblemCaptivePortal
 	ProblemProxy
 	ProblemLocal
 )
