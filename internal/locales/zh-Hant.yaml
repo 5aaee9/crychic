@@ -2221,7 +2221,12 @@ authCallbackMissingToken: 缺少登入令牌。
 startupUnlocking: 正在解鎖本地資料…
 startupUnlockFailed: 無法解鎖本地資料
 startupUnlockFailedDesc: 請允許訪問系統安全儲存，然後重試。
+startupDowngradeTitle: 偵測到更新版本的資料
+startupDowngradeVersionDesc: "本機資料上次由更新的 Crychic {required} 開啟，目前版本為 {current}。不支援降級使用，請更新 Crychic 後再繼續。"
+startupDowngradeDataDesc: "本機資料由比目前版本（{current}）更新的 Crychic 建立或更新。不支援降級使用，請更新 Crychic 後再繼續。"
+startupDowngradeGenericDesc: 本機資料由更新版本的 Crychic 建立或更新。不支援降級使用，請更新 Crychic 後再繼續。
 commonRetry: 重試
+commonQuit: 結束
 
 # Unexpected exit
 lastExitToast: Crychic 上次意外退出

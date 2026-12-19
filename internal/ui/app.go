@@ -57,9 +57,10 @@ type App struct {
 	scopeMu sync.RWMutex
 	rootCx  *core.Scope
 
-	startupState *core.Signal[string]
-	startupMode  string
-	startupRetry func()
+	startupState     *core.Signal[string]
+	startupMode      string
+	startupRetry     func()
+	startupDowngrade DowngradeInfo
 	// loggingOut is true while a logout runs.
 	loggingOut        *core.Signal[bool]
 	activeAccountID   *core.Signal[string]
@@ -479,11 +480,17 @@ func (a *App) localMatrix() *matrix.Service {
 
 // SetStartupRetry sets the action used by the startup error page.
 func (a *App) SetStartupRetry(fn func()) {
+	if a.startupMode == startupDowngrade {
+		return
+	}
 	a.startupRetry = fn
 }
 
 // SetStartupLoading shows the startup loading page. It may run before Root.
 func (a *App) SetStartupLoading() {
+	if a.startupMode == startupDowngrade {
+		return
+	}
 	a.startupMode = "loading"
 	if a.startupState != nil {
 		a.startupState.Set("loading")
@@ -492,6 +499,9 @@ func (a *App) SetStartupLoading() {
 
 // SetStartupError shows the startup error page. It may run before Root.
 func (a *App) SetStartupError() {
+	if a.startupMode == startupDowngrade {
+		return
+	}
 	a.startupMode = "error"
 	if a.startupState != nil {
 		a.startupState.Set("error")
@@ -500,6 +510,9 @@ func (a *App) SetStartupError() {
 
 // SetStartupReady hands the UI to the normal login or workspace view.
 func (a *App) SetStartupReady() {
+	if a.startupMode == startupDowngrade {
+		return
+	}
 	a.startupMode = "ready"
 	if a.startupState != nil {
 		a.startupState.Set("ready")
@@ -1187,54 +1200,64 @@ func (a *App) Root(cx *core.Scope) core.Node {
 				},
 				Children: []core.Node{
 					core.Show{
-						When: func() bool {
-							_ = a.rev.Get()
-							if a.startupState.Get() != "ready" || a.addingAccount.Get() {
-								return false
-							}
-							var loggedIn, verified bool
-							if a.store != nil {
-								a.store.WithRLock(func(st *state.Store) {
-									loggedIn = st.Account.LoggedIn
-									verified = st.Account.Verified
-								})
-							}
-							return loggedIn && verified
-						},
+						When: func() bool { return a.startupState.Get() == startupDowngrade },
 						Then: func(cx *core.Scope) core.Node {
-							return core.Dynamic(func(cx *core.Scope) core.Node {
-								_ = a.activeAccountID.Get()
-								return a.workspaceView(cx)
-							})
+							return renderDowngradeView(cx, a.roles, a.startupDowngrade, cx.Quit)
 						},
 						Else: func(cx *core.Scope) core.Node {
-							return core.Show{
-								When: func() bool { return a.startupState.Get() == "ready" },
-								Then: func(cx *core.Scope) core.Node { return a.loginView(cx) },
-								Else: func(cx *core.Scope) core.Node {
-									return core.Show{
-										When: func() bool { return a.startupState.Get() != startupPending },
-										Then: a.startupView,
-									}
+							return core.Group{
+								core.Show{
+									When: func() bool {
+										_ = a.rev.Get()
+										if a.startupState.Get() != "ready" || a.addingAccount.Get() {
+											return false
+										}
+										var loggedIn, verified bool
+										if a.store != nil {
+											a.store.WithRLock(func(st *state.Store) {
+												loggedIn = st.Account.LoggedIn
+												verified = st.Account.Verified
+											})
+										}
+										return loggedIn && verified
+									},
+									Then: func(cx *core.Scope) core.Node {
+										return core.Dynamic(func(cx *core.Scope) core.Node {
+											_ = a.activeAccountID.Get()
+											return a.workspaceView(cx)
+										})
+									},
+									Else: func(cx *core.Scope) core.Node {
+										return core.Show{
+											When: func() bool { return a.startupState.Get() == "ready" },
+											Then: func(cx *core.Scope) core.Node { return a.loginView(cx) },
+											Else: func(cx *core.Scope) core.Node {
+												return core.Show{
+													When: func() bool { return a.startupState.Get() != startupPending },
+													Then: a.startupView,
+												}
+											},
+										}
+									},
 								},
+								core.Dynamic(func(cx *core.Scope) core.Node {
+									_ = a.modalRev.Get()
+									return core.Untracked(cx, func() core.Node { return a.accountDialogs(cx) })
+								}),
+								a.loginProxyDialog(cx),
+								a.downloadsDialog(cx),
+								a.updateDetailsDialog(cx),
+								a.updateRestartDialog(cx),
+								a.verificationDialog(cx),
+								a.messageExportOverlay(cx),
+								a.toastOverlay(cx),
+								a.incomingCallOverlay(cx),
+								a.callSwitchDialog(cx),
+								a.diagnosticBanner(cx),
+								a.simulationBanner(cx),
 							}
 						},
 					},
-					core.Dynamic(func(cx *core.Scope) core.Node {
-						_ = a.modalRev.Get()
-						return core.Untracked(cx, func() core.Node { return a.accountDialogs(cx) })
-					}),
-					a.loginProxyDialog(cx),
-					a.downloadsDialog(cx),
-					a.updateDetailsDialog(cx),
-					a.updateRestartDialog(cx),
-					a.verificationDialog(cx),
-					a.messageExportOverlay(cx),
-					a.toastOverlay(cx),
-					a.incomingCallOverlay(cx),
-					a.callSwitchDialog(cx),
-					a.diagnosticBanner(cx),
-					a.simulationBanner(cx),
 				},
 			},
 		},

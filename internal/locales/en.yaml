@@ -2428,7 +2428,12 @@ authCallbackMissingToken: Missing login token.
 startupUnlocking: Unlocking local data…
 startupUnlockFailed: Could not unlock local data
 startupUnlockFailedDesc: Allow access to your system’s secure storage, then try again.
+startupDowngradeTitle: Newer data found
+startupDowngradeVersionDesc: "This data was last opened with Crychic {required}, which is newer than this version ({current}). Downgrading is not supported. Update Crychic to continue."
+startupDowngradeDataDesc: "This data was created or updated by a newer version of Crychic than {current}. Downgrading is not supported. Update Crychic to continue."
+startupDowngradeGenericDesc: This data was created or updated by a newer version of Crychic. Downgrading is not supported. Update Crychic to continue.
 commonRetry: Retry
+commonQuit: Quit
 
 # Unexpected exit
 lastExitToast: Crychic closed unexpectedly last time

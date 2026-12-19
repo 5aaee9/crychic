@@ -142,8 +142,21 @@ func main() {
 			log.Debug().Msg("No old data to move")
 		}
 
+		blockOnDowngrade := func(err error) bool {
+			info, ok := ui.DowngradeInfoFromError(err, crychic.Version)
+			if !ok {
+				return false
+			}
+			log.Error().Err(err).Msg("Refusing to start with an older Crychic build")
+			nsgo.SetMainView(cx, ui.DowngradeBlockedView(info, cx.Quit))
+			return true
+		}
+
 		appBuild := core.App().Build
 		if err := config.CheckBuildWatermark(context.Background(), dirs.Data, appBuild, crychic.Version); err != nil {
+			if blockOnDowngrade(err) {
+				return
+			}
 			initErr = fmt.Errorf("check build watermark: %w", err)
 			cx.Quit()
 			return
@@ -151,6 +164,9 @@ func main() {
 
 		settingsDB, err = config.OpenSettingsDB(dirs.Data)
 		if err != nil {
+			if blockOnDowngrade(err) {
+				return
+			}
 			initErr = fmt.Errorf("open the settings: %w", err)
 			cx.Quit()
 			return
@@ -159,6 +175,9 @@ func main() {
 			log.Warn().Err(err).Msg("Ignoring saved setting")
 		})
 		if err != nil {
+			if blockOnDowngrade(err) {
+				return
+			}
 			initErr = fmt.Errorf("read the settings: %w", err)
 			cx.Quit()
 			return
@@ -264,9 +283,15 @@ func main() {
 					mgr.FlushAndStop()
 					return
 				}
+				downgradeInfo, isDowngrade := ui.DowngradeInfoFromError(err, crychic.Version)
 				if err != nil {
 					mgr.FlushAndStop()
-					log.Warn().Err(err).Msg("Failed to unlock local data")
+					if isDowngrade {
+						log.Error().Err(err).Msg("Refusing to open local data from a newer Crychic build")
+						cancelStartup()
+					} else {
+						log.Warn().Err(err).Msg("Failed to unlock local data")
+					}
 				}
 				if err == nil {
 					if wmErr := config.AdvanceBuildWatermark(startupCtx, dirs.Data, settingsDB, appBuild, crychic.Version); wmErr != nil {
@@ -277,6 +302,10 @@ func main() {
 				cx.Post(func() {
 					initializing = false
 					if err != nil {
+						if isDowngrade {
+							app.SetStartupDowngrade(downgradeInfo)
+							return
+						}
 						app.SetStartupError()
 						return
 					}
@@ -305,7 +334,7 @@ func main() {
 	if stopSignals != nil {
 		stopSignals()
 	}
-	if initErr == nil && app != nil {
+	if initErr == nil && app != nil && !app.IsStartupDowngraded() {
 		app.SnapshotActiveAnchor()
 	}
 	if accounts != nil {

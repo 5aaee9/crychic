@@ -28,6 +28,13 @@ func (a *App) InstallTray(cx *core.Scope) {
 			}
 		},
 		Menu: func() []desktop.MenuItem {
+			if a.IsStartupDowngraded() {
+				return []desktop.MenuItem{
+					{Label: locales.TrayShowApp(cx), OnSelect: mainWindow.Focus},
+					{Separator: true},
+					{Label: locales.TrayQuit(cx), Role: desktop.MenuQuit},
+				}
+			}
 			enabled := a.notifyPrefs.GetUntracked().Enabled
 			return []desktop.MenuItem{
 				{Label: locales.TrayShowApp(cx), OnSelect: mainWindow.Focus},
@@ -97,7 +104,7 @@ func (a *App) InstallTray(cx *core.Scope) {
 	// Without a visible icon, as on GNOME without AppIndicator support, a
 	// hidden window could not be brought back, so closing still quits.
 	mainWindow.OnClosing(cx, func(c *desktop.WindowClosing) {
-		if tray.Visible() {
+		if tray.Visible() && !a.IsStartupDowngraded() {
 			c.Cancel()
 			mainWindow.Hide()
 		}

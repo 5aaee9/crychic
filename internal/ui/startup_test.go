@@ -4,13 +4,17 @@
 package ui
 
 import (
+	"errors"
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
+	"crychic/internal/dbguard"
 	"crychic/internal/state"
 )
 
@@ -77,4 +81,100 @@ func TestStartupRetryAndReady(t *testing.T) {
 	app.Post(a.SetStartupReady)
 	app.Settle()
 	requireTexts(t, app, "Choose a Homeserver")
+}
+
+func TestDowngradeInfoFromError(t *testing.T) {
+	t.Parallel()
+	if _, ok := DowngradeInfoFromError(nil, "0.2.0"); ok {
+		t.Fatal("nil error matched downgrade")
+	}
+	if _, ok := DowngradeInfoFromError(errors.New("keychain locked"), "0.2.0"); ok {
+		t.Fatal("unrelated error matched downgrade")
+	}
+	appErr := fmt.Errorf("wrap: %w", &dbguard.AppDowngradeError{
+		CurrentBuild:    "2027.101.0",
+		CurrentVersion:  "0.2.0",
+		RecordedBuild:   "2027.105.93005",
+		RecordedVersion: "0.3.0-beta.1",
+	})
+	info, ok := DowngradeInfoFromError(appErr, "0.2.0")
+	if !ok || info.CurrentVersion != "0.2.0" || info.RequiredVersion != "0.3.0-beta.1" {
+		t.Fatalf("app downgrade info = %+v, ok=%v", info, ok)
+	}
+	dbErr := fmt.Errorf("open: %w", &dbguard.DowngradeError{
+		Path:         "/tmp/matrix.db",
+		Table:        "version",
+		Stored:       44,
+		MaxSupported: 43,
+	})
+	info, ok = DowngradeInfoFromError(dbErr, "0.2.0")
+	if !ok || info.CurrentVersion != "0.2.0" || info.RequiredVersion != "" {
+		t.Fatalf("db downgrade info = %+v, ok=%v", info, ok)
+	}
+}
+
+func TestDowngradeBlockedView(t *testing.T) {
+	quitCalls := 0
+	view := DowngradeBlockedView(DowngradeInfo{
+		CurrentVersion:  "0.2.0",
+		RequiredVersion: "0.3.0",
+	}, func() { quitCalls++ })
+	app := nsgotest.Start(t, view, nsgotest.Size(420, 640))
+	app.Find("id:startup-downgrade-view")
+	requireTexts(t, app,
+		"Newer data found",
+		"This data was last opened with Crychic 0.3.0, which is newer than this version (0.2.0). Downgrading is not supported. Update Crychic to continue.",
+		"Quit",
+	)
+	if app.Exists("text:Retry") {
+		t.Fatal("downgrade view must not offer Retry")
+	}
+	for _, txt := range app.Texts() {
+		low := strings.ToLower(txt)
+		if strings.Contains(low, "sqlite") || strings.Contains(low, "database") || strings.Contains(low, "schema") {
+			t.Fatalf("user-facing downgrade text leaks implementation detail: %q", txt)
+		}
+	}
+	app.Press("text:Quit")
+	if quitCalls != 1 {
+		t.Fatalf("quitCalls = %d, want 1", quitCalls)
+	}
+}
+
+func TestStartupDowngradeCannotBeBypassed(t *testing.T) {
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
+	a.SetStartupPending()
+	retried := 0
+	a.SetStartupRetry(func() { retried++ })
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(420, 640))
+
+	app.Post(func() {
+		a.SetStartupDowngrade(DowngradeInfo{CurrentVersion: "0.2.0"})
+	})
+	app.Settle()
+
+	app.Find("id:startup-downgrade-view")
+	requireTexts(t, app,
+		"Newer data found",
+		"This data was created or updated by a newer version of Crychic than 0.2.0. Downgrading is not supported. Update Crychic to continue.",
+		"Quit",
+	)
+	if !a.IsStartupDowngraded() {
+		t.Fatal("IsStartupDowngraded() = false, want true")
+	}
+	if app.Exists("text:Retry") || app.Exists("text:Choose a Homeserver") {
+		t.Fatal("downgrade view exposed bypass or retry UI")
+	}
+
+	// Subsequent transitions must not override the downgrade block.
+	app.Post(func() {
+		a.SetStartupReady()
+		a.SetStartupError()
+		a.SetStartupLoading()
+	})
+	app.Settle()
+	app.Find("id:startup-downgrade-view")
+	if app.Exists("text:Choose a Homeserver") || app.Exists("text:Retry") || retried != 0 {
+		t.Fatal("downgrade state was bypassed")
+	}
 }
