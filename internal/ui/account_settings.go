@@ -1250,33 +1250,34 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 					},
 				},
 			},
-			core.Scroll{
-				StyleFunc: func() core.Style {
-					style := core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}
-					if s.showSettingsSubpage() || s.activeSection() == "stickers" {
-						style.Display = core.DisplayNone
-					}
-					return style
-				},
-				Children: []core.Node{
-					core.Dynamic(func(cx *core.Scope) core.Node {
-						sec := s.activeSection()
-						var page core.Node
-						cx.Untrack(func() {
-							for _, secDef := range settingsSections {
-								if secDef.key == sec {
-									if secDef.page != nil {
-										page = secDef.page(s, cx)
-									}
-									return
-								}
+			core.Dynamic(func(cx *core.Scope) core.Node {
+				sec := s.activeSection()
+				var page core.Node
+				cx.Untrack(func() {
+					for _, secDef := range settingsSections {
+						if secDef.key == sec {
+							if secDef.page != nil {
+								page = secDef.page(s, cx)
 							}
-							page = s.profilePage(cx)
-						})
-						return page
-					}),
-				},
-			},
+							return
+						}
+					}
+					page = s.profilePage(cx)
+				})
+				if page == nil {
+					return nil
+				}
+				return core.Scroll{
+					StyleFunc: func() core.Style {
+						style := core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}
+						if s.showSettingsSubpage() {
+							style.Display = core.DisplayNone
+						}
+						return style
+					},
+					Children: []core.Node{page},
+				}
+			}),
 			core.Show{When: s.showMatrixEncryption, Then: s.matrixEncryptionPage},
 			core.Show{When: s.showTranslation, Then: func(cx *core.Scope) core.Node {
 				return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{s.translationPage(cx)}}

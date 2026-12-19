@@ -168,6 +168,25 @@ func TestAppAppearanceSystemAndSchemeSwitching(t *testing.T) {
 	}
 }
 
+func TestSettingsTabSwitchResetsScroll(t *testing.T) {
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 640))
+	a.openSettingsTab("interface")
+	app.Settle()
+	lightY := func() core.Points { return app.Find("text:Light >> nth=0").Bounds().Origin.Y }
+	top := lightY()
+
+	app.Press(`text:"Privacy & Security"`)
+	app.Settle()
+	app.Scroll("text:Export Room Keys", 100)
+	app.Settle()
+	app.Press(`text:"Interface"`)
+	app.Settle()
+	if got := lightY(); got != top {
+		t.Fatalf("Light option after switching tabs at Y=%v, want initial Y=%v", got, top)
+	}
+}
+
 func TestAppearanceSettingsControls(t *testing.T) {
 	dir := t.TempDir()
 	ps := configtest.PrefsStore(t, dir, config.DefaultPreferences())
