@@ -1024,6 +1024,21 @@ settingsDevModeOn: You are in developer mode again!
 settingsDevDiagnosticEnter: Restart in Diagnostic Mode
 settingsDevDiagnosticLeave: Restart in Normal Mode
 settingsDevDiagnosticDesc: Restart with detailed logs, performance recording, and a frame rate overlay. Instrumentation adds rendering overhead, so avoid daily use and do not treat its performance as representative.
+settingsDevGroupNativeComponents: Native Components
+settingsDevNativePassed:
+  message: "{count, plural, one {# native component check passed} other {# native component checks passed}}"
+settingsDevNativeGlycin: Image Decoding
+settingsDevNativeGlycinOK: Glycin is loaded
+settingsDevNativeGlycinMissing: Glycin is not loaded. Images are decoded with Go's own decoder, which may cause excessive allocation and sluggish animations.
+settingsDevNativeGTKSchema: File Chooser
+settingsDevNativeGTKSchemaOK: GTK file chooser schema is loaded
+settingsDevNativeGTKSchemaMissing: GTK file chooser schema not found. Opening files falls back to the XDG desktop portal.
+settingsDevNativeGStreamer: Media Playback
+settingsDevNativeGStreamerOK: GStreamer components are loaded
+settingsDevNativeGStreamerMissing: GStreamer components are missing. Videos cannot play in previews, and calls cannot be started or answered.
+settingsDevNativeWaylandIM: Input Method
+settingsDevNativeWaylandIMOK: GTK_IM_MODULE is not set
+settingsDevNativeWaylandIMWarning: GTK_IM_MODULE should not be set on Wayland, as it may put the input method in an abnormal state.
 settingsDevGroupSimulation: Simulate Faults
 settingsDevSimConnection: Simulate Poor Connection
 settingsDevSimServer: Simulate Poor Server

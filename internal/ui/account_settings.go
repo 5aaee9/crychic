@@ -258,6 +258,8 @@ type settingsState struct {
 	selectedLicense      *core.Signal[*licenseEntry]
 	// flash is the title of the row a search found.
 	flash *core.Signal[string]
+	// nativePassedOpen expands the passed native component checks.
+	nativePassedOpen *core.Signal[bool]
 }
 
 func newSettingsState(cx *core.Scope, a *App) *settingsState {
@@ -289,6 +291,7 @@ func newSettingsState(cx *core.Scope, a *App) *settingsState {
 		previewPack:          core.NewSignal[*matrix.ImagePackSubscription](cx, nil),
 		selectedLicense:      core.NewSignal[*licenseEntry](cx, nil),
 		flash:                core.NewSignal(cx, ""),
+		nativePassedOpen:     core.NewSignal(cx, false),
 	}
 	return s
 }

@@ -39,6 +39,7 @@ var (
 var allowedNamespaces = map[string]string{
 	"moe.crychic.": "Crychic's own local markers, never sent to other clients",
 	"org.gnome.":   "GSettings schemas, not Matrix",
+	"org.gtk.":     "GSettings schemas, not Matrix",
 }
 
 // allowedLiterals are namespaced identifiers in string literals and struct
