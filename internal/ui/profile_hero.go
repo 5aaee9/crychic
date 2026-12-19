@@ -73,6 +73,7 @@ func (a *App) adwProfileStatusLine(status func() string, trailing ...core.Node) 
 					Children: []core.Node{
 						core.Text{
 							ContentFunc: func() string { return strings.TrimSpace(status()) },
+							Selectable:  core.SelectableOn,
 							MaxLines:    1,
 							StyleFunc: func() core.Style {
 								return core.Style{FontSize: 12, Color: a.roles().TextSecondary}
