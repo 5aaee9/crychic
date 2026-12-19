@@ -1114,27 +1114,15 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 						When: func() bool { return item().Bridge.AvatarMXC != "" },
 						Then: func(cx *core.Scope) core.Node {
 							network := func() string { return item().Bridge.Network }
-							return core.View{
-								Tooltip: a.tooltipFunc(func() string { return locales.SidebarBridgedFrom(cx, network()) }),
-								StyleFunc: func() core.Style {
-									return core.Style{
-										Position:     core.Absolute,
-										Right:        core.Pt(-2),
-										Bottom:       core.Pt(-2),
-										CornerRadius: 999,
-										BorderWidth:  2,
-										BorderColor:  a.roles().Sidebar,
-									}
-								},
-								Children: []core.Node{
-									a.adwAvatar(cx,
-										func() id.ContentURIString { return item().Bridge.AvatarMXC },
-										func() string { return state.AbbrFor(network()) },
-										func() int { return item().ColorIndex },
-										16, 999, 8,
-									),
-								},
-							}
+							return a.adwAvatarBadge(
+								cx,
+								func() id.ContentURIString { return item().Bridge.AvatarMXC },
+								func() string { return state.AbbrFor(network()) },
+								func() int { return item().ColorIndex },
+								16,
+								func() core.Color { return a.roles().Sidebar },
+								func() string { return locales.SidebarBridgedFrom(cx, network()) },
+							)
 						},
 					},
 				},

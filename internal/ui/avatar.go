@@ -115,6 +115,35 @@ func (a *App) userStatusMessage(uid id.UserID) string {
 	return msg
 }
 
+// adwAvatarBadge renders a small circular avatar overlapping the bottom-right
+// corner of a parent avatar, matching the bridge indicator on room avatars.
+func (a *App) adwAvatarBadge(
+	cx *core.Scope,
+	mxc func() id.ContentURIString,
+	abbr func() string,
+	colorIdx func() int,
+	size core.Points,
+	ringColor func() core.Color,
+	tooltip func() string,
+) core.Node {
+	return core.View{
+		Tooltip: a.tooltipFunc(tooltip),
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Position:     core.Absolute,
+				Right:        core.Pt(-2),
+				Bottom:       core.Pt(-2),
+				CornerRadius: 999,
+				BorderWidth:  2,
+				BorderColor:  ringColor(),
+			}
+		},
+		Children: []core.Node{
+			a.adwAvatar(cx, mxc, abbr, colorIdx, size, 999, size/2),
+		},
+	}
+}
+
 // adwAvatarWithPresence renders a large circular user avatar with a Matrix
 // presence dot at the bottom-right edge when the user's homeserver reports
 // them as online (green), unavailable/idle (yellow), or offline (grey).

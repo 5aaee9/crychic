@@ -50,3 +50,13 @@ func timelineMessageBodyText(msgs locales.Messages, m *state.Message) string {
 	}
 	return PMPMessageBody(m)
 }
+
+// perMessageProfileOverridden reports whether m's per-message profile changes
+// the displayed name or avatar from the sender's account.
+func perMessageProfileOverridden(m *state.Message) bool {
+	if m == nil || m.PerMessageProfile == nil {
+		return false
+	}
+	meta := m.DisplayAccount()
+	return m.DisplayName() != meta.DisplayName() || m.Avatar() != meta.Avatar()
+}

@@ -118,12 +118,16 @@ type chatRowSnapshot struct {
 // chatHeadSnapshot is the comparable sender-avatar snapshot for a mounted
 // message group's sticky avatar.
 type chatHeadSnapshot struct {
-	HeadKey   string
-	RoomID    id.RoomID
-	Sender    id.UserID
-	Abbr      string
-	AvatarMXC id.ContentURIString
-	ColorIdx  int
+	HeadKey          string
+	RoomID           id.RoomID
+	Sender           id.UserID
+	Abbr             string
+	AvatarMXC        id.ContentURIString
+	ColorIdx         int
+	ProfileBadge     bool
+	AccountAbbr      string
+	AccountAvatarMXC id.ContentURIString
+	AccountColorIdx  int
 }
 
 // chatGroupItem is the plain-value descriptor fed to the outer core.Each of
@@ -662,6 +666,12 @@ func snapshotChatHead(r chatRow) chatHeadSnapshot {
 		h.Abbr = meta.Abbr()
 		h.AvatarMXC = meta.Avatar()
 		h.ColorIdx = meta.ColorIndex()
+		h.ProfileBadge = perMessageProfileOverridden(m)
+		if h.ProfileBadge {
+			h.AccountAbbr = m.Abbr()
+			h.AccountAvatarMXC = m.Avatar()
+			h.AccountColorIdx = m.ColorIndex()
+		}
 	} else {
 		h.Abbr = "?"
 	}

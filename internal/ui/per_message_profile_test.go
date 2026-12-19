@@ -101,4 +101,7 @@ func TestPerMessageProfileRowShowsOriginalAccountName(t *testing.T) {
 	if got := len(app.Query("text:hello")); got != 1 {
 		t.Fatalf("body = %d matches, want 1", got)
 	}
+	if got := len(app.Query("id:pmp-original-avatar")); got != 1 {
+		t.Fatalf("original account avatar badge = %d matches, want 1", got)
+	}
 }

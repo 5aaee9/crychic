@@ -31,15 +31,45 @@ func (a *App) messageSenderAvatar(cx *core.Scope, headFn func() chatHeadSnapshot
 				Hover:        &core.Style{Opacity: core.Alpha(0.88)},
 			},
 			Children: []core.Node{
-				a.adwAvatarWithPresence(
-					cx,
-					senderIDFn,
-					func() id.ContentURIString { return headFn().AvatarMXC },
-					func() string { return headFn().Abbr },
-					func() int { return headFn().ColorIdx },
-					messageAvatarSize, 14,
-					func() core.Color { return a.roles().View },
-				),
+				func() core.Node {
+					if headFn().ProfileBadge {
+						return withTestID(core.View{
+							Style: core.Style{
+								Width:      core.Pt(messageAvatarSize),
+								Height:     core.Pt(messageAvatarSize),
+								Position:   core.Relative,
+								FlexShrink: core.NoShrink,
+							},
+							Children: []core.Node{
+								a.adwAvatar(
+									cx,
+									func() id.ContentURIString { return headFn().AvatarMXC },
+									func() string { return headFn().Abbr },
+									func() int { return headFn().ColorIdx },
+									messageAvatarSize, 999, 14,
+								),
+								a.adwAvatarBadge(
+									cx,
+									func() id.ContentURIString { return headFn().AccountAvatarMXC },
+									func() string { return headFn().AccountAbbr },
+									func() int { return headFn().AccountColorIdx },
+									16,
+									func() core.Color { return a.roles().View },
+									nil,
+								),
+							},
+						}, "pmp-original-avatar")
+					}
+					return a.adwAvatarWithPresence(
+						cx,
+						senderIDFn,
+						func() id.ContentURIString { return headFn().AvatarMXC },
+						func() string { return headFn().Abbr },
+						func() int { return headFn().ColorIdx },
+						messageAvatarSize, 14,
+						func() core.Color { return a.roles().View },
+					)
+				}(),
 			},
 		},
 	)

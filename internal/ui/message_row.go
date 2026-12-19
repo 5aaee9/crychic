@@ -1919,27 +1919,6 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																			return core.Style{FlexShrink: core.NoShrink, FontSize: a.chatTextPt(11.5), Color: a.roles().TextSubtle}
 																		},
 																	},
-																	a.adwAvatar(cx,
-																		func() id.ContentURIString {
-																			if m := msgAt(); m != nil {
-																				return m.Avatar()
-																			}
-																			return ""
-																		},
-																		func() string {
-																			if m := msgAt(); m != nil {
-																				return m.Abbr()
-																			}
-																			return "?"
-																		},
-																		func() int {
-																			if m := msgAt(); m != nil {
-																				return m.ColorIndex()
-																			}
-																			return 0
-																		},
-																		14, 999, 8,
-																	),
 																	core.Text{
 																		ContentFunc: func() string {
 																			if m := msgAt(); m != nil {
