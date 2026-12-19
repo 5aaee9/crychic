@@ -1142,11 +1142,11 @@ func (k *call) trackSubscribed(conn *sfuConn, identity string, encrypted bool, m
 	}
 	evt.Str("identity", identity).Str("sfu", conn.url).Bool("encrypted", encrypted).Bool("member_matched", matched).Bool("has_key", ring != nil && ring.hasAny()).Msg("Subscribed to remote call audio track")
 
-	eng := k.engine()
-	eng.removeStream(identity)
-	eng.addStream(s)
+	s.track = track
+	k.installAudio(s)
 	go func() {
 		defer k.releaseStream(identity)
+		defer k.trackUnsubscribed(track)
 		var loggedDrop, loggedRecovered bool
 		readTrack(track, func(p *rtp.Packet) {
 			if k.isMember(identity, conn.url) {
@@ -1184,8 +1184,19 @@ func (k *call) peerOf(identity string) *peerGain {
 	return k.ctl.mix.peer(m.UserID)
 }
 
-func (k *call) trackUnsubscribed(identity string) {
-	k.engine().removeStream(identity)
+func (k *call) installAudio(s *remoteStream) {
+	k.audioMu.Lock()
+	defer k.audioMu.Unlock()
+	if k.eng != nil {
+		k.eng.addStream(s)
+	}
+}
+func (k *call) trackUnsubscribed(track *webrtc.TrackRemote) {
+	k.audioMu.Lock()
+	defer k.audioMu.Unlock()
+	if k.eng != nil {
+		k.eng.removeStream(func(s *remoteStream) bool { return s.track == track })
+	}
 }
 
 // countUnknown reports SFU participants that have matched no member for unknownGrace.

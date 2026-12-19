@@ -7,6 +7,7 @@ import (
 	"context"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -31,7 +32,7 @@ const sfuConnectTimeout = 15 * time.Second
 // sfuEvents is what a connection reports back to its call.
 type sfuEvents struct {
 	trackSubscribed   func(conn *sfuConn, identity string, encrypted bool, muted func() bool, track *webrtc.TrackRemote)
-	trackUnsubscribed func(identity string)
+	trackUnsubscribed func(track *webrtc.TrackRemote)
 	participantsSeen  func()
 	quality           func(livekit.ConnectionQuality)
 	disconnected      func(conn *sfuConn)
@@ -54,14 +55,14 @@ func connectSFU(ctx context.Context, url, endpoint, token string, ev sfuEvents) 
 	}
 	cb := lksdk.NewRoomCallback()
 	cb.OnTrackSubscribed = func(track *webrtc.TrackRemote, pub *lksdk.RemoteTrackPublication, rp *lksdk.RemoteParticipant) {
-		if track.Kind() != webrtc.RTPCodecTypeAudio {
+		if track.Kind() != webrtc.RTPCodecTypeAudio || (pub.Source() != livekit.TrackSource_MICROPHONE && pub.Source() != livekit.TrackSource_UNKNOWN) || !strings.EqualFold(track.Codec().MimeType, webrtc.MimeTypeOpus) {
 			return
 		}
 		encrypted := pub.TrackInfo() != nil && pub.TrackInfo().Encryption != livekit.Encryption_NONE
 		ev.trackSubscribed(c, rp.Identity(), encrypted, pub.IsMuted, track)
 	}
-	cb.OnTrackUnsubscribed = func(_ *webrtc.TrackRemote, _ *lksdk.RemoteTrackPublication, rp *lksdk.RemoteParticipant) {
-		ev.trackUnsubscribed(rp.Identity())
+	cb.OnTrackUnsubscribed = func(track *webrtc.TrackRemote, _ *lksdk.RemoteTrackPublication, _ *lksdk.RemoteParticipant) {
+		ev.trackUnsubscribed(track)
 	}
 	cb.OnParticipantConnected = func(*lksdk.RemoteParticipant) { ev.participantsSeen() }
 	cb.OnParticipantDisconnected = func(*lksdk.RemoteParticipant) { ev.participantsSeen() }

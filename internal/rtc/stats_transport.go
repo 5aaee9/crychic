@@ -160,6 +160,10 @@ func inspectPC(pc *webrtc.PeerConnection, g *rtpGetters) transportSample {
 		t.state = PeerTransportFailed
 	}
 	for _, sender := range pc.GetSenders() {
+		// Video feedback must not mask a stalled microphone.
+		if track := sender.Track(); track == nil || track.Kind() != webrtc.RTPCodecTypeAudio {
+			continue
+		}
 		enc := sender.GetParameters().Encodings
 		if len(enc) == 0 {
 			continue

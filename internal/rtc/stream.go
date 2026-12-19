@@ -11,6 +11,7 @@ import (
 
 	"github.com/pion/interceptor/pkg/jitterbuffer"
 	"github.com/pion/rtp"
+	"github.com/pion/webrtc/v4"
 	"github.com/thesyncim/gopus"
 
 	"crychic/internal/rtc/opus"
@@ -30,6 +31,7 @@ type frameDecryptor interface {
 
 // remoteStream plays one member's audio track; RTP packets arrive on its own goroutine.
 type remoteStream struct {
+	track    *webrtc.TrackRemote
 	identity string
 	decrypt  frameDecryptor
 
