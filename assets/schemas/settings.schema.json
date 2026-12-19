@@ -1,0 +1,959 @@
+{
+  "$defs": {
+    "account": {
+      "additionalProperties": false,
+      "properties": {
+        "direct_calls": {
+          "additionalProperties": false,
+          "properties": {
+            "allow_alongside": {
+              "$ref": "#/$defs/direct_calls.allow_alongside"
+            },
+            "policy": {
+              "$ref": "#/$defs/direct_calls.policy"
+            },
+            "prefer_direct": {
+              "$ref": "#/$defs/direct_calls.prefer_direct"
+            },
+            "relay_only": {
+              "$ref": "#/$defs/direct_calls.relay_only"
+            }
+          },
+          "type": "object"
+        },
+        "direct_calls.allow_alongside": {
+          "$ref": "#/$defs/direct_calls.allow_alongside"
+        },
+        "direct_calls.policy": {
+          "$ref": "#/$defs/direct_calls.policy"
+        },
+        "direct_calls.prefer_direct": {
+          "$ref": "#/$defs/direct_calls.prefer_direct"
+        },
+        "direct_calls.relay_only": {
+          "$ref": "#/$defs/direct_calls.relay_only"
+        },
+        "notifications": {
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "$ref": "#/$defs/notifications.enabled"
+            },
+            "show_content": {
+              "$ref": "#/$defs/notifications.show_content"
+            },
+            "sound": {
+              "$ref": "#/$defs/notifications.sound"
+            }
+          },
+          "type": "object"
+        },
+        "notifications.enabled": {
+          "$ref": "#/$defs/notifications.enabled"
+        },
+        "notifications.show_content": {
+          "$ref": "#/$defs/notifications.show_content"
+        },
+        "notifications.sound": {
+          "$ref": "#/$defs/notifications.sound"
+        },
+        "presence": {
+          "additionalProperties": false,
+          "properties": {
+            "auto_away_minutes": {
+              "$ref": "#/$defs/presence.auto_away_minutes"
+            },
+            "mode": {
+              "$ref": "#/$defs/presence.mode"
+            }
+          },
+          "type": "object"
+        },
+        "presence.auto_away_minutes": {
+          "$ref": "#/$defs/presence.auto_away_minutes"
+        },
+        "presence.mode": {
+          "$ref": "#/$defs/presence.mode"
+        },
+        "privacy": {
+          "additionalProperties": false,
+          "properties": {
+            "ignored_messages": {
+              "$ref": "#/$defs/privacy.ignored_messages"
+            },
+            "private_read_receipts": {
+              "$ref": "#/$defs/privacy.private_read_receipts"
+            },
+            "typing_notifications": {
+              "$ref": "#/$defs/privacy.typing_notifications"
+            },
+            "url_previews": {
+              "$ref": "#/$defs/privacy.url_previews"
+            },
+            "url_previews_in_encrypted": {
+              "$ref": "#/$defs/privacy.url_previews_in_encrypted"
+            }
+          },
+          "type": "object"
+        },
+        "privacy.ignored_messages": {
+          "$ref": "#/$defs/privacy.ignored_messages"
+        },
+        "privacy.private_read_receipts": {
+          "$ref": "#/$defs/privacy.private_read_receipts"
+        },
+        "privacy.typing_notifications": {
+          "$ref": "#/$defs/privacy.typing_notifications"
+        },
+        "privacy.url_previews": {
+          "$ref": "#/$defs/privacy.url_previews"
+        },
+        "privacy.url_previews_in_encrypted": {
+          "$ref": "#/$defs/privacy.url_previews_in_encrypted"
+        },
+        "security": {
+          "additionalProperties": false,
+          "properties": {
+            "never_send_to_unverified": {
+              "$ref": "#/$defs/security.never_send_to_unverified"
+            }
+          },
+          "type": "object"
+        },
+        "security.never_send_to_unverified": {
+          "$ref": "#/$defs/security.never_send_to_unverified"
+        }
+      },
+      "type": "object"
+    },
+    "accounts.background_unread_badge": {
+      "default": true,
+      "type": "boolean"
+    },
+    "appearance.accent": {
+      "anyOf": [
+        {
+          "enum": [
+            "default",
+            "system",
+            "blue",
+            "lavender",
+            "mauve",
+            "pink",
+            "red",
+            "peach",
+            "yellow",
+            "green",
+            "teal"
+          ]
+        },
+        {
+          "pattern": "^#[0-9a-f]{6}$"
+        }
+      ],
+      "default": "default",
+      "type": "string"
+    },
+    "appearance.contrast": {
+      "default": "standard",
+      "enum": [
+        "standard",
+        "soft",
+        "hard"
+      ],
+      "type": "string"
+    },
+    "appearance.dark_scheme": {
+      "default": "",
+      "type": "string"
+    },
+    "appearance.language": {
+      "default": "",
+      "type": "string"
+    },
+    "appearance.light_scheme": {
+      "default": "",
+      "type": "string"
+    },
+    "appearance.style": {
+      "default": "system",
+      "enum": [
+        "system",
+        "light",
+        "dark"
+      ],
+      "type": "string"
+    },
+    "calls.auto_gain": {
+      "default": true,
+      "type": "boolean"
+    },
+    "calls.cues": {
+      "default": true,
+      "type": "boolean"
+    },
+    "calls.echo_cancellation": {
+      "default": true,
+      "type": "boolean"
+    },
+    "calls.noise_suppression": {
+      "default": true,
+      "type": "boolean"
+    },
+    "calls.peer_levelling": {
+      "default": true,
+      "type": "boolean"
+    },
+    "calls.push_to_talk": {
+      "default": false,
+      "type": "boolean"
+    },
+    "calls.push_to_talk_key": {
+      "default": "",
+      "type": "string"
+    },
+    "calls.ringtone": {
+      "default": true,
+      "type": "boolean"
+    },
+    "chat.image_scale": {
+      "default": 100,
+      "maximum": 200,
+      "minimum": 50,
+      "multipleOf": 10,
+      "type": "integer"
+    },
+    "chat.message_group_gap": {
+      "default": 14,
+      "maximum": 32,
+      "minimum": 0,
+      "multipleOf": 2,
+      "type": "integer"
+    },
+    "chat.name_disambiguation": {
+      "default": true,
+      "type": "boolean"
+    },
+    "chat.send_key": {
+      "default": "enter",
+      "enum": [
+        "enter",
+        "shift_enter"
+      ],
+      "type": "string"
+    },
+    "chat.text_scale": {
+      "default": 100,
+      "maximum": 150,
+      "minimum": 75,
+      "multipleOf": 5,
+      "type": "integer"
+    },
+    "developer.enabled": {
+      "default": true,
+      "type": "boolean"
+    },
+    "developer.log_level": {
+      "default": "info",
+      "enum": [
+        "info",
+        "trace",
+        "debug",
+        "warn",
+        "error"
+      ],
+      "type": "string"
+    },
+    "developer.memory.cache_items": {
+      "default": 2048,
+      "maximum": 16384,
+      "minimum": 256,
+      "type": "integer"
+    },
+    "developer.memory.cache_mb": {
+      "default": 128,
+      "maximum": 1024,
+      "minimum": 32,
+      "type": "integer"
+    },
+    "developer.memory.idle_reclaim": {
+      "default": true,
+      "type": "boolean"
+    },
+    "developer.memory.limit": {
+      "default": false,
+      "type": "boolean"
+    },
+    "developer.memory.limit_mb": {
+      "default": 2048,
+      "maximum": 2048,
+      "minimum": 128,
+      "type": "integer"
+    },
+    "developer.properties": {
+      "default": false,
+      "type": "boolean"
+    },
+    "direct_calls.allow_alongside": {
+      "default": false,
+      "type": "boolean"
+    },
+    "direct_calls.policy": {
+      "default": "direct_chats",
+      "enum": [
+        "direct_chats",
+        "off",
+        "all"
+      ],
+      "type": "string"
+    },
+    "direct_calls.prefer_direct": {
+      "default": false,
+      "type": "boolean"
+    },
+    "direct_calls.relay_only": {
+      "default": false,
+      "type": "boolean"
+    },
+    "fonts.chat": {
+      "default": "",
+      "type": "string"
+    },
+    "fonts.interface": {
+      "default": "",
+      "type": "string"
+    },
+    "fonts.monospace": {
+      "default": "",
+      "type": "string"
+    },
+    "notifications.enabled": {
+      "default": true,
+      "type": "boolean"
+    },
+    "notifications.show_content": {
+      "default": true,
+      "type": "boolean"
+    },
+    "notifications.sound": {
+      "default": true,
+      "type": "boolean"
+    },
+    "presence.auto_away_minutes": {
+      "default": 5,
+      "enum": [
+        0,
+        3,
+        5,
+        10,
+        30
+      ],
+      "type": "integer"
+    },
+    "presence.mode": {
+      "default": "automatic",
+      "enum": [
+        "automatic",
+        "online",
+        "away",
+        "offline"
+      ],
+      "type": "string"
+    },
+    "privacy.ignored_messages": {
+      "default": "hide",
+      "enum": [
+        "hide",
+        "placeholder",
+        "sender"
+      ],
+      "type": "string"
+    },
+    "privacy.private_read_receipts": {
+      "default": false,
+      "type": "boolean"
+    },
+    "privacy.redact_reports": {
+      "default": true,
+      "type": "boolean"
+    },
+    "privacy.typing_notifications": {
+      "default": true,
+      "type": "boolean"
+    },
+    "privacy.url_previews": {
+      "default": true,
+      "type": "boolean"
+    },
+    "privacy.url_previews_in_encrypted": {
+      "default": false,
+      "type": "boolean"
+    },
+    "security.never_send_to_unverified": {
+      "default": false,
+      "type": "boolean"
+    },
+    "storage.history_max_age_days": {
+      "anyOf": [
+        {
+          "maximum": 3650,
+          "minimum": 1
+        },
+        {
+          "enum": [
+            -1
+          ]
+        }
+      ],
+      "default": -1,
+      "type": "integer"
+    },
+    "storage.keep_sent_media": {
+      "default": false,
+      "type": "boolean"
+    },
+    "storage.media_cache_max_age_days": {
+      "anyOf": [
+        {
+          "maximum": 3650,
+          "minimum": 1
+        },
+        {
+          "enum": [
+            -1
+          ]
+        }
+      ],
+      "default": 30,
+      "type": "integer"
+    },
+    "storage.media_cache_mb": {
+      "anyOf": [
+        {
+          "maximum": 8192,
+          "minimum": 128
+        },
+        {
+          "enum": [
+            -1
+          ]
+        }
+      ],
+      "default": 1024,
+      "type": "integer"
+    },
+    "translation.cache": {
+      "default": true,
+      "type": "boolean"
+    },
+    "translation.cache_retention_seconds": {
+      "default": 0,
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "translation.display": {
+      "default": "replace",
+      "enum": [
+        "replace",
+        "bilingual"
+      ],
+      "type": "string"
+    },
+    "translation.enabled": {
+      "default": false,
+      "type": "boolean"
+    },
+    "translation.target_language": {
+      "default": "",
+      "type": "string"
+    },
+    "updates.check": {
+      "default": true,
+      "type": "boolean"
+    }
+  },
+  "$id": "https://updates.crychic.moe/schemas/settings.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "accounts": {
+      "additionalProperties": false,
+      "patternProperties": {
+        "^@[^:]+:.+$": {
+          "$ref": "#/$defs/account"
+        }
+      },
+      "properties": {
+        "background_unread_badge": {
+          "$ref": "#/$defs/accounts.background_unread_badge"
+        }
+      },
+      "type": "object"
+    },
+    "accounts.background_unread_badge": {
+      "$ref": "#/$defs/accounts.background_unread_badge"
+    },
+    "appearance": {
+      "additionalProperties": false,
+      "properties": {
+        "accent": {
+          "$ref": "#/$defs/appearance.accent"
+        },
+        "contrast": {
+          "$ref": "#/$defs/appearance.contrast"
+        },
+        "dark_scheme": {
+          "$ref": "#/$defs/appearance.dark_scheme"
+        },
+        "language": {
+          "$ref": "#/$defs/appearance.language"
+        },
+        "light_scheme": {
+          "$ref": "#/$defs/appearance.light_scheme"
+        },
+        "style": {
+          "$ref": "#/$defs/appearance.style"
+        }
+      },
+      "type": "object"
+    },
+    "appearance.accent": {
+      "$ref": "#/$defs/appearance.accent"
+    },
+    "appearance.contrast": {
+      "$ref": "#/$defs/appearance.contrast"
+    },
+    "appearance.dark_scheme": {
+      "$ref": "#/$defs/appearance.dark_scheme"
+    },
+    "appearance.language": {
+      "$ref": "#/$defs/appearance.language"
+    },
+    "appearance.light_scheme": {
+      "$ref": "#/$defs/appearance.light_scheme"
+    },
+    "appearance.style": {
+      "$ref": "#/$defs/appearance.style"
+    },
+    "calls": {
+      "additionalProperties": false,
+      "properties": {
+        "auto_gain": {
+          "$ref": "#/$defs/calls.auto_gain"
+        },
+        "cues": {
+          "$ref": "#/$defs/calls.cues"
+        },
+        "echo_cancellation": {
+          "$ref": "#/$defs/calls.echo_cancellation"
+        },
+        "noise_suppression": {
+          "$ref": "#/$defs/calls.noise_suppression"
+        },
+        "peer_levelling": {
+          "$ref": "#/$defs/calls.peer_levelling"
+        },
+        "push_to_talk": {
+          "$ref": "#/$defs/calls.push_to_talk"
+        },
+        "push_to_talk_key": {
+          "$ref": "#/$defs/calls.push_to_talk_key"
+        },
+        "ringtone": {
+          "$ref": "#/$defs/calls.ringtone"
+        }
+      },
+      "type": "object"
+    },
+    "calls.auto_gain": {
+      "$ref": "#/$defs/calls.auto_gain"
+    },
+    "calls.cues": {
+      "$ref": "#/$defs/calls.cues"
+    },
+    "calls.echo_cancellation": {
+      "$ref": "#/$defs/calls.echo_cancellation"
+    },
+    "calls.noise_suppression": {
+      "$ref": "#/$defs/calls.noise_suppression"
+    },
+    "calls.peer_levelling": {
+      "$ref": "#/$defs/calls.peer_levelling"
+    },
+    "calls.push_to_talk": {
+      "$ref": "#/$defs/calls.push_to_talk"
+    },
+    "calls.push_to_talk_key": {
+      "$ref": "#/$defs/calls.push_to_talk_key"
+    },
+    "calls.ringtone": {
+      "$ref": "#/$defs/calls.ringtone"
+    },
+    "chat": {
+      "additionalProperties": false,
+      "properties": {
+        "image_scale": {
+          "$ref": "#/$defs/chat.image_scale"
+        },
+        "message_group_gap": {
+          "$ref": "#/$defs/chat.message_group_gap"
+        },
+        "name_disambiguation": {
+          "$ref": "#/$defs/chat.name_disambiguation"
+        },
+        "send_key": {
+          "$ref": "#/$defs/chat.send_key"
+        },
+        "text_scale": {
+          "$ref": "#/$defs/chat.text_scale"
+        }
+      },
+      "type": "object"
+    },
+    "chat.image_scale": {
+      "$ref": "#/$defs/chat.image_scale"
+    },
+    "chat.message_group_gap": {
+      "$ref": "#/$defs/chat.message_group_gap"
+    },
+    "chat.name_disambiguation": {
+      "$ref": "#/$defs/chat.name_disambiguation"
+    },
+    "chat.send_key": {
+      "$ref": "#/$defs/chat.send_key"
+    },
+    "chat.text_scale": {
+      "$ref": "#/$defs/chat.text_scale"
+    },
+    "developer": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "$ref": "#/$defs/developer.enabled"
+        },
+        "log_level": {
+          "$ref": "#/$defs/developer.log_level"
+        },
+        "memory": {
+          "additionalProperties": false,
+          "properties": {
+            "cache_items": {
+              "$ref": "#/$defs/developer.memory.cache_items"
+            },
+            "cache_mb": {
+              "$ref": "#/$defs/developer.memory.cache_mb"
+            },
+            "idle_reclaim": {
+              "$ref": "#/$defs/developer.memory.idle_reclaim"
+            },
+            "limit": {
+              "$ref": "#/$defs/developer.memory.limit"
+            },
+            "limit_mb": {
+              "$ref": "#/$defs/developer.memory.limit_mb"
+            }
+          },
+          "type": "object"
+        },
+        "memory.cache_items": {
+          "$ref": "#/$defs/developer.memory.cache_items"
+        },
+        "memory.cache_mb": {
+          "$ref": "#/$defs/developer.memory.cache_mb"
+        },
+        "memory.idle_reclaim": {
+          "$ref": "#/$defs/developer.memory.idle_reclaim"
+        },
+        "memory.limit": {
+          "$ref": "#/$defs/developer.memory.limit"
+        },
+        "memory.limit_mb": {
+          "$ref": "#/$defs/developer.memory.limit_mb"
+        },
+        "properties": {
+          "$ref": "#/$defs/developer.properties"
+        }
+      },
+      "type": "object"
+    },
+    "developer.enabled": {
+      "$ref": "#/$defs/developer.enabled"
+    },
+    "developer.log_level": {
+      "$ref": "#/$defs/developer.log_level"
+    },
+    "developer.memory": {
+      "additionalProperties": false,
+      "properties": {
+        "cache_items": {
+          "$ref": "#/$defs/developer.memory.cache_items"
+        },
+        "cache_mb": {
+          "$ref": "#/$defs/developer.memory.cache_mb"
+        },
+        "idle_reclaim": {
+          "$ref": "#/$defs/developer.memory.idle_reclaim"
+        },
+        "limit": {
+          "$ref": "#/$defs/developer.memory.limit"
+        },
+        "limit_mb": {
+          "$ref": "#/$defs/developer.memory.limit_mb"
+        }
+      },
+      "type": "object"
+    },
+    "developer.memory.cache_items": {
+      "$ref": "#/$defs/developer.memory.cache_items"
+    },
+    "developer.memory.cache_mb": {
+      "$ref": "#/$defs/developer.memory.cache_mb"
+    },
+    "developer.memory.idle_reclaim": {
+      "$ref": "#/$defs/developer.memory.idle_reclaim"
+    },
+    "developer.memory.limit": {
+      "$ref": "#/$defs/developer.memory.limit"
+    },
+    "developer.memory.limit_mb": {
+      "$ref": "#/$defs/developer.memory.limit_mb"
+    },
+    "developer.properties": {
+      "$ref": "#/$defs/developer.properties"
+    },
+    "direct_calls": {
+      "additionalProperties": false,
+      "properties": {
+        "allow_alongside": {
+          "$ref": "#/$defs/direct_calls.allow_alongside"
+        },
+        "policy": {
+          "$ref": "#/$defs/direct_calls.policy"
+        },
+        "prefer_direct": {
+          "$ref": "#/$defs/direct_calls.prefer_direct"
+        },
+        "relay_only": {
+          "$ref": "#/$defs/direct_calls.relay_only"
+        }
+      },
+      "type": "object"
+    },
+    "direct_calls.allow_alongside": {
+      "$ref": "#/$defs/direct_calls.allow_alongside"
+    },
+    "direct_calls.policy": {
+      "$ref": "#/$defs/direct_calls.policy"
+    },
+    "direct_calls.prefer_direct": {
+      "$ref": "#/$defs/direct_calls.prefer_direct"
+    },
+    "direct_calls.relay_only": {
+      "$ref": "#/$defs/direct_calls.relay_only"
+    },
+    "fonts": {
+      "additionalProperties": false,
+      "properties": {
+        "chat": {
+          "$ref": "#/$defs/fonts.chat"
+        },
+        "interface": {
+          "$ref": "#/$defs/fonts.interface"
+        },
+        "monospace": {
+          "$ref": "#/$defs/fonts.monospace"
+        }
+      },
+      "type": "object"
+    },
+    "fonts.chat": {
+      "$ref": "#/$defs/fonts.chat"
+    },
+    "fonts.interface": {
+      "$ref": "#/$defs/fonts.interface"
+    },
+    "fonts.monospace": {
+      "$ref": "#/$defs/fonts.monospace"
+    },
+    "notifications": {
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "$ref": "#/$defs/notifications.enabled"
+        },
+        "show_content": {
+          "$ref": "#/$defs/notifications.show_content"
+        },
+        "sound": {
+          "$ref": "#/$defs/notifications.sound"
+        }
+      },
+      "type": "object"
+    },
+    "notifications.enabled": {
+      "$ref": "#/$defs/notifications.enabled"
+    },
+    "notifications.show_content": {
+      "$ref": "#/$defs/notifications.show_content"
+    },
+    "notifications.sound": {
+      "$ref": "#/$defs/notifications.sound"
+    },
+    "presence": {
+      "additionalProperties": false,
+      "properties": {
+        "auto_away_minutes": {
+          "$ref": "#/$defs/presence.auto_away_minutes"
+        },
+        "mode": {
+          "$ref": "#/$defs/presence.mode"
+        }
+      },
+      "type": "object"
+    },
+    "presence.auto_away_minutes": {
+      "$ref": "#/$defs/presence.auto_away_minutes"
+    },
+    "presence.mode": {
+      "$ref": "#/$defs/presence.mode"
+    },
+    "privacy": {
+      "additionalProperties": false,
+      "properties": {
+        "ignored_messages": {
+          "$ref": "#/$defs/privacy.ignored_messages"
+        },
+        "private_read_receipts": {
+          "$ref": "#/$defs/privacy.private_read_receipts"
+        },
+        "redact_reports": {
+          "$ref": "#/$defs/privacy.redact_reports"
+        },
+        "typing_notifications": {
+          "$ref": "#/$defs/privacy.typing_notifications"
+        },
+        "url_previews": {
+          "$ref": "#/$defs/privacy.url_previews"
+        },
+        "url_previews_in_encrypted": {
+          "$ref": "#/$defs/privacy.url_previews_in_encrypted"
+        }
+      },
+      "type": "object"
+    },
+    "privacy.ignored_messages": {
+      "$ref": "#/$defs/privacy.ignored_messages"
+    },
+    "privacy.private_read_receipts": {
+      "$ref": "#/$defs/privacy.private_read_receipts"
+    },
+    "privacy.redact_reports": {
+      "$ref": "#/$defs/privacy.redact_reports"
+    },
+    "privacy.typing_notifications": {
+      "$ref": "#/$defs/privacy.typing_notifications"
+    },
+    "privacy.url_previews": {
+      "$ref": "#/$defs/privacy.url_previews"
+    },
+    "privacy.url_previews_in_encrypted": {
+      "$ref": "#/$defs/privacy.url_previews_in_encrypted"
+    },
+    "security": {
+      "additionalProperties": false,
+      "properties": {
+        "never_send_to_unverified": {
+          "$ref": "#/$defs/security.never_send_to_unverified"
+        }
+      },
+      "type": "object"
+    },
+    "security.never_send_to_unverified": {
+      "$ref": "#/$defs/security.never_send_to_unverified"
+    },
+    "storage": {
+      "additionalProperties": false,
+      "properties": {
+        "history_max_age_days": {
+          "$ref": "#/$defs/storage.history_max_age_days"
+        },
+        "keep_sent_media": {
+          "$ref": "#/$defs/storage.keep_sent_media"
+        },
+        "media_cache_max_age_days": {
+          "$ref": "#/$defs/storage.media_cache_max_age_days"
+        },
+        "media_cache_mb": {
+          "$ref": "#/$defs/storage.media_cache_mb"
+        }
+      },
+      "type": "object"
+    },
+    "storage.history_max_age_days": {
+      "$ref": "#/$defs/storage.history_max_age_days"
+    },
+    "storage.keep_sent_media": {
+      "$ref": "#/$defs/storage.keep_sent_media"
+    },
+    "storage.media_cache_max_age_days": {
+      "$ref": "#/$defs/storage.media_cache_max_age_days"
+    },
+    "storage.media_cache_mb": {
+      "$ref": "#/$defs/storage.media_cache_mb"
+    },
+    "translation": {
+      "additionalProperties": false,
+      "properties": {
+        "cache": {
+          "$ref": "#/$defs/translation.cache"
+        },
+        "cache_retention_seconds": {
+          "$ref": "#/$defs/translation.cache_retention_seconds"
+        },
+        "display": {
+          "$ref": "#/$defs/translation.display"
+        },
+        "enabled": {
+          "$ref": "#/$defs/translation.enabled"
+        },
+        "target_language": {
+          "$ref": "#/$defs/translation.target_language"
+        }
+      },
+      "type": "object"
+    },
+    "translation.cache": {
+      "$ref": "#/$defs/translation.cache"
+    },
+    "translation.cache_retention_seconds": {
+      "$ref": "#/$defs/translation.cache_retention_seconds"
+    },
+    "translation.display": {
+      "$ref": "#/$defs/translation.display"
+    },
+    "translation.enabled": {
+      "$ref": "#/$defs/translation.enabled"
+    },
+    "translation.target_language": {
+      "$ref": "#/$defs/translation.target_language"
+    },
+    "updates": {
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "$ref": "#/$defs/updates.check"
+        }
+      },
+      "type": "object"
+    },
+    "updates.check": {
+      "$ref": "#/$defs/updates.check"
+    }
+  },
+  "title": "Crychic settings",
+  "type": "object"
+}

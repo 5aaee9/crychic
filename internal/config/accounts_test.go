@@ -119,7 +119,7 @@ func TestMigrateSingleAccount(t *testing.T) {
 		}
 	}
 	r, moved, err := MigrateSingleAccount(d, func(err error) { t.Error(err) })
-	if err != nil || !moved || len(r.Accounts) != 1 || r.ActiveAccountID != r.Accounts[0].ID {
+	if err != nil || !moved || len(r.Accounts) != 1 || r.ActiveAccountID != r.Accounts[0].ID || !r.Accounts[0].MigratePrefs {
 		t.Fatalf("migration: %+v, %v, %v", r, moved, err)
 	}
 	for root, names := range map[string][]string{d.Data: data, d.Cache: cache} {

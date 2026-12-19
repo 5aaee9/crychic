@@ -3,6 +3,8 @@
 
 package config
 
+//go:generate go test -run ^TestSettingsSchema$ -update-settings-schema
+
 import (
 	"bytes"
 	"encoding/json/jsontext"

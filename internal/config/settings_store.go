@@ -126,7 +126,6 @@ func (s *layeredStore[T]) get() T {
 // override. It reports the new preferences and the subscribers to notify.
 func (s *layeredStore[T]) change(fn func(*T)) (T, []func(T), bool) {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	next := s.clone(s.prefs)
 	if fn != nil {
 		fn(&next)
@@ -168,10 +167,12 @@ func (s *layeredStore[T]) change(fn func(*T)) (T, []func(T), bool) {
 		}
 	}
 	s.prefs = next
-	if len(errs) > 0 && s.onErr != nil {
-		go s.onErr(errors.Join(errs...))
+	snap, subs, onErr := s.clone(next), s.subsLocked(), s.onErr
+	s.mu.Unlock()
+	if len(errs) > 0 && onErr != nil {
+		onErr(errors.Join(errs...))
 	}
-	return s.clone(next), s.subsLocked(), changed
+	return snap, subs, changed
 }
 
 func (s *layeredStore[T]) queue(key string, v jsontext.Value) {

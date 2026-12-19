@@ -197,7 +197,7 @@ func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
 	next := config.AccountRegistry{ActiveAccountID: reg.ActiveAccountID}
 	for _, e := range reg.Accounts {
 		var s *AccountSession
-		s, err = m.openSession(ctx, e.ID, migrated, false)
+		s, err = m.openSession(ctx, e.ID, migrated || e.MigratePrefs, false)
 		if err != nil {
 			return fmt.Errorf("load account %s: %w", e.ID, err)
 		}

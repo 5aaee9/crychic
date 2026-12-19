@@ -120,6 +120,44 @@ func TestAccountManagerMigratesSingleAccountAndLoadsLocal(t *testing.T) {
 	if !s.Prefs.Get().PrivateReadReceipts || !configtest.LoadAccountPreferences(t, d.Data, s.ID).PrivateReadReceipts || configtest.LoadPreferences(t, d.Data).MemoryCacheMB != 64 {
 		t.Fatal("preferences not preserved")
 	}
+	if savedAccounts(t, m).Accounts[0].MigratePrefs {
+		t.Fatal("migrate_prefs was not cleared")
+	}
+}
+
+func TestAccountManagerResumesPendingPrefsMigration(t *testing.T) {
+	t.Parallel()
+	d := accountTestDirs(t)
+	keys := &testSecrets{}
+	const accID = "migrated"
+	accDirs, err := config.AccountDirs(d, accID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simulate a crash after MigrateSingleAccount wrote accounts.json and before
+	// openSession imported the account fields from legacy device preferences.json.
+	seedStoredAccount(t, accDirs, "@alice:example.org", keys)
+	if err := config.SaveAccountRegistry(d.Config, config.AccountRegistry{
+		ActiveAccountID: accID,
+		Accounts:        []config.AccountEntry{{ID: accID, MigratePrefs: true}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p := config.DefaultPreferences()
+	p.PrivateReadReceipts = true
+	configtest.WriteLegacyPreferences(t, d.Config, p)
+	m := NewAccountManager(d, configtest.OpenPrefsStore(t, d), zerolog.Nop(), keys)
+	defer m.FlushAndStop()
+	if err := m.LoadLocal(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	s := m.ActiveSession()
+	if s == nil || !s.Prefs.Get().PrivateReadReceipts || !configtest.LoadAccountPreferences(t, d.Data, accID).PrivateReadReceipts {
+		t.Fatal("pending account preferences were not imported")
+	}
+	if savedAccounts(t, m).Accounts[0].MigratePrefs {
+		t.Fatal("migrate_prefs was not cleared after retry")
+	}
 }
 
 func TestAccountManagerDropsEmptyMigration(t *testing.T) {

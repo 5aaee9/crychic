@@ -31,6 +31,9 @@ type AccountEntry struct {
 	HomeserverURL string `json:"homeserver_url,omitempty"`
 	DisplayName   string `json:"display_name,omitempty"`
 	AvatarMXC     string `json:"avatar_mxc,omitempty"`
+	// MigratePrefs marks an account moved from a single-account install whose
+	// preferences still need importing from the legacy device file.
+	MigratePrefs bool `json:"migrate_prefs,omitempty"`
 }
 
 type AccountRegistry struct {
@@ -250,7 +253,7 @@ func MigrateSingleAccount(dirs Dirs, warn func(error)) (AccountRegistry, bool, e
 		migrateAccountCache(dirs.Cache, acc.Cache, warn)
 	}
 	reg.ActiveAccountID = id
-	reg.Accounts = []AccountEntry{{ID: id}}
+	reg.Accounts = []AccountEntry{{ID: id, MigratePrefs: true}}
 	if err := SaveAccountRegistry(dirs.Config, reg); err != nil {
 		return AccountRegistry{}, false, err
 	}

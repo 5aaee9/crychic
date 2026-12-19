@@ -224,10 +224,20 @@ func TestLegacyImportRetriesAfterRepair(t *testing.T) {
 }
 func TestUpdateRejectsInvalidField(t *testing.T) {
 	s := NewPrefsStore(nil, DefaultPreferences())
+	var reported error
+	var seenLang string
+	s.SetErrorHandler(func(err error) {
+		reported = err
+		seenLang = s.Get().Language
+	})
 	s.Update(func(p *Preferences) { p.ChatTextScale = -1; p.Language = "de" })
 	got := s.Get()
 	if got.ChatTextScale != DefaultChatTextScale || got.Language != "de" {
 		t.Fatalf("scale=%d language=%s", got.ChatTextScale, got.Language)
+	}
+	var se *SettingError
+	if !errors.As(reported, &se) || se.Key != "chat.text_scale" || seenLang != "de" {
+		t.Fatalf("reported=%v seenLang=%q", reported, seenLang)
 	}
 }
 
