@@ -2,10 +2,16 @@
 
 ![NixOS](https://img.shields.io/badge/NixOS-555?logo=nixos)
 
-Run without installing:
+Run the stable release without installing:
 
 ```sh
-nix run github:crychic-dev/crychic
+nix run github:crychic-dev/crychic/stable
+```
+
+For Beta or Canary, replace `stable` with `beta` or `main` respectively in either example.
+
+```nix
+inputs.crychic.url = "github:crychic-dev/crychic/stable";
 ```
 
 To install it, add the flake input and use `inputs.crychic.packages.${system}.crychic`, or apply `inputs.crychic.overlays.default`. Prebuilt binaries are on `crychic.cachix.org`; Nix asks whether to use this cache the first time the flake is used.
@@ -18,7 +24,7 @@ Update the flake input:
 nix flake update crychic
 ```
 
-The version follows the commit you pin, so `main` may be a Canary build.
+Rebuild your configuration to use the new revision in `flake.lock`.
 
 ## Uninstall
 
