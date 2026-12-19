@@ -76,6 +76,9 @@ func TestNetworkSettingsTabAndManualProxyFlow(t *testing.T) {
 	mu.Lock()
 	detected = netproxy.SystemProxy{PAC: true, PACURL: "https://proxy.example/wpad.dat"}
 	mu.Unlock()
+	// The form refreshes once as it opens, showing a spinner in place of the
+	// button until that is done.
+	settleNetworkUI(t, ui, "id:network-proxy-refresh")
 	ui.Press("id:network-proxy-refresh")
 	settleNetworkUI(t, ui, "text:Automatic proxy script (PAC) is not supported; connecting directly.")
 
