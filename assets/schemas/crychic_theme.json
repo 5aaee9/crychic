@@ -1,0 +1,455 @@
+{
+  "$defs": {
+    "inherit": {
+      "description": "A built-in scheme, or a variant of this file, to patch.",
+      "type": "string"
+    },
+    "palette": {
+      "additionalProperties": false,
+      "dependentSchemas": {
+        "colors": {
+          "propertyNames": {
+            "enum": [
+              "flavor",
+              "inherit",
+              "colors",
+              "soft",
+              "hard",
+              "roles"
+            ]
+          }
+        }
+      },
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/rgb"
+        },
+        "blue": {
+          "$ref": "#/$defs/rgb"
+        },
+        "colors": {
+          "$ref": "#/$defs/slots",
+          "description": "All 26 slots, or the slots patched onto the base."
+        },
+        "crust": {
+          "$ref": "#/$defs/rgb"
+        },
+        "flamingo": {
+          "$ref": "#/$defs/rgb"
+        },
+        "flavor": {
+          "description": "Names this variant among others of the same appearance.",
+          "type": "string"
+        },
+        "green": {
+          "$ref": "#/$defs/rgb"
+        },
+        "hard": {
+          "$ref": "#/$defs/slots",
+          "description": "Slots of the hard contrast tail.",
+          "minProperties": 1
+        },
+        "inherit": {
+          "$ref": "#/$defs/inherit"
+        },
+        "lavender": {
+          "$ref": "#/$defs/rgb"
+        },
+        "mantle": {
+          "$ref": "#/$defs/rgb"
+        },
+        "maroon": {
+          "$ref": "#/$defs/rgb"
+        },
+        "mauve": {
+          "$ref": "#/$defs/rgb"
+        },
+        "overlay0": {
+          "$ref": "#/$defs/rgb"
+        },
+        "overlay1": {
+          "$ref": "#/$defs/rgb"
+        },
+        "overlay2": {
+          "$ref": "#/$defs/rgb"
+        },
+        "peach": {
+          "$ref": "#/$defs/rgb"
+        },
+        "pink": {
+          "$ref": "#/$defs/rgb"
+        },
+        "red": {
+          "$ref": "#/$defs/rgb"
+        },
+        "roles": {
+          "$ref": "#/$defs/roles"
+        },
+        "rosewater": {
+          "$ref": "#/$defs/rgb"
+        },
+        "sapphire": {
+          "$ref": "#/$defs/rgb"
+        },
+        "sky": {
+          "$ref": "#/$defs/rgb"
+        },
+        "soft": {
+          "$ref": "#/$defs/slots",
+          "description": "Slots of the soft contrast tail.",
+          "minProperties": 1
+        },
+        "subtext0": {
+          "$ref": "#/$defs/rgb"
+        },
+        "subtext1": {
+          "$ref": "#/$defs/rgb"
+        },
+        "surface0": {
+          "$ref": "#/$defs/rgb"
+        },
+        "surface1": {
+          "$ref": "#/$defs/rgb"
+        },
+        "surface2": {
+          "$ref": "#/$defs/rgb"
+        },
+        "teal": {
+          "$ref": "#/$defs/rgb"
+        },
+        "text": {
+          "$ref": "#/$defs/rgb"
+        },
+        "yellow": {
+          "$ref": "#/$defs/rgb"
+        }
+      },
+      "type": "object"
+    },
+    "rgb": {
+      "description": "#rrggbb",
+      "pattern": "^\\s*#[0-9A-Fa-f]{6}\\s*$",
+      "type": "string"
+    },
+    "rgba": {
+      "description": "#rrggbb or #rrggbbaa",
+      "pattern": "^\\s*#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})\\s*$",
+      "type": "string"
+    },
+    "roles": {
+      "additionalProperties": false,
+      "description": "Overrides of derived UI role colors.",
+      "properties": {
+        "accent": {
+          "$ref": "#/$defs/rgba"
+        },
+        "accent_hover": {
+          "$ref": "#/$defs/rgba"
+        },
+        "accent_pressed": {
+          "$ref": "#/$defs/rgba"
+        },
+        "active": {
+          "$ref": "#/$defs/rgba"
+        },
+        "backdrop_0": {
+          "$ref": "#/$defs/rgba"
+        },
+        "backdrop_1": {
+          "$ref": "#/$defs/rgba"
+        },
+        "backdrop_2": {
+          "$ref": "#/$defs/rgba"
+        },
+        "backdrop_3": {
+          "$ref": "#/$defs/rgba"
+        },
+        "backdrop_4": {
+          "$ref": "#/$defs/rgba"
+        },
+        "backdrop_5": {
+          "$ref": "#/$defs/rgba"
+        },
+        "border": {
+          "$ref": "#/$defs/rgba"
+        },
+        "card": {
+          "$ref": "#/$defs/rgba"
+        },
+        "danger": {
+          "$ref": "#/$defs/rgba"
+        },
+        "field": {
+          "$ref": "#/$defs/rgba"
+        },
+        "fill": {
+          "$ref": "#/$defs/rgba"
+        },
+        "fill_strong": {
+          "$ref": "#/$defs/rgba"
+        },
+        "fill_stronger": {
+          "$ref": "#/$defs/rgba"
+        },
+        "focus": {
+          "$ref": "#/$defs/rgba"
+        },
+        "hairline": {
+          "$ref": "#/$defs/rgba"
+        },
+        "hover": {
+          "$ref": "#/$defs/rgba"
+        },
+        "identity_0": {
+          "$ref": "#/$defs/rgba"
+        },
+        "identity_1": {
+          "$ref": "#/$defs/rgba"
+        },
+        "identity_2": {
+          "$ref": "#/$defs/rgba"
+        },
+        "identity_3": {
+          "$ref": "#/$defs/rgba"
+        },
+        "identity_4": {
+          "$ref": "#/$defs/rgba"
+        },
+        "identity_5": {
+          "$ref": "#/$defs/rgba"
+        },
+        "identity_6": {
+          "$ref": "#/$defs/rgba"
+        },
+        "identity_7": {
+          "$ref": "#/$defs/rgba"
+        },
+        "identity_8": {
+          "$ref": "#/$defs/rgba"
+        },
+        "identity_9": {
+          "$ref": "#/$defs/rgba"
+        },
+        "info": {
+          "$ref": "#/$defs/rgba"
+        },
+        "on_accent": {
+          "$ref": "#/$defs/rgba"
+        },
+        "on_identity": {
+          "$ref": "#/$defs/rgba"
+        },
+        "popover": {
+          "$ref": "#/$defs/rgba"
+        },
+        "rail": {
+          "$ref": "#/$defs/rgba"
+        },
+        "raised": {
+          "$ref": "#/$defs/rgba"
+        },
+        "selection": {
+          "$ref": "#/$defs/rgba"
+        },
+        "shadow": {
+          "$ref": "#/$defs/rgba"
+        },
+        "sidebar": {
+          "$ref": "#/$defs/rgba"
+        },
+        "success": {
+          "$ref": "#/$defs/rgba"
+        },
+        "text": {
+          "$ref": "#/$defs/rgba"
+        },
+        "text_faint": {
+          "$ref": "#/$defs/rgba"
+        },
+        "text_muted": {
+          "$ref": "#/$defs/rgba"
+        },
+        "text_secondary": {
+          "$ref": "#/$defs/rgba"
+        },
+        "text_subtle": {
+          "$ref": "#/$defs/rgba"
+        },
+        "view": {
+          "$ref": "#/$defs/rgba"
+        },
+        "warning": {
+          "$ref": "#/$defs/rgba"
+        }
+      },
+      "type": "object"
+    },
+    "slots": {
+      "additionalProperties": false,
+      "properties": {
+        "base": {
+          "$ref": "#/$defs/rgb"
+        },
+        "blue": {
+          "$ref": "#/$defs/rgb"
+        },
+        "crust": {
+          "$ref": "#/$defs/rgb"
+        },
+        "flamingo": {
+          "$ref": "#/$defs/rgb"
+        },
+        "green": {
+          "$ref": "#/$defs/rgb"
+        },
+        "lavender": {
+          "$ref": "#/$defs/rgb"
+        },
+        "mantle": {
+          "$ref": "#/$defs/rgb"
+        },
+        "maroon": {
+          "$ref": "#/$defs/rgb"
+        },
+        "mauve": {
+          "$ref": "#/$defs/rgb"
+        },
+        "overlay0": {
+          "$ref": "#/$defs/rgb"
+        },
+        "overlay1": {
+          "$ref": "#/$defs/rgb"
+        },
+        "overlay2": {
+          "$ref": "#/$defs/rgb"
+        },
+        "peach": {
+          "$ref": "#/$defs/rgb"
+        },
+        "pink": {
+          "$ref": "#/$defs/rgb"
+        },
+        "red": {
+          "$ref": "#/$defs/rgb"
+        },
+        "rosewater": {
+          "$ref": "#/$defs/rgb"
+        },
+        "sapphire": {
+          "$ref": "#/$defs/rgb"
+        },
+        "sky": {
+          "$ref": "#/$defs/rgb"
+        },
+        "subtext0": {
+          "$ref": "#/$defs/rgb"
+        },
+        "subtext1": {
+          "$ref": "#/$defs/rgb"
+        },
+        "surface0": {
+          "$ref": "#/$defs/rgb"
+        },
+        "surface1": {
+          "$ref": "#/$defs/rgb"
+        },
+        "surface2": {
+          "$ref": "#/$defs/rgb"
+        },
+        "teal": {
+          "$ref": "#/$defs/rgb"
+        },
+        "text": {
+          "$ref": "#/$defs/rgb"
+        },
+        "yellow": {
+          "$ref": "#/$defs/rgb"
+        }
+      },
+      "type": "object"
+    },
+    "variant": {
+      "additionalProperties": false,
+      "properties": {
+        "colors": {
+          "$ref": "#/$defs/slots",
+          "description": "All 26 slots, or the slots patched onto the base."
+        },
+        "dark": {
+          "description": "Whether the variant is dark; required without inherit.",
+          "type": "boolean"
+        },
+        "flavor": {
+          "description": "Names this variant among others of the same appearance.",
+          "type": "string"
+        },
+        "hard": {
+          "$ref": "#/$defs/slots",
+          "description": "Slots of the hard contrast tail.",
+          "minProperties": 1
+        },
+        "inherit": {
+          "$ref": "#/$defs/inherit"
+        },
+        "roles": {
+          "$ref": "#/$defs/roles"
+        },
+        "soft": {
+          "$ref": "#/$defs/slots",
+          "description": "Slots of the soft contrast tail.",
+          "minProperties": 1
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$id": "https://updates.crychic.moe/schemas/crychic_theme.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "anyOf": [
+    {
+      "required": [
+        "light"
+      ]
+    },
+    {
+      "required": [
+        "dark"
+      ]
+    },
+    {
+      "required": [
+        "variants"
+      ]
+    }
+  ],
+  "properties": {
+    "dark": {
+      "$ref": "#/$defs/palette",
+      "description": "The dark palette."
+    },
+    "inherit": {
+      "$ref": "#/$defs/inherit"
+    },
+    "light": {
+      "$ref": "#/$defs/palette",
+      "description": "The light palette."
+    },
+    "name": {
+      "maxLength": 64,
+      "minLength": 1,
+      "type": "string"
+    },
+    "variants": {
+      "items": {
+        "$ref": "#/$defs/variant"
+      },
+      "type": "array"
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "title": "Crychic color scheme",
+  "type": "object"
+}
