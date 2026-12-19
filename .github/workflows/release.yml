@@ -31,6 +31,7 @@ jobs:
         with:
           # git-cliff needs the full history and tags.
           fetch-depth: 0
+          persist-credentials: false
       - uses: wimpysworld/nothing-but-nix@v12
       - uses: NixOS/nix-installer-action@v1
         with:
@@ -120,6 +121,19 @@ jobs:
           if [ -n "$FEED" ]; then
             aws s3 cp --cache-control 'public, max-age=60' feed.yaml "$bucket/$FEED.yaml"
           fi
+
+      - name: Point channel branch at published tag
+        if: steps.feed.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          case "$FEED" in
+            release) branch=stable ;;
+            beta) branch=beta ;;
+            *) exit 1 ;;
+          esac
+          gh auth setup-git
+          git push --force-with-lease origin "refs/tags/$TAG^{commit}:refs/heads/$branch"
 
   linux_repos:
     needs: release
