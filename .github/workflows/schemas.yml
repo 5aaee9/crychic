@@ -1,0 +1,36 @@
+name: Schemas
+
+on:
+  push:
+    branches: [main]
+    paths: ["assets/schemes/**", "assets/schemas/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: schemas
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: NixOS/nix-installer-action@v1
+        with:
+          extra-conf: |
+            experimental-features = nix-command flakes
+
+      # --delete stays inside each prefix.
+      - name: Sync to R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          aws() { nix run --inputs-from . nixpkgs#awscli2 -- --endpoint-url "${{ vars.R2_ENDPOINT }}" "$@"; }
+          for dir in schemes schemas; do
+            aws s3 sync --delete --cache-control 'public, max-age=300' \
+              "assets/$dir" "s3://${{ vars.R2_BUCKET }}/$dir/"
+          done
