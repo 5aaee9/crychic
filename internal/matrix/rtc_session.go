@@ -408,6 +408,12 @@ func (s *Service) publishIncomingCall(roomID id.RoomID, inv callInvite, ok bool)
 			in = state.IncomingCall{RoomID: roomID, InviteID: inv.Event.EventID, Sender: inv.Event.Sender, RoomName: r.Name, IsDM: r.DMUserID != "", Until: inv.ActiveUntil}
 		})
 		ok = ok && !muted && s.prefs.AcceptsNotification(string(roomID), in.IsDM)
+		for _, m := range s.rtc.get(roomID) {
+			if app := m.Content.Application; app != nil && app.Intent == rtcwire.IntentVideo {
+				in.HasVideo = true
+				break
+			}
+		}
 		in.Name = s.resolveMemberName(roomID, inv.Event.Sender)
 		in.AvatarMXC = s.resolveMemberAvatar(roomID, inv.Event.Sender)
 		in.Ring = in.IsDM && (inv.Content.NotificationType == "" || inv.Content.NotificationType == rtcwire.Ring)

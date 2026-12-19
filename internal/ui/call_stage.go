@@ -5,6 +5,7 @@ package ui
 
 import (
 	"fmt"
+	"image"
 	"math"
 	"slices"
 
@@ -273,9 +274,30 @@ func (a *App) activeRoomCallTiles(roomID id.RoomID) []callTile {
 }
 
 func (a *App) renderCallStreamSurface(cx *core.Scope, stream state.CallStream) core.Node {
-	if a.callRenderStream != nil {
-		if node := a.callRenderStream(cx, stream); node != nil {
-			return node
+	if a.calls != nil {
+		notify := make(chan struct{}, 1)
+		read, release := a.calls.WatchVideo(stream.ID, notify)
+		if read != nil {
+			frame := core.NewSignal[*image.RGBA](cx, read())
+			done := make(chan struct{})
+			cx.Cleanup(func() { close(done); release() })
+			go func() {
+				for {
+					select {
+					case <-done:
+						return
+					case <-notify:
+						posted := make(chan struct{})
+						cx.Post(func() { defer close(posted); frame.Set(read()) })
+						select {
+						case <-done:
+							return
+						case <-posted:
+						}
+					}
+				}
+			}()
+			return core.Image{TestID: "call-stream-surface-" + stream.ID, SourceFunc: func() core.ImageSource { return core.ImageSource{Pixels: frame.Get(), Frozen: true} }, ResizeMode: core.Contain, Style: core.Style{Width: core.Pct(100), Height: core.Pct(100)}}
 		}
 	}
 	icon := lucide.Video

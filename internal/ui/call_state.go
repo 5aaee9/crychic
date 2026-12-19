@@ -73,8 +73,6 @@ type callUIState struct {
 	callStageHeightCustom *core.Signal[bool]
 	// callMutedInvites silences ringtones for specific invites without declining them.
 	callMutedInvites *core.Signal[map[id.EventID]bool]
-	// callRenderStream is an optional hook for rendering live camera/screen streams.
-	callRenderStream func(cx *core.Scope, stream state.CallStream) core.Node
 	// callStatsOverride replaces calls.Stats() in UI tests.
 	callStatsOverride func() rtc.CallStats
 	ringer            *audio.Output

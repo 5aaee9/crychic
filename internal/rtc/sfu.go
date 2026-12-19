@@ -31,6 +31,8 @@ const sfuConnectTimeout = 15 * time.Second
 
 // sfuEvents is what a connection reports back to its call.
 type sfuEvents struct {
+	video             func(*sfuConn, *webrtc.TrackRemote, *lksdk.RemoteTrackPublication, *lksdk.RemoteParticipant)
+	muteVideo         func(*webrtc.TrackRemote, bool)
 	trackSubscribed   func(conn *sfuConn, identity string, encrypted bool, muted func() bool, track *webrtc.TrackRemote)
 	trackUnsubscribed func(track *webrtc.TrackRemote)
 	participantsSeen  func()
@@ -55,6 +57,10 @@ func connectSFU(ctx context.Context, url, endpoint, token string, ev sfuEvents) 
 	}
 	cb := lksdk.NewRoomCallback()
 	cb.OnTrackSubscribed = func(track *webrtc.TrackRemote, pub *lksdk.RemoteTrackPublication, rp *lksdk.RemoteParticipant) {
+		if track.Kind() == webrtc.RTPCodecTypeVideo {
+			ev.video(c, track, pub, rp)
+			return
+		}
 		if track.Kind() != webrtc.RTPCodecTypeAudio || (pub.Source() != livekit.TrackSource_MICROPHONE && pub.Source() != livekit.TrackSource_UNKNOWN) || !strings.EqualFold(track.Codec().MimeType, webrtc.MimeTypeOpus) {
 			return
 		}
@@ -64,6 +70,15 @@ func connectSFU(ctx context.Context, url, endpoint, token string, ev sfuEvents) 
 	cb.OnTrackUnsubscribed = func(track *webrtc.TrackRemote, _ *lksdk.RemoteTrackPublication, _ *lksdk.RemoteParticipant) {
 		ev.trackUnsubscribed(track)
 	}
+	videoMute := func(pub lksdk.TrackPublication, _ lksdk.Participant) {
+		if p, ok := pub.(*lksdk.RemoteTrackPublication); ok && p.Kind() == lksdk.TrackKindVideo {
+			if t := p.TrackRemote(); t != nil {
+				ev.muteVideo(t, p.IsMuted())
+			}
+		}
+	}
+	cb.OnTrackMuted = videoMute
+	cb.OnTrackUnmuted = videoMute
 	cb.OnParticipantConnected = func(*lksdk.RemoteParticipant) { ev.participantsSeen() }
 	cb.OnParticipantDisconnected = func(*lksdk.RemoteParticipant) { ev.participantsSeen() }
 	cb.OnConnectionQualityChanged = func(update *livekit.ConnectionQualityInfo, p lksdk.Participant) {

@@ -300,6 +300,7 @@ func (c *Controller) SetDevices(cx *core.Scope, prefs AudioPrefs) error {
 
 // call is one running call.
 type call struct {
+	video      videoFeeds
 	stats      callStatsCollector
 	audioPrefs AudioPrefs
 	ctl        *Controller
@@ -616,7 +617,7 @@ func (k *call) engine() *engine {
 
 func (k *call) events() sfuEvents {
 	return sfuEvents{
-		trackSubscribed:   k.trackSubscribed,
+		video: k.sfuVideo, muteVideo: k.muteVideo, trackSubscribed: k.trackSubscribed,
 		trackUnsubscribed: k.trackUnsubscribed,
 		participantsSeen:  k.countUnknown,
 		quality: func(q livekit.ConnectionQuality) {
@@ -779,6 +780,7 @@ func (k *call) syncState(full bool) {
 	}
 	k.pruneRingsLocked(members)
 	k.mu.Unlock()
+	k.removeVideo(func(v *videoFeed) bool { return v.track != nil && k.videoMember(v) == "" })
 	if endAlone {
 		k.log().Info().Stringer("room_id", k.roomID).Msg("Leaving the direct call: everyone else left")
 		go k.end(matrix.LeaveReasonLeave)
@@ -1192,6 +1194,7 @@ func (k *call) installAudio(s *remoteStream) {
 	}
 }
 func (k *call) trackUnsubscribed(track *webrtc.TrackRemote) {
+	k.removeVideo(func(v *videoFeed) bool { return v.track == track })
 	k.audioMu.Lock()
 	defer k.audioMu.Unlock()
 	if k.eng != nil {
@@ -1253,9 +1256,17 @@ func (k *call) disconnected(conn *sfuConn) {
 		return
 	}
 	k.mu.Lock()
+	if k.conns[conn.url] != conn {
+		k.mu.Unlock()
+		return
+	}
 	delete(k.conns, conn.url)
 	publishing := conn == k.publish
+	if publishing {
+		k.publish = nil
+	}
 	k.mu.Unlock()
+	k.removeVideo(func(v *videoFeed) bool { return v.conn == conn })
 	if !publishing {
 		return
 	}

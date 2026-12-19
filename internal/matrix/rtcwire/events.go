@@ -26,6 +26,7 @@ const (
 	ElementSlot = "m.call#ROOM"
 
 	IntentAudio = "m.audio"
+	IntentVideo = "m.video"
 
 	SlotOpen   = "open"
 	SlotClosed = "closed"
@@ -314,7 +315,7 @@ func Join(slotID, memberID string, deviceID id.DeviceID, url, server string, ful
 	return Membership{
 		SlotID:      slotID,
 		Member:      IdentityClaim{ID: memberID, Membership: Joined},
-		Application: &Application{Type: ApplicationCall, Intent: IntentAudio, Capabilities: []string{msc.RenderAudio.WriteForm()}},
+		Application: &Application{Type: ApplicationCall, Intent: IntentAudio, Capabilities: []string{msc.RenderAudio.WriteForm(), msc.RenderVideo.WriteForm()}},
 		Transports:  t,
 		StickyKey:   memberID,
 	}
