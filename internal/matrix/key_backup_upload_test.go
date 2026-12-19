@@ -37,8 +37,7 @@ func TestKeyBackupUploadWaitsForFirstSync(t *testing.T) {
 		{name: "unset preserves uploads", events: `[]`, upload: true},
 	} {
 		t.Run(scenario.name, func(t *testing.T) {
-			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-			defer cancel()
+			ctx := t.Context()
 			uploads := make(chan mautrix.ReqKeyBackup, 2)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 				switch {
@@ -105,6 +104,8 @@ func TestKeyBackupUploadWaitsForFirstSync(t *testing.T) {
 			}
 			pending := storeTestSession(t, client.Crypto)
 
+			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+			defer cancel()
 			runQueue := func(duration time.Duration) {
 				queueCtx, stop := context.WithTimeout(ctx, duration)
 				defer stop()
