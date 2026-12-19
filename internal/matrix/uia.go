@@ -141,10 +141,10 @@ func newUIARequiredError(uia *mautrix.RespUserInteractive, retried bool) *UIAReq
 func (s *Service) UIAPageURL(e *UIARequiredError) string {
 	if e == nil {
 		return ""
-	} else if e.ApprovalURL != "" {
+	} else if IsWebURL(e.ApprovalURL) {
 		return e.ApprovalURL
 	} else if s.client == nil || s.client.Client == nil {
 		return ""
 	}
-	return s.client.Client.BuildURLWithQuery(mautrix.ClientURLPath{"v3", "auth", e.NextStage, "fallback", "web"}, map[string]string{"session": e.Session})
+	return webURLOrEmpty(s.client.Client.BuildURLWithQuery(mautrix.ClientURLPath{"v3", "auth", e.NextStage, "fallback", "web"}, map[string]string{"session": e.Session}))
 }

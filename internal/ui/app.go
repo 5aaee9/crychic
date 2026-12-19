@@ -1819,7 +1819,7 @@ func (a *App) toastOverlay(root *core.Scope) core.Node {
 										},
 									},
 								}
-								if limit.InfoURI == "" {
+								if !matrix.IsWebURL(limit.InfoURI) {
 									return pill(core.PointerEventsNone, edgesXY(18, 8), children)
 								}
 								children = append(children, a.adwCompactButton(cx, func() string {

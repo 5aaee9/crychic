@@ -698,7 +698,7 @@ func fetchServerAuth(ctx context.Context, cli *mautrix.Client, login, oauth pend
 	}
 	out := &ServerAuth{OAuth: oauthOK}
 	if oauthOK {
-		out.AccountManagementURL = meta.AccountManagementURI
+		out.AccountManagementURL = webURLOrEmpty(meta.AccountManagementURI)
 	}
 	if flows != nil {
 		for _, f := range flows.Flows {
@@ -761,7 +761,7 @@ type wellKnownSupport struct {
 }
 
 func serverSupportFrom(wk *wellKnownSupport) *ServerSupport {
-	out := &ServerSupport{SupportPage: strings.TrimSpace(wk.SupportPage)}
+	out := &ServerSupport{SupportPage: webURLOrEmpty(strings.TrimSpace(wk.SupportPage))}
 	for _, c := range wk.Contacts {
 		// The spec requires at least one way to reach each contact.
 		if c.MatrixID == "" && c.Email == "" {

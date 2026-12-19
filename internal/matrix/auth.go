@@ -318,6 +318,9 @@ func (s *Service) loginOAuthBrowser(ctx context.Context, info *LoginInfo, prompt
 		return fmt.Errorf("get authorization URL: %w", err)
 	}
 	authURL := authResp.URL
+	if !IsWebURL(authURL) {
+		return errors.New("invalid OAuth authorization URL")
+	}
 	if prompt != "" {
 		authURL, err = withQueryParam(authURL, "prompt", string(prompt))
 		if err != nil {
@@ -425,6 +428,9 @@ func (s *Service) loginSSOBrowser(ctx context.Context, info *LoginInfo, copyFn f
 		url.QueryEscape(redirectURI),
 	)
 
+	if !IsWebURL(ssoURL) {
+		return errors.New("invalid SSO redirect URL")
+	}
 	tokens := make(chan string, 1)
 	mux := http.NewServeMux()
 	mux.HandleFunc(callbackPath, func(w http.ResponseWriter, r *http.Request) {

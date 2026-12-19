@@ -99,6 +99,18 @@ func newServerInfoTestService(t *testing.T, routes map[string]string, fedErr err
 	return &Service{log: zerolog.Nop(), client: &hicli.HiClient{Client: cli}}, ep, &requested
 }
 
+func TestServerPagesRequireWebURLs(t *testing.T) {
+	s := new(Service)
+	for _, raw := range []string{"smb://example.org/share", "ms-settings:privacy", "mailto:user@example.org", "ftp://example.org", "//example.org", "https:page", "https://:443"} {
+		if page := serverSupportFrom(&wellKnownSupport{SupportPage: raw}).SupportPage; page != "" {
+			t.Errorf("unexpected support page %q", page)
+		}
+		if page := s.UIAPageURL(&UIARequiredError{ApprovalURL: raw}); page != "" {
+			t.Errorf("unexpected approval page %q", page)
+		}
+	}
+}
+
 func TestClientWellKnownFollowsHTTPSRedirect(t *testing.T) {
 	t.Parallel()
 	mux := http.NewServeMux()

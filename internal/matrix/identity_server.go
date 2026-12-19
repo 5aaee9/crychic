@@ -404,7 +404,7 @@ func (s *Service) identityTermsRequired(ctx context.Context, baseURL, locale str
 		}
 		for _, code := range append([]string{locale, lang, "en"}, slices.Sorted(maps.Keys(fields))...) {
 			v := fields[code]
-			if u := v.Get("url").Str; u != "" {
+			if u := v.Get("url").Str; IsWebURL(u) {
 				policy.Name = v.Get("name").Str
 				policy.URL = u
 				break

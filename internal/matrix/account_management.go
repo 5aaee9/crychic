@@ -53,7 +53,7 @@ func accountManagement(ctx context.Context, cli *mautrix.Client) (*AccountManage
 	} else if meta == nil {
 		return nil, nil
 	}
-	return &AccountManagement{URI: meta.AccountManagementURI, Actions: meta.AccountManagementActionsSupported}, nil
+	return &AccountManagement{URI: webURLOrEmpty(meta.AccountManagementURI), Actions: meta.AccountManagementActionsSupported}, nil
 }
 
 // Supports reports whether the account management page takes action.

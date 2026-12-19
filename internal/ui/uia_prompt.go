@@ -89,7 +89,9 @@ func (a *App) uiaPromptView(cx *core.Scope, p uiaPrompt, passwordLabel func() st
 		if n == nil || a.matrix == nil {
 			return
 		}
-		cx.OpenURL(a.matrix.UIAPageURL(n), nil)
+		if u := a.matrix.UIAPageURL(n); u != "" {
+			cx.OpenURL(u, nil)
+		}
 	}
 	return core.Group{
 		core.Show{

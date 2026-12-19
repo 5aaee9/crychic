@@ -531,7 +531,7 @@ func parseTermsPolicies(params map[mautrix.AuthType]any) []RegisterPolicy {
 				continue
 			}
 			rawURL, _ := docMap["url"].(string)
-			if !isHTTPURL(rawURL) {
+			if !IsWebURL(rawURL) {
 				continue
 			}
 			name, _ := docMap["name"].(string)
@@ -553,22 +553,17 @@ func parseTermsPolicies(params map[mautrix.AuthType]any) []RegisterPolicy {
 
 func registerFallbackURL(cli *mautrix.Client, uia *mautrix.RespUserInteractive, stage mautrix.AuthType) string {
 	if params, ok := uia.Params[stage].(map[string]any); ok {
-		if rawURL, _ := params["url"].(string); isHTTPURL(rawURL) {
+		if rawURL, _ := params["url"].(string); IsWebURL(rawURL) {
 			return rawURL
 		}
 	}
 	if cli == nil {
 		return ""
 	}
-	return cli.BuildURLWithQuery(
+	return webURLOrEmpty(cli.BuildURLWithQuery(
 		mautrix.ClientURLPath{"v3", "auth", stage, "fallback", "web"},
 		map[string]string{"session": uia.Session},
-	)
-}
-
-func isHTTPURL(raw string) bool {
-	u, err := url.Parse(strings.TrimSpace(raw))
-	return err == nil && u != nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != ""
+	))
 }
 
 func (s *Service) IsGuest() bool { return s != nil && s.client.IsGuest() }

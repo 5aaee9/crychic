@@ -16,7 +16,10 @@ import (
 	"maunium.net/go/mautrix/oauth"
 )
 
-type callbackTarget struct{ signInTarget }
+type callbackTarget struct {
+	signInTarget
+	authURL string
+}
 
 func (callbackTarget) scopes() oauth.ScopeList { return nil }
 
@@ -24,8 +27,11 @@ func (callbackTarget) registerClient(context.Context, string, oauth.ClientMetada
 	return &oauth.ClientMetadata{}, nil
 }
 
-func (callbackTarget) authorizationURL(_ context.Context, _ string, params oauth.GetAuthorizationURLParams) (*oauth.AuthorizationCodeResponse, error) {
-	return &oauth.AuthorizationCodeResponse{URL: params.RedirectURI, State: "expected"}, nil
+func (target callbackTarget) authorizationURL(_ context.Context, _ string, params oauth.GetAuthorizationURLParams) (*oauth.AuthorizationCodeResponse, error) {
+	if target.authURL == "" {
+		target.authURL = params.RedirectURI
+	}
+	return &oauth.AuthorizationCodeResponse{URL: target.authURL, State: "expected"}, nil
 }
 
 var errCallbackAccepted = errors.New("reached token exchange")
@@ -42,6 +48,19 @@ func (callbackTarget) loginToken(_ context.Context, _, token string) error {
 		return errors.New("unexpected login token")
 	}
 	return errCallbackAccepted
+}
+
+func TestBrowserSignInRejectsNonWebURLs(t *testing.T) {
+	for _, useOAuth := range []bool{true, false} {
+		info := &LoginInfo{SupportsSSO: true, SupportsOAuth: useOAuth, HomeserverURL: "smb://example.org"}
+		target := callbackTarget{authURL: "ms-settings:privacy"}
+		err := new(Service).browserSignIn(t.Context(), info, nil, func(string) {
+			t.Fatal("unexpected browser launch")
+		}, target)
+		if err == nil {
+			t.Fatal("expected invalid URL error")
+		}
+	}
 }
 
 func TestBrowserCallbackIgnoresUnrelatedRequests(t *testing.T) {

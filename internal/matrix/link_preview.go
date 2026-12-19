@@ -260,15 +260,6 @@ func previewCandidateURL(msgType, body string) string {
 	return ""
 }
 
-// IsWebURL reports whether raw is an absolute http(s) URL.
-func IsWebURL(raw string) bool {
-	u, err := url.Parse(raw)
-	if err != nil || u == nil {
-		return false
-	}
-	return u.Host != "" && (u.Scheme == "https" || u.Scheme == "http")
-}
-
 // linkPreviewFromEvent keeps a preview only when it has text to show; an
 // image alone does not tell the reader what the link is.
 func linkPreviewFromEvent(p *event.LinkPreview, matchedURL string) *state.LinkPreview {

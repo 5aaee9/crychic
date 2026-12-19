@@ -66,10 +66,13 @@ func (s *Service) LoginDeviceCode(ctx context.Context, info *LoginInfo, onCode f
 	if err != nil {
 		return fmt.Errorf("request device code: %w", err)
 	}
+	if !IsWebURL(codeResp.VerificationURI) {
+		return errors.New("invalid device verification URL")
+	}
 	onCode(DeviceCode{
 		UserCode:        codeResp.UserCode,
 		VerificationURI: codeResp.VerificationURI,
-		ApprovalURL:     cmp.Or(codeResp.VerificationURIComplete, codeResp.VerificationURI),
+		ApprovalURL:     cmp.Or(webURLOrEmpty(codeResp.VerificationURIComplete), codeResp.VerificationURI),
 	})
 
 	s.log.Info().Str("server", info.ServerName).Msg("Waiting for device code approval")
