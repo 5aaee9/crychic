@@ -25,6 +25,7 @@ import (
 
 	"crychic/internal/cache"
 	"crychic/internal/config"
+	"crychic/internal/dbguard"
 	"crychic/internal/netfault"
 	"crychic/internal/netproxy"
 	"crychic/internal/secretstore"
@@ -276,7 +277,10 @@ func (s *Service) openClient(ctx context.Context, secrets secretstore.Store) err
 		return fmt.Errorf("pickle key: %w", err)
 	}
 	dbPath := filepath.Join(s.dirs.Data, "matrix.db")
-	dsn := fmt.Sprintf("file:%s?_pragma=foreign_keys(ON)&_pragma=synchronous(NORMAL)&_pragma=journal_size_limit(67108864)", dbPath)
+	if err := hicli.CheckDatabaseFile(ctx, dbPath); err != nil {
+		return err
+	}
+	dsn := dbguard.FileURI(dbPath, "_pragma=foreign_keys(ON)&_pragma=synchronous(NORMAL)&_pragma=journal_size_limit(67108864)")
 	sqlDB, err := OpenDB(dsn)
 	if err != nil {
 		return fmt.Errorf("open matrix sqlite db: %w", err)

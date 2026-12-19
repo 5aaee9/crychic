@@ -1,4 +1,4 @@
--- v12 (compatible with v10+): Add table for push registrations
+-- v12 (compatible with v12+): Add table for push registrations
 CREATE TABLE push_registration (
 	device_id  TEXT    NOT NULL,
 	type       TEXT    NOT NULL,

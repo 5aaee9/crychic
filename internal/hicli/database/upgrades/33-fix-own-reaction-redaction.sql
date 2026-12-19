@@ -1,4 +1,4 @@
--- v33 (compatible with v10+): Fix redacting own reactions storing arrays as strings
+-- v33 (compatible with v33+): Fix redacting own reactions storing arrays as strings
 DROP TRIGGER event_redact_fill_reactions;
 
 CREATE TRIGGER event_redact_fill_reactions

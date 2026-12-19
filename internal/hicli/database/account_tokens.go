@@ -13,7 +13,11 @@ import (
 	"go.mau.fi/util/dbutil"
 )
 
-var accountTokenUpgrades = dbutil.BuildUpgradeTable().WithRaw(0, 1, 1,
+// AccountTokenVersionTable is the dbutil version table for encrypted account tokens.
+const AccountTokenVersionTable = "hicli_account_token_version"
+
+// AccountTokenUpgrades is the upgrade table for encrypted account tokens.
+var AccountTokenUpgrades = dbutil.BuildUpgradeTable().WithRaw(0, 1, 1,
 	"Create encrypted account token storage", dbutil.TxnModeOn,
 	func(ctx context.Context, db *dbutil.Database) error {
 		_, err := db.Exec(ctx, `
@@ -66,7 +70,7 @@ func (aq *AccountQuery) EncryptTokens(ctx context.Context, key []byte) error {
 		return err
 	}
 	db := aq.GetDB()
-	extension := db.Child("hicli_account_token_version", accountTokenUpgrades, nil)
+	extension := db.Child(AccountTokenVersionTable, AccountTokenUpgrades, nil)
 	if err := extension.Upgrade(ctx); err != nil {
 		return fmt.Errorf("upgrade account token extension: %w", err)
 	}

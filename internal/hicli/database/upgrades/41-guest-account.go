@@ -9,7 +9,7 @@ import (
 	"go.mau.fi/util/dbutil"
 )
 
-var upgradeV41 = dbutil.WrapUpgrade(-1, 41, 10, "Add is_guest column to account", dbutil.TxnModeOn, func(ctx context.Context, db *dbutil.Database) error {
+var upgradeV41 = dbutil.WrapUpgrade(-1, 41, 41, "Add is_guest column to account", dbutil.TxnModeOn, func(ctx context.Context, db *dbutil.Database) error {
 	var exists bool
 	err := db.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM pragma_table_info('account') WHERE name='is_guest')").Scan(&exists)
 	if err != nil || exists {

@@ -10,17 +10,39 @@ import (
 
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix"
+	"maunium.net/go/mautrix/crypto/sql_store_upgrade"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/dbguard"
 	"crychic/internal/hicli/database"
+	"crychic/internal/hicli/database/upgrades"
 )
 
 // ErrCryptoStoreUnavailable means the crypto store is not initialized.
 var ErrCryptoStoreUnavailable = errors.New("encryption store unavailable")
 
+// DatabaseVersionChecks returns the schema version checks for matrix.db.
+func DatabaseVersionChecks() []dbguard.TableCheck {
+	return []dbguard.TableCheck{
+		{Table: "version", MaxSupported: len(upgrades.Table)},
+		{Table: sql_store_upgrade.VersionTableName, MaxSupported: len(sql_store_upgrade.Table)},
+		{Table: database.AccountTokenVersionTable, MaxSupported: len(database.AccountTokenUpgrades)},
+	}
+}
+
+// CheckDatabaseFile verifies that matrix.db at path is not newer than this build supports.
+func CheckDatabaseFile(ctx context.Context, path string) error {
+	return dbguard.CheckFile(ctx, path, DatabaseVersionChecks()...)
+}
+
 // UpgradeDatabases upgrades both the client event database and crypto database.
 func (h *HiClient) UpgradeDatabases(ctx context.Context) error {
+	if h.DB != nil && h.DB.RawDB != nil {
+		if err := dbguard.CheckDB(ctx, h.DB.RawDB, "matrix.db", DatabaseVersionChecks()...); err != nil {
+			return err
+		}
+	}
 	if h.DB != nil {
 		if err := h.DB.Upgrade(ctx); err != nil {
 			return fmt.Errorf("upgrade client db: %w", err)

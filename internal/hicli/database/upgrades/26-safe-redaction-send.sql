@@ -1,4 +1,4 @@
--- v26 (compatible with v10+): Ignore redactions that are soft failed or not yet sent
+-- v26 (compatible with v26+): Ignore redactions that are soft failed or not yet sent
 DROP TRIGGER event_update_redacted_by;
 
 CREATE TRIGGER event_update_redacted_by

@@ -16,7 +16,7 @@ import (
 	"go.mau.fi/util/dbutil"
 )
 
-var upgradeV27 = dbutil.WrapUpgrade(-1, 27, 10, "Mark OTKs as needing repair", dbutil.TxnModeOn, func(ctx context.Context, db *dbutil.Database) error {
+var upgradeV27 = dbutil.WrapUpgrade(-1, 27, 27, "Mark OTKs as needing repair", dbutil.TxnModeOn, func(ctx context.Context, db *dbutil.Database) error {
 	exists, err := db.TableExists(ctx, "crypto_account")
 	if err != nil || !exists {
 		return err

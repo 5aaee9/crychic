@@ -4,16 +4,17 @@
 package config
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
-	"sync"
+
+	"crychic/internal/dbguard"
 )
 
 const (
@@ -21,8 +22,6 @@ const (
 	accountsDirName        = "accounts"
 	accountRegistryVersion = 1
 )
-
-var saveAccountsMu sync.Mutex
 
 type AccountEntry struct {
 	IsGuest       bool   `json:"is_guest,omitempty"`
@@ -117,11 +116,12 @@ func (r *AccountRegistry) Normalize() {
 	}
 }
 
-func LoadAccountRegistry(configDir string) (AccountRegistry, bool, error) {
+func readLegacyAccountRegistry(configDir string) (AccountRegistry, bool, error) {
 	if configDir == "" {
 		return AccountRegistry{Version: accountRegistryVersion}, false, nil
 	}
-	raw, err := os.ReadFile(filepath.Join(configDir, accountsFile))
+	path := filepath.Join(configDir, accountsFile)
+	raw, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return AccountRegistry{Version: accountRegistryVersion}, false, nil
 	}
@@ -132,34 +132,72 @@ func LoadAccountRegistry(configDir string) (AccountRegistry, bool, error) {
 	if err := json.Unmarshal(raw, &reg); err != nil {
 		return AccountRegistry{}, false, err
 	}
+	if reg.Version > accountRegistryVersion {
+		return AccountRegistry{}, false, &dbguard.DowngradeError{
+			Path:         path,
+			Table:        "accounts.json",
+			Stored:       reg.Version,
+			MaxSupported: accountRegistryVersion,
+		}
+	}
 	reg.Normalize()
 	return reg, true, nil
 }
 
-func SaveAccountRegistry(configDir string, reg AccountRegistry) error {
+func removeLegacyFile(path string, warn func(error)) {
+	if path == "" {
+		return
+	}
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) && warn != nil {
+		warn(err)
+	}
+}
+
+// RemoveLegacyPreferences deletes the legacy preferences.json in configDir
+// after its settings have been imported into settings.db.
+func RemoveLegacyPreferences(configDir string, warn func(error)) {
 	if configDir == "" {
-		return nil
+		return
 	}
-	reg.Normalize()
-	saveAccountsMu.Lock()
-	defer saveAccountsMu.Unlock()
-	if err := os.MkdirAll(configDir, 0o700); err != nil {
-		return err
+	removeLegacyFile(filepath.Join(configDir, prefsFile), warn)
+}
+
+// LoadAccountRegistry reads the account registry from db, importing a legacy
+// accounts.json from configDir once and removing it after the import commits.
+func LoadAccountRegistry(ctx context.Context, db *SettingsDB, configDir string, warn func(error)) (AccountRegistry, bool, error) {
+	if db == nil {
+		return AccountRegistry{}, false, errors.New("no settings database")
 	}
-	raw, err := json.Marshal(reg, jsontext.WithIndent("  "), json.Deterministic(true))
+	reg, found, err := db.AccountRegistry(ctx)
 	if err != nil {
-		return err
+		return AccountRegistry{}, false, err
 	}
-	target := filepath.Join(configDir, accountsFile)
-	tmp := target + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
-		return err
+	if found {
+		if configDir != "" {
+			removeLegacyFile(filepath.Join(configDir, accountsFile), warn)
+		}
+		return reg, true, nil
 	}
-	if err := os.Rename(tmp, target); err != nil {
-		_ = os.Remove(tmp)
-		return err
+	legacy, legacyFound, err := readLegacyAccountRegistry(configDir)
+	if err != nil {
+		return AccountRegistry{}, false, err
 	}
-	return nil
+	if !legacyFound {
+		return AccountRegistry{Version: accountRegistryVersion}, false, nil
+	}
+	if err := db.SaveAccountRegistry(ctx, legacy); err != nil {
+		return AccountRegistry{}, false, err
+	}
+	removeLegacyFile(filepath.Join(configDir, accountsFile), warn)
+	return legacy, true, nil
+}
+
+// SaveAccountRegistry persists reg to db.
+func SaveAccountRegistry(ctx context.Context, db *SettingsDB, reg AccountRegistry) error {
+	if db == nil {
+		return errors.New("no settings database")
+	}
+	return db.SaveAccountRegistry(ctx, reg)
 }
 
 func interruptedAccount(data string) (string, error) {
@@ -212,8 +250,8 @@ func moveAccountFiles(src, dst string, names []string) error {
 	return nil
 }
 
-func MigrateSingleAccount(dirs Dirs, warn func(error)) (AccountRegistry, bool, error) {
-	reg, found, err := LoadAccountRegistry(dirs.Config)
+func MigrateSingleAccount(ctx context.Context, db *SettingsDB, dirs Dirs, warn func(error)) (AccountRegistry, bool, error) {
+	reg, found, err := LoadAccountRegistry(ctx, db, dirs.Config, warn)
 	if err != nil || found || dirs.Data == "" {
 		return reg, false, err
 	}
@@ -254,7 +292,7 @@ func MigrateSingleAccount(dirs Dirs, warn func(error)) (AccountRegistry, bool, e
 	}
 	reg.ActiveAccountID = id
 	reg.Accounts = []AccountEntry{{ID: id, MigratePrefs: true}}
-	if err := SaveAccountRegistry(dirs.Config, reg); err != nil {
+	if err := SaveAccountRegistry(ctx, db, reg); err != nil {
 		return AccountRegistry{}, false, err
 	}
 	return reg, true, nil

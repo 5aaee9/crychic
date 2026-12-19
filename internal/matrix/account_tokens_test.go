@@ -58,7 +58,7 @@ func TestEncryptedAccountTokensMigrationRefreshRestart(t *testing.T) {
 	if err := raw.QueryRow("SELECT version, compat FROM version").Scan(&version, &compat); err != nil {
 		t.Fatal(err)
 	}
-	if version != before || compat != 10 {
+	if version != before || compat != before {
 		t.Fatalf("upstream version changed from %d to %d, compat %d", before, version, compat)
 	}
 	if err := raw.QueryRow("SELECT version FROM hicli_account_token_version").Scan(&version); err != nil || version != 1 {

@@ -1,4 +1,4 @@
--- v21 (compatible with v10+): Add full-text search table for event content
+-- v21 (compatible with v21+): Add full-text search table for event content
 CREATE VIRTUAL TABLE event_search USING fts5 (
 	"from",
 	body,

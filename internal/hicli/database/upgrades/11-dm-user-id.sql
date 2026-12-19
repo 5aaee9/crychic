@@ -1,4 +1,4 @@
--- v11 (compatible with v10+): Store direct chat user ID in database
+-- v11 (compatible with v11+): Store direct chat user ID in database
 ALTER TABLE room ADD COLUMN dm_user_id TEXT;
 WITH dm_user_ids AS (
 	SELECT room_id, value

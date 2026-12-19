@@ -1,4 +1,4 @@
--- v22 (compatible with v10+): Fix DM status of some rooms that are missing the flag
+-- v22 (compatible with v22+): Fix DM status of some rooms that are missing the flag
 WITH missing_dms AS (
     SELECT e.key AS user_id, r.value AS room_id, room.dm_user_id
     FROM account_data,

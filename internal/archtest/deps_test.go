@@ -18,6 +18,7 @@ const mod = "crychic/internal/"
 // forbidden lists, for each package, the packages it must never depend on,
 // directly or through another package.
 var forbidden = map[string][]string{
+	"dbguard":   {"config", "cache", "state", "hicli", "matrix", "ui"},
 	"backoff":   {"supervise", "connstate", "state", "hicli", "matrix", "ui"},
 	"supervise": {"connstate", "state", "hicli", "matrix", "ui"},
 	"netfault":  {"hicli", "matrix", "ui"},

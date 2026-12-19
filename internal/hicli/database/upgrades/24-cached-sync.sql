@@ -1,4 +1,4 @@
--- v24 (compatible with v10+): Add columns needed for caching room list on the frontend
+-- v24 (compatible with v24+): Add columns needed for caching room list on the frontend
 -- transaction: sqlite-fkey-off
 CREATE TABLE new_room (
 	room_id              TEXT    NOT NULL PRIMARY KEY,

@@ -1,4 +1,4 @@
--- v19 (compatible with v10+): Fix various event triggers
+-- v19 (compatible with v19+): Fix various event triggers
 DROP TRIGGER event_update_last_edit_when_redacted;
 DROP TRIGGER event_insert_update_last_edit;
 DROP TRIGGER event_insert_fill_reactions;

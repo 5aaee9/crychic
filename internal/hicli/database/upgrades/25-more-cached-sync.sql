@@ -1,4 +1,4 @@
--- v25 (compatible with v10+): Add more columns needed for caching room list on the frontend
+-- v25 (compatible with v25+): Add more columns needed for caching room list on the frontend
 -- transaction: sqlite-fkey-off
 DROP TRIGGER invited_room_delete_on_room_insert;
 

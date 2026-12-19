@@ -19,6 +19,9 @@ import (
 	"time"
 
 	"github.com/liustack/sqlite"
+	"go.mau.fi/util/dbutil"
+
+	"crychic/internal/dbguard"
 )
 
 const (
@@ -55,11 +58,23 @@ type Stats struct {
 	MediaBytes int64
 }
 
+var cacheUpgrades = dbutil.BuildUpgradeTable().
+	With(dbutil.WrapUpgrade(0, 1, 1, "Create cache tables", dbutil.TxnModeOn, upgradeCacheV1)).
+	Finish()
+
+// CheckFile verifies that the cache database at path is not newer than this build supports.
+func CheckFile(ctx context.Context, path string) error {
+	return dbguard.CheckFile(ctx, path, dbguard.TableCheck{Table: "version", MaxSupported: len(cacheUpgrades)})
+}
+
 // Open initializes or opens the media cache database at path, holding
 // at most maxBytes of media, or any amount when maxBytes is 0. Media files
 // live in the "media" directory beside it.
 func Open(path string, maxBytes int64) (*Store, error) {
-	dsn := fmt.Sprintf("file:%s?_pragma=synchronous(NORMAL)&_pragma=temp_store(MEMORY)&_pragma=journal_size_limit(67108864)", path)
+	if err := CheckFile(context.Background(), path); err != nil {
+		return nil, err
+	}
+	dsn := dbguard.FileURI(path, "_pragma=synchronous(NORMAL)&_pragma=temp_store(MEMORY)&_pragma=journal_size_limit(67108864)")
 	db, err := sqlite.Open(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open cache db: %w", err)
@@ -71,7 +86,7 @@ func Open(path string, maxBytes int64) (*Store, error) {
 	}
 	s.maxBytes.Store(maxBytes)
 	s.maxAge.Store(int64(defaultMaxMediaAge))
-	if err := s.migrate(context.Background()); err != nil {
+	if err := s.migrate(context.Background(), path); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -123,7 +138,7 @@ func (s *Store) Fits(size int64) bool {
 	return limit == 0 || size <= limit
 }
 
-func (s *Store) migrate(ctx context.Context) error {
+func upgradeCacheV1(ctx context.Context, db *dbutil.Database) error {
 	const schema = `
 		CREATE TABLE IF NOT EXISTS media_cache (
 			key         TEXT PRIMARY KEY,
@@ -152,8 +167,23 @@ func (s *Store) migrate(ctx context.Context) error {
 		CREATE INDEX IF NOT EXISTS idx_translation_cache_accessed ON translation_cache(accessed_at);
 		CREATE INDEX IF NOT EXISTS idx_translation_cache_expires ON translation_cache(expires_at);
 	`
-	_, err := s.db.ExecContext(ctx, schema)
+	_, err := db.Exec(ctx, schema)
 	return err
+}
+
+func (s *Store) migrate(ctx context.Context, path string) error {
+	if err := dbguard.CheckDB(ctx, s.db, path, dbguard.TableCheck{Table: "version", MaxSupported: len(cacheUpgrades)}); err != nil {
+		return err
+	}
+	raw, err := dbutil.NewWithDB(s.db, "sqlite3")
+	if err != nil {
+		return fmt.Errorf("wrap cache db: %w", err)
+	}
+	raw.UpgradeTable = cacheUpgrades
+	if err := raw.Upgrade(ctx); err != nil {
+		return fmt.Errorf("upgrade cache db: %w", err)
+	}
+	return nil
 }
 
 // Close waits for background maintenance tasks and closes the underlying cache database.

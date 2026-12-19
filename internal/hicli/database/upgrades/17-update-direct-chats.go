@@ -20,7 +20,7 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
-var upgradeV17 = dbutil.WrapUpgrade(-1, 17, 10, "Use m.direct for direct chats", dbutil.TxnModeOn, func(ctx context.Context, db *dbutil.Database) error {
+var upgradeV17 = dbutil.WrapUpgrade(-1, 17, 17, "Use m.direct for direct chats", dbutil.TxnModeOn, func(ctx context.Context, db *dbutil.Database) error {
 	_, err := db.Exec(ctx, "UPDATE room SET dm_user_id = NULL")
 	if err != nil {
 		return err

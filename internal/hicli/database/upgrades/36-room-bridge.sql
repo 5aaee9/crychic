@@ -1,4 +1,4 @@
--- v36 (compatible with v10+): Store room bridge info
+-- v36 (compatible with v36+): Store room bridge info
 ALTER TABLE room ADD COLUMN bridge TEXT;
 UPDATE room SET bridge = (
 	SELECT event.content

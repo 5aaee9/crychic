@@ -1,4 +1,4 @@
--- v9 (compatible with v5+): Add table for invited rooms
+-- v9 (compatible with v9+): Add table for invited rooms
 CREATE TABLE invited_room (
 	room_id      TEXT    NOT NULL PRIMARY KEY,
 	received_at  INTEGER NOT NULL,

@@ -15,6 +15,8 @@ import (
 
 	"github.com/liustack/sqlite"
 	"go.mau.fi/util/dbutil"
+
+	"crychic/internal/dbguard"
 )
 
 // settingsDBFile is the settings database in the data directory.
@@ -42,8 +44,30 @@ var settingsUpgradeV1 = dbutil.WrapUpgrade(0, 1, 1, "Create settings tables", db
 
 var settingsUpgrades = dbutil.BuildUpgradeTable().
 	With(settingsUpgradeV1).
-	With(dbutil.WrapUpgrade(1, 2, 1, "Store map settings per entry", dbutil.TxnModeOn, upgradeSettingsV2)).
+	With(dbutil.WrapUpgrade(1, 2, 2, "Store map settings per entry", dbutil.TxnModeOn, upgradeSettingsV2)).
+	With(dbutil.WrapUpgrade(2, 3, 3, "Store account registry in settings database", dbutil.TxnModeOn, upgradeSettingsV3)).
 	Finish()
+
+func upgradeSettingsV3(ctx context.Context, db *dbutil.Database) error {
+	_, err := db.Exec(ctx, `
+		CREATE TABLE account_registry_meta (
+			id                INTEGER PRIMARY KEY CHECK (id = 1),
+			active_account_id TEXT NOT NULL DEFAULT '',
+			initialized       INTEGER NOT NULL DEFAULT 0
+		);
+		CREATE TABLE account_registry (
+			id             TEXT PRIMARY KEY,
+			position       INTEGER NOT NULL,
+			is_guest       INTEGER NOT NULL DEFAULT 0,
+			user_id        TEXT NOT NULL DEFAULT '',
+			homeserver_url TEXT NOT NULL DEFAULT '',
+			display_name   TEXT NOT NULL DEFAULT '',
+			avatar_mxc     TEXT NOT NULL DEFAULT '',
+			migrate_prefs  INTEGER NOT NULL DEFAULT 0
+		);
+	`)
+	return err
+}
 
 func upgradeSettingsV2(ctx context.Context, db *dbutil.Database) error {
 	if _, err := db.Exec(ctx, `
@@ -102,15 +126,32 @@ type SettingsDB struct {
 	db *dbutil.Database
 }
 
+// CheckSettingsDBFile verifies that settings.db in dir is not newer than this build supports.
+func CheckSettingsDBFile(ctx context.Context, dir string) error {
+	if dir == "" {
+		return nil
+	}
+	return dbguard.CheckFile(ctx, filepath.Join(dir, settingsDBFile), dbguard.TableCheck{Table: "version", MaxSupported: len(settingsUpgrades)})
+}
+
 // OpenSettingsDB opens or creates settings.db in dir.
 func OpenSettingsDB(dir string) (*SettingsDB, error) {
 	if dir == "" {
 		return nil, errors.New("the system gives the app no directory for its files")
 	}
-	dsn := fmt.Sprintf("file:%s?_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)&_pragma=journal_mode(WAL)", filepath.Join(dir, settingsDBFile))
+	ctx := context.Background()
+	path := filepath.Join(dir, settingsDBFile)
+	if err := dbguard.CheckFile(ctx, path, dbguard.TableCheck{Table: "version", MaxSupported: len(settingsUpgrades)}); err != nil {
+		return nil, err
+	}
+	dsn := dbguard.FileURI(path, "_pragma=busy_timeout(5000)&_pragma=synchronous(NORMAL)&_pragma=journal_mode(WAL)")
 	raw, err := sqlite.Open(dsn)
 	if err != nil {
 		return nil, fmt.Errorf("open settings db: %w", err)
+	}
+	if err := dbguard.CheckDB(ctx, raw, path, dbguard.TableCheck{Table: "version", MaxSupported: len(settingsUpgrades)}); err != nil {
+		_ = raw.Close()
+		return nil, err
 	}
 	db, err := dbutil.NewWithDB(raw, "sqlite3")
 	if err != nil {
@@ -118,7 +159,7 @@ func OpenSettingsDB(dir string) (*SettingsDB, error) {
 		return nil, fmt.Errorf("open settings db: %w", err)
 	}
 	db.UpgradeTable = settingsUpgrades
-	if err := db.Upgrade(context.Background()); err != nil {
+	if err := db.Upgrade(ctx); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("upgrade settings db: %w", err)
 	}
@@ -308,4 +349,84 @@ func (d *SettingsDB) DeleteOtherAccounts(ctx context.Context, keep []string) err
 		errs = append(errs, d.DeleteScope(ctx, scope))
 	}
 	return errors.Join(errs...)
+}
+
+// AccountRegistry reads the stored account registry from settings.db.
+// found is false until a registry has been saved or imported.
+func (d *SettingsDB) AccountRegistry(ctx context.Context) (reg AccountRegistry, found bool, err error) {
+	if d == nil {
+		return AccountRegistry{Version: accountRegistryVersion}, false, nil
+	}
+	var active string
+	var initialized int
+	err = d.db.QueryRow(ctx, `SELECT active_account_id, initialized FROM account_registry_meta WHERE id = 1`).Scan(&active, &initialized)
+	if errors.Is(err, sql.ErrNoRows) {
+		return AccountRegistry{Version: accountRegistryVersion}, false, nil
+	}
+	if err != nil {
+		return AccountRegistry{}, false, err
+	}
+	if initialized == 0 {
+		return AccountRegistry{Version: accountRegistryVersion}, false, nil
+	}
+	rows, err := d.db.Query(ctx, `
+		SELECT id, is_guest, user_id, homeserver_url, display_name, avatar_mxc, migrate_prefs
+		FROM account_registry ORDER BY position ASC
+	`)
+	if err != nil {
+		return AccountRegistry{}, false, err
+	}
+	defer rows.Close()
+	reg = AccountRegistry{Version: accountRegistryVersion, ActiveAccountID: active}
+	for rows.Next() {
+		var e AccountEntry
+		var isGuest, migratePrefs int
+		if err := rows.Scan(&e.ID, &isGuest, &e.UserID, &e.HomeserverURL, &e.DisplayName, &e.AvatarMXC, &migratePrefs); err != nil {
+			return AccountRegistry{}, false, err
+		}
+		e.IsGuest = isGuest != 0
+		e.MigratePrefs = migratePrefs != 0
+		reg.Accounts = append(reg.Accounts, e)
+	}
+	if err := rows.Err(); err != nil {
+		return AccountRegistry{}, false, err
+	}
+	reg.Normalize()
+	return reg, true, nil
+}
+
+// SaveAccountRegistry replaces the stored account registry in settings.db.
+func (d *SettingsDB) SaveAccountRegistry(ctx context.Context, reg AccountRegistry) error {
+	if d == nil {
+		return nil
+	}
+	reg.Normalize()
+	return d.db.DoTxn(ctx, nil, func(ctx context.Context) error {
+		if _, err := d.db.Exec(ctx, `
+			INSERT INTO account_registry_meta (id, active_account_id, initialized) VALUES (1, $1, 1)
+			ON CONFLICT (id) DO UPDATE SET active_account_id = excluded.active_account_id, initialized = 1
+		`, reg.ActiveAccountID); err != nil {
+			return err
+		}
+		if _, err := d.db.Exec(ctx, `DELETE FROM account_registry`); err != nil {
+			return err
+		}
+		for i, e := range reg.Accounts {
+			isGuest := 0
+			if e.IsGuest {
+				isGuest = 1
+			}
+			migratePrefs := 0
+			if e.MigratePrefs {
+				migratePrefs = 1
+			}
+			if _, err := d.db.Exec(ctx, `
+				INSERT INTO account_registry (id, position, is_guest, user_id, homeserver_url, display_name, avatar_mxc, migrate_prefs)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+			`, e.ID, i, isGuest, e.UserID, e.HomeserverURL, e.DisplayName, e.AvatarMXC, migratePrefs); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

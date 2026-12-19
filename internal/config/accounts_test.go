@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"crychic/internal/dbguard"
 )
 
 func TestAccountID(t *testing.T) {
@@ -59,12 +61,13 @@ func TestAccountDirs(t *testing.T) {
 
 func TestAccountRegistry(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "config")
+	db := openTestDB(t, t.TempDir())
 	a := AccountEntry{IsGuest: true, ID: "a", UserID: "@a:test", DisplayName: "Alice", HomeserverURL: "https://test", AvatarMXC: "mxc://test/a"}
 	reg := AccountRegistry{Version: 9, ActiveAccountID: "gone", Accounts: []AccountEntry{{ID: ".."}, a, {ID: "a"}, {ID: "b"}}}
-	if err := SaveAccountRegistry(dir, reg); err != nil {
+	if err := SaveAccountRegistry(t.Context(), db, reg); err != nil {
 		t.Fatal(err)
 	}
-	got, found, err := LoadAccountRegistry(dir)
+	got, found, err := LoadAccountRegistry(t.Context(), db, dir, nil)
 	want := AccountRegistry{Version: 1, ActiveAccountID: "a", Accounts: []AccountEntry{a, {ID: "b"}}}
 	if err != nil || !found || !reflect.DeepEqual(got, want) {
 		t.Fatalf("loaded %+v, %v, %v", got, found, err)
@@ -92,10 +95,43 @@ func TestAccountRegistry(t *testing.T) {
 	}
 }
 
+func TestLoadAccountRegistryImportsAndDeletesLegacyJSON(t *testing.T) {
+	ctx := t.Context()
+	dir := t.TempDir()
+	db := openTestDB(t, t.TempDir())
+	writeTree(t, dir, map[string]string{"accounts.json": `{"version":1,"active_account_id":"b","accounts":[{"id":"a","user_id":"@a:test"},{"id":"b","user_id":"@b:test","is_guest":true}]}`})
+	got, found, err := LoadAccountRegistry(ctx, db, dir, func(err error) { t.Error(err) })
+	if err != nil || !found || got.ActiveAccountID != "b" || len(got.Accounts) != 2 || !got.Accounts[1].IsGuest {
+		t.Fatalf("imported = %+v, found=%v, err=%v", got, found, err)
+	}
+	if exists(filepath.Join(dir, "accounts.json")) {
+		t.Fatal("legacy accounts.json was not deleted after import")
+	}
+	// Subsequent reads come from settings.db even without accounts.json.
+	again, found, err := LoadAccountRegistry(ctx, db, dir, nil)
+	if err != nil || !found || !reflect.DeepEqual(again, got) {
+		t.Fatalf("reload = %+v, found=%v, err=%v", again, found, err)
+	}
+}
+
+func TestLoadAccountRegistryRejectsNewerLegacyVersion(t *testing.T) {
+	dir := t.TempDir()
+	db := openTestDB(t, t.TempDir())
+	writeTree(t, dir, map[string]string{"accounts.json": `{"version":2,"accounts":[{"id":"a"}]}`})
+	_, _, err := LoadAccountRegistry(t.Context(), db, dir, nil)
+	if !errors.Is(err, dbguard.ErrDatabaseDowngrade) {
+		t.Fatalf("err = %v, want ErrDatabaseDowngrade", err)
+	}
+	if !exists(filepath.Join(dir, "accounts.json")) {
+		t.Fatal("rejected accounts.json must not be deleted")
+	}
+}
+
 func TestMigrateSingleAccountEmpty(t *testing.T) {
 	d := accountFixture(t)
+	db := openTestDB(t, d.Data)
 	writeTree(t, d.Cache, map[string]string{"cache.db": "cache"})
-	r, moved, err := MigrateSingleAccount(d, nil)
+	r, moved, err := MigrateSingleAccount(t.Context(), db, d, nil)
 	if err != nil || moved || r.Version != 1 || exists(filepath.Join(d.Config, "accounts.json")) {
 		t.Fatalf("empty migration: %+v, %v, %v", r, moved, err)
 	}
@@ -118,7 +154,8 @@ func TestMigrateSingleAccount(t *testing.T) {
 			writeTree(t, root, map[string]string{name: name})
 		}
 	}
-	r, moved, err := MigrateSingleAccount(d, func(err error) { t.Error(err) })
+	db := openTestDB(t, d.Data)
+	r, moved, err := MigrateSingleAccount(t.Context(), db, d, func(err error) { t.Error(err) })
 	if err != nil || !moved || len(r.Accounts) != 1 || r.ActiveAccountID != r.Accounts[0].ID || !r.Accounts[0].MigratePrefs {
 		t.Fatalf("migration: %+v, %v, %v", r, moved, err)
 	}
@@ -135,7 +172,7 @@ func TestMigrateSingleAccount(t *testing.T) {
 		}
 	}
 	writeTree(t, d.Data, map[string]string{"matrix.db": "later"})
-	again, moved, err := MigrateSingleAccount(d, nil)
+	again, moved, err := MigrateSingleAccount(t.Context(), db, d, nil)
 	if err != nil || moved || !reflect.DeepEqual(again, r) || readFile(t, filepath.Join(d.Data, "matrix.db")) != "later" {
 		t.Fatalf("second migration: %+v, %v, %v", again, moved, err)
 	}
@@ -148,7 +185,8 @@ func TestMigrateSingleAccountResume(t *testing.T) {
 		if partial {
 			writeTree(t, d.Data, map[string]string{"pickle.key": "key"})
 		}
-		r, moved, err := MigrateSingleAccount(d, nil)
+		db := openTestDB(t, d.Data)
+		r, moved, err := MigrateSingleAccount(t.Context(), db, d, nil)
 		if err != nil || !moved || r.ActiveAccountID != "abc" {
 			t.Fatalf("resume: %+v, %v, %v", r, moved, err)
 		}
@@ -167,7 +205,8 @@ func TestMigrateSingleAccountConflict(t *testing.T) {
 			root = d.Config
 		}
 		writeTree(t, root, map[string]string{conflict: "conflict"})
-		_, moved, err := MigrateSingleAccount(d, nil)
+		db := openTestDB(t, d.Data)
+		_, moved, err := MigrateSingleAccount(t.Context(), db, d, nil)
 		if err == nil || moved || readFile(t, filepath.Join(root, conflict)) != "conflict" || readFile(t, filepath.Join(d.Data, "accounts/abc/matrix.db")) != "existing" || !exists(filepath.Join(d.Data, "pickle.key")) {
 			t.Errorf("did not protect %s: %v", conflict, err)
 		}
@@ -178,8 +217,9 @@ func TestMigrateSingleAccountCacheConflict(t *testing.T) {
 	d := accountFixture(t)
 	writeTree(t, d.Data, map[string]string{"matrix.db": "db", "accounts/abc/pickle.key": "key"})
 	writeTree(t, d.Cache, map[string]string{"cache.db": "old", "accounts/abc/cache.db": "new", "media/file": "image"})
+	db := openTestDB(t, d.Data)
 	var warnings []error
-	_, moved, err := MigrateSingleAccount(d, func(err error) { warnings = append(warnings, err) })
+	_, moved, err := MigrateSingleAccount(t.Context(), db, d, func(err error) { warnings = append(warnings, err) })
 	if err != nil || !moved || len(warnings) != 1 || !errors.Is(warnings[0], errBothCopies) {
 		t.Fatalf("cache conflict: %v, %v, %v", moved, err, warnings)
 	}

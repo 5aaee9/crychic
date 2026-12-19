@@ -9,7 +9,7 @@ import (
 	"go.mau.fi/util/dbutil"
 )
 
-var upgradeV40 = dbutil.WrapUpgrade(-1, 40, 10, "Back off between failed key backup fetches and key requests", dbutil.TxnModeOn, func(ctx context.Context, db *dbutil.Database) error {
+var upgradeV40 = dbutil.WrapUpgrade(-1, 40, 40, "Back off between failed key backup fetches and key requests", dbutil.TxnModeOn, func(ctx context.Context, db *dbutil.Database) error {
 	for _, column := range []string{"attempts", "next_attempt_at"} {
 		var exists bool
 		err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pragma_table_info('session_request') WHERE name=$1)`, column).Scan(&exists)

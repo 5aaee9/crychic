@@ -13,9 +13,12 @@ import (
 	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix/id"
 
+	"github.com/liustack/sqlite"
+
 	"crychic/internal/config"
 	"crychic/internal/config/configtest"
 	"crychic/internal/connstate"
+	"crychic/internal/dbguard"
 	"crychic/internal/hicli/database"
 	"crychic/internal/state"
 )
@@ -62,13 +65,14 @@ func loadedAccounts(t *testing.T) (*AccountManager, *testSecrets) {
 		seedStoredAccount(t, dirs, id.UserID("@"+key+":example.org"), keys)
 		reg.Accounts = append(reg.Accounts, config.AccountEntry{ID: key})
 	}
-	if err := config.SaveAccountRegistry(d.Config, reg); err != nil {
-		t.Fatal(err)
-	}
 	p := config.DefaultPreferences()
 	p.MemoryCacheMB = 64
 	p.MemoryCacheItems = 1024
-	m := NewAccountManager(d, configtest.PrefsStore(t, d.Data, p), zerolog.Nop(), keys)
+	prefs := configtest.PrefsStore(t, d.Data, p)
+	if err := config.SaveAccountRegistry(t.Context(), prefs.DB(), reg); err != nil {
+		t.Fatal(err)
+	}
+	m := NewAccountManager(d, prefs, zerolog.Nop(), keys)
 	t.Cleanup(m.FlushAndStop)
 	if err := m.LoadLocal(t.Context()); err != nil {
 		t.Fatal(err)
@@ -81,7 +85,7 @@ func loadedAccounts(t *testing.T) (*AccountManager, *testSecrets) {
 
 func savedAccounts(t *testing.T, m *AccountManager) config.AccountRegistry {
 	t.Helper()
-	reg, found, err := config.LoadAccountRegistry(m.baseDirs.Config)
+	reg, found, err := config.LoadAccountRegistry(t.Context(), m.globalPrefs.DB(), m.baseDirs.Config, nil)
 	if err != nil || !found {
 		t.Fatalf("registry found=%v: %v", found, err)
 	}
@@ -123,6 +127,9 @@ func TestAccountManagerMigratesSingleAccountAndLoadsLocal(t *testing.T) {
 	if savedAccounts(t, m).Accounts[0].MigratePrefs {
 		t.Fatal("migrate_prefs was not cleared")
 	}
+	if _, err := os.Stat(filepath.Join(d.Config, "preferences.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("legacy device preferences.json was not deleted: %v", err)
+	}
 }
 
 func TestAccountManagerResumesPendingPrefsMigration(t *testing.T) {
@@ -134,19 +141,20 @@ func TestAccountManagerResumesPendingPrefsMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Simulate a crash after MigrateSingleAccount wrote accounts.json and before
+	// Simulate a crash after MigrateSingleAccount saved the registry and before
 	// openSession imported the account fields from legacy device preferences.json.
 	seedStoredAccount(t, accDirs, "@alice:example.org", keys)
-	if err := config.SaveAccountRegistry(d.Config, config.AccountRegistry{
+	p := config.DefaultPreferences()
+	p.PrivateReadReceipts = true
+	configtest.WriteLegacyPreferences(t, d.Config, p)
+	prefs := configtest.OpenPrefsStore(t, d)
+	if err := config.SaveAccountRegistry(t.Context(), prefs.DB(), config.AccountRegistry{
 		ActiveAccountID: accID,
 		Accounts:        []config.AccountEntry{{ID: accID, MigratePrefs: true}},
 	}); err != nil {
 		t.Fatal(err)
 	}
-	p := config.DefaultPreferences()
-	p.PrivateReadReceipts = true
-	configtest.WriteLegacyPreferences(t, d.Config, p)
-	m := NewAccountManager(d, configtest.OpenPrefsStore(t, d), zerolog.Nop(), keys)
+	m := NewAccountManager(d, prefs, zerolog.Nop(), keys)
 	defer m.FlushAndStop()
 	if err := m.LoadLocal(t.Context()); err != nil {
 		t.Fatal(err)
@@ -157,6 +165,77 @@ func TestAccountManagerResumesPendingPrefsMigration(t *testing.T) {
 	}
 	if savedAccounts(t, m).Accounts[0].MigratePrefs {
 		t.Fatal("migrate_prefs was not cleared after retry")
+	}
+	if _, err := os.Stat(filepath.Join(d.Config, "preferences.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("legacy device preferences.json was not deleted after retry: %v", err)
+	}
+}
+
+func TestAccountManagerPreflightBlocksBeforeUpgradingAnyAccount(t *testing.T) {
+	t.Parallel()
+	d := accountTestDirs(t)
+	keys := &testSecrets{}
+	dirsA, err := config.AccountDirs(d, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dirsB, err := config.AccountDirs(d, "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Account A has a valid v42 database; account B has a future matrix.db.
+	seedStoredAccount(t, dirsA, "@a:example.org", keys)
+	// Downgrade account A's version row to 42 to verify preflight stops before upgrading A to 43.
+	dbA, err := sqlite.Open("file:" + filepath.ToSlash(filepath.Join(dirsA.Data, "matrix.db")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dbA.ExecContext(t.Context(), "UPDATE version SET version = 42, compat = 10"); err != nil {
+		_ = dbA.Close()
+		t.Fatal(err)
+	}
+	if err := dbA.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := config.EnsureDirs(dirsB); err != nil {
+		t.Fatal(err)
+	}
+	dbB, err := sqlite.Open("file:" + filepath.ToSlash(filepath.Join(dirsB.Data, "matrix.db")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dbB.ExecContext(t.Context(), "CREATE TABLE version (version INTEGER, compat INTEGER); INSERT INTO version VALUES (999, 10);"); err != nil {
+		_ = dbB.Close()
+		t.Fatal(err)
+	}
+	if err := dbB.Close(); err != nil {
+		t.Fatal(err)
+	}
+	prefs := configtest.PrefsStore(t, d.Data, config.DefaultPreferences())
+	if err := config.SaveAccountRegistry(t.Context(), prefs.DB(), config.AccountRegistry{
+		ActiveAccountID: "a",
+		Accounts:        []config.AccountEntry{{ID: "a"}, {ID: "b"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	m := NewAccountManager(d, prefs, zerolog.Nop(), keys)
+	defer m.FlushAndStop()
+	err = m.LoadLocal(t.Context())
+	if !errors.Is(err, dbguard.ErrDatabaseDowngrade) {
+		t.Fatalf("LoadLocal = %v, want ErrDatabaseDowngrade", err)
+	}
+	// Verify account A was not upgraded while account B was rejected.
+	checkA, err := sqlite.Open("file:" + filepath.ToSlash(filepath.Join(dirsA.Data, "matrix.db")) + "?mode=ro")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = checkA.Close() }()
+	var verA int
+	if err := checkA.QueryRowContext(t.Context(), "SELECT version FROM version").Scan(&verA); err != nil {
+		t.Fatal(err)
+	}
+	if verA != 42 {
+		t.Fatalf("account A was upgraded to v%d despite account B failing preflight", verA)
 	}
 }
 

@@ -1,4 +1,4 @@
--- v6 (compatible with v5+): Add hack for reaction aggregation
+-- v6 (compatible with v6+): Add hack for reaction aggregation
 DROP TRIGGER event_insert_fill_reactions;
 DROP TRIGGER event_redact_fill_reactions;
 

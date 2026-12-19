@@ -1,4 +1,4 @@
--- v39 (compatible with v10+): Pending room history and accepted invitations
+-- v39 (compatible with v39+): Pending room history and accepted invitations
 CREATE TABLE IF NOT EXISTS pending_room_key_bundle (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     room_id TEXT NOT NULL,

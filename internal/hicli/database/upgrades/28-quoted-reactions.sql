@@ -1,4 +1,4 @@
--- v28 (compatible with v10+): Allow reaction keys that contain double quotes
+-- v28 (compatible with v28+): Allow reaction keys that contain double quotes
 DROP TRIGGER event_insert_fill_reactions;
 DROP TRIGGER event_redact_fill_reactions;
 

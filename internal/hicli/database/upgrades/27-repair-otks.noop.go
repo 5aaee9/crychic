@@ -14,6 +14,6 @@ import (
 	"go.mau.fi/util/dbutil"
 )
 
-var upgradeV27 = dbutil.WrapUpgrade(-1, 27, 10, "Don't mark OTKs as needing repair", dbutil.TxnModeOn, func(ctx context.Context, db *dbutil.Database) error {
+var upgradeV27 = dbutil.WrapUpgrade(-1, 27, 27, "Don't mark OTKs as needing repair", dbutil.TxnModeOn, func(ctx context.Context, db *dbutil.Database) error {
 	return nil
 })

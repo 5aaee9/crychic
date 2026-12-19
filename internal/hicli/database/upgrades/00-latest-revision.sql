@@ -1,4 +1,4 @@
--- v0 -> v38 (compatible with v10+): Latest revision
+-- v0 -> v38 (compatible with v38+): Latest revision
 CREATE TABLE account (
 	is_guest INTEGER NOT NULL DEFAULT 0,
 	user_id        TEXT    NOT NULL PRIMARY KEY,

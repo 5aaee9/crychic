@@ -15,6 +15,8 @@ import (
 
 	"github.com/liustack/sqlite"
 	"go.mau.fi/util/dbutil"
+
+	"crychic/internal/dbguard"
 )
 
 func openTestDB(t *testing.T, dir string) *SettingsDB {
@@ -76,9 +78,6 @@ func TestOpenPrefsStoreMovesPreferencesJSONOnce(t *testing.T) {
 	rows, _ := db.Rows(ctx, GlobalScope)
 	if len(rows) != 3 {
 		t.Fatalf("rows = %v, want language, text scale and accent", rows)
-	}
-	if _, err := os.Stat(filepath.Join(configDir, prefsFile)); err != nil {
-		t.Fatalf("the old file stays for older versions: %v", err)
 	}
 	legacy.Language = "fr"
 	if err := writeLegacyPrefs(configDir, legacy); err != nil {
@@ -358,5 +357,28 @@ func TestEntrySettingsPersistenceAndSubscriptions(t *testing.T) {
 	reloaded.Flush()
 	if entries, _ := db.Entries(ctx, GlobalScope); len(entries[SettingCallPeers]) != 0 {
 		t.Fatalf("default peer stayed stored: %v", entries)
+	}
+}
+
+func TestSettingsUpgradesStrictCompat(t *testing.T) {
+	dbguard.AssertStrictCompat(t, settingsUpgrades)
+}
+
+func TestOpenSettingsDBRejectsNewerVersion(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, settingsDBFile)
+	raw, err := sqlite.Open("file:" + filepath.ToSlash(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.ExecContext(t.Context(), "CREATE TABLE version (version INTEGER, compat INTEGER); INSERT INTO version VALUES (99, 1);"); err != nil {
+		_ = raw.Close()
+		t.Fatal(err)
+	}
+	if err := raw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := OpenSettingsDB(dir); !errors.Is(err, dbguard.ErrDatabaseDowngrade) {
+		t.Fatalf("OpenSettingsDB future = %v, want ErrDatabaseDowngrade", err)
 	}
 }

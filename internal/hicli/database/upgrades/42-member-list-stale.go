@@ -9,7 +9,7 @@ import (
 	"go.mau.fi/util/dbutil"
 )
 
-var upgradeV42 = dbutil.WrapUpgrade(-1, 42, 10, "Refetch member lists of encrypted rooms after a sync gap", dbutil.TxnModeOn, func(ctx context.Context, db *dbutil.Database) error {
+var upgradeV42 = dbutil.WrapUpgrade(-1, 42, 42, "Refetch member lists of encrypted rooms after a sync gap", dbutil.TxnModeOn, func(ctx context.Context, db *dbutil.Database) error {
 	var exists bool
 	err := db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM pragma_table_info('room') WHERE name='member_list_stale')`).Scan(&exists)
 	if err != nil || exists {

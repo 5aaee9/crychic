@@ -155,7 +155,7 @@ func TestGuestUpgrade(t *testing.T) {
 			}
 			check := func(guest bool, user string) {
 				t.Helper()
-				reg, _, err := config.LoadAccountRegistry(d.Config)
+				reg, _, err := config.LoadAccountRegistry(ctx, m.globalPrefs.DB(), d.Config, nil)
 				if err != nil || len(reg.Accounts) != 1 || reg.Accounts[0].UserID != user || reg.Accounts[0].IsGuest != guest || m.Summaries()[0].IsGuest != guest {
 					t.Fatalf("registry %+v %v", reg, err)
 				}

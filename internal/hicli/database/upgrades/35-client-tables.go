@@ -9,7 +9,7 @@ import (
 	"go.mau.fi/util/dbutil"
 )
 
-var upgradeV35 = dbutil.WrapUpgrade(-1, 35, 10, "Migrate Crychic client tables", dbutil.TxnModeOn, func(ctx context.Context, db *dbutil.Database) error {
+var upgradeV35 = dbutil.WrapUpgrade(-1, 35, 35, "Migrate Crychic client tables", dbutil.TxnModeOn, func(ctx context.Context, db *dbutil.Database) error {
 	var resetCache bool
 	if err := db.QueryRow(ctx, `
 SELECT EXISTS (SELECT 1 FROM pragma_table_list WHERE name='crychic_url_previews' AND NOT strict)

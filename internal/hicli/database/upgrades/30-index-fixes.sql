@@ -1,4 +1,4 @@
--- v30 (compatible with v10+): Improve various indexes
+-- v30 (compatible with v30+): Improve various indexes
 DROP INDEX event_relates_to_idx;
 CREATE INDEX event_relates_to_idx ON event (room_id, relates_to) WHERE relates_to IS NOT NULL;
 

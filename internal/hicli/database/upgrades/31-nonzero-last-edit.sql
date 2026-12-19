@@ -1,4 +1,4 @@
--- v31 (compatible with v10+): Remove zero values in last_edit_rowid
+-- v31 (compatible with v31+): Remove zero values in last_edit_rowid
 UPDATE event SET last_edit_rowid=NULL WHERE last_edit_rowid=0;
 DROP TRIGGER event_update_last_edit_when_redacted;
 CREATE TRIGGER event_update_last_edit_when_redacted

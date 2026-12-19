@@ -1,4 +1,4 @@
--- v29 (compatible with v10+): Aggregate own reactions
+-- v29 (compatible with v29+): Aggregate own reactions
 ALTER TABLE event ADD COLUMN own_reactions TEXT;
 
 WITH reaction_ids AS (

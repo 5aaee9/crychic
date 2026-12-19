@@ -50,8 +50,7 @@ func NewPrefsStore(db *SettingsDB, initial Preferences) *PrefsStore {
 
 // OpenPrefsStore loads the device's settings from db. The first time, it
 // moves them there from the preferences.json older versions kept in
-// configDir, which stays as it was. warn receives saved values that no
-// longer fit their setting.
+// configDir. warn receives saved values that no longer fit their setting.
 func OpenPrefsStore(ctx context.Context, db *SettingsDB, configDir string, warn func(error)) (*PrefsStore, error) {
 	if db == nil {
 		return nil, errors.New("no settings database")

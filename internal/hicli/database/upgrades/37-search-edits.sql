@@ -1,4 +1,4 @@
--- v37 (compatible with v10+): Index the latest edit instead of the original body
+-- v37 (compatible with v37+): Index the latest edit instead of the original body
 DROP TRIGGER IF EXISTS event_insert_add_search_index;
 DROP TRIGGER IF EXISTS event_decrypted_add_search_index;
 DROP TRIGGER IF EXISTS event_edit_update_search_index;

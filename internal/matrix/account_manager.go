@@ -20,6 +20,7 @@ import (
 	"crychic/internal/cache"
 	"crychic/internal/config"
 	"crychic/internal/connstate"
+	"crychic/internal/hicli"
 	"crychic/internal/netproxy"
 	"crychic/internal/secretstore"
 	"crychic/internal/state"
@@ -169,13 +170,40 @@ func (m *AccountManager) warn(err error) {
 	}
 }
 
+func (m *AccountManager) preflightDatabases(ctx context.Context, reg config.AccountRegistry) error {
+	for _, e := range reg.Accounts {
+		dirs, err := config.AccountDirs(m.baseDirs, e.ID)
+		if err != nil {
+			return err
+		}
+		if err := hicli.CheckDatabaseFile(ctx, filepath.Join(dirs.Data, "matrix.db")); err != nil {
+			return err
+		}
+		if err := cache.CheckFile(ctx, filepath.Join(dirs.Cache, "cache.db")); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
-	_, migrated, err := config.MigrateSingleAccount(m.baseDirs, m.warn)
+	db := m.globalPrefs.DB()
+	// Check any unmigrated single-account files before touching directories.
+	if err := hicli.CheckDatabaseFile(ctx, filepath.Join(m.baseDirs.Data, "matrix.db")); err != nil {
+		return err
+	}
+	if err := cache.CheckFile(ctx, filepath.Join(m.baseDirs.Cache, "cache.db")); err != nil {
+		return err
+	}
+	_, migrated, err := config.MigrateSingleAccount(ctx, db, m.baseDirs, m.warn)
 	if err != nil {
 		return err
 	}
-	reg, found, err := config.LoadAccountRegistry(m.baseDirs.Config)
+	reg, found, err := config.LoadAccountRegistry(ctx, db, m.baseDirs.Config, m.warn)
 	if err != nil {
+		return err
+	}
+	if err := m.preflightDatabases(ctx, reg); err != nil {
 		return err
 	}
 	if found {
@@ -184,7 +212,7 @@ func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
 		for _, a := range reg.Accounts {
 			keep = append(keep, a.ID)
 		}
-		m.warn(m.globalPrefs.DB().DeleteOtherAccounts(ctx, keep))
+		m.warn(db.DeleteOtherAccounts(ctx, keep))
 	}
 	var sessions []*AccountSession
 	defer func() {
@@ -210,10 +238,14 @@ func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
 	}
 	next.Normalize()
 	if migrated || len(reg.Accounts) > 0 {
-		if err = config.SaveAccountRegistry(m.baseDirs.Config, next); err != nil {
+		if err = config.SaveAccountRegistry(ctx, db, next); err != nil {
 			return err
 		}
 	}
+	// All accounts have imported their preferences (including any MigratePrefs
+	// single-account migration), so the legacy device preferences.json is safe
+	// to remove.
+	config.RemoveLegacyPreferences(m.baseDirs.Config, m.warn)
 	m.mu.Lock()
 	m.sessions = sessions
 	m.registry = next
@@ -289,6 +321,9 @@ func (m *AccountManager) openSession(ctx context.Context, accountID string, migr
 	})
 	if err != nil {
 		return nil, err
+	}
+	if !pending {
+		config.RemoveLegacyPreferences(dirs.Config, m.warn)
 	}
 	p := prefs.Get()
 	c, err := cache.Open(filepath.Join(dirs.Cache, "cache.db"), config.MediaCacheBytes(global.MediaCacheMB))
@@ -566,7 +601,7 @@ func (m *AccountManager) budgetsLocked() {
 }
 
 func (m *AccountManager) saveLocked(reg config.AccountRegistry) error {
-	if err := config.SaveAccountRegistry(m.baseDirs.Config, reg); err != nil {
+	if err := config.SaveAccountRegistry(context.Background(), m.globalPrefs.DB(), reg); err != nil {
 		return err
 	}
 	m.registry = reg
