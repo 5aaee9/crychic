@@ -99,12 +99,19 @@ func TestAccountManagerMigratesSingleAccountAndLoadsLocal(t *testing.T) {
 	configtest.WriteLegacyPreferences(t, d.Config, p)
 	m := NewAccountManager(d, configtest.OpenPrefsStore(t, d), zerolog.Nop(), keys)
 	defer m.FlushAndStop()
+	if err := os.WriteFile(filepath.Join(d.Config, config.OverridesFile), []byte(`{"accounts":{"@alice:example.org":{"privacy.typing_notifications":false}}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	m.SetOverrides(config.NewOverridesWatcher(d.Config))
 	if err := m.LoadLocal(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	s := m.ActiveSession()
 	if s == nil || s.account().UserID != "@alice:example.org" {
 		t.Fatal("legacy account not restored")
+	}
+	if !s.Prefs.Get().DisableTypingNotifications {
+		t.Fatal("restored account missing its user override")
 	}
 	s.Service.markPresenceUnsupported()
 	if _, err := os.Stat(filepath.Join(d.Data, "accounts", s.ID, "matrix.db")); err != nil {
@@ -337,5 +344,47 @@ func TestAccountManagerSessionExpiredKeepsAccount(t *testing.T) {
 	case <-done:
 		t.Fatal("the same ended session was reported twice")
 	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+func TestAccountManagerAppliesSettingsFileToAccounts(t *testing.T) {
+	m, _ := loadedAccounts(t)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, config.OverridesFile), []byte(`{
+		"privacy": {"private_read_receipts": true},
+		"accounts": {"@b:example.org": {"presence.mode": "offline"}}
+	}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w := config.NewOverridesWatcher(dir)
+	m.SetOverrides(w)
+	byUser := map[id.UserID]*AccountSession{}
+	for _, s := range m.Sessions() {
+		byUser[s.account().UserID] = s
+	}
+	a, b := byUser["@a:example.org"], byUser["@b:example.org"]
+	if a == nil || b == nil {
+		t.Fatalf("sessions = %v", byUser)
+	}
+	if !a.Prefs.Get().PrivateReadReceipts || !b.Prefs.Get().PrivateReadReceipts {
+		t.Fatal("a top-level account setting applies to every account")
+	}
+	if a.Prefs.Get().PresenceMode == config.PresenceOffline || b.Prefs.Get().PresenceMode != config.PresenceOffline {
+		t.Fatal("an account's own section applies to that account only")
+	}
+	if err := os.WriteFile(filepath.Join(dir, config.OverridesFile), []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	w.Reload()
+	if b.Prefs.Get().PresenceMode != config.PresenceAutomatic || b.Prefs.Source("presence.mode") != config.SourceDefault {
+		t.Fatal("removing the override restores the account's own value")
+	}
+	m.FlushAndStop()
+	if err := os.WriteFile(w.Path(), []byte(`{"privacy.private_read_receipts":true}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	w.Reload()
+	if a.Prefs.Source("privacy.private_read_receipts") == config.SourceOverride {
+		t.Fatal("stopped manager still receives overrides")
 	}
 }

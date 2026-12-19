@@ -78,6 +78,7 @@ func main() {
 		prof        *uiprof.Recorder
 		profileRec  *profiling.Recorder
 		settingsDB  *config.SettingsDB
+		overrides   *config.OverridesWatcher
 		prefsStore  *config.PrefsStore
 		app         *ui.App
 		accounts    *matrix.AccountManager
@@ -158,6 +159,9 @@ func main() {
 		prefsStore.SetErrorHandler(func(err error) {
 			log.Warn().Err(err).Msg("Failed to save preferences")
 		})
+		overrides = config.NewOverridesWatcher(dirs.Config)
+		logOverrides(log, overrides.Status())
+		overrides.Subscribe(func(o config.Overrides) { prefsStore.SetOverrides(o.Device) })
 		prefs := prefsStore.Get()
 		if levelOverride == "" && prefs.LogLevel != "" {
 			if saved, err := startLogLevel(prefs.LogLevel, diagnostic); err != nil {
@@ -213,6 +217,7 @@ func main() {
 
 		store := state.NewStore()
 		app = ui.NewApp(dirs, prefsStore, store)
+		app.SetOverrides(overrides)
 		app.SetProfiler(prof)
 		if diagnostic {
 			app.SetDiagnosticMode(profileRec)
@@ -233,6 +238,7 @@ func main() {
 		app.SetOfflineTranslation(offlineCatalog, offlineRuntime)
 		startupCtx, cancelStartup := context.WithCancel(context.Background())
 		stopStartup = cancelStartup
+		startupWG.Go(func() { overrides.Run(startupCtx, func(st config.OverridesStatus) { logOverrides(log, st) }) })
 		cx.Cleanup(cancelStartup)
 		initializing := false
 		initialize := func() {
@@ -242,6 +248,7 @@ func main() {
 			initializing = true
 			startupWG.Go(func() {
 				mgr := matrix.NewAccountManager(dirs, prefsStore, log, secrets)
+				mgr.SetOverrides(overrides)
 				err := mgr.LoadLocal(startupCtx)
 				if err == nil && mgr.AccountCount() == 0 {
 					_, err = mgr.EnsureLoginSession(startupCtx)
@@ -288,13 +295,8 @@ func main() {
 	if stopSignals != nil {
 		stopSignals()
 	}
-	if initErr == nil {
-		if prefsStore != nil {
-			prefsStore.Flush()
-		}
-		if app != nil {
-			app.SnapshotActiveAnchor()
-		}
+	if initErr == nil && app != nil {
+		app.SnapshotActiveAnchor()
 	}
 	if accounts != nil {
 		accounts.FlushAndStop()
@@ -412,4 +414,19 @@ func readCrash(c core.CrashReport) ([]byte, error) {
 		c.Version, c.Build, c.Platform, c.Kind, c.Time.Format(time.RFC3339))
 	body, err := io.ReadAll(io.LimitReader(rc, maxCrashBytes))
 	return append([]byte(header), body...), err
+}
+
+// logOverrides records what settings.json sets, so a settings file that does
+// not apply can be told from one that does.
+func logOverrides(log zerolog.Logger, st config.OverridesStatus) {
+	switch {
+	case st.Err != nil:
+		log.Warn().Err(st.Err).Str("path", st.Path).Msg("Ignoring settings file that cannot be read")
+	case st.Found:
+		ev := log.Info()
+		if len(st.Skipped) > 0 {
+			ev = log.Warn().Errs("skipped", st.Skipped)
+		}
+		ev.Str("path", st.Path).Int("applied", st.Applied).Msg("Read settings file")
+	}
 }

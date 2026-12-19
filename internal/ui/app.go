@@ -30,8 +30,10 @@ import (
 
 // App coordinates Crychic's UI with the Matrix backend.
 type App struct {
-	dirs              config.Dirs
-	prefsStore        *config.PrefsStore
+	dirs       config.Dirs
+	prefsStore *config.PrefsStore
+	// overrides reads settings.json, which sets settings the app cannot change.
+	overrides         *config.OverridesWatcher
 	accounts          *matrix.AccountManager
 	accountPrefsStore *config.AccountPrefsStore
 	accountPreferenceState
@@ -427,6 +429,12 @@ func NewApp(dirs config.Dirs, prefsStore *config.PrefsStore, store *state.Store)
 	a.onSelectInvite = a.selectInvite
 	a.chatView = newChatView(a)
 	return a
+}
+
+// SetOverrides gives the App the settings.json reader whose settings it
+// shows as set elsewhere.
+func (a *App) SetOverrides(w *config.OverridesWatcher) {
+	a.overrides = w
 }
 
 // SetInitialRoom sets the room shown when Root mounts.

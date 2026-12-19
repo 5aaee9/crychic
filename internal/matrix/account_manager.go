@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 
 	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix/id"
@@ -89,20 +90,22 @@ type AccountManager struct {
 	log         zerolog.Logger
 	secrets     secretstore.Store
 
-	mu               sync.RWMutex
-	pendingMu        sync.Mutex
-	sessions         []*AccountSession
-	registry         config.AccountRegistry
-	pending          *AccountSession
-	stopped          bool
-	run              context.Context
-	cancel           context.CancelFunc
-	unsub            func()
-	wg               sync.WaitGroup
-	notifications    AccountNotificationHandler
-	onChange         func(string)
-	onActiveChanged  func(string, string)
-	onSessionExpired func(string, id.UserID)
+	mu                   sync.RWMutex
+	pendingMu            sync.Mutex
+	sessions             []*AccountSession
+	registry             config.AccountRegistry
+	pending              *AccountSession
+	stopped              bool
+	run                  context.Context
+	cancel               context.CancelFunc
+	unsub                func()
+	unsubscribeOverrides func()
+	wg                   sync.WaitGroup
+	notifications        AccountNotificationHandler
+	onChange             func(string)
+	onActiveChanged      func(string, string)
+	onSessionExpired     func(string, id.UserID)
+	overrides            atomic.Pointer[config.OverridesWatcher]
 }
 
 func NewAccountManager(baseDirs config.Dirs, globalPrefs *config.PrefsStore, log zerolog.Logger, secrets secretstore.Store) *AccountManager {
@@ -137,7 +140,11 @@ func (m *AccountManager) changed(accountID string) {
 	m.mu.RLock()
 	fn := m.onChange
 	registered := m.sessionLocked(accountID) != nil
+	pending := m.pending
 	m.mu.RUnlock()
+	if pending != nil && pending.ID == accountID {
+		m.applyOverrides(pending)
+	}
 	if registered {
 		m.SyncRegistryMetadata()
 	}
@@ -208,7 +215,6 @@ func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
 		}
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.sessions = sessions
 	m.registry = next
 	previous := m.globalPrefs.Get()
@@ -250,6 +256,10 @@ func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
 		previous = p
 	})
 	m.budgetsLocked()
+	m.mu.Unlock()
+	for _, s := range sessions {
+		m.applyOverrides(s)
+	}
 	return nil
 }
 
@@ -310,6 +320,36 @@ func (m *AccountManager) openSession(ctx context.Context, accountID string, migr
 		return nil, err
 	}
 	return s, nil
+}
+
+// SetOverrides applies the account settings w's settings.json sets to every
+// account, now and whenever the file changes.
+func (m *AccountManager) SetOverrides(w *config.OverridesWatcher) {
+	m.pendingMu.Lock()
+	defer m.pendingMu.Unlock()
+	if m.stopped {
+		return
+	}
+	if m.unsubscribeOverrides != nil {
+		m.unsubscribeOverrides()
+	}
+	m.overrides.Store(w)
+	m.unsubscribeOverrides = w.Subscribe(func(config.Overrides) {
+		m.mu.RLock()
+		sessions := slices.Clone(m.allLocked())
+		m.mu.RUnlock()
+		for _, s := range sessions {
+			m.applyOverrides(s)
+		}
+	})
+}
+
+// applyOverrides gives s the account settings settings.json sets for its
+// user.
+func (m *AccountManager) applyOverrides(s *AccountSession) {
+	if w := m.overrides.Load(); w != nil {
+		s.Prefs.SetOverrides(w.Current().Account(string(s.account().UserID)))
+	}
 }
 
 func (m *AccountManager) attach(s *AccountSession) {
@@ -591,13 +631,14 @@ func (m *AccountManager) BeginAddAccount(ctx context.Context) (*AccountSession, 
 		return nil, errors.Join(err, m.cleanupAccount(accountID))
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.pending = s
 	global := m.globalPrefs.Get()
 	s.Service.SetMediaCacheMaxBytes(config.MediaCacheBytes(global.MediaCacheMB))
 	s.Service.SetMediaCacheMaxAge(config.MediaCacheMaxAge(global.MediaCacheMaxAgeDays))
 	s.Service.SetHistoryMaxAge(config.HistoryMaxAge(global.HistoryMaxAgeDays))
 	m.budgetsLocked()
+	m.mu.Unlock()
+	m.applyOverrides(s)
 	return s, nil
 }
 
@@ -647,6 +688,7 @@ func (m *AccountManager) CommitPendingAccount() (*AccountSession, error) {
 	m.attach(s)
 	m.budgetsLocked()
 	m.mu.Unlock()
+	m.applyOverrides(s)
 	m.activeChanged(prev, s.ID)
 	return s, nil
 }
@@ -822,8 +864,8 @@ func (m *AccountManager) SyncRegistryMetadata() {
 
 func (m *AccountManager) stop(s *AccountSession) {
 	s.started.Wait()
-	s.Prefs.Flush()
 	s.Service.Stop()
+	s.Prefs.Flush()
 	m.warn(s.Cache.Close())
 }
 
@@ -836,6 +878,10 @@ func (m *AccountManager) FlushAndStop() {
 		return
 	}
 	m.stopped = true
+	m.overrides.Store(nil)
+	if m.unsubscribeOverrides != nil {
+		m.unsubscribeOverrides()
+	}
 	if m.cancel != nil {
 		m.cancel()
 	}
