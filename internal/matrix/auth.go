@@ -114,7 +114,11 @@ var ErrInsecureHomeserver = hicli.ErrInsecureHomeserver
 
 func NeedsHTTPConfirmation(raw string) bool {
 	u, err := url.Parse(strings.TrimSpace(raw))
-	return err == nil && u.Scheme == "http" && !strings.EqualFold(u.Hostname(), "localhost") && !net.ParseIP(u.Hostname()).IsLoopback()
+	if err != nil || u == nil || u.Scheme != "http" {
+		return false
+	}
+	host := u.Hostname()
+	return !strings.EqualFold(host, "localhost") && !net.ParseIP(host).IsLoopback()
 }
 
 func resolveHomeserver(ctx context.Context, server string) (string, error) {
@@ -143,7 +147,8 @@ func (s *Service) DiscoverAndGetFlows(ctx context.Context, raw string) (*LoginIn
 	serverName := input
 
 	// Support full Matrix IDs like @alice:matrix.org or alice:matrix.org
-	if !IsWebURL(input) {
+	inputURL := parseWebURL(input)
+	if inputURL == nil {
 		if strings.HasPrefix(input, "@") {
 			local, domain, err := id.UserID(input).Parse()
 			if err == nil && domain != "" {
@@ -167,9 +172,8 @@ func (s *Service) DiscoverAndGetFlows(ctx context.Context, raw string) (*LoginIn
 	if err != nil {
 		return nil, err
 	}
-	if IsWebURL(input) {
-		u, _ := url.Parse(input)
-		serverName = u.Host
+	if inputURL != nil {
+		serverName = inputURL.Host
 	}
 
 	resp, err := s.client.API.GetLoginFlows(ctx, &jsoncmd.GetLoginFlowsParams{

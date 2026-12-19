@@ -12,11 +12,15 @@ import (
 
 // IsWebURL reports whether raw is an absolute http(s) URL.
 func IsWebURL(raw string) bool {
+	return parseWebURL(raw) != nil
+}
+
+func parseWebURL(raw string) *url.URL {
 	u, err := url.Parse(raw)
-	if err != nil || u == nil {
-		return false
+	if err != nil || u == nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") {
+		return nil
 	}
-	return u.Hostname() != "" && (u.Scheme == "https" || u.Scheme == "http")
+	return u
 }
 
 func webURLOrEmpty(raw string) string {
