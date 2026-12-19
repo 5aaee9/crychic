@@ -87,6 +87,18 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 					s.app.setShowProperties,
 				),
 			),
+			withTestID(s.app.adwActionRowFunc(
+				pageCx,
+				func() string { return locales.SettingsDevAccessToken(pageCx) },
+				func() string { return locales.SettingsDevAccessTokenDesc(pageCx) },
+				adwRowTrailingIcon(core.Icon{
+					SVG: lucide.Copy(),
+					StyleFunc: func() core.Style {
+						return core.Style{FontSize: 15, Color: s.app.roles().TextSecondary}
+					},
+				}),
+				func() { s.app.copyAccessToken(s.cx) },
+			), "settings-dev-access-token"),
 		),
 		s.app.adwPreferencesGroupFunc(pageCx, func() string { return locales.SettingsAboutGroupDiagnostics(pageCx) }, nil,
 			s.app.adwSettingComboRow(pageCx, "developer.log_level",
@@ -192,6 +204,22 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 		Style:    core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
 		Children: children,
 	}
+}
+
+// copyAccessToken puts the current account's Matrix access token on the
+// clipboard.
+func (a *App) copyAccessToken(cx *core.Scope) {
+	var value string
+	if a.accessTokenFn != nil {
+		value = a.accessTokenFn()
+	} else if svc := a.authService(); svc != nil {
+		value = svc.AccessToken()
+	}
+	if value == "" {
+		return
+	}
+	cx.SetClipboard(value)
+	a.showToast(locales.SettingsDevCopiedAccessToken(cx))
 }
 
 var connectionSimChoices = []netfault.Connection{

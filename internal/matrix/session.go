@@ -26,6 +26,16 @@ type hicliSession struct {
 	svc *Service
 }
 
+// AccessToken returns the current account's Matrix access token, or "" when
+// no authenticated session is bound. The token rotates at runtime, so callers
+// must query it live rather than snapshot it.
+func (s *Service) AccessToken() string {
+	if s == nil || s.client == nil || s.client.Client == nil || !s.client.IsLoggedIn() {
+		return ""
+	}
+	return s.client.Client.AccessToken
+}
+
 func (h *hicliSession) Session() (baseURL, token string, ok bool) {
 	s := h.svc
 	if s == nil || s.client == nil || s.client.Client == nil || !s.client.IsLoggedIn() {

@@ -236,6 +236,7 @@ type App struct {
 	getUserPropertiesFn    func(ctx context.Context, userID id.UserID) (string, error)
 	getOwnBioFn            func(ctx context.Context) (matrix.UserBio, error)
 	setOwnBioFn            func(ctx context.Context, bio string) error
+	accessTokenFn          func() string
 	detectSystemTimeZoneFn func() string
 	nowFn                  func() time.Time
 	forwardSendableFn      func(ctx context.Context, roomID id.RoomID, evtTypes []string) bool

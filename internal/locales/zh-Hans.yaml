@@ -857,6 +857,9 @@ settingsDevGroupTools: 开发者工具
 settingsDevReset: 重置开发者设置
 settingsDevShowProperties: 在右键菜单中显示审查源码
 settingsDevShowPropertiesDesc: 用于用户和消息的右键菜单
+settingsDevAccessToken: 访问令牌
+settingsDevAccessTokenDesc: 复制此账户的 Matrix 访问令牌。任何人都可凭它访问你的数据，请谨慎使用。
+settingsDevCopiedAccessToken: 已复制访问令牌
 settingsDevModeOff: 你已被逐出开发者模式！
 settingsDevModeOn: 你重新进入开发者模式了！
 settingsDevDiagnosticEnter: 重启到诊断模式

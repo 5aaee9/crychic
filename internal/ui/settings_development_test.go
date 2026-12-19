@@ -81,6 +81,25 @@ func TestDeveloperResetRestoresDefaults(t *testing.T) {
 	}
 }
 
+func TestDeveloperCopiesAccessToken(t *testing.T) {
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, developerPrefs()), loggedInStoreForI18nTest())
+	a.accessTokenFn = func() string { return "syt_current_access_token" }
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux, Idiom: core.IdiomDesktop}))
+
+	a.openSettingsTab("development")
+	app.Settle()
+	requireTexts(t, app, "Access Token", "Copy this account's Matrix access token. Anyone who gets it can access your data, so use with caution.")
+
+	app.Press("id:settings-dev-access-token")
+	app.Settle()
+	if got := app.Clipboard; got != "syt_current_access_token" {
+		t.Fatalf("clipboard = %q, want access token", got)
+	}
+	if got := a.toastText.GetUntracked(); got != "Access token copied" {
+		t.Fatalf("toast = %q, want access token copied", got)
+	}
+}
+
 func TestDeveloperSimulationControls(t *testing.T) {
 	t.Cleanup(func() { netfault.Set(netfault.Config{}) })
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
