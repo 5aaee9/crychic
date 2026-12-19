@@ -51,9 +51,6 @@
 
         dist = pkgs.linkFarm "crychic-${crychicPkgs.crychic-unwrapped.version}-dist" releaseFiles.entries;
       }
-      // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
-        screenshots = crychicPkgs.callPackage ./dev/screenshots { };
-      }
       // lib.concatMapAttrs (
         system: lib.mapAttrs' (format: lib.nameValuePair "crychic-${format}-${system}")
       ) distribution;
