@@ -133,3 +133,5 @@ tool (
 )
 
 replace buf.build/go/protoyaml => ./internal/stub/protoyaml
+
+replace gopkg.in/yaml.v3 => ./internal/stub/yaml
