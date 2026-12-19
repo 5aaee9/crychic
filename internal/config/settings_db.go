@@ -46,7 +46,20 @@ var settingsUpgrades = dbutil.BuildUpgradeTable().
 	With(settingsUpgradeV1).
 	With(dbutil.WrapUpgrade(1, 2, 2, "Store map settings per entry", dbutil.TxnModeOn, upgradeSettingsV2)).
 	With(dbutil.WrapUpgrade(2, 3, 3, "Store account registry in settings database", dbutil.TxnModeOn, upgradeSettingsV3)).
+	With(dbutil.WrapUpgrade(3, 4, 4, "Store app build high-water mark", dbutil.TxnModeOn, upgradeSettingsV4)).
 	Finish()
+
+func upgradeSettingsV4(ctx context.Context, db *dbutil.Database) error {
+	_, err := db.Exec(ctx, `
+		CREATE TABLE app_state (
+			id         INTEGER PRIMARY KEY CHECK (id = 1),
+			min_build  TEXT NOT NULL DEFAULT '',
+			version    TEXT NOT NULL DEFAULT '',
+			updated_at INTEGER NOT NULL DEFAULT 0
+		);
+	`)
+	return err
+}
 
 func upgradeSettingsV3(ctx context.Context, db *dbutil.Database) error {
 	_, err := db.Exec(ctx, `

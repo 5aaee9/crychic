@@ -142,6 +142,13 @@ func main() {
 			log.Debug().Msg("No old data to move")
 		}
 
+		appBuild := core.App().Build
+		if err := config.CheckBuildWatermark(context.Background(), dirs.Data, appBuild, crychic.Version); err != nil {
+			initErr = fmt.Errorf("check build watermark: %w", err)
+			cx.Quit()
+			return
+		}
+
 		settingsDB, err = config.OpenSettingsDB(dirs.Data)
 		if err != nil {
 			initErr = fmt.Errorf("open the settings: %w", err)
@@ -262,6 +269,9 @@ func main() {
 					log.Warn().Err(err).Msg("Failed to unlock local data")
 				}
 				if err == nil {
+					if wmErr := config.AdvanceBuildWatermark(startupCtx, dirs.Data, settingsDB, appBuild, crychic.Version); wmErr != nil {
+						log.Warn().Err(wmErr).Msg("Failed to record build high-water mark")
+					}
 					accounts = mgr
 				}
 				cx.Post(func() {
