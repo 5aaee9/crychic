@@ -75,17 +75,21 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 	}
 	children := []core.Node{
 		s.app.adwPreferencesGroupFunc(pageCx, func() string { return locales.SettingsDevGroupTools(pageCx) }, nil,
-			s.app.adwSwitchRowFunc(
-				pageCx,
+			s.app.lockable(pageCx, "developer.properties",
 				func() string { return locales.SettingsDevShowProperties(pageCx) },
-				func() string { return locales.SettingsDevShowPropertiesDesc(pageCx) },
-				s.app.showProperties.Get,
-				nil,
-				s.app.setShowProperties,
+				func() string { return s.app.settingText(pageCx, "developer.properties") },
+				s.app.adwSwitchRowFunc(
+					pageCx,
+					func() string { return locales.SettingsDevShowProperties(pageCx) },
+					func() string { return locales.SettingsDevShowPropertiesDesc(pageCx) },
+					s.app.showProperties.Get,
+					nil,
+					s.app.setShowProperties,
+				),
 			),
 		),
 		s.app.adwPreferencesGroupFunc(pageCx, func() string { return locales.SettingsAboutGroupDiagnostics(pageCx) }, nil,
-			s.app.adwComboRowFunc(pageCx,
+			s.app.adwSettingComboRow(pageCx, "developer.log_level",
 				func() string { return locales.SettingsDevLogLevel(pageCx) },
 				func() string { return s.app.logLevel.Get().String() },
 				nil,
@@ -377,7 +381,8 @@ func memoryLimitStop(mb int) int {
 // memoryLimitRow sets the Go runtime soft memory limit with a slider.
 func (s *settingsState) memoryLimitRow(cx *core.Scope) core.Node {
 	a := s.app
-	return s.settledSliderRow(cx, settledSliderRowConfig{
+	title := func() string { return locales.SettingsDevMemoryLimit(cx) }
+	return a.lockable(cx, "developer.memory.limit_mb", title, func() string { return s.formatCacheLimit(a.memoryLimitMB.Get()) }, s.settledSliderRow(cx, settledSliderRowConfig{
 		testID:    "settings-memory-limit",
 		title:     func() string { return locales.SettingsDevMemoryLimit(cx) },
 		source:    a.memoryLimitMB,
@@ -386,14 +391,14 @@ func (s *settingsState) memoryLimitRow(cx *core.Scope) core.Node {
 		settle:    memoryLimitSettle,
 		disabled:  func() bool { return !a.memoryLimitEnabled.Get() },
 		onCommit:  a.setMemoryLimitMB,
-	})
+	}))
 }
 
 // mediaMemoryGroup sets the in-memory media cache and the Go runtime memory
 // limit: how much the cache may hold, how many items per kind, and the soft
 // memory budget.
 func (s *settingsState) mediaMemoryGroup(cx *core.Scope) core.Node {
-	limit := func(label, value func() string, presets []int, current func() int, set func(int), format func(int) string, disabled func() bool) core.Node {
+	limit := func(key string, label, value func() string, presets []int, current func() int, set func(int), format func(int) string, disabled func() bool) core.Node {
 		opts := make([]adwToggleOption, 0, len(presets))
 		for _, preset := range presets {
 			n := preset
@@ -415,7 +420,7 @@ func (s *settingsState) mediaMemoryGroup(cx *core.Scope) core.Node {
 			}
 			return core.Alpha(1)
 		}
-		return core.View{
+		return s.app.lockable(cx, key, label, value, core.View{
 			Style: core.Style{Padding: edgesXY(14, 12), Gap: 8},
 			Children: []core.Node{
 				core.View{
@@ -437,7 +442,7 @@ func (s *settingsState) mediaMemoryGroup(cx *core.Scope) core.Node {
 				},
 				s.app.adwToggleGroupNode(label, false, opts),
 			},
-		}
+		})
 	}
 	sizeLocked := func() bool {
 		if s.app.memoryLimitEnabled == nil || s.app.memoryLimitMB == nil {
@@ -449,24 +454,24 @@ func (s *settingsState) mediaMemoryGroup(cx *core.Scope) core.Node {
 	return s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsDevGroupMediaMemory(cx) }, nil,
 		s.memoryOverviewRow(cx, mon),
 		s.memoryDetailsRow(cx, mon),
-		s.app.adwSwitchRowFunc(
+		s.app.lockableSwitch(cx, "developer.memory.idle_reclaim", s.app.adwSwitchRowFunc(
 			cx,
 			func() string { return locales.SettingsDevIdleReclaim(cx) },
 			func() string { return locales.SettingsDevIdleReclaimDesc(cx) },
 			s.app.idleReclaimEnabled.Get,
 			nil,
 			s.app.setIdleReclaim,
-		),
-		s.app.adwSwitchRowFunc(
+		), func() string { return locales.SettingsDevIdleReclaim(cx) }),
+		s.app.lockableSwitch(cx, "developer.memory.limit", s.app.adwSwitchRowFunc(
 			cx,
 			func() string { return locales.SettingsDevEnableMemoryLimit(cx) },
 			func() string { return locales.SettingsDevMemoryLimitDesc(cx) },
 			s.app.memoryLimitEnabled.Get,
 			nil,
 			s.app.setMemoryLimitEnabled,
-		),
+		), func() string { return locales.SettingsDevEnableMemoryLimit(cx) }),
 		s.memoryLimitRow(cx),
-		limit(
+		limit("developer.memory.cache_mb",
 			func() string { return locales.SettingsDevMediaMemorySize(cx) },
 			func() string { return s.formatCacheLimit(s.app.memoryCacheMB.Get()) },
 			mediaCacheSizeOptions,
@@ -475,12 +480,12 @@ func (s *settingsState) mediaMemoryGroup(cx *core.Scope) core.Node {
 			s.formatCacheLimit,
 			sizeLocked,
 		),
-		limit(
+		limit("developer.memory.cache_items",
 			func() string { return locales.SettingsDevMediaMemoryItems(cx) },
 			func() string { return strconv.Itoa(s.app.memoryCacheItems.Get()) },
 			[]int{1024, 2048, 4096, 8192},
 			s.app.memoryCacheItems.Get,
-			func(items int) { s.app.setMediaMemory(s.app.memoryCacheMB.Get(), items) },
+			func(items int) { s.app.prefsStore.Save(func(p *config.Preferences) { p.MemoryCacheItems = items }) },
 			strconv.Itoa,
 			nil,
 		),

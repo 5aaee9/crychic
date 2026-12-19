@@ -250,7 +250,7 @@ func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
 				s.Service.SetKeepSentMedia(p.KeepSentMedia)
 			}
 		}
-		if p.MemoryCacheItems != previous.MemoryCacheItems || p.MemoryCacheMB != previous.MemoryCacheMB {
+		if p.MemoryCacheItems != previous.MemoryCacheItems || p.EffectiveMemoryCacheMB() != previous.EffectiveMemoryCacheMB() {
 			m.budgetsLocked()
 		}
 		previous = p
@@ -556,7 +556,7 @@ func (m *AccountManager) allLocked() []*AccountSession {
 func (m *AccountManager) budgetsLocked() {
 	p := m.globalPrefs.Get()
 	for _, s := range m.allLocked() {
-		items, b := p.MemoryCacheItems, int64(p.MemoryCacheMB)<<20
+		items, b := p.MemoryCacheItems, int64(p.EffectiveMemoryCacheMB())<<20
 		if s.ID != m.registry.ActiveAccountID && s != m.pending {
 			items = min(items, backgroundMediaMemoryMaxItems)
 			b = min(b, backgroundMediaMemoryMaxBytes)

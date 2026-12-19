@@ -219,32 +219,30 @@ func (a *App) ignoredUsersGroup(cx *core.Scope) core.Node {
 	return core.Dynamic(func(cx *core.Scope) core.Node {
 		users := a.ignoredUsers()
 		title := func() string { return locales.SettingsPrivacyGroupIgnored(cx) }
-		rows := []core.Node{a.adwTitledToggleRow(cx,
-			func() string { return locales.SettingsPrivacyIgnoredMessages(cx) },
-			[]adwToggleOption{
-				{
-					LabelFunc: func() string { return locales.SettingsPrivacyIgnoredMessagesHide(cx) },
-					Active:    func() bool { return a.chatIgnoredMessagesMode() == config.IgnoredMessagesHide },
-					OnPress: func() {
-						a.saveAccountPrefs(func(p *config.AccountPreferences) { p.IgnoredMessages = config.IgnoredMessagesHide })
-					},
-				},
-				{
-					LabelFunc: func() string { return locales.SettingsPrivacyIgnoredMessagesPlaceholder(cx) },
-					Active:    func() bool { return a.chatIgnoredMessagesMode() == config.IgnoredMessagesPlaceholder },
-					OnPress: func() {
-						a.saveAccountPrefs(func(p *config.AccountPreferences) { p.IgnoredMessages = config.IgnoredMessagesPlaceholder })
-					},
-				},
-				{
-					LabelFunc: func() string { return locales.SettingsPrivacyIgnoredMessagesSender(cx) },
-					Active:    func() bool { return a.chatIgnoredMessagesMode() == config.IgnoredMessagesWithSender },
-					OnPress: func() {
-						a.saveAccountPrefs(func(p *config.AccountPreferences) { p.IgnoredMessages = config.IgnoredMessagesWithSender })
-					},
+		ignoredOptions := []adwToggleOption{
+			{
+				LabelFunc: func() string { return locales.SettingsPrivacyIgnoredMessagesHide(cx) },
+				Active:    func() bool { return a.chatIgnoredMessagesMode() == config.IgnoredMessagesHide },
+				OnPress: func() {
+					a.saveAccountPrefs(func(p *config.AccountPreferences) { p.IgnoredMessages = config.IgnoredMessagesHide })
 				},
 			},
-		)}
+			{
+				LabelFunc: func() string { return locales.SettingsPrivacyIgnoredMessagesPlaceholder(cx) },
+				Active:    func() bool { return a.chatIgnoredMessagesMode() == config.IgnoredMessagesPlaceholder },
+				OnPress: func() {
+					a.saveAccountPrefs(func(p *config.AccountPreferences) { p.IgnoredMessages = config.IgnoredMessagesPlaceholder })
+				},
+			},
+			{
+				LabelFunc: func() string { return locales.SettingsPrivacyIgnoredMessagesSender(cx) },
+				Active:    func() bool { return a.chatIgnoredMessagesMode() == config.IgnoredMessagesWithSender },
+				OnPress: func() {
+					a.saveAccountPrefs(func(p *config.AccountPreferences) { p.IgnoredMessages = config.IgnoredMessagesWithSender })
+				},
+			},
+		}
+		rows := []core.Node{a.lockable(cx, "privacy.ignored_messages", func() string { return locales.SettingsPrivacyIgnoredMessages(cx) }, activeToggleLabel(ignoredOptions), a.adwTitledToggleRow(cx, func() string { return locales.SettingsPrivacyIgnoredMessages(cx) }, ignoredOptions))}
 		if len(users) == 0 {
 			rows = append(rows, a.adwActionRowFunc(cx, func() string { return locales.SettingsPrivacyNoIgnored(cx) }, nil, nil, nil))
 		}

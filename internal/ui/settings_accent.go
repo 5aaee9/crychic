@@ -78,8 +78,15 @@ func (s *settingsState) accentSection(cx *core.Scope) core.Node {
 		})
 	}
 	swatches = append(swatches, s.customAccentSwatch(cx, accentOf))
+	shown := func() string {
+		accent := a.accentColor.Get()
+		if _, ok := accent.Custom(); ok {
+			return string(accent)
+		}
+		return accentLabel(cx, accent)
+	}
 	return a.adwPreferencesGroupFunc(cx, func() string { return locales.AppearanceAccent(cx) }, nil,
-		core.View{
+		a.lockable(cx, "appearance.accent", nil, shown, core.View{
 			Style: core.Style{
 				Direction:  core.Row,
 				Wrap:       core.Wrap,
@@ -88,7 +95,7 @@ func (s *settingsState) accentSection(cx *core.Scope) core.Node {
 				Gap:        10,
 			},
 			Children: swatches,
-		},
+		}),
 	)
 }
 

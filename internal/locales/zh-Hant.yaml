@@ -2719,3 +2719,7 @@ updateReadyBody: 重新啟動 Crychic 以完成更新。
 updateInstallOnQuit: 結束時安裝
 updateRestartNow: 立即重新啟動
 updateRestart: 重新啟動
+settingLocked: 在 settings.json 中設定
+settingOn: 開
+settingOff: 關
+settingEmpty: 空

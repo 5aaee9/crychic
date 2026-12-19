@@ -142,6 +142,13 @@ func (s *settingsState) ensureSystemFonts() {
 	}()
 }
 
+// fontSettingKeys are the settings each font row changes.
+var fontSettingKeys = map[string]string{
+	subpageFontInterface: "fonts.interface",
+	subpageFontChat:      "fonts.chat",
+	subpageFontMonospace: "fonts.monospace",
+}
+
 func (s *settingsState) fontsSection(cx *core.Scope) core.Node {
 	a := s.app
 	chevron := func() core.Node {
@@ -153,7 +160,7 @@ func (s *settingsState) fontsSection(cx *core.Scope) core.Node {
 		})
 	}
 	row := func(testID, target string, title func(*core.Scope) string) core.Node {
-		return withTestID(
+		return a.lockable(cx, fontSettingKeys[target], func() string { return title(cx) }, func() string { return s.fontTargetSummary(cx, target) }, withTestID(
 			a.adwActionRowFunc(
 				cx,
 				func() string { return title(cx) },
@@ -162,7 +169,7 @@ func (s *settingsState) fontsSection(cx *core.Scope) core.Node {
 				func() { s.pushSubpage(target) },
 			),
 			testID,
-		)
+		))
 	}
 	return a.adwPreferencesGroupFunc(
 		cx,

@@ -471,21 +471,7 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 				p.Proxy = next.Clone()
 			})
 		}
-		if a.proxyPrefs != nil {
-			a.proxyPrefs.Set(next.Clone())
-		}
-		netproxy.Default().Apply(next, activePassword)
-		if a.accounts != nil {
-			go a.accounts.ApplyNetworkProxy()
-		} else if a.matrix != nil {
-			go a.matrix.ApplyNetworkProxy()
-		}
-		if a.proxyRouteRev != nil {
-			a.proxyRouteRev.Update(func(n uint64) uint64 { return n + 1 })
-		}
-		if a.rev != nil {
-			a.rev.Update(func(n uint64) uint64 { return n + 1 })
-		}
+		a.applyProxy(next, activePassword)
 
 		saved.Set(next.Clone())
 		if next.Mode == config.ProxyModeManual {
@@ -898,5 +884,23 @@ func (a *App) proxySettingsForm(cx *core.Scope, targetURL func() string, showGro
 			),
 			footer,
 		},
+	}
+}
+
+func (a *App) applyProxy(next config.ProxyPrefs, activePassword string) {
+	if a.proxyPrefs != nil {
+		a.proxyPrefs.Set(next.Clone())
+	}
+	netproxy.Default().Apply(next, activePassword)
+	if a.accounts != nil {
+		go a.accounts.ApplyNetworkProxy()
+	} else if a.matrix != nil {
+		go a.matrix.ApplyNetworkProxy()
+	}
+	if a.proxyRouteRev != nil {
+		a.proxyRouteRev.Update(func(n uint64) uint64 { return n + 1 })
+	}
+	if a.rev != nil {
+		a.rev.Update(func(n uint64) uint64 { return n + 1 })
 	}
 }

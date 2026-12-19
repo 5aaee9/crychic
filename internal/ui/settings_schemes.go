@@ -43,6 +43,29 @@ func (s *settingsState) schemeSection(cx *core.Scope) core.Node {
 		}
 	}
 
+	// The cards are the edited appearance's, and change with it.
+	schemeCards := core.Dynamic(func(cx *core.Scope) core.Node {
+		dark := editDark.Get()
+		families := a.schemes.Get().Families(dark)
+		cards := make([]core.Node, 0, len(families)+1)
+		for _, family := range families {
+			cards = append(cards, s.schemeCard(cx, family, dark))
+		}
+		return core.View{
+			Style: core.Style{
+				Display:             core.DisplayGrid,
+				GridTemplateColumns: "repeat(auto-fill, minmax(124px, 1fr))",
+				AlignItems:          core.AlignStart,
+				Gap:                 14,
+			},
+			Children: append(cards, s.importSchemeCard(cx, dark)),
+		}
+	})
+	levels := []adwToggleOption{
+		level(config.ContrastSoft, locales.AppearanceContrastSoft),
+		level(config.ContrastStandard, locales.AppearanceContrastMedium),
+		level(config.ContrastHard, locales.AppearanceContrastHard),
+	}
 	return a.settingsAnchor(cx, title, core.View{
 		Style: core.Style{Gap: 10},
 		Children: []core.Node{
@@ -69,30 +92,22 @@ func (s *settingsState) schemeSection(cx *core.Scope) core.Node {
 					), "settings-scheme-appearance"),
 				},
 			},
-			// The cards are the edited appearance's, and change with it.
-			core.Dynamic(func(cx *core.Scope) core.Node {
-				dark := editDark.Get()
-				families := a.schemes.Get().Families(dark)
-				cards := make([]core.Node, 0, len(families)+1)
-				for _, family := range families {
-					cards = append(cards, s.schemeCard(cx, family, dark))
-				}
-				return core.View{
-					Style: core.Style{
-						Display:             core.DisplayGrid,
-						GridTemplateColumns: "repeat(auto-fill, minmax(124px, 1fr))",
-						AlignItems:          core.AlignStart,
-						Gap:                 14,
-					},
-					Children: append(cards, s.importSchemeCard(cx, dark)),
-				}
-			}),
+			// A scheme settings.json sets shows as a locked row in place of the cards.
+			core.Show{
+				When: func() bool {
+					if editDark.Get() {
+						return a.settingLocked("appearance.dark_scheme")
+					}
+					return a.settingLocked("appearance.light_scheme")
+				},
+				Then: func(cx *core.Scope) core.Node {
+					return a.adwBoxedList(cx, a.lockedSettingRow(cx, nil, func() string { return a.variant(editDark.Get()).Name }))
+				},
+				Else: func(cx *core.Scope) core.Node { return schemeCards },
+			},
 			s.schemeExampleHint(cx),
-			a.adwBoxedList(cx, withTestID(a.adwInlineToggleRow(cx, func() string { return locales.AppearanceContrast(cx) }, []adwToggleOption{
-				level(config.ContrastSoft, locales.AppearanceContrastSoft),
-				level(config.ContrastStandard, locales.AppearanceContrastMedium),
-				level(config.ContrastHard, locales.AppearanceContrastHard),
-			}), "settings-contrast")),
+			a.adwBoxedList(cx, a.lockable(cx, "appearance.contrast", func() string { return locales.AppearanceContrast(cx) }, activeToggleLabel(levels),
+				withTestID(a.adwInlineToggleRow(cx, func() string { return locales.AppearanceContrast(cx) }, levels), "settings-contrast"))),
 		},
 	}, false)
 }

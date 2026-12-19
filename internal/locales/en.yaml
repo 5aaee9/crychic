@@ -2948,3 +2948,11 @@ updateReadyBody: Restart Crychic to finish updating.
 updateInstallOnQuit: Install on Quit
 updateRestartNow: Restart Now
 updateRestart: Restart
+settingLocked:
+  message: Set in settings.json
+  description: Why a setting cannot be changed in the app; settings.json is the file in the config folder that sets it.
+settingOn: "On"
+settingOff: "Off"
+settingEmpty:
+  message: Empty
+  description: Shown for a setting whose value is an empty text or list.

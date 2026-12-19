@@ -19,6 +19,12 @@ import (
 )
 
 func (s *settingsState) profilePage(cx *core.Scope) core.Node {
+	presenceOptions := []adwToggleOption{
+		s.presenceModeOption(func() string { return locales.SettingsPresenceAutomatic(cx) }, config.PresenceAutomatic),
+		s.presenceModeOption(func() string { return locales.DetailsPresenceOnline(cx) }, config.PresenceOnline),
+		s.presenceModeOption(func() string { return locales.SettingsPresenceAway(cx) }, config.PresenceAway),
+		s.presenceModeOption(func() string { return locales.DetailsPresenceOffline(cx) }, config.PresenceOffline),
+	}
 	var acc state.AccountState
 	s.app.store.WithRLock(func(st *state.Store) { acc = st.Account })
 	uidStr := string(acc.UserID)
@@ -891,12 +897,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 				),
 				core.View{
 					Children: []core.Node{
-						s.app.adwTitledToggleRow(cx, func() string { return locales.SettingsPresenceMode(cx) }, []adwToggleOption{
-							s.presenceModeOption(func() string { return locales.SettingsPresenceAutomatic(cx) }, config.PresenceAutomatic),
-							s.presenceModeOption(func() string { return locales.DetailsPresenceOnline(cx) }, config.PresenceOnline),
-							s.presenceModeOption(func() string { return locales.SettingsPresenceAway(cx) }, config.PresenceAway),
-							s.presenceModeOption(func() string { return locales.DetailsPresenceOffline(cx) }, config.PresenceOffline),
-						}),
+						s.app.lockable(cx, "presence.mode", func() string { return locales.SettingsPresenceMode(cx) }, activeToggleLabel(presenceOptions), s.app.adwTitledToggleRow(cx, func() string { return locales.SettingsPresenceMode(cx) }, presenceOptions)),
 						core.Show{
 							When: func() bool { return s.app.presenceMode.Get() == config.PresenceAutomatic },
 							Then: func(cx *core.Scope) core.Node {
@@ -963,13 +964,16 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 											return core.Style{Height: core.Pt(1), Background: s.app.roles().Hairline}
 										},
 									},
-									s.app.adwDropdownMenu(
-										core.Style{Width: core.Pct(100)},
-										core.AlignEnd,
-										func() string { return locales.SettingsAutoAway(cx) },
-										"settings-auto-away-select",
-										trigger,
-										items...,
+									s.app.lockable(cx, "presence.auto_away_minutes", func() string { return locales.SettingsAutoAway(cx) },
+										func() string { return choiceLabel(s.app.autoAwayMinutes.Get()) },
+										s.app.adwDropdownMenu(
+											core.Style{Width: core.Pct(100)},
+											core.AlignEnd,
+											func() string { return locales.SettingsAutoAway(cx) },
+											"settings-auto-away-select",
+											trigger,
+											items...,
+										),
 									),
 								}
 							},

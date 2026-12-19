@@ -294,7 +294,11 @@ func (a *App) saveAccountPrefs(change func(*config.AccountPreferences)) {
 }
 
 func (a *App) publishAccountPrefs(next config.AccountPreferences) {
+	prev := a.accountSnapshot.GetUntracked()
 	a.accountSnapshot.Set(next)
+	if prev.DisableURLPreviews != next.DisableURLPreviews || prev.URLPreviewsInEncrypted != next.URLPreviewsInEncrypted {
+		a.rev.Update(func(n uint64) uint64 { return n + 1 })
+	}
 	if a.translationPrefs != nil {
 		effective := a.translationPrefs.GetUntracked()
 		if !maps.Equal(effective.Rooms, next.TranslationRooms) {

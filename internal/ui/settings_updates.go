@@ -120,13 +120,13 @@ func (s *settingsState) updateChannelGroup(cx *core.Scope) core.Node {
 			"settings-update-channel",
 			items...,
 		),
-		s.app.adwSwitchRowFunc(cx,
+		s.app.lockableSwitch(cx, "updates.check", s.app.adwSwitchRowFunc(cx,
 			func() string { return locales.SettingsUpdateAutomatic(cx) },
 			nil,
 			a.update.autoCheck.Get,
 			nil,
 			a.setUpdateAutoCheck,
-		),
+		), func() string { return locales.SettingsUpdateAutomatic(cx) }),
 		withTestID(s.app.adwActionRowFunc(cx,
 			func() string {
 				switch a.updatePhase(cx) {

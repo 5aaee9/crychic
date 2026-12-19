@@ -19,44 +19,45 @@ import (
 )
 
 func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
+	styleOptions := []adwToggleOption{
+		{
+			LabelFunc: func() string { return locales.AppearanceSystem(cx) },
+			Active:    func() bool { return s.app.appearance.Get() == config.AppearanceSystem },
+			OnPress:   func() { s.app.setAppearance(cx, config.AppearanceSystem) },
+		},
+		{
+			LabelFunc: func() string { return locales.AppearanceLight(cx) },
+			Active:    func() bool { return s.app.appearance.Get() == config.AppearanceLight },
+			OnPress:   func() { s.app.setAppearance(cx, config.AppearanceLight) },
+		},
+		{
+			LabelFunc: func() string { return locales.AppearanceDark(cx) },
+			Active:    func() bool { return s.app.appearance.Get() == config.AppearanceDark },
+			OnPress:   func() { s.app.setAppearance(cx, config.AppearanceDark) },
+		},
+	}
 	return core.View{
 		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
 		Children: []core.Node{
 			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.AppearanceMode(cx) }, nil,
-				core.View{
-					Style: core.Style{Padding: edgesXY(14, 12)},
-					Children: []core.Node{
-						s.app.adwToggleGroup(cx,
-							adwToggleOption{
-								LabelFunc: func() string { return locales.AppearanceSystem(cx) },
-								Active:    func() bool { return s.app.appearance.Get() == config.AppearanceSystem },
-								OnPress:   func() { s.app.setAppearance(cx, config.AppearanceSystem) },
-							},
-							adwToggleOption{
-								LabelFunc: func() string { return locales.AppearanceLight(cx) },
-								Active:    func() bool { return s.app.appearance.Get() == config.AppearanceLight },
-								OnPress:   func() { s.app.setAppearance(cx, config.AppearanceLight) },
-							},
-							adwToggleOption{
-								LabelFunc: func() string { return locales.AppearanceDark(cx) },
-								Active:    func() bool { return s.app.appearance.Get() == config.AppearanceDark },
-								OnPress:   func() { s.app.setAppearance(cx, config.AppearanceDark) },
-							},
-						),
+				s.app.lockable(cx, "appearance.style", nil, activeToggleLabel(styleOptions),
+					core.View{
+						Style:    core.Style{Padding: edgesXY(14, 12)},
+						Children: []core.Node{s.app.adwToggleGroup(cx, styleOptions...)},
 					},
-				},
+				),
 			),
 			s.schemeSection(cx),
 			s.accentSection(cx),
 			s.fontsSection(cx),
 			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsChat(cx) }, nil,
-				s.chatScaleRow(cx, "settings-chat-text-scale", func() string { return locales.SettingsChatTextScale(cx) },
+				s.chatScaleRow(cx, "chat.text_scale", "settings-chat-text-scale", func() string { return locales.SettingsChatTextScale(cx) },
 					config.MinChatTextScale, config.MaxChatTextScale, config.ChatTextScaleStep,
 					s.app.chatTextScalePct, s.app.setChatTextScale),
-				s.chatScaleRow(cx, "settings-chat-image-scale", func() string { return locales.SettingsChatImageScale(cx) },
+				s.chatScaleRow(cx, "chat.image_scale", "settings-chat-image-scale", func() string { return locales.SettingsChatImageScale(cx) },
 					config.MinChatImageScale, config.MaxChatImageScale, config.ChatImageScaleStep,
 					s.app.chatImageScalePct, s.app.setChatImageScale),
-				s.chatSliderRow(cx, "settings-chat-message-group-gap",
+				s.chatSliderRow(cx, "chat.message_group_gap", "settings-chat-message-group-gap",
 					func() string { return locales.SettingsChatMessageGroupGap(cx) },
 					func() string { return locales.SettingsChatResetMessageGroupGap(cx) },
 					config.MinChatMessageGroupGap, config.MaxChatMessageGroupGap, config.ChatMessageGroupGapStep,
@@ -67,7 +68,7 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 					s.app.chatMessageGroupGapVal, s.app.setChatMessageGroupGap),
 			),
 			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsSidebar(cx) }, nil,
-				withTestID(
+				s.app.lockableSwitch(cx, "accounts.background_unread_badge", withTestID(
 					s.app.adwSwitchRowFunc(
 						cx,
 						func() string { return locales.SettingsBackgroundAccountUnreadBadge(cx) },
@@ -77,7 +78,7 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 						s.app.setShowBackgroundAccountUnreadBadge,
 					),
 					"settings-background-account-unread-badge",
-				),
+				), func() string { return locales.SettingsBackgroundAccountUnreadBadge(cx) }),
 			),
 		},
 	}
@@ -134,17 +135,32 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 		},
 	}
 
+	sendKeyOptions := []adwToggleOption{
+		{
+			LabelFunc: func() string { return locales.SettingsSendKeyEnter(cx) },
+			Active:    func() bool { return s.app.sendKeyMode() == config.SendKeyEnter },
+			OnPress:   func() { s.app.setSendKey(config.SendKeyEnter) },
+		},
+		{
+			LabelFunc: func() string { return locales.SettingsSendKeyShiftEnter(cx) },
+			Active:    func() bool { return s.app.sendKeyMode() == config.SendKeyShiftEnter },
+			OnPress:   func() { s.app.setSendKey(config.SendKeyShiftEnter) },
+		},
+	}
 	return core.View{
 		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
 		Children: []core.Node{
 			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.Language(cx) }, nil,
-				s.app.adwDropdownMenu(
-					core.Style{Width: core.Pct(100)},
-					core.AlignEnd,
-					func() string { return locales.Language(cx) },
-					"settings-language-select",
-					langTrigger,
-					langItems...,
+				s.app.lockable(cx, "appearance.language", nil,
+					func() string { return s.app.languageDisplayName(cx, s.app.language.Get()) },
+					s.app.adwDropdownMenu(
+						core.Style{Width: core.Pct(100)},
+						core.AlignEnd,
+						func() string { return locales.Language(cx) },
+						"settings-language-select",
+						langTrigger,
+						langItems...,
+					),
 				),
 				withTestID(
 					s.app.adwActionRowFunc(
@@ -161,22 +177,10 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 				),
 			),
 			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsGroupChat(cx) }, nil,
-				withTestID(
-					s.app.adwInlineToggleRow(cx, func() string { return locales.SettingsSendKey(cx) }, []adwToggleOption{
-						{
-							LabelFunc: func() string { return locales.SettingsSendKeyEnter(cx) },
-							Active:    func() bool { return s.app.sendKeyMode() == config.SendKeyEnter },
-							OnPress:   func() { s.app.setSendKey(config.SendKeyEnter) },
-						},
-						{
-							LabelFunc: func() string { return locales.SettingsSendKeyShiftEnter(cx) },
-							Active:    func() bool { return s.app.sendKeyMode() == config.SendKeyShiftEnter },
-							OnPress:   func() { s.app.setSendKey(config.SendKeyShiftEnter) },
-						},
-					}),
-					"settings-send-key",
+				s.app.lockable(cx, "chat.send_key", func() string { return locales.SettingsSendKey(cx) }, activeToggleLabel(sendKeyOptions),
+					withTestID(s.app.adwInlineToggleRow(cx, func() string { return locales.SettingsSendKey(cx) }, sendKeyOptions), "settings-send-key"),
 				),
-				withTestID(
+				s.app.lockableSwitch(cx, "chat.name_disambiguation", withTestID(
 					s.app.adwSwitchRowFunc(
 						cx,
 						func() string { return locales.SettingsNameDisambiguation(cx) },
@@ -186,7 +190,7 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 						s.app.setNameDisambiguation,
 					),
 					"settings-name-disambiguation",
-				),
+				), func() string { return locales.SettingsNameDisambiguation(cx) }),
 			),
 			s.searchServersGroup(cx),
 		},
@@ -304,9 +308,9 @@ func (s *settingsState) searchServersGroup(cx *core.Scope) core.Node {
 	}
 }
 
-func (s *settingsState) chatScaleRow(cx *core.Scope, id string, title func() string, lo, hi, step int, value func() int, set func(int)) core.Node {
+func (s *settingsState) chatScaleRow(cx *core.Scope, key, id string, title func() string, lo, hi, step int, value func() int, set func(int)) core.Node {
 	return s.chatSliderRow(
-		cx, id, title,
+		cx, key, id, title,
 		func() string { return locales.SettingsChatResetScale(cx) },
 		lo, hi, step, 100,
 		func(v float64) string { return fmt.Sprintf("%d%%", int(math.Round(v))) },
@@ -316,7 +320,7 @@ func (s *settingsState) chatScaleRow(cx *core.Scope, id string, title func() str
 
 func (s *settingsState) chatSliderRow(
 	cx *core.Scope,
-	id string,
+	key, id string,
 	title func() string,
 	resetLabel func() string,
 	lo, hi, step, def int,
@@ -329,7 +333,7 @@ func (s *settingsState) chatSliderRow(
 	reset.TestID = id + "-reset"
 	reset.Role = core.RoleButton
 	reset.Disabled = func() bool { return value() == def }
-	return a.settingsAnchor(cx, title, core.View{
+	return a.lockable(cx, key, title, func() string { return format(float64(value())) }, a.settingsAnchor(cx, title, core.View{
 		Style: core.Style{Padding: edgesXY(14, 8)},
 		Children: []core.Node{
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
@@ -352,5 +356,5 @@ func (s *settingsState) chatSliderRow(
 				OnChange:  func(v float64) { set(int(math.Round(v))) },
 			},
 		},
-	}, true)
+	}, true))
 }

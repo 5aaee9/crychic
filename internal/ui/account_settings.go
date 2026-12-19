@@ -162,7 +162,6 @@ func (a *App) setURLPreviews(on bool) {
 	a.saveAccountPrefs(func(p *config.AccountPreferences) {
 		p.DisableURLPreviews = !on
 	})
-	a.rev.Update(func(n uint64) uint64 { return n + 1 })
 }
 
 func (a *App) setURLPreviewsInEncrypted(on bool) {
@@ -172,7 +171,6 @@ func (a *App) setURLPreviewsInEncrypted(on bool) {
 	a.saveAccountPrefs(func(p *config.AccountPreferences) {
 		p.URLPreviewsInEncrypted = on
 	})
-	a.rev.Update(func(n uint64) uint64 { return n + 1 })
 }
 
 func (a *App) openSettingsTab(tab string) {

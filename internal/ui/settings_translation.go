@@ -42,10 +42,16 @@ func isConfigurableTranslationProvider(kind string) bool {
 
 func (a *App) saveTranslationPrefs(change func(*config.TranslationPrefs)) {
 	a.prefsStore.Save(func(prefs *config.Preferences) { change(&prefs.Translation) })
-	effective := a.effectiveTranslationPrefs()
+	a.applyTranslationPrefs(a.effectiveTranslationPrefs())
+}
+
+func (a *App) applyTranslationPrefs(effective config.TranslationPrefs) {
 	a.cancelTranslations()
 	if a.translator != nil {
 		a.translator.Close()
+	}
+	if !effective.CacheEnabled && a.translationPrefs.GetUntracked().CacheEnabled && a.translationCache != nil {
+		a.translationCache.ClearTranslations()
 	}
 	a.configureTranslator(effective)
 	a.translationPrefs.Set(effective)
@@ -147,11 +153,11 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 				core.View{
 					Children: []core.Node{
 						withTestID(
-							a.adwSwitchRowFunc(cx, func() string { return locales.TranslationEnable(cx) }, nil,
+							a.lockableSwitch(cx, "translation.enabled", a.adwSwitchRowFunc(cx, func() string { return locales.TranslationEnable(cx) }, nil,
 								func() bool { return a.translationPrefs.Get().Enabled },
 								nil,
 								func(on bool) { a.saveTranslationPrefs(func(prefs *config.TranslationPrefs) { prefs.Enabled = on }) },
-							),
+							), func() string { return locales.TranslationEnable(cx) }),
 							"translation-enable-row",
 						),
 						core.Show{
@@ -159,7 +165,7 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 							Then: func(optCx *core.Scope) core.Node {
 								return core.Group{
 									hairline(),
-									a.adwComboRowFunc(optCx,
+									a.adwSettingComboRow(optCx, "translation.display",
 										func() string { return locales.TranslationDisplayMode(optCx) },
 										func() string {
 											if a.translationDisplayMode() == config.TranslationDisplayBilingual {
@@ -172,7 +178,7 @@ func (s *settingsState) translationPage(cx *core.Scope) core.Node {
 										modeItems...,
 									),
 									hairline(),
-									a.adwComboRowFunc(optCx,
+									a.adwSettingComboRow(optCx, "translation.target_language",
 										func() string { return locales.TranslationTarget(optCx) },
 										func() string {
 											if code := a.translationPrefs.Get().TargetLanguage; code != "" {
@@ -1162,17 +1168,14 @@ func (s *settingsState) translationCacheGroup(cx *core.Scope) core.Node {
 	}
 
 	return a.adwPreferencesGroupFunc(cx, func() string { return locales.TranslationCacheGroup(cx) }, nil,
-		a.adwSwitchRowFunc(cx, func() string { return locales.TranslationCache(cx) }, nil,
+		a.lockableSwitch(cx, "translation.cache", a.adwSwitchRowFunc(cx, func() string { return locales.TranslationCache(cx) }, nil,
 			func() bool { return a.translationPrefs.Get().CacheEnabled },
 			nil,
 			func(on bool) {
-				if !on && a.translationCache != nil {
-					a.translationCache.ClearTranslations()
-				}
 				a.saveTranslationPrefs(func(prefs *config.TranslationPrefs) { prefs.CacheEnabled = on })
 			},
-		),
-		a.adwComboRowFunc(cx,
+		), func() string { return locales.TranslationCache(cx) }),
+		a.adwSettingComboRow(cx, "translation.cache_retention_seconds",
 			func() string { return locales.TranslationCacheRetention(cx) },
 			func() string {
 				switch a.translationPrefs.Get().CacheRetentionSeconds {

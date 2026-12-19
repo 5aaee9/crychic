@@ -523,6 +523,7 @@ func readLegacyPreferences(dir string) (Preferences, error) {
 		migrateColorScheme(&prefs)
 	}
 	normalizePreferences(&prefs)
+	prefs.MemoryCacheMB = prefs.EffectiveMemoryCacheMB()
 	return prefs, nil
 }
 
@@ -580,9 +581,7 @@ func normalizePreferences(prefs *Preferences) {
 	if prefs.MemoryLimitMB < MinMemoryLimitMB || prefs.MemoryLimitMB > MaxMemoryLimitMB {
 		prefs.MemoryLimitMB = DefaultMemoryLimitMB
 	}
-	if prefs.MemoryLimitEnabled && prefs.MemoryLimitMB < MemoryLimitForcesMediaCacheBelowMB {
-		prefs.MemoryCacheMB = min(max(prefs.MemoryLimitMB/MemoryLimitMediaCacheDivisor, MinMemoryCacheMB), MaxMemoryCacheMB)
-	}
+
 	defaults := DefaultPreferences()
 	if prefs.WindowWidth < 640 {
 		prefs.WindowWidth = defaults.WindowWidth
@@ -707,4 +706,12 @@ func migrateColorScheme(p *Preferences) {
 		p.DarkScheme, p.LightScheme, p.Contrast = s.dark, s.light, s.contrast
 	}
 	p.ColorScheme = ""
+}
+
+// EffectiveMemoryCacheMB applies the heap budget without replacing the configured size.
+func (p *Preferences) EffectiveMemoryCacheMB() int {
+	if p.MemoryLimitEnabled && p.MemoryLimitMB < MemoryLimitForcesMediaCacheBelowMB {
+		return min(max(p.MemoryLimitMB/MemoryLimitMediaCacheDivisor, MinMemoryCacheMB), MaxMemoryCacheMB)
+	}
+	return p.MemoryCacheMB
 }

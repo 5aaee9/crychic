@@ -25,8 +25,8 @@ func (s *settingsState) notificationsPage(cx *core.Scope) core.Node {
 	notificationSwitch := func(title func() string, checked func() bool, isDisabled func() bool, onChange func(bool)) core.Node {
 		return s.app.adwSwitch(cx, title, checked, isDisabled, onChange)
 	}
-	switchRow := func(title func() string, subtitle func() string, checked func() bool, isDisabled func() bool, onChange func(bool)) core.Node {
-		return s.app.adwSwitchRowFunc(cx, title, subtitle, checked, isDisabled, onChange)
+	switchRow := func(key string, title func() string, subtitle func() string, checked func() bool, isDisabled func() bool, onChange func(bool)) core.Node {
+		return s.app.lockableSwitch(cx, key, s.app.adwSwitchRowFunc(cx, title, subtitle, checked, isDisabled, onChange), title)
 	}
 	openSystemSettings := func() {
 		cx.OpenPermissionSettings(core.PermissionNotifications, func(opened bool) {
@@ -40,7 +40,7 @@ func (s *settingsState) notificationsPage(cx *core.Scope) core.Node {
 		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
 		Children: []core.Node{
 			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsNotifGroupThisDevice(cx) }, nil,
-				s.app.adwActionRowFunc(cx, showNotifTitle,
+				s.app.lockableSwitch(cx, "notifications.enabled", s.app.adwActionRowFunc(cx, showNotifTitle,
 					func() string {
 						switch permission.Get() {
 						case core.NotificationsDenied:
@@ -66,13 +66,13 @@ func (s *settingsState) notificationsPage(cx *core.Scope) core.Node {
 						},
 					},
 					nil,
-				),
-				switchRow(func() string { return locales.SettingsNotifShowContent(cx) }, nil,
+				), showNotifTitle),
+				switchRow("notifications.show_content", func() string { return locales.SettingsNotifShowContent(cx) }, nil,
 					func() bool { return prefs().ShowContent },
 					disabled,
 					func(on bool) { update(func(p *config.NotificationPrefs) { p.ShowContent = on }) },
 				),
-				switchRow(func() string { return locales.SettingsNotifPlaySound(cx) }, nil,
+				switchRow("notifications.sound", func() string { return locales.SettingsNotifPlaySound(cx) }, nil,
 					func() bool { return prefs().Sound },
 					disabled,
 					func(on bool) { update(func(p *config.NotificationPrefs) { p.Sound = on }) },

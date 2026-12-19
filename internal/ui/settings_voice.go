@@ -67,6 +67,10 @@ func (s *settingsState) voicePage(cx *core.Scope) core.Node {
 			return a.adwComboRowFunc(cx, title, func() string { return deviceName(current(), names) }, nil, testID, items...)
 		})
 	}
+	inputModes := []adwToggleOption{
+		{LabelFunc: func() string { return locales.SettingsVoiceActivity(cx) }, Active: func() bool { return !prefs().PushToTalk }, OnPress: func() { s.setPushToTalk(false) }},
+		{LabelFunc: func() string { return locales.SettingsVoicePushToTalk(cx) }, Active: func() bool { return prefs().PushToTalk }, OnPress: func() { s.setPushToTalk(true) }},
+	}
 	return core.View{
 		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
 		Children: []core.Node{
@@ -82,36 +86,37 @@ func (s *settingsState) voicePage(cx *core.Scope) core.Node {
 				s.micRecordingTestRow(cx),
 			),
 			a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsVoiceProcessing(cx) }, nil,
-				a.adwSwitchRowFunc(cx, func() string { return locales.SettingsVoiceEcho(cx) }, nil,
+				a.lockableSwitch(cx, "calls.echo_cancellation", a.adwSwitchRowFunc(cx, func() string { return locales.SettingsVoiceEcho(cx) }, nil,
 					func() bool { return !prefs().NoEchoCancellation }, nil,
-					func(on bool) { update(func(p *config.CallPrefs) { p.NoEchoCancellation = !on }) }),
-				a.adwSwitchRowFunc(cx, func() string { return locales.SettingsVoiceNoise(cx) }, nil,
+					func(on bool) { update(func(p *config.CallPrefs) { p.NoEchoCancellation = !on }) }), func() string { return locales.SettingsVoiceEcho(cx) }),
+				a.lockableSwitch(cx, "calls.noise_suppression", a.adwSwitchRowFunc(cx, func() string { return locales.SettingsVoiceNoise(cx) }, nil,
 					func() bool { return !prefs().NoNoiseSuppression }, nil,
-					func(on bool) { update(func(p *config.CallPrefs) { p.NoNoiseSuppression = !on }) }),
-				a.adwSwitchRowFunc(cx, func() string { return locales.SettingsVoiceGain(cx) }, nil,
+					func(on bool) { update(func(p *config.CallPrefs) { p.NoNoiseSuppression = !on }) }), func() string { return locales.SettingsVoiceNoise(cx) }),
+				a.lockableSwitch(cx, "calls.auto_gain", a.adwSwitchRowFunc(cx, func() string { return locales.SettingsVoiceGain(cx) }, nil,
 					func() bool { return !prefs().NoAutoGain }, nil,
-					func(on bool) { update(func(p *config.CallPrefs) { p.NoAutoGain = !on }) }),
-				a.adwSwitchRowFunc(cx, func() string { return locales.SettingsVoicePeerLevel(cx) }, nil,
+					func(on bool) { update(func(p *config.CallPrefs) { p.NoAutoGain = !on }) }), func() string { return locales.SettingsVoiceGain(cx) }),
+				a.lockableSwitch(cx, "calls.peer_levelling", a.adwSwitchRowFunc(cx, func() string { return locales.SettingsVoicePeerLevel(cx) }, nil,
 					func() bool { return !prefs().NoPeerLevelling }, nil,
-					func(on bool) { update(func(p *config.CallPrefs) { p.NoPeerLevelling = !on }) }),
+					func(on bool) { update(func(p *config.CallPrefs) { p.NoPeerLevelling = !on }) }), func() string { return locales.SettingsVoicePeerLevel(cx) }),
 			),
 			a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsVoiceInputMode(cx) }, nil,
-				a.adwInlineToggleRow(cx, func() string { return locales.SettingsVoiceInputMode(cx) }, []adwToggleOption{
-					{LabelFunc: func() string { return locales.SettingsVoiceActivity(cx) }, Active: func() bool { return !prefs().PushToTalk }, OnPress: func() { s.setPushToTalk(false) }},
-					{LabelFunc: func() string { return locales.SettingsVoicePushToTalk(cx) }, Active: func() bool { return prefs().PushToTalk }, OnPress: func() { s.setPushToTalk(true) }},
-				}),
+				a.lockable(cx, "calls.push_to_talk", nil, activeToggleLabel(inputModes),
+					a.adwInlineToggleRow(cx, func() string { return locales.SettingsVoiceInputMode(cx) }, inputModes)),
 				core.Show{
 					When: func() bool { return prefs().PushToTalk },
-					Then: s.pushToTalkKeyRow,
+					Then: func(cx *core.Scope) core.Node {
+						return a.lockable(cx, "calls.push_to_talk_key", func() string { return locales.SettingsVoicePTTKey(cx) },
+							func() string { return a.pushToTalkKey() }, s.pushToTalkKeyRow(cx))
+					},
 				},
 			),
 			a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsTabNotifications(cx) }, nil,
-				a.adwSwitchRowFunc(cx, func() string { return locales.SettingsVoiceRingtone(cx) }, nil,
+				a.lockableSwitch(cx, "calls.ringtone", a.adwSwitchRowFunc(cx, func() string { return locales.SettingsVoiceRingtone(cx) }, nil,
 					func() bool { return !prefs().SilentRingtone }, nil,
-					func(on bool) { update(func(p *config.CallPrefs) { p.SilentRingtone = !on }) }),
-				a.adwSwitchRowFunc(cx, func() string { return locales.SettingsVoiceCues(cx) }, nil,
+					func(on bool) { update(func(p *config.CallPrefs) { p.SilentRingtone = !on }) }), func() string { return locales.SettingsVoiceRingtone(cx) }),
+				a.lockableSwitch(cx, "calls.cues", a.adwSwitchRowFunc(cx, func() string { return locales.SettingsVoiceCues(cx) }, nil,
 					func() bool { return !prefs().SilentCallCues }, nil,
-					func(on bool) { update(func(p *config.CallPrefs) { p.SilentCallCues = !on }) }),
+					func(on bool) { update(func(p *config.CallPrefs) { p.SilentCallCues = !on }) }), func() string { return locales.SettingsVoiceCues(cx) }),
 			),
 		},
 	}

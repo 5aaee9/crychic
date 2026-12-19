@@ -128,7 +128,14 @@ func (a *App) isWide() bool {
 func (a *App) setMediaMemory(mb, items int) {
 	mb = min(max(mb, config.MinMemoryCacheMB), config.MaxMemoryCacheMB)
 	items = min(max(items, config.MinMemoryCacheItems), config.MaxMemoryCacheItems)
-	if a.memoryCacheMB.Get() == mb && a.memoryCacheItems.Get() == items {
+	a.prefsStore.Save(func(p *config.Preferences) {
+		p.MemoryCacheMB, p.MemoryCacheItems = mb, items
+	})
+	a.applyMediaMemory(mb, items)
+}
+
+func (a *App) applyMediaMemory(mb, items int) {
+	if a.memoryCacheMB.GetUntracked() == mb && a.memoryCacheItems.GetUntracked() == items {
 		return
 	}
 	a.memoryCacheMB.Set(mb)
@@ -136,9 +143,6 @@ func (a *App) setMediaMemory(mb, items int) {
 	if a.accounts == nil && a.matrix != nil {
 		a.matrix.SetMediaMemoryLimits(items, int64(mb)<<20)
 	}
-	a.prefsStore.Save(func(p *config.Preferences) {
-		p.MemoryCacheMB, p.MemoryCacheItems = mb, items
-	})
 }
 
 // defaultGoMemoryLimit is the runtime limit before the developer option is
@@ -162,12 +166,6 @@ func memoryLimitForcesMediaCache(enabled bool, mb int) bool {
 	return enabled && mb < config.MemoryLimitForcesMediaCacheBelowMB
 }
 
-// forcedMediaCacheMB is the in-memory media cache size when the memory limit
-// pins it, bounded to the allowed range.
-func forcedMediaCacheMB(mb int) int {
-	return min(max(mb/config.MemoryLimitMediaCacheDivisor, config.MinMemoryCacheMB), config.MaxMemoryCacheMB)
-}
-
 func mediaCacheSizeOption(mb int) int {
 	for _, option := range mediaCacheSizeOptions {
 		if option >= mb {
@@ -187,7 +185,8 @@ func (a *App) syncMediaCacheSizeForMemoryLimit() {
 	enabled, limit := a.memoryLimitEnabled.GetUntracked(), a.memoryLimitMB.GetUntracked()
 	mb := a.memoryCacheMB.GetUntracked()
 	if memoryLimitForcesMediaCache(enabled, limit) {
-		mb = forcedMediaCacheMB(limit)
+		p := config.Preferences{MemoryLimitEnabled: enabled, MemoryLimitMB: limit}
+		mb = p.EffectiveMemoryCacheMB()
 	} else {
 		mb = mediaCacheSizeOption(mb)
 	}

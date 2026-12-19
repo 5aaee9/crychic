@@ -33,7 +33,11 @@ type App struct {
 	dirs       config.Dirs
 	prefsStore *config.PrefsStore
 	// overrides reads settings.json, which sets settings the app cannot change.
-	overrides         *config.OverridesWatcher
+	overrides *config.OverridesWatcher
+	// followedPrefs are the device preferences the setting signals last
+	// followed; settingsRev bumps when a setting or its source changes.
+	followedPrefs     config.Preferences
+	settingsRev       *core.Signal[uint64]
 	accounts          *matrix.AccountManager
 	accountPrefsStore *config.AccountPrefsStore
 	accountPreferenceState
@@ -511,7 +515,7 @@ func (a *App) BindMatrix(svc *matrix.Service) {
 		svc.SetNotificationHandler(a)
 		if a.prefsStore != nil {
 			p := a.prefsStore.Get()
-			svc.SetMediaMemoryLimits(p.MemoryCacheItems, int64(p.MemoryCacheMB)<<20)
+			svc.SetMediaMemoryLimits(p.MemoryCacheItems, int64(p.EffectiveMemoryCacheMB())<<20)
 			svc.SetKeepSentMedia(p.KeepSentMedia)
 			svc.SetNameDisambiguation(!p.NoNameDisambiguation)
 		}
@@ -1010,7 +1014,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.clearHistoryConfirm = core.NewSignal(cx, false)
 	a.historyStatsRev = core.NewSignal(cx, uint64(0))
 	a.keepSentMedia = core.NewSignal(cx, prefs.KeepSentMedia)
-	a.memoryCacheMB = core.NewSignal(cx, prefs.MemoryCacheMB)
+	a.memoryCacheMB = core.NewSignal(cx, prefs.EffectiveMemoryCacheMB())
 	a.memoryCacheItems = core.NewSignal(cx, prefs.MemoryCacheItems)
 	a.memoryLimitEnabled = core.NewSignal(cx, prefs.MemoryLimitEnabled)
 	a.memoryLimitMB = core.NewSignal(cx, prefs.MemoryLimitMB)
@@ -1070,6 +1074,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.toastText = core.NewSignal(cx, "")
 	a.initCalls(cx)
 	a.initUpdates(cx, prefs)
+	a.followPrefs(cx)
 	a.exitReport = core.NewSignal(cx, a.exitReportAtStart)
 	a.diagnosticsExporting = core.NewSignal(cx, false)
 	a.loggingOut = core.NewSignal(cx, false)

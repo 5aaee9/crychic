@@ -288,7 +288,8 @@ func mediaCacheLimitStop(mb int) int {
 // cacheLimitRow sets the media cache limit with a slider.
 func (s *settingsState) cacheLimitRow(cx *core.Scope) core.Node {
 	a := s.app
-	return s.settledSliderRow(cx, settledSliderRowConfig{
+	title := func() string { return locales.SettingsStorageCacheLimit(cx) }
+	return a.lockable(cx, "storage.media_cache_mb", title, func() string { return s.formatCacheLimit(a.mediaCacheMB.Get()) }, s.settledSliderRow(cx, settledSliderRowConfig{
 		testID:    "storage-cache-limit",
 		title:     func() string { return locales.SettingsStorageCacheLimit(cx) },
 		source:    a.mediaCacheMB,
@@ -301,7 +302,7 @@ func (s *settingsState) cacheLimitRow(cx *core.Scope) core.Node {
 			s.refreshStats()
 			s.cx.AfterFunc(time.Second, s.refreshStats)
 		},
-	})
+	}))
 }
 
 var mediaCacheMaxAges = []int{7, 30, 90, 365, config.MediaCacheAgeUnlimited}
@@ -333,14 +334,10 @@ func (s *settingsState) cacheRetentionRow(cx *core.Scope) core.Node {
 			},
 		))
 	}
-	return a.adwComboRowFunc(
-		cx,
-		func() string { return locales.SettingsStorageCacheRetention(cx) },
-		func() string { return formatCacheRetention(cx, a.mediaCacheMaxAgeDays.Get()) },
-		nil,
-		"storage-cache-retention",
-		items...,
-	)
+	title := func() string { return locales.SettingsStorageCacheRetention(cx) }
+	value := func() string { return formatCacheRetention(cx, a.mediaCacheMaxAgeDays.Get()) }
+	return a.lockable(cx, "storage.media_cache_max_age_days", title, value,
+		a.adwComboRowFunc(cx, title, value, nil, "storage-cache-retention", items...))
 }
 
 func (s *settingsState) storagePage(cx *core.Scope) core.Node {
@@ -367,8 +364,10 @@ func (s *settingsState) storagePage(cx *core.Scope) core.Node {
 				s.storageOverviewRow(cx),
 				s.cacheLimitRow(cx),
 				s.cacheRetentionRow(cx),
-				s.app.adwSwitchRowFunc(cx, func() string { return locales.SettingsStorageKeepSentMedia(cx) }, nil,
-					s.app.keepSentMedia.Get, nil, s.app.setKeepSentMedia),
+				s.app.lockableSwitch(cx, "storage.keep_sent_media",
+					s.app.adwSwitchRowFunc(cx, func() string { return locales.SettingsStorageKeepSentMedia(cx) }, nil,
+						s.app.keepSentMedia.Get, nil, s.app.setKeepSentMedia),
+					func() string { return locales.SettingsStorageKeepSentMedia(cx) }),
 			),
 			s.app.adwPreferencesGroupFunc(cx, nil, nil, kindRows...),
 			s.app.adwPreferencesGroupFunc(cx, nil, nil,
@@ -814,14 +813,10 @@ func (s *settingsState) historyRetentionRow(cx *core.Scope) core.Node {
 			},
 		))
 	}
-	return a.adwComboRowFunc(
-		cx,
-		func() string { return locales.SettingsStorageHistoryRetention(cx) },
-		func() string { return formatHistoryRetention(cx, a.historyMaxAgeDays.Get()) },
-		nil,
-		"storage-history-retention",
-		items...,
-	)
+	title := func() string { return locales.SettingsStorageHistoryRetention(cx) }
+	value := func() string { return formatHistoryRetention(cx, a.historyMaxAgeDays.Get()) }
+	return a.lockable(cx, "storage.history_max_age_days", title, value,
+		a.adwComboRowFunc(cx, title, value, nil, "storage-history-retention", items...))
 }
 
 func (s *settingsState) historyOverviewRow(cx *core.Scope) core.Node {
