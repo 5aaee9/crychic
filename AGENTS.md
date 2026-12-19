@@ -25,6 +25,15 @@
 - **User input wins**: async updates (loading, pagination, incoming messages, read-position restore, auto-follow, focus changes) never override scrolling, dragging, reading, selecting, or typing. User input cancels conflicting automatic transitions.
 - **Stable scrolling**: never jump or stutter while loading. In virtualized lists: no `core.Dynamic` around rows, memoized data sources with fine-grained cell bindings, stable row keys, `OnLoadMoreAtStart` for older history.
 
+## Persistence & Downgrade Protection
+- Never allow application or database downgrades.
+- Every `dbutil` migration (`settings.db`, `cache.db`, `matrix.db`, `account_tokens`, and any new store) must set `compat == version` and be checked by `dbguard.AssertStrictCompat`.
+- Run read-only `dbguard.CheckFile` / `dbguard.CheckDB` before opening or upgrading any SQLite database, and add every per-account database to the startup preflight in `internal/matrix/account_manager.go` so accounts are never half-migrated.
+- Do not add unversioned JSON or flat files for persistent state. Store new state in `settings.db` or a versioned SQLite store, and delete legacy JSON files after import.
+- When changing stored data semantics without altering table structure, add a version-bump migration (`compat == version`) so older builds, including dev builds (`Build == "0"`), cannot reopen the data.
+- Keep the downgrade-blocked screen irreversible (Quit only; no retry, bypass, or data-reset action) and free of database or schema jargon.
+- Test branches that introduce migrations in an isolated data directory (`HOME`/`TMPDIR` on macOS, `XDG_*` on Linux) so a primary profile is not upgraded irreversibly.
+
 ## Engineering & Repository
 - `refs/` is read-only reference; never import or depend on it.
 - Managed with Nix flakes (`flake.nix`) and direnv (`.envrc`).
