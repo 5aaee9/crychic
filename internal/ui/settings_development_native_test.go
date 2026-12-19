@@ -10,6 +10,7 @@ import (
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
+	"crychic/internal/config/configtest"
 	"crychic/internal/nativecomponents"
 )
 
@@ -33,7 +34,7 @@ func TestNativeComponentsRows(t *testing.T) {
 		}
 	})
 	dir := t.TempDir()
-	a := NewApp(config.Dirs{Config: dir}, config.NewPrefsStore(dir, developerPrefs()), loggedInStoreForI18nTest())
+	a := NewApp(config.Dirs{Config: dir}, configtest.PrefsStore(t, dir, developerPrefs()), loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900), nsgotest.Environment(core.Environment{
 		Locale: "en-US", OS: core.OSLinux, Idiom: core.IdiomDesktop, DisplayServer: "wayland",
 	}))
@@ -79,7 +80,7 @@ func TestNativeComponentsPassedCount(t *testing.T) {
 		}
 	})
 	dir := t.TempDir()
-	a := NewApp(config.Dirs{Config: dir}, config.NewPrefsStore(dir, developerPrefs()), loggedInStoreForI18nTest())
+	a := NewApp(config.Dirs{Config: dir}, configtest.PrefsStore(t, dir, developerPrefs()), loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900), nsgotest.Environment(core.Environment{
 		Locale: "en-US", OS: core.OSLinux, Idiom: core.IdiomDesktop, DisplayServer: "x11",
 	}))
@@ -103,7 +104,7 @@ func TestNativeComponentsPassedCount(t *testing.T) {
 func TestNativeComponentsGroupHiddenWithoutChecks(t *testing.T) {
 	stubNativeComponents(t, func(string) []nativecomponents.Component { return nil })
 	dir := t.TempDir()
-	a := NewApp(config.Dirs{Config: dir}, config.NewPrefsStore(dir, developerPrefs()), loggedInStoreForI18nTest())
+	a := NewApp(config.Dirs{Config: dir}, configtest.PrefsStore(t, dir, developerPrefs()), loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900), nsgotest.Environment(core.Environment{
 		Locale: "en-US", OS: core.OSLinux, Idiom: core.IdiomDesktop,
 	}))
