@@ -272,7 +272,7 @@ func (a *App) toggleCallLayout(tiles []callTile) {
 	if a.callLayout == nil || a.callPinnedTile == nil {
 		return
 	}
-	if resolveCallSpotlight(tiles, a.callLayout.Get(), a.callPinnedTile.Get()) != nil {
+	if resolveCallSpotlight(tiles, a.callLayout.Get(), a.callPinnedTile.Get(), "") != nil {
 		a.callPinnedTile.Set("")
 		a.callLayout.Set(callLayoutGrid)
 		return

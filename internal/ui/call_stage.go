@@ -164,8 +164,10 @@ func buildCallTiles(
 }
 
 // resolveCallSpotlight picks the tile that should occupy the spotlight pane,
-// or nil when the stage should render in grid/audio presence mode.
-func resolveCallSpotlight(tiles []callTile, layout callLayoutMode, pinnedID string) *callTile {
+// or nil when the stage should render in grid/audio presence mode. An
+// automatic screen-share pick stays on current while that tile remains, so
+// feed reordering cannot move the spotlight between two shares.
+func resolveCallSpotlight(tiles []callTile, layout callLayoutMode, pinnedID, current string) *callTile {
 	if len(tiles) == 0 {
 		return nil
 	}
@@ -180,6 +182,11 @@ func resolveCallSpotlight(tiles []callTile, layout callLayoutMode, pinnedID stri
 		return nil
 	}
 	// Auto-spotlight any active screen share even when layout is Auto.
+	for i := range tiles {
+		if tiles[i].Kind == callTileScreen && tiles[i].ID == current {
+			return &tiles[i]
+		}
+	}
 	for i := range tiles {
 		if tiles[i].Kind == callTileScreen {
 			return &tiles[i]
@@ -390,7 +397,7 @@ func (a *App) callStageHeader(cx *core.Scope, roomID func() id.RoomID, tiles fun
 						When: showLayoutToggle,
 						Then: func(cx *core.Scope) core.Node {
 							isSpotlight := func() bool {
-								return resolveCallSpotlight(tiles(), a.callLayout.Get(), a.callPinnedTile.Get()) != nil
+								return resolveCallSpotlight(tiles(), a.callLayout.Get(), a.callPinnedTile.Get(), "") != nil
 							}
 							btn := a.adwIconButtonFunc(cx,
 								func() *core.SVG {
@@ -795,11 +802,14 @@ func (a *App) roomCallStage(cx *core.Scope) core.Node {
 				return a.activeRoomCallTiles(roomID())
 			}, slices.Equal[[]callTile])
 
+			var lastSpotlight string
 			spotlightID := core.NewMemo(cx, func() string {
-				if sp := resolveCallSpotlight(tilesMemo.Get(), a.callLayout.Get(), a.callPinnedTile.Get()); sp != nil {
-					return sp.ID
+				sp := resolveCallSpotlight(tilesMemo.Get(), a.callLayout.Get(), a.callPinnedTile.Get(), lastSpotlight)
+				lastSpotlight = ""
+				if sp != nil {
+					lastSpotlight = sp.ID
 				}
-				return ""
+				return lastSpotlight
 			})
 
 			spotlightTile := func() callTile {
