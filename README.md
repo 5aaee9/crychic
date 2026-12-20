@@ -24,23 +24,17 @@
 <div align="center">
 
 [![Flatpak](https://img.shields.io/badge/Flatpak-454c5a?style=for-the-badge&logo=flatpak&logoColor=white)](docs/install/flatpak.md)
-[![Nix](https://img.shields.io/badge/Nix-454c5a?style=for-the-badge&logo=nixos&logoColor=white)](docs/install/nixos.md)
 [![AppImage](https://img.shields.io/badge/AppImage-454c5a?style=for-the-badge&logo=linux&logoColor=white)](docs/install/linux.md)
 [![macOS](https://img.shields.io/badge/macOS-454c5a?style=for-the-badge&logo=apple&logoColor=white)](docs/install/macos.md)
 [![Windows](https://img.shields.io/badge/Windows-454c5a?style=for-the-badge)](docs/install/windows.md)
 
-<details>
-<summary>More Linux packages (deb · rpm · pacman · Gentoo · Void · Slackware)</summary>
-<br>
-
+[![Nix](https://img.shields.io/badge/Nix-5277C3?style=flat-square&logo=nixos&logoColor=white)](docs/install/nixos.md)
 [![Debian · Ubuntu](https://img.shields.io/badge/Debian%20%C2%B7%20Ubuntu-A81D33?style=flat-square&logo=debian&logoColor=white)](docs/install/debian.md)
 [![Arch Linux](https://img.shields.io/badge/Arch_Linux-1793D1?style=flat-square&logo=archlinux&logoColor=white)](docs/install/arch.md)
 [![Fedora · RHEL · openSUSE](https://img.shields.io/badge/Fedora%20%C2%B7%20RHEL%20%C2%B7%20openSUSE-51A2DA?style=flat-square&logo=fedora&logoColor=white)](docs/install/rpm.md)
 [![Gentoo](https://img.shields.io/badge/Gentoo-54487A?style=flat-square&logo=gentoo&logoColor=white)](docs/install/gentoo.md)
 [![Void Linux](https://img.shields.io/badge/Void_Linux-478061?style=flat-square&logo=voidlinux&logoColor=white)](docs/install/void.md)
 [![Slackware](https://img.shields.io/badge/Slackware-454c5a?style=flat-square&logo=slackware&logoColor=white)](docs/install/slackware.md)
-
-</details>
 
 </div>
 

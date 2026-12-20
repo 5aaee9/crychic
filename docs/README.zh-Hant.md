@@ -24,23 +24,17 @@
 <div align="center">
 
 [![Flatpak](https://img.shields.io/badge/Flatpak-454c5a?style=for-the-badge&logo=flatpak&logoColor=white)](install/flatpak.zh-Hant.md)
-[![Nix](https://img.shields.io/badge/Nix-454c5a?style=for-the-badge&logo=nixos&logoColor=white)](install/nixos.zh-Hant.md)
 [![AppImage](https://img.shields.io/badge/AppImage-454c5a?style=for-the-badge&logo=linux&logoColor=white)](install/linux.zh-Hant.md)
 [![macOS](https://img.shields.io/badge/macOS-454c5a?style=for-the-badge&logo=apple&logoColor=white)](install/macos.zh-Hant.md)
 [![Windows](https://img.shields.io/badge/Windows-454c5a?style=for-the-badge)](install/windows.zh-Hant.md)
 
-<details>
-<summary>更多 Linux 發行版（deb · rpm · pacman · Gentoo · Void · Slackware）</summary>
-<br>
-
+[![Nix](https://img.shields.io/badge/Nix-5277C3?style=flat-square&logo=nixos&logoColor=white)](install/nixos.zh-Hant.md)
 [![Debian · Ubuntu](https://img.shields.io/badge/Debian%20%C2%B7%20Ubuntu-A81D33?style=flat-square&logo=debian&logoColor=white)](install/debian.zh-Hant.md)
 [![Arch Linux](https://img.shields.io/badge/Arch_Linux-1793D1?style=flat-square&logo=archlinux&logoColor=white)](install/arch.zh-Hant.md)
 [![Fedora · RHEL · openSUSE](https://img.shields.io/badge/Fedora%20%C2%B7%20RHEL%20%C2%B7%20openSUSE-51A2DA?style=flat-square&logo=fedora&logoColor=white)](install/rpm.zh-Hant.md)
 [![Gentoo](https://img.shields.io/badge/Gentoo-54487A?style=flat-square&logo=gentoo&logoColor=white)](install/gentoo.zh-Hant.md)
 [![Void Linux](https://img.shields.io/badge/Void_Linux-478061?style=flat-square&logo=voidlinux&logoColor=white)](install/void.zh-Hant.md)
 [![Slackware](https://img.shields.io/badge/Slackware-454c5a?style=flat-square&logo=slackware&logoColor=white)](install/slackware.zh-Hant.md)
-
-</details>
 
 </div>
 
