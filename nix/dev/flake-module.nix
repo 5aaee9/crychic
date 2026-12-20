@@ -30,11 +30,10 @@
         runtimeInputs = [
           crychic-unwrapped.go
           pkgs.golangci-lint
-          crychic-unwrapped.nsgo
         ];
         text = ''
           export CGO_ENABLED=0
-          (cd cmd/crychic && nsgo i18n)
+          (cd cmd/crychic && go tool nsgo i18n)
           golangci-lint run ./...
           go test -tags ${lib.concatStringsSep "," crychic-unwrapped.tags} -ldflags="-w" ./...
         '';
