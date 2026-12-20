@@ -135,6 +135,8 @@ replace buf.build/go/protoyaml => ./internal/stub/protoyaml
 
 replace github.com/wlynxg/anet => ./internal/stub/anet
 
+replace github.com/fsnotify/fsnotify => ./internal/stub/fsnotify
+
 replace github.com/prometheus/client_golang => ./internal/stub/prometheus
 
 replace go.opentelemetry.io/otel => ./internal/stub/otel
