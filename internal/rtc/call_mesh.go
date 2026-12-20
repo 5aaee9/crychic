@@ -56,11 +56,24 @@ func (k *call) meshTrack(identity string, track *webrtc.TrackRemote) {
 	go func() { defer k.trackUnsubscribed(track); readTrack(track, s.push) }()
 }
 
+func (k *call) meshScreenAudio(identity string, track *webrtc.TrackRemote) {
+	s, err := newScreenAudioStream(identity, nil)
+	if err != nil {
+		k.log().Warn().Err(err).Str("identity", identity).Msg("Failed to create remote screen audio stream")
+		return
+	}
+	s.peer.Store(k.peerOf(identity))
+	s.track = track
+	k.installAudio(s)
+	go func() { defer k.trackUnsubscribed(track); readTrack(track, s.push) }()
+}
+
 func (k *call) meshGone(identity string) {
 	k.audioMu.Lock()
 	defer k.audioMu.Unlock()
 	if k.eng != nil {
-		k.eng.removeStream(func(s *remoteStream) bool { return s.identity == identity })
+		screenID := screenIdentity(identity)
+		k.eng.removeStream(func(s *remoteStream) bool { return s.identity == identity || s.identity == screenID })
 	}
 }
 

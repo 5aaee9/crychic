@@ -29,11 +29,19 @@ type frameDecryptor interface {
 	DecryptFrame(payload []byte) ([]byte, error)
 }
 
+// screenStreamPrefix marks the identities of screen-share audio streams so
+// they stay distinct from the same member's microphone stream.
+const screenStreamPrefix = "screen:"
+
+func screenIdentity(identity string) string { return screenStreamPrefix + identity }
+
 // remoteStream plays one member's audio track; RTP packets arrive on its own goroutine.
 type remoteStream struct {
-	track    *webrtc.TrackRemote
-	identity string
-	decrypt  frameDecryptor
+	track       *webrtc.TrackRemote
+	identity    string
+	screenAudio bool
+	channels    int
+	decrypt     frameDecryptor
 
 	mu sync.Mutex
 	jb *jitterbuffer.JitterBuffer
@@ -72,10 +80,27 @@ func newRemoteStream(identity string, decrypt frameDecryptor) (*remoteStream, er
 	}
 	return &remoteStream{
 		identity: identity,
+		channels: opus.Channels,
 		decrypt:  decrypt, encrypted: decrypt != nil,
 		jb:  jitterbuffer.New(jitterbuffer.WithMinimumPacketCount(jitterStartPackets)),
 		dec: dec,
-		pcm: make([]float32, opus.FrameSize),
+		pcm: make([]float32, opus.FrameSize*opus.Channels),
+	}, nil
+}
+
+func newScreenAudioStream(identity string, decrypt frameDecryptor) (*remoteStream, error) {
+	dec, err := opus.NewScreenDecoder()
+	if err != nil {
+		return nil, err
+	}
+	return &remoteStream{
+		identity:    screenIdentity(identity),
+		screenAudio: true,
+		channels:    opus.ScreenChannels,
+		decrypt:     decrypt, encrypted: decrypt != nil,
+		jb:  jitterbuffer.New(jitterbuffer.WithMinimumPacketCount(jitterStartPackets)),
+		dec: dec,
+		pcm: make([]float32, opus.FrameSize*opus.ScreenChannels),
 	}, nil
 }
 
@@ -166,17 +191,20 @@ func (s *remoteStream) next(mix []float32) {
 }
 
 func (s *remoteStream) decode(packet []byte, fec bool, mix []float32) {
-	n, err := s.dec.DecodeWithFEC(packet, s.pcm[:opus.FrameSize*opus.Channels], fec)
-	if err != nil {
+	ch := s.channels
+	if ch <= 0 {
+		ch = opus.Channels
+	}
+	frames, err := s.dec.DecodeWithFEC(packet, s.pcm[:opus.FrameSize*ch], fec)
+	if err != nil || frames <= 0 {
 		return
 	}
-	n *= opus.Channels
-	pcm := s.pcm[:n]
+	pcm := s.pcm[:frames*ch]
 	level := rms(pcm)
 	s.level.Store(math.Float32bits(level))
 	volume, autoLevel := s.peer.Load().gain()
 	gain := volume
-	if autoLevel {
+	if !s.screenAudio && autoLevel {
 		gain *= s.leveler.next(level)
 	} else {
 		s.leveler = leveler{}
@@ -189,9 +217,21 @@ func (s *remoteStream) decode(packet []byte, fec bool, mix []float32) {
 	if from == 0 && gain == 0 {
 		return
 	}
-	step := (gain - from) / float32(n)
-	for i, v := range pcm {
-		mix[i] += v * (from + step*float32(i+1))
+	step := (gain - from) / float32(frames)
+	if ch == 1 {
+		for i, v := range pcm {
+			mix[i] += v * (from + step*float32(i+1))
+		}
+		return
+	}
+	invCh := 1 / float32(ch)
+	for i := range frames {
+		var sum float32
+		base := i * ch
+		for c := range ch {
+			sum += pcm[base+c]
+		}
+		mix[i] += sum * invCh * (from + step*float32(i+1))
 	}
 }
 

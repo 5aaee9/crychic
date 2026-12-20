@@ -44,6 +44,7 @@ type CallCapabilities struct {
 	Audio       bool
 	Video       bool
 	ScreenShare bool
+	ScreenAudio bool
 }
 
 // CallParticipant is a member joined to a room's call.

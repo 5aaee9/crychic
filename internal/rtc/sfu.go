@@ -33,7 +33,7 @@ const sfuConnectTimeout = 15 * time.Second
 type sfuEvents struct {
 	video             func(*sfuConn, *webrtc.TrackRemote, *lksdk.RemoteTrackPublication, *lksdk.RemoteParticipant)
 	muteVideo         func(*webrtc.TrackRemote, bool)
-	trackSubscribed   func(conn *sfuConn, identity string, encrypted bool, muted func() bool, track *webrtc.TrackRemote)
+	trackSubscribed   func(conn *sfuConn, identity string, encrypted, screenAudio bool, muted func() bool, track *webrtc.TrackRemote)
 	trackUnsubscribed func(track *webrtc.TrackRemote)
 	participantsSeen  func()
 	quality           func(livekit.ConnectionQuality)
@@ -61,11 +61,15 @@ func connectSFU(ctx context.Context, url, endpoint, token string, ev sfuEvents, 
 			ev.video(c, track, pub, rp)
 			return
 		}
-		if track.Kind() != webrtc.RTPCodecTypeAudio || (pub.Source() != livekit.TrackSource_MICROPHONE && pub.Source() != livekit.TrackSource_UNKNOWN) || !strings.EqualFold(track.Codec().MimeType, webrtc.MimeTypeOpus) {
+		if track.Kind() != webrtc.RTPCodecTypeAudio || !strings.EqualFold(track.Codec().MimeType, webrtc.MimeTypeOpus) {
+			return
+		}
+		src := pub.Source()
+		if src != livekit.TrackSource_MICROPHONE && src != livekit.TrackSource_UNKNOWN && src != livekit.TrackSource_SCREEN_SHARE_AUDIO {
 			return
 		}
 		encrypted := pub.TrackInfo() != nil && pub.TrackInfo().Encryption != livekit.Encryption_NONE
-		ev.trackSubscribed(c, rp.Identity(), encrypted, pub.IsMuted, track)
+		ev.trackSubscribed(c, rp.Identity(), encrypted, src == livekit.TrackSource_SCREEN_SHARE_AUDIO, pub.IsMuted, track)
 	}
 	cb.OnTrackUnsubscribed = func(track *webrtc.TrackRemote, _ *lksdk.RemoteTrackPublication, _ *lksdk.RemoteParticipant) {
 		ev.trackUnsubscribed(track)

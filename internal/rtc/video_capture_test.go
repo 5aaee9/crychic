@@ -29,11 +29,11 @@ func captureTestCall(t *testing.T) (*nsgotest.App, *call) {
 }
 func TestScreenCaptureOptions(t *testing.T) {
 	app, k := captureTestCall(t)
-	opts := VideoOptions{Height: 360, FPS: 30}
+	opts := VideoOptions{Height: 360, FPS: 30, Audio: true}
 	failed := func() { t.Error("screen capture failed") }
 	k.ctl.ToggleVideo(state.CallStreamScreen, opts, failed)
 	app.Settle()
-	if picked, ok := app.ScreenCapturePickOptions(); !ok || picked.FPS != 30 {
+	if picked, ok := app.ScreenCapturePickOptions(); !ok || picked.FPS != 30 || !picked.Audio || !picked.ExcludeSelf {
 		t.Fatalf("picker options: %+v", picked)
 	}
 	k.ctl.ToggleVideo(state.CallStreamScreen, opts, failed)

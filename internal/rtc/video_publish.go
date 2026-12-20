@@ -23,6 +23,7 @@ import (
 type VideoOptions struct {
 	Device      string
 	Height, FPS int
+	Audio       bool
 }
 
 func (o VideoOptions) maxEdge() int { return o.Height * 16 / 9 }
@@ -108,9 +109,21 @@ func (c *Controller) ToggleVideo(kind state.CallStreamKind, options VideoOptions
 		}
 		cancel()
 	}
-	var stop func()
+	var (
+		stop        func()
+		screenAudio *screenAudioPublisher
+	)
 	if kind == state.CallStreamScreen {
-		stop = screencapture.PickFrames(cx, screencapture.PickOptions{FPS: options.FPS, Cursor: true}, func(f screencapture.Frame) { v.offer(bgraFrame{f.Pixels, f.Width, f.Height, f.Stride}) }, done)
+		var audioCB func(screencapture.AudioFrame)
+		if options.Audio {
+			if pub, err := newScreenAudioPublisher(k, ctx); err != nil {
+				k.log().Warn().Err(err).Msg("Cannot open screen share audio encoder")
+			} else {
+				screenAudio = pub
+				audioCB = pub.onFrame
+			}
+		}
+		stop = screencapture.PickStream(cx, screencapture.PickOptions{FPS: options.FPS, Cursor: true, ExcludeSelf: true, Audio: screenAudio != nil}, func(f screencapture.Frame) { v.offer(bgraFrame{f.Pixels, f.Width, f.Height, f.Stride}) }, audioCB, done)
 	} else {
 		stop = camera.Frames(cx, options.CameraOptions(), func(f camera.Frame) {
 			if f.Format == camera.FormatBGRA {
@@ -130,6 +143,7 @@ func (c *Controller) ToggleVideo(kind state.CallStreamKind, options VideoOptions
 			})
 		}
 		cancel()
+		screenAudio.close()
 		k.video.Lock()
 		k.video.local[kind] = nil
 		k.captureStateLocked()
@@ -166,7 +180,12 @@ func (k *call) updateIntent() {
 	}
 }
 func videoCapabilities(cx *core.Scope) state.CallCapabilities {
-	return state.CallCapabilities{Audio: true, Video: camera.Supported(cx), ScreenShare: screencapture.Supported(cx)}
+	return state.CallCapabilities{
+		Audio:       true,
+		Video:       camera.Supported(cx),
+		ScreenShare: screencapture.Supported(cx),
+		ScreenAudio: screencapture.AudioSupported(cx),
+	}
 }
 
 func sfuCodecs(encrypted bool, available [len(videoFormats)]bool) lksdk.ConnectOption {

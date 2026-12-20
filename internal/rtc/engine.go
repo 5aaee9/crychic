@@ -140,6 +140,9 @@ func (e *engine) streamSnapshots() []remoteStreamStats {
 func (e *engine) levels() map[string]float32 {
 	out := map[string]float32{}
 	for _, s := range *e.streams.Load() {
+		if s.screenAudio {
+			continue
+		}
 		out[s.identity] = s.Level()
 	}
 	return out
