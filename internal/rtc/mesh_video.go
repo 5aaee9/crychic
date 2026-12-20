@@ -24,21 +24,26 @@ type meshVideo struct {
 	capture    atomic.Pointer[videoCapture]
 }
 
+func videoPayloader(format videoCodec) rtp.Payloader {
+	switch format {
+	case videoAV1:
+		return &codecs.AV1Payloader{}
+	case videoH264:
+		return &codecs.H264Payloader{}
+	case videoHEVC:
+		return &codecs.H265Payloader{}
+	case videoVP8:
+		return &codecs.VP8Payloader{EnablePictureID: true}
+	}
+	panic("unknown video codec")
+}
+
 // ReplaceTrack keeps the SSRC. Share the sequence and timestamp space across
 // codecs so the receiver accepts packets after a mid-call switch.
 func (v *meshVideo) writeSample(format videoCodec, sample media.Sample) error {
 	if v.Payloader == nil || format != v.format {
 		v.format = format
-		switch format {
-		case videoAV1:
-			v.Payloader = &codecs.AV1Payloader{}
-		case videoH264:
-			v.Payloader = &codecs.H264Payloader{}
-		case videoHEVC:
-			v.Payloader = &codecs.H265Payloader{}
-		case videoVP8:
-			v.Payloader = &codecs.VP8Payloader{EnablePictureID: true}
-		}
+		v.Payloader = videoPayloader(format)
 	}
 	for _, pkt := range v.packetizer.Packetize(sample.Data, uint32(sample.Duration.Seconds()*90000)) {
 		if err := v.tracks[format].WriteRTP(pkt); err != nil {

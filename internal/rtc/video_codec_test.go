@@ -4,11 +4,12 @@
 package rtc
 
 import (
-	"github.com/pion/webrtc/v4"
 	"os"
 	"testing"
 
 	"github.com/pion/rtcp"
+	"github.com/pion/rtp"
+	"github.com/pion/webrtc/v4"
 )
 
 func TestHardwareVideo(t *testing.T) {
@@ -119,5 +120,78 @@ func TestMeshCodecIntersection(t *testing.T) {
 		if got := videoCodec(v.minimum.Load()); got != tc.want {
 			t.Fatalf("got %v want %v", got, tc.want)
 		}
+	}
+}
+
+func TestVideoPacketLossRecovery(t *testing.T) {
+	if os.Getenv("CRYCHIC_TEST_VIDEO_HW") != "1" {
+		t.Skip("requires video hardware")
+	}
+	for _, codec := range []videoCodec{videoAV1, videoH264, videoHEVC} {
+		t.Run(videoFormats[codec].codec, func(t *testing.T) {
+			const w, h = 960, 540
+			enc, err := newHardwareEncoder(t.Context(), codec, w, h, 30, 3000)
+			if err != nil {
+				t.Skip(err)
+			}
+			defer enc.Close()
+			dec, err := newHardwareDecoder(t.Context(), codec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer dec.Close()
+			f := bgraFrame{make([]byte, w*h*4), w, h, w * 4}
+			for i := 2; i < len(f.pixels); i += 4 {
+				f.pixels[i] = 255
+			}
+			p := rtp.NewPacketizerWithOptions(256, videoPayloader(codec), rtp.NewFixedSequencer(65530), 90000, rtp.WithTimestamp(0))
+			sb := videoSamples(codec)
+			var feedback videoCapture
+			lost := false
+			for i := range 25 {
+				if i == 2 {
+					for x := 0; x < len(f.pixels); x += 4 {
+						f.pixels[x] = byte(x / 16)
+						f.pixels[x+2] = byte(x / 128)
+					}
+				}
+				if i == 3 {
+					for x := 0; x < len(f.pixels); x += 4 {
+						f.pixels[x] = 255
+						f.pixels[x+2] = 0
+					}
+				}
+				data, err := enc.encode(f, i == 0 || i == 2 || feedback.force.Swap(false))
+				if err != nil {
+					t.Fatal(err)
+				}
+				packets := p.Packetize(data, 3000)
+				if i == 2 && len(packets) < 3 {
+					t.Fatal("expected a fragmented keyframe")
+				}
+				for j, pkt := range packets {
+					if i == 2 && j == len(packets)/2 {
+						continue
+					}
+					sb.Push(pkt)
+				}
+				for sample := sb.Pop(); sample != nil; sample = sb.Pop() {
+					if sample.PrevDroppedPackets > 0 {
+						lost = true
+						feedback.feedback(&rtcp.PictureLossIndication{})
+						continue
+					}
+					if sample.PacketTimestamp >= 2*3000 && !lost {
+						continue
+					}
+					img, err := dec.decode(sample.Data)
+					if lost && err == nil && img != nil && img.RGBAAt(10, 10).B > 220 {
+						t.Logf("recovered at frame %d", i)
+						return
+					}
+				}
+			}
+			t.Fatalf("did not recover after loss, detected=%t", lost)
+		})
 	}
 }

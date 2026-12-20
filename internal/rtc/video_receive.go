@@ -190,6 +190,21 @@ func (k *call) meshVideoTrack(v *videoFeed, pli func()) {
 	k.addVideo(v)
 	go k.receiveVideo(v, nil, pli)
 }
+func videoSamples(codec videoCodec) *samplebuilder.SampleBuilder {
+	var dep rtp.Depacketizer
+	switch codec {
+	case videoAV1:
+		dep = &codecs.AV1Depacketizer{}
+	case videoH264:
+		dep = &codecs.H264Packet{}
+	case videoHEVC:
+		dep = &codecs.H265Depacketizer{}
+	case videoVP8:
+		dep = &codecs.VP8Packet{}
+	}
+	return samplebuilder.New(2048, dep, 90000, samplebuilder.WithMaxTimeDelay(200*time.Millisecond))
+}
+
 func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 	var dec *govpx.VP8Decoder
 	var hw *hardwareDecoder
@@ -222,18 +237,7 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 			if !ok {
 				return
 			}
-			var dep rtp.Depacketizer
-			switch codec {
-			case videoAV1:
-				dep = &codecs.AV1Depacketizer{}
-			case videoH264:
-				dep = &codecs.H264Packet{}
-			case videoHEVC:
-				dep = &codecs.H265Depacketizer{}
-			case videoVP8:
-				dep = &codecs.VP8Packet{}
-			}
-			sb = samplebuilder.New(2048, dep, 90000, samplebuilder.WithMaxTimeDelay(200*time.Millisecond))
+			sb = videoSamples(codec)
 			if codec == videoVP8 {
 				dec, err = govpx.NewVP8Decoder(govpx.DecoderOptions{MaxWidth: 8192, MaxHeight: 8192})
 			} else {
@@ -254,6 +258,9 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 			if v.MemberID == "" {
 				v.MemberID = member
 				k.addVideo(v)
+			}
+			if sample.PrevDroppedPackets > 0 {
+				needKey = true
 			}
 			if needKey && time.Since(last) > time.Second {
 				last = time.Now()
