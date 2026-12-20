@@ -24,7 +24,21 @@
       ...
     }:
     let
-      inherit (config.packages) crychic;
+      inherit (config.packages) crychic crychic-unwrapped;
+      goCheck = pkgs.writeShellApplication {
+        name = "crychic-go-check";
+        runtimeInputs = [
+          crychic-unwrapped.go
+          pkgs.golangci-lint
+          crychic-unwrapped.nsgo
+        ];
+        text = ''
+          export CGO_ENABLED=0
+          (cd cmd/crychic && nsgo i18n)
+          golangci-lint run ./...
+          go test -tags ${lib.concatStringsSep "," crychic-unwrapped.tags} -ldflags="-w" ./...
+        '';
+      };
     in
     {
       treefmt = {
@@ -168,7 +182,16 @@
         nix-flake-check = {
           enable = true;
           name = "nix flake check";
-          entry = "nix flake check";
+          entry = "nix flake check --no-build";
+          stages = [ "pre-push" ];
+          pass_filenames = false;
+          always_run = true;
+          formatter = false;
+        };
+        go-check = {
+          enable = true;
+          name = "go lint and test";
+          entry = lib.getExe goCheck;
           stages = [ "pre-push" ];
           pass_filenames = false;
           always_run = true;
