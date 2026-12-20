@@ -52,6 +52,33 @@ jobs:
         run: |
           nix run .#update-appimage-type2-runtime
           nix run .#update-libdmg-hfsplus
+      - name: Check the Matrix registry against upstream
+        id: matrix-drift
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          drift="$RUNNER_TEMP/matrix-drift.txt"
+          set +e
+          nix run .#matrix-drift > "$drift"
+          status=$?
+          set -e
+          cat "$drift"
+          if [ "$status" -ne 0 ] && ! { [ "$status" -eq 1 ] && [ -s "$drift" ]; }; then
+            exit "$status"
+          fi
+          delim="EOF_$(date +%s)_$$"
+          {
+            echo "body<<$delim"
+            cat <<'BASE'
+          Opened by the Update workflow. Review the `internal/spec/*_gen.go` diff.
+          BASE
+            if [ "$status" -eq 1 ]; then
+              printf '\n## Matrix drift\n\n```\n'
+              cat "$drift"
+              printf '```\n'
+            fi
+            echo "$delim"
+          } >> "$GITHUB_OUTPUT"
       - uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ steps.app-token.outputs.token }}
@@ -60,8 +87,4 @@ jobs:
           delete-branch: true
           commit-message: "chore(deps): update flake inputs, Go modules, packaging sources and the spec tree"
           title: "chore(deps): update flake inputs, Go modules, packaging sources and the spec tree"
-          body: Opened by the Update workflow. Review the `internal/spec/*_gen.go` diff and the Matrix drift step of the run that opened it.
-      - name: Check the Matrix registry against upstream
-        run: nix run .#matrix-drift
-        env:
-          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          body: ${{ steps.matrix-drift.outputs.body }}

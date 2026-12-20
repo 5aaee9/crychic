@@ -4,14 +4,13 @@
 // Command drift compares Crychic's Matrix registry with upstream: the latest
 // spec release against spec.Target, and each registered proposal's status
 // against its pull request on GitHub and the spec's main branch in
-// MATRIX_SPEC_MAIN. It needs the gh CLI, signed in, and exits 1 on drift.
+// MATRIX_SPEC_MAIN. It needs the gh CLI, signed in, and exits 1 on drift or 2 on error.
 // Run it as nix run .#matrix-drift from the repository root.
 package main
 
 import (
 	"encoding/json"
 	"fmt"
-	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -29,13 +28,18 @@ import (
 
 var mscRef = regexp.MustCompile(`\bMSC(\d+)\b`)
 
+func fail(format string, args ...any) {
+	fmt.Fprintf(os.Stderr, format+"\n", args...)
+	os.Exit(2)
+}
+
 func gh(args ...string) []byte {
 	out, err := exec.Command("gh", args...).Output()
 	if err != nil {
 		if ee, ok := err.(*exec.ExitError); ok {
-			log.Fatalf("gh %s: %v: %s", strings.Join(args, " "), err, ee.Stderr)
+			fail("gh %s: %v: %s", strings.Join(args, " "), err, ee.Stderr)
 		}
-		log.Fatalf("gh %s: %v", strings.Join(args, " "), err)
+		fail("gh %s: %v", strings.Join(args, " "), err)
 	}
 	return out
 }
@@ -62,7 +66,7 @@ func pullRequests(numbers []int) map[int]pullRequest {
 		Data struct{ Repository map[string]pullRequest }
 	}
 	if err := json.Unmarshal(gh("api", "graphql", "-f", "query="+q.String()), &resp); err != nil {
-		log.Fatal(err)
+		fail("%v", err)
 	}
 	out := map[int]pullRequest{}
 	for key, pr := range resp.Data.Repository {
@@ -80,7 +84,7 @@ func specMentions(root string) map[int]mautrix.SpecVersion {
 	scan := func(path string, v mautrix.SpecVersion) {
 		data, err := os.ReadFile(path)
 		if err != nil {
-			log.Fatal(err)
+			fail("%v", err)
 		}
 		for _, m := range mscRef.FindAllStringSubmatch(string(data), -1) {
 			n, _ := strconv.Atoi(m[1])
@@ -129,16 +133,15 @@ func lockDate(input string) string {
 		err = json.Unmarshal(data, &lock)
 	}
 	if err != nil {
-		log.Fatal(err)
+		fail("%v", err)
 	}
 	return time.Unix(lock.Nodes[input].Locked.LastModified, 0).UTC().Format(time.DateOnly)
 }
 
 func main() {
-	log.SetFlags(0)
 	root := os.Getenv("MATRIX_SPEC_MAIN")
 	if root == "" {
-		log.Fatal("MATRIX_SPEC_MAIN is unset; run nix run .#matrix-drift")
+		fail("MATRIX_SPEC_MAIN is unset; run nix run .#matrix-drift")
 	}
 	drift := false
 	report := func(format string, args ...any) {
