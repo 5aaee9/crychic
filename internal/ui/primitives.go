@@ -353,7 +353,7 @@ type adwPopupSpec struct {
 	FooterVisible func() bool
 }
 
-// adwPopup renders a unified modal popup following the Downloads dialog chrome:
+// adwPopup renders a unified modal popup following the Transfers dialog chrome:
 // Bare nsui.Dialog, Sidebar matte surface, 48pt header bar (or immersive
 // floating close button), and an optional bottom action bar.
 func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {

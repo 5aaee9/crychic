@@ -28,7 +28,7 @@ func TestFoundUpdateIsListedWithDownloads(t *testing.T) {
 	if app.Exists("id:sidebar-update-badge") {
 		t.Fatal("badge without an update")
 	}
-	dlBtn := app.Find("id:sidebar-downloads")
+	dlBtn := app.Find("id:sidebar-transfers")
 	if b := dlBtn.Bounds().Size; b.Width != 32 || b.Height != 32 {
 		t.Fatalf("downloads button size = %v, want 32x32", b)
 	}

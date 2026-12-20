@@ -276,7 +276,7 @@ sidebarHideMuted: Hide muted rooms
 sidebarKindAll: All chats
 sidebarKindDirect: Direct chats only
 sidebarKindGroup: Group rooms only
-sidebarDownloads: Downloads
+sidebarTransfers: Transfers
 sidebarPolicyRoom: Policy room
 sidebarBridgedFrom:
   message: "Bridged from {network}"
@@ -1580,9 +1580,9 @@ attachCopyImageFailed: "Could not copy image: {err}"
 attachCopyFileName: Copy File Name
 attachCopiedFileName: Copied file name
 
-dlTitle: Downloads
-dlNoDownloadsTitle: No Downloads
-dlNoDownloadsDesc: Files you download from rooms will appear here.
+dlTitle: Transfers
+dlNoTransfersTitle: No Transfers
+dlNoTransfersDesc: Files you download from or upload to rooms will appear here.
 dlProgress: "{downloaded} / {total} ({pct}%)"
 dlFailed: Download failed
 dlFailedDetail: "Download failed: {err}"
@@ -1591,6 +1591,9 @@ dlSavedToast: "Saved {file}"
 dlOpenFailed: "Could not open file: {err}"
 dlNoAppAvailable: No application available to open this file
 dlFrom: From
+dlTo: To
+dlUploadedWithSize: "{size} · Uploaded"
+dlUploaded: Uploaded
 dlShowInFolderLower: Show in folder
 dlShowInFolder: Show in Folder
 dlRemoveFromList: Remove from List

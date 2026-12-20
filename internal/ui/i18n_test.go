@@ -753,11 +753,11 @@ func TestStage4ModalsAndPanesLocalized(t *testing.T) {
 	a.globalSearchOpen.Set(false)
 	app.Advance(0)
 
-	// Downloads dialog.
+	// Transfers dialog.
 	a.downloadsOpen.Set(true)
 	app.Advance(0)
-	requireText("下载")
-	requireText("暂无下载")
+	requireText("传输")
+	requireText("暂无传输")
 	a.downloadsOpen.Set(false)
 	app.Advance(0)
 

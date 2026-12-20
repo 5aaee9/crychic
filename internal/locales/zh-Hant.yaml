@@ -171,7 +171,7 @@ sidebarHideMuted: 隱藏靜音房間
 sidebarKindAll: 全部會話
 sidebarKindDirect: 僅私聊
 sidebarKindGroup: 僅群聊
-sidebarDownloads: 下載
+sidebarTransfers: 傳輸
 sidebarPolicyRoom: 策略房間
 sidebarBridgedFrom: "橋接自 {network}"
 sidebarAccountSettings: 賬號與設定
@@ -1417,9 +1417,9 @@ attachCopyImageFailed: "無法複製圖片：{err}"
 attachCopyFileName: 複製檔名
 attachCopiedFileName: 已複製檔名
 
-dlTitle: 下載
-dlNoDownloadsTitle: 暫無下載
-dlNoDownloadsDesc: 你從房間下載的檔案會顯示在這裡。
+dlTitle: 傳輸
+dlNoTransfersTitle: 暫無傳輸
+dlNoTransfersDesc: 你從房間下載或上傳到房間的檔案會顯示在這裡。
 dlProgress: "{downloaded} / {total}（{pct}%）"
 dlFailed: 下載失敗
 dlFailedDetail: "下載失敗：{err}"
@@ -1428,6 +1428,9 @@ dlSavedToast: "已儲存 {file}"
 dlOpenFailed: "無法開啟檔案：{err}"
 dlNoAppAvailable: 沒有可開啟此檔案的應用
 dlFrom: 來自
+dlTo: 發往
+dlUploadedWithSize: "{size} · 已上傳"
+dlUploaded: 已上傳
 dlShowInFolderLower: 在資料夾中顯示
 dlShowInFolder: 在資料夾中顯示
 dlRemoveFromList: 從列表中移除

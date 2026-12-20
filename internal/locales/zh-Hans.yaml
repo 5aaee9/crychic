@@ -171,7 +171,7 @@ sidebarHideMuted: 隐藏静音房间
 sidebarKindAll: 全部会话
 sidebarKindDirect: 仅私聊
 sidebarKindGroup: 仅群聊
-sidebarDownloads: 下载
+sidebarTransfers: 传输
 sidebarPolicyRoom: 策略房间
 sidebarBridgedFrom: "桥接自 {network}"
 sidebarAccountSettings: 账号与设置
@@ -1417,9 +1417,9 @@ attachCopyImageFailed: "无法复制图片：{err}"
 attachCopyFileName: 复制文件名
 attachCopiedFileName: 已复制文件名
 
-dlTitle: 下载
-dlNoDownloadsTitle: 暂无下载
-dlNoDownloadsDesc: 你从房间下载的文件会显示在这里。
+dlTitle: 传输
+dlNoTransfersTitle: 暂无传输
+dlNoTransfersDesc: 你从房间下载或上传到房间的文件会显示在这里。
 dlProgress: "{downloaded} / {total}（{pct}%）"
 dlFailed: 下载失败
 dlFailedDetail: "下载失败：{err}"
@@ -1428,6 +1428,9 @@ dlSavedToast: "已保存 {file}"
 dlOpenFailed: "无法打开文件：{err}"
 dlNoAppAvailable: 没有可打开此文件的应用
 dlFrom: 来自
+dlTo: 发往
+dlUploadedWithSize: "{size} · 已上传"
+dlUploaded: 已上传
 dlShowInFolderLower: 在文件夹中显示
 dlShowInFolder: 在文件夹中显示
 dlRemoveFromList: 从列表中移除

@@ -55,19 +55,134 @@ func (a *App) bumpUploadRev(cx *core.Scope) {
 	if a.ulRev == nil {
 		return
 	}
+	bump := func() {
+		a.ulRev.Update(func(n uint64) uint64 { return n + 1 })
+		a.listUploadTransfers()
+	}
 	if cx != nil {
-		cx.Post(func() {
-			a.ulRev.Update(func(n uint64) uint64 { return n + 1 })
-		})
+		cx.Post(bump)
 		return
 	}
 	a.scopeMu.RLock()
 	root := a.rootCx
 	a.scopeMu.RUnlock()
 	if root != nil {
-		root.Post(func() {
-			a.ulRev.Update(func(n uint64) uint64 { return n + 1 })
-		})
+		root.Post(bump)
+	}
+}
+
+// uploadListing is the part of an upload the transfers list shows.
+type uploadListing struct {
+	status   uploadStatus
+	sent     int64
+	total    int64
+	filename string
+	err      string
+}
+
+func listingOf(u *pendingUpload) uploadListing {
+	l := uploadListing{status: u.Status, sent: u.Sent, total: u.Total, filename: u.Filename}
+	if u.Err != nil {
+		l.err = u.Err.Error()
+	}
+	return l
+}
+
+// listUploadTransfers mirrors composer uploads into the transfers list. It
+// writes only uploads that changed since they were last listed, so one the
+// user removed from the list stays out until it changes again, and a sent
+// upload keeps its row after it leaves the composer.
+func (a *App) listUploadTransfers() {
+	var changed []pendingUpload
+	a.ulMu.Lock()
+	for _, u := range a.uploads {
+		l := listingOf(u)
+		if prev, ok := a.ulListed[u.ID]; ok && prev == l {
+			continue
+		}
+		if a.ulListed == nil {
+			a.ulListed = make(map[int]uploadListing)
+		}
+		a.ulListed[u.ID] = l
+		cp := *u
+		cp.cancel, cp.Thumb = nil, nil
+		changed = append(changed, cp)
+	}
+	a.ulMu.Unlock()
+	for _, u := range changed {
+		a.upsertDownload(a.uploadTransfer(u))
+	}
+}
+
+// uploadTransfer is the transfers-list row for u, keeping the room it
+// already shows so a progress tick does not look the room up again.
+func (a *App) uploadTransfer(u pendingUpload) downloadItem {
+	it, ok := a.transferByKey(uploadTransferKey(u.ID))
+	if !ok {
+		it = a.makeDownloadItem(u.RoomID, u.Filename, u.MIME)
+		it.UploadID = u.ID
+	}
+	it.Filename, it.MIME = u.Filename, u.MIME
+	it.Downloaded, it.Total = u.Sent, u.Total
+	it.UploadErr = nil
+	switch u.Status {
+	case uploadActive:
+		it.Status = downloadActive
+	case uploadFailed:
+		it.Status = downloadFailed
+		it.UploadErr = u.Err
+	default:
+		it.Status = downloadDone
+		if it.Total <= 0 {
+			it.Total = u.Size
+		}
+		it.Downloaded = it.Total
+	}
+	return it
+}
+
+func (a *App) transferByKey(key string) (downloadItem, bool) {
+	a.dlMu.RLock()
+	defer a.dlMu.RUnlock()
+	for _, it := range a.downloads {
+		if it.key() == key {
+			return it, true
+		}
+	}
+	return downloadItem{}, false
+}
+
+// unlistUpload drops a discarded upload from the transfers list.
+func (a *App) unlistUpload(uploadID int) {
+	a.ulMu.Lock()
+	delete(a.ulListed, uploadID)
+	a.ulMu.Unlock()
+	a.removeDownload(uploadTransferKey(uploadID))
+}
+
+func uploadFailureText(cx *core.Scope, err error) string {
+	var tooLarge *matrix.UploadTooLargeError
+	if errors.As(err, &tooLarge) {
+		return locales.UploadTooLarge(cx, formatByteSize(tooLarge.Limit))
+	}
+	return locales.UploadFailed(cx)
+}
+
+// uploadTransferSubtitle is the status line of an upload in the transfers list.
+func uploadTransferSubtitle(cx *core.Scope, it downloadItem) string {
+	switch it.Status {
+	case downloadActive:
+		if it.Total > 0 && it.Downloaded > 0 {
+			return locales.DlProgress(cx, formatByteSize(it.Downloaded), formatByteSize(it.Total), fmt.Sprintf("%.0f", it.progressPct()))
+		}
+		return locales.UploadUploading(cx)
+	case downloadFailed:
+		return uploadFailureText(cx, it.UploadErr)
+	default:
+		if it.Total > 0 {
+			return locales.DlUploadedWithSize(cx, formatByteSize(it.Total))
+		}
+		return locales.DlUploaded(cx)
 	}
 }
 
@@ -434,6 +549,7 @@ func (a *App) removeUpload(cx *core.Scope, uploadID int) {
 	if tempPath != "" {
 		_ = os.Remove(tempPath)
 	}
+	a.unlistUpload(uploadID)
 	if a.galleryModes[target] == gallerySelected && len(a.roomUploadIDs(target)) < 2 {
 		delete(a.galleryModes, target)
 	}
@@ -608,6 +724,7 @@ func (a *App) consumeUploads(target composerTarget, uploads []*matrix.UploadedMe
 		if upload.Temporary && upload.Path != "" {
 			tempPaths = append(tempPaths, upload.Path)
 		}
+		delete(a.ulListed, upload.ID)
 		return true
 	})
 	a.ulMu.Unlock()
@@ -894,11 +1011,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 										}
 										return locales.UploadUploading(cx)
 									case uploadFailed:
-										var tooLarge *matrix.UploadTooLargeError
-										if errors.As(u.Err, &tooLarge) {
-											return locales.UploadTooLarge(cx, formatByteSize(tooLarge.Limit))
-										}
-										return locales.UploadFailed(cx)
+										return uploadFailureText(cx, u.Err)
 									default:
 										if u.Size > 0 {
 											return locales.UploadReadyWithSize(cx, formatByteSize(u.Size))

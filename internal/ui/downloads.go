@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 
 	"github.com/nsgo-dev/nsgo/base"
@@ -31,10 +32,13 @@ const (
 	downloadFailed
 )
 
+// downloadItem is one row of the transfers list: a download, an image pack
+// export, or a composer upload when UploadID is set.
 type downloadItem struct {
 	AccountID     string
 	MXC           id.ContentURIString
 	ExportKey     string
+	UploadID      int
 	Filename      string
 	MIME          string
 	Path          string
@@ -43,15 +47,21 @@ type downloadItem struct {
 	RoomAbbr      string
 	RoomAvatarMXC id.ContentURIString
 	RoomColorIdx  int
-	Downloaded    int64
-	Total         int64
-	Status        downloadStatus
-	Error         string
+	// Downloaded is the bytes moved so far, sent for an upload.
+	Downloaded int64
+	Total      int64
+	Status     downloadStatus
+	Error      string
+	// UploadErr is why an upload failed.
+	UploadErr error
 	// Openable is safeToOpen of the saved file.
 	Openable bool
 }
 
 func (d downloadItem) key() string {
+	if d.UploadID != 0 {
+		return uploadTransferKey(d.UploadID)
+	}
 	if d.ExportKey != "" {
 		return d.ExportKey
 	}
@@ -78,6 +88,10 @@ func (a *App) bumpDownloads() {
 	}
 }
 
+func uploadTransferKey(uploadID int) string {
+	return "upload:" + strconv.Itoa(uploadID)
+}
+
 func (a *App) downloadForMXC(mxc id.ContentURIString) (downloadItem, bool) {
 	if mxc == "" {
 		return downloadItem{}, false
@@ -88,7 +102,7 @@ func (a *App) downloadForMXC(mxc id.ContentURIString) (downloadItem, bool) {
 	a.dlMu.RLock()
 	defer a.dlMu.RUnlock()
 	for _, it := range a.downloads {
-		if it.MXC == mxc {
+		if it.UploadID == 0 && it.MXC == mxc {
 			return it, true
 		}
 	}
@@ -313,7 +327,7 @@ func (a *App) downloadOrRevealAttachment(cx *core.Scope, m *state.Message) {
 }
 
 // saveAttachmentAs asks where to save m, then downloads it there with its
-// progress in Downloads. Mobile platforms cannot name a destination before
+// progress in Transfers. Mobile platforms cannot name a destination before
 // downloading, so the file downloads into the app's storage and the system
 // save dialog copies it to where the user chooses.
 func (a *App) saveAttachmentAs(cx *core.Scope, m *state.Message) {
@@ -526,7 +540,7 @@ func (a *App) makeDownloadItem(roomID id.RoomID, name, mime string) downloadItem
 	}
 }
 
-// runDownload shows item in Downloads and runs save off the engine goroutine,
+// runDownload shows item in Transfers and runs save off the engine goroutine,
 // with the folder it saves into: the user's Downloads folder as the system
 // names it, XDG_DOWNLOAD_DIR on Linux, or "" for the media manager's
 // ~/Downloads where it names none.
@@ -632,7 +646,7 @@ func (a *App) downloadsDialog(cx *core.Scope) core.Node {
 					return core.View{
 						Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 						Children: []core.Node{
-							a.adwStatusPageFunc(cx, lucide.Download, func() string { return locales.DlNoDownloadsTitle(cx) }, func() string { return locales.DlNoDownloadsDesc(cx) }),
+							a.adwStatusPageFunc(cx, lucide.ArrowDownUp, func() string { return locales.DlNoTransfersTitle(cx) }, func() string { return locales.DlNoTransfersDesc(cx) }),
 						},
 					}
 				},
@@ -644,6 +658,9 @@ func (a *App) downloadsDialog(cx *core.Scope) core.Node {
 func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 	statusSubtitle := func() string {
 		it := item()
+		if it.UploadID != 0 {
+			return uploadTransferSubtitle(cx, it)
+		}
 		switch it.Status {
 		case downloadActive:
 			if it.ExportKey != "" && it.Total > 0 {
@@ -705,7 +722,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 					},
 				},
 			},
-			// Filename + "From <room icon> <room name>" + live progress / status
+			// Filename + "From/To <room icon> <room name>" + live progress / status
 			core.View{
 				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 3},
 				Children: []core.Node{
@@ -743,7 +760,12 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 								},
 								Children: []core.Node{
 									core.Text{
-										ContentFunc: func() string { return locales.DlFrom(cx) },
+										ContentFunc: func() string {
+											if item().UploadID != 0 {
+												return locales.DlTo(cx)
+											}
+											return locales.DlFrom(cx)
+										},
 										StyleFunc: func() core.Style {
 											return core.Style{FontSize: 11.5, Color: a.roles().TextSubtle}
 										},
@@ -895,7 +917,8 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 	)
 }
 
-// transferState holds the download and upload queues.
+// transferState holds the download and upload queues. downloads is the
+// transfers list; composer uploads are mirrored into it.
 type transferState struct {
 	dlMu      sync.RWMutex
 	downloads []downloadItem
@@ -904,6 +927,8 @@ type transferState struct {
 	uploads   []*pendingUpload
 	ulNextID  int
 	ulRev     *core.Signal[uint64]
+	// ulListed is the state of each upload last written to the transfers list.
+	ulListed map[int]uploadListing
 }
 
 // downloadsDir is the user's Downloads folder as the system names it, or ""

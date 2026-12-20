@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"slices"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
@@ -21,6 +22,18 @@ func namedAction(cx *core.Scope, id string, msg func(locales.Messages) string, i
 	act := paletteAction{id: id, label: msg(locales.For(cx)), icon: icon, run: run}
 	if en := msg(locales.In("en")); en != act.label {
 		act.keywords = []string{en}
+	}
+	return act
+}
+
+// withKeywords lets act also match msgs, in the user's language and English.
+func withKeywords(cx *core.Scope, act paletteAction, msgs ...func(locales.Messages) string) paletteAction {
+	for _, msg := range msgs {
+		for _, kw := range []string{msg(locales.For(cx)), msg(locales.In("en"))} {
+			if kw != act.label && !slices.Contains(act.keywords, kw) {
+				act.keywords = append(act.keywords, kw)
+			}
+		}
 	}
 	return act
 }
@@ -239,7 +252,8 @@ func (a *App) paletteCommands(cx *core.Scope) []paletteAction {
 	acts = append(acts,
 		namedAction(cx, "join", locales.Messages.SpaceRailJoin, lucide.Compass, a.openRoomDirectory),
 		namedAction(cx, "theme", locales.Messages.ThemeSwitchMenu, lucide.SunMoon, func() { a.toggleTheme(cx) }),
-		namedAction(cx, "downloads", locales.Messages.SidebarDownloads, lucide.Download, func() { a.downloadsOpen.Set(true) }),
+		withKeywords(cx, namedAction(cx, "transfers", locales.Messages.SidebarTransfers, lucide.ArrowDownUp, func() { a.downloadsOpen.Set(true) }),
+			locales.Messages.AttachDownload, locales.Messages.UploadPickerButton),
 		namedAction(cx, "copy-id", locales.Messages.SidebarCopyMatrixID, lucide.Copy, func() {
 			if uid := a.selfUserID(); uid != "" {
 				cx.SetClipboard(string(uid))

@@ -1467,16 +1467,16 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 					a.logoutOpen.Set(true)
 				}),
 			),
-			// Action buttons: Downloads manager, Settings
+			// Action buttons: Transfers manager, Settings
 			core.View{
 				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2, FlexShrink: core.NoShrink},
 				Children: []core.Node{
-					// Connection status, left of Downloads.
+					// Connection status, left of Transfers.
 					a.connStatusButton(cx),
-					// Downloads manager button (shows live ProgressRing while downloading)
+					// Transfers manager button (shows live ProgressRing while downloading or uploading)
 					core.View{
-						TestID:    "sidebar-downloads",
-						LabelFunc: func() string { return locales.SidebarDownloads(cx) },
+						TestID:    "sidebar-transfers",
+						LabelFunc: func() string { return locales.SidebarTransfers(cx) },
 						Tooltip: a.tooltipFunc(func() string {
 							switch a.updatePhase(cx) {
 							case updater.PhaseReady:
@@ -1486,7 +1486,7 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 									return locales.UpdateDetailsTitle(cx)
 								}
 							}
-							return locales.SidebarDownloads(cx)
+							return locales.SidebarTransfers(cx)
 						}),
 						OnPress: func(core.PressEvent) {
 							a.downloadsOpen.Set(!a.downloadsOpen.Get())
@@ -1535,7 +1535,7 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 								},
 								Else: func(cx *core.Scope) core.Node {
 									return core.Icon{
-										SVG: lucide.Download(),
+										SVG: lucide.ArrowDownUp(),
 										StyleFunc: func() core.Style {
 											p := a.roles()
 											c := p.TextSecondary
