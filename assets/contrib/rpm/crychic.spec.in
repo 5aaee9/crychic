@@ -4,8 +4,11 @@ Release: 1
 Summary: @description@
 License: AGPL-3.0-or-later
 Requires: gtk4 >= 4.14
-Recommends: gstreamer1-plugins-bad-free, gstreamer1-plugins-base, gstreamer1-plugins-good, xdg-desktop-portal
-Suggests: libva
+Recommends: (gstreamer1-plugins-bad-free or gstreamer-plugins-bad)
+Recommends: (gstreamer1-plugins-base or gstreamer-plugins-base)
+Recommends: (gstreamer1-plugins-good or gstreamer-plugins-good)
+Recommends: xdg-desktop-portal
+Suggests: (libva or libva2)
 AutoReqProv: no
 %global debug_package %{nil}
 %global __os_install_post %{nil}
