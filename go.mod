@@ -137,4 +137,6 @@ tool (
 
 replace buf.build/go/protoyaml => ./internal/stub/protoyaml
 
+replace github.com/wlynxg/anet => ./internal/stub/anet
+
 replace gopkg.in/yaml.v3 => ./internal/stub/yaml
