@@ -400,3 +400,41 @@ func TestOpenSettingsDBRejectsNewerVersion(t *testing.T) {
 		t.Fatalf("OpenSettingsDB future = %v, want ErrDatabaseDowngrade", err)
 	}
 }
+
+func TestDeviceDatabaseEncryption(t *testing.T) {
+	ctx, dir := t.Context(), t.TempDir()
+	db := openTestDB(t, dir)
+	if enabled, err := db.DatabaseEncryptionEnabled(ctx); err != nil || enabled {
+		t.Fatal(enabled, err)
+	}
+	for _, mode := range []string{"enable", "disable", "encrypted"} {
+		if err := db.SetDatabaseMode(ctx, "removed", mode); err != nil {
+			t.Fatal(err)
+		}
+		want := mode
+		if mode == "encrypted" {
+			want = ""
+		}
+		if got, err := db.PendingDatabaseMigration(ctx); err != nil || got != want {
+			t.Fatal(got, err)
+		}
+	}
+	for _, enabled := range []bool{true, false} {
+		if err := db.SetDatabaseEncryptionEnabled(ctx, enabled); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.DeleteOtherAccounts(ctx, nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Close(); err != nil {
+			t.Fatal(err)
+		}
+		db = openTestDB(t, dir)
+		if got, err := db.DatabaseEncryptionEnabled(ctx); err != nil || got != enabled {
+			t.Fatal(got, err)
+		}
+		if mode, err := db.DatabaseMode(ctx, "removed"); err != nil || mode != "plain" {
+			t.Fatal(mode, err)
+		}
+	}
+}

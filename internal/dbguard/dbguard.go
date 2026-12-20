@@ -81,6 +81,10 @@ func validTableName(name string) bool {
 // version table listed in checks is newer than supported. Missing or empty
 // files are accepted without creating anything on disk.
 func CheckFile(ctx context.Context, path string, checks ...TableCheck) error {
+	return CheckFileWithKey(ctx, path, nil, checks...)
+}
+
+func CheckFileWithKey(ctx context.Context, path string, key []byte, checks ...TableCheck) error {
 	if path == "" || len(checks) == 0 {
 		return nil
 	}
@@ -94,7 +98,12 @@ func CheckFile(ctx context.Context, path string, checks ...TableCheck) error {
 	if info.Size() == 0 {
 		return nil
 	}
-	db, err := sqlite.Open(readOnlyDSN(path))
+	var db *sql.DB
+	if key == nil {
+		db, err = sqlite.Open(readOnlyDSN(path))
+	} else {
+		db, err = sqlite.OpenEncrypted(readOnlyDSN(path), key)
+	}
 	if err != nil {
 		return fmt.Errorf("inspect database %s: %w", path, err)
 	}

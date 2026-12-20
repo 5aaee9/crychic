@@ -64,18 +64,33 @@ var cacheUpgrades = dbutil.BuildUpgradeTable().
 
 // CheckFile verifies that the cache database at path is not newer than this build supports.
 func CheckFile(ctx context.Context, path string) error {
-	return dbguard.CheckFile(ctx, path, dbguard.TableCheck{Table: "version", MaxSupported: len(cacheUpgrades)})
+	return CheckFileWithKey(ctx, path, nil)
+}
+
+func CheckFileWithKey(ctx context.Context, path string, key []byte) error {
+	return dbguard.CheckFileWithKey(ctx, path, key, dbguard.TableCheck{Table: "version", MaxSupported: len(cacheUpgrades)})
 }
 
 // Open initializes or opens the media cache database at path, holding
 // at most maxBytes of media, or any amount when maxBytes is 0. Media files
 // live in the "media" directory beside it.
 func Open(path string, maxBytes int64) (*Store, error) {
-	if err := CheckFile(context.Background(), path); err != nil {
+	return OpenWithKey(path, maxBytes, nil)
+}
+
+// OpenWithKey uses a nil key for a plaintext cache.
+func OpenWithKey(path string, maxBytes int64, key []byte) (*Store, error) {
+	if err := CheckFileWithKey(context.Background(), path, key); err != nil {
 		return nil, err
 	}
 	dsn := dbguard.FileURI(path, "_pragma=synchronous(NORMAL)&_pragma=temp_store(MEMORY)&_pragma=journal_size_limit(67108864)")
-	db, err := sqlite.Open(dsn)
+	var db *sql.DB
+	var err error
+	if key == nil {
+		db, err = sqlite.Open(dsn)
+	} else {
+		db, err = sqlite.OpenEncrypted(dsn, key)
+	}
 	if err != nil {
 		return nil, fmt.Errorf("open cache db: %w", err)
 	}

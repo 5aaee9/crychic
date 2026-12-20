@@ -48,7 +48,71 @@ var settingsUpgrades = dbutil.BuildUpgradeTable().
 	With(dbutil.WrapUpgrade(2, 3, 3, "Store account registry in settings database", dbutil.TxnModeOn, upgradeSettingsV3)).
 	With(dbutil.WrapUpgrade(3, 4, 4, "Store app build high-water mark", dbutil.TxnModeOn, upgradeSettingsV4)).
 	With(dbutil.WrapUpgrade(4, 5, 5, "Store camera and screen sharing preferences", dbutil.TxnModeOn, func(context.Context, *dbutil.Database) error { return nil })).
+	With(dbutil.WrapUpgrade(5, 6, 6, "Track per-account database encryption", dbutil.TxnModeOn, upgradeSettingsV6)).
+	With(dbutil.WrapUpgrade(6, 7, 7, "Track device database encryption", dbutil.TxnModeOn, func(context.Context, *dbutil.Database) error { return nil })).
 	Finish()
+
+func upgradeSettingsV6(ctx context.Context, db *dbutil.Database) error {
+	_, err := db.Exec(ctx, `CREATE TABLE IF NOT EXISTS database_encryption (scope TEXT PRIMARY KEY, mode TEXT NOT NULL CHECK(mode IN ('plain','encrypted','enable','disable')))`)
+	return err
+}
+
+// Keep the migration journal separate from resettable preferences.
+func (d *SettingsDB) DatabaseMode(ctx context.Context, scope string) (string, error) {
+	if d == nil {
+		return "plain", nil
+	}
+	var mode string
+	err := d.db.QueryRow(ctx, "SELECT mode FROM database_encryption WHERE scope=$1", scope).Scan(&mode)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "plain", nil
+	}
+	return mode, err
+}
+
+func (s *AccountPrefsStore) DatabaseMode(ctx context.Context) (string, error) {
+	return s.db.DatabaseMode(ctx, s.scope)
+}
+
+func (s *AccountPrefsStore) SetDatabaseMode(ctx context.Context, mode string) error {
+	if s.scope == GlobalScope {
+		return errors.New("missing account database")
+	}
+	return s.db.SetDatabaseMode(ctx, s.scope, mode)
+}
+
+func (d *SettingsDB) DatabaseEncryptionEnabled(ctx context.Context) (bool, error) {
+	mode, err := d.DatabaseMode(ctx, GlobalScope)
+	return mode == "encrypted", err
+}
+
+func (d *SettingsDB) SetDatabaseEncryptionEnabled(ctx context.Context, enabled bool) error {
+	mode := "plain"
+	if enabled {
+		mode = "encrypted"
+	}
+	return d.SetDatabaseMode(ctx, GlobalScope, mode)
+}
+
+func (d *SettingsDB) PendingDatabaseMigration(ctx context.Context) (string, error) {
+	if d == nil {
+		return "", nil
+	}
+	var mode string
+	err := d.db.QueryRow(ctx, "SELECT mode FROM database_encryption WHERE scope != '' AND mode IN ('enable','disable') LIMIT 1").Scan(&mode)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	return mode, err
+}
+
+func (d *SettingsDB) SetDatabaseMode(ctx context.Context, scope, mode string) error {
+	if d == nil {
+		return errors.New("missing settings db")
+	}
+	_, err := d.db.Exec(ctx, "INSERT INTO database_encryption(scope,mode) VALUES ($1,$2) ON CONFLICT(scope) DO UPDATE SET mode=excluded.mode", scope, mode)
+	return err
+}
 
 func upgradeSettingsV4(ctx context.Context, db *dbutil.Database) error {
 	_, err := db.Exec(ctx, `
@@ -319,6 +383,9 @@ func (d *SettingsDB) DeleteScope(ctx context.Context, scope string) error {
 		return nil
 	}
 	return d.db.DoTxn(ctx, nil, func(ctx context.Context) error {
+		if _, err := d.db.Exec(ctx, "DELETE FROM database_encryption WHERE scope=$1", scope); err != nil {
+			return err
+		}
 		if _, err := d.db.Exec(ctx, `DELETE FROM setting WHERE scope = $1`, scope); err != nil {
 			return err
 		}
@@ -339,7 +406,7 @@ func (d *SettingsDB) DeleteOtherAccounts(ctx context.Context, keep []string) err
 	for _, id := range keep {
 		scopes[id] = true
 	}
-	rows, err := d.db.Query(ctx, `SELECT scope FROM setting_import UNION SELECT scope FROM setting UNION SELECT scope FROM setting_entry`)
+	rows, err := d.db.Query(ctx, `SELECT scope FROM database_encryption UNION SELECT scope FROM setting_import UNION SELECT scope FROM setting UNION SELECT scope FROM setting_entry`)
 	if err != nil {
 		return err
 	}
