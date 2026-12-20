@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, stable-maintenance]
   pull_request:
 
 permissions:
@@ -104,7 +104,7 @@ jobs:
       - run: nix build --print-build-logs --no-link .#crychic
 
   dist-linux:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -130,7 +130,7 @@ jobs:
             .#crychic-flatpak-${{ matrix.arch }}-linux
 
   dist-windows:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -151,7 +151,7 @@ jobs:
             .#crychic-setup-${{ matrix.arch }}-windows
 
   dist-darwin:
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -172,7 +172,7 @@ jobs:
   # just pushed to the binary cache.
   canary:
     needs: [check-flake, check-lint, check-test-ui, check-test-core, dist-linux, dist-windows, dist-darwin]
-    if: github.event_name == 'push' && needs.check-flake.outputs.canary == 'true'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.check-flake.outputs.canary == 'true'
     runs-on: ubuntu-latest
     # Only the newest waiting build publishes; skipped commits are older anyway.
     concurrency:
@@ -204,7 +204,7 @@ jobs:
 
   linux_repos:
     needs: [check-flake, check-lint, check-test-ui, check-test-core, dist-linux, dist-windows, dist-darwin]
-    if: github.event_name == 'push' && needs.check-flake.outputs.canary == 'true'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.check-flake.outputs.canary == 'true'
     uses: ./.github/workflows/linux-repos.yml
     secrets:
       XBPS_PRIVATE_KEY: ${{ secrets.XBPS_PRIVATE_KEY }}
