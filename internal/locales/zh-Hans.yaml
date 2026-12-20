@@ -2242,6 +2242,9 @@ lockedAccountRemoveFailed: 无法移除本地数据。
 startupUnlocking: 正在解锁本地数据…
 startupUnlockFailed: 无法解锁本地数据
 startupUnlockFailedDesc: 请允许访问系统安全存储，然后重试。
+startupUnlockPassphraseDesc: 请输入自定义密码以解锁此设备上的账号。
+startupUnlockPassphraseAction: 解锁
+startupUnlockPassphraseFailed: 无法解锁本地数据，请重试。
 startupDowngradeTitle: 检测到更新版本的数据
 startupDowngradeVersionDesc: "本地数据上次由更新的 Crychic {required} 打开，当前版本为 {current}。不支持降级使用，请更新 Crychic 后再继续。"
 startupDowngradeDataDesc: "本地数据由比当前版本（{current}）更新的 Crychic 创建或更新。不支持降级使用，请更新 Crychic 后再继续。"
@@ -2258,12 +2261,14 @@ settingsSecurityGroupStatus: 安全状态
 settingsSecurityGroupDevice: 设备存储安全
 settingsSecurityLocalEncryption: 数据加密
 settingsSecurityLocalEncryptionOff: 加密存储聊天记录与缓存
+settingsSecurityLocalEncryptionOffPassphrase: 使用自定义密码加密存储聊天记录与缓存
 settingsSecurityLocalEncryptionOn: 聊天记录与缓存已加密
 settingsSecurityLocalEncryptionUnavailable: 系统安全存储不可用
 settingsSecurityLocalEncryptionLocked: 请先解锁或移除已锁定的账号
 settingsSecurityLocalEncryptionEnableTitle: 开启数据加密？
 settingsSecurityLocalEncryptionDisableTitle: 关闭数据加密？
 settingsSecurityLocalEncryptionEnableDesc: Crychic 将使用系统安全存储加密聊天记录与缓存。加密期间连接会短暂中断。
+settingsSecurityLocalEncryptionEnableDescPassphrase: Crychic 将使用自定义密码加密聊天记录与缓存。加密期间连接会短暂中断。
 settingsSecurityLocalEncryptionDisableDesc: 聊天记录与缓存将改为明文保存。解密期间连接会短暂中断。
 settingsSecurityLocalEncryptionEnableAction: 开启加密
 settingsSecurityLocalEncryptionDisableAction: 关闭加密
@@ -2278,7 +2283,37 @@ settingsSecurityLocalEncryptionErrGeneric: 无法更改数据加密设置。
 settingsSecurityLocalCredentials: 登录凭据
 settingsSecurityLocalCredentialsProtected: 已由系统安全存储保护
 settingsSecurityLocalCredentialsProtectedBy: "由 {backend} 保护"
+settingsSecurityLocalCredentialsPassphrase: 已由自定义密码保护
 settingsSecurityLocalCredentialsDisabled: 未使用系统安全存储
+settingsSecurityGroupPassphrase: 自定义密码
+settingsSecurityPassphraseDesc: 使用自定义密码而非系统安全存储来保护本地密钥。每次打开应用时都需要输入该密码。
+settingsSecurityPassphraseSetup: 设置自定义密码
+settingsSecurityPassphraseSetupTitle: 设置自定义密码
+settingsSecurityPassphraseSetupDesc: 使用自定义密码而非系统安全存储保护本地密钥。如忘记密码，将无法恢复本地数据。设置期间连接会短暂中断。
+settingsSecurityPassphraseSetupAction: 设置密码
+settingsSecurityPassphraseSettingUp: 正在设置自定义密码…
+settingsSecurityPassphraseEnabledToast: 已开启自定义密码保护
+settingsSecurityPassphraseChange: 修改密码
+settingsSecurityPassphraseChangeTitle: 修改密码
+settingsSecurityPassphraseChangeDesc: 请输入当前密码并设置新密码。
+settingsSecurityPassphraseChangeAction: 修改密码
+settingsSecurityPassphraseChanging: 正在更新密码…
+settingsSecurityPassphraseChangedToast: 密码已更新
+settingsSecurityPassphraseDisable: 切回系统安全存储
+settingsSecurityPassphraseDisableTitle: 切回系统安全存储？
+settingsSecurityPassphraseDisableDesc: 请输入当前密码，将本地密钥移回系统安全存储。切换期间连接会短暂中断。
+settingsSecurityPassphraseDisableAction: 切回系统存储
+settingsSecurityPassphraseDisabling: 正在切回系统安全存储…
+settingsSecurityPassphraseDisabledToast: 已切回系统安全存储
+settingsSecurityPassphraseField: 密码
+settingsSecurityPassphraseCurrent: 当前密码
+settingsSecurityPassphraseNew: 新密码
+settingsSecurityPassphraseConfirm: 确认密码
+settingsSecurityPassphraseEmpty: 请输入密码。
+settingsSecurityPassphraseMismatch: 两次输入的密码不一致。
+settingsSecurityPassphraseWrong: 密码不正确。
+settingsSecurityPassphraseInCall: 请先结束当前通话，再更改密码保护设置。
+settingsSecurityPassphraseErrGeneric: 无法更改密码保护设置。
 settingsSecurityRefresh: 刷新
 settingsSecurityGroupBackend: 安全存储后端
 settingsSecurityBackendProvider: 后端
@@ -2289,6 +2324,7 @@ settingsSecurityBackendAvailable: 可用
 settingsSecurityBackendUnavailable: 不可用
 settingsSecurityGroupAccounts: 账号保护状态
 settingsSecurityAccountProtected: 由系统安全存储保护
+settingsSecurityAccountPassphrase: 由自定义密码保护
 settingsSecurityAccountLegacyFile: 使用磁盘密钥文件（pickle.key）
 settingsSecurityAccountLocked: 已锁定
 settingsSecurityGroupCipher: 加密参数
@@ -2301,6 +2337,8 @@ settingsSecurityCipherKeyDerivation: 密钥派生
 settingsSecurityCipherInactive: 当前未开启数据加密
 settingsSecurityGroupKeyCustody: 密钥托管
 settingsSecurityKeyBackend: 托管后端
+settingsSecurityKeyStorePassphrase: 自定义密码
+settingsSecurityKeyPassphrase: 由自定义密码保护
 settingsSecurityKeyProfile: 密钥档案
 settingsSecurityKeyProfileValue: "安全存储档案 {id}"
 settingsSecurityKeyLegacyFile: 保存在磁盘密钥文件（pickle.key）

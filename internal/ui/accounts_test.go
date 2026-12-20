@@ -835,3 +835,100 @@ func TestLockedAccountRemoveFlow(t *testing.T) {
 		return mgr.AccountCount() == 0 && mgr.PendingSession() != nil && drv.Exists("text:Choose a Homeserver") && !drv.Exists("text:Remove Local Data?")
 	})
 }
+
+func startPassphraseLockedAccount(t *testing.T, passphrase string) (*matrix.AccountManager, *nsgotest.App) {
+	t.Helper()
+	dirs := config.Dirs{Config: t.TempDir(), Data: t.TempDir(), Cache: t.TempDir(), Logs: t.TempDir()}
+	prefs := configtest.PrefsStore(t, dirs.Data, config.DefaultPreferences())
+	keys := &lockedTestSecrets{}
+	d, err := config.AccountDirs(dirs, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = config.EnsureDirs(d); err != nil {
+		t.Fatal(err)
+	}
+	svc, err := matrix.NewService(d, zerolog.Nop(), state.NewStore(), nil, func() {}, keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = svc.LoadLocal(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	svc.Stop()
+	db, err := matrix.OpenDB("file:" + filepath.Join(d.Data, "matrix.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := dbutil.NewWithDB(db, "sqlite3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := crypto.NewSQLCryptoStore(raw, dbutil.ZeroLogger(zerolog.Nop()), "", "", nil)
+	if err = store.PutCrossSigningKey(t.Context(), "@a:example.org", id.XSUsageMaster, "test-master"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec("INSERT INTO account(user_id,device_id,access_token,homeserver_url,next_batch) VALUES ('@a:example.org','DEV','','http://127.0.0.1:1','s1')")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err = config.SaveAccountRegistry(t.Context(), prefs.DB(), config.AccountRegistry{Accounts: []config.AccountEntry{{ID: "a", UserID: "@a:example.org"}}}); err != nil {
+		t.Fatal(err)
+	}
+
+	mgr := matrix.NewAccountManager(dirs, prefs, zerolog.Nop(), keys)
+	if err = mgr.LoadLocal(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err = mgr.EnablePassphrase(t.Context(), passphrase); err != nil {
+		t.Fatal(err)
+	}
+	mgr.FlushAndStop()
+
+	mgr = matrix.NewAccountManager(dirs, prefs, zerolog.Nop(), nil)
+	t.Cleanup(mgr.FlushAndStop)
+	if err = mgr.LoadLocal(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	a := NewApp(dirs, prefs, state.NewStore())
+	a.BindAccountManager(mgr)
+	drv := nsgotest.Start(t, a.Root, nsgotest.Size(420, 720))
+	drv.Settle()
+	return mgr, drv
+}
+
+func TestPassphraseLockedAccountsStartup(t *testing.T) {
+	mgr, drv := startPassphraseLockedAccount(t, "secret-pass")
+	requireTexts(t, drv, "Local data locked", "Enter your passphrase to unlock your accounts on this device.", "Unlock", "Quit", "@a:example.org")
+
+	drv.Press(`text:"Unlock"`)
+	drv.Find("text:Enter a passphrase.")
+
+	drv.Type("role:textbox", "wrong-pass")
+	drv.Press(`text:"Unlock"`)
+	drv.WaitFor("text:Incorrect passphrase.", 10*time.Second)
+	if !mgr.HasLockedAccounts() || mgr.PassphraseUnlocked() {
+		t.Fatal("wrong passphrase unlocked account")
+	}
+
+	drv.Clear("role:textbox")
+	drv.Type("role:textbox", "secret-pass")
+	drv.Press(`text:"Unlock"`)
+	waitUntil(t, drv, "passphrase unlocked", func() bool {
+		return mgr.ActiveAccountID() == "a" && !mgr.HasLockedAccounts() && mgr.PassphraseUnlocked() && !drv.Exists("text:Local data locked")
+	})
+}
+
+func TestPassphraseLockedAccountRemoveLastRecoversFreshLogin(t *testing.T) {
+	mgr, drv := startPassphraseLockedAccount(t, "forgotten-pass")
+	drv.Press("id:account-remove-locked-a")
+	drv.Settle()
+	drv.Find("text:Remove Local Data?")
+	drv.Press("text:Remove Local Data >> nth=1")
+	waitUntil(t, drv, "fresh login after removing last locked account", func() bool {
+		return mgr.AccountCount() == 0 && !mgr.PassphraseEnabled() && mgr.PendingSession() != nil && drv.Exists("text:Choose a Homeserver")
+	})
+}

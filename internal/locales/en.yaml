@@ -2449,6 +2449,9 @@ lockedAccountRemoveFailed: Could not remove local data.
 startupUnlocking: Unlocking local data…
 startupUnlockFailed: Could not unlock local data
 startupUnlockFailedDesc: Allow access to your system’s secure storage, then try again.
+startupUnlockPassphraseDesc: Enter your passphrase to unlock your accounts on this device.
+startupUnlockPassphraseAction: Unlock
+startupUnlockPassphraseFailed: Could not unlock local data. Try again.
 startupDowngradeTitle: Newer data found
 startupDowngradeVersionDesc: "This data was last opened with Crychic {required}, which is newer than this version ({current}). Downgrading is not supported. Update Crychic to continue."
 startupDowngradeDataDesc: "This data was created or updated by a newer version of Crychic than {current}. Downgrading is not supported. Update Crychic to continue."
@@ -2465,12 +2468,14 @@ settingsSecurityGroupStatus: Security Status
 settingsSecurityGroupDevice: Device Storage
 settingsSecurityLocalEncryption: Data Encryption
 settingsSecurityLocalEncryptionOff: Encrypt stored messages and cache with system secure storage
+settingsSecurityLocalEncryptionOffPassphrase: Encrypt stored messages and cache with your passphrase
 settingsSecurityLocalEncryptionOn: Stored messages and cache are encrypted
 settingsSecurityLocalEncryptionUnavailable: System secure storage is unavailable
 settingsSecurityLocalEncryptionLocked: Unlock or remove locked accounts before changing this setting
 settingsSecurityLocalEncryptionEnableTitle: Encrypt Stored Data?
 settingsSecurityLocalEncryptionDisableTitle: Turn Off Data Encryption?
 settingsSecurityLocalEncryptionEnableDesc: Crychic will encrypt stored messages and cache on this device using system secure storage. Connections will pause briefly during encryption.
+settingsSecurityLocalEncryptionEnableDescPassphrase: Crychic will encrypt stored messages and cache on this device using your passphrase. Connections will pause briefly during encryption.
 settingsSecurityLocalEncryptionDisableDesc: Stored messages and cache on this device will be saved unencrypted. Connections will pause briefly during decryption.
 settingsSecurityLocalEncryptionEnableAction: Encrypt
 settingsSecurityLocalEncryptionDisableAction: Turn Off
@@ -2485,7 +2490,37 @@ settingsSecurityLocalEncryptionErrGeneric: Could not update data encryption.
 settingsSecurityLocalCredentials: Sign-In Credentials
 settingsSecurityLocalCredentialsProtected: Protected by system secure storage
 settingsSecurityLocalCredentialsProtectedBy: "Protected by {backend}"
+settingsSecurityLocalCredentialsPassphrase: Protected by passphrase
 settingsSecurityLocalCredentialsDisabled: Not protected by secure storage
+settingsSecurityGroupPassphrase: Passphrase
+settingsSecurityPassphraseDesc: Protect local keys with your own passphrase instead of system secure storage. Crychic will ask for it when you open the app.
+settingsSecurityPassphraseSetup: Set Up Passphrase
+settingsSecurityPassphraseSetupTitle: Set Up Passphrase
+settingsSecurityPassphraseSetupDesc: Protect local keys with your own passphrase instead of system secure storage. If you forget it, local data cannot be recovered. Connections will pause briefly.
+settingsSecurityPassphraseSetupAction: Set Passphrase
+settingsSecurityPassphraseSettingUp: Setting up passphrase…
+settingsSecurityPassphraseEnabledToast: Passphrase protection turned on
+settingsSecurityPassphraseChange: Change Passphrase
+settingsSecurityPassphraseChangeTitle: Change Passphrase
+settingsSecurityPassphraseChangeDesc: Enter your current passphrase and choose a new one.
+settingsSecurityPassphraseChangeAction: Change Passphrase
+settingsSecurityPassphraseChanging: Updating passphrase…
+settingsSecurityPassphraseChangedToast: Passphrase updated
+settingsSecurityPassphraseDisable: Switch to System Storage
+settingsSecurityPassphraseDisableTitle: Switch to System Storage?
+settingsSecurityPassphraseDisableDesc: Enter your passphrase to move local keys back to system secure storage. Connections will pause briefly.
+settingsSecurityPassphraseDisableAction: Switch Back
+settingsSecurityPassphraseDisabling: Switching to system storage…
+settingsSecurityPassphraseDisabledToast: Switched back to system secure storage
+settingsSecurityPassphraseField: Passphrase
+settingsSecurityPassphraseCurrent: Current Passphrase
+settingsSecurityPassphraseNew: New Passphrase
+settingsSecurityPassphraseConfirm: Confirm Passphrase
+settingsSecurityPassphraseEmpty: Enter a passphrase.
+settingsSecurityPassphraseMismatch: Passphrases do not match.
+settingsSecurityPassphraseWrong: Incorrect passphrase.
+settingsSecurityPassphraseInCall: End the current call before changing passphrase protection.
+settingsSecurityPassphraseErrGeneric: Could not update passphrase protection.
 settingsSecurityRefresh: Refresh
 settingsSecurityGroupBackend: Secure Storage Backend
 settingsSecurityBackendProvider: Backend
@@ -2496,6 +2531,7 @@ settingsSecurityBackendAvailable: Available
 settingsSecurityBackendUnavailable: Unavailable
 settingsSecurityGroupAccounts: Accounts
 settingsSecurityAccountProtected: Protected by secure storage
+settingsSecurityAccountPassphrase: Protected by passphrase
 settingsSecurityAccountLegacyFile: Using disk key file (pickle.key)
 settingsSecurityAccountLocked: Locked
 settingsSecurityGroupCipher: Encryption Parameters
@@ -2508,6 +2544,8 @@ settingsSecurityCipherKeyDerivation: Key Derivation
 settingsSecurityCipherInactive: Data encryption is turned off
 settingsSecurityGroupKeyCustody: Key Custody
 settingsSecurityKeyBackend: Key Store
+settingsSecurityKeyStorePassphrase: Passphrase
+settingsSecurityKeyPassphrase: Protected by passphrase
 settingsSecurityKeyProfile: Key Profile
 settingsSecurityKeyProfileValue: "Secure storage profile {id}"
 settingsSecurityKeyLegacyFile: Stored on disk (pickle.key)

@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/keywrap"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
 	"crychic/internal/state"
@@ -757,8 +759,11 @@ func (a *App) lockedAccountRow(cx *core.Scope, item func() matrix.AccountSummary
 	main := core.View{
 		TestID:    "account-unlock-" + accountID,
 		LabelFunc: func() string { return label() + ", " + locales.AccountSwitcherUnlock(cx) },
-		Disabled:  unlocking,
+		Disabled:  func() bool { return unlocking() || a.passphraseLocked() },
 		OnPress: func(core.PressEvent) {
+			if a.passphraseLocked() {
+				return
+			}
 			mgr := a.accounts
 			go func() { a.handleUnlockError(mgr.RetryUnlock(context.Background(), accountID)) }()
 		},
@@ -783,8 +788,17 @@ func (a *App) handleUnlockError(err error) {
 	})
 }
 
+func (a *App) passphraseLocked() bool {
+	if a.accountRev != nil {
+		_ = a.accountRev.Get()
+	}
+	return a.accounts != nil && a.accounts.PassphraseEnabled() && !a.accounts.PassphraseUnlocked()
+}
+
 func (a *App) lockedAccountsView(cx *core.Scope) core.Node {
 	retryingAll := core.NewSignal(cx, false)
+	pass := core.NewSignal(cx, "")
+	errMsg := core.NewSignal(cx, "")
 	unlockingAny := func() bool {
 		if retryingAll.Get() {
 			return true
@@ -803,6 +817,58 @@ func (a *App) lockedAccountsView(cx *core.Scope) core.Node {
 			a.handleUnlockError(mgr.RetryUnlockAll(context.Background()))
 			cx.Post(func() { retryingAll.Set(false) })
 		}()
+	}
+	unlockPassphrase := func() {
+		if unlockingAny() {
+			return
+		}
+		p := pass.Get()
+		if p == "" {
+			errMsg.Set(locales.SettingsSecurityPassphraseEmpty(cx))
+			return
+		}
+		mgr := a.accounts
+		if mgr == nil {
+			return
+		}
+		retryingAll.Set(true)
+		errMsg.Set("")
+		go func() {
+			err := mgr.UnlockPassphrase(context.Background(), p)
+			cx.Post(func() {
+				retryingAll.Set(false)
+				switch {
+				case err == nil:
+					pass.Set("")
+					errMsg.Set("")
+				case func() bool {
+					info, blocked := DowngradeInfoFromError(err, "")
+					if blocked {
+						a.SetStartupDowngrade(info)
+					}
+					return blocked
+				}():
+				case errors.Is(err, keywrap.ErrWrongPassphrase):
+					errMsg.Set(locales.SettingsSecurityPassphraseWrong(cx))
+				default:
+					errMsg.Set(locales.StartupUnlockPassphraseFailed(cx))
+				}
+			})
+		}()
+	}
+	passphraseBox := core.Show{
+		When: a.passphraseLocked,
+		Then: func(cx *core.Scope) core.Node {
+			return core.View{
+				Style: core.Style{Width: core.Pct(100), Gap: uiPt(8)},
+				Children: []core.Node{
+					a.adwBoxedList(cx,
+						a.adwEntryRowFunc(cx, func() string { return locales.SettingsSecurityPassphraseField(cx) }, nil, pass, true, unlockPassphrase),
+					),
+					a.inlineError(errMsg),
+				},
+			}
+		},
 	}
 	list := core.View{
 		StyleFunc: func() core.Style {
@@ -824,7 +890,15 @@ func (a *App) lockedAccountsView(cx *core.Scope) core.Node {
 		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: uiPt(10), Margin: core.Edges{Top: uiPt(4)}},
 		Children: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonQuit(cx) }, adwButtonRegular, cx.Quit),
-			a.adwCompactButtonBusy(cx, func() string { return locales.StartupUnlockRetryAll(cx) }, adwButtonSuggested, unlockingAny, unlockingAny, retryAll),
+			core.Show{
+				When: a.passphraseLocked,
+				Then: func(cx *core.Scope) core.Node {
+					return a.adwCompactButtonBusy(cx, func() string { return locales.StartupUnlockPassphraseAction(cx) }, adwButtonSuggested, unlockingAny, unlockingAny, unlockPassphrase)
+				},
+				Else: func(cx *core.Scope) core.Node {
+					return a.adwCompactButtonBusy(cx, func() string { return locales.StartupUnlockRetryAll(cx) }, adwButtonSuggested, unlockingAny, unlockingAny, retryAll)
+				},
+			},
 		},
 	}
 	content := core.View{
@@ -834,9 +908,15 @@ func (a *App) lockedAccountsView(cx *core.Scope) core.Node {
 			core.Text{ContentFunc: func() string { return locales.StartupLockedTitle(cx) }, StyleFunc: func() core.Style {
 				return core.Style{FontSize: uiPt(20), FontWeight: core.FontWeightBold, Color: a.roles().Text, TextAlign: core.TextAlignCenter}
 			}},
-			core.Text{ContentFunc: func() string { return locales.StartupUnlockFailedDesc(cx) }, StyleFunc: func() core.Style {
+			core.Text{ContentFunc: func() string {
+				if a.passphraseLocked() {
+					return locales.StartupUnlockPassphraseDesc(cx)
+				}
+				return locales.StartupUnlockFailedDesc(cx)
+			}, StyleFunc: func() core.Style {
 				return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextMuted, TextAlign: core.TextAlignCenter}
 			}},
+			passphraseBox,
 			list,
 			actions,
 		},

@@ -319,3 +319,80 @@ func TestPrivacySecurityDataEncryptionDetails(t *testing.T) {
 	app.Find("text:SQLCipher")
 	requireTexts(t, app, "AES-256-CBC", "4096 B", "HMAC_SHA512", "HKDF-SHA256", "Messages & Keys (matrix.db)", "Media & Translation Cache (cache.db)")
 }
+
+func TestPrivacyPassphraseVaultFlow(t *testing.T) {
+	a, mgr, _, _, app := newMultiAccountTestApp(t)
+	a.openSettingsTab("privacy")
+	app.Settle()
+
+	app.Press(`text:"Sign-In Credentials"`)
+	app.WaitFor("text:Set Up Passphrase", 5*time.Second)
+
+	// Enable passphrase with mismatch check first.
+	app.Press(`text:"Set Up Passphrase"`)
+	app.Find("id:passphrase-new")
+	app.Type("id:passphrase-new >> role:textbox", "first-pass")
+	app.Type("id:passphrase-confirm >> role:textbox", "other-pass")
+	app.Press(`text:"Set Passphrase"`)
+	app.Find("text:Passphrases do not match.")
+
+	app.Clear("id:passphrase-confirm >> role:textbox")
+	app.Type("id:passphrase-confirm >> role:textbox", "first-pass")
+	app.Press(`text:"Set Passphrase"`)
+	app.WaitFor("text:Passphrase protection turned on", 30*time.Second)
+	if !mgr.PassphraseEnabled() || !mgr.PassphraseUnlocked() {
+		t.Fatal("expected passphrase enabled and unlocked")
+	}
+	app.WaitFor("text:Change Passphrase", 5*time.Second)
+	requireTexts(t, app, "Change Passphrase", "Switch to System Storage", "Protected by passphrase")
+
+	// Back on Privacy tab, Data Encryption must work in passphrase mode.
+	app.Press("label:Back")
+	app.Settle()
+	requireTexts(t, app, "Protected by passphrase", "Encrypt stored messages and cache with your passphrase")
+	const toggle = "label:Data Encryption"
+	if app.Find(toggle).Props.Disabled {
+		t.Fatal("data encryption switch disabled in passphrase mode")
+	}
+	app.Press(toggle)
+	app.Find("text:Encrypt Stored Data?")
+	app.Find("text:Crychic will encrypt stored messages and cache on this device using your passphrase. Connections will pause briefly during encryption.")
+	app.Press(`text:"Encrypt"`)
+	app.WaitFor("text:Data encryption turned on", 30*time.Second)
+
+	app.Press(`text:"Data Encryption"`)
+	app.WaitFor("text:Key Custody", 5*time.Second)
+	requireTexts(t, app, "Passphrase", "Protected by passphrase")
+	app.Press("label:Back")
+	app.Settle()
+
+	// Change passphrase and switch back to system storage.
+	app.Press(`text:"Sign-In Credentials"`)
+	app.WaitFor("text:Change Passphrase", 5*time.Second)
+	app.Press(`text:"Change Passphrase"`)
+	app.Find("id:passphrase-current")
+	app.Type("id:passphrase-current >> role:textbox", "wrong-pass")
+	app.Type("id:passphrase-new >> role:textbox", "second-pass")
+	app.Type("id:passphrase-confirm >> role:textbox", "second-pass")
+	app.Press("id:passphrase-submit")
+	app.WaitFor("text:Incorrect passphrase.", 10*time.Second)
+
+	app.Clear("id:passphrase-current >> role:textbox")
+	app.Type("id:passphrase-current >> role:textbox", "first-pass")
+	app.Press("id:passphrase-submit")
+	app.WaitFor("text:Passphrase updated", 30*time.Second)
+
+	app.Press(`text:"Switch to System Storage"`)
+	app.Find("id:passphrase-current")
+	app.Type("id:passphrase-current >> role:textbox", "first-pass")
+	app.Press(`text:"Switch Back"`)
+	app.WaitFor("text:Incorrect passphrase.", 10*time.Second)
+
+	app.Clear("id:passphrase-current >> role:textbox")
+	app.Type("id:passphrase-current >> role:textbox", "second-pass")
+	app.Press(`text:"Switch Back"`)
+	app.WaitFor("text:Switched back to system secure storage", 30*time.Second)
+	if mgr.PassphraseEnabled() {
+		t.Fatal("passphrase still enabled after switching back")
+	}
+}

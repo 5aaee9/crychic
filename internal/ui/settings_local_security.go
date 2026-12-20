@@ -183,17 +183,72 @@ func (s *settingsState) credentialStoragePage(cx *core.Scope) core.Node {
 							},
 						}
 					}
+					children := make([]core.Node, 0, 3)
+					if a.accounts != nil {
+						children = append(children, a.credentialPassphraseGroup(cx, d))
+					}
+					children = append(children,
+						a.credentialBackendGroup(cx, d.Backend),
+						a.credentialAccountsGroup(cx, d.Accounts),
+					)
 					return core.View{
-						Style: core.Style{Gap: uiPt(18)},
-						Children: []core.Node{
-							a.credentialBackendGroup(cx, d.Backend),
-							a.credentialAccountsGroup(cx, d.Accounts),
-						},
+						Style:    core.Style{Gap: uiPt(18)},
+						Children: children,
 					}
 				}),
 			},
 		}},
 	}
+}
+
+func (a *App) credentialPassphraseGroup(cx *core.Scope, d *matrix.LocalSecurityDetails) core.Node {
+	chevron := func() core.Node {
+		return adwRowTrailingIcon(core.Icon{
+			SVG:       lucide.ChevronRight(),
+			StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary} },
+		})
+	}
+	lockedOrBusy := d.HasLockedAccounts || d.Migrating
+	if !d.PassphraseEnabled {
+		var subtitle func() string
+		var suffix core.Node
+		var onPress func()
+		if d.HasLockedAccounts {
+			subtitle = func() string { return locales.SettingsSecurityLocalEncryptionLocked(cx) }
+		} else if !d.Migrating {
+			suffix = chevron()
+			onPress = func() { a.passphraseAction.Set(passphraseActionEnable) }
+		}
+		return a.adwPreferencesGroupFunc(cx,
+			func() string { return locales.SettingsSecurityGroupPassphrase(cx) },
+			func() string { return locales.SettingsSecurityPassphraseDesc(cx) },
+			a.adwActionRowFunc(cx, func() string { return locales.SettingsSecurityPassphraseSetup(cx) }, subtitle, suffix, onPress),
+		)
+	}
+	var changeSuffix core.Node
+	var changePress func()
+	if !d.Migrating {
+		changeSuffix = chevron()
+		changePress = func() { a.passphraseAction.Set(passphraseActionChange) }
+	}
+	var disableSubtitle func() string
+	var disableSuffix core.Node
+	var disablePress func()
+	switch {
+	case !d.Backend.Available:
+		disableSubtitle = func() string { return locales.SettingsSecurityLocalEncryptionUnavailable(cx) }
+	case d.HasLockedAccounts:
+		disableSubtitle = func() string { return locales.SettingsSecurityLocalEncryptionLocked(cx) }
+	case !lockedOrBusy:
+		disableSuffix = chevron()
+		disablePress = func() { a.passphraseAction.Set(passphraseActionDisable) }
+	}
+	return a.adwPreferencesGroupFunc(cx,
+		func() string { return locales.SettingsSecurityGroupPassphrase(cx) },
+		func() string { return locales.SettingsSecurityPassphraseDesc(cx) },
+		a.adwActionRowFunc(cx, func() string { return locales.SettingsSecurityPassphraseChange(cx) }, nil, changeSuffix, changePress),
+		a.adwActionRowFunc(cx, func() string { return locales.SettingsSecurityPassphraseDisable(cx) }, disableSubtitle, disableSuffix, disablePress),
+	)
 }
 
 func (a *App) credentialBackendGroup(cx *core.Scope, b secretstore.BackendInfo) core.Node {
@@ -248,6 +303,8 @@ func (a *App) credentialAccountsGroup(cx *core.Scope, accounts []matrix.AccountL
 			switch {
 			case acc.Locked:
 				return locales.SettingsSecurityAccountLocked(cx)
+			case acc.CredentialProtection == matrix.LocalCredentialProtectionPassphrase:
+				return locales.SettingsSecurityAccountPassphrase(cx)
 			case acc.CredentialProtection == matrix.LocalCredentialProtectionSystemStorage:
 				return locales.SettingsSecurityAccountProtected(cx)
 			case acc.HasLegacyKeyFile:
@@ -338,7 +395,9 @@ func (a *App) cipherParamsGroup(cx *core.Scope, d *matrix.LocalSecurityDetails) 
 
 func (a *App) keyCustodyGroup(cx *core.Scope, d *matrix.LocalSecurityDetails) core.Node {
 	storeLabel := formatBackendSummary(d.Backend)
-	if storeLabel == "" {
+	if d.PassphraseEnabled {
+		storeLabel = locales.SettingsSecurityKeyStorePassphrase(cx)
+	} else if storeLabel == "" {
 		storeLabel = locales.SettingsSecurityBackendUnavailable(cx)
 	}
 	rows := []core.Node{
@@ -356,6 +415,10 @@ func (a *App) keyCustodyGroup(cx *core.Scope, d *matrix.LocalSecurityDetails) co
 			}
 		}
 		switch {
+		case d.PassphraseEnabled || acc.CredentialProtection == matrix.LocalCredentialProtectionPassphrase:
+			rows = append(rows, a.adwActionRowFunc(cx, rowTitle,
+				func() string { return locales.SettingsSecurityKeyPassphrase(cx) },
+				nil, nil))
 		case acc.SecretProfileID != "":
 			profileID := acc.SecretProfileID
 			rows = append(rows, a.adwMonoActionRowFunc(cx, rowTitle,

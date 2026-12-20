@@ -2242,6 +2242,9 @@ lockedAccountRemoveFailed: 無法移除本機資料。
 startupUnlocking: 正在解鎖本地資料…
 startupUnlockFailed: 無法解鎖本地資料
 startupUnlockFailedDesc: 請允許訪問系統安全儲存，然後重試。
+startupUnlockPassphraseDesc: 請輸入自訂密碼以解鎖此裝置上的帳號。
+startupUnlockPassphraseAction: 解鎖
+startupUnlockPassphraseFailed: 無法解鎖本機資料，請重試。
 startupDowngradeTitle: 偵測到更新版本的資料
 startupDowngradeVersionDesc: "本機資料上次由更新的 Crychic {required} 開啟，目前版本為 {current}。不支援降級使用，請更新 Crychic 後再繼續。"
 startupDowngradeDataDesc: "本機資料由比目前版本（{current}）更新的 Crychic 建立或更新。不支援降級使用，請更新 Crychic 後再繼續。"
@@ -2258,12 +2261,14 @@ settingsSecurityGroupStatus: 安全狀態
 settingsSecurityGroupDevice: 裝置儲存安全
 settingsSecurityLocalEncryption: 資料加密
 settingsSecurityLocalEncryptionOff: 加密儲存聊天記錄與快取
+settingsSecurityLocalEncryptionOffPassphrase: 使用自訂密碼加密儲存聊天記錄與快取
 settingsSecurityLocalEncryptionOn: 聊天記錄與快取已加密
 settingsSecurityLocalEncryptionUnavailable: 系統安全儲存不可用
 settingsSecurityLocalEncryptionLocked: 請先解鎖或移除已鎖定的帳號
 settingsSecurityLocalEncryptionEnableTitle: 開啟資料加密？
 settingsSecurityLocalEncryptionDisableTitle: 關閉資料加密？
 settingsSecurityLocalEncryptionEnableDesc: Crychic 將使用系統安全儲存加密聊天記錄與快取。加密期間連線會短暫中斷。
+settingsSecurityLocalEncryptionEnableDescPassphrase: Crychic 將使用自訂密碼加密聊天記錄與快取。加密期間連線會短暫中斷。
 settingsSecurityLocalEncryptionDisableDesc: 聊天記錄與快取將改為明文儲存。解密期間連線會短暫中斷。
 settingsSecurityLocalEncryptionEnableAction: 開啟加密
 settingsSecurityLocalEncryptionDisableAction: 關閉加密
@@ -2278,7 +2283,37 @@ settingsSecurityLocalEncryptionErrGeneric: 無法變更資料加密設定。
 settingsSecurityLocalCredentials: 登入憑證
 settingsSecurityLocalCredentialsProtected: 已由系統安全儲存保護
 settingsSecurityLocalCredentialsProtectedBy: "由 {backend} 保護"
+settingsSecurityLocalCredentialsPassphrase: 已由自訂密碼保護
 settingsSecurityLocalCredentialsDisabled: 未使用系統安全儲存
+settingsSecurityGroupPassphrase: 自訂密碼
+settingsSecurityPassphraseDesc: 使用自訂密碼而非系統安全儲存來保護本機金鑰。每次開啟應用程式時都需要輸入該密碼。
+settingsSecurityPassphraseSetup: 設定自訂密碼
+settingsSecurityPassphraseSetupTitle: 設定自訂密碼
+settingsSecurityPassphraseSetupDesc: 使用自訂密碼而非系統安全儲存保護本機金鑰。如忘記密碼，將無法復原本機資料。設定期間連線會短暫中斷。
+settingsSecurityPassphraseSetupAction: 設定密碼
+settingsSecurityPassphraseSettingUp: 正在設定自訂密碼…
+settingsSecurityPassphraseEnabledToast: 已開啟自訂密碼保護
+settingsSecurityPassphraseChange: 變更密碼
+settingsSecurityPassphraseChangeTitle: 變更密碼
+settingsSecurityPassphraseChangeDesc: 請輸入目前密碼並設定新密碼。
+settingsSecurityPassphraseChangeAction: 變更密碼
+settingsSecurityPassphraseChanging: 正在更新密碼…
+settingsSecurityPassphraseChangedToast: 密碼已更新
+settingsSecurityPassphraseDisable: 切回系統安全儲存
+settingsSecurityPassphraseDisableTitle: 切回系統安全儲存？
+settingsSecurityPassphraseDisableDesc: 請輸入目前密碼，將本機金鑰移回系統安全儲存。切換期間連線會短暫中斷。
+settingsSecurityPassphraseDisableAction: 切回系統儲存
+settingsSecurityPassphraseDisabling: 正在切回系統安全儲存…
+settingsSecurityPassphraseDisabledToast: 已切回系統安全儲存
+settingsSecurityPassphraseField: 密碼
+settingsSecurityPassphraseCurrent: 目前密碼
+settingsSecurityPassphraseNew: 新密碼
+settingsSecurityPassphraseConfirm: 確認密碼
+settingsSecurityPassphraseEmpty: 請輸入密碼。
+settingsSecurityPassphraseMismatch: 兩次輸入的密碼不一致。
+settingsSecurityPassphraseWrong: 密碼不正確。
+settingsSecurityPassphraseInCall: 請先結束目前通話，再變更密碼保護設定。
+settingsSecurityPassphraseErrGeneric: 無法變更密碼保護設定。
 settingsSecurityRefresh: 重新整理
 settingsSecurityGroupBackend: 安全儲存後端
 settingsSecurityBackendProvider: 後端
@@ -2289,6 +2324,7 @@ settingsSecurityBackendAvailable: 可用
 settingsSecurityBackendUnavailable: 不可用
 settingsSecurityGroupAccounts: 帳號保護狀態
 settingsSecurityAccountProtected: 由系統安全儲存保護
+settingsSecurityAccountPassphrase: 由自訂密碼保護
 settingsSecurityAccountLegacyFile: 使用磁碟金鑰檔案（pickle.key）
 settingsSecurityAccountLocked: 已鎖定
 settingsSecurityGroupCipher: 加密參數
@@ -2301,6 +2337,8 @@ settingsSecurityCipherKeyDerivation: 金鑰衍生
 settingsSecurityCipherInactive: 目前未開啟資料加密
 settingsSecurityGroupKeyCustody: 金鑰託管
 settingsSecurityKeyBackend: 託管後端
+settingsSecurityKeyStorePassphrase: 自訂密碼
+settingsSecurityKeyPassphrase: 由自訂密碼保護
 settingsSecurityKeyProfile: 金鑰檔案
 settingsSecurityKeyProfileValue: "安全儲存檔案 {id}"
 settingsSecurityKeyLegacyFile: 儲存在磁碟金鑰檔案（pickle.key）

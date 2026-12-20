@@ -92,6 +92,7 @@ type modalState struct {
 	reportTarget             *core.Signal[*reportTarget]
 	roomKeysAction           *core.Signal[*roomKeysAction]
 	localEncryptionAction    *core.Signal[*localEncryptionAction]
+	passphraseAction         *core.Signal[passphraseVaultActionKind]
 	recoveryAction           *core.Signal[recoveryAction]
 	ignoreTarget             *core.Signal[id.UserID]
 	unignoringUser           *core.Signal[id.UserID]
@@ -149,6 +150,7 @@ func newModalState(cx *core.Scope) modalState {
 	a.reportTarget = core.NewSignal[*reportTarget](cx, nil)
 	a.roomKeysAction = core.NewSignal[*roomKeysAction](cx, nil)
 	a.localEncryptionAction = core.NewSignal[*localEncryptionAction](cx, nil)
+	a.passphraseAction = core.NewSignal(cx, passphraseVaultActionKind(0))
 	a.recoveryAction = core.NewSignal(cx, recoveryActionNone)
 	a.ignoreTarget = core.NewSignal[id.UserID](cx, "")
 	a.linkConfirmTarget = core.NewSignal(cx, linkConfirm{})
@@ -178,6 +180,7 @@ func (a *App) accountDialogs(cx *core.Scope) core.Node {
 		a.clearHistoryConfirmDialog(cx),
 		a.roomKeysDialog(cx),
 		a.localEncryptionDialog(cx),
+		a.passphraseVaultDialog(cx),
 		a.deviceDetailsDialog(cx),
 		a.deviceSignOutDialog(cx),
 		a.membersDialog(cx),
