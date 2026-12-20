@@ -28,6 +28,7 @@ import (
 	"crychic"
 	"crychic/internal/applog"
 	"crychic/internal/config"
+	"crychic/internal/dbguard"
 	"crychic/internal/matrix"
 	"crychic/internal/netfault"
 	"crychic/internal/netproxy"
@@ -149,193 +150,221 @@ func main() {
 			log.Debug().Msg("No old data to move")
 		}
 
-		blockOnDowngrade := func(err error) bool {
+		blockOnDowngrade := func(err error, onContinue func()) bool {
 			info, ok := ui.DowngradeInfoFromError(err, crychic.Version)
 			if !ok {
 				return false
 			}
 			log.Error().Err(err).Msg("Refusing to start with an older Crychic build")
-			nsgo.SetMainView(cx, ui.DowngradeBlockedView(info, cx.Quit))
+			nsgo.SetMainView(cx, ui.DowngradeBlockedView(info, cx.Quit, onContinue))
 			return true
 		}
 
 		appBuild := core.App().Build
+		continued := false
+		continueStartup := func() {
+			if continued {
+				return
+			}
+			continued = true
+
+			var err error
+			settingsDB, err = config.OpenSettingsDB(dirs.Data)
+			if err != nil {
+				if blockOnDowngrade(err, nil) {
+					return
+				}
+				initErr = fmt.Errorf("open the settings: %w", err)
+				cx.Quit()
+				return
+			}
+			prefsStore, err = config.OpenPrefsStore(context.Background(), settingsDB, dirs.Config, func(err error) {
+				log.Warn().Err(err).Msg("Ignoring saved setting")
+			})
+			if err != nil {
+				if blockOnDowngrade(err, nil) {
+					return
+				}
+				initErr = fmt.Errorf("read the settings: %w", err)
+				cx.Quit()
+				return
+			}
+			prefsStore.SetErrorHandler(func(err error) {
+				log.Warn().Err(err).Msg("Failed to save preferences")
+			})
+			overrides = config.NewOverridesWatcher(dirs.Config)
+			logOverrides(log, overrides.Status())
+			overrides.Subscribe(func(o config.Overrides) { prefsStore.SetOverrides(o.Device) })
+			prefs := prefsStore.Get()
+			if levelOverride == "" && prefs.LogLevel != "" {
+				if saved, err := startLogLevel(prefs.LogLevel, diagnostic); err != nil {
+					log.Warn().Err(err).Msg("Ignoring invalid saved log level")
+				} else {
+					zerolog.SetGlobalLevel(saved)
+				}
+			}
+			if !mobile {
+				desktop.SetMainWindowFrame(cx, core.WindowFrame{
+					X:      core.Points(prefs.WindowX),
+					Y:      core.Points(prefs.WindowY),
+					Move:   prefs.WindowPlaced,
+					Width:  core.Points(prefs.WindowWidth),
+					Height: core.Points(prefs.WindowHeight),
+				})
+				desktop.SetMainWindowMaximized(cx, prefs.WindowMaximized)
+			}
+
+			if diagnostic {
+				log.Info().Msg("Starting in diagnostic mode")
+				var pErr error
+				prof, pErr = uiprof.Open(dirs.Cache)
+				if pErr != nil {
+					log.Warn().Err(pErr).Msg("Failed to open UI trace recorder")
+				} else {
+					log.Info().Str("path", prof.Path()).Msg("UI trace recording enabled")
+				}
+				profileRec, pErr = profiling.Start(profiling.Dir(dirs.Cache), profiling.AllKinds)
+				if pErr != nil {
+					log.Warn().Err(pErr).Msg("Failed to start profile recording")
+				} else {
+					log.Info().Msg("Profile recording started")
+				}
+			}
+
+			if updates {
+				update.SubscribeOnce(cx, prefsStore)
+			}
+
+			secrets := cx.Secrets()
+			secrets.Service = "crychic.moe"
+			proxyRouter := netproxy.NewRouter()
+			var proxyPassword string
+			if prefs.Proxy.Mode == config.ProxyModeManual && prefs.Proxy.CredentialID != "" {
+				if password, _, err := secrets.Get(prefs.Proxy.CredentialID); err != nil {
+					log.Warn().Err(err).Msg("Failed to read proxy password")
+				} else {
+					proxyPassword = password
+				}
+			}
+			proxyRouter.Apply(prefs.Proxy, proxyPassword)
+			netproxy.InstallDefault(proxyRouter)
+			netfault.WrapDefaultTransport()
+
+			store := state.NewStore()
+			app = ui.NewApp(dirs, prefsStore, store)
+			app.SetOverrides(overrides)
+			app.SetProfiler(prof)
+			if diagnostic {
+				app.SetDiagnosticMode(profileRec)
+			}
+			if report := lastExitReport(cx, log, unfinishedLogs); len(report.Crashes) > 0 || len(report.Logs) > 0 {
+				app.SetExitReport(report)
+			}
+
+			app.SetProxySecrets(secrets)
+			app.SetTranslationSecrets(secrets)
+			offlineModelsDir := filepath.Join(dirs.Data, "translation-models")
+			offlineRuntime := offline.NewRuntime(offline.RuntimeConfig{ModelsDir: offlineModelsDir})
+			offlineCatalog := offline.NewCatalog(offline.CatalogConfig{
+				Root:     offlineModelsDir,
+				OnChange: offlineRuntime.Reset,
+			})
+			cx.Cleanup(offlineRuntime.Close)
+			app.SetOfflineTranslation(offlineCatalog, offlineRuntime)
+			startupCtx, cancelStartup := context.WithCancel(context.Background())
+			stopStartup = cancelStartup
+			startupWG.Go(func() { overrides.Run(startupCtx, func(st config.OverridesStatus) { logOverrides(log, st) }) })
+			cx.Cleanup(cancelStartup)
+			initializing := false
+			initialize := func() {
+				if initializing || startupCtx.Err() != nil {
+					return
+				}
+				initializing = true
+				startupWG.Go(func() {
+					mgr := matrix.NewAccountManager(dirs, prefsStore, log, secrets)
+					mgr.SetOverrides(overrides)
+					err := mgr.LoadLocal(startupCtx)
+					if err == nil && mgr.AccountCount() == 0 {
+						_, err = mgr.EnsureLoginSession(startupCtx)
+					}
+					if startupCtx.Err() != nil {
+						mgr.FlushAndStop()
+						return
+					}
+					downgradeInfo, isDowngrade := ui.DowngradeInfoFromError(err, crychic.Version)
+					if err != nil {
+						mgr.FlushAndStop()
+						if isDowngrade {
+							log.Error().Err(err).Msg("Refusing to open local data from a newer Crychic build")
+							cancelStartup()
+						} else {
+							log.Warn().Err(err).Msg("Failed to unlock local data")
+						}
+					}
+					if err == nil {
+						if wmErr := config.AdvanceBuildWatermark(startupCtx, dirs.Data, settingsDB, appBuild, crychic.Version); wmErr != nil {
+							log.Warn().Err(wmErr).Msg("Failed to record build high-water mark")
+						}
+						accounts = mgr
+					}
+					cx.Post(func() {
+						initializing = false
+						if err != nil {
+							if isDowngrade {
+								app.SetStartupDowngrade(downgradeInfo)
+								return
+							}
+							app.SetStartupError()
+							return
+						}
+						app.BindAccountManager(mgr)
+						app.SetStartupReady()
+						app.NotifyStateChanged()
+						prof.Record(uiprof.ActorUI, "startup.local_db_loaded", "", nil)
+						mgr.Start(startupCtx)
+					})
+				})
+			}
+			app.SetStartupPending()
+			app.SetStartupRetry(func() {
+				app.SetStartupLoading()
+				initialize()
+			})
+			nsgo.SetMainView(cx, app.Root)
+			if !mobile {
+				app.InstallTray(cx)
+			}
+			cx.Post(initialize)
+		}
+
 		if err := config.CheckBuildWatermark(context.Background(), dirs.Data, appBuild, crychic.Version); err != nil {
-			if blockOnDowngrade(err) {
+			var appErr *dbguard.AppDowngradeError
+			var onContinue func()
+			if errors.As(err, &appErr) {
+				onContinue = func() {
+					// Defer onto the app scope so cleanups, effects, and window handlers
+					// registered by continueStartup outlive DowngradeBlockedView's button scope.
+					cx.Post(func() {
+						if continued {
+							return
+						}
+						log.Warn().
+							Str("current_build", appErr.CurrentBuild).
+							Str("recorded_build", appErr.RecordedBuild).
+							Msg("Bypassing build downgrade guard for this launch")
+						continueStartup()
+					})
+				}
+			}
+			if blockOnDowngrade(err, onContinue) {
 				return
 			}
 			initErr = fmt.Errorf("check build watermark: %w", err)
 			cx.Quit()
 			return
 		}
-
-		settingsDB, err = config.OpenSettingsDB(dirs.Data)
-		if err != nil {
-			if blockOnDowngrade(err) {
-				return
-			}
-			initErr = fmt.Errorf("open the settings: %w", err)
-			cx.Quit()
-			return
-		}
-		prefsStore, err = config.OpenPrefsStore(context.Background(), settingsDB, dirs.Config, func(err error) {
-			log.Warn().Err(err).Msg("Ignoring saved setting")
-		})
-		if err != nil {
-			if blockOnDowngrade(err) {
-				return
-			}
-			initErr = fmt.Errorf("read the settings: %w", err)
-			cx.Quit()
-			return
-		}
-		prefsStore.SetErrorHandler(func(err error) {
-			log.Warn().Err(err).Msg("Failed to save preferences")
-		})
-		overrides = config.NewOverridesWatcher(dirs.Config)
-		logOverrides(log, overrides.Status())
-		overrides.Subscribe(func(o config.Overrides) { prefsStore.SetOverrides(o.Device) })
-		prefs := prefsStore.Get()
-		if levelOverride == "" && prefs.LogLevel != "" {
-			if saved, err := startLogLevel(prefs.LogLevel, diagnostic); err != nil {
-				log.Warn().Err(err).Msg("Ignoring invalid saved log level")
-			} else {
-				zerolog.SetGlobalLevel(saved)
-			}
-		}
-		if !mobile {
-			desktop.SetMainWindowFrame(cx, core.WindowFrame{
-				X:      core.Points(prefs.WindowX),
-				Y:      core.Points(prefs.WindowY),
-				Move:   prefs.WindowPlaced,
-				Width:  core.Points(prefs.WindowWidth),
-				Height: core.Points(prefs.WindowHeight),
-			})
-			desktop.SetMainWindowMaximized(cx, prefs.WindowMaximized)
-		}
-
-		if diagnostic {
-			log.Info().Msg("Starting in diagnostic mode")
-			var pErr error
-			prof, pErr = uiprof.Open(dirs.Cache)
-			if pErr != nil {
-				log.Warn().Err(pErr).Msg("Failed to open UI trace recorder")
-			} else {
-				log.Info().Str("path", prof.Path()).Msg("UI trace recording enabled")
-			}
-			profileRec, pErr = profiling.Start(profiling.Dir(dirs.Cache), profiling.AllKinds)
-			if pErr != nil {
-				log.Warn().Err(pErr).Msg("Failed to start profile recording")
-			} else {
-				log.Info().Msg("Profile recording started")
-			}
-		}
-
-		if updates {
-			update.SubscribeOnce(cx, prefsStore)
-		}
-
-		secrets := cx.Secrets()
-		secrets.Service = "crychic.moe"
-		proxyRouter := netproxy.NewRouter()
-		var proxyPassword string
-		if prefs.Proxy.Mode == config.ProxyModeManual && prefs.Proxy.CredentialID != "" {
-			if password, _, err := secrets.Get(prefs.Proxy.CredentialID); err != nil {
-				log.Warn().Err(err).Msg("Failed to read proxy password")
-			} else {
-				proxyPassword = password
-			}
-		}
-		proxyRouter.Apply(prefs.Proxy, proxyPassword)
-		netproxy.InstallDefault(proxyRouter)
-		netfault.WrapDefaultTransport()
-
-		store := state.NewStore()
-		app = ui.NewApp(dirs, prefsStore, store)
-		app.SetOverrides(overrides)
-		app.SetProfiler(prof)
-		if diagnostic {
-			app.SetDiagnosticMode(profileRec)
-		}
-		if report := lastExitReport(cx, log, unfinishedLogs); len(report.Crashes) > 0 || len(report.Logs) > 0 {
-			app.SetExitReport(report)
-		}
-
-		app.SetProxySecrets(secrets)
-		app.SetTranslationSecrets(secrets)
-		offlineModelsDir := filepath.Join(dirs.Data, "translation-models")
-		offlineRuntime := offline.NewRuntime(offline.RuntimeConfig{ModelsDir: offlineModelsDir})
-		offlineCatalog := offline.NewCatalog(offline.CatalogConfig{
-			Root:     offlineModelsDir,
-			OnChange: offlineRuntime.Reset,
-		})
-		cx.Cleanup(offlineRuntime.Close)
-		app.SetOfflineTranslation(offlineCatalog, offlineRuntime)
-		startupCtx, cancelStartup := context.WithCancel(context.Background())
-		stopStartup = cancelStartup
-		startupWG.Go(func() { overrides.Run(startupCtx, func(st config.OverridesStatus) { logOverrides(log, st) }) })
-		cx.Cleanup(cancelStartup)
-		initializing := false
-		initialize := func() {
-			if initializing || startupCtx.Err() != nil {
-				return
-			}
-			initializing = true
-			startupWG.Go(func() {
-				mgr := matrix.NewAccountManager(dirs, prefsStore, log, secrets)
-				mgr.SetOverrides(overrides)
-				err := mgr.LoadLocal(startupCtx)
-				if err == nil && mgr.AccountCount() == 0 {
-					_, err = mgr.EnsureLoginSession(startupCtx)
-				}
-				if startupCtx.Err() != nil {
-					mgr.FlushAndStop()
-					return
-				}
-				downgradeInfo, isDowngrade := ui.DowngradeInfoFromError(err, crychic.Version)
-				if err != nil {
-					mgr.FlushAndStop()
-					if isDowngrade {
-						log.Error().Err(err).Msg("Refusing to open local data from a newer Crychic build")
-						cancelStartup()
-					} else {
-						log.Warn().Err(err).Msg("Failed to unlock local data")
-					}
-				}
-				if err == nil {
-					if wmErr := config.AdvanceBuildWatermark(startupCtx, dirs.Data, settingsDB, appBuild, crychic.Version); wmErr != nil {
-						log.Warn().Err(wmErr).Msg("Failed to record build high-water mark")
-					}
-					accounts = mgr
-				}
-				cx.Post(func() {
-					initializing = false
-					if err != nil {
-						if isDowngrade {
-							app.SetStartupDowngrade(downgradeInfo)
-							return
-						}
-						app.SetStartupError()
-						return
-					}
-					app.BindAccountManager(mgr)
-					app.SetStartupReady()
-					app.NotifyStateChanged()
-					prof.Record(uiprof.ActorUI, "startup.local_db_loaded", "", nil)
-					mgr.Start(startupCtx)
-				})
-			})
-		}
-		app.SetStartupPending()
-		app.SetStartupRetry(func() {
-			app.SetStartupLoading()
-			initialize()
-		})
-		nsgo.SetMainView(cx, app.Root)
-		if !mobile {
-			app.InstallTray(cx)
-		}
-		cx.Post(initialize)
+		continueStartup()
 	})
 
 	if stopStartup != nil {

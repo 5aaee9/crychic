@@ -21,9 +21,11 @@ import (
 )
 
 const (
-	startupPending       = "pending"
-	startupDowngrade     = "downgrade"
-	startupProgressDelay = 200 * time.Millisecond
+	startupPending         = "pending"
+	startupDowngrade       = "downgrade"
+	startupProgressDelay   = 200 * time.Millisecond
+	downgradeBypassTaps    = 5
+	downgradeBypassTimeout = 2 * time.Second
 )
 
 // DowngradeInfo describes why startup is blocked because local data belongs
@@ -82,8 +84,10 @@ func (a *App) IsStartupDowngraded() bool {
 }
 
 // DowngradeBlockedView returns a standalone, side-effect-free root view for
-// blocking startup before settings or accounts are opened.
-func DowngradeBlockedView(info DowngradeInfo, onQuit func()) func(*core.Scope) core.Node {
+// blocking startup before settings or accounts are opened. When onContinue is
+// non-nil (build watermark downgrade only), tapping the shield icon five times
+// reveals a one-launch continue button; database downgrades pass nil.
+func DowngradeBlockedView(info DowngradeInfo, onQuit, onContinue func()) func(*core.Scope) core.Node {
 	return func(cx *core.Scope) core.Node {
 		light := theme.Builtin.Lookup("", false)
 		dark := theme.Builtin.Lookup("", true)
@@ -119,7 +123,7 @@ func DowngradeBlockedView(info DowngradeInfo, onQuit func()) func(*core.Scope) c
 				}
 			},
 			Children: []core.Node{
-				renderDowngradeView(cx, rolesMemo.Get, info, onQuit),
+				renderDowngradeView(cx, rolesMemo.Get, info, onQuit, onContinue),
 			},
 		}
 	}
@@ -137,10 +141,114 @@ func formatDowngradeDescription(cx *core.Scope, info DowngradeInfo) string {
 	return locales.StartupDowngradeGenericDesc(cx)
 }
 
-func renderDowngradeView(cx *core.Scope, roles func() theme.Roles, info DowngradeInfo, onQuit func()) core.Node {
+func renderDowngradeView(cx *core.Scope, roles func() theme.Roles, info DowngradeInfo, onQuit, onContinue func()) core.Node {
 	quit := onQuit
 	if quit == nil {
 		quit = cx.Quit
+	}
+	taps := core.NewSignal(cx, 0)
+	unlocked := core.NewSignal(cx, false)
+	var stopReset func() bool
+	var onIconPress func(core.PressEvent)
+	if onContinue != nil {
+		onIconPress = func(core.PressEvent) {
+			if unlocked.Get() {
+				return
+			}
+			if stopReset != nil {
+				stopReset()
+				stopReset = nil
+			}
+			next := taps.Get() + 1
+			taps.Set(next)
+			if next >= downgradeBypassTaps {
+				unlocked.Set(true)
+				return
+			}
+			stopReset = cx.AfterFunc(downgradeBypassTimeout, func() {
+				stopReset = nil
+				if !unlocked.Get() {
+					taps.Set(0)
+				}
+			})
+		}
+	}
+	children := []core.Node{
+		core.View{
+			TestID:  "startup-downgrade-icon",
+			OnPress: onIconPress,
+			StyleFunc: func() core.Style {
+				st := core.Style{AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter}
+				if onContinue != nil && !unlocked.Get() {
+					st.Active = &core.Style{Opacity: core.Alpha(0.7)}
+				}
+				return st
+			},
+			Children: []core.Node{
+				core.Icon{
+					SVG: lucide.ShieldAlert(),
+					StyleFunc: func() core.Style {
+						p := roles()
+						c := p.TextFaint
+						if onContinue != nil {
+							switch t := taps.Get(); {
+							case t >= downgradeBypassTaps:
+								c = p.Warning
+							case t >= 3:
+								c = p.TextMuted
+							case t >= 1:
+								c = p.TextSubtle
+							}
+						}
+						return core.Style{FontSize: 48, Color: c}
+					},
+				},
+			},
+		},
+		core.Text{
+			ContentFunc: func() string { return locales.StartupDowngradeTitle(cx) },
+			StyleFunc: func() core.Style {
+				return core.Style{
+					FontSize:   20,
+					FontWeight: core.FontWeightBold,
+					Color:      roles().Text,
+					TextAlign:  core.TextAlignCenter,
+				}
+			},
+		},
+		core.Text{
+			ContentFunc: func() string { return formatDowngradeDescription(cx, info) },
+			StyleFunc: func() core.Style {
+				return core.Style{
+					FontSize:  13.5,
+					Color:     roles().TextMuted,
+					TextAlign: core.TextAlignCenter,
+				}
+			},
+		},
+		nsui.Button{
+			TextFunc: func() string { return locales.CommonQuit(cx) },
+			OnPress:  quit,
+			Style:    core.Style{Height: core.Pt(34), CornerRadius: 8, Margin: core.Edges{Top: 6}},
+		},
+	}
+	if onContinue != nil {
+		children = append(children, core.View{
+			Style: core.Style{Height: core.Pt(34), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+			Children: []core.Node{
+				core.Show{
+					When: unlocked.Get,
+					Then: func(cx *core.Scope) core.Node {
+						return nsui.Button{
+							TextFunc: func() string { return locales.StartupDowngradeContinue(cx) },
+							Variant:  nsui.ButtonDanger,
+							OnPress:  onContinue,
+							Style:    core.Style{Height: core.Pt(34), CornerRadius: 8},
+						}
+					},
+				},
+			},
+		})
 	}
 	return core.View{
 		TestID: "startup-downgrade-view",
@@ -152,41 +260,8 @@ func renderDowngradeView(cx *core.Scope, roles func() theme.Roles, info Downgrad
 		},
 		Children: []core.Node{
 			core.View{
-				Style: core.Style{AlignItems: core.AlignCenter, Gap: 14, Width: core.Pct(100), MaxWidth: core.Pt(440)},
-				Children: []core.Node{
-					core.Icon{
-						SVG: lucide.ShieldAlert(),
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 48, Color: roles().TextFaint}
-						},
-					},
-					core.Text{
-						ContentFunc: func() string { return locales.StartupDowngradeTitle(cx) },
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FontSize:   20,
-								FontWeight: core.FontWeightBold,
-								Color:      roles().Text,
-								TextAlign:  core.TextAlignCenter,
-							}
-						},
-					},
-					core.Text{
-						ContentFunc: func() string { return formatDowngradeDescription(cx, info) },
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FontSize:  13.5,
-								Color:     roles().TextMuted,
-								TextAlign: core.TextAlignCenter,
-							}
-						},
-					},
-					nsui.Button{
-						TextFunc: func() string { return locales.CommonQuit(cx) },
-						OnPress:  quit,
-						Style:    core.Style{Height: core.Pt(34), CornerRadius: 8, Margin: core.Edges{Top: 6}},
-					},
-				},
+				Style:    core.Style{AlignItems: core.AlignCenter, Gap: 14, Width: core.Pct(100), MaxWidth: core.Pt(440)},
+				Children: children,
 			},
 		},
 	}

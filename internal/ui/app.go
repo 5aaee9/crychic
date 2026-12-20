@@ -1209,7 +1209,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					core.Show{
 						When: func() bool { return a.startupState.Get() == startupDowngrade },
 						Then: func(cx *core.Scope) core.Node {
-							return renderDowngradeView(cx, a.roles, a.startupDowngrade, cx.Quit)
+							return renderDowngradeView(cx, a.roles, a.startupDowngrade, cx.Quit, nil)
 						},
 						Else: func(cx *core.Scope) core.Node {
 							return core.Group{

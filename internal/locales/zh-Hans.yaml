@@ -2236,6 +2236,7 @@ startupDowngradeTitle: 检测到更新版本的数据
 startupDowngradeVersionDesc: "本地数据上次由更新的 Crychic {required} 打开，当前版本为 {current}。不支持降级使用，请更新 Crychic 后再继续。"
 startupDowngradeDataDesc: "本地数据由比当前版本（{current}）更新的 Crychic 创建或更新。不支持降级使用，请更新 Crychic 后再继续。"
 startupDowngradeGenericDesc: 本地数据由更新版本的 Crychic 创建或更新。不支持降级使用，请更新 Crychic 后再继续。
+startupDowngradeContinue: 仍要继续
 commonRetry: 重试
 commonQuit: 退出
 
