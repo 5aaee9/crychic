@@ -60,7 +60,13 @@ func (s *settingsState) cameraPreview(cx *core.Scope) core.Node {
 	})
 	options := core.NewMemo(cx, a.cameraVideoOptions)
 	return core.View{Children: []core.Node{
-		a.adwSwitchRowFunc(cx, func() string { return locales.SettingsCameraPreview(cx) }, nil, on.Get, busy, on.Set),
+		a.adwActionRowFunc(cx, func() string { return locales.SettingsCameraPreview(cx) }, nil,
+			a.adwCompactButtonDisabled(cx, func() string {
+				if on.Get() {
+					return locales.SettingsCameraPreviewStop(cx)
+				}
+				return locales.SettingsCameraPreview(cx)
+			}, adwButtonRegular, busy, func() { on.Set(!on.Get()) }), nil),
 		core.Show{When: on.Get, Then: func(cx *core.Scope) core.Node {
 			return core.Dynamic(func(cx *core.Scope) core.Node {
 				opts := options.Get().CameraOptions()

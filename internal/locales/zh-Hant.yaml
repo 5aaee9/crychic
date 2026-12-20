@@ -2704,6 +2704,7 @@ settingsTabVoice: 語音與視訊
 settingsCamera: 攝影機
 settingsCameraDevice: 攝影機裝置
 settingsCameraPreview: 預覽
+settingsCameraPreviewStop: 停止預覽
 settingsScreenSharing: 螢幕分享
 settingsResolution: 解析度
 settingsFrameRate: 影格率

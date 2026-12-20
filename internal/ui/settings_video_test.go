@@ -27,7 +27,7 @@ func TestVideoSettingsPreview(t *testing.T) {
 	choose("camera-device", "USB")
 	choose("calls.camera_height", "360p")
 	choose("calls.screen_fps", "60 FPS")
-	app.Press("role:switch Preview")
+	app.Press("role:button Preview")
 	app.Settle()
 	if opts, ok := app.CameraOptions(); !ok || opts.Device != "usb" || opts.Width != 640 || opts.Height != 360 || opts.FPS != 30 {
 		t.Fatalf("preview: %+v", opts)
@@ -35,6 +35,7 @@ func TestVideoSettingsPreview(t *testing.T) {
 	app.EmitCameraFrame(camera.Frame{})
 	app.Settle()
 	app.Find("id:camera-preview")
+	app.Find("role:button Stop preview")
 	choose("calls.camera_fps", "60 FPS")
 	if opts, _ := app.CameraOptions(); opts.FPS != 60 || !app.CameraStreaming() {
 		t.Fatalf("updated preview: %+v", opts)
@@ -44,10 +45,10 @@ func TestVideoSettingsPreview(t *testing.T) {
 	}
 	app.InterruptCamera(camera.ErrDenied)
 	app.Settle()
-	if app.Find("role:switch Preview").Props.Checked {
+	if app.Exists("id:camera-preview") || !app.Exists("role:button Preview") {
 		t.Fatal("preview still enabled after camera access revoked")
 	}
-	app.Press("role:switch Preview")
+	app.Press("role:button Preview")
 	app.Settle()
 	if !app.CameraStreaming() {
 		t.Fatal("preview did not restart")

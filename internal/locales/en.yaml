@@ -2933,6 +2933,7 @@ settingsTabVoice: Voice & Video
 settingsCamera: Camera
 settingsCameraDevice: Camera device
 settingsCameraPreview: Preview
+settingsCameraPreviewStop: Stop preview
 settingsScreenSharing: Screen sharing
 settingsResolution: Resolution
 settingsFrameRate: Frame rate
