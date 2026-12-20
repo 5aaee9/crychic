@@ -188,6 +188,24 @@
           always_run = true;
           formatter = false;
         };
+        no-claude-coauthor = {
+          enable = true;
+          name = "reject Claude co-author trailers";
+          entry = lib.getExe (
+            pkgs.writeShellApplication {
+              name = "crychic-no-claude-coauthor";
+              runtimeInputs = [ pkgs.gnugrep ];
+              text = ''
+                if grep -v '^#' "$1" | grep -qiE '^[[:space:]]*co-authored-by:.*(claude|anthropic)'; then
+                  echo "commit message contains a Claude/Anthropic Co-authored-by trailer, which is not allowed" >&2
+                  exit 1
+                fi
+              '';
+            }
+          );
+          stages = [ "commit-msg" ];
+          formatter = false;
+        };
         go-check = {
           enable = true;
           name = "go lint and test";
