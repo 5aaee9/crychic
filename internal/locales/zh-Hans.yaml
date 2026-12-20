@@ -2700,7 +2700,13 @@ callStatsStateConnecting: 连接中
 callStatsStateReconnecting: 重连中
 callStatsStateDisconnected: 已断开
 callStatsStateFailed: 连接失败
-settingsTabVoice: 语音
+settingsTabVoice: 语音与视频
+settingsCamera: 摄像头
+settingsCameraDevice: 摄像头设备
+settingsCameraPreview: 预览
+settingsScreenSharing: 屏幕共享
+settingsResolution: 分辨率
+settingsFrameRate: 帧率
 settingsVoiceDevices: 设备
 settingsVoiceMicTest: 测试麦克风
 settingsVoiceMicTestStop: 停止测试

@@ -399,7 +399,7 @@ func (a *App) callCapabilityControls(cx *core.Scope) core.Node {
 					},
 					camOn, func() {
 						msg := locales.CallCameraFailed(cx)
-						a.calls.ToggleVideo(state.CallStreamCamera, func() { a.showToast(msg) })
+						a.calls.ToggleVideo(state.CallStreamCamera, a.cameraVideoOptions(), func() { a.showToast(msg) })
 					},
 				)
 				btn.TestID = "call-camera-toggle"
@@ -431,7 +431,7 @@ func (a *App) callCapabilityControls(cx *core.Scope) core.Node {
 					},
 					sharing, func() {
 						msg := locales.CallScreenFailed(cx)
-						a.calls.ToggleVideo(state.CallStreamScreen, func() { a.showToast(msg) })
+						a.calls.ToggleVideo(state.CallStreamScreen, a.screenVideoOptions(), func() { a.showToast(msg) })
 					},
 				)
 				btn.TestID = "call-screenshare-toggle"

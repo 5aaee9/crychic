@@ -4,9 +4,11 @@
 package ui
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/nsgo-dev/nsgo/audio"
+	"github.com/nsgo-dev/nsgo/camera"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/microphone"
 
@@ -67,6 +69,17 @@ func (s *settingsState) voicePage(cx *core.Scope) core.Node {
 			return a.adwComboRowFunc(cx, title, func() string { return deviceName(current(), names) }, nil, testID, items...)
 		})
 	}
+	cameras := core.NewSignalFunc(cx, map[string]string{}, maps.Equal[map[string]string, map[string]string])
+	camera.Devices(cx, func(devices []camera.Device, err error) {
+		if err != nil {
+			return
+		}
+		names := make(map[string]string, len(devices))
+		for _, d := range devices {
+			names[string(d.ID)] = d.Name
+		}
+		cameras.Set(names)
+	})
 	inputModes := []adwToggleOption{
 		{LabelFunc: func() string { return locales.SettingsVoiceActivity(cx) }, Active: func() bool { return !prefs().PushToTalk }, OnPress: func() { s.setPushToTalk(false) }},
 		{LabelFunc: func() string { return locales.SettingsVoicePushToTalk(cx) }, Active: func() bool { return prefs().PushToTalk }, OnPress: func() { s.setPushToTalk(true) }},
@@ -110,6 +123,18 @@ func (s *settingsState) voicePage(cx *core.Scope) core.Node {
 					},
 				},
 			),
+			a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsCamera(cx) }, nil,
+				deviceRow(func() string { return locales.SettingsCameraDevice(cx) }, "camera-device",
+					func(*core.Scope) map[string]string { return cameras.Get() },
+					func() string { return prefs().CameraDevice }, func(id string) {
+						update(func(p *config.CallPrefs) { p.CameraDevice = id })
+					}),
+				s.videoSetting(cx, "calls.camera_height", locales.SettingsResolution, "p", func(p *config.CallPrefs) *int { return &p.CameraHeight }),
+				s.videoSetting(cx, "calls.camera_fps", locales.SettingsFrameRate, " FPS", func(p *config.CallPrefs) *int { return &p.CameraFPS }),
+				s.cameraPreview(cx)),
+			a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsScreenSharing(cx) }, nil,
+				s.videoSetting(cx, "calls.screen_height", locales.SettingsResolution, "p", func(p *config.CallPrefs) *int { return &p.ScreenHeight }),
+				s.videoSetting(cx, "calls.screen_fps", locales.SettingsFrameRate, " FPS", func(p *config.CallPrefs) *int { return &p.ScreenFPS })),
 			a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsTabNotifications(cx) }, nil,
 				a.lockableSwitch(cx, "calls.ringtone", a.adwSwitchRowFunc(cx, func() string { return locales.SettingsVoiceRingtone(cx) }, nil,
 					func() bool { return !prefs().SilentRingtone }, nil,

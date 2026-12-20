@@ -47,6 +47,7 @@ var settingsUpgrades = dbutil.BuildUpgradeTable().
 	With(dbutil.WrapUpgrade(1, 2, 2, "Store map settings per entry", dbutil.TxnModeOn, upgradeSettingsV2)).
 	With(dbutil.WrapUpgrade(2, 3, 3, "Store account registry in settings database", dbutil.TxnModeOn, upgradeSettingsV3)).
 	With(dbutil.WrapUpgrade(3, 4, 4, "Store app build high-water mark", dbutil.TxnModeOn, upgradeSettingsV4)).
+	With(dbutil.WrapUpgrade(4, 5, 5, "Store camera and screen sharing preferences", dbutil.TxnModeOn, func(context.Context, *dbutil.Database) error { return nil })).
 	Finish()
 
 func upgradeSettingsV4(ctx context.Context, db *dbutil.Database) error {

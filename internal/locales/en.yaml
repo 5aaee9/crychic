@@ -2929,7 +2929,13 @@ callStatsStateConnecting: Connecting
 callStatsStateReconnecting: Reconnecting
 callStatsStateDisconnected: Disconnected
 callStatsStateFailed: Failed
-settingsTabVoice: Voice
+settingsTabVoice: Voice & Video
+settingsCamera: Camera
+settingsCameraDevice: Camera device
+settingsCameraPreview: Preview
+settingsScreenSharing: Screen sharing
+settingsResolution: Resolution
+settingsFrameRate: Frame rate
 settingsVoiceDevices: Devices
 settingsVoiceMicTest: Test microphone
 settingsVoiceMicTestStop: Stop test

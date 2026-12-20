@@ -360,6 +360,24 @@ func TestEntrySettingsPersistenceAndSubscriptions(t *testing.T) {
 	}
 }
 
+func TestVideoPreferences(t *testing.T) {
+	db := openTestDB(t, t.TempDir())
+	store, err := OpenPrefsStore(t.Context(), db, t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := CallPrefs{CameraDevice: "usb", CameraHeight: 360, CameraFPS: 30, ScreenHeight: 0, ScreenFPS: 60}
+	store.Save(func(p *Preferences) { p.Calls = want })
+	store.Flush()
+	if got := reopenPrefs(t, db).Calls; got != want {
+		t.Fatalf("reloaded: %+v", got)
+	}
+	store.Save(func(p *Preferences) { p.Calls.CameraFPS = 0; p.Calls.ScreenHeight = 600 })
+	if got := store.Get().Calls; got != want {
+		t.Fatalf("invalid settings replaced valid values: %+v", got)
+	}
+}
+
 func TestSettingsUpgradesStrictCompat(t *testing.T) {
 	dbguard.AssertStrictCompat(t, settingsUpgrades)
 }

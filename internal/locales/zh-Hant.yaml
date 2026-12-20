@@ -2700,7 +2700,13 @@ callStatsStateConnecting: 連線中
 callStatsStateReconnecting: 重連中
 callStatsStateDisconnected: 已斷開
 callStatsStateFailed: 連線失敗
-settingsTabVoice: 語音
+settingsTabVoice: 語音與視訊
+settingsCamera: 攝影機
+settingsCameraDevice: 攝影機裝置
+settingsCameraPreview: 預覽
+settingsScreenSharing: 螢幕分享
+settingsResolution: 解析度
+settingsFrameRate: 影格率
 settingsVoiceDevices: 裝置
 settingsVoiceMicTest: 測試麥克風
 settingsVoiceMicTestStop: 停止測試

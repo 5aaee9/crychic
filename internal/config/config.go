@@ -242,7 +242,7 @@ type Preferences struct {
 	HomeHideSpaceRooms bool       `json:"home_hide_space_rooms,omitzero"`
 	RoomSort           RoomSort   `json:"room_sort,omitempty"`
 	RoomFilter         RoomFilter `json:"room_filter,omitzero"`
-	// Calls holds the call audio settings.
+	// Calls holds the call settings.
 	Calls CallPrefs `json:"calls,omitzero"`
 	// CallPeers holds the call volume of users adjusted on this device, by user ID.
 	CallPeers map[string]PeerAudio `json:"call_peers,omitempty"`
@@ -414,9 +414,14 @@ func FormatMonoFontStack(mono string) string {
 	return quoteFontFamily(mono) + ", monospace"
 }
 
-// DefaultPreferences returns sensible defaults matching Catppuccin + system appearance.
-// CallPrefs are the call audio settings; the zero value is the default.
+// CallPrefs are the call settings.
 type CallPrefs struct {
+	CameraDevice string `json:"camera_device,omitempty"`
+	CameraHeight int    `json:"camera_height,omitempty"`
+	CameraFPS    int    `json:"camera_fps,omitempty"`
+	ScreenHeight int    `json:"screen_height,omitempty"`
+	ScreenFPS    int    `json:"screen_fps,omitempty"`
+
 	// InputDevice and OutputDevice are device IDs, "" for the system's.
 	InputDevice  string `json:"input_device,omitempty"`
 	OutputDevice string `json:"output_device,omitempty"`
@@ -455,6 +460,7 @@ func (p PeerAudio) Gain() float32 {
 
 func DefaultPreferences() Preferences {
 	return Preferences{
+		Calls:                CallPrefs{CameraHeight: 720, CameraFPS: 30, ScreenHeight: 1440, ScreenFPS: 30},
 		ChatTextScale:        DefaultChatTextScale,
 		ChatImageScale:       DefaultChatImageScale,
 		ChatMessageGroupGap:  DefaultChatMessageGroupGap,

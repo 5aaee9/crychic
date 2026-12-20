@@ -64,6 +64,11 @@ func deviceSettingList() []Setting {
 
 		jsonKey("network.proxy", func(p *devPrefs) *ProxyPrefs { return &p.Proxy }, ProxyPrefs.Validate, fixed),
 
+		stringKey("calls.camera_device", func(p *devPrefs) *string { return &p.Calls.CameraDevice }, nil, fixed),
+		allowedKey("calls.camera_height", func(p *devPrefs) *int { return &p.Calls.CameraHeight }, []int{360, 540, 720, 1080, 1440, 2160}),
+		allowedKey("calls.camera_fps", func(p *devPrefs) *int { return &p.Calls.CameraFPS }, []int{15, 24, 30, 60}),
+		allowedKey("calls.screen_height", func(p *devPrefs) *int { return &p.Calls.ScreenHeight }, []int{720, 1080, 1440, 2160, 0}),
+		allowedKey("calls.screen_fps", func(p *devPrefs) *int { return &p.Calls.ScreenFPS }, []int{5, 10, 15, 24, 30, 60}),
 		stringKey("calls.input_device", func(p *devPrefs) *string { return &p.Calls.InputDevice }, nil, fixed),
 		stringKey("calls.output_device", func(p *devPrefs) *string { return &p.Calls.OutputDevice }, nil, fixed),
 		notKey("calls.echo_cancellation", func(p *devPrefs) *bool { return &p.Calls.NoEchoCancellation }),

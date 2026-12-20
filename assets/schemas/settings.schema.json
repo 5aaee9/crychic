@@ -188,6 +188,28 @@
       "default": true,
       "type": "boolean"
     },
+    "calls.camera_fps": {
+      "default": 30,
+      "enum": [
+        15,
+        24,
+        30,
+        60
+      ],
+      "type": "integer"
+    },
+    "calls.camera_height": {
+      "default": 720,
+      "enum": [
+        360,
+        540,
+        720,
+        1080,
+        1440,
+        2160
+      ],
+      "type": "integer"
+    },
     "calls.cues": {
       "default": true,
       "type": "boolean"
@@ -215,6 +237,29 @@
     "calls.ringtone": {
       "default": true,
       "type": "boolean"
+    },
+    "calls.screen_fps": {
+      "default": 30,
+      "enum": [
+        5,
+        10,
+        15,
+        24,
+        30,
+        60
+      ],
+      "type": "integer"
+    },
+    "calls.screen_height": {
+      "default": 1440,
+      "enum": [
+        720,
+        1080,
+        1440,
+        2160,
+        0
+      ],
+      "type": "integer"
     },
     "chat.image_scale": {
       "default": 100,
@@ -545,6 +590,12 @@
         "auto_gain": {
           "$ref": "#/$defs/calls.auto_gain"
         },
+        "camera_fps": {
+          "$ref": "#/$defs/calls.camera_fps"
+        },
+        "camera_height": {
+          "$ref": "#/$defs/calls.camera_height"
+        },
         "cues": {
           "$ref": "#/$defs/calls.cues"
         },
@@ -565,12 +616,24 @@
         },
         "ringtone": {
           "$ref": "#/$defs/calls.ringtone"
+        },
+        "screen_fps": {
+          "$ref": "#/$defs/calls.screen_fps"
+        },
+        "screen_height": {
+          "$ref": "#/$defs/calls.screen_height"
         }
       },
       "type": "object"
     },
     "calls.auto_gain": {
       "$ref": "#/$defs/calls.auto_gain"
+    },
+    "calls.camera_fps": {
+      "$ref": "#/$defs/calls.camera_fps"
+    },
+    "calls.camera_height": {
+      "$ref": "#/$defs/calls.camera_height"
     },
     "calls.cues": {
       "$ref": "#/$defs/calls.cues"
@@ -592,6 +655,12 @@
     },
     "calls.ringtone": {
       "$ref": "#/$defs/calls.ringtone"
+    },
+    "calls.screen_fps": {
+      "$ref": "#/$defs/calls.screen_fps"
+    },
+    "calls.screen_height": {
+      "$ref": "#/$defs/calls.screen_height"
     },
     "chat": {
       "additionalProperties": false,
