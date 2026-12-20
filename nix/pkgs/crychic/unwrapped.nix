@@ -33,6 +33,7 @@
         ../../../go.sum
         ../../../assets/assets.go
         ../../../assets/icons
+        ../../../assets/logo/android
         ../../../assets/logo/crychic.svg
         ../../../assets/logo/tray
         ../../../assets/schemas/crychic_theme.json
