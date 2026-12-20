@@ -393,6 +393,9 @@ func (k *call) sendVideo(v *videoCapture) error {
 			if hw != nil {
 				data, err = hw.encode(raw, key)
 				if err != nil {
+					if v.ctx.Err() != nil {
+						return nil
+					}
 					k.log().Warn().Err(err).Msg("Hardware video failed, trying next codec")
 					v.fallback(hw.codec + 1)
 					continue
