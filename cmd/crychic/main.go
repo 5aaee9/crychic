@@ -281,6 +281,7 @@ func main() {
 					return
 				}
 				initializing = true
+				app.SetStartupMigration(matrix.PendingStartupMigration(context.Background(), settingsDB))
 				startupWG.Go(func() {
 					mgr := matrix.NewAccountManager(dirs, prefsStore, log, secrets)
 					mgr.SetOverrides(overrides)
@@ -319,6 +320,7 @@ func main() {
 							return
 						}
 						app.BindAccountManager(mgr)
+						app.SetStartupMigration("")
 						app.SetStartupReady()
 						app.NotifyStateChanged()
 						prof.Record(uiprof.ActorUI, "startup.local_db_loaded", "", nil)
@@ -326,6 +328,7 @@ func main() {
 					})
 				})
 			}
+			app.SetStartupMigration(matrix.PendingStartupMigration(context.Background(), settingsDB))
 			app.SetStartupPending()
 			app.SetStartupRetry(func() {
 				app.SetStartupLoading()

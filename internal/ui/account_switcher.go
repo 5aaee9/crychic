@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"context"
 	"strconv"
 	"time"
 
@@ -462,7 +463,7 @@ func (a *App) accountSwitcherContent(cx *core.Scope, closePopover func()) core.N
 				core.View{
 					Style: core.Style{Direction: core.Column, Gap: uiPt(2)},
 					Children: []core.Node{
-						core.Each(itemsFn, func(s matrix.AccountSummary) string { return s.ID }, func(rowCx *core.Scope, item func() matrix.AccountSummary, _ func() int) core.Node {
+						core.Each(itemsFn, accountRowKey, func(rowCx *core.Scope, item func() matrix.AccountSummary, _ func() int) core.Node {
 							return a.accountSwitcherRow(rowCx, item, closePopover)
 						}),
 					},
@@ -481,12 +482,19 @@ func (a *App) accountSwitcherContent(cx *core.Scope, closePopover func()) core.N
 }
 
 func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSummary, closePopover func()) core.Node {
+	if core.Untracked(cx, func() bool { return item().Locked }) {
+		return a.lockedAccountRow(cx, item, closePopover)
+	}
 	idKey := core.Untracked(cx, func() string { return item().ID })
-	var svc *matrix.Service
-	if a.accounts != nil {
-		if sess := a.accounts.Session(idKey); sess != nil {
-			svc = sess.Service
+	mgr := a.accounts
+	svc := func() *matrix.Service {
+		if mgr == nil {
+			return a.matrix
 		}
+		if sess := mgr.Session(idKey); sess != nil {
+			return sess.Service
+		}
+		return nil
 	}
 
 	displayName := func() string {
@@ -652,4 +660,244 @@ func (a *App) accountSwitcherRow(cx *core.Scope, item func() matrix.AccountSumma
 			},
 		},
 	}
+}
+
+// Rebuild the row on unlock so it binds to the newly opened avatar service.
+func accountRowKey(s matrix.AccountSummary) string {
+	if s.Locked {
+		return "locked:" + s.ID
+	}
+	return s.ID
+}
+
+func (a *App) lockedAccountRow(cx *core.Scope, item func() matrix.AccountSummary, closePopover func()) core.Node {
+	accountID := core.Untracked(cx, func() string { return item().ID })
+	primary := func() string {
+		s := item()
+		if s.DisplayName != "" {
+			return s.DisplayName
+		}
+		if s.UserID != "" {
+			return string(s.UserID)
+		}
+		return locales.CommonUser(cx)
+	}
+	label := func() string {
+		s := item()
+		if s.UserID != "" {
+			return string(s.UserID)
+		}
+		return primary()
+	}
+	unlocking := func() bool { return item().Unlocking }
+	secondary := func() string {
+		if unlocking() {
+			return locales.StartupUnlocking(cx)
+		}
+		s := item()
+		if s.DisplayName != "" && s.UserID != "" {
+			return string(s.UserID)
+		}
+		return ""
+	}
+	remove := a.adwIconButtonFunc(cx, lucide.Trash, func() string { return locales.LockedAccountRemove(cx) + ", " + label() }, nil, func() {
+		target := &removeLockedTarget{ID: accountID, Label: label()}
+		if closePopover != nil {
+			closePopover()
+		}
+		a.removeLockedTarget.Set(target)
+	})
+	remove.TestID = "account-remove-locked-" + accountID
+	remove.Disabled = unlocking
+	mainChildren := []core.Node{
+		core.View{
+			StyleFunc: func() core.Style {
+				return core.Style{
+					Width:          core.Pt(uiPt(32)),
+					Height:         core.Pt(uiPt(32)),
+					CornerRadius:   uiPt(999),
+					Background:     a.roles().Fill,
+					AlignItems:     core.AlignCenter,
+					JustifyContent: core.JustifyCenter,
+					FlexShrink:     core.NoShrink,
+				}
+			},
+			Children: []core.Node{
+				core.Show{When: unlocking, Then: func(*core.Scope) core.Node {
+					return nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().TextSecondary }}
+				}, Else: func(*core.Scope) core.Node {
+					return core.Icon{SVG: lucide.Lock(), StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary} }}
+				}},
+			},
+		},
+		core.View{Style: core.Style{Direction: core.Column, Gap: uiPt(1), FlexGrow: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+			core.Text{ContentFunc: primary, MaxLines: 1, EllipsizeMode: core.EllipsizeTail, StyleFunc: func() core.Style {
+				return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
+			}},
+			core.Show{When: func() bool { return secondary() != "" }, Then: func(cx *core.Scope) core.Node {
+				return core.Text{ContentFunc: secondary, MaxLines: 1, EllipsizeMode: core.EllipsizeTail, StyleFunc: func() core.Style {
+					return core.Style{FontSize: uiPt(11.5), Color: a.roles().TextMuted}
+				}}
+			}},
+		}},
+	}
+	if closePopover != nil {
+		mainChildren = append(mainChildren, core.Show{
+			When: func() bool { return !unlocking() },
+			Then: func(cx *core.Scope) core.Node {
+				return core.Text{
+					ContentFunc: func() string { return locales.AccountSwitcherUnlock(cx) },
+					StyleFunc: func() core.Style {
+						return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
+					},
+				}
+			},
+		})
+	}
+	main := core.View{
+		TestID:    "account-unlock-" + accountID,
+		LabelFunc: func() string { return label() + ", " + locales.AccountSwitcherUnlock(cx) },
+		Disabled:  unlocking,
+		OnPress: func(core.PressEvent) {
+			mgr := a.accounts
+			go func() { a.handleUnlockError(mgr.RetryUnlock(context.Background(), accountID)) }()
+		},
+		StyleFunc: func() core.Style {
+			return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(10), Padding: edgesXY(uiPt(8), uiPt(7)), CornerRadius: uiPt(8), Hover: &core.Style{Background: a.roles().Hover}}
+		},
+		Children: mainChildren,
+	}
+	return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(2)}, Children: []core.Node{main, remove}}
+}
+
+func (a *App) handleUnlockError(err error) {
+	if err == nil {
+		return
+	}
+	a.postToRoot(func(root *core.Scope) {
+		if info, blocked := DowngradeInfoFromError(err, ""); blocked {
+			a.SetStartupDowngrade(info)
+			return
+		}
+		a.showToast(locales.StartupUnlockPermissionToast(root))
+	})
+}
+
+func (a *App) lockedAccountsView(cx *core.Scope) core.Node {
+	retryingAll := core.NewSignal(cx, false)
+	unlockingAny := func() bool {
+		if retryingAll.Get() {
+			return true
+		}
+		for _, s := range a.accountSummaries() {
+			if s.Unlocking {
+				return true
+			}
+		}
+		return false
+	}
+	retryAll := func() {
+		retryingAll.Set(true)
+		mgr := a.accounts
+		go func() {
+			a.handleUnlockError(mgr.RetryUnlockAll(context.Background()))
+			cx.Post(func() { retryingAll.Set(false) })
+		}()
+	}
+	list := core.View{
+		StyleFunc: func() core.Style {
+			p := a.roles()
+			return core.Style{Width: core.Pct(100), MaxHeight: core.Pt(uiPt(240)), Padding: core.All(uiPt(4)), Background: p.Card, CornerRadius: uiPt(12), BorderWidth: uiPt(1), BorderColor: p.Border}
+		},
+		Children: []core.Node{core.Scroll{Style: core.Style{MaxHeight: core.Pt(uiPt(232))}, Children: []core.Node{
+			core.View{
+				Style: core.Style{Direction: core.Column, Gap: uiPt(2)},
+				Children: []core.Node{
+					core.Each(a.accountSummaries, accountRowKey, func(rowCx *core.Scope, item func() matrix.AccountSummary, _ func() int) core.Node {
+						return a.lockedAccountRow(rowCx, item, nil)
+					}),
+				},
+			},
+		}}},
+	}
+	actions := core.View{
+		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: uiPt(10), Margin: core.Edges{Top: uiPt(4)}},
+		Children: []core.Node{
+			a.adwCompactButton(cx, func() string { return locales.CommonQuit(cx) }, adwButtonRegular, cx.Quit),
+			a.adwCompactButtonBusy(cx, func() string { return locales.StartupUnlockRetryAll(cx) }, adwButtonSuggested, unlockingAny, unlockingAny, retryAll),
+		},
+	}
+	content := core.View{
+		Style: core.Style{AlignItems: core.AlignCenter, Gap: uiPt(14), Width: core.Pct(100), MaxWidth: core.Pt(uiPt(440))},
+		Children: []core.Node{
+			core.Icon{SVG: lucide.Lock(), StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(48), Color: a.roles().TextFaint} }},
+			core.Text{ContentFunc: func() string { return locales.StartupLockedTitle(cx) }, StyleFunc: func() core.Style {
+				return core.Style{FontSize: uiPt(20), FontWeight: core.FontWeightBold, Color: a.roles().Text, TextAlign: core.TextAlignCenter}
+			}},
+			core.Text{ContentFunc: func() string { return locales.StartupUnlockFailedDesc(cx) }, StyleFunc: func() core.Style {
+				return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextMuted, TextAlign: core.TextAlignCenter}
+			}},
+			list,
+			actions,
+		},
+	}
+	return core.View{Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Padding: core.All(uiPt(32))}, Children: []core.Node{content}}
+}
+
+type removeLockedTarget struct{ ID, Label string }
+
+func (a *App) removeLockedAccountDialog(cx *core.Scope) core.Node {
+	busy := core.NewSignal(cx, false)
+	errMsg := core.NewSignal(cx, "")
+	closeDialog := func() { errMsg.Set(""); a.removeLockedTarget.Set(nil) }
+	submit := func() {
+		target := a.removeLockedTarget.Get()
+		busy.Set(true)
+		errMsg.Set("")
+		mgr := a.accounts
+		go func() {
+			err := mgr.RemoveLockedAccount(context.Background(), target.ID)
+			cx.Post(func() {
+				busy.Set(false)
+				if err != nil {
+					errMsg.Set(locales.LockedAccountRemoveFailed(cx))
+					return
+				}
+				closeDialog()
+				a.accountRev.Update(func(n uint64) uint64 { return n + 1 })
+				a.rev.Update(func(n uint64) uint64 { return n + 1 })
+				if mgr.AccountCount() == 0 {
+					a.reconcileActiveSession()
+				}
+			})
+		}()
+	}
+	return a.adwPopup(cx, adwPopupSpec{
+		Width: uiPt(400),
+		Open:  func() bool { return a.removeLockedTarget.Get() != nil },
+		OnOpenChange: func(open bool, _ base.Reason) {
+			if !open && !busy.Get() {
+				closeDialog()
+			}
+		},
+		TitleFunc: func() string { return locales.LockedAccountRemoveTitle(cx) },
+		Body: []core.Node{core.View{
+			Style: core.Style{Padding: core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(16), Bottom: uiPt(8)}, Gap: uiPt(12)},
+			Children: []core.Node{
+				core.Text{ContentFunc: func() string {
+					if target := a.removeLockedTarget.Get(); target != nil {
+						return locales.LockedAccountRemoveDesc(cx, target.Label)
+					}
+					return ""
+				}, StyleFunc: func() core.Style {
+					return core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: a.roles().TextSecondary}
+				}},
+				a.inlineError(errMsg),
+			},
+		}},
+		Footer: []core.Node{
+			a.adwCompactButtonDisabled(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, busy.Get, closeDialog),
+			a.adwCompactButtonBusy(cx, func() string { return locales.LockedAccountRemoveConfirm(cx) }, adwButtonDestructive, busy.Get, busy.Get, submit),
+		},
+	})
 }

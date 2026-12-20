@@ -5,6 +5,7 @@ package ui
 
 import (
 	"context"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -13,6 +14,8 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/rs/zerolog"
+	"go.mau.fi/util/dbutil"
+	"maunium.net/go/mautrix/crypto"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
@@ -20,6 +23,7 @@ import (
 	"crychic/internal/matrix"
 	"crychic/internal/secretstore/secretstoretest"
 	"crychic/internal/state"
+	"crychic/internal/theme"
 )
 
 func newMultiAccountTestApp(t *testing.T) (*App, *matrix.AccountManager, *matrix.AccountSession, *matrix.AccountSession, *nsgotest.App) {
@@ -695,4 +699,139 @@ func TestLongAccountNamesEllipsizeInSidebarChipAndSwitcher(t *testing.T) {
 	assertEllipsized("switcher account name", rowName, rowWin)
 	rowID := app.Find("id:account-switcher-row-local >> text:" + string(longID))
 	assertEllipsized("switcher account ID", rowID, rowWin)
+}
+
+type lockedTestSecrets struct {
+	secretstoretest.Memory
+	locked bool
+}
+
+func (s *lockedTestSecrets) Get(key string) (string, bool, error) {
+	if s.locked {
+		return "", false, core.ErrSecretsUnavailable
+	}
+	return s.Memory.Get(key)
+}
+
+func startLockedAccount(t *testing.T) (*matrix.AccountManager, *lockedTestSecrets, *nsgotest.App) {
+	t.Helper()
+	dirs := config.Dirs{Config: t.TempDir(), Data: t.TempDir(), Cache: t.TempDir(), Logs: t.TempDir()}
+	prefs := configtest.PrefsStore(t, dirs.Data, config.DefaultPreferences())
+	keys := &lockedTestSecrets{}
+	d, err := config.AccountDirs(dirs, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = config.EnsureDirs(d); err != nil {
+		t.Fatal(err)
+	}
+	svc, err := matrix.NewService(d, zerolog.Nop(), state.NewStore(), nil, func() {}, keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = svc.LoadLocal(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	svc.Stop()
+	db, err := matrix.OpenDB("file:" + filepath.Join(d.Data, "matrix.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := dbutil.NewWithDB(db, "sqlite3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Keep session loading offline by seeding the cached master key.
+	store := crypto.NewSQLCryptoStore(raw, dbutil.ZeroLogger(zerolog.Nop()), "", "", nil)
+	if err = store.PutCrossSigningKey(t.Context(), "@a:example.org", id.XSUsageMaster, "test-master"); err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec("INSERT INTO account(user_id,device_id,access_token,homeserver_url,next_batch) VALUES ('@a:example.org','DEV','','http://127.0.0.1:1','s1')")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err = config.SaveAccountRegistry(t.Context(), prefs.DB(), config.AccountRegistry{Accounts: []config.AccountEntry{{ID: "a", UserID: "@a:example.org"}}}); err != nil {
+		t.Fatal(err)
+	}
+
+	mgr := matrix.NewAccountManager(dirs, prefs, zerolog.Nop(), keys)
+	if err = mgr.LoadLocal(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err = mgr.SetDatabaseEncryption(t.Context(), true); err != nil {
+		t.Fatal(err)
+	}
+	mgr.FlushAndStop()
+	keys.locked = true
+	mgr = matrix.NewAccountManager(dirs, prefs, zerolog.Nop(), keys)
+	t.Cleanup(mgr.FlushAndStop)
+	if err = mgr.LoadLocal(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	a := NewApp(dirs, prefs, state.NewStore())
+	a.BindAccountManager(mgr)
+	drv := nsgotest.Start(t, a.Root, nsgotest.Size(360, 720))
+	drv.Settle()
+	return mgr, keys, drv
+}
+
+func TestLockedAccountsStartup(t *testing.T) {
+	mgr, keys, drv := startLockedAccount(t)
+	requireTexts(t, drv, "Local data locked", "Allow access to your system’s secure storage, then try again.", "Unlock Again", "Quit", "@a:example.org")
+	drv.Press("text:Unlock Again")
+	waitUntil(t, drv, "permission toast", func() bool {
+		return drv.Exists("text:Could not unlock. Check system secure storage permissions and try again.")
+	})
+	if !mgr.HasLockedAccounts() {
+		t.Fatal("failed unlock dropped account")
+	}
+	keys.locked = false
+	drv.Press("text:Unlock Again")
+	waitUntil(t, drv, "account unlocked", func() bool {
+		return mgr.ActiveAccountID() == "a" && !mgr.HasLockedAccounts() && !drv.Exists("text:Local data locked")
+	})
+}
+
+func TestAccountSwitcherLockedRow(t *testing.T) {
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
+	closed := false
+	item := func() matrix.AccountSummary {
+		return matrix.AccountSummary{ID: "a", UserID: "@a:example.org", Locked: true}
+	}
+	drv := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		a.shownRoles = core.NewMemo(cx, func() theme.Roles { return theme.Roles{} })
+		a.modalState = newModalState(cx)
+		return a.accountSwitcherRow(cx, item, func() { closed = true })
+	})
+	drv.Settle()
+	drv.Find("id:account-unlock-a")
+	drv.Find("text:Unlock")
+	drv.Press("id:account-remove-locked-a")
+	drv.Settle()
+	target := a.removeLockedTarget.GetUntracked()
+	if !closed || target == nil || target.ID != "a" || target.Label != "@a:example.org" {
+		t.Fatalf("closed=%v target=%+v", closed, target)
+	}
+}
+
+func TestLockedAccountRemoveFlow(t *testing.T) {
+	mgr, _, drv := startLockedAccount(t)
+	const remove = "id:account-remove-locked-a"
+	drv.Press(remove)
+	drv.Settle()
+	drv.Find("text:Remove Local Data?")
+	drv.Press("text:Cancel")
+	drv.Settle()
+	if !mgr.HasLockedAccounts() || drv.Exists("text:Remove Local Data?") {
+		t.Fatal("cancel did not preserve locked account and dismiss dialog")
+	}
+	drv.Press(remove)
+	drv.Settle()
+	drv.Press("text:Remove Local Data >> nth=1")
+	waitUntil(t, drv, "fresh login", func() bool {
+		return mgr.AccountCount() == 0 && mgr.PendingSession() != nil && drv.Exists("text:Choose a Homeserver") && !drv.Exists("text:Remove Local Data?")
+	})
 }

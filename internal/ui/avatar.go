@@ -33,7 +33,7 @@ func (a *App) adwAvatar(
 
 func (a *App) adwAvatarForService(
 	cx *core.Scope,
-	svc *matrix.Service,
+	svc func() *matrix.Service,
 	mxc func() id.ContentURIString,
 	abbr func() string,
 	colorIdx func() int,

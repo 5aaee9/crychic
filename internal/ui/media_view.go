@@ -39,7 +39,7 @@ type fetchedMedia struct {
 // picture at once on the first frame, else a fetch.
 type mediaHandle struct {
 	a        *App
-	svc      *matrix.Service
+	svc      func() *matrix.Service
 	ref      func() matrix.MediaRef
 	fallback func() matrix.MediaRef
 	res      *core.Resource[fetchedMedia]
@@ -51,7 +51,7 @@ type mediaProgress struct{ done, total int64 }
 
 func (h *mediaHandle) service() *matrix.Service {
 	if h.svc != nil {
-		return h.svc
+		return h.svc()
 	}
 	return h.a.matrix
 }
@@ -63,7 +63,7 @@ func (a *App) trackMedia(cx *core.Scope, ref, fallback func() matrix.MediaRef) *
 	return a.trackMediaFor(cx, nil, ref, fallback)
 }
 
-func (a *App) trackMediaFor(cx *core.Scope, svc *matrix.Service, ref, fallback func() matrix.MediaRef) *mediaHandle {
+func (a *App) trackMediaFor(cx *core.Scope, svc func() *matrix.Service, ref, fallback func() matrix.MediaRef) *mediaHandle {
 	h := &mediaHandle{a: a, svc: svc, ref: ref, fallback: fallback, progress: core.NewSignal(cx, mediaProgress{})}
 	h.res = core.NewResource(
 		cx,

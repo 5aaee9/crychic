@@ -2437,6 +2437,15 @@ authCallbackMissingCode: Missing authorization code.
 authCallbackMissingToken: Missing login token.
 
 # Startup
+startupLockedTitle: Local data locked
+startupUnlockRetryAll: Unlock Again
+startupUnlockPermissionToast: Could not unlock. Check system secure storage permissions and try again.
+accountSwitcherUnlock: Unlock
+lockedAccountRemove: Remove local data
+lockedAccountRemoveTitle: Remove Local Data?
+lockedAccountRemoveDesc: Remove local data for {account} from this device? Your account on the server stays intact, and you can sign in again later.
+lockedAccountRemoveConfirm: Remove Local Data
+lockedAccountRemoveFailed: Could not remove local data.
 startupUnlocking: Unlocking local data…
 startupUnlockFailed: Could not unlock local data
 startupUnlockFailedDesc: Allow access to your system’s secure storage, then try again.
@@ -2453,6 +2462,26 @@ lastExitToast: Crychic closed unexpectedly last time
 lastExitSave: Save Report…
 lastExitSaveFailed: "Could not save report: {err}"
 settingsSecurityGroupStatus: Security Status
+settingsSecurityGroupDevice: On This Device
+settingsSecurityLocalEncryption: Local Data Encryption
+settingsSecurityLocalEncryptionOff: Protect locally stored messages and cache using system secure storage
+settingsSecurityLocalEncryptionOn: Locally stored messages and cache encrypted
+settingsSecurityLocalEncryptionUnavailable: System secure storage is unavailable
+settingsSecurityLocalEncryptionLocked: Unlock or remove locked accounts before changing this setting
+settingsSecurityLocalEncryptionEnableTitle: Encrypt Local Data?
+settingsSecurityLocalEncryptionDisableTitle: Turn Off Local Data Encryption?
+settingsSecurityLocalEncryptionEnableDesc: Crychic will use system secure storage to encrypt messages and cache on this device. Connections will pause briefly during encryption.
+settingsSecurityLocalEncryptionDisableDesc: Messages and cache on this device will be stored unencrypted. Connections will pause briefly during decryption.
+settingsSecurityLocalEncryptionEnableAction: Encrypt
+settingsSecurityLocalEncryptionDisableAction: Turn Off
+settingsSecurityLocalEncryptionEnabling: Encrypting local data…
+settingsSecurityLocalEncryptionDisabling: Decrypting local data…
+settingsSecurityLocalEncryptionInCall: End the current call before changing local data encryption.
+settingsSecurityLocalEncryptionEnabledToast: Local data encrypted
+settingsSecurityLocalEncryptionDisabledToast: Local data encryption turned off
+settingsSecurityLocalEncryptionErrSpace: Not enough free disk space to finish.
+settingsSecurityLocalEncryptionErrStorage: Cannot access system secure storage. Check permissions and try again.
+settingsSecurityLocalEncryptionErrGeneric: Could not update local data encryption.
 settingsSecurityLocalCredentials: Saved Sign-In
 settingsSecurityLocalCredentialsProtected: Protected by secure storage
 settingsSecurityLocalCredentialsDisabled: Secure storage off

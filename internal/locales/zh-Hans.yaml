@@ -2230,6 +2230,15 @@ authCallbackMissingCode: 缺少授权码。
 authCallbackMissingToken: 缺少登录令牌。
 
 # 启动
+startupLockedTitle: 本地数据已锁定
+startupUnlockRetryAll: 重新解锁
+startupUnlockPermissionToast: 无法解锁，请检查系统安全存储权限后重试。
+accountSwitcherUnlock: 解锁
+lockedAccountRemove: 移除本地数据
+lockedAccountRemoveTitle: 移除此账号的本地数据？
+lockedAccountRemoveDesc: 要从此设备移除 {account} 的本地数据吗？服务器上的账号不会受影响，之后可以重新登录。
+lockedAccountRemoveConfirm: 移除本地数据
+lockedAccountRemoveFailed: 无法移除本地数据。
 startupUnlocking: 正在解锁本地数据…
 startupUnlockFailed: 无法解锁本地数据
 startupUnlockFailedDesc: 请允许访问系统安全存储，然后重试。
@@ -2246,6 +2255,26 @@ lastExitToast: Crychic 上次意外退出
 lastExitSave: 保存报告…
 lastExitSaveFailed: "无法保存报告：{err}"
 settingsSecurityGroupStatus: 安全状态
+settingsSecurityGroupDevice: 本机保护
+settingsSecurityLocalEncryption: 本地数据加密
+settingsSecurityLocalEncryptionOff: 使用系统安全存储保护本机聊天记录和缓存
+settingsSecurityLocalEncryptionOn: 本机聊天记录和缓存已加密
+settingsSecurityLocalEncryptionUnavailable: 此系统未提供可用的安全存储
+settingsSecurityLocalEncryptionLocked: 更改前请先解锁或移除已锁定的账号
+settingsSecurityLocalEncryptionEnableTitle: 开启本地数据加密？
+settingsSecurityLocalEncryptionDisableTitle: 关闭本地数据加密？
+settingsSecurityLocalEncryptionEnableDesc: Crychic 将使用系统安全存储加密此设备上的聊天记录和缓存。加密期间连接会短暂中断。
+settingsSecurityLocalEncryptionDisableDesc: 此设备上的聊天记录和缓存将改为明文保存。解密期间连接会短暂中断。
+settingsSecurityLocalEncryptionEnableAction: 加密
+settingsSecurityLocalEncryptionDisableAction: 关闭
+settingsSecurityLocalEncryptionEnabling: 正在加密本地数据…
+settingsSecurityLocalEncryptionDisabling: 正在解密本地数据…
+settingsSecurityLocalEncryptionInCall: 请先结束当前通话，再更改本地数据加密设置。
+settingsSecurityLocalEncryptionEnabledToast: 本地数据已加密
+settingsSecurityLocalEncryptionDisabledToast: 已关闭本地数据加密
+settingsSecurityLocalEncryptionErrSpace: 可用磁盘空间不足，无法完成转换。
+settingsSecurityLocalEncryptionErrStorage: 无法访问系统安全存储，请检查权限后重试。
+settingsSecurityLocalEncryptionErrGeneric: 无法更改本地数据加密设置。
 settingsSecurityLocalCredentials: 本机登录信息
 settingsSecurityLocalCredentialsProtected: 已启用安全存储
 settingsSecurityLocalCredentialsDisabled: 未启用安全存储

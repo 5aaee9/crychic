@@ -16,8 +16,20 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/dbguard"
+	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
+
+func TestStartupMigrationCopy(t *testing.T) {
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
+	a.SetStartupMigration(matrix.DatabaseEnablePending)
+	a.SetStartupLoading()
+	drv := nsgotest.Start(t, a.Root, nsgotest.Size(360, 720))
+	requireTexts(t, drv, "Encrypting local data…")
+	drv.Post(func() { a.SetStartupMigration(matrix.DatabaseDisablePending) })
+	drv.Settle()
+	requireTexts(t, drv, "Decrypting local data…")
+}
 
 func TestStartupProgressDelay(t *testing.T) {
 	const (

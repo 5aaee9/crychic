@@ -5,12 +5,14 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"os"
 	"strconv"
 
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
+	nsui "github.com/nsgo-dev/nsgo/ui"
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
@@ -45,19 +47,177 @@ func (s *settingsState) securityStatusGroup(cx *core.Scope) core.Node {
 			SVG:       lucide.ChevronRight(),
 			StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary} },
 		}), func() { s.matrixEncryptionOpen.Set(true) }),
-		s.app.adwActionRowFunc(cx, func() string { return locales.SettingsSecurityLocalCredentials(cx) }, func() string {
-			_ = s.app.rev.Get()
-			if service := s.app.matrix; service != nil {
-				switch service.LocalCredentialProtection() {
-				case matrix.LocalCredentialProtectionSystemStorage:
-					return locales.SettingsSecurityLocalCredentialsProtected(cx)
-				case matrix.LocalCredentialProtectionDisabled:
-					return locales.SettingsSecurityLocalCredentialsDisabled(cx)
-				}
-			}
-			return locales.SettingsSecurityPending(cx)
-		}, nil, nil),
 	)
+}
+
+func (a *App) localCredentialProtection() matrix.LocalCredentialProtection {
+	if a.accounts != nil {
+		return a.accounts.LocalCredentialProtection()
+	}
+	if a.matrix != nil {
+		return a.matrix.LocalCredentialProtection()
+	}
+	return matrix.LocalCredentialProtectionUnknown
+}
+
+func (a *App) localEncryptionEnabled() bool {
+	return a.accounts != nil && a.accounts.DatabaseEncryptionEnabled()
+}
+
+func (a *App) hasLockedAccounts() bool { return a.accounts != nil && a.accounts.HasLockedAccounts() }
+
+func (a *App) isMigratingEncryption() bool { return a.accounts != nil && a.accounts.IsMigrating() }
+
+func (s *settingsState) localProtectionGroup(cx *core.Scope) core.Node {
+	a := s.app
+	return a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsSecurityGroupDevice(cx) }, nil,
+		a.adwActionRowFunc(cx, func() string { return locales.SettingsSecurityLocalCredentials(cx) }, func() string {
+			_ = a.rev.Get()
+			_ = a.accountRev.Get()
+			switch a.localCredentialProtection() {
+			case matrix.LocalCredentialProtectionSystemStorage:
+				return locales.SettingsSecurityLocalCredentialsProtected(cx)
+			case matrix.LocalCredentialProtectionDisabled:
+				return locales.SettingsSecurityLocalCredentialsDisabled(cx)
+			default:
+				return locales.SettingsSecurityPending(cx)
+			}
+		}, nil, nil),
+		s.localEncryptionRow(cx),
+	)
+}
+
+type localEncryptionAction struct{ Enable bool }
+
+func (s *settingsState) localEncryptionRow(cx *core.Scope) core.Node {
+	a := s.app
+	checked := func() bool {
+		_ = a.rev.Get()
+		_ = a.accountRev.Get()
+		return a.localEncryptionEnabled()
+	}
+	return a.adwSwitchRowFunc(cx, func() string { return locales.SettingsSecurityLocalEncryption(cx) }, func() string {
+		enabled := checked()
+		protection := a.localCredentialProtection()
+		switch {
+		case protection == matrix.LocalCredentialProtectionUnknown && a.accounts == nil && a.matrix == nil:
+			return locales.SettingsSecurityPending(cx)
+		case !enabled && protection != matrix.LocalCredentialProtectionSystemStorage:
+			return locales.SettingsSecurityLocalEncryptionUnavailable(cx)
+		case a.hasLockedAccounts():
+			return locales.SettingsSecurityLocalEncryptionLocked(cx)
+		case enabled:
+			return locales.SettingsSecurityLocalEncryptionOn(cx)
+		default:
+			return locales.SettingsSecurityLocalEncryptionOff(cx)
+		}
+	}, checked, func() bool {
+		unavailable := !checked() && a.localCredentialProtection() != matrix.LocalCredentialProtectionSystemStorage
+		return unavailable || a.hasLockedAccounts() || a.accounts == nil || a.isMigratingEncryption()
+	}, func(enable bool) { a.localEncryptionAction.Set(&localEncryptionAction{Enable: enable}) })
+}
+
+func (a *App) localEncryptionDialog(cx *core.Scope) core.Node {
+	busy := core.NewSignal(cx, false)
+	errMsg := core.NewSignal(cx, "")
+	enabling := func() bool {
+		action := a.localEncryptionAction.Get()
+		return action != nil && action.Enable
+	}
+	inCall := func() bool { return a.activeCall != nil && a.activeCall.Get().Active() }
+	disabled := func() bool { return busy.Get() || inCall() }
+	closeDialog := func() {
+		if !busy.Get() {
+			errMsg.Set("")
+			a.localEncryptionAction.Set(nil)
+		}
+	}
+	submit := func() {
+		if disabled() {
+			return
+		}
+		enable := enabling()
+		mgr := a.accounts
+		busy.Set(true)
+		errMsg.Set("")
+		go func() {
+			err := mgr.SetDatabaseEncryption(context.Background(), enable)
+			cx.Post(func() {
+				busy.Set(false)
+				switch {
+				case err == nil:
+					closeDialog()
+					if enable {
+						a.showToast(locales.SettingsSecurityLocalEncryptionEnabledToast(cx))
+					} else {
+						a.showToast(locales.SettingsSecurityLocalEncryptionDisabledToast(cx))
+					}
+				case errors.Is(err, matrix.ErrDatabaseEncryptionSpace):
+					errMsg.Set(locales.SettingsSecurityLocalEncryptionErrSpace(cx))
+				case errors.Is(err, matrix.ErrDatabaseEncryptionUnavailable):
+					errMsg.Set(locales.SettingsSecurityLocalEncryptionErrStorage(cx))
+				case errors.Is(err, matrix.ErrLockedAccountsPresent):
+					errMsg.Set(locales.SettingsSecurityLocalEncryptionLocked(cx))
+				default:
+					errMsg.Set(locales.SettingsSecurityLocalEncryptionErrGeneric(cx))
+				}
+			})
+		}()
+	}
+	textStyle := func() core.Style {
+		return core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: a.roles().TextSecondary}
+	}
+	status := core.View{Style: core.Style{MinHeight: core.Pt(uiPt(40)), JustifyContent: core.JustifyCenter}, Children: []core.Node{
+		core.Show{When: busy.Get, Then: func(cx *core.Scope) core.Node {
+			return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8)}, Children: []core.Node{
+				nsui.Spinner{Size: uiPt(16), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().Accent }},
+				core.Text{ContentFunc: func() string {
+					if enabling() {
+						return locales.SettingsSecurityLocalEncryptionEnabling(cx)
+					}
+					return locales.SettingsSecurityLocalEncryptionDisabling(cx)
+				}, StyleFunc: textStyle},
+			}}
+		}, Else: func(cx *core.Scope) core.Node {
+			return core.Show{When: inCall, Then: func(cx *core.Scope) core.Node {
+				return a.inlineError(core.NewSignal(cx, locales.SettingsSecurityLocalEncryptionInCall(cx)))
+			}, Else: func(*core.Scope) core.Node { return a.inlineError(errMsg) }}
+		}},
+	}}
+
+	return a.adwPopup(cx, adwPopupSpec{
+		Open: func() bool { return a.localEncryptionAction.Get() != nil },
+		OnOpenChange: func(open bool, _ base.Reason) {
+			if !open {
+				closeDialog()
+			}
+		},
+		TitleFunc: func() string {
+			if enabling() {
+				return locales.SettingsSecurityLocalEncryptionEnableTitle(cx)
+			}
+			return locales.SettingsSecurityLocalEncryptionDisableTitle(cx)
+		},
+		Width: uiPt(400),
+		Body: []core.Node{core.View{
+			Style: core.Style{Padding: core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(16), Bottom: uiPt(8)}, Gap: uiPt(12)},
+			Children: []core.Node{
+				core.Text{ContentFunc: func() string {
+					if enabling() {
+						return locales.SettingsSecurityLocalEncryptionEnableDesc(cx)
+					}
+					return locales.SettingsSecurityLocalEncryptionDisableDesc(cx)
+				}, StyleFunc: textStyle},
+				status,
+			}}},
+		Footer: []core.Node{
+			a.adwCompactButtonDisabled(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, busy.Get, closeDialog),
+			core.Show{When: enabling, Then: func(cx *core.Scope) core.Node {
+				return a.adwCompactButtonBusy(cx, func() string { return locales.SettingsSecurityLocalEncryptionEnableAction(cx) }, adwButtonSuggested, disabled, busy.Get, submit)
+			}, Else: func(cx *core.Scope) core.Node {
+				return a.adwCompactButtonBusy(cx, func() string { return locales.SettingsSecurityLocalEncryptionDisableAction(cx) }, adwButtonRegular, disabled, busy.Get, submit)
+			}},
+		}})
 }
 
 func (s *settingsState) roomKeysGroup(cx *core.Scope) core.Node {

@@ -43,7 +43,9 @@ type modalState struct {
 	// guestUpgradeOpen is true while the guest account upgrade dialog is open.
 	guestUpgradeOpen *core.Signal[bool]
 	// deactivateOpen is true while the account deactivation dialog is open.
-	deactivateOpen *core.Signal[bool]
+	deactivateOpen     *core.Signal[bool]
+	removeLockedTarget *core.Signal[*removeLockedTarget]
+
 	// logoutOpen is true while the dialog confirming logout from this device is open.
 	logoutOpen *core.Signal[bool]
 	// logoutAllOpen is true while the dialog that signs every session out is open.
@@ -89,6 +91,7 @@ type modalState struct {
 	pendingInvitesRoomTarget *core.Signal[id.RoomID]
 	reportTarget             *core.Signal[*reportTarget]
 	roomKeysAction           *core.Signal[*roomKeysAction]
+	localEncryptionAction    *core.Signal[*localEncryptionAction]
 	recoveryAction           *core.Signal[recoveryAction]
 	ignoreTarget             *core.Signal[id.UserID]
 	unignoringUser           *core.Signal[id.UserID]
@@ -145,6 +148,7 @@ func newModalState(cx *core.Scope) modalState {
 	a.pendingInvitesRoomTarget = core.NewSignal[id.RoomID](cx, "")
 	a.reportTarget = core.NewSignal[*reportTarget](cx, nil)
 	a.roomKeysAction = core.NewSignal[*roomKeysAction](cx, nil)
+	a.localEncryptionAction = core.NewSignal[*localEncryptionAction](cx, nil)
 	a.recoveryAction = core.NewSignal(cx, recoveryActionNone)
 	a.ignoreTarget = core.NewSignal[id.UserID](cx, "")
 	a.linkConfirmTarget = core.NewSignal(cx, linkConfirm{})
@@ -158,6 +162,7 @@ func newModalState(cx *core.Scope) modalState {
 	a.reloginOpen = core.NewSignal(cx, false)
 	a.guestUpgradeOpen = core.NewSignal(cx, false)
 	a.deactivateOpen = core.NewSignal(cx, false)
+	a.removeLockedTarget = core.NewSignal[*removeLockedTarget](cx, nil)
 	a.logoutOpen = core.NewSignal(cx, false)
 	a.logoutAllOpen = core.NewSignal(cx, false)
 	return a
@@ -172,6 +177,7 @@ func (a *App) accountDialogs(cx *core.Scope) core.Node {
 		a.settingsDialog(cx),
 		a.clearHistoryConfirmDialog(cx),
 		a.roomKeysDialog(cx),
+		a.localEncryptionDialog(cx),
 		a.deviceDetailsDialog(cx),
 		a.deviceSignOutDialog(cx),
 		a.membersDialog(cx),
@@ -217,6 +223,7 @@ func (a *App) accountDialogs(cx *core.Scope) core.Node {
 		a.bindThreePIDDialog(cx),
 		a.identityConnectDialog(cx),
 		a.identityTermsDialog(cx),
+		a.removeLockedAccountDialog(cx),
 		a.logoutDialog(cx),
 		a.logoutAllDialog(cx),
 		a.deactivateDialog(cx),

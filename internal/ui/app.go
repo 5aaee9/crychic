@@ -57,10 +57,12 @@ type App struct {
 	scopeMu sync.RWMutex
 	rootCx  *core.Scope
 
-	startupState     *core.Signal[string]
-	startupMode      string
-	startupRetry     func()
-	startupDowngrade DowngradeInfo
+	startupState        *core.Signal[string]
+	startupMode         string
+	startupMigration    matrix.DatabaseMode
+	startupMigrationSig *core.Signal[matrix.DatabaseMode]
+	startupRetry        func()
+	startupDowngrade    DowngradeInfo
 	// loggingOut is true while a logout runs.
 	loggingOut        *core.Signal[bool]
 	activeAccountID   *core.Signal[string]
@@ -485,6 +487,13 @@ func (a *App) SetStartupRetry(fn func()) {
 		return
 	}
 	a.startupRetry = fn
+}
+
+func (a *App) SetStartupMigration(mode matrix.DatabaseMode) {
+	a.startupMigration = mode
+	if a.startupMigrationSig != nil {
+		a.startupMigrationSig.Set(mode)
+	}
 }
 
 // SetStartupLoading shows the startup loading page. It may run before Root.
@@ -989,6 +998,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.scopeMu.Unlock()
 	cx.OnMemoryPressure(a.handleMemoryPressure)
 	a.startupState = core.NewSignal(cx, a.startupMode)
+	a.startupMigrationSig = core.NewSignal(cx, a.startupMigration)
 	if a.startupMode == startupPending {
 		cx.AfterFunc(startupProgressDelay, func() {
 			if a.startupState.Get() == startupPending {
@@ -1233,7 +1243,7 @@ func (a *App) rootContent(cx *core.Scope) core.Node {
 				core.Show{
 					When: func() bool {
 						_ = a.rev.Get()
-						if a.startupState.Get() != "ready" || a.addingAccount.Get() {
+						if a.startupState.Get() != "ready" || a.addingAccount.Get() || a.onlyLockedAccounts() {
 							return false
 						}
 						var loggedIn, verified bool
@@ -1254,7 +1264,9 @@ func (a *App) rootContent(cx *core.Scope) core.Node {
 					Else: func(cx *core.Scope) core.Node {
 						return core.Show{
 							When: func() bool { return a.startupState.Get() == "ready" },
-							Then: func(cx *core.Scope) core.Node { return a.loginView(cx) },
+							Then: func(cx *core.Scope) core.Node {
+								return core.Show{When: a.onlyLockedAccounts, Then: a.lockedAccountsView, Else: a.loginView}
+							},
 							Else: func(cx *core.Scope) core.Node {
 								return core.Show{
 									When: func() bool { return a.startupState.Get() != startupPending },

@@ -2230,6 +2230,15 @@ authCallbackMissingCode: 缺少授權碼。
 authCallbackMissingToken: 缺少登入令牌。
 
 # 啟動
+startupLockedTitle: 本機資料已鎖定
+startupUnlockRetryAll: 重新解鎖
+startupUnlockPermissionToast: 無法解鎖，請檢查系統安全儲存權限後重試。
+accountSwitcherUnlock: 解鎖
+lockedAccountRemove: 移除本機資料
+lockedAccountRemoveTitle: 移除此帳號的本機資料？
+lockedAccountRemoveDesc: 要從此裝置移除 {account} 的本機資料嗎？伺服器上的帳號不會受影響，之後可以重新登入。
+lockedAccountRemoveConfirm: 移除本機資料
+lockedAccountRemoveFailed: 無法移除本機資料。
 startupUnlocking: 正在解鎖本地資料…
 startupUnlockFailed: 無法解鎖本地資料
 startupUnlockFailedDesc: 請允許訪問系統安全儲存，然後重試。
@@ -2246,6 +2255,26 @@ lastExitToast: Crychic 上次意外退出
 lastExitSave: 儲存報告…
 lastExitSaveFailed: "無法儲存報告：{err}"
 settingsSecurityGroupStatus: 安全狀態
+settingsSecurityGroupDevice: 本機保護
+settingsSecurityLocalEncryption: 本機資料加密
+settingsSecurityLocalEncryptionOff: 使用系統安全儲存保護本機聊天記錄與快取
+settingsSecurityLocalEncryptionOn: 本機聊天記錄與快取已加密
+settingsSecurityLocalEncryptionUnavailable: 此系統未提供可用的安全儲存
+settingsSecurityLocalEncryptionLocked: 變更前請先解鎖或移除已鎖定的帳號
+settingsSecurityLocalEncryptionEnableTitle: 開啟本機資料加密？
+settingsSecurityLocalEncryptionDisableTitle: 關閉本機資料加密？
+settingsSecurityLocalEncryptionEnableDesc: Crychic 將使用系統安全儲存加密此裝置上的聊天記錄與快取。加密期間連線會短暫中斷。
+settingsSecurityLocalEncryptionDisableDesc: 此裝置上的聊天記錄與快取將改為明文儲存。解密期間連線會短暫中斷。
+settingsSecurityLocalEncryptionEnableAction: 加密
+settingsSecurityLocalEncryptionDisableAction: 關閉
+settingsSecurityLocalEncryptionEnabling: 正在加密本機資料…
+settingsSecurityLocalEncryptionDisabling: 正在解密本機資料…
+settingsSecurityLocalEncryptionInCall: 請先結束目前通話，再變更本機資料加密設定。
+settingsSecurityLocalEncryptionEnabledToast: 本機資料已加密
+settingsSecurityLocalEncryptionDisabledToast: 已關閉本機資料加密
+settingsSecurityLocalEncryptionErrSpace: 可用磁碟空間不足，無法完成轉換。
+settingsSecurityLocalEncryptionErrStorage: 無法存取系統安全儲存，請檢查權限後重試。
+settingsSecurityLocalEncryptionErrGeneric: 無法變更本機資料加密設定。
 settingsSecurityLocalCredentials: 本機登入資訊
 settingsSecurityLocalCredentialsProtected: 已啟用安全儲存
 settingsSecurityLocalCredentialsDisabled: 未啟用安全儲存

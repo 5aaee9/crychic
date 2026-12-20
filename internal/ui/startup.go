@@ -17,6 +17,7 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/dbguard"
 	"crychic/internal/locales"
+	"crychic/internal/matrix"
 	"crychic/internal/theme"
 )
 
@@ -293,6 +294,12 @@ func (a *App) startupView(cx *core.Scope) core.Node {
 					core.Text{
 						ContentFunc: func() string {
 							if a.startupState.Get() == "loading" {
+								switch a.startupMigrationSig.Get() {
+								case matrix.DatabaseEnablePending:
+									return locales.SettingsSecurityLocalEncryptionEnabling(cx)
+								case matrix.DatabaseDisablePending:
+									return locales.SettingsSecurityLocalEncryptionDisabling(cx)
+								}
 								return locales.StartupUnlocking(cx)
 							}
 							return locales.StartupUnlockFailed(cx)

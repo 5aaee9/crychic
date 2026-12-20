@@ -5,6 +5,7 @@ package ui
 
 import (
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -77,7 +78,7 @@ func TestPrivacySecurityKeepsCrossSigningSummary(t *testing.T) {
 	a.openSettingsTab("privacy")
 	app.Settle()
 	for _, label := range []string{"Homeserver Connection", "Connection Security", "This Device"} {
-		if app.Exists("text:" + label) {
+		if app.Exists(`text:"` + label + `"`) {
 			t.Fatalf("%q still shown on Privacy & Security", label)
 		}
 	}
@@ -194,5 +195,65 @@ func TestSecurityTabImportNamesChosenFile(t *testing.T) {
 	app.Find("text:Enter the passphrase for element-keys.txt.")
 	if n := len(app.Query("role:dialog Import Room Keys >> role:textbox")); n != 1 {
 		t.Fatalf("import passphrase fields = %d, want 1", n)
+	}
+}
+
+func TestPrivacyLocalEncryption(t *testing.T) {
+	const toggle = "label:Local Data Encryption"
+	t.Run("unavailable", func(t *testing.T) {
+		a, app := newMutualRoomsUITestApp(t, "")
+		svc, err := matrix.NewService(config.Dirs{Data: t.TempDir()}, zerolog.Nop(), a.store, nil, a.NotifyStateChanged, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(svc.Stop)
+		a.BindMatrix(svc)
+		a.openSettingsTab("privacy")
+		app.Settle()
+		app.Find("text:Local Data Encryption")
+		app.Find("text:System secure storage is unavailable")
+		if !app.Find(toggle).Props.Disabled {
+			t.Fatal("switch enabled without secure storage")
+		}
+	})
+	a, mgr, initial, _, app := newMultiAccountTestApp(t)
+	a.openSettingsTab("privacy")
+	app.Settle()
+	app.Find("text:On This Device")
+	app.Find("text:Local Data Encryption")
+	const off = "text:Protect locally stored messages and cache using system secure storage"
+	app.Find(off)
+	app.ScrollIntoView(toggle)
+	app.Press(toggle)
+	app.Find("text:Encrypt Local Data?")
+	if mgr.DatabaseEncryptionEnabled() {
+		t.Fatal("encrypted before confirmation")
+	}
+	app.Press("text:Cancel")
+	app.Settle()
+	if mgr.DatabaseEncryptionEnabled() || app.Find(toggle).Props.Checked || a.localEncryptionAction.Get() != nil {
+		t.Fatal("cancel changed encryption or left dialog open")
+	}
+	previous := initial
+	for _, step := range []struct {
+		enable                         bool
+		title, action, toast, subtitle string
+	}{
+		{true, "Encrypt Local Data?", "Encrypt", "Local data encrypted", "text:Locally stored messages and cache encrypted"},
+		{false, "Turn Off Local Data Encryption?", "Turn Off", "Local data encryption turned off", off},
+	} {
+		app.Press(toggle)
+		app.Find("text:" + step.title)
+		app.Press("text:\"" + step.action + "\"")
+		app.WaitFor("text:"+step.toast, 5*time.Second)
+		app.Find(step.subtitle)
+		if mgr.DatabaseEncryptionEnabled() != step.enable || app.Find(toggle).Props.Checked != step.enable {
+			t.Fatalf("expected encryption enabled=%t", step.enable)
+		}
+		current := mgr.ActiveSession()
+		if current == nil || current == previous || current.ID != initial.ID || a.matrix != current.Service || a.store != current.Store || !a.settingsOpen.Get() || a.localEncryptionAction.Get() != nil {
+			t.Fatal("session not rebound in settings")
+		}
+		previous = current
 	}
 }

@@ -73,6 +73,11 @@ func (a *App) accountCount() int {
 	return a.accounts.AccountCount()
 }
 
+func (a *App) onlyLockedAccounts() bool {
+	_ = a.accountRev.Get()
+	return a.accounts != nil && !a.accounts.IsMigrating() && a.accounts.AccountCount() > 0 && a.accounts.ActiveSession() == nil
+}
+
 func (a *App) accountSummaries() []matrix.AccountSummary {
 	if a.accountRev != nil {
 		_ = a.accountRev.Get()
@@ -126,6 +131,19 @@ func (a *App) BindAccountManager(mgr *matrix.AccountManager) {
 		return
 	}
 	mgr.SetNotificationHandler(a)
+	mgr.SetOnSessionsReloaded(func() {
+		a.postToRoot(func(*core.Scope) {
+			if sess := mgr.ActiveSession(); sess != nil {
+				a.rebindSessionInPlace(sess)
+			}
+			if a.accountRev != nil {
+				a.accountRev.Update(func(n uint64) uint64 { return n + 1 })
+			}
+			if a.rev != nil {
+				a.rev.Update(func(n uint64) uint64 { return n + 1 })
+			}
+		})
+	})
 	mgr.SetOnChange(func(accountID string) {
 		a.postToRoot(func(cx *core.Scope) {
 			if a.accountRev != nil {
@@ -144,6 +162,13 @@ func (a *App) BindAccountManager(mgr *matrix.AccountManager) {
 	})
 	mgr.SetOnActiveChanged(func(_, next string) {
 		if next == "" {
+			a.postToRoot(func(*core.Scope) {
+				if mgr.ActiveSession() == nil && mgr.AccountCount() > 0 {
+					a.resetAccountView()
+					a.activeAccountID.Set("")
+					a.rev.Update(func(n uint64) uint64 { return n + 1 })
+				}
+			})
 			return
 		}
 		a.postToRoot(func(*core.Scope) {
@@ -175,6 +200,21 @@ func (a *App) bindSession(sess *matrix.AccountSession, restoreWorkspace bool) {
 	if sess == nil {
 		return
 	}
+	if a.imagePackUploads != nil {
+		a.imagePackUploads.Set(nil)
+	}
+	if a.activeAccountID != nil {
+		a.activeAccountID.Set(sess.ID)
+	}
+	a.rebindSessionInPlace(sess)
+	if restoreWorkspace {
+		a.enterWorkspace(sess)
+	} else if a.selectedSpace != nil && sess.Service != nil {
+		a.selectedSpace.Set(sess.Service.ActiveSpace())
+	}
+}
+
+func (a *App) rebindSessionInPlace(sess *matrix.AccountSession) {
 	a.store = sess.Store
 	a.matrix = sess.Service
 	a.accountPrefsStore = sess.Prefs
@@ -191,19 +231,8 @@ func (a *App) bindSession(sess *matrix.AccountSession, restoreWorkspace bool) {
 		delete(a.translations, k)
 	}
 
-	if a.imagePackUploads != nil {
-		a.imagePackUploads.Set(nil)
-	}
-	if a.activeAccountID != nil {
-		a.activeAccountID.Set(sess.ID)
-	}
 	if a.accountSnapshot != nil {
 		a.subscribeAccountPrefs()
-	}
-	if restoreWorkspace {
-		a.enterWorkspace(sess)
-	} else if a.selectedSpace != nil && sess.Service != nil {
-		a.selectedSpace.Set(sess.Service.ActiveSpace())
 	}
 	if a.previewURLEnabled != nil {
 		a.previewURLEnabled.Set(a.serverCapabilities().PreviewURLEnabled)
@@ -584,6 +613,9 @@ func (a *App) reconcileActiveSession() {
 		if prev := a.activeAccountKey(); prev != next.ID {
 			a.activateSession(next)
 		}
+		return
+	}
+	if a.accounts.AccountCount() != 0 {
 		return
 	}
 	// No signed-in accounts remain: prepare a fresh login session.

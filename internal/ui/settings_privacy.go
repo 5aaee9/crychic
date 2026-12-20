@@ -39,6 +39,7 @@ func (s *settingsState) privacyPage(pageCx *core.Scope) core.Node {
 						s.roomKeysGroup(cx),
 						s.recoveryGroup(cx),
 						s.securityStatusGroup(cx),
+						s.localProtectionGroup(cx),
 					}
 				},
 			},
