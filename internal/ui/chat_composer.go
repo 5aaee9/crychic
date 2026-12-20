@@ -147,9 +147,23 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 	})
 	return core.View{
 		TestID: "chat-composer",
-		Style: core.Style{
-			FlexShrink: core.NoShrink,
-			Padding:    core.Edges{Left: 18, Top: 6, Right: 18, Bottom: 16},
+		StyleFunc: func() core.Style {
+			bottom := core.Points(16)
+			switch cx.Env().OS() {
+			case core.OSAndroid, core.OSIOS:
+				bottom = 0
+			}
+			if cx.Env().KeyboardHeight() > 0 {
+				// The root already keeps the bottom safe area clear, and the keyboard
+				// inset covers that same system bar, so subtract it here and keep a
+				// 8pt gap above the keyboard.
+				bottom = core.Points(8) - cx.Env().SafeArea().Bottom
+			}
+			return core.Style{
+				FlexShrink: core.NoShrink,
+				Padding:    core.Edges{Left: 18, Top: 6, Right: 18, Bottom: bottom},
+				PaddingEnv: core.EnvEdges{Bottom: core.EnvKeyboard},
+			}
 		},
 		Children: []core.Node{
 			// Unified Libadwaita composer card (Drop zone + Reply/Edit banner + uploads + single-row bar)

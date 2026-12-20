@@ -1192,6 +1192,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 					return core.Style{
 						Width:      core.Pct(100),
 						Height:     core.Pct(100),
+						PaddingEnv: core.EnvAll(core.EnvSafeArea),
 						Background: p.View,
 						Color:      p.Text,
 						FontFamily: a.effectiveUIFontFamily(),

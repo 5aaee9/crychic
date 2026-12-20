@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/id"
 
@@ -38,6 +39,11 @@ func openTestMessages(rid id.RoomID, n int) []*state.Message {
 // openTestCold not loaded, reporting each load the app starts.
 func newRoomOpenTestApp(t *testing.T) (*App, *state.Store, *nsgotest.App, chan id.RoomID) {
 	t.Helper()
+	return newRoomOpenTestAppWith(t)
+}
+
+func newRoomOpenTestAppWith(t *testing.T, opts ...nsgotest.Option) (*App, *state.Store, *nsgotest.App, chan id.RoomID) {
+	t.Helper()
 	st := state.NewStore()
 	st.WithLock(func(s *state.Store) {
 		s.Account.LoggedIn = true
@@ -54,7 +60,7 @@ func newRoomOpenTestApp(t *testing.T) (*App, *state.Store, *nsgotest.App, chan i
 	a.SetInitialRoom(openTestOpen)
 	loads := make(chan id.RoomID, 8)
 	a.loadRoomFn = func(_ context.Context, rid id.RoomID) { loads <- rid }
-	app := nsgotest.Start(t, a.Root, nsgotest.Size(1200, 720))
+	app := nsgotest.Start(t, a.Root, append([]nsgotest.Option{nsgotest.Size(1200, 720)}, opts...)...)
 	return a, st, app, loads
 }
 
@@ -68,6 +74,36 @@ func requireComposerFocused(t *testing.T, app *nsgotest.App, room string) {
 	app.Advance(0)
 	if input := app.Find("text:Message " + room); !input.Focused {
 		t.Fatalf("composer input for %q is not focused", room)
+	}
+}
+
+func TestComposerBottomPaddingIsZeroOnMobile(t *testing.T) {
+	_, _, desktopApp, _ := newRoomOpenTestApp(t)
+	desktopApp.Advance(0)
+	desktopH := desktopApp.Find("id:chat-composer").Frame.Size.Height
+	for _, os := range []core.OS{core.OSAndroid, core.OSIOS} {
+		t.Run(string(os), func(t *testing.T) {
+			_, _, mobileApp, _ := newRoomOpenTestAppWith(t, nsgotest.Environment(core.Environment{OS: os}))
+			mobileApp.Advance(0)
+			if got, want := mobileApp.Find("id:chat-composer").Frame.Size.Height, desktopH-16; got != want {
+				t.Errorf("composer height on %s = %v, want desktop %v less 16pt bottom padding = %v", os, got, desktopH, want)
+			}
+		})
+	}
+}
+
+func TestMobileComposerLeavesEightPointGapAboveKeyboard(t *testing.T) {
+	env := core.Environment{OS: core.OSAndroid, SafeArea: core.Edges{Bottom: 24}}
+	_, _, app, _ := newRoomOpenTestAppWith(t, nsgotest.Environment(env))
+	app.Advance(0)
+	hidden := app.Find("id:chat-composer").Frame.Size.Height
+	app.LayoutAnimation = nil
+	env.KeyboardHeight = 300
+	app.SetEnvironment(env)
+	app.Advance(0)
+	shown := app.Find("id:chat-composer").Frame.Size.Height
+	if got, want := shown-hidden, core.Points(300-24+8); got != want {
+		t.Fatalf("composer grew by %v with a 300pt keyboard and 24pt bottom safe area, want %v with the 8pt keyboard gap", got, want)
 	}
 }
 
