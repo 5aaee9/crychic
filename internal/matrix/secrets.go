@@ -41,6 +41,9 @@ func (s profileSecrets) Set(account, value string) error {
 	return s.Store.Set(s.prefix+account, value)
 }
 func (s profileSecrets) Delete(account string) error { return s.Store.Delete(s.prefix + account) }
+func (s profileSecrets) DescribeBackend() secretstore.BackendInfo {
+	return secretstore.Describe(s.Store)
+}
 
 func deletePickleKey(dataDir string, secrets secretstore.Store) error {
 	if secrets == nil || dataDir == "" {

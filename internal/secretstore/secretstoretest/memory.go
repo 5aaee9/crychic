@@ -12,11 +12,15 @@ import (
 
 // Memory stores secrets in memory. The zero value is ready for use.
 type Memory struct {
-	mutex  sync.RWMutex
-	values map[string]string
+	mutex   sync.RWMutex
+	values  map[string]string
+	Backend secretstore.BackendInfo
 }
 
-var _ secretstore.Store = (*Memory)(nil)
+var (
+	_ secretstore.Store     = (*Memory)(nil)
+	_ secretstore.Describer = (*Memory)(nil)
+)
 
 func (store *Memory) Get(account string) (string, bool, error) {
 	store.mutex.RLock()
@@ -40,4 +44,21 @@ func (store *Memory) Delete(account string) error {
 	defer store.mutex.Unlock()
 	delete(store.values, account)
 	return nil
+}
+
+func (store *Memory) DescribeBackend() secretstore.BackendInfo {
+	if store == nil {
+		return secretstore.BackendInfo{}
+	}
+	store.mutex.RLock()
+	b := store.Backend
+	store.mutex.RUnlock()
+	if b.Kind != "" || b.Name != "" || b.Detail != "" || b.Service != "" {
+		return b
+	}
+	return secretstore.BackendInfo{
+		Kind:      "memory",
+		Name:      "Memory",
+		Available: true,
+	}
 }
