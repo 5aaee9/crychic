@@ -442,3 +442,30 @@ func TestPassphraseVaultUnlockRejectsDowngradeBeforeOpeningAnyAccount(t *testing
 		t.Fatalf("downgrade preflight opened accounts or kept vault unlocked: unlocked=%v sessions=%d locked=%v", reloaded.PassphraseUnlocked(), len(reloaded.Sessions()), reloaded.HasLockedAccounts())
 	}
 }
+
+func TestPassphraseVaultRemoveLastLockedAccountClearsOrphanVault(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	m, keys := loadedAccounts(t)
+	m.kdfParams = fastKDFParams
+	if err := m.EnablePassphrase(ctx, "vault-pass"); err != nil {
+		t.Fatal(err)
+	}
+	m = reloadAccountsWithKDF(t, m, keys)
+	if err := m.RemoveLockedAccount(ctx, "b"); err != nil {
+		t.Fatal(err)
+	}
+	if !m.PassphraseEnabled() {
+		t.Fatal("removing non-last locked account cleared vault")
+	}
+	if err := m.RemoveLockedAccount(ctx, "a"); err != nil {
+		t.Fatal(err)
+	}
+	if m.PassphraseEnabled() {
+		t.Fatal("removing last locked account kept orphaned passphrase vault")
+	}
+	pending, err := m.BeginAddAccount(ctx)
+	if err != nil || pending == nil {
+		t.Fatalf("BeginAddAccount after removing all locked accounts = %v", err)
+	}
+}
