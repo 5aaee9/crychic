@@ -579,7 +579,18 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 			}
 			return st
 		},
-		Children: children,
+		// A dialog is in front of the root view, so it hears the mouse's
+		// back button itself.
+		Children: []core.Node{core.View{
+			OnMouseDown: func(e core.MouseButtonEvent) { a.backMouseButton(cx, e) },
+			Style: core.Style{
+				FlexGrow:   1,
+				FlexShrink: core.Shrink(1),
+				MinHeight:  core.Pt(0),
+				Direction:  core.Column,
+			},
+			Children: children,
+		}},
 	}
 }
 

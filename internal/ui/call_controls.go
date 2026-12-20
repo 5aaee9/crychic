@@ -319,7 +319,10 @@ func (a *App) callLeaveIconButton(cx *core.Scope, testID string) core.Node {
 			hovered.Set(false)
 			pressed.Set(false)
 		},
-		OnMouseDown: func(core.MouseButtonEvent) {
+		OnMouseDown: func(e core.MouseButtonEvent) {
+			if a.backMouseButton(cx, e) {
+				return
+			}
 			pressed.Set(true)
 		},
 		OnMouseUp: func(core.MouseButtonEvent) {

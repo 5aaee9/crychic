@@ -474,7 +474,10 @@ func (a *App) adwCloseButton(cx *core.Scope, onPress func()) core.Node {
 			hovered.Set(false)
 			pressed.Set(false)
 		},
-		OnMouseDown: func(core.MouseButtonEvent) {
+		OnMouseDown: func(e core.MouseButtonEvent) {
+			if a.backMouseButton(cx, e) {
+				return
+			}
 			pressed.Set(true)
 		},
 		OnMouseUp: func(core.MouseButtonEvent) {

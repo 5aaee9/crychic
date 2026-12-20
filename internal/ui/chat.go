@@ -236,9 +236,6 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 	sendCurrent := func(formatted bool) { a.sendComposer(cx, a.composer, formatted, onSent) }
 
 	return core.View{
-		OnMouseDown: func(e core.MouseButtonEvent) {
-			a.handleChatBackMouseButton(e)
-		},
 		StyleFunc: func() core.Style {
 			return core.Style{
 				FlexGrow:   1,
@@ -909,14 +906,6 @@ func (a *App) chatMessageGroup(cx *core.Scope, itemFn func() chatGroupItem, high
 			},
 		},
 	}
-}
-
-func (a *App) handleChatBackMouseButton(e core.MouseButtonEvent) bool {
-	if e.Button != core.MouseButtonBack {
-		return false
-	}
-	a.noteInput()
-	return a.chatView.JumpBack()
 }
 
 func (a *App) jumpToNextUnreadMention(rid id.RoomID, mentions []state.UnreadMention) {

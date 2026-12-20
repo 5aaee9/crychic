@@ -1145,9 +1145,14 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	})
 
 	return core.View{
-		// Passive observers for the auto-away fallback; they consume nothing.
+		// Passive observers for the auto-away fallback; they consume nothing
+		// but the mouse's back button, which goes back.
 		OnMouseMove: func(core.MouseEvent) { a.noteInput() },
-		OnMouseDown: func(core.MouseButtonEvent) { a.noteInput() },
+		OnMouseDown: func(e core.MouseButtonEvent) {
+			if !a.backMouseButton(cx, e) {
+				a.noteInput()
+			}
+		},
 		OnLayout: func(b core.Bounds) {
 			if w := float32(b.Size.Width); w > 0 && w != a.rawWidth.Get() {
 				a.prof.Record(uiprof.ActorUser, "user.window_resize", string(a.selectedRoom.Get()), map[string]any{

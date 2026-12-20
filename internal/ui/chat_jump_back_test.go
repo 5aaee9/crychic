@@ -468,12 +468,11 @@ func TestJumpBackKeyboardMouseAndEscapePriority(t *testing.T) {
 		t.Fatalf("expected Alt+Left to pop jump-back to %q, canJumpBack=%v highlighted=%q", msgs[75].EventID, a.chatView.CanJumpBack(), a.highlightedEvent.Get())
 	}
 
-	// 2. MouseButtonBack triggers JumpBack via handleChatBackMouseButton.
+	// 2. The mouse's back button over a message triggers JumpBack.
 	a.jumpToMessageFrom(rid, msgs[5].EventID, msgs[75].EventID)
 	app.Advance(0)
-	if !a.handleChatBackMouseButton(core.MouseButtonEvent{Button: core.MouseButtonBack}) {
-		t.Fatal("expected MouseButtonBack to trigger JumpBack")
-	}
+	app.MouseDown("text:Message number 5", core.MouseButtonBack)
+	app.MouseUp("text:Message number 5", core.MouseButtonBack)
 	app.Advance(0)
 	if a.chatView.CanJumpBack() || a.highlightedEvent.Get() != msgs[75].EventID {
 		t.Fatalf("expected MouseButtonBack to return to %q, canJumpBack=%v highlighted=%q", msgs[75].EventID, a.chatView.CanJumpBack(), a.highlightedEvent.Get())

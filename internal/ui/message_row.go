@@ -1728,7 +1728,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 
 	rowView := core.View{
 		OnMouseDown: func(e core.MouseButtonEvent) {
-			if !slot.inThread && a.handleChatBackMouseButton(e) {
+			if a.backMouseButton(cx, e) {
 				return
 			}
 			if m := msgAt(); m != nil && m.EventID != "" {
