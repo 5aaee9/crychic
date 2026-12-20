@@ -58,6 +58,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
         case "$so" in
           # Glycin must match the host's sandbox helper and loader configuration.
           */libglycin-*.so.*) continue ;;
+          # VA-API drivers live on the host and must match the host's libva ABI.
+          */libva*.so.*) continue ;;
           */libgstapp-*|*/libgstreamer-*|*/libgstvideo-*|*/libgstplay-*) ;;
           */libgst*.so.*) continue ;;
         esac
