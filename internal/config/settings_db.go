@@ -50,6 +50,7 @@ var settingsUpgrades = dbutil.BuildUpgradeTable().
 	With(dbutil.WrapUpgrade(4, 5, 5, "Store camera and screen sharing preferences", dbutil.TxnModeOn, func(context.Context, *dbutil.Database) error { return nil })).
 	With(dbutil.WrapUpgrade(5, 6, 6, "Track per-account database encryption", dbutil.TxnModeOn, upgradeSettingsV6)).
 	With(dbutil.WrapUpgrade(6, 7, 7, "Track device database encryption", dbutil.TxnModeOn, func(context.Context, *dbutil.Database) error { return nil })).
+	With(dbutil.WrapUpgrade(7, 8, 8, "Store passphrase vault and wrapped account keys", dbutil.TxnModeOn, upgradeSettingsV8)).
 	Finish()
 
 func upgradeSettingsV6(ctx context.Context, db *dbutil.Database) error {
@@ -386,6 +387,9 @@ func (d *SettingsDB) DeleteScope(ctx context.Context, scope string) error {
 		if _, err := d.db.Exec(ctx, "DELETE FROM database_encryption WHERE scope=$1", scope); err != nil {
 			return err
 		}
+		if _, err := d.db.Exec(ctx, "DELETE FROM account_key_wrap WHERE scope=$1", scope); err != nil {
+			return err
+		}
 		if _, err := d.db.Exec(ctx, `DELETE FROM setting WHERE scope = $1`, scope); err != nil {
 			return err
 		}
@@ -406,7 +410,7 @@ func (d *SettingsDB) DeleteOtherAccounts(ctx context.Context, keep []string) err
 	for _, id := range keep {
 		scopes[id] = true
 	}
-	rows, err := d.db.Query(ctx, `SELECT scope FROM database_encryption UNION SELECT scope FROM setting_import UNION SELECT scope FROM setting UNION SELECT scope FROM setting_entry`)
+	rows, err := d.db.Query(ctx, `SELECT scope FROM database_encryption UNION SELECT scope FROM account_key_wrap UNION SELECT scope FROM setting_import UNION SELECT scope FROM setting UNION SELECT scope FROM setting_entry`)
 	if err != nil {
 		return err
 	}
