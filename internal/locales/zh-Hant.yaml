@@ -2631,6 +2631,8 @@ callCameraOn: 開啟攝像頭
 callCameraOff: 關閉攝像頭
 callScreenShareStart: 共享螢幕
 callScreenShareStop: 停止共享
+callScreenAudioOn: 包含系統音訊
+callScreenAudioOff: 不包含系統音訊
 callParticipantsTitle: 通話成員
 callSwitchAndAnswer: 切換並接聽
 callMuteRingtone: 靜音此次來電
@@ -2706,6 +2708,7 @@ settingsCameraDevice: 攝影機裝置
 settingsCameraPreview: 預覽
 settingsCameraPreviewStop: 停止預覽
 settingsScreenSharing: 螢幕分享
+settingsScreenAudio: 分享系統音訊
 settingsResolution: 解析度
 settingsFrameRate: 影格率
 settingsVoiceDevices: 裝置

@@ -421,6 +421,8 @@ type CallPrefs struct {
 	CameraFPS    int    `json:"camera_fps,omitempty"`
 	ScreenHeight int    `json:"screen_height,omitempty"`
 	ScreenFPS    int    `json:"screen_fps,omitempty"`
+	// ScreenAudio includes system audio when starting a screen share.
+	ScreenAudio bool `json:"screen_audio,omitzero"`
 
 	// InputDevice and OutputDevice are device IDs, "" for the system's.
 	InputDevice  string `json:"input_device,omitempty"`

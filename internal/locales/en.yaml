@@ -2860,6 +2860,8 @@ callCameraOn: Turn on camera
 callCameraOff: Turn off camera
 callScreenShareStart: Share screen
 callScreenShareStop: Stop sharing
+callScreenAudioOn: Include system audio
+callScreenAudioOff: Exclude system audio
 callParticipantsTitle: In call
 callSwitchAndAnswer: Switch and answer
 callMuteRingtone: Silence ringtone
@@ -2935,6 +2937,7 @@ settingsCameraDevice: Camera device
 settingsCameraPreview: Preview
 settingsCameraPreviewStop: Stop preview
 settingsScreenSharing: Screen sharing
+settingsScreenAudio: Share system audio
 settingsResolution: Resolution
 settingsFrameRate: Frame rate
 settingsVoiceDevices: Devices

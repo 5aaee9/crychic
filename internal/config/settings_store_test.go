@@ -366,7 +366,7 @@ func TestVideoPreferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := CallPrefs{CameraDevice: "usb", CameraHeight: 360, CameraFPS: 30, ScreenHeight: 0, ScreenFPS: 60}
+	want := CallPrefs{CameraDevice: "usb", CameraHeight: 360, CameraFPS: 30, ScreenHeight: 0, ScreenFPS: 60, ScreenAudio: true}
 	store.Save(func(p *Preferences) { p.Calls = want })
 	store.Flush()
 	if got := reopenPrefs(t, db).Calls; got != want {

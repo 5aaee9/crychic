@@ -238,6 +238,10 @@
       "default": true,
       "type": "boolean"
     },
+    "calls.screen_audio": {
+      "default": false,
+      "type": "boolean"
+    },
     "calls.screen_fps": {
       "default": 30,
       "enum": [
@@ -617,6 +621,9 @@
         "ringtone": {
           "$ref": "#/$defs/calls.ringtone"
         },
+        "screen_audio": {
+          "$ref": "#/$defs/calls.screen_audio"
+        },
         "screen_fps": {
           "$ref": "#/$defs/calls.screen_fps"
         },
@@ -655,6 +662,9 @@
     },
     "calls.ringtone": {
       "$ref": "#/$defs/calls.ringtone"
+    },
+    "calls.screen_audio": {
+      "$ref": "#/$defs/calls.screen_audio"
     },
     "calls.screen_fps": {
       "$ref": "#/$defs/calls.screen_fps"

@@ -11,6 +11,7 @@ import (
 	"github.com/nsgo-dev/nsgo/camera"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/microphone"
+	"github.com/nsgo-dev/nsgo/screencapture"
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
@@ -134,7 +135,15 @@ func (s *settingsState) voicePage(cx *core.Scope) core.Node {
 				s.cameraPreview(cx)),
 			a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsScreenSharing(cx) }, nil,
 				s.videoSetting(cx, "calls.screen_height", locales.SettingsResolution, "p", func(p *config.CallPrefs) *int { return &p.ScreenHeight }),
-				s.videoSetting(cx, "calls.screen_fps", locales.SettingsFrameRate, " FPS", func(p *config.CallPrefs) *int { return &p.ScreenFPS })),
+				s.videoSetting(cx, "calls.screen_fps", locales.SettingsFrameRate, " FPS", func(p *config.CallPrefs) *int { return &p.ScreenFPS }),
+				core.Show{
+					When: func() bool { return screencapture.AudioSupported(cx) },
+					Then: func(cx *core.Scope) core.Node {
+						return a.lockableSwitch(cx, "calls.screen_audio", a.adwSwitchRowFunc(cx, func() string { return locales.SettingsScreenAudio(cx) }, nil,
+							func() bool { return prefs().ScreenAudio }, nil,
+							func(on bool) { update(func(p *config.CallPrefs) { p.ScreenAudio = on }) }), func() string { return locales.SettingsScreenAudio(cx) })
+					},
+				}),
 			a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsTabNotifications(cx) }, nil,
 				a.lockableSwitch(cx, "calls.ringtone", a.adwSwitchRowFunc(cx, func() string { return locales.SettingsVoiceRingtone(cx) }, nil,
 					func() bool { return !prefs().SilentRingtone }, nil,
