@@ -48,6 +48,7 @@ pkgsBuildBuild.stdenvNoCC.mkDerivation (finalAttrs: {
       root = ../../..;
       fileset = lib.fileset.unions [
         ../../../cmd/crychic/nsgo.yaml
+        ../../../assets
         ../../../internal/locales
       ];
     };
