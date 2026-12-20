@@ -1,0 +1,285 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  cat >&2 <<'EOF'
+usage:
+  scripts/release-guard schema <base-ref> [target-ref]
+  scripts/release-guard forks <crychic-ref> <expected-tag>
+  scripts/release-guard preflight [--base <tag>]
+EOF
+  exit 2
+}
+
+count_schema_versions() {
+  local ref=$1
+  local sql_count
+  sql_count=$(git ls-tree -r --name-only "$ref" internal/hicli/database/upgrades/ | grep -c '\.sql$' || true)
+  python3 - "$ref" "$sql_count" <<'PY'
+import re, subprocess, sys
+
+ref = sys.argv[1]
+sql_count = int(sys.argv[2])
+targets = [
+    ('cacheUpgrades', 'internal/cache/cache.go'),
+    ('settingsUpgrades', 'internal/config/settings_db.go'),
+    ('AccountTokenUpgrades', 'internal/hicli/database/account_tokens.go'),
+    ('upgrades.Table', 'internal/hicli/database/upgrades/upgrades.go'),
+]
+
+def strip_go_noise(src: str) -> str:
+    out = []
+    i, n = 0, len(src)
+    while i < n:
+        c = src[i]
+        nxt = src[i+1] if i+1 < n else ''
+        if c == '/' and nxt == '/':
+            while i < n and src[i] != '\n':
+                i += 1
+        elif c == '/' and nxt == '*':
+            i += 2
+            while i + 1 < n and not (src[i] == '*' and src[i+1] == '/'):
+                i += 1
+            i += 2
+        elif c == '`':
+            i += 1
+            while i < n and src[i] != '`':
+                i += 1
+            i += 1
+            out.append('""')
+        elif c == "'":
+            i += 1
+            while i < n:
+                if src[i] == '\\':
+                    i += 2
+                    continue
+                if src[i] == "'":
+                    i += 1
+                    break
+                i += 1
+            out.append("'x'")
+        elif c == '"':
+            i += 1
+            while i < n:
+                if src[i] == '\\':
+                    i += 2
+                    continue
+                if src[i] == '"':
+                    i += 1
+                    break
+                i += 1
+            out.append('""')
+        else:
+            out.append(c)
+            i += 1
+    return ''.join(out)
+
+for label, path in targets:
+    var_name = label.split('.')[-1]
+    raw = subprocess.check_output(['git', 'show', f'{ref}:{path}'], text=True)
+    clean = strip_go_noise(raw)
+    m = re.search(rf'\bvar\s+{re.escape(var_name)}\s*=\s*dbutil\.BuildUpgradeTable\(\)([\s\S]*?)\.\s*Finish\(\)', clean)
+    if not m:
+        print(f'error: could not parse {label} in {ref}:{path}', file=sys.stderr)
+        sys.exit(1)
+    body = m.group(1)
+    steps = len(re.findall(r'\.\s*With(?:Raw)?\(', body))
+    if label == 'upgrades.Table':
+        steps += sql_count
+    print(f'{label}={steps}')
+PY
+}
+
+cmd_schema() {
+  [[ $# -ge 1 && $# -le 2 ]] || usage
+  local base=$1 target=${2:-HEAD}
+  local base_out target_out
+  base_out=$(count_schema_versions "$base")
+  target_out=$(count_schema_versions "$target")
+
+  local failed=0 key bval tval
+  while IFS='=' read -r key bval; do
+    tval=""
+    while IFS='=' read -r tk tv; do
+      if [[ $tk == "$key" ]]; then
+        tval=$tv
+        break
+      fi
+    done <<<"$target_out"
+    printf '%s: %s -> %s\n' "$key" "$bval" "$tval"
+    if (( tval > bval )); then
+      printf 'error: %s increased from %s (%s) to %s (%s)\n' "$key" "$bval" "$base" "$tval" "$target" >&2
+      failed=1
+    fi
+  done <<<"$base_out"
+
+  return "$failed"
+}
+
+cmd_forks() {
+  [[ $# -eq 2 ]] || usage
+  local ref=$1 expected_tag=$2
+  local replaces
+  replaces=$(git show "$ref:go.mod" | python3 -c '
+import sys
+in_block = False
+for raw in sys.stdin:
+    line = raw.strip()
+    if not in_block and line == "replace (":
+        in_block = True
+        continue
+    if in_block and line == ")":
+        in_block = False
+        continue
+    if line.startswith("replace "):
+        body = line[len("replace "):].strip()
+        if "github.com/crychic-dev/" in body:
+            print(body)
+    elif in_block and "github.com/crychic-dev/" in line:
+        print(line)
+')
+
+  if [[ -z $replaces ]]; then
+    echo 'error: no crychic-dev replace entries found in go.mod' >&2
+    exit 1
+  fi
+
+  local failed=0 line mod _ ver repo sha tag_ref remote_out tag_sha
+  while IFS= read -r line; do
+    read -r _ _ mod ver _ <<<"$line"
+    repo=${mod#github.com/crychic-dev/}
+    repo=${repo%%/*}
+    if [[ $ver =~ -([0-9a-f]{12})(\+incompatible)?$ ]]; then
+      sha=${BASH_REMATCH[1]}
+    else
+      printf 'error: %s uses non-pseudo version %s; pin a pseudo-version or update release-guard\n' "$mod" "$ver" >&2
+      failed=1
+      continue
+    fi
+    tag_ref="refs/tags/crychic/$expected_tag"
+    remote_out=$(git ls-remote --tags "https://github.com/crychic-dev/$repo.git" "$tag_ref" "$tag_ref^{}")
+    tag_sha=""
+    local light_sha="" rsha rref
+    while read -r rsha rref; do
+      if [[ $rref == "$tag_ref^{}" ]]; then
+        tag_sha=$rsha
+      elif [[ $rref == "$tag_ref" ]]; then
+        light_sha=$rsha
+      fi
+    done <<<"$remote_out"
+    tag_sha=${tag_sha:-$light_sha}
+    if [[ -z $tag_sha ]]; then
+      printf 'error: missing tag %s in crychic-dev/%s (expected commit %s)\n' "$tag_ref" "$repo" "$sha" >&2
+      failed=1
+    elif [[ $tag_sha != "$sha"* ]]; then
+      printf 'error: %s in crychic-dev/%s points to %s, go.mod pins %s\n' "$tag_ref" "$repo" "${tag_sha:0:12}" "$sha" >&2
+      failed=1
+    else
+      printf 'ok: crychic-dev/%s %s -> %s\n' "$repo" "$tag_ref" "${tag_sha:0:12}"
+    fi
+  done <<<"$replaces"
+
+  return "$failed"
+}
+
+latest_stable_base() {
+  local version=$1
+  local prefix
+  prefix="v${version%.*}."
+  git tag --merged HEAD --list "${prefix}*" --sort=-v:refname | grep -Ev -- '-beta\.' | grep -vxF "v$version" | head -n 1 || true
+}
+
+cmd_preflight() {
+  local base=""
+  while [[ $# -gt 0 ]]; do
+    case $1 in
+      --base)
+        [[ $# -ge 2 ]] || usage
+        base=$2
+        shift 2
+        ;;
+      *) usage ;;
+    esac
+  done
+
+  if [[ -n $(git status --porcelain) ]]; then
+    echo 'error: working tree is not clean' >&2
+    exit 1
+  fi
+
+  local version build channel feed
+  version=$(nix eval --raw .#crychic-unwrapped.version)
+  build=$(nix eval --raw .#crychic-unwrapped.versionInfo.buildNumber)
+  channel=$(nix eval --raw .#crychic-unwrapped.versionInfo.channel)
+  printf 'version=%s build=%s channel=%s\n' "$version" "$build" "${channel:-stable}"
+
+  if [[ $build == 0 ]]; then
+    echo 'error: development build (buildNumber=0) cannot be tagged' >&2
+    exit 1
+  fi
+  if [[ $channel == canary ]]; then
+    echo 'error: canary builds are published by ci.yml on main, not tagged' >&2
+    exit 1
+  fi
+
+  feed=${channel:-release}
+  local feed_url="https://updates.crychic.moe/$feed.yaml"
+  local work status newest
+  work=$(mktemp -d)
+  trap 'rm -rf -- "$work"' EXIT
+  status=$(curl -sS -o "$work/feed.yaml" -w '%{http_code}' -- "$feed_url")
+  case $status in
+    200)
+      newest=$(python3 -c 'import re, sys; vals = re.findall(r"^\s*build:\s*[\"\x27]?([^\"\x27\s]+)", open(sys.argv[1]).read(), re.M); print("\n".join(vals))' "$work/feed.yaml" | sort -V | tail -n 1)
+      if [[ -n $newest ]]; then
+        printf 'feed=%s newest_build=%s\n' "$feed" "$newest"
+        if [[ $newest == "$build" || $(printf '%s\n' "$newest" "$build" | sort -V | tail -n 1) != "$build" ]]; then
+          printf 'error: build %s is not newer than %s in %s\n' "$build" "$newest" "$feed_url" >&2
+          exit 1
+        fi
+      fi
+      ;;
+    404)
+      printf 'feed=%s not published yet (HTTP 404)\n' "$feed"
+      ;;
+    *)
+      printf 'error: fetching %s returned HTTP %s\n' "$feed_url" "$status" >&2
+      exit 1
+      ;;
+  esac
+
+  local tag="v$version"
+  if [[ -z $channel && $version =~ ^[0-9]+\.[0-9]+\.([0-9]+)$ && ${BASH_REMATCH[1]} -gt 0 ]]; then
+    if [[ -z $base ]]; then
+      base=$(latest_stable_base "$version")
+    fi
+    if [[ -n $base ]]; then
+      echo "Checking schema against $base..."
+      cmd_schema "$base" HEAD
+    else
+      echo 'note: no previous stable tag on this minor line; skipping schema check'
+    fi
+  fi
+
+  echo "Checking fork GC tags for $tag..."
+  cmd_forks HEAD "$tag"
+
+  local branch=stable
+  [[ $channel == beta ]] && branch=beta
+  cat <<EOF
+
+Preflight passed. Next commands:
+  git tag -s $tag -m "$tag"
+  git push <remote> $branch $tag
+EOF
+}
+
+[[ $# -ge 1 ]] || usage
+sub=$1
+shift
+case $sub in
+  schema) cmd_schema "$@" ;;
+  forks) cmd_forks "$@" ;;
+  preflight) cmd_preflight "$@" ;;
+  *) usage ;;
+esac
