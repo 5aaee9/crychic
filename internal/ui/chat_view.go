@@ -13,6 +13,9 @@ package ui
 //     upper border (TopAnchor) stays fixed across prepends, appends, edits,
 //     reactions, previews, translations, and resizes; growth above it pushes
 //     content upward, and growth at or below it pushes content downward.
+//     Views stacked under the timeline (composer, typing strip, banners) are
+//     the exception: when they grow or shrink, they push the content up or
+//     let it back down, so what sat above them stays in view.
 //  3. User motion wins: while dragging or coasting in momentum (motion != 0),
 //     never issue programmatic ScrollTo, and defer store splices and async row
 //     expansions (translations, link previews) until motion settles, then flush
@@ -208,7 +211,12 @@ type chatRowSlot struct {
 type chatView struct {
 	host chatHost
 	ref  core.Ref
-	prof *chatTraceMonitor
+	// boxRef is the timeline's box and columnRef the column that stacks it
+	// with the composer, so OnLayout can tell how tall the views under the
+	// timeline are.
+	boxRef    core.Ref
+	columnRef core.Ref
+	prof      *chatTraceMonitor
 
 	mu sync.Mutex
 
@@ -234,6 +242,8 @@ type chatView struct {
 	motionSeq        uint64
 	userMoved        bool
 	viewportReady    bool
+	belowH           core.Points
+	belowKnown       bool
 	pendingRestore   bool
 	lastSeenTailID   id.EventID
 	anchorLoadingGen uint64
@@ -2270,6 +2280,7 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 	var scrollTo *core.Points
 	var scrollToAnim bool
 	var scheduleRetarget bool
+	below, belowOK := v.belowTimelineHeight()
 
 	v.mu.Lock()
 	v.viewportReady = true
@@ -2277,11 +2288,24 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 	keepBottom := v.restored && v.isFollowBottomLocked()
 	gen, roomID, prof, m := v.roomGen, v.roomID, v.prof, v.model
 
+	var belowGrowth core.Points
+	if belowOK {
+		if v.belowKnown {
+			belowGrowth = below - v.belowH
+		}
+		v.belowH, v.belowKnown = below, true
+	}
+
 	var anchorKey string
 	var anchorScreenY core.Points
 	hasAnchor := false
 	if !needRestore && v.model.Len() > 0 {
 		anchorKey, anchorScreenY, hasAnchor = v.captureAnchorLocked(keepBottom)
+		// The composer and the other views under the timeline push the
+		// content up as they grow, and let it back down as they shrink.
+		if hasAnchor && !keepBottom && v.mode == chatModeFreeScroll && !v.isMotionActiveLocked() {
+			anchorScreenY -= belowGrowth
+		}
 	}
 
 	_, sizeChanged := v.layout.SetViewport(b.Size.Width, b.Size.Height)
@@ -2345,6 +2369,20 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 	if loadMoreEnd != nil {
 		loadMoreEnd()
 	}
+}
+
+// belowTimelineHeight reports how tall the views stacked under the timeline
+// (typing strip, banners, composer) are in the column they share with it.
+func (v *chatView) belowTimelineHeight() (core.Points, bool) {
+	col, ok := v.columnRef.Frame()
+	if !ok || col.Size.Height <= 0 {
+		return 0, false
+	}
+	box, ok := v.boxRef.Frame()
+	if !ok {
+		return 0, false
+	}
+	return max(core.Points(0), col.Size.Height-box.Origin.Y-box.Size.Height), true
 }
 
 // OnLanguageChanged drops unmounted row heights after a live locale switch

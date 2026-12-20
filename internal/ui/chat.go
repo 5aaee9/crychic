@@ -255,6 +255,7 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 			// Keep chat timeline and composer mounted while the call stage is
 			// expanded so scroll position and draft text survive stage toggles.
 			core.View{
+				Ref: &a.chatView.columnRef,
 				StyleFunc: func() core.Style {
 					st := core.Style{
 						FlexGrow:  1,
@@ -589,6 +590,7 @@ func (a *App) chatTimeline(
 	showRestoring := roomDelay(cx, func() bool { return !a.chatView.IsRestoredSig() && !a.chatView.IsEmpty() })
 	var timelineH core.Points
 	return core.View{
+		Ref:      &a.chatView.boxRef,
 		OnLayout: func(b core.Bounds) { timelineH = b.Size.Height },
 		OnMouseMove: func(e core.MouseEvent) {
 			if e.PressedButton != core.MouseButtonLeft {
