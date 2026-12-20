@@ -113,3 +113,17 @@ func TestGallerySyncEditAndRedaction(t *testing.T) {
 		t.Fatalf("after redaction: %q, items %+v", redacted.Body, redacted.Gallery)
 	}
 }
+
+func TestEncryptedFileWinsOverStrayURL(t *testing.T) {
+	t.Parallel()
+	msg := (&Service{}).convertEvent(&database.Event{
+		ID: "$img", RoomID: "!r:example.org", Sender: "@alice:example.org",
+		Type: event.EventEncrypted.Type, DecryptedType: event.EventMessage.Type,
+		Decrypted: []byte(`{"msgtype":"m.image","body":"a.jpg",
+			"url":"file:///home/alice/.cache/KDE/neochat/optimized/a.jpg",
+			"file":{"url":"mxc://ex/a","v":"v2"},"info":{"mimetype":"image/jpeg"}}`),
+	})
+	if msg.MediaMXC != "mxc://ex/a" {
+		t.Fatalf("media MXC = %q, want the encrypted file's URL", msg.MediaMXC)
+	}
+}

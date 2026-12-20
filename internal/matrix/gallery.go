@@ -36,7 +36,10 @@ func parseMedia(content gjson.Result) state.MediaItem {
 		ThumbFile: parseEncryptedFile(info.Get("thumbnail_file")),
 		ThumbMIME: info.Get("thumbnail_info.mimetype").Str,
 	}
-	if item.File != nil && item.MXC == "" {
+	// The encrypted file is authoritative; some senders also leave a stray
+	// plaintext url (NeoChat has sent its local file:// cache path).
+	// compat(neochat)
+	if item.File != nil {
 		item.MXC = item.File.URL
 	}
 	if item.ThumbFile != nil {
