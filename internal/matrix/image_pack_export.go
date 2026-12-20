@@ -15,7 +15,9 @@ import (
 	"mime"
 	"os"
 	"slices"
+	"sync"
 
+	"golang.org/x/sync/errgroup"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -25,6 +27,10 @@ const (
 	imagePackManifestPath = "pack.json"
 	imagePackMediaLimit   = 64 << 20
 	imagePackFileLimit    = 1024
+	// imagePackTransferConcurrency bounds how many images of one pack
+	// upload or download at once: enough to hide round trips, few enough
+	// to stay clear of homeserver rate limits.
+	imagePackTransferConcurrency = 4
 )
 
 var (
@@ -183,34 +189,17 @@ func exportImagePackZIPWithProgress(ctx context.Context, raw jsontext.Value, fet
 		_, err = entry.Write(data)
 		return err
 	}
-	var total int64
-	renamed := make(map[string]string, len(sources))
-	if progress != nil {
-		progress(0, int64(len(sources)+1))
+	blobs, mimeTypes, err := fetchImagePackMedia(ctx, sources, fetch, progress)
+	if err != nil {
+		return nil, err
 	}
+	renamed := make(map[string]string, len(sources))
 	for idx, source := range sources {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		image, mimeType, err := fetch(ctx, source.uri, source.file)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", source.uri, err)
-		}
-		total += int64(len(image))
-		if len(image) > maxImageDownloadBytes || total > imagePackMediaLimit {
-			return nil, ErrImagePackTooLarge
-		}
-		if len(image) == 0 {
-			return nil, ErrImagePackInvalid
-		}
 		name := paths[source.uri]
-		finalName := name + imagePackMediaExtension(image, mimeType)
+		finalName := name + imagePackMediaExtension(blobs[idx], mimeTypes[idx])
 		renamed[name] = finalName
-		if err := writeEntry(finalName, image); err != nil {
+		if err := writeEntry(finalName, blobs[idx]); err != nil {
 			return nil, err
-		}
-		if progress != nil {
-			progress(int64(idx+1), int64(len(sources)+1))
 		}
 	}
 	replacePath := func(object map[string]any, key string) {
@@ -242,6 +231,62 @@ func exportImagePackZIPWithProgress(ctx context.Context, raw jsontext.Value, fet
 		return nil, err
 	}
 	return archive.Bytes(), nil
+}
+
+// fetchImagePackMedia downloads sources imagePackTransferConcurrency at a
+// time, so a pack of many small images is not one round trip after
+// another. It returns the images in the order of sources and reports
+// progress as each finishes, out of one more step than there are sources
+// for writing the archive.
+func fetchImagePackMedia(ctx context.Context, sources []imagePackMediaSource, fetch func(context.Context, id.ContentURIString, *event.EncryptedFileInfo) ([]byte, string, error), progress func(int64, int64)) ([][]byte, []string, error) {
+	images := make([][]byte, len(sources))
+	mimeTypes := make([]string, len(sources))
+	steps := int64(len(sources) + 1)
+	if progress != nil {
+		progress(0, steps)
+	}
+	var (
+		mu    sync.Mutex
+		total int64
+		done  int64
+	)
+	group, groupCtx := errgroup.WithContext(ctx)
+	group.SetLimit(imagePackTransferConcurrency)
+	for idx, source := range sources {
+		group.Go(func() error {
+			if err := groupCtx.Err(); err != nil {
+				return err
+			}
+			image, mimeType, err := fetch(groupCtx, source.uri, source.file)
+			if err != nil {
+				return fmt.Errorf("%s: %w", source.uri, err)
+			}
+			if len(image) > maxImageDownloadBytes {
+				return ErrImagePackTooLarge
+			}
+			if len(image) == 0 {
+				return ErrImagePackInvalid
+			}
+			mu.Lock()
+			defer mu.Unlock()
+			if total += int64(len(image)); total > imagePackMediaLimit {
+				return ErrImagePackTooLarge
+			}
+			images[idx], mimeTypes[idx] = image, mimeType
+			done++
+			if progress != nil {
+				progress(done, steps)
+			}
+			return nil
+		})
+	}
+	if err := group.Wait(); err != nil {
+		return nil, nil, err
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+	return images, mimeTypes, nil
 }
 
 func imagePackMediaExtension(data []byte, contentType string) string {

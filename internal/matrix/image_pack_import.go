@@ -17,7 +17,9 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 
+	"golang.org/x/sync/errgroup"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 
@@ -210,22 +212,50 @@ func (s *Service) uploadImagePack(ctx context.Context, staged *ImagePackImport, 
 	if report != nil {
 		report(ImagePackUploadProgress{Total: total})
 	}
-	uploaded := make(map[string]string, len(staged.media))
-	for _, name := range slices.Sorted(maps.Keys(staged.media)) {
-		media := staged.media[name]
-		var progress func(int64, int64)
+	// Upload imagePackTransferConcurrency images at a time, so a pack of
+	// many small images is not one round trip after another; sent sums
+	// each image's own progress.
+	names := slices.Sorted(maps.Keys(staged.media))
+	var mu sync.Mutex
+	perImage := make([]int64, len(names))
+	setSent := func(idx int, n int64) {
+		mu.Lock()
+		defer mu.Unlock()
+		sent += n - perImage[idx]
+		perImage[idx] = n
 		if report != nil {
-			progress = func(n, _ int64) { report(ImagePackUploadProgress{Sent: sent + n, Total: total}) }
+			report(ImagePackUploadProgress{Sent: sent, Total: total})
 		}
-		uri, _, err := s.media.uploadBytesWithProgress(ctx, media.data, media.mime, false, progress)
-		if err != nil {
-			return nil, err
-		}
-		if !validPackMXC(uri) {
-			return nil, ErrImagePackInvalid
-		}
-		uploaded[name] = string(uri)
-		sent += int64(len(media.data))
+	}
+	uploaded := make(map[string]string, len(names))
+	group, groupCtx := errgroup.WithContext(ctx)
+	group.SetLimit(imagePackTransferConcurrency)
+	for idx, name := range names {
+		media := staged.media[name]
+		group.Go(func() error {
+			if err := groupCtx.Err(); err != nil {
+				return err
+			}
+			var progress func(int64, int64)
+			if report != nil {
+				progress = func(n, _ int64) { setSent(idx, n) }
+			}
+			uri, _, err := s.media.uploadBytesWithProgress(groupCtx, media.data, media.mime, false, progress)
+			if err != nil {
+				return err
+			}
+			if !validPackMXC(uri) {
+				return ErrImagePackInvalid
+			}
+			setSent(idx, int64(len(media.data)))
+			mu.Lock()
+			uploaded[name] = string(uri)
+			mu.Unlock()
+			return nil
+		})
+	}
+	if err := group.Wait(); err != nil {
+		return nil, err
 	}
 	return staged.publishContent(uploaded)
 }

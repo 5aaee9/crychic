@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"crychic/internal/hicli/database"
@@ -82,6 +83,7 @@ func TestImagePackImportPublishesAfterUpload(t *testing.T) {
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			path := writePackTestZIP(t, importManifest, map[string]string{"media/a.gif": "GIF89aA", "media/b.gif": "GIF89aB"})
+			var mu sync.Mutex
 			var uploads, puts int
 			var written []byte
 			var writtenPath string
@@ -96,24 +98,35 @@ func TestImagePackImportPublishesAfterUpload(t *testing.T) {
 					w.WriteHeader(http.StatusNotFound)
 					io.WriteString(w, `{"errcode":"M_NOT_FOUND"}`)
 				case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/upload"):
-					uploads++
+					// Images upload side by side, so each answers by its
+					// content, not by its turn.
 					data, err := io.ReadAll(r.Body)
-					if err != nil || r.Header.Get("Content-Type") != "image/gif" || string(data) != []string{"", "GIF89aA", "GIF89aB"}[uploads] {
-						t.Errorf("upload %d: %q %v", uploads, data, err)
+					mu.Lock()
+					uploads++
+					mu.Unlock()
+					if err != nil && test.mode == "failure" {
+						// The failed upload cancelled this one mid-body.
+						return
 					}
-					if test.mode == "failure" && uploads == 2 {
+					if err != nil || r.Header.Get("Content-Type") != "image/gif" || (string(data) != "GIF89aA" && string(data) != "GIF89aB") {
+						t.Errorf("upload: %q %v", data, err)
+					}
+					if test.mode == "failure" && string(data) == "GIF89aB" {
 						w.WriteHeader(http.StatusForbidden)
 						io.WriteString(w, `{"errcode":"M_FORBIDDEN"}`)
 						return
 					}
-					fmt.Fprintf(w, `{"content_uri":"mxc://example.org/import%d"}`, uploads)
+					fmt.Fprintf(w, `{"content_uri":"mxc://example.org/import-%s"}`, strings.TrimPrefix(string(data), "GIF89a"))
 				case r.Method == http.MethodPut && strings.Contains(r.URL.Path, "/state/m.room.image_pack"):
+					mu.Lock()
 					puts++
+					done := uploads
+					mu.Unlock()
 					writtenPath = r.URL.Path
 					var err error
 					written, err = io.ReadAll(r.Body)
-					if err != nil || uploads != 2 {
-						t.Errorf("state published before media: %d, %v", uploads, err)
+					if err != nil || done != 2 {
+						t.Errorf("state published before media: %d, %v", done, err)
 					}
 
 					io.WriteString(w, `{"event_id":"$published"}`)
@@ -132,7 +145,12 @@ func TestImagePackImportPublishesAfterUpload(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if uploads != 0 || puts != 0 {
+			counts := func() (int, int) {
+				mu.Lock()
+				defer mu.Unlock()
+				return uploads, puts
+			}
+			if sent, published := counts(); sent != 0 || published != 0 {
 				t.Fatal("preview made a write")
 			}
 			preview := plan.Preview()
@@ -145,13 +163,14 @@ func TestImagePackImportPublishesAfterUpload(t *testing.T) {
 			var progress []ImagePackUploadProgress
 			result, err := svc.ImportImagePackWithProgress(t.Context(), plan, func(next ImagePackUploadProgress) { progress = append(progress, next) })
 			if test.mode == "failure" {
-				if !errors.Is(err, mautrix.MForbidden) || puts != 0 {
-					t.Fatalf("failed upload: %v (%d puts)", err, puts)
+				if _, published := counts(); !errors.Is(err, mautrix.MForbidden) || published != 0 {
+					t.Fatalf("failed upload: %v (%d puts)", err, published)
 				}
 				return
 			}
-			if err != nil || puts != 1 || result.EventID != "$published" || (result.StateKey == "") != test.replace {
-				t.Fatalf("write result %+v %v (%d puts)", result, err, puts)
+			_, published := counts()
+			if err != nil || published != 1 || result.EventID != "$published" || (result.StateKey == "") != test.replace {
+				t.Fatalf("write result %+v %v (%d puts)", result, err, published)
 			}
 			if len(progress) < 3 || !progress[len(progress)-1].Publishing || !slices.Contains(progress, ImagePackUploadProgress{Sent: 14, Total: 14}) {
 				t.Fatalf("upload progress: %+v", progress)
@@ -166,7 +185,7 @@ func TestImagePackImportPublishesAfterUpload(t *testing.T) {
 			images := doc["images"].(map[string]any)
 			wave := images["wave"].(map[string]any)
 			info := wave["info"].(map[string]any)
-			if len(images) != 2 || doc["$schema"] != nil || wave["url"] != "mxc://example.org/import2" || info["thumbnail_url"] != "mxc://example.org/import1" || string(wave["x-meta"].(map[string]any)["precise"].(jsontext.Value)) != "9007199254740993" {
+			if len(images) != 2 || doc["$schema"] != nil || wave["url"] != "mxc://example.org/import-B" || info["thumbnail_url"] != "mxc://example.org/import-A" || string(wave["x-meta"].(map[string]any)["precise"].(jsontext.Value)) != "9007199254740993" {
 				t.Fatalf("written state: %s", written)
 			}
 			if err := svc.client.DB.Room.Exec(t.Context(), "INSERT INTO room (room_id) VALUES ($1)", packImportRoom); err != nil {
@@ -250,5 +269,79 @@ func TestImagePackImportRejectsInvalidZIP(t *testing.T) {
 				t.Fatalf("expected %v, got %v", tc.err, err)
 			}
 		})
+	}
+}
+
+func TestImagePackImportUploadsConcurrently(t *testing.T) {
+	t.Parallel()
+	const count = 3 * imagePackTransferConcurrency
+	files := make(map[string]string, count)
+	var manifest strings.Builder
+	manifest.WriteString(`{"images":{`)
+	for i := range count {
+		if i > 0 {
+			manifest.WriteString(",")
+		}
+		fmt.Fprintf(&manifest, `"s%02d":{"url":"media/%02d.gif"}`, i, i)
+		files[fmt.Sprintf("media/%02d.gif", i)] = fmt.Sprintf("GIF89a%02d", i)
+	}
+	manifest.WriteString(`}}`)
+	path := writePackTestZIP(t, manifest.String(), files)
+	gate := newTransferGate()
+	var written []byte
+	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/upload"):
+			data, err := io.ReadAll(r.Body)
+			if err != nil {
+				t.Error(err)
+			}
+			gate.enter(t)
+			defer gate.leave()
+			fmt.Fprintf(w, `{"content_uri":"mxc://example.org/up%s"}`, strings.TrimPrefix(string(data), "GIF89a"))
+		case r.Method == http.MethodPut && strings.Contains(r.URL.Path, "/state/m.room.image_pack"):
+			written, _ = io.ReadAll(r.Body)
+			io.WriteString(w, `{"event_id":"$published"}`)
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	allowImagePackImport(t, svc)
+	plan, err := svc.PrepareImagePackImport(t.Context(), path, ImagePackImportTarget{RoomID: packImportRoom})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	var last ImagePackUploadProgress
+	if _, err := svc.ImportImagePackWithProgress(t.Context(), plan, func(p ImagePackUploadProgress) {
+		mu.Lock()
+		defer mu.Unlock()
+		if !p.Publishing && p.Sent < last.Sent {
+			t.Errorf("progress went back from %d to %d", last.Sent, p.Sent)
+		}
+		if !p.Publishing {
+			last = p
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if peak := gate.peak(); peak != imagePackTransferConcurrency {
+		t.Fatalf("at most %d images uploaded at once, want %d", peak, imagePackTransferConcurrency)
+	}
+	if last.Total != int64(8*count) || last.Sent != last.Total {
+		t.Fatalf("final progress %+v", last)
+	}
+	doc, err := decodeImagePackDocument(written)
+	if err != nil {
+		t.Fatal(err)
+	}
+	images := doc["images"].(map[string]any)
+	for i := range count {
+		uri := fmt.Sprintf("mxc://example.org/up%02d", i)
+		if got := images[fmt.Sprintf("s%02d", i)].(map[string]any)["url"]; got != uri {
+			t.Fatalf("s%02d published as %v, want %s", i, got, uri)
+		}
 	}
 }
