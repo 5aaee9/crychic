@@ -21,6 +21,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
         shared = "network;ipc;";
         sockets = "wayland;fallback-x11;pulseaudio;";
         devices = "dri;";
+        filesystems = "xdg-run/pipewire-0;";
       };
     };
   };
