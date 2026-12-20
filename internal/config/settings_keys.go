@@ -46,6 +46,7 @@ func deviceSettingList() []Setting {
 			ch("red", AccentRed), ch("peach", AccentPeach), ch("yellow", AccentYellow),
 			ch("green", AccentGreen), ch("teal", AccentTeal)),
 		stringKey("appearance.language", func(p *devPrefs) *string { return &p.Language }, checkTrimmed),
+		rangeKey("appearance.interface_scale", func(p *devPrefs) *int { return &p.InterfaceScale }, MinInterfaceScale, MaxInterfaceScale, InterfaceScaleStep),
 		stringKey("fonts.interface", func(p *devPrefs) *string { return &p.FontFamily }, checkFontFamily),
 		stringKey("fonts.chat", func(p *devPrefs) *string { return &p.ChatFontFamily }, checkFontFamily),
 		stringKey("fonts.monospace", func(p *devPrefs) *string { return &p.MonoFontFamily }, checkFontFamily),

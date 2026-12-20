@@ -20,7 +20,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 	composerInputRef := new(core.Ref)
 	composerFocused := core.NewSignal(cx, false)
 	composing := core.NewSignal(cx, false)
-	composerHeight := core.NewSignal(cx, composerMinH)
+	composerHeight := core.NewSignal(cx, uiPt(composerMinH))
 
 	// Reuse the last line count until the input reports wrapping at the new scale.
 	var contentAtBase core.Points
@@ -148,7 +148,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 	return core.View{
 		TestID: "chat-composer",
 		StyleFunc: func() core.Style {
-			bottom := core.Points(16)
+			bottom := uiPt(core.Points(16))
 			if isMobilePlatform(cx) {
 				bottom = 0
 			}
@@ -156,11 +156,11 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 				// The root already keeps the bottom safe area clear, and the keyboard
 				// inset covers that same system bar, so subtract it here and keep a
 				// 8pt gap above the keyboard.
-				bottom = core.Points(8) - cx.Env().SafeArea().Bottom
+				bottom = uiPt(core.Points(8)) - cx.Env().SafeArea().Bottom
 			}
 			return core.Style{
 				FlexShrink: core.NoShrink,
-				Padding:    core.Edges{Left: 18, Top: 6, Right: 18, Bottom: bottom},
+				Padding:    core.Edges{Left: uiPt(18), Top: uiPt(6), Right: uiPt(18), Bottom: bottom},
 				PaddingEnv: core.EnvEdges{Bottom: core.EnvKeyboard},
 			}
 		},
@@ -178,7 +178,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 						Background:   p.Card,
 						BorderWidth:  1,
 						BorderColor:  bc,
-						CornerRadius: 14,
+						CornerRadius: uiPt(14),
 						Overflow:     core.Hidden,
 					}
 				},
@@ -192,9 +192,9 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 								StyleFunc: func() core.Style {
 									p := a.roles()
 									return core.Style{
-										MinHeight:      core.Pt(144),
-										Padding:        edgesXY(20, 24),
-										Gap:            8,
+										MinHeight:      core.Pt(uiPt(144)),
+										Padding:        edgesXY(uiPt(20), uiPt(24)),
+										Gap:            uiPt(8),
 										Background:     p.Sidebar,
 										Borders:        core.Edges{Bottom: 1},
 										BorderColor:    p.Hairline,
@@ -206,14 +206,14 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 									core.Icon{
 										SVG: lucide.Upload(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 26, Color: a.roles().TextSecondary}
+											return core.Style{FontSize: uiPt(26), Color: a.roles().TextSecondary}
 										},
 									},
 									core.Text{
 										ContentFunc: func() string { return locales.ChatDropTitle(cx) },
 										StyleFunc: func() core.Style {
 											return core.Style{
-												FontSize:   15,
+												FontSize:   uiPt(15),
 												FontWeight: core.FontWeightSemibold,
 												Color:      a.roles().Text,
 											}
@@ -223,7 +223,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 										ContentFunc: func() string { return locales.ChatDropDesc(cx) },
 										StyleFunc: func() core.Style {
 											return core.Style{
-												FontSize: 12.5,
+												FontSize: uiPt(12.5),
 												Color:    a.roles().TextMuted,
 											}
 										},
@@ -245,7 +245,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 										Direction:      core.Row,
 										AlignItems:     core.AlignCenter,
 										JustifyContent: core.JustifySpaceBetween,
-										Padding:        edgesXY(12, 7),
+										Padding:        edgesXY(uiPt(12), uiPt(7)),
 										Background:     p.Sidebar,
 										Borders:        core.Edges{Bottom: 1},
 										BorderColor:    p.Hairline,
@@ -256,7 +256,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 										Style: core.Style{
 											Direction:  core.Row,
 											AlignItems: core.AlignCenter,
-											Gap:        6,
+											Gap:        uiPt(6),
 											FlexGrow:   1,
 											MinWidth:   core.Pt(0),
 										},
@@ -266,7 +266,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 												StyleFunc: func() core.Style {
 													return core.Style{
 														FlexShrink: core.NoShrink,
-														FontSize:   12.5,
+														FontSize:   uiPt(12.5),
 														Color:      a.roles().TextMuted,
 													}
 												},
@@ -326,8 +326,8 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 													StyleFunc: func() core.Style {
 														return core.Style{
 															Width:        core.Pct(100),
-															Padding:      edgesXY(6, 2),
-															CornerRadius: 6,
+															Padding:      edgesXY(uiPt(6), uiPt(2)),
+															CornerRadius: uiPt(6),
 															Cursor:       core.CursorPointer,
 															Hover:        &core.Style{Background: a.roles().Hover},
 														}
@@ -349,7 +349,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 																return core.Style{
 																	FlexGrow: 1,
 																	MinWidth: core.Pt(0),
-																	FontSize: 12.5,
+																	FontSize: uiPt(12.5),
 																	Color:    a.roles().TextMuted,
 																}
 															},
@@ -369,9 +369,9 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 										OnPress:   func(core.PressEvent) { cs.replyTo.Set(nil) },
 										StyleFunc: func() core.Style {
 											return core.Style{
-												Width:          core.Pt(24),
-												Height:         core.Pt(24),
-												CornerRadius:   999,
+												Width:          core.Pt(uiPt(24)),
+												Height:         core.Pt(uiPt(24)),
+												CornerRadius:   uiPt(999),
 												AlignItems:     core.AlignCenter,
 												JustifyContent: core.JustifyCenter,
 												Cursor:         core.CursorPointer,
@@ -382,7 +382,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 											core.Icon{
 												SVG: lucide.X(),
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 13, Color: a.roles().TextMuted}
+													return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
 												},
 											},
 										},
@@ -403,7 +403,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 										Direction:      core.Row,
 										AlignItems:     core.AlignCenter,
 										JustifyContent: core.JustifySpaceBetween,
-										Padding:        edgesXY(12, 7),
+										Padding:        edgesXY(uiPt(12), uiPt(7)),
 										Background:     p.Sidebar,
 										Borders:        core.Edges{Bottom: 1},
 										BorderColor:    p.Hairline,
@@ -424,9 +424,9 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 												MinWidth:     core.Pt(0),
 												Direction:    core.Row,
 												AlignItems:   core.AlignCenter,
-												Gap:          6,
-												Padding:      edgesXY(6, 2),
-												CornerRadius: 6,
+												Gap:          uiPt(6),
+												Padding:      edgesXY(uiPt(6), uiPt(2)),
+												CornerRadius: uiPt(6),
 												Cursor:       core.CursorPointer,
 												Hover:        &core.Style{Background: a.roles().Hover},
 											}
@@ -435,7 +435,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 											core.Icon{
 												SVG: lucide.Pencil(),
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 13, Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
+													return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
 												},
 											},
 											core.Text{
@@ -457,7 +457,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 												StyleFunc: func() core.Style {
 													return core.Style{
 														FlexGrow: 1,
-														FontSize: 12.5,
+														FontSize: uiPt(12.5),
 														Color:    a.roles().TextMuted,
 													}
 												},
@@ -476,9 +476,9 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 										},
 										StyleFunc: func() core.Style {
 											return core.Style{
-												Width:          core.Pt(24),
-												Height:         core.Pt(24),
-												CornerRadius:   999,
+												Width:          core.Pt(uiPt(24)),
+												Height:         core.Pt(uiPt(24)),
+												CornerRadius:   uiPt(999),
 												AlignItems:     core.AlignCenter,
 												JustifyContent: core.JustifyCenter,
 												Cursor:         core.CursorPointer,
@@ -489,7 +489,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 											core.Icon{
 												SVG: lucide.X(),
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 13, Color: a.roles().TextMuted}
+													return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
 												},
 											},
 										},
@@ -510,8 +510,8 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 									return core.Style{
 										Direction:   core.Row,
 										AlignItems:  core.AlignCenter,
-										Gap:         8,
-										Padding:     edgesXY(12, 7),
+										Gap:         uiPt(8),
+										Padding:     edgesXY(uiPt(12), uiPt(7)),
 										Background:  p.Sidebar,
 										Borders:     core.Edges{Bottom: 1},
 										BorderColor: p.Hairline,
@@ -521,7 +521,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 									core.Icon{
 										SVG: lucide.CircleAlert(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13, Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
+											return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
 										},
 									},
 									core.Text{
@@ -535,7 +535,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 											return core.Style{
 												FlexGrow: 1,
 												MinWidth: core.Pt(0),
-												FontSize: 12.5,
+												FontSize: uiPt(12.5),
 												Color:    a.roles().Text,
 											}
 										},
@@ -546,10 +546,10 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 										OnPress:   func(core.PressEvent) { cs.commandWarning.Set(nil) },
 										StyleFunc: func() core.Style {
 											return core.Style{
-												Width:          core.Pt(24),
-												Height:         core.Pt(24),
+												Width:          core.Pt(uiPt(24)),
+												Height:         core.Pt(uiPt(24)),
 												FlexShrink:     core.NoShrink,
-												CornerRadius:   999,
+												CornerRadius:   uiPt(999),
 												AlignItems:     core.AlignCenter,
 												JustifyContent: core.JustifyCenter,
 												Cursor:         core.CursorPointer,
@@ -560,7 +560,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 											core.Icon{
 												SVG: lucide.X(),
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 13, Color: a.roles().TextMuted}
+													return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
 												},
 											},
 										},
@@ -592,8 +592,8 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 								Style: core.Style{
 									Direction:  core.Row,
 									AlignItems: core.AlignEnd,
-									Padding:    edgesXY(8, 6),
-									Gap:        4,
+									Padding:    edgesXY(uiPt(8), uiPt(6)),
+									Gap:        uiPt(4),
 								},
 								Children: []core.Node{
 									// Add menu (.flat circular) for uploading files or creating a poll.
@@ -602,10 +602,10 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 										StyleFunc: func() core.Style {
 											p := a.roles()
 											return core.Style{
-												Width:          core.Pt(32),
-												Height:         core.Pt(32),
+												Width:          core.Pt(uiPt(32)),
+												Height:         core.Pt(uiPt(32)),
 												FlexShrink:     core.NoShrink,
-												CornerRadius:   999,
+												CornerRadius:   uiPt(999),
 												AlignItems:     core.AlignCenter,
 												JustifyContent: core.JustifyCenter,
 												Cursor:         core.CursorPointer,
@@ -616,7 +616,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 											core.Icon{
 												SVG: lucide.Plus(),
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 16, Color: a.roles().TextSecondary}
+													return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary}
 												},
 											},
 										},
@@ -684,7 +684,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 													FlexShrink:        core.Shrink(1),
 													MinWidth:          core.Pt(0),
 													Height:            core.Pt(h),
-													Padding:           core.Edges{Left: 4, Top: 6, Right: 4, Bottom: 6},
+													Padding:           core.Edges{Left: uiPt(4), Top: uiPt(6), Right: uiPt(4), Bottom: uiPt(6)},
 													FontFamily:        a.effectiveChatFontFamily(),
 													FontSize:          fontSize,
 													LineHeight:        lineH,
@@ -725,10 +725,10 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 														p := a.roles()
 														active := canSend()
 														st := core.Style{
-															Width:          core.Pt(32),
-															Height:         core.Pt(32),
+															Width:          core.Pt(uiPt(32)),
+															Height:         core.Pt(uiPt(32)),
 															FlexShrink:     core.NoShrink,
-															CornerRadius:   999,
+															CornerRadius:   uiPt(999),
 															Background:     core.Transparent,
 															AlignItems:     core.AlignCenter,
 															JustifyContent: core.JustifyCenter,
@@ -744,7 +744,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 														core.Show{
 															When: func() bool { return a.galleryMode(a.composerTargetOf(cs)) == gallerySending },
 															Then: func(*core.Scope) core.Node {
-																return nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return a.roles().TextSecondary }}
+																return nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().TextSecondary }}
 															},
 															Else: func(*core.Scope) core.Node {
 																return core.Icon{
@@ -760,7 +760,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 																		if canSend() {
 																			color = p.OnAccent
 																		}
-																		return core.Style{FontSize: 15, Color: color}
+																		return core.Style{FontSize: uiPt(15), Color: color}
 																	},
 																}
 															},

@@ -183,8 +183,8 @@ func (a *App) setupBackdrop() core.Node {
 						return backdropSVGs(a.roles())[idx]
 					},
 					Style: core.Style{
-						Width:  core.Pt(s.size),
-						Height: core.Pt(s.size),
+						Width:  core.Pt(uiPt(s.size)),
+						Height: core.Pt(uiPt(s.size)),
 					},
 				},
 			},

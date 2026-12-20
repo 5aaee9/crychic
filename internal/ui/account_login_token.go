@@ -154,10 +154,10 @@ func (a *App) loginTokenDialog(cx *core.Scope) core.Node {
 			return ""
 		}
 		return core.View{
-			Style: core.Style{AlignItems: core.AlignCenter, Gap: 8, Padding: core.Edges{Top: 4, Bottom: 4}},
+			Style: core.Style{AlignItems: core.AlignCenter, Gap: uiPt(8), Padding: core.Edges{Top: uiPt(4), Bottom: uiPt(4)}},
 			Children: []core.Node{
 				core.View{
-					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
+					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6)},
 					Children: []core.Node{
 						withTestID(core.Text{
 							ContentFunc: code,
@@ -167,7 +167,7 @@ func (a *App) loginTokenDialog(cx *core.Scope) core.Node {
 								if expired() {
 									color = a.roles().TextMuted
 								}
-								return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: 18, FontWeight: core.FontWeightBold, Color: color, TextAlign: core.TextAlignCenter}
+								return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: uiPt(18), FontWeight: core.FontWeightBold, Color: color, TextAlign: core.TextAlignCenter}
 							},
 						}, "login-token-code"),
 						core.Show{
@@ -194,7 +194,7 @@ func (a *App) loginTokenDialog(cx *core.Scope) core.Node {
 						return locales.LoginTokenExpiresIn(cx, loginTokenCountdown(tok.Remaining(now)))
 					},
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 12.5, Color: a.roles().TextMuted}
+						return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted}
 					},
 				}, "login-token-expiry"),
 			},
@@ -209,15 +209,15 @@ func (a *App) loginTokenDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.LoginTokenAction(cx) },
-		Width:     400,
+		Width:     uiPt(400),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.All(16), Gap: 10},
+				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string { return locales.LoginTokenDesc(cx) },
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.roles().TextSecondary}
+							return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary}
 						},
 					},
 					core.Show{When: showing, Then: codeView},

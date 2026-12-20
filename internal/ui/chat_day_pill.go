@@ -137,7 +137,7 @@ func (v *chatView) dayUnderPillLocked(loc *time.Location) time.Time {
 	if v.model == nil {
 		return time.Time{}
 	}
-	idx := v.layout.IndexAtY(v.scrollY + chatDayPillTop + chatDayPillHeight)
+	idx := v.layout.IndexAtY(v.scrollY + uiPt(chatDayPillTop) + uiPt(chatDayPillHeight))
 	if idx < 0 {
 		return time.Time{}
 	}
@@ -198,7 +198,7 @@ func (a *App) chatDayPillView(cx *core.Scope) core.Node {
 			Position:      core.Absolute,
 			Left:          core.Pt(0),
 			Right:         core.Pt(0),
-			Top:           core.Pt(chatDayPillTop),
+			Top:           core.Pt(uiPt(chatDayPillTop)),
 			ZIndex:        10,
 			AlignItems:    core.AlignCenter,
 			PointerEvents: core.PointerEventsBoxNone,
@@ -218,7 +218,7 @@ func (a *App) chatDayPillView(cx *core.Scope) core.Node {
 					}
 					if hidden() {
 						s.Opacity = core.Alpha(0)
-						s.Transform = core.Transform{TranslateY: -4}
+						s.Transform = core.Transform{TranslateY: uiPt(-4)}
 						s.PointerEvents = core.PointerEventsNone
 					}
 					return s
@@ -236,8 +236,8 @@ func (a *App) chatDayPillView(cx *core.Scope) core.Node {
 						},
 						Placement:      core.PlaceBottom,
 						Align:          core.AlignCenter,
-						Offset:         8,
-						Margin:         8,
+						Offset:         uiPt(8),
+						Margin:         uiPt(8),
 						LabelFunc:      dayText,
 						TestID:         "chat-day-pill",
 						Tooltip:        a.tooltipFunc(func() string { return locales.ChatJumpToDate(cx) }),
@@ -251,16 +251,16 @@ func (a *App) chatDayPillView(cx *core.Scope) core.Node {
 								bg = p.FillStrong
 							}
 							return core.Style{
-								Height:         core.Pt(chatDayPillHeight),
-								Padding:        edgesXY(12, 0),
-								CornerRadius:   999,
+								Height:         core.Pt(uiPt(chatDayPillHeight)),
+								Padding:        edgesXY(uiPt(12), 0),
+								CornerRadius:   uiPt(999),
 								Background:     bg,
 								BorderWidth:    1,
 								BorderColor:    p.Border,
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
 								Cursor:         core.CursorPointer,
-								Shadows:        []core.BoxShadow{{Offset: core.Point{Y: 4}, Blur: 14, Color: p.Shadow}},
+								Shadows:        []core.BoxShadow{{Offset: core.Point{Y: uiPt(4)}, Blur: uiPt(14), Color: p.Shadow}},
 								Hover:          &core.Style{Background: p.Fill},
 								Active:         &core.Style{Background: p.FillStrong},
 							}
@@ -269,7 +269,7 @@ func (a *App) chatDayPillView(cx *core.Scope) core.Node {
 							ContentFunc: dayText,
 							MaxLines:    1,
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 12.5, FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
+								return core.Style{FontSize: uiPt(12.5), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 							},
 						},
 						Children: []core.Node{picker.content("chat-day-pill")},

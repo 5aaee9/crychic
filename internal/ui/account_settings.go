@@ -745,16 +745,16 @@ func (s *settingsState) settledSliderRow(cx *core.Scope, cfg settledSliderRowCon
 		return core.Alpha(1)
 	}
 	return a.settingsAnchor(cx, cfg.title, core.View{
-		Style: core.Style{Padding: edgesXY(14, 8)},
+		Style: core.Style{Padding: edgesXY(uiPt(14), uiPt(8))},
 		Children: []core.Node{
-			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
+			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6)}, Children: []core.Node{
 				core.Text{ContentFunc: cfg.title, StyleFunc: func() core.Style {
-					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.roles().Text, Opacity: dim()}
+					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: a.roles().Text, Opacity: dim()}
 				}},
 				core.Text{
 					ContentFunc: func() string { return s.formatCacheLimit(shown.Get()) },
 					StyleFunc: func() core.Style {
-						return core.Style{TextAlign: core.TextAlignRight, FontSize: 13.5, FontVariant: core.FontTabularNums, Color: a.roles().TextSecondary, Opacity: dim()}
+						return core.Style{TextAlign: core.TextAlignRight, FontSize: uiPt(13.5), FontVariant: core.FontTabularNums, Color: a.roles().TextSecondary, Opacity: dim()}
 					},
 				},
 			}},
@@ -901,10 +901,10 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 				return core.Style{
 					Direction:    core.Row,
 					AlignItems:   core.AlignCenter,
-					Gap:          10,
-					Height:       core.Pt(36),
-					Padding:      edgesXY(10, 0),
-					CornerRadius: 8,
+					Gap:          uiPt(10),
+					Height:       core.Pt(uiPt(36)),
+					Padding:      edgesXY(uiPt(10), 0),
+					CornerRadius: uiPt(8),
 					Background:   bg,
 					Hover:        hover,
 				}
@@ -918,7 +918,7 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 						if !compact && s.activeSection() == item.key {
 							c = p.Text
 						}
-						return core.Style{FontSize: 16, Color: c, FlexShrink: core.NoShrink}
+						return core.Style{FontSize: uiPt(16), Color: c, FlexShrink: core.NoShrink}
 					},
 				},
 				core.Text{
@@ -937,7 +937,7 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 							FlexShrink: core.Shrink(1),
 							FlexBasis:  core.Pt(0),
 							MinWidth:   core.Pt(0),
-							FontSize:   13.5,
+							FontSize:   uiPt(13.5),
 							FontWeight: w,
 							Color:      c,
 						}
@@ -949,7 +949,7 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 						return core.Icon{
 							SVG: lucide.ChevronRight(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 15, Color: s.app.roles().TextSubtle, FlexShrink: core.NoShrink}
+								return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSubtle, FlexShrink: core.NoShrink}
 							},
 						}
 					},
@@ -965,16 +965,16 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 
 	var w core.Length
 	if !compact {
-		w = core.Pt(208)
+		w = core.Pt(uiPt(208))
 	} else {
 		w = core.Pct(100)
 	}
 
-	topPad := core.Points(12)
-	rightPad := core.Points(10)
+	topPad := uiPt(core.Points(12))
+	rightPad := uiPt(core.Points(10))
 	if compact {
-		topPad = 14
-		rightPad = 14
+		topPad = uiPt(14)
+		rightPad = uiPt(14)
 	}
 
 	return core.View{
@@ -985,13 +985,13 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 				FlexShrink: core.NoShrink,
 				Direction:  core.Column,
 				Background: p.Sidebar,
-				Padding:    core.Edges{Left: 10, Top: topPad, Right: rightPad, Bottom: 12},
-				Gap:        10,
+				Padding:    core.Edges{Left: uiPt(10), Top: topPad, Right: rightPad, Bottom: uiPt(12)},
+				Gap:        uiPt(10),
 			}
 			if compact {
 				st.FlexGrow = 1
 				st.FlexShrink = core.Shrink(1)
-				st.Padding.Left = 14
+				st.Padding.Left = uiPt(14)
 			} else {
 				st.Borders = core.Edges{Right: 1}
 				st.BorderColor = p.Hairline
@@ -1004,16 +1004,16 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 				OnPress: func(core.PressEvent) { s.selectSection("profile") },
 				StyleFunc: func() core.Style {
 					p := s.app.roles()
-					padRight := core.Points(8)
+					padRight := uiPt(core.Points(8))
 					if compact {
-						padRight = 44 // clear floating close button in single-column mode
+						padRight = uiPt(44) // clear floating close button in single-column mode
 					}
 					st := core.Style{
 						Direction:    core.Row,
 						AlignItems:   core.AlignCenter,
-						Gap:          10,
-						Padding:      core.Edges{Left: 8, Top: 6, Right: padRight, Bottom: 6},
-						CornerRadius: 10,
+						Gap:          uiPt(10),
+						Padding:      core.Edges{Left: uiPt(8), Top: uiPt(6), Right: padRight, Bottom: uiPt(6)},
+						CornerRadius: uiPt(10),
 					}
 					if !compact && s.activeSection() == "profile" {
 						st.Background = p.Active
@@ -1028,10 +1028,10 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 						func() id.ContentURIString { return s.accountSnapshot().AvatarMXC },
 						func() string { return state.AbbrFor(s.accountSnapshot().DisplayName) },
 						func() int { return state.ColorIndexFor(string(s.accountSnapshot().UserID)) },
-						36, 999, 14,
+						uiPt(36), uiPt(999), uiPt(14),
 					),
 					core.View{
-						Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(0), Gap: 2},
+						Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(0), Gap: uiPt(2)},
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: func() string {
@@ -1042,18 +1042,18 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 								},
 								MaxLines: 1,
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13.5, FontWeight: core.FontWeightBold, Color: s.app.roles().Text}
+									return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightBold, Color: s.app.roles().Text}
 								},
 							},
 							core.View{
-								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5, MinWidth: core.Pt(0)},
+								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(5), MinWidth: core.Pt(0)},
 								Children: []core.Node{
 									core.View{
 										StyleFunc: func() core.Style {
 											return core.Style{
-												Width:        core.Pt(6),
-												Height:       core.Pt(6),
-												CornerRadius: 3,
+												Width:        core.Pt(uiPt(6)),
+												Height:       core.Pt(uiPt(6)),
+												CornerRadius: uiPt(3),
 												Background:   syncDotColor(s.app.roles()),
 												FlexShrink:   core.NoShrink,
 											}
@@ -1069,7 +1069,7 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 										},
 										MaxLines: 1,
 										StyleFunc: func() core.Style {
-											return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: s.app.effectiveMonoFontFamily(), FontSize: 11.5, Color: s.app.roles().TextMuted}
+											return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: s.app.effectiveMonoFontFamily(), FontSize: uiPt(11.5), Color: s.app.roles().TextMuted}
 										},
 									},
 								},
@@ -1083,14 +1083,14 @@ func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
 				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinHeight: core.Pt(0)},
 				Children: []core.Node{
 					core.View{
-						Style:    core.Style{Direction: core.Column, Gap: 2},
+						Style:    core.Style{Direction: core.Column, Gap: uiPt(2)},
 						Children: navNodes,
 					},
 				},
 			},
 			// Bottom-left destructive Log Out
 			core.View{
-				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6)},
 				Children: []core.Node{
 					core.View{
 						Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0)},
@@ -1113,7 +1113,7 @@ func (s *settingsState) refreshControl(cx *core.Scope, when func() bool, loading
 			return core.Show{
 				When: loading,
 				Then: func(cx *core.Scope) core.Node {
-					return adwRowTrailingIcon(nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return s.app.roles().Accent }})
+					return adwRowTrailingIcon(nsui.Spinner{Size: uiPt(14), LineWidth: uiPt(2), Tint: func() core.Color { return s.app.roles().Accent }})
 				},
 				Else: func(cx *core.Scope) core.Node {
 					return s.app.adwIconButtonFunc(s.cx, lucide.RefreshCw, func() string { return label(s.cx) }, nil, refresh)
@@ -1141,17 +1141,17 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 			// Right-pane header bar (48pt, clears floating close button on right)
 			core.View{
 				Style: core.Style{
-					Height:         core.Pt(48),
+					Height:         core.Pt(uiPt(48)),
 					FlexShrink:     core.NoShrink,
 					Direction:      core.Row,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifySpaceBetween,
-					Padding:        core.Edges{Left: 20, Right: 52},
-					Gap:            8,
+					Padding:        core.Edges{Left: uiPt(20), Right: uiPt(52)},
+					Gap:            uiPt(8),
 				},
 				Children: []core.Node{
 					core.View{
-						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexGrow: 1, MinWidth: core.Pt(0)},
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6), FlexGrow: 1, MinWidth: core.Pt(0)},
 						Children: []core.Node{
 							core.Show{
 								When: func() bool { return compact || s.showSettingsSubpage() },
@@ -1187,7 +1187,7 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 									return core.Style{
 										FlexGrow:   1,
 										MinWidth:   core.Pt(0),
-										FontSize:   15,
+										FontSize:   uiPt(15),
 										FontWeight: core.FontWeightBold,
 										Color:      s.app.roles().Text,
 									}
@@ -1490,7 +1490,7 @@ func (s *settingsState) back() bool {
 		s.matrixEncryptionOpen.Set(false)
 	case s.currentSubpage() != "":
 		s.popSubpage()
-	case s.compactShowPage.GetUntracked() && s.cx.Env().Window().Width < 600:
+	case s.compactShowPage.GetUntracked() && s.cx.Env().Window().Width < uiPt(600):
 		s.compactShowPage.Set(false)
 	default:
 		return false
@@ -1508,7 +1508,7 @@ func (a *App) settingsDialog(cx *core.Scope) core.Node {
 	s := newSettingsState(cx, a)
 	s.installEffects()
 
-	isCompact := core.NewMemo(cx, func() bool { return cx.Env().Window().Width < 600 })
+	isCompact := core.NewMemo(cx, func() bool { return cx.Env().Window().Width < uiPt(600) })
 
 	return a.adwPopup(cx, adwPopupSpec{
 		Open: a.settingsOpen.Get,
@@ -1524,8 +1524,8 @@ func (a *App) settingsDialog(cx *core.Scope) core.Node {
 		},
 		OnBack:    s.back,
 		LabelFunc: func() string { return locales.SidebarAccountSettings(cx) },
-		Width:     680,
-		Height:    520,
+		Width:     uiPt(680),
+		Height:    uiPt(520),
 		Immersive: true,
 		Body: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {

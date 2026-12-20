@@ -37,16 +37,17 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 		},
 	}
 	return core.View{
-		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
+		Style: core.Style{Padding: core.Edges{Left: uiPt(20), Top: uiPt(4), Right: uiPt(20), Bottom: uiPt(20)}, Gap: uiPt(18)},
 		Children: []core.Node{
 			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.AppearanceMode(cx) }, nil,
 				s.app.lockable(cx, "appearance.style", nil, activeToggleLabel(styleOptions),
 					core.View{
-						Style:    core.Style{Padding: edgesXY(14, 12)},
+						Style:    core.Style{Padding: edgesXY(uiPt(14), uiPt(12))},
 						Children: []core.Node{s.app.adwToggleGroup(cx, styleOptions...)},
 					},
 				),
 			),
+			s.interfaceScaleSection(cx),
 			s.schemeSection(cx),
 			s.accentSection(cx),
 			s.fontsSection(cx),
@@ -84,6 +85,60 @@ func (s *settingsState) interfacePage(cx *core.Scope) core.Node {
 	}
 }
 
+// interfaceScaleSection picks the size of the whole interface. Picking a
+// scale builds the interface again, so it is a menu and not a slider.
+func (s *settingsState) interfaceScaleSection(cx *core.Scope) core.Node {
+	a := s.app
+	label := func(pct int) string { return fmt.Sprintf("%d%%", pct) }
+	var items []core.Node
+	for pct := config.MinInterfaceScale; pct <= config.MaxInterfaceScale; pct += config.InterfaceScaleStep {
+		items = append(items, a.adwContextMenuRadioItemFunc(
+			nil,
+			func() string { return label(pct) },
+			func() bool { return a.interfaceScalePct() == pct },
+			func() { a.setInterfaceScale(pct) },
+		))
+	}
+	title := func() string { return locales.SettingsInterfaceScale(cx) }
+	value := func() string { return label(a.interfaceScalePct()) }
+	trigger := core.View{
+		StyleFunc: func() core.Style {
+			p := a.roles()
+			return core.Style{
+				Direction:      core.Row,
+				AlignItems:     core.AlignCenter,
+				JustifyContent: core.JustifySpaceBetween,
+				Width:          core.Pct(100),
+				MinHeight:      core.Pt(uiPt(48)),
+				Padding:        edgesXY(uiPt(14), uiPt(10)),
+				Gap:            uiPt(12),
+				Hover:          &core.Style{Background: p.Hover},
+				Active:         &core.Style{Background: p.Active},
+			}
+		},
+		Children: []core.Node{
+			core.Text{
+				ContentFunc: value,
+				MaxLines:    1,
+				StyleFunc: func() core.Style {
+					return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FontSize: uiPt(14), FontWeight: core.FontWeightMedium, FontVariant: core.FontTabularNums, Color: a.roles().Text}
+				},
+			},
+			core.Icon{
+				SVG: lucide.ChevronDown(),
+				StyleFunc: func() core.Style {
+					return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
+				},
+			},
+		},
+	}
+	return a.adwPreferencesGroupFunc(cx, title, nil,
+		a.lockable(cx, "appearance.interface_scale", nil, value,
+			a.adwDropdownMenu(core.Style{Width: core.Pct(100)}, core.AlignEnd, title, "settings-interface-scale", trigger, items...),
+		),
+	)
+}
+
 func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 	langItem := func(lang string) core.Node {
 		return s.app.adwContextMenuRadioItemFunc(
@@ -105,9 +160,9 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifySpaceBetween,
 				Width:          core.Pct(100),
-				MinHeight:      core.Pt(48),
-				Padding:        edgesXY(14, 10),
-				Gap:            12,
+				MinHeight:      core.Pt(uiPt(48)),
+				Padding:        edgesXY(uiPt(14), uiPt(10)),
+				Gap:            uiPt(12),
 				Hover:          &core.Style{Background: p.Hover},
 				Active:         &core.Style{Background: p.Active},
 			}
@@ -120,7 +175,7 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 					return core.Style{
 						FlexGrow:   1,
 						FlexShrink: core.Shrink(1),
-						FontSize:   14,
+						FontSize:   uiPt(14),
 						FontWeight: core.FontWeightMedium,
 						Color:      s.app.roles().Text,
 					}
@@ -129,7 +184,7 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 			core.Icon{
 				SVG: lucide.ChevronDown(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 15, Color: s.app.roles().TextSecondary, FlexShrink: core.NoShrink}
+					return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary, FlexShrink: core.NoShrink}
 				},
 			},
 		},
@@ -148,7 +203,7 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 		},
 	}
 	return core.View{
-		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
+		Style: core.Style{Padding: core.Edges{Left: uiPt(20), Top: uiPt(4), Right: uiPt(20), Bottom: uiPt(20)}, Gap: uiPt(18)},
 		Children: []core.Node{
 			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.Language(cx) }, nil,
 				s.app.lockable(cx, "appearance.language", nil,
@@ -169,7 +224,7 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 						func() string { return s.translationSummary(cx) },
 						adwRowTrailingIcon(core.Icon{
 							SVG:       lucide.ChevronRight(),
-							StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: s.app.roles().TextSecondary} },
+							StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary} },
 						}),
 						func() { s.pushSubpage("translation") },
 					),
@@ -262,7 +317,7 @@ func (s *settingsState) searchServersGroup(cx *core.Scope) core.Node {
 		})
 	}
 	return core.View{
-		Style: core.Style{Gap: 6},
+		Style: core.Style{Gap: uiPt(6)},
 		Children: []core.Node{
 			core.Dynamic(func(grpCx *core.Scope) core.Node {
 				servers := serverList.Get()
@@ -334,14 +389,14 @@ func (s *settingsState) chatSliderRow(
 	reset.Role = core.RoleButton
 	reset.Disabled = func() bool { return value() == def }
 	return a.lockable(cx, key, title, func() string { return format(float64(value())) }, a.settingsAnchor(cx, title, core.View{
-		Style: core.Style{Padding: edgesXY(14, 8)},
+		Style: core.Style{Padding: edgesXY(uiPt(14), uiPt(8))},
 		Children: []core.Node{
-			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6}, Children: []core.Node{
+			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6)}, Children: []core.Node{
 				core.Text{ContentFunc: title, StyleFunc: func() core.Style {
-					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.roles().Text}
+					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
 				}},
 				core.Text{ContentFunc: func() string { return format(float64(value())) }, StyleFunc: func() core.Style {
-					return core.Style{MinWidth: core.Pt(44), TextAlign: core.TextAlignRight, FontSize: 13.5, FontVariant: core.FontTabularNums, Color: a.roles().TextSecondary}
+					return core.Style{MinWidth: core.Pt(uiPt(44)), TextAlign: core.TextAlignRight, FontSize: uiPt(13.5), FontVariant: core.FontTabularNums, Color: a.roles().TextSecondary}
 				}},
 				reset,
 			}},

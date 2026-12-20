@@ -66,7 +66,7 @@ func (a *App) callAvatarRow(cx *core.Scope, roomID func() id.RoomID) core.Node {
 		return n
 	}
 	return core.View{
-		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: core.NoShrink},
+		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4), FlexShrink: core.NoShrink},
 		Children: []core.Node{
 			core.Each(members, func(p state.CallParticipant) string { return p.MemberID }, func(cx *core.Scope, item func() state.CallParticipant, _ func() int) core.Node {
 				level := speakingRing(cx, func() bool { return a.activeCall.Get().Speaking[item().MemberID] })
@@ -78,14 +78,14 @@ func (a *App) callAvatarRow(cx *core.Scope, roomID func() id.RoomID) core.Node {
 							Input:  []float64{0, 1},
 							Colors: []core.Color{core.Transparent, a.roles().Accent},
 						})
-						return core.Style{CornerRadius: 999, BorderWidth: 2, Padding: core.All(1), Animated: &core.AnimatedStyle{BorderColor: ring}}
+						return core.Style{CornerRadius: uiPt(999), BorderWidth: uiPt(2), Padding: core.All(1), Animated: &core.AnimatedStyle{BorderColor: ring}}
 					},
 					Children: []core.Node{
 						a.adwAvatar(cx,
 							func() id.ContentURIString { return item().AvatarMXC },
 							func() string { return state.AbbrFor(item().Name) },
 							func() int { return item().ColorIdx },
-							callAvatarSize, 999, 11),
+							uiPt(callAvatarSize), uiPt(999), uiPt(11)),
 					},
 				}
 			}),
@@ -97,10 +97,10 @@ func (a *App) callAvatarRow(cx *core.Scope, roomID func() id.RoomID) core.Node {
 						StyleFunc: func() core.Style {
 							p := a.roles()
 							return core.Style{
-								Height:         core.Pt(callAvatarSize),
-								MinWidth:       core.Pt(callAvatarSize),
-								Padding:        edgesXY(6, 0),
-								CornerRadius:   999,
+								Height:         core.Pt(uiPt(callAvatarSize)),
+								MinWidth:       core.Pt(uiPt(callAvatarSize)),
+								Padding:        edgesXY(uiPt(6), 0),
+								CornerRadius:   uiPt(999),
 								Background:     p.Fill,
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
@@ -110,7 +110,7 @@ func (a *App) callAvatarRow(cx *core.Scope, roomID func() id.RoomID) core.Node {
 							core.Text{
 								ContentFunc: func() string { return fmt.Sprintf("+%d", extra()) },
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 11, FontWeight: core.FontWeightSemibold, Color: a.roles().TextSecondary}
+									return core.Style{FontSize: uiPt(11), FontWeight: core.FontWeightSemibold, Color: a.roles().TextSecondary}
 								},
 							},
 						},
@@ -130,26 +130,26 @@ func (a *App) callParticipantsPopover(cx *core.Scope, roomID func() id.RoomID, t
 		OnOpenChange:  func(v bool, _ base.Reason) { open.Set(v) },
 		Placement:     core.PlaceBottom,
 		Align:         core.AlignStart,
-		Offset:        6,
-		Margin:        8,
+		Offset:        uiPt(6),
+		Margin:        uiPt(8),
 		LabelFunc:     func() string { return locales.CallParticipantsTitle(cx) },
 		TestID:        "call-banner-participants",
-		StartingStyle: core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.96, TranslateY: -4}},
+		StartingStyle: core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.96, TranslateY: uiPt(-4)}},
 		EndingStyle:   core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.98}},
 		PopupStyleFunc: func() core.Style {
 			p := a.roles()
 			return core.Style{
-				Width:        core.Pt(268),
+				Width:        core.Pt(uiPt(268)),
 				MaxWidth:     core.Pct(90),
-				Padding:      core.All(10),
-				Gap:          8,
-				CornerRadius: 12,
+				Padding:      core.All(uiPt(10)),
+				Gap:          uiPt(8),
+				CornerRadius: uiPt(12),
 				Background:   p.Popover,
 				BorderWidth:  1,
 				BorderColor:  p.Border,
 				Color:        p.Text,
 				FontFamily:   a.effectiveUIFontFamilyOverride(),
-				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
+				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
 				Transition: core.Transition{
 					Duration:   140 * time.Millisecond,
 					Easing:     snappyCurve,
@@ -163,18 +163,18 @@ func (a *App) callParticipantsPopover(cx *core.Scope, roomID func() id.RoomID, t
 				ContentFunc: func() string { return locales.CallMembers(cx, len(members())) },
 				StyleFunc: func() core.Style {
 					return core.Style{
-						FontSize:   12,
+						FontSize:   uiPt(12),
 						FontWeight: core.FontWeightSemibold,
 						Color:      a.roles().TextMuted,
-						Padding:    edgesXY(4, 2),
+						Padding:    edgesXY(uiPt(4), uiPt(2)),
 					}
 				},
 			},
 			core.Scroll{
-				Style: core.Style{MaxHeight: core.Pt(240)},
+				Style: core.Style{MaxHeight: core.Pt(uiPt(240))},
 				Children: []core.Node{
 					core.View{
-						Style: core.Style{Gap: 4},
+						Style: core.Style{Gap: uiPt(4)},
 						Children: []core.Node{
 							core.Each(members, func(p state.CallParticipant) string { return p.MemberID },
 								func(cx *core.Scope, item func() state.CallParticipant, _ func() int) core.Node {
@@ -184,8 +184,8 @@ func (a *App) callParticipantsPopover(cx *core.Scope, roomID func() id.RoomID, t
 										Style: core.Style{
 											Direction:  core.Row,
 											AlignItems: core.AlignCenter,
-											Gap:        8,
-											Padding:    edgesXY(4, 3),
+											Gap:        uiPt(8),
+											Padding:    edgesXY(uiPt(4), uiPt(3)),
 										},
 										Children: []core.Node{
 											core.View{
@@ -194,14 +194,14 @@ func (a *App) callParticipantsPopover(cx *core.Scope, roomID func() id.RoomID, t
 														Input:  []float64{0, 1},
 														Colors: []core.Color{core.Transparent, a.roles().Accent},
 													})
-													return core.Style{CornerRadius: 999, BorderWidth: 2, Padding: core.All(1), Animated: &core.AnimatedStyle{BorderColor: ring}}
+													return core.Style{CornerRadius: uiPt(999), BorderWidth: uiPt(2), Padding: core.All(1), Animated: &core.AnimatedStyle{BorderColor: ring}}
 												},
 												Children: []core.Node{
 													a.adwAvatar(cx,
 														func() id.ContentURIString { return item().AvatarMXC },
 														func() string { return state.AbbrFor(item().Name) },
 														func() int { return item().ColorIdx },
-														24, 999, 10),
+														uiPt(24), uiPt(999), uiPt(10)),
 												},
 											},
 											core.Text{
@@ -214,29 +214,29 @@ func (a *App) callParticipantsPopover(cx *core.Scope, roomID func() id.RoomID, t
 												},
 												MaxLines: 1,
 												StyleFunc: func() core.Style {
-													return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 13, Color: a.roles().Text}
+													return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(13), Color: a.roles().Text}
 												},
 											},
 											core.Show{
 												When: func() bool { return item().ScreenSharing },
 												Then: func(*core.Scope) core.Node {
-													return core.Icon{SVG: lucide.Monitor(), StyleFunc: func() core.Style { return core.Style{FontSize: 13, Color: a.roles().TextSecondary} }}
+													return core.Icon{SVG: lucide.Monitor(), StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary} }}
 												},
 											},
 											core.Show{
 												When: func() bool { return item().VideoOn },
 												Then: func(*core.Scope) core.Node {
-													return core.Icon{SVG: lucide.Video(), StyleFunc: func() core.Style { return core.Style{FontSize: 13, Color: a.roles().TextSecondary} }}
+													return core.Icon{SVG: lucide.Video(), StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary} }}
 												},
 											},
 											core.Show{
 												When: func() bool { return item().AudioMuted },
 												Then: func(*core.Scope) core.Node {
-													return core.Icon{SVG: lucide.MicOff(), StyleFunc: func() core.Style { return core.Style{FontSize: 13, Color: a.roles().TextSecondary} }}
+													return core.Icon{SVG: lucide.MicOff(), StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary} }}
 												},
 											},
-											a.callPeerMutedIcon(cx, user, 13),
-											a.callReceiveHealthIcon(cx, func() string { return item().MemberID }, 13),
+											a.callPeerMutedIcon(cx, user, uiPt(13)),
+											a.callReceiveHealthIcon(cx, func() string { return item().MemberID }, uiPt(13)),
 										},
 									})
 								}),
@@ -276,16 +276,16 @@ func (a *App) roomCallBanner(cx *core.Scope) core.Node {
 						MinWidth:     core.Pt(0),
 						Direction:    core.Row,
 						AlignItems:   core.AlignCenter,
-						Gap:          10,
-						Padding:      edgesXY(6, 4),
-						CornerRadius: 8,
+						Gap:          uiPt(10),
+						Padding:      edgesXY(uiPt(6), uiPt(4)),
+						CornerRadius: uiPt(8),
 						Cursor:       core.CursorPointer,
 						Hover:        &core.Style{Background: a.roles().Hover},
 					}
 				},
 				Children: []core.Node{
 					core.Icon{SVG: lucide.PhoneCall(), StyleFunc: func() core.Style {
-						return core.Style{FontSize: 15, Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
+						return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
 					}},
 					a.callAvatarRow(cx, roomID),
 					core.Text{
@@ -298,7 +298,7 @@ func (a *App) roomCallBanner(cx *core.Scope) core.Node {
 						},
 						MaxLines: 1,
 						StyleFunc: func() core.Style {
-							return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 13, Color: a.roles().TextSecondary}
+							return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(13), Color: a.roles().TextSecondary}
 						},
 					},
 				},
@@ -308,8 +308,8 @@ func (a *App) roomCallBanner(cx *core.Scope) core.Node {
 				StyleFunc: func() core.Style {
 					p := a.roles()
 					return core.Style{
-						FlexShrink: core.NoShrink, Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10,
-						Padding: edgesXY(12, 6), Borders: core.Edges{Bottom: 1}, BorderColor: p.Hairline,
+						FlexShrink: core.NoShrink, Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(10),
+						Padding: edgesXY(uiPt(12), uiPt(6)), Borders: core.Edges{Bottom: 1}, BorderColor: p.Hairline,
 					}
 				},
 				Children: []core.Node{
@@ -345,7 +345,7 @@ func (a *App) callStartedRow(cx *core.Scope, row core.View, roomID func() id.Roo
 		st := base
 		if ongoing() {
 			st.Cursor = core.CursorPointer
-			st.CornerRadius = 8
+			st.CornerRadius = uiPt(8)
 			st.Hover = &core.Style{Background: a.roles().Hover}
 		}
 		return st
@@ -371,11 +371,11 @@ func (a *App) roomCallIndicator(cx *core.Scope, roomID func() id.RoomID) core.No
 			return core.View{
 				LabelFunc: label,
 				Tooltip:   a.tooltipFunc(label),
-				Style:     core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 3, FlexShrink: core.NoShrink},
+				Style:     core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(3), FlexShrink: core.NoShrink},
 				Children: []core.Node{
-					core.Icon{SVG: lucide.PhoneCall(), StyleFunc: func() core.Style { return core.Style{FontSize: 12, Color: color()} }},
+					core.Icon{SVG: lucide.PhoneCall(), StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(12), Color: color()} }},
 					core.Text{ContentFunc: func() string { return fmt.Sprint(count()) }, StyleFunc: func() core.Style {
-						return core.Style{FontSize: 11, FontWeight: core.FontWeightSemibold, Color: color()}
+						return core.Style{FontSize: uiPt(11), FontWeight: core.FontWeightSemibold, Color: color()}
 					}},
 				},
 			}
@@ -411,7 +411,7 @@ func (a *App) incomingCallOverlay(cx *core.Scope) core.Node {
 			return core.Overlay{
 				Topmost:       true,
 				PointerEvents: core.PointerEventsBoxNone,
-				Style:         core.Style{Top: core.Pt(16), Right: core.Pt(16), Width: core.Pt(336), MaxWidth: core.Pct(92), Gap: 8},
+				Style:         core.Style{Top: core.Pt(uiPt(16)), Right: core.Pt(uiPt(16)), Width: core.Pt(uiPt(336)), MaxWidth: core.Pct(92), Gap: uiPt(8)},
 				Children: []core.Node{
 					core.Each(a.incomingCalls, func(c state.IncomingCall) id.EventID { return c.InviteID }, a.incomingCallCard),
 				},
@@ -464,28 +464,28 @@ func (a *App) incomingCallCard(cx *core.Scope, item func() state.IncomingCall, _
 		StyleFunc: func() core.Style {
 			p := a.roles()
 			return core.Style{
-				Background: p.Popover, BorderWidth: 1, BorderColor: p.Border, CornerRadius: 12,
-				Padding: core.All(12), Gap: 12, Cursor: core.CursorPointer,
-				Shadows: []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
+				Background: p.Popover, BorderWidth: 1, BorderColor: p.Border, CornerRadius: uiPt(12),
+				Padding: core.All(uiPt(12)), Gap: uiPt(12), Cursor: core.CursorPointer,
+				Shadows: []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
 			}
 		},
 		Children: []core.Node{
 			core.View{
-				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12},
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(12)},
 				Children: []core.Node{
 					a.adwAvatar(cx,
 						func() id.ContentURIString { return item().AvatarMXC },
 						func() string { return state.AbbrFor(item().Name) },
 						func() int { return state.ColorIndexFor(string(item().Sender)) },
-						40, 999, 15),
+						uiPt(40), uiPt(999), uiPt(15)),
 					core.View{
-						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 2},
+						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: uiPt(2)},
 						Children: []core.Node{
 							core.Text{ContentFunc: title, MaxLines: 1, StyleFunc: func() core.Style {
-								return core.Style{FontSize: 14, FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
+								return core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 							}},
 							core.View{
-								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 5},
+								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(5)},
 								Children: []core.Node{
 									core.Icon{
 										SVGFunc: func() *core.SVG {
@@ -495,11 +495,11 @@ func (a *App) incomingCallCard(cx *core.Scope, item func() state.IncomingCall, _
 											return lucide.PhoneIncoming()
 										},
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 12, Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
+											return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
 										},
 									},
 									core.Text{ContentFunc: subtitle, MaxLines: 1, StyleFunc: func() core.Style {
-										return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 12.5, Color: a.roles().TextMuted}
+										return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(12.5), Color: a.roles().TextMuted}
 									}},
 								},
 							},
@@ -521,7 +521,7 @@ func (a *App) incomingCallCard(cx *core.Scope, item func() state.IncomingCall, _
 				},
 			},
 			core.View{
-				Style: core.Style{Direction: core.Row, Gap: 8, JustifyContent: core.JustifyEnd},
+				Style: core.Style{Direction: core.Row, Gap: uiPt(8), JustifyContent: core.JustifyEnd},
 				Children: []core.Node{
 					a.adwCompactButton(cx, func() string { return locales.CallDecline(cx) }, adwButtonDestructive, decline),
 					a.adwCompactButton(cx, func() string {
@@ -555,14 +555,14 @@ func (a *App) callSwitchDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.CallSwitchTitle(cx) },
-		Width:     380,
+		Width:     uiPt(380),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.All(16)},
+				Style: core.Style{Padding: core.All(uiPt(16))},
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string { return locales.CallSwitchBody(cx, a.activeCall.Get().RoomName) },
-						StyleFunc:   func() core.Style { return core.Style{FontSize: 13.5, Color: a.roles().Text} },
+						StyleFunc:   func() core.Style { return core.Style{FontSize: uiPt(13.5), Color: a.roles().Text} },
 					},
 				},
 			},

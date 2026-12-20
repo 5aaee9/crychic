@@ -244,8 +244,8 @@ func (a *App) callStatsStateIcon(cx *core.Scope, bright func() bool) core.Node {
 		},
 		Then: func(cx *core.Scope) core.Node {
 			return nsui.Spinner{
-				Size:      14,
-				LineWidth: 1.8,
+				Size:      uiPt(14),
+				LineWidth: uiPt(1.8),
 				Tint:      func() core.Color { return a.roles().TextSecondary },
 			}
 		},
@@ -271,7 +271,7 @@ func (a *App) callStatsStateIcon(cx *core.Scope, bright func() bool) core.Node {
 					case bright != nil && bright():
 						c = p.Text
 					}
-					return core.Style{FontSize: 15, Color: c, FlexShrink: core.NoShrink}
+					return core.Style{FontSize: uiPt(15), Color: c, FlexShrink: core.NoShrink}
 				},
 			}
 		},
@@ -306,9 +306,9 @@ func (a *App) callStatsButton(cx *core.Scope, placement core.Placement, align co
 				bg = p.Active
 			}
 			return core.Style{
-				Width:          core.Pt(28),
-				Height:         core.Pt(28),
-				CornerRadius:   7,
+				Width:          core.Pt(uiPt(28)),
+				Height:         core.Pt(uiPt(28)),
+				CornerRadius:   uiPt(7),
 				Background:     bg,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
@@ -327,24 +327,24 @@ func (a *App) callStatsButton(cx *core.Scope, placement core.Placement, align co
 		OnOpenChange:  func(v bool, _ base.Reason) { open.Set(v) },
 		Placement:     placement,
 		Align:         align,
-		Offset:        6,
-		Margin:        8,
+		Offset:        uiPt(6),
+		Margin:        uiPt(8),
 		LabelFunc:     func() string { return locales.CallStatsTitle(cx) },
-		StartingStyle: core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.96, TranslateY: 4}},
+		StartingStyle: core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.96, TranslateY: uiPt(4)}},
 		EndingStyle:   core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.98}},
 		PopupStyleFunc: func() core.Style {
 			p := a.roles()
 			return core.Style{
-				Width:        core.Pt(308),
+				Width:        core.Pt(uiPt(308)),
 				MaxWidth:     core.Pct(92),
-				CornerRadius: 12,
+				CornerRadius: uiPt(12),
 				Background:   p.Popover,
 				BorderWidth:  1,
 				BorderColor:  p.Border,
 				Color:        p.Text,
 				FontFamily:   a.effectiveUIFontFamilyOverride(),
 				Overflow:     core.Hidden,
-				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
+				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
 				Transition: core.Transition{
 					Duration:   140 * time.Millisecond,
 					Easing:     snappyCurve,
@@ -390,19 +390,21 @@ func (a *App) callStatsPopoverContent(cx *core.Scope, open *core.Signal[bool]) c
 
 	header := core.View{
 		TestID: "call-stats-popover",
-		Style:  core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, Padding: core.Edges{Left: 16, Top: 14, Right: 16, Bottom: 12}},
+		Style:  core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(10), Padding: core.Edges{Left: uiPt(16), Top: uiPt(14), Right: uiPt(16), Bottom: uiPt(12)}},
 		Children: []core.Node{
 			core.View{
-				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 2},
+				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: uiPt(2)},
 				Children: []core.Node{
 					core.View{
-						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8},
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8)},
 						Children: []core.Node{
 							a.callStatsStateIcon(cx, func() bool { return true }),
 							core.Text{
 								ContentFunc: func() string { return callPhaseTitle(cx, a.activeCall.Get()) },
 								MaxLines:    1,
-								StyleFunc:   func() core.Style { return core.Style{FontSize: 14.5, FontWeight: core.FontWeightBold, Color: p().Text} },
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: uiPt(14.5), FontWeight: core.FontWeightBold, Color: p().Text}
+								},
 							},
 						},
 					},
@@ -429,7 +431,7 @@ func (a *App) callStatsPopoverContent(cx *core.Scope, open *core.Signal[bool]) c
 									if a.activeCall.Get().Phase == state.CallFailed {
 										c = p().Danger
 									}
-									return core.Style{FontSize: 12, Color: c}
+									return core.Style{FontSize: uiPt(12), Color: c}
 								},
 							}
 						},
@@ -457,7 +459,7 @@ func (a *App) callStatsPopoverContent(cx *core.Scope, open *core.Signal[bool]) c
 		},
 		func() []float64 { return stats().Network.RTTHistoryMs },
 		func() core.Color { return p().Accent },
-		32,
+		uiPt(32),
 	)
 
 	bitrate := a.callStatsMetric(cx,
@@ -484,19 +486,19 @@ func (a *App) callStatsPopoverContent(cx *core.Scope, open *core.Signal[bool]) c
 			return out
 		},
 		func() core.Color { return p().Info },
-		32,
+		uiPt(32),
 	)
 
 	lossAndTotals := core.View{
-		Style: core.Style{Padding: core.Edges{Left: 16, Top: 4, Right: 16, Bottom: 12}, Gap: 4},
+		Style: core.Style{Padding: core.Edges{Left: uiPt(16), Top: uiPt(4), Right: uiPt(16), Bottom: uiPt(12)}, Gap: uiPt(4)},
 		Children: []core.Node{
 			core.View{
-				Style: core.Style{Direction: core.Row, AlignItems: core.AlignBaseline, JustifyContent: core.JustifySpaceBetween, Gap: 8},
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignBaseline, JustifyContent: core.JustifySpaceBetween, Gap: uiPt(8)},
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string { return locales.CallStatsPacketLoss(cx) },
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 12, FontWeight: core.FontWeightMedium, Color: p().TextSecondary}
+							return core.Style{FontSize: uiPt(12), FontWeight: core.FontWeightMedium, Color: p().TextSecondary}
 						},
 					},
 					core.Text{
@@ -517,7 +519,7 @@ func (a *App) callStatsPopoverContent(cx *core.Scope, open *core.Signal[bool]) c
 									c = p().Warning
 								}
 							}
-							return core.Style{FontSize: 12.5, FontWeight: core.FontWeightSemibold, Color: c, FontVariant: core.FontTabularNums}
+							return core.Style{FontSize: uiPt(12.5), FontWeight: core.FontWeightSemibold, Color: c, FontVariant: core.FontTabularNums}
 						},
 					},
 				},
@@ -528,7 +530,7 @@ func (a *App) callStatsPopoverContent(cx *core.Scope, open *core.Signal[bool]) c
 					return locales.ConnTotals(cx, formatByteSize(int64(n.RxBytes)), formatByteSize(int64(n.TxBytes)))
 				},
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 11.5, Color: p().TextSubtle, FontVariant: core.FontTabularNums}
+					return core.Style{FontSize: uiPt(11.5), Color: p().TextSubtle, FontVariant: core.FontTabularNums}
 				},
 			},
 		},
@@ -547,7 +549,7 @@ func (a *App) callStatsPopoverContent(cx *core.Scope, open *core.Signal[bool]) c
 				}
 			},
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 15, Color: p().TextSecondary, FlexShrink: core.NoShrink}
+				return core.Style{FontSize: uiPt(15), Color: p().TextSecondary, FlexShrink: core.NoShrink}
 			},
 		},
 		func() string {
@@ -567,7 +569,7 @@ func (a *App) callStatsPopoverContent(cx *core.Scope, open *core.Signal[bool]) c
 		core.Icon{
 			SVG: lucide.AudioLines(),
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 15, Color: p().TextSecondary, FlexShrink: core.NoShrink}
+				return core.Style{FontSize: uiPt(15), Color: p().TextSecondary, FlexShrink: core.NoShrink}
 			},
 		},
 		func() string { return callAudioFormatTitle(cx, stats().Audio) },
@@ -580,7 +582,7 @@ func (a *App) callStatsPopoverContent(cx *core.Scope, open *core.Signal[bool]) c
 			nil,
 			adwRowTrailingIcon(core.Icon{
 				SVG:       lucide.ChevronRight(),
-				StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: p().TextSecondary} },
+				StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(15), Color: p().TextSecondary} },
 			}),
 			func() {
 				open.Set(false)
@@ -601,7 +603,7 @@ func (a *App) callStatsPopoverContent(cx *core.Scope, open *core.Signal[bool]) c
 					return core.View{
 						Children: []core.Node{
 							hairline(a),
-							core.View{Style: core.Style{Padding: core.Edges{Top: 4}}, Children: []core.Node{latency, bitrate}},
+							core.View{Style: core.Style{Padding: core.Edges{Top: uiPt(4)}}, Children: []core.Node{latency, bitrate}},
 							lossAndTotals,
 							hairline(a),
 							connRow,
@@ -632,18 +634,20 @@ func (a *App) callStatsSummaryRow(_ *core.Scope, icon core.Node, title, subtitle
 		Style: core.Style{
 			Direction:  core.Row,
 			AlignItems: core.AlignCenter,
-			Gap:        10,
-			Padding:    edgesXY(16, 9),
+			Gap:        uiPt(10),
+			Padding:    edgesXY(uiPt(16), uiPt(9)),
 		},
 		Children: []core.Node{
 			icon,
 			core.View{
-				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 2},
+				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: uiPt(2)},
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: title,
 						MaxLines:    1,
-						StyleFunc:   func() core.Style { return core.Style{FontSize: 13, FontWeight: core.FontWeightMedium, Color: p().Text} },
+						StyleFunc: func() core.Style {
+							return core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightMedium, Color: p().Text}
+						},
 					},
 					core.Show{
 						When: func() bool { return subtitle != nil && subtitle() != "" },
@@ -652,7 +656,7 @@ func (a *App) callStatsSummaryRow(_ *core.Scope, icon core.Node, title, subtitle
 								ContentFunc: subtitle,
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 11.5, Color: p().TextMuted, FontVariant: core.FontTabularNums}
+									return core.Style{FontSize: uiPt(11.5), Color: p().TextMuted, FontVariant: core.FontTabularNums}
 								},
 							}
 						},
@@ -680,19 +684,19 @@ func (a *App) callStatsMetric(
 		return h
 	}
 	return core.View{
-		Style: core.Style{Padding: core.Edges{Left: 16, Top: 8, Right: 16, Bottom: 8}, Gap: 6},
+		Style: core.Style{Padding: core.Edges{Left: uiPt(16), Top: uiPt(8), Right: uiPt(16), Bottom: uiPt(8)}, Gap: uiPt(6)},
 		Children: []core.Node{
 			core.View{
-				Style: core.Style{Direction: core.Row, AlignItems: core.AlignBaseline, JustifyContent: core.JustifySpaceBetween, Gap: 8},
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignBaseline, JustifyContent: core.JustifySpaceBetween, Gap: uiPt(8)},
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: label,
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 12.5, FontWeight: core.FontWeightMedium, Color: p().TextSecondary}
+							return core.Style{FontSize: uiPt(12.5), FontWeight: core.FontWeightMedium, Color: p().TextSecondary}
 						},
 					},
 					core.View{
-						Style: core.Style{Direction: core.Row, AlignItems: core.AlignBaseline, Gap: 6, FlexShrink: core.NoShrink},
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignBaseline, Gap: uiPt(6), FlexShrink: core.NoShrink},
 						Children: []core.Node{
 							core.Show{
 								When: func() bool { return sub != nil && sub() != "" },
@@ -701,7 +705,7 @@ func (a *App) callStatsMetric(
 										ContentFunc: sub,
 										MaxLines:    1,
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 11.5, Color: p().TextMuted, FontVariant: core.FontTabularNums}
+											return core.Style{FontSize: uiPt(11.5), Color: p().TextMuted, FontVariant: core.FontTabularNums}
 										},
 									}
 								},
@@ -710,7 +714,7 @@ func (a *App) callStatsMetric(
 								ContentFunc: value,
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, Color: p().Text, FontVariant: core.FontTabularNums}
+									return core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightSemibold, Color: p().Text, FontVariant: core.FontTabularNums}
 								},
 							},
 						},
@@ -730,7 +734,7 @@ func (a *App) callStatsMetric(
 						c := tone()
 						return core.Style{Gradients: []core.Gradient{{Angle: 180, Stops: []core.ColorStop{{Color: nsui.Alpha(c, 0.18)}, {Color: nsui.Alpha(c, 0)}}}}}
 					}, HoverDotStyle: core.Style{Display: core.DisplayNone}},
-					plot.Line{StyleFunc: func() core.Style { return core.Style{Stroke: core.PaintColor(tone()), StrokeWidth: 1.5} }},
+					plot.Line{StyleFunc: func() core.Style { return core.Style{Stroke: core.PaintColor(tone()), StrokeWidth: uiPt(1.5)} }},
 				},
 			},
 		},

@@ -77,7 +77,7 @@ func cautionsHeight(m *state.Message, textScale float32) core.Points {
 	if n == 0 {
 		return 0
 	}
-	return core.Points(n)*scalePt(cautionLineHeight, textScale) + cautionGap
+	return core.Points(n)*scalePt(uiPt(cautionLineHeight), textScale) + uiPt(cautionGap)
 }
 
 // cautionContrast is the least contrast of caution lines with the view:
@@ -109,19 +109,19 @@ func (a *App) messageCautionsNode(cx *core.Scope, msgAt func() *state.Message) c
 				for _, text := range texts {
 					lines = append(lines, core.View{
 						StyleFunc: func() core.Style {
-							return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, MinHeight: core.Pt(a.chatTextPt(cautionLineHeight))}
+							return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6), MinHeight: core.Pt(a.chatTextPt(uiPt(cautionLineHeight)))}
 						},
 						Children: []core.Node{
 							core.Icon{
 								SVG: lucide.TriangleAlert(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13, Color: a.cautionColor(), FlexShrink: core.NoShrink}
+									return core.Style{FontSize: uiPt(13), Color: a.cautionColor(), FlexShrink: core.NoShrink}
 								},
 							},
 							core.Text{
 								Content: text,
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: a.chatTextPt(12.5), LineHeight: a.chatTextPt(cautionLineHeight), Color: a.cautionColor(),
+									return core.Style{FontSize: a.chatTextPt(uiPt(12.5)), LineHeight: a.chatTextPt(uiPt(cautionLineHeight)), Color: a.cautionColor(),
 										FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}
 								},
 							},
@@ -130,7 +130,7 @@ func (a *App) messageCautionsNode(cx *core.Scope, msgAt func() *state.Message) c
 				}
 				return core.View{
 					TestID:   "message-cautions",
-					Style:    core.Style{Margin: core.Edges{Bottom: cautionGap}},
+					Style:    core.Style{Margin: core.Edges{Bottom: uiPt(cautionGap)}},
 					Children: lines,
 				}
 			})
@@ -190,10 +190,10 @@ func (a *App) linkConfirmDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.LinkConfirmTitle(cx) },
-		Width:     380,
+		Width:     uiPt(380),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.All(16), Gap: 10},
+				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string {
@@ -201,14 +201,14 @@ func (a *App) linkConfirmDialog(cx *core.Scope) core.Node {
 							return locales.LinkConfirmBody(cx, truncateRunes(t.Shown, 64))
 						},
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.roles().Text}
+							return core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: a.roles().Text}
 						},
 					},
 					core.Text{
 						ContentFunc: func() string { return truncateRunes(a.linkConfirmTarget.Get().URL, 200) },
 						Selectable:  core.SelectableOn,
 						StyleFunc: func() core.Style {
-							return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: 12.5, LineHeight: 18, Color: a.roles().TextSecondary}
+							return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: uiPt(12.5), LineHeight: uiPt(18), Color: a.roles().TextSecondary}
 						},
 					},
 				},

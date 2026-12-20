@@ -66,10 +66,10 @@ func (a *App) composerLinkPreview(cx *core.Scope, cs *composerState) core.Node {
 				},
 				StyleFunc: func() core.Style {
 					return core.Style{
-						Width:          core.Pt(24),
-						Height:         core.Pt(24),
+						Width:          core.Pt(uiPt(24)),
+						Height:         core.Pt(uiPt(24)),
 						FlexShrink:     core.NoShrink,
-						CornerRadius:   999,
+						CornerRadius:   uiPt(999),
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
 						Cursor:         core.CursorPointer,
@@ -80,7 +80,7 @@ func (a *App) composerLinkPreview(cx *core.Scope, cs *composerState) core.Node {
 					core.Icon{
 						SVG: lucide.X(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.roles().TextMuted}
+							return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
 						},
 					},
 				},
@@ -90,11 +90,11 @@ func (a *App) composerLinkPreview(cx *core.Scope, cs *composerState) core.Node {
 				StyleFunc: func() core.Style {
 					p := a.roles()
 					return core.Style{
-						Height:      core.Pt(linkPreviewCardHeight),
+						Height:      core.Pt(uiPt(linkPreviewCardHeight)),
 						Direction:   core.Row,
 						AlignItems:  core.AlignCenter,
-						Gap:         10,
-						Padding:     edgesXY(12, 7),
+						Gap:         uiPt(10),
+						Padding:     edgesXY(uiPt(12), uiPt(7)),
 						Background:  p.Sidebar,
 						Borders:     core.Edges{Bottom: 1},
 						BorderColor: p.Hairline,

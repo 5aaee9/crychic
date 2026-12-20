@@ -299,15 +299,15 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.ModInviteTitle(cx) },
-		Width:     420,
+		Width:     uiPt(420),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.Edges{Left: 20, Right: 20, Top: 16, Bottom: 8}, Gap: 12},
+				Style: core.Style{Padding: core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(16), Bottom: uiPt(8)}, Gap: uiPt(12)},
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string { return locales.ModInviteDesc(cx) },
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.roles().TextMuted}
+							return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
 						},
 					},
 					a.adwBoxedList(cx,
@@ -346,9 +346,9 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 									return core.Style{
 										Direction:    core.Row,
 										AlignItems:   core.AlignCenter,
-										Gap:          8,
-										Padding:      edgesXY(12, 8),
-										CornerRadius: 10,
+										Gap:          uiPt(8),
+										Padding:      edgesXY(uiPt(12), uiPt(8)),
+										CornerRadius: uiPt(10),
 										Background:   a.roles().Fill,
 									}
 								},
@@ -356,7 +356,7 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 									core.Text{
 										ContentFunc: func() string { return locales.ModInviteLookupMatched(cx) },
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 12.5, Color: a.roles().TextMuted}
+											return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted}
 										},
 									},
 									a.adwUserPill(cx, adwUserPillOptions{
@@ -370,8 +370,8 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 						return core.View{
 							StyleFunc: func() core.Style {
 								return core.Style{
-									Padding:      edgesXY(12, 8),
-									CornerRadius: 10,
+									Padding:      edgesXY(uiPt(12), uiPt(8)),
+									CornerRadius: uiPt(10),
 									Background:   a.roles().Fill,
 								}
 							},
@@ -379,7 +379,7 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 								core.Text{
 									ContentFunc: func() string { return locales.ModInviteLookupNotFound(cx) },
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 12.5, Color: a.roles().TextMuted}
+										return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted}
 									},
 								},
 							},
@@ -393,9 +393,9 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 									return core.Style{
 										Direction:    core.Row,
 										AlignItems:   core.AlignCenter,
-										Gap:          10,
-										Padding:      edgesXY(12, 8),
-										CornerRadius: 10,
+										Gap:          uiPt(10),
+										Padding:      edgesXY(uiPt(12), uiPt(8)),
+										CornerRadius: uiPt(10),
 										Background:   a.roles().Fill,
 									}
 								},
@@ -403,7 +403,7 @@ func (a *App) inviteUserDialog(cx *core.Scope) core.Node {
 									core.Text{
 										ContentFunc: func() string { return locales.ModInviteNeedsIdentityServer(cx) },
 										StyleFunc: func() core.Style {
-											return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 12.5, Color: a.roles().TextMuted}
+											return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(12.5), Color: a.roles().TextMuted}
 										},
 									},
 									withTestID(
@@ -531,10 +531,10 @@ func (a *App) moderationConfirmDialog(cx *core.Scope) core.Node {
 			}
 			return locales.ModKickMemberTitle(cx)
 		},
-		Width: 400,
+		Width: uiPt(400),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.Edges{Left: 20, Right: 20, Top: 16, Bottom: 8}, Gap: 12},
+				Style: core.Style{Padding: core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(16), Bottom: uiPt(8)}, Gap: uiPt(12)},
 				Children: []core.Node{
 					core.Text{
 						SpansFunc: func() []core.Span {
@@ -550,7 +550,7 @@ func (a *App) moderationConfirmDialog(cx *core.Scope) core.Node {
 							return userWithIDSpans(msgs, template, t.UserID, t.DisplayName, targetPill)
 						},
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.roles().TextSecondary}
+							return core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: a.roles().TextSecondary}
 						},
 					},
 					a.adwBoxedList(cx,
@@ -680,10 +680,10 @@ func (a *App) powerLevelDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.ModPowerLevelTitle(cx) },
-		Width:     420,
+		Width:     uiPt(420),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.Edges{Left: 20, Right: 20, Top: 16, Bottom: 8}, Gap: 12},
+				Style: core.Style{Padding: core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(16), Bottom: uiPt(8)}, Gap: uiPt(12)},
 				Children: []core.Node{
 					core.Text{
 						SpansFunc: func() []core.Span {
@@ -695,7 +695,7 @@ func (a *App) powerLevelDialog(cx *core.Scope) core.Node {
 							return userWithIDSpans(msgs, msgs.ModPowerLevelDesc, t.UserID, t.DisplayName, targetPill)
 						},
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.roles().TextSecondary}
+							return core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: a.roles().TextSecondary}
 						},
 					},
 					core.Dynamic(func(cx *core.Scope) core.Node {
@@ -744,7 +744,7 @@ func (a *App) powerLevelDialog(cx *core.Scope) core.Node {
 						a.adwEntryRowFunc(cx, func() string { return locales.DetailsPowerLevelLabel(cx) }, func() string { return locales.DetailsPowerLevelPlaceholder(cx) }, levelInput, false, submit),
 					),
 					core.View{
-						Style: core.Style{MinHeight: core.Pt(36), JustifyContent: core.JustifyCenter},
+						Style: core.Style{MinHeight: core.Pt(uiPt(36)), JustifyContent: core.JustifyCenter},
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: func() string {
@@ -777,7 +777,7 @@ func (a *App) powerLevelDialog(cx *core.Scope) core.Node {
 									if errMsg.Get() != "" {
 										c = p.Danger
 									}
-									return core.Style{FontSize: 12.5, LineHeight: 18, Color: c}
+									return core.Style{FontSize: uiPt(12.5), LineHeight: uiPt(18), Color: c}
 								},
 							},
 						},
@@ -808,8 +808,8 @@ func (a *App) bannedMembersDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.ModBannedUsersTitle(cx) },
-		Width:     420,
-		Height:    460,
+		Width:     uiPt(420),
+		Height:    uiPt(460),
 		Body: []core.Node{
 			core.Scroll{
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
@@ -823,18 +823,18 @@ func (a *App) bannedMembersDialog(cx *core.Scope) core.Node {
 						banned := a.matrix.GetBannedMembers(context.Background(), rid)
 						if len(banned) == 0 {
 							return core.View{
-								Style: core.Style{Padding: core.All(32), AlignItems: core.AlignCenter, Gap: 8},
+								Style: core.Style{Padding: core.All(uiPt(32)), AlignItems: core.AlignCenter, Gap: uiPt(8)},
 								Children: []core.Node{
 									core.Icon{
 										SVG: lucide.ShieldCheck(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 28, Color: a.roles().TextSubtle}
+											return core.Style{FontSize: uiPt(28), Color: a.roles().TextSubtle}
 										},
 									},
 									core.Text{
 										ContentFunc: func() string { return locales.ModNoBannedUsers(cx) },
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13.5, Color: a.roles().TextMuted}
+											return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextMuted}
 										},
 									},
 								},
@@ -852,8 +852,8 @@ func (a *App) bannedMembersDialog(cx *core.Scope) core.Node {
 								Style: core.Style{
 									Direction:  core.Row,
 									AlignItems: core.AlignCenter,
-									Gap:        10,
-									Padding:    edgesXY(14, 10),
+									Gap:        uiPt(10),
+									Padding:    edgesXY(uiPt(14), uiPt(10)),
 								},
 								Children: []core.Node{
 									a.adwAvatar(
@@ -861,23 +861,23 @@ func (a *App) bannedMembersDialog(cx *core.Scope) core.Node {
 										func() id.ContentURIString { return member.AvatarMXC },
 										func() string { return member.Abbr },
 										func() int { return member.ColorIndex },
-										34, 999, 13,
+										uiPt(34), uiPt(999), uiPt(13),
 									),
 									core.View{
-										Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 2},
+										Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: uiPt(2)},
 										Children: []core.Node{
 											core.Text{
 												Content:  member.DisplayName,
 												MaxLines: 1,
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 13.5, FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
+													return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 												},
 											},
 											core.Text{
 												Content:  sub,
 												MaxLines: 1,
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 12, Color: a.roles().TextMuted}
+													return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted}
 												},
 											},
 										},
@@ -906,7 +906,7 @@ func (a *App) bannedMembersDialog(cx *core.Scope) core.Node {
 						}
 
 						return core.View{
-							Style:    core.Style{Padding: core.All(16)},
+							Style:    core.Style{Padding: core.All(uiPt(16))},
 							Children: []core.Node{a.adwBoxedList(cx, rows...)},
 						}
 					}),

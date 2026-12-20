@@ -53,21 +53,21 @@ func (a *App) composerEmojiButton(cx *core.Scope, cs *composerState, open *core.
 		OpenDelay:     200 * time.Millisecond,
 		Placement:     core.PlaceTop,
 		Align:         core.AlignEnd,
-		Offset:        8,
-		Margin:        8,
+		Offset:        uiPt(8),
+		Margin:        uiPt(8),
 		TestID:        "composer-emoji-hover",
-		StartingStyle: core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.96, TranslateY: 6}},
+		StartingStyle: core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.96, TranslateY: uiPt(6)}},
 		EndingStyle:   core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.97}},
 		PopupStyleFunc: func() core.Style {
 			p := a.roles()
 			return core.Style{
 				Padding:      core.All(0),
-				CornerRadius: 10,
+				CornerRadius: uiPt(10),
 				Background:   p.Popover,
 				BorderWidth:  1,
 				BorderColor:  p.Border,
 				Overflow:     core.Hidden,
-				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
+				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
 				Transition: core.Transition{
 					Duration:   140 * time.Millisecond,
 					Easing:     snappyCurve,
@@ -99,10 +99,10 @@ func (a *App) composerEmojiButton(cx *core.Scope, cs *composerState, open *core.
 					bg = p.Active
 				}
 				return core.Style{
-					Width:          core.Pt(32),
-					Height:         core.Pt(32),
+					Width:          core.Pt(uiPt(32)),
+					Height:         core.Pt(uiPt(32)),
 					FlexShrink:     core.NoShrink,
-					CornerRadius:   999,
+					CornerRadius:   uiPt(999),
 					Background:     bg,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
@@ -119,7 +119,7 @@ func (a *App) composerEmojiButton(cx *core.Scope, cs *composerState, open *core.
 						if active() {
 							c = p.Text
 						}
-						return core.Style{FontSize: 16, Color: c}
+						return core.Style{FontSize: uiPt(16), Color: c}
 					},
 				},
 			},

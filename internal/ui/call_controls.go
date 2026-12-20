@@ -75,7 +75,7 @@ func (a *App) callNoticesButton(cx *core.Scope, testID string) core.Node {
 	open := core.NewSignal(cx, false)
 	noticeRow := func(icon func() *core.SVG, text func() string, warn bool) core.Node {
 		return core.View{
-			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8},
+			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8)},
 			Children: []core.Node{
 				core.Icon{
 					SVG: icon(),
@@ -85,13 +85,13 @@ func (a *App) callNoticesButton(cx *core.Scope, testID string) core.Node {
 						if warn {
 							c = p.Warning
 						}
-						return core.Style{FontSize: 14, Color: c, FlexShrink: core.NoShrink}
+						return core.Style{FontSize: uiPt(14), Color: c, FlexShrink: core.NoShrink}
 					},
 				},
 				core.Text{
 					ContentFunc: text,
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 12.5, Color: a.roles().Text, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}
+						return core.Style{FontSize: uiPt(12.5), Color: a.roles().Text, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}
 					},
 				},
 			},
@@ -110,9 +110,9 @@ func (a *App) callNoticesButton(cx *core.Scope, testID string) core.Node {
 				bg = p.Active
 			}
 			return core.Style{
-				Width:          core.Pt(28),
-				Height:         core.Pt(28),
-				CornerRadius:   7,
+				Width:          core.Pt(uiPt(28)),
+				Height:         core.Pt(uiPt(28)),
+				CornerRadius:   uiPt(7),
 				Background:     bg,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
@@ -147,7 +147,7 @@ func (a *App) callNoticesButton(cx *core.Scope, testID string) core.Node {
 					if st.UnknownStreams > 0 || st.SendHealth != state.CallSendOK || st.DirectCall == state.DirectCallDirect {
 						c = p.Warning
 					}
-					return core.Style{FontSize: 14, Color: c}
+					return core.Style{FontSize: uiPt(14), Color: c}
 				},
 			},
 		},
@@ -161,25 +161,25 @@ func (a *App) callNoticesButton(cx *core.Scope, testID string) core.Node {
 				OnOpenChange:  func(v bool, _ base.Reason) { open.Set(v) },
 				Placement:     core.PlaceTop,
 				Align:         core.AlignEnd,
-				Offset:        6,
-				Margin:        8,
+				Offset:        uiPt(6),
+				Margin:        uiPt(8),
 				LabelFunc:     label,
-				StartingStyle: core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.96, TranslateY: 4}},
+				StartingStyle: core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.96, TranslateY: uiPt(4)}},
 				EndingStyle:   core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.98}},
 				PopupStyleFunc: func() core.Style {
 					p := a.roles()
 					return core.Style{
-						Width:        core.Pt(272),
+						Width:        core.Pt(uiPt(272)),
 						MaxWidth:     core.Pct(90),
-						Padding:      core.All(12),
-						Gap:          10,
-						CornerRadius: 12,
+						Padding:      core.All(uiPt(12)),
+						Gap:          uiPt(10),
+						CornerRadius: uiPt(12),
 						Background:   p.Popover,
 						BorderWidth:  1,
 						BorderColor:  p.Border,
 						Color:        p.Text,
 						FontFamily:   a.effectiveUIFontFamilyOverride(),
-						Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
+						Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
 						Transition: core.Transition{
 							Duration:   140 * time.Millisecond,
 							Easing:     snappyCurve,
@@ -229,7 +229,7 @@ func (a *App) callNoticesButton(cx *core.Scope, testID string) core.Node {
 						},
 					},
 					core.View{
-						Style: core.Style{Direction: core.Row, JustifyContent: core.JustifyEnd, Padding: core.Edges{Top: 2}},
+						Style: core.Style{Direction: core.Row, JustifyContent: core.JustifyEnd, Padding: core.Edges{Top: uiPt(2)}},
 						Children: []core.Node{
 							a.adwCompactButton(cx, func() string { return locales.CallSettings(cx) }, adwButtonRegular, func() {
 								open.Set(false)
@@ -342,9 +342,9 @@ func (a *App) callLeaveIconButton(cx *core.Scope, testID string) core.Node {
 				bg = p.Danger
 			}
 			return core.Style{
-				Width:          core.Pt(32),
-				Height:         core.Pt(32),
-				CornerRadius:   8,
+				Width:          core.Pt(uiPt(32)),
+				Height:         core.Pt(uiPt(32)),
+				CornerRadius:   uiPt(8),
 				Background:     bg,
 				FlexShrink:     core.NoShrink,
 				AlignItems:     core.AlignCenter,
@@ -366,7 +366,7 @@ func (a *App) callLeaveIconButton(cx *core.Scope, testID string) core.Node {
 					if hovered.Get() || pressed.Get() {
 						fg = p.OnAccent
 					}
-					return core.Style{FontSize: 15, Color: fg}
+					return core.Style{FontSize: uiPt(15), Color: fg}
 				},
 			},
 		},
@@ -495,13 +495,13 @@ func (a *App) callStageControlBar(cx *core.Scope) core.Node {
 			Direction:      core.Row,
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifyCenter,
-			Gap:            4,
+			Gap:            uiPt(4),
 		},
 		Children: []core.Node{
 			a.callMicButton(cx),
 			a.callCapabilityControls(cx),
 			a.callDevicesDropdown(cx, core.AlignCenter, "call-stage-devices", devLabel, devTrigger, true, true),
-			core.View{Style: core.Style{Width: core.Pt(8)}},
+			core.View{Style: core.Style{Width: core.Pt(uiPt(8))}},
 			a.callLeaveIconButton(cx, "call-stage-leave"),
 		},
 	}
@@ -512,7 +512,7 @@ func (a *App) callDockControls(cx *core.Scope) core.Node {
 	devLabel := func() string { return locales.CallDevices(cx) }
 	devTrigger := a.adwIconButtonFunc(cx, lucide.Settings2, devLabel, nil, nil)
 	return core.View{
-		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4},
+		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4)},
 		Children: []core.Node{
 			a.callMicButton(cx),
 			a.callCapabilityControls(cx),

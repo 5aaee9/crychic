@@ -87,14 +87,14 @@ func (a *App) callPeerAudioMenu(cx *core.Scope, user func() id.UserID, own bool,
 			func() { a.setPeerAudio(user(), func(p *config.PeerAudio) { p.Muted = !p.Muted }) }),
 		a.adwContextMenuSeparator(),
 		core.View{
-			Style: core.Style{Padding: edgesXY(10, 6), Gap: 4, MinWidth: core.Pt(220)},
+			Style: core.Style{Padding: edgesXY(uiPt(10), uiPt(6)), Gap: uiPt(4), MinWidth: core.Pt(uiPt(220))},
 			Children: []core.Node{
 				core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter}, Children: []core.Node{
 					core.Text{ContentFunc: func() string { return locales.CallPeerVolume(cx) }, StyleFunc: func() core.Style {
-						return core.Style{FlexGrow: 1, FontSize: 13, Color: a.roles().Text}
+						return core.Style{FlexGrow: 1, FontSize: uiPt(13), Color: a.roles().Text}
 					}},
 					core.Text{ContentFunc: func() string { return percent(float64(audio().Volume) * 100) }, StyleFunc: func() core.Style {
-						return core.Style{FontSize: 13, FontVariant: core.FontTabularNums, Color: a.roles().TextSecondary}
+						return core.Style{FontSize: uiPt(13), FontVariant: core.FontTabularNums, Color: a.roles().TextSecondary}
 					}},
 				}},
 				nsui.Slider{

@@ -46,28 +46,28 @@ func (a *App) readReceiptsPopover(cx *core.Scope, msgAt func() *state.Message, s
 			},
 			Placement: core.PlaceTop,
 			Align:     core.AlignEnd,
-			Offset:    4,
-			Margin:    8,
+			Offset:    uiPt(4),
+			Margin:    uiPt(8),
 			LabelFunc: title,
 			TestID:    "read-receipts",
 			Tooltip:   a.tooltipFunc(title),
 			PopupStyleFunc: func() core.Style {
 				p := a.roles()
 				return core.Style{
-					Padding:      core.All(6),
-					Gap:          2,
-					CornerRadius: 10,
+					Padding:      core.All(uiPt(6)),
+					Gap:          uiPt(2),
+					CornerRadius: uiPt(10),
 					Background:   p.Popover,
 					BorderWidth:  1,
 					BorderColor:  p.Border,
 					FontFamily:   a.effectiveUIFontFamilyOverride(),
-					Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
+					Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
 				}
 			},
 			StyleFunc: func() core.Style {
 				return core.Style{
-					Padding:       edgesXY(3, 2),
-					CornerRadius:  999,
+					Padding:       edgesXY(uiPt(3), uiPt(2)),
+					CornerRadius:  uiPt(999),
 					Cursor:        core.CursorPointer,
 					PointerEvents: a.messageContentPointerEvents(),
 					Hover:         &core.Style{Background: a.roles().Hover},
@@ -79,15 +79,15 @@ func (a *App) readReceiptsPopover(cx *core.Scope, msgAt func() *state.Message, s
 					ContentFunc: title,
 					StyleFunc: func() core.Style {
 						return core.Style{
-							FontSize:   11.5,
+							FontSize:   uiPt(11.5),
 							FontWeight: core.FontWeightSemibold,
 							Color:      a.roles().TextMuted,
-							Padding:    edgesXY(10, 4),
+							Padding:    edgesXY(uiPt(10), uiPt(4)),
 						}
 					},
 				},
 				core.Scroll{
-					Style: core.Style{MaxHeight: core.Pt(240), MinWidth: core.Pt(220), MaxWidth: core.Pt(280)},
+					Style: core.Style{MaxHeight: core.Pt(uiPt(240)), MinWidth: core.Pt(uiPt(220)), MaxWidth: core.Pt(uiPt(280))},
 					Children: []core.Node{
 						core.Each(receipts, func(r state.Receipt) id.UserID { return r.UserID }, func(cx *core.Scope, item func() state.Receipt, _ func() int) core.Node {
 							return a.readReceiptRow(cx, item, func() {
@@ -118,10 +118,10 @@ func (a *App) readReceiptRow(cx *core.Scope, item func() state.Receipt, onPress 
 			return core.Style{
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
-				MinHeight:    core.Pt(32),
-				Padding:      edgesXY(8, 3),
-				Gap:          8,
-				CornerRadius: 7,
+				MinHeight:    core.Pt(uiPt(32)),
+				Padding:      edgesXY(uiPt(8), uiPt(3)),
+				Gap:          uiPt(8),
+				CornerRadius: uiPt(7),
 				Cursor:       core.CursorPointer,
 				Hover:        &core.Style{Background: p.Hover},
 				Active:       &core.Style{Background: p.Active},
@@ -136,7 +136,7 @@ func (a *App) readReceiptRow(cx *core.Scope, item func() state.Receipt, onPress 
 						func() id.ContentURIString { return item().AvatarMXC },
 						func() string { return item().Abbr },
 						func() int { return item().ColorIndex },
-						22, 999, 9.5,
+						uiPt(22), uiPt(999), uiPt(9.5),
 					),
 				},
 			},
@@ -144,14 +144,14 @@ func (a *App) readReceiptRow(cx *core.Scope, item func() state.Receipt, onPress 
 				ContentFunc: name,
 				MaxLines:    1,
 				StyleFunc: func() core.Style {
-					return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, Color: a.roles().Text}
+					return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: uiPt(13), Color: a.roles().Text}
 				},
 			},
 			core.Text{
 				ContentFunc: func() string { return formatSidebarTimestamp(locales.For(cx), item().Timestamp) },
 				MaxLines:    1,
 				StyleFunc: func() core.Style {
-					return core.Style{FlexShrink: core.NoShrink, FontSize: 11.5, Color: a.roles().TextSubtle}
+					return core.Style{FlexShrink: core.NoShrink, FontSize: uiPt(11.5), Color: a.roles().TextSubtle}
 				},
 			},
 		},

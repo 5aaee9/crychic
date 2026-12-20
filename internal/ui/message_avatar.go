@@ -27,7 +27,7 @@ func (a *App) messageSenderAvatar(cx *core.Scope, headFn func() chatHeadSnapshot
 				}
 			},
 			Style: core.Style{
-				CornerRadius: 999,
+				CornerRadius: uiPt(999),
 				Hover:        &core.Style{Opacity: core.Alpha(0.88)},
 			},
 			Children: []core.Node{
@@ -35,8 +35,8 @@ func (a *App) messageSenderAvatar(cx *core.Scope, headFn func() chatHeadSnapshot
 					if headFn().ProfileBadge {
 						return withTestID(core.View{
 							Style: core.Style{
-								Width:      core.Pt(messageAvatarSize),
-								Height:     core.Pt(messageAvatarSize),
+								Width:      core.Pt(uiPt(messageAvatarSize)),
+								Height:     core.Pt(uiPt(messageAvatarSize)),
 								Position:   core.Relative,
 								FlexShrink: core.NoShrink,
 							},
@@ -46,14 +46,14 @@ func (a *App) messageSenderAvatar(cx *core.Scope, headFn func() chatHeadSnapshot
 									func() id.ContentURIString { return headFn().AvatarMXC },
 									func() string { return headFn().Abbr },
 									func() int { return headFn().ColorIdx },
-									messageAvatarSize, 999, 14,
+									uiPt(messageAvatarSize), uiPt(999), uiPt(14),
 								),
 								a.adwAvatarBadge(
 									cx,
 									func() id.ContentURIString { return headFn().AccountAvatarMXC },
 									func() string { return headFn().AccountAbbr },
 									func() int { return headFn().AccountColorIdx },
-									16,
+									uiPt(16),
 									func() core.Color { return a.roles().View },
 									nil,
 								),
@@ -66,7 +66,7 @@ func (a *App) messageSenderAvatar(cx *core.Scope, headFn func() chatHeadSnapshot
 						func() id.ContentURIString { return headFn().AvatarMXC },
 						func() string { return headFn().Abbr },
 						func() int { return headFn().ColorIdx },
-						messageAvatarSize, 14,
+						uiPt(messageAvatarSize), uiPt(14),
 						func() core.Color { return a.roles().View },
 					)
 				}(),
@@ -90,7 +90,7 @@ func (a *App) messageGroupAvatarGutter(
 			TestID: "sticky-avatar:" + stickyKey,
 			Style: core.Style{
 				Position: core.Sticky,
-				Top:      core.Pt(chatAvatarStickyInset),
+				Top:      core.Pt(uiPt(chatAvatarStickyInset)),
 			},
 			Children: []core.Node{child},
 		}
@@ -100,9 +100,9 @@ func (a *App) messageGroupAvatarGutter(
 			st := core.Style{
 				Position:      core.Absolute,
 				Top:           core.Pt(avatarTop()),
-				Bottom:        core.Pt(messageRowPadBottom),
-				Left:          core.Pt(messageRowPadLeft),
-				Width:         core.Pt(messageAvatarSize),
+				Bottom:        core.Pt(uiPt(messageRowPadBottom)),
+				Left:          core.Pt(uiPt(messageRowPadLeft)),
+				Width:         core.Pt(uiPt(messageAvatarSize)),
 				PointerEvents: core.PointerEventsBoxNone,
 			}
 			// In selection mode the avatar is part of the selectable row.

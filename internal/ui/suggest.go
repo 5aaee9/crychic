@@ -365,23 +365,23 @@ func (a *App) composerSuggestPopup(
 				AnchorBounds: suggest.Anchor,
 				Placement:    core.PlaceTop,
 				Align:        core.AlignStart,
-				Offset:       6,
-				Margin:       8,
+				Offset:       uiPt(6),
+				Margin:       uiPt(8),
 				HoldToRoom:   true,
 				TestID:       "composer-suggest-popup",
 				Role:         core.RoleListbox,
 				StyleFunc: func() core.Style {
 					p := a.roles()
 					return core.Style{
-						Width:        core.Pt(340),
-						MaxHeight:    core.Pt(248),
-						Padding:      core.All(5),
-						CornerRadius: 10,
+						Width:        core.Pt(uiPt(340)),
+						MaxHeight:    core.Pt(uiPt(248)),
+						Padding:      core.All(uiPt(5)),
+						CornerRadius: uiPt(10),
 						Background:   p.Popover,
 						BorderWidth:  1,
 						BorderColor:  p.Border,
 						Overflow:     core.Hidden,
-						Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
+						Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
 						Transition: core.Transition{
 							Duration:   120 * time.Millisecond,
 							Easing:     snappyCurve,
@@ -432,9 +432,9 @@ func (a *App) composerSuggestPopup(
 											return core.Style{
 												Direction:    core.Row,
 												AlignItems:   core.AlignCenter,
-												Gap:          9,
-												Padding:      edgesXY(10, 6),
-												CornerRadius: 7,
+												Gap:          uiPt(9),
+												Padding:      edgesXY(uiPt(10), uiPt(6)),
+												CornerRadius: uiPt(7),
 												Background:   bg,
 												Cursor:       core.CursorPointer,
 												Hover:        &core.Style{Background: p.Hover},
@@ -452,9 +452,9 @@ func (a *App) composerSuggestPopup(
 																func() id.ContentURIString { return itemFn().AvatarMXC },
 																func() string { return itemFn().AvatarAbbr },
 																func() int { return itemFn().AvatarColor },
-																24,
-																6,
-																10,
+																uiPt(24),
+																uiPt(6),
+																uiPt(10),
 															)
 														},
 														Else: func(cx *core.Scope) core.Node {
@@ -463,9 +463,9 @@ func (a *App) composerSuggestPopup(
 																func() id.ContentURIString { return itemFn().AvatarMXC },
 																func() string { return itemFn().AvatarAbbr },
 																func() int { return itemFn().AvatarColor },
-																24,
-																999,
-																10,
+																uiPt(24),
+																uiPt(999),
+																uiPt(10),
 															)
 														},
 													}
@@ -478,7 +478,7 @@ func (a *App) composerSuggestPopup(
 																SVG: itemFn().Icon(),
 																StyleFunc: func() core.Style {
 																	return core.Style{
-																		FontSize:   14,
+																		FontSize:   uiPt(14),
 																		Color:      a.roles().TextSecondary,
 																		FlexShrink: core.NoShrink,
 																	}
@@ -501,7 +501,7 @@ func (a *App) composerSuggestPopup(
 														Style: core.Style{
 															Direction:  core.Row,
 															AlignItems: core.AlignCenter,
-															Gap:        6,
+															Gap:        uiPt(6),
 														},
 														Children: []core.Node{
 															core.Text{
@@ -509,7 +509,7 @@ func (a *App) composerSuggestPopup(
 																MaxLines:    1,
 																StyleFunc: func() core.Style {
 																	return core.Style{
-																		FontSize:   13,
+																		FontSize:   uiPt(13),
 																		FontWeight: core.FontWeightSemibold,
 																		Color:      a.roles().Text,
 																		FlexShrink: core.NoShrink,
@@ -524,7 +524,7 @@ func (a *App) composerSuggestPopup(
 																		MaxLines:    1,
 																		StyleFunc: func() core.Style {
 																			return core.Style{
-																				FontSize:   12,
+																				FontSize:   uiPt(12),
 																				Color:      a.roles().TextMuted,
 																				FlexShrink: core.Shrink(1),
 																				MinWidth:   core.Pt(0),
@@ -543,7 +543,7 @@ func (a *App) composerSuggestPopup(
 																MaxLines:    1,
 																StyleFunc: func() core.Style {
 																	return core.Style{
-																		FontSize: 11.5,
+																		FontSize: uiPt(11.5),
 																		Color:    a.roles().TextSubtle,
 																	}
 																},

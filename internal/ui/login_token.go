@@ -13,12 +13,12 @@ import (
 // device that is already logged in.
 func (a *App) loginTokenEntry(cx *core.Scope, code *core.Signal[string], busy func() bool, submit func()) core.Node {
 	return core.View{
-		Style: core.Style{Gap: 18},
+		Style: core.Style{Gap: uiPt(18)},
 		Children: []core.Node{
 			core.Text{
 				ContentFunc: func() string { return locales.LoginTokenEntryDesc(cx) },
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 13, Color: a.roles().TextSecondary, TextAlign: core.TextAlignCenter}
+					return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary, TextAlign: core.TextAlignCenter}
 				},
 			},
 			a.adwBoxedList(cx,

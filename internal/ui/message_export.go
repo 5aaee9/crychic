@@ -326,8 +326,8 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 			highlighter := highlight.New(ovCx)
 			viewportRef := &core.Ref{}
 
-			winSize := core.NewSignal(ovCx, core.Size{Width: 960, Height: 640})
-			sliceH := core.NewSignal[core.Points](ovCx, 560)
+			winSize := core.NewSignal(ovCx, core.Size{Width: uiPt(960), Height: uiPt(640)})
+			sliceH := core.NewSignal[core.Points](ovCx, uiPt(560))
 			scrollOffset := core.NewSignal[core.Points](ovCx, 0)
 
 			var (
@@ -412,13 +412,13 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 				started = true
 
 				ws := winSize.GetUntracked()
-				maxH := core.Points(math.Floor(float64(ws.Height - exportCardMarginY)))
-				if maxH < 200 {
-					maxH = 200
+				maxH := core.Points(math.Floor(float64(ws.Height - uiPt(exportCardMarginY))))
+				if maxH < uiPt(200) {
+					maxH = uiPt(200)
 				}
 				totalH := core.Points(math.Ceil(float64(cardH)))
-				if totalH > exportCardMaxHeight {
-					totalH = exportCardMaxHeight
+				if totalH > uiPt(exportCardMaxHeight) {
+					totalH = uiPt(exportCardMaxHeight)
 				}
 
 				var plan []captureSlice
@@ -482,12 +482,12 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 			}
 
 			cardWidth := func() core.Points {
-				w := core.Points(math.Floor(float64(winSize.Get().Width - exportCardMarginX)))
-				if w > exportCardMaxWidth {
-					w = exportCardMaxWidth
+				w := core.Points(math.Floor(float64(winSize.Get().Width - uiPt(exportCardMarginX))))
+				if w > uiPt(exportCardMaxWidth) {
+					w = uiPt(exportCardMaxWidth)
 				}
-				if w < exportCardMinWidth {
-					w = exportCardMinWidth
+				if w < uiPt(exportCardMinWidth) {
+					w = uiPt(exportCardMinWidth)
 				}
 				return w
 			}
@@ -502,7 +502,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 							Width:          core.Pct(100),
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifyCenter,
-							Padding:        edgesXY(16, 8),
+							Padding:        edgesXY(uiPt(16), uiPt(8)),
 							FlexShrink:     core.NoShrink,
 						},
 						Children: []core.Node{
@@ -511,7 +511,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 								MaxLines: 1,
 								StyleFunc: func() core.Style {
 									return core.Style{
-										FontSize:   11.5,
+										FontSize:   uiPt(11.5),
 										FontWeight: core.FontWeightMedium,
 										Color:      a.roles().TextSubtle,
 									}
@@ -525,7 +525,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 				headBodyY := core.NewSignal(ovCx, initPadTop)
 				avatarTop := func() core.Points {
 					marginTop, _ := a.messageRowHeadSpacing()
-					return marginTop + headBodyY.Get() + messageAvatarMarginTop
+					return marginTop + headBodyY.Get() + uiPt(messageAvatarMarginTop)
 				}
 				head := g.Head
 				headFn := func() chatHeadSnapshot { return head }
@@ -571,9 +571,9 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 						Style: core.Style{
 							Direction:  core.Row,
 							AlignItems: core.AlignCenter,
-							Gap:        10,
+							Gap:        uiPt(10),
 							Width:      core.Pct(100),
-							Padding:    core.Edges{Top: 14, Bottom: 12, Left: 20, Right: 20},
+							Padding:    core.Edges{Top: uiPt(14), Bottom: uiPt(12), Left: uiPt(20), Right: uiPt(20)},
 						},
 						Children: []core.Node{
 							a.adwAvatar(
@@ -581,7 +581,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 								func() id.ContentURIString { return job.RoomAvatarMXC },
 								func() string { return job.RoomAbbr },
 								func() int { return job.RoomColorIdx },
-								24, 999, 11,
+								uiPt(24), uiPt(999), uiPt(11),
 							),
 							core.Text{
 								Content:       job.RoomName,
@@ -589,7 +589,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 								EllipsizeMode: core.EllipsizeTail,
 								StyleFunc: func() core.Style {
 									return core.Style{
-										FontSize:   14,
+										FontSize:   uiPt(14),
 										FontWeight: core.FontWeightSemibold,
 										Color:      a.roles().Text,
 										FlexGrow:   1,
@@ -606,7 +606,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 										MaxLines: 1,
 										StyleFunc: func() core.Style {
 											return core.Style{
-												FontSize:   11.5,
+												FontSize:   uiPt(11.5),
 												Color:      a.roles().TextSubtle,
 												FlexShrink: core.NoShrink,
 											}
@@ -642,7 +642,7 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 						Right:      core.Pt(0),
 						Top:        core.Pt(-scrollOffset.Get()),
 						Background: a.roles().View,
-						Padding:    core.Edges{Bottom: 12},
+						Padding:    core.Edges{Bottom: uiPt(12)},
 					}
 				},
 				Children: append([]core.Node{header}, groupNodes...),
@@ -656,9 +656,9 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 						if prev != b.Size {
 							winSize.Set(b.Size)
 							if !started {
-								maxH := core.Points(math.Floor(float64(b.Size.Height - exportCardMarginY)))
-								if maxH < 200 {
-									maxH = 200
+								maxH := core.Points(math.Floor(float64(b.Size.Height - uiPt(exportCardMarginY))))
+								if maxH < uiPt(200) {
+									maxH = uiPt(200)
 								}
 								sliceH.Set(maxH)
 							}

@@ -131,15 +131,15 @@ func (a *App) adwAvatarBadge(
 		StyleFunc: func() core.Style {
 			return core.Style{
 				Position:     core.Absolute,
-				Right:        core.Pt(-2),
-				Bottom:       core.Pt(-2),
-				CornerRadius: 999,
-				BorderWidth:  2,
+				Right:        core.Pt(uiPt(-2)),
+				Bottom:       core.Pt(uiPt(-2)),
+				CornerRadius: uiPt(999),
+				BorderWidth:  uiPt(2),
 				BorderColor:  ringColor(),
 			}
 		},
 		Children: []core.Node{
-			a.adwAvatar(cx, mxc, abbr, colorIdx, size, 999, size/2),
+			a.adwAvatar(cx, mxc, abbr, colorIdx, size, uiPt(999), size/2),
 		},
 	}
 }
@@ -158,9 +158,9 @@ func (a *App) adwAvatarWithPresence(
 	fontSize core.Points,
 	ringColor func() core.Color,
 ) core.Node {
-	dotSize := core.Points(10)
-	if size >= 34 {
-		dotSize = 11
+	dotSize := uiPt(core.Points(10))
+	if size >= uiPt(34) {
+		dotSize = uiPt(11)
 	}
 	presence := func() state.PresenceState {
 		if userID == nil {
@@ -188,7 +188,7 @@ func (a *App) adwAvatarWithPresence(
 			Position:   core.Relative,
 		},
 		Children: []core.Node{
-			a.adwAvatar(cx, mxc, abbr, colorIdx, size, 999, fontSize),
+			a.adwAvatar(cx, mxc, abbr, colorIdx, size, uiPt(999), fontSize),
 			core.Show{
 				When: func() bool {
 					return presence() != state.PresenceUnknown
@@ -210,9 +210,9 @@ func (a *App) adwAvatarWithPresence(
 								Bottom:       core.Pt(-1),
 								Width:        core.Pt(dotSize),
 								Height:       core.Pt(dotSize),
-								CornerRadius: 999,
+								CornerRadius: uiPt(999),
 								Background:   bg,
-								BorderWidth:  2,
+								BorderWidth:  uiPt(2),
 								BorderColor:  ringColor(),
 							}
 						},

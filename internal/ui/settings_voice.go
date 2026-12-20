@@ -87,7 +87,7 @@ func (s *settingsState) voicePage(cx *core.Scope) core.Node {
 		{LabelFunc: func() string { return locales.SettingsVoicePushToTalk(cx) }, Active: func() bool { return prefs().PushToTalk }, OnPress: func() { s.setPushToTalk(true) }},
 	}
 	return core.View{
-		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
+		Style: core.Style{Padding: core.Edges{Left: uiPt(20), Top: uiPt(4), Right: uiPt(20), Bottom: uiPt(20)}, Gap: uiPt(18)},
 		Children: []core.Node{
 			a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsVoiceDevices(cx) }, nil,
 				deviceRow(func() string { return locales.CallMicrophone(cx) }, "voice-input", inputs,

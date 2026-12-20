@@ -69,7 +69,7 @@ func (a *App) translationLanguageMenuItems(
 		),
 		a.adwContextMenuSeparator(),
 		core.Scroll{
-			Style:    core.Style{MaxHeight: core.Pt(240)},
+			Style:    core.Style{MaxHeight: core.Pt(uiPt(240))},
 			Children: list,
 		},
 	}

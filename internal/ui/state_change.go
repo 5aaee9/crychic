@@ -32,8 +32,8 @@ func (a *App) stateChangeDialog(cx *core.Scope) core.Node {
 			}
 			return locales.StateChangeServerACLTitle(cx)
 		},
-		Width:  480,
-		Height: 560,
+		Width:  uiPt(480),
+		Height: uiPt(560),
 		Body: []core.Node{
 			core.Scroll{
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
@@ -52,12 +52,12 @@ func (a *App) stateChangeDialog(cx *core.Scope) core.Node {
 							groups = []core.Node{core.Text{
 								ContentFunc: func() string { return locales.StateChangeNoChanges(cx) },
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13.5, Color: a.roles().TextMuted, AlignSelf: core.AlignCenter}
+									return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextMuted, AlignSelf: core.AlignCenter}
 								},
 							}}
 						}
 						return core.View{
-							Style:    core.Style{Padding: core.All(18), Gap: 18},
+							Style:    core.Style{Padding: core.All(uiPt(18)), Gap: uiPt(18)},
 							Children: groups,
 						}
 					}),
@@ -106,13 +106,13 @@ func (a *App) serverACLChangeGroups(cx *core.Scope, c *state.ServerACLChange) []
 // * and ? wildcards, so they are shown verbatim.
 func (a *App) serverPatternRow(pattern string) core.Node {
 	return core.View{
-		Style: core.Style{MinHeight: core.Pt(40), Padding: edgesXY(14, 10), JustifyContent: core.JustifyCenter},
+		Style: core.Style{MinHeight: core.Pt(uiPt(40)), Padding: edgesXY(uiPt(14), uiPt(10)), JustifyContent: core.JustifyCenter},
 		Children: []core.Node{
 			core.Text{
 				Content:    pattern,
 				Selectable: core.SelectableOn,
 				StyleFunc: func() core.Style {
-					return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: 13, Color: a.roles().Text}
+					return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: uiPt(13), Color: a.roles().Text}
 				},
 			},
 		},
@@ -159,7 +159,7 @@ func (a *App) stateChangeValue(text func() string) core.Node {
 	return core.Text{
 		ContentFunc: text,
 		StyleFunc: func() core.Style {
-			return core.Style{FontSize: 13, Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
+			return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
 		},
 	}
 }

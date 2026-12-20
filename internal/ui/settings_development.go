@@ -94,7 +94,7 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 				adwRowTrailingIcon(core.Icon{
 					SVG: lucide.Copy(),
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 15, Color: s.app.roles().TextSecondary}
+						return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary}
 					},
 				}),
 				func() { s.app.copyAccessToken(s.cx) },
@@ -128,13 +128,13 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 				core.Show{
 					When: func() bool { return s.app.diagnosticState.Get() == diagnosticLeaving },
 					Then: func(pageCx *core.Scope) core.Node {
-						return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return s.app.roles().Accent }})
+						return adwRowTrailingIcon(nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return s.app.roles().Accent }})
 					},
 					Else: func(pageCx *core.Scope) core.Node {
 						return adwRowTrailingIcon(core.Icon{
 							SVG: lucide.RotateCw(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 15, Color: s.app.roles().TextSecondary}
+								return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary}
 							},
 						})
 					},
@@ -154,7 +154,7 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 				adwRowTrailingIcon(core.Icon{
 					SVG: lucide.Copy(),
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 15, Color: s.app.roles().TextSecondary}
+						return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary}
 					},
 				}),
 				func() { s.app.copyEnvironmentInfo(s.cx) },
@@ -166,13 +166,13 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 				core.Show{
 					When: s.app.diagnosticsExporting.Get,
 					Then: func(pageCx *core.Scope) core.Node {
-						return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return s.app.roles().Accent }})
+						return adwRowTrailingIcon(nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return s.app.roles().Accent }})
 					},
 					Else: func(pageCx *core.Scope) core.Node {
 						return adwRowTrailingIcon(core.Icon{
 							SVG: lucide.ChevronRight(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 15, Color: s.app.roles().TextSecondary}
+								return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary}
 							},
 						})
 					},
@@ -186,7 +186,7 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 				adwRowTrailingIcon(core.Icon{
 					SVG: lucide.FolderOpen(),
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 15, Color: s.app.roles().TextSecondary}
+						return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary}
 					},
 				}),
 				func() { s.app.openLogsFolder(s.cx) },
@@ -201,7 +201,7 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 		s.mediaMemoryGroup(pageCx),
 	)
 	return core.View{
-		Style:    core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
+		Style:    core.Style{Padding: core.Edges{Left: uiPt(20), Top: uiPt(4), Right: uiPt(20), Bottom: uiPt(20)}, Gap: uiPt(18)},
 		Children: children,
 	}
 }
@@ -347,19 +347,19 @@ func (a *App) simulationBanner(cx *core.Scope) core.Node {
 						PointerEvents: core.PointerEventsOn,
 						StyleFunc: func() core.Style {
 							p := a.roles()
-							top := core.Points(12)
+							top := uiPt(core.Points(12))
 							if a.diagnosticState != nil && a.diagnosticState.Get() != diagnosticOff {
-								top = 52
+								top = uiPt(52)
 							}
 							return core.Style{
 								Background:   p.Accent,
 								Cursor:       core.CursorPointer,
-								CornerRadius: 999,
-								Padding:      edgesXY(14, 6),
+								CornerRadius: uiPt(999),
+								Padding:      edgesXY(uiPt(14), uiPt(6)),
 								Margin:       core.Edges{Top: top},
 								Direction:    core.Row,
 								AlignItems:   core.AlignCenter,
-								Gap:          8,
+								Gap:          uiPt(8),
 								Hover:        &core.Style{Background: p.AccentHover},
 							}
 						},
@@ -367,7 +367,7 @@ func (a *App) simulationBanner(cx *core.Scope) core.Node {
 							core.Icon{
 								SVG: lucide.Cable(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13, Color: a.roles().OnAccent}
+									return core.Style{FontSize: uiPt(13), Color: a.roles().OnAccent}
 								},
 							},
 							core.Text{
@@ -375,7 +375,7 @@ func (a *App) simulationBanner(cx *core.Scope) core.Node {
 								StyleFunc: func() core.Style {
 									return core.Style{
 										Color:      a.roles().OnAccent,
-										FontSize:   13,
+										FontSize:   uiPt(13),
 										FontWeight: core.FontWeightMedium,
 									}
 								},
@@ -449,7 +449,7 @@ func (s *settingsState) mediaMemoryGroup(cx *core.Scope) core.Node {
 			return core.Alpha(1)
 		}
 		return s.app.lockable(cx, key, label, value, core.View{
-			Style: core.Style{Padding: edgesXY(14, 12), Gap: 8},
+			Style: core.Style{Padding: edgesXY(uiPt(14), uiPt(12)), Gap: uiPt(8)},
 			Children: []core.Node{
 				core.View{
 					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween},
@@ -457,13 +457,13 @@ func (s *settingsState) mediaMemoryGroup(cx *core.Scope) core.Node {
 						core.Text{
 							ContentFunc: label,
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: s.app.roles().Text, Opacity: dim()}
+								return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: s.app.roles().Text, Opacity: dim()}
 							},
 						},
 						core.Text{
 							ContentFunc: value,
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 12, Color: s.app.roles().TextMuted, Opacity: dim()}
+								return core.Style{FontSize: uiPt(12), Color: s.app.roles().TextMuted, Opacity: dim()}
 							},
 						},
 					},

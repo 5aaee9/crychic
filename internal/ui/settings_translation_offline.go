@@ -350,8 +350,8 @@ func (s *settingsState) translationOfflineModelsSection(cx *core.Scope, inventor
 		When: refreshingSig.Get,
 		Then: func(*core.Scope) core.Node {
 			return adwRowTrailingIcon(nsui.Spinner{
-				Size:      14,
-				LineWidth: 2,
+				Size:      uiPt(14),
+				LineWidth: uiPt(2),
 				Tint:      func() core.Color { return a.roles().Accent },
 			})
 		},
@@ -421,13 +421,13 @@ func (s *settingsState) translationOfflineModelsSection(cx *core.Scope, inventor
 					Style: core.Style{
 						Direction:  core.Row,
 						AlignItems: core.AlignCenter,
-						Gap:        6,
+						Gap:        uiPt(6),
 						FlexShrink: core.NoShrink,
 					},
 					Children: []core.Node{
 						nsui.ProgressRing{
-							Size:      18,
-							LineWidth: 2,
+							Size:      uiPt(18),
+							LineWidth: uiPt(2),
 							Indeterminate: func() bool {
 								st, ok := downloadsSig.Get()[lang]
 								return !ok || st.total <= 0
@@ -475,7 +475,7 @@ func (s *settingsState) translationOfflineModelsSection(cx *core.Scope, inventor
 						Style: core.Style{
 							Direction:  core.Row,
 							AlignItems: core.AlignCenter,
-							Gap:        4,
+							Gap:        uiPt(4),
 							FlexShrink: core.NoShrink,
 						},
 						Children: []core.Node{
@@ -551,7 +551,7 @@ func (s *settingsState) translationOfflineModelsSection(cx *core.Scope, inventor
 									false,
 									nil,
 									func(v string) { searchSig.Set(v) },
-									core.Edges{Left: 12, Top: 8, Right: 12, Bottom: 8},
+									core.Edges{Left: uiPt(12), Top: uiPt(8), Right: uiPt(12), Bottom: uiPt(8)},
 								),
 								"offline-models-search",
 							),
@@ -666,7 +666,7 @@ func (s *settingsState) translationOfflineModelsSection(cx *core.Scope, inventor
 									adwRowTrailingIcon(core.Icon{
 										SVG: lucide.ChevronDown(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 15, Color: a.roles().TextSecondary}
+											return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
 										},
 									}),
 									func() {

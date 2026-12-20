@@ -119,7 +119,7 @@ func (a *App) verificationPanelFor(cx *core.Scope, svcFn func() *matrix.Service,
 			actions = append(actions, a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonFlat, cancel(false)))
 			return a.verificationStep(cx, func() string { return locales.VerifyScanTitle(cx) }, headingSize,
 				func() string { return locales.VerifyScanDesc(cx, otherDevice()) },
-				a.qrCodeView(cx, verification.GetUntracked().QRCode, func() string { return locales.VerifyQRLabel(cx) }, 240),
+				a.qrCodeView(cx, verification.GetUntracked().QRCode, func() string { return locales.VerifyQRLabel(cx) }, uiPt(240)),
 				actions...,
 			)
 		case state.VerificationConfirmScan:
@@ -181,16 +181,16 @@ func (a *App) verificationStep(cx *core.Scope, title func() string, headingSize 
 	}
 	if len(actions) > 0 {
 		children = append(children, core.View{
-			Style:    core.Style{AlignItems: core.AlignCenter, Gap: 8},
+			Style:    core.Style{AlignItems: core.AlignCenter, Gap: uiPt(8)},
 			Children: actions,
 		})
 	}
-	return core.View{Style: core.Style{Gap: 20}, Children: children}
+	return core.View{Style: core.Style{Gap: uiPt(20)}, Children: children}
 }
 
 func (a *App) pageHeadingSized(title func() string, titleSize core.Points, description func() string) core.Node {
 	return core.View{
-		Style: core.Style{AlignItems: core.AlignCenter, Gap: 6},
+		Style: core.Style{AlignItems: core.AlignCenter, Gap: uiPt(6)},
 		Children: []core.Node{
 			core.Text{
 				ContentFunc: title,
@@ -201,7 +201,7 @@ func (a *App) pageHeadingSized(title func() string, titleSize core.Points, descr
 			core.Text{
 				ContentFunc: description,
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 13.5, Color: a.roles().TextMuted, TextAlign: core.TextAlignCenter}
+					return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextMuted, TextAlign: core.TextAlignCenter}
 				},
 			},
 		},
@@ -210,9 +210,9 @@ func (a *App) pageHeadingSized(title func() string, titleSize core.Points, descr
 
 func (a *App) verificationSpinner() core.Node {
 	return core.View{
-		Style: core.Style{Height: core.Pt(48), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+		Style: core.Style{Height: core.Pt(uiPt(48)), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 		Children: []core.Node{
-			nsui.Spinner{Size: 32, LineWidth: 3, Tint: func() core.Color { return a.roles().Accent }},
+			nsui.Spinner{Size: uiPt(32), LineWidth: uiPt(3), Tint: func() core.Color { return a.roles().Accent }},
 		},
 	}
 }
@@ -225,16 +225,16 @@ func (a *App) sasView(cx *core.Scope, verification *core.Memo[state.Verification
 	for _, e := range v.Emojis {
 		specName := e.Description
 		cells = append(cells, core.View{
-			Style: core.Style{Width: core.Pt(76), AlignItems: core.AlignCenter, Gap: 4},
+			Style: core.Style{Width: core.Pt(uiPt(76)), AlignItems: core.AlignCenter, Gap: uiPt(4)},
 			Children: []core.Node{
-				core.Text{Content: e.Emoji, Style: core.Style{FontSize: 36}},
+				core.Text{Content: e.Emoji, Style: core.Style{FontSize: uiPt(36)}},
 				core.Text{
 					ContentFunc: func() string {
 						return formatSASEmojiName(locales.For(cx), specName)
 					},
 					MaxLines: 2,
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 12, Color: a.roles().TextMuted, TextAlign: core.TextAlignCenter}
+						return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted, TextAlign: core.TextAlignCenter}
 					},
 				},
 			},
@@ -245,7 +245,7 @@ func (a *App) sasView(cx *core.Scope, verification *core.Memo[state.Verification
 			cells = append(cells, core.Text{
 				Content: strconv.Itoa(d),
 				StyleFunc: func() core.Style {
-					return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: 28, FontWeight: core.FontWeightBold, Color: a.roles().Text}
+					return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: uiPt(28), FontWeight: core.FontWeightBold, Color: a.roles().Text}
 				},
 			})
 		}
@@ -255,7 +255,7 @@ func (a *App) sasView(cx *core.Scope, verification *core.Memo[state.Verification
 			Direction:      core.Row,
 			Wrap:           core.Wrap,
 			JustifyContent: core.JustifyCenter,
-			Gap:            12,
+			Gap:            uiPt(12),
 		},
 		Children: cells,
 	}
@@ -320,18 +320,18 @@ func (a *App) verifyDeviceStep(
 	logOut := func() { a.logOut(cx, nil) }
 	chevron := func(spinning func() bool) core.Node {
 		return core.View{
-			Style: core.Style{Width: core.Pt(24), Height: core.Pt(24), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+			Style: core.Style{Width: core.Pt(uiPt(24)), Height: core.Pt(uiPt(24)), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 			Children: []core.Node{
 				core.Show{
 					When: spinning,
 					Then: func(cx *core.Scope) core.Node {
-						return nsui.Spinner{Size: 16, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }}
+						return nsui.Spinner{Size: uiPt(16), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().Accent }}
 					},
 					Else: func(cx *core.Scope) core.Node {
 						return core.Icon{
 							SVG: lucide.ChevronRight(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 16, Color: a.roles().TextSubtle}
+								return core.Style{FontSize: uiPt(16), Color: a.roles().TextSubtle}
 							},
 						}
 					},
@@ -343,7 +343,7 @@ func (a *App) verifyDeviceStep(
 	return core.Show{
 		When: func() bool { return verification.Get().Phase != state.VerificationIdle },
 		Then: func(cx *core.Scope) core.Node {
-			return a.verificationPanelFor(cx, a.authService, verification, func() string { return locales.CommonBack(cx) }, 24, errMsg)
+			return a.verificationPanelFor(cx, a.authService, verification, func() string { return locales.CommonBack(cx) }, uiPt(24), errMsg)
 		},
 		Else: func(cx *core.Scope) core.Node {
 			return core.Dynamic(func(cx *core.Scope) core.Node {
@@ -359,7 +359,7 @@ func (a *App) verifyDeviceStep(
 							Action:      func() string { return locales.RecoverySetUpAction(cx) },
 						},
 						NewPlan:     a.authResetEncryptionPlan,
-						HeadingSize: 24,
+						HeadingSize: uiPt(24),
 						ErrMsg:      errMsg,
 						CancelLabel: exitLabel,
 						OnCancel:    logOut,
@@ -380,13 +380,13 @@ func (a *App) verifyDeviceStep(
 								Destructive: true,
 							},
 							NewPlan:     a.authResetEncryptionPlan,
-							HeadingSize: 24,
+							HeadingSize: uiPt(24),
 							ErrMsg:      errMsg,
 							CancelLabel: func() string { return locales.CommonCancel(cx) },
 							OnCancel:    back,
 						})
 					case verifyRecoveryKey:
-						return a.verificationStep(cx, func() string { return locales.VerifyEnterRecoveryTitle(cx) }, 24,
+						return a.verificationStep(cx, func() string { return locales.VerifyEnterRecoveryTitle(cx) }, uiPt(24),
 							func() string { return locales.VerifyEnterRecoveryDesc(cx) },
 							a.adwBoxedList(cx,
 								a.adwEntryRowFunc(cx, func() string { return locales.VerifyRecoveryKeyLabel(cx) }, func() string { return "EsT..." }, recoveryKey, false, submitRecoveryKey),
@@ -413,7 +413,7 @@ func (a *App) verifyDeviceStep(
 							errMsg.Set("")
 							mode.Set(verifyReset)
 						}))
-					return a.verificationStep(cx, func() string { return locales.VerifyThisDeviceTitle(cx) }, 24,
+					return a.verificationStep(cx, func() string { return locales.VerifyThisDeviceTitle(cx) }, uiPt(24),
 						func() string { return locales.VerifyThisDeviceDesc(cx) },
 						a.adwBoxedList(cx, rows...),
 						a.adwCompactButtonBusy(cx, exitLabel, adwButtonFlat, nil, a.loggingOut.Get, logOut),
@@ -451,12 +451,12 @@ func (a *App) verificationDialog(cx *core.Scope) core.Node {
 			a.matrix.DismissVerification()
 		},
 		TitleFunc: func() string { return locales.VerifyDialogTitle(cx) },
-		Width:     420,
+		Width:     uiPt(420),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.Edges{Left: 24, Right: 24, Top: 20, Bottom: 12}, Gap: 12},
+				Style: core.Style{Padding: core.Edges{Left: uiPt(24), Right: uiPt(24), Top: uiPt(20), Bottom: uiPt(12)}, Gap: uiPt(12)},
 				Children: []core.Node{
-					a.verificationPanel(cx, verification, func() string { return locales.CommonClose(cx) }, 18, errMsg),
+					a.verificationPanel(cx, verification, func() string { return locales.CommonClose(cx) }, uiPt(18), errMsg),
 					a.inlineError(errMsg),
 				},
 			},

@@ -174,8 +174,8 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 						Direction:      core.Row,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifySpaceBetween,
-						Gap:            8,
-						Padding:        edgesXY(12, 6),
+						Gap:            uiPt(8),
+						Padding:        edgesXY(uiPt(12), uiPt(6)),
 						Background:     p.Sidebar,
 						Borders:        core.Edges{Bottom: 1},
 						BorderColor:    p.Hairline,
@@ -186,7 +186,7 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 						Style: core.Style{
 							Direction:  core.Row,
 							AlignItems: core.AlignCenter,
-							Gap:        6,
+							Gap:        uiPt(6),
 							FlexGrow:   1,
 							MinWidth:   core.Pt(0),
 						},
@@ -194,7 +194,7 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 							core.Icon{
 								SVG: lucide.Languages(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13, Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
+									return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
 								},
 							},
 							core.Text{
@@ -208,7 +208,7 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 									return core.Style{
 										FlexGrow: 1,
 										MinWidth: core.Pt(0),
-										FontSize: 12.5,
+										FontSize: uiPt(12.5),
 										Color:    a.roles().TextMuted,
 									}
 								},
@@ -219,7 +219,7 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 						Style: core.Style{
 							Direction:  core.Row,
 							AlignItems: core.AlignCenter,
-							Gap:        4,
+							Gap:        uiPt(4),
 							FlexShrink: core.NoShrink,
 						},
 						Children: []core.Node{
@@ -239,9 +239,9 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 								},
 								StyleFunc: func() core.Style {
 									return core.Style{
-										Width:          core.Pt(24),
-										Height:         core.Pt(24),
-										CornerRadius:   999,
+										Width:          core.Pt(uiPt(24)),
+										Height:         core.Pt(uiPt(24)),
+										CornerRadius:   uiPt(999),
 										AlignItems:     core.AlignCenter,
 										JustifyContent: core.JustifyCenter,
 										Cursor:         core.CursorPointer,
@@ -252,7 +252,7 @@ func (a *App) composerTranslationBanner(cx *core.Scope, cs *composerState) core.
 									core.Icon{
 										SVG: lucide.X(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13, Color: a.roles().TextMuted}
+											return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
 										},
 									},
 								},
@@ -334,7 +334,7 @@ func (a *App) composerTranslateButton(cx *core.Scope, cs *composerState, menuOpe
 				},
 			},
 			core.Scroll{
-				Style:    core.Style{MaxHeight: core.Pt(240)},
+				Style:    core.Style{MaxHeight: core.Pt(uiPt(240))},
 				Children: list,
 			},
 		}
@@ -361,7 +361,7 @@ func (a *App) composerTranslateButton(cx *core.Scope, cs *composerState, menuOpe
 				core.Show{
 					When: cs.translating.Get,
 					Then: func(*core.Scope) core.Node {
-						return nsui.Spinner{Size: 15, LineWidth: 1.75, Tint: func() core.Color { return a.roles().Text }}
+						return nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(1.75), Tint: func() core.Color { return a.roles().Text }}
 					},
 					Else: func(*core.Scope) core.Node {
 						return core.Icon{
@@ -374,7 +374,7 @@ func (a *App) composerTranslateButton(cx *core.Scope, cs *composerState, menuOpe
 								} else if a.canTranslateComposerDraft(cs) {
 									c = p.TextSecondary
 								}
-								return core.Style{FontSize: 16, Color: c}
+								return core.Style{FontSize: uiPt(16), Color: c}
 							},
 						}
 					},
@@ -398,10 +398,10 @@ func (a *App) composerTranslateButton(cx *core.Scope, cs *composerState, menuOpe
 					bg = p.Active
 				}
 				return core.Style{
-					Width:          core.Pt(32),
-					Height:         core.Pt(32),
+					Width:          core.Pt(uiPt(32)),
+					Height:         core.Pt(uiPt(32)),
 					FlexShrink:     core.NoShrink,
-					CornerRadius:   999,
+					CornerRadius:   uiPt(999),
 					Background:     bg,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,

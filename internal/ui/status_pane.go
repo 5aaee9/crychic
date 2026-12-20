@@ -176,24 +176,24 @@ func (a *App) connStatusButton(cx *core.Scope) core.Node {
 		OnOpenChange:  func(v bool, _ base.Reason) { open.Set(v) },
 		Placement:     core.PlaceTop,
 		Align:         core.AlignStart,
-		Offset:        8,
-		Margin:        8,
+		Offset:        uiPt(8),
+		Margin:        uiPt(8),
 		LabelFunc:     title,
 		TestID:        "conn-status",
 		Tooltip:       a.tooltipFunc(title),
-		StartingStyle: core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.96, TranslateY: 6}},
+		StartingStyle: core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.96, TranslateY: uiPt(6)}},
 		EndingStyle:   core.Style{Opacity: core.Alpha(0), Transform: core.Transform{Scale: 0.97}},
 		PopupStyleFunc: func() core.Style {
 			p := a.roles()
 			return core.Style{
-				Width:        core.Pt(300),
+				Width:        core.Pt(uiPt(300)),
 				MaxWidth:     core.Pct(92),
-				CornerRadius: 12,
+				CornerRadius: uiPt(12),
 				Background:   p.Popover,
 				BorderWidth:  1,
 				BorderColor:  p.Border,
 				Overflow:     core.Hidden,
-				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
+				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
 				Transition: core.Transition{
 					Duration:   140 * time.Millisecond,
 					Easing:     snappyCurve,
@@ -208,9 +208,9 @@ func (a *App) connStatusButton(cx *core.Scope) core.Node {
 				bg = p.Active
 			}
 			return core.Style{
-				Width:          core.Pt(32),
-				Height:         core.Pt(32),
-				CornerRadius:   7,
+				Width:          core.Pt(uiPt(32)),
+				Height:         core.Pt(uiPt(32)),
+				CornerRadius:   uiPt(7),
 				Background:     bg,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
@@ -269,19 +269,21 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() con
 		return ""
 	}
 	header := core.View{
-		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, Padding: core.Edges{Left: 16, Top: 14, Right: 12, Bottom: 12}},
+		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(12), Padding: core.Edges{Left: uiPt(16), Top: uiPt(14), Right: uiPt(12), Bottom: uiPt(12)}},
 		Children: []core.Node{
 			core.View{
-				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 2},
+				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: uiPt(2)},
 				Children: []core.Node{
 					core.View{
-						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8},
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8)},
 						Children: []core.Node{
 							a.connStateIcon(cx, conn, func() bool { return true }),
 							core.Text{
 								ContentFunc: func() string { return connTitle(cx, conn()) },
 								MaxLines:    1,
-								StyleFunc:   func() core.Style { return core.Style{FontSize: 14.5, FontWeight: core.FontWeightBold, Color: p().Text} },
+								StyleFunc: func() core.Style {
+									return core.Style{FontSize: uiPt(14.5), FontWeight: core.FontWeightBold, Color: p().Text}
+								},
 							},
 						},
 					},
@@ -289,7 +291,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() con
 						When: func() bool { return subtitle() != "" },
 						Then: func(cx *core.Scope) core.Node {
 							return core.Text{ContentFunc: subtitle, StyleFunc: func() core.Style {
-								return core.Style{FontSize: 12, Color: p().TextMuted, FontVariant: core.FontTabularNums}
+								return core.Style{FontSize: uiPt(12), Color: p().TextMuted, FontVariant: core.FontTabularNums}
 							}}
 						},
 					},
@@ -359,7 +361,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() con
 			return locales.ConnTotals(cx, formatByteSize(max(s.RxTotal, 1)), formatByteSize(max(s.TxTotal, 1)))
 		},
 		StyleFunc: func() core.Style {
-			return core.Style{FontSize: 11.5, Color: p().TextSubtle, FontVariant: core.FontTabularNums, Margin: core.Edges{Left: 16, Right: 16, Bottom: 12}}
+			return core.Style{FontSize: uiPt(11.5), Color: p().TextSubtle, FontVariant: core.FontTabularNums, Margin: core.Edges{Left: uiPt(16), Right: uiPt(16), Bottom: uiPt(12)}}
 		},
 	}
 
@@ -383,7 +385,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() con
 				case matrix.HomeserverPlainHTTP, matrix.HomeserverTLSCertificateError:
 					c = p().Danger
 				}
-				return core.Style{FontSize: 16, Color: c}
+				return core.Style{FontSize: uiPt(16), Color: c}
 			},
 		},
 		func() string { return a.ownServerName() },
@@ -400,7 +402,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() con
 		},
 		adwRowTrailingIcon(core.Icon{
 			SVG:       lucide.ChevronRight(),
-			StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: p().TextSecondary} },
+			StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(15), Color: p().TextSecondary} },
 		}),
 		func() {
 			open.Set(false)
@@ -417,7 +419,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() con
 					if st().Problem == connstate.ProblemProxy {
 						c = p().Danger
 					}
-					return core.Style{FontSize: 16, Color: c}
+					return core.Style{FontSize: uiPt(16), Color: c}
 				},
 			},
 			func() string {
@@ -436,7 +438,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() con
 			},
 			adwRowTrailingIcon(core.Icon{
 				SVG:       lucide.ChevronRight(),
-				StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: p().TextSecondary} },
+				StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(15), Color: p().TextSecondary} },
 			}),
 			func() {
 				open.Set(false)
@@ -456,7 +458,7 @@ func (a *App) connPanel(cx *core.Scope, open *core.Signal[bool], conn func() con
 				When: func() bool { return !conn().Trouble() },
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{Children: []core.Node{
-						core.View{Style: core.Style{Padding: core.Edges{Top: 4}}, Children: []core.Node{latency, traffic}},
+						core.View{Style: core.Style{Padding: core.Edges{Top: uiPt(4)}}, Children: []core.Node{latency, traffic}},
 						totals,
 						hairline(a),
 					}}
@@ -485,16 +487,16 @@ func (a *App) connMetric(cx *core.Scope, label, value func() string, history fun
 		return h
 	}
 	return core.View{
-		Style: core.Style{Padding: core.Edges{Left: 16, Top: 8, Right: 16, Bottom: 8}, Gap: 6},
+		Style: core.Style{Padding: core.Edges{Left: uiPt(16), Top: uiPt(8), Right: uiPt(16), Bottom: uiPt(8)}, Gap: uiPt(6)},
 		Children: []core.Node{
 			core.View{
-				Style: core.Style{Direction: core.Row, AlignItems: core.AlignBaseline, JustifyContent: core.JustifySpaceBetween, Gap: 8},
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignBaseline, JustifyContent: core.JustifySpaceBetween, Gap: uiPt(8)},
 				Children: []core.Node{
 					core.Text{ContentFunc: label, StyleFunc: func() core.Style {
-						return core.Style{FontSize: 12.5, FontWeight: core.FontWeightMedium, Color: p().TextSecondary}
+						return core.Style{FontSize: uiPt(12.5), FontWeight: core.FontWeightMedium, Color: p().TextSecondary}
 					}},
 					core.Text{ContentFunc: value, MaxLines: 1, StyleFunc: func() core.Style {
-						return core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, Color: p().Text, FontVariant: core.FontTabularNums}
+						return core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightSemibold, Color: p().Text, FontVariant: core.FontTabularNums}
 					}},
 				},
 			},
@@ -505,13 +507,13 @@ func (a *App) connMetric(cx *core.Scope, label, value func() string, history fun
 				LabelFunc: func() string {
 					return label() + ": " + value()
 				},
-				Style: core.Style{Height: core.Pt(32)},
+				Style: core.Style{Height: core.Pt(uiPt(32))},
 				Children: []core.Node{
 					plot.Area{BackgroundStyleFunc: func() core.Style {
 						c := tone()
 						return core.Style{Gradients: []core.Gradient{{Angle: 180, Stops: []core.ColorStop{{Color: nsui.Alpha(c, 0.18)}, {Color: nsui.Alpha(c, 0)}}}}}
 					}, HoverDotStyle: core.Style{Display: core.DisplayNone}},
-					plot.Line{StyleFunc: func() core.Style { return core.Style{Stroke: core.PaintColor(tone()), StrokeWidth: 1.5} }},
+					plot.Line{StyleFunc: func() core.Style { return core.Style{Stroke: core.PaintColor(tone()), StrokeWidth: uiPt(1.5)} }},
 				},
 			},
 		},
@@ -531,7 +533,7 @@ func (a *App) connStateIcon(cx *core.Scope, conn func() connstate.State, bright 
 				(s == connstate.CatchingUp && a.roomListLoading())
 		},
 		Then: func(cx *core.Scope) core.Node {
-			return nsui.Spinner{Size: 15, LineWidth: 1.8, Tint: func() core.Color { return a.roles().TextSecondary }}
+			return nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(1.8), Tint: func() core.Color { return a.roles().TextSecondary }}
 		},
 		Else: func(cx *core.Scope) core.Node {
 			return core.Icon{
@@ -548,7 +550,7 @@ func (a *App) connStateIcon(cx *core.Scope, conn func() connstate.State, bright 
 					case bright():
 						c = p.Text
 					}
-					st := core.Style{FontSize: 16, Color: c}
+					st := core.Style{FontSize: uiPt(16), Color: c}
 					if s == connstate.CatchingUp {
 						st.Animation = core.KeyframeAnimation{Keyframes: core.KeyframesPulse, Duration: 1400 * time.Millisecond}
 					}
@@ -577,7 +579,7 @@ func (a *App) connRetry(cx *core.Scope, st func() matrix.NetStatus, now func() t
 	}
 	label := func() string { return locales.ConnRetryNow(cx) }
 	return core.View{
-		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: core.NoShrink},
+		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4), FlexShrink: core.NoShrink},
 		Children: []core.Node{
 			core.Show{
 				When: func() bool { return left() > 0 },
@@ -585,7 +587,7 @@ func (a *App) connRetry(cx *core.Scope, st func() matrix.NetStatus, now func() t
 					return core.Text{
 						ContentFunc: func() string { return locales.ConnRetryIn(cx, left()) },
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 12.5, Color: a.roles().TextMuted, FontVariant: core.FontTabularNums}
+							return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted, FontVariant: core.FontTabularNums}
 						},
 					}
 				},
@@ -601,9 +603,9 @@ func (a *App) connRetry(cx *core.Scope, st func() matrix.NetStatus, now func() t
 				},
 				StyleFunc: func() core.Style {
 					return core.Style{
-						Width:          core.Pt(32),
-						Height:         core.Pt(32),
-						CornerRadius:   7,
+						Width:          core.Pt(uiPt(32)),
+						Height:         core.Pt(uiPt(32)),
+						CornerRadius:   uiPt(7),
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
 						Cursor:         core.CursorPointer,
@@ -613,7 +615,7 @@ func (a *App) connRetry(cx *core.Scope, st func() matrix.NetStatus, now func() t
 				Children: []core.Node{core.Icon{
 					SVG: lucide.RotateCw(),
 					StyleFunc: func() core.Style {
-						s := core.Style{FontSize: 16, Color: a.roles().Text}
+						s := core.Style{FontSize: uiPt(16), Color: a.roles().Text}
 						if left() <= 0 {
 							s.Animation = core.KeyframeAnimation{Keyframes: core.KeyframesSpin}
 						}

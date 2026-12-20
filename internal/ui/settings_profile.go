@@ -31,7 +31,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 	devStr := string(acc.DeviceID)
 
 	return core.View{
-		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
+		Style: core.Style{Padding: core.Edges{Left: uiPt(20), Top: uiPt(4), Right: uiPt(20), Bottom: uiPt(20)}, Gap: uiPt(18)},
 		Children: []core.Node{
 			// Profile card: banner (click to change), clickable avatar, inline
 			// editable name, @user : [server], connection and status.
@@ -39,7 +39,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 				Banner:  func() id.ContentURIString { return s.accountSnapshot().BannerMXC },
 				Seed:    uidStr,
 				Rounded: true,
-				Inset:   4,
+				Inset:   uiPt(4),
 				OnBanner: func(bool) {
 					if s.serverCaps().CanSetBanner {
 						s.pickBanner()
@@ -52,7 +52,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 					return ""
 				},
 				BannerBusy:   s.uploadingBanner.Get,
-				AvatarRadius: profileAvatarSize / 2,
+				AvatarRadius: uiPt(profileAvatarSize / 2),
 				Avatar: core.View{
 					Tooltip: core.Show{
 						When: func() bool { return s.serverCaps().CanSetAvatar },
@@ -74,7 +74,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 							func() id.ContentURIString { return s.accountSnapshot().AvatarMXC },
 							func() string { return state.AbbrFor(s.accountSnapshot().DisplayName) },
 							func() int { return state.ColorIndexFor(string(s.accountSnapshot().UserID)) },
-							profileAvatarSize, 999, 28,
+							uiPt(profileAvatarSize), uiPt(999), uiPt(28),
 						),
 						core.Show{
 							When: s.uploadingAvatar.Get,
@@ -84,15 +84,15 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 										Position:       core.Absolute,
 										Top:            core.Pt(0),
 										Left:           core.Pt(0),
-										Width:          core.Pt(profileAvatarSize),
-										Height:         core.Pt(profileAvatarSize),
-										CornerRadius:   profileAvatarSize / 2,
+										Width:          core.Pt(uiPt(profileAvatarSize)),
+										Height:         core.Pt(uiPt(profileAvatarSize)),
+										CornerRadius:   uiPt(profileAvatarSize / 2),
 										Background:     core.RGBA(0x000000, 0.45),
 										AlignItems:     core.AlignCenter,
 										JustifyContent: core.JustifyCenter,
 									},
 									Children: []core.Node{
-										nsui.Spinner{Size: 18, LineWidth: 2, Tint: func() core.Color { return s.app.roles().Accent }},
+										nsui.Spinner{Size: uiPt(18), LineWidth: uiPt(2), Tint: func() core.Color { return s.app.roles().Accent }},
 									},
 								}
 							},
@@ -104,7 +104,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 						When: s.editingName.Get,
 						Then: func(cx *core.Scope) core.Node {
 							return core.View{
-								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, MinWidth: core.Pt(0)},
+								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6), MinWidth: core.Pt(0)},
 								Children: []core.Node{
 									core.Func(func(*core.Scope) core.Node {
 										nameInputRef := new(core.Ref)
@@ -118,9 +118,9 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 													FlexShrink:     core.Shrink(1),
 													FlexBasis:      core.Pt(0),
 													MinWidth:       core.Pt(0),
-													Height:         core.Pt(32),
-													Padding:        edgesXY(10, 0),
-													CornerRadius:   7,
+													Height:         core.Pt(uiPt(32)),
+													Padding:        edgesXY(uiPt(10), 0),
+													CornerRadius:   uiPt(7),
 													Background:     p.Field,
 													BorderWidth:    1,
 													BorderColor:    p.Focus,
@@ -135,7 +135,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 													OnChange:        func(v string) { s.displayNameInput.Set(v) },
 													OnSubmit:        func(string) { s.saveDisplayName() },
 													StyleFunc: func() core.Style {
-														return core.Style{FontSize: 14, FontWeight: core.FontWeightSemibold, Color: s.app.roles().Text}
+														return core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightSemibold, Color: s.app.roles().Text}
 													},
 												},
 											},
@@ -144,7 +144,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 									core.Show{
 										When: s.savingName.Get,
 										Then: func(cx *core.Scope) core.Node {
-											return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return s.app.roles().Accent }})
+											return adwRowTrailingIcon(nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return s.app.roles().Accent }})
 										},
 										Else: func(cx *core.Scope) core.Node {
 											return core.View{
@@ -158,9 +158,9 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 														bg = p.Accent
 													}
 													return core.Style{
-														Width:          core.Pt(32),
-														Height:         core.Pt(32),
-														CornerRadius:   7,
+														Width:          core.Pt(uiPt(32)),
+														Height:         core.Pt(uiPt(32)),
+														CornerRadius:   uiPt(7),
 														Background:     bg,
 														FlexShrink:     core.NoShrink,
 														AlignItems:     core.AlignCenter,
@@ -176,7 +176,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 															if s.hasNameChanges() {
 																c = p.OnAccent
 															}
-															return core.Style{FontSize: 15, Color: c}
+															return core.Style{FontSize: uiPt(15), Color: c}
 														},
 													},
 												},
@@ -189,7 +189,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 						},
 						Else: func(cx *core.Scope) core.Node {
 							return core.View{
-								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, MinWidth: core.Pt(0)},
+								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4), MinWidth: core.Pt(0)},
 								Children: []core.Node{
 									core.View{
 										OnPress: func(core.PressEvent) { s.startEditName() },
@@ -204,7 +204,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 												},
 												MaxLines: 1,
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 17, FontWeight: core.FontWeightBold, Color: s.app.roles().Text}
+													return core.Style{FontSize: uiPt(17), FontWeight: core.FontWeightBold, Color: s.app.roles().Text}
 												},
 											},
 										},
@@ -218,9 +218,9 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 												OnPress:   func(core.PressEvent) { s.startEditName() },
 												StyleFunc: func() core.Style {
 													return core.Style{
-														Width:          core.Pt(26),
-														Height:         core.Pt(26),
-														CornerRadius:   6,
+														Width:          core.Pt(uiPt(26)),
+														Height:         core.Pt(uiPt(26)),
+														CornerRadius:   uiPt(6),
 														FlexShrink:     core.NoShrink,
 														AlignItems:     core.AlignCenter,
 														JustifyContent: core.JustifyCenter,
@@ -231,7 +231,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 													core.Icon{
 														SVG: lucide.Pencil(),
 														StyleFunc: func() core.Style {
-															return core.Style{FontSize: 13.5, Color: s.app.roles().TextMuted}
+															return core.Style{FontSize: uiPt(13.5), Color: s.app.roles().TextMuted}
 														},
 													},
 												},
@@ -261,8 +261,8 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 						OnPress: func(core.PressEvent) { inputRef.Focus() },
 						StyleFunc: func() core.Style {
 							return core.Style{
-								Padding: core.Edges{Left: 14, Right: 10, Top: 8, Bottom: 8},
-								Gap:     4,
+								Padding: core.Edges{Left: uiPt(14), Right: uiPt(10), Top: uiPt(8), Bottom: uiPt(8)},
+								Gap:     uiPt(4),
 								Hover:   &core.Style{Background: s.app.roles().Hover},
 							}
 						},
@@ -272,7 +272,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 									Direction:      core.Row,
 									AlignItems:     core.AlignCenter,
 									JustifyContent: core.JustifySpaceBetween,
-									Gap:            8,
+									Gap:            uiPt(8),
 								},
 								Children: []core.Node{
 									core.Text{
@@ -280,7 +280,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 										MaxLines:    1,
 										StyleFunc: func() core.Style {
 											return core.Style{
-												FontSize:   11.5,
+												FontSize:   uiPt(11.5),
 												FontWeight: core.FontWeightMedium,
 												Color:      s.app.roles().TextMuted,
 												FlexShrink: core.NoShrink,
@@ -300,7 +300,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 														MaxLines:    1,
 														StyleFunc: func() core.Style {
 															return core.Style{
-																FontSize:   11.5,
+																FontSize:   uiPt(11.5),
 																FontWeight: core.FontWeightMedium,
 																Color:      s.app.roles().Danger,
 															}
@@ -316,7 +316,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 								Style: core.Style{
 									Direction:  core.Row,
 									AlignItems: core.AlignCenter,
-									Gap:        8,
+									Gap:        uiPt(8),
 								},
 								Children: []core.Node{
 									core.Input{
@@ -337,10 +337,10 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 												FlexShrink: core.Shrink(1),
 												FlexBasis:  core.Pt(0),
 												MinWidth:   core.Pt(0),
-												MinHeight:  core.Pt(42),
-												MaxHeight:  core.Pt(112),
-												FontSize:   13.5,
-												LineHeight: 19,
+												MinHeight:  core.Pt(uiPt(42)),
+												MaxHeight:  core.Pt(uiPt(112)),
+												FontSize:   uiPt(13.5),
+												LineHeight: uiPt(19),
 												Color:      s.app.roles().Text,
 											}
 										},
@@ -348,11 +348,11 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 									core.Show{
 										When: s.savingBio.Get,
 										Then: func(cx *core.Scope) core.Node {
-											return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return s.app.roles().Accent }})
+											return adwRowTrailingIcon(nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return s.app.roles().Accent }})
 										},
 										Else: func(cx *core.Scope) core.Node {
 											return core.View{
-												Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2, FlexShrink: core.NoShrink},
+												Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(2), FlexShrink: core.NoShrink},
 												Children: []core.Node{
 													core.Show{
 														When: func() bool { return strings.TrimSpace(s.bioInput.Get()) != strings.TrimSpace(s.ownBio()) },
@@ -461,23 +461,23 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 								Anchor:     rowRef,
 								Placement:  core.PlaceBottom,
 								Align:      core.AlignStart,
-								Offset:     4,
-								Margin:     8,
+								Offset:     uiPt(4),
+								Margin:     uiPt(8),
 								HoldToRoom: true,
 								TestID:     "settings-timezone-suggest",
 								Role:       core.RoleListbox,
 								StyleFunc: func() core.Style {
 									p := s.app.roles()
 									return core.Style{
-										Width:        core.Pt(320),
-										MaxHeight:    core.Pt(248),
-										Padding:      core.All(5),
-										CornerRadius: 10,
+										Width:        core.Pt(uiPt(320)),
+										MaxHeight:    core.Pt(uiPt(248)),
+										Padding:      core.All(uiPt(5)),
+										CornerRadius: uiPt(10),
 										Background:   p.Popover,
 										BorderWidth:  1,
 										BorderColor:  p.Border,
 										Overflow:     core.Hidden,
-										Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
+										Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
 										Transition: core.Transition{
 											Duration:   120 * time.Millisecond,
 											Easing:     snappyCurve,
@@ -529,9 +529,9 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 																Direction:      core.Row,
 																AlignItems:     core.AlignCenter,
 																JustifyContent: core.JustifySpaceBetween,
-																Gap:            10,
-																Padding:        edgesXY(10, 6),
-																CornerRadius:   7,
+																Gap:            uiPt(10),
+																Padding:        edgesXY(uiPt(10), uiPt(6)),
+																CornerRadius:   uiPt(7),
 																Background:     bg,
 																Cursor:         core.CursorPointer,
 																Hover:          &core.Style{Background: p.Hover},
@@ -543,7 +543,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 																MaxLines:    1,
 																StyleFunc: func() core.Style {
 																	return core.Style{
-																		FontSize:   13,
+																		FontSize:   uiPt(13),
 																		FontWeight: core.FontWeightMedium,
 																		Color:      s.app.roles().Text,
 																		FlexShrink: core.Shrink(1),
@@ -555,7 +555,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 																MaxLines:    1,
 																StyleFunc: func() core.Style {
 																	return core.Style{
-																		FontSize:   12,
+																		FontSize:   uiPt(12),
 																		Color:      s.app.roles().TextMuted,
 																		FlexShrink: core.NoShrink,
 																	}
@@ -577,7 +577,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 						OnPress: func(core.PressEvent) { inputRef.Focus() },
 						StyleFunc: func() core.Style {
 							return core.Style{
-								Padding: core.Edges{Left: 14, Right: 10, Top: 8, Bottom: 8},
+								Padding: core.Edges{Left: uiPt(14), Right: uiPt(10), Top: uiPt(8), Bottom: uiPt(8)},
 								Hover:   &core.Style{Background: s.app.roles().Hover},
 							}
 						},
@@ -588,17 +588,17 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 								Style: core.Style{
 									Direction:  core.Row,
 									AlignItems: core.AlignCenter,
-									Gap:        8,
+									Gap:        uiPt(8),
 								},
 								Children: []core.Node{
 									core.View{
-										Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(0), Gap: 2},
+										Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(0), Gap: uiPt(2)},
 										Children: []core.Node{
 											core.Text{
 												ContentFunc: func() string { return locales.SettingsTimeZone(cx) },
 												StyleFunc: func() core.Style {
 													return core.Style{
-														FontSize:   11.5,
+														FontSize:   uiPt(11.5),
 														FontWeight: core.FontWeightMedium,
 														Color:      s.app.roles().TextMuted,
 													}
@@ -628,8 +628,8 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 												OnSubmit: func(string) { s.saveTimeZone(s.timeZoneInput.Get()) },
 												StyleFunc: func() core.Style {
 													return core.Style{
-														Height:   core.Pt(24),
-														FontSize: 14,
+														Height:   core.Pt(uiPt(24)),
+														FontSize: uiPt(14),
 														Color:    s.app.roles().Text,
 													}
 												},
@@ -641,7 +641,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 										Style: core.Style{
 											Direction:      core.Row,
 											JustifyContent: core.JustifyEnd,
-											Width:          core.Pt(timeZoneStatusWidth),
+											Width:          core.Pt(uiPt(timeZoneStatusWidth)),
 											FlexShrink:     core.NoShrink,
 										},
 										Children: []core.Node{
@@ -658,7 +658,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 																MaxLines:    1,
 																StyleFunc: func() core.Style {
 																	return core.Style{
-																		FontSize:   11.5,
+																		FontSize:   uiPt(11.5),
 																		FontWeight: core.FontWeightMedium,
 																		Color:      s.app.roles().Danger,
 																	}
@@ -692,7 +692,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 																MaxLines: 1,
 																StyleFunc: func() core.Style {
 																	return core.Style{
-																		FontSize:   11.5,
+																		FontSize:   uiPt(11.5),
 																		Color:      s.app.roles().TextMuted,
 																		FlexShrink: core.Shrink(1),
 																		MinWidth:   core.Pt(0),
@@ -708,11 +708,11 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 									core.Show{
 										When: s.savingTimeZone.Get,
 										Then: func(cx *core.Scope) core.Node {
-											return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return s.app.roles().Accent }})
+											return adwRowTrailingIcon(nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return s.app.roles().Accent }})
 										},
 										Else: func(cx *core.Scope) core.Node {
 											return core.View{
-												Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2, FlexShrink: core.NoShrink},
+												Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(2), FlexShrink: core.NoShrink},
 												Children: []core.Node{
 													core.Show{
 														When: func() bool {
@@ -769,7 +769,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 							func() string { return locales.SettingsAvatar(cx) },
 							func() string { return locales.SettingsAvatarDesc(cx) },
 							core.View{
-								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: core.NoShrink},
+								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4), FlexShrink: core.NoShrink},
 								Children: []core.Node{
 									core.Show{
 										When: func() bool { return s.accountSnapshot().AvatarMXC != "" },
@@ -780,7 +780,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 									core.Show{
 										When: s.uploadingAvatar.Get,
 										Then: func(cx *core.Scope) core.Node {
-											return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return s.app.roles().Accent }})
+											return adwRowTrailingIcon(nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return s.app.roles().Accent }})
 										},
 										Else: func(cx *core.Scope) core.Node {
 											return s.app.adwIconButtonFunc(cx, lucide.Upload, func() string { return locales.SettingsChangeAvatar(cx) }, nil, s.pickAvatar)
@@ -834,7 +834,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 								},
 								MaxLines: 1,
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 14, FontWeight: core.FontWeightSemibold, Color: s.app.roles().Text, FlexShrink: core.NoShrink}
+									return core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightSemibold, Color: s.app.roles().Text, FlexShrink: core.NoShrink}
 								},
 							},
 							nil,
@@ -875,7 +875,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 					core.Show{
 						When: s.savingStatus.Get,
 						Then: func(cx *core.Scope) core.Node {
-							return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return s.app.roles().Accent }})
+							return adwRowTrailingIcon(nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return s.app.roles().Accent }})
 						},
 						Else: func(cx *core.Scope) core.Node {
 							return core.Show{
@@ -923,9 +923,9 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 											Direction:  core.Row,
 											AlignItems: core.AlignCenter,
 											Width:      core.Pct(100),
-											MinHeight:  core.Pt(48),
-											Padding:    edgesXY(14, 10),
-											Gap:        12,
+											MinHeight:  core.Pt(uiPt(48)),
+											Padding:    edgesXY(uiPt(14), uiPt(10)),
+											Gap:        uiPt(12),
 											Hover:      &core.Style{Background: p.Hover},
 											Active:     &core.Style{Background: p.Active},
 										}
@@ -937,7 +937,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 												return core.Style{
 													FlexGrow:   1,
 													FlexShrink: core.Shrink(1),
-													FontSize:   13.5,
+													FontSize:   uiPt(13.5),
 													FontWeight: core.FontWeightMedium,
 													Color:      s.app.roles().Text,
 												}
@@ -947,13 +947,13 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 											ContentFunc: func() string { return choiceLabel(s.app.autoAwayMinutes.Get()) },
 											MaxLines:    1,
 											StyleFunc: func() core.Style {
-												return core.Style{FontSize: 13.5, Color: s.app.roles().TextSecondary, FlexShrink: core.NoShrink}
+												return core.Style{FontSize: uiPt(13.5), Color: s.app.roles().TextSecondary, FlexShrink: core.NoShrink}
 											},
 										},
 										core.Icon{
 											SVG: lucide.ChevronDown(),
 											StyleFunc: func() core.Style {
-												return core.Style{FontSize: 15, Color: s.app.roles().TextSecondary, FlexShrink: core.NoShrink}
+												return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary, FlexShrink: core.NoShrink}
 											},
 										},
 									},

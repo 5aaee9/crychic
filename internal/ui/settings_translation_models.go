@@ -390,7 +390,7 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 	default:
 		// LLM backends: Ollama, LM Studio, OpenAI compatible.
 		modelSuffix := core.View{
-			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2, FlexShrink: core.NoShrink},
+			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(2), FlexShrink: core.NoShrink},
 			Children: []core.Node{
 				core.Dynamic(func(dropCx *core.Scope) core.Node {
 					list := models.Get()
@@ -411,9 +411,9 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 						Tooltip: a.tooltipFunc(func() string { return locales.TranslationSelectModel(dropCx) }),
 						StyleFunc: func() core.Style {
 							return core.Style{
-								Width:          core.Pt(30),
-								Height:         core.Pt(30),
-								CornerRadius:   7,
+								Width:          core.Pt(uiPt(30)),
+								Height:         core.Pt(uiPt(30)),
+								CornerRadius:   uiPt(7),
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
 								Cursor:         core.CursorPointer,
@@ -424,7 +424,7 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 							core.Icon{
 								SVG: lucide.ChevronDown(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 15, Color: a.roles().TextMuted}
+									return core.Style{FontSize: uiPt(15), Color: a.roles().TextMuted}
 								},
 							},
 						},
@@ -435,13 +435,13 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 						func() string { return locales.TranslationSelectModel(dropCx) },
 						"translation-model-"+initial.ID,
 						trigger,
-						core.Scroll{Style: core.Style{MaxHeight: core.Pt(240)}, Children: items},
+						core.Scroll{Style: core.Style{MaxHeight: core.Pt(uiPt(240))}, Children: items},
 					)
 				}),
 				core.View{
 					Style: core.Style{
-						Width:          core.Pt(30),
-						Height:         core.Pt(30),
+						Width:          core.Pt(uiPt(30)),
+						Height:         core.Pt(uiPt(30)),
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
 						FlexShrink:     core.NoShrink,
@@ -450,7 +450,7 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 						core.Show{
 							When: refreshingModels.Get,
 							Then: func(*core.Scope) core.Node {
-								return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }}
+								return nsui.Spinner{Size: uiPt(14), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().Accent }}
 							},
 							Else: func(btnCx *core.Scope) core.Node {
 								return withTestID(
@@ -507,9 +507,9 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 			Direction:      core.Row,
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifySpaceBetween,
-			Gap:            8,
-			MinHeight:      core.Pt(34),
-			Padding:        edgesXY(2, 2),
+			Gap:            uiPt(8),
+			MinHeight:      core.Pt(uiPt(34)),
+			Padding:        edgesXY(uiPt(2), uiPt(2)),
 		},
 		Children: []core.Node{
 			core.Text{
@@ -529,13 +529,13 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 						FlexGrow:   1,
 						FlexShrink: core.Shrink(1),
 						MinWidth:   core.Pt(0),
-						FontSize:   12.5,
+						FontSize:   uiPt(12.5),
 						Color:      c,
 					}
 				},
 			},
 			core.View{
-				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, FlexShrink: core.NoShrink},
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8), FlexShrink: core.NoShrink},
 				Children: []core.Node{
 					withTestID(
 						a.adwCompactButtonDisabled(cx, func() string { return locales.TranslationTestConnection(cx) }, adwButtonFlat, busy, func() {
@@ -557,7 +557,7 @@ func (s *settingsState) translationProviderConfig(cx *core.Scope, initial config
 	}
 
 	return core.View{
-		Style: core.Style{Gap: 8},
+		Style: core.Style{Gap: uiPt(8)},
 		Children: []core.Node{
 			a.adwPreferencesGroupFunc(cx, func() string { return a.translationProviderName(cx, initial.ID) }, nil, rows...),
 			footer,

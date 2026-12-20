@@ -37,7 +37,7 @@ func (s *settingsState) notificationsPage(cx *core.Scope) core.Node {
 	}
 	showNotifTitle := func() string { return locales.SettingsNotifShow(cx) }
 	return core.View{
-		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
+		Style: core.Style{Padding: core.Edges{Left: uiPt(20), Top: uiPt(4), Right: uiPt(20), Bottom: uiPt(20)}, Gap: uiPt(18)},
 		Children: []core.Node{
 			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsNotifGroupThisDevice(cx) }, nil,
 				s.app.lockableSwitch(cx, "notifications.enabled", s.app.adwActionRowFunc(cx, showNotifTitle,
@@ -52,7 +52,7 @@ func (s *settingsState) notificationsPage(cx *core.Scope) core.Node {
 						}
 					},
 					core.View{
-						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 12, FlexShrink: core.NoShrink},
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(12), FlexShrink: core.NoShrink},
 						Children: []core.Node{
 							core.Show{
 								When: func() bool { return permission.Get() == core.NotificationsDenied },

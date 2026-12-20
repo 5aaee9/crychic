@@ -59,8 +59,8 @@ func (a *App) imagePackActionDialog(cx *core.Scope) core.Node {
 				closeDialog()
 			}
 		},
-		TitleFunc: title, Width: 400,
-		Body: []core.Node{core.View{Style: core.Style{Padding: core.All(16), Gap: 8}, Children: []core.Node{
+		TitleFunc: title, Width: uiPt(400),
+		Body: []core.Node{core.View{Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(8)}, Children: []core.Node{
 			a.imagePackImportText(func() string {
 				if item := target.Get(); item != nil {
 					return locales.ImagePackDeleteConfirm(cx, item.pack.Name)

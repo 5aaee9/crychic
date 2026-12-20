@@ -563,6 +563,7 @@ settingsFontNoMatches: No matching fonts
 settingsFontPreviewInterface: The quick brown fox jumps over the lazy dog 0123456789
 settingsFontPreviewChat: "Hey! Does 14:30 still work for today's review?"
 settingsChat: Chat
+settingsInterfaceScale: Interface Scale
 settingsChatTextScale: Text Scale
 settingsChatImageScale: Image Scale
 settingsChatResetScale: Reset to 100%

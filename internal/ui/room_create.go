@@ -226,13 +226,13 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 		Open:         a.createRoomOpen.Get,
 		OnOpenChange: func(open bool, _ base.Reason) { a.createRoomOpen.Set(open) },
 		TitleFunc:    titleText,
-		Width:        420,
+		Width:        uiPt(420),
 		Body: []core.Node{
 			core.Scroll{
 				Style: core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 				Children: []core.Node{
 					core.View{
-						Style: core.Style{Padding: core.All(16), Gap: 12},
+						Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(12)},
 						Children: []core.Node{
 							core.Show{
 								When: func() bool { return createdRoom.Get() == "" },
@@ -245,7 +245,7 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 													ContentFunc: parentName,
 													MaxLines:    1,
 													StyleFunc: func() core.Style {
-														return core.Style{FontSize: 13.5, Color: a.roles().TextSecondary, FlexShrink: core.Shrink(1)}
+														return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextSecondary, FlexShrink: core.Shrink(1)}
 													},
 												}, nil)
 											},
@@ -258,8 +258,8 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 												OnPress: func(core.PressEvent) { topicRef.Focus() },
 												StyleFunc: func() core.Style {
 													return core.Style{
-														Padding: core.Edges{Left: 14, Right: 14, Top: 8, Bottom: 8},
-														Gap:     4,
+														Padding: core.Edges{Left: uiPt(14), Right: uiPt(14), Top: uiPt(8), Bottom: uiPt(8)},
+														Gap:     uiPt(4),
 														Hover:   &core.Style{Background: a.roles().Hover},
 													}
 												},
@@ -269,7 +269,7 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 														MaxLines:    1,
 														StyleFunc: func() core.Style {
 															return core.Style{
-																FontSize:   11.5,
+																FontSize:   uiPt(11.5),
 																FontWeight: core.FontWeightMedium,
 																Color:      a.roles().TextMuted,
 															}
@@ -284,10 +284,10 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 														StyleFunc: func() core.Style {
 															return core.Style{
 																MinWidth:   core.Pt(0),
-																MinHeight:  core.Pt(42),
-																MaxHeight:  core.Pt(96),
-																FontSize:   13.5,
-																LineHeight: 19,
+																MinHeight:  core.Pt(uiPt(42)),
+																MaxHeight:  core.Pt(uiPt(96)),
+																FontSize:   uiPt(13.5),
+																LineHeight: uiPt(19),
 																Color:      a.roles().Text,
 															}
 														},
@@ -317,16 +317,16 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 											}
 											return text(locales.CreateRoomWaiting, locales.CreateSpaceWaiting)()
 										},
-										StyleFunc: func() core.Style { return core.Style{FontSize: 14, Color: a.roles().Text} },
+										StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(14), Color: a.roles().Text} },
 									}
 								},
 							},
 							core.View{
-								Style: core.Style{MinHeight: core.Pt(36)},
+								Style: core.Style{MinHeight: core.Pt(uiPt(36))},
 								Children: []core.Node{
 									core.Text{
 										ContentFunc: errText.Get,
-										StyleFunc:   func() core.Style { return core.Style{FontSize: 12.5, Color: a.roles().Danger} },
+										StyleFunc:   func() core.Style { return core.Style{FontSize: uiPt(12.5), Color: a.roles().Danger} },
 									},
 								},
 							},
@@ -349,7 +349,7 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 				OnPress:  func(core.PressEvent) { submit() },
 				StyleFunc: func() core.Style {
 					return core.Style{
-						Height: core.Pt(submitHeight), Padding: edgesXY(spinnerInset+spinnerSize+spinnerGap, 0), CornerRadius: 8,
+						Height: core.Pt(uiPt(submitHeight)), Padding: edgesXY(uiPt(spinnerInset+spinnerSize+spinnerGap), 0), CornerRadius: uiPt(8),
 						Position: core.Relative, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 						Background: a.roles().Accent,
 						Hover:      &core.Style{Opacity: core.Alpha(0.9)},
@@ -361,8 +361,8 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 						When: busy.Get,
 						Then: func(*core.Scope) core.Node {
 							return core.View{
-								Style:    core.Style{Position: core.Absolute, Left: core.Pt(spinnerInset), Top: core.Pt((submitHeight - spinnerSize) / 2)},
-								Children: []core.Node{nsui.Spinner{Size: spinnerSize, LineWidth: 1.8, Tint: func() core.Color { return a.roles().OnAccent }}},
+								Style:    core.Style{Position: core.Absolute, Left: core.Pt(uiPt(spinnerInset)), Top: core.Pt(uiPt((submitHeight - spinnerSize) / 2))},
+								Children: []core.Node{nsui.Spinner{Size: uiPt(spinnerSize), LineWidth: uiPt(1.8), Tint: func() core.Color { return a.roles().OnAccent }}},
 							}
 						},
 					},
@@ -374,7 +374,7 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 							return submitText()
 						},
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, Color: a.roles().OnAccent}
+							return core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightSemibold, Color: a.roles().OnAccent}
 						},
 					},
 				},

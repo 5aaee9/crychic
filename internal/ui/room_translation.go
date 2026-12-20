@@ -40,15 +40,15 @@ func (p *roomTranslationPopover) SetOpen(v bool) {
 func (p *roomTranslationPopover) popupStyle() core.Style {
 	pal := p.a.roles()
 	return core.Style{
-		Width:        core.Pt(300),
+		Width:        core.Pt(uiPt(300)),
 		MaxWidth:     core.Pct(92),
-		Padding:      core.All(12),
-		Gap:          10,
-		CornerRadius: 12,
+		Padding:      core.All(uiPt(12)),
+		Gap:          uiPt(10),
+		CornerRadius: uiPt(12),
 		Background:   pal.Popover,
 		BorderWidth:  1,
 		BorderColor:  pal.Border,
-		Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: pal.Shadow}},
+		Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: pal.Shadow}},
 		Transition: core.Transition{
 			Duration:   140 * time.Millisecond,
 			Easing:     snappyCurve,
@@ -93,7 +93,7 @@ func (p *roomTranslationPopover) content() core.Node {
 					)
 					active := func() bool { return a.isRoomTranslationActive(roomID()) }
 					return core.View{
-						Style: core.Style{Gap: 10},
+						Style: core.Style{Gap: uiPt(10)},
 						Children: []core.Node{
 							a.adwBoxedList(bodyCx,
 								a.adwComboRowFunc(bodyCx,
@@ -156,12 +156,12 @@ func (p *roomTranslationPopover) content() core.Node {
 				},
 				Else: func(offCx *core.Scope) core.Node {
 					return core.View{
-						Style: core.Style{Gap: 10},
+						Style: core.Style{Gap: uiPt(10)},
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: func() string { return locales.TranslationDisabledHint(offCx) },
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13, LineHeight: 19, Color: a.roles().TextMuted}
+									return core.Style{FontSize: uiPt(13), LineHeight: uiPt(19), Color: a.roles().TextMuted}
 								},
 							},
 							withTestID(
@@ -192,9 +192,9 @@ func (a *App) roomTranslationButton(cx *core.Scope, p *roomTranslationPopover) c
 			bg = pal.Active
 		}
 		return core.Style{
-			Width:          core.Pt(headerButtonSize),
-			Height:         core.Pt(headerButtonSize),
-			CornerRadius:   7,
+			Width:          core.Pt(uiPt(headerButtonSize)),
+			Height:         core.Pt(uiPt(headerButtonSize)),
+			CornerRadius:   uiPt(7),
 			Background:     bg,
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifyCenter,
@@ -210,7 +210,7 @@ func (a *App) roomTranslationButton(cx *core.Scope, p *roomTranslationPopover) c
 			if active() {
 				c = pal.Text
 			}
-			return core.Style{FontSize: 16, Color: c}
+			return core.Style{FontSize: uiPt(16), Color: c}
 		},
 	}
 	return pop
@@ -237,8 +237,8 @@ func (a *App) roomTranslationPopoverNode(cx *core.Scope, p *roomTranslationPopov
 		OnOpenChange:   func(v bool, _ base.Reason) { p.SetOpen(v) },
 		Placement:      core.PlaceBottom,
 		Align:          core.AlignEnd,
-		Offset:         4,
-		Margin:         8,
+		Offset:         uiPt(4),
+		Margin:         uiPt(8),
 		LabelFunc:      func() string { return locales.TranslationRoomAction(cx) },
 		TestID:         "chat-room-translate",
 		StartingStyle:  jumpDateStartingStyle,

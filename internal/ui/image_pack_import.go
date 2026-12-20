@@ -151,11 +151,11 @@ func (a *App) imagePackImportDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: title,
-		Width:     460,
-		Height:    540,
+		Width:     uiPt(460),
+		Height:    uiPt(540),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: core.All(16), Gap: 10},
+				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: core.All(uiPt(16)), Gap: uiPt(10)},
 				Children: []core.Node{
 					core.Dynamic(func(cx *core.Scope) core.Node {
 						current, plan := request.Get(), staged.Get()
@@ -169,12 +169,12 @@ func (a *App) imagePackImportDialog(cx *core.Scope) core.Node {
 							return core.View{
 								Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 								Children: []core.Node{
-									nsui.Spinner{Size: 22, LineWidth: 2.2, Tint: func() core.Color { return a.roles().Accent }},
+									nsui.Spinner{Size: uiPt(22), LineWidth: uiPt(2.2), Tint: func() core.Color { return a.roles().Accent }},
 								},
 							}
 						}
 						return core.View{
-							Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Padding: core.All(16)},
+							Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Padding: core.All(uiPt(16))},
 							Children: []core.Node{
 								a.inlineError(problem),
 							},
@@ -285,10 +285,10 @@ func (a *App) imagePackImportPreview(cx *core.Scope, roomName, oldName string, p
 
 	summaryRows := []core.Node{
 		core.View{
-			Style: core.Style{Padding: edgesXY(14, 10), Gap: 2},
+			Style: core.Style{Padding: edgesXY(uiPt(14), uiPt(10)), Gap: uiPt(2)},
 			Children: []core.Node{
 				core.Text{Content: name, StyleFunc: func() core.Style {
-					return core.Style{FontSize: 14, FontWeight: core.FontWeightBold, Color: a.roles().Text}
+					return core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightBold, Color: a.roles().Text}
 				}},
 				a.imagePackImportText(func() string { return roomName }, true),
 				core.Show{
@@ -308,9 +308,9 @@ func (a *App) imagePackImportPreview(cx *core.Scope, roomName, oldName string, p
 				return core.Style{
 					Direction:    core.Row,
 					AlignItems:   core.AlignCenter,
-					Gap:          10,
-					Padding:      edgesXY(12, 9),
-					CornerRadius: 10,
+					Gap:          uiPt(10),
+					Padding:      edgesXY(uiPt(12), uiPt(9)),
+					CornerRadius: uiPt(10),
 					Background:   a.roles().Hover,
 				}
 			},
@@ -318,7 +318,7 @@ func (a *App) imagePackImportPreview(cx *core.Scope, roomName, oldName string, p
 				core.Icon{
 					SVG: lucide.Info(),
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 16, Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
+						return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
 					},
 				},
 				core.View{
@@ -331,7 +331,7 @@ func (a *App) imagePackImportPreview(cx *core.Scope, roomName, oldName string, p
 
 	children = append(children, core.List{
 		TestID:        "image-pack-import-list",
-		EstimatedSize: 52,
+		EstimatedSize: uiPt(52),
 		MaxCells:      20,
 		Count:         func() int { return len(rows) },
 		Key:           func(i int) any { return rows[i].key },
@@ -350,7 +350,7 @@ func (a *App) imagePackImportPreview(cx *core.Scope, roomName, oldName string, p
 	})
 
 	return core.View{
-		Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Gap: 10},
+		Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Gap: uiPt(10)},
 		Children: children,
 	}
 }
@@ -358,7 +358,7 @@ func (a *App) imagePackImportPreview(cx *core.Scope, roomName, oldName string, p
 func (a *App) imagePackPreviewListRow(cx *core.Scope, kind packPreviewRowKind, get func() packPreviewRow, openGallery func(int)) core.Node {
 	if kind == packPreviewHeader {
 		return core.View{
-			Style: core.Style{Padding: core.Edges{Top: 8, Bottom: 4, Left: 2}},
+			Style: core.Style{Padding: core.Edges{Top: uiPt(8), Bottom: uiPt(4), Left: uiPt(2)}},
 			Children: []core.Node{
 				core.Text{
 					ContentFunc: func() string {
@@ -375,7 +375,7 @@ func (a *App) imagePackPreviewListRow(cx *core.Scope, kind packPreviewRowKind, g
 						return fmt.Sprintf("%s (%d)", name, row.count)
 					},
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 12, FontWeight: core.FontWeightSemibold, Color: a.roles().TextMuted}
+						return core.Style{FontSize: uiPt(12), FontWeight: core.FontWeightSemibold, Color: a.roles().TextMuted}
 					},
 				},
 			},
@@ -409,7 +409,7 @@ func (a *App) imagePackPreviewListRow(cx *core.Scope, kind packPreviewRowKind, g
 			core.Icon{
 				SVG: lucide.ArrowRight(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 14, Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
+					return core.Style{FontSize: uiPt(14), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
 				},
 			},
 			a.imagePackPreviewThumb(
@@ -424,16 +424,16 @@ func (a *App) imagePackPreviewListRow(cx *core.Scope, kind packPreviewRowKind, g
 		Style: core.Style{
 			Direction:  core.Row,
 			AlignItems: core.AlignCenter,
-			MinHeight:  core.Pt(52),
-			Padding:    edgesXY(6, 4),
-			Gap:        10,
+			MinHeight:  core.Pt(uiPt(52)),
+			Padding:    edgesXY(uiPt(6), uiPt(4)),
+			Gap:        uiPt(10),
 		},
 		Children: append(thumbs,
 			core.Text{
 				ContentFunc: func() string { return ":" + get().code + ":" },
 				MaxLines:    1,
 				StyleFunc: func() core.Style {
-					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 13, Color: a.roles().Text}
+					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(13), Color: a.roles().Text}
 				},
 			},
 		),
@@ -455,7 +455,7 @@ func (a *App) imagePackPreviewThumb(cx *core.Scope, label func() string, getPic 
 		return m, nil
 	})
 	placeholder := func(*core.Scope) core.Node {
-		return core.Icon{SVG: lucide.Sticker(), StyleFunc: func() core.Style { return core.Style{FontSize: 18, Color: a.roles().TextMuted} }}
+		return core.Icon{SVG: lucide.Sticker(), StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(18), Color: a.roles().TextMuted} }}
 	}
 	return core.View{
 		LabelFunc: label,
@@ -464,9 +464,9 @@ func (a *App) imagePackPreviewThumb(cx *core.Scope, label func() string, getPic 
 		OnPress:   func(core.PressEvent) { onPress() },
 		StyleFunc: func() core.Style {
 			return core.Style{
-				Width:          core.Pt(44),
-				Height:         core.Pt(44),
-				CornerRadius:   8,
+				Width:          core.Pt(uiPt(44)),
+				Height:         core.Pt(uiPt(44)),
+				CornerRadius:   uiPt(8),
 				Background:     a.roles().Hover,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
@@ -486,7 +486,7 @@ func (a *App) imagePackPreviewThumb(cx *core.Scope, label func() string, getPic 
 						SourceFunc: func() core.ImageSource { return core.ImageSource{Data: getPic().Data} },
 						Still:      true,
 						ResizeMode: core.Contain,
-						Style:      core.Style{Width: core.Pt(40), Height: core.Pt(40)},
+						Style:      core.Style{Width: core.Pt(uiPt(40)), Height: core.Pt(uiPt(40))},
 					}
 				},
 				Else: func(cx *core.Scope) core.Node {
@@ -496,12 +496,12 @@ func (a *App) imagePackPreviewThumb(cx *core.Scope, label func() string, getPic 
 							return len(pic.Data) > 0 && pic.MIME == "image/svg+xml"
 						},
 						Then: func(*core.Scope) core.Node {
-							return a.pictureView(func() *matrix.MediaImage { m, _ := svgRes.Get(); return m }, mediaViewSpec{Fit: core.Contain, Style: core.Style{Width: core.Pt(40), Height: core.Pt(40)}, Placeholder: placeholder}, nil)
+							return a.pictureView(func() *matrix.MediaImage { m, _ := svgRes.Get(); return m }, mediaViewSpec{Fit: core.Contain, Style: core.Style{Width: core.Pt(uiPt(40)), Height: core.Pt(uiPt(40))}, Placeholder: placeholder}, nil)
 						},
 						Else: func(*core.Scope) core.Node {
 							return media.View(mediaViewSpec{
 								Fit:         core.Contain,
-								Style:       core.Style{Width: core.Pt(40), Height: core.Pt(40)},
+								Style:       core.Style{Width: core.Pt(uiPt(40)), Height: core.Pt(uiPt(40))},
 								Placeholder: placeholder,
 							})
 						},
@@ -517,12 +517,12 @@ func (a *App) imagePackImportText(content func() string, muted bool) core.Node {
 		ContentFunc: content,
 		StyleFunc: func() core.Style {
 			color := a.roles().Text
-			size := core.Points(13.5)
+			size := uiPt(core.Points(13.5))
 			if muted {
 				color = a.roles().TextMuted
-				size = 12.5
+				size = uiPt(12.5)
 			}
-			return core.Style{FontSize: size, LineHeight: 19, Color: color}
+			return core.Style{FontSize: size, LineHeight: uiPt(19), Color: color}
 		},
 	}
 }

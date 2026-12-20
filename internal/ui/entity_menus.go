@@ -550,17 +550,17 @@ func (a *App) adwEntityPill(opts adwEntityPillOptions) core.Node {
 		},
 		StyleFunc: func() core.Style {
 			p := a.roles()
-			radius := entityPillCapsuleRadius
+			radius := uiPt(entityPillCapsuleRadius)
 			if opts.RoundedRect != nil && opts.RoundedRect() {
-				radius = entityPillSpaceRadius
+				radius = uiPt(entityPillSpaceRadius)
 			}
 			hover := core.Style{Background: p.FillStrong}
 			st := core.Style{
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
-				Gap:          4,
-				MaxWidth:     core.Pt(entityPillMaxWidth),
-				Padding:      core.Edges{Left: 3, Top: 1, Right: 7, Bottom: 1},
+				Gap:          uiPt(4),
+				MaxWidth:     core.Pt(uiPt(entityPillMaxWidth)),
+				Padding:      core.Edges{Left: uiPt(3), Top: 1, Right: uiPt(7), Bottom: 1},
 				CornerRadius: radius,
 				Overflow:     core.Hidden,
 				Background:   p.Fill,
@@ -589,9 +589,9 @@ func (a *App) adwEntityPill(opts adwEntityPillOptions) core.Node {
 					return core.Style{
 						FlexShrink: core.Shrink(1),
 						MinWidth:   core.Pt(0),
-						MaxWidth:   core.Pt(entityPillTextMaxWidth),
-						FontSize:   scalePt(13, scale),
-						LineHeight: max(16, scalePt(16, scale)),
+						MaxWidth:   core.Pt(uiPt(entityPillTextMaxWidth)),
+						FontSize:   scalePt(uiPt(13), scale),
+						LineHeight: max(uiPt(16), scalePt(uiPt(16), scale)),
 						FontWeight: core.FontWeightSemibold,
 						Color:      a.roles().Text,
 					}
@@ -746,14 +746,14 @@ func (a *App) adwUserPill(cx *core.Scope, opts adwUserPillOptions) core.Node {
 			func() id.ContentURIString { _, _, _, mxc, _ := resolveUser(); return mxc },
 			func() string { _, _, abbr, _, _ := resolveUser(); return abbr },
 			func() int { _, _, _, _, idx := resolveUser(); return idx },
-			entityPillAvatarSize,
-			entityPillCapsuleRadius,
-			8,
+			uiPt(entityPillAvatarSize),
+			uiPt(entityPillCapsuleRadius),
+			uiPt(8),
 		),
 	})
 	return a.adwUserContextMenu(
 		cx,
-		core.Style{MaxWidth: core.Pt(entityPillMaxWidth), FlexShrink: core.NoShrink},
+		core.Style{MaxWidth: core.Pt(uiPt(entityPillMaxWidth)), FlexShrink: core.NoShrink},
 		userIDFn,
 		roomIDFn,
 		pill,
@@ -907,14 +907,14 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 			OnPress:   func(core.PressEvent) { opts.OnRemove() },
 			StyleFunc: func() core.Style {
 				return core.Style{
-					Width: core.Pt(16), Height: core.Pt(16), FlexShrink: core.NoShrink,
-					CornerRadius: entityPillCapsuleRadius, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+					Width: core.Pt(uiPt(16)), Height: core.Pt(uiPt(16)), FlexShrink: core.NoShrink,
+					CornerRadius: uiPt(entityPillCapsuleRadius), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 					Hover: &core.Style{Background: a.roles().Hover},
 				}
 			},
 			Children: []core.Node{core.Icon{
 				SVG:       lucide.X(),
-				StyleFunc: func() core.Style { return core.Style{FontSize: 12, Color: a.roles().TextSecondary} },
+				StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(12), Color: a.roles().TextSecondary} },
 			}},
 		}
 	}
@@ -973,9 +973,9 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 							func() id.ContentURIString { return resolveRoom().mxc },
 							func() string { return resolveRoom().abbr },
 							func() int { return resolveRoom().colorIdx },
-							entityPillAvatarSize,
-							spacePillAvatarRadius,
-							8,
+							uiPt(entityPillAvatarSize),
+							uiPt(spacePillAvatarRadius),
+							uiPt(8),
 						)
 					},
 					Else: func(cx *core.Scope) core.Node {
@@ -984,9 +984,9 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 							func() id.ContentURIString { return resolveRoom().mxc },
 							func() string { return resolveRoom().abbr },
 							func() int { return resolveRoom().colorIdx },
-							entityPillAvatarSize,
-							entityPillCapsuleRadius,
-							8,
+							uiPt(entityPillAvatarSize),
+							uiPt(entityPillCapsuleRadius),
+							uiPt(8),
 						)
 					},
 				}
@@ -995,9 +995,9 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 				return core.View{
 					StyleFunc: func() core.Style {
 						return core.Style{
-							Width:          core.Pt(entityPillAvatarSize),
-							Height:         core.Pt(entityPillAvatarSize),
-							CornerRadius:   entityPillCapsuleRadius,
+							Width:          core.Pt(uiPt(entityPillAvatarSize)),
+							Height:         core.Pt(uiPt(entityPillAvatarSize)),
+							CornerRadius:   uiPt(entityPillCapsuleRadius),
 							Background:     a.roles().FillStrong,
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifyCenter,
@@ -1007,7 +1007,7 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 						core.Icon{
 							SVG: lucide.Hash(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 10, Color: a.roles().TextSecondary}
+								return core.Style{FontSize: uiPt(10), Color: a.roles().TextSecondary}
 							},
 						},
 					},
@@ -1017,7 +1017,7 @@ func (a *App) adwRoomPill(cx *core.Scope, opts adwRoomPillOptions) core.Node {
 	})
 
 	return a.adwContextMenu(
-		core.Style{MaxWidth: core.Pt(entityPillMaxWidth), FlexShrink: core.NoShrink},
+		core.Style{MaxWidth: core.Pt(uiPt(entityPillMaxWidth)), FlexShrink: core.NoShrink},
 		nil,
 		pill,
 		core.Show{
@@ -1234,7 +1234,7 @@ func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *st
 			Label:   alt,
 			Tooltip: a.tooltip(tip),
 			StyleFunc: func() core.Style {
-				size := core.Pt(scalePt(24, textScale()))
+				size := core.Pt(scalePt(uiPt(24), textScale()))
 				return core.Style{
 					Width:          size,
 					Height:         size,
@@ -1246,12 +1246,12 @@ func (a *App) linkCustomSpan(cx *core.Scope, c textview.Custom, msgAt func() *st
 				emoji.View(mediaViewSpec{
 					Fit:    core.Contain,
 					Style:  fillBox,
-					Failed: a.mediaFailedIconFunc(func() core.Points { return scalePt(15, textScale()) }),
+					Failed: a.mediaFailedIconFunc(func() core.Points { return scalePt(uiPt(15), textScale()) }),
 					Placeholder: func(*core.Scope) core.Node {
 						return core.Icon{
 							SVG: lucide.Image(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: scalePt(15, textScale()), Color: a.roles().TextMuted}
+								return core.Style{FontSize: scalePt(uiPt(15), textScale()), Color: a.roles().TextMuted}
 							},
 						}
 					},

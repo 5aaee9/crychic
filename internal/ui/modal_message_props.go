@@ -127,8 +127,8 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 					bg = p.Active
 				}
 				return core.Style{
-					Padding:      edgesXY(10, 4),
-					CornerRadius: 6,
+					Padding:      edgesXY(uiPt(10), uiPt(4)),
+					CornerRadius: uiPt(6),
 					Background:   bg,
 					Cursor:       core.CursorPointer,
 					Hover:        &core.Style{Background: p.Hover},
@@ -145,7 +145,7 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 							c = p.Text
 							w = core.FontWeightSemibold
 						}
-						return core.Style{FontSize: 12, FontWeight: w, Color: c}
+						return core.Style{FontSize: uiPt(12), FontWeight: w, Color: c}
 					},
 				},
 			},
@@ -160,8 +160,8 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.ModalMsgPropsTitle(cx) },
-		Width:     580,
-		Height:    560,
+		Width:     uiPt(580),
+		Height:    uiPt(560),
 		Body: []core.Node{
 			core.Scroll{
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
@@ -169,8 +169,8 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 					core.View{
 						Style: core.Style{
 							Direction: core.Column,
-							Padding:   core.Edges{Left: 16, Top: 14, Right: 16, Bottom: 16},
-							Gap:       14,
+							Padding:   core.Edges{Left: uiPt(16), Top: uiPt(14), Right: uiPt(16), Bottom: uiPt(16)},
+							Gap:       uiPt(14),
 						},
 						Children: []core.Node{
 							a.adwPreferencesGroupFunc(cx, func() string { return locales.DetailsTitle(cx) }, nil,
@@ -181,7 +181,7 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 									return ""
 								}, core.Icon{
 									SVG:       lucide.Copy(),
-									StyleFunc: func() core.Style { return core.Style{FontSize: 14, Color: a.roles().TextMuted} },
+									StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(14), Color: a.roles().TextMuted} },
 								}, func() {
 									if s := a.msgPropsData.Get(); s != nil && s.EventID != "" {
 										cx.SetClipboard(string(s.EventID))
@@ -195,7 +195,7 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 									return ""
 								}, core.Icon{
 									SVG:       lucide.Copy(),
-									StyleFunc: func() core.Style { return core.Style{FontSize: 14, Color: a.roles().TextMuted} },
+									StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(14), Color: a.roles().TextMuted} },
 								}, func() {
 									if s := a.msgPropsData.Get(); s != nil && s.RoomID != "" {
 										cx.SetClipboard(string(s.RoomID))
@@ -285,7 +285,7 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 											return userWithIDSpans(msgs, msgs.ModalPreviousSender, s.PrevSender, s.PrevSenderName, pill)
 										},
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.roles().TextSecondary}
+											return core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: a.roles().TextSecondary}
 										},
 									}
 								},
@@ -317,27 +317,29 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 											msgs := locales.For(cx)
 											return userWithIDSpans(msgs, msgs.MsgKeysSharedBy, user(), "", pill)
 										},
-										StyleFunc: func() core.Style { return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.roles().TextSecondary} },
+										StyleFunc: func() core.Style {
+											return core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: a.roles().TextSecondary}
+										},
 									}
 								},
 							},
 							// Event Source JSON section
 							core.View{
-								Style: core.Style{Direction: core.Column, Gap: 8},
+								Style: core.Style{Direction: core.Column, Gap: uiPt(8)},
 								Children: []core.Node{
 									core.View{
 										Style: core.Style{
 											Direction:      core.Row,
 											AlignItems:     core.AlignCenter,
 											JustifyContent: core.JustifySpaceBetween,
-											Gap:            8,
+											Gap:            uiPt(8),
 										},
 										Children: []core.Node{
 											core.Text{
 												ContentFunc: func() string { return locales.ModalEventSource(cx) },
 												StyleFunc: func() core.Style {
 													return core.Style{
-														FontSize:   13,
+														FontSize:   uiPt(13),
 														FontWeight: core.FontWeightBold,
 														Color:      a.roles().Text,
 													}
@@ -350,7 +352,7 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 												},
 												Then: func(*core.Scope) core.Node {
 													return core.View{
-														Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4},
+														Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4)},
 														Children: []core.Node{
 															tabBtn("decrypted", func() string { return locales.ModalTabDecrypted(cx) }),
 															tabBtn("original", func() string { return locales.ModalTabOriginal(cx) }),

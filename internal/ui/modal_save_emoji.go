@@ -169,7 +169,7 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 		return core.Icon{
 			SVG: lucide.Image(),
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 18, Color: a.roles().TextSecondary}
+				return core.Style{FontSize: uiPt(18), Color: a.roles().TextSecondary}
 			},
 		}
 	}
@@ -182,20 +182,20 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 		},
 		mediaViewSpec{
 			Fit:   core.Contain,
-			Style: core.Style{Width: core.Pt(30), Height: core.Pt(30)},
+			Style: core.Style{Width: core.Pt(uiPt(30)), Height: core.Pt(uiPt(30))},
 		},
 		func(cx *core.Scope) core.Node {
 			return core.Show{
 				When: func() bool { return localPreview.Err() != nil && !localPreview.Loading() },
-				Then: a.mediaFailedIcon(18),
+				Then: a.mediaFailedIcon(uiPt(18)),
 				Else: placeholder,
 			}
 		},
 	)
 	remotePic := preview.View(mediaViewSpec{
 		Fit:         core.Contain,
-		Style:       core.Style{Width: core.Pt(30), Height: core.Pt(30)},
-		Failed:      a.mediaFailedIcon(18),
+		Style:       core.Style{Width: core.Pt(uiPt(30)), Height: core.Pt(uiPt(30))},
+		Failed:      a.mediaFailedIcon(uiPt(18)),
 		Placeholder: placeholder,
 	})
 
@@ -207,24 +207,24 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.ReactionSavePersonalPack(cx) },
-		Width:     380,
+		Width:     uiPt(380),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.All(16), Gap: 12},
+				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(12)},
 				Children: []core.Node{
 					core.View{
 						Style: core.Style{
 							Direction:  core.Row,
 							AlignItems: core.AlignCenter,
-							Gap:        12,
+							Gap:        uiPt(12),
 						},
 						Children: []core.Node{
 							core.View{
 								StyleFunc: func() core.Style {
 									return core.Style{
-										Width:          core.Pt(40),
-										Height:         core.Pt(40),
-										CornerRadius:   10,
+										Width:          core.Pt(uiPt(40)),
+										Height:         core.Pt(uiPt(40)),
+										CornerRadius:   uiPt(10),
 										Background:     a.roles().Fill,
 										AlignItems:     core.AlignCenter,
 										JustifyContent: core.JustifyCenter,
@@ -251,7 +251,7 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 										FlexGrow:   1,
 										FlexShrink: core.Shrink(1),
 										MinWidth:   core.Pt(0),
-										FontSize:   13,
+										FontSize:   uiPt(13),
 										Color:      a.roles().TextMuted,
 									}
 								},
@@ -284,7 +284,7 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 						a.adwEntryRowFunc(cx, func() string { return locales.ModalShortcodeLabel(cx) }, nil, shortcode, false, submit),
 					),
 					core.View{
-						Style: core.Style{MinHeight: core.Pt(18)},
+						Style: core.Style{MinHeight: core.Pt(uiPt(18))},
 						Children: []core.Node{
 							core.Show{
 								When: func() bool { return errText.Get() != "" },
@@ -292,7 +292,7 @@ func (a *App) saveCustomEmojiDialog(cx *core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: errText.Get,
 										StyleFunc: func() core.Style {
-											return core.Style{Color: a.roles().Danger, FontSize: 12.5}
+											return core.Style{Color: a.roles().Danger, FontSize: uiPt(12.5)}
 										},
 									}
 								},

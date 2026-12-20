@@ -96,11 +96,11 @@ func moveHeaderActionBefore(order []headerAction, act, to headerAction) []header
 // actions take the rest and fold from the end into an overflow menu, which
 // takes a slot of its own.
 func headerShownActions(n int, barW, chromeW core.Points) int {
-	room := barW - chromeW - max(headerTitleMinW, barW*headerTitleShare) + headerActionGap
-	if core.Points(n)*headerActionPitch <= room {
+	room := barW - chromeW - max(uiPt(headerTitleMinW), barW*headerTitleShare) + uiPt(headerActionGap)
+	if core.Points(n)*uiPt(headerActionPitch) <= room {
 		return n
 	}
-	return max(0, int(room/headerActionPitch)-1)
+	return max(0, int(room/uiPt(headerActionPitch))-1)
 }
 
 // setHeaderActions shows and saves order.
@@ -170,19 +170,19 @@ func (a *App) chatHeaderBar(cx *core.Scope, currentRoom func() state.Room) core.
 		OnLayout: func(b core.Bounds) { width.Set(b.Size.Width) },
 		StyleFunc: func() core.Style {
 			return core.Style{
-				Height:      core.Pt(48),
+				Height:      core.Pt(uiPt(48)),
 				FlexShrink:  core.NoShrink,
 				Direction:   core.Row,
 				AlignItems:  core.AlignCenter,
-				Padding:     core.Edges{Left: headerPadStart, Right: headerPadEnd},
-				Gap:         headerGap,
+				Padding:     core.Edges{Left: uiPt(headerPadStart), Right: uiPt(headerPadEnd)},
+				Gap:         uiPt(headerGap),
 				Borders:     core.Edges{Bottom: 1},
 				BorderColor: a.roles().Hairline,
 			}
 		},
 		Children: []core.Node{
 			core.View{
-				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row, AlignItems: core.AlignCenter, Gap: headerTitleGap},
+				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(headerTitleGap)},
 				Children: []core.Node{
 					core.Show{
 						When: a.isCompact,
@@ -203,7 +203,7 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 	badge := func(svg func() *core.SVG, color func(p theme.Roles) core.Color) core.Node {
 		return core.Icon{
 			SVG:       svg(),
-			StyleFunc: func() core.Style { return core.Style{FontSize: headerBadgeSize, Color: color(a.roles())} },
+			StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(headerBadgeSize), Color: color(a.roles())} },
 		}
 	}
 	return core.View{
@@ -230,9 +230,9 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 				MinWidth:     core.Pt(0),
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
-				Gap:          headerTitleGap,
-				Padding:      edgesXY(headerTitlePadX, 4),
-				CornerRadius: 8,
+				Gap:          uiPt(headerTitleGap),
+				Padding:      edgesXY(uiPt(headerTitlePadX), uiPt(4)),
+				CornerRadius: uiPt(8),
 				Cursor:       core.CursorPointer,
 				Hover:        &core.Style{Background: a.roles().Hover},
 			}
@@ -249,20 +249,20 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 					return "#"
 				},
 				func() int { return currentRoom().ColorIndex },
-				headerAvatarSize, 13,
+				uiPt(headerAvatarSize), uiPt(13),
 				func() core.Color { return a.roles().View },
 			),
 			core.View{
 				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)},
 				Children: []core.Node{
 					core.View{
-						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: headerBadgeGap},
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(headerBadgeGap)},
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: name,
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
-									return core.Style{FlexShrink: core.Shrink(1), FontSize: headerTitleSize, FontWeight: core.FontWeightBold, Color: a.roles().Text}
+									return core.Style{FlexShrink: core.Shrink(1), FontSize: uiPt(headerTitleSize), FontWeight: core.FontWeightBold, Color: a.roles().Text}
 								},
 							},
 							core.Show{
@@ -295,7 +295,7 @@ func (a *App) chatHeaderTitle(cx *core.Scope, currentRoom func() state.Room, nam
 								},
 								MaxLines: 1,
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: headerSubSize, Color: a.roles().TextMuted}
+									return core.Style{FontSize: uiPt(headerSubSize), Color: a.roles().TextMuted}
 								},
 							}
 						},
@@ -346,15 +346,15 @@ func (a *App) chatHeaderActions(cx *core.Scope, barWidth func() core.Points) cor
 		})
 	}, slices.Equal[[]headerAction])
 	t.shown = core.NewMemo(cx, func() int {
-		chrome := headerPadStart + headerPadEnd + headerGap + 2*headerTitlePadX + headerAvatarSize + headerTitleGap
+		chrome := uiPt(headerPadStart + headerPadEnd + headerGap + 2*headerTitlePadX + headerAvatarSize + headerTitleGap)
 		if a.isCompact() {
-			chrome += headerButtonSize + headerTitleGap
+			chrome += uiPt(headerButtonSize + headerTitleGap)
 		}
 		return headerShownActions(len(t.available.Get()), barWidth(), chrome)
 	})
 	return dragdrop.Area{Children: []core.Node{
 		core.View{
-			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: headerActionGap, FlexShrink: core.NoShrink},
+			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(headerActionGap), FlexShrink: core.NoShrink},
 			Children: []core.Node{
 				core.Each(t.visible, headerActionKey, func(cx *core.Scope, item func() headerAction, _ func() int) core.Node {
 					return t.slot(cx, core.Untracked(cx, item), false)
@@ -550,9 +550,9 @@ func (t *headerToolbar) dropLine(act headerAction, inMenu bool) core.Node {
 			return core.View{StyleFunc: func() core.Style {
 				s := core.Style{Position: core.Absolute, CornerRadius: 1, Background: t.a.roles().Accent, PointerEvents: core.PointerEventsNone}
 				if inMenu {
-					s.Left, s.Right, s.Top, s.Height = core.Pt(6), core.Pt(6), core.Pt(-2), core.Pt(2)
+					s.Left, s.Right, s.Top, s.Height = core.Pt(uiPt(6)), core.Pt(uiPt(6)), core.Pt(uiPt(-2)), core.Pt(uiPt(2))
 				} else {
-					s.Top, s.Bottom, s.Left, s.Width = core.Pt(4), core.Pt(4), core.Pt(-3), core.Pt(2)
+					s.Top, s.Bottom, s.Left, s.Width = core.Pt(uiPt(4)), core.Pt(uiPt(4)), core.Pt(uiPt(-3)), core.Pt(uiPt(2))
 				}
 				return s
 			}}
@@ -566,9 +566,9 @@ func (a *App) headerActionPreview(act headerAction) core.Node {
 		TestID: "chat-header-drag-preview",
 		StyleFunc: func() core.Style {
 			return core.Style{
-				Width:          core.Pt(headerButtonSize),
-				Height:         core.Pt(headerButtonSize),
-				CornerRadius:   7,
+				Width:          core.Pt(uiPt(headerButtonSize)),
+				Height:         core.Pt(uiPt(headerButtonSize)),
+				CornerRadius:   uiPt(7),
 				Background:     a.roles().Fill,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
@@ -576,7 +576,7 @@ func (a *App) headerActionPreview(act headerAction) core.Node {
 		},
 		Children: []core.Node{core.Icon{
 			SVG:       act.icon(),
-			StyleFunc: func() core.Style { return core.Style{FontSize: 16, Color: a.roles().Text} },
+			StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(16), Color: a.roles().Text} },
 		}},
 	}
 }
@@ -628,9 +628,9 @@ func (t *headerToolbar) overflow(cx *core.Scope) core.Node {
 				bg = p.Active
 			}
 			return core.Style{
-				Width:          core.Pt(headerButtonSize),
-				Height:         core.Pt(headerButtonSize),
-				CornerRadius:   7,
+				Width:          core.Pt(uiPt(headerButtonSize)),
+				Height:         core.Pt(uiPt(headerButtonSize)),
+				CornerRadius:   uiPt(7),
 				Background:     bg,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
@@ -645,7 +645,7 @@ func (t *headerToolbar) overflow(cx *core.Scope) core.Node {
 				if active() {
 					c = p.Text
 				}
-				return core.Style{FontSize: 16, Color: c}
+				return core.Style{FontSize: uiPt(16), Color: c}
 			},
 		}},
 	}

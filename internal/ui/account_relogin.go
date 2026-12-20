@@ -182,7 +182,7 @@ func (a *App) reloginDialog(cx *core.Scope) core.Node {
 
 	supportsPassword := func() bool { return info.Get() != nil && info.Get().SupportsPassword }
 	supportsBrowser := func() bool { return info.Get() != nil && info.Get().SupportsBrowser() }
-	secondary := func() core.Style { return core.Style{FontSize: 13, Color: a.roles().TextSecondary} }
+	secondary := func() core.Style { return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary} }
 
 	return a.adwPopup(cx, adwPopupSpec{
 		Open: a.reloginOpen.Get,
@@ -192,10 +192,10 @@ func (a *App) reloginDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.ReloginTitle(cx) },
-		Width:     400,
+		Width:     uiPt(400),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.All(16), Gap: 10},
+				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string { return locales.ReloginIntro(cx, string(a.ownUserID())) },

@@ -610,8 +610,8 @@ func (a *App) downloadsDialog(cx *core.Scope) core.Node {
 			a.downloadsOpen.Set(open)
 		},
 		TitleFunc: func() string { return locales.DlTitle(cx) },
-		Width:     420,
-		Height:    460,
+		Width:     uiPt(420),
+		Height:    uiPt(460),
 		HeaderExtra: []core.Node{
 			core.Show{
 				When: hasFinished,
@@ -631,7 +631,7 @@ func (a *App) downloadsDialog(cx *core.Scope) core.Node {
 						Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 						Children: []core.Node{
 							core.View{
-								Style: core.Style{Padding: core.All(12), Gap: 8},
+								Style: core.Style{Padding: core.All(uiPt(12)), Gap: uiPt(8)},
 								Children: []core.Node{
 									core.Show{When: func() bool { return a.updateListed(cx) }, Then: a.updateRow},
 									core.Each(a.listDownloads, func(it downloadItem) string { return it.key() }, func(cx *core.Scope, item func() downloadItem, _ func() int) core.Node {
@@ -692,9 +692,9 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 			return core.Style{
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
-				Gap:          10,
-				Padding:      edgesXY(12, 10),
-				CornerRadius: 10,
+				Gap:          uiPt(10),
+				Padding:      edgesXY(uiPt(12), uiPt(10)),
+				CornerRadius: uiPt(10),
 				Background:   p.Card,
 				BorderWidth:  1,
 				BorderColor:  p.Border,
@@ -705,9 +705,9 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 			core.View{
 				StyleFunc: func() core.Style {
 					return core.Style{
-						Width:          core.Pt(34),
-						Height:         core.Pt(34),
-						CornerRadius:   8,
+						Width:          core.Pt(uiPt(34)),
+						Height:         core.Pt(uiPt(34)),
+						CornerRadius:   uiPt(8),
 						Background:     a.roles().Hover,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
@@ -717,21 +717,21 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 					core.Icon{
 						SVG: lucide.FileText(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 16, Color: a.roles().TextSecondary}
+							return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary}
 						},
 					},
 				},
 			},
 			// Filename + "From/To <room icon> <room name>" + live progress / status
 			core.View{
-				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 3},
+				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: uiPt(3)},
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string { return item().Filename },
 						MaxLines:    1,
 						StyleFunc: func() core.Style {
 							return core.Style{
-								FontSize:   13.5,
+								FontSize:   uiPt(13.5),
 								FontWeight: core.FontWeightSemibold,
 								Color:      a.roles().Text,
 							}
@@ -756,7 +756,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 								Style: core.Style{
 									Direction:  core.Row,
 									AlignItems: core.AlignCenter,
-									Gap:        5,
+									Gap:        uiPt(5),
 								},
 								Children: []core.Node{
 									core.Text{
@@ -767,7 +767,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 											return locales.DlFrom(cx)
 										},
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 11.5, Color: a.roles().TextSubtle}
+											return core.Style{FontSize: uiPt(11.5), Color: a.roles().TextSubtle}
 										},
 									},
 									a.adwAvatar(
@@ -775,7 +775,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 										func() id.ContentURIString { return item().RoomAvatarMXC },
 										func() string { return item().RoomAbbr },
 										func() int { return item().RoomColorIdx },
-										15, 999, 8.5,
+										uiPt(15), uiPt(999), uiPt(8.5),
 									),
 									core.Text{
 										ContentFunc: func() string { return item().RoomName },
@@ -784,7 +784,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 											return core.Style{
 												FlexGrow:   1,
 												MinWidth:   core.Pt(0),
-												FontSize:   11.5,
+												FontSize:   uiPt(11.5),
 												FontWeight: core.FontWeightMedium,
 												Color:      a.roles().TextSecondary,
 											}
@@ -803,7 +803,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 							if item().Status == downloadFailed {
 								c = p.Danger
 							}
-							return core.Style{FontSize: 11.5, Color: c}
+							return core.Style{FontSize: uiPt(11.5), Color: c}
 						},
 					},
 				},
@@ -813,13 +813,13 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 				When: func() bool { return item().Status == downloadActive },
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{
-						Style: core.Style{Width: core.Pt(28), Height: core.Pt(28), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+						Style: core.Style{Width: core.Pt(uiPt(28)), Height: core.Pt(uiPt(28)), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 						Children: []core.Node{
 							nsui.ProgressRing{
 								Value:         func() float32 { return item().progressPct() },
 								Indeterminate: func() bool { return item().Total <= 0 },
-								Size:          20,
-								LineWidth:     2.2,
+								Size:          uiPt(20),
+								LineWidth:     uiPt(2.2),
 								Tint:          func() core.Color { return a.roles().Accent },
 							},
 						},
@@ -830,7 +830,7 @@ func (a *App) downloadRow(cx *core.Scope, item func() downloadItem) core.Node {
 						When: func() bool { return item().Status == downloadDone && item().Path != "" },
 						Then: func(cx *core.Scope) core.Node {
 							return core.View{
-								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2},
+								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(2)},
 								Children: []core.Node{
 									core.Show{
 										When: func() bool { return item().Openable },

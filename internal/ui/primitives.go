@@ -194,13 +194,13 @@ func (a *App) tooltipBubble(text string, textFunc func() string) core.Node {
 				Background:   p.Popover,
 				BorderWidth:  1,
 				BorderColor:  p.Border,
-				CornerRadius: 6,
+				CornerRadius: uiPt(6),
 				BorderCurve:  core.BorderCurveContinuous,
-				Padding:      core.Symmetric(4, 8),
-				MaxWidth:     core.Pt(280),
+				Padding:      core.Symmetric(uiPt(4), uiPt(8)),
+				MaxWidth:     core.Pt(uiPt(280)),
 				FontFamily:   a.effectiveUIFontFamilyOverride(),
 				Shadows: []core.BoxShadow{
-					{Offset: core.Point{Y: 2}, Blur: 8, Color: p.Shadow},
+					{Offset: core.Point{Y: uiPt(2)}, Blur: uiPt(8), Color: p.Shadow},
 				},
 			}
 		},
@@ -212,7 +212,7 @@ func (a *App) tooltipBubble(text string, textFunc func() string) core.Node {
 					p := a.roles()
 					return core.Style{
 						Color:      p.Text,
-						FontSize:   12,
+						FontSize:   uiPt(12),
 						FontWeight: core.FontWeightMedium,
 					}
 				},
@@ -230,14 +230,14 @@ func (a *App) sectionHeader(cx *core.Scope, title func() string, collapsed func(
 			Direction:      core.Row,
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifySpaceBetween,
-			Padding:        core.Edges{Left: 10, Top: 12, Right: 8, Bottom: 5},
+			Padding:        core.Edges{Left: uiPt(10), Top: uiPt(12), Right: uiPt(8), Bottom: uiPt(5)},
 		},
 		Children: []core.Node{
 			core.Text{
 				ContentFunc: title,
 				StyleFunc: func() core.Style {
 					return core.Style{
-						FontSize:   12,
+						FontSize:   uiPt(12),
 						FontWeight: core.FontWeightBold,
 						Color:      a.roles().TextSubtle,
 					}
@@ -251,7 +251,7 @@ func (a *App) sectionHeader(cx *core.Scope, title func() string, collapsed func(
 				return core.Icon{
 					SVG: ic,
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 13, Color: a.roles().TextSubtle}
+						return core.Style{FontSize: uiPt(13), Color: a.roles().TextSubtle}
 					},
 				}
 			}),
@@ -304,9 +304,9 @@ func (a *App) adwIconButtonFunc(cx *core.Scope, svg func() *core.SVG, tip func()
 				bg = p.Active
 			}
 			return core.Style{
-				Width:          core.Pt(32),
-				Height:         core.Pt(32),
-				CornerRadius:   7,
+				Width:          core.Pt(uiPt(32)),
+				Height:         core.Pt(uiPt(32)),
+				CornerRadius:   uiPt(7),
 				Background:     bg,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
@@ -323,7 +323,7 @@ func (a *App) adwIconButtonFunc(cx *core.Scope, svg func() *core.SVG, tip func()
 					if active != nil && active() {
 						c = p.Text
 					}
-					return core.Style{FontSize: 16, Color: c}
+					return core.Style{FontSize: uiPt(16), Color: c}
 				},
 			},
 		},
@@ -380,8 +380,8 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 		stageChildren = append(stageChildren, core.View{
 			Style: core.Style{
 				Position: core.Absolute,
-				Top:      core.Pt(8),
-				Right:    core.Pt(10),
+				Top:      core.Pt(uiPt(8)),
+				Right:    core.Pt(uiPt(10)),
 			},
 			Children: []core.Node{a.adwCloseButton(cx, closeDialog)},
 		})
@@ -405,13 +405,13 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 			StyleFunc: func() core.Style {
 				p := a.roles()
 				return core.Style{
-					Height:         core.Pt(48),
+					Height:         core.Pt(uiPt(48)),
 					FlexShrink:     core.NoShrink,
 					Direction:      core.Row,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifySpaceBetween,
-					Padding:        core.Edges{Left: 16, Right: 8},
-					Gap:            8,
+					Padding:        core.Edges{Left: uiPt(16), Right: uiPt(8)},
+					Gap:            uiPt(8),
 					Borders:        core.Edges{Bottom: 1},
 					BorderColor:    p.Hairline,
 				}
@@ -425,14 +425,14 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 						return core.Style{
 							FlexGrow:   1,
 							MinWidth:   core.Pt(0),
-							FontSize:   14.5,
+							FontSize:   uiPt(14.5),
 							FontWeight: core.FontWeightBold,
 							Color:      a.roles().Text,
 						}
 					},
 				},
 				core.View{
-					Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexShrink: core.NoShrink},
+					Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6), FlexShrink: core.NoShrink},
 					Children: headerRight,
 				},
 			},
@@ -456,8 +456,8 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 					Direction:      core.Row,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyEnd,
-					Gap:            8,
-					Padding:        core.Edges{Left: 16, Top: 10, Right: 16, Bottom: 12},
+					Gap:            uiPt(8),
+					Padding:        core.Edges{Left: uiPt(16), Top: uiPt(10), Right: uiPt(16), Bottom: uiPt(12)},
 					Borders:        core.Edges{Top: 1},
 					BorderColor:    a.roles().Hairline,
 				}
@@ -507,7 +507,7 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 				JustifyContent: core.JustifyCenter,
 			}
 			if spec.FullScreen == nil {
-				s.Padding = core.All(24)
+				s.Padding = core.All(uiPt(24))
 			}
 			return s
 		}(),
@@ -527,11 +527,11 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 		}(),
 		StartingStyle: core.Style{
 			Opacity:   core.Alpha(0),
-			Transform: core.Transform{Scale: 0.92, TranslateY: 14},
+			Transform: core.Transform{Scale: 0.92, TranslateY: uiPt(14)},
 		},
 		EndingStyle: core.Style{
 			Opacity:   core.Alpha(0),
-			Transform: core.Transform{Scale: 0.96, TranslateY: 6},
+			Transform: core.Transform{Scale: 0.96, TranslateY: uiPt(6)},
 		},
 		PopupStyleFunc: func() core.Style {
 			p := a.roles()
@@ -551,8 +551,8 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 				}
 			}
 			win := cx.Env().Window()
-			maxW := max(core.Points(240), win.Width-48)
-			maxH := max(core.Points(200), win.Height-48)
+			maxW := max(uiPt(core.Points(240)), win.Width-uiPt(48))
+			maxH := max(uiPt(core.Points(200)), win.Height-uiPt(48))
 			if spec.MaxHeight > 0 && spec.MaxHeight < maxH {
 				maxH = spec.MaxHeight
 			}
@@ -566,13 +566,13 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 				MaxHeight:    core.Pt(maxH),
 				FlexShrink:   core.NoShrink,
 				Direction:    core.Column,
-				CornerRadius: 16,
+				CornerRadius: uiPt(16),
 				BorderCurve:  core.BorderCurveContinuous,
 				BorderWidth:  1,
 				Background:   p.Sidebar,
 				BorderColor:  p.Border,
 				Color:        p.Text,
-				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 12}, Blur: 32, Color: p.Shadow}},
+				Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(12)}, Blur: uiPt(32), Color: p.Shadow}},
 			}
 			if h > 0 {
 				st.Height = core.Pt(h)
@@ -806,10 +806,10 @@ func inlineImageBoxSizeScaled(w, h int, isSticker bool, imageScale float32, maxA
 // so images reserve their exact space before decoding (zero layout shift).
 func inlineImageBoxSize(w, h int, isSticker bool) (core.Points, core.Points) {
 	maxW, maxH := float32(360), float32(300)
-	defW, defH := core.Points(240), core.Points(160)
+	defW, defH := uiPt(core.Points(240)), uiPt(core.Points(160))
 	if isSticker {
 		maxW, maxH = 180, 180
-		defW, defH = 160, 160
+		defW, defH = uiPt(160), uiPt(160)
 	}
 	if w <= 0 || h <= 0 {
 		return defW, defH
@@ -830,7 +830,7 @@ func inlineImageBoxSize(w, h int, isSticker bool) (core.Points, core.Points) {
 	if outH < 60 {
 		outH = 60
 	}
-	return core.Points(outW), core.Points(outH)
+	return uiPt(core.Points(outW)), uiPt(core.Points(outH))
 }
 
 func isFormattedMessage(m *state.Message) bool {
@@ -1443,10 +1443,10 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale f
 	monoFont := a.effectiveMonoFontFamily()
 	codeBase := core.Style{
 		FontFamily:   monoFont,
-		FontSize:     pt(13),
-		LineHeight:   pt(19),
+		FontSize:     pt(uiPt(13)),
+		LineHeight:   pt(uiPt(19)),
 		Background:   p.Hover,
-		CornerRadius: 4,
+		CornerRadius: uiPt(4),
 		Color:        textColor,
 	}
 	switch part {
@@ -1454,66 +1454,66 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale f
 		return core.Style{
 			FlexGrow:       1,
 			MinWidth:       core.Pt(0),
-			FontSize:       pt(14),
-			LineHeight:     pt(21),
+			FontSize:       pt(uiPt(14)),
+			LineHeight:     pt(uiPt(21)),
 			FontStyle:      noticeFontStyle(m),
 			Color:          textColor,
-			Gap:            6,
+			Gap:            uiPt(6),
 			SelectionColor: p.Selection,
 			Opacity:        messageBodyOpacity(m),
 		}
 	case textview.PartHeading:
-		return core.Style{FontWeight: core.FontWeightSemibold, Color: textColor, Margin: core.Edges{Top: 4}}
+		return core.Style{FontWeight: core.FontWeightSemibold, Color: textColor, Margin: core.Edges{Top: uiPt(4)}}
 	case textview.PartHeading1:
-		return core.Style{FontSize: pt(19), LineHeight: pt(25), FontWeight: core.FontWeightBold}
+		return core.Style{FontSize: pt(uiPt(19)), LineHeight: pt(uiPt(25)), FontWeight: core.FontWeightBold}
 	case textview.PartHeading2:
-		return core.Style{FontSize: pt(17), LineHeight: pt(23), FontWeight: core.FontWeightBold}
+		return core.Style{FontSize: pt(uiPt(17)), LineHeight: pt(uiPt(23)), FontWeight: core.FontWeightBold}
 	case textview.PartHeading3:
-		return core.Style{FontSize: pt(15.5), LineHeight: pt(22), FontWeight: core.FontWeightSemibold}
+		return core.Style{FontSize: pt(uiPt(15.5)), LineHeight: pt(uiPt(22)), FontWeight: core.FontWeightSemibold}
 	case textview.PartHeading4:
-		return core.Style{FontSize: pt(14.5), LineHeight: pt(21), FontWeight: core.FontWeightSemibold}
+		return core.Style{FontSize: pt(uiPt(14.5)), LineHeight: pt(uiPt(21)), FontWeight: core.FontWeightSemibold}
 	case textview.PartHeading5:
-		return core.Style{FontSize: pt(14), LineHeight: pt(21), FontWeight: core.FontWeightSemibold}
+		return core.Style{FontSize: pt(uiPt(14)), LineHeight: pt(uiPt(21)), FontWeight: core.FontWeightSemibold}
 	case textview.PartHeading6:
-		return core.Style{FontSize: pt(14), LineHeight: pt(21), FontWeight: core.FontWeightSemibold, Color: p.TextMuted}
+		return core.Style{FontSize: pt(uiPt(14)), LineHeight: pt(uiPt(21)), FontWeight: core.FontWeightSemibold, Color: p.TextMuted}
 	case textview.PartBlockquote:
 		return core.Style{
-			Gap:          4,
-			Padding:      core.Edges{Left: 10},
-			Borders:      core.Edges{Left: 3},
+			Gap:          uiPt(4),
+			Padding:      core.Edges{Left: uiPt(10)},
+			Borders:      core.Edges{Left: uiPt(3)},
 			BorderColors: core.EdgeColors{Left: p.FillStrong},
 			Color:        p.TextSecondary,
 		}
 	case textview.PartList:
-		return core.Style{Gap: 3}
+		return core.Style{Gap: uiPt(3)}
 	case textview.PartListItem:
-		return core.Style{Direction: core.Row, AlignItems: core.AlignStart, Gap: 6}
+		return core.Style{Direction: core.Row, AlignItems: core.AlignStart, Gap: uiPt(6)}
 	case textview.PartListMarker:
-		return core.Style{Color: p.TextMuted, MinWidth: core.Pt(14)}
+		return core.Style{Color: p.TextMuted, MinWidth: core.Pt(uiPt(14))}
 	case textview.PartListItemContent:
-		return core.Style{Gap: 3, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}
+		return core.Style{Gap: uiPt(3), FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)}
 	case textview.PartCodeBlock:
 		return core.Style{
 			Background:   p.Card,
-			CornerRadius: 8,
+			CornerRadius: uiPt(8),
 			BorderWidth:  1,
 			BorderColor:  p.Border,
 		}
 	case textview.PartCodeBlockHeader:
-		return core.Style{Direction: core.Row, Gap: 4, Padding: core.All(4), Top: core.Pt(0), Right: core.Pt(0)}
+		return core.Style{Direction: core.Row, Gap: uiPt(4), Padding: core.All(uiPt(4)), Top: core.Pt(0), Right: core.Pt(0)}
 	case textview.PartCodeBlockAction:
 		return core.Style{
-			FontSize:     pt(11.5),
-			Padding:      edgesXY(8, 2),
-			CornerRadius: 5,
+			FontSize:     pt(uiPt(11.5)),
+			Padding:      edgesXY(uiPt(8), uiPt(2)),
+			CornerRadius: uiPt(5),
 			Background:   p.Hover,
 			Color:        p.TextSecondary,
 			Hover:        &core.Style{Color: p.Text},
 		}
 	case textview.PartCodeBlockScroll:
-		return core.Style{Padding: edgesXY(12, 10)}
+		return core.Style{Padding: edgesXY(uiPt(12), uiPt(10))}
 	case textview.PartCodeBlockCode:
-		return core.Style{FontFamily: monoFont, FontSize: pt(13), LineHeight: pt(19), Color: textColor}
+		return core.Style{FontFamily: monoFont, FontSize: pt(uiPt(13)), LineHeight: pt(uiPt(19)), Color: textColor}
 	case textview.PartCode:
 		return codeBase
 	case textview.PartKeyboard:
@@ -1529,7 +1529,7 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale f
 	case textview.PartMark:
 		return core.Style{Background: p.Selection}
 	case textview.PartSpoiler:
-		return core.Style{Background: p.FillStrong, CornerRadius: 4}
+		return core.Style{Background: p.FillStrong, CornerRadius: uiPt(4)}
 	case textview.PartLink:
 		return core.Style{
 			Color:          p.Accent,
@@ -1537,17 +1537,17 @@ func (a *App) messageTextViewStyle(part textview.Part, m *state.Message, scale f
 			Cursor:         core.CursorPointer,
 		}
 	case textview.PartTable:
-		return core.Style{BorderWidth: 1, BorderColor: p.Border, CornerRadius: 8, Overflow: core.Hidden}
+		return core.Style{BorderWidth: 1, BorderColor: p.Border, CornerRadius: uiPt(8), Overflow: core.Hidden}
 	case textview.PartTableRow:
 		return core.Style{Borders: core.Edges{Top: 1}, BorderColors: core.EdgeColors{Top: p.Hairline}}
 	case textview.PartTableHead:
 		return core.Style{Background: p.Card, Borders: core.Edges{}}
 	case textview.PartTableCell:
-		return core.Style{Padding: edgesXY(10, 6)}
+		return core.Style{Padding: edgesXY(uiPt(10), uiPt(6))}
 	case textview.PartTableHeaderCell:
 		return core.Style{FontWeight: core.FontWeightSemibold}
 	case textview.PartRule:
-		return core.Style{Height: core.Pt(1), Background: p.Hairline, Margin: edgesXY(0, 6)}
+		return core.Style{Height: core.Pt(1), Background: p.Hairline, Margin: edgesXY(0, uiPt(6))}
 	default:
 		return core.Style{}
 	}

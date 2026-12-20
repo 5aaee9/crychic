@@ -21,7 +21,7 @@ func (a *App) serverRow(cx *core.Scope, serverName string) core.Node {
 		adwRowTrailingIcon(core.Icon{
 			SVG: lucide.ChevronRight(),
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 15, Color: a.roles().TextSecondary}
+				return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
 			},
 		}),
 		func() { a.openServerDetails(serverName) },
@@ -63,13 +63,13 @@ func (a *App) serverDetailsDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: a.serverDetailsName.Get,
-		Width:     560,
-		Height:    640,
+		Width:     uiPt(560),
+		Height:    uiPt(640),
 		HeaderExtra: []core.Node{
 			core.Show{
 				When: v.loading.Get,
 				Then: func(cx *core.Scope) core.Node {
-					return adwRowTrailingIcon(nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }})
+					return adwRowTrailingIcon(nsui.Spinner{Size: uiPt(14), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().Accent }})
 				},
 				Else: func(cx *core.Scope) core.Node {
 					return a.adwIconButtonFunc(cx, lucide.RefreshCw, func() string { return locales.SettingsServerRefresh(cx) }, nil, func() {

@@ -155,7 +155,7 @@ func (s *settingsState) fontsSection(cx *core.Scope) core.Node {
 		return adwRowTrailingIcon(core.Icon{
 			SVG: lucide.ChevronRight(),
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 15, Color: a.roles().TextSecondary}
+				return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
 			},
 		})
 	}
@@ -283,11 +283,11 @@ func (s *settingsState) fontPickerPage(cx *core.Scope) core.Node {
 			p := a.roles()
 			return core.Style{
 				Background:   p.Card,
-				CornerRadius: 12,
+				CornerRadius: uiPt(12),
 				BorderWidth:  1,
 				BorderColor:  p.Border,
-				Padding:      edgesXY(14, 12),
-				Gap:          4,
+				Padding:      edgesXY(uiPt(14), uiPt(12)),
+				Gap:          uiPt(4),
 				FlexShrink:   core.NoShrink,
 			}
 		},
@@ -299,15 +299,15 @@ func (s *settingsState) fontPickerPage(cx *core.Scope) core.Node {
 				StyleFunc: func() core.Style {
 					return core.Style{
 						FontFamily: s.fontTargetEffectiveStack(s.activeFontTarget()),
-						FontSize:   13.5,
-						LineHeight: 19,
+						FontSize:   uiPt(13.5),
+						LineHeight: uiPt(19),
 						FontWeight: core.FontWeightSemibold,
 						Color:      a.roles().Text,
 					}
 				},
 			},
 			core.View{
-				Style: core.Style{MinHeight: core.Pt(40), JustifyContent: core.JustifyCenter},
+				Style: core.Style{MinHeight: core.Pt(uiPt(40)), JustifyContent: core.JustifyCenter},
 				Children: []core.Node{
 					core.Text{
 						TestID:      "settings-font-preview-sample",
@@ -316,8 +316,8 @@ func (s *settingsState) fontPickerPage(cx *core.Scope) core.Node {
 						StyleFunc: func() core.Style {
 							return core.Style{
 								FontFamily: s.fontTargetEffectiveStack(s.activeFontTarget()),
-								FontSize:   14,
-								LineHeight: 20,
+								FontSize:   uiPt(14),
+								LineHeight: uiPt(20),
 								Color:      a.roles().TextSecondary,
 							}
 						},
@@ -332,12 +332,12 @@ func (s *settingsState) fontPickerPage(cx *core.Scope) core.Node {
 			Direction:  core.Row,
 			Wrap:       core.Wrap,
 			AlignItems: core.AlignCenter,
-			Gap:        8,
+			Gap:        uiPt(8),
 			FlexShrink: core.NoShrink,
 		},
 		Children: []core.Node{
 			core.View{
-				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(160)},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(uiPt(160))},
 				Children: []core.Node{
 					withTestID(
 						a.adwSearchField(
@@ -382,7 +382,7 @@ func (s *settingsState) fontPickerPage(cx *core.Scope) core.Node {
 	list := core.List{
 		TestID:        "settings-font-list",
 		Style:         core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
-		EstimatedSize: 43,
+		EstimatedSize: uiPt(43),
 		Count:         func() int { return len(rows.Get()) },
 		Key: func(i int) any {
 			if list := rows.GetUntracked(); i < len(list) {
@@ -426,9 +426,9 @@ func (s *settingsState) fontPickerPage(cx *core.Scope) core.Node {
 								Direction:      core.Row,
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifySpaceBetween,
-								MinHeight:      core.Pt(42),
-								Padding:        edgesXY(14, 8),
-								Gap:            12,
+								MinHeight:      core.Pt(uiPt(42)),
+								Padding:        edgesXY(uiPt(14), uiPt(8)),
+								Gap:            uiPt(12),
 								Cursor:         core.CursorPointer,
 								Hover:          &core.Style{Background: p.Hover},
 								Active:         &core.Style{Background: p.Active},
@@ -443,7 +443,7 @@ func (s *settingsState) fontPickerPage(cx *core.Scope) core.Node {
 										MaxLines:    1,
 										StyleFunc: func() core.Style {
 											return core.Style{
-												FontSize:   14,
+												FontSize:   uiPt(14),
 												FontWeight: core.FontWeightMedium,
 												Color:      a.roles().Text,
 											}
@@ -454,7 +454,7 @@ func (s *settingsState) fontPickerPage(cx *core.Scope) core.Node {
 										MaxLines:    1,
 										StyleFunc: func() core.Style {
 											st := core.Style{
-												FontSize: 12,
+												FontSize: uiPt(12),
 												Color:    a.roles().TextMuted,
 											}
 											if item().subtitle == "" {
@@ -467,8 +467,8 @@ func (s *settingsState) fontPickerPage(cx *core.Scope) core.Node {
 							},
 							core.View{
 								Style: core.Style{
-									Width:          core.Pt(20),
-									Height:         core.Pt(20),
+									Width:          core.Pt(uiPt(20)),
+									Height:         core.Pt(uiPt(20)),
 									AlignItems:     core.AlignCenter,
 									JustifyContent: core.JustifyCenter,
 									FlexShrink:     core.NoShrink,
@@ -477,7 +477,7 @@ func (s *settingsState) fontPickerPage(cx *core.Scope) core.Node {
 									core.Icon{
 										SVG: lucide.Check(),
 										StyleFunc: func() core.Style {
-											st := core.Style{FontSize: 15, Color: a.roles().Accent}
+											st := core.Style{FontSize: uiPt(15), Color: a.roles().Accent}
 											if !isSelected() {
 												st.Display = core.DisplayNone
 											}
@@ -501,7 +501,7 @@ func (s *settingsState) fontPickerPage(cx *core.Scope) core.Node {
 				FlexShrink:   core.Shrink(1),
 				MinHeight:    core.Pt(0),
 				Background:   p.Card,
-				CornerRadius: 12,
+				CornerRadius: uiPt(12),
 				BorderWidth:  1,
 				BorderColor:  p.Border,
 				Overflow:     core.Hidden,
@@ -515,8 +515,8 @@ func (s *settingsState) fontPickerPage(cx *core.Scope) core.Node {
 						Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 						Children: []core.Node{
 							nsui.Spinner{
-								Size:      20,
-								LineWidth: 2,
+								Size:      uiPt(20),
+								LineWidth: uiPt(2),
 								Tint:      func() core.Color { return a.roles().TextSubtle },
 							},
 						},
@@ -534,12 +534,12 @@ func (s *settingsState) fontPickerPage(cx *core.Scope) core.Node {
 										When: func() bool { return len(st.fonts.Get()) == 0 && strings.TrimSpace(st.query.Get()) == "" },
 										Then: func(cx *core.Scope) core.Node {
 											return core.View{
-												Style: core.Style{Padding: edgesXY(14, 16), AlignItems: core.AlignCenter},
+												Style: core.Style{Padding: edgesXY(uiPt(14), uiPt(16)), AlignItems: core.AlignCenter},
 												Children: []core.Node{
 													core.Text{
 														ContentFunc: func() string { return locales.SettingsFontEmpty(cx) },
 														StyleFunc: func() core.Style {
-															return core.Style{FontSize: 13, Color: a.roles().TextMuted}
+															return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
 														},
 													},
 												},
@@ -568,8 +568,8 @@ func (s *settingsState) fontPickerPage(cx *core.Scope) core.Node {
 		Style: core.Style{
 			FlexGrow:  1,
 			MinHeight: core.Pt(0),
-			Padding:   core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20},
-			Gap:       12,
+			Padding:   core.Edges{Left: uiPt(20), Top: uiPt(4), Right: uiPt(20), Bottom: uiPt(20)},
+			Gap:       uiPt(12),
 		},
 		Children: []core.Node{
 			previewCard,

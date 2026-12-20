@@ -256,7 +256,7 @@ func (a *App) threePIDGroups(cx *core.Scope) core.Node {
 		}
 	})
 	return core.View{
-		Style: core.Style{Gap: 18},
+		Style: core.Style{Gap: uiPt(18)},
 		Children: []core.Node{
 			a.threePIDGroup(cx, matrix.ThreePIDEmail),
 			a.threePIDGroup(cx, matrix.ThreePIDPhone),
@@ -343,8 +343,8 @@ func (a *App) threePIDRow(cx *core.Scope, p matrix.ThreePID, canRemove bool) cor
 	suffixChildren := []core.Node{
 		core.View{
 			Style: core.Style{
-				Width:          core.Pt(16),
-				Height:         core.Pt(16),
+				Width:          core.Pt(uiPt(16)),
+				Height:         core.Pt(uiPt(16)),
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 				FlexShrink:     core.NoShrink,
@@ -353,7 +353,7 @@ func (a *App) threePIDRow(cx *core.Scope, p matrix.ThreePID, canRemove bool) cor
 				core.Show{
 					When: func() bool { return st.discoveryBusy.Get() == p },
 					Then: func(cx *core.Scope) core.Node {
-						return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }}
+						return nsui.Spinner{Size: uiPt(14), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().Accent }}
 					},
 				},
 			},
@@ -380,7 +380,7 @@ func (a *App) threePIDRow(cx *core.Scope, p matrix.ThreePID, canRemove bool) cor
 		Style: core.Style{
 			Direction:  core.Row,
 			AlignItems: core.AlignCenter,
-			Gap:        8,
+			Gap:        uiPt(8),
 			FlexShrink: core.NoShrink,
 		},
 		Children: suffixChildren,

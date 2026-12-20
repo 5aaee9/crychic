@@ -21,7 +21,7 @@ func (s *settingsState) matrixEncryptionPage(cx *core.Scope) core.Node {
 	return core.Scroll{
 		Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 		Children: []core.Node{core.View{
-			Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 4, MaxWidth: core.Pt(480), Width: core.Pct(100), AlignSelf: core.AlignCenter},
+			Style: core.Style{Padding: core.Edges{Left: uiPt(20), Top: uiPt(4), Right: uiPt(20), Bottom: uiPt(20)}, Gap: uiPt(4), MaxWidth: core.Pt(uiPt(480)), Width: core.Pct(100), AlignSelf: core.AlignCenter},
 			Children: []core.Node{
 				s.app.matrixTrustKey(cx, locales.SettingsSecurityMasterKey, func() id.Ed25519 { return chain.Get().MasterKey }),
 				s.app.matrixTrustLink(cx, func() state.SignatureStatus { return chain.Get().SelfSigningSignature }),
@@ -58,7 +58,7 @@ func (a *App) matrixTrustKeyRow(cx *core.Scope, title func(*core.Scope) string, 
 		}
 		return locales.CommonUnavailable(cx)
 	}, core.View{
-		Style: core.Style{Width: core.Pt(32), Height: core.Pt(32), FlexShrink: core.NoShrink},
+		Style: core.Style{Width: core.Pt(uiPt(32)), Height: core.Pt(uiPt(32)), FlexShrink: core.NoShrink},
 		Children: []core.Node{core.Show{
 			When: func() bool { return key() != "" },
 			Then: func(cx *core.Scope) core.Node {
@@ -73,11 +73,11 @@ func (a *App) matrixTrustKeyRow(cx *core.Scope, title func(*core.Scope) string, 
 
 func (a *App) matrixTrustLink(cx *core.Scope, status func() state.SignatureStatus) core.Node {
 	return core.View{
-		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Height: core.Pt(28), Padding: core.Edges{Left: 14}},
+		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8), Height: core.Pt(uiPt(28)), Padding: core.Edges{Left: uiPt(14)}},
 		Children: []core.Node{
 			core.Icon{
 				SVG:       lucide.ArrowDown(),
-				StyleFunc: func() core.Style { return core.Style{FontSize: 14, Color: a.roles().TextSecondary} },
+				StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(14), Color: a.roles().TextSecondary} },
 			},
 			core.Text{
 				ContentFunc: func() string {
@@ -90,7 +90,7 @@ func (a *App) matrixTrustLink(cx *core.Scope, status func() state.SignatureStatu
 						return locales.SettingsSecurityPending(cx)
 					}
 				},
-				StyleFunc: func() core.Style { return core.Style{FontSize: 12, Color: a.roles().TextMuted} },
+				StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted} },
 			},
 		},
 	}

@@ -345,7 +345,7 @@ func (s *settingsState) licensesPage(cx *core.Scope) core.Node {
 		return adwRowTrailingIcon(core.Icon{
 			SVG: lucide.ChevronRight(),
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 15, Color: s.app.roles().TextSecondary}
+				return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary}
 			},
 		})
 	}
@@ -390,8 +390,8 @@ func (s *settingsState) licensesPage(cx *core.Scope) core.Node {
 	return core.View{
 		TestID: "about-licenses-page",
 		Style: core.Style{
-			Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20},
-			Gap:     18,
+			Padding: core.Edges{Left: uiPt(20), Top: uiPt(4), Right: uiPt(20), Bottom: uiPt(20)},
+			Gap:     uiPt(18),
 		},
 		Children: children,
 	}
@@ -425,11 +425,11 @@ func (s *settingsState) licenseDetailPage(cx *core.Scope) core.Node {
 					p := s.app.roles()
 					return core.Style{
 						FontFamily:     s.app.effectiveMonoFontFamily(),
-						FontSize:       12,
-						LineHeight:     18,
+						FontSize:       uiPt(12),
+						LineHeight:     uiPt(18),
 						Color:          p.TextMuted,
 						SelectionColor: p.Selection,
-						Margin:         core.Edges{Bottom: 12},
+						Margin:         core.Edges{Bottom: uiPt(12)},
 					}
 				},
 			}
@@ -443,8 +443,8 @@ func (s *settingsState) licenseDetailPage(cx *core.Scope) core.Node {
 		Children: []core.Node{
 			core.List{
 				TestID:        "about-license-list",
-				Style:         core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}},
-				EstimatedSize: 120,
+				Style:         core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: core.Edges{Left: uiPt(20), Top: uiPt(4), Right: uiPt(20), Bottom: uiPt(20)}},
+				EstimatedSize: uiPt(120),
 				Header:        header,
 				Count: func() int {
 					if doc := s.selectedLicense.Get(); doc != nil {
@@ -463,7 +463,7 @@ func (s *settingsState) licenseDetailPage(cx *core.Scope) core.Node {
 						StyleFunc: func() core.Style {
 							var bottom core.Points
 							if blk, ok := blockAt(row.Index()); ok && blk.gapAfter {
-								bottom = 12
+								bottom = uiPt(12)
 							}
 							return core.Style{Padding: core.Edges{Bottom: bottom}}
 						},
@@ -480,8 +480,8 @@ func (s *settingsState) licenseDetailPage(cx *core.Scope) core.Node {
 									p := s.app.roles()
 									return core.Style{
 										FontFamily:     s.app.effectiveMonoFontFamily(),
-										FontSize:       12,
-										LineHeight:     18,
+										FontSize:       uiPt(12),
+										LineHeight:     uiPt(18),
 										Color:          p.Text,
 										SelectionColor: p.Selection,
 									}

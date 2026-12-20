@@ -332,7 +332,7 @@ func (a *App) inviteSidebarSection(cx *core.Scope) core.Node {
 				},
 				Else: func(cx *core.Scope) core.Node {
 					return core.View{
-						Style: core.Style{Gap: 2},
+						Style: core.Style{Gap: uiPt(2)},
 						Children: []core.Node{
 							a.sectionHeader(cx, func() string { return locales.SidebarInvites(cx) }, a.inviteCollapsed.Get, a.inviteCollapsed.Set),
 							core.Show{
@@ -364,9 +364,9 @@ func (a *App) inviteSummaryRow(cx *core.Scope, invites []state.Invite) core.Node
 			return core.Style{
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
-				Gap:          10,
-				Padding:      edgesXY(10, 7),
-				CornerRadius: 8,
+				Gap:          uiPt(10),
+				Padding:      edgesXY(uiPt(10), uiPt(7)),
+				CornerRadius: uiPt(8),
 				Hover:        &core.Style{Background: p.Hover},
 			}
 		},
@@ -382,7 +382,7 @@ func (a *App) inviteSummaryRow(cx *core.Scope, invites []state.Invite) core.Node
 					Direction:      core.Row,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyEnd,
-					Gap:            4,
+					Gap:            uiPt(4),
 				},
 				Children: []core.Node{
 					core.Text{
@@ -393,7 +393,7 @@ func (a *App) inviteSummaryRow(cx *core.Scope, invites []state.Invite) core.Node
 							return core.Style{
 								FlexShrink: core.Shrink(1),
 								MinWidth:   core.Pt(0),
-								FontSize:   13.5,
+								FontSize:   uiPt(13.5),
 								FontWeight: core.FontWeightMedium,
 								Color:      a.roles().TextSecondary,
 							}
@@ -402,7 +402,7 @@ func (a *App) inviteSummaryRow(cx *core.Scope, invites []state.Invite) core.Node
 					core.Icon{
 						SVG: lucide.ChevronRight(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 14, Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
+							return core.Style{FontSize: uiPt(14), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
 						},
 					},
 				},
@@ -425,9 +425,9 @@ func (a *App) inviteRow(cx *core.Scope, item func() state.Invite) core.Node {
 			return core.Style{
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
-				Gap:          11,
-				Padding:      edgesXY(10, 8),
-				CornerRadius: 9,
+				Gap:          uiPt(11),
+				Padding:      edgesXY(uiPt(10), uiPt(8)),
+				CornerRadius: uiPt(9),
 				Background:   bg,
 				Hover:        &core.Style{Background: p.Hover},
 			}
@@ -441,15 +441,15 @@ func (a *App) inviteRow(cx *core.Scope, item func() state.Invite) core.Node {
 						func() id.ContentURIString { return a.inviteAvatarMXC(item()) },
 						func() string { return item().Abbr },
 						func() int { return item().ColorIndex },
-						40, 999, 15,
+						uiPt(40), uiPt(999), uiPt(15),
 					),
 				},
 			},
 			core.View{
-				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 2},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: uiPt(2)},
 				Children: []core.Node{
 					core.View{
-						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6)},
 						Children: []core.Node{
 							a.policyRoomBadge(func() bool { return item().IsPolicy }),
 							core.Text{
@@ -460,7 +460,7 @@ func (a *App) inviteRow(cx *core.Scope, item func() state.Invite) core.Node {
 										FlexGrow:   1,
 										FlexShrink: core.Shrink(1),
 										MinWidth:   core.Pt(0),
-										FontSize:   14.5,
+										FontSize:   uiPt(14.5),
 										FontWeight: core.FontWeightBold,
 										Color:      a.roles().Text,
 									}
@@ -470,13 +470,13 @@ func (a *App) inviteRow(cx *core.Scope, item func() state.Invite) core.Node {
 								ContentFunc: func() string { return formatSidebarTimestamp(locales.For(cx), item().ReceivedAt) },
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
-									return core.Style{FlexShrink: core.NoShrink, FontSize: 11, Color: a.roles().TextSubtle}
+									return core.Style{FlexShrink: core.NoShrink, FontSize: uiPt(11), Color: a.roles().TextSubtle}
 								},
 							},
 						},
 					},
 					core.View{
-						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, MinHeight: core.Pt(18)},
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6), MinHeight: core.Pt(uiPt(18))},
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: func() string { return a.inviteSubtitle(cx, item()) },
@@ -486,7 +486,7 @@ func (a *App) inviteRow(cx *core.Scope, item func() state.Invite) core.Node {
 										FlexGrow:   1,
 										FlexShrink: core.Shrink(1),
 										MinWidth:   core.Pt(0),
-										FontSize:   12.5,
+										FontSize:   uiPt(12.5),
 										Color:      a.roles().TextSecondary,
 									}
 								},
@@ -495,9 +495,9 @@ func (a *App) inviteRow(cx *core.Scope, item func() state.Invite) core.Node {
 								TestID: "invite-open-pill",
 								StyleFunc: func() core.Style {
 									return core.Style{
-										Width:          core.Pt(19),
-										Height:         core.Pt(18),
-										CornerRadius:   999,
+										Width:          core.Pt(uiPt(19)),
+										Height:         core.Pt(uiPt(18)),
+										CornerRadius:   uiPt(999),
 										Background:     a.roles().Accent,
 										AlignItems:     core.AlignCenter,
 										JustifyContent: core.JustifyCenter,
@@ -509,7 +509,7 @@ func (a *App) inviteRow(cx *core.Scope, item func() state.Invite) core.Node {
 										SVG: lucide.ChevronRight(),
 										StyleFunc: func() core.Style {
 											return core.Style{
-												FontSize:   12,
+												FontSize:   uiPt(12),
 												Color:      a.roles().OnAccent,
 												FlexShrink: core.NoShrink,
 											}
@@ -599,8 +599,8 @@ func (a *App) inviteListDialog(cx *core.Scope) core.Node {
 				st := core.Style{
 					Direction:  core.Row,
 					AlignItems: core.AlignCenter,
-					Gap:        8,
-					Padding:    edgesXY(12, 8),
+					Gap:        uiPt(8),
+					Padding:    edgesXY(uiPt(12), uiPt(8)),
 					Background: p.Card,
 				}
 				if isPending(item().RoomID) {
@@ -623,10 +623,10 @@ func (a *App) inviteListDialog(cx *core.Scope) core.Node {
 							MinWidth:     core.Pt(0),
 							Direction:    core.Row,
 							AlignItems:   core.AlignCenter,
-							Gap:          10,
-							Margin:       core.Edges{Left: -6},
-							Padding:      edgesXY(6, 4),
-							CornerRadius: 8,
+							Gap:          uiPt(10),
+							Margin:       core.Edges{Left: uiPt(-6)},
+							Padding:      edgesXY(uiPt(6), uiPt(4)),
+							CornerRadius: uiPt(8),
 							Cursor:       core.CursorPointer,
 							Hover:        &core.Style{Background: a.roles().Hover},
 						}
@@ -640,12 +640,12 @@ func (a *App) inviteListDialog(cx *core.Scope) core.Node {
 									func() id.ContentURIString { return a.inviteAvatarMXC(item()) },
 									func() string { return item().Abbr },
 									func() int { return item().ColorIndex },
-									36, 999, 13,
+									uiPt(36), uiPt(999), uiPt(13),
 								),
 							},
 						},
 						core.View{
-							Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 2},
+							Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: uiPt(2)},
 							Children: []core.Node{
 								core.Text{
 									ContentFunc:   func() string { return inviteTitle(item().Name) },
@@ -655,7 +655,7 @@ func (a *App) inviteListDialog(cx *core.Scope) core.Node {
 										return core.Style{
 											FlexShrink: core.Shrink(1),
 											MinWidth:   core.Pt(0),
-											FontSize:   13.5,
+											FontSize:   uiPt(13.5),
 											FontWeight: core.FontWeightSemibold,
 											Color:      a.roles().Text,
 										}
@@ -665,7 +665,7 @@ func (a *App) inviteListDialog(cx *core.Scope) core.Node {
 									ContentFunc: func() string { return a.inviteSubtitle(rowCx, item()) },
 									MaxLines:    1,
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 12, Color: a.roles().TextMuted}
+										return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted}
 									},
 								},
 							},
@@ -677,19 +677,19 @@ func (a *App) inviteListDialog(cx *core.Scope) core.Node {
 					Then: func(*core.Scope) core.Node {
 						return core.View{
 							Style: core.Style{
-								Width:          core.Pt(32),
-								Height:         core.Pt(32),
+								Width:          core.Pt(uiPt(32)),
+								Height:         core.Pt(uiPt(32)),
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
 							},
 							Children: []core.Node{
-								nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.roles().TextMuted }},
+								nsui.Spinner{Size: uiPt(14), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().TextMuted }},
 							},
 						}
 					},
 					Else: func(actionsCx *core.Scope) core.Node {
 						return core.View{
-							Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2},
+							Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(2)},
 							Children: []core.Node{
 								a.adwIconButtonFunc(actionsCx, lucide.Check, func() string { return locales.InviteAccept(rowCx) }, nil, func() {
 									run(item().RoomID, a.acceptInviteFunc())
@@ -726,20 +726,20 @@ func (a *App) inviteListDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.InviteListTitle(cx) },
-		Width:     460,
+		Width:     uiPt(460),
 		Body: []core.Node{
 			core.Scroll{
-				Style: core.Style{MaxHeight: core.Pt(440)},
+				Style: core.Style{MaxHeight: core.Pt(uiPt(440))},
 				Children: []core.Node{
 					core.View{
-						Style: core.Style{Padding: core.All(12)},
+						Style: core.Style{Padding: core.All(uiPt(12))},
 						Children: []core.Node{
 							core.View{
 								StyleFunc: func() core.Style {
 									p := a.roles()
 									return core.Style{
 										Background:   p.Card,
-										CornerRadius: 12,
+										CornerRadius: uiPt(12),
 										BorderWidth:  1,
 										BorderColor:  p.Border,
 										Overflow:     core.Hidden,
@@ -826,11 +826,11 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 			core.View{
 				StyleFunc: func() core.Style {
 					return core.Style{
-						Height:      core.Pt(48),
+						Height:      core.Pt(uiPt(48)),
 						FlexShrink:  core.NoShrink,
 						Direction:   core.Row,
 						AlignItems:  core.AlignCenter,
-						Padding:     core.Edges{Left: 16, Right: 12},
+						Padding:     core.Edges{Left: uiPt(16), Right: uiPt(12)},
 						Borders:     core.Edges{Bottom: 1},
 						BorderColor: a.roles().Hairline,
 					}
@@ -850,25 +850,25 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 				Children: []core.Node{
 					core.View{
-						Style: core.Style{AlignItems: core.AlignCenter, Padding: core.All(36)},
+						Style: core.Style{AlignItems: core.AlignCenter, Padding: core.All(uiPt(36))},
 						Children: []core.Node{
 							core.View{
-								Style: core.Style{Width: core.Pct(100), MaxWidth: core.Pt(420), AlignItems: core.AlignCenter, Gap: 10},
+								Style: core.Style{Width: core.Pct(100), MaxWidth: core.Pt(uiPt(420)), AlignItems: core.AlignCenter, Gap: uiPt(10)},
 								Children: []core.Node{
 									a.adwAvatar(
 										cx,
 										func() id.ContentURIString { return a.inviteAvatarMXC(invite()) },
 										func() string { return invite().Abbr },
 										func() int { return invite().ColorIndex },
-										96, 999, 36,
+										uiPt(96), uiPt(999), uiPt(36),
 									),
 									core.View{
 										Style: core.Style{
 											Direction:      core.Row,
 											AlignItems:     core.AlignCenter,
 											JustifyContent: core.JustifyCenter,
-											Gap:            6,
-											Margin:         core.Edges{Top: 6},
+											Gap:            uiPt(6),
+											Margin:         core.Edges{Top: uiPt(6)},
 										},
 										Children: []core.Node{
 											core.Text{
@@ -880,7 +880,7 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 													return core.Style{
 														FlexShrink: core.Shrink(1),
 														MinWidth:   core.Pt(0),
-														FontSize:   20,
+														FontSize:   uiPt(20),
 														FontWeight: core.FontWeightBold,
 														Color:      a.roles().Text,
 														TextAlign:  core.TextAlignCenter,
@@ -893,7 +893,7 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 													return core.Icon{
 														SVG: lucide.Lock(),
 														StyleFunc: func() core.Style {
-															return core.Style{FontSize: 14, Color: a.roles().Success, FlexShrink: core.NoShrink}
+															return core.Style{FontSize: uiPt(14), Color: a.roles().Success, FlexShrink: core.NoShrink}
 														},
 													}
 												},
@@ -911,7 +911,7 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 												MaxLines:    1,
 												Selectable:  core.SelectableOn,
 												StyleFunc: func() core.Style {
-													return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: 12.5, Color: a.roles().TextMuted}
+													return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: uiPt(12.5), Color: a.roles().TextMuted}
 												},
 											}
 										},
@@ -924,7 +924,7 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 												MaxLines:    4,
 												Selectable:  core.SelectableOn,
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 13.5, Color: a.roles().TextSecondary, TextAlign: core.TextAlignCenter}
+													return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextSecondary, TextAlign: core.TextAlignCenter}
 												},
 											}
 										},
@@ -943,24 +943,24 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 												MaxLines:    4,
 												Selectable:  core.SelectableOn,
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 13.5, FontStyle: core.FontStyleItalic, Color: a.roles().TextMuted, TextAlign: core.TextAlignCenter}
+													return core.Style{FontSize: uiPt(13.5), FontStyle: core.FontStyleItalic, Color: a.roles().TextMuted, TextAlign: core.TextAlignCenter}
 												},
 											}
 										},
 									},
 									core.View{
-										Style: core.Style{MinHeight: core.Pt(18), Margin: core.Edges{Top: 4}},
+										Style: core.Style{MinHeight: core.Pt(uiPt(18)), Margin: core.Edges{Top: uiPt(4)}},
 										Children: []core.Node{
 											core.Text{
 												ContentFunc: errText.Get,
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 12.5, Color: a.roles().Danger, TextAlign: core.TextAlignCenter}
+													return core.Style{FontSize: uiPt(12.5), Color: a.roles().Danger, TextAlign: core.TextAlignCenter}
 												},
 											},
 										},
 									},
 									core.View{
-										Style: core.Style{AlignItems: core.AlignCenter, Gap: 8},
+										Style: core.Style{AlignItems: core.AlignCenter, Gap: uiPt(8)},
 										Children: []core.Node{
 											a.adwPillButtonBusy(cx, func() string { return locales.InviteAccept(cx) }, adwButtonSuggested, func() bool { return busy.Get() == inviteAccepting }, func() {
 												run(inviteAccepting, a.acceptInviteFunc())
@@ -994,12 +994,12 @@ func (a *App) invitePane(cx *core.Scope) core.Node {
 // display name because the name comes from the inviter and can impersonate.
 func (a *App) inviterLine(cx *core.Scope, invite func() state.Invite) core.Node {
 	return core.View{
-		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Margin: core.Edges{Top: 8}},
+		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6), Margin: core.Edges{Top: uiPt(8)}},
 		Children: []core.Node{
 			core.Text{
 				ContentFunc: func() string { return locales.InviteInvitedByLabel(cx) },
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 13, Color: a.roles().TextMuted}
+					return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
 				},
 			},
 			a.adwUserPill(cx, adwUserPillOptions{
@@ -1025,7 +1025,7 @@ func (a *App) inviterLine(cx *core.Scope, invite func() state.Invite) core.Node 
 						MaxLines:    1,
 						Selectable:  core.SelectableOn,
 						StyleFunc: func() core.Style {
-							return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: a.effectiveMonoFontFamily(), FontSize: 12, Color: a.roles().TextSubtle}
+							return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontFamily: a.effectiveMonoFontFamily(), FontSize: uiPt(12), Color: a.roles().TextSubtle}
 						},
 					}
 				},
@@ -1102,10 +1102,10 @@ func (a *App) blockInviterDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.InviteIgnoreTitle(cx) },
-		Width:     380,
+		Width:     uiPt(380),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.All(16), Gap: 10},
+				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
 				Children: []core.Node{
 					core.Text{
 						SpansFunc: func() []core.Span {
@@ -1117,16 +1117,16 @@ func (a *App) blockInviterDialog(cx *core.Scope) core.Node {
 							return userWithIDSpans(msgs, msgs.InviteIgnoreBody, uid, name, inviterPill)
 						},
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.roles().Text}
+							return core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: a.roles().Text}
 						},
 					},
 					core.View{
-						Style: core.Style{MinHeight: core.Pt(18)},
+						Style: core.Style{MinHeight: core.Pt(uiPt(18))},
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: errText.Get,
 								StyleFunc: func() core.Style {
-									return core.Style{Color: a.roles().Danger, FontSize: 12.5}
+									return core.Style{Color: a.roles().Danger, FontSize: uiPt(12.5)}
 								},
 							},
 						},

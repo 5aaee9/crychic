@@ -439,6 +439,7 @@ settingsFontNoMatches: 沒有匹配的字型
 settingsFontPreviewInterface: 天地玄黃，宇宙洪荒。The quick brown fox 0123456789
 settingsFontPreviewChat: 嗨！今天 14:30 的評審還方便嗎？
 settingsChat: 聊天
+settingsInterfaceScale: 介面縮放
 settingsChatTextScale: 文字縮放
 settingsChatImageScale: 圖片縮放
 settingsChatResetScale: 重置為 100%

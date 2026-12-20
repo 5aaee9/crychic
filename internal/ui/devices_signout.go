@@ -83,15 +83,15 @@ func (a *App) deviceSignOutDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.DeviceSignOutTitle(cx) },
-		Width:     400,
+		Width:     uiPt(400),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.All(16), Gap: 10},
+				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: prompt,
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13.5, Color: a.roles().Text}
+							return core.Style{FontSize: uiPt(13.5), Color: a.roles().Text}
 						},
 					},
 					a.uiaPromptView(cx, uia, nil, confirm),

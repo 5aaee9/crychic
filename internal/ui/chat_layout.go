@@ -88,7 +88,7 @@ func newChatLayout() *chatLayout {
 	return &chatLayout{
 		textScale:       1,
 		imageScale:      1,
-		messageGroupGap: core.Points(config.DefaultChatMessageGroupGap),
+		messageGroupGap: uiPt(core.Points(config.DefaultChatMessageGroupGap)),
 		heights:         make(map[string]core.Points),
 		rowCompact:      make(map[string]bool),
 		rowGroup:        make(map[string]string),
@@ -111,7 +111,7 @@ func (a layoutCacheKey) matches(b layoutCacheKey) bool {
 	if a.viewportW <= 0 || b.viewportW <= 0 {
 		return false
 	}
-	return math.Abs(float64(a.viewportW-b.viewportW)) <= float64(chatWidthResetDelta) &&
+	return math.Abs(float64(a.viewportW-b.viewportW)) <= float64(uiPt(chatWidthResetDelta)) &&
 		a.textScale == b.textScale &&
 		a.imageScale == b.imageScale &&
 		a.messageGroupGap == b.messageGroupGap &&
@@ -174,13 +174,15 @@ func (l *chatLayout) SetMessageGroupGap(gap core.Points) bool {
 }
 
 func messageContentWidth(viewport core.Points) core.Points {
-	return max(0, viewport-messageContentWidthInset)
+	return max(0, viewport-uiPt(messageContentWidthInset))
 }
 
-func reactionHeight(textScale float32) core.Points { return max(24, scalePt(18, textScale)+6) }
+func reactionHeight(textScale float32) core.Points {
+	return max(uiPt(24), scalePt(uiPt(18), textScale)+uiPt(6))
+}
 
 func previewRowHeight(textScale float32) core.Points {
-	return scalePt(linkPreviewCardHeight, textScale) + linkPreviewMarginTop + linkPreviewMarginBelow
+	return scalePt(uiPt(linkPreviewCardHeight), textScale) + uiPt(linkPreviewMarginTop) + uiPt(linkPreviewMarginBelow)
 }
 
 // estimateChatRowHeight estimates the layout height of a compiled row before
@@ -191,77 +193,77 @@ func (l *chatLayout) estimateChatRowHeight(r chatRow) core.Points {
 	pt := func(base core.Points) core.Points { return scalePt(base, l.textScale) }
 	switch r.Kind {
 	case chatRowStatusGroup:
-		return pt(36)
+		return pt(uiPt(36))
 	case chatRowIgnored:
-		return 14 + pt(20)
+		return uiPt(14) + pt(uiPt(20))
 	case chatRowUnreadDivider:
-		return pt(chatUnreadDividerHeight)
+		return pt(uiPt(chatUnreadDividerHeight))
 	case chatRowDayDivider:
-		return pt(chatDayDividerHeight)
+		return pt(uiPt(chatDayDividerHeight))
 	}
-	minH := l.messageGroupGap + messageRowPadBottom + max(core.Points(34), pt(34))
-	baseH := l.messageGroupGap + messageRowPadBottom + pt(22)
+	minH := l.messageGroupGap + uiPt(messageRowPadBottom) + max(uiPt(core.Points(34)), pt(uiPt(34)))
+	baseH := l.messageGroupGap + uiPt(messageRowPadBottom) + pt(uiPt(22))
 	m := r.Msg
 	switch {
 	case r.Compact:
-		minH = pt(chatMinCompactHeight)
-		baseH = 4
+		minH = pt(uiPt(chatMinCompactHeight))
+		baseH = uiPt(4)
 	case emoteReplacesHeader(m):
-		baseH = l.messageGroupGap + messageRowPadBottom
+		baseH = l.messageGroupGap + uiPt(messageRowPadBottom)
 	}
 	if m == nil {
 		return minH
 	}
 	if r.Kind == chatRowStatus {
-		charsPerLine := max(1, int(max(core.Points(180), width-64)/pt(7.0)))
+		charsPerLine := max(1, int(max(uiPt(core.Points(180)), width-uiPt(64))/pt(uiPt(7.0))))
 		estRunes := utf8.RuneCountInString(m.Body)
 		if estRunes == 0 {
 			estRunes = 32 + utf8.RuneCountInString(m.SenderName) + utf8.RuneCountInString(m.StatusTargetName) +
 				utf8.RuneCountInString(m.StatusValue) + utf8.RuneCountInString(m.StatusPrevValue) + utf8.RuneCountInString(m.StatusReason)
 		}
 		lines := max(1, (estRunes+charsPerLine-1)/charsPerLine)
-		return 14 + core.Points(lines)*pt(20)
+		return uiPt(14) + core.Points(lines)*pt(uiPt(20))
 	}
 	h := baseH
 	if m.ReplyTo != nil {
-		h += pt(26)
+		h += pt(uiPt(26))
 	}
 	if m.Forward != nil {
-		h += pt(forwardRowHeight)
+		h += pt(uiPt(forwardRowHeight))
 	}
 	if len(m.Gallery) > 0 {
 		h += galleryHeight(m.Gallery, galleryLayoutMetrics(l.imageScale, l.textScale, avail))
 	} else if isImageMessage(m) || m.IsVideo() {
 		_, imgH := inlineImageBoxSizeScaled(m.MediaWidth, m.MediaHeight, m.IsSticker, l.imageScale, avail)
-		h += imgH + 8
+		h += imgH + uiPt(8)
 	} else if isAttachmentMessage(m) {
-		h += max(64, pt(64))
+		h += max(uiPt(64), pt(uiPt(64)))
 	} else if isPollMessage(m) {
 		h += pollCardHeight(m.Poll, width, l.textScale)
 	} else if isLocationMessage(m) {
-		h += max(64, pt(64))
+		h += max(uiPt(64), pt(uiPt(64)))
 		if m.Location.ThumbMXC != "" {
 			_, thumbH := inlineImageBoxSizeScaled(m.Location.ThumbWidth, m.Location.ThumbHeight, false, l.imageScale, avail)
-			h += thumbH + 6
+			h += thumbH + uiPt(6)
 		}
 	}
 	if n := m.ServerNotice; n != nil && !m.IsRedacted {
 		hasLimit, hasContact := n.Type == state.ServerNoticeUsageLimitReached, isSafeExternalURL(n.AdminContact)
 		if hasLimit || hasContact {
-			h += 10
+			h += uiPt(10)
 		}
 		if hasLimit {
-			h += pt(34)
+			h += pt(uiPt(34))
 		}
 		if hasContact {
-			h += pt(34)
+			h += pt(uiPt(34))
 		}
 	}
 	if showMessageBodyText(m) {
 		h += cautionsHeight(m, l.textScale)
 	}
 	if showMessageBodyText(m) && (m.Body != "" || m.DecryptionError != "" || m.UnsupportedType != "" || m.Unrenderable) {
-		charsPerLine := max(1, int(max(core.Points(180), width-96)/pt(7.5)))
+		charsPerLine := max(1, int(max(uiPt(core.Points(180)), width-uiPt(96))/pt(uiPt(7.5))))
 		// Count each paragraph's wrapped lines in place: this runs for every
 		// unmeasured row on every timeline update, so it must not allocate.
 		lines := 0
@@ -278,19 +280,19 @@ func (l *chatLayout) estimateChatRowHeight(r chatRow) core.Points {
 			}
 			body = rest
 		}
-		h += core.Points(max(1, lines)) * pt(21)
+		h += core.Points(max(1, lines)) * pt(uiPt(21))
 	}
 	if canRerequestKey(m) {
-		h += 28
+		h += uiPt(28)
 	}
 	if linkPreviewOf(m) != nil {
 		h += previewRowHeight(l.textScale)
 	}
 	if len(m.Reactions) > 0 {
-		h += reactionHeight(l.textScale) + 6
+		h += reactionHeight(l.textScale) + uiPt(6)
 	}
 	if r.Thread != nil {
-		h += pt(threadSummaryRowHeight)
+		h += pt(uiPt(threadSummaryRowHeight))
 	}
 	return max(h, minH)
 }
@@ -323,9 +325,9 @@ func isWideEstimateRune(r rune) bool {
 
 func (l *chatLayout) padBottom() core.Points {
 	if l.model != nil && l.model.Source.HasEndFooter {
-		return chatPadTop
+		return uiPt(chatPadTop)
 	}
-	return chatPadBottom
+	return uiPt(chatPadBottom)
 }
 
 // SetModel installs a newly compiled timeline model and rebuilds the O(N)
@@ -343,7 +345,7 @@ func (l *chatLayout) SetModel(m *chatTimelineModel, invalidateWindow bool) {
 // chatWidthResetDelta, only unmounted rows lose their measured heights so
 // mounted rows whose frames did not change never fall back to estimates.
 func (l *chatLayout) SetViewport(w, h core.Points) (widthChanged, sizeChanged bool) {
-	widthChanged = l.viewportW > 0 && math.Abs(float64(w-l.viewportW)) > float64(chatWidthResetDelta)
+	widthChanged = l.viewportW > 0 && math.Abs(float64(w-l.viewportW)) > float64(uiPt(chatWidthResetDelta))
 	sizeChanged = widthChanged || math.Abs(float64(h-l.viewportH)) >= float64(chatHeightEpsilon)
 	l.viewportW, l.viewportH = w, h
 	if widthChanged {
@@ -417,7 +419,7 @@ func (l *chatLayout) rebuildTree() {
 			l.bit[parent] += l.bit[i]
 		}
 	}
-	l.totalH = chatPadTop + core.Points(total) + l.padBottom()
+	l.totalH = uiPt(chatPadTop) + core.Points(total) + l.padBottom()
 }
 
 // reservesPeekedPreview reports whether row will show a cached homeserver
@@ -450,7 +452,7 @@ func (l *chatLayout) MeasureRow(key string, h core.Points) (idx int, prevH core.
 	for k := idx + 1; k <= n; k += k & -k {
 		l.bit[k] += delta
 	}
-	l.totalH = chatPadTop + core.Points(l.prefixSum(n)) + l.padBottom()
+	l.totalH = uiPt(chatPadTop) + core.Points(l.prefixSum(n)) + l.padBottom()
 	return idx, prevH, true
 }
 
@@ -465,12 +467,12 @@ func (l *chatLayout) prefixSum(count int) float64 {
 // OffsetAt returns row i's Y origin in scroll content coordinates in O(log N).
 func (l *chatLayout) OffsetAt(i int) core.Points {
 	if i <= 0 || len(l.rowH) == 0 {
-		return chatPadTop
+		return uiPt(chatPadTop)
 	}
 	if i > len(l.rowH) {
 		i = len(l.rowH)
 	}
-	return chatPadTop + core.Points(l.prefixSum(i))
+	return uiPt(chatPadTop) + core.Points(l.prefixSum(i))
 }
 
 // RowHeight returns row i's current (measured or estimated) height in O(1).
@@ -502,7 +504,7 @@ func (l *chatLayout) IndexAtY(y core.Points) int {
 	if n == 0 {
 		return -1
 	}
-	if y <= chatPadTop {
+	if y <= uiPt(chatPadTop) {
 		return 0
 	}
 	pos := 0
@@ -512,7 +514,7 @@ func (l *chatLayout) IndexAtY(y core.Points) int {
 	}
 	var acc float64
 	for ; step > 0; step >>= 1 {
-		if next := pos + step; next <= n && chatPadTop+core.Points(acc+l.bit[next]) <= y {
+		if next := pos + step; next <= n && uiPt(chatPadTop)+core.Points(acc+l.bit[next]) <= y {
 			acc += l.bit[next]
 			pos = next
 		}
@@ -617,7 +619,7 @@ func (l *chatLayout) windowRange(scrollY core.Points) (first, last int, topSpace
 	}
 	vpH := l.viewportH
 	if vpH <= 0 {
-		vpH = 600
+		vpH = uiPt(600)
 	}
 	first, last = l.winFirst, l.winLast
 	refill := vpH * chatRefillScreens
@@ -636,7 +638,7 @@ func (l *chatLayout) windowRange(scrollY core.Points) (first, last int, topSpace
 		l.winFirst, l.winLast = first, last
 	}
 
-	topSpacer = max(core.Points(0), l.OffsetAt(first)-chatPadTop)
+	topSpacer = max(core.Points(0), l.OffsetAt(first)-uiPt(chatPadTop))
 	bottomSpacer = max(core.Points(0), l.totalH-(l.OffsetAt(last)+l.rowH[last]))
 	return first, last, topSpacer, bottomSpacer
 }

@@ -747,21 +747,21 @@ func (a *App) composerUploadsTray(cx *core.Scope, cs *composerState) core.Node {
 			return core.View{
 				Style: core.Style{
 					FlexShrink: core.NoShrink,
-					Padding:    core.Edges{Left: 10, Top: 8, Right: 10},
-					Gap:        8,
+					Padding:    core.Edges{Left: uiPt(10), Top: uiPt(8), Right: uiPt(10)},
+					Gap:        uiPt(8),
 				},
 				Children: []core.Node{
 					core.Scroll{
 						Style: core.Style{
 							FlexShrink: core.NoShrink,
-							MaxHeight:  core.Pt(148),
+							MaxHeight:  core.Pt(uiPt(148)),
 						},
 						Children: []core.Node{
 							core.View{
 								Style: core.Style{
 									Direction: core.Row,
 									Wrap:      core.Wrap,
-									Gap:       8,
+									Gap:       uiPt(8),
 								},
 								Children: []core.Node{
 									core.Each(idsMemo.Get, func(uid int) int { return uid }, func(cx *core.Scope, item func() int, _ func() int) core.Node {
@@ -819,11 +819,11 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 			return core.Style{
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
-				Gap:          8,
-				MinWidth:     core.Pt(172),
-				MaxWidth:     core.Pt(250),
-				Padding:      core.Edges{Left: 6, Top: 5, Right: 6, Bottom: 5},
-				CornerRadius: 9,
+				Gap:          uiPt(8),
+				MinWidth:     core.Pt(uiPt(172)),
+				MaxWidth:     core.Pt(uiPt(250)),
+				Padding:      core.Edges{Left: uiPt(6), Top: uiPt(5), Right: uiPt(6), Bottom: uiPt(5)},
+				CornerRadius: uiPt(9),
 				Background:   p.Sidebar,
 				BorderWidth:  1,
 				BorderColor:  bc,
@@ -854,7 +854,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 					st := core.Style{
 						Direction:  core.Row,
 						AlignItems: core.AlignCenter,
-						Gap:        8,
+						Gap:        uiPt(8),
 						FlexGrow:   1,
 						FlexShrink: core.Shrink(1),
 						MinWidth:   core.Pt(0),
@@ -869,10 +869,10 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 					core.View{
 						StyleFunc: func() core.Style {
 							return core.Style{
-								Width:          core.Pt(36),
-								Height:         core.Pt(36),
+								Width:          core.Pt(uiPt(36)),
+								Height:         core.Pt(uiPt(36)),
 								FlexShrink:     core.NoShrink,
-								CornerRadius:   7,
+								CornerRadius:   uiPt(7),
 								Overflow:       core.Hidden,
 								Background:     a.roles().Hover,
 								AlignItems:     core.AlignCenter,
@@ -928,8 +928,8 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 													u := snap()
 													return u.Total <= 0 || u.Sent <= 0
 												},
-												Size:      20,
-												LineWidth: 2.3,
+												Size:      uiPt(20),
+												LineWidth: uiPt(2.3),
 												Tint: func() core.Color {
 													if snap().Thumb != nil {
 														return core.RGB(0xffffff)
@@ -968,7 +968,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 													if snap().Status == uploadFailed {
 														c = p.Danger
 													}
-													return core.Style{FontSize: 16, Color: c}
+													return core.Style{FontSize: uiPt(16), Color: c}
 												},
 											}
 										},
@@ -991,7 +991,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
 									return core.Style{
-										FontSize:   12.5,
+										FontSize:   uiPt(12.5),
 										FontWeight: core.FontWeightSemibold,
 										Color:      a.roles().Text,
 									}
@@ -1030,7 +1030,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 										c = p.Danger
 									}
 									return core.Style{
-										FontSize: 11,
+										FontSize: uiPt(11),
 										Color:    c,
 									}
 								},
@@ -1053,10 +1053,10 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 						OnPress:   func(core.PressEvent) { a.startUpload(cx, idAt()) },
 						StyleFunc: func() core.Style {
 							return core.Style{
-								Width:          core.Pt(24),
-								Height:         core.Pt(24),
+								Width:          core.Pt(uiPt(24)),
+								Height:         core.Pt(uiPt(24)),
 								FlexShrink:     core.NoShrink,
-								CornerRadius:   6,
+								CornerRadius:   uiPt(6),
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
 								Hover:          &core.Style{Background: a.roles().Hover},
@@ -1066,7 +1066,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 							core.Icon{
 								SVG: lucide.RotateCw(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13, Color: a.roles().Accent}
+									return core.Style{FontSize: uiPt(13), Color: a.roles().Accent}
 								},
 							},
 						},
@@ -1080,10 +1080,10 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 				OnPress:   func(core.PressEvent) { a.removeUpload(cx, idAt()) },
 				StyleFunc: func() core.Style {
 					return core.Style{
-						Width:          core.Pt(24),
-						Height:         core.Pt(24),
+						Width:          core.Pt(uiPt(24)),
+						Height:         core.Pt(uiPt(24)),
 						FlexShrink:     core.NoShrink,
-						CornerRadius:   6,
+						CornerRadius:   uiPt(6),
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
 						Hover:          &core.Style{Background: a.roles().Hover},
@@ -1093,7 +1093,7 @@ func (a *App) uploadChip(cx *core.Scope, idAt func() int) core.Node {
 					core.Icon{
 						SVG: lucide.X(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.roles().TextMuted}
+							return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
 						},
 					},
 				},

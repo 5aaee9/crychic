@@ -489,8 +489,8 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 			}
 		},
 		LabelFunc: func() string { return locales.UserDetails(cx) },
-		Width:     420,
-		Height:    520,
+		Width:     uiPt(420),
+		Height:    uiPt(520),
 		Immersive: true,
 		Overlay: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
@@ -499,7 +499,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 					return nil
 				}
 				return a.adwProfileBar(cx, ps.card(profileCard{Banner: userBanner.Get, Seed: string(d.UserID)}),
-					a.adwAvatar(cx, func() id.ContentURIString { return d.AvatarMXC }, func() string { return d.Abbr }, func() int { return d.ColorIndex }, 28, 999, 11),
+					a.adwAvatar(cx, func() id.ContentURIString { return d.AvatarMXC }, func() string { return d.Abbr }, func() int { return d.ColorIndex }, uiPt(28), uiPt(999), uiPt(11)),
 					func() string { return d.DisplayName },
 					func() { scrollRef.ScrollTo(core.Point{Y: 0}, true) })
 			}),
@@ -509,18 +509,18 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 				Ref:      &scrollRef,
 				Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 				OnScroll: ps.onScroll,
-				Bar:      appScrollbarTheme(cx, profileBarHeight),
+				Bar:      appScrollbarTheme(cx, uiPt(profileBarHeight)),
 				Children: []core.Node{
 					core.Dynamic(func(cx *core.Scope) core.Node {
 						d := getUser()
 						if d == nil {
 							return core.View{
-								Style: core.Style{Padding: core.All(24), AlignItems: core.AlignCenter},
+								Style: core.Style{Padding: core.All(uiPt(24)), AlignItems: core.AlignCenter},
 								Children: []core.Node{
 									core.Text{
 										ContentFunc: func() string { return locales.DetailsUserUnavailable(cx) },
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13.5, Color: a.roles().TextMuted}
+											return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextMuted}
 										},
 									},
 								},
@@ -546,7 +546,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 										TestID:      "user-details-profile-unavailable",
 										ContentFunc: func() string { return locales.DetailsProfileUnavailable(cx) },
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 12.5, Color: a.roles().TextMuted}
+											return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted}
 										},
 									}
 								},
@@ -618,7 +618,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 											MaxLines: 1,
 											StyleFunc: func() core.Style {
 												return core.Style{
-													FontSize:   14,
+													FontSize:   uiPt(14),
 													FontWeight: core.FontWeightSemibold,
 													Color:      a.roles().Text,
 													FlexShrink: core.NoShrink,
@@ -655,11 +655,11 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 								func() id.ContentURIString { return d.AvatarMXC },
 								func() string { return d.Abbr },
 								func() int { return d.ColorIndex },
-								profileAvatarSize, 999, 28,
+								uiPt(profileAvatarSize), uiPt(999), uiPt(28),
 							),
-							AvatarRadius: profileAvatarSize / 2,
+							AvatarRadius: uiPt(profileAvatarSize / 2),
 							Meta:         heroMeta,
-							Inset:        16,
+							Inset:        uiPt(16),
 							Trailing:     userActions,
 							OnBanner: func(has bool) {
 								if has {
@@ -696,9 +696,9 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 											func() id.ContentURIString { return dmUserMXC },
 											func() string { return dmUserAbbr },
 											func() int { return dmUserColor },
-											entityPillAvatarSize,
-											entityPillCapsuleRadius,
-											8,
+											uiPt(entityPillAvatarSize),
+											uiPt(entityPillCapsuleRadius),
+											uiPt(8),
 										),
 									}),
 								},
@@ -717,9 +717,9 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 										Direction:      core.Row,
 										AlignItems:     core.AlignCenter,
 										JustifyContent: core.JustifySpaceBetween,
-										MinHeight:      core.Pt(48),
-										Padding:        edgesXY(14, 10),
-										Gap:            10,
+										MinHeight:      core.Pt(uiPt(48)),
+										Padding:        edgesXY(uiPt(14), uiPt(10)),
+										Gap:            uiPt(10),
 										Cursor:         core.CursorPointer,
 										Hover:          &core.Style{Background: p.Hover},
 										Active:         &core.Style{Background: p.Active},
@@ -734,7 +734,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 												Content: s,
 												StyleFunc: func() core.Style {
 													return core.Style{
-														FontSize:   14,
+														FontSize:   uiPt(14),
 														FontWeight: core.FontWeightMedium,
 														Color:      a.roles().Text,
 													}
@@ -759,8 +759,8 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 												FlexGrow:   1,
 												FlexShrink: core.Shrink(1),
 												MinWidth:   core.Pt(0),
-												ColumnGap:  6,
-												RowGap:     4,
+												ColumnGap:  uiPt(6),
+												RowGap:     uiPt(4),
 											},
 											Children: inline,
 										}
@@ -768,7 +768,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									adwRowTrailingIcon(core.Icon{
 										SVG: lucide.ChevronRight(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 15, Color: a.roles().TextSecondary}
+											return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
 										},
 									}),
 								},
@@ -800,7 +800,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 													FlexShrink: core.Shrink(1),
 													FlexBasis:  core.Pt(0),
 													MinWidth:   core.Pt(0),
-													FontSize:   13,
+													FontSize:   uiPt(13),
 													Color:      a.roles().TextMuted,
 												}
 											},
@@ -814,9 +814,9 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 											Direction:      core.Row,
 											AlignItems:     core.AlignCenter,
 											JustifyContent: core.JustifySpaceBetween,
-											MinHeight:      core.Pt(52),
-											Padding:        edgesXY(14, 10),
-											Gap:            12,
+											MinHeight:      core.Pt(uiPt(52)),
+											Padding:        edgesXY(uiPt(14), uiPt(10)),
+											Gap:            uiPt(12),
 										},
 										Children: children,
 									}
@@ -830,8 +830,8 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 										statusRow(
 											func() string { return locales.DetailsMutualRoomsLoading(cx) },
 											adwRowTrailingIcon(nsui.Spinner{
-												Size:      15,
-												LineWidth: 2,
+												Size:      uiPt(15),
+												LineWidth: uiPt(2),
 												Tint:      func() core.Color { return a.roles().Accent },
 											}),
 										),
@@ -884,9 +884,9 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 												Direction:      core.Row,
 												AlignItems:     core.AlignCenter,
 												JustifyContent: core.JustifySpaceBetween,
-												MinHeight:      core.Pt(52),
-												Padding:        edgesXY(14, 10),
-												Gap:            12,
+												MinHeight:      core.Pt(uiPt(52)),
+												Padding:        edgesXY(uiPt(14), uiPt(10)),
+												Gap:            uiPt(12),
 												Cursor:         core.CursorPointer,
 												Hover:          &core.Style{Background: a.roles().Hover},
 											}
@@ -900,7 +900,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 														func() id.ContentURIString { return roomMXC },
 														func() string { return roomAbbr },
 														func() int { return roomColor },
-														32, 999, 12,
+														uiPt(32), uiPt(999), uiPt(12),
 													),
 												},
 											},
@@ -913,7 +913,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 														FlexShrink: core.Shrink(1),
 														FlexBasis:  core.Pt(0),
 														MinWidth:   core.Pt(0),
-														FontSize:   14,
+														FontSize:   uiPt(14),
 														FontWeight: core.FontWeightMedium,
 														Color:      a.roles().Text,
 													}
@@ -922,7 +922,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 											adwRowTrailingIcon(core.Icon{
 												SVG: lucide.ChevronRight(),
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 15, Color: a.roles().TextMuted}
+													return core.Style{FontSize: uiPt(15), Color: a.roles().TextMuted}
 												},
 											}),
 										},
@@ -952,8 +952,8 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 												Direction:      core.Row,
 												AlignItems:     core.AlignCenter,
 												JustifyContent: core.JustifySpaceBetween,
-												Height:         core.Pt(40),
-												Padding:        edgesXY(14, 0),
+												Height:         core.Pt(uiPt(40)),
+												Padding:        edgesXY(uiPt(14), 0),
 												Cursor:         core.CursorPointer,
 												Hover:          &core.Style{Background: a.roles().Hover},
 											}
@@ -962,13 +962,13 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 											core.Text{
 												ContentFunc: toggleTitle,
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 12.5, FontWeight: core.FontWeightMedium, Color: a.roles().TextMuted}
+													return core.Style{FontSize: uiPt(12.5), FontWeight: core.FontWeightMedium, Color: a.roles().TextMuted}
 												},
 											},
 											adwRowTrailingIcon(core.Icon{
 												SVG: chevron,
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 15, Color: a.roles().TextMuted}
+													return core.Style{FontSize: uiPt(15), Color: a.roles().TextMuted}
 												},
 											}),
 										},
@@ -1078,12 +1078,12 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 										return locales.DetailsMuteDesc(cx)
 									},
 									core.View{
-										Style: core.Style{Width: core.Pt(24), Height: core.Pt(24), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+										Style: core.Style{Width: core.Pt(uiPt(24)), Height: core.Pt(uiPt(24)), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 										Children: []core.Node{
 											core.Show{
 												When: muteBusy.Get,
 												Then: func(cx *core.Scope) core.Node {
-													return nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }}
+													return nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().Accent }}
 												},
 												Else: func(cx *core.Scope) core.Node {
 													svg := lucide.MessageSquareOff()
@@ -1093,7 +1093,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 													return core.Icon{
 														SVG: svg,
 														StyleFunc: func() core.Style {
-															return core.Style{FontSize: 16, Color: a.roles().TextMuted}
+															return core.Style{FontSize: uiPt(16), Color: a.roles().TextMuted}
 														},
 													}
 												},
@@ -1117,7 +1117,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									adwRowTrailingIcon(core.Icon{
 										SVG: lucide.UserMinus(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 16, Color: a.roles().Danger}
+											return core.Style{FontSize: uiPt(16), Color: a.roles().Danger}
 										},
 									}),
 									func() { a.openModerationConfirm(d.RoomID, d.UserID, d.DisplayName, "kick") },
@@ -1131,7 +1131,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									adwRowTrailingIcon(core.Icon{
 										SVG: lucide.Ban(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 16, Color: a.roles().Danger}
+											return core.Style{FontSize: uiPt(16), Color: a.roles().Danger}
 										},
 									}),
 									func() { a.openModerationConfirm(d.RoomID, d.UserID, d.DisplayName, "ban") },
@@ -1188,7 +1188,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 											} else if enc.UserTrusted {
 												c = p.Success
 											}
-											return core.Style{FontSize: 16, Color: c}
+											return core.Style{FontSize: uiPt(16), Color: c}
 										},
 									}),
 									nil,
@@ -1257,7 +1257,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 										adwRowTrailingIcon(core.Icon{
 											SVG: chevronSVG,
 											StyleFunc: func() core.Style {
-												return core.Style{FontSize: 16, Color: a.roles().TextMuted}
+												return core.Style{FontSize: uiPt(16), Color: a.roles().TextMuted}
 											},
 										}),
 										func() {
@@ -1286,7 +1286,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 														if dev.Verified {
 															c = p.Success
 														}
-														return core.Style{FontSize: 15, Color: c}
+														return core.Style{FontSize: uiPt(15), Color: c}
 													},
 												}),
 												nil,
@@ -1320,7 +1320,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									adwRowTrailingIcon(core.Icon{
 										SVG: lucide.Flag(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 16, Color: a.roles().TextMuted}
+											return core.Style{FontSize: uiPt(16), Color: a.roles().TextMuted}
 										},
 									}),
 									func() { a.openReportUser(userID) },
@@ -1337,7 +1337,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 							Children: []core.Node{
 								card,
 								core.View{
-									Style:    core.Style{Padding: core.Edges{Left: 16, Top: 16, Right: 16, Bottom: 16}, Gap: 16},
+									Style:    core.Style{Padding: core.Edges{Left: uiPt(16), Top: uiPt(16), Right: uiPt(16), Bottom: uiPt(16)}, Gap: uiPt(16)},
 									Children: groups,
 								},
 							},

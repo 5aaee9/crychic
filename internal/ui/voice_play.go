@@ -542,7 +542,7 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 		StyleFunc: func() core.Style {
 			return core.Style{
 				Width:  core.Pct(100),
-				Height: core.Pt(voiceWaveHeight),
+				Height: core.Pt(uiPt(voiceWaveHeight)),
 				Cursor: core.CursorPointer,
 			}
 		},
@@ -592,13 +592,13 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 			return core.Style{
 				AlignSelf:    core.AlignStart,
 				Width:        core.Pct(100),
-				MaxWidth:     core.Pt(360),
-				Margin:       core.Edges{Top: 4, Bottom: 2},
+				MaxWidth:     core.Pt(uiPt(360)),
+				Margin:       core.Edges{Top: uiPt(4), Bottom: uiPt(2)},
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
-				Gap:          10,
-				Padding:      edgesXY(11, 9),
-				CornerRadius: 10,
+				Gap:          uiPt(10),
+				Padding:      edgesXY(uiPt(11), uiPt(9)),
+				CornerRadius: uiPt(10),
 				Background:   pr.Fill,
 			}
 		},
@@ -615,10 +615,10 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 				StyleFunc: func() core.Style {
 					pr := a.roles()
 					return core.Style{
-						Width:          core.Pt(36),
-						Height:         core.Pt(36),
+						Width:          core.Pt(uiPt(36)),
+						Height:         core.Pt(uiPt(36)),
 						FlexShrink:     core.NoShrink,
-						CornerRadius:   999,
+						CornerRadius:   uiPt(999),
 						Background:     pr.Hover,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
@@ -630,7 +630,7 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 					core.Show{
 						When: func() bool { s, ok := current(); return ok && s.loading },
 						Then: func(*core.Scope) core.Node {
-							return nsui.Spinner{Size: 16, LineWidth: 2, Tint: func() core.Color { return a.roles().TextSecondary }}
+							return nsui.Spinner{Size: uiPt(16), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().TextSecondary }}
 						},
 						Else: func(*core.Scope) core.Node {
 							return core.Icon{
@@ -641,10 +641,10 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 									return lucide.Play()
 								},
 								StyleFunc: func() core.Style {
-									st := core.Style{FontSize: 16, Color: a.roles().Text}
+									st := core.Style{FontSize: uiPt(16), Color: a.roles().Text}
 									if s, ok := current(); !ok || !s.playing {
 										// Optical centering for the right-pointing play triangle.
-										st.Margin = core.Edges{Left: 2}
+										st.Margin = core.Edges{Left: uiPt(2)}
 									}
 									return st
 								},
@@ -658,7 +658,7 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 					FlexGrow:  1,
 					MinWidth:  core.Pt(0),
 					Direction: core.Column,
-					Gap:       4,
+					Gap:       uiPt(4),
 				},
 				Children: []core.Node{
 					scrubber,
@@ -668,7 +668,7 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 								Direction:      core.Row,
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifySpaceBetween,
-								Height:         core.Pt(a.chatTextPt(15)),
+								Height:         core.Pt(a.chatTextPt(uiPt(15))),
 							}
 						},
 						Children: []core.Node{
@@ -699,7 +699,7 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 									}
 									return core.Style{
 										FlexShrink:  core.NoShrink,
-										FontSize:    a.chatTextPt(11.5),
+										FontSize:    a.chatTextPt(uiPt(11.5)),
 										FontVariant: core.FontTabularNums,
 										Color:       c,
 									}
@@ -716,7 +716,7 @@ func (a *App) voiceMessageCard(cx *core.Scope, msgAt func() *state.Message) core
 								StyleFunc: func() core.Style {
 									return core.Style{
 										FlexShrink:  core.NoShrink,
-										FontSize:    a.chatTextPt(11.5),
+										FontSize:    a.chatTextPt(uiPt(11.5)),
 										FontVariant: core.FontTabularNums,
 										Color:       a.roles().TextMuted,
 									}

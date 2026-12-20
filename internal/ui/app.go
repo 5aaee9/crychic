@@ -94,6 +94,7 @@ type App struct {
 	language                         *core.Signal[string]
 	sendKey                          *core.Signal[config.SendKeyMode]
 	nameDisambiguation               *core.Signal[bool]
+	interfaceScale                   *core.Signal[int]
 	chatTextScale                    *core.Signal[int]
 	chatImageScale                   *core.Signal[int]
 	chatMessageGroupGap              *core.Signal[int]
@@ -1010,6 +1011,8 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.language = core.NewSignal(cx, prefs.Language)
 	a.sendKey = core.NewSignal(cx, prefs.SendKey)
 	a.nameDisambiguation = core.NewSignal(cx, !prefs.NoNameDisambiguation)
+	a.interfaceScale = core.NewSignal(cx, prefs.InterfaceScale)
+	setUIScale(prefs.InterfaceScale)
 	a.chatTextScale = core.NewSignal(cx, prefs.ChatTextScale)
 	a.chatImageScale = core.NewSignal(cx, prefs.ChatImageScale)
 	a.chatMessageGroupGap = core.NewSignal(cx, prefs.ChatMessageGroupGap)
@@ -1017,7 +1020,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	a.chatFontFamily = core.NewSignal(cx, prefs.ChatFontFamily)
 	a.monoFontFamily = core.NewSignal(cx, prefs.MonoFontFamily)
 	a.chatView.OnScaleChanged(float32(prefs.ChatTextScale)/100, float32(prefs.ChatImageScale)/100)
-	a.chatView.OnMessageGroupGapChanged(core.Points(prefs.ChatMessageGroupGap))
+	a.chatView.OnMessageGroupGapChanged(uiPt(core.Points(prefs.ChatMessageGroupGap)))
 	a.proxyPrefs = core.NewSignalFunc(cx, prefs.Proxy.Clone(), config.ProxyPrefs.Equal)
 	a.proxyRouteRev = core.NewSignal(cx, uint64(0))
 	a.initAccountPrefs(cx)
@@ -1202,71 +1205,81 @@ func (a *App) Root(cx *core.Scope) core.Node {
 						Background: p.View,
 						Color:      p.Text,
 						FontFamily: a.effectiveUIFontFamily(),
-						FontSize:   14,
+						FontSize:   core.Points(a.interfaceScalePct()) / 100 * 14,
 					}
 				},
 				Children: []core.Node{
-					core.Show{
-						When: func() bool { return a.startupState.Get() == startupDowngrade },
-						Then: func(cx *core.Scope) core.Node {
-							return renderDowngradeView(cx, a.roles, a.startupDowngrade, cx.Quit, nil)
-						},
-						Else: func(cx *core.Scope) core.Node {
-							return core.Group{
-								core.Show{
-									When: func() bool {
-										_ = a.rev.Get()
-										if a.startupState.Get() != "ready" || a.addingAccount.Get() {
-											return false
-										}
-										var loggedIn, verified bool
-										if a.store != nil {
-											a.store.WithRLock(func(st *state.Store) {
-												loggedIn = st.Account.LoggedIn
-												verified = st.Account.Verified
-											})
-										}
-										return loggedIn && verified
-									},
-									Then: func(cx *core.Scope) core.Node {
-										return core.Dynamic(func(cx *core.Scope) core.Node {
-											_ = a.activeAccountID.Get()
-											return a.workspaceView(cx)
-										})
-									},
-									Else: func(cx *core.Scope) core.Node {
-										return core.Show{
-											When: func() bool { return a.startupState.Get() == "ready" },
-											Then: func(cx *core.Scope) core.Node { return a.loginView(cx) },
-											Else: func(cx *core.Scope) core.Node {
-												return core.Show{
-													When: func() bool { return a.startupState.Get() != startupPending },
-													Then: a.startupView,
-												}
-											},
-										}
-									},
-								},
-								core.Dynamic(func(cx *core.Scope) core.Node {
-									_ = a.modalRev.Get()
-									return core.Untracked(cx, func() core.Node { return a.accountDialogs(cx) })
-								}),
-								a.loginProxyDialog(cx),
-								a.downloadsDialog(cx),
-								a.updateDetailsDialog(cx),
-								a.updateRestartDialog(cx),
-								a.verificationDialog(cx),
-								a.messageExportOverlay(cx),
-								a.toastOverlay(cx),
-								a.incomingCallOverlay(cx),
-								a.callSwitchDialog(cx),
-								a.diagnosticBanner(cx),
-								a.simulationBanner(cx),
-							}
-						},
-					},
+					// A new interface scale builds everything again, since
+					// sizes are read once where the interface writes them.
+					core.Dynamic(func(cx *core.Scope) core.Node {
+						_ = a.interfaceScalePct()
+						return core.Untracked(cx, func() core.Node { return a.rootContent(cx) })
+					}),
 				},
 			},
+		},
+	}
+}
+
+func (a *App) rootContent(cx *core.Scope) core.Node {
+	base.SetScrollbarTheme(cx, appScrollbarTheme(cx, 0))
+	return core.Show{
+		When: func() bool { return a.startupState.Get() == startupDowngrade },
+		Then: func(cx *core.Scope) core.Node {
+			return renderDowngradeView(cx, a.roles, a.startupDowngrade, cx.Quit, nil)
+		},
+		Else: func(cx *core.Scope) core.Node {
+			return core.Group{
+				core.Show{
+					When: func() bool {
+						_ = a.rev.Get()
+						if a.startupState.Get() != "ready" || a.addingAccount.Get() {
+							return false
+						}
+						var loggedIn, verified bool
+						if a.store != nil {
+							a.store.WithRLock(func(st *state.Store) {
+								loggedIn = st.Account.LoggedIn
+								verified = st.Account.Verified
+							})
+						}
+						return loggedIn && verified
+					},
+					Then: func(cx *core.Scope) core.Node {
+						return core.Dynamic(func(cx *core.Scope) core.Node {
+							_ = a.activeAccountID.Get()
+							return a.workspaceView(cx)
+						})
+					},
+					Else: func(cx *core.Scope) core.Node {
+						return core.Show{
+							When: func() bool { return a.startupState.Get() == "ready" },
+							Then: func(cx *core.Scope) core.Node { return a.loginView(cx) },
+							Else: func(cx *core.Scope) core.Node {
+								return core.Show{
+									When: func() bool { return a.startupState.Get() != startupPending },
+									Then: a.startupView,
+								}
+							},
+						}
+					},
+				},
+				core.Dynamic(func(cx *core.Scope) core.Node {
+					_ = a.modalRev.Get()
+					return core.Untracked(cx, func() core.Node { return a.accountDialogs(cx) })
+				}),
+				a.loginProxyDialog(cx),
+				a.downloadsDialog(cx),
+				a.updateDetailsDialog(cx),
+				a.updateRestartDialog(cx),
+				a.verificationDialog(cx),
+				a.messageExportOverlay(cx),
+				a.toastOverlay(cx),
+				a.incomingCallOverlay(cx),
+				a.callSwitchDialog(cx),
+				a.diagnosticBanner(cx),
+				a.simulationBanner(cx),
+			}
 		},
 	}
 }
@@ -1312,26 +1325,26 @@ func (a *App) toggleSpaceRailCollapsed() {
 }
 
 func (a *App) clampedLeftRoomWidth() core.Points {
-	w := defaultLeftRoomWidth
+	w := uiPt(defaultLeftRoomWidth)
 	if a.leftRoomWidth != nil {
-		w = a.leftRoomWidth.Get()
+		w = uiPt(a.leftRoomWidth.Get())
 	}
-	if w < minLeftRoomWidth {
-		w = minLeftRoomWidth
+	if w < uiPt(minLeftRoomWidth) {
+		w = uiPt(minLeftRoomWidth)
 	}
-	if w > maxLeftRoomWidth {
-		w = maxLeftRoomWidth
+	if w > uiPt(maxLeftRoomWidth) {
+		w = uiPt(maxLeftRoomWidth)
 	}
 	if avail := core.Points(a.logicalWidth()); avail > 0 {
-		reserve := spaceRailWidth + minChatPaneWidth
+		reserve := uiPt(spaceRailWidth + minChatPaneWidth)
 		if a.rightSidebarOpen() {
-			rw := defaultRightSidebarW
+			rw := uiPt(defaultRightSidebarW)
 			if a.rightSidebarWidth != nil {
-				rw = a.rightSidebarWidth.Get()
+				rw = uiPt(a.rightSidebarWidth.Get())
 			}
 			reserve += rw
 		}
-		if maxFit := avail - reserve; maxFit >= minLeftRoomWidth && w > maxFit {
+		if maxFit := avail - reserve; maxFit >= uiPt(minLeftRoomWidth) && w > maxFit {
 			w = maxFit
 		}
 	}
@@ -1339,23 +1352,23 @@ func (a *App) clampedLeftRoomWidth() core.Points {
 }
 
 func (a *App) clampedRightSidebarWidth() core.Points {
-	w := defaultRightSidebarW
+	w := uiPt(defaultRightSidebarW)
 	if a.rightSidebarWidth != nil {
-		w = a.rightSidebarWidth.Get()
+		w = uiPt(a.rightSidebarWidth.Get())
 	}
-	if w < minRightSidebarW {
-		w = minRightSidebarW
+	if w < uiPt(minRightSidebarW) {
+		w = uiPt(minRightSidebarW)
 	}
-	if w > maxRightSidebarW {
-		w = maxRightSidebarW
+	if w > uiPt(maxRightSidebarW) {
+		w = uiPt(maxRightSidebarW)
 	}
 	if avail := core.Points(a.logicalWidth()); avail > 0 {
-		lw := defaultLeftRoomWidth
+		lw := uiPt(defaultLeftRoomWidth)
 		if a.leftRoomWidth != nil {
-			lw = a.leftRoomWidth.Get()
+			lw = uiPt(a.leftRoomWidth.Get())
 		}
-		reserve := spaceRailWidth + lw + minChatPaneWidth
-		if maxFit := avail - reserve; maxFit >= minRightSidebarW && w > maxFit {
+		reserve := uiPt(spaceRailWidth) + lw + uiPt(minChatPaneWidth)
+		if maxFit := avail - reserve; maxFit >= uiPt(minRightSidebarW) && w > maxFit {
 			w = maxFit
 		}
 	}
@@ -1373,7 +1386,7 @@ func (a *App) sidebarResizeHandle(
 	hovered := core.NewSignal(cx, base.HandleIdle)
 	return base.ResizeHandle{
 		Label:         label,
-		Thickness:     6,
+		Thickness:     uiPt(6),
 		OnStateChange: hovered.Set,
 		OnDragStart:   func() { start = getStart() },
 		OnDragMove:    func(d core.Points) { onResize(start, d, false) },
@@ -1384,7 +1397,7 @@ func (a *App) sidebarResizeHandle(
 			w := core.Points(1)
 			bg := p.Hairline
 			if st := hovered.Get(); st == base.HandleHovered || st == base.HandleDragging {
-				w = 2
+				w = uiPt(2)
 				bg = p.FillStronger
 			}
 			return core.Style{
@@ -1424,7 +1437,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 					st.FlexGrow = 1
 					st.Width = core.Pct(100)
 				} else {
-					st.Width = core.Pt(spaceRailWidth + a.clampedLeftRoomWidth())
+					st.Width = core.Pt(uiPt(spaceRailWidth) + a.clampedLeftRoomWidth())
 					st.FlexShrink = core.NoShrink
 				}
 				return st
@@ -1441,7 +1454,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 							TestID: "space-rail-container",
 							StyleFunc: func() core.Style {
 								collapsed := a.isSpaceRailCollapsed()
-								w := spaceRailWidth
+								w := uiPt(spaceRailWidth)
 								op := core.Alpha(1)
 								pe := core.PointerEventsAuto
 								if collapsed {
@@ -1481,12 +1494,14 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 		func() core.Points { return a.clampedLeftRoomWidth() },
 		func(start, delta core.Points, commit bool) {
 			next := start + delta
-			if next < minLeftRoomWidth {
-				next = minLeftRoomWidth
+			if next < uiPt(minLeftRoomWidth) {
+				next = uiPt(minLeftRoomWidth)
 			}
-			if next > maxLeftRoomWidth {
-				next = maxLeftRoomWidth
+			if next > uiPt(maxLeftRoomWidth) {
+				next = uiPt(maxLeftRoomWidth)
 			}
+			// The width is kept at 100%, so it follows the interface scale.
+			next /= core.Points(uiScale())
 			a.leftRoomWidth.Set(next)
 			if commit {
 				a.prefsStore.Save(func(p *config.Preferences) {
@@ -1517,12 +1532,13 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 		func(start, delta core.Points, commit bool) {
 			rightResizing.Set(!commit)
 			next := start - delta
-			if next < minRightSidebarW {
-				next = minRightSidebarW
+			if next < uiPt(minRightSidebarW) {
+				next = uiPt(minRightSidebarW)
 			}
-			if next > maxRightSidebarW {
-				next = maxRightSidebarW
+			if next > uiPt(maxRightSidebarW) {
+				next = uiPt(maxRightSidebarW)
 			}
+			next /= core.Points(uiScale())
 			a.rightSidebarWidth.Set(next)
 			if commit {
 				a.prefsStore.Save(func(p *config.Preferences) {
@@ -1567,7 +1583,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 							if inChat {
 								w := cx.Env().Window().Width
 								if w <= 0 {
-									w = 480
+									w = uiPt(480)
 								}
 								tx = -w * 0.28
 								op = core.Alpha(0.6)
@@ -1597,7 +1613,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 							if !inChat {
 								w := cx.Env().Window().Width
 								if w <= 0 {
-									w = 480
+									w = uiPt(480)
 								}
 								tx = w
 								op = core.Alpha(0.95)
@@ -1645,7 +1661,7 @@ func (a *App) workspaceView(cx *core.Scope) core.Node {
 						StyleFunc: func() core.Style {
 							open := rightOpen()
 							w := core.Points(0)
-							tx := core.Points(24)
+							tx := uiPt(core.Points(24))
 							op := core.Alpha(0)
 							pe := core.PointerEventsNone
 							if open {
@@ -1713,12 +1729,12 @@ func (a *App) rightSidebar(cx *core.Scope, activePane *core.Signal[string]) core
 				StyleFunc: func() core.Style {
 					p := a.roles()
 					return core.Style{
-						Height:         core.Pt(48),
+						Height:         core.Pt(uiPt(48)),
 						FlexShrink:     core.NoShrink,
 						Direction:      core.Row,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifySpaceBetween,
-						Padding:        core.Edges{Left: 16, Right: 8},
+						Padding:        core.Edges{Left: uiPt(16), Right: uiPt(8)},
 						Borders:        core.Edges{Bottom: 1},
 						BorderColor:    p.Hairline,
 					}
@@ -1744,7 +1760,7 @@ func (a *App) rightSidebar(cx *core.Scope, activePane *core.Signal[string]) core
 							return core.Style{
 								FlexGrow:   1,
 								MinWidth:   core.Pt(0),
-								FontSize:   14.5,
+								FontSize:   uiPt(14.5),
 								FontWeight: core.FontWeightBold,
 								Color:      a.roles().Text,
 							}
@@ -1778,9 +1794,9 @@ func (a *App) rightSidebar(cx *core.Scope, activePane *core.Signal[string]) core
 					return core.View{
 						Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Column},
 						Children: a.attachmentsPaneBody(cx, func() core.Points {
-							h := (a.clampedRightSidebarWidth() - 36) / 3
-							if h < 64 {
-								return 64
+							h := (a.clampedRightSidebarWidth() - uiPt(36)) / 3
+							if h < uiPt(64) {
+								return uiPt(64)
 							}
 							return h
 						}),
@@ -1806,12 +1822,12 @@ func (a *App) toastOverlay(root *core.Scope) core.Node {
 					Background:   p.Popover,
 					BorderWidth:  1,
 					BorderColor:  p.Border,
-					CornerRadius: 999,
+					CornerRadius: uiPt(999),
 					Padding:      padding,
 					Direction:    core.Row,
 					AlignItems:   core.AlignCenter,
-					Gap:          12,
-					Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
+					Gap:          uiPt(12),
+					Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
 				}
 			},
 			Children: children,
@@ -1824,7 +1840,7 @@ func (a *App) toastOverlay(root *core.Scope) core.Node {
 				Topmost:       true,
 				PointerEvents: core.PointerEventsBoxNone,
 				Style: core.Style{
-					Bottom:         core.Pt(28),
+					Bottom:         core.Pt(uiPt(28)),
 					Left:           core.Pt(0),
 					Width:          core.Pct(100),
 					AlignItems:     core.AlignCenter,
@@ -1843,14 +1859,14 @@ func (a *App) toastOverlay(root *core.Scope) core.Node {
 											p := a.roles()
 											return core.Style{
 												Color:      p.Text,
-												FontSize:   13,
+												FontSize:   uiPt(13),
 												FontWeight: core.FontWeightMedium,
 											}
 										},
 									},
 								}
 								if !matrix.IsWebURL(limit.InfoURI) {
-									return pill(core.PointerEventsNone, edgesXY(18, 8), children)
+									return pill(core.PointerEventsNone, edgesXY(uiPt(18), uiPt(8)), children)
 								}
 								children = append(children, a.adwCompactButton(cx, func() string {
 									if limit.CanUpgrade {
@@ -1858,11 +1874,11 @@ func (a *App) toastOverlay(root *core.Scope) core.Node {
 									}
 									return locales.UserLimitLearnMore(cx)
 								}, adwButtonRegular, func() { cx.OpenURL(limit.InfoURI, nil) }))
-								return pill(core.PointerEventsOn, edgesXY(12, 6), children)
+								return pill(core.PointerEventsOn, edgesXY(uiPt(12), uiPt(6)), children)
 							})
 						},
 						Else: func(cx *core.Scope) core.Node {
-							return pill(core.PointerEventsOn, core.Edges{Left: 18, Right: 6, Top: 6, Bottom: 6}, a.exitReportToast(root))
+							return pill(core.PointerEventsOn, core.Edges{Left: uiPt(18), Right: uiPt(6), Top: uiPt(6), Bottom: uiPt(6)}, a.exitReportToast(root))
 						},
 					},
 				},

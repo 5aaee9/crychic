@@ -35,8 +35,8 @@ func (a *App) threadsDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.ThreadsTitle(cx) },
-		Width:     460,
-		Height:    540,
+		Width:     uiPt(460),
+		Height:    uiPt(540),
 		Body:      []core.Node{a.threadsPaneBody(cx)},
 	})
 }
@@ -144,12 +144,12 @@ func (a *App) threadsPaneBody(cx *core.Scope) core.Node {
 
 	statusText := func(text func() string) core.Node {
 		return core.View{
-			Style: core.Style{AlignItems: core.AlignCenter, Padding: edgesXY(16, 24)},
+			Style: core.Style{AlignItems: core.AlignCenter, Padding: edgesXY(uiPt(16), uiPt(24))},
 			Children: []core.Node{
 				core.Text{
 					ContentFunc: text,
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 13, Color: a.roles().TextMuted}
+						return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
 					},
 				},
 			},
@@ -160,7 +160,7 @@ func (a *App) threadsPaneBody(cx *core.Scope) core.Node {
 		Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Direction: core.Column},
 		Children: []core.Node{
 			core.View{
-				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Padding: edgesXY(12, 8), FlexShrink: core.NoShrink},
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8), Padding: edgesXY(uiPt(12), uiPt(8)), FlexShrink: core.NoShrink},
 				Children: []core.Node{
 					core.View{
 						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)},
@@ -196,13 +196,13 @@ func (a *App) threadsPaneBody(cx *core.Scope) core.Node {
 			core.Scroll{
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 				OnScroll: func(ev core.ScrollEvent) {
-					if ev.ContentSize.Height-ev.Offset.Y-ev.Size.Height < 200 {
+					if ev.ContentSize.Height-ev.Offset.Y-ev.Size.Height < uiPt(200) {
 						loadMore()
 					}
 				},
 				Children: []core.Node{
 					core.View{
-						Style: core.Style{Padding: edgesXY(8, 4), Gap: 2},
+						Style: core.Style{Padding: edgesXY(uiPt(8), uiPt(4)), Gap: uiPt(2)},
 						Children: []core.Node{
 							core.Each(shown, func(it matrix.ThreadListItem) string { return string(it.Root.EventID) },
 								func(icx *core.Scope, item func() matrix.ThreadListItem, _ func() int) core.Node {
@@ -212,9 +212,9 @@ func (a *App) threadsPaneBody(cx *core.Scope) core.Node {
 								When: loading.Get,
 								Then: func(*core.Scope) core.Node {
 									return core.View{
-										Style: core.Style{AlignItems: core.AlignCenter, Padding: edgesXY(0, 12)},
+										Style: core.Style{AlignItems: core.AlignCenter, Padding: edgesXY(0, uiPt(12))},
 										Children: []core.Node{
-											nsui.Spinner{Size: 16, LineWidth: 2, Tint: func() core.Color { return a.roles().TextMuted }},
+											nsui.Spinner{Size: uiPt(16), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().TextMuted }},
 										},
 									}
 								},
@@ -223,7 +223,7 @@ func (a *App) threadsPaneBody(cx *core.Scope) core.Node {
 								When: func() bool { return failed.Get() && !loading.Get() },
 								Then: func(cx *core.Scope) core.Node {
 									return core.View{
-										Style: core.Style{AlignItems: core.AlignCenter, Gap: 8, Padding: edgesXY(16, 24)},
+										Style: core.Style{AlignItems: core.AlignCenter, Gap: uiPt(8), Padding: edgesXY(uiPt(16), uiPt(24))},
 										Children: []core.Node{
 											statusText(func() string { return locales.ThreadsLoadFailed(cx) }),
 											a.adwPillButton(cx, func() string { return locales.ThreadsRetry(cx) }, adwButtonRegular, func() {
@@ -278,9 +278,9 @@ func (a *App) threadListRow(cx *core.Scope, item func() matrix.ThreadListItem, u
 			p := a.roles()
 			return core.Style{
 				Direction:    core.Row,
-				Gap:          10,
-				Padding:      edgesXY(8, 8),
-				CornerRadius: 8,
+				Gap:          uiPt(10),
+				Padding:      edgesXY(uiPt(8), uiPt(8)),
+				CornerRadius: uiPt(8),
 				Cursor:       core.CursorPointer,
 				Hover:        &core.Style{Background: p.Hover},
 			}
@@ -290,25 +290,25 @@ func (a *App) threadListRow(cx *core.Scope, item func() matrix.ThreadListItem, u
 				func() id.ContentURIString { return root().SenderAvatarMXC },
 				func() string { return root().SenderAbbr },
 				func() int { return root().SenderColorIdx },
-				32, 999, 13),
+				uiPt(32), uiPt(999), uiPt(13)),
 			core.View{
-				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 3},
+				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: uiPt(3)},
 				Children: []core.Node{
 					core.View{
-						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6)},
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: func() string { return root().SenderName },
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
-									return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 13, FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
+									return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(13), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 								},
 							},
 							core.Text{
 								ContentFunc: func() string { return formatSidebarTimestamp(locales.For(cx), item().Summary.LatestAt) },
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
-									return core.Style{FlexShrink: core.NoShrink, FontSize: 11.5, Color: a.roles().TextMuted}
+									return core.Style{FlexShrink: core.NoShrink, FontSize: uiPt(11.5), Color: a.roles().TextMuted}
 								},
 							},
 						},
@@ -317,11 +317,11 @@ func (a *App) threadListRow(cx *core.Scope, item func() matrix.ThreadListItem, u
 						ContentFunc: rootText,
 						MaxLines:    2,
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.roles().TextSecondary}
+							return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary}
 						},
 					},
 					core.View{
-						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Margin: core.Edges{Top: 2}},
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6), Margin: core.Edges{Top: uiPt(2)}},
 						Children: []core.Node{
 							core.Show{
 								When: func() bool { return unreadAt().Messages > 0 },
@@ -334,7 +334,7 @@ func (a *App) threadListRow(cx *core.Scope, item func() matrix.ThreadListItem, u
 								},
 								MaxLines: 1,
 								StyleFunc: func() core.Style {
-									return core.Style{FlexShrink: core.NoShrink, FontSize: 12, FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
+									return core.Style{FlexShrink: core.NoShrink, FontSize: uiPt(12), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 								},
 							},
 							core.Text{
@@ -347,7 +347,7 @@ func (a *App) threadListRow(cx *core.Scope, item func() matrix.ThreadListItem, u
 								},
 								MaxLines: 1,
 								StyleFunc: func() core.Style {
-									return core.Style{FlexShrink: core.NoShrink, MaxWidth: core.Pt(120), FontSize: 12, Color: a.roles().TextSecondary}
+									return core.Style{FlexShrink: core.NoShrink, MaxWidth: core.Pt(uiPt(120)), FontSize: uiPt(12), Color: a.roles().TextSecondary}
 								},
 							},
 							core.Text{
@@ -360,7 +360,7 @@ func (a *App) threadListRow(cx *core.Scope, item func() matrix.ThreadListItem, u
 								},
 								MaxLines: 1,
 								StyleFunc: func() core.Style {
-									return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 12, Color: a.roles().TextMuted}
+									return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(12), Color: a.roles().TextMuted}
 								},
 							},
 						},

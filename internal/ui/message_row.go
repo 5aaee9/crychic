@@ -120,7 +120,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						if _, showing := translatedBadgeState(inBody); showing {
 							c = p.TextSecondary
 						}
-						return core.Style{FontSize: a.chatTextPt(12), Color: c}
+						return core.Style{FontSize: a.chatTextPt(uiPt(12)), Color: c}
 					},
 				},
 			},
@@ -138,14 +138,14 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		return m != nil && (a.messageOpRunning(pinOp(m.EventID)) || a.messageOpRunning(editOp(m.EventID)))
 	}
 	updatingBadge := func(*core.Scope) core.Node {
-		return nsui.Spinner{Size: 11, LineWidth: 1.5, Tint: func() core.Color { return a.roles().TextSubtle }}
+		return nsui.Spinner{Size: uiPt(11), LineWidth: uiPt(1.5), Tint: func() core.Color { return a.roles().TextSubtle }}
 	}
 
 	sendingBadge := func(showLabel bool) core.Node {
 		children := []core.Node{
 			nsui.Spinner{
-				Size:      11,
-				LineWidth: 1.5,
+				Size:      uiPt(11),
+				LineWidth: uiPt(1.5),
 				Tint:      func() core.Color { return a.roles().TextSubtle },
 			},
 		}
@@ -157,7 +157,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					return core.Style{
 						// The label's baseline, not the spinner's bottom, lines the badge up with the header timestamp.
 						AlignSelf:  core.AlignBaseline,
-						FontSize:   a.chatTextPt(11.5),
+						FontSize:   a.chatTextPt(uiPt(11.5)),
 						Color:      a.roles().TextSubtle,
 						FlexShrink: core.NoShrink,
 					}
@@ -170,7 +170,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			Style: core.Style{
 				Direction:  core.Row,
 				AlignItems: core.AlignCenter,
-				Gap:        4,
+				Gap:        uiPt(4),
 				FlexShrink: core.NoShrink,
 			},
 			Children: children,
@@ -192,7 +192,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						if destructive {
 							c = p.Danger
 						}
-						return core.Style{FontSize: a.chatTextPt(11.5), Color: c, FlexShrink: core.NoShrink}
+						return core.Style{FontSize: a.chatTextPt(uiPt(11.5)), Color: c, FlexShrink: core.NoShrink}
 					},
 				}
 				var lead core.Node = glyph
@@ -200,7 +200,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					lead = core.Show{
 						When: busy,
 						Then: func(*core.Scope) core.Node {
-							return nsui.Spinner{Size: 11.5, LineWidth: 1.5, Tint: func() core.Color { return a.roles().Text }}
+							return nsui.Spinner{Size: uiPt(11.5), LineWidth: uiPt(1.5), Tint: func() core.Color { return a.roles().Text }}
 						},
 						Else: func(*core.Scope) core.Node { return glyph },
 					}
@@ -214,9 +214,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						return core.Style{
 							Direction:    core.Row,
 							AlignItems:   core.AlignCenter,
-							Gap:          4,
-							Padding:      edgesXY(8, 3),
-							CornerRadius: 6,
+							Gap:          uiPt(4),
+							Padding:      edgesXY(uiPt(8), uiPt(3)),
+							CornerRadius: uiPt(6),
 							Background:   p.Fill,
 							Cursor:       core.CursorPointer,
 							Hover:        &core.Style{Background: p.FillStrong},
@@ -233,7 +233,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								if destructive {
 									c = p.Danger
 								}
-								return core.Style{FontSize: a.chatTextPt(11.5), FontWeight: core.FontWeightMedium, Color: c}
+								return core.Style{FontSize: a.chatTextPt(uiPt(11.5)), FontWeight: core.FontWeightMedium, Color: c}
 							},
 						},
 					},
@@ -243,8 +243,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				Style: core.Style{
 					Direction:  core.Row,
 					AlignItems: core.AlignCenter,
-					Gap:        8,
-					Margin:     core.Edges{Top: 4},
+					Gap:        uiPt(8),
+					Margin:     core.Edges{Top: uiPt(4)},
 				},
 				Children: []core.Node{
 					core.View{
@@ -259,7 +259,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						Style: core.Style{
 							Direction:  core.Row,
 							AlignItems: core.AlignCenter,
-							Gap:        5,
+							Gap:        uiPt(5),
 							FlexShrink: core.Shrink(1),
 							MinWidth:   core.Pt(0),
 						},
@@ -267,7 +267,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							core.Icon{
 								SVG: lucide.CircleAlert(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: a.chatTextPt(13), Color: a.roles().Danger, FlexShrink: core.NoShrink}
+									return core.Style{FontSize: a.chatTextPt(uiPt(13)), Color: a.roles().Danger, FlexShrink: core.NoShrink}
 								},
 							},
 							core.Text{
@@ -280,7 +280,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								MaxLines: 1,
 								StyleFunc: func() core.Style {
 									return core.Style{
-										FontSize:   a.chatTextPt(12),
+										FontSize:   a.chatTextPt(uiPt(12)),
 										FontWeight: core.FontWeightMedium,
 										Color:      a.roles().Danger,
 									}
@@ -307,7 +307,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				Style: core.Style{
 					Direction:  core.Row,
 					AlignItems: core.AlignCenter,
-					Margin:     core.Edges{Top: 4},
+					Margin:     core.Edges{Top: uiPt(4)},
 				},
 				Children: []core.Node{
 					core.View{
@@ -320,9 +320,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							return core.Style{
 								Direction:    core.Row,
 								AlignItems:   core.AlignCenter,
-								Gap:          4,
-								Padding:      edgesXY(8, 3),
-								CornerRadius: 6,
+								Gap:          uiPt(4),
+								Padding:      edgesXY(uiPt(8), uiPt(3)),
+								CornerRadius: uiPt(6),
 								Background:   p.Fill,
 								Cursor:       core.CursorPointer,
 								Hover:        &core.Style{Background: p.FillStrong},
@@ -335,13 +335,13 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 									return m != nil && a.messageOpRunning(rerequestKeyOp(m.EventID))
 								},
 								Then: func(*core.Scope) core.Node {
-									return nsui.Spinner{Size: 11.5, LineWidth: 1.5, Tint: func() core.Color { return a.roles().Text }}
+									return nsui.Spinner{Size: uiPt(11.5), LineWidth: uiPt(1.5), Tint: func() core.Color { return a.roles().Text }}
 								},
 								Else: func(*core.Scope) core.Node {
 									return core.Icon{
 										SVG: lucide.RotateCw(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: a.chatTextPt(11.5), Color: a.roles().Text, FlexShrink: core.NoShrink}
+											return core.Style{FontSize: a.chatTextPt(uiPt(11.5)), Color: a.roles().Text, FlexShrink: core.NoShrink}
 										},
 									}
 								},
@@ -350,7 +350,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								ContentFunc: func() string { return locales.MsgRerequestKey(decCx) },
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: a.chatTextPt(11.5), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
+									return core.Style{FontSize: a.chatTextPt(uiPt(11.5)), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
 								},
 							},
 						},
@@ -373,7 +373,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				SVG: lucide.Pencil(),
 				StyleFunc: func() core.Style {
 					return core.Style{
-						FontSize:   a.chatTextPt(11),
+						FontSize:   a.chatTextPt(uiPt(11)),
 						Color:      a.roles().TextSubtle,
 						FlexShrink: core.NoShrink,
 					}
@@ -397,7 +397,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							return core.Style{
 								// The time's baseline, not the icon's bottom, lines the badge up with the header timestamp.
 								AlignSelf:  core.AlignBaseline,
-								FontSize:   a.chatTextPt(11.5),
+								FontSize:   a.chatTextPt(uiPt(11.5)),
 								Color:      a.roles().TextSubtle,
 								FlexShrink: core.NoShrink,
 							}
@@ -412,7 +412,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			Style: core.Style{
 				Direction:  core.Row,
 				AlignItems: core.AlignCenter,
-				Gap:        3,
+				Gap:        uiPt(3),
 				FlexShrink: core.NoShrink,
 			},
 			Children: children,
@@ -438,7 +438,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				core.Icon{
 					SVG: svg,
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: a.chatTextPt(12), Color: a.roles().TextSubtle}
+						return core.Style{FontSize: a.chatTextPt(uiPt(12)), Color: a.roles().TextSubtle}
 					},
 				},
 			},
@@ -576,8 +576,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					return core.Style{
 						Direction:     core.Row,
 						AlignItems:    core.AlignCenter,
-						Gap:           7,
-						Margin:        core.Edges{Left: 18, Bottom: 4},
+						Gap:           uiPt(7),
+						Margin:        core.Edges{Left: uiPt(18), Bottom: uiPt(4)},
 						PointerEvents: a.messageContentPointerEvents(),
 					}
 				},
@@ -587,12 +587,12 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						StyleFunc: func() core.Style {
 							p := a.roles()
 							return core.Style{
-								Width:       core.Pt(22),
-								Height:      core.Pt(10),
-								Borders:     core.Edges{Left: 2, Top: 2},
+								Width:       core.Pt(uiPt(22)),
+								Height:      core.Pt(uiPt(10)),
+								Borders:     core.Edges{Left: uiPt(2), Top: uiPt(2)},
 								BorderColor: p.FillStrong,
-								CornerRadii: core.Corners{TopLeft: 7},
-								Margin:      core.Edges{Top: 5},
+								CornerRadii: core.Corners{TopLeft: uiPt(7)},
+								Margin:      core.Edges{Top: uiPt(5)},
 								FlexShrink:  core.NoShrink,
 							}
 						},
@@ -677,8 +677,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 									Width:        core.Pct(100),
 									Direction:    core.Row,
 									AlignItems:   core.AlignCenter,
-									Padding:      edgesXY(6, 2),
-									CornerRadius: 6,
+									Padding:      edgesXY(uiPt(6), uiPt(2)),
+									CornerRadius: uiPt(6),
 									Cursor:       core.CursorPointer,
 									Hover:        &core.Style{Background: p.Hover},
 								}
@@ -696,7 +696,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 										return core.Style{
 											FlexGrow: 1,
 											MinWidth: core.Pt(0),
-											FontSize: a.chatTextPt(12.5),
+											FontSize: a.chatTextPt(uiPt(12.5)),
 											Color:    a.roles().TextMuted,
 										}
 									},
@@ -733,13 +733,13 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						p := a.roles()
 						marginLeft := core.Points(0)
 						if idxFn() > 0 {
-							marginLeft = -4
+							marginLeft = uiPt(-4)
 						}
 						return core.Style{
-							Width:        core.Pt(17),
-							Height:       core.Pt(17),
-							CornerRadius: 999,
-							BorderWidth:  1.5,
+							Width:        core.Pt(uiPt(17)),
+							Height:       core.Pt(uiPt(17)),
+							CornerRadius: uiPt(999),
+							BorderWidth:  uiPt(1.5),
 							BorderColor:  p.View,
 							Margin:       core.Edges{Left: marginLeft},
 							Overflow:     core.Hidden,
@@ -751,7 +751,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							func() id.ContentURIString { return item().AvatarMXC },
 							func() string { return item().Abbr },
 							func() int { return item().ColorIndex },
-							14, 999, 8.5,
+							uiPt(14), uiPt(999), uiPt(8.5),
 						),
 					},
 				}
@@ -766,10 +766,10 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						StyleFunc: func() core.Style {
 							p := a.roles()
 							return core.Style{
-								Height:         core.Pt(max(17, a.chatTextPt(17))),
-								Padding:        edgesXY(5, 0),
-								Margin:         core.Edges{Left: 3},
-								CornerRadius:   999,
+								Height:         core.Pt(max(uiPt(17), a.chatTextPt(uiPt(17)))),
+								Padding:        edgesXY(uiPt(5), 0),
+								Margin:         core.Edges{Left: uiPt(3)},
+								CornerRadius:   uiPt(999),
 								Background:     p.Card,
 								BorderWidth:    1,
 								BorderColor:    p.Border,
@@ -788,7 +788,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								StyleFunc: func() core.Style {
 									return core.Style{
 										Color:      a.roles().TextMuted,
-										FontSize:   a.chatTextPt(10),
+										FontSize:   a.chatTextPt(uiPt(10)),
 										FontWeight: core.FontWeightSemibold,
 									}
 								},
@@ -830,7 +830,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					Direction:  core.Row,
 					AlignItems: core.AlignEnd,
 					FlexShrink: core.NoShrink,
-					Gap:        12,
+					Gap:        uiPt(12),
 				},
 				Children: []core.Node{
 					core.Show{
@@ -882,8 +882,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				Style: core.Style{
 					Direction: core.Row,
 					Wrap:      core.Wrap,
-					Gap:       6,
-					Margin:    core.Edges{Top: 5},
+					Gap:       uiPt(6),
+					Margin:    core.Edges{Top: uiPt(5)},
 					MinWidth:  core.Pt(0),
 					MaxWidth:  core.Pct(100),
 				},
@@ -911,7 +911,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								}
 								return core.Style{
 									FlexShrink: core.NoShrink,
-									FontSize:   a.chatTextPt(12),
+									FontSize:   a.chatTextPt(uiPt(12)),
 									FontWeight: core.FontWeightSemibold,
 									Color:      c,
 								}
@@ -938,13 +938,13 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								return core.Style{
 									Direction:    core.Row,
 									AlignItems:   core.AlignCenter,
-									Gap:          4,
+									Gap:          uiPt(4),
 									Height:       core.Pt(reactionHeight(a.chatTextScaleFactor())),
 									MinWidth:     core.Pt(0),
-									MaxWidth:     core.Pt(reactionPillMaxWidth),
+									MaxWidth:     core.Pt(uiPt(reactionPillMaxWidth)),
 									FlexShrink:   core.Shrink(1),
-									Padding:      edgesXY(8, 2),
-									CornerRadius: 999,
+									Padding:      edgesXY(uiPt(8), uiPt(2)),
+									CornerRadius: uiPt(999),
 									Overflow:     core.Hidden,
 									Background:   bg,
 									BorderWidth:  1,
@@ -959,8 +959,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 										return core.View{
 											StyleFunc: func() core.Style {
 												return core.Style{
-													Width:          core.Pt(a.chatTextPt(18)),
-													Height:         core.Pt(a.chatTextPt(18)),
+													Width:          core.Pt(a.chatTextPt(uiPt(18))),
+													Height:         core.Pt(a.chatTextPt(uiPt(18))),
 													FlexShrink:     core.NoShrink,
 													AlignItems:     core.AlignCenter,
 													JustifyContent: core.JustifyCenter,
@@ -972,17 +972,17 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 													Style: fillBox,
 													Loading: func(*core.Scope) core.Node {
 														return nsui.Spinner{
-															Size:      12,
-															LineWidth: 1.5,
+															Size:      uiPt(12),
+															LineWidth: uiPt(1.5),
 															Tint:      func() core.Color { return a.roles().TextSubtle },
 														}
 													},
-													Failed: a.mediaFailedIcon(13),
+													Failed: a.mediaFailedIcon(uiPt(13)),
 													Placeholder: func(*core.Scope) core.Node {
 														return core.Icon{
 															SVG: lucide.Image(),
 															StyleFunc: func() core.Style {
-																return core.Style{FontSize: a.chatTextPt(13), Color: a.roles().TextFaint}
+																return core.Style{FontSize: a.chatTextPt(uiPt(13)), Color: a.roles().TextFaint}
 															},
 														}
 													},
@@ -1009,7 +1009,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 												return core.Style{
 													FlexShrink: core.Shrink(1),
 													MinWidth:   core.Pt(0),
-													FontSize:   a.chatTextPt(12),
+													FontSize:   a.chatTextPt(uiPt(12)),
 													FontWeight: core.FontWeightSemibold,
 													Color:      c,
 												}
@@ -1023,7 +1023,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 										return m != nil && a.messageOpRunning(reactionOp(m.EventID, item().Key))
 									},
 									Then: func(*core.Scope) core.Node {
-										return nsui.Spinner{Size: 10, LineWidth: 1.5, Tint: func() core.Color { return a.roles().TextSecondary }}
+										return nsui.Spinner{Size: uiPt(10), LineWidth: uiPt(1.5), Tint: func() core.Color { return a.roles().TextSecondary }}
 									},
 									Else: func(*core.Scope) core.Node { return reactionCount },
 								},
@@ -1081,7 +1081,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				StyleFunc: func() core.Style {
 					p := a.roles()
 					m := msgAt()
-					w, h := core.Points(240), core.Points(160)
+					w, h := uiPt(core.Points(240)), uiPt(core.Points(160))
 					bg := p.Card
 					bw := core.Points(1)
 					if m != nil {
@@ -1099,9 +1099,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						AlignSelf:      core.AlignStart,
 						Width:          core.Pt(w),
 						Height:         core.Pt(h),
-						Margin:         core.Edges{Top: 4, Bottom: 2},
+						Margin:         core.Edges{Top: uiPt(4), Bottom: uiPt(2)},
 						Position:       core.Relative,
-						CornerRadius:   10,
+						CornerRadius:   uiPt(10),
 						Overflow:       core.Hidden,
 						Background:     bg,
 						BorderWidth:    bw,
@@ -1122,9 +1122,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 									return m != nil && !m.IsSticker
 								},
 								Loading: func(*core.Scope) core.Node {
-									return picture.LoadingRing(20, 2, func() core.Color { return a.roles().TextSubtle })
+									return picture.LoadingRing(uiPt(20), uiPt(2), func() core.Color { return a.roles().TextSubtle })
 								},
-								Failed:      a.mediaFailedIcon(16),
+								Failed:      a.mediaFailedIcon(uiPt(16)),
 								Placeholder: a.mediaPlaceholder(msgAt),
 							})
 						},
@@ -1138,7 +1138,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 									return m.MediaDuration
 								}
 								return 0
-							}, 44)
+							}, uiPt(44))
 						},
 					},
 				},
@@ -1169,10 +1169,10 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				StyleFunc: func() core.Style {
 					p := a.roles()
 					return core.Style{
-						MaxWidth:     core.Pt(360),
-						Padding:      edgesXY(4, 4),
-						Margin:       core.Edges{Top: 4, Bottom: 2},
-						CornerRadius: 10,
+						MaxWidth:     core.Pt(uiPt(360)),
+						Padding:      edgesXY(uiPt(4), uiPt(4)),
+						Margin:       core.Edges{Top: uiPt(4), Bottom: uiPt(2)},
+						CornerRadius: uiPt(10),
 						Background:   p.Card,
 						BorderWidth:  1,
 						BorderColor:  p.Border,
@@ -1183,18 +1183,18 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						When: func() bool { return serverNoticeLimit() != "" },
 						Then: func(cx *core.Scope) core.Node {
 							return core.View{
-								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, Padding: edgesXY(7, 7)},
+								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(10), Padding: edgesXY(uiPt(7), uiPt(7))},
 								Children: []core.Node{
 									core.Icon{
 										SVG: lucide.TriangleAlert(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 16, Color: a.roles().TextSecondary}
+											return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary}
 										},
 									},
 									core.Text{
 										ContentFunc: serverNoticeLimit,
 										StyleFunc: func() core.Style {
-											return core.Style{FlexShrink: core.Shrink(1), FontSize: a.chatTextPt(13.5), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
+											return core.Style{FlexShrink: core.Shrink(1), FontSize: a.chatTextPt(uiPt(13.5)), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 										},
 									},
 								},
@@ -1218,9 +1218,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 									return core.Style{
 										Direction:    core.Row,
 										AlignItems:   core.AlignCenter,
-										Gap:          10,
-										Padding:      edgesXY(7, 7),
-										CornerRadius: 7,
+										Gap:          uiPt(10),
+										Padding:      edgesXY(uiPt(7), uiPt(7)),
+										CornerRadius: uiPt(7),
 										Cursor:       core.CursorPointer,
 										Hover:        &core.Style{Background: p.Hover},
 									}
@@ -1234,13 +1234,13 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 											return lucide.ExternalLink()
 										},
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 16, Color: a.roles().TextSecondary}
+											return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary}
 										},
 									},
 									core.Text{
 										ContentFunc: func() string { return locales.MsgServerNoticeContactAdmin(cx) },
 										StyleFunc: func() core.Style {
-											return core.Style{FlexShrink: core.Shrink(1), FontSize: a.chatTextPt(13.5), Color: a.roles().Accent}
+											return core.Style{FlexShrink: core.Shrink(1), FontSize: a.chatTextPt(uiPt(13.5)), Color: a.roles().Accent}
 										},
 									},
 								},
@@ -1323,7 +1323,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							openMap()
 						},
 						StyleFunc: func() core.Style {
-							w, h := core.Points(240), core.Points(160)
+							w, h := uiPt(core.Points(240)), uiPt(core.Points(160))
 							if m := msgAt(); isLocationMessage(m) {
 								avail := availableWidth()
 								if colW := contentWidth.Get(); colW > 0 && (avail == 0 || colW < avail) {
@@ -1335,8 +1335,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							return core.Style{
 								Width:          core.Pt(w),
 								Height:         core.Pt(h),
-								Margin:         core.Edges{Top: 4, Bottom: 2},
-								CornerRadius:   10,
+								Margin:         core.Edges{Top: uiPt(4), Bottom: uiPt(2)},
+								CornerRadius:   uiPt(10),
 								Overflow:       core.Hidden,
 								Background:     p.Card,
 								BorderWidth:    1,
@@ -1353,14 +1353,14 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 										Fit:   core.Contain,
 										Style: fillBox,
 										Loading: func(*core.Scope) core.Node {
-											return picture.LoadingRing(20, 2, func() core.Color { return a.roles().TextSubtle })
+											return picture.LoadingRing(uiPt(20), uiPt(2), func() core.Color { return a.roles().TextSubtle })
 										},
-										Failed: a.mediaFailedIcon(22),
+										Failed: a.mediaFailedIcon(uiPt(22)),
 										Placeholder: func(*core.Scope) core.Node {
 											return core.Icon{
 												SVG: lucide.MapPin(),
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 22, Color: a.roles().TextFaint}
+													return core.Style{FontSize: uiPt(22), Color: a.roles().TextFaint}
 												},
 											}
 										},
@@ -1389,13 +1389,13 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				StyleFunc: func() core.Style {
 					p := a.roles()
 					return core.Style{
-						MaxWidth:     core.Pt(360),
+						MaxWidth:     core.Pt(uiPt(360)),
 						Direction:    core.Row,
 						AlignItems:   core.AlignCenter,
-						Gap:          10,
-						Padding:      edgesXY(11, 9),
-						Margin:       core.Edges{Top: 4, Bottom: 2},
-						CornerRadius: 10,
+						Gap:          uiPt(10),
+						Padding:      edgesXY(uiPt(11), uiPt(9)),
+						Margin:       core.Edges{Top: uiPt(4), Bottom: uiPt(2)},
+						CornerRadius: uiPt(10),
 						Background:   p.Card,
 						BorderWidth:  1,
 						BorderColor:  p.Border,
@@ -1426,16 +1426,16 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 									}
 									return 0
 								},
-								36, 999, 14,
+								uiPt(36), uiPt(999), uiPt(14),
 							)
 						},
 						Else: func(cx *core.Scope) core.Node {
 							return core.View{
 								StyleFunc: func() core.Style {
 									return core.Style{
-										Width:          core.Pt(36),
-										Height:         core.Pt(36),
-										CornerRadius:   8,
+										Width:          core.Pt(uiPt(36)),
+										Height:         core.Pt(uiPt(36)),
+										CornerRadius:   uiPt(8),
 										Background:     a.roles().Hover,
 										AlignItems:     core.AlignCenter,
 										JustifyContent: core.JustifyCenter,
@@ -1445,7 +1445,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 									core.Icon{
 										SVG: lucide.MapPin(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 17, Color: a.roles().TextSecondary}
+											return core.Style{FontSize: uiPt(17), Color: a.roles().TextSecondary}
 										},
 									},
 								},
@@ -1453,7 +1453,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						},
 					},
 					core.View{
-						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 2},
+						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: uiPt(2)},
 						Children: []core.Node{
 							core.Text{
 								SpansFunc: func() []core.Span {
@@ -1465,8 +1465,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								MaxLines: 1,
 								StyleFunc: func() core.Style {
 									return core.Style{
-										FontSize:   a.chatTextPt(13.5),
-										LineHeight: a.chatTextPt(20),
+										FontSize:   a.chatTextPt(uiPt(13.5)),
+										LineHeight: a.chatTextPt(uiPt(20)),
 										FontWeight: core.FontWeightSemibold,
 										Color:      a.roles().Text,
 									}
@@ -1476,15 +1476,15 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								ContentFunc: subtitle,
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: a.chatTextPt(11.5), Color: a.roles().TextMuted}
+									return core.Style{FontSize: a.chatTextPt(uiPt(11.5)), Color: a.roles().TextMuted}
 								},
 							},
 						},
 					},
 					core.View{
 						Style: core.Style{
-							Width:          core.Pt(28),
-							Height:         core.Pt(28),
+							Width:          core.Pt(uiPt(28)),
+							Height:         core.Pt(uiPt(28)),
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifyCenter,
 						},
@@ -1492,7 +1492,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 							core.Icon{
 								SVG: lucide.FolderOpen(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 15, Color: a.roles().TextSecondary}
+									return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
 								},
 							},
 						},
@@ -1551,8 +1551,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					return core.Style{
 						Direction:  core.Row,
 						AlignItems: core.AlignCenter,
-						Gap:        10,
-						Padding:    edgesXY(11, 9),
+						Gap:        uiPt(10),
+						Padding:    edgesXY(uiPt(11), uiPt(9)),
 						Hover:      &core.Style{Background: a.roles().Hover},
 					}
 				},
@@ -1561,9 +1561,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					core.View{
 						StyleFunc: func() core.Style {
 							return core.Style{
-								Width:          core.Pt(36),
-								Height:         core.Pt(36),
-								CornerRadius:   8,
+								Width:          core.Pt(uiPt(36)),
+								Height:         core.Pt(uiPt(36)),
+								CornerRadius:   uiPt(8),
 								Background:     a.roles().Hover,
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
@@ -1581,21 +1581,21 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 									return lucide.FileText()
 								},
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 17, Color: a.roles().TextSecondary}
+									return core.Style{FontSize: uiPt(17), Color: a.roles().TextSecondary}
 								},
 							},
 						},
 					},
 					// Filename + size/MIME metadata
 					core.View{
-						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 2},
+						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: uiPt(2)},
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: func() string { return attachmentTitle(locales.For(cx), msgAt()) },
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
 									return core.Style{
-										FontSize:   a.chatTextPt(13.5),
+										FontSize:   a.chatTextPt(uiPt(13.5)),
 										FontWeight: core.FontWeightSemibold,
 										Color:      a.roles().Text,
 									}
@@ -1606,7 +1606,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
 									return core.Style{
-										FontSize: a.chatTextPt(11.5),
+										FontSize: a.chatTextPt(uiPt(11.5)),
 										Color:    a.roles().TextMuted,
 									}
 								},
@@ -1616,8 +1616,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					// Trailing download icon / live circular progress ring / show in folder
 					core.View{
 						Style: core.Style{
-							Width:          core.Pt(28),
-							Height:         core.Pt(28),
+							Width:          core.Pt(uiPt(28)),
+							Height:         core.Pt(uiPt(28)),
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifyCenter,
 						},
@@ -1634,8 +1634,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 											dl, _ := dlState()
 											return dl.Total <= 0
 										},
-										Size:      18,
-										LineWidth: 2.2,
+										Size:      uiPt(18),
+										LineWidth: uiPt(2.2),
 										Tint:      func() core.Color { return a.roles().Accent },
 									}
 								},
@@ -1646,7 +1646,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 											return core.Icon{
 												SVG: lucide.FolderOpen(),
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 15, Color: a.roles().Text}
+													return core.Style{FontSize: uiPt(15), Color: a.roles().Text}
 												},
 											}
 										},
@@ -1654,7 +1654,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 											return core.Icon{
 												SVG: lucide.Download(),
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 15, Color: a.roles().TextSecondary}
+													return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
 												},
 											}
 										},
@@ -1670,9 +1670,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					p := a.roles()
 					return core.Style{
 						AlignSelf:    core.AlignStart,
-						MaxWidth:     core.Pt(360),
-						Margin:       core.Edges{Top: 4, Bottom: 2},
-						CornerRadius: 10,
+						MaxWidth:     core.Pt(uiPt(360)),
+						Margin:       core.Edges{Top: uiPt(4), Bottom: uiPt(2)},
+						CornerRadius: uiPt(10),
 						Overflow:     core.Hidden,
 						Background:   p.Card,
 						BorderWidth:  1,
@@ -1751,9 +1751,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				bg = p.Active
 			}
 			var margin core.Edges
-			pad := core.Edges{Left: messageRowPadLeft, Right: messageRowPadRight, Bottom: messageRowPadBottom}
+			pad := core.Edges{Left: uiPt(messageRowPadLeft), Right: uiPt(messageRowPadRight), Bottom: uiPt(messageRowPadBottom)}
 			if isCompact() {
-				pad.Top = 2
+				pad.Top = uiPt(2)
 			} else {
 				margin.Top, pad.Top = a.messageRowHeadSpacing()
 			}
@@ -1783,19 +1783,19 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					s := core.Style{
 						Direction:     core.Row,
 						AlignItems:    core.AlignStart,
-						Gap:           messageAvatarGap,
+						Gap:           uiPt(messageAvatarGap),
 						PointerEvents: a.messageContentPointerEvents(),
 					}
 					// A headerless emote head row still holds its avatar.
 					if !isCompact() && emoteReplacesHeader(msgAt()) {
-						s.MinHeight = core.Pt(messageAvatarMarginTop + messageAvatarSize)
+						s.MinHeight = core.Pt(uiPt(messageAvatarMarginTop + messageAvatarSize))
 					}
 					return s
 				},
 				Children: []core.Node{
 					core.View{
 						Style: core.Style{
-							Width:      core.Pt(messageAvatarSize),
+							Width:      core.Pt(uiPt(messageAvatarSize)),
 							Position:   core.Relative,
 							FlexShrink: core.NoShrink,
 						},
@@ -1813,8 +1813,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 												Position:       core.Absolute,
 												Top:            core.Pt(0),
 												Right:          core.Pt(0),
-												Width:          core.Pt(messageAvatarSize + messageRowPadLeft - 4),
-												Height:         core.Pt(a.chatTextPt(21)),
+												Width:          core.Pt(uiPt(messageAvatarSize + messageRowPadLeft - 4)),
+												Height:         core.Pt(a.chatTextPt(uiPt(21))),
 												AlignItems:     core.AlignEnd,
 												JustifyContent: core.JustifyCenter,
 											}
@@ -1830,7 +1830,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 												MaxLines: 1,
 												StyleFunc: func() core.Style {
 													return core.Style{
-														FontSize:    min(a.chatTextPt(10.5), 12),
+														FontSize:    min(a.chatTextPt(uiPt(10.5)), uiPt(12)),
 														FontVariant: core.FontTabularNums,
 														Color:       a.roles().TextSubtle,
 														TextAlign:   core.TextAlignRight,
@@ -1844,7 +1844,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						},
 					},
 					core.View{
-						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 2},
+						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: uiPt(2)},
 						Children: []core.Node{
 							// Header: Sender + Timestamp (only for the first message in a group)
 							core.Show{
@@ -1854,14 +1854,14 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 										Style: core.Style{
 											Direction:  core.Row,
 											AlignItems: core.AlignBaseline,
-											Gap:        8,
+											Gap:        uiPt(8),
 										},
 										Children: []core.Node{
 											core.View{
 												Style: core.Style{
 													Direction:  core.Row,
 													AlignItems: core.AlignCenter,
-													Gap:        5,
+													Gap:        uiPt(5),
 													FlexShrink: core.Shrink(1),
 													MinWidth:   core.Pt(0),
 												},
@@ -1882,7 +1882,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																FlexShrink:   core.Shrink(1),
 																MinWidth:     core.Pt(0),
 																MaxWidth:     core.Pct(100),
-																CornerRadius: 4,
+																CornerRadius: uiPt(4),
 																Hover:        &core.Style{Opacity: core.Alpha(0.82)},
 															},
 															Children: []core.Node{
@@ -1903,7 +1903,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																		return core.Style{
 																			FlexShrink: core.Shrink(1),
 																			MinWidth:   core.Pt(0),
-																			FontSize:   a.chatTextPt(14),
+																			FontSize:   a.chatTextPt(uiPt(14)),
 																			FontWeight: core.FontWeightBold,
 																			Color:      a.roles().IdentityColor(idx),
 																		}
@@ -1922,13 +1922,13 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 														},
 														Then: func(*core.Scope) core.Node {
 															return core.View{
-																Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
+																Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4), FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 																Children: []core.Node{
 																	core.Text{
 																		ContentFunc: func() string { return "|" },
 																		MaxLines:    1,
 																		StyleFunc: func() core.Style {
-																			return core.Style{FlexShrink: core.NoShrink, FontSize: a.chatTextPt(11.5), Color: a.roles().TextSubtle}
+																			return core.Style{FlexShrink: core.NoShrink, FontSize: a.chatTextPt(uiPt(11.5)), Color: a.roles().TextSubtle}
 																		},
 																	},
 																	core.Text{
@@ -1945,7 +1945,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																			if m := msgAt(); m != nil {
 																				idx = m.ColorIndex()
 																			}
-																			return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: a.chatTextPt(11.5), FontWeight: core.FontWeightMedium, Color: a.roles().IdentityColor(idx)}
+																			return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: a.chatTextPt(uiPt(11.5)), FontWeight: core.FontWeightMedium, Color: a.roles().IdentityColor(idx)}
 																		},
 																	},
 																},
@@ -1971,7 +1971,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																return core.Style{
 																	FlexShrink: core.NoShrink,
 																	AutoMargin: core.SideLeft,
-																	FontSize:   a.chatTextPt(11.5),
+																	FontSize:   a.chatTextPt(uiPt(11.5)),
 																	Color:      a.roles().TextSubtle,
 																}
 															},
@@ -2020,7 +2020,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 								Style: core.Style{
 									Direction:  core.Row,
 									AlignItems: core.AlignEnd,
-									Gap:        12,
+									Gap:        uiPt(12),
 								},
 								Children: []core.Node{
 									core.View{
@@ -2033,7 +2033,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 											Direction: core.Column,
 											FlexGrow:  1,
 											MinWidth:  core.Pt(0),
-											Gap:       2,
+											Gap:       uiPt(2),
 										},
 										Children: []core.Node{
 											// Inline image / sticker or file attachment (when applicable)
@@ -2168,7 +2168,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																			MinWidth:   core.Pt(0),
 																			Direction:  core.Row,
 																			AlignItems: core.AlignCenter,
-																			Gap:        6,
+																			Gap:        uiPt(6),
 																		},
 																		Children: []core.Node{
 																			core.Icon{
@@ -2180,7 +2180,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																				},
 																				StyleFunc: func() core.Style {
 																					return core.Style{
-																						FontSize:   a.chatTextPt(13),
+																						FontSize:   a.chatTextPt(uiPt(13)),
 																						Color:      a.roles().TextSubtle,
 																						FlexShrink: core.NoShrink,
 																					}
@@ -2197,8 +2197,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																					return core.Style{
 																						FlexGrow:   1,
 																						MinWidth:   core.Pt(0),
-																						FontSize:   a.chatTextPt(13.5),
-																						LineHeight: a.chatTextPt(20),
+																						FontSize:   a.chatTextPt(uiPt(13.5)),
+																						LineHeight: a.chatTextPt(uiPt(20)),
 																						FontStyle:  core.FontStyleItalic,
 																						Color:      a.roles().TextSubtle,
 																					}
@@ -2240,8 +2240,8 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 																					}
 																					return core.Style{
 																						FlexGrow:       1,
-																						FontSize:       a.chatTextPt(14),
-																						LineHeight:     a.chatTextPt(21),
+																						FontSize:       a.chatTextPt(uiPt(14)),
+																						LineHeight:     a.chatTextPt(uiPt(21)),
 																						FontStyle:      noticeFontStyle(msgAt()),
 																						Color:          c,
 																						SelectionColor: p.Selection,
@@ -2279,7 +2279,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 									JustifyContent: core.JustifyCenter,
 									AlignItems:     core.AlignCenter,
 									FlexShrink:     core.NoShrink,
-									Margin:         core.Edges{Left: 8},
+									Margin:         core.Edges{Left: uiPt(8)},
 								},
 								Children: []core.Node{
 									a.adwMessageSelectCheckbox(cbCx, isMsgSelected),

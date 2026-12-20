@@ -124,8 +124,8 @@ func (a *App) scheduledBar(cx *core.Scope, cs *composerState) core.Node {
 					return core.Style{
 						Direction:   core.Row,
 						AlignItems:  core.AlignCenter,
-						Gap:         8,
-						Padding:     edgesXY(12, 7),
+						Gap:         uiPt(8),
+						Padding:     edgesXY(uiPt(12), uiPt(7)),
 						Background:  p.Sidebar,
 						Borders:     core.Edges{Bottom: 1},
 						BorderColor: p.Hairline,
@@ -137,7 +137,7 @@ func (a *App) scheduledBar(cx *core.Scope, cs *composerState) core.Node {
 					core.Icon{
 						SVG: lucide.Clock(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.roles().TextMuted}
+							return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
 						},
 					},
 					core.Text{
@@ -147,7 +147,7 @@ func (a *App) scheduledBar(cx *core.Scope, cs *composerState) core.Node {
 						},
 						MaxLines: 1,
 						StyleFunc: func() core.Style {
-							return core.Style{FlexShrink: core.NoShrink, FontSize: 12.5, Color: a.roles().TextMuted}
+							return core.Style{FlexShrink: core.NoShrink, FontSize: uiPt(12.5), Color: a.roles().TextMuted}
 						},
 					},
 					core.Show{
@@ -160,7 +160,7 @@ func (a *App) scheduledBar(cx *core.Scope, cs *composerState) core.Node {
 								core.Text{
 									Content: "·",
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 12.5, Color: a.roles().TextMuted}
+										return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted}
 									},
 								},
 								core.Text{
@@ -171,7 +171,7 @@ func (a *App) scheduledBar(cx *core.Scope, cs *composerState) core.Node {
 									},
 									MaxLines: 1,
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 12.5, Color: a.roles().Danger}
+										return core.Style{FontSize: uiPt(12.5), Color: a.roles().Danger}
 									},
 								},
 							}
@@ -181,7 +181,7 @@ func (a *App) scheduledBar(cx *core.Scope, cs *composerState) core.Node {
 					core.Icon{
 						SVG: lucide.ChevronRight(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.roles().TextMuted}
+							return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
 						},
 					},
 				},
@@ -293,9 +293,9 @@ func (a *App) scheduledListDialog(cx *core.Scope) core.Node {
 				st := core.Style{
 					Direction:    core.Row,
 					AlignItems:   core.AlignCenter,
-					Gap:          8,
-					Padding:      edgesXY(10, 8),
-					CornerRadius: 8,
+					Gap:          uiPt(8),
+					Padding:      edgesXY(uiPt(10), uiPt(8)),
+					CornerRadius: uiPt(8),
 					Background:   p.Sidebar,
 				}
 				if busy.Get() == msgAt().DelayID {
@@ -305,7 +305,7 @@ func (a *App) scheduledListDialog(cx *core.Scope) core.Node {
 			},
 			Children: []core.Node{
 				core.View{
-					Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 2},
+					Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: uiPt(2)},
 					Children: []core.Node{
 						core.Text{
 							TestID: "scheduled-when",
@@ -323,14 +323,14 @@ func (a *App) scheduledListDialog(cx *core.Scope) core.Node {
 								if msgAt().Failed {
 									c = p.Danger
 								}
-								return core.Style{FontSize: 12, FontWeight: core.FontWeightSemibold, Color: c}
+								return core.Style{FontSize: uiPt(12), FontWeight: core.FontWeightSemibold, Color: c}
 							},
 						},
 						core.Text{
 							ContentFunc: func() string { return formatRoomSubtitle(msgAt().Text) },
 							MaxLines:    2,
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 13.5, Color: a.roles().Text}
+								return core.Style{FontSize: uiPt(13.5), Color: a.roles().Text}
 							},
 						},
 					},
@@ -363,14 +363,14 @@ func (a *App) scheduledListDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.ScheduledTitle(cx) },
-		Width:     420,
+		Width:     uiPt(420),
 		Body: []core.Node{
 			core.Scroll{
-				Style: core.Style{MaxHeight: core.Pt(420)},
+				Style: core.Style{MaxHeight: core.Pt(uiPt(420))},
 				Children: []core.Node{
 					core.View{
 						TestID: "scheduled-list",
-						Style:  core.Style{Padding: core.All(12), Gap: 6},
+						Style:  core.Style{Padding: core.All(uiPt(12)), Gap: uiPt(6)},
 						Children: []core.Node{
 							core.Each(msgs, func(m state.ScheduledMessage) id.DelayID { return m.DelayID }, row),
 						},

@@ -57,10 +57,10 @@ func (a *App) composerOffersVoice(cs *composerState) bool {
 // composerRoundButton is the composer bar's 32 pt circular button style.
 func composerRoundButton() core.Style {
 	return core.Style{
-		Width:          core.Pt(32),
-		Height:         core.Pt(32),
+		Width:          core.Pt(uiPt(32)),
+		Height:         core.Pt(uiPt(32)),
 		FlexShrink:     core.NoShrink,
-		CornerRadius:   999,
+		CornerRadius:   uiPt(999),
 		AlignItems:     core.AlignCenter,
 		JustifyContent: core.JustifyCenter,
 	}
@@ -84,7 +84,7 @@ func (a *App) voiceMicButton(cx *core.Scope, cs *composerState) core.Node {
 			core.Icon{
 				SVG: lucide.Mic(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 16, Color: a.roles().TextSecondary}
+					return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary}
 				},
 			},
 		},
@@ -105,9 +105,9 @@ func (a *App) voiceRecordingBar(cx *core.Scope, cs *composerState, onSent func(i
 			return core.Style{
 				Direction:  core.Row,
 				AlignItems: core.AlignCenter,
-				Padding:    edgesXY(8, 6),
-				Gap:        6,
-				Height:     core.Pt(max(minH, 32) + 12),
+				Padding:    edgesXY(uiPt(8), uiPt(6)),
+				Gap:        uiPt(6),
+				Height:     core.Pt(max(minH, uiPt(32)) + uiPt(12)),
 			}
 		},
 		Children: []core.Node{
@@ -126,13 +126,13 @@ func (a *App) voiceRecordingBar(cx *core.Scope, cs *composerState, onSent func(i
 					core.Icon{
 						SVG: lucide.Trash(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 15, Color: a.roles().TextSecondary}
+							return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
 						},
 					},
 				},
 			},
 			core.View{
-				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Padding: core.Edges{Left: 4, Right: 4}, FlexShrink: core.NoShrink},
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8), Padding: core.Edges{Left: uiPt(4), Right: uiPt(4)}, FlexShrink: core.NoShrink},
 				Children: []core.Node{
 					core.View{
 						StyleFunc: func() core.Style {
@@ -141,7 +141,7 @@ func (a *App) voiceRecordingBar(cx *core.Scope, cs *composerState, onSent func(i
 							if phase() == voiceRecording {
 								c = p.Danger
 							}
-							return core.Style{Width: core.Pt(8), Height: core.Pt(8), CornerRadius: 999, Background: c}
+							return core.Style{Width: core.Pt(uiPt(8)), Height: core.Pt(uiPt(8)), CornerRadius: uiPt(999), Background: c}
 						},
 					},
 					core.Text{
@@ -154,7 +154,7 @@ func (a *App) voiceRecordingBar(cx *core.Scope, cs *composerState, onSent func(i
 								c = p.Text
 							}
 							return core.Style{
-								FontSize:    a.chatTextPt(13),
+								FontSize:    a.chatTextPt(uiPt(13)),
 								FontWeight:  core.FontWeightMedium,
 								FontVariant: core.FontTabularNums,
 								Color:       c,
@@ -165,7 +165,7 @@ func (a *App) voiceRecordingBar(cx *core.Scope, cs *composerState, onSent func(i
 			},
 			core.Canvas{
 				StyleFunc: func() core.Style {
-					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Height: core.Pt(voiceWaveHeight)}
+					return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Height: core.Pt(uiPt(voiceWaveHeight))}
 				},
 				Draw: func(d *core.Drawing, size core.Size) {
 					v := cs.voiceNow()
@@ -233,13 +233,13 @@ func (a *App) voiceRecordingBar(cx *core.Scope, cs *composerState, onSent func(i
 					core.Show{
 						When: busy,
 						Then: func(*core.Scope) core.Node {
-							return nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return a.roles().TextSecondary }}
+							return nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().TextSecondary }}
 						},
 						Else: func(*core.Scope) core.Node {
 							return core.Icon{
 								SVG: lucide.SendHorizontal(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 15, Color: a.roles().OnAccent}
+									return core.Style{FontSize: uiPt(15), Color: a.roles().OnAccent}
 								},
 							}
 						},

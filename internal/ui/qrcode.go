@@ -36,7 +36,7 @@ func (a *App) qrCodeView(cx *core.Scope, data []byte, label func() string, maxSi
 		return core.Text{
 			ContentFunc: func() string { return locales.QrCodeUnavailable(cx) },
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 13.5, Color: a.roles().Danger, TextAlign: core.TextAlignCenter}
+				return core.Style{FontSize: uiPt(13.5), Color: a.roles().Danger, TextAlign: core.TextAlignCenter}
 			},
 		}
 	}
@@ -48,7 +48,7 @@ func (a *App) qrCodeView(cx *core.Scope, data []byte, label func() string, maxSi
 			return core.Style{
 				AlignSelf:    core.AlignCenter,
 				Padding:      core.All(core.Points(cell * qrQuietZone)),
-				CornerRadius: 12,
+				CornerRadius: uiPt(12),
 				Background:   core.RGBA(0xffffff, 1),
 				BorderWidth:  1,
 				BorderColor:  a.roles().Border,

@@ -51,9 +51,9 @@ func (a *App) logoutAccountPill(cx *core.Scope) core.Node {
 		func() id.ContentURIString { return a.currentLogoutAccount().avatarMXC },
 		func() string { return a.currentLogoutAccount().abbr },
 		func() int { return a.currentLogoutAccount().colorIdx },
-		entityPillAvatarSize,
-		entityPillCapsuleRadius,
-		8,
+		uiPt(entityPillAvatarSize),
+		uiPt(entityPillCapsuleRadius),
+		uiPt(8),
 	)
 	return a.adwEntityPill(adwEntityPillOptions{
 		TestID: "logout-account-pill",
@@ -106,10 +106,10 @@ func (a *App) logoutDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.LogoutConfirmTitle(cx) },
-		Width:     380,
+		Width:     uiPt(380),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.All(16), Gap: 10},
+				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
 				Children: []core.Node{
 					core.Text{
 						SpansFunc: func() []core.Span {
@@ -119,7 +119,7 @@ func (a *App) logoutDialog(cx *core.Scope) core.Node {
 							)
 						},
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.roles().Text}
+							return core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: a.roles().Text}
 						},
 					},
 				},

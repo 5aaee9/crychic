@@ -177,9 +177,9 @@ func (a *App) createPollDialog(cx *core.Scope) core.Node {
 					OnPress:   func(core.PressEvent) { removeAnswer(item().key) },
 					StyleFunc: func() core.Style {
 						return core.Style{
-							Width:          core.Pt(30),
-							Height:         core.Pt(30),
-							CornerRadius:   7,
+							Width:          core.Pt(uiPt(30)),
+							Height:         core.Pt(uiPt(30)),
+							CornerRadius:   uiPt(7),
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifyCenter,
 							Cursor:         core.CursorPointer,
@@ -190,7 +190,7 @@ func (a *App) createPollDialog(cx *core.Scope) core.Node {
 						core.Icon{
 							SVG: lucide.X(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 15, Color: a.roles().TextMuted}
+								return core.Style{FontSize: uiPt(15), Color: a.roles().TextMuted}
 							},
 						},
 					},
@@ -216,7 +216,7 @@ func (a *App) createPollDialog(cx *core.Scope) core.Node {
 						core.Icon{
 							SVG: lucide.Plus(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 16, Color: a.roles().Text}
+								return core.Style{FontSize: uiPt(16), Color: a.roles().Text}
 							},
 						},
 						func() string { return locales.PollAddAnswer(cx) }, nil, nil,
@@ -234,32 +234,32 @@ func (a *App) createPollDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.PollCreate(cx) },
-		Width:     440,
-		Height:    560,
+		Width:     uiPt(440),
+		Height:    uiPt(560),
 		Body: []core.Node{
 			core.Scroll{
 				TestID: "create-poll",
 				Style:  core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 				Children: []core.Node{
 					core.View{
-						Style: core.Style{Direction: core.Column, Padding: core.All(16), Gap: 18},
+						Style: core.Style{Direction: core.Column, Padding: core.All(uiPt(16)), Gap: uiPt(18)},
 						Children: []core.Node{
 							a.adwBoxedList(cx,
 								a.adwEntryRowFunc(cx, func() string { return locales.PollQuestion(cx) }, nil, question, false, func() {}),
 							),
 							core.View{
-								Style: core.Style{Gap: 6},
+								Style: core.Style{Gap: uiPt(6)},
 								Children: []core.Node{
 									core.Text{
 										ContentFunc: func() string { return locales.PollAnswers(cx) },
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13, FontWeight: core.FontWeightBold, Color: a.roles().Text, Margin: core.Edges{Left: 2, Bottom: 2}}
+											return core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightBold, Color: a.roles().Text, Margin: core.Edges{Left: uiPt(2), Bottom: uiPt(2)}}
 										},
 									},
 									core.View{
 										StyleFunc: func() core.Style {
 											p := a.roles()
-											return core.Style{Background: p.Card, CornerRadius: 12, BorderWidth: 1, BorderColor: p.Border, Overflow: core.Hidden}
+											return core.Style{Background: p.Card, CornerRadius: uiPt(12), BorderWidth: 1, BorderColor: p.Border, Overflow: core.Hidden}
 										},
 										Children: []core.Node{
 											core.Each(answers.Get, func(f pollAnswerField) int { return f.key }, answerRow),
@@ -284,7 +284,7 @@ func (a *App) createPollDialog(cx *core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: errText.Get,
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 12.5, Color: a.roles().Danger}
+											return core.Style{FontSize: uiPt(12.5), Color: a.roles().Danger}
 										},
 									}
 								},

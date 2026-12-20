@@ -186,6 +186,8 @@ type HiddenStickerPack struct {
 
 // Preferences holds user-configurable UI and client settings.
 type Preferences struct {
+	// InterfaceScale sizes the whole interface, in percent.
+	InterfaceScale      int `json:"interface_scale,omitzero"`
 	ChatTextScale       int `json:"chat_text_scale,omitzero"`
 	ChatImageScale      int `json:"chat_image_scale,omitzero"`
 	ChatMessageGroupGap int `json:"chat_message_group_gap"`
@@ -331,6 +333,10 @@ func (p Preferences) Clone() Preferences {
 }
 
 const (
+	DefaultInterfaceScale      = 100
+	MinInterfaceScale          = 80
+	MaxInterfaceScale          = 150
+	InterfaceScaleStep         = 10
 	DefaultChatTextScale       = 100
 	MinChatTextScale           = 75
 	MaxChatTextScale           = 150
@@ -351,6 +357,10 @@ func normalizeChatScale(v, fallback, lo, hi, step int) int {
 	}
 	v = min(hi, max(lo, v))
 	return lo + (v-lo+step/2)/step*step
+}
+
+func NormalizeInterfaceScale(v int) int {
+	return normalizeChatScale(v, DefaultInterfaceScale, MinInterfaceScale, MaxInterfaceScale, InterfaceScaleStep)
 }
 
 func NormalizeChatTextScale(v int) int {
@@ -463,6 +473,7 @@ func (p PeerAudio) Gain() float32 {
 func DefaultPreferences() Preferences {
 	return Preferences{
 		Calls:                CallPrefs{CameraHeight: 720, CameraFPS: 30, ScreenHeight: 1440, ScreenFPS: 30},
+		InterfaceScale:       DefaultInterfaceScale,
 		ChatTextScale:        DefaultChatTextScale,
 		ChatImageScale:       DefaultChatImageScale,
 		ChatMessageGroupGap:  DefaultChatMessageGroupGap,
@@ -557,6 +568,7 @@ func normalizePreferences(prefs *Preferences) {
 			prefs.Accent = AccentDefault
 		}
 	}
+	prefs.InterfaceScale = NormalizeInterfaceScale(prefs.InterfaceScale)
 	prefs.ChatTextScale = NormalizeChatTextScale(prefs.ChatTextScale)
 	prefs.ChatImageScale = NormalizeChatImageScale(prefs.ChatImageScale)
 	prefs.ChatMessageGroupGap = NormalizeChatMessageGroupGap(prefs.ChatMessageGroupGap)

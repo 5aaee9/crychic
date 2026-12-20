@@ -163,12 +163,12 @@ func (a *App) updateSelectionEdgeScroll(cx *core.Scope, localY, viewportH core.P
 	)
 	var speed core.Points
 	if viewportH > 0 {
-		if localY < edgeMargin {
-			ratio := min((edgeMargin-localY)/edgeMargin, 1.5)
-			speed = -(minStep + (maxStep-minStep)*ratio)
-		} else if localY > viewportH-edgeMargin {
-			ratio := min((localY-(viewportH-edgeMargin))/edgeMargin, 1.5)
-			speed = minStep + (maxStep-minStep)*ratio
+		if localY < uiPt(edgeMargin) {
+			ratio := min((uiPt(edgeMargin)-localY)/uiPt(edgeMargin), 1.5)
+			speed = -(uiPt(minStep) + uiPt(maxStep-minStep)*ratio)
+		} else if localY > viewportH-uiPt(edgeMargin) {
+			ratio := min((localY-(viewportH-uiPt(edgeMargin)))/uiPt(edgeMargin), 1.5)
+			speed = uiPt(minStep) + uiPt(maxStep-minStep)*ratio
 		}
 	}
 	if speed == 0 {
@@ -481,9 +481,9 @@ func (a *App) adwMessageSelectCheckbox(cx *core.Scope, selected func() bool) cor
 		StyleFunc: func() core.Style {
 			p := a.roles()
 			st := core.Style{
-				Width:          core.Pt(20),
-				Height:         core.Pt(20),
-				CornerRadius:   999,
+				Width:          core.Pt(uiPt(20)),
+				Height:         core.Pt(uiPt(20)),
+				CornerRadius:   uiPt(999),
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 				FlexShrink:     core.NoShrink,
@@ -492,7 +492,7 @@ func (a *App) adwMessageSelectCheckbox(cx *core.Scope, selected func() bool) cor
 				st.Background = p.Accent
 			} else {
 				st.Background = core.Transparent
-				st.BorderWidth = 1.5
+				st.BorderWidth = uiPt(1.5)
 				st.BorderColor = p.TextFaint
 			}
 			return st
@@ -505,7 +505,7 @@ func (a *App) adwMessageSelectCheckbox(cx *core.Scope, selected func() bool) cor
 						SVG: lucide.Check(),
 						StyleFunc: func() core.Style {
 							return core.Style{
-								FontSize:   12,
+								FontSize:   uiPt(12),
 								Color:      a.roles().OnAccent,
 								FlexShrink: core.NoShrink,
 							}
@@ -541,9 +541,9 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 			StyleFunc: func() core.Style {
 				p := a.roles()
 				return core.Style{
-					Width:          core.Pt(32),
-					Height:         core.Pt(32),
-					CornerRadius:   8,
+					Width:          core.Pt(uiPt(32)),
+					Height:         core.Pt(uiPt(32)),
+					CornerRadius:   uiPt(8),
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
 					Cursor:         core.CursorPointer,
@@ -554,7 +554,7 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 				core.Icon{
 					SVG: icon(),
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 15, Color: a.roles().OnAccent}
+						return core.Style{FontSize: uiPt(15), Color: a.roles().OnAccent}
 					},
 				},
 			},
@@ -569,13 +569,13 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 			StyleFunc: func() core.Style {
 				p := a.roles()
 				return core.Style{
-					Height:         core.Pt(32),
-					Padding:        edgesXY(10, 0),
-					CornerRadius:   8,
+					Height:         core.Pt(uiPt(32)),
+					Padding:        edgesXY(uiPt(10), 0),
+					CornerRadius:   uiPt(8),
 					Direction:      core.Row,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
-					Gap:            6,
+					Gap:            uiPt(6),
 					Cursor:         core.CursorPointer,
 					Hover:          &core.Style{Background: barHover(p)},
 				}
@@ -584,7 +584,7 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 				core.Icon{
 					SVG: icon(),
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 14, Color: a.roles().OnAccent}
+						return core.Style{FontSize: uiPt(14), Color: a.roles().OnAccent}
 					},
 				},
 				core.Text{
@@ -592,7 +592,7 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 					MaxLines:    1,
 					StyleFunc: func() core.Style {
 						return core.Style{
-							FontSize:   13.5,
+							FontSize:   uiPt(13.5),
 							FontWeight: core.FontWeightBold,
 							Color:      a.roles().OnAccent,
 						}
@@ -606,25 +606,25 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 		TestID: "message-selection-bar",
 		Style: core.Style{
 			FlexShrink: core.NoShrink,
-			Padding:    core.Edges{Left: 18, Top: 6, Right: 18, Bottom: 16},
+			Padding:    core.Edges{Left: uiPt(18), Top: uiPt(6), Right: uiPt(18), Bottom: uiPt(16)},
 		},
 		Children: []core.Node{
 			core.View{
 				StyleFunc: func() core.Style {
 					return core.Style{
-						Height:         core.Pt(46),
-						CornerRadius:   12,
+						Height:         core.Pt(uiPt(46)),
+						CornerRadius:   uiPt(12),
 						Background:     a.roles().Accent,
 						Direction:      core.Row,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifySpaceBetween,
-						Padding:        edgesXY(8, 0),
-						Gap:            8,
+						Padding:        edgesXY(uiPt(8), 0),
+						Gap:            uiPt(8),
 					}
 				},
 				Children: []core.Node{
 					core.View{
-						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6)},
 						Children: []core.Node{
 							barIconButton(lucide.X, func() string { return locales.CommonClose(cx) }, a.clearMessageSelection),
 							core.Text{
@@ -634,7 +634,7 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 								MaxLines: 1,
 								StyleFunc: func() core.Style {
 									return core.Style{
-										FontSize:   13.5,
+										FontSize:   uiPt(13.5),
 										FontWeight: core.FontWeightSemibold,
 										Color:      a.roles().OnAccent,
 									}
@@ -643,7 +643,7 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 						},
 					},
 					core.View{
-						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4},
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4)},
 						Children: []core.Node{
 							core.Show{
 								When: a.canDeleteSelectedMessages,
@@ -653,15 +653,15 @@ func (a *App) messageSelectionBar(cx *core.Scope) core.Node {
 										Then: func(*core.Scope) core.Node {
 											return core.View{
 												TestID: "message-selection-delete-progress",
-												Style:  core.Style{Width: core.Pt(32), Height: core.Pt(32), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+												Style:  core.Style{Width: core.Pt(uiPt(32)), Height: core.Pt(uiPt(32)), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 												Children: []core.Node{
 													nsui.ProgressRing{
 														Value: func() float32 {
 															p := a.batchDelete.Get()
 															return float32(p.done) * 100 / float32(p.total)
 														},
-														Size:      18,
-														LineWidth: 2.2,
+														Size:      uiPt(18),
+														LineWidth: uiPt(2.2),
 														Tint:      func() core.Color { return a.roles().OnAccent },
 													},
 												},

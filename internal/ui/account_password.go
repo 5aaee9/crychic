@@ -132,10 +132,10 @@ func (a *App) changePasswordDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.AccountChangePassword(cx) },
-		Width:     400,
+		Width:     uiPt(400),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.All(16), Gap: 10},
+				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
 				Children: []core.Node{
 					a.adwBoxedList(cx,
 						a.adwEntryRowFunc(cx, func() string { return locales.AccountNewPassword(cx) }, nil, newPassword, true, confirm),

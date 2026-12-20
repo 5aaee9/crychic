@@ -93,8 +93,8 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 				}
 				return core.Style{
 					FlexGrow:       1,
-					Height:         core.Pt(28),
-					CornerRadius:   7,
+					Height:         core.Pt(uiPt(28)),
+					CornerRadius:   uiPt(7),
 					Background:     bg,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
@@ -114,7 +114,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 							w = core.FontWeightSemibold
 						}
 						return core.Style{
-							FontSize:   12.5,
+							FontSize:   uiPt(12.5),
 							FontWeight: w,
 							Color:      c,
 						}
@@ -139,8 +139,8 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 				return core.Style{
 					Direction:    core.Row,
 					AlignItems:   core.AlignCenter,
-					Gap:          4,
-					Padding:      edgesXY(8, 6),
+					Gap:          uiPt(4),
+					Padding:      edgesXY(uiPt(8), uiPt(6)),
 					Borders:      core.Edges{Bottom: 1},
 					BorderColors: core.EdgeColors{Bottom: p.Border},
 					FlexShrink:   core.NoShrink,
@@ -153,7 +153,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 	emojiTab := core.View{
 		Style: dockedPickerStyle(opts.Docked, core.Style{
 			Direction: core.Column,
-			Width:     core.Pt(320),
+			Width:     core.Pt(uiPt(320)),
 		}),
 		Children: []core.Node{
 			nsui.EmojiPicker{
@@ -196,7 +196,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 						StyleFunc: func() core.Style {
 							p := a.roles()
 							return core.Style{
-								Padding:      edgesXY(8, 6),
+								Padding:      edgesXY(uiPt(8), uiPt(6)),
 								Borders:      core.Edges{Top: 1},
 								BorderColors: core.EdgeColors{Top: p.Border},
 								FlexShrink:   core.NoShrink,
@@ -215,9 +215,9 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 									return core.Style{
 										Direction:    core.Row,
 										AlignItems:   core.AlignCenter,
-										Gap:          8,
-										Padding:      edgesXY(10, 7),
-										CornerRadius: 7,
+										Gap:          uiPt(8),
+										Padding:      edgesXY(uiPt(10), uiPt(7)),
+										CornerRadius: uiPt(7),
 										Background:   p.Fill,
 										Cursor:       core.CursorPointer,
 										Hover:        &core.Style{Background: p.FillStrong},
@@ -228,7 +228,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 										SVG: lucide.Plus(),
 										StyleFunc: func() core.Style {
 											return core.Style{
-												FontSize:   14,
+												FontSize:   uiPt(14),
 												Color:      a.roles().TextSecondary,
 												FlexShrink: core.NoShrink,
 											}
@@ -244,7 +244,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 												FlexGrow:   1,
 												FlexShrink: core.Shrink(1),
 												MinWidth:   core.Pt(0),
-												FontSize:   13,
+												FontSize:   uiPt(13),
 												FontWeight: core.FontWeightMedium,
 												Color:      a.roles().Text,
 											}
@@ -301,7 +301,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 				st := core.Style{
 					Width:          core.Pt(edge()),
 					Height:         core.Pt(edge()),
-					CornerRadius:   7,
+					CornerRadius:   uiPt(7),
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
 					Cursor:         core.CursorPointer,
@@ -316,12 +316,12 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 				emoji.View(mediaViewSpec{
 					Fit:    core.Contain,
 					Style:  core.Style{Width: core.Pct(70), Height: core.Pct(70)},
-					Failed: a.mediaFailedIcon(16),
+					Failed: a.mediaFailedIcon(uiPt(16)),
 					Placeholder: func(*core.Scope) core.Node {
 						return core.Icon{
 							SVG: lucide.Image(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 16, Color: a.roles().TextMuted}
+								return core.Style{FontSize: uiPt(16), Color: a.roles().TextMuted}
 							},
 						}
 					},
@@ -331,7 +331,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 	}
 
 	pickerFilterBar := func(barCx *core.Scope, query *core.Signal[string], placeholder, label func() string, onSubmit func()) core.Node {
-		return a.adwSearchField(barCx, query, label, placeholder, autoFocus(), onSubmit, func(value string) { query.Set(value) }, core.Edges{Top: 8, Right: 8, Bottom: 4, Left: 8})
+		return a.adwSearchField(barCx, query, label, placeholder, autoFocus(), onSubmit, func(value string) { query.Set(value) }, core.Edges{Top: uiPt(8), Right: uiPt(8), Bottom: uiPt(4), Left: uiPt(8)})
 	}
 
 	pickerPackTabBar := func(
@@ -360,9 +360,9 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 						bg = p.Active
 					}
 					return core.Style{
-						Width:          core.Pt(36),
-						Height:         core.Pt(36),
-						CornerRadius:   7,
+						Width:          core.Pt(uiPt(36)),
+						Height:         core.Pt(uiPt(36)),
+						CornerRadius:   uiPt(7),
 						Background:     bg,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyCenter,
@@ -376,7 +376,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 		}
 
 		manage := core.View{
-			Style: core.Style{Padding: core.Edges{Right: 6}, FlexShrink: core.NoShrink},
+			Style: core.Style{Padding: core.Edges{Right: uiPt(6)}, FlexShrink: core.NoShrink},
 			Children: []core.Node{
 				a.adwIconButtonFunc(barCx, lucide.Settings, func() string { return locales.ImagePackManage(barCx) }, nil, func() {
 					if opts.OnCancel != nil {
@@ -407,7 +407,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 						FlexGrow:   1,
 						FlexBasis:  core.Pt(0),
 						MinWidth:   core.Pt(0),
-						Height:     core.Pt(44),
+						Height:     core.Pt(uiPt(44)),
 						FlexShrink: core.NoShrink,
 					},
 					Children: []core.Node{
@@ -415,8 +415,8 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 							Style: core.Style{
 								Direction:  core.Row,
 								AlignItems: core.AlignCenter,
-								Gap:        4,
-								Padding:    edgesXY(8, 4),
+								Gap:        uiPt(4),
+								Padding:    edgesXY(uiPt(8), uiPt(4)),
 								FlexShrink: core.NoShrink,
 							},
 							Children: []core.Node{
@@ -435,7 +435,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 													if strings.TrimSpace(query.Get()) == "" && activePack.Get() == pickerRecentPackKey {
 														c = p.Text
 													}
-													return core.Style{FontSize: 18, Color: c}
+													return core.Style{FontSize: uiPt(18), Color: c}
 												},
 											},
 										)
@@ -457,13 +457,13 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 										prefix+"-pack-tab-"+pk,
 										icon.View(mediaViewSpec{
 											Fit:    core.Contain,
-											Style:  core.Style{Width: core.Pt(26), Height: core.Pt(26)},
-											Failed: a.mediaFailedIcon(18),
+											Style:  core.Style{Width: core.Pt(uiPt(26)), Height: core.Pt(uiPt(26))},
+											Failed: a.mediaFailedIcon(uiPt(18)),
 											Placeholder: func(*core.Scope) core.Node {
 												return core.Icon{
 													SVG: lucide.Image(),
 													StyleFunc: func() core.Style {
-														return core.Style{FontSize: 18, Color: a.roles().TextMuted}
+														return core.Style{FontSize: uiPt(18), Color: a.roles().TextMuted}
 													},
 												}
 											},
@@ -521,7 +521,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 		pinnedPack := initialPack
 		gridWidth := core.NewSignal(tabCx, core.Points(0))
 		grid := core.NewMemoFunc(tabCx, func() pickerGrid {
-			return pickerGridFor(opts.Docked, gridWidth.Get(), 40, 2, 7, 3)
+			return pickerGridFor(opts.Docked, gridWidth.Get(), uiPt(40), uiPt(2), 7, 3)
 		}, func(a, b pickerGrid) bool { return a == b })
 		inlineEdge := func() core.Points { return grid.Get().tile }
 
@@ -577,8 +577,8 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 			},
 			Style: dockedPickerStyle(opts.Docked, core.Style{
 				Direction: core.Column,
-				Width:     core.Pt(320),
-				Height:    core.Pt(360),
+				Width:     core.Pt(uiPt(320)),
+				Height:    core.Pt(uiPt(360)),
 			}),
 			Children: []core.Node{
 				pickerFilterBar(tabCx, customQuery, func() string { return locales.PickerFilterCustomEmojis(tabCx) }, func() string { return locales.PickerSearchCustomEmojis(tabCx) }, submitFirstInline),
@@ -590,7 +590,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 						return core.View{
 							Style: core.Style{
 								FlexGrow:       1,
-								Padding:        core.All(24),
+								Padding:        core.All(uiPt(24)),
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
 							},
@@ -598,7 +598,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 								core.Text{
 									ContentFunc: func() string { return locales.PickerNoMatchingCustomEmojis(cx) },
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 13, Color: a.roles().TextMuted}
+										return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
 									},
 								},
 							},
@@ -608,7 +608,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 						return core.List{
 							Ref:           listRef,
 							TestID:        "custom-emoji-picker-list",
-							EstimatedSize: 42,
+							EstimatedSize: uiPt(42),
 							Count:         func() int { return len(rowsMemo.Get()) },
 							Key: func(i int) any {
 								rows := rowsMemo.GetUntracked()
@@ -674,11 +674,11 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 								if r.Type() == "header" {
 									return core.View{
 										StyleFunc: func() core.Style {
-											topPad := core.Points(8)
+											topPad := uiPt(core.Points(8))
 											if r.Index() == 0 {
-												topPad = 6
+												topPad = uiPt(6)
 											}
-											return core.Style{Padding: core.Edges{Left: 12, Right: 12, Top: topPad, Bottom: 4}}
+											return core.Style{Padding: core.Edges{Left: uiPt(12), Right: uiPt(12), Top: topPad, Bottom: uiPt(4)}}
 										},
 										Children: []core.Node{
 											core.Text{
@@ -692,7 +692,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 												MaxLines: 1,
 												StyleFunc: func() core.Style {
 													return core.Style{
-														FontSize:   11.5,
+														FontSize:   uiPt(11.5),
 														FontWeight: core.FontWeightSemibold,
 														Color:      a.roles().TextMuted,
 													}
@@ -720,8 +720,8 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 								return core.View{
 									Style: core.Style{
 										Direction: core.Row,
-										Gap:       2,
-										Padding:   core.Edges{Left: 8, Right: 8, Bottom: 2},
+										Gap:       uiPt(2),
+										Padding:   core.Edges{Left: uiPt(8), Right: uiPt(8), Bottom: uiPt(2)},
 									},
 									Children: tiles,
 								}
@@ -776,7 +776,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 				st := core.Style{
 					Width:          core.Pt(edge()),
 					Height:         core.Pt(edge()),
-					CornerRadius:   9,
+					CornerRadius:   uiPt(9),
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
 					Cursor:         core.CursorPointer,
@@ -808,7 +808,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 						return ""
 					},
 					StyleFunc: func() core.Style {
-						st := core.Style{FontSize: 22, Color: a.roles().TextFaint}
+						st := core.Style{FontSize: uiPt(22), Color: a.roles().TextFaint}
 						if sticker.Shown() {
 							st.Display = core.DisplayNone
 						}
@@ -832,7 +832,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 		pinnedPack := initialPack
 		gridWidth := core.NewSignal(tabCx, core.Points(0))
 		grid := core.NewMemoFunc(tabCx, func() pickerGrid {
-			return pickerGridFor(opts.Docked, gridWidth.Get(), 72, 4, 4, 1)
+			return pickerGridFor(opts.Docked, gridWidth.Get(), uiPt(72), uiPt(4), 4, 1)
 		}, func(a, b pickerGrid) bool { return a == b })
 		stickerEdge := func() core.Points { return grid.Get().tile }
 
@@ -886,8 +886,8 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 			},
 			Style: dockedPickerStyle(opts.Docked, core.Style{
 				Direction: core.Column,
-				Width:     core.Pt(320),
-				Height:    core.Pt(360),
+				Width:     core.Pt(uiPt(320)),
+				Height:    core.Pt(uiPt(360)),
 			}),
 			Children: []core.Node{
 				pickerFilterBar(tabCx, stickerQuery, func() string { return locales.PickerFilterStickers(tabCx) }, func() string { return locales.PickerSearchStickers(tabCx) }, submitFirstSticker),
@@ -899,7 +899,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 						return core.View{
 							Style: core.Style{
 								FlexGrow:       1,
-								Padding:        core.All(24),
+								Padding:        core.All(uiPt(24)),
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
 							},
@@ -912,7 +912,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 										return locales.PickerNoStickerPacks(cx)
 									},
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 13, Color: a.roles().TextMuted}
+										return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
 									},
 								},
 							},
@@ -922,7 +922,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 						return core.List{
 							Ref:           listRef,
 							TestID:        "sticker-picker-list",
-							EstimatedSize: 76,
+							EstimatedSize: uiPt(76),
 							Count:         func() int { return len(rowsMemo.Get()) },
 							Key: func(i int) any {
 								rows := rowsMemo.GetUntracked()
@@ -988,11 +988,11 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 								if r.Type() == "header" {
 									return core.View{
 										StyleFunc: func() core.Style {
-											topPad := core.Points(8)
+											topPad := uiPt(core.Points(8))
 											if r.Index() == 0 {
-												topPad = 6
+												topPad = uiPt(6)
 											}
-											return core.Style{Padding: core.Edges{Left: 12, Right: 12, Top: topPad, Bottom: 4}}
+											return core.Style{Padding: core.Edges{Left: uiPt(12), Right: uiPt(12), Top: topPad, Bottom: uiPt(4)}}
 										},
 										Children: []core.Node{
 											core.Text{
@@ -1006,7 +1006,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 												MaxLines: 1,
 												StyleFunc: func() core.Style {
 													return core.Style{
-														FontSize:   11.5,
+														FontSize:   uiPt(11.5),
 														FontWeight: core.FontWeightSemibold,
 														Color:      a.roles().TextMuted,
 													}
@@ -1034,8 +1034,8 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 								return core.View{
 									Style: core.Style{
 										Direction: core.Row,
-										Gap:       4,
-										Padding:   core.Edges{Left: 8, Right: 8, Bottom: 4},
+										Gap:       uiPt(4),
+										Padding:   core.Edges{Left: uiPt(8), Right: uiPt(8), Bottom: uiPt(4)},
 									},
 									Children: tiles,
 								}
@@ -1066,7 +1066,7 @@ func (a *App) emojiPickerPanel(cx *core.Scope, opts emojiPickerOptions) core.Nod
 	return core.View{
 		Style: dockedPickerStyle(opts.Docked, core.Style{
 			Direction: core.Column,
-			Width:     core.Pt(320),
+			Width:     core.Pt(uiPt(320)),
 		}),
 		Children: children,
 	}
@@ -1100,7 +1100,7 @@ type pickerGrid struct {
 // popover's cols, and then keep growing. The popover keeps its fixed grid.
 func pickerGridFor(docked bool, width, base, gap core.Points, cols, extra int) pickerGrid {
 	const pad = 8 // each side of a grid row
-	inner := width - 2*pad
+	inner := width - uiPt(2*pad)
 	if !docked || inner <= 0 {
 		return pickerGrid{cols: cols, tile: base}
 	}

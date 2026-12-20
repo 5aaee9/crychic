@@ -237,11 +237,11 @@ func (a *App) sendLaterDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.SendLaterTitle(cx) },
-		Width:     320,
+		Width:     uiPt(320),
 		Body: []core.Node{
 			core.View{
 				TestID: "send-later",
-				Style:  core.Style{Padding: core.All(16), Gap: 12, AlignItems: core.AlignCenter},
+				Style:  core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(12), AlignItems: core.AlignCenter},
 				Children: []core.Node{
 					core.Show{
 						When: func() bool { return a.sendLaterTarget.Get() != nil },
@@ -265,13 +265,13 @@ func (a *App) sendLaterDialog(cx *core.Scope) core.Node {
 							Direction:      core.Row,
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifySpaceBetween,
-							Width:          core.Pt(adwCalendarWidth),
+							Width:          core.Pt(uiPt(adwCalendarWidth)),
 						},
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: func() string { return locales.SendLaterTime(cx) },
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13.5, Color: a.roles().Text}
+									return core.Style{FontSize: uiPt(13.5), Color: a.roles().Text}
 								},
 							},
 							nsui.TimeField{
@@ -309,9 +309,9 @@ func (a *App) sendLaterDialog(cx *core.Scope) core.Node {
 								c = p.Danger
 							}
 							return core.Style{
-								Width:     core.Pt(adwCalendarWidth),
-								MinHeight: core.Pt(36),
-								FontSize:  12.5,
+								Width:     core.Pt(uiPt(adwCalendarWidth)),
+								MinHeight: core.Pt(uiPt(36)),
+								FontSize:  uiPt(12.5),
 								Color:     c,
 							}
 						},
@@ -323,8 +323,8 @@ func (a *App) sendLaterDialog(cx *core.Scope) core.Node {
 								ContentFunc: func() string { return locales.SendLaterEncryptedNote(cx) },
 								StyleFunc: func() core.Style {
 									return core.Style{
-										Width:    core.Pt(adwCalendarWidth),
-										FontSize: 12.5,
+										Width:    core.Pt(uiPt(adwCalendarWidth)),
+										FontSize: uiPt(12.5),
 										Color:    a.roles().TextMuted,
 									}
 								},

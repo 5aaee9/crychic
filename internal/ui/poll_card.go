@@ -69,25 +69,25 @@ func nextPollSelection(p *state.Poll, own []string, answerID string) ([]string, 
 // pollCardHeight estimates the poll card's height for a row width, so the
 // timeline reserves it before the row is measured.
 func pollCardHeight(p *state.Poll, width core.Points, textScale float32) core.Points {
-	inner := min(pollCardMaxWidth, max(core.Points(180), width-96)) - 2*pollCardPadX
+	inner := min(uiPt(pollCardMaxWidth), max(uiPt(core.Points(180)), width-uiPt(96))) - uiPt(2*pollCardPadX)
 	lines := func(text string, charWidth float64, extra core.Points, maxLines int) int {
-		perLine := max(10, int(float64(inner-extra)/(charWidth*float64(textScale))))
+		perLine := max(10, int(float64(inner-extra)/(charWidth*float64(textScale)*float64(uiScale()))))
 		n := max(1, (utf8.RuneCountInString(text)+perLine-1)/perLine)
 		if maxLines > 0 {
 			n = min(n, maxLines)
 		}
 		return n
 	}
-	h := 4 + 2 + 2*pollCardPadY + scalePt(pollCaptionHeight, textScale) + 4
-	h += core.Points(lines(p.Question, 8, 0, 0)) * scalePt(pollQuestionLine, textScale)
+	h := uiPt(4+2+2*pollCardPadY) + scalePt(uiPt(pollCaptionHeight), textScale) + uiPt(4)
+	h += core.Points(lines(p.Question, 8, 0, 0)) * scalePt(uiPt(pollQuestionLine), textScale)
 	if p.MaxSelections > 1 {
-		h += scalePt(pollHintHeight, textScale)
+		h += scalePt(uiPt(pollHintHeight), textScale)
 	}
-	h += 6
+	h += uiPt(6)
 	for _, answer := range p.Answers {
-		h += core.Points(lines(answer.Text, 7.5, 18+10+16+40, pollAnswerMaxLine))*scalePt(pollAnswerLine, textScale) + pollAnswerChrome + pollAnswerGap
+		h += core.Points(lines(answer.Text, 7.5, uiPt(18+10+16+40), pollAnswerMaxLine))*scalePt(uiPt(pollAnswerLine), textScale) + uiPt(pollAnswerChrome) + uiPt(pollAnswerGap)
 	}
-	return h + scalePt(pollFooterHeight, textScale)
+	return h + scalePt(uiPt(pollFooterHeight), textScale)
 }
 
 // pollCard shows the poll of the message at msgAt: its question, answers to
@@ -182,10 +182,10 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 						st := core.Style{
 							Direction:    core.Row,
 							AlignItems:   core.AlignStart,
-							Gap:          10,
-							Padding:      edgesXY(8, 6),
-							CornerRadius: 8,
-							FocusVisible: &core.Style{OutlineWidth: 2, OutlineColor: p.Focus},
+							Gap:          uiPt(10),
+							Padding:      edgesXY(uiPt(8), uiPt(6)),
+							CornerRadius: uiPt(8),
+							FocusVisible: &core.Style{OutlineWidth: uiPt(2), OutlineColor: p.Focus},
 						}
 						if canVote() {
 							st.Cursor = core.CursorPointer
@@ -196,10 +196,10 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 					Children: []core.Node{
 						a.pollIndicator(isVoted, multiple),
 						core.View{
-							Style: core.Style{Direction: core.Column, Gap: 5, FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
+							Style: core.Style{Direction: core.Column, Gap: uiPt(5), FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 							Children: []core.Node{
 								core.View{
-									Style: core.Style{Direction: core.Row, Gap: 10, AlignItems: core.AlignStart},
+									Style: core.Style{Direction: core.Row, Gap: uiPt(10), AlignItems: core.AlignStart},
 									Children: []core.Node{
 										core.Text{
 											ContentFunc: func() string { return item().Text },
@@ -208,8 +208,8 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 												st := core.Style{
 													FlexGrow:   1,
 													FlexShrink: core.Shrink(1),
-													FontSize:   a.chatTextPt(13.5),
-													LineHeight: a.chatTextPt(pollAnswerLine),
+													FontSize:   a.chatTextPt(uiPt(13.5)),
+													LineHeight: a.chatTextPt(uiPt(pollAnswerLine)),
 													Color:      a.roles().Text,
 												}
 												if poll().Ended && highlighted() {
@@ -225,7 +225,7 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 													ContentFunc: func() string { return locales.MsgPollVotes(cx, item().Votes) },
 													MaxLines:    1,
 													StyleFunc: func() core.Style {
-														return core.Style{FlexShrink: core.NoShrink, FontSize: a.chatTextPt(12), LineHeight: a.chatTextPt(pollAnswerLine), Color: a.roles().TextMuted}
+														return core.Style{FlexShrink: core.NoShrink, FontSize: a.chatTextPt(uiPt(12)), LineHeight: a.chatTextPt(uiPt(pollAnswerLine)), Color: a.roles().TextMuted}
 													},
 												}
 											},
@@ -235,7 +235,7 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 								// The bar track stays in place while results are hidden.
 								core.View{
 									StyleFunc: func() core.Style {
-										st := core.Style{Height: core.Pt(4), CornerRadius: 2, Overflow: core.Hidden}
+										st := core.Style{Height: core.Pt(uiPt(4)), CornerRadius: uiPt(2), Overflow: core.Hidden}
 										if resultsShown() {
 											st.Background = a.roles().FillStrong
 										}
@@ -252,7 +252,7 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 														if highlighted() {
 															fill = p.Accent
 														}
-														return core.Style{Width: core.Pct(float32(100 * share())), Height: core.Pct(100), CornerRadius: 2, Background: fill}
+														return core.Style{Width: core.Pct(float32(100 * share())), Height: core.Pct(100), CornerRadius: uiPt(2), Background: fill}
 													},
 												}
 											},
@@ -284,12 +284,12 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 				StyleFunc: func() core.Style {
 					p := a.roles()
 					return core.Style{
-						MaxWidth:     core.Pt(pollCardMaxWidth),
+						MaxWidth:     core.Pt(uiPt(pollCardMaxWidth)),
 						Direction:    core.Column,
-						Gap:          4,
-						Padding:      edgesXY(pollCardPadX, pollCardPadY),
-						Margin:       core.Edges{Top: 4, Bottom: 2},
-						CornerRadius: 10,
+						Gap:          uiPt(4),
+						Padding:      edgesXY(uiPt(pollCardPadX), uiPt(pollCardPadY)),
+						Margin:       core.Edges{Top: uiPt(4), Bottom: uiPt(2)},
+						CornerRadius: uiPt(10),
 						Background:   p.Card,
 						BorderWidth:  1,
 						BorderColor:  p.Border,
@@ -298,13 +298,13 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 				Children: []core.Node{
 					core.View{
 						StyleFunc: func() core.Style {
-							return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Height: core.Pt(a.chatTextPt(pollCaptionHeight))}
+							return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6), Height: core.Pt(a.chatTextPt(uiPt(pollCaptionHeight)))}
 						},
 						Children: []core.Node{
 							core.Icon{
 								SVG: lucide.ChartBar(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 14, Color: a.roles().TextMuted}
+									return core.Style{FontSize: uiPt(14), Color: a.roles().TextMuted}
 								},
 							},
 							core.Text{
@@ -316,7 +316,7 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 								},
 								MaxLines: 1,
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: a.chatTextPt(12), Color: a.roles().TextMuted}
+									return core.Style{FontSize: a.chatTextPt(uiPt(12)), Color: a.roles().TextMuted}
 								},
 							},
 						},
@@ -326,7 +326,7 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 						ContentFunc: func() string { return poll().Question },
 						Selectable:  core.SelectableOn,
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: a.chatTextPt(14.5), LineHeight: a.chatTextPt(pollQuestionLine), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
+							return core.Style{FontSize: a.chatTextPt(uiPt(14.5)), LineHeight: a.chatTextPt(uiPt(pollQuestionLine)), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 						},
 					},
 					core.Show{
@@ -336,7 +336,7 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 								ContentFunc: func() string { return locales.MsgPollChooseUpTo(cx, poll().MaxSelections) },
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: a.chatTextPt(12), LineHeight: a.chatTextPt(pollHintHeight), Color: a.roles().TextMuted}
+									return core.Style{FontSize: a.chatTextPt(uiPt(12)), LineHeight: a.chatTextPt(uiPt(pollHintHeight)), Color: a.roles().TextMuted}
 								},
 							}
 						},
@@ -344,7 +344,7 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 					core.View{
 						Role:      core.RoleGroup,
 						LabelFunc: func() string { return poll().Question },
-						Style:     core.Style{Direction: core.Column, Gap: pollAnswerGap, Margin: core.Edges{Top: 6, Left: -8, Right: -8}},
+						Style:     core.Style{Direction: core.Column, Gap: uiPt(pollAnswerGap), Margin: core.Edges{Top: uiPt(6), Left: uiPt(-8), Right: uiPt(-8)}},
 						Children: []core.Node{
 							core.Each(func() []state.PollAnswer { return poll().Answers }, func(ans state.PollAnswer) string { return ans.ID },
 								func(cx *core.Scope, item func() state.PollAnswer, _ func() int) core.Node {
@@ -360,7 +360,7 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 					},
 					core.View{
 						StyleFunc: func() core.Style {
-							return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10, Height: core.Pt(a.chatTextPt(pollFooterHeight))}
+							return core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(10), Height: core.Pt(a.chatTextPt(uiPt(pollFooterHeight)))}
 						},
 						Children: []core.Node{
 							core.Text{
@@ -368,7 +368,7 @@ func (a *App) pollCard(msgAt func() *state.Message) core.Node {
 								ContentFunc: footerText,
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
-									return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FontSize: a.chatTextPt(12), Color: a.roles().TextMuted}
+									return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FontSize: a.chatTextPt(uiPt(12)), Color: a.roles().TextMuted}
 								},
 							},
 							core.Show{
@@ -397,21 +397,21 @@ func (a *App) pollIndicator(picked, multiple func() bool) core.Node {
 		StyleFunc: func() core.Style {
 			p := a.roles()
 			st := core.Style{
-				Width:          core.Pt(18),
-				Height:         core.Pt(18),
+				Width:          core.Pt(uiPt(18)),
+				Height:         core.Pt(uiPt(18)),
 				Margin:         core.Edges{Top: 0.5},
-				CornerRadius:   999,
+				CornerRadius:   uiPt(999),
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 				FlexShrink:     core.NoShrink,
 			}
 			if multiple() {
-				st.CornerRadius = 5
+				st.CornerRadius = uiPt(5)
 			}
 			if picked() {
 				st.Background = p.Accent
 			} else {
-				st.BorderWidth = 1.5
+				st.BorderWidth = uiPt(1.5)
 				st.BorderColor = p.TextFaint
 			}
 			return st
@@ -423,7 +423,7 @@ func (a *App) pollIndicator(picked, multiple func() bool) core.Node {
 					return core.Icon{
 						SVG: lucide.Check(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 12, Color: a.roles().OnAccent}
+							return core.Style{FontSize: uiPt(12), Color: a.roles().OnAccent}
 						},
 					}
 				},
@@ -458,15 +458,15 @@ func (a *App) endPollDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.ModalEndPollTitle(cx) },
-		Width:     400,
+		Width:     uiPt(400),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Direction: core.Column, Padding: core.Edges{Left: 16, Top: 14, Right: 16, Bottom: 16}},
+				Style: core.Style{Direction: core.Column, Padding: core.Edges{Left: uiPt(16), Top: uiPt(14), Right: uiPt(16), Bottom: uiPt(16)}},
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string { return locales.ModalEndPollDesc(cx) },
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, LineHeight: 19, Color: a.roles().TextSecondary}
+							return core.Style{FontSize: uiPt(13), LineHeight: uiPt(19), Color: a.roles().TextSecondary}
 						},
 					},
 				},

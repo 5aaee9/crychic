@@ -91,8 +91,8 @@ func (s *settingsState) accentSection(cx *core.Scope) core.Node {
 				Direction:  core.Row,
 				Wrap:       core.Wrap,
 				AlignItems: core.AlignCenter,
-				Padding:    edgesXY(14, 12),
-				Gap:        10,
+				Padding:    edgesXY(uiPt(14), uiPt(12)),
+				Gap:        uiPt(10),
 			},
 			Children: swatches,
 		}),
@@ -112,9 +112,9 @@ func (s *settingsState) accentSwatch(cx *core.Scope, choice config.AccentChoice,
 		OnPress:   func(core.PressEvent) { a.setAccentColor(choice) },
 		StyleFunc: func() core.Style {
 			return core.Style{
-				Width:          core.Pt(26),
-				Height:         core.Pt(26),
-				CornerRadius:   999,
+				Width:          core.Pt(uiPt(26)),
+				Height:         core.Pt(uiPt(26)),
+				CornerRadius:   uiPt(999),
 				Background:     accentOf(choice),
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
@@ -132,7 +132,7 @@ func (s *settingsState) accentSwatch(cx *core.Scope, choice config.AccentChoice,
 						SVG: lucide.Check(),
 						StyleFunc: func() core.Style {
 							p := a.roles()
-							return core.Style{FontSize: 13, Color: theme.OnColor(accentOf(choice), p.Rail, p.Text)}
+							return core.Style{FontSize: uiPt(13), Color: theme.OnColor(accentOf(choice), p.Rail, p.Text)}
 						},
 					}
 				},
@@ -160,22 +160,22 @@ func (s *settingsState) customAccentSwatch(cx *core.Scope, accentOf func(config.
 		OnOpenChange: func(v bool, _ base.Reason) { open.Set(v) },
 		Placement:    core.PlaceBottom,
 		Align:        core.AlignCenter,
-		Offset:       6,
-		Margin:       8,
+		Offset:       uiPt(6),
+		Margin:       uiPt(8),
 		LabelFunc:    label,
 		TestID:       "accent-custom",
 		Tooltip:      a.tooltipFunc(label),
 		PopupStyleFunc: func() core.Style {
 			st := a.adwMenuPopupStyle()
-			st.Padding = core.All(12)
+			st.Padding = core.All(uiPt(12))
 			return st
 		},
 		StyleFunc: func() core.Style {
 			p := a.roles()
 			st := core.Style{
-				Width:          core.Pt(26),
-				Height:         core.Pt(26),
-				CornerRadius:   999,
+				Width:          core.Pt(uiPt(26)),
+				Height:         core.Pt(uiPt(26)),
+				CornerRadius:   uiPt(999),
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 				Cursor:         core.CursorPointer,
@@ -193,12 +193,12 @@ func (s *settingsState) customAccentSwatch(cx *core.Scope, accentOf func(config.
 			Then: func(cx *core.Scope) core.Node {
 				return core.Icon{SVG: lucide.Check(), StyleFunc: func() core.Style {
 					p := a.roles()
-					return core.Style{FontSize: 13, Color: theme.OnColor(p.Accent, p.Rail, p.Text)}
+					return core.Style{FontSize: uiPt(13), Color: theme.OnColor(p.Accent, p.Rail, p.Text)}
 				}}
 			},
 			Else: func(cx *core.Scope) core.Node {
 				return core.Icon{SVG: lucide.Plus(), StyleFunc: func() core.Style {
-					return core.Style{FontSize: 14, Color: a.roles().TextSecondary}
+					return core.Style{FontSize: uiPt(14), Color: a.roles().TextSecondary}
 				}}
 			},
 		},

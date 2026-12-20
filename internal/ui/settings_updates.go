@@ -179,8 +179,8 @@ func (s *settingsState) updateChannelGroup(cx *core.Scope) core.Node {
 					return adwRowTrailingIcon(nsui.ProgressRing{
 						Value:         func() float32 { return a.updateProgress(cx) },
 						Indeterminate: func() bool { return updater.Status(cx).Total <= 0 },
-						Size:          18,
-						LineWidth:     2.2,
+						Size:          uiPt(18),
+						LineWidth:     uiPt(2.2),
 						Tint:          func() core.Color { return a.roles().Accent },
 					})
 				},
@@ -190,7 +190,7 @@ func (s *settingsState) updateChannelGroup(cx *core.Scope) core.Node {
 							return a.update.checking.Get() || a.updatePhase(cx) == updater.PhaseInstalling
 						},
 						Then: func(cx *core.Scope) core.Node {
-							return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }})
+							return adwRowTrailingIcon(nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().Accent }})
 						},
 						Else: func(cx *core.Scope) core.Node {
 							return core.Show{
@@ -202,7 +202,7 @@ func (s *settingsState) updateChannelGroup(cx *core.Scope) core.Node {
 									return adwRowTrailingIcon(core.Icon{
 										SVG: lucide.RotateCw(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 15, Color: a.roles().TextSecondary}
+											return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
 										},
 									})
 								},

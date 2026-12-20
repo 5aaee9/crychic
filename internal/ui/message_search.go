@@ -162,7 +162,7 @@ func (a *App) searchHitRow(cx *core.Scope, item func() state.SearchHit, withRoom
 			ContentFunc: func() string { return item().SenderName },
 			MaxLines:    1,
 			StyleFunc: func() core.Style {
-				return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
+				return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: uiPt(13), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 			},
 		},
 	}
@@ -171,7 +171,7 @@ func (a *App) searchHitRow(cx *core.Scope, item func() state.SearchHit, withRoom
 			ContentFunc: func() string { return item().RoomName },
 			MaxLines:    1,
 			StyleFunc: func() core.Style {
-				return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 12, Color: a.roles().TextMuted}
+				return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: uiPt(12), Color: a.roles().TextMuted}
 			},
 		}
 	}})
@@ -181,23 +181,23 @@ func (a *App) searchHitRow(cx *core.Scope, item func() state.SearchHit, withRoom
 			ContentFunc: func() string { return formatSidebarTimestamp(locales.For(cx), item().Timestamp) },
 			MaxLines:    1,
 			StyleFunc: func() core.Style {
-				return core.Style{FlexShrink: core.NoShrink, FontSize: 11.5, Color: a.roles().TextMuted}
+				return core.Style{FlexShrink: core.NoShrink, FontSize: uiPt(11.5), Color: a.roles().TextMuted}
 			},
 		},
 	)
 	return core.View{
-		Style: core.Style{Direction: core.Row, Gap: 10, FlexGrow: 1, MinWidth: core.Pt(0)},
+		Style: core.Style{Direction: core.Row, Gap: uiPt(10), FlexGrow: 1, MinWidth: core.Pt(0)},
 		Children: []core.Node{
 			a.adwAvatar(cx,
 				func() id.ContentURIString { return item().SenderAvatarMXC },
 				func() string { return item().SenderAbbr },
 				func() int { return item().SenderColorIdx },
-				32, 999, 13),
+				uiPt(32), uiPt(999), uiPt(13)),
 			core.View{
-				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 3},
+				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: uiPt(3)},
 				Children: []core.Node{
 					core.View{
-						Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
+						Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6)},
 						Children: header,
 					},
 					core.Text{
@@ -205,7 +205,7 @@ func (a *App) searchHitRow(cx *core.Scope, item func() state.SearchHit, withRoom
 						MaxLines:      8,
 						EllipsizeMode: core.EllipsizeTail,
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.roles().TextSecondary}
+							return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary}
 						},
 					},
 				},

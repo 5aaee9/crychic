@@ -32,7 +32,7 @@ func messageRowHeadSpacing(gap core.Points) (marginTop, padTop core.Points) {
 	if gap < 0 {
 		gap = 0
 	}
-	padTop = min(messageRowPadTop, gap)
+	padTop = min(uiPt(messageRowPadTop), gap)
 	marginTop = gap - padTop
 	return marginTop, padTop
 }

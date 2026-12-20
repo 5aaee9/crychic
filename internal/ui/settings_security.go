@@ -43,7 +43,7 @@ func (s *settingsState) securityStatusGroup(cx *core.Scope) core.Node {
 			}
 		}, adwRowTrailingIcon(core.Icon{
 			SVG:       lucide.ChevronRight(),
-			StyleFunc: func() core.Style { return core.Style{FontSize: 15, Color: s.app.roles().TextSecondary} },
+			StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary} },
 		}), func() { s.matrixEncryptionOpen.Set(true) }),
 		s.app.adwActionRowFunc(cx, func() string { return locales.SettingsSecurityLocalCredentials(cx) }, func() string {
 			_ = s.app.rev.Get()
@@ -65,7 +65,7 @@ func (s *settingsState) roomKeysGroup(cx *core.Scope) core.Node {
 		return adwRowTrailingIcon(core.Icon{
 			SVG: lucide.ChevronRight(),
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 15, Color: s.app.roles().TextSubtle}
+				return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSubtle}
 			},
 		})
 	}
@@ -200,10 +200,10 @@ func (a *App) roomKeysDialog(cx *core.Scope) core.Node {
 			}
 			return locales.SettingsSecurityExportKeys(cx)
 		},
-		Width: 400,
+		Width: uiPt(400),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.Edges{Left: 20, Right: 20, Top: 16, Bottom: 8}, Gap: 12},
+				Style: core.Style{Padding: core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(16), Bottom: uiPt(8)}, Gap: uiPt(12)},
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string {
@@ -218,7 +218,7 @@ func (a *App) roomKeysDialog(cx *core.Scope) core.Node {
 							}
 						},
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13.5, LineHeight: 20, Color: a.roles().TextSecondary}
+							return core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(20), Color: a.roles().TextSecondary}
 						},
 					},
 					a.adwBoxedList(cx,

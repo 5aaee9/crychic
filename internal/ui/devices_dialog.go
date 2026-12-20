@@ -49,7 +49,7 @@ func (a *App) deviceDetailsDialog(cx *core.Scope) core.Node {
 			}
 			return ""
 		},
-		Width: 420,
+		Width: uiPt(420),
 		Body: []core.Node{
 			// Rebuild only when another device opens, so a list refresh keeps the name draft.
 			core.Dynamic(func(cx *core.Scope) core.Node {
@@ -61,7 +61,7 @@ func (a *App) deviceDetailsDialog(cx *core.Scope) core.Node {
 					return nil
 				}
 				return core.View{
-					Style:    core.Style{Padding: core.Edges{Left: 20, Right: 20, Top: 12, Bottom: 20}, Gap: 14},
+					Style:    core.Style{Padding: core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(12), Bottom: uiPt(20)}, Gap: uiPt(14)},
 					Children: a.deviceDetailsGroups(cx, dev),
 				}
 			}),
@@ -171,7 +171,7 @@ func (a *App) deviceDetailsGroups(cx *core.Scope, dev matrix.OwnDeviceInfo) []co
 	}
 	if len(actions) > 0 {
 		groups = append(groups, core.View{
-			Style:    core.Style{Direction: core.Row, JustifyContent: core.JustifyCenter, Gap: 12},
+			Style:    core.Style{Direction: core.Row, JustifyContent: core.JustifyCenter, Gap: uiPt(12)},
 			Children: actions,
 		})
 	}
@@ -191,7 +191,7 @@ func (a *App) deviceShieldIcon(device matrix.OwnDeviceInfo) core.Node {
 		}
 		return core.Icon{
 			SVG:       svg,
-			StyleFunc: func() core.Style { return core.Style{FontSize: 16, Color: a.roles().TextSecondary} },
+			StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary} },
 		}
 	}))
 }

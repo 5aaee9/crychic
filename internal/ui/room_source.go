@@ -64,7 +64,7 @@ func (a *App) roomSourceRows(cx *core.Scope, roomID id.RoomID) core.Node {
 			adwRowTrailingIcon(core.Icon{
 				SVG: lucide.ChevronRight(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 15, Color: a.roles().TextSecondary}
+					return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
 				},
 			}),
 			func() { a.openRoomSource(roomID, kind) },
@@ -224,16 +224,16 @@ func (a *App) roomSourceDialog(cx *core.Scope) core.Node {
 			}
 			return locales.DetailsServers(cx)
 		},
-		Width:  480,
-		Height: 560,
+		Width:  uiPt(480),
+		Height: uiPt(560),
 		Body: []core.Node{
 			core.Show{
 				When: func() bool { return data.Get() != nil && len(items.Get()) > 0 },
 				Then: func(cx *core.Scope) core.Node {
 					return core.List{
 						TestID:        "room-source-list",
-						Style:         core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: edgesXY(10, 8)},
-						EstimatedSize: 48,
+						Style:         core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: edgesXY(uiPt(10), uiPt(8))},
+						EstimatedSize: uiPt(48),
 						Count:         func() int { return len(items.Get()) },
 						Key: func(i int) any {
 							if it, ok := itemAt(i); ok {
@@ -252,7 +252,7 @@ func (a *App) roomSourceDialog(cx *core.Scope) core.Node {
 				},
 				Else: func(cx *core.Scope) core.Node {
 					return core.View{
-						Style: core.Style{Padding: core.All(32), AlignItems: core.AlignCenter},
+						Style: core.Style{Padding: core.All(uiPt(32)), AlignItems: core.AlignCenter},
 						Children: []core.Node{
 							core.Show{
 								When: func() bool { return loadErr.Get() != "" },
@@ -260,7 +260,7 @@ func (a *App) roomSourceDialog(cx *core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: loadErr.Get,
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13, Color: a.roles().Danger}
+											return core.Style{FontSize: uiPt(13), Color: a.roles().Danger}
 										},
 									}
 								},
@@ -271,12 +271,12 @@ func (a *App) roomSourceDialog(cx *core.Scope) core.Node {
 											return core.Text{
 												ContentFunc: func() string { return roomSourceEmptyText(cx, a.roomSourceTarget.Get()) },
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 13, Color: a.roles().TextMuted}
+													return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
 												},
 											}
 										},
 										Else: func(cx *core.Scope) core.Node {
-											return nsui.Spinner{Size: 22, LineWidth: 2.5, Tint: func() core.Color { return a.roles().Accent }}
+											return nsui.Spinner{Size: uiPt(22), LineWidth: uiPt(2.5), Tint: func() core.Color { return a.roles().Accent }}
 										},
 									}
 								},
@@ -310,9 +310,9 @@ func (a *App) roomSourceRow(cx *core.Scope, item func() roomSourceItem) core.Nod
 			st := core.Style{
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
-				Gap:          10,
-				Padding:      edgesXY(10, 7),
-				CornerRadius: 8,
+				Gap:          uiPt(10),
+				Padding:      edgesXY(uiPt(10), uiPt(7)),
+				CornerRadius: uiPt(8),
 			}
 			if opens() {
 				st.Hover = &core.Style{Background: a.roles().Hover}
@@ -322,13 +322,13 @@ func (a *App) roomSourceRow(cx *core.Scope, item func() roomSourceItem) core.Nod
 		},
 		Children: []core.Node{
 			core.View{
-				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(0), Gap: 2},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(0), Gap: uiPt(2)},
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string { return item().Title },
 						MaxLines:    1,
 						StyleFunc: func() core.Style {
-							return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: 13, Color: a.roles().Text}
+							return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: uiPt(13), Color: a.roles().Text}
 						},
 					},
 					core.Show{
@@ -338,7 +338,7 @@ func (a *App) roomSourceRow(cx *core.Scope, item func() roomSourceItem) core.Nod
 								ContentFunc: func() string { return item().Subtitle },
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
-									return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: 12, Color: a.roles().TextMuted}
+									return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: uiPt(12), Color: a.roles().TextMuted}
 								},
 							}
 						},
@@ -351,7 +351,7 @@ func (a *App) roomSourceRow(cx *core.Scope, item func() roomSourceItem) core.Nod
 					return core.Icon{
 						SVG: lucide.ChevronRight(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 15, Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
+							return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
 						},
 					}
 				},

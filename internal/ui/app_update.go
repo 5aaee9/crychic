@@ -159,9 +159,9 @@ func (a *App) updateVersion(cx *core.Scope) string {
 func (a *App) updateRowButton(label func() string, kind adwButtonKind, onPress func()) core.Node {
 	return nsui.Button{
 		TextFunc:  label,
-		TextStyle: core.Style{FontSize: 12.5, FontWeight: core.FontWeightSemibold},
+		TextStyle: core.Style{FontSize: uiPt(12.5), FontWeight: core.FontWeightSemibold},
 		Variant:   kind.variant(),
-		Style:     core.Style{Height: core.Pt(28), CornerRadius: 7, FlexShrink: core.NoShrink},
+		Style:     core.Style{Height: core.Pt(uiPt(28)), CornerRadius: uiPt(7), FlexShrink: core.NoShrink},
 		OnPress:   onPress,
 	}
 }
@@ -205,8 +205,8 @@ func (a *App) updateRow(cx *core.Scope) core.Node {
 		StyleFunc: func() core.Style {
 			p := a.roles()
 			st := core.Style{
-				Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10,
-				Padding: edgesXY(12, 10), CornerRadius: 10,
+				Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(10),
+				Padding: edgesXY(uiPt(12), uiPt(10)), CornerRadius: uiPt(10),
 				Background: p.Card, BorderWidth: 1, BorderColor: p.Border,
 			}
 			if a.update.offer.Get() != nil {
@@ -218,17 +218,17 @@ func (a *App) updateRow(cx *core.Scope) core.Node {
 		Children: []core.Node{
 			core.SVGView{
 				SVG:   assets.AppLogo(),
-				Style: core.Style{Width: core.Pt(34), Height: core.Pt(34), FlexShrink: core.NoShrink},
+				Style: core.Style{Width: core.Pt(uiPt(34)), Height: core.Pt(uiPt(34)), FlexShrink: core.NoShrink},
 			},
 			core.View{
-				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 3},
+				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: uiPt(3)},
 				Children: []core.Node{
 					core.Text{
 						ContentFunc:   title,
 						MaxLines:      1,
 						EllipsizeMode: core.EllipsizeTail,
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13.5, FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
+							return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 						},
 					},
 					core.Text{
@@ -236,7 +236,7 @@ func (a *App) updateRow(cx *core.Scope) core.Node {
 						MaxLines:      1,
 						EllipsizeMode: core.EllipsizeTail,
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 11.5, Color: a.roles().TextMuted, FontVariant: core.FontTabularNums}
+							return core.Style{FontSize: uiPt(11.5), Color: a.roles().TextMuted, FontVariant: core.FontTabularNums}
 						},
 					},
 				},
@@ -248,19 +248,19 @@ func (a *App) updateRow(cx *core.Scope) core.Node {
 				},
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{
-						Style: core.Style{Width: core.Pt(28), Height: core.Pt(28), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, FlexShrink: core.NoShrink},
+						Style: core.Style{Width: core.Pt(uiPt(28)), Height: core.Pt(uiPt(28)), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, FlexShrink: core.NoShrink},
 						Children: []core.Node{
 							core.Show{
 								When: func() bool { return a.updatePhase(cx) == updater.PhaseInstalling },
 								Then: func(cx *core.Scope) core.Node {
-									return nsui.Spinner{Size: 16, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }}
+									return nsui.Spinner{Size: uiPt(16), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().Accent }}
 								},
 								Else: func(cx *core.Scope) core.Node {
 									return nsui.ProgressRing{
 										Value:         func() float32 { return a.updateProgress(cx) },
 										Indeterminate: func() bool { return updater.Status(cx).Total <= 0 },
-										Size:          20,
-										LineWidth:     2.2,
+										Size:          uiPt(20),
+										LineWidth:     uiPt(2.2),
 										Tint:          func() core.Color { return a.roles().Accent },
 									}
 								},
@@ -416,20 +416,20 @@ func (a *App) updateNotesTextViewStyle(part textview.Part) core.Style {
 		return core.Style{
 			FlexGrow:       1,
 			MinWidth:       core.Pt(0),
-			FontSize:       13,
-			LineHeight:     19,
+			FontSize:       uiPt(13),
+			LineHeight:     uiPt(19),
 			Color:          p.Text,
-			Gap:            6,
+			Gap:            uiPt(6),
 			SelectionColor: p.Selection,
 		}
 	case textview.PartHeading:
-		return core.Style{FontWeight: core.FontWeightBold, Color: p.Text, Margin: core.Edges{Top: 4}}
+		return core.Style{FontWeight: core.FontWeightBold, Color: p.Text, Margin: core.Edges{Top: uiPt(4)}}
 	case textview.PartHeading1, textview.PartHeading2:
-		return core.Style{FontSize: 13.5, LineHeight: 19, FontWeight: core.FontWeightBold}
+		return core.Style{FontSize: uiPt(13.5), LineHeight: uiPt(19), FontWeight: core.FontWeightBold}
 	case textview.PartHeading3, textview.PartHeading4, textview.PartHeading5, textview.PartHeading6:
-		return core.Style{FontSize: 13, LineHeight: 18, FontWeight: core.FontWeightSemibold, Color: p.TextSecondary}
+		return core.Style{FontSize: uiPt(13), LineHeight: uiPt(18), FontWeight: core.FontWeightSemibold, Color: p.TextSecondary}
 	case textview.PartList:
-		return core.Style{Gap: 4}
+		return core.Style{Gap: uiPt(4)}
 	default:
 		return a.messageTextViewStyle(part, nil, 0.93)
 	}
@@ -487,22 +487,22 @@ func (a *App) updateDetailsDialog(cx *core.Scope) core.Node {
 			}
 			return locales.UpdateDetailsTitle(cx)
 		},
-		Width: 440,
+		Width: uiPt(440),
 		Body: []core.Node{
 			// Pinned version hero
 			core.View{
 				Style: core.Style{
-					Direction: core.Row, AlignItems: core.AlignCenter, Gap: 14,
-					Padding:    core.Edges{Left: 20, Top: 16, Right: 20, Bottom: 14},
+					Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(14),
+					Padding:    core.Edges{Left: uiPt(20), Top: uiPt(16), Right: uiPt(20), Bottom: uiPt(14)},
 					FlexShrink: core.NoShrink,
 				},
 				Children: []core.Node{
 					core.SVGView{
 						SVG:   assets.AppLogo(),
-						Style: core.Style{Width: core.Pt(48), Height: core.Pt(48), FlexShrink: core.NoShrink},
+						Style: core.Style{Width: core.Pt(uiPt(48)), Height: core.Pt(uiPt(48)), FlexShrink: core.NoShrink},
 					},
 					core.View{
-						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 4},
+						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: uiPt(4)},
 						Children: []core.Node{
 							core.Text{
 								ContentFunc:   func() string { return offer().Version },
@@ -510,13 +510,13 @@ func (a *App) updateDetailsDialog(cx *core.Scope) core.Node {
 								EllipsizeMode: core.EllipsizeTail,
 								Selectable:    core.SelectableOn,
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 16.5, FontWeight: core.FontWeightBold, Color: a.roles().Text}
+									return core.Style{FontSize: uiPt(16.5), FontWeight: core.FontWeightBold, Color: a.roles().Text}
 								},
 							},
 							core.Text{
 								ContentFunc: metaLine,
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 12, Color: a.roles().TextMuted, FontVariant: core.FontTabularNums}
+									return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted, FontVariant: core.FontTabularNums}
 								},
 							},
 						},
@@ -528,7 +528,7 @@ func (a *App) updateDetailsDialog(cx *core.Scope) core.Node {
 				When: func() bool { return a.update.notesLoading.Get() || a.update.notesMarkdown.Get() != "" },
 				Then: func(cx *core.Scope) core.Node {
 					return core.View{
-						Style: core.Style{Padding: core.Edges{Left: 20, Right: 20, Bottom: 16}, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
+						Style: core.Style{Padding: core.Edges{Left: uiPt(20), Right: uiPt(20), Bottom: uiPt(16)}, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 						Children: []core.Node{
 							core.View{
 								StyleFunc: func() core.Style {
@@ -537,9 +537,9 @@ func (a *App) updateDetailsDialog(cx *core.Scope) core.Node {
 										Background:   p.Card,
 										BorderWidth:  1,
 										BorderColor:  p.Border,
-										CornerRadius: 10,
+										CornerRadius: uiPt(10),
 										Overflow:     core.Hidden,
-										MinHeight:    core.Pt(56),
+										MinHeight:    core.Pt(uiPt(56)),
 									}
 								},
 								Children: []core.Node{
@@ -549,23 +549,23 @@ func (a *App) updateDetailsDialog(cx *core.Scope) core.Node {
 											return core.View{
 												Style: core.Style{
 													Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
-													Gap: 8, MinHeight: core.Pt(56), Padding: edgesXY(14, 12),
+													Gap: uiPt(8), MinHeight: core.Pt(uiPt(56)), Padding: edgesXY(uiPt(14), uiPt(12)),
 												},
 												Children: []core.Node{
-													nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.roles().TextMuted }},
+													nsui.Spinner{Size: uiPt(14), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().TextMuted }},
 													core.Text{
 														ContentFunc: func() string { return locales.ModalLoading(cx) },
-														StyleFunc:   func() core.Style { return core.Style{FontSize: 12.5, Color: a.roles().TextMuted} },
+														StyleFunc:   func() core.Style { return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted} },
 													},
 												},
 											}
 										},
 										Else: func(cx *core.Scope) core.Node {
 											return core.Scroll{
-												Style: core.Style{MaxHeight: core.Pt(280)},
+												Style: core.Style{MaxHeight: core.Pt(uiPt(280))},
 												Children: []core.Node{
 													core.View{
-														Style: core.Style{Padding: edgesXY(14, 12), Gap: 8},
+														Style: core.Style{Padding: edgesXY(uiPt(14), uiPt(12)), Gap: uiPt(8)},
 														Children: []core.Node{
 															a.adwLinkContextMenu(cx, textview.TextView{
 																DocumentFunc: func() textview.Document {
@@ -597,10 +597,10 @@ func (a *App) updateDetailsDialog(cx *core.Scope) core.Node {
 																				OnPress:   func(core.PressEvent) { a.update.notesExpanded.Set(true) },
 																				StyleFunc: func() core.Style {
 																					return core.Style{
-																						Padding:      edgesXY(0, 2),
-																						CornerRadius: 4,
+																						Padding:      edgesXY(0, uiPt(2)),
+																						CornerRadius: uiPt(4),
 																						Cursor:       core.CursorPointer,
-																						FocusVisible: nsui.FocusRing(cx, 2),
+																						FocusVisible: nsui.FocusRing(cx, uiPt(2)),
 																					}
 																				},
 																				Children: []core.Node{
@@ -608,7 +608,7 @@ func (a *App) updateDetailsDialog(cx *core.Scope) core.Node {
 																						ContentFunc: func() string { return locales.UpdateShowAll(cx) },
 																						StyleFunc: func() core.Style {
 																							return core.Style{
-																								FontSize:   12.5,
+																								FontSize:   uiPt(12.5),
 																								FontWeight: core.FontWeightSemibold,
 																								Color:      a.roles().Accent,
 																								Hover:      &core.Style{TextDecoration: core.TextDecorationUnderline},
@@ -707,22 +707,22 @@ func (a *App) updateRestartDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.UpdateReadyTitle(cx) },
-		Width:     400,
+		Width:     uiPt(400),
 		Body: []core.Node{
 			core.View{
 				Style: core.Style{
 					Direction:  core.Row,
 					AlignItems: core.AlignCenter,
-					Gap:        14,
-					Padding:    core.Edges{Left: 20, Top: 16, Right: 20, Bottom: 16},
+					Gap:        uiPt(14),
+					Padding:    core.Edges{Left: uiPt(20), Top: uiPt(16), Right: uiPt(20), Bottom: uiPt(16)},
 				},
 				Children: []core.Node{
 					core.SVGView{
 						SVG:   assets.AppLogo(),
-						Style: core.Style{Width: core.Pt(44), Height: core.Pt(44), FlexShrink: core.NoShrink},
+						Style: core.Style{Width: core.Pt(uiPt(44)), Height: core.Pt(uiPt(44)), FlexShrink: core.NoShrink},
 					},
 					core.View{
-						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 4},
+						Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: uiPt(4)},
 						Children: []core.Node{
 							core.Show{
 								When: func() bool { return a.updateVersion(cx) != "" },
@@ -732,7 +732,7 @@ func (a *App) updateRestartDialog(cx *core.Scope) core.Node {
 										MaxLines:      2,
 										EllipsizeMode: core.EllipsizeTail,
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 15, FontWeight: core.FontWeightBold, Color: a.roles().Text}
+											return core.Style{FontSize: uiPt(15), FontWeight: core.FontWeightBold, Color: a.roles().Text}
 										},
 									}
 								},
@@ -745,7 +745,7 @@ func (a *App) updateRestartDialog(cx *core.Scope) core.Node {
 									if a.updateVersion(cx) != "" {
 										c = p.TextSecondary
 									}
-									return core.Style{FontSize: 13, LineHeight: 19, Color: c}
+									return core.Style{FontSize: uiPt(13), LineHeight: uiPt(19), Color: c}
 								},
 							},
 						},

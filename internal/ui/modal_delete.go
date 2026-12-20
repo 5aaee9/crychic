@@ -59,21 +59,21 @@ func (a *App) deleteMessageDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.ModalDeleteTitle(cx) },
-		Width:     420,
+		Width:     uiPt(420),
 		Body: []core.Node{
 			core.View{
 				Style: core.Style{
 					Direction: core.Column,
-					Padding:   core.Edges{Left: 16, Top: 14, Right: 16, Bottom: 16},
-					Gap:       12,
+					Padding:   core.Edges{Left: uiPt(16), Top: uiPt(14), Right: uiPt(16), Bottom: uiPt(16)},
+					Gap:       uiPt(12),
 				},
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string { return locales.ModalDeleteDesc(cx) },
 						StyleFunc: func() core.Style {
 							return core.Style{
-								FontSize:   13,
-								LineHeight: 19,
+								FontSize:   uiPt(13),
+								LineHeight: uiPt(19),
 								Color:      a.roles().TextSecondary,
 							}
 						},
@@ -83,9 +83,9 @@ func (a *App) deleteMessageDialog(cx *core.Scope) core.Node {
 							p := a.roles()
 							return core.Style{
 								Direction:    core.Column,
-								Gap:          6,
-								Padding:      edgesXY(12, 9),
-								CornerRadius: 10,
+								Gap:          uiPt(6),
+								Padding:      edgesXY(uiPt(12), uiPt(9)),
+								CornerRadius: uiPt(10),
 								Background:   p.Card,
 								BorderWidth:  1,
 								BorderColor:  p.Border,
@@ -123,7 +123,7 @@ func (a *App) deleteMessageDialog(cx *core.Scope) core.Node {
 							// first, so the actions stay reachable.
 							core.Scroll{
 								TestID: "delete-preview",
-								Style:  core.Style{MaxHeight: core.Pt(deletePreviewMaxHeight), MinHeight: core.Pt(deletePreviewLineHeight)},
+								Style:  core.Style{MaxHeight: core.Pt(uiPt(deletePreviewMaxHeight)), MinHeight: core.Pt(uiPt(deletePreviewLineHeight))},
 								Children: []core.Node{
 									core.Text{
 										ContentFunc: func() string {
@@ -139,8 +139,8 @@ func (a *App) deleteMessageDialog(cx *core.Scope) core.Node {
 										},
 										StyleFunc: func() core.Style {
 											return core.Style{
-												FontSize:   13,
-												LineHeight: deletePreviewLineHeight,
+												FontSize:   uiPt(13),
+												LineHeight: uiPt(deletePreviewLineHeight),
 												Color:      a.roles().TextMuted,
 											}
 										},

@@ -42,7 +42,7 @@ func (a *App) adwMatrixIDHandle(uid string) core.Node {
 		Selectable: core.SelectableOn,
 		MaxLines:   1,
 		StyleFunc: func() core.Style {
-			return core.Style{MinWidth: core.Pt(0), FontSize: 13, Color: a.roles().TextMuted}
+			return core.Style{MinWidth: core.Pt(0), FontSize: uiPt(13), Color: a.roles().TextMuted}
 		},
 	}
 }
@@ -52,7 +52,7 @@ func (a *App) adwMatrixIDHandle(uid string) core.Node {
 func (a *App) profileAbout(cx *core.Scope, testID string, body core.Node) core.Node {
 	return core.View{
 		TestID:   testID,
-		Style:    core.Style{MinWidth: core.Pt(0), Margin: core.Edges{Top: 4, Bottom: 2}},
+		Style:    core.Style{MinWidth: core.Pt(0), Margin: core.Edges{Top: uiPt(4), Bottom: uiPt(2)}},
 		Children: []core.Node{body},
 	}
 }
@@ -76,7 +76,7 @@ func (a *App) adwProfileStatusLine(status func() string, trailing ...core.Node) 
 							Selectable:  core.SelectableOn,
 							MaxLines:    1,
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 12, Color: a.roles().TextSecondary}
+								return core.Style{FontSize: uiPt(12), Color: a.roles().TextSecondary}
 							},
 						},
 					},
@@ -92,7 +92,7 @@ func (a *App) adwProfileStatusLine(status func() string, trailing ...core.Node) 
 		When: func() bool { return len(trailing) > 0 || hasStatus() },
 		Then: func(cx *core.Scope) core.Node {
 			return core.View{
-				Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, MinWidth: core.Pt(0)},
+				Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6), MinWidth: core.Pt(0)},
 				Children: children,
 			}
 		},
@@ -139,7 +139,7 @@ func (a *App) adwMetaSeparator() core.Node {
 	return core.Text{
 		Content: "·",
 		StyleFunc: func() core.Style {
-			return core.Style{FontSize: 12, Color: a.roles().TextSubtle, FlexShrink: core.NoShrink}
+			return core.Style{FontSize: uiPt(12), Color: a.roles().TextSubtle, FlexShrink: core.NoShrink}
 		},
 	}
 }
@@ -150,7 +150,7 @@ func (a *App) adwMetaText(text string) core.Node {
 		Content:  text,
 		MaxLines: 1,
 		StyleFunc: func() core.Style {
-			return core.Style{FontSize: 12, Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
+			return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
 		},
 	}
 }
@@ -163,7 +163,7 @@ func (a *App) adwProfileName(name func() string) core.Node {
 		Selectable:  core.SelectableOn,
 		MaxLines:    2,
 		StyleFunc: func() core.Style {
-			return core.Style{FontSize: 17, FontWeight: core.FontWeightBold, Color: a.roles().Text}
+			return core.Style{FontSize: uiPt(17), FontWeight: core.FontWeightBold, Color: a.roles().Text}
 		},
 	}
 }
@@ -187,7 +187,7 @@ const (
 // the view only.
 func profileBannerHeight(width core.Points) core.Points {
 	h := width / 3
-	return max(core.Points(110), min(h, 220))
+	return max(uiPt(core.Points(110)), min(h, uiPt(220)))
 }
 
 // profileCard is the shared header of the user, room/space and Settings
@@ -229,7 +229,7 @@ type profileCard struct {
 // profileCollapse returns how far (0..1) the card has collapsed into the
 // bar for a scroll offset and banner height.
 func profileCollapse(offset, bannerH core.Points) float32 {
-	travel := bannerH - profileBarHeight
+	travel := bannerH - uiPt(profileBarHeight)
 	if travel <= 0 {
 		return 1
 	}
@@ -245,7 +245,7 @@ func (a *App) adwProfileCard(cx *core.Scope, c profileCard) core.Node {
 		return max(0, c.Offset())
 	}
 	bannerH := func() core.Points {
-		w := core.Points(420)
+		w := uiPt(core.Points(420))
 		if c.Width != nil && c.Width() > 0 {
 			w = c.Width()
 		}
@@ -265,7 +265,7 @@ func (a *App) adwProfileCard(cx *core.Scope, c profileCard) core.Node {
 						Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0),
 						Background: core.RGBA(0x000000, 0.35), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 					},
-					Children: []core.Node{nsui.Spinner{Size: 22, LineWidth: 2.5, Tint: func() core.Color { return core.RGB(0xffffff) }}},
+					Children: []core.Node{nsui.Spinner{Size: uiPt(22), LineWidth: uiPt(2.5), Tint: func() core.Color { return core.RGB(0xffffff) }}},
 				}
 			},
 		})
@@ -287,7 +287,7 @@ func (a *App) adwProfileCard(cx *core.Scope, c profileCard) core.Node {
 				Background: a.roles().Card,
 			}
 			if c.Rounded {
-				st.CornerRadius = 12
+				st.CornerRadius = uiPt(12)
 			}
 			if c.OnBanner != nil && (hasBanner() || (c.BannerTooltip != nil && c.BannerTooltip() != "")) {
 				st.Cursor = core.CursorPointer
@@ -297,7 +297,7 @@ func (a *App) adwProfileCard(cx *core.Scope, c profileCard) core.Node {
 		Children: bannerChildren,
 	}
 
-	avatarBox := profileAvatarSize + 2*profileAvatarRing
+	avatarBox := uiPt(profileAvatarSize + 2*profileAvatarRing)
 	avatar := core.View{
 		StyleFunc: func() core.Style {
 			// The avatar shrinks toward its bottom edge as the banner condenses;
@@ -307,8 +307,8 @@ func (a *App) adwProfileCard(cx *core.Scope, c profileCard) core.Node {
 			return core.Style{
 				Width:           core.Pt(avatarBox),
 				Height:          core.Pt(avatarBox),
-				CornerRadius:    c.AvatarRadius + profileAvatarRing,
-				Padding:         core.All(profileAvatarRing),
+				CornerRadius:    c.AvatarRadius + uiPt(profileAvatarRing),
+				Padding:         core.All(uiPt(profileAvatarRing)),
 				Background:      p.Sidebar,
 				FlexShrink:      core.NoShrink,
 				TransformOrigin: core.ObjectPosition{X: core.PositionAxis{Offset: core.Pct(0)}, Y: core.PositionAxis{Offset: core.Pct(100)}},
@@ -321,9 +321,9 @@ func (a *App) adwProfileCard(cx *core.Scope, c profileCard) core.Node {
 		Style: core.Style{
 			Direction:  core.Row,
 			AlignItems: core.AlignEnd,
-			Gap:        8,
-			Margin:     core.Edges{Top: -profileAvatarAbove - profileAvatarRing},
-			Padding:    core.Edges{Left: c.Inset - profileAvatarRing, Right: c.Inset},
+			Gap:        uiPt(8),
+			Margin:     core.Edges{Top: uiPt(-profileAvatarAbove - profileAvatarRing)},
+			Padding:    core.Edges{Left: c.Inset - uiPt(profileAvatarRing), Right: c.Inset},
 			MinHeight:  core.Pt(avatarBox),
 		},
 		Children: append([]core.Node{
@@ -334,7 +334,7 @@ func (a *App) adwProfileCard(cx *core.Scope, c profileCard) core.Node {
 	// The name block scrolls as content; the bar takes over the name once
 	// it has passed under.
 	meta := core.View{
-		Style:    core.Style{Gap: 4, MinWidth: core.Pt(0), Padding: core.Edges{Left: c.Inset, Right: c.Inset, Top: 8}},
+		Style:    core.Style{Gap: uiPt(4), MinWidth: core.Pt(0), Padding: core.Edges{Left: c.Inset, Right: c.Inset, Top: uiPt(8)}},
 		Children: c.Meta,
 	}
 
@@ -417,7 +417,7 @@ func (a *App) profileLogoWall(seed string) core.Node {
 			icon := int(next() % uint32(len(commBackdropTemplates)))
 			jx := float32(next()%100)/100 - 0.5
 			jy := float32(next()%100)/100 - 0.5
-			size := core.Points(18 + next()%10)
+			size := uiPt(core.Points(18 + next()%10))
 			rot := float32(int(next()%40) - 20)
 			left := (float32(c) + 0.5 + jx*0.6) / cols * 100
 			top := (float32(r) + 0.5 + jy*0.6) / rows * 100
@@ -509,7 +509,7 @@ func (a *App) adwProfileBar(cx *core.Scope, c profileCard, avatar core.Node, nam
 		return max(0, c.Offset())
 	}
 	bannerH := func() core.Points {
-		w := core.Points(420)
+		w := uiPt(core.Points(420))
 		if c.Width != nil && c.Width() > 0 {
 			w = c.Width()
 		}
@@ -520,7 +520,7 @@ func (a *App) adwProfileBar(cx *core.Scope, c profileCard, avatar core.Node, nam
 	// bar: the large avatar's bottom passes it about 8pt before the banner's
 	// own height has scrolled, the name about 20pt after. The bar's scrim,
 	// small avatar, name and hairline fade in over that stretch.
-	past := func() float32 { return clamp01(float32(offset()-(bannerH()-16)) / 36) }
+	past := func() float32 { return clamp01(float32(offset()-(bannerH()-uiPt(16))) / 36) }
 	return core.View{
 		OnPress: func(core.PressEvent) {
 			if shown() && onPress != nil {
@@ -541,7 +541,7 @@ func (a *App) adwProfileBar(cx *core.Scope, c profileCard, avatar core.Node, nam
 				Top:           core.Pt(0),
 				Left:          core.Pt(0),
 				Right:         core.Pt(0),
-				Height:        core.Pt(profileBarHeight),
+				Height:        core.Pt(uiPt(profileBarHeight)),
 				Overflow:      core.Hidden,
 				Opacity:       core.Alpha(op),
 				PointerEvents: pe,
@@ -557,7 +557,7 @@ func (a *App) adwProfileBar(cx *core.Scope, c profileCard, avatar core.Node, nam
 					h := bannerH()
 					return core.Style{
 						Position: core.Absolute, Left: core.Pt(0), Right: core.Pt(0),
-						Top:    core.Pt(profileBarHeight - h),
+						Top:    core.Pt(uiPt(profileBarHeight) - h),
 						Height: core.Pt(h),
 					}
 				},
@@ -579,13 +579,13 @@ func (a *App) adwProfileBar(cx *core.Scope, c profileCard, avatar core.Node, nam
 						Position:   core.Absolute,
 						Top:        core.Pt(0),
 						Bottom:     core.Pt(0),
-						Left:       core.Pt(16),
-						Right:      core.Pt(52),
+						Left:       core.Pt(uiPt(16)),
+						Right:      core.Pt(uiPt(52)),
 						Direction:  core.Row,
-						Gap:        10,
+						Gap:        uiPt(10),
 						AlignItems: core.AlignCenter,
 						Opacity:    core.Alpha(t),
-						Transform:  core.Transform{TranslateY: core.Points((1 - t) * 8)},
+						Transform:  core.Transform{TranslateY: uiPt(core.Points((1 - t) * 8))},
 					}
 				},
 				Children: []core.Node{
@@ -594,7 +594,7 @@ func (a *App) adwProfileBar(cx *core.Scope, c profileCard, avatar core.Node, nam
 						ContentFunc: name,
 						MaxLines:    1,
 						StyleFunc: func() core.Style {
-							return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 14, FontWeight: core.FontWeightBold, Color: a.roles().Text}
+							return core.Style{FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: uiPt(14), FontWeight: core.FontWeightBold, Color: a.roles().Text}
 						},
 					},
 				},
@@ -633,7 +633,7 @@ func newProfileScroll(cx *core.Scope) profileScroll {
 // points matter, so the card stops restyling once it is a bar.
 func (ps profileScroll) onScroll(ev core.ScrollEvent) {
 	next := max(0, core.Points(math.Round(float64(ev.Offset.Y)*2)/2))
-	if lim := core.Points(400); next > lim {
+	if lim := uiPt(core.Points(400)); next > lim {
 		next = lim
 	}
 	if next != ps.offset.GetUntracked() {
@@ -686,9 +686,9 @@ func (a *App) profileEditButton(cx *core.Scope, tip func() string, onPress func(
 		StyleFunc: func() core.Style {
 			p := a.roles()
 			return core.Style{
-				Width:          core.Pt(34),
-				Height:         core.Pt(34),
-				CornerRadius:   8,
+				Width:          core.Pt(uiPt(34)),
+				Height:         core.Pt(uiPt(34)),
+				CornerRadius:   uiPt(8),
 				Background:     p.Fill,
 				FlexShrink:     core.NoShrink,
 				AlignItems:     core.AlignCenter,
@@ -702,7 +702,7 @@ func (a *App) profileEditButton(cx *core.Scope, tip func() string, onPress func(
 			core.Icon{
 				SVG: lucide.Pencil(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 15, Color: a.roles().Text}
+					return core.Style{FontSize: uiPt(15), Color: a.roles().Text}
 				},
 			},
 		},
@@ -713,7 +713,7 @@ func (a *App) profileEditButton(cx *core.Scope, tip func() string, onPress func(
 // row, with a spinner in place of change while uploading.
 func (a *App) bannerRowControls(cx *core.Scope, has, busy func() bool, pick, clear func()) core.Node {
 	return core.View{
-		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: core.NoShrink},
+		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4), FlexShrink: core.NoShrink},
 		Children: []core.Node{
 			core.Show{
 				When: func() bool { return has() && !busy() },
@@ -724,7 +724,7 @@ func (a *App) bannerRowControls(cx *core.Scope, has, busy func() bool, pick, cle
 			core.Show{
 				When: busy,
 				Then: func(cx *core.Scope) core.Node {
-					return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }})
+					return adwRowTrailingIcon(nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().Accent }})
 				},
 				Else: func(cx *core.Scope) core.Node {
 					return a.adwIconButtonFunc(cx, lucide.Upload, func() string { return locales.SettingsChangeBanner(cx) }, nil, pick)
@@ -737,9 +737,9 @@ func (a *App) bannerRowControls(cx *core.Scope, has, busy func() bool, pick, cle
 // barAvatarRadius is the corner radius of d's 28pt avatar in the bar.
 func barAvatarRadius(d *matrix.RoomDetails) core.Points {
 	if d != nil && d.IsSpace {
-		return 7
+		return uiPt(7)
 	}
-	return 999
+	return uiPt(999)
 }
 
 // knownUserBanner returns userID's last known banner, "" when unknown.
@@ -758,18 +758,18 @@ func (a *App) adwProfilePresence(label func() string, dot func(theme.Roles) core
 		When: func() bool { return label() != "" },
 		Then: func(cx *core.Scope) core.Node {
 			return core.View{
-				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexShrink: core.NoShrink},
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6), FlexShrink: core.NoShrink},
 				Children: []core.Node{
 					core.View{
 						StyleFunc: func() core.Style {
-							return core.Style{Width: core.Pt(7), Height: core.Pt(7), CornerRadius: 4, Background: dot(a.roles()), FlexShrink: core.NoShrink}
+							return core.Style{Width: core.Pt(uiPt(7)), Height: core.Pt(uiPt(7)), CornerRadius: uiPt(4), Background: dot(a.roles()), FlexShrink: core.NoShrink}
 						},
 					},
 					core.Text{
 						ContentFunc: label,
 						MaxLines:    1,
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 12, Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
+							return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
 						},
 					},
 				},
@@ -786,8 +786,8 @@ func (a *App) adwProfileAddressLine(address, presence core.Node) core.Node {
 			Direction:  core.Row,
 			Wrap:       core.Wrap,
 			AlignItems: core.AlignCenter,
-			ColumnGap:  10,
-			RowGap:     2,
+			ColumnGap:  uiPt(10),
+			RowGap:     uiPt(2),
 			MinWidth:   core.Pt(0),
 		},
 		Children: []core.Node{
@@ -805,13 +805,13 @@ func appScrollbarTheme(cx *core.Scope, top core.Points) *base.ScrollbarTheme {
 	t.Mode = base.ScrollbarHover
 	if t.Vertical != nil {
 		v := *t.Vertical
-		v.Style.Width = core.Pt(12)
+		v.Style.Width = core.Pt(uiPt(12))
 		v.Style.Padding.Top = top
 		t.Vertical = &v
 	}
 	if t.Horizontal != nil {
 		h := *t.Horizontal
-		h.Style.Height = core.Pt(12)
+		h.Style.Height = core.Pt(uiPt(12))
 		t.Horizontal = &h
 	}
 	return t

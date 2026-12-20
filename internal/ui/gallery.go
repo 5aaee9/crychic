@@ -113,7 +113,7 @@ type galleryMetrics struct{ width, tileH, fileH core.Points }
 
 func galleryLayoutMetrics(imageScale, textScale float32, maxAvailW core.Points) galleryMetrics {
 	const baseWidth = 420
-	w := scalePt(baseWidth, imageScale)
+	w := scalePt(uiPt(baseWidth), imageScale)
 	if maxAvailW > 0 && w > maxAvailW {
 		w = maxAvailW
 	}
@@ -121,7 +121,7 @@ func galleryLayoutMetrics(imageScale, textScale float32, maxAvailW core.Points) 
 }
 
 func galleryFileRowHeight(textScale float32) core.Points {
-	return max(galleryFileHeight, scalePt(galleryFileHeight, textScale))
+	return max(uiPt(galleryFileHeight), scalePt(uiPt(galleryFileHeight), textScale))
 }
 
 func galleryHeight(items []state.MediaItem, metrics galleryMetrics) core.Points {
@@ -132,7 +132,7 @@ func galleryHeight(items []state.MediaItem, metrics galleryMetrics) core.Points 
 		} else {
 			height += metrics.tileH
 		}
-		height += galleryGap
+		height += uiPt(galleryGap)
 	}
 	return height
 }
@@ -164,14 +164,14 @@ func (a *App) inlineGallery(msgAt func() *state.Message, inThread bool, availabl
 			}
 			return core.View{
 				StyleFunc: func() core.Style {
-					return core.Style{Width: core.Pct(100), MaxWidth: core.Pt(metrics().width), Gap: galleryGap, Margin: core.Edges{Top: galleryGap}}
+					return core.Style{Width: core.Pct(100), MaxWidth: core.Pt(metrics().width), Gap: uiPt(galleryGap), Margin: core.Edges{Top: uiPt(galleryGap)}}
 				},
 				Children: []core.Node{
 					core.Each(rows, func(row mediaGridRow) string { return row.key }, func(cx *core.Scope, rowAt func() mediaGridRow, _ func() int) core.Node {
 						if rowAt().columns == 0 {
 							return a.attachmentFileRow(cx, func() attachment { return rowAt().items[0] }, true, inThread)
 						}
-						return a.attachmentImageRow(cx, rowAt, galleryGap, func() core.Points { return metrics().tileH }, true, inThread)
+						return a.attachmentImageRow(cx, rowAt, uiPt(galleryGap), func() core.Points { return metrics().tileH }, true, inThread)
 					}),
 				},
 			}

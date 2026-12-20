@@ -56,8 +56,8 @@ func (a *App) userPropertiesDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.ModalUserPropsTitle(cx) },
-		Width:     580,
-		MaxHeight: 560,
+		Width:     uiPt(580),
+		MaxHeight: uiPt(560),
 		Body: []core.Node{
 			core.Scroll{
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
@@ -66,13 +66,13 @@ func (a *App) userPropertiesDialog(cx *core.Scope) core.Node {
 						When: func() bool { return source.Get() != "" },
 						Then: func(cx *core.Scope) core.Node {
 							return core.View{
-								Style:    core.Style{Padding: core.Edges{Left: 16, Top: 14, Right: 16, Bottom: 16}},
+								Style:    core.Style{Padding: core.Edges{Left: uiPt(16), Top: uiPt(14), Right: uiPt(16), Bottom: uiPt(16)}},
 								Children: []core.Node{a.jsonSourceBlock(func() string { return source.Get() })},
 							}
 						},
 						Else: func(cx *core.Scope) core.Node {
 							return core.View{
-								Style: core.Style{Padding: core.All(32), AlignItems: core.AlignCenter},
+								Style: core.Style{Padding: core.All(uiPt(32)), AlignItems: core.AlignCenter},
 								Children: []core.Node{
 									core.Show{
 										When: func() bool { return loadErr.Get() != "" },
@@ -80,12 +80,12 @@ func (a *App) userPropertiesDialog(cx *core.Scope) core.Node {
 											return core.Text{
 												ContentFunc: func() string { return loadErr.Get() },
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: 13, Color: a.roles().Danger}
+													return core.Style{FontSize: uiPt(13), Color: a.roles().Danger}
 												},
 											}
 										},
 										Else: func(*core.Scope) core.Node {
-											return nsui.Spinner{Size: 22, LineWidth: 2.5, Tint: func() core.Color { return a.roles().Accent }}
+											return nsui.Spinner{Size: uiPt(22), LineWidth: uiPt(2.5), Tint: func() core.Color { return a.roles().Accent }}
 										},
 									},
 								},

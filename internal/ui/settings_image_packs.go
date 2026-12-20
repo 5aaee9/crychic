@@ -59,11 +59,11 @@ func (s *settingsState) stickersPage(cx *core.Scope) core.Node {
 		Style: core.Style{
 			FlexGrow:  1,
 			MinHeight: core.Pt(0),
-			MaxWidth:  core.Pt(560),
+			MaxWidth:  core.Pt(uiPt(560)),
 			Width:     core.Pct(100),
 			AlignSelf: core.AlignCenter,
-			Padding:   core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 16},
-			Gap:       12,
+			Padding:   core.Edges{Left: uiPt(20), Top: uiPt(4), Right: uiPt(20), Bottom: uiPt(16)},
+			Gap:       uiPt(12),
 		},
 		Children: []core.Node{
 			s.app.adwToggleGroup(cx,
@@ -104,7 +104,7 @@ func (s *settingsState) stickersPage(cx *core.Scope) core.Node {
 				},
 				Else: func(cx *core.Scope) core.Node {
 					return core.View{
-						Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Gap: 10},
+						Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Gap: uiPt(10)},
 						Children: []core.Node{
 							s.app.adwBoxedList(cx,
 								s.app.adwActionRowFunc(
@@ -113,7 +113,7 @@ func (s *settingsState) stickersPage(cx *core.Scope) core.Node {
 									nil,
 									adwRowTrailingIcon(core.Icon{
 										SVG:       lucide.Plus(),
-										StyleFunc: func() core.Style { return core.Style{FontSize: 16, Color: s.app.roles().TextSecondary} },
+										StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(16), Color: s.app.roles().TextSecondary} },
 									}),
 									s.pickPersonalImage,
 								),
@@ -222,9 +222,9 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 				bg = a.roles().Hover
 			}
 			return core.Style{
-				Width:          core.Pt(36),
-				Height:         core.Pt(36),
-				CornerRadius:   8,
+				Width:          core.Pt(uiPt(36)),
+				Height:         core.Pt(uiPt(36)),
+				CornerRadius:   uiPt(8),
 				Background:     bg,
 				FlexShrink:     core.NoShrink,
 				AlignItems:     core.AlignCenter,
@@ -234,12 +234,12 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 		Children: []core.Node{
 			preview.View(mediaViewSpec{
 				Fit:    core.Contain,
-				Style:  core.Style{Width: core.Pt(36), Height: core.Pt(36)},
-				Failed: a.mediaFailedIcon(18),
+				Style:  core.Style{Width: core.Pt(uiPt(36)), Height: core.Pt(uiPt(36))},
+				Failed: a.mediaFailedIcon(uiPt(18)),
 				Placeholder: func(*core.Scope) core.Node {
 					return core.Icon{
 						SVG:       lucide.Sticker(),
-						StyleFunc: func() core.Style { return core.Style{FontSize: 18, Color: a.roles().TextMuted} },
+						StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(18), Color: a.roles().TextMuted} },
 					}
 				},
 			}),
@@ -284,9 +284,9 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 		StyleFunc: func() core.Style {
 			p := a.roles()
 			return core.Style{
-				Width:          core.Pt(32),
-				Height:         core.Pt(32),
-				CornerRadius:   7,
+				Width:          core.Pt(uiPt(32)),
+				Height:         core.Pt(uiPt(32)),
+				CornerRadius:   uiPt(7),
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 				FlexShrink:     core.NoShrink,
@@ -308,7 +308,7 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 					if hidden() {
 						c = a.roles().TextFaint
 					}
-					return core.Style{FontSize: 16, Color: c}
+					return core.Style{FontSize: uiPt(16), Color: c}
 				},
 			},
 		},
@@ -337,7 +337,7 @@ func (a *App) subscribedPackRow(cx *core.Scope, pack matrix.ImagePackSubscriptio
 		func() string { return pack.Name },
 		subtitle,
 		core.View{
-			Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexShrink: core.NoShrink},
+			Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6), FlexShrink: core.NoShrink},
 			Children: []core.Node{visButton, unsubBtn},
 		},
 		onPress,
@@ -393,11 +393,11 @@ func (s *settingsState) packPreviewPage(cx *core.Scope) core.Node {
 		Style: core.Style{
 			FlexGrow:  1,
 			MinHeight: core.Pt(0),
-			MaxWidth:  core.Pt(560),
+			MaxWidth:  core.Pt(uiPt(560)),
 			Width:     core.Pct(100),
 			AlignSelf: core.AlignCenter,
-			Padding:   core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 16},
-			Gap:       12,
+			Padding:   core.Edges{Left: uiPt(20), Top: uiPt(4), Right: uiPt(20), Bottom: uiPt(16)},
+			Gap:       uiPt(12),
 		},
 		Children: []core.Node{
 			a.adwBoxedList(cx,
@@ -422,12 +422,12 @@ func (s *settingsState) packPreviewPage(cx *core.Scope) core.Node {
 						Direction:      core.Row,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifySpaceBetween,
-						Padding:        edgesXY(14, 10),
-						Gap:            8,
+						Padding:        edgesXY(uiPt(14), uiPt(10)),
+						Gap:            uiPt(8),
 					},
 					Children: []core.Node{
 						core.View{
-							Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
+							Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6)},
 							Children: []core.Node{
 								a.adwCompactButton(cx, func() string {
 									if hidden() {
@@ -484,11 +484,11 @@ func (a *App) imagePackPreviewDialog(cx *core.Scope) core.Node {
 			}
 			return locales.PickerPackFallback(cx)
 		},
-		Width:  460,
-		Height: 540,
+		Width:  uiPt(460),
+		Height: uiPt(540),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: core.Edges{Left: 16, Top: 4, Right: 16, Bottom: 16}},
+				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: core.Edges{Left: uiPt(16), Top: uiPt(4), Right: uiPt(16), Bottom: uiPt(16)}},
 				Children: []core.Node{
 					a.imagePackItemsView(
 						cx,
@@ -515,12 +515,12 @@ func packGridFor(width core.Points) pickerGrid {
 		gap  core.Points = 8
 		base core.Points = 96
 	)
-	inner := width - 2*pad
+	inner := width - uiPt(2*pad)
 	if inner <= 0 {
-		return pickerGrid{cols: 4, tile: 92}
+		return pickerGrid{cols: 4, tile: uiPt(92)}
 	}
-	cols := max(3, min(int((inner+gap)/(base+gap)), 6))
-	tile := (inner - gap*core.Points(cols-1)) / core.Points(cols)
+	cols := max(3, min(int((inner+uiPt(gap))/uiPt(base+gap)), 6))
+	tile := (inner - uiPt(gap)*core.Points(cols-1)) / core.Points(cols)
 	return pickerGrid{cols: cols, tile: tile}
 }
 
@@ -616,7 +616,7 @@ func (a *App) imagePackItemsView(
 		Style: core.Style{
 			FlexGrow:  1,
 			MinHeight: core.Pt(0),
-			Gap:       10,
+			Gap:       uiPt(10),
 		},
 		Children: []core.Node{
 			a.adwSearchField(cx, query, func() string { return locales.PickerSearchStickers(cx) }, func() string { return locales.PickerSearchStickers(cx) }, false, nil, func(value string) {
@@ -638,7 +638,7 @@ func (a *App) imagePackItemsView(
 						FlexGrow:     1,
 						MinHeight:    core.Pt(0),
 						Background:   p.Card,
-						CornerRadius: 12,
+						CornerRadius: uiPt(12),
 						BorderWidth:  1,
 						BorderColor:  p.Border,
 						Overflow:     core.Hidden,
@@ -646,7 +646,7 @@ func (a *App) imagePackItemsView(
 				},
 				Children: []core.Node{
 					core.List{
-						Ref: &list, TestID: testID, EstimatedSize: 118, MaxCells: 14,
+						Ref: &list, TestID: testID, EstimatedSize: uiPt(118), MaxCells: 14,
 						Count: func() int { return len(rowsMemo.Get()) },
 						Key:   func(index int) any { return rowsMemo.GetUntracked()[index].key },
 						RowType: func(int) any {
@@ -675,18 +675,18 @@ func (a *App) imagePackItemsView(
 							}
 							return core.View{
 								StyleFunc: func() core.Style {
-									topPad := core.Points(4)
+									topPad := uiPt(core.Points(4))
 									if row.Index() == 0 {
-										topPad = 10
+										topPad = uiPt(10)
 									}
-									bottomPad := core.Points(4)
+									bottomPad := uiPt(core.Points(4))
 									if row.Index()+1 == len(rowsMemo.Get()) {
-										bottomPad = 10
+										bottomPad = uiPt(10)
 									}
 									return core.Style{
 										Direction: core.Row,
-										Gap:       8,
-										Padding:   core.Edges{Left: 10, Right: 10, Top: topPad, Bottom: bottomPad},
+										Gap:       uiPt(8),
+										Padding:   core.Edges{Left: uiPt(10), Right: uiPt(10), Top: topPad, Bottom: bottomPad},
 									}
 								},
 								Children: tiles,
@@ -751,15 +751,15 @@ func (a *App) imagePackGridTile(
 			_, _, ok := itemAt()
 			edge := tileEdge()
 			if !ok {
-				return core.Style{Width: core.Pt(edge), Height: core.Pt(edge + 20), FlexShrink: core.NoShrink}
+				return core.Style{Width: core.Pt(edge), Height: core.Pt(edge + uiPt(20)), FlexShrink: core.NoShrink}
 			}
 			p := a.roles()
 			return core.Style{
 				Width:          core.Pt(edge),
-				Height:         core.Pt(edge + 20),
-				CornerRadius:   10,
-				Padding:        core.Edges{Left: 6, Right: 6, Top: 8, Bottom: 6},
-				Gap:            4,
+				Height:         core.Pt(edge + uiPt(20)),
+				CornerRadius:   uiPt(10),
+				Padding:        core.Edges{Left: uiPt(6), Right: uiPt(6), Top: uiPt(8), Bottom: uiPt(6)},
+				Gap:            uiPt(4),
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifyCenter,
 				FlexShrink:     core.NoShrink,
@@ -771,7 +771,7 @@ func (a *App) imagePackGridTile(
 		Children: []core.Node{
 			core.View{
 				StyleFunc: func() core.Style {
-					st := core.Style{FlexGrow: 1, Width: core.Pct(100), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 4}
+					st := core.Style{FlexGrow: 1, Width: core.Pct(100), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: uiPt(4)}
 					if _, _, ok := itemAt(); !ok {
 						st.Display = core.DisplayNone
 					}
@@ -780,7 +780,7 @@ func (a *App) imagePackGridTile(
 				Children: []core.Node{
 					core.View{
 						StyleFunc: func() core.Style {
-							imgSize := max(core.Points(48), tileEdge()-24)
+							imgSize := max(uiPt(core.Points(48)), tileEdge()-uiPt(24))
 							return core.Style{
 								Width:          core.Pt(imgSize),
 								Height:         core.Pt(imgSize),
@@ -792,11 +792,11 @@ func (a *App) imagePackGridTile(
 							picture.View(mediaViewSpec{
 								Fit:    core.Contain,
 								Style:  core.Style{Width: core.Pct(100), Height: core.Pct(100)},
-								Failed: a.mediaFailedIcon(22),
+								Failed: a.mediaFailedIcon(uiPt(22)),
 								Placeholder: func(*core.Scope) core.Node {
 									return core.Icon{
 										SVG:       lucide.Sticker(),
-										StyleFunc: func() core.Style { return core.Style{FontSize: 22, Color: a.roles().TextMuted} },
+										StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(22), Color: a.roles().TextMuted} },
 									}
 								},
 							}),
@@ -813,7 +813,7 @@ func (a *App) imagePackGridTile(
 						MaxLines: 1,
 						StyleFunc: func() core.Style {
 							return core.Style{
-								FontSize:  11,
+								FontSize:  uiPt(11),
 								Color:     a.roles().TextMuted,
 								TextAlign: core.TextAlignCenter,
 								MaxWidth:  core.Pct(100),
@@ -837,7 +837,7 @@ func (a *App) imagePackGridTile(
 			return core.Style{
 				Position:   core.Relative,
 				Width:      core.Pt(edge),
-				Height:     core.Pt(edge + 20),
+				Height:     core.Pt(edge + uiPt(20)),
 				FlexShrink: core.NoShrink,
 			}
 		},
@@ -866,11 +866,11 @@ func (a *App) imagePackGridTile(
 							p := a.roles()
 							return core.Style{
 								Position:       core.Absolute,
-								Top:            core.Pt(4),
-								Right:          core.Pt(4),
-								Width:          core.Pt(24),
-								Height:         core.Pt(24),
-								CornerRadius:   12,
+								Top:            core.Pt(uiPt(4)),
+								Right:          core.Pt(uiPt(4)),
+								Width:          core.Pt(uiPt(24)),
+								Height:         core.Pt(uiPt(24)),
+								CornerRadius:   uiPt(12),
 								Background:     p.Fill,
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
@@ -883,12 +883,12 @@ func (a *App) imagePackGridTile(
 							core.Show{
 								When: busy.Get,
 								Then: func(*core.Scope) core.Node {
-									return nsui.Spinner{Size: 12, LineWidth: 1.8, Tint: func() core.Color { return a.roles().Accent }}
+									return nsui.Spinner{Size: uiPt(12), LineWidth: uiPt(1.8), Tint: func() core.Color { return a.roles().Accent }}
 								},
 								Else: func(*core.Scope) core.Node {
 									return core.Icon{
 										SVG:       lucide.Trash(),
-										StyleFunc: func() core.Style { return core.Style{FontSize: 13, Color: a.roles().TextSecondary} },
+										StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary} },
 									}
 								},
 							},

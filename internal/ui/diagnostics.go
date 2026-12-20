@@ -319,12 +319,12 @@ func (a *App) diagnosticBanner(cx *core.Scope) core.Node {
 							return core.Style{
 								Background:   p.Accent,
 								Cursor:       core.CursorPointer,
-								CornerRadius: 999,
-								Padding:      edgesXY(14, 6),
-								Margin:       core.Edges{Top: 12},
+								CornerRadius: uiPt(999),
+								Padding:      edgesXY(uiPt(14), uiPt(6)),
+								Margin:       core.Edges{Top: uiPt(12)},
 								Direction:    core.Row,
 								AlignItems:   core.AlignCenter,
-								Gap:          8,
+								Gap:          uiPt(8),
 								Hover:        &core.Style{Background: p.AccentHover},
 							}
 						},
@@ -332,7 +332,7 @@ func (a *App) diagnosticBanner(cx *core.Scope) core.Node {
 							core.Icon{
 								SVG: lucide.CircleDot(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13, Color: a.roles().OnAccent}
+									return core.Style{FontSize: uiPt(13), Color: a.roles().OnAccent}
 								},
 							},
 							core.Text{
@@ -340,7 +340,7 @@ func (a *App) diagnosticBanner(cx *core.Scope) core.Node {
 								StyleFunc: func() core.Style {
 									return core.Style{
 										Color:      a.roles().OnAccent,
-										FontSize:   13,
+										FontSize:   uiPt(13),
 										FontWeight: core.FontWeightMedium,
 									}
 								},

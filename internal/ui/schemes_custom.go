@@ -268,13 +268,13 @@ func (a *App) schemeImportRow(cx *core.Scope, msgAt func() *state.Message, textS
 		return m != nil && a.isSchemeImporting(m.MediaMXC)
 	}
 	label := func() string { return locales.AppearanceImportSchemeAction(cx) }
-	pad := edgesXY(11, 7)
+	pad := edgesXY(uiPt(11), uiPt(7))
 	var radius core.Points
 	var margin core.Edges
 	if compact {
-		pad = edgesXY(10, 6)
-		radius = 8
-		margin = core.Edges{Left: 46, Bottom: 4}
+		pad = edgesXY(uiPt(10), uiPt(6))
+		radius = uiPt(8)
+		margin = core.Edges{Left: uiPt(46), Bottom: uiPt(4)}
 	}
 	return core.View{
 		Role:      core.RoleButton,
@@ -285,7 +285,7 @@ func (a *App) schemeImportRow(cx *core.Scope, msgAt func() *state.Message, textS
 			return core.Style{
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
-				Gap:          7,
+				Gap:          uiPt(7),
 				Padding:      pad,
 				Margin:       margin,
 				CornerRadius: radius,
@@ -298,13 +298,13 @@ func (a *App) schemeImportRow(cx *core.Scope, msgAt func() *state.Message, textS
 			core.Show{
 				When: importing,
 				Then: func(*core.Scope) core.Node {
-					return nsui.Spinner{Size: 13, LineWidth: 1.8, Tint: func() core.Color { return a.roles().Accent }}
+					return nsui.Spinner{Size: uiPt(13), LineWidth: uiPt(1.8), Tint: func() core.Color { return a.roles().Accent }}
 				},
 				Else: func(*core.Scope) core.Node {
 					return core.Icon{
 						SVG: lucide.Palette(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: scalePt(14, textScale()), Color: a.roles().TextSecondary}
+							return core.Style{FontSize: scalePt(uiPt(14), textScale()), Color: a.roles().TextSecondary}
 						},
 					}
 				},
@@ -314,7 +314,7 @@ func (a *App) schemeImportRow(cx *core.Scope, msgAt func() *state.Message, textS
 				MaxLines:    1,
 				StyleFunc: func() core.Style {
 					return core.Style{
-						FontSize:   scalePt(12.5, textScale()),
+						FontSize:   scalePt(uiPt(12.5), textScale()),
 						FontWeight: core.FontWeightMedium,
 						Color:      a.roles().Text,
 					}

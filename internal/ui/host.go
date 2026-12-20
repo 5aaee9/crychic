@@ -115,12 +115,12 @@ func (a *App) logicalWidth() float32 {
 
 func (a *App) isCompact() bool {
 	w := a.logicalWidth()
-	return w > 0 && w < 720
+	return w > 0 && core.Points(w) < uiPt(720)
 }
 
 func (a *App) isWide() bool {
 	w := a.logicalWidth()
-	return w == 0 || w >= 1080
+	return w == 0 || core.Points(w) >= uiPt(1080)
 }
 
 // setMediaMemory bounds the media cache in memory to mb megabytes and
@@ -563,7 +563,7 @@ func (a *App) chatMessageGroupGapVal() int {
 }
 
 func (a *App) chatMessageGroupGapPt() core.Points {
-	return core.Points(a.chatMessageGroupGapVal())
+	return uiPt(core.Points(a.chatMessageGroupGapVal()))
 }
 
 func (a *App) setChatMessageGroupGap(pt int) {

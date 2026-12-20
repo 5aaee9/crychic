@@ -47,7 +47,7 @@ func (p detailsPage) title(cx *core.Scope, isSpace bool) string {
 // detailsPageContent lays out the groups of one details page.
 func detailsPageContent(sections []core.Node, top core.Points) core.Node {
 	return core.View{
-		Style:    core.Style{Padding: core.Edges{Left: 16, Top: top, Right: 16, Bottom: 16}, Gap: 16},
+		Style:    core.Style{Padding: core.Edges{Left: uiPt(16), Top: top, Right: uiPt(16), Bottom: uiPt(16)}, Gap: uiPt(16)},
 		Children: sections,
 	}
 }
@@ -64,12 +64,12 @@ func (a *App) detailsSubpageWithFooter(cx *core.Scope, page detailsPage, isSpace
 		core.View{
 			StyleFunc: func() core.Style {
 				return core.Style{
-					Height:      core.Pt(48),
+					Height:      core.Pt(uiPt(48)),
 					FlexShrink:  core.NoShrink,
 					Direction:   core.Row,
 					AlignItems:  core.AlignCenter,
-					Gap:         6,
-					Padding:     core.Edges{Left: 8, Right: 52},
+					Gap:         uiPt(6),
+					Padding:     core.Edges{Left: uiPt(8), Right: uiPt(52)},
 					Borders:     core.Edges{Bottom: 1},
 					BorderColor: a.roles().Hairline,
 				}
@@ -85,7 +85,7 @@ func (a *App) detailsSubpageWithFooter(cx *core.Scope, page detailsPage, isSpace
 						return core.Style{
 							FlexGrow:   1,
 							MinWidth:   core.Pt(0),
-							FontSize:   14.5,
+							FontSize:   uiPt(14.5),
 							FontWeight: core.FontWeightBold,
 							Color:      a.roles().Text,
 						}
@@ -95,7 +95,7 @@ func (a *App) detailsSubpageWithFooter(cx *core.Scope, page detailsPage, isSpace
 		},
 		core.Scroll{
 			Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
-			Children: []core.Node{detailsPageContent(sections, 16)},
+			Children: []core.Node{detailsPageContent(sections, uiPt(16))},
 		},
 	}
 	if footer != nil {

@@ -367,7 +367,7 @@ func (a *App) buildRoomSettingsSections(
 			func() string { return locales.SettingsAvatar(cx) },
 			func() string { return locales.RoomSettingsAvatarSubtitle(cx) },
 			core.View{
-				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: core.NoShrink},
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4), FlexShrink: core.NoShrink},
 				Children: []core.Node{
 					core.Show{
 						When: hasAvatar.Get,
@@ -380,13 +380,13 @@ func (a *App) buildRoomSettingsSections(
 						Then: func(cx *core.Scope) core.Node {
 							return core.View{
 								Style: core.Style{
-									Width:          core.Pt(32),
-									Height:         core.Pt(32),
+									Width:          core.Pt(uiPt(32)),
+									Height:         core.Pt(uiPt(32)),
 									AlignItems:     core.AlignCenter,
 									JustifyContent: core.JustifyCenter,
 								},
 								Children: []core.Node{
-									nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }},
+									nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().Accent }},
 								},
 							}
 						},
@@ -429,8 +429,8 @@ func (a *App) buildRoomSettingsSections(
 			OnPress: func(core.PressEvent) { topicInputRef.Focus() },
 			StyleFunc: func() core.Style {
 				return core.Style{
-					Padding: core.Edges{Left: 14, Right: 10, Top: 8, Bottom: 8},
-					Gap:     4,
+					Padding: core.Edges{Left: uiPt(14), Right: uiPt(10), Top: uiPt(8), Bottom: uiPt(8)},
+					Gap:     uiPt(4),
 					Hover:   &core.Style{Background: a.roles().Hover},
 				}
 			},
@@ -440,7 +440,7 @@ func (a *App) buildRoomSettingsSections(
 					MaxLines:    1,
 					StyleFunc: func() core.Style {
 						return core.Style{
-							FontSize:   11.5,
+							FontSize:   uiPt(11.5),
 							FontWeight: core.FontWeightMedium,
 							Color:      a.roles().TextMuted,
 						}
@@ -450,7 +450,7 @@ func (a *App) buildRoomSettingsSections(
 					Style: core.Style{
 						Direction:  core.Row,
 						AlignItems: core.AlignCenter,
-						Gap:        8,
+						Gap:        uiPt(8),
 					},
 					Children: []core.Node{
 						core.Input{
@@ -472,10 +472,10 @@ func (a *App) buildRoomSettingsSections(
 									FlexShrink: core.Shrink(1),
 									FlexBasis:  core.Pt(0),
 									MinWidth:   core.Pt(0),
-									MinHeight:  core.Pt(42),
-									MaxHeight:  core.Pt(112),
-									FontSize:   13.5,
-									LineHeight: 19,
+									MinHeight:  core.Pt(uiPt(42)),
+									MaxHeight:  core.Pt(uiPt(112)),
+									FontSize:   uiPt(13.5),
+									LineHeight: uiPt(19),
 									Color:      a.roles().Text,
 								}
 							},
@@ -483,11 +483,11 @@ func (a *App) buildRoomSettingsSections(
 						core.Show{
 							When: savingTopic.Get,
 							Then: func(cx *core.Scope) core.Node {
-								return adwRowTrailingIcon(nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }})
+								return adwRowTrailingIcon(nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().Accent }})
 							},
 							Else: func(cx *core.Scope) core.Node {
 								return core.View{
-									Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2, FlexShrink: core.NoShrink},
+									Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(2), FlexShrink: core.NoShrink},
 									Children: []core.Node{
 										core.Show{
 											When: hasTopicChanges,
@@ -569,7 +569,7 @@ func (a *App) buildRoomSettingsSections(
 			})
 		}
 		res.joinRuleRow = core.View{
-			Style: core.Style{Padding: edgesXY(14, 12), Gap: 8},
+			Style: core.Style{Padding: edgesXY(uiPt(14), uiPt(12)), Gap: uiPt(8)},
 			Children: []core.Node{
 				core.View{
 					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween},
@@ -577,13 +577,13 @@ func (a *App) buildRoomSettingsSections(
 						core.Text{
 							ContentFunc: func() string { return locales.RoomSettingsWhoCanJoin(cx) },
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.roles().Text}
+								return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
 							},
 						},
 						core.Show{
 							When: savingRule.Get,
 							Then: func(cx *core.Scope) core.Node {
-								return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }}
+								return nsui.Spinner{Size: uiPt(14), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().Accent }}
 							},
 						},
 					},
@@ -640,7 +640,7 @@ func (a *App) buildRoomSettingsSections(
 		}
 		res.guestAccessRow = core.View{
 			TestID: "room-settings-guest-access",
-			Style:  core.Style{Padding: edgesXY(14, 12), Gap: 8},
+			Style:  core.Style{Padding: edgesXY(uiPt(14), uiPt(12)), Gap: uiPt(8)},
 			Children: []core.Node{
 				core.View{
 					Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifySpaceBetween},
@@ -648,13 +648,13 @@ func (a *App) buildRoomSettingsSections(
 						core.Text{
 							ContentFunc: func() string { return locales.DetailsGuestAccess(cx) },
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.roles().Text}
+								return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
 							},
 						},
 						core.Show{
 							When: savingGuestAccess.Get,
 							Then: func(cx *core.Scope) core.Node {
-								return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }}
+								return nsui.Spinner{Size: uiPt(14), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().Accent }}
 							},
 						},
 					},
@@ -788,7 +788,7 @@ func (a *App) buildRoomSettingsSections(
 					return core.Style{
 						FlexShrink: core.NoShrink,
 						FontFamily: a.effectiveMonoFontFamily(),
-						FontSize:   13,
+						FontSize:   uiPt(13),
 						Color:      a.roles().TextSubtle,
 					}
 				},
@@ -813,10 +813,10 @@ func (a *App) buildRoomSettingsSections(
 					FlexGrow:   1,
 					FlexShrink: core.Shrink(1),
 					FlexBasis:  core.Pt(0),
-					MinWidth:   core.Pt(64),
-					Height:     core.Pt(28),
+					MinWidth:   core.Pt(uiPt(64)),
+					Height:     core.Pt(uiPt(28)),
 					FontFamily: a.effectiveMonoFontFamily(),
-					FontSize:   13,
+					FontSize:   uiPt(13),
 					Color:      a.roles().Text,
 				}
 			},
@@ -830,8 +830,8 @@ func (a *App) buildRoomSettingsSections(
 					return core.Style{
 						FlexShrink:   core.Shrink(1),
 						MinWidth:     core.Pt(0),
-						Padding:      edgesXY(6, 3),
-						CornerRadius: 6,
+						Padding:      edgesXY(uiPt(6), uiPt(3)),
+						CornerRadius: uiPt(6),
 						Background:   a.roles().Hover,
 						Overflow:     core.Hidden,
 					}
@@ -845,7 +845,7 @@ func (a *App) buildRoomSettingsSections(
 							return core.Style{
 								MinWidth:   core.Pt(0),
 								FontFamily: a.effectiveMonoFontFamily(),
-								FontSize:   12.5,
+								FontSize:   uiPt(12.5),
 								Color:      a.roles().TextMuted,
 							}
 						},
@@ -860,8 +860,8 @@ func (a *App) buildRoomSettingsSections(
 				return core.Style{
 					Direction:  core.Row,
 					AlignItems: core.AlignCenter,
-					Gap:        8,
-					Padding:    core.Edges{Left: 14, Right: 10, Top: 6, Bottom: 6},
+					Gap:        uiPt(8),
+					Padding:    core.Edges{Left: uiPt(14), Right: uiPt(10), Top: uiPt(6), Bottom: uiPt(6)},
 					Hover:      &core.Style{Background: a.roles().Hover},
 				}
 			},
@@ -874,7 +874,7 @@ func (a *App) buildRoomSettingsSections(
 						MinWidth:   core.Pt(0),
 						Direction:  core.Row,
 						AlignItems: core.AlignCenter,
-						Gap:        4,
+						Gap:        uiPt(4),
 					},
 					Children: fieldChildren,
 				},

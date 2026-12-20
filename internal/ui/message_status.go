@@ -102,8 +102,8 @@ func (a *App) statusLineNode(cx *core.Scope, m *state.Message, roomIDFn func() i
 		StyleFunc: func() core.Style {
 			st := core.Style{
 				MaxWidth:   core.Pct(100),
-				FontSize:   a.chatTextPt(12.5),
-				LineHeight: a.chatTextPt(20),
+				FontSize:   a.chatTextPt(uiPt(12.5)),
+				LineHeight: a.chatTextPt(uiPt(20)),
 				Color:      a.roles().TextMuted,
 				TextAlign:  core.TextAlignCenter,
 			}
@@ -125,7 +125,7 @@ func (a *App) statusLineNode(cx *core.Scope, m *state.Message, roomIDFn func() i
 					Direction:      core.Row,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
-					Gap:            6,
+					Gap:            uiPt(6),
 				},
 				Children: []core.Node{
 					core.Icon{
@@ -133,7 +133,7 @@ func (a *App) statusLineNode(cx *core.Scope, m *state.Message, roomIDFn func() i
 						SVG:    iconSVG,
 						StyleFunc: func() core.Style {
 							return core.Style{
-								FontSize:   13.5,
+								FontSize:   uiPt(13.5),
 								Color:      a.roles().TextMuted,
 								FlexShrink: core.NoShrink,
 							}
@@ -152,7 +152,7 @@ func (a *App) statusLineNode(cx *core.Scope, m *state.Message, roomIDFn func() i
 		Tooltip: tip,
 		Style: core.Style{
 			Width:          core.Pct(100),
-			Padding:        core.Edges{Left: 12, Right: 12, Top: 4, Bottom: 4},
+			Padding:        core.Edges{Left: uiPt(12), Right: uiPt(12), Top: uiPt(4), Bottom: uiPt(4)},
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifyCenter,
 		},
@@ -168,7 +168,7 @@ func (a *App) statusLineNode(cx *core.Scope, m *state.Message, roomIDFn func() i
 		rowNode.StyleFunc = func() core.Style {
 			st := base
 			st.Cursor = core.CursorPointer
-			st.CornerRadius = 8
+			st.CornerRadius = uiPt(8)
 			st.Hover = &core.Style{Background: a.roles().Hover}
 			return st
 		}
@@ -258,13 +258,13 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 							p := a.roles()
 							marginLeft := core.Points(0)
 							if idxFn() > 0 {
-								marginLeft = -4
+								marginLeft = uiPt(-4)
 							}
 							return core.Style{
-								Width:        core.Pt(17),
-								Height:       core.Pt(17),
-								CornerRadius: 999,
-								BorderWidth:  1.5,
+								Width:        core.Pt(uiPt(17)),
+								Height:       core.Pt(uiPt(17)),
+								CornerRadius: uiPt(999),
+								BorderWidth:  uiPt(1.5),
 								BorderColor:  p.Fill,
 								Margin:       core.Edges{Left: marginLeft},
 								Overflow:     core.Hidden,
@@ -276,7 +276,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 								func() id.ContentURIString { return item().AvatarMXC },
 								func() string { return item().Abbr },
 								func() int { return item().ColorIndex },
-								14, 999, 8.5,
+								uiPt(14), uiPt(999), uiPt(8.5),
 							),
 						},
 					}
@@ -290,7 +290,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 				return core.Style{
 					Height:     core.Pt(1),
 					FlexGrow:   1,
-					MaxWidth:   core.Pt(72),
+					MaxWidth:   core.Pt(uiPt(72)),
 					Background: a.roles().FillStrong,
 					Opacity:    core.Alpha(0.7),
 				}
@@ -302,7 +302,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 		TestID: "status-group-row",
 		Style: core.Style{
 			Width:          core.Pct(100),
-			Padding:        core.Edges{Left: 24, Right: 24, Top: 6, Bottom: 6},
+			Padding:        core.Edges{Left: uiPt(24), Right: uiPt(24), Top: uiPt(6), Bottom: uiPt(6)},
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifyCenter,
 		},
@@ -316,7 +316,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 							Direction:      core.Row,
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifyCenter,
-							Gap:            10,
+							Gap:            uiPt(10),
 						},
 						Children: []core.Node{
 							hairline(),
@@ -330,9 +330,9 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 									return core.Style{
 										Direction:    core.Row,
 										AlignItems:   core.AlignCenter,
-										Gap:          6,
-										Padding:      edgesXY(10, 4),
-										CornerRadius: 999,
+										Gap:          uiPt(6),
+										Padding:      edgesXY(uiPt(10), uiPt(4)),
+										CornerRadius: uiPt(999),
 										Background:   p.Fill,
 										Cursor:       core.CursorPointer,
 										Hover:        &core.Style{Background: p.FillStrong},
@@ -345,7 +345,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 										MaxLines:    1,
 										StyleFunc: func() core.Style {
 											return core.Style{
-												FontSize: a.chatTextPt(12.5),
+												FontSize: a.chatTextPt(uiPt(12.5)),
 												Color:    a.roles().TextMuted,
 											}
 										},
@@ -354,7 +354,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 										SVG: lucide.ChevronDown(),
 										StyleFunc: func() core.Style {
 											return core.Style{
-												FontSize:   a.chatTextPt(12),
+												FontSize:   a.chatTextPt(uiPt(12)),
 												Color:      a.roles().TextMuted,
 												FlexShrink: core.NoShrink,
 											}
@@ -371,11 +371,11 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 						StyleFunc: func() core.Style {
 							return core.Style{
 								Width:        core.Pct(100),
-								MaxWidth:     core.Pt(560),
-								CornerRadius: 12,
+								MaxWidth:     core.Pt(uiPt(560)),
+								CornerRadius: uiPt(12),
 								Background:   a.roles().Fill,
-								Padding:      core.Edges{Left: 8, Right: 8, Top: 6, Bottom: 8},
-								Gap:          2,
+								Padding:      core.Edges{Left: uiPt(8), Right: uiPt(8), Top: uiPt(6), Bottom: uiPt(8)},
+								Gap:          uiPt(2),
 							}
 						},
 						Children: []core.Node{
@@ -391,15 +391,15 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 										Direction:      core.Row,
 										AlignItems:     core.AlignCenter,
 										JustifyContent: core.JustifySpaceBetween,
-										Padding:        edgesXY(8, 4),
-										CornerRadius:   8,
+										Padding:        edgesXY(uiPt(8), uiPt(4)),
+										CornerRadius:   uiPt(8),
 										Cursor:         core.CursorPointer,
 										Hover:          &core.Style{Background: p.Hover},
 									}
 								},
 								Children: []core.Node{
 									core.View{
-										Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
+										Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(6), FlexShrink: core.Shrink(1), MinWidth: core.Pt(0)},
 										Children: []core.Node{
 											avatarStack(eCx),
 											core.Text{
@@ -407,7 +407,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 												MaxLines:    1,
 												StyleFunc: func() core.Style {
 													return core.Style{
-														FontSize:   a.chatTextPt(12),
+														FontSize:   a.chatTextPt(uiPt(12)),
 														FontWeight: core.FontWeightSemibold,
 														Color:      a.roles().TextMuted,
 													}
@@ -416,13 +416,13 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 										},
 									},
 									core.View{
-										Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: core.NoShrink},
+										Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4), FlexShrink: core.NoShrink},
 										Children: []core.Node{
 											core.Text{
 												ContentFunc: func() string { return locales.MsgHide(eCx) },
 												StyleFunc: func() core.Style {
 													return core.Style{
-														FontSize: a.chatTextPt(12),
+														FontSize: a.chatTextPt(uiPt(12)),
 														Color:    a.roles().TextMuted,
 													}
 												},
@@ -431,7 +431,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 												SVG: lucide.ChevronUp(),
 												StyleFunc: func() core.Style {
 													return core.Style{
-														FontSize:   a.chatTextPt(12),
+														FontSize:   a.chatTextPt(uiPt(12)),
 														Color:      a.roles().TextMuted,
 														FlexShrink: core.NoShrink,
 													}
@@ -447,7 +447,7 @@ func (a *App) statusGroupRow(cx *core.Scope, snapAt func() chatRowSnapshot) core
 										Width:      core.Pct(100),
 										Height:     core.Pt(1),
 										Background: a.roles().FillStrong,
-										Margin:     core.Edges{Top: 2, Bottom: 4},
+										Margin:     core.Edges{Top: uiPt(2), Bottom: uiPt(4)},
 										Opacity:    core.Alpha(0.7),
 									}
 								},
@@ -474,11 +474,11 @@ func (a *App) unreadDividerRow(cx *core.Scope) core.Node {
 		StyleFunc: func() core.Style {
 			return core.Style{
 				Width:      core.Pct(100),
-				Height:     core.Pt(a.chatTextPt(chatUnreadDividerHeight)),
-				Padding:    edgesXY(12, 0),
+				Height:     core.Pt(a.chatTextPt(uiPt(chatUnreadDividerHeight))),
+				Padding:    edgesXY(uiPt(12), 0),
 				Direction:  core.Row,
 				AlignItems: core.AlignCenter,
-				Gap:        8,
+				Gap:        uiPt(8),
 			}
 		},
 		Children: []core.Node{
@@ -487,7 +487,7 @@ func (a *App) unreadDividerRow(cx *core.Scope) core.Node {
 				ContentFunc: func() string { return locales.ChatUnreadDivider(cx) },
 				MaxLines:    1,
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: a.chatTextPt(12), FontWeight: core.FontWeightBold, Color: a.roles().Accent}
+					return core.Style{FontSize: a.chatTextPt(uiPt(12)), FontWeight: core.FontWeightBold, Color: a.roles().Accent}
 				},
 			},
 			rule(),
@@ -513,7 +513,7 @@ func (a *App) statusMessageRow(cx *core.Scope, snapAt func() chatRowSnapshot) co
 	return core.View{
 		Style: core.Style{
 			Width:   core.Pct(100),
-			Padding: core.Edges{Left: 12, Right: 12, Top: 1, Bottom: 1},
+			Padding: core.Edges{Left: uiPt(12), Right: uiPt(12), Top: 1, Bottom: 1},
 		},
 		Children: []core.Node{
 			a.statusLineNode(cx, m, roomIDFn),
@@ -532,7 +532,7 @@ func (a *App) ignoredMessageRow(cx *core.Scope, snapAt func() chatRowSnapshot) c
 		Tooltip: tip,
 		Style: core.Style{
 			Width:          core.Pct(100),
-			Padding:        core.Edges{Left: 24, Right: 24, Top: 5, Bottom: 5},
+			Padding:        core.Edges{Left: uiPt(24), Right: uiPt(24), Top: uiPt(5), Bottom: uiPt(5)},
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifyCenter,
 		},
@@ -543,14 +543,14 @@ func (a *App) ignoredMessageRow(cx *core.Scope, snapAt func() chatRowSnapshot) c
 					Direction:      core.Row,
 					AlignItems:     core.AlignCenter,
 					JustifyContent: core.JustifyCenter,
-					Gap:            6,
+					Gap:            uiPt(6),
 				},
 				Children: []core.Node{
 					core.Icon{
 						SVG: lucide.EyeOff(),
 						StyleFunc: func() core.Style {
 							return core.Style{
-								FontSize:   a.chatTextPt(13),
+								FontSize:   a.chatTextPt(uiPt(13)),
 								Color:      a.roles().TextSubtle,
 								FlexShrink: core.NoShrink,
 							}
@@ -562,8 +562,8 @@ func (a *App) ignoredMessageRow(cx *core.Scope, snapAt func() chatRowSnapshot) c
 							return core.Style{
 								FlexShrink: core.Shrink(1),
 								MinWidth:   core.Pt(0),
-								FontSize:   a.chatTextPt(12.5),
-								LineHeight: a.chatTextPt(20),
+								FontSize:   a.chatTextPt(uiPt(12.5)),
+								LineHeight: a.chatTextPt(uiPt(20)),
 								FontStyle:  core.FontStyleItalic,
 								Color:      a.roles().TextSubtle,
 								TextAlign:  core.TextAlignCenter,
@@ -590,11 +590,11 @@ func (a *App) dayDividerRow(cx *core.Scope, dayUnix int64) core.Node {
 		StyleFunc: func() core.Style {
 			return core.Style{
 				Width:      core.Pct(100),
-				Height:     core.Pt(a.chatTextPt(chatDayDividerHeight)),
-				Padding:    edgesXY(12, 0),
+				Height:     core.Pt(a.chatTextPt(uiPt(chatDayDividerHeight))),
+				Padding:    edgesXY(uiPt(12), 0),
 				Direction:  core.Row,
 				AlignItems: core.AlignCenter,
-				Gap:        8,
+				Gap:        uiPt(8),
 			}
 		},
 		Children: []core.Node{
@@ -603,7 +603,7 @@ func (a *App) dayDividerRow(cx *core.Scope, dayUnix int64) core.Node {
 				ContentFunc: func() string { return formatDayPill(locales.For(cx), day, cx.WallTime()) },
 				MaxLines:    1,
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: a.chatTextPt(12), FontWeight: core.FontWeightBold, Color: a.roles().TextMuted}
+					return core.Style{FontSize: a.chatTextPt(uiPt(12)), FontWeight: core.FontWeightBold, Color: a.roles().TextMuted}
 				},
 			},
 			rule(),

@@ -319,7 +319,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 			return core.Text{
 				ContentFunc: func() string { return formatPowerLevelRole(locales.For(cx), readOnlyLevel) },
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 13, Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
+					return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
 				},
 			}
 		}
@@ -356,10 +356,10 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 				return core.Style{
 					Direction:    core.Row,
 					AlignItems:   core.AlignCenter,
-					Height:       core.Pt(30),
-					CornerRadius: 7,
+					Height:       core.Pt(uiPt(30)),
+					CornerRadius: uiPt(7),
 					Background:   a.roles().Hover,
-					Padding:      core.Edges{Left: 8, Right: 2},
+					Padding:      core.Edges{Left: uiPt(8), Right: uiPt(2)},
 					FlexShrink:   core.NoShrink,
 				}
 			},
@@ -374,9 +374,9 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 					OnSubmit: func(string) { saveDraft() },
 					StyleFunc: func() core.Style {
 						return core.Style{
-							Width:    core.Pt(46),
-							Height:   core.Pt(22),
-							FontSize: 13,
+							Width:    core.Pt(uiPt(46)),
+							Height:   core.Pt(uiPt(22)),
+							FontSize: uiPt(13),
 							Color:    a.roles().Text,
 						}
 					},
@@ -389,9 +389,9 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 					core.View{
 						StyleFunc: func() core.Style {
 							return core.Style{
-								Width:          core.Pt(24),
-								Height:         core.Pt(26),
-								CornerRadius:   5,
+								Width:          core.Pt(uiPt(24)),
+								Height:         core.Pt(uiPt(26)),
+								CornerRadius:   uiPt(5),
 								AlignItems:     core.AlignCenter,
 								JustifyContent: core.JustifyCenter,
 								Cursor:         core.CursorPointer,
@@ -402,7 +402,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 							core.Icon{
 								SVG: lucide.ChevronDown(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13, Color: a.roles().TextMuted}
+									return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
 								},
 							},
 						},
@@ -416,7 +416,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 			return pill
 		}
 		return core.View{
-			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: core.NoShrink},
+			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4), FlexShrink: core.NoShrink},
 			Children: []core.Node{
 				pill,
 				a.adwIconButtonFunc(cx, lucide.X, func() string { return locales.PermRemove(cx) }, nil, onRemove),
@@ -511,9 +511,9 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 				Direction:      core.Row,
 				AlignItems:     core.AlignCenter,
 				JustifyContent: core.JustifySpaceBetween,
-				MinHeight:      core.Pt(52),
-				Padding:        edgesXY(10, 6),
-				Gap:            8,
+				MinHeight:      core.Pt(uiPt(52)),
+				Padding:        edgesXY(uiPt(10), uiPt(6)),
+				Gap:            uiPt(8),
 			},
 			Children: []core.Node{
 				core.View{
@@ -525,9 +525,9 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 							MinWidth:     core.Pt(0),
 							Direction:    core.Row,
 							AlignItems:   core.AlignCenter,
-							Gap:          10,
-							Padding:      edgesXY(4, 4),
-							CornerRadius: 8,
+							Gap:          uiPt(10),
+							Padding:      edgesXY(uiPt(4), uiPt(4)),
+							CornerRadius: uiPt(8),
 							Cursor:       core.CursorPointer,
 							Hover:        &core.Style{Background: a.roles().Hover},
 							Active:       &core.Style{Background: a.roles().Active},
@@ -539,7 +539,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 							func() id.ContentURIString { return mxc },
 							func() string { return abbr },
 							func() int { return colorIdx },
-							30, 15, 12,
+							uiPt(30), uiPt(15), uiPt(12),
 						),
 						core.View{
 							Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1},
@@ -549,7 +549,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 									MaxLines:      1,
 									EllipsizeMode: core.EllipsizeTail,
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.roles().Text}
+										return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
 									},
 								},
 								core.Text{
@@ -557,7 +557,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 									MaxLines:      1,
 									EllipsizeMode: core.EllipsizeTail,
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 12, Color: a.roles().TextMuted}
+										return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted}
 									},
 								},
 							},
@@ -661,7 +661,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 					false,
 					func() { addEventType(newEventInput.GetUntracked()) },
 					core.View{
-						Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: core.NoShrink},
+						Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4), FlexShrink: core.NoShrink},
 						Children: suffixChildren,
 					},
 				))
@@ -680,7 +680,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 					core.Text{
 						ContentFunc: func() string { return locales.RoleCreator(cx) },
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
+							return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted, FlexShrink: core.NoShrink}
 						},
 					},
 				))
@@ -774,7 +774,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 					false,
 					func() { addUserOverride(id.UserID(newUserInput.GetUntracked()), snap.UsersDefault) },
 					core.View{
-						Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: core.NoShrink},
+						Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4), FlexShrink: core.NoShrink},
 						Children: suffixChildren,
 					},
 				))
@@ -791,13 +791,13 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 					FlexShrink:  core.NoShrink,
 					Borders:     core.Edges{Top: 1},
 					BorderColor: a.roles().Hairline,
-					Padding:     core.Edges{Left: 16, Right: 16, Top: 10, Bottom: 12},
-					Gap:         8,
+					Padding:     core.Edges{Left: uiPt(16), Right: uiPt(16), Top: uiPt(10), Bottom: uiPt(12)},
+					Gap:         uiPt(8),
 				}
 			},
 			Children: []core.Node{
 				core.View{
-					Style: core.Style{MinHeight: core.Pt(18), JustifyContent: core.JustifyCenter},
+					Style: core.Style{MinHeight: core.Pt(uiPt(18)), JustifyContent: core.JustifyCenter},
 					Children: []core.Node{
 						core.Text{
 							ContentFunc: func() string {
@@ -816,7 +816,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 								if errMsg.Get() != "" {
 									c = p.Danger
 								}
-								return core.Style{FontSize: 12, LineHeight: 16, Color: c}
+								return core.Style{FontSize: uiPt(12), LineHeight: uiPt(16), Color: c}
 							},
 						},
 					},
@@ -826,7 +826,7 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 						Direction:      core.Row,
 						AlignItems:     core.AlignCenter,
 						JustifyContent: core.JustifyEnd,
-						Gap:            8,
+						Gap:            uiPt(8),
 					},
 					Children: []core.Node{
 						withTestID(

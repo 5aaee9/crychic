@@ -39,8 +39,8 @@ func (a *App) guestBadgePill(cx *core.Scope) core.Node {
 		TestID: "guest-badge",
 		StyleFunc: func() core.Style {
 			return core.Style{
-				Padding:      edgesXY(6, 1),
-				CornerRadius: 999,
+				Padding:      edgesXY(uiPt(6), 1),
+				CornerRadius: uiPt(999),
 				Background:   a.roles().Fill,
 				FlexShrink:   core.NoShrink,
 			}
@@ -51,7 +51,7 @@ func (a *App) guestBadgePill(cx *core.Scope) core.Node {
 				MaxLines:    1,
 				StyleFunc: func() core.Style {
 					return core.Style{
-						FontSize:   10.5,
+						FontSize:   uiPt(10.5),
 						FontWeight: core.FontWeightSemibold,
 						Color:      a.roles().TextSecondary,
 					}
@@ -74,8 +74,8 @@ func (a *App) guestUpgradeBanner(cx *core.Scope) core.Node {
 					return core.Style{
 						Direction:   core.Row,
 						AlignItems:  core.AlignCenter,
-						Gap:         10,
-						Padding:     edgesXY(14, 8),
+						Gap:         uiPt(10),
+						Padding:     edgesXY(uiPt(14), uiPt(8)),
 						FlexShrink:  core.NoShrink,
 						Background:  p.Card,
 						Borders:     core.Edges{Bottom: 1},
@@ -86,13 +86,13 @@ func (a *App) guestUpgradeBanner(cx *core.Scope) core.Node {
 					core.Icon{
 						SVG: lucide.User(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 15, Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
+							return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
 						},
 					},
 					core.Text{
 						ContentFunc: func() string { return locales.GuestBannerMessage(cx) },
 						StyleFunc: func() core.Style {
-							return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 12.5, Color: a.roles().Text}
+							return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(12.5), Color: a.roles().Text}
 						},
 					},
 					withTestID(
@@ -254,7 +254,9 @@ func (a *App) guestUpgradeDialog(cx *core.Scope) core.Node {
 		}()
 	}
 
-	secondary := func() core.Style { return core.Style{FontSize: 13, LineHeight: 19, Color: a.roles().TextSecondary} }
+	secondary := func() core.Style {
+		return core.Style{FontSize: uiPt(13), LineHeight: uiPt(19), Color: a.roles().TextSecondary}
+	}
 
 	return a.adwPopup(cx, adwPopupSpec{
 		Open: a.guestUpgradeOpen.Get,
@@ -264,16 +266,16 @@ func (a *App) guestUpgradeDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.GuestUpgradeTitle(cx) },
-		Width:     420,
+		Width:     uiPt(420),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.All(16), Gap: 12},
+				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(12)},
 				Children: []core.Node{
 					core.Dynamic(func(cx *core.Scope) core.Node {
 						stage := uia.Get()
 						if stage == nil {
 							return core.View{
-								Style: core.Style{Gap: 12},
+								Style: core.Style{Gap: uiPt(12)},
 								Children: []core.Node{
 									core.Text{
 										ContentFunc: func() string { return locales.GuestUpgradeSubtitle(cx, string(a.ownUserID())) },
@@ -290,7 +292,7 @@ func (a *App) guestUpgradeDialog(cx *core.Scope) core.Node {
 										),
 									),
 									core.View{
-										Style: core.Style{Direction: core.Row, JustifyContent: core.JustifyEnd, Gap: 8},
+										Style: core.Style{Direction: core.Row, JustifyContent: core.JustifyEnd, Gap: uiPt(8)},
 										Children: []core.Node{
 											withTestID(
 												a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
@@ -374,14 +376,14 @@ func (a *App) guestUpgradeDialog(cx *core.Scope) core.Node {
 							step, total := strconv.Itoa(stage.StageIndex), strconv.Itoa(stage.StageCount)
 							children = append(children, core.Text{
 								ContentFunc: func() string { return locales.RegisterStepProgress(cx, step, total) },
-								StyleFunc:   func() core.Style { return core.Style{FontSize: 12, Color: a.roles().TextMuted} },
+								StyleFunc:   func() core.Style { return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted} },
 							})
 						}
 						if stageBody != nil {
 							children = append(children, stageBody)
 						}
 						children = append(children, core.View{
-							Style: core.Style{Direction: core.Row, JustifyContent: core.JustifyEnd, Gap: 8},
+							Style: core.Style{Direction: core.Row, JustifyContent: core.JustifyEnd, Gap: uiPt(8)},
 							Children: []core.Node{
 								a.adwCompactButton(cx, func() string { return locales.CommonBack(cx) }, adwButtonRegular, func() {
 									if busy.Get() {
@@ -397,7 +399,7 @@ func (a *App) guestUpgradeDialog(cx *core.Scope) core.Node {
 								),
 							},
 						})
-						return core.View{Style: core.Style{Gap: 12}, Children: children}
+						return core.View{Style: core.Style{Gap: uiPt(12)}, Children: children}
 					}),
 					a.inlineError(errText),
 				},

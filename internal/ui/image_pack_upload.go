@@ -106,11 +106,11 @@ func (a *App) imagePackUploadIndicator(cx *core.Scope, target matrix.ImagePackIm
 			return core.View{
 				LabelFunc: label,
 				Tooltip:   a.tooltipFunc(label),
-				Style:     core.Style{Width: core.Pt(32), Height: core.Pt(32), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, FlexShrink: core.NoShrink},
+				Style:     core.Style{Width: core.Pt(uiPt(32)), Height: core.Pt(uiPt(32)), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, FlexShrink: core.NoShrink},
 				Children: []core.Node{
 					nsui.ProgressRing{
-						Size:          18,
-						LineWidth:     2,
+						Size:          uiPt(18),
+						LineWidth:     uiPt(2),
 						Value:         progress,
 						Indeterminate: func() bool { task := current(); return task != nil && task.progress.Publishing },
 						Tint:          func() core.Color { return a.roles().Accent },

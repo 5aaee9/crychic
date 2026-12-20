@@ -87,7 +87,7 @@ func (a *App) initCalls(cx *core.Scope) {
 	a.callStage = core.NewSignal(cx, callStageDocked)
 	a.callLayout = core.NewSignal(cx, callLayoutAuto)
 	a.callPinnedTile = core.NewSignal(cx, "")
-	a.callStageHeight = core.NewSignal(cx, defaultAudioStageHeight)
+	a.callStageHeight = core.NewSignal(cx, uiPt(defaultAudioStageHeight))
 	a.callStageHeightCustom = core.NewSignal(cx, false)
 	a.callMutedInvites = core.NewSignalFunc(cx, map[id.EventID]bool(nil), maps.Equal[map[id.EventID]bool, map[id.EventID]bool])
 	var prefs config.CallPrefs
@@ -294,9 +294,9 @@ func (a *App) togglePinCallTile(tileID string) {
 
 func (a *App) defaultStageHeightForActiveCall() core.Points {
 	if a.activeCall.Get().HasVideoStreams() {
-		return defaultVideoStageHeight
+		return uiPt(defaultVideoStageHeight)
 	}
-	return defaultAudioStageHeight
+	return uiPt(defaultAudioStageHeight)
 }
 
 func (a *App) clampedCallStageHeight(cx *core.Scope) core.Points {
@@ -304,14 +304,14 @@ func (a *App) clampedCallStageHeight(cx *core.Scope) core.Points {
 	if a.callStageHeightCustom != nil && a.callStageHeightCustom.Get() && a.callStageHeight != nil {
 		h = a.callStageHeight.Get()
 	}
-	maxH := maxCallStageHeight
+	maxH := uiPt(maxCallStageHeight)
 	if winH := cx.Env().Window().Height; winH > 0 {
-		if limit := winH * 0.68; limit >= minCallStageHeight && limit < maxH {
+		if limit := winH * 0.68; limit >= uiPt(minCallStageHeight) && limit < maxH {
 			maxH = limit
 		}
 	}
-	if h < minCallStageHeight {
-		return minCallStageHeight
+	if h < uiPt(minCallStageHeight) {
+		return uiPt(minCallStageHeight)
 	}
 	if h > maxH {
 		return maxH
@@ -323,14 +323,14 @@ func (a *App) setCallStageHeight(cx *core.Scope, next core.Points) {
 	if a.callStageHeight == nil {
 		return
 	}
-	maxH := maxCallStageHeight
+	maxH := uiPt(maxCallStageHeight)
 	if winH := cx.Env().Window().Height; winH > 0 {
-		if limit := winH * 0.68; limit >= minCallStageHeight && limit < maxH {
+		if limit := winH * 0.68; limit >= uiPt(minCallStageHeight) && limit < maxH {
 			maxH = limit
 		}
 	}
-	if next < minCallStageHeight {
-		next = minCallStageHeight
+	if next < uiPt(minCallStageHeight) {
+		next = uiPt(minCallStageHeight)
 	}
 	if next > maxH {
 		next = maxH

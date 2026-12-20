@@ -321,9 +321,9 @@ func (a *App) previewTimelineStatus(cx *core.Scope) core.Node {
 		case errors.Is(h.err, matrix.ErrHistoryPreviewDenied):
 			return a.adwStatusPageFunc(cx, lucide.Lock, func() string { return locales.PreviewHistoryMembersOnly(cx) }, blank)
 		case h.err != nil:
-			return core.View{Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 12}, Children: []core.Node{
+			return core.View{Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: uiPt(12)}, Children: []core.Node{
 				core.Text{ContentFunc: func() string { return locales.PreviewHistoryLoadFailed(cx) }, StyleFunc: func() core.Style {
-					return core.Style{FontSize: 18, FontWeight: core.FontWeightBold, Color: a.roles().Text}
+					return core.Style{FontSize: uiPt(18), FontWeight: core.FontWeightBold, Color: a.roles().Text}
 				}},
 				a.adwCompactButton(cx, func() string { return locales.CommonRetry(cx) }, adwButtonRegular, func() {
 					if p.details.GetUntracked().ID == "" {
@@ -334,9 +334,9 @@ func (a *App) previewTimelineStatus(cx *core.Scope) core.Node {
 				}),
 			}}
 		case h.loading || h.older != "":
-			return core.View{Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: 10}, Children: []core.Node{
-				nsui.Spinner{Size: 24, LineWidth: 2.4, Tint: func() core.Color { return a.roles().Accent }},
-				core.Text{ContentFunc: func() string { return locales.PreviewHistoryLoading(cx) }, StyleFunc: func() core.Style { return core.Style{FontSize: 13, Color: a.roles().TextMuted} }},
+			return core.View{Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Gap: uiPt(10)}, Children: []core.Node{
+				nsui.Spinner{Size: uiPt(24), LineWidth: uiPt(2.4), Tint: func() core.Color { return a.roles().Accent }},
+				core.Text{ContentFunc: func() string { return locales.PreviewHistoryLoading(cx) }, StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted} }},
 			}}
 		default:
 			return a.adwStatusPageFunc(cx, lucide.MessageCircle, func() string { return locales.PreviewHistoryEmpty(cx) }, blank)
@@ -352,10 +352,10 @@ func (a *App) previewRoomBanner(cx *core.Scope) core.Node {
 		}
 		return core.View{TestID: "preview-room-banner", StyleFunc: func() core.Style {
 			r := a.roles()
-			return core.Style{FlexShrink: core.NoShrink, Gap: 8, Padding: edgesXY(16, 12), Background: r.Fill, Borders: core.Edges{Top: 1}, BorderColor: r.Hairline}
+			return core.Style{FlexShrink: core.NoShrink, Gap: uiPt(8), Padding: edgesXY(uiPt(16), uiPt(12)), Background: r.Fill, Borders: core.Edges{Top: 1}, BorderColor: r.Hairline}
 		}, Children: []core.Node{
-			core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: 10}, Children: []core.Node{
-				core.Text{ContentFunc: func() string { return locales.PreviewBannerNotJoined(cx) }, StyleFunc: func() core.Style { return core.Style{FlexGrow: 1, FontSize: 13.5, Color: a.roles().Text} }},
+			core.View{Style: core.Style{Direction: core.Row, Wrap: core.Wrap, AlignItems: core.AlignCenter, Gap: uiPt(10)}, Children: []core.Node{
+				core.Text{ContentFunc: func() string { return locales.PreviewBannerNotJoined(cx) }, StyleFunc: func() core.Style { return core.Style{FlexGrow: 1, FontSize: uiPt(13.5), Color: a.roles().Text} }},
 				a.roomJoinButton(cx, p.join, p.details.Get),
 			}},
 			core.Show{When: func() bool { return p.join.knockMode(p.details.Get()) }, Then: func(cx *core.Scope) core.Node { return a.knockEntry(cx, p.join, p.details.Get) }},

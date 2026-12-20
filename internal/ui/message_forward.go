@@ -33,7 +33,7 @@ func (a *App) forwardAttribution(msgAt func() *state.Message) core.Node {
 		return state.Forward{}
 	}
 	textStyle := func() core.Style {
-		return core.Style{FlexShrink: core.NoShrink, FontSize: a.chatTextPt(12.5), Color: a.roles().TextMuted}
+		return core.Style{FlexShrink: core.NoShrink, FontSize: a.chatTextPt(uiPt(12.5)), Color: a.roles().TextMuted}
 	}
 	text := func(content func() string) core.Node {
 		return core.Text{ContentFunc: content, MaxLines: 1, StyleFunc: textStyle}
@@ -60,7 +60,7 @@ func (a *App) forwardAttribution(msgAt func() *state.Message) core.Node {
 				core.Icon{
 					SVG: lucide.Forward(),
 					StyleFunc: func() core.Style {
-						return core.Style{FlexShrink: core.NoShrink, FontSize: a.chatTextPt(12.5), Color: a.roles().TextMuted}
+						return core.Style{FlexShrink: core.NoShrink, FontSize: a.chatTextPt(uiPt(12.5)), Color: a.roles().TextMuted}
 					},
 				},
 			}
@@ -152,10 +152,10 @@ func (a *App) forwardAttribution(msgAt func() *state.Message) core.Node {
 					StyleFunc: func() core.Style {
 						p := a.roles()
 						return core.Style{
-							Width:          core.Pt(22),
-							Height:         core.Pt(22),
+							Width:          core.Pt(uiPt(22)),
+							Height:         core.Pt(uiPt(22)),
 							FlexShrink:     core.NoShrink,
-							CornerRadius:   6,
+							CornerRadius:   uiPt(6),
 							Cursor:         core.CursorPointer,
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifyCenter,
@@ -166,7 +166,7 @@ func (a *App) forwardAttribution(msgAt func() *state.Message) core.Node {
 						core.Icon{
 							SVG: lucide.ArrowUpRight(),
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: a.chatTextPt(12.5), Color: a.roles().TextMuted}
+								return core.Style{FontSize: a.chatTextPt(uiPt(12.5)), Color: a.roles().TextMuted}
 							},
 						},
 					},
@@ -186,7 +186,7 @@ func (a *App) forwardAttribution(msgAt func() *state.Message) core.Node {
 						Direction:     core.Row,
 						Wrap:          core.Wrap,
 						AlignItems:    core.AlignCenter,
-						Gap:           4,
+						Gap:           uiPt(4),
 						PointerEvents: a.messageContentPointerEvents(),
 					}
 				},

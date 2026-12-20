@@ -125,17 +125,17 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 			}
 			return locales.ModalLeaveRoomTitle(cx)
 		},
-		Width: 380,
+		Width: uiPt(380),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.All(16), Gap: 12},
+				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(12)},
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string {
 							return locales.ModalLeaveRoomConfirm(cx, roomName())
 						},
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13.5, Color: a.roles().Text}
+							return core.Style{FontSize: uiPt(13.5), Color: a.roles().Text}
 						},
 					},
 					core.Show{
@@ -149,7 +149,7 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 									return locales.ModalLeaveAutoForgetRoom(cx)
 								},
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 12.5, Color: a.roles().TextMuted}
+									return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted}
 								},
 							}
 						},
@@ -170,7 +170,7 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 						},
 					},
 					core.View{
-						Style: core.Style{MinHeight: core.Pt(18)},
+						Style: core.Style{MinHeight: core.Pt(uiPt(18))},
 						Children: []core.Node{
 							core.Show{
 								When: func() bool { return errText.Get() != "" },
@@ -178,7 +178,7 @@ func (a *App) leaveRoomDialog(cx *core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: errText.Get,
 										StyleFunc: func() core.Style {
-											return core.Style{Color: a.roles().Danger, FontSize: 12.5}
+											return core.Style{Color: a.roles().Danger, FontSize: uiPt(12.5)}
 										},
 									}
 								},
@@ -282,21 +282,21 @@ func (a *App) forgetRoomDialog(cx *core.Scope) core.Node {
 			}
 			return locales.ModalForgetRoomTitle(cx)
 		},
-		Width: 380,
+		Width: uiPt(380),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.All(16), Gap: 10},
+				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string {
 							return locales.ModalForgetRoomConfirm(cx, roomName())
 						},
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13.5, Color: a.roles().Text}
+							return core.Style{FontSize: uiPt(13.5), Color: a.roles().Text}
 						},
 					},
 					core.View{
-						Style: core.Style{MinHeight: core.Pt(18)},
+						Style: core.Style{MinHeight: core.Pt(uiPt(18))},
 						Children: []core.Node{
 							core.Show{
 								When: func() bool { return errText.Get() != "" },
@@ -304,7 +304,7 @@ func (a *App) forgetRoomDialog(cx *core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: errText.Get,
 										StyleFunc: func() core.Style {
-											return core.Style{Color: a.roles().Danger, FontSize: 12.5}
+											return core.Style{Color: a.roles().Danger, FontSize: uiPt(12.5)}
 										},
 									}
 								},

@@ -225,12 +225,12 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 		StyleFunc: func() core.Style {
 			p := a.roles()
 			return core.Style{
-				Height:       core.Pt(32),
+				Height:       core.Pt(uiPt(32)),
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
-				Gap:          7,
-				Padding:      edgesXY(10, 0),
-				CornerRadius: 8,
+				Gap:          uiPt(7),
+				Padding:      edgesXY(uiPt(10), 0),
+				CornerRadius: uiPt(8),
 				Background:   p.Field,
 				BorderWidth:  1,
 				BorderColor:  p.Hairline,
@@ -240,7 +240,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 			core.Icon{
 				SVG: lucide.Search(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 13.5, Color: a.roles().TextFaint}
+					return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextFaint}
 				},
 			},
 			core.Input{
@@ -251,7 +251,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 				PlaceholderFunc: func() string { return locales.ModalForwardSearchPlaceholder(cx) },
 				OnChange:        func(s string) { query.Set(s) },
 				StyleFunc: func() core.Style {
-					return core.Style{FlexGrow: 1, FontSize: 13, Color: a.roles().Text}
+					return core.Style{FlexGrow: 1, FontSize: uiPt(13), Color: a.roles().Text}
 				},
 			},
 		},
@@ -261,8 +261,8 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 	const actionWidth, actionHeight = 76, 34
 	list := core.List{
 		TestID:        "space-add-rooms-list",
-		Style:         core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: edgesXY(10, 4)},
-		EstimatedSize: 44,
+		Style:         core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: edgesXY(uiPt(10), uiPt(4))},
+		EstimatedSize: uiPt(44),
 		Count:         func() int { return len(roomsMemo.Get()) },
 		Key: func(i int) any {
 			if r, ok := roomAt(i); ok {
@@ -278,47 +278,47 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 			done := func() bool { return isAdded(item().ID) }
 			busy := func() bool { return pending.Get()[item().ID] }
 			// Rows are keyed by room ID, so the room stays a space or not.
-			avatarRadius := core.Points(999)
+			avatarRadius := uiPt(core.Points(999))
 			if core.Untracked(cx, func() bool { return item().IsSpace }) {
-				avatarRadius = 8
+				avatarRadius = uiPt(8)
 			}
 			return core.View{
 				LabelFunc: func() string { return item().Name },
 				Style: core.Style{
 					Direction:    core.Row,
 					AlignItems:   core.AlignCenter,
-					Gap:          10,
-					Padding:      edgesXY(8, 6),
-					CornerRadius: 8,
+					Gap:          uiPt(10),
+					Padding:      edgesXY(uiPt(8), uiPt(6)),
+					CornerRadius: uiPt(8),
 				},
 				Children: []core.Node{
 					a.adwAvatar(cx,
 						func() id.ContentURIString { return item().AvatarMXC },
 						func() string { return item().Abbr },
 						func() int { return item().ColorIndex },
-						32, avatarRadius, 13),
+						uiPt(32), avatarRadius, uiPt(13)),
 					core.Text{
 						ContentFunc:   func() string { return item().Name },
 						MaxLines:      1,
 						EllipsizeMode: core.EllipsizeTail,
 						StyleFunc: func() core.Style {
-							return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.roles().Text}
+							return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
 						},
 					},
 					// The action keeps one width so the row does not move as it changes.
 					core.View{
-						Style: core.Style{Width: core.Pt(actionWidth), Height: core.Pt(actionHeight), FlexShrink: core.NoShrink, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+						Style: core.Style{Width: core.Pt(uiPt(actionWidth)), Height: core.Pt(uiPt(actionHeight)), FlexShrink: core.NoShrink, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
 						Children: []core.Node{
 							core.Show{
 								When: done,
 								Then: func(cx *core.Scope) core.Node {
 									return core.View{
-										Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4},
+										Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4)},
 										Children: []core.Node{
-											core.Icon{SVG: lucide.Check(), StyleFunc: func() core.Style { return core.Style{FontSize: 14, Color: a.roles().TextSecondary} }},
+											core.Icon{SVG: lucide.Check(), StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(14), Color: a.roles().TextSecondary} }},
 											core.Text{
 												ContentFunc: func() string { return locales.SpaceAddRoomsAdded(cx) },
-												StyleFunc:   func() core.Style { return core.Style{FontSize: 13, Color: a.roles().TextSecondary} },
+												StyleFunc:   func() core.Style { return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary} },
 											},
 										},
 									}
@@ -327,7 +327,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 									return core.Show{
 										When: busy,
 										Then: func(cx *core.Scope) core.Node {
-											return nsui.Spinner{Size: 14, LineWidth: 1.8, Tint: func() core.Color { return a.roles().TextSecondary }}
+											return nsui.Spinner{Size: uiPt(14), LineWidth: uiPt(1.8), Tint: func() core.Color { return a.roles().TextSecondary }}
 										},
 										Else: func(cx *core.Scope) core.Node {
 											return core.View{
@@ -360,7 +360,7 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 							}
 							return locales.SpaceAddToSpaceEmpty(cx)
 						},
-						StyleFunc: func() core.Style { return core.Style{FontSize: 13, Color: a.roles().TextSubtle} },
+						StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(13), Color: a.roles().TextSubtle} },
 					},
 				},
 			}
@@ -382,14 +382,14 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 			}
 			return locales.SpaceAddToSpaceTitle(cx)
 		},
-		Width:  420,
-		Height: 520,
+		Width:  uiPt(420),
+		Height: uiPt(520),
 		Body: []core.Node{
 			core.View{
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 				Children: []core.Node{
 					core.View{
-						Style: core.Style{Padding: core.Edges{Left: 16, Top: 12, Right: 16, Bottom: 6}, Gap: 10},
+						Style: core.Style{Padding: core.Edges{Left: uiPt(16), Top: uiPt(12), Right: uiPt(16), Bottom: uiPt(6)}, Gap: uiPt(10)},
 						Children: []core.Node{
 							a.adwBoxedList(cx, a.adwSwitchRowFunc(cx, func() string { return locales.SpaceLinkAdmitMembers(cx) }, nil, admitMembers.Get, nil, admitMembers.Set)),
 							searchBox,

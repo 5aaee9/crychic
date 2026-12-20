@@ -114,8 +114,8 @@ func (a *App) knockRequestsBanner(cx *core.Scope) core.Node {
 						FlexShrink:  core.NoShrink,
 						Direction:   core.Row,
 						AlignItems:  core.AlignCenter,
-						Padding:     core.Edges{Left: 18, Top: 6, Right: 10, Bottom: 6},
-						Gap:         10,
+						Padding:     core.Edges{Left: uiPt(18), Top: uiPt(6), Right: uiPt(10), Bottom: uiPt(6)},
+						Gap:         uiPt(10),
 						Background:  p.Fill,
 						Borders:     core.Edges{Bottom: 1},
 						BorderColor: p.Hairline,
@@ -126,14 +126,14 @@ func (a *App) knockRequestsBanner(cx *core.Scope) core.Node {
 					core.Icon{
 						SVG: lucide.UserPlus(),
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 16, FlexShrink: core.NoShrink, Color: a.roles().TextSecondary}
+							return core.Style{FontSize: uiPt(16), FlexShrink: core.NoShrink, Color: a.roles().TextSecondary}
 						},
 					},
 					core.Text{
 						ContentFunc: func() string { return locales.ChatKnockRequests(cx, count()) },
 						MaxLines:    1,
 						StyleFunc: func() core.Style {
-							return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: 13, FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
+							return core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), FontSize: uiPt(13), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 						},
 					},
 					a.adwCompactButton(cx, func() string { return locales.ChatReviewKnockRequests(cx) }, adwButtonRegular, review),
@@ -186,8 +186,8 @@ func (a *App) knockRequestsDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.ModKnockRequestsTitle(cx) },
-		Width:     460,
-		Height:    460,
+		Width:     uiPt(460),
+		Height:    uiPt(460),
 		Body: []core.Node{
 			core.Scroll{
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
@@ -200,18 +200,18 @@ func (a *App) knockRequestsDialog(cx *core.Scope) core.Node {
 						requests := a.roomKnockRequests(rid)
 						if len(requests) == 0 {
 							return core.View{
-								Style: core.Style{Padding: core.All(32), AlignItems: core.AlignCenter, Gap: 8},
+								Style: core.Style{Padding: core.All(uiPt(32)), AlignItems: core.AlignCenter, Gap: uiPt(8)},
 								Children: []core.Node{
 									core.Icon{
 										SVG: lucide.UserCheck(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 28, Color: a.roles().TextSubtle}
+											return core.Style{FontSize: uiPt(28), Color: a.roles().TextSubtle}
 										},
 									},
 									core.Text{
 										ContentFunc: func() string { return locales.ModNoKnockRequests(cx) },
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13.5, Color: a.roles().TextMuted}
+											return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextMuted}
 										},
 									},
 								},
@@ -238,8 +238,8 @@ func (a *App) knockRequestsDialog(cx *core.Scope) core.Node {
 								Style: core.Style{
 									Direction:  core.Row,
 									AlignItems: core.AlignCenter,
-									Gap:        10,
-									Padding:    edgesXY(14, 10),
+									Gap:        uiPt(10),
+									Padding:    edgesXY(uiPt(14), uiPt(10)),
 								},
 								Children: append([]core.Node{
 									core.View{
@@ -251,10 +251,10 @@ func (a *App) knockRequestsDialog(cx *core.Scope) core.Node {
 												MinWidth:     core.Pt(0),
 												Direction:    core.Row,
 												AlignItems:   core.AlignCenter,
-												Gap:          10,
-												Margin:       core.Edges{Left: -6},
-												Padding:      edgesXY(6, 4),
-												CornerRadius: 8,
+												Gap:          uiPt(10),
+												Margin:       core.Edges{Left: uiPt(-6)},
+												Padding:      edgesXY(uiPt(6), uiPt(4)),
+												CornerRadius: uiPt(8),
 												Cursor:       core.CursorPointer,
 												Hover:        &core.Style{Background: a.roles().Hover},
 											}
@@ -265,23 +265,23 @@ func (a *App) knockRequestsDialog(cx *core.Scope) core.Node {
 												func() id.ContentURIString { return req.AvatarMXC },
 												func() string { return req.Abbr },
 												func() int { return req.ColorIndex },
-												34, 999, 13,
+												uiPt(34), uiPt(999), uiPt(13),
 											),
 											core.View{
-												Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 2},
+												Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: uiPt(2)},
 												Children: []core.Node{
 													core.Text{
 														Content:  req.DisplayName,
 														MaxLines: 1,
 														StyleFunc: func() core.Style {
-															return core.Style{FontSize: 13.5, FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
+															return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 														},
 													},
 													core.Text{
 														Content:  sub,
 														MaxLines: 1,
 														StyleFunc: func() core.Style {
-															return core.Style{FontSize: 12, Color: a.roles().TextMuted}
+															return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted}
 														},
 													},
 												},
@@ -297,7 +297,7 @@ func (a *App) knockRequestsDialog(cx *core.Scope) core.Node {
 							children = append(children, a.inviteHistoryHint(func() id.RoomID { return rid }, func() string { return locales.ModKnockHistoryShared(cx) }))
 						}
 						return core.View{
-							Style:    core.Style{Padding: core.All(16), Gap: 12},
+							Style:    core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(12)},
 							Children: children,
 						}
 					}),

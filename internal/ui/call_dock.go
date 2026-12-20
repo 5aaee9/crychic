@@ -80,8 +80,8 @@ func (a *App) sidebarCallDock(cx *core.Scope, failed func() bool) core.Node {
 			p := a.roles()
 			return core.Style{
 				FlexShrink:  core.NoShrink,
-				Padding:     edgesXY(12, 10),
-				Gap:         8,
+				Padding:     edgesXY(uiPt(12), uiPt(10)),
+				Gap:         uiPt(8),
 				Borders:     core.Edges{Top: 1},
 				BorderColor: p.Hairline,
 				Background:  p.Sidebar,
@@ -90,7 +90,7 @@ func (a *App) sidebarCallDock(cx *core.Scope, failed func() bool) core.Node {
 		Children: []core.Node{
 			// Top row: signal status trigger + room/status summary + quiet notices trigger.
 			core.View{
-				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4},
+				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4)},
 				Children: []core.Node{
 					a.callStatsButton(cx, core.PlaceTop, core.AlignStart, "call-dock-stats"),
 					core.View{
@@ -101,8 +101,8 @@ func (a *App) sidebarCallDock(cx *core.Scope, failed func() bool) core.Node {
 							p := a.roles()
 							return core.Style{
 								FlexGrow: 1, MinWidth: core.Pt(0),
-								Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8,
-								Padding: edgesXY(6, 4), CornerRadius: 7, Cursor: core.CursorPointer,
+								Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8),
+								Padding: edgesXY(uiPt(6), uiPt(4)), CornerRadius: uiPt(7), Cursor: core.CursorPointer,
 								Hover: &core.Style{Background: p.Hover}, Active: &core.Style{Background: p.Active},
 							}
 						},
@@ -114,7 +114,7 @@ func (a *App) sidebarCallDock(cx *core.Scope, failed func() bool) core.Node {
 										ContentFunc: func() string { return a.activeCall.Get().RoomName },
 										MaxLines:    1,
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13.5, FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
+											return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 										},
 									},
 									core.Text{
@@ -127,7 +127,7 @@ func (a *App) sidebarCallDock(cx *core.Scope, failed func() bool) core.Node {
 											if failed() {
 												c = p.Danger
 											}
-											return core.Style{FontSize: 12, Color: c}
+											return core.Style{FontSize: uiPt(12), Color: c}
 										},
 									},
 								},
@@ -150,8 +150,8 @@ func (a *App) sidebarCallDock(cx *core.Scope, failed func() bool) core.Node {
 						OnPress:   func(core.PressEvent) { a.openCallRoom() },
 						StyleFunc: func() core.Style {
 							return core.Style{
-								Height:       core.Pt(112),
-								CornerRadius: 8,
+								Height:       core.Pt(uiPt(112)),
+								CornerRadius: uiPt(8),
 								Overflow:     core.Hidden,
 								Background:   a.roles().Rail,
 								Cursor:       core.CursorPointer,
@@ -194,8 +194,8 @@ func (a *App) compactCallStrip(cx *core.Scope, failed func() bool) core.Node {
 				FlexShrink:  core.NoShrink,
 				Direction:   core.Row,
 				AlignItems:  core.AlignCenter,
-				Gap:         6,
-				Padding:     edgesXY(12, 8),
+				Gap:         uiPt(6),
+				Padding:     edgesXY(uiPt(12), uiPt(8)),
 				Borders:     core.Edges{Bottom: 1},
 				BorderColor: p.Hairline,
 				Background:  p.Sidebar,
@@ -210,8 +210,8 @@ func (a *App) compactCallStrip(cx *core.Scope, failed func() bool) core.Node {
 					p := a.roles()
 					return core.Style{
 						FlexGrow: 1, MinWidth: core.Pt(0),
-						Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8,
-						Padding: edgesXY(4, 2), CornerRadius: 7, Cursor: core.CursorPointer,
+						Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8),
+						Padding: edgesXY(uiPt(4), uiPt(2)), CornerRadius: uiPt(7), Cursor: core.CursorPointer,
 						Hover: &core.Style{Background: p.Hover},
 					}
 				},
@@ -223,7 +223,7 @@ func (a *App) compactCallStrip(cx *core.Scope, failed func() bool) core.Node {
 								ContentFunc: func() string { return a.activeCall.Get().RoomName },
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13, FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
+									return core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 								},
 							},
 							core.Text{
@@ -236,7 +236,7 @@ func (a *App) compactCallStrip(cx *core.Scope, failed func() bool) core.Node {
 									if failed() {
 										c = p.Danger
 									}
-									return core.Style{FontSize: 11.5, Color: c}
+									return core.Style{FontSize: uiPt(11.5), Color: c}
 								},
 							},
 						},
@@ -250,7 +250,7 @@ func (a *App) compactCallStrip(cx *core.Scope, failed func() bool) core.Node {
 				},
 				Else: func(cx *core.Scope) core.Node {
 					return core.View{
-						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4, FlexShrink: core.NoShrink},
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(4), FlexShrink: core.NoShrink},
 						Children: []core.Node{
 							a.callNoticesButton(cx, "call-compact-notices"),
 							a.callMicButton(cx),

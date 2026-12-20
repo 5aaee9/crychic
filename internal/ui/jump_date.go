@@ -131,13 +131,13 @@ func (j *jumpDatePicker) jump(v base.DateValue) {
 func (j *jumpDatePicker) popupStyle() core.Style {
 	p := j.a.roles()
 	return core.Style{
-		Padding:      core.All(12),
-		Gap:          8,
-		CornerRadius: 10,
+		Padding:      core.All(uiPt(12)),
+		Gap:          uiPt(8),
+		CornerRadius: uiPt(10),
 		Background:   p.Popover,
 		BorderWidth:  1,
 		BorderColor:  p.Border,
-		Shadows:      []core.BoxShadow{{Offset: core.Point{Y: 6}, Blur: 18, Color: p.Shadow}},
+		Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},
 		Transition: core.Transition{
 			Duration:   140 * time.Millisecond,
 			Easing:     snappyCurve,
@@ -180,9 +180,9 @@ func (a *App) jumpDateButton(cx *core.Scope, j *jumpDatePicker) core.Node {
 			bg = pal.Active
 		}
 		return core.Style{
-			Width:          core.Pt(32),
-			Height:         core.Pt(32),
-			CornerRadius:   7,
+			Width:          core.Pt(uiPt(32)),
+			Height:         core.Pt(uiPt(32)),
+			CornerRadius:   uiPt(7),
 			Background:     bg,
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifyCenter,
@@ -197,7 +197,7 @@ func (a *App) jumpDateButton(cx *core.Scope, j *jumpDatePicker) core.Node {
 			if j.open.Get() {
 				c = pal.Text
 			}
-			return core.Style{FontSize: 16, Color: c}
+			return core.Style{FontSize: uiPt(16), Color: c}
 		},
 	}
 	return p
@@ -220,8 +220,8 @@ func (a *App) jumpDatePopover(cx *core.Scope, j *jumpDatePicker) base.Popover {
 		OnOpenChange:   func(v bool, _ base.Reason) { j.SetOpen(v, base.DateValue{}) },
 		Placement:      core.PlaceBottom,
 		Align:          core.AlignEnd,
-		Offset:         4,
-		Margin:         8,
+		Offset:         uiPt(4),
+		Margin:         uiPt(8),
 		LabelFunc:      func() string { return locales.ChatJumpToDate(cx) },
 		TestID:         "chat-jump-date",
 		StartingStyle:  jumpDateStartingStyle,

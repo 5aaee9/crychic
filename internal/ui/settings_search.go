@@ -109,6 +109,7 @@ var settingsEntries = []settingsEntry{
 	{tab: "general", label: locales.Messages.SettingsSearchServers, anchor: locales.Messages.SettingsSearchServers},
 	{tab: "interface", label: locales.Messages.SettingsTabInterface},
 	{tab: "interface", label: locales.Messages.AppearanceMode, anchor: locales.Messages.AppearanceMode},
+	{tab: "interface", label: locales.Messages.SettingsInterfaceScale, anchor: locales.Messages.SettingsInterfaceScale},
 	{tab: "interface", label: locales.Messages.AppearanceColorScheme, anchor: locales.Messages.AppearanceColorScheme},
 	{tab: "interface", label: locales.Messages.AppearanceContrast, anchor: locales.Messages.AppearanceContrast},
 	{tab: "interface", label: locales.Messages.AppearanceAccent, anchor: locales.Messages.AppearanceAccent},

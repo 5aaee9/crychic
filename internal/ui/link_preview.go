@@ -157,14 +157,14 @@ func (a *App) linkPreviewCard(cx *core.Scope, msgAt func() *state.Message) core.
 					p := a.roles()
 					return core.Style{
 						Width:        core.Pct(100),
-						MaxWidth:     core.Pt(360),
-						Height:       core.Pt(a.chatTextPt(linkPreviewCardHeight)),
+						MaxWidth:     core.Pt(uiPt(360)),
+						Height:       core.Pt(a.chatTextPt(uiPt(linkPreviewCardHeight))),
 						Direction:    core.Row,
 						AlignItems:   core.AlignCenter,
-						Gap:          10,
-						Padding:      edgesXY(8, a.chatTextPt(7)),
-						Margin:       core.Edges{Top: linkPreviewMarginTop, Bottom: linkPreviewMarginBelow},
-						CornerRadius: 10,
+						Gap:          uiPt(10),
+						Padding:      edgesXY(uiPt(8), a.chatTextPt(uiPt(7))),
+						Margin:       core.Edges{Top: uiPt(linkPreviewMarginTop), Bottom: uiPt(linkPreviewMarginBelow)},
+						CornerRadius: uiPt(10),
 						Overflow:     core.Hidden,
 						Cursor:       core.CursorPointer,
 						Background:   p.Card,
@@ -215,7 +215,7 @@ func (a *App) linkPreviewSummary(previewAt func() *state.LinkPreview, showImage 
 		if p == nil || p.ImageMXC == "" || !showImage() {
 			return matrix.MediaRef{}
 		}
-		return matrix.MediaRef{MXC: p.ImageMXC, File: p.ImageFile, MIME: p.ImageMime, Use: matrix.MediaInline, Size: int(linkPreviewThumbSize) * 2}
+		return matrix.MediaRef{MXC: p.ImageMXC, File: p.ImageFile, MIME: p.ImageMime, Use: matrix.MediaInline, Size: int(uiPt(linkPreviewThumbSize)) * 2}
 	}
 	text := func(content func() string, style func() core.Style) core.Node {
 		return core.Text{ContentFunc: content, MaxLines: 1, StyleFunc: style}
@@ -228,10 +228,10 @@ func (a *App) linkPreviewSummary(previewAt func() *state.LinkPreview, showImage 
 				return core.View{
 					StyleFunc: func() core.Style {
 						return core.Style{
-							Width:          core.Pt(min(linkPreviewThumbSize, textPt(linkPreviewThumbSize))),
-							Height:         core.Pt(min(linkPreviewThumbSize, textPt(linkPreviewThumbSize))),
+							Width:          core.Pt(min(uiPt(linkPreviewThumbSize), textPt(uiPt(linkPreviewThumbSize)))),
+							Height:         core.Pt(min(uiPt(linkPreviewThumbSize), textPt(uiPt(linkPreviewThumbSize)))),
 							FlexShrink:     core.NoShrink,
-							CornerRadius:   6,
+							CornerRadius:   uiPt(6),
 							Overflow:       core.Hidden,
 							Background:     a.roles().Hover,
 							AlignItems:     core.AlignCenter,
@@ -242,12 +242,12 @@ func (a *App) linkPreviewSummary(previewAt func() *state.LinkPreview, showImage 
 						picture.View(mediaViewSpec{
 							Fit:    core.Cover,
 							Style:  fillBox,
-							Failed: a.mediaFailedIcon(18),
+							Failed: a.mediaFailedIcon(uiPt(18)),
 							Placeholder: func(*core.Scope) core.Node {
 								return core.Icon{
 									SVG: lucide.Link(),
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 18, Color: a.roles().TextFaint}
+										return core.Style{FontSize: uiPt(18), Color: a.roles().TextFaint}
 									},
 								}
 							},
@@ -260,18 +260,18 @@ func (a *App) linkPreviewSummary(previewAt func() *state.LinkPreview, showImage 
 			Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 1},
 			Children: []core.Node{
 				text(title, func() core.Style {
-					return core.Style{FontSize: textPt(13.5), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
+					return core.Style{FontSize: textPt(uiPt(13.5)), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 				}),
 				core.Show{
 					When: func() bool { return detail() != "" },
 					Then: func(*core.Scope) core.Node {
 						return text(detail, func() core.Style {
-							return core.Style{FontSize: textPt(12.5), Color: a.roles().TextSecondary}
+							return core.Style{FontSize: textPt(uiPt(12.5)), Color: a.roles().TextSecondary}
 						})
 					},
 				},
 				text(host, func() core.Style {
-					return core.Style{FontSize: textPt(12), Color: a.roles().TextMuted}
+					return core.Style{FontSize: textPt(uiPt(12)), Color: a.roles().TextMuted}
 				}),
 			},
 		},

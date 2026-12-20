@@ -51,33 +51,33 @@ func (a *App) roomListSyncPage(cx *core.Scope) core.Node {
 			FlexGrow:       1,
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifyCenter,
-			Padding:        core.All(36),
-			Gap:            10,
+			Padding:        core.All(uiPt(36)),
+			Gap:            uiPt(10),
 		},
 		Children: []core.Node{
 			// Batches can be few and slow, so the ring spins rather than
 			// standing still between them; the count below shows progress.
 			nsui.ProgressRing{
 				Indeterminate: func() bool { return true },
-				Size:          48,
-				LineWidth:     4,
+				Size:          uiPt(48),
+				LineWidth:     uiPt(4),
 				Tint:          func() core.Color { return a.roles().Accent },
 			},
 			core.Text{
 				ContentFunc: func() string { return locales.RoomListSyncing(cx) },
 				StyleFunc: func() core.Style {
 					return core.Style{
-						FontSize:   20,
+						FontSize:   uiPt(20),
 						FontWeight: core.FontWeightBold,
 						Color:      a.roles().Text,
-						Margin:     core.Edges{Top: 6},
+						Margin:     core.Edges{Top: uiPt(6)},
 					}
 				},
 			},
 			core.Text{
 				ContentFunc: func() string { return a.roomListProgressCount(cx) },
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 14, Color: a.roles().TextSecondary}
+					return core.Style{FontSize: uiPt(14), Color: a.roles().TextSecondary}
 				},
 			},
 		},
@@ -97,7 +97,7 @@ func (a *App) roomListSyncLine(cx *core.Scope) core.Node {
 						Position:   core.Absolute,
 						Left:       core.Pt(0),
 						Bottom:     core.Pt(-1),
-						Height:     core.Pt(2),
+						Height:     core.Pt(uiPt(2)),
 						Width:      core.Pct(100 * a.roomListProgressValue()),
 						Background: a.roles().Accent,
 					}

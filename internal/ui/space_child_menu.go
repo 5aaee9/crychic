@@ -109,17 +109,17 @@ func (a *App) removeSpaceChildDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.SpaceRemoveRoomTitle(cx) },
-		Width:     380,
+		Width:     uiPt(380),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.All(16), Gap: 10},
+				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string {
 							t := a.removeSpaceChildTarget.Get()
 							return locales.SpaceRemoveRoomConfirm(cx, t.RoomName, t.SpaceName)
 						},
-						StyleFunc: func() core.Style { return core.Style{FontSize: 13.5, Color: a.roles().Text} },
+						StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(13.5), Color: a.roles().Text} },
 					},
 					core.Show{
 						When: canRevoke.Get,
@@ -128,14 +128,14 @@ func (a *App) removeSpaceChildDialog(cx *core.Scope) core.Node {
 						},
 					},
 					core.View{
-						Style: core.Style{MinHeight: core.Pt(18)},
+						Style: core.Style{MinHeight: core.Pt(uiPt(18))},
 						Children: []core.Node{
 							core.Show{
 								When: func() bool { return errText.Get() != "" },
 								Then: func(*core.Scope) core.Node {
 									return core.Text{
 										ContentFunc: errText.Get,
-										StyleFunc:   func() core.Style { return core.Style{Color: a.roles().Danger, FontSize: 12.5} },
+										StyleFunc:   func() core.Style { return core.Style{Color: a.roles().Danger, FontSize: uiPt(12.5)} },
 									}
 								},
 							},

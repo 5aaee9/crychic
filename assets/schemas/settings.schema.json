@@ -167,6 +167,13 @@
       "default": "",
       "type": "string"
     },
+    "appearance.interface_scale": {
+      "default": 100,
+      "maximum": 150,
+      "minimum": 80,
+      "multipleOf": 10,
+      "type": "integer"
+    },
     "appearance.language": {
       "default": "",
       "type": "string"
@@ -558,6 +565,9 @@
         "dark_scheme": {
           "$ref": "#/$defs/appearance.dark_scheme"
         },
+        "interface_scale": {
+          "$ref": "#/$defs/appearance.interface_scale"
+        },
         "language": {
           "$ref": "#/$defs/appearance.language"
         },
@@ -578,6 +588,9 @@
     },
     "appearance.dark_scheme": {
       "$ref": "#/$defs/appearance.dark_scheme"
+    },
+    "appearance.interface_scale": {
+      "$ref": "#/$defs/appearance.interface_scale"
     },
     "appearance.language": {
       "$ref": "#/$defs/appearance.language"

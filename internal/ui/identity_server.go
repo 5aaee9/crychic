@@ -181,7 +181,7 @@ func (a *App) identityServerGroup(cx *core.Scope) core.Node {
 	st := a.identityServer
 
 	return core.View{
-		Style: core.Style{Gap: 4},
+		Style: core.Style{Gap: uiPt(4)},
 		Children: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
 				cfg := a.identityServerConfig()
@@ -278,15 +278,15 @@ func (a *App) identityConnectDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.SettingsPrivacyIdentityConnectTitle(cx) },
-		Width:     420,
+		Width:     uiPt(420),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.Edges{Left: 20, Right: 20, Top: 16, Bottom: 8}, Gap: 12},
+				Style: core.Style{Padding: core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(16), Bottom: uiPt(8)}, Gap: uiPt(12)},
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string { return locales.SettingsPrivacyIdentityServerDesc(cx) },
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.roles().TextMuted}
+							return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
 						},
 					},
 					a.adwBoxedList(cx,
@@ -372,7 +372,7 @@ func (a *App) identityTermsDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.IdentityTermsTitle(cx) },
-		Width:     440,
+		Width:     uiPt(440),
 		Body: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
 				prompt := a.identityServer.termsPrompt.Get()
@@ -397,12 +397,12 @@ func (a *App) identityTermsDialog(cx *core.Scope) core.Node {
 					))
 				}
 				return core.View{
-					Style: core.Style{Padding: core.Edges{Left: 20, Right: 20, Top: 16, Bottom: 8}, Gap: 12},
+					Style: core.Style{Padding: core.Edges{Left: uiPt(20), Right: uiPt(20), Top: uiPt(16), Bottom: uiPt(8)}, Gap: uiPt(12)},
 					Children: []core.Node{
 						core.Text{
 							ContentFunc: func() string { return locales.IdentityTermsDesc(cx, serverURL) },
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 13, Color: a.roles().TextMuted}
+								return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
 							},
 						},
 						a.adwBoxedList(cx, rows...),

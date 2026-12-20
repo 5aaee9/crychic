@@ -142,12 +142,12 @@ func (a *App) threadPage(cx *core.Scope) core.Node {
 			core.View{
 				StyleFunc: func() core.Style {
 					return core.Style{
-						Height:      core.Pt(48),
+						Height:      core.Pt(uiPt(48)),
 						FlexShrink:  core.NoShrink,
 						Direction:   core.Row,
 						AlignItems:  core.AlignCenter,
-						Gap:         8,
-						Padding:     core.Edges{Left: 8, Right: 16},
+						Gap:         uiPt(8),
+						Padding:     core.Edges{Left: uiPt(8), Right: uiPt(16)},
 						Borders:     core.Edges{Bottom: 1},
 						BorderColor: a.roles().Hairline,
 					}
@@ -165,7 +165,7 @@ func (a *App) threadPage(cx *core.Scope) core.Node {
 							return core.Style{
 								FlexGrow:   1,
 								MinWidth:   core.Pt(0),
-								FontSize:   14.5,
+								FontSize:   uiPt(14.5),
 								FontWeight: core.FontWeightBold,
 								Color:      a.roles().Text,
 							}
@@ -351,12 +351,12 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 				OnScrollDragEnd: func(core.ScrollEvent) { dragging = false },
 				Style:           core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 				OnScroll: func(ev core.ScrollEvent) {
-					nearBottom = ev.ContentSize.Height-ev.Offset.Y-ev.Size.Height < 48
+					nearBottom = ev.ContentSize.Height-ev.Offset.Y-ev.Size.Height < uiPt(48)
 					if !ev.Stale {
 						followScale = false
 					}
 					markRead(a.selectedRoom.GetUntracked(), a.threadRoot.GetUntracked(), lastMsgs)
-					if ev.Offset.Y < 200 {
+					if ev.Offset.Y < uiPt(200) {
 						loadOlder()
 					}
 				},
@@ -366,7 +366,7 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 						StyleFunc: func() core.Style {
 							return core.Style{
 								Width:      core.Pct(100),
-								Padding:    core.Edges{Top: 8, Bottom: 8},
+								Padding:    core.Edges{Top: uiPt(8), Bottom: uiPt(8)},
 								FontFamily: a.effectiveChatFontFamily(),
 							}
 						},
@@ -375,8 +375,8 @@ func (a *App) threadPaneBody(cx *core.Scope) core.Node {
 								When: func() bool { return loadingOlder.Get() },
 								Then: func(cx *core.Scope) core.Node {
 									return core.View{
-										Style:    core.Style{AlignItems: core.AlignCenter, Padding: edgesXY(0, 8)},
-										Children: []core.Node{nsui.Spinner{Size: 16, LineWidth: 2, Tint: func() core.Color { return a.roles().TextMuted }}},
+										Style:    core.Style{AlignItems: core.AlignCenter, Padding: edgesXY(0, uiPt(8))},
+										Children: []core.Node{nsui.Spinner{Size: uiPt(16), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().TextMuted }}},
 									}
 								},
 							},
@@ -405,7 +405,7 @@ func (a *App) threadMessageGroup(
 	headBodyY := core.NewSignal(cx, initPadTop)
 	avatarTop := func() core.Points {
 		marginTop, _ := a.messageRowHeadSpacing()
-		return marginTop + headBodyY.Get() + messageAvatarMarginTop
+		return marginTop + headBodyY.Get() + uiPt(messageAvatarMarginTop)
 	}
 	headFn := func() chatHeadSnapshot {
 		if sig := heads[groupKey]; sig != nil {

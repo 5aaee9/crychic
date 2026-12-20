@@ -39,14 +39,14 @@ func (a *App) sourceDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: title,
-		Width:     580,
-		Height:    560,
+		Width:     uiPt(580),
+		Height:    uiPt(560),
 		Body: []core.Node{
 			core.Scroll{
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 				Children: []core.Node{
 					core.View{
-						Style:    core.Style{Padding: core.Edges{Left: 16, Top: 14, Right: 16, Bottom: 16}},
+						Style:    core.Style{Padding: core.Edges{Left: uiPt(16), Top: uiPt(14), Right: uiPt(16), Bottom: uiPt(16)}},
 						Children: []core.Node{a.jsonSourceBlock(body)},
 					},
 				},
@@ -69,7 +69,7 @@ func (a *App) jsonSourceBlock(content func() string) core.Node {
 		StyleFunc: func() core.Style {
 			p := a.roles()
 			return core.Style{
-				CornerRadius: 10,
+				CornerRadius: uiPt(10),
 				Background:   p.Card,
 				BorderWidth:  1,
 				BorderColor:  p.Border,
@@ -83,7 +83,7 @@ func (a *App) jsonSourceBlock(content func() string) core.Node {
 				Children: []core.Node{
 					core.View{
 						Selectable: true,
-						Style:      core.Style{Padding: core.All(12), FlexShrink: core.NoShrink},
+						Style:      core.Style{Padding: core.All(uiPt(12)), FlexShrink: core.NoShrink},
 						Children: []core.Node{
 							core.Text{
 								ContentFunc: content,
@@ -92,8 +92,8 @@ func (a *App) jsonSourceBlock(content func() string) core.Node {
 									p := a.roles()
 									return core.Style{
 										FontFamily:     a.effectiveMonoFontFamily(),
-										FontSize:       12,
-										LineHeight:     18,
+										FontSize:       uiPt(12),
+										LineHeight:     uiPt(18),
 										Color:          p.Text,
 										SelectionColor: p.Selection,
 									}

@@ -153,10 +153,10 @@ func (a *App) addThreePIDDialog(cx *core.Scope) core.Node {
 			}
 			return locales.AccountAddEmail(cx)
 		},
-		Width: 400,
+		Width: uiPt(400),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.All(16), Gap: 10},
+				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
 				Children: []core.Node{
 					core.Show{
 						When: func() bool { return !sent() },
@@ -190,7 +190,7 @@ func (a *App) addThreePIDDialog(cx *core.Scope) core.Node {
 									return locales.AccountEmailSent(cx, sentTo.Get())
 								},
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13, Color: a.roles().TextSecondary}
+									return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary}
 								},
 							}
 						},
@@ -281,15 +281,15 @@ func (a *App) removeThreePIDDialog(cx *core.Scope) core.Node {
 			}
 			return locales.AccountRemoveEmail(cx)
 		},
-		Width: 400,
+		Width: uiPt(400),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.All(16), Gap: 10},
+				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string { return locales.AccountRemoveConfirm(cx, display()) },
 						StyleFunc: func() core.Style {
-							return core.Style{FontSize: 13, Color: a.roles().TextSecondary}
+							return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary}
 						},
 					},
 					a.inlineError(errText),
@@ -437,10 +437,10 @@ func (a *App) bindThreePIDDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.AccountDiscoveryBindTitle(cx) },
-		Width:     400,
+		Width:     uiPt(400),
 		Body: []core.Node{
 			core.View{
-				Style: core.Style{Padding: core.All(16), Gap: 10},
+				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(10)},
 				Children: []core.Node{
 					core.Show{
 						When: func() bool { return !sent() },
@@ -453,7 +453,7 @@ func (a *App) bindThreePIDDialog(cx *core.Scope) core.Node {
 									return locales.AccountDiscoveryBindEmailDesc(cx, display())
 								},
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13, Color: a.roles().TextSecondary}
+									return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary}
 								},
 							}
 						},
@@ -469,7 +469,7 @@ func (a *App) bindThreePIDDialog(cx *core.Scope) core.Node {
 									return locales.AccountEmailSent(cx, display())
 								},
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13, Color: a.roles().TextSecondary}
+									return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary}
 								},
 							}
 						},

@@ -128,12 +128,12 @@ func (a *chatAnimState) acceptOffset(y core.Points) bool {
 	const tol = core.Points(2)
 	if !a.started {
 		if a.targetY > a.fromY {
-			if y > a.targetY+tol {
+			if y > a.targetY+uiPt(tol) {
 				return false
 			}
 			a.fromY = min(a.fromY, y)
 		} else {
-			if y < a.targetY-tol {
+			if y < a.targetY-uiPt(tol) {
 				return false
 			}
 			a.fromY = max(a.fromY, y)
@@ -143,11 +143,11 @@ func (a *chatAnimState) acceptOffset(y core.Points) bool {
 		return true
 	}
 	if a.targetY > a.fromY {
-		if y < a.lastY-tol || y > a.targetY+tol {
+		if y < a.lastY-uiPt(tol) || y > a.targetY+uiPt(tol) {
 			return false
 		}
 	} else {
-		if y > a.lastY+tol || y < a.targetY-tol {
+		if y > a.lastY+uiPt(tol) || y < a.targetY-uiPt(tol) {
 			return false
 		}
 	}
@@ -606,7 +606,7 @@ func (v *chatView) computeAwayFromBottomLocked() bool {
 	}
 	maxY := v.layout.MaxScrollY()
 	dist := max(core.Points(0), maxY-v.scrollY)
-	return maxY > chatAwayFromBottomThreshold && dist > chatAwayFromBottomThreshold
+	return maxY > uiPt(chatAwayFromBottomThreshold) && dist > uiPt(chatAwayFromBottomThreshold)
 }
 
 func (v *chatView) syncAwayFromBottom() {
@@ -2718,7 +2718,7 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 			pillDay = v.dayUnderPillLocked(v.bindCx.WallTime().Location())
 		}
 		distFromBottom := max(core.Points(0), ev.ContentSize.Height-ev.Size.Height-ev.Offset.Y)
-		atBottom := distFromBottom <= chatAtBottomThreshold
+		atBottom := distFromBottom <= uiPt(chatAtBottomThreshold)
 		focused = v.focusedSession != 0
 		if focused {
 			v.restored = true
@@ -2931,7 +2931,7 @@ func (v *chatView) OnScrollEnd() {
 				v.settlePinLocked()
 			}
 		} else {
-			atBottom := v.focusedSession == 0 && max(core.Points(0), v.layout.MaxScrollY()-v.scrollY) <= chatAtBottomThreshold
+			atBottom := v.focusedSession == 0 && max(core.Points(0), v.layout.MaxScrollY()-v.scrollY) <= uiPt(chatAtBottomThreshold)
 			if atBottom && v.pin.followOnSettle {
 				v.mode = chatModeFollowBottom
 				v.clearJumpBackLocked()
@@ -2947,7 +2947,7 @@ func (v *chatView) OnScrollEnd() {
 		}
 	case chatModePageScroll:
 		v.page = chatPageState{}
-		atBottom := v.focusedSession == 0 && v.restored && max(core.Points(0), v.layout.MaxScrollY()-v.scrollY) <= chatAtBottomThreshold
+		atBottom := v.focusedSession == 0 && v.restored && max(core.Points(0), v.layout.MaxScrollY()-v.scrollY) <= uiPt(chatAtBottomThreshold)
 		if atBottom {
 			v.mode = chatModeFollowBottom
 			v.clearJumpBackLocked()

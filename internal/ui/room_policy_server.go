@@ -131,8 +131,8 @@ func (a *App) policyServerRow(cx *core.Scope, d *matrix.RoomDetails, canSet bool
 	// button, so the field never moves.
 	suffix := core.View{
 		Style: core.Style{
-			Width:          core.Pt(32),
-			Height:         core.Pt(32),
+			Width:          core.Pt(uiPt(32)),
+			Height:         core.Pt(uiPt(32)),
 			AlignItems:     core.AlignCenter,
 			JustifyContent: core.JustifyCenter,
 			FlexShrink:     core.NoShrink,
@@ -141,7 +141,7 @@ func (a *App) policyServerRow(cx *core.Scope, d *matrix.RoomDetails, canSet bool
 			core.Show{
 				When: busy.Get,
 				Then: func(cx *core.Scope) core.Node {
-					return nsui.Spinner{Size: 15, LineWidth: 2, Tint: func() core.Color { return a.roles().Accent }}
+					return nsui.Spinner{Size: uiPt(15), LineWidth: uiPt(2), Tint: func() core.Color { return a.roles().Accent }}
 				},
 				Else: func(cx *core.Scope) core.Node {
 					return core.Show{

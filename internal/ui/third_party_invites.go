@@ -112,8 +112,8 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 			}
 		},
 		TitleFunc: func() string { return locales.ModPendingInvitesTitle(cx) },
-		Width:     460,
-		Height:    460,
+		Width:     uiPt(460),
+		Height:    uiPt(460),
 		Body: []core.Node{
 			core.Scroll{
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
@@ -126,18 +126,18 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 						invites := a.roomPendingThirdPartyInvites(rid)
 						if len(invites) == 0 {
 							return core.View{
-								Style: core.Style{Padding: core.All(32), AlignItems: core.AlignCenter, Gap: 8},
+								Style: core.Style{Padding: core.All(uiPt(32)), AlignItems: core.AlignCenter, Gap: uiPt(8)},
 								Children: []core.Node{
 									core.Icon{
 										SVG: lucide.Mail(),
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 28, Color: a.roles().TextSubtle}
+											return core.Style{FontSize: uiPt(28), Color: a.roles().TextSubtle}
 										},
 									},
 									core.Text{
 										ContentFunc: func() string { return locales.ModNoPendingInvites(cx) },
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13.5, Color: a.roles().TextMuted}
+											return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextMuted}
 										},
 									},
 								},
@@ -161,7 +161,7 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 									ContentFunc: func() string { return locales.ModPendingInviteBy(cx, senderName) },
 									MaxLines:    1,
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 12, Color: a.roles().TextMuted}
+										return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted}
 									},
 								}
 							}
@@ -170,7 +170,7 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 									ContentFunc: label,
 									MaxLines:    1,
 									StyleFunc: func() core.Style {
-										return core.Style{FontSize: 13.5, FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
+										return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightSemibold, Color: a.roles().Text}
 									},
 								},
 							}
@@ -181,9 +181,9 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 								core.View{
 									StyleFunc: func() core.Style {
 										return core.Style{
-											Width:          core.Pt(34),
-											Height:         core.Pt(34),
-											CornerRadius:   999,
+											Width:          core.Pt(uiPt(34)),
+											Height:         core.Pt(uiPt(34)),
+											CornerRadius:   uiPt(999),
 											Background:     a.roles().Hover,
 											AlignItems:     core.AlignCenter,
 											JustifyContent: core.JustifyCenter,
@@ -194,13 +194,13 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 										core.Icon{
 											SVG: lucide.Mail(),
 											StyleFunc: func() core.Style {
-												return core.Style{FontSize: 16, Color: a.roles().TextSecondary}
+												return core.Style{FontSize: uiPt(16), Color: a.roles().TextSecondary}
 											},
 										},
 									},
 								},
 								core.View{
-									Style:    core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: 2},
+									Style:    core.Style{FlexGrow: 1, MinWidth: core.Pt(0), Gap: uiPt(2)},
 									Children: infoChildren,
 								},
 							}
@@ -219,15 +219,15 @@ func (a *App) pendingInvitesDialog(cx *core.Scope) core.Node {
 								Style: core.Style{
 									Direction:  core.Row,
 									AlignItems: core.AlignCenter,
-									Gap:        10,
-									Padding:    edgesXY(14, 10),
+									Gap:        uiPt(10),
+									Padding:    edgesXY(uiPt(14), uiPt(10)),
 								},
 								Children: rowChildren,
 							})
 						}
 
 						return core.View{
-							Style:    core.Style{Padding: core.All(16)},
+							Style:    core.Style{Padding: core.All(uiPt(16))},
 							Children: []core.Node{a.adwBoxedList(cx, rows...)},
 						}
 					}),

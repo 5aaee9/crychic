@@ -30,7 +30,7 @@ func (s *settingsState) privacyPage(pageCx *core.Scope) core.Node {
 		},
 	}
 	return core.View{
-		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}, Gap: 18},
+		Style: core.Style{Padding: core.Edges{Left: uiPt(20), Top: uiPt(4), Right: uiPt(20), Bottom: uiPt(20)}, Gap: uiPt(18)},
 		Children: []core.Node{
 			core.Show{
 				When: func() bool { return !s.app.isGuestAccount() },
@@ -153,14 +153,14 @@ func (s *settingsState) privacyPage(pageCx *core.Scope) core.Node {
 						Style: core.Style{
 							Direction:  core.Row,
 							AlignItems: core.AlignCenter,
-							Gap:        8,
+							Gap:        uiPt(8),
 							FlexShrink: core.NoShrink,
 						},
 						Children: []core.Node{
 							core.View{
 								Style: core.Style{
-									Width:          core.Pt(16),
-									Height:         core.Pt(16),
+									Width:          core.Pt(uiPt(16)),
+									Height:         core.Pt(uiPt(16)),
 									AlignItems:     core.AlignCenter,
 									JustifyContent: core.JustifyCenter,
 									FlexShrink:     core.NoShrink,
@@ -169,7 +169,7 @@ func (s *settingsState) privacyPage(pageCx *core.Scope) core.Node {
 									core.Show{
 										When: s.savingBlockInvites.Get,
 										Then: func(pageCx *core.Scope) core.Node {
-											return nsui.Spinner{Size: 14, LineWidth: 2, Tint: func() core.Color { return s.app.roles().Accent }}
+											return nsui.Spinner{Size: uiPt(14), LineWidth: uiPt(2), Tint: func() core.Color { return s.app.roles().Accent }}
 										},
 									},
 								},

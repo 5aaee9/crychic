@@ -52,7 +52,7 @@ func (s *settingsState) nativeComponentsGroup(cx *core.Scope) core.Node {
 						return lucide.ChevronDown()
 					},
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 16, Color: s.app.roles().TextSecondary}
+						return core.Style{FontSize: uiPt(16), Color: s.app.roles().TextSecondary}
 					},
 				}),
 				func() { s.nativePassedOpen.Set(!s.nativePassedOpen.GetUntracked()) },
@@ -88,7 +88,7 @@ func (s *settingsState) nativeComponentRow(cx *core.Scope, c nativecomponents.Co
 				if !c.OK {
 					color = s.app.roles().Warning
 				}
-				return core.Style{FontSize: 16, Color: color}
+				return core.Style{FontSize: uiPt(16), Color: color}
 			},
 		}),
 		nil,

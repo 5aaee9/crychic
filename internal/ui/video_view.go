@@ -50,7 +50,7 @@ func (a *App) videoBadges(duration func() time.Duration, playSize core.Points) c
 						return core.Style{
 							Width:          core.Pt(playSize),
 							Height:         core.Pt(playSize),
-							CornerRadius:   999,
+							CornerRadius:   uiPt(999),
 							Background:     a.roles().Popover,
 							AlignItems:     core.AlignCenter,
 							JustifyContent: core.JustifyCenter,
@@ -75,10 +75,10 @@ func (a *App) videoBadges(duration func() time.Duration, playSize core.Points) c
 					StyleFunc: func() core.Style {
 						return core.Style{
 							Position:     core.Absolute,
-							Right:        core.Pt(6),
-							Bottom:       core.Pt(6),
-							Padding:      edgesXY(6, 2),
-							CornerRadius: 6,
+							Right:        core.Pt(uiPt(6)),
+							Bottom:       core.Pt(uiPt(6)),
+							Padding:      edgesXY(uiPt(6), uiPt(2)),
+							CornerRadius: uiPt(6),
 							Background:   a.roles().Popover,
 						}
 					},
@@ -87,7 +87,7 @@ func (a *App) videoBadges(duration func() time.Duration, playSize core.Points) c
 							ContentFunc: func() string { return formatMediaDuration(duration()) },
 							StyleFunc: func() core.Style {
 								return core.Style{
-									FontSize:    11.5,
+									FontSize:    uiPt(11.5),
 									FontWeight:  core.FontWeightMedium,
 									FontVariant: core.FontTabularNums,
 									Color:       a.roles().Text,
@@ -312,13 +312,13 @@ func (a *App) videoStage(cx *core.Scope, onLayout func(core.Bounds), openExterna
 						When: failed,
 						Then: func(cx *core.Scope) core.Node {
 							return core.View{
-								Style: core.Style{AlignItems: core.AlignCenter, Gap: 12, Padding: core.All(24)},
+								Style: core.Style{AlignItems: core.AlignCenter, Gap: uiPt(12), Padding: core.All(uiPt(24))},
 								Children: []core.Node{
 									a.adwStatusPageFunc(cx, lucide.VideoOff, func() string { return locales.ModalVideoFailed(cx) }, func() string {
 										return formatMatrixError(locales.For(cx), downloadErr())
 									}),
 									core.View{
-										Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8},
+										Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: uiPt(8)},
 										Children: []core.Node{
 											a.adwCompactButton(cx, func() string { return locales.CommonRetry(cx) }, adwButtonRegular, refreshVideo),
 											a.adwCompactButton(cx, func() string { return locales.AttachOpenInAppLower(cx) }, adwButtonRegular, openExternally),
@@ -348,8 +348,8 @@ func (a *App) videoStage(cx *core.Scope, onLayout func(core.Bounds), openExterna
 										nsui.ProgressRing{
 											Value:         func() float32 { pct, _ := progress(); return pct },
 											Indeterminate: func() bool { _, known := progress(); return !known },
-											Size:          36,
-											LineWidth:     3,
+											Size:          uiPt(36),
+											LineWidth:     uiPt(3),
 											Tint:          func() core.Color { return a.roles().Accent },
 										},
 									},

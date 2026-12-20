@@ -70,6 +70,9 @@ func (a *App) applyPrefs(cx *core.Scope, next config.Preferences) {
 	if a.nameDisambiguation != nil && moved("chat.name_disambiguation", next.NoNameDisambiguation != last.NoNameDisambiguation) {
 		a.setNameDisambiguation(!next.NoNameDisambiguation)
 	}
+	if a.interfaceScale != nil && moved("appearance.interface_scale", next.InterfaceScale != last.InterfaceScale) {
+		a.setInterfaceScale(next.InterfaceScale)
+	}
 	if a.chatTextScale != nil && moved("chat.text_scale", next.ChatTextScale != last.ChatTextScale) {
 		a.setChatTextScale(next.ChatTextScale)
 	}
@@ -264,7 +267,7 @@ func (a *App) lockIcon(cx *core.Scope) core.Node {
 		Children: []core.Node{core.Icon{
 			SVG: lucide.Lock(),
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 15, Color: a.roles().TextSecondary}
+				return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
 			},
 		}},
 	}

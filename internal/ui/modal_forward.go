@@ -360,12 +360,12 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 		StyleFunc: func() core.Style {
 			p := a.roles()
 			return core.Style{
-				Height:       core.Pt(32),
+				Height:       core.Pt(uiPt(32)),
 				Direction:    core.Row,
 				AlignItems:   core.AlignCenter,
-				Gap:          7,
-				Padding:      edgesXY(10, 0),
-				CornerRadius: 8,
+				Gap:          uiPt(7),
+				Padding:      edgesXY(uiPt(10), 0),
+				CornerRadius: uiPt(8),
 				Background:   p.Field,
 				BorderWidth:  1,
 				BorderColor:  p.Hairline,
@@ -375,7 +375,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 			core.Icon{
 				SVG: lucide.Search(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 13.5, Color: a.roles().TextFaint}
+					return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextFaint}
 				},
 			},
 			core.Input{
@@ -386,7 +386,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 				PlaceholderFunc: func() string { return locales.ModalForwardSearchPlaceholder(cx) },
 				OnChange:        func(s string) { query.Set(s) },
 				StyleFunc: func() core.Style {
-					return core.Style{FlexGrow: 1, FontSize: 13, Color: a.roles().Text}
+					return core.Style{FlexGrow: 1, FontSize: uiPt(13), Color: a.roles().Text}
 				},
 			},
 		},
@@ -403,9 +403,9 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 				return core.Style{
 					Direction:    core.Row,
 					AlignItems:   core.AlignCenter,
-					Gap:          8,
-					Padding:      edgesXY(10, 7),
-					CornerRadius: 10,
+					Gap:          uiPt(8),
+					Padding:      edgesXY(uiPt(10), uiPt(7)),
+					CornerRadius: uiPt(10),
 					Background:   p.Card,
 					BorderWidth:  1,
 					BorderColor:  p.Border,
@@ -429,7 +429,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 							core.Icon{
 								SVG: lucide.Palette(),
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 16, FlexShrink: core.NoShrink, Color: a.roles().TextSecondary}
+									return core.Style{FontSize: uiPt(16), FlexShrink: core.NoShrink, Color: a.roles().TextSecondary}
 								},
 							},
 							core.View{
@@ -440,7 +440,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 										MaxLines:      1,
 										EllipsizeMode: core.EllipsizeTail,
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 13, FontWeight: core.FontWeightMedium, Color: a.roles().Text}
+											return core.Style{FontSize: uiPt(13), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
 										},
 									},
 									core.Text{
@@ -448,7 +448,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 										MaxLines:      1,
 										EllipsizeMode: core.EllipsizeTail,
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 12, Color: a.roles().TextMuted}
+											return core.Style{FontSize: uiPt(12), Color: a.roles().TextMuted}
 										},
 									},
 								},
@@ -484,7 +484,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 								ContentFunc: func() string { return formatReplyRefSnippet(locales.For(cx), ref()) },
 								MaxLines:    1,
 								StyleFunc: func() core.Style {
-									return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: 12.5, Color: a.roles().TextMuted}
+									return core.Style{FlexGrow: 1, MinWidth: core.Pt(0), FontSize: uiPt(12.5), Color: a.roles().TextMuted}
 								},
 							},
 						},
@@ -497,8 +497,8 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 	list := core.List{
 		Ref:           listRef,
 		TestID:        "forward-room-list",
-		Style:         core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: edgesXY(10, 4)},
-		EstimatedSize: 44,
+		Style:         core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: edgesXY(uiPt(10), uiPt(4))},
+		EstimatedSize: uiPt(44),
 		Count:         func() int { return len(roomsMemo.Get()) },
 		Key: func(i int) any {
 			if r, ok := roomAt(i); ok {
@@ -525,9 +525,9 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 					return core.Style{
 						Direction:    core.Row,
 						AlignItems:   core.AlignCenter,
-						Gap:          10,
-						Padding:      edgesXY(8, 6),
-						CornerRadius: 8,
+						Gap:          uiPt(10),
+						Padding:      edgesXY(uiPt(8), uiPt(6)),
+						CornerRadius: uiPt(8),
 						Cursor:       core.CursorPointer,
 						Hover:        &core.Style{Background: p.Hover},
 						Selected:     &core.Style{Background: p.Active, Hover: &core.Style{Background: p.Active}},
@@ -539,7 +539,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 						func() id.ContentURIString { return item().AvatarMXC },
 						func() string { return item().Abbr },
 						func() int { return item().ColorIndex },
-						32, 999, 13),
+						uiPt(32), uiPt(999), uiPt(13)),
 					core.View{
 						Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinWidth: core.Pt(0), Gap: 1},
 						Children: []core.Node{
@@ -548,7 +548,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 								MaxLines:      1,
 								EllipsizeMode: core.EllipsizeTail,
 								StyleFunc: func() core.Style {
-									return core.Style{FontSize: 13.5, FontWeight: core.FontWeightMedium, Color: a.roles().Text}
+									return core.Style{FontSize: uiPt(13.5), FontWeight: core.FontWeightMedium, Color: a.roles().Text}
 								},
 							},
 							core.Show{
@@ -559,7 +559,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 										MaxLines:      1,
 										EllipsizeMode: core.EllipsizeTail,
 										StyleFunc: func() core.Style {
-											return core.Style{FontSize: 12, Color: a.roles().TextSubtle}
+											return core.Style{FontSize: uiPt(12), Color: a.roles().TextSubtle}
 										},
 									}
 								},
@@ -569,7 +569,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 					core.Icon{
 						SVG: lucide.Check(),
 						StyleFunc: func() core.Style {
-							st := core.Style{FontSize: 15, FlexShrink: core.NoShrink, Color: a.roles().Text}
+							st := core.Style{FontSize: uiPt(15), FlexShrink: core.NoShrink, Color: a.roles().Text}
 							if !isSelected() {
 								st.Opacity = core.Alpha(0)
 							}
@@ -589,8 +589,8 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					nsui.ProgressRing{
 						Indeterminate: func() bool { return true },
-						Size:          22,
-						LineWidth:     2.2,
+						Size:          uiPt(22),
+						LineWidth:     uiPt(2.2),
 						Tint:          func() core.Color { return a.roles().TextSubtle },
 					},
 				},
@@ -610,7 +610,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 									}
 									return locales.ModalForwardNoRooms(cx)
 								},
-								StyleFunc: func() core.Style { return core.Style{FontSize: 13, Color: a.roles().TextSubtle} },
+								StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(13), Color: a.roles().TextSubtle} },
 							},
 						},
 					}
@@ -627,7 +627,7 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 		MaxLines:    1,
 		TestID:      "forward-error",
 		StyleFunc: func() core.Style {
-			return core.Style{Height: core.Pt(18), FlexShrink: core.NoShrink, FontSize: 12.5, Color: a.roles().Danger}
+			return core.Style{Height: core.Pt(uiPt(18)), FlexShrink: core.NoShrink, FontSize: uiPt(12.5), Color: a.roles().Danger}
 		},
 	}
 
@@ -667,16 +667,16 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 			}
 			return locales.ModalForwardTitle(cx)
 		},
-		Width:  420,
-		Height: 520,
+		Width:  uiPt(420),
+		Height: uiPt(520),
 		Body: []core.Node{
 			core.View{
-				Style:    core.Style{Direction: core.Column, Gap: 10, Padding: core.Edges{Left: 16, Top: 12, Right: 16, Bottom: 4}, FlexShrink: core.NoShrink},
+				Style:    core.Style{Direction: core.Column, Gap: uiPt(10), Padding: core.Edges{Left: uiPt(16), Top: uiPt(12), Right: uiPt(16), Bottom: uiPt(4)}, FlexShrink: core.NoShrink},
 				Children: []core.Node{preview, searchBox, keys},
 			},
 			listArea,
 			core.View{
-				Style:    core.Style{Padding: core.Edges{Left: 16, Right: 16, Bottom: 6}, FlexShrink: core.NoShrink},
+				Style:    core.Style{Padding: core.Edges{Left: uiPt(16), Right: uiPt(16), Bottom: uiPt(6)}, FlexShrink: core.NoShrink},
 				Children: []core.Node{errorLine},
 			},
 		},

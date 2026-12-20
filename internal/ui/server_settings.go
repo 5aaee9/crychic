@@ -92,7 +92,7 @@ func (a *App) refreshServerInfo(cx *core.Scope, v *serverInfoView) {
 
 func (a *App) serverInfoPage(cx *core.Scope, v *serverInfoView) core.Node {
 	return core.View{
-		Style: core.Style{Padding: core.Edges{Left: 20, Top: 4, Right: 20, Bottom: 20}},
+		Style: core.Style{Padding: core.Edges{Left: uiPt(20), Top: uiPt(4), Right: uiPt(20), Bottom: uiPt(20)}},
 		Children: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
 				info := v.info.Get()
@@ -101,19 +101,19 @@ func (a *App) serverInfoPage(cx *core.Scope, v *serverInfoView) core.Node {
 						return core.Text{
 							Content: errStr,
 							StyleFunc: func() core.Style {
-								return core.Style{FontSize: 13, Color: a.roles().Danger}
+								return core.Style{FontSize: uiPt(13), Color: a.roles().Danger}
 							},
 						}
 					}
 					return core.View{
-						Style: core.Style{Padding: core.All(32), AlignItems: core.AlignCenter},
+						Style: core.Style{Padding: core.All(uiPt(32)), AlignItems: core.AlignCenter},
 						Children: []core.Node{
-							nsui.Spinner{Size: 22, LineWidth: 2.5, Tint: func() core.Color { return a.roles().Accent }},
+							nsui.Spinner{Size: uiPt(22), LineWidth: uiPt(2.5), Tint: func() core.Color { return a.roles().Accent }},
 						},
 					}
 				}
 				return core.View{
-					Style: core.Style{Gap: 18},
+					Style: core.Style{Gap: uiPt(18)},
 					Children: []core.Node{
 						a.serverFindingsGroup(cx, info),
 						a.serverOverviewGroup(cx, info),
@@ -158,7 +158,7 @@ func (a *App) serverFindingsGroup(cx *core.Scope, info *matrix.ServerInfo) core.
 			suffix = adwRowTrailingIcon(core.Icon{
 				SVG: lucide.ChevronRight(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 15, Color: a.roles().TextSecondary}
+					return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
 				},
 			})
 			onPress = func() { a.openSource(e.Path, source) }
@@ -315,20 +315,20 @@ func (a *App) serverExpanderRows(cx *core.Scope, title, summary func() string, b
 		adwRowTrailingIcon(core.Icon{
 			SVG: chevron,
 			StyleFunc: func() core.Style {
-				return core.Style{FontSize: 16, Color: a.roles().TextMuted}
+				return core.Style{FontSize: uiPt(16), Color: a.roles().TextMuted}
 			},
 		}),
 		func() { expanded.Set(!expanded.GetUntracked()) },
 	)}
 	if open {
 		rows = append(rows, core.View{
-			Style: core.Style{Padding: edgesXY(14, 10)},
+			Style: core.Style{Padding: edgesXY(uiPt(14), uiPt(10))},
 			Children: []core.Node{
 				core.Text{
 					Content:    body,
 					Selectable: core.SelectableOn,
 					StyleFunc: func() core.Style {
-						return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: 12, Color: a.roles().TextMuted}
+						return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: uiPt(12), Color: a.roles().TextMuted}
 					},
 				},
 			},
@@ -343,7 +343,7 @@ func (a *App) serverValueRow(cx *core.Scope, title, value func() string) core.No
 		ContentFunc: value,
 		MaxLines:    1,
 		StyleFunc: func() core.Style {
-			return core.Style{FontSize: 13, Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
+			return core.Style{FontSize: uiPt(13), Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
 		},
 	}, nil)
 }
@@ -545,7 +545,7 @@ func (a *App) serverSupportGroup(cx *core.Scope, support *matrix.ServerSupport) 
 				adwRowTrailingIcon(core.Icon{
 					SVG: lucide.Mail(),
 					StyleFunc: func() core.Style {
-						return core.Style{FontSize: 15, Color: a.roles().TextSecondary}
+						return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
 					},
 				}),
 				func() { cx.OpenURL("mailto:"+email, nil) },
@@ -579,7 +579,7 @@ func (a *App) serverEndpointsGroup(cx *core.Scope, endpoints []matrix.ServerEndp
 			suffix = adwRowTrailingIcon(core.Icon{
 				SVG: lucide.ChevronRight(),
 				StyleFunc: func() core.Style {
-					return core.Style{FontSize: 15, Color: a.roles().TextSecondary}
+					return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
 				},
 			})
 			onPress = func() { a.openSource(e.Path, source) }

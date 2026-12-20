@@ -357,3 +357,20 @@ func writeLegacyPrefs(dir string, prefs Preferences) error {
 	}
 	return os.WriteFile(filepath.Join(dir, prefsFile), raw, 0o600)
 }
+
+func TestInterfaceScalePreference(t *testing.T) {
+	if p := DefaultPreferences(); p.InterfaceScale != 100 {
+		t.Fatalf("default interface scale = %d", p.InterfaceScale)
+	}
+	for _, tc := range []struct{ in, want int }{
+		{0, 100}, {-10, 100}, {1, 80}, {80, 80}, {94, 90}, {95, 100}, {120, 120}, {149, 150}, {999, 150},
+	} {
+		if got := NormalizeInterfaceScale(tc.in); got != tc.want {
+			t.Errorf("NormalizeInterfaceScale(%d) = %d, want %d", tc.in, got, tc.want)
+		}
+	}
+	s, ok := LookupSetting("appearance.interface_scale")
+	if !ok || s.Kind != SettingInt || s.Scope != ScopeDevice || !s.HasRange || s.Min != MinInterfaceScale || s.Max != MaxInterfaceScale || s.Step != InterfaceScaleStep {
+		t.Fatalf("appearance.interface_scale = %+v, %v", s, ok)
+	}
+}
