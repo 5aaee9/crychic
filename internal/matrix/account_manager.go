@@ -20,6 +20,7 @@ import (
 	"crychic/internal/cache"
 	"crychic/internal/config"
 	"crychic/internal/connstate"
+	"crychic/internal/dbguard"
 	"crychic/internal/hicli"
 	"crychic/internal/netproxy"
 	"crychic/internal/secretstore"
@@ -37,22 +38,23 @@ type AccountNotificationHandler interface {
 }
 
 type AccountSummary struct {
-	IsGuest          bool
-	ID               string
-	UserID           id.UserID
-	HomeserverURL    string
-	DisplayName      string
-	AvatarMXC        id.ContentURIString
-	LoggedIn         bool
-	Verified         bool
-	SyncStatus       state.SyncStatus
-	ConnState        connstate.State
-	Presence         state.PresenceState
-	UnreadHighlights int
-	UnreadNotifs     int
-	UnreadMessages   int
-	InviteCount      int
-	Active           bool
+	Locked, Unlocking bool
+	IsGuest           bool
+	ID                string
+	UserID            id.UserID
+	HomeserverURL     string
+	DisplayName       string
+	AvatarMXC         id.ContentURIString
+	LoggedIn          bool
+	Verified          bool
+	SyncStatus        state.SyncStatus
+	ConnState         connstate.State
+	Presence          state.PresenceState
+	UnreadHighlights  int
+	UnreadNotifs      int
+	UnreadMessages    int
+	InviteCount       int
+	Active            bool
 }
 
 type AccountSession struct {
@@ -95,8 +97,11 @@ type AccountManager struct {
 	pendingMu            sync.Mutex
 	sessions             []*AccountSession
 	registry             config.AccountRegistry
+	unlocking            map[string]bool
 	pending              *AccountSession
 	stopped              bool
+	migrating            bool
+	onSessionsReloaded   func()
 	run                  context.Context
 	cancel               context.CancelFunc
 	unsub                func()
@@ -170,20 +175,28 @@ func (m *AccountManager) warn(err error) {
 	}
 }
 
-func (m *AccountManager) preflightDatabases(ctx context.Context, reg config.AccountRegistry) error {
-	for _, e := range reg.Accounts {
-		dirs, err := config.AccountDirs(m.baseDirs, e.ID)
-		if err != nil {
-			return err
-		}
-		if err := hicli.CheckDatabaseFile(ctx, filepath.Join(dirs.Data, "matrix.db")); err != nil {
-			return err
-		}
-		if err := cache.CheckFile(ctx, filepath.Join(dirs.Cache, "cache.db")); err != nil {
-			return err
-		}
+func (m *AccountManager) checkAccountDatabases(ctx context.Context, accountID string) error {
+	dirs, err := config.AccountDirs(m.baseDirs, accountID)
+	if err != nil {
+		return err
 	}
-	return nil
+	raw, err := m.globalPrefs.DB().DatabaseMode(ctx, accountID)
+	if err != nil {
+		return err
+	}
+	mode := DatabaseMode(raw)
+	if mode == DatabaseEnablePending || mode == DatabaseDisablePending {
+		return checkMigrationFiles(ctx, dirs, m.secrets)
+	}
+	keys, err := mode.keys(dirs.Data, m.secrets)
+	if err != nil {
+		return err
+	}
+	defer keys.clear()
+	if err = dbguard.CheckFileWithKey(ctx, filepath.Join(dirs.Data, "matrix.db"), keys.matrix, hicli.DatabaseVersionChecks()...); err != nil {
+		return err
+	}
+	return cache.CheckFileWithKey(ctx, filepath.Join(dirs.Cache, "cache.db"), keys.cache)
 }
 
 func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
@@ -203,8 +216,15 @@ func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
-	if err := m.preflightDatabases(ctx, reg); err != nil {
-		return err
+	locked := make(map[string]bool)
+	for _, e := range reg.Accounts {
+		if err := m.checkAccountDatabases(ctx, e.ID); err != nil {
+			if errors.Is(err, dbguard.ErrDatabaseDowngrade) || ctx.Err() != nil {
+				return err
+			}
+			m.warn(err)
+			locked[e.ID] = true
+		}
 	}
 	if found {
 		config.CleanupOrphanAccountDirs(m.baseDirs, reg, m.warn)
@@ -224,12 +244,28 @@ func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
 	}()
 	next := config.AccountRegistry{ActiveAccountID: reg.ActiveAccountID}
 	for _, e := range reg.Accounts {
-		var s *AccountSession
-		s, err = m.openSession(ctx, e.ID, migrated || e.MigratePrefs, false)
-		if err != nil {
-			return fmt.Errorf("load account %s: %w", e.ID, err)
+		if locked[e.ID] {
+			next.Accounts = append(next.Accounts, e)
+			continue
+		}
+		s, openErr := m.openSession(ctx, e.ID, migrated || e.MigratePrefs, false)
+		if openErr != nil {
+			if errors.Is(openErr, dbguard.ErrDatabaseDowngrade) {
+				return openErr
+			}
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			m.warn(fmt.Errorf("load account %s: %w", e.ID, openErr))
+			next.Accounts = append(next.Accounts, e)
+			continue
 		}
 		if !s.account().LoggedIn {
+			if !migrated {
+				m.stop(s)
+				next.Accounts = append(next.Accounts, e)
+				continue
+			}
 			m.warn(m.destroy(ctx, s))
 			continue
 		}
@@ -237,6 +273,7 @@ func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
 		next.Accounts = append(next.Accounts, s.entry())
 	}
 	next.Normalize()
+	selectAvailableAccount(&next, sessions)
 	if migrated || len(reg.Accounts) > 0 {
 		if err = config.SaveAccountRegistry(ctx, db, next); err != nil {
 			return err
@@ -326,7 +363,30 @@ func (m *AccountManager) openSession(ctx context.Context, accountID string, migr
 		config.RemoveLegacyPreferences(dirs.Config, m.warn)
 	}
 	p := prefs.Get()
-	c, err := cache.Open(filepath.Join(dirs.Cache, "cache.db"), config.MediaCacheBytes(global.MediaCacheMB))
+	var keys databaseKeys
+	if pending {
+		enabled, err := m.globalPrefs.DB().DatabaseEncryptionEnabled(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if enabled {
+			keys, err = createSecureDatabaseKeys(dirs.Data, m.secrets)
+			if err != nil {
+				return nil, err
+			}
+			defer keys.clear()
+			if err = prefs.SetDatabaseMode(ctx, string(DatabaseEncrypted)); err != nil {
+				return nil, err
+			}
+		}
+	} else {
+		keys, err = prepareAccountDatabases(ctx, dirs, m.secrets, prefs)
+		if err != nil {
+			return nil, err
+		}
+		defer keys.clear()
+	}
+	c, err := cache.OpenWithKey(filepath.Join(dirs.Cache, "cache.db"), config.MediaCacheBytes(global.MediaCacheMB), keys.cache)
 	if err != nil {
 		return nil, err
 	}
@@ -336,7 +396,7 @@ func (m *AccountManager) openSession(ctx context.Context, accountID string, migr
 		Prefs: prefs, restored: !pending,
 	}
 	s.Prefs.SetErrorHandler(func(err error) { log.Error().Err(err).Msg("Failed to save account preferences") })
-	svc, err := NewService(dirs, log, s.Store, c, func() { m.changed(accountID) }, m.secrets)
+	svc, err := newService(keys, dirs, log, s.Store, c, func() { m.changed(accountID) }, m.secrets)
 	if err != nil {
 		c.Close()
 		return nil, err
@@ -482,10 +542,11 @@ func (m *AccountManager) Sessions() []*AccountSession {
 	return slices.Clone(m.sessions)
 }
 
+// AccountCount includes locked accounts. Sessions contains only open accounts.
 func (m *AccountManager) AccountCount() int {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	return len(m.sessions)
+	return len(m.registry.Accounts)
 }
 
 func (m *AccountManager) ActiveAccountID() string {
@@ -522,15 +583,19 @@ func (m *AccountManager) HasUserID(userID id.UserID) bool {
 }
 
 func (m *AccountManager) hasUserLocked(userID id.UserID) bool {
-	return slices.ContainsFunc(m.sessions, func(s *AccountSession) bool { return s.account().UserID == userID })
+	return slices.ContainsFunc(m.registry.Accounts, func(e config.AccountEntry) bool { return e.UserID == string(userID) })
 }
 
 func (m *AccountManager) Summaries() []AccountSummary {
 	m.mu.RLock()
-	sessions, active := slices.Clone(m.sessions), m.registry.ActiveAccountID
-	m.mu.RUnlock()
-	out := make([]AccountSummary, 0, len(sessions))
-	for _, s := range sessions {
+	defer m.mu.RUnlock()
+	out := make([]AccountSummary, 0, len(m.registry.Accounts))
+	for _, e := range m.registry.Accounts {
+		s := m.sessionLocked(e.ID)
+		if s == nil {
+			out = append(out, AccountSummary{ID: e.ID, UserID: id.UserID(e.UserID), DisplayName: e.DisplayName, HomeserverURL: e.HomeserverURL, Locked: true, Unlocking: m.unlocking[e.ID]})
+			continue
+		}
 		var v AccountSummary
 		s.Store.WithRLock(func(st *state.Store) {
 			a := st.Account
@@ -546,7 +611,7 @@ func (m *AccountManager) Summaries() []AccountSummary {
 				SyncStatus:    a.SyncStatus,
 				Presence:      st.Presence[a.UserID],
 				InviteCount:   len(st.Invites),
-				Active:        s.ID == active,
+				Active:        s.ID == m.registry.ActiveAccountID,
 			}
 			for _, r := range st.Rooms {
 				if r.IsSpace {
@@ -649,8 +714,11 @@ func (m *AccountManager) BeginAddAccount(ctx context.Context) (*AccountSession, 
 	m.pendingMu.Lock()
 	defer m.pendingMu.Unlock()
 	m.mu.RLock()
-	stopped := m.stopped
+	stopped, migrating := m.stopped, m.migrating
 	m.mu.RUnlock()
+	if migrating {
+		return nil, ErrEncryptionBusy
+	}
 	if stopped {
 		return nil, context.Canceled
 	}
@@ -736,6 +804,10 @@ func (m *AccountManager) removeAccount(ctx context.Context, accountID string) (s
 	m.mu.Lock()
 	s := m.sessionLocked(accountID)
 	prev := m.registry.ActiveAccountID
+	if m.migrating {
+		m.mu.Unlock()
+		return prev, ErrEncryptionBusy
+	}
 	if s == nil || m.stopped {
 		m.mu.Unlock()
 		return prev, ErrAccountNotFound
@@ -744,11 +816,13 @@ func (m *AccountManager) removeAccount(ctx context.Context, accountID string) (s
 	i := slices.Index(m.sessions, s)
 	reg.Accounts = slices.DeleteFunc(reg.Accounts, func(e config.AccountEntry) bool { return e.ID == accountID })
 	reg.Normalize()
+	remaining := slices.Delete(slices.Clone(m.sessions), i, i+1)
+	selectAvailableAccount(&reg, remaining)
 	if err := m.saveLocked(reg); err != nil {
 		m.mu.Unlock()
 		return prev, err
 	}
-	m.sessions = slices.Delete(m.sessions, i, i+1)
+	m.sessions = remaining
 	m.budgetsLocked()
 	next := reg.ActiveAccountID
 	m.mu.Unlock()
@@ -889,8 +963,10 @@ func (m *AccountManager) SyncRegistryMetadata() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	reg := m.registry.Clone()
-	for i, s := range m.sessions {
-		reg.Accounts[i] = s.entry()
+	for i, e := range reg.Accounts {
+		if s := m.sessionLocked(e.ID); s != nil {
+			reg.Accounts[i] = s.entry()
+		}
 	}
 	if !slices.Equal(reg.Accounts, m.registry.Accounts) {
 		m.warn(m.saveLocked(reg))
@@ -937,4 +1013,220 @@ func (m *AccountManager) FlushAndStop() {
 		m.stop(s)
 	}
 	m.wg.Wait()
+}
+
+func (m *AccountManager) SetOnSessionsReloaded(v func()) {
+	m.mu.Lock()
+	m.onSessionsReloaded = v
+	m.mu.Unlock()
+}
+
+func (m *AccountManager) DatabaseEncryptionEnabled() bool {
+	enabled, err := m.globalPrefs.DB().DatabaseEncryptionEnabled(context.Background())
+	m.warn(err)
+	return enabled
+}
+
+func (m *AccountManager) IsMigrating() bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.migrating
+}
+
+func (m *AccountManager) HasLockedAccounts() bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return !m.migrating && len(m.sessions) < len(m.registry.Accounts)
+}
+
+func (m *AccountManager) LocalCredentialProtection() LocalCredentialProtection {
+	if m.secrets == nil {
+		return LocalCredentialProtectionDisabled
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if len(m.sessions) == 0 {
+		return LocalCredentialProtectionSystemStorage
+	}
+	result := LocalCredentialProtectionDisabled
+	for _, s := range m.sessions {
+		switch s.Service.LocalCredentialProtection() {
+		case LocalCredentialProtectionSystemStorage:
+			return LocalCredentialProtectionSystemStorage
+		case LocalCredentialProtectionUnknown:
+			result = LocalCredentialProtectionUnknown
+		}
+	}
+	return result
+}
+
+func (m *AccountManager) beginEncryptionChange(ctx context.Context) ([]*AccountSession, error) {
+	m.pendingMu.Lock()
+	defer m.pendingMu.Unlock()
+	m.mu.RLock()
+	stopped := m.stopped
+	m.mu.RUnlock()
+	if stopped {
+		return nil, context.Canceled
+	}
+	if err := m.cancelPending(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.migrating || len(m.unlocking) > 0 {
+		return nil, ErrEncryptionBusy
+	}
+	if len(m.sessions) < len(m.registry.Accounts) {
+		return nil, ErrLockedAccountsPresent
+	}
+	m.migrating = true
+	m.wg.Add(1)
+	return slices.Clone(m.sessions), nil
+}
+
+func (m *AccountManager) SetDatabaseEncryption(ctx context.Context, enabled bool) error {
+	sessions, err := m.beginEncryptionChange(ctx)
+	if err != nil {
+		return err
+	}
+	defer m.wg.Done()
+	defer func() { m.mu.Lock(); m.migrating = false; m.mu.Unlock() }()
+	if enabled && m.secrets == nil {
+		return ErrDatabaseEncryptionUnavailable
+	}
+	db := m.globalPrefs.DB()
+	if len(sessions) == 0 {
+		err = db.SetDatabaseEncryptionEnabled(ctx, enabled)
+		m.changed("")
+		return err
+	}
+	previous := make(map[string]DatabaseMode, len(sessions))
+	for _, s := range sessions {
+		raw, err := s.Prefs.DatabaseMode(ctx)
+		if err != nil {
+			return err
+		}
+		mode := DatabaseMode(raw)
+		previous[s.ID] = mode
+		if enabled || mode == DatabaseEncrypted || mode == DatabaseDisablePending {
+			keys, err := loadDatabaseKeys(s.Dirs.Data, m.secrets)
+			if err != nil {
+				return err
+			}
+			keys.clear()
+		}
+	}
+	pending, target := DatabaseDisablePending, DatabasePlain
+	if enabled {
+		pending, target = DatabaseEnablePending, DatabaseEncrypted
+	}
+	bg := context.Background()
+	restore := func(s *AccountSession) {
+		if previous[s.ID] != target {
+			m.warn(db.SetDatabaseMode(bg, s.ID, string(previous[s.ID])))
+		}
+	}
+	for i, s := range sessions {
+		if previous[s.ID] != target {
+			if err := s.Prefs.SetDatabaseMode(ctx, string(pending)); err != nil {
+				for _, old := range sessions[:i] {
+					restore(old)
+				}
+				return err
+			}
+		}
+	}
+	// Transfer ownership before closing so FlushAndStop cannot stop the same sessions.
+	m.mu.Lock()
+	if m.stopped || ctx.Err() != nil {
+		m.mu.Unlock()
+		for _, s := range sessions {
+			restore(s)
+		}
+		return context.Canceled
+	}
+	m.sessions = nil
+	m.mu.Unlock()
+	for _, s := range sessions {
+		if s.cancelStart != nil {
+			s.cancelStart()
+		}
+		m.stop(s)
+	}
+	var firstErr error
+	for _, s := range sessions {
+		if previous[s.ID] == target {
+			continue
+		}
+		if firstErr != nil {
+			restore(s)
+			continue
+		}
+		if err := MigrateDatabaseEncryption(ctx, s.Dirs, m.secrets, enabled); err != nil {
+			firstErr = err
+			if mode, ok, _ := detectDiskDatabaseMode(s.Dirs); ok {
+				m.warn(db.SetDatabaseMode(bg, s.ID, string(mode)))
+			}
+			continue
+		}
+		firstErr = db.SetDatabaseMode(bg, s.ID, string(target))
+	}
+	if firstErr == nil {
+		firstErr = db.SetDatabaseEncryptionEnabled(bg, enabled)
+	}
+	return errors.Join(firstErr, m.reopenSessions(sessions))
+}
+
+func (m *AccountManager) reopenSessions(sessions []*AccountSession) error {
+	m.mu.RLock()
+	stopped := m.stopped
+	m.mu.RUnlock()
+	if stopped {
+		return context.Canceled
+	}
+	reopened := make([]*AccountSession, 0, len(sessions))
+	for _, old := range sessions {
+		s, err := m.openSession(context.Background(), old.ID, false, false)
+		if err != nil {
+			m.warn(fmt.Errorf("reopen account %s: %w", old.ID, err))
+			continue
+		}
+		reopened = append(reopened, s)
+	}
+	m.mu.Lock()
+	if m.stopped {
+		m.mu.Unlock()
+		for _, s := range reopened {
+			m.stop(s)
+		}
+		return context.Canceled
+	}
+	reg := m.registry.Clone()
+	prev := reg.ActiveAccountID
+	selectAvailableAccount(&reg, reopened)
+	var err error
+	if reg.ActiveAccountID != prev {
+		err = m.saveLocked(reg)
+	}
+	m.sessions = reopened
+	m.migrating = false
+	m.budgetsLocked()
+	if m.run != nil {
+		for _, s := range reopened {
+			m.startLocked(s)
+		}
+	}
+	reloaded := m.onSessionsReloaded
+	m.mu.Unlock()
+	for _, s := range reopened {
+		m.applyOverrides(s)
+	}
+	if reg.ActiveAccountID != prev {
+		m.activeChanged(prev, reg.ActiveAccountID)
+	} else if reloaded != nil {
+		reloaded()
+	}
+	m.changed("")
+	return err
 }

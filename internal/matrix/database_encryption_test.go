@@ -19,6 +19,7 @@ import (
 	"crychic/internal/cache"
 	"crychic/internal/config"
 	"crychic/internal/config/configtest"
+	"crychic/internal/dbguard"
 	"crychic/internal/hicli"
 )
 
@@ -236,6 +237,72 @@ func TestDatabaseEncryptionWALRecovery(t *testing.T) {
 	}
 }
 
+func TestAccountDatabaseEncryptionRestart(t *testing.T) {
+	m, vault := loadedAccounts(t)
+	ctx := t.Context()
+	a := m.ActiveSession()
+	checkMode := func(want DatabaseMode) {
+		t.Helper()
+		if got, err := a.Service.DatabaseMode(); err != nil || got != want {
+			t.Fatalf("mode %q, want %q: %v", got, want, err)
+		}
+	}
+	schedule := func(on bool) {
+		t.Helper()
+		if err := a.Service.ScheduleDatabaseEncryption(on); err != nil {
+			t.Fatal(err)
+		}
+	}
+	restart := func() {
+		t.Helper()
+		m.FlushAndStop()
+		m = NewAccountManager(m.baseDirs, m.globalPrefs, zerolog.Nop(), vault)
+		t.Cleanup(m.FlushAndStop)
+		if err := m.LoadLocal(ctx); err != nil {
+			t.Fatal(err)
+		}
+		a = m.ActiveSession()
+		if a == nil || a.ID != "a" || m.AccountCount() != 2 {
+			t.Fatal("lost account")
+		}
+		data, _, ok, err := a.Cache.GetMedia(ctx, "marker")
+		if err != nil || !ok || string(data) != "preserved" {
+			t.Fatal("lost cached media", err)
+		}
+	}
+	checkMode(DatabasePlain)
+	if err := a.Cache.PutMedia(ctx, "marker", "image/png", []byte("preserved")); err != nil {
+		t.Fatal(err)
+	}
+	schedule(true)
+	checkMode(DatabaseEnablePending)
+	schedule(false)
+	checkMode(DatabasePlain)
+	schedule(true)
+	restart()
+	checkMode(DatabaseEncrypted)
+	for _, session := range m.Sessions() {
+		for _, path := range []string{filepath.Join(session.Dirs.Data, "matrix.db"), filepath.Join(session.Dirs.Cache, "cache.db")} {
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if bytes.HasPrefix(raw, []byte("SQLite format 3")) == (session.ID == "a") {
+				t.Fatal("unexpected database format", path)
+			}
+		}
+	}
+	schedule(false)
+	checkMode(DatabaseDisablePending)
+	schedule(true)
+	restart()
+	checkMode(DatabaseEncrypted)
+	schedule(false)
+	restart()
+	checkMode(DatabasePlain)
+	restart()
+}
+
 func TestDatabaseModeRecovery(t *testing.T) {
 	dirs, vault := encryptionFixture(t)
 	db := configtest.PrefsStore(t, t.TempDir(), config.DefaultPreferences()).DB()
@@ -284,5 +351,41 @@ func TestDatabaseModeRecovery(t *testing.T) {
 	}
 	if _, err = prepareAccountDatabases(t.Context(), dirs, vault, prefs); err == nil {
 		t.Fatal("lost mode allowed plaintext startup")
+	}
+}
+
+func TestPendingEncryptionPreflightBlocksDowngrade(t *testing.T) {
+	m, vault := loadedAccounts(t)
+	a, b := m.Session("a"), m.Session("b")
+	for _, s := range []*AccountSession{a, b} {
+		if err := s.Service.ScheduleDatabaseEncryption(true); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m.FlushAndStop()
+	ctx := t.Context()
+	if err := MigrateDatabaseEncryption(ctx, b.Dirs, vault, true); err != nil {
+		t.Fatal(err)
+	}
+	keys, err := loadDatabaseKeys(b.Dirs.Data, vault)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer keys.clear()
+	db, err := openMigrationDB(filepath.Join(b.Dirs.Cache, "cache.db"), keys.cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.ExecContext(ctx, "UPDATE version SET version=999,compat=999")
+	if err = errors.Join(err, db.Close()); err != nil {
+		t.Fatal(err)
+	}
+	next := NewAccountManager(m.baseDirs, m.globalPrefs, zerolog.Nop(), vault)
+	defer next.FlushAndStop()
+	if err = next.LoadLocal(ctx); !errors.Is(err, dbguard.ErrDatabaseDowngrade) {
+		t.Fatalf("expected downgrade refusal, got %v", err)
+	}
+	if encrypted, err := encryptedHeader(filepath.Join(a.Dirs.Data, "matrix.db")); err != nil || encrypted {
+		t.Fatalf("first account migrated before preflight finished: %v", err)
 	}
 }

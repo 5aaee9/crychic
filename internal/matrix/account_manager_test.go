@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/core"
 	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix/id"
 
@@ -77,9 +78,7 @@ func loadedAccounts(t *testing.T) (*AccountManager, *testSecrets) {
 	if err := m.LoadLocal(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	for _, s := range m.Sessions() {
-		s.Service.markPresenceUnsupported()
-	}
+	quietAccountPresence(m)
 	return m, keys
 }
 
@@ -502,4 +501,280 @@ func TestAccountManagerAppliesSettingsFileToAccounts(t *testing.T) {
 	if a.Prefs.Source("privacy.private_read_receipts") == config.SourceOverride {
 		t.Fatal("stopped manager still receives overrides")
 	}
+}
+
+func TestLockedAccountIsolation(t *testing.T) {
+	for _, all := range []bool{false, true} {
+		name := "partial"
+		if all {
+			name = "all"
+		}
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			old, keys := loadedAccounts(t)
+			a := old.Session("a")
+			if err := a.Service.ScheduleDatabaseEncryption(true); err != nil {
+				t.Fatal(err)
+			}
+			if all {
+				if err := old.Session("b").Service.ScheduleDatabaseEncryption(true); err != nil {
+					t.Fatal(err)
+				}
+			}
+			old.FlushAndStop()
+			if err := MigrateDatabaseEncryption(ctx, a.Dirs, keys, true); err != nil {
+				t.Fatal(err)
+			}
+			profile, err := os.ReadFile(filepath.Join(a.Dirs.Data, "secrets.id"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			key := string(profile) + "/" + pickleKeySecret
+			saved := keys.values[key]
+			if saved == "" {
+				t.Fatal("missing fixture key")
+			}
+			delete(keys.values, key)
+			if all {
+				keys.readErr = errors.New("vault unavailable")
+			}
+			m := NewAccountManager(old.baseDirs, old.globalPrefs, zerolog.Nop(), keys)
+			defer m.FlushAndStop()
+			if err = m.LoadLocal(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if m.AccountCount() != 2 || m.Session("a") != nil || !m.Summaries()[0].Locked || !m.HasUserID("@a:example.org") {
+				t.Fatal("locked account lost", m.Summaries())
+			}
+			if all {
+				if m.ActiveSession() != nil || m.ActiveAccountID() != "" {
+					t.Fatal("active locked account")
+				}
+			} else if m.ActiveAccountID() != "b" || len(m.Sessions()) != 1 {
+				t.Fatal("no fallback")
+			}
+			if err = m.RetryUnlock(ctx, "a"); err == nil {
+				t.Fatal("accepted unavailable key")
+			}
+			m.SyncRegistryMetadata()
+			reg := savedAccounts(t, m)
+			if len(reg.Accounts) != 2 || reg.Accounts[0].UserID != "@a:example.org" || m.Summaries()[0].Unlocking {
+				t.Fatal("failed retry changed registry or stayed busy")
+			}
+			keys.readErr = nil
+			keys.values[key] = saved
+			if err = m.RetryUnlock(ctx, "a"); err != nil {
+				t.Fatal(err)
+			}
+			if m.Session("a") == nil || m.Summaries()[0].Locked {
+				t.Fatal("account still locked")
+			}
+			if all {
+				if m.ActiveAccountID() != "a" {
+					t.Fatal("first unlocked account not activated")
+				}
+				if next, err := m.LogoutAccount(ctx, "a"); err != nil || next != "" || m.AccountCount() != 1 || !m.Summaries()[0].Locked {
+					t.Fatal("lost last locked account", err)
+				}
+				if err = m.RetryUnlock(ctx, "b"); err != nil || m.ActiveAccountID() != "b" {
+					t.Fatal("retry after logout", err)
+				}
+			} else if m.ActiveAccountID() != "b" {
+				t.Fatal("retry switched workspace")
+			}
+		})
+	}
+}
+
+func quietAccountPresence(m *AccountManager) {
+	for _, s := range m.Sessions() {
+		s.Service.markPresenceUnsupported()
+	}
+}
+
+func reloadAccounts(t *testing.T, old *AccountManager, keys *testSecrets) *AccountManager {
+	t.Helper()
+	old.FlushAndStop()
+	m := NewAccountManager(old.baseDirs, old.globalPrefs, zerolog.Nop(), keys)
+	t.Cleanup(m.FlushAndStop)
+	if err := m.LoadLocal(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	quietAccountPresence(m)
+	return m
+}
+
+func checkAccountEncryption(t *testing.T, s *AccountSession, enabled bool) {
+	t.Helper()
+	want := DatabasePlain
+	if enabled {
+		want = DatabaseEncrypted
+	}
+	if mode, err := s.Service.DatabaseMode(); err != nil || mode != want {
+		t.Fatalf("%s mode = %q, %v; want %q", s.ID, mode, err, want)
+	}
+	for _, path := range []string{filepath.Join(s.Dirs.Data, "matrix.db"), filepath.Join(s.Dirs.Cache, "cache.db")} {
+		if got, err := encryptedHeader(path); err != nil || got != enabled {
+			t.Fatalf("encryptedHeader(%s) = %v, %v; want %v", path, got, err, enabled)
+		}
+	}
+}
+
+func checkOpenAccount(t *testing.T, m *AccountManager, key string) {
+	t.Helper()
+	s := m.Session(key)
+	if s == nil || !s.account().LoggedIn {
+		t.Fatalf("account %s not logged in", key)
+	}
+	user, err := s.Service.client.DB.Account.GetFirstUserID(t.Context())
+	if err != nil || user != id.UserID("@"+key+":example.org") {
+		t.Fatalf("account %s: stored user = %q, %v", key, user, err)
+	}
+}
+
+func TestAccountManagerSetDatabaseEncryptionRoundTrip(t *testing.T) {
+	t.Parallel()
+	m, keys := loadedAccounts(t)
+	for _, enabled := range []bool{true, false} {
+		check := func() {
+			t.Helper()
+			if m.DatabaseEncryptionEnabled() != enabled || m.IsMigrating() || m.ActiveAccountID() != "a" {
+				t.Fatalf("after setting encryption to %v: enabled=%v migrating=%v active=%q", enabled, m.DatabaseEncryptionEnabled(), m.IsMigrating(), m.ActiveAccountID())
+			}
+			for _, key := range []string{"a", "b"} {
+				checkOpenAccount(t, m, key)
+				checkAccountEncryption(t, m.Session(key), enabled)
+			}
+		}
+		reloads := 0
+		m.SetOnSessionsReloaded(func() { reloads++; quietAccountPresence(m) })
+		if err := m.SetDatabaseEncryption(t.Context(), enabled); err != nil {
+			t.Fatal(err)
+		}
+		if reloads != 1 {
+			t.Fatalf("reloads = %d, want 1", reloads)
+		}
+		check()
+		m = reloadAccounts(t, m, keys)
+		check()
+	}
+}
+
+func TestAccountManagerSetDatabaseEncryptionPreflightFailure(t *testing.T) {
+	t.Parallel()
+	m, keys := loadedAccounts(t)
+	a, b := m.ActiveSession(), m.Session("b")
+	keys.readErr = core.ErrSecretsUnavailable
+	if err := m.SetDatabaseEncryption(t.Context(), true); !errors.Is(err, ErrDatabaseEncryptionUnavailable) {
+		t.Fatalf("preflight: %v", err)
+	}
+	if m.ActiveSession() != a || m.Session("b") != b || m.DatabaseEncryptionEnabled() || m.IsMigrating() {
+		t.Fatal("preflight failure changed sessions or encryption state")
+	}
+	for _, s := range []*AccountSession{a, b} {
+		checkOpenAccount(t, m, s.ID)
+		checkAccountEncryption(t, s, false)
+	}
+}
+
+func accountPickleSecret(t *testing.T, s *AccountSession) string {
+	t.Helper()
+	profile, err := os.ReadFile(filepath.Join(s.Dirs.Data, "secrets.id"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(profile) + "/" + pickleKeySecret
+}
+
+func TestAccountManagerSetDatabaseEncryptionRefusesLockedAccounts(t *testing.T) {
+	t.Parallel()
+	m, keys := loadedAccounts(t)
+	if err := m.SetDatabaseEncryption(t.Context(), true); err != nil {
+		t.Fatal(err)
+	}
+	delete(keys.values, accountPickleSecret(t, m.Session("b")))
+	quietAccountPresence(m)
+	m = reloadAccounts(t, m, keys)
+	if !m.HasLockedAccounts() || m.Session("b") != nil {
+		t.Fatal("b not locked")
+	}
+	if err := m.SetDatabaseEncryption(t.Context(), false); !errors.Is(err, ErrLockedAccountsPresent) {
+		t.Fatalf("disable with locked account: %v", err)
+	}
+	checkOpenAccount(t, m, "a")
+	if !m.DatabaseEncryptionEnabled() || m.IsMigrating() {
+		t.Fatal("refused migration changed encryption state")
+	}
+}
+
+func TestAccountManagerNewAccountInheritsEncryption(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	m, keys := loadedAccounts(t)
+	if err := m.SetDatabaseEncryption(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	quietAccountPresence(m)
+	s, err := m.BeginAddAccount(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkAccountEncryption(t, s, true)
+	if err := m.CancelPendingAccount(ctx); err != nil {
+		t.Fatal(err)
+	}
+	keys.writeErr = core.ErrSecretsUnavailable
+	if s, err := m.BeginAddAccount(ctx); !errors.Is(err, ErrDatabaseEncryptionUnavailable) || s != nil || m.PendingSession() != nil {
+		t.Fatalf("add without secure storage: %v", err)
+	}
+	if files, err := filepath.Glob(filepath.Join(m.baseDirs.Data, "accounts", "*", "pickle.key")); err != nil || len(files) != 0 {
+		t.Fatalf("plaintext keys: %v, %v", files, err)
+	}
+}
+
+func TestAccountManagerRetryUnlockAllAndRemoveLockedAccount(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	m, keys := loadedAccounts(t)
+	if err := m.SetDatabaseEncryption(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	a, b := m.Session("a"), m.Session("b")
+	if err := m.RemoveLockedAccount(ctx, "a"); err == nil || m.Session("a") != a {
+		t.Fatal("accepted removal of open account")
+	}
+	ka, kb := accountPickleSecret(t, a), accountPickleSecret(t, b)
+	if keys.values[ka] == "" || keys.values[kb] == "" {
+		t.Fatal("missing fixture keys")
+	}
+	keys.readErr = core.ErrSecretsUnavailable
+	quietAccountPresence(m)
+	m = reloadAccounts(t, m, keys)
+	if len(m.Sessions()) != 0 || m.AccountCount() != 2 {
+		t.Fatal("expected two locked accounts")
+	}
+	if err := m.RemoveLockedAccount(ctx, "a"); err != nil {
+		t.Fatal(err)
+	}
+	checkAccountRemoved(t, a)
+	reg := savedAccounts(t, m)
+	if len(reg.Accounts) != 1 || reg.Accounts[0].ID != "b" || !m.HasLockedAccounts() || m.AccountCount() != 1 {
+		t.Fatal("expected only locked b after removal")
+	}
+	if _, ok := keys.values[ka]; ok || keys.values[kb] == "" {
+		t.Fatal("wrong secure keys after removal")
+	}
+	if mode, err := m.globalPrefs.DB().DatabaseMode(ctx, "a"); err != nil || mode != "plain" {
+		t.Fatalf("removed account mode: %q, %v", mode, err)
+	}
+	keys.readErr = nil
+	if err := m.RetryUnlockAll(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if m.HasLockedAccounts() || m.ActiveAccountID() != "b" || len(m.Sessions()) != 1 {
+		t.Fatal("remaining account not activated")
+	}
+	quietAccountPresence(m)
+	checkOpenAccount(t, m, "b")
+	checkAccountEncryption(t, m.Session("b"), true)
 }
