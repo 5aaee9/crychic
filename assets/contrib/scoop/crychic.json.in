@@ -3,9 +3,10 @@
   "homepage": "@repo@",
   "license": "AGPL-3.0-or-later",
   "architecture": {
-    "64bit": {"url": "@url@-windows-x86_64.exe#/crychic.exe", "hash": "@win64@"},
-    "arm64": {"url": "@url@-windows-aarch64.exe#/crychic.exe", "hash": "@winArm@"}
+    "64bit": {"url": "@url@-windows-x86_64-setup.exe#/dl.7z", "hash": "@win64@"},
+    "arm64": {"url": "@url@-windows-aarch64-setup.exe#/dl.7z", "hash": "@winArm@"}
   },
+  "pre_install": "Remove-Item \"$dir\\Uninstall.exe\" -Force",
   "bin": "crychic.exe",
   "shortcuts": [["crychic.exe", "Crychic"]]
 }

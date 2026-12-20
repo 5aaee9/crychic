@@ -6,7 +6,7 @@
 }:
 let
   inherit (distribution.x86_64-linux.unwrapped) version versionInfo;
-  windows = arch: distribution."${arch}-windows".unwrapped;
+  windows = arch: distribution."${arch}-windows".setup;
   linux = arch: distribution."${arch}-linux".tarball;
 in
 runCommand "crychic-${version}-repositories"
@@ -18,8 +18,8 @@ runCommand "crychic-${version}-repositories"
     inherit version;
     manifest = ../../assets/contrib/scoop/crychic.json.in;
     slackDesc = ../../assets/contrib/slackware/slack-desc;
-    win64 = "${windows "x86_64"}/bin/crychic.exe";
-    winArm = "${windows "aarch64"}/bin/crychic.exe";
+    win64 = "${windows "x86_64"}/crychic-setup.exe";
+    winArm = "${windows "aarch64"}/crychic-setup.exe";
     packageVersion = versionInfo.archVersion;
     canary = versionInfo.channel == "canary";
     linux64 = "${linux "x86_64"}/crychic.tar.gz";

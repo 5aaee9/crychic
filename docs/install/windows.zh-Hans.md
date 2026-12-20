@@ -2,7 +2,7 @@
 
 从 [Releases](https://github.com/crychic-dev/crychic/releases) 下载。`<ver>` 为版本号，`<arch>` 为 `x86_64` 或 `aarch64`（ARM）。
 
-运行 `crychic-<ver>-windows-<arch>-setup.exe`。独立的 `.exe` 为便携版。
+运行 `crychic-<ver>-windows-<arch>-setup.exe`。
 
 ## Scoop
 
@@ -20,4 +20,4 @@ Crychic 支持自行更新，可在“账号与设置 → 关于 → 更新渠�
 
 ## 卸载
 
-在“设置 → 应用”中卸载 Crychic。便携版删除该文件即可卸载。
+在“设置 → 应用”中卸载 Crychic。

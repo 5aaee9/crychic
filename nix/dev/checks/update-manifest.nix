@@ -5,7 +5,6 @@
   distribution,
   releaseFiles,
   yq-go,
-  zstd,
   crychic-unwrapped,
 }:
 let
@@ -33,16 +32,12 @@ runCommand "crychic-update-manifest-check"
       sign
       unwrapped.nsgo
       yq-go
-      zstd
     ];
   }
   ''
     mkdir assets
     for file in ${lib.escapeShellArgs files}; do
-      case "$file" in
-        *.zst) echo "$file" | zstd -q -o "assets/$file" ;;
-        *) echo "$file" > "assets/$file" ;;
-      esac
+      echo "$file" > "assets/$file"
     done
     echo 'Release notes' > notes.md
     NSGO_UPDATES_KEY=$(nsgo keygen -hybrid | sed -n 's/^secret: //p')

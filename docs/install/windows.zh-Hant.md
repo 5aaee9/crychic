@@ -2,7 +2,7 @@
 
 從 [Releases](https://github.com/crychic-dev/crychic/releases) 下載。`<ver>` 為版本號，`<arch>` 為 `x86_64` 或 `aarch64`（ARM）。
 
-執行 `crychic-<ver>-windows-<arch>-setup.exe`。獨立的 `.exe` 為可攜版。
+執行 `crychic-<ver>-windows-<arch>-setup.exe`。
 
 ## Scoop
 
@@ -20,4 +20,4 @@ Crychic 支援自行更新，可在「賬號與設定 → 關於 → 更新頻�
 
 ## 解除安裝
 
-在「設定 → 應用」中解除安裝 Crychic。可攜版刪除該檔案即可解除安裝。
+在「設定 → 應用」中解除安裝 Crychic。

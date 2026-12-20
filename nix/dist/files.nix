@@ -44,15 +44,6 @@ let
           updateTarget = "${os}_${arch}:setup";
           path = "${target.setup}/crychic-setup.exe";
         }
-        {
-          name = "${unwrapped.releasePrefix}.exe";
-          path = "${unwrapped}/bin/crychic.exe";
-        }
-        {
-          name = "${unwrapped.releasePrefix}.exe.zst";
-          updateTarget = "${os}_${arch}:exe";
-          path = target.exe-zst;
-        }
       ];
       darwin = [
         {

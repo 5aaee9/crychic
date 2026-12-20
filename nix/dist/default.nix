@@ -48,13 +48,7 @@ pkgs.lib.genAttrs
         tarball = callTarget ./linux/tarball.nix { };
         pacman = callTarget ./linux/pacman.nix { inherit tarball; };
       };
-      windows = {
-        setup = callTarget ./windows/installer.nix { };
-        # One thread keeps the compressed portable executable reproducible.
-        exe-zst = pkgs.runCommand "${unwrapped.releasePrefix}.exe.zst" {
-          nativeBuildInputs = [ pkgs.zstd ];
-        } "zstd -19 --single-thread -q ${unwrapped}/bin/crychic.exe -o $out";
-      };
+      windows.setup = callTarget ./windows/installer.nix { };
     }
     .${target.stdenv.hostPlatform.parsed.kernel.name}
   )

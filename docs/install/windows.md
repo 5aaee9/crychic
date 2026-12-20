@@ -2,7 +2,7 @@
 
 Download from [Releases](https://github.com/crychic-dev/crychic/releases). `<ver>` is the version, `<arch>` is `x86_64` or `aarch64` (ARM).
 
-Run `crychic-<ver>-windows-<arch>-setup.exe`. The plain `.exe` is a portable build.
+Run `crychic-<ver>-windows-<arch>-setup.exe`.
 
 ## Scoop
 
@@ -20,4 +20,4 @@ Crychic updates itself. Choose Stable, Beta or Canary under Account & Settings �
 
 ## Uninstall
 
-Uninstall Crychic from Settings → Apps. For the portable build, delete the file.
+Uninstall Crychic from Settings → Apps.
