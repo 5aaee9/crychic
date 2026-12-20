@@ -43,7 +43,8 @@ func main() {
 	logLevelFlag := flag.String("log-level", "", "log level: trace, debug, info, warn or error (or set CRYCHIC_LOG_LEVEL)")
 	diagnosticFlag := flag.Bool(ui.DiagnosticFlag, false, "start in diagnostic mode: detailed logs and performance recording")
 	flag.Parse()
-	diagnostic := *diagnosticFlag
+	mobile := isMobileTarget()
+	diagnostic := *diagnosticFlag && !mobile
 
 	// nsgo names the app's directories and its one-copy lock by its ID,
 	// which only the nsgo tool and the Nix build set. Without one every
@@ -88,9 +89,13 @@ func main() {
 		stopStartup context.CancelFunc
 	)
 
-	updates, err := update.Configure()
-	if err != nil {
-		log.Error().Err(err).Msg("Failed to configure updates")
+	var updates bool
+	if !mobile {
+		var err error
+		updates, err = update.Configure()
+		if err != nil {
+			log.Error().Err(err).Msg("Failed to configure updates")
+		}
 	}
 
 	// nsgo.Run claims the app first (nsgo.yaml's single_instance: strict), so
@@ -104,7 +109,9 @@ func main() {
 			return
 		}
 
-		stopSignals = quitOnSignal(cx, log)
+		if !mobile {
+			stopSignals = quitOnSignal(cx, log)
+		}
 
 		unfinishedLogs, err := applog.Unfinished(dirs.Logs)
 		if err != nil {
@@ -196,14 +203,16 @@ func main() {
 				zerolog.SetGlobalLevel(saved)
 			}
 		}
-		desktop.SetMainWindowFrame(cx, core.WindowFrame{
-			X:      core.Points(prefs.WindowX),
-			Y:      core.Points(prefs.WindowY),
-			Move:   prefs.WindowPlaced,
-			Width:  core.Points(prefs.WindowWidth),
-			Height: core.Points(prefs.WindowHeight),
-		})
-		desktop.SetMainWindowMaximized(cx, prefs.WindowMaximized)
+		if !mobile {
+			desktop.SetMainWindowFrame(cx, core.WindowFrame{
+				X:      core.Points(prefs.WindowX),
+				Y:      core.Points(prefs.WindowY),
+				Move:   prefs.WindowPlaced,
+				Width:  core.Points(prefs.WindowWidth),
+				Height: core.Points(prefs.WindowHeight),
+			})
+			desktop.SetMainWindowMaximized(cx, prefs.WindowMaximized)
+		}
 
 		if diagnostic {
 			log.Info().Msg("Starting in diagnostic mode")
@@ -323,7 +332,9 @@ func main() {
 			initialize()
 		})
 		nsgo.SetMainView(cx, app.Root)
-		app.InstallTray(cx)
+		if !mobile {
+			app.InstallTray(cx)
+		}
 		cx.Post(initialize)
 	})
 
@@ -371,6 +382,12 @@ func main() {
 	if initErr != nil {
 		os.Exit(1)
 	}
+}
+
+// isMobileTarget reports whether this build targets a mobile platform,
+// where desktop window, tray, update and signal handling do not apply.
+func isMobileTarget() bool {
+	return runtime.GOOS == "android" || runtime.GOOS == "ios"
 }
 
 // quitOnSignal asks nsgo to quit cleanly on termination signals so preferences,
