@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/camera"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/id"
@@ -326,6 +327,29 @@ func TestCallDevicesMenuRefreshesOnOpen(t *testing.T) {
 	app.Settle()
 	if !app.Exists("text:USB Headset") {
 		t.Fatal("audio devices menu did not refresh newly plugged microphone on open")
+	}
+}
+
+func TestCallDevicesMenuListsCameras(t *testing.T) {
+	a, app := newCallTestApp(t, nil)
+	app.SetCameraDevices(camera.Device{ID: "front", Name: "Front", Default: true}, camera.Device{ID: "usb", Name: "USB Cam"})
+	app.Post(func() {
+		a.activeCall.Set(state.ActiveCall{
+			RoomID:       "!call:example.org",
+			RoomName:     "Standup",
+			Phase:        state.CallConnected,
+			StartedAt:    time.Now(),
+			Capabilities: state.CallCapabilities{Audio: true, Video: true},
+		})
+	})
+	app.Settle()
+
+	app.Press("id:call-stage-devices")
+	app.Settle()
+	app.Press("role:menu >> text:USB Cam")
+	app.Settle()
+	if got := a.callPrefs.GetUntracked().CameraDevice; got != "usb" {
+		t.Fatalf("camera device = %q, want usb", got)
 	}
 }
 

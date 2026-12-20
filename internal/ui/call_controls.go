@@ -10,6 +10,7 @@ import (
 
 	"github.com/nsgo-dev/nsgo/audio"
 	"github.com/nsgo-dev/nsgo/base"
+	"github.com/nsgo-dev/nsgo/camera"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/microphone"
@@ -526,6 +527,14 @@ func (a *App) callDockControls(cx *core.Scope) core.Node {
 func (a *App) callDevicesDropdown(cx *core.Scope, align core.Align, testID string, label func() string, trigger core.Node, includeInput, includeOutput bool) base.Menu {
 	open := core.NewSignal(cx, false)
 	inputs := core.NewSignalFunc(cx, microphone.Devices(), slices.Equal[[]microphone.Device])
+	cameras := core.NewSignalFunc(cx, []camera.Device(nil), slices.Equal[[]camera.Device])
+	refreshCameras := func() {
+		camera.Devices(cx, func(devices []camera.Device, err error) {
+			if err == nil {
+				cameras.Set(devices)
+			}
+		})
+	}
 
 	var children []core.Node
 	if includeInput {
@@ -566,6 +575,27 @@ func (a *App) callDevicesDropdown(cx *core.Scope, align core.Align, testID strin
 				}),
 		)
 	}
+	children = append(children, core.Show{
+		When: func() bool { return a.activeCall.Get().Capabilities.Video },
+		Then: func(cx *core.Scope) core.Node {
+			return core.Group{
+				a.adwContextMenuSeparator(),
+				a.adwContextMenuHeading(func() string { return locales.SettingsCamera(cx) }),
+				a.adwContextMenuRadioItemFunc(nil, func() string { return locales.CallSystemDefault(cx) },
+					func() bool { return a.callPrefs.Get().CameraDevice == "" },
+					func() { a.setCallPrefs(func(p *config.CallPrefs) { p.CameraDevice = "" }) }),
+				core.Each(cameras.Get, func(d camera.Device) string { return string(d.ID) },
+					func(cx *core.Scope, item func() camera.Device, _ func() int) core.Node {
+						return a.adwContextMenuRadioItemFunc(nil, func() string { return item().Name },
+							func() bool { return a.callPrefs.Get().CameraDevice == string(item().ID) },
+							func() {
+								devID := string(item().ID)
+								a.setCallPrefs(func(p *config.CallPrefs) { p.CameraDevice = devID })
+							})
+					}),
+			}
+		},
+	})
 	children = append(children,
 		a.adwContextMenuSeparator(),
 		a.adwContextMenuItemFunc(lucide.Settings, func() string { return locales.CallSettings(cx) }, func() { a.openSettingsTab("voice") }),
@@ -576,6 +606,9 @@ func (a *App) callDevicesDropdown(cx *core.Scope, align core.Align, testID strin
 	menu.OnOpenChange = func(v bool, _ base.Reason) {
 		if v && includeInput {
 			inputs.Set(microphone.Devices())
+		}
+		if v {
+			refreshCameras()
 		}
 		open.Set(v)
 	}
