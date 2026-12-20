@@ -103,9 +103,17 @@ func (a *App) finishOpenRoom(reason string) {
 
 // requestComposerFocus focuses the main composer input once the selected room
 // is shown, so picking a room from the sidebar lets the user type right away.
+// Mobile soft keyboards open on text focus, so opening a room there keeps the
+// composer unfocused until the user taps it.
 func (a *App) requestComposerFocus() {
 	if a.composerFocus == nil || a.selectedRoom.GetUntracked() == "" || a.isSelectedRoomReadOnly() {
 		return
+	}
+	if cx := a.chatRootScope(); cx != nil {
+		switch cx.Env().OS() {
+		case core.OSAndroid, core.OSIOS:
+			return
+		}
 	}
 	a.composerFocus.Update(func(n uint64) uint64 { return n + 1 })
 }

@@ -77,6 +77,31 @@ func requireComposerFocused(t *testing.T, app *nsgotest.App, room string) {
 	}
 }
 
+func TestOpenRoomOnMobileDoesNotAutoFocusComposer(t *testing.T) {
+	for _, os := range []core.OS{core.OSAndroid, core.OSIOS} {
+		t.Run(string(os), func(t *testing.T) {
+			a, _, app, loads := newRoomOpenTestAppWith(t, nsgotest.Environment(core.Environment{OS: os}))
+			pressSidebarRoom(app, "Ready")
+			if got := a.selectedRoom.Get(); got != openTestReady {
+				t.Fatalf("selectedRoom = %q, want %q", got, openTestReady)
+			}
+			app.Advance(0)
+			if input := app.Find("text:Message Ready"); input.Focused {
+				t.Fatalf("composer input for %q is focused on %s; opening a room must not open the keyboard", "Ready", os)
+			}
+			pressSidebarRoom(app, "Cold")
+			if got := <-loads; got != openTestCold {
+				t.Fatalf("loaded %q, want %q", got, openTestCold)
+			}
+			app.Advance(roomOpenHoldMax)
+			app.Advance(0)
+			if input := app.Find("text:Message Cold"); input.Focused {
+				t.Fatalf("composer input for %q is focused on %s; opening a loading room must not open the keyboard", "Cold", os)
+			}
+		})
+	}
+}
+
 func TestComposerBottomPaddingIsZeroOnMobile(t *testing.T) {
 	_, _, desktopApp, _ := newRoomOpenTestApp(t)
 	desktopApp.Advance(0)
