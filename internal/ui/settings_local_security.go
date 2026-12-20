@@ -183,14 +183,11 @@ func (s *settingsState) credentialStoragePage(cx *core.Scope) core.Node {
 							},
 						}
 					}
-					children := make([]core.Node, 0, 3)
+					children := make([]core.Node, 0, 2)
 					if a.accounts != nil {
 						children = append(children, a.credentialPassphraseGroup(cx, d))
 					}
-					children = append(children,
-						a.credentialBackendGroup(cx, d.Backend),
-						a.credentialAccountsGroup(cx, d.Accounts),
-					)
+					children = append(children, a.credentialBackendGroup(cx, d.Backend))
 					return core.View{
 						Style:    core.Style{Gap: uiPt(18)},
 						Children: children,
@@ -287,35 +284,6 @@ func (a *App) credentialBackendGroup(cx *core.Scope, b secretstore.BackendInfo) 
 		statusFn,
 		nil, nil))
 	return a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsSecurityGroupBackend(cx) }, nil, rows...)
-}
-
-func (a *App) credentialAccountsGroup(cx *core.Scope, accounts []matrix.AccountLocalSecurity) core.Node {
-	if len(accounts) == 0 {
-		return core.Group{}
-	}
-	rows := make([]core.Node, 0, len(accounts))
-	for _, acc := range accounts {
-		title := localSecurityAccountTitle(acc)
-		if title == "" {
-			title = locales.SettingsSecurityLocalCredentials(cx)
-		}
-		subtitle := func() string {
-			switch {
-			case acc.Locked:
-				return locales.SettingsSecurityAccountLocked(cx)
-			case acc.CredentialProtection == matrix.LocalCredentialProtectionPassphrase:
-				return locales.SettingsSecurityAccountPassphrase(cx)
-			case acc.CredentialProtection == matrix.LocalCredentialProtectionSystemStorage:
-				return locales.SettingsSecurityAccountProtected(cx)
-			case acc.HasLegacyKeyFile:
-				return locales.SettingsSecurityAccountLegacyFile(cx)
-			default:
-				return locales.SettingsSecurityLocalCredentialsDisabled(cx)
-			}
-		}
-		rows = append(rows, a.adwActionRowFunc(cx, func() string { return title }, subtitle, nil, nil))
-	}
-	return a.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsSecurityGroupAccounts(cx) }, nil, rows...)
 }
 
 func (s *settingsState) dataEncryptionPage(cx *core.Scope) core.Node {

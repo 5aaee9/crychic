@@ -2322,11 +2322,6 @@ settingsSecurityBackendService: 服务标识
 settingsSecurityBackendStatus: 状态
 settingsSecurityBackendAvailable: 可用
 settingsSecurityBackendUnavailable: 不可用
-settingsSecurityGroupAccounts: 账号保护状态
-settingsSecurityAccountProtected: 由系统安全存储保护
-settingsSecurityAccountPassphrase: 由自定义密码保护
-settingsSecurityAccountLegacyFile: 使用磁盘密钥文件（pickle.key）
-settingsSecurityAccountLocked: 已锁定
 settingsSecurityGroupCipher: 加密参数
 settingsSecurityCipherEngine: 加密引擎
 settingsSecurityCipherAlgorithm: 加密算法

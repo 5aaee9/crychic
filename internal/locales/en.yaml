@@ -2529,11 +2529,6 @@ settingsSecurityBackendService: Service Name
 settingsSecurityBackendStatus: Status
 settingsSecurityBackendAvailable: Available
 settingsSecurityBackendUnavailable: Unavailable
-settingsSecurityGroupAccounts: Accounts
-settingsSecurityAccountProtected: Protected by secure storage
-settingsSecurityAccountPassphrase: Protected by passphrase
-settingsSecurityAccountLegacyFile: Using disk key file (pickle.key)
-settingsSecurityAccountLocked: Locked
 settingsSecurityGroupCipher: Encryption Parameters
 settingsSecurityCipherEngine: Engine
 settingsSecurityCipherAlgorithm: Cipher

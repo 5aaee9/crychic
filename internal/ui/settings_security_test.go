@@ -284,11 +284,11 @@ func TestPrivacySecurityCredentialStorageDetails(t *testing.T) {
 
 	app.Press("text:\"Sign-In Credentials\"")
 	app.WaitFor("text:Secure Storage Backend", 5*time.Second)
-	requireTexts(t, app, "GNOME Keyring", "Login", "crychic.moe", "Available", "Protected by secure storage")
+	requireTexts(t, app, "GNOME Keyring", "Login", "crychic.moe", "Available")
 
 	app.SetEnvironment(core.Environment{Locale: "zh-Hans"})
 	app.Settle()
-	requireTexts(t, app, "安全存储后端", "GNOME Keyring", "Login", "crychic.moe", "可用", "由系统安全存储保护")
+	requireTexts(t, app, "安全存储后端", "GNOME Keyring", "Login", "crychic.moe", "可用")
 
 	app.Press("label:返回")
 	app.Settle()
@@ -344,7 +344,7 @@ func TestPrivacyPassphraseVaultFlow(t *testing.T) {
 		t.Fatal("expected passphrase enabled and unlocked")
 	}
 	app.WaitFor("text:Change Passphrase", 5*time.Second)
-	requireTexts(t, app, "Change Passphrase", "Switch to System Storage", "Protected by passphrase")
+	requireTexts(t, app, "Change Passphrase", "Switch to System Storage")
 
 	// Back on Privacy tab, Data Encryption must work in passphrase mode.
 	app.Press("label:Back")
