@@ -98,6 +98,12 @@
         export HOME="$TMPDIR"
         export GOCACHE="''${GOCACHE:-$TMPDIR/go-cache}"
         ${lib.getExe finalAttrs.passthru.nsgo} i18n
+        # Go vendoring omits the SQLCipher license under engine/. Include it
+        # in both the distributed notices and the embedded About page.
+        sqliteNotice=../../vendor/github.com/liustack/sqlite/NOTICE.md
+        chmod u+w "$sqliteNotice"
+        printf "\nSQLCipher\n\n" >> "$sqliteNotice"
+        cat ${./SQLCIPHER-LICENSE} >> "$sqliteNotice"
         # Notices follow the GOOS and GOARCH being built.
         ${lib.getExe finalAttrs.passthru.nsgo} licenses -o "$TMPDIR/THIRD_PARTY_NOTICES.txt" -overlay "$TMPDIR/notices"
       )
