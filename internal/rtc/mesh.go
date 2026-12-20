@@ -161,6 +161,11 @@ func newMesh(parent context.Context, log *zerolog.Logger, sig meshSignaler, self
 	if err := me.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: vp8Capability, PayloadType: 96}, webrtc.RTPCodecTypeVideo); err != nil {
 		return nil, err
 	}
+	if h264Available() {
+		if err := me.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: h264Capability, PayloadType: 102}, webrtc.RTPCodecTypeVideo); err != nil {
+			return nil, err
+		}
+	}
 	reg := &interceptor.Registry{}
 	getters := new(rtpGetters)
 	factory, err := getters.statsFactory()
@@ -877,6 +882,9 @@ func (m *mesh) maybeSwitch(c *meshConn) {
 	m.flushCandidates(c)
 	switch c.role {
 	case meshPublisher:
+		for i := range c.video {
+			m.switchVideo(c, i)
+		}
 		m.sendControl(c, rtcwire.ControlMessage{Type: rtcwire.ControlTrackMetadata, TrackMetadata: m.trackMetadata(c)})
 	case meshSubscriber:
 		m.sendConsumption(c)

@@ -9,9 +9,9 @@ import (
 	"github.com/livekit/protocol/livekit"
 	lksdk "github.com/livekit/server-sdk-go/v2"
 	"github.com/livekit/server-sdk-go/v2/e2ee"
-	"github.com/livekit/server-sdk-go/v2/pkg/samplebuilder"
 	"github.com/pion/rtp/codecs"
 	"github.com/pion/webrtc/v4"
+	"github.com/pion/webrtc/v4/pkg/media/samplebuilder"
 	"github.com/thesyncim/govpx"
 	"image"
 	"slices"
@@ -153,7 +153,11 @@ func (k *call) sfuVideo(conn *sfuConn, track *webrtc.TrackRemote, pub *lksdk.Rem
 	ring := k.retainStream(id, k.encrypted)
 	var decrypt frameDecryptor
 	if k.encrypted {
-		decrypt = e2ee.NewGCMFrameDecryptor(ring, openVP8, conn.room.SifTrailer())
+		open := openVP8
+		if strings.EqualFold(track.Codec().MimeType, webrtc.MimeTypeH264) {
+			open = e2ee.DecryptGCMH264SampleCustomCipher
+		}
+		decrypt = e2ee.NewGCMFrameDecryptor(ring, open, conn.room.SifTrailer())
 	}
 	go func() {
 		defer k.releaseStream(id)
@@ -172,24 +176,59 @@ func (k *call) videoMember(v *videoFeed) string {
 	}
 	return m.MemberID
 }
+
+// Register on the mesh event loop so mute updates cannot race the first sample.
+func (k *call) meshVideoTrack(v *videoFeed, pli func()) {
+	k.addVideo(v)
+	go k.receiveVideo(v, nil, pli)
+}
 func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
-	if !strings.EqualFold(v.track.Codec().MimeType, webrtc.MimeTypeVP8) {
-		k.log().Warn().Str("codec", v.track.Codec().MimeType).Msg("Unsupported video track")
-		return
+	var dec *govpx.VP8Decoder
+	var hw *hardwareDecoder
+	var sb *samplebuilder.SampleBuilder
+	var mime string
+	closeDecoder := func() {
+		if dec != nil {
+			dec.Close()
+			dec = nil
+		}
+		if hw != nil {
+			hw.Close()
+			hw = nil
+		}
 	}
-	dec, err := govpx.NewVP8Decoder(govpx.DecoderOptions{MaxWidth: 3840, MaxHeight: 2160})
-	if err != nil {
-		return
-	}
-	defer dec.Close()
+	defer closeDecoder()
 	defer k.removeVideo(func(old *videoFeed) bool { return old == v })
-	sb := samplebuilder.New(128, &codecs.VP8Packet{}, 90000)
 	var last time.Time
 	needKey := true
 	for k.ctx.Err() == nil {
 		pkt, _, err := v.track.ReadRTP()
 		if err != nil {
 			return
+		}
+		if current := v.track.Codec().MimeType; current != mime {
+			closeDecoder()
+			mime = current
+			needKey = true
+			switch {
+			case strings.EqualFold(mime, webrtc.MimeTypeH264):
+				sb = samplebuilder.New(2048, &codecs.H264Packet{}, 90000, samplebuilder.WithMaxTimeDelay(200*time.Millisecond))
+				decoder, e := newH264Decoder(k.ctx)
+				if e != nil {
+					k.log().Warn().Err(e).Msg("H.264 decoder unavailable")
+					return
+				}
+				hw = decoder
+			case strings.EqualFold(mime, webrtc.MimeTypeVP8):
+				sb = samplebuilder.New(2048, &codecs.VP8Packet{}, 90000, samplebuilder.WithMaxTimeDelay(200*time.Millisecond))
+				dec, err = govpx.NewVP8Decoder(govpx.DecoderOptions{MaxWidth: 8192, MaxHeight: 8192})
+				if err != nil {
+					k.log().Warn().Err(err).Msg("VP8 decoder unavailable")
+					return
+				}
+			default:
+				return
+			}
 		}
 		sb.Push(pkt)
 		for sample := sb.Pop(); sample != nil; sample = sb.Pop() {
@@ -214,7 +253,20 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 					continue
 				}
 			}
-			if len(data) == 0 || needKey && data[0]&1 != 0 {
+			if len(data) == 0 {
+				continue
+			}
+			if hw != nil {
+				img, err := hw.decode(data)
+				if err != nil {
+					needKey = true
+				} else if img != nil {
+					needKey = false
+					k.showFrame(v, img)
+				}
+				continue
+			}
+			if needKey && data[0]&1 != 0 {
 				continue
 			}
 			if err := dec.Decode(data); err != nil {

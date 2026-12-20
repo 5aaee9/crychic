@@ -370,7 +370,8 @@ func (k *call) start(cx *core.Scope, prefs AudioPrefs) error {
 			relayOnly:   sess.FullMeshRelayOnly,
 			initialTurn: sess.InitialTurn,
 			onActive:    k.meshActiveChanged,
-			onVideo:     func(v *videoFeed, pli func()) { go k.receiveVideo(v, nil, pli) }, muteVideo: k.muteVideo,
+			onVideo:     k.meshVideoTrack,
+			muteVideo:   k.muteVideo,
 		})
 		if err != nil {
 			return err

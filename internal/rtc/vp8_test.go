@@ -8,6 +8,15 @@ import (
 	"testing"
 )
 
+func TestVideoSize(t *testing.T) {
+	for _, tc := range []struct{ w, h, limit, wantW, wantH int }{{1920, 1080, 640, 640, 360}, {1080, 1920, 960, 540, 960}, {640, 480, 1280, 640, 480}} {
+		w, h := (bgraFrame{w: tc.w, h: tc.h}).size(tc.limit)
+		if w != tc.wantW || h != tc.wantH {
+			t.Errorf("%+v: got %dx%d", tc, w, h)
+		}
+	}
+}
+
 func TestVideoColors(t *testing.T) {
 	const stride = 65*4 + 8
 	f := bgraFrame{make([]byte, stride*49), 65, 49, stride}
@@ -16,7 +25,7 @@ func TestVideoColors(t *testing.T) {
 			f.pixels[y*stride+x*4+2] = 255
 		}
 	}
-	w, h := f.size()
+	w, h := f.size(1280)
 	src := newI420(w, h)
 	if err := f.convert(src); err != nil {
 		t.Fatal(err)

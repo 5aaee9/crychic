@@ -15,6 +15,7 @@
   fontconfig,
   freetype,
   libepoxy,
+  libva,
   libGL,
   libxkbcommon,
   wayland,
@@ -92,6 +93,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     unwrapped = crychic-unwrapped;
     # Loaded with dlopen at runtime because the build has CGO disabled.
     runtimeLibs = lib.optionals stdenvNoCC.hostPlatform.isLinux [
+      libva
       gtk4
       libadwaita
       graphene

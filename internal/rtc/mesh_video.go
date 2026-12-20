@@ -14,8 +14,8 @@ import (
 // Negotiate two independent, initially muted slots in the publisher's offer.
 // Starting a share during ICE then needs no second offer or signalling race.
 type meshVideo struct {
-	track   *webrtc.TrackLocalStaticSample
-	capture atomic.Pointer[videoCapture]
+	track, h264 *webrtc.TrackLocalStaticSample
+	capture     atomic.Pointer[videoCapture]
 }
 
 func (m *mesh) initVideo() error {
@@ -25,6 +25,10 @@ func (m *mesh) initVideo() error {
 			return err
 		}
 		m.video[i].track = t
+		m.video[i].h264, err = webrtc.NewTrackLocalStaticSample(h264Capability, name, "crychic-"+name)
+		if err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -58,10 +62,47 @@ func (m *mesh) setVideo(kind state.CallStreamKind, capture *videoCapture) {
 	m.do(func() {
 		for _, c := range m.pubs {
 			if c.switched {
+				m.switchVideo(c, int(kind))
 				m.sendControl(c, rtcwire.ControlMessage{Type: rtcwire.ControlTrackMetadata, TrackMetadata: m.trackMetadata(c)})
 			}
 		}
 	})
+}
+func (m *mesh) switchVideo(c *meshConn, i int) {
+	tr := c.video[i]
+	if tr == nil || tr.Sender().Track() == nil {
+		return
+	}
+	m.bindVideo(tr.Sender(), i)
+}
+func (m *mesh) bindVideo(sender *webrtc.RTPSender, i int) {
+	slot := &m.video[i]
+	v := slot.capture.Load()
+	if v == nil {
+		return
+	}
+	target := slot.track
+	if v.hardware.Load() {
+		target = slot.h264
+		ok := false
+		for _, codec := range sender.GetParameters().Codecs {
+			if codec.MimeType == webrtc.MimeTypeH264 {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			v.software.Store(true)
+			target = slot.track
+		}
+	}
+	if sender.Track() != target {
+		if err := sender.ReplaceTrack(target); err != nil {
+			v.software.Store(true)
+			m.log.Warn().Err(err).Msg("Cannot bind mesh video codec")
+		}
+	}
+	v.force.Store(true)
 }
 func (m *mesh) consumeVideo(c *meshConn, meta rtcwire.ConsumptionMetadata) {
 	for i, tr := range c.video {
@@ -79,8 +120,8 @@ func (m *mesh) consumeVideo(c *meshConn, meta rtcwire.ConsumptionMetadata) {
 		}
 		if err := sender.ReplaceTrack(t); err != nil {
 			m.log.Warn().Err(err).Msg("Cannot switch mesh video track")
-		} else if v := m.video[i].capture.Load(); used && v != nil {
-			v.force.Store(true)
+		} else if used {
+			m.bindVideo(sender, i)
 		}
 	}
 }
@@ -105,6 +146,6 @@ func (m *mesh) remoteVideo(c *meshConn, mid string, t *webrtc.TrackRemote) {
 		return
 	}
 	c.remoteVideo[mid] = t
-	feed := &videoFeed{identity: meshIdentity(c.peer.MemberID), track: t, CallStream: state.CallStream{Kind: kind, Muted: info.Muted, Encrypted: true}}
+	feed := &videoFeed{identity: meshIdentity(c.peer.MemberID), track: t, CallStream: state.CallStream{MemberID: c.peer.MemberID, Kind: kind, Muted: info.Muted, Encrypted: true}}
 	m.onVideo(feed, func() { _ = c.pc.WriteRTCP([]rtcp.Packet{&rtcp.PictureLossIndication{MediaSSRC: uint32(t.SSRC())}}) })
 }

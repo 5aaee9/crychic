@@ -19,20 +19,26 @@ type bgraFrame struct {
 	w, h, stride int
 }
 
-func (f bgraFrame) size() (int, int) {
+func (f bgraFrame) size(maxEdge int) (int, int) {
 	w, h := f.w, f.h
-	if m := max(w, h); m > 1280 {
-		w = w * 1280 / m
-		h = h * 1280 / m
+	if m := max(w, h); maxEdge > 0 && m > maxEdge {
+		w = w * maxEdge / m
+		h = h * maxEdge / m
 	}
 	return w &^ 1, h &^ 1
 }
 func newI420(w, h int) govpx.Image {
 	return govpx.Image{Width: w, Height: h, Y: make([]byte, w*h), U: make([]byte, w*h/4), V: make([]byte, w*h/4), YStride: w, UStride: w / 2, VStride: w / 2}
 }
-func (f bgraFrame) convert(dst govpx.Image) error {
+func (f bgraFrame) validate() error {
 	if f.w < 2 || f.h < 2 || f.w > 32768 || f.h > 32768 || f.stride < 4*f.w || f.stride > len(f.pixels)/f.h {
 		return errors.New("invalid BGRA capture")
+	}
+	return nil
+}
+func (f bgraFrame) convert(dst govpx.Image) error {
+	if err := f.validate(); err != nil {
+		return err
 	}
 	for y := 0; y < dst.Height; y++ {
 		row := y * f.h / dst.Height * f.stride
@@ -67,5 +73,5 @@ func rgbaFrame(f govpx.Image) *image.RGBA {
 	return out
 }
 func newVideoEncoder(w, h, fps int) (*govpx.VP8Encoder, error) {
-	return govpx.NewVP8Encoder(govpx.EncoderOptions{Width: w, Height: h, FPS: fps, RateControlMode: govpx.RateControlCBR, TargetBitrateKbps: 1700, Deadline: govpx.DeadlineRealtime, CpuUsed: -8})
+	return govpx.NewVP8Encoder(govpx.EncoderOptions{Width: w, Height: h, FPS: fps, RateControlMode: govpx.RateControlCBR, TargetBitrateKbps: videoKbps(w, h, fps), Deadline: govpx.DeadlineRealtime, CpuUsed: -8})
 }

@@ -27,18 +27,34 @@ func captureTestCall(t *testing.T) (*nsgotest.App, *call) {
 	t.Cleanup(cancel)
 	return app, k
 }
+func TestScreenCaptureOptions(t *testing.T) {
+	app, k := captureTestCall(t)
+	opts := VideoOptions{Height: 360, FPS: 30}
+	failed := func() { t.Error("screen capture failed") }
+	k.ctl.ToggleVideo(state.CallStreamScreen, opts, failed)
+	app.Settle()
+	if picked, ok := app.ScreenCapturePickOptions(); !ok || picked.FPS != 30 {
+		t.Fatalf("picker options: %+v", picked)
+	}
+	k.ctl.ToggleVideo(state.CallStreamScreen, opts, failed)
+	waitFor(t, "screen release", func() bool { app.Settle(); return !k.ctl.State().ScreenPending })
+}
+
 func TestCaptureCancellation(t *testing.T) {
 	app, k := captureTestCall(t)
 	failed := func() { t.Error("unexpected capture error") }
 	app.SetScreenCapturePickError(screencapture.ErrCancelled)
-	k.ctl.ToggleVideo(state.CallStreamScreen, failed)
+	k.ctl.ToggleVideo(state.CallStreamScreen, VideoOptions{Height: 720, FPS: 15}, failed)
 	waitFor(t, "cancelled picker", func() bool { app.Settle(); return !k.ctl.State().ScreenPending })
-	k.ctl.ToggleVideo(state.CallStreamCamera, failed)
+	k.ctl.ToggleVideo(state.CallStreamCamera, VideoOptions{Device: "front", Height: 360, FPS: 30}, failed)
 	app.Settle()
+	if opts, ok := app.CameraOptions(); !ok || opts.Device != "front" || opts.Width != 640 || opts.Height != 360 || opts.FPS != 30 {
+		t.Fatalf("camera options: %+v", opts)
+	}
 	if !app.CameraStreaming() {
 		t.Fatal("camera not started")
 	}
 	k.ctl.update(func(st *state.ActiveCall) { st.Phase = state.CallReconnecting })
-	k.ctl.ToggleVideo(state.CallStreamCamera, failed)
+	k.ctl.ToggleVideo(state.CallStreamCamera, VideoOptions{Device: "front", Height: 360, FPS: 30}, failed)
 	waitFor(t, "camera release", func() bool { app.Settle(); return !app.CameraStreaming() && !k.ctl.State().CameraPending })
 }

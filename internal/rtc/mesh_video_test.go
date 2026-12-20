@@ -24,7 +24,7 @@ func TestMeshVideoAndScreen(t *testing.T) {
 	}
 	sender, receiver := local("a", a.m), local("b", b.m)
 	inspect(t, b.m, func() {
-		b.m.onVideo = func(v *videoFeed, pli func()) { go receiver.receiveVideo(v, nil, pli) }
+		b.m.onVideo = receiver.meshVideoTrack
 		b.m.muteVideo = receiver.muteVideo
 	})
 	b.m.sync()
@@ -34,13 +34,13 @@ func TestMeshVideoAndScreen(t *testing.T) {
 		inspect(t, a.m, func() { c := a.m.pubs["b"]; up = c != nil && c.switched })
 		return up
 	})
-	start := func(kind state.CallStreamKind, channel int) func() {
+	start := func(kind state.CallStreamKind, channel int, options VideoOptions) func() {
 		ctx, cancel := context.WithCancel(t.Context())
-		v := &videoCapture{kind: kind, ctx: ctx, cancel: cancel, frames: make(chan bgraFrame, 1)}
+		v := &videoCapture{options: options, kind: kind, ctx: ctx, cancel: cancel, frames: make(chan bgraFrame, 1)}
 		sender.video.Lock()
 		sender.video.local[kind] = v
 		sender.video.Unlock()
-		const w, h = 320, 180
+		const w, h = 960, 540
 		f := bgraFrame{make([]byte, w*h*4), w, h, w * 4}
 		for i := channel; i < len(f.pixels); i += 4 {
 			f.pixels[i] = 255
@@ -60,16 +60,25 @@ func TestMeshVideoAndScreen(t *testing.T) {
 			}
 		}
 	}
-	camera := start(state.CallStreamCamera, 2)
-	screen := start(state.CallStreamScreen, 0)
+	camera := start(state.CallStreamCamera, 2, VideoOptions{Height: 540, FPS: 15})
+	screen := start(state.CallStreamScreen, 0, VideoOptions{Height: 360, FPS: 30})
 	waitFor(t, "both decoded tracks", func() bool { return len(receiver.ctl.State().Streams) == 2 })
+	checkHardwareTracks(t, receiver)
 	for _, s := range receiver.ctl.State().Streams {
 		read, release := receiver.ctl.WatchVideo(s.ID, make(chan struct{}, 1))
 		if read == nil {
 			t.Fatal("missing video")
 		}
-		color := read().RGBAAt(100, 100)
+		frame := read()
 		release()
+		wantHeight := 540
+		if s.Kind == state.CallStreamScreen {
+			wantHeight = 360
+		}
+		if frame.Bounds().Dy() != wantHeight {
+			t.Fatalf("stream %v: got %v, want %dp", s.Kind, frame.Bounds(), wantHeight)
+		}
+		color := frame.RGBAAt(100, 100)
 		if s.Kind == state.CallStreamCamera && color.R < 230 || s.Kind == state.CallStreamScreen && color.B < 230 {
 			t.Fatalf("wrong source %v: %v", s, color)
 		}
