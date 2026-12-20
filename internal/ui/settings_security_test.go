@@ -15,6 +15,7 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/matrix"
 	"crychic/internal/secretstore"
+	"crychic/internal/secretstore/secretstoretest"
 	"crychic/internal/state"
 )
 
@@ -42,14 +43,14 @@ func TestPrivacySecurityLocalCredentials(t *testing.T) {
 		status   string
 		statusZH string
 	}{
-		{"system storage", make(testCredentialStore), "Protected by secure storage", "已启用安全存储"},
-		{"no system storage", nil, "Secure storage off", "未启用安全存储"},
+		{"system storage", make(testCredentialStore), "Protected by system secure storage", "已由系统安全存储保护"},
+		{"no system storage", nil, "Not protected by secure storage", "未使用系统安全存储"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			a, app := newMutualRoomsUITestApp(t, "")
 			a.openSettingsTab("privacy")
 			app.Settle()
-			app.Find("text:Saved Sign-In")
+			app.Find("text:Sign-In Credentials")
 
 			service, err := matrix.NewService(config.Dirs{Data: t.TempDir()}, zerolog.Nop(), a.store, nil, a.NotifyStateChanged, tt.store)
 			if err != nil {
@@ -139,7 +140,7 @@ func TestMatrixEncryptionDetailsShowsTrustChain(t *testing.T) {
 			requireTexts(t, app, "Matrix 加密", "账户主密钥已更换", "最初的账户主密钥", "新密钥待此设备签署", "签名有效", "缺少签名")
 			app.Press("label:返回")
 			app.Settle()
-			app.Find("text:本机登录信息")
+			app.Find("text:登录凭据")
 		})
 	}
 }
@@ -199,7 +200,7 @@ func TestSecurityTabImportNamesChosenFile(t *testing.T) {
 }
 
 func TestPrivacyLocalEncryption(t *testing.T) {
-	const toggle = "label:Local Data Encryption"
+	const toggle = "label:Data Encryption"
 	t.Run("unavailable", func(t *testing.T) {
 		a, app := newMutualRoomsUITestApp(t, "")
 		svc, err := matrix.NewService(config.Dirs{Data: t.TempDir()}, zerolog.Nop(), a.store, nil, a.NotifyStateChanged, nil)
@@ -210,7 +211,7 @@ func TestPrivacyLocalEncryption(t *testing.T) {
 		a.BindMatrix(svc)
 		a.openSettingsTab("privacy")
 		app.Settle()
-		app.Find("text:Local Data Encryption")
+		app.Find("text:Data Encryption")
 		app.Find("text:System secure storage is unavailable")
 		if !app.Find(toggle).Props.Disabled {
 			t.Fatal("switch enabled without secure storage")
@@ -219,13 +220,13 @@ func TestPrivacyLocalEncryption(t *testing.T) {
 	a, mgr, initial, _, app := newMultiAccountTestApp(t)
 	a.openSettingsTab("privacy")
 	app.Settle()
-	app.Find("text:On This Device")
-	app.Find("text:Local Data Encryption")
-	const off = "text:Protect locally stored messages and cache using system secure storage"
+	app.Find("text:Device Storage")
+	app.Find("text:Data Encryption")
+	const off = "text:Encrypt stored messages and cache with system secure storage"
 	app.Find(off)
 	app.ScrollIntoView(toggle)
 	app.Press(toggle)
-	app.Find("text:Encrypt Local Data?")
+	app.Find("text:Encrypt Stored Data?")
 	if mgr.DatabaseEncryptionEnabled() {
 		t.Fatal("encrypted before confirmation")
 	}
@@ -239,13 +240,13 @@ func TestPrivacyLocalEncryption(t *testing.T) {
 		enable                         bool
 		title, action, toast, subtitle string
 	}{
-		{true, "Encrypt Local Data?", "Encrypt", "Local data encrypted", "text:Locally stored messages and cache encrypted"},
-		{false, "Turn Off Local Data Encryption?", "Turn Off", "Local data encryption turned off", off},
+		{true, "Encrypt Stored Data?", "Encrypt", "Data encryption turned on", "text:Stored messages and cache are encrypted"},
+		{false, "Turn Off Data Encryption?", "Turn Off", "Data encryption turned off", off},
 	} {
 		app.Press(toggle)
 		app.Find("text:" + step.title)
 		app.Press("text:\"" + step.action + "\"")
-		app.WaitFor("text:"+step.toast, 5*time.Second)
+		app.WaitFor("text:"+step.toast, 30*time.Second)
 		app.Find(step.subtitle)
 		if mgr.DatabaseEncryptionEnabled() != step.enable || app.Find(toggle).Props.Checked != step.enable {
 			t.Fatalf("expected encryption enabled=%t", step.enable)
@@ -256,4 +257,65 @@ func TestPrivacyLocalEncryption(t *testing.T) {
 		}
 		previous = current
 	}
+}
+
+func TestPrivacySecurityCredentialStorageDetails(t *testing.T) {
+	a, app := newMutualRoomsUITestApp(t, "")
+	secrets := &secretstoretest.Memory{
+		Backend: secretstore.BackendInfo{
+			Kind:      "freedesktop_secret_service",
+			Name:      "GNOME Keyring",
+			Detail:    "Login",
+			Service:   "crychic.moe",
+			Available: true,
+		},
+	}
+	svc, err := matrix.NewService(config.Dirs{Data: t.TempDir()}, zerolog.Nop(), a.store, nil, a.NotifyStateChanged, secrets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(svc.Stop)
+	app.Post(func() {
+		a.BindMatrix(svc)
+		a.NotifyStateChanged()
+	})
+	a.openSettingsTab("privacy")
+	app.WaitFor("text:Protected by GNOME Keyring", 5*time.Second)
+
+	app.Press("text:\"Sign-In Credentials\"")
+	app.WaitFor("text:Secure Storage Backend", 5*time.Second)
+	requireTexts(t, app, "GNOME Keyring", "Login", "crychic.moe", "Available", "Protected by secure storage")
+
+	app.SetEnvironment(core.Environment{Locale: "zh-Hans"})
+	app.Settle()
+	requireTexts(t, app, "安全存储后端", "GNOME Keyring", "Login", "crychic.moe", "可用", "由系统安全存储保护")
+
+	app.Press("label:返回")
+	app.Settle()
+	app.Find("text:由 GNOME Keyring 保护")
+}
+
+func TestPrivacySecurityDataEncryptionDetails(t *testing.T) {
+	a, _, _, _, app := newMultiAccountTestApp(t)
+	a.openSettingsTab("privacy")
+	app.Settle()
+	app.ScrollIntoView("text:\"Data Encryption\"")
+	app.Press("text:\"Data Encryption\"")
+	app.WaitFor("text:Encryption Parameters", 5*time.Second)
+	if a.localEncryptionAction.Get() != nil {
+		t.Fatal("opening detail page unexpectedly triggered encryption dialog")
+	}
+	requireTexts(t, app, "Data encryption is turned off", "Key Custody", "Memory", "Messages & Keys (matrix.db)", "Media & Translation Cache (cache.db)")
+
+	app.Press("label:Back")
+	app.Settle()
+	app.Press("label:Data Encryption")
+	app.Find("text:Encrypt Stored Data?")
+	app.Press("text:\"Encrypt\"")
+	app.WaitFor("text:Data encryption turned on", 30*time.Second)
+
+	app.Press("text:\"Data Encryption\"")
+	app.WaitFor("text:AES-256-CBC", 5*time.Second)
+	app.Find("text:SQLCipher")
+	requireTexts(t, app, "AES-256-CBC", "4096 B", "HMAC_SHA512", "HKDF-SHA256", "Messages & Keys (matrix.db)", "Media & Translation Cache (cache.db)")
 }

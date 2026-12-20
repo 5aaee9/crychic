@@ -2462,29 +2462,63 @@ lastExitToast: Crychic closed unexpectedly last time
 lastExitSave: Save Report…
 lastExitSaveFailed: "Could not save report: {err}"
 settingsSecurityGroupStatus: Security Status
-settingsSecurityGroupDevice: On This Device
-settingsSecurityLocalEncryption: Local Data Encryption
-settingsSecurityLocalEncryptionOff: Protect locally stored messages and cache using system secure storage
-settingsSecurityLocalEncryptionOn: Locally stored messages and cache encrypted
+settingsSecurityGroupDevice: Device Storage
+settingsSecurityLocalEncryption: Data Encryption
+settingsSecurityLocalEncryptionOff: Encrypt stored messages and cache with system secure storage
+settingsSecurityLocalEncryptionOn: Stored messages and cache are encrypted
 settingsSecurityLocalEncryptionUnavailable: System secure storage is unavailable
 settingsSecurityLocalEncryptionLocked: Unlock or remove locked accounts before changing this setting
-settingsSecurityLocalEncryptionEnableTitle: Encrypt Local Data?
-settingsSecurityLocalEncryptionDisableTitle: Turn Off Local Data Encryption?
-settingsSecurityLocalEncryptionEnableDesc: Crychic will use system secure storage to encrypt messages and cache on this device. Connections will pause briefly during encryption.
-settingsSecurityLocalEncryptionDisableDesc: Messages and cache on this device will be stored unencrypted. Connections will pause briefly during decryption.
+settingsSecurityLocalEncryptionEnableTitle: Encrypt Stored Data?
+settingsSecurityLocalEncryptionDisableTitle: Turn Off Data Encryption?
+settingsSecurityLocalEncryptionEnableDesc: Crychic will encrypt stored messages and cache on this device using system secure storage. Connections will pause briefly during encryption.
+settingsSecurityLocalEncryptionDisableDesc: Stored messages and cache on this device will be saved unencrypted. Connections will pause briefly during decryption.
 settingsSecurityLocalEncryptionEnableAction: Encrypt
 settingsSecurityLocalEncryptionDisableAction: Turn Off
-settingsSecurityLocalEncryptionEnabling: Encrypting local data…
-settingsSecurityLocalEncryptionDisabling: Decrypting local data…
-settingsSecurityLocalEncryptionInCall: End the current call before changing local data encryption.
-settingsSecurityLocalEncryptionEnabledToast: Local data encrypted
-settingsSecurityLocalEncryptionDisabledToast: Local data encryption turned off
+settingsSecurityLocalEncryptionEnabling: Encrypting stored data…
+settingsSecurityLocalEncryptionDisabling: Decrypting stored data…
+settingsSecurityLocalEncryptionInCall: End the current call before changing data encryption.
+settingsSecurityLocalEncryptionEnabledToast: Data encryption turned on
+settingsSecurityLocalEncryptionDisabledToast: Data encryption turned off
 settingsSecurityLocalEncryptionErrSpace: Not enough free disk space to finish.
 settingsSecurityLocalEncryptionErrStorage: Cannot access system secure storage. Check permissions and try again.
-settingsSecurityLocalEncryptionErrGeneric: Could not update local data encryption.
-settingsSecurityLocalCredentials: Saved Sign-In
-settingsSecurityLocalCredentialsProtected: Protected by secure storage
-settingsSecurityLocalCredentialsDisabled: Secure storage off
+settingsSecurityLocalEncryptionErrGeneric: Could not update data encryption.
+settingsSecurityLocalCredentials: Sign-In Credentials
+settingsSecurityLocalCredentialsProtected: Protected by system secure storage
+settingsSecurityLocalCredentialsProtectedBy: "Protected by {backend}"
+settingsSecurityLocalCredentialsDisabled: Not protected by secure storage
+settingsSecurityRefresh: Refresh
+settingsSecurityGroupBackend: Secure Storage Backend
+settingsSecurityBackendProvider: Backend
+settingsSecurityBackendStore: Storage Scope
+settingsSecurityBackendService: Service Name
+settingsSecurityBackendStatus: Status
+settingsSecurityBackendAvailable: Available
+settingsSecurityBackendUnavailable: Unavailable
+settingsSecurityGroupAccounts: Accounts
+settingsSecurityAccountProtected: Protected by secure storage
+settingsSecurityAccountLegacyFile: Using disk key file (pickle.key)
+settingsSecurityAccountLocked: Locked
+settingsSecurityGroupCipher: Encryption Parameters
+settingsSecurityCipherEngine: Engine
+settingsSecurityCipherAlgorithm: Cipher
+settingsSecurityCipherPageSize: Page Size
+settingsSecurityCipherHMAC: HMAC Algorithm
+settingsSecurityCipherKDF: KDF Algorithm
+settingsSecurityCipherKeyDerivation: Key Derivation
+settingsSecurityCipherInactive: Data encryption is turned off
+settingsSecurityGroupKeyCustody: Key Custody
+settingsSecurityKeyBackend: Key Store
+settingsSecurityKeyProfile: Key Profile
+settingsSecurityKeyProfileValue: "Secure storage profile {id}"
+settingsSecurityKeyLegacyFile: Stored on disk (pickle.key)
+settingsSecurityKeyNone: Not initialized
+settingsSecurityGroupDatabases: Account Databases
+settingsSecurityDbMatrix: Messages & Keys (matrix.db)
+settingsSecurityDbCache: Media & Translation Cache (cache.db)
+settingsSecurityDbEncrypted: Encrypted
+settingsSecurityDbPlaintext: Unencrypted
+settingsSecurityDbMissing: Not created
+settingsSecurityDbStatusSize: "{status} · {size}"
 settingsSecurityPending: Pending
 settingsSecurityMatrixEncryption: Matrix Encryption
 settingsSecurityCrossSigningSetUp: Cross-signing set up

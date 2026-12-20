@@ -156,6 +156,7 @@ func (k *call) sfuVideo(conn *sfuConn, track *webrtc.TrackRemote, pub *lksdk.Rem
 		return
 	}
 	id := rp.Identity()
+	k.log().Info().Str("source", pub.Source().String()).Str("codec", track.Codec().MimeType).Uint32("ssrc", uint32(track.SSRC())).Bool("encrypted", k.encrypted).Msg("Video track subscribed")
 	ring := k.retainStream(id, k.encrypted)
 	var decrypt frameDecryptor
 	if k.encrypted {
@@ -235,6 +236,14 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 	defer k.removeVideo(func(old *videoFeed) bool { return old == v })
 	var last time.Time
 	needKey := true
+	var decryptLogged, decodeLogged bool
+	fail := func(logged *bool, err error, msg string) {
+		needKey = true
+		if !*logged {
+			*logged = true
+			k.log().Warn().Err(err).Str("codec", mime).Uint32("ssrc", uint32(v.track.SSRC())).Bool("encrypted", decrypt != nil).Msg(msg)
+		}
+	}
 	for sample := range samples {
 		if k.ctx.Err() != nil {
 			return
@@ -275,7 +284,11 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 		if decrypt != nil {
 			var err error
 			data, err = decrypt.DecryptFrame(data)
-			if err != nil || len(data) == 0 {
+			if err != nil {
+				fail(&decryptLogged, err, "Video frame decrypt failed")
+				continue
+			}
+			if len(data) == 0 {
 				needKey = true
 				continue
 			}
@@ -286,7 +299,7 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 		if hw != nil {
 			img, err := hw.decode(data)
 			if err != nil {
-				needKey = true
+				fail(&decodeLogged, err, "Video frame decode failed")
 			} else if img != nil {
 				needKey = false
 				k.showFrame(v, img)
@@ -297,7 +310,7 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 			continue
 		}
 		if err := dec.Decode(data); err != nil {
-			needKey = true
+			fail(&decodeLogged, err, "Video frame decode failed")
 			continue
 		}
 		needKey = false

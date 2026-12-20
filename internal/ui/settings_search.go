@@ -156,6 +156,7 @@ var settingsEntries = []settingsEntry{
 	{tab: "privacy", label: locales.Messages.SettingsSecurityImportKeys, anchor: locales.Messages.SettingsSecurityImportKeys},
 	{tab: "privacy", label: locales.Messages.SettingsSecurityGroupRecovery, anchor: locales.Messages.SettingsSecurityGroupRecovery},
 	{tab: "privacy", label: locales.Messages.SettingsSecurityGroupDevice, anchor: locales.Messages.SettingsSecurityGroupDevice},
+	{tab: "privacy", label: locales.Messages.SettingsSecurityLocalCredentials, anchor: locales.Messages.SettingsSecurityLocalCredentials},
 	{tab: "privacy", label: locales.Messages.SettingsSecurityLocalEncryption, anchor: locales.Messages.SettingsSecurityLocalEncryption},
 	{tab: "privacy", label: locales.Messages.SettingsSecurityGroupStatus, anchor: locales.Messages.SettingsSecurityGroupStatus},
 	{tab: "privacy", label: locales.Messages.SettingsPrivacyPrivateReadReceipts, anchor: locales.Messages.SettingsPrivacyPrivateReadReceipts},

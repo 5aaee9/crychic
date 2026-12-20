@@ -248,6 +248,7 @@ type settingsState struct {
 	savingBlockInvites   *core.Signal[bool]
 	pendingBlockInvites  *core.Signal[*bool]
 	serverView           *serverInfoView
+	localSecurity        *localSecurityView
 	compactShowPage      *core.Signal[bool]
 	subpages             *core.Signal[[]string]
 	matrixEncryptionOpen *core.Signal[bool]
@@ -282,6 +283,7 @@ func newSettingsState(cx *core.Scope, a *App) *settingsState {
 		savingBlockInvites:   core.NewSignal(cx, false),
 		pendingBlockInvites:  core.NewSignal[*bool](cx, nil),
 		serverView:           newServerInfoView(cx),
+		localSecurity:        newLocalSecurityView(cx),
 		compactShowPage:      core.NewSignal(cx, false),
 		subpages:             core.NewSignalFunc(cx, []string(nil), nil),
 		matrixEncryptionOpen: core.NewSignal(cx, false),
@@ -866,6 +868,34 @@ func (s *settingsState) installEffects() {
 			s.app.refreshServerInfo(s.cx, s.serverView)
 		}
 	})
+
+	type localSecurityTrigger struct {
+		open       bool
+		active     bool
+		hasManager bool
+		hasService bool
+		protection matrix.LocalCredentialProtection
+		accountRev uint64
+		migrating  bool
+	}
+	localSecurityKey := core.NewMemo(s.cx, func() localSecurityTrigger {
+		_ = s.app.rev.Get()
+		return localSecurityTrigger{
+			open:       s.app.settingsOpen.Get(),
+			active:     s.activeSection() == "privacy" || s.showLocalSecuritySubpage(),
+			hasManager: s.app.accounts != nil,
+			hasService: s.app.matrix != nil,
+			protection: s.app.localCredentialProtection(),
+			accountRev: s.app.accountRev.Get(),
+			migrating:  s.app.isMigratingEncryption(),
+		}
+	})
+	s.cx.Effect(func() {
+		k := localSecurityKey.Get()
+		if k.open && k.active && !k.migrating {
+			s.cx.Untrack(s.refreshLocalSecurity)
+		}
+	})
 }
 
 func (s *settingsState) buildSidebar(cx *core.Scope, compact bool) core.Node {
@@ -1200,6 +1230,7 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 					s.refreshControl(s.cx, s.showServer, s.serverView.loading.Get, locales.SettingsServerRefresh, func() {
 						s.app.refreshServerInfo(s.cx, s.serverView)
 					}),
+					s.refreshControl(s.cx, s.showLocalSecuritySubpage, s.localSecurity.loading.Get, locales.SettingsSecurityRefresh, s.refreshLocalSecurity),
 					core.Show{
 						When: func() bool { return s.activeSection() == "development" },
 						Then: func(cx *core.Scope) core.Node {
@@ -1280,6 +1311,8 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 				}
 			}),
 			core.Show{When: s.showMatrixEncryption, Then: s.matrixEncryptionPage},
+			core.Show{When: s.showCredentialStorage, Then: s.credentialStoragePage},
+			core.Show{When: s.showDataEncryption, Then: s.dataEncryptionPage},
 			core.Show{When: s.showTranslation, Then: func(cx *core.Scope) core.Node {
 				return core.Scroll{Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{s.translationPage(cx)}}
 			}},
@@ -1332,6 +1365,10 @@ func (s *settingsState) currentSubpage() string {
 		}
 	case "storage-chats", "storage-history-chats":
 		if sec == "storage" {
+			return top
+		}
+	case subpageCredentialStorage, subpageDataEncryption:
+		if sec == "privacy" {
 			return top
 		}
 	}
@@ -1429,6 +1466,10 @@ func (s *settingsState) subpageTitle(cx *core.Scope, key string) string {
 		return locales.SettingsStorageChats(cx)
 	case "storage-history-chats":
 		return locales.SettingsStorageGroupHistory(cx)
+	case subpageCredentialStorage:
+		return locales.SettingsSecurityLocalCredentials(cx)
+	case subpageDataEncryption:
+		return locales.SettingsSecurityLocalEncryption(cx)
 	default:
 		return s.sectionTitle(cx, s.activeSection())
 	}

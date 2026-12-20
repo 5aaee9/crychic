@@ -2255,29 +2255,63 @@ lastExitToast: Crychic 上次意外退出
 lastExitSave: 保存报告…
 lastExitSaveFailed: "无法保存报告：{err}"
 settingsSecurityGroupStatus: 安全状态
-settingsSecurityGroupDevice: 本机保护
-settingsSecurityLocalEncryption: 本地数据加密
-settingsSecurityLocalEncryptionOff: 使用系统安全存储保护本机聊天记录和缓存
-settingsSecurityLocalEncryptionOn: 本机聊天记录和缓存已加密
-settingsSecurityLocalEncryptionUnavailable: 此系统未提供可用的安全存储
-settingsSecurityLocalEncryptionLocked: 更改前请先解锁或移除已锁定的账号
-settingsSecurityLocalEncryptionEnableTitle: 开启本地数据加密？
-settingsSecurityLocalEncryptionDisableTitle: 关闭本地数据加密？
-settingsSecurityLocalEncryptionEnableDesc: Crychic 将使用系统安全存储加密此设备上的聊天记录和缓存。加密期间连接会短暂中断。
-settingsSecurityLocalEncryptionDisableDesc: 此设备上的聊天记录和缓存将改为明文保存。解密期间连接会短暂中断。
-settingsSecurityLocalEncryptionEnableAction: 加密
-settingsSecurityLocalEncryptionDisableAction: 关闭
-settingsSecurityLocalEncryptionEnabling: 正在加密本地数据…
-settingsSecurityLocalEncryptionDisabling: 正在解密本地数据…
-settingsSecurityLocalEncryptionInCall: 请先结束当前通话，再更改本地数据加密设置。
-settingsSecurityLocalEncryptionEnabledToast: 本地数据已加密
-settingsSecurityLocalEncryptionDisabledToast: 已关闭本地数据加密
+settingsSecurityGroupDevice: 设备存储安全
+settingsSecurityLocalEncryption: 数据加密
+settingsSecurityLocalEncryptionOff: 加密存储聊天记录与缓存
+settingsSecurityLocalEncryptionOn: 聊天记录与缓存已加密
+settingsSecurityLocalEncryptionUnavailable: 系统安全存储不可用
+settingsSecurityLocalEncryptionLocked: 请先解锁或移除已锁定的账号
+settingsSecurityLocalEncryptionEnableTitle: 开启数据加密？
+settingsSecurityLocalEncryptionDisableTitle: 关闭数据加密？
+settingsSecurityLocalEncryptionEnableDesc: Crychic 将使用系统安全存储加密聊天记录与缓存。加密期间连接会短暂中断。
+settingsSecurityLocalEncryptionDisableDesc: 聊天记录与缓存将改为明文保存。解密期间连接会短暂中断。
+settingsSecurityLocalEncryptionEnableAction: 开启加密
+settingsSecurityLocalEncryptionDisableAction: 关闭加密
+settingsSecurityLocalEncryptionEnabling: 正在加密数据…
+settingsSecurityLocalEncryptionDisabling: 正在解密数据…
+settingsSecurityLocalEncryptionInCall: 请先结束当前通话，再更改数据加密设置。
+settingsSecurityLocalEncryptionEnabledToast: 已开启数据加密
+settingsSecurityLocalEncryptionDisabledToast: 已关闭数据加密
 settingsSecurityLocalEncryptionErrSpace: 可用磁盘空间不足，无法完成转换。
 settingsSecurityLocalEncryptionErrStorage: 无法访问系统安全存储，请检查权限后重试。
-settingsSecurityLocalEncryptionErrGeneric: 无法更改本地数据加密设置。
-settingsSecurityLocalCredentials: 本机登录信息
-settingsSecurityLocalCredentialsProtected: 已启用安全存储
-settingsSecurityLocalCredentialsDisabled: 未启用安全存储
+settingsSecurityLocalEncryptionErrGeneric: 无法更改数据加密设置。
+settingsSecurityLocalCredentials: 登录凭据
+settingsSecurityLocalCredentialsProtected: 已由系统安全存储保护
+settingsSecurityLocalCredentialsProtectedBy: "由 {backend} 保护"
+settingsSecurityLocalCredentialsDisabled: 未使用系统安全存储
+settingsSecurityRefresh: 刷新
+settingsSecurityGroupBackend: 安全存储后端
+settingsSecurityBackendProvider: 后端
+settingsSecurityBackendStore: 存储位置
+settingsSecurityBackendService: 服务标识
+settingsSecurityBackendStatus: 状态
+settingsSecurityBackendAvailable: 可用
+settingsSecurityBackendUnavailable: 不可用
+settingsSecurityGroupAccounts: 账号保护状态
+settingsSecurityAccountProtected: 由系统安全存储保护
+settingsSecurityAccountLegacyFile: 使用磁盘密钥文件（pickle.key）
+settingsSecurityAccountLocked: 已锁定
+settingsSecurityGroupCipher: 加密参数
+settingsSecurityCipherEngine: 加密引擎
+settingsSecurityCipherAlgorithm: 加密算法
+settingsSecurityCipherPageSize: 页大小
+settingsSecurityCipherHMAC: HMAC 算法
+settingsSecurityCipherKDF: KDF 算法
+settingsSecurityCipherKeyDerivation: 密钥派生
+settingsSecurityCipherInactive: 当前未开启数据加密
+settingsSecurityGroupKeyCustody: 密钥托管
+settingsSecurityKeyBackend: 托管后端
+settingsSecurityKeyProfile: 密钥档案
+settingsSecurityKeyProfileValue: "安全存储档案 {id}"
+settingsSecurityKeyLegacyFile: 保存在磁盘密钥文件（pickle.key）
+settingsSecurityKeyNone: 尚未初始化
+settingsSecurityGroupDatabases: 账号数据库
+settingsSecurityDbMatrix: 聊天记录与密钥（matrix.db）
+settingsSecurityDbCache: 媒体与翻译缓存（cache.db）
+settingsSecurityDbEncrypted: 已加密
+settingsSecurityDbPlaintext: 未加密
+settingsSecurityDbMissing: 尚未创建
+settingsSecurityDbStatusSize: "{status} · {size}"
 settingsSecurityPending: 待确认
 settingsSecurityMatrixEncryption: Matrix 加密
 settingsSecurityCrossSigningSetUp: 已设置交叉签名

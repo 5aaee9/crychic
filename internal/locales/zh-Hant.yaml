@@ -2255,29 +2255,63 @@ lastExitToast: Crychic 上次意外退出
 lastExitSave: 儲存報告…
 lastExitSaveFailed: "無法儲存報告：{err}"
 settingsSecurityGroupStatus: 安全狀態
-settingsSecurityGroupDevice: 本機保護
-settingsSecurityLocalEncryption: 本機資料加密
-settingsSecurityLocalEncryptionOff: 使用系統安全儲存保護本機聊天記錄與快取
-settingsSecurityLocalEncryptionOn: 本機聊天記錄與快取已加密
-settingsSecurityLocalEncryptionUnavailable: 此系統未提供可用的安全儲存
-settingsSecurityLocalEncryptionLocked: 變更前請先解鎖或移除已鎖定的帳號
-settingsSecurityLocalEncryptionEnableTitle: 開啟本機資料加密？
-settingsSecurityLocalEncryptionDisableTitle: 關閉本機資料加密？
-settingsSecurityLocalEncryptionEnableDesc: Crychic 將使用系統安全儲存加密此裝置上的聊天記錄與快取。加密期間連線會短暫中斷。
-settingsSecurityLocalEncryptionDisableDesc: 此裝置上的聊天記錄與快取將改為明文儲存。解密期間連線會短暫中斷。
-settingsSecurityLocalEncryptionEnableAction: 加密
-settingsSecurityLocalEncryptionDisableAction: 關閉
-settingsSecurityLocalEncryptionEnabling: 正在加密本機資料…
-settingsSecurityLocalEncryptionDisabling: 正在解密本機資料…
-settingsSecurityLocalEncryptionInCall: 請先結束目前通話，再變更本機資料加密設定。
-settingsSecurityLocalEncryptionEnabledToast: 本機資料已加密
-settingsSecurityLocalEncryptionDisabledToast: 已關閉本機資料加密
+settingsSecurityGroupDevice: 裝置儲存安全
+settingsSecurityLocalEncryption: 資料加密
+settingsSecurityLocalEncryptionOff: 加密儲存聊天記錄與快取
+settingsSecurityLocalEncryptionOn: 聊天記錄與快取已加密
+settingsSecurityLocalEncryptionUnavailable: 系統安全儲存不可用
+settingsSecurityLocalEncryptionLocked: 請先解鎖或移除已鎖定的帳號
+settingsSecurityLocalEncryptionEnableTitle: 開啟資料加密？
+settingsSecurityLocalEncryptionDisableTitle: 關閉資料加密？
+settingsSecurityLocalEncryptionEnableDesc: Crychic 將使用系統安全儲存加密聊天記錄與快取。加密期間連線會短暫中斷。
+settingsSecurityLocalEncryptionDisableDesc: 聊天記錄與快取將改為明文儲存。解密期間連線會短暫中斷。
+settingsSecurityLocalEncryptionEnableAction: 開啟加密
+settingsSecurityLocalEncryptionDisableAction: 關閉加密
+settingsSecurityLocalEncryptionEnabling: 正在加密資料…
+settingsSecurityLocalEncryptionDisabling: 正在解密資料…
+settingsSecurityLocalEncryptionInCall: 請先結束目前通話，再變更資料加密設定。
+settingsSecurityLocalEncryptionEnabledToast: 已開啟資料加密
+settingsSecurityLocalEncryptionDisabledToast: 已關閉資料加密
 settingsSecurityLocalEncryptionErrSpace: 可用磁碟空間不足，無法完成轉換。
 settingsSecurityLocalEncryptionErrStorage: 無法存取系統安全儲存，請檢查權限後重試。
-settingsSecurityLocalEncryptionErrGeneric: 無法變更本機資料加密設定。
-settingsSecurityLocalCredentials: 本機登入資訊
-settingsSecurityLocalCredentialsProtected: 已啟用安全儲存
-settingsSecurityLocalCredentialsDisabled: 未啟用安全儲存
+settingsSecurityLocalEncryptionErrGeneric: 無法變更資料加密設定。
+settingsSecurityLocalCredentials: 登入憑證
+settingsSecurityLocalCredentialsProtected: 已由系統安全儲存保護
+settingsSecurityLocalCredentialsProtectedBy: "由 {backend} 保護"
+settingsSecurityLocalCredentialsDisabled: 未使用系統安全儲存
+settingsSecurityRefresh: 重新整理
+settingsSecurityGroupBackend: 安全儲存後端
+settingsSecurityBackendProvider: 後端
+settingsSecurityBackendStore: 儲存位置
+settingsSecurityBackendService: 服務識別碼
+settingsSecurityBackendStatus: 狀態
+settingsSecurityBackendAvailable: 可用
+settingsSecurityBackendUnavailable: 不可用
+settingsSecurityGroupAccounts: 帳號保護狀態
+settingsSecurityAccountProtected: 由系統安全儲存保護
+settingsSecurityAccountLegacyFile: 使用磁碟金鑰檔案（pickle.key）
+settingsSecurityAccountLocked: 已鎖定
+settingsSecurityGroupCipher: 加密參數
+settingsSecurityCipherEngine: 加密引擎
+settingsSecurityCipherAlgorithm: 加密演算法
+settingsSecurityCipherPageSize: 頁大小
+settingsSecurityCipherHMAC: HMAC 演算法
+settingsSecurityCipherKDF: KDF 演算法
+settingsSecurityCipherKeyDerivation: 金鑰衍生
+settingsSecurityCipherInactive: 目前未開啟資料加密
+settingsSecurityGroupKeyCustody: 金鑰託管
+settingsSecurityKeyBackend: 託管後端
+settingsSecurityKeyProfile: 金鑰檔案
+settingsSecurityKeyProfileValue: "安全儲存檔案 {id}"
+settingsSecurityKeyLegacyFile: 儲存在磁碟金鑰檔案（pickle.key）
+settingsSecurityKeyNone: 尚未初始化
+settingsSecurityGroupDatabases: 帳號資料庫
+settingsSecurityDbMatrix: 聊天記錄與金鑰（matrix.db）
+settingsSecurityDbCache: 媒體與翻譯快取（cache.db）
+settingsSecurityDbEncrypted: 已加密
+settingsSecurityDbPlaintext: 未加密
+settingsSecurityDbMissing: 尚未建立
+settingsSecurityDbStatusSize: "{status} · {size}"
 settingsSecurityPending: 待確認
 settingsSecurityMatrixEncryption: Matrix 加密
 settingsSecurityCrossSigningSetUp: 已設定交叉簽名

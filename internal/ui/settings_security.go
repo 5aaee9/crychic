@@ -76,13 +76,21 @@ func (s *settingsState) localProtectionGroup(cx *core.Scope) core.Node {
 			_ = a.accountRev.Get()
 			switch a.localCredentialProtection() {
 			case matrix.LocalCredentialProtectionSystemStorage:
+				if s.localSecurity != nil {
+					if d := s.localSecurity.details.Get(); d != nil && d.Backend.Name != "" {
+						return locales.SettingsSecurityLocalCredentialsProtectedBy(cx, d.Backend.Name)
+					}
+				}
 				return locales.SettingsSecurityLocalCredentialsProtected(cx)
 			case matrix.LocalCredentialProtectionDisabled:
 				return locales.SettingsSecurityLocalCredentialsDisabled(cx)
 			default:
 				return locales.SettingsSecurityPending(cx)
 			}
-		}, nil, nil),
+		}, adwRowTrailingIcon(core.Icon{
+			SVG:       lucide.ChevronRight(),
+			StyleFunc: func() core.Style { return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary} },
+		}), func() { s.pushSubpage(subpageCredentialStorage) }),
 		s.localEncryptionRow(cx),
 	)
 }
@@ -96,7 +104,7 @@ func (s *settingsState) localEncryptionRow(cx *core.Scope) core.Node {
 		_ = a.accountRev.Get()
 		return a.localEncryptionEnabled()
 	}
-	return a.adwSwitchRowFunc(cx, func() string { return locales.SettingsSecurityLocalEncryption(cx) }, func() string {
+	return a.adwSwitchDetailRow(cx, func() string { return locales.SettingsSecurityLocalEncryption(cx) }, func() string {
 		enabled := checked()
 		protection := a.localCredentialProtection()
 		switch {
@@ -114,7 +122,7 @@ func (s *settingsState) localEncryptionRow(cx *core.Scope) core.Node {
 	}, checked, func() bool {
 		unavailable := !checked() && a.localCredentialProtection() != matrix.LocalCredentialProtectionSystemStorage
 		return unavailable || a.hasLockedAccounts() || a.accounts == nil || a.isMigratingEncryption()
-	}, func(enable bool) { a.localEncryptionAction.Set(&localEncryptionAction{Enable: enable}) })
+	}, func(enable bool) { a.localEncryptionAction.Set(&localEncryptionAction{Enable: enable}) }, func() { s.pushSubpage(subpageDataEncryption) })
 }
 
 func (a *App) localEncryptionDialog(cx *core.Scope) core.Node {
