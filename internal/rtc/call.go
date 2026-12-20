@@ -672,7 +672,7 @@ func (k *call) connectPublish(onToken func()) error {
 		onToken()
 	}
 	mark := time.Now()
-	conn, err := connectSFU(k.ctx, pubKey, k.session.SFU.URL, token, k.events())
+	conn, err := connectSFU(k.ctx, pubKey, k.session.SFU.URL, token, k.events(), sfuCodecs(k.encrypted, decodableVideo()))
 	if err != nil {
 		return sfuFailAt(k.session.SFU.URL, err)
 	}
@@ -1063,7 +1063,7 @@ func (k *call) connectSubscriber(sfu matrix.CallSFU) {
 		k.log().Warn().Err(err).Str("sfu", key).Msg("No token for a member's call server")
 		return
 	}
-	conn, err := connectSFU(k.ctx, key, sfu.URL, token, k.events())
+	conn, err := connectSFU(k.ctx, key, sfu.URL, token, k.events(), sfuCodecs(k.encrypted, decodableVideo()))
 	if err != nil {
 		k.log().Warn().Err(err).Str("sfu", key).Msg("Failed to connect to a member's call server")
 		return

@@ -169,10 +169,23 @@ func videoCapabilities(cx *core.Scope) state.CallCapabilities {
 	return state.CallCapabilities{Audio: true, Video: camera.Supported(cx), ScreenShare: screencapture.Supported(cx)}
 }
 
+func sfuCodecs(encrypted bool, available [len(videoFormats)]bool) lksdk.ConnectOption {
+	codecs := []livekit.Codec{{Mime: opusCapability.MimeType}, {Mime: vp8Capability.MimeType}}
+	for i, ok := range available {
+		c := videoCodec(i)
+		if !ok || c == videoVP8 || encrypted && c == videoAV1 {
+			continue
+		}
+		capability := videoFormats[c].capability
+		codecs = append(codecs, livekit.Codec{Mime: capability.MimeType, FmtpLine: capability.SDPFmtpLine})
+	}
+	return lksdk.WithCodecs(codecs)
+}
+
 type videoPublication struct {
-	conn  *sfuConn
-	track *lksdk.LocalTrack
-	sid   string
+	conn          *sfuConn
+	track, backup *lksdk.LocalTrack
+	sid           string
 }
 
 func (p *videoPublication) close() {
@@ -195,8 +208,6 @@ func (k *call) publishVideo(conn *sfuConn, v *videoCapture, w, h int) (*videoPub
 		switch format {
 		case videoH264:
 			seal = e2ee.EncryptGCMH264SampleCustomCipher
-		case videoHEVC:
-			seal = e2ee.EncryptGCMH265SampleCustomCipher
 		case videoVP8:
 		default:
 			return nil, errors.New("unsupported encrypted video codec")
@@ -212,12 +223,28 @@ func (k *call) publishVideo(conn *sfuConn, v *videoCapture, w, h int) (*videoPub
 	if err != nil {
 		return nil, err
 	}
-	pub, err := conn.room.LocalParticipant.PublishTrack(track, &opt)
+	var backup *lksdk.LocalTrack
+	var publishOpts []lksdk.LocalTrackPublishOption
+	if !k.encrypted && format != videoVP8 {
+		backup, err = lksdk.NewLocalSampleTrack(vp8Capability, opts...)
+		if err != nil {
+			_ = track.Close()
+			return nil, err
+		}
+		// Regression lets every subscriber follow the same encoder when a peer needs VP8.
+		opt.BackupCodecPolicy = livekit.BackupCodecPolicy_REGRESSION
+		backup.OnBind(func() { v.force.Store(true) })
+		publishOpts = append(publishOpts, lksdk.WithBackupCodec(backup))
+	}
+	pub, err := conn.room.LocalParticipant.PublishTrack(track, &opt, publishOpts...)
 	if err != nil {
+		if backup != nil {
+			_ = backup.Close()
+		}
 		_ = track.Close()
 		return nil, err
 	}
-	return &videoPublication{conn, track, pub.SID()}, nil
+	return &videoPublication{conn: conn, track: track, backup: backup, sid: pub.SID()}, nil
 }
 func (k *call) sendVideo(v *videoCapture) error {
 	feed := &videoFeed{CallStream: state.CallStream{MemberID: k.session.MemberID, Kind: v.kind, Encrypted: k.encrypted}}
@@ -270,7 +297,12 @@ func (k *call) sendVideo(v *videoCapture) error {
 			if !validVideoSize(w, h) {
 				return errors.New("invalid video dimensions")
 			}
-			if src.Width != w || src.Height != h || v.codec.Load() < v.minimum.Load() {
+			resized := src.Width != w || src.Height != h
+			useBackup := pub != nil && pub.backup != nil && pub.backup.IsBound()
+			if useBackup {
+				v.fallback(videoVP8)
+			}
+			if resized || v.codec.Load() < v.minimum.Load() {
 				if hw != nil {
 					hw.Close()
 					hw = nil
@@ -279,8 +311,13 @@ func (k *call) sendVideo(v *videoCapture) error {
 					enc.Close()
 					enc = nil
 				}
-				pub.close()
-				pub = nil
+				if useBackup && !resized {
+					pub.track = pub.backup
+					pub.backup = nil
+				} else {
+					pub.close()
+					pub = nil
+				}
 				ceiling = videoKbps(w, h, fps)
 				kbps = ceiling
 				rateCheck = now
@@ -288,7 +325,8 @@ func (k *call) sendVideo(v *videoCapture) error {
 				var err error
 				format := videoCodec(v.minimum.Load())
 				for ; format < videoVP8; format++ {
-					if !decodableVideo()[format] || k.mesh == nil && format != videoH264 {
+					// LiveKit FrameCryptor rejects AV1 and encrypted tracks cannot offer a backup codec.
+					if !decodableVideo()[format] || k.mesh == nil && k.encrypted && format != videoH264 {
 						continue
 					}
 					hw, err = newHardwareEncoder(v.ctx, format, w, h, fps, kbps)

@@ -71,7 +71,7 @@ func checkHardwareTracks(t *testing.T, k *call) {
 	}
 	for _, feed := range k.video.feeds {
 		got := feed.track.Codec().MimeType
-		if k.mesh != nil && os.Getenv("CRYCHIC_TEST_AV1") == "1" && got != webrtc.MimeTypeAV1 {
+		if (k.mesh != nil || !k.encrypted) && os.Getenv("CRYCHIC_TEST_AV1") == "1" && got != webrtc.MimeTypeAV1 {
 			t.Fatalf("expected AV1, got %s", got)
 		}
 		if codec, ok := parseVideoCodec(got); !ok || codec == videoVP8 || codec == videoAV1 && k.encrypted && k.mesh == nil {

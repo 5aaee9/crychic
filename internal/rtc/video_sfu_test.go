@@ -13,6 +13,7 @@ import (
 	"github.com/nsgo-dev/nsgo/camera"
 	"github.com/nsgo-dev/nsgo/screencapture"
 	"github.com/pion/rtcp"
+	"github.com/pion/webrtc/v4"
 	"github.com/rs/zerolog"
 	"os"
 	"testing"
@@ -24,8 +25,9 @@ func TestLiveKitVideo(t *testing.T) {
 	if os.Getenv("CRYCHIC_TEST_LOCAL_LIVEKIT") != "1" {
 		t.Skip("requires local LiveKit")
 	}
-	for _, encrypted := range []bool{false, true} {
-		t.Run(fmt.Sprint(encrypted), func(t *testing.T) {
+	for _, scenario := range []string{"clear", "encrypted", "vp8-only", "late-vp8"} {
+		t.Run(scenario, func(t *testing.T) {
+			encrypted := scenario == "encrypted"
 			const url = "ws://127.0.0.1:17880"
 			room := fmt.Sprintf("video-%d", time.Now().UnixNano())
 			app, sender := captureTestCall(t)
@@ -41,7 +43,11 @@ func TestLiveKitVideo(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				conn, err := connectSFU(t.Context(), url, url, token, sfuEvents{video: k.sfuVideo, muteVideo: k.muteVideo, trackUnsubscribed: k.trackUnsubscribed, participantsSeen: func() {}, quality: func(livekit.ConnectionQuality) {}, disconnected: func(*sfuConn) {}, reconnecting: func(bool) {}})
+				available := decodableVideo()
+				if scenario == "vp8-only" && id == "b" || id == "late" {
+					available = [len(videoFormats)]bool{videoVP8: true}
+				}
+				conn, err := connectSFU(t.Context(), url, url, token, sfuEvents{video: k.sfuVideo, muteVideo: k.muteVideo, trackUnsubscribed: k.trackUnsubscribed, participantsSeen: func() {}, quality: func(livekit.ConnectionQuality) {}, disconnected: func(*sfuConn) {}, reconnecting: func(bool) {}}, sfuCodecs(encrypted, available))
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -66,7 +72,45 @@ func TestLiveKitVideo(t *testing.T) {
 				app.EmitScreenFrame(screencapture.Frame{Width: w, Height: h, Stride: w * 4, Pixels: pixels})
 				return len(c.State().Streams) == 2
 			})
-			checkHardwareTracks(t, r)
+			if scenario == "vp8-only" {
+				r.video.Lock()
+				for _, f := range r.video.feeds {
+					if f.track.Codec().MimeType != webrtc.MimeTypeVP8 {
+						t.Errorf("expected VP8, got %s", f.track.Codec().MimeType)
+					}
+				}
+				r.video.Unlock()
+			} else {
+				checkHardwareTracks(t, r)
+			}
+			if scenario == "late-vp8" {
+				lateCtl := NewController(zerolog.Nop())
+				late := &call{ctx: t.Context(), ctl: lateCtl, session: &matrix.CallSession{}, members: map[string]matrix.CallMember{"a": {MemberID: "a", SFU: matrix.CallSFU{URL: url}}}}
+				lateCtl.call = late
+				late.conns = map[string]*sfuConn{url: join("late", late)}
+				blue := make([]byte, len(pixels))
+				for i := 0; i < len(blue); i += 4 {
+					blue[i] = 255
+				}
+				waitFor(t, "existing and late receivers get blue VP8 frames", func() bool {
+					app.Settle()
+					app.EmitCameraFrame(camera.Frame{Format: camera.FormatBGRA, Width: w, Height: h, Stride: w * 4, Data: blue})
+					app.EmitScreenFrame(screencapture.Frame{Width: w, Height: h, Stride: w * 4, Pixels: blue})
+					for _, peer := range []*call{r, late} {
+						peer.video.Lock()
+						defer peer.video.Unlock()
+						if len(peer.video.feeds) != 2 {
+							return false
+						}
+						for _, f := range peer.video.feeds {
+							if f.frame == nil || f.frame.RGBAAt(10, 10).B < 220 || f.track.Codec().MimeType != webrtc.MimeTypeVP8 {
+								return false
+							}
+						}
+					}
+					return true
+				})
+			}
 			if encrypted {
 				sender.video.Lock()
 				capture := sender.video.local[state.CallStreamCamera]

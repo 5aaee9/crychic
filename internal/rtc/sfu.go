@@ -49,7 +49,7 @@ type sfuConn struct {
 	room *lksdk.Room
 }
 
-func connectSFU(ctx context.Context, url, endpoint, token string, ev sfuEvents) (*sfuConn, error) {
+func connectSFU(ctx context.Context, url, endpoint, token string, ev sfuEvents, options ...lksdk.ConnectOption) (*sfuConn, error) {
 	c := &sfuConn{url: url, host: sfuHostFromURL(endpoint)}
 	factory, err := c.statsFactory()
 	if err != nil {
@@ -94,6 +94,7 @@ func connectSFU(ctx context.Context, url, endpoint, token string, ev sfuEvents) 
 	ctx, cancel := context.WithTimeout(ctx, sfuConnectTimeout)
 	defer cancel()
 	opts := append(sfuConnectOptions(netproxy.Default()), lksdk.WithInterceptors([]interceptor.Factory{factory}), lksdk.WithIncludeDefaultInterceptors(true))
+	opts = append(opts, options...)
 	if err := c.room.JoinWithContextAndToken(ctx, endpoint, token, opts...); err != nil {
 		return nil, err
 	}
