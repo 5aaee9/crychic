@@ -128,6 +128,8 @@ require (
 
 replace github.com/nsgo-dev/nsgo => github.com/crychic-dev/nsgo v0.1.0-beta.1.0.20261220133344-0a7e0b3279df
 
+replace github.com/liustack/sqlite => github.com/crychic-dev/sqlite v0.0.0-20261220130549-42181aff4764
+
 replace maunium.net/go/mautrix => github.com/crychic-dev/mautrix-go v0.0.0-20261217122158-28d831f4441e
 
 tool (
