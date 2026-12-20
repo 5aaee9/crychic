@@ -44,7 +44,6 @@ require (
 	github.com/andybalholm/brotli v1.3.0 // indirect
 	github.com/benbjohnson/clock v1.3.5 // indirect
 	github.com/bep/debounce v1.2.1 // indirect
-	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/clipperhouse/displaywidth v0.11.0 // indirect
 	github.com/clipperhouse/uax29/v2 v2.7.0 // indirect
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc // indirect
@@ -137,5 +136,7 @@ replace buf.build/go/protoyaml => ./internal/stub/protoyaml
 replace github.com/wlynxg/anet => ./internal/stub/anet
 
 replace github.com/prometheus/client_golang => ./internal/stub/prometheus
+
+replace go.opentelemetry.io/otel => ./internal/stub/otel
 
 replace gopkg.in/yaml.v3 => ./internal/stub/yaml
