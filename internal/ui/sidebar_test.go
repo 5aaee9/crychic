@@ -535,7 +535,7 @@ func TestLeaveOpenRoom(t *testing.T) {
 		return a, app
 	}
 
-	t.Run("blank sidebar space", func(t *testing.T) {
+	t.Run("blank sidebar space keeps the room open", func(t *testing.T) {
 		a, app := newApp(1200)
 		app.Press("text:Lobby")
 		app.Advance(0)
@@ -543,10 +543,12 @@ func TestLeaveOpenRoom(t *testing.T) {
 			t.Fatalf("pressing the row should open it, got %q", a.selectedRoom.Get())
 		}
 		list := app.Find("id:room-sidebar-list")
-		app.PressAt("id:room-sidebar-list", core.Point{X: list.Frame.Size.Width / 2, Y: list.Frame.Size.Height - 20})
+		blank := core.Point{X: list.Frame.Size.Width / 2, Y: list.Frame.Size.Height - 20}
+		app.MouseDownAt("id:room-sidebar-list", blank, core.MouseButtonLeft)
+		app.MouseUpAt("id:room-sidebar-list", blank, core.MouseButtonLeft)
 		app.Advance(0)
-		if got := a.selectedRoom.Get(); got != "" {
-			t.Fatalf("selectedRoom = %q after pressing blank space, want none", got)
+		if got := a.selectedRoom.Get(); got != lobby {
+			t.Fatalf("selectedRoom = %q after pressing blank space, want %q kept open", got, lobby)
 		}
 	})
 
@@ -561,8 +563,7 @@ func TestLeaveOpenRoom(t *testing.T) {
 				t.Fatalf("%s pane did not open", pane)
 			}
 
-			list := app.Find("id:room-sidebar-list")
-			app.PressAt("id:room-sidebar-list", core.Point{X: list.Frame.Size.Width / 2, Y: list.Frame.Size.Height - 20})
+			a.deselectRoom()
 			app.Advance(0)
 			if a.rightPane.Get() != pane || a.rightSidebarOpen() {
 				t.Fatalf("%s pane: stored=%q visible=%v after leaving room, want hidden and remembered", pane, a.rightPane.Get(), a.rightSidebarOpen())

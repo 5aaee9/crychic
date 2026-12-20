@@ -214,12 +214,10 @@ func (a *App) roomSidebar(cx *core.Scope) core.Node {
 
 			a.sidebarFilterPillRow(cx),
 
-			// Scrollable room sections. A press on the blank space
-			// below them leaves the open room.
+			// Scrollable room sections.
 			core.View{
-				TestID:  "room-sidebar-list",
-				Style:   core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
-				OnPress: func(core.PressEvent) { a.deselectRoom() },
+				TestID: "room-sidebar-list",
+				Style:  core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 				Children: []core.Node{
 
 					core.Scroll{
