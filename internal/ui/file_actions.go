@@ -5,7 +5,9 @@ package ui
 
 import (
 	"cmp"
+	"errors"
 	"mime"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -70,6 +72,59 @@ func photoSaveMIME(mimeHint, name string) (string, bool) {
 		}
 	}
 	return mimeType, strings.HasPrefix(mimeType, "image/")
+}
+
+// pickImageFiles picks one image. Mobile uses the system photo picker and
+// stages the picked bytes in a temporary file for upload; desktop keeps
+// the file picker.
+func pickImageFiles(cx *core.Scope, title, button string, done func([]core.File, error)) {
+	if !isMobilePlatform(cx) {
+		cx.PickFiles(core.PickFilesOptions{Multiple: false, Title: title, Button: button}, done)
+		return
+	}
+	cx.PickImages(core.PickOptions{Limit: 1}, func(picked []core.PickedFile) {
+		if len(picked) == 0 {
+			done(nil, nil)
+			return
+		}
+		f := picked[0]
+		if f.TooLarge > 0 {
+			done(nil, errors.New(locales.ImagePickTooLarge(cx)))
+			return
+		}
+		if len(f.Data) == 0 {
+			done(nil, errors.New(locales.ImagePickReadFailed(cx)))
+			return
+		}
+		ext := cmp.Or(filepath.Ext(f.Name), extForMIME(f.MIME))
+		tmp, err := os.CreateTemp("", "crychic-image-*"+ext)
+		if err != nil {
+			done(nil, err)
+			return
+		}
+		path := tmp.Name()
+		_, writeErr := tmp.Write(f.Data)
+		closeErr := tmp.Close()
+		if err := errors.Join(writeErr, closeErr); err != nil {
+			_ = os.Remove(path)
+			done(nil, err)
+			return
+		}
+		name := cmp.Or(f.Name, "image"+ext)
+		done([]core.File{{
+			Path:      path,
+			Name:      name,
+			MIME:      f.MIME,
+			Size:      int64(len(f.Data)),
+			Temporary: true,
+		}}, nil)
+	})
+}
+
+func removePickedFile(f core.File) {
+	if f.Temporary && f.Path != "" {
+		_ = os.Remove(f.Path)
+	}
 }
 
 // saveLightboxMobile saves the lightbox target through the system photo

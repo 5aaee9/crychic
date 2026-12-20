@@ -1599,6 +1599,9 @@ dlSaveFailed: "Could not save file: {err}"
 dlShareFailed: "Could not share file: {err}"
 dlShareUnavailable: No application available to share this file
 
+imagePickTooLarge: Image is too large
+imagePickReadFailed: Could not read the selected image
+
 # Uploads
 uploadPickerTitle: Upload files
 uploadPickerButton: Upload

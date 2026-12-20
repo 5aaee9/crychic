@@ -177,11 +177,7 @@ func (s *settingsState) pickPersonalImage() {
 	if s.app.matrix == nil {
 		return
 	}
-	s.cx.PickFiles(core.PickFilesOptions{
-		Multiple: false,
-		Title:    locales.PersonalImagePickTitle(s.cx),
-		Button:   locales.CommonSelect(s.cx),
-	}, func(files []core.File, err error) {
+	pickImageFiles(s.cx, locales.PersonalImagePickTitle(s.cx), locales.CommonSelect(s.cx), func(files []core.File, err error) {
 		if err != nil {
 			s.app.showToast(locales.PersonalImagePickFailed(s.cx, err.Error()))
 			return

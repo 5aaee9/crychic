@@ -78,7 +78,11 @@ func (a *App) pickOwnRoomAvatar(cx *core.Scope, roomID id.RoomID, busy *core.Sig
 		return
 	}
 	handleFiles := func(files []core.File, err error) {
-		if err != nil || len(files) == 0 || files[0].Path == "" {
+		if err != nil {
+			a.showErrorToast(err, locales.RoomProfileAvatarUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
+			return
+		}
+		if len(files) == 0 || files[0].Path == "" {
 			return
 		}
 		f := files[0]
@@ -86,6 +90,7 @@ func (a *App) pickOwnRoomAvatar(cx *core.Scope, roomID id.RoomID, busy *core.Sig
 			busy.Set(true)
 		}
 		go func() {
+			defer removePickedFile(f)
 			mxc, uErr := setAvatarFn(context.Background(), roomID, f.Path, f.Name, f.MIME)
 			cx.Post(func() {
 				if busy != nil {
@@ -106,11 +111,7 @@ func (a *App) pickOwnRoomAvatar(cx *core.Scope, roomID id.RoomID, busy *core.Sig
 		a.roomProfileHooks.pickFile(handleFiles)
 		return
 	}
-	cx.PickFiles(core.PickFilesOptions{
-		Multiple: false,
-		Title:    locales.RoomProfileChooseAvatar(cx),
-		Button:   locales.RoomSettingsSelect(cx),
-	}, handleFiles)
+	pickImageFiles(cx, locales.RoomProfileChooseAvatar(cx), locales.RoomSettingsSelect(cx), handleFiles)
 }
 
 func (a *App) roomProfileSubpage(cx *core.Scope, roomID id.RoomID, isSpace bool) core.Node {

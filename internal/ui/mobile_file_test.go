@@ -130,6 +130,76 @@ func TestMobileLightboxSavesImageToPhotoLibrary(t *testing.T) {
 	}
 }
 
+func TestMobileImagePickerUsesPhotoPickerAndStagesFile(t *testing.T) {
+	a, app, _ := newMobileFileTestApp(t)
+	app.PickImages = func(r nsgotest.ImagePick) []core.PickedFile {
+		if r.Limit != 1 {
+			t.Errorf("image pick limit = %d, want 1", r.Limit)
+		}
+		return []core.PickedFile{{Name: "avatar.png", MIME: "image/png", Data: []byte("pngbytes")}}
+	}
+	var picked []core.File
+	var pickErr error
+	app.Post(func() {
+		pickImageFiles(a.rootCx, "Choose", "Select", func(files []core.File, err error) {
+			picked, pickErr = files, err
+		})
+	})
+	app.Settle()
+	if len(app.Picks) != 1 || len(app.FilePicks) != 0 {
+		t.Fatalf("picks = %+v, file picks = %+v; want photo picker only", app.Picks, app.FilePicks)
+	}
+	if pickErr != nil || len(picked) != 1 {
+		t.Fatalf("picked = %+v, err = %v", picked, pickErr)
+	}
+	f := picked[0]
+	t.Cleanup(func() { removePickedFile(f) })
+	if !f.Temporary || f.Name != "avatar.png" || f.MIME != "image/png" || f.Path == "" {
+		t.Fatalf("picked file = %+v", f)
+	}
+	if data, err := os.ReadFile(f.Path); err != nil || string(data) != "pngbytes" {
+		t.Fatalf("staged image = %q, %v", data, err)
+	}
+	removePickedFile(f)
+	if _, err := os.Stat(f.Path); !os.IsNotExist(err) {
+		t.Fatalf("temporary image still exists: %v", err)
+	}
+
+	for _, tc := range []struct {
+		name    string
+		picked  []core.PickedFile
+		wantErr string
+	}{
+		{name: "cancel", picked: nil, wantErr: ""},
+		{name: "too_large", picked: []core.PickedFile{{Name: "big.png", TooLarge: 100}}, wantErr: "Image is too large"},
+		{name: "empty_data", picked: []core.PickedFile{{Name: "broken.png"}}, wantErr: "Could not read the selected image"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app.PickImages = func(nsgotest.ImagePick) []core.PickedFile { return tc.picked }
+			var files []core.File
+			var err error
+			app.Post(func() {
+				pickImageFiles(a.rootCx, "Choose", "Select", func(f []core.File, e error) {
+					files, err = f, e
+				})
+			})
+			app.Settle()
+			if len(files) != 0 {
+				t.Fatalf("files = %+v, want none", files)
+			}
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("err = %v, want nil", err)
+				}
+				return
+			}
+			if err == nil || err.Error() != tc.wantErr {
+				t.Fatalf("err = %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
 func TestMobileAttachmentMenuOffersShareAndOpen(t *testing.T) {
 	a, app, _ := newMobileFileTestApp(t)
 	path := filepath.Join(t.TempDir(), "note.txt")

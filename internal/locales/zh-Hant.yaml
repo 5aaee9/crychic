@@ -1436,6 +1436,9 @@ dlSaveFailed: "無法儲存檔案：{err}"
 dlShareFailed: "無法分享檔案：{err}"
 dlShareUnavailable: 沒有可分享此檔案的應用
 
+imagePickTooLarge: 圖片過大
+imagePickReadFailed: 無法讀取所選圖片
+
 # Uploads
 uploadPickerTitle: 上傳檔案
 uploadPickerButton: 上傳

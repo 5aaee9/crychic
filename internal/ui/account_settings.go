@@ -629,18 +629,19 @@ func (s *settingsState) pickAvatar() {
 	if s.uploadingAvatar.Get() || !s.serverCaps().CanSetAvatar {
 		return
 	}
-	s.cx.PickFiles(core.PickFilesOptions{
-		Multiple: false,
-		Title:    locales.SettingsChooseAvatarTitle(s.cx),
-		Button:   locales.CommonSelect(s.cx),
-	}, func(files []core.File, err error) {
-		if err != nil || len(files) == 0 || files[0].Path == "" {
+	pickImageFiles(s.cx, locales.SettingsChooseAvatarTitle(s.cx), locales.CommonSelect(s.cx), func(files []core.File, err error) {
+		if err != nil {
+			s.app.showErrorToast(err, locales.SettingsUpdateAvatarFailed(s.cx, formatMatrixError(locales.For(s.cx), err)))
+			return
+		}
+		if len(files) == 0 || files[0].Path == "" {
 			return
 		}
 		f := files[0]
 		s.uploadingAvatar.Set(true)
 		svc := s.app.matrix
 		go func() {
+			defer removePickedFile(f)
 			uErr := svc.SetOwnAvatar(context.Background(), f.Path, f.Name, f.MIME)
 			s.cx.Post(func() {
 				s.uploadingAvatar.Set(false)
@@ -1571,18 +1572,19 @@ func (s *settingsState) pickBanner() {
 	if s.uploadingBanner.Get() || s.app.matrix == nil || !s.serverCaps().CanSetBanner {
 		return
 	}
-	s.cx.PickFiles(core.PickFilesOptions{
-		Multiple: false,
-		Title:    locales.SettingsChooseBannerTitle(s.cx),
-		Button:   locales.CommonSelect(s.cx),
-	}, func(files []core.File, err error) {
-		if err != nil || len(files) == 0 || files[0].Path == "" {
+	pickImageFiles(s.cx, locales.SettingsChooseBannerTitle(s.cx), locales.CommonSelect(s.cx), func(files []core.File, err error) {
+		if err != nil {
+			s.app.showErrorToast(err, locales.SettingsUpdateBannerFailed(s.cx, formatMatrixError(locales.For(s.cx), err)))
+			return
+		}
+		if len(files) == 0 || files[0].Path == "" {
 			return
 		}
 		f := files[0]
 		s.uploadingBanner.Set(true)
 		svc := s.app.matrix
 		go func() {
+			defer removePickedFile(f)
 			uErr := svc.SetOwnBanner(context.Background(), f.Path, f.Name, f.MIME)
 			s.cx.Post(func() {
 				s.uploadingBanner.Set(false)

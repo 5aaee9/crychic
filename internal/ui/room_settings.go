@@ -253,21 +253,19 @@ func (a *App) buildRoomSettingsSections(
 		if isSpace {
 			pickerTitle = locales.RoomSettingsChooseSpaceAvatar(cx)
 		}
-		cx.PickFiles(core.PickFilesOptions{
-			Multiple: false,
-			Title:    pickerTitle,
-			Button:   locales.RoomSettingsSelect(cx),
-		}, func(files []core.File, err error) {
-			if err != nil || len(files) == 0 {
+		pickImageFiles(cx, pickerTitle, locales.RoomSettingsSelect(cx), func(files []core.File, err error) {
+			if err != nil {
+				a.showErrorToast(err, locales.RoomSettingsAvatarUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
+				return
+			}
+			if len(files) == 0 || files[0].Path == "" {
 				return
 			}
 			f := files[0]
-			if f.Path == "" {
-				return
-			}
 			uploadingAvatar.Set(true)
 			svc := a.matrix
 			go func() {
+				defer removePickedFile(f)
 				uErr := svc.SetRoomAvatar(context.Background(), rid, f.Path, f.Name, f.MIME)
 				cx.Post(func() {
 					uploadingAvatar.Set(false)
@@ -311,18 +309,19 @@ func (a *App) buildRoomSettingsSections(
 		if isSpace {
 			pickerTitle = locales.RoomSettingsChooseSpaceBanner(cx)
 		}
-		cx.PickFiles(core.PickFilesOptions{
-			Multiple: false,
-			Title:    pickerTitle,
-			Button:   locales.RoomSettingsSelect(cx),
-		}, func(files []core.File, err error) {
-			if err != nil || len(files) == 0 || files[0].Path == "" {
+		pickImageFiles(cx, pickerTitle, locales.RoomSettingsSelect(cx), func(files []core.File, err error) {
+			if err != nil {
+				a.showErrorToast(err, locales.RoomSettingsBannerUpdateFailed(cx, formatMatrixError(locales.For(cx), err)))
+				return
+			}
+			if len(files) == 0 || files[0].Path == "" {
 				return
 			}
 			f := files[0]
 			uploadingBanner.Set(true)
 			svc := a.matrix
 			go func() {
+				defer removePickedFile(f)
 				mxc, uErr := svc.SetRoomBanner(context.Background(), rid, f.Path, f.Name, f.MIME)
 				cx.Post(func() {
 					uploadingBanner.Set(false)
