@@ -5,7 +5,6 @@ package ui
 
 import (
 	"bytes"
-	"path/filepath"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -49,7 +48,7 @@ func (a *App) saveExitReport(cx *core.Scope) {
 					a.showToast(locales.LastExitSaveFailed(cx, err.Error()))
 				case saved:
 					a.exitReport.Set(nil)
-					a.showToast(locales.DlSavedToast(cx, filepath.Base(path)))
+					a.showToast(locales.DlSavedToast(cx, savedToastName(path, name)))
 				}
 			})
 		})

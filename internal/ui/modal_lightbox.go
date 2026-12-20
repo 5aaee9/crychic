@@ -666,14 +666,14 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		} else if name == "" {
 			name = "image.png"
 		}
+		if isMobilePlatform(cx) {
+			a.saveLightboxMobile(cx, t, name)
+			return
+		}
 		if t.MXC == "" {
 			if len(t.Data) > 0 {
 				cx.SaveFile(core.SaveOptions{Name: name, Data: t.Data}, func(saved bool, path string, err error) {
-					if err != nil {
-						a.showErrorToast(err, locales.ModalEditSaveFailed(cx, formatMatrixError(locales.For(cx), err)))
-					} else if saved {
-						a.showToast(locales.DlSavedToast(cx, filepath.Base(path)))
-					}
+					a.showSaveResult(cx, saved, path, name, err)
 				})
 				return
 			}
@@ -691,11 +691,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 				}
 				cx.Post(func() {
 					cx.SaveFile(core.SaveOptions{Name: name, Data: data}, func(saved bool, path string, err error) {
-						if err != nil {
-							a.showErrorToast(err, locales.ModalEditSaveFailed(cx, formatMatrixError(locales.For(cx), err)))
-						} else if saved {
-							a.showToast(locales.DlSavedToast(cx, filepath.Base(path)))
-						}
+						a.showSaveResult(cx, saved, path, name, err)
 					})
 				})
 			}()
@@ -717,11 +713,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 	openExternally := func() {
 		m := lightboxMsg()
 		if dl, ok := a.savedAttachment(m); ok {
-			if dl.Openable {
-				a.openDownload(cx, dl)
-			} else {
-				a.revealSavedFile(cx, dl.Path)
-			}
+			a.activateSavedDownload(cx, dl)
 			return
 		}
 		saveOrReveal()
@@ -1187,7 +1179,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 					return core.View{
 						LabelFunc: func() string {
 							if dl, ok := dlState(); ok {
-								if dl.Status == downloadDone && dl.Path != "" {
+								if dl.Status == downloadDone && dl.Path != "" && !isMobilePlatform(cx) {
 									return locales.DlShowInFolderLower(cx)
 								}
 								if dl.Status == downloadActive {
@@ -1204,7 +1196,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 						},
 						Tooltip: a.tooltipFunc(func() string {
 							if dl, ok := dlState(); ok {
-								if dl.Status == downloadDone && dl.Path != "" {
+								if dl.Status == downloadDone && dl.Path != "" && !isMobilePlatform(cx) {
 									return locales.DlShowInFolderLower(cx)
 								}
 								if dl.Status == downloadActive {
@@ -1251,7 +1243,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 								Else: func(cx *core.Scope) core.Node {
 									return core.Icon{
 										SVGFunc: func() *core.SVG {
-											if dl, ok := dlState(); ok && dl.Status == downloadDone && dl.Path != "" {
+											if dl, ok := dlState(); ok && dl.Status == downloadDone && dl.Path != "" && !isMobilePlatform(cx) {
 												return lucide.Check()
 											}
 											return lucide.Download()
@@ -1259,7 +1251,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 										StyleFunc: func() core.Style {
 											p := a.roles()
 											c := p.TextSecondary
-											if dl, ok := dlState(); ok && dl.Status == downloadDone && dl.Path != "" {
+											if dl, ok := dlState(); ok && dl.Status == downloadDone && dl.Path != "" && !isMobilePlatform(cx) {
 												c = p.Success
 											}
 											return core.Style{FontSize: 16, Color: c}

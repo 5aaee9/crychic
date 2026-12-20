@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"database/sql"
 	"os"
-	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -101,7 +100,7 @@ func (a *App) exportDiagnostics(cx *core.Scope, done func(ok bool)) {
 				case err != nil:
 					a.showToast(locales.SettingsAboutExportFailed(cx, err.Error()))
 				case saved:
-					a.showToast(locales.DlSavedToast(cx, filepath.Base(path)))
+					a.showToast(locales.DlSavedToast(cx, savedToastName(path, name)))
 				}
 				finish(true)
 			})

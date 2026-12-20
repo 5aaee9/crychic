@@ -109,11 +109,8 @@ func (a *App) requestComposerFocus() {
 	if a.composerFocus == nil || a.selectedRoom.GetUntracked() == "" || a.isSelectedRoomReadOnly() {
 		return
 	}
-	if cx := a.chatRootScope(); cx != nil {
-		switch cx.Env().OS() {
-		case core.OSAndroid, core.OSIOS:
-			return
-		}
+	if a.mobilePlatform() {
+		return
 	}
 	a.composerFocus.Update(func(n uint64) uint64 { return n + 1 })
 }

@@ -1431,6 +1431,10 @@ dlFrom: 來自
 dlShowInFolderLower: 在資料夾中顯示
 dlShowInFolder: 在資料夾中顯示
 dlRemoveFromList: 從列表中移除
+dlShare: 分享
+dlSaveFailed: "無法儲存檔案：{err}"
+dlShareFailed: "無法分享檔案：{err}"
+dlShareUnavailable: 沒有可分享此檔案的應用
 
 # Uploads
 uploadPickerTitle: 上傳檔案

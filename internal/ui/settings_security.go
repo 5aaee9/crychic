@@ -6,7 +6,6 @@ package ui
 import (
 	"context"
 	"os"
-	"path/filepath"
 	"strconv"
 
 	"github.com/nsgo-dev/nsgo/base"
@@ -135,7 +134,7 @@ func (a *App) roomKeysDialog(cx *core.Scope) core.Node {
 					fail(err)
 				case saved:
 					closeDialog()
-					a.showToast(locales.DlSavedToast(cx, filepath.Base(path)))
+					a.showToast(locales.DlSavedToast(cx, savedToastName(path, roomKeysFileName)))
 				default:
 					busy.Set(false)
 				}

@@ -1594,6 +1594,10 @@ dlFrom: From
 dlShowInFolderLower: Show in folder
 dlShowInFolder: Show in Folder
 dlRemoveFromList: Remove from List
+dlShare: Share
+dlSaveFailed: "Could not save file: {err}"
+dlShareFailed: "Could not share file: {err}"
+dlShareUnavailable: No application available to share this file
 
 # Uploads
 uploadPickerTitle: Upload files

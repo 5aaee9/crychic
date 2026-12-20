@@ -65,7 +65,7 @@ func (a *App) saveSchemeFile(cx *core.Scope, name string, data []byte, failMsg f
 			log.Warn().Err(err).Str("name", name).Msg("Could not save color scheme")
 			a.showToast(failMsg(cx))
 		case saved:
-			a.showToast(locales.DlSavedToast(cx, filepath.Base(path)))
+			a.showToast(locales.DlSavedToast(cx, savedToastName(path, name)))
 		}
 	})
 }

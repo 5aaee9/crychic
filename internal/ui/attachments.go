@@ -464,10 +464,14 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMess
 		return ok && dl.Status == downloadDone && dl.Path != ""
 	}
 
+	savedLabel := func() string {
+		dl, _ := dlState()
+		return a.savedDownloadLabel(cx, dl)
+	}
 	row := core.View{
 		LabelFunc: func() string {
 			if isSaved() {
-				return locales.DlShowInFolderLower(cx)
+				return savedLabel()
 			}
 			if isDownloading() {
 				return locales.AttachDownloadingLabel(cx)
@@ -476,7 +480,7 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMess
 		},
 		Tooltip: a.tooltipFunc(func() string {
 			if isSaved() {
-				return locales.DlShowInFolderLower(cx)
+				return savedLabel()
 			}
 			if isDownloading() {
 				return locales.AttachDownloading(cx)
@@ -610,7 +614,10 @@ func (a *App) attachmentFileRow(cx *core.Scope, itemAt func() attachment, inMess
 								When: isSaved,
 								Then: func(cx *core.Scope) core.Node {
 									return core.Icon{
-										SVG: lucide.FolderOpen(),
+										SVGFunc: func() *core.SVG {
+											dl, _ := dlState()
+											return a.savedDownloadIcon(cx, dl)
+										},
 										StyleFunc: func() core.Style {
 											return core.Style{FontSize: 15, Color: a.roles().Text}
 										},

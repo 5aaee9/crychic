@@ -5,7 +5,6 @@ package ui
 
 import (
 	"context"
-	"path/filepath"
 	"strings"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -188,7 +187,7 @@ func (a *App) recoverySetupPanel(cx *core.Scope, spec recoverySetupSpec) core.No
 			case err != nil:
 				showErr(err)
 			case saved:
-				a.showToast(locales.DlSavedToast(cx, filepath.Base(path)))
+				a.showToast(locales.DlSavedToast(cx, savedToastName(path, recoveryKeyFileName)))
 			}
 		})
 	}

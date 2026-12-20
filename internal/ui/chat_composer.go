@@ -149,8 +149,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 		TestID: "chat-composer",
 		StyleFunc: func() core.Style {
 			bottom := core.Points(16)
-			switch cx.Env().OS() {
-			case core.OSAndroid, core.OSIOS:
+			if isMobilePlatform(cx) {
 				bottom = 0
 			}
 			if cx.Env().KeyboardHeight() > 0 {

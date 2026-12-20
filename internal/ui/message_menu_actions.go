@@ -344,7 +344,7 @@ func (a *App) mediaMenuEntries(target messageMenuTarget) []messageMenuEntry {
 	pane := target.Kind == messageMenuAttachmentPane
 	file := target.Kind == messageMenuFile || pane && isAttachmentMessage(mediaAt())
 	sticker := target.Kind == messageMenuSticker
-	download, saveAs, open := a.attachmentMenuActions(mediaAt)
+	download, saveAs, open, share := a.attachmentMenuActions(mediaAt)
 	filename := func() string {
 		if m := mediaAt(); m != nil {
 			return cmp.Or(m.MediaFilename, m.Body)
@@ -370,7 +370,7 @@ func (a *App) mediaMenuEntries(target messageMenuTarget) []messageMenuEntry {
 		entries := []messageMenuEntry{
 			menuSplitEntry(download, copyName),
 			menuItemEntry(importScheme),
-			menuSubmenuEntry("attachment", lucide.Paperclip, locales.MsgAttachmentTitle, saveAs, open),
+			menuSubmenuEntry("attachment", lucide.Paperclip, locales.MsgAttachmentTitle, saveAs, share, open),
 		}
 		if !pane {
 			entries = append(entries, menuItemEntry(a.captionMenuAction(target)))
@@ -411,7 +411,7 @@ func (a *App) mediaMenuEntries(target messageMenuTarget) []messageMenuEntry {
 		},
 	}
 	entries := []messageMenuEntry{menuSplitEntry(copyImage, download)}
-	items := []messageMenuAction{view, saveAs, open}
+	items := []messageMenuAction{view, saveAs, share, open}
 	if sticker {
 		entries = append(entries, a.stickerPackMenuEntry(mediaAt, target.StickerDetails))
 	} else {
