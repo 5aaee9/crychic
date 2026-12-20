@@ -1,5 +1,5 @@
 EAPI=8
-inherit xdg
+inherit optfeature xdg
 DESCRIPTION="Matrix client"
 HOMEPAGE="https://github.com/crychic-dev/crychic"
 SRC_URI="
@@ -17,4 +17,11 @@ src_install() {
     dobin crychic-*/bin/crychic
     insinto /usr/share
     doins -r crychic-*/share/*
+}
+
+pkg_postinst() {
+    xdg_pkg_postinst
+    optfeature "video playback and notification sounds" media-libs/gstreamer media-libs/gst-plugins-base media-plugins/gst-plugins-meta
+    optfeature "hardware-accelerated video encoding and decoding" media-libs/libva
+    optfeature "native file chooser and system settings integration" sys-apps/xdg-desktop-portal
 }

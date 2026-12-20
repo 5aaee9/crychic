@@ -4,6 +4,8 @@ Architecture: @architecture@
 Maintainer: Aleksana <me@aleksana.moe>
 Installed-Size: @installedSize@
 Depends: libgtk-4-1 (>= 4.14)
+Recommends: gstreamer1.0-libav, gstreamer1.0-plugins-bad, gstreamer1.0-plugins-base, gstreamer1.0-plugins-good, xdg-desktop-portal
+Suggests: libva2
 Section: net
 Priority: optional
 NSGo-Channel: direct
