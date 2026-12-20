@@ -14,20 +14,18 @@ import (
 // Negotiate two independent, initially muted slots in the publisher's offer.
 // Starting a share during ICE then needs no second offer or signalling race.
 type meshVideo struct {
-	track, h264 *webrtc.TrackLocalStaticSample
-	capture     atomic.Pointer[videoCapture]
+	tracks  [len(videoFormats)]*webrtc.TrackLocalStaticSample
+	capture atomic.Pointer[videoCapture]
 }
 
 func (m *mesh) initVideo() error {
 	for i, name := range []string{"camera", "screen"} {
-		t, err := webrtc.NewTrackLocalStaticSample(vp8Capability, name, "crychic-"+name)
-		if err != nil {
-			return err
-		}
-		m.video[i].track = t
-		m.video[i].h264, err = webrtc.NewTrackLocalStaticSample(h264Capability, name, "crychic-"+name)
-		if err != nil {
-			return err
+		for j, format := range videoFormats {
+			t, err := webrtc.NewTrackLocalStaticSample(format.capability, name, "crychic-"+name)
+			if err != nil {
+				return err
+			}
+			m.video[i].tracks[j] = t
 		}
 	}
 	return nil
@@ -35,7 +33,7 @@ func (m *mesh) initVideo() error {
 func (m *mesh) attachVideo(c *meshConn) error {
 	for i := range m.video {
 		v := &m.video[i]
-		tr, err := c.pc.AddTransceiverFromTrack(v.track, webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionSendonly})
+		tr, err := c.pc.AddTransceiverFromTrack(v.tracks[videoVP8], webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionSendonly})
 		if err != nil {
 			return err
 		}
@@ -75,30 +73,32 @@ func (m *mesh) switchVideo(c *meshConn, i int) {
 	}
 	m.bindVideo(tr.Sender(), i)
 }
+func meshCodec(current videoCodec, offered []webrtc.RTPCodecParameters) videoCodec {
+	best := videoVP8
+	for _, p := range offered {
+		if c, ok := parseVideoCodec(p.MimeType); ok && c >= current && c < best {
+			best = c
+		}
+	}
+	return best
+}
 func (m *mesh) bindVideo(sender *webrtc.RTPSender, i int) {
 	slot := &m.video[i]
 	v := slot.capture.Load()
 	if v == nil {
 		return
 	}
-	target := slot.track
-	if v.hardware.Load() {
-		target = slot.h264
-		ok := false
-		for _, codec := range sender.GetParameters().Codecs {
-			if codec.MimeType == webrtc.MimeTypeH264 {
-				ok = true
-				break
-			}
-		}
-		if !ok {
-			v.software.Store(true)
-			target = slot.track
-		}
+	current := videoCodec(v.codec.Load())
+	if next := meshCodec(current, sender.GetParameters().Codecs); next != current {
+		v.fallback(next)
+		return
 	}
+	target := slot.tracks[current]
 	if sender.Track() != target {
 		if err := sender.ReplaceTrack(target); err != nil {
-			v.software.Store(true)
+			if current < videoVP8 {
+				v.fallback(current + 1)
+			}
 			m.log.Warn().Err(err).Msg("Cannot bind mesh video codec")
 		}
 	}
@@ -116,7 +116,7 @@ func (m *mesh) consumeVideo(c *meshConn, meta rtcwire.ConsumptionMetadata) {
 		}
 		var t webrtc.TrackLocal
 		if used {
-			t = m.video[i].track
+			t = m.video[i].tracks[videoVP8]
 		}
 		if err := sender.ReplaceTrack(t); err != nil {
 			m.log.Warn().Err(err).Msg("Cannot switch mesh video track")

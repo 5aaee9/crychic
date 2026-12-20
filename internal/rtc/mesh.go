@@ -158,11 +158,12 @@ func newMesh(parent context.Context, log *zerolog.Logger, sig meshSignaler, self
 	if err := me.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: opusCapability, PayloadType: 111}, webrtc.RTPCodecTypeAudio); err != nil {
 		return nil, err
 	}
-	if err := me.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: vp8Capability, PayloadType: 96}, webrtc.RTPCodecTypeVideo); err != nil {
-		return nil, err
-	}
-	if h264Available() {
-		if err := me.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: h264Capability, PayloadType: 102}, webrtc.RTPCodecTypeVideo); err != nil {
+	for i, ok := range decodableVideo() {
+		if !ok {
+			continue
+		}
+		f := videoFormats[i]
+		if err := me.RegisterCodec(webrtc.RTPCodecParameters{RTPCodecCapability: f.capability, PayloadType: f.payload}, webrtc.RTPCodecTypeVideo); err != nil {
 			return nil, err
 		}
 	}

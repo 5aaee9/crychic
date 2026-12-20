@@ -32,17 +32,26 @@ func (o VideoOptions) CameraOptions() camera.Options {
 }
 
 type videoCapture struct {
-	options            VideoOptions
-	kind               state.CallStreamKind
-	ctx                context.Context
-	cancel             context.CancelFunc
-	frames             chan bgraFrame
-	hardware, software atomic.Bool
-	loss               atomic.Uint32
-	force              atomic.Bool
-	ready              bool
+	options        VideoOptions
+	kind           state.CallStreamKind
+	ctx            context.Context
+	cancel         context.CancelFunc
+	frames         chan bgraFrame
+	codec, minimum atomic.Uint32
+	loss           atomic.Uint32
+	force          atomic.Bool
+	ready          bool
 }
 
+// A shared mesh encoder can only move towards a codec all peers accept.
+func (v *videoCapture) fallback(next videoCodec) {
+	for old := v.minimum.Load(); old < uint32(next); old = v.minimum.Load() {
+		if v.minimum.CompareAndSwap(old, uint32(next)) {
+			v.force.Store(true)
+			return
+		}
+	}
+}
 func (v *videoCapture) offer(f bgraFrame) {
 	select {
 	case <-v.frames:
@@ -179,11 +188,19 @@ func (k *call) publishVideo(conn *sfuConn, v *videoCapture, w, h int) (*videoPub
 		opt.Name = "screen"
 	}
 	opts := []lksdk.LocalTrackOptions{lksdk.WithRTCPHandler(v.feedback)}
-	codec, seal := vp8Capability, sealVP8
-	if v.hardware.Load() {
-		codec, seal = h264Capability, e2ee.EncryptGCMH264SampleCustomCipher
-	}
+	format := videoCodec(v.codec.Load())
+	codec := videoFormats[format].capability
 	if k.encrypted {
+		seal := sealVP8
+		switch format {
+		case videoH264:
+			seal = e2ee.EncryptGCMH264SampleCustomCipher
+		case videoHEVC:
+			seal = e2ee.EncryptGCMH265SampleCustomCipher
+		case videoVP8:
+		default:
+			return nil, errors.New("unsupported encrypted video codec")
+		}
 		enc, err := e2ee.NewGCMFrameEncryptor(&k.own, seal)
 		if err != nil {
 			return nil, err
@@ -253,7 +270,7 @@ func (k *call) sendVideo(v *videoCapture) error {
 			if !validVideoSize(w, h) {
 				return errors.New("invalid video dimensions")
 			}
-			if src.Width != w || src.Height != h || hw != nil && v.software.Load() {
+			if src.Width != w || src.Height != h || v.codec.Load() < v.minimum.Load() {
 				if hw != nil {
 					hw.Close()
 					hw = nil
@@ -269,12 +286,16 @@ func (k *call) sendVideo(v *videoCapture) error {
 				rateCheck = now
 				v.loss.Store(0)
 				var err error
-				if !v.software.Load() {
-					hw, err = newH264Encoder(v.ctx, w, h, fps, kbps)
-					if err != nil {
-						hw = nil
-						k.log().Debug().Err(err).Msg("Using VP8")
+				format := videoCodec(v.minimum.Load())
+				for ; format < videoVP8; format++ {
+					if !decodableVideo()[format] || k.mesh == nil && format != videoH264 {
+						continue
 					}
+					hw, err = newHardwareEncoder(v.ctx, format, w, h, fps, kbps)
+					if err == nil {
+						break
+					}
+					k.log().Debug().Err(err).Str("codec", videoFormats[format].capability.MimeType).Msg("Video encoder unavailable")
 				}
 				if hw == nil {
 					src = newI420(w, h)
@@ -286,7 +307,7 @@ func (k *call) sendVideo(v *videoCapture) error {
 				} else {
 					src = govpx.Image{Width: w, Height: h}
 				}
-				v.hardware.Store(hw != nil)
+				v.codec.Store(uint32(format))
 				if v.ready && k.mesh != nil {
 					k.mesh.setVideo(v.kind, v)
 				}
@@ -315,9 +336,8 @@ func (k *call) sendVideo(v *videoCapture) error {
 			if hw != nil {
 				data, err = hw.encode(raw, key)
 				if err != nil {
-					k.log().Warn().Err(err).Msg("Hardware video failed, switching to VP8")
-					v.software.Store(true)
-					v.force.Store(true)
+					k.log().Warn().Err(err).Msg("Hardware video failed, trying next codec")
+					v.fallback(hw.codec + 1)
 					continue
 				}
 			} else {
@@ -341,8 +361,7 @@ func (k *call) sendVideo(v *videoCapture) error {
 				var err error
 				pub, err = k.publishVideo(conn, v, w, h)
 				if err != nil && hw != nil {
-					v.software.Store(true)
-					v.force.Store(true)
+					v.fallback(hw.codec + 1)
 					continue
 				}
 				if err != nil {
@@ -382,10 +401,7 @@ func (k *call) sendVideo(v *videoCapture) error {
 				}
 			}
 			if k.mesh != nil {
-				track := k.mesh.video[v.kind].track
-				if hw != nil {
-					track = k.mesh.video[v.kind].h264
-				}
+				track := k.mesh.video[v.kind].tracks[v.codec.Load()]
 				if err := track.WriteSample(sample); err != nil {
 					k.log().Warn().Err(err).Msg("Failed to send mesh video")
 				}

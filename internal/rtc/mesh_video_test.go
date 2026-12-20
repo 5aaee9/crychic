@@ -8,6 +8,7 @@ import (
 	"crychic/internal/matrix"
 	"crychic/internal/matrix/rtcwire"
 	"crychic/internal/state"
+	"github.com/pion/webrtc/v4"
 	"github.com/rs/zerolog"
 	"testing"
 	"time"
@@ -83,6 +84,26 @@ func TestMeshVideoAndScreen(t *testing.T) {
 			t.Fatalf("wrong source %v: %v", s, color)
 		}
 	}
+	// A late VP8-only subscriber forces the existing receiver to change decoder on the same track.
+	sender.video.Lock()
+	capture := sender.video.local[state.CallStreamCamera]
+	sender.video.Unlock()
+	capture.fallback(videoVP8)
+	green := bgraFrame{make([]byte, 960*540*4), 960, 540, 960 * 4}
+	for i := 1; i < len(green.pixels); i += 4 {
+		green.pixels[i] = 255
+	}
+	waitFor(t, "VP8 on existing camera", func() bool {
+		capture.offer(green)
+		receiver.video.Lock()
+		defer receiver.video.Unlock()
+		for _, f := range receiver.video.feeds {
+			if f.Kind == state.CallStreamCamera {
+				return f.track.Codec().MimeType == webrtc.MimeTypeVP8 && f.frame != nil && f.frame.RGBAAt(20, 20).G > 220
+			}
+		}
+		return false
+	})
 	screen()
 	waitFor(t, "screen stop", func() bool {
 		streams := receiver.ctl.State().Streams

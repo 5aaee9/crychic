@@ -9,6 +9,7 @@ import (
 	"image"
 	"os"
 	"runtime"
+	"strings"
 	"sync"
 
 	"github.com/pion/webrtc/v4"
@@ -16,24 +17,56 @@ import (
 	"golang.org/x/image/draw"
 )
 
-var h264Capability = webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264, ClockRate: 90000, SDPFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f", RTCPFeedback: vp8Capability.RTCPFeedback}
+type videoCodec uint32
+
+const (
+	videoAV1 videoCodec = iota
+	videoH264
+	videoHEVC
+	videoVP8
+)
+
+var videoFormats = [...]struct {
+	codec      hw.Codec
+	capability webrtc.RTPCodecCapability
+	payload    webrtc.PayloadType
+}{
+	videoAV1:  {hw.AV1, webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeAV1, ClockRate: 90000, RTCPFeedback: vp8Capability.RTCPFeedback}, 45},
+	videoH264: {hw.H264, webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH264, ClockRate: 90000, SDPFmtpLine: "level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f", RTCPFeedback: vp8Capability.RTCPFeedback}, 102},
+	videoHEVC: {hw.HEVC, webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeH265, ClockRate: 90000, RTCPFeedback: vp8Capability.RTCPFeedback}, 116},
+	videoVP8:  {"", vp8Capability, 96},
+}
+
+func parseVideoCodec(mime string) (videoCodec, bool) {
+	for i, f := range videoFormats {
+		if strings.EqualFold(f.capability.MimeType, mime) {
+			return videoCodec(i), true
+		}
+	}
+	return 0, false
+}
 
 func validVideoSize(w, h int) bool {
 	return w >= 2 && h >= 2 && w <= 8192 && h <= 8192 && w*h <= 8192*4320
 }
 func videoKbps(w, h, fps int) int { return min(50000, max(300, w*h*fps/16000)) }
 
-var h264Available = sync.OnceValue(func() bool {
-	d, err := newH264Decoder(context.Background())
-	if err != nil {
-		return false
+var decodableVideo = sync.OnceValue(func() [len(videoFormats)]bool {
+	var ok [len(videoFormats)]bool
+	ok[videoVP8] = true
+	for c := videoAV1; c < videoVP8; c++ {
+		d, err := newHardwareDecoder(context.Background(), c)
+		if err == nil {
+			ok[c] = true
+			d.Close()
+		}
 	}
-	d.Close()
-	return true
+	return ok
 })
 
 type hardwareEncoder struct {
 	hw.Encoder
+	codec     videoCodec
 	ctx       context.Context
 	w, h      int
 	pts, step int64
@@ -44,10 +77,12 @@ type hardwareEncoder struct {
 // unusable backend once, without overriding an explicit device policy.
 var skipUnsupportedGPU sync.Once
 
-func newH264Encoder(ctx context.Context, w, h, fps, kbps int) (*hardwareEncoder, error) {
-	open := func() (hw.Encoder, error) {
-		return hw.NewEncoder(ctx, hw.H264, w, h, hw.WithInputFormat(hw.BGRA), hw.WithLowLatency(), hw.WithProfile(hw.ProfileBaseline), hw.WithFrameRate(float64(fps)), hw.WithBitrate(kbps*1000))
+func newHardwareEncoder(ctx context.Context, codec videoCodec, w, h, fps, kbps int) (*hardwareEncoder, error) {
+	opts := []hw.EncoderOption{hw.WithInputFormat(hw.BGRA), hw.WithLowLatency(), hw.WithFrameRate(float64(fps)), hw.WithBitrate(kbps * 1000)}
+	if codec == videoH264 {
+		opts = append(opts, hw.WithProfile(hw.ProfileBaseline))
 	}
+	open := func() (hw.Encoder, error) { return hw.NewEncoder(ctx, videoFormats[codec].codec, w, h, opts...) }
 	enc, err := open()
 	var failure *hw.BackendError
 	if errors.As(err, &failure) && failure.Backend == "nvidia" && failure.Op == "nvEncOpenEncodeSessionEx" && failure.Status == 2 {
@@ -67,13 +102,13 @@ func newH264Encoder(ctx context.Context, w, h, fps, kbps int) (*hardwareEncoder,
 	if err != nil {
 		return nil, err
 	}
-	return &hardwareEncoder{Encoder: enc, ctx: ctx, w: w, h: h, step: 90000 / int64(fps)}, nil
+	return &hardwareEncoder{Encoder: enc, codec: codec, ctx: ctx, w: w, h: h, step: 90000 / int64(fps)}, nil
 }
 
 // v0.6.0 fixes the target at open. Swap only after the new session is ready
 // so a device limit cannot interrupt an active track or its encryption state.
 func (e *hardwareEncoder) setBitrate(fps, kbps int) error {
-	next, err := newH264Encoder(e.ctx, e.w, e.h, fps, kbps)
+	next, err := newHardwareEncoder(e.ctx, e.codec, e.w, e.h, fps, kbps)
 	if err != nil {
 		return err
 	}
@@ -110,8 +145,8 @@ type hardwareDecoder struct {
 	pts int64
 }
 
-func newH264Decoder(ctx context.Context) (*hardwareDecoder, error) {
-	d, err := hw.NewDecoder(ctx, hw.H264, hw.WithOutputFormat(hw.RGBA), hw.WithDecodeOrder())
+func newHardwareDecoder(ctx context.Context, codec videoCodec) (*hardwareDecoder, error) {
+	d, err := hw.NewDecoder(ctx, videoFormats[codec].codec, hw.WithOutputFormat(hw.RGBA), hw.WithDecodeOrder())
 	if err != nil {
 		return nil, err
 	}

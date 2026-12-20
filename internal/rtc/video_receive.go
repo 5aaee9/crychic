@@ -9,13 +9,14 @@ import (
 	"github.com/livekit/protocol/livekit"
 	lksdk "github.com/livekit/server-sdk-go/v2"
 	"github.com/livekit/server-sdk-go/v2/e2ee"
+	"github.com/pion/rtp"
 	"github.com/pion/rtp/codecs"
 	"github.com/pion/webrtc/v4"
 	"github.com/pion/webrtc/v4/pkg/media/samplebuilder"
 	"github.com/thesyncim/govpx"
 	"image"
 	"slices"
-	"strings"
+
 	"sync"
 	"time"
 )
@@ -149,13 +150,20 @@ func (k *call) sfuVideo(conn *sfuConn, track *webrtc.TrackRemote, pub *lksdk.Rem
 	if k.encrypted && (pub.TrackInfo() == nil || pub.TrackInfo().Encryption != livekit.Encryption_GCM) {
 		return
 	}
+	codec, ok := parseVideoCodec(track.Codec().MimeType)
+	if !ok || k.encrypted && codec == videoAV1 {
+		return
+	}
 	id := rp.Identity()
 	ring := k.retainStream(id, k.encrypted)
 	var decrypt frameDecryptor
 	if k.encrypted {
 		open := openVP8
-		if strings.EqualFold(track.Codec().MimeType, webrtc.MimeTypeH264) {
+		switch codec {
+		case videoH264:
 			open = e2ee.DecryptGCMH264SampleCustomCipher
+		case videoHEVC:
+			open = e2ee.DecryptGCMH265SampleCustomCipher
 		}
 		decrypt = e2ee.NewGCMFrameDecryptor(ring, open, conn.room.SifTrailer())
 	}
@@ -210,23 +218,29 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 			closeDecoder()
 			mime = current
 			needKey = true
-			switch {
-			case strings.EqualFold(mime, webrtc.MimeTypeH264):
-				sb = samplebuilder.New(2048, &codecs.H264Packet{}, 90000, samplebuilder.WithMaxTimeDelay(200*time.Millisecond))
-				decoder, e := newH264Decoder(k.ctx)
-				if e != nil {
-					k.log().Warn().Err(e).Msg("H.264 decoder unavailable")
-					return
-				}
-				hw = decoder
-			case strings.EqualFold(mime, webrtc.MimeTypeVP8):
-				sb = samplebuilder.New(2048, &codecs.VP8Packet{}, 90000, samplebuilder.WithMaxTimeDelay(200*time.Millisecond))
+			codec, ok := parseVideoCodec(mime)
+			if !ok {
+				return
+			}
+			var dep rtp.Depacketizer
+			switch codec {
+			case videoAV1:
+				dep = &codecs.AV1Depacketizer{}
+			case videoH264:
+				dep = &codecs.H264Packet{}
+			case videoHEVC:
+				dep = &codecs.H265Depacketizer{}
+			case videoVP8:
+				dep = &codecs.VP8Packet{}
+			}
+			sb = samplebuilder.New(2048, dep, 90000, samplebuilder.WithMaxTimeDelay(200*time.Millisecond))
+			if codec == videoVP8 {
 				dec, err = govpx.NewVP8Decoder(govpx.DecoderOptions{MaxWidth: 8192, MaxHeight: 8192})
-				if err != nil {
-					k.log().Warn().Err(err).Msg("VP8 decoder unavailable")
-					return
-				}
-			default:
+			} else {
+				hw, err = newHardwareDecoder(k.ctx, codec)
+			}
+			if err != nil {
+				k.log().Warn().Err(err).Str("codec", mime).Msg("Video decoder unavailable")
 				return
 			}
 		}
