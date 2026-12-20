@@ -31,12 +31,16 @@
           crychic-unwrapped.go
           pkgs.golangci-lint
         ];
-        text = ''
-          export CGO_ENABLED=0
-          (cd cmd/crychic && go tool nsgo i18n)
-          golangci-lint run ./...
-          go test -tags ${lib.concatStringsSep "," crychic-unwrapped.tags} -ldflags="-w" ./...
-        '';
+        runtimeEnv.GO_TAGS = lib.concatStringsSep "," crychic-unwrapped.tags;
+        text = builtins.readFile ../../scripts/go-check;
+      };
+      noAiAuthor = pkgs.writeShellApplication {
+        name = "crychic-no-ai-author";
+        runtimeInputs = [
+          pkgs.git
+          pkgs.gnugrep
+        ];
+        text = builtins.readFile ../../scripts/no-ai-author;
       };
     in
     {
@@ -187,30 +191,24 @@
           always_run = true;
           formatter = false;
         };
-        no-claude-coauthor = {
-          enable = true;
-          name = "reject Claude co-author trailers";
-          entry = lib.getExe (
-            pkgs.writeShellApplication {
-              name = "crychic-no-claude-coauthor";
-              runtimeInputs = [ pkgs.gnugrep ];
-              text = ''
-                if grep -v '^#' "$1" | grep -qiE '^[[:space:]]*co-authored-by:.*(claude|anthropic)'; then
-                  echo "commit message contains a Claude/Anthropic Co-authored-by trailer, which is not allowed" >&2
-                  exit 1
-                fi
-              '';
-            }
-          );
-          stages = [ "commit-msg" ];
-          formatter = false;
-        };
         go-check = {
           enable = true;
           name = "go lint and test";
           entry = lib.getExe goCheck;
           stages = [ "pre-push" ];
           pass_filenames = false;
+          always_run = true;
+          formatter = false;
+        };
+        no-ai-author = {
+          enable = true;
+          name = "forbid AI author and co-author";
+          entry = lib.getExe noAiAuthor;
+          stages = [
+            "commit-msg"
+            "pre-push"
+          ];
+          pass_filenames = true;
           always_run = true;
           formatter = false;
         };

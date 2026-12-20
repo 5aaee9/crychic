@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+zero_oid="0000000000000000000000000000000000000000"
+# Match AI coding assistant identities and author-type trailers only.
+# Assisted-By and plain prose mentions remain allowed.
+ai_re='(^|[^[:alnum:]])(claude|anthropic|openai|chatgpt|codex|copilot|gemini|aider|cursoragent|cursor[[:space:]]+agent)([^[:alnum:]]|$)|@(anthropic|openai)\.|@aider\.chat|@cursor\.(com|sh)|gemini-code-assist|^[[:space:]]*cursor([[:space:]]*(<|$))'
+author_trailer_re='^(co-authored-by|authored-by|author|committed-by):'
+failed=0
+
+report_if_ai() {
+  local label="$1"
+  local value="$2"
+  [[ -n "$value" ]] || return 0
+  if printf '%s\n' "$value" | grep -Eiq "$ai_re"; then
+    printf 'blocked: %s: %s\n' "$label" "$value" >&2
+    failed=1
+  fi
+}
+
+check_author_trailers() {
+  local label="$1"
+  local trailers="$2"
+  local line key value
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    if printf '%s\n' "$line" | grep -Eiq "$author_trailer_re"; then
+      key="${line%%:*}"
+      value="${line#*:}"
+      value="${value#"${value%%[![:space:]]*}"}"
+      report_if_ai "$label $key" "$value"
+    fi
+  done <<<"$trailers"
+}
+
+if [[ "${PREK_HOOK_STAGE:-}" == "commit-msg" || ( -z "${PREK_HOOK_STAGE:-}" && $# -ge 1 ) ]]; then
+  msg_file="$1"
+  author_ident="$(git var GIT_AUTHOR_IDENT)"
+  committer_ident="$(git var GIT_COMMITTER_IDENT)"
+  report_if_ai "author" "${author_ident%%> *}>"
+  report_if_ai "committer" "${committer_ident%%> *}>"
+  trailers="$(git stripspace --strip-comments <"$msg_file" | git interpret-trailers --parse)"
+  check_author_trailers "trailer" "$trailers"
+else
+  from_ref="${PRE_COMMIT_FROM_REF:-}"
+  to_ref="${PRE_COMMIT_TO_REF:-}"
+  if [[ "$to_ref" == "$zero_oid" ]]; then
+    exit 0
+  fi
+  if [[ -n "$from_ref" && "$from_ref" != "$zero_oid" && -n "$to_ref" ]]; then
+    rev_spec="${from_ref}..${to_ref}"
+  elif [[ -n "$to_ref" ]]; then
+    rev_spec="$to_ref"
+  else
+    rev_spec="HEAD"
+  fi
+
+  while IFS= read -r -d "" sha && IFS= read -r -d "" author && IFS= read -r -d "" committer && IFS= read -r -d "" trailers; do
+    short_sha="${sha:0:8}"
+    report_if_ai "$short_sha author" "$author"
+    report_if_ai "$short_sha committer" "$committer"
+    check_author_trailers "$short_sha" "$trailers"
+  done < <(git log -z --format='%H%x00%an <%ae>%x00%cn <%ce>%x00%(trailers:only,unfold)' "$rev_spec")
+fi
+
+if ((failed)); then
+  printf 'AI assistants must not be recorded as author, committer, or co-author (Assisted-By is allowed).\n' >&2
+  exit 1
+fi

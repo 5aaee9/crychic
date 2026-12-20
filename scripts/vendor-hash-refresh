@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+FILE="${1:-nix/pkgs/crychic/unwrapped.nix}"
+if [[ -e vendor ]]; then
+  echo "vendor/ already exists" >&2
+  exit 1
+fi
+trap 'rm -rf vendor' EXIT
+
+go mod tidy
+go mod vendor
+
+NAME=$(nix eval --raw .#crychic-unwrapped.goModules.name)
+nix store add-path --name "$NAME" ./vendor >/dev/null
+HASH=$(nix hash path ./vendor)
+
+sed -i -E "s|(vendorHash[[:space:]]*=[[:space:]]*)[^;]*;|\1\"${HASH}\";|" "$FILE"
+echo "Updated $FILE -> $HASH"

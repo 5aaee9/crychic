@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export CGO_ENABLED=0
+(cd cmd/crychic && go tool nsgo i18n)
+golangci-lint run ./...
+go test -tags "${GO_TAGS:-}" -ldflags="-w" ./...
