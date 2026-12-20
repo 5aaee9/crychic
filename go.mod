@@ -126,7 +126,7 @@ require (
 	rsc.io/qr v0.2.0 // indirect
 )
 
-replace github.com/nsgo-dev/nsgo => github.com/crychic-dev/nsgo v0.1.0-beta.1.0.20261219201835-1080b183515c
+replace github.com/nsgo-dev/nsgo => github.com/crychic-dev/nsgo v0.1.0-beta.1.0.20261220061846-8aff733bf623
 
 replace maunium.net/go/mautrix => github.com/crychic-dev/mautrix-go v0.0.0-20261217122158-28d831f4441e
 
