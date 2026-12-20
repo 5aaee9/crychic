@@ -458,6 +458,13 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 				closePopup()
 			}
 		},
+		OnBack: func() bool {
+			if a.detailsPage.GetUntracked() == detailsPageMain {
+				return false
+			}
+			a.detailsPage.Set(detailsPageMain)
+			return true
+		},
 		LabelFunc: func() string { return locales.DetailsTitle(cx) },
 		Width:     460,
 		Height:    570,

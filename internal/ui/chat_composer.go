@@ -142,7 +142,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 			return
 		}
 		if cs.isMain() {
-			a.escapeChat()
+			a.handleBack(cx)
 		}
 	})
 	return core.View{

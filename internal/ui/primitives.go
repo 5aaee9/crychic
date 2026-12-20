@@ -331,8 +331,11 @@ func (a *App) adwIconButtonFunc(cx *core.Scope, svg func() *core.SVG, tip func()
 }
 
 type adwPopupSpec struct {
-	Open          func() bool
-	OnOpenChange  func(open bool, reason base.Reason)
+	Open         func() bool
+	OnOpenChange func(open bool, reason base.Reason)
+	// OnBack handles Escape and the platform back button before the dialog
+	// closes, returning true to keep it open.
+	OnBack        func() bool
 	Title         string
 	TitleFunc     func() string
 	Label         string
@@ -474,9 +477,20 @@ func (a *App) adwPopup(cx *core.Scope, spec adwPopupSpec) core.Node {
 	return base.Dialog{
 		Open:         spec.Open,
 		OnOpenChange: spec.OnOpenChange,
-		Animation:    core.ModalNone,
-		Label:        label,
-		LabelFunc:    labelFunc,
+		OnCancel: func() {
+			if cx.Env().KeyboardHeight() > 0 {
+				cx.DismissKeyboard()
+				return
+			}
+			if spec.OnBack != nil && spec.OnBack() {
+				return
+			}
+			closeDialog()
+		},
+		NoCloseOnEscape: true,
+		Animation:       core.ModalNone,
+		Label:           label,
+		LabelFunc:       labelFunc,
 		BackdropStyle: core.Style{
 			Background: core.RGBA(0x000000, 0.28),
 			Transition: core.Transition{

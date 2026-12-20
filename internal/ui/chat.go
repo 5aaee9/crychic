@@ -579,8 +579,6 @@ func (a *App) chatTimeline(
 	unreadMentions func() []state.UnreadMention,
 ) core.Node {
 	highlighter := highlight.New(cx)
-	// Back comes after open menus, popovers and dialogs, which take it first.
-	cx.OnBackPress(a.escapeChat)
 	cx.OnKey("alt+left", func() { a.chatView.JumpBack() })
 	cx.OnKeyWith("pageup", core.KeyOptions{Repeat: true}, func() { a.chatView.PageScroll(cx, -1) })
 	cx.OnKeyWith("pagedown", core.KeyOptions{Repeat: true}, func() { a.chatView.PageScroll(cx, 1) })

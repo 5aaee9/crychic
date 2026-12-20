@@ -56,6 +56,23 @@ func (a *App) openThread(roomID id.RoomID, root id.EventID) {
 	}
 }
 
+// handleBack routes the platform's back button and Escape: the software
+// keyboard first, then an open invite, then the chat's own back priority.
+func (a *App) handleBack(cx *core.Scope) bool {
+	if cx.Env().KeyboardHeight() > 0 {
+		cx.DismissKeyboard()
+		return true
+	}
+	if a.selectedInvite != nil && a.selectedInvite.GetUntracked() != "" {
+		a.selectedInvite.Set("")
+		if a.isCompact() {
+			a.mobilePane.Set("rooms")
+		}
+		return true
+	}
+	return a.escapeChat()
+}
+
 // escapeChat closes a narrow-screen thread, else returns to the previous jump
 // position, else leaves the open room for the room list.
 func (a *App) escapeChat() bool {

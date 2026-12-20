@@ -1018,6 +1018,17 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 				closeLightbox()
 			}
 		},
+		OnBack: func() bool {
+			if fullscreen.GetUntracked() {
+				exitFullscreen()
+				return true
+			}
+			if editing.GetUntracked() {
+				resetEditor()
+				return true
+			}
+			return false
+		},
 		LabelFunc: func() string {
 			if isVideo() {
 				return locales.ModalVideoPlayer(cx)

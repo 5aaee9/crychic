@@ -1129,6 +1129,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 		cx.SetImageCacheLimit(int64(a.memoryCacheMB.Get()) << 20)
 	})
 	a.trackWindowFrame(cx)
+	cx.OnBackPress(func() bool { return a.handleBack(cx) })
 	a.bindTranslationAccount(cx)
 	a.handleNotificationPresses(cx)
 	a.trackNotificationPermission(cx)

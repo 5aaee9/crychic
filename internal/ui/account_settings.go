@@ -1478,6 +1478,25 @@ func (s *settingsState) closePopup() {
 	s.app.settingsOpen.Set(false)
 }
 
+// back steps out of the settings dialog's inner pages: previews and
+// subpages first, then a compact section's content back to the section
+// list. It returns false at the dialog's root, where back closes it.
+func (s *settingsState) back() bool {
+	switch {
+	case s.showPackPreview():
+		s.previewPack.Set(nil)
+	case s.showMatrixEncryption():
+		s.matrixEncryptionOpen.Set(false)
+	case s.currentSubpage() != "":
+		s.popSubpage()
+	case s.compactShowPage.GetUntracked() && s.cx.Env().Window().Width < 600:
+		s.compactShowPage.Set(false)
+	default:
+		return false
+	}
+	return true
+}
+
 func (s *settingsState) selectSection(key string) {
 	s.clearSubpages()
 	s.app.settingsTab.Set(key)
@@ -1502,6 +1521,7 @@ func (a *App) settingsDialog(cx *core.Scope) core.Node {
 			s.resetStorageUsage()
 			s.resetSystemFonts()
 		},
+		OnBack:    s.back,
 		LabelFunc: func() string { return locales.SidebarAccountSettings(cx) },
 		Width:     680,
 		Height:    520,
