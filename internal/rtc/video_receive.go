@@ -4,6 +4,7 @@
 package rtc
 
 import (
+	"context"
 	"crychic/internal/state"
 	"fmt"
 	"github.com/livekit/protocol/livekit"
@@ -205,10 +206,20 @@ func videoSamples(codec videoCodec) *samplebuilder.SampleBuilder {
 	return samplebuilder.New(2048, dep, 90000, samplebuilder.WithMaxTimeDelay(200*time.Millisecond))
 }
 
+// videoSample carries one assembled frame from the RTP reader to the decoder.
+type videoSample struct {
+	mime    string
+	data    []byte
+	dropped bool
+}
+
+// receiveVideo reads RTP on its own goroutine so slow decoding cannot overflow
+// the SRTP buffer; retransmits of packets dropped there fail replay protection.
 func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
+	samples := make(chan videoSample, 64)
+	go readVideoSamples(k.ctx, v.track, samples)
 	var dec *govpx.VP8Decoder
 	var hw *hardwareDecoder
-	var sb *samplebuilder.SampleBuilder
 	var mime string
 	closeDecoder := func() {
 		if dec != nil {
@@ -224,20 +235,16 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 	defer k.removeVideo(func(old *videoFeed) bool { return old == v })
 	var last time.Time
 	needKey := true
-	for k.ctx.Err() == nil {
-		pkt, _, err := v.track.ReadRTP()
-		if err != nil {
+	for sample := range samples {
+		if k.ctx.Err() != nil {
 			return
 		}
-		if current := v.track.Codec().MimeType; current != mime {
+		if sample.mime != mime {
 			closeDecoder()
-			mime = current
+			mime = sample.mime
 			needKey = true
-			codec, ok := parseVideoCodec(mime)
-			if !ok {
-				return
-			}
-			sb = videoSamples(codec)
+			codec, _ := parseVideoCodec(mime)
+			var err error
 			if codec == videoVP8 {
 				dec, err = govpx.NewVP8Decoder(govpx.DecoderOptions{MaxWidth: 8192, MaxHeight: 8192})
 			} else {
@@ -248,55 +255,85 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 				return
 			}
 		}
+		member := k.videoMember(v)
+		if member == "" {
+			needKey = true
+			continue
+		}
+		if v.MemberID == "" {
+			v.MemberID = member
+			k.addVideo(v)
+		}
+		if sample.dropped {
+			needKey = true
+		}
+		if needKey && time.Since(last) > time.Second {
+			last = time.Now()
+			pli()
+		}
+		data := sample.data
+		if decrypt != nil {
+			var err error
+			data, err = decrypt.DecryptFrame(data)
+			if err != nil || len(data) == 0 {
+				needKey = true
+				continue
+			}
+		}
+		if len(data) == 0 {
+			continue
+		}
+		if hw != nil {
+			img, err := hw.decode(data)
+			if err != nil {
+				needKey = true
+			} else if img != nil {
+				needKey = false
+				k.showFrame(v, img)
+			}
+			continue
+		}
+		if needKey && data[0]&1 != 0 {
+			continue
+		}
+		if err := dec.Decode(data); err != nil {
+			needKey = true
+			continue
+		}
+		needKey = false
+		if img, ok := dec.NextFrame(); ok {
+			k.showFrame(v, rgbaFrame(img))
+		}
+	}
+}
+
+// readVideoSamples never blocks on the decoder; a full queue drops the frame
+// and flags the next one so the decoder waits for a keyframe.
+func readVideoSamples(ctx context.Context, track *webrtc.TrackRemote, out chan<- videoSample) {
+	defer close(out)
+	var sb *samplebuilder.SampleBuilder
+	var mime string
+	dropped := false
+	for ctx.Err() == nil {
+		pkt, _, err := track.ReadRTP()
+		if err != nil {
+			return
+		}
+		if current := track.Codec().MimeType; current != mime {
+			codec, ok := parseVideoCodec(current)
+			if !ok {
+				return
+			}
+			mime = current
+			sb = videoSamples(codec)
+		}
 		sb.Push(pkt)
 		for sample := sb.Pop(); sample != nil; sample = sb.Pop() {
-			member := k.videoMember(v)
-			if member == "" {
-				needKey = true
-				continue
-			}
-			if v.MemberID == "" {
-				v.MemberID = member
-				k.addVideo(v)
-			}
-			if sample.PrevDroppedPackets > 0 {
-				needKey = true
-			}
-			if needKey && time.Since(last) > time.Second {
-				last = time.Now()
-				pli()
-			}
-			data := sample.Data
-			if decrypt != nil {
-				data, err = decrypt.DecryptFrame(data)
-				if err != nil || len(data) == 0 {
-					needKey = true
-					continue
-				}
-			}
-			if len(data) == 0 {
-				continue
-			}
-			if hw != nil {
-				img, err := hw.decode(data)
-				if err != nil {
-					needKey = true
-				} else if img != nil {
-					needKey = false
-					k.showFrame(v, img)
-				}
-				continue
-			}
-			if needKey && data[0]&1 != 0 {
-				continue
-			}
-			if err := dec.Decode(data); err != nil {
-				needKey = true
-				continue
-			}
-			needKey = false
-			if img, ok := dec.NextFrame(); ok {
-				k.showFrame(v, rgbaFrame(img))
+			select {
+			case out <- videoSample{mime: mime, data: sample.Data, dropped: dropped || sample.PrevDroppedPackets > 0}:
+				dropped = false
+			default:
+				dropped = true
 			}
 		}
 	}
