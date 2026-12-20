@@ -195,3 +195,42 @@ func TestVideoPacketLossRecovery(t *testing.T) {
 		})
 	}
 }
+
+func TestVideoKeyframe(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		codec     videoCodec
+		data      []byte
+		reduced   bool
+		wantKey   bool
+		wantParam bool
+		wantRed   bool
+	}{
+		{"vp8 key", videoVP8, []byte{0x00}, false, true, false, false},
+		{"vp8 inter", videoVP8, []byte{0x01}, false, false, false, false},
+		{"h264 sps pps", videoH264, []byte{0, 0, 0, 1, 0x67, 0x42, 0, 0, 1, 0x68, 0xce}, false, false, true, false},
+		{"h264 sps idr", videoH264, []byte{0, 0, 0, 1, 0x67, 0x42, 0, 0, 0, 1, 0x65, 0x88}, false, true, false, false},
+		{"h264 non-idr", videoH264, []byte{0, 0, 0, 1, 0x41, 0x9a}, false, false, false, false},
+		{"h264 sps non-idr", videoH264, []byte{0, 0, 0, 1, 0x67, 0x42, 0, 0, 1, 0x41, 0x9a}, false, false, false, false},
+		{"hevc vps sps", videoHEVC, []byte{0, 0, 0, 1, 0x40, 0x01, 0, 0, 1, 0x42, 0x01}, false, false, true, false},
+		{"hevc idr", videoHEVC, []byte{0, 0, 0, 1, 0x26, 0x01, 0xaf}, false, true, false, false},
+		{"hevc cra", videoHEVC, []byte{0, 0, 0, 1, 0x2a, 0x01, 0xaf}, false, true, false, false},
+		{"hevc trail", videoHEVC, []byte{0, 0, 0, 1, 0x02, 0x01, 0xaf}, false, false, false, false},
+		{"av1 seq only", videoAV1, []byte{0x0a, 0x01, 0x00}, false, false, true, false},
+		{"av1 seq reduced still", videoAV1, []byte{0x0a, 0x01, 0x08}, false, false, true, true},
+		{"av1 shown keyframe", videoAV1, []byte{0x32, 0x01, 0x10}, false, true, false, false},
+		{"av1 hidden keyframe", videoAV1, []byte{0x32, 0x01, 0x00}, false, false, false, false},
+		{"av1 interframe", videoAV1, []byte{0x32, 0x01, 0x30}, false, false, false, false},
+		{"av1 show existing", videoAV1, []byte{0x32, 0x01, 0x80}, false, false, false, false},
+		{"av1 reduced still frame", videoAV1, []byte{0x32, 0x01, 0x30}, true, true, false, true},
+		{"av1 truncated", videoAV1, []byte{0x32, 0x05, 0x10}, false, false, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			red := tc.reduced
+			key, param := videoKeyframe(tc.codec, tc.data, &red)
+			if key != tc.wantKey || param != tc.wantParam || red != tc.wantRed {
+				t.Fatalf("got (key=%t, param=%t, reduced=%t), want (%t, %t, %t)", key, param, red, tc.wantKey, tc.wantParam, tc.wantRed)
+			}
+		})
+	}
+}

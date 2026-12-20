@@ -12,6 +12,7 @@ import (
 	"github.com/livekit/server-sdk-go/v2/e2ee"
 	"github.com/pion/rtp"
 	"github.com/pion/rtp/codecs"
+	"github.com/pion/rtp/codecs/av1/obu"
 	"github.com/pion/webrtc/v4"
 	"github.com/pion/webrtc/v4/pkg/media/samplebuilder"
 	"github.com/thesyncim/govpx"
@@ -214,6 +215,115 @@ type videoSample struct {
 	dropped bool
 }
 
+func videoKeyframe(codec videoCodec, data []byte, av1ReducedStill *bool) (keyframe, paramOnly bool) {
+	if len(data) == 0 {
+		return false, false
+	}
+	switch codec {
+	case videoVP8:
+		return data[0]&1 == 0, false
+	case videoH264, videoHEVC:
+		return annexBKeyframe(codec, data)
+	case videoAV1:
+		return av1Keyframe(data, av1ReducedStill)
+	default:
+		return false, false
+	}
+}
+
+func annexBKeyframe(codec videoCodec, data []byte) (keyframe, paramOnly bool) {
+	var hasKey, hasParam, hasVCL bool
+	for i := 0; i+3 <= len(data); {
+		if data[i] != 0 || data[i+1] != 0 {
+			i++
+			continue
+		}
+		nalStart := -1
+		if data[i+2] == 1 {
+			nalStart = i + 3
+		} else if i+4 <= len(data) && data[i+2] == 0 && data[i+3] == 1 {
+			nalStart = i + 4
+		}
+		if nalStart < 0 {
+			i++
+			continue
+		}
+		i = nalStart
+		if nalStart >= len(data) {
+			break
+		}
+		b := data[nalStart]
+		if codec == videoH264 {
+			switch b & 0x1F {
+			case 5:
+				hasKey, hasVCL = true, true
+			case 1, 2, 3, 4:
+				hasVCL = true
+			case 7, 8:
+				hasParam = true
+			}
+		} else {
+			t := (b >> 1) & 0x3F
+			switch {
+			case t >= 16 && t <= 21:
+				hasKey, hasVCL = true, true
+			case t <= 31:
+				hasVCL = true
+			case t >= 32 && t <= 34:
+				hasParam = true
+			}
+		}
+	}
+	return hasKey, hasParam && !hasVCL
+}
+
+func av1Keyframe(data []byte, reducedStill *bool) (keyframe, paramOnly bool) {
+	var hasKey, hasParam, hasFrame bool
+	for off := 0; off < len(data); {
+		hdr, err := obu.ParseOBUHeader(data[off:])
+		if err != nil {
+			return false, false
+		}
+		off += hdr.Size()
+		if off > len(data) {
+			return false, false
+		}
+		size := len(data) - off
+		if hdr.HasSizeField {
+			v, n, err := obu.ReadLeb128(data[off:])
+			if err != nil {
+				return false, false
+			}
+			off += int(n)
+			if v > uint(len(data)-off) {
+				return false, false
+			}
+			size = int(v)
+		}
+		payload := data[off : off+size]
+		off += size
+		switch hdr.Type {
+		case obu.OBUSequenceHeader:
+			if len(payload) == 0 {
+				return false, false
+			}
+			if reducedStill != nil {
+				*reducedStill = payload[0]&0x08 != 0
+			}
+			hasParam = true
+		case obu.OBUFrame, obu.OBUFrameHeader:
+			hasFrame = true
+			reduced := reducedStill != nil && *reducedStill
+			if reduced || (len(payload) > 0 && payload[0]&0x80 == 0 && (payload[0]>>5)&3 == 0 && payload[0]&0x10 != 0) {
+				hasKey = true
+			}
+		case obu.OBUTileGroup:
+			hasFrame = true
+		}
+	}
+	return hasKey, hasParam && !hasFrame
+}
+
 // receiveVideo reads RTP on its own goroutine so slow decoding cannot overflow
 // the SRTP buffer; retransmits of packets dropped there fail replay protection.
 func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
@@ -222,6 +332,8 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 	var dec *govpx.VP8Decoder
 	var hw *hardwareDecoder
 	var mime string
+	var codec videoCodec
+	var av1ReducedStill bool
 	closeDecoder := func() {
 		if dec != nil {
 			dec.Close()
@@ -252,7 +364,8 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 			closeDecoder()
 			mime = sample.mime
 			needKey = true
-			codec, _ := parseVideoCodec(mime)
+			av1ReducedStill = false
+			codec, _ = parseVideoCodec(mime)
 			var err error
 			if codec == videoVP8 {
 				dec, err = govpx.NewVP8Decoder(govpx.DecoderOptions{MaxWidth: 8192, MaxHeight: 8192})
@@ -280,6 +393,9 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 			last = time.Now()
 			pli()
 		}
+		if sample.dropped {
+			continue
+		}
 		data := sample.data
 		if decrypt != nil {
 			var err error
@@ -296,6 +412,12 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 		if len(data) == 0 {
 			continue
 		}
+		if needKey {
+			key, paramOnly := videoKeyframe(codec, data, &av1ReducedStill)
+			if !key && !paramOnly {
+				continue
+			}
+		}
 		if hw != nil {
 			img, err := hw.decode(data)
 			if err != nil {
@@ -304,9 +426,6 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 				needKey = false
 				k.showFrame(v, img)
 			}
-			continue
-		}
-		if needKey && data[0]&1 != 0 {
 			continue
 		}
 		if err := dec.Decode(data); err != nil {
