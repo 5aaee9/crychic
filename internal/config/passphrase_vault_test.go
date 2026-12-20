@@ -110,6 +110,10 @@ func TestPassphraseVaultPersistenceAndCleanup(t *testing.T) {
 		t.Fatalf("AccountKeyWrap(b) changed after rotation: (%v, %v)", ok, err)
 	}
 
+	if _, err := keywrap.UnwrapAccountKey(gotKey, all["b"], "a"); !errors.Is(err, keywrap.ErrUnwrapFailed) {
+		t.Fatalf("using b's stored key for a = %v", err)
+	}
+
 	// DeleteOtherAccounts removes stale wrapped keys while preserving vault and kept accounts.
 	if err := db.DeleteOtherAccounts(ctx, []string{"a"}); err != nil {
 		t.Fatal(err)
@@ -156,5 +160,14 @@ func TestPassphraseVaultValidation(t *testing.T) {
 	}
 	if err := db.SetAccountKeyWrap(ctx, "a", nil); err == nil {
 		t.Fatal("expected error for empty wrapped key")
+	}
+}
+
+func TestPassphraseVaultRejectsUnknownVersion(t *testing.T) {
+	db := openTestDB(t, t.TempDir())
+	v, _ := testVault(t, "pw")
+	v.Version++
+	if err := db.SetPassphraseVault(t.Context(), v); !errors.Is(err, keywrap.ErrInvalidParams) {
+		t.Fatalf("storing unknown version = %v", err)
 	}
 }

@@ -48,10 +48,15 @@ type Params struct {
 	Threads   uint8
 }
 
-// Vault holds the passphrase-wrapped device vault key and its KDF parameters.
+// CurrentVaultVersion is the vault record format. A record whose version is newer
+// than this build understands is refused, never read as the current format.
+const CurrentVaultVersion uint32 = 1
+
+// Vault holds the versioned device key wrapped under the passphrase and its KDF parameters.
 type Vault struct {
 	Params     Params
 	WrappedKey []byte
+	Version    uint32
 }
 
 // DefaultParams returns fresh Argon2id parameters with a random salt.
@@ -136,12 +141,34 @@ func newGCM(key []byte) (cipher.AEAD, error) {
 	return cipher.NewGCMWithRandomNonce(block)
 }
 
-func vaultAAD(p Params) []byte {
-	return fmt.Appendf(nil, "%s\x00%d\x00%d\x00%d\x00%x", p.Algorithm, p.Time, p.MemoryKiB, p.Threads, p.Salt)
+func vaultKeyAAD(v Vault) []byte {
+	p := v.Params
+	return fmt.Appendf(nil, "crychic/vault-key/v%d\x00%s\x00%d\x00%d\x00%d\x00%x", v.Version, p.Algorithm, p.Time, p.MemoryKiB, p.Threads, p.Salt)
 }
 
 func accountKeyAAD(accountID string) []byte {
 	return []byte("crychic/account-key/v1\x00" + accountID)
+}
+
+// WrapVaultKey wraps the device vault key under the passphrase.
+func WrapVaultKey(passphrase string, vaultKey []byte, p Params) (Vault, error) {
+	if len(vaultKey) != KeySize {
+		return Vault{}, ErrInvalidKey
+	}
+	v := Vault{Params: p, Version: CurrentVaultVersion}
+	kek, err := DeriveKEK(passphrase, p)
+	if err != nil {
+		return Vault{}, err
+	}
+	defer clear(kek)
+	wrapped, err := Seal(kek, vaultKey, vaultKeyAAD(v))
+	if err != nil {
+		return Vault{}, err
+	}
+	p.Salt = append([]byte(nil), p.Salt...)
+	v.Params = p
+	v.WrappedKey = wrapped
+	return v, nil
 }
 
 // NewVault generates a random device vault key and wraps it with DefaultParams.
@@ -167,32 +194,17 @@ func NewVaultWithParams(passphrase string, p Params) (Vault, []byte, error) {
 	return vault, vaultKey, nil
 }
 
-// WrapVaultKey wraps an existing 32-byte device vault key under passphrase and p.
-func WrapVaultKey(passphrase string, vaultKey []byte, p Params) (Vault, error) {
-	if len(vaultKey) != KeySize {
-		return Vault{}, ErrInvalidKey
-	}
-	kek, err := DeriveKEK(passphrase, p)
-	if err != nil {
-		return Vault{}, err
-	}
-	defer clear(kek)
-	wrapped, err := Seal(kek, vaultKey, vaultAAD(p))
-	if err != nil {
-		return Vault{}, err
-	}
-	p.Salt = append([]byte(nil), p.Salt...)
-	return Vault{Params: p, WrappedKey: wrapped}, nil
-}
-
-// UnwrapVaultKey derives the KEK from passphrase and returns the 32-byte device vault key.
+// UnwrapVaultKey authenticates the device vault key and its metadata.
 func UnwrapVaultKey(passphrase string, v Vault) ([]byte, error) {
+	if err := v.CheckVersion(); err != nil {
+		return nil, err
+	}
 	kek, err := DeriveKEK(passphrase, v.Params)
 	if err != nil {
 		return nil, err
 	}
 	defer clear(kek)
-	key, err := Open(kek, v.WrappedKey, vaultAAD(v.Params))
+	key, err := Open(kek, v.WrappedKey, vaultKeyAAD(v))
 	if err != nil {
 		return nil, ErrWrongPassphrase
 	}
@@ -201,6 +213,14 @@ func UnwrapVaultKey(passphrase string, v Vault) ([]byte, error) {
 		return nil, ErrWrongPassphrase
 	}
 	return key, nil
+}
+
+// CheckVersion rejects unsupported vault formats before key derivation.
+func (v Vault) CheckVersion() error {
+	if v.Version != CurrentVaultVersion {
+		return fmt.Errorf("%w: vault version %d", ErrInvalidParams, v.Version)
+	}
+	return nil
 }
 
 // WrapAccountKey wraps an account's 32-byte root key under vaultKey, bound to accountID.

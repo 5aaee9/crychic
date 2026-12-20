@@ -102,10 +102,8 @@ func TestVaultTamperDetection(t *testing.T) {
 	}
 	tamper := func(name string, mutate func(*Vault)) {
 		t.Run(name, func(t *testing.T) {
-			cp := Vault{
-				Params:     v.Params,
-				WrappedKey: append([]byte(nil), v.WrappedKey...),
-			}
+			cp := v
+			cp.WrappedKey = bytes.Clone(v.WrappedKey)
 			cp.Params.Salt = append([]byte(nil), v.Params.Salt...)
 			mutate(&cp)
 			if _, err := UnwrapVaultKey("pw", cp); err == nil {
@@ -160,5 +158,23 @@ func TestValidationErrors(t *testing.T) {
 	}
 	if _, err := WrapAccountKey(randomKey(t), randomKey(t), ""); err == nil {
 		t.Fatal("expected error for empty account ID")
+	}
+}
+
+func TestVaultVersionRejected(t *testing.T) {
+	v, _, err := NewVaultWithParams("pw", testParams(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Version != CurrentVaultVersion {
+		t.Fatalf("new vault version = %d, want %d", v.Version, CurrentVaultVersion)
+	}
+	v.Version = 0
+	if _, err := UnwrapVaultKey("pw", v); !errors.Is(err, ErrInvalidParams) {
+		t.Fatalf("zero vault version = %v", err)
+	}
+	v.Version = CurrentVaultVersion + 1
+	if _, err := UnwrapVaultKey("pw", v); !errors.Is(err, ErrInvalidParams) {
+		t.Fatalf("newer vault version = %v, want ErrInvalidParams", err)
 	}
 }

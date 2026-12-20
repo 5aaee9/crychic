@@ -232,6 +232,19 @@ func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
+	if !hasVault {
+		// A wrapped account key without a vault cannot be used, and a stale one
+		// means an interrupted disable: refuse rather than read around it.
+		wraps, err := db.AccountKeyWraps(ctx)
+		if err != nil {
+			return err
+		}
+		if len(wraps) > 0 {
+			return errors.New("passphrase vault record is missing while wrapped account keys remain")
+		}
+	} else if len(reg.Accounts) == 0 {
+		return errors.New("passphrase vault is configured without any account")
+	}
 	m.mu.Lock()
 	m.passphraseActive = hasVault
 	vaultLocked := hasVault && len(m.vaultKey) != keywrap.KeySize
@@ -702,6 +715,24 @@ func (m *AccountManager) budgetsLocked() {
 
 func (m *AccountManager) saveLocked(reg config.AccountRegistry) error {
 	if err := config.SaveAccountRegistry(context.Background(), m.globalPrefs.DB(), reg); err != nil {
+		return err
+	}
+	m.registry = reg
+	return nil
+}
+
+// saveLockedWithVaultCleanup saves the registry and, when clearVault is set, clears
+// the passphrase vault in the same transaction, so the registry never ends up
+// without accounts while an orphaned vault remains, or after a crash between the two.
+func (m *AccountManager) saveLockedWithVaultCleanup(reg config.AccountRegistry, clearVault bool) error {
+	db := m.globalPrefs.DB()
+	if !clearVault {
+		return m.saveLocked(reg)
+	}
+	err := db.ClearPassphraseVaultInTxn(context.Background(), func(ctx context.Context) error {
+		return config.SaveAccountRegistry(ctx, db, reg)
+	})
+	if err != nil {
 		return err
 	}
 	m.registry = reg

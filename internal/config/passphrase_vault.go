@@ -23,7 +23,8 @@ func upgradeSettingsV8(ctx context.Context, db *dbutil.Database) error {
 			time        INTEGER NOT NULL,
 			memory_kib  INTEGER NOT NULL,
 			threads     INTEGER NOT NULL,
-			wrapped_key BLOB NOT NULL
+			wrapped_key BLOB NOT NULL,
+			version     INTEGER NOT NULL
 		);
 		CREATE TABLE account_key_wrap (
 			scope       TEXT PRIMARY KEY,
@@ -35,6 +36,9 @@ func upgradeSettingsV8(ctx context.Context, db *dbutil.Database) error {
 
 func validateVault(v keywrap.Vault) error {
 	if err := v.Params.Validate(); err != nil {
+		return err
+	}
+	if err := v.CheckVersion(); err != nil {
 		return err
 	}
 	if len(v.WrappedKey) == 0 {
@@ -63,20 +67,22 @@ func (d *SettingsDB) PassphraseVault(ctx context.Context) (keywrap.Vault, bool, 
 		t       int64
 		memKiB  int64
 		threads int64
+		version int64
 	)
 	err := d.db.QueryRow(ctx, `
-		SELECT algorithm, salt, time, memory_kib, threads, wrapped_key
+		SELECT algorithm, salt, time, memory_kib, threads, wrapped_key, version
 		FROM passphrase_vault WHERE id = 1
-	`).Scan(&v.Params.Algorithm, &v.Params.Salt, &t, &memKiB, &threads, &v.WrappedKey)
+	`).Scan(&v.Params.Algorithm, &v.Params.Salt, &t, &memKiB, &threads, &v.WrappedKey, &version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return keywrap.Vault{}, false, nil
 	}
 	if err != nil {
 		return keywrap.Vault{}, false, err
 	}
-	if t < 0 || memKiB < 0 || threads < 0 || t > int64(^uint32(0)) || memKiB > int64(^uint32(0)) || threads > int64(^uint8(0)) {
+	if t < 0 || memKiB < 0 || threads < 0 || t > int64(^uint32(0)) || memKiB > int64(^uint32(0)) || threads > int64(^uint8(0)) || version < 0 || version > int64(^uint32(0)) {
 		return keywrap.Vault{}, false, keywrap.ErrInvalidParams
 	}
+	v.Version = uint32(version)
 	v.Params.Time = uint32(t)
 	v.Params.MemoryKiB = uint32(memKiB)
 	v.Params.Threads = uint8(threads)
@@ -95,16 +101,17 @@ func (d *SettingsDB) SetPassphraseVault(ctx context.Context, v keywrap.Vault) er
 		return err
 	}
 	_, err := d.db.Exec(ctx, `
-		INSERT INTO passphrase_vault (id, algorithm, salt, time, memory_kib, threads, wrapped_key)
-		VALUES (1, $1, $2, $3, $4, $5, $6)
+		INSERT INTO passphrase_vault (id, algorithm, salt, time, memory_kib, threads, wrapped_key, version)
+		VALUES (1, $1, $2, $3, $4, $5, $6, $7)
 		ON CONFLICT(id) DO UPDATE SET
 			algorithm = excluded.algorithm,
 			salt = excluded.salt,
 			time = excluded.time,
 			memory_kib = excluded.memory_kib,
 			threads = excluded.threads,
-			wrapped_key = excluded.wrapped_key
-	`, v.Params.Algorithm, v.Params.Salt, int64(v.Params.Time), int64(v.Params.MemoryKiB), int64(v.Params.Threads), v.WrappedKey)
+			wrapped_key = excluded.wrapped_key,
+			version = excluded.version
+	`, v.Params.Algorithm, v.Params.Salt, int64(v.Params.Time), int64(v.Params.MemoryKiB), int64(v.Params.Threads), v.WrappedKey, int64(v.Version))
 	return err
 }
 
@@ -145,13 +152,30 @@ func (d *SettingsDB) ClearPassphraseVault(ctx context.Context) error {
 	if d == nil {
 		return errors.New("missing settings db")
 	}
+	return d.db.DoTxn(ctx, nil, d.clearPassphraseVault)
+}
+
+// ClearPassphraseVaultInTxn removes the vault and its wrapped keys as part of the
+// caller's transaction, so a vault cleanup cannot half-commit with the change that
+// made it necessary.
+func (d *SettingsDB) ClearPassphraseVaultInTxn(ctx context.Context, fn func(context.Context) error) error {
+	if d == nil {
+		return errors.New("missing settings db")
+	}
 	return d.db.DoTxn(ctx, nil, func(ctx context.Context) error {
-		if _, err := d.db.Exec(ctx, "DELETE FROM account_key_wrap"); err != nil {
+		if err := fn(ctx); err != nil {
 			return err
 		}
-		_, err := d.db.Exec(ctx, "DELETE FROM passphrase_vault")
-		return err
+		return d.clearPassphraseVault(ctx)
 	})
+}
+
+func (d *SettingsDB) clearPassphraseVault(ctx context.Context) error {
+	if _, err := d.db.Exec(ctx, "DELETE FROM account_key_wrap"); err != nil {
+		return err
+	}
+	_, err := d.db.Exec(ctx, "DELETE FROM passphrase_vault")
+	return err
 }
 
 // AccountKeyWrap reads the wrapped root key for scope.

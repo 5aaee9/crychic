@@ -39,6 +39,24 @@ func fastKDFParams() (keywrap.Params, error) {
 	}, nil
 }
 
+// editSettingsDB runs q against historically on settings.db, for tests that
+// corrupt stored state the normal API refuses to write.
+func editSettingsDB(t *testing.T, m *AccountManager, q string) {
+	t.Helper()
+	path := filepath.Join(m.baseDirs.Data, "settings.db")
+	raw, err := sqlite.Open("file:" + filepath.ToSlash(path) + "?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := raw.ExecContext(t.Context(), q); err != nil {
+		_ = raw.Close()
+		t.Fatal(err)
+	}
+	if err := raw.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func reloadAccountsWithKDF(t *testing.T, old *AccountManager, keys secretstore.Store) *AccountManager {
 	t.Helper()
 	old.FlushAndStop()
@@ -467,5 +485,41 @@ func TestPassphraseVaultRemoveLastLockedAccountClearsOrphanVault(t *testing.T) {
 	pending, err := m.BeginAddAccount(ctx)
 	if err != nil || pending == nil {
 		t.Fatalf("BeginAddAccount after removing all locked accounts = %v", err)
+	}
+}
+
+func TestPassphraseVaultLoadLocalRejectsInconsistentState(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+
+	// A vault configured with no accounts left must block loading rather than
+	// silently running as if it did not exist.
+	m, keys := loadedAccounts(t)
+	m.kdfParams = fastKDFParams
+	if err := m.EnablePassphrase(ctx, "vault-pass"); err != nil {
+		t.Fatal(err)
+	}
+	m.FlushAndStop()
+	editSettingsDB(t, m, "DELETE FROM account_registry")
+	reloaded := NewAccountManager(m.baseDirs, m.globalPrefs, zerolog.Nop(), keys)
+	reloaded.kdfParams = fastKDFParams
+	t.Cleanup(reloaded.FlushAndStop)
+	if err := reloaded.LoadLocal(ctx); err == nil {
+		t.Fatal("LoadLocal accepted a passphrase vault without accounts")
+	}
+
+	// Wrapped account keys without a vault record mean an interrupted disable;
+	// refuse rather than read around it.
+	m2, keys2 := loadedAccounts(t)
+	m2.kdfParams = fastKDFParams
+	if err := m2.EnablePassphrase(ctx, "vault-pass"); err != nil {
+		t.Fatal(err)
+	}
+	m2.FlushAndStop()
+	editSettingsDB(t, m2, "DELETE FROM passphrase_vault")
+	reloaded2 := NewAccountManager(m2.baseDirs, m2.globalPrefs, zerolog.Nop(), keys2)
+	t.Cleanup(reloaded2.FlushAndStop)
+	if err := reloaded2.LoadLocal(ctx); err == nil {
+		t.Fatal("LoadLocal accepted wrapped account keys without a vault")
 	}
 }

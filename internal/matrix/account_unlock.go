@@ -147,17 +147,14 @@ func (m *AccountManager) RemoveLockedAccount(ctx context.Context, accountID stri
 	}
 	reg.Normalize()
 	selectAvailableAccount(&reg, m.sessions)
-	err := m.saveLocked(reg)
-	clearOrphanVault := err == nil && len(reg.Accounts) == 0 && m.passphraseActive && len(m.vaultKey) != keywrap.KeySize
-	if clearOrphanVault {
+	clearOrphanVault := len(reg.Accounts) == 0 && m.passphraseActive && len(m.vaultKey) != keywrap.KeySize
+	err := m.saveLockedWithVaultCleanup(reg, clearOrphanVault)
+	if err == nil && clearOrphanVault {
 		m.passphraseActive = false
 	}
 	m.mu.Unlock()
 	if err != nil {
 		return err
-	}
-	if clearOrphanVault {
-		m.warn(m.globalPrefs.DB().ClearPassphraseVault(context.Background()))
 	}
 	if dirs, err := config.AccountDirs(m.baseDirs, accountID); err == nil {
 		m.warn(deletePickleKey(dirs.Data, m.secrets))
