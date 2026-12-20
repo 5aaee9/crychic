@@ -265,8 +265,12 @@ type chatView struct {
 	scrollY core.Points
 	mode    chatScrollMode
 	pin     chatPinTarget
-	anim    chatAnimState
-	page    chatPageState
+	// heldKey is the row HoldRowOnScreen pinned, and heldFollow whether the
+	// timeline followed the bottom before, so ReleaseHeldRow can go back.
+	heldKey    string
+	heldFollow bool
+	anim       chatAnimState
+	page       chatPageState
 
 	expectedY            core.Points
 	hasExpectedY         bool
@@ -679,6 +683,7 @@ func (v *chatView) resetRoomStateLocked(nextRoomID id.RoomID) {
 	v.saveRoomHeightsLocked()
 	v.roomGen++
 	v.roomID = nextRoomID
+	v.heldKey, v.heldFollow = "", false
 	v.focusedSession = 0
 	v.restored = false
 	v.motion = 0
@@ -3057,6 +3062,56 @@ func (v *chatView) NudgeScroll(deltaY core.Points) bool {
 	v.applyScrollTo(prof, "SelectAutoScroll", rid, target, false, false, nil)
 	v.syncAwayFromBottom()
 	return true
+}
+
+// HoldRowOnScreen pins the row showing evID at the screen position it has
+// now, so layout that changes around it (rows rewrapping, the views under the
+// timeline swapping) leaves it where it is. It holds like any pin: until the
+// user scrolls or ReleaseHeldRow. A row outside the window, or a timeline in
+// motion or already pinned, is left alone.
+func (v *chatView) HoldRowOnScreen(evID id.EventID) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.layout.viewportH <= 0 || v.isMotionActiveLocked() {
+		return
+	}
+	switch v.mode {
+	case chatModeFreeScroll, chatModeFollowBottom:
+	default:
+		return
+	}
+	idx := v.model.IndexByEventID(evID)
+	if idx < 0 {
+		return
+	}
+	follow := v.restored && v.isFollowBottomLocked()
+	v.mode = chatModePinned
+	v.pin = chatPinTarget{
+		key:        v.model.Rows[idx].Key,
+		rowHint:    idx,
+		viewOffset: v.layout.OffsetAt(idx) - v.scrollY,
+	}
+	v.anim = chatAnimState{}
+	v.page = chatPageState{}
+	v.heldKey, v.heldFollow = v.pin.key, follow
+}
+
+// ReleaseHeldRow ends a HoldRowOnScreen pin the user has not scrolled away
+// from: a timeline that followed the bottom goes back to it, and any other
+// keeps reading from where it stands.
+func (v *chatView) ReleaseHeldRow() {
+	v.mu.Lock()
+	key, follow := v.heldKey, v.heldFollow
+	v.heldKey, v.heldFollow = "", false
+	held := key != "" && v.mode == chatModePinned && !v.pin.end && v.pin.key == key
+	if held && !follow {
+		v.mode = chatModeFreeScroll
+		v.pin = chatPinTarget{}
+	}
+	v.mu.Unlock()
+	if held && follow {
+		v.ScrollToEnd(false, true)
+	}
 }
 
 // ClearPin cancels any active programmatic pin or animated jump.

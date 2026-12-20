@@ -58,7 +58,22 @@ func (a *App) selectedMessageCount() int {
 	return len(a.selectedMsgs.Get())
 }
 
+// holdSelectionStart keeps the row a selection starts on at the screen
+// position it has, as turning selection on adds a checkbox to every row
+// (rewrapping long messages) and swaps the composer for the selection bar.
+func (a *App) holdSelectionStart(evID id.EventID) {
+	if a.chatView == nil || a.hasSelectedMessagesUntracked() {
+		return
+	}
+	a.chatView.HoldRowOnScreen(evID)
+}
+
+func (a *App) hasSelectedMessagesUntracked() bool {
+	return a.selectionActive != nil && a.selectionActive.GetUntracked()
+}
+
 func (a *App) clearMessageSelection() {
+	wasActive := a.hasSelectedMessagesUntracked()
 	a.selectAnchor = ""
 	a.selectDownAnchor = ""
 	a.selectPendingAnchor = ""
@@ -70,6 +85,9 @@ func (a *App) clearMessageSelection() {
 		a.setSelectedMessages(nil)
 	} else if a.selectionActive != nil && a.selectionActive.GetUntracked() {
 		a.selectionActive.Set(false)
+	}
+	if wasActive && a.chatView != nil {
+		a.chatView.ReleaseHeldRow()
 	}
 }
 
@@ -102,6 +120,7 @@ func (a *App) startMessageSelection(cx *core.Scope, evID id.EventID) {
 	if cx != nil {
 		cx.ClearTextSelection()
 	}
+	a.holdSelectionStart(evID)
 	a.selectAnchor = evID
 	a.selectDragActive = false
 	a.selectDragBase = nil
@@ -265,6 +284,7 @@ func (a *App) handleMessageRowMouseEnter(cx *core.Scope, roomID id.RoomID, evID 
 			if cx != nil {
 				cx.ClearTextSelection()
 			}
+			a.holdSelectionStart(a.selectPendingAnchor)
 			a.selectAnchor = a.selectPendingAnchor
 			a.selectDownAnchor = ""
 			a.selectPendingAnchor = ""
