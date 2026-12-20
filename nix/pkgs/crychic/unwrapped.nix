@@ -35,7 +35,7 @@
       ];
     };
 
-    vendorHash = "sha256-+BeqE+IA6pnGqKycesv/c1Sc9BFgPFWOWt++sOB/RfI=";
+    vendorHash = "sha256-y3uc0lauSU21bCmVgBIGBOyyO1Lz8iYU+rJyJbiIkcw=";
     # Named after go.sum, not the version, which changes every commit: a changed
     # go.sum refetches and fails on a stale vendorHash instead of reusing old modules.
     overrideModAttrs = _: {
