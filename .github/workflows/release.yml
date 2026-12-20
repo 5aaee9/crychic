@@ -13,6 +13,29 @@ concurrency:
     group: update-feeds
 
 jobs:
+    guards:
+        runs-on: ubuntu-latest
+        env:
+            TAG: ${{ github.ref_name }}
+        steps:
+            - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 0
+                  persist-credentials: false
+            - name: Verify fork GC-protection tags
+              run: ./scripts/release-guard forks HEAD "$TAG"
+            - name: Reject SQLite schema upgrades in patch releases
+              run: |
+                  if [[ "$TAG" =~ ^v([0-9]+\.[0-9]+)\.([0-9]+)$ && "${BASH_REMATCH[2]}" -gt 0 ]]; then
+                    prefix="v${BASH_REMATCH[1]}."
+                    base=$(git tag --merged HEAD --list "${prefix}*" --sort=-v:refname | grep -Ev -- '-beta\.' | grep -vxF "$TAG" | head -n 1 || true)
+                    if [ -z "$base" ]; then
+                      echo "::notice::no previous stable tag found for $TAG, skipping schema-bump guard"
+                      exit 0
+                    fi
+                    ./scripts/release-guard schema "$base" HEAD
+                  fi
+
     checks:
         runs-on: ubuntu-latest
         strategy:
@@ -42,7 +65,7 @@ jobs:
               run: nix build --print-build-logs --no-link .#checks.x86_64-linux.${{ matrix.check }}
 
     release:
-        needs: checks
+        needs: [guards, checks]
         outputs:
             linux_repos: ${{ steps.feed.outputs.publish == 'true' }}
         runs-on: ubuntu-latest
