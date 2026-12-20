@@ -42,6 +42,14 @@
         ];
         text = builtins.readFile ../../scripts/no-ai-author;
       };
+      vendorHashRefresh = pkgs.writeShellApplication {
+        name = "vendor-hash-refresh";
+        runtimeInputs = [
+          crychic-unwrapped.go
+          pkgs.gnused
+        ];
+        text = builtins.readFile ../../scripts/vendor-hash-refresh;
+      };
     in
     {
       treefmt = {
@@ -225,6 +233,7 @@
             pkg-config
             git
             config.treefmt.build.wrapper
+            vendorHashRefresh
           ]
           ++ crychic.runtimeLibs
           ++ config.pre-commit.settings.enabledPackages;
