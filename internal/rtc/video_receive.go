@@ -26,10 +26,11 @@ import (
 // Frames stay outside ActiveCall. Stage and dock share one immutable snapshot.
 type videoFeeds struct {
 	sync.Mutex
-	feeds  []*videoFeed
-	local  [2]*videoCapture
-	active bool
-	intent sync.Mutex
+	feeds     []*videoFeed
+	receivers map[*webrtc.TrackRemote]*videoFeed
+	local     [2]*videoCapture
+	active    bool
+	intent    sync.Mutex
 }
 type videoFeed struct {
 	state.CallStream
@@ -38,6 +39,8 @@ type videoFeed struct {
 	conn      *sfuConn
 	frame     *image.RGBA
 	listeners map[chan struct{}]bool
+	ctx       context.Context
+	cancel    context.CancelFunc
 }
 
 func (k *call) videoStateLocked() {
@@ -73,15 +76,39 @@ func (k *call) showFrame(v *videoFeed, frame *image.RGBA) {
 		}
 	}
 }
+func (k *call) registerVideoLocked(v *videoFeed) {
+	v.ctx, v.cancel = context.WithCancel(k.ctx)
+	if k.video.receivers == nil {
+		k.video.receivers = make(map[*webrtc.TrackRemote]*videoFeed)
+	}
+	k.video.receivers[v.track] = v
+}
+func (k *call) stopVideoLocked(v *videoFeed) {
+	if v.cancel != nil {
+		v.cancel()
+	}
+	if v.track != nil && k.video.receivers[v.track] == v {
+		delete(k.video.receivers, v.track)
+	}
+}
 func (k *call) addVideo(v *videoFeed) {
 	k.video.Lock()
 	defer k.video.Unlock()
+	k.addVideoLocked(v)
+}
+func (k *call) addVideoLocked(v *videoFeed) {
+	if v.ctx != nil && v.ctx.Err() != nil {
+		return
+	}
 	v.ID = fmt.Sprintf("%d:%s", v.Kind, v.MemberID)
 	k.video.feeds = slices.DeleteFunc(k.video.feeds, func(old *videoFeed) bool {
 		if old.ID != v.ID {
 			return false
 		}
 		v.listeners = old.listeners
+		if old != v {
+			k.stopVideoLocked(old)
+		}
 		return true
 	})
 	if v.listeners == nil {
@@ -93,7 +120,18 @@ func (k *call) removeVideo(match func(*videoFeed) bool) {
 	k.video.Lock()
 	defer k.video.Unlock()
 	n := len(k.video.feeds)
-	k.video.feeds = slices.DeleteFunc(k.video.feeds, match)
+	k.video.feeds = slices.DeleteFunc(k.video.feeds, func(v *videoFeed) bool {
+		if !match(v) {
+			return false
+		}
+		k.stopVideoLocked(v)
+		return true
+	})
+	for _, v := range k.video.receivers {
+		if match(v) {
+			k.stopVideoLocked(v)
+		}
+	}
 	if n != len(k.video.feeds) {
 		k.videoStateLocked()
 	}
@@ -170,9 +208,13 @@ func (k *call) sfuVideo(conn *sfuConn, track *webrtc.TrackRemote, pub *lksdk.Rem
 		}
 		decrypt = e2ee.NewGCMFrameDecryptor(ring, open, conn.room.SifTrailer())
 	}
+	v := &videoFeed{CallStream: state.CallStream{Kind: kind, Encrypted: k.encrypted, Muted: pub.IsMuted()}, track: track, identity: id, conn: conn}
+	k.video.Lock()
+	k.registerVideoLocked(v)
+	k.video.Unlock()
 	go func() {
 		defer k.releaseStream(id)
-		k.receiveVideo(&videoFeed{CallStream: state.CallStream{Kind: kind, Encrypted: k.encrypted, Muted: pub.IsMuted()}, track: track, identity: id, conn: conn}, decrypt, func() { rp.WritePLI(track.SSRC()) })
+		k.receiveVideo(v, decrypt, func() { rp.WritePLI(track.SSRC()) })
 	}()
 }
 func (k *call) videoMember(v *videoFeed) string {
@@ -195,7 +237,10 @@ func (k *call) meshVideoTrack(v *videoFeed, pli func()) {
 		source = "SCREEN_SHARE"
 	}
 	k.log().Info().Str("source", source).Str("codec", v.track.Codec().MimeType).Uint32("ssrc", uint32(v.track.SSRC())).Bool("encrypted", false).Bool("muted", v.Muted).Msg("Video track subscribed")
-	k.addVideo(v)
+	k.video.Lock()
+	k.registerVideoLocked(v)
+	k.addVideoLocked(v)
+	k.video.Unlock()
 	go k.receiveVideo(v, nil, pli)
 }
 func videoSamples(codec videoCodec) *samplebuilder.SampleBuilder {
@@ -339,9 +384,10 @@ func av1Keyframe(data []byte, reducedStill *bool) (keyframe, paramOnly bool) {
 // receiveVideo reads RTP on its own goroutine so slow decoding cannot overflow
 // the SRTP buffer; retransmits of packets dropped there fail replay protection.
 func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
+	ctx := v.ctx
 	samples := make(chan videoSample, 64)
-	var readErr error
-	go func() { readErr = readVideoSamples(k.ctx, v.track, samples) }()
+	readErr := make(chan error, 1)
+	go func() { readErr <- readVideoSamples(ctx, v.track, samples) }()
 	var dec *govpx.VP8Decoder
 	var hw *hardwareDecoder
 	var mime string
@@ -387,8 +433,19 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 		}
 		k.showFrame(v, img)
 	}
-	for sample := range samples {
-		if k.ctx.Err() != nil {
+loop:
+	for {
+		var sample videoSample
+		var ok bool
+		select {
+		case <-ctx.Done():
+			return
+		case sample, ok = <-samples:
+			if !ok {
+				break loop
+			}
+		}
+		if ctx.Err() != nil {
 			return
 		}
 		if sample.mime != mime {
@@ -401,7 +458,7 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 			if codec == videoVP8 {
 				dec, err = govpx.NewVP8Decoder(govpx.DecoderOptions{MaxWidth: 8192, MaxHeight: 8192})
 			} else {
-				hw, err = newHardwareDecoder(k.ctx, codec)
+				hw, err = newHardwareDecoder(ctx, codec)
 			}
 			if err != nil {
 				k.log().Warn().Err(err).Str("codec", mime).Msg("Video decoder unavailable")
@@ -414,8 +471,17 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 			continue
 		}
 		if v.MemberID == "" {
+			k.video.Lock()
+			if ctx.Err() != nil {
+				k.video.Unlock()
+				return
+			}
 			v.MemberID = member
-			k.addVideo(v)
+			k.addVideoLocked(v)
+			k.video.Unlock()
+		}
+		if ctx.Err() != nil {
+			return
 		}
 		if sample.dropped {
 			needKey = true
@@ -468,8 +534,8 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 			show(rgbaFrame(img))
 		}
 	}
-	if readErr != nil && k.ctx.Err() == nil {
-		k.log().Warn().Err(readErr).Str("codec", mime).Uint32("ssrc", uint32(v.track.SSRC())).Msg("Video RTP reader stopped")
+	if err := <-readErr; err != nil && ctx.Err() == nil {
+		k.log().Warn().Err(err).Str("codec", mime).Uint32("ssrc", uint32(v.track.SSRC())).Msg("Video RTP reader stopped")
 	}
 }
 
@@ -496,6 +562,8 @@ func readVideoSamples(ctx context.Context, track *webrtc.TrackRemote, out chan<-
 		sb.Push(pkt)
 		for sample := sb.Pop(); sample != nil; sample = sb.Pop() {
 			select {
+			case <-ctx.Done():
+				return nil
 			case out <- videoSample{mime: mime, data: sample.Data, dropped: dropped || sample.PrevDroppedPackets > 0}:
 				dropped = false
 			default:

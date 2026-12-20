@@ -784,7 +784,8 @@ func (k *call) syncState(full bool) {
 	}
 	k.pruneRingsLocked(members)
 	k.mu.Unlock()
-	k.removeVideo(func(v *videoFeed) bool { return v.track != nil && k.videoMember(v) == "" })
+	// Leave pending SFU tracks alive until their member event arrives.
+	k.removeVideo(func(v *videoFeed) bool { return v.MemberID != "" && v.track != nil && k.videoMember(v) == "" })
 	if endAlone {
 		k.log().Info().Stringer("room_id", k.roomID).Msg("Leaving the direct call: everyone else left")
 		go k.end(matrix.LeaveReasonLeave)
