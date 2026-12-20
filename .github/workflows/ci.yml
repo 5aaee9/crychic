@@ -18,7 +18,31 @@ jobs:
       canary: ${{ steps.channel.outputs.canary }}
     runs-on: ubuntu-latest
     steps:
+      - name: Reject auto/update targeting release branches
+        if: github.event_name == 'pull_request' && github.head_ref == 'auto/update' && (github.base_ref == 'beta' || github.base_ref == 'stable' || github.base_ref == 'stable-maintenance')
+        run: |
+          echo "::error::auto/update PRs must target main only, not ${{ github.base_ref }}"
+          exit 1
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: ${{ (github.ref == 'refs/heads/stable-maintenance' || github.base_ref == 'stable-maintenance') && 0 || 1 }}
+      - name: Require VERSION=canary on main
+        if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.base_ref == 'main')
+        run: |
+          version=$(tr -d '[:space:]' < VERSION)
+          if [ "$version" != canary ]; then
+            echo "::error::main must keep VERSION set to canary, got '$version'"
+            exit 1
+          fi
+      - name: Reject SQLite schema upgrades on stable-maintenance
+        if: github.ref == 'refs/heads/stable-maintenance' || github.base_ref == 'stable-maintenance'
+        run: |
+          base=$(git tag --merged HEAD --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -Ev -- '-beta\.' | head -n 1 || true)
+          if [ -z "$base" ]; then
+            echo "::notice::no stable base tag found yet, skipping schema-bump guard"
+            exit 0
+          fi
+          ./scripts/release-guard schema "$base" HEAD
       - uses: wimpysworld/nothing-but-nix@v12
       - uses: NixOS/nix-installer-action@v1
         with:
