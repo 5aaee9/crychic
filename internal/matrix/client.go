@@ -366,7 +366,10 @@ func (s *Service) openClient(ctx context.Context, keys databaseKeys) error {
 			s.sqlDB = nil
 			return fmt.Errorf("protect account tokens: %w", err)
 		}
-		protection = LocalCredentialProtectionSystemStorage
+		protection = keys.protection
+		if protection == LocalCredentialProtectionUnknown {
+			protection = LocalCredentialProtectionSystemStorage
+		}
 	}
 	s.localCredentialProtection.Store(uint32(protection))
 	return nil

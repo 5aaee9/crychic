@@ -22,6 +22,7 @@ import (
 	"crychic/internal/connstate"
 	"crychic/internal/dbguard"
 	"crychic/internal/hicli"
+	"crychic/internal/keywrap"
 	"crychic/internal/netproxy"
 	"crychic/internal/secretstore"
 	"crychic/internal/state"
@@ -101,6 +102,9 @@ type AccountManager struct {
 	pending              *AccountSession
 	stopped              bool
 	migrating            bool
+	passphraseActive     bool
+	vaultKey             []byte
+	kdfParams            func() (keywrap.Params, error)
 	onSessionsReloaded   func()
 	run                  context.Context
 	cancel               context.CancelFunc
@@ -186,9 +190,17 @@ func (m *AccountManager) checkAccountDatabases(ctx context.Context, accountID st
 	}
 	mode := DatabaseMode(raw)
 	if mode == DatabaseEnablePending || mode == DatabaseDisablePending {
-		return checkMigrationFiles(ctx, dirs, m.secrets)
+		if !m.isPassphraseActive() {
+			return checkMigrationFiles(ctx, dirs, m.secrets)
+		}
+		keys, err := m.loadKeysForMode(ctx, accountID, dirs, mode)
+		if err != nil {
+			return err
+		}
+		defer keys.clear()
+		return checkMigrationFilesWithKeys(ctx, dirs, keys)
 	}
-	keys, err := mode.keys(dirs.Data, m.secrets)
+	keys, err := m.loadKeysForMode(ctx, accountID, dirs, mode)
 	if err != nil {
 		return err
 	}
@@ -216,8 +228,20 @@ func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
+	hasVault, err := db.HasPassphraseVault(ctx)
+	if err != nil {
+		return err
+	}
+	m.mu.Lock()
+	m.passphraseActive = hasVault
+	vaultLocked := hasVault && len(m.vaultKey) != keywrap.KeySize
+	m.mu.Unlock()
 	locked := make(map[string]bool)
 	for _, e := range reg.Accounts {
+		if vaultLocked {
+			locked[e.ID] = true
+			continue
+		}
 		if err := m.checkAccountDatabases(ctx, e.ID); err != nil {
 			if errors.Is(err, dbguard.ErrDatabaseDowngrade) || ctx.Err() != nil {
 				return err
@@ -369,7 +393,18 @@ func (m *AccountManager) openSession(ctx context.Context, accountID string, migr
 		if err != nil {
 			return nil, err
 		}
-		if enabled {
+		if m.isPassphraseActive() {
+			keys, err = m.createPassphraseDatabaseKeys(ctx, accountID, enabled)
+			if err != nil {
+				return nil, err
+			}
+			defer keys.clear()
+			if enabled {
+				if err = prefs.SetDatabaseMode(ctx, string(DatabaseEncrypted)); err != nil {
+					return nil, err
+				}
+			}
+		} else if enabled {
 			keys, err = createSecureDatabaseKeys(dirs.Data, m.secrets)
 			if err != nil {
 				return nil, err
@@ -380,7 +415,7 @@ func (m *AccountManager) openSession(ctx context.Context, accountID string, migr
 			}
 		}
 	} else {
-		keys, err = prepareAccountDatabases(ctx, dirs, m.secrets, prefs)
+		keys, err = m.prepareAccountDatabases(ctx, accountID, dirs, prefs)
 		if err != nil {
 			return nil, err
 		}
@@ -989,6 +1024,8 @@ func (m *AccountManager) FlushAndStop() {
 		return
 	}
 	m.stopped = true
+	clear(m.vaultKey)
+	m.vaultKey = nil
 	m.overrides.Store(nil)
 	if m.unsubscribeOverrides != nil {
 		m.unsubscribeOverrides()
@@ -1040,6 +1077,9 @@ func (m *AccountManager) HasLockedAccounts() bool {
 }
 
 func (m *AccountManager) LocalCredentialProtection() LocalCredentialProtection {
+	if m.isPassphraseActive() {
+		return LocalCredentialProtectionPassphrase
+	}
 	if m.secrets == nil {
 		return LocalCredentialProtectionDisabled
 	}
@@ -1092,7 +1132,7 @@ func (m *AccountManager) SetDatabaseEncryption(ctx context.Context, enabled bool
 	}
 	defer m.wg.Done()
 	defer func() { m.mu.Lock(); m.migrating = false; m.mu.Unlock() }()
-	if enabled && m.secrets == nil {
+	if enabled && !m.isPassphraseActive() && m.secrets == nil {
 		return ErrDatabaseEncryptionUnavailable
 	}
 	db := m.globalPrefs.DB()
@@ -1110,7 +1150,15 @@ func (m *AccountManager) SetDatabaseEncryption(ctx context.Context, enabled bool
 		mode := DatabaseMode(raw)
 		previous[s.ID] = mode
 		if enabled || mode == DatabaseEncrypted || mode == DatabaseDisablePending {
-			keys, err := loadDatabaseKeys(s.Dirs.Data, m.secrets)
+			var (
+				keys databaseKeys
+				err  error
+			)
+			if m.isPassphraseActive() {
+				keys, err = m.loadKeysForMode(ctx, s.ID, s.Dirs, DatabaseEncrypted)
+			} else {
+				keys, err = loadDatabaseKeys(s.Dirs.Data, m.secrets)
+			}
 			if err != nil {
 				return err
 			}
@@ -1163,8 +1211,20 @@ func (m *AccountManager) SetDatabaseEncryption(ctx context.Context, enabled bool
 			restore(s)
 			continue
 		}
-		if err := MigrateDatabaseEncryption(ctx, s.Dirs, m.secrets, enabled); err != nil {
-			firstErr = err
+		var migrateErr error
+		if m.isPassphraseActive() {
+			keys, kerr := m.loadKeysForMode(ctx, s.ID, s.Dirs, DatabaseEncrypted)
+			if kerr != nil {
+				migrateErr = kerr
+			} else {
+				migrateErr = migrateDatabaseEncryptionWithKeys(ctx, s.Dirs, keys, enabled)
+				keys.clear()
+			}
+		} else {
+			migrateErr = MigrateDatabaseEncryption(ctx, s.Dirs, m.secrets, enabled)
+		}
+		if migrateErr != nil {
+			firstErr = migrateErr
 			if mode, ok, _ := detectDiskDatabaseMode(s.Dirs); ok {
 				m.warn(db.SetDatabaseMode(bg, s.ID, string(mode)))
 			}

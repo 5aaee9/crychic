@@ -23,6 +23,7 @@ const (
 	LocalCredentialProtectionUnknown LocalCredentialProtection = iota
 	LocalCredentialProtectionDisabled
 	LocalCredentialProtectionSystemStorage
+	LocalCredentialProtectionPassphrase
 )
 
 func (s *Service) LocalCredentialProtection() LocalCredentialProtection {

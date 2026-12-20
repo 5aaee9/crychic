@@ -59,6 +59,8 @@ type AccountLocalSecurity struct {
 type LocalSecurityDetails struct {
 	Backend                   secretstore.BackendInfo
 	CredentialProtection      LocalCredentialProtection
+	PassphraseEnabled         bool
+	PassphraseUnlocked        bool
 	DatabaseEncryptionEnabled bool
 	Migrating                 bool
 	HasLockedAccounts         bool
@@ -92,6 +94,8 @@ func (m *AccountManager) LocalSecurityDetails(ctx context.Context) LocalSecurity
 	details := LocalSecurityDetails{
 		Backend:              secretstore.Describe(m.secrets),
 		CredentialProtection: m.LocalCredentialProtection(),
+		PassphraseEnabled:    m.PassphraseEnabled(),
+		PassphraseUnlocked:   m.PassphraseUnlocked(),
 		Migrating:            migrating,
 		HasLockedAccounts:    m.HasLockedAccounts(),
 	}
@@ -139,6 +143,9 @@ func (m *AccountManager) LocalSecurityDetails(ctx context.Context) LocalSecurity
 				}
 			}
 		} else {
+			if details.PassphraseEnabled {
+				acc.CredentialProtection = LocalCredentialProtectionPassphrase
+			}
 			if d, err := config.AccountDirs(m.baseDirs, entry.ID); err == nil {
 				dirs = d
 			}
