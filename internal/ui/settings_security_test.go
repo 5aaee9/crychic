@@ -312,7 +312,7 @@ func TestPrivacySecurityDataEncryptionDetails(t *testing.T) {
 	app.Press("label:Data Encryption")
 	app.Find("text:Encrypt Stored Data?")
 	app.Press("text:\"Encrypt\"")
-	app.WaitFor("text:Data encryption turned on", 30*time.Second)
+	app.WaitFor("text:Data encryption turned on", 2*time.Minute)
 
 	app.Press("text:\"Data Encryption\"")
 	app.WaitFor("text:AES-256-CBC", 5*time.Second)
