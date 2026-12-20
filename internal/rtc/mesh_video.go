@@ -7,21 +7,51 @@ import (
 	"crychic/internal/matrix/rtcwire"
 	"crychic/internal/state"
 	"github.com/pion/rtcp"
+	"github.com/pion/rtp"
+	"github.com/pion/rtp/codecs"
 	"github.com/pion/webrtc/v4"
+	"github.com/pion/webrtc/v4/pkg/media"
 	"sync/atomic"
 )
 
 // Negotiate two independent, initially muted slots in the publisher's offer.
 // Starting a share during ICE then needs no second offer or signalling race.
 type meshVideo struct {
-	tracks  [len(videoFormats)]*webrtc.TrackLocalStaticSample
-	capture atomic.Pointer[videoCapture]
+	tracks [len(videoFormats)]*webrtc.TrackLocalStaticRTP
+	rtp.Payloader
+	packetizer rtp.Packetizer
+	format     videoCodec
+	capture    atomic.Pointer[videoCapture]
 }
 
+// ReplaceTrack keeps the SSRC. Share the sequence and timestamp space across
+// codecs so the receiver accepts packets after a mid-call switch.
+func (v *meshVideo) writeSample(format videoCodec, sample media.Sample) error {
+	if v.Payloader == nil || format != v.format {
+		v.format = format
+		switch format {
+		case videoAV1:
+			v.Payloader = &codecs.AV1Payloader{}
+		case videoH264:
+			v.Payloader = &codecs.H264Payloader{}
+		case videoHEVC:
+			v.Payloader = &codecs.H265Payloader{}
+		case videoVP8:
+			v.Payloader = &codecs.VP8Payloader{EnablePictureID: true}
+		}
+	}
+	for _, pkt := range v.packetizer.Packetize(sample.Data, uint32(sample.Duration.Seconds()*90000)) {
+		if err := v.tracks[format].WriteRTP(pkt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 func (m *mesh) initVideo() error {
 	for i, name := range []string{"camera", "screen"} {
+		m.video[i].packetizer = rtp.NewPacketizerWithOptions(1200, &m.video[i], rtp.NewRandomSequencer(), 90000)
 		for j, format := range videoFormats {
-			t, err := webrtc.NewTrackLocalStaticSample(format.capability, name, "crychic-"+name)
+			t, err := webrtc.NewTrackLocalStaticRTP(format.capability, name, "crychic-"+name)
 			if err != nil {
 				return err
 			}

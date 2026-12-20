@@ -401,8 +401,7 @@ func (k *call) sendVideo(v *videoCapture) error {
 				}
 			}
 			if k.mesh != nil {
-				track := k.mesh.video[v.kind].tracks[v.codec.Load()]
-				if err := track.WriteSample(sample); err != nil {
+				if err := k.mesh.video[v.kind].writeSample(videoCodec(v.codec.Load()), sample); err != nil {
 					k.log().Warn().Err(err).Msg("Failed to send mesh video")
 				}
 			}
