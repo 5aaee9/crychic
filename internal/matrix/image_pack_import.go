@@ -5,6 +5,7 @@ package matrix
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json/jsontext"
@@ -247,6 +248,9 @@ func (s *Service) uploadImagePack(ctx context.Context, staged *ImagePackImport, 
 			if !validPackMXC(uri) {
 				return ErrImagePackInvalid
 			}
+			// Keep the image as the local copy of its MXC, so the picker
+			// shows the pack without downloading it back.
+			s.media.keepSentFile(groupCtx, mediaFileKey(uri, nil), FileRef{MIME: media.mime}.fileExt(), int64(len(media.data)), bytes.NewReader(media.data))
 			setSent(idx, int64(len(media.data)))
 			mu.Lock()
 			uploaded[name] = string(uri)

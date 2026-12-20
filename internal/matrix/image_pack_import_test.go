@@ -309,6 +309,7 @@ func TestImagePackImportUploadsConcurrently(t *testing.T) {
 		}
 	}))
 	allowImagePackImport(t, svc)
+	svc.SetKeepSentMedia(true)
 	plan, err := svc.PrepareImagePackImport(t.Context(), path, ImagePackImportTarget{RoomID: packImportRoom})
 	if err != nil {
 		t.Fatal(err)
@@ -342,6 +343,14 @@ func TestImagePackImportUploadsConcurrently(t *testing.T) {
 		uri := fmt.Sprintf("mxc://example.org/up%02d", i)
 		if got := images[fmt.Sprintf("s%02d", i)].(map[string]any)["url"]; got != uri {
 			t.Fatalf("s%02d published as %v, want %s", i, got, uri)
+		}
+		// The picker reads the uploaded image from the local copy.
+		local, ok := svc.Media().CachedMediaFile(t.Context(), FileRef{MXC: id.ContentURIString(uri)})
+		if !ok {
+			t.Fatalf("no local copy of %s", uri)
+		}
+		if data, err := os.ReadFile(local); err != nil || string(data) != fmt.Sprintf("GIF89a%02d", i) {
+			t.Fatalf("local copy of %s: %q %v", uri, data, err)
 		}
 	}
 }
