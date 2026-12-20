@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/livekit/protocol/logger/pionlogger"
 	"github.com/pion/interceptor"
 	"github.com/pion/webrtc/v4"
 	"github.com/pion/webrtc/v4/pkg/media"
@@ -183,7 +184,7 @@ func newMesh(parent context.Context, log *zerolog.Logger, sig meshSignaler, self
 	if err := webrtc.RegisterDefaultInterceptors(me, reg); err != nil {
 		return nil, err
 	}
-	se := webrtc.SettingEngine{}
+	se := webrtc.SettingEngine{LoggerFactory: pionlogger.NewLoggerFactory(lkLogger{l: *log, scope: "pion"})}
 	if r := netproxy.Default(); r != nil && r.HasActiveProxy() {
 		se.SetICEProxyDialer(r.TCPDialer())
 	}

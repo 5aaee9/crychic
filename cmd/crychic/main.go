@@ -33,6 +33,7 @@ import (
 	"crychic/internal/netfault"
 	"crychic/internal/netproxy"
 	"crychic/internal/profiling"
+	"crychic/internal/rtc"
 	"crychic/internal/state"
 	"crychic/internal/translation/offline"
 	"crychic/internal/ui"
@@ -71,6 +72,7 @@ func main() {
 	zerolog.DefaultContextLogger = &log
 	zlog.Logger = log
 	applog.RouteStdlib(log)
+	rtc.SetLogger(log)
 	if levelErr != nil {
 		log.Warn().Err(levelErr).Msg("Ignoring invalid log level")
 	}
