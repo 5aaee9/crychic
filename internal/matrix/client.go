@@ -218,6 +218,14 @@ type Service struct {
 
 // NewService opens the local database and initializes the Matrix client.
 func NewService(dirs config.Dirs, log zerolog.Logger, store *state.Store, cacheStore *cache.Store, onChange func(), secrets ...secretstore.Store) (*Service, error) {
+	var vault secretstore.Store
+	if len(secrets) > 0 {
+		vault = secrets[0]
+	}
+	return newService(databaseKeys{}, dirs, log, store, cacheStore, onChange, vault)
+}
+
+func newService(keys databaseKeys, dirs config.Dirs, log zerolog.Logger, store *state.Store, cacheStore *cache.Store, onChange func(), secrets secretstore.Store) (*Service, error) {
 	svc := &Service{
 		dirs:                   dirs,
 		log:                    log,
@@ -253,10 +261,8 @@ func NewService(dirs config.Dirs, log zerolog.Logger, store *state.Store, cacheS
 	svc.recentEmojiDebouncer = newDebouncer(&svc.recentEmojiMu)
 	svc.onSessionState = svc.handleEvent
 	svc.onSessionReload = svc.reloadSession
-	if len(secrets) > 0 {
-		svc.secrets = secrets[0]
-	}
-	if err := svc.openClient(context.Background(), svc.secrets); err != nil {
+	svc.secrets = secrets
+	if err := svc.openClient(context.Background(), keys); err != nil {
 		return nil, err
 	}
 	return svc, nil
@@ -269,19 +275,25 @@ func NewLocalService(store *state.Store) *Service {
 	return &Service{store: store}
 }
 
-func (s *Service) openClient(ctx context.Context, secrets secretstore.Store) error {
+func (s *Service) openClient(ctx context.Context, keys databaseKeys) error {
 	s.localCredentialProtection.Store(uint32(LocalCredentialProtectionUnknown))
 	s.homeserverTLS.Store(nil)
-	pickleKey, secure, err := loadOrCreatePickleKey(filepath.Join(s.dirs.Data, "pickle.key"), secrets, s.log)
+	pickleKey, secure := keys.root, keys.root != nil
+	var err error
+	if !secure {
+		pickleKey, secure, err = loadOrCreatePickleKey(filepath.Join(s.dirs.Data, "pickle.key"), s.secrets, s.log)
+	} else {
+		pickleKey = append([]byte(nil), pickleKey...)
+	}
 	if err != nil {
 		return fmt.Errorf("pickle key: %w", err)
 	}
 	dbPath := filepath.Join(s.dirs.Data, "matrix.db")
-	if err := hicli.CheckDatabaseFile(ctx, dbPath); err != nil {
+	if err := dbguard.CheckFileWithKey(ctx, dbPath, keys.matrix, hicli.DatabaseVersionChecks()...); err != nil {
 		return err
 	}
 	dsn := dbguard.FileURI(dbPath, "_pragma=foreign_keys(ON)&_pragma=synchronous(NORMAL)&_pragma=journal_size_limit(67108864)")
-	sqlDB, err := OpenDB(dsn)
+	sqlDB, err := openMatrixDB(dsn, keys.matrix)
 	if err != nil {
 		return fmt.Errorf("open matrix sqlite db: %w", err)
 	}

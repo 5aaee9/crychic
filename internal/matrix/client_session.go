@@ -44,6 +44,15 @@ func readPickleKey(path string) ([]byte, error) {
 
 const pickleKeySecret = "matrix-pickle-key"
 
+func decodeSecurePickleKey(value string) ([]byte, error) {
+	key, err := hex.DecodeString(strings.TrimSpace(value))
+	if err != nil || len(key) != 32 {
+		clear(key)
+		return nil, errors.New("invalid secure pickle key: expected 64 hexadecimal digits")
+	}
+	return key, nil
+}
+
 // loadOrCreatePickleKey returns the local data key and whether secure storage
 // holds it. Without secure storage, or when the system has none, the key stays
 // in the file at path. A key file that secure storage refuses stays in use and
@@ -63,9 +72,9 @@ func loadOrCreatePickleKey(path string, secrets secretstore.Store, log zerolog.L
 		case err != nil:
 			return nil, false, fmt.Errorf("read pickle key from secure storage: %w", err)
 		case ok:
-			key, err := hex.DecodeString(strings.TrimSpace(value))
-			if err != nil || len(key) != 32 {
-				return nil, false, errors.New("invalid secure pickle key: expected 64 hexadecimal digits")
+			key, err := decodeSecurePickleKey(value)
+			if err != nil {
+				return nil, false, err
 			}
 			if legacy, err := readPickleKey(path); err == nil {
 				if !slices.Equal(legacy, key) {

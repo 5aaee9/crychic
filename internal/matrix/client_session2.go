@@ -61,6 +61,15 @@ func (s *Service) Logout(ctx context.Context) error {
 		return nil
 	}
 	defer s.loggingOut.Store(false)
+	mode, err := s.DatabaseMode()
+	if err != nil {
+		return err
+	}
+	keys, err := mode.keys(s.dirs.Data, s.secrets)
+	if err != nil {
+		return err
+	}
+	defer keys.clear()
 	s.shutdownAndRevoke(ctx)
 	dbPath := filepath.Join(s.dirs.Data, "matrix.db")
 	for _, p := range []string{dbPath, dbPath + "-wal", dbPath + "-shm"} {
@@ -76,7 +85,7 @@ func (s *Service) Logout(ctx context.Context) error {
 		s.cache.ClearTranslations()
 	}
 
-	if err := s.openClient(ctx, s.secrets); err != nil {
+	if err := s.openClient(ctx, keys); err != nil {
 		s.log.Error().Err(err).Msg("Failed to reinitialize matrix client after logout")
 	} else {
 		if err := s.client.Start(ctx); err != nil {
