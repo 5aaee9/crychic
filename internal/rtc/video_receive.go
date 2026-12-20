@@ -157,7 +157,7 @@ func (k *call) sfuVideo(conn *sfuConn, track *webrtc.TrackRemote, pub *lksdk.Rem
 		return
 	}
 	id := rp.Identity()
-	k.log().Info().Str("source", pub.Source().String()).Str("codec", track.Codec().MimeType).Uint32("ssrc", uint32(track.SSRC())).Bool("encrypted", k.encrypted).Msg("Video track subscribed")
+	k.log().Info().Str("source", pub.Source().String()).Str("codec", track.Codec().MimeType).Uint32("ssrc", uint32(track.SSRC())).Bool("encrypted", k.encrypted).Bool("muted", pub.IsMuted()).Msg("Video track subscribed")
 	ring := k.retainStream(id, k.encrypted)
 	var decrypt frameDecryptor
 	if k.encrypted {
@@ -190,6 +190,11 @@ func (k *call) videoMember(v *videoFeed) string {
 
 // Register on the mesh event loop so mute updates cannot race the first sample.
 func (k *call) meshVideoTrack(v *videoFeed, pli func()) {
+	source := "CAMERA"
+	if v.Kind == state.CallStreamScreen {
+		source = "SCREEN_SHARE"
+	}
+	k.log().Info().Str("source", source).Str("codec", v.track.Codec().MimeType).Uint32("ssrc", uint32(v.track.SSRC())).Bool("encrypted", false).Bool("muted", v.Muted).Msg("Video track subscribed")
 	k.addVideo(v)
 	go k.receiveVideo(v, nil, pli)
 }
@@ -214,6 +219,13 @@ type videoSample struct {
 	data    []byte
 	dropped bool
 }
+
+type videoErrorLog struct {
+	last       time.Time
+	suppressed int
+}
+
+const videoErrorLogInterval = 5 * time.Second
 
 func videoKeyframe(codec videoCodec, data []byte, av1ReducedStill *bool) (keyframe, paramOnly bool) {
 	if len(data) == 0 {
@@ -328,7 +340,8 @@ func av1Keyframe(data []byte, reducedStill *bool) (keyframe, paramOnly bool) {
 // the SRTP buffer; retransmits of packets dropped there fail replay protection.
 func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 	samples := make(chan videoSample, 64)
-	go readVideoSamples(k.ctx, v.track, samples)
+	var readErr error
+	go func() { readErr = readVideoSamples(k.ctx, v.track, samples) }()
 	var dec *govpx.VP8Decoder
 	var hw *hardwareDecoder
 	var mime string
@@ -348,13 +361,31 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 	defer k.removeVideo(func(old *videoFeed) bool { return old == v })
 	var last time.Time
 	needKey := true
-	var decryptLogged, decodeLogged bool
-	fail := func(logged *bool, err error, msg string) {
+	firstFrame := false
+	var decryptLog, decodeLog videoErrorLog
+	fail := func(el *videoErrorLog, err error, msg string) {
 		needKey = true
-		if !*logged {
-			*logged = true
-			k.log().Warn().Err(err).Str("codec", mime).Uint32("ssrc", uint32(v.track.SSRC())).Bool("encrypted", decrypt != nil).Msg(msg)
+		now := time.Now()
+		if !el.last.IsZero() && now.Sub(el.last) < videoErrorLogInterval {
+			el.suppressed++
+			return
 		}
+		suppressed := el.suppressed
+		el.last = now
+		el.suppressed = 0
+		evt := k.log().Warn().Err(err).Str("codec", mime).Uint32("ssrc", uint32(v.track.SSRC())).Bool("encrypted", decrypt != nil)
+		if suppressed > 0 {
+			evt = evt.Int("suppressed", suppressed)
+		}
+		evt.Msg(msg)
+	}
+	show := func(img *image.RGBA) {
+		if !firstFrame {
+			firstFrame = true
+			b := img.Bounds()
+			k.log().Info().Str("codec", mime).Uint32("ssrc", uint32(v.track.SSRC())).Bool("encrypted", decrypt != nil).Int("width", b.Dx()).Int("height", b.Dy()).Msg("First video frame decoded")
+		}
+		k.showFrame(v, img)
 	}
 	for sample := range samples {
 		if k.ctx.Err() != nil {
@@ -401,7 +432,7 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 			var err error
 			data, err = decrypt.DecryptFrame(data)
 			if err != nil {
-				fail(&decryptLogged, err, "Video frame decrypt failed")
+				fail(&decryptLog, err, "Video frame decrypt failed")
 				continue
 			}
 			if len(data) == 0 {
@@ -421,27 +452,30 @@ func (k *call) receiveVideo(v *videoFeed, decrypt frameDecryptor, pli func()) {
 		if hw != nil {
 			img, err := hw.decode(data)
 			if err != nil {
-				fail(&decodeLogged, err, "Video frame decode failed")
+				fail(&decodeLog, err, "Video frame decode failed")
 			} else if img != nil {
 				needKey = false
-				k.showFrame(v, img)
+				show(img)
 			}
 			continue
 		}
 		if err := dec.Decode(data); err != nil {
-			fail(&decodeLogged, err, "Video frame decode failed")
+			fail(&decodeLog, err, "Video frame decode failed")
 			continue
 		}
 		needKey = false
 		if img, ok := dec.NextFrame(); ok {
-			k.showFrame(v, rgbaFrame(img))
+			show(rgbaFrame(img))
 		}
+	}
+	if readErr != nil && k.ctx.Err() == nil {
+		k.log().Warn().Err(readErr).Str("codec", mime).Uint32("ssrc", uint32(v.track.SSRC())).Msg("Video RTP reader stopped")
 	}
 }
 
 // readVideoSamples never blocks on the decoder; a full queue drops the frame
 // and flags the next one so the decoder waits for a keyframe.
-func readVideoSamples(ctx context.Context, track *webrtc.TrackRemote, out chan<- videoSample) {
+func readVideoSamples(ctx context.Context, track *webrtc.TrackRemote, out chan<- videoSample) error {
 	defer close(out)
 	var sb *samplebuilder.SampleBuilder
 	var mime string
@@ -449,12 +483,12 @@ func readVideoSamples(ctx context.Context, track *webrtc.TrackRemote, out chan<-
 	for ctx.Err() == nil {
 		pkt, _, err := track.ReadRTP()
 		if err != nil {
-			return
+			return err
 		}
 		if current := track.Codec().MimeType; current != mime {
 			codec, ok := parseVideoCodec(current)
 			if !ok {
-				return
+				return nil
 			}
 			mime = current
 			sb = videoSamples(codec)
@@ -469,4 +503,5 @@ func readVideoSamples(ctx context.Context, track *webrtc.TrackRemote, out chan<-
 			}
 		}
 	}
+	return nil
 }
