@@ -28,7 +28,7 @@ There is a single `stable-maintenance` branch maintaining the active stable line
   - `nix/release/publish-feed.nix` exits `3` for an older SemVer line (released on GitHub without entering the feed) and exits `1` if `buildNumber` is not strictly greater than the feed's newest build.
   - `nix/release/flatpak/default.nix` and `nix/release/native/publish.sh` compare `buildNumber` only and skip older builds.
   - Always let cherry-picks and release-prep commits record a fresh committer timestamp newer than the previous release on that channel.
-- **Verify before tagging**: `.github/workflows/ci.yml` runs checks on pushes to `main` and `stable-maintenance` (plus PRs), and `.github/workflows/release.yml` runs them before publishing any tag. Run Nix checks locally on `beta` and `stable` candidates before pushing the tag to catch failures early.
+- **Automated guards**: `scripts/release-guard` enforces no SQLite schema bumps (`schema`), fork `crychic/v<version>` GC tags (`forks`), and pre-tag checks (`preflight`). `.github/workflows/ci.yml` rejects `auto/update` PRs targeting release branches, requires `VERSION=canary` on `main`, and runs `schema` on `stable-maintenance`. `.github/workflows/release.yml` runs `guards` and `checks` before publishing any tag. GitHub rulesets protect `main`, `beta`, `stable-maintenance`, `stable`, `refs/tags/v*`, and fork `refs/tags/crychic/v*` + `stable-maintenance` branches.
 - **Release commits**: keep `VERSION` changes isolated in `chore: prepare release for v<VERSION>`.
 
 ## Go Fork Maintenance
@@ -127,6 +127,7 @@ git push <fork-remote> refs/tags/crychic/<tag>
 Run before pushing any `beta` or `stable` release tag:
 
 ```sh
+./scripts/release-guard preflight
 nix eval --raw .#crychic-unwrapped.version
 nix eval --raw .#crychic-unwrapped.versionInfo.buildNumber
 nix eval --raw .#crychic-unwrapped.versionInfo.channel
