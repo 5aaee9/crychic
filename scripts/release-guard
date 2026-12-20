@@ -224,7 +224,8 @@ cmd_preflight() {
 
   feed=${channel:-release}
   local feed_url="https://updates.crychic.moe/$feed.yaml"
-  local work status newest
+  local status newest
+  # EXIT runs after cmd_preflight returns, so keep work outside local scope.
   work=$(mktemp -d)
   trap 'rm -rf -- "$work"' EXIT
   status=$(curl -sS -o "$work/feed.yaml" -w '%{http_code}' -- "$feed_url")
