@@ -66,8 +66,12 @@ jobs:
           channel=$(nix eval --raw .#crychic-unwrapped.versionInfo.channel)
           echo "canary=$([ "$channel" = canary ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
-  check-lint:
+  checks:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [go-lint, go-test-ui, go-test-core]
     steps:
       - uses: actions/checkout@v7
       - uses: wimpysworld/nothing-but-nix@v12
@@ -79,37 +83,7 @@ jobs:
         with:
           name: crychic
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      - run: nix build --print-build-logs --no-link .#checks.x86_64-linux.go-lint
-
-  check-test-ui:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: wimpysworld/nothing-but-nix@v12
-      - uses: NixOS/nix-installer-action@v1
-        with:
-          extra-conf: |
-            experimental-features = nix-command flakes
-      - uses: cachix/cachix-action@v18
-        with:
-          name: crychic
-          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      - run: nix build --print-build-logs --no-link .#checks.x86_64-linux.go-test-ui
-
-  check-test-core:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: wimpysworld/nothing-but-nix@v12
-      - uses: NixOS/nix-installer-action@v1
-        with:
-          extra-conf: |
-            experimental-features = nix-command flakes
-      - uses: cachix/cachix-action@v18
-        with:
-          name: crychic
-          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      - run: nix build --print-build-logs --no-link .#checks.x86_64-linux.go-test-core
+      - run: nix build --print-build-logs --no-link .#checks.x86_64-linux.${{ matrix.check }}
 
   build:
     if: github.event_name == 'pull_request'
@@ -127,12 +101,36 @@ jobs:
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
       - run: nix build --print-build-logs --no-link .#crychic
 
-  dist-linux:
+  dist:
+    name: dist (${{ matrix.platform }})
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        arch: [x86_64, aarch64]
+        include:
+          - platform: linux-x86_64
+            targets: >-
+              .#crychic-appimage-x86_64-linux
+              .#crychic-deb-x86_64-linux
+              .#crychic-rpm-x86_64-linux
+              .#crychic-tarball-x86_64-linux
+              .#crychic-pacman-x86_64-linux
+              .#crychic-flatpak-x86_64-linux
+          - platform: linux-aarch64
+            targets: >-
+              .#crychic-appimage-aarch64-linux
+              .#crychic-deb-aarch64-linux
+              .#crychic-rpm-aarch64-linux
+              .#crychic-tarball-aarch64-linux
+              .#crychic-pacman-aarch64-linux
+              .#crychic-flatpak-aarch64-linux
+          - platform: windows-x86_64
+            targets: .#crychic-setup-x86_64-windows
+          - platform: windows-aarch64
+            targets: .#crychic-setup-aarch64-windows
+          - platform: darwin-aarch64
+            targets: .#crychic-dmg-aarch64-darwin
     steps:
       - uses: actions/checkout@v7
       - uses: wimpysworld/nothing-but-nix@v12
@@ -144,58 +142,12 @@ jobs:
         with:
           name: crychic
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      - run: |
-          nix build --print-build-logs --no-link \
-            .#crychic-appimage-${{ matrix.arch }}-linux \
-            .#crychic-deb-${{ matrix.arch }}-linux \
-            .#crychic-rpm-${{ matrix.arch }}-linux \
-            .#crychic-tarball-${{ matrix.arch }}-linux \
-            .#crychic-pacman-${{ matrix.arch }}-linux \
-            .#crychic-flatpak-${{ matrix.arch }}-linux
-
-  dist-windows:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        arch: [x86_64, aarch64]
-    steps:
-      - uses: actions/checkout@v7
-      - uses: wimpysworld/nothing-but-nix@v12
-      - uses: NixOS/nix-installer-action@v1
-        with:
-          extra-conf: |
-            experimental-features = nix-command flakes
-      - uses: cachix/cachix-action@v18
-        with:
-          name: crychic
-          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      - run: |
-          nix build --print-build-logs --no-link \
-            .#crychic-setup-${{ matrix.arch }}-windows
-
-  dist-darwin:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: wimpysworld/nothing-but-nix@v12
-      - uses: NixOS/nix-installer-action@v1
-        with:
-          extra-conf: |
-            experimental-features = nix-command flakes
-      - uses: cachix/cachix-action@v18
-        with:
-          name: crychic
-          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-      - run: |
-          nix build --print-build-logs --no-link \
-            .#crychic-dmg-aarch64-darwin
+      - run: nix build --print-build-logs --no-link ${{ matrix.targets }}
 
   # Every push to main publishes a Canary build from the packages the dist jobs
   # just pushed to the binary cache.
   canary:
-    needs: [check-flake, check-lint, check-test-ui, check-test-core, dist-linux, dist-windows, dist-darwin]
+    needs: [check-flake, checks, dist]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.check-flake.outputs.canary == 'true'
     runs-on: ubuntu-latest
     # Only the newest waiting build publishes; skipped commits are older anyway.
@@ -227,7 +179,7 @@ jobs:
           "$(cat publisher)" publish notes.md "${{ github.server_url }}/${{ github.repository }}/commit/$(git rev-parse HEAD)"
 
   linux_repos:
-    needs: [check-flake, check-lint, check-test-ui, check-test-core, dist-linux, dist-windows, dist-darwin]
+    needs: [check-flake, checks, dist]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.check-flake.outputs.canary == 'true'
     uses: ./.github/workflows/linux-repos.yml
     secrets:
