@@ -581,6 +581,12 @@ func (a *App) callMediaTileView(cx *core.Scope, item func() callTile, style func
 		return id != "" && a.callPinnedTile.Get() == id
 	}
 	tileLabel := func() string { return a.callTileDisplayName(cx, item()) }
+	streamID := core.NewMemo(cx, func() string {
+		if t := item(); t.Kind == callTileCamera || t.Kind == callTileScreen {
+			return t.Stream.ID
+		}
+		return ""
+	})
 
 	avatarSize := uiPt(core.Points(54))
 	avatarFont := uiPt(core.Points(20))
@@ -624,38 +630,34 @@ func (a *App) callMediaTileView(cx *core.Scope, item func() callTile, style func
 			return st
 		},
 		Children: []core.Node{
-			core.Show{
-				When: func() bool {
-					k := item().Kind
-					return k == callTileCamera || k == callTileScreen
-				},
-				Then: func(cx *core.Scope) core.Node {
-					return a.renderCallStreamSurface(cx, item().Stream)
-				},
-				Else: func(cx *core.Scope) core.Node {
-					return core.View{
-						StyleFunc: func() core.Style {
-							ring := core.Interpolate(level, core.Interpolation{
-								Input:  []float64{0, 1},
-								Colors: []core.Color{core.Transparent, a.roles().Accent},
-							})
-							return core.Style{
-								CornerRadius: uiPt(999),
-								BorderWidth:  uiPt(2.5),
-								Padding:      core.All(uiPt(2)),
-								Animated:     &core.AnimatedStyle{BorderColor: ring},
-							}
-						},
-						Children: []core.Node{
-							a.adwAvatar(cx,
-								func() id.ContentURIString { return item().AvatarMXC },
-								func() string { return state.AbbrFor(item().Name) },
-								func() int { return item().ColorIdx },
-								avatarSize, uiPt(999), avatarFont),
-						},
-					}
-				},
-			},
+			// Rebuild when the tile's stream changes so the surface never
+			// keeps watching the previous stream.
+			core.Dynamic(func(cx *core.Scope) core.Node {
+				if streamID.Get() != "" {
+					return a.renderCallStreamSurface(cx, core.Untracked(cx, item).Stream)
+				}
+				return core.View{
+					StyleFunc: func() core.Style {
+						ring := core.Interpolate(level, core.Interpolation{
+							Input:  []float64{0, 1},
+							Colors: []core.Color{core.Transparent, a.roles().Accent},
+						})
+						return core.Style{
+							CornerRadius: uiPt(999),
+							BorderWidth:  uiPt(2.5),
+							Padding:      core.All(uiPt(2)),
+							Animated:     &core.AnimatedStyle{BorderColor: ring},
+						}
+					},
+					Children: []core.Node{
+						a.adwAvatar(cx,
+							func() id.ContentURIString { return item().AvatarMXC },
+							func() string { return state.AbbrFor(item().Name) },
+							func() int { return item().ColorIdx },
+							avatarSize, uiPt(999), avatarFont),
+					},
+				}
+			}),
 			// Subtle borderless label overlay at bottom of media tile.
 			core.View{
 				Style: core.Style{
@@ -895,9 +897,14 @@ func (a *App) roomCallStage(cx *core.Scope) core.Node {
 											core.View{
 												Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Width: core.Pct(100)},
 												Children: []core.Node{
-													a.callMediaTileView(cx, spotlightTile, func() core.Style {
-														return core.Style{Width: core.Pct(100), Height: core.Pct(100)}
-													}, false),
+													// Remount when the spotlight moves to another tile so
+													// nothing from the previous tile carries over.
+													core.Dynamic(func(cx *core.Scope) core.Node {
+														spotlightID.Get()
+														return a.callMediaTileView(cx, spotlightTile, func() core.Style {
+															return core.Style{Width: core.Pct(100), Height: core.Pct(100)}
+														}, false)
+													}),
 												},
 											},
 											core.Show{

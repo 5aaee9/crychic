@@ -409,6 +409,42 @@ func TestCallStageGridSpotlightPinAndExpand(t *testing.T) {
 	}
 }
 
+func TestCallSpotlightRebindsStreamWhenSwitchingScreens(t *testing.T) {
+	a, app := newCallTestApp(t, func(s *state.Store) {
+		s.Calls["!call:example.org"] = state.RoomCall{Slot: state.CallSlotOpen, Participants: []state.CallParticipant{
+			{UserID: "@me:example.org", MemberID: "me1", Name: "Me", Own: true, JoinedAt: time.Now()},
+			{UserID: "@a:example.org", MemberID: "a1", Name: "Alice", JoinedAt: time.Now()},
+		}}
+	})
+	app.Post(func() {
+		a.activeCall.Set(state.ActiveCall{
+			RoomID:        "!call:example.org",
+			RoomName:      "Standup",
+			LocalMemberID: "me1",
+			Phase:         state.CallConnected,
+			StartedAt:     time.Now(),
+			Capabilities:  state.CallCapabilities{Audio: true, Video: true, ScreenShare: true},
+			Streams: []state.CallStream{
+				{ID: "scr-a", MemberID: "a1", Kind: state.CallStreamScreen, Width: 1920, Height: 1080},
+				{ID: "scr-me", MemberID: "me1", Kind: state.CallStreamScreen, Width: 1920, Height: 1080},
+			},
+		})
+		a.callStage.Set(callStageExpanded)
+	})
+	app.Settle()
+
+	for _, pin := range []string{"scr-me", "scr-a", "scr-me"} {
+		app.Press("id:call-stage-filmstrip >> id:call-tile-stream:" + pin)
+		app.Settle()
+		if !app.Exists("id:call-stage-spotlight >> id:call-tile-stream:" + pin + " >> id:call-stream-surface-" + pin) {
+			t.Fatalf("spotlight should show stream %s after pinning it", pin)
+		}
+		if app.Exists("id:call-stage-filmstrip >> id:call-stream-surface-" + pin) {
+			t.Fatalf("stream %s should not also render in the filmstrip", pin)
+		}
+	}
+}
+
 func TestCallScreenShareAutoSpotlightAndDockPreview(t *testing.T) {
 	otherRoom := id.RoomID("!other:example.org")
 	a, app := newCallTestApp(t, func(s *state.Store) {
