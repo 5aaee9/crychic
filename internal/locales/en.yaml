@@ -371,6 +371,7 @@ mentionRoomDescription:
   description: Description of the @room entry in the composer mention suggestions.
 userCopyID: Copy User ID
 userCopiedID: Copied user ID
+userManageMenu: Manage
 userMuteInRoom: Mute in Room
 userUnmuteInRoom: Unmute in Room
 userChangePowerLevel: Change Power Level...

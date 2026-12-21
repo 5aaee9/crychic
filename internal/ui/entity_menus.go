@@ -489,35 +489,70 @@ func (a *App) adwUserContextMenu(cx *core.Scope, style core.Style, userID func()
 				}
 				return name
 			}
-			items := core.Group{a.adwContextMenuSeparator()}
-			if canEditPL {
-				if a.memberIsMuted(rid, uid) {
-					items = append(items, a.adwContextMenuItemFunc(lucide.MessageSquare, func() string { return locales.UserUnmuteInRoom(cx) }, func() {
-						a.muteOrUnmuteMember(cx, rid, uid, resolveName(), false, nil)
-					}))
-				} else {
-					items = append(items, a.adwContextMenuItemFunc(lucide.MessageSquareOff, func() string { return locales.UserMuteInRoom(cx) }, func() {
-						a.muteOrUnmuteMember(cx, rid, uid, resolveName(), true, nil)
-					}))
-				}
-				items = append(items, a.adwContextMenuItemFunc(lucide.ShieldCog, func() string { return locales.UserChangePowerLevel(cx) }, func() {
-					lvl := a.memberPowerLevel(rid, uid)
-					a.openPowerLevelDialog(rid, uid, resolveName(), lvl, lvl, false)
-				}))
-			}
-			if canKick {
-				items = append(items, a.adwContextMenuDestructiveItemFunc(lucide.UserMinus, func() string { return locales.UserKickFromRoom(cx) }, func() {
-					a.openModerationConfirm(rid, uid, resolveName(), "kick")
-				}))
-			}
-			if canBan {
-				items = append(items, a.adwContextMenuDestructiveItemFunc(lucide.Ban, func() string { return locales.UserBanFromRoom(cx) }, func() {
-					a.openModerationConfirm(rid, uid, resolveName(), "ban")
-				}))
-			}
-			return items
+			return a.adwUserModerationMenuItems(cx, rid, uid, canEditPL, canKick, canBan, a.memberIsMuted(rid, uid), resolveName)
 		}),
 	)
+}
+
+func (a *App) adwUserModerationMenuItems(
+	cx *core.Scope,
+	rid id.RoomID,
+	uid id.UserID,
+	canEditPL, canKick, canBan, muted bool,
+	resolveName func() string,
+) core.Node {
+	var regular []core.Node
+	if canEditPL {
+		if muted {
+			regular = append(regular, a.adwContextMenuItemFunc(lucide.MessageSquare, func() string { return locales.UserUnmuteInRoom(cx) }, func() {
+				a.muteOrUnmuteMember(cx, rid, uid, resolveName(), false, nil)
+			}))
+		} else {
+			regular = append(regular, a.adwContextMenuItemFunc(lucide.MessageSquareOff, func() string { return locales.UserMuteInRoom(cx) }, func() {
+				a.muteOrUnmuteMember(cx, rid, uid, resolveName(), true, nil)
+			}))
+		}
+		regular = append(regular, a.adwContextMenuItemFunc(lucide.ShieldCog, func() string { return locales.UserChangePowerLevel(cx) }, func() {
+			lvl := a.memberPowerLevel(rid, uid)
+			a.openPowerLevelDialog(rid, uid, resolveName(), lvl, lvl, false)
+		}))
+	}
+	var destructive []core.Node
+	if canKick {
+		destructive = append(destructive, a.adwContextMenuDestructiveItemFunc(lucide.UserMinus, func() string { return locales.UserKickFromRoom(cx) }, func() {
+			a.openModerationConfirm(rid, uid, resolveName(), "kick")
+		}))
+	}
+	if canBan {
+		destructive = append(destructive, a.adwContextMenuDestructiveItemFunc(lucide.Ban, func() string { return locales.UserBanFromRoom(cx) }, func() {
+			a.openModerationConfirm(rid, uid, resolveName(), "ban")
+		}))
+	}
+	if len(regular)+len(destructive) == 0 {
+		return core.Group{}
+	}
+	if len(regular)+len(destructive) == 1 {
+		items := core.Group{a.adwContextMenuSeparator()}
+		items = append(items, regular...)
+		items = append(items, destructive...)
+		return items
+	}
+	subItems := make([]core.Node, 0, len(regular)+len(destructive)+1)
+	subItems = append(subItems, regular...)
+	if len(regular) > 0 && len(destructive) > 0 {
+		subItems = append(subItems, a.adwContextMenuSeparator())
+	}
+	subItems = append(subItems, destructive...)
+	return core.Group{
+		a.adwContextMenuSeparator(),
+		a.adwContextMenuSubmenuFunc(
+			cx,
+			"user-manage",
+			lucide.Shield,
+			func() string { return locales.UserManageMenu(cx) },
+			subItems...,
+		),
+	}
 }
 
 // adwUserPillOptions configures an interactive Libadwaita user pill (avatar + name).

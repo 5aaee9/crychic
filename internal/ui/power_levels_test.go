@@ -349,3 +349,77 @@ func TestRoomPermissionsSubpageEventAndUserOverridesAndLocale(t *testing.T) {
 	}
 	mu.Unlock()
 }
+
+func TestUserContextMenuFoldsModerationIntoManage(t *testing.T) {
+	const (
+		room  = id.RoomID("!mod:example.org")
+		alice = id.UserID("@alice:example.org")
+	)
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), state.NewStore())
+	canEditPL := true
+	canKick := true
+	canBan := true
+	rev := 0
+	var bump func()
+
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		sig := core.NewSignal(cx, 0)
+		bump = func() {
+			rev++
+			sig.Set(rev)
+		}
+		return core.View{
+			Style: core.Style{Width: core.Pt(600), Height: core.Pt(400), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter},
+			Children: []core.Node{
+				a.adwContextMenu(
+					core.Style{},
+					nil,
+					core.View{
+						TestID:   "user-menu-trigger",
+						Style:    core.Style{Width: core.Pt(120), Height: core.Pt(36)},
+						Children: []core.Node{core.Text{Content: "Alice"}},
+					},
+					a.adwContextMenuItemFunc(nil, func() string { return locales.UserDetails(cx) }, func() {}),
+					core.Dynamic(func(cx *core.Scope) core.Node {
+						_ = sig.Get()
+						return a.adwUserModerationMenuItems(cx, room, alice, canEditPL, canKick, canBan, false, func() string { return "Alice" })
+					}),
+				),
+			},
+		}
+	}, nsgotest.Size(600, 400), nsgotest.Environment(core.Environment{Locale: "en-US"}))
+	app.Settle()
+
+	// Multiple moderation actions -> folded into Manage submenu.
+	app.RightClick("id:user-menu-trigger")
+	app.Settle()
+	app.Find("label:Manage")
+	for _, folded := range []string{"Mute in Room", "Change Power Level...", "Kick from Room", "Ban from Room"} {
+		if app.Exists("label:" + folded) {
+			t.Fatalf("%q should be folded into Manage submenu", folded)
+		}
+	}
+	app.Press("label:Manage")
+	app.Settle()
+	app.Find("label:Mute in Room")
+	app.Find("label:Change Power Level...")
+	app.Find("label:Kick from Room")
+	app.Find("label:Ban from Room")
+	app.Key("escape")
+	app.Settle()
+	app.Key("escape")
+	app.Settle()
+
+	// Single moderation action (kick only) stays inline without a 1-item Manage submenu.
+	canEditPL = false
+	canBan = false
+	bump()
+	app.Settle()
+
+	app.RightClick("id:user-menu-trigger")
+	app.Settle()
+	if app.Exists("label:Manage") {
+		t.Fatal("single moderation action should not be wrapped in Manage submenu")
+	}
+	app.Find("label:Kick from Room")
+}

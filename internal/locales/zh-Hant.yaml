@@ -261,6 +261,7 @@ userMention: 提及
 mentionRoomDescription: 通知此房間所有人
 userCopyID: 複製使用者 ID
 userCopiedID: 已複製使用者 ID
+userManageMenu: 管理
 userMuteInRoom: 在房間中禁言
 userUnmuteInRoom: 解除禁言
 userChangePowerLevel: 更改許可權等級…
