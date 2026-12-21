@@ -5,6 +5,7 @@ package mediacodec
 
 import (
 	"bytes"
+	"encoding/binary"
 	"mime"
 	"net/http"
 	"path/filepath"
@@ -16,15 +17,55 @@ const octetStream = "application/octet-stream"
 
 // SniffMIME returns the MIME type sample's content shows, without
 // parameters. It tells SVG documents apart from other XML and knows AVIF,
-// which http.DetectContentType does not.
+// HEIF, JPEG XL, QuickTime and M4A, which http.DetectContentType does not.
 func SniffMIME(sample []byte) string {
 	if IsSVG(sample) {
 		return SVGMIME
 	}
-	if len(sample) >= 12 && bytes.Equal(sample[4:8], []byte("ftyp")) && (string(sample[8:12]) == "avif" || string(sample[8:12]) == "avis") {
-		return "image/avif"
+	if t := brandMIME(sample); t != "" {
+		return t
+	}
+	if bytes.HasPrefix(sample, []byte("\xff\x0a")) || bytes.HasPrefix(sample, []byte("\x00\x00\x00\x0cJXL \r\n\x87\n")) {
+		return "image/jxl"
 	}
 	return bareMIME(http.DetectContentType(sample))
+}
+
+// brandMIMEs maps the ISO media file brands that name one media type. isom,
+// dash and their like are left out: audio-only files carry them too.
+var brandMIMEs = map[string]string{
+	"avif": "image/avif",
+	"avis": "image/avif",
+	"heic": "image/heic",
+	"heix": "image/heic",
+	"heim": "image/heic",
+	"heis": "image/heic",
+	"hevc": "image/heic",
+	"hevx": "image/heic",
+	"qt  ": "video/quicktime",
+	"M4V ": "video/mp4",
+	"M4A ": "audio/mp4",
+	"M4B ": "audio/mp4",
+}
+
+// brandMIME returns the media type the ftyp box of an ISO media file names,
+// or "". The major brand decides, except that mif1 and msf1 say only HEIF
+// and leave the codec to the compatible brands.
+func brandMIME(sample []byte) string {
+	if len(sample) < 16 || string(sample[4:8]) != "ftyp" {
+		return ""
+	}
+	major := string(sample[8:12])
+	if major != "mif1" && major != "msf1" {
+		return brandMIMEs[major]
+	}
+	end := min(int64(binary.BigEndian.Uint32(sample)), int64(len(sample)))
+	for i := int64(16); i+4 <= end; i += 4 {
+		if t := brandMIMEs[string(sample[i:i+4])]; strings.HasPrefix(t, "image/") {
+			return t
+		}
+	}
+	return "image/heif"
 }
 
 // ExtMIME returns the MIME type a file name's extension names, without

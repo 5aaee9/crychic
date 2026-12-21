@@ -305,14 +305,17 @@ func imagePackMediaExtension(data []byte, contentType string) string {
 		return ".bmp"
 	case "image/svg+xml":
 		return ".svg"
+	case "image/avif":
+		return ".avif"
+	case "image/heic":
+		return ".heic"
+	case "image/heif":
+		return ".heif"
+	case "image/jxl":
+		return ".jxl"
 	}
-	if t, _, err := mime.ParseMediaType(contentType); err == nil {
-		switch t {
-		case "image/avif":
-			return ".avif"
-		case "image/apng":
-			return ".apng"
-		}
+	if t, _, err := mime.ParseMediaType(contentType); err == nil && t == "image/apng" {
+		return ".apng"
 	}
 	return ""
 }
