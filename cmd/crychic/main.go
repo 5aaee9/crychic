@@ -259,7 +259,7 @@ func main() {
 			if diagnostic {
 				app.SetDiagnosticMode(profileRec)
 			}
-			if report := lastExitReport(cx, log, unfinishedLogs); len(report.Crashes) > 0 || len(report.Logs) > 0 {
+			if report := lastExitReport(cx, log, unfinishedLogs, mobile); shouldOfferExitReport(report, mobile) {
 				app.SetExitReport(report)
 			}
 
@@ -459,13 +459,24 @@ func quitOnSignal(cx *core.Scope, log zerolog.Logger) func() {
 	}
 }
 
+// shouldOfferExitReport reports whether report should prompt the user about
+// an unexpected exit. On mobile, OS background kills and task removals are
+// normal and leave the running log marker behind, so only actual crash traces
+// trigger the prompt (while still bundling any unfinished logs with them).
+func shouldOfferExitReport(report applog.ExitReport, mobile bool) bool {
+	if mobile {
+		return len(report.Crashes) > 0
+	}
+	return len(report.Crashes) > 0 || len(report.Logs) > 0
+}
+
 // lastExitReport gathers what the last launch left when it crashed or was
 // killed: its unfinished log, and the crash traces nsgo kept, which it
 // acknowledges so the next launch does not offer them again. Development
 // builds keep no traces.
-func lastExitReport(cx *core.Scope, log zerolog.Logger, logs []string) applog.ExitReport {
+func lastExitReport(cx *core.Scope, log zerolog.Logger, logs []string, mobile bool) applog.ExitReport {
 	report := applog.ExitReport{Logs: logs}
-	if len(logs) > 0 {
+	if !mobile && len(logs) > 0 {
 		log.Warn().Strs("logs", logs).Msg("Last launch did not exit cleanly")
 	}
 	if core.App().Development {
