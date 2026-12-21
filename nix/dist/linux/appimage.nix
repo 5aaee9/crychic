@@ -23,52 +23,6 @@ stdenvNoCC.mkDerivation (finalAttrs: {
 
   passthru = {
     inherit unwrapped;
-    # Playback only decodes, so gst-libav gets an FFmpeg without external
-    # encoders, filters, protocols and the libraries they pull in.
-    gstPlugins = map (
-      plugin:
-      if lib.getName plugin == "gst-libav" then
-        plugin.override (old: {
-          ffmpeg-headless = old.ffmpeg-headless.override {
-            withAom = false;
-            withAmf = false;
-            withAss = false;
-            withBluray = false;
-            withDvdnav = false;
-            withDvdread = false;
-            withFontconfig = false;
-            withFreetype = false;
-            withFribidi = false;
-            withGmp = false;
-            withGnutls = false;
-            withHarfbuzz = false;
-            withMp3lame = false;
-            withNetwork = false;
-            withOpenapv = false;
-            withOpencl = false;
-            withOpenjpeg = false;
-            withOpenmpt = false;
-            withRist = false;
-            withRubberband = false;
-            withSoxr = false;
-            withSpeex = false;
-            withSrt = false;
-            withSsh = false;
-            withSvtav1 = false;
-            withTheora = false;
-            withVidStab = false;
-            withWebp = false;
-            withX264 = false;
-            withX265 = false;
-            withXml2 = false;
-            withXvid = false;
-            withZimg = false;
-            withZvbi = false;
-          };
-        })
-      else
-        plugin
-    ) crychic.gstPlugins;
     runtime = appimage-type2-runtime.override {
       arch = finalAttrs.passthru.unwrapped.stdenv.hostPlatform.parsed.cpu.name;
     };
@@ -86,7 +40,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     cp -rL ${crychic.gsettingsPath}/glib-2.0 "$root/share/"
     # Keep the playback pipeline, not the encoders and capture plug-ins.
     for dir in ${
-      lib.escapeShellArgs (map (p: "${lib.getLib p}/lib/gstreamer-1.0") finalAttrs.passthru.gstPlugins)
+      lib.escapeShellArgs (map (p: "${lib.getLib p}/lib/gstreamer-1.0") crychic.gstPlugins)
     }; do
       for name in coreelements typefindfunctions playback app autodetect libav \
         audioconvert audiofx audiomixer audioparsers audioresample pulseaudio soup volume \
