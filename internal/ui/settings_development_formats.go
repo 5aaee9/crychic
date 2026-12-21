@@ -49,7 +49,7 @@ var playbackFormats = []mediaFormat{
 }
 
 // mediaFormatSupport is what this machine does with a format: whether it
-// reads it and, for a picture, the decoders that do.
+// reads it and the decoders that do.
 type mediaFormatSupport struct {
 	support  core.MediaSupport
 	decoders []string
@@ -67,7 +67,7 @@ func probeMediaFormats() mediaFormatReport {
 		report[f.mime] = mediaFormatSupport{support: mediacodec.CanDecodeImage(f.mime), decoders: decoders}
 	}
 	for _, f := range playbackFormats {
-		report[f.mime] = mediaFormatSupport{support: mediacodec.CanPlay(f.mime)}
+		report[f.mime] = mediaFormatSupport{support: mediacodec.CanPlay(f.mime), decoders: mediacodec.PlaybackDecoders(f.mime)}
 	}
 	return report
 }
@@ -100,10 +100,10 @@ func (s *settingsState) mediaFormatsPage(cx *core.Scope) core.Node {
 		r := probeMediaFormats()
 		cx.Post(func() { report.Set(r) })
 	}()
-	rows := func(formats []mediaFormat, image bool) []core.Node {
+	rows := func(formats []mediaFormat) []core.Node {
 		out := make([]core.Node, 0, len(formats))
 		for _, f := range formats {
-			out = append(out, s.mediaFormatRow(cx, f, image, report))
+			out = append(out, s.mediaFormatRow(cx, f, report))
 		}
 		return out
 	}
@@ -111,14 +111,14 @@ func (s *settingsState) mediaFormatsPage(cx *core.Scope) core.Node {
 		core.View{
 			Style: core.Style{Padding: core.Edges{Left: uiPt(20), Top: uiPt(4), Right: uiPt(20), Bottom: uiPt(20)}, Gap: uiPt(18)},
 			Children: []core.Node{
-				s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsDevFormatsImages(cx) }, nil, rows(imageFormats, true)...),
-				s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsDevFormatsPlayback(cx) }, nil, rows(playbackFormats, false)...),
+				s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsDevFormatsImages(cx) }, nil, rows(imageFormats)...),
+				s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsDevFormatsPlayback(cx) }, nil, rows(playbackFormats)...),
 			},
 		},
 	}}
 }
 
-func (s *settingsState) mediaFormatRow(cx *core.Scope, f mediaFormat, image bool, report *core.Signal[mediaFormatReport]) core.Node {
+func (s *settingsState) mediaFormatRow(cx *core.Scope, f mediaFormat, report *core.Signal[mediaFormatReport]) core.Node {
 	result := func() (mediaFormatSupport, bool) {
 		r := report.Get()
 		if r == nil {
@@ -134,7 +134,7 @@ func (s *settingsState) mediaFormatRow(cx *core.Scope, f mediaFormat, image bool
 			switch {
 			case !ok:
 				return locales.SettingsDevFormatChecking(cx)
-			case r.support == core.MediaProbably && image:
+			case r.support == core.MediaProbably && len(r.decoders) > 0:
 				return strings.Join(r.decoders, ", ")
 			case r.support == core.MediaProbably:
 				return locales.SettingsDevFormatSupported(cx)

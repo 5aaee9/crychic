@@ -52,6 +52,13 @@ func TestUnnamedTypesAreMaybe(t *testing.T) {
 	}
 }
 
+func TestPlaybackDecodersNamesGoForAudioItDecodes(t *testing.T) {
+	t.Parallel()
+	if got := PlaybackDecoders(`audio/ogg; codecs="opus"`); !slices.Equal(got, []string{GoDecoder}) {
+		t.Errorf("PlaybackDecoders(Ogg Opus) = %v, want %s", got, GoDecoder)
+	}
+}
+
 func TestImageSupport(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {

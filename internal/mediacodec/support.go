@@ -119,3 +119,13 @@ func CanPlay(mimeType string) core.MediaSupport {
 	}
 	return core.CanPlayMedia(mimeType)
 }
+
+// PlaybackDecoders returns the names of what decodes video or audio of
+// mimeType, codecs included, in the order the platform tries them
+// (core.MediaDecoders), or GoDecoder for audio Crychic decodes itself.
+func PlaybackDecoders(mimeType string) []string {
+	if f, ok := LookupFormat(mimeType); ok && f.PlaybackDecode {
+		return []string{GoDecoder}
+	}
+	return core.MediaDecoders(mimeType)
+}
