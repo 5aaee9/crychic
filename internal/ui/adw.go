@@ -738,6 +738,7 @@ func (a *App) adwMenuPopupStyle() core.Style {
 		BorderWidth:  1,
 		BorderColor:  p.Border,
 		Color:        p.Text,
+		TextAlign:    core.TextAlignStart,
 		FontFamily:   a.effectiveUIFontFamilyOverride(),
 		Gap:          uiPt(2),
 		Shadows:      []core.BoxShadow{{Offset: core.Point{Y: uiPt(6)}, Blur: uiPt(18), Color: p.Shadow}},

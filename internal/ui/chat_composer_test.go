@@ -371,6 +371,50 @@ func TestInlineStatusMessageRendersPillsAndWraps(t *testing.T) {
 	}
 }
 
+func TestStatusPillContextMenuTextStartAligned(t *testing.T) {
+	rid := id.RoomID("!status-menu-align:example.org")
+	now := time.Now()
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@alice:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Test", Abbr: "T"}
+		s.Members[rid] = []state.Member{
+			{UserID: "@alice:example.org", DisplayName: "Alice", Abbr: "A", ColorIndex: 1},
+			{UserID: "@bob:example.org", DisplayName: "Bob", Abbr: "B", ColorIndex: 2},
+		}
+		s.Timelines[rid] = []*state.Message{
+			{
+				EventID:          "$st1",
+				RoomID:           rid,
+				Sender:           "@alice:example.org",
+				SenderName:       "Alice",
+				Timestamp:        now,
+				IsStatus:         true,
+				StatusKind:       state.StatusMemberInvited,
+				StatusTarget:     "@bob:example.org",
+				StatusTargetName: "Bob",
+			},
+		}
+		s.TimelineRev[rid] = 1
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(640, 600))
+	app.Advance(0)
+
+	if got := len(app.Query("id:status-message-row")); got != 1 {
+		t.Fatalf("expected 1 status-message-row, got %d", got)
+	}
+	app.RightClick("id:status-message-row >> label:Alice")
+	app.Advance(0)
+	if got := app.Find("text:User Details").TextStyle.Align; got != core.TextAlignStart {
+		t.Fatalf("status pill context menu label align = %v, want TextAlignStart", got)
+	}
+}
+
 func TestStatusGroupCollapsesMoreThanThreeAndToggles(t *testing.T) {
 	rid := id.RoomID("!status-group:example.org")
 	now := time.Now()
