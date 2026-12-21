@@ -37,15 +37,29 @@ func TestAccountPageOpensManagement(t *testing.T) {
 	}
 }
 
-func TestAccountPageWithoutDeactivateAction(t *testing.T) {
-	a, app := newAccountTestApp(t, managedAt(&matrix.AccountManagement{URI: "https://auth.example.org/account"}))
+func TestAccountControlsHiddenForAccountPage(t *testing.T) {
+	f := newFakeThreePIDs(matrix.ThreePID{Medium: matrix.ThreePIDEmail, Address: "alice@example.org"})
+	a, app := newAccountTestApp(t, withThreePIDs(f), managedAt(&matrix.AccountManagement{URI: "https://auth.example.org/account"}))
 	waitUntil(t, app, "account checked", func() bool { return a.accountVia() != nil })
-	if !app.Exists("id:account-manage") {
-		t.Fatal("the account page should be offered")
+	app.Settle()
+	for _, id := range []string{
+		"account-change-password", "account-logout-all", "account-deactivate",
+		// The page does not list the deactivate action.
+		"account-deactivate-page",
+	} {
+		if app.Exists("id:" + id) {
+			t.Errorf("%s shown for an account managed on its account page", id)
+		}
 	}
-	if app.Exists("id:account-deactivate-page") {
-		t.Fatal("deactivation should not be offered when the page does not list it")
+	for _, text := range []string{"Permanently close this account", "Email Addresses"} {
+		if slices.Contains(app.Texts(), text) {
+			t.Errorf("%q shown for an account managed on its account page", text)
+		}
 	}
+	if slices.Contains(f.calls, "list") {
+		t.Error("addresses fetched for an account managed on its account page")
+	}
+
 	app.Press("id:account-manage")
 	app.Settle()
 	if !slices.Equal(app.OpenedURLs, []string{"https://auth.example.org/account"}) {

@@ -569,44 +569,6 @@ func TestWindowHysteresisAvoidsScrollChurn(t *testing.T) {
 	}
 }
 
-func TestCompactMessageGrouping(t *testing.T) {
-	t0 := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
-	alice := id.UserID("@alice:example.org")
-	bob := id.UserID("@bob:example.org")
-	rid := id.RoomID("!group:example.org")
-
-	msgs := []*state.Message{
-		// Group 1 (Alice): each consecutive pair is < 2m apart, even though $m3 is > 2m after $m0
-		{EventID: "$m0", RoomID: rid, Sender: alice, Timestamp: t0, Body: "a0"},
-		{EventID: "$m1", RoomID: rid, Sender: alice, Timestamp: t0.Add(90 * time.Second), Body: "a1"},
-		{EventID: "$m2", RoomID: rid, Sender: alice, Timestamp: t0.Add(3 * time.Minute), Body: "a2"},
-		// >= 2 minutes after previous message ($m2) -> starts Group 2
-		{EventID: "$m3", RoomID: rid, Sender: alice, Timestamp: t0.Add(5 * time.Minute), Body: "a3"},
-		{EventID: "$m4", RoomID: rid, Sender: alice, Timestamp: t0.Add(5*time.Minute + 50*time.Second), Body: "a4"},
-		// Reply breaks the group so the curved reply spine anchors to an avatar;
-		// the next message within 2m of the reply collapses under it.
-		{EventID: "$m5", RoomID: rid, Sender: alice, Timestamp: t0.Add(6*time.Minute + 10*time.Second), Body: "a5", ReplyTo: &state.ReplyRef{EventID: "$m0", SenderName: "Alice", Snippet: "a0"}},
-		{EventID: "$m6", RoomID: rid, Sender: alice, Timestamp: t0.Add(6*time.Minute + 30*time.Second), Body: "a6"},
-		// Different sender breaks the group
-		{EventID: "$m7", RoomID: rid, Sender: bob, Timestamp: t0.Add(6*time.Minute + 40*time.Second), Body: "b0"},
-		{EventID: "$m8", RoomID: rid, Sender: bob, Timestamp: t0.Add(7 * time.Minute), Body: "b1"},
-	}
-
-	want := []bool{false, true, true, false, true, false, true, false, true}
-	m := buildChatTimelineModel(chatTimelineSource{RoomID: rid, Raw: msgs})
-	l := newChatLayout()
-	l.SetViewport(800, 600)
-	l.SetModel(m, true)
-	for i, w := range want {
-		if got := m.Rows[i].Compact; got != w {
-			t.Errorf("model.Rows[%d].Compact = %v, want %v", i, got, w)
-		}
-	}
-	if l.RowHeight(1) >= l.RowHeight(0) {
-		t.Errorf("expected compact row estimated height (%.1f) < head row height (%.1f)", l.RowHeight(1), l.RowHeight(0))
-	}
-}
-
 func TestStickyAvatarSkipsStatusRows(t *testing.T) {
 	t0 := time.Date(2026, 12, 8, 11, 0, 0, 0, time.UTC)
 	rid := id.RoomID("!stickystatus:example.org")

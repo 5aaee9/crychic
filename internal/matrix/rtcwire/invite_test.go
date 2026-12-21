@@ -44,6 +44,9 @@ func TestInviteTarget(t *testing.T) {
 			t.Errorf("accepted %s", target)
 		}
 	}
+	if _, ok := ParseInvite([]byte(`{"slot_id":"slot","sender_ts":1,"lifetime":90000,"m.mentions":{},"sticky_key":"slot"}`)); ok {
+		t.Error("accepted an invite that mentions nobody")
+	}
 }
 
 func TestDeclineReference(t *testing.T) {

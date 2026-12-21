@@ -39,33 +39,6 @@ func TestPerMessageProfileRowsGroupByProfileID(t *testing.T) {
 	}
 }
 
-func TestPerMessageProfileDoesNotOverwriteAccountInBackfill(t *testing.T) {
-	rid := id.RoomID("!pmp-backfill:example.org")
-	sender := id.UserID("@alice:example.org")
-	msg := &state.Message{
-		EventID: "$m", RoomID: rid, Sender: sender, Timestamp: time.Now(),
-		MsgType: string(event.MsgText), Body: "hi",
-	}
-	msg.SenderName = "Alice"
-	msg.SenderAbbr = "A"
-	msg.SenderAvatarMXC = "mxc://example.org/alice"
-	msg.PerMessageProfile = &state.PerMessageProfile{
-		ID: "persona", DisplayName: "persona", AvatarSet: true, AvatarMXC: "mxc://example.org/persona",
-	}
-	if msg.DisplayAccount().DisplayName() != "persona" || msg.DisplayAccount().Avatar() != "mxc://example.org/persona" {
-		t.Fatalf("profile not applied: %q %q", msg.DisplayAccount().DisplayName(), msg.DisplayAccount().Avatar())
-	}
-	if msg.SenderName != "Alice" || msg.SenderAvatarMXC != "mxc://example.org/alice" {
-		t.Fatalf("raw account overwritten: %q %q", msg.SenderName, msg.SenderAvatarMXC)
-	}
-	msg.SenderName = "Alice Renamed"
-	msg.SenderAbbr = "A"
-	msg.SenderAvatarMXC = "mxc://example.org/alice2"
-	if msg.DisplayAccount().DisplayName() != "persona" || msg.DisplayName() != "Alice Renamed" || msg.DisplayAccount().Avatar() != "mxc://example.org/persona" {
-		t.Fatalf("account update broke profile: %+v", msg)
-	}
-}
-
 func TestPerMessageProfileRowShowsOriginalAccountName(t *testing.T) {
 	t0 := time.Date(2026, 12, 15, 10, 0, 0, 0, time.UTC)
 	rid := id.RoomID("!pmp-row:example.org")

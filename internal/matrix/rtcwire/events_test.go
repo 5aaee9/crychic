@@ -20,6 +20,31 @@ func TestElementSticky2025(t *testing.T) {
 	}
 }
 
+func TestParseMember(t *testing.T) {
+	for raw, want := range map[string]bool{
+		`{"slot_id":"m.call#room","member":{"id":"a","membership":"join"},"application":{"type":"m.call"},"sticky_key":"a"}`: true,
+		`{"slot_id":"m.call#room","member":{"id":"a","membership":"leave"},"sticky_key":"a"}`:                                true,
+		`{"slot_id":"m.call#room","member":{"id":"a","membership":"join"},"sticky_key":"a"}`:                                 false,
+		`{"slot_id":"m.call#room","member":{"id":"a","membership":"join"},"application":{"type":"m.call"},"sticky_key":"b"}`: false,
+		`{"slot_id":"m.call#room","member":{"id":"a","membership":"maybe"},"sticky_key":"a"}`:                                false,
+		`{"member":{"id":"a","membership":"leave"},"sticky_key":"a"}`:                                                        false,
+		`{"slot_id":"m.call#room","member":{"id":"a","membership":"leave"},"sticky_key":"a","msc4354_sticky_key":"b"}`:       false,
+	} {
+		if _, ok := ParseMember([]byte(raw)); ok != want {
+			t.Errorf("%s: ok=%v", raw, ok)
+		}
+	}
+}
+
+func TestElementCallMember(t *testing.T) {
+	// What matrix-js-sdk's StickyEventMembershipManager sends.
+	c, ok := ParseMember([]byte(`{"application":{"type":"m.call","intent":"m.audio","m.call.intent":"audio"},"slot_id":"m.call#ROOM","transports":{"published":[{"type":"livekit","url":"wss://sfu"},{"type":"m.livekit","url":"wss://sfu"}],"can_subscribe":["livekit","m.livekit"]},"member":{"device_id":"DEV","user_id":"@a:x","id":"m1","membership":"join"},"msc4354_sticky_key":"m1"}`))
+	tr, found := c.LiveKitTransport()
+	if !ok || !IsCallSlot(c.SlotID) || c.StickyKey != "m1" || !found || tr.Type != LiveKit || tr.URL != "wss://sfu" {
+		t.Fatalf("Element Call member rejected: %+v", c)
+	}
+}
+
 func TestJoinWritesOnlyMatrixRTC(t *testing.T) {
 	raw, err := json.Marshal(Join(SpecSlot, "m", "DEV", "wss://sfu", "", false))
 	if err != nil {
@@ -65,14 +90,15 @@ func TestPreStickyKeyHistory(t *testing.T) {
 	}
 }
 
-func TestConflictingEncryptionKeys(t *testing.T) {
+func TestInvalidEncryptionKeys(t *testing.T) {
 	for _, raw := range []string{
 		`{"room_id":"!r:x","member_id":"m","media_key":{"key":"a"}}`,
+		`{"room_id":"!r:x","member_id":"m","media_key":{"key":"a","index":256}}`,
 		`{"room_id":"!r:x","member_id":"m","member":{"id":"other"},"media_key":{"key":"a","index":1}}`,
 		`{"room_id":"!r:x","member_id":"m","media_key":{"key":"a","index":1},"keys":{"key":"b","index":1}}`,
 	} {
 		if _, ok := ParseEncryptionKey("@a:x", []byte(raw)); ok {
-			t.Errorf("accepted conflicting key: %s", raw)
+			t.Errorf("accepted invalid key: %s", raw)
 		}
 	}
 }

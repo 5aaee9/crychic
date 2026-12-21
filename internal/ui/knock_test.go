@@ -147,12 +147,12 @@ func TestKnockRequestsBannerOpensRequests(t *testing.T) {
 
 	app.Press("id:knock-request-alice >> text:Approve")
 	app.Advance(0)
-	waitForCondition(t, app, "approve", func() bool { return len(calls()) == 1 })
+	waitUntil(t, app, "approve", func() bool { return len(calls()) == 1 })
 	a.NotifyStateChanged()
 	app.Advance(0)
 	app.Press("id:knock-request-bob >> text:Deny")
 	app.Advance(0)
-	waitForCondition(t, app, "deny", func() bool { return len(calls()) == 2 })
+	waitUntil(t, app, "deny", func() bool { return len(calls()) == 2 })
 	want := []string{"approve !r1:example.org @alice:example.org", "deny !r1:example.org @bob:example.org"}
 	if got := calls(); !slices.Equal(got, want) {
 		t.Fatalf("calls = %v", got)

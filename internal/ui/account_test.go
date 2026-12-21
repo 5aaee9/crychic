@@ -169,24 +169,11 @@ func TestAccountChangePasswordEditRestartsAuth(t *testing.T) {
 	}
 }
 
-func TestAccountChangePasswordHidden(t *testing.T) {
-	t.Run("disabled by the server", func(t *testing.T) {
-		_, app := newAccountTestApp(t, func(a *App) {
-			a.serverCapsFn = func() matrix.ServerCapabilities { return matrix.ServerCapabilities{Loaded: true} }
-		})
-		if app.Exists("id:account-change-password") {
-			t.Fatal("password changes should be hidden when the server disables them")
-		}
+func TestAccountChangePasswordDisabledByServer(t *testing.T) {
+	_, app := newAccountTestApp(t, func(a *App) {
+		a.serverCapsFn = func() matrix.ServerCapabilities { return matrix.ServerCapabilities{Loaded: true} }
 	})
-	t.Run("account page", func(t *testing.T) {
-		a, app := newAccountTestApp(t, func(a *App) {
-			a.accountManagementFn = func(context.Context) (*matrix.AccountManagement, error) {
-				return &matrix.AccountManagement{URI: "https://auth.example.org/account"}, nil
-			}
-		})
-		waitUntil(t, app, "account checked", func() bool { return a.accountVia() != nil })
-		if app.Exists("id:account-change-password") {
-			t.Fatal("OAuth 2.0 servers change the password on their account page")
-		}
-	})
+	if app.Exists("id:account-change-password") {
+		t.Fatal("password changes should be hidden when the server disables them")
+	}
 }

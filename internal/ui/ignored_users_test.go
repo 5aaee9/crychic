@@ -133,7 +133,7 @@ func TestIgnoredMessageVisibility(t *testing.T) {
 	}
 
 	a.saveAccountPrefs(func(p *config.AccountPreferences) { p.IgnoredMessages = config.IgnoredMessagesPlaceholder })
-	waitForCondition(t, app, "anonymous placeholder", func() bool {
+	waitUntil(t, app, "anonymous placeholder", func() bool {
 		idx := a.chatView.model.IndexByEventID(m.EventID)
 		return idx >= 0 && a.chatView.model.Rows[idx].Kind == chatRowIgnored && slices.Contains(app.Texts(), msgs.MsgIgnored())
 	})
@@ -142,7 +142,7 @@ func TestIgnoredMessageVisibility(t *testing.T) {
 	}
 
 	a.saveAccountPrefs(func(p *config.AccountPreferences) { p.IgnoredMessages = config.IgnoredMessagesWithSender })
-	waitForCondition(t, app, "placeholder with sender", func() bool {
+	waitUntil(t, app, "placeholder with sender", func() bool {
 		idx := a.chatView.model.IndexByEventID(m.EventID)
 		texts := app.Texts()
 		return idx >= 0 && a.chatView.model.Rows[idx].Kind == chatRowMessage &&
@@ -150,7 +150,7 @@ func TestIgnoredMessageVisibility(t *testing.T) {
 	})
 
 	a.saveAccountPrefs(func(p *config.AccountPreferences) { p.IgnoredMessages = config.IgnoredMessagesHide })
-	waitForCondition(t, app, "placeholder hidden", func() bool { return a.chatView.model.IndexByEventID(m.EventID) < 0 })
+	waitUntil(t, app, "placeholder hidden", func() bool { return a.chatView.model.IndexByEventID(m.EventID) < 0 })
 
 	if got := formatReplyRefSnippet(msgs, state.ReplyRefFromMessage(m)); got != msgs.MsgIgnored() {
 		t.Fatalf("reply: %q", got)

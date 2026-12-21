@@ -66,19 +66,6 @@ func newJumpBackTestApp(t *testing.T, count int, width, height core.Points, cust
 	return a, app, st, rid, msgs
 }
 
-func waitForCondition(t *testing.T, app *nsgotest.App, desc string, cond func() bool) {
-	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		app.Advance(0)
-		if cond() {
-			return
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	t.Fatalf("timed out waiting for %s", desc)
-}
-
 func TestJumpBackSingleReplyAndHighlight(t *testing.T) {
 	a, app, _, rid, msgs := newJumpBackTestApp(t, 80, 900, 600, func(s *state.Store, rid id.RoomID, msgs []*state.Message) {
 		b := msgs[78]
@@ -246,7 +233,7 @@ func TestJumpBackAcrossFocusedTimelinesAndFailureDoesNotPush(t *testing.T) {
 
 	// Failed async jump (404) must not push onto jump-back stack.
 	a.jumpToMessageFrom(rid, "$missing", liveMsgs[35].EventID)
-	waitForCondition(t, app, "toast for missing message", func() bool {
+	waitUntil(t, app, "toast for missing message", func() bool {
 		return a.toastText.Get() != ""
 	})
 	if a.chatView.CanJumpBack() {
@@ -255,7 +242,7 @@ func TestJumpBackAcrossFocusedTimelinesAndFailureDoesNotPush(t *testing.T) {
 
 	// Live ($jb35) -> Focused #1 ($oldA5).
 	a.jumpToMessageFrom(rid, "$oldA5", liveMsgs[35].EventID)
-	waitForCondition(t, app, "focused #1 landing", func() bool {
+	waitUntil(t, app, "focused #1 landing", func() bool {
 		return a.chatView.IsFocused() && a.chatView.CanJumpBack()
 	})
 	if top := a.chatView.JumpBackTop(); top.EventID != liveMsgs[35].EventID {
@@ -267,7 +254,7 @@ func TestJumpBackAcrossFocusedTimelinesAndFailureDoesNotPush(t *testing.T) {
 
 	// Focused #1 ($oldA5) -> Focused #2 ($oldB3).
 	a.jumpToMessageFrom(rid, "$oldB3", "$oldA5")
-	waitForCondition(t, app, "focused #2 landing", func() bool {
+	waitUntil(t, app, "focused #2 landing", func() bool {
 		return a.chatView.JumpBackTop().EventID == "$oldA5"
 	})
 
@@ -275,7 +262,7 @@ func TestJumpBackAcrossFocusedTimelinesAndFailureDoesNotPush(t *testing.T) {
 	if !a.chatView.JumpBack() {
 		t.Fatal("expected first JumpBack across focused timelines to succeed")
 	}
-	waitForCondition(t, app, "return to focused #1", func() bool {
+	waitUntil(t, app, "return to focused #1", func() bool {
 		return a.highlightedEvent.Get() == "$oldA5"
 	})
 	if top := a.chatView.JumpBackTop(); !top.Active || top.EventID != liveMsgs[35].EventID {

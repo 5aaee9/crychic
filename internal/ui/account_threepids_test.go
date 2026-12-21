@@ -210,13 +210,3 @@ func TestAccountThreePIDsReadOnly(t *testing.T) {
 		t.Fatal("an empty group with nothing to do should be hidden")
 	}
 }
-
-func TestAccountThreePIDsHiddenForAccountPage(t *testing.T) {
-	f := newFakeThreePIDs(matrix.ThreePID{Medium: matrix.ThreePIDEmail, Address: "alice@example.org"})
-	a, app := newAccountTestApp(t, withThreePIDs(f), managedAt(&matrix.AccountManagement{URI: "https://auth.example.org/account"}))
-	waitUntil(t, app, "account checked", func() bool { return a.accountVia() != nil })
-	app.Settle()
-	if slices.Contains(app.Texts(), "Email Addresses") || slices.Contains(f.calls, "list") {
-		t.Fatal("OAuth 2.0 servers manage addresses on their account page")
-	}
-}

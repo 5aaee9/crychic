@@ -174,7 +174,8 @@ func TestApplyInvitesLockedLifecycle(t *testing.T) {
 	st := state.NewStore()
 	st.Account.UserID = inviteSelf
 
-	applyInvitesLocked(st, &jsoncmd.SyncComplete{InvitedRooms: []*database.InvitedRoom{
+	s := &Service{store: st}
+	s.applySyncComplete(&jsoncmd.SyncComplete{InvitedRooms: []*database.InvitedRoom{
 		invitedRoom(t, "!join:example.org", member),
 		invitedRoom(t, "!reject:example.org", member),
 		invitedRoom(t, "!keep:example.org", member),
@@ -201,20 +202,6 @@ func TestApplyInvitesLockedLifecycle(t *testing.T) {
 	if len(st.Invites) != 0 {
 		t.Fatalf("Clear kept invites: %+v", st.Invites)
 	}
-}
-
-func TestApplySyncCompleteStoresInvites(t *testing.T) {
-	t.Parallel()
-	s := &Service{store: state.NewStore()}
-	s.store.WithLock(func(st *state.Store) { st.Account.UserID = inviteSelf })
-	s.applySyncComplete(&jsoncmd.SyncComplete{InvitedRooms: []*database.InvitedRoom{
-		invitedRoom(t, "!r:example.org", `[{"type":"m.room.member","state_key":"@me:example.org","sender":"@bob:example.org","content":{"membership":"invite"}}]`),
-	}})
-	s.store.WithRLock(func(st *state.Store) {
-		if _, ok := st.Invites["!r:example.org"]; !ok {
-			t.Fatalf("invite not stored: %+v", st.Invites)
-		}
-	})
 }
 
 // fakeHomeserver answers the client-server endpoints the invite actions use

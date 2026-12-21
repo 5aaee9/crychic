@@ -36,6 +36,8 @@ func TestBuildChatTimelineModelCompactionAndStatusGroups(t *testing.T) {
 		{EventID: "$m3", RoomID: rid, Sender: alice, SenderName: "Alice", Timestamp: t0.Add(5*time.Minute + 30*time.Second), Body: "three-2m-after-prev"},
 		{EventID: "$m4", RoomID: rid, Sender: alice, SenderName: "Alice", Timestamp: t0.Add(5*time.Minute + 32*time.Second), Body: "four-reply", ReplyTo: &state.ReplyRef{EventID: "$m0"}},
 		{EventID: "$m5", RoomID: rid, Sender: alice, SenderName: "Alice", Timestamp: t0.Add(5*time.Minute + 33*time.Second), Body: "five-under-reply"},
+		// Another sender breaks the group even within 2 min.
+		{EventID: "$b0", RoomID: rid, Sender: bob, SenderName: "Bob", Timestamp: t0.Add(5*time.Minute + 34*time.Second), Body: "six-other-sender"},
 		// 3 consecutive status events stay uncollapsed.
 		{EventID: "$t1", RoomID: rid, Sender: bob, Timestamp: t0.Add(6 * time.Minute), IsStatus: true, StatusKind: state.StatusTopicChanged},
 		{EventID: "$t2", RoomID: rid, Sender: bob, Timestamp: t0.Add(6*time.Minute + time.Second), IsStatus: true, StatusKind: state.StatusRoomNameChanged},
@@ -45,9 +47,9 @@ func TestBuildChatTimelineModelCompactionAndStatusGroups(t *testing.T) {
 	}
 
 	m := buildChatTimelineModel(chatTimelineSource{RoomID: rid, Raw: raw})
-	// 1 collapsed status group + 6 normal + 3 single status + 1 pending = 11 rows.
-	if got := m.Len(); got != 11 {
-		t.Fatalf("Len() = %d, want 11", got)
+	// 1 collapsed status group + 7 normal + 3 single status + 1 pending = 12 rows.
+	if got := m.Len(); got != 12 {
+		t.Fatalf("Len() = %d, want 12", got)
 	}
 
 	sg := m.Rows[0]
@@ -67,9 +69,9 @@ func TestBuildChatTimelineModelCompactionAndStatusGroups(t *testing.T) {
 		}
 	}
 
-	// Verify compaction & GroupHead for $m0..$m5 (rows 1..6).
-	wantCompact := []bool{false, true, true, false, false, true}
-	wantHead := []int{1, 1, 1, 4, 5, 5}
+	// Verify compaction & GroupHead for $m0..$m5 and $b0 (rows 1..7).
+	wantCompact := []bool{false, true, true, false, false, true, false}
+	wantHead := []int{1, 1, 1, 4, 5, 5, 7}
 	for i := range wantCompact {
 		r := m.Rows[1+i]
 		if r.Kind != chatRowMessage || r.Compact != wantCompact[i] || r.GroupHead != wantHead[i] {
@@ -78,17 +80,17 @@ func TestBuildChatTimelineModelCompactionAndStatusGroups(t *testing.T) {
 		}
 	}
 
-	// Verify 3 single status rows (rows 7..9).
-	for i := 7; i <= 9; i++ {
+	// Verify 3 single status rows (rows 8..10).
+	for i := 8; i <= 10; i++ {
 		if m.Rows[i].Kind != chatRowStatus || m.Rows[i].GroupHead != -1 {
 			t.Errorf("row %d = %+v, want single chatRowStatus", i, m.Rows[i])
 		}
 	}
 
 	// Verify pending message uses txn key and does not expose ~local as persistable ID.
-	pend := m.Rows[10]
-	if pend.Key != "txn:tx1" || pend.AnchorEventID != "" || pend.ReadEventID != "" || pend.GroupHead != 10 {
-		t.Errorf("pending row = %+v, want key=txn:tx1, empty persistable IDs, head=10", pend)
+	pend := m.Rows[11]
+	if pend.Key != "txn:tx1" || pend.AnchorEventID != "" || pend.ReadEventID != "" || pend.GroupHead != 11 {
+		t.Errorf("pending row = %+v, want key=txn:tx1, empty persistable IDs, head=11", pend)
 	}
 }
 
@@ -237,6 +239,9 @@ func TestChatLayoutWindowGroupKeyRetentionAndHeightInvalidation(t *testing.T) {
 	l.SetModel(m2, false)
 	if _, stillCached := l.heights["$a0"]; stillCached {
 		t.Fatal("expected $a0 cached height to be dropped after transitioning from head to compact")
+	}
+	if l.RowHeight(1) >= l.RowHeight(0) {
+		t.Fatalf("estimated compact row height %.1f, want less than head row height %.1f", l.RowHeight(1), l.RowHeight(0))
 	}
 	w2 := l.ComputeWindow(0)
 	if len(w2.Groups) != 1 || w2.Groups[0].Key != "$a0" || w2.Groups[0].HeadIdx != 0 ||

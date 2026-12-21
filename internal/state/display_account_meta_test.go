@@ -28,6 +28,12 @@ func TestDisplayAccountMeta(t *testing.T) {
 		t.Fatalf("account profile = %q %q", msg.DisplayName(), msg.Avatar())
 	}
 
+	msg.SenderName = "Alice Renamed"
+	msg.SenderAvatarMXC = "mxc://example.org/alice2"
+	if timeline := msg.DisplayAccount(); timeline.DisplayName() != "Persona" || timeline.Avatar() != "mxc://example.org/persona" || msg.DisplayName() != "Alice Renamed" {
+		t.Fatalf("after account rename: timeline = %q %q, account = %q", timeline.DisplayName(), timeline.Avatar(), msg.DisplayName())
+	}
+
 	member := Member{UserID: "@bob:example.org", DisplayName: "Bob", Abbr: "B", AvatarMXC: "mxc://example.org/bob", ColorIndex: 3}.DisplayAccount()
 	if member.DisplayName() != "Bob" || member.Abbr() != "B" || member.ColorIndex() != 3 {
 		t.Fatalf("member profile = %+v", member)

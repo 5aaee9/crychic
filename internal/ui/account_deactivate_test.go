@@ -5,7 +5,6 @@ package ui
 
 import (
 	"context"
-	"slices"
 	"testing"
 
 	"crychic/internal/matrix"
@@ -76,16 +75,5 @@ func TestAccountDeactivateEraseRestartsAuth(t *testing.T) {
 	app.Settle()
 	if app.Exists(deactivateDialogSel + " >> role:textbox") {
 		t.Fatal("changing what is erased should start authentication again")
-	}
-}
-
-func TestAccountDeactivateHidden(t *testing.T) {
-	a, app := newAccountTestApp(t, managedAt(&matrix.AccountManagement{URI: "https://auth.example.org/account"}))
-	waitUntil(t, app, "account checked", func() bool { return a.accountVia() != nil })
-	if app.Exists("id:account-deactivate") {
-		t.Fatal("OAuth 2.0 servers deactivate the account on their account page")
-	}
-	if slices.Contains(app.Texts(), "Permanently close this account") {
-		t.Fatal("the deactivation row should be hidden")
 	}
 }

@@ -21,6 +21,8 @@ func TestFileMIME(t *testing.T) {
 		{"notes.json", nil, "text/markdown", "text/markdown"},
 		{"notes.json", nil, "application/octet-stream", "application/json"},
 		{"sticker.webp", nil, "", "image/webp"},
+		{"a.PNG", nil, "", "image/png"},
+		{"README", nil, "", "application/octet-stream"},
 		{"drawing", []byte(testSVG), "text/plain", SVGMIME},
 		{"data", []byte("hello"), "", "text/plain"},
 		{"", nil, "", "application/octet-stream"},
@@ -67,16 +69,5 @@ func TestSniffMIME(t *testing.T) {
 		if got := SniffMIME(tc.sample); got != tc.want {
 			t.Errorf("%s: SniffMIME = %q, want %q", tc.name, got, tc.want)
 		}
-	}
-}
-
-func TestExtMIME(t *testing.T) {
-	t.Parallel()
-	// Go's built-in table, which holds without a system mime.types.
-	if got := ExtMIME("a.PNG"); got != "image/png" {
-		t.Errorf("ExtMIME(a.PNG) = %q, want image/png", got)
-	}
-	if got := ExtMIME("README"); got != "" {
-		t.Errorf("ExtMIME(README) = %q, want empty", got)
 	}
 }

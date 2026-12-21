@@ -7,8 +7,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-
-	"crychic/internal/matrix"
 )
 
 func TestAccountLogoutAll(t *testing.T) {
@@ -42,13 +40,5 @@ func TestAccountLogoutAll(t *testing.T) {
 	}
 	if calls != 2 {
 		t.Fatalf("calls = %d, want 2", calls)
-	}
-}
-
-func TestAccountLogoutAllHidden(t *testing.T) {
-	a, app := newAccountTestApp(t, managedAt(&matrix.AccountManagement{URI: "https://auth.example.org/account"}))
-	waitUntil(t, app, "account checked", func() bool { return a.accountVia() != nil })
-	if app.Exists("id:account-logout-all") {
-		t.Fatal("OAuth 2.0 servers list sessions on their account page")
 	}
 }
