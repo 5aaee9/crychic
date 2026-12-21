@@ -69,6 +69,10 @@ in
       ExecStart = pkgs.writeShellScript "crychic-session" ''
         ${pkgs.dbus}/bin/dbus-daemon --session --nofork --nopidfile \
           --address=${sessionEnv.DBUS_SESSION_BUS_ADDRESS} &
+        # Crychic keeps its database keys in the Secret Service and needs an
+        # unlocked default collection; --login creates and unlocks it.
+        printf vm | ${pkgs.gnome-keyring}/bin/gnome-keyring-daemon --daemonize --login --components=secrets
+        ${pkgs.gnome-keyring}/bin/gnome-keyring-daemon --start --components=secrets
         exec ${lib.getExe pkgs.sway} --config ${swayConfig}
       '';
       Restart = "on-failure";
