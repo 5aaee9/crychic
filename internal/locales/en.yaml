@@ -545,6 +545,15 @@ settingsSendKeyEnter:
 settingsSendKeyShiftEnter:
   message: Shift+Enter
   description: Option to send messages with the Shift+Enter shortcut.
+settingsPublicRoomSearch:
+  message: Public room search
+  description: Row title in General settings choosing whether message search in unencrypted public rooms uses the homeserver or the local index by default.
+settingsPublicRoomSearchServer:
+  message: Server
+  description: Option to search public room messages on the homeserver.
+settingsPublicRoomSearchLocal:
+  message: Local
+  description: Option to search public room messages locally on this device.
 settingsNameDisambiguation:
   message: Tell apart duplicate names
   description: Switch row title in General settings; when on, a display name shared by several room members shows the user ID beside it.
@@ -2357,6 +2366,7 @@ globalSearchFilter: Filter
 globalSearchServer: Server
 globalSearchAddServer: Add server…
 globalSearchMessageSource: Search in
+globalSearchSource: Search from
 globalSearchPublicRoomsAction: Search public rooms…
 globalSearchPublicBadge: Public
 globalSearchTipServers: "Tip: Manage search servers in"

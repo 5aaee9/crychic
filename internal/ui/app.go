@@ -95,6 +95,7 @@ type App struct {
 	shownRoles                       *core.Memo[theme.Roles]
 	language                         *core.Signal[string]
 	sendKey                          *core.Signal[config.SendKeyMode]
+	publicRoomSearch                 *core.Signal[config.PublicRoomSearchMode]
 	nameDisambiguation               *core.Signal[bool]
 	interfaceScale                   *core.Signal[int]
 	chatTextScale                    *core.Signal[int]
@@ -1022,6 +1023,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 
 	a.language = core.NewSignal(cx, prefs.Language)
 	a.sendKey = core.NewSignal(cx, prefs.SendKey)
+	a.publicRoomSearch = core.NewSignal(cx, prefs.PublicRoomSearch)
 	a.nameDisambiguation = core.NewSignal(cx, !prefs.NoNameDisambiguation)
 	a.interfaceScale = core.NewSignal(cx, prefs.InterfaceScale)
 	setUIScale(prefs.InterfaceScale)

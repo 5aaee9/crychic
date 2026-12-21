@@ -371,6 +371,67 @@ func (a *App) setSendKey(mode config.SendKeyMode) {
 	}
 }
 
+func (a *App) publicRoomSearchMode() config.PublicRoomSearchMode {
+	if a.publicRoomSearch == nil {
+		return config.PublicRoomSearchServer
+	}
+	return a.publicRoomSearch.Get()
+}
+
+func (a *App) setPublicRoomSearch(mode config.PublicRoomSearchMode) {
+	if mode != config.PublicRoomSearchLocal {
+		mode = config.PublicRoomSearchServer
+	}
+	if a.publicRoomSearch != nil {
+		a.publicRoomSearch.Set(mode)
+	}
+	if a.prefsStore != nil {
+		a.prefsStore.Save(func(p *config.Preferences) {
+			p.PublicRoomSearch = mode
+		})
+	}
+}
+
+// publicRoomSearchOnServer reports whether message search in a public room
+// should query the homeserver (true) or the local index (false), applying any
+// per-room override over the General default.
+func (a *App) publicRoomSearchOnServer(roomID id.RoomID) bool {
+	if a.publicRoomSearchRev != nil {
+		_ = a.publicRoomSearchRev.Get()
+	}
+	defaultMode := a.publicRoomSearchMode()
+	if roomID != "" {
+		switch a.accountPrefs().PublicRoomSearchOverride(string(roomID)) {
+		case config.RoomSearchServer:
+			return true
+		case config.RoomSearchLocal:
+			return false
+		}
+	}
+	return defaultMode != config.PublicRoomSearchLocal
+}
+
+// setPublicRoomSearchOverride memorizes a per-room search source override for
+// roomID; choosing the current default clears the override so the room follows
+// future default changes.
+func (a *App) setPublicRoomSearchOverride(roomID id.RoomID, onServer bool) {
+	if roomID == "" {
+		return
+	}
+	defaultOnServer := a.publicRoomSearchMode() != config.PublicRoomSearchLocal
+	override := config.RoomSearchDefault
+	if onServer != defaultOnServer {
+		if onServer {
+			override = config.RoomSearchServer
+		} else {
+			override = config.RoomSearchLocal
+		}
+	}
+	if a.accountPrefs().SetPublicRoomSearchOverride(string(roomID), override) {
+		a.publishAccountEntry(config.SettingPublicRoomSearchRooms)
+	}
+}
+
 func (a *App) setNameDisambiguation(on bool) {
 	if a.nameDisambiguation.GetUntracked() == on {
 		return

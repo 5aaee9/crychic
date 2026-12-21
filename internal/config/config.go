@@ -34,6 +34,26 @@ const (
 	SendKeyShiftEnter SendKeyMode = "shift_enter"
 )
 
+// PublicRoomSearchMode chooses where message search runs for unencrypted
+// public rooms by default.
+type PublicRoomSearchMode string
+
+const (
+	// PublicRoomSearchServer searches public room messages on the homeserver.
+	PublicRoomSearchServer PublicRoomSearchMode = ""
+	// PublicRoomSearchLocal searches public room messages in the local index.
+	PublicRoomSearchLocal PublicRoomSearchMode = "local"
+)
+
+// RoomSearchOverride overrides the default search method for one public room.
+type RoomSearchOverride string
+
+const (
+	RoomSearchDefault RoomSearchOverride = ""
+	RoomSearchServer  RoomSearchOverride = "server"
+	RoomSearchLocal   RoomSearchOverride = "local"
+)
+
 // AppearanceMode chooses light, dark, or following the operating system.
 type AppearanceMode string
 
@@ -212,6 +232,9 @@ type Preferences struct {
 	Language string `json:"language,omitempty"`
 	// SendKey chooses whether Enter or Shift+Enter sends a composer message.
 	SendKey SendKeyMode `json:"send_key,omitempty"`
+	// PublicRoomSearch chooses whether message search in unencrypted public
+	// rooms queries the homeserver or the local index by default.
+	PublicRoomSearch PublicRoomSearchMode `json:"public_room_search,omitempty"`
 	// NoNameDisambiguation stops showing the user ID beside a display name
 	// that another member of the room shares.
 	NoNameDisambiguation bool `json:"no_name_disambiguation,omitzero"`
@@ -580,6 +603,11 @@ func normalizePreferences(prefs *Preferences) {
 	case SendKeyEnter, SendKeyShiftEnter:
 	default:
 		prefs.SendKey = SendKeyEnter
+	}
+	switch prefs.PublicRoomSearch {
+	case PublicRoomSearchServer, PublicRoomSearchLocal:
+	default:
+		prefs.PublicRoomSearch = PublicRoomSearchServer
 	}
 	prefs.Translation.normalizeLoaded()
 	prefs.Proxy.normalizeLoaded()

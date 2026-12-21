@@ -67,6 +67,9 @@ func (a *App) applyPrefs(cx *core.Scope, next config.Preferences) {
 	if a.sendKey != nil && moved("chat.send_key", next.SendKey != last.SendKey) && a.sendKey.GetUntracked() != next.SendKey {
 		a.setSendKey(next.SendKey)
 	}
+	if a.publicRoomSearch != nil && moved("chat.public_room_search", next.PublicRoomSearch != last.PublicRoomSearch) && a.publicRoomSearch.GetUntracked() != next.PublicRoomSearch {
+		a.setPublicRoomSearch(next.PublicRoomSearch)
+	}
 	if a.nameDisambiguation != nil && moved("chat.name_disambiguation", next.NoNameDisambiguation != last.NoNameDisambiguation) {
 		a.setNameDisambiguation(!next.NoNameDisambiguation)
 	}

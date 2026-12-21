@@ -413,3 +413,92 @@ func TestGlobalSearchBlankOpenEndedDoesNotSearchMessages(t *testing.T) {
 		}
 	}
 }
+
+func TestGlobalSearchPublicRoomSourceSettingAndOverride(t *testing.T) {
+	a, app, st := newRedesignedSearchTestApp(t)
+	st.WithLock(func(s *state.Store) {
+		s.Rooms["!pub2:example.org"] = &state.Room{
+			ID: "!pub2:example.org", Name: "Random", IsEncrypted: false,
+		}
+	})
+	a.NotifyStateChanged()
+	app.Advance(0)
+
+	// Private room does not show the public-room search source dropdown.
+	a.openRoomMessageSearch("!priv:example.org")
+	app.Advance(0)
+	if app.Exists("id:global-search-source") {
+		t.Fatal("encrypted room must not show public-room search source dropdown")
+	}
+
+	// DM does not show the public-room search source dropdown.
+	a.openRoomMessageSearch("!dm:example.org")
+	app.Advance(0)
+	if app.Exists("id:global-search-source") {
+		t.Fatal("DM room must not show public-room search source dropdown")
+	}
+
+	// Public room shows "Search from [Server]" by default.
+	a.openRoomMessageSearch("!pub:example.org")
+	app.Advance(0)
+	app.Find("id:global-search-source >> text:Search from")
+	app.Find("id:global-search-source-select >> text:Server")
+	if !a.publicRoomSearchOnServer("!pub:example.org") {
+		t.Fatal("public room should default to server search")
+	}
+
+	// Override !pub:example.org to Local via the footer dropdown.
+	app.Press("id:global-search-source-select")
+	app.Advance(0)
+	app.Press("label:Local")
+	app.Advance(0)
+	app.Find("id:global-search-source-select >> text:Local")
+	if a.publicRoomSearchOnServer("!pub:example.org") {
+		t.Fatal("overridden public room should use local search")
+	}
+	if got := a.accountPrefs().PublicRoomSearchOverride("!pub:example.org"); got != config.RoomSearchLocal {
+		t.Fatalf("saved override = %q, want %q", got, config.RoomSearchLocal)
+	}
+	// Another public room still follows the global Server default.
+	if !a.publicRoomSearchOnServer("!pub2:example.org") {
+		t.Fatal("other public room should still follow global server default")
+	}
+
+	// Switch the global General setting to Local.
+	a.globalSearchOpen.Set(false)
+	a.openSettingsTab("general")
+	app.Advance(0)
+	app.Press("id:settings-public-room-search >> text:Local")
+	app.Advance(0)
+	if got := a.prefsStore.Get().PublicRoomSearch; got != config.PublicRoomSearchLocal {
+		t.Fatalf("prefs PublicRoomSearch = %q, want %q", got, config.PublicRoomSearchLocal)
+	}
+	if a.publicRoomSearchOnServer("!pub2:example.org") {
+		t.Fatal("unoverridden public room should now follow global local default")
+	}
+
+	// Override !pub2:example.org to Server while global default is Local.
+	a.settingsOpen.Set(false)
+	a.openRoomMessageSearch("!pub2:example.org")
+	app.Advance(0)
+	app.Find("id:global-search-source-select >> text:Local")
+	app.Press("id:global-search-source-select")
+	app.Advance(0)
+	app.Press("label:Server")
+	app.Advance(0)
+	app.Find("id:global-search-source-select >> text:Server")
+	if !a.publicRoomSearchOnServer("!pub2:example.org") {
+		t.Fatal("overridden public room should use server search")
+	}
+	if got := a.accountPrefs().PublicRoomSearchOverride("!pub2:example.org"); got != config.RoomSearchServer {
+		t.Fatalf("saved override for !pub2 = %q, want %q", got, config.RoomSearchServer)
+	}
+	// Switching !pub2 back to Local (matching the global default) clears its override.
+	app.Press("id:global-search-source-select")
+	app.Advance(0)
+	app.Press("label:Local")
+	app.Advance(0)
+	if got := a.accountPrefs().PublicRoomSearchOverride("!pub2:example.org"); got != config.RoomSearchDefault {
+		t.Fatalf("cleared override for !pub2 = %q, want empty", got)
+	}
+}

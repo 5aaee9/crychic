@@ -438,7 +438,11 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 	})
 
 	msgOnServer := core.NewMemo(cx, func() bool {
-		return useServerMessageSearch(blocks.Get(), strings.TrimSpace(query.Get()))
+		blks := blocks.Get()
+		if !useServerMessageSearch(blks, strings.TrimSpace(query.Get())) {
+			return false
+		}
+		return a.publicRoomSearchOnServer(publicRoomBlockID(blks))
 	})
 
 	messages := a.newMessageSearch(cx, msgScope.Get, msgSender.Get, query.Get, msgOnServer.Get, searchingMessages.Get)
@@ -1119,7 +1123,8 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 		showRooms := m != paletteRooms && m != paletteCommands && !blocksHaveKind(blks, paletteBlockRoom)
 		showUsers := m != palettePeople && m != paletteCommands && !blocksHaveKind(blks, paletteBlockUser)
 		showCommands := m != paletteCommands
-		return showRooms || showUsers || showCommands || canTabCommit()
+		showSearchSource := m == paletteAll && publicRoomBlockID(blks) != ""
+		return showRooms || showUsers || showCommands || showSearchSource || canTabCommit()
 	}
 
 	return a.adwPopup(cx, adwPopupSpec{
@@ -1541,58 +1546,153 @@ func (a *App) paletteFooterBar(
 								},
 							},
 						},
-						core.Show{
-							When: canTabCommit,
-							Then: func(*core.Scope) core.Node {
-								keycapIcon := func(svg func() *core.SVG) core.Node {
-									return core.View{
-										StyleFunc: func() core.Style {
-											return core.Style{
-												MinWidth:       core.Pt(uiPt(22)),
-												Height:         core.Pt(uiPt(22)),
-												Padding:        edgesXY(uiPt(5), 0),
-												CornerRadius:   uiPt(6),
-												Background:     a.roles().Fill,
-												AlignItems:     core.AlignCenter,
-												JustifyContent: core.JustifyCenter,
-											}
-										},
-										Children: []core.Node{
-											core.Icon{
-												SVG: svg(),
+						core.View{
+							Style: core.Style{
+								Direction:  core.Row,
+								AlignItems: core.AlignCenter,
+								Gap:        uiPt(10),
+							},
+							Children: []core.Node{
+								core.Show{
+									When: canTabCommit,
+									Then: func(*core.Scope) core.Node {
+										keycapIcon := func(svg func() *core.SVG) core.Node {
+											return core.View{
 												StyleFunc: func() core.Style {
-													return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextSecondary}
+													return core.Style{
+														MinWidth:       core.Pt(uiPt(22)),
+														Height:         core.Pt(uiPt(22)),
+														Padding:        edgesXY(uiPt(5), 0),
+														CornerRadius:   uiPt(6),
+														Background:     a.roles().Fill,
+														AlignItems:     core.AlignCenter,
+														JustifyContent: core.JustifyCenter,
+													}
+												},
+												Children: []core.Node{
+													core.Icon{
+														SVG: svg(),
+														StyleFunc: func() core.Style {
+															return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextSecondary}
+														},
+													},
+												},
+											}
+										}
+										return core.View{
+											TestID: "global-search-hint-tab",
+											Style: core.Style{
+												Direction:  core.Row,
+												AlignItems: core.AlignCenter,
+												Gap:        uiPt(5),
+											},
+											Children: []core.Node{
+												keycapIcon(lucide.ArrowRightToLine),
+												core.Text{
+													ContentFunc: func() string { return locales.GlobalSearchHintOr(cx) },
+													MaxLines:    1,
+													StyleFunc: func() core.Style {
+														return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted}
+													},
+												},
+												keycapIcon(lucide.ArrowRight),
+												core.Text{
+													ContentFunc: func() string { return locales.GlobalSearchHintTabFilter(cx) },
+													MaxLines:    1,
+													StyleFunc: func() core.Style {
+														return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted}
+													},
 												},
 											},
-										},
-									}
-								}
-								return core.View{
-									TestID: "global-search-hint-tab",
-									Style: core.Style{
-										Direction:  core.Row,
-										AlignItems: core.AlignCenter,
-										Gap:        uiPt(5),
+										}
 									},
-									Children: []core.Node{
-										keycapIcon(lucide.ArrowRightToLine),
-										core.Text{
-											ContentFunc: func() string { return locales.GlobalSearchHintOr(cx) },
-											MaxLines:    1,
+								},
+								core.Show{
+									When: func() bool { return mode() == paletteAll && publicRoomBlockID(blocks()) != "" },
+									Then: func(srcCx *core.Scope) core.Node {
+										roomID := func() id.RoomID { return publicRoomBlockID(blocks()) }
+										onServer := func() bool { return a.publicRoomSearchOnServer(roomID()) }
+										currentLabel := func() string {
+											if onServer() {
+												return locales.SettingsPublicRoomSearchServer(cx)
+											}
+											return locales.SettingsPublicRoomSearchLocal(cx)
+										}
+										trigger := core.View{
+											NoFocus: true,
 											StyleFunc: func() core.Style {
-												return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted}
+												p := a.roles()
+												return core.Style{
+													Direction:    core.Row,
+													AlignItems:   core.AlignCenter,
+													Gap:          uiPt(4),
+													Height:       core.Pt(uiPt(24)),
+													Padding:      edgesXY(uiPt(8), 0),
+													CornerRadius: uiPt(6),
+													Background:   p.Fill,
+													Cursor:       core.CursorPointer,
+													Hover:        &core.Style{Background: p.Hover},
+													Active:       &core.Style{Background: p.Active},
+												}
 											},
-										},
-										keycapIcon(lucide.ArrowRight),
-										core.Text{
-											ContentFunc: func() string { return locales.GlobalSearchHintTabFilter(cx) },
-											MaxLines:    1,
-											StyleFunc: func() core.Style {
-												return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted}
+											Children: []core.Node{
+												core.Text{
+													ContentFunc: currentLabel,
+													MaxLines:    1,
+													StyleFunc: func() core.Style {
+														return core.Style{
+															FontSize:   uiPt(12.5),
+															FontWeight: core.FontWeightMedium,
+															Color:      a.roles().Text,
+														}
+													},
+												},
+												core.Icon{
+													SVG: lucide.ChevronDown(),
+													StyleFunc: func() core.Style {
+														return core.Style{FontSize: uiPt(12), Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
+													},
+												},
 											},
-										},
+										}
+										return core.View{
+											TestID: "global-search-source",
+											Style: core.Style{
+												Direction:  core.Row,
+												AlignItems: core.AlignCenter,
+												Gap:        uiPt(6),
+											},
+											Children: []core.Node{
+												core.Text{
+													ContentFunc: func() string { return locales.GlobalSearchSource(cx) },
+													MaxLines:    1,
+													StyleFunc: func() core.Style {
+														return core.Style{FontSize: uiPt(12.5), Color: a.roles().TextMuted}
+													},
+												},
+												a.adwDropdownMenu(
+													core.Style{},
+													core.AlignEnd,
+													func() string { return locales.GlobalSearchSource(cx) },
+													"global-search-source-select",
+													trigger,
+													a.adwContextMenuRadioItemFunc(
+														nil,
+														func() string { return locales.SettingsPublicRoomSearchServer(cx) },
+														onServer,
+														func() { a.setPublicRoomSearchOverride(roomID(), true) },
+													),
+													a.adwContextMenuRadioItemFunc(
+														nil,
+														func() string { return locales.SettingsPublicRoomSearchLocal(cx) },
+														func() bool { return !onServer() },
+														func() { a.setPublicRoomSearchOverride(roomID(), false) },
+													),
+												),
+											},
+										}
 									},
-								}
+								},
 							},
 						},
 					}

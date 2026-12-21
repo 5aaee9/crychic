@@ -425,6 +425,9 @@ settingsGroupChat: 聊天
 settingsSendKey: 傳送快捷鍵
 settingsSendKeyEnter: Enter
 settingsSendKeyShiftEnter: Shift+Enter
+settingsPublicRoomSearch: 公開房間搜尋
+settingsPublicRoomSearchServer: 伺服器
+settingsPublicRoomSearchLocal: 本機
 settingsNameDisambiguation: 區分重名使用者
 settingsNameDisambiguationDesc: 名稱與其他成員相同時，在旁邊顯示使用者 ID
 settingsTabInterface: 介面
@@ -2158,6 +2161,7 @@ globalSearchFilter: 篩選
 globalSearchServer: 伺服器
 globalSearchAddServer: 新增伺服器…
 globalSearchMessageSource: 搜尋範圍
+globalSearchSource: 搜尋來源
 globalSearchPublicRoomsAction: 搜尋公開房間…
 globalSearchPublicBadge: 公開
 globalSearchTipServers: 提示：管理搜尋伺服器請前往

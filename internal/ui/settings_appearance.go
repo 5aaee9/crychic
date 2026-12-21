@@ -202,6 +202,18 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 			OnPress:   func() { s.app.setSendKey(config.SendKeyShiftEnter) },
 		},
 	}
+	publicSearchOptions := []adwToggleOption{
+		{
+			LabelFunc: func() string { return locales.SettingsPublicRoomSearchServer(cx) },
+			Active:    func() bool { return s.app.publicRoomSearchMode() == config.PublicRoomSearchServer },
+			OnPress:   func() { s.app.setPublicRoomSearch(config.PublicRoomSearchServer) },
+		},
+		{
+			LabelFunc: func() string { return locales.SettingsPublicRoomSearchLocal(cx) },
+			Active:    func() bool { return s.app.publicRoomSearchMode() == config.PublicRoomSearchLocal },
+			OnPress:   func() { s.app.setPublicRoomSearch(config.PublicRoomSearchLocal) },
+		},
+	}
 	return core.View{
 		Style: core.Style{Padding: core.Edges{Left: uiPt(20), Top: uiPt(4), Right: uiPt(20), Bottom: uiPt(20)}, Gap: uiPt(18)},
 		Children: []core.Node{
@@ -234,6 +246,9 @@ func (s *settingsState) generalPage(cx *core.Scope) core.Node {
 			s.app.adwPreferencesGroupFunc(cx, func() string { return locales.SettingsGroupChat(cx) }, nil,
 				s.app.lockable(cx, "chat.send_key", func() string { return locales.SettingsSendKey(cx) }, activeToggleLabel(sendKeyOptions),
 					withTestID(s.app.adwInlineToggleRow(cx, func() string { return locales.SettingsSendKey(cx) }, sendKeyOptions), "settings-send-key"),
+				),
+				s.app.lockable(cx, "chat.public_room_search", func() string { return locales.SettingsPublicRoomSearch(cx) }, activeToggleLabel(publicSearchOptions),
+					withTestID(s.app.adwInlineToggleRow(cx, func() string { return locales.SettingsPublicRoomSearch(cx) }, publicSearchOptions), "settings-public-room-search"),
 				),
 				s.app.lockableSwitch(cx, "chat.name_disambiguation", withTestID(
 					s.app.adwSwitchRowFunc(

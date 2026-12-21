@@ -246,6 +246,7 @@ type accountPreferenceState struct {
 	accountSnapshot            *core.Signal[config.AccountPreferences]
 	roomNotifyRev              *core.Signal[uint64]
 	spaceSectionRev            *core.Signal[uint64]
+	publicRoomSearchRev        *core.Signal[uint64]
 	notifyPrefs                *core.Memo[config.NotificationPrefs]
 	recentReactions            *core.Memo[[]string]
 	presenceMode               *core.Memo[config.PresenceMode]
@@ -272,6 +273,7 @@ func (a *App) initAccountPrefs(cx *core.Scope) {
 	a.accountSnapshot = core.NewSignalFunc(cx, config.AccountPreferences{}, nil)
 	a.roomNotifyRev = core.NewSignal(cx, uint64(0))
 	a.spaceSectionRev = core.NewSignal(cx, uint64(0))
+	a.publicRoomSearchRev = core.NewSignal(cx, uint64(0))
 	a.subscribeAccountPrefs()
 	cx.Cleanup(func() {
 		a.accountPrefsUnsub()
@@ -339,6 +341,7 @@ func (a *App) subscribeAccountPrefs() {
 	a.publishAccountEntry(config.SettingNotificationRooms)
 	a.publishAccountEntry(config.SettingSpaceSections)
 	a.publishAccountEntry(config.SettingTranslationRooms)
+	a.publishAccountEntry(config.SettingPublicRoomSearchRooms)
 }
 
 func (a *App) publishAccountEntry(key string) {
@@ -350,6 +353,10 @@ func (a *App) publishAccountEntry(key string) {
 	case config.SettingSpaceSections:
 		if a.spaceSectionRev != nil {
 			a.spaceSectionRev.Update(func(n uint64) uint64 { return n + 1 })
+		}
+	case config.SettingPublicRoomSearchRooms:
+		if a.publicRoomSearchRev != nil {
+			a.publicRoomSearchRev.Update(func(n uint64) uint64 { return n + 1 })
 		}
 	case config.SettingTranslationRooms:
 		if a.translationPrefs != nil {

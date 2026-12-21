@@ -290,6 +290,14 @@
       "default": true,
       "type": "boolean"
     },
+    "chat.public_room_search": {
+      "default": "server",
+      "enum": [
+        "server",
+        "local"
+      ],
+      "type": "string"
+    },
     "chat.send_key": {
       "default": "enter",
       "enum": [
@@ -697,6 +705,9 @@
         "name_disambiguation": {
           "$ref": "#/$defs/chat.name_disambiguation"
         },
+        "public_room_search": {
+          "$ref": "#/$defs/chat.public_room_search"
+        },
         "send_key": {
           "$ref": "#/$defs/chat.send_key"
         },
@@ -714,6 +725,9 @@
     },
     "chat.name_disambiguation": {
       "$ref": "#/$defs/chat.name_disambiguation"
+    },
+    "chat.public_room_search": {
+      "$ref": "#/$defs/chat.public_room_search"
     },
     "chat.send_key": {
       "$ref": "#/$defs/chat.send_key"

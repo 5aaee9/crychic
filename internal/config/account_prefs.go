@@ -18,9 +18,10 @@ import (
 const (
 	accountPrefsFile = "preferences.json"
 
-	SettingNotificationRooms = "notifications.rooms"
-	SettingTranslationRooms  = "translation.rooms"
-	SettingSpaceSections     = "state.sidebar.sections"
+	SettingNotificationRooms     = "notifications.rooms"
+	SettingTranslationRooms      = "translation.rooms"
+	SettingSpaceSections         = "state.sidebar.sections"
+	SettingPublicRoomSearchRooms = "state.search.public_rooms"
 )
 
 // DirectCallPolicy chooses which rooms may use peer-to-peer call media.
@@ -110,6 +111,7 @@ type AccountPreferences struct {
 	LastDirectoryServer          string                          `json:"last_directory_server,omitempty"`
 	Notifications                NotificationPrefs               `json:"notifications"`
 	TranslationRooms             map[string]RoomTranslationPrefs `json:"translation_rooms,omitempty"`
+	PublicRoomSearchRooms        map[string]RoomSearchOverride   `json:"public_room_search_rooms,omitempty"`
 	PresenceMode                 PresenceMode                    `json:"presence_mode,omitempty"`
 	AutoAwayMinutes              int                             `json:"auto_away_minutes"`
 	PrivateReadReceipts          bool                            `json:"private_read_receipts,omitzero"`
@@ -169,6 +171,7 @@ func (p AccountPreferences) Clone() AccountPreferences {
 	p.DirectoryServers = slices.Clone(p.DirectoryServers)
 	p.Notifications.Rooms = maps.Clone(p.Notifications.Rooms)
 	p.TranslationRooms = maps.Clone(p.TranslationRooms)
+	p.PublicRoomSearchRooms = maps.Clone(p.PublicRoomSearchRooms)
 	return p
 }
 
@@ -244,9 +247,10 @@ func ExtractAccountPreferences(legacy Preferences) AccountPreferences {
 // subscriptions.
 type AccountPrefsStore struct {
 	*layeredStore[AccountPreferences]
-	notifyRooms      map[string]RoomNotifyOverride
-	translationRooms map[string]RoomTranslationPrefs
-	spaceSections    map[string]SpaceSectionPrefs
+	notifyRooms           map[string]RoomNotifyOverride
+	translationRooms      map[string]RoomTranslationPrefs
+	spaceSections         map[string]SpaceSectionPrefs
+	publicRoomSearchRooms map[string]RoomSearchOverride
 }
 
 func (s *AccountPrefsStore) syncEntryCaches() {
@@ -254,6 +258,7 @@ func (s *AccountPrefsStore) syncEntryCaches() {
 	s.notifyRooms = decodeEntryMap[RoomNotifyOverride](s.entries[SettingNotificationRooms])
 	s.translationRooms = decodeEntryMap[RoomTranslationPrefs](s.entries[SettingTranslationRooms])
 	s.spaceSections = decodeEntryMap[SpaceSectionPrefs](s.entries[SettingSpaceSections])
+	s.publicRoomSearchRooms = decodeEntryMap[RoomSearchOverride](s.entries[SettingPublicRoomSearchRooms])
 	s.mu.Unlock()
 }
 
@@ -393,6 +398,26 @@ func (s *AccountPrefsStore) SetRoomNotifyOverride(roomID string, override RoomNo
 		return false
 	}
 	return writeEntry(s.layeredStore, SettingNotificationRooms, roomID, &s.notifyRooms, override, override == RoomNotifyFollow, true)
+}
+
+// PublicRoomSearchOverride returns the saved search method override for roomID.
+func (s *AccountPrefsStore) PublicRoomSearchOverride(roomID string) RoomSearchOverride {
+	if s == nil {
+		return RoomSearchDefault
+	}
+	s.mu.RLock()
+	override := s.publicRoomSearchRooms[roomID]
+	s.mu.RUnlock()
+	return override
+}
+
+// SetPublicRoomSearchOverride saves override for roomID, deleting the entry
+// when it is RoomSearchDefault.
+func (s *AccountPrefsStore) SetPublicRoomSearchOverride(roomID string, override RoomSearchOverride) bool {
+	if s == nil || roomID == "" {
+		return false
+	}
+	return writeEntry(s.layeredStore, SettingPublicRoomSearchRooms, roomID, &s.publicRoomSearchRooms, override, override == RoomSearchDefault, true)
 }
 
 // TranslationRoom returns the translation overrides for roomID.

@@ -56,6 +56,8 @@ func deviceSettingList() []Setting {
 		rangeKey("chat.message_group_gap", func(p *devPrefs) *int { return &p.ChatMessageGroupGap }, MinChatMessageGroupGap, MaxChatMessageGroupGap, ChatMessageGroupGapStep),
 		enumKey("chat.send_key", func(p *devPrefs) *SendKeyMode { return &p.SendKey }, nil,
 			ch("enter", SendKeyEnter), ch("shift_enter", SendKeyShiftEnter)),
+		enumKey("chat.public_room_search", func(p *devPrefs) *PublicRoomSearchMode { return &p.PublicRoomSearch }, nil,
+			ch("server", PublicRoomSearchServer), ch("local", PublicRoomSearchLocal)),
 		notKey("chat.name_disambiguation", func(p *devPrefs) *bool { return &p.NoNameDisambiguation }),
 
 		rangeKey("storage.media_cache_mb", func(p *devPrefs) *int { return &p.MediaCacheMB }, 128, 8192, 1, MediaCacheUnlimited),
@@ -167,6 +169,7 @@ func accountSettingList() []Setting {
 
 		stringsKey("state.sidebar.filter_order", func(p *accPrefs) *[]string { return &p.RoomFilterOrder }, state),
 		entryMapKey("state.sidebar.sections", func(p *accPrefs) *map[string]SpaceSectionPrefs { return &p.SpaceSections }, nil, state),
+		entryMapKey("state.search.public_rooms", func(p *accPrefs) *map[string]RoomSearchOverride { return &p.PublicRoomSearchRooms }, checkRoomSearchOverride, state),
 		stringKey("state.last_space", func(p *accPrefs) *string { return &p.LastSpace }, nil, state),
 		stringKey("state.directory.last_server", func(p *accPrefs) *string { return &p.LastDirectoryServer }, nil, state),
 		stringKey("state.stickers.last_pack", func(p *accPrefs) *string { return &p.LastStickerPack }, nil, state),
@@ -186,5 +189,17 @@ func checkRoomNotifyOverride(roomID string, v RoomNotifyOverride) error {
 		return nil
 	default:
 		return errors.New("a room takes \"mentions\" or \"off\"")
+	}
+}
+
+func checkRoomSearchOverride(roomID string, v RoomSearchOverride) error {
+	if roomID == "" {
+		return errors.New("empty room ID")
+	}
+	switch v {
+	case RoomSearchDefault, RoomSearchServer, RoomSearchLocal:
+		return nil
+	default:
+		return errors.New("a room takes \"server\" or \"local\"")
 	}
 }

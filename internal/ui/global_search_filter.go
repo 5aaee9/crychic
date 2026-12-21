@@ -162,13 +162,22 @@ func resolvePaletteMessageScope(st *state.Store, blocks []paletteBlock) messageS
 	return messageScope{}
 }
 
-// useServerMessageSearch reports whether message search should run on the
-// homeserver: automatically true only when scoped to a single public
-// (unencrypted, non-DM) room with non-empty query text.
+// publicRoomBlockID returns the room ID when blocks are scoped to a single
+// public (unencrypted, non-DM) room, or "" otherwise.
+func publicRoomBlockID(blocks []paletteBlock) id.RoomID {
+	rb, ok := blocksRoom(blocks)
+	if !ok || !rb.isPublic {
+		return ""
+	}
+	return rb.roomID
+}
+
+// useServerMessageSearch reports whether message search can run on the
+// homeserver: true only when scoped to a single public (unencrypted, non-DM)
+// room with non-empty query text.
 func useServerMessageSearch(blocks []paletteBlock, queryText string) bool {
 	if queryText == "" {
 		return false
 	}
-	rb, ok := blocksRoom(blocks)
-	return ok && rb.isPublic
+	return publicRoomBlockID(blocks) != ""
 }
