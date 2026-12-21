@@ -1036,8 +1036,9 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			}
 			return locales.ModalImageTitle(cx)
 		},
-		SizeFunc:   lightboxSize,
-		FullScreen: fullscreen.Get,
+		SizeFunc:         lightboxSize,
+		FullScreen:       fullscreen.Get,
+		MobileFullScreen: true,
 		HeaderExtra: []core.Node{
 			// Edit button (enters crop / draw / rotate editor)
 			core.Show{
@@ -1053,9 +1054,9 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 					return a.adwIconButtonFunc(cx, lucide.Pencil, func() string { return locales.ModalEditImage(cx) }, nil, enterEditMode)
 				},
 			},
-			// Zoom controls (available in both preview and edit mode)
+			// Mobile uses the stage's pinch gesture instead of toolbar zoom controls.
 			core.Show{
-				When: func() bool { return !isVideo() },
+				When: func() bool { return !isVideo() && !isMobilePlatform(cx) },
 				Then: func(cx *core.Scope) core.Node {
 					return core.Group{
 						a.adwIconButtonFunc(cx, lucide.ZoomOut, func() string { return locales.ModalZoomOut(cx) }, nil, func() {

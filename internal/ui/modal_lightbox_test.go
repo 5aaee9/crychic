@@ -89,6 +89,39 @@ func TestLightboxFullscreenResizeMotion(t *testing.T) {
 	}
 }
 
+func TestLightboxPhonePreviewFillsWindowWithoutEnteringFullscreen(t *testing.T) {
+	for _, kind := range []string{"m.image", "m.video"} {
+		t.Run(kind, func(t *testing.T) {
+			env := core.Environment{OS: core.OSAndroid, Idiom: core.IdiomPhone, Locale: "en-US"}
+			a, app, msg := newLightboxFullscreenApp(t, env)
+			app.Resize(390, 844)
+			preview := *msg
+			preview.MsgType = kind
+			a.lightbox.Set(lightboxTargetFromMessage(&preview))
+			app.Advance(0)
+
+			frame := app.Find("role:dialog >> role:dialog").WindowFrame()
+			if frame != (core.Bounds{Size: core.Size{Width: 390, Height: 844}}) {
+				t.Fatalf("preview frame = %+v, want full phone window", frame)
+			}
+			if !app.Exists(`role:dialog >> label:"Close"`) || app.Exists("id:lightbox-fullscreen-controls") {
+				t.Fatal("default preview should retain its close button without entering immersive fullscreen")
+			}
+			for _, selector := range []string{`label:"Zoom in"`, `label:"Zoom out"`, `label:"Reset zoom"`, `text:"100%"`} {
+				if app.Exists("role:dialog >> " + selector) {
+					t.Errorf("phone preview shows a zoom control: %s", selector)
+				}
+			}
+
+			app.Back()
+			app.Advance(0)
+			if a.lightbox.Get() != nil || a.selectedRoom.Get() != msg.RoomID {
+				t.Fatal("one back press should close the preview and return to the same room")
+			}
+		})
+	}
+}
+
 func TestLightboxFullscreenButtonAndLayout(t *testing.T) {
 	env := core.Environment{OS: core.OSLinux, Idiom: core.IdiomDesktop, CanFullScreen: true}
 	a, app, imgMsg := newLightboxFullscreenApp(t, env)
@@ -105,6 +138,9 @@ func TestLightboxFullscreenButtonAndLayout(t *testing.T) {
 	}
 	if app.Exists("id:lightbox-fullscreen-controls") {
 		t.Fatalf("floating fullscreen controls should be hidden in normal mode")
+	}
+	for _, selector := range []string{`label:"Zoom in"`, `label:"Zoom out"`, `text:"100%"`} {
+		app.Find("role:dialog >> " + selector)
 	}
 
 	app.Press("label:Fullscreen")
