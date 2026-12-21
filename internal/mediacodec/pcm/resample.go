@@ -1,21 +1,22 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package rtc
+package pcm
 
-// resampler converts mono audio between sample rates by linear interpolation.
-type resampler struct {
+// Resampler converts mono audio between sample rates by linear interpolation.
+type Resampler struct {
 	step float64
 	pos  float64
 	prev float32
 }
 
-func newResampler(from, to int) *resampler {
-	return &resampler{step: float64(from) / float64(to)}
+// NewResampler returns a Resampler from rate from to rate to, in Hz.
+func NewResampler(from, to int) *Resampler {
+	return &Resampler{step: float64(from) / float64(to)}
 }
 
-// process appends in, resampled, to out.
-func (r *resampler) process(in []float32, out []float32) []float32 {
+// Process appends in, resampled, to out.
+func (r *Resampler) Process(in []float32, out []float32) []float32 {
 	for len(in) > 0 {
 		for r.pos < 1 {
 			out = append(out, r.prev+float32(r.pos)*(in[0]-r.prev))
@@ -28,8 +29,8 @@ func (r *resampler) process(in []float32, out []float32) []float32 {
 	return out
 }
 
-// downmix averages interleaved frames of channels into mono.
-func downmix(in []float32, channels int, out []float32) []float32 {
+// Downmix averages interleaved frames of channels into mono.
+func Downmix(in []float32, channels int, out []float32) []float32 {
 	if channels == 1 {
 		return append(out, in...)
 	}

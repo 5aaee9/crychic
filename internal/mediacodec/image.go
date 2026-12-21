@@ -18,6 +18,8 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	_ "golang.org/x/image/bmp"  // BMP for the Go fallback decoder
 	_ "golang.org/x/image/webp" // WebP for the Go fallback decoder
+
+	"crychic/internal/mediacodec/pixel"
 )
 
 // Probe reads a picture's upright size in pixels: the platform's native
@@ -130,7 +132,7 @@ func decodeGo(data []byte, maxEdge int) (*image.RGBA, error) {
 			dstH = maxEdge
 			dstW = max(1, w*maxEdge/h)
 		}
-		return areaScale(toRGBA(img), dstW, dstH), nil
+		return pixel.AreaScale(toRGBA(img), dstW, dstH), nil
 	}
 	return toRGBA(img), nil
 }

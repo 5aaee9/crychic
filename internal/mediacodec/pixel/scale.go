@@ -1,16 +1,16 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package mediacodec
+package pixel
 
 import "image"
 
-// areaScale downsizes by exact area averaging: each output pixel is the
+// AreaScale downsizes by exact area averaging: each output pixel is the
 // coverage-weighted mean of the source pixels under it, so fine lines and
 // text do not alias at any ratio. xdraw.BiLinear would allocate a float64
 // buffer of dstW×srcH×32 bytes, 35 MB per 800×800 JPEG on macOS; this
 // keeps one row accumulator. Premultiplied channels average correctly.
-func areaScale(src *image.RGBA, dw, dh int) *image.RGBA {
+func AreaScale(src *image.RGBA, dw, dh int) *image.RGBA {
 	sw, sh := src.Rect.Dx(), src.Rect.Dy()
 	// In units where a source pixel spans dw (dh) and an output pixel spans
 	// sw (sh), every overlap is an integer weight and each output sums to sw×sh.

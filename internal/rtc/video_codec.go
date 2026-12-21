@@ -80,17 +80,5 @@ func adjustVideoRate(current, ceiling int, loss uint32) int {
 }
 func (f bgraFrame) preview() *image.RGBA {
 	w, h := f.size(960)
-	w = max(1, w)
-	h = max(1, h)
-	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	for y := range h {
-		row := f.pixels[y*f.h/h*f.stride:]
-		dst := img.Pix[y*img.Stride:]
-		for x := range w {
-			i := x * f.w / w * 4
-			j := x * 4
-			dst[j], dst[j+1], dst[j+2], dst[j+3] = row[i+2], row[i+1], row[i], 255
-		}
-	}
-	return img
+	return f.bgra().RGBA(max(1, w), max(1, h))
 }

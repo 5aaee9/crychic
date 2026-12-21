@@ -12,6 +12,8 @@ import (
 
 	"github.com/thesyncim/gopus"
 	"github.com/thesyncim/gopus/container/ogg"
+
+	"crychic/internal/mediacodec/pcm"
 )
 
 // PlaybackRate is the sample rate DecodeWAV writes: it keeps Opus speech's
@@ -25,8 +27,6 @@ const maxPlayback = 2 * MaxDuration
 // ErrTooLong is an Ogg Opus stream longer than any voice message.
 var ErrTooLong = errors.New("voicemsg: audio is too long to be a voice message")
 
-const wavHeaderSize = 44
-
 // DecodeWAV decodes the Ogg Opus stream r into a 24 kHz mono 16-bit WAV file
 // on w, which players on every platform read, and measures its waveform.
 func DecodeWAV(r io.Reader, w io.WriteSeeker) (Result, error) {
@@ -39,14 +39,14 @@ func DecodeWAV(r io.Reader, w io.WriteSeeker) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	if _, err := w.Write(make([]byte, wavHeaderSize)); err != nil {
+	if _, err := w.Write(make([]byte, pcm.WAVHeaderSize)); err != nil {
 		return Result{}, err
 	}
 	const ratio = 48000 / PlaybackRate
 	skip := int(reader.PreSkip()) / ratio
 	limit := int(maxPlayback/time.Second) * PlaybackRate
-	pcm := make([]int16, 120*PlaybackRate/1000)
-	buf := make([]byte, 0, len(pcm)*2)
+	decoded := make([]int16, 120*PlaybackRate/1000)
+	buf := make([]byte, 0, len(decoded)*2)
 	frame := PlaybackRate * int(levelFrame/time.Millisecond) / 1000
 	var levels []float32
 	var level []int16
@@ -59,11 +59,11 @@ func DecodeWAV(r io.Reader, w io.WriteSeeker) (Result, error) {
 		if err != nil {
 			return Result{}, fmt.Errorf("ogg: %w", err)
 		}
-		n, err := decoder.DecodeInt16(packet, pcm)
+		n, err := decoder.DecodeInt16(packet, decoded)
 		if err != nil {
 			return Result{}, fmt.Errorf("opus decode: %w", err)
 		}
-		out := pcm[:n]
+		out := decoded[:n]
 		if skip > 0 {
 			drop := min(skip, len(out))
 			out, skip = out[drop:], skip-drop
@@ -102,7 +102,7 @@ func DecodeWAV(r io.Reader, w io.WriteSeeker) (Result, error) {
 	if _, err := w.Seek(0, io.SeekStart); err != nil {
 		return Result{}, err
 	}
-	if _, err := w.Write(wavHeader(written)); err != nil {
+	if _, err := w.Write(pcm.WAVHeader(PlaybackRate, written)); err != nil {
 		return Result{}, err
 	}
 	d := time.Duration(written) * time.Second / PlaybackRate
@@ -111,25 +111,25 @@ func DecodeWAV(r io.Reader, w io.WriteSeeker) (Result, error) {
 
 // WAVWaveform measures the waveform of a WAV file DecodeWAV wrote.
 func WAVWaveform(r io.Reader) (Result, error) {
-	header := make([]byte, wavHeaderSize)
+	header := make([]byte, pcm.WAVHeaderSize)
 	if _, err := io.ReadFull(r, header); err != nil {
 		return Result{}, err
 	}
 	samples := int(binary.LittleEndian.Uint32(header[40:44]) / 2)
-	if string(header[:wavHeaderSize-4]) != string(wavHeader(samples)[:wavHeaderSize-4]) {
+	if string(header[:pcm.WAVHeaderSize-4]) != string(pcm.WAVHeader(PlaybackRate, samples)[:pcm.WAVHeaderSize-4]) {
 		return Result{}, errors.New("voicemsg: not a WAV file of a decoded voice message")
 	}
 	frame := PlaybackRate * int(levelFrame/time.Millisecond) / 1000
 	buf := make([]byte, frame*2)
-	pcm := make([]int16, frame)
+	decoded := make([]int16, frame)
 	var levels []float32
 	for read := 0; read < samples; {
 		n, err := io.ReadFull(r, buf[:min(frame, samples-read)*2])
 		for i := range n / 2 {
-			pcm[i] = int16(binary.LittleEndian.Uint16(buf[2*i:]))
+			decoded[i] = int16(binary.LittleEndian.Uint16(buf[2*i:]))
 		}
 		if n >= 2 {
-			levels = append(levels, rms(pcm[:n/2]))
+			levels = append(levels, rms(decoded[:n/2]))
 		}
 		if err != nil {
 			return Result{}, err
@@ -138,24 +138,4 @@ func WAVWaveform(r io.Reader) (Result, error) {
 	}
 	d := time.Duration(samples) * time.Second / PlaybackRate
 	return Result{Duration: d, Waveform: Waveform(levels, waveformPoints(d))}, nil
-}
-
-// wavHeader is the RIFF header of samples 16-bit mono samples at
-// PlaybackRate.
-func wavHeader(samples int) []byte {
-	data := uint32(samples * 2)
-	h := make([]byte, 0, wavHeaderSize)
-	h = append(h, "RIFF"...)
-	h = binary.LittleEndian.AppendUint32(h, 36+data)
-	h = append(h, "WAVEfmt "...)
-	h = binary.LittleEndian.AppendUint32(h, 16)
-	h = binary.LittleEndian.AppendUint16(h, 1) // PCM
-	h = binary.LittleEndian.AppendUint16(h, 1) // mono
-	h = binary.LittleEndian.AppendUint32(h, PlaybackRate)
-	h = binary.LittleEndian.AppendUint32(h, PlaybackRate*2)
-	h = binary.LittleEndian.AppendUint16(h, 2)
-	h = binary.LittleEndian.AppendUint16(h, 16)
-	h = append(h, "data"...)
-	h = binary.LittleEndian.AppendUint32(h, data)
-	return h
 }

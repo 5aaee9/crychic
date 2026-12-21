@@ -9,9 +9,10 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"crychic/internal/rtc/opus"
-
 	"github.com/thesyncim/gopus"
+
+	"crychic/internal/mediacodec/pcm"
+	"crychic/internal/rtc/opus"
 )
 
 // sendQueue holds encoded frames between the capture thread and the sender.
@@ -25,7 +26,7 @@ type engine struct {
 	packet []byte
 	capIn  []float32
 	capBuf []float32
-	capRes *resampler
+	capRes *pcm.Resampler
 	out    chan []byte
 
 	streams atomic.Pointer[[]*remoteStream]
@@ -33,7 +34,7 @@ type engine struct {
 
 	mixFrame []float32
 	renOut   []float32
-	renRes   *resampler
+	renRes   *pcm.Resampler
 
 	localLevel atomic.Uint32
 	cue        atomic.Pointer[cuePlayer]
@@ -53,17 +54,17 @@ func newEngine(rate, channels int, out chan []byte) (*engine, error) {
 		mixFrame: make([]float32, opus.FrameSize),
 	}
 	if rate != opus.SampleRate {
-		e.capRes = newResampler(rate, opus.SampleRate)
-		e.renRes = newResampler(opus.SampleRate, rate)
+		e.capRes = pcm.NewResampler(rate, opus.SampleRate)
+		e.renRes = pcm.NewResampler(opus.SampleRate, rate)
 	}
 	e.streams.Store(&[]*remoteStream{})
 	return e, nil
 }
 
 func (e *engine) onCapture(samples []float32) {
-	e.capBuf = downmix(samples, e.channels, e.capBuf[:0])
+	e.capBuf = pcm.Downmix(samples, e.channels, e.capBuf[:0])
 	if e.capRes != nil {
-		e.capIn = e.capRes.process(e.capBuf, e.capIn)
+		e.capIn = e.capRes.Process(e.capBuf, e.capIn)
 	} else {
 		e.capIn = append(e.capIn, e.capBuf...)
 	}
@@ -94,7 +95,7 @@ func (e *engine) onRender(buf []float32) int {
 			e.mixFrame[i] = softLimit(v)
 		}
 		if e.renRes != nil {
-			e.renOut = e.renRes.process(e.mixFrame, e.renOut)
+			e.renOut = e.renRes.Process(e.mixFrame, e.renOut)
 		} else {
 			e.renOut = append(e.renOut, e.mixFrame...)
 		}

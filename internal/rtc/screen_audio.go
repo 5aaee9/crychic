@@ -13,6 +13,7 @@ import (
 	"github.com/pion/webrtc/v4/pkg/media"
 	"github.com/thesyncim/gopus"
 
+	"crychic/internal/mediacodec/pcm"
 	"crychic/internal/rtc/opus"
 )
 
@@ -27,8 +28,8 @@ type screenAudioPublisher struct {
 	enc      *gopus.Encoder
 	packet   []byte
 	resRate  int
-	resL     *resampler
-	resR     *resampler
+	resL     *pcm.Resampler
+	resR     *pcm.Resampler
 	tmpL     []float32
 	tmpR     []float32
 	bufL     []float32
@@ -82,11 +83,11 @@ func (p *screenAudioPublisher) onFrame(f screencapture.AudioFrame) {
 	if f.SampleRate != opus.SampleRate {
 		if p.resRate != f.SampleRate {
 			p.resRate = f.SampleRate
-			p.resL = newResampler(f.SampleRate, opus.SampleRate)
-			p.resR = newResampler(f.SampleRate, opus.SampleRate)
+			p.resL = pcm.NewResampler(f.SampleRate, opus.SampleRate)
+			p.resR = pcm.NewResampler(f.SampleRate, opus.SampleRate)
 		}
-		p.bufL = p.resL.process(p.tmpL, p.bufL)
-		p.bufR = p.resR.process(p.tmpR, p.bufR)
+		p.bufL = p.resL.Process(p.tmpL, p.bufL)
+		p.bufR = p.resR.Process(p.tmpR, p.bufR)
 	} else {
 		p.bufL = append(p.bufL, p.tmpL...)
 		p.bufR = append(p.bufR, p.tmpR...)

@@ -13,6 +13,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"crychic/internal/mediacodec/pcm"
 )
 
 // tone is n samples of a 440 Hz tone whose loudness follows gain.
@@ -24,19 +26,19 @@ func tone(n int, gain func(i int) float64) []int16 {
 	return out
 }
 
-func encode(t *testing.T, pcm []int16, chunk int) ([]byte, Result) {
+func encode(t *testing.T, audio []int16, chunk int) ([]byte, Result) {
 	t.Helper()
 	var buf bytes.Buffer
 	enc, err := NewEncoder(&buf)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for len(pcm) > 0 {
-		n := min(chunk, len(pcm))
-		if err := enc.Write(pcm[:n]); err != nil {
+	for len(audio) > 0 {
+		n := min(chunk, len(audio))
+		if err := enc.Write(audio[:n]); err != nil {
 			t.Fatal(err)
 		}
-		pcm = pcm[n:]
+		audio = audio[n:]
 	}
 	res, err := enc.Close()
 	if err != nil {
@@ -61,28 +63,28 @@ func decode(t *testing.T, data []byte) ([]int16, Result) {
 		t.Fatal(err)
 	}
 	if string(raw[:4]) != "RIFF" || string(raw[8:16]) != "WAVEfmt " || string(raw[36:40]) != "data" {
-		t.Fatalf("bad WAV header % x", raw[:wavHeaderSize])
+		t.Fatalf("bad WAV header % x", raw[:pcm.WAVHeaderSize])
 	}
-	if got := binary.LittleEndian.Uint32(raw[40:44]); int(got) != len(raw)-wavHeaderSize {
-		t.Fatalf("data size %d, file holds %d", got, len(raw)-wavHeaderSize)
+	if got := binary.LittleEndian.Uint32(raw[40:44]); int(got) != len(raw)-pcm.WAVHeaderSize {
+		t.Fatalf("data size %d, file holds %d", got, len(raw)-pcm.WAVHeaderSize)
 	}
-	pcm := make([]int16, (len(raw)-wavHeaderSize)/2)
-	for i := range pcm {
-		pcm[i] = int16(binary.LittleEndian.Uint16(raw[wavHeaderSize+2*i:]))
+	audio := make([]int16, (len(raw)-pcm.WAVHeaderSize)/2)
+	for i := range audio {
+		audio[i] = int16(binary.LittleEndian.Uint16(raw[pcm.WAVHeaderSize+2*i:]))
 	}
-	return pcm, res
+	return audio, res
 }
 
 func TestRoundTripKeepsDurationAndShape(t *testing.T) {
 	// 2.51 s: a partial last frame, quiet first half, loud second half.
 	const n = 48000*2 + 24480
-	pcm := tone(n, func(i int) float64 {
+	audio := tone(n, func(i int) float64 {
 		if i < n/2 {
 			return 0.1
 		}
 		return 1
 	})
-	data, res := encode(t, pcm, 441)
+	data, res := encode(t, audio, 441)
 	if want := time.Duration(n) * time.Second / 48000; res.Duration != want {
 		t.Fatalf("encoded duration %v, want %v", res.Duration, want)
 	}
@@ -112,7 +114,7 @@ func TestRoundTripKeepsDurationAndShape(t *testing.T) {
 	}
 
 	var wav bytes.Buffer
-	wav.Write(wavHeader(len(out)))
+	wav.Write(pcm.WAVHeader(PlaybackRate, len(out)))
 	for _, s := range out {
 		wav.Write(binary.LittleEndian.AppendUint16(nil, uint16(s)))
 	}
@@ -123,7 +125,7 @@ func TestRoundTripKeepsDurationAndShape(t *testing.T) {
 	if wres.Duration != dres.Duration || !slices.Equal(wres.Waveform, dres.Waveform) {
 		t.Fatalf("WAVWaveform = %+v, DecodeWAV measured %+v", wres, dres)
 	}
-	if _, err := WAVWaveform(bytes.NewReader(make([]byte, wavHeaderSize))); err == nil {
+	if _, err := WAVWaveform(bytes.NewReader(make([]byte, pcm.WAVHeaderSize))); err == nil {
 		t.Fatal("WAVWaveform read a header of zeros")
 	}
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/rs/zerolog/log"
 
 	"crychic/internal/locales"
+	"crychic/internal/mediacodec/pcm"
 )
 
 // voiceRecordingTest records the processed microphone signal for local playback.
@@ -108,9 +109,8 @@ func (s *settingsState) micRecordingTestRow(cx *core.Scope) core.Node {
 				test.mu.Lock()
 				if test.file != nil {
 					for _, sample := range samples {
-						v := max(-1.0, min(1.0, float64(sample)))
 						var b [2]byte
-						binary.LittleEndian.PutUint16(b[:], uint16(int16(v*32767)))
+						binary.LittleEndian.PutUint16(b[:], uint16(pcm.Int16(sample)))
 						if _, err := test.file.Write(b[:]); err == nil {
 							test.dataSize += 2
 						}
@@ -236,21 +236,7 @@ func (s *settingsState) micRecordingTestRow(cx *core.Scope) core.Node {
 }
 
 func writeWAVHeader(f *os.File, dataSize int64) error {
-	var h [44]byte
-	copy(h[0:4], "RIFF")
-	copy(h[8:12], "WAVE")
-	copy(h[12:16], "fmt ")
-	binary.LittleEndian.PutUint32(h[16:20], 16)
-	binary.LittleEndian.PutUint16(h[20:22], 1)
-	binary.LittleEndian.PutUint16(h[22:24], 1)
-	binary.LittleEndian.PutUint32(h[24:28], 48000)
-	binary.LittleEndian.PutUint32(h[28:32], 96000)
-	binary.LittleEndian.PutUint16(h[32:34], 2)
-	binary.LittleEndian.PutUint16(h[34:36], 16)
-	copy(h[36:40], "data")
-	binary.LittleEndian.PutUint32(h[4:8], uint32(36+dataSize))
-	binary.LittleEndian.PutUint32(h[40:44], uint32(dataSize))
-	_, err := f.WriteAt(h[:], 0)
+	_, err := f.WriteAt(pcm.WAVHeader(48000, int(dataSize/2)), 0)
 	return err
 }
 

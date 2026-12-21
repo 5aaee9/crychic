@@ -14,7 +14,8 @@ import (
 	"sync"
 
 	hw "github.com/shibukawa/hwmediacodec"
-	"golang.org/x/image/draw"
+
+	"crychic/internal/mediacodec/pixel"
 )
 
 var hwVideoCodecs = [...]hw.Codec{
@@ -82,9 +83,7 @@ func (e *hardwareEncoder) encode(f bgraFrame, key bool) ([]byte, error) {
 		if e.scaled == nil {
 			e.scaled = image.NewRGBA(image.Rect(0, 0, e.w, e.h))
 		}
-		// Nearest-neighbor copies all four channels unchanged, including BGRA order.
-		src := &image.RGBA{Pix: f.pixels, Stride: f.stride, Rect: image.Rect(0, 0, f.w, f.h)}
-		draw.NearestNeighbor.Scale(e.scaled, e.scaled.Rect, src, src.Rect, draw.Src, nil)
+		f.bgra().ScaleNearest(pixel.BGRA{Pix: e.scaled.Pix, Width: e.w, Height: e.h, Stride: e.scaled.Stride})
 		pixels, stride = e.scaled.Pix, e.scaled.Stride
 	}
 	frame := &hw.Frame{Width: e.w, Height: e.h, Format: hw.BGRA, Planes: [][]byte{pixels}, Strides: []int{stride}, PTS: e.pts, ForceKeyframe: key}

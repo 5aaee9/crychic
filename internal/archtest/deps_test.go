@@ -18,29 +18,33 @@ const mod = "crychic/internal/"
 // forbidden lists, for each package, the packages it must never depend on,
 // directly or through another package.
 var forbidden = map[string][]string{
-	"dbguard":    {"config", "cache", "state", "hicli", "matrix", "ui"},
-	"backoff":    {"supervise", "connstate", "state", "hicli", "matrix", "ui"},
-	"supervise":  {"connstate", "state", "hicli", "matrix", "ui"},
-	"netfault":   {"hicli", "matrix", "ui"},
-	"netproxy":   {"hicli", "matrix", "ui"},
-	"connstate":  {"state", "hicli", "matrix", "ui"},
-	"state":      {"hicli", "matrix", "ui"},
-	"hicli":      {"matrix", "ui"},
-	"matrix":     {"ui"},
-	"mediacodec": {"config", "cache", "state", "hicli", "matrix", "ui", "rtc", "voicemsg"},
+	"dbguard":          {"config", "cache", "state", "hicli", "matrix", "ui"},
+	"backoff":          {"supervise", "connstate", "state", "hicli", "matrix", "ui"},
+	"supervise":        {"connstate", "state", "hicli", "matrix", "ui"},
+	"netfault":         {"hicli", "matrix", "ui"},
+	"netproxy":         {"hicli", "matrix", "ui"},
+	"connstate":        {"state", "hicli", "matrix", "ui"},
+	"state":            {"hicli", "matrix", "ui"},
+	"hicli":            {"matrix", "ui"},
+	"matrix":           {"ui"},
+	"mediacodec":       {"config", "cache", "state", "hicli", "matrix", "ui", "rtc", "voicemsg"},
+	"mediacodec/pixel": {"config", "cache", "state", "hicli", "matrix", "ui", "rtc", "voicemsg"},
+	"mediacodec/pcm":   {"config", "cache", "state", "hicli", "matrix", "ui", "rtc", "voicemsg"},
 }
 
-// mediaCodecOwner is the one package whose production code may import the
-// codecs in mediaCodecImports; every other package goes through it, so
+// mediaCodecOwner is the one package, with its subpackages, whose
+// production code may import the codecs in mediaCodecImports; every other package goes through it, so
 // all of Crychic reads and writes media the same way.
 const mediaCodecOwner = mod + "mediacodec"
 
-// mediaCodecImports are the image codec packages mediaCodecOwner wraps.
+// mediaCodecImports are the image codec and scaler packages
+// mediaCodecOwner and its subpackages wrap.
 var mediaCodecImports = []string{
 	"image/gif",
 	"image/jpeg",
 	"image/png",
 	"golang.org/x/image/bmp",
+	"golang.org/x/image/draw",
 	"golang.org/x/image/webp",
 }
 
