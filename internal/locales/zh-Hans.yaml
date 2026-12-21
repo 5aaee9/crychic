@@ -219,7 +219,10 @@ roomLowPrioRemoved: 已移出低优先级
 roomLowPrioSet: 设为低优先级
 roomLowPrioUnset: 取消低优先级
 roomTagsMenu: 标签…
+roomOrganizeMenu: 整理
+roomMoreMenu: 更多
 roomTagUpdateFailed: "无法更新标签：{err}"
+roomNotifyMenu: 通知
 roomNotifyDefault: 默认
 roomNotifyAll: 所有消息
 roomNotifyAllShort: 全部

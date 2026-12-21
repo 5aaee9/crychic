@@ -327,7 +327,10 @@ roomLowPrioRemoved: Removed from low priority
 roomLowPrioSet: Low Priority
 roomLowPrioUnset: Remove from Low Priority
 roomTagsMenu: Tags…
+roomOrganizeMenu: Organize
+roomMoreMenu: More
 roomTagUpdateFailed: "Could not update tags: {err}"
+roomNotifyMenu: Notifications
 roomNotifyDefault: Default
 roomNotifyAll: All Messages
 roomNotifyAllShort: All

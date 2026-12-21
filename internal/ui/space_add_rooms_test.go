@@ -137,13 +137,19 @@ func TestAddRoomToSpaces(t *testing.T) {
 	driver.RightClick(`text:"Friend"`)
 	driver.Settle()
 	driver.Find("label:Room Details")
+	driver.Press("label:Organize")
+	driver.Settle()
 	if driver.Exists("label:Add to Space…") {
 		t.Fatal("direct chats offer Add to Space")
 	}
 	driver.Key("escape")
 	driver.Settle()
+	driver.Key("escape")
+	driver.Settle()
 
 	driver.RightClick(`text:"Lobby"`)
+	driver.Settle()
+	driver.Press("label:Organize")
 	driver.Settle()
 	driver.Press("label:Add to Space…")
 	driver.Settle()

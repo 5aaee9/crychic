@@ -159,15 +159,21 @@ func TestSidebarRemoveRoomFromSpace(t *testing.T) {
 	app.RightClick(`text:"Quest Board"`)
 	app.Advance(0)
 	app.Find("label:Room Details")
+	app.Press("label:Organize")
+	app.Advance(0)
 	if app.Exists("label:Remove from Guild Hall") || app.Exists("label:Remove from Parent Space") {
 		t.Fatal("expected no remove item without permission in the listing space")
 	}
+	app.Key("escape")
+	app.Advance(0)
 	app.Key("escape")
 	app.Advance(0)
 
 	// Removing asks first, and offers to require invites where the room
 	// admits the space's members.
 	app.RightClick(`text:"Lobby Chat"`)
+	app.Advance(0)
+	app.Press("label:Organize")
 	app.Advance(0)
 	app.Press("label:Remove from Parent Space")
 	app.Advance(0)
@@ -727,16 +733,22 @@ func TestSidebarMoveRoomInSpace(t *testing.T) {
 	// Moving follows only the space's order.
 	app.RightClick(`text:"First Room"`)
 	app.Advance(0)
+	app.Press("label:Organize")
+	app.Advance(0)
 	app.Find("label:Remove from Parent Space")
 	if app.Exists("label:Move Down") {
 		t.Fatal("Move Down offered while sorting by activity")
 	}
 	app.Key("escape")
 	app.Advance(0)
+	app.Key("escape")
+	app.Advance(0)
 
 	a.setRoomSort(config.RoomSortSpace)
 	app.Advance(0)
 	app.RightClick(`text:"First Room"`)
+	app.Advance(0)
+	app.Press("label:Organize")
 	app.Advance(0)
 	if app.Exists("label:Move Up") {
 		t.Fatal("Move Up offered for the first room")
@@ -831,4 +843,73 @@ func TestSidebarCollapseSpaceRailPersists(t *testing.T) {
 	if got := app2.Find("id:sidebar-toggle-rail").Style.Background; got != a2.roles().Active {
 		t.Fatalf("reloaded collapsed toggle background = %v, want %v", got, a2.roles().Active)
 	}
+}
+
+func TestSidebarRoomContextMenuSubmenus(t *testing.T) {
+	const room = id.RoomID("!lobby:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[room] = &state.Room{
+			ID:          room,
+			Name:        "Lobby",
+			NotifyLevel: state.RoomNotifyDefault,
+		}
+		s.RebuildSpacesLocked()
+	})
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	setLevel := make(chan state.RoomNotifyLevel, 1)
+	a.setRoomNotifyLevelFn = func(_ context.Context, roomID id.RoomID, level state.RoomNotifyLevel) error {
+		if roomID != room {
+			t.Errorf("roomID = %s, want %s", roomID, room)
+		}
+		st.WithLock(func(s *state.Store) { s.Rooms[room].NotifyLevel = level })
+		a.NotifyStateChanged()
+		setLevel <- level
+		return nil
+	}
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720))
+	app.Settle()
+
+	// Top-level menu is compact with Notifications, Organize, and More submenus.
+	app.RightClick(`text:"Lobby"`)
+	app.Settle()
+	for _, want := range []string{"Mark as Unread", "Set Favorite", "Notifications", "Room Details", "Organize", "More", "Leave Room"} {
+		app.Find("label:" + want)
+	}
+	for _, folded := range []string{"Default", "All Messages", "Mentions & Keywords", "Mute", "Low Priority", "Tags…", "Copy Room ID", "Report Room"} {
+		if app.Exists("label:" + folded) {
+			t.Fatalf("%q should be folded into a submenu", folded)
+		}
+	}
+
+	// Dynamic icon choice helper reflects the room's current level.
+	if got := a.currentRoomNotifyChoice(room).level; got != state.RoomNotifyDefault {
+		t.Fatalf("initial notify choice = %v, want default", got)
+	}
+
+	// Selecting Mute from the Notifications submenu updates the room level.
+	app.Press("label:Notifications")
+	app.Settle()
+	app.Find("label:Default")
+	app.Find("label:All Messages")
+	app.Find("label:Mentions & Keywords")
+	app.Press("label:Mute")
+	app.Settle()
+	if got := <-setLevel; got != state.RoomNotifyMute {
+		t.Fatalf("set level = %v, want mute", got)
+	}
+	waitUntil(t, app, "mute choice reflected", func() bool {
+		return a.currentRoomNotifyChoice(room).level == state.RoomNotifyMute
+	})
+
+	// More submenu exposes Copy Room ID and Report Room.
+	app.RightClick(`text:"Lobby"`)
+	app.Settle()
+	app.Press("label:More")
+	app.Settle()
+	app.Find("label:Copy Room ID")
+	app.Find("label:Report Room")
 }

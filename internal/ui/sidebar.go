@@ -1365,14 +1365,21 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 		row,
 		a.adwRoomToggleMenuItem(cx, roomIDFn, roomUnreadToggle),
 		a.adwRoomToggleMenuItem(cx, roomIDFn, roomFavouriteToggle),
-		a.adwRoomToggleMenuItem(cx, roomIDFn, roomLowPriorityToggle),
-		a.adwContextMenuItemFunc(lucide.Tag, func() string { return locales.RoomTagsMenu(cx) }, func() {
-			if rid := item().ID; rid != "" {
-				a.openDetails(cx, rid)
-			}
-		}),
-		a.adwContextMenuSeparator(),
-		a.adwRoomNotifyMenuItems(cx, roomIDFn),
+		a.adwContextMenuSubmenuFunc(
+			cx,
+			"room-organize",
+			lucide.SlidersHorizontal,
+			func() string { return locales.RoomOrganizeMenu(cx) },
+			a.adwRoomToggleMenuItem(cx, roomIDFn, roomLowPriorityToggle),
+			a.adwContextMenuItemFunc(lucide.Tag, func() string { return locales.RoomTagsMenu(cx) }, func() {
+				if rid := item().ID; rid != "" {
+					a.openDetails(cx, rid)
+				}
+			}),
+			a.addToSpaceMenuItem(item),
+			a.spaceChildMenuItems(func() id.RoomID { return item().ID }, func() string { return item().Name }),
+		),
+		a.adwRoomNotifySubmenu(cx, roomIDFn),
 		a.adwContextMenuSeparator(),
 		a.adwContextMenuItemFunc(lucide.Info, func() string { return locales.RoomDetails(cx) }, func() {
 			if rid := item().ID; rid != "" {
@@ -1390,23 +1397,27 @@ func (a *App) roomRow(cx *core.Scope, item func() state.Room) core.Node {
 				})
 			},
 		},
-		a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.RoomCopyID(cx) }, func() {
-			if rid := item().ID; rid != "" {
-				cx.SetClipboard(string(rid))
-				a.showToast(locales.RoomCopiedID(cx))
-			}
-		}),
-		a.adwContextMenuItemFunc(lucide.Flag, func() string { return locales.ReportRoom(cx) }, func() {
-			a.openReportRoom(item().ID, false)
-		}),
-		a.addToSpaceMenuItem(item),
+		a.adwContextMenuSubmenuFunc(
+			cx,
+			"room-more",
+			lucide.Ellipsis,
+			func() string { return locales.RoomMoreMenu(cx) },
+			a.adwContextMenuItemFunc(lucide.Copy, func() string { return locales.RoomCopyID(cx) }, func() {
+				if rid := item().ID; rid != "" {
+					cx.SetClipboard(string(rid))
+					a.showToast(locales.RoomCopiedID(cx))
+				}
+			}),
+			a.adwContextMenuItemFunc(lucide.Flag, func() string { return locales.ReportRoom(cx) }, func() {
+				a.openReportRoom(item().ID, false)
+			}),
+		),
 		a.adwContextMenuSeparator(),
 		a.adwContextMenuDestructiveItemFunc(lucide.LogOut, func() string { return locales.RoomLeave(cx) }, func() {
 			if rid := item().ID; rid != "" {
 				a.leaveRoomTarget.Set(rid)
 			}
 		}),
-		a.spaceChildMenuItems(func() id.RoomID { return item().ID }, func() string { return item().Name }),
 	)
 }
 
