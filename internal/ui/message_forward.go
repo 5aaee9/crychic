@@ -147,7 +147,7 @@ func (a *App) forwardAttribution(msgAt func() *state.Message) core.Node {
 						if m.ThreadRoot == "" && fw.RoomID == m.RoomID {
 							from = m.EventID
 						}
-						a.jumpToMessageFrom(fw.RoomID, fw.EventID, from)
+						a.jumpToForwardMessage(fw.RoomID, fw.RoomName, matrix.ForwardVia(&m), fw.EventID, from)
 					},
 					StyleFunc: func() core.Style {
 						p := a.roles()

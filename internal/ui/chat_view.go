@@ -3551,7 +3551,17 @@ func (a *App) jumpToMessage(roomID id.RoomID, eventID id.EventID) {
 // jumpToMessageFrom shows eventID and records fromEventID as the jump-back
 // origin when navigating within the main timeline.
 func (a *App) jumpToMessageFrom(roomID id.RoomID, eventID, fromEventID id.EventID) {
-	if a.matrix == nil || roomID == "" || eventID == "" || a.previewFor(roomID) != nil {
+	if roomID == "" || eventID == "" {
+		return
+	}
+	if !a.isKnownRoom(roomID) && a.previewFor(roomID) == nil {
+		a.scopeMu.RLock()
+		cx := a.rootCx
+		a.scopeMu.RUnlock()
+		a.showToast(locales.ChatOrigMsgCannotView(cx))
+		return
+	}
+	if a.matrix == nil || a.previewFor(roomID) != nil {
 		a.chatView.JumpToMessageFrom(roomID, eventID, fromEventID)
 		return
 	}

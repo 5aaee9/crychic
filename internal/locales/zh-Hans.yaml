@@ -1883,6 +1883,7 @@ chatSendTooltip: 发送消息（Ctrl+Enter 纯文本发送）
 chatSendTooltipShiftEnter: 发送消息（Shift+Enter 发送，Ctrl+Enter 纯文本发送）
 chatOrigMsgNotLoaded: 原始消息尚未加载
 chatOrigMsgNotFound: 在历史记录中未找到原始消息
+chatOrigMsgCannotView: 无法查看原始消息
 
 # Send later
 chatSendLater: 稍后发送…

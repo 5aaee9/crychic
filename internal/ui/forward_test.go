@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"context"
 	"reflect"
 	"testing"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/locales"
+	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
 
@@ -234,5 +236,73 @@ func TestEstimateChatRowHeightForward(t *testing.T) {
 	fw.Forward = &state.Forward{}
 	if got := estimateChatRowHeight(chatRow{Kind: chatRowMessage, Msg: &fw}, 600); got != plain+forwardRowHeight {
 		t.Fatalf("forward estimate = %v, want %v plus the attribution line", got, plain)
+	}
+}
+
+func TestForwardJumpUnjoinedPrivateStaysAndShowsToast(t *testing.T) {
+	t0 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	a, app := newUserPillTimelineApp(t)
+	curRoom := id.RoomID("!pills:example.org")
+	unjoined := id.RoomID("!private:example.org")
+	a.eventContextPreviewFn = func(context.Context, id.RoomID, id.EventID) (*matrix.HistoryPreview, error) {
+		return nil, matrix.ErrHistoryPreviewDenied
+	}
+	a.store.WithLock(func(s *state.Store) {
+		s.Timelines[curRoom] = []*state.Message{{
+			RoomID: curRoom, EventID: "$fw-priv", Sender: "@bob:example.org", SenderName: "Bob", Timestamp: t0,
+			MsgType: string(event.MsgText), Body: "Secret forward.",
+			Forward: &state.Forward{Sender: "@alice:example.org", SenderName: "Alice", RoomID: unjoined, RoomName: "Secret", EventID: "$orig"},
+		}}
+		s.TimelineRev[curRoom]++
+	})
+	a.rev.Update(func(n uint64) uint64 { return n + 1 })
+	app.Advance(0)
+
+	app.Press("id:forward-jump")
+	waitUntil(t, app, "cannot-view toast", func() bool {
+		return app.Exists("text:Original message cannot be viewed")
+	})
+	if got := a.selectedRoom.Get(); got != curRoom {
+		t.Fatalf("selectedRoom = %s, want %s (must not navigate to blank unjoined room)", got, curRoom)
+	}
+	if a.previewFor(unjoined) != nil {
+		t.Fatal("denied forward jump must not open a preview")
+	}
+}
+
+func TestForwardJumpUnjoinedWorldReadableOpensPreviewAtEvent(t *testing.T) {
+	t0 := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	a, app := newUserPillTimelineApp(t)
+	curRoom := id.RoomID("!pills:example.org")
+	pubRoom := id.RoomID("!public:example.org")
+	a.eventContextPreviewFn = func(_ context.Context, rid id.RoomID, eid id.EventID) (*matrix.HistoryPreview, error) {
+		if rid != pubRoom || eid != "$orig" {
+			t.Errorf("eventContextPreviewFn(%s, %s)", rid, eid)
+		}
+		return &matrix.HistoryPreview{
+			Messages: []*state.Message{
+				{RoomID: pubRoom, EventID: "$before", Sender: "@alice:example.org", SenderName: "Alice", Timestamp: t0, MsgType: string(event.MsgText), Body: "Earlier message"},
+				{RoomID: pubRoom, EventID: "$orig", Sender: "@alice:example.org", SenderName: "Alice", Timestamp: t0.Add(time.Minute), MsgType: string(event.MsgText), Body: "Original public message"},
+			},
+		}, nil
+	}
+	a.store.WithLock(func(s *state.Store) {
+		s.Timelines[curRoom] = []*state.Message{{
+			RoomID: curRoom, EventID: "$fw-pub", Sender: "@bob:example.org", SenderName: "Bob", Timestamp: t0,
+			MsgType: string(event.MsgText), Body: "Public forward.",
+			Forward: &state.Forward{Sender: "@alice:example.org", SenderName: "Alice", RoomID: pubRoom, RoomName: "Public Hall", EventID: "$orig"},
+		}}
+		s.TimelineRev[curRoom]++
+	})
+	a.rev.Update(func(n uint64) uint64 { return n + 1 })
+	app.Advance(0)
+
+	app.Press("id:forward-jump")
+	waitUntil(t, app, "preview opened at event", func() bool {
+		return a.selectedRoom.Get() == pubRoom && a.previewFor(pubRoom) != nil && app.Exists("text:Original public message")
+	})
+	app.Find("id:preview-room-banner")
+	if got := a.highlightedEvent.Get(); got != "$orig" {
+		t.Fatalf("highlightedEvent = %s, want $orig", got)
 	}
 }

@@ -2056,6 +2056,7 @@ chatSendTooltip: Send message (Ctrl+Enter without format)
 chatSendTooltipShiftEnter: Send message (Shift+Enter, Ctrl+Enter without format)
 chatOrigMsgNotLoaded: Original message not loaded
 chatOrigMsgNotFound: Original message not found in history
+chatOrigMsgCannotView: Original message cannot be viewed
 
 # Send later
 chatSendLater:

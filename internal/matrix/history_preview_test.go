@@ -225,3 +225,93 @@ func TestGetRoomSummaryKeepsWorldReadable(t *testing.T) {
 		}
 	}
 }
+
+func TestPreviewRoomEventContext(t *testing.T) {
+	t.Parallel()
+	const (
+		roomID  = id.RoomID("!public:example.org")
+		eventID = id.EventID("$target")
+	)
+	svc := newHistoryPreviewService(t, func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"start": "tok-older",
+			"end":   "tok-newer",
+			"events_before": []map[string]any{
+				{
+					"event_id":         "$before-2",
+					"type":             "m.room.message",
+					"sender":           "@alice:example.org",
+					"origin_server_ts": 2000,
+					"content":          map[string]any{"msgtype": "m.text", "body": "second"},
+				},
+				{
+					"event_id":         "$before-1",
+					"type":             "m.room.message",
+					"sender":           "@alice:example.org",
+					"origin_server_ts": 1000,
+					"content":          map[string]any{"msgtype": "m.text", "body": "first"},
+				},
+			},
+			"event": map[string]any{
+				"event_id":         string(eventID),
+				"type":             "m.room.message",
+				"sender":           "@bob:example.org",
+				"origin_server_ts": 3000,
+				"content":          map[string]any{"msgtype": "m.text", "body": "target body"},
+			},
+			"events_after": []map[string]any{
+				{
+					"event_id":         "$after-1",
+					"type":             "m.room.message",
+					"sender":           "@alice:example.org",
+					"origin_server_ts": 4000,
+					"content":          map[string]any{"msgtype": "m.text", "body": "fourth"},
+				},
+			},
+			"state": []map[string]any{
+				{
+					"event_id":         "$m1",
+					"type":             "m.room.member",
+					"state_key":        "@bob:example.org",
+					"sender":           "@bob:example.org",
+					"origin_server_ts": 500,
+					"content":          map[string]any{"membership": "join", "displayname": "Bob"},
+				},
+			},
+		})
+	})
+
+	got, err := svc.PreviewRoomEventContext(context.Background(), roomID, eventID)
+	if err != nil {
+		t.Fatalf("PreviewRoomEventContext: %v", err)
+	}
+	if got.Older != "tok-older" {
+		t.Fatalf("Older = %q, want tok-older", got.Older)
+	}
+	wantIDs := []id.EventID{"$before-1", "$before-2", eventID, "$after-1"}
+	if len(got.Messages) != len(wantIDs) {
+		t.Fatalf("len(Messages) = %d, want %d", len(got.Messages), len(wantIDs))
+	}
+	for i, want := range wantIDs {
+		if got.Messages[i].EventID != want {
+			t.Errorf("Messages[%d].EventID = %s, want %s", i, got.Messages[i].EventID, want)
+		}
+	}
+	if got.Messages[2].SenderName != "Bob" {
+		t.Errorf("target SenderName = %q, want Bob", got.Messages[2].SenderName)
+	}
+}
+
+func TestPreviewRoomEventContextDenied(t *testing.T) {
+	t.Parallel()
+	svc := newHistoryPreviewService(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"errcode": "M_FORBIDDEN",
+			"error":   "You are not in this room",
+		})
+	})
+	if _, err := svc.PreviewRoomEventContext(context.Background(), "!priv:example.org", "$e1"); !errors.Is(err, ErrHistoryPreviewDenied) {
+		t.Fatalf("err = %v, want ErrHistoryPreviewDenied", err)
+	}
+}

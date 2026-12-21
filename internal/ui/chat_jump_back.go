@@ -337,9 +337,18 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 
 		var needClearFocused, ignored bool
 		if preview != nil {
-			v.mu.Lock()
-			found = v.roomID == roomID && v.model != nil && v.model.IndexByEventID(target) >= 0
-			v.mu.Unlock()
+			h := preview.history.GetUntracked()
+			if idx := state.MessageIndexInSlice(h.messages, target); idx >= 0 {
+				ignored = h.messages[idx].IsIgnored
+				src = chatTimelineSource{
+					RoomID:       roomID,
+					Rev:          h.rev,
+					IgnoredMode:  v.host.chatIgnoredMessagesMode(),
+					Raw:          h.messages,
+					HasMoreOlder: h.older != "" && h.err == nil,
+				}
+				found = true
+			}
 		} else {
 			v.host.chatStore().WithRLock(func(st *state.Store) {
 				if ft := st.FocusedTimelines[roomID]; ft != nil {

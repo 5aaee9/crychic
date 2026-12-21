@@ -106,6 +106,17 @@ func (a *App) openUnjoinedRoom(cx *core.Scope, ch state.SpaceChildRoom) {
 	a.startRoomPreview(ch, false)
 }
 
+func (a *App) isKnownRoom(rid id.RoomID) bool {
+	if rid == "" || a.store == nil {
+		return false
+	}
+	var known bool
+	a.store.WithRLock(func(st *state.Store) {
+		known = st.TimelineRoomLocked(rid) != nil
+	})
+	return known
+}
+
 func (a *App) openKnownRoom(rid id.RoomID) bool {
 	if rid == "" {
 		return false
@@ -167,11 +178,16 @@ func (a *App) startRoomPreview(ch state.SpaceChildRoom, resolve bool) {
 func (a *App) resolvePreview(p *roomPreview, prev id.RoomID) {
 	get := a.roomSummaryFunc()
 	d := p.details.GetUntracked()
+	preloaded := len(p.history.GetUntracked().messages) > 0
 	if get == nil {
-		a.loadPreviewPage(p)
+		if !preloaded {
+			a.loadPreviewPage(p)
+		}
 		return
 	}
-	p.history.Set(&previewHistory{loading: true})
+	if !preloaded {
+		p.history.Set(&previewHistory{loading: true})
+	}
 	go func() {
 		ctx, cancel := context.WithTimeout(p.ctx, roomPreviewTimeout)
 		defer cancel()
@@ -180,14 +196,17 @@ func (a *App) resolvePreview(p *roomPreview, prev id.RoomID) {
 			if p.ctx.Err() != nil {
 				return
 			}
+			hasMessages := len(p.history.GetUntracked().messages) > 0
 			if p.details.GetUntracked() != d {
 				// A membership request finished before the summary.
-				p.history.Set(&previewHistory{})
-				a.loadPreviewPage(p)
+				if !hasMessages {
+					p.history.Set(&previewHistory{})
+					a.loadPreviewPage(p)
+				}
 				return
 			}
 			if err != nil || ch == nil || ch.ID == "" {
-				if d.ID == "" {
+				if d.ID == "" && !hasMessages {
 					if matrix.IsForbidden(err) {
 						err = matrix.ErrHistoryPreviewDenied
 					} else if err == nil {
@@ -203,7 +222,9 @@ func (a *App) resolvePreview(p *roomPreview, prev id.RoomID) {
 				canNavigate := a.selectedInvite.GetUntracked() == "" && a.pendingRoom.GetUntracked() == ""
 				if ch.IsSpace {
 					if !canNavigate {
-						p.history.Set(&previewHistory{err: matrix.ErrHistoryPreviewDenied})
+						if !hasMessages {
+							p.history.Set(&previewHistory{err: matrix.ErrHistoryPreviewDenied})
+						}
 						return
 					}
 					if prev != "" {
@@ -221,10 +242,109 @@ func (a *App) resolvePreview(p *roomPreview, prev id.RoomID) {
 				next.JoinTarget = d.JoinTarget
 				p.details.Set(next)
 			}
-			p.history.Set(&previewHistory{})
-			a.loadPreviewPage(p)
+			if !hasMessages {
+				p.history.Set(&previewHistory{})
+				a.loadPreviewPage(p)
+			}
 		})
 	}()
+}
+
+func (a *App) eventContextPreviewFunc() func(context.Context, id.RoomID, id.EventID) (*matrix.HistoryPreview, error) {
+	if a.eventContextPreviewFn != nil {
+		return a.eventContextPreviewFn
+	}
+	if a.matrix != nil {
+		return a.matrix.PreviewRoomEventContext
+	}
+	return nil
+}
+
+// jumpToForwardMessage navigates to a forward's original message. For rooms the
+// user is in (or already previewing), it jumps directly. For unjoined rooms, it
+// probes /context first: if the room is world-readable and the event is visible,
+// it opens a room preview located at that event (with Join at the bottom);
+// otherwise it stays in the current chat and notifies the user.
+func (a *App) jumpToForwardMessage(roomID id.RoomID, roomName string, via []string, eventID, fromEventID id.EventID) {
+	if roomID == "" || eventID == "" {
+		return
+	}
+	if a.isKnownRoom(roomID) || a.previewFor(roomID) != nil {
+		a.jumpToMessageFrom(roomID, eventID, fromEventID)
+		return
+	}
+	fetch := a.eventContextPreviewFunc()
+	if fetch == nil {
+		a.showToast(locales.ChatOrigMsgCannotView(a.chatRootScope()))
+		return
+	}
+	svc := a.matrix
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), roomPreviewTimeout)
+		defer cancel()
+		page, err := fetch(ctx, roomID, eventID)
+		a.postToRoot(func(cx *core.Scope) {
+			if a.matrix != svc {
+				return
+			}
+			if err != nil || page == nil || state.MessageIndexInSlice(page.Messages, eventID) < 0 {
+				a.showToast(locales.ChatOrigMsgCannotView(cx))
+				return
+			}
+			a.openRoomPreviewAtEvent(roomID, roomName, via, page, eventID)
+		})
+	}()
+}
+
+func (a *App) openRoomPreviewAtEvent(roomID id.RoomID, roomName string, via []string, page *matrix.HistoryPreview, eventID id.EventID) {
+	if a.openKnownRoom(roomID) {
+		a.jumpToMessage(roomID, eventID)
+		return
+	}
+	ch := state.SpaceChildRoom{
+		ID:                 roomID,
+		Name:               roomName,
+		Via:                via,
+		WorldReadable:      true,
+		WorldReadableKnown: true,
+	}
+	if existing, ok := a.store.FindSpaceChildRoom(string(roomID)); ok {
+		ch = existing
+		if len(ch.Via) == 0 {
+			ch.Via = via
+		}
+		if ch.Name == "" {
+			ch.Name = roomName
+		}
+		ch.WorldReadable = true
+		ch.WorldReadableKnown = true
+	}
+	d := roomDetailsFromSpaceChild(ch)
+	key := d.ID
+	if key == "" {
+		key = roomID
+	}
+	cx := a.chatRootScope()
+	ctx, cancel := context.WithCancel(context.Background())
+	p := &roomPreview{
+		key:     key,
+		ctx:     ctx,
+		cancel:  cancel,
+		details: core.NewSignal(cx, d),
+		history: core.NewSignal(cx, &previewHistory{
+			messages: page.Messages,
+			older:    page.Older,
+			rev:      1,
+		}),
+		join: newRoomJoin(cx),
+	}
+	prev := a.selectedRoom.GetUntracked()
+	if a.previewFor(prev) != nil {
+		prev = ""
+	}
+	a.showRoom(key, p)
+	a.chatView.JumpToMessage(key, eventID)
+	a.resolvePreview(p, prev)
 }
 
 // prependHistoryOldestFirst prepends page (oldest first) ahead of existing
@@ -267,12 +387,16 @@ func (a *App) loadPreviewPage(p *roomPreview) {
 	}
 	d := p.details.GetUntracked()
 	if !matrix.HistoryPreviewAllowed(d.WorldReadable, d.WorldReadableKnown) {
-		p.history.Set(&previewHistory{err: matrix.ErrHistoryPreviewDenied})
+		next := *h
+		next.err = matrix.ErrHistoryPreviewDenied
+		p.history.Set(&next)
 		return
 	}
 	fetch := a.historyPreviewFunc()
 	if fetch == nil || d.ID == "" {
-		p.history.Set(&previewHistory{err: matrix.ErrNotLoggedIn})
+		next := *h
+		next.err = matrix.ErrNotLoggedIn
+		p.history.Set(&next)
 		return
 	}
 	next := *h
