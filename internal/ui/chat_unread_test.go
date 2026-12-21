@@ -167,7 +167,7 @@ func newMarkerOutsideWindowApp(t *testing.T) (*App, *state.Store, id.RoomID, tim
 
 func waitRestored(t *testing.T, app *nsgotest.App, cv *chatView) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(uiWaitLimit)
 	for !cv.IsRestored() && time.Now().Before(deadline) {
 		app.Advance(10 * time.Millisecond)
 		time.Sleep(5 * time.Millisecond)

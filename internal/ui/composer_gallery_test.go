@@ -55,7 +55,7 @@ func (r *composerRecorder) next(t *testing.T) composerSendCall {
 	select {
 	case call := <-r.calls:
 		return call
-	case <-time.After(2 * time.Second):
+	case <-time.After(uiWaitLimit):
 		t.Fatal("no message sent")
 		return composerSendCall{}
 	}

@@ -17,7 +17,7 @@ import (
 
 func waitFontPicker(t *testing.T, app *nsgotest.App, desc string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(uiWaitLimit)
 	for time.Now().Before(deadline) {
 		app.Settle()
 		if cond() {

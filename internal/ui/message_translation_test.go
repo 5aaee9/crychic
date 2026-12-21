@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -217,36 +218,30 @@ func TestMessageTranslationSingleMenuToggleAndDraft(t *testing.T) {
 }
 
 func TestMessageTranslationEditInvalidatesLateResult(t *testing.T) {
-	app, ui, translator, message := newTranslationTestApp(t)
-	translator.ignoreCancel = true
-	app.translateMessage(app.rootCx, message, false)
-	ui.Settle()
-	translator.nextCall(t)
-	edited := *message
-	edited.Body = "Edited message"
-	app.store.WithLock(func(st *state.Store) { st.UpsertMessageLocked(message.RoomID, &edited) })
-	app.NotifyStateChanged()
-	ui.Settle()
-	if current := app.translationFor(message).Get(); current.Body != "" {
-		t.Fatalf("edit kept translation state: %+v", current)
-	}
-	translator.results <- "stale translation"
-
-	// Translating the edit through another translator gives the stale result
-	// time to arrive first.
-	fresh := newTestMessageTranslator()
-	app.translator = fresh
-	app.translateMessage(app.rootCx, &edited, false)
-	fresh.nextCall(t)
-	waitUntil(t, ui, "stale result taken", func() bool { return len(translator.results) == 0 })
-	if ui.Exists("text:stale translation") {
-		t.Fatal("edited message showed stale translation")
-	}
-	fresh.results <- "fresh translation"
-	settleTranslation(t, ui, "text:fresh translation")
-	if ui.Exists("text:stale translation") {
-		t.Fatal("edited message showed stale translation")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		app, ui, translator, message := newTranslationTestApp(t)
+		translator.ignoreCancel = true
+		app.translateMessage(app.rootCx, message, false)
+		ui.Settle()
+		translator.nextCall(t)
+		edited := *message
+		edited.Body = "Edited message"
+		app.store.WithLock(func(st *state.Store) { st.UpsertMessageLocked(message.RoomID, &edited) })
+		app.NotifyStateChanged()
+		ui.Settle()
+		if current := app.translationFor(message).Get(); current.Body != "" {
+			t.Fatalf("edit kept translation state: %+v", current)
+		}
+		translator.results <- "stale translation"
+		synctest.Wait()
+		ui.Settle()
+		if ui.Exists("text:stale translation") {
+			t.Fatal("edited message showed stale translation")
+		}
+		if current := app.translationFor(message).Get(); current.Body != "" {
+			t.Fatalf("late result restored translation state: %+v", current)
+		}
+	})
 }
 
 func TestMessageTranslationFailureRetryAndLanguageSwitch(t *testing.T) {

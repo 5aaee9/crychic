@@ -94,15 +94,10 @@ func TestUndecryptableMessageRerequestKeyUIAndMenu(t *testing.T) {
 		if got.room != rid || got.session != sessID || got.sender != "@bob:example.org" {
 			t.Fatalf("rerequestSession args = %+v, want room=%s session=%s sender=@bob:example.org", got, rid, sessID)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(uiWaitLimit):
 		t.Fatal("timed out waiting for rerequestSession")
 	}
-	for range 10 {
-		app.Advance(10 * time.Millisecond)
-		if a.toastText.Get() == "Key requested" {
-			break
-		}
-	}
+	waitUntil(t, app, "key requested", func() bool { return a.toastText.Get() == "Key requested" })
 	if got := a.toastText.Get(); got != "Key requested" {
 		t.Fatalf("success toast = %q, want %q", got, "Key requested")
 	}
@@ -111,15 +106,10 @@ func TestUndecryptableMessageRerequestKeyUIAndMenu(t *testing.T) {
 	app.Press("id:message-rerequest-key")
 	select {
 	case <-calls:
-	case <-time.After(2 * time.Second):
+	case <-time.After(uiWaitLimit):
 		t.Fatal("timed out waiting for error rerequestSession")
 	}
-	for range 10 {
-		app.Advance(10 * time.Millisecond)
-		if strings.Contains(a.toastText.Get(), "db locked") {
-			break
-		}
-	}
+	waitUntil(t, app, "request error", func() bool { return strings.Contains(a.toastText.Get(), "db locked") })
 	if got := a.toastText.Get(); !strings.Contains(got, "Failed to request key: db locked") {
 		t.Fatalf("error toast = %q, want failure message", got)
 	}

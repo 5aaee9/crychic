@@ -106,16 +106,11 @@ func TestUserDetailsDialogTimeZoneDisplay(t *testing.T) {
 	app.Advance(0)
 	select {
 	case <-ready:
-	case <-time.After(2 * time.Second):
+	case <-time.After(uiWaitLimit):
 		t.Fatal("timed out waiting for async GetUserTimeZone")
 	}
 	// Drain posted UI update.
-	for range 10 {
-		app.Advance(10 * time.Millisecond)
-		if len(app.Query("id:user-details-local-time")) > 0 {
-			break
-		}
-	}
+	waitUntil(t, app, "local time shown", func() bool { return app.Exists("id:user-details-local-time") })
 	app.Find("text:Asia/Tokyo (UTC+9)")
 	app.Find("id:user-details-local-time")
 
@@ -234,15 +229,10 @@ func TestAccountSettingsTimeZoneCapabilitiesAndEditFlow(t *testing.T) {
 			if got != "Europe/Berlin" {
 				t.Fatalf("system timezone save = %q, want Europe/Berlin", got)
 			}
-		case <-time.After(2 * time.Second):
+		case <-time.After(uiWaitLimit):
 			t.Fatal("timed out waiting for system timezone save")
 		}
-		for range 10 {
-			app.Advance(10 * time.Millisecond)
-			if len(app.Query("id:settings-timezone-preview")) > 0 {
-				break
-			}
-		}
+		waitUntil(t, app, "time zone saved", func() bool { return a.toastText.Get() == locales.In("en").SettingsTimeZoneUpdated() })
 		assertTimeZoneStatusInline(t, app, "id:settings-timezone-preview")
 		if got := app.Find("id:settings-timezone-preview").Text; !strings.Contains(got, " · UTC+") {
 			t.Fatalf("preview = %q, want time and UTC offset", got)
@@ -255,12 +245,10 @@ func TestAccountSettingsTimeZoneCapabilitiesAndEditFlow(t *testing.T) {
 			if got != "" {
 				t.Fatalf("clear timezone = %q, want empty", got)
 			}
-		case <-time.After(2 * time.Second):
+		case <-time.After(uiWaitLimit):
 			t.Fatal("timed out waiting for clear timezone")
 		}
-		for range 10 {
-			app.Advance(10 * time.Millisecond)
-		}
+		waitUntil(t, app, "time zone cleared", func() bool { return a.toastText.Get() == locales.In("en").SettingsTimeZoneCleared() })
 
 		// Unsupported homeserver error surfaces gracefully inline.
 		mu.Lock()
@@ -269,15 +257,10 @@ func TestAccountSettingsTimeZoneCapabilitiesAndEditFlow(t *testing.T) {
 		app.Press("label:Use system time zone (Europe/Berlin)")
 		select {
 		case <-doneCh:
-		case <-time.After(2 * time.Second):
+		case <-time.After(uiWaitLimit):
 			t.Fatal("timed out waiting for unsupported error")
 		}
-		for range 10 {
-			app.Advance(10 * time.Millisecond)
-			if len(app.Query("id:settings-timezone-error")) > 0 {
-				break
-			}
-		}
+		waitUntil(t, app, "time zone error", func() bool { return app.Exists("id:settings-timezone-error") })
 		app.Find("text:Your homeserver does not support profile time zones")
 		assertTimeZoneStatusInline(t, app, "id:settings-timezone-error")
 	})

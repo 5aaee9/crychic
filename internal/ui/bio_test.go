@@ -60,15 +60,10 @@ func TestUserDetailsDialogBioDisplay(t *testing.T) {
 	app.Advance(0)
 	select {
 	case <-ready:
-	case <-time.After(2 * time.Second):
+	case <-time.After(uiWaitLimit):
 		t.Fatal("timed out waiting for async GetUserBio")
 	}
-	for range 10 {
-		app.Advance(10 * time.Millisecond)
-		if len(app.Query("id:user-details-bio")) > 0 {
-			break
-		}
-	}
+	waitUntil(t, app, "bio shown", func() bool { return app.Exists("id:user-details-bio") })
 	app.Find("id:user-details-bio")
 	requireTexts(t, app, "Hello Matrix")
 
@@ -79,12 +74,7 @@ func TestUserDetailsDialogBioDisplay(t *testing.T) {
 		Abbr:        "E",
 	})
 	a.userDetailsID.Set("@empty:example.org")
-	for range 5 {
-		app.Advance(10 * time.Millisecond)
-	}
-	if len(app.Query("id:user-details-bio")) != 0 {
-		t.Fatal("expected bio row hidden for empty bio")
-	}
+	waitUntil(t, app, "bio row hidden for empty bio", func() bool { return !app.Exists("id:user-details-bio") })
 }
 
 func TestUserDetailsProfileUnavailableNotice(t *testing.T) {
@@ -189,15 +179,10 @@ func TestAccountSettingsBioCapabilitiesAndEditFlow(t *testing.T) {
 			if got != "Building Crychic" {
 				t.Fatalf("saved bio = %q, want %q", got, "Building Crychic")
 			}
-		case <-time.After(2 * time.Second):
+		case <-time.After(uiWaitLimit):
 			t.Fatal("timed out waiting for save bio")
 		}
-		for range 10 {
-			app.Advance(10 * time.Millisecond)
-			if a.toastText.Get() == "Bio updated" {
-				break
-			}
-		}
+		waitUntil(t, app, "bio saved", func() bool { return a.toastText.Get() == "Bio updated" })
 		if got := a.toastText.Get(); got != "Bio updated" {
 			t.Fatalf("save toast = %q, want Bio updated", got)
 		}
@@ -209,15 +194,10 @@ func TestAccountSettingsBioCapabilitiesAndEditFlow(t *testing.T) {
 			if got != "" {
 				t.Fatalf("clear bio = %q, want empty", got)
 			}
-		case <-time.After(2 * time.Second):
+		case <-time.After(uiWaitLimit):
 			t.Fatal("timed out waiting for clear bio")
 		}
-		for range 10 {
-			app.Advance(10 * time.Millisecond)
-			if a.toastText.Get() == "Bio cleared" {
-				break
-			}
-		}
+		waitUntil(t, app, "bio cleared", func() bool { return a.toastText.Get() == "Bio cleared" })
 
 		// Unsupported homeserver error displays inline without shifting layout.
 		mu.Lock()
@@ -229,15 +209,10 @@ func TestAccountSettingsBioCapabilitiesAndEditFlow(t *testing.T) {
 		app.Press("label:Save bio")
 		select {
 		case <-doneCh:
-		case <-time.After(2 * time.Second):
+		case <-time.After(uiWaitLimit):
 			t.Fatal("timed out waiting for unsupported bio error")
 		}
-		for range 10 {
-			app.Advance(10 * time.Millisecond)
-			if len(app.Query("id:settings-bio-error")) > 0 {
-				break
-			}
-		}
+		waitUntil(t, app, "bio error", func() bool { return app.Exists("id:settings-bio-error") })
 		if got := app.Find("id:settings-bio-error").Text; !strings.Contains(got, "does not support profile bios") {
 			t.Fatalf("bio error text = %q", got)
 		}

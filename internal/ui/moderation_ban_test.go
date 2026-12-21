@@ -53,15 +53,10 @@ func TestBanDialogHideMessagesToggle(t *testing.T) {
 		if got.roomID != "!room:example.org" || got.userID != "@bob:example.org" || !got.redactEvents {
 			t.Fatalf("first ban call = %+v, want redactEvents=true", got)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(uiWaitLimit):
 		t.Fatal("timed out waiting for ban call")
 	}
-	for range 10 {
-		app.Advance(10 * time.Millisecond)
-		if a.modActionTarget.Get() == nil {
-			break
-		}
-	}
+	waitUntil(t, app, "ban dialog closed", func() bool { return a.modActionTarget.Get() == nil })
 
 	// Reopening ban resets the toggle back to off.
 	a.openModerationConfirm("!room:example.org", "@carol:example.org", "Carol", "ban")
@@ -72,7 +67,7 @@ func TestBanDialogHideMessagesToggle(t *testing.T) {
 		if got.userID != "@carol:example.org" || got.redactEvents {
 			t.Fatalf("second ban call = %+v, want redactEvents=false after reopen", got)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(uiWaitLimit):
 		t.Fatal("timed out waiting for second ban call")
 	}
 }

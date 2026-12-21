@@ -93,7 +93,7 @@ func TestChatViewAsyncAnchorRestoreWithCollapsedStatusGroupStaysAligned(t *testi
 	}, nsgotest.Size(800, 600))
 
 	// Advance until async loader finishes and posts back to UI thread.
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(uiWaitLimit)
 	for !cv.IsRestored() && time.Now().Before(deadline) {
 		app.Advance(10 * time.Millisecond)
 		time.Sleep(5 * time.Millisecond)
@@ -469,7 +469,7 @@ func TestChatViewLegacySyntheticAnchorNormalizesAndReadWatermarkUsesRealEventID(
 		return core.View{}
 	}, nsgotest.Size(800, 600))
 
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(uiWaitLimit)
 	for !cv.IsRestored() && time.Now().Before(deadline) {
 		app.Advance(10 * time.Millisecond)
 		time.Sleep(5 * time.Millisecond)
@@ -567,7 +567,7 @@ func TestChatViewEndToEndAsyncAnchorWithCollapsedStatusGroupAvatarAlignment(t *t
 	}
 
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 700))
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(uiWaitLimit)
 	for !a.chatView.IsRestored() && time.Now().Before(deadline) {
 		app.Advance(10 * time.Millisecond)
 		time.Sleep(5 * time.Millisecond)

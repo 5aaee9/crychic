@@ -270,7 +270,7 @@ func TestPinFromContextMenuClearsUpdatingOpAfterMenuCloses(t *testing.T) {
 		if !pin {
 			t.Fatal("expected pin=true")
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(uiWaitLimit):
 		t.Fatal("timed out waiting for pinMessageFn")
 	}
 
@@ -279,12 +279,7 @@ func TestPinFromContextMenuClearsUpdatingOpAfterMenuCloses(t *testing.T) {
 	}
 
 	close(release)
-	for range 20 {
-		app.Advance(10 * time.Millisecond)
-		if !a.messageOpRunning(pinOp(evtID)) {
-			break
-		}
-	}
+	waitUntil(t, app, "pin finished", func() bool { return !a.messageOpRunning(pinOp(evtID)) })
 	if a.messageOpRunning(pinOp(evtID)) {
 		t.Fatal("pin op stayed running after request completed and context menu closed")
 	}
@@ -1758,7 +1753,7 @@ func (s *sendKeySpy) next(t *testing.T) sendKeyCall {
 	select {
 	case c := <-s.calls:
 		return c
-	case <-time.After(2 * time.Second):
+	case <-time.After(uiWaitLimit):
 		t.Fatal("expected message send")
 		return sendKeyCall{}
 	}

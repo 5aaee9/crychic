@@ -201,7 +201,7 @@ func TestInviteSummaryAndDialog(t *testing.T) {
 		if rid != ids[4] {
 			t.Fatalf("accepted %q, want newest invite %q", rid, ids[4])
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(uiWaitLimit):
 		t.Fatal("dialog Accept did not call the accept hook")
 	}
 	waitUntil(t, app, "accept action done", func() bool { return !app.Exists("state:busy") })
@@ -212,7 +212,7 @@ func TestInviteSummaryAndDialog(t *testing.T) {
 		if rid != ids[4] {
 			t.Fatalf("declined %q, want newest invite %q", rid, ids[4])
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(uiWaitLimit):
 		t.Fatal("dialog Decline did not call the reject hook")
 	}
 	waitUntil(t, app, "decline action done", func() bool { return !app.Exists("state:busy") })
@@ -386,7 +386,7 @@ func TestInviteContextMenuActions(t *testing.T) {
 		if rid != invID {
 			t.Fatalf("accepted %q, want %q", rid, invID)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(uiWaitLimit):
 		t.Fatal("Accept did not call the accept hook")
 	}
 
@@ -398,7 +398,7 @@ func TestInviteContextMenuActions(t *testing.T) {
 		if rid != invID {
 			t.Fatalf("declined %q, want %q", rid, invID)
 		}
-	case <-time.After(2 * time.Second):
+	case <-time.After(uiWaitLimit):
 		t.Fatal("Decline did not call the reject hook")
 	}
 
