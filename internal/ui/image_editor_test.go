@@ -4,8 +4,10 @@
 package ui
 
 import (
+	"bytes"
 	"image"
 	"image/color"
+	"image/png"
 	"os"
 	"path/filepath"
 	"testing"
@@ -16,7 +18,6 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/matrix"
-	"crychic/internal/mediacodec"
 	"crychic/internal/state"
 )
 
@@ -85,7 +86,7 @@ func TestLocalUploadPreviewAndEditor(t *testing.T) {
 
 	// Create a real 40x20 PNG on disk.
 	img := image.NewRGBA(image.Rect(0, 0, 40, 20))
-	pngBytes, err := mediacodec.EncodePNG(img)
+	pngBytes, err := encodeTestPNG(t, img)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +154,7 @@ func TestLightboxEditDoneRefreshesAndSendStagesToComposer(t *testing.T) {
 	})
 
 	img := image.NewRGBA(image.Rect(0, 0, 40, 20))
-	pngBytes, err := mediacodec.EncodePNG(img)
+	pngBytes, err := encodeTestPNG(t, img)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,7 +302,7 @@ func TestImageEditorBlurAndMosaic(t *testing.T) {
 		s.Account.UserID = "@me:example.org"
 		s.Rooms[rid] = &state.Room{ID: rid, Name: "PhotoRoom"}
 	})
-	pngBytes, err := mediacodec.EncodePNG(makeSplit())
+	pngBytes, err := encodeTestPNG(t, makeSplit())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -358,4 +359,11 @@ func TestImageEditorBlurAndMosaic(t *testing.T) {
 	if largeBrush.Origin.X+largeBrush.Size.Width > tb.Origin.X+tb.Size.Width+0.5 {
 		t.Fatalf("wrapped brush button clipped outside toolbar: brush=%+v toolbar=%+v", largeBrush, tb)
 	}
+}
+
+func encodeTestPNG(t *testing.T, img *image.RGBA) ([]byte, error) {
+	t.Helper()
+	var buf bytes.Buffer
+	err := png.Encode(&buf, img)
+	return buf.Bytes(), err
 }

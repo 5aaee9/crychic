@@ -4,12 +4,12 @@
 package matrix
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"io"
 	"os"
 
+	"crychic/internal/mediacodec"
 	"crychic/internal/voicemsg"
 )
 
@@ -27,7 +27,8 @@ type PlayableAudio struct {
 // PlayableAudioFile returns a copy of the audio upload ref names that every
 // platform's player reads. Ogg Opus, which voice messages use and few
 // platform decoders read, is decoded once into a WAV file kept in the media
-// cache; other audio is the upload's own copy.
+// cache; other audio is the upload's own copy. mediacodec.Formats says
+// which audio needs decoding.
 func (m *MediaManager) PlayableAudioFile(ctx context.Context, ref FileRef, onProgress func(downloaded, total int64)) (PlayableAudio, error) {
 	if m == nil || ref.MXC == "" {
 		return PlayableAudio{}, errNoMedia
@@ -48,8 +49,9 @@ func (m *MediaManager) PlayableAudioFile(ctx context.Context, ref FileRef, onPro
 		return PlayableAudio{}, err
 	}
 	defer in.Close()
-	var magic [4]byte
-	if _, err := io.ReadFull(in, magic[:]); err != nil || !bytes.Equal(magic[:], []byte("OggS")) {
+	var header [64]byte
+	n, _ := io.ReadFull(in, header[:])
+	if !mediacodec.NeedsPlaybackDecode(header[:n]) {
 		return PlayableAudio{Path: src}, nil
 	}
 	if _, err := in.Seek(0, io.SeekStart); err != nil {

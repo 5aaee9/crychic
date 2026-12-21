@@ -255,13 +255,8 @@ func scalePicture(ctx context.Context, raw []byte, edge int, crop bool) *picture
 		rgba = image.NewRGBA(image.Rect(0, 0, side, side))
 		draw.Draw(rgba, rgba.Bounds(), decoded, image.Pt(x, y), draw.Src)
 	}
-	t := &pictureThumbnail{mime: "image/jpeg", width: rgba.Bounds().Dx(), height: rgba.Bounds().Dy()}
-	if rgba.Opaque() {
-		t.data, err = mediacodec.EncodeJPEG(rgba, 85)
-	} else {
-		t.mime = "image/png"
-		t.data, err = mediacodec.EncodePNG(rgba)
-	}
+	t := &pictureThumbnail{width: rgba.Bounds().Dx(), height: rgba.Bounds().Dy()}
+	t.data, t.mime, err = mediacodec.Encode(rgba, mediacodec.PurposeThumbnail)
 	if err != nil || (!crop && len(t.data) >= len(raw)) {
 		return nil
 	}
@@ -280,12 +275,12 @@ func videoThumbnail(ctx context.Context, path string, info *event.FileInfo) *pic
 	}
 	info.Width, info.Height = frame.Width, frame.Height
 	info.Duration = int(frame.Duration.Milliseconds())
-	data, err := mediacodec.EncodeJPEG(frame.Image, 85)
+	data, mimeType, err := mediacodec.Encode(frame.Image, mediacodec.PurposeVideoThumbnail)
 	if err != nil {
 		return nil
 	}
 	b := frame.Image.Bounds()
-	return &pictureThumbnail{data: data, mime: "image/jpeg", width: b.Dx(), height: b.Dy()}
+	return &pictureThumbnail{data: data, mime: mimeType, width: b.Dx(), height: b.Dy()}
 }
 
 // uploadThumbnail uploads t, encrypted when encrypt is true, and records it

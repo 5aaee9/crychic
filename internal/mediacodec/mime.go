@@ -72,3 +72,15 @@ func bareMIME(t string) string {
 	t, _, _ = strings.Cut(t, ";")
 	return strings.TrimSpace(t)
 }
+
+// ExtFor returns the file extension, with its dot, for a MIME type Encode
+// produces, or "" for another type.
+func ExtFor(mimeType string) string {
+	switch bareMIME(mimeType) {
+	case "image/png":
+		return ".png"
+	case "image/jpeg":
+		return ".jpg"
+	}
+	return ""
+}

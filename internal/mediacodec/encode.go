@@ -10,8 +10,8 @@ import (
 	"image/png"
 )
 
-// EncodePNG encodes img as PNG.
-func EncodePNG(img image.Image) ([]byte, error) {
+// encodePNG encodes img as PNG.
+func encodePNG(img image.Image) ([]byte, error) {
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {
 		return nil, err
@@ -19,8 +19,8 @@ func EncodePNG(img image.Image) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// EncodeJPEG encodes img as JPEG at quality (1 to 100).
-func EncodeJPEG(img image.Image, quality int) ([]byte, error) {
+// encodeJPEG encodes img as JPEG at quality (1 to 100).
+func encodeJPEG(img image.Image, quality int) ([]byte, error) {
 	var buf bytes.Buffer
 	if err := jpeg.Encode(&buf, img, &jpeg.Options{Quality: quality}); err != nil {
 		return nil, err

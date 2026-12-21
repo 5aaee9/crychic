@@ -309,7 +309,7 @@ func stitchExportPNGSlices(slices [][]byte) ([]byte, int, int, error) {
 		y += b.Dy()
 	}
 
-	data, err := mediacodec.EncodePNG(out)
+	data, _, err := mediacodec.Encode(out, mediacodec.PurposeExport)
 	if err != nil {
 		return nil, 0, 0, err
 	}

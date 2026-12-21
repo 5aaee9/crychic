@@ -206,8 +206,3 @@ func svgViewBoxSize(s string) (float64, float64) {
 	}
 	return w, h
 }
-
-// IsVectorMIME reports whether mimeType names an SVG document.
-func IsVectorMIME(mimeType string) bool {
-	return strings.EqualFold(strings.TrimSpace(mimeType), SVGMIME)
-}

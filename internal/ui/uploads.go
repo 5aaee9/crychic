@@ -553,16 +553,16 @@ func (a *App) replaceUploadWithEditedImage(cx *core.Scope, uploadID int, edited 
 	if uploadID <= 0 || edited == nil {
 		return "", fmt.Errorf("invalid image")
 	}
-	pngBytes, err := mediacodec.EncodePNG(edited)
+	editedBytes, editedMIME, err := mediacodec.Encode(edited, mediacodec.PurposeEdited)
 	if err != nil {
 		return "", err
 	}
-	tmp, err := os.CreateTemp("", "crychic-edited-*.png")
+	tmp, err := os.CreateTemp("", "crychic-edited-*"+mediacodec.ExtFor(editedMIME))
 	if err != nil {
 		return "", err
 	}
 	tmpPath := tmp.Name()
-	if _, err := tmp.Write(pngBytes); err != nil {
+	if _, err := tmp.Write(editedBytes); err != nil {
 		_ = tmp.Close()
 		_ = os.Remove(tmpPath)
 		return "", err
@@ -588,9 +588,9 @@ func (a *App) replaceUploadWithEditedImage(cx *core.Scope, uploadID int, edited 
 			}
 			u.Path = tmpPath
 			u.Temporary = true
-			u.MIME = "image/png"
+			u.MIME = editedMIME
 			u.IsImage = true
-			u.Size = int64(len(pngBytes))
+			u.Size = int64(len(editedBytes))
 			u.Total = u.Size
 			u.Sent = 0
 			u.Uploaded = nil

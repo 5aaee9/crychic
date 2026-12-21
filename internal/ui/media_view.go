@@ -540,7 +540,7 @@ func normalizeClipboardImageBytes(raw []byte, mime string) (data []byte, isSVG b
 	if decErr != nil {
 		return nil, false, decErr
 	}
-	data, encErr := mediacodec.EncodePNG(rgba)
+	data, _, encErr := mediacodec.Encode(rgba, mediacodec.PurposeClipboard)
 	if encErr != nil {
 		return nil, false, encErr
 	}

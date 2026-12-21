@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"encoding/binary"
 	"image/gif"
-	"strings"
 )
 
 // IsAnimated reports whether data is a multi-frame GIF, animated WebP, or APNG.
@@ -41,16 +40,6 @@ func IsAnimated(data []byte) bool {
 			}
 			b = b[12+n:]
 		}
-	}
-	return false
-}
-
-// IsAnimatableMIME reports whether mimeType names a format that may hold
-// an animation: GIF, WebP or APNG.
-func IsAnimatableMIME(mimeType string) bool {
-	switch strings.ToLower(strings.TrimSpace(mimeType)) {
-	case "image/gif", "image/webp", "image/apng":
-		return true
 	}
 	return false
 }

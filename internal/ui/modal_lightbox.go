@@ -478,16 +478,17 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			a.showToast(locales.ModalUpdatedImage(cx))
 			return
 		}
-		pngBytes, err := mediacodec.EncodePNG(editImg)
+		editedBytes, editedMIME, err := mediacodec.Encode(editImg, mediacodec.PurposeEdited)
 		if err != nil {
 			a.showToast(locales.ModalEncodeImageFailed(cx))
 			return
 		}
+		editedExt := mediacodec.ExtFor(editedMIME)
 		name := t.Filename
 		if name == "" {
-			name = "edited-image.png"
-		} else if ext := filepath.Ext(name); strings.ToLower(ext) != ".png" {
-			name = strings.TrimSuffix(name, ext) + ".png"
+			name = "edited-image" + editedExt
+		} else if ext := filepath.Ext(name); strings.ToLower(ext) != editedExt {
+			name = strings.TrimSuffix(name, ext) + editedExt
 		}
 		editedRGBA := cloneRGBA(editImg)
 		editVer.Update(func(v uint64) uint64 { return v + 1 })
@@ -497,9 +498,9 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 		next.Thumb = matrix.MediaRef{}
 		next.EncFile = nil
 		next.LocalPath = ""
-		next.Data = pngBytes
+		next.Data = editedBytes
 		next.DataKey = dataKey
-		next.MIME = "image/png"
+		next.MIME = editedMIME
 		next.Filename = name
 		next.EventID = ""
 		next.SenderName = ""
@@ -645,12 +646,12 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			return
 		}
 		if px, _ := basePixels(); px != nil {
-			pngBytes, err := mediacodec.EncodePNG(px)
+			data, mimeType, err := mediacodec.Encode(px, mediacodec.PurposeClipboard)
 			if err != nil {
 				a.showToast(locales.ModalEncodeImageFailed(cx))
 				return
 			}
-			stageBytes(pngBytes, name, "image/png")
+			stageBytes(data, name, mimeType)
 		}
 	}
 
