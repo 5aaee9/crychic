@@ -34,6 +34,9 @@ func TestRedactorText(t *testing.T) {
 			nil, []string{"panic: index out of range [3] with length 2\ngoroutine 1 [running]:"}},
 	}
 	r := newRedactor("")
+	// Aliases are hex, so under a random key one may spell a removed name such
+	// as abc.
+	r.key = []byte("test")
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got := r.text(tt.in)
