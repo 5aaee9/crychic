@@ -38,6 +38,7 @@ let
     LD_LIBRARY_PATH = lib.makeLibraryPath crychic.runtimeLibs;
     GST_PLUGIN_SYSTEM_PATH_1_0 = lib.makeSearchPathOutput "lib" "lib/gstreamer-1.0" crychic.gstPlugins;
     XDG_DATA_DIRS = "${crychic.glycinDataPath}:${crychic.gsettingsPath}";
+    GIO_EXTRA_MODULES = crychic.gioModulesPath;
     XDG_DATA_HOME = "${dataDir}/data";
     XDG_CONFIG_HOME = "${dataDir}/config";
     XDG_CACHE_HOME = "${dataDir}/cache";
