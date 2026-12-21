@@ -39,6 +39,7 @@ type chatHost interface {
 	showToast(msg string)
 	navigateRoom(roomID id.RoomID)
 	highlightMessage(eventID id.EventID)
+	clearMessageSelectionPress()
 	noteInput()
 }
 

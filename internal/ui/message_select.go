@@ -127,11 +127,15 @@ func (a *App) startMessageSelection(cx *core.Scope, evID id.EventID) {
 	a.setSelectedMessages(map[id.EventID]bool{evID: true})
 }
 
+func (a *App) isProgrammaticTimelineScroll() bool {
+	return a.chatView != nil && a.chatView.IsProgrammaticScrolling()
+}
+
 // beginSelectionDrag starts a press-and-drag selection gesture in selection
 // mode. Toggling an unselected message paints selection ON across dragged rows;
 // toggling an already-selected message paints selection OFF.
 func (a *App) beginSelectionDrag(roomID id.RoomID, evID id.EventID) {
-	if evID == "" || a.selectedMsgs == nil {
+	if evID == "" || a.selectedMsgs == nil || a.isProgrammaticTimelineScroll() {
 		return
 	}
 	cur := a.selectedMsgs.GetUntracked()
@@ -230,6 +234,10 @@ func (a *App) handleMessageRowMouseDown(roomID id.RoomID, evID id.EventID, e cor
 	if e.Button != core.MouseButtonLeft || evID == "" || a.selectedMsgs == nil {
 		return
 	}
+	if a.isProgrammaticTimelineScroll() {
+		a.clearMessageSelectionPress()
+		return
+	}
 	if a.selectionActive != nil && a.selectionActive.GetUntracked() {
 		return
 	}
@@ -256,6 +264,10 @@ func (a *App) handleMessageRowMouseLeave(roomID id.RoomID, evID id.EventID, e co
 		a.clearMessageSelectionPress()
 		return
 	}
+	if a.isProgrammaticTimelineScroll() {
+		a.clearMessageSelectionPress()
+		return
+	}
 	if evID == "" || a.selectedMsgs == nil || a.selectDragActive {
 		return
 	}
@@ -274,6 +286,10 @@ func (a *App) handleMessageRowMouseEnter(cx *core.Scope, roomID id.RoomID, evID 
 		if a.selectDragActive {
 			a.endSelectionDrag()
 		}
+		return
+	}
+	if a.isProgrammaticTimelineScroll() {
+		a.clearMessageSelectionPress()
 		return
 	}
 	if evID == "" {

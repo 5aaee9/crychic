@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -246,5 +247,82 @@ func TestBuildExportMessageGroups(t *testing.T) {
 	groups = buildExportMessageGroups(tlReply, map[id.EventID]bool{"$r1": true, "$r2": true})
 	if len(groups) != 2 || !groups[1].HasAvatar || groups[1].Rows[0].Compact {
 		t.Fatalf("expected reply message to start a new group with avatar, got %+v", groups)
+	}
+}
+
+func TestProgrammaticScrollSuppressesLongClickSelection(t *testing.T) {
+	t0 := time.Date(2026, 12, 9, 14, 30, 0, 0, time.UTC)
+	rid := id.RoomID("!progscrollsel:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "ProgScrollSelect"}
+		for i := 0; i < 40; i++ {
+			s.UpsertMessageLocked(rid, &state.Message{
+				EventID:    id.EventID(fmt.Sprintf("$m%d", i)),
+				RoomID:     rid,
+				Sender:     "@alice:example.org",
+				SenderName: "Alice",
+				MsgType:    "m.text",
+				Body:       fmt.Sprintf("Message %d", i),
+				Timestamp:  t0.Add(time.Duration(i) * time.Minute),
+			})
+		}
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 640))
+	app.Settle()
+
+	// 1. Long-clicking during an animated programmatic jump (e.g. reply jump)
+	// must not select any messages.
+	a.chatView.ScrollToIndexAt(20, 0.4, 0, true, false)
+	if !a.chatView.IsProgrammaticScrolling() {
+		t.Fatal("expected IsProgrammaticScrolling() true during animated jump")
+	}
+	a.handleMessageRowMouseDown(rid, "$m39", core.MouseButtonEvent{Button: core.MouseButtonLeft})
+	a.handleMessageRowMouseLeave(rid, "$m39", core.MouseEvent{PressedButton: core.MouseButtonLeft})
+	a.handleMessageRowMouseEnter(nil, rid, "$m30", core.MouseEvent{PressedButton: core.MouseButtonLeft})
+	if a.hasSelectedMessages() {
+		t.Fatalf("expected no messages selected during animated jump, got %d", a.selectedMessageCount())
+	}
+	app.Settle()
+
+	// 2. Holding left-click on a message when an instant programmatic jump runs
+	// clears the pending press so rows crossing under the cursor are not selected.
+	a.handleMessageRowMouseDown(rid, "$m20", core.MouseButtonEvent{Button: core.MouseButtonLeft})
+	a.chatView.ScrollToIndexAt(0, 0, 0, false, false)
+	a.handleMessageRowMouseLeave(rid, "$m20", core.MouseEvent{PressedButton: core.MouseButtonLeft})
+	a.handleMessageRowMouseEnter(nil, rid, "$m2", core.MouseEvent{PressedButton: core.MouseButtonLeft})
+	if a.hasSelectedMessages() {
+		t.Fatalf("expected no messages selected across programmatic jump, got %d", a.selectedMessageCount())
+	}
+	app.Settle()
+
+	// 3. Normal drag-to-select with edge auto-scroll (NudgeScroll) still scrolls
+	// and selects messages beyond the current view.
+	a.handleMessageRowMouseDown(rid, "$m0", core.MouseButtonEvent{Button: core.MouseButtonLeft})
+	a.handleMessageRowMouseLeave(rid, "$m0", core.MouseEvent{PressedButton: core.MouseButtonLeft})
+	a.handleMessageRowMouseEnter(nil, rid, "$m1", core.MouseEvent{PressedButton: core.MouseButtonLeft})
+	if !a.selectDragActive || a.selectedMessageCount() != 2 {
+		t.Fatalf("expected drag selection active with 2 messages, active=%v count=%d", a.selectDragActive, a.selectedMessageCount())
+	}
+	beforeY := a.chatView.scrollY
+	if !a.chatView.NudgeScroll(80) {
+		t.Fatal("expected NudgeScroll to scroll the timeline during drag selection")
+	}
+	if a.chatView.scrollY <= beforeY {
+		t.Fatalf("expected scrollY to advance during NudgeScroll: before=%v after=%v", beforeY, a.chatView.scrollY)
+	}
+	if a.chatView.IsProgrammaticScrolling() {
+		t.Fatal("expected NudgeScroll not to mark IsProgrammaticScrolling()")
+	}
+	a.handleMessageRowMouseEnter(nil, rid, "$m10", core.MouseEvent{PressedButton: core.MouseButtonLeft})
+	a.handleMessageRowMouseUp(core.MouseButtonEvent{Button: core.MouseButtonLeft})
+	if a.selectedMessageCount() != 11 {
+		t.Fatalf("expected 11 selected messages after edge-scroll drag, got %d", a.selectedMessageCount())
 	}
 }

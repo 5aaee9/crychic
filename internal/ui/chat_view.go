@@ -272,16 +272,17 @@ type chatView struct {
 	anim       chatAnimState
 	page       chatPageState
 
-	expectedY            core.Points
-	hasExpectedY         bool
-	lastPlatformY        core.Points
-	hasPlatformScroll    bool
-	targetTopSpacer      core.Points
-	syncSeq              uint64
-	needsSync            bool
-	rowFlushPending      bool
-	rowFlushWantScroll   bool
-	rowFlushWantRetarget bool
+	expectedY             core.Points
+	hasExpectedY          bool
+	programScrollExpected bool
+	lastPlatformY         core.Points
+	hasPlatformScroll     bool
+	targetTopSpacer       core.Points
+	syncSeq               uint64
+	needsSync             bool
+	rowFlushPending       bool
+	rowFlushWantScroll    bool
+	rowFlushWantRetarget  bool
 
 	lastLoadStartKey string
 	onLoadMoreAtTop  func(id.RoomID)
@@ -377,6 +378,7 @@ func (v *chatView) ResetForAccountSwitch() {
 	v.page = chatPageState{}
 	v.expectedY = 0
 	v.hasExpectedY = false
+	v.programScrollExpected = false
 	v.lastPlatformY = 0
 	v.hasPlatformScroll = false
 	v.targetTopSpacer = 0
@@ -707,7 +709,7 @@ func (v *chatView) resetRoomStateLocked(nextRoomID id.RoomID) {
 	v.anim = chatAnimState{}
 	v.page = chatPageState{}
 	v.scrollY, v.expectedY, v.lastPlatformY, v.targetTopSpacer = 0, 0, 0, 0
-	v.hasExpectedY, v.hasPlatformScroll, v.needsSync = false, false, false
+	v.hasExpectedY, v.programScrollExpected, v.hasPlatformScroll, v.needsSync = false, false, false, false
 	v.rowFlushPending, v.rowFlushWantScroll, v.rowFlushWantRetarget = false, false, false
 	v.lastLoadStartKey, v.lastLoadEndKey = "", ""
 	v.syncSeq++
@@ -792,6 +794,7 @@ type chatLayoutReconcile struct {
 
 func (v *chatView) abortProgrammaticScrollLocked() {
 	v.hasExpectedY = false
+	v.programScrollExpected = false
 	v.needsSync = false
 	v.rowFlushWantScroll, v.rowFlushWantRetarget = false, false
 	v.syncSeq++
@@ -1202,14 +1205,44 @@ func (v *chatView) scheduleSync() {
 	})
 }
 
+func isProgrammaticScrollCaller(caller string) bool {
+	switch caller {
+	case "ScrollToIndexAt", "ScrollToEnd", "ScrollByPage", "SyncScrollTo", "OnPlatformScroll.settle", "SetMessages":
+		return true
+	default:
+		return false
+	}
+}
+
+// IsProgrammaticScrolling reports whether the timeline is currently executing
+// a program-initiated scroll (animated jump, PageUp/PageDown animation, or an
+// unsettled programmatic ScrollTo). Selection edge auto-scrolling
+// (NudgeScroll) uses chatModeFreeScroll with expectEcho=false, so it returns
+// false here.
+func (v *chatView) IsProgrammaticScrolling() bool {
+	if v == nil {
+		return false
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return v.mode == chatModeAnimatingJump || v.pageInFlightAtLocked(v.scrollY) || v.programScrollExpected
+}
+
 func (v *chatView) applyScrollTo(prof *chatTraceMonitor, caller string, roomID id.RoomID, targetY core.Points, animated, expectEcho bool, extra map[string]any) {
+	programmatic := isProgrammaticScrollCaller(caller)
 	v.mu.Lock()
 	if animated {
 		v.hasExpectedY = false
+		v.programScrollExpected = false
 	} else if expectEcho {
 		v.setExpectedYLocked(targetY)
+		v.programScrollExpected = programmatic
 	}
+	host := v.host
 	v.mu.Unlock()
+	if programmatic && host != nil {
+		host.clearMessageSelectionPress()
+	}
 	prof.NoteScrollTo(caller, string(roomID), float32(targetY), animated, extra)
 	v.ref.ScrollTo(core.Point{Y: targetY}, animated)
 }
@@ -2656,7 +2689,7 @@ func (v *chatView) OnScroll(cx *core.Scope, ev core.ScrollEvent) {
 	var settleTo *core.Points
 	switch {
 	case v.hasExpectedY && math.Abs(float64(ev.Offset.Y-v.expectedY)) <= 2:
-		isEcho, v.hasExpectedY = true, false
+		isEcho, v.hasExpectedY, v.programScrollExpected = true, false, false
 		v.scrollY = v.layout.ClampY(ev.Offset.Y)
 	case v.mode == chatModeAnimatingJump:
 		y := v.layout.ClampY(ev.Offset.Y)
