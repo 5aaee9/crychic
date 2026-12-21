@@ -116,6 +116,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       libxrandr
       libnotify
       libpulseaudio
+      pipewire
       libsoup_3
       alsa-lib
       icu
