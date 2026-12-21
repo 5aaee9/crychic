@@ -472,7 +472,7 @@ func TestJumpBackKeyboardMouseAndEscapePriority(t *testing.T) {
 	a.jumpToMessageFrom(rid, msgs[5].EventID, msgs[75].EventID)
 	app.Advance(0)
 	app.MouseDown("text:Message number 5", core.MouseButtonBack)
-	app.MouseUp("text:Message number 5", core.MouseButtonBack)
+	app.MouseUp("id:chat-timeline-scroll", core.MouseButtonBack)
 	app.Advance(0)
 	if a.chatView.CanJumpBack() || a.highlightedEvent.Get() != msgs[75].EventID {
 		t.Fatalf("expected MouseButtonBack to return to %q, canJumpBack=%v highlighted=%q", msgs[75].EventID, a.chatView.CanJumpBack(), a.highlightedEvent.Get())

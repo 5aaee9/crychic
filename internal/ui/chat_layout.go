@@ -22,8 +22,13 @@ const (
 	messageContentWidthInset = messageRowPadLeft + messageRowPadRight + messageAvatarSize + messageAvatarGap
 	// chatPadTop is the fixed height of the top-of-history status header
 	// ("Loading earlier messages…" / "No earlier messages") above topSpacer.
-	chatPadTop              = core.Points(44)
-	chatPadBottom           = core.Points(10)
+	chatPadTop = core.Points(44)
+	// chatTypingStripHeight is the height of the typing indicator overlay at the
+	// bottom of the timeline. chatPadBottom reserves this space inside the scroll
+	// content so the newest message stays clear of the typing bar when at bottom,
+	// while the band stays transparent and click-through when nobody is typing.
+	chatTypingStripHeight   = core.Points(18)
+	chatPadBottom           = core.Points(10) + chatTypingStripHeight
 	chatOverscanScreens     = core.Points(1.5)
 	chatRefillScreens       = core.Points(0.5)
 	chatLoadMoreScreens     = core.Points(1.5)

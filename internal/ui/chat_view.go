@@ -13,7 +13,7 @@ package ui
 //     upper border (TopAnchor) stays fixed across prepends, appends, edits,
 //     reactions, previews, translations, and resizes; growth above it pushes
 //     content upward, and growth at or below it pushes content downward.
-//     Views stacked under the timeline (composer, typing strip, banners) are
+//     Views stacked under the timeline (composer, banners) are
 //     the exception: when they grow or shrink, they push the content up or
 //     let it back down, so what sat above them stays in view.
 //  3. User motion wins: while dragging or coasting in momentum (motion != 0),
@@ -2377,7 +2377,7 @@ func (v *chatView) OnLayout(cx *core.Scope, b core.Bounds) {
 }
 
 // belowTimelineHeight reports how tall the views stacked under the timeline
-// (typing strip, banners, composer) are in the column they share with it.
+// (banners, composer) are in the column they share with it.
 func (v *chatView) belowTimelineHeight() (core.Points, bool) {
 	col, ok := v.columnRef.Frame()
 	if !ok || col.Size.Height <= 0 {

@@ -1541,3 +1541,93 @@ func TestTopHistoryStatusHeader(t *testing.T) {
 		t.Fatalf("expected 'No earlier messages' header when HistoryStart=HistoryReached, got %+v", done.Frame)
 	}
 }
+
+func TestTypingStripOverlayAndZeroLayoutShift(t *testing.T) {
+	rid := id.RoomID("!typingoverlay:example.org")
+	st := state.NewStore()
+	base := time.Now().Add(-time.Hour)
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Typing Overlay"}
+		for i := 0; i < 30; i++ {
+			s.UpsertMessageLocked(rid, &state.Message{
+				EventID:    id.EventID(fmt.Sprintf("$to%d", i)),
+				RoomID:     rid,
+				Sender:     "@alice:example.org",
+				SenderName: "Alice",
+				Timestamp:  base.Add(time.Duration(i) * time.Minute),
+				Body:       fmt.Sprintf("Message %d", i),
+			})
+		}
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+	app.Advance(0)
+
+	if len(app.Query("id:chat-typing-strip")) != 0 {
+		t.Fatal("expected typing strip unmounted when nobody is typing")
+	}
+
+	scrollIdle := app.Find("id:chat-timeline-scroll").WindowFrame()
+	composer := app.Find("id:chat-composer").WindowFrame()
+	scrollBottom := scrollIdle.Origin.Y + scrollIdle.Size.Height
+	if diff := composer.Origin.Y - scrollBottom; diff < -1 || diff > 1 {
+		t.Fatalf("expected timeline scroll to meet composer directly when idle: scrollBottom=%v composerY=%v", scrollBottom, composer.Origin.Y)
+	}
+
+	// Turn on typing: opaque strip appears at the bottom of the timeline with zero layout shift.
+	st.WithLock(func(s *state.Store) {
+		s.Typing[rid] = []string{"Alice"}
+	})
+	a.NotifyStateChanged()
+	app.Advance(0)
+
+	scrollTyping := app.Find("id:chat-timeline-scroll").WindowFrame()
+	if scrollTyping.Size.Height != scrollIdle.Size.Height {
+		t.Fatalf("timeline height shifted when typing toggled: idle=%v typing=%v", scrollIdle.Size.Height, scrollTyping.Size.Height)
+	}
+
+	strip := app.Find("id:chat-typing-strip")
+	stripFrame := strip.WindowFrame()
+	if stripFrame.Size.Height != uiPt(chatTypingStripHeight) {
+		t.Fatalf("typing strip height = %v, want %v", stripFrame.Size.Height, uiPt(chatTypingStripHeight))
+	}
+	if strip.Style.Background != a.roles().View {
+		t.Fatalf("typing strip background = %v, want View %v", strip.Style.Background, a.roles().View)
+	}
+	stripBottom := stripFrame.Origin.Y + stripFrame.Size.Height
+	if diff := scrollBottom - stripBottom; diff < -1 || diff > 1 {
+		t.Fatalf("typing strip bottom = %v, want aligned with timeline bottom %v", stripBottom, scrollBottom)
+	}
+
+	// Newest message must stay above the typing strip when scrolled to bottom.
+	lastMsg := app.Find("text:Message 29").WindowFrame()
+	if lastMsg.Origin.Y+lastMsg.Size.Height > stripFrame.Origin.Y {
+		t.Fatalf("newest message %+v overlaps typing strip %+v", lastMsg, stripFrame)
+	}
+
+	// Scrolling away from bottom shows the jump pill strictly above the typing strip.
+	a.chatView.ScrollToIndexAt(0, 0, 0, false, false)
+	app.Advance(0)
+	pill := app.Find("id:chat-new-messages-pill").WindowFrame()
+	if pill.Origin.Y+pill.Size.Height > stripFrame.Origin.Y {
+		t.Fatalf("new messages pill %+v overlaps typing strip %+v", pill, stripFrame)
+	}
+
+	// Clearing typing unmounts the strip again with zero layout shift.
+	st.WithLock(func(s *state.Store) {
+		delete(s.Typing, rid)
+	})
+	a.NotifyStateChanged()
+	app.Advance(0)
+	if len(app.Query("id:chat-typing-strip")) != 0 {
+		t.Fatal("expected typing strip unmounted after typing clears")
+	}
+	if got := app.Find("id:chat-timeline-scroll").WindowFrame().Size.Height; got != scrollIdle.Size.Height {
+		t.Fatalf("timeline height shifted after typing cleared: got=%v want=%v", got, scrollIdle.Size.Height)
+	}
+}

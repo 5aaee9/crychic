@@ -269,11 +269,7 @@ func (a *App) chatPane(cx *core.Scope) core.Node {
 					a.serverNoticeBanner(cx),
 					a.knockRequestsBanner(cx),
 					a.pinnedMessageBar(cx),
-					a.chatTimeline(cx, newMessagesCount, newMsgSenders, unreadMentions),
-					core.Show{
-						When: func() bool { return !a.isSelectedRoomReadOnly() },
-						Then: func(*core.Scope) core.Node { return a.chatTypingStrip(typingText) },
-					},
+					a.chatTimeline(cx, newMessagesCount, newMsgSenders, unreadMentions, typingText),
 					core.Show{
 						When: a.hasSelectedMessages,
 						Then: a.messageSelectionBar,
@@ -575,6 +571,7 @@ func (a *App) chatTimeline(
 	newMessagesCount func() int,
 	newMsgSenders func() []newMsgSender,
 	unreadMentions func() []state.UnreadMention,
+	typingText func() string,
 ) core.Node {
 	highlighter := highlight.New(cx)
 	cx.OnKey("alt+left", func() { a.chatView.JumpBack() })
@@ -835,6 +832,10 @@ func (a *App) chatTimeline(
 			core.Show{When: func() bool { return a.isSelectedRoomPreview() && a.chatView.IsEmpty() }, Then: func(cx *core.Scope) core.Node {
 				return core.View{Style: core.Style{Position: core.Absolute, Left: core.Pt(0), Right: core.Pt(0), Top: core.Pt(0), Bottom: core.Pt(0)}, Children: []core.Node{a.previewTimelineStatus(cx)}}
 			}},
+			core.Show{
+				When: func() bool { return !a.isSelectedRoomReadOnly() && typingText() != "" },
+				Then: func(*core.Scope) core.Node { return a.chatTypingStrip(typingText) },
+			},
 			a.chatDayPillView(cx),
 			a.chatNewMessagesPill(cx, a.chatView.IsFocused, newMessagesCount, newMsgSenders, unreadMentions),
 		},
@@ -997,17 +998,23 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 		When: func() bool { return a.chatView.CanJumpBack() || hasMentions() || showBottomPill() },
 		Then: func(pillCx *core.Scope) core.Node {
 			return core.View{
-				Style: core.Style{
-					Position:       core.Absolute,
-					Left:           core.Pt(0),
-					Right:          core.Pt(0),
-					Bottom:         core.Pt(uiPt(12)),
-					ZIndex:         10,
-					Direction:      core.Row,
-					JustifyContent: core.JustifyCenter,
-					AlignItems:     core.AlignCenter,
-					Gap:            uiPt(8),
-					PointerEvents:  core.PointerEventsBoxNone,
+				StyleFunc: func() core.Style {
+					bottom := uiPt(12)
+					if !a.isSelectedRoomReadOnly() {
+						bottom = uiPt(12 + chatTypingStripHeight)
+					}
+					return core.Style{
+						Position:       core.Absolute,
+						Left:           core.Pt(0),
+						Right:          core.Pt(0),
+						Bottom:         core.Pt(bottom),
+						ZIndex:         10,
+						Direction:      core.Row,
+						JustifyContent: core.JustifyCenter,
+						AlignItems:     core.AlignCenter,
+						Gap:            uiPt(8),
+						PointerEvents:  core.PointerEventsBoxNone,
+					}
 				},
 				Children: []core.Node{
 					core.Show{
@@ -1260,27 +1267,32 @@ func (a *App) chatNewMessagesPill(cx *core.Scope, isFocused func() bool, newMess
 }
 
 func (a *App) chatTypingStrip(typingText func() string) core.Node {
-	// Fixed height avoids vertical timeline shift when typing state toggles.
+	// Overlaid at the bottom of chatTimeline only while someone is typing, so
+	// the reserved band stays transparent and click-through when idle with zero
+	// layout shift when typing state toggles.
 	return core.View{
-		Style: core.Style{
-			Height:         core.Pt(uiPt(18)),
-			FlexShrink:     core.NoShrink,
-			JustifyContent: core.JustifyCenter,
-			Padding:        core.Edges{Left: uiPt(22), Right: uiPt(22)},
+		TestID: "chat-typing-strip",
+		StyleFunc: func() core.Style {
+			return core.Style{
+				Position:       core.Absolute,
+				Left:           core.Pt(0),
+				Right:          core.Pt(0),
+				Bottom:         core.Pt(0),
+				Height:         core.Pt(uiPt(chatTypingStripHeight)),
+				ZIndex:         9,
+				Background:     a.roles().View,
+				JustifyContent: core.JustifyCenter,
+				Padding:        core.Edges{Left: uiPt(22), Right: uiPt(22)},
+			}
 		},
 		Children: []core.Node{
-			core.Show{
-				When: func() bool { return typingText() != "" },
-				Then: func(cx *core.Scope) core.Node {
-					return core.Text{
-						ContentFunc: typingText,
-						MaxLines:    1,
-						StyleFunc: func() core.Style {
-							return core.Style{
-								FontSize: uiPt(12),
-								Color:    a.roles().TextMuted,
-							}
-						},
+			core.Text{
+				ContentFunc: typingText,
+				MaxLines:    1,
+				StyleFunc: func() core.Style {
+					return core.Style{
+						FontSize: uiPt(12),
+						Color:    a.roles().TextMuted,
 					}
 				},
 			},
