@@ -41,14 +41,16 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       lib.escapeShellArgs (map (p: "${lib.getLib p}/lib/gstreamer-1.0") crychic.gstPlugins)
     }; do
       for name in coreelements typefindfunctions playback app autodetect libav \
-        audioconvert audiomixer audioparsers audioresample pulseaudio volume \
-        pipewire video4linux2 videoconvertscale videorate videoparsersbad subparse pbtypes rawparse \
+        audioconvert audiofx audiomixer audioparsers audioresample pulseaudio soup volume \
+        pipewire video4linux2 videofilter videoconvertscale videorate videoparsersbad \
+        codecalpha webrtcdsp subparse pbtypes rawparse \
         isomp4 matroska ogg opus vorbis vpx wavparse id3demux; do
         plugin="$dir/libgst$name.so"
         if [[ -f $plugin ]]; then install -m755 "$plugin" "$plugins/"; fi
       done
     done
-    for name in coreelements playback isomp4 libav pipewire video4linux2; do
+    for name in coreelements playback isomp4 libav pipewire video4linux2 \
+      audiofx videofilter soup codecalpha webrtcdsp; do
       test -f "$plugins/libgst$name.so"
     done
 
@@ -95,6 +97,11 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     while read -r name; do
       [[ -f $libdir/$name ]] || { echo "Missing dependency: $name" >&2; exit 1; }
     done < needed
+    # nixpkgs hardcodes the store path to libsoup for g_module_open, which nuke-refs breaks.
+    soup_soname=libsoup-3.0.so.0
+    soup_path=$(grep -aoEm1 "/nix/store/[0-9a-z]{32}-libsoup-[^/]+/lib/$soup_soname" "$plugins/libgstsoup.so")
+    soup_pad=$(printf '\\x00%.0s' $(seq 1 $(( ''${#soup_path} - ''${#soup_soname} ))))
+    LC_ALL=C sed -i "s|$soup_path|$soup_soname$soup_pad|g" "$plugins/libgstsoup.so"
     nuke-refs "$libdir"/*.so* "$plugins"/*.so
     install -m755 ${./appimage-run.sh} AppDir/AppRun
     ln -s usr/share/applications/${finalAttrs.passthru.unwrapped.appID}.desktop AppDir/${finalAttrs.passthru.unwrapped.appID}.desktop

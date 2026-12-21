@@ -25,6 +25,7 @@
   libxrandr,
   libnotify,
   libpulseaudio,
+  libsoup_3,
   pipewire,
   alsa-lib,
   icu,
@@ -113,6 +114,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       libxrandr
       libnotify
       libpulseaudio
+      libsoup_3
       alsa-lib
       icu
       # Video playback: GStreamer core, its app and video libraries, and
