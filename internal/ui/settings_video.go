@@ -23,9 +23,7 @@ func (a *App) cameraVideoOptions() rtc.VideoOptions {
 
 func (a *App) screenVideoOptions() rtc.VideoOptions {
 	p := a.callPrefs.Get()
-	// FIXME: re-enable once system audio capture is fixed.
-	// return rtc.VideoOptions{Height: p.ScreenHeight, FPS: p.ScreenFPS, Audio: p.ScreenAudio}
-	return rtc.VideoOptions{Height: p.ScreenHeight, FPS: p.ScreenFPS}
+	return rtc.VideoOptions{Height: p.ScreenHeight, FPS: p.ScreenFPS, Audio: p.ScreenAudio}
 }
 
 func (s *settingsState) videoSetting(cx *core.Scope, key string, label func(*core.Scope) string, suffix string, field func(*config.CallPrefs) *int) core.Node {

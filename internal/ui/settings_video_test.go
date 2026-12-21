@@ -60,25 +60,24 @@ func TestVideoSettingsPreview(t *testing.T) {
 	}
 }
 
-// FIXME: re-enable once system audio capture is fixed.
-// func TestScreenAudioSettingVisibilityAndToggle(t *testing.T) {
-// 	a, app := newSettingsSearchTestApp(t)
-// 	a.openSettingsTab("voice")
-// 	app.Settle()
-// 	if app.Find("role:switch Share system audio").Props.Checked {
-// 		t.Fatal("screen audio should default to off")
-// 	}
-// 	app.Press("role:switch Share system audio")
-// 	app.Settle()
-// 	if !a.screenVideoOptions().Audio {
-// 		t.Fatal("toggling Share system audio did not update screenVideoOptions")
-// 	}
-// 	app.SetScreenCaptureAudioSupported(false)
-// 	a.openSettingsTab("appearance")
-// 	app.Settle()
-// 	a.openSettingsTab("voice")
-// 	app.Settle()
-// 	if app.Exists("role:switch Share system audio") {
-// 		t.Fatal("screen audio switch should be hidden when unsupported")
-// 	}
-// }
+func TestScreenAudioSettingVisibilityAndToggle(t *testing.T) {
+	a, app := newSettingsSearchTestApp(t)
+	a.openSettingsTab("voice")
+	app.Settle()
+	if app.Find("role:switch Share system audio").Props.Checked {
+		t.Fatal("screen audio should default to off")
+	}
+	app.Press("role:switch Share system audio")
+	app.Settle()
+	if !a.screenVideoOptions().Audio {
+		t.Fatal("toggling Share system audio did not update screenVideoOptions")
+	}
+	app.SetScreenCaptureAudioSupported(false)
+	a.openSettingsTab("appearance")
+	app.Settle()
+	a.openSettingsTab("voice")
+	app.Settle()
+	if app.Exists("role:switch Share system audio") {
+		t.Fatal("screen audio switch should be hidden when unsupported")
+	}
+}

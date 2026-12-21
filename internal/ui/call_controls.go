@@ -436,8 +436,7 @@ func (a *App) callCapabilityControls(cx *core.Scope) core.Node {
 					sharing, func() {
 						msg := locales.CallScreenFailed(cx)
 						opts := a.screenVideoOptions()
-						// FIXME: re-enable once system audio capture is fixed.
-						// opts.Audio = opts.Audio && a.activeCall.Get().Capabilities.ScreenAudio
+						opts.Audio = opts.Audio && a.activeCall.Get().Capabilities.ScreenAudio
 						a.calls.ToggleVideo(state.CallStreamScreen, opts, func() { a.showToast(msg) })
 					},
 				)
@@ -445,44 +444,43 @@ func (a *App) callCapabilityControls(cx *core.Scope) core.Node {
 				return btn
 			},
 		},
-		// FIXME: re-enable once system audio capture is fixed.
-		// core.Show{
-		// 	When: func() bool {
-		// 		st := a.activeCall.Get()
-		// 		return st.Capabilities.ScreenShare && st.Capabilities.ScreenAudio
-		// 	},
-		// 	Then: func(cx *core.Scope) core.Node {
-		// 		audioOn := func() bool { return a.callPrefs.Get().ScreenAudio }
-		// 		locked := func() bool {
-		// 			st := a.activeCall.Get()
-		// 			return st.ScreenSharing || st.ScreenPending
-		// 		}
-		// 		btn := a.adwIconButtonFunc(cx,
-		// 			func() *core.SVG {
-		// 				if audioOn() {
-		// 					return lucide.Volume2()
-		// 				}
-		// 				return lucide.VolumeX()
-		// 			},
-		// 			func() string {
-		// 				if audioOn() {
-		// 					return locales.CallScreenAudioOff(cx)
-		// 				}
-		// 				return locales.CallScreenAudioOn(cx)
-		// 			},
-		// 			audioOn,
-		// 			func() {
-		// 				if locked() {
-		// 					return
-		// 				}
-		// 				a.setCallPrefs(func(p *config.CallPrefs) { p.ScreenAudio = !p.ScreenAudio })
-		// 			},
-		// 		)
-		// 		btn.Disabled = locked
-		// 		btn.TestID = "call-screenaudio-toggle"
-		// 		return btn
-		// 	},
-		// },
+		core.Show{
+			When: func() bool {
+				st := a.activeCall.Get()
+				return st.Capabilities.ScreenShare && st.Capabilities.ScreenAudio
+			},
+			Then: func(cx *core.Scope) core.Node {
+				audioOn := func() bool { return a.callPrefs.Get().ScreenAudio }
+				locked := func() bool {
+					st := a.activeCall.Get()
+					return st.ScreenSharing || st.ScreenPending
+				}
+				btn := a.adwIconButtonFunc(cx,
+					func() *core.SVG {
+						if audioOn() {
+							return lucide.Volume2()
+						}
+						return lucide.VolumeX()
+					},
+					func() string {
+						if audioOn() {
+							return locales.CallScreenAudioOff(cx)
+						}
+						return locales.CallScreenAudioOn(cx)
+					},
+					audioOn,
+					func() {
+						if locked() {
+							return
+						}
+						a.setCallPrefs(func(p *config.CallPrefs) { p.ScreenAudio = !p.ScreenAudio })
+					},
+				)
+				btn.Disabled = locked
+				btn.TestID = "call-screenaudio-toggle"
+				return btn
+			},
+		},
 	}
 }
 
