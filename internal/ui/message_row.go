@@ -657,6 +657,27 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						core.View{
 							LabelFunc: func() string { return locales.ChatJumpToReplied(cx) },
 							Tooltip:   a.tooltipFunc(func() string { return locales.ChatJumpToMessage(cx) }),
+							OnMouseDown: func(e core.MouseButtonEvent) {
+								if a.backMouseButton(cx, e) {
+									return
+								}
+								if e.Button == core.MouseButtonMiddle {
+									a.noteInput()
+									if m := msgAt(); m != nil && m.ReplyTo != nil && !a.hasSelectedMessagesUntracked() && !a.isReadOnlyRoom(m.RoomID) {
+										if target, _ := a.resolveReplyTargetMessage(m.RoomID, m.ReplyTo); target != nil && target.EventID != "" {
+											cs := a.composerForMessage(target)
+											if slot.inThread {
+												cs = a.threadComposer
+											}
+											a.startReplyToMessage(cs, target)
+										}
+									}
+									return
+								}
+								if m := msgAt(); m != nil && m.EventID != "" {
+									a.handleMessageRowMouseDown(m.RoomID, m.EventID, e)
+								}
+							},
 							OnPress: func(core.PressEvent) {
 								if m := msgAt(); m != nil && m.ReplyTo != nil && m.ReplyTo.EventID != "" {
 									if m.ReplyTo.IsIgnored && !a.chatIgnoredMessagesMode().ShowsPlaceholder() {
@@ -1722,6 +1743,17 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 	rowView := core.View{
 		OnMouseDown: func(e core.MouseButtonEvent) {
 			if a.backMouseButton(cx, e) {
+				return
+			}
+			if e.Button == core.MouseButtonMiddle {
+				a.noteInput()
+				if m := msgAt(); m != nil && m.EventID != "" && !a.hasSelectedMessagesUntracked() && !a.isReadOnlyRoom(m.RoomID) {
+					cs := a.composerForMessage(m)
+					if slot.inThread {
+						cs = a.threadComposer
+					}
+					a.startReplyToMessage(cs, m)
+				}
 				return
 			}
 			if m := msgAt(); m != nil && m.EventID != "" {

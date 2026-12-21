@@ -1631,3 +1631,88 @@ func TestTypingStripOverlayAndZeroLayoutShift(t *testing.T) {
 		t.Fatalf("timeline height shifted after typing cleared: got=%v want=%v", got, scrollIdle.Size.Height)
 	}
 }
+
+func TestMiddleClickMessageReplies(t *testing.T) {
+	rid := id.RoomID("!midreply:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Middle Click"}
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID:    "$m1",
+			RoomID:     rid,
+			Sender:     "@alice:example.org",
+			SenderName: "Alice",
+			MsgType:    "m.text",
+			Body:       "Reply to me",
+		})
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID:    "$m2",
+			RoomID:     rid,
+			Sender:     "@bob:example.org",
+			SenderName: "Bob",
+			MsgType:    "m.text",
+			Body:       "This is a reply",
+			ReplyTo: &state.ReplyRef{
+				EventID:    "$m1",
+				Sender:     "@alice:example.org",
+				SenderName: "Alice",
+				Snippet:    "Reply to me",
+			},
+		})
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+	app.Advance(0)
+
+	// Middle-clicking a reply's body replies to the reply itself ($m2).
+	replyBodySel := "id:chat-timeline-scroll >> text:This is a reply"
+	app.MouseDown(replyBodySel, core.MouseButtonMiddle)
+	app.MouseUp(replyBodySel, core.MouseButtonMiddle)
+	app.Advance(0)
+
+	if got := a.composer.replyTo.Get(); got == nil || got.EventID != "$m2" {
+		t.Fatalf("middle-click on reply body set replyTo = %+v, want $m2", got)
+	}
+
+	// Middle-clicking the quoted reply snippet replies to the original message ($m1),
+	// matching right-click -> Reply on the snippet.
+	snippetSel := `id:chat-timeline-scroll >> label:"Jump to replied message"`
+	app.MouseDown(snippetSel, core.MouseButtonMiddle)
+	app.MouseUp(snippetSel, core.MouseButtonMiddle)
+	app.Advance(0)
+
+	if got := a.composer.replyTo.Get(); got == nil || got.EventID != "$m1" {
+		t.Fatalf("middle-click on reply snippet set replyTo = %+v, want $m1", got)
+	}
+
+	// Middle-clicking in selection mode must not start a reply.
+	a.composer.replyTo.Set(nil)
+	a.startMessageSelection(nil, "$m2")
+	app.Advance(0)
+	app.MouseDown(replyBodySel, core.MouseButtonMiddle)
+	app.MouseUp(replyBodySel, core.MouseButtonMiddle)
+	app.Advance(0)
+	if got := a.composer.replyTo.Get(); got != nil {
+		t.Fatalf("middle-click in selection mode set replyTo = %+v, want nil", got)
+	}
+
+	// Middle-clicking in a read-only (left) room must not start a reply.
+	a.clearMessageSelection()
+	st.WithLock(func(s *state.Store) {
+		delete(s.Rooms, rid)
+		s.LeftRooms[rid] = &state.LeftRoom{Room: state.Room{ID: rid, Name: "Middle Click"}}
+	})
+	a.NotifyStateChanged()
+	app.Advance(0)
+	app.MouseDown(replyBodySel, core.MouseButtonMiddle)
+	app.MouseUp(replyBodySel, core.MouseButtonMiddle)
+	app.Advance(0)
+	if got := a.composer.replyTo.Get(); got != nil {
+		t.Fatalf("middle-click in read-only room set replyTo = %+v, want nil", got)
+	}
+}
