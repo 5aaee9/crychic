@@ -40,6 +40,35 @@ func TestScreenCaptureOptions(t *testing.T) {
 	waitFor(t, "screen release", func() bool { app.Settle(); return !k.ctl.State().ScreenPending })
 }
 
+func TestStopScreenVideo(t *testing.T) {
+	app, k := captureTestCall(t)
+	idle := func() bool {
+		app.Settle()
+		st := k.ctl.State()
+		return !st.ScreenSharing && !st.ScreenPending
+	}
+	k.ctl.StopVideo(state.CallStreamScreen)
+	if !idle() {
+		t.Fatal("stopping an idle screen started capture")
+	}
+	if _, ok := app.ScreenCapturePickOptions(); ok {
+		t.Fatal("stopping an idle screen opened the picker")
+	}
+
+	k.ctl.ToggleVideo(state.CallStreamScreen, VideoOptions{Height: 360, FPS: 30}, func() {
+		t.Error("unexpected screen capture error")
+	})
+	if idle() {
+		t.Fatal("screen capture did not start")
+	}
+	k.ctl.StopVideo(state.CallStreamScreen)
+	waitFor(t, "screen release", idle)
+	k.ctl.StopVideo(state.CallStreamScreen)
+	if !idle() {
+		t.Fatal("repeated stop restarted screen capture")
+	}
+}
+
 func TestCaptureCancellation(t *testing.T) {
 	app, k := captureTestCall(t)
 	failed := func() { t.Error("unexpected capture error") }
