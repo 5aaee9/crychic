@@ -1332,6 +1332,7 @@ func (s *settingsState) buildContentPane(cx *core.Scope, compact bool) core.Node
 			core.Show{When: s.showLicenseDetail, Then: s.licenseDetailPage},
 			core.Show{When: s.showStorageChats, Then: s.storageChatsPage},
 			core.Show{When: s.showStorageHistoryChats, Then: s.storageHistoryChatsPage},
+			core.Show{When: s.showMediaFormats, Then: s.mediaFormatsPage},
 		},
 	}
 }
@@ -1369,6 +1370,10 @@ func (s *settingsState) currentSubpage() string {
 		}
 	case subpageCredentialStorage, subpageDataEncryption:
 		if sec == "privacy" {
+			return top
+		}
+	case subpageMediaFormats:
+		if sec == "development" {
 			return top
 		}
 	}
@@ -1470,6 +1475,8 @@ func (s *settingsState) subpageTitle(cx *core.Scope, key string) string {
 		return locales.SettingsSecurityLocalCredentials(cx)
 	case subpageDataEncryption:
 		return locales.SettingsSecurityLocalEncryption(cx)
+	case subpageMediaFormats:
+		return locales.SettingsDevMediaFormats(cx)
 	default:
 		return s.sectionTitle(cx, s.activeSection())
 	}

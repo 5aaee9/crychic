@@ -27,9 +27,7 @@ func TestNativeComponentsRows(t *testing.T) {
 			t.Errorf("probe display server = %q, want wayland", displayServer)
 		}
 		return []nativecomponents.Component{
-			{ID: nativecomponents.Glycin, OK: false},
 			{ID: nativecomponents.GTKSchema, OK: true},
-			{ID: nativecomponents.GStreamer, OK: false},
 			{ID: nativecomponents.WaylandIM, OK: false},
 		}
 	})
@@ -45,15 +43,9 @@ func TestNativeComponentsRows(t *testing.T) {
 	requireTexts(t, app,
 		"Native Components",
 		"1 native component check passed",
-		"Image Decoding",
-		"Glycin is not loaded. Images are decoded with Go's own decoder, which may cause excessive allocation and sluggish animations.",
-		"Media Playback",
-		"GStreamer components are missing. Videos cannot play in previews, and calls cannot be started or answered.",
 		"Input Method",
 		"GTK_IM_MODULE should not be set on Wayland, as it may put the input method in an abnormal state.",
 	)
-	app.Find("id:settings-native-glycin")
-	app.Find("id:settings-native-gstreamer")
 	app.Find("id:settings-native-wayland-im")
 	if app.Exists("id:settings-native-gtk-schema") {
 		t.Fatal("passed component check shown while collapsed")
@@ -74,9 +66,8 @@ func TestNativeComponentsRows(t *testing.T) {
 func TestNativeComponentsPassedCount(t *testing.T) {
 	stubNativeComponents(t, func(string) []nativecomponents.Component {
 		return []nativecomponents.Component{
-			{ID: nativecomponents.Glycin, OK: true},
 			{ID: nativecomponents.GTKSchema, OK: true},
-			{ID: nativecomponents.GStreamer, OK: true},
+			{ID: nativecomponents.WaylandIM, OK: true},
 		}
 	})
 	dir := t.TempDir()
@@ -88,17 +79,16 @@ func TestNativeComponentsPassedCount(t *testing.T) {
 	a.openSettingsTab("development")
 	app.Settle()
 
-	requireTexts(t, app, "Native Components", "3 native component checks passed")
-	if app.Exists("id:settings-native-glycin") {
+	requireTexts(t, app, "Native Components", "2 native component checks passed")
+	if app.Exists("id:settings-native-gtk-schema") {
 		t.Fatal("passed component check shown while collapsed")
 	}
 
 	app.Press("id:settings-native-passed-toggle")
 	app.Settle()
-	requireTexts(t, app, "Image Decoding", "File Chooser", "Media Playback")
-	app.Find("id:settings-native-glycin")
+	requireTexts(t, app, "File Chooser", "Input Method")
 	app.Find("id:settings-native-gtk-schema")
-	app.Find("id:settings-native-gstreamer")
+	app.Find("id:settings-native-wayland-im")
 }
 
 func TestNativeComponentsGroupHiddenWithoutChecks(t *testing.T) {
@@ -115,7 +105,7 @@ func TestNativeComponentsGroupHiddenWithoutChecks(t *testing.T) {
 	if app.Exists("text:Native Components") {
 		t.Fatal("Native Components group shown without any checks")
 	}
-	if app.Exists("id:settings-native-glycin") {
+	if app.Exists("id:settings-native-gtk-schema") {
 		t.Fatal("native component row shown without any checks")
 	}
 }

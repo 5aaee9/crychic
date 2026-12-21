@@ -7,15 +7,11 @@ package nativecomponents
 
 import "testing"
 
-func stubChecks(t *testing.T, glycin, gtk, gstreamer bool) {
+func stubChecks(t *testing.T, gtk bool) {
 	t.Helper()
-	savedGlycin, savedGTK, savedGStreamer := glycinAvailable, gtkSchemaAvailable, gstreamerAvailable
-	t.Cleanup(func() {
-		glycinAvailable, gtkSchemaAvailable, gstreamerAvailable = savedGlycin, savedGTK, savedGStreamer
-	})
-	glycinAvailable = func() bool { return glycin }
+	saved := gtkSchemaAvailable
+	t.Cleanup(func() { gtkSchemaAvailable = saved })
 	gtkSchemaAvailable = func() bool { return gtk }
-	gstreamerAvailable = func() bool { return gstreamer }
 }
 
 func componentOK(t *testing.T, components []Component, id ID) bool {
@@ -30,19 +26,16 @@ func componentOK(t *testing.T, components []Component, id ID) bool {
 }
 
 func TestProbeReportsWaylandInputMethodOnlyOnWayland(t *testing.T) {
-	stubChecks(t, true, false, true)
+	stubChecks(t, false)
 
 	t.Setenv("GTK_IM_MODULE", "")
 	x11 := Probe("x11")
-	if len(x11) != 3 {
-		t.Fatalf("x11 components = %+v, want 3", x11)
-	}
-	if !componentOK(t, x11, Glycin) || componentOK(t, x11, GTKSchema) || !componentOK(t, x11, GStreamer) {
-		t.Fatalf("x11 statuses = %+v", x11)
+	if len(x11) != 1 || componentOK(t, x11, GTKSchema) {
+		t.Fatalf("x11 components = %+v, want the missing GTK schema only", x11)
 	}
 
 	wayland := Probe("wayland")
-	if len(wayland) != 4 || !componentOK(t, wayland, WaylandIM) {
+	if len(wayland) != 2 || !componentOK(t, wayland, WaylandIM) {
 		t.Fatalf("wayland components with GTK_IM_MODULE unset = %+v", wayland)
 	}
 
@@ -54,14 +47,14 @@ func TestProbeReportsWaylandInputMethodOnlyOnWayland(t *testing.T) {
 }
 
 func TestProbeFallsBackToSessionEnvironment(t *testing.T) {
-	stubChecks(t, true, true, true)
+	stubChecks(t, true)
 	t.Setenv("WAYLAND_DISPLAY", "")
 	t.Setenv("XDG_SESSION_TYPE", "x11")
-	if len(Probe("")) != 3 {
+	if len(Probe("")) != 1 {
 		t.Fatal("empty display server on x11 session reported Wayland input method")
 	}
 	t.Setenv("WAYLAND_DISPLAY", "wayland-0")
-	if len(Probe("")) != 4 {
+	if len(Probe("")) != 2 {
 		t.Fatal("Wayland session environment did not report the input method check")
 	}
 }

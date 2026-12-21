@@ -11,25 +11,16 @@ import (
 	"sync"
 
 	"github.com/ebitengine/purego"
-	"github.com/nsgo-dev/nsgo/core"
 )
 
 const gtkFileChooserSchema = "org.gtk.gtk4.Settings.FileChooser"
 
-var (
-	glycinAvailable    = sync.OnceValue(checkGlycin)
-	gtkSchemaAvailable = sync.OnceValue(checkGTKSchema)
-	gstreamerAvailable = sync.OnceValue(checkGStreamer)
-)
+var gtkSchemaAvailable = sync.OnceValue(checkGTKSchema)
 
 // Probe reports the native components Crychic uses on Linux. The Wayland
 // input method check is included only in a Wayland session.
 func Probe(displayServer string) []Component {
-	out := []Component{
-		{ID: Glycin, OK: glycinAvailable()},
-		{ID: GTKSchema, OK: gtkSchemaAvailable()},
-		{ID: GStreamer, OK: gstreamerAvailable()},
-	}
+	out := []Component{{ID: GTKSchema, OK: gtkSchemaAvailable()}}
 	if onWayland(displayServer) {
 		out = append(out, Component{ID: WaylandIM, OK: strings.TrimSpace(os.Getenv("GTK_IM_MODULE")) == ""})
 	}
@@ -41,17 +32,6 @@ func onWayland(displayServer string) bool {
 		return displayServer == "wayland"
 	}
 	return os.Getenv("WAYLAND_DISPLAY") != "" || os.Getenv("XDG_SESSION_TYPE") == "wayland"
-}
-
-// checkGlycin follows the decoder nsgo actually picks, so it accounts for
-// NSGO_GLYCIN=0 and missing glycin loaders as well as a missing library.
-func checkGlycin() bool {
-	for _, d := range core.NativeRuntime().Images {
-		if d.Name == "glycin" {
-			return d.Off == ""
-		}
-	}
-	return false
 }
 
 func checkGTKSchema() bool {
@@ -79,30 +59,6 @@ func checkGTKSchema() bool {
 	if unref != nil {
 		unref(found)
 	}
-	return true
-}
-
-func checkGStreamer() bool {
-	gst := dlopenAny("libgstreamer-1.0.so.0", "libgstreamer-1.0.so")
-	if gst == 0 {
-		return false
-	}
-	var initCheck func(argc, argv, gerr uintptr) int32
-	var findFactory func(name *byte) uintptr
-	var unref func(uintptr)
-	if !bindFunc(&initCheck, gst, "gst_init_check") ||
-		!bindFunc(&findFactory, gst, "gst_element_factory_find") ||
-		!bindFunc(&unref, gst, "gst_object_unref") {
-		return false
-	}
-	if initCheck(0, 0, 0) == 0 {
-		return false
-	}
-	factory := findFactory(cstring("playbin3"))
-	if factory == 0 {
-		return false
-	}
-	unref(factory)
 	return true
 }
 

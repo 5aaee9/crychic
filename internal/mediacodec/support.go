@@ -10,8 +10,10 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 )
 
-// goImageMIMETypes are the formats the Go decoders image.go registers
-// read, on every platform.
+// GoDecoder names the Go decoders image.go registers, which read
+// goImageMIMETypes on every platform.
+const GoDecoder = "go"
+
 var goImageMIMETypes = map[string]bool{
 	"image/apng": true,
 	"image/bmp":  true,
@@ -28,44 +30,64 @@ var sameImageFormat = map[string]string{
 	"image/heif": "image/heic",
 }
 
-// nativeImageMIMETypes holds the formats the platform's own decoders read,
-// and whether the platform reports its decoders at all.
-var nativeImageMIMETypes = sync.OnceValues(func() (map[string]bool, bool) {
-	return imageMIMETypes(core.NativeRuntime().Images)
+// nativeImageDecoders holds the names of the platform's decoders that read
+// each format, and whether the platform reports its decoders at all.
+var nativeImageDecoders = sync.OnceValues(func() (map[string][]string, bool) {
+	return imageDecoderNames(core.NativeRuntime().Images)
 })
 
-// imageMIMETypes returns the formats the decoders that are on read, and
-// whether decoders reports any decoder.
-func imageMIMETypes(decoders []core.ImageDecoder) (map[string]bool, bool) {
+// imageDecoderNames returns, for each format, the names of the decoders
+// that are on and read it, in decoders' order, and whether decoders
+// reports any decoder.
+func imageDecoderNames(decoders []core.ImageDecoder) (map[string][]string, bool) {
 	if len(decoders) == 0 {
 		return nil, false
 	}
-	read := map[string]bool{}
+	names := map[string][]string{}
 	for _, d := range decoders {
 		if d.Off != "" {
 			continue
 		}
 		for _, t := range d.MIMETypes {
-			read[strings.ToLower(t)] = true
+			t = strings.ToLower(t)
+			names[t] = append(names[t], d.Name)
 		}
 	}
-	return read, true
+	return names, true
+}
+
+// ImageDecoders returns the names of the decoders on this machine that
+// read pictures of mimeType, the platform's in the order it tries them and
+// then GoDecoder, and whether the platform reports its decoders. It may
+// load libraries on its first call.
+func ImageDecoders(mimeType string) ([]string, bool) {
+	native, reported := nativeImageDecoders()
+	return imageDecodersOf(strings.ToLower(bareMIME(mimeType)), native), reported
+}
+
+func imageDecodersOf(t string, native map[string][]string) []string {
+	names := native[t]
+	if len(names) == 0 {
+		names = native[sameImageFormat[t]]
+	}
+	if goImageMIMETypes[t] {
+		names = append(names[:len(names):len(names)], GoDecoder)
+	}
+	return names
 }
 
 // CanDecodeImage reports whether this machine decodes pictures of
-// mimeType: MediaProbably when Go's decoders or one of the platform's
-// read it, MediaUnsupported when the platform reports its decoders and
-// neither does, and MediaMaybe where the platform reports none, as on
-// Android, so only decoding tells. It may load libraries on its first
-// call.
+// mimeType: MediaProbably when a decoder reads it, MediaUnsupported when
+// the platform reports its decoders and none does, and MediaMaybe where the
+// platform reports none, as on Android, so only decoding tells.
 func CanDecodeImage(mimeType string) core.MediaSupport {
-	native, reported := nativeImageMIMETypes()
-	return imageSupport(strings.ToLower(bareMIME(mimeType)), native, reported)
+	names, reported := ImageDecoders(mimeType)
+	return imageSupport(names, reported)
 }
 
-func imageSupport(t string, native map[string]bool, reported bool) core.MediaSupport {
+func imageSupport(names []string, reported bool) core.MediaSupport {
 	switch {
-	case goImageMIMETypes[t], native[t], native[sameImageFormat[t]]:
+	case len(names) > 0:
 		return core.MediaProbably
 	case reported:
 		return core.MediaUnsupported
@@ -74,8 +96,8 @@ func imageSupport(t string, native map[string]bool, reported bool) core.MediaSup
 }
 
 // CanPlay reports whether the platform's players play video or audio of
-// mimeType (core.CanPlayMedia). Audio Crychic decodes to WAV first plays
-// wherever WAV does.
+// mimeType, codecs included (core.CanPlayMedia). Audio Crychic decodes to
+// WAV first plays wherever WAV does.
 func CanPlay(mimeType string) core.MediaSupport {
 	if f, ok := LookupFormat(mimeType); ok && f.PlaybackDecode {
 		return core.CanPlayMedia("audio/wav")

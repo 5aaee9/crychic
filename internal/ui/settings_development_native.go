@@ -98,12 +98,8 @@ func (s *settingsState) nativeComponentRow(cx *core.Scope, c nativecomponents.Co
 
 func nativeComponentTitle(cx *core.Scope, id nativecomponents.ID) string {
 	switch id {
-	case nativecomponents.Glycin:
-		return locales.SettingsDevNativeGlycin(cx)
 	case nativecomponents.GTKSchema:
 		return locales.SettingsDevNativeGTKSchema(cx)
-	case nativecomponents.GStreamer:
-		return locales.SettingsDevNativeGStreamer(cx)
 	case nativecomponents.WaylandIM:
 		return locales.SettingsDevNativeWaylandIM(cx)
 	}
@@ -112,21 +108,11 @@ func nativeComponentTitle(cx *core.Scope, id nativecomponents.ID) string {
 
 func nativeComponentStatus(cx *core.Scope, c nativecomponents.Component) string {
 	switch c.ID {
-	case nativecomponents.Glycin:
-		if c.OK {
-			return locales.SettingsDevNativeGlycinOK(cx)
-		}
-		return locales.SettingsDevNativeGlycinMissing(cx)
 	case nativecomponents.GTKSchema:
 		if c.OK {
 			return locales.SettingsDevNativeGTKSchemaOK(cx)
 		}
 		return locales.SettingsDevNativeGTKSchemaMissing(cx)
-	case nativecomponents.GStreamer:
-		if c.OK {
-			return locales.SettingsDevNativeGStreamerOK(cx)
-		}
-		return locales.SettingsDevNativeGStreamerMissing(cx)
 	case nativecomponents.WaylandIM:
 		if c.OK {
 			return locales.SettingsDevNativeWaylandIMOK(cx)

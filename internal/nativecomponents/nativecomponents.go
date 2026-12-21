@@ -9,12 +9,8 @@ package nativecomponents
 type ID string
 
 const (
-	// Glycin reports whether GNOME's glycin image decoding library is usable.
-	Glycin ID = "glycin"
 	// GTKSchema reports whether GTK's file chooser GSettings schema is installed.
 	GTKSchema ID = "gtk-schema"
-	// GStreamer reports whether GStreamer and its playbin3 element are usable.
-	GStreamer ID = "gstreamer"
 	// WaylandIM reports whether GTK_IM_MODULE is unset in a Wayland session.
 	WaylandIM ID = "wayland-im"
 )

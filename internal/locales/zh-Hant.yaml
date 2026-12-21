@@ -871,18 +871,19 @@ settingsDevDiagnosticLeave: 重啟到正常模式
 settingsDevDiagnosticDesc: 重啟並記錄詳細日誌和效能資料，顯示幀率。此模式會在渲染路徑中加入取樣，帶來額外效能開銷，請勿日常開啟，也不要以此作為正常效能參考。
 settingsDevGroupNativeComponents: 原生元件
 settingsDevNativePassed: "{count, plural, other {已通過 # 項原生元件檢查}}"
-settingsDevNativeGlycin: 圖像解碼
-settingsDevNativeGlycinOK: 已載入 Glycin
-settingsDevNativeGlycinMissing: 未載入 Glycin。圖像將使用 Go 內建解碼器解碼，可能導致過多記憶體配置和動畫卡頓。
 settingsDevNativeGTKSchema: 檔案選擇
 settingsDevNativeGTKSchemaOK: 已載入 GTK 檔案選擇器 schema
 settingsDevNativeGTKSchemaMissing: 找不到 GTK 檔案選擇器 schema。開啟檔案將改用 XDG 桌面入口網站。
-settingsDevNativeGStreamer: 媒體播放
-settingsDevNativeGStreamerOK: 已載入 GStreamer 元件
-settingsDevNativeGStreamerMissing: 缺少 GStreamer 元件。無法在預覽中播放影片，也無法發起或接聽通話。
 settingsDevNativeWaylandIM: 輸入法
 settingsDevNativeWaylandIMOK: 未設定 GTK_IM_MODULE
 settingsDevNativeWaylandIMWarning: 在 Wayland 上不應設定 GTK_IM_MODULE，否則可能導致輸入法狀態異常。
+settingsDevMediaFormats: 媒體格式
+settingsDevFormatsImages: 圖片
+settingsDevFormatsPlayback: 影片和音訊
+settingsDevFormatChecking: 正在檢查
+settingsDevFormatSupported: 支援
+settingsDevFormatMaybe: 開啟時才能確定
+settingsDevFormatUnsupported: 不支援
 settingsDevGroupSimulation: 模擬故障
 settingsDevSimConnection: 模擬劣質連線
 settingsDevSimServer: 模擬劣質伺服器

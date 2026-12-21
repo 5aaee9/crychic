@@ -159,6 +159,7 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 				}),
 				func() { s.app.copyEnvironmentInfo(s.cx) },
 			),
+			s.mediaFormatsRow(pageCx),
 			s.app.adwActionRowFunc(
 				pageCx,
 				func() string { return locales.SettingsAboutExportDiagnostics(pageCx) },
