@@ -33,7 +33,9 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     ${(finalAttrs.passthru.unwrapped.linuxFiles finalAttrs.passthru.unwrapped.appID).install}
     libdir=$root/lib
     plugins=$libdir/gstreamer-1.0
-    mkdir -p "$plugins"
+    gio=$libdir/gio/modules
+    mkdir -p "$plugins" "$gio"
+    install -m755 ${crychic.gioModulesPath}/libgiognutls.so "$gio/"
     cp -rL ${xkeyboard-config}/share/X11 "$root/share/"
     cp -rL ${crychic.gsettingsPath}/glib-2.0 "$root/share/"
     # Keep the playback pipeline, not the encoders and capture plug-ins.
@@ -69,7 +71,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       done
     done
     set -o pipefail
-    lddtree -l "''${libs[@]}" "$plugins"/*.so | sort -u > deps
+    lddtree -l "''${libs[@]}" "$plugins"/*.so "$gio"/*.so | sort -u > deps
     while read -r so; do
       [[ $so == /* ]] || continue
       name=$(patchelf --print-soname "$so")
@@ -78,7 +80,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     done < deps
     libc=$(dirname "$(grep -m1 '/libc.so.6$' deps)")
     install -m755 "$libc"/{ld-linux-*.so.*,libdl.so.2,libpthread.so.0} "$libdir/"
-    for so in "$libdir"/*.so* "$plugins"/*.so; do
+    for so in "$libdir"/*.so* "$plugins"/*.so "$gio"/*.so; do
       fixes=()
       while read -r dep; do
         case "$dep" in
@@ -93,7 +95,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       if (( ''${#fixes[@]} )); then patchelf "''${fixes[@]}" "$so"; fi
       patchelf --remove-rpath "$so"
     done
-    patchelf --print-needed "$root/bin/crychic" "$libdir"/*.so* "$plugins"/*.so | sort -u > needed
+    patchelf --print-needed "$root/bin/crychic" "$libdir"/*.so* "$plugins"/*.so "$gio"/*.so | sort -u > needed
     while read -r name; do
       [[ -f $libdir/$name ]] || { echo "Missing dependency: $name" >&2; exit 1; }
     done < needed
@@ -102,7 +104,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     soup_path=$(grep -aoEm1 "/nix/store/[0-9a-z]{32}-libsoup-[^/]+/lib/$soup_soname" "$plugins/libgstsoup.so")
     soup_pad=$(printf '\\x00%.0s' $(seq 1 $(( ''${#soup_path} - ''${#soup_soname} ))))
     LC_ALL=C sed -i "s|$soup_path|$soup_soname$soup_pad|g" "$plugins/libgstsoup.so"
-    nuke-refs "$libdir"/*.so* "$plugins"/*.so
+    nuke-refs "$libdir"/*.so* "$plugins"/*.so "$gio"/*.so
     install -m755 ${./appimage-run.sh} AppDir/AppRun
     ln -s usr/share/applications/${finalAttrs.passthru.unwrapped.appID}.desktop AppDir/${finalAttrs.passthru.unwrapped.appID}.desktop
     ln -s usr/share/icons/hicolor/scalable/apps/${finalAttrs.passthru.unwrapped.appID}.svg AppDir/${finalAttrs.passthru.unwrapped.appID}.svg
