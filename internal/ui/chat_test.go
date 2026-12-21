@@ -1716,3 +1716,63 @@ func TestMiddleClickMessageReplies(t *testing.T) {
 		t.Fatalf("middle-click in read-only room set replyTo = %+v, want nil", got)
 	}
 }
+
+func TestTouchpadSwipeRightToLeftReplies(t *testing.T) {
+	rid := id.RoomID("!swipereply:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "Swipe Reply"}
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID:    "$m1",
+			RoomID:     rid,
+			Sender:     "@alice:example.org",
+			SenderName: "Alice",
+			MsgType:    "m.text",
+			Body:       "Swipe me",
+		})
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+	app.Advance(0)
+
+	msgSel := "id:chat-timeline-scroll >> text:Swipe me"
+
+	// Short right-to-left swipe below threshold does not reply.
+	app.TouchpadScroll(msgSel, core.Point{}, core.Point{X: -12}, core.Point{X: -12})
+	app.Advance(0)
+	if got := a.composer.replyTo.Get(); got != nil {
+		t.Fatalf("short swipe set replyTo = %+v, want nil", got)
+	}
+
+	// Left-to-right swipe does not reply.
+	app.TouchpadScroll(msgSel, core.Point{}, core.Point{X: 35}, core.Point{X: 35})
+	app.Advance(0)
+	if got := a.composer.replyTo.Get(); got != nil {
+		t.Fatalf("left-to-right swipe set replyTo = %+v, want nil", got)
+	}
+
+	// Right-to-left swipe past threshold replies to $m1 and clears the indicator.
+	app.TouchpadScroll(msgSel, core.Point{}, core.Point{X: -30}, core.Point{X: -30})
+	app.Advance(0)
+	if got := a.composer.replyTo.Get(); got == nil || got.EventID != "$m1" {
+		t.Fatalf("right-to-left swipe replyTo = %+v, want $m1", got)
+	}
+	if len(app.Query("id:message-swipe-reply-indicator")) != 0 {
+		t.Fatal("expected swipe reply indicator hidden after gesture ends")
+	}
+
+	// Swipe in selection mode does not reply.
+	a.composer.replyTo.Set(nil)
+	a.startMessageSelection(nil, "$m1")
+	app.Advance(0)
+	app.TouchpadScroll(msgSel, core.Point{}, core.Point{X: -30}, core.Point{X: -30})
+	app.Advance(0)
+	if got := a.composer.replyTo.Get(); got != nil {
+		t.Fatalf("swipe in selection mode set replyTo = %+v, want nil", got)
+	}
+}
