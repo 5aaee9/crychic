@@ -91,14 +91,14 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       for name in coreelements typefindfunctions playback app autodetect libav \
         audioconvert audiofx audiomixer audioparsers audioresample pulseaudio soup volume \
         pipewire video4linux2 videofilter videoconvertscale videorate videoparsersbad \
-        codecalpha webrtcdsp subparse pbtypes rawparse \
+        codecalpha webrtcdsp subparse pbtypes rawparse dav1d \
         isomp4 matroska ogg opus vorbis vpx wavparse id3demux; do
         plugin="$dir/libgst$name.so"
         if [[ -f $plugin ]]; then install -m755 "$plugin" "$plugins/"; fi
       done
     done
     for name in coreelements playback isomp4 libav pipewire video4linux2 \
-      audiofx videofilter soup codecalpha webrtcdsp; do
+      audiofx videofilter soup codecalpha webrtcdsp dav1d; do
       test -f "$plugins/libgst$name.so"
     done
 

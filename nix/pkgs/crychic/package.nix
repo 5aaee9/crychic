@@ -142,6 +142,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
       gst_all_1.gst-plugins-good
       gst_all_1.gst-plugins-bad
       gst_all_1.gst-libav
+      # AV1 decoding; gst-plugins-bad no longer ships dav1d.
+      (gst_all_1.gst-plugins-rs.override { plugins = [ "dav1d" ]; })
       pipewire
     ];
   };
