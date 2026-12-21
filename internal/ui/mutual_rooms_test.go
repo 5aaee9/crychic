@@ -131,7 +131,7 @@ func TestUserDetailsMutualRoomsCollapseExpand(t *testing.T) {
 	if len(app.Query("id:mutual-room-row-!room6:example.org")) != 0 {
 		t.Fatal("room 6 should be hidden before expanding")
 	}
-	app.Find("text:Show all (7)")
+	app.Find("text:Show all (2)")
 
 	// Expand all rooms.
 	app.Press("id:mutual-rooms-toggle")
@@ -146,7 +146,7 @@ func TestUserDetailsMutualRoomsCollapseExpand(t *testing.T) {
 	if len(app.Query("id:mutual-room-row-!room6:example.org")) != 0 {
 		t.Fatal("room 6 should be hidden after collapsing")
 	}
-	app.Find("text:Show all (7)")
+	app.Find("text:Show all (2)")
 }
 
 func TestUserDetailsMutualRoomsEmptyErrorAndSelf(t *testing.T) {
@@ -230,7 +230,7 @@ func TestUserDetailsMutualRoomsLocalizedAndPseudoLocale(t *testing.T) {
 		waitUntil(t, app, "zh-Hans mutual rooms", func() bool {
 			return slices.Contains(app.Texts(), "共同房间（6）")
 		})
-		app.Find("text:显示全部（6）")
+		app.Find("text:显示全部（1）")
 		app.Press("id:mutual-rooms-toggle")
 		app.Advance(0)
 		app.Find("text:收起")

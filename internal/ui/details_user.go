@@ -936,12 +936,12 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									if expanded {
 										chevron = lucide.ChevronUp()
 									}
-									countStr := strconv.Itoa(totalCount)
+									remainingStr := strconv.Itoa(totalCount - maxVisibleMutualRooms)
 									toggleTitle := func() string {
 										if expanded {
 											return locales.DetailsMutualRoomsShowFewer(cx)
 										}
-										return locales.DetailsMutualRoomsShowAll(cx, countStr)
+										return locales.DetailsMutualRoomsShowAll(cx, remainingStr)
 									}
 									mutualRows = append(mutualRows, core.View{
 										TestID: "mutual-rooms-toggle",
