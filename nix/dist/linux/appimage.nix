@@ -106,7 +106,7 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     mv "$root/share/metainfo/${finalAttrs.passthru.unwrapped.metainfoID}.metainfo.xml" "$meta"
     substituteInPlace "$meta" \
       --replace-fail '<id>${finalAttrs.passthru.unwrapped.metainfoID}</id>' '<id>${finalAttrs.passthru.unwrapped.appID}</id>' \
-      --replace-fail '</component>' '<releases><release version="${finalAttrs.passthru.unwrapped.version}"/></releases></component>'
+      --replace-fail '</component>' '<releases><release version="${finalAttrs.passthru.unwrapped.version}" date="${finalAttrs.passthru.unwrapped.versionInfo.releaseDate}"/></releases></component>'
     mksquashfs AppDir app.squashfs -noappend -all-root -comp gzip -no-progress
     mkdir "$out"
     cat ${lib.getExe finalAttrs.passthru.runtime} app.squashfs > "$out/crychic.AppImage"

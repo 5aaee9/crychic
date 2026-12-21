@@ -56,6 +56,8 @@ else
         "canary-${stamp}-${shortRev}"
       else
         "canary-dev";
+    # ISO date for AppStream release metadata.
+    releaseDate = if official then "${d 0}-${d 1}-${d 2}" else "1970-01-01";
     # CFBundleShortVersionString takes three integers.
     shortVersion =
       if !isCanary then

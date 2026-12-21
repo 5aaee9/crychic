@@ -45,13 +45,18 @@ let
 in
 assert lib.all (v: !(builtins.tryEval (parse v "20270101000000")).success) invalid;
 assert canary.version == "canary-20270101.000000-3fb3e75" && canary.buildNumber == "2027.101.0";
+assert canary.releaseDate == "2027-01-01";
 assert beta.buildNumber == "2027.105.93005" && beta.windowsVersion == "2027,105,930,5";
 assert beta.channel == "beta" && beta.shortVersion == "0.3.0";
 assert lib.all (v: lib.all (n: n <= 65535) (windowsParts v)) ordered;
 assert lib.all (v: appleVersion v.buildNumber && appleVersion v.shortVersion) (
   ordered ++ [ dirty ]
 );
-assert dirty.development && dirty.buildNumber == "0" && !(lib.last ordered).development;
+assert
+  dirty.development
+  && dirty.buildNumber == "0"
+  && dirty.releaseDate == "1970-01-01"
+  && !(lib.last ordered).development;
 runCommand "crychic-version-check" { nativeBuildInputs = [ dpkg ]; } (
   lib.concatMapStrings (v: "dpkg --validate-version ${v.debianVersion}\n") (ordered ++ [ dirty ])
   + lib.concatStrings (lib.zipListsWith compare ordered (builtins.tail ordered))
