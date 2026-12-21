@@ -234,25 +234,29 @@ func TestTranslationSettingsOfflineModelsInstallSearchRepairAndRemove(t *testing
 
 func TestMessageTranslationMissingModelOpensSettingsServiceSubpage(t *testing.T) {
 	app, ui, translator, _ := newTranslationTestApp(t)
+	srv := makeOfflineTestServer(t)
 	modelsDir := t.TempDir()
 	rt := offline.NewRuntime(offline.RuntimeConfig{ModelsDir: modelsDir})
 	t.Cleanup(rt.Close)
-	cat := offline.NewCatalog(offline.CatalogConfig{Root: modelsDir})
+	cat := offline.NewCatalog(offline.CatalogConfig{
+		Root:              modelsDir,
+		Client:            srv.Client(),
+		RecordsURL:        srv.URL + "/records",
+		AttachmentBaseURL: srv.URL + "/cdn/",
+	})
 	app.SetOfflineTranslation(cat, rt)
 	app.selectTranslationProvider(providers.OfflineID)
 	app.translator = translator
-
-	translator.failure = &translation.Error{
-		Kind:       translation.ErrorModelRequired,
-		ProviderID: providers.OfflineID,
-	}
 
 	ui.RightClick("text:Hello world")
 	ui.Settle()
 	ui.Press("text:Translate")
 	ui.Settle()
-	<-translator.calls
-	translator.results <- ""
+	translator.nextCall(t)
+	translator.failures <- &translation.Error{
+		Kind:       translation.ErrorModelRequired,
+		ProviderID: providers.OfflineID,
+	}
 
 	settleTranslation(t, ui, "id:translation-error-open-settings")
 	ui.Find("text:Please download the translation model")
@@ -271,17 +275,15 @@ func TestMessageTranslationMissingModelOpensSettingsServiceSubpage(t *testing.T)
 
 func TestMessageTranslationNonModelErrorHidesOpenSettingsButton(t *testing.T) {
 	_, ui, translator, _ := newTranslationTestApp(t)
-	translator.failure = &translation.Error{
-		Kind:       translation.ErrorUnavailable,
-		ProviderID: providers.OfflineID,
-	}
-
 	ui.RightClick("text:Hello world")
 	ui.Settle()
 	ui.Press("text:Translate")
 	ui.Settle()
-	<-translator.calls
-	translator.results <- ""
+	translator.nextCall(t)
+	translator.failures <- &translation.Error{
+		Kind:       translation.ErrorUnavailable,
+		ProviderID: providers.OfflineID,
+	}
 
 	settleTranslation(t, ui, "text:Translation service unavailable")
 	if ui.Exists("id:translation-error-open-settings") {

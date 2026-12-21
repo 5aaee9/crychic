@@ -7,7 +7,6 @@ import (
 	"context"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/event"
@@ -20,11 +19,11 @@ import (
 )
 
 type draftComposerRecorder struct {
-	sent []string
+	sent chan string
 }
 
 func (r *draftComposerRecorder) SendText(_ context.Context, _ id.RoomID, text string, _ matrix.Relation, _ bool, _ []*event.BeeperLinkPreview) error {
-	r.sent = append(r.sent, text)
+	r.sent <- text
 	return nil
 }
 
@@ -48,14 +47,23 @@ func newDraftTranslationTestApp(t *testing.T, roomID id.RoomID, prefs config.Tra
 	full := config.DefaultPreferences()
 	full.Translation = prefs
 	app := NewApp(config.Dirs{}, config.NewPrefsStore(nil, full), store)
-	translator := &testMessageTranslator{calls: make(chan translationCall, 8), results: make(chan string, 8)}
-	rec := &draftComposerRecorder{}
+	translator := newTestMessageTranslator()
+	rec := &draftComposerRecorder{sent: make(chan string, 8)}
 	app.translator = translator
 	app.composerSendHook = rec
 	app.SetInitialRoom(roomID)
 	ui := nsgotest.Start(t, app.Root, nsgotest.Size(1000, 700))
 	ui.Settle()
 	return app, ui, translator, rec
+}
+
+// settleDraftTranslation waits for the running draft translation. The banner
+// alone does not tell, since the previous translation's banner stays up.
+func settleDraftTranslation(t *testing.T, ui *nsgotest.App, app *App) {
+	t.Helper()
+	waitUntil(t, ui, "draft translation", func() bool {
+		return !app.composer.translating.Get() && ui.Exists("id:composer-translation-banner")
+	})
 }
 
 func TestComposerDraftTranslationMenuProtectRestoreAndSend(t *testing.T) {
@@ -77,20 +85,15 @@ func TestComposerDraftTranslationMenuProtectRestoreAndSend(t *testing.T) {
 		t.Fatalf("SendTargetLanguage = %q, want en", got)
 	}
 
-	var firstMasked string
-	select {
-	case call := <-translator.calls:
-		if call.request.Languages.Target != "en" || call.request.Format != translation.TextPlain {
-			t.Fatalf("unexpected draft translation request: %+v", call.request)
+	call := translator.nextCall(t)
+	if call.request.Languages.Target != "en" || call.request.Format != translation.TextPlain {
+		t.Fatalf("unexpected draft translation request: %+v", call.request)
+	}
+	firstMasked := call.request.Segments[0].Text
+	for _, token := range []string{"@alice:example.org", "`fmt.Println()`", ":party_cat:"} {
+		if strings.Contains(firstMasked, token) {
+			t.Fatalf("masked text leaked %q: %q", token, firstMasked)
 		}
-		firstMasked = call.request.Segments[0].Text
-		for _, token := range []string{"@alice:example.org", "`fmt.Println()`", ":party_cat:"} {
-			if strings.Contains(firstMasked, token) {
-				t.Fatalf("masked text leaked %q: %q", token, firstMasked)
-			}
-		}
-	case <-time.After(time.Second):
-		t.Fatal("missing draft translation request")
 	}
 
 	// Return translated sentence keeping placeholder tokens intact.
@@ -98,7 +101,7 @@ func TestComposerDraftTranslationMenuProtectRestoreAndSend(t *testing.T) {
 	translatedMasked = strings.Replace(translatedMasked, "查看", "to check", 1)
 	translatedMasked = strings.Replace(translatedMasked, "和", "and", 1)
 	translator.results <- translatedMasked
-	settleTranslation(t, ui, "id:composer-translation-banner")
+	settleDraftTranslation(t, ui, app)
 
 	wantEnglish := "Please tell @alice:example.org to check `fmt.Println()` and :party_cat:"
 	if got := app.composer.text.Get(); got != wantEnglish {
@@ -114,19 +117,15 @@ func TestComposerDraftTranslationMenuProtectRestoreAndSend(t *testing.T) {
 	if got := app.roomTranslationPrefs(room).SendTargetLanguage; got != "ja" {
 		t.Fatalf("SendTargetLanguage after right-click = %q, want ja", got)
 	}
-	select {
-	case call := <-translator.calls:
-		if call.request.Languages.Target != "ja" {
-			t.Fatalf("target = %q, want ja", call.request.Languages.Target)
-		}
-		if !strings.Contains(call.request.Segments[0].Text, "请告诉") {
-			t.Fatalf("re-translation did not start from original draft: %q", call.request.Segments[0].Text)
-		}
-		translator.results <- strings.Replace(call.request.Segments[0].Text, "请告诉", "伝えて", 1)
-	case <-time.After(time.Second):
-		t.Fatal("missing re-translation request")
+	call = translator.nextCall(t)
+	if call.request.Languages.Target != "ja" {
+		t.Fatalf("target = %q, want ja", call.request.Languages.Target)
 	}
-	settleTranslation(t, ui, "id:composer-translate-restore")
+	if !strings.Contains(call.request.Segments[0].Text, "请告诉") {
+		t.Fatalf("re-translation did not start from original draft: %q", call.request.Segments[0].Text)
+	}
+	translator.results <- strings.Replace(call.request.Segments[0].Text, "请告诉", "伝えて", 1)
+	settleDraftTranslation(t, ui, app)
 
 	// Restore original restores the exact source draft and hides the banner.
 	ui.Press("id:composer-translate-restore")
@@ -141,19 +140,15 @@ func TestComposerDraftTranslationMenuProtectRestoreAndSend(t *testing.T) {
 	// Now target language is already set (ja): left-click translates directly.
 	ui.Press("id:composer-translate-button")
 	ui.Settle()
-	select {
-	case call := <-translator.calls:
-		translator.results <- strings.Replace(call.request.Segments[0].Text, "请告诉", "伝えて", 1)
-	case <-time.After(time.Second):
-		t.Fatal("missing direct left-click translation")
-	}
-	settleTranslation(t, ui, "id:composer-translation-banner")
+	call = translator.nextCall(t)
+	translator.results <- strings.Replace(call.request.Segments[0].Text, "请告诉", "伝えて", 1)
+	settleDraftTranslation(t, ui, app)
 
 	// Sending clears the draft and the translation banner.
 	ui.Press("label:Send message")
-	ui.Settle()
-	if len(rec.sent) != 1 || !strings.Contains(rec.sent[0], "@alice:example.org") || !strings.Contains(rec.sent[0], ":party_cat:") {
-		t.Fatalf("sent = %+v", rec.sent)
+	waitUntil(t, ui, "draft sent", func() bool { return len(rec.sent) > 0 })
+	if sent := <-rec.sent; !strings.Contains(sent, "@alice:example.org") || !strings.Contains(sent, ":party_cat:") {
+		t.Fatalf("sent = %q", sent)
 	}
 	if ui.Exists("id:composer-translation-banner") {
 		t.Fatal("translation banner remained visible after send")
@@ -175,13 +170,9 @@ func TestComposerDraftTranslationFallbackCancelAndTypingGuard(t *testing.T) {
 	ui.Settle()
 	ui.Press("id:composer-translate-button")
 	ui.Settle()
-	select {
-	case call := <-translator.calls:
-		if call.request.Languages.Target != "ja" {
-			t.Fatalf("fallback target = %q, want ja", call.request.Languages.Target)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("missing fallback translation call")
+	call := translator.nextCall(t)
+	if call.request.Languages.Target != "ja" {
+		t.Fatalf("fallback target = %q, want ja", call.request.Languages.Target)
 	}
 
 	// Clicking the button again while translating cancels the in-flight request.
@@ -196,48 +187,36 @@ func TestComposerDraftTranslationFallbackCancelAndTypingGuard(t *testing.T) {
 	ui.Settle()
 	ui.Press("id:composer-translate-button")
 	ui.Settle()
-	select {
-	case call := <-translator.calls:
-		t.Fatalf("slash command triggered translation: %+v", call)
-	default:
+	if app.composer.translating.Get() {
+		t.Fatal("slash command triggered translation")
 	}
 
 	// Translation error keeps draft untouched and shows no restore banner.
 	app.composer.text.Set("保持原样")
-	translator.failure = &translation.Error{Kind: translation.ErrorServiceRequired}
 	ui.Settle()
 	ui.Press("id:composer-translate-button")
 	ui.Settle()
-	select {
-	case <-translator.calls:
-		translator.results <- ""
-	case <-time.After(time.Second):
-		t.Fatal("missing error-case translation call")
-	}
-	ui.Settle()
+	translator.nextCall(t)
+	translator.failures <- &translation.Error{Kind: translation.ErrorServiceRequired}
+	waitUntil(t, ui, "translation error handled", func() bool { return !app.composer.translating.Get() })
 	if got := app.composer.text.Get(); got != "保持原样" {
 		t.Fatalf("draft changed on translation error: %q", got)
 	}
 	if ui.Exists("id:composer-translation-banner") {
 		t.Fatal("unexpected banner on translation error")
 	}
-	translator.failure = nil
 
 	// Right-click menu supports overriding and switching back to Follow room language.
 	ui.RightClick("id:composer-translate-button")
 	ui.Settle()
 	ui.Press("text:English")
 	ui.Settle()
-	select {
-	case call := <-translator.calls:
-		if call.request.Languages.Target != "en" {
-			t.Fatalf("override target = %q, want en", call.request.Languages.Target)
-		}
-		translator.results <- "Keep intact"
-	case <-time.After(time.Second):
-		t.Fatal("missing override call")
+	call = translator.nextCall(t)
+	if call.request.Languages.Target != "en" {
+		t.Fatalf("override target = %q, want en", call.request.Languages.Target)
 	}
-	settleTranslation(t, ui, "id:composer-translation-banner")
+	translator.results <- "Keep intact"
+	settleDraftTranslation(t, ui, app)
 
 	ui.RightClick("id:composer-translate-button")
 	ui.Settle()
@@ -246,16 +225,12 @@ func TestComposerDraftTranslationFallbackCancelAndTypingGuard(t *testing.T) {
 	if got := app.roomTranslationPrefs(room).SendTargetLanguage; got != "" {
 		t.Fatalf("SendTargetLanguage = %q, want empty when following room source", got)
 	}
-	select {
-	case call := <-translator.calls:
-		if call.request.Languages.Target != "ja" {
-			t.Fatalf("follow source target = %q, want ja", call.request.Languages.Target)
-		}
-		translator.results <- "そのまま"
-	case <-time.After(time.Second):
-		t.Fatal("missing follow-source call")
+	call = translator.nextCall(t)
+	if call.request.Languages.Target != "ja" {
+		t.Fatalf("follow source target = %q, want ja", call.request.Languages.Target)
 	}
-	settleTranslation(t, ui, "id:composer-translate-dismiss")
+	translator.results <- "そのまま"
+	settleDraftTranslation(t, ui, app)
 
 	// Dismiss hides the banner while keeping the translated text in the composer.
 	ui.Press("id:composer-translate-dismiss")

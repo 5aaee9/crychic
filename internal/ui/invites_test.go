@@ -46,9 +46,13 @@ func newInviteTestApp(t *testing.T, w, h int, seed func(s *state.Store)) (*App, 
 	return a, st, app
 }
 
+// uiWaitLimit bounds waits for background goroutines. Only a failing test
+// reaches it, so it leaves room for a loaded machine.
+const uiWaitLimit = 10 * time.Second
+
 func waitUntil(t *testing.T, app *nsgotest.App, desc string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(uiWaitLimit)
 	for time.Now().Before(deadline) {
 		app.Advance(0)
 		if cond() {

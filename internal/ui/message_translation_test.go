@@ -36,18 +36,43 @@ type translationCall struct {
 }
 
 type testMessageTranslator struct {
-	calls   chan translationCall
-	results chan string
-	failure error
-	closed  atomic.Bool
+	calls    chan translationCall
+	results  chan string
+	failures chan error
+	closed   atomic.Bool
+	// ignoreCancel makes Translate answer after its context ends, as a
+	// provider whose response is already on its way does.
+	ignoreCancel bool
+}
+
+func newTestMessageTranslator() *testMessageTranslator {
+	return &testMessageTranslator{calls: make(chan translationCall, 140), results: make(chan string, 140), failures: make(chan error, 1)}
+}
+
+// nextCall waits for the translation goroutine to reach the translator.
+func (translator *testMessageTranslator) nextCall(t *testing.T) translationCall {
+	t.Helper()
+	select {
+	case call := <-translator.calls:
+		return call
+	case <-time.After(uiWaitLimit):
+		t.Fatal("no translation request")
+		return translationCall{}
+	}
 }
 
 func (translator *testMessageTranslator) Translate(ctx context.Context, provider string, message translation.MessageRef, request translation.Request, refresh bool) (translation.Result, error) {
 	translator.calls <- translationCall{provider: provider, message: message, request: request}
+	canceled := ctx.Done()
+	if translator.ignoreCancel {
+		canceled = nil
+	}
 	select {
 	case text := <-translator.results:
-		return translation.Result{Languages: request.Languages, Segments: []translation.TranslatedSegment{{Text: text}}}, translator.failure
-	case <-ctx.Done():
+		return translation.Result{Languages: request.Languages, Segments: []translation.TranslatedSegment{{Text: text}}}, nil
+	case err := <-translator.failures:
+		return translation.Result{}, err
+	case <-canceled:
 		return translation.Result{}, ctx.Err()
 	}
 }
@@ -72,7 +97,7 @@ func newTranslationTestApp(t *testing.T) (*App, *nsgotest.App, *testMessageTrans
 	prefs.Translation.Enabled = true
 	prefs.Translation.TargetLanguage = "fr"
 	app := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), store)
-	translator := &testMessageTranslator{calls: make(chan translationCall, 8), results: make(chan string, 8)}
+	translator := newTestMessageTranslator()
 	app.translator = translator
 	app.SetInitialRoom(room)
 	ui := nsgotest.Start(t, app.Root, nsgotest.Size(1000, 700))
@@ -82,15 +107,7 @@ func newTranslationTestApp(t *testing.T) (*App, *nsgotest.App, *testMessageTrans
 
 func settleTranslation(t *testing.T, ui *nsgotest.App, selector string) {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		ui.Settle()
-		if ui.Exists(selector) {
-			return
-		}
-		time.Sleep(time.Millisecond)
-	}
-	t.Fatalf("translation UI did not reach %s", selector)
+	waitUntil(t, ui, selector, func() bool { return ui.Exists(selector) })
 }
 
 func TestMessageTranslationSingleMenuToggleAndDraft(t *testing.T) {
@@ -104,13 +121,9 @@ func TestMessageTranslationSingleMenuToggleAndDraft(t *testing.T) {
 	}
 	ui.Press("text:Translate")
 	ui.Settle()
-	select {
-	case call := <-translator.calls:
-		if call.provider != providers.GoogleWebID || call.request.Segments[0].Text != message.Body || call.request.Languages.Target != "fr" {
-			t.Fatalf("request = %+v", call)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("translation request missing")
+	call := translator.nextCall(t)
+	if call.provider != providers.GoogleWebID || call.request.Segments[0].Text != message.Body || call.request.Languages.Target != "fr" {
+		t.Fatalf("request = %+v", call)
 	}
 	ui.Find("text:Translating…")
 	ui.Find("text:Hello world")
@@ -205,38 +218,49 @@ func TestMessageTranslationSingleMenuToggleAndDraft(t *testing.T) {
 
 func TestMessageTranslationEditInvalidatesLateResult(t *testing.T) {
 	app, ui, translator, message := newTranslationTestApp(t)
+	translator.ignoreCancel = true
 	app.translateMessage(app.rootCx, message, false)
 	ui.Settle()
-	<-translator.calls
+	translator.nextCall(t)
 	edited := *message
 	edited.Body = "Edited message"
 	app.store.WithLock(func(st *state.Store) { st.UpsertMessageLocked(message.RoomID, &edited) })
 	app.NotifyStateChanged()
 	ui.Settle()
+	if current := app.translationFor(message).Get(); current.Body != "" {
+		t.Fatalf("edit kept translation state: %+v", current)
+	}
 	translator.results <- "stale translation"
-	ui.Settle()
+
+	// Translating the edit through another translator gives the stale result
+	// time to arrive first.
+	fresh := newTestMessageTranslator()
+	app.translator = fresh
+	app.translateMessage(app.rootCx, &edited, false)
+	fresh.nextCall(t)
+	waitUntil(t, ui, "stale result taken", func() bool { return len(translator.results) == 0 })
 	if ui.Exists("text:stale translation") {
 		t.Fatal("edited message showed stale translation")
 	}
-	if current := app.translationFor(message).Get(); current.Body != "" {
-		t.Fatalf("edit kept translation state: %+v", current)
+	fresh.results <- "fresh translation"
+	settleTranslation(t, ui, "text:fresh translation")
+	if ui.Exists("text:stale translation") {
+		t.Fatal("edited message showed stale translation")
 	}
 }
 
 func TestMessageTranslationFailureRetryAndLanguageSwitch(t *testing.T) {
 	app, ui, translator, message := newTranslationTestApp(t)
-	translator.failure = &translation.Error{Kind: translation.ErrorCredentials, Err: errors.New("private credential failure")}
 	app.translateMessage(app.rootCx, message, false)
-	<-translator.calls
-	translator.results <- ""
+	translator.nextCall(t)
+	translator.failures <- &translation.Error{Kind: translation.ErrorCredentials, Err: errors.New("private credential failure")}
 	settleTranslation(t, ui, "text:Configure the translation service")
 	if ui.Exists("text:private credential failure") {
 		t.Fatal("raw credential error reached UI")
 	}
-	translator.failure = nil
 	ui.Press("text:Retry")
 	ui.Settle()
-	<-translator.calls
+	translator.nextCall(t)
 	translator.results <- "Bonjour again"
 	settleTranslation(t, ui, "text:Bonjour again")
 	ui.SetEnvironment(core.Environment{Locale: "zh-Hans"})
@@ -250,19 +274,11 @@ func TestMessageTranslationFailureRetryAndLanguageSwitch(t *testing.T) {
 func TestMessageTranslationWaitsForDragRelease(t *testing.T) {
 	app, ui, translator, message := newTranslationTestApp(t)
 	app.translateMessage(app.rootCx, message, false)
-	<-translator.calls
+	translator.nextCall(t)
 	app.chatView.motionHeldSig.Set(true)
 	ui.Settle()
 	translator.results <- "Bonjour after drag"
-	deadline := time.Now().Add(time.Second)
-	for app.translationFor(message).Get().Loading && time.Now().Before(deadline) {
-		ui.Settle()
-		time.Sleep(time.Millisecond)
-	}
-	if app.translationFor(message).Get().Loading {
-		t.Fatal("translation did not finish")
-	}
-	ui.Settle()
+	waitUntil(t, ui, "translation finished", func() bool { return app.translationFor(message).Get().Text != "" })
 	if ui.Exists("text:Bonjour after drag") {
 		t.Fatal("translation resized a row during active dragging")
 	}
@@ -279,7 +295,7 @@ func TestMessageTranslationFollowsInterfaceLanguage(t *testing.T) {
 	ui.SetEnvironment(core.Environment{Locale: "zh-Hans"})
 	ui.Settle()
 	app.translateMessage(app.rootCx, message, false)
-	call := <-translator.calls
+	call := translator.nextCall(t)
 	if call.request.Languages.Target != "zh-Hans" {
 		t.Fatalf("target = %s", call.request.Languages.Target)
 	}
@@ -315,7 +331,7 @@ func TestMessageTranslationCompactLayout(t *testing.T) {
 	ui.SetEnvironment(core.Environment{Locale: "zh-Hans"})
 	ui.Settle()
 	app.translateMessage(app.rootCx, message, false)
-	<-translator.calls
+	translator.nextCall(t)
 	translator.results <- "窄窗口译文"
 	settleTranslation(t, ui, "text:窄窗口译文")
 	if ui.Exists("text:Google 网页翻译") {
@@ -354,14 +370,9 @@ func TestMessageTranslationKeepsReadingAnchor(t *testing.T) {
 	}
 	message = reading
 	app.translateMessage(app.rootCx, message, false)
-	<-translator.calls
+	translator.nextCall(t)
 	translator.results <- "Translated content at the reading anchor"
-	deadline := time.Now().Add(time.Second)
-	for app.translationFor(message).Get().Loading && time.Now().Before(deadline) {
-		ui.Settle()
-		time.Sleep(time.Millisecond)
-	}
-	ui.Settle()
+	waitUntil(t, ui, "translation applied", func() bool { return app.translationFor(message).Get().Text != "" })
 	_, after, afterOffset, ok := app.chatView.TopPosition()
 	if !ok || before != after || math.Abs(float64(offset-afterOffset)) > 1 {
 		t.Fatalf("anchor changed from %s %.1f to %s %.1f", before, offset, after, afterOffset)
@@ -398,7 +409,7 @@ func TestMessageTranslationUsesConfiguredService(t *testing.T) {
 func TestMessageTranslationClearsOnLogout(t *testing.T) {
 	app, ui, translator, message := newTranslationTestApp(t)
 	app.translateMessage(app.rootCx, message, false)
-	<-translator.calls
+	translator.nextCall(t)
 	translator.results <- "Bonjour before logout"
 	settleTranslation(t, ui, "text:Bonjour before logout")
 	app.store.WithLock(func(st *state.Store) { st.Account.LoggedIn = false })
@@ -509,14 +520,14 @@ func TestMessageTranslationRichTextInPlaceReplacementAndCopy(t *testing.T) {
 	prefs.Translation.Enabled = true
 	prefs.Translation.TargetLanguage = "fr"
 	app := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), store)
-	translator := &testMessageTranslator{calls: make(chan translationCall, 8), results: make(chan string, 8)}
+	translator := newTestMessageTranslator()
 	app.translator = translator
 	app.SetInitialRoom(room)
 	ui := nsgotest.Start(t, app.Root, nsgotest.Size(1000, 700))
 	ui.Settle()
 
 	app.translateMessage(app.rootCx, message, false)
-	call := <-translator.calls
+	call := translator.nextCall(t)
 	if call.request.Format != translation.TextHTML || call.request.Segments[0].Text != message.FormattedBody {
 		t.Fatalf("rich request = %+v, want TextHTML with FormattedBody", call.request)
 	}
@@ -581,14 +592,14 @@ func TestMessageTranslationEmoteInPlaceReplacement(t *testing.T) {
 	prefs.Translation.Enabled = true
 	prefs.Translation.TargetLanguage = "fr"
 	app := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), store)
-	translator := &testMessageTranslator{calls: make(chan translationCall, 4), results: make(chan string, 4)}
+	translator := newTestMessageTranslator()
 	app.translator = translator
 	app.SetInitialRoom(room)
 	ui := nsgotest.Start(t, app.Root, nsgotest.Size(1000, 700))
 	ui.Settle()
 
 	app.translateMessage(app.rootCx, message, false)
-	call := <-translator.calls
+	call := translator.nextCall(t)
 	if call.request.Format != translation.TextHTML {
 		t.Fatalf("emote format = %q, want html", call.request.Format)
 	}
@@ -617,7 +628,7 @@ func TestMessageTranslationBilingualModeAndSettingsSwitch(t *testing.T) {
 	ui.Settle()
 
 	app.translateMessage(app.rootCx, message, false)
-	<-translator.calls
+	translator.nextCall(t)
 	translator.results <- "Bonjour ensemble"
 	settleTranslation(t, ui, "text:Bonjour ensemble")
 	ui.Find("text:Hello world")
@@ -651,14 +662,14 @@ func TestMessageTranslationBilingualRawMarkdownAndSharedCache(t *testing.T) {
 	prefs.Translation.DisplayMode = config.TranslationDisplayBilingual
 	prefs.Translation.TargetLanguage = "fr"
 	app := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), store)
-	translator := &testMessageTranslator{calls: make(chan translationCall, 8), results: make(chan string, 8)}
+	translator := newTestMessageTranslator()
 	app.translator = translator
 	app.SetInitialRoom(room)
 	ui := nsgotest.Start(t, app.Root, nsgotest.Size(1000, 700))
 	ui.Settle()
 
 	app.translateMessage(app.rootCx, message, false)
-	call := <-translator.calls
+	call := translator.nextCall(t)
 	if call.request.Format != translation.TextHTML || call.request.Segments[0].Text != message.FormattedBody {
 		t.Fatalf("bilingual rich request = %+v, want TextHTML with FormattedBody", call.request)
 	}

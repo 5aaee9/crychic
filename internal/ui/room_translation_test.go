@@ -34,7 +34,7 @@ func TestRoomTranslationPopoverTranslatesRoomAndSkipsOwnMessages(t *testing.T) {
 	prefs.Translation.Enabled = true
 	prefs.Translation.TargetLanguage = "en"
 	app := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), store)
-	translator := &testMessageTranslator{calls: make(chan translationCall, 8), results: make(chan string, 8)}
+	translator := newTestMessageTranslator()
 	app.translator = translator
 	app.SetInitialRoom(room)
 	ui := nsgotest.Start(t, app.Root, nsgotest.Size(1100, 700))
@@ -74,25 +74,19 @@ func TestRoomTranslationPopoverTranslatesRoomAndSkipsOwnMessages(t *testing.T) {
 	ui.Press("id:room-translation-toggle")
 	ui.Settle()
 
-	select {
-	case call := <-translator.calls:
-		if call.message.EventID != "$other1" {
-			t.Fatalf("translated event = %s, want $other1", call.message.EventID)
-		}
-		if call.request.Languages.Source != "ja" || call.request.Languages.Target != "zh-Hans" {
-			t.Fatalf("languages = %+v, want ja -> zh-Hans", call.request.Languages)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("expected room translation request for other user's message")
+	call := translator.nextCall(t)
+	if call.message.EventID != "$other1" {
+		t.Fatalf("translated event = %s, want $other1", call.message.EventID)
+	}
+	if call.request.Languages.Source != "ja" || call.request.Languages.Target != "zh-Hans" {
+		t.Fatalf("languages = %+v, want ja -> zh-Hans", call.request.Languages)
 	}
 	translator.results <- "早上好"
 	settleTranslation(t, ui, "text:早上好")
 
 	// Own message must NOT be auto-translated.
-	select {
-	case call := <-translator.calls:
-		t.Fatalf("own message was unexpectedly auto-translated: %+v", call)
-	default:
+	if n := len(app.translationCancels); n != 0 {
+		t.Fatalf("%d translations still running, want none for the own message", n)
 	}
 
 	// Incoming message from another user translates automatically while active.
@@ -100,13 +94,9 @@ func TestRoomTranslationPopoverTranslatesRoomAndSkipsOwnMessages(t *testing.T) {
 	store.WithLock(func(st *state.Store) { st.UpsertMessageLocked(room, incoming) })
 	app.NotifyStateChanged()
 	ui.Settle()
-	select {
-	case call := <-translator.calls:
-		if call.message.EventID != "$other2" {
-			t.Fatalf("incoming event = %s, want $other2", call.message.EventID)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("incoming message did not auto-translate")
+	call = translator.nextCall(t)
+	if call.message.EventID != "$other2" {
+		t.Fatalf("incoming event = %s, want $other2", call.message.EventID)
 	}
 	translator.results <- "你好吗"
 	settleTranslation(t, ui, "text:你好吗")
@@ -116,13 +106,9 @@ func TestRoomTranslationPopoverTranslatesRoomAndSkipsOwnMessages(t *testing.T) {
 	ui.Settle()
 	ui.Press("text:Translate")
 	ui.Settle()
-	select {
-	case call := <-translator.calls:
-		if call.message.EventID != "$own1" {
-			t.Fatalf("manual own event = %s, want $own1", call.message.EventID)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("manual translation of own message failed")
+	call = translator.nextCall(t)
+	if call.message.EventID != "$own1" {
+		t.Fatalf("manual own event = %s, want $own1", call.message.EventID)
 	}
 	translator.results <- "我自己的消息"
 	settleTranslation(t, ui, "text:我自己的消息")
@@ -163,7 +149,7 @@ func TestRoomTranslationAutoPersistsAndRestores(t *testing.T) {
 	accDir := t.TempDir()
 	app1 := NewApp(config.Dirs{Config: dir}, prefsStore, store)
 	app1.accountPrefsStore = configtest.AccountPrefsStore(t, accDir, "acc", config.DefaultAccountPreferences())
-	tr1 := &testMessageTranslator{calls: make(chan translationCall, 4), results: make(chan string, 4)}
+	tr1 := newTestMessageTranslator()
 	app1.translator = tr1
 	app1.SetInitialRoom(room)
 	ui1 := nsgotest.Start(t, app1.Root, nsgotest.Size(1100, 700))
@@ -176,13 +162,9 @@ func TestRoomTranslationAutoPersistsAndRestores(t *testing.T) {
 	prefsStore.Flush()
 	app1.accountPrefs().Flush()
 
-	select {
-	case call := <-tr1.calls:
-		if call.message.EventID != "$auto1" {
-			t.Fatalf("event = %s", call.message.EventID)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("enabling auto-translate did not trigger translation")
+	call := tr1.nextCall(t)
+	if call.message.EventID != "$auto1" {
+		t.Fatalf("event = %s", call.message.EventID)
 	}
 	tr1.results <- "Hello"
 	settleTranslation(t, ui1, "text:Hello")
@@ -198,19 +180,15 @@ func TestRoomTranslationAutoPersistsAndRestores(t *testing.T) {
 	}
 	app2 := NewApp(config.Dirs{Config: dir}, configtest.PrefsStore(t, dir, reloaded), store)
 	app2.accountPrefsStore = reloadedAcc
-	tr2 := &testMessageTranslator{calls: make(chan translationCall, 4), results: make(chan string, 4)}
+	tr2 := newTestMessageTranslator()
 	app2.translator = tr2
 	app2.SetInitialRoom(room)
 	ui2 := nsgotest.Start(t, app2.Root, nsgotest.Size(1100, 700))
 	ui2.Settle()
 
-	select {
-	case call := <-tr2.calls:
-		if call.message.EventID != "$auto1" {
-			t.Fatalf("restored event = %s", call.message.EventID)
-		}
-	case <-time.After(time.Second):
-		t.Fatal("reloaded room did not auto-translate on open")
+	call = tr2.nextCall(t)
+	if call.message.EventID != "$auto1" {
+		t.Fatalf("restored event = %s", call.message.EventID)
 	}
 	tr2.results <- "Hello restored"
 	settleTranslation(t, ui2, "text:Hello restored")
@@ -266,7 +244,7 @@ func TestRoomTranslationTranslatesOnlyVisibleViewport(t *testing.T) {
 	prefs.Translation.Enabled = true
 	prefs.Translation.TargetLanguage = "fr"
 	app := NewApp(config.Dirs{}, config.NewPrefsStore(nil, prefs), store)
-	translator := &testMessageTranslator{calls: make(chan translationCall, 140), results: make(chan string, 140)}
+	translator := newTestMessageTranslator()
 	app.translator = translator
 	app.SetInitialRoom(room)
 	ui := nsgotest.Start(t, app.Root, nsgotest.Size(1100, 700))
@@ -278,16 +256,13 @@ func TestRoomTranslationTranslatesOnlyVisibleViewport(t *testing.T) {
 	ui.Settle()
 
 	seen := map[string]bool{}
-	for {
-		select {
-		case call := <-translator.calls:
-			seen[call.message.EventID] = true
+	waitUntil(t, ui, "visible messages translated", func() bool {
+		for len(translator.calls) > 0 {
+			seen[(<-translator.calls).message.EventID] = true
 			translator.results <- "ok"
-		default:
-			goto done
 		}
-	}
-done:
+		return len(seen) > 0 && len(app.translationCancels) == 0
+	})
 	if !seen["$m119"] || seen["$m000"] || len(seen) >= 120 {
 		t.Fatalf("translated %d/120 messages (latest=%v oldest=%v), want visible window only", len(seen), seen["$m119"], seen["$m000"])
 	}
