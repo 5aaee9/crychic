@@ -161,6 +161,13 @@ func (s *Service) EnsureRoomLoaded(ctx context.Context, roomID id.RoomID) {
 			pins.apply(st, roomID)
 		}
 	})
+	if unsent, uErr := s.client.DB.Event.GetUnsentByRoom(ctx, roomID); uErr != nil {
+		s.log.Warn().Err(uErr).Stringer("room_id", roomID).Msg("Failed to load unsent messages")
+	} else {
+		for _, ev := range unsent {
+			s.ingestSingleEvent(roomID, ev)
+		}
+	}
 	release()
 	s.notify()
 	if len(pins.missing) > 0 {

@@ -22,6 +22,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/hicli"
 	"crychic/internal/hicli/slidingsync"
 	"crychic/internal/secretstore"
 	"crychic/internal/state"
@@ -434,6 +435,11 @@ func (s *Service) reloadSession(ctx context.Context) {
 }
 
 func (s *Service) loadInitialFromDB(ctx context.Context) {
+	if s.client != nil && s.client.DB != nil {
+		if err := s.client.DB.Event.MarkInterruptedUnsent(ctx, hicli.SendErrorInterrupted); err != nil {
+			s.log.Warn().Err(err).Msg("Failed to mark interrupted unsent messages")
+		}
+	}
 	if !s.IsGuest() {
 		s.loadIgnoredUserList(ctx)
 	}

@@ -469,6 +469,10 @@ var ErrSendCanceled = errors.New("send canceled")
 // CancelSend aborted. The homeserver may still have received it.
 const SendErrorAborted = "send aborted"
 
+// SendErrorInterrupted is the SendError assigned on startup to local echoes
+// whose send was interrupted when the previous process exited.
+const SendErrorInterrupted = "send interrupted"
+
 // errCancelRequested is the context cause CancelSend gives an in-flight send.
 // The HTTP error of an aborted request wraps this cause, so it must differ
 // from ErrSendCanceled or an aborted request would read as a deletion.

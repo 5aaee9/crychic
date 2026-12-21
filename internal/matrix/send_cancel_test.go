@@ -4,6 +4,7 @@
 package matrix
 
 import (
+	"encoding/json/jsontext"
 	"io"
 	"net/http"
 	"strings"
@@ -11,7 +12,11 @@ import (
 	"testing"
 	"time"
 
+	"crychic/internal/hicli"
+	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+	"go.mau.fi/util/jsontime"
+	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/state"
@@ -95,5 +100,130 @@ func TestCancelSending(t *testing.T) {
 	}
 	if n := sends.Load(); n != 1 {
 		t.Fatalf("send requests = %d, want 1", n)
+	}
+}
+
+func TestUnsentMessagesRecoveredOnRoomLoad(t *testing.T) {
+	t.Parallel()
+	const roomID id.RoomID = "!recover:example.org"
+	svc := newHicliTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(r.URL.Path, "/send/") {
+			_, _ = io.WriteString(w, `{"event_id":"$resent1"}`)
+			return
+		}
+		_, _ = io.WriteString(w, "{}")
+	}))
+	ctx := t.Context()
+	if err := svc.client.DB.Room.CreateRow(ctx, roomID); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().Truncate(time.Millisecond)
+	synced := &database.Event{
+		RoomID:    roomID,
+		ID:        "$synced1",
+		Sender:    inviteSelf,
+		Type:      event.EventMessage.Type,
+		Timestamp: jsontime.UM(now.Add(-2 * time.Minute)),
+		Content:   jsontext.Value(`{"msgtype":"m.text","body":"already synced"}`),
+		Unsigned:  jsontext.Value(`{}`),
+	}
+	rowID, err := svc.client.DB.Event.Insert(ctx, synced)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.client.DB.Timeline.Append(ctx, roomID, []database.EventRowID{rowID}); err != nil {
+		t.Fatal(err)
+	}
+	failed := &database.Event{
+		RoomID:        roomID,
+		ID:            "~txn-failed",
+		Sender:        inviteSelf,
+		Type:          event.EventMessage.Type,
+		Timestamp:     jsontime.UM(now.Add(-time.Minute)),
+		Content:       jsontext.Value(`{"msgtype":"m.text","body":"failed earlier"}`),
+		Unsigned:      jsontext.Value(`{}`),
+		TransactionID: "txn-failed",
+		SendError:     "network down",
+	}
+	if _, err := svc.client.DB.Event.Insert(ctx, failed); err != nil {
+		t.Fatal(err)
+	}
+	interrupted := &database.Event{
+		RoomID:        roomID,
+		ID:            "~txn-interrupted",
+		Sender:        inviteSelf,
+		Type:          event.EventMessage.Type,
+		Timestamp:     jsontime.UM(now),
+		Content:       jsontext.Value(`{"msgtype":"m.text","body":"interrupted mid-send"}`),
+		Unsigned:      jsontext.Value(`{}`),
+		TransactionID: "txn-interrupted",
+		SendError:     "not sent",
+	}
+	if _, err := svc.client.DB.Event.Insert(ctx, interrupted); err != nil {
+		t.Fatal(err)
+	}
+
+	complete := make(chan struct{}, 2)
+	handle := svc.client.EventHandler
+	svc.client.EventHandler = func(evt any) {
+		handle(evt)
+		if _, ok := evt.(*jsoncmd.SendComplete); ok {
+			complete <- struct{}{}
+		}
+	}
+
+	// Simulate startup DB load + opening the room.
+	svc.loadInitialFromDB(ctx)
+	svc.EnsureRoomLoaded(ctx, roomID)
+
+	byBody := func() map[string]state.Message {
+		out := make(map[string]state.Message)
+		svc.store.WithRLock(func(st *state.Store) {
+			for _, m := range st.Timelines[roomID] {
+				out[m.Body] = *m
+			}
+		})
+		return out
+	}
+
+	msgs := byBody()
+	if len(msgs) != 3 {
+		t.Fatalf("loaded %d messages, want 3: %+v", len(msgs), msgs)
+	}
+	if m := msgs["failed earlier"]; !m.IsPending || m.SendError != "network down" || m.TimelineRowID != 0 {
+		t.Fatalf("failed echo = %+v, want pending with SendError='network down' and TimelineRowID=0", m)
+	}
+	if m := msgs["interrupted mid-send"]; !m.IsPending || m.SendError != hicli.SendErrorInterrupted || m.TimelineRowID != 0 {
+		t.Fatalf("interrupted echo = %+v, want pending with SendError=%q and TimelineRowID=0", m, hicli.SendErrorInterrupted)
+	}
+
+	// Resending the interrupted message succeeds and promotes it to the server event ID.
+	if err := svc.ResendMessage(ctx, roomID, "txn-interrupted"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-complete:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for resend SendComplete")
+	}
+	if m := byBody()["interrupted mid-send"]; m.IsPending || m.SendError != "" || m.EventID != "$resent1" {
+		t.Fatalf("resent message = %+v, want delivered $resent1", m)
+	}
+
+	// Canceling the failed message removes it from both the timeline and DB.
+	if err := svc.CancelSending(ctx, "txn-failed"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-complete:
+	case <-time.After(3 * time.Second):
+		t.Fatal("timed out waiting for cancel SendComplete")
+	}
+	if _, ok := byBody()["failed earlier"]; ok {
+		t.Fatal("canceled failed message still in timeline")
+	}
+	if unsent, err := svc.client.DB.Event.GetUnsentByRoom(ctx, roomID); err != nil || len(unsent) != 0 {
+		t.Fatalf("remaining unsent = %d, err = %v", len(unsent), err)
 	}
 }

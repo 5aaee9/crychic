@@ -80,8 +80,25 @@ const (
 			SET event_id=excluded.event_id,
 				timestamp=excluded.timestamp,
 				unsigned=excluded.unsigned,
+				send_error=NULL,
 				unknown_top_level=COALESCE(excluded.unknown_top_level, event.unknown_top_level)
 		RETURNING rowid
+	`
+	getUnsentEventsByRoomQuery = `
+		SELECT rowid, 0,
+		       room_id, event_id, sender, type, state_key, timestamp, content, decrypted, decrypted_type,
+		       unsigned, local_content, transaction_id, redacted_by, relates_to, relation_type,
+		       megolm_session_id, decryption_error, send_error, reactions, own_reactions, last_edit_rowid,
+		       unread_type, sticky_duration, unknown_top_level
+		FROM event
+		WHERE room_id = $1 AND event_id LIKE '~%'
+		ORDER BY timestamp ASC, rowid ASC
+	`
+	markInterruptedUnsentQuery = `
+		UPDATE event
+		SET send_error = $1
+		WHERE event_id LIKE '~%'
+		  AND (send_error IS NULL OR send_error = '' OR send_error = 'not sent')
 	`
 	updateEventSendErrorQuery        = `UPDATE event SET send_error = $2 WHERE rowid = $1`
 	deleteUnsentEventQuery           = `DELETE FROM event WHERE rowid = $1 AND event_id LIKE '~%'`
@@ -296,6 +313,18 @@ func (eq *EventQuery) UpdateSendError(ctx context.Context, rowID EventRowID, sen
 // DeleteUnsent deletes a local echo that never got a server event ID.
 func (eq *EventQuery) DeleteUnsent(ctx context.Context, rowID EventRowID) error {
 	return eq.Exec(ctx, deleteUnsentEventQuery, rowID)
+}
+
+// GetUnsentByRoom returns unsent or failed local echoes in roomID, oldest first,
+// with TimelineRowID left at 0 so pagination cursors ignore them.
+func (eq *EventQuery) GetUnsentByRoom(ctx context.Context, roomID id.RoomID) ([]*Event, error) {
+	return eq.QueryMany(ctx, getUnsentEventsByRoomQuery, roomID)
+}
+
+// MarkInterruptedUnsent marks local echoes left in the initial "not sent" state
+// by a previous process with sendError so they surface as failed and retryable.
+func (eq *EventQuery) MarkInterruptedUnsent(ctx context.Context, sendError string) error {
+	return eq.Exec(ctx, markInterruptedUnsentQuery, sendError)
 }
 
 func (eq *EventQuery) UpdateDecrypted(ctx context.Context, evt *Event) error {
