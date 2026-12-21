@@ -16,6 +16,8 @@ import (
 
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/mediacodec"
 )
 
 // Peek returns the picture ref names when it is already in memory, without
@@ -222,7 +224,7 @@ func (m *MediaManager) loadLocalCopy(ctx context.Context, req mediaRequest) (*Me
 		return nil, false
 	}
 	scaled := false
-	if req.source != sourceOriginal && !isSVG(data) && !isAnimatedImage(data) {
+	if req.source != sourceOriginal && !mediacodec.IsSVG(data) && !mediacodec.IsAnimated(data) {
 		if t := scalePicture(ctx, data, req.maxEdge, req.source == sourceThumbnailCrop); t != nil {
 			data, scaled = t.data, true
 		}
@@ -246,7 +248,7 @@ func (m *MediaManager) decodeBounded(ctx context.Context, data []byte, req media
 	if !req.pixels {
 		return decodeMedia(ctx, data, req.maxEdge, req.animated, false)
 	}
-	if w, h, err := probeImageBytes(ctx, data); err == nil && int64(w)*int64(h) >= largeDecodePixels {
+	if w, h, err := mediacodec.Probe(ctx, data); err == nil && int64(w)*int64(h) >= largeDecodePixels {
 		select {
 		case m.largeDecodeSem <- struct{}{}:
 			defer func() { <-m.largeDecodeSem }()
@@ -268,20 +270,20 @@ func (m *MediaManager) decodeBounded(ctx context.Context, data []byte, req media
 // playback. A still picture stays bytes too, unless pixels is set: then it
 // decodes to a bitmap within maxEdge (0 keeps the full size).
 func decodeMedia(ctx context.Context, data []byte, maxEdge int, animated, pixels bool) (*MediaImage, error) {
-	if isSVG(data) {
-		doc, err := svgSource(data)
+	if mediacodec.IsSVG(data) {
+		doc, err := mediacodec.SVGSource(data)
 		if err != nil {
 			return nil, err
 		}
 		return &MediaImage{SVG: doc}, nil
 	}
-	if animated && len(data) <= maxAnimatedImageBytes && isAnimatedImage(data) {
+	if animated && len(data) <= maxAnimatedImageBytes && mediacodec.IsAnimated(data) {
 		return &MediaImage{Animated: data}, nil
 	}
 	if !pixels {
 		return &MediaImage{Still: data}, nil
 	}
-	rgba, err := decodeImageBytes(ctx, data, maxEdge)
+	rgba, err := mediacodec.Decode(ctx, data, maxEdge)
 	if err != nil {
 		return nil, err
 	}

@@ -11,6 +11,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"crychic/internal/mediacodec"
 )
 
 const (
@@ -193,7 +195,7 @@ func (m *MediaManager) loadExternal(ctx context.Context, key, rawURL string) (*M
 		mimeType = strings.TrimSpace(mimeType[:i])
 	}
 	if mimeType == "" {
-		mimeType = SniffMIME(data)
+		mimeType = mediacodec.SniffMIME(data)
 	}
 	if m.cache != nil {
 		_ = m.cache.PutMedia(ctx, key, mimeType, data)
@@ -202,14 +204,14 @@ func (m *MediaManager) loadExternal(ctx context.Context, key, rawURL string) (*M
 }
 
 func decodeExternalMedia(ctx context.Context, data []byte) (*MediaImage, error) {
-	if isSVG(data) {
-		doc, err := svgSource(data)
+	if mediacodec.IsSVG(data) {
+		doc, err := mediacodec.SVGSource(data)
 		if err != nil {
 			return nil, err
 		}
 		return &MediaImage{SVG: doc}, nil
 	}
-	if _, _, err := probeImageBytes(ctx, data); err != nil {
+	if _, _, err := mediacodec.Probe(ctx, data); err != nil {
 		return nil, fmt.Errorf("decode external image: %w", err)
 	}
 	return &MediaImage{Still: data}, nil

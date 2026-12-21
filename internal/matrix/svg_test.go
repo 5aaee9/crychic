@@ -16,6 +16,8 @@ import (
 
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/mediacodec"
 )
 
 const testSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><text x="2" y="15">Hi</text></svg>`
@@ -33,33 +35,6 @@ func gzipBytes(t *testing.T, data []byte) []byte {
 	return buf.Bytes()
 }
 
-func TestLooksLikeSVG(t *testing.T) {
-	t.Parallel()
-	yes := []string{
-		testSVG,
-		"\xef\xbb\xbf<svg/>",
-		"<?xml version=\"1.0\"?>\n<!-- made by hand -->\n<!DOCTYPE svg PUBLIC \"-//W3C//DTD SVG 1.1//EN\" \"x.dtd\" [ <!ENTITY a \"b\"> ]>\n<svg viewBox=\"0 0 1 1\">",
-	}
-	no := []string{
-		"<html><svg></svg></html>",
-		"<svgx/>",
-		"<?xml version=\"1.0\"?><root/>",
-		"<!-- unterminated <svg>",
-		"\x89PNG\r\n\x1a\n",
-		"",
-	}
-	for _, s := range yes {
-		if !looksLikeSVG([]byte(s)) {
-			t.Errorf("looksLikeSVG(%q) = false", s)
-		}
-	}
-	for _, s := range no {
-		if looksLikeSVG([]byte(s)) {
-			t.Errorf("looksLikeSVG(%q) = true", s)
-		}
-	}
-}
-
 func TestDecodeMediaKeepsSVGDocuments(t *testing.T) {
 	t.Parallel()
 	for name, data := range map[string][]byte{"svg": []byte(testSVG), "svgz": gzipBytes(t, []byte(testSVG))} {
@@ -75,42 +50,9 @@ func TestDecodeMediaKeepsSVGDocuments(t *testing.T) {
 
 func TestDecodeMediaRefusesInflatedSVGBomb(t *testing.T) {
 	t.Parallel()
-	doc := append([]byte("<svg>"), bytes.Repeat([]byte(" "), maxSVGBytes)...)
-	if _, err := decodeMedia(context.Background(), gzipBytes(t, doc), 0, false, true); !errors.Is(err, errSVGTooLarge) {
-		t.Fatalf("decodeMedia(bomb) err = %v, want errSVGTooLarge", err)
-	}
-}
-
-func TestSVGIntrinsicSize(t *testing.T) {
-	t.Parallel()
-	tests := []struct {
-		doc  string
-		w, h int
-	}{
-		{`<svg width="40" height="20"/>`, 40, 20},
-		{`<svg width="30pt" height="15pt"/>`, 40, 20},
-		{`<svg width="100%" height="100%" viewBox="0 0 64 32"/>`, 64, 32},
-		{`<svg width="128" viewBox="0,0,64,32"/>`, 128, 64},
-		{`<?xml version="1.0"?><!-- c --><svg viewBox="0 0 10 5"/>`, 10, 5},
-		{`<svg/>`, 0, 0},
-	}
-	for _, tc := range tests {
-		if w, h := svgIntrinsicSize([]byte(tc.doc)); w != tc.w || h != tc.h {
-			t.Errorf("svgIntrinsicSize(%s) = %dx%d, want %dx%d", tc.doc, w, h, tc.w, tc.h)
-		}
-	}
-}
-
-func TestSniffMIMETellsSVGFromXML(t *testing.T) {
-	t.Parallel()
-	if got := SniffMIME([]byte("<?xml version=\"1.0\"?>" + testSVG)); got != svgMIME {
-		t.Fatalf("SniffMIME(svg) = %q, want %q", got, svgMIME)
-	}
-	if got := SniffMIME([]byte("<?xml version=\"1.0\"?><feed/>")); got != "text/xml" {
-		t.Fatalf("SniffMIME(xml) = %q, want text/xml", got)
-	}
-	if got := SniffMIME([]byte("\x00\x00\x00\x1cftypavif\x00\x00\x00\x00")); got != "image/avif" {
-		t.Fatalf("SniffMIME(avif) = %q, want image/avif", got)
+	doc := append([]byte("<svg>"), bytes.Repeat([]byte(" "), mediacodec.MaxSVGBytes)...)
+	if _, err := decodeMedia(context.Background(), gzipBytes(t, doc), 0, false, true); !errors.Is(err, mediacodec.ErrSVGTooLarge) {
+		t.Fatalf("decodeMedia(bomb) err = %v, want mediacodec.ErrSVGTooLarge", err)
 	}
 }
 
@@ -129,8 +71,8 @@ func TestLocalSVGPreviewAndUploadMIME(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	if got := detectUploadMIME(f, "drawing", "text/plain"); got != svgMIME {
-		t.Fatalf("detectUploadMIME = %q, want %q", got, svgMIME)
+	if got := detectUploadMIME(f, "drawing", "text/plain"); got != mediacodec.SVGMIME {
+		t.Fatalf("detectUploadMIME = %q, want %q", got, mediacodec.SVGMIME)
 	}
 }
 
@@ -154,7 +96,7 @@ func TestFetchSVGWithoutMIMEFallsBackToDownload(t *testing.T) {
 			w.WriteHeader(http.StatusNotFound)
 			return
 		}
-		w.Header().Set("Content-Type", svgMIME)
+		w.Header().Set("Content-Type", mediacodec.SVGMIME)
 		_, _ = w.Write([]byte(testSVG))
 	})
 	mi, err := mm.Fetch(context.Background(), MediaRef{MXC: "mxc://example.org/v", Use: MediaInline, Size: 720})
@@ -185,7 +127,7 @@ func TestUploadSVGRecordsSizeAndPrefillsTimeline(t *testing.T) {
 		t.Fatal(err)
 	}
 	info := up.Content.Info
-	if up.Content.MsgType != event.MsgImage || info.MimeType != svgMIME || info.Width != 40 || info.Height != 20 {
+	if up.Content.MsgType != event.MsgImage || info.MimeType != mediacodec.SVGMIME || info.Width != 40 || info.Height != 20 {
 		t.Fatalf("content = %s %s %dx%d, want m.image image/svg+xml 40x20", up.Content.MsgType, info.MimeType, info.Width, info.Height)
 	}
 	ref := MediaRef{MXC: up.MXC, MIME: info.MimeType, Use: MediaInline, Size: InlineImageMaxEdge}

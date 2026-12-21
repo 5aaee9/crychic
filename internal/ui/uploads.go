@@ -22,6 +22,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/mediacodec"
 )
 
 type uploadStatus int
@@ -218,24 +219,13 @@ func (a *App) pickAndUploadFiles(cx *core.Scope, cs *composerState) {
 	})
 }
 
+// inferFileMIME returns a file's MIME type by mediacodec.FileMIME's rule,
+// reading the extension from path when name has none.
 func inferFileMIME(name, path, existing string, sample []byte) string {
-	if existing != "" {
-		return existing
+	if filepath.Ext(name) == "" {
+		name = path
 	}
-	if ext := filepath.Ext(name); ext != "" {
-		if m := mime.TypeByExtension(ext); m != "" {
-			return m
-		}
-	}
-	if ext := filepath.Ext(path); ext != "" {
-		if m := mime.TypeByExtension(ext); m != "" {
-			return m
-		}
-	}
-	if len(sample) > 0 {
-		return matrix.SniffMIME(sample)
-	}
-	return "application/octet-stream"
+	return mediacodec.FileMIME(name, sample, existing)
 }
 
 func extForMIME(mimeType string) string {
@@ -563,7 +553,7 @@ func (a *App) replaceUploadWithEditedImage(cx *core.Scope, uploadID int, edited 
 	if uploadID <= 0 || edited == nil {
 		return "", fmt.Errorf("invalid image")
 	}
-	pngBytes, err := encodeRGBAPNG(edited)
+	pngBytes, err := mediacodec.EncodePNG(edited)
 	if err != nil {
 		return "", err
 	}

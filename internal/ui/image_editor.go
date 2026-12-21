@@ -4,11 +4,9 @@
 package ui
 
 import (
-	"bytes"
 	"image"
 	"image/color"
 	"image/draw"
-	"image/png"
 	"math"
 )
 
@@ -35,14 +33,6 @@ var editorColorSwatches = []editorColorSwatch{
 	{Name: "Blue", Hex: 0x89b4fa, RGBA: color.RGBA{R: 0x89, G: 0xb4, B: 0xfa, A: 0xff}},
 	{Name: "White", Hex: 0xffffff, RGBA: color.RGBA{R: 0xff, G: 0xff, B: 0xff, A: 0xff}},
 	{Name: "Black", Hex: 0x11111b, RGBA: color.RGBA{R: 0x11, G: 0x11, B: 0x1b, A: 0xff}},
-}
-
-func encodeRGBAPNG(img *image.RGBA) ([]byte, error) {
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, img); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
 }
 
 func cloneRGBA(src *image.RGBA) *image.RGBA {

@@ -8,8 +8,6 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
-	"mime"
-	"path/filepath"
 	"slices"
 	"strings"
 
@@ -17,6 +15,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/cache"
+	"crychic/internal/mediacodec"
 )
 
 // CachedMediaKind is what a cached media item was downloaded for.
@@ -229,7 +228,7 @@ func entryMIME(e cache.MediaEntry) string {
 	if e.MIME != "" || !e.File {
 		return e.MIME
 	}
-	return mime.TypeByExtension(filepath.Ext(e.Name))
+	return mediacodec.ExtMIME(e.Name)
 }
 
 // mxcFromCacheKey returns the MXC a disk cache key names, and whether the

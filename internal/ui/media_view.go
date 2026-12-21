@@ -4,10 +4,8 @@
 package ui
 
 import (
-	"bytes"
 	"container/list"
 	"context"
-	"image/png"
 	"os"
 	"strings"
 	"sync"
@@ -21,6 +19,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/mediacodec"
 	"crychic/internal/state"
 )
 
@@ -528,26 +527,22 @@ func normalizeClipboardImageBytes(raw []byte, mime string) (data []byte, isSVG b
 		return nil, false, os.ErrInvalid
 	}
 	// PNG and JPEG are supported natively by all desktop clipboards.
-	if bytes.HasPrefix(raw, []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'}) ||
-		bytes.HasPrefix(raw, []byte{0xff, 0xd8, 0xff}) {
+	switch mediacodec.SniffMIME(raw[:min(len(raw), mediacodec.SniffBytes)]) {
+	case "image/png", "image/jpeg":
 		return raw, false, nil
-	}
-	trimmed := bytes.TrimSpace(raw)
-	if strings.Contains(strings.ToLower(mime), "svg") ||
-		bytes.HasPrefix(trimmed, []byte("<svg")) ||
-		(bytes.HasPrefix(trimmed, []byte("<?xml")) && bytes.Contains(trimmed, []byte("<svg"))) {
+	case mediacodec.SVGMIME:
 		return raw, true, nil
 	}
-	mi, decErr := matrix.DecodeMediaBytes(raw, 0)
+	if strings.Contains(strings.ToLower(mime), "svg") {
+		return raw, true, nil
+	}
+	rgba, decErr := mediacodec.Decode(context.Background(), raw, 0)
 	if decErr != nil {
 		return nil, false, decErr
 	}
-	if mi == nil || mi.RGBA == nil {
-		return nil, false, os.ErrInvalid
-	}
-	var buf bytes.Buffer
-	if encErr := png.Encode(&buf, mi.RGBA); encErr != nil {
+	data, encErr := mediacodec.EncodePNG(rgba)
+	if encErr != nil {
 		return nil, false, encErr
 	}
-	return buf.Bytes(), false, nil
+	return data, false, nil
 }

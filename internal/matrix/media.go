@@ -5,16 +5,11 @@ package matrix
 
 import (
 	"image"
-	_ "image/gif"
-	_ "image/jpeg"
-	_ "image/png"
 	"net/http"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	_ "golang.org/x/image/bmp"
-	_ "golang.org/x/image/webp"
 	"golang.org/x/sync/singleflight"
 
 	"crychic/internal/cache"
@@ -32,10 +27,6 @@ const (
 	maxMemoryBytes             = 128 * 1024 * 1024 // L1 media byte cap (128 MiB), until preferences set it
 	maxFailedEntries           = 1024              // Bounded negative cache cap
 	maxConcurrentFetches       = 8
-	// maxDecodePixels bounds a picture's area before it decodes, as
-	// Telegram's kReadMaxArea does: decoding one this large to RGBA takes
-	// 434 MB.
-	maxDecodePixels = 12032 * 9024
 	// largeDecodePixels is the area from which decodes take turns, so a
 	// few large pictures cannot hold several such buffers at once.
 	largeDecodePixels = 4096 * 4096

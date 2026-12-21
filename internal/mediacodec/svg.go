@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package mediacodec
 
 import (
 	"bytes"
@@ -11,26 +11,24 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"net/http"
 	"strconv"
 	"strings"
 )
 
-const svgMIME = "image/svg+xml"
+// SVGMIME is the media type of SVG documents.
+const SVGMIME = "image/svg+xml"
 
-// maxSVGBytes bounds an SVG document after inflating, so a small .svgz
+// MaxSVGBytes bounds an SVG document after inflating, so a small .svgz
 // cannot grow into an unbounded one.
-const maxSVGBytes = 16 * 1024 * 1024
+const MaxSVGBytes = 16 * 1024 * 1024
 
-// svgSniffBytes is how far into a file the root <svg> element may start.
-const svgSniffBytes = 4096
-
-var errSVGTooLarge = errors.New("svg: document too large")
+// ErrSVGTooLarge reports an SVG document over MaxSVGBytes.
+var ErrSVGTooLarge = errors.New("svg: document too large")
 
 func isGzip(data []byte) bool { return len(data) >= 2 && data[0] == 0x1f && data[1] == 0x8b }
 
-// isSVG reports whether data is an SVG document, plain or gzip-compressed.
-func isSVG(data []byte) bool {
+// IsSVG reports whether data is an SVG document, plain or gzip-compressed.
+func IsSVG(data []byte) bool {
 	if !isGzip(data) {
 		return looksLikeSVG(data)
 	}
@@ -38,7 +36,7 @@ func isSVG(data []byte) bool {
 	if err != nil {
 		return false
 	}
-	head := make([]byte, svgSniffBytes)
+	head := make([]byte, SniffBytes)
 	n, _ := io.ReadFull(zr, head)
 	return looksLikeSVG(head[:n])
 }
@@ -46,7 +44,7 @@ func isSVG(data []byte) bool {
 // looksLikeSVG reports whether the first element of b, past a BOM, the XML
 // declaration, processing instructions, comments and a doctype, is <svg>.
 func looksLikeSVG(b []byte) bool {
-	b = bytes.TrimPrefix(b[:min(len(b), svgSniffBytes)], []byte("\xef\xbb\xbf"))
+	b = bytes.TrimPrefix(b[:min(len(b), SniffBytes)], []byte("\xef\xbb\xbf"))
 	for {
 		b = bytes.TrimLeft(b, " \t\r\n")
 		if len(b) == 0 {
@@ -106,11 +104,11 @@ func doctypeEnd(b []byte) int {
 	return gt + 1
 }
 
-// svgSource returns the document an SVG file holds, inflating .svgz.
-func svgSource(data []byte) ([]byte, error) {
+// SVGSource returns the document an SVG file holds, inflating .svgz.
+func SVGSource(data []byte) ([]byte, error) {
 	if !isGzip(data) {
-		if len(data) > maxSVGBytes {
-			return nil, errSVGTooLarge
+		if len(data) > MaxSVGBytes {
+			return nil, ErrSVGTooLarge
 		}
 		return data, nil
 	}
@@ -118,20 +116,20 @@ func svgSource(data []byte) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("svg: %w", err)
 	}
-	doc, err := io.ReadAll(io.LimitReader(zr, maxSVGBytes+1))
+	doc, err := io.ReadAll(io.LimitReader(zr, MaxSVGBytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("svg: %w", err)
 	}
-	if len(doc) > maxSVGBytes {
-		return nil, errSVGTooLarge
+	if len(doc) > MaxSVGBytes {
+		return nil, ErrSVGTooLarge
 	}
 	return doc, nil
 }
 
-// svgIntrinsicSize returns an SVG document's size in CSS pixels: its width
+// SVGIntrinsicSize returns an SVG document's size in CSS pixels: its width
 // and height, one of them and the viewBox's aspect ratio, or the viewBox's
 // size. It returns 0, 0 when the document names none.
-func svgIntrinsicSize(doc []byte) (int, int) {
+func SVGIntrinsicSize(doc []byte) (int, int) {
 	d := xml.NewDecoder(bytes.NewReader(doc))
 	d.Strict = false
 	for {
@@ -209,22 +207,7 @@ func svgViewBoxSize(s string) (float64, float64) {
 	return w, h
 }
 
-// SniffMIME returns the MIME type sample's content shows, without
-// parameters. It tells SVG documents apart from other XML.
-func SniffMIME(sample []byte) string {
-	if isSVG(sample) {
-		return svgMIME
-	}
-	if len(sample) >= 12 && bytes.Equal(sample[4:8], []byte("ftyp")) && (string(sample[8:12]) == "avif" || string(sample[8:12]) == "avis") {
-		return "image/avif"
-	}
-	t := http.DetectContentType(sample)
-	if i := strings.IndexByte(t, ';'); i >= 0 {
-		t = strings.TrimSpace(t[:i])
-	}
-	return t
-}
-
-func vectorMIME(mimeType string) bool {
-	return strings.EqualFold(strings.TrimSpace(mimeType), svgMIME)
+// IsVectorMIME reports whether mimeType names an SVG document.
+func IsVectorMIME(mimeType string) bool {
+	return strings.EqualFold(strings.TrimSpace(mimeType), SVGMIME)
 }

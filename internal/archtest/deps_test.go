@@ -18,15 +18,30 @@ const mod = "crychic/internal/"
 // forbidden lists, for each package, the packages it must never depend on,
 // directly or through another package.
 var forbidden = map[string][]string{
-	"dbguard":   {"config", "cache", "state", "hicli", "matrix", "ui"},
-	"backoff":   {"supervise", "connstate", "state", "hicli", "matrix", "ui"},
-	"supervise": {"connstate", "state", "hicli", "matrix", "ui"},
-	"netfault":  {"hicli", "matrix", "ui"},
-	"netproxy":  {"hicli", "matrix", "ui"},
-	"connstate": {"state", "hicli", "matrix", "ui"},
-	"state":     {"hicli", "matrix", "ui"},
-	"hicli":     {"matrix", "ui"},
-	"matrix":    {"ui"},
+	"dbguard":    {"config", "cache", "state", "hicli", "matrix", "ui"},
+	"backoff":    {"supervise", "connstate", "state", "hicli", "matrix", "ui"},
+	"supervise":  {"connstate", "state", "hicli", "matrix", "ui"},
+	"netfault":   {"hicli", "matrix", "ui"},
+	"netproxy":   {"hicli", "matrix", "ui"},
+	"connstate":  {"state", "hicli", "matrix", "ui"},
+	"state":      {"hicli", "matrix", "ui"},
+	"hicli":      {"matrix", "ui"},
+	"matrix":     {"ui"},
+	"mediacodec": {"config", "cache", "state", "hicli", "matrix", "ui", "rtc", "voicemsg"},
+}
+
+// mediaCodecOwner is the one package whose production code may import the
+// codecs in mediaCodecImports; every other package goes through it, so
+// all of Crychic reads and writes media the same way.
+const mediaCodecOwner = mod + "mediacodec"
+
+// mediaCodecImports are the image codec packages mediaCodecOwner wraps.
+var mediaCodecImports = []string{
+	"image/gif",
+	"image/jpeg",
+	"image/png",
+	"golang.org/x/image/bmp",
+	"golang.org/x/image/webp",
 }
 
 // forbiddenDirect lists exact packages or prefixes (ending in "/") that a
@@ -106,6 +121,35 @@ func TestDirectImportBoundaries(t *testing.T) {
 			for _, rule := range banned {
 				if strings.HasSuffix(rule, "/") && strings.HasPrefix(imp, rule) || imp == rule {
 					t.Errorf("%s directly imports forbidden package %s", pkg, imp)
+				}
+			}
+		}
+	}
+}
+
+func TestMediaCodecsStayInMediaCodec(t *testing.T) {
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("go tool not found")
+	}
+	const tmpl = "{{.ImportPath}}{{range .Imports}} {{.}}{{end}}"
+	out, err := exec.Command(goBin, "list", "-tags", buildTags(), "-f", tmpl, "crychic/...").Output()
+	if err != nil {
+		t.Fatalf("go list: %v", err)
+	}
+	for _, line := range strings.Split(string(out), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		pkg := fields[0]
+		if pkg == mediaCodecOwner || strings.HasPrefix(pkg, mediaCodecOwner+"/") {
+			continue
+		}
+		for _, imp := range fields[1:] {
+			for _, codec := range mediaCodecImports {
+				if imp == codec {
+					t.Errorf("%s imports %s; decode and encode media through %s instead", pkg, imp, mediaCodecOwner)
 				}
 			}
 		}

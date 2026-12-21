@@ -6,10 +6,11 @@ package ui
 import (
 	"bytes"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"crychic/internal/mediacodec"
 )
 
 var openableTypes = map[string]string{
@@ -68,6 +69,5 @@ func safeToOpen(path string) bool {
 			return false
 		}
 	}
-	sniffed, _, _ := strings.Cut(http.DetectContentType(head), ";")
-	return sniffed == want && !bytes.Contains(bytes.ToLower(head), []byte("<svg"))
+	return mediacodec.SniffMIME(head) == want && !bytes.Contains(bytes.ToLower(head), []byte("<svg"))
 }

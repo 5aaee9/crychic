@@ -6,17 +6,13 @@ package matrix
 import (
 	"bytes"
 	"context"
-	"errors"
-	"image"
-	"image/draw"
 	"io"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/nsgo-dev/nsgo/core"
+	"crychic/internal/mediacodec"
 )
 
 type mediaFetchResult struct {
@@ -69,7 +65,7 @@ func (m *MediaManager) fetchMediaURL(ctx context.Context, client *http.Client, r
 	data := buf.Bytes()
 	mime := resp.Header.Get("Content-Type")
 	if mime == "" {
-		mime = http.DetectContentType(data)
+		mime = mediacodec.SniffMIME(data)
 	}
 	cc := strings.ToLower(resp.Header.Get("Cache-Control"))
 	return mediaFetchResult{
@@ -116,177 +112,6 @@ func parseRetryAfter(v string) (time.Duration, bool) {
 		}
 	}
 	return 0, false
-}
-
-// probeImageBytes reads upright pixel dimensions via the platform native decoder
-// first, falling back to Go's registered image decoders.
-func probeImageBytes(ctx context.Context, data []byte) (int, int, error) {
-	if w, h, err := core.ProbeImage(ctx, data); err == nil {
-		return w, h, nil
-	} else if ctx.Err() != nil {
-		return 0, 0, ctx.Err()
-	} else if errors.Is(err, core.ErrImageTooLarge) {
-		return 0, 0, ErrImageTooLarge
-	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return 0, 0, err
-	}
-	return cfg.Width, cfg.Height, nil
-}
-
-// probeImageFile reads upright pixel dimensions of a local file via the platform
-// native decoder first, falling back to Go's registered image decoders.
-func probeImageFile(ctx context.Context, path string) (int, int, error) {
-	if w, h, err := core.ProbeImageFile(ctx, path); err == nil {
-		return w, h, nil
-	} else if ctx.Err() != nil {
-		return 0, 0, ctx.Err()
-	} else if errors.Is(err, core.ErrImageTooLarge) {
-		return 0, 0, ErrImageTooLarge
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return 0, 0, err
-	}
-	defer f.Close()
-	cfg, _, err := image.DecodeConfig(f)
-	if err != nil {
-		return 0, 0, err
-	}
-	return cfg.Width, cfg.Height, nil
-}
-
-// decodeImageBytes decodes data to an upright premultiplied RGBA bitmap bounded
-// by maxEdge: platform native decoder first, then Go fallback, then error.
-func decodeImageBytes(ctx context.Context, data []byte, maxEdge int) (*image.RGBA, error) {
-	d, err := core.DecodeImage(ctx, data, core.DecodeImageOptions{
-		MaxEdge:   maxEdge,
-		MaxPixels: maxDecodePixels,
-	})
-	if err == nil && d.Image != nil {
-		return d.Image, nil
-	}
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-	if errors.Is(err, core.ErrImageTooLarge) {
-		return nil, ErrImageTooLarge
-	}
-	return decodeAndScaleToRGBAGo(data, maxEdge)
-}
-
-// decodeImageFile decodes a local file to an upright premultiplied RGBA bitmap
-// bounded by maxEdge: platform native file decoder first, then Go fallback.
-func decodeImageFile(ctx context.Context, path string, maxEdge int) (*image.RGBA, error) {
-	d, err := core.DecodeImageFile(ctx, path, core.DecodeImageOptions{
-		MaxEdge:   maxEdge,
-		MaxPixels: maxDecodePixels,
-	})
-	if err == nil && d.Image != nil {
-		return d.Image, nil
-	}
-	if ctx.Err() != nil {
-		return nil, ctx.Err()
-	}
-	if errors.Is(err, core.ErrImageTooLarge) {
-		return nil, ErrImageTooLarge
-	}
-	raw, readErr := os.ReadFile(path)
-	if readErr != nil {
-		return nil, readErr
-	}
-	return decodeAndScaleToRGBAGo(raw, maxEdge)
-}
-
-func decodeAndScaleToRGBA(data []byte, maxEdge int) (*image.RGBA, error) {
-	return decodeImageBytes(context.Background(), data, maxEdge)
-}
-
-func decodeAndScaleToRGBAGo(data []byte, maxEdge int) (*image.RGBA, error) {
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	if int64(cfg.Width)*int64(cfg.Height) > maxDecodePixels {
-		return nil, ErrImageTooLarge
-	}
-	img, _, err := image.Decode(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	b := img.Bounds()
-	w, h := b.Dx(), b.Dy()
-	if w <= 0 || h <= 0 {
-		return nil, errors.New("empty image bounds")
-	}
-	if maxEdge > 0 && (w > maxEdge || h > maxEdge) {
-		var dstW, dstH int
-		if w >= h {
-			dstW = maxEdge
-			dstH = max(1, h*maxEdge/w)
-		} else {
-			dstH = maxEdge
-			dstW = max(1, w*maxEdge/h)
-		}
-		return areaScale(toRGBA(img), dstW, dstH), nil
-	}
-	return toRGBA(img), nil
-}
-
-func toRGBA(img image.Image) *image.RGBA {
-	if rgba, ok := img.(*image.RGBA); ok {
-		return rgba
-	}
-	b := img.Bounds()
-	rgba := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
-	draw.Draw(rgba, rgba.Rect, img, b.Min, draw.Src)
-	return rgba
-}
-
-// areaScale downsizes by exact area averaging: each output pixel is the
-// coverage-weighted mean of the source pixels under it, so fine lines and
-// text do not alias at any ratio. xdraw.BiLinear would allocate a float64
-// buffer of dstW×srcH×32 bytes, 35 MB per 800×800 JPEG on macOS; this
-// keeps one row accumulator. Premultiplied channels average correctly.
-func areaScale(src *image.RGBA, dw, dh int) *image.RGBA {
-	sw, sh := src.Rect.Dx(), src.Rect.Dy()
-	// In units where a source pixel spans dw (dh) and an output pixel spans
-	// sw (sh), every overlap is an integer weight and each output sums to sw×sh.
-	type tap struct{ src, w int }
-	cols := make([][]tap, dw)
-	for x := range dw {
-		lo, hi := x*sw, (x+1)*sw
-		for i := lo / dw; i*dw < hi; i++ {
-			cols[x] = append(cols[x], tap{i, min(hi, (i+1)*dw) - max(lo, i*dw)})
-		}
-	}
-	dst := image.NewRGBA(image.Rect(0, 0, dw, dh))
-	acc := make([]uint64, 4*dw)
-	total := uint64(sw) * uint64(sh)
-	for y := range dh {
-		clear(acc)
-		lo, hi := y*sh, (y+1)*sh
-		for j := lo / dh; j*dh < hi; j++ {
-			wy := uint64(min(hi, (j+1)*dh) - max(lo, j*dh))
-			row := src.Pix[src.PixOffset(src.Rect.Min.X, src.Rect.Min.Y+j):]
-			for x, taps := range cols {
-				for _, t := range taps {
-					w := wy * uint64(t.w)
-					p := row[4*t.src : 4*t.src+4]
-					acc[4*x] += uint64(p[0]) * w
-					acc[4*x+1] += uint64(p[1]) * w
-					acc[4*x+2] += uint64(p[2]) * w
-					acc[4*x+3] += uint64(p[3]) * w
-				}
-			}
-		}
-		out := dst.Pix[y*dst.Stride:]
-		for i, v := range acc {
-			out[i] = uint8((v + total/2) / total)
-		}
-	}
-	return dst
 }
 
 func (f failedFetch) error() error {

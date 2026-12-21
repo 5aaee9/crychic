@@ -9,6 +9,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/mediacodec"
 	"crychic/internal/state"
 )
 
@@ -87,7 +88,7 @@ func (s *Service) rehostPreviewImage(ctx context.Context, src id.ContentURIStrin
 	if err != nil {
 		return rehostedImage{}, err
 	}
-	w, h, err := probeImageBytes(ctx, raw)
+	w, h, err := mediacodec.Probe(ctx, raw)
 	if err != nil {
 		return rehostedImage{}, err
 	}

@@ -5,9 +5,6 @@ package ui
 
 import (
 	"context"
-	"crychic/internal/locales"
-	"crychic/internal/matrix"
-	"crychic/internal/state"
 	"fmt"
 	"image"
 	"image/color"
@@ -25,6 +22,11 @@ import (
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/locales"
+	"crychic/internal/matrix"
+	"crychic/internal/mediacodec"
+	"crychic/internal/state"
 )
 
 // lightboxPixels are a decoded lightbox picture with the image they show,
@@ -476,7 +478,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			a.showToast(locales.ModalUpdatedImage(cx))
 			return
 		}
-		pngBytes, err := encodeRGBAPNG(editImg)
+		pngBytes, err := mediacodec.EncodePNG(editImg)
 		if err != nil {
 			a.showToast(locales.ModalEncodeImageFailed(cx))
 			return
@@ -643,7 +645,7 @@ func (a *App) imageLightboxDialog(cx *core.Scope) core.Node {
 			return
 		}
 		if px, _ := basePixels(); px != nil {
-			pngBytes, err := encodeRGBAPNG(px)
+			pngBytes, err := mediacodec.EncodePNG(px)
 			if err != nil {
 				a.showToast(locales.ModalEncodeImageFailed(cx))
 				return

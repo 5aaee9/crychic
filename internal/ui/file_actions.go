@@ -6,7 +6,6 @@ package ui
 import (
 	"cmp"
 	"errors"
-	"mime"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +13,7 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 
 	"crychic/internal/locales"
+	"crychic/internal/mediacodec"
 )
 
 // isMobilePlatform reports whether cx is running on Android or iOS.
@@ -66,10 +66,7 @@ func photoSaveMIME(mimeHint, name string) (string, bool) {
 	mimeType, _, _ := strings.Cut(mimeHint, ";")
 	mimeType = strings.ToLower(strings.TrimSpace(mimeType))
 	if mimeType == "" || mimeType == "application/octet-stream" {
-		if ext := filepath.Ext(name); ext != "" {
-			extMIME, _, _ := strings.Cut(mime.TypeByExtension(ext), ";")
-			mimeType = strings.ToLower(strings.TrimSpace(extMIME))
-		}
+		mimeType = strings.ToLower(mediacodec.ExtMIME(name))
 	}
 	return mimeType, strings.HasPrefix(mimeType, "image/")
 }

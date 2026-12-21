@@ -12,6 +12,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli"
+	"crychic/internal/mediacodec"
 	"crychic/internal/msc"
 )
 
@@ -67,7 +68,7 @@ var (
 	ErrTimeZoneUnsupported          = errors.New("this homeserver does not support profile time zones")
 	ErrBannerUnsupported            = errors.New("this homeserver does not support profile banners")
 	ErrMediaTooLarge                = errors.New("file is larger than the media cache allows")
-	ErrImageTooLarge                = errors.New("picture has too many pixels to show")
+	ErrImageTooLarge                = mediacodec.ErrImageTooLarge
 	ErrMediaBackoff                 = errors.New("media fetch in backoff")
 	ErrIgnoreSelf                   = errors.New("you cannot ignore yourself")
 	ErrDirectoryTimeout             = errors.New("the room directory did not respond")

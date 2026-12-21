@@ -10,21 +10,19 @@ import (
 	"fmt"
 	"image"
 	"image/draw"
-	"image/jpeg"
-	"image/png"
 	"io"
-	"mime"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/crypto/attachment"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/mediacodec"
 )
 
 const maxUploadBytes = 100 * 1024 * 1024 // 100 MiB safety cap per upload
@@ -60,21 +58,21 @@ func DecodeLocalMedia(path string, maxEdge int) (*MediaImage, error) {
 	if err != nil {
 		return nil, err
 	}
-	var hdr [svgSniffBytes]byte
+	var hdr [mediacodec.SniffBytes]byte
 	n, _ := f.Read(hdr[:])
 	_ = f.Close()
-	if n > 0 && isSVG(hdr[:n]) {
+	if n > 0 && mediacodec.IsSVG(hdr[:n]) {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			return nil, err
 		}
-		doc, err := svgSource(raw)
+		doc, err := mediacodec.SVGSource(raw)
 		if err != nil {
 			return nil, err
 		}
 		return &MediaImage{SVG: doc}, nil
 	}
-	rgba, err := decodeImageFile(context.Background(), path, maxEdge)
+	rgba, err := mediacodec.DecodeFile(context.Background(), path, maxEdge)
 	if err != nil {
 		return nil, err
 	}
@@ -156,65 +154,39 @@ func (l *lockedReadSeekCloser) Close() error {
 	return l.r.Close()
 }
 
-// detectUploadMIME determines the best MIME type for a local file using
-// content sniffing with extension fallback.
+// detectUploadMIME determines the MIME type of a local file to upload, by
+// mediacodec.FileMIME's rule.
 func detectUploadMIME(f *os.File, filename, hint string) string {
-	var sniff [svgSniffBytes]byte
+	var sniff [mediacodec.SniffBytes]byte
 	n, _ := f.ReadAt(sniff[:], 0)
-	detected := ""
-	if n > 0 {
-		detected = SniffMIME(sniff[:n])
-	}
-	extType := ""
-	if ext := filepath.Ext(filename); ext != "" {
-		if t := mime.TypeByExtension(ext); t != "" {
-			if i := strings.IndexByte(t, ';'); i >= 0 {
-				t = strings.TrimSpace(t[:i])
-			}
-			extType = t
-		}
-	}
-	// Prefer sniffed image/video/audio types (accurate even if extension is wrong).
-	if strings.HasPrefix(detected, "image/") || strings.HasPrefix(detected, "video/") || strings.HasPrefix(detected, "audio/") {
-		return detected
-	}
-	if hint != "" && hint != "application/octet-stream" {
-		return hint
-	}
-	if extType != "" {
-		return extType
-	}
-	if detected != "" {
-		return detected
-	}
-	return "application/octet-stream"
+	return mediacodec.FileMIME(filename, sniff[:n], hint)
 }
 
 // imageDimensions returns the size of the image f holds, in pixels, or 0, 0
 // when it cannot tell.
 func imageDimensions(ctx context.Context, f *os.File, path, mimeType string) (int, int) {
-	if vectorMIME(mimeType) {
-		raw, err := io.ReadAll(io.LimitReader(f, maxSVGBytes+1))
+	if mediacodec.IsVectorMIME(mimeType) {
+		raw, err := io.ReadAll(io.LimitReader(f, mediacodec.MaxSVGBytes+1))
 		if err != nil {
 			return 0, 0
 		}
-		doc, err := svgSource(raw)
+		doc, err := mediacodec.SVGSource(raw)
 		if err != nil {
 			return 0, 0
 		}
-		return svgIntrinsicSize(doc)
+		return mediacodec.SVGIntrinsicSize(doc)
 	}
 	if path != "" {
-		if w, h, err := probeImageFile(ctx, path); err == nil {
+		if w, h, err := mediacodec.ProbeFile(ctx, path); err == nil {
 			return w, h
 		}
 		return 0, 0
 	}
-	cfg, _, err := image.DecodeConfig(f)
+	w, h, err := mediacodec.ProbeReader(f)
 	if err != nil {
 		return 0, 0
 	}
-	return cfg.Width, cfg.Height
+	return w, h
 }
 
 func (m *MediaManager) setUploadSizeLimit(limit int64) {
@@ -246,7 +218,7 @@ type pictureThumbnail struct {
 // picture is small enough to show itself, animated or a vector document,
 // which a bitmap thumbnail would not show as it is.
 func makeThumbnail(raw []byte) *pictureThumbnail {
-	if isSVG(raw) || isAnimatedImage(raw) {
+	if mediacodec.IsSVG(raw) || mediacodec.IsAnimated(raw) {
 		return nil
 	}
 	return scalePicture(context.Background(), raw, uploadThumbnailEdge, false)
@@ -257,7 +229,7 @@ func makeThumbnail(raw []byte) *pictureThumbnail {
 // edge-pixel square and cuts off the rest. It returns nil when that leaves
 // the picture as it is or no smaller.
 func scalePicture(ctx context.Context, raw []byte, edge int, crop bool) *pictureThumbnail {
-	w, h, err := probeImageBytes(ctx, raw)
+	w, h, err := mediacodec.Probe(ctx, raw)
 	if err != nil || w <= 0 || h <= 0 {
 		return nil
 	}
@@ -271,7 +243,7 @@ func scalePicture(ctx context.Context, raw []byte, edge int, crop bool) *picture
 	} else if long <= edge {
 		return nil
 	}
-	decoded, err := decodeImageBytes(ctx, raw, decodeEdge)
+	decoded, err := mediacodec.Decode(ctx, raw, decodeEdge)
 	if err != nil {
 		return nil
 	}
@@ -283,18 +255,16 @@ func scalePicture(ctx context.Context, raw []byte, edge int, crop bool) *picture
 		rgba = image.NewRGBA(image.Rect(0, 0, side, side))
 		draw.Draw(rgba, rgba.Bounds(), decoded, image.Pt(x, y), draw.Src)
 	}
-	var buf bytes.Buffer
 	t := &pictureThumbnail{mime: "image/jpeg", width: rgba.Bounds().Dx(), height: rgba.Bounds().Dy()}
 	if rgba.Opaque() {
-		err = jpeg.Encode(&buf, rgba, &jpeg.Options{Quality: 85})
+		t.data, err = mediacodec.EncodeJPEG(rgba, 85)
 	} else {
 		t.mime = "image/png"
-		err = png.Encode(&buf, rgba)
+		t.data, err = mediacodec.EncodePNG(rgba)
 	}
-	if err != nil || (!crop && buf.Len() >= len(raw)) {
+	if err != nil || (!crop && len(t.data) >= len(raw)) {
 		return nil
 	}
-	t.data = buf.Bytes()
 	return t
 }
 
@@ -304,18 +274,18 @@ func scalePicture(ctx context.Context, raw []byte, edge int, crop bool) *picture
 func videoThumbnail(ctx context.Context, path string, info *event.FileInfo) *pictureThumbnail {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	frame, err := core.ExtractVideoFrame(ctx, path, core.VideoFrameOptions{MaxEdge: uploadThumbnailEdge})
+	frame, err := mediacodec.ExtractVideoFrame(ctx, path, uploadThumbnailEdge)
 	if err != nil {
 		return nil
 	}
 	info.Width, info.Height = frame.Width, frame.Height
 	info.Duration = int(frame.Duration.Milliseconds())
-	var buf bytes.Buffer
-	if jpeg.Encode(&buf, frame.Image, &jpeg.Options{Quality: 85}) != nil {
+	data, err := mediacodec.EncodeJPEG(frame.Image, 85)
+	if err != nil {
 		return nil
 	}
 	b := frame.Image.Bounds()
-	return &pictureThumbnail{data: buf.Bytes(), mime: "image/jpeg", width: b.Dx(), height: b.Dy()}
+	return &pictureThumbnail{data: data, mime: "image/jpeg", width: b.Dx(), height: b.Dy()}
 }
 
 // uploadThumbnail uploads t, encrypted when encrypt is true, and records it
@@ -484,7 +454,7 @@ func (m *MediaManager) UploadMedia(
 		if fileSize <= maxImageDownloadBytes {
 			if b, err := os.ReadFile(filePath); err == nil {
 				raw = b
-				info.IsAnimated = isAnimatedImage(raw)
+				info.IsAnimated = mediacodec.IsAnimated(raw)
 				if !info.IsAnimated {
 					extra = map[string]any{"info": map[string]any{"is_animated": false}}
 				}

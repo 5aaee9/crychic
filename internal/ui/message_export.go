@@ -5,12 +5,10 @@ package ui
 
 import (
 	"bytes"
-	"crychic/internal/locales"
-	"crychic/internal/state"
+	"context"
 	"fmt"
 	"image"
 	"image/draw"
-	"image/png"
 	"math"
 	"os"
 	"path/filepath"
@@ -21,6 +19,10 @@ import (
 	"github.com/nsgo-dev/nsgo/base/textview/highlight"
 	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/locales"
+	"crychic/internal/mediacodec"
+	"crychic/internal/state"
 )
 
 type messageExportGroup struct {
@@ -272,18 +274,18 @@ func stitchExportPNGSlices(slices [][]byte) ([]byte, int, int, error) {
 		return nil, 0, 0, fmt.Errorf("no captured slices")
 	}
 	if len(slices) == 1 {
-		cfg, err := png.DecodeConfig(bytes.NewReader(slices[0]))
+		w, h, err := mediacodec.ProbeReader(bytes.NewReader(slices[0]))
 		if err != nil {
 			return nil, 0, 0, err
 		}
-		return slices[0], cfg.Width, cfg.Height, nil
+		return slices[0], w, h, nil
 	}
 
 	imgs := make([]image.Image, 0, len(slices))
 	width := 0
 	totalH := 0
 	for _, data := range slices {
-		img, err := png.Decode(bytes.NewReader(data))
+		img, err := mediacodec.Decode(context.Background(), data, 0)
 		if err != nil {
 			return nil, 0, 0, err
 		}
@@ -307,11 +309,11 @@ func stitchExportPNGSlices(slices [][]byte) ([]byte, int, int, error) {
 		y += b.Dy()
 	}
 
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, out); err != nil {
+	data, err := mediacodec.EncodePNG(out)
+	if err != nil {
 		return nil, 0, 0, err
 	}
-	return buf.Bytes(), width, totalH, nil
+	return data, width, totalH, nil
 }
 
 func (a *App) messageExportOverlay(cx *core.Scope) core.Node {

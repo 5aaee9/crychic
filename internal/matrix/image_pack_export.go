@@ -21,6 +21,8 @@ import (
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/mediacodec"
 )
 
 const (
@@ -290,7 +292,7 @@ func fetchImagePackMedia(ctx context.Context, sources []imagePackMediaSource, fe
 }
 
 func imagePackMediaExtension(data []byte, contentType string) string {
-	switch SniffMIME(data) {
+	switch mediacodec.SniffMIME(data) {
 	case "image/png":
 		return ".png"
 	case "image/gif":

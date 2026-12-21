@@ -19,6 +19,8 @@ import (
 
 	_ "github.com/nsgo-dev/nsgo"
 	"github.com/nsgo-dev/nsgo/core"
+
+	"crychic/internal/mediacodec"
 )
 
 // encodeTestTIFF builds a minimal uncompressed 24-bit RGB little-endian TIFF.
@@ -86,7 +88,7 @@ func TestNativeFirstDecodesFormatGoCannot(t *testing.T) {
 		t.Skipf("native decoder unavailable for TIFF in this environment: %v", err)
 	}
 
-	w, h, err := probeImageBytes(ctx, raw)
+	w, h, err := mediacodec.Probe(ctx, raw)
 	if err != nil || w != 32 || h != 16 {
 		t.Fatalf("probeImageBytes(tiff) = (%d, %d, %v), want (32, 16, nil)", w, h, err)
 	}
@@ -115,7 +117,7 @@ func TestNativeFirstDecodesFormatGoCannot(t *testing.T) {
 	if err := os.WriteFile(tiffPath, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	pw, ph, err := probeImageFile(ctx, tiffPath)
+	pw, ph, err := mediacodec.ProbeFile(ctx, tiffPath)
 	if err != nil || pw != 32 || ph != 16 {
 		t.Fatalf("probeImageFile(tiff) = (%d, %d, %v), want (32, 16, nil)", pw, ph, err)
 	}

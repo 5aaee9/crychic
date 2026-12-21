@@ -24,6 +24,7 @@ import (
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/mediacodec"
 	"crychic/internal/state"
 )
 
@@ -407,7 +408,7 @@ func readImagePackZIP(ctx context.Context, filename string) (*ImagePackImport, m
 		if mediaBytes > imagePackMediaLimit {
 			return nil, nil, ErrImagePackTooLarge
 		}
-		contentType := SniffMIME(blob)
+		contentType := mediacodec.SniffMIME(blob)
 		if !strings.HasPrefix(contentType, "image/") {
 			return nil, nil, fmt.Errorf("%w: %s", ErrImagePackInvalid, field.name)
 		}
