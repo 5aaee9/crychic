@@ -58,9 +58,6 @@ func TestFormatsTable(t *testing.T) {
 			t.Errorf("%s listed twice", f.MIME)
 		}
 		seen[f.MIME] = true
-		if len(f.Decoders) == 0 {
-			t.Errorf("%s has no decoder", f.MIME)
-		}
 	}
 	if !IsAnimatableMIME(" Image/GIF ") || !IsAnimatableMIME("image/webp") || IsAnimatableMIME("image/png") || IsAnimatableMIME("image/jpeg") {
 		t.Error("IsAnimatableMIME disagrees with the table")

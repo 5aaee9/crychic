@@ -5,29 +5,10 @@ package mediacodec
 
 import "strings"
 
-// Decoder names what turns a format into pixels or sound.
-type Decoder string
-
-const (
-	// DecoderNative is the platform's own decoder: ImageIO on Apple
-	// platforms, glycin on Linux and WIC on Windows for pictures;
-	// AVFoundation, GStreamer, Media Foundation and MediaMetadataRetriever
-	// for video and audio. On Linux glycin and GStreamer are optional, so
-	// a format only they read fails where they are missing.
-	DecoderNative Decoder = "native"
-	// DecoderGo is a decoder compiled into Crychic, which reads the format
-	// on every platform.
-	DecoderGo Decoder = "go"
-	// DecoderVector is the UI's SVG renderer.
-	DecoderVector Decoder = "vector"
-)
-
-// Format is one media format Crychic knows: how it shows and which
-// decoders read it, in the order Crychic tries them.
+// Format is one media format Crychic handles specially. Whether this
+// machine reads it is CanDecodeImage's and CanPlay's to say.
 type Format struct {
 	MIME string
-	// Decoders lists the decoders that read the format, tried in order.
-	Decoders []Decoder
 	// Animatable is set for a format that may hold an animation, which
 	// plays from its bytes on the native player.
 	Animatable bool
@@ -42,18 +23,11 @@ type Format struct {
 // not listed still goes to the native decoder, then Go's; other video and
 // audio go to the native player as they are.
 var Formats = []Format{
-	{MIME: "image/jpeg", Decoders: []Decoder{DecoderNative, DecoderGo}},
-	{MIME: "image/png", Decoders: []Decoder{DecoderNative, DecoderGo}},
-	{MIME: "image/apng", Decoders: []Decoder{DecoderNative, DecoderGo}, Animatable: true},
-	{MIME: "image/gif", Decoders: []Decoder{DecoderNative, DecoderGo}, Animatable: true},
-	{MIME: "image/webp", Decoders: []Decoder{DecoderNative, DecoderGo}, Animatable: true},
-	{MIME: "image/bmp", Decoders: []Decoder{DecoderNative, DecoderGo}},
-	{MIME: "image/avif", Decoders: []Decoder{DecoderNative}},
-	{MIME: "image/heic", Decoders: []Decoder{DecoderNative}},
-	{MIME: "image/heif", Decoders: []Decoder{DecoderNative}},
-	{MIME: "image/tiff", Decoders: []Decoder{DecoderNative}},
-	{MIME: SVGMIME, Decoders: []Decoder{DecoderVector}, Vector: true},
-	{MIME: "audio/ogg", Decoders: []Decoder{DecoderGo}, PlaybackDecode: true},
+	{MIME: "image/apng", Animatable: true},
+	{MIME: "image/gif", Animatable: true},
+	{MIME: "image/webp", Animatable: true},
+	{MIME: SVGMIME, Vector: true},
+	{MIME: "audio/ogg", PlaybackDecode: true},
 }
 
 // LookupFormat returns the entry of Formats for mimeType, ignoring case
