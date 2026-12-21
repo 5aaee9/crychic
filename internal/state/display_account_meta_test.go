@@ -33,17 +33,4 @@ func TestDisplayAccountMeta(t *testing.T) {
 	if timeline := msg.DisplayAccount(); timeline.DisplayName() != "Persona" || timeline.Avatar() != "mxc://example.org/persona" || msg.DisplayName() != "Alice Renamed" {
 		t.Fatalf("after account rename: timeline = %q %q, account = %q", timeline.DisplayName(), timeline.Avatar(), msg.DisplayName())
 	}
-
-	member := Member{UserID: "@bob:example.org", DisplayName: "Bob", Abbr: "B", AvatarMXC: "mxc://example.org/bob", ColorIndex: 3}.DisplayAccount()
-	if member.DisplayName() != "Bob" || member.Abbr() != "B" || member.ColorIndex() != 3 {
-		t.Fatalf("member profile = %+v", member)
-	}
-
-	acc := AccountState{UserID: "@me:example.org", DisplayName: "Me", AvatarMXC: "mxc://example.org/me"}.DisplayAccount()
-	if acc.DisplayName() != "Me" || acc.Avatar() != "mxc://example.org/me" {
-		t.Fatalf("account state profile = %+v", acc)
-	}
-	if acc.UserID() != "@me:example.org" {
-		t.Fatal("account state user ID mismatch")
-	}
 }

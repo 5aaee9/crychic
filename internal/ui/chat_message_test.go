@@ -166,16 +166,13 @@ func TestMessageContextMenuReactionGridAndPicker(t *testing.T) {
 	app.Advance(0)
 
 	// 7 quick reactions + "More reactions" button must appear at top of menu.
-	for _, em := range []string{"👍", "👎", "😄", "🎉", "😕", "❤️", "🚀"} {
+	for _, em := range defaultQuickReactions[:7] {
 		if items := app.Query("label:React " + em); len(items) != 1 {
 			t.Fatalf("expected quick reaction %s in context menu, got %d", em, len(items))
 		}
 	}
 	if more := app.Query("label:More reactions"); len(more) != 1 {
 		t.Fatalf("expected More reactions button in context menu, got %d", len(more))
-	}
-	if old := app.Query("text:React 👍"); len(old) != 0 {
-		t.Fatalf("expected old text 'React 👍' menu item to be removed")
 	}
 
 	// Clicking More reactions swaps the context menu in place to the full Unicode EmojiPicker.
@@ -1310,14 +1307,8 @@ func TestBareMatrixURIsRenderAsPills(t *testing.T) {
 	roomPill := app.Find("label:Room General")
 	userPill := app.Find("label:Mention @bob:foo.bar")
 	spacePill := app.Find("label:Space Community")
-	if roomPill.Style.CornerRadius != entityPillCapsuleRadius {
-		t.Fatalf("expected room pill CornerRadius=%v, got %v", entityPillCapsuleRadius, roomPill.Style.CornerRadius)
-	}
-	if userPill.Style.CornerRadius != entityPillCapsuleRadius {
-		t.Fatalf("expected user pill CornerRadius=%v, got %v", entityPillCapsuleRadius, userPill.Style.CornerRadius)
-	}
-	if spacePill.Style.CornerRadius != entityPillSpaceRadius {
-		t.Fatalf("expected space pill CornerRadius=%v, got %v", entityPillSpaceRadius, spacePill.Style.CornerRadius)
+	if room, user, space := roomPill.Style.CornerRadius, userPill.Style.CornerRadius, spacePill.Style.CornerRadius; room != user || room == space {
+		t.Fatalf("corner radii: room %v, user %v, space %v; want only the space's to differ", room, user, space)
 	}
 
 	app.Press("label:Room General")

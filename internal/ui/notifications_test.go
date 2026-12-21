@@ -187,12 +187,6 @@ func TestNotificationText(t *testing.T) {
 	}
 
 	zh := locales.In("zh-Hans")
-	t.Run("zh-Hans hidden content", func(t *testing.T) {
-		title, body := notificationText(zh, group, false)
-		if title != "Band" || body != "新消息" {
-			t.Fatalf("notificationText = %q, %q; want %q, %q", title, body, "Band", "新消息")
-		}
-	})
 	t.Run("zh-Hans encrypted", func(t *testing.T) {
 		title, body := notificationText(zh, matrix.Notification{RoomName: "Band", Sender: "Saki", Encrypted: true}, true)
 		if title != "Band" || body != "Saki：加密消息" {

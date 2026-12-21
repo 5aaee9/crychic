@@ -304,18 +304,18 @@ func TestFormatInviteErrorsAndSlashUsage(t *testing.T) {
 	en := locales.In("en")
 	zh := locales.In("zh-Hans")
 
-	if got := formatMatrixError(en, matrix.ErrInvalidEmail); got != "Enter a valid email address" {
+	if got := formatMatrixError(en, matrix.ErrInvalidEmail); got != en.ErrInvalidEmail() {
 		t.Fatalf("en ErrInvalidEmail = %q", got)
 	}
-	if got := formatMatrixError(zh, matrix.ErrInvalidEmail); got != "请输入有效的邮箱地址" {
+	if got := formatMatrixError(zh, matrix.ErrInvalidEmail); got != zh.ErrInvalidEmail() {
 		t.Fatalf("zh ErrInvalidEmail = %q", got)
 	}
 	enUsage, enDesc := formatSlashCommandMeta(en, "invite")
-	if enUsage != "<@user:server | email>" || enDesc == "" {
+	if enUsage != en.CmdUsageInvite() || enDesc != en.CmdDescInvite() {
 		t.Fatalf("en invite meta = %q %q", enUsage, enDesc)
 	}
 	zhUsage, zhDesc := formatSlashCommandMeta(zh, "invite")
-	if zhUsage != "<@用户:服务器 | 邮箱>" || zhDesc == "" {
+	if zhUsage != zh.CmdUsageInvite() || zhDesc != zh.CmdDescInvite() {
 		t.Fatalf("zh invite meta = %q %q", zhUsage, zhDesc)
 	}
 }

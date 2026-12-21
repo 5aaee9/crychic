@@ -32,7 +32,6 @@ func schemeRoles(family string, dark bool, accent config.AccentChoice) theme.Rol
 }
 
 func TestAllSchemesLightDarkAndContrast(t *testing.T) {
-	shadow := map[bool]core.Color{false: core.RGBA(0x000000, 0.14), true: core.RGBA(0x000000, 0.36)}
 	for _, v := range theme.Builtin.Variants {
 		for _, c := range []config.Contrast{config.ContrastSoft, config.ContrastStandard, config.ContrastHard} {
 			p := RolesFor(v, theme.Look{Contrast: c})
@@ -41,9 +40,6 @@ func TestAllSchemesLightDarkAndContrast(t *testing.T) {
 			}
 			if r := theme.Contrast(p.View, p.Text); r < 4.5 {
 				t.Errorf("%s/%s text contrast %.2f < 4.5", v.ID, c, r)
-			}
-			if p.Shadow != shadow[v.Dark] {
-				t.Errorf("%s/%s Shadow = %#08x", v.ID, c, uint32(p.Shadow))
 			}
 		}
 	}

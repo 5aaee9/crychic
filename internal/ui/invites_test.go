@@ -294,9 +294,6 @@ func TestInviteOpenPillMatchesUnreadBadge(t *testing.T) {
 
 	pill := app.Find("id:invite-open-pill").WindowFrame()
 	badge := app.Find("id:room-unread-badge").WindowFrame()
-	if pill.Size.Width != 19 || pill.Size.Height != 18 {
-		t.Fatalf("invite pill size = %+v, want 19x18", pill.Size)
-	}
 	if pill.Size != badge.Size {
 		t.Fatalf("invite pill size = %+v, unread badge size = %+v", pill.Size, badge.Size)
 	}

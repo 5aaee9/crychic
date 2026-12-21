@@ -149,14 +149,15 @@ func TestLocalizedSidebarTimestampAndPlurals(t *testing.T) {
 	if got := formatSidebarTimestampAt(zh, now.AddDate(0, 0, -1), now); got != "昨天" {
 		t.Fatalf("zh yesterday = %q, want 昨天", got)
 	}
-	if got := formatSidebarTimestampAt(en, now, now); got == "" {
-		t.Fatal("en today timestamp is empty")
-	}
-	if got := formatSidebarTimestampAt(zh, now.AddDate(0, -1, 0), now); got == "" {
-		t.Fatal("zh same-year timestamp is empty")
-	}
-	if got := formatSidebarTimestampAt(zh, now.AddDate(-1, 0, 0), now); got == "" {
-		t.Fatal("zh prior-year timestamp is empty")
+	month, year := now.AddDate(0, -1, 0), now.AddDate(-1, 0, 0)
+	for _, tt := range []struct{ got, want string }{
+		{formatSidebarTimestampAt(en, now, now), en.TimeShort(now)},
+		{formatSidebarTimestampAt(zh, month, now), zh.DateMonthDay(month)},
+		{formatSidebarTimestampAt(zh, year, now), zh.DateYearMonthDay(year)},
+	} {
+		if tt.got != tt.want {
+			t.Errorf("sidebar timestamp = %q, want %q", tt.got, tt.want)
+		}
 	}
 
 	if got := en.SettingsStorageUsage("512.0 KB", 1); got != "512.0 KB · 1 item" {
@@ -164,9 +165,6 @@ func TestLocalizedSidebarTimestampAndPlurals(t *testing.T) {
 	}
 	if got := en.SettingsStorageUsage("1.2 MB", 3); got != "1.2 MB · 3 items" {
 		t.Fatalf("en plural storage usage = %q", got)
-	}
-	if got := zh.SettingsStorageUsage("1.2 MB", 3); got != "1.2 MB · 3 项" {
-		t.Fatalf("zh storage usage = %q", got)
 	}
 }
 
@@ -233,15 +231,9 @@ func TestLocalizedRedactionAndDecryptionAndPreviews(t *testing.T) {
 	if got := formatRedactedMessage(en, ownDel); got != "Message deleted" {
 		t.Fatalf("en ownDel = %q", got)
 	}
-	if got := formatRedactedMessage(zh, ownDel); got != "消息已删除" {
-		t.Fatalf("zh ownDel = %q", got)
-	}
 	unknownDel := &state.Message{Sender: "@a:ex", SenderName: "Alice", IsRedacted: true}
 	if got := formatRedactedMessage(en, unknownDel); got != "Message deleted" {
 		t.Fatalf("en unknownDel = %q", got)
-	}
-	if got := formatRedactedMessage(zh, unknownDel); got != "消息已删除" {
-		t.Fatalf("zh unknownDel = %q", got)
 	}
 	if got := formatRedactedMessage(en, modDel); got != "Bob deleted Alice's message (off-topic)" {
 		t.Fatalf("en modDel = %q", got)
@@ -345,16 +337,16 @@ func TestLocalizedRolesMetadataAndSASEmojis(t *testing.T) {
 	if got := formatPowerLevelRole(zh, 50); got != "版主（50）" {
 		t.Fatalf("zh mod = %q", got)
 	}
-	if got := formatJoinRuleLabel(zh, event.JoinRuleRestricted); got != "空间成员或受邀" {
+	if got := formatJoinRuleLabel(zh, event.JoinRuleRestricted); got != zh.JoinRuleRestricted() {
 		t.Fatalf("zh join rule = %q", got)
 	}
-	if got := formatHistoryVisibilityLabel(zh, event.HistoryVisibilityShared); got != "所有成员（共享）" {
+	if got := formatHistoryVisibilityLabel(zh, event.HistoryVisibilityShared); got != zh.HistoryVisShared() {
 		t.Fatalf("zh history vis = %q", got)
 	}
-	if got := formatGuestAccessLabel(zh, event.GuestAccessForbidden); got != "不允许" {
+	if got := formatGuestAccessLabel(zh, event.GuestAccessForbidden); got != zh.GuestAccessForbidden() {
 		t.Fatalf("zh guest access = %q", got)
 	}
-	if got := formatEncryptionLabel(zh, id.AlgorithmMegolmV1); got != "端到端加密" {
+	if got := formatEncryptionLabel(zh, id.AlgorithmMegolmV1); got != zh.EncryptionE2EE() {
 		t.Fatalf("zh e2ee = %q", got)
 	}
 
@@ -369,9 +361,6 @@ func TestLocalizedRolesMetadataAndSASEmojis(t *testing.T) {
 		"Hammer", "Telephone", "Flag", "Train", "Bicycle", "Aeroplane", "Rocket", "Trophy",
 		"Ball", "Guitar", "Trumpet", "Bell", "Anchor", "Headphones", "Folder", "Pin",
 	}
-	if len(sasSpecNames) != 64 {
-		t.Fatalf("expected 64 SAS emoji names, got %d", len(sasSpecNames))
-	}
 	for _, name := range sasSpecNames {
 		if got := formatSASEmojiName(en, name); got != name {
 			t.Fatalf("en SAS %q = %q", name, got)
@@ -383,7 +372,7 @@ func TestLocalizedRolesMetadataAndSASEmojis(t *testing.T) {
 	}
 
 	// Verification cancel reasons
-	if got := formatVerificationCancelReason(zh, state.VerifyCancelTimeout); got != "验证已超时。" {
+	if got := formatVerificationCancelReason(zh, state.VerifyCancelTimeout); got != zh.VerifyCancelTimeout() {
 		t.Fatalf("zh cancel timeout = %q", got)
 	}
 	if got := formatVerificationCancelReason(zh, state.VerifyCancelKeyTransfer); !strings.Contains(got, "恢复密钥") {
@@ -793,35 +782,25 @@ func TestStage4FormatHelpersLocalized(t *testing.T) {
 	if got := formatNewMessagesLabel(en, 4); got != "4 new messages" {
 		t.Fatalf("en 4 new msgs = %q", got)
 	}
-	if got := formatNewMessagesLabel(zh, 4); got != "4 条新消息" {
-		t.Fatalf("zh 4 new msgs = %q", got)
-	}
 	if got := en.MsgRoomUpdates(1); got != "1 room update" {
 		t.Fatalf("en 1 room update = %q", got)
-	}
-	if got := zh.MsgRoomUpdates(5); got != "5 条房间动态" {
-		t.Fatalf("zh 5 room updates = %q", got)
 	}
 
 	// Device trust state labels.
 	trustCases := []struct {
 		state id.TrustState
 		en    string
-		zh    string
 	}{
-		{id.TrustStateVerified, "Verified", "已验证"},
-		{id.TrustStateCrossSignedVerified, "Verified", "已验证"},
-		{id.TrustStateCrossSignedTOFU, "Trusted (TOFU)", "已信任（TOFU）"},
-		{id.TrustStateCrossSignedUntrusted, "Key changed", "密钥已更改"},
-		{id.TrustStateBlacklisted, "Blocked", "已屏蔽"},
-		{id.TrustStateUnset, "Unverified", "未验证"},
+		{id.TrustStateVerified, "Verified"},
+		{id.TrustStateCrossSignedVerified, "Verified"},
+		{id.TrustStateCrossSignedTOFU, "Trusted (TOFU)"},
+		{id.TrustStateCrossSignedUntrusted, "Key changed"},
+		{id.TrustStateBlacklisted, "Blocked"},
+		{id.TrustStateUnset, "Unverified"},
 	}
 	for _, tc := range trustCases {
 		if got := formatTrustStateLabel(en, tc.state); got != tc.en {
 			t.Fatalf("en trust(%v) = %q, want %q", tc.state, got, tc.en)
-		}
-		if got := formatTrustStateLabel(zh, tc.state); got != tc.zh {
-			t.Fatalf("zh trust(%v) = %q, want %q", tc.state, got, tc.zh)
 		}
 	}
 

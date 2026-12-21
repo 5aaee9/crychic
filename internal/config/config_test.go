@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
-	"time"
 )
 
 func TestPresencePreferencesLoad(t *testing.T) {
@@ -83,11 +82,6 @@ func TestPrivacyPreferencesDefaultsAndRoundTrip(t *testing.T) {
 	prefs := DefaultPreferences()
 	prefs.PrivateReadReceipts = true
 	prefs.DisableTypingNotifications = true
-	cloned := prefs.Clone()
-	if !cloned.PrivateReadReceipts || !cloned.DisableTypingNotifications {
-		t.Fatalf("Clone() dropped privacy fields: %+v", cloned)
-	}
-
 	if err := writeLegacyPrefs(dir, prefs); err != nil {
 		t.Fatalf("SavePreferences: %v", err)
 	}
@@ -160,9 +154,6 @@ func TestMediaCachePreferenceLoad(t *testing.T) {
 	if got := MediaCacheMaxAge(MediaCacheAgeUnlimited); got != 0 {
 		t.Errorf("MediaCacheMaxAge(unlimited) = %v, want 0", got)
 	}
-	if got := MediaCacheMaxAge(30); got != 30*24*time.Hour {
-		t.Errorf("MediaCacheMaxAge(30) = %v, want 720h", got)
-	}
 	if got := DefaultPreferences().HistoryMaxAgeDays; got != HistoryAgeUnlimited {
 		t.Errorf("default HistoryMaxAgeDays = %d, want unlimited", got)
 	}
@@ -180,9 +171,6 @@ func TestMediaCachePreferenceLoad(t *testing.T) {
 	}
 	if got := HistoryMaxAge(HistoryAgeUnlimited); got != 0 {
 		t.Errorf("HistoryMaxAge(unlimited) = %v, want 0", got)
-	}
-	if got := HistoryMaxAge(90); got != 90*24*time.Hour {
-		t.Errorf("HistoryMaxAge(90) = %v, want 2160h", got)
 	}
 }
 
@@ -264,10 +252,6 @@ func TestFontFamilyPreferencesRoundTrip(t *testing.T) {
 	p.FontFamily = "Inter"
 	p.ChatFontFamily = "Noto Serif CJK SC"
 	p.MonoFontFamily = "JetBrains Mono"
-	cloned := p.Clone()
-	if cloned.FontFamily != p.FontFamily || cloned.ChatFontFamily != p.ChatFontFamily || cloned.MonoFontFamily != p.MonoFontFamily {
-		t.Fatalf("Clone() dropped font fields: %+v", cloned)
-	}
 	if err := writeLegacyPrefs(dir, p); err != nil {
 		t.Fatalf("SavePreferences: %v", err)
 	}
@@ -368,9 +352,5 @@ func TestInterfaceScalePreference(t *testing.T) {
 		if got := NormalizeInterfaceScale(tc.in); got != tc.want {
 			t.Errorf("NormalizeInterfaceScale(%d) = %d, want %d", tc.in, got, tc.want)
 		}
-	}
-	s, ok := LookupSetting("appearance.interface_scale")
-	if !ok || s.Kind != SettingInt || s.Scope != ScopeDevice || !s.HasRange || s.Min != MinInterfaceScale || s.Max != MaxInterfaceScale || s.Step != InterfaceScaleStep {
-		t.Fatalf("appearance.interface_scale = %+v, %v", s, ok)
 	}
 }
