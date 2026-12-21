@@ -647,7 +647,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 						}
 
 						displayName := d.DisplayName
-						card := a.adwProfileCard(cx, ps.card(profileCard{
+						cardSpec := profileCard{
 							Banner: userBanner.Get,
 							Seed:   string(uid),
 							Avatar: a.adwAvatar(
@@ -666,7 +666,12 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 									a.openBannerViewer(userBanner.GetUntracked(), displayName)
 								}
 							},
-						}))
+						}
+						if avatarMXC := d.AvatarMXC; avatarMXC != "" {
+							cardSpec.OnAvatar = func() { a.openAvatarViewer(avatarMXC, displayName) }
+							cardSpec.AvatarTooltip = func() string { return locales.DetailsViewAvatar(cx) }
+						}
+						card := a.adwProfileCard(cx, ps.card(cardSpec))
 						var manageDMRoomID id.RoomID
 						if d.RoomID != "" && !d.IsSelf && a.store != nil {
 							a.store.WithRLock(func(st *state.Store) {

@@ -1637,6 +1637,7 @@ detailsCountRooms:
 detailsCountSubSpaces:
   message: "{count, plural, other {# 個子空間}}"
 detailsViewMembers: 檢視成員
+detailsViewAvatar: 檢視頭像
 detailsRoomUpgraded: 此房間已升級。
 detailsOpenNewRoom: 開啟新房間
 detailsRoomContinues: 此房間由早先的房間升級而來。

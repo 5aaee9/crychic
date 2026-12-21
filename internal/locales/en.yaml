@@ -1804,6 +1804,7 @@ detailsCountRooms:
 detailsCountSubSpaces:
   message: "{count, plural, one {# sub-space} other {# sub-spaces}}"
 detailsViewMembers: View members
+detailsViewAvatar: View avatar
 detailsRoomUpgraded: This room has been upgraded.
 detailsOpenNewRoom: Open New Room
 detailsRoomContinues: This room continues an earlier room.

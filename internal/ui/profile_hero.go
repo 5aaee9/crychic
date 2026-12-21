@@ -212,6 +212,10 @@ type profileCard struct {
 	OnBanner func(hasBanner bool)
 	// BannerTooltip names what pressing the banner does.
 	BannerTooltip func() string
+	// OnAvatar runs when the avatar is pressed: nil keeps it inert.
+	OnAvatar func()
+	// AvatarTooltip names what pressing the avatar does.
+	AvatarTooltip func() string
 	// BannerBusy shows a spinner over the banner, e.g. while uploading.
 	BannerBusy func() bool
 	// Offset is the scroll view's vertical offset; nil keeps the card still.
@@ -272,7 +276,7 @@ func (a *App) adwProfileCard(cx *core.Scope, c profileCard) core.Node {
 	}
 	banner := core.View{
 		TestID:  "profile-banner",
-		Tooltip: a.profileBannerTooltip(c.BannerTooltip),
+		Tooltip: a.profileCardTooltip(c.BannerTooltip),
 		OnPress: func(core.PressEvent) {
 			if c.OnBanner != nil && (c.BannerBusy == nil || !c.BannerBusy()) {
 				c.OnBanner(hasBanner())
@@ -298,13 +302,26 @@ func (a *App) adwProfileCard(cx *core.Scope, c profileCard) core.Node {
 	}
 
 	avatarBox := uiPt(profileAvatarSize + 2*profileAvatarRing)
+	avatarRole := core.RoleNone
+	if c.OnAvatar != nil {
+		avatarRole = core.RoleButton
+	}
 	avatar := core.View{
+		TestID:    "profile-avatar",
+		Role:      avatarRole,
+		LabelFunc: c.AvatarTooltip,
+		Tooltip:   a.profileCardTooltip(c.AvatarTooltip),
+		OnPress: func(core.PressEvent) {
+			if c.OnAvatar != nil {
+				c.OnAvatar()
+			}
+		},
 		StyleFunc: func() core.Style {
 			// The avatar shrinks toward its bottom edge as the banner condenses;
 			// past that the pinned bar covers it as it scrolls on.
 			t := profileCollapse(offset(), bannerH())
 			p := a.roles()
-			return core.Style{
+			st := core.Style{
 				Width:           core.Pt(avatarBox),
 				Height:          core.Pt(avatarBox),
 				CornerRadius:    c.AvatarRadius + uiPt(profileAvatarRing),
@@ -314,6 +331,11 @@ func (a *App) adwProfileCard(cx *core.Scope, c profileCard) core.Node {
 				TransformOrigin: core.ObjectPosition{X: core.PositionAxis{Offset: core.Pct(0)}, Y: core.PositionAxis{Offset: core.Pct(100)}},
 				Transform:       core.Transform{Scale: 1 - 0.45*t},
 			}
+			if c.OnAvatar != nil {
+				st.Cursor = core.CursorPointer
+				st.Hover = &core.Style{Opacity: core.Alpha(0.85)}
+			}
+			return st
 		},
 		Children: []core.Node{c.Avatar},
 	}
@@ -349,8 +371,8 @@ func (a *App) adwProfileCard(cx *core.Scope, c profileCard) core.Node {
 	}
 }
 
-// profileBannerTooltip shows tip over the banner while it says something.
-func (a *App) profileBannerTooltip(tip func() string) core.Node {
+// profileCardTooltip shows tip over a profile card part while it says something.
+func (a *App) profileCardTooltip(tip func() string) core.Node {
 	if tip == nil {
 		return nil
 	}
@@ -617,6 +639,14 @@ func (a *App) openBannerViewer(mxc id.ContentURIString, caption string) {
 		return
 	}
 	a.lightbox.Set(&lightboxTarget{MXC: mxc, Caption: caption, ReadOnly: true})
+}
+
+// openAvatarViewer shows a user avatar full size in the image viewer.
+func (a *App) openAvatarViewer(mxc id.ContentURIString, caption string) {
+	if mxc == "" || a.lightbox == nil {
+		return
+	}
+	a.lightbox.Set(&lightboxTarget{MXC: mxc, Caption: caption, ReadOnly: true, Thumb: avatarMediaRef(mxc)})
 }
 
 // profileScroll is the scroll state a profile card follows.

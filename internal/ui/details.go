@@ -667,6 +667,17 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 						a.openBannerViewer(cardSpec.Banner(), name)
 					}
 				}
+				avatarMXC := core.Untracked(cx, func() id.ContentURIString {
+					_, _, mxc := liveIdentity(d)
+					return mxc
+				})
+				if avatarMXC != "" {
+					cardSpec.OnAvatar = func() {
+						name, _, mxc := liveIdentity(d)
+						a.openAvatarViewer(mxc, name)
+					}
+					cardSpec.AvatarTooltip = func() string { return locales.DetailsViewAvatar(cx) }
+				}
 				cardSpec.Trailing = slices.Clone(roomActions)
 				if len(rs.editRows) > 0 {
 					pages[detailsPageEdit] = []core.Node{a.adwPreferencesGroupFunc(cx, nil, nil, rs.editRows...)}

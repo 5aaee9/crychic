@@ -16,6 +16,70 @@ import (
 	"crychic/internal/state"
 )
 
+func TestDetailsAvatarOpensReadOnlyLightbox(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		isSpace bool
+		label   string
+	}{
+		{"space", true, "Guild"},
+		{"room", false, "Lounge"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			idStr := "!" + tc.name + "-avatar:example.org"
+			roomID := id.RoomID(idStr)
+			avatarMXC := id.ContentURIString("mxc://example.org/" + tc.name + "-avatar")
+			st := state.NewStore()
+			st.WithLock(func(s *state.Store) {
+				s.Account.LoggedIn = true
+				s.Account.Verified = true
+				s.Account.UserID = "@me:example.org"
+				s.Rooms[roomID] = &state.Room{ID: roomID, Name: tc.label, Abbr: tc.label[:1], IsSpace: tc.isSpace, AvatarMXC: avatarMXC}
+			})
+			a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+			app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700))
+			app.Advance(0)
+			a.postToRoot(func(cx *core.Scope) {
+				a.openDetailsPage(cx, roomID, detailsPageMain)
+				a.detailsData.Set(&matrix.RoomDetails{ID: roomID, Name: tc.label, Abbr: tc.label[:1], IsSpace: tc.isSpace, AvatarMXC: avatarMXC})
+			})
+			app.Settle()
+
+			if got := app.Find("id:profile-avatar").Props.Role; got != core.RoleButton {
+				t.Fatalf("%s details avatar role = %v, want RoleButton", tc.name, got)
+			}
+			app.Press("id:profile-avatar")
+			app.Advance(0)
+
+			got := a.lightbox.Get()
+			if got == nil {
+				t.Fatalf("expected pressing %s details avatar to open the lightbox", tc.name)
+			}
+			if string(got.MXC) != string(avatarMXC) {
+				t.Fatalf("%s lightbox MXC = %q, want %q", tc.name, got.MXC, avatarMXC)
+			}
+			if !got.ReadOnly {
+				t.Fatalf("expected %s details avatar lightbox to be read-only", tc.name)
+			}
+			if got.Caption != tc.label {
+				t.Fatalf("%s lightbox caption = %q, want %q", tc.name, got.Caption, tc.label)
+			}
+			if a.detailsRoom.Get() != roomID {
+				t.Fatalf("%s details closed after opening avatar lightbox: %q", tc.name, a.detailsRoom.Get())
+			}
+
+			app.Key("escape")
+			app.Advance(0)
+			if a.lightbox.Get() != nil {
+				t.Fatalf("expected escape to close the %s avatar lightbox", tc.name)
+			}
+			if a.detailsRoom.Get() != roomID {
+				t.Fatalf("escape closed %s details with the avatar lightbox: %q", tc.name, a.detailsRoom.Get())
+			}
+		})
+	}
+}
+
 func TestRoomDetailsSubpages(t *testing.T) {
 	const room = id.RoomID("!pages:example.org")
 	st := state.NewStore()
