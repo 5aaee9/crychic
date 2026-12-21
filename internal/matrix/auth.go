@@ -78,6 +78,11 @@ func supportsOAuthRegister(meta *oauth.ServerMetadata) bool {
 	return meta != nil && slices.Contains(meta.PromptValuesSupported, oauth.PromptValueCreate)
 }
 
+// loopbackRedirectURI is the redirect URI Crychic registers. RFC 8252 section
+// 7.3: a loopback redirect URI is registered without a port and the server
+// accepts any port at authorization time. Some servers reject a registered port.
+const loopbackRedirectURI = "http://127.0.0.1/callback"
+
 // crychicClientMetadata describes Crychic as a public native client; each
 // login flow adds the grant types and redirects it uses. The server shows
 // ClientURI on its consent page as the app's home page. The spec requires
@@ -314,12 +319,9 @@ func (s *Service) loginOAuthBrowser(ctx context.Context, info *LoginInfo, prompt
 	}
 	port := tcpAddr.Port
 	redirectURI := fmt.Sprintf("http://127.0.0.1:%d/callback", port)
-	// RFC 8252 section 7.3: a loopback redirect URI is registered without a port and the
-	// server accepts any port at authorization time. Some servers reject a registered port.
-	registeredRedirectURI := "http://127.0.0.1/callback"
 
 	clientMetadata := crychicClientMetadata()
-	clientMetadata.RedirectURIs = []string{registeredRedirectURI}
+	clientMetadata.RedirectURIs = []string{loopbackRedirectURI}
 	clientMetadata.GrantTypes = []oauth.GrantType{oauth.GrantTypeAuthorizationCode, oauth.GrantTypeRefreshToken}
 	clientMetadata.ResponseTypes = []oauth.ResponseType{oauth.ResponseTypeCode}
 	clientMeta, err := target.registerClient(ctx, info.HomeserverURL, clientMetadata)

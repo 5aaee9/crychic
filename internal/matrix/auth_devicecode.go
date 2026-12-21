@@ -45,7 +45,11 @@ func (s *Service) LoginDeviceCode(ctx context.Context, info *LoginInfo, onCode f
 		return ErrAuthDeviceUnsupported
 	}
 	clientMetadata := crychicClientMetadata()
-	clientMetadata.GrantTypes = []oauth.GrantType{oauth.GrantTypeDeviceCode, oauth.GrantTypeRefreshToken}
+	// The device flow never redirects, but Tuwunel rejects a registration without
+	// a redirect URI and the authorization code grant. compat(tuwunel)
+	clientMetadata.RedirectURIs = []string{loopbackRedirectURI}
+	clientMetadata.GrantTypes = []oauth.GrantType{oauth.GrantTypeAuthorizationCode, oauth.GrantTypeDeviceCode, oauth.GrantTypeRefreshToken}
+	clientMetadata.ResponseTypes = []oauth.ResponseType{oauth.ResponseTypeCode}
 	clientMeta, err := s.client.API.OAuthRegisterClient(ctx, &jsoncmd.OAuthRegisterClientParams{
 		HomeserverURL:  info.HomeserverURL,
 		ClientMetadata: clientMetadata,

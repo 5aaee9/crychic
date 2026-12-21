@@ -5,6 +5,8 @@ package matrix
 
 import (
 	"context"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -137,6 +139,58 @@ func TestPollDeviceCode(t *testing.T) {
 				t.Fatalf("waits = %v, want %v", waits, tc.wantWaits)
 			}
 		})
+	}
+}
+
+func TestLoginDeviceCodeRegistration(t *testing.T) {
+	t.Parallel()
+	var registered oauth.ClientMetadata
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if writeMinimalPostLoginStub(w, r) {
+			return
+		}
+		switch r.URL.Path {
+		case "/_matrix/client/v1/auth_metadata":
+			_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]any{
+				"issuer":                        srv.URL,
+				"registration_endpoint":         srv.URL + "/oauth/register",
+				"device_authorization_endpoint": srv.URL + "/oauth/device",
+				"token_endpoint":                srv.URL + "/oauth/token",
+			})
+		case "/oauth/register":
+			if err := json.UnmarshalRead(r.Body, &registered); err != nil {
+				t.Errorf("decode registration: %v", err)
+			}
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"client_id":"crychic-test-client"}`))
+		case "/oauth/device":
+			_, _ = w.Write([]byte(`{"device_code":"d","user_code":"ABCD","verification_uri":"https://auth.example.org/device","expires_in":600}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+
+	svc, _ := newRegisterTestService(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	info := &LoginInfo{HomeserverURL: srv.URL, ServerName: "example.org", SupportsDeviceCode: true}
+	err := svc.LoginDeviceCode(ctx, info, func(DeviceCode) { cancel() })
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("LoginDeviceCode err = %v, want context.Canceled", err)
+	}
+
+	if want := []string{"http://127.0.0.1/callback"}; !slices.Equal(registered.RedirectURIs, want) {
+		t.Errorf("redirect_uris = %v, want %v", registered.RedirectURIs, want)
+	}
+	if want := []oauth.ResponseType{"code"}; !slices.Equal(registered.ResponseTypes, want) {
+		t.Errorf("response_types = %v, want %v", registered.ResponseTypes, want)
+	}
+	for _, grant := range []oauth.GrantType{"authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code"} {
+		if !slices.Contains(registered.GrantTypes, grant) {
+			t.Errorf("grant_types = %v, want %s included", registered.GrantTypes, grant)
+		}
 	}
 }
 
