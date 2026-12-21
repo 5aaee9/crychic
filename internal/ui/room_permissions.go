@@ -364,23 +364,29 @@ func (a *App) roomPermissionsSubpage(cx *core.Scope, roomID id.RoomID, isSpace b
 				}
 			},
 			Children: []core.Node{
-				core.Input{
-					TestID: testID,
-					Value:  sig.Get,
-					OnChange: func(v string) {
-						sig.Set(v)
-						bumpDraft()
-					},
-					OnSubmit: func(string) { saveDraft() },
-					StyleFunc: func() core.Style {
-						return core.Style{
-							Width:    core.Pt(uiPt(46)),
-							Height:   core.Pt(uiPt(22)),
-							FontSize: uiPt(13),
-							Color:    a.roles().Text,
-						}
-					},
-				},
+				func() core.Node {
+					inputRef := new(core.Ref)
+					return a.adwTextInputMenu(cx, textInputMenuOptions{
+						Ref: inputRef,
+					}, core.Input{
+						Ref:    inputRef,
+						TestID: testID,
+						Value:  sig.Get,
+						OnChange: func(v string) {
+							sig.Set(v)
+							bumpDraft()
+						},
+						OnSubmit: func(string) { saveDraft() },
+						StyleFunc: func() core.Style {
+							return core.Style{
+								Width:    core.Pt(uiPt(46)),
+								Height:   core.Pt(uiPt(22)),
+								FontSize: uiPt(13),
+								Color:    a.roles().Text,
+							}
+						},
+					})
+				}(),
 				a.adwDropdownMenu(
 					core.Style{FlexShrink: core.NoShrink},
 					core.AlignEnd,

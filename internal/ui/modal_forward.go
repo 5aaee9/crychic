@@ -378,7 +378,10 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 					return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextFaint}
 				},
 			},
-			core.Input{
+			a.adwTextInputMenu(cx, textInputMenuOptions{
+				Ref:   searchRef,
+				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)},
+			}, core.Input{
 				Ref:             searchRef,
 				AutoFocus:       true,
 				TestID:          "forward-search",
@@ -386,9 +389,9 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 				PlaceholderFunc: func() string { return locales.ModalForwardSearchPlaceholder(cx) },
 				OnChange:        func(s string) { query.Set(s) },
 				StyleFunc: func() core.Style {
-					return core.Style{FlexGrow: 1, FontSize: uiPt(13), Color: a.roles().Text}
+					return core.Style{MinWidth: core.Pt(0), FontSize: uiPt(13), Color: a.roles().Text}
 				},
-			},
+			}),
 		},
 	}
 

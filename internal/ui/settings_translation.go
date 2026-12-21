@@ -920,30 +920,39 @@ func (s *settingsState) translationTestSection(cx *core.Scope, providerID string
 					}
 				},
 				Children: []core.Node{
-					core.Input{
-						TestID:          "translation-test-input",
-						Value:           inputSig.Get,
-						PlaceholderFunc: func() string { return locales.TranslationOfflineTestPlaceholder(cx) },
-						OnChange: func(v string) {
-							inputSig.Set(v)
-							if strings.TrimSpace(v) == "" {
-								clearOutput()
-							}
-						},
-						OnSubmit: func(v string) {
-							runTranslate(v)
-						},
-						StyleFunc: func() core.Style {
-							return core.Style{
+					func() core.Node {
+						inputRef := new(core.Ref)
+						return a.adwTextInputMenu(cx, textInputMenuOptions{
+							Ref: inputRef,
+							Style: core.Style{
 								FlexGrow:   1,
 								FlexShrink: core.Shrink(1),
 								MinWidth:   core.Pt(0),
-								Height:     core.Pt(uiPt(26)),
-								FontSize:   uiPt(13.5),
-								Color:      a.roles().Text,
-							}
-						},
-					},
+							},
+						}, core.Input{
+							Ref:             inputRef,
+							TestID:          "translation-test-input",
+							Value:           inputSig.Get,
+							PlaceholderFunc: func() string { return locales.TranslationOfflineTestPlaceholder(cx) },
+							OnChange: func(v string) {
+								inputSig.Set(v)
+								if strings.TrimSpace(v) == "" {
+									clearOutput()
+								}
+							},
+							OnSubmit: func(v string) {
+								runTranslate(v)
+							},
+							StyleFunc: func() core.Style {
+								return core.Style{
+									MinWidth: core.Pt(0),
+									Height:   core.Pt(uiPt(26)),
+									FontSize: uiPt(13.5),
+									Color:    a.roles().Text,
+								}
+							},
+						})
+					}(),
 					core.Show{
 						When: func() bool { return inputSig.Get() != "" && !translatingSig.Get() },
 						Then: func(btnCx *core.Scope) core.Node {

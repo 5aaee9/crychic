@@ -453,33 +453,45 @@ func (a *App) buildRoomSettingsSections(
 						Gap:        uiPt(8),
 					},
 					Children: []core.Node{
-						core.Input{
-							Ref:            topicInputRef,
-							TestID:         "room-settings-topic-input",
-							Value:          topicInput.Get,
-							Multiline:      true,
-							SubmitBehavior: core.SubmitBehaviorNewline,
-							PlaceholderFunc: func() string {
-								if isSpace {
-									return locales.RoomSettingsSpaceTopicPlaceholder(cx)
-								}
-								return locales.RoomSettingsRoomTopicPlaceholder(cx)
-							},
-							OnChange: topicInput.Set,
-							StyleFunc: func() core.Style {
-								return core.Style{
+						func() core.Node {
+							topicSel := newInputSelectionTracker(cx)
+							return a.adwTextInputMenu(cx, textInputMenuOptions{
+								Ref:      topicInputRef,
+								Value:    topicInput.GetUntracked,
+								Sel:      topicSel,
+								Markdown: true,
+								Style: core.Style{
 									FlexGrow:   1,
 									FlexShrink: core.Shrink(1),
 									FlexBasis:  core.Pt(0),
 									MinWidth:   core.Pt(0),
-									MinHeight:  core.Pt(uiPt(42)),
-									MaxHeight:  core.Pt(uiPt(112)),
-									FontSize:   uiPt(13.5),
-									LineHeight: uiPt(19),
-									Color:      a.roles().Text,
-								}
-							},
-						},
+								},
+							}, core.Input{
+								Ref:            topicInputRef,
+								TestID:         "room-settings-topic-input",
+								Value:          topicInput.Get,
+								Multiline:      true,
+								SubmitBehavior: core.SubmitBehaviorNewline,
+								PlaceholderFunc: func() string {
+									if isSpace {
+										return locales.RoomSettingsSpaceTopicPlaceholder(cx)
+									}
+									return locales.RoomSettingsRoomTopicPlaceholder(cx)
+								},
+								OnChange:          topicInput.Set,
+								OnSelectionChange: topicSel.OnChange,
+								StyleFunc: func() core.Style {
+									return core.Style{
+										MinWidth:   core.Pt(0),
+										MinHeight:  core.Pt(uiPt(42)),
+										MaxHeight:  core.Pt(uiPt(112)),
+										FontSize:   uiPt(13.5),
+										LineHeight: uiPt(19),
+										Color:      a.roles().Text,
+									}
+								},
+							})
+						}(),
 						core.Show{
 							When: savingTopic.Get,
 							Then: func(cx *core.Scope) core.Node {
@@ -802,7 +814,15 @@ func (a *App) buildRoomSettingsSections(
 				placeholder = "room"
 			}
 		}
-		fieldChildren = append(fieldChildren, core.Input{
+		fieldChildren = append(fieldChildren, a.adwTextInputMenu(cx, textInputMenuOptions{
+			Ref: aliasInputRef,
+			Style: core.Style{
+				FlexGrow:   1,
+				FlexShrink: core.Shrink(1),
+				FlexBasis:  core.Pt(0),
+				MinWidth:   core.Pt(uiPt(64)),
+			},
+		}, core.Input{
 			Ref:         aliasInputRef,
 			Value:       aliasInput.Get,
 			Placeholder: placeholder,
@@ -810,17 +830,14 @@ func (a *App) buildRoomSettingsSections(
 			OnSubmit:    func(string) { addAlias() },
 			StyleFunc: func() core.Style {
 				return core.Style{
-					FlexGrow:   1,
-					FlexShrink: core.Shrink(1),
-					FlexBasis:  core.Pt(0),
-					MinWidth:   core.Pt(uiPt(64)),
+					MinWidth:   core.Pt(0),
 					Height:     core.Pt(uiPt(28)),
 					FontFamily: a.effectiveMonoFontFamily(),
 					FontSize:   uiPt(13),
 					Color:      a.roles().Text,
 				}
 			},
-		})
+		}))
 		if ownServer != "" {
 			serverSuffix := ":" + ownServer
 			fieldChildren = append(fieldChildren, core.View{

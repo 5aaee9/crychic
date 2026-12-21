@@ -276,23 +276,33 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 															}
 														},
 													},
-													core.Input{
-														Ref:            topicRef,
-														Value:          topic.Get,
-														Multiline:      true,
-														SubmitBehavior: core.SubmitBehaviorNewline,
-														OnChange:       topic.Set,
-														StyleFunc: func() core.Style {
-															return core.Style{
-																MinWidth:   core.Pt(0),
-																MinHeight:  core.Pt(uiPt(42)),
-																MaxHeight:  core.Pt(uiPt(96)),
-																FontSize:   uiPt(13.5),
-																LineHeight: uiPt(19),
-																Color:      a.roles().Text,
-															}
-														},
-													},
+													func() core.Node {
+														topicSel := newInputSelectionTracker(cx)
+														return a.adwTextInputMenu(cx, textInputMenuOptions{
+															Ref:      topicRef,
+															Value:    topic.GetUntracked,
+															Sel:      topicSel,
+															Markdown: true,
+															Style:    core.Style{MinWidth: core.Pt(0)},
+														}, core.Input{
+															Ref:               topicRef,
+															Value:             topic.Get,
+															Multiline:         true,
+															SubmitBehavior:    core.SubmitBehaviorNewline,
+															OnChange:          topic.Set,
+															OnSelectionChange: topicSel.OnChange,
+															StyleFunc: func() core.Style {
+																return core.Style{
+																	MinWidth:   core.Pt(0),
+																	MinHeight:  core.Pt(uiPt(42)),
+																	MaxHeight:  core.Pt(uiPt(96)),
+																	FontSize:   uiPt(13.5),
+																	LineHeight: uiPt(19),
+																	Color:      a.roles().Text,
+																}
+															},
+														})
+													}(),
 												},
 											}
 										}(),

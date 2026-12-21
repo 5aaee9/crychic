@@ -52,7 +52,7 @@ func TestRoomMenuToggleClearsPending(t *testing.T) {
 			app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 700))
 			app.Settle()
 
-			app.RightClick("text:Lobby")
+			app.RightClick(`text:"Lobby"`)
 			app.Settle()
 			app.Press("label:Mark as Read")
 			app.Settle()

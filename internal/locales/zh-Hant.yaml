@@ -2861,3 +2861,21 @@ settingLocked: 在 settings.json 中設定
 settingOn: 開
 settingOff: 關
 settingEmpty: 空
+
+# Text input context menu
+inputMenuUndo: 復原
+inputMenuRedo: 重做
+inputMenuCut: 剪下
+inputMenuCopy: 複製
+inputMenuPaste: 貼上
+inputMenuDelete: 刪除
+inputMenuSelectAll: 全選
+inputMenuFormatting: 格式
+inputMenuFormatBold: 粗體
+inputMenuFormatItalic: 斜體
+inputMenuFormatStrike: 刪除線
+inputMenuFormatQuote: 引用
+inputMenuFormatMonospace: 等寬程式碼
+inputMenuFormatSpoiler: 劇透隱藏
+inputMenuFormatLink: 插入連結
+inputMenuFormatClear: 清除格式

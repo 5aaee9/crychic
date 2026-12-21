@@ -3094,3 +3094,21 @@ settingOff: "Off"
 settingEmpty:
   message: Empty
   description: Shown for a setting whose value is an empty text or list.
+
+# Text input context menu
+inputMenuUndo: Undo
+inputMenuRedo: Redo
+inputMenuCut: Cut
+inputMenuCopy: Copy
+inputMenuPaste: Paste
+inputMenuDelete: Delete
+inputMenuSelectAll: Select All
+inputMenuFormatting: Formatting
+inputMenuFormatBold: Bold
+inputMenuFormatItalic: Italic
+inputMenuFormatStrike: Strikethrough
+inputMenuFormatQuote: Quote
+inputMenuFormatMonospace: Monospace
+inputMenuFormatSpoiler: Spoiler
+inputMenuFormatLink: Create Link
+inputMenuFormatClear: Clear Formatting

@@ -128,7 +128,9 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 												}
 											},
 											Children: []core.Node{
-												core.Input{
+												s.app.adwTextInputMenu(cx, textInputMenuOptions{
+													Ref: nameInputRef,
+												}, core.Input{
 													Ref:             nameInputRef,
 													Value:           s.displayNameInput.Get,
 													PlaceholderFunc: func() string { return locales.SettingsDisplayName(cx) },
@@ -137,7 +139,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 													StyleFunc: func() core.Style {
 														return core.Style{FontSize: uiPt(14), FontWeight: core.FontWeightSemibold, Color: s.app.roles().Text}
 													},
-												},
+												}),
 											},
 										}
 									}),
@@ -319,32 +321,44 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 									Gap:        uiPt(8),
 								},
 								Children: []core.Node{
-									core.Input{
-										Ref:             inputRef,
-										TestID:          "settings-bio-input",
-										Value:           s.bioInput.Get,
-										Multiline:       true,
-										SubmitBehavior:  core.SubmitBehaviorNewline,
-										PlaceholderFunc: func() string { return locales.SettingsBioPlaceholder(cx) },
-										OnChange: func(v string) {
-											s.bioDirty = true
-											s.bioErr.Set("")
-											s.bioInput.Set(v)
-										},
-										StyleFunc: func() core.Style {
-											return core.Style{
+									func() core.Node {
+										bioSel := newInputSelectionTracker(cx)
+										return s.app.adwTextInputMenu(cx, textInputMenuOptions{
+											Ref:      inputRef,
+											Value:    s.bioInput.GetUntracked,
+											Sel:      bioSel,
+											Markdown: true,
+											Style: core.Style{
 												FlexGrow:   1,
 												FlexShrink: core.Shrink(1),
 												FlexBasis:  core.Pt(0),
 												MinWidth:   core.Pt(0),
-												MinHeight:  core.Pt(uiPt(42)),
-												MaxHeight:  core.Pt(uiPt(112)),
-												FontSize:   uiPt(13.5),
-												LineHeight: uiPt(19),
-												Color:      s.app.roles().Text,
-											}
-										},
-									},
+											},
+										}, core.Input{
+											Ref:             inputRef,
+											TestID:          "settings-bio-input",
+											Value:           s.bioInput.Get,
+											Multiline:       true,
+											SubmitBehavior:  core.SubmitBehaviorNewline,
+											PlaceholderFunc: func() string { return locales.SettingsBioPlaceholder(cx) },
+											OnChange: func(v string) {
+												s.bioDirty = true
+												s.bioErr.Set("")
+												s.bioInput.Set(v)
+											},
+											OnSelectionChange: bioSel.OnChange,
+											StyleFunc: func() core.Style {
+												return core.Style{
+													MinWidth:   core.Pt(0),
+													MinHeight:  core.Pt(uiPt(42)),
+													MaxHeight:  core.Pt(uiPt(112)),
+													FontSize:   uiPt(13.5),
+													LineHeight: uiPt(19),
+													Color:      s.app.roles().Text,
+												}
+											},
+										})
+									}(),
 									core.Show{
 										When: s.savingBio.Get,
 										Then: func(cx *core.Scope) core.Node {
@@ -604,7 +618,9 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 													}
 												},
 											},
-											core.Input{
+											s.app.adwTextInputMenu(cx, textInputMenuOptions{
+												Ref: inputRef,
+											}, core.Input{
 												Ref:             inputRef,
 												TestID:          "settings-timezone-input",
 												Value:           s.timeZoneInput.Get,
@@ -633,7 +649,7 @@ func (s *settingsState) profilePage(cx *core.Scope) core.Node {
 														Color:    s.app.roles().Text,
 													}
 												},
-											},
+											}),
 										},
 									},
 									core.View{

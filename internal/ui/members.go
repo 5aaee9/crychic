@@ -127,19 +127,22 @@ func (a *App) memberListChildren(cx *core.Scope, inPopup bool) []core.Node {
 					return core.Style{FontSize: uiPt(13.5), Color: a.roles().TextFaint}
 				},
 			},
-			core.Input{
+			a.adwTextInputMenu(cx, textInputMenuOptions{
+				Ref:   memberSearchRef,
+				Style: core.Style{FlexGrow: 1, MinWidth: core.Pt(0)},
+			}, core.Input{
 				Ref:             memberSearchRef,
 				Value:           a.memberQuery.Get,
 				PlaceholderFunc: func() string { return locales.MembersSearchPlaceholder(cx) },
 				OnChange:        func(s string) { a.memberQuery.Set(s) },
 				StyleFunc: func() core.Style {
 					return core.Style{
-						FlexGrow: 1,
+						MinWidth: core.Pt(0),
 						FontSize: uiPt(13),
 						Color:    a.roles().Text,
 					}
 				},
-			},
+			}),
 		},
 	}
 

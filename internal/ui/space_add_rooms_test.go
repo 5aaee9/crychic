@@ -134,7 +134,7 @@ func TestAddRoomToSpaces(t *testing.T) {
 	}
 	driver.Settle()
 
-	driver.RightClick("text:Friend")
+	driver.RightClick(`text:"Friend"`)
 	driver.Settle()
 	driver.Find("label:Room Details")
 	if driver.Exists("label:Add to Space…") {
@@ -143,7 +143,7 @@ func TestAddRoomToSpaces(t *testing.T) {
 	driver.Key("escape")
 	driver.Settle()
 
-	driver.RightClick("text:Lobby")
+	driver.RightClick(`text:"Lobby"`)
 	driver.Settle()
 	driver.Press("label:Add to Space…")
 	driver.Settle()

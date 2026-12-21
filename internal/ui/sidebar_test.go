@@ -112,7 +112,7 @@ func TestSidebarGroupsRoomsBySubSpace(t *testing.T) {
 
 	// An empty sub-space keeps its header, which leaves it from the menu.
 	app.Find("text:Empty Wing")
-	app.RightClick("text:Empty Wing")
+	app.RightClick(`text:"Empty Wing"`)
 	app.Advance(0)
 	app.Find("label:Space Details")
 	app.Press("label:Leave Space")
@@ -156,7 +156,7 @@ func TestSidebarRemoveRoomFromSpace(t *testing.T) {
 	app.Advance(0)
 
 	// Guild Hall's rooms are not the user's to remove.
-	app.RightClick("text:Quest Board")
+	app.RightClick(`text:"Quest Board"`)
 	app.Advance(0)
 	app.Find("label:Room Details")
 	if app.Exists("label:Remove from Guild Hall") || app.Exists("label:Remove from Parent Space") {
@@ -167,7 +167,7 @@ func TestSidebarRemoveRoomFromSpace(t *testing.T) {
 
 	// Removing asks first, and offers to require invites where the room
 	// admits the space's members.
-	app.RightClick("text:Lobby Chat")
+	app.RightClick(`text:"Lobby Chat"`)
 	app.Advance(0)
 	app.Press("label:Remove from Parent Space")
 	app.Advance(0)
@@ -184,7 +184,7 @@ func TestSidebarRemoveRoomFromSpace(t *testing.T) {
 		t.Fatal("dialog still open")
 	}
 
-	app.RightClick("text:Guild Hall")
+	app.RightClick(`text:"Guild Hall"`)
 	app.Advance(0)
 	app.Press("label:Remove from Parent Space")
 	app.Advance(0)
@@ -245,7 +245,7 @@ func TestSidebarUnjoinedSpaceRooms(t *testing.T) {
 	app.Find("text:Off-Topic")
 
 	// Right-clicking exposes Open Room, Copy Address, and Copy Room ID.
-	app.RightClick("text:Off-Topic")
+	app.RightClick(`text:"Off-Topic"`)
 	app.Advance(0)
 	app.Find("label:Open Room")
 	app.Find("label:Copy Address")
@@ -275,7 +275,7 @@ func TestSidebarUnjoinedSpaceRooms(t *testing.T) {
 	app.Advance(0)
 
 	// An unjoined sub-space is listed too and opens as a space.
-	app.RightClick("text:Guild Hall")
+	app.RightClick(`text:"Guild Hall"`)
 	app.Advance(0)
 	app.Find("label:Open Space")
 	app.Find("label:Copy Space ID")
@@ -725,7 +725,7 @@ func TestSidebarMoveRoomInSpace(t *testing.T) {
 	app.Advance(0)
 
 	// Moving follows only the space's order.
-	app.RightClick("text:First Room")
+	app.RightClick(`text:"First Room"`)
 	app.Advance(0)
 	app.Find("label:Remove from Parent Space")
 	if app.Exists("label:Move Down") {
@@ -736,7 +736,7 @@ func TestSidebarMoveRoomInSpace(t *testing.T) {
 
 	a.setRoomSort(config.RoomSortSpace)
 	app.Advance(0)
-	app.RightClick("text:First Room")
+	app.RightClick(`text:"First Room"`)
 	app.Advance(0)
 	if app.Exists("label:Move Up") {
 		t.Fatal("Move Up offered for the first room")
