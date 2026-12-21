@@ -37,8 +37,8 @@ type watermarkSource struct {
 
 // CheckBuildWatermark verifies in read-only mode that currentBuild is not
 // older than the highest build recorded in dataDir (either in the standalone
-// watermark file or in settings.db). Development builds ("" or "0") skip
-// the app build watermark check; SQLite schema guards still apply.
+// watermark file or in settings.db). Development builds ("", "0", or "0.0.0")
+// skip the app build watermark check; SQLite schema guards still apply.
 func CheckBuildWatermark(ctx context.Context, dataDir, currentBuild, currentVersion string) error {
 	if dataDir == "" || dbguard.IsDevelopmentBuild(currentBuild) {
 		return nil
@@ -69,7 +69,7 @@ func CheckBuildWatermark(ctx context.Context, dataDir, currentBuild, currentVers
 // AdvanceBuildWatermark monotonically advances the data directory's build
 // high-water mark in both settings.db and the standalone watermark file.
 // Callers invoke this only after startup succeeds. Development builds
-// ("" or "0") are ignored and never alter stored watermarks.
+// ("", "0", or "0.0.0") are ignored and never alter stored watermarks.
 func AdvanceBuildWatermark(ctx context.Context, dataDir string, db *SettingsDB, currentBuild, currentVersion string) error {
 	if dataDir == "" || dbguard.IsDevelopmentBuild(currentBuild) {
 		return nil

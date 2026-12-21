@@ -49,7 +49,7 @@ func TestBuildWatermarkCheckAndAdvance(t *testing.T) {
 	}
 
 	// Development builds skip watermark blocking and never alter stored watermark.
-	for _, dev := range []string{"", "0"} {
+	for _, dev := range []string{"", "0", "0.0.0"} {
 		if err := CheckBuildWatermark(ctx, dir, dev, "canary-dev"); err != nil {
 			t.Fatalf("dev build %q rejected: %v", dev, err)
 		}

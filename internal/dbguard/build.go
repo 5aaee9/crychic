@@ -48,15 +48,16 @@ type BuildVersion struct {
 	Parts []uint64
 }
 
-// IsDevelopmentBuild reports whether build represents a non-release
-// development build (empty or "0").
+// IsDevelopmentBuild reports whether build represents an unnumbered or
+// development build (empty, "0", or "0.0.0", the nsgo default when
+// nsgo.yaml omits version and build_number).
 func IsDevelopmentBuild(build string) bool {
 	trimmed := strings.TrimSpace(build)
-	return trimmed == "" || trimmed == "0"
+	return trimmed == "" || trimmed == "0" || trimmed == "0.0.0"
 }
 
 // ParseBuild parses a non-development dotted-integer build number.
-// Development builds (empty or "0") return an error.
+// Development builds (empty, "0", or "0.0.0") return an error.
 func ParseBuild(build string) (BuildVersion, error) {
 	trimmed := strings.TrimSpace(build)
 	if IsDevelopmentBuild(trimmed) {

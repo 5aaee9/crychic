@@ -12,7 +12,7 @@ import (
 
 func TestBuildVersionParsingAndOrdering(t *testing.T) {
 	t.Parallel()
-	for _, dev := range []string{"", " ", "0", " 0 "} {
+	for _, dev := range []string{"", " ", "0", " 0 ", "0.0.0", " 0.0.0 "} {
 		if !dbguard.IsDevelopmentBuild(dev) {
 			t.Errorf("IsDevelopmentBuild(%q) = false, want true", dev)
 		}
