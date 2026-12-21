@@ -100,10 +100,11 @@ func (a *App) attachmentsDialog(cx *core.Scope) core.Node {
 				a.rightPopup.Set("")
 			}
 		},
-		TitleFunc: func() string { return locales.AttachTitle(cx) },
-		Width:     uiPt(460),
-		Height:    uiPt(540),
-		Body:      a.attachmentsPaneBody(cx, func() core.Points { return uiPt(138) }),
+		TitleFunc:        func() string { return locales.AttachTitle(cx) },
+		Width:            uiPt(460),
+		Height:           uiPt(540),
+		MobileFullScreen: true,
+		Body:             a.attachmentsPaneBody(cx, func() core.Points { return uiPt(138) }),
 	})
 }
 

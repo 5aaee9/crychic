@@ -1129,10 +1129,11 @@ func (a *App) globalSearchDialog(cx *core.Scope) core.Node {
 				closeDialog()
 			}
 		},
-		LabelFunc: func() string { return locales.GlobalSearchTitle(cx) },
-		Width:     uiPt(620),
-		Height:    uiPt(520),
-		Immersive: true,
+		LabelFunc:        func() string { return locales.GlobalSearchTitle(cx) },
+		Width:            uiPt(620),
+		Height:           uiPt(520),
+		Immersive:        true,
+		MobileFullScreen: true,
 		Body: []core.Node{
 			core.Func(func(modalCx *core.Scope) core.Node {
 				bindPaletteKeys(modalCx)

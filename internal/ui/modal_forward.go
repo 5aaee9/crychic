@@ -667,8 +667,9 @@ func (a *App) forwardDialog(cx *core.Scope) core.Node {
 			}
 			return locales.ModalForwardTitle(cx)
 		},
-		Width:  uiPt(420),
-		Height: uiPt(520),
+		Width:            uiPt(420),
+		Height:           uiPt(520),
+		MobileFullScreen: true,
 		Body: []core.Node{
 			core.View{
 				Style:    core.Style{Direction: core.Column, Gap: uiPt(10), Padding: core.Edges{Left: uiPt(16), Top: uiPt(12), Right: uiPt(16), Bottom: uiPt(4)}, FlexShrink: core.NoShrink},

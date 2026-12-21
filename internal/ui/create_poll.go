@@ -233,9 +233,10 @@ func (a *App) createPollDialog(cx *core.Scope) core.Node {
 				closeDialog()
 			}
 		},
-		TitleFunc: func() string { return locales.PollCreate(cx) },
-		Width:     uiPt(440),
-		Height:    uiPt(560),
+		TitleFunc:        func() string { return locales.PollCreate(cx) },
+		Width:            uiPt(440),
+		Height:           uiPt(560),
+		MobileFullScreen: true,
 		Body: []core.Node{
 			core.Scroll{
 				TestID: "create-poll",

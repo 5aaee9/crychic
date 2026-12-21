@@ -34,10 +34,11 @@ func (a *App) threadsDialog(cx *core.Scope) core.Node {
 				a.rightPopup.Set("")
 			}
 		},
-		TitleFunc: func() string { return locales.ThreadsTitle(cx) },
-		Width:     uiPt(460),
-		Height:    uiPt(540),
-		Body:      []core.Node{a.threadsPaneBody(cx)},
+		TitleFunc:        func() string { return locales.ThreadsTitle(cx) },
+		Width:            uiPt(460),
+		Height:           uiPt(540),
+		MobileFullScreen: true,
+		Body:             []core.Node{a.threadsPaneBody(cx)},
 	})
 }
 

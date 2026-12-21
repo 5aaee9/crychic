@@ -609,9 +609,10 @@ func (a *App) downloadsDialog(cx *core.Scope) core.Node {
 		OnOpenChange: func(open bool, _ base.Reason) {
 			a.downloadsOpen.Set(open)
 		},
-		TitleFunc: func() string { return locales.DlTitle(cx) },
-		Width:     uiPt(420),
-		Height:    uiPt(460),
+		TitleFunc:        func() string { return locales.DlTitle(cx) },
+		Width:            uiPt(420),
+		Height:           uiPt(460),
+		MobileFullScreen: true,
 		HeaderExtra: []core.Node{
 			core.Show{
 				When: hasFinished,

@@ -23,9 +23,10 @@ func (a *App) pinnedMessagesDialog(cx *core.Scope) core.Node {
 				closeDialog()
 			}
 		},
-		TitleFunc: func() string { return locales.ModalPinnedTitle(cx) },
-		Width:     uiPt(460),
-		Height:    uiPt(480),
+		TitleFunc:        func() string { return locales.ModalPinnedTitle(cx) },
+		Width:            uiPt(460),
+		Height:           uiPt(480),
+		MobileFullScreen: true,
 		Body: []core.Node{
 			core.Scroll{
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},

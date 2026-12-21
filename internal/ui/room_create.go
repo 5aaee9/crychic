@@ -223,13 +223,14 @@ func (a *App) createRoomDialog(cx *core.Scope) core.Node {
 		spinnerGap   = 8
 	)
 	return a.adwPopup(cx, adwPopupSpec{
-		Open:         a.createRoomOpen.Get,
-		OnOpenChange: func(open bool, _ base.Reason) { a.createRoomOpen.Set(open) },
-		TitleFunc:    titleText,
-		Width:        uiPt(420),
+		Open:             a.createRoomOpen.Get,
+		OnOpenChange:     func(open bool, _ base.Reason) { a.createRoomOpen.Set(open) },
+		TitleFunc:        titleText,
+		Width:            uiPt(420),
+		MobileFullScreen: true,
 		Body: []core.Node{
 			core.Scroll{
-				Style: core.Style{FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
+				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), MinHeight: core.Pt(0)},
 				Children: []core.Node{
 					core.View{
 						Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(12)},

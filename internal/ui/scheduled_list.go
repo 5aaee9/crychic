@@ -362,11 +362,17 @@ func (a *App) scheduledListDialog(cx *core.Scope) core.Node {
 				closeDialog()
 			}
 		},
-		TitleFunc: func() string { return locales.ScheduledTitle(cx) },
-		Width:     uiPt(420),
+		TitleFunc:        func() string { return locales.ScheduledTitle(cx) },
+		Width:            uiPt(420),
+		MobileFullScreen: true,
 		Body: []core.Node{
 			core.Scroll{
-				Style: core.Style{MaxHeight: core.Pt(uiPt(420))},
+				StyleFunc: func() core.Style {
+					if mobileFullScreenDialog(cx) {
+						return core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}
+					}
+					return core.Style{MaxHeight: core.Pt(uiPt(420))}
+				},
 				Children: []core.Node{
 					core.View{
 						TestID: "scheduled-list",

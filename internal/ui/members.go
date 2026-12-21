@@ -34,10 +34,11 @@ func (a *App) membersDialog(cx *core.Scope) core.Node {
 				a.rightPopup.Set("")
 			}
 		},
-		TitleFunc: func() string { return locales.MembersTitle(cx) },
-		Width:     uiPt(340),
-		Height:    uiPt(520),
-		Body:      a.memberListChildren(cx, true),
+		TitleFunc:        func() string { return locales.MembersTitle(cx) },
+		Width:            uiPt(340),
+		Height:           uiPt(520),
+		MobileFullScreen: true,
+		Body:             a.memberListChildren(cx, true),
 	})
 }
 

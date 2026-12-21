@@ -807,9 +807,10 @@ func (a *App) bannedMembersDialog(cx *core.Scope) core.Node {
 				closePopup()
 			}
 		},
-		TitleFunc: func() string { return locales.ModBannedUsersTitle(cx) },
-		Width:     uiPt(420),
-		Height:    uiPt(460),
+		TitleFunc:        func() string { return locales.ModBannedUsersTitle(cx) },
+		Width:            uiPt(420),
+		Height:           uiPt(460),
+		MobileFullScreen: true,
 		Body: []core.Node{
 			core.Scroll{
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},

@@ -465,10 +465,11 @@ func (a *App) detailsDialog(cx *core.Scope) core.Node {
 			a.detailsPage.Set(detailsPageMain)
 			return true
 		},
-		LabelFunc: func() string { return locales.DetailsTitle(cx) },
-		Width:     uiPt(460),
-		Height:    uiPt(570),
-		Immersive: true,
+		LabelFunc:        func() string { return locales.DetailsTitle(cx) },
+		Width:            uiPt(460),
+		Height:           uiPt(570),
+		Immersive:        true,
+		MobileFullScreen: true,
 		Overlay: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
 				d := getDetails()
