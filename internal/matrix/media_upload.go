@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/crypto/attachment"
 	"maunium.net/go/mautrix/event"
@@ -153,6 +154,10 @@ func (l *lockedReadSeekCloser) Close() error {
 	l.closed = true
 	return l.r.Close()
 }
+
+// canDecodeImage asks mediacodec whether this machine reads pictures of a
+// type. Tests replace it to pin the answer.
+var canDecodeImage = mediacodec.CanDecodeImage
 
 // detectUploadMIME determines the MIME type of a local file to upload, by
 // mediacodec.FileMIME's rule.
@@ -442,6 +447,11 @@ func (m *MediaManager) UploadMedia(
 	switch {
 	case strings.HasPrefix(mimeType, "image/"):
 		msgType = event.MsgImage
+		if canDecodeImage(mimeType) == core.MediaUnsupported {
+			// No decoder here reads it, so it goes as a picture without
+			// size, thumbnail or is_animated, for clients that read it.
+			break
+		}
 		info.Width, info.Height = imageDimensions(ctx, f, filePath, mimeType)
 		_, _ = f.Seek(0, io.SeekStart)
 		// Larger images stay without is_animated, which the spec reserves

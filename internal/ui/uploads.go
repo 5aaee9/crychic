@@ -395,7 +395,7 @@ func (a *App) enqueueUploads(cx *core.Scope, target composerTarget, files []core
 			MIME:      f.MIME,
 			Size:      size,
 			Temporary: f.Temporary,
-			IsImage:   strings.HasPrefix(strings.ToLower(f.MIME), "image/"),
+			IsImage:   strings.HasPrefix(strings.ToLower(f.MIME), "image/") && canDecodeImage(f.MIME) != core.MediaUnsupported,
 			Status:    uploadActive,
 			Total:     size,
 		}
@@ -444,7 +444,8 @@ func (a *App) startUpload(cx *core.Scope, uploadID int) {
 			filePath = u.Path
 			filename = u.Filename
 			mimeHint = u.MIME
-			needThumb = u.Thumb == nil
+			// A type no decoder here reads gets no preview to try for.
+			needThumb = u.Thumb == nil && canDecodeImage(u.MIME) != core.MediaUnsupported
 			found = true
 			break
 		}

@@ -26,6 +26,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -121,6 +122,45 @@ func TestUploadMediaSerializesIsAnimated(t *testing.T) {
 	}
 	if out := upload("anim.gif", makeTestGIF(t, 2)); !strings.Contains(out, `"is_animated":true`) {
 		t.Fatalf("animated image content = %s, want is_animated true", out)
+	}
+}
+
+// TestUploadUndecodablePicture is not parallel: it replaces canDecodeImage.
+func TestUploadUndecodablePicture(t *testing.T) {
+	saved := canDecodeImage
+	t.Cleanup(func() { canDecodeImage = saved })
+	canDecodeImage = func(mime string) core.MediaSupport {
+		if mime == "image/heic" {
+			return core.MediaUnsupported
+		}
+		return core.MediaProbably
+	}
+	mm := newServedMediaManager(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		_, _ = w.Write([]byte(`{"content_uri":"mxc://example.org/u"}`))
+	})
+	path := filepath.Join(t.TempDir(), "photo.heic")
+	if err := os.WriteFile(path, bytes.Repeat([]byte{0xab}, 4096), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, encrypt := range []bool{false, true} {
+		up, err := mm.UploadMedia(context.Background(), path, "photo.heic", "image/heic", encrypt, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := json.Marshal(&event.Content{Parsed: up.Content, Raw: up.Extra})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := string(out)
+		if !strings.Contains(s, `"msgtype":"m.image"`) || !strings.Contains(s, `"mimetype":"image/heic"`) {
+			t.Errorf("encrypt=%v: content = %s, want an m.image of image/heic", encrypt, s)
+		}
+		for _, field := range []string{`"w":`, `"h":`, "is_animated", "thumbnail_"} {
+			if strings.Contains(s, field) {
+				t.Errorf("encrypt=%v: content = %s, has %s", encrypt, s, field)
+			}
+		}
 	}
 }
 
