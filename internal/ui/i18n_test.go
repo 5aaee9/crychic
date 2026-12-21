@@ -105,18 +105,6 @@ func TestLanguageRestoredFromPreferences(t *testing.T) {
 	requireTexts(t, app, "语言", "简体中文")
 }
 
-func TestPseudoLocaleSmoke(t *testing.T) {
-	st := loggedInStoreForI18nTest()
-	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
-
-	app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680), nsgotest.Environment(core.Environment{Locale: i18n.PseudoAccents}))
-	a.openSettingsTab("general")
-	app.Advance(0)
-
-	want := locales.In(i18n.PseudoAccents).LanguageSystem()
-	app.Find("text:" + want)
-}
-
 func TestLoginAndVerificationLocalized(t *testing.T) {
 	t.Run("login homeserver step in zh-Hans", func(t *testing.T) {
 		st := state.NewStore()

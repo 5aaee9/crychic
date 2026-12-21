@@ -712,30 +712,6 @@ func TestStickyAvatarFollowsGroupThenLeavesWithIt(t *testing.T) {
 	}
 }
 
-// History prepended to a group joins the group's box instead of making a new
-// one, so the rows already shown are not remounted.
-func TestMessageGroupKeepsBoxWhenHistoryIsPrepended(t *testing.T) {
-	t0 := time.Date(2026, 12, 9, 9, 0, 0, 0, time.UTC)
-	rid := id.RoomID("!groupkey:example.org")
-	alice := id.UserID("@alice:example.org")
-	msg := func(evID id.EventID, at time.Duration) *state.Message {
-		return &state.Message{EventID: evID, RoomID: rid, Sender: alice, Timestamp: t0.Add(at), Body: string(evID)}
-	}
-	l := newChatLayout()
-	l.SetViewport(800, 600)
-
-	l.SetModel(buildChatTimelineModel(chatTimelineSource{RoomID: rid, Raw: []*state.Message{msg("$a0", time.Minute), msg("$a1", time.Minute+time.Second)}}), true)
-	if g := l.ComputeWindow(0).Groups; len(g) != 1 || g[0].Key != "$a0" {
-		t.Fatalf("groups = %+v, want one keyed $a0", g)
-	}
-
-	l.SetModel(buildChatTimelineModel(chatTimelineSource{RoomID: rid, Raw: []*state.Message{msg("$p0", 0), msg("$a0", time.Minute), msg("$a1", time.Minute+time.Second)}}), false)
-	g := l.ComputeWindow(0).Groups
-	if len(g) != 1 || g[0].Key != "$a0" || g[0].HeadIdx != 0 || len(g[0].RowIndices) != 3 {
-		t.Fatalf("groups after prepend = %+v, want box $a0 headed by row 0 with 3 rows", g)
-	}
-}
-
 // Opening the Members pane narrows the timeline. Rows short enough not to
 // rewrap keep their frames, so they report no new layout (issue #62): each
 // avatar still sits beside its group's sender name, and the list still places

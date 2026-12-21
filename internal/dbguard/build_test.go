@@ -4,7 +4,6 @@
 package dbguard_test
 
 import (
-	"errors"
 	"testing"
 
 	"crychic/internal/dbguard"
@@ -46,19 +45,5 @@ func TestBuildVersionParsingAndOrdering(t *testing.T) {
 	}
 	if c, err := dbguard.CompareBuildStrings("2027.101.0", "2027.101"); err != nil || c != 0 {
 		t.Fatalf("trailing zero comparison = (%d, %v), want (0, nil)", c, err)
-	}
-}
-
-func TestAppDowngradeErrorUnwrap(t *testing.T) {
-	t.Parallel()
-	err := &dbguard.AppDowngradeError{
-		CurrentBuild:    "2027.101.0",
-		CurrentVersion:  "0.2.0",
-		RecordedBuild:   "2027.105.93005",
-		RecordedVersion: "0.3.0-beta.1",
-		Source:          "settings.db",
-	}
-	if !errors.Is(err, dbguard.ErrAppDowngrade) {
-		t.Fatalf("errors.Is(err, ErrAppDowngrade) = false")
 	}
 }

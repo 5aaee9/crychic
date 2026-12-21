@@ -227,8 +227,9 @@ func TestChatLayoutWindowGroupKeyRetentionAndHeightInvalidation(t *testing.T) {
 		t.Fatalf("w1.Groups = %+v, want 1 group keyed $a0 head 0", w1.Groups)
 	}
 
-	// Prepending $p0 into the same 2-minute group must keep box key "$a0" and
-	// drop $a0's stale non-compact height since $a0 became compact.
+	// Prepending $p0 into the same 2-minute group must keep box key "$a0", so
+	// the rows already shown are not remounted, and drop $a0's stale non-compact
+	// height since $a0 became compact.
 	m2 := buildChatTimelineModel(chatTimelineSource{
 		RoomID: rid,
 		Raw:    []*state.Message{msg("$p0", 0), msg("$a0", time.Minute), msg("$a1", time.Minute+time.Second)},

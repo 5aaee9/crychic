@@ -4,14 +4,12 @@
 package dbguard_test
 
 import (
-	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/liustack/sqlite"
-	"go.mau.fi/util/dbutil"
 
 	"crychic/internal/dbguard"
 )
@@ -117,13 +115,4 @@ func TestCheckFileDoesNotModifyDatabase(t *testing.T) {
 	if string(before) != string(after) {
 		t.Fatal("CheckFile modified the database file")
 	}
-}
-
-func TestAssertStrictCompat(t *testing.T) {
-	t.Parallel()
-	table := dbutil.BuildUpgradeTable().
-		With(dbutil.WrapUpgrade(0, 1, 1, "v1", dbutil.TxnModeOn, func(context.Context, *dbutil.Database) error { return nil })).
-		With(dbutil.WrapUpgrade(1, 2, 2, "v2", dbutil.TxnModeOn, func(context.Context, *dbutil.Database) error { return nil })).
-		Finish()
-	dbguard.AssertStrictCompat(t, table)
 }

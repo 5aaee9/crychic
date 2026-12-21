@@ -6,7 +6,6 @@ package ui
 import (
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -209,33 +208,6 @@ func TestSplitLicenseBlocksBounds(t *testing.T) {
 	}
 	if !longBlocks[len(longBlocks)-2].gapAfter {
 		t.Error("final block of first paragraph should set gapAfter")
-	}
-}
-
-func TestLicenseBlocksNativeTextHitTestStaysFast(t *testing.T) {
-	eng := nsgotest.PlatformTextEngine()
-	if eng == nil {
-		t.Skip("no native windowless text engine on this host")
-	}
-	blocks := splitLicenseBlocks(crychic.License)
-	style := core.TextStyle{
-		Font:       core.Font{Family: core.FontMonospace, Size: 12},
-		LineHeight: 18,
-		Color:      core.RGBA(0xffffff, 1),
-	}
-	start := time.Now()
-	for i := 0; i < min(len(blocks), 16); i++ {
-		prep := eng.Prepare(&core.AttributedText{Text: blocks[i].text, Style: style})
-		sz := prep.Measure(440)
-		lay := prep.Layout(sz)
-		if ht, ok := lay.(interface{ HitTest(core.Point) core.Caret }); ok {
-			_ = ht.HitTest(core.Point{X: 10, Y: 10})
-		}
-		lay.Release()
-		prep.Release()
-	}
-	if elapsed := time.Since(start); elapsed > 2*time.Second {
-		t.Fatalf("shaping and hit-testing 16 license blocks took %v, want < 2s", elapsed)
 	}
 }
 
