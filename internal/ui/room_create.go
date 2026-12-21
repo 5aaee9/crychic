@@ -47,28 +47,44 @@ func (a *App) canEditSpaceChildren(spaceID id.RoomID) bool {
 	return a.matrix != nil && a.matrix.CanEditSpaceChildren(context.Background(), spaceID)
 }
 
-// sidebarAddButton creates a room. In a space the user may add rooms to, it
-// opens a menu that creates rooms and subspaces in that space or adds rooms
-// the user has joined.
+// sidebarAddButton creates a room from Home, or opens a space menu in a space
+// the user may add rooms to. It is hidden for guests, direct messages, and
+// spaces where the user lacks permission to edit children.
 func (a *App) sidebarAddButton(cx *core.Scope) core.Node {
-	space := core.NewMemo(cx, func() id.RoomID {
+	type sidebarAddKind uint8
+	const (
+		sidebarAddHidden sidebarAddKind = iota
+		sidebarAddHome
+		sidebarAddSpace
+	)
+	mode := core.NewMemo(cx, func() sidebarAddKind {
 		_ = a.rev.Get()
-		sid := a.selectedSpace.Get()
-		if sid == "" || sid == state.SpaceIDHome || sid == state.SpaceIDDMs || !a.canEditSpaceChildren(sid) {
-			return ""
+		if a.isGuestAccount() {
+			return sidebarAddHidden
 		}
-		return sid
+		sid := a.selectedSpace.Get()
+		switch sid {
+		case "", state.SpaceIDHome:
+			return sidebarAddHome
+		case state.SpaceIDDMs:
+			return sidebarAddHidden
+		default:
+			if a.canEditSpaceChildren(sid) {
+				return sidebarAddSpace
+			}
+			return sidebarAddHidden
+		}
 	})
 	return core.Show{
-		When: func() bool { return !a.isGuestAccount() },
+		When: func() bool { return mode.Get() != sidebarAddHidden },
 		Then: func(cx *core.Scope) core.Node {
 			return core.Show{
-				When: func() bool { return space.Get() != "" },
+				When: func() bool { return mode.Get() == sidebarAddSpace },
 				Then: func(cx *core.Scope) core.Node {
 					label := func() string { return locales.SidebarAddToSpace(cx) }
 					in := func(target createRoomTarget) func() {
 						return func() {
-							target.Parent = core.Untracked(cx, space.Get)
+							target.Parent = core.Untracked(cx, a.selectedSpace.Get)
 							a.openCreateRoom(target)
 						}
 					}
@@ -77,7 +93,7 @@ func (a *App) sidebarAddButton(cx *core.Scope) core.Node {
 						a.adwContextMenuItemFunc(lucide.FolderPlus, func() string { return locales.CreateSubspaceTitle(cx) }, in(createRoomTarget{Space: true})),
 						a.adwContextMenuSeparator(),
 						a.adwContextMenuItemFunc(lucide.ListPlus, func() string { return locales.SpaceAddRoomsTitle(cx) }, func() {
-							a.spaceLinkTarget.Set(spaceLinkTarget{Space: core.Untracked(cx, space.Get)})
+							a.spaceLinkTarget.Set(spaceLinkTarget{Space: core.Untracked(cx, a.selectedSpace.Get)})
 						}),
 					)
 				},

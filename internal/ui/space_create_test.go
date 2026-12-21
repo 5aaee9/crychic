@@ -203,23 +203,24 @@ func TestCreateRoomNotAddedToSpace(t *testing.T) {
 
 func TestCreateRoomInSpaceWithoutPermission(t *testing.T) {
 	app, _, driver := newSpaceCreateTestApp(t, false)
-	requests := make(chan matrix.CreateRoomOptions, 1)
-	app.createRoomHook = func(_ context.Context, options matrix.CreateRoomOptions) (id.RoomID, error) {
-		requests <- options
-		return testRoomID, nil
-	}
 	if len(driver.Query("id:sidebar-add")) != 0 {
 		t.Fatal("space menu shown without permission")
 	}
-	driver.Press("label:New Room")
-	driver.Settle()
-	if len(driver.Query("role:dialog New Room >> text:Team")) != 0 {
-		t.Fatal("space row shown without permission")
+	if len(driver.Query("label:New Room")) != 0 {
+		t.Fatal("new room button shown in space without permission")
 	}
-	driver.Type("role:dialog New Room >> role:textbox >> nth=0", "General")
-	driver.Press("id:create-room-submit")
-	waitUntil(t, driver, "create request", func() bool { return len(requests) == 1 })
-	if options := <-requests; options.Parent != "" {
-		t.Fatalf("options=%+v", options)
+
+	// Direct messages view also hides the add button.
+	app.navigateSpace(state.SpaceIDDMs)
+	driver.Settle()
+	if len(driver.Query("id:sidebar-add")) != 0 || len(driver.Query("label:New Room")) != 0 {
+		t.Fatal("add button shown in direct messages view")
+	}
+
+	// Home still shows the New Room button.
+	app.navigateSpace(state.SpaceIDHome)
+	driver.Settle()
+	if len(driver.Query("label:New Room")) != 1 {
+		t.Fatalf("expected New Room button on Home, got %d", len(driver.Query("label:New Room")))
 	}
 }
