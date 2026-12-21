@@ -33,7 +33,11 @@ func newCallTestApp(t *testing.T, setup func(st *state.Store)) (*App, *nsgotest.
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
 	a.rtcSupportFn = func() matrix.RTCSupport { return matrix.RTCSupport{API: matrix.RTCStable} }
 	a.SetInitialRoom(rid)
-	app := nsgotest.Start(t, a.Root, nsgotest.Size(1200, 700), nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux}))
+	app := nsgotest.Start(t, a.Root,
+		nsgotest.Size(1200, 700),
+		nsgotest.Environment(core.Environment{Locale: "en-US", OS: core.OSLinux}),
+		nsgotest.MicrophoneInput(&nsgotest.Microphone{}),
+	)
 	app.Settle()
 	return a, app
 }
