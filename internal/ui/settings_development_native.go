@@ -4,6 +4,7 @@
 package ui
 
 import (
+	"github.com/nsgo-dev/nsgo/audio/voice"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 
@@ -11,23 +12,24 @@ import (
 	"crychic/internal/nativecomponents"
 )
 
-// nativeComponentsProbe lists the platform's native component checks. Tests
-// replace it to control the rows without depending on the host libraries.
-var nativeComponentsProbe = nativecomponents.Probe
+// nativeComponentsProbe lists the platform's native component checks, and
+// voiceSupported reports whether calls have voice input and output. Tests
+// replace them to control the rows without depending on the host libraries.
+var (
+	nativeComponentsProbe = nativecomponents.Probe
+	voiceSupported        = voice.Supported
+)
 
-// nativeComponentsGroup shows which optional native runtime components are
-// available on Linux. Passed checks start collapsed behind their count, while
-// missing or misconfigured components stay visible. It is absent on platforms
-// without any checks.
+// nativeComponentsGroup shows which native runtime components work: calls'
+// voice input and output everywhere, and the optional components Linux
+// probes. Passed checks start collapsed behind their count, while missing or
+// misconfigured components stay visible.
 func (s *settingsState) nativeComponentsGroup(cx *core.Scope) core.Node {
 	displayServer := ""
 	if env := cx.Env(); env != nil {
 		displayServer = env.DisplayServer()
 	}
-	components := nativeComponentsProbe(displayServer)
-	if len(components) == 0 {
-		return nil
-	}
+	components := append(nativeComponentsProbe(displayServer), nativecomponents.Component{ID: nativecomponents.Calls, OK: voiceSupported(cx)})
 	var passed, failed []nativecomponents.Component
 	for _, component := range components {
 		if component.OK {
@@ -98,6 +100,8 @@ func (s *settingsState) nativeComponentRow(cx *core.Scope, c nativecomponents.Co
 
 func nativeComponentTitle(cx *core.Scope, id nativecomponents.ID) string {
 	switch id {
+	case nativecomponents.Calls:
+		return locales.SettingsDevNativeCalls(cx)
 	case nativecomponents.GTKSchema:
 		return locales.SettingsDevNativeGTKSchema(cx)
 	case nativecomponents.WaylandIM:
@@ -108,6 +112,11 @@ func nativeComponentTitle(cx *core.Scope, id nativecomponents.ID) string {
 
 func nativeComponentStatus(cx *core.Scope, c nativecomponents.Component) string {
 	switch c.ID {
+	case nativecomponents.Calls:
+		if c.OK {
+			return locales.SettingsDevNativeCallsOK(cx)
+		}
+		return locales.SettingsDevNativeCallsMissing(cx)
 	case nativecomponents.GTKSchema:
 		if c.OK {
 			return locales.SettingsDevNativeGTKSchemaOK(cx)

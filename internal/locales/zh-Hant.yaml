@@ -877,6 +877,9 @@ settingsDevNativeGTKSchemaMissing: 找不到 GTK 檔案選擇器 schema。開啟
 settingsDevNativeWaylandIM: 輸入法
 settingsDevNativeWaylandIMOK: 未設定 GTK_IM_MODULE
 settingsDevNativeWaylandIMWarning: 在 Wayland 上不應設定 GTK_IM_MODULE，否則可能導致輸入法狀態異常。
+settingsDevNativeCalls: 通話
+settingsDevNativeCallsOK: 語音輸入和輸出可用
+settingsDevNativeCallsMissing: 語音輸入和輸出不可用，無法發起或接聽通話。
 settingsDevMediaFormats: 媒體格式
 settingsDevFormatsImages: 圖片
 settingsDevFormatsPlayback: 影片和音訊

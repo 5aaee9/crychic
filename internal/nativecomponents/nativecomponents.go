@@ -9,6 +9,9 @@ package nativecomponents
 type ID string
 
 const (
+	// Calls reports whether voice input and output work, which calls need.
+	// Settings checks it with nsgo's voice support on every platform.
+	Calls ID = "calls"
 	// GTKSchema reports whether GTK's file chooser GSettings schema is installed.
 	GTKSchema ID = "gtk-schema"
 	// WaylandIM reports whether GTK_IM_MODULE is unset in a Wayland session.

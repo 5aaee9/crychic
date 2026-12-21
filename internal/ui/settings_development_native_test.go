@@ -14,15 +14,16 @@ import (
 	"crychic/internal/nativecomponents"
 )
 
-func stubNativeComponents(t *testing.T, probe func(string) []nativecomponents.Component) {
+func stubNativeComponents(t *testing.T, voice bool, probe func(string) []nativecomponents.Component) {
 	t.Helper()
-	saved := nativeComponentsProbe
-	t.Cleanup(func() { nativeComponentsProbe = saved })
+	savedProbe, savedVoice := nativeComponentsProbe, voiceSupported
+	t.Cleanup(func() { nativeComponentsProbe, voiceSupported = savedProbe, savedVoice })
 	nativeComponentsProbe = probe
+	voiceSupported = func(*core.Scope) bool { return voice }
 }
 
 func TestNativeComponentsRows(t *testing.T) {
-	stubNativeComponents(t, func(displayServer string) []nativecomponents.Component {
+	stubNativeComponents(t, false, func(displayServer string) []nativecomponents.Component {
 		if displayServer != "wayland" {
 			t.Errorf("probe display server = %q, want wayland", displayServer)
 		}
@@ -45,8 +46,11 @@ func TestNativeComponentsRows(t *testing.T) {
 		"1 native component check passed",
 		"Input Method",
 		"GTK_IM_MODULE should not be set on Wayland, as it may put the input method in an abnormal state.",
+		"Calls",
+		"Voice input and output are unavailable, so calls cannot be started or answered.",
 	)
 	app.Find("id:settings-native-wayland-im")
+	app.Find("id:settings-native-calls")
 	if app.Exists("id:settings-native-gtk-schema") {
 		t.Fatal("passed component check shown while collapsed")
 	}
@@ -64,7 +68,7 @@ func TestNativeComponentsRows(t *testing.T) {
 }
 
 func TestNativeComponentsPassedCount(t *testing.T) {
-	stubNativeComponents(t, func(string) []nativecomponents.Component {
+	stubNativeComponents(t, true, func(string) []nativecomponents.Component {
 		return []nativecomponents.Component{
 			{ID: nativecomponents.GTKSchema, OK: true},
 			{ID: nativecomponents.WaylandIM, OK: true},
@@ -79,20 +83,21 @@ func TestNativeComponentsPassedCount(t *testing.T) {
 	a.openSettingsTab("development")
 	app.Settle()
 
-	requireTexts(t, app, "Native Components", "2 native component checks passed")
+	requireTexts(t, app, "Native Components", "3 native component checks passed")
 	if app.Exists("id:settings-native-gtk-schema") {
 		t.Fatal("passed component check shown while collapsed")
 	}
 
 	app.Press("id:settings-native-passed-toggle")
 	app.Settle()
-	requireTexts(t, app, "File Chooser", "Input Method")
+	requireTexts(t, app, "File Chooser", "Input Method", "Calls", "Voice input and output are available")
 	app.Find("id:settings-native-gtk-schema")
 	app.Find("id:settings-native-wayland-im")
+	app.Find("id:settings-native-calls")
 }
 
-func TestNativeComponentsGroupHiddenWithoutChecks(t *testing.T) {
-	stubNativeComponents(t, func(string) []nativecomponents.Component { return nil })
+func TestNativeComponentsGroupShowsCallsWithoutPlatformChecks(t *testing.T) {
+	stubNativeComponents(t, false, func(string) []nativecomponents.Component { return nil })
 	dir := t.TempDir()
 	a := NewApp(config.Dirs{Config: dir}, configtest.PrefsStore(t, dir, developerPrefs()), loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900), nsgotest.Environment(core.Environment{
@@ -102,10 +107,9 @@ func TestNativeComponentsGroupHiddenWithoutChecks(t *testing.T) {
 	a.openSettingsTab("development")
 	app.Settle()
 
-	if app.Exists("text:Native Components") {
-		t.Fatal("Native Components group shown without any checks")
-	}
-	if app.Exists("id:settings-native-gtk-schema") {
-		t.Fatal("native component row shown without any checks")
+	requireTexts(t, app, "Native Components", "Calls")
+	app.Find("id:settings-native-calls")
+	if app.Exists("id:settings-native-gtk-schema") || app.Exists("id:settings-native-passed-toggle") {
+		t.Fatal("platform component rows shown without platform checks")
 	}
 }

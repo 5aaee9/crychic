@@ -194,10 +194,8 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 			),
 		),
 	}
-	if group := s.nativeComponentsGroup(pageCx); group != nil {
-		children = append(children, group)
-	}
 	children = append(children,
+		s.nativeComponentsGroup(pageCx),
 		s.simulationGroup(pageCx),
 		s.mediaMemoryGroup(pageCx),
 	)

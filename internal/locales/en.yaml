@@ -1040,6 +1040,9 @@ settingsDevNativeGTKSchemaMissing: GTK file chooser schema not found. Opening fi
 settingsDevNativeWaylandIM: Input Method
 settingsDevNativeWaylandIMOK: GTK_IM_MODULE is not set
 settingsDevNativeWaylandIMWarning: GTK_IM_MODULE should not be set on Wayland, as it may put the input method in an abnormal state.
+settingsDevNativeCalls: Calls
+settingsDevNativeCallsOK: Voice input and output are available
+settingsDevNativeCallsMissing: Voice input and output are unavailable, so calls cannot be started or answered.
 settingsDevMediaFormats: Media Formats
 settingsDevFormatsImages: Images
 settingsDevFormatsPlayback: Video and Audio
