@@ -3,7 +3,10 @@
 
 package mediacodec
 
-import "strings"
+import (
+	"bytes"
+	"strings"
+)
 
 // Format is one media format Crychic handles specially. Whether this
 // machine reads it is CanDecodeImage's and CanPlay's to say.
@@ -56,19 +59,15 @@ func IsVectorMIME(mimeType string) bool {
 	return ok && f.Vector
 }
 
-// AudioPlaybackMIME returns the audio format header, a file's first bytes,
-// shows for playback: audio/ogg for an Ogg stream, or "" when it is none
-// of the audio formats Formats lists.
-func AudioPlaybackMIME(header []byte) string {
-	if len(header) >= 4 && string(header[:4]) == "OggS" {
-		return "audio/ogg"
-	}
-	return ""
-}
-
 // NeedsPlaybackDecode reports whether the audio whose first bytes are
-// header must be decoded to WAV before the platform's player reads it.
+// header must be decoded to WAV before the platform's player reads it: Ogg
+// holding Opus, whose first page starts with the OpusHead packet. Other Ogg
+// audio, such as Vorbis, is the platform player's to read.
 func NeedsPlaybackDecode(header []byte) bool {
-	f, ok := LookupFormat(AudioPlaybackMIME(header))
-	return ok && f.PlaybackDecode
+	const pageHeader = 27 // up to the segment table, whose length is its last byte
+	if len(header) < pageHeader || string(header[:4]) != "OggS" {
+		return false
+	}
+	packet := pageHeader + int(header[pageHeader-1])
+	return len(header) >= packet && bytes.HasPrefix(header[packet:], []byte("OpusHead"))
 }

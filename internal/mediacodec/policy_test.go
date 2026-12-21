@@ -65,7 +65,28 @@ func TestFormatsTable(t *testing.T) {
 	if !IsVectorMIME("image/svg+xml") || IsVectorMIME("image/png") {
 		t.Error("IsVectorMIME disagrees with the table")
 	}
-	if !NeedsPlaybackDecode([]byte("OggS\x00\x02")) || NeedsPlaybackDecode([]byte("ID3\x04")) || NeedsPlaybackDecode(nil) {
-		t.Error("NeedsPlaybackDecode disagrees with the table")
+}
+
+func TestNeedsPlaybackDecode(t *testing.T) {
+	t.Parallel()
+	page := func(packet string) []byte {
+		b := append([]byte("OggS\x00\x02"), make([]byte, 20)...)
+		return append(append(b, 1, byte(len(packet))), packet...)
+	}
+	for _, tc := range []struct {
+		name   string
+		header []byte
+		want   bool
+	}{
+		{"opus", page("OpusHead\x01\x01"), true},
+		{"vorbis", page("\x01vorbis\x00\x00"), false},
+		{"flac", page("\x7fFLAC\x01\x00"), false},
+		{"cut off", page("OpusHead")[:27], false},
+		{"mp3", []byte("ID3\x04"), false},
+		{"empty", nil, false},
+	} {
+		if got := NeedsPlaybackDecode(tc.header); got != tc.want {
+			t.Errorf("%s: NeedsPlaybackDecode = %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }
