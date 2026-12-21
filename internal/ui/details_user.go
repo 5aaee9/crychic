@@ -197,23 +197,29 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 		return ""
 	}
 
+	needsFresh := false
 	cx.Effect(func() {
 		uid := a.userDetailsID.Get()
-		ps.reset()
-		devicesExpanded.Set(false)
 		if uid == "" {
-			encInfo.Set(nil)
-			encUser.Set("")
-			encLoading.Set(false)
-			userTZ.Set("")
-			tzUser.Set("")
-			userBio.Set(matrix.UserBio{})
-			bioUser.Set("")
-			profileUnavailable.Set(false)
-			userBanner.Set("")
-			bannerUser.Set("")
+			// Keep displayed state intact while the dialog fades out; reset on
+			// next open so the scrolled card does not jump back to the top.
+			cancelMutualFetch()
+			needsFresh = true
 			return
 		}
+		if needsFresh {
+			needsFresh = false
+			startingDM.Set(false)
+			resettingTOFU.Set(false)
+			mutualExpanded.Set(false)
+			encUser.Set("")
+			tzUser.Set("")
+			bioUser.Set("")
+			bannerUser.Set("")
+			mutualUser.Set("")
+		}
+		ps.reset()
+		devicesExpanded.Set(false)
 		if bannerUser.GetUntracked() != uid {
 			bannerUser.Set(uid)
 			initial := a.knownUserBanner(uid)
@@ -389,17 +395,6 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 
 	closePopup := func() {
 		cancelMutualFetch()
-		startingDM.Set(false)
-		resettingTOFU.Set(false)
-		devicesExpanded.Set(false)
-		mutualExpanded.Set(false)
-		userTZ.Set("")
-		tzUser.Set("")
-		userBio.Set(matrix.UserBio{})
-		bioUser.Set("")
-		userBanner.Set("")
-		bannerUser.Set("")
-		ps.reset()
 		a.userDetailsID.Set("")
 	}
 
@@ -507,6 +502,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 		},
 		Body: []core.Node{
 			core.Scroll{
+				TestID:   "user-details-scroll",
 				Ref:      &scrollRef,
 				Style:    core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},
 				OnScroll: ps.onScroll,

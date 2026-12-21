@@ -4,10 +4,14 @@
 package ui
 
 import (
+	"context"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
 	"crychic/internal/matrix"
@@ -114,4 +118,102 @@ func TestUserDetailsAvatarPlaceholderInert(t *testing.T) {
 	if a.lightbox.Get() != nil {
 		t.Fatal("pressing placeholder avatar opened the lightbox")
 	}
+}
+
+func TestDetailsCardsKeepScrollPositionWhileClosing(t *testing.T) {
+	t.Run("room", func(t *testing.T) {
+		const rid = id.RoomID("!scrollroom:example.org")
+		a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
+		app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680))
+		longTopic := strings.Repeat("Long room topic line for scrolling.\n", 25)
+		a.detailsData.Set(&matrix.RoomDetails{
+			ID:      rid,
+			Name:    "Scroll Room",
+			Topic:   longTopic,
+			Creator: "@alice:example.org",
+		})
+		a.detailsRoom.Set(rid)
+		app.Settle()
+		app.Advance(250 * time.Millisecond)
+
+		scroll := app.Find("id:room-details-scroll")
+		scrollID := scroll.ID
+		app.Scroll("id:room-details-scroll", 200)
+		app.Advance(0)
+		scrolledY := app.Find("id:room-details-scroll").Offset.Y
+		if scrolledY <= 0 {
+			t.Fatalf("expected room card scrolled down, got Offset.Y=%v", scrolledY)
+		}
+
+		a.detailsRoom.Set("")
+		app.Advance(50 * time.Millisecond)
+
+		closingScroll := app.Find("id:room-details-scroll")
+		if closingScroll.ID != scrollID {
+			t.Fatalf("room card scroll view remounted while closing: before=%v during=%v", scrollID, closingScroll.ID)
+		}
+		if closingScroll.Offset.Y != scrolledY {
+			t.Fatalf("room card scroll jumped during close animation: got=%v want=%v", closingScroll.Offset.Y, scrolledY)
+		}
+
+		app.Advance(300 * time.Millisecond)
+		a.detailsRoom.Set(rid)
+		app.Settle()
+		app.Advance(250 * time.Millisecond)
+		if got := app.Find("id:room-details-scroll").Offset.Y; got != 0 {
+			t.Fatalf("reopened room card Offset.Y = %v, want 0", got)
+		}
+	})
+
+	t.Run("user", func(t *testing.T) {
+		const uid = id.UserID("@scrolluser:example.org")
+		a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
+		longBio := strings.Repeat("Long user bio line for scrolling.\n", 25)
+		a.getUserBioFn = func(context.Context, id.UserID) (matrix.UserBio, error) {
+			return matrix.UserBio{PlainText: longBio}, nil
+		}
+		app := nsgotest.Start(t, a.Root, nsgotest.Size(960, 680))
+		a.userDetailsData.Set(&matrix.UserDetails{
+			UserID:      uid,
+			DisplayName: "Scroll User",
+			InRoom:      true,
+			TimeZone:    "UTC",
+		})
+		a.userDetailsID.Set(uid)
+		waitUntil(t, app, "user bio rendered", func() bool {
+			return app.Exists("id:user-details-bio")
+		})
+		app.Settle()
+		app.Advance(250 * time.Millisecond)
+
+		scroll := app.Find("id:user-details-scroll")
+		scrollID := scroll.ID
+		app.Scroll("id:user-details-scroll", 200)
+		app.Advance(0)
+		scrolledY := app.Find("id:user-details-scroll").Offset.Y
+		if scrolledY <= 0 {
+			t.Fatalf("expected user card scrolled down, got Offset.Y=%v", scrolledY)
+		}
+
+		a.userDetailsID.Set("")
+		app.Advance(50 * time.Millisecond)
+
+		closingScroll := app.Find("id:user-details-scroll")
+		if closingScroll.ID != scrollID {
+			t.Fatalf("user card scroll view remounted while closing: before=%v during=%v", scrollID, closingScroll.ID)
+		}
+		if closingScroll.Offset.Y != scrolledY {
+			t.Fatalf("user card scroll jumped during close animation: got=%v want=%v", closingScroll.Offset.Y, scrolledY)
+		}
+		if !app.Exists("id:user-details-bio") {
+			t.Fatal("user bio vanished during close animation")
+		}
+
+		app.Advance(300 * time.Millisecond)
+		a.userDetailsID.Set(uid)
+		app.Settle()
+		if got := app.Find("id:user-details-scroll").Offset.Y; got != 0 {
+			t.Fatalf("reopened user card Offset.Y = %v, want 0", got)
+		}
+	})
 }
