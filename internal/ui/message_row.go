@@ -20,7 +20,6 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
-	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
 
@@ -1039,7 +1038,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 	// Inline image, sticker or video thumbnail block (zero layout shift via
 	// precomputed aspect-ratio box)
 	contentWidth := core.NewSignal(cx, core.Points(0))
-	isInlineMedia := func(m *state.Message) bool { return isImageMessage(m) || m.IsVideo() }
+	isInlineMedia := func(m *state.Message) bool { return isImageMessage(m) || isVideoMessage(m) }
 	inlineImageNode := core.Show{
 		When: func() bool { return isInlineMedia(msgAt()) },
 		Then: func(cx *core.Scope) core.Node {
@@ -1062,7 +1061,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 					switch {
 					case m != nil && m.IsSticker:
 						return locales.MsgViewStickerLabel(cx)
-					case m.IsVideo():
+					case isVideoMessage(m):
 						return locales.AttachPlayVideoLabel(cx)
 					}
 					return locales.AttachViewImageLabel(cx)
@@ -1131,7 +1130,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						Else: a.hiddenMediaPlaceholder,
 					},
 					core.Show{
-						When: func() bool { return shown() && msgAt().IsVideo() },
+						When: func() bool { return shown() && isVideoMessage(msgAt()) },
 						Then: func(*core.Scope) core.Node {
 							return a.videoBadges(func() time.Duration {
 								if m := msgAt(); m != nil {
@@ -1572,13 +1571,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 						Children: []core.Node{
 							core.Icon{
 								SVGFunc: func() *core.SVG {
-									if m := msgAt(); m != nil {
-										switch m.MsgType {
-										case string(event.MsgAudio):
-											return lucide.Music()
-										}
-									}
-									return lucide.FileText()
+									return attachmentIcon(msgAt())
 								},
 								StyleFunc: func() core.Style {
 									return core.Style{FontSize: uiPt(17), Color: a.roles().TextSecondary}

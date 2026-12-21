@@ -40,6 +40,18 @@ func TestImageDecoders(t *testing.T) {
 	}
 }
 
+func TestUnnamedTypesAreMaybe(t *testing.T) {
+	t.Parallel()
+	for _, mime := range []string{"", " ", "application/octet-stream", "Application/Octet-Stream; x=y"} {
+		if got := CanDecodeImage(mime); got != core.MediaMaybe {
+			t.Errorf("CanDecodeImage(%q) = %v, want maybe", mime, got)
+		}
+		if got := CanPlay(mime); got != core.MediaMaybe {
+			t.Errorf("CanPlay(%q) = %v, want maybe", mime, got)
+		}
+	}
+}
+
 func TestImageSupport(t *testing.T) {
 	t.Parallel()
 	for _, test := range []struct {

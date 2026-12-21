@@ -21,6 +21,7 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/mediacodec"
 	"crychic/internal/state"
 	"crychic/internal/theme"
 )
@@ -72,7 +73,7 @@ func lightboxTargetFromMessage(m *state.Message) *lightboxTarget {
 		Filename:         m.MediaFilename,
 		MIME:             m.MediaMime,
 		IsSticker:        m.IsSticker,
-		IsVideo:          m.IsVideo(),
+		IsVideo:          isVideoMessage(m),
 		Thumb:            matrix.MessageMediaRef(m, inlineImageMaxEdge),
 		Size:             m.MediaSize,
 		Width:            m.MediaWidth,
@@ -682,14 +683,45 @@ func formatRoomSubtitle(topic string) string {
 	return strings.Join(parts, " | ")
 }
 
+// isImageMessage reports whether m shows a picture inline: an image or
+// sticker whose shown picture this machine may decode.
 func isImageMessage(m *state.Message) bool {
+	return isPictureMessage(m) && showsPicture(m)
+}
+
+func isPictureMessage(m *state.Message) bool {
 	return m != nil && !m.IsRedacted && m.MediaMXC != "" && (m.MsgType == string(event.MsgImage) || m.IsSticker)
+}
+
+// isVideoMessage reports whether m shows a video this machine may play.
+func isVideoMessage(m *state.Message) bool {
+	return m.IsVideo() && playsMedia(m)
+}
+
+// canDecodeImage and canPlay ask mediacodec what this machine reads.
+// Tests replace them to pin the answers.
+var (
+	canDecodeImage = mediacodec.CanDecodeImage
+	canPlay        = mediacodec.CanPlay
+)
+
+// showsPicture reports whether this machine may decode the picture m
+// shows inline. Only a type it certainly cannot read gives a file card, so
+// a homeserver's thumbnail, whose type only its response tells, is tried.
+func showsPicture(m *state.Message) bool {
+	return canDecodeImage(matrix.MessageMediaRef(m, inlineImageMaxEdge).DecodedMIME()) != core.MediaUnsupported
+}
+
+// playsMedia reports whether the platform's player may play m's video or
+// audio; only a type it certainly cannot play gives a file card.
+func playsMedia(m *state.Message) bool {
+	return canPlay(m.MediaMime) != core.MediaUnsupported
 }
 
 // isViewerMessage reports whether m opens in the media viewer, which steps
 // through a room's pictures and videos.
 func isViewerMessage(m *state.Message) bool {
-	return m.IsVideo() || (isImageMessage(m) && !m.IsSticker)
+	return isVideoMessage(m) || (isImageMessage(m) && !m.IsSticker)
 }
 
 func isMXCReactionKey(key string) bool {
@@ -703,9 +735,25 @@ func isAttachmentMessage(m *state.Message) bool {
 	switch m.MsgType {
 	case string(event.MsgFile), string(event.MsgAudio):
 		return true
-	default:
-		return false
+	case string(event.MsgVideo):
+		return !playsMedia(m)
 	}
+	return isPictureMessage(m) && !showsPicture(m)
+}
+
+// attachmentIcon is the glyph of m's file card, which also holds pictures
+// and videos this machine cannot show.
+func attachmentIcon(m *state.Message) *core.SVG {
+	switch {
+	case m == nil:
+	case m.MsgType == string(event.MsgAudio):
+		return lucide.Music()
+	case m.MsgType == string(event.MsgVideo):
+		return lucide.Film()
+	case isPictureMessage(m):
+		return lucide.Image()
+	}
+	return lucide.FileText()
 }
 
 func isLocationMessage(m *state.Message) bool {
@@ -853,7 +901,7 @@ func showMessageBodyText(m *state.Message) bool {
 	if isLocationMessage(m) || isPollMessage(m) || (len(m.Gallery) > 0 && m.Body == "" && m.FormattedBody == "") {
 		return false
 	}
-	if !isImageMessage(m) && !m.IsVideo() && !isAttachmentMessage(m) {
+	if !isImageMessage(m) && !isVideoMessage(m) && !isAttachmentMessage(m) {
 		return true
 	}
 	// For media/attachments, only show caption text if it differs from the raw filename.

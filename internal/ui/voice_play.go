@@ -59,8 +59,10 @@ func voicePlayKey(m *state.Message) string {
 	return "txn:" + m.TransactionID
 }
 
+// isVoiceMessage reports whether m is a voice message this machine may
+// play; one it cannot shows as a file card.
 func isVoiceMessage(m *state.Message) bool {
-	return m != nil && !m.IsRedacted && m.IsVoice && m.MediaMXC != "" && m.MsgType == string(event.MsgAudio)
+	return m != nil && !m.IsRedacted && m.IsVoice && m.MediaMXC != "" && m.MsgType == string(event.MsgAudio) && playsMedia(m)
 }
 
 func (a *App) voicePlayback() *voicePlayer {

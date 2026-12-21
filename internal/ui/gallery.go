@@ -44,8 +44,18 @@ func (item attachment) message() *state.Message {
 	return &msg
 }
 
+// galleryVisual reports whether a gallery item shows as a picture or video
+// rather than a file, as a message of its own would.
 func galleryVisual(media state.MediaItem) bool {
-	return media.Type == event.MsgImage || media.Type == event.MsgVideo
+	m := state.Message{MsgType: string(media.Type)}
+	m.SetMedia(media)
+	switch media.Type {
+	case event.MsgImage:
+		return showsPicture(&m)
+	case event.MsgVideo:
+		return playsMedia(&m)
+	}
+	return false
 }
 
 func (item attachment) lightboxTarget() *lightboxTarget {

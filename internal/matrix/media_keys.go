@@ -199,6 +199,7 @@ type MediaRef struct {
 	// ciphertext.
 	ThumbMXC  id.ContentURIString
 	ThumbFile *event.EncryptedFileInfo
+	ThumbMIME string
 }
 
 // MessageMediaRef names the picture an image, sticker or video message
@@ -213,8 +214,22 @@ func MessageMediaRef(m *state.Message, size int) MediaRef {
 	}
 	return MediaRef{
 		MXC: m.MediaMXC, File: m.MediaFile, MIME: m.MediaMime, Animated: m.MediaAnimated, Use: use, Size: size,
-		ThumbMXC: m.MediaThumbMXC, ThumbFile: m.MediaThumbFile,
+		ThumbMXC: m.MediaThumbMXC, ThumbFile: m.MediaThumbFile, ThumbMIME: m.MediaThumbMime,
 	}
+}
+
+// DecodedMIME returns the media type of the picture ref's request decodes,
+// or "" when the homeserver makes it as a thumbnail, whose type only its
+// response tells.
+func (ref MediaRef) DecodedMIME() string {
+	req := ref.request()
+	switch {
+	case req.source != sourceOriginal:
+		return ""
+	case ref.ThumbMXC != "" && req.mxc == ref.ThumbMXC:
+		return ref.ThumbMIME
+	}
+	return ref.MIME
 }
 
 func (ref MediaRef) request() mediaRequest {

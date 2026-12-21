@@ -159,6 +159,7 @@ func TestVoiceMicHidesWhileDrafting(t *testing.T) {
 }
 
 func TestVoiceMessagePlays(t *testing.T) {
+	stubMediaSupport(t)
 	rid := id.RoomID("!voiceplay:example.org")
 	st := state.NewStore()
 	st.WithLock(func(s *state.Store) {
@@ -211,6 +212,7 @@ func TestVoiceMessagePlays(t *testing.T) {
 }
 
 func TestVoiceMessageScrubDrag(t *testing.T) {
+	stubMediaSupport(t)
 	rid := id.RoomID("!voicescrub:example.org")
 	st := state.NewStore()
 	st.WithLock(func(s *state.Store) {
