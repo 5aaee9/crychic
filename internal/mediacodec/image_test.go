@@ -33,6 +33,39 @@ func makeTestGIF(t *testing.T, frames int) []byte {
 	return buf.Bytes()
 }
 
+func TestIsAnimatedGIFMatchesDecoding(t *testing.T) {
+	t.Parallel()
+	pal := color.Palette{color.Black, color.White, color.Transparent}
+	local := color.Palette{color.White, color.Black}
+	for frames := 1; frames <= 3; frames++ {
+		g := &gif.GIF{Config: image.Config{ColorModel: pal, Width: 300, Height: 200}}
+		for i := range frames {
+			p := pal
+			if i%2 == 0 {
+				p = local
+			}
+			img := image.NewPaletted(image.Rect(0, 0, 300, 200), p)
+			for j := range img.Pix {
+				img.Pix[j] = uint8(j * 7 % 13 % 2)
+			}
+			g.Image = append(g.Image, img)
+			g.Delay = append(g.Delay, 5)
+			g.Disposal = append(g.Disposal, gif.DisposalBackground)
+		}
+		var buf bytes.Buffer
+		if err := gif.EncodeAll(&buf, g); err != nil {
+			t.Fatal(err)
+		}
+		if got := IsAnimated(buf.Bytes()); got != (frames > 1) {
+			t.Errorf("IsAnimated of %d frames = %v", frames, got)
+		}
+		// No cut-off file may panic or run past its end.
+		for n := range buf.Len() {
+			IsAnimated(buf.Bytes()[:n])
+		}
+	}
+}
+
 func encodeTestPNG(t *testing.T, w, h int) []byte {
 	t.Helper()
 	var buf bytes.Buffer
