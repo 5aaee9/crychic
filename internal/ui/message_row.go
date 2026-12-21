@@ -609,6 +609,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			return m != nil && m.ReplyTo != nil
 		},
 		Then: func(cx *core.Scope) core.Node {
+			replyMenuOpen := core.NewSignal(cx, false)
 			return core.View{
 				StyleFunc: func() core.Style {
 					return core.Style{
@@ -709,6 +710,9 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 									a.adwReplySnippetContextMenu(
 										cx,
 										core.Style{FlexGrow: 1, MinWidth: core.Pt(0)},
+										func(open bool, _ base.Reason) {
+											replyMenuOpen.Set(open)
+										},
 										core.View{
 											LabelFunc: func() string { return locales.ChatJumpToReplied(cx) },
 											Tooltip:   a.tooltipFunc(func() string { return locales.ChatJumpToMessage(cx) }),
@@ -748,14 +752,26 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 											},
 											StyleFunc: func() core.Style {
 												p := a.roles()
+												bg := core.Transparent
+												hoverBG := p.Hover
+												if replyMenuOpen.Get() {
+													bg = p.Active
+													hoverBG = p.Active
+												}
 												return core.Style{
 													Width:        core.Pct(100),
 													Direction:    core.Row,
 													AlignItems:   core.AlignCenter,
 													Padding:      edgesXY(uiPt(6), uiPt(2)),
 													CornerRadius: uiPt(6),
+													Background:   bg,
 													Cursor:       core.CursorPointer,
-													Hover:        &core.Style{Background: p.Hover},
+													Hover:        &core.Style{Background: hoverBG},
+													Transition: core.Transition{
+														Duration:   220 * time.Millisecond,
+														Easing:     snappyCurve,
+														Properties: core.TransitionBackground,
+													},
 												}
 											},
 											Children: []core.Node{
@@ -1785,6 +1801,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 	// left-clicking a MenuItem clears the active text selection
 	// on mouse-down before MenuItem.OnSelect runs on mouse-up.
 	menuSelection := core.NewSignal(cx, "")
+	contextMenuOpen := core.NewSignal(cx, false)
 
 	rowMouseEnter := func(e core.MouseEvent) {
 		rowHovered.Set(true)
@@ -1875,6 +1892,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 	}
 
 	rowView := core.View{
+		TestID:  "message-row",
 		OnWheel: onRowWheel,
 		WheelActivation: core.WheelActivation{
 			TouchpadOnly:       true,
@@ -1908,11 +1926,30 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			p := a.roles()
 			bg := core.Transparent
 			hoverBG := p.Hover
+			menuOpen := contextMenuOpen.Get()
+			replyTarget := false
+			if m := msgAt(); m != nil && m.EventID != "" {
+				cs := a.composer
+				if slot.inThread {
+					cs = a.threadComposer
+				}
+				if cs != nil && cs.replyTo != nil {
+					if r := cs.replyTo.Get(); r != nil && r.EventID == m.EventID {
+						replyTarget = true
+					}
+				}
+			}
 			if isMsgSelected() {
 				bg = messageSelectedBG(p)
 				hoverBG = messageSelectedHoverBG(p)
+				if menuOpen {
+					bg = hoverBG
+				}
 			} else if m := msgAt(); m != nil && m.EventID != "" && a.highlightedEvent != nil && a.highlightedEvent.Get() == m.EventID {
 				bg = p.Active
+			} else if menuOpen || replyTarget {
+				bg = p.Active
+				hoverBG = p.Active
 			}
 			var margin core.Edges
 			pad := core.Edges{Left: uiPt(messageRowPadLeft), Right: uiPt(messageRowPadRight), Bottom: uiPt(messageRowPadBottom)}
@@ -2559,6 +2596,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 		cx,
 		core.Style{Width: core.Pct(100)},
 		func(open bool, _ base.Reason) {
+			contextMenuOpen.Set(open)
 			if open {
 				menuSelection.Set(selectedText.Get())
 				menuLink.Set(hoveredLink.Get())

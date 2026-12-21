@@ -10,6 +10,7 @@ import (
 	"crychic/internal/state"
 	"strings"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	nsui "github.com/nsgo-dev/nsgo/ui"
@@ -21,6 +22,7 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 	composerFocused := core.NewSignal(cx, false)
 	composing := core.NewSignal(cx, false)
 	composerHeight := core.NewSignal(cx, uiPt(composerMinH))
+	replyMenuOpen := core.NewSignal(cx, false)
 
 	// Reuse the last line count until the input reports wrapping at the new scale.
 	var contentAtBase core.Points
@@ -316,6 +318,9 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 											a.adwReplySnippetContextMenu(
 												cx,
 												core.Style{FlexGrow: 1, MinWidth: core.Pt(0)},
+												func(open bool, _ base.Reason) {
+													replyMenuOpen.Set(open)
+												},
 												core.View{
 													LabelFunc: func() string { return locales.ChatJumpToReplied(cx) },
 													Tooltip:   a.tooltipFunc(func() string { return locales.ChatJumpToMessage(cx) }),
@@ -325,12 +330,20 @@ func (a *App) chatComposer(cx *core.Scope, cs *composerState, currentRoom func()
 														}
 													},
 													StyleFunc: func() core.Style {
+														p := a.roles()
+														bg := core.Transparent
+														hoverBG := p.Hover
+														if replyMenuOpen.Get() {
+															bg = p.Active
+															hoverBG = p.Active
+														}
 														return core.Style{
 															Width:        core.Pct(100),
 															Padding:      edgesXY(uiPt(6), uiPt(2)),
 															CornerRadius: uiPt(6),
+															Background:   bg,
 															Cursor:       core.CursorPointer,
-															Hover:        &core.Style{Background: a.roles().Hover},
+															Hover:        &core.Style{Background: hoverBG},
 														}
 													},
 													Children: []core.Node{

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix/id"
 )
@@ -323,6 +324,7 @@ func (a *App) resolveReplyTargetMessage(roomID id.RoomID, ref *state.ReplyRef) (
 func (a *App) adwReplySnippetContextMenu(
 	cx *core.Scope,
 	style core.Style,
+	onOpenChange func(bool, base.Reason),
 	trigger core.Node,
 	resolveTarget func() (*state.Message, bool),
 	fromEventID func() id.EventID,
@@ -331,7 +333,7 @@ func (a *App) adwReplySnippetContextMenu(
 		m, _ := resolveTarget()
 		return m
 	}
-	return a.adwUnifiedMessageContextMenu(cx, style, nil, trigger, messageMenuTarget{
+	return a.adwUnifiedMessageContextMenu(cx, style, onOpenChange, trigger, messageMenuTarget{
 		Kind:             messageMenuReplySnippet,
 		Message:          targetMsgAt,
 		ReplyTargetFull:  func() bool { _, full := resolveTarget(); return full },

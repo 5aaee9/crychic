@@ -21,6 +21,111 @@ import (
 	"crychic/internal/state"
 )
 
+func TestMessageContextMenuHighlightsRowWhileOpen(t *testing.T) {
+	t0 := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
+	rid := id.RoomID("!menuhl:example.org")
+	st := state.NewStore()
+	st.WithLock(func(s *state.Store) {
+		s.Account.LoggedIn = true
+		s.Account.Verified = true
+		s.Account.UserID = "@me:example.org"
+		s.Rooms[rid] = &state.Room{ID: rid, Name: "MenuHL"}
+		s.UpsertMessageLocked(rid, &state.Message{
+			EventID:    "$hl1",
+			RoomID:     rid,
+			Sender:     "@alice:example.org",
+			SenderName: "Alice",
+			Body:       "Highlight me",
+			Timestamp:  t0,
+			ReplyTo: &state.ReplyRef{
+				EventID:    "$orig",
+				Sender:     "@bob:example.org",
+				SenderName: "Bob",
+				SenderAbbr: "B",
+				Snippet:    "Original text",
+			},
+		})
+	})
+
+	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), st)
+	a.SetInitialRoom(rid)
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(900, 600))
+	app.Advance(0)
+
+	roles := a.roles()
+	if bg := app.Find("id:message-row").Style.Background; bg != core.Transparent {
+		t.Fatalf("idle row background = %#x, want transparent", uint32(bg))
+	}
+
+	// 1. Right-clicking the message body highlights the message row.
+	app.RightClick("text:Highlight me")
+	app.Advance(0)
+	if bg := app.Find("id:message-row").Style.Background; bg != roles.Active {
+		t.Fatalf("row background with context menu open = %#x, want Active (%#x)", uint32(bg), uint32(roles.Active))
+	}
+	app.Key("escape")
+	app.Advance(0)
+	if bg := app.Find("id:message-row").Style.Background; bg != core.Transparent {
+		t.Fatalf("row background after context menu closes = %#x, want transparent", uint32(bg))
+	}
+
+	// 2. Right-clicking replied text highlights only the reply snippet, not the outer message row.
+	app.RightClick("label:Jump to replied message")
+	app.Advance(0)
+	if bg := app.Find("label:Jump to replied message").Style.Background; bg != roles.Active {
+		t.Fatalf("reply snippet background with menu open = %#x, want Active (%#x)", uint32(bg), uint32(roles.Active))
+	}
+	if bg := app.Find("id:message-row").Style.Background; bg != core.Transparent {
+		t.Fatalf("outer row background while reply snippet menu open = %#x, want transparent", uint32(bg))
+	}
+	app.Key("escape")
+	app.Advance(0)
+	if bg := app.Find("label:Jump to replied message").Style.Background; bg != core.Transparent {
+		t.Fatalf("reply snippet background after menu closes = %#x, want transparent", uint32(bg))
+	}
+
+	// 3. Right-clicking the dimmed replied-user pill brings it to bright state and restores it on close.
+	pill := app.Find("label:Replied user Bob")
+	if pill.Style.Opacity != replyUserPillOpacity || pill.Style.Background != roles.Fill {
+		t.Fatalf("idle replied-user pill opacity=%v bg=%#x, want opacity=%v bg=%#x",
+			pill.Style.Opacity, uint32(pill.Style.Background), replyUserPillOpacity, uint32(roles.Fill))
+	}
+	app.RightClick("label:Replied user Bob")
+	app.Advance(0)
+	pill = app.Find("label:Replied user Bob")
+	if pill.Style.Opacity != 1 || pill.Style.Background != roles.FillStrong {
+		t.Fatalf("replied-user pill with menu open opacity=%v bg=%#x, want opacity=1 bg=%#x",
+			pill.Style.Opacity, uint32(pill.Style.Background), uint32(roles.FillStrong))
+	}
+	if bg := app.Find("id:message-row").Style.Background; bg != core.Transparent {
+		t.Fatalf("outer row background while replied-user menu open = %#x, want transparent", uint32(bg))
+	}
+	if bg := app.Find("label:Jump to replied message").Style.Background; bg != core.Transparent {
+		t.Fatalf("reply snippet background while replied-user menu open = %#x, want transparent", uint32(bg))
+	}
+	app.Key("escape")
+	app.Advance(0)
+	pill = app.Find("label:Replied user Bob")
+	if pill.Style.Opacity != replyUserPillOpacity || pill.Style.Background != roles.Fill {
+		t.Fatalf("replied-user pill after menu closes opacity=%v bg=%#x, want opacity=%v bg=%#x",
+			pill.Style.Opacity, uint32(pill.Style.Background), replyUserPillOpacity, uint32(roles.Fill))
+	}
+
+	// 4. Starting a reply keeps the target message highlighted until the reply is cancelled or sent.
+	app.RightClick("text:Highlight me")
+	app.Advance(0)
+	app.Press("label:Reply")
+	app.Advance(0)
+	if bg := app.Find("id:message-row").Style.Background; bg != roles.Active {
+		t.Fatalf("row background while replying = %#x, want Active (%#x)", uint32(bg), uint32(roles.Active))
+	}
+	app.Press("label:Cancel reply")
+	app.Advance(0)
+	if bg := app.Find("id:message-row").Style.Background; bg != core.Transparent {
+		t.Fatalf("row background after cancelling reply = %#x, want transparent", uint32(bg))
+	}
+}
+
 func TestMessageContextMenuReactionGridAndPicker(t *testing.T) {
 	t0 := time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC)
 	rid := id.RoomID("!reactmenu:example.org")

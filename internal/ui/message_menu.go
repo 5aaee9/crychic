@@ -212,8 +212,12 @@ func (a *App) adwMessageContextMenu(
 	selectionMenu := core.NewSignal(cx, false)
 
 	closeMenu := func() {
+		wasOpen := menuOpen.GetUntracked()
 		menuOpen.Set(false)
 		showPicker.Set(false)
+		if wasOpen && onOpenChange != nil {
+			onOpenChange(false, 0)
+		}
 	}
 
 	// Close the selection context menu if selection mode ends while it is open

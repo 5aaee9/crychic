@@ -364,9 +364,13 @@ func (a *App) adwRoomNotifyRows(cx *core.Scope, roomID id.RoomID) []core.Node {
 }
 
 func (a *App) adwUserContextMenu(cx *core.Scope, style core.Style, userID func() id.UserID, roomID func() id.RoomID, trigger core.Node) core.Node {
+	return a.adwUserContextMenuWithOpen(cx, style, nil, userID, roomID, trigger)
+}
+
+func (a *App) adwUserContextMenuWithOpen(cx *core.Scope, style core.Style, onOpenChange func(bool, base.Reason), userID func() id.UserID, roomID func() id.RoomID, trigger core.Node) core.Node {
 	return a.adwContextMenu(
 		style,
-		nil,
+		onOpenChange,
 		trigger,
 		a.adwContextMenuItemFunc(lucide.User, func() string { return locales.UserDetails(cx) }, func() {
 			if uid := userID(); uid != "" {
@@ -590,6 +594,7 @@ type adwEntityPillOptions struct {
 	Leading     core.Node
 	Trailing    core.Node
 	Opacity     float32
+	Active      func() bool
 }
 
 // adwEntityPill renders the shared interactive pill chrome used by user, room,
@@ -611,6 +616,11 @@ func (a *App) adwEntityPill(opts adwEntityPillOptions) core.Node {
 			if opts.RoundedRect != nil && opts.RoundedRect() {
 				radius = uiPt(entityPillSpaceRadius)
 			}
+			active := opts.Active != nil && opts.Active()
+			bg := p.Fill
+			if active {
+				bg = p.FillStrong
+			}
 			hover := core.Style{Background: p.FillStrong}
 			st := core.Style{
 				Direction:    core.Row,
@@ -620,12 +630,16 @@ func (a *App) adwEntityPill(opts adwEntityPillOptions) core.Node {
 				Padding:      core.Edges{Left: uiPt(3), Top: 1, Right: uiPt(7), Bottom: 1},
 				CornerRadius: radius,
 				Overflow:     core.Hidden,
-				Background:   p.Fill,
+				Background:   bg,
 				Cursor:       core.CursorPointer,
 			}
 			if opts.Opacity > 0 && opts.Opacity < 1 {
-				st.Opacity = core.Alpha(opts.Opacity)
-				hover.Opacity = core.Alpha(1)
+				if active {
+					st.Opacity = core.Alpha(1)
+				} else {
+					st.Opacity = core.Alpha(opts.Opacity)
+					hover.Opacity = core.Alpha(1)
+				}
 			}
 			st.Hover = &hover
 			return st
@@ -771,10 +785,12 @@ func (a *App) adwUserPill(cx *core.Scope, opts adwUserPillOptions) core.Node {
 		return uid, name, abbr, mxc, colorIdx
 	}
 
+	menuOpen := core.NewSignal(cx, false)
 	pill := a.adwEntityPill(adwEntityPillOptions{
 		TextScale: opts.TextScale,
 		TestID:    opts.TestID,
 		Opacity:   opts.Opacity,
+		Active:    menuOpen.Get,
 		LabelFunc: func() string {
 			_, name, _, _, _ := resolveUser()
 			if opts.LabelFormat != nil {
@@ -808,9 +824,12 @@ func (a *App) adwUserPill(cx *core.Scope, opts adwUserPillOptions) core.Node {
 			uiPt(8),
 		),
 	})
-	return a.adwUserContextMenu(
+	return a.adwUserContextMenuWithOpen(
 		cx,
 		core.Style{MaxWidth: core.Pt(uiPt(entityPillMaxWidth)), FlexShrink: core.NoShrink},
+		func(open bool, _ base.Reason) {
+			menuOpen.Set(open)
+		},
 		userIDFn,
 		roomIDFn,
 		pill,
