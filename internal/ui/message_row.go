@@ -1927,15 +1927,22 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 			bg := core.Transparent
 			hoverBG := p.Hover
 			menuOpen := contextMenuOpen.Get()
-			replyTarget := false
+			composerTarget := false
 			if m := msgAt(); m != nil && m.EventID != "" {
 				cs := a.composer
 				if slot.inThread {
 					cs = a.threadComposer
 				}
-				if cs != nil && cs.replyTo != nil {
-					if r := cs.replyTo.Get(); r != nil && r.EventID == m.EventID {
-						replyTarget = true
+				if cs != nil {
+					if cs.replyTo != nil {
+						if r := cs.replyTo.Get(); r != nil && r.EventID == m.EventID {
+							composerTarget = true
+						}
+					}
+					if !composerTarget && cs.editing != nil {
+						if ed := cs.editing.Get(); ed != nil && ed.EventID == m.EventID {
+							composerTarget = true
+						}
 					}
 				}
 			}
@@ -1947,7 +1954,7 @@ func (a *App) messageRow(cx *core.Scope, slot *chatRowSlot, highlighter textview
 				}
 			} else if m := msgAt(); m != nil && m.EventID != "" && a.highlightedEvent != nil && a.highlightedEvent.Get() == m.EventID {
 				bg = p.Active
-			} else if menuOpen || replyTarget {
+			} else if menuOpen || composerTarget {
 				bg = p.Active
 				hoverBG = p.Active
 			}

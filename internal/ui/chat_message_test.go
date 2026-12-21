@@ -124,6 +124,18 @@ func TestMessageContextMenuHighlightsRowWhileOpen(t *testing.T) {
 	if bg := app.Find("id:message-row").Style.Background; bg != core.Transparent {
 		t.Fatalf("row background after cancelling reply = %#x, want transparent", uint32(bg))
 	}
+
+	// 5. Editing a message keeps it highlighted until editing is cancelled or saved.
+	a.composer.editing.Set(&state.EditRef{EventID: "$hl1"})
+	app.Advance(0)
+	if bg := app.Find("id:message-row").Style.Background; bg != roles.Active {
+		t.Fatalf("row background while editing = %#x, want Active (%#x)", uint32(bg), uint32(roles.Active))
+	}
+	a.composer.editing.Set(nil)
+	app.Advance(0)
+	if bg := app.Find("id:message-row").Style.Background; bg != core.Transparent {
+		t.Fatalf("row background after cancelling edit = %#x, want transparent", uint32(bg))
+	}
 }
 
 func TestMessageContextMenuReactionGridAndPicker(t *testing.T) {
