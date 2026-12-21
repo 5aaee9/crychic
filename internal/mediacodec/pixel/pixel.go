@@ -8,7 +8,10 @@
 // live video scales by nearest neighbour, which keeps up with the frame rate.
 package pixel
 
-import "image"
+import (
+	"encoding/binary"
+	"image"
+)
 
 // BGRA is a captured frame of 8-bit blue, green, red and alpha.
 type BGRA struct {
@@ -42,28 +45,47 @@ func FitEven(w, h, maxEdge int) (int, int) {
 
 // ToI420 converts f to dst, scaling it by nearest neighbour to dst's size.
 func (f BGRA) ToI420(dst I420) {
-	for y := 0; y < dst.Height; y++ {
-		row := y * f.Height / dst.Height * f.Stride
-		for x := 0; x < dst.Width; x++ {
-			i := row + 4*(x*f.Width/dst.Width)
-			b, g, r := int(f.Pix[i]), int(f.Pix[i+1]), int(f.Pix[i+2])
-			dst.Y[y*dst.YStride+x] = byte(16 + ((66*r + 129*g + 25*b + 128) >> 8))
-			if (x|y)&1 == 0 {
-				j := (y/2)*dst.UStride + x/2
-				dst.U[j] = byte(128 + ((-38*r - 74*g + 112*b + 128) >> 8))
-				dst.V[j] = byte(128 + ((112*r - 94*g - 18*b + 128) >> 8))
-			}
+	columns := nearestColumns(f.Width, dst.Width)
+	for y := range dst.Height {
+		row := f.Pix[y*f.Height/dst.Height*f.Stride:][:4*f.Width]
+		luma := dst.Y[y*dst.YStride:][:dst.Width]
+		for x, i := range columns {
+			p := row[i : i+4 : i+4]
+			luma[x] = byte(16 + ((66*int32(p[2]) + 129*int32(p[1]) + 25*int32(p[0]) + 128) >> 8))
+		}
+		if y&1 != 0 {
+			continue
+		}
+		u := dst.U[y/2*dst.UStride:][:(dst.Width+1)/2]
+		v := dst.V[y/2*dst.VStride:][:len(u)]
+		for j := range u {
+			i := columns[2*j]
+			p := row[i : i+4 : i+4]
+			b, g, r := int32(p[0]), int32(p[1]), int32(p[2])
+			u[j] = byte(128 + ((-38*r - 74*g + 112*b + 128) >> 8))
+			v[j] = byte(128 + ((112*r - 94*g - 18*b + 128) >> 8))
 		}
 	}
 }
 
+// nearestColumns returns the byte offset in a source row of 4-byte pixels
+// of the pixel each of to columns takes by nearest neighbour.
+func nearestColumns(from, to int) []int {
+	columns := make([]int, to)
+	for x := range columns {
+		columns[x] = x * from / to * 4
+	}
+	return columns
+}
+
 // ScaleNearest copies f into dst by nearest neighbour, keeping BGRA order.
 func (f BGRA) ScaleNearest(dst BGRA) {
-	for y := 0; y < dst.Height; y++ {
-		src := f.Pix[y*f.Height/dst.Height*f.Stride:]
-		out := dst.Pix[y*dst.Stride:]
-		for x := 0; x < dst.Width; x++ {
-			copy(out[4*x:4*x+4], src[4*(x*f.Width/dst.Width):])
+	columns := nearestColumns(f.Width, dst.Width)
+	for y := range dst.Height {
+		row := f.Pix[y*f.Height/dst.Height*f.Stride:][:4*f.Width]
+		out := dst.Pix[y*dst.Stride:][:4*dst.Width]
+		for x, i := range columns {
+			binary.LittleEndian.PutUint32(out[4*x:], binary.LittleEndian.Uint32(row[i:]))
 		}
 	}
 }
@@ -72,13 +94,13 @@ func (f BGRA) ScaleNearest(dst BGRA) {
 // neighbour.
 func (f BGRA) RGBA(w, h int) *image.RGBA {
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
+	columns := nearestColumns(f.Width, w)
 	for y := range h {
-		row := f.Pix[y*f.Height/h*f.Stride:]
-		dst := img.Pix[y*img.Stride:]
-		for x := range w {
-			i := x * f.Width / w * 4
-			j := x * 4
-			dst[j], dst[j+1], dst[j+2], dst[j+3] = row[i+2], row[i+1], row[i], 255
+		row := f.Pix[y*f.Height/h*f.Stride:][:4*f.Width]
+		out := img.Pix[y*img.Stride:][:4*w]
+		for x, i := range columns {
+			p := binary.LittleEndian.Uint32(row[i:])
+			binary.LittleEndian.PutUint32(out[4*x:], 0xff000000|p&0xff<<16|p&0xff00|p>>16&0xff)
 		}
 	}
 	return img
