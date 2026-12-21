@@ -38,9 +38,10 @@ func (a *App) sourceDialog(cx *core.Scope) core.Node {
 				a.sourceDoc.Set(nil)
 			}
 		},
-		TitleFunc: title,
-		Width:     uiPt(580),
-		Height:    uiPt(560),
+		TitleFunc:        title,
+		Width:            uiPt(580),
+		Height:           uiPt(560),
+		MobileFullScreen: true,
 		Body: []core.Node{
 			core.Scroll{
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},

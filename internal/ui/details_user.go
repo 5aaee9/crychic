@@ -488,10 +488,11 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 				closePopup()
 			}
 		},
-		LabelFunc: func() string { return locales.UserDetails(cx) },
-		Width:     uiPt(420),
-		Height:    uiPt(520),
-		Immersive: true,
+		LabelFunc:        func() string { return locales.UserDetails(cx) },
+		Width:            uiPt(420),
+		Height:           uiPt(520),
+		Immersive:        true,
+		MobileFullScreen: true,
 		Overlay: []core.Node{
 			core.Dynamic(func(cx *core.Scope) core.Node {
 				d := getUser()

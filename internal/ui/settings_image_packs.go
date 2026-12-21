@@ -484,8 +484,9 @@ func (a *App) imagePackPreviewDialog(cx *core.Scope) core.Node {
 			}
 			return locales.PickerPackFallback(cx)
 		},
-		Width:  uiPt(460),
-		Height: uiPt(540),
+		Width:            uiPt(460),
+		Height:           uiPt(540),
+		MobileFullScreen: true,
 		Body: []core.Node{
 			core.View{
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: core.Edges{Left: uiPt(16), Top: uiPt(4), Right: uiPt(16), Bottom: uiPt(16)}},

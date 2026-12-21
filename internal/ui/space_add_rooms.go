@@ -382,8 +382,9 @@ func (a *App) spaceLinkDialog(cx *core.Scope) core.Node {
 			}
 			return locales.SpaceAddToSpaceTitle(cx)
 		},
-		Width:  uiPt(420),
-		Height: uiPt(520),
+		Width:            uiPt(420),
+		Height:           uiPt(520),
+		MobileFullScreen: true,
 		Body: []core.Node{
 			core.View{
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},

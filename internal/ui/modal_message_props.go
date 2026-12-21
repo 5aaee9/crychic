@@ -159,9 +159,10 @@ func (a *App) messagePropertiesDialog(cx *core.Scope) core.Node {
 				closeDialog()
 			}
 		},
-		TitleFunc: func() string { return locales.ModalMsgPropsTitle(cx) },
-		Width:     uiPt(580),
-		Height:    uiPt(560),
+		TitleFunc:        func() string { return locales.ModalMsgPropsTitle(cx) },
+		Width:            uiPt(580),
+		Height:           uiPt(560),
+		MobileFullScreen: true,
 		Body: []core.Node{
 			core.Scroll{
 				Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)},

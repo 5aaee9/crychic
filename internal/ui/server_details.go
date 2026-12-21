@@ -62,9 +62,10 @@ func (a *App) serverDetailsDialog(cx *core.Scope) core.Node {
 				a.serverDetailsName.Set("")
 			}
 		},
-		TitleFunc: a.serverDetailsName.Get,
-		Width:     uiPt(560),
-		Height:    uiPt(640),
+		TitleFunc:        a.serverDetailsName.Get,
+		Width:            uiPt(560),
+		Height:           uiPt(640),
+		MobileFullScreen: true,
 		HeaderExtra: []core.Node{
 			core.Show{
 				When: v.loading.Get,
