@@ -6,10 +6,10 @@ package ui
 import (
 	"context"
 	"errors"
-	"maps"
 	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
 
 	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix/id"
@@ -228,66 +228,66 @@ func TestAccountThreePIDDiscoveryUnknownStatusDisablesSwitch(t *testing.T) {
 }
 
 func TestInviteDialogEmailLookupPreviewAndStaleSuppression(t *testing.T) {
-	idAPI := &fakeIdentityServerAPI{
-		cfg: state.IdentityServerState{Mode: state.IdentityServerConfigured, BaseURL: "https://vector.im"},
-	}
-	disc := newFakeIdentityDiscoveryAPI()
-	disc.mappings[matrix.ThreePID{Medium: matrix.ThreePIDEmail, Address: "alice@example.org"}] = "@alice:example.org"
+	synctest.Test(t, func(t *testing.T) {
+		idAPI := &fakeIdentityServerAPI{
+			cfg: state.IdentityServerState{Mode: state.IdentityServerConfigured, BaseURL: "https://vector.im"},
+		}
+		disc := newFakeIdentityDiscoveryAPI()
+		disc.mappings[matrix.ThreePID{Medium: matrix.ThreePIDEmail, Address: "alice@example.org"}] = "@alice:example.org"
 
-	a, app := newMutualRoomsUITestApp(t, "en-US")
-	a.identityServerAPI = idAPI
-	a.identityDiscoveryAPI = disc
+		a, app := newMutualRoomsUITestApp(t, "en-US")
+		a.identityServerAPI = idAPI
+		a.identityDiscoveryAPI = disc
 
-	a.openInviteDialog("!r1:example.org")
-	app.Settle()
+		a.openInviteDialog("!r1:example.org")
+		app.Settle()
 
-	// Partial/non-email text does not trigger lookup or show button.
-	app.Type("id:invite-target-entry >> role:textbox >> nth=0", "alice@exam")
-	app.Settle()
-	if app.Exists("id:invite-lookup-btn") || disc.lookupCalls != 0 {
-		t.Fatalf("partial email should not offer or fire lookup: calls=%d", disc.lookupCalls)
-	}
+		// Partial/non-email text does not trigger lookup or show button.
+		app.Type("id:invite-target-entry >> role:textbox >> nth=0", "alice@exam")
+		app.Settle()
+		if app.Exists("id:invite-lookup-btn") || disc.lookupCalls != 0 {
+			t.Fatalf("partial email should not offer or fire lookup: calls=%d", disc.lookupCalls)
+		}
 
-	// Complete email offers explicit Look Up button and renders matched user pill.
-	app.Clear("id:invite-target-entry >> role:textbox >> nth=0")
-	app.Type("id:invite-target-entry >> role:textbox >> nth=0", "alice@example.org")
-	app.Settle()
-	if !app.Exists("id:invite-lookup-btn") || disc.lookupCalls != 0 {
-		t.Fatalf("complete email should show lookup button without silent call: calls=%d", disc.lookupCalls)
-	}
-	app.Press("id:invite-lookup-btn")
-	waitUntil(t, app, "matched user preview", func() bool {
-		return slices.Contains(app.Texts(), "Matched account") && app.Exists("id:invite-lookup-pill")
+		// Complete email offers explicit Look Up button and renders matched user pill.
+		app.Clear("id:invite-target-entry >> role:textbox >> nth=0")
+		app.Type("id:invite-target-entry >> role:textbox >> nth=0", "alice@example.org")
+		app.Settle()
+		if !app.Exists("id:invite-lookup-btn") || disc.lookupCalls != 0 {
+			t.Fatalf("complete email should show lookup button without silent call: calls=%d", disc.lookupCalls)
+		}
+		app.Press("id:invite-lookup-btn")
+		waitUntil(t, app, "matched user preview", func() bool {
+			return slices.Contains(app.Texts(), "Matched account") && app.Exists("id:invite-lookup-pill")
+		})
+
+		// Stale suppression: start a gated lookup for alice@example.org, change input to bob@example.org before it resolves.
+		gate := make(chan struct{})
+		disc.mu.Lock()
+		disc.lookupGate = gate
+		disc.mu.Unlock()
+		app.Press("id:invite-lookup-btn")
+		app.Settle()
+		app.Clear("id:invite-target-entry >> role:textbox >> nth=0")
+		app.Type("id:invite-target-entry >> role:textbox >> nth=0", "bob@example.org")
+		app.Settle()
+		close(gate)
+		synctest.Wait()
+		app.Settle()
+		if app.Exists("id:invite-lookup-pill") {
+			t.Fatal("stale lookup result should not reappear after input changed")
+		}
+
+		// Lookup for unmatched email shows clear fallback message in both locales.
+		disc.mu.Lock()
+		disc.lookupGate = nil
+		disc.mu.Unlock()
+		app.Press("id:invite-lookup-btn")
+		waitUntil(t, app, "not found preview", func() bool {
+			return slices.Contains(app.Texts(), "No Matrix account found. An email invitation will be sent.")
+		})
+		app.SetEnvironment(core.Environment{Locale: "zh-Hans"})
+		app.Settle()
+		requireTexts(t, app, "查找", "未找到关联的 Matrix 账号，将发送邮件邀请。")
 	})
-
-	// Stale suppression: start a gated lookup for alice@example.org, change input to bob@example.org before it resolves.
-	gate := make(chan struct{})
-	disc.mu.Lock()
-	disc.lookupGate = gate
-	disc.mu.Unlock()
-	app.Press("id:invite-lookup-btn")
-	app.Settle()
-	app.Clear("id:invite-target-entry >> role:textbox >> nth=0")
-	app.Type("id:invite-target-entry >> role:textbox >> nth=0", "bob@example.org")
-	app.Settle()
-	close(gate)
-	app.Advance(0)
-	if app.Exists("id:invite-lookup-pill") {
-		t.Fatal("stale lookup result should not reappear after input changed")
-	}
-
-	// Lookup for unmatched email shows clear fallback message in both locales.
-	disc.mu.Lock()
-	disc.lookupGate = nil
-	disc.mu.Unlock()
-	app.Press("id:invite-lookup-btn")
-	waitUntil(t, app, "not found preview", func() bool {
-		return slices.Contains(app.Texts(), "No Matrix account found. An email invitation will be sent.")
-	})
-	app.SetEnvironment(core.Environment{Locale: "zh-Hans"})
-	app.Settle()
-	requireTexts(t, app, "查找", "未找到关联的 Matrix 账号，将发送邮件邀请。")
-
-	// Keep unused maps import honest if needed.
-	_ = maps.Clone(disc.mappings)
 }

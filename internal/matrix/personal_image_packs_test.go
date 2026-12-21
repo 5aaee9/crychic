@@ -117,17 +117,10 @@ func TestPersonalImageShortcodeValidation(t *testing.T) {
 
 func TestSavePersonalImageFile(t *testing.T) {
 	t.Parallel()
-	// 1x1 animated WebP (RIFF + WEBPVP8X with animation flag + ANIM + ANMF + VP8L).
-	webpData, err := base64.StdEncoding.DecodeString("UklGRkQAAABXRUJQVlA4WAoAAAAQAAAAAAAAAAAAQU5JTQYAAAD/////AABBTk1GHgAAAAAAAAABAAEAAAAAAAAAEAAQAAAAAABWUDggAAAQAA==")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Use a valid 1x1 GIF as well, and verify animated WebP header bytes directly.
 	gifData, err := base64.StdEncoding.DecodeString("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_ = webpData
 
 	t.Run("uploads valid image with emoji shortcode", func(t *testing.T) {
 		var uploads, puts int
@@ -195,10 +188,11 @@ func TestSavePersonalImageFile(t *testing.T) {
 			t.Fatalf("expected ErrImagePackNotImage, got %v", err)
 		}
 	})
+}
 
-	t.Run("rejects empty usage normalization fallback", func(t *testing.T) {
-		if got := normalizeImagePackUsages([]string{"sticker", "sticker", "other", "emoticon"}); !slices.Equal(got, []string{"sticker", "emoticon"}) {
-			t.Fatalf("normalized=%v", got)
-		}
-	})
+func TestNormalizeImagePackUsages(t *testing.T) {
+	t.Parallel()
+	if got := normalizeImagePackUsages([]string{"sticker", "sticker", "other", "emoticon"}); !slices.Equal(got, []string{"sticker", "emoticon"}) {
+		t.Fatalf("normalized=%v", got)
+	}
 }

@@ -163,9 +163,6 @@ func TestCollectEnvironmentAndFormatText(t *testing.T) {
 	if report.App.Platform != runtime.GOOS+"/"+runtime.GOARCH {
 		t.Fatalf("Platform = %q", report.App.Platform)
 	}
-	if len(report.Dependencies) == 0 {
-		t.Log("Dependencies empty under test runner (BuildInfo deps omitted in test binary)")
-	}
 	hasSQLite := false
 	for _, lib := range report.RuntimeLibs {
 		if lib.Name == "SQLite" && lib.Version != "" {

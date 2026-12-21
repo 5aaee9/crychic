@@ -228,7 +228,6 @@ func newPowerLevelTestHarness(t *testing.T, initialJSON string, encrypted bool, 
 	id.RoomID,
 	*string,
 	*int,
-	*int,
 	*bool,
 ) {
 	t.Helper()
@@ -236,16 +235,8 @@ func newPowerLevelTestHarness(t *testing.T, initialJSON string, encrypted bool, 
 
 	var mu sync.Mutex
 	currentJSON := initialJSON
-	getCount := 0
 	putCount := 0
-	failGetStatus := 0
-	failPutStatus := 0
 	notified := false
-
-	// Store failure controls via closures returned through sentinel JSON values or helper funcs?
-	// Keep harness simple: caller mutates currentJSON directly; errors tested in dedicated helper.
-	_ = failGetStatus
-	_ = failPutStatus
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
@@ -253,7 +244,6 @@ func newPowerLevelTestHarness(t *testing.T, initialJSON string, encrypted bool, 
 		w.Header().Set("Content-Type", "application/json")
 		switch r.Method {
 		case http.MethodGet:
-			getCount++
 			if currentJSON == "FAIL_500" {
 				w.WriteHeader(http.StatusInternalServerError)
 				_, _ = w.Write([]byte(`{"errcode":"M_UNKNOWN","error":"boom"}`))
@@ -317,7 +307,7 @@ func newPowerLevelTestHarness(t *testing.T, initialJSON string, encrypted bool, 
 		}
 	}
 
-	return svc, rid, &currentJSON, &getCount, &putCount, &notified
+	return svc, rid, &currentJSON, &putCount, &notified
 }
 
 func TestPowerLevelsPreservesUnknownKeysAndUpdatesMembers(t *testing.T) {
@@ -338,7 +328,7 @@ func TestPowerLevelsPreservesUnknownKeysAndUpdatesMembers(t *testing.T) {
 		"com.example.custom": {"keep": true}
 	}`
 
-	svc, rid, rawJSON, _, putCount, notified := newPowerLevelTestHarness(t, initial, false, nil, admin)
+	svc, rid, rawJSON, putCount, notified := newPowerLevelTestHarness(t, initial, false, nil, admin)
 	svc.memberNames[rid] = map[id.UserID]memberMeta{
 		admin: {DisplayName: "Admin", Membership: "join"},
 		bob:   {DisplayName: "Bob", Membership: "join"},
@@ -418,7 +408,7 @@ func TestMuteUnmuteEncryptedAndReadOnlyRooms(t *testing.T) {
 		"events_default": 0,
 		"events": {"m.room.encrypted": 50, "m.room.power_levels": 100}
 	}`
-	svc, rid, _, _, _, _ := newPowerLevelTestHarness(t, initial, true, nil, admin)
+	svc, rid, _, _, _ := newPowerLevelTestHarness(t, initial, true, nil, admin)
 
 	if got := svc.SendMessagePowerLevel(context.Background(), rid); got != 50 {
 		t.Fatalf("SendMessagePowerLevel = %d, want 50", got)
@@ -455,7 +445,7 @@ func TestPowerLevelsFailedGetFailsClosed(t *testing.T) {
 	admin := id.UserID("@admin:example.org")
 	bob := id.UserID("@bob:example.org")
 	initial := `{"users":{"@admin:example.org":100},"events":{"m.room.power_levels":100}}`
-	svc, rid, rawJSON, _, putCount, _ := newPowerLevelTestHarness(t, initial, false, nil, admin)
+	svc, rid, rawJSON, putCount, _ := newPowerLevelTestHarness(t, initial, false, nil, admin)
 
 	*rawJSON = "FAIL_500"
 	if err := svc.SetMemberPowerLevel(context.Background(), rid, bob, 25); err == nil {
@@ -550,7 +540,7 @@ func TestUpdateRoomPowerLevelsAtomicZeroAndV12Creators(t *testing.T) {
 		"events": {"m.room.name": 50},
 		"org.example.keep": 123
 	}`
-	svc, rid, rawJSON, _, putCount, _ := newPowerLevelTestHarness(t, initial, false, createEvt, creator)
+	svc, rid, rawJSON, putCount, _ := newPowerLevelTestHarness(t, initial, false, createEvt, creator)
 
 	// Cannot mute or modify a v12 creator.
 	if err := svc.MuteMember(context.Background(), rid, coCreator); !errors.Is(err, ErrCannotModifyCreator) {

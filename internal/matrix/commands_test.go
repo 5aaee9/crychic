@@ -110,7 +110,7 @@ func TestSlashCommandsPowerLevelsAndMute(t *testing.T) {
 	admin := id.UserID("@admin:example.org")
 	bob := id.UserID("@bob:example.org")
 	initial := `{"users":{"@admin:example.org":100},"users_default":0,"events_default":0,"events":{"m.room.power_levels":100}}`
-	svc, rid, _, _, _, _ := newPowerLevelTestHarness(t, initial, false, nil, admin)
+	svc, rid, _, _, _ := newPowerLevelTestHarness(t, initial, false, nil, admin)
 
 	// Missing arg returns CmdErrUsage.
 	for _, bad := range []string{"/mute", "/unmute", "/op", "/deop", "/op @bob:example.org abc"} {

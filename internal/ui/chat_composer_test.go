@@ -9,6 +9,7 @@ import (
 	"math"
 	"slices"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -1759,9 +1760,12 @@ func (s *sendKeySpy) next(t *testing.T) sendKeyCall {
 	}
 }
 
+// assertNone fails on any send the app has started. The test runs in a
+// synctest bubble, since sends leave on their own goroutine.
 func (s *sendKeySpy) assertNone(t *testing.T, app *nsgotest.App) {
 	t.Helper()
 	app.Advance(0)
+	synctest.Wait()
 	select {
 	case c := <-s.calls:
 		t.Fatalf("unexpected message send: %+v", c)
@@ -1770,124 +1774,126 @@ func (s *sendKeySpy) assertNone(t *testing.T, app *nsgotest.App) {
 }
 
 func TestComposerSendKeySetting(t *testing.T) {
-	rid := id.RoomID("!sendkey:example.org")
-	st := state.NewStore()
-	st.WithLock(func(s *state.Store) {
-		s.Account.LoggedIn = true
-		s.Account.Verified = true
-		s.Account.UserID = "@me:example.org"
-		s.Rooms[rid] = &state.Room{ID: rid, Name: "SendRoom"}
-		s.Members[rid] = []state.Member{
-			{UserID: "@alice:example.org", DisplayName: "Alice", Abbr: "A", ColorIndex: 1},
-		}
-		s.UpsertMessageLocked(rid, &state.Message{
-			EventID:    "$root",
-			RoomID:     rid,
-			Sender:     "@alice:example.org",
-			SenderName: "Alice",
-			Body:       "Thread root",
-			Timestamp:  time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC),
+	synctest.Test(t, func(t *testing.T) {
+		rid := id.RoomID("!sendkey:example.org")
+		st := state.NewStore()
+		st.WithLock(func(s *state.Store) {
+			s.Account.LoggedIn = true
+			s.Account.Verified = true
+			s.Account.UserID = "@me:example.org"
+			s.Rooms[rid] = &state.Room{ID: rid, Name: "SendRoom"}
+			s.Members[rid] = []state.Member{
+				{UserID: "@alice:example.org", DisplayName: "Alice", Abbr: "A", ColorIndex: 1},
+			}
+			s.UpsertMessageLocked(rid, &state.Message{
+				EventID:    "$root",
+				RoomID:     rid,
+				Sender:     "@alice:example.org",
+				SenderName: "Alice",
+				Body:       "Thread root",
+				Timestamp:  time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC),
+			})
 		})
+
+		prefsStore := configtest.PrefsStore(t, t.TempDir(), config.DefaultPreferences())
+		a := NewApp(config.Dirs{}, prefsStore, st)
+		a.SetInitialRoom(rid)
+		spy := &sendKeySpy{calls: make(chan sendKeyCall, 8)}
+		a.composerSendHook = spy
+
+		app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720))
+		app.Advance(0)
+
+		// Default mode: Enter sends formatted, Ctrl+Enter sends plain text.
+		app.Type("text:Message SendRoom", "hello")
+		app.Key("enter")
+		if got := spy.next(t); got.text != "hello" || !got.formatted {
+			t.Fatalf("Enter in default mode = %+v, want formatted 'hello'", got)
+		}
+		app.Type("text:Message SendRoom", "raw")
+		app.Key("ctrl+enter")
+		if got := spy.next(t); got.text != "raw" || got.formatted {
+			t.Fatalf("Ctrl+Enter in default mode = %+v, want unformatted 'raw'", got)
+		}
+
+		// Switch to Shift+Enter in General settings.
+		a.openSettingsTab("general")
+		app.Advance(0)
+		app.Press("text:Shift+Enter")
+		app.Advance(0)
+		if got := prefsStore.Get().SendKey; got != config.SendKeyShiftEnter {
+			t.Fatalf("prefs SendKey = %q, want %q", got, config.SendKeyShiftEnter)
+		}
+		app.Key("escape")
+		app.Advance(0)
+
+		// Enter inserts a newline instead of sending.
+		app.Type("text:Message SendRoom", "line1")
+		app.Key("enter")
+		spy.assertNone(t, app)
+		if got := a.composer.text.Get(); got != "line1\n" {
+			t.Fatalf("after Enter in Shift+Enter mode, draft = %q, want %q", got, "line1\n")
+		}
+
+		// Shift+Enter is ignored while composing with an IME or while suggest popup is shown.
+		app.Compose("text:line1\n", "ni")
+		app.Key("shift+enter")
+		spy.assertNone(t, app)
+		app.Compose("text:line1\n", "")
+		app.Advance(0)
+
+		a.composer.text.Set("")
+		app.Advance(0)
+		app.Type("text:Message SendRoom", "@a")
+		app.Advance(0)
+		app.Find("id:composer-suggest-popup")
+		app.Key("shift+enter")
+		spy.assertNone(t, app)
+		app.Key("escape")
+		app.Advance(0)
+
+		// Shift+Enter sends formatted; Ctrl+Enter still sends plain text.
+		a.composer.text.Set("line1\nline2")
+		app.Advance(0)
+		app.Focus("text:line1\nline2")
+		app.Key("shift+enter")
+		if got := spy.next(t); got.text != "line1\nline2" || !got.formatted {
+			t.Fatalf("Shift+Enter in Shift+Enter mode = %+v, want formatted multiline", got)
+		}
+		app.Type("text:Message SendRoom", "plain")
+		app.Key("ctrl+enter")
+		if got := spy.next(t); got.text != "plain" || got.formatted {
+			t.Fatalf("Ctrl+Enter in Shift+Enter mode = %+v, want unformatted 'plain'", got)
+		}
+
+		// Thread composer obeys the same Shift+Enter setting.
+		a.openThread(rid, "$root")
+		app.Advance(0)
+		app.Type("text:Reply in thread", "t1")
+		app.Key("enter")
+		spy.assertNone(t, app)
+		if got := a.threadComposer.text.Get(); got != "t1\n" {
+			t.Fatalf("thread Enter in Shift+Enter mode = %q, want %q", got, "t1\n")
+		}
+		app.Key("shift+enter")
+		if got := spy.next(t); got.text != "t1" || !got.formatted || got.rel.Thread != "$root" {
+			t.Fatalf("thread Shift+Enter = %+v, want formatted thread reply", got)
+		}
+
+		// Switching back restores Enter sending.
+		a.openSettingsTab("general")
+		app.Advance(0)
+		app.Press("id:settings-send-key >> role:radio >> nth=0")
+		app.Advance(0)
+		if got := prefsStore.Get().SendKey; got != config.SendKeyEnter {
+			t.Fatalf("prefs SendKey after switch back = %q, want %q", got, config.SendKeyEnter)
+		}
+		app.Key("escape")
+		app.Advance(0)
+		app.Type("text:Message SendRoom", "back")
+		app.Key("enter")
+		if got := spy.next(t); got.text != "back" || !got.formatted {
+			t.Fatalf("Enter after switching back = %+v, want formatted 'back'", got)
+		}
 	})
-
-	prefsStore := configtest.PrefsStore(t, t.TempDir(), config.DefaultPreferences())
-	a := NewApp(config.Dirs{}, prefsStore, st)
-	a.SetInitialRoom(rid)
-	spy := &sendKeySpy{calls: make(chan sendKeyCall, 8)}
-	a.composerSendHook = spy
-
-	app := nsgotest.Start(t, a.Root, nsgotest.Size(1100, 720))
-	app.Advance(0)
-
-	// Default mode: Enter sends formatted, Ctrl+Enter sends plain text.
-	app.Type("text:Message SendRoom", "hello")
-	app.Key("enter")
-	if got := spy.next(t); got.text != "hello" || !got.formatted {
-		t.Fatalf("Enter in default mode = %+v, want formatted 'hello'", got)
-	}
-	app.Type("text:Message SendRoom", "raw")
-	app.Key("ctrl+enter")
-	if got := spy.next(t); got.text != "raw" || got.formatted {
-		t.Fatalf("Ctrl+Enter in default mode = %+v, want unformatted 'raw'", got)
-	}
-
-	// Switch to Shift+Enter in General settings.
-	a.openSettingsTab("general")
-	app.Advance(0)
-	app.Press("text:Shift+Enter")
-	app.Advance(0)
-	if got := prefsStore.Get().SendKey; got != config.SendKeyShiftEnter {
-		t.Fatalf("prefs SendKey = %q, want %q", got, config.SendKeyShiftEnter)
-	}
-	app.Key("escape")
-	app.Advance(0)
-
-	// Enter inserts a newline instead of sending.
-	app.Type("text:Message SendRoom", "line1")
-	app.Key("enter")
-	spy.assertNone(t, app)
-	if got := a.composer.text.Get(); got != "line1\n" {
-		t.Fatalf("after Enter in Shift+Enter mode, draft = %q, want %q", got, "line1\n")
-	}
-
-	// Shift+Enter is ignored while composing with an IME or while suggest popup is shown.
-	app.Compose("text:line1\n", "ni")
-	app.Key("shift+enter")
-	spy.assertNone(t, app)
-	app.Compose("text:line1\n", "")
-	app.Advance(0)
-
-	a.composer.text.Set("")
-	app.Advance(0)
-	app.Type("text:Message SendRoom", "@a")
-	app.Advance(0)
-	app.Find("id:composer-suggest-popup")
-	app.Key("shift+enter")
-	spy.assertNone(t, app)
-	app.Key("escape")
-	app.Advance(0)
-
-	// Shift+Enter sends formatted; Ctrl+Enter still sends plain text.
-	a.composer.text.Set("line1\nline2")
-	app.Advance(0)
-	app.Focus("text:line1\nline2")
-	app.Key("shift+enter")
-	if got := spy.next(t); got.text != "line1\nline2" || !got.formatted {
-		t.Fatalf("Shift+Enter in Shift+Enter mode = %+v, want formatted multiline", got)
-	}
-	app.Type("text:Message SendRoom", "plain")
-	app.Key("ctrl+enter")
-	if got := spy.next(t); got.text != "plain" || got.formatted {
-		t.Fatalf("Ctrl+Enter in Shift+Enter mode = %+v, want unformatted 'plain'", got)
-	}
-
-	// Thread composer obeys the same Shift+Enter setting.
-	a.openThread(rid, "$root")
-	app.Advance(0)
-	app.Type("text:Reply in thread", "t1")
-	app.Key("enter")
-	spy.assertNone(t, app)
-	if got := a.threadComposer.text.Get(); got != "t1\n" {
-		t.Fatalf("thread Enter in Shift+Enter mode = %q, want %q", got, "t1\n")
-	}
-	app.Key("shift+enter")
-	if got := spy.next(t); got.text != "t1" || !got.formatted || got.rel.Thread != "$root" {
-		t.Fatalf("thread Shift+Enter = %+v, want formatted thread reply", got)
-	}
-
-	// Switching back restores Enter sending.
-	a.openSettingsTab("general")
-	app.Advance(0)
-	app.Press("id:settings-send-key >> role:radio >> nth=0")
-	app.Advance(0)
-	if got := prefsStore.Get().SendKey; got != config.SendKeyEnter {
-		t.Fatalf("prefs SendKey after switch back = %q, want %q", got, config.SendKeyEnter)
-	}
-	app.Key("escape")
-	app.Advance(0)
-	app.Type("text:Message SendRoom", "back")
-	app.Key("enter")
-	if got := spy.next(t); got.text != "back" || !got.formatted {
-		t.Fatalf("Enter after switching back = %+v, want formatted 'back'", got)
-	}
 }

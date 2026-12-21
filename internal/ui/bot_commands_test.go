@@ -5,6 +5,7 @@ package ui
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -153,21 +154,14 @@ func TestBotCommandSuggestions(t *testing.T) {
 func TestLocalGomuksCommandsInAutocompleteAndErrors(t *testing.T) {
 	en := locales.In("en")
 	for _, cmd := range matrix.GomuksCommands() {
-		err := &matrix.BotCommandError{Kind: matrix.BotCmdErrArgs, Command: cmd, Err: errors.New("bad args")}
-		msg := formatMatrixError(en, err)
-		if contains := string(cmd.Bot); contains != "" && msg != "" && len(msg) > 0 {
-			if got := botCommandInsert(cmd, false); got == "/"+cmd.Command+string(cmd.Bot)+" " {
-				t.Fatalf("builtin command %q leaked bot suffix in insert: %q", cmd.Command, got)
+		msg := formatMatrixError(en, &matrix.BotCommandError{Kind: matrix.BotCmdErrArgs, Command: cmd, Err: errors.New("bad args")})
+		for _, text := range []string{botCommandInsert(cmd, false), msg} {
+			if strings.Contains(text, string(cmd.Bot)) {
+				t.Fatalf("local command %q exposes its internal sender: %q", cmd.Command, text)
 			}
-		}
-		if msg != "" && (msg[len(msg)-1] == ' ' || msg == "Usage: /"+cmd.Command+string(cmd.Bot)) {
-			t.Fatalf("unexpected usage error for %q: %q", cmd.Command, msg)
 		}
 		if cmd.Command == "converttoroom" && msg != "Usage: /converttoroom" {
 			t.Fatalf("converttoroom usage err = %q, want %q", msg, "Usage: /converttoroom")
-		}
-		if cmd.Command == "poll" && msg == "Usage: /poll@gomuks "+botCommandUsage(cmd) {
-			t.Fatalf("poll usage err leaked @gomuks: %q", msg)
 		}
 	}
 

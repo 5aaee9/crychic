@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"testing"
@@ -1424,7 +1425,7 @@ func TestRestorePinSurvivesConcurrentTimelineUpdates(t *testing.T) {
 
 	// Pin must have tracked $m30 to its new index (30) and preserved its offset!
 	idx, evID, off, ok := v.TopPosition()
-	if !ok || idx != 30 || evID != "$m30" {
+	if !ok || idx != 30 || evID != "$m30" || math.Abs(float64(off-12)) > 0.5 {
 		t.Fatalf("after concurrent prepend: TopPosition = (%d, %q, %.1f, %v), want (30, $m30, 12.0, true)", idx, evID, off, ok)
 	}
 }

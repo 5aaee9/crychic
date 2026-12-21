@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -413,72 +414,74 @@ func TestInviteContextMenuActions(t *testing.T) {
 }
 
 func TestInvitePreviewAndAcceptFlow(t *testing.T) {
-	now := time.Now()
-	const invID = id.RoomID("!book:example.org")
-	a, st, app := newInviteTestApp(t, 1200, 720, func(s *state.Store) {
-		s.Rooms["!joined:example.org"] = &state.Room{ID: "!joined:example.org", Name: "General", SortingTimestamp: now}
-		s.Invites[invID] = state.Invite{
-			RoomID:         invID,
-			Name:           "Book Club",
-			Abbr:           "B",
-			CanonicalAlias: "#books:example.org",
-			Topic:          "Weekly reading notes",
-			IsEncrypted:    true,
-			Inviter:        "@bob:example.org",
-			InviterName:    "Bob",
-			Reason:         "Come discuss chapter 3",
-			ReceivedAt:     now,
+	synctest.Test(t, func(t *testing.T) {
+		now := time.Now()
+		const invID = id.RoomID("!book:example.org")
+		a, st, app := newInviteTestApp(t, 1200, 720, func(s *state.Store) {
+			s.Rooms["!joined:example.org"] = &state.Room{ID: "!joined:example.org", Name: "General", SortingTimestamp: now}
+			s.Invites[invID] = state.Invite{
+				RoomID:         invID,
+				Name:           "Book Club",
+				Abbr:           "B",
+				CanonicalAlias: "#books:example.org",
+				Topic:          "Weekly reading notes",
+				IsEncrypted:    true,
+				Inviter:        "@bob:example.org",
+				InviterName:    "Bob",
+				Reason:         "Come discuss chapter 3",
+				ReceivedAt:     now,
+			}
+		})
+
+		// Open the invite preview from the sidebar.
+		app.Press("label:Invite to Book Club")
+		app.Advance(0)
+
+		if got := a.selectedInvite.Get(); got != invID {
+			t.Fatalf("selectedInvite = %q, want %q", got, invID)
 		}
-	})
+		requireTexts(t, app, "#books:example.org", "Weekly reading notes", "@bob:example.org", "“Come discuss chapter 3”")
 
-	// Open the invite preview from the sidebar.
-	app.Press("label:Invite to Book Club")
-	app.Advance(0)
-
-	if got := a.selectedInvite.Get(); got != invID {
-		t.Fatalf("selectedInvite = %q, want %q", got, invID)
-	}
-	requireTexts(t, app, "#books:example.org", "Weekly reading notes", "@bob:example.org", "“Come discuss chapter 3”")
-
-	// First accept fails: inline error is displayed and button returns to Accept.
-	a.acceptInviteFn = func(_ context.Context, rid id.RoomID) error {
-		if rid != invID {
-			t.Errorf("accept rid = %q, want %q", rid, invID)
+		// First accept fails: inline error is displayed and button returns to Accept.
+		a.acceptInviteFn = func(_ context.Context, rid id.RoomID) error {
+			if rid != invID {
+				t.Errorf("accept rid = %q, want %q", rid, invID)
+			}
+			return errors.New("M_LIMIT_EXCEEDED: slow down")
 		}
-		return errors.New("M_LIMIT_EXCEEDED: slow down")
-	}
-	app.Press("text:Accept")
-	waitUntil(t, app, "accept error", func() bool {
-		return len(app.Query("text:M_LIMIT_EXCEEDED: slow down")) == 1
-	})
-	app.Find("text:Accept")
+		app.Press("text:Accept")
+		waitUntil(t, app, "accept error", func() bool {
+			return len(app.Query("text:M_LIMIT_EXCEEDED: slow down")) == 1
+		})
+		app.Find("text:Accept")
 
-	// Second accept stays busy until sync delivers the joined room.
-	unblock := make(chan struct{})
-	a.acceptInviteFn = func(_ context.Context, rid id.RoomID) error {
-		<-unblock
-		return nil
-	}
-	app.Press("text:Accept")
-	app.Advance(0)
-	app.Find("state:busy")
-	close(unblock)
-	// Even after JoinRoom returns, stays on invite page until sync replaces the invite.
-	waitUntil(t, app, "joining still shown", func() bool {
-		return len(app.Query("state:busy")) == 1
-	})
+		// Second accept stays busy until sync delivers the joined room.
+		unblock := make(chan struct{})
+		a.acceptInviteFn = func(_ context.Context, rid id.RoomID) error {
+			<-unblock
+			return nil
+		}
+		app.Press("text:Accept")
+		app.Advance(0)
+		app.Find("state:busy")
+		close(unblock)
+		// Even after JoinRoom returns, stays on invite page until sync replaces the invite.
+		synctest.Wait()
+		app.Settle()
+		app.Find("state:busy")
 
-	// Simulate sync: invite removed, joined room added.
-	st.WithLock(func(s *state.Store) {
-		delete(s.Invites, invID)
-		s.Rooms[invID] = &state.Room{ID: invID, Name: "Book Club", SortingTimestamp: now}
-		s.RebuildSpacesLocked()
+		// Simulate sync: invite removed, joined room added.
+		st.WithLock(func(s *state.Store) {
+			delete(s.Invites, invID)
+			s.Rooms[invID] = &state.Room{ID: invID, Name: "Book Club", SortingTimestamp: now}
+			s.RebuildSpacesLocked()
+		})
+		a.NotifyStateChanged()
+		waitUntil(t, app, "transition to joined room", func() bool {
+			return a.selectedInvite.Get() == "" && a.selectedRoom.Get() == invID
+		})
+		app.Find("text:Message Book Club")
 	})
-	a.NotifyStateChanged()
-	waitUntil(t, app, "transition to joined room", func() bool {
-		return a.selectedInvite.Get() == "" && a.selectedRoom.Get() == invID
-	})
-	app.Find("text:Message Book Club")
 }
 
 func TestInviteDeclineAndIgnoreConfirmationFlow(t *testing.T) {
