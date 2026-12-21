@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"maunium.net/go/mautrix"
@@ -171,64 +172,65 @@ func TestPresenceRateLimitDelay(t *testing.T) {
 }
 
 func TestSlidingPresenceKeepaliveDeferAndRateLimit(t *testing.T) {
-	const self = id.UserID("@me:example.org")
-	var (
-		puts      atomic.Int32
-		limitNext atomic.Bool
-	)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodGet {
-			_, _ = w.Write([]byte(`{"presence":"online","status_msg":""}`))
-			return
+	synctest.Test(t, func(t *testing.T) {
+		const self = id.UserID("@me:example.org")
+		var (
+			puts      atomic.Int32
+			limitNext atomic.Bool
+		)
+		srv := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			if r.Method == http.MethodGet {
+				_, _ = w.Write([]byte(`{"presence":"online","status_msg":""}`))
+				return
+			}
+			puts.Add(1)
+			if limitNext.Swap(false) {
+				w.WriteHeader(http.StatusTooManyRequests)
+				_, _ = w.Write([]byte(`{"errcode":"M_LIMIT_EXCEEDED","error":"Too many requests","retry_after_ms":40}`))
+				return
+			}
+			_, _ = w.Write([]byte(`{}`))
+		}))
+
+		cli, err := mautrix.NewClient("http://matrix.example.org", self, "tok")
+		if err != nil {
+			t.Fatal(err)
 		}
-		puts.Add(1)
-		if limitNext.Swap(false) {
-			w.WriteHeader(http.StatusTooManyRequests)
-			_, _ = w.Write([]byte(`{"errcode":"M_LIMIT_EXCEEDED","error":"Too many requests","retry_after_ms":40}`))
-			return
+		cli.Client = srv.Client()
+		cli.DefaultHTTPRetries = 0
+		hc := &HiClient{
+			Client:                  cli,
+			Account:                 &database.Account{UserID: self, DeviceID: "DEV", HomeserverURL: "http://matrix.example.org"},
+			SlidingPresenceInterval: 120 * time.Millisecond,
+			SyncHooks: SyncHooks{
+				DesiredPresence: func() event.Presence { return event.PresenceOnline },
+			},
 		}
-		_, _ = w.Write([]byte(`{}`))
-	}))
-	defer srv.Close()
 
-	cli, err := mautrix.NewClient(srv.URL, self, "tok")
-	if err != nil {
-		t.Fatal(err)
-	}
-	cli.DefaultHTTPRetries = 0
-	hc := &HiClient{
-		Client:                  cli,
-		Account:                 &database.Account{UserID: self, DeviceID: "DEV", HomeserverURL: srv.URL},
-		SlidingPresenceInterval: 120 * time.Millisecond,
-		SyncHooks: SyncHooks{
-			DesiredPresence: func() event.Presence { return event.PresenceOnline },
-		},
-	}
+		// A recent manual publish defers the initial keepalive PUT instead of doubling up.
+		if _, _, err := hc.PublishPresence(t.Context(), event.PresenceOnline, nil); err != nil {
+			t.Fatalf("initial PublishPresence: %v", err)
+		}
+		limitNext.Store(true)
+		stop := hc.startSlidingPresenceKeepalive(t.Context())
+		defer stop()
 
-	// A recent manual publish defers the initial keepalive PUT instead of doubling up.
-	if _, _, err := hc.PublishPresence(t.Context(), event.PresenceOnline, nil); err != nil {
-		t.Fatalf("initial PublishPresence: %v", err)
-	}
-	limitNext.Store(true)
-	stop := hc.startSlidingPresenceKeepalive(t.Context())
-	defer stop()
+		time.Sleep(100 * time.Millisecond)
+		synctest.Wait()
+		if got := puts.Load(); got != 1 {
+			t.Fatalf("keepalive did not defer after recent publish: puts=%d, want 1", got)
+		}
 
-	time.Sleep(40 * time.Millisecond)
-	if got := puts.Load(); got != 1 {
-		t.Fatalf("keepalive did not defer after recent publish: puts=%d, want 1", got)
-	}
-
-	// After the interval elapses, keepalive hits 429 (puts=2), waits retry_after_ms,
-	// and recovers on the next attempt (puts=3) clearing the cooldown.
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) && puts.Load() < 3 {
-		time.Sleep(10 * time.Millisecond)
-	}
-	if got := puts.Load(); got < 3 {
-		t.Fatalf("keepalive did not recover after 429: puts=%d, want >= 3", got)
-	}
-	if rem := hc.PresenceRetryAfter(); rem != 0 {
-		t.Fatalf("PresenceRetryAfter after recovery = %v, want 0", rem)
-	}
+		// After the interval elapses, keepalive hits 429 (puts=2), waits retry_after_ms,
+		// and recovers on the next attempt (puts=3) clearing the cooldown.
+		time.Sleep(100 * time.Millisecond)
+		synctest.Wait()
+		if got := puts.Load(); got != 3 {
+			t.Fatalf("keepalive did not recover after 429: puts=%d, want 3", got)
+		}
+		if rem := hc.PresenceRetryAfter(); rem != 0 {
+			t.Fatalf("PresenceRetryAfter after recovery = %v, want 0", rem)
+		}
+	})
 }

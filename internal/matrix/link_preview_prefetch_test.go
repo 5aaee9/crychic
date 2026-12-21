@@ -80,8 +80,11 @@ func TestSyncPrefetchesLinkPreviewsCardsWouldShow(t *testing.T) {
 		defer p.mu.Unlock()
 		return p.workers == 0
 	}
-	deadline := time.Now().Add(2 * time.Second)
-	for !idle() && time.Now().Before(deadline) {
+	deadline := time.Now().Add(10 * time.Second)
+	for !idle() {
+		if time.Now().After(deadline) {
+			t.Fatal("link preview workers still running")
+		}
 		time.Sleep(5 * time.Millisecond)
 	}
 	if p := svc.PeekURLPreview("https://example.org/a"); p == nil || p.Title != "Title of https://example.org/a" {

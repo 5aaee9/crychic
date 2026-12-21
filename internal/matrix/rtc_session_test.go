@@ -12,6 +12,7 @@ import (
 	"encoding/json/v2"
 	"net/http"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"go.mau.fi/util/jsontime"
@@ -70,17 +71,19 @@ func TestJoinedCallMembers(t *testing.T) {
 
 func TestRTCTrackerExpiry(t *testing.T) {
 	t.Parallel()
-	var tr rtcTracker
-	fired := make(chan struct{}, 1)
-	tr.schedule(stickyRoom, time.Now().Add(10*time.Millisecond), func() { fired <- struct{}{} })
-	select {
-	case <-fired:
-	case <-time.After(time.Second):
-		t.Fatal("expiry timer did not fire")
-	}
-	tr.schedule(stickyRoom, time.Now().Add(20*time.Millisecond), func() { t.Error("cleared timer fired") })
-	tr.clear()
-	time.Sleep(40 * time.Millisecond)
+	synctest.Test(t, func(t *testing.T) {
+		var tr rtcTracker
+		fired := make(chan struct{}, 1)
+		tr.schedule(stickyRoom, time.Now().Add(10*time.Millisecond), func() { fired <- struct{}{} })
+		select {
+		case <-fired:
+		case <-time.After(time.Second):
+			t.Fatal("expiry timer did not fire")
+		}
+		tr.schedule(stickyRoom, time.Now().Add(20*time.Millisecond), func() { t.Error("cleared timer fired") })
+		tr.clear()
+		time.Sleep(40 * time.Millisecond)
+	})
 }
 
 func TestMemberJoinAdmitsEarlierStickyCall(t *testing.T) {

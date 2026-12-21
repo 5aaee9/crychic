@@ -10,6 +10,7 @@ import (
 	"net"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -88,47 +89,53 @@ func TestWrapDialIsIdempotent(t *testing.T) {
 }
 
 func TestImpairConnThrottlesWrites(t *testing.T) {
-	client, server := tcpPair(t)
-	go io.Copy(io.Discard, server)
-	conn := newImpairConn(client, linkProfile{txRate: 64 << 10})
-	defer conn.Close()
+	synctest.Test(t, func(t *testing.T) {
+		client, server := net.Pipe()
+		defer server.Close()
+		go io.Copy(io.Discard, server)
+		conn := newImpairConn(client, linkProfile{txRate: 64 << 10})
+		defer conn.Close()
 
-	payload := make([]byte, 16<<10)
-	start := time.Now()
-	if _, err := conn.Write(payload); err != nil {
-		t.Fatalf("write: %v", err)
-	}
-	elapsed := time.Since(start)
-	want := 16 << 10 * time.Second / (64 << 10)
-	if elapsed < want*8/10 || elapsed > want*4 {
-		t.Fatalf("write of 16 KiB at 64 KiB/s took %v, want about %v", elapsed, want)
-	}
+		payload := make([]byte, 16<<10)
+		start := time.Now()
+		if _, err := conn.Write(payload); err != nil {
+			t.Fatalf("write: %v", err)
+		}
+		elapsed := time.Since(start)
+		want := 16 << 10 * time.Second / (64 << 10)
+		if elapsed != want {
+			t.Fatalf("write of 16 KiB at 64 KiB/s took %v, want %v", elapsed, want)
+		}
+	})
 }
 
 func TestImpairConnThrottlesReads(t *testing.T) {
-	client, server := tcpPair(t)
-	conn := newImpairConn(client, linkProfile{rxRate: 128 << 10})
-	defer conn.Close()
-	go func() {
-		payload := make([]byte, 8<<10)
-		_, _ = server.Write(payload)
-	}()
+	synctest.Test(t, func(t *testing.T) {
+		client, server := net.Pipe()
+		defer server.Close()
+		conn := newImpairConn(client, linkProfile{rxRate: 128 << 10})
+		defer conn.Close()
+		go func() {
+			payload := make([]byte, 8<<10)
+			_, _ = server.Write(payload)
+		}()
 
-	buf := make([]byte, 8<<10)
-	start := time.Now()
-	n := 0
-	for n < len(buf) {
-		got, err := conn.Read(buf[n:])
-		if err != nil {
-			t.Fatalf("read: %v", err)
+		buf := make([]byte, 8<<10)
+		start := time.Now()
+		n := 0
+		for n < len(buf) {
+			got, err := conn.Read(buf[n:])
+			if err != nil {
+				t.Fatalf("read: %v", err)
+			}
+			n += got
 		}
-		n += got
-	}
-	elapsed := time.Since(start)
-	want := 8 << 10 * time.Second / (128 << 10)
-	if elapsed < want*8/10 || elapsed > want*4 {
-		t.Fatalf("read of 8 KiB at 128 KiB/s took %v, want about %v", elapsed, want)
-	}
+		elapsed := time.Since(start)
+		want := 8 << 10 * time.Second / (128 << 10)
+		if elapsed != want {
+			t.Fatalf("read of 8 KiB at 128 KiB/s took %v, want %v", elapsed, want)
+		}
+	})
 }
 
 func TestImpairConnResetsOnLoss(t *testing.T) {

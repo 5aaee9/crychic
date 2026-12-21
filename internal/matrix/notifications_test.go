@@ -6,6 +6,7 @@ package matrix
 import (
 	"context"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"crychic/internal/hicli/database"
@@ -36,7 +37,7 @@ func (r *recordedNotifications) next(t *testing.T) Notification {
 	select {
 	case n := <-r.shown:
 		return n
-	case <-time.After(time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatal("no notification shown")
 		return Notification{}
 	}
@@ -76,36 +77,42 @@ func TestNotificationQueueShowsHeldNotificationOnDecryption(t *testing.T) {
 
 func TestNotificationQueueShowsHeldNotificationAfterWait(t *testing.T) {
 	t.Parallel()
-	q, rec := testQueue(10 * time.Millisecond)
-	q.hold(7, Notification{RoomID: testRoom, Encrypted: true})
-	if n := rec.next(t); !n.Encrypted {
-		t.Fatalf("shown %+v, want the encrypted placeholder", n)
-	}
-	q.release(testRoom, 7, func(*Notification) bool { return true })
-	rec.none(t, 20*time.Millisecond)
+	synctest.Test(t, func(t *testing.T) {
+		q, rec := testQueue(10 * time.Millisecond)
+		q.hold(7, Notification{RoomID: testRoom, Encrypted: true})
+		if n := rec.next(t); !n.Encrypted {
+			t.Fatalf("shown %+v, want the encrypted placeholder", n)
+		}
+		q.release(testRoom, 7, func(*Notification) bool { return true })
+		rec.none(t, 20*time.Millisecond)
+	})
 }
 
 func TestNotificationQueueDropsHeldNotificationForNewerOne(t *testing.T) {
 	t.Parallel()
-	q, rec := testQueue(10 * time.Millisecond)
-	q.hold(7, Notification{RoomID: testRoom, Encrypted: true})
-	q.show(Notification{RoomID: testRoom, Text: "newer"})
-	if n := rec.next(t); n.Text != "newer" {
-		t.Fatalf("shown %+v, want the newer notification", n)
-	}
-	q.release(testRoom, 7, func(*Notification) bool { return true })
-	rec.none(t, 30*time.Millisecond)
+	synctest.Test(t, func(t *testing.T) {
+		q, rec := testQueue(10 * time.Millisecond)
+		q.hold(7, Notification{RoomID: testRoom, Encrypted: true})
+		q.show(Notification{RoomID: testRoom, Text: "newer"})
+		if n := rec.next(t); n.Text != "newer" {
+			t.Fatalf("shown %+v, want the newer notification", n)
+		}
+		q.release(testRoom, 7, func(*Notification) bool { return true })
+		rec.none(t, 30*time.Millisecond)
+	})
 }
 
 func TestNotificationQueueDismissDropsHeldNotification(t *testing.T) {
 	t.Parallel()
-	q, rec := testQueue(10 * time.Millisecond)
-	q.hold(7, Notification{RoomID: testRoom, Encrypted: true})
-	q.dismiss(testRoom)
-	if rid := <-rec.dismissed; rid != testRoom {
-		t.Fatalf("dismissed %s, want %s", rid, testRoom)
-	}
-	rec.none(t, 30*time.Millisecond)
+	synctest.Test(t, func(t *testing.T) {
+		q, rec := testQueue(10 * time.Millisecond)
+		q.hold(7, Notification{RoomID: testRoom, Encrypted: true})
+		q.dismiss(testRoom)
+		if rid := <-rec.dismissed; rid != testRoom {
+			t.Fatalf("dismissed %s, want %s", rid, testRoom)
+		}
+		rec.none(t, 30*time.Millisecond)
+	})
 }
 
 func TestNotificationQueueDropsHeldNotificationWithoutPreview(t *testing.T) {

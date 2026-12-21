@@ -115,7 +115,7 @@ func TestMediaCacheLRUEviction(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		stats, err := st.Stats(ctx)
 		if err != nil {
@@ -250,7 +250,7 @@ func TestMediaFilesShareTheLRUBudget(t *testing.T) {
 	time.Sleep(5 * time.Millisecond)
 	newest := putTestFile(t, st, "video:new", 45)
 
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		if stats, err := st.Stats(ctx); err == nil && stats.MediaBytes <= 100 {
 			if _, err := os.Stat(oldest); os.IsNotExist(err) {

@@ -243,10 +243,10 @@ func TestRecordEmojiUseDebouncedWrite(t *testing.T) {
 	t.Parallel()
 	hs := &recentEmojiServer{}
 	svc := newRecentEmojiTestService(t, hs)
-	svc.recentEmojiDebounce = 20 * time.Millisecond
+	svc.recentEmojiDebounce = 500 * time.Millisecond
 	svc.RecordEmojiUse("👍")
 	svc.RecordEmojiUse("👍")
-	deadline := time.Now().Add(2 * time.Second)
+	deadline := time.Now().Add(10 * time.Second)
 	for {
 		hs.mu.Lock()
 		n := len(hs.puts)

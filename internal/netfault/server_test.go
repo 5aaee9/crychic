@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -18,17 +19,16 @@ import (
 func matrixServer(t *testing.T) (*httptest.Server, *atomic.Int32) {
 	t.Helper()
 	var hits atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewTestServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, `{"next_batch":"s1"}`)
 	}))
-	t.Cleanup(srv.Close)
 	return srv, &hits
 }
 
-func faultClient(store *Store) *http.Client {
-	c := &http.Client{Transport: &http.Transport{}}
+func faultClient(store *Store, srv *httptest.Server) *http.Client {
+	c := srv.Client()
 	store.WrapClient(c)
 	return c
 }
@@ -46,7 +46,7 @@ func TestServerPresets(t *testing.T) {
 		store := NewStore()
 		srv, hits := matrixServer(t)
 		store.Set(Config{Server: tc.server})
-		resp, err := faultClient(store).Get(srv.URL + "/_matrix/client/v3/sync")
+		resp, err := faultClient(store, srv).Get("http://matrix.example.org/_matrix/client/v3/sync")
 		if err != nil {
 			t.Fatalf("server %v: %v", tc.server, err)
 		}
@@ -67,7 +67,7 @@ func TestServerPresets(t *testing.T) {
 func TestServerOffPassesThrough(t *testing.T) {
 	store := NewStore()
 	srv, hits := matrixServer(t)
-	resp, err := faultClient(store).Get(srv.URL + "/_matrix/client/v3/sync")
+	resp, err := faultClient(store, srv).Get("http://matrix.example.org/_matrix/client/v3/sync")
 	if err != nil {
 		t.Fatalf("get: %v", err)
 	}
@@ -78,68 +78,69 @@ func TestServerOffPassesThrough(t *testing.T) {
 }
 
 func TestSilentServerHoldsUntilCancelled(t *testing.T) {
-	store := NewStore()
-	srv, hits := matrixServer(t)
-	store.Set(Config{Server: ServerSilent})
-	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
-	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/_matrix/client/v3/sync", nil)
-	if _, err := faultClient(store).Do(req); err == nil {
-		t.Fatal("silent server answered")
-	}
-	if hits.Load() != 0 {
-		t.Fatal("silent request reached the server")
-	}
+	synctest.Test(t, func(t *testing.T) {
+		store := NewStore()
+		srv, hits := matrixServer(t)
+		store.Set(Config{Server: ServerSilent})
+		ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+		defer cancel()
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://matrix.example.org/_matrix/client/v3/sync", nil)
+		if _, err := faultClient(store, srv).Do(req); err == nil {
+			t.Fatal("silent server answered")
+		}
+		if hits.Load() != 0 {
+			t.Fatal("silent request reached the server")
+		}
+	})
 }
 
 func TestSilentServerWakesWhenSimulationEnds(t *testing.T) {
-	store := NewStore()
-	srv, hits := matrixServer(t)
-	store.Set(Config{Server: ServerSilent})
-	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
-	defer cancel()
-	done := make(chan int, 1)
-	go func() {
-		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, srv.URL+"/_matrix/client/v3/sync", nil)
-		resp, err := faultClient(store).Do(req)
-		if err != nil {
-			done <- 0
-			return
-		}
-		resp.Body.Close()
-		done <- resp.StatusCode
-	}()
-	time.Sleep(50 * time.Millisecond)
-	store.Set(Config{})
-	select {
-	case code := <-done:
-		if code != http.StatusOK || hits.Load() != 1 {
+	synctest.Test(t, func(t *testing.T) {
+		store := NewStore()
+		srv, hits := matrixServer(t)
+		store.Set(Config{Server: ServerSilent})
+		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
+		defer cancel()
+		done := make(chan int, 1)
+		go func() {
+			req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://matrix.example.org/_matrix/client/v3/sync", nil)
+			resp, err := faultClient(store, srv).Do(req)
+			if err != nil {
+				done <- 0
+				return
+			}
+			resp.Body.Close()
+			done <- resp.StatusCode
+		}()
+		synctest.Wait()
+		store.Set(Config{})
+		if code := <-done; code != http.StatusOK || hits.Load() != 1 {
 			t.Fatalf("got %d with %d hits after ending the simulation", code, hits.Load())
 		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("request stayed held after the simulation ended")
-	}
+	})
 }
 
 func TestConnectionPresetDelaysRequests(t *testing.T) {
-	store := NewStore()
-	srv, _ := matrixServer(t)
-	store.Set(Config{Connection: ConnectionSlow})
-	client := faultClient(store)
-	// Wrapping an already wrapped client must not charge the round trip twice.
-	store.WrapClient(client)
+	synctest.Test(t, func(t *testing.T) {
+		store := NewStore()
+		srv, _ := matrixServer(t)
+		store.Set(Config{Connection: ConnectionSlow})
+		client := faultClient(store, srv)
+		// Wrapping an already wrapped client must not charge the round trip twice.
+		store.WrapClient(client)
 
-	start := time.Now()
-	resp, err := client.Get(srv.URL + "/_matrix/client/v3/versions")
-	if err != nil {
-		t.Fatalf("get: %v", err)
-	}
-	resp.Body.Close()
-	elapsed := time.Since(start)
-	prof := linkFor(ConnectionSlow)
-	if elapsed < prof.rtt || elapsed > prof.rtt+prof.jitter+150*time.Millisecond {
-		t.Fatalf("request took %v, want between %v and %v", elapsed, prof.rtt, prof.rtt+prof.jitter+150*time.Millisecond)
-	}
+		start := time.Now()
+		resp, err := client.Get("http://matrix.example.org/_matrix/client/v3/versions")
+		if err != nil {
+			t.Fatalf("get: %v", err)
+		}
+		resp.Body.Close()
+		elapsed := time.Since(start)
+		prof := linkFor(ConnectionSlow)
+		if elapsed < prof.rtt || elapsed >= 2*prof.rtt {
+			t.Fatalf("request took %v, want one round trip of %v", elapsed, prof.rtt)
+		}
+	})
 }
 
 func TestWrapClientKeepsTransportReachable(t *testing.T) {

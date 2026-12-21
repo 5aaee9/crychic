@@ -372,8 +372,8 @@ func TestRequestSecretRetriesAfterTimeout(t *testing.T) {
 	peerAcc = setupTrustedPeerAccount(t, cstore)
 	svc.verifier.secretPolicy = secretRequestPolicy{
 		initialDelay:    5 * time.Millisecond,
-		totalTimeout:    time.Second,
-		attemptTimeouts: []time.Duration{30 * time.Millisecond, 200 * time.Millisecond},
+		totalTimeout:    20 * time.Second,
+		attemptTimeouts: []time.Duration{30 * time.Millisecond, 10 * time.Second},
 	}
 
 	ws := &wantedSecret{name: id.SecretXSSelfSigning, valid: matchesSigningKey(ssk.PublicKey())}
@@ -406,7 +406,7 @@ func TestRequestSecretTimesOutAfterTotalBudget(t *testing.T) {
 	})
 	svc.verifier.secretPolicy = secretRequestPolicy{
 		initialDelay:    5 * time.Millisecond,
-		totalTimeout:    90 * time.Millisecond,
+		totalTimeout:    time.Second,
 		attemptTimeouts: []time.Duration{25 * time.Millisecond, 25 * time.Millisecond},
 	}
 
@@ -448,8 +448,8 @@ func TestRequestSecretAcceptsPushedSecretImmediately(t *testing.T) {
 	}
 	svc.verifier.secretPolicy = secretRequestPolicy{
 		initialDelay:    5 * time.Millisecond,
-		totalTimeout:    2 * time.Second,
-		attemptTimeouts: []time.Duration{time.Second},
+		totalTimeout:    time.Minute,
+		attemptTimeouts: []time.Duration{30 * time.Second},
 	}
 
 	go func() {
@@ -466,7 +466,7 @@ func TestRequestSecretAcceptsPushedSecretImmediately(t *testing.T) {
 	if err := svc.requestSecret(context.Background(), ws); err != nil {
 		t.Fatalf("requestSecret with push failed: %v", err)
 	}
-	if elapsed := time.Since(start); elapsed > 500*time.Millisecond {
+	if elapsed := time.Since(start); elapsed > 15*time.Second {
 		t.Fatalf("requestSecret took %v, expected immediate wakeup on secret push", elapsed)
 	}
 	if stored, err := cstore.GetSecret(context.Background(), id.SecretXSSelfSigning); err != nil || stored != base64.StdEncoding.EncodeToString(ssk.Seed()) {

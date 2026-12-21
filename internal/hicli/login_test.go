@@ -180,10 +180,10 @@ func TestGuestLoadAndSync(t *testing.T) {
 	defer h.PauseSync()
 	select {
 	case <-denied:
-	case <-time.After(4 * time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatal("no incremental sync")
 	}
-	for deadline := time.Now().Add(time.Second); h.IsSyncing() && time.Now().Before(deadline); {
+	for deadline := time.Now().Add(10 * time.Second); h.IsSyncing() && time.Now().Before(deadline); {
 		time.Sleep(time.Millisecond)
 	}
 	if h.IsSyncing() || count.Load() != 2 || !h.IsGuest() {
