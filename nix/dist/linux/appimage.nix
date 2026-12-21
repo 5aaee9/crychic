@@ -64,6 +64,8 @@ stdenvNoCC.mkDerivation (finalAttrs: {
           */libglycin-*.so.*) continue ;;
           # Avoid copying extra libva libs from runtimeLibs; lddtree still pulls libva.so.2 and libva-drm.so.2 for gst-libav.
           */libva*.so.*) continue ;;
+          # nsgo dlopens libicuuc only.
+          */libicu*.so.*) [[ $so == */libicuuc.so.* ]] || continue ;;
           */libgstapp-*|*/libgstreamer-*|*/libgstvideo-*|*/libgstplay-*) ;;
           */libgst*.so.*) continue ;;
         esac
