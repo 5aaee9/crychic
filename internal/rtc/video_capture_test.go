@@ -40,6 +40,30 @@ func TestScreenCaptureOptions(t *testing.T) {
 	waitFor(t, "screen release", func() bool { app.Settle(); return !k.ctl.State().ScreenPending })
 }
 
+func TestScreenCaptureRestoreToken(t *testing.T) {
+	app, k := captureTestCall(t)
+	failed := func() { t.Error("screen capture failed") }
+	for _, tt := range []struct {
+		height, edge int
+		want, next   string
+	}{
+		{1080, 1920, "", "first"},
+		{0, 0, "first", "second"},
+		{1080, 1920, "second", "third"},
+	} {
+		k.ctl.ToggleVideo(state.CallStreamScreen, VideoOptions{Height: tt.height, FPS: 30}, failed)
+		app.Settle()
+		picked, ok := app.ScreenCapturePickOptions()
+		if !ok || picked.MaxWidth != tt.edge || picked.MaxHeight != tt.edge || picked.FPS != 30 ||
+			picked.Persist != screencapture.PersistApplication || picked.RestoreToken != tt.want || picked.OnRestoreToken == nil {
+			t.Fatalf("height %d: picker options: %+v", tt.height, picked)
+		}
+		picked.OnRestoreToken(tt.next)
+		k.ctl.StopVideo(state.CallStreamScreen)
+		waitFor(t, "screen release", func() bool { app.Settle(); return !k.ctl.State().ScreenPending })
+	}
+}
+
 func TestStopScreenVideo(t *testing.T) {
 	app, k := captureTestCall(t)
 	idle := func() bool {

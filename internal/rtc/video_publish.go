@@ -26,7 +26,7 @@ type VideoOptions struct {
 	Audio       bool
 }
 
-func (o VideoOptions) maxEdge() int { return o.Height * 16 / 9 }
+func (o VideoOptions) maxEdge() int { return max(o.Height, 0) * 16 / 9 }
 
 func (o VideoOptions) CameraOptions() camera.Options {
 	return camera.Options{Device: camera.DeviceID(o.Device), Width: o.maxEdge(), Height: o.Height, FPS: o.FPS, Format: camera.FormatBGRA}
@@ -115,7 +115,11 @@ func (c *Controller) ToggleVideo(kind state.CallStreamKind, options VideoOptions
 	k.audioMu.Lock()
 	cx := k.cx
 	k.audioMu.Unlock()
+	var restore *string
 	done := func(err error) {
+		if restore != nil && (errors.Is(err, screencapture.ErrDenied) || errors.Is(err, screencapture.ErrCancelled)) {
+			c.screenRestoreToken.CompareAndSwap(restore, nil)
+		}
 		if err != nil && !errors.Is(err, screencapture.ErrCancelled) && ctx.Err() == nil {
 			k.log().Warn().Err(err).Msg("Video capture stopped")
 			failed()
@@ -136,7 +140,18 @@ func (c *Controller) ToggleVideo(kind state.CallStreamKind, options VideoOptions
 				audioCB = pub.onFrame
 			}
 		}
-		stop = screencapture.PickStream(cx, screencapture.PickOptions{FPS: options.FPS, Cursor: true, ExcludeSelf: true, Audio: screenAudio != nil}, func(f screencapture.Frame) { v.offer(bgraFrame{f.Pixels, f.Width, f.Height, f.Stride}) }, audioCB, done)
+		maxEdge := options.maxEdge()
+		restore = c.screenRestoreToken.Load()
+		var restoreToken string
+		if restore != nil {
+			restoreToken = *restore
+		}
+		stop = screencapture.PickStream(cx, screencapture.PickOptions{
+			MaxWidth: maxEdge, MaxHeight: maxEdge, FPS: options.FPS,
+			Cursor: true, ExcludeSelf: true, Audio: screenAudio != nil,
+			Persist: screencapture.PersistApplication, RestoreToken: restoreToken,
+			OnRestoreToken: func(tok string) { c.screenRestoreToken.Store(&tok) },
+		}, func(f screencapture.Frame) { v.offer(bgraFrame{f.Pixels, f.Width, f.Height, f.Stride}) }, audioCB, done)
 	} else {
 		stop = camera.Frames(cx, options.CameraOptions(), func(f camera.Frame) {
 			if f.Format == camera.FormatBGRA {

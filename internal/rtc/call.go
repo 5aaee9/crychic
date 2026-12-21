@@ -81,10 +81,11 @@ type Controller struct {
 	st       state.ActiveCall
 	onChange func(state.ActiveCall)
 	// leaving is closed once every call being torn down has sent its leave.
-	leaving chan struct{}
-	leavers int
-	cuesOff atomic.Bool
-	mix     peerMix
+	leaving            chan struct{}
+	leavers            int
+	cuesOff            atomic.Bool
+	mix                peerMix
+	screenRestoreToken atomic.Pointer[string]
 }
 
 // trackLeave records a teardown in progress; call the result when it is done.
