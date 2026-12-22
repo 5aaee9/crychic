@@ -30,6 +30,7 @@ type modalState struct {
 	globalSearchQuery  *core.Signal[string]
 	settingsOpen       *core.Signal[bool]
 	settingsTab        *core.Signal[string]
+	settingsShowPage   *core.Signal[bool]
 	// settingsReveal is the title of the settings row to reveal once its
 	// page shows.
 	settingsReveal *core.Signal[string]
@@ -113,6 +114,7 @@ func newModalState(cx *core.Scope) modalState {
 	a.globalSearchQuery = core.NewSignal(cx, "")
 	a.settingsOpen = core.NewSignal(cx, false)
 	a.settingsTab = core.NewSignal(cx, "profile")
+	a.settingsShowPage = core.NewSignal(cx, false)
 	a.settingsReveal = core.NewSignal(cx, "")
 	a.deleteTarget = core.NewSignal[*state.Message](cx, nil)
 	a.endPollTarget = core.NewSignal[*state.Message](cx, nil)

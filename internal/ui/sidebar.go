@@ -1461,7 +1461,7 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 					a.openSettingsTab("devices")
 				}),
 				a.adwContextMenuItemFunc(lucide.Settings, func() string { return locales.SidebarPreferences(cx) }, func() {
-					a.openSettingsTab("general")
+					a.openSettings()
 				}),
 				a.adwContextMenuSeparator(),
 				a.adwContextMenuItemFunc(lucide.SunMoon, func() string { return locales.ThemeSwitchMenu(cx) }, func() {
@@ -1586,7 +1586,7 @@ func (a *App) userBar(cx *core.Scope) core.Node {
 						},
 					},
 					a.adwIconButtonFunc(cx, lucide.Settings, func() string { return locales.SidebarAccountSettings(cx) }, a.settingsOpen.Get, func() {
-						a.openSettingsTab("general")
+						a.openSettings()
 					}),
 				},
 			},

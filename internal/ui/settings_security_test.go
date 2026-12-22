@@ -119,9 +119,6 @@ func TestMatrixEncryptionDetailsShowsTrustChain(t *testing.T) {
 			app := nsgotest.Start(t, a.Root, nsgotest.Size(test.width, 700))
 			a.openSettingsTab("privacy")
 			app.Settle()
-			if test.name == "compact" {
-				app.Press(`text:"Privacy & Security"`)
-			}
 			app.Press(`text:"Matrix Encryption"`)
 			app.Settle()
 			requireTexts(t, app, "Account Master Key", master.Fingerprint(), "Device Signing Key", "Signature verified", "Signature missing", "This Device’s Key")
@@ -148,7 +145,7 @@ func TestMatrixEncryptionDetailsShowsTrustChain(t *testing.T) {
 func TestPrivacySecurityCompactNavigationAndScrolling(t *testing.T) {
 	a := NewApp(config.Dirs{}, config.NewPrefsStore(nil, config.DefaultPreferences()), loggedInStoreForI18nTest())
 	app := nsgotest.Start(t, a.Root, nsgotest.Size(390, 700))
-	a.openSettingsTab("privacy")
+	a.openSettings()
 	app.Settle()
 	app.Press(`text:"Privacy & Security"`)
 	app.Settle()

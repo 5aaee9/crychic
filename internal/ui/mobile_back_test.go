@@ -131,7 +131,7 @@ func TestMobileBackStepsThroughSettings(t *testing.T) {
 	a.matrix = matrix.NewLocalService(st)
 	t.Cleanup(func() { a.matrix = nil })
 
-	a.openSettingsTab("storage")
+	a.openSettings()
 	app.Settle()
 	app.Press(`role:dialog >> text:"Storage & Network"`)
 	app.Settle()

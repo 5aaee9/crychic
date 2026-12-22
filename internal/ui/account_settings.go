@@ -152,6 +152,22 @@ func (a *App) setURLPreviewsInEncrypted(on bool) {
 	})
 }
 
+// openSettings opens the settings dialog on the default overview (or General
+// in two-pane layouts).
+func (a *App) openSettings() {
+	if a.settingsTab != nil {
+		a.settingsTab.Set("general")
+	}
+	if a.settingsShowPage != nil {
+		a.settingsShowPage.Set(false)
+	}
+	if a.settingsOpen != nil {
+		a.settingsOpen.Set(true)
+	}
+}
+
+// openSettingsTab opens the settings dialog directly to tab (including
+// secondary sections and subpages in single-pane layouts).
 func (a *App) openSettingsTab(tab string) {
 	switch tab {
 	case "appearance":
@@ -164,6 +180,9 @@ func (a *App) openSettingsTab(tab string) {
 	}
 	if a.settingsTab != nil {
 		a.settingsTab.Set(tab)
+	}
+	if a.settingsShowPage != nil {
+		a.settingsShowPage.Set(true)
 	}
 	if a.settingsOpen != nil {
 		a.settingsOpen.Set(true)
@@ -263,7 +282,7 @@ func newSettingsState(cx *core.Scope, a *App) *settingsState {
 		pendingBlockInvites:  core.NewSignal[*bool](cx, nil),
 		serverView:           newServerInfoView(cx),
 		localSecurity:        newLocalSecurityView(cx),
-		compactShowPage:      core.NewSignal(cx, a.settingsOpen != nil && a.settingsOpen.GetUntracked()),
+		compactShowPage:      a.settingsShowPage,
 		subpages:             core.NewSignalFunc(cx, []string(nil), nil),
 		matrixEncryptionOpen: core.NewSignal(cx, false),
 		stickersTab:          core.NewSignal(cx, "subscribed"),
@@ -769,22 +788,14 @@ func (s *settingsState) settledSliderRow(cx *core.Scope, cfg settledSliderRowCon
 }
 
 func (s *settingsState) installEffects() {
-	wasOpen := s.app.settingsOpen.GetUntracked()
 	s.cx.Effect(func() {
-		open := s.app.settingsOpen.Get()
-		if !open {
-			wasOpen = false
+		if !s.app.settingsOpen.Get() {
 			return
 		}
-		openedFresh := !wasOpen
-		wasOpen = true
 		// Only opening settings resets and refetches; switching tabs must not
 		// discard drafts or refetch the profile.
 		s.cx.Untrack(func() {
 			s.editingName.Set(false)
-			if openedFresh {
-				s.compactShowPage.Set(false)
-			}
 			s.syncProfileInputs()
 			s.refreshOwnTimeZone()
 			s.refreshOwnBio()

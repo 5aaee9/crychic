@@ -430,12 +430,28 @@ func TestBackButtonPositionsAlignedAcrossViews(t *testing.T) {
 	settleMobileFullScreenDialog(t, app)
 
 	// Settings root and secondary page back buttons.
-	a.openSettingsTab("general")
+	a.openSettings()
 	settleMobileFullScreenDialog(t, app)
 	checkPos("settings root", app.Find(`role:dialog >> label:"Back"`).WindowFrame())
 	app.Press(`role:dialog >> text:"General"`)
 	settleMobileFullScreenDialog(t, app)
 	checkPos("settings page", app.Find(`role:dialog >> label:"Back"`).WindowFrame())
+	a.settingsOpen.Set(false)
+	settleMobileFullScreenDialog(t, app)
+
+	// Deep-linking directly to a secondary settings subpage opens it immediately.
+	a.openSettingsTab("translation-service")
+	settleMobileFullScreenDialog(t, app)
+	checkPos("settings subpage", app.Find(`role:dialog >> label:"Back"`).WindowFrame())
+	app.Back()
+	settleMobileFullScreenDialog(t, app)
+	app.Back()
+	settleMobileFullScreenDialog(t, app)
+	app.Back()
+	settleMobileFullScreenDialog(t, app)
+	if !a.settingsOpen.Get() {
+		t.Fatal("back from settings section closed settings instead of returning to overview")
+	}
 	a.settingsOpen.Set(false)
 	settleMobileFullScreenDialog(t, app)
 
@@ -459,7 +475,7 @@ func TestSecondarySettingsAndAddAccountAnimate(t *testing.T) {
 	app.Advance(time.Second)
 
 	// Secondary settings slide-in and slide-out.
-	a.openSettingsTab("general")
+	a.openSettings()
 	app.Advance(time.Second)
 	app.Press(`role:dialog >> text:"General"`)
 	if got := app.Find("id:settings-language-select").WindowFrame(); got.Origin.X <= 200 {

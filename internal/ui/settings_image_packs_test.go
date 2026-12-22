@@ -25,10 +25,6 @@ func TestStickersAndPersonalCollectionSettings(t *testing.T) {
 			app, _, driver := newInviteTestApp(t, width, 740, nil)
 			app.openSettingsTab("stickers")
 			driver.Settle()
-			if width < 600 {
-				driver.Press("text:Stickers & Emoji")
-				driver.Settle()
-			}
 			driver.Find("text:Subscribed")
 			driver.Find("text:No subscribed packs yet.")
 			if driver.Exists("id:personal-sticker-list") {
