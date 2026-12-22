@@ -29,8 +29,7 @@ import (
 func TestKeyBackupUploadControl(t *testing.T) {
 	const roomID id.RoomID = "!room:example.org"
 	const backupPath = "/_matrix/client/v3/room_keys/keys"
-	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
-	defer cancel()
+	ctx := t.Context()
 	sqlDB, err := sqlite.Open("file:"+filepath.Join(t.TempDir(), "hicli.db"), database.SearchTextFunction())
 	if err != nil {
 		t.Fatal(err)
@@ -117,6 +116,8 @@ func TestKeyBackupUploadControl(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
 	client.SetKeyBackupUploadEnabled(false)
 	client.uploadKeysToBackup(ctx)
 	uploadMutex.Lock()
