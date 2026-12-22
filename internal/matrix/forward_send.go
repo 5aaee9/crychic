@@ -168,20 +168,6 @@ func originalContent(src forwardSource) (jsontext.Value, error) {
 	return marshalVerbatim(content)
 }
 
-// applyEdit is content replaced by newContent, an edit's m.new_content,
-// keeping the m.relates_to of content as the spec requires.
-func applyEdit(content map[string]jsontext.Value, newContent jsontext.Value) (map[string]jsontext.Value, error) {
-	var edited map[string]jsontext.Value
-	if json.Unmarshal(newContent, &edited) != nil || edited == nil {
-		return nil, ErrCannotForward
-	}
-	delete(edited, "m.relates_to")
-	if rel, ok := content["m.relates_to"]; ok {
-		edited["m.relates_to"] = rel
-	}
-	return edited, nil
-}
-
 // stripReplyFallback removes a legacy reply fallback from the body and the
 // HTML formatted_body of content, reporting whether there was one.
 func stripReplyFallback(content map[string]jsontext.Value) (stripped bool, err error) {
@@ -227,16 +213,6 @@ func topLevel(inner, fwd jsontext.Value) (map[string]jsontext.Value, error) {
 		top[k] = fwd
 	}
 	return top, nil
-}
-
-// marshalVerbatim encodes v as JSON without escaping HTML characters, so
-// that raw values it holds keep their bytes.
-func marshalVerbatim(v any) (jsontext.Value, error) {
-	var buf bytes.Buffer
-	if err := json.MarshalWrite(&buf, v, json.Deterministic(true)); err != nil {
-		return nil, err
-	}
-	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }
 
 // ForwardMessage forwards the message eventID in room from to room to, as

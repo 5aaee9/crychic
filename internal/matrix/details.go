@@ -734,14 +734,6 @@ func decodeJSONForDisplay(raw []byte) any {
 	return v
 }
 
-func marshalPrettyJSON(v any) string {
-	var buf bytes.Buffer
-	if err := json.MarshalWrite(&buf, v, jsontext.WithIndent("  "), json.Deterministic(true)); err != nil {
-		return ""
-	}
-	return strings.TrimRight(buf.String(), "\n")
-}
-
 // GetMessageSource loads event metadata and pretty-printed JSON source for
 // roomID/eventID from the local cache or database.
 func (s *Service) GetMessageSource(ctx context.Context, roomID id.RoomID, eventID id.EventID) *MessageSource {

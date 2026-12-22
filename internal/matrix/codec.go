@@ -9,6 +9,7 @@ import (
 
 	"cmp"
 	"context"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"slices"
 	"strings"
@@ -1267,4 +1268,18 @@ func (s *Service) upsertSingleEvent(roomID id.RoomID, ev *database.Event) (state
 		}
 	})
 	return savePos, saveRead
+}
+
+// applyEdit is content replaced by newContent, an edit's m.new_content,
+// keeping the m.relates_to of content as the spec requires.
+func applyEdit(content map[string]jsontext.Value, newContent jsontext.Value) (map[string]jsontext.Value, error) {
+	var edited map[string]jsontext.Value
+	if json.Unmarshal(newContent, &edited) != nil || edited == nil {
+		return nil, ErrCannotForward
+	}
+	delete(edited, "m.relates_to")
+	if rel, ok := content["m.relates_to"]; ok {
+		edited["m.relates_to"] = rel
+	}
+	return edited, nil
 }
