@@ -8,6 +8,8 @@ import (
 	"slices"
 	"time"
 
+	"crychic/internal/matrix/uia"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix/id"
 
@@ -125,7 +127,7 @@ func (a *App) accountManagement(ctx context.Context, svc *matrix.Service) (*matr
 	return svc.AccountManagement(ctx)
 }
 
-func (a *App) deleteOwnDevices(ctx context.Context, svc *matrix.Service, deviceIDs []id.DeviceID, auth *matrix.UIAuth) error {
+func (a *App) deleteOwnDevices(ctx context.Context, svc *matrix.Service, deviceIDs []id.DeviceID, auth *uia.Auth) error {
 	if a.deleteOwnDevicesFn != nil {
 		return a.deleteOwnDevicesFn(ctx, deviceIDs, auth)
 	}

@@ -7,6 +7,8 @@ import (
 	"context"
 	"time"
 
+	"crychic/internal/matrix/uia"
+
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -16,7 +18,7 @@ import (
 	"crychic/internal/matrix/mxerr"
 )
 
-func (a *App) generateLoginToken(ctx context.Context, svc *matrix.Service, auth *matrix.UIAuth) (matrix.LoginToken, error) {
+func (a *App) generateLoginToken(ctx context.Context, svc *matrix.Service, auth *uia.Auth) (matrix.LoginToken, error) {
 	if a.generateLoginTokenFn != nil {
 		return a.generateLoginTokenFn(ctx, auth)
 	}
@@ -63,7 +65,7 @@ func (a *App) loginTokenDialog(cx *core.Scope) core.Node {
 	errText := core.NewSignal(cx, "")
 	token := core.NewSignal[*matrix.LoginToken](cx, nil)
 	clock := core.NewSignal(cx, time.Time{})
-	uia := newUIAPrompt(cx)
+	prompt := newUIAPrompt(cx)
 
 	// While a code shows, the clock ticks each second until it expires.
 	cx.Effect(func() {
@@ -102,7 +104,7 @@ func (a *App) loginTokenDialog(cx *core.Scope) core.Node {
 	reset := func() {
 		errText.Set("")
 		token.Set(nil)
-		uia.reset()
+		prompt.reset()
 	}
 	closeDialog := func() {
 		if busy.Get() {
@@ -120,7 +122,7 @@ func (a *App) loginTokenDialog(cx *core.Scope) core.Node {
 			// A new code needs authentication again.
 			reset()
 		}
-		auth, ok := uia.auth()
+		auth, ok := prompt.auth()
 		if !ok {
 			return
 		}
@@ -132,14 +134,14 @@ func (a *App) loginTokenDialog(cx *core.Scope) core.Node {
 			cx.Post(func() {
 				busy.Set(false)
 				switch {
-				case uia.handle(cx, err, errText):
+				case prompt.handle(cx, err, errText):
 				case err != nil:
-					uia.reset()
+					prompt.reset()
 					errText.Set(a.inlineMatrixError(locales.For(cx), err))
 				case !a.loginTokenOpen.Get():
 					// Closed while waiting: the code is not shown, so it is dropped.
 				default:
-					uia.reset()
+					prompt.reset()
 					clock.Set(a.now())
 					token.Set(&tok)
 				}
@@ -222,7 +224,7 @@ func (a *App) loginTokenDialog(cx *core.Scope) core.Node {
 						},
 					},
 					core.Show{When: showing, Then: codeView},
-					a.uiaPromptView(cx, uia, nil, request),
+					a.uiaPromptView(cx, prompt, nil, request),
 					a.inlineError(errText),
 				},
 			},
@@ -238,7 +240,7 @@ func (a *App) loginTokenDialog(cx *core.Scope) core.Node {
 						a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
 						withTestID(a.adwCompactButtonBusy(cx, func() string {
 							switch {
-							case uia.usesBrowser():
+							case prompt.usesBrowser():
 								return locales.CommonContinue(cx)
 							case expired():
 								return locales.LoginTokenGetNew(cx)

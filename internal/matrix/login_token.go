@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"crychic/internal/matrix/uia"
+
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 
@@ -63,20 +65,20 @@ type respGetLoginToken struct {
 // GenerateLoginToken asks the server for a token another device signs in
 // with (POST /login/get_token). The server asks for authentication every
 // time, so without auth, or when auth is not enough, it returns a
-// *UIARequiredError.
-func (s *Service) GenerateLoginToken(ctx context.Context, auth *UIAuth) (LoginToken, error) {
+// *uia.RequiredError.
+func (s *Service) GenerateLoginToken(ctx context.Context, auth *uia.Auth) (LoginToken, error) {
 	if s.client == nil || s.client.Client == nil || s.client.Account == nil {
 		return LoginToken{}, mxerr.ErrClientUnavailable
 	}
 	return generateLoginToken(ctx, s.client.Client, s.client.Account.UserID, auth, time.Now)
 }
 
-func generateLoginToken(ctx context.Context, cli *mautrix.Client, userID id.UserID, auth *UIAuth, now func() time.Time) (LoginToken, error) {
+func generateLoginToken(ctx context.Context, cli *mautrix.Client, userID id.UserID, auth *uia.Auth, now func() time.Time) (LoginToken, error) {
 	// The expiry counts from before the request, so a slow answer never
 	// makes the token look valid for longer than the server allows.
 	start := now()
 	var resp respGetLoginToken
-	err := uiaRequest(ctx, cli, userID, cli.BuildClientURL("v1", "login", "get_token"), auth, func(authData any) any {
+	err := uia.Request(ctx, cli, userID, cli.BuildClientURL("v1", "login", "get_token"), auth, func(authData any) any {
 		return &reqGetLoginToken{Auth: authData}
 	}, &resp)
 	if err != nil {
@@ -92,7 +94,7 @@ func generateLoginToken(ctx context.Context, cli *mautrix.Client, userID id.User
 }
 
 func classifyLoginTokenError(err error) error {
-	var uia *UIARequiredError
+	var uia *uia.RequiredError
 	if errors.As(err, &uia) {
 		return err
 	}

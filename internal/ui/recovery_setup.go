@@ -7,6 +7,8 @@ import (
 	"context"
 	"strings"
 
+	"crychic/internal/matrix/uia"
+
 	"github.com/nsgo-dev/nsgo/core"
 
 	"crychic/internal/locales"
@@ -21,7 +23,7 @@ const recoveryKeyFileName = "recovery-key.txt"
 // panel shows Key and runs Apply, and knows nothing else about either.
 type recoveryPlan struct {
 	Key   string
-	Apply func(ctx context.Context, auth *matrix.UIAuth) error
+	Apply func(ctx context.Context, auth *uia.Auth) error
 }
 
 func (a *App) resetEncryptionPlan() (*recoveryPlan, error) {
@@ -39,13 +41,13 @@ func (a *App) resetEncryptionPlanFor(svcFn func() *matrix.Service) (*recoveryPla
 	}
 	return &recoveryPlan{
 		Key: r.Key.String(),
-		Apply: func(ctx context.Context, auth *matrix.UIAuth) error {
+		Apply: func(ctx context.Context, auth *uia.Auth) error {
 			return a.resetEncryptionFor(ctx, svcFn(), r, auth)
 		},
 	}, nil
 }
 
-func (a *App) resetEncryptionFor(ctx context.Context, svc *matrix.Service, r *matrix.EncryptionReset, auth *matrix.UIAuth) error {
+func (a *App) resetEncryptionFor(ctx context.Context, svc *matrix.Service, r *matrix.EncryptionReset, auth *uia.Auth) error {
 	if a.resetEncryptionFn != nil {
 		return a.resetEncryptionFn(ctx, r, auth)
 	}
@@ -63,7 +65,7 @@ func (a *App) changeRecoveryKeyPlan() (*recoveryPlan, error) {
 	return &recoveryPlan{
 		Key: key.String(),
 		// Storing secrets this device already holds needs no authentication.
-		Apply: func(ctx context.Context, _ *matrix.UIAuth) error {
+		Apply: func(ctx context.Context, _ *uia.Auth) error {
 			return a.changeRecoveryKey(ctx, key)
 		},
 	}, nil
@@ -129,7 +131,7 @@ func (a *App) recoverySetupPanel(cx *core.Scope, spec recoverySetupSpec) core.No
 	if busy == nil {
 		busy = core.NewSignal(cx, false)
 	}
-	uia := newUIAPrompt(cx)
+	prompt := newUIAPrompt(cx)
 	errMsg := spec.ErrMsg
 	showErr := func(err error) { errMsg.Set(a.inlineMatrixError(locales.For(cx), err)) }
 
@@ -148,7 +150,7 @@ func (a *App) recoverySetupPanel(cx *core.Scope, spec recoverySetupSpec) core.No
 		if p == nil || busy.Get() {
 			return
 		}
-		auth, ok := uia.auth()
+		auth, ok := prompt.auth()
 		if !ok {
 			return
 		}
@@ -159,7 +161,7 @@ func (a *App) recoverySetupPanel(cx *core.Scope, spec recoverySetupSpec) core.No
 			err := p.Apply(context.Background(), auth)
 			cx.Post(func() {
 				busy.Set(false)
-				if uia.handle(cx, err, errMsg) {
+				if prompt.handle(cx, err, errMsg) {
 					return
 				}
 				if err != nil {
@@ -216,10 +218,10 @@ func (a *App) recoverySetupPanel(cx *core.Scope, spec recoverySetupSpec) core.No
 		case recoveryStepApply:
 			return core.Dynamic(func(cx *core.Scope) core.Node {
 				switch {
-				case uia.need.Get() != nil:
+				case prompt.need.Get() != nil:
 					return a.verificationStep(cx, func() string { return locales.RecoveryConfirmTitle(cx) }, spec.HeadingSize,
 						func() string { return locales.RecoveryConfirmDesc(cx) },
-						a.uiaPromptView(cx, uia, nil, apply),
+						a.uiaPromptView(cx, prompt, nil, apply),
 						cancel([]core.Node{
 							withTestID(a.adwPillButton(cx, func() string { return locales.CommonContinue(cx) }, adwButtonSuggested, apply), "recovery-continue"),
 						})...,

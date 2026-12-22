@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 
+	"crychic/internal/matrix/uia"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -338,7 +340,7 @@ func (rc *registerController) submit(isWaiting func() bool) {
 				return
 			}
 			if err != nil {
-				var weak *matrix.WeakPasswordError
+				var weak *uia.WeakPasswordError
 				if errors.Is(err, matrix.ErrUsernameInUse) ||
 					errors.Is(err, matrix.ErrUsernameInvalid) ||
 					errors.Is(err, matrix.ErrUsernameExclusive) ||

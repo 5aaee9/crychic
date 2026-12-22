@@ -10,6 +10,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"crychic/internal/matrix/uia"
+
 	"maunium.net/go/mautrix"
 )
 
@@ -20,8 +22,8 @@ func TestChangePasswordUIA(t *testing.T) {
 	ctx := context.Background()
 
 	err := changePassword(ctx, cli, "@alice:example.org", "n3w", true, nil)
-	var uia *UIARequiredError
-	if !errors.As(err, &uia) || uia.Session != "S" || !uia.PasswordFlow {
+	var uiaErr *uia.RequiredError
+	if !errors.As(err, &uiaErr) || uiaErr.Session != "S" || !uiaErr.PasswordFlow {
 		t.Fatalf("first attempt = %#v", err)
 	}
 	if bodies[0]["new_password"] != "n3w" || bodies[0]["logout_devices"] != true {
@@ -31,7 +33,7 @@ func TestChangePasswordUIA(t *testing.T) {
 		t.Fatalf("first attempt should not send auth: %v", bodies[0])
 	}
 
-	if err := changePassword(ctx, cli, "@alice:example.org", "n3w", false, &UIAuth{Session: "S", Password: "right"}); err != nil {
+	if err := changePassword(ctx, cli, "@alice:example.org", "n3w", false, &uia.Auth{Session: "S", Password: "right"}); err != nil {
 		t.Fatalf("right password: %v", err)
 	}
 	if bodies[1]["logout_devices"] != false {
@@ -58,8 +60,8 @@ func TestChangePasswordWeak(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	err = changePassword(context.Background(), cli, "@alice:example.org", "short", true, &UIAuth{Session: "S", Password: "right"})
-	var weak *WeakPasswordError
+	err = changePassword(context.Background(), cli, "@alice:example.org", "short", true, &uia.Auth{Session: "S", Password: "right"})
+	var weak *uia.WeakPasswordError
 	if !errors.As(err, &weak) || weak.Reason != "Password must be at least 10 characters" {
 		t.Fatalf("err = %#v", err)
 	}

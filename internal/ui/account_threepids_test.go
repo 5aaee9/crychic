@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 
+	"crychic/internal/matrix/uia"
+
 	"crychic/internal/matrix"
 )
 
@@ -20,7 +22,7 @@ type fakeThreePIDs struct {
 	pending   map[string]matrix.ThreePID
 	validated map[string]bool
 	calls     []string
-	addAuth   []*matrix.UIAuth
+	addAuth   []*uia.Auth
 }
 
 func newFakeThreePIDs(items ...matrix.ThreePID) *fakeThreePIDs {
@@ -74,16 +76,16 @@ func (f *fakeThreePIDs) confirmEmail() {
 	f.validated["E"] = true
 }
 
-func (f *fakeThreePIDs) AddThreePID(_ context.Context, v *matrix.ThreePIDValidation, auth *matrix.UIAuth) error {
+func (f *fakeThreePIDs) AddThreePID(_ context.Context, v *matrix.ThreePIDValidation, auth *uia.Auth) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.record("add")
 	f.addAuth = append(f.addAuth, auth)
 	switch {
 	case auth == nil:
-		return &matrix.UIARequiredError{Session: "S", PasswordFlow: true}
+		return &uia.RequiredError{Session: "S", PasswordFlow: true}
 	case auth.Password != "pw":
-		return &matrix.UIARequiredError{Session: "S", PasswordFlow: true, Rejected: true}
+		return &uia.RequiredError{Session: "S", PasswordFlow: true, Rejected: true}
 	case !f.validated[v.ClientSecret]:
 		return matrix.ErrThreePIDNotValidated
 	}

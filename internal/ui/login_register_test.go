@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"crychic/internal/matrix/uia"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
@@ -342,12 +344,12 @@ func TestRegisterMultiStageUIAAFlow(t *testing.T) {
 			case matrix.AuthTypeTerms:
 				return &matrix.RegisterUIARequiredError{
 					Session:     sessionID,
-					NextStage:   matrix.AuthType("m.login.recaptcha"),
+					NextStage:   uia.AuthType("m.login.recaptcha"),
 					StageIndex:  3,
 					StageCount:  3,
 					FallbackURL: fallbackURL,
 				}
-			case matrix.AuthType("m.login.recaptcha"):
+			case uia.AuthType("m.login.recaptcha"):
 				return nil
 			default:
 				return matrix.ErrRegisterNoSupportedFlow
@@ -428,7 +430,7 @@ func TestRegisterMultiStageUIAAFlow(t *testing.T) {
 	if calls[3].Auth == nil || calls[3].Auth.Stage != matrix.AuthTypeTerms {
 		t.Fatalf("call[3].Auth = %+v", calls[3].Auth)
 	}
-	if calls[4].Auth == nil || calls[4].Auth.Stage != matrix.AuthType("m.login.recaptcha") {
+	if calls[4].Auth == nil || calls[4].Auth.Stage != uia.AuthType("m.login.recaptcha") {
 		t.Fatalf("call[4].Auth = %+v", calls[4].Auth)
 	}
 }
@@ -450,7 +452,7 @@ func TestRegisterWeakPasswordReturnsToCredentials(t *testing.T) {
 					NextStage: matrix.AuthTypeTerms,
 				}
 			}
-			return &matrix.WeakPasswordError{Reason: "must be at least 12 characters"}
+			return &uia.WeakPasswordError{Reason: "must be at least 12 characters"}
 		},
 	}
 

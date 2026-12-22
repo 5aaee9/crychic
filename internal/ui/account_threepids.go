@@ -8,6 +8,8 @@ import (
 	"maps"
 	"strings"
 
+	"crychic/internal/matrix/uia"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
@@ -25,7 +27,7 @@ type threePIDBackend interface {
 	RequestEmailValidation(ctx context.Context, email string) (*matrix.ThreePIDValidation, error)
 	RequestPhoneValidation(ctx context.Context, phone string) (*matrix.ThreePIDValidation, error)
 	SubmitPhoneCode(ctx context.Context, v *matrix.ThreePIDValidation, code string) error
-	AddThreePID(ctx context.Context, v *matrix.ThreePIDValidation, auth *matrix.UIAuth) error
+	AddThreePID(ctx context.Context, v *matrix.ThreePIDValidation, auth *uia.Auth) error
 	DeleteThreePID(ctx context.Context, p matrix.ThreePID) error
 }
 

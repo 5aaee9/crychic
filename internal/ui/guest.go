@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 
+	"crychic/internal/matrix/uia"
+
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
@@ -113,7 +115,7 @@ func (a *App) guestUpgradeDialog(cx *core.Scope) core.Node {
 	password := core.NewSignal(cx, "")
 	confirmPassword := core.NewSignal(cx, "")
 	token := core.NewSignal(cx, "")
-	uia := core.NewSignal[*matrix.RegisterUIARequiredError](cx, nil)
+	prompt := core.NewSignal[*matrix.RegisterUIARequiredError](cx, nil)
 	busy := core.NewSignal(cx, false)
 	errText := core.NewSignal(cx, "")
 
@@ -135,7 +137,7 @@ func (a *App) guestUpgradeDialog(cx *core.Scope) core.Node {
 		password.Set("")
 		confirmPassword.Set("")
 		token.Set("")
-		uia.Set(nil)
+		prompt.Set(nil)
 		busy.Set(false)
 		errText.Set("")
 	}
@@ -174,7 +176,7 @@ func (a *App) guestUpgradeDialog(cx *core.Scope) core.Node {
 		}
 
 		pass := password.Get()
-		stage := uia.Get()
+		stage := prompt.Get()
 		var auth *matrix.RegisterUIAuth
 		if stage == nil {
 			if pass == "" {
@@ -217,7 +219,7 @@ func (a *App) guestUpgradeDialog(cx *core.Scope) core.Node {
 				busy.Set(false)
 				var need *matrix.RegisterUIARequiredError
 				if errors.As(err, &need) && need != nil {
-					uia.Set(need)
+					prompt.Set(need)
 					if need.NextStage != matrix.AuthTypeRegistrationToken {
 						token.Set("")
 					}
@@ -236,12 +238,12 @@ func (a *App) guestUpgradeDialog(cx *core.Scope) core.Node {
 					if errors.Is(err, context.Canceled) {
 						return
 					}
-					var weak *matrix.WeakPasswordError
+					var weak *uia.WeakPasswordError
 					if errors.Is(err, matrix.ErrUsernameInUse) ||
 						errors.Is(err, matrix.ErrUsernameInvalid) ||
 						errors.Is(err, matrix.ErrUsernameExclusive) ||
 						errors.As(err, &weak) {
-						uia.Set(nil)
+						prompt.Set(nil)
 						token.Set("")
 					}
 					errText.Set(a.inlineMatrixError(locales.For(cx), err))
@@ -272,7 +274,7 @@ func (a *App) guestUpgradeDialog(cx *core.Scope) core.Node {
 				Style: core.Style{Padding: core.All(uiPt(16)), Gap: uiPt(12)},
 				Children: []core.Node{
 					core.Dynamic(func(cx *core.Scope) core.Node {
-						stage := uia.Get()
+						stage := prompt.Get()
 						if stage == nil {
 							return core.View{
 								Style: core.Style{Gap: uiPt(12)},
@@ -389,7 +391,7 @@ func (a *App) guestUpgradeDialog(cx *core.Scope) core.Node {
 									if busy.Get() {
 										return
 									}
-									uia.Set(nil)
+									prompt.Set(nil)
 									token.Set("")
 									errText.Set("")
 								}),

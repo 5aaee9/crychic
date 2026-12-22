@@ -13,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"crychic/internal/matrix/uia"
+
 	"maunium.net/go/mautrix"
 
 	"crychic/internal/state"
@@ -66,7 +68,7 @@ func TestGenerateLoginTokenUIA(t *testing.T) {
 	now := func() time.Time { return start }
 
 	_, err := generateLoginToken(ctx, cli, "@alice:example.org", nil, now)
-	var uia *UIARequiredError
+	var uia *uia.RequiredError
 	if !errors.As(err, &uia) || uia.Session != "S" || !uia.PasswordFlow || uia.Rejected {
 		t.Fatalf("first attempt = %#v", err)
 	}
@@ -122,7 +124,7 @@ func TestGenerateLoginTokenErrors(t *testing.T) {
 				w.WriteHeader(tt.status)
 				_, _ = w.Write([]byte(tt.body))
 			})
-			_, err := generateLoginToken(context.Background(), cli, "@alice:example.org", &UIAuth{Session: "S", Password: "right"}, time.Now)
+			_, err := generateLoginToken(context.Background(), cli, "@alice:example.org", &uia.Auth{Session: "S", Password: "right"}, time.Now)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("err = %v, want %v", err, tt.want)
 			}
@@ -135,7 +137,7 @@ func TestGenerateLoginTokenIncompleteResponse(t *testing.T) {
 	for _, body := range []string{`{"expires_in_ms":120000}`, `{"login_token":"tok"}`, `{"login_token":"tok","expires_in_ms":0}`} {
 		var bodies []map[string]any
 		cli := loginTokenServer(t, &bodies, func(w http.ResponseWriter) { _, _ = w.Write([]byte(body)) })
-		tok, err := generateLoginToken(context.Background(), cli, "@alice:example.org", &UIAuth{Session: "S", Password: "right"}, time.Now)
+		tok, err := generateLoginToken(context.Background(), cli, "@alice:example.org", &uia.Auth{Session: "S", Password: "right"}, time.Now)
 		if err == nil {
 			t.Fatalf("%s: token = %+v, want an error", body, tok)
 		}

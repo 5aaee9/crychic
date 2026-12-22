@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"crychic/internal/matrix/uia"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/i18n"
 	"github.com/nsgo-dev/nsgo/nsgotest"
@@ -1079,8 +1081,8 @@ func TestMatrixErrorsLocalized(t *testing.T) {
 		{matrix.ErrRegisterRateLimited, locales.Messages.ErrRegisterRateLimited},
 		{matrix.ErrRegisterTokenRequired, locales.Messages.ErrRegisterTokenRequired},
 		{matrix.ErrRegisterNoSupportedFlow, locales.Messages.ErrRegisterNoSupportedFlow},
-		{&matrix.WeakPasswordError{}, locales.Messages.AccountPasswordWeak},
-		{&matrix.WeakPasswordError{Reason: "too short"}, func(msgs locales.Messages) string { return msgs.AccountPasswordWeakReason("too short") }},
+		{&uia.WeakPasswordError{}, locales.Messages.AccountPasswordWeak},
+		{&uia.WeakPasswordError{Reason: "too short"}, func(msgs locales.Messages) string { return msgs.AccountPasswordWeakReason("too short") }},
 	} {
 		for _, lang := range []string{"en", "zh-Hans"} {
 			msgs := locales.In(lang)

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"crychic/internal/matrix/uia"
+
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
@@ -60,7 +62,7 @@ func TestSecurityRecoveryChangesKey(t *testing.T) {
 			stored = append(stored, key.String())
 			return nil
 		}
-		a.resetEncryptionFn = func(context.Context, *matrix.EncryptionReset, *matrix.UIAuth) error {
+		a.resetEncryptionFn = func(context.Context, *matrix.EncryptionReset, *uia.Auth) error {
 			t.Fatal("changing the key must not reset encryption")
 			return nil
 		}
@@ -115,7 +117,7 @@ func TestSecurityRecoveryResetsWhenKeysMissing(t *testing.T) {
 			t.Fatal("a device without every secret cannot change the key")
 			return nil
 		}
-		a.resetEncryptionFn = func(_ context.Context, r *matrix.EncryptionReset, _ *matrix.UIAuth) error {
+		a.resetEncryptionFn = func(_ context.Context, r *matrix.EncryptionReset, _ *uia.Auth) error {
 			resets = append(resets, r)
 			return nil
 		}
@@ -140,7 +142,7 @@ func TestSecurityRecoveryResetsWhenKeysMissing(t *testing.T) {
 
 func TestSecurityRecoveryResetCancel(t *testing.T) {
 	_, app := startSecurityTab(t, true, func(a *App) {
-		a.resetEncryptionFn = func(context.Context, *matrix.EncryptionReset, *matrix.UIAuth) error {
+		a.resetEncryptionFn = func(context.Context, *matrix.EncryptionReset, *uia.Auth) error {
 			t.Fatal("cancelled reset ran")
 			return nil
 		}

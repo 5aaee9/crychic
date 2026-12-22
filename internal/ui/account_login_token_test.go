@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"crychic/internal/matrix/uia"
+
 	"crychic/internal/matrix"
 )
 
@@ -32,16 +34,16 @@ func TestLoginTokenRowHiddenWithoutCapability(t *testing.T) {
 
 func TestLoginTokenDialogShowsCodeAndExpiry(t *testing.T) {
 	now := devicesTestNow
-	var calls []*matrix.UIAuth
+	var calls []*uia.Auth
 	a, app := newDevicesTestApp(t, withLoginTokenCaps(true), func(a *App) {
 		a.nowFn = func() time.Time { return now }
-		a.generateLoginTokenFn = func(_ context.Context, auth *matrix.UIAuth) (matrix.LoginToken, error) {
+		a.generateLoginTokenFn = func(_ context.Context, auth *uia.Auth) (matrix.LoginToken, error) {
 			calls = append(calls, auth)
 			switch {
 			case auth == nil:
-				return matrix.LoginToken{}, &matrix.UIARequiredError{Session: "S", PasswordFlow: true}
+				return matrix.LoginToken{}, &uia.RequiredError{Session: "S", PasswordFlow: true}
 			case auth.Password != "pw":
-				return matrix.LoginToken{}, &matrix.UIARequiredError{Session: "S", PasswordFlow: true, Rejected: true}
+				return matrix.LoginToken{}, &uia.RequiredError{Session: "S", PasswordFlow: true, Rejected: true}
 			}
 			return matrix.LoginToken{Token: "CODE-" + string(rune('A'+len(calls))), ExpiresAt: now.Add(2 * time.Minute)}, nil
 		}
@@ -117,7 +119,7 @@ func TestLoginTokenDialogErrors(t *testing.T) {
 		{matrix.ErrLoginTokenUnavailable, "This account cannot create login codes."},
 	} {
 		_, app := newDevicesTestApp(t, withLoginTokenCaps(true), func(a *App) {
-			a.generateLoginTokenFn = func(context.Context, *matrix.UIAuth) (matrix.LoginToken, error) {
+			a.generateLoginTokenFn = func(context.Context, *uia.Auth) (matrix.LoginToken, error) {
 				return matrix.LoginToken{}, tc.err
 			}
 		})

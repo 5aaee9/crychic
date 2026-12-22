@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"crychic/internal/matrix/uia"
+
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"maunium.net/go/mautrix/id"
 
@@ -169,17 +171,17 @@ func TestDeviceDetailsVerify(t *testing.T) {
 }
 
 func TestDeviceSignOutWithPassword(t *testing.T) {
-	var calls []*matrix.UIAuth
+	var calls []*uia.Auth
 	var gotIDs []id.DeviceID
 	a, app := newDevicesTestApp(t, func(a *App) {
-		a.deleteOwnDevicesFn = func(_ context.Context, deviceIDs []id.DeviceID, auth *matrix.UIAuth) error {
+		a.deleteOwnDevicesFn = func(_ context.Context, deviceIDs []id.DeviceID, auth *uia.Auth) error {
 			calls = append(calls, auth)
 			gotIDs = deviceIDs
 			switch {
 			case auth == nil:
-				return &matrix.UIARequiredError{Session: "S", PasswordFlow: true}
+				return &uia.RequiredError{Session: "S", PasswordFlow: true}
 			case auth.Password != "pw":
-				return &matrix.UIARequiredError{Session: "S", PasswordFlow: true, Rejected: true}
+				return &uia.RequiredError{Session: "S", PasswordFlow: true, Rejected: true}
 			}
 			return nil
 		}
@@ -215,7 +217,7 @@ func TestDeviceSignOutWithPassword(t *testing.T) {
 func TestDeviceSignOutOthers(t *testing.T) {
 	var gotIDs []id.DeviceID
 	_, app := newDevicesTestApp(t, func(a *App) {
-		a.deleteOwnDevicesFn = func(_ context.Context, deviceIDs []id.DeviceID, _ *matrix.UIAuth) error {
+		a.deleteOwnDevicesFn = func(_ context.Context, deviceIDs []id.DeviceID, _ *uia.Auth) error {
 			gotIDs = deviceIDs
 			return nil
 		}
@@ -238,7 +240,7 @@ func TestDeviceSignOutOpensAccountManagement(t *testing.T) {
 				Actions: []matrix.AccountManagementAction{matrix.AccountManagementActionDeviceDelete, matrix.AccountManagementActionDeviceList},
 			}, nil
 		}
-		a.deleteOwnDevicesFn = func(context.Context, []id.DeviceID, *matrix.UIAuth) error {
+		a.deleteOwnDevicesFn = func(context.Context, []id.DeviceID, *uia.Auth) error {
 			t.Fatal("OAuth 2.0 servers must not get delete requests")
 			return nil
 		}

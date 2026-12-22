@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 
+	"crychic/internal/matrix/uia"
+
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 
@@ -15,7 +17,7 @@ import (
 	"crychic/internal/matrix/mxerr"
 )
 
-func (a *App) changePassword(ctx context.Context, svc *matrix.Service, newPassword string, logoutDevices bool, auth *matrix.UIAuth) error {
+func (a *App) changePassword(ctx context.Context, svc *matrix.Service, newPassword string, logoutDevices bool, auth *uia.Auth) error {
 	if a.changePasswordFn != nil {
 		return a.changePasswordFn(ctx, newPassword, logoutDevices, auth)
 	}
@@ -53,13 +55,13 @@ func (a *App) changePasswordDialog(cx *core.Scope) core.Node {
 	newPassword := core.NewSignal(cx, "")
 	confirmPassword := core.NewSignal(cx, "")
 	logoutDevices := core.NewSignal(cx, true)
-	uia := newUIAPrompt(cx)
+	prompt := newUIAPrompt(cx)
 
 	// Servers may keep the request from the first attempt for the whole
 	// authentication session, so a changed request starts a new one.
 	cx.Effect(func() {
 		_, _, _ = newPassword.Get(), confirmPassword.Get(), logoutDevices.Get()
-		cx.Untrack(uia.reset)
+		cx.Untrack(prompt.reset)
 	})
 
 	reset := func() {
@@ -67,7 +69,7 @@ func (a *App) changePasswordDialog(cx *core.Scope) core.Node {
 		newPassword.Set("")
 		confirmPassword.Set("")
 		logoutDevices.Set(true)
-		uia.reset()
+		prompt.reset()
 	}
 	closeDialog := func() {
 		if busy.Get() {
@@ -89,7 +91,7 @@ func (a *App) changePasswordDialog(cx *core.Scope) core.Node {
 			errText.Set(locales.AccountPasswordMismatch(cx))
 			return
 		}
-		auth, ok := uia.auth()
+		auth, ok := prompt.auth()
 		if !ok {
 			return
 		}
@@ -101,11 +103,11 @@ func (a *App) changePasswordDialog(cx *core.Scope) core.Node {
 			err := a.changePassword(context.Background(), svc, next, logout, auth)
 			cx.Post(func() {
 				busy.Set(false)
-				var weak *matrix.WeakPasswordError
+				var weak *uia.WeakPasswordError
 				switch {
-				case uia.handle(cx, err, errText):
+				case prompt.handle(cx, err, errText):
 				case errors.As(err, &weak):
-					uia.reset()
+					prompt.reset()
 					if weak.Reason == "" {
 						errText.Set(locales.AccountPasswordWeak(cx))
 					} else {
@@ -146,7 +148,7 @@ func (a *App) changePasswordDialog(cx *core.Scope) core.Node {
 						a.adwSwitchRowFunc(cx, func() string { return locales.AccountSignOutOtherDevices(cx) }, nil,
 							logoutDevices.Get, busy.Get, logoutDevices.Set),
 					),
-					a.uiaPromptView(cx, uia, func() string { return locales.AccountCurrentPassword(cx) }, confirm),
+					a.uiaPromptView(cx, prompt, func() string { return locales.AccountCurrentPassword(cx) }, confirm),
 					a.inlineError(errText),
 				},
 			},
@@ -154,7 +156,7 @@ func (a *App) changePasswordDialog(cx *core.Scope) core.Node {
 		Footer: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
 			withTestID(a.adwCompactButtonBusy(cx, func() string {
-				if uia.usesBrowser() {
+				if prompt.usesBrowser() {
 					return locales.CommonContinue(cx)
 				}
 				return locales.AccountChangePassword(cx)

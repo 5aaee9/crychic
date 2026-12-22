@@ -7,6 +7,8 @@ import (
 	"context"
 	"errors"
 	"testing"
+
+	"crychic/internal/matrix/uia"
 )
 
 func TestDeactivateAccountUIA(t *testing.T) {
@@ -15,14 +17,14 @@ func TestDeactivateAccountUIA(t *testing.T) {
 	cli := uiaServer(t, &bodies)
 	ctx := context.Background()
 
-	var uia *UIARequiredError
-	if err := deactivateAccount(ctx, cli, "@alice:example.org", true, nil); !errors.As(err, &uia) || !uia.PasswordFlow {
+	var uiaErr *uia.RequiredError
+	if err := deactivateAccount(ctx, cli, "@alice:example.org", true, nil); !errors.As(err, &uiaErr) || !uiaErr.PasswordFlow {
 		t.Fatalf("first attempt = %v", err)
 	}
-	if err := deactivateAccount(ctx, cli, "@alice:example.org", true, &UIAuth{Session: "S", Password: "wrong"}); !errors.As(err, &uia) || !uia.Rejected {
+	if err := deactivateAccount(ctx, cli, "@alice:example.org", true, &uia.Auth{Session: "S", Password: "wrong"}); !errors.As(err, &uiaErr) || !uiaErr.Rejected {
 		t.Fatalf("wrong password = %v", err)
 	}
-	if err := deactivateAccount(ctx, cli, "@alice:example.org", true, &UIAuth{Session: "S", Password: "right"}); err != nil {
+	if err := deactivateAccount(ctx, cli, "@alice:example.org", true, &uia.Auth{Session: "S", Password: "right"}); err != nil {
 		t.Fatalf("authenticated attempt = %v", err)
 	}
 	for i, body := range bodies {

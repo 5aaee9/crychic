@@ -18,6 +18,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"crychic/internal/matrix/uia"
+
 	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix"
 
@@ -693,7 +695,7 @@ func TestSelectRegisterFlowAndErrors(t *testing.T) {
 		}
 	})
 
-	t.Run("weak password maps to WeakPasswordError", func(t *testing.T) {
+	t.Run("weak password maps to uia.WeakPasswordError", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusBadRequest)
@@ -705,9 +707,9 @@ func TestSelectRegisterFlowAndErrors(t *testing.T) {
 			t.Fatal(err)
 		}
 		_, err = registerAccount(context.Background(), cli, "Crychic", RegisterRequest{Username: "alice", Password: "123"})
-		var weak *WeakPasswordError
+		var weak *uia.WeakPasswordError
 		if !errors.As(err, &weak) || weak.Reason != "Password too short" {
-			t.Fatalf("err = %#v, want WeakPasswordError", err)
+			t.Fatalf("err = %#v, want uia.WeakPasswordError", err)
 		}
 	})
 }

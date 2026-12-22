@@ -34,15 +34,8 @@ var forbidden = map[string][]string{
 	"mediacodec/pcm":   {"config", "cache", "state", "hicli", "matrix", "ui", "rtc", "voicemsg"},
 }
 
-// matrixFeatures lists the packages split out of the account service, each
-// with the exact packages it must not depend on besides matrix itself.
-var matrixFeatures = map[string][]string{
-	"matrix/calls":   nil,
-	"matrix/delayed": {"matrix/calls"},
-	"matrix/lru":     nil,
-	"matrix/mxerr":   nil,
-	"matrix/sticky":  {"matrix/calls"},
-}
+// matrixFeatures is ordered from dependencies to their consumers.
+var matrixFeatures = []string{"matrix/mxerr", "matrix/lru", "matrix/delayed", "matrix/uia", "matrix/sticky", "matrix/calls"}
 
 // mediaCodecOwner is the one package, with its subpackages, whose
 // production code may import the codecs in mediaCodecImports; every other package goes through it, so
@@ -149,7 +142,8 @@ func TestMatrixFeaturesStayBelowMatrix(t *testing.T) {
 		t.Skip("go tool not found")
 	}
 	tags := buildTags()
-	for pkg, banned := range matrixFeatures {
+	for i, pkg := range matrixFeatures {
+		banned := matrixFeatures[i+1:]
 		deps := listDeps(t, goBin, tags, pkg)
 		for _, b := range append([]string{"matrix"}, banned...) {
 			if slices.Contains(deps, mod+b) {

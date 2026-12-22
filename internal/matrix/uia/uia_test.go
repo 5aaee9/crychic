@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package uia
 
 import (
 	"encoding/json/v2"
@@ -24,7 +24,7 @@ func TestNewUIARequiredErrorFallbackStage(t *testing.T) {
 
 func TestUIAuthDataAfterBrowserStage(t *testing.T) {
 	t.Parallel()
-	raw, err := json.Marshal((&UIAuth{Session: "S"}).authData("@alice:example.org"))
+	raw, err := json.Marshal((&Auth{Session: "S"}).authData("@alice:example.org"))
 	if err != nil {
 		t.Fatal(err)
 	}

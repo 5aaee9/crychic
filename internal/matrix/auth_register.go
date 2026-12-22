@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 
+	"crychic/internal/matrix/uia"
+
 	"maunium.net/go/mautrix"
 
 	"crychic/internal/matrix/mxerr"
@@ -156,7 +158,7 @@ func (a *RegisterUIAuth) authData() any {
 		// Browser fallback stages are recorded on the server session; omit type
 		// so servers like Synapse do not reject an empty or unknown auth type.
 		// compat(synapse)
-		return &uiaSessionAuth{Session: a.Session}
+		return &uia.SessionAuth{Session: a.Session}
 	}
 }
 
@@ -362,7 +364,7 @@ func classifyRegisterError(err error) error {
 	}
 	var httpErr mautrix.HTTPError
 	if errors.As(err, &httpErr) && httpErr.RespError != nil && httpErr.RespError.ErrCode == errCodeWeakPassword {
-		return &WeakPasswordError{Reason: httpErr.RespError.Err}
+		return &uia.WeakPasswordError{Reason: httpErr.RespError.Err}
 	}
 	return err
 }

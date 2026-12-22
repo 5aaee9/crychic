@@ -6,10 +6,11 @@ package ui
 import (
 	"errors"
 
+	"crychic/internal/matrix/uia"
+
 	"github.com/nsgo-dev/nsgo/core"
 
 	"crychic/internal/locales"
-	"crychic/internal/matrix"
 )
 
 // uiaPrompt is the authentication step of a dialog whose request the server
@@ -17,13 +18,13 @@ import (
 // attempt goes out without auth; the server's answer then decides whether the
 // dialog asks for the password or a step in the browser.
 type uiaPrompt struct {
-	need     *core.Signal[*matrix.UIARequiredError]
+	need     *core.Signal[*uia.RequiredError]
 	password *core.Signal[string]
 }
 
 func newUIAPrompt(cx *core.Scope) uiaPrompt {
 	return uiaPrompt{
-		need:     core.NewSignal[*matrix.UIARequiredError](cx, nil),
+		need:     core.NewSignal[*uia.RequiredError](cx, nil),
 		password: core.NewSignal(cx, ""),
 	}
 }
@@ -48,7 +49,7 @@ func (p uiaPrompt) usesBrowser() bool {
 // auth returns what the next attempt answers the server with: nil before it
 // asked, or the answer to its stage after. ok is false while the password
 // it asked for is still empty.
-func (p uiaPrompt) auth() (auth *matrix.UIAuth, ok bool) {
+func (p uiaPrompt) auth() (auth *uia.Auth, ok bool) {
 	n := p.need.Get()
 	switch {
 	case n == nil:
@@ -63,7 +64,7 @@ func (p uiaPrompt) auth() (auth *matrix.UIAuth, ok bool) {
 // authentication, in which case the prompt shows the step to take and
 // errText says whether the previous answer was refused.
 func (p uiaPrompt) handle(cx *core.Scope, err error, errText *core.Signal[string]) bool {
-	var need *matrix.UIARequiredError
+	var need *uia.RequiredError
 	if !errors.As(err, &need) {
 		return false
 	}

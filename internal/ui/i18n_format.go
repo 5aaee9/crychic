@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"crychic/internal/matrix/uia"
+
 	"github.com/nsgo-dev/nsgo/core"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -1110,7 +1112,7 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 			return msgs.ErrAuthNoLoginMethod(authErr.Server)
 		}
 	}
-	var weak *matrix.WeakPasswordError
+	var weak *uia.WeakPasswordError
 	if errors.As(err, &weak) {
 		if weak == nil || weak.Reason == "" {
 			return msgs.AccountPasswordWeak()

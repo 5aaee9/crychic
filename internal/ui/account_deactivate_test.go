@@ -7,25 +7,25 @@ import (
 	"context"
 	"testing"
 
-	"crychic/internal/matrix"
+	"crychic/internal/matrix/uia"
 )
 
 type deactivateCall struct {
 	erase bool
-	auth  *matrix.UIAuth
+	auth  *uia.Auth
 }
 
 const deactivateDialogSel = "role:dialog Deactivate Account"
 
 func deactivateServer(calls *[]deactivateCall) func(*App) {
 	return func(a *App) {
-		a.deactivateAccountFn = func(_ context.Context, erase bool, auth *matrix.UIAuth) error {
+		a.deactivateAccountFn = func(_ context.Context, erase bool, auth *uia.Auth) error {
 			*calls = append(*calls, deactivateCall{erase, auth})
 			switch {
 			case auth == nil:
-				return &matrix.UIARequiredError{Session: "S", PasswordFlow: true}
+				return &uia.RequiredError{Session: "S", PasswordFlow: true}
 			case auth.Password != "pw":
-				return &matrix.UIARequiredError{Session: "S", PasswordFlow: true, Rejected: true}
+				return &uia.RequiredError{Session: "S", PasswordFlow: true, Rejected: true}
 			}
 			return nil
 		}

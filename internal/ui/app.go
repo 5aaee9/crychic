@@ -10,6 +10,8 @@ import (
 	"sync"
 	"time"
 
+	"crychic/internal/matrix/uia"
+
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
@@ -264,19 +266,19 @@ type App struct {
 	// startDeviceVerificationFn replaces matrix.Service.StartSelfVerification in tests.
 	startDeviceVerificationFn func(ctx context.Context) error
 	accountManagementFn       func(ctx context.Context) (*matrix.AccountManagement, error)
-	deleteOwnDevicesFn        func(ctx context.Context, deviceIDs []id.DeviceID, auth *matrix.UIAuth) error
+	deleteOwnDevicesFn        func(ctx context.Context, deviceIDs []id.DeviceID, auth *uia.Auth) error
 	upgradeGuestFn            func(ctx context.Context, req matrix.RegisterRequest) error
 
 	// botCommandsFn replaces matrix.Service.BotCommands in tests.
 	botCommandsFn         func(id.RoomID) []matrix.BotCommand
-	changePasswordFn      func(ctx context.Context, newPassword string, logoutDevices bool, auth *matrix.UIAuth) error
-	generateLoginTokenFn  func(ctx context.Context, auth *matrix.UIAuth) (matrix.LoginToken, error)
+	changePasswordFn      func(ctx context.Context, newPassword string, logoutDevices bool, auth *uia.Auth) error
+	generateLoginTokenFn  func(ctx context.Context, auth *uia.Auth) (matrix.LoginToken, error)
 	reloginOverride       reloginService
 	loginAuthOverride     loginAuthService
 	registerAvailDebounce time.Duration
 	// connOverride replaces the active account's connection in tests.
 	connOverride        connService
-	deactivateAccountFn func(ctx context.Context, erase bool, auth *matrix.UIAuth) error
+	deactivateAccountFn func(ctx context.Context, erase bool, auth *uia.Auth) error
 	// logoutAllFn replaces matrix.Service.LogoutAll in tests.
 	logoutAllFn func(ctx context.Context) error
 	// accountModerationAPI replaces the server for locking and suspending accounts in tests.
@@ -289,7 +291,7 @@ type App struct {
 	identityServerAPI    identityServerBackend
 	identityDiscoveryAPI identityDiscoveryBackend
 	// resetEncryptionFn replaces matrix.Service.ResetEncryption in tests.
-	resetEncryptionFn func(ctx context.Context, r *matrix.EncryptionReset, auth *matrix.UIAuth) error
+	resetEncryptionFn func(ctx context.Context, r *matrix.EncryptionReset, auth *uia.Auth) error
 	// changeRecoveryKeyFn and canChangeRecoveryKeyFn replace
 	// matrix.Service.ChangeRecoveryKey and CanChangeRecoveryKey in tests.
 	changeRecoveryKeyFn    func(ctx context.Context, key *matrix.RecoveryKey) error

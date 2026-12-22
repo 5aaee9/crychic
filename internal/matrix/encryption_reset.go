@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 
+	"crychic/internal/matrix/uia"
+
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/crypto"
 	"maunium.net/go/mautrix/crypto/backup"
@@ -65,9 +67,9 @@ func (r *EncryptionReset) secrets() recoverySecrets {
 // with r's and stores them under r.Key. The user's other devices and
 // contacts then need to verify this account again, and messages only the
 // old key backup holds can no longer be decrypted. Without auth, or when
-// auth is not enough, it returns a *UIARequiredError. An unverified device
+// auth is not enough, it returns a *uia.RequiredError. An unverified device
 // is verified and starts syncing.
-func (s *Service) ResetEncryption(ctx context.Context, r *EncryptionReset, auth *UIAuth) error {
+func (s *Service) ResetEncryption(ctx context.Context, r *EncryptionReset, auth *uia.Auth) error {
 	cli := s.client
 	if cli == nil || cli.Account == nil || cli.Crypto == nil || cli.CryptoStore == nil {
 		return mxerr.ErrClientUnavailable
@@ -117,8 +119,8 @@ func (s *Service) ResetEncryption(ctx context.Context, r *EncryptionReset, auth 
 // with the master key signed by this device. Unlike
 // crypto.OlmMachine.PublishCrossSigningKeys, it sends auth with the first
 // request, so a stage the user completed in the browser counts, and it
-// reports what the server wants as a *UIARequiredError.
-func publishIdentity(ctx context.Context, mach *crypto.OlmMachine, keys *crypto.CrossSigningKeysCache, auth *UIAuth) error {
+// reports what the server wants as a *uia.RequiredError.
+func publishIdentity(ctx context.Context, mach *crypto.OlmMachine, keys *crypto.CrossSigningKeysCache, auth *uia.Auth) error {
 	cli := mach.Client
 	userID := cli.UserID
 	pub := keys.PublicKeys()
@@ -149,7 +151,7 @@ func publishIdentity(ctx context.Context, mach *crypto.OlmMachine, keys *crypto.
 	}
 	user.Signatures = signatures.NewSingleSignature(userID, id.KeyAlgorithmEd25519, pub.MasterKey.String(), userSig)
 
-	err = uiaRequest(ctx, cli, userID, cli.BuildClientURL("v3", "keys", "device_signing", "upload"), auth, func(authData any) any {
+	err = uia.Request(ctx, cli, userID, cli.BuildClientURL("v3", "keys", "device_signing", "upload"), auth, func(authData any) any {
 		return &mautrix.UploadCrossSigningKeysReq[any]{Master: master, SelfSigning: self, UserSigning: user, Auth: authData}
 	}, nil)
 	if err != nil {

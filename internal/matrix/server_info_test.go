@@ -18,10 +18,13 @@ import (
 	"sync"
 	"testing"
 
-	"crychic/internal/hicli"
+	"crychic/internal/matrix/uia"
+
 	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/federation"
+
+	"crychic/internal/hicli"
 
 	"crychic/internal/config"
 	"crychic/internal/matrix/calls"
@@ -107,7 +110,7 @@ func TestServerPagesRequireWebURLs(t *testing.T) {
 		if page := serverSupportFrom(&wellKnownSupport{SupportPage: raw}).SupportPage; page != "" {
 			t.Errorf("unexpected support page %q", page)
 		}
-		if page := s.UIAPageURL(&UIARequiredError{ApprovalURL: raw}); page != "" {
+		if page := s.UIAPageURL(&uia.RequiredError{ApprovalURL: raw}); page != "" {
 			t.Errorf("unexpected approval page %q", page)
 		}
 	}

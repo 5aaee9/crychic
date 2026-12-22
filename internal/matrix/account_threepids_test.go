@@ -13,6 +13,8 @@ import (
 	"slices"
 	"testing"
 
+	"crychic/internal/matrix/uia"
+
 	"maunium.net/go/mautrix"
 )
 
@@ -145,11 +147,11 @@ func TestAddThreePIDUIA(t *testing.T) {
 	ctx := context.Background()
 	v := &ThreePIDValidation{ClientSecret: "C", SID: "S1"}
 
-	var uia *UIARequiredError
-	if err := addThreePID(ctx, cli, "@alice:example.org", v, nil); !errors.As(err, &uia) || !uia.PasswordFlow {
+	var uiaErr *uia.RequiredError
+	if err := addThreePID(ctx, cli, "@alice:example.org", v, nil); !errors.As(err, &uiaErr) || !uiaErr.PasswordFlow {
 		t.Fatalf("first attempt = %v", err)
 	}
-	if err := addThreePID(ctx, cli, "@alice:example.org", v, &UIAuth{Session: "S", Password: "right"}); err != nil {
+	if err := addThreePID(ctx, cli, "@alice:example.org", v, &uia.Auth{Session: "S", Password: "right"}); err != nil {
 		t.Fatalf("authenticated attempt = %v", err)
 	}
 	last := bodies[len(bodies)-1]
@@ -167,7 +169,7 @@ func TestAddThreePIDNotValidated(t *testing.T) {
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = w.Write([]byte(`{"errcode":"M_THREEPID_AUTH_FAILED","error":"No validated 3pid session found"}`))
 	})
-	err := addThreePID(context.Background(), cli, "@alice:example.org", &ThreePIDValidation{ClientSecret: "C", SID: "S"}, &UIAuth{Session: "S", Password: "right"})
+	err := addThreePID(context.Background(), cli, "@alice:example.org", &ThreePIDValidation{ClientSecret: "C", SID: "S"}, &uia.Auth{Session: "S", Password: "right"})
 	if !errors.Is(err, ErrThreePIDNotValidated) {
 		t.Fatalf("err = %v", err)
 	}

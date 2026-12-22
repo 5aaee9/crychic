@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package uia
 
 import (
 	"context"
@@ -20,18 +20,18 @@ type AuthType = mautrix.AuthType
 // AuthTypeOAuth is the OAuth 2.0 UIA approval stage.
 const AuthTypeOAuth = mautrix.AuthTypeOAuth
 
-// UIAuth answers the server's user-interactive authentication. Password is
+// Auth answers the server's user-interactive authentication. Password is
 // empty after the user completed Stage in the browser, which leaves only
 // the session to send.
-type UIAuth struct {
+type Auth struct {
 	Session  string
 	Stage    mautrix.AuthType
 	Password string
 }
 
-// UIARequiredError means the server wants the user to authenticate before
+// RequiredError means the server wants the user to authenticate before
 // it carries out the request.
-type UIARequiredError struct {
+type RequiredError struct {
 	Session string
 	// PasswordFlow is true when a password alone completes authentication.
 	PasswordFlow bool
@@ -47,15 +47,15 @@ type UIARequiredError struct {
 	Rejected bool
 }
 
-func (e *UIARequiredError) Error() string { return "authentication required" }
+func (e *RequiredError) Error() string { return "authentication required" }
 
 // Answer returns the auth that completes e: the password when the server
 // takes one, otherwise the stage the user completed in the browser.
-func (e *UIARequiredError) Answer(password string) *UIAuth {
+func (e *RequiredError) Answer(password string) *Auth {
 	if e.PasswordFlow {
-		return &UIAuth{Session: e.Session, Stage: mautrix.AuthTypePassword, Password: password}
+		return &Auth{Session: e.Session, Stage: mautrix.AuthTypePassword, Password: password}
 	}
-	return &UIAuth{Session: e.Session, Stage: e.NextStage}
+	return &Auth{Session: e.Session, Stage: e.NextStage}
 }
 
 // uiaPasswordAuth is the m.login.password stage. mautrix.ReqUIAuthLogin only
@@ -66,17 +66,17 @@ type uiaPasswordAuth struct {
 	Password   string                 `json:"password"`
 }
 
-// uiaSessionAuth answers after the user completed a stage in the browser.
+// SessionAuth answers after the user completed a stage in the browser.
 // The spec lets the type be left out then, and servers such as Synapse
 // reject the empty type mautrix.BaseAuthData would send.
 // compat(synapse)
-type uiaSessionAuth struct {
+type SessionAuth struct {
 	Session string `json:"session"`
 }
 
 // authData is the auth object of a request answering auth for userID, or
 // nil to start authentication.
-func (auth *UIAuth) authData(userID id.UserID) any {
+func (auth *Auth) authData(userID id.UserID) any {
 	switch {
 	case auth == nil:
 		return nil
@@ -91,14 +91,14 @@ func (auth *UIAuth) authData(userID id.UserID) any {
 		// compat(continuwuity)
 		return &mautrix.BaseAuthData{Type: mautrix.AuthTypeOAuth, Session: auth.Session}
 	default:
-		return &uiaSessionAuth{Session: auth.Session}
+		return &SessionAuth{Session: auth.Session}
 	}
 }
 
-// uiaRequest is a POST to url behind user-interactive authentication. body
+// Request is a POST to url behind user-interactive authentication. body
 // builds the request from its auth object. Without auth, or when auth is not
-// enough, it returns a *UIARequiredError.
-func uiaRequest(ctx context.Context, cli *mautrix.Client, userID id.UserID, url string, auth *UIAuth, body func(auth any) any, resp any) error {
+// enough, it returns a *RequiredError.
+func Request(ctx context.Context, cli *mautrix.Client, userID id.UserID, url string, auth *Auth, body func(auth any) any, resp any) error {
 	// mautrix's endpoint helpers drop the 401 body, which holds the UIA flows.
 	content, err := cli.MakeFullRequest(ctx, mautrix.FullRequest{
 		Method:           http.MethodPost,
@@ -118,8 +118,8 @@ func uiaRequest(ctx context.Context, cli *mautrix.Client, userID id.UserID, url 
 	return newUIARequiredError(&uia, auth != nil)
 }
 
-func newUIARequiredError(uia *mautrix.RespUserInteractive, retried bool) *UIARequiredError {
-	out := &UIARequiredError{Session: uia.Session, Rejected: retried && uia.ErrCode != ""}
+func newUIARequiredError(uia *mautrix.RespUserInteractive, retried bool) *RequiredError {
+	out := &RequiredError{Session: uia.Session, Rejected: retried && uia.ErrCode != ""}
 	for _, flow := range uia.Flows {
 		if len(flow.Stages) == 1 && flow.Stages[0] == mautrix.AuthTypePassword {
 			out.PasswordFlow = true
@@ -137,14 +137,16 @@ func newUIARequiredError(uia *mautrix.RespUserInteractive, retried bool) *UIAReq
 	return out
 }
 
-// UIAPageURL returns the page where the user completes e's next stage.
-func (s *Service) UIAPageURL(e *UIARequiredError) string {
-	if e == nil {
-		return ""
-	} else if IsWebURL(e.ApprovalURL) {
-		return e.ApprovalURL
-	} else if s.client == nil || s.client.Client == nil {
-		return ""
+// WeakPasswordError means the server refused a new password as too weak.
+// Reason is the server's explanation, such as its length rule, and may be
+// empty.
+type WeakPasswordError struct {
+	Reason string
+}
+
+func (e *WeakPasswordError) Error() string {
+	if e.Reason == "" {
+		return "password is too weak"
 	}
-	return webURLOrEmpty(s.client.Client.BuildURLWithQuery(mautrix.ClientURLPath{"v3", "auth", e.NextStage, "fallback", "web"}, map[string]string{"session": e.Session}))
+	return "password is too weak: " + e.Reason
 }

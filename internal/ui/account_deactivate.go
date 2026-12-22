@@ -6,6 +6,8 @@ package ui
 import (
 	"context"
 
+	"crychic/internal/matrix/uia"
+
 	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 
@@ -14,7 +16,7 @@ import (
 	"crychic/internal/matrix/mxerr"
 )
 
-func (a *App) deactivateAccount(ctx context.Context, svc *matrix.Service, erase bool, auth *matrix.UIAuth) error {
+func (a *App) deactivateAccount(ctx context.Context, svc *matrix.Service, erase bool, auth *uia.Auth) error {
 	if a.deactivateAccountFn != nil {
 		return a.deactivateAccountFn(ctx, erase, auth)
 	}
@@ -46,19 +48,19 @@ func (a *App) deactivateDialog(cx *core.Scope) core.Node {
 	busy := core.NewSignal(cx, false)
 	errText := core.NewSignal(cx, "")
 	erase := core.NewSignal(cx, false)
-	uia := newUIAPrompt(cx)
+	prompt := newUIAPrompt(cx)
 
 	// Servers may keep the request from the first attempt for the whole
 	// authentication session, so a changed request starts a new one.
 	cx.Effect(func() {
 		_ = erase.Get()
-		cx.Untrack(uia.reset)
+		cx.Untrack(prompt.reset)
 	})
 
 	reset := func() {
 		errText.Set("")
 		erase.Set(false)
-		uia.reset()
+		prompt.reset()
 	}
 	closeDialog := func() {
 		if busy.Get() {
@@ -72,7 +74,7 @@ func (a *App) deactivateDialog(cx *core.Scope) core.Node {
 		if busy.Get() {
 			return
 		}
-		auth, ok := uia.auth()
+		auth, ok := prompt.auth()
 		if !ok {
 			return
 		}
@@ -85,7 +87,7 @@ func (a *App) deactivateDialog(cx *core.Scope) core.Node {
 			cx.Post(func() {
 				busy.Set(false)
 				switch {
-				case uia.handle(cx, err, errText):
+				case prompt.handle(cx, err, errText):
 				case err != nil:
 					errText.Set(a.inlineMatrixError(locales.For(cx), err))
 				default:
@@ -123,7 +125,7 @@ func (a *App) deactivateDialog(cx *core.Scope) core.Node {
 							func() string { return locales.AccountDeactivateEraseDesc(cx) },
 							erase.Get, busy.Get, erase.Set),
 					),
-					a.uiaPromptView(cx, uia, func() string { return locales.AccountCurrentPassword(cx) }, confirm),
+					a.uiaPromptView(cx, prompt, func() string { return locales.AccountCurrentPassword(cx) }, confirm),
 					a.inlineError(errText),
 				},
 			},
@@ -131,7 +133,7 @@ func (a *App) deactivateDialog(cx *core.Scope) core.Node {
 		Footer: []core.Node{
 			a.adwCompactButton(cx, func() string { return locales.CommonCancel(cx) }, adwButtonRegular, closeDialog),
 			withTestID(a.adwCompactButtonBusy(cx, func() string {
-				if uia.usesBrowser() {
+				if prompt.usesBrowser() {
 					return locales.CommonContinue(cx)
 				}
 				return locales.AccountDeactivateConfirm(cx)

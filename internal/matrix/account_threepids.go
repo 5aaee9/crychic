@@ -14,6 +14,8 @@ import (
 	"net/url"
 	"strings"
 
+	"crychic/internal/matrix/uia"
+
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 
@@ -192,17 +194,17 @@ func submitPhoneCode(ctx context.Context, hc *http.Client, v *ThreePIDValidation
 }
 
 // AddThreePID binds a confirmed address to the account. Without auth, or
-// when auth is not enough, it returns a *UIARequiredError; an address that
+// when auth is not enough, it returns a *uia.RequiredError; an address that
 // is not confirmed yet returns ErrThreePIDNotValidated.
-func (s *Service) AddThreePID(ctx context.Context, v *ThreePIDValidation, auth *UIAuth) error {
+func (s *Service) AddThreePID(ctx context.Context, v *ThreePIDValidation, auth *uia.Auth) error {
 	if s.client == nil || s.client.Client == nil || s.client.Account == nil {
 		return mxerr.ErrClientUnavailable
 	}
 	return addThreePID(ctx, s.client.Client, s.client.Account.UserID, v, auth)
 }
 
-func addThreePID(ctx context.Context, cli *mautrix.Client, userID id.UserID, v *ThreePIDValidation, auth *UIAuth) error {
-	err := uiaRequest(ctx, cli, userID, cli.BuildClientURL("v3", "account", "3pid", "add"), auth, func(authData any) any {
+func addThreePID(ctx context.Context, cli *mautrix.Client, userID id.UserID, v *ThreePIDValidation, auth *uia.Auth) error {
+	err := uia.Request(ctx, cli, userID, cli.BuildClientURL("v3", "account", "3pid", "add"), auth, func(authData any) any {
 		body := map[string]any{"client_secret": v.ClientSecret, "sid": v.SID}
 		if authData != nil {
 			body["auth"] = authData

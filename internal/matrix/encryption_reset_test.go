@@ -13,6 +13,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"crychic/internal/matrix/uia"
+
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/crypto"
 	"maunium.net/go/mautrix/crypto/backup"
@@ -78,7 +80,7 @@ func TestPublishIdentityAsksForPassword(t *testing.T) {
 	ctx := context.Background()
 
 	err = publishIdentity(ctx, mach, r.identity, nil)
-	var uiaErr *UIARequiredError
+	var uiaErr *uia.RequiredError
 	if !errors.As(err, &uiaErr) || !uiaErr.PasswordFlow || uiaErr.Rejected {
 		t.Fatalf("first attempt: err = %v, want a password request", err)
 	}
@@ -118,7 +120,7 @@ func TestPublishIdentitySignsKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := publishIdentity(context.Background(), mach, r.identity, &UIAuth{Session: "S", Stage: mautrix.AuthTypePassword, Password: "right"}); err != nil {
+	if err := publishIdentity(context.Background(), mach, r.identity, &uia.Auth{Session: "S", Stage: mautrix.AuthTypePassword, Password: "right"}); err != nil {
 		t.Fatal(err)
 	}
 	decode := func(field string) mautrix.CrossSigningKeys {
@@ -156,7 +158,7 @@ func TestPublishIdentityBrowserStage(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = publishIdentity(context.Background(), mach, r.identity, nil)
-	var uiaErr *UIARequiredError
+	var uiaErr *uia.RequiredError
 	if !errors.As(err, &uiaErr) || uiaErr.PasswordFlow || uiaErr.ApprovalURL == "" {
 		t.Fatalf("err = %v, want a browser stage with the approval page", err)
 	}

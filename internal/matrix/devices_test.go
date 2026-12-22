@@ -12,6 +12,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"crychic/internal/matrix/uia"
+
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 )
@@ -54,17 +56,17 @@ func TestDeleteDevicesUIA(t *testing.T) {
 	devices := []id.DeviceID{"A", "B"}
 
 	err := deleteDevices(ctx, cli, "@alice:example.org", devices, nil)
-	var uia *UIARequiredError
-	if !errors.As(err, &uia) || uia.Session != "S" || !uia.PasswordFlow || uia.NextStage != mautrix.AuthTypePassword || uia.Rejected {
+	var uiaErr *uia.RequiredError
+	if !errors.As(err, &uiaErr) || uiaErr.Session != "S" || !uiaErr.PasswordFlow || uiaErr.NextStage != mautrix.AuthTypePassword || uiaErr.Rejected {
 		t.Fatalf("first attempt = %#v", err)
 	}
 
-	err = deleteDevices(ctx, cli, "@alice:example.org", devices, &UIAuth{Session: "S", Password: "wrong"})
-	if !errors.As(err, &uia) || !uia.Rejected {
+	err = deleteDevices(ctx, cli, "@alice:example.org", devices, &uia.Auth{Session: "S", Password: "wrong"})
+	if !errors.As(err, &uiaErr) || !uiaErr.Rejected {
 		t.Fatalf("wrong password = %#v", err)
 	}
 
-	if err = deleteDevices(ctx, cli, "@alice:example.org", devices, &UIAuth{Session: "S", Password: "right"}); err != nil {
+	if err = deleteDevices(ctx, cli, "@alice:example.org", devices, &uia.Auth{Session: "S", Password: "right"}); err != nil {
 		t.Fatalf("right password: %v", err)
 	}
 	auth := bodies[2]["auth"].(map[string]any)

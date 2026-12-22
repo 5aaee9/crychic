@@ -11,6 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"crychic/internal/matrix/uia"
+
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
@@ -74,14 +76,14 @@ func TestVerifyDeviceHidesRecoveryKeyWithoutSecretStorage(t *testing.T) {
 var recoveryKeyPattern = regexp.MustCompile(`^(([1-9A-HJ-NP-Za-km-z]{4} ){5}[1-9A-HJ-NP-Za-km-z]{4}\n)([1-9A-HJ-NP-Za-km-z]{4} ){5}[1-9A-HJ-NP-Za-km-z]{4}$`)
 
 func TestVerifyDeviceSetsUpEncryption(t *testing.T) {
-	var calls []*matrix.UIAuth
+	var calls []*uia.Auth
 	var resets []*matrix.EncryptionReset
 	_, app := startUnverifiedApp(t, nsgotest.Size(900, 640), func(s *state.Store) { s.Account.HasCrossSigning = false }, func(a *App) {
-		a.resetEncryptionFn = func(_ context.Context, r *matrix.EncryptionReset, auth *matrix.UIAuth) error {
+		a.resetEncryptionFn = func(_ context.Context, r *matrix.EncryptionReset, auth *uia.Auth) error {
 			calls = append(calls, auth)
 			resets = append(resets, r)
 			if auth == nil || auth.Password != "pw" {
-				return &matrix.UIARequiredError{Session: "S", PasswordFlow: true, Rejected: auth != nil}
+				return &uia.RequiredError{Session: "S", PasswordFlow: true, Rejected: auth != nil}
 			}
 			return nil
 		}
@@ -118,8 +120,8 @@ func TestVerifyDeviceSetsUpEncryption(t *testing.T) {
 
 func TestVerifyDeviceResetAsksInBrowser(t *testing.T) {
 	_, app := startUnverifiedApp(t, nsgotest.Size(900, 640), nil, func(a *App) {
-		a.resetEncryptionFn = func(context.Context, *matrix.EncryptionReset, *matrix.UIAuth) error {
-			return &matrix.UIARequiredError{Session: "S", NextStage: matrix.AuthTypeOAuth, ApprovalURL: "https://auth.example.org/account"}
+		a.resetEncryptionFn = func(context.Context, *matrix.EncryptionReset, *uia.Auth) error {
+			return &uia.RequiredError{Session: "S", NextStage: uia.AuthTypeOAuth, ApprovalURL: "https://auth.example.org/account"}
 		}
 	})
 	app.Press("text:Reset Encryption")
@@ -143,7 +145,7 @@ func TestVerifyDeviceResetCancel(t *testing.T) {
 
 func TestVerifyDeviceResetShowsErrors(t *testing.T) {
 	_, app := startUnverifiedApp(t, nsgotest.Size(900, 640), nil, func(a *App) {
-		a.resetEncryptionFn = func(context.Context, *matrix.EncryptionReset, *matrix.UIAuth) error {
+		a.resetEncryptionFn = func(context.Context, *matrix.EncryptionReset, *uia.Auth) error {
 			return mxerr.ErrClientUnavailable
 		}
 	})

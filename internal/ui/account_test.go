@@ -8,6 +8,8 @@ import (
 	"slices"
 	"testing"
 
+	"crychic/internal/matrix/uia"
+
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
@@ -48,19 +50,19 @@ func typeNewPassword(app *nsgotest.App, next, confirm string) {
 type changePasswordCall struct {
 	next   string
 	logout bool
-	auth   *matrix.UIAuth
+	auth   *uia.Auth
 }
 
 func TestAccountChangePassword(t *testing.T) {
 	var calls []changePasswordCall
 	a, app := newAccountTestApp(t, func(a *App) {
-		a.changePasswordFn = func(_ context.Context, next string, logout bool, auth *matrix.UIAuth) error {
+		a.changePasswordFn = func(_ context.Context, next string, logout bool, auth *uia.Auth) error {
 			calls = append(calls, changePasswordCall{next, logout, auth})
 			switch {
 			case auth == nil:
-				return &matrix.UIARequiredError{Session: "S", PasswordFlow: true}
+				return &uia.RequiredError{Session: "S", PasswordFlow: true}
 			case auth.Password != "old":
-				return &matrix.UIARequiredError{Session: "S", PasswordFlow: true, Rejected: true}
+				return &uia.RequiredError{Session: "S", PasswordFlow: true, Rejected: true}
 			}
 			return nil
 		}
@@ -95,7 +97,7 @@ func TestAccountChangePassword(t *testing.T) {
 func TestAccountChangePasswordKeepsOtherDevices(t *testing.T) {
 	var gotLogout *bool
 	_, app := newAccountTestApp(t, func(a *App) {
-		a.changePasswordFn = func(_ context.Context, _ string, logout bool, _ *matrix.UIAuth) error {
+		a.changePasswordFn = func(_ context.Context, _ string, logout bool, _ *uia.Auth) error {
 			gotLogout = &logout
 			return nil
 		}
@@ -113,7 +115,7 @@ func TestAccountChangePasswordKeepsOtherDevices(t *testing.T) {
 
 func TestAccountChangePasswordMismatch(t *testing.T) {
 	_, app := newAccountTestApp(t, func(a *App) {
-		a.changePasswordFn = func(context.Context, string, bool, *matrix.UIAuth) error {
+		a.changePasswordFn = func(context.Context, string, bool, *uia.Auth) error {
 			t.Fatal("mismatched passwords must not be sent")
 			return nil
 		}
@@ -128,8 +130,8 @@ func TestAccountChangePasswordMismatch(t *testing.T) {
 
 func TestAccountChangePasswordWeak(t *testing.T) {
 	_, app := newAccountTestApp(t, func(a *App) {
-		a.changePasswordFn = func(context.Context, string, bool, *matrix.UIAuth) error {
-			return &matrix.WeakPasswordError{Reason: "Use 10 characters or more"}
+		a.changePasswordFn = func(context.Context, string, bool, *uia.Auth) error {
+			return &uia.WeakPasswordError{Reason: "Use 10 characters or more"}
 		}
 	})
 	app.Press("id:account-change-password")
@@ -144,11 +146,11 @@ func TestAccountChangePasswordWeak(t *testing.T) {
 // A new password restarts authentication, since servers may keep the
 // request from the first attempt for the whole session.
 func TestAccountChangePasswordEditRestartsAuth(t *testing.T) {
-	var auths []*matrix.UIAuth
+	var auths []*uia.Auth
 	_, app := newAccountTestApp(t, func(a *App) {
-		a.changePasswordFn = func(_ context.Context, _ string, _ bool, auth *matrix.UIAuth) error {
+		a.changePasswordFn = func(_ context.Context, _ string, _ bool, auth *uia.Auth) error {
 			auths = append(auths, auth)
-			return &matrix.UIARequiredError{Session: "S", PasswordFlow: true}
+			return &uia.RequiredError{Session: "S", PasswordFlow: true}
 		}
 	})
 	app.Press("id:account-change-password")

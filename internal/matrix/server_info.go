@@ -21,6 +21,8 @@ import (
 	"sync"
 	"time"
 
+	"crychic/internal/matrix/uia"
+
 	"go.mau.fi/util/exhttp"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/federation"
@@ -772,4 +774,16 @@ func serverSupportFrom(wk *wellKnownSupport) *ServerSupport {
 		out.Contacts = append(out.Contacts, ServerContact{MatrixID: c.MatrixID, Email: c.Email, Role: c.Role})
 	}
 	return out
+}
+
+// UIAPageURL returns the page where the user completes e's next stage.
+func (s *Service) UIAPageURL(e *uia.RequiredError) string {
+	if e == nil {
+		return ""
+	} else if IsWebURL(e.ApprovalURL) {
+		return e.ApprovalURL
+	} else if s.client == nil || s.client.Client == nil {
+		return ""
+	}
+	return webURLOrEmpty(s.client.Client.BuildURLWithQuery(mautrix.ClientURLPath{"v3", "auth", e.NextStage, "fallback", "web"}, map[string]string{"session": e.Session}))
 }
