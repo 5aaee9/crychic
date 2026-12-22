@@ -86,6 +86,18 @@ func (s *settingsState) developmentPage(pageCx *core.Scope) core.Node {
 			),
 			withTestID(s.app.adwActionRowFunc(
 				pageCx,
+				func() string { return locales.SettingsDevAccountData(pageCx) },
+				func() string { return locales.SettingsDevAccountDataDesc(pageCx) },
+				adwRowTrailingIcon(core.Icon{
+					SVG: lucide.ChevronRight(),
+					StyleFunc: func() core.Style {
+						return core.Style{FontSize: uiPt(15), Color: s.app.roles().TextSecondary}
+					},
+				}),
+				func() { s.app.openAccountDataSource() },
+			), "settings-dev-account-data"),
+			withTestID(s.app.adwActionRowFunc(
+				pageCx,
 				func() string { return locales.SettingsDevAccessToken(pageCx) },
 				func() string { return locales.SettingsDevAccessTokenDesc(pageCx) },
 				adwRowTrailingIcon(core.Icon{

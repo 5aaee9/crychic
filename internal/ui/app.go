@@ -226,6 +226,7 @@ type App struct {
 	joinRoomFn             func(ctx context.Context, target string, via []string) (id.RoomID, error)
 	fetchServerInfoFn      func(ctx context.Context, serverName string) (matrix.ServerInfo, error)
 	getRoomSourceFn        func(ctx context.Context, roomID id.RoomID) (*matrix.RoomSource, error)
+	getAccountDataSourceFn func(ctx context.Context) (*matrix.AccountDataSource, error)
 	getUserTimeZoneFn      func(ctx context.Context, userID id.UserID) (string, error)
 	getOwnTimeZoneFn       func(ctx context.Context) (string, error)
 	setOwnTimeZoneFn       func(ctx context.Context, tz string) error

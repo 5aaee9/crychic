@@ -1036,6 +1036,9 @@ settingsDevGroupTools: Developer Tools
 settingsDevReset: Reset development settings
 settingsDevShowProperties: Show Inspect Source in right-click menu
 settingsDevShowPropertiesDesc: For user and message right-click menu
+settingsDevAccountData: Account Data
+settingsDevAccountDataDesc: Inspect the data stored on this account.
+settingsDevAccountDataNone: No Account Data
 settingsDevAccessToken: Access Token
 settingsDevAccessTokenDesc: Copy this account's Matrix access token. Anyone who gets it can access your data, so use with caution.
 settingsDevCopiedAccessToken: Access token copied

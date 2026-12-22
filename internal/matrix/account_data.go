@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/json/jsontext"
 	"errors"
+	"slices"
+	"strings"
 
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
@@ -15,6 +17,55 @@ import (
 // accountDataBuilder turns the server's current content (nil when the event
 // does not exist) into the content to write. write false skips the write.
 type accountDataBuilder func(existing jsontext.Value) (content any, write bool, err error)
+
+// AccountDataSource is the current account's global account data as stored on
+// this device, sorted by event type.
+type AccountDataSource struct {
+	Entries []AccountDataEntry
+}
+
+// AccountDataEntry is one global account data event. Content is the event
+// content as pretty-printed JSON.
+type AccountDataEntry struct {
+	Type    string
+	Content string
+}
+
+// GetAccountDataSource lists the current account's global account data from
+// the local sync cache, with each event's content pretty-printed.
+func (s *Service) GetAccountDataSource(ctx context.Context) (*AccountDataSource, error) {
+	if s == nil || s.client == nil || s.client.DB == nil {
+		return nil, ErrClientUnavailable
+	}
+	var uid id.UserID
+	if s.store != nil {
+		uid = s.selfUserID()
+	}
+	if uid == "" && s.client.Account != nil {
+		uid = s.client.Account.UserID
+	}
+	if uid == "" {
+		return nil, ErrClientUnavailable
+	}
+	rows, err := s.client.DB.AccountData.GetAllGlobal(ctx, uid)
+	if err != nil {
+		return nil, err
+	}
+	src := &AccountDataSource{Entries: make([]AccountDataEntry, 0, len(rows))}
+	for _, row := range rows {
+		if row == nil {
+			continue
+		}
+		src.Entries = append(src.Entries, AccountDataEntry{
+			Type:    row.Type,
+			Content: marshalPrettyJSON(decodeJSONForDisplay(row.Content)),
+		})
+	}
+	slices.SortFunc(src.Entries, func(a, b AccountDataEntry) int {
+		return strings.Compare(a.Type, b.Type)
+	})
+	return src, nil
+}
 
 // updateAccountData reads global account data from the server rather than
 // the sync cache, so keys written by other clients are preserved.

@@ -868,6 +868,9 @@ settingsDevGroupTools: 開發者工具
 settingsDevReset: 重置開發者設定
 settingsDevShowProperties: 在右鍵選單中顯示審查原始碼
 settingsDevShowPropertiesDesc: 用於使用者與訊息的右鍵選單
+settingsDevAccountData: 帳戶資料
+settingsDevAccountDataDesc: 查看此帳戶儲存的資料。
+settingsDevAccountDataNone: 沒有帳戶資料
 settingsDevAccessToken: 存取權杖
 settingsDevAccessTokenDesc: 複製此帳戶的 Matrix 存取權杖。任何人都可憑它存取你的資料，請謹慎使用。
 settingsDevCopiedAccessToken: 已複製存取權杖

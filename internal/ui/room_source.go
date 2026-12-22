@@ -9,10 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
-	nsui "github.com/nsgo-dev/nsgo/ui"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -34,15 +32,6 @@ const (
 type roomSourceTarget struct {
 	RoomID id.RoomID
 	Kind   roomSourceKind
-}
-
-// roomSourceItem is one row of a room source list. Open is nil for a row
-// that only summarizes.
-type roomSourceItem struct {
-	Key      string
-	Title    string
-	Subtitle string
-	Open     func()
 }
 
 func (a *App) openRoomSource(roomID id.RoomID, kind roomSourceKind) {
@@ -79,11 +68,11 @@ func (a *App) roomSourceRows(cx *core.Scope, roomID id.RoomID) core.Node {
 	)
 }
 
-func (a *App) roomSourceItems(cx *core.Scope, target *roomSourceTarget, src *matrix.RoomSource) []roomSourceItem {
+func (a *App) roomSourceItems(cx *core.Scope, target *roomSourceTarget, src *matrix.RoomSource) []sourceListItem {
 	if target == nil || src == nil {
 		return nil
 	}
-	var items []roomSourceItem
+	var items []sourceListItem
 	if target.Kind == roomSourceServers {
 		for _, srv := range src.Servers {
 			var facts []string
@@ -94,7 +83,7 @@ func (a *App) roomSourceItems(cx *core.Scope, target *roomSourceTarget, src *mat
 				facts = append(facts, locales.DetailsServerAlias(cx))
 			}
 			name := srv.Name
-			items = append(items, roomSourceItem{
+			items = append(items, sourceListItem{
 				Key:      name,
 				Title:    name,
 				Subtitle: strings.Join(facts, " · "),
@@ -108,14 +97,14 @@ func (a *App) roomSourceItems(cx *core.Scope, target *roomSourceTarget, src *mat
 	}
 	// Memberships are counted rather than listed, in their sorted place.
 	membersPending := src.Members > 0
-	members := roomSourceItem{Key: event.StateMember.Type, Title: event.StateMember.Type, Subtitle: locales.DetailsStateEvents(cx, src.Members)}
+	members := sourceListItem{Key: event.StateMember.Type, Title: event.StateMember.Type, Subtitle: locales.DetailsStateEvents(cx, src.Members)}
 	for _, entry := range src.State {
 		if membersPending && entry.Type > event.StateMember.Type {
 			items = append(items, members)
 			membersPending = false
 		}
 		eventID := entry.EventID
-		items = append(items, roomSourceItem{
+		items = append(items, sourceListItem{
 			Key:      entry.Type + "\x00" + entry.StateKey,
 			Title:    entry.Type,
 			Subtitle: entry.StateKey,
@@ -131,10 +120,10 @@ func (a *App) roomSourceItems(cx *core.Scope, target *roomSourceTarget, src *mat
 // stickySourceItems lists sticky events oldest first. Each row tells who sent
 // it, its sticky key, how long it stays sticky, and whether a newer event
 // with the same sender, type and key has taken its place.
-func (a *App) stickySourceItems(cx *core.Scope, roomID id.RoomID, evts []sticky.Event) []roomSourceItem {
+func (a *App) stickySourceItems(cx *core.Scope, roomID id.RoomID, evts []sticky.Event) []sourceListItem {
 	current := sticky.Current(evts)
 	now := a.now()
-	items := make([]roomSourceItem, 0, len(evts))
+	items := make([]sourceListItem, 0, len(evts))
 	for _, evt := range evts {
 		facts := []string{string(evt.Sender)}
 		if evt.StickyKey != "" {
@@ -148,7 +137,7 @@ func (a *App) stickySourceItems(cx *core.Scope, roomID id.RoomID, evts []sticky.
 			}
 		}
 		eventID := evt.EventID
-		items = append(items, roomSourceItem{
+		items = append(items, sourceListItem{
 			Key:      string(eventID),
 			Title:    evt.Type,
 			Subtitle: strings.Join(facts, " · "),
@@ -174,190 +163,34 @@ func (a *App) openStateSource(roomID id.RoomID, eventID id.EventID) {
 }
 
 func (a *App) roomSourceDialog(cx *core.Scope) core.Node {
-	data := core.NewSignal[*matrix.RoomSource](cx, nil)
-	loadErr := core.NewSignal(cx, "")
-	cx.Effect(func() {
-		target := a.roomSourceTarget.Get()
-		cx.Untrack(func() {
-			data.Set(nil)
-			loadErr.Set("")
-			if target == nil {
-				return
-			}
-			svc := a.matrix
-			go func() {
-				src, err := a.getRoomSource(context.Background(), svc, target.RoomID)
-				cx.Post(func() {
-					if a.roomSourceTarget.GetUntracked() != target {
-						return
-					}
-					if err != nil {
-						loadErr.Set(a.inlineMatrixError(locales.For(cx), err))
-						return
-					}
-					data.Set(src)
-				})
-			}()
-		})
-	})
-	items := core.NewMemoFunc(cx, func() []roomSourceItem {
-		return a.roomSourceItems(cx, a.roomSourceTarget.Get(), data.Get())
-	}, nil)
-	itemAt := func(i int) (roomSourceItem, bool) {
-		list := items.Get()
-		if i < 0 || i >= len(list) {
-			return roomSourceItem{}, false
-		}
-		return list[i], true
-	}
-	return a.adwPopup(cx, adwPopupSpec{
-		Open: func() bool { return a.roomSourceTarget.Get() != nil },
-		OnOpenChange: func(open bool, _ base.Reason) {
-			if !open {
-				a.roomSourceTarget.Set(nil)
-			}
-		},
-		TitleFunc: func() string {
-			switch t := a.roomSourceTarget.Get(); {
-			case t != nil && t.Kind == roomSourceState:
+	return sourceListDialog(a, cx, sourceListDialogSpec[roomSourceTarget, matrix.RoomSource]{
+		TestID: "room-source-list",
+		Target: a.roomSourceTarget.Get,
+		Title: func(target *roomSourceTarget) string {
+			switch target.Kind {
+			case roomSourceState:
 				return locales.DetailsRoomState(cx)
-			case t != nil && t.Kind == roomSourceSticky:
+			case roomSourceSticky:
 				return locales.DetailsStickyEvents(cx)
+			default:
+				return locales.DetailsServers(cx)
 			}
-			return locales.DetailsServers(cx)
 		},
-		Width:  uiPt(480),
-		Height: uiPt(560),
-		Body: []core.Node{
-			core.Show{
-				When: func() bool { return data.Get() != nil && len(items.Get()) > 0 },
-				Then: func(cx *core.Scope) core.Node {
-					return core.List{
-						TestID:        "room-source-list",
-						Style:         core.Style{FlexGrow: 1, MinHeight: core.Pt(0), Padding: edgesXY(uiPt(10), uiPt(8))},
-						EstimatedSize: uiPt(48),
-						Count:         func() int { return len(items.Get()) },
-						Key: func(i int) any {
-							if it, ok := itemAt(i); ok {
-								return it.Key
-							}
-							return i
-						},
-						Row: func(cx *core.Scope, row core.ListRow) core.Node {
-							item := func() roomSourceItem {
-								it, _ := itemAt(row.Index())
-								return it
-							}
-							return a.roomSourceRow(cx, item)
-						},
-					}
-				},
-				Else: func(cx *core.Scope) core.Node {
-					return core.View{
-						Style: core.Style{Padding: core.All(uiPt(32)), AlignItems: core.AlignCenter},
-						Children: []core.Node{
-							core.Show{
-								When: func() bool { return loadErr.Get() != "" },
-								Then: func(cx *core.Scope) core.Node {
-									return core.Text{
-										ContentFunc: loadErr.Get,
-										StyleFunc: func() core.Style {
-											return core.Style{FontSize: uiPt(13), Color: a.roles().Danger}
-										},
-									}
-								},
-								Else: func(cx *core.Scope) core.Node {
-									return core.Show{
-										When: func() bool { return data.Get() != nil },
-										Then: func(cx *core.Scope) core.Node {
-											return core.Text{
-												ContentFunc: func() string { return roomSourceEmptyText(cx, a.roomSourceTarget.Get()) },
-												StyleFunc: func() core.Style {
-													return core.Style{FontSize: uiPt(13), Color: a.roles().TextMuted}
-												},
-											}
-										},
-										Else: func(cx *core.Scope) core.Node {
-											return nsui.Spinner{Size: uiPt(22), LineWidth: uiPt(2.5), Tint: func() core.Color { return a.roles().Accent }}
-										},
-									}
-								},
-							},
-						},
-					}
-				},
-			},
+		Close: func() { a.roomSourceTarget.Set(nil) },
+		Loader: func(target *roomSourceTarget) func(context.Context) (*matrix.RoomSource, error) {
+			svc := a.matrix
+			return func(ctx context.Context) (*matrix.RoomSource, error) {
+				return a.getRoomSource(ctx, svc, target.RoomID)
+			}
+		},
+		Items: func(target *roomSourceTarget, src *matrix.RoomSource) []sourceListItem {
+			return a.roomSourceItems(cx, target, src)
+		},
+		Empty: func(target *roomSourceTarget) string {
+			if target.Kind == roomSourceSticky {
+				return locales.DetailsStickyNone(cx)
+			}
+			return ""
 		},
 	})
-}
-
-// roomSourceEmptyText is what an empty list says. Only the sticky list is
-// ever empty: a room always has state and at least the account's server.
-func roomSourceEmptyText(cx *core.Scope, target *roomSourceTarget) string {
-	if target != nil && target.Kind == roomSourceSticky {
-		return locales.DetailsStickyNone(cx)
-	}
-	return ""
-}
-
-func (a *App) roomSourceRow(cx *core.Scope, item func() roomSourceItem) core.Node {
-	opens := func() bool { return item().Open != nil }
-	return core.View{
-		OnPress: func(core.PressEvent) {
-			if open := item().Open; open != nil {
-				open()
-			}
-		},
-		StyleFunc: func() core.Style {
-			st := core.Style{
-				Direction:    core.Row,
-				AlignItems:   core.AlignCenter,
-				Gap:          uiPt(10),
-				Padding:      edgesXY(uiPt(10), uiPt(7)),
-				CornerRadius: uiPt(8),
-			}
-			if opens() {
-				st.Hover = &core.Style{Background: a.roles().Hover}
-				st.Cursor = core.CursorPointer
-			}
-			return st
-		},
-		Children: []core.Node{
-			core.View{
-				Style: core.Style{FlexGrow: 1, FlexShrink: core.Shrink(1), FlexBasis: core.Pt(0), MinWidth: core.Pt(0), Gap: uiPt(2)},
-				Children: []core.Node{
-					core.Text{
-						ContentFunc: func() string { return item().Title },
-						MaxLines:    1,
-						StyleFunc: func() core.Style {
-							return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: uiPt(13), Color: a.roles().Text}
-						},
-					},
-					core.Show{
-						When: func() bool { return item().Subtitle != "" },
-						Then: func(cx *core.Scope) core.Node {
-							return core.Text{
-								ContentFunc: func() string { return item().Subtitle },
-								MaxLines:    1,
-								StyleFunc: func() core.Style {
-									return core.Style{FontFamily: a.effectiveMonoFontFamily(), FontSize: uiPt(12), Color: a.roles().TextMuted}
-								},
-							}
-						},
-					},
-				},
-			},
-			core.Show{
-				When: opens,
-				Then: func(cx *core.Scope) core.Node {
-					return core.Icon{
-						SVG: lucide.ChevronRight(),
-						StyleFunc: func() core.Style {
-							return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary, FlexShrink: core.NoShrink}
-						},
-					}
-				},
-			},
-		},
-	}
 }

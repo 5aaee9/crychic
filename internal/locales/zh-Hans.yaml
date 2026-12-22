@@ -868,6 +868,9 @@ settingsDevGroupTools: 开发者工具
 settingsDevReset: 重置开发者设置
 settingsDevShowProperties: 在右键菜单中显示审查源码
 settingsDevShowPropertiesDesc: 用于用户和消息的右键菜单
+settingsDevAccountData: 账户数据
+settingsDevAccountDataDesc: 查看此账户存储的数据。
+settingsDevAccountDataNone: 没有账户数据
 settingsDevAccessToken: 访问令牌
 settingsDevAccessTokenDesc: 复制此账户的 Matrix 访问令牌。任何人都可凭它访问你的数据，请谨慎使用。
 settingsDevCopiedAccessToken: 已复制访问令牌

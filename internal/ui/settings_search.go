@@ -187,6 +187,7 @@ var settingsEntries = []settingsEntry{
 	{tab: "storage", label: locales.Messages.NetworkProxyMode, anchor: locales.Messages.NetworkProxyMode},
 
 	{tab: "development", label: locales.Messages.SettingsTabDevelopment, developer: true},
+	{tab: "development", label: locales.Messages.SettingsDevAccountData, anchor: locales.Messages.SettingsDevAccountData, developer: true},
 	{tab: "development", label: locales.Messages.SettingsDevLogLevel, anchor: locales.Messages.SettingsDevLogLevel, developer: true},
 	{tab: "development", label: locales.Messages.SettingsAboutGroupDiagnostics, anchor: locales.Messages.SettingsAboutGroupDiagnostics, developer: true},
 
