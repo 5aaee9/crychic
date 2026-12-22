@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"crychic/internal/matrix/trust"
 	"crychic/internal/matrix/uia"
 
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
-	"crychic/internal/matrix"
 	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
@@ -77,9 +77,9 @@ var recoveryKeyPattern = regexp.MustCompile(`^(([1-9A-HJ-NP-Za-km-z]{4} ){5}[1-9
 
 func TestVerifyDeviceSetsUpEncryption(t *testing.T) {
 	var calls []*uia.Auth
-	var resets []*matrix.EncryptionReset
+	var resets []*trust.EncryptionReset
 	_, app := startUnverifiedApp(t, nsgotest.Size(900, 640), func(s *state.Store) { s.Account.HasCrossSigning = false }, func(a *App) {
-		a.resetEncryptionFn = func(_ context.Context, r *matrix.EncryptionReset, auth *uia.Auth) error {
+		a.resetEncryptionFn = func(_ context.Context, r *trust.EncryptionReset, auth *uia.Auth) error {
 			calls = append(calls, auth)
 			resets = append(resets, r)
 			if auth == nil || auth.Password != "pw" {
@@ -120,7 +120,7 @@ func TestVerifyDeviceSetsUpEncryption(t *testing.T) {
 
 func TestVerifyDeviceResetAsksInBrowser(t *testing.T) {
 	_, app := startUnverifiedApp(t, nsgotest.Size(900, 640), nil, func(a *App) {
-		a.resetEncryptionFn = func(context.Context, *matrix.EncryptionReset, *uia.Auth) error {
+		a.resetEncryptionFn = func(context.Context, *trust.EncryptionReset, *uia.Auth) error {
 			return &uia.RequiredError{Session: "S", NextStage: uia.AuthTypeOAuth, ApprovalURL: "https://auth.example.org/account"}
 		}
 	})
@@ -145,7 +145,7 @@ func TestVerifyDeviceResetCancel(t *testing.T) {
 
 func TestVerifyDeviceResetShowsErrors(t *testing.T) {
 	_, app := startUnverifiedApp(t, nsgotest.Size(900, 640), nil, func(a *App) {
-		a.resetEncryptionFn = func(context.Context, *matrix.EncryptionReset, *uia.Auth) error {
+		a.resetEncryptionFn = func(context.Context, *trust.EncryptionReset, *uia.Auth) error {
 			return mxerr.ErrClientUnavailable
 		}
 	})

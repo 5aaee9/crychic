@@ -31,7 +31,7 @@ func (s *Service) SendGallery(ctx context.Context, roomID id.RoomID, gallery Gal
 		return mxerr.ErrClientUnavailable
 	}
 	if roomID == "" {
-		return ErrNoRoomSelected
+		return mxerr.ErrNoRoomSelected
 	}
 	content, err := s.galleryContent(ctx, roomID, gallery, s.client.Account.UserID)
 	if err != nil {

@@ -7,6 +7,7 @@ import (
 	"context"
 	"strings"
 
+	"crychic/internal/matrix/trust"
 	"crychic/internal/matrix/uia"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -35,7 +36,7 @@ func (a *App) authResetEncryptionPlan() (*recoveryPlan, error) {
 }
 
 func (a *App) resetEncryptionPlanFor(svcFn func() *matrix.Service) (*recoveryPlan, error) {
-	r, err := matrix.NewEncryptionReset()
+	r, err := trust.NewEncryptionReset()
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +48,7 @@ func (a *App) resetEncryptionPlanFor(svcFn func() *matrix.Service) (*recoveryPla
 	}, nil
 }
 
-func (a *App) resetEncryptionFor(ctx context.Context, svc *matrix.Service, r *matrix.EncryptionReset, auth *uia.Auth) error {
+func (a *App) resetEncryptionFor(ctx context.Context, svc *matrix.Service, r *trust.EncryptionReset, auth *uia.Auth) error {
 	if a.resetEncryptionFn != nil {
 		return a.resetEncryptionFn(ctx, r, auth)
 	}
@@ -58,7 +59,7 @@ func (a *App) resetEncryptionFor(ctx context.Context, svc *matrix.Service, r *ma
 }
 
 func (a *App) changeRecoveryKeyPlan() (*recoveryPlan, error) {
-	key, err := matrix.NewRecoveryKey()
+	key, err := trust.NewRecoveryKey()
 	if err != nil {
 		return nil, err
 	}
@@ -71,7 +72,7 @@ func (a *App) changeRecoveryKeyPlan() (*recoveryPlan, error) {
 	}, nil
 }
 
-func (a *App) changeRecoveryKey(ctx context.Context, key *matrix.RecoveryKey) error {
+func (a *App) changeRecoveryKey(ctx context.Context, key *trust.RecoveryKey) error {
 	if a.changeRecoveryKeyFn != nil {
 		return a.changeRecoveryKeyFn(ctx, key)
 	}

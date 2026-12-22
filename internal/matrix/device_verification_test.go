@@ -35,11 +35,7 @@ func TestOwnTrustChainOfflineAndAfterKeyRotation(t *testing.T) {
 	}
 	read := func() state.MatrixTrustChain {
 		t.Helper()
-		chain, err := readOwnTrustChain(ctx, service.client, userID)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return chain
+		return service.trust.OwnTrustChain(ctx, userID)
 	}
 	key := func(seed byte) id.Ed25519 {
 		private := ed25519.NewKeyFromSeed(bytes.Repeat([]byte{seed}, ed25519.SeedSize))

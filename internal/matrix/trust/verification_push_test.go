@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package trust
 
 import (
 	"context"
@@ -228,7 +228,7 @@ func TestVerificationDoneOnUnverifiedDeviceFetchesKeys(t *testing.T) {
 	})
 	svc.setVerification(state.Verification{TxnID: "txn", DeviceID: "PEER", Phase: state.VerificationConfirmed})
 	changes := make(chan state.Verification, 2)
-	svc.host.(*testTrustHost).notify = func() { changes <- svc.currentVerification() }
+	svc.host.(*testHost).notify = func() { changes <- svc.currentVerification() }
 	svc.verifier.VerificationDone(t.Context(), "txn", event.VerificationMethodSAS)
 	for _, want := range []state.VerificationPhase{state.VerificationFinishing, state.VerificationCancelled} {
 		select {

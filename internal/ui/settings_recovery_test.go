@@ -9,12 +9,12 @@ import (
 	"strings"
 	"testing"
 
+	"crychic/internal/matrix/trust"
 	"crychic/internal/matrix/uia"
 
 	"github.com/nsgo-dev/nsgo/nsgotest"
 
 	"crychic/internal/config"
-	"crychic/internal/matrix"
 	"crychic/internal/state"
 )
 
@@ -58,11 +58,11 @@ func TestSecurityRecoveryChangesKey(t *testing.T) {
 	var stored []string
 	a, app := startSecurityTab(t, true, func(a *App) {
 		a.canChangeRecoveryKeyFn = func() bool { return true }
-		a.changeRecoveryKeyFn = func(_ context.Context, key *matrix.RecoveryKey) error {
+		a.changeRecoveryKeyFn = func(_ context.Context, key *trust.RecoveryKey) error {
 			stored = append(stored, key.String())
 			return nil
 		}
-		a.resetEncryptionFn = func(context.Context, *matrix.EncryptionReset, *uia.Auth) error {
+		a.resetEncryptionFn = func(context.Context, *trust.EncryptionReset, *uia.Auth) error {
 			t.Fatal("changing the key must not reset encryption")
 			return nil
 		}
@@ -88,7 +88,7 @@ func TestSecurityRecoverySetsUpMissingKey(t *testing.T) {
 	calls := 0
 	a, app := startSecurityTab(t, false, func(a *App) {
 		a.canChangeRecoveryKeyFn = func() bool { return true }
-		a.changeRecoveryKeyFn = func(context.Context, *matrix.RecoveryKey) error {
+		a.changeRecoveryKeyFn = func(context.Context, *trust.RecoveryKey) error {
 			calls++
 			return nil
 		}
@@ -110,14 +110,14 @@ func TestSecurityRecoverySetsUpMissingKey(t *testing.T) {
 }
 
 func TestSecurityRecoveryResetsWhenKeysMissing(t *testing.T) {
-	var resets []*matrix.EncryptionReset
+	var resets []*trust.EncryptionReset
 	a, app := startSecurityTab(t, true, func(a *App) {
 		a.canChangeRecoveryKeyFn = func() bool { return false }
-		a.changeRecoveryKeyFn = func(context.Context, *matrix.RecoveryKey) error {
+		a.changeRecoveryKeyFn = func(context.Context, *trust.RecoveryKey) error {
 			t.Fatal("a device without every secret cannot change the key")
 			return nil
 		}
-		a.resetEncryptionFn = func(_ context.Context, r *matrix.EncryptionReset, _ *uia.Auth) error {
+		a.resetEncryptionFn = func(_ context.Context, r *trust.EncryptionReset, _ *uia.Auth) error {
 			resets = append(resets, r)
 			return nil
 		}
@@ -142,7 +142,7 @@ func TestSecurityRecoveryResetsWhenKeysMissing(t *testing.T) {
 
 func TestSecurityRecoveryResetCancel(t *testing.T) {
 	_, app := startSecurityTab(t, true, func(a *App) {
-		a.resetEncryptionFn = func(context.Context, *matrix.EncryptionReset, *uia.Auth) error {
+		a.resetEncryptionFn = func(context.Context, *trust.EncryptionReset, *uia.Auth) error {
 			t.Fatal("cancelled reset ran")
 			return nil
 		}

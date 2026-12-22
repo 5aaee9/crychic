@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package trust
 
 import (
 	"bytes"
@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 
+	"crychic/internal/hicli"
 	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/matrix/mxerr"
 
@@ -25,7 +26,7 @@ func (s *Trust) RerequestSession(ctx context.Context, roomID id.RoomID, sessionI
 		return mxerr.ErrClientUnavailable
 	}
 	if roomID == "" {
-		return ErrNoRoomSelected
+		return mxerr.ErrNoRoomSelected
 	}
 	if sessionID == "" || sender == "" {
 		return errors.New("missing session ID or sender")
@@ -61,7 +62,7 @@ var (
 // encrypted key file.
 func (s *Trust) ExportRoomKeys(ctx context.Context, passphrase string) ([]byte, error) {
 	if s.client() == nil || s.client().CryptoStore == nil {
-		return nil, ErrCryptoStoreUnavailable
+		return nil, hicli.ErrCryptoStoreUnavailable
 	}
 	return exportRoomKeys(ctx, s.client().CryptoStore, passphrase)
 }
@@ -80,7 +81,7 @@ func exportRoomKeys(ctx context.Context, store crypto.Store, passphrase string) 
 // better than the stored session; total counts all entries in the file.
 func (s *Trust) ImportRoomKeys(ctx context.Context, passphrase string, data []byte) (imported, total int, err error) {
 	if s.client() == nil || s.client().Crypto == nil {
-		return 0, 0, ErrCryptoStoreUnavailable
+		return 0, 0, hicli.ErrCryptoStoreUnavailable
 	}
 	return importRoomKeys(ctx, s.client().Crypto, passphrase, data)
 }

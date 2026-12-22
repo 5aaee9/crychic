@@ -27,7 +27,7 @@ func (s *Service) JumpToDate(ctx context.Context, roomID id.RoomID, day time.Tim
 		return "", mxerr.ErrNotLoggedIn
 	}
 	if roomID == "" {
-		return "", ErrNoRoomSelected
+		return "", mxerr.ErrNoRoomSelected
 	}
 	start := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, day.Location())
 	target, err := s.timestampToEvent(ctx, roomID, start, mautrix.DirectionForward)

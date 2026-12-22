@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package trust
 
 import (
 	"context"
@@ -134,22 +134,22 @@ func (noopCryptoHelper) WaitForSession(context.Context, id.RoomID, id.SenderKey,
 func (noopCryptoHelper) RequestSession(context.Context, id.RoomID, id.SenderKey, id.SessionID, id.UserID, id.DeviceID) {
 }
 
-type testTrustHost struct{ notify func() }
+type testHost struct{ notify func() }
 
-func (h *testTrustHost) Notify() {
+func (h *testHost) Notify() {
 	if h.notify != nil {
 		h.notify()
 	}
 }
-func (*testTrustHost) StoreLocalAccount(*database.Account) {}
-func (*testTrustHost) LoggingOut() bool                    { return false }
-func (*testTrustHost) Reload(context.Context)              {}
-func (*testTrustHost) UpdateAccountData(context.Context, string, func(jsontext.Value) (any, bool, error)) error {
+func (*testHost) StoreLocalAccount(*database.Account) {}
+func (*testHost) LoggingOut() bool                    { return false }
+func (*testHost) Reload(context.Context)              {}
+func (*testHost) UpdateAccountData(context.Context, string, func(jsontext.Value) (any, bool, error)) error {
 	return nil
 }
 
 func newTestTrust(client *hicli.HiClient) *Trust {
-	return NewTrust(&testTrustHost{}, func() *hicli.HiClient { return client }, state.NewStore(), zerolog.Nop())
+	return New(&testHost{}, func() *hicli.HiClient { return client }, state.NewStore(), zerolog.Nop())
 }
 
 func newVerificationTest(t *testing.T, handler http.HandlerFunc) (*Trust, *crypto.MemoryStore) {

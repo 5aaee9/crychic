@@ -290,7 +290,7 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 			return usage()
 		}
 		if roomID == "" {
-			return nil, ErrNoRoomSelected
+			return nil, mxerr.ErrNoRoomSelected
 		}
 		eventID, ok := s.lastFuduEvent(roomID, rel.Thread)
 		if !ok {
@@ -324,7 +324,7 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 			target = id.RoomID(args)
 		}
 		if target == "" {
-			return nil, ErrNoRoomSelected
+			return nil, mxerr.ErrNoRoomSelected
 		}
 		return prepared(func(ctx context.Context) (CommandResult, error) {
 			if err := s.ForgetRoom(ctx, target); err != nil {
@@ -334,7 +334,7 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 		})
 	case "upgraderoom":
 		if roomID == "" {
-			return nil, ErrNoRoomSelected
+			return nil, mxerr.ErrNoRoomSelected
 		}
 		if args != "" {
 			return usage()
@@ -344,7 +344,7 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 		})
 	case "leave":
 		if roomID == "" {
-			return nil, ErrNoRoomSelected
+			return nil, mxerr.ErrNoRoomSelected
 		}
 		return prepared(func(ctx context.Context) (CommandResult, error) {
 			if err := s.LeaveRoom(ctx, roomID); err != nil {
@@ -472,7 +472,7 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 		})
 	case "myroomnick":
 		if roomID == "" {
-			return nil, ErrNoRoomSelected
+			return nil, mxerr.ErrNoRoomSelected
 		}
 		if args == "" {
 			return usage()
@@ -485,7 +485,7 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 		})
 	case "myroomavatar":
 		if roomID == "" {
-			return nil, ErrNoRoomSelected
+			return nil, mxerr.ErrNoRoomSelected
 		}
 		if args == "" {
 			return prepared(func(context.Context) (CommandResult, error) {
@@ -516,7 +516,7 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 			return nil, err
 		} else if content != nil {
 			if roomID == "" {
-				return nil, ErrNoRoomSelected
+				return nil, mxerr.ErrNoRoomSelected
 			}
 			return prepared(func(ctx context.Context) (CommandResult, error) {
 				return finishSend(s.sendGomuksCommand(ctx, roomID, content, relatesTo))

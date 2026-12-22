@@ -1,7 +1,9 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+// Package trust verifies this device, keeps the account's encryption identity
+// and judges the devices that messages come from.
+package trust
 
 import (
 	"context"
@@ -16,8 +18,8 @@ import (
 	"crychic/internal/state"
 )
 
-// TrustHost is what trust needs from the account service around it.
-type TrustHost interface {
+// Host is what trust needs from the account service around it.
+type Host interface {
 	// Notify tells the UI that the store changed.
 	Notify()
 	StoreLocalAccount(*database.Account)
@@ -31,7 +33,7 @@ type TrustHost interface {
 // Trust verifies this device, holds the account's encryption identity and
 // judges the devices that messages come from.
 type Trust struct {
-	host   TrustHost
+	host   Host
 	client func() *hicli.HiClient
 	store  *state.Store
 	log    zerolog.Logger
@@ -48,9 +50,9 @@ type Trust struct {
 	keyBackupPrefs  keyBackupPrefs
 }
 
-// NewTrust returns the trust state of one account. client is looked up on
+// New returns the trust state of one account. client is looked up on
 // each use, since Logout replaces it.
-func NewTrust(host TrustHost, client func() *hicli.HiClient, store *state.Store, log zerolog.Logger) *Trust {
+func New(host Host, client func() *hicli.HiClient, store *state.Store, log zerolog.Logger) *Trust {
 	return &Trust{host: host, client: client, store: store, log: log, senderInsecure: make(senderTrustCache)}
 }
 

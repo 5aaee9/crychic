@@ -18,6 +18,7 @@ import (
 var (
 	ErrClientUnavailable = errors.New("client unavailable")
 	ErrNotLoggedIn       = errors.New("not logged in")
+	ErrNoRoomSelected    = errors.New("no room selected")
 )
 
 // IgnoredSender recognizes MSC4406 even if the server omits the sender.

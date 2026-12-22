@@ -12,6 +12,7 @@ import (
 
 	"crychic/internal/matrix/media"
 	"crychic/internal/matrix/roomstate"
+	"crychic/internal/matrix/trust"
 
 	"crychic/internal/matrix/uia"
 
@@ -274,10 +275,10 @@ type App struct {
 	identityServerAPI    identityServerBackend
 	identityDiscoveryAPI identityDiscoveryBackend
 	// resetEncryptionFn replaces matrix.Service.ResetEncryption in tests.
-	resetEncryptionFn func(ctx context.Context, r *matrix.EncryptionReset, auth *uia.Auth) error
+	resetEncryptionFn func(ctx context.Context, r *trust.EncryptionReset, auth *uia.Auth) error
 	// changeRecoveryKeyFn and canChangeRecoveryKeyFn replace
 	// matrix.Service.ChangeRecoveryKey and CanChangeRecoveryKey in tests.
-	changeRecoveryKeyFn    func(ctx context.Context, key *matrix.RecoveryKey) error
+	changeRecoveryKeyFn    func(ctx context.Context, key *trust.RecoveryKey) error
 	canChangeRecoveryKeyFn func() bool
 
 	// Optional hook used in tests to supply MSC2545 custom emoji packs without a live DB.

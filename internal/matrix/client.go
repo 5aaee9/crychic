@@ -18,6 +18,7 @@ import (
 	"crychic/internal/matrix/identity"
 	"crychic/internal/matrix/media"
 	"crychic/internal/matrix/roomstate"
+	"crychic/internal/matrix/trust"
 
 	"github.com/rs/zerolog"
 	"go.mau.fi/util/dbutil"
@@ -144,7 +145,7 @@ type Service struct {
 	calls     *calls.Calls
 	roomState *roomstate.Cache
 	view      viewState
-	trust     *Trust
+	trust     *trust.Trust
 
 	mu                sync.Mutex
 	initialLoaded     bool
@@ -250,7 +251,7 @@ func (s *Service) initFeatures() {
 	}
 	s.roomState = roomstate.New(client)
 	s.conn = conn.New(connHost{s}, client, s.store, s.log)
-	s.trust = NewTrust(trustHost{s}, client, s.store, s.log)
+	s.trust = trust.New(trustHost{s}, client, s.store, s.log)
 	s.identity = identity.New(identityHost{s}, client, s.store, s.log)
 	s.sticky = sticky.New(client, s.ignored.has)
 	s.calls = calls.New(callHost{s}, client, s.store, func() *config.AccountPrefsStore { return s.prefs }, s.log, s.sticky, s.roomState)
@@ -277,7 +278,7 @@ func (h connHost) AwaitingSecrets(ctx context.Context) bool {
 }
 
 // Trust returns the account's verification and encryption identity.
-func (s *Service) Trust() *Trust { return s.trust }
+func (s *Service) Trust() *trust.Trust { return s.trust }
 
 type trustHost struct{ s *Service }
 
@@ -393,7 +394,7 @@ func (s *Service) openClient(ctx context.Context, keys custody.Keys) error {
 		BeginBatch:        s.conn.BeginBatch,
 		EndBatch:          s.conn.EndBatch,
 		Failed:            s.conn.SyncFailed,
-		Committed:         ResumeKeyBackupUploads(s.client),
+		Committed:         trust.ResumeKeyBackupUploads(s.client),
 		Presence:          s.ingestPresence,
 		PresencePublished: func(p event.Presence) { s.lastPresence.Store(p) },
 		DevicesChanged: func(users []id.UserID) {

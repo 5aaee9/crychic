@@ -18,6 +18,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -130,7 +131,7 @@ func TestFuduCommand(t *testing.T) {
 	if _, err := svc.PrepareSlashCommand(roomID, "/fudu extra", Relation{}); !errors.As(err, &usage) || usage.Kind != CmdErrUsage {
 		t.Fatalf("with args: %v", err)
 	}
-	if _, err := svc.PrepareSlashCommand("", "/fudu", Relation{}); !errors.Is(err, ErrNoRoomSelected) {
+	if _, err := svc.PrepareSlashCommand("", "/fudu", Relation{}); !errors.Is(err, mxerr.ErrNoRoomSelected) {
 		t.Fatalf("without room: %v", err)
 	}
 	res, err := svc.ExecuteSlashCommand(context.Background(), roomID, "/fudu", Relation{})

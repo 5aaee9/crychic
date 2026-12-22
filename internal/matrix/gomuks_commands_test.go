@@ -15,6 +15,8 @@ import (
 	"crychic/internal/hicli/cmdspec"
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/mxerr"
+
 	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/event/cmdschema"
@@ -86,7 +88,7 @@ func TestUpgradeRoomCommand(t *testing.T) {
 	setTestMembership(svc, bot, event.MembershipJoin)
 	cmd := &cmdschema.EventContent{Command: "upgraderoom"}
 	applyTestState(svc, event.StateMSC4391BotCommand, bot, cmd.StateKey(bot), botCommandContent(t, cmd))
-	if _, err := svc.PrepareSlashCommand("", "/upgraderoom", Relation{}); !errors.Is(err, ErrNoRoomSelected) {
+	if _, err := svc.PrepareSlashCommand("", "/upgraderoom", Relation{}); !errors.Is(err, mxerr.ErrNoRoomSelected) {
 		t.Fatalf("without room: %v", err)
 	}
 	var usage *CommandError

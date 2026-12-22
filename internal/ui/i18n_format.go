@@ -14,6 +14,7 @@ import (
 	"crychic/internal/matrix/identity"
 	"crychic/internal/matrix/media"
 	"crychic/internal/matrix/roomstate"
+	"crychic/internal/matrix/trust"
 
 	"crychic/internal/matrix/uia"
 
@@ -1194,21 +1195,21 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.ErrInvalidUserID()
 	case errors.Is(err, matrix.ErrDirectoryTimeout):
 		return msgs.ErrDirectoryTimeout()
-	case errors.Is(err, matrix.ErrNoRoomSelected):
+	case errors.Is(err, mxerr.ErrNoRoomSelected):
 		return msgs.ErrNoRoomSelected()
 	case errors.Is(err, matrix.ErrCryptoStoreUnavailable):
 		return msgs.ErrCryptoStoreUnavailable()
 	case errors.Is(err, mxerr.ErrNotLoggedIn):
 		return msgs.ErrNotLoggedIn()
-	case errors.Is(err, matrix.ErrVerifyInProgress):
+	case errors.Is(err, trust.ErrVerifyInProgress):
 		return msgs.ErrVerifyInProgress()
-	case errors.Is(err, matrix.ErrVerifyNoRequest):
+	case errors.Is(err, trust.ErrVerifyNoRequest):
 		return msgs.ErrVerifyNoRequest()
-	case errors.Is(err, matrix.ErrVerifyNothingConfirm):
+	case errors.Is(err, trust.ErrVerifyNothingConfirm):
 		return msgs.ErrVerifyNothingConfirm()
-	case errors.Is(err, matrix.ErrVerifyEmojiUnavailable):
+	case errors.Is(err, trust.ErrVerifyEmojiUnavailable):
 		return msgs.ErrVerifyEmojiUnavailable()
-	case errors.Is(err, matrix.ErrRecoverySecretsMissing):
+	case errors.Is(err, trust.ErrRecoverySecretsMissing):
 		return msgs.ErrRecoverySecretsMissing()
 	case errors.Is(err, matrix.ErrNotifyRulesNotLoaded):
 		return msgs.ErrNotifyRulesNotLoaded()
@@ -1266,11 +1267,11 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.ErrScheduledFinalised()
 	case errors.Is(err, matrix.ErrScheduleTimePassed):
 		return msgs.ErrScheduleTimePassed()
-	case errors.Is(err, matrix.ErrNoRoomKeys):
+	case errors.Is(err, trust.ErrNoRoomKeys):
 		return msgs.ErrNoRoomKeys()
-	case errors.Is(err, matrix.ErrKeyFileInvalid):
+	case errors.Is(err, trust.ErrKeyFileInvalid):
 		return msgs.ErrKeyFileInvalid()
-	case errors.Is(err, matrix.ErrKeyFilePassphrase):
+	case errors.Is(err, trust.ErrKeyFilePassphrase):
 		return msgs.ErrKeyFilePassphrase()
 	case errors.Is(err, identity.ErrThreePIDInUse):
 		return msgs.ErrThreePIDInUse()

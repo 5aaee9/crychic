@@ -17,6 +17,7 @@ import (
 
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 
 	"go.mau.fi/util/ptr"
@@ -250,8 +251,8 @@ func TestSlashMyRoomNickAndMyRoomAvatar(t *testing.T) {
 
 	// Empty roomID rejected for both commands.
 	for _, cmd := range []string{"/myroomnick Alice", "/myroomavatar", "/myroomavatar mxc://example.org/a"} {
-		if _, err := svc.PrepareSlashCommand("", cmd, Relation{}); !errors.Is(err, ErrNoRoomSelected) {
-			t.Fatalf("PrepareSlashCommand(%q) err = %v, want ErrNoRoomSelected", cmd, err)
+		if _, err := svc.PrepareSlashCommand("", cmd, Relation{}); !errors.Is(err, mxerr.ErrNoRoomSelected) {
+			t.Fatalf("PrepareSlashCommand(%q) err = %v, want mxerr.ErrNoRoomSelected", cmd, err)
 		}
 	}
 

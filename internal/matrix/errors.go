@@ -24,7 +24,6 @@ var (
 	ErrAccountNotFound              = errors.New("account not found")
 	ErrPendingAccountNotReady       = errors.New("account sign-in is not complete")
 	ErrServiceStopped               = errors.New("account service stopped")
-	ErrNoRoomSelected               = errors.New("no room selected")
 	ErrCryptoStoreUnavailable       = hicli.ErrCryptoStoreUnavailable
 	ErrAuthEnterHomeserver          = errors.New("enter a homeserver address")
 	ErrAuthBrowserUnsupported       = errors.New("homeserver does not support browser login")
@@ -36,10 +35,6 @@ var (
 	ErrRegisterRateLimited          = errors.New("too many requests, try again later")
 	ErrRegisterTokenRequired        = errors.New("enter a registration token")
 	ErrRegisterNoSupportedFlow      = errors.New("this homeserver requires a registration step that is not supported")
-	ErrVerifyInProgress             = errors.New("a verification is already in progress")
-	ErrVerifyNoRequest              = errors.New("no verification request to accept")
-	ErrVerifyNothingConfirm         = errors.New("nothing to confirm")
-	ErrVerifyEmojiUnavailable       = errors.New("emoji comparison is not available")
 	ErrNotifyRulesNotLoaded         = errors.New("notification rules not loaded yet")
 	ErrNotifyKeywordSlash           = errors.New("keywords cannot contain slashes")
 	ErrReportUnsupported            = errors.New("this homeserver does not support this kind of report")
@@ -65,9 +60,6 @@ var (
 	ErrForwardTooLarge = errors.New("the forwarded message is too large to send")
 	ErrGalleryTooLarge = errors.New("the gallery is too large to send")
 	ErrInvalidGallery  = errors.New("the gallery contains invalid attachments")
-	// ErrRecoverySecretsMissing means this device lacks a secret that the
-	// recovery key must store, such as the master cross-signing key.
-	ErrRecoverySecretsMissing = errors.New("this device does not have all encryption keys")
 	// ErrScheduleTimePassed means the time to send a message later is not
 	// in the future.
 	ErrScheduleTimePassed = errors.New("the time to send has already passed")

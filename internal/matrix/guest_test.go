@@ -9,13 +9,14 @@ import (
 	"crychic/internal/secretstore/secretstoretest"
 	"encoding/json/v2"
 	"errors"
-	"github.com/rs/zerolog"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/rs/zerolog"
 )
 
 func guestDenied(w http.ResponseWriter) {
