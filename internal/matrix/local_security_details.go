@@ -191,9 +191,7 @@ func (s *Service) LocalSecurityDetails(ctx context.Context) LocalSecurityDetails
 func populateAccountDiskSecurity(ctx context.Context, dirs config.Dirs, db *sql.DB, acc *AccountLocalSecurity, cipher *CipherParams) {
 	if dirs.Data != "" {
 		acc.SecretProfileID = readSecretProfilePrefix(dirs.Data)
-		if _, err := os.Lstat(filepath.Join(dirs.Data, "pickle.key")); err == nil {
-			acc.HasLegacyKeyFile = true
-		}
+		acc.HasLegacyKeyFile = hasLegacyKeyFile(dirs.Data)
 		matrixFile := inspectDatabaseFile(filepath.Join(dirs.Data, "matrix.db"))
 		acc.Databases = append(acc.Databases, matrixFile)
 		if !cipher.Active && db != nil && matrixFile.Encrypted {
@@ -207,6 +205,14 @@ func populateAccountDiskSecurity(ctx context.Context, dirs config.Dirs, db *sql.
 	}
 }
 
+// hasLegacyKeyFile reports whether the root key is stored beside the database.
+func hasLegacyKeyFile(dataDir string) bool {
+	_, err := os.Lstat(filepath.Join(dataDir, "pickle.key"))
+	return err == nil
+}
+
+// readSecretProfilePrefix returns the start of the ID that names an account's
+// secrets, or nothing when it has none.
 func readSecretProfilePrefix(dataDir string) string {
 	raw, err := os.ReadFile(filepath.Join(dataDir, "secrets.id"))
 	if err != nil {

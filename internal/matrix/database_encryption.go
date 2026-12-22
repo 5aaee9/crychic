@@ -312,12 +312,14 @@ func prepareDatabase(ctx context.Context, path, tmp string, key []byte, enabled 
 func openMigrationDB(path string, key []byte) (*sql.DB, error) {
 	uri := url.URL{Scheme: "file", Path: filepath.ToSlash(path)}
 	dsn := uri.String() + "?mode=rw&_pragma=journal_mode(DELETE)"
-	return openMatrixDB(dsn, key)
+	return OpenMatrixDB(dsn, key)
 }
 
-func openMatrixDB(dsn string, key []byte) (*sql.DB, error) {
+// OpenMatrixDB opens a Matrix SQLite database with the functions its schema
+// requires. A nil key opens a plaintext database.
+func OpenMatrixDB(dsn string, key []byte) (*sql.DB, error) {
 	if key == nil {
-		return OpenDB(dsn)
+		return sqlite.Open(dsn, database.SearchTextFunction())
 	}
 	return sqlite.OpenEncrypted(dsn, key, database.SearchTextFunction())
 }

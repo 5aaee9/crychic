@@ -32,7 +32,7 @@ func encryptionFixture(t *testing.T) (config.Dirs, *secretstoretest.Faulty) {
 	if _, secure, err := loadKey(t, filepath.Join(dirs.Data, "pickle.key"), store); err != nil || !secure {
 		t.Fatal(err)
 	}
-	db, err := OpenDB(filepath.Join(dirs.Data, "matrix.db"))
+	db, err := OpenMatrixDB(filepath.Join(dirs.Data, "matrix.db"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -166,7 +166,7 @@ func TestDatabaseEncryptionInterrupted(t *testing.T) {
 		t.Fatal("accepted corrupt cache")
 	}
 	matrix := filepath.Join(dirs.Data, "matrix.db")
-	db, err := OpenDB(matrix)
+	db, err := OpenMatrixDB(matrix, nil)
 	if err != nil {
 		t.Fatal("first file was replaced before both were ready", err)
 	}
@@ -203,7 +203,7 @@ func TestDatabaseEncryptionInterrupted(t *testing.T) {
 func TestDatabaseEncryptionWALRecovery(t *testing.T) {
 	dirs, store := encryptionFixture(t)
 	path := filepath.Join(dirs.Data, "matrix.db")
-	db, err := OpenDB(path)
+	db, err := OpenMatrixDB(path, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,7 +374,7 @@ func TestPendingEncryptionPreflightBlocksDowngrade(t *testing.T) {
 	if err := m.globalPrefs.DB().SetDatabaseMode(ctx, b.ID, string(DatabaseEnablePending)); err != nil {
 		t.Fatal(err)
 	}
-	db, err := openMatrixDB(dbguard.FileURI(filepath.Join(b.Dirs.Cache, "cache.db"), ""), keys.Cache)
+	db, err := OpenMatrixDB(dbguard.FileURI(filepath.Join(b.Dirs.Cache, "cache.db"), ""), keys.Cache)
 	if err != nil {
 		t.Fatal(err)
 	}

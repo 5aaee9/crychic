@@ -13,7 +13,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/liustack/sqlite"
 	"github.com/rs/zerolog"
 	"go.mau.fi/util/dbutil"
 	"golang.org/x/sync/singleflight"
@@ -21,7 +20,6 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli"
-	"crychic/internal/hicli/database"
 
 	"crychic/internal/cache"
 	"crychic/internal/config"
@@ -35,11 +33,6 @@ import (
 	"crychic/internal/secretstore"
 	"crychic/internal/state"
 )
-
-// OpenDB opens a Matrix SQLite database with the functions its schema requires.
-func OpenDB(dsn string) (*sql.DB, error) {
-	return sqlite.Open(dsn, database.SearchTextFunction())
-}
 
 // Service manages Matrix synchronization, encryption, and actions for the UI state.
 type Service struct {
@@ -338,7 +331,7 @@ func (s *Service) openClient(ctx context.Context, keys databaseKeys) error {
 		return err
 	}
 	dsn := dbguard.FileURI(dbPath, "_pragma=foreign_keys(ON)&_pragma=synchronous(NORMAL)&_pragma=journal_size_limit(67108864)")
-	sqlDB, err := openMatrixDB(dsn, keys.Matrix)
+	sqlDB, err := OpenMatrixDB(dsn, keys.Matrix)
 	if err != nil {
 		return fmt.Errorf("open matrix sqlite db: %w", err)
 	}

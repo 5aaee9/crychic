@@ -733,7 +733,7 @@ func startLockedAccount(t *testing.T) (*matrix.AccountManager, *lockedTestSecret
 		t.Fatal(err)
 	}
 	svc.Stop()
-	db, err := matrix.OpenDB("file:" + filepath.Join(d.Data, "matrix.db"))
+	db, err := matrix.OpenMatrixDB("file:"+filepath.Join(d.Data, "matrix.db"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -856,7 +856,7 @@ func startPassphraseLockedAccount(t *testing.T, passphrase string) (*matrix.Acco
 		t.Fatal(err)
 	}
 	svc.Stop()
-	db, err := matrix.OpenDB("file:" + filepath.Join(d.Data, "matrix.db"))
+	db, err := matrix.OpenMatrixDB("file:"+filepath.Join(d.Data, "matrix.db"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

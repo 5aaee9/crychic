@@ -124,7 +124,7 @@ func TestStorageHistoryClearConfirmAndPerChat(t *testing.T) {
 	t.Cleanup(svc.Stop)
 	a.matrix = svc
 
-	db, err := matrix.OpenDB("file:" + filepath.Join(dataDir, "matrix.db"))
+	db, err := matrix.OpenMatrixDB("file:"+filepath.Join(dataDir, "matrix.db"), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
