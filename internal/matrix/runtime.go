@@ -4,6 +4,7 @@
 package matrix
 
 import (
+	"context"
 	"crychic/internal/hicli/database"
 	"sync"
 	"sync/atomic"
@@ -166,6 +167,48 @@ func (s *Service) roomMembersSnapshot(roomID id.RoomID) []state.Member {
 		}
 	})
 	return out
+}
+
+// IsRoomEncrypted reports whether the room has encryption enabled according to
+// hicli's local database (falling back to in-memory store state).
+func (s *Service) IsRoomEncrypted(ctx context.Context, roomID id.RoomID) bool {
+	if s.client != nil && s.client.DB != nil {
+		if r, err := s.client.DB.Room.Get(ctx, roomID); err == nil && r != nil {
+			return r.EncryptionEvent != nil
+		}
+	}
+	var enc bool
+	s.store.WithRLock(func(st *state.Store) {
+		if r, ok := st.Rooms[roomID]; ok {
+			enc = r.IsEncrypted
+		}
+	})
+	return enc
+}
+
+// isRoomEncrypted reports whether the store or the local database knows the
+// room as encrypted, so either one being behind does not hide it.
+func (s *Service) isRoomEncrypted(ctx context.Context, roomID id.RoomID) bool {
+	if roomID == "" {
+		return false
+	}
+	if s.store != nil {
+		var enc bool
+		s.store.WithRLock(func(st *state.Store) {
+			if r := st.Rooms[roomID]; r != nil {
+				enc = r.IsEncrypted
+			}
+		})
+		if enc {
+			return true
+		}
+	}
+	if s.client != nil && s.client.DB != nil {
+		if dbRoom, err := s.client.DB.Room.Get(ctx, roomID); err == nil && dbRoom != nil && dbRoom.EncryptionEvent != nil && dbRoom.EncryptionEvent.Algorithm != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Service) notify() {

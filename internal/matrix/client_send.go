@@ -166,23 +166,6 @@ func imagePackStickerContent(sticker state.CustomEmoji) map[string]any {
 	return map[string]any{"body": body, "url": string(sticker.URL), "info": info}
 }
 
-// IsRoomEncrypted reports whether the room has encryption enabled according to
-// hicli's local database (falling back to in-memory store state).
-func (s *Service) IsRoomEncrypted(ctx context.Context, roomID id.RoomID) bool {
-	if s.client != nil && s.client.DB != nil {
-		if r, err := s.client.DB.Room.Get(ctx, roomID); err == nil && r != nil {
-			return r.EncryptionEvent != nil
-		}
-	}
-	var enc bool
-	s.store.WithRLock(func(st *state.Store) {
-		if r, ok := st.Rooms[roomID]; ok {
-			enc = r.IsEncrypted
-		}
-	})
-	return enc
-}
-
 // UploadMedia uploads a local file for the given room, encrypting it when the
 // room is encrypted, and reports progress through onProgress.
 func (s *Service) UploadMedia(

@@ -101,29 +101,6 @@ func validMatrixUserID(uid id.UserID) bool {
 	return strings.HasPrefix(s, "@") && colon > 1 && colon < len(s)-1 && !strings.ContainsAny(s, " \t\r\n")
 }
 
-func (s *Service) isRoomEncrypted(ctx context.Context, roomID id.RoomID) bool {
-	if roomID == "" {
-		return false
-	}
-	if s.store != nil {
-		var enc bool
-		s.store.WithRLock(func(st *state.Store) {
-			if r := st.Rooms[roomID]; r != nil {
-				enc = r.IsEncrypted
-			}
-		})
-		if enc {
-			return true
-		}
-	}
-	if s.client != nil && s.client.DB != nil {
-		if dbRoom, err := s.client.DB.Room.Get(ctx, roomID); err == nil && dbRoom != nil && dbRoom.EncryptionEvent != nil && dbRoom.EncryptionEvent.Algorithm != "" {
-			return true
-		}
-	}
-	return false
-}
-
 // SendMessagePowerLevel returns the effective power level needed to send messages in roomID.
 func (s *Service) SendMessagePowerLevel(ctx context.Context, roomID id.RoomID) int {
 	if roomID == "" {
