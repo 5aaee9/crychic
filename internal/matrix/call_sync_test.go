@@ -12,16 +12,19 @@ import (
 	"time"
 
 	"go.mau.fi/util/jsontime"
+	"go.mau.fi/util/ptr"
 	"maunium.net/go/mautrix/crypto"
 	"maunium.net/go/mautrix/crypto/olm"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/config"
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
 	"crychic/internal/matrix/calls"
 	"crychic/internal/matrix/rtcwire"
 	"crychic/internal/matrix/sticky"
+	"crychic/internal/msc"
 	"crychic/internal/state"
 )
 
@@ -37,9 +40,17 @@ func callMemberEvent(evtID id.EventID, sender id.UserID, memberID, membership st
 	}
 }
 
-// A sync applies its sticky events, then the calls, then its to-device
-// messages, so a call key is usable at once when it comes in the same sync as
-// its sender's membership.
+// syncTrace records what the user and the calls hear about a sync, in order.
+type syncTrace []string
+
+func (r *syncTrace) add(step string)                           { *r = append(*r, step) }
+func (r *syncTrace) OnNotification(n Notification)             { r.add("notify " + n.RoomName) }
+func (r *syncTrace) OnNotificationsDismissed(roomID id.RoomID) { r.add("dismiss") }
+
+// A sync applies its sticky events, its rooms, then the calls, then shows the
+// change, then notifies and takes over the device's settings, and routes its
+// to-device messages last. So a call key is usable at once when it comes in
+// the same sync as its sender's membership.
 func TestSyncAcceptsCallKeyWithItsMembership(t *testing.T) {
 	t.Parallel()
 	s := newHicliTestService(t, http.NotFoundHandler())
@@ -84,13 +95,35 @@ func TestSyncAcceptsCallKeyWithItsMembership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.client.Account.DeviceID = "DEV1"
+	s.prefs = config.NewAccountPrefsStore(nil, "", config.DefaultAccountPreferences())
+	var trace syncTrace
+	s.prefs.Subscribe(func(config.AccountPreferences) { trace.add("settings") })
+	s.SetNotificationHandler(&trace)
+	s.onChange = func() { trace.add("show") }
 	type heard struct{ members, keys int }
 	var changes []heard
 	s.calls.SetCallObserver(func(id.RoomID) {
-		changes = append(changes, heard{len(s.calls.CallMembers(room)), len(s.calls.CallKeys(ctx, room))})
+		h := heard{len(s.calls.CallMembers(room)), len(s.calls.CallKeys(ctx, room))}
+		changes = append(changes, h)
+		if h.keys == 0 {
+			var name string
+			s.store.WithRLock(func(st *state.Store) { name = st.Rooms[room].Name })
+			trace.add("call in " + name)
+		} else {
+			trace.add("key")
+		}
 	})
 	s.handleEvent(&jsoncmd.SyncComplete{
+		AccountData: map[event.Type]*database.AccountData{
+			{Type: msc.LocalNotificationSettings.Stable + "DEV1", Class: event.AccountDataEventType}: {Content: []byte(`{"is_silenced":true}`)},
+		},
 		Rooms: map[id.RoomID]*jsoncmd.SyncRoom{room: {
+			Meta: &database.Room{ID: room, Name: ptr.Ptr("Team"), EncryptionEvent: &event.EncryptionEventContent{Algorithm: id.AlgorithmMegolmV1}},
+			Notifications: []*database.SyncNotification{{RowID: 8, Highlight: true, Event: &database.Event{
+				RowID: 8, RoomID: room, ID: "$hi", Sender: alice, Type: event.EventMessage.Type,
+				Timestamp: jsontime.UM(now), Content: []byte(`{"msgtype":"m.text","body":"hi"}`), Unsigned: []byte("{}"),
+			}}},
 			Events: []*database.Event{{
 				RowID: 7, RoomID: room, ID: join.EventID, Sender: alice, Type: event.EventEncrypted.Type,
 				DecryptedType: join.Type, Decrypted: join.Content, MegolmSessionID: session.ID(),
@@ -105,6 +138,9 @@ func TestSyncAcceptsCallKeyWithItsMembership(t *testing.T) {
 	})
 	if want := []heard{{members: 1}, {members: 1, keys: 1}}; !slices.Equal(changes, want) {
 		t.Fatalf("call changes = %+v, want the member, then its key: %+v", changes, want)
+	}
+	if got, want := slices.Compact(trace), []string{"call in Team", "show", "notify Team", "settings", "key"}; !slices.Equal(got, want) {
+		t.Fatalf("sync order = %q, want %q", got, want)
 	}
 }
 
