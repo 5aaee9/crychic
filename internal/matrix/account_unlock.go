@@ -127,45 +127,39 @@ func (m *AccountManager) RetryUnlockAll(ctx context.Context) error {
 }
 
 func (m *AccountManager) RemoveLockedAccount(ctx context.Context, accountID string) error {
-	m.mu.Lock()
-	switch {
-	case m.stopped || ctx.Err() != nil:
-		m.mu.Unlock()
-		return context.Canceled
-	case m.migrating || m.unlocking[accountID]:
-		m.mu.Unlock()
-		return ErrEncryptionBusy
-	case m.sessionLocked(accountID) != nil:
-		m.mu.Unlock()
-		return errors.New("account is not locked")
-	}
-	reg := m.registry.Clone()
-	reg.Accounts = slices.DeleteFunc(reg.Accounts, func(e config.AccountEntry) bool { return e.ID == accountID })
-	if len(reg.Accounts) == len(m.registry.Accounts) {
-		m.mu.Unlock()
-		return ErrAccountNotFound
-	}
-	reg.Normalize()
-	selectAvailableAccount(&reg, m.sessions)
-	var err error
-	if len(reg.Accounts) == 0 && m.custody.VaultActive() && !m.custody.VaultUnlocked() {
-		err = m.custody.DropVaultWith(func(ctx context.Context) error {
-			return config.SaveAccountRegistry(ctx, m.globalPrefs.DB(), reg)
-		})
-		if err == nil {
-			m.registry = reg
-		}
-	} else {
-		err = m.saveLocked(reg)
-	}
-	m.mu.Unlock()
-	if err != nil {
+	if err := m.unregisterUnopened(ctx, accountID); err != nil {
 		return err
 	}
 	if dirs, err := config.AccountDirs(m.baseDirs, accountID); err == nil {
 		m.warn(custody.DeletePickleKey(dirs.Data, m.secrets))
 	}
-	err = m.cleanupAccount(accountID)
+	err := m.cleanupAccount(accountID)
 	m.changed(accountID)
 	return err
+}
+
+// unregisterUnopened takes the account accountID, which has no session, out of
+// the registry.
+func (m *AccountManager) unregisterUnopened(ctx context.Context, accountID string) error {
+	m.pendingMu.Lock()
+	defer m.pendingMu.Unlock()
+	m.cancelPendingBeforeRemoval(ctx, accountID)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	switch {
+	case m.stopped || ctx.Err() != nil:
+		return context.Canceled
+	case m.migrating || m.unlocking[accountID]:
+		return ErrEncryptionBusy
+	case m.sessionLocked(accountID) != nil:
+		return errors.New("account is not locked")
+	}
+	reg := m.registry.Clone()
+	reg.Accounts = slices.DeleteFunc(reg.Accounts, func(e config.AccountEntry) bool { return e.ID == accountID })
+	if len(reg.Accounts) == len(m.registry.Accounts) {
+		return ErrAccountNotFound
+	}
+	reg.Normalize()
+	selectAvailableAccount(&reg, m.sessions)
+	return m.saveRemovalLocked(reg)
 }

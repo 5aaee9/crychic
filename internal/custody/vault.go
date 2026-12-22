@@ -361,8 +361,6 @@ func (c *Custodian) DropVaultWith(save func(context.Context) error) error {
 	if err := c.db.ClearPassphraseVaultInTxn(context.Background(), save); err != nil {
 		return err
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.active = false
+	c.forgetVault()
 	return nil
 }

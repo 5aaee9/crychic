@@ -217,6 +217,11 @@ func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
 	if err != nil {
 		return err
 	}
+	if len(reg.Accounts) == 0 {
+		if err := m.dropVaultWithoutAccounts(ctx); err != nil {
+			return err
+		}
+	}
 	vaultLocked, err := m.custody.LoadVaultState(ctx, len(reg.Accounts))
 	if err != nil {
 		return err
@@ -339,6 +344,22 @@ func (m *AccountManager) LoadLocal(ctx context.Context) (err error) {
 		m.applyOverrides(s)
 	}
 	return nil
+}
+
+// dropVaultWithoutAccounts clears the vault that older builds left behind when
+// the last account logged out. A database still on disk means the account list
+// was lost instead, and only the vault holds its key.
+func (m *AccountManager) dropVaultWithoutAccounts(ctx context.Context) error {
+	configured, err := m.custody.VaultConfigured(ctx)
+	if err != nil || !configured {
+		return err
+	}
+	left, err := config.HasAccountDatabase(m.baseDirs)
+	if err != nil || left {
+		m.warn(err)
+		return nil
+	}
+	return m.custody.DropVaultWith(func(context.Context) error { return nil })
 }
 
 func (m *AccountManager) openSession(ctx context.Context, accountID string, migrate, pending bool) (_ *AccountSession, err error) {
@@ -670,6 +691,35 @@ func (m *AccountManager) saveLocked(reg config.AccountRegistry) error {
 	return nil
 }
 
+// saveRemovalLocked saves reg after an account left it. The vault goes with the
+// last account.
+func (m *AccountManager) saveRemovalLocked(reg config.AccountRegistry) error {
+	if len(reg.Accounts) > 0 || !m.custody.VaultActive() {
+		return m.saveLocked(reg)
+	}
+	err := m.custody.DropVaultWith(func(ctx context.Context) error {
+		return config.SaveAccountRegistry(ctx, m.globalPrefs.DB(), reg)
+	})
+	if err != nil {
+		return err
+	}
+	m.registry = reg
+	return nil
+}
+
+// cancelPendingBeforeRemoval discards the sign-in in progress when removing
+// accountID drops the vault, which holds the pending account's key too. The
+// caller holds pendingMu.
+func (m *AccountManager) cancelPendingBeforeRemoval(ctx context.Context, accountID string) {
+	m.mu.RLock()
+	last := len(m.registry.Accounts) == 1 && m.registry.Accounts[0].ID == accountID
+	busy := m.stopped || m.migrating || m.unlocking[accountID]
+	m.mu.RUnlock()
+	if last && !busy && m.custody.VaultActive() {
+		m.warn(m.cancelPending(ctx))
+	}
+}
+
 func (m *AccountManager) SwitchAccount(accountID string) (*AccountSession, error) {
 	m.mu.Lock()
 	s := m.sessionLocked(accountID)
@@ -798,16 +848,29 @@ func (m *AccountManager) LogoutAccount(ctx context.Context, accountID string) (s
 }
 
 func (m *AccountManager) removeAccount(ctx context.Context, accountID string) (string, error) {
+	s, prev, next, err := m.unregister(ctx, accountID)
+	if err != nil {
+		return prev, err
+	}
+	m.activeChanged(prev, next)
+	return next, m.destroy(ctx, s)
+}
+
+// unregister takes the open account accountID out of the registry and hands
+// its session to the caller.
+func (m *AccountManager) unregister(ctx context.Context, accountID string) (s *AccountSession, prev, next string, err error) {
+	m.pendingMu.Lock()
+	defer m.pendingMu.Unlock()
+	m.cancelPendingBeforeRemoval(ctx, accountID)
 	m.mu.Lock()
-	s := m.sessionLocked(accountID)
-	prev := m.registry.ActiveAccountID
+	defer m.mu.Unlock()
+	s = m.sessionLocked(accountID)
+	prev = m.registry.ActiveAccountID
 	if m.migrating {
-		m.mu.Unlock()
-		return prev, ErrEncryptionBusy
+		return nil, prev, "", ErrEncryptionBusy
 	}
 	if s == nil || m.stopped {
-		m.mu.Unlock()
-		return prev, ErrAccountNotFound
+		return nil, prev, "", ErrAccountNotFound
 	}
 	reg := m.registry.Clone()
 	i := slices.Index(m.sessions, s)
@@ -815,16 +878,12 @@ func (m *AccountManager) removeAccount(ctx context.Context, accountID string) (s
 	reg.Normalize()
 	remaining := slices.Delete(slices.Clone(m.sessions), i, i+1)
 	selectAvailableAccount(&reg, remaining)
-	if err := m.saveLocked(reg); err != nil {
-		m.mu.Unlock()
-		return prev, err
+	if err := m.saveRemovalLocked(reg); err != nil {
+		return nil, prev, "", err
 	}
 	m.sessions = remaining
 	m.budgetsLocked()
-	next := reg.ActiveAccountID
-	m.mu.Unlock()
-	m.activeChanged(prev, next)
-	return next, m.destroy(ctx, s)
+	return s, prev, reg.ActiveAccountID, nil
 }
 
 func (m *AccountManager) destroy(ctx context.Context, s *AccountSession) error {

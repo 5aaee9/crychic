@@ -233,6 +233,33 @@ func legacyAccountFiles(root string, names ...string) ([]string, error) {
 	return files, nil
 }
 
+// HasAccountDatabase reports whether dirs still holds the database of any
+// account, registered or not.
+func HasAccountDatabase(dirs Dirs) (bool, error) {
+	for _, f := range []struct{ root, name string }{{dirs.Data, "matrix.db"}, {dirs.Cache, "cache.db"}} {
+		if f.root == "" {
+			continue
+		}
+		entries, err := os.ReadDir(filepath.Join(f.root, accountsDirName))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return false, err
+		}
+		places := []string{f.root}
+		for _, e := range entries {
+			if !e.Type().IsRegular() {
+				places = append(places, filepath.Join(f.root, accountsDirName, e.Name()))
+			}
+		}
+		for _, place := range places {
+			files, err := legacyAccountFiles(place, f.name, f.name+"-wal", f.name+".migrating")
+			if err != nil || len(files) > 0 {
+				return len(files) > 0, err
+			}
+		}
+	}
+	return false, nil
+}
+
 func moveAccountFiles(src, dst string, names []string) error {
 	// Check the full database set before moving any of its sidecars.
 	for _, name := range names {

@@ -441,3 +441,158 @@ func TestPassphraseVaultUnlockIsolatesBrokenAccount(t *testing.T) {
 		})
 	}
 }
+
+// crashImage is what a crash at one moment leaves on disk and in secure storage.
+type crashImage struct {
+	dirs config.Dirs
+	keys *secretstoretest.Faulty
+}
+
+func takeCrashImage(t *testing.T, m *AccountManager, keys *secretstoretest.Faulty) crashImage {
+	t.Helper()
+	img := crashImage{accountTestDirs(t), &secretstoretest.Faulty{Values: maps.Clone(keys.Values)}}
+	for _, dir := range [][2]string{{m.baseDirs.Config, img.dirs.Config}, {m.baseDirs.Data, img.dirs.Data}, {m.baseDirs.Cache, img.dirs.Cache}} {
+		if err := os.CopyFS(dir[1], os.DirFS(dir[0])); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return img
+}
+
+func (img crashImage) launch(t *testing.T) *AccountManager {
+	t.Helper()
+	m := NewAccountManager(img.dirs, configtest.OpenPrefsStore(t, img.dirs), zerolog.Nop(), img.keys)
+	m.custody.KDFParams = fastKDFParams
+	t.Cleanup(m.FlushAndStop)
+	if err := m.LoadLocal(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	quietAccountPresence(m)
+	return m
+}
+
+func vaultAccounts(t *testing.T) (*AccountManager, *secretstoretest.Faulty) {
+	t.Helper()
+	m, keys := loadedAccounts(t)
+	m.custody.KDFParams = fastKDFParams
+	if err := m.EnablePassphrase(t.Context(), "vault-pass"); err != nil {
+		t.Fatal(err)
+	}
+	quietAccountPresence(m)
+	return m, keys
+}
+
+func checkNoVault(t *testing.T, m *AccountManager) {
+	t.Helper()
+	wraps, err := m.globalPrefs.DB().AccountKeyWraps(t.Context())
+	if err != nil || len(wraps) != 0 || m.PassphraseEnabled() || m.PassphraseUnlocked() || m.custody.VaultActive() {
+		t.Fatalf("vault left: wraps=%d enabled=%v unlocked=%v active=%v err=%v", len(wraps), m.PassphraseEnabled(), m.PassphraseUnlocked(), m.custody.VaultActive(), err)
+	}
+}
+
+func TestLogoutOfLastAccountEndsPassphrase(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	m, keys := vaultAccounts(t)
+	if _, err := m.LogoutAccount(ctx, "b"); err != nil {
+		t.Fatal(err)
+	}
+	if !m.PassphraseEnabled() || !m.PassphraseUnlocked() {
+		t.Fatal("logging out one of two accounts ended the passphrase")
+	}
+	pending, err := m.BeginAddAccount(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pending.Service.client.MarkPresenceUnsupported()
+	// The registry is saved here, and the account's files are still there.
+	var crashed crashImage
+	m.SetOnActiveChanged(func(string, string) { crashed = takeCrashImage(t, m, keys) })
+	if _, err := m.LogoutAccount(ctx, "a"); err != nil {
+		t.Fatal(err)
+	}
+	checkNoVault(t, m)
+	if m.PendingSession() != nil {
+		t.Fatal("a pending account outlived the vault that held its key")
+	}
+	checkAccountRemoved(t, pending)
+	if _, err := m.BeginAddAccount(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(keys.Values) != 1 {
+		t.Fatalf("system keys after the vault ended = %d, want 1", len(keys.Values))
+	}
+	for _, next := range []*AccountManager{crashed.launch(t), reloadAccountsWithKDF(t, m, keys)} {
+		checkNoVault(t, next)
+		if next.AccountCount() != 0 {
+			t.Fatalf("accounts = %d", next.AccountCount())
+		}
+	}
+}
+
+func TestRemoveLastBrokenAccountEndsUnlockedPassphrase(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	m, keys := vaultAccounts(t)
+	if _, err := m.LogoutAccount(ctx, "b"); err != nil {
+		t.Fatal(err)
+	}
+	m.FlushAndStop()
+	editSettingsDB(t, m, "UPDATE account_key_wrap SET wrapped_key = zeroblob(60)")
+	m = reloadAccountsWithKDF(t, m, keys)
+	if err := m.UnlockPassphrase(ctx, "vault-pass"); !errors.Is(err, keywrap.ErrUnwrapFailed) || !m.PassphraseUnlocked() {
+		t.Fatalf("UnlockPassphrase = %v, unlocked=%v", err, m.PassphraseUnlocked())
+	}
+	if err := m.RemoveLockedAccount(ctx, "a"); err != nil {
+		t.Fatal(err)
+	}
+	checkNoVault(t, m)
+	checkNoVault(t, reloadAccountsWithKDF(t, m, keys))
+}
+
+func TestLoadLocalClearsVaultLeftByLastLogout(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, left string
+		ok         bool
+	}{
+		{"no-files", "", true},
+		{"matrix-db", "matrix.db", false},
+		{"cache-db", "cache.db", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			m, keys := vaultAccounts(t)
+			m.FlushAndStop()
+			editSettingsDB(t, m, "DELETE FROM account_registry")
+			for _, id := range []string{"a", "b"} {
+				if err := config.CleanupAccountDirs(m.baseDirs, id); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.left != "" {
+				root := m.baseDirs.Data
+				if tc.left == "cache.db" {
+					root = m.baseDirs.Cache
+				}
+				dir := filepath.Join(root, "accounts", "a")
+				if err := os.MkdirAll(dir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(dir, tc.left), []byte("data"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			next := NewAccountManager(m.baseDirs, m.globalPrefs, zerolog.Nop(), keys)
+			t.Cleanup(next.FlushAndStop)
+			if err := next.LoadLocal(t.Context()); (err == nil) != tc.ok {
+				t.Fatalf("LoadLocal = %v, want success %v", err, tc.ok)
+			}
+			if tc.ok {
+				checkNoVault(t, next)
+			} else if !next.PassphraseEnabled() {
+				t.Fatal("vault cleared while a database is left")
+			}
+		})
+	}
+}
