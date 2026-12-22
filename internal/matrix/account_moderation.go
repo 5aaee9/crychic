@@ -11,6 +11,7 @@ import (
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/msc"
 )
 
@@ -55,7 +56,7 @@ func accountModerationURL(cli *mautrix.Client, action accountModerationAction, u
 // administrators, so callers offer the controls only when ok.
 func (s *Service) GetAccountModeration(ctx context.Context, userID id.UserID) (status AccountModeration, ok bool, err error) {
 	if s.client == nil || s.client.Client == nil {
-		return AccountModeration{}, false, ErrClientUnavailable
+		return AccountModeration{}, false, mxerr.ErrClientUnavailable
 	}
 	return getAccountModeration(ctx, s.client.Client, userID)
 }
@@ -87,7 +88,7 @@ func getAccountModeration(ctx context.Context, cli *mautrix.Client, userID id.Us
 // accountModerationRefused reports errors that mean the controls do not
 // apply: the user is no administrator, or the account is not local.
 func accountModerationRefused(err error) bool {
-	return isEndpointUnsupported(err) ||
+	return mxerr.IsEndpointUnsupported(err) ||
 		errors.Is(err, mautrix.MForbidden) ||
 		errors.Is(err, mautrix.MInvalidParam) ||
 		errors.Is(err, mautrix.MNotFound)
@@ -96,7 +97,7 @@ func accountModerationRefused(err error) bool {
 // SetAccountLocked locks or unlocks userID's account.
 func (s *Service) SetAccountLocked(ctx context.Context, userID id.UserID, locked bool) error {
 	if s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return setAccountModeration(ctx, s.client.Client, accountLock, userID, locked)
 }
@@ -104,7 +105,7 @@ func (s *Service) SetAccountLocked(ctx context.Context, userID id.UserID, locked
 // SetAccountSuspended suspends or unsuspends userID's account.
 func (s *Service) SetAccountSuspended(ctx context.Context, userID id.UserID, suspended bool) error {
 	if s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return setAccountModeration(ctx, s.client.Client, accountSuspend, userID, suspended)
 }

@@ -19,6 +19,7 @@ import (
 
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -180,11 +181,11 @@ func TestPreviewRoomHistoryDenied(t *testing.T) {
 func TestPreviewRoomHistoryNeedsLogin(t *testing.T) {
 	t.Parallel()
 	var svc *Service
-	if _, err := svc.PreviewRoomHistory(context.Background(), "!room:example.org", ""); !errors.Is(err, ErrNotLoggedIn) {
+	if _, err := svc.PreviewRoomHistory(context.Background(), "!room:example.org", ""); !errors.Is(err, mxerr.ErrNotLoggedIn) {
 		t.Fatalf("err = %v", err)
 	}
 	svc = &Service{client: &hicli.HiClient{}}
-	if _, err := svc.PreviewRoomHistory(context.Background(), "!room:example.org", ""); !errors.Is(err, ErrNotLoggedIn) {
+	if _, err := svc.PreviewRoomHistory(context.Background(), "!room:example.org", ""); !errors.Is(err, mxerr.ErrNotLoggedIn) {
 		t.Fatalf("err = %v", err)
 	}
 }

@@ -16,6 +16,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 )
 
 // createPollRequest is where the poll being written goes: the composer it
@@ -37,7 +38,7 @@ func (a *App) sendPoll(ctx context.Context, svc *matrix.Service, roomID id.RoomI
 		return a.sendPollFn(ctx, roomID, draft, rel)
 	}
 	if svc == nil {
-		return matrix.ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return svc.SendPoll(ctx, roomID, draft, rel)
 }

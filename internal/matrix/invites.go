@@ -16,6 +16,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/mxerr"
 
 	"crychic/internal/state"
 )
@@ -54,7 +55,7 @@ func applyInvitesLocked(st *state.Store, syncEvt *jsoncmd.SyncComplete) (added [
 // joined room arrives in sync.
 func (s *Service) AcceptInvite(ctx context.Context, roomID id.RoomID) error {
 	if s.client == nil || s.client.API == nil || roomID == "" {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	// FromInvite makes hicli record a direct invite in m.direct before joining.
 	_, err := s.client.API.JoinRoom(ctx, &jsoncmd.JoinRoomParams{

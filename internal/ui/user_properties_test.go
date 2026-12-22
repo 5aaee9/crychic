@@ -15,6 +15,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -201,7 +202,7 @@ func TestUserPropertiesDialogError(t *testing.T) {
 	a.setDeveloperMode(true)
 	a.setShowProperties(true)
 	a.getUserPropertiesFn = func(context.Context, id.UserID) (string, error) {
-		return "", matrix.ErrClientUnavailable
+		return "", mxerr.ErrClientUnavailable
 	}
 	app.RightClick("label:View user details >> nth=0")
 	app.Advance(0)

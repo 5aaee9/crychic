@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/lru"
+	"crychic/internal/matrix/mxerr"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/msc"
@@ -38,13 +40,13 @@ func (s *Service) cachedProfile(userID id.UserID) userProfile {
 	if s.userProfiles == nil {
 		return userProfile{}
 	}
-	profile, _ := s.userProfiles.get(userID)
+	profile, _ := s.userProfiles.Get(userID)
 	return profile
 }
 
 func (s *Service) fetchProfile(ctx context.Context, userID id.UserID) (userProfile, error) {
 	if s == nil || s.client == nil || s.client.API == nil || s.client.Client == nil || s.client.Account == nil || userID == "" {
-		return userProfile{}, ErrClientUnavailable
+		return userProfile{}, mxerr.ErrClientUnavailable
 	}
 	value, err, _ := s.userProfileGroup.Do(string(userID), func() (any, error) {
 		// A slow profile refresh must not overwrite a later local edit.
@@ -82,7 +84,7 @@ func (s *Service) fetchProfile(ctx context.Context, userID id.UserID) (userProfi
 // GetUserProperties returns the user's profile as pretty-printed JSON.
 func (s *Service) GetUserProperties(ctx context.Context, userID id.UserID) (string, error) {
 	if s == nil || s.client == nil || s.client.API == nil || s.client.Client == nil || s.client.Account == nil || userID == "" {
-		return "", ErrClientUnavailable
+		return "", mxerr.ErrClientUnavailable
 	}
 	resp, err := s.client.API.GetProfile(ctx, &jsoncmd.GetProfileParams{UserID: userID})
 	if err != nil {
@@ -133,9 +135,9 @@ func (s *Service) clearUnwrittenProfileForms(ctx context.Context, name msc.Name)
 func (s *Service) storeProfile(userID id.UserID, update userProfile) {
 	s.mu.Lock()
 	if s.userProfiles == nil {
-		s.userProfiles = newTTLCache[id.UserID, userProfile](userProfileCacheMax, userProfileCacheTTL)
+		s.userProfiles = lru.NewTTL[id.UserID, userProfile](userProfileCacheMax, userProfileCacheTTL)
 	}
-	profile, _ := s.userProfiles.get(userID)
+	profile, _ := s.userProfiles.Get(userID)
 	if update.displayName != nil {
 		profile.displayName = update.displayName
 	}
@@ -151,11 +153,11 @@ func (s *Service) storeProfile(userID id.UserID, update userProfile) {
 	if update.banner != nil {
 		profile.banner = update.banner
 		if s.knownBanners == nil {
-			s.knownBanners = newLRUCache[id.UserID, id.ContentURIString](userProfileCacheMax)
+			s.knownBanners = lru.New[id.UserID, id.ContentURIString](userProfileCacheMax)
 		}
-		s.knownBanners.put(userID, *update.banner, 0)
+		s.knownBanners.Put(userID, *update.banner, 0)
 	}
-	s.userProfiles.put(userID, profile, 0)
+	s.userProfiles.Put(userID, profile, 0)
 	s.mu.Unlock()
 	if s.store == nil || userID != s.ownUserID() {
 		return

@@ -24,6 +24,7 @@ import (
 	"maunium.net/go/mautrix/federation"
 
 	"crychic/internal/config"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/netproxy"
 )
 
@@ -375,7 +376,7 @@ func TestPublicHTTPClientRevokesOldProxyOnSwitch(t *testing.T) {
 
 func TestFetchServerInfoWithoutClient(t *testing.T) {
 	t.Parallel()
-	if _, err := (&Service{}).FetchServerInfo(context.Background()); !errors.Is(err, ErrClientUnavailable) {
+	if _, err := (&Service{}).FetchServerInfo(context.Background()); !errors.Is(err, mxerr.ErrClientUnavailable) {
 		t.Fatalf("err = %v, want ErrClientUnavailable", err)
 	}
 }

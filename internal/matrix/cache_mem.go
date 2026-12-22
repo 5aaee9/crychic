@@ -7,6 +7,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/lru"
 
 	"crychic/internal/state"
 )
@@ -37,20 +38,20 @@ func trimTimelineHeadLocked(st *state.Store, roomID id.RoomID, limit int) {
 // eventLRU is a bounded O(1) LRU cache for recent database.Event lookups
 // indexed by both RowID and EventID. Callers must hold Service.mu.
 //
-// The RowID index is the shared lruCache; the EventID index is a plain
+// The RowID index is the shared lru.Cache; the EventID index is a plain
 // secondary map onto the same entries, kept in sync here. Eviction
 // through the RowID cache does not consult the secondary map, so a
 // stale EventID entry can outlive its RowID entry: GetByID verifies the
 // element still resolves to the same event ID through the primary index
 // and drops it otherwise.
 type eventLRU struct {
-	cache     *lruCache[database.EventRowID, *database.Event]
+	cache     *lru.Cache[database.EventRowID, *database.Event]
 	byEventID map[id.EventID]database.EventRowID
 }
 
 func newEventLRU(capacity int) *eventLRU {
 	return &eventLRU{
-		cache:     newLRUCache[database.EventRowID, *database.Event](capacity),
+		cache:     lru.New[database.EventRowID, *database.Event](capacity),
 		byEventID: make(map[id.EventID]database.EventRowID),
 	}
 }
@@ -61,19 +62,19 @@ func (c *eventLRU) Put(rowID database.EventRowID, ev *database.Event) {
 	}
 	// A replaced event may carry a different ID; drop the old secondary
 	// entry pointing at this row.
-	if old, ok := c.cache.peek(rowID); ok && old.ID != "" && old.ID != ev.ID {
+	if old, ok := c.cache.Peek(rowID); ok && old.ID != "" && old.ID != ev.ID {
 		if c.byEventID[old.ID] == rowID {
 			delete(c.byEventID, old.ID)
 		}
 	}
-	c.cache.put(rowID, ev, 0)
+	c.cache.Put(rowID, ev, 0)
 	if ev.ID != "" {
 		c.byEventID[ev.ID] = rowID
 	}
 }
 
 func (c *eventLRU) Get(rowID database.EventRowID) *database.Event {
-	ev, _ := c.cache.get(rowID)
+	ev, _ := c.cache.Get(rowID)
 	return ev
 }
 
@@ -85,7 +86,7 @@ func (c *eventLRU) GetByID(eventID id.EventID) *database.Event {
 	if !ok {
 		return nil
 	}
-	ev, ok := c.cache.get(rowID)
+	ev, ok := c.cache.Get(rowID)
 	if !ok || ev.ID != eventID {
 		delete(c.byEventID, eventID)
 		return nil
@@ -94,28 +95,27 @@ func (c *eventLRU) GetByID(eventID id.EventID) *database.Event {
 }
 
 func (c *eventLRU) removeRoom(rid id.RoomID) {
-	for rowID, el := range c.cache.items {
-		ev := c.cache.entryOf(el).value
+	for rowID, ev := range c.cache.All() {
 		if ev.RoomID == rid {
 			delete(c.byEventID, ev.ID)
-			c.cache.remove(rowID)
+			c.cache.Remove(rowID)
 		}
 	}
 }
 
 func (c *eventLRU) Clear() {
-	c.cache.clear()
+	c.cache.Clear()
 	clear(c.byEventID)
 }
 
 // roomLRU tracks recently hydrated rooms so inactive rooms can be evicted
 // from RAM while keeping the active room pinned. Callers must hold Service.mu.
 type roomLRU struct {
-	cache *lruCache[id.RoomID, struct{}]
+	cache *lru.Cache[id.RoomID, struct{}]
 }
 
 func newRoomLRU(capacity int) *roomLRU {
-	return &roomLRU{cache: newLRUCache[id.RoomID, struct{}](capacity)}
+	return &roomLRU{cache: lru.New[id.RoomID, struct{}](capacity)}
 }
 
 // Touch marks roomID as most recently used and returns any rooms that should
@@ -124,13 +124,13 @@ func (r *roomLRU) Touch(roomID, pinned id.RoomID) []id.RoomID {
 	if roomID == "" {
 		return nil
 	}
-	return r.cache.touch(roomID, pinned)
+	return r.cache.Touch(roomID, pinned)
 }
 
 func (r *roomLRU) Remove(roomID id.RoomID) {
-	r.cache.remove(roomID)
+	r.cache.Remove(roomID)
 }
 
 func (r *roomLRU) Clear() {
-	r.cache.clear()
+	r.cache.Clear()
 }

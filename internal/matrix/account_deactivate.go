@@ -8,6 +8,8 @@ import (
 
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/matrix/mxerr"
 )
 
 type reqDeactivateAccount struct {
@@ -22,7 +24,7 @@ type reqDeactivateAccount struct {
 // session no longer works.
 func (s *Service) DeactivateAccount(ctx context.Context, erase bool, auth *UIAuth) error {
 	if s.client == nil || s.client.Client == nil || s.client.Account == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	if err := deactivateAccount(ctx, s.client.Client, s.client.Account.UserID, erase, auth); err != nil {
 		return err

@@ -7,6 +7,7 @@ import (
 	"context"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 	"errors"
 	"strconv"
@@ -286,7 +287,7 @@ func (a *App) userDetailsDialog(cx *core.Scope) core.Node {
 							return
 						}
 						if err != nil {
-							if !errors.Is(err, matrix.ErrClientUnavailable) {
+							if !errors.Is(err, mxerr.ErrClientUnavailable) {
 								profileUnavailable.Set(true)
 							}
 							return

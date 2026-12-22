@@ -138,10 +138,10 @@ func (s *Service) clearMemoryCaches() {
 	clear(s.presenceInflight)
 	clear(s.senderInsecure)
 	if s.userProfiles != nil {
-		s.userProfiles.clear()
+		s.userProfiles.Clear()
 	}
 	if s.linkPreviews != nil {
-		s.linkPreviews.clear()
+		s.linkPreviews.Clear()
 	}
 	s.mu.Unlock()
 	s.imagePacks.clear()

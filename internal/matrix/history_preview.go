@@ -14,6 +14,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -51,7 +52,7 @@ func HistoryPreviewAllowed(worldReadable, known bool) bool {
 // Nothing is stored: the room is not in the local database.
 func (s *Service) PreviewRoomHistory(ctx context.Context, roomID id.RoomID, from string) (*HistoryPreview, error) {
 	if s == nil || s.client == nil || !s.client.IsLoggedIn() || s.client.Client == nil {
-		return nil, ErrNotLoggedIn
+		return nil, mxerr.ErrNotLoggedIn
 	}
 	if roomID == "" {
 		return nil, errors.New("empty room ID")
@@ -73,7 +74,7 @@ func (s *Service) PreviewRoomHistory(ctx context.Context, roomID id.RoomID, from
 // stored in the local database.
 func (s *Service) PreviewRoomEventContext(ctx context.Context, roomID id.RoomID, eventID id.EventID) (*HistoryPreview, error) {
 	if s == nil || s.client == nil || !s.client.IsLoggedIn() || s.client.Client == nil {
-		return nil, ErrNotLoggedIn
+		return nil, mxerr.ErrNotLoggedIn
 	}
 	if roomID == "" || eventID == "" {
 		return nil, errors.New("empty room or event ID")

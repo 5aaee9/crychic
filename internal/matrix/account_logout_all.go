@@ -7,6 +7,8 @@ import (
 	"context"
 
 	"maunium.net/go/mautrix"
+
+	"crychic/internal/matrix/mxerr"
 )
 
 // LogoutAll signs every session of the account out, this device included,
@@ -14,7 +16,7 @@ import (
 // cleared like on logout, since its session no longer works.
 func (s *Service) LogoutAll(ctx context.Context) error {
 	if s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	if err := logoutAll(ctx, s.client.Client); err != nil {
 		return err

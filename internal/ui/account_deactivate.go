@@ -11,6 +11,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 )
 
 func (a *App) deactivateAccount(ctx context.Context, svc *matrix.Service, erase bool, auth *matrix.UIAuth) error {
@@ -18,7 +19,7 @@ func (a *App) deactivateAccount(ctx context.Context, svc *matrix.Service, erase 
 		return a.deactivateAccountFn(ctx, erase, auth)
 	}
 	if svc == nil {
-		return matrix.ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return svc.DeactivateAccount(ctx, erase, auth)
 }

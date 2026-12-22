@@ -15,6 +15,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/msc"
 	"crychic/internal/state"
 )
@@ -36,7 +37,7 @@ func (s *Service) EditMediaCaption(
 		return nil
 	}
 	if s.client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	if strings.HasPrefix(string(targetEventID), "~") {
 		return errors.New("message is still sending")

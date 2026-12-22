@@ -15,6 +15,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/mediacodec"
 	"crychic/internal/state"
 )
@@ -53,7 +54,7 @@ func (s *Service) SavePersonalImage(ctx context.Context, code string, mxc id.Con
 // in the user's personal image pack.
 func (s *Service) SavePersonalImageFile(ctx context.Context, code, filePath, filename, mimeHint string, usages []string, body string) error {
 	if s == nil || s.client == nil || s.client.Client == nil || s.client.Account == nil || s.media == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	if !validImagePackShortcode(code) {
 		return ErrImagePackShortcodeInvalid
@@ -171,7 +172,7 @@ func (s *Service) loadPersonalImages(ctx context.Context) (event.Type, map[strin
 
 func (s *Service) changePersonalImages(ctx context.Context, change func(map[string]any) (bool, error)) error {
 	if s == nil || s.client == nil || s.client.Client == nil || s.client.Account == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	s.personalImagePackMu.Lock()
 	defer s.personalImagePackMu.Unlock()

@@ -13,6 +13,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -61,7 +62,7 @@ func (a *App) getOwnDevices(ctx context.Context, svc *matrix.Service) ([]matrix.
 		return a.getOwnDevicesFn(ctx)
 	}
 	if svc == nil {
-		return nil, matrix.ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	return svc.GetOwnDevices(ctx)
 }
@@ -119,7 +120,7 @@ func (a *App) accountManagement(ctx context.Context, svc *matrix.Service) (*matr
 		return a.accountManagementFn(ctx)
 	}
 	if svc == nil {
-		return nil, matrix.ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	return svc.AccountManagement(ctx)
 }
@@ -129,7 +130,7 @@ func (a *App) deleteOwnDevices(ctx context.Context, svc *matrix.Service, deviceI
 		return a.deleteOwnDevicesFn(ctx, deviceIDs, auth)
 	}
 	if svc == nil {
-		return matrix.ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return svc.DeleteOwnDevices(ctx, deviceIDs, auth)
 }
@@ -169,7 +170,7 @@ func (a *App) renameOwnDevice(ctx context.Context, svc *matrix.Service, deviceID
 		return a.renameOwnDeviceFn(ctx, deviceID, name)
 	}
 	if svc == nil {
-		return matrix.ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return svc.RenameOwnDevice(ctx, deviceID, name)
 }
@@ -179,7 +180,7 @@ func (a *App) startDeviceVerification(ctx context.Context, svc *matrix.Service) 
 		return a.startDeviceVerificationFn(ctx)
 	}
 	if svc == nil {
-		return matrix.ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return svc.StartSelfVerification(ctx)
 }

@@ -18,6 +18,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/msc"
 )
 
@@ -60,10 +61,10 @@ func (s *Service) GetUserBanner(ctx context.Context, userID id.UserID) (id.Conte
 // profile banner.
 func (s *Service) SetOwnBanner(ctx context.Context, filePath, filename, mimeHint string) error {
 	if s == nil || s.client == nil || s.client.API == nil || s.client.Client == nil || s.media == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	if s.client.Client.UserID == "" {
-		return ErrNotLoggedIn
+		return mxerr.ErrNotLoggedIn
 	}
 	uploaded, err := s.media.UploadMedia(ctx, filePath, filename, mimeHint, false, nil)
 	if err != nil {
@@ -87,10 +88,10 @@ func (s *Service) SetOwnBanner(ctx context.Context, filePath, filename, mimeHint
 // key it is read from.
 func (s *Service) ClearOwnBanner(ctx context.Context) error {
 	if s == nil || s.client == nil || s.client.API == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	if s.client.Client.UserID == "" {
-		return ErrNotLoggedIn
+		return mxerr.ErrNotLoggedIn
 	}
 	empty := id.ContentURIString("")
 	for _, field := range msc.ProfileBanner.Writes() {
@@ -105,7 +106,7 @@ func classifyBannerError(err error) error {
 	if err == nil {
 		return nil
 	}
-	if isEndpointUnsupported(err, http.StatusMethodNotAllowed) {
+	if mxerr.IsEndpointUnsupported(err, http.StatusMethodNotAllowed) {
 		return ErrBannerUnsupported
 	}
 	return err
@@ -143,7 +144,7 @@ func roomBannerFromContent(raw jsontext.Value) id.ContentURIString {
 // SetRoomBanner uploads an image file and sets it as roomID's banner.
 func (s *Service) SetRoomBanner(ctx context.Context, roomID id.RoomID, filePath, filename, mimeHint string) (id.ContentURIString, error) {
 	if s == nil || s.client == nil || s.client.Client == nil || s.media == nil || roomID == "" {
-		return "", ErrClientUnavailable
+		return "", mxerr.ErrClientUnavailable
 	}
 	uploaded, err := s.media.UploadMedia(ctx, filePath, filename, mimeHint, false, nil)
 	if err != nil {
@@ -165,7 +166,7 @@ func (s *Service) SetRoomBanner(ctx context.Context, roomID id.RoomID, filePath,
 // set with.
 func (s *Service) ClearRoomBanner(ctx context.Context, roomID id.RoomID) error {
 	if s == nil || s.client == nil || s.client.Client == nil || roomID == "" {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	written := msc.RoomBanner.Writes()
 	for _, typ := range written {
@@ -202,5 +203,5 @@ func (s *Service) KnownUserBanner(userID id.UserID) (id.ContentURIString, bool) 
 	if s.knownBanners == nil {
 		return "", false
 	}
-	return s.knownBanners.get(userID)
+	return s.knownBanners.Get(userID)
 }

@@ -19,6 +19,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 )
 
 type moderationTarget struct {
@@ -171,7 +172,7 @@ func (a *App) inviteTarget(ctx context.Context, svc *matrix.Service, roomID id.R
 		return "", a.inviteTargetFn(ctx, roomID, target, locale)
 	}
 	if svc == nil {
-		return "", matrix.ErrClientUnavailable
+		return "", mxerr.ErrClientUnavailable
 	}
 	return svc.InviteTarget(ctx, roomID, target, locale)
 }

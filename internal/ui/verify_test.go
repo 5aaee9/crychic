@@ -15,6 +15,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -143,7 +144,7 @@ func TestVerifyDeviceResetCancel(t *testing.T) {
 func TestVerifyDeviceResetShowsErrors(t *testing.T) {
 	_, app := startUnverifiedApp(t, nsgotest.Size(900, 640), nil, func(a *App) {
 		a.resetEncryptionFn = func(context.Context, *matrix.EncryptionReset, *matrix.UIAuth) error {
-			return matrix.ErrClientUnavailable
+			return mxerr.ErrClientUnavailable
 		}
 	})
 	app.Press("text:Reset Encryption")

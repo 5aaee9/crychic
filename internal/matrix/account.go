@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/mxerr"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 
@@ -55,7 +56,7 @@ type UserEncryptionInfo struct {
 // SetOwnDisplayName updates the current account's global Matrix display name.
 func (s *Service) SetOwnDisplayName(ctx context.Context, name string) error {
 	if s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	trimmed := strings.TrimSpace(name)
 	s.ownProfileMu.Lock()
@@ -78,7 +79,7 @@ func (s *Service) SetOwnDisplayName(ctx context.Context, name string) error {
 // SetOwnAvatar uploads an image file and sets it as the current account's Matrix avatar.
 func (s *Service) SetOwnAvatar(ctx context.Context, filePath, filename, mimeHint string) error {
 	if s.client == nil || s.client.Client == nil || s.media == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	uploaded, err := s.media.UploadMedia(ctx, filePath, filename, mimeHint, false, nil)
 	if err != nil {
@@ -105,7 +106,7 @@ func (s *Service) SetOwnAvatar(ctx context.Context, filePath, filename, mimeHint
 // ClearOwnAvatar removes the current account's Matrix avatar.
 func (s *Service) ClearOwnAvatar(ctx context.Context) error {
 	if s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	s.ownProfileMu.Lock()
 	defer s.ownProfileMu.Unlock()
@@ -125,11 +126,11 @@ func (s *Service) ClearOwnAvatar(ctx context.Context) error {
 // homeserver, refreshing the local cache and state store.
 func (s *Service) GetOwnTimeZone(ctx context.Context) (string, error) {
 	if s == nil || s.client == nil || s.client.Client == nil {
-		return "", ErrClientUnavailable
+		return "", mxerr.ErrClientUnavailable
 	}
 	uid := s.ownUserID()
 	if uid == "" {
-		return "", ErrNotLoggedIn
+		return "", mxerr.ErrNotLoggedIn
 	}
 	return s.fetchUserTimeZone(ctx, uid)
 }
@@ -139,10 +140,10 @@ func (s *Service) GetOwnTimeZone(ctx context.Context) (string, error) {
 // the field via DELETE /profile/{userId}/m.tz.
 func (s *Service) SetOwnTimeZone(ctx context.Context, tz string) error {
 	if s == nil || s.client == nil || s.client.API == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	if s.client.Client.UserID == "" {
-		return ErrNotLoggedIn
+		return mxerr.ErrNotLoggedIn
 	}
 	trimmed := strings.TrimSpace(tz)
 	params := &jsoncmd.SetProfileFieldParams{Field: msc.ProfileTimeZone.WriteForm()}
@@ -158,7 +159,7 @@ func (s *Service) SetOwnTimeZone(ctx context.Context, tz string) error {
 // GetOwnDevices lists the current account's devices merged with verification status.
 func (s *Service) GetOwnDevices(ctx context.Context) ([]OwnDeviceInfo, error) {
 	if s.client == nil || s.client.API == nil {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	resp, err := s.client.API.GetOwnDevices(ctx)
 	if err != nil {
@@ -237,7 +238,7 @@ func (s *Service) GetOwnDevices(ctx context.Context) ([]OwnDeviceInfo, error) {
 // RenameOwnDevice sets the display name of one of the current account's devices.
 func (s *Service) RenameOwnDevice(ctx context.Context, deviceID id.DeviceID, name string) error {
 	if s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return s.client.Client.SetDeviceInfo(ctx, deviceID, &mautrix.ReqDeviceInfo{DisplayName: strings.TrimSpace(name)})
 }
@@ -245,7 +246,7 @@ func (s *Service) RenameOwnDevice(ctx context.Context, deviceID id.DeviceID, nam
 // GetUserEncryptionInfo returns a user's cross-signing trust, master key, and device list.
 func (s *Service) GetUserEncryptionInfo(ctx context.Context, userID id.UserID) (*UserEncryptionInfo, error) {
 	if s.client == nil || s.client.API == nil || userID == "" {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	resp, err := s.client.API.GetProfileEncryptionInfo(ctx, &jsoncmd.GetProfileParams{UserID: userID})
 	if err != nil {
@@ -257,7 +258,7 @@ func (s *Service) GetUserEncryptionInfo(ctx context.Context, userID id.UserID) (
 // ResetUserMasterKeyTOFU accepts a user's updated master cross-signing key.
 func (s *Service) ResetUserMasterKeyTOFU(ctx context.Context, userID id.UserID, masterKey string) (*UserEncryptionInfo, error) {
 	if s.client == nil || s.client.API == nil || userID == "" || masterKey == "" {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	resp, err := s.client.API.ResetMasterKeyTOFU(ctx, &jsoncmd.ResetMasterKeyTOFUParams{
 		UserID:    userID,

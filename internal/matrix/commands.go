@@ -13,6 +13,7 @@ import (
 	"crychic/internal/hicli/cmdspec"
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/mxerr"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/format"
 	"maunium.net/go/mautrix/id"
@@ -189,12 +190,12 @@ func (s *Service) PrepareSlashCommand(roomID id.RoomID, text string, rel Relatio
 		return nil, nil
 	}
 	if s == nil {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	prepared := func(run func(context.Context) (CommandResult, error)) (*PreparedCommand, error) {
 		return &PreparedCommand{run: func(ctx context.Context) (CommandResult, error) {
 			if s.client == nil || s.client.Client == nil {
-				return CommandResult{Handled: true}, ErrClientUnavailable
+				return CommandResult{Handled: true}, mxerr.ErrClientUnavailable
 			}
 			res, err := run(ctx)
 			res.Handled = true

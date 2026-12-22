@@ -14,6 +14,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 	"crychic/internal/uiprof"
 )
@@ -506,7 +507,7 @@ func (v *chatView) executeJump(roomID id.RoomID, req chatJumpRequest) {
 			if !stillCurrent || v.host.chatSelectedRoomSignal() == nil || v.host.chatSelectedRoomSignal().Get() != roomID {
 				return
 			}
-			if _, ignored := matrix.IgnoredSender(err); ignored {
+			if _, ignored := mxerr.IgnoredSender(err); ignored {
 				v.host.showToast(locales.MsgIgnored(postCx))
 				return
 			}

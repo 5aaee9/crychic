@@ -19,6 +19,7 @@ import (
 	"maunium.net/go/mautrix/federation"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/msc"
 	"crychic/internal/netproxy"
 )
@@ -201,7 +202,7 @@ func (s *Service) DiscoverPolicyServer(ctx context.Context, server string) (Room
 // key the server publishes. It returns the server as written.
 func (s *Service) SetRoomPolicyServer(ctx context.Context, roomID id.RoomID, server string) (RoomPolicyServer, error) {
 	if s.client == nil || s.client.Client == nil || roomID == "" {
-		return RoomPolicyServer{}, ErrClientUnavailable
+		return RoomPolicyServer{}, mxerr.ErrClientUnavailable
 	}
 	policy, err := s.DiscoverPolicyServer(ctx, server)
 	if err != nil {
@@ -221,7 +222,7 @@ func (s *Service) SetRoomPolicyServer(ctx context.Context, roomID id.RoomID, ser
 // m.room.policy content.
 func (s *Service) RemoveRoomPolicyServer(ctx context.Context, roomID id.RoomID) error {
 	if s.client == nil || s.client.Client == nil || roomID == "" {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	_, err := s.client.Client.SendStateEvent(ctx, roomID, roomPolicyType(), "", &event.RoomPolicyEventContent{})
 	return err

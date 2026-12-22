@@ -17,6 +17,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -243,7 +244,7 @@ func (s *Service) mutatePowerLevels(
 	mutate func(cur *event.PowerLevelsEventContent, raw map[string]jsontext.Value) (bool, error),
 ) error {
 	if s.client == nil || s.client.Client == nil || roomID == "" {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 
 	s.plMutMu.Lock()

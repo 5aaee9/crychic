@@ -17,6 +17,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -53,7 +54,7 @@ func (a *App) updateRoomPowerLevels(ctx context.Context, svc *matrix.Service, ro
 		return a.roomSettingsHooks.updatePowerLevels(ctx, roomID, patch)
 	}
 	if svc == nil {
-		return matrix.ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return svc.UpdateRoomPowerLevels(ctx, roomID, patch)
 }

@@ -10,6 +10,8 @@ import (
 	"slices"
 
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/matrix/mxerr"
 )
 
 // DirectoryNetwork is one network bridged into the homeserver, whose rooms
@@ -47,12 +49,12 @@ type thirdPartyProtocol struct {
 // or none when it bridges none or does not offer the list.
 func (s *Service) DirectoryNetworks(ctx context.Context) ([]DirectoryNetwork, error) {
 	if s.client == nil || s.client.Client == nil {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	cli := s.client.Client
 	var resp map[string]thirdPartyProtocol
 	if _, err := cli.MakeRequest(ctx, http.MethodGet, cli.BuildClientURL("v3", "thirdparty", "protocols"), nil, &resp); err != nil {
-		if isEndpointUnsupported(err) {
+		if mxerr.IsEndpointUnsupported(err) {
 			return nil, nil
 		}
 		return nil, err

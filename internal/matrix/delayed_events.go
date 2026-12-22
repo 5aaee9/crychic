@@ -15,6 +15,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/msc"
 )
 
@@ -245,17 +246,12 @@ func classifyDelayedEventError(err error) error {
 		sentinel = ErrTooManyScheduled
 	case errors.Is(err, mautrix.MNotFound):
 		sentinel = ErrDelayedEventNotFound
-	case isHTTPStatus(err, http.StatusConflict):
+	case mxerr.IsHTTPStatus(err, http.StatusConflict):
 		sentinel = ErrDelayedEventFinalised
-	case isEndpointUnsupported(err):
+	case mxerr.IsEndpointUnsupported(err):
 		sentinel = ErrDelayedEventsUnsupported
 	default:
 		return err
 	}
 	return errors.Join(sentinel, err)
-}
-
-func isHTTPStatus(err error, status int) bool {
-	var httpErr mautrix.HTTPError
-	return errors.As(err, &httpErr) && httpErr.IsStatus(status)
 }

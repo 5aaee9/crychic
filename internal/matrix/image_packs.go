@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/lru"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -43,7 +44,7 @@ type imagePackCacheEntry struct {
 type imagePackCache struct {
 	mu    sync.Mutex
 	seed  maphash.Seed
-	cache *lruCache[imagePackCacheKey, imagePackCacheEntry]
+	cache *lru.Cache[imagePackCacheKey, imagePackCacheEntry]
 }
 
 func (c *imagePackCache) parse(raw jsontext.Value, usage string) *imagePackContent {
@@ -53,17 +54,17 @@ func (c *imagePackCache) parse(raw jsontext.Value, usage string) *imagePackConte
 	c.mu.Lock()
 	if c.cache == nil {
 		c.seed = maphash.MakeSeed()
-		c.cache = newLRUCache[imagePackCacheKey, imagePackCacheEntry](imagePackCacheSize)
+		c.cache = lru.New[imagePackCacheKey, imagePackCacheEntry](imagePackCacheSize)
 	}
 	key := imagePackCacheKey{usage, maphash.Bytes(c.seed, raw)}
-	entry, ok := c.cache.get(key)
+	entry, ok := c.cache.Get(key)
 	c.mu.Unlock()
 	if ok && bytes.Equal(entry.raw, raw) {
 		return entry.content
 	}
 	content := parseImagePackContent(raw, usage)
 	c.mu.Lock()
-	c.cache.put(key, imagePackCacheEntry{raw: raw, content: content}, 0)
+	c.cache.Put(key, imagePackCacheEntry{raw: raw, content: content}, 0)
 	c.mu.Unlock()
 	return content
 }
@@ -71,7 +72,7 @@ func (c *imagePackCache) parse(raw jsontext.Value, usage string) *imagePackConte
 func (c *imagePackCache) clear() {
 	c.mu.Lock()
 	if c.cache != nil {
-		c.cache.clear()
+		c.cache.Clear()
 	}
 	c.mu.Unlock()
 }

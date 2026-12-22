@@ -11,6 +11,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -28,7 +29,7 @@ func (s *Service) LeaveAndForgetRoom(ctx context.Context, rid id.RoomID) error {
 
 func (s *Service) ForgetRoom(ctx context.Context, rid id.RoomID) error {
 	if s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	if !s.store.IsLeftRoom(rid) {
 		return ErrRoomNotLeft

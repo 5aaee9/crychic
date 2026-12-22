@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 	"maunium.net/go/mautrix/event"
 
 	"crychic/internal/state"
@@ -266,7 +267,7 @@ func (s *Service) FlushRecentEmoji(ctx context.Context) error {
 
 func (s *Service) writeRecentEmoji(ctx context.Context, uses []string) (recentEmojiContent, error) {
 	if s.client == nil || s.client.Client == nil {
-		return recentEmojiContent{}, ErrClientUnavailable
+		return recentEmojiContent{}, mxerr.ErrClientUnavailable
 	}
 	var updated recentEmojiContent
 	err := s.updateAccountData(ctx, msc.RecentEmoji.WriteForm(), func(existing jsontext.Value) (any, bool, error) {

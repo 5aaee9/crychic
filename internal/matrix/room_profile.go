@@ -14,6 +14,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -129,7 +130,7 @@ func (s *Service) SetOwnRoomDisplayName(ctx context.Context, roomID id.RoomID, d
 // user's avatar in roomID.
 func (s *Service) SetOwnRoomAvatar(ctx context.Context, roomID id.RoomID, filePath, filename, mimeHint string) (id.ContentURIString, error) {
 	if s == nil || s.client == nil || s.client.Client == nil || s.media == nil || roomID == "" {
-		return "", ErrClientUnavailable
+		return "", mxerr.ErrClientUnavailable
 	}
 	uploaded, err := s.media.UploadMedia(ctx, filePath, filename, mimeHint, false, nil)
 	if err != nil {
@@ -160,14 +161,14 @@ func (s *Service) ClearOwnRoomAvatar(ctx context.Context, roomID id.RoomID) erro
 
 func (s *Service) RefreshOwnAccountProfile(ctx context.Context) (OwnRoomProfile, error) {
 	if s == nil || s.client == nil || s.client.Client == nil {
-		return OwnRoomProfile{}, ErrClientUnavailable
+		return OwnRoomProfile{}, mxerr.ErrClientUnavailable
 	}
 	self := s.selfUserID()
 	if self == "" && s.client.Account != nil {
 		self = s.client.Account.UserID
 	}
 	if self == "" {
-		return OwnRoomProfile{}, ErrNotLoggedIn
+		return OwnRoomProfile{}, mxerr.ErrNotLoggedIn
 	}
 
 	var accName string
@@ -213,7 +214,7 @@ func (s *Service) RefreshOwnAccountProfile(ctx context.Context) (OwnRoomProfile,
 // into their m.room.member state event for roomID.
 func (s *Service) ResetOwnRoomProfile(ctx context.Context, roomID id.RoomID) (OwnRoomProfile, error) {
 	if s == nil || s.client == nil || s.client.Client == nil || roomID == "" {
-		return OwnRoomProfile{}, ErrClientUnavailable
+		return OwnRoomProfile{}, mxerr.ErrClientUnavailable
 	}
 	p, err := s.RefreshOwnAccountProfile(ctx)
 	if err != nil {
@@ -224,14 +225,14 @@ func (s *Service) ResetOwnRoomProfile(ctx context.Context, roomID id.RoomID) (Ow
 
 func (s *Service) updateOwnRoomProfile(ctx context.Context, roomID id.RoomID, displayName *string, avatarURL *id.ContentURIString) error {
 	if s == nil || s.client == nil || s.client.Client == nil || roomID == "" {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	self := s.selfUserID()
 	if self == "" && s.client.Account != nil {
 		self = s.client.Account.UserID
 	}
 	if self == "" {
-		return ErrNotLoggedIn
+		return mxerr.ErrNotLoggedIn
 	}
 
 	// Synapse restores account defaults for omitted fields. // compat(synapse)

@@ -17,6 +17,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -1178,7 +1179,7 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.ImagePackInvalid()
 	case errors.Is(err, matrix.ErrImagePackTooLarge):
 		return msgs.ImagePackTooLarge()
-	case errors.Is(err, matrix.ErrClientUnavailable):
+	case errors.Is(err, mxerr.ErrClientUnavailable):
 		return msgs.ErrClientUnavailable()
 	case errors.Is(err, matrix.ErrCannotModifyCreator):
 		return msgs.ErrCannotModifyCreator()
@@ -1190,7 +1191,7 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.ErrNoRoomSelected()
 	case errors.Is(err, matrix.ErrCryptoStoreUnavailable):
 		return msgs.ErrCryptoStoreUnavailable()
-	case errors.Is(err, matrix.ErrNotLoggedIn):
+	case errors.Is(err, mxerr.ErrNotLoggedIn):
 		return msgs.ErrNotLoggedIn()
 	case errors.Is(err, matrix.ErrVerifyInProgress):
 		return msgs.ErrVerifyInProgress()

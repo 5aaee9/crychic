@@ -17,6 +17,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -210,7 +211,7 @@ func (a *App) resolvePreview(p *roomPreview, prev id.RoomID) {
 					if matrix.IsForbidden(err) {
 						err = matrix.ErrHistoryPreviewDenied
 					} else if err == nil {
-						err = matrix.ErrNotLoggedIn
+						err = mxerr.ErrNotLoggedIn
 					}
 					p.history.Set(&previewHistory{err: err})
 					return
@@ -395,7 +396,7 @@ func (a *App) loadPreviewPage(p *roomPreview) {
 	fetch := a.historyPreviewFunc()
 	if fetch == nil || d.ID == "" {
 		next := *h
-		next.err = matrix.ErrNotLoggedIn
+		next.err = mxerr.ErrNotLoggedIn
 		p.history.Set(&next)
 		return
 	}

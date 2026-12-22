@@ -13,6 +13,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -106,7 +107,7 @@ func (s *Service) loadScheduledMessages(ctx context.Context) {
 // sent now can read it when it arrives.
 func (s *Service) ScheduleText(ctx context.Context, roomID id.RoomID, text string, rel Relation, formatted bool, previews []*event.BeeperLinkPreview, sendAt time.Time) error {
 	if s == nil || s.client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	support := s.ServerCapabilities().DelayedEvents
 	if !support.Available() {

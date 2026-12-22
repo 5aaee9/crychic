@@ -14,6 +14,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 )
 
 // knockTestHooks stands in for the Matrix service in tests.
@@ -88,7 +89,7 @@ func (a *App) answerKnock(ctx context.Context, svc *matrix.Service, roomID id.Ro
 		}
 	}
 	if svc == nil {
-		return "", matrix.ErrClientUnavailable
+		return "", mxerr.ErrClientUnavailable
 	}
 	if approve {
 		return svc.AcceptKnock(ctx, roomID, userID)

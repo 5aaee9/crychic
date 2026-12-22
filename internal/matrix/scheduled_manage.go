@@ -10,6 +10,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -33,7 +34,7 @@ func (s *Service) DismissScheduled(ctx context.Context, roomID id.RoomID, delayI
 
 func (s *Service) finishScheduled(ctx context.Context, roomID id.RoomID, delayID id.DelayID, action event.DelayAction) error {
 	if s == nil || s.client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	api := s.ServerCapabilities().DelayedEvents.API
 	err := updateDelayedEvent(ctx, s.client.Client, api, delayID, action)

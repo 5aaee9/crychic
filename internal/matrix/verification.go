@@ -19,6 +19,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -261,7 +262,7 @@ func (s *Service) runToDevicePoll(ctx context.Context) {
 // StartSelfVerification asks the user's other devices to verify this device.
 func (s *Service) StartSelfVerification(ctx context.Context) error {
 	if s.client.Account == nil {
-		return ErrNotLoggedIn
+		return mxerr.ErrNotLoggedIn
 	}
 	if s.currentVerification().Active() {
 		return ErrVerifyInProgress

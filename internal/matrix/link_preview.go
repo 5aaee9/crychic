@@ -19,6 +19,8 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/matrix/lru"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/matrix/mxlink"
 	"crychic/internal/msc"
 	"crychic/internal/state"
@@ -68,7 +70,7 @@ func urlPreviewsAllowed(caps ServerCapabilities, prefs config.AccountPreferences
 // Callers check URLPreviewsAllowed first.
 func (s *Service) PeekURLPreview(rawURL string) *state.LinkPreview {
 	s.mu.Lock()
-	p, _ := s.linkPreviewCacheLocked().peek(rawURL)
+	p, _ := s.linkPreviewCacheLocked().Peek(rawURL)
 	s.mu.Unlock()
 	return p
 }
@@ -82,7 +84,7 @@ func (s *Service) URLPreview(ctx context.Context, roomID id.RoomID, rawURL strin
 		return nil, nil
 	}
 	s.mu.Lock()
-	cached, ok := s.linkPreviewCacheLocked().get(rawURL)
+	cached, ok := s.linkPreviewCacheLocked().Get(rawURL)
 	s.mu.Unlock()
 	if ok {
 		return cached, nil
@@ -112,7 +114,7 @@ func (s *Service) fetchURLPreview(ctx context.Context, rawURL string) (*state.Li
 		return nil, err
 	}
 	s.mu.Lock()
-	s.linkPreviewCacheLocked().put(rawURL, preview, 0)
+	s.linkPreviewCacheLocked().Put(rawURL, preview, 0)
 	db := s.sqlDB
 	s.mu.Unlock()
 	if err := saveURLPreviewDB(ctx, db, rawURL, preview, time.Now()); err != nil {
@@ -185,15 +187,15 @@ func (s *Service) loadURLPreviews(ctx context.Context) {
 	c := s.linkPreviewCacheLocked()
 	for i, u := range urls {
 		if i < len(previews) {
-			c.put(u, previews[i], 0)
+			c.Put(u, previews[i], 0)
 		}
 	}
 	s.mu.Unlock()
 }
 
-func (s *Service) linkPreviewCacheLocked() *lruCache[string, *state.LinkPreview] {
+func (s *Service) linkPreviewCacheLocked() *lru.Cache[string, *state.LinkPreview] {
 	if s.linkPreviews == nil {
-		s.linkPreviews = newTTLCache[string, *state.LinkPreview](linkPreviewCacheMax, linkPreviewCacheTTL)
+		s.linkPreviews = lru.NewTTL[string, *state.LinkPreview](linkPreviewCacheMax, linkPreviewCacheTTL)
 	}
 	return s.linkPreviews
 }
@@ -202,7 +204,7 @@ func (s *Service) linkPreviewCacheLocked() *lruCache[string, *state.LinkPreview]
 // no preview, as opposed to a failure worth retrying: the server refused
 // (MSC4452's 403), could not fetch the page, or does not implement previews.
 func isPreviewMiss(err error) bool {
-	if isEndpointUnsupported(err) {
+	if mxerr.IsEndpointUnsupported(err) {
 		return true
 	}
 	var httpErr mautrix.HTTPError

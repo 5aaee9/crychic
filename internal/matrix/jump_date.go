@@ -10,6 +10,8 @@ import (
 
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/matrix/mxerr"
 )
 
 // JumpToDate opens a focused timeline at the first rendered message on or
@@ -19,10 +21,10 @@ import (
 // message. Returns the event ID the timeline is focused on.
 func (s *Service) JumpToDate(ctx context.Context, roomID id.RoomID, day time.Time) (id.EventID, error) {
 	if s == nil || s.client == nil || s.client.Client == nil {
-		return "", ErrClientUnavailable
+		return "", mxerr.ErrClientUnavailable
 	}
 	if !s.client.IsLoggedIn() {
-		return "", ErrNotLoggedIn
+		return "", mxerr.ErrNotLoggedIn
 	}
 	if roomID == "" {
 		return "", ErrNoRoomSelected
@@ -60,7 +62,7 @@ func classifyJumpDateError(err error) error {
 	switch {
 	case errors.Is(err, mautrix.MNotFound):
 		return ErrJumpDateNoMessages
-	case isEndpointUnsupported(err):
+	case mxerr.IsEndpointUnsupported(err):
 		return ErrJumpDateUnsupported
 	}
 	return err

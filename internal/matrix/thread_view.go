@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -76,7 +77,7 @@ func (s *Service) threadFallbackTarget(roomID id.RoomID, root id.EventID) id.Eve
 // replies at once, then the newest page from the server.
 func (s *Service) OpenThread(ctx context.Context, roomID id.RoomID, rootID id.EventID) error {
 	if s == nil || s.client == nil || roomID == "" || rootID == "" {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	var session uint64
 	s.store.WithLock(func(st *state.Store) {
@@ -112,7 +113,7 @@ func (s *Service) OpenThread(ctx context.Context, roomID id.RoomID, rootID id.Ev
 		return nil
 	}
 	err := s.paginateThread(ctx, roomID, session, rootID, "")
-	if _, ignored := IgnoredSender(rootErr); ignored {
+	if _, ignored := mxerr.IgnoredSender(rootErr); ignored {
 		return rootErr
 	}
 	return err

@@ -11,6 +11,7 @@ import (
 
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 	"github.com/rs/zerolog"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -81,7 +82,7 @@ func (s *Service) deviceNotificationSetting(ctx context.Context, userID id.UserI
 func (s *Service) SetDeviceNotificationsSilenced(ctx context.Context, silenced bool) error {
 	_, deviceID := s.ownDevice()
 	if deviceID == "" || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	content := localNotificationSettings{IsSilenced: silenced}
 	for _, evtType := range localNotificationSettingsTypes(msc.LocalNotificationSettings.Writes(), deviceID) {

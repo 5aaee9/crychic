@@ -9,6 +9,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/lru"
 	"crychic/internal/mediacodec"
 	"crychic/internal/state"
 )
@@ -77,9 +78,9 @@ func (s *Service) rehostPreviewImage(ctx context.Context, src id.ContentURIStrin
 	key := rehostKey{src, encrypt}
 	s.mu.Lock()
 	if s.rehostedPreviewImages == nil {
-		s.rehostedPreviewImages = newLRUCache[rehostKey, rehostedImage](rehostedPreviewImagesMax)
+		s.rehostedPreviewImages = lru.New[rehostKey, rehostedImage](rehostedPreviewImagesMax)
 	}
-	img, ok := s.rehostedPreviewImages.get(key)
+	img, ok := s.rehostedPreviewImages.Get(key)
 	s.mu.Unlock()
 	if ok {
 		return img, nil
@@ -101,7 +102,7 @@ func (s *Service) rehostPreviewImage(ctx context.Context, src id.ContentURIStrin
 		return rehostedImage{}, err
 	}
 	s.mu.Lock()
-	s.rehostedPreviewImages.put(key, img, 0)
+	s.rehostedPreviewImages.Put(key, img, 0)
 	s.mu.Unlock()
 	return img, nil
 }

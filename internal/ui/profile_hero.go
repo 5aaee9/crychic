@@ -18,6 +18,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 	"crychic/internal/theme"
 )
@@ -628,7 +629,7 @@ func (a *App) adwProfileBar(cx *core.Scope, c profileCard, avatar core.Node, nam
 // getUserBanner returns userID's MSC4427 profile banner, or "".
 func getUserBanner(ctx context.Context, svc *matrix.Service, userID id.UserID) (id.ContentURIString, error) {
 	if svc == nil {
-		return "", matrix.ErrClientUnavailable
+		return "", mxerr.ErrClientUnavailable
 	}
 	return svc.GetUserBanner(ctx, userID)
 }

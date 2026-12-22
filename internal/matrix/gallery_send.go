@@ -10,6 +10,8 @@ import (
 
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/matrix/mxerr"
 )
 
 // Gallery is a single message. Item order is the order of selection, not
@@ -24,7 +26,7 @@ type Gallery struct {
 
 func (s *Service) SendGallery(ctx context.Context, roomID id.RoomID, gallery Gallery) error {
 	if s.client == nil || s.client.Account == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	if roomID == "" {
 		return ErrNoRoomSelected

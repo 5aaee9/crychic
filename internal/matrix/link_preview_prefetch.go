@@ -84,7 +84,7 @@ func (s *Service) prefetchURLPreviews(jobs []linkPreviewJob) {
 			continue
 		}
 		s.mu.Lock()
-		_, cached := s.linkPreviewCacheLocked().get(j.url)
+		_, cached := s.linkPreviewCacheLocked().Get(j.url)
 		s.mu.Unlock()
 		if !cached {
 			s.queueLinkPreview(j)

@@ -11,6 +11,8 @@ import (
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 	"maunium.net/go/mautrix/oauth"
+
+	"crychic/internal/matrix/mxerr"
 )
 
 // AccountManagementAction identifies an action on an OAuth 2.0 account
@@ -39,14 +41,14 @@ type AccountManagement struct {
 // when the server does not support the OAuth 2.0 API.
 func (s *Service) AccountManagement(ctx context.Context) (*AccountManagement, error) {
 	if s.client == nil || s.client.Client == nil {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	return accountManagement(ctx, s.client.Client)
 }
 
 func accountManagement(ctx context.Context, cli *mautrix.Client) (*AccountManagement, error) {
 	meta, err := cli.OAuthGetServerMetadata(ctx)
-	if isEndpointUnsupported(err) {
+	if mxerr.IsEndpointUnsupported(err) {
 		return nil, nil
 	} else if err != nil {
 		return nil, err

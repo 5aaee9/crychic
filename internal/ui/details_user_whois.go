@@ -12,6 +12,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 )
 
 func (a *App) adminWhois(ctx context.Context, userID id.UserID) ([]matrix.WhoisSession, bool, error) {
@@ -19,7 +20,7 @@ func (a *App) adminWhois(ctx context.Context, userID id.UserID) ([]matrix.WhoisS
 		return a.adminWhoisFn(ctx, userID)
 	}
 	if a.matrix == nil {
-		return nil, false, matrix.ErrClientUnavailable
+		return nil, false, mxerr.ErrClientUnavailable
 	}
 	return a.matrix.AdminWhois(ctx, userID)
 }

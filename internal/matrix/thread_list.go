@@ -7,6 +7,7 @@ import (
 	"context"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 
@@ -38,7 +39,7 @@ func (s *Service) SupportsThreadList() bool {
 // the room's thread summaries where the server knows more replies.
 func (s *Service) ListThreads(ctx context.Context, roomID id.RoomID, participated bool, from string) (*ThreadListPage, error) {
 	if s == nil || s.client == nil || !s.client.IsLoggedIn() || roomID == "" {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	include := mautrix.ThreadIncludeAll
 	if participated {

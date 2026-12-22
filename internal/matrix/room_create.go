@@ -4,6 +4,7 @@
 package matrix
 
 import (
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/matrix/rtcwire"
 
 	"context"
@@ -114,7 +115,7 @@ func stateEvent(typ event.Type, stateKey string, content any) *event.Event {
 
 func (s *Service) createRoom(ctx context.Context, request *mautrix.ReqCreateRoom) (id.RoomID, error) {
 	if s == nil || s.client == nil || s.client.API == nil || s.client.Client == nil {
-		return "", ErrClientUnavailable
+		return "", mxerr.ErrClientUnavailable
 	}
 	response, err := s.client.API.CreateRoom(ctx, request)
 	if err != nil {

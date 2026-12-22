@@ -43,7 +43,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
-	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 	"crychic/internal/uiprof"
 )
@@ -3586,7 +3586,7 @@ func (a *App) jumpToMessageFrom(roomID id.RoomID, eventID, fromEventID id.EventI
 			if a.matrix != svc {
 				return
 			}
-			if _, ignored := matrix.IgnoredSender(err); ignored {
+			if _, ignored := mxerr.IgnoredSender(err); ignored {
 				a.showToast(locales.MsgIgnored(cx))
 				return
 			}

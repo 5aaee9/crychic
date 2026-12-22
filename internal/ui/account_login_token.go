@@ -13,6 +13,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 )
 
 func (a *App) generateLoginToken(ctx context.Context, svc *matrix.Service, auth *matrix.UIAuth) (matrix.LoginToken, error) {
@@ -20,7 +21,7 @@ func (a *App) generateLoginToken(ctx context.Context, svc *matrix.Service, auth 
 		return a.generateLoginTokenFn(ctx, auth)
 	}
 	if svc == nil {
-		return matrix.LoginToken{}, matrix.ErrClientUnavailable
+		return matrix.LoginToken{}, mxerr.ErrClientUnavailable
 	}
 	return svc.GenerateLoginToken(ctx, auth)
 }

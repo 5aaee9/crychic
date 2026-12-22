@@ -22,6 +22,7 @@ import (
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/mxerr"
 
 	"crychic/internal/state"
 )
@@ -1419,7 +1420,7 @@ func (s *Service) resolvePendingRepliesAsync(roomID id.RoomID, eventIDs []id.Eve
 			ev, err := s.client.GetEvent(ctx, roomID, eid)
 			s.mu.Lock()
 			delete(s.replyFetching, eid)
-			if sender, ok := IgnoredSender(err); ok {
+			if sender, ok := mxerr.IgnoredSender(err); ok {
 				s.mu.Unlock()
 				resolved[eid] = state.IgnoredReply(eid, sender)
 				continue

@@ -16,6 +16,7 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -30,7 +31,7 @@ func (a *App) removeSpaceChild(ctx context.Context, svc *matrix.Service, spaceID
 		return a.removeSpaceChildHook(ctx, spaceID, childID, revokeMembers)
 	}
 	if svc == nil {
-		return matrix.ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return svc.RemoveSpaceChild(ctx, spaceID, childID, revokeMembers)
 }
@@ -157,7 +158,7 @@ func (a *App) moveSpaceChild(ctx context.Context, svc *matrix.Service, spaceID, 
 		return a.moveSpaceChildHook(ctx, spaceID, childID, delta)
 	}
 	if svc == nil {
-		return matrix.ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return svc.MoveSpaceChild(ctx, spaceID, childID, delta)
 }

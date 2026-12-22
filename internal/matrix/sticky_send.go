@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/mxerr"
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -28,7 +29,7 @@ func (s *Service) SendStickyEvent(ctx context.Context, roomID id.RoomID, evtType
 		return "", ErrInvalidStickyDuration
 	}
 	if s.client == nil || s.client.Client == nil {
-		return "", ErrClientUnavailable
+		return "", mxerr.ErrClientUnavailable
 	}
 	if versions := s.client.Client.SpecVersions; versions != nil && !versions.Supports(msc.StickyEventsFeature) {
 		return "", ErrStickyUnsupported

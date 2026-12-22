@@ -12,6 +12,7 @@ import (
 	"maunium.net/go/mautrix/crypto/ssss"
 	"maunium.net/go/mautrix/event"
 
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -85,7 +86,7 @@ func storeRecoverySecrets(ctx context.Context, mach *ssss.Machine, key *Recovery
 // it gets ErrRecoverySecretsMissing and can reset encryption instead.
 func (s *Service) ChangeRecoveryKey(ctx context.Context, key *RecoveryKey) error {
 	if s.client == nil || s.client.SSSSMachine() == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	keys, backupKey := s.client.LocalRecoverySecrets()
 	secrets, err := localRecoverySecrets(keys, backupKey)

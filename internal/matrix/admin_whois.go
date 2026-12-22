@@ -12,6 +12,8 @@ import (
 
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/matrix/mxerr"
 )
 
 // WhoisSession is one device of an account as its homeserver last saw it:
@@ -28,7 +30,7 @@ type WhoisSession struct {
 // signed-in user look, which it allows server administrators.
 func (s *Service) AdminWhois(ctx context.Context, userID id.UserID) (sessions []WhoisSession, ok bool, err error) {
 	if s.client == nil || s.client.Client == nil {
-		return nil, false, ErrClientUnavailable
+		return nil, false, mxerr.ErrClientUnavailable
 	}
 	return adminWhois(ctx, s.client.Client, userID)
 }
@@ -36,7 +38,7 @@ func (s *Service) AdminWhois(ctx context.Context, userID id.UserID) (sessions []
 func adminWhois(ctx context.Context, cli *mautrix.Client, userID id.UserID) ([]WhoisSession, bool, error) {
 	resp, err := cli.AdminWhoIs(ctx, userID)
 	if err != nil {
-		if isEndpointUnsupported(err) || errors.Is(err, mautrix.MForbidden) ||
+		if mxerr.IsEndpointUnsupported(err) || errors.Is(err, mautrix.MForbidden) ||
 			errors.Is(err, mautrix.MNotFound) || errors.Is(err, mautrix.MInvalidParam) {
 			return nil, false, nil
 		}

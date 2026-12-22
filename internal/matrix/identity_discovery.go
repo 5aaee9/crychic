@@ -16,6 +16,7 @@ import (
 	"golang.org/x/text/cases"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -215,7 +216,7 @@ func (s *Service) SubmitIdentityPhoneCode(ctx context.Context, v *ThreePIDValida
 
 func (s *Service) BindThreePID(ctx context.Context, v *ThreePIDValidation, locale string) error {
 	if s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	if v == nil || v.SID == "" || v.ClientSecret == "" {
 		return ErrThreePIDNotValidated
@@ -232,7 +233,7 @@ func (s *Service) BindThreePID(ctx context.Context, v *ThreePIDValidation, local
 
 func (s *Service) UnbindThreePID(ctx context.Context, p ThreePID) error {
 	if s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	body := map[string]string{"medium": string(p.Medium), "address": p.Address}
 	if cfg := s.IdentityServerState(); cfg.Mode == state.IdentityServerConfigured && cfg.BaseURL != "" {

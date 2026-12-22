@@ -16,6 +16,8 @@ import (
 
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/matrix/mxerr"
 )
 
 // ThreePIDMedium is the kind of a third-party identifier on the account.
@@ -70,7 +72,7 @@ type ThreePIDValidation struct {
 // ThreePIDs lists the email addresses and phone numbers on the account.
 func (s *Service) ThreePIDs(ctx context.Context) ([]ThreePID, error) {
 	if s.client == nil || s.client.Client == nil {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	return threePIDs(ctx, s.client.Client)
 }
@@ -94,7 +96,7 @@ func threePIDs(ctx context.Context, cli *mautrix.Client) ([]ThreePID, error) {
 // RequestEmailValidation has the server mail a confirmation link to email.
 func (s *Service) RequestEmailValidation(ctx context.Context, email string) (*ThreePIDValidation, error) {
 	if s.client == nil || s.client.Client == nil {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	return requestEmailValidation(ctx, s.client.Client, email)
 }
@@ -109,7 +111,7 @@ func requestEmailValidation(ctx context.Context, cli *mautrix.Client, email stri
 // international number starting with "+".
 func (s *Service) RequestPhoneValidation(ctx context.Context, phone string) (*ThreePIDValidation, error) {
 	if s.client == nil || s.client.Client == nil {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	return requestPhoneValidation(ctx, s.client.Client, phone)
 }
@@ -141,7 +143,7 @@ func requestThreePIDValidation(ctx context.Context, cli *mautrix.Client, medium 
 // SubmitPhoneCode confirms a phone number with the code texted to it.
 func (s *Service) SubmitPhoneCode(ctx context.Context, v *ThreePIDValidation, code string) error {
 	if s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return submitPhoneCode(ctx, s.client.Client.Client, v, code)
 }
@@ -194,7 +196,7 @@ func submitPhoneCode(ctx context.Context, hc *http.Client, v *ThreePIDValidation
 // is not confirmed yet returns ErrThreePIDNotValidated.
 func (s *Service) AddThreePID(ctx context.Context, v *ThreePIDValidation, auth *UIAuth) error {
 	if s.client == nil || s.client.Client == nil || s.client.Account == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return addThreePID(ctx, s.client.Client, s.client.Account.UserID, v, auth)
 }
@@ -213,7 +215,7 @@ func addThreePID(ctx context.Context, cli *mautrix.Client, userID id.UserID, v *
 // DeleteThreePID removes an address from the account.
 func (s *Service) DeleteThreePID(ctx context.Context, p ThreePID) error {
 	if s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return deleteThreePID(ctx, s.client.Client, p)
 }

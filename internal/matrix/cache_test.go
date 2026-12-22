@@ -117,7 +117,7 @@ func TestLightboxImagesStayOutOfMemoryCache(t *testing.T) {
 	if mi, err := mm.Fetch(ctx, MediaRef{MXC: uri, Use: MediaOriginal}); err != nil || mi.RGBA.Bounds().Dx() != maxOriginalEdge {
 		t.Fatalf("original = %v, %v; want it bounded to %dpx", mi, err, maxOriginalEdge)
 	}
-	if b := mm.mem.cache.bytes; b != 0 {
+	if b := mm.MemoryStats().Bytes; b != 0 {
 		t.Fatalf("L1 holds %d bytes after lightbox loads, want 0", b)
 	}
 

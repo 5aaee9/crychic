@@ -17,6 +17,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -32,7 +33,7 @@ func (a *App) scheduleText(ctx context.Context, svc *matrix.Service, roomID id.R
 		return a.scheduleTextFn(ctx, roomID, text, rel, previews, at)
 	}
 	if svc == nil {
-		return matrix.ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return svc.ScheduleText(ctx, roomID, text, rel, true, previews, at)
 }

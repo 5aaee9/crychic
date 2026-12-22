@@ -17,6 +17,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 )
 
 // serverInfoView holds the server page state. The expanded flags outlive a
@@ -56,7 +57,7 @@ func (a *App) fetchServerInfo(ctx context.Context, svc *matrix.Service, serverNa
 		return a.fetchServerInfoFn(ctx, serverName)
 	}
 	if svc == nil {
-		return matrix.ServerInfo{}, matrix.ErrClientUnavailable
+		return matrix.ServerInfo{}, mxerr.ErrClientUnavailable
 	}
 	if serverName == "" {
 		return svc.FetchServerInfo(ctx)

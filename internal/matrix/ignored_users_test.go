@@ -17,6 +17,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/mxerr"
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -322,7 +323,7 @@ func TestIgnoredEventFetch(t *testing.T) {
 				st.Timelines[ignoreRoom][0].ReplyTo = &state.ReplyRef{EventID: target, Snippet: "fallback"}
 			})
 			_, err := svc.FocusMessage(context.Background(), ignoreRoom, target)
-			if _, ok := IgnoredSender(err); !ok {
+			if _, ok := mxerr.IgnoredSender(err); !ok {
 				t.Fatalf("focus error: %v", err)
 			}
 			svc.resolveMissingPinnedEvents(ignoreRoom, []id.EventID{target})

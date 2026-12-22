@@ -11,6 +11,7 @@ import (
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/pushrules"
 
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -198,7 +199,7 @@ func accountNotifyChanges(rs *pushrules.PushRuleset, next AccountNotifySettings)
 // are changed with AddNotifyKeyword and RemoveNotifyKeyword.
 func (s *Service) SetAccountNotifySettings(ctx context.Context, next AccountNotifySettings) error {
 	if s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	s.pushRulesMu.Lock()
 	defer s.pushRulesMu.Unlock()
@@ -236,7 +237,7 @@ func (s *Service) AddNotifyKeyword(ctx context.Context, keyword string) error {
 		return ErrNotifyKeywordSlash
 	}
 	if s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	s.pushRulesMu.Lock()
 	defer s.pushRulesMu.Unlock()
@@ -262,7 +263,7 @@ func (s *Service) AddNotifyKeyword(ctx context.Context, keyword string) error {
 // RemoveNotifyKeyword removes a keyword rule.
 func (s *Service) RemoveNotifyKeyword(ctx context.Context, keyword string) error {
 	if s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	s.pushRulesMu.Lock()
 	defer s.pushRulesMu.Unlock()

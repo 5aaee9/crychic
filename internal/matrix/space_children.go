@@ -11,6 +11,7 @@ import (
 	"slices"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -63,7 +64,7 @@ func (s *Service) canSendState(ctx context.Context, roomID id.RoomID, typ event.
 // ErrSpaceMembersNotAdmitted. The space's room list updates through sync.
 func (s *Service) AddSpaceChild(ctx context.Context, spaceID, childID id.RoomID, admitMembers bool) error {
 	if s == nil || s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	var joined bool
 	s.store.WithRLock(func(st *state.Store) { joined = st.Rooms[childID] != nil })
@@ -140,7 +141,7 @@ func (s *Service) admitSpaceMembers(ctx context.Context, roomID, spaceID id.Room
 
 func (s *Service) sendSpaceChild(ctx context.Context, spaceID, childID id.RoomID, via []string) error {
 	if s == nil || s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	_, err := s.client.Client.SendStateEvent(ctx, spaceID, event.StateSpaceChild, string(childID), &event.SpaceChildEventContent{Via: via})
 	return err
@@ -153,7 +154,7 @@ func (s *Service) sendSpaceChild(ctx context.Context, spaceID, childID id.RoomID
 // ErrSpaceMembersStillAdmitted.
 func (s *Service) RemoveSpaceChild(ctx context.Context, spaceID, childID id.RoomID, revokeMembers bool) error {
 	if s == nil || s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	if childID == "" || childID == spaceID {
 		return ErrInvalidSpaceChild
@@ -255,7 +256,7 @@ func (s *Service) sendJoinRules(ctx context.Context, roomID id.RoomID, content e
 // once; a failed write puts back every order the server did not accept.
 func (s *Service) MoveSpaceChild(ctx context.Context, spaceID, childID id.RoomID, delta int) error {
 	if s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	if !s.CanEditSpaceChildren(ctx, spaceID) {
 		return ErrSpaceChildForbidden

@@ -18,6 +18,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 )
 
 type roomSourceKind uint8
@@ -52,7 +53,7 @@ func (a *App) getRoomSource(ctx context.Context, svc *matrix.Service, roomID id.
 		return a.getRoomSourceFn(ctx, roomID)
 	}
 	if svc == nil {
-		return nil, matrix.ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	return svc.GetRoomSource(ctx, roomID)
 }

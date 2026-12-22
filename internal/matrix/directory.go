@@ -14,6 +14,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -91,7 +92,7 @@ type publicRoomsRequest struct {
 // networks network picks, continuing from since.
 func (s *Service) SearchRoomDirectory(ctx context.Context, query, server string, network DirectoryNetworkFilter, kind DirectoryKind, since string) (*DirectoryPage, error) {
 	if s.client == nil || s.client.Client == nil {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	req := mautrix.ReqPublicRooms{
 		Limit: roomDirectoryPageSize,
@@ -196,7 +197,7 @@ func (s *Service) SearchUserDirectory(ctx context.Context, query string) (*UserD
 		return &UserDirectoryResult{}, nil
 	}
 	if s.client == nil || s.client.Client == nil {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	resp, err := s.client.Client.SearchUserDirectory(ctx, query, userDirectoryLimit)
 	if err != nil {
@@ -223,7 +224,7 @@ func (s *Service) SearchUserDirectory(ctx context.Context, query string) (*UserD
 // user and so be missing from the user directory.
 func (s *Service) LookupUser(ctx context.Context, userID id.UserID) (DirectoryUser, error) {
 	if s == nil || userID == "" || s.client == nil || s.client.API == nil || s.client.Client == nil || s.client.Account == nil {
-		return DirectoryUser{}, ErrClientUnavailable
+		return DirectoryUser{}, mxerr.ErrClientUnavailable
 	}
 	return s.lookupCachedUser(ctx, userID)
 }

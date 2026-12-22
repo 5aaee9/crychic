@@ -23,6 +23,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -126,7 +127,7 @@ func (s *settingsState) stickersPage(cx *core.Scope) core.Node {
 								func(item state.CustomEmoji, done func(error)) {
 									service := s.app.matrix
 									if service == nil {
-										done(matrix.ErrClientUnavailable)
+										done(mxerr.ErrClientUnavailable)
 										return
 									}
 									go func() {

@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 	"go.mau.fi/util/jsontime"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
@@ -406,7 +407,7 @@ func TestGetMutualRoomsPropagatesOtherErrors(t *testing.T) {
 	}
 
 	svc := &Service{store: state.NewStore()}
-	if _, err := svc.GetMutualRooms(context.Background(), "@alice:example.org"); !errors.Is(err, ErrClientUnavailable) {
+	if _, err := svc.GetMutualRooms(context.Background(), "@alice:example.org"); !errors.Is(err, mxerr.ErrClientUnavailable) {
 		t.Fatalf("nil client err = %v, want ErrClientUnavailable", err)
 	}
 }

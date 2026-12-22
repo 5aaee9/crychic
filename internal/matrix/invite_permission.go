@@ -13,6 +13,7 @@ import (
 	"net/http"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 
@@ -112,7 +113,7 @@ func (s *Service) loadInvitePermissionConfig(ctx context.Context) {
 // account data (MSC4380) to block or allow incoming room invites from all users.
 func (s *Service) SetBlockInvites(ctx context.Context, block bool) error {
 	if s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	s.invitePermMu.Lock()
 	defer s.invitePermMu.Unlock()

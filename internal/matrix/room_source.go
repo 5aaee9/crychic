@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 )
@@ -48,7 +49,7 @@ type RoomStateEntry struct {
 // out.
 func (s *Service) GetRoomSource(ctx context.Context, roomID id.RoomID) (*RoomSource, error) {
 	if s.client == nil || s.client.DB == nil {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	fetchMembers := true
 	if dbRoom, err := s.client.DB.Room.Get(ctx, roomID); err == nil && dbRoom != nil && dbRoom.HasMemberList {

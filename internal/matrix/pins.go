@@ -13,6 +13,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -164,7 +165,7 @@ func (s *Service) resolveMissingPinnedEvents(roomID id.RoomID, ids []id.EventID)
 	for _, eid := range ids {
 		ev, err := s.client.GetEvent(ctx, roomID, eid)
 		var m *state.Message
-		if sender, ok := IgnoredSender(err); ok {
+		if sender, ok := mxerr.IgnoredSender(err); ok {
 			var senderName string
 			if sender != "" {
 				senderName = s.resolveMemberName(roomID, sender)

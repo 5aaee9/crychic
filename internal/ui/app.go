@@ -20,6 +20,7 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/netfault"
 	"crychic/internal/netproxy"
 	"crychic/internal/secretstore"
@@ -340,7 +341,7 @@ func (a *App) getUserTimeZone(ctx context.Context, svc *matrix.Service, userID i
 		return a.getUserTimeZoneFn(ctx, userID)
 	}
 	if svc == nil {
-		return "", matrix.ErrClientUnavailable
+		return "", mxerr.ErrClientUnavailable
 	}
 	return svc.GetUserTimeZone(ctx, userID)
 }
@@ -350,7 +351,7 @@ func (a *App) getOwnTimeZone(ctx context.Context, svc *matrix.Service) (string, 
 		return a.getOwnTimeZoneFn(ctx)
 	}
 	if svc == nil {
-		return "", matrix.ErrClientUnavailable
+		return "", mxerr.ErrClientUnavailable
 	}
 	return svc.GetOwnTimeZone(ctx)
 }
@@ -360,7 +361,7 @@ func (a *App) setOwnTimeZone(ctx context.Context, svc *matrix.Service, tz string
 		return a.setOwnTimeZoneFn(ctx, tz)
 	}
 	if svc == nil {
-		return matrix.ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return svc.SetOwnTimeZone(ctx, tz)
 }
@@ -370,7 +371,7 @@ func (a *App) getUserBio(ctx context.Context, svc *matrix.Service, userID id.Use
 		return a.getUserBioFn(ctx, userID)
 	}
 	if svc == nil {
-		return matrix.UserBio{}, matrix.ErrClientUnavailable
+		return matrix.UserBio{}, mxerr.ErrClientUnavailable
 	}
 	return svc.GetUserBio(ctx, userID)
 }
@@ -380,7 +381,7 @@ func (a *App) getUserProperties(ctx context.Context, svc *matrix.Service, userID
 		return a.getUserPropertiesFn(ctx, userID)
 	}
 	if svc == nil {
-		return "", matrix.ErrClientUnavailable
+		return "", mxerr.ErrClientUnavailable
 	}
 	return svc.GetUserProperties(ctx, userID)
 }
@@ -390,7 +391,7 @@ func (a *App) getOwnBio(ctx context.Context, svc *matrix.Service) (matrix.UserBi
 		return a.getOwnBioFn(ctx)
 	}
 	if svc == nil {
-		return matrix.UserBio{}, matrix.ErrClientUnavailable
+		return matrix.UserBio{}, mxerr.ErrClientUnavailable
 	}
 	return svc.GetOwnBio(ctx)
 }
@@ -400,7 +401,7 @@ func (a *App) setOwnBio(ctx context.Context, svc *matrix.Service, bio string) er
 		return a.setOwnBioFn(ctx, bio)
 	}
 	if svc == nil {
-		return matrix.ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return svc.SetOwnBio(ctx, bio)
 }
@@ -410,7 +411,7 @@ func (a *App) rerequestSession(ctx context.Context, svc *matrix.Service, roomID 
 		return a.rerequestSessionFn(ctx, roomID, sessionID, sender)
 	}
 	if svc == nil {
-		return matrix.ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return svc.RerequestSession(ctx, roomID, sessionID, sender)
 }

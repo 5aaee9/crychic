@@ -16,6 +16,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -43,7 +44,7 @@ func (a *App) actOnScheduled(ctx context.Context, svc *matrix.Service, action sc
 		return a.scheduledActionFn(ctx, action, roomID, delayID)
 	}
 	if svc == nil {
-		return matrix.ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	switch action {
 	case scheduledSendNow:

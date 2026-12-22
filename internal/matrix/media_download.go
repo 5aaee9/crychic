@@ -26,6 +26,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/config"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/netproxy"
 )
 
@@ -87,7 +88,7 @@ func (m *MediaManager) fetchMediaBytes(
 	}
 	baseURL, token, ok := m.session()
 	if !ok {
-		return nil, "", ErrNotLoggedIn
+		return nil, "", mxerr.ErrNotLoggedIn
 	}
 	parsed, err := mxc.Parse()
 	if err != nil || parsed.IsEmpty() {
@@ -184,7 +185,7 @@ func (m *MediaManager) saveAttachment(
 
 	baseURL, token, ok := m.session()
 	if !ok {
-		return "", ErrNotLoggedIn
+		return "", mxerr.ErrNotLoggedIn
 	}
 	parsed, err := mxc.Parse()
 	if err != nil || parsed.IsEmpty() {
@@ -432,7 +433,7 @@ func (m *MediaManager) MediaFile(ctx context.Context, ref FileRef, onProgress fu
 	}
 	baseURL, token, ok := m.session()
 	if !ok {
-		return "", ErrNotLoggedIn
+		return "", mxerr.ErrNotLoggedIn
 	}
 	parsed, err := ref.MXC.Parse()
 	if err != nil || parsed.IsEmpty() {

@@ -17,6 +17,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/msc"
 	"crychic/internal/state"
 )
@@ -213,7 +214,7 @@ func (s *Service) GetStickerEventDetails(ctx context.Context, roomID id.RoomID, 
 // to the user's globally enabled image pack rooms account data.
 func (s *Service) SubscribeToRoomPack(ctx context.Context, ref ImageSourcePackRef) error {
 	if s == nil || s.client == nil || s.client.Client == nil || s.client.DB == nil || s.client.Account == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	if ref.RoomID == "" {
 		return fmt.Errorf("missing pack room ID")
@@ -291,7 +292,7 @@ func (s *Service) SetRoomPackWatched(ctx context.Context, roomID id.RoomID, stat
 
 func (s *Service) updateWatchedImagePacks(ctx context.Context, roomID id.RoomID, stateKey string, watched bool) error {
 	if s == nil || s.client == nil || s.client.Client == nil || s.client.Account == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	s.imagePackWatchMu.Lock()
 	defer s.imagePackWatchMu.Unlock()

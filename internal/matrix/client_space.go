@@ -5,6 +5,7 @@ package matrix
 
 import (
 	"context"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 	"errors"
 	"strings"
@@ -140,7 +141,7 @@ func (s *Service) EnsureSpaceHierarchy(spaceID id.RoomID) {
 // room summary.
 func (s *Service) GetRoomSummary(ctx context.Context, roomIDOrAlias string, via []string) (*state.SpaceChildRoom, error) {
 	if s == nil || s.client == nil || !s.client.IsLoggedIn() || s.client.Client == nil || s.client.Client.HomeserverURL == nil {
-		return nil, ErrNotLoggedIn
+		return nil, mxerr.ErrNotLoggedIn
 	}
 	target := strings.TrimSpace(roomIDOrAlias)
 	if target == "" {

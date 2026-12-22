@@ -6,29 +6,13 @@ package matrix
 import (
 	"errors"
 	"fmt"
-	"net/http"
 
 	"maunium.net/go/mautrix"
-	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli"
 	"crychic/internal/mediacodec"
 	"crychic/internal/msc"
 )
-
-// IgnoredSender recognizes MSC4406 even if the server omits the sender.
-func IgnoredSender(err error) (id.UserID, bool) {
-	var httpErr mautrix.HTTPError
-	if !errors.As(err, &httpErr) || httpErr.RespError == nil {
-		return "", false
-	}
-	resp := httpErr.RespError
-	if resp.ErrCode != msc.SenderIgnored.Stable && resp.ErrCode != msc.SenderIgnored.Unstable {
-		return "", false
-	}
-	sender, _ := resp.ExtraData["sender"].(string)
-	return id.UserID(sender), true
-}
 
 var ErrUserLimitExceeded = mautrix.RespError{ErrCode: msc.UserLimitExceeded.ReadForm()}
 
@@ -40,7 +24,6 @@ var (
 	ErrDuplicateAccount             = errors.New("this account is already signed in")
 	ErrAccountNotFound              = errors.New("account not found")
 	ErrPendingAccountNotReady       = errors.New("account sign-in is not complete")
-	ErrClientUnavailable            = errors.New("client unavailable")
 	ErrServiceStopped               = errors.New("account service stopped")
 	ErrNoRoomSelected               = errors.New("no room selected")
 	ErrCryptoStoreUnavailable       = hicli.ErrCryptoStoreUnavailable
@@ -54,7 +37,6 @@ var (
 	ErrRegisterRateLimited          = errors.New("too many requests, try again later")
 	ErrRegisterTokenRequired        = errors.New("enter a registration token")
 	ErrRegisterNoSupportedFlow      = errors.New("this homeserver requires a registration step that is not supported")
-	ErrNotLoggedIn                  = errors.New("not logged in")
 	ErrVerifyInProgress             = errors.New("a verification is already in progress")
 	ErrVerifyNoRequest              = errors.New("no verification request to accept")
 	ErrVerifyNothingConfirm         = errors.New("nothing to confirm")
@@ -124,29 +106,6 @@ var (
 	// ErrInvalidPoll means a poll needs a question and 2 to 20 answers.
 	ErrInvalidPoll = errors.New("a poll needs a question and at least two answers")
 )
-
-// isEndpointUnsupported reports whether err means the homeserver does not
-// implement the endpoint: M_UNRECOGNIZED, or a 404 without errcode from a
-// reverse proxy or an old server. extraStatuses adds more bare statuses that
-// mean the same thing for a particular endpoint.
-func isEndpointUnsupported(err error, extraStatuses ...int) bool {
-	if errors.Is(err, mautrix.MUnrecognized) {
-		return true
-	}
-	var httpErr mautrix.HTTPError
-	if !errors.As(err, &httpErr) || (httpErr.RespError != nil && httpErr.RespError.ErrCode != "") {
-		return false
-	}
-	if httpErr.IsStatus(http.StatusNotFound) {
-		return true
-	}
-	for _, status := range extraStatuses {
-		if httpErr.IsStatus(status) {
-			return true
-		}
-	}
-	return false
-}
 
 // UploadTooLargeError reports a file over the upload size limit, detected
 // before any bytes are sent.

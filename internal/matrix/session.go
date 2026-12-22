@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"maunium.net/go/mautrix"
+
+	"crychic/internal/matrix/mxerr"
 )
 
 // mediaSession is the narrow slice of the authenticated Matrix session that
@@ -51,7 +53,7 @@ func (h *hicliSession) Session() (baseURL, token string, ok bool) {
 func (h *hicliSession) UploadMedia(ctx context.Context, req *mautrix.ReqUploadMedia) (*mautrix.RespMediaUpload, error) {
 	s := h.svc
 	if s == nil || s.client == nil || s.client.Client == nil || !s.client.IsLoggedIn() {
-		return nil, ErrNotLoggedIn
+		return nil, mxerr.ErrNotLoggedIn
 	}
 	return s.client.Client.UploadMedia(ctx, *req)
 }

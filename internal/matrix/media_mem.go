@@ -3,28 +3,30 @@
 
 package matrix
 
+import "crychic/internal/matrix/lru"
+
 // memPool is one strictly bounded LRU of media in memory. Callers hold
 // MediaManager.mu.
 type memPool struct {
-	cache *lruCache[string, *MediaImage]
+	cache *lru.Cache[string, *MediaImage]
 }
 
 func newMemPool(maxItems int, maxBytes int64) memPool {
-	return memPool{cache: newBytesLRUCache[string, *MediaImage](maxItems, maxBytes)}
+	return memPool{cache: lru.NewBytes[string, *MediaImage](maxItems, maxBytes)}
 }
 
 // get returns the entry under key and promotes it.
 func (p *memPool) get(key string) *MediaImage {
-	mi, _ := p.cache.get(key)
+	mi, _ := p.cache.Get(key)
 	return mi
 }
 
 func (p *memPool) put(key string, mi *MediaImage, size int64) {
-	p.cache.put(key, mi, size)
+	p.cache.Put(key, mi, size)
 }
 
 func (p *memPool) reset() {
-	p.cache.clear()
+	p.cache.Clear()
 }
 
 // memGetLocked looks key up in L1.
@@ -59,7 +61,7 @@ func (m *MediaManager) MemoryStats() MediaMemoryStats {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	items, maxItems, bytes, maxBytes := m.mem.cache.stats()
+	items, maxItems, bytes, maxBytes := m.mem.cache.Stats()
 	return MediaMemoryStats{
 		Bytes:    bytes,
 		MaxBytes: maxBytes,
@@ -86,5 +88,5 @@ func (m *MediaManager) SetMemoryLimits(maxItems int, maxBytes int64) {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.mem.cache.setLimits(maxItems, maxBytes)
+	m.mem.cache.SetLimits(maxItems, maxBytes)
 }

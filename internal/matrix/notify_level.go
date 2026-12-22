@@ -12,6 +12,7 @@ import (
 	"maunium.net/go/mautrix/id"
 	"maunium.net/go/mautrix/pushrules"
 
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -60,7 +61,7 @@ func isRoomMuteRule(rule *pushrules.PushRule, roomID id.RoomID) bool {
 // failure in between leaves the room muted instead of notifying.
 func (s *Service) SetRoomNotifyLevel(ctx context.Context, roomID id.RoomID, level state.RoomNotifyLevel) error {
 	if s.client == nil || s.client.Client == nil || roomID == "" {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	s.pushRulesMu.Lock()
 	defer s.pushRulesMu.Unlock()

@@ -13,6 +13,7 @@ import (
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -117,14 +118,14 @@ func (s *Service) SearchBridgedRooms(ctx context.Context, network DirectoryNetwo
 		return nil, nil
 	}
 	if s.client == nil || s.client.Client == nil {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	ctx, cancel := context.WithTimeout(ctx, thirdPartyTimeout)
 	defer cancel()
 	cli := s.client.Client
 	info, err := fetchThirdPartyProtocol(ctx, cli, network.Protocol)
 	if err != nil {
-		if isEndpointUnsupported(err) {
+		if mxerr.IsEndpointUnsupported(err) {
 			return nil, nil
 		}
 		return nil, err
@@ -135,7 +136,7 @@ func (s *Service) SearchBridgedRooms(ctx context.Context, network DirectoryNetwo
 	}
 	locs, err := thirdPartyLookup[thirdPartyLocation](ctx, cli, "location", network.Protocol, fields)
 	if err != nil {
-		if isEndpointUnsupported(err) {
+		if mxerr.IsEndpointUnsupported(err) {
 			return nil, nil
 		}
 		return nil, err
@@ -171,14 +172,14 @@ func (s *Service) SearchBridgedUsers(ctx context.Context, query string) ([]Direc
 		return nil, nil
 	}
 	if s.client == nil || s.client.Client == nil {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	ctx, cancel := context.WithTimeout(ctx, thirdPartyTimeout)
 	defer cancel()
 	cli := s.client.Client
 	var protocols map[string]thirdPartyProtocolInfo
 	if _, err := cli.MakeRequest(ctx, http.MethodGet, cli.BuildClientURL("v3", "thirdparty", "protocols"), nil, &protocols); err != nil {
-		if isEndpointUnsupported(err) {
+		if mxerr.IsEndpointUnsupported(err) {
 			return nil, nil
 		}
 		return nil, err

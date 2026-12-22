@@ -19,6 +19,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 )
 
 var ErrInvalidEmail = errors.New("enter a valid email address")
@@ -40,7 +41,7 @@ func LooksLikeEmail(raw string) bool {
 
 func (s *Service) InviteByEmail(ctx context.Context, roomID id.RoomID, email, locale string) error {
 	if s.client == nil || s.client.Client == nil || roomID == "" {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	addr, ok := NormalizeEmailAddress(email)
 	if !ok {
@@ -176,7 +177,7 @@ func (s *Service) GetPendingThirdPartyInvites(ctx context.Context, roomID id.Roo
 
 func (s *Service) RevokeThirdPartyInvite(ctx context.Context, roomID id.RoomID, token string) error {
 	if s.client == nil || s.client.Client == nil || roomID == "" || strings.TrimSpace(token) == "" {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	_, err := s.client.Client.SendStateEvent(ctx, roomID, event.StateThirdPartyInvite, token, map[string]any{})
 	if err != nil {

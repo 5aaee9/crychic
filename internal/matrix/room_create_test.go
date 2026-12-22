@@ -15,6 +15,7 @@ import (
 
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
@@ -133,7 +134,7 @@ func TestCreateRoomValidation(t *testing.T) {
 	if _, err := service.CreateRoom(context.Background(), CreateRoomOptions{Name: "  "}); !errors.Is(err, ErrRoomNameRequired) {
 		t.Fatalf("empty name error=%v", err)
 	}
-	if _, err := service.CreateRoom(context.Background(), CreateRoomOptions{Name: "General"}); !errors.Is(err, ErrClientUnavailable) {
+	if _, err := service.CreateRoom(context.Background(), CreateRoomOptions{Name: "General"}); !errors.Is(err, mxerr.ErrClientUnavailable) {
 		t.Fatalf("unavailable error=%v", err)
 	}
 }

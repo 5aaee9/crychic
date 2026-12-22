@@ -14,6 +14,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/hicli"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -274,7 +275,7 @@ func (s *Service) SetOwnStatusMessage(ctx context.Context, msg string) error {
 // SyncHooks.Presence (ingestPresence) to update local state and TTL.
 func (s *Service) publishPresence(ctx context.Context, presence event.Presence, statusMsg *string) error {
 	if s.client == nil || s.client.Client == nil || !s.client.IsLoggedIn() {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	if presence == "" {
 		presence = s.desiredPresence()

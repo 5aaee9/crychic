@@ -11,6 +11,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 )
 
 const recoveryKeyFileName = "recovery-key.txt"
@@ -49,7 +50,7 @@ func (a *App) resetEncryptionFor(ctx context.Context, svc *matrix.Service, r *ma
 		return a.resetEncryptionFn(ctx, r, auth)
 	}
 	if svc == nil {
-		return matrix.ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return svc.ResetEncryption(ctx, r, auth)
 }
@@ -73,7 +74,7 @@ func (a *App) changeRecoveryKey(ctx context.Context, key *matrix.RecoveryKey) er
 		return a.changeRecoveryKeyFn(ctx, key)
 	}
 	if a.matrix == nil {
-		return matrix.ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return a.matrix.ChangeRecoveryKey(ctx, key)
 }

@@ -261,9 +261,9 @@ func TestAccountManagerLoadsMultipleAccountsAndSwitches(t *testing.T) {
 	}
 	check := func(key string, items int, b int64) {
 		t.Helper()
-		c := m.Session(key).Service.Media().mem.cache
-		if c.maxItems != items || c.maxBytes != b {
-			t.Fatalf("%s limits %d/%d", key, c.maxItems, c.maxBytes)
+		c := m.Session(key).Service.Media().MemoryStats()
+		if c.MaxItems != items || c.MaxBytes != b {
+			t.Fatalf("%s limits %d/%d", key, c.MaxItems, c.MaxBytes)
 		}
 	}
 	check("a", 1024, 64<<20)

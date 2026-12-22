@@ -16,6 +16,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 
 	"crychic/internal/state"
 )
@@ -43,11 +44,11 @@ func JoinRuleAllowsKnock(rule event.JoinRule) bool {
 // invites the user, or deny it.
 func (s *Service) KnockRoom(ctx context.Context, roomIDOrAlias string, via []string, reason string) (id.RoomID, error) {
 	if s.client == nil || s.client.Client == nil {
-		return "", ErrClientUnavailable
+		return "", mxerr.ErrClientUnavailable
 	}
 	target := strings.TrimSpace(roomIDOrAlias)
 	if target == "" {
-		return "", ErrClientUnavailable
+		return "", mxerr.ErrClientUnavailable
 	}
 	resp, err := s.client.Client.KnockRoom(ctx, target, &mautrix.ReqKnockRoom{
 		Via:    via,

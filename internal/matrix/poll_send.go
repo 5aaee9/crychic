@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 	"go.mau.fi/util/random"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -21,7 +22,7 @@ import (
 // openPoll returns the poll pollID of roomID that can still take votes.
 func (s *Service) openPoll(ctx context.Context, roomID id.RoomID, pollID id.EventID) (*database.Event, *state.Poll, error) {
 	if s == nil || s.client == nil {
-		return nil, nil, ErrClientUnavailable
+		return nil, nil, mxerr.ErrClientUnavailable
 	}
 	if strings.HasPrefix(string(pollID), "~") {
 		return nil, nil, ErrPollSending
@@ -197,7 +198,7 @@ func pollStartContent(draft PollDraft) map[string]any {
 // thread of rel.
 func (s *Service) SendPoll(ctx context.Context, roomID id.RoomID, draft PollDraft, rel Relation) error {
 	if s == nil || s.client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	draft, ok := draft.Clean()
 	if !ok {

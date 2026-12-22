@@ -4,6 +4,7 @@
 package matrix
 
 import (
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/msc"
 
 	"context"
@@ -166,7 +167,7 @@ func classifyTimeZoneError(err error) error {
 	if err == nil {
 		return nil
 	}
-	if isEndpointUnsupported(err, http.StatusMethodNotAllowed) {
+	if mxerr.IsEndpointUnsupported(err, http.StatusMethodNotAllowed) {
 		return ErrTimeZoneUnsupported
 	}
 	return err

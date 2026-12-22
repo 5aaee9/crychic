@@ -9,6 +9,8 @@ import (
 
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/matrix/mxerr"
 )
 
 // errCodeWeakPassword is the spec's M_WEAK_PASSWORD, which mautrix does not name.
@@ -40,7 +42,7 @@ type reqChangePassword struct {
 // weak returns a *WeakPasswordError.
 func (s *Service) ChangePassword(ctx context.Context, newPassword string, logoutDevices bool, auth *UIAuth) error {
 	if s.client == nil || s.client.Client == nil || s.client.Account == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return changePassword(ctx, s.client.Client, s.client.Account.UserID, newPassword, logoutDevices, auth)
 }

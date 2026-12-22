@@ -14,6 +14,7 @@ import (
 
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -58,7 +59,7 @@ func (s *Service) GetMutualRooms(ctx context.Context, userID id.UserID) (*Mutual
 		return &MutualRoomsResult{}, nil
 	}
 	if s.client == nil || s.client.Client == nil {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 
 	cli := s.client.Client
@@ -147,7 +148,7 @@ func isMutualRoomsUnsupported(cli *mautrix.Client, err error) bool {
 		!cli.SpecVersions.Supports(msc.MutualRoomsFeature) {
 		return true
 	}
-	return isEndpointUnsupported(err, http.StatusNotImplemented) ||
+	return mxerr.IsEndpointUnsupported(err, http.StatusNotImplemented) ||
 		errors.Is(err, mautrix.RespError{ErrCode: "M_UNSUPPORTED"})
 }
 

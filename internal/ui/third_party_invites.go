@@ -13,6 +13,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 )
 
 // thirdPartyInviteTestHooks stands in for the Matrix service in tests.
@@ -69,7 +70,7 @@ func (a *App) revokeThirdPartyInvite(ctx context.Context, svc *matrix.Service, r
 		return h.revoke(ctx, roomID, token)
 	}
 	if svc == nil {
-		return matrix.ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return svc.RevokeThirdPartyInvite(ctx, roomID, token)
 }

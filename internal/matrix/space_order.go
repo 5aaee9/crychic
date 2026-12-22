@@ -13,6 +13,7 @@ import (
 	"slices"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -135,7 +136,7 @@ type spaceOrderUndo struct {
 // accept.
 func (s *Service) ReorderTopLevelSpace(ctx context.Context, spaceID id.RoomID, toIndex int) error {
 	if s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	s.spaceOrderMu.Lock()
 	defer s.spaceOrderMu.Unlock()

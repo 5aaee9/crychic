@@ -16,6 +16,8 @@ import (
 	"time"
 
 	"maunium.net/go/mautrix"
+
+	"crychic/internal/matrix/mxerr"
 )
 
 const (
@@ -231,7 +233,7 @@ func checkUsernameAvailable(ctx context.Context, cli *mautrix.Client, username s
 // automatic m.login.dummy stage, Register returns a *RegisterUIARequiredError.
 func (s *Service) Register(ctx context.Context, req RegisterRequest) error {
 	if s.client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	homeserverURL := strings.TrimSpace(req.HomeserverURL)
 	if homeserverURL == "" {
@@ -355,7 +357,7 @@ func classifyRegisterError(err error) error {
 		return ErrUsernameExclusive
 	case errors.Is(err, mautrix.MLimitExceeded):
 		return ErrRegisterRateLimited
-	case errors.Is(err, mautrix.MForbidden), isEndpointUnsupported(err):
+	case errors.Is(err, mautrix.MForbidden), mxerr.IsEndpointUnsupported(err):
 		return ErrRegisterUnsupported
 	}
 	var httpErr mautrix.HTTPError
@@ -570,7 +572,7 @@ func (s *Service) IsGuest() bool { return s != nil && s.client.IsGuest() }
 
 func (s *Service) RegisterGuest(ctx context.Context, homeserverURL string) error {
 	if s.client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	homeserverURL = strings.TrimSpace(homeserverURL)
 	cli, err := s.tempClient(homeserverURL)

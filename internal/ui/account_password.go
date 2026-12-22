@@ -12,6 +12,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 )
 
 func (a *App) changePassword(ctx context.Context, svc *matrix.Service, newPassword string, logoutDevices bool, auth *matrix.UIAuth) error {
@@ -19,7 +20,7 @@ func (a *App) changePassword(ctx context.Context, svc *matrix.Service, newPasswo
 		return a.changePasswordFn(ctx, newPassword, logoutDevices, auth)
 	}
 	if svc == nil {
-		return matrix.ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return svc.ChangePassword(ctx, newPassword, logoutDevices, auth)
 }

@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"maunium.net/go/mautrix"
+
+	"crychic/internal/matrix/mxerr"
 )
 
 // Email notifications are pushers of kind email the homeserver keeps for an
@@ -18,7 +20,7 @@ import (
 // mails notifications to, from the account's pushers.
 func (s *Service) EmailNotificationAddresses(ctx context.Context) ([]string, error) {
 	if s.client == nil || s.client.Client == nil {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	return emailNotificationAddresses(ctx, s.client.Client)
 }
@@ -42,7 +44,7 @@ func emailNotificationAddresses(ctx context.Context, cli *mautrix.Client) ([]str
 // the mails, as a BCP 47 tag.
 func (s *Service) SetEmailNotifications(ctx context.Context, address string, on bool, lang string) error {
 	if s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return setEmailNotifications(ctx, s.client.Client, address, on, lang)
 }

@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/matrix/mxerr"
 )
 
 // reportRequest always sends "reason": the room and user report endpoints
@@ -20,7 +22,7 @@ type reportRequest struct {
 // ReportEvent reports eventID in roomID to the homeserver administrators.
 func (s *Service) ReportEvent(ctx context.Context, roomID id.RoomID, eventID id.EventID, reason string) error {
 	if roomID == "" || eventID == "" {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return s.report(ctx, reason, "rooms", roomID, "report", eventID)
 }
@@ -28,7 +30,7 @@ func (s *Service) ReportEvent(ctx context.Context, roomID id.RoomID, eventID id.
 // ReportRoom reports roomID to the homeserver administrators (MSC4151).
 func (s *Service) ReportRoom(ctx context.Context, roomID id.RoomID, reason string) error {
 	if roomID == "" {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return s.report(ctx, reason, "rooms", roomID, "report")
 }
@@ -36,14 +38,14 @@ func (s *Service) ReportRoom(ctx context.Context, roomID id.RoomID, reason strin
 // ReportUser reports userID to the homeserver administrators (MSC4260).
 func (s *Service) ReportUser(ctx context.Context, userID id.UserID, reason string) error {
 	if userID == "" {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return s.report(ctx, reason, "users", userID, "report")
 }
 
 func (s *Service) report(ctx context.Context, reason string, path ...any) error {
 	if s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	cli := s.client.Client
 	_, err := cli.MakeRequest(ctx, http.MethodPost, cli.BuildClientURL(append([]any{"v3"}, path...)...), &reportRequest{Reason: strings.TrimSpace(reason)}, nil)
@@ -57,7 +59,7 @@ func classifyReportError(err error) error {
 	if err == nil {
 		return nil
 	}
-	if isEndpointUnsupported(err) {
+	if mxerr.IsEndpointUnsupported(err) {
 		return ErrReportUnsupported
 	}
 	return err

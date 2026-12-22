@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/mxerr"
 	"golang.org/x/net/html"
 	"maunium.net/go/mautrix/format"
 	"maunium.net/go/mautrix/id"
@@ -66,21 +67,21 @@ func (s *Service) GetUserBio(ctx context.Context, userID id.UserID) (UserBio, er
 
 func (s *Service) GetOwnBio(ctx context.Context) (UserBio, error) {
 	if s == nil || s.client == nil || s.client.Client == nil {
-		return UserBio{}, ErrClientUnavailable
+		return UserBio{}, mxerr.ErrClientUnavailable
 	}
 	uid := s.ownUserID()
 	if uid == "" {
-		return UserBio{}, ErrNotLoggedIn
+		return UserBio{}, mxerr.ErrNotLoggedIn
 	}
 	return s.GetUserBio(ctx, uid)
 }
 
 func (s *Service) SetOwnBio(ctx context.Context, bio string) error {
 	if s == nil || s.client == nil || s.client.API == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	if s.client.Client.UserID == "" {
-		return ErrNotLoggedIn
+		return mxerr.ErrNotLoggedIn
 	}
 	if strings.TrimSpace(bio) == "" {
 		// hicli handles nil as DELETE.
@@ -111,7 +112,7 @@ func (s *Service) SetOwnBio(ctx context.Context, bio string) error {
 }
 
 func classifyBioError(err error) error {
-	if isEndpointUnsupported(err, http.StatusMethodNotAllowed) {
+	if mxerr.IsEndpointUnsupported(err, http.StatusMethodNotAllowed) {
 		return ErrBioUnsupported
 	}
 	return err

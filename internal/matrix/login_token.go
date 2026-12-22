@@ -12,6 +12,8 @@ import (
 
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/matrix/mxerr"
 )
 
 var (
@@ -64,7 +66,7 @@ type respGetLoginToken struct {
 // *UIARequiredError.
 func (s *Service) GenerateLoginToken(ctx context.Context, auth *UIAuth) (LoginToken, error) {
 	if s.client == nil || s.client.Client == nil || s.client.Account == nil {
-		return LoginToken{}, ErrClientUnavailable
+		return LoginToken{}, mxerr.ErrClientUnavailable
 	}
 	return generateLoginToken(ctx, s.client.Client, s.client.Account.UserID, auth, time.Now)
 }
@@ -100,7 +102,7 @@ func classifyLoginTokenError(err error) error {
 	// The spec answers 400 when the user may not create tokens; servers
 	// without the endpoint answer 404 or M_UNRECOGNIZED.
 	var httpErr mautrix.HTTPError
-	if errors.Is(err, mautrix.MForbidden) || isEndpointUnsupported(err) ||
+	if errors.Is(err, mautrix.MForbidden) || mxerr.IsEndpointUnsupported(err) ||
 		(errors.As(err, &httpErr) && httpErr.IsStatus(http.StatusBadRequest)) {
 		return ErrLoginTokenUnavailable
 	}

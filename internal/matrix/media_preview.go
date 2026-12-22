@@ -16,6 +16,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/msc"
 	"crychic/internal/state"
 )
@@ -323,7 +324,7 @@ func (s *Service) SetRoomMediaPreviews(ctx context.Context, roomID id.RoomID, v 
 
 func (s *Service) setMediaPreview(ctx context.Context, roomID id.RoomID, key string, v state.MediaPreviewValue) error {
 	if s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	s.mediaPreviewMu.Lock()
 	defer s.mediaPreviewMu.Unlock()

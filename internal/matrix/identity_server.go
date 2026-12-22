@@ -24,6 +24,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/netproxy"
 	"crychic/internal/state"
 )
@@ -327,7 +328,7 @@ func (s *Service) ensureIdentityToken(ctx context.Context, baseURL string) (stri
 		return c.token, nil
 	}
 	if s.client == nil || s.client.Client == nil {
-		return "", ErrClientUnavailable
+		return "", mxerr.ErrClientUnavailable
 	}
 	uid := s.selfUserID()
 	var openID *mautrix.RespOpenIDToken
@@ -487,7 +488,7 @@ func (s *Service) ConnectIdentityServer(ctx context.Context, rawURL, locale stri
 
 func (s *Service) saveIdentityServer(ctx context.Context, base *string) error {
 	if s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	err := s.updateAccountData(ctx, accountDataIdentityServer.Type, func(existing jsontext.Value) (any, bool, error) {
 		return buildIdentityServerAccountData(existing, base), true, nil

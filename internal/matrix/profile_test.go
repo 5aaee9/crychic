@@ -13,6 +13,8 @@ import (
 	"testing"
 
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/matrix/mxerr"
 )
 
 func TestGetUserProperties(t *testing.T) {
@@ -59,10 +61,10 @@ func TestGetUserPropertiesErrors(t *testing.T) {
 	}
 
 	var nilService *Service
-	if _, err := nilService.GetUserProperties(context.Background(), "@bob:example.org"); !errors.Is(err, ErrClientUnavailable) {
+	if _, err := nilService.GetUserProperties(context.Background(), "@bob:example.org"); !errors.Is(err, mxerr.ErrClientUnavailable) {
 		t.Fatalf("nil service error = %v, want ErrClientUnavailable", err)
 	}
-	if _, err := svc.GetUserProperties(context.Background(), id.UserID("")); !errors.Is(err, ErrClientUnavailable) {
+	if _, err := svc.GetUserProperties(context.Background(), id.UserID("")); !errors.Is(err, mxerr.ErrClientUnavailable) {
 		t.Fatalf("empty user error = %v, want ErrClientUnavailable", err)
 	}
 }

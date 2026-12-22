@@ -10,6 +10,7 @@ import (
 	"slices"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -348,7 +349,7 @@ func (s *Service) UnignoreUser(ctx context.Context, userID id.UserID) error {
 // a change made on another device in the meantime is not overwritten.
 func (s *Service) setUserIgnored(ctx context.Context, userID id.UserID, ignore bool) error {
 	if s.client == nil || s.client.Client == nil || userID == "" {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	if userID == s.client.Client.UserID {
 		return ErrIgnoreSelf

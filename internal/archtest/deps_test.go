@@ -9,6 +9,7 @@ package archtest
 import (
 	"os/exec"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -30,6 +31,13 @@ var forbidden = map[string][]string{
 	"mediacodec":       {"config", "cache", "state", "hicli", "matrix", "ui", "rtc", "voicemsg"},
 	"mediacodec/pixel": {"config", "cache", "state", "hicli", "matrix", "ui", "rtc", "voicemsg"},
 	"mediacodec/pcm":   {"config", "cache", "state", "hicli", "matrix", "ui", "rtc", "voicemsg"},
+}
+
+// matrixFeatures lists the packages split out of the account service, each
+// with the exact packages it must not depend on besides matrix itself.
+var matrixFeatures = map[string][]string{
+	"matrix/lru":   nil,
+	"matrix/mxerr": nil,
 }
 
 // mediaCodecOwner is the one package, with its subpackages, whose
@@ -94,6 +102,15 @@ func TestConnectionValuesStayIndependent(t *testing.T) {
 	}
 }
 
+func listDeps(t *testing.T, goBin, tags, pkg string) []string {
+	t.Helper()
+	out, err := exec.Command(goBin, "list", "-tags", tags, "-deps", mod+pkg).Output()
+	if err != nil {
+		t.Fatalf("go list %s: %v", pkg, err)
+	}
+	return strings.Fields(string(out))
+}
+
 func TestDependenciesPointDown(t *testing.T) {
 	goBin, err := exec.LookPath("go")
 	if err != nil {
@@ -117,6 +134,22 @@ func TestDependenciesPointDown(t *testing.T) {
 				if d == mod+b || strings.HasPrefix(d, prefix) {
 					t.Errorf("%s depends on %s, but dependencies must point downward", pkg, d)
 				}
+			}
+		}
+	}
+}
+
+func TestMatrixFeaturesStayBelowMatrix(t *testing.T) {
+	goBin, err := exec.LookPath("go")
+	if err != nil {
+		t.Skip("go tool not found")
+	}
+	tags := buildTags()
+	for pkg, banned := range matrixFeatures {
+		deps := listDeps(t, goBin, tags, pkg)
+		for _, b := range append([]string{"matrix"}, banned...) {
+			if slices.Contains(deps, mod+b) {
+				t.Errorf("%s depends on %s, but dependencies must point downward", pkg, b)
 			}
 		}
 	}

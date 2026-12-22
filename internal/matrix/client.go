@@ -26,6 +26,7 @@ import (
 	"crychic/internal/cache"
 	"crychic/internal/config"
 	"crychic/internal/dbguard"
+	"crychic/internal/matrix/lru"
 	"crychic/internal/netfault"
 	"crychic/internal/netproxy"
 	"crychic/internal/secretstore"
@@ -202,17 +203,17 @@ type Service struct {
 	spaceHierarchyInflight map[id.RoomID]bool
 	serverCaps             ServerCapabilities
 	senderInsecure         senderTrustCache
-	userProfiles           *lruCache[id.UserID, userProfile]
+	userProfiles           *lru.Cache[id.UserID, userProfile]
 	// knownBanners keeps each user's last fetched banner past the profile
 	// TTL, so a profile shows it at once while it is fetched again.
-	knownBanners     *lruCache[id.UserID, id.ContentURIString]
+	knownBanners     *lru.Cache[id.UserID, id.ContentURIString]
 	userProfileGroup singleflight.Group
 	ownProfileMu     sync.Mutex
 	// linkPreviews holds nil for URLs known to have no preview.
-	linkPreviews     *lruCache[string, *state.LinkPreview]
+	linkPreviews     *lru.Cache[string, *state.LinkPreview]
 	linkPreviewGroup singleflight.Group
 	// rehostedPreviewImages maps server preview images to our uploads.
-	rehostedPreviewImages *lruCache[rehostKey, rehostedImage]
+	rehostedPreviewImages *lru.Cache[rehostKey, rehostedImage]
 	imagePacks            imagePackCache
 }
 
@@ -254,8 +255,8 @@ func newService(keys databaseKeys, dirs config.Dirs, log zerolog.Logger, store *
 		spaceHierarchyInflight: make(map[id.RoomID]bool),
 		serverCaps:             defaultServerCapabilities(),
 		senderInsecure:         make(senderTrustCache),
-		userProfiles:           newTTLCache[id.UserID, userProfile](userProfileCacheMax, userProfileCacheTTL),
-		linkPreviews:           newTTLCache[string, *state.LinkPreview](linkPreviewCacheMax, linkPreviewCacheTTL),
+		userProfiles:           lru.NewTTL[id.UserID, userProfile](userProfileCacheMax, userProfileCacheTTL),
+		linkPreviews:           lru.NewTTL[string, *state.LinkPreview](linkPreviewCacheMax, linkPreviewCacheTTL),
 	}
 	svc.readSaveDebouncer = newDebouncer(&svc.readSaveMu)
 	svc.recentEmojiDebouncer = newDebouncer(&svc.recentEmojiMu)

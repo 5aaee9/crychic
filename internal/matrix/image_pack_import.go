@@ -24,6 +24,7 @@ import (
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/mediacodec"
 	"crychic/internal/state"
 )
@@ -201,7 +202,7 @@ func (s *Service) ImportImagePackWithProgress(ctx context.Context, staged *Image
 
 func (s *Service) uploadImagePack(ctx context.Context, staged *ImagePackImport, report func(ImagePackUploadProgress)) (jsontext.Value, error) {
 	if s.media == nil {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	limit := s.media.uploadLimit()
 	var sent, total int64

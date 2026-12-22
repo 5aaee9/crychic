@@ -27,6 +27,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/msc"
 	"crychic/internal/netproxy"
 )
@@ -425,7 +426,7 @@ func (s *Service) FetchServerInfo(ctx context.Context) (ServerInfo, error) {
 
 func (s *Service) fetchServerInfo(ctx context.Context, ep serverInfoEndpoints) (ServerInfo, error) {
 	if s.client == nil || s.client.Client == nil || s.client.Client.HomeserverURL == nil {
-		return ServerInfo{}, ErrClientUnavailable
+		return ServerInfo{}, mxerr.ErrClientUnavailable
 	}
 	cli := s.client.Client
 	return s.collectServerInfo(ctx, ep, cli.UserID.Homeserver(), cli), nil

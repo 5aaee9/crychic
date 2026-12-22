@@ -19,6 +19,7 @@ import (
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/mxerr"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -392,7 +393,7 @@ func TestReorderTopLevelSpaceRollsBack(t *testing.T) {
 		t.Fatalf("undo of a write that was replaced changed the order to %q", order)
 	}
 
-	if err := (&Service{}).ReorderTopLevelSpace(ctx, a, 0); !errors.Is(err, ErrClientUnavailable) {
+	if err := (&Service{}).ReorderTopLevelSpace(ctx, a, 0); !errors.Is(err, mxerr.ErrClientUnavailable) {
 		t.Fatalf("without a client: %v", err)
 	}
 }

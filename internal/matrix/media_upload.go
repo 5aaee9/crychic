@@ -23,6 +23,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/mediacodec"
 )
 
@@ -405,7 +406,7 @@ func (m *MediaManager) UploadMedia(
 	onProgress func(sent, total int64),
 ) (*UploadedMedia, error) {
 	if m == nil || m.client == nil {
-		return nil, ErrNotLoggedIn
+		return nil, mxerr.ErrNotLoggedIn
 	}
 	if filePath == "" {
 		return nil, errors.New("missing file path")

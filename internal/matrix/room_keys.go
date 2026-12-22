@@ -12,6 +12,7 @@ import (
 	"fmt"
 
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/mxerr"
 	"maunium.net/go/mautrix/crypto"
 	"maunium.net/go/mautrix/id"
 )
@@ -20,7 +21,7 @@ import (
 // means queued, not decrypted; EventsDecrypted delivers recovered messages.
 func (s *Service) RerequestSession(ctx context.Context, roomID id.RoomID, sessionID id.SessionID, sender id.UserID) error {
 	if s.client == nil || s.client.API == nil || s.client.DB == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	if roomID == "" {
 		return ErrNoRoomSelected

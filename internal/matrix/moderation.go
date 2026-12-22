@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/mxerr"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
@@ -199,7 +200,7 @@ const (
 // InviteUser invites userID into roomID.
 func (s *Service) InviteUser(ctx context.Context, roomID id.RoomID, userID id.UserID) (InviteHistoryNotice, error) {
 	if s.client == nil || s.client.Client == nil || roomID == "" {
-		return "", ErrClientUnavailable
+		return "", mxerr.ErrClientUnavailable
 	}
 	uid := id.UserID(strings.TrimSpace(string(userID)))
 	if !strings.HasPrefix(string(uid), "@") || !strings.Contains(string(uid), ":") {
@@ -210,7 +211,7 @@ func (s *Service) InviteUser(ctx context.Context, roomID id.RoomID, userID id.Us
 
 func (s *Service) setMembership(ctx context.Context, params jsoncmd.SetMembershipParams) (InviteHistoryNotice, error) {
 	if s.client == nil || s.client.API == nil || s.client.Client == nil || params.RoomID == "" || params.UserID == "" {
-		return "", ErrClientUnavailable
+		return "", mxerr.ErrClientUnavailable
 	}
 	params.Reason = strings.TrimSpace(params.Reason)
 	notice, err := s.client.API.SetMembership(ctx, &params)

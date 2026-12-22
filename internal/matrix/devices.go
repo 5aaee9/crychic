@@ -8,13 +8,15 @@ import (
 
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/matrix/mxerr"
 )
 
 // DeleteOwnDevices signs out the given devices of the current account.
 // Without auth, or when auth is not enough, it returns a *UIARequiredError.
 func (s *Service) DeleteOwnDevices(ctx context.Context, deviceIDs []id.DeviceID, auth *UIAuth) error {
 	if s.client == nil || s.client.Client == nil || s.client.Account == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return deleteDevices(ctx, s.client.Client, s.client.Account.UserID, deviceIDs, auth)
 }

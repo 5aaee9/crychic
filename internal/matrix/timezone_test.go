@@ -16,6 +16,7 @@ import (
 
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/lru"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 
@@ -185,7 +186,7 @@ func tzTestService(t *testing.T, handler http.HandlerFunc, versions *mautrix.Res
 	svc := &Service{
 		client:       profileTestClient(cli),
 		store:        st,
-		userProfiles: newTTLCache[id.UserID, userProfile](userProfileCacheMax, userProfileCacheTTL),
+		userProfiles: lru.NewTTL[id.UserID, userProfile](userProfileCacheMax, userProfileCacheTTL),
 	}
 	return svc, st
 }
@@ -239,9 +240,9 @@ func TestGetUserTimeZoneCacheAndValidation(t *testing.T) {
 
 	// Expire Bob cache entry and verify a fresh fetch happens.
 	svc.mu.Lock()
-	if el, ok := svc.userProfiles.items["@bob:example.org"]; ok {
-		svc.userProfiles.entryOf(el).expires = time.Now().Add(-time.Second)
-	}
+	bob, _ := svc.userProfiles.Get("@bob:example.org")
+	svc.userProfiles = lru.NewTTL[id.UserID, userProfile](userProfileCacheMax, time.Nanosecond)
+	svc.userProfiles.Put("@bob:example.org", bob, 0)
 	svc.mu.Unlock()
 
 	before := hits.Load()

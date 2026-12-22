@@ -17,6 +17,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/mediacodec"
 )
 
@@ -159,7 +160,7 @@ func (m *MediaManager) load(ctx context.Context, req mediaRequest) (*MediaImage,
 
 	baseURL, token, ok := m.session()
 	if !ok {
-		return nil, ErrNotLoggedIn
+		return nil, mxerr.ErrNotLoggedIn
 	}
 	parsed, err := req.mxc.Parse()
 	if err != nil || parsed.IsEmpty() {

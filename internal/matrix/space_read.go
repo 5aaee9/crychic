@@ -14,6 +14,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -98,7 +99,7 @@ func (s *Service) markRoomRead(ctx context.Context, roomID id.RoomID) error {
 func (s *Service) checkReadAction() error {
 	if s == nil || s.store == nil || s.sqlDB == nil || s.client == nil ||
 		s.client.Client == nil || s.client.DB == nil || !s.client.IsLoggedIn() {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return nil
 }

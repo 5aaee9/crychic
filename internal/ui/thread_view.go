@@ -16,7 +16,7 @@ import (
 
 	"crychic/internal/config"
 	"crychic/internal/locales"
-	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -45,7 +45,7 @@ func (a *App) openThread(roomID id.RoomID, root id.EventID) {
 	if a.matrix != nil {
 		svc := a.matrix
 		go func() {
-			if _, ignored := matrix.IgnoredSender(svc.OpenThread(context.Background(), roomID, root)); ignored {
+			if _, ignored := mxerr.IgnoredSender(svc.OpenThread(context.Background(), roomID, root)); ignored {
 				a.postToRoot(func(cx *core.Scope) {
 					if a.matrix == svc && a.threadRoot.Get() == root {
 						a.showToast(locales.MsgIgnored(cx))

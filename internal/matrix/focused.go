@@ -8,6 +8,7 @@ import (
 	"errors"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -117,7 +118,7 @@ func spliceLiveOverlapLocked(focusedMsgs, live []*state.Message, minIdx int) ([]
 // in the room's live timeline.
 func (s *Service) FocusMessage(ctx context.Context, roomID id.RoomID, targetEventID id.EventID) (id.EventID, error) {
 	if s == nil || s.client == nil || !s.client.IsLoggedIn() || roomID == "" || targetEventID == "" {
-		return "", ErrClientUnavailable
+		return "", mxerr.ErrClientUnavailable
 	}
 	if root := s.threadRootOfEventID(ctx, roomID, targetEventID); root != "" {
 		targetEventID = root

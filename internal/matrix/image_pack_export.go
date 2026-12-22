@@ -22,6 +22,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/mediacodec"
 )
 
@@ -43,7 +44,7 @@ var (
 
 func (s *Service) exportRoomImagePack(ctx context.Context, roomID id.RoomID, stateKey string, progress func(int64, int64)) ([]byte, error) {
 	if s == nil || s.client == nil || s.client.Client == nil || s.media == nil || roomID == "" {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	var raw jsontext.Value
 	err := s.client.Client.StateEvent(ctx, roomID, stateImagePack, stateKey, &raw)

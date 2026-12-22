@@ -15,6 +15,7 @@ import (
 
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/matrix/rtcwire"
 
 	"crychic/internal/msc"
@@ -105,13 +106,13 @@ func validURL(raw, scheme string) bool {
 // RTCTransports returns the LiveKit SFU URLs the homeserver offers.
 func (s *Service) RTCTransports(ctx context.Context) ([]string, error) {
 	if s.client == nil || s.client.API == nil {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	resp, err := s.client.API.GetRTCTransports(ctx)
 	switch {
 	case errors.Is(err, hicli.ErrMatrixRTCUnsupported):
 		return nil, ErrRTCUnsupported
-	case errors.Is(err, mautrix.MUnrecognized) || isHTTPStatus(err, http.StatusNotFound):
+	case errors.Is(err, mautrix.MUnrecognized) || mxerr.IsHTTPStatus(err, http.StatusNotFound):
 		return nil, ErrNoRTCTransport
 	case err != nil:
 		return nil, err
@@ -126,7 +127,7 @@ func (s *Service) RTCTransports(ctx context.Context) ([]string, error) {
 // LiveKitToken returns a LiveKit JWT for the SFU at req.URL.
 func (s *Service) LiveKitToken(ctx context.Context, req *mautrix.ReqRTCLivekitGetToken) (string, error) {
 	if s.client == nil || s.client.API == nil {
-		return "", ErrClientUnavailable
+		return "", mxerr.ErrClientUnavailable
 	}
 	resp, err := s.client.API.RTCLivekitGetToken(ctx, req)
 	if errors.Is(err, hicli.ErrMatrixRTCUnsupported) {
@@ -143,7 +144,7 @@ func (s *Service) LiveKitToken(ctx context.Context, req *mautrix.ReqRTCLivekitGe
 // delegateDelayedLeave hands a scheduled leave to the homeserver for the SFU at req.URL.
 func (s *Service) delegateDelayedLeave(ctx context.Context, req *mautrix.ReqRTCLivekitDelegateDelayedLeave) error {
 	if s.client == nil || s.client.API == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	_, err := s.client.API.RTCLivekitDelegateDelayedLeave(ctx, req)
 	return err

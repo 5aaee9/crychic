@@ -15,6 +15,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/matrix/rtcwire"
 )
 
@@ -80,7 +81,7 @@ func (s *Service) deliverMesh(sig MeshSignal) {
 // TurnServers returns the homeserver's TURN credentials for call connections.
 func (s *Service) TurnServers(ctx context.Context) (*mautrix.RespTurnServer, error) {
 	if s.client == nil || s.client.Client == nil {
-		return nil, ErrClientUnavailable
+		return nil, mxerr.ErrClientUnavailable
 	}
 	return s.client.Client.TurnServer(ctx)
 }
@@ -160,7 +161,7 @@ func (s *Service) MeshPeerFor(ctx context.Context, c *CallSession, memberID stri
 // SendMesh fills in the common properties of msg and sends it, Olm-encrypted, to peer.
 func (s *Service) SendMesh(ctx context.Context, c *CallSession, peer MeshPeer, kind rtcwire.MeshKind, msg rtcwire.MeshMessage) error {
 	if s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	msg.RoomID, msg.SlotID, msg.MemberID, msg.ClaimedDeviceID, msg.TargetMemberID = c.RoomID, c.slot.id, c.MemberID, c.DeviceID, peer.MemberID
 	req := &mautrix.ReqSendToDevice{Messages: map[id.UserID]map[id.DeviceID]*event.Content{

@@ -14,6 +14,7 @@ import (
 
 	"crychic/internal/hicli"
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 	"maunium.net/go/mautrix/event"
 
 	"crychic/internal/msc"
@@ -180,7 +181,7 @@ func resumeKeyBackupUploads(client *hicli.HiClient) func(context.Context) {
 // compat(element)
 func (s *Service) SetKeyBackupPref(ctx context.Context, enabled bool) error {
 	if s.client == nil || s.client.Client == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	s.keyBackupPrefMu.Lock()
 	defer s.keyBackupPrefMu.Unlock()

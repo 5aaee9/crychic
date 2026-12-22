@@ -16,6 +16,7 @@ import (
 	"maunium.net/go/mautrix/crypto/signatures"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
 
@@ -69,7 +70,7 @@ func (r *EncryptionReset) secrets() recoverySecrets {
 func (s *Service) ResetEncryption(ctx context.Context, r *EncryptionReset, auth *UIAuth) error {
 	cli := s.client
 	if cli == nil || cli.Account == nil || cli.Crypto == nil || cli.CryptoStore == nil {
-		return ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	mach := cli.Crypto
 	if !r.published {

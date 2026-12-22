@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/mxerr"
 	"github.com/tidwall/gjson"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -278,7 +279,7 @@ type preparedForward struct {
 // room to, with its fallback, and checks that it fits in an event.
 func (s *Service) prepareForward(ctx context.Context, to, from id.RoomID, eventID id.EventID) (preparedForward, error) {
 	if s == nil || s.client == nil {
-		return preparedForward{}, ErrClientUnavailable
+		return preparedForward{}, mxerr.ErrClientUnavailable
 	}
 	src, err := s.loadForwardSource(ctx, from, eventID)
 	if err != nil {

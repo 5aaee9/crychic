@@ -11,6 +11,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/mxerr"
 )
 
 func (a *App) logoutAll(ctx context.Context, svc *matrix.Service) error {
@@ -18,7 +19,7 @@ func (a *App) logoutAll(ctx context.Context, svc *matrix.Service) error {
 		return a.logoutAllFn(ctx)
 	}
 	if svc == nil {
-		return matrix.ErrClientUnavailable
+		return mxerr.ErrClientUnavailable
 	}
 	return svc.LogoutAll(ctx)
 }
