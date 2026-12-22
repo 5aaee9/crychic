@@ -5,6 +5,7 @@ package matrix
 
 import (
 	"crychic/internal/config"
+	"crychic/internal/matrix/delayed"
 	"crychic/internal/matrix/rtcwire"
 
 	"context"
@@ -228,7 +229,7 @@ func (c *CallSession) keepAlive(stop, done chan struct{}) {
 func (c *CallSession) tickLocked(ctx context.Context) {
 	if !c.delegated && c.delayID != "" {
 		err := c.sig.updateLeave(ctx, c.delayID, event.DelayActionRestart)
-		if errors.Is(err, ErrDelayedEventNotFound) || errors.Is(err, ErrDelayedEventFinalised) {
+		if errors.Is(err, delayed.ErrNotFound) || errors.Is(err, delayed.ErrFinalised) {
 			_ = c.announceLocked(ctx)
 			return
 		}
@@ -643,7 +644,7 @@ func (s *Service) CallToken(ctx context.Context, c *CallSession, sfu CallSFU) (s
 
 type serviceSignaler struct {
 	s       *Service
-	delayed DelayedEventsAPI
+	delayed delayed.API
 }
 
 func (g serviceSignaler) sendMember(ctx context.Context, roomID id.RoomID, content rtcwire.Membership) error {
@@ -657,11 +658,11 @@ func (g serviceSignaler) scheduleLeave(ctx context.Context, roomID id.RoomID, co
 		return "", err
 	}
 	txnID := "crychic-rtc-" + g.s.client.Client.TxnID()
-	return scheduleDelayedEvent(ctx, g.s.client.Client, g.delayed, roomID, evtType, payload, delay, callMemberSticky, txnID)
+	return delayed.Schedule(ctx, g.s.client.Client, g.delayed, roomID, evtType, payload, delay, callMemberSticky, txnID)
 }
 
 func (g serviceSignaler) updateLeave(ctx context.Context, delayID id.DelayID, action event.DelayAction) error {
-	return updateDelayedEvent(ctx, g.s.client.Client, g.delayed, delayID, action)
+	return delayed.Update(ctx, g.s.client.Client, g.delayed, delayID, action)
 }
 
 func (g serviceSignaler) delegateLeave(ctx context.Context, req *mautrix.ReqRTCLivekitDelegateDelayedLeave) error {

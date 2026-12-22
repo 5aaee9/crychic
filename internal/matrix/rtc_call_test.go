@@ -18,6 +18,7 @@ import (
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/delayed"
 	"crychic/internal/matrix/rtcwire"
 	"crychic/internal/state"
 )
@@ -52,7 +53,7 @@ func TestBeginCallWithoutCallServer(t *testing.T) {
 			s.client.Client.Client = srv.Client()
 			s.client.Client.HomeserverURL = hsURL
 			s.client.Client.SpecVersions = stableRTCVersions()
-			s.serverCaps.DelayedEvents = DelayedEventsSupport{API: DelayedEventsStable, MaxDelay: time.Hour}
+			s.serverCaps.DelayedEvents = delayed.Support{API: delayed.Stable, MaxDelay: time.Hour}
 			self := id.UserID("@me:" + strings.TrimPrefix(srv.URL, "https://"))
 			const room = id.RoomID("!r:x")
 			s.client.Client.UserID = self

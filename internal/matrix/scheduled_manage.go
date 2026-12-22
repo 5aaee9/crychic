@@ -10,6 +10,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/delayed"
 	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
@@ -37,8 +38,8 @@ func (s *Service) finishScheduled(ctx context.Context, roomID id.RoomID, delayID
 		return mxerr.ErrClientUnavailable
 	}
 	api := s.ServerCapabilities().DelayedEvents.API
-	err := updateDelayedEvent(ctx, s.client.Client, api, delayID, action)
-	if err != nil && !errors.Is(err, ErrDelayedEventNotFound) && !errors.Is(err, ErrDelayedEventFinalised) {
+	err := delayed.Update(ctx, s.client.Client, api, delayID, action)
+	if err != nil && !errors.Is(err, delayed.ErrNotFound) && !errors.Is(err, delayed.ErrFinalised) {
 		// The message may still be scheduled, so keep it.
 		return err
 	}

@@ -17,6 +17,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/delayed"
 	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
@@ -1247,15 +1248,15 @@ func formatMatrixError(msgs locales.Messages, err error) string {
 		return msgs.ErrInvalidGallery()
 	case errors.Is(err, matrix.ErrForwardTooLarge):
 		return msgs.ErrForwardTooLarge()
-	case errors.Is(err, matrix.ErrDelayedEventsUnsupported):
+	case errors.Is(err, delayed.ErrUnsupported):
 		return msgs.ErrDelayedEventsUnsupported()
-	case errors.Is(err, matrix.ErrDelayTooLarge):
+	case errors.Is(err, delayed.ErrDelayTooLarge):
 		return msgs.ErrDelayTooLarge()
-	case errors.Is(err, matrix.ErrTooManyScheduled):
+	case errors.Is(err, delayed.ErrTooManyScheduled):
 		return msgs.ErrTooManyScheduled()
-	case errors.Is(err, matrix.ErrDelayedEventNotFound):
+	case errors.Is(err, delayed.ErrNotFound):
 		return msgs.ErrScheduledNotFound()
-	case errors.Is(err, matrix.ErrDelayedEventFinalised):
+	case errors.Is(err, delayed.ErrFinalised):
 		return msgs.ErrScheduledFinalised()
 	case errors.Is(err, matrix.ErrScheduleTimePassed):
 		return msgs.ErrScheduleTimePassed()

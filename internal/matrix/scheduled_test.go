@@ -8,20 +8,62 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
 	"crychic/internal/hicli"
+	"crychic/internal/matrix/delayed"
+
+	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/state"
 )
 
+type delayedRequest struct {
+	method string
+	path   string
+	query  string
+	body   map[string]any
+}
+
+// newDelayedEventsTestClient serves every request with respond and records
+// what was asked.
+func newDelayedEventsTestClient(t *testing.T, respond func(w http.ResponseWriter, r delayedRequest)) (*mautrix.Client, *[]delayedRequest) {
+	t.Helper()
+	var reqs []delayedRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		req := delayedRequest{method: r.Method, path: r.URL.EscapedPath(), query: r.URL.RawQuery}
+		if len(raw) > 0 {
+			if err := json.Unmarshal(raw, &req.body); err != nil {
+				t.Errorf("request body is not a JSON object: %s", raw)
+			}
+		}
+		reqs = append(reqs, req)
+		w.Header().Set("Content-Type", "application/json")
+		respond(w, req)
+	}))
+	t.Cleanup(srv.Close)
+	cli, err := mautrix.NewClient(srv.URL, "@me:example.org", "token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cli, &reqs
+}
+
+func writeMatrixError(w http.ResponseWriter, status int, code, msg string) {
+	w.WriteHeader(status)
+	_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]string{"errcode": code, "error": msg})
+}
+
 // newScheduledTestService returns a service whose homeserver answers with
 // respond and which keeps scheduled messages in a fresh database.
-func newScheduledTestService(t *testing.T, support DelayedEventsSupport, respond func(w http.ResponseWriter, r delayedRequest)) (*Service, *[]delayedRequest) {
+func newScheduledTestService(t *testing.T, support delayed.Support, respond func(w http.ResponseWriter, r delayedRequest)) (*Service, *[]delayedRequest) {
 	t.Helper()
 	cli, reqs := newDelayedEventsTestClient(t, respond)
 	caps := defaultServerCapabilities()
@@ -131,16 +173,16 @@ func TestComposeMessageContent(t *testing.T) {
 
 func TestScheduleTextChecksBeforeSending(t *testing.T) {
 	t.Parallel()
-	limited := DelayedEventsSupport{API: DelayedEventsStable, MaxDelay: time.Hour, MaxScheduled: 10}
+	limited := delayed.Support{API: delayed.Stable, MaxDelay: time.Hour, MaxScheduled: 10}
 	tests := []struct {
 		name    string
-		support DelayedEventsSupport
+		support delayed.Support
 		sendAt  time.Time
 		want    error
 	}{
-		{"unsupported", DelayedEventsSupport{}, time.Now().Add(time.Minute), ErrDelayedEventsUnsupported},
+		{"unsupported", delayed.Support{}, time.Now().Add(time.Minute), delayed.ErrUnsupported},
 		{"in the past", limited, time.Now().Add(-time.Minute), ErrScheduleTimePassed},
-		{"too far ahead", limited, time.Now().Add(2 * time.Hour), ErrDelayTooLarge},
+		{"too far ahead", limited, time.Now().Add(2 * time.Hour), delayed.ErrDelayTooLarge},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -160,13 +202,13 @@ func TestScheduleTextChecksBeforeSending(t *testing.T) {
 
 func TestScheduleMessageRecordsIt(t *testing.T) {
 	t.Parallel()
-	support := DelayedEventsSupport{API: DelayedEventsStable, MaxDelay: time.Hour, MaxScheduled: 10}
+	support := delayed.Support{API: delayed.Stable, MaxDelay: time.Hour, MaxScheduled: 10}
 	svc, reqs := newScheduledTestService(t, support, func(w http.ResponseWriter, _ delayedRequest) {
 		_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]string{"delay_id": "syd_new"})
 	})
 	msg := state.ScheduledMessage{RoomID: "!r:x", Text: "later", Formatted: true, ReplyTo: "$e", ReplySender: "@bob:x"}
 	before := time.Now()
-	err := svc.scheduleMessage(context.Background(), DelayedEventsStable, msg, event.EventMessage,
+	err := svc.scheduleMessage(context.Background(), delayed.Stable, msg, event.EventMessage,
 		map[string]any{"msgtype": "m.text", "body": "later"}, 10*time.Minute)
 	if err != nil {
 		t.Fatal(err)
@@ -200,14 +242,14 @@ func TestScheduleMessageRecordsIt(t *testing.T) {
 
 func TestScheduleMessageFailureRecordsNothing(t *testing.T) {
 	t.Parallel()
-	support := DelayedEventsSupport{API: DelayedEventsStable, MaxDelay: time.Hour, MaxScheduled: 10}
+	support := delayed.Support{API: delayed.Stable, MaxDelay: time.Hour, MaxScheduled: 10}
 	svc, _ := newScheduledTestService(t, support, func(w http.ResponseWriter, _ delayedRequest) {
 		w.Header().Set("Retry-After", "60")
 		writeMatrixError(w, http.StatusTooManyRequests, "M_LIMIT_EXCEEDED", "limit")
 	})
-	err := svc.scheduleMessage(context.Background(), DelayedEventsStable, state.ScheduledMessage{RoomID: "!r:x"},
+	err := svc.scheduleMessage(context.Background(), delayed.Stable, state.ScheduledMessage{RoomID: "!r:x"},
 		event.EventMessage, map[string]any{}, time.Minute)
-	if !errors.Is(err, ErrTooManyScheduled) {
+	if !errors.Is(err, delayed.ErrTooManyScheduled) {
 		t.Errorf("err = %v", err)
 	}
 	if len(svc.store.Scheduled) != 0 {

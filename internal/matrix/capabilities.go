@@ -13,6 +13,7 @@ import (
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/delayed"
 	"crychic/internal/msc"
 )
 
@@ -47,7 +48,7 @@ type ServerCapabilities struct {
 	// advertise it are assumed to serve previews.
 	PreviewURLEnabled bool
 	// DelayedEvents is MSC4140 support for sending events later.
-	DelayedEvents DelayedEventsSupport
+	DelayedEvents delayed.Support
 }
 
 func defaultServerCapabilities() ServerCapabilities {
@@ -96,7 +97,7 @@ func parseServerCapabilities(caps *mautrix.RespCapabilities, media *mautrix.Resp
 		out.UploadSizeLimit = media.UploadSize
 	}
 	if caps == nil || caps.Capabilities == nil {
-		out.DelayedEvents = parseDelayedEventsSupport(nil, versions)
+		out.DelayedEvents = delayed.ParseSupport(nil, versions)
 		return out
 	}
 	c := caps.Capabilities
@@ -104,7 +105,7 @@ func parseServerCapabilities(caps *mautrix.RespCapabilities, media *mautrix.Resp
 	out.CanChangeThreePIDs = c.ThreePIDChanges.IsEnabled()
 	// Not IsEnabled: mautrix treats an absent capability as enabled.
 	out.CanGetLoginToken = c.GetLoginToken != nil && c.GetLoginToken.Enabled
-	out.DelayedEvents = parseDelayedEventsSupport(c.Custom, versions)
+	out.DelayedEvents = delayed.ParseSupport(c.Custom, versions)
 	// m.profile_fields supersedes the deprecated m.set_displayname and m.set_avatar_url.
 	if pf, ok := parseProfileFields(customCapability(c.Custom, msc.ProfileFieldsCapability)); ok {
 		out.CanSetDisplayName = pf.canSet("displayname")

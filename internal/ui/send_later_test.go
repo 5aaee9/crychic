@@ -16,6 +16,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/delayed"
 	"crychic/internal/state"
 )
 
@@ -53,7 +54,7 @@ func TestSendLaterAtAndCheck(t *testing.T) {
 		t.Error("no day should give no time")
 	}
 
-	support := matrix.DelayedEventsSupport{API: matrix.DelayedEventsStable, MaxDelay: 24 * time.Hour, MaxScheduled: 5}
+	support := delayed.Support{API: delayed.Stable, MaxDelay: 24 * time.Hour, MaxScheduled: 5}
 	tests := []struct {
 		name string
 		at   time.Time
@@ -63,7 +64,7 @@ func TestSendLaterAtAndCheck(t *testing.T) {
 		{"now", now, matrix.ErrScheduleTimePassed},
 		{"past", now.Add(-time.Minute), matrix.ErrScheduleTimePassed},
 		{"within the limit", now.Add(24 * time.Hour), nil},
-		{"past the limit", now.Add(24*time.Hour + time.Minute), matrix.ErrDelayTooLarge},
+		{"past the limit", now.Add(24*time.Hour + time.Minute), delayed.ErrDelayTooLarge},
 	}
 	for _, tt := range tests {
 		if err := checkSendLater(tt.at, now, support); !errors.Is(err, tt.want) {
@@ -104,7 +105,7 @@ type scheduleCall struct {
 
 func TestSendLaterSchedulesDraft(t *testing.T) {
 	a, app := newMutualRoomsUITestApp(t, "en-US")
-	support := matrix.DelayedEventsSupport{}
+	support := delayed.Support{}
 	a.serverCapsFn = func() matrix.ServerCapabilities {
 		return matrix.ServerCapabilities{Loaded: true, DelayedEvents: support}
 	}
@@ -125,7 +126,7 @@ func TestSendLaterSchedulesDraft(t *testing.T) {
 		t.Fatal("send later offered without homeserver support")
 	}
 
-	support = matrix.DelayedEventsSupport{API: matrix.DelayedEventsStable, MaxDelay: 7 * 24 * time.Hour, MaxScheduled: 10}
+	support = delayed.Support{API: delayed.Stable, MaxDelay: 7 * 24 * time.Hour, MaxScheduled: 10}
 	a.composer.text.Set("see you ")
 	// The capabilities arrive with a store change.
 	a.rev.Update(func(n uint64) uint64 { return n + 1 })
@@ -147,7 +148,7 @@ func TestSendLaterSchedulesDraft(t *testing.T) {
 	if c.room != "!r1:example.org" || c.text != "see you" || c.rel.ReplyTo != reply || !c.at.Equal(want) {
 		t.Fatalf("schedule call = %+v, want see you in !r1 replying to $m at %v", c, want)
 	}
-	results <- matrix.ErrTooManyScheduled
+	results <- delayed.ErrTooManyScheduled
 	waitUntil(t, app, "error", func() bool {
 		return app.Exists("text:Could not schedule the message: You have scheduled as many messages as your homeserver allows")
 	})
@@ -167,7 +168,7 @@ func TestSendLaterSchedulesDraft(t *testing.T) {
 func TestSendLaterCentersCalendar(t *testing.T) {
 	a, app := newMutualRoomsUITestApp(t, "en-US")
 	a.serverCapsFn = func() matrix.ServerCapabilities {
-		return matrix.ServerCapabilities{Loaded: true, DelayedEvents: matrix.DelayedEventsSupport{API: matrix.DelayedEventsStable}}
+		return matrix.ServerCapabilities{Loaded: true, DelayedEvents: delayed.Support{API: delayed.Stable}}
 	}
 	app.Clock.SetWallTime(jumpDateWallTime)
 	a.composer.text.Set("later")
@@ -186,7 +187,7 @@ func TestSendLaterCentersCalendar(t *testing.T) {
 func TestCanSendLater(t *testing.T) {
 	a, app := newMutualRoomsUITestApp(t, "en-US")
 	a.serverCapsFn = func() matrix.ServerCapabilities {
-		return matrix.ServerCapabilities{Loaded: true, DelayedEvents: matrix.DelayedEventsSupport{API: matrix.DelayedEventsStable, MaxScheduled: 1}}
+		return matrix.ServerCapabilities{Loaded: true, DelayedEvents: delayed.Support{API: delayed.Stable, MaxScheduled: 1}}
 	}
 	tests := []struct {
 		text    string

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"crychic/internal/matrix/delayed"
 	"crychic/internal/state"
 )
 
@@ -50,13 +51,13 @@ func TestFinishScheduled(t *testing.T) {
 	}{
 		{name: "send now", status: http.StatusOK, wantPath: "/_matrix/client/v1/delayed_events/syd_a/send"},
 		{name: "cancel", cancel: true, status: http.StatusOK, wantPath: "/_matrix/client/v1/delayed_events/syd_a/cancel"},
-		{name: "gone", cancel: true, status: http.StatusNotFound, code: "M_NOT_FOUND", wantErr: ErrDelayedEventNotFound},
-		{name: "already sent", cancel: true, status: http.StatusConflict, code: "M_UNKNOWN", wantErr: ErrDelayedEventFinalised},
+		{name: "gone", cancel: true, status: http.StatusNotFound, code: "M_NOT_FOUND", wantErr: delayed.ErrNotFound},
+		{name: "already sent", cancel: true, status: http.StatusConflict, code: "M_UNKNOWN", wantErr: delayed.ErrFinalised},
 		{name: "server error keeps it", status: http.StatusBadGateway, code: "M_UNKNOWN", anyErr: true, wantLeft: 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			support := DelayedEventsSupport{API: DelayedEventsStable, MaxScheduled: 1}
+			support := delayed.Support{API: delayed.Stable, MaxScheduled: 1}
 			svc, reqs := newScheduledTestService(t, support, func(w http.ResponseWriter, _ delayedRequest) {
 				if tt.status == http.StatusOK {
 					_, _ = io.WriteString(w, `{}`)
@@ -92,7 +93,7 @@ func TestFinishScheduled(t *testing.T) {
 
 func TestDismissScheduled(t *testing.T) {
 	t.Parallel()
-	svc, reqs := newScheduledTestService(t, DelayedEventsSupport{}, func(w http.ResponseWriter, _ delayedRequest) {
+	svc, reqs := newScheduledTestService(t, delayed.Support{}, func(w http.ResponseWriter, _ delayedRequest) {
 		t.Error("unexpected request")
 	})
 	seedScheduled(t, svc, state.ScheduledMessage{DelayID: "syd_a", RoomID: "!r:x", Failed: true})

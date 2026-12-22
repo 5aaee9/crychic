@@ -23,6 +23,7 @@ import (
 	"crychic/internal/config"
 	"crychic/internal/hicli/database"
 	"crychic/internal/hicli/jsoncmd"
+	"crychic/internal/matrix/delayed"
 	"crychic/internal/matrix/rtcwire"
 	"crychic/internal/state"
 )
@@ -62,7 +63,7 @@ func runBeginCallMeshFixture(t *testing.T, f beginCallMeshFixture) (*CallSession
 		Versions:         []mautrix.SpecVersion{mautrix.SpecV119},
 		UnstableFeatures: map[string]bool{"org.matrix.msc4143.stable": true, "org.matrix.msc4195.stable": true, "org.matrix.msc4354": true},
 	}
-	s.serverCaps.DelayedEvents = DelayedEventsSupport{API: DelayedEventsStable, MaxDelay: time.Hour}
+	s.serverCaps.DelayedEvents = delayed.Support{API: delayed.Stable, MaxDelay: time.Hour}
 	self := id.UserID("@carol:" + strings.TrimPrefix(srv.URL, "https://"))
 	const caller = id.UserID("@alice:hsa.example")
 	const room = id.RoomID("!call:hsa.example")

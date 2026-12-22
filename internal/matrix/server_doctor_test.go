@@ -6,6 +6,8 @@ package matrix
 import (
 	"slices"
 	"testing"
+
+	"crychic/internal/matrix/delayed"
 )
 
 func TestDiagnoseServer(t *testing.T) {
@@ -16,7 +18,7 @@ func TestDiagnoseServer(t *testing.T) {
 		{Path: "/_matrix/client/unstable/org.matrix.msc4143/rtc/transports"},
 	}
 	healthyRTC := ServerRTC{
-		Support:      RTCSupport{API: RTCStable, Delayed: DelayedEventsSupport{API: DelayedEventsStable}},
+		Support:      RTCSupport{API: RTCStable, Delayed: delayed.Support{API: delayed.Stable}},
 		Media:        []string{"wss://sfu"},
 		MediaChecked: true,
 	}

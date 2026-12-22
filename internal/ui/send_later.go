@@ -17,6 +17,7 @@ import (
 
 	"crychic/internal/locales"
 	"crychic/internal/matrix"
+	"crychic/internal/matrix/delayed"
 	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
@@ -108,12 +109,12 @@ func sendLaterAt(day base.DateValue, t base.TimeOfDay, loc *time.Location) time.
 }
 
 // checkSendLater reports why at cannot be picked to send at, or nil.
-func checkSendLater(at, now time.Time, support matrix.DelayedEventsSupport) error {
+func checkSendLater(at, now time.Time, support delayed.Support) error {
 	if at.IsZero() || !at.After(now) {
 		return matrix.ErrScheduleTimePassed
 	}
 	if !support.AllowsDelay(at.Sub(now)) {
-		return matrix.ErrDelayTooLarge
+		return delayed.ErrDelayTooLarge
 	}
 	return nil
 }
@@ -139,7 +140,7 @@ func (a *App) sendLaterDialog(cx *core.Scope) core.Node {
 	busy := core.NewSignal(cx, false)
 	errText := core.NewSignal(cx, "")
 
-	support := func() matrix.DelayedEventsSupport {
+	support := func() delayed.Support {
 		_ = a.rev.Get()
 		return a.serverCapabilities().DelayedEvents
 	}

@@ -36,8 +36,9 @@ var forbidden = map[string][]string{
 // matrixFeatures lists the packages split out of the account service, each
 // with the exact packages it must not depend on besides matrix itself.
 var matrixFeatures = map[string][]string{
-	"matrix/lru":   nil,
-	"matrix/mxerr": nil,
+	"matrix/delayed": {"matrix/calls"},
+	"matrix/lru":     nil,
+	"matrix/mxerr":   nil,
 }
 
 // mediaCodecOwner is the one package, with its subpackages, whose

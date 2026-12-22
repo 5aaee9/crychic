@@ -8,6 +8,7 @@ import (
 	"errors"
 	"time"
 
+	"crychic/internal/matrix/delayed"
 	"crychic/internal/state"
 )
 
@@ -90,10 +91,10 @@ func (s *Service) checkScheduled() {
 	retry := false
 	for _, msg := range due {
 		ctx, cancel := context.WithTimeout(context.Background(), scheduledLookupTimeout)
-		status, err := lookupDelayedEvent(ctx, s.client.Client, caps.DelayedEvents.API, msg.DelayID)
+		status, err := delayed.Lookup(ctx, s.client.Client, caps.DelayedEvents.API, msg.DelayID)
 		cancel()
 		switch {
-		case errors.Is(err, ErrDelayedEventNotFound):
+		case errors.Is(err, delayed.ErrNotFound):
 			// The homeserver keeps finished events only for a while, so this
 			// one was sent or dropped long ago.
 			s.forgetScheduled(context.Background(), msg.RoomID, msg.DelayID)
@@ -115,13 +116,13 @@ func (s *Service) checkScheduled() {
 
 // applyScheduledStatus updates msg's record with status and reports whether
 // msg is due but still waiting on the homeserver.
-func (s *Service) applyScheduledStatus(msg state.ScheduledMessage, status DelayedEventStatus, now time.Time) (stillDue bool) {
+func (s *Service) applyScheduledStatus(msg state.ScheduledMessage, status delayed.Status, now time.Time) (stillDue bool) {
 	ctx := context.Background()
 	switch status.Outcome {
-	case DelayedEventSent, DelayedEventCancelled:
+	case delayed.Sent, delayed.Cancelled:
 		s.forgetScheduled(ctx, msg.RoomID, msg.DelayID)
 		return false
-	case DelayedEventFailed:
+	case delayed.Failed:
 		msg.Failed = true
 	default:
 		if status.SendAt.IsZero() || !status.SendAt.After(now) {

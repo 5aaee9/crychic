@@ -9,6 +9,8 @@ import (
 
 	"maunium.net/go/mautrix"
 	"maunium.net/go/mautrix/id"
+
+	"crychic/internal/matrix/delayed"
 )
 
 func parseCapsJSON(t *testing.T, raw string) *mautrix.RespCapabilities {
@@ -192,5 +194,16 @@ func TestUploadLimit(t *testing.T) {
 	m.setUploadSizeLimit(0)
 	if limit := m.uploadLimit(); limit != maxUploadBytes {
 		t.Fatalf("unknown server limit = %d, want %d", limit, maxUploadBytes)
+	}
+}
+
+func TestParseDelayedEventsSupportWithoutCapabilities(t *testing.T) {
+	t.Parallel()
+	versions := &mautrix.RespVersions{UnstableFeatures: map[string]bool{"org.matrix.msc4140": true}}
+	if got := parseServerCapabilities(nil, nil, versions).DelayedEvents; got.API != delayed.Legacy {
+		t.Fatalf("API = %v, want legacy", got.API)
+	}
+	if defaultServerCapabilities().DelayedEvents.Available() {
+		t.Fatal("unknown capabilities should not offer scheduling")
 	}
 }

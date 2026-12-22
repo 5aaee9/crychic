@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+package delayed
 
 import (
 	"context"
@@ -19,21 +19,21 @@ import (
 	"maunium.net/go/mautrix/id"
 )
 
-type delayedRequest struct {
+type request struct {
 	method string
 	path   string
 	query  string
 	body   map[string]any
 }
 
-// newDelayedEventsTestClient serves every request with respond and records
+// newTestClient serves every request with respond and records
 // what was asked.
-func newDelayedEventsTestClient(t *testing.T, respond func(w http.ResponseWriter, r delayedRequest)) (*mautrix.Client, *[]delayedRequest) {
+func newTestClient(t *testing.T, respond func(w http.ResponseWriter, r request)) (*mautrix.Client, *[]request) {
 	t.Helper()
-	var reqs []delayedRequest
+	var reqs []request
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
-		req := delayedRequest{method: r.Method, path: r.URL.EscapedPath(), query: r.URL.RawQuery}
+		req := request{method: r.Method, path: r.URL.EscapedPath(), query: r.URL.RawQuery}
 		if len(raw) > 0 {
 			if err := json.Unmarshal(raw, &req.body); err != nil {
 				t.Errorf("request body is not a JSON object: %s", raw)
@@ -56,30 +56,30 @@ func writeMatrixError(w http.ResponseWriter, status int, code, msg string) {
 	_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]string{"errcode": code, "error": msg})
 }
 
-func TestScheduleDelayedEventPaths(t *testing.T) {
+func TestSchedulePaths(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name      string
-		api       DelayedEventsAPI
+		api       API
 		wantPath  string
 		wantQuery string
 		wantBody  map[string]any
 	}{
 		{
 			name:     "stable",
-			api:      DelayedEventsStable,
+			api:      Stable,
 			wantPath: "/_matrix/client/v3/rooms/%21room:example.org/delayed_event/m.room.message/txn1",
 			wantBody: map[string]any{"delay_ms": float64(90000), "content": map[string]any{"body": "hi"}},
 		},
 		{
 			name:     "unstable",
-			api:      DelayedEventsUnstable,
+			api:      Unstable,
 			wantPath: "/_matrix/client/unstable/org.matrix.msc4140/rooms/%21room:example.org/delayed_event/m.room.message/txn1",
 			wantBody: map[string]any{"delay_ms": float64(90000), "content": map[string]any{"body": "hi"}},
 		},
 		{
 			name:      "legacy",
-			api:       DelayedEventsLegacy,
+			api:       Legacy,
 			wantPath:  "/_matrix/client/v3/rooms/%21room:example.org/send/m.room.message/txn1",
 			wantQuery: "org.matrix.msc4140.delay=90000",
 			wantBody:  map[string]any{"body": "hi"},
@@ -87,10 +87,10 @@ func TestScheduleDelayedEventPaths(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cli, reqs := newDelayedEventsTestClient(t, func(w http.ResponseWriter, _ delayedRequest) {
+			cli, reqs := newTestClient(t, func(w http.ResponseWriter, _ request) {
 				_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]string{"delay_id": "syd_abc"})
 			})
-			got, err := scheduleDelayedEvent(context.Background(), cli, tt.api, "!room:example.org", event.EventMessage,
+			got, err := Schedule(context.Background(), cli, tt.api, "!room:example.org", event.EventMessage,
 				map[string]any{"body": "hi"}, 90*time.Second, 0, "txn1")
 			if err != nil {
 				t.Fatal(err)
@@ -114,16 +114,16 @@ func TestScheduleDelayedEventPaths(t *testing.T) {
 	}
 }
 
-func TestScheduleDelayedEventRejectsWithoutCalling(t *testing.T) {
+func TestScheduleRejectsWithoutCalling(t *testing.T) {
 	t.Parallel()
-	cli, reqs := newDelayedEventsTestClient(t, func(w http.ResponseWriter, _ delayedRequest) {
+	cli, reqs := newTestClient(t, func(w http.ResponseWriter, _ request) {
 		t.Error("unexpected request")
 	})
 	ctx := context.Background()
-	if _, err := scheduleDelayedEvent(ctx, cli, DelayedEventsUnsupported, "!r:x", event.EventMessage, map[string]any{}, time.Minute, 0, "t"); !errors.Is(err, ErrDelayedEventsUnsupported) {
+	if _, err := Schedule(ctx, cli, Unsupported, "!r:x", event.EventMessage, map[string]any{}, time.Minute, 0, "t"); !errors.Is(err, ErrUnsupported) {
 		t.Errorf("unsupported: err = %v", err)
 	}
-	if _, err := scheduleDelayedEvent(ctx, cli, DelayedEventsStable, "!r:x", event.EventMessage, map[string]any{}, 0, 0, "t"); !errors.Is(err, ErrDelayTooLarge) {
+	if _, err := Schedule(ctx, cli, Stable, "!r:x", event.EventMessage, map[string]any{}, 0, 0, "t"); !errors.Is(err, ErrDelayTooLarge) {
 		t.Errorf("zero delay: err = %v", err)
 	}
 	if len(*reqs) != 0 {
@@ -131,7 +131,7 @@ func TestScheduleDelayedEventRejectsWithoutCalling(t *testing.T) {
 	}
 }
 
-func TestScheduleDelayedEventErrors(t *testing.T) {
+func TestScheduleErrors(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name   string
@@ -143,17 +143,17 @@ func TestScheduleDelayedEventErrors(t *testing.T) {
 		{"unstable too large", http.StatusBadRequest, "ORG.MATRIX.MSC4140_DELAY_TOO_LARGE", ErrDelayTooLarge},
 		{"legacy too large", http.StatusBadRequest, "M_MAX_DELAY_EXCEEDED", ErrDelayTooLarge},
 		{"too many", http.StatusTooManyRequests, "M_LIMIT_EXCEEDED", ErrTooManyScheduled},
-		{"unrecognized", http.StatusNotFound, "M_UNRECOGNIZED", ErrDelayedEventsUnsupported},
+		{"unrecognized", http.StatusNotFound, "M_UNRECOGNIZED", ErrUnsupported},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cli, reqs := newDelayedEventsTestClient(t, func(w http.ResponseWriter, _ delayedRequest) {
+			cli, reqs := newTestClient(t, func(w http.ResponseWriter, _ request) {
 				if tt.status == http.StatusTooManyRequests {
 					w.Header().Set("Retry-After", "3600")
 				}
 				writeMatrixError(w, tt.status, tt.code, "no")
 			})
-			_, err := scheduleDelayedEvent(context.Background(), cli, DelayedEventsStable, "!r:x", event.EventMessage, map[string]any{}, time.Minute, 0, "t")
+			_, err := Schedule(context.Background(), cli, Stable, "!r:x", event.EventMessage, map[string]any{}, time.Minute, 0, "t")
 			if !errors.Is(err, tt.want) {
 				t.Errorf("err = %v, want %v", err, tt.want)
 			}
@@ -165,32 +165,32 @@ func TestScheduleDelayedEventErrors(t *testing.T) {
 	}
 }
 
-func TestScheduleDelayedEventMissingDelayID(t *testing.T) {
+func TestScheduleMissingDelayID(t *testing.T) {
 	t.Parallel()
-	cli, _ := newDelayedEventsTestClient(t, func(w http.ResponseWriter, _ delayedRequest) {
+	cli, _ := newTestClient(t, func(w http.ResponseWriter, _ request) {
 		_, _ = io.WriteString(w, `{}`)
 	})
-	if _, err := scheduleDelayedEvent(context.Background(), cli, DelayedEventsStable, "!r:x", event.EventMessage, map[string]any{}, time.Minute, 0, "t"); err == nil {
+	if _, err := Schedule(context.Background(), cli, Stable, "!r:x", event.EventMessage, map[string]any{}, time.Minute, 0, "t"); err == nil {
 		t.Error("expected an error when the server returns no delay ID")
 	}
 }
 
-func TestUpdateDelayedEventPaths(t *testing.T) {
+func TestUpdatePaths(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
-		api      DelayedEventsAPI
+		api      API
 		wantPath string
 		wantBody string
 	}{
-		{DelayedEventsStable, "/_matrix/client/v1/delayed_events/syd_abc/cancel", `{}`},
-		{DelayedEventsUnstable, "/_matrix/client/unstable/org.matrix.msc4140/delayed_events/syd_abc/cancel", `{}`},
-		{DelayedEventsLegacy, "/_matrix/client/unstable/org.matrix.msc4140/delayed_events/syd_abc", `{"action":"cancel"}`},
+		{Stable, "/_matrix/client/v1/delayed_events/syd_abc/cancel", `{}`},
+		{Unstable, "/_matrix/client/unstable/org.matrix.msc4140/delayed_events/syd_abc/cancel", `{}`},
+		{Legacy, "/_matrix/client/unstable/org.matrix.msc4140/delayed_events/syd_abc", `{"action":"cancel"}`},
 	}
 	for _, tt := range tests {
-		cli, reqs := newDelayedEventsTestClient(t, func(w http.ResponseWriter, _ delayedRequest) {
+		cli, reqs := newTestClient(t, func(w http.ResponseWriter, _ request) {
 			_, _ = io.WriteString(w, `{}`)
 		})
-		if err := updateDelayedEvent(context.Background(), cli, tt.api, "syd_abc", event.DelayActionCancel); err != nil {
+		if err := Update(context.Background(), cli, tt.api, "syd_abc", event.DelayActionCancel); err != nil {
 			t.Fatalf("api %d: %v", tt.api, err)
 		}
 		req := (*reqs)[0]
@@ -201,7 +201,7 @@ func TestUpdateDelayedEventPaths(t *testing.T) {
 	}
 }
 
-func TestUpdateDelayedEventErrors(t *testing.T) {
+func TestUpdateErrors(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name   string
@@ -209,20 +209,20 @@ func TestUpdateDelayedEventErrors(t *testing.T) {
 		code   string
 		want   error
 	}{
-		{"not found", http.StatusNotFound, "M_NOT_FOUND", ErrDelayedEventNotFound},
-		{"conflict", http.StatusConflict, "M_UNKNOWN", ErrDelayedEventFinalised},
-		{"bare 404", http.StatusNotFound, "", ErrDelayedEventsUnsupported},
+		{"not found", http.StatusNotFound, "M_NOT_FOUND", ErrNotFound},
+		{"conflict", http.StatusConflict, "M_UNKNOWN", ErrFinalised},
+		{"bare 404", http.StatusNotFound, "", ErrUnsupported},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cli, _ := newDelayedEventsTestClient(t, func(w http.ResponseWriter, _ delayedRequest) {
+			cli, _ := newTestClient(t, func(w http.ResponseWriter, _ request) {
 				if tt.code == "" {
 					w.WriteHeader(tt.status)
 					return
 				}
 				writeMatrixError(w, tt.status, tt.code, "no")
 			})
-			err := updateDelayedEvent(context.Background(), cli, DelayedEventsStable, "syd_abc", event.DelayActionSend)
+			err := Update(context.Background(), cli, Stable, "syd_abc", event.DelayActionSend)
 			if !errors.Is(err, tt.want) {
 				t.Errorf("err = %v, want %v", err, tt.want)
 			}
@@ -230,35 +230,35 @@ func TestUpdateDelayedEventErrors(t *testing.T) {
 	}
 }
 
-func TestLookupDelayedEvent(t *testing.T) {
+func TestLookup(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name string
 		resp string
-		want DelayedEventStatus
+		want Status
 	}{
 		{
 			name: "scheduled",
 			resp: `{"delay_id":"syd_abc","room_id":"!r:x","type":"m.room.message","delay_ms":60000,"delayed_since_ts":1000,"content":{}}`,
-			want: DelayedEventStatus{Outcome: DelayedEventScheduled, SendAt: time.UnixMilli(61000)},
+			want: Status{Outcome: Scheduled, SendAt: time.UnixMilli(61000)},
 		},
 		{
 			name: "sent",
 			resp: `{"delay_id":"syd_abc","delay_ms":60000,"delayed_since_ts":1000,"finalised":{"event_id":"$sent","finalised_ts":61000}}`,
-			want: DelayedEventStatus{Outcome: DelayedEventSent, EventID: "$sent"},
+			want: Status{Outcome: Sent, EventID: "$sent"},
 		},
 		{
 			name: "cancelled",
 			resp: `{"delay_id":"syd_abc","delay_ms":60000,"delayed_since_ts":1000,"finalised":{"finalised_ts":5000}}`,
-			want: DelayedEventStatus{Outcome: DelayedEventCancelled},
+			want: Status{Outcome: Cancelled},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cli, reqs := newDelayedEventsTestClient(t, func(w http.ResponseWriter, _ delayedRequest) {
+			cli, reqs := newTestClient(t, func(w http.ResponseWriter, _ request) {
 				_, _ = io.WriteString(w, tt.resp)
 			})
-			got, err := lookupDelayedEvent(context.Background(), cli, DelayedEventsStable, "syd_abc")
+			got, err := Lookup(context.Background(), cli, Stable, "syd_abc")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -272,41 +272,41 @@ func TestLookupDelayedEvent(t *testing.T) {
 	}
 }
 
-func TestLookupDelayedEventFailed(t *testing.T) {
+func TestLookupFailed(t *testing.T) {
 	t.Parallel()
-	cli, _ := newDelayedEventsTestClient(t, func(w http.ResponseWriter, _ delayedRequest) {
+	cli, _ := newTestClient(t, func(w http.ResponseWriter, _ request) {
 		_, _ = io.WriteString(w, `{"delay_id":"syd_abc","finalised":{"error":{"errcode":"M_FORBIDDEN","error":"no power"},"finalised_ts":5}}`)
 	})
-	got, err := lookupDelayedEvent(context.Background(), cli, DelayedEventsUnstable, "syd_abc")
+	got, err := Lookup(context.Background(), cli, Unstable, "syd_abc")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Outcome != DelayedEventFailed || !errors.Is(got.Err, mautrix.MForbidden) {
+	if got.Outcome != Failed || !errors.Is(got.Err, mautrix.MForbidden) {
 		t.Errorf("status = %+v, want failed with M_FORBIDDEN", got)
 	}
 }
 
-func TestLookupDelayedEventLegacy(t *testing.T) {
+func TestLookupLegacy(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name    string
 		resp    string
-		want    DelayedEventOutcome
+		want    Outcome
 		wantErr error
 	}{
-		{"scheduled", `{"scheduled":[{"delay_id":"syd_abc","delay":60000,"running_since":1000}]}`, DelayedEventScheduled, nil},
-		{"sent", `{"finalised":[{"scheduled_event":{"delay_id":"syd_abc"},"outcome":"send","reason":"delay","event_id":"$e"}]}`, DelayedEventSent, nil},
-		{"cancelled", `{"finalised":[{"scheduled_event":{"delay_id":"syd_abc"},"outcome":"cancel","reason":"action"}]}`, DelayedEventCancelled, nil},
-		{"failed", `{"finalised":[{"scheduled_event":{"delay_id":"syd_abc"},"outcome":"cancel","reason":"error","error":{"errcode":"M_FORBIDDEN"}}]}`, DelayedEventFailed, nil},
-		{"deprecated keys", `{"delayed_events":[{"delay_id":"syd_abc","delay":1,"running_since":1}]}`, DelayedEventScheduled, nil},
-		{"other events only", `{"scheduled":[{"delay_id":"syd_other"}]}`, 0, ErrDelayedEventNotFound},
+		{"scheduled", `{"scheduled":[{"delay_id":"syd_abc","delay":60000,"running_since":1000}]}`, Scheduled, nil},
+		{"sent", `{"finalised":[{"scheduled_event":{"delay_id":"syd_abc"},"outcome":"send","reason":"delay","event_id":"$e"}]}`, Sent, nil},
+		{"cancelled", `{"finalised":[{"scheduled_event":{"delay_id":"syd_abc"},"outcome":"cancel","reason":"action"}]}`, Cancelled, nil},
+		{"failed", `{"finalised":[{"scheduled_event":{"delay_id":"syd_abc"},"outcome":"cancel","reason":"error","error":{"errcode":"M_FORBIDDEN"}}]}`, Failed, nil},
+		{"deprecated keys", `{"delayed_events":[{"delay_id":"syd_abc","delay":1,"running_since":1}]}`, Scheduled, nil},
+		{"other events only", `{"scheduled":[{"delay_id":"syd_other"}]}`, 0, ErrNotFound},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cli, reqs := newDelayedEventsTestClient(t, func(w http.ResponseWriter, _ delayedRequest) {
+			cli, reqs := newTestClient(t, func(w http.ResponseWriter, _ request) {
 				_, _ = io.WriteString(w, tt.resp)
 			})
-			got, err := lookupDelayedEvent(context.Background(), cli, DelayedEventsLegacy, "syd_abc")
+			got, err := Lookup(context.Background(), cli, Legacy, "syd_abc")
 			if tt.wantErr != nil {
 				if !errors.Is(err, tt.wantErr) {
 					t.Errorf("err = %v, want %v", err, tt.wantErr)
@@ -326,32 +326,32 @@ func TestLookupDelayedEventLegacy(t *testing.T) {
 	}
 }
 
-func TestDelayedEventsCallsNeedDelayID(t *testing.T) {
+func TestCallsNeedDelayID(t *testing.T) {
 	t.Parallel()
-	cli, _ := newDelayedEventsTestClient(t, func(w http.ResponseWriter, _ delayedRequest) {
+	cli, _ := newTestClient(t, func(w http.ResponseWriter, _ request) {
 		t.Error("unexpected request")
 	})
 	var empty id.DelayID
-	if err := updateDelayedEvent(context.Background(), cli, DelayedEventsStable, empty, event.DelayActionSend); !errors.Is(err, ErrDelayedEventNotFound) {
+	if err := Update(context.Background(), cli, Stable, empty, event.DelayActionSend); !errors.Is(err, ErrNotFound) {
 		t.Errorf("update: err = %v", err)
 	}
-	if _, err := lookupDelayedEvent(context.Background(), cli, DelayedEventsStable, empty); !errors.Is(err, ErrDelayedEventNotFound) {
+	if _, err := Lookup(context.Background(), cli, Stable, empty); !errors.Is(err, ErrNotFound) {
 		t.Errorf("lookup: err = %v", err)
 	}
 }
 
-func TestScheduleStickyDelayedEvent(t *testing.T) {
+func TestScheduleSticky(t *testing.T) {
 	t.Parallel()
-	cli, reqs := newDelayedEventsTestClient(t, func(w http.ResponseWriter, _ delayedRequest) {
+	cli, reqs := newTestClient(t, func(w http.ResponseWriter, _ request) {
 		_ = json.MarshalEncode(jsontext.NewEncoder(w), map[string]string{"delay_id": "d"})
 	})
-	if _, err := scheduleDelayedEvent(t.Context(), cli, DelayedEventsStable, "!r:x", event.Type{Type: "m.rtc.member", Class: event.MessageEventType}, map[string]any{}, time.Minute, time.Hour, "t"); err != nil {
+	if _, err := Schedule(t.Context(), cli, Stable, "!r:x", event.Type{Type: "m.rtc.member", Class: event.MessageEventType}, map[string]any{}, time.Minute, time.Hour, "t"); err != nil {
 		t.Fatal(err)
 	}
 	if got := (*reqs)[0].query; got != "org.matrix.msc4354.sticky_duration_ms=3600000" {
 		t.Errorf("stable API query %q", got)
 	}
-	if _, err := scheduleDelayedEvent(t.Context(), cli, DelayedEventsLegacy, "!r:x", event.Type{Type: "m.rtc.member", Class: event.MessageEventType}, map[string]any{}, time.Minute, time.Hour, "t"); err != nil {
+	if _, err := Schedule(t.Context(), cli, Legacy, "!r:x", event.Type{Type: "m.rtc.member", Class: event.MessageEventType}, map[string]any{}, time.Minute, time.Hour, "t"); err != nil {
 		t.Fatal(err)
 	}
 	if got := (*reqs)[1].query; got != "org.matrix.msc4140.delay=60000&org.matrix.msc4354.sticky_duration_ms=3600000" {

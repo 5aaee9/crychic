@@ -1,7 +1,9 @@
 // Copyright (C) 2026 Crychic Contributors
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
-package matrix
+// Package delayed speaks MSC4140 to the homeserver and nothing else: it knows
+// the endpoints of each dialect, not what is scheduled or why.
+package delayed
 
 import (
 	"context"
@@ -19,8 +21,22 @@ import (
 	"crychic/internal/msc"
 )
 
-// This file speaks MSC4140 to the homeserver and nothing else: it knows the
-// endpoints of each dialect, not what is scheduled or why.
+var (
+	// ErrUnsupported means the homeserver cannot schedule events.
+	ErrUnsupported = errors.New("this homeserver does not support sending messages later")
+	// ErrDelayTooLarge means the delay is over the homeserver's limit.
+	ErrDelayTooLarge = errors.New("this homeserver does not allow sending that far ahead")
+	// ErrTooManyScheduled means the account already has as many scheduled
+	// events as the homeserver allows.
+	ErrTooManyScheduled = errors.New("too many messages are already scheduled")
+	// ErrNotFound means the homeserver no longer knows the
+	// delayed event: it was never scheduled by this account, or its record
+	// has expired.
+	ErrNotFound = errors.New("the scheduled message no longer exists")
+	// ErrFinalised means the delayed event was already sent or
+	// cancelled, so the action conflicts with what happened to it.
+	ErrFinalised = errors.New("the scheduled message was already sent or cancelled")
+)
 
 var (
 	mDelayTooLarge         = mautrix.RespError{ErrCode: msc.DelayTooLarge.Stable}
@@ -29,36 +45,36 @@ var (
 	mMaxDelayExceeded = mautrix.RespError{ErrCode: "M_MAX_DELAY_EXCEEDED"}
 )
 
-// DelayedEventOutcome is what has become of a delayed event.
-type DelayedEventOutcome uint8
+// Outcome is what has become of a delayed event.
+type Outcome uint8
 
 const (
-	// DelayedEventScheduled is still waiting for its send time.
-	DelayedEventScheduled DelayedEventOutcome = iota
-	// DelayedEventSent was sent into the room.
-	DelayedEventSent
-	// DelayedEventCancelled was cancelled by a client.
-	DelayedEventCancelled
-	// DelayedEventFailed was cancelled because sending it failed.
-	DelayedEventFailed
+	// Scheduled is still waiting for its send time.
+	Scheduled Outcome = iota
+	// Sent was sent into the room.
+	Sent
+	// Cancelled was cancelled by a client.
+	Cancelled
+	// Failed was cancelled because sending it failed.
+	Failed
 )
 
-// DelayedEventStatus is a delayed event as the homeserver reports it.
-type DelayedEventStatus struct {
-	Outcome DelayedEventOutcome
+// Status is a delayed event as the homeserver reports it.
+type Status struct {
+	Outcome Outcome
 	// SendAt is when a scheduled event is due; zero when unknown.
 	SendAt time.Time
 	// EventID is the sent event's ID, when the server reports it.
 	EventID id.EventID
-	// Err is why sending failed, for DelayedEventFailed.
+	// Err is why sending failed, for Failed.
 	Err error
 }
 
-// delayedEventsPrefix is the path in front of the endpoints of api. The
+// endpointPrefix is the path in front of the endpoints of api. The
 // scheduling endpoint is under v3 and the others under v1 once stable.
-func delayedEventsPrefix(api DelayedEventsAPI, scheduling bool) []any {
+func endpointPrefix(api API, scheduling bool) []any {
 	switch {
-	case api == DelayedEventsUnstable:
+	case api == Unstable:
 		return []any{"unstable", msc.DelayedEventsEndpoint.Unstable}
 	case scheduling:
 		return []any{"v3"}
@@ -67,22 +83,22 @@ func delayedEventsPrefix(api DelayedEventsAPI, scheduling bool) []any {
 	}
 }
 
-type reqScheduleDelayedEvent struct {
+type reqSchedule struct {
 	DelayMS int64 `json:"delay_ms"`
 	Content any   `json:"content"`
 }
 
-type respScheduleDelayedEvent struct {
+type respSchedule struct {
 	DelayID id.DelayID `json:"delay_id"`
 }
 
-// scheduleDelayedEvent asks the homeserver to send a message event of
+// Schedule asks the homeserver to send a message event of
 // evtType with content into roomID after delay, and returns its delay ID.
 // A positive sticky keeps the sent event sticky that long; txnID makes retries idempotent.
-func scheduleDelayedEvent(
+func Schedule(
 	ctx context.Context,
 	cli *mautrix.Client,
-	api DelayedEventsAPI,
+	api API,
 	roomID id.RoomID,
 	evtType event.Type,
 	content any,
@@ -98,25 +114,25 @@ func scheduleDelayedEvent(
 	var delayID id.DelayID
 	var err error
 	switch api {
-	case DelayedEventsLegacy:
+	case Legacy:
 		// mautrix's sender always sends MSC4354's parameter, so the query is built here.
 		var resp mautrix.RespSendEvent
 		url := cli.BuildURLWithQuery(mautrix.ClientURLPath{"v3", "rooms", roomID, "send", evtType.String(), txnID}, hicli.StickyQuery(sticky, delay))
 		_, err = cli.MakeRequest(ctx, http.MethodPut, url, content, &resp)
 		delayID = resp.UnstableDelayID
-	case DelayedEventsUnstable, DelayedEventsStable:
-		path := append(delayedEventsPrefix(api, true), "rooms", roomID, "delayed_event", evtType.String(), txnID)
-		var resp respScheduleDelayedEvent
-		_, err = cli.MakeRequest(ctx, http.MethodPut, cli.BuildURLWithQuery(mautrix.ClientURLPath(path), hicli.StickyQuery(sticky, 0)), &reqScheduleDelayedEvent{
+	case Unstable, Stable:
+		path := append(endpointPrefix(api, true), "rooms", roomID, "delayed_event", evtType.String(), txnID)
+		var resp respSchedule
+		_, err = cli.MakeRequest(ctx, http.MethodPut, cli.BuildURLWithQuery(mautrix.ClientURLPath(path), hicli.StickyQuery(sticky, 0)), &reqSchedule{
 			DelayMS: delay.Milliseconds(),
 			Content: content,
 		}, &resp)
 		delayID = resp.DelayID
 	default:
-		return "", ErrDelayedEventsUnsupported
+		return "", ErrUnsupported
 	}
 	if err != nil {
-		return "", classifyDelayedEventError(err)
+		return "", classifyError(err)
 	}
 	if delayID == "" {
 		return "", errors.New("homeserver did not return a delay ID")
@@ -124,67 +140,67 @@ func scheduleDelayedEvent(
 	return delayID, nil
 }
 
-// updateDelayedEvent sends, cancels or restarts a scheduled delayed event.
+// Update sends, cancels or restarts a scheduled delayed event.
 // Repeating an action that already happened succeeds, per MSC4140.
-func updateDelayedEvent(ctx context.Context, cli *mautrix.Client, api DelayedEventsAPI, delayID id.DelayID, action event.DelayAction) error {
+func Update(ctx context.Context, cli *mautrix.Client, api API, delayID id.DelayID, action event.DelayAction) error {
 	if delayID == "" {
-		return ErrDelayedEventNotFound
+		return ErrNotFound
 	}
 	var err error
 	switch api {
-	case DelayedEventsLegacy:
+	case Legacy:
 		_, err = cli.UpdateDelayedEvent(ctx, &mautrix.ReqUpdateDelayedEvent{DelayID: delayID, Action: action})
-	case DelayedEventsUnstable, DelayedEventsStable:
-		path := append(delayedEventsPrefix(api, false), "delayed_events", delayID, string(action))
+	case Unstable, Stable:
+		path := append(endpointPrefix(api, false), "delayed_events", delayID, string(action))
 		_, err = cli.MakeRequest(ctx, http.MethodPost, cli.BuildClientURL(path...), struct{}{}, nil)
 	default:
-		return ErrDelayedEventsUnsupported
+		return ErrUnsupported
 	}
 	if err != nil {
-		return classifyDelayedEventError(err)
+		return classifyError(err)
 	}
 	return nil
 }
 
-type delayedEventError struct {
+type finalisedError struct {
 	ErrCode string `json:"errcode"`
 	Err     string `json:"error"`
 }
 
-type respDelayedEvent struct {
+type respLookup struct {
 	DelayMS        int64 `json:"delay_ms"`
 	DelayedSinceTS int64 `json:"delayed_since_ts"`
 	Finalised      *struct {
-		Error   *delayedEventError `json:"error"`
-		EventID id.EventID         `json:"event_id"`
+		Error   *finalisedError `json:"error"`
+		EventID id.EventID      `json:"event_id"`
 	} `json:"finalised"`
 }
 
-// lookupDelayedEvent reports what has become of a delayed event.
-func lookupDelayedEvent(ctx context.Context, cli *mautrix.Client, api DelayedEventsAPI, delayID id.DelayID) (DelayedEventStatus, error) {
+// Lookup reports what has become of a delayed event.
+func Lookup(ctx context.Context, cli *mautrix.Client, api API, delayID id.DelayID) (Status, error) {
 	if delayID == "" {
-		return DelayedEventStatus{}, ErrDelayedEventNotFound
+		return Status{}, ErrNotFound
 	}
 	switch api {
-	case DelayedEventsLegacy:
+	case Legacy:
 		resp, err := cli.DelayedEvents(ctx, &mautrix.ReqDelayedEvents{DelayID: delayID})
 		if err != nil {
-			return DelayedEventStatus{}, classifyDelayedEventError(err)
+			return Status{}, classifyError(err)
 		}
-		return legacyDelayedEventStatus(resp, delayID)
-	case DelayedEventsUnstable, DelayedEventsStable:
-		path := append(delayedEventsPrefix(api, false), "delayed_events", delayID)
-		var resp respDelayedEvent
+		return legacyStatus(resp, delayID)
+	case Unstable, Stable:
+		path := append(endpointPrefix(api, false), "delayed_events", delayID)
+		var resp respLookup
 		if _, err := cli.MakeRequest(ctx, http.MethodGet, cli.BuildClientURL(path...), nil, &resp); err != nil {
-			return DelayedEventStatus{}, classifyDelayedEventError(err)
+			return Status{}, classifyError(err)
 		}
 		return resp.status(), nil
 	default:
-		return DelayedEventStatus{}, ErrDelayedEventsUnsupported
+		return Status{}, ErrUnsupported
 	}
 }
 
-func (r respDelayedEvent) status() DelayedEventStatus {
+func (r respLookup) status() Status {
 	f := r.Finalised
 	switch {
 	case f == nil:
@@ -192,19 +208,19 @@ func (r respDelayedEvent) status() DelayedEventStatus {
 		if r.DelayedSinceTS > 0 {
 			sendAt = time.UnixMilli(r.DelayedSinceTS + r.DelayMS)
 		}
-		return DelayedEventStatus{Outcome: DelayedEventScheduled, SendAt: sendAt}
+		return Status{Outcome: Scheduled, SendAt: sendAt}
 	case f.Error != nil:
-		return DelayedEventStatus{Outcome: DelayedEventFailed, Err: mautrix.RespError{ErrCode: f.Error.ErrCode, Err: f.Error.Err}}
+		return Status{Outcome: Failed, Err: mautrix.RespError{ErrCode: f.Error.ErrCode, Err: f.Error.Err}}
 	case f.EventID != "":
-		return DelayedEventStatus{Outcome: DelayedEventSent, EventID: f.EventID}
+		return Status{Outcome: Sent, EventID: f.EventID}
 	default:
-		return DelayedEventStatus{Outcome: DelayedEventCancelled}
+		return Status{Outcome: Cancelled}
 	}
 }
 
-func legacyDelayedEventStatus(resp *mautrix.RespDelayedEvents, delayID id.DelayID) (DelayedEventStatus, error) {
+func legacyStatus(resp *mautrix.RespDelayedEvents, delayID id.DelayID) (Status, error) {
 	if resp == nil {
-		return DelayedEventStatus{}, ErrDelayedEventNotFound
+		return Status{}, ErrNotFound
 	}
 	for _, e := range resp.Scheduled {
 		if e != nil && e.DelayID == delayID {
@@ -212,7 +228,7 @@ func legacyDelayedEventStatus(resp *mautrix.RespDelayedEvents, delayID id.DelayI
 			if since := e.RunningSince.UnixMilli(); since > 0 {
 				sendAt = time.UnixMilli(since + e.Delay)
 			}
-			return DelayedEventStatus{Outcome: DelayedEventScheduled, SendAt: sendAt}, nil
+			return Status{Outcome: Scheduled, SendAt: sendAt}, nil
 		}
 	}
 	for _, f := range resp.Finalised {
@@ -221,23 +237,23 @@ func legacyDelayedEventStatus(resp *mautrix.RespDelayedEvents, delayID id.DelayI
 		}
 		switch {
 		case f.Outcome == event.DelayOutcomeSend:
-			return DelayedEventStatus{Outcome: DelayedEventSent, EventID: f.EventID}, nil
+			return Status{Outcome: Sent, EventID: f.EventID}, nil
 		case f.Reason == event.DelayReasonError:
-			var e delayedEventError
+			var e finalisedError
 			if len(f.Error) > 0 {
 				_ = json.Unmarshal(f.Error, &e)
 			}
-			return DelayedEventStatus{Outcome: DelayedEventFailed, Err: mautrix.RespError{ErrCode: e.ErrCode, Err: e.Err}}, nil
+			return Status{Outcome: Failed, Err: mautrix.RespError{ErrCode: e.ErrCode, Err: e.Err}}, nil
 		default:
-			return DelayedEventStatus{Outcome: DelayedEventCancelled}, nil
+			return Status{Outcome: Cancelled}, nil
 		}
 	}
-	return DelayedEventStatus{}, ErrDelayedEventNotFound
+	return Status{}, ErrNotFound
 }
 
-// classifyDelayedEventError maps MSC4140's error responses to sentinels the
+// classifyError maps MSC4140's error responses to sentinels the
 // UI can explain, keeping the original error in the chain.
-func classifyDelayedEventError(err error) error {
+func classifyError(err error) error {
 	var sentinel error
 	switch {
 	case errors.Is(err, mDelayTooLarge), errors.Is(err, mDelayTooLargeUnstable), errors.Is(err, mMaxDelayExceeded):
@@ -245,11 +261,11 @@ func classifyDelayedEventError(err error) error {
 	case errors.Is(err, mautrix.MLimitExceeded):
 		sentinel = ErrTooManyScheduled
 	case errors.Is(err, mautrix.MNotFound):
-		sentinel = ErrDelayedEventNotFound
+		sentinel = ErrNotFound
 	case mxerr.IsHTTPStatus(err, http.StatusConflict):
-		sentinel = ErrDelayedEventFinalised
+		sentinel = ErrFinalised
 	case mxerr.IsEndpointUnsupported(err):
-		sentinel = ErrDelayedEventsUnsupported
+		sentinel = ErrUnsupported
 	default:
 		return err
 	}

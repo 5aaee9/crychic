@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"crychic/internal/hicli/database"
+	"crychic/internal/matrix/delayed"
 	"maunium.net/go/mautrix/id"
 
 	"crychic/internal/state"
@@ -26,7 +27,7 @@ func TestLeaveCancelsScheduled(t *testing.T) {
 		_, _ = w.Write([]byte("{}"))
 	}))
 	const rid = id.RoomID("!r:x")
-	svc.serverCaps.DelayedEvents.API = DelayedEventsStable
+	svc.serverCaps.DelayedEvents.API = delayed.Stable
 	if err := svc.client.DB.Room.CreateRow(t.Context(), rid); err != nil {
 		t.Fatal(err)
 	}

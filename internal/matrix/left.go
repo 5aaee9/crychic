@@ -11,6 +11,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/delayed"
 	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
@@ -65,8 +66,8 @@ func (s *Service) cancelLeftScheduled(msg state.ScheduledMessage) {
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		err := updateDelayedEvent(ctx, cli, api, msg.DelayID, event.DelayActionCancel)
-		if err != nil && !errors.Is(err, ErrDelayedEventNotFound) && !errors.Is(err, ErrDelayedEventFinalised) {
+		err := delayed.Update(ctx, cli, api, msg.DelayID, event.DelayActionCancel)
+		if err != nil && !errors.Is(err, delayed.ErrNotFound) && !errors.Is(err, delayed.ErrFinalised) {
 			s.log.Warn().Err(err).Msg("Failed to cancel delayed event after leaving")
 		}
 	}()

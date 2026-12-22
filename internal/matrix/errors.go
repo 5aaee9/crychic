@@ -71,20 +71,6 @@ var (
 	// ErrRecoverySecretsMissing means this device lacks a secret that the
 	// recovery key must store, such as the master cross-signing key.
 	ErrRecoverySecretsMissing = errors.New("this device does not have all encryption keys")
-	// ErrDelayedEventsUnsupported means the homeserver cannot schedule events.
-	ErrDelayedEventsUnsupported = errors.New("this homeserver does not support sending messages later")
-	// ErrDelayTooLarge means the delay is over the homeserver's limit.
-	ErrDelayTooLarge = errors.New("this homeserver does not allow sending that far ahead")
-	// ErrTooManyScheduled means the account already has as many scheduled
-	// events as the homeserver allows.
-	ErrTooManyScheduled = errors.New("too many messages are already scheduled")
-	// ErrDelayedEventNotFound means the homeserver no longer knows the
-	// delayed event: it was never scheduled by this account, or its record
-	// has expired.
-	ErrDelayedEventNotFound = errors.New("the scheduled message no longer exists")
-	// ErrDelayedEventFinalised means the delayed event was already sent or
-	// cancelled, so the action conflicts with what happened to it.
-	ErrDelayedEventFinalised = errors.New("the scheduled message was already sent or cancelled")
 	// ErrScheduleTimePassed means the time to send a message later is not
 	// in the future.
 	ErrScheduleTimePassed = errors.New("the time to send has already passed")

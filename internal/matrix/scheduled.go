@@ -13,6 +13,7 @@ import (
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
 
+	"crychic/internal/matrix/delayed"
 	"crychic/internal/matrix/mxerr"
 	"crychic/internal/state"
 )
@@ -111,14 +112,14 @@ func (s *Service) ScheduleText(ctx context.Context, roomID id.RoomID, text strin
 	}
 	support := s.ServerCapabilities().DelayedEvents
 	if !support.Available() {
-		return ErrDelayedEventsUnsupported
+		return delayed.ErrUnsupported
 	}
 	delay := time.Until(sendAt)
 	if delay <= 0 {
 		return ErrScheduleTimePassed
 	}
 	if !support.AllowsDelay(delay) {
-		return ErrDelayTooLarge
+		return delayed.ErrDelayTooLarge
 	}
 	base, relatesTo, mentions := s.buildTextMessage(ctx, roomID, text, rel, formatted)
 	if base == nil {
@@ -163,9 +164,9 @@ func (s *Service) encryptForRoom(ctx context.Context, roomID id.RoomID, evtType 
 
 // scheduleMessage schedules payload as evtType after delay and records msg,
 // which describes it, under the delay ID the homeserver returns.
-func (s *Service) scheduleMessage(ctx context.Context, api DelayedEventsAPI, msg state.ScheduledMessage, evtType event.Type, payload any, delay time.Duration) error {
+func (s *Service) scheduleMessage(ctx context.Context, api delayed.API, msg state.ScheduledMessage, evtType event.Type, payload any, delay time.Duration) error {
 	txnID := "crychic-delay-" + s.client.Client.TxnID()
-	delayID, err := scheduleDelayedEvent(ctx, s.client.Client, api, msg.RoomID, evtType, payload, delay, 0, txnID)
+	delayID, err := delayed.Schedule(ctx, s.client.Client, api, msg.RoomID, evtType, payload, delay, 0, txnID)
 	if err != nil {
 		return err
 	}
