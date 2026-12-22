@@ -654,6 +654,14 @@ func (h *HiClient) actuallySend(
 				zerolog.Ctx(ctx).Err(err2).AnErr("send_error", err).
 					Msg("Failed to update send error in database after sending failed")
 			}
+			// Sync can confirm the event although its request failed.
+			sent, err2 := h.DB.Event.GetByRowID(dbCtx, dbEvt.RowID)
+			if err2 != nil {
+				zerolog.Ctx(ctx).Err(err2).Msg("Failed to check whether the event was sent after sending failed")
+			} else if sent != nil && !strings.HasPrefix(sent.ID.String(), "~") {
+				dbEvt.ID, dbEvt.Timestamp, dbEvt.SendError = sent.ID, sent.Timestamp, ""
+				err = nil
+			}
 		}
 		if !synchronous {
 			// Untrack before delivering SendComplete so a CancelSend or Resend
@@ -739,10 +747,13 @@ func (h *HiClient) actuallySend(
 		return
 	}
 	dbEvt.ID = resp.EventID
-	err = h.DB.Event.UpdateID(dbCtx, dbEvt.RowID, dbEvt.ID)
+	var rowID database.EventRowID
+	rowID, err = h.DB.Event.UpdateID(dbCtx, dbEvt.RowID, dbEvt.ID)
 	if err != nil {
 		err = fmt.Errorf("failed to update event ID in database: %w", err)
+		return
 	}
+	dbEvt.RowID, dbEvt.SendError = rowID, ""
 }
 
 func (h *HiClient) Encrypt(ctx context.Context, room *database.Room, evtType event.Type, content any) (encrypted *event.EncryptedEventContent, err error) {

@@ -116,9 +116,11 @@ func pollTargetOf(ev *database.Event) id.EventID {
 	return id.EventID(gjson.GetBytes(raw, `m\.relates_to.event_id`).Str)
 }
 
-// sendFailed reports whether ev is a local echo that failed to send.
+// sendFailed reports whether ev is a local echo that failed to send. New echoes
+// start as "not sent", and events the server confirmed can carry the error of a
+// request whose response was lost.
 func sendFailed(ev *database.Event) bool {
-	return ev.SendError != "" && ev.SendError != "not sent"
+	return strings.HasPrefix(string(ev.ID), "~") && ev.SendError != "" && ev.SendError != "not sent"
 }
 
 // countPollVotes returns poll with the votes and end among related, the

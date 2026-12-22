@@ -11,6 +11,7 @@ import (
 	"database/sql"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -101,9 +102,15 @@ const (
 		WHERE event_id LIKE '~%'
 		  AND (send_error IS NULL OR send_error = '' OR send_error = 'not sent')
 	`
-	updateEventSendErrorQuery        = `UPDATE event SET send_error = $2 WHERE rowid = $1`
-	deleteUnsentEventQuery           = `DELETE FROM event WHERE rowid = $1 AND event_id LIKE '~%'`
-	updateEventIDQuery               = `UPDATE event SET event_id = $2, send_error = NULL WHERE rowid=$1`
+	updateEventSendErrorQuery = `UPDATE event SET send_error = $2 WHERE rowid = $1 AND event_id LIKE '~%'`
+	deleteUnsentEventQuery    = `DELETE FROM event WHERE rowid = $1 AND event_id LIKE '~%'`
+	updateEventIDQuery        = `UPDATE event SET event_id = $2, send_error = NULL WHERE rowid=$1`
+	getRowIDByEventIDQuery    = `SELECT rowid FROM event WHERE event_id = $1`
+	moveLastEditQuery         = `
+		UPDATE event SET last_edit_rowid = $2
+		WHERE last_edit_rowid = $1
+		  AND event_id = (SELECT echo.relates_to FROM event echo WHERE echo.rowid = $1)
+	`
 	updateEventDecryptedQuery        = `UPDATE event SET decrypted = $2, decrypted_type = $3, decryption_error = NULL, unread_type = $4, local_content = $5 WHERE rowid = $1`
 	updateEventLocalContentQuery     = `UPDATE event SET local_content = $2 WHERE rowid = $1`
 	updateEventEncryptedContentQuery = `UPDATE event SET content = $2, megolm_session_id = $3 WHERE rowid = $1`
@@ -303,10 +310,28 @@ func (eq *EventQuery) MassUpsertState(ctx context.Context, evts []*Event) error 
 	return nil
 }
 
-func (eq *EventQuery) UpdateID(ctx context.Context, rowID EventRowID, newID id.EventID) error {
-	return eq.Exec(ctx, updateEventIDQuery, rowID, newID)
+// UpdateID gives the local echo rowID the event ID the server assigned it and
+// returns the row of the sent event. A sync without a transaction ID may have
+// stored that event already; the echo is then deleted.
+func (eq *EventQuery) UpdateID(ctx context.Context, rowID EventRowID, newID id.EventID) (sent EventRowID, err error) {
+	err = eq.GetDB().DoTxn(ctx, nil, func(ctx context.Context) error {
+		err := eq.GetDB().QueryRow(ctx, getRowIDByEventIDQuery, newID).Scan(&sent)
+		if errors.Is(err, sql.ErrNoRows) || (err == nil && sent == rowID) {
+			sent = rowID
+			return eq.Exec(ctx, updateEventIDQuery, rowID, newID)
+		} else if err != nil {
+			return err
+		}
+		if err = eq.Exec(ctx, moveLastEditQuery, rowID, sent); err != nil {
+			return err
+		}
+		return eq.DeleteUnsent(ctx, rowID)
+	})
+	return
 }
 
+// UpdateSendError records why the local echo rowID was not sent. It leaves an
+// event the server has confirmed alone.
 func (eq *EventQuery) UpdateSendError(ctx context.Context, rowID EventRowID, sendError string) error {
 	return eq.Exec(ctx, updateEventSendErrorQuery, rowID, sendError)
 }

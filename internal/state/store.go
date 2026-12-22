@@ -856,6 +856,16 @@ func (s *Store) RemoveLocalEchoLocked(roomID id.RoomID, txnID string) {
 // upsertSorted replaces the message in list with msg's event or transaction
 // ID, preserving already-resolved fields, or inserts msg in cmp order.
 func upsertSorted(list []*Message, msg *Message, cmpFn func(a, b *Message) int) []*Message {
+	// A sync without a transaction ID adds the sent event beside its local
+	// echo; the finished send carries both IDs and leaves only the event.
+	if msg.EventID != "" && msg.TransactionID != "" && MessageIndexInSlice(list, msg.EventID) >= 0 {
+		isEcho := func(m *Message) bool {
+			return m != nil && m.TransactionID == msg.TransactionID && m.EventID != msg.EventID
+		}
+		if slices.ContainsFunc(list, isEcho) {
+			list = slices.DeleteFunc(slices.Clone(list), isEcho)
+		}
+	}
 	for i, existing := range list {
 		if (msg.EventID != "" && existing.EventID == msg.EventID) ||
 			(msg.TransactionID != "" && existing.TransactionID == msg.TransactionID) {
@@ -863,6 +873,10 @@ func upsertSorted(list []*Message, msg *Message, cmpFn func(a, b *Message) int) 
 			// background, so the echo can arrive after the sent event.
 			if msg.IsPending && msg.SendError == "" && !existing.IsPending {
 				return list
+			}
+			// A finished send does not know the row its sync gave the event.
+			if msg.TimelineRowID == 0 {
+				msg.TimelineRowID = existing.TimelineRowID
 			}
 			// Preserve already-resolved sender profile if incoming event doesn't have one yet.
 			if (msg.SenderName == "" || msg.SenderName == string(msg.Sender)) &&

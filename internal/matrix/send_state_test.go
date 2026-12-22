@@ -36,10 +36,11 @@ func TestConvertEventSendState(t *testing.T) {
 	if pending, errText := conv("~hicli-1", "not sent"); !pending || errText != "" {
 		t.Fatalf("in-flight local echo: pending=%v err=%q, want pending without error", pending, errText)
 	}
-	// hicli's SendComplete for a successful send carries the server event ID
-	// but still has SendError = "not sent".
-	if pending, errText := conv("$sent", "not sent"); pending || errText != "" {
-		t.Fatalf("sent event: pending=%v err=%q, want not pending without error", pending, errText)
+	// Older builds stored a send error on events the server confirmed.
+	for _, sendErr := range []string{"not sent", "network timeout"} {
+		if pending, errText := conv("$sent", sendErr); pending || errText != "" {
+			t.Fatalf("sent event with %q: pending=%v err=%q, want not pending without error", sendErr, pending, errText)
+		}
 	}
 	if pending, errText := conv("~hicli-1", "network timeout"); !pending || errText != "network timeout" {
 		t.Fatalf("failed local echo: pending=%v err=%q, want pending with error", pending, errText)

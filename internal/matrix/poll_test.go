@@ -172,7 +172,7 @@ func TestCountPollVotes(t *testing.T) {
 		redacted := pollVote(5, dave, 50, "tacos")
 		redacted.RedactedBy = "$redaction"
 		failed := pollVote(6, bob, 60, "tacos")
-		failed.SendError = "M_FORBIDDEN"
+		failed.ID, failed.SendError = "~vote6", "M_FORBIDDEN"
 		related := []*database.Event{
 			pollVote(3, bob, 30, "sushi", "pizza", "tacos"), // cut to two answers
 			pollVote(1, bob, 10, "tacos"),

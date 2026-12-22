@@ -919,12 +919,9 @@ func (s eventDecoder) convertEvent(ev *database.Event) *state.Message {
 	}
 	isCall := isTimelineCallEventType(evtType)
 
-	sendErr := ev.SendError
-	// hicli sets SendError = "not sent" on new local echoes and leaves it set
-	// after a successful send, so it means neither pending nor failed. Only the
-	// "~" local event ID prefix marks a message as still sending.
-	if sendErr == "not sent" {
-		sendErr = ""
+	var sendErr string
+	if sendFailed(ev) {
+		sendErr = ev.SendError
 	}
 	senderName := s.resolveMemberName(ev.RoomID, ev.Sender)
 	msg := &state.Message{
