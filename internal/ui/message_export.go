@@ -336,19 +336,15 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 				cardH      core.Points
 				started    bool
 				cancelled  bool
-				settle     *time.Timer
-				sliceTimer *time.Timer
+				stopSettle func() bool
 			)
 
-			ovCx.Cleanup(func() {
-				cancelled = true
-				if settle != nil {
-					settle.Stop()
-				}
-				if sliceTimer != nil {
-					sliceTimer.Stop()
-				}
-			})
+			ovCx.Cleanup(func() { cancelled = true })
+			// after runs fn under the overlay, whichever row or callback asks.
+			after := func(d time.Duration, fn func()) (stop func() bool) {
+				ovCx.Run(func() { stop = ovCx.AfterFunc(d, fn) })
+				return stop
+			}
 
 			failExport := func() {
 				if cancelled {
@@ -446,25 +442,20 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 					s := plan[idx]
 					scrollOffset.Set(s.offset)
 					sliceH.Set(s.height)
-					if sliceTimer != nil {
-						sliceTimer.Stop()
-					}
-					sliceTimer = time.AfterFunc(60*time.Millisecond, func() {
-						ovCx.Post(func() {
+					after(60*time.Millisecond, func() {
+						if cancelled {
+							return
+						}
+						ovCx.Capture(viewportRef, func(pngBytes []byte, err error) {
 							if cancelled {
 								return
 							}
-							ovCx.Capture(viewportRef, func(pngBytes []byte, err error) {
-								if cancelled {
-									return
-								}
-								if err != nil || len(pngBytes) == 0 {
-									failExport()
-									return
-								}
-								captured = append(captured, pngBytes)
-								captureAt(idx + 1)
-							})
+							if err != nil || len(pngBytes) == 0 {
+								failExport()
+								return
+							}
+							captured = append(captured, pngBytes)
+							captureAt(idx + 1)
 						})
 					})
 				}
@@ -475,12 +466,10 @@ func (a *App) messageExportOverlay(cx *core.Scope) core.Node {
 				if cancelled || started || cardH <= 0 {
 					return
 				}
-				if settle != nil {
-					settle.Stop()
+				if stopSettle != nil {
+					stopSettle()
 				}
-				settle = time.AfterFunc(120*time.Millisecond, func() {
-					ovCx.Post(beginCapture)
-				})
+				stopSettle = after(120*time.Millisecond, beginCapture)
 			}
 
 			cardWidth := func() core.Points {

@@ -239,6 +239,7 @@ func TestRegisterUsernameAvailabilityAndValidation(t *testing.T) {
 
 	// Taken username surfaces availability indicator and blocks submit.
 	app.Type("id:register-username >> role:textbox", "taken")
+	app.Advance(a.registerAvailDebounce)
 	waitUntil(t, app, "taken username flagged", func() bool {
 		return app.Exists("id:register-username-unavailable") &&
 			slices.Contains(app.Texts(), "This username is already taken")
@@ -254,6 +255,7 @@ func TestRegisterUsernameAvailabilityAndValidation(t *testing.T) {
 	// Changing to an available username clears the taken error.
 	app.Clear("id:register-username >> role:textbox")
 	app.Type("id:register-username >> role:textbox", "alice")
+	app.Advance(a.registerAvailDebounce)
 	waitUntil(t, app, "available username confirmed", func() bool {
 		return app.Exists("id:register-username-available")
 	})

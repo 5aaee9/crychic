@@ -8,7 +8,6 @@ import (
 	"errors"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"crychic/internal/matrix/uia"
@@ -86,11 +85,14 @@ type registerController struct {
 	attempt   int
 	regCancel context.CancelFunc
 
-	availMu     sync.Mutex
-	availSeq    int
-	availTimer  *time.Timer
-	availCancel context.CancelFunc
+	// availCheck owns the running username check: its debounce, request and
+	// answer all end with it.
+	availCheck *core.Scope
 }
+
+// usernameQuery is a username to check on a homeserver, zero while there is
+// nothing to check.
+type usernameQuery struct{ homeserverURL, user string }
 
 func newRegisterController(
 	cx *core.Scope,
@@ -115,38 +117,27 @@ func newRegisterController(
 		availStatus:     core.NewSignal(cx, usernameAvailIdle),
 		availErr:        core.NewSignal(cx, ""),
 	}
-	cx.Cleanup(func() {
-		rc.cancelAvailCheck()
-		rc.cancelRegister()
-	})
-
-	// Debounce username availability checks while editing in traditional
-	// registration mode.
-	cx.Effect(func() {
-		active := registerMode.Get()
-		info := loginInfo.Get()
-		stage := rc.uia.Get()
-		user := strings.TrimSpace(rc.username.Get())
-		cx.Untrack(func() {
-			rc.scheduleAvailCheck(active, info, stage, user)
-		})
-	})
-
+	cx.Cleanup(rc.cancelRegister)
+	core.Watch(cx, rc.usernameQuery, rc.scheduleAvailCheck)
 	return rc
 }
 
+// usernameQuery returns the username to check while editing in traditional
+// registration mode.
+func (rc *registerController) usernameQuery() usernameQuery {
+	info := rc.loginInfo.Get()
+	user := strings.TrimSpace(rc.username.Get())
+	if !rc.registerMode.Get() || info == nil || !info.SupportsRegister || rc.uia.Get() != nil || user == "" {
+		return usernameQuery{}
+	}
+	return usernameQuery{homeserverURL: info.HomeserverURL, user: user}
+}
+
 func (rc *registerController) cancelAvailCheck() {
-	rc.availMu.Lock()
-	rc.availSeq++
-	if rc.availTimer != nil {
-		rc.availTimer.Stop()
-		rc.availTimer = nil
+	if rc.availCheck != nil {
+		rc.availCheck.Dispose()
+		rc.availCheck = nil
 	}
-	if rc.availCancel != nil {
-		rc.availCancel()
-		rc.availCancel = nil
-	}
-	rc.availMu.Unlock()
 }
 
 func (rc *registerController) clearAvailErrorIfShown() {
@@ -156,69 +147,48 @@ func (rc *registerController) clearAvailErrorIfShown() {
 	rc.availShown = false
 }
 
-func (rc *registerController) scheduleAvailCheck(active bool, info *matrix.LoginInfo, stage *matrix.RegisterUIARequiredError, user string) {
+// scheduleAvailCheck checks q's username once typing pauses.
+func (rc *registerController) scheduleAvailCheck(q usernameQuery) {
 	rc.cancelAvailCheck()
-	if !active || info == nil || !info.SupportsRegister || stage != nil || user == "" {
-		rc.clearAvailErrorIfShown()
-		rc.availStatus.Set(usernameAvailIdle)
-		rc.availErr.Set("")
-		return
-	}
-	svc := rc.app.loginAuthService()
-	if svc == nil {
-		return
-	}
 	rc.clearAvailErrorIfShown()
 	rc.availStatus.Set(usernameAvailIdle)
 	rc.availErr.Set("")
-
-	hsURL := info.HomeserverURL
-	rc.availMu.Lock()
-	seq := rc.availSeq
-	rc.availTimer = time.AfterFunc(rc.app.usernameCheckDebounce(), func() {
-		rc.cx.Post(func() {
-			rc.availMu.Lock()
-			if seq != rc.availSeq {
-				rc.availMu.Unlock()
-				return
-			}
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			rc.availCancel = cancel
-			rc.availMu.Unlock()
-
+	svc := rc.app.loginAuthService()
+	if q == (usernameQuery{}) || svc == nil {
+		return
+	}
+	check := rc.cx.Child()
+	rc.availCheck = check
+	check.Run(func() {
+		check.AfterFunc(rc.app.usernameCheckDebounce(), func() {
 			rc.availStatus.Set(usernameAvailChecking)
+			ctx, cancel := context.WithTimeout(check.Context(), 10*time.Second)
 			go func() {
 				defer cancel()
-				err := svc.CheckUsernameAvailable(ctx, hsURL, user)
-				rc.cx.Post(func() {
-					rc.availMu.Lock()
-					stale := seq != rc.availSeq
-					rc.availMu.Unlock()
-					if stale || errors.Is(err, context.Canceled) {
-						return
-					}
-					if err == nil {
-						rc.clearAvailErrorIfShown()
-						rc.availStatus.Set(usernameAvailOK)
-						rc.availErr.Set("")
-						return
-					}
-					if errors.Is(err, matrix.ErrUsernameInUse) || errors.Is(err, matrix.ErrUsernameInvalid) || errors.Is(err, matrix.ErrUsernameExclusive) {
-						msg := rc.app.inlineMatrixError(locales.For(rc.cx), err)
-						rc.availStatus.Set(usernameAvailBad)
-						rc.availErr.Set(msg)
-						rc.errMsg.Set(msg)
-						rc.availShown = true
-						return
-					}
-					// Transient errors or rate limits do not block submitting the form.
-					rc.availStatus.Set(usernameAvailIdle)
-					rc.availErr.Set("")
-				})
+				err := svc.CheckUsernameAvailable(ctx, q.homeserverURL, q.user)
+				check.Post(func() { rc.finishAvailCheck(err) })
 			}()
 		})
 	})
-	rc.availMu.Unlock()
+}
+
+func (rc *registerController) finishAvailCheck(err error) {
+	switch {
+	case err == nil:
+		rc.clearAvailErrorIfShown()
+		rc.availStatus.Set(usernameAvailOK)
+		rc.availErr.Set("")
+	case errors.Is(err, matrix.ErrUsernameInUse), errors.Is(err, matrix.ErrUsernameInvalid), errors.Is(err, matrix.ErrUsernameExclusive):
+		msg := rc.app.inlineMatrixError(locales.For(rc.cx), err)
+		rc.availStatus.Set(usernameAvailBad)
+		rc.availErr.Set(msg)
+		rc.errMsg.Set(msg)
+		rc.availShown = true
+	default:
+		// Transient errors or rate limits do not block submitting the form.
+		rc.availStatus.Set(usernameAvailIdle)
+		rc.availErr.Set("")
+	}
 }
 
 func (rc *registerController) open(prefillUser string) {

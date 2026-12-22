@@ -6,7 +6,6 @@ package ui
 import (
 	"net/url"
 	"runtime/debug"
-	"sync"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -528,27 +527,21 @@ func (a *App) toastWithLimit(msg string, limit matrix.UserLimit) {
 	if cx == nil || a.toastText == nil {
 		return
 	}
-	cx.Post(func() {
-		a.toastLimit.Set(limit)
-		a.toastText.Set(msg)
-	})
-	a.toastMu.Lock()
-	if a.toastTimer != nil {
-		a.toastTimer.Stop()
-	}
 	duration := 2600 * time.Millisecond
 	if limit.InfoURI != "" {
 		duration = 10 * time.Second
 	}
-	a.toastTimer = time.AfterFunc(duration, func() {
-		cx.Post(func() {
-			if a.toastText.Get() == msg && a.toastLimit.Get() == limit {
-				a.toastLimit.Set(matrix.UserLimit{})
-				a.toastText.Set("")
-			}
+	cx.Post(func() {
+		if a.stopToast != nil {
+			a.stopToast()
+		}
+		a.toastLimit.Set(limit)
+		a.toastText.Set(msg)
+		a.stopToast = cx.AfterFunc(duration, func() {
+			a.toastLimit.Set(matrix.UserLimit{})
+			a.toastText.Set("")
 		})
 	})
-	a.toastMu.Unlock()
 }
 
 func (a *App) highlightMessage(eventID id.EventID) {
@@ -560,31 +553,25 @@ func (a *App) highlightMessage(eventID id.EventID) {
 	a.scopeMu.RUnlock()
 
 	a.highlightedEvent.Set(eventID)
-	a.highlightMu.Lock()
-	if a.highlightTimer != nil {
-		a.highlightTimer.Stop()
+	if a.stopHighlight != nil {
+		a.stopHighlight()
 	}
-	a.highlightTimer = time.AfterFunc(1800*time.Millisecond, func() {
-		if cx != nil {
-			cx.Post(func() {
-				if a.highlightedEvent != nil && a.highlightedEvent.Get() == eventID {
-					a.highlightedEvent.Set("")
-				}
-			})
-		}
+	if cx == nil {
+		return
+	}
+	// Under the root scope, so the row or button that asked for it can go.
+	cx.Run(func() {
+		a.stopHighlight = cx.AfterFunc(1800*time.Millisecond, func() { a.highlightedEvent.Set("") })
 	})
-	a.highlightMu.Unlock()
 }
 
 // feedbackState holds the transient toast and message highlight.
 type feedbackState struct {
 	toastText        *core.Signal[string]
 	toastLimit       *core.Signal[matrix.UserLimit]
-	toastMu          sync.Mutex
-	toastTimer       *time.Timer
+	stopToast        func() bool
 	highlightedEvent *core.Signal[id.EventID]
-	highlightMu      sync.Mutex
-	highlightTimer   *time.Timer
+	stopHighlight    func() bool
 }
 
 func (a *App) interfaceScalePct() int {
