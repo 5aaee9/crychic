@@ -1394,3 +1394,18 @@ func syncStatus(t jsoncmd.SyncStatusType) state.SyncStatus {
 		return state.SyncWaiting
 	}
 }
+
+func (s *Service) markCachedEventRedacted(eventID, redactionID id.EventID) {
+	if s == nil || s.eventCache == nil || eventID == "" || redactionID == "" {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ev := s.eventCache.GetByID(eventID)
+	if ev == nil || ev.RedactedBy != "" {
+		return
+	}
+	cp := *ev
+	cp.RedactedBy = redactionID
+	s.eventCache.Put(cp.RowID, &cp)
+}
