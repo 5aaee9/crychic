@@ -73,6 +73,7 @@ type modalState struct {
 	callStatsOpen            *core.Signal[bool]
 	roomSourceTarget         *core.Signal[*roomSourceTarget]
 	accountDataSourceTarget  *core.Signal[*accountDataSourceTarget]
+	roomAccountDataTarget    *core.Signal[*roomAccountDataSourceTarget]
 	lightbox                 *core.Signal[*lightboxTarget]
 	detailsRoom              *core.Signal[id.RoomID]
 	detailsData              *core.Signal[*matrix.RoomDetails]
@@ -132,6 +133,7 @@ func newModalState(cx *core.Scope) modalState {
 	a.callStatsOpen = core.NewSignal(cx, false)
 	a.roomSourceTarget = core.NewSignal[*roomSourceTarget](cx, nil)
 	a.accountDataSourceTarget = core.NewSignal[*accountDataSourceTarget](cx, nil)
+	a.roomAccountDataTarget = core.NewSignal[*roomAccountDataSourceTarget](cx, nil)
 	a.lightbox = core.NewSignal[*lightboxTarget](cx, nil)
 	a.detailsRoom = core.NewSignal[id.RoomID](cx, "")
 	a.imagePackImport = core.NewSignal[*imagePackImportRequest](cx, nil)
@@ -194,6 +196,7 @@ func (a *App) accountDialogs(cx *core.Scope) core.Node {
 		a.imagePackPreviewDialog(cx),
 		a.roomSourceDialog(cx),
 		a.accountDataSourceDialog(cx),
+		a.roomAccountDataSourceDialog(cx),
 		a.pinnedMessagesDialog(cx),
 		a.leaveRoomDialog(cx),
 		a.forgetRoomDialog(cx),

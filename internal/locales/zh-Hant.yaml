@@ -816,6 +816,8 @@ settingsServerFederationHost: 聯邦地址
 detailsServer: 伺服器
 detailsServers: 伺服器
 detailsRoomState: 房間狀態
+detailsRoomAccountData: 房間帳戶資料
+detailsRoomAccountDataNone: 沒有房間帳戶資料
 detailsServerJoined: "{count, plural, other {# 名成員已加入}}"
 detailsServerAlias: 託管別名
 detailsStateEvents: "{count, plural, other {# 個事件}}"

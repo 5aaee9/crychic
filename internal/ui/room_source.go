@@ -50,7 +50,7 @@ func (a *App) getRoomSource(ctx context.Context, svc *matrix.Service, roomID id.
 
 // roomSourceRows renders the developer rows of the room details dialog.
 func (a *App) roomSourceRows(cx *core.Scope, roomID id.RoomID) core.Node {
-	row := func(title func(*core.Scope) string, kind roomSourceKind) core.Node {
+	row := func(title func(*core.Scope) string, onPress func()) core.Node {
 		return a.adwActionRowFunc(cx, func() string { return title(cx) }, nil,
 			adwRowTrailingIcon(core.Icon{
 				SVG: lucide.ChevronRight(),
@@ -58,13 +58,14 @@ func (a *App) roomSourceRows(cx *core.Scope, roomID id.RoomID) core.Node {
 					return core.Style{FontSize: uiPt(15), Color: a.roles().TextSecondary}
 				},
 			}),
-			func() { a.openRoomSource(roomID, kind) },
+			onPress,
 		)
 	}
 	return a.adwPreferencesGroupFunc(cx, nil, nil,
-		row(locales.DetailsServers, roomSourceServers),
-		row(locales.DetailsRoomState, roomSourceState),
-		row(locales.DetailsStickyEvents, roomSourceSticky),
+		row(locales.DetailsServers, func() { a.openRoomSource(roomID, roomSourceServers) }),
+		row(locales.DetailsRoomState, func() { a.openRoomSource(roomID, roomSourceState) }),
+		row(locales.DetailsRoomAccountData, func() { a.openRoomAccountDataSource(roomID) }),
+		row(locales.DetailsStickyEvents, func() { a.openRoomSource(roomID, roomSourceSticky) }),
 	)
 }
 

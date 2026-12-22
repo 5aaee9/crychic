@@ -976,6 +976,8 @@ settingsServerFederationHost: Federation Address
 detailsServer: Server
 detailsServers: Servers
 detailsRoomState: Room State
+detailsRoomAccountData: Room Account Data
+detailsRoomAccountDataNone: No Room Account Data
 detailsServerJoined:
   message: "{count, plural, one {# joined member} other {# joined members}}"
   description: Number of the room's joined members on one server.
