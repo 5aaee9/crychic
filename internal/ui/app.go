@@ -1132,7 +1132,7 @@ func (a *App) Root(cx *core.Scope) core.Node {
 	// Decoded pictures share the media memory budget, so a pane of
 	// animated stickers keeps the ones scrolled past.
 	cx.Effect(func() {
-		cx.SetImageCacheLimit(int64(a.memoryCacheMB.Get()) << 20)
+		cx.SetImageCacheLimit(imageCacheBytes(a.memoryCacheMB.Get()))
 	})
 	a.trackWindowFrame(cx)
 	cx.OnBackPress(func() bool { return a.handleBack(cx) })

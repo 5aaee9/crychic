@@ -346,6 +346,22 @@ func TestMemoryHistoryFixedLengthAndSteppedCeiling(t *testing.T) {
 	}
 }
 
+func TestClearingCacheKeepsImageCacheBudget(t *testing.T) {
+	dir := t.TempDir()
+	prefs := developerPrefs()
+	prefs.MemoryCacheMB = 256
+	a := NewApp(config.Dirs{Config: dir}, configtest.PrefsStore(t, dir, prefs), loggedInStoreForI18nTest())
+	app := nsgotest.Start(t, a.Root, nsgotest.Size(1000, 900))
+	a.openSettingsTab("development")
+	app.Settle()
+
+	app.Press("id:dev-memory-clear-cache")
+	app.Settle()
+	if want := int64(256) << 20; app.ImageCacheLimit != want {
+		t.Fatalf("image cache limit after clearing = %d, want %d", app.ImageCacheLimit, want)
+	}
+}
+
 func TestMemoryPressureClearsRebuildableCaches(t *testing.T) {
 	dir := t.TempDir()
 	a := NewApp(config.Dirs{Config: dir}, configtest.PrefsStore(t, dir, developerPrefs()), loggedInStoreForI18nTest())

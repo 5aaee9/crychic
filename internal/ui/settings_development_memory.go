@@ -242,14 +242,16 @@ func (a *App) clearRebuildableCaches() {
 
 // flushPlatformImageCache evicts unkept entries from nsgo's platform image
 // caches (macOS imageload/decodedCache/canvasImages, Linux/Windows picture and
-// canvas caches) while preserving the default budget.
+// canvas caches), then restores the budget the user set.
 func (a *App) flushPlatformImageCache(cx *core.Scope) {
 	if cx == nil {
 		return
 	}
 	cx.SetImageCacheLimit(0)
-	cx.SetImageCacheLimit(core.DefaultImageCacheLimit)
+	cx.SetImageCacheLimit(imageCacheBytes(a.memoryCacheMB.GetUntracked()))
 }
+
+func imageCacheBytes(mb int) int64 { return int64(mb) << 20 }
 
 func (a *App) handleMemoryPressure(level core.MemoryPressure) {
 	a.clearRebuildableCaches()
